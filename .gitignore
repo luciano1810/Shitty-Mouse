@@ -1,0 +1,46 @@
+# Godot editor and local exports
+.godot/
+.import/
+export_credentials.cfg
+/export.cfg
+/engine/
+/delivery/
+/verification/*
+!/verification/.gdignore
+*.pck
+*.app/
+*.zip
+
+# Generated or private local files
+.DS_Store
+*.log
+*.tmp
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.mobileprovision
+.vscode/
+.idea/
+__pycache__/
+*.py[cod]
+node_modules/
+.venv/
+/native/bin/
+/native/build/
+/build/
+/cmake-build-*/
+
+# Older distributions, web workspaces and local archives
+/backups/
+/dist/
+/output/
+/2D-legacy/
+/3D-legacy/
+/js/
+/js3d/
+/index*.html
+/.cyrene/
+/.cyene/
+/.split-backup/

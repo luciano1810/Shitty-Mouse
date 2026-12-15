@@ -1,0 +1,700 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>街巷与居所 · 潮湾市户型册</title>
+<style>
+:root{--ink:#173e38;--moss:#376456;--muted:#64796d;--rim:#c9cdb9;--page:#f9f6ea;--teal:#02665c;--orange:#ad4629;--cream:#fffcf3;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:#eae8d9;font-variant-numeric:tabular-nums}
+h1,h2,h3,p,figure{margin:0}
+header{color:var(--cream);background:linear-gradient(108deg,#0a3633,#134b40);border-bottom:4px solid #d59746}
+.wrap{max-width:1610px;padding:0 clamp(14px,3.2vw,58px);margin:auto}
+.top,.title,.line,.pair,.tiles,.key,.segments,nav,.sub,.title>div:last-child{display:flex;align-items:center}
+.top{gap:22px;min-height:99px}
+.stamp{width:55px;color:#f4bd67;flex:none}
+h1{font-family:"Songti SC","STSong",serif;font-size:26px;letter-spacing:.14em}
+.eyebrow{font-size:11px;font-weight:600;letter-spacing:.26em;color:#bbd7cb}
+.tiles{margin-left:auto;gap:34px}
+.tiles p{color:#bfd6cd;font-size:13px}
+.tiles b{display:block;color:var(--cream);font-size:24px;line-height:1.34;font-weight:550}
+.tiles i{font-size:14px;font-style:normal;letter-spacing:.04em}
+.sub{flex-wrap:wrap;padding:19px 0 15px;gap:11px}
+.sub>span{font-size:13px;color:var(--muted)}
+.sub>span:first-child{margin-right:5px}
+button,input,select{font:inherit;color:inherit;padding:8px 12px;border:1px solid var(--rim);border-radius:6px;background:var(--cream)}
+button,select{cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid #d38739;outline-offset:1px}
+button:hover{border-color:#74958b;background:#f2f6e6}
+nav{gap:7px;flex-wrap:wrap}
+nav button{font-size:14px;line-height:1.5;padding:5px 13px;border-radius:25px}
+.active,button.active:hover{color:white;background:var(--teal);border-color:var(--teal)}
+.layout{display:grid;grid-template-columns:265px minmax(0,1fr);gap:17px;align-items:start}
+aside,article{border-radius:12px;background:var(--page);border:1px solid var(--rim);box-shadow:0 4px 9px #47330c04}
+aside{padding:14px 0 6px}
+.filters{padding:0 13px;display:grid;gap:9px}
+input,select{width:100%;min-width:0}
+.pair{gap:7px}
+.pair select{font-size:14px;padding:7px;width:50%}
+#count{font-size:13px;color:var(--muted);padding:12px 16px 8px}
+#list{overflow-y:auto;height:clamp(385px,calc(100vh - 386px),790px);overscroll-behavior:contain;scrollbar-width:thin}
+#list button{width:100%;border:0;background:none;display:block;text-align:left;border-top:1px solid #dfdfcf;border-left:4px solid transparent;padding:11px 12px;border-radius:0}
+#list button:hover{background:#eef0df}
+#list button.current{background:#dbe9de;border-left-color:var(--teal)}
+#list button b{display:block;line-height:1.45;font-weight:600}
+#list button span{font-size:12px;color:var(--muted)}
+#list em{float:right;font-size:11px;background:#f6e2c2;padding:1px 6px;color:#994b19;font-style:normal;border-radius:4px}
+article{padding:clamp(12px,1.6vw,25px);min-width:0}
+.title{gap:12px;justify-content:space-between;flex-wrap:wrap}
+h2{font-size:25px;letter-spacing:.05em;line-height:1.35}
+#address{color:var(--muted);font-size:13px;margin-top:3px}
+#floor{width:fit-content;max-width:184px;background:#eef1e1;border-color:#b6c4aa;min-width:124px;font-size:15px;font-weight:600}
+#floor:disabled{opacity:1;color:var(--ink)}
+.title>div:last-child{gap:6px}
+#up,#down{font-size:19px;line-height:1.2;font-weight:500;width:38px;padding:9px 0}
+button:disabled{opacity:.36;cursor:default}
+.line{justify-content:space-between;gap:15px;border-top:1px solid var(--rim);padding-top:13px;margin:17px auto 14px;flex-wrap:wrap}
+#change{color:var(--moss);font-size:14px}
+#change strong{font-size:19px;color:var(--orange);margin-left:7px}
+#hub[hidden]{display:none}
+#hub{display:flex;flex-wrap:wrap;gap:7px 12px;align-items:center;border-top:1px solid #d3d8c8;padding:9px 0 12px;font-size:13px;color:var(--muted)}
+#hub a{display:inline-block;border-radius:5px;padding:4px 9px;background:#dde8de;color:#174f45;font-weight:600;text-decoration:none}
+#hub a:hover,#hub a:focus-visible,#hub a[aria-current]{background:var(--teal);color:white}
+.segments{border-radius:6px;overflow:hidden;border:1px solid #b6c4aa}
+.segments button{font-size:13px;padding:7px 12px;border:none;border-radius:0}
+#plans{display:grid;gap:12px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#plans.single{grid-template-columns:1fr}
+figure{min-width:0;background:var(--cream);border-radius:8px;border:1px solid var(--rim);overflow:hidden}
+figcaption{padding:12px 16px 0;display:flex;justify-content:space-between;gap:9px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+figcaption strong{display:block;font-weight:600;font-size:16px;color:var(--ink)}
+figcaption b{color:var(--teal);font-size:22px;line-height:1.1;font-weight:600}
+figcaption small{font-size:12px;font-weight:400}
+#old figcaption b{color:#8a6d48}
+canvas{width:100%;display:block;cursor:crosshair;touch-action:manipulation}
+#old[hidden],#now[hidden]{display:none}
+.key{font-size:12px;flex-wrap:wrap;gap:6px 19px;margin:16px 0 12px;color:#536559}
+.key i{width:11px;height:11px;display:inline-block;border-radius:2px;margin-right:6px;vertical-align:-1px}
+#note{background:#e8eddf;color:#305947;border-radius:6px;font-size:14px;padding:10px 14px;min-height:42px}
+#tip{position:fixed;z-index:3;pointer-events:none;background:#123a33;color:#fff;border-radius:5px;padding:7px 11px;font-size:13px;box-shadow:0 4px 12px #0002}
+footer{color:#5b6e63;padding:17px 0 28px;font-size:13px;max-width:1000px}
+@media(max-width:1099px){.layout{grid-template-columns:217px minmax(0,1fr);gap:10px}.tiles{gap:16px}.top{gap:14px}.tiles b{font-size:21px}.wrap{padding:0 18px}#plans{gap:8px}figcaption{padding:10px 10px 0}figcaption b{font-size:19px}.pair select{padding:6px}}
+@media(max-width:860px){.layout{display:flex;flex-direction:column}.layout>*{width:100%}.filters{grid-template-columns:1fr 1fr}#list{height:auto;display:flex;overflow-x:auto;overflow-y:hidden}#list button{width:185px;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#list button b{overflow:hidden;text-overflow:ellipsis}#count{padding:6px 14px}.top{flex-wrap:wrap;padding:20px 0}.tiles p:last-child{display:none}.tiles p{font-size:12px}.sub{padding:12px 0}.sub>span{display:none}#plans{gap:12px}}
+@media(max-width:600px){.wrap{padding:0 12px}.top{gap:9px}.stamp{width:42px}h1{font-size:21px}.eyebrow{font-size:9px}.tiles{margin:5px 0 0;width:100%;justify-content:space-between}.tiles p:last-child{display:block}.tiles b{font-size:18px}.tiles i{font-size:11px}.tiles p{font-size:11px}.filters{grid-template-columns:1fr}.pair select{padding:4px 8px}.line{gap:5px}#plans{display:flex;flex-direction:column}#now{order:-1}#old{order:1}h2{font-size:21px}nav button{font-size:13px;padding:5px 10px}.key{gap:6px 11px}.sub nav{flex-wrap:nowrap;overflow:auto;padding-bottom:3px}.sub nav button{white-space:nowrap}.segments button{font-size:14px}.title{gap:9px}#plans figure{width:100%}}
+</style>
+<header>
+  <div class="wrap top">
+    <svg class="stamp" viewBox="0 0 58 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M3 48V20h5V9h10V5h22v4h10v11h5v28M2 21h54M15 21V12h6v9m5 0V10h6v11m5 0v-9h6v9M29 5V1M10 47V35a8 8 0 0 1 16 0v12m6 0V35a8 8 0 0 1 16 0v12M1 52q7 4 14 0t14 0t14 0t14 0M4 59q6 3 12 0t13 0t13 0t12 0"/></svg>
+    <div><h1>街巷与居所</h1><p class="eyebrow">潮湾市　/　建筑与户型册</p></div>
+    <div class="tiles" id="summary"></div>
+  </div>
+</header>
+<div class="wrap">
+<div class="sub"><span>快速查看</span><nav id="quick" aria-label="快速查看"></nav></div>
+<main class="layout">
+  <aside>
+    <div class="filters">
+      <input id="search" type="search" aria-label="搜索门牌、楼名或编号" placeholder="搜索门牌、店铺或楼名">
+      <div class="pair"><select id="district" aria-label="按街区筛选"><option value="">全部街区</option></select><select id="use" aria-label="按楼层用途筛选"><option value="">全部用途</option></select></div>
+    </div>
+    <p id="count"></p><div id="list" aria-label="门牌"></div>
+  </aside>
+  <article>
+    <div class="title"><div><h2 id="name"></h2><p id="address"></p></div>
+      <div><button id="down" aria-label="向下看一层">−</button><select id="floor" aria-label="查看楼层"></select><button id="up" aria-label="向上看一层">+</button></div>
+    </div>
+    <div class="line"><div id="change"></div><div class="segments" id="view"><button value="both">同尺度对照</button><button value="now">现状大图</button><button value="site">街区定位</button></div></div>
+    <div id="hub" hidden><a href="#marina-tod/1/now">1F　候船与登船</a><a href="#marina-tod/3/now">3F　轨道换乘</a><a href="#marina-tod/4/now">4F　列车花园</a><span></span></div>
+    <div id="plans">
+      <figure id="old"><figcaption></figcaption><canvas aria-label="原户型或街区位置"></canvas></figure>
+      <figure id="now"><figcaption></figcaption><canvas aria-label="当前户型或街区位置"></canvas></figure>
+    </div>
+    <div id="key" class="key"></div><p id="note" role="status" aria-live="polite"></p>
+  </article>
+</main>
+<footer>每格为 1 米 × 1 米。净可走面积只计从入层位置连通的地面，扣除墙体、固定物和挑空，按内门开启计算。全城对比只统计两版共有的普通楼层。帆影汇的轮廓面积包含墙体与挑空，主楼和北翼分别标注。北翼用实景坐标绘制，未纳入主楼的可走格统计。四楼露台另计，室外栈桥不计室内面积。</footer>
+</div>
+<div id="tip" hidden></div>
+<script>
+'use strict';
+const db=/*ROOMS*/null;
+
+const $=id=>document.getElementById(id), districts=new Map(db.districts), byId=new Map(db.books.map(b=>[b.id,b]));
+const labels={lobby:'大堂',office:'办公',apartment:'住宅',hotel:'酒店',retail:'零售',restaurant:'餐饮',gym:'健身',data:'机房',parking:'停车',industrial:'工业',mechanical:'设备层',roof:'屋顶',medical:'医疗',school:'学校',club:'俱乐部',observatory:'观景台',legacy:'老城住家',legacyRetail:'老城商场'};
+const names={bed:'床',bunk:'双层床',wardrobe:'衣柜',tub:'浴缸',toilet:'坐便器',basin:'洗手台',shelf:'货架',bookshelf:'书架',stairs:'楼梯',elevator:'电梯',chair:'椅子',armchair:'扶手椅',bench:'长椅',table:'桌子',sofa:'沙发',rug:'地毯',counter:'柜台',fridge:'冰箱',sink:'水槽',locker:'储物柜',workstation:'工位',boxes:'纸箱',crate:'货箱',box:'箱子',desk:'书桌',meeting:'会议桌',planter:'盆栽',freezer:'冰柜',reception:'前台',tv:'电视',tank:'储罐',fountain:'喷泉',hoststand:'迎宾台',pipe:'管道',treadmill:'跑步机',server:'服务器',telescope:'望远镜',rack:'货架',pallet:'托盘',files:'文件柜',barstool:'高凳',whiteboard:'白板',minibar:'小吧台',weights:'哑铃',car:'汽车',parkingline:'车位线',luggage:'行李',bathmat:'浴垫',papers:'纸张',stove:'炉灶',plant:'绿植',washer:'洗衣机',laundrybasket:'洗衣篮',diningtable:'餐桌',nightstand:'床头柜',plantbig:'盆栽',cabinet:'橱柜',counter2:'收银台',cart:'购物车',escalator:'自动扶梯',lampitem:'灯具',bin:'垃圾桶'};
+const fmt=n=>n.toLocaleString('zh-CN'), mode=k=>labels[k]||k, district=b=>districts.get(b.district)||b.district;
+const list=$('list'),floor=$('floor'),filter=$('use'),query=$('search'),area=$('district'),tip=$('tip'),note=$('note');
+const tone={ink:'#23463f',teal:'#08766b',clay:'#b64728',gold:'#de9b42',stone:'#cdd1bf',slate:'#85aaa4',old:'#c39965',wood:'#d7b785',mist:'#e2ebde'};
+let building,level=0,view='both',route=null,frame=0;
+const count=db.books.reduce((n,b)=>n+b.levels.length,0),stat=db.stats;
+$('summary').innerHTML=[
+  [fmt(db.books.length),'处','可查门牌'],[fmt(count),'层','逐层平面图'],
+  [stat.before.median+' → '+stat.after.median,'m²','同址楼层可走面积中位数'],
+  ['+'+stat.added.buildings,'家','骑楼沿街新铺']
+].map(([n,u,t])=>'<p><b>'+n+' <i>'+u+'</i></b>'+t+'</p>').join('');
+const add=(e,t,v)=>e.add(new Option(t,v));
+for(const [id,n] of db.districts)if(db.books.some(b=>b.district===id))add(area,n,id);
+for(const k of new Set(db.books.flatMap(b=>b.levels.map(l=>l.mode))))add(filter,mode(k),k);
+const buttons=new Map();
+for(const b of db.books){
+  b.search=[b.name,b.id,district(b),...b.levels.map(l=>mode(l.mode)),b.marina?'帆影码头站 商场 写字楼 北翼 TOD':b.added?'新铺 新店':''].join(' ').toLowerCase();
+  if(b.marina)for(const l of b.levels){
+    const s=l.after.shell;
+    l.search=[s.title,...s.zones.map(z=>z[0]),...s.gates.map(g=>({
+      bridge:'轨道站厅 地铁 海湾线 机场快线 换乘 站内 导乘',terrace:'观海露台 写字楼 列车花园 温室 观车台',pier:'轮渡 客轮 栈桥 售票 检票 候船 登船',main:'北翼 街面大厅'
+    })[g.role])].join(' ').toLowerCase();
+    b.search+=' '+l.search;
+  }
+  const line=document.createElement('button');
+  line.type='button';line.title=b.name+' · '+b.id;
+  if(b.added){const tag=document.createElement('em');tag.textContent=b.marina?'枢纽':'新铺';line.append(tag)}
+  const title=document.createElement('b'),subtitle=document.createElement('span');
+  title.textContent=b.name;subtitle.textContent=district(b)+'　'+b.levels.length+' 层　'+(b.marina?'站厅 · 商场 · 码头':b.w+' × '+b.h+' m');
+  line.append(title,subtitle);line.onclick=()=>choose(b,matchingLevel(b));
+  buttons.set(b.id,line);
+}
+const sorted=db.books.slice().sort((a,b)=>Number(b.added)-Number(a.added)||district(a).localeCompare(district(b),'zh-CN')||a.name.localeCompare(b.name,'zh-CN',{numeric:true}));
+function showList(){
+  const q=query.value.toLowerCase().trim().split(/\s+/);
+  const matches=sorted.filter(b=>q.every(word=>b.search.includes(word))&&(!area.value||b.district===area.value)&&(!filter.value||b.levels.some(l=>l.mode===filter.value)));
+  list.replaceChildren(...matches.map(b=>buttons.get(b.id)));
+  $('count').textContent=matches.length?fmt(matches.length)+' 处门牌 · '+fmt(matches.reduce((n,b)=>n+b.levels.length,0))+' 层':'无匹配门牌，可清空筛选';
+  return matches;
+}
+function matchingLevel(b){
+  const words=query.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const allowed=l=>!filter.value||l.mode===filter.value;
+  const match=b.levels.findIndex(l=>allowed(l)&&words.some(q=>l.search?.includes(q)||mode(l.mode).includes(q)));
+  return match>=0?match:Math.max(0,b.levels.findIndex(allowed));
+}
+function find(){
+  const matches=showList();
+  if(matches.length)choose(matches[0],matchingLevel(matches[0]));
+}
+area.onchange=filter.onchange=query.oninput=find;
+function choose(b,i=0){
+  if(!b)return;
+  if(building)buttons.get(building.id).classList.remove('current');
+  building=b;level=Math.max(0,Math.min(i|0,b.levels.length-1));route=null;
+  const button=buttons.get(b.id);button.classList.add('current');
+  if(!list.contains(button)){query.value=area.value=filter.value='';showList()}
+  const r=button.getBoundingClientRect(),p=list.getBoundingClientRect();
+  if(r.bottom>p.bottom||r.top<p.top)list.scrollTop+=r.top-p.top-4;
+  if(r.right>p.right||r.left<p.left)list.scrollLeft+=r.left-p.left-4;
+  $('name').textContent=b.name;
+  $('address').textContent=district(b)+'　/　'+b.id+'　/　共 '+b.levels.length+' 层';
+  floor.replaceChildren();
+  b.levels.forEach((l,n)=>add(floor,(n+1)+' F　'+(l.after.shell?.title.split(' · ')[0]||mode(l.mode)),n));floor.value=level;
+  floor.disabled=b.levels.length===1;$('down').disabled=!level;$('up').disabled=level===b.levels.length-1;
+  refresh();
+}
+floor.onchange=()=>choose(building,+floor.value);
+$('up').onclick=()=>choose(building,level+1);$('down').onclick=()=>choose(building,level-1);
+for(const [label,id,i] of [['帆影汇 1F','marina-tod',0],['轨道站厅 3F','marina-tod',2],['观海露台','marina-tod',3],['骑楼街市','arcade-001',0],['楼上住家','arcade-001',2],['海角里','north-quay-7',1],['西关住宅','bld-residential-west-077',0],['滨水酒店','bld-waterfront-174',3],['老城超市','legacy-3,4',0],['新城办公','bld-downtown-003',1]]){
+  const b=byId.get(id);if(!b)continue;
+  const button=document.createElement('button');
+  button.textContent=label;button.dataset.id=id;button.dataset.floor=i;
+  button.onclick=()=>{query.value=area.value=filter.value='';if(b.added)area.value=b.district;showList();view=b.marina?'now':'both';choose(b,i)};
+  $('quick').append(button);
+}
+for(const button of $('view').children)button.onclick=()=>{view=button.value;route=null;refresh()};
+function refresh(){
+  const b=building,{after:a,before:p}=b.levels[level],gain=a.free-(p?.free||0),site=view==='site';
+  for(const btn of $('view').children){
+    btn.classList.toggle('active',btn.value===view);
+    if(btn.value==='both')btn.textContent=p?'同尺度对照':'街区与户型';
+  }
+  for(const btn of $('quick').children)btn.classList.toggle('active',btn.dataset.id===b.id&&+btn.dataset.floor===level);
+  const transit=a.shell?.transit;
+  $('hub').hidden=!b.marina;
+  if(b.marina){
+    for(const link of $('hub').querySelectorAll('a')){
+      if(view==='now'&&link.hash.split('/')[1]===String(level+1))link.setAttribute('aria-current','page');
+      else link.removeAttribute('aria-current');
+    }
+    $('hub').querySelector('span').textContent=transit?(transit.pier?
+      transit.desks.length+' 个售检票柜台 · '+transit.seats+' 席 · 南门直通栈桥':
+      transit.kiosks+' 台轨道导乘机 · 海湾线与机场快线共用梯井'):
+      a.shell.greenhouse?'电梯厅向北出门，沿露台向东，进入列车花园。':'乘商场电梯可到达候船厅及换乘站厅。';
+  }
+  $('change').innerHTML=p?'本层可走面积变化 <strong>'+(gain>0?'+':'')+gain+' m²</strong>':a.shell?
+    '主楼轮廓约 '+fmt(a.shell.area)+' m²'+(transit?'　北翼轮廓约 '+fmt(Math.round(db.map.link.wingArea))+' m²':'')+
+      (a.shell.deck?'　露台可走 <strong>'+a.shell.deckCells+' m²</strong>　温室轮廓约 '+fmt(Math.round(db.map.link.gardenArea))+' m²':''):
+    (level?'骑楼新建楼层':'新增沿街铺面')+'　<strong>'+a.free+' m²</strong> 可走';
+  $('old').hidden=view!=='both';
+  $('plans').classList.toggle('single',view!=='both');
+  const keys=site?[[tone.clay,'当前门牌'],[tone.teal,'新增门牌'],[tone.gold,'市集'],['#8cb497','休憩地'],['#abb098','其他门牌']]:
+    [[tone.ink,'墙体'],[tone.wood,'家具'],[tone.slate,'楼梯 / 电梯'],[tone.gold,'门洞'],[tone.clay,'入层位置'],[tone.teal,'行走路线']];
+  if(transit&&!site)keys.push(['#b65a29','换乘指引'],['#c4ded8','北翼站厅']);
+  if(a.shell?.greenhouse&&!site)keys.push(['#b65a29','观车路线'],['#c3e2ca','列车花园温室']);
+  $('key').innerHTML=keys.map(([c,l])=>'<span><i style="background:'+c+'"></i>'+l+'</span>').join('');
+  note.textContent=site?'点击建筑查看相邻门牌。橙红色标出当前建筑，图上方为北。':
+    '点击格子查看从入层位置出发的最短步行距离。'+(b.marina?
+      ['北翼的共用梯井直通商场中轴。候船厅紧邻中庭，南门可直接上栈桥。','北翼上空为挑高门厅，东侧为中庭。','北翼与美食广场同层相通。海湾线、机场快线共用站厅梯井，乘商场电梯到一楼换船。','四处玻璃门通向观海露台。点选温室内的观车台可查看路线。主楼净可走面积不含露台和温室。','五楼沿办公区弧形外墙收边。'][level]+
+      (transit?'橙线为换乘指引，格点测距限主楼。':''):
+      !p?'新店没有旧户型，街区图可点选附近门牌。':'图中家具按实际占地绘制。');
+  tip.hidden=true;
+  try{history.replaceState(null,'','#'+encodeURIComponent(b.id)+'/'+(level+1)+'/'+view)}catch{}
+  draw();
+}
+function surface(figure,title,caption,value,unit,height){
+  const f=$(figure),el=f.querySelector('canvas'),g=el.getContext('2d'),dpr=Math.min(3,devicePixelRatio||1);
+  f.querySelector('figcaption').innerHTML='<div><strong>'+title+'</strong>'+caption+'</div><b>'+value+' <small>'+unit+'</small></b>';
+  const w=Math.max(el.getBoundingClientRect().width,1),h=height;
+  el.style.height=h+'px';el.width=Math.round(w*dpr);el.height=Math.round(h*dpr);g.setTransform(dpr,0,0,dpr,0,0);
+  const local=e=>{const box=el.getBoundingClientRect();return [e.clientX-box.left,e.clientY-box.top]};
+  function interact(read,click){
+    el.onpointermove=e=>{
+      if(e.pointerType==='touch')return;
+      const txt=read(...local(e));tip.hidden=!txt;
+      if(txt){tip.textContent=txt;tip.style.left=Math.max(5,Math.min(e.clientX+13,innerWidth-tip.offsetWidth-6))+'px';tip.style.top=Math.max(4,Math.min(innerHeight-tip.offsetHeight-6,e.clientY+12))+'px'}
+    };
+    el.onpointerleave=()=>tip.hidden=true;
+    el.onclick=e=>{tip.hidden=true;click(...local(e))};
+  }
+  return {el,g,w,h,interact};
+}
+function line(g,pts,color,l=1,fill=false){
+  if(!pts.length)return;
+  g.beginPath();g.moveTo(...pts[0]);for(const a of pts.slice(1))g.lineTo(...a);
+  if(fill){g.closePath();g.fillStyle=color;g.fill()}else{g.strokeStyle=color;g.lineWidth=l;g.stroke()}
+}
+function polygon(points,toCanvas){
+  const path=new Path2D();
+  points.forEach((q,i)=>{const [x,y]=toCanvas(q);if(i)path.lineTo(x,y);else path.moveTo(x,y)});
+  path.closePath();
+  return path;
+}
+function inside(points,x,y){
+  // The convex marine plates use the same clockwise perimeter as the game.
+  return points.every(([a,b],i)=>{
+    const [c,d]=points[(i+1)%points.length];
+    return (c-a)*(y-b)-(d-b)*(x-a)>=-1e-7;
+  });
+}
+function inCanopy(points,x,y){
+  // The wave roof has shallow concavities on both eaves.
+  let odd=false;
+  for(let i=0,j=points.length-1;i<points.length;j=i++){
+    const [a,b]=points[i],[c,d]=points[j];
+    if((b>y)!==(d>y)&&x<a+(y-b)*(c-a)/(d-b))odd=!odd;
+  }
+  return odd;
+}
+function dot(g,x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill()}
+function text(g,t,x,y,size=12,align='center',color='#50665d'){
+  g.fillStyle=color;g.font='500 '+size+'px "PingFang SC",sans-serif';g.textAlign=align;g.textBaseline='middle';g.fillText(t,x,y);
+}
+function drawMap(which,height){
+  const b=building,full=view==='site';
+  const {g,w,h,interact}=surface(which,full?'街区定位':b.marina?'枢纽位置':'新店位置',district(b)+' · 点击附近门牌可切换','N ↑','北',height);
+  const cx=b.x+b.w/2,cy=b.y+b.h/2,m=db.map;
+  const k=Math.min(w/(full?350:155),h/(full?240:b.marina?182:148));
+  const ix=x=>w*.5+(x-cx)*k,iy=y=>h*.5+(y-cy)*k,pt=p=>[ix(p[0]),iy(p[1])];
+  const visible=(x,y,a,d)=>ix(x)<w&&ix(x+a)>0&&iy(y)<h&&iy(y+d)>0;
+  g.save();g.beginPath();g.rect(0,9,w,h-9);g.clip();
+  g.fillStyle='#9ec8ba';g.fillRect(0,0,w,h);
+  for(const p of m.land)line(g,p.map(pt),'#ede7cc',1,true);
+  for(const p of m.lakes)line(g,p.map(pt),'#9ec8ba',1,true);
+  for(const [x,y,a,d,kind] of m.courts)if(visible(x,y,a,d)){
+    g.fillStyle=kind.includes('market')?tone.gold:kind==='walk'?'#fcf4d6':'#8cb497';g.fillRect(ix(x),iy(y),a*k,d*k);
+    if(kind.includes('market')){
+      const dir=a>=d;
+      for(let n=2;n<(dir?d:a)-1;n+=4){
+        line(g,[pt([x+(dir?1:n),y+(dir?n:1)]),pt([x+(dir?a-1:n),y+(dir?n:d-1)])],'#b05f35',k*1.2);
+      }
+    }
+  }
+  g.lineCap='round';g.lineJoin='round';
+  for(const [a,p] of m.road)line(g,p.map(pt),'#fffdf3',a*k);
+  for(const [a,p] of m.highways)line(g,p.map(pt),'#c9a16f',a*k);
+  line(g,m.runway.map(pt),'#857e72',k*23);
+  line(g,m.terminal.map(pt),'#a4ad8c',1,true);
+  const hub=byId.get('marina-tod'),t=m.link;
+  const localPoint=([x,y])=>pt([hub.x+x,hub.y+y]);
+  const close=db.books.filter(r=>r.marina||visible(r.x,r.y,r.w,r.h));
+  for(const r of close){
+    const x=ix(r.x),y=iy(r.y),a=k*r.w,d=k*r.h;
+    g.fillStyle=r===b?tone.clay:r.added?tone.teal:'#abb098';
+    if(r.marina){
+      const at=([u,v])=>[x+u*k,y+v*k];
+      const edge=polygon(r.levels[0].after.shell.outline,at);
+      const roof=polygon(t.transitHull,at),wing=polygon(t.wing,at),pier=polygon(t.pier,at);
+      if(r===b){g.strokeStyle='#fffbef';g.lineWidth=3;for(const outline of [edge,wing,roof,pier])g.stroke(outline)}
+      g.fill(edge);g.fill(wing);
+      g.fillStyle='#ffffff36';g.fill(polygon(r.levels[3].after.shell.outline,at));
+      g.fillStyle='#efd6a3';g.fill(pier);
+      g.fillStyle='#9fc4be';g.fill(roof);
+      g.fillStyle='#7ca879';g.fill(polygon(t.garden,at));
+      const stops=[];
+      for(const [i,rail] of t.platform.entries()){
+        const color=i?'#7651a0':'#ac412f';
+        line(g,rail.map(at),'#faf3d5',Math.max(3,1.9*k));line(g,rail.map(at),color,Math.max(1.5,.98*k));
+        stops.push(at(rail[1]));
+      }
+      g.fillStyle=tone.ink;g.fill(polygon(t.lift,at));g.fill(polygon(t.stairs,at));
+      const path=t.rail.concat(t.landing).map(at);
+      line(g,path,'#fffde9',Math.max(2,1.72*k));
+      line(g,path,'#21645c',Math.max(.8,.77*k));
+      line(g,stops,tone.ink,4);line(g,stops,'#faf3d5',2);
+      for(const [i,point] of stops.entries()){dot(g,...point,4,tone.ink);dot(g,...point,3,'#faf3d5');dot(g,...point,2,i?'#7651a0':'#ac412f')}
+      for(const gate of r.levels[0].after.shell.gates)dot(g,...at([gate.x,gate.z]),2,tone.ink);
+      continue;
+    }
+    g.fillRect(x,y,a,d);
+    g.fillStyle='#ffffff36';g.fillRect(x,y,a,Math.min(4,d*.15));
+    if(r.entrance&&r.added){const [u,v]=r.entrance;dot(g,ix(u+.5),iy(v+.5),2,'#ab622c')}
+    if(r===b){g.strokeStyle='#fffbef';g.lineWidth=2;g.strokeRect(x-2,y-2,a+4,d+4);dot(g,w/2,h/2,4,'#fff')}
+  }
+  const mapTargets=[];
+  if(b.marina){
+    const label=(at,value,dir,level)=>{
+      const [x,y]=at,cx=x+dir*42;
+      dot(g,x,y,5,'#fffde9');dot(g,x,y,3,tone.teal);
+      g.fillStyle='#fdf7de';g.fillRect(cx-34,y-10,68,20);
+      text(g,value,cx,y+1,11,'center',tone.ink);
+      mapTargets.push({x:cx,y,level,value});
+    };
+    label(localPoint(t.rail[0]),'R / A 换乘',-1,2);
+    label(localPoint(t.gardenStops.at(-1)),'4F 观车台',1,3);
+    label(localPoint(t.landing.at(-1)),'外海客轮',1,0);
+  }
+  const top=b.marina?h/2-12.5:h/2-b.h*k/2-36;
+  const width=Math.min(w-16,Math.max(90,b.name.length*15+22));
+  g.fillStyle=tone.ink;g.fillRect((w-width)/2,top,width,25);
+  text(g,b.name,w*.5,top+13,13,'center','#fff');
+  const span=full?50:20;
+  g.fillStyle='#fffdf1ed';g.fillRect(9,h-36,span*k+26,31);
+  line(g,[[22,h-16],[22,h-12],[22+span*k,h-12],[22+span*k,h-16]],tone.ink,2);
+  text(g,span+' m',22+span*k/2,h-23,11);
+  g.restore();
+  const hubAt=(x,y)=>{
+    const target=mapTargets.find(p=>Math.abs(p.x-x)<=34&&Math.abs(p.y-y)<=10);
+    if(target)return [target.level,target.value];
+    const u=(x-ix(hub.x))/k,v=(y-iy(hub.y))/k;
+    if(inside(t.garden,u,v))return [3,'列车花园 · 观车台'];
+    if(inside(t.wing,u,v)||inCanopy(t.transitHull,u,v))return [2,'帆影码头站 · 北翼站厅'];
+    if(inside(t.pier,u,v))return [0,'帆影码头 · 登船栈桥'];
+    return null;
+  };
+  const here=(x,y)=>close.find(r=>x>=ix(r.x)&&x<ix(r.x+r.w)&&y>=iy(r.y)&&y<iy(r.y+r.h)&&
+    (!r.marina||inside(r.levels[0].after.shell.outline,(x-ix(r.x))/k,(y-iy(r.y))/k)));
+  const court=(x,y)=>m.courts.find(([u,v,a,d])=>x>=ix(u)&&x<ix(u+a)&&y>=iy(v)&&y<iy(v+d));
+  interact((x,y)=>hubAt(x,y)?.[1]||here(x,y)?.name||court(x,y)?.[5],(x,y)=>{
+    const target=hubAt(x,y),r=here(x,y);
+    if(target){view='now';choose(hub,target[0])}
+    else if(r)choose(r);
+    else if(court(x,y))note.textContent=court(x,y)[5]+' · 室外公共空间';
+  });
+}
+
+const hard=c=>c==null||'#XV~'.includes(c);
+function walk(p,tx,ty){
+  const [sx,sy]=p.s,idx=(x,y)=>y*p.w+x;
+  if(hard(p.g[sy]?.[sx])||hard(p.g[ty]?.[tx]))return [];
+  const start=idx(sx,sy),end=idx(tx,ty),queue=[start],prev=new Int32Array(p.h*p.w).fill(-1);
+  prev[start]=start;
+  for(let i=0;i<queue.length;i++){
+    const n=queue[i],x=n%p.w,y=Math.floor(n/p.w);
+    if(n===end){
+      const out=[];
+      for(let at=n;;at=prev[at]){
+        out.push([at%p.w,Math.floor(at/p.w)]);if(at===start)return out.reverse();
+      }
+    }
+    for(const [a,b] of [[x-1,y],[x+1,y],[x,y-1],[x,y+1]]){
+      const t=idx(a,b);
+      if(hard(p.g[b]?.[a])||prev[t]!==-1)continue;
+      queue.push(t);prev[t]=n;
+    }
+  }
+  return [];
+}
+function furniture(g,o,u,x0,y0){
+  const [kind,x,y,a,d,solid,flip,,seats,service]=o;
+  const core=['elevator','stairs'].includes(kind),soft=['bed','bunk','sofa','armchair','chair','bench'].includes(kind),plant=['plant','planter'].includes(kind);
+  g.save();g.translate(x0+x*u,y0+y*u);g.scale(u,u);
+  const c=core?'#426c66':plant?'#497657':soft?'#926744':'#88694a';
+  const box=(x,y,w,h,fill,edge=c)=>{
+    g.beginPath();g.roundRect(x,y,w,h,Math.min(.115,w/2,h/2));g.fillStyle=fill;g.fill();
+    if(edge){g.strokeStyle=edge;g.lineWidth=.04;g.stroke()}
+  };
+  const rule=(x,y,X,Y)=>line(g,[[x,y],[X,Y]],c,.05);
+  box(.055,.055,a-.11,d-.11,core?tone.slate:!solid?'#e9e4cf':plant?'#c5d2ac':soft?'#e8d0a9':tone.wood);
+  if(service==='cafe'){
+    dot(g,a*.5,d*.5,1.36,(x+y)%2?'#c96b4b':'#247b76');
+    for(let i=0;i<8;i++)line(g,[[1.5,1.5],[1.5+Math.cos(i*Math.PI/4)*1.32,1.5+Math.sin(i*Math.PI/4)*1.32]],'#fff2ce',.06);
+    dot(g,a*.5,d*.5,.18,'#fff4dd');
+  }else if(service==='tree'){
+    dot(g,1,1,.94,'#497657');dot(g,.86,.82,.58,'#78a468');
+  }else if(soft){if(flip)g.transform(-1,0,0,-1,a,d);
+    if(kind==='bed'||kind==='bunk'){
+      for(let j=0;j<d;j++)box(.15,j+.16,.46,.68,'#fbf7e7');
+      rule(.74,.09,.74,d-.09);
+      if(a>1)box(.86,.12,a-.98,d-.24,'#c3caaa','#839475');
+    }else{
+      box(.12,.12,a-.24,.18,'#c18a57');
+      const n=seats||a;
+      for(let i=1;i<n;i++)rule(i*a/n,.31,i*a/n,d-.08);
+    }
+  }else if(kind==='stairs'){
+    for(let i=.42;i<d-.1;i+=.33)rule(.08,i,a-.08,i);
+    line(g,[[a/2,d-.3],[a/2,.35],[a/2-.25,.65]],'#f6f4e3',.09);line(g,[[a/2,.35],[a/2+.25,.65]],'#f6f4e3',.09);
+  }else if(kind==='elevator'){
+    rule(.12,.12,a-.12,d-.12);rule(.12,d-.12,a-.12,.12);
+    box(a/2-.43,d-.23,.86,.23,'#f6f3de');
+  }else if(kind==='kiosk'&&service){
+    box(.08,.08,.84,.7,service==='A'?'#7056a6':'#a24039');
+    box(.21,.52,.58,.14,'#fff5c9');
+  }else if(plant){
+    for(let j=0;j<6;j++)dot(g,a/2+.2*Math.sin(j*1.05),d/2+.2*Math.cos(j*1.05),.155,'#578558')
+  }else if(['shelf','rack','bookshelf','wardrobe','locker','server','files','counter','workstation'].includes(kind)){
+    const along=a>=d;
+    for(let j=1;j<(along?a:d);j++)rule(along?j:.09,along?.09:j,along?j:a-.09,along?d-.09:j);
+    if(along)rule(.1,d-.27,a-.1,d-.27);else rule(a-.27,.1,a-.27,d-.1)
+  }else if(['toilet','basin','sink','tub'].includes(kind)){
+    box(.16,.17,a-.32,d-.34,'#f8f6e9');dot(g,a/2,d/2,.085,'#9bb8b3');
+  }else if(['crate','boxes','box','pallet'].includes(kind)){
+    rule(.12,.12,a-.12,d-.12);rule(.12,d-.12,a-.12,.12);
+  }else if(['table','meeting','desk','car'].includes(kind))box(.17,.17,a-.34,d-.34,'#e3c89e');
+  g.restore();
+}
+function bounds(p){
+  const transit=p.shell?.transit,t=db.map.link;
+  const top=transit?Math.min(...t.wing.map(v=>v[1])):p.shell?.greenhouse?Math.min(...t.garden.map(v=>v[1])):0;
+  const bottom=transit?.pier?Math.max(...t.pier.map(v=>v[1])):p.h;
+  return {top,bottom,depth:bottom-top};
+}
+// North of the mall grid the same metre scale applies to the station's
+// diagonal service core. The orange guide is not part of the grid BFS.
+function drawTransit(g,p,at,u){
+  const t=db.map.link,s=p.shell,info=s.transit,ink=tone.ink,orange='#b65a29';
+  const paint=(points,fill,stroke=ink)=>{
+    const path=polygon(points,at);g.fillStyle=fill;g.fill(path);
+    g.strokeStyle=stroke;g.lineWidth=Math.max(1,.145*u);g.stroke(path);
+  };
+  const guide=points=>{
+    const path=points.map(at);
+    line(g,path,'#fff7e3',Math.max(2.9,.56*u));
+    line(g,path,orange,Math.max(1.4,.29*u));
+  };
+  const tag=(label,point,anchor=null,fill=ink)=>{
+    const [x,y]=at(point),size=Math.max(10,Math.min(13,u*1.44));
+    if(anchor){
+      const [a,b]=at(anchor);
+      line(g,[[a,b],[x,y]],'#617970',1.1);dot(g,a,b,2.1,fill);
+    }
+    g.font='500 '+size+'px "PingFang SC",sans-serif';
+    const width=g.measureText(label).width+12,h=size+7;
+    g.fillStyle=fill;g.beginPath();g.roundRect(x-width/2,y-h/2,width,h,3);g.fill();
+    text(g,label,x,y+.5,size,'center','#fffdf1');
+  };
+  g.save();g.lineCap='round';g.lineJoin='round';
+  paint(t.wing,'#c4ded8');
+  const north=s.gates.find(d=>d.inside);
+  line(g,[[north.x-north.width/2,north.z],[north.x+north.width/2,north.z]].map(at),'#c4ded8',Math.max(3.5,.5*u));
+  if(info.pier){
+    paint(t.pier,'#d8b37a');
+    const [[x,z],[right],[,end]]=t.pier;
+    for(let j=z+.6;j<end;j+=.68)line(g,[[x,j],[right,j]].map(at),'#ab854d',.72);
+    line(g,[[x,t.shore],[right,t.shore]].map(at),'#347575',1.4);
+    const gate=s.gates.find(d=>d.role==='pier');
+    line(g,[[gate.x-gate.width/2,gate.z],[gate.x+gate.width/2,gate.z]].map(at),tone.gold,Math.max(3,u*.44));
+    const [streetX,streetZ]=t.street;
+    line(g,[[streetX-t.streetWidth/2,streetZ],[streetX+t.streetWidth/2,streetZ]].map(at),tone.gold,Math.max(3,u*.44));
+    guide(t.publicEntry.slice(0,3));
+  }
+  paint(t.lift,tone.slate);paint(t.stairs,tone.slate);
+  for(let i=0;i<2;i++)line(g,[t.lift[i],t.lift[i+2]].map(at),ink,.96);
+  const between=(a,b,k)=>a.map((value,i)=>value*(1-k)+b[i]*k);
+  for(let j=1;j<11;j++)line(g,[between(t.stairs[0],t.stairs[3],j/11),
+    between(t.stairs[1],t.stairs[2],j/11)].map(at),'#446960',.8);
+  guide(info.pier?t.stairEntry.concat([t.rail[1]]):t.stairEntry);
+  const hall=info.pier?[t.rail[0],t.rail[1],[t.axis,0]]:t.rail;
+  const [liftX,liftZ]=info.lift;
+  guide(hall.concat(info.pier?t.landing:[[t.axis,liftZ+1.74],[liftX,liftZ+1.74],info.lift]));
+  if(info.pier){
+    const aisle=info.desks[0][1]-3.8;
+    guide([[t.axis,aisle],[info.desks.at(-1)[0]+2.55,aisle]]);
+    for(const [x,z,staffX,staffZ] of info.desks){
+      guide([[x,aisle],[x,z-1.15]]);
+      dot(g,...at([staffX,staffZ]),Math.max(1.55,.31*u),ink);
+    }
+    tag('南门登船',[53,p.h+6],[t.axis,p.h+2.25],orange);
+    tag('外海客轮',[22,p.h+14],t.landing.at(-1),tone.teal);
+    if(u>=4.8)tag('北门',[62,-22],t.street);
+    tag('候船厅',[62,27.25],null,tone.teal);
+    if(u>=5.6)tag('售检票',[46.8,34.4],null,'#826038');
+  }else{
+    tag('电梯 ↓ 1F',[13.1,15.24],info.lift,tone.teal);
+    if(u>=6.4)tag('导乘',[43.5,4.5],null,'#654c86');
+  }
+  tag('R / A 共用梯井',[12,-20],between(t.lift[0],t.lift[2],.5));
+  tag(info.pier?'北翼 · 街面大厅':'北翼 · 换乘站厅',[u<4.8?55:50.5,-11.7]);
+  if(u>4.8)tag('同层直通',[12,-5.4],[north.x-north.width/2,north.z],orange);
+  g.restore();
+}
+function gardenPlan(g,p,at,u){
+  const t=db.map.link,glass=polygon(t.garden,at),[left,right]=t.gardenGate;
+  const gate=(left+right)*.5,targets=[];
+  g.save();g.lineJoin='round';g.lineCap='round';
+  g.fillStyle='#c3e2ca';g.fill(glass);
+  g.save();g.clip(glass);
+  for(let y=t.garden[0][1]+1;y<0;y+=3)
+    line(g,[[t.garden.at(-1)[0],y],[t.garden[3][0],y]].map(at),'#97bdad',.8);
+  g.restore();
+  g.lineWidth=Math.max(1,.145*u);g.strokeStyle=tone.ink;g.stroke(glass);
+  line(g,[[left,0],[right,0]].map(at),'#cee0d4',Math.max(3,.5*u));
+  for(const x of t.gardenGate)dot(g,...at([x,0]),Math.max(2,.24*u),tone.teal);
+  const path=walk(p,Math.floor(gate),0).map(([x,y])=>[x+.5,y+.5]);
+  path.push([gate,0],...t.gardenStops);
+  line(g,path.map(at),'#fff7e3',Math.max(3,u*.52));
+  line(g,path.map(at),'#b65a29',Math.max(1.4,u*.27));
+  for(const [index,stop] of t.gardenStops.entries()){
+    const [x,y]=at(stop),label=stop[2]==='列车花园'?'列车花园温室':stop[2];
+    const size=Math.max(10,Math.min(13,u*1.6)),h=size+7;
+    g.font='500 '+size+'px "PingFang SC",sans-serif';
+    const w=g.measureText(label).width+12,cx=x-w*.5-12-(index===0&&u<5.8?65:0);
+    line(g,[[cx,y],[x,y]],tone.teal,1.2);
+    dot(g,x,y,5,'#fff7de');dot(g,x,y,3.4,tone.teal);
+    g.fillStyle=tone.ink;g.beginPath();g.roundRect(cx-w*.5,y-h*.5,w,h,3);g.fill();
+    text(g,label,cx,y+.5,size,'center','#fffdf1');
+    targets.push({x,y,cx,w,h,index,label});
+  }
+  g.restore();
+  return {path,targets};
+}
+function plan(which,p,u,height){
+  const now=which==='now',s=p.shell;
+  const title=s?s.title:now?'改造后'+(building.added?' · 新建':''):'改造前';
+  const caption=(s?s.transit?'北翼与主楼同层相通 · 主楼 '+s.transit.shops+' 家店':s.greenhouse?'办公区、海风露台与列车花园':'主楼平面':p.w+' m × '+p.h+' m')+'　'+p.o.length+' 件物体';
+  const {g,w,h,interact}=surface(which,title,caption,s?p.free-s.deckCells:p.free,s?'m² 主楼净可走':'m² 可走',height);
+  const {top,bottom}=bounds(p);
+  const x0=Math.round((w-u*p.w)/2),y0=Math.round((h-u*(top+bottom))/2),x1=x0+u*p.w,y1=y0+u*p.h;
+  const at=([x,y])=>[x0+x*u,y0+y*u];
+  const rim=s&&(s.deck||s.outline);
+  const outer=s&&polygon(rim,at),shell=s&&polygon(s.outline,at);
+  g.save();
+  if(s)g.clip(outer);
+  g.fillStyle='#f3eddb';g.fillRect(x0,y0,p.w*u,p.h*u);
+  if(s?.deck){g.fillStyle='#cee0d4';g.fill(outer);g.fillStyle='#f3eddb';g.fill(shell)}
+  for(let y=0;y<p.h;y++)for(let x=0;x<p.w;x++){
+    const c=p.g[y][x];
+    if(s&&c==='#'&&!inside(rim,x+.5,y+.5))continue;
+    if(c==='#'||c==='V'||c==='~'){g.fillStyle=tone.ink;g.fillRect(x0+x*u,y0+y*u,u+.3,u+.3)}
+    else if(c==='D'){g.fillStyle='#efd095';g.fillRect(x0+x*u,y0+y*u,u,u)}
+    else if(c==='X'){g.fillStyle='#e1d6bb';g.fillRect(x0+x*u,y0+y*u,u,u)}
+  }
+  for(let i=0;i<=p.w;i++)line(g,[[x0+i*u,y0],[x0+i*u,y1]],'#455e481c',.75);
+  for(let j=0;j<=p.h;j++)line(g,[[x0,y0+j*u],[x1,y0+j*u]],'#455e481c',.75);
+  g.strokeStyle=tone.ink;g.lineWidth=Math.min(3,.13*u);
+  if(!s)g.strokeRect(x0,y0,p.w*u,p.h*u);
+  for(const o of p.o.slice().sort((a,b)=>a[5]-b[5]))furniture(g,o,u,x0,y0);
+  g.restore();
+  if(s){
+    g.strokeStyle=tone.ink;g.lineWidth=Math.max(1.2,.14*u);g.stroke(shell);
+    if(s.deck){g.strokeStyle=tone.teal;g.stroke(outer)}
+    for(const [name,x,y,width,depth] of s.voids){
+      const [a,b]=at([x,y]),[c,d]=at([x+width,y+depth]);
+      const corners=[[a,b],[c,b],[c,d],[a,d],[a,b]];
+      line(g,corners,'#dae6e6',1,true);
+      line(g,corners,'#507679',1.4);
+      line(g,[[a,b],[c,d]],'#85aaa4');
+      line(g,[[a,d],[c,b]],'#85aaa4');
+      if(c-a>48)text(g,name,(a+c)/2,(b+d)/2,11,'center',tone.ink);
+    }
+    for(const d of s.gates){
+      if(d.inside)continue;
+      const [a,b]=at([d.x,d.z]),offset=d.width*u/2;
+      const dx='NS'.includes(d.side)?offset:0,dy=dx?0:offset;
+      line(g,[[a-dx,b-dy],[a+dx,b+dy]],tone.gold,Math.max(3,u*.44));
+    }
+  }
+  if(s?.transit)drawTransit(g,p,at,u);
+  const garden=s?.greenhouse?gardenPlan(g,p,at,u):null;
+  const xs=rim?rim.map(pt=>pt[0]):[0,p.w],ys=rim?rim.map(pt=>pt[1]):[0,p.h];
+  if(s?.transit||garden)ys.push(top);
+  const [a,b]=at([Math.min(...xs),Math.min(...ys)]),[c,d]=at([Math.max(...xs),Math.max(...ys)]);
+  line(g,[[a,b-10],[a,b-16],[c,b-16],[c,b-10]],'#8c9b8b');
+  line(g,[[a-10,b],[a-16,b],[a-16,d],[a-10,d]],'#8c9b8b');
+  g.fillStyle='#fffcf3';g.fillRect((a+c)/2-23,b-25,46,17);text(g,Math.round((c-a)/u)+' m',(a+c)/2,b-16);
+  g.save();g.translate(a-16,(b+d)/2);g.rotate(-Math.PI/2);g.fillStyle='#fffcf3';g.fillRect(-23,-8,46,16);text(g,Math.round((d-b)/u*10)/10+' m',0,0);g.restore();
+  const center=([x,y])=>[x0+(x+.5)*u,y0+(y+.5)*u];
+  if(route?.which===which&&route.points.length){
+    const pts=route.points.map(route.garden?at:center);g.lineJoin='round';g.lineCap='round';
+    line(g,pts,'#fffef4',Math.max(4,u*.34));line(g,pts,tone.teal,Math.max(2,u*.2));dot(g,...pts.at(-1),Math.max(3,u*.24),tone.teal);
+  }
+  dot(g,...center(p.s),Math.max(4,u*.32),'#fffdf8');dot(g,...center(p.s),Math.max(3,u*.23),tone.clay);
+  const loc=(x,y)=>[Math.floor((x-x0)/u),Math.floor((y-y0)/u)];
+  function gardenAt(a,b){
+    if(!garden)return null;
+    const hit=garden.targets.find(o=>Math.abs(a-o.cx)<=o.w*.5&&Math.abs(b-o.y)<=o.h*.5);
+    if(hit)return hit;
+    if(!inside(db.map.link.garden,(a-x0)/u,(b-y0)/u))return null;
+    const dist=o=>Math.hypot(a-o.x,b-o.y);
+    return garden.targets.reduce((p,q)=>dist(q)<dist(p)?q:p);
+  }
+  function transport(a,b){
+    if(!s?.transit)return '';
+    const t=db.map.link,x=(a-x0)/u,y=(b-y0)/u;
+    if(inside(t.lift,x,y))return '帆影码头站 · 共用电梯，转海湾线或机场快线';
+    if(inside(t.stairs,x,y))return '帆影码头站 · 共用楼梯';
+    if(inside(t.wing,x,y))return s.transit.pier?'1F 北翼街面大厅 · 向南直达候船厅':'3F 北翼换乘站厅 · 同层通往商场';
+    if(s.transit.pier&&inside(t.pier,x,y))return '帆影码头 · 从南门沿栈桥直行至客轮登船口';
+    return '';
+  }
+  function info(a,b){
+    const stop=gardenAt(a,b);if(stop)return stop.label+' · 点击查看从电梯厅到此处的路线';
+    const hub=transport(a,b);if(hub)return hub;
+    const [x,y]=loc(a,b),c=p.g[y]?.[x];
+    if(!c||rim&&!inside(rim,x+.5,y+.5))return '';
+    const within=([,xx,yy,w,h])=>x>=xx&&x<xx+w&&y>=yy&&y<yy+h;
+    const gap=s?.voids.find(within);
+    if(gap)return gap[0];
+    const zone=s?.zones.find(within);
+    const prefix=zone?zone[0]+' · ':'';
+    const obj=p.o.find(([,xx,yy,w,h])=>x>=xx&&x<xx+w&&y>=yy&&y<yy+h);
+    if(obj)return prefix+(s&&obj[7]||names[obj[0]]||obj[0])+' · '+obj[3]+' × '+obj[4]+' m';
+    if(x===p.s[0]&&y===p.s[1])return '入层位置';
+    return prefix+(c==='D'?'门洞':hard(c)?'墙体或固定障碍':'可走地面 · 点击查看距离');
+  }
+  interact(info,(a,b)=>{
+    const stop=gardenAt(a,b);
+    if(stop){
+      const points=garden.path.slice(0,garden.path.length-garden.targets.length+stop.index+1);
+      const len=points.reduce((total,[x,y],i)=>i?total+Math.hypot(x-points[i-1][0],y-points[i-1][1]):0,0);
+      route={which,points,garden:true};
+      note.textContent=stop.label+' · 经北侧露台进入温室，沿指引步行约 '+Math.round(len)+' 米。';
+      draw();return;
+    }
+    const hub=transport(a,b);if(hub){note.textContent=hub+'。格点测距限主楼。';route=null;draw();return}
+    const [x,y]=loc(a,b),c=p.g[y]?.[x];if(!c||rim&&!inside(rim,x+.5,y+.5))return;
+    const points=walk(p,x,y);route={which,points};
+    const prefix=now?'当前楼层':'原户型';
+    note.textContent=hard(c)?prefix+'　'+info(a,b)+'。请选择旁边的空地。':prefix+'　'+(points.length?'从入层位置到此处沿格步行 '+(points.length-1)+' 米。':'从入层位置无法到达此处。');
+    draw();
+  });
+}
+function draw(){
+  cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{
+    const {before:p,after:a}=building.levels[level],both=view==='both',old=both&&p;
+    const w=$('now').querySelector('canvas').getBoundingClientRect().width;
+    const transit=(a.shell?.transit||a.shell?.greenhouse)&&view!=='site';
+    const maxHeight=transit?860:view==='both'?510:720;
+    const h=Math.round(Math.min(maxHeight,Math.max(318,Math.min(w*1.06,innerHeight*(transit ? .81 : .56)))));
+    if(view==='site'){drawMap('now',h);return}
+    const u=Math.max(.5,Math.min((w-60)/Math.max(a.w,old?p.w:0),(h-66)/Math.max(bounds(a).depth,old?p.h:0)));
+    if(old)plan('old',p,u,h);else if(both)drawMap('old',h);
+    plan('now',a,u,h);
+  });
+}
+window.addEventListener('resize',draw);
+function openHash(){
+  let [id,n,style]=location.hash.slice(1).split('/');
+  try{id=decodeURIComponent(id)}catch{id=''}
+  view=['both','now','site'].includes(style)?style:'both';
+  choose(byId.get(id)||byId.get('north-quay-7')||sorted[0],n?Number(n)-1:1);
+}
+window.addEventListener('hashchange',openHash);
+showList();openHash();
+</script>
+</html>

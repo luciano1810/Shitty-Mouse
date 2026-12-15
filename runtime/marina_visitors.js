@@ -1,0 +1,163 @@
+// 帆影汇 · 只在北翼与花园近景出场的旅客。演员使用市民骨架，
+// 不加入 G.npcs、交互候选或接触表，售票、导览与同行逻辑仍由原场景负责。
+const TIDE_MARINA_VISITORS=(()=>{
+  'use strict';
+  const F=TIDE_MARINA_FORM,PI=Math.PI,east=PI/2,west=-east;
+  let hall,garden;
+  const cafes=new WeakMap();
+  function build(shell){
+    hall={group:TIDE_KIT.branch(shell,'1F · 北厅来客',0,.065,0),people:[]};
+    garden={group:TIDE_KIT.branch(shell,'4F · 花园来客',0,F.storey*3+.012,0),people:[]};
+    hall.group.visible=garden.group.visible=false;
+    const fixtures=TIDE_MARINA_HALL.fixtures();
+    const benches=TIDE_MARINA_GLASSHOUSE.fixtures();
+    function add(area,id,x,z,yaw,kind,prop,action,opts={}){
+      const seed=npcHash32('marina/visitors/'+id);
+      const p={id,x,z,yaw,kind,prop,action,seed,phase:(seed%1979)/100,...opts};
+      if(p.tag){
+        const list=area===hall?fixtures:benches;
+        const item=list.find(q=>q.tag===p.tag&&Math.abs(q.x-x)<=q.w/2+.86&&Math.abs(q.z-z)<=q.d/2);
+        p.owner=item?.owner;
+      }
+      area.people.push(p);
+    }
+    // 客人站在柜台侧边，问询屏、售货机前留出操作位。中间换乘道及北入口保持畅通。
+    add(hall,'info',1283.23,624.17,east,'staff','none','explain',
+      {tag:'service',wait:[1283,621.34],uniform:true});
+    add(hall,'ask',1286.19,625.51,west+.26,'tourist','bag','listen',
+      {tag:'service',wait:[1285.6,627.7]});
+    add(hall,'baker',1296.43,624.55,west,'chef','none','greet',
+      {tag:'cafe',wait:[1297.35,627.83],uniform:true});
+    add(hall,'snack',1293.25,623.64,east-.18,'shopper','shopping','browse',
+      {tag:'cafe',wait:[1293.21,627.88]});
+    add(hall,'rest',1284.974,631.673,east,'walker','none','phoneCheck',
+      {tag:'bench',seat:.495,wait:[1286.1,632.96]});
+    add(hall,'paper',1299.18,614.71,east-.12,'commuter','briefcase','browse',
+      {tag:'press',wait:[1298.72,619.56]});
+    add(hall,'fares',1293.22,617.2,east-.16,'commuter','none','phoneCheck',
+      {tag:'rail',wait:[1293.37,620.74]});
+    add(hall,'east',1303.45,619.7,0,'shopper','shopping','survey',{end:631.2,speed:1.14});
+    add(hall,'west',1278.2,622.3,0,'tourist','camera','survey',{end:632.5,speed:.96});
+
+    add(garden,'flowers',1302.737,630.207,0,'tourist','none','survey',
+      {tag:'bench',seat:.537,wait:[1303.92,631.65]});
+    add(garden,'reader',1310.673,630.757,0,'commuter','none','phoneCheck',
+      {tag:'bench',seat:.537,wait:[1310.9,632.18]});
+    add(garden,'path',1307.85,625.2,0,'walker','bag','survey',{end:630.55,speed:.79});
+    add(garden,'order',1319.43,640.9,PI,'shopper','shopping','browse',
+      {cafe:'bar',wait:[1315.28,641.14]});
+    // 庭院南部第一排东桌。两把椅子与桌组共同旋转，桌组损坏后沿南侧空隙离开。
+    for(const s of [-1,1]){
+      const angle=s*east-.11;
+      add(garden,'tea'+s,1322.5+.982*Math.sin(angle),661.5+.982*Math.cos(angle),angle+PI,
+        s>0?'walker':'shopper','none',s>0?'sip':'meal',
+        {cafe:'table',seat:.528,wait:[1322.5+s*1.1,663.23]});
+    }
+  }
+
+  // 庭院随楼层载入，可破坏物的生命周期短于建筑外壳。
+  function cafeOwners(){
+    const plan=CITYGAME.current()?.plan;
+    if(!plan||plan.level!==3)return null;
+    if(!cafes.has(plan))cafes.set(plan,{
+      bar:plan.objs.find(o=>o.gardenRole==='bar'),
+      table:plan.objs.find(o=>o.gardenRole==='cafe'&&o.x===F.x0+69&&o.y===F.y0+24)
+    });
+    return cafes.get(plan);
+  }
+  function create(area,p){
+    const a=p.actor=spawnNPC(p.kind,0,0,{seed:p.seed});
+    Object.assign(a.look,{hasUmb:false,prop:p.prop,bag:false,phone:p.action==='phoneCheck',
+      takeaway:false,officeCup:p.action==='sip',scale:p.seat?1:Math.min(1.045,a.look.scale)});
+    if(p.uniform)Object.assign(a.look,p.kind==='chef'?
+      {shirt:'#ffefd1',pants:'#233746',hatKind:'cap',hatColor:'#19716c',apron:true}:
+      {shirt:'#156661',pants:'#233746',hatKind:null,accent:'#ecc27b',pattern:'solid'});
+    a.look.sig=npcLookKey(a.look);
+    a.carries=false;
+    p.model=RIGHUMAN.createHuman(a.look);
+    p.node=TIDE_KIT.branch(area.group,'帆影汇 · '+a.name,p.x-F.x0,0,p.z-F.y0,p.yaw);
+    p.node.add(p.model.group);
+    const shade=new TIDE_KIT.Kit(p.node,0);
+    shade.ellipse(0,.005,0,.57,.008,.42,0x243638,'shadow');
+    shade.finish();
+  }
+  const smooth=t=>t*t*(3-2*t);
+  function pose(p,now,dt,owner,first){
+    let x=p.x,z=p.z,yaw=p.yaw;
+    const damaged=p.wait&&(!owner||owner.broken||owner._hidden);
+    if(p.end){
+      // 两头各留一秒转身，起步和停步各用半秒变速。
+      const len=p.end-p.z,ramp=.5,travel=len/p.speed+ramp,leg=travel+1;
+      const phase=(now+p.phase)%(2*leg),back=phase>=leg,t=phase%leg;
+      const u=Math.min(t,travel),d=u<ramp?p.speed*.5*u*u/ramp:
+        u>travel-ramp?len-p.speed*.5*(travel-u)**2/ramp:p.speed*(u-.5*ramp);
+      z+=back?len-d:d;
+      yaw=(back?PI:0)+PI*smooth(Math.max(0,t-travel));
+    }else if(damaged){
+      if(p.depart==null||p.depart>now)p.depart=first?now-10:now;
+      const dx=p.wait[0]-x,dz=p.wait[1]-z;
+      const t=Math.min(1,(now-p.depart)*1.03/Math.hypot(dx,dz));
+      x+=dx*t;z+=dz*t;
+      yaw=Math.atan2(dx,dz);
+    }else p.depart=null;
+    const a=p.actor,tile=CITY3D.TILE||40;
+    const dx=first?0:x-p.px,dz=first?0:z-p.pz,delta=Math.hypot(dx,dz);
+    a.x=x*tile;a.y=z*tile;a.ang=east-yaw;
+    a.vx=dx*tile/dt;a.vy=dz*tile/dt;
+    humanStride(a,delta,dt);
+    a.walkSpeed=delta*tile/dt;
+    const seated=p.seat&&!damaged,moving=a.walkSpeed>4;
+    a.seatMix=seated?1:0;
+    const rx=rat.x/tile-x,rz=rat.y/tile-z;
+    const watch=!moving&&rx*rx+rz*rz<5.4&&rx*Math.sin(yaw)+rz*Math.cos(yaw)>0;
+    a.state=moving?'walk':watch?'curious':'routine';
+    a.attention=watch?.23:0;
+    a.lookDown=watch?.72:.103+.068*Math.sin(now*.76+p.phase);
+    a.lookAngle=watch?Math.atan2(rz,rx):a.ang+.24*Math.sin(now*.67+p.phase);
+    const cue=(now+p.phase)%(8.3+(p.seed%33)*.11);
+    a.activity=!watch&&!moving&&cue<3.6?(damaged?'survey':p.action):null;
+    a.activityPhase=a.activity?cue/3.6:0;
+    // 骨架的持杯层只在常规 walk 状态启用，坐姿与步速仍由 seatMix、walkSpeed 控制。
+    a.cup=seated&&p.action==='sip';
+    if(a.cup&&!watch)a.state='walk';
+    p.node.position.set(x-F.x0,0,z-F.y0);
+    p.model.group.position.y=seated?p.seat-.495:0;
+    p.node.rotation.y=yaw;
+    p.px=x;p.pz=z;p.last=now;
+    p.model.update(a,dt);
+  }
+  function show(area,near,x,z,now){
+    if(!near){area.group.visible=false;return;}
+    const arriving=!area.group.visible;
+    area.group.visible=true;
+    const owners=area===garden?cafeOwners():null;
+    let budget=3;
+    for(const p of area.people){
+      const dz=z-Math.max(p.z,Math.min(p.end||p.z,z)),d2=(p.x-x)**2+dz*dz;
+      if(d2>38*38){if(p.node)p.node.visible=false;continue;}
+      if(!p.node){if(budget--<=0)continue;create(area,p);}
+      const first=arriving||!p.node.visible||p.last==null||now<p.last||now-p.last>.35;
+      p.node.visible=true;
+      const owner=p.cafe?owners?.[p.cafe]:p.owner;
+      if(!first&&now-p.last<(d2<121?.014:d2<484?.04:.09)&&
+        !(p.wait&&p.depart==null&&(!owner||owner.broken||owner._hidden)))continue;
+      pose(p,now,first?.016:Math.max(.001,now-p.last),owner,first);
+    }
+  }
+  function update(live,x,z){
+    if(!hall)return;
+    const room=G.inBuilding,now=G.t||0;
+    const available=!!rat&&(!room||room.id===F.id)&&TIDE_MARINA.open();
+    show(hall,available&&live<=0&&Math.abs(x-1290)<52&&Math.abs(z-624)<50&&!BAYRAIL.active(),x,z,now);
+    show(garden,available&&live===3&&room?.level===3&&Math.abs(x-1312)<50&&Math.abs(z-644)<58,x,z,now);
+  }
+  function stats(){
+    function tally(area){
+      const seen=area?.group.visible?area.people.filter(p=>p.node?.visible):[];
+      return {total:area?.people.length||0,visible:seen.length,seated:seen.filter(p=>p.actor.seatMix).length,
+        walking:seen.filter(p=>p.actor.walkSpeed>4).length,waiting:seen.filter(p=>p.depart!=null).length};
+    }
+    return {hall:tally(hall),garden:tally(garden)};
+  }
+  return {build,update,stats};
+})();

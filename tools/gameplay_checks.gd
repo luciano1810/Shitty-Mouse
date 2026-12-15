@@ -1,0 +1,740 @@
+extends SceneTree
+# A narrow editor harness using the real native bridge, Jolt and the regular UI.
+const UI=preload("res://ui/game_ui.gd")
+const World=preload("res://runtime/physics.gd")
+const Stage=preload("res://runtime/stage.gd")
+var runtime
+var ui
+var stage
+var world
+var no_pointer=true
+var verify_mode=true
+var active_fingers={}
+var halted=false
+var loading=false
+var requested_start=false
+var load_progress=100
+var commands=[]
+var info={}
+var prefs={}
+var failures=0
+var assertions=0
+var capture=""
+var frame_time=1./60.
+
+func _initialize():
+	call_deferred("run_checks")
+
+func enqueue(command: Array):
+	commands.append(command)
+
+func expect(ok,label):
+	assertions+=1
+	if not ok:
+		failures+=1
+		print("[FAIL] ",label)
+
+func read_state(raw):
+	if raw.is_empty():
+		expect(false,runtime.last_error())
+		halted=true
+		quit(1)
+		return
+	info=JSON.parse_string(raw)
+	if info.has("prefs"):
+		prefs=info.prefs.duplicate(true)
+	for fault in info.get("warnings",[]):
+		expect(false,str(fault).left(400))
+	for fault in info.get("check",{}).get("errors",[]):
+		expect(false,fault)
+	if info.has("env") and capture:
+		stage.present(info.env,int(info.quality),info.scale,frame_time)
+	elif info.has("env") and info.env.get("screen"):
+		stage.present_news(info.env.screen)
+	if info.has("physics"):
+		world.sync(info.physics,info.quality,frame_time)
+	else:
+		world.suspend(true)
+	ui.present(info)
+
+func boot(settings: Dictionary):
+	runtime=ClassDB.instantiate("TideRuntime")
+	root.add_child(runtime)
+	read_state(runtime.boot(JSON.stringify(settings),1360,850,false,false))
+
+func tick(extra=[],frames=1):
+	for i in frames:
+		if halted:
+			return
+		var events=commands+extra if i==0 else []
+		commands=[]
+		var feedback=world.feedback()
+		if feedback and info.mode=="play":
+			events.push_front(feedback)
+		read_state(runtime.tick(frame_time,JSON.stringify(events)))
+
+func sample(label: String):
+	ui.queue_redraw()
+	await process_frame
+	await process_frame
+	if capture:
+		await RenderingServer.frame_post_draw
+		var img=root.get_texture().get_image()
+		expect(img.save_png(capture.path_join(label+".png"))==OK,"capture "+label)
+	expect(not ui.hit_zones.is_empty() or info.mode=="play","interactive "+label)
+	if ui.panel=="badges":
+		expect(not ui.hit_zones.any(func(z):return z.action[0] in ["book_tab","task_pin","map"]),"no journal or map controls in "+label)
+
+func outcome(label):
+	print("[CHECK] ",label,"  ",info.check.count," game assertions, ",assertions," engine assertions, ",failures," failed")
+
+func tap(at: Vector2,expected: Array) -> void:
+	var p=ui.ui_origin+at*ui.factor
+	expect(ui._hit(p).get("action",[])==expected,"click target "+str(expected))
+	ui._down(p,0,-1)
+	ui._up(p,0,-1)
+
+func check_badge_title() -> void:
+	await sample("title")
+	var links=ui.hit_zones.filter(func(z):return z.action[0]=="panel")
+	expect(links.size()==3 and links.map(func(z):return z.action[1])==["manual","settings","badges"],"three independent title links")
+	for i in links.size():
+		var r=links[i].rect
+		expect(Rect2(77,748,687,92).encloses(r) and r.size==links[0].rect.size,"equal columns inside the requested footer")
+		if i:
+			expect(not links[i-1].rect.intersects(r),"separate hit targets")
+	for entry in [[190,"manual"],[412,"settings"],[634,"badges"]]:
+		tap(Vector2(entry[0],794),["panel",entry[1]])
+		await sample("badges_empty" if entry[1]=="badges" else entry[1])
+		expect(ui.panel==entry[1],"open "+entry[1])
+		if ui.panel=="badges":
+			tap(Vector2(1291,748),["panel",""])
+		else:
+			ui._key(KEY_ESCAPE,true)
+		await sample("return_"+entry[1])
+		expect(not ui.panel and info.mode=="title","return to title")
+	expect(info.book.badges.size()==45 and info.book.badges.all(func(b):return not b.unlocked and not b.value),"empty achievement book")
+	ui.pad._menu_button(JOY_BUTTON_Y)
+	expect(ui.panel=="badges" and ui.badge_page==0,"controller opens standalone book")
+	ui.pad._menu_button(JOY_BUTTON_RIGHT_SHOULDER)
+	await sample("badges_challenges")
+	expect(ui.badge_page==1 and ui.badge_sheets.size()==7,"controller switches award pages")
+	ui._key(KEY_RIGHT,true)
+	await sample("badges_challenges_2")
+	expect(ui.badge_page==2 and ui.badge_sheets[2].rows.size()==1,"last district milestone")
+	ui._key(KEY_RIGHT,true)
+	await sample("badges_link")
+	expect(ui.badge_page==3,"keyboard switches award pages")
+	ui._wheel(1,Vector2.ZERO)
+	await sample("badges_skills")
+	expect(ui.badge_page==4,"wheel switches award pages")
+	ui.pad._menu_button(JOY_BUTTON_X)
+	expect(ui.badge_page==3,"controller previous")
+	ui.pad._menu_button(JOY_BUTTON_Y)
+	expect(ui.badge_page==4,"controller next")
+	ui._dispatch(["badge_group",5])
+	await sample("badges_anecdotes")
+	var tabs=ui.hit_zones.filter(func(z):return z.action[0]=="badge_group")
+	expect(tabs.size()==5 and ui.badge_sheets[5].rows.size()==8,"fifth category has a dedicated tab")
+	for i in range(1,tabs.size()):
+		expect(not tabs[i].rect.intersects(tabs[i-1].rect),"award category tabs do not overlap")
+	ui._key(KEY_RIGHT,true)
+	await sample("badges_anecdotes_2")
+	expect(ui.badge_page==6 and ui.badge_sheets[6].rows.size()==4,"remaining anecdotes on second page")
+	ui.pad._menu_button(JOY_BUTTON_B)
+	expect(not ui.panel and commands.is_empty(),"no hero changes or queued gameplay input")
+	expect(not ui.JOURNAL_TABS.has("成就册") and ui.JOURNAL_TABS.size()==5,"achievement book removed from task journal")
+
+func check_badge_return() -> void:
+	ui._dispatch(["panel","badges"])
+	await sample("badges_batch")
+	expect(ui.panel=="badges" and ui.badge_page==7,"first page of new awards")
+	ui._key(KEY_DOWN,true)
+	await sample("badges_batch_2")
+	expect(ui.badge_page==8,"more than eight awards are accessible")
+	ui._key(KEY_ESCAPE,true)
+	expect(not ui.panel and info.mode=="over","back to the same report")
+
+func check_badge_pause() -> void:
+	tick([["pause",true],["task","hide"]])
+	await sample("pause")
+	expect(ui.hit_zones.any(func(z):return z.action==["panel","journal"]),"pause retains the task journal")
+	ui.pad._menu_button(JOY_BUTTON_Y)
+	ui._dispatch(["book_tab",1])
+	await sample("page_1")
+	expect(ui.panel=="journal" and ui.hit_zones.any(func(z):return z.action==["task_pin","old"]),"map marking remains on challenges")
+	ui._key(KEY_1,true)
+	tick()
+	expect(info.city.waypoint!=null,"regional shortcut still sets waypoint")
+	ui._key(KEY_ESCAPE,true)
+	tick([["pause",false],["inspect","catalog"]])
+	ui._dispatch(["panel","badges"])
+	tick()
+	await sample("badges_live")
+	ui._dispatch(["badge_group",0])
+	await sample("badges_tasks")
+	ui._key(KEY_ESCAPE,true)
+	tick()
+	expect(info.mode=="play" and not ui.panel,"closing the HUD book resumes play")
+	tick([["inspect","finish"]])
+	await sample("claims")
+	await check_badge_return()
+	var archive=info.book.history.duplicate(true)
+	var total=info.check.count
+	runtime.shutdown()
+	runtime.queue_free()
+	await process_frame
+	boot(prefs)
+	ui._dispatch(["panel","badges"])
+	await sample("badges_saved")
+	expect(info.book.history==archive and ui.badge_sheets.size()==7 and ui.badge_page==0,"saved awards return without recent-only pages")
+	outcome("title, standalone achievements, controls, map isolation, report and saved progress")
+	await finish_checks(total)
+
+func check_spray():
+	var down=["key","Space",true]
+	var up=["key","Space",false]
+	tick([["start","home"]])
+	tick([["inspect","sprayStart",95],down],53)
+	expect(info.hud.charge==1 and info.hud.budget.remaining>.4,"full preview shows remaining gut")
+	await sample("charge")
+	tick([up])
+	expect(info.check.drops==1 and info.check.spray,"launch on release frame")
+	tick([],27)
+	tick([["inspect","sprayVerify",false]])
+	await sample("trail")
+	tick([["inspect","sprayStart",12],down],98)
+	expect(info.hud.charge>.37 and info.hud.charge<.4 and info.hud.budget.remaining==0,"affordable limit during extended hold")
+	tick([up])
+	expect(info.check.drops==2 and not info.check.spray and info.check.gut==0,"limited release cannot propel")
+	tick([["inspect","sprayStart",20.8],down],97)
+	expect(info.check.drops==3 and info.check.spray,"auto-release with exactly enough gut")
+	tick([up],26)
+	expect(info.check.drops==3,"no duplicate on release after auto-fire")
+	tick([["inspect","sprayWall"],down],53)
+	tick([up],28)
+	tick([["inspect","sprayVerify",true]])
+	tick([["inspect","sprayStart",95],down,up],9)
+	expect(info.check.drops==5 and info.check.cd>0 and info.check.cd<=.12,"tap near cooldown end")
+	tick([down,up],13)
+	expect(info.check.drops==6,"buffered tap fires once")
+	tick([["inspect","caught",.01]],5)
+	tick([["rebel"]])
+	expect(not info.check.caught and info.check.escapes==1 and info.check.gut==0,"last fraction permits escape")
+	tick([["inspect","caught",0]],5)
+	tick([["rebel"]])
+	expect(info.check.caught and info.check.escapes==1,"empty gut blocks escape")
+
+func check_screen():
+	ui._dispatch(["panel","badges"])
+	ui._dispatch(["badge_group",5])
+	await sample("rumors")
+	var anecdotes=ui.badge_sheets[5].rows+ui.badge_sheets[6].rows
+	expect(anecdotes.size()==12 and anecdotes.all(func(b):return not b.unlocked and ui.RUMORS.has(b.id)),"all twelve secrets have a clue")
+	ui._dispatch(["panel",""])
+	tick([["start","home"]],3)
+	expect(not info.env.get("screen"),"sign does not render in the old house")
+	tick([["inspect","downtown",false]],22)
+	var b=ui.atlas.atlas.screen
+	expect(stage.news_screen and stage.news_screen.visible,"display exists at the station")
+	if not stage.news_screen:
+		return
+	var screen=stage.news_screen
+	expect(screen.position.distance_to(Vector3(b.x,b.y,b.z))<.001,"TV mounted on real map anchor")
+	expect(not info.env.screen.story.breaking,"normal programming before the incident")
+	await sample("central_station")
+	tick([["inspect","downtown",true]],82)
+	var story=info.env.screen.story
+	expect(story.kind=="cat" and story.breaking,"slip reaches live news")
+	expect("定损" in story.detail and screen.canvas.story.headline==story.headline,"physical screen has the verified bulletin")
+	expect(info.check.correct,"broadcast cannot change ledger")
+	await sample("news_flash")
+	tick([["map"]])
+	ui.atlas.zoom=10.
+	ui.atlas.focus=Vector2(b.x,b.z)
+	await sample("news_map")
+	ui.atlas.choose(ui.atlas.project(Vector2(b.x,b.z)))
+	tick()
+	var pin=info.city.waypoint
+	expect(pin and pin.name==b.name and pin.x==b.watchX and pin.y==b.watchZ,"sign leads to the viewing spot")
+	tick([["map"]])
+	await sample("news_pin")
+	outcome("downtown screen, live claim and viewing spot")
+	for venue in ["arcade","shopping","offices","lobby","restaurant","gym","bags"]:
+		tick([["inspect","venue",venue]],24 if venue=="lobby" else 74 if venue=="offices" else 6)
+		expect(not stage.news_screen.visible,"screen leaves indoor scene")
+		await sample(venue)
+	tick([],229)
+	tick([["inspect","delivered"]])
+	outcome("usable room placements and T1 transfer")
+
+func run_checks():
+	var args=OS.get_cmdline_user_args()
+	if args.size() and not args[0].begins_with("--") and DisplayServer.get_name()!="headless":
+		capture=args[0]
+		root.title="Tide Bay · Gameplay checks"
+	stage=Stage.new()
+	# _ready parents the camera, lights and overlay so they are freed in headless runs too.
+	root.add_child(stage)
+	world=World.new()
+	root.add_child(world)
+	var overlay=CanvasLayer.new()
+	overlay.layer=6
+	root.add_child(overlay)
+	ui=UI.new()
+	overlay.add_child(ui)
+	ui.setup(self)
+	ui.set_process_input(false)
+	boot({})
+	if halted:
+		return
+	if args.has("--screen"):
+		await check_screen()
+		await finish_checks(info.check.count)
+		return
+	if args.has("--spray"):
+		await check_spray()
+		await finish_checks(info.check.count)
+		return
+	if args.has("--impact"):
+		tick([["start","airport"]],10)
+		await check_boarding(0)
+		await check_impact(0)
+		tick([["again",false]])
+		tick([["inspect","verifyRestart"]])
+		if capture:
+			await compare_effects()
+		await finish_checks(info.check.count)
+		return
+	expect(info.mode=="title" and info.book.total==34,"title and task catalog")
+	await check_badge_title()
+	ui._key(KEY_J,true)
+	ui._dispatch(["book_tab",0])
+	await sample("catalog")
+	ui._key(KEY_DOWN,true)
+	expect(ui.journal_page==1,"paged catalog")
+	ui._key(KEY_ESCAPE,true)
+	tick([["start","home"]])
+	expect(info.mode=="play" and info.check.quest=="taste","home start")
+	await sample("home")
+	tick([["inspect","food"],["key","Space",true],["key","Space",false]],10)
+	tick([["inspect","chain"]])
+	expect(info.hud.effect and info.hud.effect.show,"active effect")
+	await sample("completed")
+	expect(info.hud.medal and info.hud.task.done,"unlock and completed task shown together")
+	expect(ui.hit_zones.any(func(z):return z.action==["panel","badges"]),"achievement notice is actionable")
+	ui._dispatch(["panel","badges"])
+	tick()
+	await sample("badges_first")
+	expect(info.mode=="pause" and ui.panel=="badges" and ui.badge_page==7,"new achievements from play")
+	ui._dispatch(["badge_group",1])
+	await sample("badges_districts_live")
+	var old_waypoint=info.city.waypoint
+	ui._key(KEY_1,true)
+	ui._dispatch(["task_pin","old"])
+	tick()
+	expect(info.city.waypoint==old_waypoint,"award book cannot mark a map location")
+	var first_archive=info.book.history.duplicate(true)
+	ui._dispatch(["badge_group",3])
+	await sample("badges_pick")
+	expect(ui.hit_zones.any(func(z):return z.action==["badge_task","link.old"]),"available linked task offered")
+	expect(not ui.hit_zones.any(func(z):return z.action==["badge_task","link.crash"]),"no remote airport task")
+	tick([["badge_task","link.crash"]])
+	expect(info.check.quest=="taste","unavailable task cannot replace current task")
+	ui._dispatch(["badge_task","link.old"])
+	tick()
+	expect(ui.journal_tab==0 and info.check.quest=="slip" and info.book.history==first_archive,"select eligible task without changing awards")
+	ui._key(KEY_H,true)
+	tick()
+	ui._key(KEY_J,true)
+	tick()
+	expect(info.mode=="play" and not info.hud.medal,"quiet mode suppresses notices")
+	if args.has("--book"):
+		await check_badge_pause()
+		return
+	tick([["inspect","senses"]],10)
+	expect(not info.check.hide,"dwell requires a quiet stop")
+	await sample("entrance")
+	tick([],28)
+	tick([["inspect","hidden"]])
+	expect(not world.player.collision_layer,"under the ground in Jolt")
+	expect(not info.hud.medal and not info.hud.banner,"muted achievement still collected")
+	tick([["pause",true],["task","hide"],["pause",false]])
+	await sample("hidden")
+	var fullness=info.check.gut
+	tick([],8)
+	expect(info.check.gut==fullness,"rest preserves last portion")
+	tick([["key","KeyE",true],["key","KeyE",false]],28)
+	expect(not info.check.hide and info.check.entries==1,"no immediate re-entry")
+	tick([["key","KeyW",true],["interact"]],20)
+	expect(info.check.hide and info.check.entries==2,"enter on the move and hold")
+	tick([["key","KeyW",false]])
+	tick([["key","KeyD",true]],4)
+	expect(not info.check.hide and world.player.collision_layer==4,"move out of burrow")
+	tick([["key","KeyD",false],["inspect","catalog"]])
+	tick([["inspect","flavors"]])
+	for pair in ["A","B"]:
+		var rising=pair=="A"
+		tick([["inspect","pipeStart",pair]])
+		var prior_y=info.check.y
+		tick([["key","KeyE",true],["key","KeyE",false]])
+		expect(info.check.pipe,"enter shaft "+pair)
+		var delta_y=0.
+		for i in 115:
+			tick()
+			delta_y=maxf(delta_y,absf(info.check.y-prior_y))
+			prior_y=info.check.y
+			if i==49:
+				expect(info.check.y>.55 and info.check.y<2.65,"in mid-shaft "+pair)
+				await sample("shaft_"+pair)
+		expect(not info.check.pipe and info.hud.floor==(1 if rising else 0) and delta_y<.13,"continuous climb "+pair+" "+str(delta_y))
+	outcome("tasks, food, burrow, shafts, pursuit and causal accounting")
+	ui._key(KEY_J,true)
+	tick()
+	expect(info.mode=="pause" and ui.panel=="journal" and ui.journal_quick,"pause to journal")
+	var prev=info.check.quest
+	var pre_swap=info.book.history.duplicate(true)
+	ui._key(KEY_R,true)
+	ui._key(KEY_H,true)
+	tick()
+	expect(info.check.quest!=prev and info.book.task.hidden,"swap and hide while paused")
+	expect(pre_swap==info.book.history,"swap is not a task completion")
+	ui._key(KEY_H,true)
+	tick()
+	for i in ui.JOURNAL_TABS.size():
+		ui._dispatch(["book_tab",i])
+		await sample("page_"+str(i))
+		expect(ui.hit_zones.any(func(z):return z.action==["panel",""]),"return action "+str(i))
+		if i==4:
+			ui._key(KEY_DOWN,true)
+			await sample("food_2")
+			expect(ui.journal_page==1 and info.book.food.size()==17,"17 matching recipes")
+			ui._key(KEY_DOWN,true)
+			await sample("food_3")
+			expect(ui.journal_page==2 and ui.journal_limit==2,"third food page")
+		if i==1:
+			for id in ["old","rail","mall","airport","site","crash"]:
+				ui._dispatch(["task_pin",id])
+				tick()
+				expect(info.city.waypoint!=null,"pin "+id)
+				tick([["waypoint",null]])
+	ui._key(KEY_J,true)
+	tick()
+	expect(info.mode=="play" and not ui.panel,"journal resumes")
+	tick([["inspect","caught",12.0]],47)
+	expect(info.check.caught and is_equal_approx(info.check.gut,12.0),"last portion preserved during catch")
+	tick([["rebel"]])
+	expect(not info.check.caught and info.check.escapes==1,"successful near-boundary struggle")
+	tick([["inspect","finish",149950]])
+	await sample("claims")
+	await check_badge_return()
+	var record_drop=info.book.report.bestDrop.total
+	expect(record_drop>0 and info.book.history.best.drop.value==record_drop,"actual loss becomes the record")
+	ui._dispatch(["report_tab",3])
+	await sample("claims_incidents")
+	ui._dispatch(["chain_page",info.book.report.bestDrop.id])
+	await sample("claims_chain")
+	ui._key(KEY_ESCAPE,true)
+	expect(ui.claim_tab==3 and ui.panel=="","return to incidents")
+	outcome("journal, controller-independent input and low claim")
+	tick([["again",true]])
+	tick([["hero","hamster"],["start","airport"]])
+	expect(info.check.hero=="hamster","hero selection")
+	tick([["inspect","airport"],["inspect","stash"],["inspect","caught",12.45]],25)
+	expect(info.check.caught and info.check.gut>=12.44,"fractional portion")
+	tick([["rebel"]])
+	expect(info.check.escapes==1,"reserve rescue")
+	tick([["inspect","finish",150000]])
+	await sample("claims_high")
+	expect(info.book.history.best.drop.value==record_drop,"personal record retained")
+	tick([["again",false]])
+	tick([["inspect","airport"]])
+	expect(info.check.hero=="hamster" and info.check.loss==0 and not info.check.pouch,"retry clears run only")
+	tick([["inspect","caught",0.01]],10)
+	tick([["rebel"]])
+	expect(not info.check.caught and info.check.escapes==1 and info.check.gut==0,"last fraction rescues the player")
+	tick([["inspect","caught",0.0]],10)
+	tick([["rebel"]])
+	expect(info.check.caught and info.check.escapes==1,"empty gut cannot rescue the player")
+	tick([["inspect","finish"]])
+	tick([["again",true]])
+	tick([["hero","capybara"],["start","home"]])
+	expect(info.check.hero=="capybara","heavy hero")
+	outcome("QTE, insurance and airport retry")
+	tick([["inspect","mall"]])
+	expect(info.physics.dynamic.any(func(a):return a[1]=="shopping"),"shopping cart in Jolt")
+	await sample("mall")
+	tick([["inspect","mallExit"]])
+	tick([["inspect","site"]])
+	await sample("site")
+	tick([["inspect","response"]])
+	tick([["inspect","collapse"]])
+	tick([["inspect","rail"]])
+	outcome("mall, worksite, municipal response and metro")
+	tick([["inspect","releaseCart"]])
+	var trolley_id=int(info.check.cart_id)
+	expect(world.bodies.has(trolley_id),"selected luggage trolley exported")
+	var position=world.bodies[trolley_id].position if world.bodies.has(trolley_id) else Vector3.ZERO
+	var displacement=0.
+	for i in 93:
+		await physics_frame
+		# A cart can be destroyed by the very collision we want to verify.
+		# Observe the selected body before syncing the contact back to JS.
+		if world.bodies.has(trolley_id):
+			var delta=world.bodies[trolley_id].position-position
+			displacement=maxf(displacement,Vector2(delta.x,delta.z).length())
+		tick()
+	expect(displacement>.18,"physical impulse moves trolley in the floor plane, %s m"%displacement)
+	tick([["inspect","impact"]])
+	outcome("Jolt carts and fixture damage")
+	for i in 2:
+		await check_boarding(i)
+	outcome("boarding, seats")
+	await check_impact(1)
+	for id in ["old","rail","mall","airport","site","crash"]:
+		expect(info.book.history.districts.has(id),"saved district badge "+id)
+	var archive=info.book.history.duplicate(true)
+	expect(archive.rounds==4 and archive.known.size()==34,"profile saved")
+	tick([["again",false]])
+	tick([["inspect","verifyRestart"]])
+	frame_time=.032
+	tick([["inspect","drum",0]],125)
+	tick([["inspect","drum",1]])
+	outcome("oil drum chain")
+	frame_time=1./60.
+	if capture:
+		await compare_effects()
+	var total=info.check.count
+	runtime.shutdown()
+	runtime.queue_free()
+	await process_frame
+	boot(prefs)
+	expect(info.mode=="title" and info.book.history==archive,"reload profile in a fresh runtime")
+	expect(info.book.newBadges.is_empty() and info.book.badges.all(func(a):return not a.fresh),"no repeat awards after relaunch")
+	ui._dispatch(["panel","badges"])
+	ui._dispatch(["badge_group",3])
+	await sample("badges_saved")
+	ui._key(KEY_ESCAPE,true)
+	total+=info.check.count
+	runtime.shutdown()
+	runtime.queue_free()
+	await process_frame
+	var legacy={"stamps":58,"tasks":10,"known":["slip","checkin","checkin","missing"],
+		"districts":["old","crash","old","missing"],"unlocked":["menu","menu","missing"]}
+	boot({"tide.casebook.v1":JSON.stringify(legacy)})
+	var migrated=info.book.history
+	expect(migrated.stamps==58 and migrated.tasks==10 and migrated.known.size()==2 and migrated.districts.size()==2,"legacy history sanitized without stamp rewards")
+	expect(migrated.unlocked.size()==5 and ["menu","first","ten","district.old","district.crash"].all(func(id):return migrated.unlocked.has(id)),"restore supported legacy milestones only")
+	expect(info.book.newBadges.is_empty() and JSON.parse_string(prefs["tide.casebook.v1"])==migrated,"migration persisted without a notification")
+	outcome("achievements, relaunch and legacy casebook")
+	await finish_checks(total)
+
+func check_boarding(i):
+	tick([["inspect","board",i]],24)
+	await sample("cabin_"+str(i))
+	tick([["key","KeyE",true],["key","KeyE",false]],27)
+	tick([["inspect","unseat"]])
+
+func pilot_frame(_label: String=""):
+	pass
+
+func choose_key(index: int) -> Array:
+	var result=[]
+	var steps=(index-int(info.check.air.chosen)+4)%4
+	for n in steps:
+		result.append(["key","ArrowRight",true])
+		result.append(["key","ArrowRight",false])
+	result.append(["interact"])
+	return result
+
+func fly_plane(gate: int, safe: bool, archive: bool):
+	var before=frame_time
+	frame_time=1./32.
+	tick([["inspect","pilotSetup",gate]],10)
+	if not info.check.has("air"):
+		expect(false,"prepare flight")
+		frame_time=before
+		return
+	await sample("deck_door")
+	tick([["interact"]],22)
+	tick([["inspect","cab"]],8)
+	tick([["interact"]],12)
+	expect(info.check.air.missing and not info.check.air.stage,"no operation without pages")
+	await sample("missing_pages")
+	for i in 4:
+		tick([["inspect","paper",i]],11)
+		var focus=info.check.air.focus
+		tick([["key","KeyE",true],["key","KeyE",false]],11)
+		expect(info.check.air.pages.size()==i+1,"read distinct page %d via E, focus %s"%[i+1,focus])
+		if not safe:
+			await sample("note_"+str(i))
+	tick([["key","ArrowUp",true],["key","ArrowUp",false]])
+	expect(info.check.air.reading=="R5","review first collected sheet")
+	tick([["key","ArrowDown",true],["key","ArrowDown",false]])
+	expect(not info.check.air.reading,"close notes without leaving")
+	tick([["inspect","cab"]],11)
+	await sample("cockpit")
+	if archive:
+		tick([["inspect","trackFlight"]])
+	tick([["interact"]],12)
+	expect(info.check.air.stage=="panel","dashboard waits for input")
+	if info.check.air.stage!="panel":
+		frame_time=before
+		return
+	tick(choose_key(0),11)
+	expect(info.check.air.stage=="panel" and info.check.air.available,"wrong order leaves aircraft in place")
+	tick([["key","Enter",true],["key","Enter",false]],10)
+	expect(not info.check.air.stage,"leave panel to search for notes")
+	tick([["interact"]],10)
+	var captured={}
+	var wrong_takeoff=false
+	var held_turn=false
+	var hold_for=0
+	var early=false
+	var duplicate=false
+	var bad_press=-99.
+	var log_tag="safe" if safe else "crash"
+	var stalled=0
+	# Reserve time for the preceding service to clear the runway and for
+	# the normal approach to the gate after an aborted first roll.
+	for i in (4352 if safe else 3400):
+		if halted or info.mode=="over" or not info.check.air.stage:
+			break
+		var a=info.check.air
+		var phase=a.stage
+		var events=[]
+		var label=""
+		if phase not in captured and (phase!="air" or a.y>10.) and (phase!="bridge" or a.age>.72):
+			captured[phase]=true
+			label="aircraft_"+phase
+			if not safe:
+				await sample(label)
+			if phase=="taxi":
+				tick([["pause",true]])
+				var frozen=info.time
+				tick([],4)
+				expect(info.mode=="pause" and info.time==frozen,"taxi pauses")
+				tick([["pause",false]])
+			if phase=="burning" and archive:
+				var flames=info.physics.fires.filter(func(row):return row[0]<0)
+				expect(flames.size()==5 and flames.all(func(row):return row[2]>=.03 and row[2]<15.),"wreck fires anchored to airframe")
+		match phase:
+			"panel":
+				if a.age>.92:
+					events=choose_key(1)
+			"bridge":
+				if not early and a.age>.41:
+					early=true
+					events=choose_key(3)
+			"stand":
+				if a.age>.61:
+					events=choose_key(3)
+			"idle":
+				if a.age>.54:
+					events=choose_key(0)
+			"taxi":
+				if a.age<.71:
+					expect(a.go==0.,"stationary until given throttle")
+				else:
+					events.append(["key","KeyW",true])
+					if a.steer and a.speed<.01 and not a.waiting and not held_turn:
+						hold_for+=1
+						held_turn=hold_for>=11
+					events.append(["key","KeyD",held_turn and a.steer])
+			"runway":
+				events.append(["key","KeyD",false])
+				events.append(["key","KeyW",true])
+				if not wrong_takeoff and a.speed<20.:
+					wrong_takeoff=true
+					events.append_array(choose_key(2))
+				if a.speed>23.5 and (not safe or "retry" in captured):
+					events.append_array(choose_key(2))
+			"lift":
+				events.append(["key","KeyW",false])
+			"air":
+				if safe and a.age>1.36 and a.y>10. and bad_press<0.:
+					bad_press=a.time
+					events=choose_key((int(a.chosen)+1)%4)
+				elif not safe and a.age>1.36 and a.y>10. and a.time-bad_press>.65:
+					bad_press=a.time
+					if a.pranks==1 and not duplicate:
+						events=choose_key(int(a.chosen))
+						duplicate=true
+					else:
+						events=choose_key((int(a.chosen)+1)%4)
+		if a.waiting:
+			stalled+=1
+		if not safe:
+			await pilot_frame(label)
+		tick(events)
+		if early and phase=="bridge" and info.check.air.stage not in ["bridge","stand"]:
+			expect(false,"cannot start before detachment")
+		if phase=="air" and duplicate and absf(a.time-bad_press)<.001 and int(a.pranks)==1 and events.size()==1:
+			expect(info.check.air.pranks==1,"same button is not repeated mischief")
+		if phase in ["panel","pull","bridge","stand","power","idle","taxi","runway","retry","lift"]:
+			if info.check.air.pranks!=0 or info.hud.lives==0:
+				expect(false,"no accident from ground inputs")
+				break
+	print("[FLIGHT] ",log_tag," ",captured.keys()," waited ",stalled," last ",info.check.air)
+	expect(held_turn and wrong_takeoff and captured.has_all(["pull","bridge","stand","power","idle","taxi","runway","lift","air"]),"ordered ground controls and liftoff")
+	if safe:
+		expect(bad_press>0. and "home" in captured,"one accidental airborne press still returns safely")
+		expect(captured.has_all(["retry","landed","home","park","docking"]),"missed window retried and normal landing returns to gate")
+	else:
+		expect(duplicate and captured.has_all(["fall","crash","burning"]),"deliberate airborne mischief and full impact")
+	tick([["inspect","finishFlight",safe]])
+	frame_time=before
+
+func check_impact(gate):
+	await fly_plane(gate,false,true)
+	tick([["inspect","land"]])
+	expect(info.mode=="over" and info.result.entry.k=="airCrash" and info.hud.lives==0,"fatal impact closes the round")
+	await sample("crash_result")
+	expect(ui.hit_zones.any(func(z):return z.action==["panel","badges"]),"new badge shortcut on final report")
+	var claim=info.result.entry.duplicate(true)
+	ui.pad._menu_button(JOY_BUTTON_Y)
+	await sample("badges_crash")
+	expect(ui.panel=="badges" and ui.badge_page==7 and info.book.newBadges.has("单程票"),"fatal challenge visible in recent awards")
+	ui._key(KEY_ESCAPE,true)
+	await sample("crash_return")
+	expect(not ui.panel and info.result.entry==claim,"viewing awards leaves claim unchanged")
+	expect(ui.hit_zones.any(func(z):return z.action==["panel","aftermath"]),"view crash site from report")
+	ui._dispatch(["panel","aftermath"])
+	await sample("aftermath")
+	var back=ui.hit_zones[0].rect
+	expect(Rect2(Vector2.ZERO,ui.size).encloses(Rect2(ui.ui_origin+back.position*ui.factor,back.size*ui.factor)),"back button fully on screen")
+	ui._key(KEY_ESCAPE,true)
+	expect(ui.panel=="" and info.mode=="over","return without a second settlement")
+	outcome("cockpit, takeoff, fatal explosion and records")
+
+func finish_checks(total):
+	runtime.shutdown()
+	runtime.queue_free()
+	ui.queue_free()
+	world.queue_free()
+	stage.queue_free()
+	await process_frame
+	if failures:
+		print("[FAIL] ",failures," failures")
+	else:
+		print("[PASS] gameplay checks, ",total+assertions," assertions")
+	quit(1 if failures else 0)
+
+func compare_effects():
+	for sample_name in ["pile","wreck","road","engine"]:
+		tick([["inspect","inspectFX",sample_name]],6)
+		await sample(sample_name+"_start")
+		tick([],13)
+		await sample(sample_name+"_flash")
+		tick([],21)
+		await sample(sample_name+"_smoke")
+		tick([],29)
+		await sample(sample_name+"_fade")
+		if sample_name=="engine":
+			frame_time=.032
+			tick([],185)
+			tick([["inspect","revisit",0]],3)
+			tick([["inspect","revisit",1]],8)
+			tick([["inspect","revisit",2]])
+			await sample("engine_ground")
+			frame_time=1./60.

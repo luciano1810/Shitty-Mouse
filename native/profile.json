@@ -1,0 +1,8 @@
+{
+  "enabled_classes": [
+    "Node3D", "Camera3D", "World3D", "RenderingServer", "Image", "ImageTexture",
+    "ArrayMesh", "MultiMesh", "ShaderMaterial", "StandardMaterial3D", "Shader",
+    "FileAccess", "ResourceLoader", "JSON", "Engine", "Time", "SceneTree", "OS", "ProjectSettings",
+    "AudioStreamGenerator", "AudioStreamGeneratorPlayback", "AudioStreamPlayer"
+  ]
+}

@@ -1,0 +1,505 @@
+extends "res://ui/tracker.gd"
+
+const Atlas = preload("res://ui/atlas.gd")
+const Gamepad = preload("res://ui/gamepad.gd")
+const CODES = {KEY_W:"KeyW",KEY_A:"KeyA",KEY_S:"KeyS",KEY_D:"KeyD",KEY_E:"KeyE",KEY_M:"KeyM",
+	KEY_SPACE:"Space",KEY_SHIFT:"ShiftLeft",KEY_UP:"ArrowUp",KEY_DOWN:"ArrowDown",
+	KEY_LEFT:"ArrowLeft",KEY_RIGHT:"ArrowRight",KEY_ESCAPE:"Escape",KEY_ENTER:"Enter",KEY_KP_ENTER:"Enter"}
+var drag: Dictionary={}
+var gesture = -1
+var down_point=Vector2.ZERO
+var travel=0.
+var pressed: Dictionary={}
+var waiting: Dictionary={}
+var look_drag=false
+var modal=""
+var touch_target={}
+var pending_motion: Dictionary={}
+
+func setup(host) -> void:
+	game=host
+	name="TideBay"
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter=Control.MOUSE_FILTER_IGNORE
+	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	make_paper()
+	atlas=Atlas.new()
+	process_priority=-10
+	pad=Gamepad.new(self)
+
+func _process(dt: float) -> void:
+	if pad:
+		pad.step(1./60. if game.verify_mode else dt)
+
+func _notification(what: int) -> void:
+	if pad and what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_APPLICATION_FOCUS_OUT] and not game.no_pointer:
+		pad.focus_changed(what==NOTIFICATION_APPLICATION_FOCUS_IN)
+
+func _exit_tree() -> void:
+	if pad:
+		pad.shutdown()
+
+func preview_option(command: Array) -> void:
+	if command[0]=="hero":
+		data.hero=command[1]
+	elif command[0]=="volume":
+		options.audio[command[1]]=command[2]
+	elif command[0] in ["visual","camera"]:
+		options[command[0]][command[1]]=command[2]
+	queue_redraw()
+
+func present(info: Dictionary) -> void:
+	var prior=data.get("mode","")
+	data=info
+	if info.has("settings"):
+		options=info.settings
+		if video.is_empty():
+			restore_display()
+	if info.has("city") and info.has("hud"):
+		if not atlas.ui:
+			atlas.build(self)
+		atlas.receive(info.city,info.hud)
+	var state=info.mode
+	if info.mode=="play" and info.get("city"):
+		if info.city.map:
+			state="map"
+		elif info.city.picker:
+			state="choose"
+	if modal!=state:
+		modal=state
+		pad.modal_changed()
+		drag={}
+		gesture=-1
+		look_drag=false
+		hit_zones.clear()
+		touch_target.clear()
+		panel=""
+		if journal_pending and state=="pause":
+			if journal_pending=="badges":
+				show_badges(true)
+			else:
+				show_journal(0)
+			journal_quick=true
+		else:
+			journal_quick=false
+		journal_pending=""
+		waiting.clear()
+		if state!="play":
+			pressed.clear()
+		if prior!=info.mode:
+			claim_tab=0
+			claim_offset=0
+			claim_limit=0
+			confirming=false
+			last_cash=0
+			cash_time=-10.
+	pad.present(info)
+	queue_redraw()
+
+func _draw() -> void:
+	if data.is_empty() or game.halted:
+		return
+	hit_zones.clear()
+	if panel=="aftermath" and data.mode=="over":
+		var zoom=minf(size.x/PAGE.x,size.y/PAGE.y)
+		plane((size-PAGE*zoom)*.5,zoom)
+		button(Rect2(1350,38,205,57),"返回理赔单",["panel",""],false,22)
+		pad.overlay()
+		return
+	if panel in ["journal","badges"]:
+		if panel=="badges":
+			badge_book()
+		else:
+			journal()
+		pad.overlay()
+		return
+	match data.mode:
+		"title":
+			title_screen()
+		"play":
+			if data.get("hud") and data.get("city"):
+				playing()
+		"pause":
+			pause_screen()
+		"over":
+			if data.get("result"):
+				report_sheet()
+	pad.overlay()
+
+func _hit(pixel: Vector2) -> Dictionary:
+	var p=(pixel-ui_origin)/factor
+	for i in range(hit_zones.size()-1,-1,-1):
+		var hit=hit_zones[i]
+		if hit.rect.has_point(p):
+			return hit
+	return {}
+
+func _dispatch(command: Array) -> void:
+	if modal=="title" and game.requested_start:
+		return
+	if command[0]=="hero" and (modal!="title" or panel):
+		return
+	match command[0]:
+		"spawn":
+			if not game.requested_start:
+				airport_start=command[1]
+		"start":
+			game.enqueue(["start","airport" if airport_start else "home"])
+		"panel":
+			if command[1] in ["journal","badges"]:
+				if modal=="play":
+					journal_pending=command[1]
+					game.enqueue(["pause",true])
+				elif command[1]=="badges":
+					show_badges(modal=="over")
+				else:
+					show_journal(3 if modal=="title" else 2 if modal=="over" else 0)
+			else:
+				if panel in ["journal","badges"] and journal_quick and command[1]=="":
+					journal_quick=false
+					game.enqueue(["pause",false])
+				open_notebook(command[1])
+		"book_tab":
+			show_journal(command[1])
+		"badge_group":
+			badge_page=command[1]
+		"badge_scroll":
+			badge_page=clampi(badge_page+int(command[1]),0,badge_sheets.size()-1)
+		"badge_task":
+			game.enqueue(command)
+			show_journal(0)
+		"book_scroll":
+			journal_page=clampi(journal_page+int(command[1]),0,journal_limit)
+		"book_catalog":
+			journal_catalog=not journal_catalog
+			journal_page=0
+		"chain_page":
+			show_journal(2)
+			for entry in data.book.report.chains:
+				if entry.id==command[1]:
+					break
+				journal_page+=ceili(entry.steps.size()/7.)
+		"task_pin":
+			if panel=="journal" and journal_tab==1:
+				journal_marked=command[1]
+				game.enqueue(command)
+		"apply":
+			apply_options()
+		"category":
+			category=command[1]
+			reset_video_scroll()
+		"display_tab":
+			display_tab=command[1]
+			reset_video_scroll()
+		"edit":
+			draft[command[1]]=int(command[2]) if command[1]=="scale" else command[2]
+		"preset":
+			draft.merge(video_preset(command[1]),true)
+			draft.level=command[1]
+		"reset_video":
+			draft.merge(video_defaults(2),true)
+			draft.level=2
+			draft.dynamic=true
+		"report_tab":
+			claim_tab=command[1]
+			claim_offset=0
+			confirming=false
+		"scroll":
+			claim_offset=clampi(claim_offset+int(command[1]),0,claim_limit)
+		"clear":
+			if confirming:
+				game.enqueue(["clearScores"])
+				claim_offset=0
+			confirming=not confirming
+		"cancel_clear":
+			confirming=false
+		"move_picker":
+			picker_start=clampi(picker_start+command[1],0,maxi(0,data.city.picker.floors.size()-pick_count))
+		"legend":
+			return
+		"map_view":
+			atlas.indoor=not atlas.indoor
+			atlas.zoom=1.
+			atlas.focus=(Vector2(atlas.atlas.cols,atlas.atlas.rows)-Atlas.Layer.OFFSET)*.5
+		"zoom":
+			atlas.magnify(command[1],atlas.region.get_center())
+		"locate":
+			atlas.focus=atlas.player
+			atlas.zoom=5.
+		_:
+			game.enqueue(command)
+	queue_redraw()
+
+func _move_slider(pixel: Vector2) -> void:
+	var s=drag.slider
+	var local=(pixel-ui_origin)/factor
+	var v=lerpf(s[0],s[1],clampf((local.x-drag.rect.position.x)/drag.rect.size.x,0.,1.))
+	v=clampf(snappedf(v,s[2]),s[0],s[1])
+	var action=drag.action+[v]
+	# Coalesce repeated drag events in one frame.
+	waiting[str(drag.action)]=action
+	queue_redraw()
+
+func flush_input() -> void:
+	for change in waiting.values():
+		_dispatch(change)
+	waiting.clear()
+	for event in pending_motion.values():
+		game.enqueue(event)
+	pending_motion.clear()
+
+func cancel_input() -> void:
+	drag={}
+	gesture=-1
+	pressed.clear()
+	touch_target.clear()
+	pending_motion.clear()
+	look_drag=false
+
+func _down(pos: Vector2,which: int,idx: int) -> void:
+	pointer=pos
+	var is_touch=idx>=0
+	var locked=Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and not is_touch
+	var hit=_hit(pos) if not locked else {}
+	# Tap on release so a finger can start swiping on a switch or stepper.
+	if is_touch and graphics_open() and VIDEO_LIST.has_point((pos-ui_origin)/factor) and not hit.get("slider",[]):
+		touch_target[idx]=true
+		drag={"action":["video_swipe"],"slider":[],"tap":hit.get("action",[]),"offset":video_scroll}
+		down_point=pos
+		travel=0.
+		gesture=idx
+		return
+	if which==0 and hit:
+		touch_target[idx]=true
+		if hit.slider or hit.action[0] in ["pan","video_scroll"]:
+			drag=hit
+			down_point=pos
+			travel=0.
+			gesture=idx
+			if hit.slider:
+				_move_slider(pos)
+			elif hit.action[0]=="video_scroll":
+				video_drag(pos,true)
+		else:
+			flush_input()
+			_dispatch(hit.action)
+		return
+	if modal!="play":
+		return
+	if is_touch:
+		game.active_fingers[idx]=pos
+	elif which==2 or which==1:
+		look_drag=true
+	_pointer("pointerdown",which,pos,Vector2.ZERO,idx)
+
+func _up(pos: Vector2,which: int,idx: int) -> void:
+	flush_input()
+	if idx==gesture and not drag.is_empty():
+		if drag.action[0]=="pan" and travel<6.:
+			atlas.choose((pos-ui_origin)/factor)
+		elif drag.action[0]=="video_swipe" and graphics_open() and travel<7. and not drag.tap.is_empty():
+			_dispatch(drag.tap)
+		drag={}
+		gesture=-1
+	if which==0 and touch_target.has(idx):
+		touch_target.erase(idx)
+		return
+	if idx>=0:
+		game.active_fingers.erase(idx)
+	elif which==2 or which==1:
+		look_drag=false
+	if modal=="play":
+		_pointer("pointerup",which,pos,Vector2.ZERO,idx)
+
+func _pointer(kind: String,which: int,position_px: Vector2,rel: Vector2,idx: int) -> void:
+	var cmd=["pointer",kind,which,position_px.x,position_px.y,rel.x,rel.y]
+	if idx>=0:
+		cmd.append(idx)
+	if kind=="pointermove":
+		if pending_motion.has(idx):
+			cmd[5]+=pending_motion[idx][5]
+			cmd[6]+=pending_motion[idx][6]
+		pending_motion[idx]=cmd
+	else:
+		game.enqueue(cmd)
+
+func _motion(pos: Vector2,relative: Vector2,idx: int) -> void:
+	pointer=pos
+	if not drag.is_empty() and gesture==idx:
+		if drag.slider:
+			_move_slider(pos)
+		elif drag.action[0]=="video_scroll":
+			video_drag(pos,false)
+		elif drag.action[0]=="video_swipe":
+			travel=maxf(travel,pos.distance_to(down_point)/factor)
+			if travel>=7.:
+				set_video_scroll(drag.offset+(down_point.y-pos.y)/factor)
+		elif drag.action[0]=="pan":
+			travel+=relative.length()
+			if travel>5.:
+				atlas.pan(relative/factor)
+		return
+	if modal=="play" and (look_drag or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or game.active_fingers.has(idx)):
+		_pointer("pointermove",0,pos,relative,idx)
+	elif Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED:
+		var hit=_hit(pos)
+		mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND if hit else Control.CURSOR_ARROW
+		if modal!="play":
+			queue_redraw()
+
+func _wheel(delta: float,pos: Vector2) -> void:
+	if panel in ["journal","badges"]:
+		_dispatch(["badge_scroll" if panel=="badges" else "book_scroll",int(signf(delta))])
+		return
+	if panel:
+		if drag.is_empty():
+			video_wheel(delta,pos)
+		return
+	if modal=="map":
+		atlas.magnify(pow(1.24,-delta),(pos-ui_origin)/factor)
+	elif modal=="choose":
+		_dispatch(["move_picker",int(signf(delta))])
+	elif modal=="over" and not confirming:
+		_dispatch(["scroll",int(signf(delta))])
+	elif modal=="play":
+		game.enqueue(["wheel",delta*100.])
+
+func _key(code: int,on: bool,echo: bool=false) -> void:
+	if on and video_key(code):
+		return
+	if echo and modal!="choose":
+		return
+	var confirm=code in [KEY_ENTER,KEY_KP_ENTER]
+	if panel=="aftermath":
+		if on and (confirm or code in [KEY_ESCAPE,KEY_SPACE]):
+			_dispatch(["panel",""])
+		return
+	if panel=="badges":
+		if not on:
+			return
+		if code in [KEY_J,KEY_ESCAPE] or confirm:
+			_dispatch(["panel",""])
+		elif code in [KEY_LEFT,KEY_UP,KEY_PAGEUP]:
+			_dispatch(["badge_scroll",-1])
+		elif code in [KEY_RIGHT,KEY_DOWN,KEY_PAGEDOWN]:
+			_dispatch(["badge_scroll",1])
+		return
+	if panel=="journal":
+		if not on:
+			return
+		if code in [KEY_J,KEY_ESCAPE] or confirm:
+			_dispatch(["panel",""])
+		elif code in [KEY_LEFT,KEY_RIGHT]:
+			_dispatch(["book_tab",journal_tab+(-1 if code==KEY_LEFT else 1)])
+		elif code in [KEY_UP,KEY_DOWN,KEY_PAGEUP,KEY_PAGEDOWN]:
+			_dispatch(["book_scroll",-1 if code in [KEY_UP,KEY_PAGEUP] else 1])
+		elif journal_tab==0 and modal=="pause" and not journal_catalog and code in [KEY_R,KEY_H]:
+			_dispatch(["task","swap" if code==KEY_R else "hide"])
+		elif journal_tab==0 and modal!="title" and code==KEY_TAB:
+			_dispatch(["book_catalog"])
+		elif journal_tab==1 and modal=="pause" and code>=KEY_1 and code<=KEY_9 and code-KEY_1<data.book.challenges.size():
+			_dispatch(["task_pin",data.book.challenges[code-KEY_1][0]])
+		return
+	if not panel and not confirming and code==KEY_J and modal in ["play","pause","title","over"]:
+		if on:
+			flush_input()
+			_dispatch(["panel","journal"])
+		return
+	if panel:
+		if on and code==KEY_ESCAPE:
+			_dispatch(["panel",""])
+		elif on and confirm:
+			flush_input()
+			_dispatch(["apply"])
+		elif on and panel=="settings" and code in [KEY_TAB,KEY_UP,KEY_DOWN]:
+			_dispatch(["category",posmod(category+(-1 if code==KEY_UP else 1),4)])
+		return
+	if confirming:
+		if on and code==KEY_ESCAPE:
+			_dispatch(["cancel_clear"])
+		return
+	if modal=="title" and on and code in [KEY_1,KEY_2,KEY_3,KEY_KP_1,KEY_KP_2,KEY_KP_3]:
+		var number=(code-KEY_1) if code in [KEY_1,KEY_2,KEY_3] else code-KEY_KP_1
+		_dispatch(["hero",options.heroes[number][0]])
+		return
+	if modal=="title":
+		if on and code==KEY_TAB:
+			_dispatch(["spawn",not airport_start])
+		if on and (confirm or code==KEY_SPACE):
+			flush_input()
+			_dispatch(["start"])
+		return
+	if modal=="over":
+		if not on:
+			return
+		if confirm:
+			_dispatch(["again",false])
+		elif code in [KEY_LEFT,KEY_RIGHT]:
+			_dispatch(["report_tab",posmod(claim_tab+(1 if code==KEY_RIGHT else -1),5)])
+		elif code in [KEY_UP,KEY_DOWN]:
+			_dispatch(["scroll",1 if code==KEY_DOWN else -1])
+		elif code==KEY_ESCAPE:
+			_dispatch(["again",true])
+		return
+	if modal=="pause":
+		if on and (confirm or code==KEY_ESCAPE):
+			_dispatch(["pause",false])
+		return
+	if not CODES.has(code):
+		return
+	if modal=="choose" and data.city.picker.get("rail") and code in [KEY_UP,KEY_DOWN,KEY_ENTER,KEY_KP_ENTER]:
+		code=KEY_W if code==KEY_UP else KEY_S if code==KEY_DOWN else KEY_E
+	if on:
+		if pressed.has(code) and not echo:
+			return
+		pressed[code]=true
+	else:
+		pressed.erase(code)
+	game.enqueue(["key",CODES[code],on])
+
+func _input(event: InputEvent) -> void:
+	if not game or game.halted or game.loading or (game.no_pointer and not game.verify_mode):
+		return
+	if event is InputEventJoypadButton:
+		pad.button(event.device,event.button_index,event.pressed)
+		return
+	if event is InputEventJoypadMotion:
+		pad.axis(event.device,event.axis,event.axis_value)
+		return
+	if (event is InputEventKey and event.pressed) or event is InputEventScreenTouch or event is InputEventMouseButton or (event is InputEventMouseMotion and event.relative.length_squared()>1.):
+		pad.mouse_or_keyboard()
+	if event is InputEventKey:
+		if event.pressed and (event.meta_pressed or event.ctrl_pressed or event.alt_pressed):
+			return
+		var key=event.physical_keycode if event.physical_keycode else event.keycode
+		_key(key,event.pressed,event.echo)
+	elif event is InputEventMouseMotion:
+		if event.device!=InputEvent.DEVICE_ID_EMULATION:
+			_motion(event.position,event.relative,-1)
+	elif event is InputEventMouseButton:
+		if event.device==InputEvent.DEVICE_ID_EMULATION:
+			return
+		if event.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
+			if event.pressed:
+				_wheel((1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1)*maxf(event.factor,.1),event.position)
+			return
+		var m=0 if event.button_index==MOUSE_BUTTON_LEFT else 2 if event.button_index==MOUSE_BUTTON_RIGHT else 1
+		if event.pressed:
+			_down(event.position,m,-1)
+		else:
+			_up(event.position,m,-1)
+	elif event is InputEventScreenTouch:
+		touching=true
+		if event.pressed:
+			_down(event.position,0,event.index)
+		else:
+			_up(event.position,0,event.index)
+	elif event is InputEventScreenDrag:
+		_motion(event.position,event.relative,event.index)
+	elif event is InputEventMagnifyGesture and modal=="map":
+		atlas.magnify(event.factor,(event.position-ui_origin)/factor)
+	elif event is InputEventPanGesture:
+		if modal=="map":
+			atlas.pan(-event.delta*8.)
+		else:
+			_wheel(event.delta.y*.28,event.position)

@@ -1,0 +1,3784 @@
+/* =========================================================
+   cityinteriors3d.js —— 可进入楼层 / 程序化室内 / 无缝电梯
+   ---------------------------------------------------------
+   接口：
+     CI3.plan(building, level)  -> { w,h,grid,objs,spawn,elevator,
+                                     stairs,exit,program,tenant,floorLabel }
+     CI3.build(scene,building,level,plan)
+                                -> { group, update, dispose, setVisible }
+     CI3.prepare(building,level,plan) -> advance(finish) 分段准备同一份楼层
+     CI3.buildElevatorRig(scene,building,plan)
+                                -> { group, setDoor, setCarY, setLevel,
+                                     update, dispose }
+     CI3.stats()
+
+   约定：
+     · plan.grid 是 building footprint 的局部网格（w×d，外层 '#'），
+       地板只用 . , r c a g；主控把它拷进全尺寸碰撞网格。
+     · plan.objs 的 x/y 是世界格左上角；elevator/stairs/exit 的
+       x/y 是世界格中心，wx/wz 是 40px 模拟坐标。
+     · plan.spawn 是 40px 世界坐标，落在电梯/入口旁的可走格。
+     · build 的 group 使用绝对世界 X/Z，group.y = level*3.2；
+       不弹加载层/黑幕，不依赖网络图片。
+     · 家具优先复用 F3.furnitureMesh（共享材质），缺失的在本文件
+       用程序化低模补齐；同一层所有自建家具合并成 5 个大网格。
+   ========================================================= */
+
+const CI3 = (function(){
+  'use strict';
+
+  const api = {};
+  const PI = Math.PI;
+  const CELL = 40;
+  const FLOOR_H = (typeof CITY3D !== 'undefined' && CITY3D && CITY3D.FLOOR_H)
+    ? CITY3D.FLOOR_H : 3.2;
+
+  /* =========================================================
+     程序（program）定义
+     ---------------------------------------------------------
+     floor  = plan.grid 使用的地板字符
+     light  = 该层主灯光颜色
+     wall / outer / accent = 室内墙 / 外墙 / 点缀色
+     required = 该 program 至少出现的物件种类（≥8，用于兜底）
+     ========================================================= */
+  const PROGRAMS = {
+    lobby: {
+      label: '大堂', en: 'LOBBY', floor: '.', light: 0xffc078,
+      wall: 0x6e5c48, outer: 0x93826a, accent: 0xb08a4a,
+      required: ['reception', 'sofa', 'chair', 'table', 'rug', 'planter', 'bench', 'counter', 'luggage', 'barstool']
+    },
+    office: {
+      label: '办公', en: 'OFFICE', floor: 'r', light: 0xd8e6ff,
+      wall: 0x7a8492, outer: 0x9aa4b0, accent: 0x5f8aa8,
+      required: ['desk', 'chair', 'meeting', 'whiteboard', 'shelf', 'planter', 'rug', 'counter', 'sofa', 'tv', 'boxes']
+    },
+    apartment: {
+      label: '公寓', en: 'APARTMENT', floor: '.', light: 0xffc890,
+      wall: 0x74604c, outer: 0x8e7660, accent: 0xa07850,
+      required: ['bed', 'wardrobe', 'sofa', 'table', 'chair', 'rug', 'fridge', 'sink', 'tub', 'tv', 'planter']
+    },
+    hotel: {
+      label: '酒店', en: 'HOTEL', floor: 'r', light: 0xffbf86,
+      wall: 0x6a5646, outer: 0x8c745e, accent: 0xb08a52,
+      required: ['bed', 'wardrobe', 'desk', 'chair', 'tv', 'minibar', 'rug', 'sink', 'tub', 'luggage', 'sofa']
+    },
+    retail: {
+      label: '零售', en: 'RETAIL', floor: ',', light: 0xffe0b0,
+      wall: 0x6c6a60, outer: 0x8e8a7c, accent: 0xa85a48,
+      required: ['shelf', 'counter', 'fridge', 'freezer', 'crate', 'boxes', 'pallet', 'planter', 'bench', 'rug']
+    },
+    restaurant: {
+      label: '餐饮', en: 'RESTAURANT', floor: '.', light: 0xffb46a,
+      wall: 0x6a4e3e, outer: 0x8a6a50, accent: 0xb07040,
+      required: ['table', 'chair', 'counter', 'barstool', 'hoststand', 'fridge', 'freezer', 'sink', 'shelf', 'planter', 'rug', 'tv']
+    },
+    gym: {
+      label: '健身', en: 'GYM', floor: 'a', light: 0xcfe8ff,
+      wall: 0x4e565c, outer: 0x6e7880, accent: 0x59b0a0,
+      required: ['treadmill', 'weights', 'bench', 'locker', 'counter', 'shelf', 'sink', 'rug', 'planter', 'tv', 'barstool']
+    },
+    data: {
+      label: '机房', en: 'DATA CENTER', floor: 'c', light: 0x9fd8ff,
+      wall: 0x3e4856, outer: 0x5a6674, accent: 0x4a90b8,
+      required: ['server', 'rack', 'counter', 'desk', 'chair', 'whiteboard', 'pipe', 'tank', 'boxes', 'crate', 'pallet', 'planter']
+    },
+    parking: {
+      label: '停车', en: 'PARKING', floor: 'g', light: 0xc8d8e8,
+      wall: 0x565a5e, outer: 0x74787a, accent: 0xc8b040,
+      required: ['car', 'parkingline', 'pipe', 'tank', 'crate', 'boxes', 'locker', 'bench', 'counter', 'planter']
+    },
+    industrial: {
+      label: '工业', en: 'INDUSTRIAL', floor: 'g', light: 0xd8e0e8,
+      wall: 0x5a5c58, outer: 0x7a7c74, accent: 0xb07a38,
+      required: ['crate', 'boxes', 'pallet', 'tank', 'pipe', 'shelf', 'locker', 'bench', 'counter', 'car', 'parkingline']
+    },
+    mechanical: {
+      label: '设备层', en: 'MECHANICAL', floor: 'c', light: 0xb8d0e0,
+      wall: 0x4e5458, outer: 0x6c7276, accent: 0x8a9a48,
+      required: ['pipe', 'tank', 'rack', 'server', 'locker', 'crate', 'boxes', 'pallet', 'counter', 'shelf']
+    },
+    roof: {
+      label: '屋顶', en: 'ROOFTOP', floor: 'g', light: 0x9fb4e0,
+      wall: 0x5e6058, outer: 0x7e8076, accent: 0x5a8a5a,
+      required: ['planter', 'bench', 'table', 'chair', 'tank', 'pipe', 'crate', 'boxes', 'shelf', 'parkingline']
+    },
+    medical: {
+      label: '医疗', en: 'MEDICAL', floor: ',', light: 0xe8f4ff,
+      wall: 0x6a7478, outer: 0x929ca0, accent: 0x5aa8a0,
+      required: ['bed', 'sink', 'counter', 'shelf', 'chair', 'desk', 'tv', 'planter', 'bench', 'locker', 'tub']
+    },
+    school: {
+      label: '学校', en: 'SCHOOL', floor: '.', light: 0xffe8c0,
+      wall: 0x6e6250, outer: 0x94866c, accent: 0x4a7a9a,
+      required: ['desk', 'chair', 'whiteboard', 'shelf', 'table', 'bench', 'locker', 'planter', 'boxes', 'tv']
+    },
+    club: {
+      label: '俱乐部', en: 'CLUB', floor: 'r', light: 0xff9a7a,
+      wall: 0x4c4048, outer: 0x6e5c64, accent: 0xc05a78,
+      required: ['barstool', 'counter', 'sofa', 'table', 'chair', 'tv', 'rug', 'planter', 'shelf', 'fridge', 'minibar']
+    },
+    observatory: {
+      label: '观景台', en: 'OBSERVATORY', floor: 'c', light: 0xbfd4ff,
+      wall: 0x5a6068, outer: 0x808890, accent: 0x7a9ac0,
+      required: ['bench', 'planter', 'table', 'chair', 'rug', 'shelf', 'counter', 'tv', 'crate', 'boxes', 'telescope']
+    }
+  };
+
+  const PROGRAM_ALIASES = {
+    'lobby': 'lobby', '大堂': 'lobby', 'entrance': 'lobby', 'reception': 'lobby',
+    'office': 'office', '办公': 'office', 'finance': 'office', 'bank': 'office',
+    'apartment': 'apartment', 'residential': 'apartment', '住宅': 'apartment', 'condo': 'apartment',
+    'hotel': 'hotel', '酒店': 'hotel', 'hospitality': 'hotel',
+    'retail': 'retail', 'shop': 'retail', 'store': 'retail', 'mall': 'retail', '零售': 'retail',
+    'restaurant': 'restaurant', 'cafe': 'restaurant', 'bar': 'restaurant', 'food': 'restaurant', '餐饮': 'restaurant',
+    'gym': 'gym', 'fitness': 'gym', '健身': 'gym',
+    'data': 'data', 'data-center': 'data', 'datacenter': 'data', 'server': 'data', '机房': 'data',
+    'parking': 'parking', 'garage': 'parking', '停车': 'parking',
+    'industrial': 'industrial', 'factory': 'industrial', 'warehouse': 'industrial', '工业': 'industrial',
+    'mechanical': 'mechanical', 'utility': 'mechanical', '设备': 'mechanical',
+    'roof': 'roof', 'rooftop': 'roof', '屋顶': 'roof',
+    'medical': 'medical', 'hospital': 'medical', 'clinic': 'medical', '医疗': 'medical',
+    'school': 'school', 'classroom': 'school', '学校': 'school',
+    'club': 'club', 'lounge': 'club', 'nightclub': 'club', '俱乐部': 'club',
+    'observatory': 'observatory', 'observation': 'observatory', '观景': 'observatory'
+  };
+
+  const OPEN_PLANS = {
+    lobby: true, retail: true, gym: true, data: true, parking: true,
+    industrial: true, mechanical: true, roof: true, observatory: true,
+    restaurant: true, club: true
+  };
+
+  // 只有铺在地面的物件可以与家具共格，椅子、花盆和行李也有实体碰撞。
+  const SOFT_KINDS = { rug: 1, parkingline: 1 };
+
+  const KIND_PROGRAM = {
+    tower: 'office', office: 'office', hotel: 'hotel', apartment: 'apartment',
+    house: 'apartment', shop: 'retail', mall: 'retail', factory: 'industrial',
+    warehouse: 'industrial', civic: 'lobby', hospital: 'medical', school: 'school',
+    parking: 'parking'
+  };
+
+  const DISTRICT_PROGRAM = {
+    downtown: 'office', commercial: 'retail', residential: 'apartment',
+    industrial: 'industrial', waterfront: 'industrial', civic: 'lobby',
+    oldtown: 'apartment', park: 'roof'
+  };
+
+  /* =========================================================
+     基础工具
+     ========================================================= */
+  function num(v, d){
+    v = Number(v);
+    return isFinite(v) ? v : d;
+  }
+  function clamp(v, a, b){ return v < a ? a : (v > b ? b : v); }
+  function ri(rng, a, b){ return a + Math.floor(rng() * (b - a + 1)); }
+  function hashStr(s){
+    s = String(s == null ? '' : s);
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < s.length; i++){
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+  function mulberry32(a){
+    a = a >>> 0;
+    return function(){
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function nowMs(){
+    return (typeof performance !== 'undefined' && performance && performance.now)
+      ? performance.now() : Date.now();
+  }
+  function lower(v){
+    return String(v == null ? '' : v).trim().toLowerCase()
+      .replace(/[\s_]+/g, '-');
+  }
+  function normProgram(v, building){
+    let p = lower(v);
+    if (PROGRAM_ALIASES[p]) return PROGRAM_ALIASES[p];
+    if (PROGRAMS[p]) return p;
+    /* 也接受 "data center" 这类被 lower 后仍带空格的值 */
+    const compact = p.replace(/[^a-z]/g, '');
+    if (PROGRAM_ALIASES[compact]) return PROGRAM_ALIASES[compact];
+    const kind = lower(building && building.kind);
+    if (KIND_PROGRAM[kind]) return KIND_PROGRAM[kind];
+    const district = lower(building && (building.district && building.district.kind || building.district));
+    if (DISTRICT_PROGRAM[district]) return DISTRICT_PROGRAM[district];
+    return 'office';
+  }
+  function bboxOf(b){
+    b = b || {};
+    let x0 = num(b.x0, num(b.x, 0));
+    let y0 = num(b.y0, num(b.y, 0));
+    let x1 = (b.x1 !== undefined) ? num(b.x1, x0) : (b.w !== undefined ? x0 + num(b.w, 1) - 1 : x0);
+    let y1 = (b.y1 !== undefined) ? num(b.y1, y0) : (b.d !== undefined ? y0 + num(b.d, 1) - 1 :
+      (b.h !== undefined ? y0 + num(b.h, 1) - 1 : y0));
+    if (b.rect){
+      x0 = num(b.rect.x0, num(b.rect.x, x0));
+      y0 = num(b.rect.y0, num(b.rect.y, y0));
+      x1 = num(b.rect.x1, x1);
+      y1 = num(b.rect.y1, y1);
+    }
+    x0 = Math.round(x0); y0 = Math.round(y0);
+    x1 = Math.round(x1); y1 = Math.round(y1);
+    if (x1 < x0) { const t = x0; x0 = x1; x1 = t; }
+    if (y1 < y0) { const t = y0; y0 = y1; y1 = t; }
+    return { x0, y0, x1, y1 };
+  }
+  function floorRecOf(b, level){
+    const arr = (b && (b.floors || b.levels)) || [];
+    if (!arr.length) return { level: level };
+    for (let i = 0; i < arr.length; i++){
+      if (Number(arr[i] && arr[i].level) === level) return arr[i];
+    }
+    return arr[level] || {};
+  }
+  function floorLabelOf(level, program){
+    if (program === 'roof') return 'ROOF';
+    return level === 0 ? 'G' : String(level + 1);
+  }
+  function gridRow(w, ch){
+    const row = new Array(w);
+    for (let i = 0; i < w; i++) row[i] = ch;
+    return row;
+  }
+  function newGrid(w, h, floorChar){
+    const g = [];
+    for (let y = 0; y < h; y++){
+      const row = [];
+      for (let x = 0; x < w; x++){
+        row.push((x === 0 || y === 0 || x === w - 1 || y === h - 1) ? '#' : floorChar);
+      }
+      g.push(row);
+    }
+    return g;
+  }
+  function inRect(x, y, r){
+    return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+  }
+  function rectsOverlap(a, b){
+    return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  }
+
+  /* =========================================================
+     plan(building, level)
+     ========================================================= */
+  const PLAN_CACHE = new Map();
+  const STATS = {
+    plans: 0, builds: 0, lastBuildMs: 0, maxBuildMs: 0, totalBuildMs: 0,
+    objects: 0, meshes: 0, tris: 0, elevators: 0, lastKinds: 0
+  };
+
+  api.plan = function(building, level){
+    building = building || {};
+    level = Math.max(0, Math.round(num(level, 0)));
+    const bb = bboxOf(building);
+    const w = Math.max(1, bb.x1 - bb.x0 + 1);
+    const h = Math.max(1, bb.y1 - bb.y0 + 1);
+    const rec = floorRecOf(building, level);
+    const program = normProgram(rec.program || building.program, building);
+    const tenant = rec.tenant || building.name || ('建筑 ' + (building.id || '?'));
+    const id = building.id || building.name || (bb.x0 + ',' + bb.y0);
+    const layoutSeed = num(rec.layout, 0);
+
+    /* 不缓存完全一样的 plan 会被主控改坏；这里只缓存纯数据，主控拷格。 */
+    const cacheKey = id + '|' + level + '|' + program + '|' + layoutSeed + '|' + w + 'x' + h;
+    if (PLAN_CACHE.has(cacheKey)) return PLAN_CACHE.get(cacheKey);
+
+    const seed = (hashStr(id + ':' + level + ':' + program) ^ (layoutSeed >>> 0) ^
+      Math.imul(bb.x0 + 13, 73856093) ^ Math.imul(bb.y0 + 7, 19349663)) >>> 0;
+    const rng = mulberry32(seed);
+    const floorChar = PROGRAMS[program].floor;
+
+    const plan = {
+      buildingId: building.id || id,
+      buildingName: building.name || '',
+      kind: building.kind || '',
+      district: building.district || null,
+      x0: bb.x0, y0: bb.y0, x1: bb.x1, y1: bb.y1,
+      w: w, h: h, level: level, storeys: building.floors?.length || building.floorCount || 1,
+      program: program,
+      work: rec.work,
+      programLabel: rec.work?.theme || PROGRAMS[program].label,
+      tenant: tenant,
+      label: rec.label || (level === 0 ? 'F1' : 'F' + (level + 1)),
+      floorLabel: rec.label || floorLabelOf(level, program),
+      floorY: level * FLOOR_H,
+      ceilY: level * FLOOR_H + 2.95,
+      ceiling: program !== 'roof',
+      seed: seed,
+      grid: newGrid(w, h, floorChar),
+      objs: [],
+      doors: [],
+      rooms: [],
+      elevator: null,
+      stairs: null,
+      exit: null,
+      entrance: null,
+      spawn: null,
+      meta: {}
+    };
+
+    if (w < 3 || h < 3){
+      /* 极端小的 footprint：至少保证外层 '#'、可走中心、电梯与楼梯。
+         正常城市不会走到这里，但接口不能抛错。 */
+      plan.grid = newGrid(Math.max(1, w), Math.max(1, h), floorChar);
+      const cx = Math.max(0, Math.floor(w / 2));
+      const cy = Math.max(0, Math.floor(h / 2));
+      plan.elevator = {
+        x: bb.x0 + cx + 0.5, y: bb.y0 + cy + 0.5,
+        wx: (bb.x0 + cx + 0.5) * CELL, wz: (bb.y0 + cy + 0.5) * CELL,
+        gx: cx, gy: cy, w: 1, h: 1, front: 'S'
+      };
+      plan.stairs = {
+        x: bb.x0 + cx + 0.5, y: bb.y0 + Math.min(h - 1, cy + 1) + 0.5,
+        wx: (bb.x0 + cx + 0.5) * CELL, wz: (bb.y0 + Math.min(h - 1, cy + 1) + 0.5) * CELL,
+        gx: cx, gy: Math.min(h - 1, cy + 1), w: 1, h: 1
+      };
+      plan.spawn = { x: (bb.x0 + cx + 0.5) * CELL, y: (bb.y0 + cy + 0.5) * CELL,
+        gx: cx, gy: cy };
+      plan.meta = { seed: seed, openPlan: true, kinds: 2, coverage: 1 };
+      STATS.plans++;
+      PLAN_CACHE.set(cacheKey, plan);
+      return plan;
+    }
+
+    if(building.airport){
+      TIDE_T1.layout(plan,building,roomPoint,fitRoom,entranceInfo);
+    }else if(building.marina){
+      TIDE_MARINA_LAYOUT.layout(plan,building,roomPoint,fitRoom,entranceInfo);
+    }else if (building.thin || building.complex || w < 8 || h < 8 || building.floorCount===1){
+      planOpenRoom(plan,building,rng);
+    } else {
+      buildLayout(plan, building, rec, rng);
+      provideBaths(plan);
+      buildOcc(plan);
+      if(plan.work)fitWorkplace(plan);
+      else fitSuite(plan,rng);
+    }
+    if(!building.airport)finishPlan(plan);
+    placeLandings(plan);
+
+    STATS.plans++;
+    if (PLAN_CACHE.size > 90) PLAN_CACHE.clear();
+    PLAN_CACHE.set(cacheKey, plan);
+    return plan;
+  };
+
+  // 紧凑楼和商场都采用薄外墙，地板边缘一圈可以走动。入口和井道跨层对齐。
+  function roomPoint(p,gx,gy,extra){
+    const x=p.x0+gx+.5,y=p.y0+gy+.5;
+    return {x,y,wx:x*CELL,wz:y*CELL,gx,gy,...extra};
+  }
+  function fitRoom(p,kind,x,y,w=1,h=1,opts={}){
+    for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++){
+      if(p.grid[j]?.[i]==null || /[#X]/.test(p.grid[j][i]))return false;
+    }
+    const obj={kind,x:p.x0+x,y:p.y0+y,w,h,floor:p.level,solid:true,
+      seed:hashStr([p.seed,kind,x,y].join('/'))>>>0,...opts};
+    p.objs.push(obj);
+    if(obj.solid)for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)p.grid[j][i]='X';
+    return obj;
+  }
+  function planOpenRoom(p,b,rng){
+    const {w,h}=p, mall=b.complex;
+    const ent=p.entrance=entranceInfo(p,b);
+    const dx=ent.insideX=clamp(ent.x-p.x0,0,w-1);
+    const dy=ent.insideY=clamp(ent.y-p.y0,0,h-1);
+    for(const row of p.grid)row.fill(PROGRAMS[p.program].floor);
+    p.meta={compact:!mall,thinWalls:true,seed:p.seed,openPlan:true,roomCount:0};
+    if(!p.level)p.exit=roomPoint(p,dx,dy,{side:ent.dir});
+    const n=b.core?.stairs?.w||2;
+    const front=b.core?b.core.stairs.gy+b.core.stairs.h:Math.floor(h/2);
+    p._corridor={y0:front,y1:Math.min(h-1,front+1),walkY:front,walkY2:Math.min(h-1,front+1)};
+    if(b.floorCount>1 || !b.floorCount){
+      for(const kind of ['elevator','stairs']){
+        const q=b.core?.[kind]||{gx:kind==='stairs'?w-n:0,gy:0,w:n,h:kind==='stairs'?Math.min(4,h-2):2};
+        const x=p.x0+q.gx+q.w/2,y=p.y0+q.gy+q.h/2;
+        p[kind]={...q,x,y,wx:x*CELL,wz:y*CELL,front:'S',name:kind.toUpperCase()};
+        fitRoom(p,kind,q.gx,q.gy,q.w,q.h,{core:true});
+      }
+    }
+    // Protect the entire door swing, both landings and the sightline along the
+    // main aisle. These cells also stay clear of auxiliary interactive devices.
+    const lanes=p.lanes=new Uint8Array(w*h);
+    const eastWest=ent.dir==='W'||ent.dir==='E';
+    const mx=Math.floor(w/2),my=Math.floor(h/2);
+    function reserved(x,y){
+      const vestibule=!p.level && (eastWest ? Math.abs(y-dy)<=1 && Math.abs(x-dx)<=2 :
+        Math.abs(x-dx)<=1 && Math.abs(y-dy)<=2);
+      const shaft=[p.elevator,p.stairs].some(q=>q && x>=q.gx && x<q.gx+q.w &&
+        y>=q.gy+q.h && y<=q.gy+q.h+1);
+      if(vestibule||shaft)return true;
+      if(mall)return false;
+      // 一条两米主通道连接两座井道，过厅与主通道相接，避免十字网格切碎房间。
+      const transverse=p.stairs?front:my;
+      if(p.stairs && (y===front || y===front+1) && x>0 && x<w-1)return true;
+      if(!p.level){
+        if(eastWest && (y===dy || y===dy-1) && Math.abs(x-dx)<=Math.ceil(w/2))return true;
+        if(!eastWest && (x===dx || x===dx-1) && y>=Math.min(dy,transverse) && y<=Math.max(dy,transverse))return true;
+        if(eastWest && (x===mx || x===mx-1) && y>=Math.min(dy,transverse) && y<=Math.max(dy,transverse))return true;
+      }
+      return false;
+    }
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(reserved(x,y))lanes[y*w+x]=1;
+    if(p.work){buildOcc(p);fitWorkplace(p);return;}
+    if(mall){
+      const ax=Math.max(3,Math.floor(w*.32)),az=Math.max(3,Math.floor(h*.32));
+      const a=p.atrium={x:ax,y:az,w:w-2*ax,h:h-2*az,levels:b.floorCount,stores:[]};
+      p.shops=b.floors[p.level].shops;
+      if(p.level){
+        for(let y=az;y<h-az;y++)for(let x=ax;x<w-ax;x++)p.grid[y][x]='#';
+      }else{
+        // 首层的水景与周围的环廊呼应，楼上是空洞。
+        const inset=a.w>=4?1:0;
+        fitRoom(p,'fountain',ax+inset,az,a.w-inset*2,a.h,{fixture:true});
+      }
+      buildOcc(p);
+      const goods={
+        lobby:['reception','planter','counter'],retail:['shelf','counter','boxes'],
+        restaurant:['counter','fridge','hoststand'],gym:['weights','locker','treadmill'],
+        club:['counter','minibar','bench']
+      };
+      // 三间沿街店铺在同一竖向分区叠放。分开摆柜台，入口一侧不占门道。
+      const faces=[
+        {x:0,y:Math.floor(h/2),ix:1,iy:0},
+        {x:Math.floor(w/2),y:h-1,ix:0,iy:-1},
+        {x:w-1,y:Math.floor(h/2),ix:-1,iy:0},
+        {x:Math.floor(w/2),y:0,ix:0,iy:1}
+      ];
+      faces.splice('WSEN'.indexOf(ent.dir),1);
+      faces.forEach(({x,y,ix,iy},i)=>{
+        const len=ix?h:w,span=Math.min(3,Math.floor(len/2)-n-1);
+        const s={name:p.shops[i],x,y,ix,iy,span,kind:(goods[p.program]||goods.retail)[i]};
+        a.stores.push(s);
+        for(let k=-span;k<=span;k++){
+          const tx=x+k*iy,ty=y-k*ix;
+          if(reserved(tx,ty))continue;
+          const kind=k===0?s.kind:Math.abs(k)===span?'planter':
+            p.program==='club'&&i===2?'bench':p.program==='restaurant'?'counter':'shelf';
+          const attrs=k===0 ? {store:s.name} : {};
+          if(Math.abs(k)===1 && span>1 && kind!=='bench'){
+            attrs.showcase={ix,iy,name:s.name,side:Math.sign(k)};
+          }
+          p._place(kind,tx,ty,1,1,{extra:attrs,access:[ix,iy]});
+        }
+      });
+      if(w>=12 && h>=10){
+        for(const y of [2,h-3]){
+          for(const x of [1,w-2]){
+            if(!reserved(x,y))p._place(p.program==='restaurant'?'table':'bench',x,y,1,1);
+          }
+        }
+      }
+      // 长边商廊的休息点位于各店之间，保留中庭一圈、柜前与进出口的完整净空。
+      if(ax>=7&&az>=7){
+        for(const x of [ax-3,w-ax])for(const y of [az-3,h-az+2]){
+          if(p.program==='restaurant')p._place('diningtable',x,y-1,2,2);
+          else p._group([{kind:'bench',x,y,w:2,h:1},{kind:'planter',x:x+2,y,w:1,h:1}]);
+        }
+      }
+    }else{
+      splitThinFloor(p,rng);
+      provideBaths(p);
+      buildOcc(p);
+      fitSuite(p,rng);
+    }
+  }
+
+  // 薄外墙也能围出完整卧室和独立卫浴。核心筒外至少留两米，再按真实剩余进深分隔。
+  function splitThinFloor(p,rng){
+    const {w,h,exit,grid:g,program}=p;
+    p._rooms=[];p._featureRooms=[];
+    if(!['apartment','hotel','medical','school','office'].includes(program))return;
+    if(w<8||h<10)return;
+    const north=exit?.side==='S';
+    if(north&&p.stairs)return;
+    const sideEntry=exit&&(exit.side==='E'||exit.side==='W');
+    const hall=Math.max(p.stairs?p._corridor.walkY2+1:4,sideEntry?exit.gy+2:0);
+    const depth=Math.min(h-hall-1,Math.max(5,Math.min(8,Math.round(h*.46))));
+    if(depth<5)return;
+    const wallY=north?depth:h-depth-1,y=north?0:wallY+1;
+    const bath=program==='apartment'&&w>=10;
+    const wetWidth=bath?(w>=14?4:3):0;
+    const wetLeft=bath&&rng()<.5;
+    const x=wetLeft?wetWidth+1:0,rw=w-(bath?wetWidth+1:0);
+    const doorX=clamp(x+Math.floor(rw/2)-1+ri(rng,-1,1),x+2,x+rw-4);
+    for(let i=0;i<w;i++)g[wallY][i]='#';
+    if(bath){
+      const wallX=wetLeft?wetWidth:rw,wetX=wetLeft?0:rw+1;
+      for(let j=y;j<y+depth;j++)g[j][wallX]='#';
+      const wetDoor=wetX+Math.floor((wetWidth-1)/2);
+      innerDoor(p,wetDoor,wallY,'h',1,'bath');
+      p._featureRooms.push({x:wetX,y,w:wetWidth,h:depth,doorX:wetDoor,feature:true,
+        side:north?'N':'S',kind:'bath'});
+    }
+    const side=north?'N':'S';
+    innerDoor(p,doorX,wallY,'h',2,side);
+    p._rooms.push({x,y,w:rw,h:depth,side,index:0,doorX});
+    p.meta.openPlan=false;
+  }
+
+  // 按用途成组试放，位置用房间可用范围的相对坐标表示。组内要留空的部分
+  // （电视和沙发之间、桌椅间、床边）不能跨过隔断或被后来的家具挤占。
+  function furnishing(p,r,rng){
+    const item=(kind,x=0,y=0,w=1,h=1,access,flip=false)=>({kind,x,y,w,h,access,extra:flip?{flip}:null});
+    const north=[0,-1],south=[0,1];
+    function near(u,v,list,gap=false,limit=5){
+      let rw=0,rh=0;
+      for(const o of list){rw=Math.max(rw,o.x+o.w);rh=Math.max(rh,o.y+o.h);}
+      if(rw>r.w||rh>r.h)return null;
+      const x0=r.x+Math.round((r.w-rw)*u),y0=r.y+Math.round((r.h-rh)*v);
+      // 从首选墙面向外逐圈找空位，不在整个楼层里随机散摆部件。
+      for(let d=0;d<=limit;d++)for(let i=-d;i<=d;i++){
+        const x=x0+i;
+        if(x<r.x||x+rw>r.x+r.w)continue;
+        const step=d-Math.abs(i);
+        for(let j=-step;j<=step;j+=step*2||1){
+          const y=y0+j;
+          if(y<r.y||y+rh>r.y+r.h)continue;
+          if(p._featureRooms?.some(f=>f!==r && f.feature && x<f.x+f.w&&x+rw>f.x&&y<f.y+f.h&&y+rh>f.y))continue;
+          if(gap){
+            let empty=true;
+            for(let b=y;b<y+rh&&empty;b++)for(let a=x;a<x+rw;a++)
+              if(p.grid[b][a]==='#'||p.grid[b][a]==='X'){empty=false;break;}
+            if(!empty)continue;
+          }
+          const result=p._group(list.map(o=>({...o,x:x+o.x,y:y+o.y})));
+          if(!result)continue;
+          if(gap)for(let b=y;b<y+rh;b++)for(let a=x;a<x+rw;a++)
+            if(p.grid[b][a]!=='X')p.lanes[b*p.w+a]=1;
+          return result;
+        }
+      }
+      return null;
+    }
+    const put=(kind,u,v,w=1,h=1,access,flip=false)=>near(u,v,[item(kind,0,0,w,h,access,flip)])?.[0];
+    function kitchen(u=0,v=0){
+      const cook=[item('fridge',0,0,1,1,south),item('sink',1,0,1,1,south),
+        item('counter',2,0,1,1,south),item('stove',3,0,1,1,south)];
+      // If the door and lift share the first corner, try the opposite
+      // wall before shortening the kitchen. Keep all work surfaces usable.
+      let run;
+      for(const line of [cook,[cook[0],cook[1],cook[3]],cook.slice(0,2)]){
+        run=near(u,v,line)||near(1-u,v,line)||near(.5,.5,line,false,r.w+r.h);
+        if(run)break;
+      }
+      if(run){
+        const a=run[0];
+        (p.finishes ||= []).push({x:a.x-p.x0,y:a.y-p.y0,w:run.length,h:2,finish:','});
+        if(run.length===2)put('stove',1-u,0,1,1,south);
+        if(run.length<4)put('counter',1-u,0,1,1,south);
+      }
+      return run;
+    }
+    function lounge(u,v,full=false){
+      const size=full?3:2;
+      for(const d of [4,3]){
+        const pair=near(u,v,[item('tv',0,0,2,1,south),item('sofa',0,d,size,1,north,true),
+          item('rug',0,1,size,d-1)],true);
+        if(pair)return pair;
+      }
+      return put('sofa',u,v,size,1,v<.5?south:north,v>=.5);
+    }
+    function table(u,v,large=false){
+      if(large && near(u,v,[item('diningtable',0,0,2,2)],true))return true;
+      return near(u,v,[item('chair'),item('table',0,1),item('chair',0,2,1,1,null,true)],true,3);
+    }
+    function desk(u,v,width=2){
+      const pair=near(u,v,[item('desk',0,0,width),item('chair',0,1,1,1,null,true)],true,3);
+      if(pair && width===2)pair[1].seatX=pair[0].x+1;
+      return pair;
+    }
+    function bedroom(hotel=false,medical=false){
+      const quiet=r.doorX==null?(rng()<.5?0:1):r.doorX-r.x<r.w/2?1:0;
+      const far=r.side==='N'?0:1;
+      const double=!medical&&r.w*r.h>=37;
+      let bed;
+      if(double && r.w*r.h>=52)bed=put('bed',quiet,far,3,2);
+      bed ||= put('bed',quiet,far,2,double?2:1)||put('bed',quiet,far,2,1);
+      if(!bed)return;
+      const bedX=bed.x-p.x0;
+      const besideRight=r.x+r.w-bedX-bed.w < bedX-r.x;
+      bed.flip=besideRight;
+      if(medical){
+        put('sink',1-quiet,0,1,1,south);desk(1-quiet,.7,1);put('shelf',1-quiet,1,2);
+        if(r.w>=10)put('bed',quiet,1-far,2,1);
+        return;
+      }
+      put('wardrobe',1-quiet,0,r.w>=8?2:1,1,south);
+      if(hotel){
+        desk(1-quiet,.65,1);
+        put('tv',quiet,1-far,2,1,far?south:north,!far);
+        put('minibar',1-quiet,0);put('luggage',1-quiet,1);
+      }else{
+        if(r.w*r.h>=52)desk(1-quiet,.5);
+        const headX=bedX+(bed.flip?bed.w-1:0),bedY=bed.y-p.y0;
+        for(const y of [bedY-1,bedY+bed.h]){
+          if(y>=r.y&&y<r.y+r.h&&p._place('nightstand',headX,y,1,1))break;
+        }
+      }
+      put('rug',quiet,.55,Math.min(3,r.w-2),2);
+    }
+    function bathroom(){
+      const back=r.side==='N'?0:1;
+      (p.finishes ||= []).push({x:r.x,y:r.y,w:r.w,h:r.h,finish:','});
+      // Two fittings share the wet wall, facing the open turning space.
+      // Keep the centre free all the way from the door to the tub.
+      const front=back?north:south;
+      put('toilet',0,back,1,1,front,!!back)||put('toilet',0,back);
+      put('basin',1,back,1,1,front,!!back)||put('basin',1,back);
+      const tub=put('tub',0,1-back,2,1,back?south:north,!back);
+      if(r.h>=6)put('washer',1,.5,1,1,south);
+      if(tub)p._place('bathmat',tub.x-p.x0,tub.y-p.y0+(back?1:-1),2,1,{decal:true});
+    }
+    function classroom(){
+      put('whiteboard',.5,0,3,1,south);
+      for(let j=1;j<=r.h-2;j+=3){
+        for(let i=1;i<r.w-1;i+=3){
+          if(r.doorX!=null && i+r.x>=r.doorX && i+r.x<=r.doorX+1)continue;
+          near(i/(r.w-1),j/(r.h-2),[item('desk'),item('chair',0,1,1,1,null,true)],true,0);
+        }
+      }
+      put('bookshelf',0,0,2);put('locker',1,0);
+    }
+    return {near,put,table,desk,bedroom,bathroom,lounge,kitchen,classroom};
+  }
+
+  // 各房型共用米制物件和容量规则。入口一侧优先接待，远离入口的一侧优先静区。
+  function fitSuite(p,rng){
+    const {program,w,h}=p,margin=p.meta.thinWalls?0:1;
+    const whole={x:margin,y:margin,w:w-2*margin,h:h-2*margin};
+    const rooms=p._rooms||[],features=p._featureRooms ||= [];
+    const publicArea={...whole};
+    for(const r of rooms){
+      if(r.side==='N'){
+        const a=r.y+r.h+1;
+        publicArea.h-=Math.max(0,a-publicArea.y);publicArea.y=a;
+      }else publicArea.h=Math.min(publicArea.h,r.y-1-publicArea.y);
+    }
+    const main=furnishing(p,publicArea,rng),all=furnishing(p,whole,rng);
+    const left=rng()<.5?0:1;
+    const entry=p.exit?.side==='N'?0:1;
+    const receive=p.exit?.side==='W'?0:p.exit?.side==='E'?1:left;
+    for(const bath of features)if(bath.kind==='bath')furnishing(p,bath,rng).bathroom();
+    if(program==='apartment'||program==='hotel'||program==='medical'){
+      const medical=program==='medical',hotel=program==='hotel';
+      for(const r of rooms){
+        if(r.study){
+          const study=furnishing(p,r,rng);
+          study.desk(0,0);study.put('bookshelf',1,0,2);study.put('armchair',1,1,1,1,[0,-1],true);
+          study.put('plantbig',0,1);study.put('rug',.5,.5,2,2);
+          features.push({...r,kind:'study',label:'书房',finish:'r'});
+          continue;
+        }
+        furnishing(p,r,rng).bedroom(hotel,medical);
+        features.push({...r,kind:medical?'ward':hotel?'guest':'bedroom',label:medical?'诊室':hotel?'客房':'卧室',
+          finish:medical?',':hotel?'r':'.'});
+      }
+      if(!rooms.length&&(p.level||p.storeys===1||hotel||medical))all.bedroom(hotel,medical);
+      if(medical){
+        main.put('counter',.5,0,3);main.put('bench',receive,entry,2);
+        main.put('locker',1-receive,0);main.put('planter',receive,entry);
+      }else if(hotel){
+        main.put('bench',left,0,2);main.put('planter',left,0);
+        main.put('sofa',1-left,0,2,1,[0,1]);main.put('luggage',1-left,0);
+      }else{
+        main.kitchen(left,0);main.lounge(1-left,0,publicArea.w>=12);
+        if(!main.table(left,1,publicArea.w*publicArea.h>=70)){
+          const dining=[{kind:'table',x:0,y:0,w:1,h:1},{kind:'chair',x:0,y:1,w:1,h:1,extra:{flip:true}}];
+          main.near(1-left,1,dining,true,w+h)||main.put('table',left,.5);
+        }
+        for(const r of features.filter(f=>f.kind==='utility')){
+          const wash=furnishing(p,r,rng),back=r.side==='N'?0:1;
+          wash.put('washer',0,back,1,1,back?[0,-1]:[0,1],!!back);
+          wash.put('laundrybasket',1,back);
+          if(r.h>=3)wash.put('cabinet',1,.5);
+        }
+        if(!rooms.length)main.desk(1-left,1);
+        main.put('bookshelf',left,.6,2);main.put('planter',1-left,1);
+        if(publicArea.h>=5)features.push({...publicArea,kind:'living'});
+      }
+    }else if(program==='school'){
+      for(const r of rooms){
+        furnishing(p,r,rng).classroom();
+        features.push({...r,kind:'classroom',label:'教室'});
+      }
+      if(!rooms.length)all.classroom();
+      main.put('locker',left,0,2);main.put('bench',1-left,0,2);
+      main.put('bookshelf',.5,0,2);main.put('planter',left,entry);
+    }else if(program==='office'){
+      for(const [i,r] of rooms.entries()){
+        const room=furnishing(p,r,rng);
+        if(!i){
+          room.put('whiteboard',.5,0,2);
+          room.put('meeting',.5,.5,3,1);room.put('chair',.25,.5);
+          features.push({...r,kind:'meeting'});
+        }else{room.desk(0,0);room.desk(1,0);room.put('files',0,1);}
+      }
+      main.desk(.2,0);main.desk(.8,0);main.put('files',1,0);
+      main.put('bookshelf',0,0,2);main.put('planter',1,1);
+    }else if(program==='lobby'){
+      main.put('reception',.5,1-entry,3);main.lounge(left,.5,true);
+      main.put('bench',1-left,.5,2);main.put('table',1-left,.5);
+      main.put('planter',0,entry);main.put('planter',1,entry);
+      main.put('luggage',1-left,1-entry);main.put('counter',1-left,1-entry,2);
+    }else if(program==='restaurant'){
+      const kitchen=features.find(o=>o.kind==='kitchen');
+      const line=kitchen?furnishing(p,kitchen,rng):all;
+      line.kitchen(.5,0);line.put('shelf',0,1,2);line.put('freezer',1,1);
+      main.put('hoststand',receive,entry);main.put('counter',1-receive,1-entry,2);
+      for(const u of [.2,.8])for(const v of [.3,.8])main.table(u,v);
+      main.put('planter',1-receive,entry);
+    }else if(program==='retail'){
+      const store=features.find(o=>o.kind==='stock');
+      if(store){
+        const stock=furnishing(p,store,rng);
+        stock.put('shelf',0,0,3);stock.put('crate',0,1);stock.put('pallet',1,1,2);
+      }
+      main.put('counter',receive,entry,2);
+      main.put('fridge',left,0,1,1,[0,1]);main.put('freezer',left,0);
+      for(let y=margin+2;y<h-margin-1;y+=3)for(let x=margin+1;x<w-margin-2;x+=5){
+        if(store&&inRect(x,y,store))continue;
+        p._place('shelf',x,y,Math.min(3,w-margin-x-1),1,{access:[0,1]});
+      }
+      main.put('bench',1-receive,entry,2);main.put('planter',1-receive,entry);
+    }else{
+      // 工业、设备、车库、屋面等保留专用模型和成排布置，同样走连通校核。
+      specialFloor(p,rng,whole,features);
+    }
+  }
+
+  // 面向走廊布置工作区。设备只保留一个位置，模型和碰撞交给 CITYACT。
+  const workRooms={
+    lobby:     ['deskBell',      'reception','sofa','planter','bench','planter'],
+    desks:     ['drawerUnit',    'workstation','workstation','files','workstation','planter'],
+    meeting:   ['waterDispenser','meeting','whiteboard','chair','chair','planter'],
+    pantry:    ['coffeeCounter', 'fridge','sink','table','chair','planter'],
+    archive:   ['drawerUnit',    'files','files','workstation','files','bookshelf'],
+    data:      ['powerBank',     'server','server','rack','workstation','server'],
+    mechanical:['drawerUnit',    'rack','tank','locker','pipe','rack'],
+    roof:      ['vendingIndoor', 'bench','planter','bench','planter','telescope']
+  };
+  function fitWorkplace(p){
+    const [device,...furniture]=workRooms[p.work.type];
+    const x0=p.meta.thinWalls?0:1,x1=p.w-1-x0,back=p.h-1-x0;
+    const mid=Math.floor(p.w/2),door=p.exit;
+    const inDoorway=(x,y)=>door && (door.side==='N'||door.side==='S'?
+      (x===door.gx || x===mid):y===door.gy);
+    // 保持设备正前方可站立，尤其是带高脚凳的咖啡台。
+    const right=door && door.gx>mid;
+    const isFree=(x,y)=>p.grid[y]?.[x]!=null&&!['X','#'].includes(p.grid[y][x]) &&
+      !p.lanes?.[y*p.w+x]&&!inDoorway(x,y);
+    const slotsForDevice=[];
+    for(let x=x0+1;x<x1;x++)if(isFree(x,back)&&isFree(x,back-1))slotsForDevice.push(x);
+    const dx=(right?slotsForDevice[0]:slotsForDevice.at(-1))??(right?x0+1:x1-1);
+    p.workDevice={type:device,x:dx,y:back,rot:PI};
+    const width=device==='coffeeCounter'?1:0;
+    for(let x=dx-width;x<=dx+width;x++)for(let y=back-1;y<=back;y++)p.lanes[y*p.w+x]=1;
+    const sy=p.stairs?p.stairs.gy+p.stairs.h-1:x0;
+    const slots=[];
+    // 会议桌后方留出主持人与白板的位置，桌前职员起身后不会落在另一排座椅上。
+    const meeting=p.work.type==='meeting';
+    if(meeting && back-sy>=7)slots.push([mid-1,back-2]);
+    if(p.work.type==='desks' && back-sy>=7){
+      for(const x of [x0+2,mid-1,x1-4])slots.push([x,back-2]);
+    }
+    for(const y of new Set([back,x0,sy]))for(let x=x0;x<=x1;x++)slots.push([x,y]);
+    for(const kind of furniture){
+      if(kind==='chair' && meeting && p.objs.some(o=>o.desk!=null))continue;
+      const wide=['workstation','reception','meeting','sofa','whiteboard','bench'].includes(kind);
+      const seated=kind==='workstation'||kind==='meeting';
+      const length=kind==='meeting'?3:wide?2:1;
+      let placed=false;
+      for(let pass=0;pass<=(seated?1:0)&&!placed;pass++){
+        for(let w=length;!placed&&w>=(wide?2:1);w--){
+          for(const [x,y] of slots){
+            if(x+w-1>x1 || inDoorway(x,y))continue;
+            const set=[{kind,x,y,w,h:1,extra:{front:y>=back-2?-1:1}}];
+            if(seated&&!pass){
+              if(y<back-2||y-2<x0)continue;
+              for(let i=0;i<w;i+=2)set.push({kind:'chair',x:x+i,y:y-1,w:1,h:1,access:[0,-1]});
+            }
+            const group=p._group(set);
+            if(!group)continue;
+            const desk=group[0];
+            for(const seat of group.slice(1)){
+              seat.desk=desk.seed;
+              seat.seatX=kind==='meeting'?seat.x+.5:desk.x+w/2;
+              seat.seatZ=desk.y-.19;
+              // 工作椅的中心在两格交界，实际起身的位置在其后方，不放置第二排物品。
+              if(kind==='workstation')p.lanes[(y-2)*p.w+x+1]=1;
+            }
+            placed=true;break;
+          }
+        }
+      }
+      // OFFICE3 的主持人以实际会议桌为朝向目标。非标准小开间仍需保留这张桌子。
+      if(!placed&&kind==='meeting'){
+        const zone={x:x0,y:x0,w:x1-x0+1,h:back-x0+1};
+        const rng=mulberry32(p.seed);
+        p._try(kind,2,1,zone,rng,{extra:{front:1}})||p._try(kind,1,1,zone,rng,{extra:{front:1}});
+      }
+    }
+    // 大开间按部门用途布置成组设施，保留原有任务设备和带 desk 标识的职员座位。
+    if(p.w*p.h>=192){
+      const rng=mulberry32(p.seed),zone={x:x0,y:x0,w:x1-x0+1,h:back-x0+1};
+      const room=furnishing(p,zone,rng);
+      const type=p.work.type;
+      if(type==='desks'){
+        for(const x of [.22,.48,.74])room.desk(x,.08);
+        room.put('bookshelf',.05,.12,2);room.put('bookshelf',.95,.12,2);
+        room.put('whiteboard',.5,0,3);room.put('planter',.10,.82);
+      }else if(type==='meeting'){
+        room.put('tv',.5,0,2,1,[0,1]);
+        room.put('bookshelf',.2,0,2);room.put('bench',.85,.65,2);
+      }else if(type==='pantry'){
+        room.kitchen(.5,0);room.table(.28,.7,true);room.table(.62,.7,true);
+        room.put('shelf',.24,0,2);
+      }else if(type==='archive'||type==='data'||type==='mechanical'){
+        const kind=type==='archive'?'files':type==='data'?'server':'rack';
+        for(const u of [.18,.5,.82])for(const v of [.08,.68])room.put(kind,u,v,2,1,[0,1]);
+      }else if(type==='lobby'){
+        room.lounge(.24,.1,true);room.lounge(.78,.1,true);
+        room.put('planter',.18,.15);room.put('planter',.82,.15);
+      }else if(type==='roof'){
+        room.put('bench',.2,0,2);room.put('bench',.8,0,2);
+        room.put('planter',.3,0);room.put('planter',.7,0);
+      }
+    }
+  }
+
+  // 门扇前预留的是可站立的格子，和井道本身分开。楼梯的上行、下行分列左右。
+  function placeLandings(p){
+    for(const k of [p.elevator,p.stairs,p.arrivalStairs]){
+      if(!k)continue;
+      const gx=k.gx,gy=k.gy+k.h;
+      k.approach={gx,gy,x:k.wx,y:(p.y0+gy+.5)*CELL};
+    }
+    const origin=p.exit || p.elevator?.approach;
+    p.spawn={gx:origin.gx,gy:origin.gy,x:origin.wx??origin.x,y:origin.wz??origin.y};
+    const kinds=Array.from(new Set(p.objs.map(o=>o.kind))).sort();
+    Object.assign(p.meta,{kinds:kinds.length,kindList:kinds,objects:p.objs.length,
+      coverage:1,gridCount:p.w*p.h,corridor:{y0:p._corridor.y0,y1:p._corridor.y1}});
+  }
+
+  /* ---------- 布局：走廊、核心筒、房间、特征房间 ---------- */
+  function buildLayout(plan, building, rec, rng){
+    const w = plan.w, h = plan.h, g = plan.grid;
+    const floorChar = PROGRAMS[plan.program].floor;
+    /* 入口位置先算出来：核心筒要避开西/东入口的内侧格。 */
+    const ent = entranceInfo(plan, building);
+    plan.entrance = ent;
+
+    // 两座井道分居走廊两端，门前通道正对东西入口，中央通道贯通南北。
+    const cy0=building.core?.stairs?.gy ?? clamp(Math.floor(h/2)-4,1,h-7);
+    // 两跑楼梯比电梯多用两米，门外并排留出两米通行带。
+    const stairH=building.core?.stairs?.h??4;
+    const corridorBottom = Math.min(h - 2, cy0 + stairH + 1);
+    plan._corridor = {
+      y0: cy0, y1: corridorBottom,
+      walkY: Math.max(cy0, corridorBottom - 1),
+      walkY2: corridorBottom
+    };
+
+    for (let y = cy0; y <= corridorBottom; y++){
+      for (let x = 1; x <= w - 2; x++) g[y][x] = 'c';
+    }
+
+    const ew=2,sh=2,stairW=2;
+    const ex=building.core?.elevator?.gx ?? w-3,sx=building.core?.stairs?.gx ?? 1,ey=cy0,sy=cy0;
+    plan._core={ex,ey};
+
+    for (let y = ey; y < ey + sh; y++)
+      for (let x = ex; x < ex + ew; x++) if (g[y] && g[y][x] !== undefined) g[y][x] = 'c';
+    for (let y = sy; y < sy + stairH; y++)
+      for (let x = sx; x < sx + stairW; x++) if (g[y] && g[y][x] !== undefined) g[y][x] = 'c';
+
+    plan.elevator = {
+      x: plan.x0 + ex + ew / 2, y: plan.y0 + ey + sh / 2,
+      wx: (plan.x0 + ex + ew / 2) * CELL, wz: (plan.y0 + ey + sh / 2) * CELL,
+      gx: ex, gy: ey, w: ew, h: sh, front: 'S',
+      name: 'ELEVATOR'
+    };
+    plan.stairs = {
+      x: plan.x0 + sx + stairW / 2, y: plan.y0 + sy + stairH / 2,
+      wx: (plan.x0 + sx + stairW / 2) * CELL, wz: (plan.y0 + sy + stairH / 2) * CELL,
+      gx: sx, gy: sy, w: stairW, h: stairH
+    };
+    const coreMinX = Math.min(ex, sx) - 1;
+    const coreMaxX = Math.max(ex + ew, sx + stairW) + 1;
+    plan._coreRect = { x: coreMinX, y: ey - 1, w: coreMaxX - coreMinX, h: stairH + 3 };
+    plan.objs.push({
+      kind: 'elevator', x: plan.x0 + ex, y: plan.y0 + ey, w: ew, h: sh,
+      floor: plan.level, solid: true, core: true, seed: 1
+    });
+    plan.objs.push({
+      kind: 'stairs', x: plan.x0 + sx, y: plan.y0 + sy, w: stairW, h: stairH,
+      floor: plan.level, solid: true, core: true, seed: 2
+    });
+
+    /* 南/北房间：仅住宅化 program；开敞 program 用家具岛和局部房间。 */
+    plan._rooms = [];plan._featureRooms=[];
+    if (!plan.work && !OPEN_PLANS[plan.program]){
+      const north = roomRow(plan, 'N', 1, cy0 - 2, cy0 - 1, rng);
+      for (const r of north) plan._rooms.push(r);
+      const southTop = corridorBottom + 2;
+      const south = roomRow(plan, 'S', southTop, h - 2, corridorBottom + 1, rng);
+      for (const r of south) plan._rooms.push(r);
+    }
+
+    /* 特征房间：厨房、库房、更衣室、NOC、门卫亭…… */
+    if(!plan.work)addFeatureRooms(plan, rng);
+
+    /* 停车层结构柱：不挡核心筒和主通道，但让空间像车库。 */
+    if (plan.program === 'parking'){
+      for (let y = 2; y <= h - 3; y += 6){
+        for (let x = 3; x <= w - 4; x += 5){
+          if (Math.abs(y - cy0) <= 2) continue;
+          if (x >= ex - 2 && x <= ex + 4 && y >= ey - 1 && y <= ey + sh + 1) continue;
+          if (g[y][x] === '.') g[y][x] = '#';
+        }
+      }
+    }
+
+    /* 地面层入口：把入口内侧到走廊之间清成门厅，并记录 exit。 */
+    if (plan.level === 0){
+      carveEntrance(plan, ent);
+      plan.exit = {
+        x: plan.x0 + ent.insideX + 0.5, y: plan.y0 + ent.insideY + 0.5,
+        wx: (plan.x0 + ent.insideX + 0.5) * CELL,
+        wz: (plan.y0 + ent.insideY + 0.5) * CELL,
+        gx: ent.insideX, gy: ent.insideY, side: ent.dir
+      };
+    }
+
+    plan.meta.openPlan = !!plan.work || !!OPEN_PLANS[plan.program];
+    plan.meta.roomCount = plan._rooms.length;
+    plan.meta.seed = plan.seed;
+  }
+
+  function innerDoor(plan,x,y,axis,span,side){
+    const w=axis==='h'?span:1,h=axis==='v'?span:1;
+    const d=roomPoint(plan,x,y,{axis,side,w,h});
+    d.x+=(w-1)/2;d.y+=(h-1)/2;d.wx=d.x*CELL;d.wz=d.y*CELL;
+    for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)plan.grid[j][i]=PROGRAMS[plan.program].floor;
+    plan.doors.push(d);
+    return d;
+  }
+
+  // A guest room gets its own bathroom just inside the suite door. Ground
+  // floors without bedrooms use the end of a side wall, away from the foyer.
+  // Pick a corner with three usable metres on each axis and a sliding door.
+  function bathroomCorner(p,r,left,north,guest){
+    const x=left?r.x:r.x+r.w-3,y=north?r.y:r.y+r.h-3;
+    const wallX=left?x+3:x-1,wallY=north?y+3:y-1;
+    const enterX=wallX+(left?1:-1);
+    const x0=Math.min(x,wallX),y0=Math.min(y,wallY);
+    const avoid=(i,j)=>p.lanes?.[j*p.w+i] || p._entryPath?.some(([a,b])=>a===i&&b===j) ||
+      p.grid[j]?.[i]==='#'||p.grid[j]?.[i]==='X' ||
+      [p.stairs,p.elevator].some(q=>q&&i>=q.gx&&i<q.gx+q.w&&j>=q.gy&&j<q.gy+q.h+2);
+    for(let j=y0;j<y0+4;j++)for(let i=x0;i<x0+4;i++)if(avoid(i,j))return false;
+    if(p.grid[y+1]?.[enterX]==='#'||p.grid[y+1]?.[enterX]==='X')return false;
+    for(let j=y0;j<y0+4;j++)p.grid[j][wallX]='#';
+    for(let i=x0;i<x0+4;i++)p.grid[wallY][i]='#';
+    innerDoor(p,wallX,y+1,'v',1,'bath');
+    p._featureRooms.push({x,y,w:3,h:3,feature:true,kind:'bath',side:north?'N':'S',guest});
+    if(guest)r.enSuite=true;
+    return true;
+  }
+
+  function provideBaths(p){
+    if(p.program!=='hotel' && p.program!=='apartment')return;
+    if(p.program==='hotel' && p._rooms.length){
+      for(const r of p._rooms){
+        const left=r.doorX-r.x>=4;
+        // Enclose only the entry corner. Opposite the desk and bed there
+        // is still room for a chair and a suitcase by the window.
+        bathroomCorner(p,r,left,r.side==='S',true);
+      }
+      return;
+    }
+    refineDwelling(p);
+    if(p._featureRooms.some(r=>r.kind==='bath'))return;
+    const m=p.meta.thinWalls?0:1;
+    const whole={x:m,y:m,w:p.w-2*m,h:p.h-2*m};
+    const west=p.exit?.side!=='W';
+    for(const north of [false,true])for(const left of [west,!west]){
+      if(bathroomCorner(p,whole,left,north,false))return;
+    }
+  }
+
+  function refineDwelling(p){
+    // A bedroom should be comparable to the large room in the old home.
+    // Only divide a deep bay when both sides can have their own hall door.
+    for(const r of p._rooms.slice()){
+      if(r.w<13||r.w*r.h<=84)continue;
+      const north=r.side==='N',wall=north?r.y+r.h:r.y-1;
+      const old=p.doors.find(d=>d.gx===r.doorX&&d.gy===wall&&d.side===r.side);
+      if(!old)continue;
+      const split=r.x+Math.floor((r.w-1)/2);
+      const halves=[{...r,w:split-r.x},{...r,x:split+1,w:r.x+r.w-split-1}];
+      for(const a of halves){
+        const lo=Math.max(a.x+1,north&&p.stairs?p.stairs.gx+p.stairs.w:0);
+        const hi=Math.min(a.x+a.w-3,north&&p.elevator?p.elevator.gx-2:p.w);
+        a.doorX=lo>hi?null:clamp(a.x+Math.floor(a.w/2)-1,lo,hi);
+      }
+      if(halves.some(a=>a.doorX==null||a.w<6))continue;
+      p.doors.splice(p.doors.indexOf(old),1);
+      for(let i=0;i<old.w;i++)p.grid[wall][old.gx+i]='#';
+      for(let y=r.y;y<r.y+r.h;y++)p.grid[y][split]='#';
+      for(const a of halves)innerDoor(p,a.doorX,wall,'h',2,a.side);
+      halves[0].study=(p.seed%3!==0||p._rooms.length>1);
+      p._rooms.splice(p._rooms.indexOf(r),1,...halves);
+    }
+    // Use the far end of a deep wet room as a utility area. The original
+    // doorway stays in the hall and there is one metre clear to the washer.
+    for(const bath of p._featureRooms.slice()){
+      if(bath.kind!=='bath'||bath.h<7)continue;
+      const north=bath.side==='N',depth=bath.h-5;
+      const y=north?bath.y:bath.y+5,wall=north?y+depth:y-1;
+      for(let x=bath.x;x<bath.x+bath.w;x++)p.grid[wall][x]='#';
+      const doorX=bath.x+Math.floor((bath.w-1)/2);
+      innerDoor(p,doorX,wall,'h',1,'utility');
+      p._featureRooms.push({x:bath.x,y,w:bath.w,h:depth,doorX,kind:'utility',feature:true,side:bath.side,finish:','});
+      bath.y=north?wall+1:bath.y;bath.h=4;
+    }
+  }
+
+  function roomRow(plan, side, top, bot, wallY, rng){
+    const {w,grid:g,entrance:ent}=plan,depth=bot-top+1;
+    if(depth<5||wallY<1||wallY>plan.h-2)return [];
+    // 住宅和教室优先保留更宽的开间，不为增加房间数把一个可用大房间劈成狭长小间。
+    const minimum=plan.program==='hotel'?7:plan.program==='school'?9:8;
+    const n=plan.program==='apartment'&&w<27?1:Math.max(1,Math.min(Math.floor((w-1)/(minimum+1)),
+      Math.round((w-1)/(minimum+1+rng()*1.8))));
+    const rooms=[];
+    for(let i=0;i<n;i++){
+      const a=1+Math.floor(i*(w-1)/n),b=Math.floor((i+1)*(w-1)/n)-1;
+      // 入户一侧保留门厅。外门直接通公共区，不再从卧室中间切出一条通道。
+      if(!plan.level && (ent.dir===side && ent.insideX>=a-1 && ent.insideX<=b+1 ||
+        (ent.dir==='E'||ent.dir==='W') && ent.insideY>=top-1 && ent.insideY<=bot+1))continue;
+      const wet=plan.program==='apartment' && b-a+1>=12;
+      const wetW=wet?(b-a+1>=14?4:3):0;
+      const end=wet?b-wetW-1:b;
+      const lo=side==='N'?Math.max(a+1,plan.stairs.gx+plan.stairs.w):a+1;
+      const hi=side==='N'?Math.min(end-2,plan.elevator.gx-2):end-2;
+      if(lo>hi)continue;
+      let doorX=clamp(Math.round((a+end-1)/2)+ri(rng,-1,1),lo,hi);
+      if(plan.program==='hotel'){
+        // Allow a 3 m wet room plus its partition clear of the 2 m door.
+        if(hi>=a+4 && (lo>end-5||i%2===0))doorX=Math.max(a+4,doorX);
+        else doorX=Math.min(end-5,doorX);
+      }
+      for(let x=Math.max(1,a-1);x<=Math.min(w-2,b+1);x++)g[wallY][x]='#';
+      for(let y=top;y<=bot;y++){
+        if(a>1)g[y][a-1]='#';
+        if(b<w-2)g[y][b+1]='#';
+      }
+      innerDoor(plan,doorX,wallY,'h',2,side);
+      if(wet){
+        for(let y=top;y<=bot;y++)g[y][end+1]='#';
+        const wetDoor=Math.min(end+3,side==='N'?plan.elevator.gx-1:b);
+        innerDoor(plan,wetDoor,wallY,'h',1,'bath');
+        plan._featureRooms.push({x:end+2,y:top,w:wetW,h:depth,kind:'bath',feature:true,side});
+      }
+      rooms.push({x:a,y:top,w:end-a+1,h:depth,side,index:i,doorX});
+    }
+    return rooms;
+  }
+
+  function addFeatureRooms(plan, rng){
+    const specs = {
+      restaurant: [{ w: 5, h: 4, pos: 'TR', door: 'S', kind: 'kitchen' }],
+      retail: [{ w: 5, h: 4, pos: 'TR', door: 'S', kind: 'stock' }],
+      gym: [
+        { w: 5, h: 4, pos: 'TL', door: 'S', kind: 'locker' },
+        { w: 5, h: 4, pos: 'BR', door: 'N', kind: 'studio' }
+      ],
+      data: [{ w: 5, h: 4, pos: 'TR', door: 'S', kind: 'noc' }],
+      industrial: [{ w: 5, h: 4, pos: 'TL', door: 'S', kind: 'office' }],
+      parking: [{ w: 3, h: 3, pos: 'TL', door: 'S', kind: 'booth' }],
+      club: [{ w: 5, h: 4, pos: 'TR', door: 'W', kind: 'vip' }],
+      mechanical: [{ w: 4, h: 3, pos: 'TR', door: 'S', kind: 'control' }]
+    };
+    const list = specs[plan.program];
+    if (!list) return;
+    for (const s of list){
+      const r = addFeatureRoom(plan, s, rng);
+      if (r) plan._featureRooms.push(r);
+    }
+  }
+
+  function addFeatureRoom(plan,spec,rng){
+    const {w,h,grid:g,_corridor:c,entrance:ent}=plan;
+    // 库房、后厨和更衣间借用两面外墙，避免四周留下不能使用的一格夹道。
+    const left=spec.pos.endsWith('L'),north=spec.pos.startsWith('T');
+    const rw=Math.min(spec.w,Math.floor((w-4)/2));
+    if(rw<3)return null;
+    for(const top of [north,!north]){
+      const rh=Math.min(spec.h,top?c.y0-2:h-c.walkY2-3);
+      if(rh<Math.min(4,spec.h))continue;
+      for(const west of [left,!left]){
+        const x=west?1:w-1-rw,y=top?1:h-1-rh;
+        const wallX=west?x+rw:x-1,wallY=top?y+rh:y-1;
+        const rect={x:Math.min(x,wallX),y:Math.min(y,wallY),w:rw+1,h:rh+1};
+        if(!plan.level){
+          const vertical=ent.dir==='N'||ent.dir==='S';
+          if(vertical && ent.dir===(top?'N':'S') &&
+            ent.insideX>=rect.x-1&&ent.insideX<=rect.x+rect.w)continue;
+          if(!vertical && ent.dir===(west?'W':'E') &&
+            ent.insideY>=rect.y-1&&ent.insideY<=rect.y+rect.h)continue;
+        }
+        if(plan._featureRooms.some(f=>rectsOverlap(rect,{x:f.x-1,y:f.y-1,w:f.w+2,h:f.h+2})))continue;
+        // 北排的门只能朝向两井道之间的开间。
+        const span=rw>=5?2:1;
+        const lo=top?Math.max(x,plan.stairs.gx+plan.stairs.w):x;
+        const hi=top?Math.min(x+rw-span,plan.elevator.gx-span):x+rw-span;
+        if(lo>hi)continue;
+        const doorX=clamp(x+Math.floor((rw-span)/2),lo,hi);
+        for(let i=rect.x;i<rect.x+rect.w;i++)g[wallY][i]='#';
+        for(let j=rect.y;j<rect.y+rect.h;j++)g[j][wallX]='#';
+        innerDoor(plan,doorX,wallY,'h',span,spec.kind);
+        const label={stock:'库房',locker:'更衣室',studio:'健身房',noc:'监控室',office:'办公室',
+          booth:'值班室',vip:'包间',control:'控制室'}[spec.kind];
+        return {x,y,w:rw,h:rh,kind:spec.kind,feature:true,label,side:top?'N':'S',doorX};
+      }
+    }
+    return null;
+  }
+
+  function entranceInfo(plan, building){
+    const ent = building && building.entrance ? building.entrance : {};
+    let dir = String(ent.dir || '').toUpperCase().charAt(0);
+    let ex = num(ent.x, NaN), ey = num(ent.y, NaN);
+    if (!isFinite(ex) && isFinite(ent.wx)) ex = ent.wx / CELL;
+    if (!isFinite(ey) && isFinite(ent.wz)) ey = ent.wz / CELL;
+    if (!isFinite(ex)) ex = plan.x0 + Math.floor(plan.w / 2) + 0.5;
+    if (!isFinite(ey)) ey = plan.y0 + plan.h;
+    if (!dir || 'NSEW'.indexOf(dir) < 0){
+      if (ey < plan.y0) dir = 'N';
+      else if (ey > plan.y1 + 0.01) dir = 'S';
+      else if (ex < plan.x0) dir = 'W';
+      else if (ex > plan.x1 + 0.01) dir = 'E';
+      else {
+        const dS = Math.abs(ey - (plan.y1 + 1));
+        const dN = Math.abs(ey - plan.y0);
+        const dE = Math.abs(ex - (plan.x1 + 1));
+        const dW = Math.abs(ex - plan.x0);
+        const m = Math.min(dS, dN, dE, dW);
+        dir = m === dS ? 'S' : m === dN ? 'N' : m === dE ? 'E' : 'W';
+      }
+    }
+    /* entrance.x/y 是 footprint 外的贴墙人行道格。反向第一格是外墙
+       （footprint 边界仍是 '#'），第二格才是室内可走地板。 */
+    let ix = Math.round(ex - plan.x0);
+    let iy = Math.round(ey - plan.y0);
+    const outside = (ex < plan.x0 || ex > plan.x1 || ey < plan.y0 || ey > plan.y1);
+    const step = outside ? 2 : 1;
+    if (dir === 'S') iy -= step;
+    else if (dir === 'N') iy += step;
+    else if (dir === 'E') ix -= step;
+    else if (dir === 'W') ix += step;
+    ix = clamp(ix, 1, plan.w - 2);
+    iy = clamp(iy, 1, plan.h - 2);
+    return {
+      x: ex, y: ey, dir: dir,
+      wx: (ex + 0.5) * CELL, wz: (ey + 0.5) * CELL,
+      insideX: ix, insideY: iy
+    };
+  }
+
+  function carveEntrance(plan,ent){
+    const {w,h,grid:g,_corridor:c}=plan;
+    const ix=ent.insideX,iy=ent.insideY;
+    const side=ent.dir==='E'||ent.dir==='W';
+    const nx=ent.dir==='E'?-1:ent.dir==='W'?1:0;
+    const ny=ent.dir==='S'?-1:ent.dir==='N'?1:0;
+    const path=plan._entryPath=[];
+    function clear(x,y){
+      if(x<=0||x>=w-1||y<=0||y>=h-1)return;
+      if(g[y][x]!=='#')path.push([x,y]);
+    }
+    // 门厅的进深朝室内，四个朝向共用同一尺寸。保留侧面的完整隔墙。
+    for(let t=0;t<3;t++)for(let s=-1;s<=1;s++)clear(ix+t*nx+s*ny,iy+t*ny+s*nx);
+    plan._entryHall={x:Math.max(1,ix+Math.min(0,2*nx)-Math.abs(ny)),
+      y:Math.max(1,iy+Math.min(0,2*ny)-Math.abs(nx)),w:3,h:3};
+    const mx=side?Math.floor(w/2):ix;
+    const end=c.walkY;
+    for(let x=Math.min(mx,ix);x<=Math.max(mx,ix);x++){
+      clear(x,iy);clear(x,iy===c.walkY?iy+1:iy-1);
+    }
+    for(let y=Math.min(end,iy);y<=Math.max(end,iy);y++){
+      clear(mx,y);clear(mx>1?mx-1:mx+1,y);
+    }
+  }
+
+  /* =========================================================
+     占用表 / 家具放置
+     ========================================================= */
+  function buildOcc(plan){
+    const {w,h,grid:g}=plan, thin=plan.meta.thinWalls;
+    const lanes=plan.lanes ||= new Uint8Array(w*h);
+    const margin=thin?0:1;
+    const at=(x,y)=>x+y*w;
+    const protect=(x,y)=>{
+      if(x>=0&&x<w&&y>=0&&y<h)lanes[at(x,y)]=1;
+    };
+    const rooms=plan._rooms||[];
+    for(const o of plan.objs){
+      if(!o.solid)continue;
+      const x=o.x-plan.x0,y=o.y-plan.y0;
+      for(let j=y;j<y+o.h;j++)for(let i=x;i<x+o.w;i++)g[j][i]='X';
+    }
+    for(const q of [plan.stairs,plan.elevator]){
+      if(!q)continue;
+      for(let y=q.gy+q.h;y<=q.gy+q.h+1;y++)
+        for(let x=q.gx;x<q.gx+q.w;x++)protect(x,y);
+    }
+    if(!thin){
+      const {walkY,walkY2}=plan._corridor;
+      for(let y=walkY;y<=walkY2;y++)for(let x=1;x<w-1;x++)protect(x,y);
+      for(const [x,y] of plan._entryPath||[])protect(x,y);
+      // 从北排房门到走廊的短支路。两井道之间的剩余区域仍可作起居厅或接待处。
+      for(const d of plan.doors)if(d.side==='N'){
+        for(let y=d.gy;y<walkY;y++)for(let i=0;i<d.w;i++)protect(d.gx+i,y);
+      }
+    }
+    if(plan.exit)protect(plan.exit.gx,plan.exit.gy);
+    if(plan.atrium){
+      const {x,y,w:aw,h:ah}=plan.atrium;
+      for(let j=y-1;j<=y+ah;j++)for(let i=x-1;i<=x+aw;i++)protect(i,j);
+    }
+
+    // 共用带一圈哨兵的寻路缓存。一次提交整组家具，拒绝隔断任意一块可走地板的方案。
+    // 先修复建筑骨架，再保持连通性，不用在最终网格中涂掉孤立的地板格。
+    const pitch=w+2, open=new Uint8Array(pitch*(h+2));
+    const queue=new Int32Array(w*h),seen=new Uint8Array(open.length);
+    const cell=(x,y)=>x+1+(y+1)*pitch;
+    const origin=plan.exit||{gx:plan.elevator.gx,gy:plan.elevator.gy+plan.elevator.h};
+    const start=cell(origin.gx,origin.gy);
+    let free=0;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const ch=g[y][x];
+      if(ch!=='#'&&ch!=='X'&&ch!=='V'&&ch!=='~'){open[cell(x,y)]=1;free++;}
+    }
+    function reached(){
+      if(!open[start])return 0;
+      seen.fill(0);
+      let count=1;
+      queue[0]=start;seen[start]=1;
+      for(let i=0;i<count;i++){
+        const n=queue[i];
+        if(open[n-1]&&!seen[n-1]){seen[n-1]=1;queue[count++]=n-1;}
+        if(open[n+1]&&!seen[n+1]){seen[n+1]=1;queue[count++]=n+1;}
+        if(open[n-pitch]&&!seen[n-pitch]){seen[n-pitch]=1;queue[count++]=n-pitch;}
+        if(open[n+pitch]&&!seen[n+pitch]){seen[n+pitch]=1;queue[count++]=n+pitch;}
+      }
+      return count;
+    }
+    if(!thin){
+      while(reached()<free){
+        let door=null;
+        for(let y=1;!door&&y<h-1;y++)for(let x=1;x<w-1;x++){
+          if(g[y][x]!=='#')continue;
+          const n=cell(x,y);
+          for(const step of [pitch,1]){
+            if(open[n-step]&&open[n+step]&&seen[n-step]!==seen[n+step]){
+              door={x,y,axis:step===pitch?'h':'v'};break;
+            }
+          }
+          if(door)break;
+        }
+        if(!door)break;
+        const {x,y,axis}=door;
+        open[cell(x,y)]=1;free++;
+        g[y][x]=PROGRAMS[plan.program].floor;
+        plan.doors.push(roomPoint(plan,x,y,{axis,w:1,h:1,side:'passage'}));
+      }
+    }
+    // 每扇门两侧保留完整的开口和转身位置，包含两米门洞的第二列。
+    for(const d of plan.doors){
+      const dx=d.axis==='v'?1:0,dy=1-dx;
+      for(let i=0;i<(dx?d.h:d.w);i++)for(let step=-1;step<=1;step++)
+        protect(d.gx+dy*i+dx*step,d.gy+dx*i+dy*step);
+    }
+
+    const decal=new Uint8Array(w*h);
+    const caps=rooms.map(r=>Math.max(6,Math.floor(.25*(r.w*r.h-(r.enSuite?16:0)))+(r.enSuite?4:0)));
+    const ratio={apartment:.21,hotel:.22,restaurant:.21,school:.21,
+      medical:.19,lobby:.16,industrial:.17,parking:.29,observatory:.15,roof:.15};
+    let capacity=plan.work||plan.atrium?free:Math.ceil(free*(ratio[plan.program]||.20));
+    // 单独记住每件实物的一个操作面，未指定时优先共享已有走道。
+    // 不把冰箱或桌椅转向墙壁，也不让后放的小件占住唯一可用的那一面。
+    function accessOf(item){
+      const {x,y,w:ow,h:oh,access}=item;
+      let best=-1;
+      const edge=(dx,dy)=>{
+        const len=dy?ow:oh;
+        for(let i=0;i<len;i++){
+          const x1=x+(dx<0?-1:dx>0?ow:i),y1=y+(dy<0?-1:dy>0?oh:i);
+          if(!open[cell(x1,y1)])continue;
+          const k=at(x1,y1);
+          if(lanes[k])return k;
+          if(best<0)best=k;
+        }
+        return -1;
+      };
+      if(access){
+        const k=edge(access[0],access[1]);
+        return k>=0?k:best;
+      }
+      for(const dir of accessDirs){
+        const k=edge(dir[0],dir[1]);
+        if(k>=0)return k;
+      }
+      return best;
+    }
+    const accessDirs=[[0,1],[0,-1],[1,0],[-1,0]];
+    plan._group=function(list){
+      let area=0;
+      const claims=[];
+      for(const item of list){
+        const {x,y,w:ow,h:oh,kind}=item;
+        if(x<margin||y<margin||x+ow>w-margin||y+oh>h-margin)return null;
+        const flat=SOFT_KINDS[kind]||item.decal;
+        if(!flat && (area+=ow*oh)>capacity)return null;
+        for(let j=y;j<y+oh;j++)for(let i=x;i<x+ow;i++){
+          const k=at(i,j);
+          if(!open[cell(i,j)]||decal[k]||(!flat&&lanes[k]))return null;
+        }
+        if(flat)continue;
+        const id=rooms.findIndex(r=>inRect(x,y,r));
+        if(id>=0){
+          claims[id]=(claims[id]||0)+ow*oh;
+          if(claims[id]>caps[id])return null;
+        }
+      }
+      const changed=[];
+      for(const item of list){
+        if(SOFT_KINDS[item.kind]||item.decal)continue;
+        for(let j=item.y;j<item.y+item.h;j++)for(let i=item.x;i<item.x+item.w;i++){
+          const n=cell(i,j);
+          if(open[n]){open[n]=0;changed.push(n);}
+        }
+      }
+      const clear=[];
+      let valid=changed.length===area;
+      if(valid)for(const item of list){
+        if(SOFT_KINDS[item.kind]||item.decal)continue;
+        const k=accessOf(item);
+        if(k<0){valid=false;break;}
+        clear.push(k);
+      }
+      if(!valid || (area && reached()!==free-area)){
+        for(const n of changed)open[n]=1;
+        return null;
+      }
+      free-=area;capacity-=area;
+      for(const k of clear)lanes[k]=1;
+      for(let i=0;i<claims.length;i++)if(claims[i])caps[i]-=claims[i];
+      const added=[];
+      for(const item of list){
+        const {kind,x,y,w:ow,h:oh}=item;
+        const solid=!SOFT_KINDS[kind]&&!item.decal;
+        const o={kind,x:plan.x0+x,y:plan.y0+y,w:ow,h:oh,floor:plan.level,solid,front:1,
+          seed:hashStr([plan.seed,kind,x,y].join('/'))>>>0,...item.extra};
+        plan.objs.push(o);added.push(o);
+        for(let j=y;j<y+oh;j++)for(let i=x;i<x+ow;i++){
+          if(solid)g[j][i]='X';
+          else decal[at(i,j)]=1;
+        }
+      }
+      return added;
+    };
+    plan._place=function(kind,x,y,ow,oh,opts={}){
+      return plan._group([{kind,x,y,w:ow,h:oh,...opts}])?.[0]||null;
+    };
+    plan._try=function(kind,ow,oh,zone,rng,opts={}){
+      zone ||= {x:margin,y:margin,w:w-2*margin,h:h-2*margin};
+      const nx=zone.w-ow+1,ny=zone.h-oh+1;
+      if(nx<=0||ny<=0)return null;
+      const wx=opts.wall==='E'||opts.wall==='W',wy=opts.wall==='N'||opts.wall==='S';
+      const cols=wx?1:nx,rows=wy?1:ny;
+      const total=cols*rows,start=ri(rng,0,total-1);
+      // 用相同种子可重复的行列遍历代替同一格最多 50 次无效的抽样。
+      const stride=cols>1&&rows>1?cols:1;
+      for(let t=0;t<Math.min(48,total);t++){
+        const k=(start+(t%rows)*stride+Math.floor(t/rows))%total;
+        const x=zone.x+(wx&&opts.wall==='E'?nx-1:k%cols);
+        const y=zone.y+(wy&&opts.wall==='S'?ny-1:Math.floor(k/cols));
+        const o=plan._place(kind,x,y,ow,oh,opts);
+        if(o)return o;
+      }
+      return null;
+    };
+  }
+
+  function tryAnywhere(plan, kind, rng){
+    const zone={x:1,y:1,w:plan.w-2,h:plan.h-2};
+    if(kind==='car')return plan._try(kind,2,5,zone,rng,{})||plan._try(kind,5,2,zone,rng,{});
+    if(['bed','tub','counter','bench','sofa','treadmill','whiteboard','workstation'].includes(kind))
+      return plan._try(kind,2,1,zone,rng,{}) || plan._try(kind,1,2,zone,rng,{});
+    return plan._try(kind,1,1,zone,rng,{});
+  }
+
+  function placeChair(plan, obj, rng){
+    if (!obj) return null;
+    const gx = obj.x - plan.x0, gy = obj.y - plan.y0;
+    const spots = [
+      [gx, gy + obj.h], [gx + obj.w, gy], [gx - 1, gy], [gx, gy - 1],
+      [gx + obj.w, gy + obj.h], [gx - 1, gy + obj.h], [gx + obj.w, gy - 1], [gx - 1, gy - 1]
+    ];
+    for (let i = spots.length - 1; i > 0; i--){
+      const j = Math.floor(rng() * (i + 1));
+      const t = spots[i]; spots[i] = spots[j]; spots[j] = t;
+    }
+    for (const s of spots){
+      const o = plan._place('chair', s[0], s[1], 1, 1, {});
+      if (o) return o;
+    }
+    return null;
+  }
+
+  function addTableSet(plan, zone, rng, tableKind){
+    const table = plan._try(tableKind || 'table', 1, 1, zone, rng, {});
+    if (!table) return null;
+    const n = 2 + (rng() > 0.65 ? 2 : 0);
+    for (let i = 0; i < n; i++) placeChair(plan, table, rng);
+    return table;
+  }
+
+  function specialFloor(p,rng,zone,features){
+    switch(p.program){
+      case 'gym':decorateGym(p,rng,features,zone);break;
+      case 'data':decorateData(p,rng,features,zone);break;
+      case 'parking':decorateParking(p,rng,features,zone);break;
+      case 'industrial':decorateIndustrial(p,rng,features,zone);break;
+      case 'mechanical':decorateMechanical(p,rng,features,zone);break;
+      case 'roof':decorateRoof(p,rng,zone);break;
+      case 'club':decorateClub(p,rng,features,zone);break;
+      case 'observatory':decorateObservatory(p,rng,zone);break;
+    }
+    ensureKinds(p,PROGRAMS[p.program].required,rng);
+  }
+
+  function decorateGym(plan, rng, features, zone){
+    const locker = features.find(f => f.kind === 'locker');
+    if (locker){
+      plan._try('locker', 2, 2, locker, rng, {});
+      plan._try('bench', 2, 1, locker, rng, {});
+      plan._try('sink', 1, 1, locker, rng, {});
+      plan._try('tub', 2, 1, locker, rng, {});
+      plan._try('shelf', 2, 1, locker, rng, {});
+    }
+    const studio = features.find(f => f.kind === 'studio');
+    if (studio){
+      plan._try('treadmill', 2, 1, studio, rng, {});
+      plan._try('weights', 2, 2, studio, rng, {});
+      plan._try('bench', 2, 1, studio, rng, {});
+      plan._try('tv', 1, 1, studio, rng, {});
+    }
+    for (let i = 0; i < 4; i++) plan._try('treadmill', 2, 1, zone, rng, {});
+    for (let i = 0; i < 3; i++) plan._try('weights', 1, 2, zone, rng, {});
+    for (let i = 0; i < 3; i++) plan._try('bench', 2, 1, zone, rng, {});
+    plan._try('locker', 2, 2, zone, rng, {});
+    plan._try('counter', 3, 1, zone, rng, {});
+    plan._try('shelf', 2, 1, zone, rng, {});
+    plan._try('sink', 1, 1, zone, rng, {});
+    plan._try('rug', 3, 2, zone, rng, {});
+    plan._try('planter', 1, 1, zone, rng, {});
+    plan._try('tv', 1, 1, zone, rng, {});
+    plan._try('barstool', 1, 1, zone, rng, {});
+  }
+
+  function decorateData(plan, rng, features, zone){
+    const noc = features.find(f => f.kind === 'noc');
+    if (noc){
+      plan._try('desk', 2, 1, noc, rng, {});
+      plan._try('chair', 1, 1, noc, rng, {});
+      plan._try('whiteboard', 2, 1, noc, rng, {});
+      plan._try('tv', 1, 1, noc, rng, {});
+      plan._try('counter', 2, 1, noc, rng, {});
+    }
+    /* 服务器岛：每 3 行一组，1 格冷通道。 */
+    for (let y = 3; y <= plan.h - 4; y += 4){
+      for (let x = 2; x <= plan.w - 4; x += 4){
+        plan._try('rack', 1, 2, { x: x, y: y, w: 2, h: 2 }, rng, {});
+        plan._try('server', 1, 2, { x: x + 2, y: y, w: 1, h: 2 }, rng, {});
+      }
+    }
+    plan._try('pipe', 1, 4, zone, rng, {});
+    plan._try('tank', 2, 2, zone, rng, {});
+    plan._try('desk', 2, 1, zone, rng, {});
+    plan._try('chair', 1, 1, zone, rng, {});
+    plan._try('counter', 2, 1, zone, rng, {});
+    plan._try('whiteboard', 2, 1, zone, rng, {});
+    plan._try('planter', 1, 1, zone, rng, {});
+    plan._try('crate', 1, 1, zone, rng, {});
+    plan._try('boxes', 1, 1, zone, rng, {});
+    plan._try('pallet', 2, 1, zone, rng, {});
+  }
+
+  function decorateParking(plan, rng, features, zone){
+    const booth = features.find(f => f.kind === 'booth');
+    if (booth){
+      plan._try('counter', 2, 1, booth, rng, {});
+      plan._try('desk', 1, 1, booth, rng, {});
+      plan._try('chair', 1, 1, booth, rng, {});
+      plan._try('locker', 1, 1, booth, rng, {});
+      plan._try('bench', 1, 1, booth, rng, {});
+    }
+    /* 车位线 + 车：横向两排，中间车道。 */
+    for (let y = 3; y <= plan.h - 4; y += 5){
+      if (Math.abs(y - plan._corridor.walkY) <= 2) continue;
+      for (let x = 3; x <= plan.w - 5; x += 4){
+        plan._try('parkingline', 1, 4, { x: x, y: y, w: 1, h: Math.min(4, plan.h - 2 - y) }, rng, {});
+        plan._try('car', 2, 4, { x: x + 1, y: y, w: 2, h: Math.min(4, plan.h - 2 - y) }, rng, {});
+      }
+    }
+    plan._try('pipe', 1, 4, zone, rng, {});
+    plan._try('tank', 2, 2, zone, rng, {});
+    plan._try('crate', 1, 1, zone, rng, {});
+    plan._try('boxes', 1, 1, zone, rng, {});
+    plan._try('locker', 1, 2, zone, rng, {});
+    plan._try('bench', 2, 1, zone, rng, {});
+    plan._try('counter', 2, 1, zone, rng, {});
+    plan._try('planter', 1, 1, zone, rng, {});
+  }
+
+  function decorateIndustrial(plan, rng, features, zone){
+    const office=features.find(f=>f.kind==='office');
+    if(office){
+      const admin=furnishing(plan,office,rng);
+      admin.desk(.5,0);admin.put('whiteboard',.5,1,2);
+      admin.put('locker',0,.5);admin.put('counter',1,.5);
+    }
+    // Longitudinal loading aisles, with the two-metre cross aisle between
+    // shafts still reserved by buildOcc. Avoid random boxes in the office.
+    const bay=furnishing(plan,zone,rng),reverse=rng()<.5;
+    const edge=reverse?1:0;
+    bay.put('shelf',edge,0,3,1,[0,1]);
+    bay.put('locker',1-edge,0,1,2);bay.put('bench',1-edge,.1,2);
+    bay.put('counter',.5,0,2,1,[0,1]);
+    bay.put('tank',edge,1,2,2);
+    bay.put('pipe',edge,.9,1,Math.min(4,zone.h-2));
+    // Work in short rows that face a common picking aisle. Each bay has
+    // its own reachable face. The forklift lane never becomes a dead end.
+    const stock=[['pallet',2],['crate',1],['boxes',2]];
+    const columns=Math.floor((zone.w+1)/4);
+    for(let i=0;i<columns;i++){
+      const u=columns===1 ? .5 : i/(columns-1);
+      for(let j=0;j<zone.h-2;j+=4){
+        const v=(j+1)/(zone.h-1);
+        const [kind,w]=stock[(i+j)%stock.length];
+        const x=Math.round(zone.x+u*(zone.w-3)),z=zone.y+j+1;
+        if(features.some(f=>f.feature&&rectsOverlap({x,y:z,w:3,h:2},f)))continue;
+        const items=[{kind,x:0,y:0,w,h:1,access:[0,1]}];
+        if(w===2)items.push({kind:'crate',x:2,y:0,w:1,h:1,access:[0,1]});
+        else items.push({kind:'boxes',x:1,y:0,w:2,h:1,access:[0,1]});
+        bay.near(u,v,items,false,1);
+      }
+    }
+    bay.put('shelf',1-edge,1,3);
+    if(zone.w>=20&&plan.level===0)bay.put('car',1-edge,1,2,4);
+    bay.put('parkingline',.5,.5,1,4);
+  }
+
+  function decorateMechanical(plan, rng, features, zone){
+    const ctrl = features.find(f => f.kind === 'control');
+    if (ctrl){
+      plan._try('counter', 2, 1, ctrl, rng, {});
+      plan._try('desk', 1, 1, ctrl, rng, {});
+      plan._try('chair', 1, 1, ctrl, rng, {});
+      plan._try('whiteboard', 1, 1, ctrl, rng, {});
+    }
+    for (let i = 0; i < 5; i++) plan._try('pipe', 1, 4, zone, rng, {});
+    for (let i = 0; i < 3; i++) plan._try('tank', 2, 2, zone, rng, {});
+    for (let i = 0; i < 3; i++) plan._try('rack', 1, 2, zone, rng, {});
+    for (let i = 0; i < 3; i++) plan._try('server', 1, 2, zone, rng, {});
+    plan._try('locker', 1, 2, zone, rng, {});
+    plan._try('crate', 1, 1, zone, rng, {});
+    plan._try('boxes', 2, 1, zone, rng, {});
+    plan._try('pallet', 2, 1, zone, rng, {});
+    plan._try('counter', 2, 1, zone, rng, {});
+    plan._try('shelf', 2, 1, zone, rng, {});
+  }
+
+  function decorateRoof(plan, rng, zone){
+    /* 女儿墙边一圈花池 */
+    for (let x = 2; x <= plan.w - 3; x += 3){
+      plan._try('planter', 1, 1, { x: x, y: 2, w: 1, h: 1 }, rng, {});
+      plan._try('planter', 1, 1, { x: x, y: plan.h - 3, w: 1, h: 1 }, rng, {});
+    }
+    for (let i = 0; i < 3; i++) plan._try('bench', 2, 1, zone, rng, {});
+    for (let i = 0; i < 3; i++) addTableSet(plan, zone, rng, 'table');
+    plan._try('tank', 2, 2, zone, rng, {});
+    plan._try('tank', 2, 2, zone, rng, {});
+    for (let i = 0; i < 3; i++) plan._try('pipe', 1, 3, zone, rng, {});
+    for (let i = 0; i < 3; i++) plan._try('crate', 1, 1, zone, rng, {});
+    for (let i = 0; i < 3; i++) plan._try('boxes', 1, 1, zone, rng, {});
+    plan._try('shelf', 2, 1, zone, rng, {});
+    /* 直升机坪标线 */
+    plan._try('parkingline', 4, 1, zone, rng, {});
+    plan._try('parkingline', 1, 4, zone, rng, {});
+    plan._try('chair', 1, 1, zone, rng, {});
+    plan._try('planter', 1, 1, zone, rng, {});
+  }
+
+  function decorateClub(plan, rng, features, zone){
+    const vip = features.find(f => f.kind === 'vip');
+    if (vip){
+      plan._try('sofa', 2, 1, vip, rng, {});
+      plan._try('table', 1, 1, vip, rng, {});
+      plan._try('chair', 1, 1, vip, rng, {});
+      plan._try('tv', 1, 1, vip, rng, {});
+      plan._try('minibar', 1, 1, vip, rng, {});
+      plan._try('rug', 2, 2, vip, rng, {});
+    }
+    plan._try('counter', 4, 1, zone, rng, {});
+    for (let i = 0; i < 5; i++) plan._try('barstool', 1, 1, zone, rng, {});
+    for (let i = 0; i < 3; i++) plan._try('sofa', 2, 1, zone, rng, {});
+    for (let i = 0; i < 3; i++) addTableSet(plan, zone, rng, 'table');
+    plan._try('tv', 1, 1, zone, rng, {});
+    plan._try('rug', 3, 2, zone, rng, {});
+    plan._try('shelf', 2, 1, zone, rng, {});
+    plan._try('fridge', 1, 1, zone, rng, {});
+    plan._try('minibar', 1, 1, zone, rng, {});
+    for (let i = 0; i < 3; i++) plan._try('planter', 1, 1, zone, rng, {});
+  }
+
+  function decorateObservatory(plan, rng, zone){
+    for (let i = 0; i < 4; i++) plan._try('bench', 2, 1, zone, rng, {});
+    for (let i = 0; i < 4; i++) plan._try('planter', 1, 1, zone, rng, {});
+    for (let i = 0; i < 3; i++) addTableSet(plan, zone, rng, 'table');
+    plan._try('rug', 3, 2, zone, rng, {});
+    plan._try('shelf', 2, 1, zone, rng, {});
+    plan._try('counter', 3, 1, zone, rng, {});
+    plan._try('tv', 1, 1, zone, rng, {});
+    plan._try('crate', 1, 1, zone, rng, {});
+    plan._try('boxes', 1, 1, zone, rng, {});
+    plan._try('telescope', 2, 2, zone, rng, {});
+    plan._try('chair', 1, 1, zone, rng, {});
+  }
+
+  function ensureKinds(plan, required, rng){
+    const have=new Set(plan.objs.map(o=>o.kind));
+    for(const k of required){
+      if(!have.has(k) && tryAnywhere(plan,k,rng))have.add(k);
+    }
+  }
+
+  // The plan keeps a one-metre reservation per partition, but its visible
+  // face is only 10–17 cm from the centre line. Align the back of a cabinet
+  // with that face. Keep grid coordinates stable for paths and saved damage.
+  const wallDepth={fridge:.32,stove:.32,counter:.32,sink:.31,washer:.4,
+    wardrobe:.4,cabinet:.4,bookshelf:.42,tv:.44,basin:.31};
+  function alignBacks(p){
+    const g=p.grid;
+    for(const o of p.objs){
+      if(o.core||o.fixture||o.showcase||p.work||p.atrium)continue;
+      const x=o.x-p.x0,y=o.y-p.y0;
+      if(o.kind==='bed'||o.kind==='nightstand'){
+        const edge=o.kind==='bed'?(o.flip?1:-1):g[y][x-1]==='#'?-1:g[y][x+o.w]==='#'?1:0;
+        if(!edge)continue;
+        let flush=true;
+        for(let j=y;j<y+o.h;j++)if(g[j][edge>0?x+o.w:x-1]!=='#')flush=false;
+        if(flush)o.centerX=o.x+o.w*.5+edge*.29;
+        continue;
+      }
+      const inset=wallDepth[o.kind];
+      if(!inset||o.h!==1)continue;
+      const dz=o.flip?1:-1;
+      if(o.kind==='bookshelf'&&g[y-1]?.[x]!=='#'&&g[y+1]?.[x]==='#')o.flip=true;
+      const back=o.flip?1:dz;
+      let flush=true;
+      for(let i=x;i<x+o.w;i++)if(g[y+back]?.[i]!=='#')flush=false;
+      if(flush)o.centerZ=o.y+.5+back*inset;
+    }
+  }
+
+  function finishPlan(p){
+    alignBacks(p);
+    // 家具与通行网格在同一笔布局提交里更新。缓存只保留楼层数据，不持有寻路工作区。
+    delete p._place;delete p._group;delete p._try;
+    const core=q=>({x:q.gx,y:q.gy,w:q.w,h:q.h});
+    p.meta.core=p.elevator?{elevator:core(p.elevator),stairs:core(p.stairs)}:null;
+    p.rooms=[...(p._rooms||[]),...(p._featureRooms||[]).filter(r=>r.feature)];
+    p.meta.roomCount=p.rooms.length;
+    p.meta.openPlan=!p.rooms.length;
+  }
+
+  /* =========================================================
+     3D 构建（下半部分继续）
+     ========================================================= */
+
+  /* =========================================================
+     材质 / 几何 / 合批
+     ========================================================= */
+  const C = {
+    wood: 0x7a5836, woodL: 0x9c7a4e, woodD: 0x4a3520,
+    metal: 0x7a7e86, metalL: 0xa8b0b8, metalD: 0x3a3d44,
+    steel: 0x8e98a2, rust: 0x8a4f34, brick: 0x8e5a48,
+    concrete: 0x8a8880, concreteD: 0x5e5c56, concreteL: 0xaaa69a,
+    black: 0x1a1c20, plastic: 0x2e323a, glass: 0x7a95a8,
+    white: 0xd8d6cc, cream: 0xc8b89a, ceramic: 0xe2dfd4,
+    cloth: 0x6a5a62, clothD: 0x4a3f48, clothR: 0x80453e,
+    blue: 0x3f5a7a, red: 0x9a342e, green: 0x35592f, greenL: 0x4a6c36,
+    gold: 0xb08a4a, cardboard: 0x8a6a44, sand: 0xa89468,
+    warm: 0xffc07a, cold: 0xbfe0ff, neonPink: 0xff5f7a, neonTeal: 0x59e0c0,
+    seam: 0x14100c
+  };
+
+  const GEO = {};
+  function ensureGeo(){
+    if (!GEO.box){
+      GEO.box = new THREE.BoxGeometry(1, 1, 1);
+      GEO.cyl = new THREE.CylinderGeometry(1, 1, 1, 12);
+      GEO.cyl6 = new THREE.CylinderGeometry(1, 1, 1, 6);
+      GEO.plane = new THREE.PlaneGeometry(1, 1);
+      GEO.ico = new THREE.IcosahedronGeometry(1, 1);
+    }
+    return GEO;
+  }
+
+  const MATS = {};
+  function ensureMats(){
+    if (MATS.rough) return MATS;
+    MATS.rough = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: .84, metalness: .04
+    });
+    MATS.metal = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: .36, metalness: .72
+    });
+    MATS.gloss = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: .20, metalness: .22
+    });
+    MATS.glass = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: .10, metalness: .12,
+      transparent: true, opacity: .34, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true
+    });
+    MATS.emit = new THREE.MeshBasicMaterial({
+      vertexColors: true, toneMapped: false
+    });
+    window.SURFACE3?.group(MATS,{rough:'mixedProp',metal:'metal',gloss:'gloss',glass:'glass'});
+    return MATS;
+  }
+
+  const _v = new THREE.Vector3();
+  const _n = new THREE.Vector3();
+  const _q = new THREE.Quaternion();
+  const _e = new THREE.Euler();
+  const _s = new THREE.Vector3();
+  const _m4 = new THREE.Matrix4();
+  const _m3 = new THREE.Matrix3();
+  const _c = new THREE.Color();
+
+  function Batch(){
+    this.b = {
+      rough: { pos: [], nor: [], uv: [], col: [] },
+      metal: { pos: [], nor: [], uv: [], col: [] },
+      gloss: { pos: [], nor: [], uv: [], col: [] },
+      glass: { pos: [], nor: [], uv: [], col: [] },
+      emit:  { pos: [], nor: [], uv: [], col: [] }
+    };
+    this.tris = 0;
+  }
+  Batch.prototype.add = function(geo, color, fin, x, y, z, rx, ry, rz, sx, sy, sz, decorative=false){
+    const key = this.b[fin] ? fin : 'rough';
+    const surface=key==='rough' ? P3.kit.partFinish(fin,color,SURFACE3.codes.plaster) : 0;
+    const b = this.b[key];
+    const M = _m4.compose(
+      _v.set(x || 0, y || 0, z || 0),
+      _q.setFromEuler(_e.set(rx || 0, ry || 0, rz || 0)),
+      _s.set(sx === undefined ? 1 : sx, sy === undefined ? 1 : sy, sz === undefined ? 1 : sz)
+    );
+    if(!decorative && this.collider && fin!=='emit' && geo!==GEO.plane && geo!==GEO.ico){
+      window.CONTACT3?.capture(this.collider,M,geo===GEO.box?0:1);
+      if(geo===GEO.box && Math.min(sx,sy,sz)>=.038 && Math.max(sx,sy,sz)>.23){
+        geo=FORM3.bevel(sx,sy,sz);
+        M.compose(_v,_q,_s.set(1,1,1));
+      }
+    }
+    if(!decorative && this.shellPlan && geo===GEO.box && fin!=='emit'){
+      window.CONTACT3?.wall(this.shellPlan,x,y,z,sx,sy,sz,ry,this.partition);
+    }
+    _m3.getNormalMatrix(M);
+    const pa = geo.attributes.position, na = geo.attributes.normal, ua = geo.attributes.uv;
+    const idx = geo.index;
+    const total = idx ? idx.count : pa.count;
+    if(this.partition || this.collider){
+      const start=b.pos.length;
+      (b.cuts??=[]).push({panel:this.partition,o:this.collider,start,end:start+total*3});
+    }
+    _c.setHex(color === undefined ? 0xffffff : color).convertSRGBToLinear();
+    const cr = _c.r, cg = _c.g, cb = _c.b;
+    const pos = b.pos, nor = b.nor, uv = b.uv, col = b.col;
+    for (let i = 0; i < total; i++){
+      const j = idx ? idx.getX(i) : i;
+      _v.fromBufferAttribute(pa, j).applyMatrix4(M);
+      pos.push(_v.x, _v.y, _v.z);
+      if (na){
+        _n.fromBufferAttribute(na, j).applyMatrix3(_m3).normalize();
+        nor.push(_n.x, _n.y, _n.z);
+      } else nor.push(0, 1, 0);
+      if(surface)uv.push(surface,0);
+      else if (ua) uv.push(ua.getX(j), ua.getY(j)); else uv.push(0, 0);
+      // 接近地面和朝下的侧边减少一点反光，保留门厅灯和窗景亮度。
+      const shade=na && key!=='emit' && key!=='floor' && key!=='glass' ?
+        1-.105*Math.max(0,-_n.y)-.13*Math.max(0,1-Math.abs(_v.y)*5) : 1;
+      col.push(cr*shade, cg*shade, cb*shade);
+    }
+    this.tris += total / 3;
+  };
+  Batch.prototype.box = function(color, bw, bh, bd, x, y, z, fin, ry, rx, rz){
+    this.add(ensureGeo().box, color, fin || 'rough', x, y, z, rx || 0, ry || 0, rz || 0, bw, bh, bd);
+  };
+  Batch.prototype.cyl = function(color, rad, h, x, y, z, fin, seg){
+    this.add(seg === 6 ? ensureGeo().cyl6 : ensureGeo().cyl, color, fin || 'rough',
+      x, y, z, 0, 0, 0, rad, h, rad);
+  };
+  Batch.prototype.plane = function(color, pw, ph, x, y, z, rx, ry, fin){
+    this.add(ensureGeo().plane, color, fin || 'rough', x, y, z, rx || 0, ry || 0, 0, pw, ph, 1);
+  };
+
+  function finishBatch(batch, name, owned){
+    const mats = ensureMats();
+    const group = new THREE.Group();
+    group.name = name;
+    let meshes = 0, tris = 0;
+    for (const k in batch.b){
+      const b = batch.b[k];
+      if (!b.pos.length) continue;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
+      geo.computeBoundingSphere();
+      if(b.cuts)for(const cut of b.cuts){
+        const {panel,start,end}=cut;
+        if(cut.o)CITYPARTS.bind(cut.o,geo.attributes.position,start,end);
+        else panel.ranges.push({positions:geo.attributes.position,start,end});
+      }
+      const mat = k==='floor' ? batch.floorMat : mats[k];
+      if(k==='floor')owned.mats.push(mat);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.name = name + ':' + k;
+      mesh.castShadow = (k !== 'glass' && k !== 'emit');
+      mesh.receiveShadow = (k !== 'glass' && k !== 'emit');
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+      group.add(mesh);
+      owned.geos.push(geo);
+      meshes++;
+      tris += b.pos.length / 9;
+    }
+    group.userData.meshes = meshes;
+    group.userData.tris = tris;
+    return group;
+  }
+
+  function appendGeo(bucket, geo, matrix, colorFill){
+    const pa = geo.attributes.position, na = geo.attributes.normal, ua = geo.attributes.uv;
+    const ca = geo.attributes.color;
+    const idx = geo.index;
+    const total = idx ? idx.count : pa.count;
+    if (!total) return;
+    const nm = new THREE.Matrix3().getNormalMatrix(matrix);
+    _c.setHex(colorFill === undefined ? 0xffffff : colorFill).convertSRGBToLinear();
+    const fr = _c.r, fg = _c.g, fb = _c.b;
+    const pos = bucket.pos, nor = bucket.nor, uv = bucket.uv, col = bucket.col;
+    for (let i = 0; i < total; i++){
+      const j = idx ? idx.getX(i) : i;
+      _v.fromBufferAttribute(pa, j).applyMatrix4(matrix);
+      pos.push(_v.x, _v.y, _v.z);
+      if (na){
+        _n.fromBufferAttribute(na, j).applyMatrix3(nm).normalize();
+        nor.push(_n.x, _n.y, _n.z);
+      } else nor.push(0, 1, 0);
+      if (ua) uv.push(ua.getX(j), ua.getY(j)); else uv.push(0, 0);
+      if (ca) col.push(ca.getX(j), ca.getY(j), ca.getZ(j));
+      else col.push(fr, fg, fb);
+    }
+  }
+
+  /* 把 F3.furnitureMesh 的若干零件按共享材质合并，避免每件家具一次 draw call。 */
+  function mergeFurnitureRoots(roots, owned, keepGeoms){
+    const group = new THREE.Group();
+    group.name = 'ci3:furniture';
+    const buckets = new Map();
+    const extras = [];
+    for (const root of roots){
+      root.position.y = 0;
+      root.updateMatrixWorld(true);
+      root.traverse(obj => {
+        if (!obj.isMesh || !obj.geometry) return;
+        const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+        if (!mat) return;
+        if (mat.map || mat.transparent && mat.opacity < 0.05){
+          extras.push(obj);
+          return;
+        }
+        const key = mat.uuid;
+        let bucket = buckets.get(key);
+        if (!bucket){
+          bucket = { mat: mat, pos: [], nor: [], uv: [], col: [] };
+          buckets.set(key, bucket);
+        }
+        appendGeo(bucket, obj.geometry, obj.matrixWorld,
+          mat.color ? mat.color.getHex() : 0xffffff);
+      });
+    }
+    for (const bucket of buckets.values()){
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(bucket.pos, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(bucket.nor, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(bucket.uv, 2));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(bucket.col, 3));
+      geo.computeBoundingSphere();
+      const mesh = new THREE.Mesh(geo, bucket.mat);
+      mesh.name = 'ci3:furn';
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+      group.add(mesh);
+      owned.geos.push(geo);
+    }
+    /* 极少数带贴图的零件不合并，直接克隆到场景（家具里基本没有）。 */
+    for (const obj of extras){
+      const clone = obj.clone(true);
+      clone.matrixAutoUpdate = false;
+      clone.matrix.copy(obj.matrixWorld);
+      group.add(clone);
+    }
+    /* 原 F3 几何只用于合并，合并完释放；共享材质留给全局。 */
+    if (!keepGeoms && !extras.length){
+      for (const root of roots){
+        root.traverse(obj => {
+          if (obj.isMesh && obj.geometry) try { obj.geometry.dispose(); } catch (e){}
+        });
+      }
+    }
+    group.userData.merged = buckets.size;
+    return group;
+  }
+
+  /* =========================================================
+     build(scene, building, level, plan)
+     ========================================================= */
+  api.build = function(scene, building, level, plan){
+    return api.prepare(building, level, plan)(true);
+  };
+
+  // 临近入口可逐帧推进，直接进楼和提前按键则一次完成剩余步骤。
+  // 在独立的 plan 上操作，挂到场景和启用碰撞仍由 CITYGAME 负责。
+  api.prepare = function(building, level, plan){
+    let elapsed=0,start;
+    const steps=assemble(building,level,plan,()=>elapsed+(nowMs()-start));
+    return function advance(finish=false){
+      start=nowMs();
+      let result;
+      do { result=steps.next(); } while(finish && !result.done);
+      elapsed+=nowMs()-start;
+      return result.value;
+    };
+  };
+
+  function* assemble(building, level, plan, buildTime){
+    ensureMats();
+    building = building || {};
+    level = Math.max(0, Math.round(num(level, 0)));
+    if (!plan || !plan.grid) plan = api.plan(building, level);
+    const owned = { geos: [], texs: [], mats: [] };
+    const group = new THREE.Group();
+    group.name = 'ci3:' + (plan.buildingId || 'b') + ':f' + plan.level;
+    group.position.set(0, plan.floorY, 0);
+    if(plan.airport){
+      CONTACT3.beginRoom(plan);
+      LANDING3.setup(plan);
+      plan.panels=new Map();plan.slabs=[];
+      yield;
+      const landing=new Batch();
+      buildLanding(plan.lift,landing);
+      buildStairs(plan,group,landing,owned);
+      buildStairs(plan,group,landing,owned,plan.arrivalFlight);
+      group.add(finishBatch(landing,'T1 · 交通核心',owned));
+      yield;
+      const animate=TIDE_LOBBY.build(group,plan);
+      const lights=addLights(plan,group);
+      group.userData={lights,plan};
+      STATS.builds++;STATS.lastBuildMs=buildTime();
+      let disposed=false;
+      return {group,plan,update(dt){if(!disposed)animate(dt);},
+        setVisible(v){group.visible=!!v;},
+        dispose(){
+          if(disposed)return;
+          disposed=true;
+          group.removeFromParent();
+          for(const v of [...owned.texs,...owned.mats,...owned.geos])v.dispose();
+        }};
+    }
+
+    const batch = new Batch();
+    buildFloor(plan, group, batch);
+    yield;
+    window.CONTACT3?.beginRoom(plan);
+    LANDING3.setup(plan);
+    plan.panels=new Map();
+    batch.shellPlan=plan;
+    let updateMarina;
+    if(plan.marina){
+      updateMarina=TIDE_MARINA.innerShell(group,building,plan.level,plan,owned);
+      TIDE_MARINA_LAYOUT.shell(plan,batch,recordPanel);
+    }else{
+      if(plan.meta.thinWalls)buildThinEnvelope(plan,batch);
+      if(!plan.meta.thinWalls || (!plan.atrium&&plan.doors.length)){
+        buildWalls(plan,group,batch);
+        batch.partition=null;
+        buildDoorFrames(plan,group,batch);
+      }
+    }
+    batch.shellPlan=null;
+    yield;
+    plan.slabs=[];
+    if(plan.marina)yield* TIDE_MARINA_LAYOUT.fitOut(plan,group,batch,owned,
+      {Batch,finishBatch,mallFountain,verticalOpenings,makeCanvas});
+    else if(plan.atrium)yield* buildAtrium(plan,group,batch,owned);
+    else buildCeiling(plan,batch);
+    if(plan.elevator){
+      const doors=new Batch();
+      buildLanding(plan.lift,doors);
+      group.add(finishBatch(doors,'ci3:lift-shell',owned));
+    }
+    if(plan.flight)buildStairs(plan,group,batch,owned);
+    if(!plan.meta.thinWalls && !plan.work)buildPendants(plan,group,batch);
+
+    const shell = finishBatch(batch, 'ci3:shell', owned);
+    group.add(shell);
+    yield;
+
+    const furniture = buildFurniture(plan, owned);
+    if (furniture) group.add(furniture);
+
+    const sign = plan.marina ? null : buildSign(plan, owned);
+    if (sign) group.add(sign);
+
+    const lights = addLights(plan, group);
+    group.userData.lights = lights;
+    group.userData.plan = plan;
+
+    const dtMs = buildTime();
+    STATS.builds++;
+    STATS.lastBuildMs = dtMs;
+    STATS.maxBuildMs = Math.max(STATS.maxBuildMs, dtMs);
+    STATS.totalBuildMs += dtMs;
+    STATS.lastKinds = plan.meta ? plan.meta.kinds : 0;
+    let meshCount = 0, triCount = 0;
+    group.traverse(o => {
+      if (o.isMesh && o.geometry){
+        meshCount++;
+        const g = o.geometry;
+        triCount += (g.index ? g.index.count : (g.attributes.position ? g.attributes.position.count : 0)) / 3;
+      }
+    });
+    STATS.meshes = meshCount;
+    STATS.tris = triCount;
+    STATS.objects = plan.objs ? plan.objs.length : 0;
+
+    let t = 0, disposed = false;
+    const built = {
+      group: group,
+      plan: plan,
+      update: function(dt){
+        if (disposed) return;
+        t += dt || 0.016;
+        if(typeof updateMarina==='function')updateMarina(dt);
+        const atrium=group.userData.gallery?.group;
+        if(atrium?.visible)atrium.userData.ripples?.(t);
+        /* 灯带轻微呼吸，室内不闪成迪厅。 */
+        for (const l of lights){
+          const day=globalThis.DAY3?.view;
+          const gain=day ? 1-.44*day.day*(1-.65*day.cloud) : 1;
+          l.intensity = l.userData.base * gain * (0.96 + 0.04 * Math.sin(t * 1.7 + l.userData.ph));
+        }
+      },
+      dispose: function(){
+        if (disposed) return;
+        disposed = true;
+        if (group.parent) group.parent.remove(group);
+        // 家具模板的网格和材质复用，但每次进楼都会分配本层的实例矩阵。
+        if(furniture)for(const mesh of furniture.children)if(mesh.isInstancedMesh)mesh.dispose();
+        for (const tex of owned.texs) try { tex.dispose(); } catch (e){}
+        for (const mat of owned.mats) try { mat.dispose(); } catch (e){}
+        for (const geo of owned.geos) try { geo.dispose(); } catch (e){}
+        for (const l of lights) try { if (l.parent) l.parent.remove(l); } catch (e){}
+      },
+      setVisible: function(v){ group.visible = !!v; },
+      stats: function(){
+        return { meshes: meshCount, tris: triCount, ms: dtMs, objs: plan.objs.length };
+      }
+    };
+    return built;
+  }
+
+  function floorColor(plan, ch, x, y){
+    const p = plan.program;
+    const base = {
+      '.': 0x6e5438, ',': 0x8a8a80, 'r': 0x665660,
+      'c': 0x707876, 'a': 0x3e464a, 'g': 0x5c5e54
+    }[ch] !== undefined ? {
+      '.': 0x6e5438, ',': 0x8a8a80, 'r': 0x665660,
+      'c': 0x707876, 'a': 0x3e464a, 'g': 0x5c5e54
+    }[ch] : 0x6e5438;
+    let tint = 0;
+    if (p === 'office') tint = 0x181c20;
+    else if (p === 'hotel' || p === 'apartment' || p === 'lobby') tint = 0x140e08;
+    else if (p === 'data' || p === 'mechanical') tint = 0x0c1820;
+    else if (p === 'parking' || p === 'industrial') tint = 0x0a0c0c;
+    else if (p === 'roof') tint = 0x101408;
+    else if (p === 'gym') tint = 0x0c1414;
+    const n = ((hashStr(x + ':' + y + ':' + plan.seed) >>> 0) & 7) / 7;
+    const f = ch==='.' ? .97+n*.05 : .94+n*.10;
+    return shade(mixHex(base, tint, 0.22), f);
+  }
+
+  function mixHex(a, b, t){
+    const ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255;
+    const br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
+    return ((Math.round(ar + (br - ar) * t) & 255) << 16) |
+      ((Math.round(ag + (bg - ag) * t) & 255) << 8) |
+      (Math.round(ab + (bb - ab) * t) & 255);
+  }
+  function shade(hex, f){
+    let r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255;
+    r = clamp(Math.round(r * f), 0, 255);
+    g = clamp(Math.round(g * f), 0, 255);
+    b = clamp(Math.round(b * f), 0, 255);
+    return (r << 16) | (g << 8) | b;
+  }
+
+  // 街屋墙线沿真实地块边缘收口，不再用一整格厚的墙挤占小户型。
+  function recordPanel(p,x,z,outer){
+    const panel={tx:x,tz:z,outer,ranges:[]};
+    p.panels.set(x+','+z,panel);
+    return panel;
+  }
+  function buildThinEnvelope(p,batch){
+    const {x0,y0,w,h,exit:e}=p;
+    const mall=!!p.atrium, oak=mall?0x9c6038:0x805d47,edge=mall?0xb89155:0x605246;
+    const pal=PROGRAMS[p.program],wall=mall?0xd9cbb5:mixHex(pal.wall,0xe6d7c3,.43);
+    for(const [side,x,z,dx,dz,len] of [
+      ['S',x0,y0+h,1,0,w],['N',x0,y0,1,0,w],
+      ['W',x0,y0,0,1,h],['E',x0+w,y0,0,1,h]
+    ]){
+      const inward=(side==='W'||side==='N')?1:-1;
+      function pane(u,off,y,l,d,ht,col,mat){
+        batch.box(col,dx?l:d,ht,dx?d:l,x+dx*u+dz*off*inward,y,z+dz*u+dx*off*inward,mat);
+      }
+      // 玻璃、压条和帘片跟随所在墙板破坏，不扩大窗台或影响通行。
+      const yaw=Math.atan2(dz*inward,dx*inward);
+      function finish(u,off,y,w,h,col,mat='rough',tilt=0){
+        batch.plane(col,w,h,x+dx*u+dz*off*inward,y,z+dz*u+dx*off*inward,0,yaw+tilt,mat);
+      }
+      const fabric=p.program==='hotel'||p.program==='apartment';
+      const opening=e?.side===side?(dx?e.gx:e.gy):-1;
+      for(let i=0;i<len;i++){
+        const u=i+.5;
+        batch.partition=null;
+        if(i===opening){
+          pane(u,0,2.76,1,.12,.68,wall);
+          for(const j of [-1,1])pane(u+j*.47,.052,1.19,.06,.10,2.4,edge,'metal');
+          pane(u,.052,2.39,1,.115,.085,edge,'metal');
+          pane(u,.084,2.57,.53,.04,.116,0x55be8b,'emit');
+          pane(u,.102,2.57,.34,.012,.029,0xf5ffe2,'emit');
+          continue;
+        }
+        const tx=x+dx*i-(side==='E'?1:0),tz=z+dz*i-(side==='S'?1:0);
+        if(i && i<len-1){
+          if(CITYBREACH.open(p.buildingId,p.level,tx,tz))continue;
+          batch.partition=recordPanel(p,tx,tz,true);
+        }
+        // 井道紧贴外墙时留平整的出口，凸窗台会挡住镜头并误触钻桌底的低视角。
+        const s=p.stairs;
+        const landing=s && tz===y0+s.gy+s.h && tx>=x0+s.gx && tx<x0+s.gx+s.w;
+        const win=!mall && !landing && i>0 && i<len-1 && (side==='W'||side==='E'||i%3===1);
+        pane(u,.0,1.56,1,.092,3.12,wall);
+        pane(u,.052,.071,1,.054,.135,oak,'wood');
+        if(mall || fabric){
+          const panel=mall?mixHex(wall,0xb99f82,.31):mixHex(oak,wall,.63);
+          finish(u,.048,.478,.988,.687,panel,mall?'stone':'wood');
+          finish(u,.05,.798,.988,.018,edge,'metal');
+          if(mall){
+            finish(u,.049,1.821,.989,1.984,mixHex(wall,0xf1e5d5,.12));
+            finish(i+.008,.052,1.49,.016,2.692,edge,'metal');
+          }
+        }
+        if(win){
+          pane(u,.061,1.58,.92,.066,1.43,edge,'metal');
+          // 大气远景与沿街楼顶分层，窗口朝向和楼层决定各栋的相对高度。
+          finish(u,.108,1.58,.832,1.33,0x597b90,'emit');
+          finish(u,.115,1.289,.831,.742,0x45586a,'emit');
+          const seed=hashStr(p.buildingId+side+i);
+          for(let j=0;j<4;j++){
+            const t=u+(j-1.5)*.205;
+            const ht=.19+.062*((seed>>>(j*3))&7)-Math.min(p.level,4)*.031;
+            finish(t,.121,.919+ht*.5,.207,ht,0x263847,'emit');
+            if(ht>.24)finish(t,.132,.849+ht,.093,.024,0xd9ab78,'emit');
+          }
+          finish(u,.14,1.58,.833,1.331,0xa8c9cf,'glass');
+          pane(u,.163,1.58,.036,.052,1.39,edge);
+          pane(u,.127,.87,1,.185,.068,oak,'wood');
+          if(fabric){
+            const fabricColor=p.program==='hotel'?0xa5896b:0xc1b397;
+            for(const side of [-1,1]){
+              for(let k=0;k<5;k++)finish(u+side*(.29+k*.038),.183,1.598,.048,1.388,
+                shade(fabricColor,k%2?.88:1),'cloth',k%2?.64:-.64);
+            }
+          }else{
+            const n=2+(seed&3);
+            for(let j=0;j<n;j++)finish(u,.192,2.218-j*.047,.842,.041,
+              j===n-1?0x71695a:0xd4d0bd);
+          }
+        }
+      }
+      batch.partition=null;
+      pane(len/2,.089,2.95,len,.19,.165,edge,'metal');
+      pane(len/2,.18,2.87,len-.10,.05,.042,0xffe0a6,'emit');
+    }
+  }
+
+  function storeSigns(p,group,owned){
+    const canvas=makeCanvas(1024,512),g=canvas.getContext('2d');
+    if(!g)return;
+    const pos=[],uv=[],idx=[];
+    function plaque(title,sub,x,z,y,dx,dz,w,h,bg,fg){
+      const index=pos.length/12,u=(index%2)*512,v=(index>>1)*256;
+      g.save();g.translate(u,v);g.fillStyle=bg;g.fillRect(0,0,512,256);
+      g.fillStyle=fg;
+      g.fillRect(26,53,80,4);g.fillRect(406,53,80,4);
+      g.textAlign='center';g.textBaseline='middle';
+      g.font='500 31px sans-serif';g.fillText(p.label+'   •   0'+(index+1),256,48,275);
+      g.font='bold 80px "PingFang SC","Microsoft YaHei",sans-serif';g.fillText(title,256,126,468);
+      g.font='500 36px "PingFang SC",sans-serif';g.fillText(sub,256,210,474);
+      g.restore();
+      const n=pos.length/3;
+      for(const b of [-1,1])for(const a of [-1,1]){
+        pos.push(x+a*dz*w*.5,y+b*h*.5,z-a*dx*w*.5);
+        uv.push((u+256+a*253)/1024,1-(v+128-b*126)/512);
+      }
+      idx.push(n,n+1,n+2,n+1,n+3,n+2);
+    }
+    const palette=[['#21423f','#ffe8b0'],['#7c322d','#ffe4b7'],['#192e47','#f2d596']];
+    p.atrium.stores.forEach((s,i)=>{
+      const {x,y,ix,iy,name}=s;
+      plaque(name,p.tenant,p.x0+x+.5+.64*ix,p.y0+y+.5+.64*iy,2.22,ix,iy,
+        Math.min(s.span*2+.15,2.74),.87,...palette[i]);
+    });
+    const tex=new THREE.CanvasTexture(canvas);
+    tex.encoding=THREE.sRGBEncoding;tex.anisotropy=4;
+    const mat=new THREE.MeshBasicMaterial({map:tex,toneMapped:false});
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(idx);
+    const mesh=new THREE.Mesh(geo,mat);
+    mesh.name='ci3:store-directory';group.add(mesh);
+    owned.texs.push(tex);owned.geos.push(geo);owned.mats.push(mat);
+  }
+
+  // 弧形水柱与池面共用同一组落点。水面使用顶点色，整池只需要一个动态网格。
+  function mallFountain(p,X,Z,bottom,group,batch,owned){
+    const {w,h}=p.atrium, width=w>=4?w-2:w;
+    const brass=0xd3a867,porcelain=0xe8d5b4,water=0x4c9b99;
+    const fw=width-.33,fd=h-.33,r=Math.min(fw,fd)*.223;
+    batch.box(0x755344,width,.244,h,X,bottom+.125,Z,'gloss');
+    for(const k of [-1,1]){
+      for(const [t,sz,y,inset,c,mat] of [[.16,.13,.282,.063,porcelain,'gloss'],[.016,.113,.201,.05,brass,'metal'],[.019,.065,.14,.028,0xffda8e,'emit']]){
+        // 金边比石材外挑几毫米，灯槽留在石沿下方。
+        batch.box(c,width-2*inset+sz,t,sz,X,bottom+y,Z+k*(h/2-inset),mat);
+        batch.box(c,sz,t,h-2*inset-sz,X+k*(width/2-inset),bottom+y,Z,mat);
+      }
+    }
+    const cyl=new THREE.CylinderGeometry(1,1,1,48);
+    const bowl=(y,rad,height,c,mat)=>batch.add(cyl,c,mat,X,bottom+y,Z,0,0,0,rad,height,rad);
+    bowl(.337,r,.115,0x927651,'metal');
+    bowl(.409,r*1.07,.043,porcelain,'gloss');
+    bowl(.436,r*.918,.032,water,'emit');
+    bowl(.604,r*.38,.35,brass,'metal');
+    bowl(.769,r*.675,.08,porcelain,'gloss');
+    bowl(.827,r*.693,.037,brass,'metal');
+    bowl(.852,r*.609,.024,0x71c4bd,'emit');
+    bowl(.91,r*.125,.15,brass,'metal');
+    cyl.dispose();
+
+    const falls=[], path=new THREE.QuadraticBezierCurve3();
+    const ripple=new THREE.TorusGeometry(1,.045,4,24);
+    const base=bottom+.269;
+    for(let i=0;i<8;i++){
+      const phi=(i+.5)*PI/4,dx=Math.cos(phi),dz=Math.sin(phi);
+      const x=dx*fw*.388,z=dz*fd*.388;
+      const t=i%2?.39:.28;
+      path.v0.set(dx*r*t,.855,dz*r*t);
+      path.v1.set(x*.44,i%2?1.84:2.13,z*.44);
+      path.v2.set(x,.27,z);
+      const stream=new THREE.TubeGeometry(path,16,.0115,5,false);
+      batch.add(stream,0xace5e0,'emit',X,bottom,Z);
+      stream.dispose();
+      const reach=Math.min(.165,r*.23);
+      for (const f of [1,.59]) {
+        const size=reach*f;
+        batch.add(ripple,f===1?0x7dccca:0xb3eeeb,'emit',X+x,base+.014,Z+z,PI/2,0,0,size,size,size);
+      }
+      falls.push({x,z});
+    }
+    ripple.dispose();
+    const pool=new THREE.PlaneGeometry(width-.22,h-.22,30,30);
+    pool.rotateX(-PI*.5);
+    const v=pool.attributes.position;
+    const color=new THREE.BufferAttribute(new Float32Array(v.count*3),3);
+    pool.setAttribute('color',color);
+    const mat=new THREE.MeshBasicMaterial({vertexColors:true,toneMapped:false});
+    const surface=new THREE.Mesh(pool,mat);
+    surface.position.set(X,base,Z);
+    surface.name='ci3:pool';
+    group.add(surface);owned.geos.push(pool);owned.mats.push(mat);
+    if(batch.collider)batch.collider.group=surface;
+    const dist=[],edge=[];
+    for(let i=0;i<v.count;i++){
+      const x=v.getX(i),z=v.getZ(i);
+      dist.push(Math.min(...falls.map(f=>Math.hypot(x-f.x,z-f.z))));
+      edge.push(Math.max(0,Math.min(1,Math.min(fw/2-Math.abs(x),fd/2-Math.abs(z))*2.8)));
+    }
+    let last=-1;
+    group.userData.ripples=function(time){
+      if(!surface.visible || time-last<1/24)return;
+      last=time;
+      for(let i=0;i<v.count;i++){
+        const a=Math.sin(dist[i]*18-time*4.15);
+        const b=Math.sin(v.getX(i)*7.64-v.getZ(i)*8.4+time*2.32);
+        const c=.52+.44*edge[i]+a*.092+b*.045;
+        const high=Math.max(0,a+b-1.47)*.18+Math.max(0,.24-dist[i])*.66;
+        v.setY(i,(a+b)*.005);
+        color.setXYZ(i,.038*c+high,.306*c+high,.325*c+high);
+      }
+      color.needsUpdate=v.needsUpdate=true;
+    };
+    group.userData.ripples(0);
+  }
+
+  // 远层只画可以从中庭看见的楼板、店面和栏杆；物品与碰撞只存在于玩家所在层。
+  function* buildAtrium(p,group,front,owned){
+    const a=p.atrium,X=p.x0+p.w/2,Z=p.y0+p.h/2;
+    const brass=0xd2aa61,stone=0xd1b996,pine=0x234440,glow=0xffd78b;
+    const shades=[0x214746,0x843426,0x29364e];
+    const Y=l=>(l-p.level)*FLOOR_H;
+    // 挑空和远层店面与本层分批绘制，楼梯过渡时用真实目标层替换对应的简模。
+    const gallery=new THREE.Group();
+    gallery.name='ci3:atrium';
+    group.add(gallery);
+    const backdrops=[];
+    group.userData.gallery={group:gallery,levels:backdrops};
+    let batch=new Batch();
+    function backdrop(l){
+      const y=Y(l);
+      const bg=new Batch();
+      // 地表也有铺装，首层的浅色瓷砖要与实际站立时的地板在同一高度。
+      const holes=l && l<a.levels?verticalOpenings(p,true):[];
+      const pad=(x,z,w,d)=>slabPanels3(x-w/2,z-d/2,x+w/2,z+d/2,holes,(left,t,r,b)=>{
+        const cx=(left+r)/2,cz=(t+b)/2;
+        bg.box(stone,r-left,.2,b-t,cx,y-.096,cz);
+        if(l===p.level+1)p.slabs.push(slabBox3(left,t,r,b,p.floorY+y-.196,p.floorY+y+.004));
+        if(l!==a.levels)bg.box(l===0?0xb69d83:0xb8a38b,r-left,.009,b-t,cx,y+.008,cz,'emit');
+      });
+      if(!l)pad(X,Z,p.w,p.h);
+      else for(const i of [-1,1]){
+        pad(X,Z+i*(p.h-a.y)*.5,p.w,a.y);
+        pad(X+i*(p.w-a.x)*.5,Z,a.x,a.h);
+      }
+      if(l<a.levels){
+        for(const side of [-1,1]){
+          bg.box(0xaa9075,p.w,3.12,.18,X,y+1.55,Z+side*(p.h/2-.1),'emit');
+          bg.box(0xae977f,.18,3.12,p.h,X+side*(p.w/2-.1),y+1.55,Z,'emit');
+        }
+        a.stores.forEach(({x,ix,iy,span,y:sy},index)=>{
+          const len=2*span+.91;
+          const panel=(u,v,h,w,t,d,c)=>bg.box(c,ix?d:w,t,ix?w:d,
+            p.x0+x+.5+u*iy+v*ix,y+h,p.y0+sy+.5-u*ix+v*iy,'emit');
+          const ink=shades[(index+l)%shades.length];
+          panel(0,.22,1.4,len,2.75,.39,ink);
+          panel(0,.46,2.2,len*.39,.093,.032,0xffedc8);
+          panel(0,.47,1.81,len,.048,.096,glow);
+          for(let k=-span;k<=span;k++){
+            panel(k,.45,.96,.92,1.55,.16,(k+index+l)%2?0xf3c18c:0xe19d68);
+            panel(k,.556,.415,.84,.38,.11,0x71513e);
+            panel(k-.18,.571,.76,.233,.39,.067,ink);
+            panel(k+.12,.563,.87,.239,.51,.085,0xb65738);
+            panel(k+.25,.568,.714,.20,.23,.092,0xefd899);
+          }
+        });
+      }
+      const g=finishBatch(bg,'ci3:gallery-f'+l,owned);
+      backdrops[l]=g;
+      gallery.add(g);
+    }
+
+    function ring(y,t,depth,inset,c,mat){
+      const w=a.w+2*inset,d=a.h+2*inset;
+      for(const dir of [-1,1]){
+        batch.box(c,w+depth,t,depth,X,y,Z+dir*d/2,mat);
+        batch.box(c,depth,t,d-depth,X+dir*w/2,y,Z,mat);
+      }
+    }
+    const deck=(l,ceil)=>{
+      const y=Y(l);
+      if(l!==p.level)backdrop(l);
+      ring(y-.072,.215,.105,0,0x674733);
+      ring(y-.165,.036,.113,0,glow,'emit');
+      if(l>0 && !ceil){
+        ring(y+.48,.84,.052,0,0x90bfb8,'glass');
+        ring(y+.945,.054,.083,0,brass,'metal');
+        for(let i=0;i<=a.w;i++)for(const k of [-1,1])
+          batch.box(brass,.042,.96,.042,X-a.w/2+i,y+.47,Z+k*a.h/2,'metal');
+        for(let i=1;i<a.h;i++)for(const k of [-1,1])
+          batch.box(brass,.042,.96,.042,X+k*a.w/2,y+.47,Z-a.h/2+i,'metal');
+      }
+      if(!ceil){
+        ring(y+.031,.018,.066,.4,brass,'metal');
+        ring(y+.036,.017,.028,.5,0x79452b);
+      }
+    };
+    for(let j=0;j<=a.levels;j++){
+      const y=Y(j);
+      deck(j,j===a.levels);
+      yield;
+      if(j===a.levels)continue;
+      // 连续的回廊檐边、暗槽与圆柱。
+      ring(y+2.914,.12,.23,.43,0xe1c8a2);
+      ring(y+2.84,.025,.092,.43,0xffedc7,'emit');
+      for(const i of [-1,1])for(const k of [-1,1]){
+        batch.cyl(brass,.094,3.18,X+i*(a.w/2-.13),y+1.52,Z+k*(a.h/2-.13),'metal');
+      }
+    }
+    const top=Y(a.levels);
+    batch.box(0x78949e,a.w,.075,a.h,X,top+.21,Z,'emit');
+    for(let i=0;i<=a.w;i++)
+      batch.box(pine,.16,.11,a.h,X-a.w/2+i,top+.093,Z,'metal');
+    for(let i=0;i<=a.h;i++)
+      batch.box(pine,a.w,.18,.10,X,top+.093,Z-a.h/2+i,'metal');
+
+    // 水景池与高低错落的环形吊灯都位于正中央，在底层和顶层仍是同一套高度。
+    if(!CITYDAMAGE.destroyed(p.buildingId+':pool')){
+      const basin=p.objs.find(o=>o.fixture && o.kind==='fountain');
+      if(basin){
+        basin.fragments=[];
+        batch.collider=basin;
+        window.CONTACT3?.resetParts(basin);
+      }
+      mallFountain(p,X,Z,Y(0),gallery,batch,owned);
+      if(basin){
+        batch.collider=null;
+        window.CONTACT3?.room(p).object(basin);
+      }
+    }
+    yield;
+    const rad=Math.min(a.w,a.h)*.315;
+    for(let j=0;j<a.levels+1;j++){
+      const y=top-1.45-j*2.14,ang=j*1.27;
+      const cx=X+Math.cos(ang)*rad*.36,cz=Z+Math.sin(ang)*rad*.36,r=rad*(.52+.2*Math.cos(j));
+      for(let i=0;i<32;i++){
+        const t=i*PI/16,x=cx+r*Math.cos(t),z=cz+r*Math.sin(t);
+        batch.box(i%8?0xffdc90:brass,.201*r,.06,.058,x,y,z,i%8?'emit':'metal',-t-PI/2);
+        if(i%16===0)batch.cyl(brass,.009,top-y,x,(top+y)/2,z,'metal');
+      }
+    }
+    gallery.add(finishBatch(batch,'ci3:atrium-trim',owned));
+    yield;
+    batch=front;
+    p.atrium.stores.forEach(({x,y,ix,iy,span},i)=>{
+      const sx=p.x0+x+.5,sz=p.y0+y+.5,len=2*span+.91;
+      function bar(u,v,h,w,t,d,c,m){
+        batch.box(c,ix?d:w,t,ix?w:d,sx+u*iy+v*ix,h,sz-u*ix+v*iy,m);
+      }
+      bar(0,.37,2.27,len,1.02,.47,shades[i]);
+      bar(0,.55,1.78,len,.046,.175,glow,'emit');
+      bar(0,.55,2.78,len,.08,.175,brass,'metal');
+      for(const k of [-1,1]){
+        bar(k*(len/2-.1),.45,1.36,.13,2.72,.22,brass,'metal');
+        bar(k*(len/2-.1),.57,1.36,.044,2.68,.036,glow,'emit');
+      }
+    });
+    storeSigns(p,group,owned);
+  }
+
+  function buildFloor(plan, group, batch){
+    const g = plan.grid, w = plan.w, h = plan.h;
+    // 首层铺装略高于室外简化底图（.013），门槛和地毯仍铺在地面之上。
+    const baseY = plan.level ? .012 : .016;
+    plan.surfaceY=baseY;
+    const floorChar = PROGRAMS[plan.program].floor;
+    batch.b.floor={pos:[],nor:[],uv:[],col:[]};
+    batch.floorMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.72,metalness:.025});
+    const code=plan.atrium?',':floorChar==='g'?'c':floorChar;
+    // 内墙是薄墙，地板经过整格，遮蔽只沿外沿添加。
+    const mask=Array.from({length:h},()=>Array(w).fill(code));
+    // 材料只改变铺装，不影响通行、破坏后的底图或商场中庭。仍共用同一批地板网格。
+    const finishes={bath:',',kitchen:',',locker:',',stock:'c',office:'r',studio:'a',meeting:'r'};
+    for(const r of [...(plan._featureRooms||[]),...(plan.finishes||[])]){
+      const finish=r.finish||finishes[r.kind];
+      if(!finish)continue;
+      for(let y=r.y;y<Math.min(r.y+r.h,h);y++)for(let x=r.x;x<Math.min(r.x+r.w,w);x++)
+        mask[y][x]=finish;
+    }
+    window.SURFACE3?.ground(batch.floorMat,mask,0,0,w,h,plan.x0,plan.y0);
+    for (let y = 0; y < h; y++){
+      for (let x = 0; x < w; x++){
+        const a=plan.atrium,s=plan.stairs,e=plan.elevator;
+        if(plan.marina && TIDE_MARINA_LAYOUT.isVoid(plan.level,x,y))continue;
+        if(plan.level && ((a && x>=a.x && x<a.x+a.w && y>=a.y && y<a.y+a.h) ||
+          (s && x>=s.gx && x<s.gx+s.w && y>=s.gy && y<s.gy+s.h) ||
+          (e && x>=e.gx && x<e.gx+e.w && y>=e.gy && y<e.gy+e.h))) continue;
+        // 薄隔墙两侧现在可通行，地板在墙底连续铺设。
+        const wx = plan.x0 + x + 0.5, wz = plan.y0 + y + 0.5;
+        const color=plan.marina ? TIDE_MARINA_LAYOUT.floorColor(plan,x,y,mask[y][x]) :
+          a?((x+y)%2?0xd7c7b1:0xcab9a8):floorColor(plan,mask[y][x]===code?floorChar:mask[y][x],x,y);
+        if(plan.marina && TIDE_MARINA_LAYOUT.trimTile(plan,batch,x,y,color))continue;
+        batch.add(ensureGeo().plane, color, 'floor', wx, baseY, wz, -PI / 2, 0, 0, 1, 1, 1);
+      }
+    }
+    /* 入口脚垫随门方向旋转，橡胶收边、嵌条与防滑肋合批。 */
+    if (plan.exit && !plan.marina){
+      const ex = plan.exit.x, ez = plan.exit.y;
+      const vertical=/[WE]/.test(plan.exit.side||plan.entrance?.dir||'');
+      const col=mixHex(PROGRAMS[plan.program].accent,0x48382b,.41);
+      function strip(width,depth,height,off,y,tint,finish){
+        batch.box(tint,vertical?depth:width,height,vertical?width:depth,
+          ex+(vertical?off:0),y,ez+(vertical?0:off),finish);
+      }
+      strip(1.25,.78,.011,0,.022,0x302e2c,'rubber');
+      strip(1.168,.694,.005,0,.029,col,'cloth');
+      for(const s of [-1,1])strip(1.19,.013,.005,s*.351,.029,0x8b806e,'metal');
+      for(let i=-6;i<=6;i++)strip(1.138,.023,.004,i*.05,.033,shade(col,.76),'cloth');
+    }
+  }
+
+  function isOuterWall(plan, x, y){
+    return x === 0 || y === 0 || x === plan.w - 1 || y === plan.h - 1;
+  }
+
+  function entranceWallTile(plan, x, y){
+    if (!plan.entrance || !plan.exit) return false;
+    const d = plan.entrance.dir;
+    if (d === 'S') return y === plan.h - 1 && x === plan.exit.gx;
+    if (d === 'N') return y === 0 && x === plan.exit.gx;
+    if (d === 'E') return x === plan.w - 1 && y === plan.exit.gy;
+    if (d === 'W') return x === 0 && y === plan.exit.gy;
+    return false;
+  }
+
+  function buildWalls(plan, group, batch){
+    const g = plan.grid, w = plan.w, h = plan.h;
+    const pal = PROGRAMS[plan.program];
+    const roof = plan.program === 'roof';
+    for (let y = 0; y < h; y++){
+      for (let x = 0; x < w; x++){
+        if (g[y][x] !== '#') continue;
+        batch.partition=null;
+        const edge=isOuterWall(plan,x,y);
+        const outer = edge && !plan.meta.thinWalls;
+        const wx = plan.x0 + x + 0.5;
+        const wz = plan.y0 + y + 0.5;
+        if (outer && entranceWallTile(plan, x, y) && !roof){
+          buildEntranceWall(plan, batch, x, y, wx, wz);
+          continue;
+        }
+        if (!outer){
+          /* 内墙按邻接方向拉通：直墙 1.0×0.20，丁字口两根薄墙交叉，
+             既没有柱缝，也不会变成 1 格厚的碉堡墙。 */
+          // 薄外墙与隔断端部同格时共享墙板破坏记录，不能覆盖可从街面穿入的外墙。
+          if(edge && CITYBREACH.open(plan.buildingId,plan.level,plan.x0+x,plan.y0+y))continue;
+          batch.partition=(edge&&plan.panels.get((plan.x0+x)+','+(plan.y0+y)))||
+            recordPanel(plan,plan.x0+x,plan.y0+y,false);
+          const col = shade(mixHex(pal.wall,0xe7dfd2,.43), 1.00 + ((x * 7 + y * 3) % 5) * 0.009);
+          const lw=g[y][x-1]==='#'||plan.doors.some(d=>d.axis==='h'&&d.gy===y&&d.gx+d.w===x);
+          const rw=g[y][x+1]==='#'||plan.doors.some(d=>d.axis==='h'&&d.gy===y&&d.gx===x+1);
+          const uw=g[y-1]?.[x]==='#'||plan.doors.some(d=>d.axis==='v'&&d.gx===x&&d.gy+d.h===y);
+          const dw=g[y+1]?.[x]==='#'||plan.doors.some(d=>d.axis==='v'&&d.gx===x&&d.gy===y+1);
+          const H = 2.95;
+          const isolated = !lw && !rw && !uw && !dw;
+          if (isolated){
+            batch.box(col, 0.28, H, 0.28, wx, H / 2, wz, 'rough');
+          } else {
+            // Stop the short arm at the plaster face of a T intersection.
+            // A door frame or the outer skin still needs the entire half span.
+            if(lw||rw){
+              const l=lw||x===0 ? .5 : .10,r=rw||x===w-1 ? .5 : .10,px=wx+(r-l)/2;
+              batch.box(col,l+r,H,.20,px,H/2,wz,'rough');
+              batch.box(shade(col,.70),l+r,.09,.24,px,.045,wz,'rough');
+            }
+            if(uw||dw){
+              const a=uw||y===0 ? .5 : .10,b=dw||y===h-1 ? .5 : .10,pz=wz+(b-a)/2;
+              batch.box(col,.20,H,a+b,wx,H/2,pz,'rough');
+              batch.box(shade(col,.70),.24,.09,a+b,wx,.045,pz,'rough');
+            }
+          }
+          batch.partition=null;
+          continue;
+        }
+        const cornerPost=(x===0||x===w-1)&&(y===0||y===h-1);
+        if(!cornerPost){
+          if(CITYBREACH.open(plan.buildingId,plan.level,plan.x0+x,plan.y0+y))continue;
+          batch.partition=recordPanel(plan,plan.x0+x,plan.y0+y,true);
+        }
+        if (roof){
+          buildParapet(plan, batch, x, y, wx, wz);
+          continue;
+        }
+        const horizontal = (y === 0 || y === h - 1);
+        const corner = (x === 0 || x === w - 1) && (y === 0 || y === h - 1);
+        if (corner){
+          const col = shade(pal.outer, 0.92);
+          batch.box(col, 0.34, 2.95, 0.34, wx, 1.475, wz, 'rough');
+          // 角柱到两面外墙各有 .33 格间隙，补齐至墙顶。
+          batch.box(col,.34,2.95,.3,wx+(x===0?.33:-.33),1.475,wz,'rough');
+          batch.box(col,.3,2.95,.34,wx,1.475,wz+(y===0?.33:-.33),'rough');
+          continue;
+        }
+        /* 外墙：入口面做真正能看穿城市的冲孔窗，其余三面是实墙 +
+           内嵌蓝玻璃窗。这样从街上能看到城市，室内又不会出现一圈
+           栅栏式的柱子。 */
+        const wallCol = shade(pal.outer, 0.92 + ((x + y) % 4) * 0.02);
+        const glassCol = 0x9fc4d8;
+        const entranceSide = plan.entrance && plan.entrance.dir ? plan.entrance.dir : 'S';
+        const side = (y === 0) ? 'N' : (y === h - 1) ? 'S' : (x === 0) ? 'W' : 'E';
+        if (side !== entranceSide){
+          batch.box(wallCol, horizontal ? 1.0 : 0.30, 2.95, horizontal ? 0.30 : 1.0,
+            wx, 1.475, wz, 'rough');
+          /* 每 4 格才嵌一扇窗，其余是连续实墙，避免“一圈柱子”的错觉。 */
+          if (((horizontal ? x : y) % 4) === 0){
+            const ix = (side === 'W') ? 0.17 : (side === 'E') ? -0.17 : 0;
+            const iz = (side === 'N') ? 0.17 : (side === 'S') ? -0.17 : 0;
+            if (horizontal){
+              batch.add(ensureGeo().box, glassCol, 'glass', wx, 1.62, wz + iz,
+                0, 0, 0, 0.86, 1.40, 0.03);
+              batch.box(shade(wallCol, 0.78), 0.94, 0.06, 0.36, wx, 0.92, wz, 'metal');
+              batch.box(shade(wallCol, 0.78), 0.94, 0.05, 0.36, wx, 2.32, wz, 'metal');
+            } else {
+              batch.add(ensureGeo().box, glassCol, 'glass', wx + ix, 1.62, wz,
+                0, 0, 0, 0.03, 1.40, 0.86);
+              batch.box(shade(wallCol, 0.78), 0.36, 0.06, 0.94, wx, 0.92, wz, 'metal');
+              batch.box(shade(wallCol, 0.78), 0.36, 0.05, 0.94, wx, 2.32, wz, 'metal');
+            }
+          }
+          continue;
+        }
+        /* 入口面只开一条连续的大窗带（6 格/5 格），不在每格之间
+           留柱子；其余位置是连续实墙。 */
+        let inBand = false, bandStart = 1, bandEnd = 0;
+        if (side === 'S' || side === 'N'){
+          const c = plan.exit ? plan.exit.gx : Math.floor(w / 2);
+          bandStart = clamp(c - 3, 1, Math.max(1, w - 7));
+          bandEnd = Math.min(w - 2, bandStart + 5);
+          inBand = x >= bandStart && x <= bandEnd;
+        } else {
+          const c = plan.exit ? plan.exit.gy : Math.floor(h / 2);
+          bandStart = clamp(c - 2, 1, Math.max(1, h - 6));
+          bandEnd = Math.min(h - 2, bandStart + 4);
+          inBand = y >= bandStart && y <= bandEnd;
+        }
+        if (!inBand){
+          batch.box(wallCol, horizontal ? 1.0 : 0.30, 2.95, horizontal ? 0.30 : 1.0,
+            wx, 1.475, wz, 'rough');
+          continue;
+        }
+        if (horizontal){
+          batch.box(wallCol, 1.0, 0.72, 0.30, wx, 0.36, wz, 'rough');
+          batch.box(wallCol, 1.0, 0.40, 0.30, wx, 2.75, wz, 'rough');
+          batch.add(ensureGeo().box, glassCol, 'glass', wx, 1.66, wz, 0, 0, 0, 0.98, 1.70, 0.05);
+          batch.box(shade(wallCol, 0.78), 1.0, 0.06, 0.36, wx, 0.76, wz, 'metal');
+          batch.box(shade(wallCol, 0.78), 1.0, 0.05, 0.36, wx, 2.56, wz, 'metal');
+          if (x === bandStart) batch.box(wallCol, 0.12, 1.72, 0.32, wx - 0.46, 1.66, wz, 'rough');
+          if (x === bandEnd) batch.box(wallCol, 0.12, 1.72, 0.32, wx + 0.46, 1.66, wz, 'rough');
+        } else {
+          batch.box(wallCol, 0.30, 0.72, 1.0, wx, 0.36, wz, 'rough');
+          batch.box(wallCol, 0.30, 0.40, 1.0, wx, 2.75, wz, 'rough');
+          batch.add(ensureGeo().box, glassCol, 'glass', wx, 1.66, wz, 0, 0, 0, 0.05, 1.70, 0.98);
+          batch.box(shade(wallCol, 0.78), 0.36, 0.06, 1.0, wx, 0.76, wz, 'metal');
+          batch.box(shade(wallCol, 0.78), 0.36, 0.05, 1.0, wx, 2.56, wz, 'metal');
+          if (y === bandStart) batch.box(wallCol, 0.32, 1.72, 0.12, wx, 1.66, wz - 0.46, 'rough');
+          if (y === bandEnd) batch.box(wallCol, 0.32, 1.72, 0.12, wx, 1.66, wz + 0.46, 'rough');
+        }
+      }
+    }
+  }
+
+  function buildParapet(plan, batch, x, y, wx, wz){
+    const pal = PROGRAMS[plan.program];
+    const horizontal = (y === 0 || y === plan.h - 1);
+    batch.box(shade(pal.outer, 0.9), horizontal ? 1.0 : 0.28, 0.92, horizontal ? 0.28 : 1.0,
+      wx, 0.46, wz, 'rough');
+    batch.box(shade(pal.outer, 0.72), horizontal ? 1.02 : 0.34, 0.08, horizontal ? 0.34 : 1.02,
+      wx, 0.95, wz, 'rough');
+    if ((x + y) % 2 === 0){
+      batch.add(ensureGeo().box, 0x8fb4c8, 'glass', wx, 0.5, wz, 0, 0, 0,
+        horizontal ? 0.72 : 0.04, 0.62, horizontal ? 0.04 : 0.72);
+    }
+  }
+
+  function buildEntranceWall(plan, batch, x, y, wx, wz){
+    const pal = PROGRAMS[plan.program];
+    const horizontal = (y === 0 || y === plan.h - 1);
+    const col = shade(pal.outer, 0.9);
+    if (horizontal){
+      batch.box(col, 1.0, 0.55, 0.30, wx, 2.67, wz, 'rough');
+      batch.box(shade(col, 0.7), 0.12, 2.25, 0.34, wx - 0.46, 1.125, wz, 'metal');
+      batch.box(shade(col, 0.7), 0.12, 2.25, 0.34, wx + 0.46, 1.125, wz, 'metal');
+      batch.box(shade(pal.accent, 1.0), 1.0, 0.10, 0.40, wx, 2.34, wz, 'metal');
+    } else {
+      batch.box(col, 0.30, 0.55, 1.0, wx, 2.67, wz, 'rough');
+      batch.box(shade(col, 0.7), 0.34, 2.25, 0.12, wx, 1.125, wz - 0.46, 'metal');
+      batch.box(shade(col, 0.7), 0.34, 2.25, 0.12, wx, 1.125, wz + 0.46, 'metal');
+      batch.box(shade(pal.accent, 1.0), 0.40, 0.10, 1.0, wx, 2.34, wz, 'metal');
+    }
+  }
+
+  // 和轿厢、楼梯共用净口尺寸。洞口收在围板之内，避免把占位格的边缝留到室外。
+  function verticalOpenings(plan,up){
+    const holes=[],g=plan.lift,s=plan.flight;
+    if(g)holes.push([g.left,g.rear,g.right,g.door]);
+    if(s && up)holes.push([s.x-s.lane,s.back+s.side,s.x+s.lane,s.front]);
+    return holes;
+  }
+
+  function buildCeiling(plan,batch){
+    if(!plan.ceiling)return;
+    const {w,h,x0,y0,lift:g}=plan;
+    const border=plan.meta.thinWalls?0:.5;
+    const up=plan.level+1<plan.storeys;
+    const holes=verticalOpenings(plan,up);
+    const bottom=plan.ceilY-plan.floorY-.005;
+    const thick=FLOOR_H-bottom;
+    const pal=PROGRAMS[plan.program];
+    const plaster=plan.work?0xb4bec6:mixHex(0xeeeae0,pal.wall,.19);
+    // 实心板从外墙顶接到上一层地面。首层预览也用这份模型，不随相机朝向剖切。
+    slabPanels3(x0+border,y0+border,x0+w-border,y0+h-border,holes,(l,t,r,b)=>{
+      batch.box(plaster,r-l,thick,b-t,(l+r)/2,bottom+thick/2,(t+b)/2);
+      plan.slabs.push(slabBox3(l,t,r,b,plan.floorY+bottom,plan.floorY+FLOOR_H));
+    });
+
+    // 轿厢顶高 2.45 米，厅门上方封边，井内仍可自由升降。
+    if(g){
+      const y=(2.44+bottom)/2,d=bottom-2.44;
+      for(const x of [g.left,g.right])batch.box(C.metalD,.045,d,2*g.deep,x,y,g.z);
+      for(const z of [g.rear,g.door])batch.box(C.metalD,2*g.half,d,.045,g.x,y,z);
+    }
+
+    // 保留办公室的方格吊顶，住宅和店铺沿墙布置窄条灯。
+    const inCore=(x,z)=>[plan.stairs,plan.elevator].some(k=>k &&
+      x>=k.gx && x<k.gx+k.w && z>=k.gy && z<k.gy+k.h);
+    if(plan.work){
+      for(let z=0;z<h;z++)for(let x=0;x<w;x++){
+        if(inCore(x,z))continue;
+        const l=Math.max(x,border),r=Math.min(x+1,w-border);
+        const t=Math.max(z,border),b=Math.min(z+1,h-border);
+        const cx=x0+(l+r)/2,cz=y0+(t+b)/2;
+        batch.plane(0xdde2e2,r-l-.014,b-t-.014,cx,bottom-.007,cz,PI/2,0,'rough');
+        if(x%3===2 && z%3===2 && x<w-1 && z<h-1)
+          batch.plane(pal.light,.82,.48,cx,bottom-.016,cz,PI/2,0,'emit');
+      }
+      return;
+    }
+    const trim=mixHex(plaster,0x7e7563,.4);
+    for(const z of [1,h-2])for(let x=1;x<w-1;x++){
+      if(inCore(x,z))continue;
+      const cx=x0+x+.5,cz=y0+z+(z===1?.18:.82);
+      batch.box(trim,1,.05,.29,cx,bottom-.024,cz);
+      if((x+z)%3===0)batch.box(pal.light,.79,.012,.078,cx,bottom-.055,cz,'emit');
+    }
+  }
+
+  // 相邻楼层按需载入。玩家站在梯下时，只补齐上层梯口的一小圈墙与顶。
+  // 踏入楼梯后，CITYGAME 用完整楼层接替这段围护，再从原路退回时复原。
+  function landingPreview(s,owned){
+    const batch=new Batch(),h=2.95,y=FLOOR_H+h/2;
+    const z=(s.front+s.back)/2,d=s.front-s.back,w=s.half*2;
+    for(const side of [-1,1]){
+      batch.box(0xb4a699,s.side,h,d,s.x+side*(s.half-s.side/2),y,z);
+      batch.box(0xb4a699,w,h,s.side,s.x,y,z+side*(d-s.side)/2);
+    }
+    batch.box(0xddd6c9,w,.09,d,s.x,FLOOR_H+h,z);
+    batch.box(0xffe4b8,w*.55,.03,.21,s.x,FLOOR_H+h-.056,z,'emit');
+    return finishBatch(batch,'ci3:landing-preview',owned);
+  }
+
+  function buildDoorFrames(plan, group, batch){
+    const pal = PROGRAMS[plan.program];
+    const frame = shade(pal.wall, 0.72);
+    for (const d of plan.doors){
+      const across=d.axis==='h',span=(across?d.w:d.h)||1;
+      const trim=(col,t,y,width,height,depth,finish='rough')=>batch.box(col,across?width:depth,
+        height,across?depth:width,d.x+(across?t:0),y,d.y+(across?0:t),finish);
+      trim(mixHex(pal.wall,0xe7dfd2,.43),0,2.57,span,.76,.20);
+      trim(frame,0,2.19,span,.08,.26);
+      for(const s of [-1,1])trim(shade(frame,1.18),s*(span/2-.034),1.08,.068,2.16,.26,'metal');
+    }
+  }
+
+  // 从街面看进大堂，或从另一层的楼梯向下看时，井道仍有一副关闭的厅门。
+  function buildLanding(g,batch){
+    batch.box(0x364044,g.half*2,2.45,g.deep*2,g.x,1.225,g.z,'metal');
+    for(const sign of [-1,1]){
+      batch.box(0x858d8c,g.gap-.006,2.24,.038,g.x+sign*g.gap/2,1.13,g.front+.016,'metal');
+      batch.box(0xb19a71,.022,2.27,.025,g.x+sign*g.gap,1.14,g.front+.035,'metal');
+    }
+    batch.box(0x2e4545,g.gap*1.8,.19,.06,g.x,2.346,g.front+.038,'metal');
+    batch.box(0xffd180,.17,.023,.065,g.x,2.346,g.front+.045,'emit');
+  }
+
+  function buildStairs(plan,group,batch,owned,s=plan.flight){
+    const stone=plan.atrium?0xb39879:0x928e83,steel=0x474e4f,trim=0xc7a86b;
+    const low=plan.level>0,high=plan.level<plan.storeys-1;
+    const {front,back,turn,run,width,lane,mid,side,half,count}=s;
+    // 导视独立于商铺牌，按两侧实际连通的楼层标示去向。窄楼里也能读到层号。
+    const canvas=makeCanvas(512,108),ink=canvas.getContext('2d');
+    ink.fillStyle='#1c3033';ink.fillRect(0,0,512,108);
+    ink.strokeStyle='#86775f';ink.lineWidth=3;ink.strokeRect(3,3,506,102);
+    ink.fillStyle='#64736b';ink.fillRect(255,17,2,74);
+    ink.font='600 44px "PingFang SC","Microsoft YaHei",sans-serif';
+    ink.textAlign='center';ink.textBaseline='middle';
+    ink.fillStyle=high?'#94e6ce':'#a1a7a1';
+    ink.fillText(s.arrivals?(high?'只出':'到达'):high?'↑  '+(plan.level+2)+'F':'顶层',128,57);
+    ink.fillStyle=low?'#ffda8f':'#a1a7a1';
+    ink.fillText(low?'↓  '+plan.level+'F':s.arrivals?'出口':'首层',384,57);
+    const map=new THREE.CanvasTexture(canvas);map.encoding=THREE.sRGBEncoding;map.anisotropy=4;
+    const material=new THREE.MeshBasicMaterial({map,toneMapped:false});
+    const geometry=new THREE.PlaneGeometry(half*2,half*.422);
+    const placard=new THREE.Mesh(geometry,material);
+    placard.name='ci3:stair-directory';placard.position.set(s.x,2.66,front+.022);
+    group.add(placard);group.userData.stairLabel=placard;
+    owned.texs.push(map);owned.geos.push(geometry);owned.mats.push(material);
+    // 侧板和后壁围住井道，面前两道入口与中间平台保持敞开。
+    const depth=front-back;
+    for(const sign of [-1,1]){
+      const x=s.x+sign*(half-side/2);
+      batch.box(0x807e72,side,s.rise,depth,x,s.rise*.5,front-depth/2,'rough');
+      batch.box(trim,side+.005,s.rise,.027,x,s.rise*.5,front,'metal');
+      const cx=s.x+sign*mid,open=sign<0?high:low;
+      if(!open){
+        batch.box(steel,width,.83,.066,cx,.425,front-.035,'metal');
+        batch.box(trim,width,.046,.076,cx,.864,front-.035,'metal');
+        batch.box(0xd4ceba,width*.55,.026,.015,cx,.51,front+.003,'rough');
+      }else{
+        const light=sign<0?0x78dac6:0xffc971;
+        batch.box(light,width-.03,.012,.027,cx,.022,front+.022,'emit');
+        for(const k of [-1,1]){
+          batch.box(light,.021,.007,.143,cx+k*.042,.019,front+.157,'emit',k*.69);
+        }
+      }
+    }
+    batch.box(0x827b70,2*half,s.rise,side,s.x,s.rise/2,back+side/2,'rough');
+    if(!low || !high)batch.box(steel,2*s.center,.89,.066,s.x,.445,front-.035,'metal');
+    if(!low)batch.box(stone,2*lane,.08,depth,s.x,-.029,(front+back)*.5,'rough');
+    // 每段只画一次。上层俯视能看见下行踏步，楼顶不会多出一跑通往空中。
+    function between(up){
+      const flight=new Batch(),rise=s.rise*.5,dh=rise/count,dz=run/count;
+      const angle=Math.atan2(rise,run),length=Math.hypot(rise,run);
+      for(const sign of [-1,1]){
+        const x=s.x+sign*mid;
+        const start=sign<0?0:rise;
+        for(let i=0;i<count;i++){
+          const y=start+(i+1)*dh,z=(sign<0?front:turn)+sign*(i+.5)*dz;
+          flight.box(stone,width,dh+.013,dz+.003,x,y-dh*.5,z,'rough');
+          flight.box(0xdec385,width,.014,Math.min(.032,dz*.3),x,y+.006,z-sign*dz*.36,'metal');
+        }
+        // 两侧封边、扶手和扶手柱都沿踏步的实际斜度摆放，扶手止于转角前。
+        for(const k of [-1,1]){
+          const a=x+k*width*.5,center=(turn+front)*.5;
+          flight.box(steel,.027,.118,length,a,start+rise*.5-.046,center,'metal',0,-sign*angle);
+          flight.box(trim,.033,.039,length,a,start+rise*.5+.72,center,'metal',0,-sign*angle);
+          for(const f of [.025,.5,.975]){
+            flight.box(steel,.027,.73,.029,a,start+f*rise+.35,
+              (sign<0?front:turn)+sign*run*f,'metal');
+          }
+        }
+      }
+      flight.box(stone,lane*2,.112,turn-back,s.x,rise-.056,(turn+back)/2,'rough');
+      flight.box(0xffefd3,lane*1.57,.059,.026,s.x,rise+.25,back+side+.012,'emit');
+      const mesh=finishBatch(flight,up?'ci3:stairs-up':'ci3:stairs-down',owned);
+      if(s.arrivals)mesh.name+=':arrivals';
+      if(up && plan.ceiling && !plan.atrium && !plan.airport)mesh.add(landingPreview(s,owned));
+      mesh.position.y=up?0:-s.rise;
+      group.add(mesh);
+    }
+    if(high)between(true);
+    if(low)between(false);
+  }
+
+  function buildPendants(plan, group, batch){
+    if (!plan.ceiling) return;
+    const pal = PROGRAMS[plan.program];
+    const spots = [];
+    const cx = plan.elevator ? plan.elevator.x : plan.x0 + plan.w / 2;
+    const cz = plan.elevator ? plan.elevator.y : plan.y0 + plan.h / 2;
+    spots.push([cx - 3, cz + 1.5], [cx + 3, cz + 1.5]);
+    if (plan.w >= 16) spots.push([cx, cz + 4]);
+    for (const sp of spots){
+      if (sp[0] < plan.x0 + 1 || sp[0] > plan.x1 - 1 || sp[1] < plan.y0 + 1 || sp[1] > plan.y1 - 1) continue;
+      batch.box(shade(pal.wall, 0.65), 0.34, 0.05, 0.34, sp[0], 2.955, sp[1], 'metal');
+      batch.cyl(C.metalD, 0.015, 0.35, sp[0], 2.78, sp[1], 'metal', 6);
+      batch.cyl(shade(pal.accent, 0.85), 0.20, 0.16, sp[0], 2.60, sp[1], 'metal', 6);
+      batch.cyl(pal.light, 0.13, 0.035, sp[0], 2.51, sp[1], 'emit', 6);
+    }
+  }
+
+  function addLights(plan, group){
+    const list = [];
+    const color = PROGRAMS[plan.program].light;
+    const e = plan.elevator;
+    const cx = e ? e.x : plan.x0 + plan.w / 2;
+    const cz = e ? e.y : plan.y0 + plan.h / 2;
+    const l1 = new THREE.PointLight(color, 0.95, 15, 2);
+    l1.position.set(cx, 2.45, cz);
+    l1.userData.base = 0.95;
+    l1.userData.ph = 0;
+    group.add(l1);
+    list.push(l1);
+    const l2 = new THREE.PointLight(color, 0.55, 17, 2);
+    l2.position.set(plan.x0 + plan.w * 0.35, 2.45, plan.y0 + plan.h * 0.55);
+    l2.userData.base = 0.55;
+    l2.userData.ph = 1.7;
+    group.add(l2);
+    list.push(l2);
+    return list;
+  }
+
+  /* =========================================================
+     广告牌 / 楼层牌（canvas 程序化）
+     ========================================================= */
+  function makeCanvas(w, h){
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    return c;
+  }
+
+  function buildSign(plan, owned){
+    if (typeof document === 'undefined') return null;
+    const c = makeCanvas(512, 128);
+    const g = c.getContext('2d');
+    const pal = PROGRAMS[plan.program];
+    const accent = '#' + ('000000' + pal.accent.toString(16)).slice(-6);
+    const light = '#' + ('000000' + pal.light.toString(16)).slice(-6);
+    const grd = g.createLinearGradient(0, 0, 0, 128);
+    grd.addColorStop(0, 'rgba(12,14,20,.96)');
+    grd.addColorStop(1, 'rgba(24,20,16,.96)');
+    g.fillStyle = grd; g.fillRect(0, 0, 512, 128);
+    g.strokeStyle = accent; g.lineWidth = 5; g.strokeRect(3, 3, 506, 122);
+    g.fillStyle = accent; g.fillRect(18, 22, 7, 84);
+    g.fillStyle = '#f2e8d8';
+    g.font = 'bold 42px "PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif';
+    g.textBaseline = 'middle';
+    let name = plan.buildingName || plan.tenant || 'CITY';
+    if (g.measureText(name).width > 410){
+      g.font = 'bold 30px "PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif';
+    }
+    g.fillText(name, 40, 48);
+    g.fillStyle = light;
+    g.font = 'bold 24px "SF Mono",Menlo,Consolas,monospace';
+    g.fillText((plan.floorLabel || '') + '  ·  ' + plan.programLabel + '  ·  ' + plan.tenant, 40, 92, 446);
+    const tex = new THREE.CanvasTexture(c);
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false });
+    const geo = new THREE.PlaneGeometry(2.6, 0.65);
+    const mesh = new THREE.Mesh(geo, mat);
+    const e = plan.elevator;
+    if(e){
+      const width=Math.min(2.42,e.w+.52);
+      mesh.scale.setScalar(width/2.6);
+      mesh.position.set(e.x,2.72,e.y+e.h*.5+.135);
+    }else{
+      mesh.scale.setScalar(.72);
+      mesh.position.set(plan.x0+plan.w/2,2.5,plan.y0+.225);
+    }
+    mesh.name = 'ci3:sign';
+    mesh.renderOrder = 5;
+    owned.texs.push(tex);
+    owned.mats.push(mat);
+    owned.geos.push(geo);
+    return mesh;
+  }
+
+  /* =========================================================
+     家具：优先 F3，缺失/特殊件用本文件的低模
+     ========================================================= */
+  // 楼层模板和旧城区使用同一套家具尺寸、材质和零件碰撞，保留车库管线等专用模型。
+  const OWN_KINDS={rug:1,pipe:1,stairs:1,elevator:1};
+  const streetModels={car:'parkedcar',bench:'bench',crate:'crate'};
+  const F3_TEMPLATE_CACHE = new Map();
+
+  /* 把最常用、且确实用 F3 的四类家具在模块加载时预热模板；
+     这样第一次进楼时不会因为生成床/衣柜/沙发几何而超过 25ms。 */
+  (function prewarmF3Furniture(){
+    if (typeof F3 === 'undefined' || !F3 || !F3.furnitureMesh) return;
+    const specs = [['bed', 2, 2], ['wardrobe', 1, 1], ['sofa', 2, 1], ['sofa', 1, 2], ['tub', 2, 1]];
+    for (const s of specs){
+      const key = s[0] + '|' + s[1] + '|' + s[2];
+      if (F3_TEMPLATE_CACHE.has(key)) continue;
+      try {
+        const t = F3.furnitureMesh(s[0], s[1], s[2], { x: 0, y: 0 });
+        t.updateMatrixWorld(true);
+        F3_TEMPLATE_CACHE.set(key, { template: t, items: [] });
+      } catch (e){}
+    }
+  })();
+
+  function buildFurniture(plan, owned){
+    const batch = new Batch();
+    let f3Count = 0, ownCount = 0;
+    for (const o of plan.objs){
+      if (!o || !o.kind) continue;
+      if (o.broken || o.core || o.fixture || o.kind === 'elevator' || o.kind === 'stairs') continue;
+      o.fragments=[];
+      const w = Math.max(1, o.w || 1), h = Math.max(1, o.h || 1);
+      let done = false;
+      const streetModel=streetModels[o.kind],kind=o.kind==='planter'?'plantbig':o.kind;
+      if(!o.showcase && !OWN_KINDS[kind] && (streetModel || F3.FURN[kind])){
+        try {
+          /* F3 家具按 kind+尺寸缓存模板，再用 InstancedMesh 批量画。
+             71 件酒店的构建时间从 ~25ms 降到 ~5ms，draw call 仍很少。 */
+          const key = o.kind + '|' + w + '|' + h;
+          let rec = F3_TEMPLATE_CACHE.get(key);
+          if (!rec){
+            const template=streetModel?P3.propMesh(streetModel,w,h):F3.furnitureMesh(kind,w,h);
+            template.updateMatrixWorld(true);
+            rec = { template: template, items: [] };
+            F3_TEMPLATE_CACHE.set(key, rec);
+          }
+          const x=o.seatX??o.centerX??o.x+w/2,z=o.seatZ??o.centerZ??o.y+h/2;
+          window.CONTACT3?.room(plan).object(o,rec.template.userData.bake.collider,x,z,!!o.flip);
+          rec.items.push({o,x,z});
+          f3Count++;
+          done=true;
+        } catch(e){ console.warn('家具模板生成失败',o.kind,e); }
+      }
+      if (!done){
+        batch.collider=o;
+        window.CONTACT3?.resetParts(o);
+        try {
+          buildOwnFurniture(o, batch); ownCount++;
+          window.CONTACT3?.room(plan).object(o);
+        } catch(e){ console.warn('家具生成失败',o.kind,e); }
+        finally { batch.collider=null; }
+      }
+    }
+    const group = new THREE.Group();
+    group.name = 'ci3:furniture-group';
+    if (ownCount){
+      const own = finishBatch(batch, 'ci3:own-furniture', owned);
+      group.add(own);
+    }
+    let instMeshCount = 0;
+    for (const rec of F3_TEMPLATE_CACHE.values()){
+      if (!rec.items || !rec.items.length) continue;
+      rec.template.updateMatrixWorld(true);
+      rec.template.traverse(obj => {
+        if (!obj.isMesh || !obj.geometry) return;
+        const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+        if (!mat) return;
+        const im = new THREE.InstancedMesh(obj.geometry, mat, rec.items.length);
+        for (let i = 0; i < rec.items.length; i++){
+          const it = rec.items[i];
+          if(it.o.flip)_m4.makeRotationY(PI).setPosition(it.x,0,it.z);
+          else _m4.makeTranslation(it.x,0,it.z);
+          _m4.multiply(obj.matrixWorld);
+          im.setMatrixAt(i, _m4);
+          CITYPARTS.bind(it.o,im.instanceMatrix,i*16,i*16+16);
+        }
+        im.instanceMatrix.needsUpdate = true;
+        im.castShadow=obj.castShadow;
+        im.receiveShadow=obj.receiveShadow;
+        im.frustumCulled = false;
+        group.add(im);
+        instMeshCount++;
+      });
+      /* 关键：实例化完清空 item 列表，否则下一层会把上一层的家具也画出来。 */
+      rec.items.length = 0;
+    }
+    group.userData.f3 = f3Count;
+    group.userData.own = ownCount;
+    group.userData.instanced = instMeshCount;
+    return group;
+  }
+
+  // 临中庭一侧的玻璃展柜。面向店口建模，以便在不同朝向的店铺里拿到同一件货。
+  function buildShowcase(o,b){
+    const {ix,iy,name,side}=o.showcase, x=o.x+.5,z=o.y+.5;
+    const gold=0xc99d5c,teak=0x693e2c,linen=0xfae6bf,ink=0x273439;
+    const box=(u,v,y,w,d,h,c,m)=>b.box(c,ix?d:w,h,ix?w:d,x+u*iy+v*ix,y,z-u*ix+v*iy,m);
+    const orb=(u,v,y,w,d,h,c)=>b.add(ensureGeo().ico,c,'gloss',x+u*iy+v*ix,y,z-u*ix+v*iy,
+      0,0,0,ix?d:w,h,ix?w:d);
+    box(0,-.02,.171,.966,.82,.334,teak);
+    box(0,-.02,.345,.976,.835,.04,gold,'metal');
+    box(0,-.382,1.018,.95,.074,1.345,ink);
+    box(0,-.34,1.04,.848,.019,1.21,side>0?0x85543b:0x3e615e,'emit');
+    box(0,-.025,1.698,.97,.86,.082,teak);
+    box(0,.19,1.644,.84,.19,.02,0xffebbc,'emit');
+    for(const i of [-1,1])box(i*.47,.367,1.02,.032,.042,1.34,gold,'metal');
+    if(/服饰|运动装备|户外/.test(name)){
+      const suit=side>0?0xc95536:0x568581;
+      box(0,0,.398,.43,.41,.055,linen);
+      box(0,0,.66,.044,.044,.5,gold,'metal');
+      // 衣服沿颈、肩、腰和下摆收放。物品留在玻璃展柜碰撞范围内。
+      const geo=ensureGeo(),rot=Math.atan2(ix,iy);
+      geo.tunic??=FORM3.loft('y',[[.705,.189,.118],[.739,.19,.12],[.92,.137,.09],
+        [1.118,.188,.125],[1.202,.196,.104],[1.255,.092,.078],[1.278,.078,.069]],12,.76);
+      geo.sleeve??=FORM3.loft('y',[[.953,.069,.075,.265],[.987,.074,.082,.261],
+        [1.156,.074,.09,.212],[1.21,.063,.066,.163]],9);
+      const garment=(shape,turn,tint)=>b.add(shape,tint,'rough',x,0,z,0,turn,0,1,1,1,true);
+      garment(geo.tunic,rot,suit);
+      for(const i of [-1,1])garment(geo.sleeve,rot+(i<0?PI:0),suit);
+      box(0,.121,1.125,.01,.011,.164,linen);
+      orb(0,0,1.297,.066,.066,.103,linen);
+      orb(0,0,1.439,.095,.1,.139,linen);
+    }else if(/书局|数码|香氛|灯饰|家居/.test(name)){
+      const chips=[0xd2b260,0x668aa5,0x80aa95,0xc85e44,0xf3deba];
+      for(let row=0;row<3;row++){
+        const y=.4+row*.4,books=name.includes('书局'),n=books?8:3;
+        box(0,0,y,.88,.6,.032,linen);
+        for(let i=0;i<n;i++){
+          const h=.18+(i+row*3)%4*.042, u=((i+.5)/n-.5)*.86;
+          box(u,.087,y+.018+h/2,.72/n,.157,h,chips[(i+row*2)%5]);
+          box(u,.173,y+h-.042,.57/n,.011,.021,linen,'emit');
+        }
+      }
+    }else if(/花房/.test(name)){
+      for(let i=-1;i<=1;i++){
+        const u=i*.24,y=i===0?1.42:1.12;
+        box(u,0,.588,.192,.221,.437,linen,'gloss');
+        box(u,0,(y+.8)*.5,.017,.019,y-.8,0x50834f);
+        for(let k=0;k<5;k++){
+          const phi=PI*.4*k;
+          orb(u+.076*Math.cos(phi),.078*Math.sin(phi),y+.047*(k%2),.08,.077,.097,
+            [0xf5ce75,0xf88a74,0xb87da4][i+1]);
+        }
+        orb(u,.02,y-.18,.113,.09,.055,0x50834f);
+      }
+    }else if(/咖啡|烘焙|餐厅|爆米花/.test(name)){
+      for(let i=0;i<3;i++){
+        const y=.427+.373*i;
+        box(0,0,y,.844,.54,.044,linen);
+        for(let k=-1;k<=1;k++)orb(k*.252,.03,y+.103,.117,.145,.09,
+          [0xfbb954,0xbd6739,0xeaa16c][i]);
+      }
+    }else{
+      for(let i=-1;i<=1;i++){
+        const y=i===0?.99:.75,u=i*.266;
+        box(u,0,(y+.37)/2,.222,.278,y-.37,0xdac6a3);
+        box(u,0,y,.236,.291,.052,gold,'metal');
+        orb(u,0,y+.149,.114,.095,.139,i?0x579688:0xd57664);
+        box(u,.187,y-.065,.161,.024,.069,linen,'emit');
+      }
+    }
+    box(0,.379,1.01,.903,.019,1.263,0xb4d2d0,'glass');
+  }
+
+  function buildOwnFurniture(o, batch){
+    if(o.showcase)return buildShowcase(o,batch);
+    const G = ensureGeo();
+    const w = Math.max(1, o.w || 1), h = Math.max(1, o.h || 1);
+    const wx = o.x + w / 2, wz = o.y + h / 2;
+    const W = Math.max(0.7, w - 0.14), D = Math.max(0.6, h - 0.14);
+    const kind = o.kind;
+    const bx = (color, bw, bh, bd, ox, oy, oz, fin, ry) =>
+      batch.add(G.box, color, fin || 'rough', wx + ox, oy + bh / 2, wz + oz,
+        0, ry || 0, 0, bw, bh, bd);
+    const cy = (color, rad, bh, ox, oy, oz, fin, seg) =>
+      batch.add(seg === 6 ? G.cyl6 : G.cyl, color, fin || 'rough',
+        wx + ox, oy + bh / 2, wz + oz, 0, 0, 0, rad, bh, rad);
+    const pl = (color, pw, ph, ox, oy, oz, rx, ry, fin) =>
+      batch.add(G.plane, color, fin || 'rough', wx + ox, oy, wz + oz,
+        rx || 0, ry || 0, 0, pw, ph, 1);
+
+    if (kind === 'rug'){
+      const col = o.color || (o.seed % 3 === 0 ? 0x6a4a44 : o.seed % 3 === 1 ? 0x46586a : 0x6a5a3a);
+      bx(col,W,.023,D,0,0,0);
+      for(const sign of [-1,1]){
+        bx(shade(col,.65),W-.043,.003,.037,0,.023,sign*(D/2-.052));
+        bx(shade(col,.65),.037,.003,D-.14,sign*(W/2-.052),.023,0);
+      }
+    } else if (kind === 'parkingline'){
+      const col = 0xd8c85a;
+      if (w >= h){
+        /* 沿长边画两条细线，而不是两块大方块 */
+        pl(col, W * 0.94, 0.08, 0, 0.04, -D * 0.32, -PI / 2, 0, 'rough');
+        pl(col, W * 0.94, 0.08, 0, 0.04, D * 0.32, -PI / 2, 0, 'rough');
+        bx(col, 0.08, 0.012, D * 0.72, -W * 0.42, 0.041, 0);
+      } else {
+        pl(col, 0.08, D * 0.94, -W * 0.32, 0.04, 0, -PI / 2, 0, 'rough');
+        pl(col, 0.08, D * 0.94, W * 0.32, 0.04, 0, -PI / 2, 0, 'rough');
+        bx(col, W * 0.72, 0.012, 0.08, 0, 0.041, -D * 0.42);
+      }
+    } else if (kind === 'planter'){
+      const pot = o.seed % 2 ? 0x8a5a3a : 0x6a6a68;
+      cy(pot, W * 0.30, 0.48, 0, 0, 0, 'rough', 10);
+      cy(shade(pot, 1.18), W * 0.32, 0.08, 0, 0.47, 0, 'rough', 10);
+      cy(0x3a2a1a, W * 0.25, 0.04, 0, 0.50, 0, 'rough', 10);
+      batch.add(G.ico, C.green, 'rough', wx, 0.75, wz, 0, 0, 0, W * 0.40, 0.50, W * 0.40);
+      batch.add(G.ico, C.greenL, 'rough', wx + W * 0.18, 0.88, wz - W * 0.08,
+        0.3, 0.5, 0.2, W * 0.25, 0.40, W * 0.25);
+    } else if (kind === 'bench'){
+      const col = C.wood;
+      bx(col, W, 0.10, D * 0.7, 0, 0.40, 0);
+      bx(shade(col, 0.8), W, 0.48, 0.08, 0, 0.48, -D * 0.30);
+      bx(C.metalD, 0.08, 0.40, 0.08, -W * 0.38, 0, -D * 0.22, 'metal');
+      bx(C.metalD, 0.08, 0.40, 0.08, W * 0.38, 0, -D * 0.22, 'metal');
+      bx(C.metalD, 0.08, 0.40, 0.08, -W * 0.38, 0, D * 0.22, 'metal');
+      bx(C.metalD, 0.08, 0.40, 0.08, W * 0.38, 0, D * 0.22, 'metal');
+    } else if (kind === 'locker'){
+      const n = w >= 2 ? 2 : 1;
+      const lw = W / n;
+      for (let i = 0; i < n; i++){
+        const ox = -W / 2 + lw * (i + 0.5);
+        bx(0x6a7480, lw * 0.96, 1.92, D * 0.85, ox, 0, 0, 'metal');
+        bx(0x4a525c, lw * 0.82, 0.82, 0.03, ox, 0.98, D * 0.44, 'metal');
+        bx(0x4a525c, lw * 0.82, 0.82, 0.03, ox, 0.10, D * 0.44, 'metal');
+        bx(C.metalL, 0.04, 0.24, 0.04, ox + lw * 0.28, 0.62, D * 0.46, 'metal');
+        for (let k = 0; k < 3; k++) bx(0x2e343a, lw * 0.56, 0.025, 0.01, ox, 1.55 + k * 0.065, D * 0.45);
+      }
+    } else if (kind === 'pallet'){
+      for (let i = 0; i < 3; i++) bx(C.woodL, W, 0.06, D * 0.24, 0, 0.02 + i * 0.10, 0);
+      for (let i = 0; i < 3; i++) bx(C.woodD, 0.10, 0.09, D, -W * 0.40 + i * W * 0.40, 0, 0);
+    } else if (kind === 'tank'){
+      cy(0x8a9298, W * 0.42, 1.35, 0, 0.18, 0, 'metal', 12);
+      batch.add(G.ico, 0x9aa2a8, 'metal', wx, 1.53, wz, 0, 0, 0, W * 0.40, 0.20, W * 0.40);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1])
+        bx(C.metalD, 0.10, 0.22, 0.10, sx * W * 0.28, 0, sz * D * 0.28, 'metal');
+      cy(C.metalD, 0.06, 1.2, W * 0.44, 0.25, 0, 'metal', 6);
+      bx(C.rust, W * 0.82, 0.06, 0.06, 0, 0.55, D * 0.42, 'metal');
+    } else if (kind === 'server'){
+      bx(0x2a3038, W * 0.82, 1.92, D * 0.82, 0, 0, 0, 'metal');
+      bx(0x141820, W * 0.70, 1.72, 0.03, 0, 0.08, D * 0.42, 'metal');
+      for (let i = 0; i < 8; i++){
+        bx(0x1e242c, W * 0.66, 0.10, 0.04, 0, 0.16 + i * 0.19, D * 0.44, 'metal');
+        bx(i % 3 === 0 ? 0x59e0c0 : i % 3 === 1 ? 0x5fa8ff : 0xffb45e,
+          W * 0.05, 0.03, 0.02, -W * 0.24, 0.20 + i * 0.19, D * 0.47, 'emit');
+      }
+      bx(0x3a4450, W * 0.86, 0.06, D * 0.86, 0, 1.94, 0, 'metal');
+    } else if (kind === 'rack'){
+      for (const sx of [-1, 1]) for (const sz of [-1, 1])
+        bx(C.metalD, 0.07, 1.90, 0.07, sx * W * 0.40, 0, sz * D * 0.36, 'metal');
+      for (let i = 0; i < 3; i++){
+        bx(0x343c46, W * 0.82, 0.05, D * 0.72, 0, 0.32 + i * 0.50, 0, 'metal');
+        bx(0x1c222a, W * 0.74, 0.28, D * 0.62, 0, 0.37 + i * 0.50, 0, 'metal');
+        for (let k = 0; k < 4; k++)
+          bx(k % 2 ? 0x59e0c0 : 0xffb45e, 0.03, 0.025, 0.02,
+            -W * 0.28 + k * W * 0.18, 0.42 + i * 0.50, D * 0.33, 'emit');
+      }
+    } else if (kind === 'treadmill'){
+      bx(0x2a2e34, W * 0.86, 0.18, D * 0.90, 0, 0, 0, 'metal');
+      bx(0x101316, W * 0.62, 0.06, D * 0.72, 0, 0.18, 0, 'metal');
+      for (const sx of [-1, 1]) bx(C.metal, 0.06, 0.06, D * 0.86, sx * W * 0.38, 0.18, 0, 'metal');
+      bx(C.metalD, 0.06, 1.05, 0.06, -W * 0.34, 0.18, -D * 0.36, 'metal');
+      bx(C.metalD, 0.06, 1.05, 0.06, W * 0.34, 0.18, -D * 0.36, 'metal');
+      bx(0x1a1e22, W * 0.64, 0.30, 0.10, 0, 1.06, -D * 0.38, 'metal');
+      bx(0x59e0c0, W * 0.50, 0.20, 0.02, 0, 1.11, -D * 0.43, 'emit');
+    } else if (kind === 'weights'){
+      bx(C.metalD, W * 0.90, 0.10, D * 0.30, 0, 0.02, -D * 0.30, 'metal');
+      for (const sx of [-1, 1]) bx(C.metalD, 0.08, 1.0, 0.08, sx * W * 0.40, 0, -D * 0.30, 'metal');
+      for (let i = 0; i < 3; i++){
+        batch.add(G.cyl, 0x22262a, 'metal', wx - W * 0.28 + i * W * 0.28, 0.45, wz + D * 0.12,
+          0, 0, PI / 2, 0.26, 0.12, 0.26);
+        batch.add(G.cyl, 0x3a3e44, 'metal', wx - W * 0.28 + i * W * 0.28, 0.45, wz + D * 0.12,
+          0, 0, PI / 2, 0.10, 0.16, 0.10);
+      }
+    } else if (kind === 'barstool'){
+      cy(0x7a4a3a, W * 0.30, 0.08, 0, 0.68, 0, 'rough', 10);
+      cy(C.metalD, 0.035, 0.68, 0, 0, 0, 'metal', 6);
+      cy(C.metalD, W * 0.26, 0.05, 0, 0.01, 0, 'metal', 10);
+      batch.add(G.cyl, C.metalD, 'metal', wx, 0.30, wz, 0, 0, 0, W * 0.24, 0.03, W * 0.24);
+    } else if (kind === 'hoststand'){
+      bx(C.woodD, W * 0.62, 1.02, D * 0.62, 0, 0, 0);
+      bx(C.woodL, W * 0.72, 0.07, D * 0.72, 0, 1.02, 0);
+      bx(0xd8d0c0, W * 0.36, 0.26, 0.03, 0, 0.78, D * 0.34);
+      bx(C.gold, W * 0.20, 0.05, 0.03, 0, 1.10, D * 0.20, 'metal');
+    } else if(kind==='workstation'){
+      const f=o.front;
+      bx(0xd5b18a,W,.045,.72,0,.72,0);
+      for(const s of [-1,1]){
+        bx(0x414f59,.052,.72,.61,s*(W/2-.07),0,0,'metal');
+        bx(0x556d7c,.035,.24,.7,s*(W/2-.025),.765,0);
+      }
+      bx(0x465d6d,W,.34,.04,0,.765,-f*.34);
+      // 显示器底座、窗口、键盘和鼠标。
+      bx(0x303944,.25,.018,.17,0,.765,-f*.14);
+      bx(0x303944,.05,.25,.05,0,.78,-f*.17);
+      bx(0x172432,.59,.35,.04,0,.94,-f*.15);
+      bx(0x294966,.55,.31,.008,0,.96,-f*.126);
+      for(let i=0;i<5;i++)bx(i===0?0x79d8d2:0xa3c5dc,.31-i*.032,.012,.006,
+        -.065,1.204-i*.044,-f*.12,'emit');
+      bx(0x323a40,.39,.024,.14,0,.765,f*.17);
+      bx(0x465868,.066,.033,.095,.29,.765,f*.17);
+      if(w>1){
+        bx(0x586775,.39,.65,.55,.58,.04,0,'metal');
+        for(let i=0;i<3;i++)bx(0xbac6c8,.14,.025,.03,.58,.19+i*.2,f*.28,'metal');
+        cy(0xe8ded1,.047,.105,-.55,.765,.08);
+      }
+    } else if(kind==='files'){
+      bx(0x546474,W,.075,.46,0,0,0,'metal');
+      bx(0x435869,W,1.79,.04,0,.075,-o.front*.2);
+      for(const side of [-1,1])bx(0x718493,.035,1.79,.46,side*(W/2-.02),.075,0,'metal');
+      for(let i=0;i<5;i++){
+        const y=.075+i*.44;
+        bx(0x98a7ad,W,.03,.46,0,y,0,'metal');
+        if(i===4)break;
+        for(let j=0;j<8;j++){
+          const x=-.33+j*.09;
+          bx([0x295575,0xa96545,0x396d72][(i+j+o.seed)%3],.082,.348,.31,x,y+.03,0);
+          bx(0xe6deb8,.056,.093,.01,x,y+.226,o.front*.157);
+        }
+      }
+    } else if (kind === 'meeting'){
+      bx(C.woodL, W * 0.92, 0.08, D * 0.70, 0, 0.72, 0);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1])
+        bx(C.metalD, 0.08, 0.72, 0.08, sx * W * 0.38, 0, sz * D * 0.26, 'metal');
+      bx(0xd8d0c0, 0.26, 0.02, 0.20, -W * 0.18, 0.80, 0);
+      bx(0xd8d0c0, 0.24, 0.02, 0.18, W * 0.15, 0.80, 0.04);
+      cy(0xd8d0c0, 0.05, 0.08, 0, 0.80, -D * 0.20, 'rough', 8);
+    } else if (kind === 'reception'){
+      bx(C.woodD, W * 0.90, 0.98, D * 0.55, 0, 0, D * 0.12);
+      bx(C.woodL, W * 0.96, 0.07, D * 0.62, 0, 0.98, D * 0.12);
+      bx(0xb08a4a, W * 0.90, 0.05, 0.04, 0, 0.72, D * 0.42, 'metal');
+      bx(0x1a1c20, W * 0.24, 0.30, 0.05, -W * 0.18, 1.05, D * 0.05);
+      bx(0x59e0c0, W * 0.19, 0.23, 0.01, -W * 0.18, 1.08, D * 0.03, 'emit');
+      bx(0xd8d0c0, W * 0.16, 0.02, 0.12, W * 0.20, 1.00, D * 0.10);
+    } else if (kind === 'luggage'){
+      bx(0x8a3a32, W * 0.58, 0.32, D * 0.42, 0, 0.06, 0, 'gloss');
+      bx(0x6a2a24, W * 0.54, 0.04, D * 0.38, 0, 0.38, 0, 'gloss');
+      bx(C.metalL, 0.05, 0.28, 0.04, -W * 0.16, 0.30, -D * 0.18, 'metal');
+      bx(C.metalL, 0.05, 0.28, 0.04, W * 0.16, 0.30, -D * 0.18, 'metal');
+      bx(C.metalL, W * 0.36, 0.04, 0.04, 0, 0.57, -D * 0.18, 'metal');
+      for (const sx of [-1, 1]) bx(0x1a1c20, 0.07, 0.07, 0.07, sx * W * 0.20, 0, D * 0.14, 'metal');
+    } else if (kind === 'minibar'){
+      bx(C.woodD, W * 0.70, 0.92, D * 0.52, 0, 0, 0);
+      bx(0x24303a, W * 0.58, 0.68, 0.03, 0, 0.10, D * 0.28, 'glass');
+      for (let i = 0; i < 3; i++)
+        cy(i === 0 ? 0x8a4a2a : i === 1 ? 0x4a6a3a : 0x5a7a9a, 0.035, 0.22,
+          -W * 0.16 + i * W * 0.16, 0.18, D * 0.18, 'glass', 8);
+      bx(0xb08a4a, 0.03, 0.12, 0.03, W * 0.24, 0.42, D * 0.30, 'metal');
+    } else if (kind === 'car'){
+      const body = 0x8a3a3a;
+      bx(body, W * 0.88, 0.34, D * 0.82, 0, 0.18, 0, 'gloss');
+      bx(body, W * 0.62, 0.30, D * 0.42, 0, 0.52, -D * 0.04, 'gloss');
+      bx(0x1a2630, W * 0.56, 0.22, D * 0.40, 0, 0.56, -D * 0.04, 'glass');
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]){
+        batch.add(G.cyl, 0x141618, 'metal', wx + sx * W * 0.40, 0.17, wz + sz * D * 0.26,
+          0, 0, PI / 2, 0.16, 0.10, 0.16);
+      }
+      bx(0xffe0a0, W * 0.12, 0.10, 0.04, -W * 0.30, 0.30, D * 0.42, 'emit');
+      bx(0xffe0a0, W * 0.12, 0.10, 0.04, W * 0.30, 0.30, D * 0.42, 'emit');
+      bx(0x9a2a2a, W * 0.12, 0.08, 0.04, -W * 0.30, 0.30, -D * 0.42, 'emit');
+      bx(0x9a2a2a, W * 0.12, 0.08, 0.04, W * 0.30, 0.30, -D * 0.42, 'emit');
+    } else if (kind === 'pipe'){
+      const alongX = w >= h;
+      const len = (alongX ? W : D) * 0.94;
+      batch.add(G.cyl, 0x8a7a5a, 'metal',
+        wx,.34,wz,alongX?0:PI/2,0,alongX?PI/2:0,.13,len,.13);
+      for (const t of [-0.36, 0.36]){
+        batch.add(G.cyl, 0x6a5a44, 'metal',
+          wx + (alongX ? len * t : 0), 0.34, wz + (alongX ? 0 : len * t),
+          alongX?0:PI/2,0,alongX?PI/2:0,.18,.10,.18);
+        bx(C.metalD,alongX?.081:.23,.182,alongX?.23:.081,alongX?len*t:0,0,alongX?0:len*t,'metal');
+      }
+      bx(C.metalD, alongX ? len : 0.10, 0.10, alongX ? 0.10 : len, 0, 0, 0, 'metal');
+    } else if (kind === 'crate'){
+      bx(C.wood, W * 0.80, 0.78, D * 0.80, 0, 0, 0);
+      bx(C.woodD, W * 0.84, 0.07, D * 0.84, 0, 0.72, 0);
+      bx(C.woodD, W * 0.84, 0.07, D * 0.84, 0, 0.02, 0);
+      bx(C.woodL, W * 0.84, 0.06, 0.06, 0, 0.36, D * 0.41);
+      bx(C.woodL, 0.06, 0.06, D * 0.84, W * 0.41, 0.36, 0);
+    } else if (kind === 'boxes'){
+      bx(C.cardboard, W * 0.56, 0.36, D * 0.52, -W * 0.16, 0, D * 0.10);
+      bx(shade(C.cardboard, 1.12), W * 0.48, 0.30, D * 0.44, W * 0.16, 0, -D * 0.12);
+      bx(shade(C.cardboard, 0.86), W * 0.40, 0.24, D * 0.36, -W * 0.06, 0.36, 0.02);
+      bx(0xa89060, W * 0.10, 0.02, D * 0.52, -W * 0.16, 0.37, D * 0.10);
+      bx(0xa89060, W * 0.48, 0.02, 0.10, W * 0.16, 0.31, -D * 0.12);
+    } else if (kind === 'shelf'){
+      const shelves = 3;
+      for (const sx of [-1, 1]) for (const sz of [-1, 1])
+        bx(C.metalD, 0.06, 1.82, 0.06, sx * W * 0.44, 0, sz * D * 0.38, 'metal');
+      for (let i = 0; i < shelves; i++){
+        bx(C.woodL, W * 0.90, 0.05, D * 0.80, 0, 0.12 + i * 0.56, 0);
+        for (let k = 0; k < 4; k++){
+          if ((i + k) % 3 === 0) continue;
+          bx([0x8a4a3a, 0x4a6a7a, 0x7a6a3a, 0x5a7a5a][(i + k) % 4],
+            W * 0.16, 0.24, D * 0.42, -W * 0.32 + k * W * 0.21, 0.17 + i * 0.56, 0);
+        }
+      }
+    } else if (kind === 'counter'){
+      bx(C.woodD, W * 0.90, 0.88, D * 0.68, 0, 0, 0);
+      bx(0xcfc8b8, W * 0.96, 0.07, D * 0.76, 0, 0.88, 0, 'gloss');
+      bx(shade(C.woodD, 0.8), W * 0.82, 0.04, 0.02, 0, 0.55, D * 0.35);
+      bx(C.metalL, W * 0.10, 0.035, 0.03, 0, 0.62, D * 0.36, 'metal');
+      if (h >= 2) bx(C.woodD, W * 0.40, 0.88, D * 0.60, -W * 0.22, 0, -D * 0.36);
+    } else if (kind === 'fridge'){
+      bx(0xb8bcc0, W * 0.76, 1.88, D * 0.66, 0, 0, 0, 'gloss');
+      bx(0x8a8e92, W * 0.70, 0.88, 0.03, 0, 0.94, D * 0.34, 'gloss');
+      bx(0x8a8e92, W * 0.70, 0.82, 0.03, 0, 0.06, D * 0.34, 'gloss');
+      bx(C.metalL, 0.03, 0.28, 0.04, W * 0.28, 1.12, D * 0.36, 'metal');
+      bx(C.metalL, 0.03, 0.24, 0.04, W * 0.28, 0.36, D * 0.36, 'metal');
+      bx(0x2a2e32, W * 0.50, 0.03, 0.02, 0, 0.84, D * 0.35);
+    } else if (kind === 'freezer'){
+      bx(0xc8ccd0, W * 0.82, 0.78, D * 0.72, 0, 0, 0, 'gloss');
+      bx(0xa8acb0, W * 0.84, 0.07, D * 0.74, 0, 0.78, 0, 'gloss');
+      bx(C.metalL, W * 0.34, 0.04, 0.05, 0, 0.86, D * 0.30, 'metal');
+      bx(0x59e0c0, W * 0.10, 0.04, 0.02, -W * 0.28, 0.58, D * 0.37, 'emit');
+    } else if (kind === 'tub'){
+      bx(C.ceramic, W * 0.86, 0.54, D * 0.78, 0, 0, 0, 'gloss');
+      bx(0x8a9898, W * 0.70, 0.38, D * 0.60, 0, 0.16, 0, 'gloss');
+      bx(0x4a5a5a, W * 0.62, 0.30, D * 0.52, 0, 0.18, 0, 'gloss');
+      cy(C.metalL, 0.03, 0.22, -W * 0.30, 0.54, -D * 0.24, 'metal', 6);
+    } else if (kind === 'sink'){
+      bx(C.woodD, W * 0.66, 0.76, D * 0.52, 0, 0, 0);
+      bx(C.ceramic, W * 0.70, 0.10, D * 0.56, 0, 0.76, 0, 'gloss');
+      bx(0x7a8a8a, W * 0.44, 0.07, D * 0.34, 0, 0.82, 0, 'gloss');
+      cy(C.metalL, 0.025, 0.20, 0, 0.82, -D * 0.20, 'metal', 6);
+      bx(C.glass, W * 0.58, 0.52, 0.03, 0, 1.15, -D * 0.26, 'glass');
+    } else if (kind === 'tv'){
+      bx(C.black, W * 0.60, 0.06, D * 0.40, 0, 0, 0);
+      bx(C.metalD, 0.08, 0.28, 0.08, 0, 0.06, 0, 'metal');
+      bx(0x14171c, W * 0.86, 0.46, 0.06, 0, 0.38, 0);
+      bx(0x22303a, W * 0.78, 0.38, 0.02, 0, 0.42, D * 0.04);
+      bx(0x59a8d8, W * 0.30, 0.04, 0.01, -W * 0.20, 0.58, D * 0.06, 'emit');
+    } else if (kind === 'desk'){
+      bx(C.woodL, W * 0.86, 0.06, D * 0.52, 0, 0.72, 0);
+      bx(C.woodD, 0.06, 0.72, 0.06, -W * 0.36, 0, -D * 0.20, 'metal');
+      bx(C.woodD, 0.06, 0.72, 0.06, W * 0.36, 0, -D * 0.20, 'metal');
+      bx(C.woodD, 0.06, 0.72, 0.06, -W * 0.36, 0, D * 0.20, 'metal');
+      bx(C.woodD, 0.06, 0.72, 0.06, W * 0.36, 0, D * 0.20, 'metal');
+      bx(C.woodD, W * 0.30, 0.38, D * 0.36, W * 0.24, 0.10, 0);
+      bx(0x1a1c20, W * 0.30, 0.22, 0.03, -W * 0.10, 0.86, -D * 0.04);
+      bx(0x59a8d8, W * 0.25, 0.16, 0.01, -W * 0.10, 0.89, -D * 0.02, 'emit');
+      bx(0xd8d0c0, 0.24, 0.02, 0.18, W * 0.05, 0.79, D * 0.10);
+    } else if (kind === 'chair'){
+      bx(C.wood, W * 0.42, 0.06, D * 0.42, 0, 0.40, 0);
+      bx(C.woodD, W * 0.42, 0.42, 0.05, 0, 0.46, -D * 0.18);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1])
+        bx(C.metalD, 0.045, 0.40, 0.045, sx * W * 0.18, 0, sz * D * 0.18, 'metal');
+    } else if (kind === 'table'){
+      bx(C.woodL, W * 0.82, 0.07, D * 0.74, 0, 0.70, 0);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1])
+        bx(C.woodD, 0.07, 0.70, 0.07, sx * W * 0.33, 0, sz * D * 0.28, 'metal');
+      bx(0xd8d0c0, 0.20, 0.02, 0.16, 0, 0.77, 0);
+      cy(0xd8d0c0, 0.045, 0.09, 0.16, 0.77, 0.10, 'gloss', 8);
+    } else if (kind === 'sofa'){
+      bx(C.clothD, W * 0.86, 0.24, D * 0.72, 0, 0.10, 0);
+      bx(C.cloth, W * 0.84, 0.32, D * 0.28, 0, 0.34, -D * 0.20);
+      bx(C.cloth, W * 0.16, 0.42, D * 0.70, -W * 0.36, 0.22, 0);
+      bx(C.cloth, W * 0.16, 0.42, D * 0.70, W * 0.36, 0.22, 0);
+      for (let i = 0; i < 2; i++)
+        bx(i ? C.clothR : C.cream, W * 0.32, 0.10, D * 0.42, -W * 0.18 + i * W * 0.34, 0.40, 0.02);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1])
+        bx(C.woodD, 0.06, 0.10, 0.06, sx * W * 0.38, 0, sz * D * 0.28);
+    } else if (kind === 'bed'){
+      bx(C.woodD, W * 0.88, 0.26, D * 0.88, 0, 0, 0);
+      bx(C.cream, W * 0.82, 0.24, D * 0.82, 0, 0.26, 0.02);
+      bx(C.clothR, W * 0.62, 0.08, D * 0.78, W * 0.10, 0.48, 0.02);
+      bx(C.white, W * 0.30, 0.14, D * 0.32, -W * 0.26, 0.50, D * 0.18);
+      bx(C.cream, W * 0.30, 0.13, D * 0.30, -W * 0.26, 0.50, -D * 0.20);
+      bx(C.wood, W * 0.92, 0.70, 0.12, 0, 0.20, -D * 0.46);
+      bx(C.woodL, W * 0.92, 0.06, 0.16, 0, 0.92, -D * 0.46);
+    } else if (kind === 'wardrobe'){
+      bx(C.woodD, W * 0.78, 2.02, D * 0.58, 0, 0, 0);
+      bx(C.wood, W * 0.36, 1.86, 0.04, -W * 0.19, 0.08, D * 0.30);
+      bx(C.wood, W * 0.36, 1.86, 0.04, W * 0.19, 0.08, D * 0.30);
+      bx(C.metalL, 0.03, 0.22, 0.03, -W * 0.03, 0.92, D * 0.33, 'metal');
+      bx(C.metalL, 0.03, 0.22, 0.03, W * 0.03, 0.92, D * 0.33, 'metal');
+      bx(C.woodL, W * 0.82, 0.06, D * 0.62, 0, 2.02, 0);
+    } else if (kind === 'whiteboard'){
+      bx(C.metalL, W * 0.90, 0.78, 0.05, 0, 0.82, 0, 'gloss');
+      bx(0xe8e8e0, W * 0.84, 0.70, 0.02, 0, 0.86, 0.035, 'gloss');
+      bx(C.metalD, W * 0.90, 0.04, 0.10, 0, 0.80, 0.03, 'metal');
+      bx(0x9a342e, 0.10, 0.03, 0.03, -W * 0.18, 0.815, 0.08);
+      bx(0x3f5a7a, 0.10, 0.03, 0.03, -W * 0.04, 0.815, 0.08);
+    } else if (kind === 'telescope'){
+      for (let i = 0; i < 3; i++){
+        const a = i * PI * 2 / 3;
+        batch.add(G.cyl, C.metalD, 'metal', wx + Math.cos(a) * W * 0.22, 0.35,
+          wz + Math.sin(a) * W * 0.22, Math.sin(a) * 0.25, 0, Math.cos(a) * 0.25,
+          0.035, 0.75, 0.035);
+      }
+      batch.add(G.cyl, 0x6a7a8a, 'gloss', wx, 0.92, wz, PI / 2.6, 0, 0.2, 0.28, 1.15, 0.28);
+      bx(C.metalD, 0.08, 0.30, 0.08, 0, 0.66, 0, 'metal');
+    } else {
+      /* 未知 kind 的兜底：矮柜 + 台面，不能抛错。 */
+      bx(C.woodD, W * 0.78, 0.72, D * 0.70, 0, 0, 0);
+      bx(C.woodL, W * 0.84, 0.06, D * 0.76, 0, 0.72, 0);
+      bx(shade(C.woodL, 0.8), W * 0.34, 0.05, 0.02, 0, 0.48, D * 0.36);
+    }
+  }
+
+  /* =========================================================
+     无缝电梯：轿厢 / 双开门 / 楼层数码牌
+     ---------------------------------------------------------
+     rig.group 放在 plan.elevator 的世界格中心，y 基准 0；
+     主控在门关后调用 setCarY(level*3.2) + setLevel(n)，再开门。
+     不弹加载层、不黑幕。
+     ========================================================= */
+  const SEG7 = {
+    '0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc',
+    '5': 'afgcd', '6': 'afgedc', '7': 'abc', '8': 'abcdefg', '9': 'abfgcd',
+    '-': 'g', ' ': ''
+  };
+
+  function drawSevenSeg(g, str, x0, y0, dw, dh, color){
+    const t = Math.max(2, Math.round(dw * 0.16));
+    const gap = Math.max(2, Math.round(dw * 0.10));
+    const chars = String(str);
+    for (let ci = 0; ci < chars.length; ci++){
+      const ox = x0 + ci * (dw + gap);
+      const seg = {
+        a: [ox + t, y0, dw - 2 * t, t],
+        b: [ox + dw - t, y0 + t, t, dh / 2 - t - gap / 2],
+        c: [ox + dw - t, y0 + dh / 2 + gap / 2, t, dh / 2 - t - gap / 2],
+        d: [ox + t, y0 + dh - t, dw - 2 * t, t],
+        e: [ox, y0 + dh / 2 + gap / 2, t, dh / 2 - t - gap / 2],
+        f: [ox, y0 + t, t, dh / 2 - t - gap / 2],
+        g: [ox + t, y0 + dh / 2 - t / 2, dw - 2 * t, t]
+      };
+      const ch = chars[ci];
+      if (ch === '1'){
+        /* 1 画成一根通高竖条，小尺寸下不会被误读成两个点 */
+        g.fillStyle = color;
+        g.fillRect(ox + dw - t, y0 + t, t, dh - 2 * t);
+        continue;
+      }
+      const on = SEG7[ch] || '';
+      for (const k in seg){
+        if (on.indexOf(k) < 0) continue;
+        g.fillStyle = color;
+        const s = seg[k];
+        g.fillRect(s[0], s[1], s[2], s[3]);
+      }
+    }
+  }
+
+  api.buildElevatorRig = function(scene, building, plan){
+    if (!plan || !plan.elevator) plan = api.plan(building || {}, 0);
+    if(!plan.elevator)return null;
+    ensureMats();
+    const e = plan.elevator;
+    const owned = { geos: [], texs: [], mats: [] };
+    const group = new THREE.Group();
+    group.name = 'ci3:elevator';
+    group.position.set(e.x, 0, e.y);
+
+    const shape=plan.lift||LANDING3.lift(e);
+    const {half,deep,wall,gap,inner}=shape,carH=2.45,carW=2*half,carD=2*deep;
+    const frontZ=deep,doorZ=shape.door-shape.z;
+    const batch=new Batch(),G=ensureGeo();
+    // 地坎与室内地坪齐平，避免走进轿厢时脚底陷入踢脚板。
+    batch.box(0x4e5757,carW,.067,carD,0,-.018,0,'metal');
+    batch.box(0x917d64,inner*2-.024,.006,carD-.112,0,.017,-.005,'rough');
+    batch.box(0x2e3739,carW,.058,carD,0,carH-.029,0,'metal');
+    batch.box(0x6b7477,carW,carH,wall,0,carH/2,-deep+wall/2,'metal');
+    for(const sign of [-1,1]){
+      const x=sign*(half-wall*.5);
+      batch.box(0x7c8586,wall,carH,carD,x,carH/2,0,'metal');
+      batch.box(0x354445,.016,.111,carD-wall,sign*(inner-.008),.068,0,'metal');
+      batch.box(0x4a5457,half-gap,carH,.105,sign*(half+gap)*.5,carH/2,deep,'metal');
+      batch.box(0xd6b880,.016,2.258,.012,sign*(gap+.013),1.14,deep+.055,'metal');
+      batch.add(G.cyl,0xbda16d,'metal',sign*(inner-.046),.914,0,PI/2,0,0,.024,carD-.24,.024);
+      for(const k of [-1,0,1]){
+        batch.box(0x515958,.008,2.3,.011,sign*inner,1.224,k*deep*.59,'metal');
+      }
+      batch.box(0xfff1d6,.031,2.038,.016,sign*(inner-.028),1.252,-deep+wall+.009,'emit');
+    }
+    const rear=-deep+wall;
+    batch.box(0x354445,2*inner,.112,.014,0,.068,rear+.007,'metal');
+    batch.add(G.cyl,0xbda16d,'metal',0,.914,rear+.051,0,0,PI/2,.024,carW-.246,.024);
+    for(const k of [-1,0,1])batch.box(0x4b5252,.009,2.28,.009,k*inner*.61,1.231,rear+.004,'metal');
+    batch.box(0xffefd9,inner*1.37,.04,deep*1.22,0,carH-.067,0,'emit');
+    batch.box(0x303a3e,carW,.191,.114,0,2.355,frontZ,'metal');
+    batch.box(0x95876d,gap*2,.022,.147,0,.012,frontZ,'metal');
+    for(const k of [-1,1])batch.box(0x4b4c48,gap*2,.004,.011,0,.025,frontZ+k*.039,'rough');
+    // 呼梯键、轿内选层板与低位地灯。
+    const buttonX=(half+gap)*.5;
+    batch.box(0x1b292d,.092,.272,.024,buttonX,.879,frontZ+.063,'metal');
+    for(const dy of [-1,1])batch.box(0xffce83,.047,.045,.012,buttonX,.879+dy*.05,frontZ+.079,'emit');
+    batch.box(0x263236,.017,.522,.139,inner-.008,1.158,deep*.55,'metal');
+    for(let i=0;i<5;i++)for(const k of [-1,1])
+      batch.box(0xe1d3ab,.008,.032,.032,inner-.019,1.01+.068*i,deep*.55+k*.031,'emit');
+    batch.box(0x7cd9bb,2*gap,.006,.024,0,.018,frontZ+.118,'emit');
+    const carBody=finishBatch(batch,'ci3:elevator-body',owned);
+    group.add(carBody);
+    // 电梯沿用楼层井道灯，打开厅门无需重新编译全场材质。
+
+    const doorMat=new THREE.MeshStandardMaterial({color:0x959d9e,roughness:.36,metalness:.59});
+    window.SURFACE3?.apply(doorMat,'metal',true);
+    const seamMat=new THREE.MeshBasicMaterial({color:0x4b4841});
+    owned.mats.push(doorMat,seamMat);
+    const doorGeo=new THREE.BoxGeometry(1,1,1);
+    owned.geos.push(doorGeo);
+    const doorL=new THREE.Mesh(doorGeo,doorMat);
+    const doorR=new THREE.Mesh(doorGeo,doorMat);
+    for(const [i,leaf] of [doorL,doorR].entries()){
+      leaf.scale.set(gap,2.24,.044);
+      leaf.position.set((i*2-1)*gap/2,1.143,doorZ);
+      leaf.name=i?'ci3:lift-right':'ci3:lift-left';
+      const seam=new THREE.Mesh(doorGeo,seamMat);
+      seam.scale.set(.013,1,1.07);seam.position.x=i?-.492:.492;
+      leaf.add(seam);
+      group.add(leaf);
+    }
+
+    /* 楼层数码牌：canvas 7 段数字 */
+    const cv = makeCanvas(128, 40);
+    const cx2 = cv.getContext('2d');
+    const tex = new THREE.CanvasTexture(cv);
+    tex.minFilter = THREE.NearestFilter;
+    tex.magFilter = THREE.NearestFilter;
+    tex.needsUpdate = true;
+    const indMat = new THREE.MeshBasicMaterial({ map: tex, transparent: false, toneMapped: false });
+    const indGeo = new THREE.PlaneGeometry(.514,.162);
+    const indicator = new THREE.Mesh(indGeo, indMat);
+    indicator.position.set(0,2.354,frontZ+.062);
+    indicator.renderOrder = 6;
+    group.add(indicator);
+    const innerDisplay=indicator.clone();
+    innerDisplay.position.set(0,1.53,rear+.01);
+    group.add(innerDisplay);
+
+    let level = 0;
+    function paintLevel(){
+      cx2.clearRect(0, 0, 128, 40);
+      cx2.fillStyle = '#0b0d10';
+      cx2.fillRect(0, 0, 128, 40);
+      cx2.strokeStyle = '#3a3020';
+      cx2.lineWidth = 2;
+      cx2.strokeRect(1, 1, 126, 38);
+      const txt = String(Math.max(1, Math.min(99, Math.round(level)+1)));
+      drawSevenSeg(cx2, txt, txt.length > 1 ? 12 : 32, 6, 32, 28, '#ffb45e');
+      /* 方向小三角 */
+      cx2.fillStyle = '#59e0c0';
+      cx2.beginPath();
+      cx2.moveTo(105, 13); cx2.lineTo(113, 13); cx2.lineTo(109, 6);
+      cx2.closePath(); cx2.fill();
+      cx2.fillStyle = '#7a5a3a';
+      cx2.beginPath();
+      cx2.moveTo(105, 27); cx2.lineTo(113, 27); cx2.lineTo(109, 34);
+      cx2.closePath(); cx2.fill();
+      tex.needsUpdate = true;
+    }
+    paintLevel();
+
+    let doorTarget = 0, doorK = 0;
+    function applyDoor(){
+      const p=LANDING3.panels(shape,doorK);
+      doorL.scale.x=doorR.scale.x=p.width;
+      doorL.position.x=-p.center;doorR.position.x=p.center;
+      doorL.visible=doorR.visible=doorK<1;
+    }
+    applyDoor();
+
+    let t = 0, disposed = false;
+    const rig = {
+      group: group,
+      car: carBody,
+      doors: [doorL, doorR],
+      indicator: indicator,
+      setDoor: function(v, snap){
+        doorTarget = clamp(num(v, 0), 0, 1);
+        if (snap){ doorK = doorTarget; applyDoor(); }
+      },
+      setCarY: function(y){
+        group.position.y = num(y, 0);
+      },
+      setLevel: function(n){
+        level = num(n, 0);
+        rig.level = level;
+        paintLevel();
+      },
+      update: function(dt){
+        if (disposed) return;
+        t += dt || 0.016;
+        doorK += (doorTarget - doorK) * Math.min(1, (dt || 0.016) * 8.5);
+        if (Math.abs(doorTarget - doorK) < 0.001) doorK = doorTarget;
+        applyDoor();
+        /* 顶灯轻呼吸 + 门缝/数码牌不闪 */
+        carBody.userData.flicker = 0.98 + 0.02 * Math.sin(t * 4.2);
+      },
+      getDoor: function(){ return doorK; },
+      dispose: function(){
+        if (disposed) return;
+        disposed = true;
+        if (group.parent) group.parent.remove(group);
+        for (const tex2 of owned.texs) try { tex2.dispose(); } catch (e){}
+        for (const mat of owned.mats) try { mat.dispose(); } catch (e){}
+        for (const geo of owned.geos) try { geo.dispose(); } catch (e){}
+        try { tex.dispose(); } catch (e){}
+        try { indMat.dispose(); } catch (e){}
+        try { indGeo.dispose(); } catch (e){}
+      }
+    };
+    rig.level = level;
+    STATS.elevators++;
+    if (scene && scene.add) scene.add(group);
+    return rig;
+  };
+
+  /* =========================================================
+     stats / 暴露
+     ========================================================= */
+  api.stats = function(){
+    return {
+      plans: STATS.plans,
+      builds: STATS.builds,
+      lastBuildMs: Math.round(STATS.lastBuildMs * 100) / 100,
+      maxBuildMs: Math.round(STATS.maxBuildMs * 100) / 100,
+      avgBuildMs: STATS.builds ? Math.round(STATS.totalBuildMs / STATS.builds * 100) / 100 : 0,
+      objects: STATS.objects,
+      meshes: STATS.meshes,
+      tris: STATS.tris,
+      elevators: STATS.elevators,
+      lastKinds: STATS.lastKinds,
+      programs: Object.keys(PROGRAMS)
+    };
+  };
+  api.PROGRAMS = PROGRAMS;
+  api.FLOOR_H = FLOOR_H;
+  api.clearCache = function(){ PLAN_CACHE.clear(); };
+  api._gridWalk = function(plan){
+    /* 调试用：返回从 spawn 出发能走到的格子比例。 */
+    const w = plan.w, h = plan.h, g = plan.grid;
+    const seen = new Uint8Array(w * h);
+    const q = [[plan.spawn.gx, plan.spawn.gy]];
+    seen[plan.spawn.gy * w + plan.spawn.gx] = 1;
+    let n = 1;
+    for (let qi = 0; qi < q.length; qi++){
+      const x = q[qi][0], y = q[qi][1];
+      for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]){
+        const nx = x + d[0], ny = y + d[1];
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const k = ny * w + nx;
+        if (seen[k]) continue;
+        if (g[ny][nx] === '#' || g[ny][nx] === 'X') continue;
+        seen[k] = 1; n++; q.push([nx, ny]);
+      }
+    }
+    let floor = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++)
+      if (g[y][x] !== '#' && g[y][x] !== 'X') floor++;
+    return { reachable: n, floor: floor, ratio: floor ? n / floor : 0 };
+  };
+
+  return api;
+})();
+
+window.CI3 = CI3;

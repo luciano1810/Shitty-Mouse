@@ -1,0 +1,466 @@
+/* 每个旅客同时只属于一条步行路线或一节车厢。列车进出视野、玩家换层
+   都不改变这个归属。步行路线从下车的门延伸到下次候车的位置。 */
+const BAYCOMMUTERS = (function(){
+  'use strict';
+  const pi=Math.PI, clamp=x=>Math.max(0,Math.min(1,x));
+  const smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
+  const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+  const mix=(a,b,f)=>({x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,z:a.z+(b.z-a.z)*f});
+  const angle=(a,b,f)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*f;
+
+  // 先离座走进过道，才沿车厢纵向挪动。返程倒着走这段曲线，
+  // 提前让下一站下车的人回到正常候车路径，避免为了躲污物错过车门。
+  function avoidSpill(car,p,k,x,z,dt,free){
+    const spot=car.spill;
+    let u=p.retreatMix||0;
+    if(!spot&&!u)return null;
+    const wants=free&&spot&&!spot.p.expired&&G.t<spot.until&&G.t>=spot.at+.24+k*.41;
+    if(!u&&wants)p.away=spot.side;
+    const away=wants&&p.away===spot.side;
+    const down=p.actor.state==='slip'||p.actor.state==='downed';
+    if(!down||!free)u=clamp(u+(away?dt/3.98:-dt/3.51));
+    p.retreatMix=u;
+    if(!u)return null;
+    if(wants)p.actor.stinkUntil=G.t+.25;
+    const stand=smooth(u/.23),walk=smooth((u-.23)/.77);
+    // 按原座位顺序站定，三个终点彼此错开，给端部的连接门留出净空。
+    const order=k===2?0:(k?1:-1),goal=p.away*2.21+order*.62;
+    return {x:x+(goal-x)*walk,z:z+(order*.14-z)*stand,stand};
+  }
+  function brake(c,emergency,dt){
+    if(emergency&&!c.braking)c.jolt=0;
+    c.braking=emergency;
+    if(c.jolt==null||c.jolt>=1)return 0;
+    const t=c.jolt=Math.min(1,c.jolt+dt);
+    return t<.55?Math.sin(t*Math.PI/.55):-.32*Math.sin((t-.55)*Math.PI/.45);
+  }
+
+  // 拐角切小圆弧，按实际路程采样。上下楼梯时仍然贴合站台的纵坡。
+  function walkway(points){
+    const path=[];
+    function add(p){
+      const last=path.at(-1);
+      if(last && gap(last,p)<.0001)return;
+      path.push({...p,d:last?last.d+gap(last,p):0,bearing:last?Math.atan2(p.x-last.x,p.z-last.z):0});
+    }
+    add(points[0]);
+    for(let i=1;i<points.length-1;i++){
+      const a=points[i-1],b=points[i],c=points[i+1];
+      const cut=Math.min(.46,gap(a,b)*.42,gap(b,c)*.42);
+      if(!cut)continue;
+      const l=mix(b,a,cut/gap(a,b)),r=mix(b,c,cut/gap(b,c));
+      for(let j=0;j<=4;j++){
+        const t=j/4;
+        add(mix(mix(l,b,t),mix(b,r,t),t));
+      }
+    }
+    add(points.at(-1));
+    return path;
+  }
+
+  function create(env){
+    const {city,stops,trains,service,sideOf,pos,stairPoint,spacing,platformY,stairV,start,end,dwell,headway}=env;
+    const people=[],flows=[],waiting=new Map(),cars=[],visits=[],concourse=new Map();
+    const local=new THREE.Vector3();
+    let initial=true;
+    function person(bag){
+      const id=people.length;
+      const p={id,bag:bag || (id%4===2?'rail:'+id:null),phase:id*2.399,swing:0,walk:0,sit:0,
+        stage:'waiting',car:null,yaw:0};
+      people.push(p);
+      return p;
+    }
+    function identity(p){
+      const kinds=['commuter','walker','shopper','elder','tourist','commuter','courier','walker','kid','commuter'];
+      const n=spawnNPC(kinds[p.id%kinds.length],0,0,{seed:npcHash32('metro/'+p.id)});
+      n.rail=true;DAILY3.rail(n);
+      n.look.scale=Math.min(1.11,n.look.scale);
+      n.railId=p.id;
+      const stride=n.kind==='elder'?.86:n.kind==='courier'?1.13:n.kind==='commuter'?1.06:1;
+      p.speed=(1.27+(p.id*31%19)*.018)*stride;
+      n.carries=!!p.bag;
+      n.carry=['cheese','milk','chili','glow'][Math.floor(p.id/3)%4];
+      // 纸袋与手中实物绑定。被抢走或摔落后，不会在切换模型时再长出来。
+      if(p.bag){
+        n.look.prop='shopping';n.look.bag=false;n.look.bagColor='#e7b569';
+      }else if(n.look.prop==='shopping')n.look.prop='none';
+      n.look.hand='left'; // 右手留给车内扶杆和闸机
+      n.look.sig=npcLookKey(n.look);
+      return n;
+    }
+    function visit(st,points,homeYaw,awayYaw,bag,bench=false){
+      const p=person(bag);
+      p.st=st;
+      visits.push({p,st,path:walkway(points),homeYaw,awayYaw,bench});
+    }
+    // 帆影码头和望潮街的跨层客流共享玩家能够走的双跑楼梯。
+    // 同一层的闸机从中间净空穿过，过转角平台后才切换所属车站。
+    function interchange(pts,st,dest,up,down){
+      const hub=city.stations.find(h=>h.id===st.hubId);
+      const floor=s=>hub.accessLevels.findIndex(l=>l.id===s.id);
+      const conc=(s,u,v)=>({...pos(s,u,v,0),y:s.hallHeight});
+      const land=(a,b,y)=>({...city.entryPoint(hub,a,b),y});
+      const lobby=(s,v)=>{
+        const {face,axial}=BAYENTRY.layout(city,s),y=s.hallHeight;
+        const corner=axial?[land(face*2.14,0,y)]:[land(0,-2.14,y),land(-2.14,-2.14,y)];
+        return [conc(s,0,v),conc(s,0,s.side*6.03),conc(s,s.exitOffset,s.side*6.03),
+          conc(s,s.exitOffset,s.side*6.74),...corner,land(face*2.14,2.24,y)];
+      };
+      pts.push(...lobby(st,up));
+      const first=floor(st),last=floor(dest),dir=Math.sign(last-first);
+      const {bottom,turn}=BAYENTRY;
+      let mid;
+      for(let i=first;i!==last;i+=dir){
+        const y=hub.accessLevels[i].y,Y=hub.accessLevels[i+dir].y,half=(y+Y)*.5;
+        const a=dir*.77;
+        pts.push(land(a,2.24,y),land(a,bottom,y),land(a,turn,half),land(a,7.29,half));
+        const centre=(st.hallHeight+dest.hallHeight)*.5;
+        if(!mid || Math.abs(half-centre)<Math.abs(mid.y-centre))mid=land(0,7.29,half);
+        pts.push(land(-a,7.29,half),land(-a,turn,half),land(-a,bottom,Y),land(-a,2.24,Y));
+      }
+      pts.push(...lobby(dest,down).reverse());
+      return mid;
+    }
+    function route(st,from,to,gate,dest=st){
+      const platform=(u,v)=>pos(st,u,v,platformY);
+      const hall=(u,v)=>({...pos(st,u,v,0),y:st.hallHeight});
+      const up=from*(stairV+.43),down=to*(stairV-.43);
+      const pts=[platform(gate,from*1.36),platform(gate,from*4.37)];
+      // 进出站两股人流分侧走。回程从扶手外端绕回，避开 17 米处的检修梯。
+      for(let u=gate+3;u<16;u+=3)pts.push(platform(u,from*4.37));
+      pts.push(platform(16.86,from*4.37),platform(16.86,up),
+        stairPoint(st,end,up),stairPoint(st,start,up));
+      let mid=null;
+      if(st!==dest){
+        mid=interchange(pts,st,dest,up,down);
+        st=dest;
+      }else if(from!==to){
+        // 从不同的闸机空档穿过站厅。
+        const lane=from>0?2.74:0;
+        pts.push(hall(lane,up),hall(lane,down));
+      }else{
+        // 单侧始发站绕到信息屏前再回站台。
+        pts.push(hall(-2.4,up),hall(-2.4,from*4.85),hall(1.3,from*4.85),hall(2.6,down));
+      }
+      pts.push(stairPoint(st,start,down),stairPoint(st,end,down),
+        platform(16.12,down),platform(16.12,to*3.76),platform(15.40,to*3.64));
+      for(let u=13;u>gate+4;u-=3)pts.push(platform(u,to*3.64));
+      pts.push(platform(gate+3.82,to*3.64),platform(gate+3.08,to*3.19),platform(gate+1.14,to*3.19));
+      const path=walkway(pts);
+      if(mid)path.changeAt=path.reduce((a,b)=>gap(a,mid)<gap(b,mid)?a:b).d;
+      return path;
+    }
+    for(const st of stops){
+      concourse.set(st,[]);
+      const q=pos(st,0,0,0),yaw=Math.atan2(q.dx,q.dz);
+      const hall=(u,v)=>({...pos(st,u,v,0),y:st.hallHeight});
+      // 休息的人也有去处。分别沿后墙到售货机、从闸机空档到信息屏。
+      visit(st,[hall(-2.06,-1.27),hall(-3.28,-1.27),hall(st.hallLeft+1.8,.45),
+        hall(st.hallLeft+1.8,3.74)],yaw+.68,yaw+pi,st.id+':hall');
+      visit(st,[hall(3.65,2.91),hall(3.65,-1.47),hall(3.39,-4.46)],yaw+2.8,yaw);
+      for(const side of [-1,1]){
+        const leg=service(st,side);
+        if(!leg)continue;
+        const platform=(u,v)=>pos(st,u,side*v,platformY);
+        visit(st,[platform(-9,5.94),platform(-9,5.15),platform(-6.13,5.15)],
+          yaw+side*pi/2,yaw,st.id+':'+side,st.seats.get(-9*side));
+        const other=service(st,-side)||leg;
+        const queues=[];
+        waiting.set(leg,queues);
+        for(let i=0;i<3;i++){
+          const gate=(1-i)*spacing*leg.st.orient;
+          const path=route(st,other.side,side,gate);
+          const flow={st,gate,side,path,length:path.at(-1).d,list:[],face:yaw+side*pi/2};
+          queues.push(flow);
+          flows.push(flow);
+        }
+      }
+    }
+    for(const f of flows){
+      const opposite=service(f.st,-f.side);
+      // 望潮街两条线路的里程方向相反。按实体车门配对，而非车厢序号。
+      f.exit=opposite?waiting.get(opposite).find(q=>q.gate===f.gate):f;
+    }
+    // 只互换成对的出站队列，保留中间车厢的本线客流。两条线同一
+    // 发车间隔，换乘不会重复生成旅客，也不会耗尽另一条线的候车队伍。
+    function connect(origin,target){
+      origin.exit=target;
+      target.source=origin.st;
+      target.path=route(origin.st,origin.side,target.side,origin.gate,target.st);
+      target.length=target.path.at(-1).d;
+    }
+    for(const [base,branch] of [['marina','marina-a'],['tide','tide-b']]){
+      const dock=stops.find(s=>s.id===base),other=stops.find(s=>s.id===branch);
+      if(!dock || !other || dock.hubId!==other.hubId)continue;
+      for(const a of flows){
+        if(a.st!==other || !a.gate)continue;
+        // 蓝线双向通过望潮街。每个方向各分一列队伍给高架站，
+        // 其余走本线或在红绿两侧之间直接穿过站厅。
+        if(service(other,-a.side) && a.side===Math.sign(a.gate))continue;
+        const r=flows.find(f=>f.st===dock && f.gate===a.gate && f.side===Math.sign(a.gate));
+        if(!r)continue;
+        const back=r.exit;
+        connect(r,a.exit);connect(a,back);
+      }
+    }
+    for(const t of trains){
+      t.legs.forEach((leg,i)=>{leg.index=i;});
+      for(const [i,car] of t.cars.entries()){
+        cars.push({t,car,i,slots:[person(),person(),person(car.name)],served:null});
+      }
+    }
+    const stationAt=(f,d)=>f.source && d<f.path.changeAt?f.source:f.st;
+    function join(f,p,d){
+      p.departing=p.car;
+      p.retreatMix=p.actor.brakeLean=p.actor.sideEye=0;
+      p.car=null;p.st=stationAt(f,d);p.flow=f;p.d=d;p.seg=1;p.sit=0;p.boardAt=null;
+      p.from=p.placed?{x:p.x,y:p.y,z:p.z}:null;
+      p.sidestep=0;
+      f.list.push(p);
+    }
+    function reset(){
+      people.forEach(p=>{
+        p.placed=false;p.phase=p.id*2.399;p.walk=p.swing=p.pace=0;
+        p.boardAt=p.from=p.car=p.departing=null;p.localX=p.localZ=0;
+        p.actor=identity(p);p.detail=p.visible=p.atMachine=false;p.stage='waiting';p.sit=0;
+        p.flow=null;p.sidestep=p.retreat=p.threshold=p.retreatMix=0;
+        p.grade=p.surge=p.idleTime=p.brace=0;
+      });
+      for(const c of cars){
+        c.car.spill=null;c.jolt=null;c.braking=false;
+        c.served=null;c.slots=c.original.slice();c.speed=null;
+        for(const p of c.slots)p.st=null;
+      }
+      for(const f of flows){
+        f.list.length=0;
+        f.start.forEach((p,i)=>join(f,p,f.length*(1-i/f.start.length)));
+      }
+      for(const {p,bench} of visits){
+        p.d=0;p.seg=1;p.sit=bench && !bench.broken?1:0;p.outward=true;p.wait=16+p.id*7%17;
+      }
+      initial=true;
+    }
+    for(const c of cars){
+      c.original=c.slots.slice();
+      for(const p of c.original)p.boardAt=null;
+    }
+    for(const f of flows){
+      // 足够走完一次楼梯和站厅的客流储备，之后只由下车的人补队尾。
+      const n=Math.ceil(f.length/(1.23*headway))+1;
+      f.start=Array.from({length:n},()=>person());
+    }
+    reset();
+
+    function locate(p,x,y,z,yaw,speed,dt){
+      const k=p.placed?1-Math.exp(-dt*10):1;
+      // 楼梯上按水平步幅和坡度抬脚，车速和轨道坡度不算乘客自己在爬坡。
+      const distance=p.placed && !p.car?Math.hypot(x-p.x,z-p.z):speed*dt;
+      const grade=p.placed && !p.car && distance>.002?(y-p.y)/distance:0;
+      p.grade+=(Math.max(-.65,Math.min(.65,grade))-p.grade)*k;
+      if(!p.car){p.surge*=1-k;p.brace=0;}
+      p.idleTime=speed<.12?p.idleTime+dt:0;
+      humanStride(p.actor,Math.min(distance,dt*3.8),dt,p.grade);
+      p.yaw=p.placed?angle(p.yaw,yaw,k):yaw;
+      p.x=x;p.y=y;p.z=z;p.placed=true;p.pace=speed;
+      p.walk+=(clamp(speed/1.26)-p.walk)*k;
+      p.phase=p.actor.stepPhase??p.phase;
+      p.swing=Math.sin(p.phase)*p.walk*.46;
+    }
+    // 各车门的队列在楼梯口汇合。根据前面人实际占据的位置减速，
+    // 横向相遇时按先后次序让行，不把等待者直接推到另一个点上。
+    function paceLimit(p,f,desired){
+      if(!p.placed || desired===0)return desired;
+      const dx=Math.sin(p.yaw),dz=Math.cos(p.yaw);
+      for(const o of concourse.get(p.st)){
+        if(o===p || o.flow===f || !o.placed || Math.abs(p.y-o.y)>.65)continue;
+        const x=o.x-p.x,z=o.z-p.z;
+        if(Math.abs(x)>1.45 || Math.abs(z)>1.45)continue;
+        const front=x*dx+z*dz,side=x*dz-z*dx;
+        if(front<=.02 || front>1.4 || Math.abs(side)>.48)continue;
+        const same=Math.cos(p.yaw-o.yaw);
+        if(same<-.4 || (same<.55 && o.id>p.id))continue;
+        const space=front+.45*Math.abs(side)-.65;
+        desired=Math.min(desired,Math.max(0,space*2.9));
+      }
+      return desired;
+    }
+    // 采样值在 locate 中立即按数值复制，所有旅客可复用同一个临时点。
+    const samplePoint={x:0,y:0,z:0,yaw:0};
+    function sample(p,path){
+      while(p.seg<path.length-1 && path[p.seg].d<p.d)p.seg++;
+      while(p.seg>1 && path[p.seg-1].d>p.d)p.seg--;
+      const a=path[p.seg-1],b=path[p.seg];
+      const f=clamp((p.d-a.d)/(b.d-a.d));
+      samplePoint.x=a.x+(b.x-a.x)*f;
+      samplePoint.y=a.y+(b.y-a.y)*f;
+      samplePoint.z=a.z+(b.z-a.z)*f;
+      samplePoint.yaw=b.bearing;
+      return samplePoint;
+    }
+    function visitAmenity(v,dt){
+      const {p,path,bench,homeYaw,awayYaw}=v,n=p.actor;
+      if(n.railFall)return;
+      const stopped=n.state==='slip' || n.state==='downed';
+      const fleeing=n.state==='flee';
+      if(fleeing)p.wait=0;
+      else if(n.state==='walk'){
+        const t=DAILY3.rail(n);
+        p.wait=Math.max(0,p.wait-dt*(t.id==='rush'?1.65:t.id==='late'?.7:1));
+      }
+      // 先站起来再迈步，回到长椅前先转身。受惊或摔倒会中断等待。
+      const sit=bench && !bench.broken && !p.d && p.wait>0 && !stopped && n.state!=='rage';
+      p.sit=clamp(p.sit+(sit?1:-1)*dt*1.8);
+      const end=path.at(-1).d,left=p.outward?end-p.d:p.d;
+      let pace=0;
+      if(!stopped && !p.wait && !p.sit && n.state!=='notice'){
+        const goal=paceLimit(p,v,Math.min(p.speed*(fleeing?1.38:.85),Math.sqrt(4.6*left)));
+        pace=Math.min(p.pace+dt*3,Math.max(p.pace-dt*4.5,goal));
+      }
+      const step=Math.min(left,pace*dt);
+      p.d+=p.outward?step:-step;
+      const q=sample(p,path);
+      let yaw=q.yaw+(p.outward?0:pi);
+      if(p.wait || p.sit)yaw=p.outward?homeYaw:awayYaw;
+      else yaw=angle(yaw,p.outward?awayYaw:homeYaw,smooth(1-(left-step)/.53));
+      if(step && step>=left){
+        p.d=p.outward?end:0;
+        p.wait=p.outward?4+p.id%6:18+p.id%11;
+        p.outward=!p.outward;
+      }
+      p.stage=p.sit?'bench':bench?'platform':'hall';
+      p.atMachine=!p.outward && p.wait>0 && !bench && !!p.bag && !v.st.vending?.broken;
+      locate(p,q.x,q.y,q.z,yaw,dt?step/dt:0,dt);
+    }
+    function walk(f,dt){
+      const path=f.path;
+      let ahead=f.length+.78;
+      for(const p of f.list){
+        if(p.actor.railFall){ahead=p.d;continue;}
+        const left=Math.max(0,ahead-.78-p.d);
+        const state=p.actor.state;
+        const hurry=state==='flee'?1.42:state==='notice'?.24:state==='curious'?.62:DAILY3.rail(p.actor).speed;
+        const stopped=state==='slip' || state==='downed';
+        const climb=p.grade>0?1-.56*p.grade:1+.32*p.grade;
+        const target=paceLimit(p,f,Math.min(p.speed*hurry*climb,Math.sqrt(4.6*left)));
+        const speed=stopped?0:Math.min(p.pace+dt*2.8,Math.max(p.pace-dt*4.5,target));
+        const step=Math.min(left,speed*dt);
+        p.d+=step;ahead=p.d;p.st=stationAt(f,p.d);
+        const q=sample(p,path);
+        p.stage=p.d<3.2?'alighting':left<.03?'waiting':'walking';
+        p.threshold=p.stage==='alighting'?p.d:0;
+        if(p.d>1.08)p.departing=null;
+        const face=angle(q.yaw,f.face,smooth(1-left/.52));
+        const aheadPoint=path[Math.min(path.length-1,p.seg+1)];
+        p.actor.turnAhead=-angle(0,aheadPoint.bearing-q.yaw,1)*smooth(1-(path[p.seg].d-p.d)/.74);
+        if(p.from && p.d<.8){
+          // 车厢在曲线上的弦线和站台弧线之间存在少许误差，出门时逐渐消除。
+          const delta=1-smooth(p.d/.8);
+          q.x+=(p.from.x-path[0].x)*delta;q.y+=(p.from.y-path[0].y)*delta;q.z+=(p.from.z-path[0].z)*delta;
+        }
+        // 在候车区被惊动时稍稍往站台内侧退，过门、上楼时贴回各自的通道。
+        const retreat=state==='flee' && f.length-p.d<1.9?.36:0;
+        p.sidestep+=(retreat-p.sidestep)*(1-Math.exp(-dt*5));
+        q.x-=Math.sin(f.face)*p.sidestep;q.z-=Math.cos(f.face)*p.sidestep;
+        locate(p,q.x,q.y,q.z,face,dt>0?step/dt:p.pace,dt);
+      }
+    }
+    // 从车门中心沿过道走到座位后转身坐下。下车前反向走同一段，先起身，
+    // 再到门内等开门。相对车厢的位移决定步频，列车速度不参与计算。
+    // 两站往返线每圈只有两次停靠，按累计站次轮换，避免第三名旅客永远不下车。
+    const exchange=(t,i,ahead=0)=>(t.cycle*t.legs.length+t.leg.index+i+ahead)%3;
+    function cabin(c,p,k,dt){
+      const {car,t}=c;
+      const next=t.legs[(t.leg.index+1)%t.legs.length];
+      const outbound=!t.stop && exchange(t,c.i,1)===k;
+      const age=dwell-t.left;
+      const entering=t.stop && p.boardAt!=null;
+      const since=entering?age-p.boardAt:10;
+      const atDoor=t.stop && c.served!==t.leg && exchange(t,c.i)===k;
+      const f=atDoor?0:outbound?clamp((t.eta-.18)/2.48):clamp((since-2.06)/2.43);
+      const sign=k===1?1:-1,bench=k!==2;
+      let x=bench?sign*1.86*smooth(f/.58):.65*smooth(f/.74);
+      let z=bench?sign*.71*smooth((f-.49)/.32):-.56*smooth((f-.19)/.62);
+      if(since<2.06){
+        // 横向对准门口后才过门槛，绝不穿过车厢侧壁。
+        x=1.14*t.leg.st.orient*(1-smooth(since/.96));
+        z=sideOf(t)*1.83*(1-smooth((since-.42)/1.64));
+      }
+      if(!bench){
+        const reaction=p.actor.state==='flee'?.18:p.actor.state==='rage'?-.16:0;
+        p.retreat+=(reaction-p.retreat)*(1-Math.exp(-dt*4));
+        z-=p.retreat*smooth(f);
+      }
+      const shift=avoidSpill(car,p,k,x,z,dt,f===1&&(!outbound||t.eta>6.35));
+      if(shift){x=shift.x;z=shift.z;}
+      p.actor.brakeLean=c.lean;
+      const dx=x-p.localX,dz=z-p.localZ;
+      const moving=p.car===car && dt>0 && Math.hypot(dx,dz)>.0001;
+      const speed=moving?Math.hypot(dx,dz)/dt:0;
+      const face=outbound?next.side*next.st.orient:sideOf(t);
+      let bearing=f<.1?(face>0?0:pi):bench && sign>0?pi:0;
+      if(moving && speed>.18 && (!bench || f<.68 || shift))bearing=Math.atan2(dx,dz);
+      else if(shift&&shift.stand>.9)bearing=-p.away*pi/2;
+      if(p.car!==car){
+        p.from=p.placed?{x:p.x,y:p.y,z:p.z}:null;
+        if(p.from){
+          local.set(1.14*t.leg.st.orient,.586,sideOf(t)*1.83).applyQuaternion(car.quaternion).add(car.position);
+          p.from.x-=local.x;p.from.y-=local.y;p.from.z-=local.z;
+        }
+      }
+      p.car=car;p.st=entering && Math.abs(z)>1.08?t.stop:null;p.flow=null;p.localX=x;p.localZ=z;
+      p.sit=bench && !car.fittings['seat:'+sign+':'+sign]?.broken?smooth((f-.79)/.21):0;
+      // 起步和制动时重心反向移动。站在扶杆旁的人只有在扶杆完好时才会伸手。
+      p.surge+=(c.acceleration-p.surge)*(1-Math.exp(-dt*5.8));
+      p.brace=!bench && !car.fittings['pole:1:-1']?.broken?smooth((f-.78)/.22):0;
+      if(shift){p.sit*=1-shift.stand;p.brace*=1-shift.stand;}
+      p.threshold=since<2.06?Math.abs(z):0;
+      p.stage=entering && f<1?'boarding':atDoor || (outbound && f<1)?'exiting':'riding';
+      local.set(x,.586,z).applyQuaternion(car.quaternion).add(car.position);
+      if(p.from && since<1){
+        const delta=1-smooth(since);
+        local.x+=delta*p.from.x;local.y+=delta*p.from.y;local.z+=delta*p.from.z;
+      }
+      locate(p,local.x,local.y,local.z,car.rotation.y+bearing,speed,dt);
+    }
+    function update(dt){
+      if(!dt && !initial)return;
+      for(const c of cars){
+        const {t,i,slots}=c;
+        c.lean=brake(c,!!(t.slide||BAYTRACK.hold(t.line)),dt);
+        if(c.car.spill&&(c.car.spill.p.expired||G.t>=c.car.spill.until))c.car.spill=null;
+        const speed=t.speed*t.dir;
+        c.acceleration=c.speed==null || !dt?0:Math.max(-1,Math.min(1,(speed-c.speed)/(dt*5.8)));
+        c.speed=speed;
+        if(t.stop && !t.disabled){
+          const f=waiting.get(t.leg)[i],k=exchange(t,i),age=dwell-t.left;
+          // 新开一局时部分列车已经停靠了数秒，按当前开门进度接续。
+          const open=t.open || (initial && age>.88 && !BAYTRACK.hold(t.line));
+          if(open && c.served!==t.leg){
+            if(slots[k])join(f.exit,slots[k],initial?(age-.87)*slots[k].speed:0);
+            slots[k]=null;c.served=t.leg;
+          }
+          const first=f.list[0],board=3.55+((i+2*t.leg.index)%3)*.31;
+          if(open && !slots[k] && first && !first.actor.railFall && !['slip','downed'].includes(first.actor.state) && f.length-first.d<.01 && age>=board && (initial || t.left>4.75)){
+            slots[k]=f.list.shift();
+            slots[k].boardAt=initial?board:age;
+          }
+        }else if(!t.stop){
+          c.served=null;
+          for(const p of slots)if(p)p.boardAt=null;
+        }
+        for(let k=0;k<slots.length;k++)if(slots[k])cabin(c,slots[k],k,dt);
+      }
+      for(const crowd of concourse.values())crowd.length=0;
+      for(const f of flows){
+        if(f.source){for(const p of f.list)concourse.get(p.st).push(p);}
+        else concourse.get(f.st).push(...f.list);
+      }
+      for(const v of visits)concourse.get(v.st).push(v.p);
+      for(const v of visits)visitAmenity(v,dt);
+      for(const f of flows)walk(f,dt);
+      initial=false;
+    }
+    return {people,reset,update};
+  }
+  return {create};
+})();

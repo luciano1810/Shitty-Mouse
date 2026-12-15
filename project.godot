@@ -1,0 +1,62 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[animation]
+
+compatibility/default_parent_skeleton_in_mesh_instance_3d=true
+
+[application]
+
+config/name="鼠害理赔案"
+config/name_localized={
+"en": "Shitty Mouse",
+"zh": "鼠害理赔案"
+}
+run/main_scene="res://main.tscn"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Tide Bay/Shitty Mouse"
+config/features=PackedStringArray("4.8", "Forward Plus")
+boot_splash/bg_color=Color(0.047, 0.161, 0.157, 1)
+boot_splash/image="res://ui/art/boot_splash.png"
+config/icon="res://ui/icon.svg"
+
+[audio]
+
+driver/output_latency=20
+
+[display]
+
+window/size/viewport_width=1360
+window/size/viewport_height=850
+
+[physics]
+
+common/max_physics_steps_per_frame=5
+3d/physics_engine="Jolt Physics"
+
+[rendering]
+
+textures/vram_compression/import_etc2_astc=true
+lights_and_shadows/directional_shadow/size=2048
+environment/defaults/default_clear_color=Color(0.021, 0.062, 0.092, 1)
+anti_aliasing/quality/screen_space_aa=1
+lights_and_shadows/positional_shadow/atlas_size=1024
+textures/vram_compression/import_bptc=true
+
+[shader_globals]
+
+tide_key={
+"type": "vec3",
+"value": Vector3(-0.42, 0.71, 0.56)
+}
+tide_climate={
+"type": "vec4",
+"value": Vector4(0, 1, 0, 0)
+}

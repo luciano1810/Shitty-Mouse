@@ -1,0 +1,45 @@
+# 鼠害理赔案 · Shitty Mouse
+
+在潮湾市扮演花枝鼠、卡皮巴拉或金丝熊。翻冰箱找食物，在商场穿楼换乘，搭客轮去外海，或沿廊桥溜进客舱。惹出的麻烦会记在同一张理赔单上。累计定损决定追捕强度和称号，赔款另算。
+
+## 开始游戏
+
+用 **Godot 4.8** 导入根目录的 [project.godot](project.godot)，资源导入完成后按 **F5**。主场景是 [main.tscn](main.tscn)。macOS 使用 Apple Silicon 原生扩展。Windows 和 Linux x86-64 首次打开前，请按[桌面运行与导出](docs/DESKTOP.md)准备本机运行环境。
+
+**WASD** 移动，**Shift** 奔跑，**E** 交互，**空格** 轻按或蓄力，**M** 看地图，**J** 打开任务档案，**Esc** 暂停。列车开门、客轮跳板放平或廊桥开放后，自己走过去即可。
+
+想看海，可在选角页按 **Tab** 选白帆机场 T1，乘 A 机场快线到帆影码头站。坐共用电梯到一楼，沿绿色地线穿过商场，从南门走向栈桥。近岸的浪会放缓，船开动后可以看到船侧分开的浪和双体船尾的泡沫。
+
+[游玩指南](docs/PLAY.md) · [连锁破坏](docs/DESTRUCTION.md) · [喜剧与食谱](docs/COMEDY.md) · [角色和地铁](docs/ANTICS.md) · [恶作剧](docs/PRANKS.md) · [隐藏成就](docs/SATIRE.md) · [功能记录](docs/REQUIREMENTS.md)
+
+## 工程结构
+
+| 路径 | 内容 |
+| --- | --- |
+| [game/](game/) | 城市与建筑生成、角色、交通、天气和游戏规则 |
+| [runtime/](runtime/) | Godot 场景、物理、输入、任务、机场与船舶。脚本加载顺序以 [scripts.lst](runtime/scripts.lst) 为准 |
+| [shaders/](shaders/) | 天空、海面、场景材质及特效 |
+| [ui/](ui/) | Godot 菜单、地图、结案单与图形资源 |
+| [native/](native/) 和 [bin/](bin/) | TideRuntime 的 GDExtension 源码、平台库与注册文件 |
+| [tools/](tools/) | 构建、检查、户型分析和界面素材生成工具 |
+| [docs/](docs/) | 玩法、设计实现和桌面构建说明 |
+
+项目用 Forward+ 渲染、Jolt 处理物理。JavaScript 负责模拟和场景生成，经 TideRuntime 交给 Godot。运行游戏无需浏览器。导出应用、本机依赖、检查截图和编辑器缓存由本地生成，不进入版本库。
+
+<a id="checks"></a>
+
+## 按需检查
+
+从根目录执行所需的单项检查。前两条使用 Node.js，第三条还需要 Python 3 和可用的 Godot 4.8 图形环境。
+
+```sh
+node tools/verify_plans.cjs
+node tools/verify_wildlife.cjs tools/check_airport.js tools/check_channel.js
+python3 tools/check_islands.py --parts ocean --capture verification/ocean
+```
+
+海面检查会在临时工程中采集码头、低机位、晴雨、昼夜和往返尾流。加入 `--film` 可把连续帧和混音事件写到同一目录。取 `--parts coast` 检查航行，`--parts soles` 检查人物接地。用 `--parts boarding --capture verification/boarding` 记录旅客进舱后，可执行 `node tools/check_doors.cjs verification/boarding/report.json` 复查两道门的通行条件。设定环境变量 `GODOT` 可指定编辑器路径。
+
+[界面素材工具](tools/ui_art/)使用 Node.js、Python Playwright 和本地 Chrome。素材已经包含在 [ui/art/](ui/art/) 中。仅在改稿时执行 `python3 tools/ui_art/export_art.py` 或 `python3 tools/ui_art/export_loading.py`，前者可加 `--map` 单独更新地图字图。角色图取自当前项目，站名和底图取自城市数据。
+
+[第三方软件声明](THIRD_PARTY_NOTICES.md)

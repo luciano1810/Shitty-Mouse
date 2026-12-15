@@ -1,0 +1,555 @@
+// Geometry checks run on the shipped plans, without rendering or mutating saves.
+'use strict';
+const fs=require('node:fs'),path=require('node:path');
+const reportPath=path.join(__dirname,'../verification/plans.json');
+global.TIDE_MARINA_FORM=require('../runtime/marina_form.js');
+global.TIDE_SITE=require('../runtime/geography.js');
+global.TIDE_DEEDS=require('../runtime/deeds.js');
+global.TIDE_INTERCHANGE=require('../runtime/airport_roads.js');
+global.TIDE_T1=require('../runtime/airport_layout.js');
+global.TIDE_MARINA_LAYOUT=require('../runtime/marina_layout.js');
+// Parsing the shipped sources first gives a filename and line number even
+// when construction of the native JavaScriptCore context cannot complete.
+const vm=require('node:vm');
+const manifest=fs.readFileSync(path.join(__dirname,'../runtime/scripts.lst'),'utf8').trim().split(/\r?\n/);
+for(const file of [...manifest,'runtime/diagnostics.js','runtime/rail_inspect.js']){
+  if(!file||file.startsWith('#'))continue;
+  new vm.Script(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),{filename:file});
+}
+const text=fs.readFileSync(path.join(__dirname,'../runtime/lots.js'),'utf8');
+global.TIDE_PARCELS=JSON.parse(text.slice(text.indexOf('TIDE_PARCELS=')+13).trim().replace(/;$/,''));
+const c=require('../game/cityplan3d.js');
+global.window=global;
+global.THREE=require('../game/three.min.js');
+require('../game/cityinteriors3d.js');
+const city={columns:c.COLS,rows:c.ROWS,roads:c.roads.length,highways:c.highways.length,
+  routes:c.highwayRoutes.length,rail:c.railways.length,stations:c.stations.length,interchanges:c.interchanges.length,
+  transfers:c.stations.filter(h=>h.lines.length>1).length,
+  buildings:c.allBuildings.length,floors:0,landings:0,usable:0,reachable:0,doors:0,doorsAccessible:0,workplaces:0,
+  newAreas:{},fitted:0,decor:0};
+let errors=0;
+const issues=[],access=[],airport=[],sizes=[],shaft=new Set(),doors=[],transit=[];
+function check(condition,...issue){if(condition)return;errors++;if(issues.length<300)issues.push(issue);}
+function walk(p){
+  const pass=(x,y)=>x>=0&&y>=0&&y<p.h&&x<p.w&&!['#','V','X','~'].includes(p.grid[y][x]);
+  const seen=new Uint8Array(p.w*p.h);
+  const index=(x,y)=>x+p.w*y;
+  const queue=[];
+  function push(x,y){
+    const n=index(x,y);
+    if(!pass(x,y)||seen[n])return;
+    seen[n]=1;queue.push(n);
+  }
+  push(p.spawn.gx,p.spawn.gy);
+  for(let k=0;k<queue.length;k++){
+    const v=queue[k],x=v%p.w,y=Math.floor(v/p.w);
+    push(x-1,y);push(x+1,y);push(x,y-1);push(x,y+1);
+  }
+  let total=0;
+  for(let j=0;j<p.h;j++)for(let i=0;i<p.w;i++)if(pass(i,j))total++;
+  const has=(x,y)=>pass(x,y)&&seen[index(x,y)]===1;
+  const touches=o=>{
+    const a=o.x-p.x0,b=o.y-p.y0;
+    for(let j=b;j<b+o.h;j++)if(has(a-1,j)||has(a+o.w,j))return true;
+    for(let i=a;i<a+o.w;i++)if(has(i,b-1)||has(i,b+o.h))return true;
+    return false;
+  };
+  return {has,touches,count:queue.length,total};
+}
+// The vessel plan and route share one script context in the game. Use that
+// same pair for both the atlas boarding point and the quay clearance survey.
+const ferryContext=vm.createContext({TIDE_SITE});
+for(const file of ['runtime/ferry_plan.js','runtime/ferry.js']){
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),ferryContext,{filename:file});
+}
+const ferry=vm.runInContext('TIDE_FERRY',ferryContext);
+const rooms=require('./room_survey.cjs')(c,check,ferry);
+const marina=TIDE_SITE.marina;
+const exchange={address:marina.id,floors:[],gates:[],shops:0,officeLevels:0};
+function inspectMarina(b,lv,p,a){
+  const name=b.id+'/'+lv;
+  check(p.marina&&p.floorY===lv*marina.storey,'marina floor',name,p.floorY);
+  check(p.program===['retail','retail','restaurant','office','office'][lv],'marina use',name,p.program);
+  const area=marina.area(lv);
+  const gates=marina.gates.filter(g=>g.level===lv);
+  const doors=p.entrances.concat(p.doors.filter(d=>d.terrace));
+  check(gates.length===doors.length,'marina portal count',name,doors.length);
+  for(const g of gates){
+    const d=doors.find(d=>d.side===g.side&&(d.role===g.role||d.terrace&&g.role==='terrace'));
+    const [nx,nz]=({N:[0,-1],S:[0,1],W:[-1,0],E:[1,0]})[g.side];
+    const x=Math.floor(g.x-nx*.5),z=Math.floor(g.z-nz*.5);
+    check(d&&d.gx+Math.floor(d.w/2)===x&&d.gy+Math.floor(d.h/2)===z&&
+      (d.width??Math.max(d.w,d.h))===g.width,'marina door alignment',name,g.side,g.role);
+    if(g.inside)check(d?.inside&&g.side==='N'&&g.width===6,'marina open concourse',name,g.role);
+    // Test all full-metre cells in the opening, and both sides of terrace doors.
+    const reach=Math.floor((g.width-1)/2);
+    for(let k=-reach;k<=reach;k++)for(let run=g.role==='terrace'?-1:0;run<=1;run++){
+      const i=x+k*nz-run*nx,j=z-k*nx-run*nz;
+      check(a.has(i,j),'marina doorway blocked',name,g.side,i,j);
+    }
+    exchange.gates.push({level:lv,role:g.role,side:g.side,width:g.width,x:b.x0+g.x,z:b.y0+g.z});
+  }
+  const services={};
+  if(lv<3){
+    check(p.shops.length===[8,11,8][lv]&&p.gates.length===p.shops.length,'marina tenancies',name,p.shops.length);
+    services.shops=p.shops.length;
+    for(const [index,gate] of p.gates.entries()){
+      const {cx,front,face}=gate;
+      check(a.has(cx,front)&&a.has(cx,front-face)&&a.has(cx,front+face),'shop door',name,p.shops[index]);
+    }
+    exchange.shops+=p.shops.length;
+    if(lv!==1)for(let z=0;z<p.h;z++)for(let x=35;x<40;x++)
+      check(a.has(x,z),'marina central passage',name,x,z);
+    if(lv===1)check(!a.has(37,2)&&a.has(37,7),'marina double-height entrance',name);
+    if(lv>0)check(!a.has(48,16)&&a.has(48,13)&&a.has(48,25),'marina atrium guard',name);
+    else check(p.objs.some(o=>o.kind==='fountain'&&a.touches(o)),'marina atrium fountain',name);
+    if(lv===0||lv===2)check(gates.some(g=>g.side==='N'&&g.inside),'marina missing indoor connection',name);
+    if(lv===0){
+      const desks=p.ferryDesks||[],chairs=p.objs.filter(o=>o.marinaService==='wait');
+      const lockers=p.objs.filter(o=>o.ferryLocker);
+      services.ferryDesks=desks.length;
+      services.seats=chairs.reduce((sum,o)=>sum+o.seats,0);
+      services.lockers=lockers.length;
+      check(desks.length===2&&new Set(desks.map(d=>d.staffX+','+d.staffZ)).size===2,'marina ferry staff',name);
+      for(const kind of ['ticket','check']){
+        const desk=desks.find(d=>d.kind===kind),o=p.objs.find(o=>o.marinaService===kind);
+        check(o?.kind==='counter'&&o.front===-1&&o.fixture&&desk&&o.x-p.x0+o.w/2===desk.x&&o.y-p.y0+o.h/2===desk.z&&
+          a.has(Math.floor(desk.x),o.y-p.y0-1)&&a.has(Math.floor(desk.staffX),Math.floor(desk.staffZ))&&
+          desk.staffZ>desk.z&&Math.abs(desk.x-desk.staffX)<o.w/2,'marina ferry desk',name,kind);
+      }
+      check(services.seats===40&&chairs.length===8&&chairs.every(o=>o.kind==='bench'&&o.seats===5&&a.touches(o)),
+        'marina waiting seats',name,services.seats);
+      check(lockers.length===3&&lockers.every(o=>o.kind==='locker'&&a.touches(o)),'marina baggage lockers',name);
+      // No former storefront may seal the waiting room off from the atrium.
+      for(let x=40;x<71;x++)for(let z=26;z<=29;z++)check(a.has(x,z),'marina ferry hall approach',name,x,z);
+      check(p.sideExit?.role==='pier'&&p.sideExit.gy===p.h-1&&a.has(p.sideExit.gx,p.sideExit.gy),
+        'marina boarding threshold',name);
+    }
+    if(lv===2){
+      const kiosks=p.objs.filter(o=>o.stationKiosk);
+      services.railKiosks=kiosks.length;
+      check(kiosks.length===3&&kiosks.every(o=>o.kind==='kiosk'&&o.marinaService==='rail'&&o.fixture&&
+        a.has(o.x-p.x0,o.y-p.y0+o.h)),'marina station information',name,kiosks.length);
+      for(const [code,dir] of [['R',-1],['R',1],['A',1]])check(kiosks.some(o=>o.railCode===code&&o.railDir===dir),
+        'marina station direction',name,code,dir);
+    }
+  }else{
+    exchange.officeLevels++;
+    check(p.work?.type===(lv===3?'desks':'meeting')&&p.workDevice,'marina workplace',name);
+    check(p.objs.some(o=>o.kind===(lv===3?'workstation':'meeting')&&a.touches(o)),'marina office furniture',name);
+    check(a.has(69,18)===(lv===3),'terrace only on floor four',name);
+  }
+  exchange.floors.push({level:lv,program:p.program,area:+area.toFixed(2),...services,
+    terrace:lv===3?+(marina.area(0)-area).toFixed(2):0,reachable:a.count,fixtures:p.objs.length});
+}
+const used=new Set(),paths=new Map();
+for(const b of c.allBuildings){
+  const {id}=b, key=(x,y)=>x+4096*y;
+  const e=b.entrance;
+  check(b.floors.length===b.floorCount&&b.floorCount>0,'missing floors',id);
+  check(b.district===b.originalDistrict,'district',id,b.originalDistrict,b.district);
+  check(b.w>=5&&b.d>=5&&b.w*b.d>=30,'size',id);
+  const unit=({N:[0,-1],W:[-1,0],E:[1,0],S:[0,1]})[e.dir];
+  const occupy=(i,j)=>{
+    const n=key(i,j);
+    check(!used.has(n),'overlap',id,i,j);
+    check(!paths.has(n),'building on approach',id,paths.get(n));
+    used.add(n);
+  };
+  if(b.airport||b.marina){
+    const area=b.marina?marina.area(0):b.w*b.d;
+    check(Math.abs(b.groundCells.length-area)<24,'survey footprint',id,b.groundCells.length);
+    if(b.marina){
+      check(b.id===marina.id&&b.floorCount===5&&b.height<=17&&b.footprint.length>12,'marina massing',b.id,b.height);
+      check(marina.area(3)<.6*area,'marina office setback');
+      for(const [x,z] of b.groundCells)
+        check(!c.isSea(x,z)&&marina.inside(0,x+.5-b.x0,z+.5-b.y0),'marina ground parcel',x,z);
+    }
+    for(const [x,z] of b.groundCells)occupy(x,z);
+  }else for(let j=b.y0;j<=b.y1;j++)for(let i=b.x0;i<=b.x1;i++)occupy(i,j);
+  for(let i=0;i<b.path;i++){
+    const [x,z]=b.airport?TIDE_SITE.world(-i-.5,TIDE_SITE.terminal.entranceV).map(Math.floor):[e.x+i*unit[0],e.y+i*unit[1]],n=key(x,z);
+    const ch=x<0||z<0?c.fringe.cell(x,z):c._ground[z]?.[x];
+    check(!used.has(n)&&ch!=null&&!['#','V','W','~'].includes(ch),'entrance',id,x,z,ch);
+    if(!b.airport)for(const k of [-1,1]){
+      const u=x+k*unit[1],v=z-k*unit[0],side=key(u,v);
+      const cell=u<0||v<0?c.fringe.cell(u,v):c._ground[v]?.[u];
+      check(!used.has(side)&&cell!=null&&!['#','V','W','~'].includes(cell),'entrance shoulder',id,u,v,cell);
+      paths.set(side,id);
+    }
+    paths.set(n,id);
+  }
+  for(let lv=0;lv<b.floorCount;lv++){
+    const name=id+'/'+lv;
+    let p;
+    try{p=CI3.plan(b,lv);}catch(err){check(false,'plan',name,err.stack);continue;}
+    city.floors++;
+    const a=walk(p);
+    city.reachable+=a.count;city.usable+=a.total;
+    const plate=rooms.inspect(b,lv,p,a);
+    const mode=p.airport?'airport':p.program;
+    const stats=city.newAreas[mode]??={levels:0,floorArea:0,furniture:0,free:0};
+    stats.levels++;stats.floorArea+=plate?.footprint??p.w*p.h;
+    stats.free+=a.count-(plate?.deckCells||0);
+    if(plate?.terrace){
+      stats.terrace={floorArea:plate.terrace,free:plate.deckCells};
+    }
+    const fixtures=p.objs.filter(o=>!o.core&&o.solid);
+    const area=fixtures.reduce((n,o)=>n+o.w*o.h,0);
+    let outside=0;
+    if(plate?.terrace){
+      for(const o of fixtures)if(!marina.inside(lv,o.x-p.x0+o.w/2,o.y-p.y0+o.h/2))outside+=o.w*o.h;
+      stats.terrace.furniture=outside;
+    }
+    stats.furniture+=area-outside;
+    city.decor+=area;
+    if(a.count<a.total*.945)access.push([name,a.count,a.total,mode,p.w,p.h]);
+    check(a.has(p.spawn.gx,p.spawn.gy),'spawn',name,p.spawn);
+    if(!lv)check(p.exit&&a.has(p.exit.gx,p.exit.gy),'exit',name,p.exit);
+    if(b.floorCount>1){
+      for(const q of ['stairs','elevator']){
+        city.landings++;
+        const k=p[q],source=b.core[q];
+        check(k&&k.w===source.w&&k.h===source.h&&k.x===source.x&&k.y===source.y,'alignment',name,q);
+        if(!k)continue;
+        const span=Array.from({length:k.w},(_,i)=>a.has(k.gx+i,k.gy+k.h));
+        check(span.every(Boolean),'landing',name,q,k.approach,span);
+        shaft.add(id+'/'+q);
+      }
+    }
+    for(const d of p.doors){
+      city.doors++;
+      if(a.has(d.gx,d.gy))city.doorsAccessible++;
+      else doors.push([name,d.gx,d.gy]);
+    }
+    if(p.workDevice){
+      city.workplaces++;
+      const {x,y}=p.workDevice;
+      check(a.has(x,y)&&a.has(x,y-1),'workplace',name,x,y);
+    }
+    if(b.marina)inspectMarina(b,lv,p,a);
+    if(p.airport){
+      const services=p.objs.filter(o=>o.service);
+      const seats=services.filter(o=>o.service==='seat');
+      const list=services.filter(o=>!a.touches(o)).map(o=>[o.service,o.x,o.y]);
+      check(!list.length,'unreachable terminal fixtures',lv,list);
+      check(a.has(0,20),'curbside',lv);
+      check(p.arrivalStairs&&a.has(37,36)&&a.has(39,36),'arrivals landing',lv);
+      if(lv)for(let x=12;x<=44;x++)check(a.has(x,40),'inbound gates',x);
+      else{
+        for(let z=20;z<=37;z++)check(a.has(41,z),'claim aisle',z);
+        for(let x=0;x<=41;x++)check(a.has(x,20),'pickup aisle',x);
+        check(a.has(26,0)&&p.exit.side==='W','side and main doors');
+        const u=Math.floor(TIDE_T1.baggage);
+        for(let z=Math.floor(TIDE_T1.feeds[0]);z<TIDE_T1.hall;z++)
+          check(a.has(u,z),'carousel to apron',u,z);
+      }
+      if(lv)check(a.has(67,18)&&a.has(64,18),'train access',lv);
+      if(lv){
+        for(const x of TIDE_T1.screening)check(a.has(Math.floor(x),22),'lane',x);
+        for(const g of TIDE_T1.gates){
+          check(a.has(Math.floor(g.axis),81)&&a.has(Math.floor(g.x),59),'boarding',g.id);
+          const {ramp,deck,landing}=TIDE_T1,u=g.x-ramp.offset;
+          for(let z=ramp.toe;z<=landing;z++)check(a.has(Math.floor(u),z),'cargo ramp',g.id,z);
+          for(let x=Math.floor(u);x<g.axis;x++)check(a.has(x,Math.floor(landing)),'cargo landing',g.id,x);
+          check(Math.abs(p.floorY+deck(ramp.toe,u)-ramp.apron)<1e-6&&
+            Math.abs(deck(ramp.top,u)-deck(landing,g.axis))<1e-6,'ramp height',g.id);
+          check(seats.filter(s=>s.gate===g.id).length===38,'seat pairs',g.id);
+        }
+      }
+      airport.push({level:lv,height:p.floorY,walkable:a.count,fixtures:p.objs.length,interactive:services.length,
+        seatPairs:seats.length,amenities:[...new Set(services.map(o=>o.service))]});
+    }
+  }
+}
+// Raised lots must not share pavement or be cut into overlapping remnants.
+const underDeck=c.fillers.filter(f=>f.under);
+city.underDeck={plots:underDeck.length,cells:underDeck.reduce((n,f)=>n+f.area,0)};
+for(const f of underDeck){
+  check(f.area===f.painted,'partial underpass lot',f.id,f.area,f.painted);
+  for(let z=f.y0;z<=f.y1;z++)for(let x=f.x0;x<=f.x1;x++){
+    check(c.fillAt(x,z)===f,'overlapping underpass lot',f.id,x,z,c.fillAt(x,z)?.id);
+    check(!['=','y'].includes(c._ground[z][x]),'underpass lot on pavement',f.id,x,z);
+  }
+}
+const marketShops=c.allBuildings.filter(b=>b.marketShop);
+const marketLots=c.fillers.filter(f=>f.district==='commercial');
+const pavilionKinds=['market','nightmarket','tempmarket'];
+city.market={shops:marketShops.length,levels:marketShops.reduce((sum,b)=>sum+b.floorCount,0),
+  frontages:c.allBuildings.filter(b=>b.district==='commercial').length,
+  pavilions:marketLots.filter(f=>pavilionKinds.includes(f.kind)&&f.w>=5&&f.h>=5).length,
+  courts:marketLots.filter(f=>f.marketCourt).length,shopFootprint:marketShops.reduce((sum,b)=>sum+b.w*b.d,0)};
+const northPlots=c.fillers.filter(f=>f.northQuay);
+city.market.northShore=northPlots.map(f=>[f.kind,f.x0,f.y0,f.w,f.h,!!f.northWalk]);
+check(northPlots.length===6&&northPlots.filter(f=>f.northWalk).length===3,'north promenade',city.market.northShore);
+for(const f of northPlots){
+  check(f.painted===f.area&&c.fillAt(f.x0,f.y0)===f&&c.fillAt(f.x1,f.y1)===f,'north plot',f.id);
+}
+const axisEntrance=c.stations.find(s=>s.id==='market').entrance;
+for(let y=-22;y<=axisEntrance.y;y++)for(let x=axisEntrance.x-1;x<=axisEntrance.x+1;x++){
+  const ch=y<0?c.fringe.cell(x,y):c._ground[y][x];
+  check(!['#','X','~','V','W'].includes(ch),'north walk',x,y,ch);
+}
+const registeredMarkets=marketLots.filter(f=>f.marketCourt&&pavilionKinds.includes(f.kind));
+city.market.publicStalls=registeredMarkets.length;
+city.market.frontageArea=c.allBuildings.filter(b=>b.district==='commercial').reduce((s,b)=>s+b.w*b.d,0);
+city.market.publicArea=marketLots.filter(f=>f.marketCourt).reduce((s,f)=>s+f.area,0);
+city.market.shopFloors=Object.fromEntries(marketShops.map(b=>[b.name,b.floorCount]));
+check(city.market.shops===27&&city.market.levels===53&&registeredMarkets.length>0,'missing active market',city.market.shops,city.market.levels,registeredMarkets.length);
+check(new Set(marketShops.map(b=>b.name)).size===marketShops.length,'duplicate storefront names');
+for(const f of marketLots.filter(f=>f.marketCourt)){
+  const [x,z]=f.marketEntry||[];
+  const ground=c._ground[Math.floor(z)]?.[Math.floor(x)];
+  check(ground&&!['#','V','~','W'].includes(ground)&&f.painted>=f.area*.85,'isolated court',f.id,x,z,ground,f.area,f.painted);
+}
+check(exchange.floors.length===5&&exchange.officeLevels===2&&exchange.shops===27&&exchange.gates.length===7,
+  'marina programme',exchange.floors.length,exchange.shops,exchange.gates.length);
+check(city.buildings===TIDE_DEEDS.length+c.fringe.lots.length+2+marketShops.length,'lost buildings',city.buildings,TIDE_DEEDS.length);
+check(city.floors===3658+city.market.levels+5,'lost levels',city.floors);
+for(const h of c.stations){
+  const e=h.entrance;
+  const ch=e&&(e.x<0||e.y<0?c.fringe.cell(e.x,e.y):c._ground[e.y]?.[e.x]);
+  const ok=e&&ch&&!['#','W','V','~'].includes(ch);
+  check(ok,'station',h.name,e?.x,e?.y,ch);
+  transit.push([h.id,h.name,h.lines,e?.x,e?.y,ch]);
+}
+check(c.stations.some(h=>h.id==='marina'&&h.lines.includes('airport')&&h.lines.length>=2),'transfer');
+check(c.railways.some(l=>l.id==='airport'&&l.stations.length===2&&l.stations[0].s<l.stations[1].s),'airport service');
+const {runway,world,local}=TIDE_SITE;
+const station=id=>c.stations.find(h=>h.id===id);
+const line=id=>c.railways.find(l=>l.id===id);
+const hub=station('tide'),cap=station('cape');
+check(hub?.lines.join(',')==='red,green,blue'&&cap?.lines.join(',')==='blue','south service');
+for(const id of ['red','green']){
+  const l=line(id),end=l.stations.at(-1);
+  check(end.hubId==='tide'&&end.terminal&&end.y>8&&Math.abs(end.s-l.drawEnd)<.01,'south terminus',id);
+  check(Math.hypot(hub.x-end.x,hub.z-end.z)<.025,'shared R/G platform',id);
+  check(l.piers.length>10,'elevated supports',id);
+}
+check(line('blue').stations.at(-2)?.hubId==='tide'&&line('blue').stations.at(-1)===cap&&cap.terminal,'B onward');
+check(line('green').points.some(p=>p.x>TIDE_SITE.x(340)&&p.x<TIDE_SITE.x(345)&&p.z<TIDE_SITE.z(448)&&p.z>TIDE_SITE.z(438)),'G north shore');
+check(!line('red').points.some(p=>p.z>TIDE_SITE.z(441.5)),'R southern hook');
+const shuttle=line('airport'),stop=shuttle.stations.at(-1);
+const t1=TIDE_SITE.terminal;
+const exit=shuttle.at(stop.s,t1.stationOffset),entry=local(exit.x,exit.z);
+const center=local(stop.x,stop.z);
+check(Math.abs(center[0]-t1.w-5.18-5.19/2)<.005&&Math.abs(center[1]-t1.stationV)<.005,
+  'station and terminal must share a wall',center);
+for(let s=-t1.stationHalf;s<=t1.stationHalf;s+=.5){
+  const edge=shuttle.at(stop.s+s,t1.stationOffset);
+  const [u,v]=local(edge.x,edge.z);
+  check(Math.abs(u-t1.w)<.005&&Math.abs(v-s-t1.stationV)<.005&&
+    Math.abs(edge.y+.655-t1.storey)<.005,'platform level and alignment',s,u,v,edge.y);
+}
+check(Math.abs(entry[0]-68)<.04&&Math.abs(entry[1]-18.5)<.04&&Math.abs(exit.y+.655-4.8)<.001&&stop.side<0,
+  'station link',entry,exit.y,stop.side);
+const rv=shuttle.points;
+let rotation=0,curve=0,prior=0,turning=false,maxGrade=0;
+for(let i=1;i<rv.length;i++){
+  const p=rv[i],q=rv[i-1],heading=Math.atan2(p.z-q.z,p.x-q.x);
+  maxGrade=Math.max(maxGrade,Math.abs(p.y-q.y)/(p.s-q.s));
+  if(i>1){
+    const delta=heading-prior;
+    check(delta>-.0001&&delta<.05,'shuttle reverse bend',i,delta);
+    if(delta>1e-4&&!turning)curve++;
+    turning=delta>1e-4;
+    rotation+=delta;
+  }
+  prior=heading;
+}
+check(curve===1&&rotation>0&&maxGrade<.125,'shuttle geometry',curve,rotation,maxGrade);
+check(c.landforms.length===4&&c.landforms[3].id==='cat-island'&&runway.bridges.length===0,'four shores with the airport on Baifan');
+for(const [u,v] of [...runway.apronSurface,[t1.w,t1.stationV],[t1.w+t1.stationOffset,t1.stationV],[0,0],[0,42],[68,42],[-10,42]]){
+  const [x,z]=world(u,v),back=local(x,z);
+  check(!c.isSea(x,z)&&Math.hypot(u-back[0],v-back[1])<1e-6,'reclaimed apron',u,v,x,z);
+}
+for(let s=0;s<=221;s+=4)for(let t=28;t<=105;t+=4)check(!c.isSea(...TIDE_SITE.axis(s,t)),'gap under taxi field',s,t);
+city.shuttle={curve,maxGrade,platformHeight:exit.y+.655,opening:entry,turnDegrees:rotation*180/Math.PI};
+city.airportWorld={arrival:t1.entrance,side:t1.sideEntrance,link:[exit.x,exit.z],taxiwayLinks:runway.links.length,bridges:runway.bridges.length};
+for(let s=0;s<runway.length;s+=1){
+  for(const t of [-11,0,11,30]){
+    const [x,z]=TIDE_SITE.axis(s,t);
+    check(Math.abs(TIDE_SITE.survey(x,z).t-t)<1e-6&&!c.isSea(x,z),'runway edge',s,t,x,z);
+  }
+}
+for(const s of runway.links)for(let t=38;t<=89;t++){
+  const [x,z]=TIDE_SITE.axis(s,t);
+  check(!c.isSea(x,z),'taxiway crossing',s,t);
+}
+// Check the pavement as a continuous polyline. Several approaches meet
+// between two source vertices, which is also how the car graph is built.
+const roads=new Map([...c.roads,...c.highways].map(r=>[r.id,r]));
+function distance(road,p){
+  let gap=Infinity;
+  for(let i=1;i<road.points.length;i++){
+    const a=road.points[i-1],b=road.points[i],dx=b.x-a.x,dz=b.z-a.z;
+    const k=Math.min(1,Math.max(0,((p.x-a.x)*dx+(p.z-a.z)*dz)/(dx*dx+dz*dz||1)));
+    gap=Math.min(gap,Math.hypot(p.x-a.x-k*dx,p.z-a.z-k*dz));
+  }
+  return gap;
+}
+// Check the actual road mouths after projection, corner rounding, joins
+// and fixed-width ramps. Quays and gates must end at the water or facility.
+const ordinary=c.roads.filter(r=>!r.elevated).concat(c.fringe.roads);
+const ends=new Set(['st-i1','st-i2','st-i3','st-p2','st-p3','st-p6','cape-05','cape-l5']);
+const designStops=[],junctionGaps=[];
+for(const r of ordinary){
+  if(r.closed||r.points.length<2)continue;
+  for(const k of [0,-1]){
+    const p=r.points.at(k);
+    if(k===-1&&ends.has(r.id)||k===0&&r.id==='west-yard'||k===-1&&r.id==='plant-way'){
+      designStops.push([r.id,r.name,p.x,p.z]);continue;
+    }
+    let best=Infinity,adjacent='';
+    for(const to of ordinary.concat(c.highways)){
+      if(to.id===r.id)continue;
+      const endpoint=to.points[0],last=to.points.at(-1);
+      if(!endpoint||to.elevated&&Math.min(Math.hypot(p.x-endpoint.x,p.z-endpoint.z),Math.hypot(p.x-last.x,p.z-last.z))>1)continue;
+      const gap=distance(to,p);
+      if(gap<best){best=gap;adjacent=to.id;}
+      if(best<.0001)break;
+    }
+    junctionGaps.push([r.id,k,adjacent,+best.toFixed(5)]);
+    check(best<.12,'street hanging past junction',r.id,k,adjacent,best);
+  }
+}
+city.streets={strokes:ordinary.length,joinedEnds:junctionGaps.length,stops:designStops,
+  biggestGaps:junctionGaps.sort((a,b)=>b[3]-a[3]).slice(0,8)};
+check(designStops.length===ends.size+2,'missing pier or gate',designStops);
+const quays=[];
+function seam(id,k,other){
+  const p=roads.get(id).points.at(k);
+  const gap=distance(roads.get(other),p);
+  check(gap<.006,'open street end',id,k,other,p.x,p.z,gap);
+  quays.push({road:id,joins:other,gap:+gap.toFixed(5)});
+}
+for(const r of ['sail-l6','sail-12','sail-10']){
+  seam(r,0,'sail-loop');seam(r,-1,'sail-15');
+}
+for(const r of ['sail-05','sail-06']){
+  seam(r,0,'sail-loop');seam(r,-1,'sail-loop');
+}
+seam('sail-08',-1,'sail-05');
+for(const r of ['sail-boulevard','sail-07','sail-16'])seam(r,-1,'sail-06');
+seam('sail-15',0,'sail-06');seam('sail-15',-1,'sail-loop');
+seam('bridge-strait',-1,'sail-loop');
+seam('sail-loop',-1,'airlink');seam('airlink',-1,'air-arrive');
+seam('fy-arr-in',-1,'air-arrive');seam('air-arrive',-1,'sail-loop');
+seam('air-curb',0,'air-arrive');seam('air-curb',-1,'air-arrive');
+seam('sail-09',0,'air-arrive');seam('sail-09',-1,'fy-arr-out');
+const crossing=roads.get('sail-06'),clearances=[];
+for(const id of ['sail-exit-1','sail-exit-3']){
+  const r=roads.get(id);
+  const span=r.points.filter(p=>distance(crossing,p)<crossing.width/2+crossing.sidewalk+r.width/2);
+  const lowest=Math.min(...span.map(p=>p.y));
+  check(span.length>0&&lowest>3.3,'ramp obstructs local traffic',id,lowest);
+  clearances.push({id,minDeckHeight:+lowest.toFixed(3)});
+}
+const quay=c.landforms[1].points;
+const turn=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
+for(let i=0;i<quay.length;i++)for(let j=i+2;j<quay.length;j++){
+  const a=quay[i],b=quay[(i+1)%quay.length],d=quay[j],e=quay[(j+1)%quay.length];
+  if(Math.max(a[1],b[1])<285||Math.max(d[1],e[1])<285)continue;
+  check(turn(a,b,d)*turn(a,b,e)>=0||turn(d,e,a)*turn(d,e,b)>=0,'self crossing airport shoreline',a,b,d,e);
+}
+// Test the walk outside the building separately from the indoor flood
+// fill. Sample the actual hull corners when leaving the reclaimed waterfront.
+const berth=TIDE_SITE.ports[0];
+check(c.getBuilding('marina-tod').pierEntrance.y===marina.y0+marina.d,'marina south threshold');
+check(berth.land===marina.y0+marina.d&&berth.z-berth.land>=16&&Math.abs(berth.x-marina.axis)<1,'ferry quay alignment');
+for(const [x,z,height] of [[1289.5,636,.016],[1289.5,675,.016],[1289.5,676.5,.16],
+                           [1289,685,.16],[1289,berth.z-1,.16],[1248,641,.065],[1331,647,.065]]){
+  check(Math.abs(c.walkHeightAt(x,z)-height)<.001,'marina paving height',x,z,height,c.walkHeightAt(x,z));
+}
+const bypass=[[1248,610],[1248,679.5],[1331,679.5],[1331,632.8],[1317.65,632.8],[1317.65,610.1]];
+let surveyed=0;
+for(let i=1;i<bypass.length;i++){
+  const [a,b]=bypass[i-1],[u,v]=bypass[i],n=Math.ceil(Math.hypot(u-a,v-b)*2);
+  for(let j=0;j<=n;j++){
+    const x=a+(u-a)*j/n,z=b+(v-b)*j/n;
+    const ch=c._ground[Math.floor(z)][Math.floor(x)];
+    check(!c.isSea(x,z)&&!c.buildingAt(x,z)&&ch!=='V'&&marina.surface(x,z)!=null,'blocked waterfront walk',x,z,ch);
+    surveyed++;
+  }
+}
+let hullSamples=0;
+for(let i=0;i<=320;i++){
+  const boat=ferry.sample(ferry.stop+i/40);
+  // Include the safety margin for the double-deck catamaran, in metres.
+  for(const u of [-13.15,-9.8,0,9.8,13.15])for(const v of [-3.88,3.88]){
+    const x=boat.x+u*Math.cos(boat.yaw)+v*Math.sin(boat.yaw);
+    const z=boat.z-u*Math.sin(boat.yaw)+v*Math.cos(boat.yaw);
+    check(c.isSea(Math.floor(x),Math.floor(z)),'ship touches reclaimed shore',i,x,z);
+    hullSamples++;
+  }
+}
+const piers=[];
+for(const line of c.railways)for(const p of line.piers){
+  const {x,z}=line.at(p.s,p.offset);
+  if(z>598&&z<639&&Math.abs(x-marina.axis)<30){
+    piers.push([x,z]);check(!marina.inWing(x,z,-.29)&&!marina.passage(x,z),'station pier conflict',line.id,x,z);
+  }
+}
+const wharf=station('marina'),stops=c.railStops.filter(s=>s.hubId===wharf.id);
+const landed=wharf.accessLevels.map(l=>l.y);
+check(wharf.stairSide===1&&stops.length===2&&landed.includes(2*marina.storey),'station shared floor',landed);
+check(marina.inWing(wharf.shaft.x,wharf.shaft.z,1.5)&&marina.wingArea>870,'station inside shopping centre');
+for(const s of stops){
+  const r=line(s.lineId),d=r.at(s.s),pt=r.at(s.s,s.side*marina.trackOffset);
+  check(Math.hypot(pt.x-wharf.shaft.x,pt.z-wharf.shaft.z)<.01,'shared shaft alignment',s.id);
+  for(const along of [-19,19]){
+    const tip=r.at(s.s+along);
+    check(Math.hypot(tip.x-d.x-along*d.dx,tip.z-d.z-along*d.dz)<.02,
+      'track bent under train',s.id,along);
+  }
+}
+for(const [x,z] of marina.wing)check(!c.isSea(x,z),'station over water',x,z);
+for(let x=1276;x<=1315;x++)for(let z=609;z<636;z++){
+  if(!marina.inWing(x+.5,z+.5))continue;
+  const {a,b}=c.entryLocal(wharf,x+.5,z+.5);
+  // These are the solid lift shaft and the two stair flights, rotated
+  // with the station. Both must be present. Any other obstruction is a bug.
+  const core=Math.abs(a)<1.38&&Math.abs(b)<1.34||Math.abs(a)<1.55&&b>2.92&&b<8.24;
+  check(!c.buildingAt(x,z)&&(c._ground[z][x]==='V')===core,'station core or public floor mismatch',x,z,core);
+}
+for(const g of marina.gates.filter(q=>q.inside))for(const offset of [-2.74,0,2.74]){
+  const x=marina.x0+g.x+offset,z=marina.y0+g.z;
+  check(marina.inWing(x,z-1)&&marina.inside(g.level,x-marina.x0,1),'indoor seam',g.level,x);
+}
+let clearance=Infinity;
+for(const p of roads.get('fy-dep-in').points){
+  if(p.z<592||p.z>645)continue;
+  const x=Math.max(0,1276.25-p.x,p.x-1315),z=Math.max(0,marina.streetZ-p.z,p.z-636);
+  clearance=Math.min(clearance,Math.hypot(x,z)-p.w/2);
+}
+check(clearance>.65,'airport ramp crosses indoor hall',clearance);
+exchange.routes={surveyed,hullSamples,piers,berth,landingHeights:landed,shaft:wharf.shaft,
+  platforms:stops.map(s=>[s.code,s.x,s.z]),wingArea:marina.wingArea,clearance};
+city.marina={joins:quays,clearances,exchange};
+const ramps=c.highways.filter(r=>r.airport);
+check(ramps.length===5,'ramps',ramps.length);
+city.trafficLoops=[];
+for(const route of c.highwayRoutes){
+  let gap=0,grade=0;
+  for(let i=0;i<route.points.length;i++){
+    const a=route.points[i],b=route.points[(i+1)%route.points.length],d=Math.hypot(a.x-b.x,a.z-b.z);
+    gap=Math.max(gap,d);
+    grade=Math.max(grade,Math.abs((a.y??0)-(b.y??0))/Math.max(.01,d));
+  }
+  check(gap<3,'traffic seam',route.id,gap);
+  const data={route:route.id,largestGap:gap,maxGrade:grade};
+  city.trafficLoops.push(data);
+  if(route.airport)sizes.push(data);
+}
+check(sizes.length===2,'missing loops',sizes.length);
+city.fitted=shaft.size;city.percentage=+(100*city.reachable/city.usable).toFixed(4);
+fs.mkdirSync(path.dirname(reportPath),{recursive:true});
+city.rooms=rooms.finish(path.dirname(reportPath));
+const output={errors,issues,city,terminal:airport,ramps:sizes,runway:runway.length,transit,
+  isolatedArea:access.length,lowest:access.sort((a,b)=>a[1]/a[2]-b[1]/b[2]).slice(0,16),
+  disconnectedDoors:doors.length,doorLocations:doors.slice(0,18)};
+fs.writeFileSync(reportPath,JSON.stringify(output,null,2)+'\n');
+console.log('Geometry',city.buildings,'buildings',city.floors,'floors',city.landings,'landings',
+  city.percentage+'%','reachable floor',doors.length,'blocked doors',errors,'errors');
+if(errors){console.error(JSON.stringify(issues.slice(0,8)).slice(0,1800));process.exitCode=1;}
+

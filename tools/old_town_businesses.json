@@ -1,0 +1,38 @@
+{
+  "0,1": {
+    "business": "mall", "name": "老城商场", "x": 6, "y": 27,
+    "size": [30,10], "front": [6,20], "doorWidth": 4,
+    "walls": [], "doors": [[6,9,4,1],[20,9,4,1]],
+    "objs": [
+      ["escalator",13,2,2,2,{"solid":false}],
+      ["shelf",0,1,11,1,{"src":"mallL01_28","stock":9,"loot":["cheese","milk","glow","chili"]}],
+      ["shelf",18,1,11,1,{"src":"mallR01_28","stock":9,"loot":["cheese","milk","glow","chili"]}],
+      ["shelf",0,3,11,1,{"src":"mallL01_30","stock":9,"loot":["cheese","milk","glow","chili"]}],
+      ["shelf",18,3,11,1,{"src":"mallR01_30","stock":9,"loot":["cheese","milk","glow","chili"]}],
+      ["shelf",0,5,11,1,{"src":"mallL01_32","stock":9,"loot":["cheese","milk","glow","chili"]}],
+      ["shelf",18,5,11,1,{"src":"mallR01_32","stock":9,"loot":["cheese","milk","glow","chili"]}],
+      ["shelf",0,7,11,1,{"src":"mallL01_34","stock":9,"loot":["cheese","milk","glow","chili"]}],
+      ["shelf",18,7,11,1,{"src":"mallR01_34","stock":9,"loot":["cheese","milk","glow","chili"]}],
+      ["freezer",1,0,10,1,{"src":"mallFreeze01","stock":18}],
+      ["counter2",1,8,2,1],["counter2",6,8,2,1],["counter2",11,8,2,1],
+      ["counter2",16,8,2,1],["counter2",21,8,2,1],["counter2",26,8,2,1]
+    ]
+  },
+  "3,4": {
+    "business": "supermarket", "name": "老城超市", "x": 81, "y": 78,
+    "size": [12,8], "front": [4], "doorWidth": 4,
+    "walls": [], "doors": [[4,7,4,1]],
+    "objs": [
+      ["freezer",0,0,11,1,{"src":"fresh34","stock":22,"loot":["milk","milk","cheese","glow"]}],
+      ["shelf",0,3,5,1,{"src":"shelfL34_0","stock":12,"loot":["cheese","milk","chili","glow","cheese","milk"]}],
+      ["shelf",6,3,6,1,{"src":"shelfR34_0","stock":12,"loot":["cheese","chili","milk","glow","milk","cheese"]}],
+      ["shelf",0,4,5,1,{"src":"shelfL34_1","stock":12,"loot":["cheese","milk","chili","glow","cheese","milk"]}],
+      ["shelf",6,4,6,1,{"src":"shelfR34_1","stock":12,"loot":["cheese","chili","milk","glow","milk","cheese"]}],
+      ["counter2",0,6,2,1],["counter2",3,6,2,1],["counter2",6,6,2,1],["counter2",9,6,2,1],
+      ["cart",1,7,1,1,{"solid":false}],["crate",2,6,1,1],
+      ["cart",4,7,1,1,{"solid":false}],["crate",5,6,1,1],
+      ["cart",7,7,1,1,{"solid":false}],["crate",8,6,1,1],
+      ["cart",10,7,1,1,{"solid":false}],["crate",11,6,1,1]
+    ]
+  }
+}

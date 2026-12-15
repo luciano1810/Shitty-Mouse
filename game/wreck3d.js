@@ -1,0 +1,451 @@
+/* 物损特效按材质合批。只在当前房间/交通层投放，楼层高度不参与二次换算。 */
+const WRECK3=(()=>{
+  'use strict';
+  const colors={
+    stone:[0xa39687,0x736e66,0x999389,0xcbbfa6],
+    glass:[0x7fcdd2,0xe0faf8,0xa9dfe3,0x6ea4b7],
+    metal:[0x48525a,0xabb8bf,0x747d87,0xdda854],
+    wood:[0x966340,0xd29f68,0x885b41,0xb18864],
+    green:[0x59914b,0x7fa24a,0x9f7744,0x486b37],
+    water:[0x70c4e6,0x97dcf6,0xcfefff,0x41acc7],
+    fire:[0xffbc42,0xff6b29,0xffdd92,0xe44516]
+  };
+  let opaque,bright,billows,haze,wheels,glass,time=0;
+  const chips=[],clouds=[],marks=[],ruins=new Map(),blasts=[];
+  // 城市镜头中可能同时看见上百个地块。废墟按街区缓存，每个街区只在又有
+  // 楼落地时上传增量；不会被普通碎屑的容量上限截掉，也不会挤掉近景。
+  const rubble=new Map();
+  const maxBlasts=8;
+  const mat=new THREE.Matrix4(),rot=new THREE.Quaternion(),pos=new THREE.Vector3();
+  const euler=new THREE.Euler(),size=new THREE.Vector3(),col=new THREE.Color();
+  const hash=n=>{const f=Math.sin(n*85.193+4.1)*47293.17;return f-Math.floor(f);};
+  function fireMaterial(){
+    // 将噪声固定在各个烟团的局部坐标上，滚动采样三次，火舌随烟团升起。
+    const data=new Uint8Array(128*128*4);
+    for(let i=0;i<data.length;i+=4)data[i]=255*hash(i);
+    const noise=new THREE.DataTexture(data,128,128);
+    noise.wrapS=noise.wrapT=THREE.RepeatWrapping;
+    noise.minFilter=noise.magFilter=THREE.LinearFilter;
+    noise.needsUpdate=true;
+    return new THREE.ShaderMaterial({
+      transparent:true,depthWrite:false,uniforms:{noiseMap:{value:noise}},
+      vertexShader:`
+        varying vec3 local,phase;
+        varying float facing;
+        void main(){
+          mat4 mv=modelViewMatrix*instanceMatrix;
+          vec4 p=mv*vec4(position,1.);
+          local=position;
+          phase=instanceColor; // 局部时间、随机偏移、烟团类型
+          facing=dot(normalize(-p.xyz),normalize(mat3(mv)*position));
+          gl_Position=projectionMatrix*p;
+        }`,
+      fragmentShader:`
+        uniform sampler2D noiseMap;
+        varying vec3 local,phase;
+        varying float facing;
+        void main(){
+          vec2 q=(local.xy+local.z*vec2(.74,-.42))*3.2;
+          q+=vec2(phase.y*97.,-phase.x*4.);
+          float n=.54*texture2D(noiseMap,q/128.).r
+                 +.30*texture2D(noiseMap,(q*2.7+phase.x)/128.).r
+                 +.16*texture2D(noiseMap,q*7.3/128.).r;
+          float a=smoothstep(.11,.91,facing+(n-.55)*1.35);
+          float hot=1.22-phase.x+1.3*(n-.5)-.24*local.y;
+          vec3 c=mix(vec3(.09,.085,.106),vec3(.38,.31,.29),n);
+          c=mix(c,vec3(.96,.19,.016),smoothstep(.08,.49,hot));
+          c=mix(c,vec3(1.,.64,.04),smoothstep(.46,.77,hot));
+          c=mix(c,vec3(1.,.99,.74),smoothstep(.73,1.13,hot));
+          if(phase.z>.5){
+            c=mix(vec3(.55,.46,.4),vec3(1.,.81,.46),n);
+            a*=.56*(1.-phase.x);
+          }else a*=.78-.5*smoothstep(.75,1.9,phase.x);
+          gl_FragColor=vec4(c,a);
+          #include <encodings_fragment>
+        }`
+    });
+  }
+  function build(scene){
+    if(opaque)return;
+    function batch(material,n,name,geometry=new THREE.BoxGeometry()){
+      const m=new THREE.InstancedMesh(geometry,material,n);
+      m.name='wreck:'+name;m.count=0;m.visible=false;m.frustumCulled=false;
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      scene.add(m);
+      return m;
+    }
+    opaque=batch(new THREE.MeshLambertMaterial(),1320,'solids');
+    opaque.receiveShadow=true;
+    bright=batch(new THREE.MeshBasicMaterial({toneMapped:false}),320,'sparks');
+    // 细薄的三棱玻璃切片。两面的高光随翻滚变化，与木屑、石块分批。
+    const shard=new THREE.BufferGeometry();
+    const v=[[-.62,-.08,-.36],[.55,-.06,-.26],[.09,-.07,.68],
+             [-.62,.08,-.36],[.55,.06,-.26],[.09,.07,.68]];
+    const faces=[0,1,2,3,5,4,0,3,1,1,3,4,1,4,2,2,4,5,2,5,0,0,5,3];
+    shard.setAttribute('position',new THREE.Float32BufferAttribute(faces.flatMap(i=>v[i]),3));
+    shard.computeVertexNormals();
+    const glazing=new THREE.MeshPhongMaterial({specular:0xf1fcff,shininess:34,transparent:true,opacity:.77,
+      emissive:0x16252d,depthWrite:false});
+    glass=batch(glazing,460,'shards',shard);
+    SURFACE3.apply(glazing,'glass',true);
+    glass.receiveShadow=true;
+    // 冲击波结束后可能还有建筑尘埃和慢燃烟柱，避免长期烟尘挤掉近处的新爆炸。
+    const vapor=fireMaterial(),cloudGeo=new THREE.IcosahedronGeometry(1,1);
+    billows=batch(vapor,maxBlasts*52,'fireballs',cloudGeo);
+    haze=batch(vapor,50*14,'plumes',cloudGeo);
+    haze.setColorAt(0,col);haze.renderOrder=4;
+    billows.setColorAt(0,col); // 预编译着色器时也需要 instanceColor 属性。
+    billows.renderOrder=5;
+    wheels=batch(new THREE.MeshLambertMaterial(),maxBlasts*4,'wheels',new THREE.CylinderGeometry(1,1,1,12));
+    SURFACE3.apply(wheels.material,'rubber',true);
+  }
+  function add(m,x,y,z,w,h,d,color,yaw=0,roll=0,pitch=0){
+    if(m.count>=m.instanceMatrix.count)return;
+    rot.setFromEuler(euler.set(pitch,yaw,roll,'YXZ'));
+    mat.compose(pos.set(x,y,z),rot,size.set(w,h,d));
+    m.setMatrixAt(m.count,mat);
+    col.set(color);
+    if(m.userData.rubble&&THREE.ColorManagement.legacyMode)col.convertSRGBToLinear();
+    m.setColorAt(m.count++,col);
+  }
+  const layer=()=>G.inBuilding ? G.inBuilding.id+':'+G.inBuilding.level :
+    G.floor ? 'attic' : BAYRAIL.active()?'metro':'street';
+  // 车厢内碎片相对车身运动。车开走时不会在轨道上空留下一排浮着的螺栓。
+  const ride=new THREE.Vector3(),inv=new THREE.Quaternion();
+  function relative(p){
+    if(!p.car)return p;
+    const {x,y,z}=ride.set(p.x,p.y,p.z).sub(p.car.position).applyQuaternion(inv.copy(p.car.quaternion).invert());
+    return {...p,x,y,z,base:y-(p.y-p.base)};
+  }
+  function scatter(p,kind='stone',n=12,strength=1){
+    if(!p.car)window.TideDynamics?.emit(kind,p,n,strength);
+    p=relative(p);
+    n=Math.max(1,Math.round(n*(.48+.52*DAY3.preset.detail)));
+    const palette=colors[kind]||colors.stone;
+    const scope=p.scope??layer();
+    for(let i=0;i<n;i++){
+      const k=i+time*6,a=k*2.399,v=(.52+hash(k)*2.86)*strength;
+      const spark=kind==='fire'||(kind==='metal'&&i%4===1);
+      const s=(.041+hash(k+23)*.106)*Math.sqrt(strength);
+      chips.push({scope,car:p.car,x:p.x,y:p.y,z:p.z,base:p.base??0,a,
+        vx:v*Math.cos(a)+(p.dx||0)*.67,vz:v*Math.sin(a)+(p.dz||0)*.67,
+        vy:(1.14+hash(k+7)*3.58)*strength,s,age:0,bounces:0,spark,
+        color:spark?colors.fire[i%4]:palette[i%4],glass:kind==='glass',shard:kind==='glass'||kind==='wood',
+        life:(spark?.34:kind==='water'?.74:2.2)+hash(k+8)*.41});
+    }
+    if(chips.length>460)chips.splice(0,chips.length-460);
+  }
+  function plume(p,kind='dust',duration=1.1,scale=1){
+    clouds.push({...p,kind,duration,scale,age:0,scope:p.scope??layer()});
+    if(clouds.length>50)clouds.shift();
+  }
+  // 只读爆心与时间。连爆不额外消耗玩法随机数，也不重新触发伤害。
+  const phase=new THREE.Color();
+  function carBlast(p,power=4.3,vehicle=true){
+    const base=p.base??p.y,seed=p.x*7+p.z*13+time,scope=p.scope??'street';
+    const origin={...p,scope,base,y:Math.max(base+.43,p.y)};
+    window.TideDynamics?.emit('blast',origin,24,power);
+    if(vehicle)window.TideDynamics?.emit('wreck_car',origin,12,power*.79);
+    if(scope===layer())FINISH3.shimmer(p.x,base+1.32,p.z,1.3);
+    blasts.push({x:p.x,z:p.z,base,seed,scope,age:0,scale:.73+power*.135});
+    if(blasts.length>maxBlasts)blasts.shift();
+    if(!vehicle)return;
+    for(let i=0;i<2;i++){
+      const a=seed+i*3.53,v=2.4+hash(seed+i)*1.65;
+      chips.push({scope,wheel:true,x:p.x,y:base+.65,z:p.z,base,a,
+        vx:v*Math.cos(a),vz:v*Math.sin(a),vy:6.8+i*1.95,s:.25,age:0,bounces:0,life:2.85});
+    }
+  }
+  function aircraftBlast(lip,hull,bridge,skidding=false){
+    const [center,nose,tail,left,right]=hull,scale=7.25;
+    window.TideDynamics?.emit('blast',{...lip,shockRadius:24},32,scale);
+    window.TideDynamics?.emit('wreck_aircraft',lip,18,4);
+    window.TideDynamics?.emit('wreck_aircraft',center,12,3.3);
+    FINISH3.shimmer(lip.x,lip.y,lip.z,4.5);
+    // Stagger the fireballs across the wreck without repeating the impulse.
+    function wave(p,size,delay){
+      blasts.push({...p,scale:size,seed:p.x*7+p.z*13+time,age:-delay});
+      if(blasts.length>maxBlasts)blasts.shift();
+    }
+    wave(center,scale,0);
+    wave(nose,4.05,.14);
+    wave(tail,4.69,.26);
+    wave(left,2.73,.42);
+    wave(right,3.06,.59);
+    // On impact the broken pieces keep their launch height. Fuel left
+    // behind by the moving airframe burns on the pavement, then cools.
+    function residue(p,duration,size){
+      plume({...p,y:p.base+.05},'wreck',skidding?2.45:duration,skidding?size*.65:size);
+    }
+    scatter(lip,'fire',36,2.6);
+    residue(lip,5.6,3.6);
+    for(const [i,p] of hull.entries()){
+      const s=[5.8,3.6,4.6,3.2,3.2][i];
+      scatter(p,'metal',10,2.3);
+      residue(p,3+s,s);
+      scar(p,'metal');
+    }
+    for(const [i,p] of bridge.entries()){
+      if(i===0 || i===2)wave(p,i===0?3.6:2.45,.34+i*.13);
+      scatter(p,'glass',14,1.82);
+      scatter(p,'metal',8,1.69);
+      plume(p,'dust',2.6,2.1);
+      scar(p,'metal');
+    }
+  }
+  function drawBlast(p){
+    const {x,z,base,age:t,seed,scale=1}=p;
+    // 贴地冲击波外沿卷起一圈尘土，先于火球消散。
+    if(t<.64){
+      const u=t/.64,r=scale*(.48+3.65*(1-(1-u)**3));
+      for(let i=0;i<22;i++){
+        const a=seed+i*Math.PI/11,s=scale*(.23+.22*hash(seed+i))*Math.sin(Math.PI*u);
+        add(billows,x+r*Math.sin(a),base+.09+s*.34,z+r*Math.cos(a),
+          s*1.95,s*.84,s*1.3,phase.setRGB(u,hash(a),1),a);
+      }
+    }
+    // 两波错峰的火团。外圈横向炸开，内圈向上翻卷，逐渐冷却成烟。
+    const n=[10,16,24,30][DAY3.fx];
+    for(let i=0;i<n;i++){
+      const k=seed+i,h=hash(k),high=i>=n*.56,age=t-h*.105-(high?.145:0);
+      const life=(high?2.2:1.18)+.64*hash(k+31);
+      if(age<=0 || age>=life)continue;
+      const u=age/life,expand=1-Math.exp(-age*(high?5:10)),a=k*2.4+.48*u;
+      const r=scale*(high?.24+h*1.14:.95+h*1.43)*expand;
+      const y=base+scale*(.58+expand*(high?1.18+h*1.2:.12+h*.72)+age*(high?1.06:.54));
+      const s=scale*(.67+.63*hash(k+71))*Math.min(1,age*5.7)*(1-u**2)*Math.min(1,(1-u)*3);
+      phase.setRGB(age*(high?1.18:1.66)+h*.26,h,0);
+      add(billows,x+r*Math.sin(a)+u*u*.75,y,z+r*Math.cos(a),
+        s,s*(high?1.28:.94),s,phase,a,age*.75);
+    }
+    // 弧线火尾。沿同一条抛物线回溯，在路面高度截断。
+    const reach=Math.sqrt(scale);
+    if(t<1.38)for(let i=0;i<Math.min(16,Math.ceil(n*.66));i++){
+      const a=seed+i*2.4,v=3.4+hash(a)*5.2,vy=3.2+hash(a+9)*7.7;
+      for(let j=0;j<6;j++){
+        const u=t-j*.027;
+        if(u<=0)break;
+        const y=.67+vy*u-8.5*u*u;
+        if(y<0)continue;
+        const r=reach*v*u,s=reach*(.088-.011*j)*(1-u/1.38);
+        add(bright,x+r*Math.sin(a),base+reach*y,z+r*Math.cos(a),s,s,reach*(.035+v*.033),
+          j===0?0xfffbd3:j<3?0xffbe37:0xff5515,a,0,-Math.atan2(vy-17*u,v));
+      }
+    }
+  }
+  function scar(p,kind){
+    p=relative(p);
+    const debris=[];
+    for(let i=0;i<6;i++){
+      const a=i*2.4+p.x,rad=.08+hash(i+p.z)*.49,s=.068+hash(i+p.x)*.125;
+      debris.push([p.x+Math.cos(a)*rad,(p.base||0)+.035,p.z+Math.sin(a)*rad,
+        s,.034,s*.72,(colors[kind]||colors.stone)[i%4],a,.1]);
+    }
+    marks.push({...p,scope:p.scope??layer(),debris});
+    if(marks.length>160)marks.shift();
+  }
+  function remains(b,x,z,offset){
+    const w=b.w,d=b.d,yaw=b.airport?-TIDE_SITE.terminal.yaw:0;
+    const high=b.height||b.floorCount*3.2||8;
+    const seed=x*7.83+z*19.28;
+    const rand=i=>hash(seed+i*3.472);
+    const height=Math.min(11.8,1.1+high*(.11+.105*rand(2)));
+    const parts=[];
+    function put(dx,y,dz,a,h,c,tone,turn=0,roll=0,pitch=0){
+      const [u,v]=offset(dx,dz);
+      parts.push([u,y,v,a,h,c,tone,yaw+turn,roll,pitch]);
+    }
+    put(0,.022,0,w*.975,.071,d*.98,0x29272a);
+    const tint=high>26?0x64636a:b.district==='oldtown'?0x885740:0x756962;
+    // Uneven stacks of floor plates, torn corner walls and exposed piers.
+    for(let i=0;i<4;i++){
+      const sx=i&1?-1:1,sz=i&2?-1:1;
+      const h=height*(.31+.65*rand(i+5));
+      const u=w*sx*(.17+.085*rand(i)),v=d*sz*(.17+.085*rand(i+11));
+      put(u,h*.32,v,w*.42,h*.68,d*.43,i%2?0x474143:0x554d48,rand(i+21)*.31);
+      put(u,h*.65,v,w*(.32+.2*rand(i+31)),.29+high*.003,d*.46,
+        i%3===0?tint:0x87817b,(rand(i+13)-.5)*.59,(rand(i+42)-.5)*.72,(rand(i+8)-.5)*.46);
+      if(rand(i+19)>.32){
+        const a=h*(1.3+rand(i+84)),s=.32+rand(i+91)*.61;
+        put(w*sx*.425,a*.46,v,s,a,d*(.15+.19*rand(i+111)),tint,0,.19*sx,.13*sz);
+        put(u,a*.39,d*sz*.415,s*.74,a*.83,s*.74,0x48454a,0,-.13*sx,.09*sz);
+      }
+    }
+    // A broken bay of the original frame above the pile distinguishes the
+    // footprint of a tall building from the chipped slabs of a small shop.
+    if(high>19){
+      const side=rand(240)>.5?1:-1,axis=rand(241)>.5?1:-1;
+      const u=w*side*.27,v=d*axis*.37,length=w*(.26+rand(242)*.12);
+      const top=height*(1.12+rand(243)*.57),pitch=axis*.11;
+      for(const s of [-1,1]){
+        put(u+s*length*.42,top*.49,v,.46,top,.52,0x514b48,0,0,pitch);
+        put(u+s*length*.42,top*.99,v+pitch*top*.48,.13,1.+rand(245+s)*1.3,.13,0x28262b,0,s*.15,pitch);
+      }
+      put(u,top*.88,v+pitch*top*.39,length,.53,1.93,tint,0,side*.07,pitch);
+    }
+    for(let i=0;i<12;i++){
+      const u=rand(i+73)-.5,v=rand(132+i)-.5;
+      const s=Math.min(3.9,(.78+1.81*rand(i+151))*Math.min(w,d)*.12);
+      const h=s*(.32+.77*rand(i+190));
+      put(u*w*1.09,.34*h,v*d*1.09,s,h,s*.67,[0x302e32,tint,0x5f6265,0x938a79][i%4],
+        i*.86,.45*rand(i+9),.36*rand(i+48));
+    }
+    const cx=Math.floor(x/72),cz=Math.floor(z/72),key=cx+':'+cz;
+    let cell=rubble.get(key);
+    if(!cell){
+      cell={x:(cx+.5)*72,z:(cz+.5)*72,parts:[],mesh:null};
+      rubble.set(key,cell);
+    }
+    cell.parts.push(...parts);
+  }
+  function drawRemains(view){
+    const cam=R3.camera,eye=cam?.position;
+    const range=(cam?.far||460)*1.4+64;
+    for(const cell of rubble.values()){
+      let m=cell.mesh;
+      if(!view||!eye||Math.hypot(cell.x-eye.x,cell.z-eye.z)>range){
+        if(m)m.visible=false;
+        continue;
+      }
+      if(!m||cell.parts.length>m.instanceMatrix.count){
+        if(m){m.removeFromParent();m.dispose();}
+        m=cell.mesh=new THREE.InstancedMesh(opaque.geometry,opaque.material,Math.max(256,cell.parts.length*2));
+        m.name='wreck:street';m.userData.rubble=true;m.receiveShadow=true;m.frustumCulled=false;m.count=0;
+        opaque.parent.add(m);
+      }
+      m.visible=true;
+      if(m.count<cell.parts.length){
+        for(let j=m.count;j<cell.parts.length;j++)add(m,...cell.parts[j]);
+        m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true;
+      }
+    }
+  }
+  function collapse(b,wave=false){
+    if(!wave)window.TideDynamics?.collapse(b);
+    const x=b.airport?b.cx:(b.x0+b.x1+1)/2,z=b.airport?b.cy:(b.y0+b.y1+1)/2;
+    const offset=(dx,dz)=>b.airport?TIDE_SITE.world(b.w/2+dx,b.d/2+dz):[x+dx,z+dz];
+    if(wave){remains(b,x,z,offset);return;}
+    const parts=[],n=Math.min(148,Math.ceil(b.w*b.d*1.1));
+    for(let i=0;i<n;i++){
+      const u=hash(x+i)-.5,v=hash(z+i+51)-.5;
+      const w=Math.min(.37+hash(i)*.94,b.w*.3);
+      const h=.07+hash(i+5)*.18;
+      const [rx,rz]=offset(u*(b.w-w),v*(b.d-w));
+      parts.push([rx,h*.36+.019,rz,w,h,w*.66,
+        i%6===0?0x43545d:colors.stone[i%4],i*.86,(hash(i+6)-.5)*.21]);
+    }
+    ruins.set(b.id,{x,z,parts});
+    // 外立面从原楼层高度逐批坠下，落地后衰减。控制一次垮塌的碎片数量。
+    const nPanels=Math.min(76,Math.floor(2*(b.w+b.d)*1.4));
+    for(let i=0;i<nPanels;i++){
+      const side=i%4,k=hash(x+z+i*.56),glass=i%3===0;
+      const nx=side===0?1:side===2?-1:0,nz=side===1?1:side===3?-1:0;
+      const h=1.1+hash(z+.5*i)*Math.min(12,b.height*.84);
+      const [rx,rz]=offset((nx||k-.5)*b.w*(nx?.435:.92),(nz||k-.5)*b.d*(nz?.435:.92));
+      chips.push({scope:'street',x:rx,z:rz,base:0,y:h,a:i*.7,age:0,
+        vx:nx*(.64+.96*k),vz:nz*(.55+.91*k),vy:hash(i+9)*1.03,
+        s:.25+hash(i)*.44,glass,shard:glass,spark:false,bounces:0,life:2.35+.75*k,
+        color:colors[glass?'glass':'stone'][i%4]});
+    }
+    for(let k=0;k<9;k++){
+      const p={x:x+b.w*(hash(k)-.5)*.94,z:z+b.d*(hash(k+37)-.5)*.94,
+        y:.28,scope:'street',base:0};
+      plume(p,'dust',2.33,2.55);scatter(p,'stone',12,1.51);
+    }
+  }
+  function update(dt){
+    if(!opaque)return;
+    if(rubble.size)drawRemains(TIDE_DISTRICT.show());
+    if(!chips.length&&!clouds.length&&!ruins.size&&!marks.length&&!blasts.length){
+      opaque.visible=bright.visible=billows.visible=haze.visible=wheels.visible=glass.visible=false;return;
+    }
+    const view=typeof TIDE_DISTRICT==='undefined'?null:TIDE_DISTRICT.show();
+    const scope=layer(),px=view?.x??rat.x/40,pz=view?.z??rat.y/40;
+    const range=view?128:52;
+    const near=p=>Math.abs(px-p.x)<range && Math.abs(pz-p.z)<range;
+    time+=dt;
+    opaque.count=bright.count=billows.count=haze.count=wheels.count=glass.count=0;
+    for(let i=blasts.length-1;i>=0;i--){
+      const p=blasts[i];
+      p.age+=dt;
+      if(p.age>=3.1)blasts.splice(i,1);
+      else if(p.age>=0 && p.scope===scope && near(p))drawBlast(p);
+    }
+    for(let i=chips.length-1;i>=0;i--){
+      const c=chips[i];
+      c.age+=dt;
+      if(c.age>c.life){chips.splice(i,1);continue;}
+      c.vy-=12.7*dt;c.x+=c.vx*dt;c.z+=c.vz*dt;c.y+=c.vy*dt;
+      const ground=c.base+(c.wheel?c.s:.029);
+      if(c.y<ground && c.vy<0){
+        c.y=ground;c.vy=c.bounces++<2?-c.vy*.36:0;
+        c.vx*=.56;c.vz*=.56;
+      }
+      if(c.scope!==scope || !near(c.car?.position||c))continue;
+      if(c.car){
+        c.x=Math.max(-3.33,Math.min(3.33,c.x));
+        c.z=Math.max(-.925,Math.min(.925,c.z));
+        ride.set(c.x,c.y,c.z).applyQuaternion(c.car.quaternion).add(c.car.position);
+      }else ride.set(c.x,c.y,c.z);
+      const s=c.s*Math.min(1,(c.life-c.age)*5),a=c.a+Math.min(.86,c.age)*6;
+      if(c.wheel){
+        const tilt=Math.PI/2+(c.bounces?0:.64*Math.sin(c.age*11));
+        add(wheels,c.x,c.y,c.z,s,s*.71,s,0x191a20,a,tilt);
+        add(wheels,c.x,c.y,c.z,s*.58,s*.75,s*.58,0xb0aea4,a,tilt);
+        continue;
+      }
+      add(c.spark?bright:c.glass?glass:opaque,ride.x,ride.y,ride.z,s*(c.shard?1.9:1.28),s*(c.shard||c.spark?.18:.6),
+        s*(c.spark?.28:.71),c.color,a,c.bounces>1?.08:a*1.4);
+    }
+    for(let i=clouds.length-1;i>=0;i--){
+      const p=clouds[i];
+      p.age+=dt;
+      if(p.age>=p.duration){clouds.splice(i,1);continue;}
+      if(p.scope!==scope||!near(p))continue;
+      const wreck=p.kind==='wreck',fire=wreck||p.kind==='fire',water=p.kind==='water',s=p.scale;
+      const t=p.age/p.duration,wind=G.weather?.wind;
+      const dx=scope==='street'?.098*(wind?.x||0):.06,dz=scope==='street'?.098*(wind?.y||0):0;
+      const count=[5,7,11,14][DAY3.fx];
+      for(let j=0;j<count;j++){
+        const a=j*2.4+hash(p.x+p.z)*6.28;
+        const f=(p.age*(water?2.05:wreck?.54:fire?.82:.58)+j/count)%1;
+        if(water){
+          const d=(.025+f*f*.52)*s,w=.068*s*Math.min(1,(p.duration-p.age)*2.2);
+          add(bright,p.x+d*Math.sin(a),p.y+4*f*(1-f)*1.34*s,p.z+d*Math.cos(a),w,w*1.89,w,colors.water[j%4],a,f);
+          continue;
+        }
+        // 尘埃从破口向外卷；残骸先有短火舌，冷却后只留下随风飘散的烟。
+        const u=fire?f:Math.min(1,t*(.8+hash(j)*.65));
+        const d=(fire?.22+.23*u:.12+1.1*u)*s;
+        const w=(fire?.24+.39*u:.21+.42*u)*s*Math.min(1,(1-t)*3.4)*(fire?Math.sin(Math.PI*f)**.56:1);
+        const y=p.y+(fire?u*(wreck?2.92:1.83):u*.79)*s;
+        const h=fire?u*2.26+(wreck?Math.max(0,t-.24)*7:t*.65):t;
+        add(haze,p.x+d*Math.sin(a)+dx*u*u,y,p.z+d*Math.cos(a)+dz*u*u,w,w*(fire?1.55:.8),w,
+          phase.setRGB(h,hash(a),fire?0:1),a,.32*u);
+      }
+    }
+    for(const m of marks)if(m.scope===scope && near(m.car?.position||m)){
+      if(!m.car)for(const part of m.debris)add(opaque,...part);
+      else for(const [x,y,z,w,h,d,c,a,r] of m.debris){
+        ride.set(Math.max(-3.33,Math.min(3.33,x)),y,Math.max(-.925,Math.min(.925,z)))
+          .applyQuaternion(m.car.quaternion).add(m.car.position);
+        add(opaque,ride.x,ride.y,ride.z,w,h,d,c,a+m.car.rotation.y,r);
+      }
+    }
+    if(scope==='street')for(const b of ruins.values())if(near(b))for(const part of b.parts)add(opaque,...part);
+    for(const m of [opaque,bright,billows,haze,wheels,glass]){
+      m.visible=m.count>0;
+      if(m.visible){
+        m.instanceMatrix.needsUpdate=true;
+        m.instanceColor.needsUpdate=true;
+      }
+    }
+  }
+  function reset(){
+    for(const {mesh} of rubble.values())if(mesh){mesh.removeFromParent();mesh.dispose();}
+    rubble.clear();
+    chips.length=clouds.length=marks.length=blasts.length=0;ruins.clear();time=0;
+    if(opaque)for(const m of [opaque,bright,billows,haze,wheels,glass]){m.count=0;m.visible=false;}
+  }
+  return {build,scatter,plume,carBlast,aircraftBlast,scar,collapse,update,reset,layer};
+})();
