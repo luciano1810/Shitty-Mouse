@@ -18,6 +18,35 @@ var max_temporal_scale = 1.
 var min_scale = .45
 var max_scale = 1.
 var has_ray_pipeline = false
+var dlss_mode = -1
+var rr_denoiser = -1
+
+# Saved rtx values are independent of the fallback AA selection.
+func rtx_limit() -> int:
+	return 2 if rr_denoiser >= 0 else 1 if dlss_mode >= 0 else 0
+
+func streamline_supports(api: Object, feature: String) -> bool:
+	return ClassDB.class_has_integer_constant("Streamline",feature) and api.call(
+		"get_capability",ClassDB.class_get_integer_constant("Streamline",feature))
+
+func detect_rtx() -> void:
+	if not Engine.has_singleton("Streamline"):
+		return
+	var api = Engine.get_singleton("Streamline")
+	if not api.has_method("get_capability") or not streamline_supports(api,"STREAMLINE_CAPABILITY_DLSS"):
+		return
+	if not ClassDB.class_has_integer_constant("Viewport","SCALING_3D_MODE_DLSS"):
+		return
+	dlss_mode = ClassDB.class_get_integer_constant("Viewport","SCALING_3D_MODE_DLSS")
+	if not has_ray_pipeline or RenderingServer.get_current_rendering_driver_name() != "vulkan":
+		return
+	if not streamline_supports(api,"STREAMLINE_CAPABILITY_DLSS_RR"):
+		return
+	if not ("pathtracing_enabled" in env and "pathtracing_denoiser" in env and "use_pathtracing" in get_viewport()):
+		return
+	if ClassDB.class_has_integer_constant("RenderingServer","PT_DENOISER_DLSS_RAY_RECONSTRUCTION"):
+		rr_denoiser = ClassDB.class_get_integer_constant("RenderingServer","PT_DENOISER_DLSS_RAY_RECONSTRUCTION")
+
 
 var running = 0.0
 var still = false
@@ -41,11 +70,10 @@ func _ready() -> void:
 			min_temporal_scale = maxf(.5, device.limit_get(RenderingDevice.LIMIT_METALFX_TEMPORAL_SCALER_MIN_SCALE) / 1000000.)
 			max_temporal_scale = minf(1., device.limit_get(RenderingDevice.LIMIT_METALFX_TEMPORAL_SCALER_MAX_SCALE) / 1000000.)
 			metal_temporal = max_temporal_scale >= min_temporal_scale
-		# Older 4.x builds lack the Vulkan ray pipeline query. Capability is
-		# diagnostic only, the release renderer does not dispatch ray shaders.
 		if ClassDB.class_has_integer_constant("RenderingDevice","SUPPORTS_RAYTRACING_PIPELINE"):
 			has_ray_pipeline = device.has_feature(ClassDB.class_get_integer_constant("RenderingDevice","SUPPORTS_RAYTRACING_PIPELINE"))
-		print("[Tide] ",device.get_device_name()," MetalFX temporal=",metal_temporal," Vulkan RT pipeline=",has_ray_pipeline)
+		detect_rtx()
+		print("[Tide] ",device.get_device_name()," MetalFX temporal=",metal_temporal," Vulkan RT pipeline=",has_ray_pipeline," DLSS=",dlss_mode>=0," PT+RR=",rr_denoiser>=0)
 	var world_env = WorldEnvironment.new()
 	world_env.environment = env
 	add_child(world_env)
@@ -125,9 +153,14 @@ func set_quality(level: int, scale: float) -> void:
 	scale *= graphics.get("scale",100)*.01
 	if last_quality != level:
 		last_quality = level
-		env.ssao_enabled = forward_plus and graphics.get("ssao",level >= 2)
-		env.ssil_enabled = forward_plus and graphics.get("ssil",level >= 3)
-		env.ssr_enabled = forward_plus and graphics.get("ssr",level >= 2)
+		var rtx = clampi(graphics.get("rtx",0),0,rtx_limit())
+		var traced = rtx == 2
+		if rr_denoiser >= 0 and not traced:
+			env.set("pathtracing_enabled",false)
+			viewport.set("use_pathtracing",false)
+		env.ssao_enabled = forward_plus and not traced and graphics.get("ssao",level >= 2)
+		env.ssil_enabled = forward_plus and not traced and graphics.get("ssil",level >= 3)
+		env.ssr_enabled = forward_plus and not traced and graphics.get("ssr",level >= 2)
 		env.ssr_max_steps = [12,20,32,56][graphics.get("ssr_quality",level)]
 		ink_edges.visible = forward_plus and graphics.get("outline",true)
 		env.adjustment_enabled = true
@@ -143,6 +176,8 @@ func set_quality(level: int, scale: float) -> void:
 			RenderingServer.environment_set_ssao_quality(grades[occlusion],occlusion<2,.5,2,32.,48.)
 		var shadow = int(graphics.get("shadow",level))
 		var aa = int(graphics.get("aa",preferred_aa() if level >= 2 else level))
+		if rtx > 0:
+			aa = 5
 		if aa == 4 and not metal_temporal:
 			aa = preferred_aa()
 		if aa >= 3 and not forward_plus:
@@ -156,12 +191,19 @@ func set_quality(level: int, scale: float) -> void:
 			viewport.msaa_3d = Viewport.MSAA_DISABLED
 		if aa != 1:
 			viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
-		viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_METALFX_TEMPORAL if aa == 4 else Viewport.SCALING_3D_MODE_FSR2 if aa == 3 else Viewport.SCALING_3D_MODE_BILINEAR
+		if rtx > 0:
+			viewport.set("scaling_3d_mode",dlss_mode)
+			if traced:
+				env.set("pathtracing_denoiser",rr_denoiser)
+				viewport.set("use_pathtracing",true)
+				env.set("pathtracing_enabled",true)
+		else:
+			viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_METALFX_TEMPORAL if aa == 4 else Viewport.SCALING_3D_MODE_FSR2 if aa == 3 else Viewport.SCALING_3D_MODE_BILINEAR
 		if aa == 2:
 			viewport.msaa_3d = Viewport.MSAA_4X
 		elif aa == 1:
 			viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
-		min_scale = min_temporal_scale if aa == 4 else .5 if aa == 3 else .45
+		min_scale = min_temporal_scale if aa == 4 else .5 if aa >= 3 else .45
 		max_scale = max_temporal_scale if aa == 4 else 1.
 		viewport.fsr_sharpness = 1.-graphics.get("sharpness",.54)
 		previous_scale = -1.0

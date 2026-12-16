@@ -13,6 +13,13 @@ var inspect_mode = false
 var portrait_mode = false
 var verify_mode = false
 var release_check = false
+var rt_waiting = false
+var rt_active = false
+var rt_ready_frames = 0
+var rt_started = 0
+var rt_notice_until = 0
+var rt_instances = -1
+var rt_pending = -1
 var benchmark = false
 var no_pointer = false
 var editor_session = false
@@ -69,6 +76,15 @@ func _ready() -> void:
 		splash.finished.connect(_open_title)
 	stage = Stage.new()
 	add_child(stage)
+	if stage.rtx_limit()==2:
+		rt_instances = ClassDB.class_get_integer_constant("Viewport","RENDER_INFO_RT_TLAS_INSTANCES")
+		rt_pending = ClassDB.class_get_integer_constant("Viewport","RENDER_INFO_RT_PENDING_SURFACES")
+	if release_check and args.has("--check-rtx"):
+		if stage.rtx_limit() < 2:
+			push_error("DLSS + path tracing unavailable")
+			get_tree().quit(1)
+			return
+		stage.graphics={"rtx":2,"scale":67}
 	get_viewport().size_changed.connect(_resized)
 	_resized()
 	await get_tree().process_frame
@@ -196,8 +212,46 @@ func enqueue(event: Array) -> void:
 	else:
 		commands.append(event)
 
+func _rt_stat(stat: int) -> int:
+	return get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,stat)
+
+# Render the submitted world without advancing the simulation while hit groups
+# are missing. Allow six complete frames for ray reconstruction to settle.
+func _rt_loading() -> bool:
+	if not rt_active:
+		return false
+	var count = _rt_stat(rt_instances)
+	if not rt_waiting and count>0:
+		return false
+	if not rt_waiting:
+		_begin_rt_load()
+	var pending = _rt_stat(rt_pending)
+	rt_ready_frames = rt_ready_frames+1 if count>0 and pending==0 else 0
+	if rt_ready_frames<6:
+		if Time.get_ticks_msec()-rt_started<15000 or rt_ready_frames>0:
+			return true
+		push_warning("Path tracing stalled (%d instances, %d pending). Using DLSS."%[count,pending])
+		stage.graphics.rtx=1
+		stage.last_quality=-1
+		interface.video.rtx=1
+		rt_active=false
+		rt_notice_until=Time.get_ticks_msec()+5000
+	else:
+		print("[Tide] RTX ready: ",count," instances, ",Time.get_ticks_msec()-rt_started," ms")
+	rt_waiting=false
+	interface.queue_redraw()
+	return false
+
+func _begin_rt_load() -> void:
+	rt_started=Time.get_ticks_msec()
+	rt_ready_frames=0
+	rt_waiting=true
+	interface.queue_redraw()
+
 func _process(dt: float) -> void:
 	if loading or halted or runtime == null:
+		return
+	if _rt_loading():
 		return
 	if interface:
 		interface.flush_input()
@@ -267,6 +321,10 @@ func _process(dt: float) -> void:
 	timer = Time.get_ticks_usec()
 	if interface:
 		interface.present(info)
+		var tracing = rt_instances>=0 and info.mode=="play" and stage.env.get("pathtracing_enabled")
+		if tracing and not rt_active:
+			_begin_rt_load()
+		rt_active=tracing
 	ui_ms = (Time.get_ticks_usec()-timer)*.001
 	if not no_pointer:
 		var capture = info.mode == "play" and info.locked and not info.city.map and not info.city.picker
@@ -305,6 +363,11 @@ func _process(dt: float) -> void:
 	if release_check and script_frame == 18:
 		var p = info.get("hud",{}).get("player",[])
 		var ok = info.mode=="play" and p.size()>=2 and p[0]>1000 and p[1]>375 and reported_warnings.is_empty() and interface!=null and physics_world!=null
+		if OS.get_cmdline_user_args().has("--check-rtx"):
+			var count = _rt_stat(rt_instances)
+			var pending = _rt_stat(rt_pending)
+			print("[Tide] RTX TLAS instances: ",count," pending: ",pending)
+			ok = ok and rt_active and pending==0 and count>0 and int(get_viewport().scaling_3d_mode)==stage.dlss_mode
 		print("[Tide] Release ", "PASS" if ok else "FAIL", "  ", p, "  ", reported_warnings)
 		get_tree().quit(0 if ok else 1)
 

@@ -17,7 +17,24 @@ TARGETS = {"windows": ("Windows", "tide.dll", "ShittyMouse.exe"),
            "linux": ("Linux", "libtide.so", "ShittyMouse.x86_64")}
 
 
+def streamline_files(args):
+    if not args.streamline:
+        return []
+    if args.target != "windows" or not args.template or not args.template.is_file():
+        raise SystemExit("--streamline requires --target windows and a Windows RTX --template")
+    dlls = {p.name.lower(): p for p in args.streamline.iterdir()
+            if p.is_file() and p.name.lower().startswith(("sl.", "nvngx_"))
+            and p.suffix.lower() == ".dll"}
+    required = {"sl.interposer.dll", "sl.common.dll", "sl.dlss.dll", "sl.dlss_d.dll",
+                "nvngx_dlss.dll", "nvngx_dlssd.dll"}
+    missing = required.difference(dlls)
+    if missing:
+        raise SystemExit("Missing Streamline DLLs: " + ", ".join(sorted(missing)))
+    return list(dlls.values())
+
+
 def export(args):
+    dlls = streamline_files(args)
     name, lib, exe = TARGETS[args.target]
     cache = args.cache.expanduser().resolve()
     engine = cache / fetch_desktop.TARGETS[args.target][0] / 'engine'
@@ -36,7 +53,8 @@ def export(args):
     with tempfile.TemporaryDirectory(dir=desktop) as tmp:
         project = Path(tmp) / "project"
         project.mkdir()
-        dest = Path(tmp) / ("ShittyMouse-" + name + "-x86_64")
+        edition = name + ("-RTX" if dlls else "")
+        dest = Path(tmp) / ("ShittyMouse-" + edition + "-x86_64")
         dest.mkdir()
         for directory in ("runtime", "game", "ui", "shaders", "bin"):
             shutil.copytree(ROOT / directory, project / directory,
@@ -64,6 +82,8 @@ def export(args):
             shutil.copy2(project / 'bin' / lib, dest)
         if (dest / lib).read_bytes() != (project / 'bin' / lib).read_bytes():
             raise SystemExit("Unexpected extension " + lib)
+        for dll in dlls:
+            shutil.copy2(dll, dest)
         install_engine(engine, dest)
         shutil.copy2(ROOT / "THIRD_PARTY_NOTICES.md", dest)
         if name == 'Linux':
@@ -92,6 +112,7 @@ if __name__ == "__main__":
     parser.add_argument("--cache", type=Path, default=fetch_desktop.CACHE)
     parser.add_argument("--template", type=Path, help="Godot 4.8 release template binary")
     parser.add_argument("--godot", default=os.getenv("GODOT", "godot"))
+    parser.add_argument("--streamline", type=Path, help="Streamline release bin/x64 for Windows RTX builds")
     parser.add_argument("--prepared", action="store_true", help="Use previously prepared offline engine")
     parser.add_argument("--editor", action="store_true", help="Prepare engine directory for local editor runs only")
     export(parser.parse_args())
