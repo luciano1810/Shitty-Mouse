@@ -308,13 +308,16 @@
       civilian.x=car.x;civilian.y=car.y;civilian.state='walk';
     }
     Response3.crash(car);
+    const fire=TideFire.light({x:car.x/TILE,z:car.y/TILE,base:0,scope:'street'},25,false,0,true);
+    const upper=TideFire.light({x:car.x/TILE,z:car.y/TILE,base:6,scope:'street'},25,false,0,true);
     const blocked=[];Response3.blocks(blocked);
     check(blocked.length>0,'traffic closure');
     const loss=G.pursuit.loss;
     G.t+=2;Response3.update(.016);
     if(civilian)check(Response3.stats().evacuated>0,'evacuation');
     G.t+=6;Response3.update(.016);
-    G.t+=7;Response3.update(.016);check(car.towed,'wreck removal');
+    check(fire?.life===0&&upper?.life>0,'hose douses only crash level');
+    G.t+=7;Response3.update(.016);check(!car.towed&&!car.tow,'delayed collection');
     move(o.x,o.z);
     G.t+=13;Response3.update(.016);
     check(o.broken,'defer repair while occupied');
@@ -322,6 +325,68 @@
     move(o.x+5,o.z+3);G.t+=2;Response3.update(.016);
     check(!o.broken&&Response3.stats().fixed>0,'geometry restored',Response3.stats());
     check(loss===G.pursuit.loss,'no duplicate payment for repairs');
+    G.t+=5;Response3.update(.016);
+    check(!car.towed&&car.tow?.lift>0&&Math.hypot(car.tow.x,car.tow.z)>5,'wreck travels with truck');
+    G.t+=5;Response3.update(.016);check(car.towed,'wreck removal');
+  }
+  function roadDamage(){
+    const grid=MAP[0].grid;
+    let p;
+    for(let z=1;z<94&&!p;z++)for(let x=1;x<99;x++)if(grid[z][x]==='='){p={x:x+.5,z:z+.5};break;}
+    check(!!p,'old street found');
+    if(!p)return;
+    CITYGAME.goto(p.x,p.z);
+    const car={x:(p.x-1.52)*TILE,y:p.z*TILE,exploded:true,vx:0,vy:20};
+    const trap={x:p.x*TILE,y:p.z*TILE,type:'normal',r:24,grip:2,floor:0,fromRat:true,fresh:1};
+    const upper={...trap,deckY:6},before=G.npcSlips||0;
+    Response3.crash(car);
+    const step=()=>{G.t+=1/60;Response3.update(1/60);};
+    G.t+=23;G.poops.push(upper);
+    step();
+    check(!Response3.stats().slipping&&upper.grip===2,'crew ignores elevated stain');
+    G.poops.push(trap);
+    const random=Math.random;
+    try{Math.random=()=>.12;step();}finally{Math.random=random;}
+    check(Response3.stats().slipping===1&&G.npcSlips===before+1&&trap.grip===1&&trap.smear>0,
+      'crew uses pedestrian slip, grip and scoring');
+    for(let i=0;i<90;i++)step();
+    check(!car.tow&&Response3.stats().slipping===1,'loading suspended during fall');
+    trap.expired=true;
+    for(let i=0;i<420;i++)step();
+    check(car.tow?.lift>0&&!Response3.stats().slipping&&trap.grip===1,'worker recovers and resumes once');
+    G.poops=G.poops.filter(q=>q!==trap&&q!==upper);
+    Response3.reset();
+    const at={...p,y:.4,base:0,scope:'street'};
+    RoadDamage.reset();
+    check(CR3.pavingYAt(p.x,p.z)==null,'flat road before detonation');
+    move(p.x+7,p.z+2);
+    CITYDAMAGE.detonate(at,4,1.6,{ratCrash:false});
+    const start=RoadDamage.height(p.x,p.z,0);
+    RoadDamage.update(.19);
+    const mid=RoadDamage.height(p.x,p.z,0);
+    RoadDamage.update(.35);
+    const bottom=CR3.pavingYAt(p.x,p.z);
+    check(start>-.08&&mid<start&&bottom<mid&&RoadDamage.count===1,'single expanding crater per blast');
+    check(bottom<-.5&&CITYGAME.groundYAt(p.x*TILE,p.z*TILE)<-.5,'crater support');
+    check(Math.abs(RoadDamage.height(p.x+.32,p.z,0)-bottom)<.045,'broad crater bed');
+    RoadDamage.blast({...at,x:p.x+.18},4.3,1.7);
+    RoadDamage.update(.6);
+    check(RoadDamage.count===2&&CR3.pavingYAt(p.x,p.z)<bottom,'overlapping explosions deepen the bed');
+    const b=CITY3D.bridges[0],a=(b.start+b.end)/2,q=b.point(a),y=b.height(a);
+    RoadDamage.blast({...q,y:y+.4,base:y,scope:'street'},4,1.6);
+    check(!!RoadDamage.gap(q.x,q.z,y)&&!RoadDamage.gap(q.x,q.z,b.roadY(a)),'bridge layer isolated');
+    RoadDamage.update(.4);
+    RoadDamage.reset();
+    check(!RoadDamage.gap(q.x,q.z,y)&&CR3.pavingYAt(p.x,p.z)==null,'road reset');
+    move(p.x,p.z);
+    WRECK3.carBlast(at,4.3);
+    RoadDamage.blast(at,4,1.6);
+    rat.inv=10;
+    C3.snap();
+  }
+  function clearRoadFire(){
+    TideFire.douse(rat.x/TILE,0,rat.y/TILE,7,'street');
+    C3.snap();
   }
   function collapse(){
     const b=CITY3D.allBuildings.find(o=>!o.complex&&!o.airport&&o.floors?.length>1&&o.entrance&&o.x1-o.x0>=7&&!CITYBREACH.ruined(o.id));
@@ -648,7 +713,7 @@
     check(!s?.ride&&Math.abs(rat.y/TILE-TIDE_SITE.terminal.y0-TIDE_T1.feeds[1])<.2,'T1 transfer with collision',s?.z);
     check(correctLedger(),'venue records balance');
   }
-  const tests={downtown,venue,delivered,sprayStart,sprayWall,sprayVerify,drum,revisit,inspectFX,chain,catalog,senses,hidden,food,caught,clean,finish,mall,mallExit,site,response,rail,airport,releaseCart,impact,
+  const tests={roadDamage,clearRoadFire,downtown,venue,delivered,sprayStart,sprayWall,sprayVerify,drum,revisit,inspectFX,chain,catalog,senses,hidden,food,caught,clean,finish,mall,mallExit,site,response,rail,airport,releaseCart,impact,
     board,unseat,stash,flavors,pipeStart,collapse,trackFlight,fly,land,verifyRestart};
   Tide.inspect=(id,a)=>{
     try{tests[id](a);}

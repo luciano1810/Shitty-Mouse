@@ -142,6 +142,8 @@ const RIGHUMAN = (function(){
     burn: ['burn'],
     launched: ['launched']
   };
+  // 蹲下摸主角时的上身前倾、右肩和右肘。low=1 对应更矮的金丝熊。
+  const PET_POSE = { lean: .36, leanLow: .49, arm: -.8, armLow: .3, sweep: .09, elbow: .2 };
   const SEQ_OWNER = {
     flee: ['panicRun'],
     panic: ['panicRun'],
@@ -2197,6 +2199,20 @@ const RIGHUMAN = (function(){
           P.headX=.49;P.jaw=.16;
         }
       }
+      // 蹲下摸卡皮巴拉/金丝熊：右手顺着背来回摸，左手搭在膝上。金丝熊矮，腰弯得更低。
+      const petting=state==='pet'&&ordinary&&!moving;
+      if(petting){
+        const low=clamp(num(a.petLow,0),0,1),k=rise(num(a.t,0),0,.42),stroke=Math.sin(t*4.6);
+        P.poseY-=.43*k;
+        P.upperX+=(PET_POSE.lean+PET_POSE.leanLow*low-P.upperX)*k;
+        P.headX+=(.34+.1*low-P.headX)*k;P.headY*=1-.5*k;
+        P.arm1x+=(PET_POSE.arm+PET_POSE.armLow*low+PET_POSE.sweep*stroke-P.arm1x)*k;
+        P.arm1z+=(.1-P.arm1z)*k;P.arm1y+=(0-P.arm1y)*k;
+        P.elbow1+=(PET_POSE.elbow-.1*stroke-P.elbow1)*k;P.grip1=.12*k;
+        P.arm0x+=(-.62-P.arm0x)*k;P.arm0z+=(-.16-P.arm0z)*k;P.elbow0+=(.62-P.elbow0)*k;
+        P.jaw=Math.max(P.jaw,.16*k);P.lid=Math.max(P.lid,.18*k);
+        curAct='pet';
+      }
 
       // 特殊倒地、跳起、抓取保留整身动画；站立和移动时按每只脚的目标反解髋膝踝。
       const special=lying || air || lie>.055 || state==='wake' ||
@@ -2218,7 +2234,7 @@ const RIGHUMAN = (function(){
           leg.pivot.rotation.x=q.thigh+(-1.52-q.thigh)*seated;
           leg.knee.rotation.x=q.knee+(1.5-q.knee)*seated;
           leg.ankle.rotation.x=q.ankle*(1-seated);
-          if(a.inquest?.type==='sample'&&ordinary){
+          if((a.inquest?.type==='sample'||petting)&&ordinary){
             const h=clamp(-P.poseY/.43,0,1);
             leg.pivot.rotation.x=-1.13*h;leg.knee.rotation.x=2.26*h;leg.ankle.rotation.x=-1.13*h;
           }

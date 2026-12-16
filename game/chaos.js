@@ -362,6 +362,24 @@ const CX = (function(){
   /* =========================================================
      爆炸
      ========================================================= */
+  // 地面和高架共用同一套致死圈与外围冲击波。坐标、半径均为像素。
+  api.blastRat = function(x,y,R,power,opts){
+    if(typeof rat==='undefined'||G.over||G.inHole)return;
+    const d=d2(x,y,rat.x,rat.y);
+    if(d>=R*1.8)return;
+    if(opts.from==='car'&&opts.base!=null&&WRECK3.layer()==='street'&&
+       Math.abs((rat.deck?.y??rat.siteY??CITYGAME.ratGroundY())-opts.base)>1.3)return;
+    const lethal=opts.lethal??R*(opts.from==='car'?.8:.95);
+    if(d<=lethal&&(rat.inv||0)<=0){
+      ratDies(opts.from==='lightning'?'lightning':'explosion');
+      return;
+    }
+    const a=Math.atan2(rat.y-y,rat.x-x);
+    rat.vx+=Math.cos(a)*220*power;
+    rat.vy+=Math.sin(a)*220*power;
+    rat.dazed=Math.max(rat.dazed||0,.45);
+  };
+
   api.blast = function(x, y, floor, opts){
     if (!ensure()) return null;
     opts = opts || {};
@@ -509,8 +527,11 @@ const CX = (function(){
     // The same damage path owns the old grid, streamed props and walls.
     // Its return value also feeds the news ticker. A renderer never bills.
     if(floor===G.floor){
-      const base=opts.base??(G.inBuilding?CITYGAME.floorBaseY():floor?FLOOR1_Y:0);
+      const base=opts.base??(G.inBuilding?CITYGAME.floorBaseY():floor?FLOOR1_Y:rat.deck?.y??CITY3D.walkHeightAt(x/TILE,y/TILE)??0);
       const p={x:x/TILE,z:y/TILE,y:base+.42,base,scope:WRECK3.layer()};
+      // Only the detonation owns terrain damage. Lightning also uses the
+      // area damage routine but has no ground-level explosion.
+      if(opts.from!=='lightning')RoadDamage.blast(p,R/TILE,power);
       const objects=G.broken,walls=G.wallsBroken,cars=G.carCrashes;
       CITYDAMAGE.area(p,R/TILE,fromRat,{blast:power,source:opts.source,
         facades:opts.from==='lightning'?0:power>=1.8?3:2,cars:hitCars?'traffic':false});
@@ -526,18 +547,7 @@ const CX = (function(){
     });
     api.scorch(x, y, floor, Math.max(24, R * 0.55), opts.from === 'lightning' ? 'lightning' : 'blast');
 
-    /* ---- 老鼠 ---- */
-    if (typeof rat !== 'undefined' && G.floor === floor && !G.over && !G.inHole){
-      const d = d2(x, y, rat.x, rat.y);
-      if (d < (opts.lethal??R*.95) && (rat.inv || 0) <= 0){
-        try{ if (typeof ratDies === 'function') ratDies(opts.from === 'lightning' ? 'lightning' : 'explosion'); }catch(e){}
-      } else if (d < R * 1.8){
-        const a = Math.atan2(rat.y - y, rat.x - x);
-        rat.vx += Math.cos(a) * 220 * power;
-        rat.vy += Math.sin(a) * 220 * power;
-        rat.dazed = Math.max(rat.dazed || 0, 0.45);
-      }
-    }
+    if(G.floor===floor)api.blastRat(x,y,R,power,opts);
 
     /* ---- 破坏得分：炸烂街具/墙也算战果 ---- */
     if (!G.pursuit && (out.objs || out.walls)){
@@ -831,6 +841,7 @@ const CX = (function(){
     for (const list of lists) for (const e of list) if (e && e.onFire) burning++;
     let burningCars = 0;
     if (G.cars) for (const c of G.cars) if (c.burning > 0 || c.exploded) burningCars++;
+    if (typeof CL3 !== 'undefined' && CL3.countBurning) burningCars += CL3.countBurning();
     const raw = Math.min(5, Math.max(0,
       (G.fires ? G.fires.length : 0) * 0.075 +
       burning * 0.42 +

@@ -799,6 +799,10 @@ const CONTACT3 = (function(){
         x+=hit.x*(hit.depth+skin);z+=hit.z*(hit.depth+skin);
       }
     }
+    if(!f&&!G.inBuilding&&!o.deck&&RoadDamage.count){
+      const b=CITY3D.bridgeAt(x,z);
+      if(b&&RoadDamage.gap(x,z,b.height(b.along(x,z)))){x=fromX/unit;z=fromZ/unit;}
+    }
     o.x=x*unit;o.y=z*unit;
   }
   function move(o,dx,dz,r,entering){

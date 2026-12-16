@@ -148,6 +148,7 @@ runtime/achievements.js
 runtime/casebook.js
 runtime/senses.js
 runtime/burrow.js
+runtime/road_damage.js
 runtime/response.js
 runtime/mischief.js
 runtime/antics.js

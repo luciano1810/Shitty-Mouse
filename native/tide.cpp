@@ -146,9 +146,10 @@ class Scene {
             }else ++it;
         }
     }
-    Ref<Shader> shader(int flags){
-        auto &s=shaders[flags];
+    Ref<Shader> shader(int key){
+        auto &s=shaders[key];
         if(s.is_valid())return s;
+        const int flags=key&31,spec=key>>5;
         s.instantiate();
         String pre="shader_type spatial;\nrender_mode diffuse_burley, specular_schlick_ggx, ";
         pre+=flags&4?"cull_disabled":"cull_back";
@@ -158,8 +159,18 @@ class Scene {
         if(flags&1)pre+="#define TIDE_ALPHA\n";
         if(flags&16)pre+="#define TIDE_CUT\n";
         if(flags&4)pre+="#define TIDE_TWO_SIDED\n";
+        // Specialise on the surface family so the GPU compiler drops the
+        // other families' branches and their register pressure.
+        if(spec)pre+="#define TIDE_FAMILY "+String::num_int64(spec-1)+"\n";
+        if(spec==25)pre+="#define TIDE_MIXED\n";
         s->set_code(pre+source);
         return s;
+    }
+    // Family codes 0-24 come from the material's finish. Anything else keeps
+    // the generic shader with the runtime branch.
+    static int specialise(int flags,float family){
+        const int f=int(std::lround(family));
+        return (f>=0&&f<=24&&float(f)==family)?flags|((f+1)<<5):flags;
     }
 public:
 #ifndef TIDE_PORTABLE
@@ -367,12 +378,13 @@ public:
     void paint(const Args &a){
         const int id=a.num(1),flags=a.num(2);
         if(!a.copy(3,params)||params.size()<40)return;
+        const int key=specialise(flags,params[11]);
         auto &e=paints[id];
-        const bool fresh=flags!=e.flags||epoch-e.seen>290;
+        const bool fresh=key!=e.flags||epoch-e.seen>290;
         e.seen=epoch;
         auto &m=e.material;
         if(m.is_null())m.instantiate();
-        if(flags!=e.flags){m->set_shader(shader(flags));e.flags=flags;}
+        if(key!=e.flags){m->set_shader(shader(key));e.flags=key;}
         const auto *u=params.data();
         for(int j=0;j<10;j++){
             if(j==7&&!(flags&16))continue;

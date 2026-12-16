@@ -2357,6 +2357,7 @@ const FX3 = (function(){
     scorchMesh.visible = false;
     scorchMesh.renderOrder = 2;
     scorchMesh.userData.fx3 = 'scorch';
+    scorchMesh.roadSurface=true;
     scorchMesh.castShadow = false;
     scorchMesh.receiveShadow = false;
     scene.add(scorchMesh);

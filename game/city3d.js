@@ -1444,10 +1444,9 @@ const CITYGAME = (function(){
     }
     // 共享梯段只保留一份，两层共用出发层灯光，防止爬梯中重新编译着色器。
     overlapFlight(group,from,to,false);
-    if(to>from){
-      climb.preview=current.built?.group?.getObjectByName('ci3:landing-preview');
-      if(climb.preview)climb.preview.visible=false;
-    }
+    const previewName=to>from?'ci3:landing-preview':'ci3:lower-preview';
+    climb.preview=current.built?.group?.getObjectByName(previewName);
+    if(climb.preview)climb.preview.visible=false;
     for(const l of group.userData.lights||[])l.visible=false;
     if(group.userData.gallery){
       group.userData.gallery.group.visible=false;

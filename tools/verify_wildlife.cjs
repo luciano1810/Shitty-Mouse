@@ -7,7 +7,8 @@ const run=(source,filename)=>vm.runInContext(source,ctx,{filename});
 for(const file of read('runtime/scripts.lst').trim().split(/\s+/))run(read(file),file);
 run('buildGround();buildAttic();G.npcs=[];G.owners=[];PURSUIT.reset();','setup');
 for(const file of ['tools/check_cats.js','tools/check_airport.js','tools/check_humans.js','tools/check_balance.js','tools/check_slips.js','tools/check_patrol.js','tools/check_poop.js',
-                   'tools/check_comedy.js','tools/check_antics.js','tools/check_satire.js','tools/check_channel.js','tools/check_pranks.js']){
+                   'tools/check_comedy.js','tools/check_antics.js','tools/check_satire.js','tools/check_channel.js','tools/check_pranks.js',
+                   'tools/check_attitude.js']){
   if(process.argv[2] && !process.argv.slice(2).includes(file))continue;
   try{
     run(read(file),file);

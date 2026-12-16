@@ -114,4 +114,41 @@
   assert.equal(pursuer.state,'slip');
   assert.equal(G.poops[0].grip,0);
   assert.equal(G.pursuit.ledger.ownerSlips.count,2);
+
+  // 站在没滑倒的旧污迹上，脚下再落一摊新的仍要独立判定，不能被旧污迹挡住。
+  const stuck=person(), sx=stuck.x, sy=stuck.y;
+  const oldPile={...pile(),x:sx,y:sy,trailGroup:901};
+  const newPile={...pile(),x:sx,y:sy,trailGroup:902};
+  G.npcs=[stuck];G.poops=[oldPile];
+  withRoll(.8,()=>npcSlipCheck(stuck,dt));
+  assert.equal(stuck.state,'walk');assert.equal(oldPile.grip,2);
+  G.poops.push(newPile);
+  withRoll(0,()=>npcSlipCheck(stuck,dt));
+  assert.equal(stuck.state,'slip','脚下新落的污迹不能被旧污迹挡住');
+  assert.equal(newPile.grip,1);assert.equal(oldPile.grip,2);
+
+  // 污迹落在脚边：40% 没滑倒也要有反应。花枝鼠拉的会把人吓跑，卡皮巴拉和金丝熊
+  // 拉的只让人捂鼻、跳开半步、低头瞪；坐着的人不滑倒但也有反应。
+  G.npcs=[];G.poops=[];
+  const hero=rat.hero;
+  const target=person();target.x=x;target.y=y;target.state='walk';
+  G.npcs=[target];
+  const landed={...pile(),trailGroup:903};
+  withRoll(.99,()=>poopLandedAtFeet(landed,null));
+  assert.ok(target.stinkUntil>G.t && target.stinkFrom.x===x && target.stinkFrom.y===y);
+  assert.ok(['flee','rage'].includes(target.state),'花枝鼠拉在脚边应把人吓开');
+  assert.ok(target.bubble&&target.bubble.txt,'脚下落屎要有台词');
+  rat.hero='capybara';
+  const calm=Object.assign(person(),{x,y,state:'walk'});
+  G.npcs=[calm];
+  withRoll(.99,()=>poopLandedAtFeet({...pile(),trailGroup:905},null));
+  assert.equal(calm.annoyedAt,G.t);assert.equal(calm.state,'walk');
+  assert.ok(calm.stinkUntil>G.t && calm.bubble?.txt);
+  const sitter=Object.assign(person(),{x,y,seatMix:1});
+  G.npcs=[sitter];G.poops=[{...pile(),trailGroup:904}];
+  withRoll(0,()=>poopLandedAtFeet(G.poops[0],null));
+  assert.ok(sitter.stinkUntil>G.t);assert.equal(sitter.annoyedAt,G.t);
+  withRoll(0,()=>npcSlipCheck(sitter,dt));
+  assert.equal(sitter.state,'walk','坐着的人不滑倒');
+  rat.hero=hero;
 })();

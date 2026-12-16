@@ -867,7 +867,17 @@ function updateCars(){
   else live = !(typeof G !== 'undefined' && G && G.running === false);
   let list = [];
   try{
-    if (live && typeof G !== 'undefined' && G && G.cars){
+    if (live && typeof CL3 !== 'undefined' && CL3.eachCarNear && typeof rat !== 'undefined'){
+      CL3.eachCarNear(rat.x / 40, rat.y / 40, (CAR_RANGE + 40) / 40, c => {
+        if (!c || c.crashed) return;
+        const d = carDist(c);
+        if (d >= CAR_RANGE) return;
+        const att = 1 - d / CAR_RANGE;
+        const k = att * att;                     // 平方衰减
+        if (k <= 0.002) return;
+        list.push({ c, d, k, sp: carSpatial(c) });
+      });
+    } else if (live && typeof G !== 'undefined' && G && G.cars && G.cars.length){
       for (let i = 0; i < G.cars.length; i++){
         const c = G.cars[i];
         if (!c || c.crashed) continue;

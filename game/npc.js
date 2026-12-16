@@ -203,6 +203,20 @@ const NPC_LINES = {
     hothead:['再拉一个试试','还敢来'],
     any:     ['哼']
   },
+  gross: {
+    timid:  ['噫！','别过来！','我的鞋……'],
+    hothead:['谁这么缺德！','长眼睛了吗','敢往我脚上拉'],
+    curious:['哟，什么味','这谁拉的','有点意思……才怪'],
+    cold:   ['……脏','啧'],
+    clean:  ['啊啊我的鞋！','离我远点！','这地谁拖'],
+    phone:  ['……我鞋上有东西','等下，这什么'],
+    gossip: ['快看快看！','我踩到雷了','拍照拍照'],
+    elder:  ['哎哟喂','谁家没教好啊'],
+    lazy:   ['……好臭','动了动了'],
+    athlete:['嚯！','刚起跑就踩雷'],
+    drunk:  ['我踩到啥了','嗝——谁把巧克力掉地上'],
+    any:    ['什么东西！','脏死了！','谁拉的！']
+  },
   again: {
     timid:  ['又是你！','怎么还是这只'],
     hothead:['你还敢回来','上次没打够'],
@@ -504,7 +518,7 @@ function spawnNPC(kind, tx, ty, opts){
     carry: pick(['cheese','milk','chili','glow','coffee','rice','fish']),
     carries: true, dropped: false,
     reactCd: 0, stolen: 0,
-    slipVx:0, slipVy:0, slipT: 0, slipContact:false,
+    slipVx:0, slipVy:0, slipT: 0,
     dead: false, deadT: 0, deathAng: 0, deathKind: '',
     culpritT: 0,             // 这期间被撞算玩家的
     watchPt: null, watchT: 0, photoT: 0, flash: 0,
@@ -1054,7 +1068,7 @@ function npcRespawn(n){
   n.wet = 0; n.snow = 0; n.umb = 0; n.umbBurned = false; n.umbFlipped = 0;
   n.shiver = 0; n.cover = 0; n.squint = 0; n.windLean = 0;
   n.shelter = null; n.shelterT = 0; n.shelterCd = rnd(2, 8);
-  n.slipT = 0; n.slipContact = false;
+  n.slipT = 0;
 }
 
 /* CX 接管时的燃烧表现：不计时、不传火、不加火、不判死 */
@@ -1187,7 +1201,8 @@ function npcObserve(n,d,dt,available){
 }
 function npcReactToRat(n,d,dt){
   if(!n.seesRat || n.evidence<1)return false;
-  if(peopleCanHunt() && d<NPC_REACH[n.kind] && n.kickCd<=0 && rat.inv<=0 && Math.random()<dt*3.2){
+  // 卡皮巴拉和金丝熊没惹事时不挨打，贴上来只会被摸。
+  if(peopleCanHunt() && (!npcAdoresHero() || n.grudge>0) && d<NPC_REACH[n.kind] && n.kickCd<=0 && rat.inv<=0 && Math.random()<dt*3.2){
     npcSwat(n,d);return true;
   }
   if(n.reactCd<=0 && !n.noticeCd && (!n.familiar || n.grudge>0)){
@@ -1199,6 +1214,11 @@ function npcReactToRat(n,d,dt){
 function npcAfterNotice(n){
   const p=n.persona;
   if(peopleCanHunt() && p.chase && n.grudge>=1){n.state='rage';npcSay(n,'rage',true);}
+  else if(npcAdoresHero() && !n.grudge){
+    // 卡皮巴拉和金丝熊不吓人：想摸的走过来，其余的人看两眼或照常走。
+    if(npcStartPet(n))return;
+    n.state=p.watch && n.fear<.55?'curious':'walk';
+  }
   else if(p.watch && n.fear<.55){n.state='curious';npcSay(n,'watch');}
   else if(p.flee>.6){n.state='flee';n.fear=Math.max(n.fear,1.1);npcSay(n,'flee',true);}
   else if(p.flee>.15 && (n.grudge || n.fear>.5)){n.state='flee';n.fear=.7;}
@@ -1206,6 +1226,139 @@ function npcAfterNotice(n){
   if(n.state!=='walk'){n.path=[];n.restT=0;n.interest=null;}
   n.t=0;
 }
+/* =========================================================
+   主角种类决定路人的态度
+   ---------------------------------------------------------
+   花枝鼠：人人嫌，看见了就绕开，贴到脚边会退开，好奇的人也只远远看。
+   卡皮巴拉、金丝熊：招人喜欢，部分路人会主动走近、蹲下摸一摸。
+   惹过事（记仇、受惊、刚被拉在脚边）之后就不再凑近。
+   ========================================================= */
+function npcAdoresHero(){
+  return rat.hero==='capybara' || rat.hero==='hamster';
+}
+const NPC_HERO_LINES={
+  shy:     ['咦——老鼠','离我远点','绕着走绕着走','别过来啊','脏死了'],
+  cute:    {capybara:['卡皮巴拉！','好可爱！','情绪好稳定','让我摸一下'],
+            hamster: ['小仓鼠！','好圆啊','好可爱！','让我摸一下']},
+  pet:     {capybara:['摸摸～','毛硬硬的','好淡定啊','乖乖的'],
+            hamster: ['摸摸～','好软','腮帮子鼓鼓的','乖乖的']},
+  petBye:  ['拜拜～','下次见','真乖'],
+  petGift: ['给你吃～','分你一口'],
+  petLeft: ['诶，别走呀','还没摸够呢'],
+  betray:  ['我好心摸你！','怎么拉我脚上了！','白疼你了']
+};
+function npcSayHero(n,key,force){
+  if(!force && n.bubble && n.bubble.life>.5)return;
+  let pool=NPC_HERO_LINES[key];
+  if(pool && !Array.isArray(pool))pool=pool[rat.hero];
+  if(pool && pool.length)n.bubble={txt:pick(pool),life:2,max:2};
+}
+// 愿意上手的程度：好奇、八卦、遛弯的人最爱摸，洁癖和冷漠的人几乎不碰。
+const NPC_PET_WILL={curious:.85,gossip:.6,elder:.62,drunk:.5,athlete:.42,lazy:.36,
+  timid:.3,phone:.18,hothead:.14,cold:.08,clean:.03};
+const NPC_PET_MAX=2;
+function npcCanPet(n){
+  return npcAdoresHero() && !n.dead && !n.rail && !(n.seatMix>0) && !n.post?.office && !n.airportStaff &&
+    !n.role && !n.burning && !n.onFire && !n.launched && n.deckY==null && !(n.grudge>0) && !(n.culpritT>0) &&
+    n.fear<.3 && n.floor===G.floor && rat.hidden<=0 && !G.inPipe && !G.inHole && !rat.deck &&
+    !(rat.dashT>0) && !rat.charging && !rat.spray && !(typeof G3!=='undefined' && G3.catchState?.());
+}
+function npcStartPet(n){
+  if(!npcCanPet(n) || n.petCd>G.t)return false;
+  let will=(NPC_PET_WILL[n.persona.key]??.3)+(n.kind==='kid'?.3:n.kind==='tourist'?.15:
+    n.kind==='courier'||n.kind==='guard'?-.15:0);
+  if(rat.hero==='hamster')will*=1.1;
+  const busy=(G.npcs||[]).filter(o=>o.state==='petgo'||o.state==='pet').length;
+  if(busy>=NPC_PET_MAX || Math.random()>=will){n.petCd=G.t+18+(n.seed%9);return false;}
+  npcEndMeeting(n);
+  n.state='petgo';n.t=0;n.path=[];n.pathT=0;n.restT=0;n.activity=null;n.interest=null;
+  n.petLow=rat.hero==='hamster'?1:0;
+  npcSayHero(n,'cute',true);
+  return true;
+}
+// 按主角朝向取迎面一侧的身体边缘，人停在伸手够得着的地方。
+function npcPetReach(n){
+  const b=HERO3.active.body,x=n.x-rat.x,y=n.y-rat.y,d=Math.hypot(x,y)||1;
+  const k=(Math.cos(rat.ang||0)*x+Math.sin(rat.ang||0)*y)/d;
+  const span=Math.max(b.snout+k*b.head,b.shoulder+k*b.neck,b.waist,b.rump-k*b.hip);
+  return (clamp(.19*(n.look?.scale||1),.14,.215)+span+.1)*TILE;
+}
+function npcEndPet(n,why){
+  if(n.state==='petgo'||n.state==='pet'){n.state='walk';n.t=0;}
+  n.path=[];n.pathT=0;n.familiar=true;n.noticeCd=Math.max(n.noticeCd||0,4);
+  n.petCd=G.t+(why==='betray'?120:35+(n.seed%17));
+  if(why==='done'){
+    G.npcPets=(G.npcPets||0)+1;
+    if(n.carries && !n.dropped && Math.random()<.45){npcDropFood(n,8);npcSayHero(n,'petGift',true);}
+    else npcSayHero(n,'petBye',true);
+  }else if(why==='left')npcSayHero(n,'petLeft',true);
+  else if(why==='betray'){n.grudge=Math.min(3,n.grudge+1);npcSayHero(n,'betray',true);}
+}
+function npcPetGo(n,d,dt){
+  const fast=Math.hypot(rat.vx,rat.vy)>190 || rat.sprinting;
+  if(!npcCanPet(n) || n.t>7 || d>260 || fast){npcEndPet(n,n.t>.5 && (fast||d>120)?'left':null);return;}
+  const stop=npcPetReach(n),dx=rat.x-n.x,dy=rat.y-n.y,dd=Math.hypot(dx,dy)||1;
+  npcLook(n,rat.x,rat.y,.42,.3);
+  if(dd<=stop+2){
+    n.state='pet';n.t=0;n.petT=2.6+(n.seed%13)*.12;n.petSaid=false;
+    n.vx*=.3;n.vy*=.3;
+    return;
+  }
+  let gx=rat.x,gy=rat.y;
+  if(!npcClearPath(n,{x:gx,y:gy})){
+    n.pathT-=dt;
+    if(n.pathT<=0){n.pathT=.6;n.path=findPath(n.x,n.y,gx,gy,0,true)||[];}
+    while(n.path.length && dist(n.x,n.y,n.path[0].x,n.path[0].y)<14)n.path.shift();
+    if(!n.path.length){npcEndPet(n,null);return;}
+    gx=n.path[0].x;gy=n.path[0].y;
+  }else n.path=[];
+  const ux=gx-n.x,uy=gy-n.y,l=Math.hypot(ux,uy)||1;
+  const speed=Math.min(n.def.speed*(n.persona.speedK||1)*.85,Math.sqrt(520*Math.max(0,dd-stop)));
+  const u=npcMakeRoom(n,ux/l,uy/l,speed);
+  const k=1-Math.exp(-8*dt);
+  n.vx+=(u.x*speed-n.vx)*k;n.vy+=(u.y*speed-n.vy)*k;
+}
+function npcPetting(n,d,dt){
+  const stop=npcPetReach(n);
+  if(!npcCanPet(n) || d>stop+24){npcEndPet(n,'left');return;}
+  n.vx*=Math.exp(-14*dt);n.vy*=Math.exp(-14*dt);
+  const da=Math.atan2(rat.y-n.y,rat.x-n.x)-n.ang;
+  n.ang+=Math.atan2(Math.sin(da),Math.cos(da))*(1-Math.exp(-8*dt));
+  npcLook(n,rat.x,rat.y,.6,.3);
+  if(!n.petSaid && n.t>.45){n.petSaid=true;npcSayHero(n,'pet',true);}
+  rat.pettedAt=G.t;
+  rat.stamina=Math.min(CFG.staminaMax,rat.stamina+dt*9);
+  if(n.t>n.petT)npcEndPet(n,'done');
+}
+// 花枝鼠贴到脚边：没被吓到的人先退开半步，再接着走自己的路。
+function npcShyOfRat(n,d,dt){
+  if(npcAdoresHero() || n.rail || n.seatMix>0 || n.post?.office || n.airportStaff || n.role ||
+     n.persona.oblivious || n.floor!==G.floor || rat.hidden>0 || G.inPipe || G.inHole)return false;
+  const keep=n.persona.key==='cold'?32:n.persona.key==='hothead'?38:56;
+  if(!(n.shyT>0)){
+    if(!n.seesRat || d>keep)return false;
+    npcEndMeeting(n);
+    n.shyT=.55+.25*((n.seed%7)/7);n.restT=0;n.activity=null;
+    if(!n.shyCd || n.shyCd<G.t){npcSayHero(n,'shy');n.shyCd=G.t+5;}
+  }
+  n.shyT-=dt;
+  const ax=n.x-rat.x,ay=n.y-rat.y,l=Math.hypot(ax,ay)||1;
+  const speed=n.def.speed*(n.persona.speedK||1)*1.3;
+  let ux=ax/l,uy=ay/l;
+  if(!npcPassable(n.x+ux*20,n.y+uy*20)){
+    // 背后是墙就侧身让开。
+    const s=n.seed%2?1:-1;
+    if(npcPassable(n.x-uy*s*20,n.y+ux*s*20)){const t=ux;ux=-uy*s;uy=t*s;}
+    else if(npcPassable(n.x+uy*s*20,n.y-ux*s*20)){const t=ux;ux=uy*s;uy=-t*s;}
+    else{n.shyT=0;return false;}
+  }
+  const u=npcMakeRoom(n,ux,uy,speed);
+  const k=1-Math.exp(-10*dt);
+  n.vx+=(u.x*speed-n.vx)*k;n.vy+=(u.y*speed-n.vy)*k;
+  npcLook(n,rat.x,rat.y,.45,.3);
+  return true;
+}
+
 function npcWitness(o,source){
   // 看见别人受惊，先看向当事人。只有容易紧张的人会跟着退开。
   npcEndMeeting(o);
@@ -1265,7 +1418,7 @@ function npcNotice(n){
   n.state = 'notice';
   n.t = 0;
   // 只是驻足时保留目的地，真正逃跑才放弃原路线。
-  n.fear = Math.max(n.fear, 0.35);
+  n.fear = Math.max(n.fear, npcAdoresHero() && !n.grudge ? 0.12 : 0.35);
   npcSay(n, 'notice');
   n.noticeTime=.32+.016*(n.seed%17);
 }
@@ -1494,6 +1647,19 @@ function npcSwat(n, d){
 /* =========================================================
    踩屎滑倒（人也滑）
    ========================================================= */
+function npcSlide(n,dt,stepPX,stepPY,background=false){
+  const damping=Math.pow(.03,dt);
+  n.slipVx*=damping;n.slipVy*=damping;
+  n.x+=n.slipVx*dt;n.y+=n.slipVy*dt;
+  if(n.deckY==null){
+    resolveTile(n,11,stepPX,stepPY);
+    if(!background)Mischief.slideHuman(n,stepPX,stepPY);
+  }
+  n.x=clamp(n.x,minWorldX()+12,W-TILE-12);
+  n.y=clamp(n.y,minWorldY()+12,H-TILE-12);
+  if(n.flop?.suit&&!n.flop.shoe&&G.t-n.flop.time>=.76)
+    n.flop.shoe={x:n.x,y:n.y,ang:n.ang};
+}
 function npcSlipCheck(n, dt, piles=G.poops){
   if (dt<=0) return;
   const p = stepOnPoop(n, piles);
@@ -1793,6 +1959,10 @@ function updateNPCs(dt,background=false){
         if(!background && npcReactToRat(n,playerD,dt))break;
         npcAlarm(n,dt);
         if(n.state!=='walk')break;
+        if(!background && npcShyOfRat(n,playerD,dt))break;
+        // 已经认得这只卡皮巴拉/金丝熊的人，靠近时也可能临时起意上手。
+        if(!background && n.seesRat && n.familiar && playerD<150 && npcAdoresHero() &&
+           !(n.petCd>G.t) && Math.random()<dt*.6 && npcStartPet(n))break;
         if(n.post?.office){npcAtPost(n,dt);break;}
         if(typeof DAILY3!=='undefined')DAILY3.assign(n);
         if(n.shiftExit){npcAtPost(n,dt,n.shiftExit);break;}
@@ -1801,7 +1971,7 @@ function updateNPCs(dt,background=false){
         if(background){if(n.post)npcAtPost(n,dt);else npcStroll(n,dt);break;}
         // 洁癖：附近有屎就去拖
         if (n.persona.mop && n.t > 1.2){
-          const tgt = nearestPoopTo(n.x, n.y, 220);
+          const tgt = nearestPoopTo(n.x, n.y, 220, n.floor);
           if (tgt){ n.state = 'mop'; n.mopTarget = tgt; n.t = 0; n.path = []; break; }
         }
         /* 雷暴 / 暴雨没伞：抱头跑向屋檐躲雨 */
@@ -1831,25 +2001,33 @@ function updateNPCs(dt,background=false){
       }
 
       case 'curious': {
-        // 好奇：慢慢靠近，盯着看
+        // 好奇：慢慢靠近，盯着看。花枝鼠只远远看，凑近了反而往后退。
         const dx=n.lastX-n.x,dy=n.lastY-n.y;
         const d=n.seenT?Math.hypot(dx,dy):Infinity;
-        const speed=!n.seatMix && n.t>.72 && d>61 && d<265 && npcPassable(n.x+dx/d*20,n.y+dy/d*20)
-          ?Math.min(n.def.speed*.7,(d-61)*2):0;
+        const shy=!npcAdoresHero(),near=shy?104:61;
+        let speed=!n.seatMix && n.t>.72 && d>near && d<265 && npcPassable(n.x+dx/d*20,n.y+dy/d*20)
+          ?Math.min(n.def.speed*.7,(d-near)*2):0,back=1;
+        if(shy && !speed && !n.seatMix && d<near-14 && npcPassable(n.x-dx/d*20,n.y-dy/d*20)){
+          speed=Math.min(n.def.speed*.8,(near-d)*2.4);back=-1;
+        }
         const k=1-Math.exp(-7*dt);
-        const move=speed?npcMakeRoom(n,dx/d,dy/d,speed):null;
+        const move=speed?npcMakeRoom(n,back*dx/d,back*dy/d,speed):null;
         n.vx+=((move?move.x*speed:0)-n.vx)*k;
         n.vy+=((move?move.y*speed:0)-n.vy)*k;
         if(!n.seatMix)npcFaceRat(n,dt);
         if (!n.seenT || n.t>3.2+(n.seed%11)*.12 || d<26){
-          // 凑太近了才怕
-          if (n.persona.flee > 0.8){ n.state = 'flee'; n.t = 0; n.fear = 1.2; npcSay(n,'panic',true); }
+          // 凑太近了才怕。卡皮巴拉和金丝熊看够了，也许就上手摸。
+          if (npcAdoresHero() && !n.grudge){ if(!npcStartPet(n)){ n.state = 'walk'; n.t = 0; n.pathT = 0; } }
+          else if (n.persona.flee > 0.8){ n.state = 'flee'; n.t = 0; n.fear = 1.2; npcSay(n,'panic',true); }
           else { n.state = 'walk'; n.t = 0; n.pathT = 0; }
         }
         break;
       }
 
       case 'cross':npcCross(n,dt);break;
+
+      case 'petgo':npcPetGo(n,playerD,dt);break;
+      case 'pet':npcPetting(n,playerD,dt);break;
 
       case 'flee': {
         const d=playerD;
@@ -1964,15 +2142,7 @@ function updateNPCs(dt,background=false){
       }
 
       case 'slip': {
-        n.slipVx *= Math.pow(0.03, dt);
-        n.slipVy *= Math.pow(0.03, dt);
-        n.x += n.slipVx*dt; n.y += n.slipVy*dt;
-        resolveTile(n, 11, stepPX, stepPY);
-        if(!background)Mischief.slideHuman(n,stepPX,stepPY);
-        n.x = clamp(n.x, minWorldX()+12, W-TILE-12);
-        n.y = clamp(n.y, minWorldY()+12, H-TILE-12);
-        if(n.flop?.suit&&!n.flop.shoe&&G.t-n.flop.time>=.76)
-          n.flop.shoe={x:n.x,y:n.y,ang:n.ang};
+        npcSlide(n,dt,stepPX,stepPY,background);
         if (n.t > n.slipT){
           n.fear = 1.0;
           n.state = 'flee'; n.t = 0;
@@ -2081,7 +2251,7 @@ function updateNPCs(dt,background=false){
       else{n.seatMix=Math.max(0,n.seatMix-2.5*dt);n.vx=n.vy=0;}
     }
     // 行走与过街已经对期望速度做过缓动，避免又减速一次。
-    if(n.state!=='walk' && n.state!=='cross' && n.state!=='flee' && n.state!=='curious'){
+    if(n.state!=='walk' && n.state!=='cross' && n.state!=='flee' && n.state!=='curious' && n.state!=='petgo'){
       n.vx*=Math.pow(.02,dt);n.vy*=Math.pow(.02,dt);
     }
     const sp2=Math.hypot(n.vx,n.vy);
@@ -2584,6 +2754,16 @@ function npcMakeRoom(n,dx,dy,speed){
       break;
     }
   }
+  // 看见花枝鼠的人从旁边绕过去，离得越近让得越开。
+  if(n.state==='walk' && !npcAdoresHero() && (n.seenT>0||n.seesRat) && !n.persona.oblivious &&
+     n.floor===G.floor && rat.hidden<=0 && !G.inPipe && !G.inHole){
+    const x=rat.x-n.x,y=rat.y-n.y,front=x*dx+y*dy,lat=y*dx-x*dy;
+    const room=n.persona.key==='cold'?34:n.kind==='kid'?42:58;
+    if(front>-12 && front<room+64 && Math.abs(lat)<room){
+      side=(n.yieldT?n.yieldSide:lat>0?-1:1)*clamp(1.32-Math.abs(lat)/room,.55,1.32);
+      pace=Math.min(pace,front<room*.6?.32:.72);
+    }
+  }
   if(n.state==='walk'&&n.stinkUntil>G.t&&n.stinkFrom&&!side){
     const x=n.stinkFrom.x-n.x,y=n.stinkFrom.y-n.y;
     if(x*dx+y*dy>-8){
@@ -2675,7 +2855,7 @@ function npcCrossingBusy(x,y,tx,ty,speed){
     const [ux,uy]=c.turnYaw==null?DIRV[c.dir]:[Math.sin(c.turnYaw),Math.cos(c.turnYaw)];
     if(conflict(c.x,c.y,ux,uy,c.crashed?0:c.speed,c.w,c.h))return true;
   }
-  return typeof CL3!=='undefined' && !!CL3.crossingBusy?.(conflict);
+  return typeof CL3!=='undefined' && !!CL3.crossingBusy?.(conflict, x/TILE, y/TILE, Math.hypot(tx-x,ty-y)/TILE+8);
 }
 function npcCross(n,dt){
   const d=n.crossDir;
@@ -2698,10 +2878,10 @@ function npcCross(n,dt){
   }
 }
 
-function nearestPoopTo(x, y, r){
+function nearestPoopTo(x, y, r, floor=0){
   let best = null, bd = r;
   for (const p of G.poops){
-    if (p.floor !== 0 || p.debris || p.deckY!=null) continue;
+    if (p.floor !== floor || p.debris || p.deckY!=null) continue;
     const d = dist(p.x, p.y, x, y);
     if (d < bd){ bd = d; best = p; }
   }

@@ -16,13 +16,16 @@ var peak_fires=0
 var peak_debris=0
 var peak_cards=0
 var observed_effects={}
+# Destruction route keeps a per-frame cost breakdown for remeasurement.
+var frame_log=[]
+var frame_measure=false
 var ui_review=false
 var map_review=false
 var award={}
 var elapsed=0
 var previous=0
 var measurements=[]
-var metric_names=["frame","runtime","update","submit","JoltSceneSync","stage","interface","draw_calls","primitives","residentGpuMiB"]
+var metric_names=["frame","runtime","update","submit","JoltSceneSync","stage","interface","draw_calls","primitives","residentGpuMiB","gpuMs","renderCpuMs"]
 var scenarios=[]
 var out_dir="res://verification/"
 var snaps=[]
@@ -79,7 +82,11 @@ func setup(source,profiling: bool) -> void:
 func sample(label: String) -> void:
 	if transfer_only or DisplayServer.get_name()=="headless":
 		return
+	if OS.get_environment("TIDE_SKIP_CAPTURE")=="1":
+		return
 	snaps.append(label)
+	if destruction and not frame_log.is_empty() and frame_log[-1][0]==elapsed:
+		frame_log[-1][18]=1
 	await RenderingServer.frame_post_draw
 	var err=get_viewport().get_texture().get_image().save_png(out_dir+label+".png")
 	if err!=OK:
@@ -273,12 +280,13 @@ func stats(place: String) -> void:
 	report["pursuit"]=game.snapshot.hud.level
 	scenarios.append(report)
 	measurements.clear()
-	print("[Tide] perf ",place," ",snappedf(report.fps,.1)," FPS, frame ",report.frame," costs ",report.runtime," geometry ",report.primitives," draws ",report.draw_calls)
+	print("[Tide] perf ",place," ",snappedf(report.fps,.1)," FPS, frame ",report.frame," costs ",report.runtime," geometry ",report.primitives," draws ",report.draw_calls," gpu ",report.gpuMs," rcpu ",report.renderCpuMs)
 
 func after_frame() -> void:
 	if (streets_only and elapsed<road_start) or (harbour_only and elapsed<HUB_START):
 		return
 	if destruction:
+		profile_destruction()
 		demolition_observe()
 		return
 	var now=Time.get_ticks_usec()
@@ -312,19 +320,23 @@ func after_frame() -> void:
 		return
 	if t==0:
 		overhead=game.render_ms
+		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),true)
 	if t==warmup-6:
 		sample(profile_places[index])
 	if visual_review and t==warmup+int(samples*.75):
 		sample(profile_places[index]+"-turn")
 	if t>=warmup:
 		var times=game.snapshot.check.times
-		measurements.append([ms,game.render_ms,times[0],times[1],game.dynamics_ms,game.environment_ms,game.ui_ms,RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)/1048576.])
+		measurements.append([ms,game.render_ms,times[0],times[1],game.dynamics_ms,game.environment_ms,game.ui_ms,RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)/1048576.,RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()),RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid())+RenderingServer.get_frame_setup_time_cpu()])
 	if t==span-1:
 		stats(profile_places[index])
 
 func finish() -> void:
 	game.halted=true
 	var root={"captures":snaps,"checks":checks,"observations":captured,"failures":failures,"profiles":scenarios,"warnings":game.reported_warnings,"display":DisplayServer.get_name(),"resolution":str(game.input_size),"physics":game.physics_world.metrics() if game.physics_world else {},"elapsed_ms":Time.get_ticks_msec()-game.cold_start,"engine":Engine.get_version_info().string}
+	if destruction:
+		root["frame_profile"]=profile_summary()
+		root["frame_log"]=frame_log
 	var f=FileAccess.open(out_dir+("map-report.json" if map_review else "report.json"),FileAccess.WRITE)
 	f.store_string(JSON.stringify(root,"\t")+"\n")
 	f.close()
@@ -1041,6 +1053,61 @@ func observation() -> void:
 		captured.slowTicks=noted
 		expect(last_error.is_empty() and game.reported_warnings.is_empty(),"No runtime warnings",game.reported_warnings)
 		finish()
+
+# Per-frame cost breakdown for the destruction route: whole frame, the JS tick,
+# the two halves inside it (update / submit), Godot physics sync, scene present,
+# UI, draw calls, GPU and render-thread time. Frames that also save a capture
+# are excluded from the summary; raw rows stay in the report for inspection.
+func profile_destruction() -> void:
+	if elapsed<4 or game.snapshot.mode!="play":
+		return
+	var now=Time.get_ticks_usec()
+	if not frame_measure:
+		previous=now
+		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),true)
+		frame_measure=true
+	var ms=(now-previous)*.001
+	previous=now
+	var q=game.snapshot
+	var times=q.get("check",{}).get("times",[])
+	var fx=game.physics_world.fx if game.physics_world else null
+	var row=[elapsed,snappedf(ms,.01),snappedf(game.render_ms,.01),snappedf(game.dynamics_ms,.01),
+		snappedf(game.environment_ms,.01),snappedf(game.ui_ms,.01),
+		snappedf(times[0],.01) if times.size()>1 else -1.,snappedf(times[1],.01) if times.size()>1 else -1.,
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
+		snappedf(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()),.01),
+		snappedf(RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid())+RenderingServer.get_frame_setup_time_cpu(),.01)]
+	if fx:
+		row.append(fx.active.size());row.append(fx.debris.size());row.append(fx.fires.size());row.append(fx.blasts.size())
+		row.append(fx.cards.visible_instance_count);row.append(fx.fire_lights.filter(func(l):return l.visible).size())
+	else:
+		for i in 6: row.append(0)
+	row.append(0)
+	frame_log.append(row)
+
+func profile_summary() -> Dictionary:
+	var keys=["elapsed","frame","tick","dynamics","stage","ui","jsUpdate","jsSubmit","draws","primitives","gpu","rcpu"]
+	var clean=[]
+	for row in frame_log:
+		if row[18]==0 and row[0]>=8:
+			clean.append(row)
+	var out={"frames":clean.size()}
+	for i in range(1,keys.size()):
+		var values=clean.map(func(r):return r[i])
+		if values.is_empty():
+			continue
+		var sorted=values.duplicate()
+		sorted.sort()
+		out[keys[i]]={"mean":snappedf(values.reduce(func(a,b):return a+b,0.)/values.size(),.01),
+			"p50":snappedf(sorted[int(sorted.size()*.5)],.01),
+			"p95":snappedf(sorted[mini(sorted.size()-1,int(sorted.size()*.95))],.01),
+			"p99":snappedf(sorted[mini(sorted.size()-1,int(sorted.size()*.99))],.01),
+			"max":snappedf(sorted[-1],.01)}
+	for key in ["effects_active","debris","fires","blasts","cards","fire_lights"]:
+		var idx=12+["effects_active","debris","fires","blasts","cards","fire_lights"].find(key)
+		out[key]=clean.map(func(r):return r[idx]).max() if not clean.is_empty() else 0
+	return out
 
 # Focused editor route. The release package excludes all inspection commands.
 func demolition_command() -> void:

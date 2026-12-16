@@ -227,6 +227,39 @@ func apply_lights(items: Array) -> void:
 		l.light_color = srgb(item,3)
 		l.light_energy = maxf(0.0,item[6]*1.08)
 
+# Live sky values. The visible dome reads them from global uniforms every
+# frame. The radiance cubemap (material uniforms) is rebuilt by Godot whenever
+# a material uniform changes, so only push them when the sky has moved by more
+# than a reflection can show: about a quarter degree of sun, a fraction of a
+# percent of colour, or a few seconds of cloud drift.
+var sky_now: Dictionary = {}
+var sky_baked: Dictionary = {}
+func _sky_moved(a: Dictionary, b: Dictionary) -> bool:
+	if b.is_empty():
+		return true
+	for k in ["horizon","zenith"]:
+		var d: Vector3 = (a[k]-b[k]).abs()
+		if maxf(d.x,maxf(d.y,d.z)) > .0025:
+			return true
+	if a.sun_dir.dot(b.sun_dir) < .99999:
+		return true
+	var c: Vector4 = (a.climate-b.climate).abs()
+	if maxf(maxf(c.x,c.y),maxf(c.z,c.w)) > .004:
+		return true
+	return absf(a.phase-b.phase) > 1.5
+
+func update_sky(horizon: Vector3, zenith: Vector3, sun_dir: Vector3, climate: Vector4, phase: float) -> void:
+	sky_now = {"horizon":horizon,"zenith":zenith,"sun_dir":sun_dir,"climate":climate,"phase":phase}
+	RenderingServer.global_shader_parameter_set("tide_sky_horizon",horizon)
+	RenderingServer.global_shader_parameter_set("tide_sky_zenith",zenith)
+	RenderingServer.global_shader_parameter_set("tide_sky_sun",sun_dir)
+	RenderingServer.global_shader_parameter_set("tide_sky_climate",climate)
+	RenderingServer.global_shader_parameter_set("tide_sky_phase",phase)
+	if _sky_moved(sky_now,sky_baked):
+		sky_baked = sky_now
+		for k in sky_now:
+			sky_material.set_shader_parameter(k,sky_now[k])
+
 func portrait_mode() -> void:
 	still = true
 	ink_edges.visible = false
@@ -290,11 +323,7 @@ func present(view: Dictionary, level: int, scale: float, dt: float) -> void:
 	var wet = float(view.wet)
 	var flash = float(view.flash)
 	RenderingServer.global_shader_parameter_set("tide_climate",Vector4(wet,day,view.cloud,room))
-	sky_material.set_shader_parameter("horizon",vector(view.horizon))
-	sky_material.set_shader_parameter("zenith",vector(view.top))
-	sky_material.set_shader_parameter("sun_dir",vector(view.solar))
-	sky_material.set_shader_parameter("climate",Vector4(day,view.cloud,view.night,flash))
-	sky_material.set_shader_parameter("phase",elapsed)
+	update_sky(vector(view.horizon),vector(view.top),vector(view.solar),Vector4(day,view.cloud,view.night,flash),elapsed)
 	var ambient = srgb(view.ambient).lerp(srgb(view.hemi),.38).lerp(Color("#a4dbe4"),.14*day)
 	ambient = ambient.lerp(Color("#ffe4ca"),room*(.13 if view.underground else .23))
 	env.ambient_light_color = ambient
@@ -310,7 +339,7 @@ func present(view: Dictionary, level: int, scale: float, dt: float) -> void:
 		if not cascade:
 			cascade = Cascade.new()
 			add_child(cascade)
-		cascade.present(wave,camera,graphics.get("fx",level),reduced_motion,sky_material)
+		cascade.present(wave,camera,graphics.get("fx",level),reduced_motion,sky_now)
 		# The regular ground-level fog obscures whole blocks when seen
 		# from above. Retain a haze over the distant skyline.
 		var cover = smoothstep(-.15,.49,wave.age)

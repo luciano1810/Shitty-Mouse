@@ -165,14 +165,20 @@ const CITYIMPACT=(function(){
     G.carCrashes++;questTick('carcrash',1);
     if(fromRat)PURSUIT.record('carCrashes',null,{indirect,asset,at});
   }
+  function registerWreck(p,yaw){
+    const wreck={exploded:true,vx:Math.sin(yaw),vy:Math.cos(yaw)};
+    Response3.obstruction({...p,base:p.y,scope:'street',wreck});
+    return wreck;
+  }
   function secondaryCar(c,mesh,fromRat){
     if(!c.active||c.effect?.exploded)return;
     const p={x:c.x,y:c.y,z:c.z};
     // 仍在原车流中燃烧的车已由 crashCar 处理过。
     if(!c.effect?.crashed)wreckCar(fromRat,c.claimAsset,p,true);
+    if(c.effect)c.effect.lost=true;
     c.active=false;c.effect=null;stats.secondary++;
-    Response3.obstruction({...p,base:p.y,scope:'street'});
-    wrecks.push({p,train:false,length:mesh.len*c.scale,width:mesh.wid*c.scale,
+    const wreck=registerWreck(p,c.yaw);
+    wrecks.push({p,wreck,train:false,length:mesh.len*c.scale,width:mesh.wid*c.scale,
       yaw:c.yaw+Math.PI/2,color:'#'+c.color.getHexString(),spin:-.14,at:time});
     blast({...p,base:p.y,fromRat},false);scatter(p,'#5c6369',9,1);
   }
@@ -273,8 +279,8 @@ const CITYIMPACT=(function(){
       for(let j=0;j<n && !done;j++)done=Evidence.within(b,simulate,b,dt/n);
       m.visible=near(p);
       if(done){
-        if(!b.wet&&!b.train)Response3.obstruction({...p,base:p.y,scope:'street'});
-        if(!b.wet)wrecks.push({p,train:b.train,length:b.length,width:b.width,yaw:m.rotation.y+(b.train?0:Math.PI/2),
+        const wreck=!b.wet&&!b.train?registerWreck(p,m.rotation.y):null;
+        if(!b.wet)wrecks.push({p,wreck,train:b.train,length:b.length,width:b.width,yaw:m.rotation.y+(b.train?0:Math.PI/2),
           color:b.color,spin:.16*b.flip,at:time});
         if(!b.wet)WRECK3.plume({x:p.x,y:p.y+(b.train?1:.49),z:p.z,scope:'street'},'wreck',10,b.train?1.5:1);
         retire(b);bodies.splice(i,1);continue;
@@ -287,13 +293,15 @@ const CITYIMPACT=(function(){
       const shift=new THREE.Vector3(0,c,0).applyQuaternion(m.quaternion);
       m.position.set(p.x-shift.x,p.y+c-shift.y,p.z-shift.z);
     }
-    for(let i=wrecks.length-1;i>=0;i--)if(!wrecks[i].train&&time-wrecks[i].at>14)wrecks.splice(i,1);
+    for(let i=wrecks.length-1;i>=0;i--)if(wrecks[i].wreck?.towed||!wrecks[i].train&&!wrecks[i].wreck?.responding&&time-wrecks[i].at>39)wrecks.splice(i,1);
     if(wrecks.length>48)wrecks.splice(0,wrecks.length-48);
     if(focus && time>=focus.until && blend<.01)focus=null;
   }
   function render(part,smoke,debris,flash){
     for(const w of wrecks){
-      const {x,y,z}=w.p;
+      let {x,y,z}=w.p;
+      const tow=w.wreck?.tow;
+      if(tow){x+=tow.x;y+=tow.lift;z+=tow.z;}
       if(!near(w.p))continue;
       const a=w.yaw,c=Math.cos(a),s=-Math.sin(a),l=w.length,d=w.width,h=w.train?1:.49;
       part(smoke,x,y+.035,z,l*.62,.084,d*.82,'#302e2c',a);

@@ -287,15 +287,15 @@ func _wall(radius: float) -> void:
 		var layer=1 if (p-origin).dot(camera.position-origin)>0 else 0
 		_card(layer,Plume.SOOT,p,w,w*.61,.19+radius*.0031,a,alpha)
 
-func present(data: Dictionary, eye: Camera3D, quality: int, reduced: bool, sky: ShaderMaterial) -> void:
+func present(data: Dictionary, eye: Camera3D, quality: int, reduced: bool, sky: Dictionary) -> void:
 	camera=eye
 	skyline.visible=not data.opening and not data.ending
 	if skyline.visible:
 		skyline.position=camera.position
 		distance_fade.set_shader_parameter("far_plane",camera.far)
-		distance_fade.set_shader_parameter("horizon",sky.get_shader_parameter("horizon"))
-		distance_fade.set_shader_parameter("zenith",sky.get_shader_parameter("zenith"))
-		distance_fade.set_shader_parameter("daylight",sky.get_shader_parameter("climate").x)
+		distance_fade.set_shader_parameter("horizon",sky.horizon)
+		distance_fade.set_shader_parameter("zenith",sky.zenith)
+		distance_fade.set_shader_parameter("daylight",sky.climate.x)
 	level=clampi(quality,0,3)
 	origin=Vector3(data.x,0.,data.z)
 	var age: float=data.age

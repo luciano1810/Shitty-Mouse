@@ -156,6 +156,33 @@ function survey(c,check,ferry){
       check(ok,'no usable side',name,o.kind,o.x-p.x0,o.y-p.y0);
       if(ok)inventory.reachableFurniture++;
     }
+    // 可达还不够，摆件必须跟它所服务的家具在一起。商场和车站有独立的成套模型。
+    if(!form&&!p.atrium){
+      for(const o of objects){
+        if(o.kind==='nightstand'){
+          check(objects.some(bed=>bed.kind==='bed'&&o.x===bed.x+(bed.flip?bed.w-1:0)&&
+            (o.y===bed.y-1||o.y===bed.y+bed.h)),'nightstand away from bed head',name);
+        }
+        if(o.kind==='chair'){
+          const row=o.y+(o.flip?-1:1);
+          check(objects.some(t=>['desk','workstation','meeting','table'].includes(t.kind)&&
+            t.y===row&&o.x>=t.x&&o.x<t.x+t.w),'chair facing away from table',name,o.x,o.y);
+        }
+      }
+      if(mode==='lobby'){
+        check(has('reception'),'missing reception',name);
+        if(b.kind!=='hotel'&&b.use!=='hotel')check(!has('luggage'),'luggage outside hotel lobby',name);
+        if(p.work){
+          const d=p.workDevice;
+          check(d?.type==='deskBell'&&objects.some(t=>t.kind==='reception'&&
+            t.y===p.y0+d.y&&t.x+t.w===p.x0+d.x),'bell away from reception',name);
+        }
+      }
+      if(p.work?.type==='pantry'){
+        check(has('fridge')&&has('sink')&&!has('stove')&&has('table'),'pantry equipment',name);
+      }
+      if(mode==='restaurant')check(has('table')||has('diningtable'),'missing dining seats',name);
+    }
     if(p.work?.type==='meeting'){
       inventory.meetingRooms++;
       check(has('meeting'),'missing meeting table',name);

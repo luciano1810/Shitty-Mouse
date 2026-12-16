@@ -8,23 +8,78 @@ function humanSlipRadius(p){
   return w3px(poopRadius3(p)) + 6;  // 污迹边缘再加约 15 厘米，计入鞋底
 }
 
-// 同一次喷射只判一次。脚离开后可再次触发，不挡住旁边独立的下一摊。
+// 每个角色当前踩着哪些污迹。同一次喷射只判一次；脚离开后从集合里移除，
+// 再来才重判。新落在脚下的另一摊是独立事件，不会被脚下旧污迹挡住。
+const POOP_TOUCH=new WeakMap();
 function stepOnPoop(n, piles=G.poops){
   if (n.dead || n.burning || n.onFire || n.launched || n.jetLift || n.seatMix>0 ||
       n.state==='slip' || n.state==='downed' || n.state==='sleep' || n.state==='wake') return null;
+  let seen=POOP_TOUCH.get(n);
+  if(!seen)POOP_TOUCH.set(n,seen=new Set());
+  const here=new Set();
   let next=null;
   for(const p of piles){
-    if (p.debris || p.expired || (p.grip ?? 2)<1) continue;
-    if (n.rail ? !BAYRAIL.sameSpace(n,p) : p.floor!==n.floor || p.deckY!=null) continue;
-    if (!Stains.contact(p,n,6,!n.rail)) continue;
-    if (n.slipContact===(p.trailGroup??p))return null;
+    if (p.debris || p.expired) continue;
+    if(n.rail){
+      if(!BAYRAIL.sameSpace(n,p))continue;
+    }else{
+      if(p.floor!==n.floor||p.rail)continue;
+      if(n.deckY==null ? p.deckY!=null : p.deckY==null||Math.abs(p.deckY-n.deckY)>.46)continue;
+    }
+    if (!Stains.contact(p,n,6,!n.rail&&n.deckY==null)) continue;
+    const key=p.trailGroup??p;
+    here.add(key);
+    if ((p.grip ?? 2)<1 || seen.has(key)) continue;
+    seen.add(key);
     if (!next)next=p;
   }
-  n.slipContact=next?.trailGroup??next;
-  if(next)Pranks.emit('shoe',{n,p:next});
+  for(const key of seen)if(!here.has(key))seen.delete(key);
+  if(next){
+    Pranks.emit('shoe',{n,p:next});
+    if(n.serviceCrew)n.stinkUntil=G.t+3.2;
+  }
   if(!next || n.role!=='dog' && Math.random()>=HUMAN_SLIP_CHANCE)return null;
   next.grip=(next.grip??2)-1;
   return next;
+}
+
+// 新鲜污迹直接落在脚边：即使这次没滑倒，也要立刻捂鼻、低头看鞋、绕开。
+// 滑倒仍由 stepOnPoop 的 60% 判定负责，这里不额外扣滑度也不改概率。
+// 落点在主角后胯，人和主角之间还隔着双脚站距和主角的头身。所以除了落点贴脚，
+// 主角本身贴在人脚边拉的也算，卡皮巴拉迎面拉时落点离人约一米。
+function poopLandedAtFeet(p, skip){
+  if(!p || p.debris || p.trail || p.drip || p.expired || (p.grip ?? 2)<1) return;
+  if(!G.npcs || !G.npcs.length) return;
+  const reach=humanSlipRadius(p)+14;
+  const body=p.fromRat && typeof HERO3!=='undefined' ? HERO3.active.body : null;
+  const beside=body ? (.215+body.reach+.3)*TILE : 0;
+  const spread=body ? beside+body.back*TILE : 0;
+  for(const n of G.npcs){
+    if(!n || n===skip || n.dead || n.burning || n.onFire || n.launched || n.jetLift) continue;
+    if(n.rail || n.deckY!=null || n.floor!==p.floor) continue;
+    if((n.grossCd||0)>G.t) continue;
+    const dx=n.x-p.x, dy=n.y-p.y, d2=dx*dx+dy*dy;
+    const atFeet=d2<=reach*reach ||
+      body && d2<=spread*spread && Math.hypot(n.x-rat.x,n.y-rat.y)<=beside;
+    if(!atFeet) continue;
+    if(!lineOfSight(p.x,p.y,n.x,n.y)) continue;
+    n.grossCd=G.t+1.15;
+    n.stinkUntil=Math.max(n.stinkUntil||0,G.t+3.2);
+    n.stinkFrom={x:p.x,y:p.y};
+    const petting=n.state==='pet'||n.state==='petgo';
+    if(petting)npcEndPet(n,'betray');
+    else npcSay(n,'gross',true);
+    // 花枝鼠拉在脚边：吓一跳，躲开或者发火。卡皮巴拉和金丝熊只是嫌脏，跳开半步再瞪一眼。
+    if(p.fromRat && !npcAdoresHero() && !(n.seatMix>0 && n.post?.office)){
+      n.annoyedAt=null;
+      npcStartle(n,1);
+      continue;
+    }
+    if(['walk','notice','curious','watch','mop','smug'].includes(n.state)){
+      n.annoyedAt=G.t;n.gazeX=p.x;n.gazeY=p.y;
+      n.recoilFrom={x:p.x,y:p.y};
+    }
+  }
 }
 
 // 触顶时批量清理，优先留下正在起作用的污迹。
@@ -193,6 +248,7 @@ function doPoop(force, escaping=false){
   Comedy.size(poo,escaping);
   Evidence.begin('drop','第 '+(G.total+1)+' 坨 · '+base.name,poo);
   placePile(poo,onRail,changingFloor);
+  if(!escaping && !onRail && !changingFloor && !rat.deck && poo.floor===G.floor)poopLandedAtFeet(poo);
   if (overEdge){
     addText(dropAt.x, dropAt.y - 20, '越过栏杆，掉到马路上', '#c8d8ff', 12);
     ring(dropAt.x, dropAt.y, '#c8d8ff', 6, 46, 0.4);

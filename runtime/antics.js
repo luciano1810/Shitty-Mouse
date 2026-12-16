@@ -299,6 +299,19 @@ const Antics=(()=>{
     if(n.annoyedAt!=null&&G.t-n.annoyedAt<1.55){
       const t=G.t-n.annoyedAt;
       facing=t<.35?n.ang:Math.atan2(n.gazeY-n.y,n.gazeX-n.x);
+      // 脚边刚落下一摊：先往后跳开半步，再回头瞪着它。
+      const from=n.recoilFrom;
+      if(from&&t<.42&&!n.seatMix){
+        const ax=n.x-from.x,ay=n.y-from.y,l=Math.hypot(ax,ay)||1;
+        const len=dt*78*(1-t/.42*.6);
+        const x=n.x+(l>1?ax/l:Math.cos(n.ang+Math.PI))*len,y=n.y+(l>1?ay/l:Math.sin(n.ang+Math.PI))*len;
+        if(!isBlockedAt(x,y,12)&&(G.inBuilding||G.floor||!onRoad(x,y))){
+          const px=n.x,py=n.y;n.x=x;n.y=y;resolveTile(n,11,px,py);
+          walking=true;
+          n.vx=(n.x-px)/dt;n.vy=(n.y-py)/dt;n.walkSpeed=Math.hypot(n.vx,n.vy);
+          humanStride(n,n.walkSpeed*dt/TILE,dt);
+        }else n.recoilFrom=null;
+      }else if(from&&t>=.42)n.recoilFrom=null;
     }else if(n.hushAt!=null&&G.t-n.hushAt<.81){
       n.bubble=null;facing=Math.atan2(n.gazeY-n.y,n.gazeX-n.x);
     }else if(n.hopUntil>G.t||n.complain?.until>G.t){

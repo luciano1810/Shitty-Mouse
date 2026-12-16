@@ -383,31 +383,61 @@ function buildAttic(){
 /* =========================================================
    可达格
    ========================================================= */
+/* 可达格。BFS 每 1.25 秒会在受损后重算一次，整张 1920×1024 网格要扫两遍：
+   一次查可达，一次查街道净空。净空只取决于城市静态规划（机场、港区、站口、
+   步道），所以按格缓存；栈与 visited 复用，遍历顺序保持原来的后进先出，
+   MAP.free 的内容与顺序和原来逐项一致。 */
+const FREE_BLOCK_CODE=new Uint8Array(128);
+for(const ch of BLOCK)if(ch.charCodeAt(0)<128)FREE_BLOCK_CODE[ch.charCodeAt(0)]=1;
+const FREE_CELLS=COLS*ROWS;
+let freeSeen=new Uint8Array(FREE_CELLS),freeStack=new Int32Array(1<<20),freeClear=null,freeProps=new Set();
+let freeCellObj=null,freeObjPool=[];
 function makeFree(name){
   const g = MAP[name].grid;
   const seed = name === 'ground'
     ? [HOUSE.dx + 18, HOUSE.dy + 12]
     : [HOUSE.dx + 18, HOUSE.dy + 11];
-  const seen = new Uint8Array(COLS*ROWS);
-  const q = [seed[1]*COLS + seed[0]];
+  if(freeSeen.length!==FREE_CELLS)freeSeen=new Uint8Array(FREE_CELLS);
+  else freeSeen.fill(0);
+  let sp=0;
+  freeStack[sp++]=seed[1]*COLS + seed[0];
   const out = [];
   const outdoor=name==='ground' && typeof CITY3D!=='undefined';
-  const props=new Set();
-  if(outdoor)for(const o of CITY_OBJS){
-    if(o.solid || o.broken || o.floor || o.kind==='parkingline')continue;
-    for(let j=o.y;j<o.y+o.h;j++)for(let i=o.x;i<o.x+o.w;i++)props.add(j*COLS+i);
+  const props=freeProps;
+  props.clear();
+  if(outdoor){
+    for(const o of CITY_OBJS){
+      if(o.solid || o.broken || o.floor || o.kind==='parkingline')continue;
+      for(let j=o.y;j<o.y+o.h;j++)for(let i=o.x;i<o.x+o.w;i++)props.add(j*COLS+i);
+    }
+    if(!freeClear||freeClear.length!==FREE_CELLS)freeClear=new Uint8Array(FREE_CELLS);
   }
-  while (q.length){
-    const cur = q.pop();
-    const x = cur % COLS, y = (cur / COLS) | 0;
+  while (sp>0){
+    const cur = freeStack[--sp];
+    const y = (cur / COLS) | 0, x = cur - y * COLS;
     if (x<1||y<1||x>COLS-2||y>ROWS-2) continue;
-    if (seen[cur]) continue;
-    if (BLOCK.has(g[y][x])) continue;
-    seen[cur] = 1;
-    // 保留通达性，但不把树根、楼前步道、站口和机场专用区域当作
-    // 街头招牌、散客、漫游动物的随机落点。室内使用各层自己的位置表。
-    if(!outdoor || (!props.has(cur) && !STREET_SPACE.clearway(x,y)))out.push({ x, y });
-    q.push(cur+1, cur-1, cur+COLS, cur-COLS);
+    if (freeSeen[cur]) continue;
+    const ch = g[y][x];
+    if (ch && (ch.charCodeAt(0)<128 ? FREE_BLOCK_CODE[ch.charCodeAt(0)] : BLOCK.has(ch))) continue;
+    freeSeen[cur] = 1;
+    let take = !outdoor;
+    if(outdoor && !props.has(cur)){
+      // 1 = 街道净空（原 clearway 为真），2 = 可作落点。净空只取决于静态城市规划。
+      let v=freeClear[cur];
+      if(v===0){v=STREET_SPACE.clearway(x,y)?1:2;freeClear[cur]=v;}
+      take = v!==1;
+    }
+    if(take){
+      // 同一格复用同一个 {x,y} 对象，避免每次重算分配十万个短命对象。
+      let oi=freeCellObj?freeCellObj[cur]:0;
+      if(oi){out.push(freeObjPool[oi-1]);}
+      else{
+        if(!freeCellObj)freeCellObj=new Int32Array(FREE_CELLS);
+        const o={x,y};freeObjPool.push(o);freeCellObj[cur]=freeObjPool.length;out.push(o);
+      }
+    }
+    if(sp+4>freeStack.length){const bigger=new Int32Array(freeStack.length*2);bigger.set(freeStack);freeStack=bigger;}
+    freeStack[sp++]=cur+1;freeStack[sp++]=cur-1;freeStack[sp++]=cur+COLS;freeStack[sp++]=cur-COLS;
   }
   MAP[name].free = out;
 }

@@ -120,7 +120,7 @@ const db=/*ROOMS*/null;
 
 const $=id=>document.getElementById(id), districts=new Map(db.districts), byId=new Map(db.books.map(b=>[b.id,b]));
 const labels={lobby:'大堂',office:'办公',apartment:'住宅',hotel:'酒店',retail:'零售',restaurant:'餐饮',gym:'健身',data:'机房',parking:'停车',industrial:'工业',mechanical:'设备层',roof:'屋顶',medical:'医疗',school:'学校',club:'俱乐部',observatory:'观景台',legacy:'老城住家',legacyRetail:'老城商场'};
-const names={bed:'床',bunk:'双层床',wardrobe:'衣柜',tub:'浴缸',toilet:'坐便器',basin:'洗手台',shelf:'货架',bookshelf:'书架',stairs:'楼梯',elevator:'电梯',chair:'椅子',armchair:'扶手椅',bench:'长椅',table:'桌子',sofa:'沙发',rug:'地毯',counter:'柜台',fridge:'冰箱',sink:'水槽',locker:'储物柜',workstation:'工位',boxes:'纸箱',crate:'货箱',box:'箱子',desk:'书桌',meeting:'会议桌',planter:'盆栽',freezer:'冰柜',reception:'前台',tv:'电视',tank:'储罐',fountain:'喷泉',hoststand:'迎宾台',pipe:'管道',treadmill:'跑步机',server:'服务器',telescope:'望远镜',rack:'货架',pallet:'托盘',files:'文件柜',barstool:'高凳',whiteboard:'白板',minibar:'小吧台',weights:'哑铃',car:'汽车',parkingline:'车位线',luggage:'行李',bathmat:'浴垫',papers:'纸张',stove:'炉灶',plant:'绿植',washer:'洗衣机',laundrybasket:'洗衣篮',diningtable:'餐桌',nightstand:'床头柜',plantbig:'盆栽',cabinet:'橱柜',counter2:'收银台',cart:'购物车',escalator:'自动扶梯',lampitem:'灯具',bin:'垃圾桶'};
+const names={coffee:'茶几',bed:'床',bunk:'双层床',wardrobe:'衣柜',tub:'浴缸',toilet:'坐便器',basin:'洗手台',shelf:'货架',bookshelf:'书架',stairs:'楼梯',elevator:'电梯',chair:'椅子',armchair:'扶手椅',bench:'长椅',table:'桌子',sofa:'沙发',rug:'地毯',counter:'柜台',fridge:'冰箱',sink:'水槽',locker:'储物柜',workstation:'工位',boxes:'纸箱',crate:'货箱',box:'箱子',desk:'书桌',meeting:'会议桌',planter:'盆栽',freezer:'冰柜',reception:'前台',tv:'电视',tank:'储罐',fountain:'喷泉',hoststand:'迎宾台',pipe:'管道',treadmill:'跑步机',server:'服务器',telescope:'望远镜',rack:'货架',pallet:'托盘',files:'文件柜',barstool:'高凳',whiteboard:'白板',minibar:'小吧台',weights:'哑铃',car:'汽车',parkingline:'车位线',luggage:'行李',bathmat:'浴垫',papers:'纸张',stove:'炉灶',plant:'绿植',washer:'洗衣机',laundrybasket:'洗衣篮',diningtable:'餐桌',nightstand:'床头柜',plantbig:'盆栽',cabinet:'橱柜',counter2:'收银台',cart:'购物车',escalator:'自动扶梯',lampitem:'灯具',bin:'垃圾桶'};
 const fmt=n=>n.toLocaleString('zh-CN'), mode=k=>labels[k]||k, district=b=>districts.get(b.district)||b.district;
 const list=$('list'),floor=$('floor'),filter=$('use'),query=$('search'),area=$('district'),tip=$('tip'),note=$('note');
 const tone={ink:'#23463f',teal:'#08766b',clay:'#b64728',gold:'#de9b42',stone:'#cdd1bf',slate:'#85aaa4',old:'#c39965',wood:'#d7b785',mist:'#e2ebde'};
@@ -411,7 +411,7 @@ function walk(p,tx,ty){
 }
 function furniture(g,o,u,x0,y0){
   const [kind,x,y,a,d,solid,flip,,seats,service]=o;
-  const core=['elevator','stairs'].includes(kind),soft=['bed','bunk','sofa','armchair','chair','bench'].includes(kind),plant=['plant','planter'].includes(kind);
+  const core=['elevator','stairs'].includes(kind),soft=['bed','bunk','sofa','armchair','chair','bench'].includes(kind),plant=['plant','planter','plantbig'].includes(kind);
   g.save();g.translate(x0+x*u,y0+y*u);g.scale(u,u);
   const c=core?'#426c66':plant?'#497657':soft?'#926744':'#88694a';
   const box=(x,y,w,h,fill,edge=c)=>{
@@ -455,7 +455,10 @@ function furniture(g,o,u,x0,y0){
     box(.16,.17,a-.32,d-.34,'#f8f6e9');dot(g,a/2,d/2,.085,'#9bb8b3');
   }else if(['crate','boxes','box','pallet'].includes(kind)){
     rule(.12,.12,a-.12,d-.12);rule(.12,d-.12,a-.12,.12);
-  }else if(['table','meeting','desk','car'].includes(kind))box(.17,.17,a-.34,d-.34,'#e3c89e');
+  }else if(kind==='diningtable'&&a===2&&d===2){
+    box(.1,.54,1.8,.92,'#e3c89e');
+    for(const x of [.36,1.18])for(const y of [.12,1.5])box(x,y,.46,.38,'#e8d0a9');
+  }else if(['table','coffee','meeting','desk','car'].includes(kind))box(.17,.17,a-.34,d-.34,'#e3c89e');
   g.restore();
 }
 function bounds(p){

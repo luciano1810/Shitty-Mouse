@@ -3985,7 +3985,14 @@ api.walkCeiling=(x,z,r,deck)=>nearTop(deck?deckTops.get(deck.h?.id):streetTops,x
 api._debug={visitTops(visit){
   for(const r of topRanges)visit(r.geo,r.surface,r.first,r.end,r.id);
 }};
-api.pavingYAt=function(x,z){
+api.pavingYAt=(x,z)=>{
+  const y=api.rawPaving(x,z);
+  if(typeof RoadDamage==='undefined'||!RoadDamage.count)return y;
+  if(y!=null&&RoadDamage.gap(x,z,y))return null;
+  const h=RoadDamage.height(x,z,y??0);
+  return h===(y??0)?y:h;
+};
+api.rawPaving=function(x,z){
   if(!walkMask||!roadMask||x>=COLS||z>=ROWS||inOldCity(x,z))return null;
   if(city?.landforms)return streetHeight(x,z);
   if(x<0||z<0)return null;

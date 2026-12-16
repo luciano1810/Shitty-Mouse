@@ -292,6 +292,17 @@ func run_checks():
 		await check_screen()
 		await finish_checks(info.check.count)
 		return
+	if args.has("--response"):
+		tick([["start","home"]],5)
+		tick([["inspect","response"]])
+		tick([["inspect","roadDamage"]])
+		if capture:
+			tick([],9)
+			await sample("road_blast")
+			tick([["inspect","clearRoadFire"]],196)
+		await sample("road_damage")
+		await finish_checks(info.check.count)
+		return
 	if args.has("--spray"):
 		await check_spray()
 		await finish_checks(info.check.count)

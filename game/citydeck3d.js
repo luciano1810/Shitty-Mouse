@@ -95,6 +95,7 @@ const CITYDECK = (function(){
       const dist=Math.abs(lateral)-width;
       if(dist>1e-4)continue;
       const y=deckHeight(e.h,x,z,e.a.y+(e.b.y-e.a.y)*t);
+      if(RoadDamage.gap(x,z,y))continue;
       const s=e.a.s+t*e.len;
       if(!prev){
         // 横穿平交口时保持街面碰撞。沿坡道前进才开始爬坡。
@@ -132,7 +133,7 @@ const CITYDECK = (function(){
       const lateral=(v*e.dx-u*e.dz)/e.len;
       if(Math.abs(lateral)>w)continue;
       const y=deckHeight(e.h,x,z,e.a.y+(e.b.y-e.a.y)*t);
-      if(y>ceiling || (best && best.y>=y))continue;
+      if(RoadDamage.gap(x,z,y)||y>ceiling || (best && best.y>=y))continue;
       best={h:e.h,y,w,lateral,tx:e.dx/e.len,tz:e.dz/e.len};
     }
     return best;
@@ -141,6 +142,7 @@ const CITYDECK = (function(){
     let x=r.x/tile,z=r.y/tile,p=r.deck;
     // 重生、切场景和调试定位都不能继承原桥面。
     if(p && Math.hypot(x-p.x,z-p.z)>.52)r.deck=p=null;
+    if(p&&RoadDamage.gap(x,z,p.y)){r.deck=null;return false;}
     const distance=Math.hypot(r.vx,r.vy)*dt/tile;
     if(distance<1e-7)return !!p;
     const n=Math.ceil(distance/.16),dx=r.vx*dt/tile/n,dz=r.vy*dt/tile/n;

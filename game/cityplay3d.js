@@ -818,7 +818,8 @@ const CITYPLAY = (function(){
     }
     if(G.inBuilding || BAYRAIL.active() || rat.deck || !G.running || G.over || G.floor!==0)return false;
     const post=p.arrived && (p.mode==='post'||p.mode==='postloop')?p.post:null;
-    const street=p.mode==='street' && p.pathKind==='walk';
+    // 走向摊位或门口的人也在人行道上，玩家走近同样要能看见、躲开、踩滑。
+    const street=(p.mode==='street'||p.mode==='approach'||p.mode==='entry') && p.pathKind==='walk';
     if(d>12 || (!post && !street) || isOld(p.x,p.z) || CITY3D.site.airfield(p.x,p.z) ||
         !npcPassable(p.x*TILE,p.z*TILE,12))return false;
     const rnd=npcRng(npcHash32('walker|'+p.id+'|'+p.identity));
@@ -881,14 +882,14 @@ const CITYPLAY = (function(){
         explodeCar(body);
         car.color.setHex(0x423832);
       }
-      if(body.towed || body.exploded && body.crashT>14 && Math.hypot(car.x-rat.x/TILE,car.z-rat.y/TILE)>14 &&
+      if(body.towed || !body.responding && body.exploded && body.crashT>14 && Math.hypot(car.x-rat.x/TILE,car.z-rat.y/TILE)>14 &&
           !CL3.inView(car.x,car.z,car.y)){
         car.active=false;car.effect=null;
       }
       return true;
     }
     if(!body && (Math.abs(car.x-rat.x/TILE)>21 || Math.abs(car.z-rat.y/TILE)>21)) return false;
-    if(!body && ((!car.highway && isOld(car.x,car.z)) || car.grace>0 || car.speed<.3)) return false;
+    if(!body && (car.grace>0 || car.speed<.3)) return false;
     const surface=a=>a===rat && a.deck ? a.deck.y : a.deckY ?? (CITY3D.walkHeightAt(a.x/TILE,a.y/TILE)||0);
     // 在匝道上，追击猫可能比老鼠高或低一截，逐个核对它们与车身的高度。
     if(!body && !(car.highway && rat.deck) && Math.abs(car.y-surface(rat))>1.3 && !G.poops.some(p=>

@@ -60,3 +60,23 @@ tide_climate={
 "type": "vec4",
 "value": Vector4(0, 1, 0, 0)
 }
+tide_sky_horizon={
+"type": "vec3",
+"value": Vector3(0.6, 0.8, 0.92)
+}
+tide_sky_zenith={
+"type": "vec3",
+"value": Vector3(0.2, 0.45, 0.8)
+}
+tide_sky_sun={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}
+tide_sky_climate={
+"type": "vec4",
+"value": Vector4(1, 0, 0, 0)
+}
+tide_sky_phase={
+"type": "float",
+"value": 0.0
+}

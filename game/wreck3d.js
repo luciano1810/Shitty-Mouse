@@ -376,7 +376,8 @@ const WRECK3=(()=>{
       c.age+=dt;
       if(c.age>c.life){chips.splice(i,1);continue;}
       c.vy-=12.7*dt;c.x+=c.vx*dt;c.z+=c.vz*dt;c.y+=c.vy*dt;
-      const ground=c.base+(c.wheel?c.s:.029);
+      const road=c.scope==='street'&&!c.car&&RoadDamage.count;
+      const ground=(road?RoadDamage.height(c.x,c.z,c.base):c.base)+(c.wheel?c.s:.029);
       if(c.y<ground && c.vy<0){
         c.y=ground;c.vy=c.bounces++<2?-c.vy*.36:0;
         c.vx*=.56;c.vz*=.56;
@@ -425,7 +426,12 @@ const WRECK3=(()=>{
       }
     }
     for(const m of marks)if(m.scope===scope && near(m.car?.position||m)){
-      if(!m.car)for(const part of m.debris)add(opaque,...part);
+      if(!m.car)for(const part of m.debris){
+        if(m.scope==='street'&&RoadDamage.count){
+          const [x,y,z,w,h,d,c,a,r]=part;
+          add(opaque,x,RoadDamage.height(x,z,y-.035)+.035,z,w,h,d,c,a,r);
+        }else add(opaque,...part);
+      }
       else for(const [x,y,z,w,h,d,c,a,r] of m.debris){
         ride.set(Math.max(-3.33,Math.min(3.33,x)),y,Math.max(-.925,Math.min(.925,z)))
           .applyQuaternion(m.car.quaternion).add(m.car.position);

@@ -11,6 +11,7 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--capture", type=Path, help="Render the sampled frames to this directory using a real Godot window")
     subset = cli.add_mutually_exclusive_group()
+    subset.add_argument("--response", action="store_true", help="Check road damage and emergency service")
     subset.add_argument("--impact", action="store_true", help="Check only the first stand, runway impact and fire effects")
     subset.add_argument("--book", action="store_true", help="Check only the standalone achievements, title, pause and report UI")
     subset.add_argument("--spray", action="store_true", help="Check charge, spray movement, collision, input buffering and escapes")
@@ -85,8 +86,8 @@ def main():
             cmd += ["--windowed", "--disable-vsync", "--", str(args.capture.resolve())]
         else:
             cmd += ["--headless"]
-        if args.impact or args.book or args.spray or args.screen:
-            flag = "--screen" if args.screen else "--spray" if args.spray else "--book" if args.book else "--impact"
+        if args.response or args.impact or args.book or args.spray or args.screen:
+            flag = "--response" if args.response else "--screen" if args.screen else "--spray" if args.spray else "--book" if args.book else "--impact"
             cmd.extend([flag] if args.capture else ["--", flag])
         try:
             proc = subprocess.run(cmd, env=env, cwd=dest, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

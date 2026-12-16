@@ -1724,6 +1724,7 @@ const P3 = (function(){
     });
     const mesh = new THREE.InstancedMesh(geo, mat, GROUND.cap);
     mesh.name = 'p3:groundScorch';
+    mesh.roadSurface=true;
     mesh.renderOrder = 2;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     initPoolMesh(mesh, GROUND.cap);

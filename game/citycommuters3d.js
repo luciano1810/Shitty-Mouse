@@ -268,19 +268,62 @@ const BAYCOMMUTERS = (function(){
     }
     // 各车门的队列在楼梯口汇合。根据前面人实际占据的位置减速，
     // 横向相遇时按先后次序让行，不把等待者直接推到另一个点上。
+    // 性能：每站按 1.5 米网格分桶（≥1.45 米的检测半径），只查相邻 3×3 格。
+    // 结果是取最小值，与遍历顺序无关；每次 locate 后立即更新所在格，
+    // 所以查询时看到的位置与逐个遍历整站名单完全一致。
+    const CELL=1.5,grids=new Map();
+    let gridOK=false,gridFrame=0;
+    const cellKey=(x,z)=>Math.floor(x/CELL)*65536+Math.floor(z/CELL);
+    function buildGrids(){
+      gridFrame++;gridOK=true;
+      for(const [st,crowd] of concourse){
+        let g=grids.get(st);
+        if(!g)grids.set(st,g=new Map());
+        else for(const b of g.values())b.length=0;
+        for(const p of crowd){
+          if(p.gridFrame===gridFrame){gridOK=false;continue;}
+          p.gridFrame=gridFrame;p.grid=g;p.bucket=null;
+          if(p.placed)track(p);
+        }
+      }
+    }
+    function track(p){
+      if(p.gridFrame!==gridFrame)return;
+      const key=cellKey(p.x,p.z),old=p.bucket;
+      if(old){
+        if(p.bucketKey===key)return;
+        const i=old.indexOf(p),last=old.pop();
+        if(last!==p)old[i]=last;
+      }
+      let b=p.grid.get(key);
+      if(!b)p.grid.set(key,b=[]);
+      b.push(p);p.bucket=b;p.bucketKey=key;
+    }
+    function paceTest(p,o,f,dx,dz,desired){
+      if(o===p || o.flow===f || !o.placed || Math.abs(p.y-o.y)>.65)return desired;
+      const x=o.x-p.x,z=o.z-p.z;
+      if(Math.abs(x)>1.45 || Math.abs(z)>1.45)return desired;
+      const front=x*dx+z*dz,side=x*dz-z*dx;
+      if(front<=.02 || front>1.4 || Math.abs(side)>.48)return desired;
+      const same=Math.cos(p.yaw-o.yaw);
+      if(same<-.4 || (same<.55 && o.id>p.id))return desired;
+      const space=front+.45*Math.abs(side)-.65;
+      return Math.min(desired,Math.max(0,space*2.9));
+    }
     function paceLimit(p,f,desired){
       if(!p.placed || desired===0)return desired;
       const dx=Math.sin(p.yaw),dz=Math.cos(p.yaw);
-      for(const o of concourse.get(p.st)){
-        if(o===p || o.flow===f || !o.placed || Math.abs(p.y-o.y)>.65)continue;
-        const x=o.x-p.x,z=o.z-p.z;
-        if(Math.abs(x)>1.45 || Math.abs(z)>1.45)continue;
-        const front=x*dx+z*dz,side=x*dz-z*dx;
-        if(front<=.02 || front>1.4 || Math.abs(side)>.48)continue;
-        const same=Math.cos(p.yaw-o.yaw);
-        if(same<-.4 || (same<.55 && o.id>p.id))continue;
-        const space=front+.45*Math.abs(side)-.65;
-        desired=Math.min(desired,Math.max(0,space*2.9));
+      if(!gridOK){
+        for(const o of concourse.get(p.st))desired=paceTest(p,o,f,dx,dz,desired);
+        return desired;
+      }
+      const g=grids.get(p.st);
+      if(!g)return desired;
+      const cx=Math.floor(p.x/CELL),cz=Math.floor(p.z/CELL);
+      for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+        const b=g.get((cx+i)*65536+cz+j);
+        if(!b)continue;
+        for(let k=0;k<b.length;k++)desired=paceTest(p,b[k],f,dx,dz,desired);
       }
       return desired;
     }
@@ -330,6 +373,7 @@ const BAYCOMMUTERS = (function(){
       p.stage=p.sit?'bench':bench?'platform':'hall';
       p.atMachine=!p.outward && p.wait>0 && !bench && !!p.bag && !v.st.vending?.broken;
       locate(p,q.x,q.y,q.z,yaw,dt?step/dt:0,dt);
+      track(p);
     }
     function walk(f,dt){
       const path=f.path;
@@ -362,6 +406,7 @@ const BAYCOMMUTERS = (function(){
         p.sidestep+=(retreat-p.sidestep)*(1-Math.exp(-dt*5));
         q.x-=Math.sin(f.face)*p.sidestep;q.z-=Math.cos(f.face)*p.sidestep;
         locate(p,q.x,q.y,q.z,face,dt>0?step/dt:p.pace,dt);
+        track(p);
       }
     }
     // 从车门中心沿过道走到座位后转身坐下。下车前反向走同一段，先起身，
@@ -456,6 +501,7 @@ const BAYCOMMUTERS = (function(){
         else concourse.get(f.st).push(...f.list);
       }
       for(const v of visits)concourse.get(v.st).push(v.p);
+      buildGrids();
       for(const v of visits)visitAmenity(v,dt);
       for(const f of flows)walk(f,dt);
       initial=false;

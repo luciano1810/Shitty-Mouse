@@ -129,4 +129,25 @@
   TideBoard.aim(eye,look,.46);assert.equal(look.y,.4);
   TideBoard.aim(eye,look,.2);assert.ok(look.y>eye.y);
   G.inBuilding={id:b.id};assert.equal(TideBoard.frame(),null);
+
+  // 在路人脚下拉屎：落点进入脚边就立刻有反应，不靠滑倒抽签。人站在主角身后（落点贴脚）
+  // 或正前方（主角吻部贴着鞋，落点在一个身长之外）都算。花枝鼠把人吓开，卡皮巴拉和
+  // 金丝熊只让人捂鼻、跳开半步、低头瞪。
+  G.inBuilding=null;G.floor=0;G.cars=[];G.npcs=[];
+  for(const hero of ['rat','capybara','hamster'])for(const side of ['behind','front']){
+    seed('cheese',hero);rat.gut=CFG.gutMax;rat.cd=0;G.t+=2;
+    const b=HERO3.active.body;
+    const planted=spawnNPC('walker',x/T,y/T);
+    const gap=side==='behind'?b.back*T:(.215+b.front)*T;
+    planted.x=rat.x+(side==='behind'?-gap:gap);planted.y=rat.y;
+    planted.floor=0;planted.state='walk';planted.bubble=null;
+    G.npcs=[planted];
+    const dropped=doPoop(0);
+    assert.ok(dropped&&planted.stinkUntil>G.t,hero+' '+side+' 脚下新屎应触发捂鼻');
+    assert.ok(planted.bubble&&planted.bubble.txt,hero+' '+side+' 脚下新屎应冒台词');
+    if(hero==='rat')assert.ok(['flee','rage'].includes(planted.state),'花枝鼠拉在脚边应把人吓开');
+    else{assert.equal(planted.annoyedAt,G.t);assert.ok(planted.recoilFrom);}
+    G.npcs=[];G.poops=[];
+  }
+  seed();
 })();

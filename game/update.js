@@ -182,8 +182,8 @@ function update(dt){
     PURSUIT.update(dt,walkable&&(G.inBuilding||G.floor||!TIDE_SITE.sanctuary(rat.x/TILE,rat.y/TILE)));
     if(!aboard)TIDE_JET_HAZARD.update(dt);
     CITY_NEWS.update();
-    Response3.update(dt);
   }
+  Response3.update(dt);
 
   // 屏幕大字
   for (let i=G.pops.length-1;i>=0;i--){

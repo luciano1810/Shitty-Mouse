@@ -322,6 +322,7 @@ const CITYDAMAGE=(()=>{
     const scope=p.scope||WRECK3.layer(),street=scope==='street';
     const y=p.base??p.y,at={...p,scope,base:y};
     let n=0;
+    if(street&&opts.blast&&r>=3&&window.CR3?.carriageAt(p.x,p.z))Response3.obstruction(at);
     for(const o of targets(at,r,opts)){
       if(opts.skipLegacy && (o.family==='room'||!o.family&&!o.__act&&o.breakable))continue;
       if(!canBreak(o)||opts.facades&&o.family==='curtain')continue;
@@ -437,8 +438,12 @@ const CITYDAMAGE=(()=>{
     if(p.scope===WRECK3.layer() && (p.scope==='street'?Math.abs(p.base)<.55&&!rat.deck:
         p.scope==='attic'||G.inBuilding&&!G.inBuilding.riding)){
       CX.blast(p.x*TILE,p.z*TILE,G.floor,{R:r*TILE,power,ignite:true,
-        from:'car',source,base:p.base,lethal:Math.min(2.65,r*.53)*TILE});
+        from:'car',source,base:p.base});
     }else{
+      // 在桥面坍塌移动角色之前，按起爆瞬间的位置结算。
+      if(p.scope==='street'&&WRECK3.layer()==='street')
+        CX.blastRat(p.x*TILE,p.z*TILE,r*TILE,power,{from:'car',base:p.base});
+      RoadDamage.blast(p,r,power);
       area(p,r,p.fromRat,{facades:power>1.5?3:2,blast:power,guards:true,source});
       TideFire.burstAt(p,r,p.fromRat);
     }
@@ -494,11 +499,12 @@ const CITYDAMAGE=(()=>{
       }
     }
     TIDE_WRECKAGE.update(elapsed);
+    RoadDamage.update(elapsed);
     WRECK3.update(elapsed);
   }
   function reset(){
     wounds.clear();lost.clear();floors.clear();health=new WeakMap();delayed.length=0;total=nextBlast=nextFloorSweep=0;heatedDrums.clear();TideFire.reset();
-    CITYPARTS.reset();CITYBREACH.reset();TIDE_WRECKAGE.reset();WRECK3.reset();
+    RoadDamage.reset();CITYPARTS.reset();CITYBREACH.reset();TIDE_WRECKAGE.reset();WRECK3.reset();
     if(typeof SITE3!=='undefined')SITE3.reset();
   }
   return {releaseCart,damage,area,targets,fuel,heatWalls,carsAt,detonate,strike,canDamageVehicle,dirtyFloor:f=>floors.add(f),roomPlan,roomWall,wallDust,chip,record,legacy,trafficFx,update,reset,

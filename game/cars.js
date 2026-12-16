@@ -187,8 +187,8 @@ function carAheadGap(c){
 }
 
 function buildCars(){
+  /* 旧城网格车流已并入 citylife3d.js 的全城统一车流。 */
   G.cars.length = 0;
-  for (let i=0;i<40;i++) spawnCarOnRoad(false);
 }
 
 // 只认玩家刚走过的这段路。自动追击、随机引猫和桥下的活动不构成干预。
@@ -254,6 +254,11 @@ function trafficGap(users,x,y,height,fx,fy,length,width,speed){
    更新
    ========================================================= */
 function updateCars(dt, background=false){
+  /* 全城统一车流由 CL3 模拟和渲染；这里保留旧接口给遗留调用方，不再生成 G.cars。 */
+  return;
+}
+
+function legacyUpdateCars(dt, background=false){
   const users=roadUsers();
   const grip=clamp(G.weather?.grip ?? 1,.25,1);
   for (let i=G.cars.length-1;i>=0;i--){
@@ -275,7 +280,7 @@ function updateCars(dt, background=false){
         c.burning -= dt;
         if (c.burning <= 0 && !c.exploded) explodeCar(c);
       }
-      if (c.towed || c.crashT > 14 && !carSpawnVisible(c.x,c.y)) G.cars.splice(i,1);
+      if (c.towed || !c.responding && c.crashT > 14 && !carSpawnVisible(c.x,c.y)) G.cars.splice(i,1);
       continue;
     }
 

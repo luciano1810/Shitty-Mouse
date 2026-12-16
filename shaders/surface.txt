@@ -19,6 +19,15 @@ uniform sampler2D floor_map : hint_default_black, filter_nearest, repeat_disable
 uniform vec4 lobby_area;
 uniform vec4 apertures[64];
 #endif
+// The renderer may compile a variant per surface family (TIDE_FAMILY) so
+// the GPU compiler folds the family branches away. The maths of each family
+// is unchanged. Merged meshes (24) take the family from UV.x per primitive and
+// can only hold families 1-10 and 20-23, so TIDE_MIXED drops the rest.
+#ifdef TIDE_FAMILY
+#define SURFACE_CODE float(TIDE_FAMILY)
+#else
+#define SURFACE_CODE finish.w
+#endif
 varying vec3 local_pos;
 varying vec3 wpos;
 varying vec3 wnormal;
@@ -91,7 +100,7 @@ void vertex() {
     local_pos=VERTEX;
     local_normal=NORMAL;
     wpos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
-    if (finish.w == 19. && warning.x > .5) {
+    if (SURFACE_CODE == 19. && warning.x > .5) {
         float height = sea_swell(wpos.xz, warning.z).z;
         vec2 delta = wpos.xz - room_area.xy;
         if (warning.w > .001 && dot(delta,delta)<6500.) {
@@ -109,7 +118,28 @@ void vertex() {
 }
 void fragment() {
 #ifdef TIDE_CUT
-    for(int j=0;j<64;j++){
+    if(lobby_area.x == -9999.0){
+        for(int j=0;j<64;j+=2){
+            if(float(j)>=maps.w)break;
+            vec4 site=apertures[j];
+            vec4 span=apertures[j+1];
+            vec3 offset=wpos-site.xyz;
+            if(span.w>0.5){
+                if(SURFACE_CODE!=19.0 && abs(offset.y)<1.9 && abs(dot(offset.xz,span.xy))<site.w &&
+                    abs(dot(offset.xz,vec2(-span.y,span.x)))<span.z)discard;
+            }else if(SURFACE_CODE==19.0){
+                // Keep the subsurface ocean behind the whole broken edge,
+                // including the overhang visible from the mouse's low camera.
+                if(dot(offset.xz,offset.xz)<1.69*site.w*site.w)discard;
+            }else if(abs(offset.y)<0.42 && dot(offset.xz,offset.xz)<1.44*site.w*site.w){
+                // Match RoadDamage.distance, including the moving shock front.
+                vec2 q=offset.xz/site.w;
+                float d=length(q)+.093*sin(6.*q.x+3.*q.y+span.x)+.066*sin(11.*q.y-5.*q.x+span.y)
+                    +.035*sin(22.*q.x+19.*q.y+span.x);
+                if(d<span.z)discard;
+            }
+        }
+    }else for(int j=0;j<64;j++){
         if(float(j)>=maps.w)break;
         vec4 a=apertures[j];
         vec3 d=abs(wpos-a.xyz);
@@ -130,18 +160,18 @@ void fragment() {
     vec4 base=pigment;
     if(options.y>.5)base*=COLOR;
     // Untextured ground overlays pack their feather in the spare UV channel.
-    if(warning.y>.5 && finish.w!=15. && finish.w!=19.)base.a*=UV.y;
-    if(maps.x>.5 && finish.w!=19.){
+    if(warning.y>.5 && SURFACE_CODE!=15. && SURFACE_CODE!=19.)base.a*=UV.y;
+    if(maps.x>.5 && SURFACE_CODE!=19.){
         vec4 texel=texture(paint_map,st);
         if(options.z>.5)texel.rgb=linearize(texel.rgb);
         base*=texel;
     }
     if(base.a<finish.z)discard;
     vec3 radiance=glow_tint.rgb*glow_tint.w;
-    if(maps.y>.5 && warning.x<.5 && finish.w!=19.)radiance*=texture(light_map,st).rgb;
+    if(maps.y>.5 && warning.x<.5 && SURFACE_CODE!=19.)radiance*=texture(light_map,st).rgb;
     float rough=finish.x;
     float metal=finish.y;
-    int family=int(finish.w+.5);
+    int family=int(SURFACE_CODE+.5);
     // One flat code per primitive on untextured merged meshes. Destruction,
     // animation and instancing keep their original index and vertex ranges.
     bool mixed=family==24;
@@ -298,6 +328,7 @@ void fragment() {
             relief=.0031*g.r;
             rim=.14;
             rough=.79-.23*tide_climate.x;
+#ifndef TIDE_MIXED
         }else if(family==11 || family==12){
             float y=mod(point.y,3.2);
             float top=family==12?2.45:2.70;
@@ -344,6 +375,7 @@ void fragment() {
             }else if(info.r==6.){
                 variation+=.53*g.r+.15*film;rough=.83;relief=.0036*g.r;damp=1.;
             }
+#endif
         }
         if(damp>0. && tide_climate.x>.002){
             float wet=exterior*damp;
@@ -360,6 +392,7 @@ void fragment() {
         }
         base.rgb*=max(.18,1.+variation);
         relief*=detail;
+#ifndef TIDE_MIXED
     }else if(family==19){
         vec2 q = wpos.xz;
         float coast = sea_distance(q);
@@ -501,6 +534,7 @@ void fragment() {
     }else if(family==18){
         base.rgb*=(.49+.35*tide_climate.y)*(1.-.21*tide_climate.x*(1.-tide_climate.w));
         base.a*=mix(.11,.75,edge)*(1.-smoothstep(1.9,4.5,distance_to_eye));
+#endif
     }
     // Keep broad shapes legible under overcast and interior lighting. Shade
     // with the smooth geometric normal so a wood grain never draws a band.

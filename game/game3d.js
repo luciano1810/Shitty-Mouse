@@ -1209,8 +1209,8 @@ const G3 = (function(){
       const grid = MAP[0].grid;
       const chAt = (x, y) => (grid[y] || [])[x] || '#';
       const freeAt = (x, y) => !isBlockedTileStatic(x, y);
-      const carNear = (wx, wy, r) => (G.cars || []).some(c =>
-        Math.hypot(c.x - wx, c.y - wy) < (r || 90));
+      const carNear = (wx, wy, r) =>
+        typeof CL3 !== 'undefined' && CL3.anyCarNear && CL3.anyCarNear(wx / 40, wy / 40, (r || 90) / 40);
 
       /* 近处人行道上的行人：优先 5–9.5 格，避开车辆 */
       const roadTiles = [];
@@ -2114,8 +2114,7 @@ const G3 = (function(){
     // 门对面的猫不能取当前房间的地毯、街道或台阶高度。
     syncList(cats,tracked.cats,newCat,32,c=>!preview.includes(c)?yOf(c):
       G.inBuilding?(c.deckY??CITY3D.walkHeightAt(c.x/TILE,c.y/TILE)??0):0,hideUpstairs);
-    syncList(CITYPLAY.streetActors().cars,tracked.cars,newCar,Infinity,
-      G.inBuilding?c=>CITY3D.walkHeightAt?.(c.x/TILE,c.y/TILE)||0:yOf,null);
+    // 车流已统一由 CL3 以 InstancedMesh 渲染，不再用 G.cars 逐车建模。
     const stains=G.inBuilding || rat.stairway?G.poops.concat(CITYGAME.transitPiles()):G.poops;
     syncList(stains, tracked.poops, newPoop, 26, yOf, hideUpstairs);
     window.CONTACT3?.beginItems();

@@ -4,6 +4,22 @@
 // Keep the unsplit model for sight rays, interaction and damage. Only the
 // render adapter needs spatial ranges. A street full of props must not be
 // visible just because one kerb near the camera intersects the frustum.
+// Wall breaches and open doorways switch a façade material to the clipped
+// (aperture) shader family. Every family combination compiles a new shader
+// synchronously on the main thread the first time it appears, which would
+// otherwise land in the middle of the first explosion. Build those variants
+// once at boot while the loading screen is still up.
+(function warmApertureShaders(){
+  if(typeof __bridge!=='function'||globalThis.__tideWarm)return;
+  globalThis.__tideWarm=true;
+  const params=new Float32Array(40),holes=new Float32Array(256);
+  let id=900000;
+  for(const flags of [16,17,20])
+    for(let family=0;family<25;family++){
+      params[11]=family;
+      __bridge(2,id++,flags,params,holes);
+    }
+})();
 const VISIBILITY3=(()=>{
   function register(mesh,parts,finish){
     const g=mesh.geometry;
@@ -142,8 +158,8 @@ Tide.framebuffer=canvas=>({
     }
     a.last=frame;return a.id;
   }
-  function material(m,vertex,order,extra,feather){
-    const variants=m._tideMats??=new Map(), key=order*8+(vertex?1:0)+(extra?2:0)+(feather?4:0);
+  function material(m,vertex,order,extra,feather,road){
+    const variants=m._tideMats??=new Map(), key=order*16+(road?8:0)+(vertex?1:0)+(extra?2:0)+(feather?4:0);
     let entry=variants.get(key);
     if(entry?.last===frame)return entry.id;
     if(!entry){entry={id:++materialSerial,last:-999,prev:new Float32Array(40)};variants.set(key,entry);}
@@ -196,20 +212,25 @@ Tide.framebuffer=canvas=>({
     u[32]=tex;u[33]=emit;u[34]=floor;u[35]=mask?.m.n.value||0;
     u[36]=order;u[37]=map?.wrapS===THREE.RepeatWrapping?1:0;
     u[38]=+(m.side===THREE.BackSide);u[39]=m.polygonOffset?Math.min(.002,-(m.polygonOffsetFactor||0)*.00021):0;
+    const cut=(road||type===19)&&!mask&&RoadDamage.count>0;
+    if(cut){u[28]=-9999;u[35]=RoadDamage.count*2;}
     const flags=(m.transparent||u[3]<.999||m.blending===THREE.AdditiveBlending?1:0)|
       (m.blending===THREE.AdditiveBlending?2:0)|(m.side!==THREE.FrontSide?4:0)|(m.depthTest===false?8:0)|
-      (mask?16:0);
+      (mask||cut?16:0);
     let send=entry.last<frame-clean||entry.flags!==flags;
     for(let i=0;i<u.length&&!send;i++)if(entry.prev[i]!==u[i])send=true;
     let holes=null;
-    if(mask){
+    if(cut){
+      holes=RoadDamage.holes;
+      if(!send)for(let i=0;i<u[35]*4;i++)if(entry.holes?.[i]!==holes[i]){send=true;break;}
+    }else if(mask){
       holes=new Float32Array(4*Math.min(mask.m.n.value,64));
       for(let i=0;i<holes.length/4;i++)mask.m.vectors[i].toArray(holes,i*4);
       if(!send)for(let i=0;i<holes.length;i++)if(entry.holes?.[i]!==holes[i]){send=true;break;}
     }
     if(send){
       __bridge(2,entry.id,flags,u,holes);
-      entry.flags=flags;entry.prev.set(u);entry.holes=holes;
+      entry.flags=flags;entry.prev.set(u);entry.holes=cut?holes.slice():holes;
     }
     if(Tide.frameFinishes)Tide.frameFinishes[type]=(Tide.frameFinishes[type]||0)+1;
     entry.last=frame;
@@ -291,7 +312,8 @@ Tide.framebuffer=canvas=>({
     const useColor=!!(g.attributes.color && (m.vertexColors||m.isShaderMaterial));
     const mesh=geometry(g,mode,slot,from,len,useColor);
     const feather=useColor&&!g.attributes.uv&&g.attributes.color.itemSize===4&&!m.map&&m.transparent;
-    const mat=material(m,useColor,o.renderOrder||0,!!colors,feather);
+    const road=o.roadSurface??=!!(m.tideSurface?.plan||/^(cityroads:|bay:|cw3:ground)/.test(o.name)||o.parent?.name==='cityroads:base');
+    const mat=material(m,useColor,o.renderOrder||0,!!colors,feather,road);
     if(o.isSkinnedMesh&&o.skeleton)skinJobs.push(o,e);
     if(instCount){
       const version=(o.instanceMatrix?.version||0)+(o.instanceColor?.version||0)+(g.attributes.aFade?.version||0);
@@ -363,6 +385,7 @@ Tide.framebuffer=canvas=>({
         if(!casts){if(c.g&&frame-c.last>clean)c.g=null;continue;}
       }
       c.last=frame;c.renderOrder=o.renderOrder;c.castShadow=o.castShadow;
+      c.roadSurface??=!!(o.material.tideSurface?.plan||/^(cityroads:|bay:|cw3:ground)/.test(o.name)||o.parent?.name==='cityroads:base');
       send(c,VISIBILITY3.compact(c,g),o.material,0,0,0,c.count,o.matrixWorld);
     }
   }

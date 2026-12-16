@@ -19,7 +19,7 @@ function eventScene(){
     (G.inBuilding ? s.buildingId===G.inBuilding.id && s.level===G.inBuilding.level : s.buildingId==null));
   const units=transit ? [] : (G.pursuit?.units || []).filter(u=>local(u,12));
   const fires=G.fires.filter(f=>local(f,9)&&TideFire.local(f));
-  const traffic=!transit && !G.inBuilding && !G.floor && G.cars.some(c=>!c.crashed && nearby(c,14));
+  const traffic=!transit && !G.inBuilding && !G.floor && typeof CL3!=='undefined' && !!CL3.anyCarNear && CL3.anyCarNear(rat.x/TILE, rat.y/TILE, 14);
   const weather=!transit && !G.inBuilding && !G.floor && weatherOwnsEvents() ? G.weather.type : '';
   const rain=weather==='rain' || weather==='storm';
   const spots=[];

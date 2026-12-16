@@ -107,7 +107,6 @@ function reset(){
 
   buildSources();
   buildItems();
-  buildCars();
   buildNPCs();
 
   cam.x = rat.x - VW/cam.zoom*0.5;
