@@ -180,6 +180,10 @@ const VALUATION3 = (()=>{
   item(780,'庭院灯','parkLamp gardenLamp cornerLamp workLamp');
   item(2400,'路灯','lamp streetlamp lotLamp dockLight lightPoles');
   item(14500,'道路龙门架','gantry');
+  item(4800,'高架防撞挡墙','railParapet');
+  item(6500,'接触网立柱','catenary');
+  item(68000,'高架桥墩','viaductPier');
+  item(92000,'高架桥面坍塌','viaductSpan');
 
   // 工地、港口和交通工具
   item(120,'木箱','crate box2');

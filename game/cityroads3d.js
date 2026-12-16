@@ -1755,7 +1755,7 @@ function addChunkQuad(name,p1,p2,p3,p4,n,uv,col,midX,midZ,frontage=false,cuts=nu
 }
 function addOrientedRect(name, cx, cz, len, wid, y0, y1, angle, col, uvScale){
   const owner=CITYPARTS.current();
-  if(owner && y1-y0>1 && len<.5 && wid<.5)
+  if(owner && y1-y0>1 && len<1.35 && wid<1.35)
     (owner.feet??=[]).push({x:cx,z:cz,r:Math.max(len,wid)*.5});
   if(name==='walk' && y0<.22 && y1>.42)
     window.CONTACT3?.cityPart(cx,cz,len,wid,y0,y1-y0,-angle);
@@ -3362,12 +3362,26 @@ function buildGuardrails(h){
   }
 }
 
+function isTerminalPierApron(h,x,z){
+  if(h.id!=='fy-dep'||!city?.site?.terminal)return false;
+  const t=city.site.terminal;
+  return Math.abs(x-t.origin[0])<t.d+12 && Math.abs(z-t.origin[1])<t.d+12;
+}
 function buildPiers(h){
   if(h.piers){
     for(const p of h.piers){
       const top=p.y-DECK_T-.42;
-      for(const f of p.feet) addOrientedRect('walk',f.x,f.z,.88,.88,0,top,p.angle,[.31,.32,.32],3);
-      addOrientedRect('walk',p.x,p.z,p.span,1.1,top,p.y-DECK_T,p.angle+Math.PI/2,[.33,.34,.36],3);
+      const draw=()=>{
+        for(const f of p.feet) addOrientedRect('walk',f.x,f.z,.88,.88,0,top,p.angle,[.31,.32,.32],3);
+        addOrientedRect('walk',p.x,p.z,p.span,1.1,top,p.y-DECK_T,p.angle+Math.PI/2,[.33,.34,.36],3);
+      };
+      if(p.y>=2.4 && !isTerminalPierApron(h,p.x,p.z)){
+        CITYPARTS.group('viaductPier',o=>{
+          draw();
+          o.highwayId=h.id;
+          o.beforeBreak=()=>typeof RoadDamage!=='undefined'?RoadDamage.collapsePier(h,p,o):null;
+        },'road','street');
+      }else draw();
       stats.piers++;
     }
     return;
@@ -3385,13 +3399,23 @@ function buildPiers(h){
     const ang = Math.atan2(p.tz, p.tx);
     // 双柱门架：柱子落在桥面两侧，不压在桥下道路中心
     const off = Math.max(1.9, p.full / 2 - 0.82);
-    for (const side of [-1, 1]){
-      addOrientedRect('walk', p.x + p.nx * off * side, p.z + p.nz * off * side,
-        0.92, 0.92, 0, colTop, ang, [0.30, 0.31, 0.33], 3);
-    }
-    // 盖梁
-    addOrientedRect('walk', p.x, p.z, p.full * 0.94, 1.02, colTop, under - 0.07,
-      ang + Math.PI / 2, [0.26, 0.27, 0.29], 3);
+    const feet = [-1, 1].map(side => ({ x: p.x + p.nx * off * side, z: p.z + p.nz * off * side }));
+    const pierInfo = { x: p.x, y: p.y, z: p.z, angle: ang, span: p.full * 0.94, feet };
+    const draw = () => {
+      for (const f of feet){
+        addOrientedRect('walk', f.x, f.z, 0.92, 0.92, 0, colTop, ang, [0.30, 0.31, 0.33], 3);
+      }
+      // 盖梁
+      addOrientedRect('walk', p.x, p.z, p.full * 0.94, 1.02, colTop, under - 0.07,
+        ang + Math.PI / 2, [0.26, 0.27, 0.29], 3);
+    };
+    if (!isTerminalPierApron(h, p.x, p.z)){
+      CITYPARTS.group('viaductPier', o => {
+        draw();
+        o.highwayId = h.id;
+        o.beforeBreak = () => typeof RoadDamage !== 'undefined' ? RoadDamage.collapsePier(h, pierInfo, o) : null;
+      }, 'road', 'street');
+    } else draw();
     stats.piers++;
   }
 }

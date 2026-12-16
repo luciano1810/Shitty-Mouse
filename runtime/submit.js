@@ -118,12 +118,22 @@ const VISIBILITY3=(()=>{
   return {register,changed,compact};
 })();
 const FINISH3={
-  reset(){Tide.heat=null;},
+  reset(){Tide.heat=null;Tide.shockWave=null;},
   init(){},compile(){},
   shimmer(x,y,z,r,power=1){
     if(!R3.camera)return;
     const v=new THREE.Vector3(x,y,z).project(R3.camera);
     if(v.z>0 && v.z<1)Tide.heat=[v.x*.5+.5,.5-v.y*.5,r,power];
+  },
+  shock(x,y,z,maxR=9,power=3.5){
+    if(!R3.camera)return;
+    const eye=R3.camera.position;
+    if(eye && Math.hypot(eye.x-x,eye.z-z)>68)return;
+    const now=typeof G!=='undefined'&&Number.isFinite(G.t)?G.t:0;
+    const cur=Tide.shockWave;
+    if(cur && now-cur.born<.12 && cur.power>power*1.15)return;
+    Tide.shockWave={x,y,z,maxR:Math.max(3.5,maxR),power:Math.max(1,power),born:now,
+      dur:Math.min(.64,Math.max(.38,.34+maxR*.015))};
   }
 };
 Tide.framebuffer=canvas=>({
@@ -218,7 +228,11 @@ Tide.framebuffer=canvas=>({
       (m.blending===THREE.AdditiveBlending?2:0)|(m.side!==THREE.FrontSide?4:0)|(m.depthTest===false?8:0)|
       (mask||cut?16:0);
     let send=entry.last<frame-clean||entry.flags!==flags;
-    for(let i=0;i<u.length&&!send;i++)if(entry.prev[i]!==u[i])send=true;
+    for(let i=0;i<u.length&&!send;i++){
+      if(entry.prev[i]===u[i])continue;
+      if(i===3 && type!==15 && u[3]>.005 && u[3]<.995 && Math.abs(entry.prev[3]-u[3])<.0025)continue;
+      send=true;
+    }
     let holes=null;
     if(cut){
       holes=RoadDamage.holes;
@@ -346,13 +360,20 @@ Tide.framebuffer=canvas=>({
     if(o.isInstancedMesh)return o.count>0;
     if(o.frustumCulled===false||o.isPoints)return true;
     if(!g.boundingSphere)g.computeBoundingSphere();
-    if(!g.boundingSphere)return true;
-    viewSphere.copy(g.boundingSphere).applyMatrix4(o.matrixWorld);
-    if(view.intersectsSphere(viewSphere))return true;
+    const bs=g.boundingSphere;
+    if(!bs)return true;
+    const mv=o._mwVer||0;
+    let ws=o._ws;
+    if(!ws||o._wsG!==g||o._wsV!==mv||o._wsR!==bs.radius){
+      ws=o._ws||(o._ws=new THREE.Sphere());
+      ws.copy(bs).applyMatrix4(o.matrixWorld);
+      o._wsG=g;o._wsV=mv;o._wsR=bs.radius;
+    }
+    if(view.intersectsSphere(ws))return true;
     if(!o.castShadow)return false;
     // Include a caster outside the view only when its projected shadow
     // can reach the camera frustum within the selected shadow range.
-    const r=viewSphere.radius,center=viewSphere.center;
+    const r=ws.radius,center=ws.center;
     const span=Math.min(150,Math.max(0,(center.y+r+3)/Math.max(.05,frustum[28])));
     fall.set(frustum[27],frustum[28],frustum[29]).multiplyScalar(-span);
     castBox.min.copy(center);castBox.max.copy(center);
@@ -398,11 +419,22 @@ Tide.framebuffer=canvas=>({
       return;
     }
     if(update){
-      if(o.matrixAutoUpdate)o.updateMatrix();
+      if(o.matrixAutoUpdate){
+        const p=o.position,q=o.quaternion,sc=o.scale,t=o._trs;
+        if(!t){
+          o.updateMatrix();
+          const nt=o._trs=new Float64Array(10);
+          nt[0]=p.x;nt[1]=p.y;nt[2]=p.z;nt[3]=q._x;nt[4]=q._y;nt[5]=q._z;nt[6]=q._w;nt[7]=sc.x;nt[8]=sc.y;nt[9]=sc.z;
+        }else if(t[0]!==p.x||t[1]!==p.y||t[2]!==p.z||t[3]!==q._x||t[4]!==q._y||t[5]!==q._z||t[6]!==q._w||t[7]!==sc.x||t[8]!==sc.y||t[9]!==sc.z){
+          o.updateMatrix();
+          t[0]=p.x;t[1]=p.y;t[2]=p.z;t[3]=q._x;t[4]=q._y;t[5]=q._z;t[6]=q._w;t[7]=sc.x;t[8]=sc.y;t[9]=sc.z;
+        }
+      }
       if(force||o.matrixWorldNeedsUpdate){
         if(o.parent)o.matrixWorld.multiplyMatrices(o.parent.matrixWorld,o.matrix);
         else o.matrixWorld.copy(o.matrix);
         o.matrixWorldNeedsUpdate=false;force=true;
+        o._mwVer=(o._mwVer||0)+1;
         if(o.isSkinnedMesh)o.bindMatrixInverse.copy(o.bindMode==='detached'?o.bindMatrix:o.matrixWorld).invert();
       }
     }
@@ -419,11 +451,15 @@ Tide.framebuffer=canvas=>({
         spos.setFromMatrixPosition(o.matrixWorld);
         sscale.setFromMatrixScale(o.matrixWorld);
         if(!m.sizeAttenuation)sscale.multiplyScalar(nowCamera.position.distanceTo(spos));
-        srot.setFromRotationMatrix(nowCamera.matrixWorld);
-        tempMatrix.compose(spos,srot,sscale);
-        if(m.rotation)tempMatrix.multiply(scratch.makeRotationZ(m.rotation));
-        if(o.center)tempMatrix.multiply(scratch.makeTranslation(.5-o.center.x,.5-o.center.y,0));
-        send(o,plane,m,0,0,0,6,tempMatrix);
+        viewSphere.center.copy(spos);
+        viewSphere.radius=Math.max(sscale.x,sscale.y,sscale.z)*.9;
+        if(o.frustumCulled===false||view.intersectsSphere(viewSphere)){
+          srot.setFromRotationMatrix(nowCamera.matrixWorld);
+          tempMatrix.compose(spos,srot,sscale);
+          if(m.rotation)tempMatrix.multiply(scratch.makeRotationZ(m.rotation));
+          if(o.center)tempMatrix.multiply(scratch.makeTranslation(.5-o.center.x,.5-o.center.y,0));
+          send(o,plane,m,0,0,0,6,tempMatrix);
+        }
       }
     }else if(o._tideSplit&&o._tideSplit.source===o.geometry&&!Array.isArray(o.material)&&
              !o.geometry.drawRange.start&&o.geometry.drawRange.count>=o.geometry.index.count){
@@ -480,6 +516,19 @@ Tide.framebuffer=canvas=>({
       ambient:ambient?.color?.toArray()||[1,.87,.73],fog:scene.fog?.color.toArray()||[.6,.8,.92],density:scene.fog?.density||0,
       day:s.day,lamps:s.lamps,room:s.indoor,cloud:s.cloud,wet:s.wet,flash:s.flash,night:s.night,dusk:s.dusk,
       shake:G.shake,lights,underground:s.underground,heat:Tide.heat,run:rat.sprinting?1:0};
+    const sw=Tide.shockWave;
+    if(sw){
+      const now=typeof G!=='undefined'&&Number.isFinite(G.t)?G.t:sw.born;
+      const age=now-sw.born;
+      if(age>=0 && age<sw.dur){
+        const u=age/sw.dur,easeOut=1-Math.pow(1-u,3);
+        const rad=.45+sw.maxR*easeOut;
+        const flash=.42*Math.exp(-age*14)*Math.min(1.4,sw.power*.28);
+        const sc=Math.min(.78,Math.max(.24,sw.maxR*.032));
+        const str=(1-u*u)*Math.min(1.15,.42+sw.power*.14);
+        env.shock=[sw.x,sw.y,sw.z,rad,flash,sc,str];
+      }else if(age>=sw.dur)Tide.shockWave=null;
+    }
     Tide.lighting=env;
     Tide.heat=null;
     if(R3.renderer){R3.renderer.info.render.calls=count/20;R3.renderer.info.render.triangles=Math.round(tri);}

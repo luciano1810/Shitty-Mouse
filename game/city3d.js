@@ -1683,7 +1683,11 @@ const CITYGAME = (function(){
         try { CP3.update(dt, camera ? camera.position : null, outState); } catch (e){}
       }
       if (groups.life && typeof CL3 !== 'undefined' && CL3.update){
-        try { CL3.update(dt, camera, outState); } catch (e){}
+        api._inLifeTick = (api._inLifeTick || 0) + 1;
+        const fullGlass = !!(current?.plan?.airport || current?.plan?.marina);
+        if (fullGlass || (api._inLifeTick & 1) === 1){
+          try { CL3.update(fullGlass ? dt : dt * 2, camera, outState); } catch (e){}
+        }
       }
       if (groups.water && typeof CWATER !== 'undefined' && CWATER.update){
         try { CWATER.update(dt, camera, outState); } catch (e){}

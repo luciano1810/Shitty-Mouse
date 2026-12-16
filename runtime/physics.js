@@ -51,6 +51,23 @@ const TideDynamics=(()=>{
     dirty=true;
     return o;
   }
+  function ejectFromBreach(p,tag,fromRat=false){
+    if(!p || p.scope!=='street' || Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)>24)return;
+    const baseY=CONTACT3.heightAt(p.x+p.dx*.45,p.z+p.dz*.45);
+    const choices=['carton','bottle','can'];
+    const seed=Math.abs(Math.round(p.x*13+p.z*29));
+    for(let i=0;i<2;i++){
+      const kind=choices[(seed+i)%choices.length];
+      const lateral=(i===0?-.24:.24);
+      const sx=p.x+p.dx*.28-p.dz*lateral,sz=p.z+p.dz*.28+p.dx*lateral;
+      const item=spawn('breach/'+tag+'/'+i,kind,sx,Math.max(baseY,(p.base||0)+.35+.22*i),sz,'street',baseY);
+      if(!item)continue;
+      const spd=3.8+1.6*((seed+i*3)%3);
+      item.velocity=[p.dx*spd-p.dz*lateral*2.2,1.8+.7*i,p.dz*spd+p.dx*lateral*2.2];
+      item.spin=[(i?4.5:-5.2),3.1,(i?-4.1:5.6)];
+      impulse(item,item.velocity[0],item.velocity[1],item.velocity[2],7.5,fromRat,true);
+    }
+  }
   function nearProps(x,base,z,radius,scope=current()){
     const result=[];
     for(const o of byScope.get(scope)||[]){
@@ -191,7 +208,7 @@ const TideDynamics=(()=>{
     serial++;seed();
   }
   function launch(it){
-    if(it.dead || Math.hypot(it.x-rat.x/TILE,it.z-rat.y/TILE)>12)return;
+    if(it.dead || Math.hypot(it.x-rat.x/TILE,it.z-rat.y/TILE)>14)return;
     const id=++sequence;
     it.jolt=id;it.joltScope=current();it.charged=it.o?.thrown?.fromRat?G.t+3.5:0;
     Evidence.attach(it,it.o);
@@ -314,55 +331,62 @@ const TideDynamics=(()=>{
     return Evidence.within(o,CITYDAMAGE.damage,o,99,true,f.fromRat);
   }
   function shockwave(p,scope,base,y,power){
-    const radius=p.shockRadius??(3.52+.86*power);
+    const radius=p.shockRadius??(4.1+.96*power);
     function fling(o,deck,mass){
-      if(o.broken||o.dead||Math.abs(deck-base)>1.08)return;
+      if(o.broken||o.dead||Math.abs(deck-base)>1.25)return;
       const dx=o.x-p.x,dz=o.z-p.z,d=Math.hypot(dx,o.y-y,dz);
       if(d>=radius)return;
       const a=Math.abs(dx)+Math.abs(dz)<.03?(o.id||o.jolt)*2.399:Math.atan2(dz,dx);
-      const k=(1-d/radius)*(4.25+1.55*power)/(.76+.26*Math.sqrt(mass));
+      const k=(1-d/radius)*(5.6+2.05*power)/(.72+.24*Math.sqrt(mass));
       Evidence.attach(o,p.fromRat?Evidence.active:null);
       if(o.family==='loose'&&o.kind!=='drum'&&k>1.1)stress(o,!!p.fromRat);
-      impulse(o,k*Math.cos(a),Math.min(6,k*.73),k*Math.sin(a),Math.min(16,1.9*k),!!p.fromRat,true);
+      impulse(o,k*Math.cos(a),Math.min(13.5,k*.88),k*Math.sin(a),Math.min(28,2.45*k),!!p.fromRat,true);
     }
     for(const o of byScope.get(scope)||[])fling(o,o.base,o.mass);
     for(const it of launched.values())if(it.joltScope===scope)fling(it,it.baseY,propMass(it));
   }
-  const priorityFx=kind=>kind==='blast'||kind==='collapse'||kind.startsWith('wreck_');
-  function emit(kind,p,n,power){
+  const priorityFx=kind=>kind==='blast'||kind==='collapse'||kind.startsWith('wreck_')||kind.startsWith('real_');
+  function emit(kind,p,n,power,extra=null){
     const scope=p.scope??current();
     if(scope!==current() || p.car)return;
     const base=p.base??ground(),y=Number.isFinite(p.y)?p.y:base+.34;
     // A full visual budget must never turn off the shockwave in the solver.
     if(kind==='blast')shockwave(p,scope,base,y,power);
-    if(Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)>22)return;
+    if(Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)>30)return;
     if(scope!==effectScope){effects.length=0;effectScope=scope;}
-    if(effects.length>=100){
+    if(effects.length>=120){
       if(!priorityFx(kind))return;
       let expendable=effects.findIndex(e=>e[0].startsWith('dent_'));
       if(expendable<0)expendable=effects.findIndex(e=>!priorityFx(e[0]));
       if(expendable<0)return;
       effects.splice(expendable,1);
     }
-    effects.push([kind,p.x,y,p.z,base,n,power,p.dx||0,p.dz||0]);
-    if(kind==='blast'||kind==='collapse')dirty=true;
+    const row=[kind,p.x,y,p.z,base,n,power,p.dx||0,p.dz||0];
+    if(extra)row.push(extra);
+    effects.push(row);
+    if(kind==='blast'||kind==='collapse'||kind.startsWith('real_'))dirty=true;
   }
   function dent(p,material,hp){
-    if(Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)>16)return;
+    if(Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)>18)return;
     emit('dent_'+material,p,Math.max(1,hp),.65);
   }
-  function breakParts(o,p,mat){
-    if(!o||o.family==='loose'||p.car||mat==='green'||mat==='water')return;
+  function breakParts(o,p,mat,realShards=null){
+    if(!o||o.family==='loose'||p.car||mat==='water')return;
     const b=CONTACT3.bounds(o);
+    const h=Math.min(2.8,b?.high||((o.box?.y1-o.box?.y0)||1.2));
+    if(realShards?.length){
+      emit('real_'+mat,{...p,y:p.base+Math.max(.22,h*.48)},realShards.length,Math.max(.55,h),realShards);
+      return;
+    }
+    if(mat==='green')return;
     const type=o.type||o.kind||'';
-    if(!/chair|table|cabinet|lamp|bench|door|glass|glasswall|sign|tv|sofa|wardrobe|desk|fence|box|shelf|window|fridge|kiosk/i.test(type))return;
-    const h=Math.min(2.65,b?.high||((o.box?.y1-o.box?.y0)||1.2));
-    emit('panel_'+mat,{...p,y:p.base+Math.max(.22,h*.53)},Math.min(8,Math.ceil(h*3)),Math.max(.36,h));
+    if(!/chair|table|cabinet|lamp|bench|door|glass|glasswall|sign|tv|sofa|wardrobe|desk|fence|box|shelf|window|fridge|kiosk|vending|vendor|stall|booth|trash|dumpster|planter/i.test(type))return;
+    emit('panel_'+mat,{...p,y:p.base+Math.max(.22,h*.53)},Math.min(10,Math.ceil(h*3.5)),Math.max(.42,h));
   }
   function collapse(b){
     let x=clamp(rat.x/TILE,b.x0+.5,b.x1+.5),z=clamp(rat.y/TILE,b.y0+.5,b.y1+.5);
     if(b.airport&&!TIDE_FRAME.inside())[x,z]=[rat.x/TILE,rat.y/TILE];
-    emit('collapse',{x,y:Math.min(10,b.height||5),z,base:0,scope:'street'},24,Math.min(10,b.w||5));
+    emit('collapse',{x,y:Math.min(10,b.height||5),z,base:0,scope:'street'},28,Math.min(11,b.w||5));
   }
   function wear(o,speed,impulse,groundHit){
     if(o.family!=='loose'||o.broken||o.fracture||o.kind==='ball'||G.t-o.hit<.16)return;
@@ -459,7 +483,7 @@ const TideDynamics=(()=>{
     const dynamic=[];
     for(const o of byScope.get(scope)||[]){
       // A high arc doesn't change floors. Keep simulating until it falls.
-      if(o.broken||fracture(o)||Math.hypot(o.x-x,o.z-z)>(o.awake?12:10)||Math.abs(o.base-base)>1.08)continue;
+      if(o.broken||fracture(o)||Math.hypot(o.x-x,o.z-z)>(o.awake?16:12)||Math.abs(o.base-base)>1.25)continue;
       active.push(o);
       const [w,ht,d]=o.size;
       dynamic.push([o.id,o.kind,o.x,o.y,o.z,w,ht,d,o.mass,...o.rotation,...o.velocity,...o.spin,!!o.poured]);
@@ -476,7 +500,7 @@ const TideDynamics=(()=>{
     }
     for(const [id,it] of launched){
       if(it.dead){detach(it);continue;}
-      if(it.joltScope!==scope||Math.hypot(it.x-x,it.z-z)>11||Math.abs(it.baseY-base)>1.08){
+      if(it.joltScope!==scope||Math.hypot(it.x-x,it.z-z)>15||Math.abs(it.baseY-base)>1.25){
         detach(it);it.landed=false;continue;
       }
       const half=it.half;
@@ -496,19 +520,19 @@ const TideDynamics=(()=>{
           return d[0]!==m[4]||Math.hypot(m[0]-d[2],m[1]-d[4])>1.52;
         });
       if(dirty||changed||Math.hypot(x-anchor.x,z-anchor.z)>1.42||Math.abs(base-anchor.y)>.16||G.t-lastUpdate>.48){
-        let radius=5.4;
+        let radius=6.4;
         const movers=dynamic.map(a=>{
           const nx=a[2]+a[13]*.38,nz=a[4]+a[15]*.38;
-          radius=Math.max(radius,Math.hypot(a[2]-x,a[4]-z)+2.84,Math.hypot(nx-x,nz-z)+1.32);
+          radius=Math.max(radius,Math.hypot(a[2]-x,a[4]-z)+3.2,Math.hypot(nx-x,nz-z)+1.5);
           return [a[2],a[4],nx,nz,a[0]];
         });
         anchor={x,z,y:base,movers};owners.clear();lastUpdate=G.t;
-        msg.solids=CONTACT3.physicalScene(x,z,Math.min(14,radius),base,own,movers);dirty=false;
+        msg.solids=CONTACT3.physicalScene(x,z,Math.min(16,radius),base,own,movers);dirty=false;
       }
     }
     return msg;
   }
-  return {hasTargets:()=>active.some(o=>!o.broken&&!scopeMismatch(o)),airportLoose,reset,emit,launch,detach,colliders,kick,knockLoose,target,receive,snapshot,destroy,dent,collapse,breakParts,nearProps,
+  return {hasTargets:()=>active.some(o=>!o.broken&&!scopeMismatch(o)),airportLoose,ejectFromBreach,reset,emit,launch,detach,colliders,kick,knockLoose,target,receive,snapshot,destroy,dent,collapse,breakParts,nearProps,
     invalidate(){dirty=true;},stats:()=>({loose:objects.size,visible:active.length,airborne:launched.size,serial}),
     rumble(p,base){
       for(const o of nearProps(p.x/TILE,base,p.y/TILE,2.3)){

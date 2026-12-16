@@ -2496,7 +2496,7 @@ const RIGHUMAN = (function(){
       // 天气动作只使用空着的手。按各自的节奏搓手、掩口，不占用跑步和握物的动作。
       const weatherHands=ordinary && !panic && !rage && !mopState && !a.role && !a.brace &&
         !crate && !cup?.visible && !snack?.visible && !shooting && !phoneMesh.visible && !P.torch;
-      if((weatherHands || curAct==='coverMouth') && P.cover>.02 && P.umb<.1){
+      if((weatherHands || curAct==='coverMouth' || ordinary && a.role==='police' && a.stinkUntil>now) && P.cover>.02 && P.umb<.1){
         const i=carrying?1-handIndex:1;
         const k=a.stinkUntil>now||curAct==='coverMouth'?1:rise(Math.sin(t*1.54+seedOff*2),-.46,.28);
         gripAt(i,arms[i].s*.03,.664,.151,k*P.cover,false);

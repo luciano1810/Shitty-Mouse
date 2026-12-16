@@ -16,6 +16,7 @@ var total_shards = 0
 var total_sprays = 0
 var total_marks = 0
 var fragment_meshes: Dictionary = {}
+var real_materials: Dictionary = {}
 var source_player = Vector3.ZERO
 var wetness = 0.0
 var pending_shards: Array = []
@@ -24,12 +25,16 @@ var fleck_meshes: Dictionary = {}
 var blasts: Array = []
 var fires: Dictionary = {}
 var fire_lights: Array[OmniLight3D] = []
+var blast_shadow_light: OmniLight3D
+var blast_shadow_life = 0.0
+var blast_shadow_duration = 0.42
+var blast_shadow_power = 0.0
 var cards = MultiMesh.new()
 var card_count = 0
 var sim_time = 0.0
 const FIRE_LIMIT = 24
 const BLAST_LIMIT = 8
-const FLECK_LIMIT = 168
+const FLECK_LIMIT = 320
 enum Plume { RING, CORE, FLAME, SOOT, EMBER }
 const PAL = {
 	"glass":["#93c5cdf1","#c3e4e8aa","#8cc6c3b0","#e6ede6c4"],
@@ -42,11 +47,63 @@ const PAL = {
 
 func _ready() -> void:
 	random.seed = 1731864
-	ground_collision.size = Vector3(27,.24,27)
+	ground_collision.size = Vector3(34,.24,34)
 	add_child(ground_collision)
 	for name in ["stone","metal","glass","wood","water","green"]:
 		fragment_meshes[name] = forms.wedge(name)
+	_build_slab_mesh()
+	blast_shadow_light = OmniLight3D.new()
+	blast_shadow_light.visible = false
+	blast_shadow_light.shadow_enabled = true
+	blast_shadow_light.shadow_bias = .045
+	blast_shadow_light.shadow_normal_bias = 1.15
+	blast_shadow_light.shadow_blur = 1.35
+	blast_shadow_light.omni_attenuation = 1.45
+	blast_shadow_light.light_specular = .72
+	add_child(blast_shadow_light)
 	_prepare_plumes()
+
+func _build_slab_mesh() -> void:
+	# Irregular bevelled structural chunk used for real extracted prop sub-parts.
+	var box = BoxMesh.new()
+	box.size = Vector3.ONE
+	var arrays = box.get_mesh_arrays()
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var norms: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var idx = arrays[Mesh.ARRAY_INDEX]
+	if idx == null:
+		idx = range(verts.size())
+	var st = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in idx:
+		var v: Vector3 = verts[k]
+		var warp = Vector3(
+			v.x*(.94+.09*sin(v.y*3.1+v.z*2.7)),
+			v.y*(.95+.07*cos(v.x*2.9-v.z*2.1)),
+			v.z*(.94+.08*sin(v.x*2.3+v.y*3.5))
+		)
+		var shade = .90+.10*maxf(0.,norms[k].y)+.05*sin(v.x*5.+v.z*7.)
+		st.set_color(Color(shade,shade,shade,1.))
+		st.set_normal(norms[k])
+		st.add_vertex(warp)
+	fragment_meshes["real_slab"] = st.commit()
+
+func _real_material(hex: String, family: String) -> StandardMaterial3D:
+	var key = hex+"|"+family
+	if real_materials.has(key):
+		return real_materials[key]
+	var m = StandardMaterial3D.new()
+	var c = Color.from_string(hex, Color("#8c867e"))
+	if family == "glass":
+		c.a = .76
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = c
+	m.vertex_color_use_as_albedo = true
+	m.metallic = .62 if family == "metal" else .08 if family == "glass" else .03
+	m.roughness = .16 if family == "glass" else .29 if family == "metal" else .76
+	real_materials[key] = m
+	return m
 
 func dispose() -> void:
 	blasts.clear()
@@ -60,6 +117,9 @@ func dispose() -> void:
 	cards.visible_instance_count = 0
 	for light in fire_lights:
 		light.visible = false
+	if blast_shadow_light:
+		blast_shadow_light.visible = false
+		blast_shadow_life = 0.0
 	for list in [active,debris,scuffs]:
 		for record in list:
 			record.node.queue_free()
@@ -75,6 +135,23 @@ func suspend(on: bool) -> void:
 		if fx.node is GPUParticles3D:
 			fx.node.speed_scale = 0.0 if on else 1.0
 
+func _wake_debris(origin: Vector3, radius: float, power: float) -> void:
+	var r2 = radius*radius
+	for b in debris:
+		var node: RigidBody3D = b.node
+		var delta = node.position - origin
+		var d2 = delta.length_squared()
+		if d2 > r2 or d2 < .0001:
+			continue
+		var dist = sqrt(d2)
+		var falloff = (1. - dist/radius)
+		var dir = (delta/dist + Vector3.UP*.55).normalized()
+		node.freeze = false
+		node.sleeping = false
+		var kick = dir * clampf(power*3.4*falloff, 1.2, 16.5)
+		node.linear_velocity = (node.linear_velocity + kick).limit_length(22.)
+		node.angular_velocity = (node.angular_velocity + Vector3(dir.z,.35,-dir.x)*11.*falloff).limit_length(28.)
+
 func update_world(dt: float, pos: Vector3, quality: int, wet: float) -> void:
 	ground_y = pos.y
 	level = quality
@@ -85,6 +162,13 @@ func update_world(dt: float, pos: Vector3, quality: int, wet: float) -> void:
 		return
 	_move_flecks(dt)
 	sim_time += dt
+	if blast_shadow_life > 0.0:
+		blast_shadow_life -= dt
+		if blast_shadow_life <= 0.0:
+			blast_shadow_light.visible = false
+		else:
+			var u = blast_shadow_life / maxf(.05, blast_shadow_duration)
+			blast_shadow_light.light_energy = blast_shadow_power * u * u * (.90 + .10*sin(u*38.))
 	for i in range(blasts.size()-1,-1,-1):
 		blasts[i].age += dt
 		if blasts[i].age >= 3.4:
@@ -92,16 +176,11 @@ func update_world(dt: float, pos: Vector3, quality: int, wet: float) -> void:
 	for i in range(debris.size()-1,-1,-1):
 		var b = debris[i]
 		b.life -= dt
-		if b.life <= 0.0 or b.node.position.distance_squared_to(pos) > 26*26 or b.node.position.y < ground_y-1.3:
+		if b.life <= 0.0 or b.node.position.distance_squared_to(pos) > 34*34 or b.node.position.y < ground_y-2.4:
 			b.node.queue_free()
 			debris.remove_at(i)
-		elif b.life < .45:
-			b.visual.scale = b.size*maxf(.01,b.life/.45)
-		elif not b.settled and b.node.sleeping:
-			b.settled = true
-			b.node.collision_layer = 0
-			b.node.collision_mask = 0
-			b.node.freeze = true
+		elif b.life < .55:
+			b.visual.scale = b.size*maxf(.01,b.life/.55)
 	for i in range(active.size()-1,-1,-1):
 		var fx = active[i]
 		fx.life -= dt
@@ -114,7 +193,7 @@ func update_world(dt: float, pos: Vector3, quality: int, wet: float) -> void:
 	for i in range(scuffs.size()-1,-1,-1):
 		var mark = scuffs[i]
 		mark.life -= dt
-		if mark.life < 0 or mark.node.position.distance_squared_to(pos) > 25*25:
+		if mark.life < 0 or mark.node.position.distance_squared_to(pos) > 30*30:
 			mark.node.queue_free()
 			scuffs.remove_at(i)
 		elif mark.life < .65:
@@ -137,7 +216,7 @@ func _prepare_plumes() -> void:
 	cards.transform_format = MultiMesh.TRANSFORM_3D
 	cards.use_custom_data = true
 	cards.mesh = mesh
-	cards.instance_count = FIRE_LIMIT*10+BLAST_LIMIT*8
+	cards.instance_count = FIRE_LIMIT*10+BLAST_LIMIT*10
 	cards.visible_instance_count = 0
 	var batch = MultiMeshInstance3D.new()
 	batch.multimesh = cards
@@ -158,24 +237,24 @@ func _blast_front(b: Dictionary, wind: Vector3) -> void:
 	var seed: float = b.seed
 	if t < .76:
 		var u = t/.76
-		var diameter = s*(1.18+10.6*(1.-pow(1.-u,3.)))
+		var diameter = s*(1.18+11.8*(1.-pow(1.-u,3.)))
 		_card(Plume.RING,b.center+Vector3.UP*.085,diameter,1.,u,seed,1.-u*u)
 	# The crown rises after the first flash, leaving a slower column of soot.
-	for i in [2,3,4,5][level]:
+	for i in [3,4,5,6][level]:
 		var a = seed+i*2.399
-		var u = (t-.23-.039*i)/3.
+		var u = (t-.21-.039*i)/3.1
 		if u <= 0. or u >= 1.:
 			continue
-		var offset = Vector3(cos(a),0,sin(a))*(.61+.21*i)+Vector3.UP*(1.25+4.8*u)
-		var span = s*(1.8+2.92*u)
-		_card(Plume.SOOT,origin+offset*s+wind*u*u,span,span*1.12,u,a,.68*sin(PI*u))
-	if t < 1.24:
-		var u = t/1.24
-		var span = s*(1.4+4.36*(1.-exp(-11.*t)))
-		_card(Plume.CORE,origin+Vector3.UP*s*(.28+u*2.5),span,span*.94,u,seed,.94*(1.-u*u))
-		if t > .09:
-			_card(Plume.CORE,origin+Vector3.UP*s*(.42+u*3.3),span*.73,span*1.04,
-				u,seed+6.,.77*sin(PI*u))
+		var offset = Vector3(cos(a),0,sin(a))*(.61+.21*i)+Vector3.UP*(1.25+4.95*u)
+		var span = s*(1.85+3.05*u)
+		_card(Plume.SOOT,origin+offset*s+wind*u*u,span,span*1.12,u,a,.72*sin(PI*u))
+	if t < 1.28:
+		var u = t/1.28
+		var span = s*(1.48+4.65*(1.-exp(-11.*t)))
+		_card(Plume.CORE,origin+Vector3.UP*s*(.28+u*2.5),span,span*.94,u,seed,.96*(1.-u*u))
+		if t > .08:
+			_card(Plume.CORE,origin+Vector3.UP*s*(.42+u*3.35),span*.76,span*1.06,
+				u,seed+6.,.81*sin(PI*u))
 
 func _fire_light(index: int, pos: Vector3, extent: float, intensity: float) -> void:
 	if index >= fire_lights.size():
@@ -252,23 +331,23 @@ func sync_fires(rows: Array, breeze: Vector2 = Vector2.ZERO) -> void:
 		fire_lights[i].visible = false
 	cards.visible_instance_count = card_count
 
-func _fragment(kind: String, pos: Vector3, vel: Vector3, dimensions: Vector3, life: float, floor_h: float, rank: float) -> void:
+func _fragment(kind: String, pos: Vector3, vel: Vector3, dimensions: Vector3, life: float, floor_h: float, rank: float, tint_hex: String = "", yaw: float = -99.0, family_hint: String = "") -> void:
 	pending_shards.append({"kind":kind,"pos":pos,"vel":vel,"size":dimensions,"life":life,
-		"floor":floor_h,"rank":pos.distance_to(source_player)+rank})
+		"floor":floor_h,"rank":pos.distance_to(source_player)+rank,"hex":tint_hex,"yaw":yaw,"family":family_hint})
 
-# Spread the solver budget across nearby hits. The remainder share one draw
-# per material and follow the event's own deck, even above the Jolt island.
+# Spread the solver budget across nearby 3D hits (including upper-floor panes,
+# streetlamp heads and collapsing façades). Distant remainders batch in MultiMesh.
 func _submit_shards() -> void:
-	var budget = [14,22,32,44][level]
-	var extra = [24,40,62,84][level]
+	var budget = [22,38,58,84][level]
+	var extra = [40,72,110,156][level]
 	if pending_shards.size() > budget:
 		pending_shards.sort_custom(func(a,b): return a.rank < b.rank)
 	for part in pending_shards:
-		if budget>0 and absf(part.floor-ground_y)<.24 and part.pos.distance_squared_to(source_player)<13.*13.:
-			_rigid_shard(part.kind,part.pos,part.vel,part.size,part.life)
+		if budget>0 and part.pos.y>=ground_y-.85 and part.pos.distance_squared_to(source_player)<22.5*22.5:
+			_rigid_shard(part.kind,part.pos,part.vel,part.size,part.life,part.hex,part.yaw,part.family)
 			budget -= 1
-		elif extra>0:
-			part.life = minf(part.life,2.8)
+		elif extra>0 and part.kind != "real_slab":
+			part.life = minf(part.life,4.2)
 			part.rotation = Vector3(random.randf(),random.randf(),random.randf())*PI
 			part.spin = Vector3(random.randf_range(-8.,8.),random.randf_range(-8.,8.),random.randf_range(-8.,8.))
 			flecks.append(part)
@@ -279,7 +358,7 @@ func _submit_shards() -> void:
 			continue
 		total_shards += 1
 	pending_shards.clear()
-	while flecks.size() > [48,80,124,FLECK_LIMIT][level]:
+	while flecks.size() > [80,140,220,FLECK_LIMIT][level]:
 		flecks.pop_front()
 	var counts = {}
 	for part in flecks:
@@ -311,35 +390,38 @@ func _move_flecks(dt: float) -> void:
 	for i in range(flecks.size()-1,-1,-1):
 		var part = flecks[i]
 		part.life -= dt
-		if part.life <= 0. or part.pos.distance_squared_to(source_player)>26.*26.:
+		if part.life <= 0. or part.pos.distance_squared_to(source_player)>32.*32.:
 			flecks.remove_at(i)
 			continue
 		part.vel.y -= 9.8*dt
 		part.pos += part.vel*dt
 		part.rotation += part.spin*dt
-		var bottom = part.floor+(.25 if part.kind=="wheel" else .046)
+		var bottom = maxf(ground_y, minf(part.floor, ground_y+.12))+(.25 if part.kind=="wheel" else .046)
 		if part.pos.y < bottom and part.vel.y<0.:
 			part.pos.y = bottom
-			part.vel *= Vector3(.63,-.26,.63)
-			part.spin *= .5
-			part.life = minf(part.life,.62)
+			part.vel *= Vector3(.63,-.31,.63)
+			part.spin *= .55
+			part.life = minf(part.life,3.2)
 
-func _rigid_shard(kind: String, pos: Vector3, vel: Vector3, dimensions: Vector3, life: float) -> void:
-	var limit = [22,37,58,86][level]
+func _rigid_shard(kind: String, pos: Vector3, vel: Vector3, dimensions: Vector3, life: float, tint_hex: String = "", yaw: float = -99.0, family_hint: String = "") -> void:
+	var limit = [52,96,156,232][level]
 	while debris.size() >= limit:
 		var old = debris.pop_front()
 		old.node.queue_free()
+	var mat_kind = family_hint if not family_hint.is_empty() else kind
 	var body = RigidBody3D.new()
 	body.collision_layer = 8
-	body.collision_mask = 1|2|4
-	body.mass = clampf(dimensions.x*dimensions.y*dimensions.z*(390 if kind=="wood" else 1120),.009,1.6)
-	body.continuous_cd = vel.length_squared() > 16.0
+	# Collide with terrain/scenery (1), loose cargo (2), player avatar (4) and
+	# sibling rigid shards (8) so debris piles up and can be kicked aside.
+	body.collision_mask = 1|2|4|8
+	body.mass = clampf(dimensions.x*dimensions.y*dimensions.z*(390 if mat_kind=="wood" else 1120),.012,3.4)
+	body.continuous_cd = vel.length_squared() > 14.0
 	body.can_sleep = true
-	body.linear_damp = .11
-	body.angular_damp = .97
+	body.linear_damp = .12
+	body.angular_damp = .92
 	var phys = PhysicsMaterial.new()
-	phys.bounce = .41 if kind=="wheel" else .23 if kind in ["metal","glass"] else .128
-	phys.friction = .79-.31*wetness
+	phys.bounce = .43 if kind=="wheel" else .27 if mat_kind in ["metal","glass"] else .15
+	phys.friction = .76-.31*wetness
 	body.physics_material_override = phys
 	var reg = CollisionShape3D.new()
 	if kind=="wheel":
@@ -349,24 +431,30 @@ func _rigid_shard(kind: String, pos: Vector3, vel: Vector3, dimensions: Vector3,
 		reg.shape = wheel
 	else:
 		var shape = BoxShape3D.new()
-		shape.size = dimensions.max(Vector3(.014,.014,.014))
+		shape.size = dimensions.max(Vector3(.018,.018,.018))
 		reg.shape = shape
 	reg.shape.margin = .002
 	body.add_child(reg)
 	var model = MeshInstance3D.new()
-	model.mesh = fragment_meshes[kind]
+	model.mesh = fragment_meshes.get(kind, fragment_meshes["stone"])
 	model.scale = dimensions
-	if PAL.has(kind):
+	if kind == "real_slab":
+		var fallback = PAL.get(mat_kind, PAL["stone"])[random.randi_range(0,3)]
+		model.material_override = _real_material(tint_hex if not tint_hex.is_empty() else fallback, mat_kind)
+	elif PAL.has(kind):
 		var color = PAL[kind][random.randi_range(0,3)]
 		model.material_override = forms.material(color,.61 if kind == "metal" else .03,.18 if kind in ["glass","metal"] else .8)
-	model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED if dimensions.length() > .18 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED if dimensions.length() > .14 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.add_child(model)
 	body.position = pos
-	body.rotation = Vector3(random.randf(),random.randf(),random.randf())*PI
+	if yaw > -50.0:
+		body.rotation = Vector3(random.randf_range(-.14,.14), yaw, random.randf_range(-.14,.14))
+	else:
+		body.rotation = Vector3(random.randf(),random.randf(),random.randf())*PI
 	body.linear_velocity = vel
-	body.angular_velocity = Vector3(random.randf_range(-1,1),random.randf_range(-1,1),random.randf_range(-1,1))*10.0
+	body.angular_velocity = Vector3(random.randf_range(-1,1),random.randf_range(-1,1),random.randf_range(-1,1))*10.5
 	add_child(body)
-	debris.append({"node":body,"visual":model,"size":dimensions,"life":life,"settled":false})
+	debris.append({"node":body,"visual":model,"size":dimensions,"life":life})
 
 # Build the recognizable sections once, in unit coordinates. The body and
 # the batched fragments use exactly the same mesh and dimensions.
@@ -427,10 +515,10 @@ func _wreck_mesh(kind: String) -> void:
 	fragment_meshes[kind] = builder.commit()
 
 func _wreck(kind: String, pos: Vector3, floor_h: float, n: int, power: float, axis: Vector3) -> void:
-	var scale_factor = clampf(power*.31,.77,1.36)
+	var scale_factor = clampf(power*.34,.82,1.55)
 	var bodywork = {"wreck_car":"door","wreck_train":"carriage","wreck_aircraft":"cabin","wreck_boat":"hull"}[kind]
 	var seed = random.randf()*TAU
-	for i in mini(n,20):
+	for i in mini(n,24):
 		var a = seed+i*2.399
 		var dir = Vector3(cos(a),0,sin(a))
 		var size = Vector3(.36,.031,.27)
@@ -451,8 +539,8 @@ func _wreck(kind: String, pos: Vector3, floor_h: float, n: int, power: float, ax
 			4:
 				size = Vector3(.85,.088,.53)
 		_wreck_mesh(profile)
-		var speed = (dir*random.randf_range(3.7,6.8)+Vector3.UP*random.randf_range(3.4,7.2)+axis*.9)*scale_factor
-		_fragment(profile,pos+dir*random.randf_range(.48,1.28),speed,size,random.randf_range(4.3,7.),floor_h,-7.+i*.68)
+		var speed = (dir*random.randf_range(4.2,8.4)+Vector3.UP*random.randf_range(4.0,9.2)+axis*1.1)*scale_factor
+		_fragment(profile,pos+dir*random.randf_range(.48,1.28),speed,size,random.randf_range(16.,24.),floor_h,-7.+i*.68)
 
 func _texture(key: String) -> ImageTexture:
 	if glyphs.has(key):
@@ -529,35 +617,35 @@ func _spray_style(fire: bool, water: bool) -> Dictionary:
 	return spray_styles[key]
 
 func spray(pos: Vector3, kind: String, count: int, energy: float, axis: Vector3) -> void:
-	if active.size() > [13,20,30,40][level]:
+	if active.size() > [15,24,36,48][level]:
 		return
 	var fire = kind in ["blast","metal","fire"]
 	var water = kind == "water"
 	var dust = not water and not fire
 	var style = _spray_style(fire,water)
 	var fx = GPUParticles3D.new()
-	fx.amount = clampi(int(count*[.65,1.,1.32,1.84][level]),6,190)
+	fx.amount = clampi(int(count*[.65,1.,1.36,1.92][level]),6,210)
 	fx.one_shot = true
-	fx.lifetime = (.61 if fire else .96 if water else 1.59)*minf(1.52,energy+.24)
+	fx.lifetime = (.65 if fire else .96 if water else 1.68)*minf(1.58,energy+.24)
 	fx.explosiveness = .89
 	fx.randomness = .31
 	fx.emitting = false
 	fx.fixed_fps = 60
-	fx.visibility_aabb = AABB(Vector3(-9,-7,-9),Vector3(18,18,18))
+	fx.visibility_aabb = AABB(Vector3(-12,-9,-12),Vector3(24,24,24))
 	var process = ParticleProcessMaterial.new()
 	process.direction = (axis*.42+Vector3.UP).normalized()
 	process.spread = 79 if dust else 66
 	process.gravity = Vector3(0,.47 if dust else -9.81,0)
-	process.initial_velocity_min = (.27 if dust else 1.2)*energy
-	process.initial_velocity_max = (1.46 if dust else 4.37)*energy
+	process.initial_velocity_min = (.27 if dust else 1.35)*energy
+	process.initial_velocity_max = (1.58 if dust else 4.95)*energy
 	process.damping_min = .78
 	process.damping_max = 1.66
 	process.scale_min = .42*minf(1.94,energy)
-	process.scale_max = 1.85*minf(1.94,energy)
+	process.scale_max = 1.92*minf(1.94,energy)
 	process.color_ramp = style.ramp
 	if not dust:
 		process.collision_mode = ParticleProcessMaterial.COLLISION_RIGID
-		process.collision_bounce = .26
+		process.collision_bounce = .28
 		process.collision_friction = .41
 	fx.process_material = process
 	fx.draw_pass_1 = style.mesh
@@ -568,15 +656,24 @@ func spray(pos: Vector3, kind: String, count: int, energy: float, axis: Vector3)
 	active.append({"node":fx,"life":fx.lifetime+.2})
 	total_sprays += 1
 
-func flash(pos: Vector3, gain: float, duration: float, color: Color) -> void:
-	if active.size() >= [18,26,38,50][level]:
+func flash(pos: Vector3, gain: float, duration: float, color: Color, cast_shadow: bool = false) -> void:
+	if cast_shadow and level >= 1 and blast_shadow_light != null:
+		blast_shadow_light.position = pos
+		blast_shadow_light.omni_range = minf(19.5, gain*.48 + 3.6)
+		blast_shadow_light.light_color = color
+		blast_shadow_light.light_energy = gain * 1.18
+		blast_shadow_light.visible = true
+		blast_shadow_duration = maxf(.18, duration * .58)
+		blast_shadow_life = blast_shadow_duration
+		blast_shadow_power = gain * 1.18
+	if active.size() >= [18,28,42,56][level]:
 		return
 	var l = OmniLight3D.new()
 	l.position = pos
-	l.omni_range = minf(10.5,gain*.34+1.9)
+	l.omni_range = minf(13.5,gain*.38+2.2)
 	l.light_color = color
 	l.light_energy = gain
-	l.omni_attenuation = 1.62
+	l.omni_attenuation = 1.56
 	l.shadow_enabled = false
 	add_child(l)
 	active.append({"node":l,"life":duration,"duration":duration,"power":gain})
@@ -612,13 +709,13 @@ func scar(pos: Vector3, axis: Vector3, material: String, width: float) -> void:
 	mark.upper_fade = .014
 	mark.lower_fade = .012
 	mark.distance_fade_enabled = true
-	mark.distance_fade_begin = 12
-	mark.distance_fade_length = 3
+	mark.distance_fade_begin = 16
+	mark.distance_fade_length = 4
 	add_child(mark)
-	var lifetime = 13.0 if wet else 32.0 if crack else 26.0
+	var lifetime = 15.0 if wet else 36.0 if crack else 30.0
 	scuffs.append({"node":mark,"life":lifetime,"duration":lifetime,"size":mark.size,"water":wet})
 	total_marks += 1
-	if scuffs.size() > 38:
+	if scuffs.size() > 54:
 		scuffs.pop_front().node.queue_free()
 
 func handle(event: Array) -> void:
@@ -629,31 +726,50 @@ func handle(event: Array) -> void:
 	var n = int(event[5])
 	var axis = Vector3(event[7],0,event[8]).normalized()
 	var distance = pos.distance_to(source_player)
-	if distance > 23.:
+	if distance > 34.:
 		return
 	if kind.begins_with("dent_"):
 		scar(pos,axis,kind,.62 if n>2 else .94)
+		return
+	if kind.begins_with("real_") and event.size() > 9 and event[9] is Array:
+		var mat_family = kind.trim_prefix("real_")
+		var chunks: Array = event[9]
+		for idx in chunks.size():
+			var c = chunks[idx]
+			if not (c is Array) or c.size() < 6:
+				continue
+			var cpos = Vector3(float(c[0]), maxf(floor_h+.04, float(c[1])), float(c[2]))
+			var csize = Vector3(float(c[3]), float(c[4]), float(c[5])).clamp(Vector3(.03,.025,.03), Vector3(2.4,2.4,2.4))
+			var hex_str = String(c[6]) if c.size() > 6 else ""
+			var part_yaw = float(c[7]) if c.size() > 7 else 0.0
+			var radial = cpos - pos
+			radial.y = 0.0
+			var outward = radial.normalized() if radial.length_squared() > .0004 else Vector3(cos(idx*2.399),0,sin(idx*2.399))
+			var launch = (outward*random.randf_range(2.2,5.1) + axis*1.65 + Vector3.UP*random.randf_range(1.9,4.8)) * clampf(.72+power*.38, .75, 2.35)
+			_fragment("real_slab", cpos, launch, csize, random.randf_range(18.,28.), floor_h, -6.0+idx*.75, hex_str, part_yaw, mat_family)
+		spray(pos,"metal" if mat_family=="metal" else "dust",maxi(8,chunks.size()*4),clampf(power,.7,1.9),axis)
 		return
 	if kind in ["wreck_car","wreck_train","wreck_aircraft","wreck_boat"]:
 		_wreck(kind,pos,floor_h,n,power,axis)
 		return
 	if kind == "blast":
-		var size_factor = clampf(sqrt(power/2.4),.85,1.68)
+		var size_factor = clampf(sqrt(power/2.4),.85,1.82)
 		var center = Vector3(pos.x,floor_h+.019,pos.z)
 		if blasts.size() >= BLAST_LIMIT:
 			blasts.pop_front()
 		blasts.append({"pos":pos,"center":center,"age":0.0,"size":size_factor,"seed":random.randf()*TAU})
-		flash(pos+Vector3.UP*.82,22.*size_factor,.76*size_factor,Color("#ffbd67"))
-		spray(pos,"blast",132,2.64*size_factor,axis)
-		spray(pos,"dust",54,2.1*size_factor,axis)
-		scar(center,Vector3.UP,kind,4.98*size_factor)
-		if distance < 14.:
-			for i in [4,6,9,12][level]:
+		flash(pos+Vector3.UP*.95,25.*size_factor,.82*size_factor,Color("#ffbd67"),distance < 21.)
+		_wake_debris(pos, 4.5 + 3.4*size_factor, power)
+		spray(pos,"blast",148,2.82*size_factor,axis)
+		spray(pos,"dust",64,2.25*size_factor,axis)
+		scar(center,Vector3.UP,kind,5.35*size_factor)
+		if distance < 22.:
+			for i in [6,9,13,18][level]:
 				var dir = Vector3(cos(i*2.399),0,sin(i*2.399))
-				var v = dir*random.randf_range(2.1,6.1)+Vector3.UP*random.randf_range(3.,7.)
-				var span = random.randf_range(.11,.32)
+				var v = dir*random.randf_range(2.8,7.8)+Vector3.UP*random.randf_range(3.6,8.8)
+				var span = random.randf_range(.12,.36)
 				_fragment("glass" if i%3==0 else "metal",pos+dir*.29,v*size_factor,
-					Vector3(span,.023,span*.55),random.randf_range(3.,5.),floor_h,.6+i*1.3)
+					Vector3(span,.026,span*.58),random.randf_range(15.,24.),floor_h,.4+i*1.1)
 		return
 	var collapse = kind=="collapse"
 	var panel = kind.begins_with("panel_")
@@ -670,15 +786,15 @@ func handle(event: Array) -> void:
 		spray(pos,"metal" if kind=="metal" else "dust",n*2,clampf(power,.6,1.94),axis)
 	if family not in PAL:
 		return
-	var amount = mini(34,n) if collapse or panel else clampi(roundi(n*.42),1,12)
+	var amount = mini(38,n) if collapse or panel else clampi(roundi(n*.52),2,16)
 	if not panel and not collapse and level < 2:
 		amount = maxi(1,amount/2)
 	var seed = random.randf()*TAU
 	for i in amount:
 		var direction = Vector3(cos(seed+i*2.399),0,sin(seed+i*2.399))
 		var origin = pos+direction*.059
-		var speed = direction*random.randf_range(.76,2.62)+axis*.84+Vector3.UP*random.randf_range(.64,3.96)
-		var span = random.randf_range(.053,.138)
+		var speed = direction*random.randf_range(.95,3.15)+axis*1.05+Vector3.UP*random.randf_range(.85,4.45)
+		var span = random.randf_range(.058,.152)
 		var size = Vector3(span,span*.61,span*.84)
 		var piece = family
 		if family=="glass":
@@ -692,27 +808,27 @@ func handle(event: Array) -> void:
 		elif family=="metal":
 			size = Vector3(span*1.55,span*.32,span*.74)
 		if collapse:
-			origin += direction*random.randf_range(.12,minf(3.68,power*.39))
-			origin.y = floor_h+random.randf_range(.78,maxf(2.,pos.y-floor_h))
-			size = Vector3(span*6.6,span*2.6,span*4.1)
-			if i%6==0:
+			origin += direction*random.randf_range(.12,minf(4.2,power*.44))
+			origin.y = floor_h+random.randf_range(.78,maxf(2.2,pos.y-floor_h))
+			size = Vector3(span*6.8,span*2.7,span*4.2)
+			if i%5==0:
 				piece = "beam"
 				_wreck_mesh(piece)
-				size = Vector3(1.72,.16,.21)
+				size = Vector3(1.85,.17,.22)
 			elif i%4==1:
 				piece = "glass"
-				size = Vector3(span*5.3,.023,span*3.7)
-			speed = direction*random.randf_range(1.76,4.71)+Vector3.UP*random.randf_range(-2.2,3.58)
-			if i%7 == 0:
-				spray(Vector3(origin.x,floor_h+.25,origin.z),"dust",34,1.89,direction)
+				size = Vector3(span*5.5,.024,span*3.8)
+			speed = direction*random.randf_range(2.2,5.6)+Vector3.UP*random.randf_range(-1.8,4.2)
+			if i%6 == 0:
+				spray(Vector3(origin.x,floor_h+.25,origin.z),"dust",40,2.1,direction)
 		elif panel:
-			var length = clampf(power*random.randf_range(.25,.62),.15,.95)
-			size = Vector3(length,.028 if family=="glass" else .055,random.randf_range(.076,.31))
-			origin += direction*.17+Vector3.UP*random.randf_range(-.32,.32)
-			speed = speed*1.43+axis*1.32
+			var length = clampf(power*random.randf_range(.28,.68),.16,1.05)
+			size = Vector3(length,.028 if family=="glass" else .062,random.randf_range(.085,.34))
+			origin += direction*.17+Vector3.UP*random.randf_range(-.36,.36)
+			speed = speed*1.58+axis*1.65
 		else:
-			speed *= clampf(power,.46,2.7)
+			speed *= clampf(power,.55,2.9)
 		origin.y = maxf(origin.y,floor_h+.076)
-		var rank = (-4.+.88*i) if collapse else (-2.+1.32*i) if panel else i*2.
-		_fragment(piece,origin,speed,size,random.randf_range(3.,6.8) if kind!="water" else .83,floor_h,rank)
-
+		var rank = (-4.+.85*i) if collapse else (-3.+1.15*i) if panel else i*1.6
+		var life = random.randf_range(14.,24.) if kind!="water" else .88
+		_fragment(piece,origin,speed,size,life,floor_h,rank)

@@ -138,7 +138,7 @@ const TIDE_KIT=(()=>{
         let start=0;
         for(const p of list){
           const end=start+p.g.attributes.position.count*3;
-          if(p.owner)CITYPARTS.bind(p.owner,attr,start,end);
+          if(p.owner)CITYPARTS.bind(p.owner,attr,start,end,geometry.attributes.color);
           start=end;
         }
         this.root.add(mesh);

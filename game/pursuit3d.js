@@ -249,6 +249,25 @@ const PURSUIT = (function(){
     return true;
   }
 
+  function eligible(u){
+    return unlocked(u.role) || !!u.duty && u.provokedUntil>G.t;
+  }
+
+  function checkSlip(u,dt){
+    if (u.slipT>0){
+      if(u.ratIncidentUntil>G.t&&Math.hypot(u.slipVx,u.slipVy)>1){
+        const px=u.x,py=u.y,drag=Math.pow(.03,dt);
+        u.slipVx*=drag;u.slipVy*=drag;
+        u.x+=u.slipVx*dt;u.y+=u.slipVy*dt;
+        resolveTile(u,12,px,py);
+        Mischief.slideHuman(u,px,py);
+      }
+      u.slipT=Math.max(0,u.slipT-dt);
+      return true;
+    }
+    return slip(u);
+  }
+
   function windup(u, def, p){
     let x=rat.x, y=rat.y;
     if (def.lead){
@@ -351,26 +370,16 @@ const PURSUIT = (function(){
     for (let i=p.units.length-1;i>=0;i--){
       const u=p.units[i], def=speed[u.role], d=dist(u.x,u.y,rat.x,rat.y);
       if(u.jetLift)continue;
-      if (!unlocked(u.role) || d>26*TILE || u.stuck>3){
+      if (!eligible(u) || d>26*TILE || u.stuck>3){
         if(u.duty)PATROL3.release(u);
         p.units.splice(i,1); p.spawnIn=Math.max(p.spawnIn,1.55);
         continue;
       }
       u.cooldown-=dt;
-      if (u.slipT>0){
-        if(u.ratIncidentUntil>G.t&&Math.hypot(u.slipVx,u.slipVy)>1){
-          const px=u.x,py=u.y,drag=Math.pow(.03,dt);
-          u.slipVx*=drag;u.slipVy*=drag;
-          u.x+=u.slipVx*dt;u.y+=u.slipVy*dt;
-          resolveTile(u,12,px,py);
-          Mischief.slideHuman(u,px,py);
-        }
-        u.slipT=Math.max(0,u.slipT-dt);
-        continue;
-      }
+      if(!u.altitude && checkSlip(u,dt))continue;
+      if(u.duty && PATROL3.recoil(u,dt))continue;
       u.activity=null;
       if(G.inHole||rat.hidden>0)u.attack=null;
-      if (!u.altitude && slip(u)) continue;
       if(!u.attack && Antics.inspect(u,dt))continue;
       if (u.attack){
         attack(u,def,dt);
@@ -392,5 +401,5 @@ const PURSUIT = (function(){
     if (!G.inHole && rat.hidden<=0 && p.spawnIn<=0 && p.level>1) dispatch(p);
   }
 
-  return {tiers, rates:VALUATION3.rates, reset, record, info, label, unlocked, update};
+  return {tiers, rates:VALUATION3.rates, reset, record, info, label, unlocked, eligible, checkSlip, update};
 })();

@@ -528,7 +528,7 @@ const CX = (function(){
     // Its return value also feeds the news ticker. A renderer never bills.
     if(floor===G.floor){
       const base=opts.base??(G.inBuilding?CITYGAME.floorBaseY():floor?FLOOR1_Y:rat.deck?.y??CITY3D.walkHeightAt(x/TILE,y/TILE)??0);
-      const p={x:x/TILE,z:y/TILE,y:base+.42,base,scope:WRECK3.layer()};
+      const p={x:x/TILE,z:y/TILE,y:base+.42,base,scope:WRECK3.layer(),fromRat};
       // Only the detonation owns terrain damage. Lightning also uses the
       // area damage routine but has no ground-level explosion.
       if(opts.from!=='lightning')RoadDamage.blast(p,R/TILE,power);

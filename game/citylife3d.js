@@ -3736,14 +3736,19 @@ const CL3 = (function(){
       if(RoadDamage.count){
         const hole=RoadDamage.gap(car.x,car.z,car.y);
         if(hole){
+          const mesh=S.meshes?.carGeo&&(S.meshes.carGeo[car.type]||S.meshes.carGeo.sedan);
+          if(!warm&&!S.seeding&&car.y>1.8&&mesh&&typeof CITYIMPACT!=='undefined'&&CITYIMPACT.dropCar(car,mesh,hole))continue;
           car.drop=(car.drop||0)+dt;
           if(car.drop>1.65){if(car.effect)car.effect.lost=true;car.active=false;car.drop=0;car.effect=null;}
           continue;
         }
         car.drop=0;
         const reach=car.length3*.5+.65;
-        if(!car.effect?.crashed&&RoadDamage.gap(car.x+Math.sin(car.yaw)*reach,car.z+Math.cos(car.yaw)*reach,car.y)){
-          car.speed=0;continue;
+        const aheadHole=!car.effect?.crashed&&RoadDamage.gap(car.x+Math.sin(car.yaw)*reach,car.z+Math.cos(car.yaw)*reach,car.y);
+        if(aheadHole){
+          // 刚在车头眼前炸塌且高速来不及刹停的车辆直接冲进断口坠落；后方来车紧急刹停。
+          const fresh=typeof G!=='undefined'&&aheadHole.born!=null&&G.t-aheadHole.born<1.05&&car.speed>9.5;
+          if(!fresh){car.speed=0;continue;}
         }
       }
       if(users.length && !car.effect?.slipT){
@@ -4058,6 +4063,12 @@ const CL3 = (function(){
     const busy=!ped.moving && (S.simTime+ped.idleSeed)%(routine.pause+2)<routine.pause;
     ped.phone=busy && !ped.crate && (routine.action==='phoneCheck'||ped.post?.phone && !resting);
     ped.gesture=busy && !ped.phone && !ped.crate && ['greet','wave','browse','meal'].includes(routine.action);
+    if(!warm && !S.seeding && S.viewValid && !inView(ped.x,ped.z,4.0,(ped.y||0)+1.2)){
+      ped.yaw=ped.targetYaw;
+      ped.seatMix=ped.pose==='sit'?1:0;
+      ped.swing=0;ped.bob=0;
+      return;
+    }
     humanStride(ped,moved,dt);
     ped.phase=ped.stepPhase;
     ped.yaw=angleLerp(ped.yaw,ped.targetYaw,1-Math.exp(-dt*9));
@@ -4165,36 +4176,44 @@ const CL3 = (function(){
       m.tailPool.setMatrixAt(tailCount++, _m);
     }
 
+    const lamps=globalThis.DAY3?.view.lamps??1;
     for (let t in m.carGeo){
       const set = m.carGeo[t];
       const n = counts[t] || 0;
+      const had = set._prevN || 0;
       set.paintMesh.count = n;
       set.trimMesh.count = n;
       set.lightMesh.count = lit[t];
       set.paintMesh.visible = n > 0;
       set.trimMesh.visible = n > 0;
       set.lightMesh.visible = lit[t] > 0;
-      set.lightMesh.material.color.setScalar(.49+.72*(globalThis.DAY3?.view.lamps??1));
-      set.paintMesh.instanceMatrix.needsUpdate = true;
-      set.trimMesh.instanceMatrix.needsUpdate = true;
-      set.lightMesh.instanceMatrix.needsUpdate = true;
-      if (set.paintMesh.instanceColor) set.paintMesh.instanceColor.needsUpdate = true;
+      if (n > 0 || had > 0){
+        set.lightMesh.material.color.setScalar(.49+.72*lamps);
+        set.paintMesh.instanceMatrix.needsUpdate = true;
+        set.trimMesh.instanceMatrix.needsUpdate = true;
+        if (lit[t] > 0 || (set._prevLit || 0) > 0) set.lightMesh.instanceMatrix.needsUpdate = true;
+        if (set.paintMesh.instanceColor) set.paintMesh.instanceColor.needsUpdate = true;
+      }
+      set._prevN = n; set._prevLit = lit[t];
     }
     m.roadWheels.count=wheelCount;
     m.roadWheels.visible=wheelCount>0;
-    m.roadWheels.instanceMatrix.needsUpdate=true;
+    if(wheelCount>0 || S._prevWheels>0)m.roadWheels.instanceMatrix.needsUpdate=true;
+    S._prevWheels=wheelCount;
     m.carShadow.count = shadowCount;
     m.carShadow.visible = shadowCount > 0;
-    m.carShadow.instanceMatrix.needsUpdate = true;
+    if(shadowCount>0 || S._prevCarShadow>0)m.carShadow.instanceMatrix.needsUpdate = true;
+    S._prevCarShadow=shadowCount;
     m.headPool.count = headCount;
-    const lamps=globalThis.DAY3?.view.lamps??1;
     m.headPool.material.opacity=.34*lamps;
     m.tailPool.material.opacity=.019+.30*lamps;
     m.headPool.visible = headCount > 0 && lamps>.005;
-    m.headPool.instanceMatrix.needsUpdate = true;
+    if((headCount>0 && lamps>.005) || S._prevHead>0)m.headPool.instanceMatrix.needsUpdate = true;
+    S._prevHead=m.headPool.visible?headCount:0;
     m.tailPool.count = tailCount;
     m.tailPool.visible = tailCount > 0;
-    m.tailPool.instanceMatrix.needsUpdate = true;
+    if(tailCount>0 || S._prevTail>0)m.tailPool.instanceMatrix.needsUpdate = true;
+    S._prevTail=tailCount;
   }
 
   function peopleToDraw(){
@@ -4242,15 +4261,17 @@ const CL3 = (function(){
     let dogCount = 0;
     let umbCount = 0;
     let sitting = 0;
+    let maxVisSlot = 0;
 
     for (let i = 0; i < peds.length; i++){
       const p = peds[i];
-      if (p.active && S.city.walkHeightAt && p.pathKind==='walk') {
+      const vis = p.active && (!S.viewValid || inView(p.x, p.z, 3.6, (p.y || 0) + 1.2));
+      if (vis && S.city.walkHeightAt && p.pathKind==='walk') {
         const y=S.city.walkHeightAt(p.x,p.z);
         p.y=(y??(p.x>=0&&p.z>=0&&p.x<99&&p.z<94?0:.013))+.002;
       }
       /* 宠物狗：跟在主人右后侧，跑动时上下颠 */
-      if (p.active && dogCount<MAX_PETS && p.pet && p.dogId >= 0 && p.dogId < MAX_PETS){
+      if (vis && dogCount<MAX_PETS && p.pet && p.dogId >= 0 && p.dogId < MAX_PETS){
         const s=p.scale,sinY=Math.sin(p.yaw),cosY=Math.cos(p.yaw);
         const ds = 0.78 * (0.85 + s * 0.15);
         const bx = p.x - sinY * 0.62 * s + cosY * 0.30 * s;
@@ -4263,20 +4284,26 @@ const CL3 = (function(){
         m.pedDog.setMatrixAt(dogCount++, _m);
       }
 
-      if (!p.active || (p.actor && S.models?.npcs.get(p.actor)?.group.visible)){
-        _m.makeScale(0, 0, 0);
-        m.pedTorso.setMatrixAt(i, _m);
-        m.pedHead.setMatrixAt(i, _m);
-        m.pedHair.setMatrixAt(i, _m);
-        m.pedThigh.setMatrixAt(i*2,_m);m.pedThigh.setMatrixAt(i*2+1,_m);
-        m.pedLegs.setMatrixAt(i * 2, _m);
-        m.pedLegs.setMatrixAt(i * 2 + 1, _m);
-        m.pedArms.setMatrixAt(i * 2, _m);
-        m.pedArms.setMatrixAt(i * 2 + 1, _m);
-        m.pedAcc.setMatrixAt(i, _m);
-        m.pedShadow.setMatrixAt(i, _m);
+      if (!vis || (p.actor && S.models?.npcs.get(p.actor)?.group.visible)){
+        if (p.active && p.pose === 'sit') sitting++;
+        if (!p._zeroed){
+          _m.makeScale(0, 0, 0);
+          m.pedTorso.setMatrixAt(i, _m);
+          m.pedHead.setMatrixAt(i, _m);
+          m.pedHair.setMatrixAt(i, _m);
+          m.pedThigh.setMatrixAt(i*2,_m);m.pedThigh.setMatrixAt(i*2+1,_m);
+          m.pedLegs.setMatrixAt(i * 2, _m);
+          m.pedLegs.setMatrixAt(i * 2 + 1, _m);
+          m.pedArms.setMatrixAt(i * 2, _m);
+          m.pedArms.setMatrixAt(i * 2 + 1, _m);
+          m.pedAcc.setMatrixAt(i, _m);
+          m.pedShadow.setMatrixAt(i, _m);
+          p._zeroed = true;
+        }
         continue;
       }
+      p._zeroed = false;
+      maxVisSlot = i + 1;
       const s = p.scale;
       const isSit = p.pose === 'sit';
       const n=p.actor||p.source||p;
@@ -4477,89 +4504,108 @@ const CL3 = (function(){
       if (isSit) sitting++;
     }
 
-    m.pedBand.count = bandCount;
-    m.pedBand.visible = bandCount > 0;
-    m.pedBand.instanceMatrix.needsUpdate = true;
-    if (m.pedBand.instanceColor) m.pedBand.instanceColor.needsUpdate = true;
+    const syncSub=(mesh,cnt,key,hasCol)=>{
+      const prev=S[key]||0;
+      mesh.count=cnt;mesh.visible=cnt>0;
+      if(cnt>0||prev>0){
+        mesh.instanceMatrix.needsUpdate=true;
+        if(hasCol&&mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+      }
+      S[key]=cnt;
+    };
+    syncSub(m.pedBand,bandCount,'_prevBand',true);
+    syncSub(m.pedHat,hatCount,'_prevHat',true);
+    syncSub(m.pedPhone,phoneCount,'_prevPhone',false);
+    syncSub(m.pedDog,dogCount,'_prevDog',false);
+    syncSub(m.pedUmbrella,umbCount,'_prevUmb',true);
 
-    m.pedHat.count = hatCount;
-    m.pedHat.visible = hatCount > 0;
-    m.pedHat.instanceMatrix.needsUpdate = true;
-    if (m.pedHat.instanceColor) m.pedHat.instanceColor.needsUpdate = true;
-
-    m.pedPhone.count = phoneCount;
-    m.pedPhone.visible = phoneCount > 0;
-    m.pedPhone.instanceMatrix.needsUpdate = true;
-
-    m.pedDog.count = dogCount;
-    m.pedDog.visible = dogCount > 0;
-    m.pedDog.instanceMatrix.needsUpdate = true;
-
-    m.pedUmbrella.count = umbCount;
-    m.pedUmbrella.visible = umbCount > 0;
-    m.pedUmbrella.instanceMatrix.needsUpdate = true;
-    if (m.pedUmbrella.instanceColor) m.pedUmbrella.instanceColor.needsUpdate = true;
-
+    const prevSlots = S._prevPedSlots || 0;
     for (let k in m.pedParts){
       const mesh = m.pedParts[k];
-      mesh.count = (k === 'pedLegs' || k === 'pedArms' || k==='pedThigh') ? peds.length * 2 : peds.length;
-      mesh.instanceMatrix.needsUpdate = true;
+      mesh.count = (k === 'pedLegs' || k === 'pedArms' || k==='pedThigh') ? maxVisSlot * 2 : maxVisSlot;
+      mesh.visible = maxVisSlot > 0;
+      if (maxVisSlot > 0 || prevSlots > 0) mesh.instanceMatrix.needsUpdate = true;
     }
-    m.pedShadow.count = peds.length;
-    m.pedShadow.instanceMatrix.needsUpdate = true;
-    m.pedTorso.visible = true;
+    m.pedShadow.count = maxVisSlot;
+    m.pedShadow.visible = maxVisSlot > 0;
+    if (maxVisSlot > 0 || prevSlots > 0) m.pedShadow.instanceMatrix.needsUpdate = true;
+    S._prevPedSlots = maxVisSlot;
     S._sitting = sitting;
   }
 
-  function writeStreetFurniture(){
+  const _colArrival = () => (_colArrival._c ??= new THREE.Color(0x8fffe0));
+  const _colIdleSign = () => (_colIdleSign._c ??= new THREE.Color(0xffd68a));
+  const _colIdlePool = () => (_colIdlePool._c ??= new THREE.Color(0x5a8aa8));
+  function writeStreetFurniture(forceStatic){
     const m = S.meshes;
-    window.CONTACT3?.streetFurniture(S.benches,m.pedGeo.benchParts,S.busStops,MAX_BENCH,MAX_STOPS,WALK_Y);
-    let bi = 0;
-    for (let i = 0; i < S.benches.length && bi < MAX_BENCH; i++){
-      const b = S.benches[i];
-      if(b.broken)continue;
-      _qYaw.setFromAxisAngle(Y_AXIS, b.yaw || 0);
-      _v.set(b.x, b.y != null ? b.y : 0.15, b.z);
-      _sv.set(1, 1, 1);
-      _m.compose(_v, _qYaw, _sv);
-      m.benchMesh.setMatrixAt(bi++, _m);
+    let brokenBench = 0, brokenStop = 0, anyArrival = false;
+    for (let i = 0; i < S.benches.length && i < MAX_BENCH; i++) if (S.benches[i].broken) brokenBench++;
+    for (let i = 0; i < S.busStops.length && i < MAX_STOPS; i++){
+      if (S.busStops[i].broken) brokenStop++;
+      else if (S.busStops[i].arrival > 0) anyArrival = true;
     }
-    m.benchMesh.count = bi;
-    m.benchMesh.visible = bi > 0;
-    m.benchMesh.instanceMatrix.needsUpdate = true;
+    const staticKey = S.benches.length + ':' + brokenBench + ':' + S.busStops.length + ':' + brokenStop;
+    const rebuildStatic = forceStatic || S._furnKey !== staticKey;
+    if (rebuildStatic){
+      S._furnKey = staticKey;
+      window.CONTACT3?.streetFurniture(S.benches,m.pedGeo.benchParts,S.busStops,MAX_BENCH,MAX_STOPS,WALK_Y);
+      let bi = 0;
+      for (let i = 0; i < S.benches.length && bi < MAX_BENCH; i++){
+        const b = S.benches[i];
+        if(b.broken)continue;
+        _qYaw.setFromAxisAngle(Y_AXIS, b.yaw || 0);
+        _v.set(b.x, b.y != null ? b.y : 0.15, b.z);
+        _sv.set(1, 1, 1);
+        _m.compose(_v, _qYaw, _sv);
+        m.benchMesh.setMatrixAt(bi++, _m);
+      }
+      m.benchMesh.count = bi;
+      m.benchMesh.visible = bi > 0;
+      m.benchMesh.instanceMatrix.needsUpdate = true;
 
+      let si = 0;
+      for (let i = 0; i < S.busStops.length && si < MAX_STOPS; i++){
+        const st = S.busStops[i];
+        if(st.broken)continue;
+        _qYaw.setFromAxisAngle(Y_AXIS, st.yaw || 0);
+        _v.set(st.x, st.y || WALK_Y, st.z);
+        _sv.set(1, 1, 1);
+        _m.compose(_v, _qYaw, _sv);
+        m.busPoleMesh.setMatrixAt(si, _m);
+        m.busSignMesh.setMatrixAt(si, _m);
+        m.busSignFace.setMatrixAt(si, _m);
+        si++;
+      }
+      m.busPoleMesh.count = si; m.busPoleMesh.visible = si > 0;
+      m.busSignMesh.count = si; m.busSignMesh.visible = si > 0;
+      m.busSignFace.count = si; m.busSignFace.visible = si > 0;
+      m.busPoleMesh.instanceMatrix.needsUpdate = true;
+      m.busSignMesh.instanceMatrix.needsUpdate = true;
+      m.busSignFace.instanceMatrix.needsUpdate = true;
+    }
+
+    S._furnTick = (S._furnTick || 0) + 1;
+    if (!rebuildStatic && !anyArrival && (S._furnTick & 7) !== 1) return;
     let si = 0;
     for (let i = 0; i < S.busStops.length && si < MAX_STOPS; i++){
       const st = S.busStops[i];
       if(st.broken)continue;
-      _qYaw.setFromAxisAngle(Y_AXIS, st.yaw || 0);
-      _v.set(st.x, st.y || WALK_Y, st.z);
-      _sv.set(1, 1, 1);
-      _m.compose(_v, _qYaw, _sv);
-      m.busPoleMesh.setMatrixAt(si, _m);
-      m.busSignMesh.setMatrixAt(si, _m);
-      m.busSignFace.setMatrixAt(si, _m);
       if (st.arrival > 0){
-        m.busSignMesh.setColorAt(si, new THREE.Color(0x8fffe0));
-        m.busPoolMesh.setColorAt(si, new THREE.Color(0x8fffe0));
+        m.busSignMesh.setColorAt(si, _colArrival());
+        m.busPoolMesh.setColorAt(si, _colArrival());
       } else {
-        m.busSignMesh.setColorAt(si, new THREE.Color(0xffd68a));
-        m.busPoolMesh.setColorAt(si, new THREE.Color(0x5a8aa8));
+        m.busSignMesh.setColorAt(si, _colIdleSign());
+        m.busPoolMesh.setColorAt(si, _colIdlePool());
       }
       const pulse = 1.4 + (st.arrival > 0 ? Math.min(1, st.arrival) * 1.8 : Math.sin(S.simTime * 1.6 + i) * 0.08);
+      _qYaw.setFromAxisAngle(Y_AXIS, st.yaw || 0);
       _v.set(st.x, (st.y || WALK_Y) + 0.006, st.z);
       _sv.set(pulse, 1, pulse);
       _m.compose(_v, _qYaw, _sv);
       m.busPoolMesh.setMatrixAt(si, _m);
       si++;
     }
-    m.busPoleMesh.count = si; m.busPoleMesh.visible = si > 0;
-    m.busSignMesh.count = si; m.busSignMesh.visible = si > 0;
-    m.busSignFace.count = si; m.busSignFace.visible = si > 0;
     m.busPoolMesh.count = si; m.busPoolMesh.visible = si > 0;
-    m.busPoleMesh.instanceMatrix.needsUpdate = true;
-    m.busSignMesh.instanceMatrix.needsUpdate = true;
-    m.busSignFace.instanceMatrix.needsUpdate = true;
     if (m.busSignMesh.instanceColor) m.busSignMesh.instanceColor.needsUpdate = true;
     m.busPoolMesh.instanceMatrix.needsUpdate = true;
     if (m.busPoolMesh.instanceColor) m.busPoolMesh.instanceColor.needsUpdate = true;
@@ -4986,9 +5032,10 @@ const CL3 = (function(){
     S.seeding = false;
     refreshRuntimeAnchors(player);
     planTraffic(0.016, player, true);
+    for (let i = 0; i < S.peds.length; i++) S.peds[i]._zeroed = false;
     writeCars();
     writePeds();
-    writeStreetFurniture();
+    writeStreetFurniture(true);
   }
 
   function warmup(seconds, player, camera){
@@ -5004,9 +5051,10 @@ const CL3 = (function(){
         if (st.cooldown > 0) st.cooldown = Math.max(0, st.cooldown - dt);
       }
     }
+    for (let i = 0; i < S.peds.length; i++) S.peds[i]._zeroed = false;
     writeCars();
     writePeds();
-    writeStreetFurniture();
+    writeStreetFurniture(true);
   }
 
   function initLife(player, camera){

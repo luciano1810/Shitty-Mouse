@@ -91,14 +91,15 @@ const CBAY = (function () {
     bin.items.push(item);return item;
   }
   function box(x,y,z,l,h,w,col,lamp=false,detail=false) {
-    segment(pt(x-l/2,y,z),pt(x+l/2,y,z),w,h,col,lamp,detail);
+    return segment(pt(x-l/2,y,z),pt(x+l/2,y,z),w,h,col,lamp,detail);
   }
   function post(p,y0,y1,w,col,lamp=false,detail=false){
     const owner=CITYPARTS.current();
     if(owner && y1-y0>.3)(owner.feet??=[]).push({x:p.x,z:p.z,r:w*.55});
-    if(y1>y0)box(p.x,(y0+y1)/2,p.z,w,y1-y0,w,col,lamp,detail);
+    const item=y1>y0?box(p.x,(y0+y1)/2,p.z,w,y1-y0,w,col,lamp,detail):null;
     if(!lamp && y0<.33 && y1>.23 && y1>y0)
       window.CONTACT3?.cityPart(p.x,p.z,w,w,y0,y1-y0);
+    return item;
   }
   function flush() {
     for(const bin of parts.values()){
@@ -116,7 +117,7 @@ const CBAY = (function () {
         bounds.expandByPoint(corner.set(e[12]-dx,e[13]-dy,e[14]-dz));
         bounds.expandByPoint(corner.set(e[12]+dx,e[13]+dy,e[14]+dz));
         if(it.owner){
-          CITYPARTS.bind(it.owner,mesh.instanceMatrix,i*16,i*16+16);
+          CITYPARTS.bind(it.owner,mesh.instanceMatrix,i*16,i*16+16,mesh.instanceColor);
           CITYPARTS.bounds(it.owner,e[12],e[13]-dy,e[14],dx*2,dy*2,dz*2);
         }
         if(it.railPart || it.shell || it.breakable){it.mesh=mesh;it.index=i;}
@@ -851,17 +852,26 @@ const CBAY = (function () {
     const clips=['#5b5347','#554c42','#655a4d','#574f45','#60574b','#52493e','#63594d','#5a5045'];
     const gauges=[1.36-profile.halfGauge,1.36+profile.halfGauge];
     for(let i=0;i<n;i++){
-      const a=L*i/n,b=L*(i+1)/n,grade=rail.byGroundStation(a)||rail.byGroundStation(b);
+      const a=L*i/n,b=L*(i+1)/n,mid=(a+b)*.5,grade=rail.byGroundStation(a)||rail.byGroundStation(b);
       const low=a>=(rail.portal||0) && at(a).y<retainingHeight;
+      const aerial=!rail.underground && a>=(rail.portal||0) && !grade && !low && !onPlatform(mid) && at(mid).y>=2.2;
       const strip=(off,y,w,h,c,near=false)=>segment(v(a-.018,off,y),v(b+.018,off,y),w,h,c,false,near);
       const base=strip(0,-.48,city.railSection.bedWidth,.64,'#77848a');
       const deck=strip(0,-.17,5.48,.13,'#524f49');
       if(grade){railContact(base);railContact(deck);}
+      if(aerial){
+        BAYTRACK.recordStructure(rail,'girder',0,mid,base);
+        BAYTRACK.recordStructure(rail,'deck',0,mid,deck);
+      }
       for(const side of [-1,1]){
-        const piece=(item,s=(a+b)*.5)=>BAYTRACK.record(rail,side,s,item);
-        if(!(grade&&low) && !onPlatform((a+b)/2))strip(2.84*side,-.01,.17,.37,'#99a2a2');
+        const piece=(item,s=mid)=>BAYTRACK.record(rail,side,s,item);
+        if(!(grade&&low) && !onPlatform(mid)){
+          const parapet=strip(2.84*side,-.01,.17,.37,'#99a2a2');
+          if(aerial)BAYTRACK.recordStructure(rail,'parapet',side,mid,parapet);
+        }
         const beam=strip(1.94*side,-.98,.46,.48,'#485e69');
         if(grade)railContact(beam);
+        if(aerial)BAYTRACK.recordStructure(rail,'beam',side,mid,beam);
         // 分离轨腰、轨头与两线的枕木。损毁时只移除该股道命中的实例。
         for(const off of gauges){
           // 轨头朝上受光，凹进去的轨腰在小动物的视角里保持暗部。
@@ -875,7 +885,8 @@ const CBAY = (function () {
           piece(segment(v(t,.29*side,y),v(t,2.43*side,y),.206,.137,sleeper[wear],false,true),t);
           for(const off of gauges)piece(segment(v(t,(off-.155)*side,.028),v(t,(off+.155)*side,.028),.13,.05,clips[wear],false,true),t);
         }
-        strip(1.36*side,3.19,.035,.043,'#4a4e50',true);
+        const wire=strip(1.36*side,3.19,.035,.043,'#4a4e50',true);
+        if(aerial)BAYTRACK.recordStructure(rail,'wire',side,mid,wire);
       }
       if(low && (grade||!onPlatform((a+b)/2))){
         // 引道只宽约六米，在站台平端处收窄。按端面裁切，避免站外留缝或站内多出围栏。
@@ -989,16 +1000,34 @@ const CBAY = (function () {
       if(onPlatform(s) || s<(rail.portal||0))continue;
       const side=Math.floor(s/18.5)%2?1:-1;
       const p=at(s,side*2.74);
-      post(p,p.y,p.y+3.83,.122,'#465861');
-      segment(v(s,2.79*side,3.75),v(s,-1.83*side,3.75),.121,.128,'#58646c');
-      for(const e of [-1,1])segment(v(s,1.36*e,3.72),v(s,1.36*e,3.19),.055,.06,'#4a595d',false,true);
+      const aerial=!rail.underground && !rail.byGroundStation(s) && p.y>=2.2;
+      const m1=post(p,p.y,p.y+3.83,.122,'#465861');
+      const m2=segment(v(s,2.79*side,3.75),v(s,-1.83*side,3.75),.121,.128,'#58646c');
+      if(aerial){
+        BAYTRACK.recordStructure(rail,'mast',side,s,m1);
+        BAYTRACK.recordStructure(rail,'mast',side,s,m2);
+      }
+      for(const e of [-1,1]){
+        const drop=segment(v(s,1.36*e,3.72),v(s,1.36*e,3.19),.055,.06,'#4a595d',false,true);
+        if(aerial)BAYTRACK.recordStructure(rail,'mast',side,s,drop);
+      }
     }
     for(const support of rail.piers){
       const p=at(support.s,support.offset);
-      post(p,support.marine?-1.65:-.25,p.y-1.4,1.15,'#8898a1');
-      if(support.marine)post(p,-1.06,.28,2.14,'#546876');
-      else post(p,0,.7,1.6,'#546876');
-      segment(v(support.s,-2.85,-1.39),v(support.s,2.85,-1.39),1.27,.55,'#819199');
+      const destructible=!rail.underground && !onPlatform(support.s) && p.y>=2.65;
+      const drawPier=()=>{
+        post(p,support.marine?-1.65:-.25,p.y-1.4,1.15,'#8898a1');
+        if(support.marine)post(p,-1.06,.28,2.14,'#546876');
+        else post(p,0,.7,1.6,'#546876');
+        segment(v(support.s,-2.85,-1.39),v(support.s,2.85,-1.39),1.27,.55,'#819199');
+      };
+      if(destructible){
+        CITYPARTS.group('viaductPier',o=>{
+          drawPier();
+          o.railLine=rail.id;o.railS=support.s;
+          o.beforeBreak=()=>BAYTRACK.collapsePier(rail,support,o);
+        },'bay','street');
+      }else drawPier();
     }
   }
 

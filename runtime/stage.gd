@@ -8,6 +8,8 @@ var points: Array[OmniLight3D] = []
 var spots: Array[SpotLight3D] = []
 var lens = ColorRect.new()
 var ink_edges = MeshInstance3D.new()
+var local_shock = MeshInstance3D.new()
+var local_shock_mat = ShaderMaterial.new()
 var last_quality = -1
 var graphics: Dictionary = {}
 var previous_scale = -1.0
@@ -54,6 +56,7 @@ var elapsed = 0.0
 var reduced_motion = false
 var effects: CanvasLayer
 const Cascade = preload("res://runtime/cascade.gd")
+const FRONT_SHADER = preload("res://shaders/front.gdshader")
 var cascade
 var news_screen
 var portraits: Array = []
@@ -79,8 +82,8 @@ func _ready() -> void:
 	add_child(world_env)
 	env.background_mode = Environment.BG_SKY
 	var sky = Sky.new()
-	sky.process_mode = Sky.PROCESS_MODE_REALTIME
-	sky.radiance_size = Sky.RADIANCE_SIZE_256
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	sky_material.shader = preload("res://shaders/bay.gdshader")
 	sky.sky_material = sky_material
 	env.sky = sky
@@ -138,6 +141,15 @@ func _ready() -> void:
 		ink_edges.material_override = ShaderMaterial.new()
 		ink_edges.material_override.shader = preload("res://shaders/ink.gdshader")
 		ink_edges.material_override.render_priority = -125
+	local_shock.visible = false
+	local_shock.mesh = QuadMesh.new()
+	local_shock.mesh.size = Vector2(2.,2.)
+	local_shock.extra_cull_margin = 512.
+	local_shock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	local_shock_mat.shader = FRONT_SHADER
+	local_shock_mat.render_priority = -2
+	local_shock.material_override = local_shock_mat
+	camera.add_child(local_shock)
 	lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lens.material = ShaderMaterial.new()
 	lens.material.shader = preload("res://shaders/lens.gdshader")
@@ -173,7 +185,7 @@ func set_quality(level: int, scale: float) -> void:
 			var occlusion = int(graphics.get("ssao_quality",level))
 			var grades = [RenderingServer.ENV_SSAO_QUALITY_LOW,RenderingServer.ENV_SSAO_QUALITY_MEDIUM,
 				RenderingServer.ENV_SSAO_QUALITY_HIGH,RenderingServer.ENV_SSAO_QUALITY_ULTRA]
-			RenderingServer.environment_set_ssao_quality(grades[occlusion],occlusion<2,.5,2,32.,48.)
+			RenderingServer.environment_set_ssao_quality(grades[occlusion],occlusion<3,.5,2,32.,48.)
 		var shadow = int(graphics.get("shadow",level))
 		var aa = int(graphics.get("aa",preferred_aa() if level >= 2 else level))
 		if rtx > 0:
@@ -183,6 +195,7 @@ func set_quality(level: int, scale: float) -> void:
 		if aa >= 3 and not forward_plus:
 			aa = 1
 		sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if shadow < 2 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		sunlight.directional_shadow_blend_splits = shadow >= 3
 		sunlight.directional_shadow_max_distance = [23.0,32.0,45.0,64.0][graphics.get("shadow_range",shadow)]
 		RenderingServer.directional_shadow_atlas_set_size([768,1024,2048,4096][shadow],true)
 		# Each property immediately reconfigures render buffers. Leave the
@@ -210,7 +223,7 @@ func set_quality(level: int, scale: float) -> void:
 	if abs(previous_scale-scale) > 0.001:
 		previous_scale = scale
 		var pixel_ratio = maxf(1.0, get_window().content_scale_factor)
-		var cap = minf(1.0, [1.0,1.25,1.75,2.0][level]/pixel_ratio)
+		var cap = minf(1.0, [1.0,1.25,1.5,2.0][level]/pixel_ratio)
 		viewport.scaling_3d_scale = clampf(cap*scale,min_scale,max_scale)
 
 func vector(a: Array, offset: int=0) -> Vector3:
@@ -305,6 +318,7 @@ func update_sky(horizon: Vector3, zenith: Vector3, sun_dir: Vector3, climate: Ve
 func portrait_mode() -> void:
 	still = true
 	ink_edges.visible = false
+	local_shock.visible = false
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0,0,0,0)
 	get_viewport().transparent_bg = true
@@ -377,7 +391,9 @@ func present(view: Dictionary, level: int, scale: float, dt: float) -> void:
 	env.fog_light_energy = .69
 	apply_lights(view.lights)
 	env.glow_intensity = .34
+	var blast_ring = view.get("shock")
 	if wave:
+		local_shock.visible = false
 		if not cascade:
 			cascade = Cascade.new()
 			add_child(cascade)
@@ -392,6 +408,15 @@ func present(view: Dictionary, level: int, scale: float, dt: float) -> void:
 		sunlight.light_energy *= 1.-.43*cover
 		sunlight.light_color = sunlight.light_color.lerp(Color("#ffba74"),.6*cover)
 		env.ambient_light_energy *= 1.-.27*cover
+	elif blast_ring is Array and blast_ring.size() >= 7 and forward_plus and level >= 1:
+		local_shock.visible = true
+		local_shock_mat.set_shader_parameter("center",Vector3(blast_ring[0],blast_ring[1],blast_ring[2]))
+		local_shock_mat.set_shader_parameter("radius",float(blast_ring[3]))
+		local_shock_mat.set_shader_parameter("flash",(.08 if reduced_motion else 1.)*float(blast_ring[4]))
+		local_shock_mat.set_shader_parameter("scale",float(blast_ring[5]))
+		local_shock_mat.set_shader_parameter("strength",(.35 if reduced_motion else 1.)*float(blast_ring[6]))
+	else:
+		local_shock.visible = false
 	running = move_toward(running,float(view.run),dt*5.5)
 	lens.visible = graphics.get("lens",level>=2) and not reduced_motion and (running>.01 or view.heat!=null)
 	if lens.visible:

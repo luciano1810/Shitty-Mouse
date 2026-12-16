@@ -568,7 +568,7 @@ const G3 = (function(){
   };
   api.catchStaff = n => n.airportStaff && !n.dead && beginCatch('airportStaff',n);
   api.catchOwner = o => peopleCanHunt() && beginCatch('owner',o);
-  api.catchPursuer = u => PURSUIT.unlocked(u.role) && G.pursuit.units.includes(u) && beginCatch(u.role,u);
+  api.catchPursuer = u => PURSUIT.eligible(u) && G.pursuit.units.includes(u) && beginCatch(u.role,u);
   api.closeClaim = function(){
     lockWanted = false;
     releaseLock();
@@ -1407,13 +1407,28 @@ const G3 = (function(){
     return {x:(left+right)/2,y:(top+bottom)/2,rx:(right-left)/2,ry:(bottom-top)/2};
   }
 
-  const _aimBox = new THREE.Box3();
+  const _aimBox = new THREE.Box3(), _aimInv = new THREE.Matrix4();
   function modelAnchor(t, map){
     const mdl = map ? map.get(t.ref) : t.ref;
     if (!mdl || !mdl.group) return null;
+    if (map === tracked.npcs){
+      const pos = mdl.group.position, sc = t.ref?.look?.scale || 1;
+      const lying = !!(t.ref?.dead || t.ref?.state === 'downed' || t.ref?.state === 'slip');
+      const height = (lying ? .42 : 1.72) * sc;
+      return { x: pos.x, z: pos.z, base: pos.y, height, hx: .28 * sc, hz: .28 * sc, h: Math.max(1.2, height + .9) };
+    }
     mdl.group.updateMatrixWorld(true);
-    _aimBox.setFromObject(mdl.group);
-    if (!isFinite(_aimBox.min.x) || !isFinite(_aimBox.max.x)) return null;
+    const dynamic = !!(mdl.anim || t.ref?.anim);
+    if (!mdl._localAimBox || dynamic){
+      _aimBox.setFromObject(mdl.group);
+      if (!isFinite(_aimBox.min.x) || !isFinite(_aimBox.max.x)) return null;
+      if (!dynamic){
+        _aimInv.copy(mdl.group.matrixWorld).invert();
+        mdl._localAimBox = _aimBox.clone().applyMatrix4(_aimInv);
+      }
+    } else {
+      _aimBox.copy(mdl._localAimBox).applyMatrix4(mdl.group.matrixWorld);
+    }
     const base = _aimBox.min.y;
     const top = _aimBox.max.y;
     return {
@@ -1479,22 +1494,31 @@ const G3 = (function(){
   /* 最近的「看得见 + 在镜头前」的可交互物。
      遮挡由 visibleTarget（真实视线）筛，屏幕外由 projectAnchor 筛；
      不再像旧版那样注释写着剔除、实际第一项直接 return。 */
-  function nearestTarget(maxPx, frontOnly){
-    let best = null, bd = maxPx;
-    for (const t of interactables()){
-      const d = dist(rat.x, rat.y, t.x, t.y);
-      // Prefer the public side of a staffed counter over its generic
-      // furniture action or someone standing behind the counter.
-      const service=t.kind==='marinaService' && d<=t.r && d<=maxPx;
-      if (d >= bd && !t.doorFocus && !service) continue;
-      if (!visibleTarget(t)) continue;
-      const anchor=anchorOf(t), screen=projectAnchor(anchor);
-      if (t.doorFocus || service || t.ref?.isle && d<=t.r) return {t,anchor,screen};
-      // 紧贴大型机械时，控制点可能刚好在镜头下面，不能让远处路人抢走按键。
-      if (frontOnly && !screen && !(t.ref?.machine && d<=t.r)) continue;
-      best = {t,anchor,screen}; bd = d;
+  const _candBuf = [];
+  function nearestTarget(maxPx, frontOnly, list){
+    const src = list || interactables();
+    _candBuf.length = 0;
+    for (let i = 0; i < src.length; i++){
+      const t = src[i];
+      const dx = rat.x - t.x, dy = rat.y - t.y;
+      if (!t.doorFocus && Math.abs(dx) >= maxPx && Math.abs(dy) >= maxPx) continue;
+      const d = Math.hypot(dx, dy);
+      const service = t.kind==='marinaService' && d<=t.r && d<=maxPx;
+      if (d >= maxPx && !t.doorFocus && !service) continue;
+      const prio = (t.doorFocus || service || (t.ref?.isle && d<=t.r)) ? -1e6 + d : d;
+      _candBuf.push({ t, d, service, prio });
     }
-    return best;
+    if (!_candBuf.length) return null;
+    _candBuf.sort((a, b) => a.prio - b.prio);
+    for (let i = 0; i < _candBuf.length; i++){
+      const { t, d, service } = _candBuf[i];
+      if (!visibleTarget(t)) continue;
+      const anchor = anchorOf(t), screen = projectAnchor(anchor);
+      if (t.doorFocus || service || (t.ref?.isle && d<=t.r)) return { t, anchor, screen };
+      if (frontOnly && !screen && !(t.ref?.machine && d<=t.r)) continue;
+      return { t, anchor, screen };
+    }
+    return null;
   }
 
   /* 一次解析：焦点是谁、站哪儿、够不够得着。
@@ -1517,7 +1541,8 @@ const G3 = (function(){
         const anchor=anchorOf(t);
         hit={t,anchor,screen:projectAnchor(anchor)};
       }else if(!G.inBuilding || !CITYGAME.atLiftGate()){
-        hit=nearestTarget(FOCUS_RANGE,true) || nearestTarget(REACH_CENTER,false);
+        const candList=interactables();
+        hit=nearestTarget(FOCUS_RANGE,true,candList) || nearestTarget(REACH_CENTER,false,candList);
       }
     }
     // World actions at a doorway, stairs, food or lift keep priority.

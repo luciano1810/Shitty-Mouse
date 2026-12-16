@@ -3,8 +3,12 @@ const RoadDamage=(()=>{
   const sites=[],falling=[],holes=new Float32Array(256);
   const stone=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
   stone.tideSurface={kind:'asphalt'};
-  const slab=new THREE.BoxGeometry(1,1,1),concrete=new THREE.MeshLambertMaterial({color:0x54555a});
+  const slab=new THREE.BoxGeometry(1,1,1);
+  const concrete=new THREE.MeshLambertMaterial({color:0x63696f});
+  const asphaltTop=new THREE.MeshLambertMaterial({color:0x393d44});
+  const rebarSteel=new THREE.MeshLambertMaterial({color:0x2d333a});
   function sync(){
+    holes.fill(0);
     let i=0;
     for(const s of sites){
       holes.set([s.x,s.y,s.z,s.r,s.dx,s.dz,s.bridge?s.half:s.front,s.bridge?1:0],i);
@@ -159,46 +163,220 @@ const RoadDamage=(()=>{
     }
     return null;
   }
-  function blast(p,r,power){
-    if(p.scope!=='street'||r<1.6||power<.65||!window.CR3||!R3.scene)return;
-    const {x,z,base}=p,b=CITY3D.bridgeAt(x,z),a=b?.along(x,z);
-    let s;
-    if(b&&a>b.start&&a<b.end){
-      const upper=Math.abs(base-b.roadY(a))<1.2,y=upper?b.roadY(a):b.height(a);
-      if(Math.abs(base-y)>1.3||gap(x,z,y))return;
-      s={...b.point(a),y,dx:b.dx,dz:b.dz,half:b.half+.35,r:Math.min(6,2+r*.65),bridge:true};
-      for(let i=0;i<6;i++){
-        const m=new THREE.Mesh(slab,concrete),u=((i%3)-1)*s.r*2/3,v=(i<3?-1:1)*s.half/2;
-        m.scale.set(s.r*.65,.53,s.half*.98);
-        m.position.set(s.x+u*s.dx-v*s.dz,y-.29,s.z+u*s.dz+v*s.dx);
-        m.rotation.order='YXZ';m.rotation.y=-Math.atan2(s.dz,s.dx);
-        R3.scene.add(m);falling.push({m,t:-.09*(i%3),spin:(i%2?1:-1)*(.45+.12*i)});
+  function isProtectedApron(h,x,z){
+    if(h?.id!=='fy-dep'||typeof TIDE_SITE==='undefined')return false;
+    const t=TIDE_SITE.terminal;
+    return Math.abs(x-t.origin[0])<t.d+12&&Math.abs(z-t.origin[1])<t.d+12;
+  }
+  function clearStubs(s){
+    if(!s?.stubs)return;
+    for(const m of s.stubs)m.removeFromParent();
+    s.stubs.length=0;
+  }
+  // Ragged concrete box-girder cross-sections and twisted protruding rebar
+  // positioned just outside the shader aperture so the cut span looks thick and structural.
+  function addBridgeStubs(s){
+    if(!R3?.scene)return;
+    const yaw=-Math.atan2(s.dz,s.dx),width=Math.max(2.4,(s.half-.35)*2);
+    for(const end of [-1,1]){
+      const group=new THREE.Group();
+      group.name='viaduct:stub';
+      const u=end*(s.r+.08);
+      group.position.set(s.x+u*s.dx,s.y,s.z+u*s.dz);
+      group.rotation.y=yaw;
+      const cap=new THREE.Mesh(slab,concrete);
+      cap.scale.set(.34,.68,width*.96);
+      cap.position.set(end*.09,-.36,0);
+      group.add(cap);
+      const lip=new THREE.Mesh(slab,asphaltTop);
+      lip.scale.set(.26,.09,width*.94);
+      lip.position.set(end*.04,-.03,0);
+      group.add(lip);
+      const ribs=Math.max(3,Math.min(7,Math.round(width/1.55)));
+      for(let k=0;k<ribs;k++){
+        const zOff=((k+.5)/ribs-.5)*width*.88;
+        const jag=.24+.32*noise(s.x+k*5,s.z+end*9);
+        const tooth=new THREE.Mesh(slab,concrete);
+        tooth.scale.set(jag,.48+.18*noise(k,end),.38+.24*noise(end,k));
+        tooth.position.set(-end*jag*.42,-.33,zOff);
+        tooth.rotation.z=-end*(.08+.16*noise(k+3,s.x));
+        group.add(tooth);
+        const bar=new THREE.Mesh(slab,rebarSteel);
+        const barLen=.58+.62*noise(k*11,s.z+end);
+        bar.scale.set(barLen,.038,.038);
+        bar.position.set(-end*(barLen*.48+.05),-.18-.28*noise(k+7,end),zOff+.09*(k%2?1:-1));
+        bar.rotation.z=-end*(.18+.36*noise(k+19,s.z));
+        bar.rotation.y=(noise(k+23,end)-.5)*.38;
+        group.add(bar);
       }
-      if(!upper&&!G.floor&&!G.inBuilding&&!rat.deck&&!BAYRAIL.active()&&inside(s,rat.x/TILE,rat.y/TILE)){
-        const edge=b.point(a+Math.sign(b.along(rat.x/TILE,rat.y/TILE)-a||1)*(s.r+.65),b.across(rat.x/TILE,rat.y/TILE));
-        rat.x=edge.x*TILE;rat.y=edge.z*TILE;
-      }
-    }else{
-      if(!CR3.carriageAt(x,z)&&MAP[0].grid[Math.floor(z)]?.[Math.floor(x)]!=='=')return;
-      const y=CR3.rawPaving(x,z)??0;
-      if(Math.abs(base-y)>1.1)return;
-      const radius=Math.min(3.35,Math.max(1.12,r*(.36+.09*power)));
-      s={x,y,z,dx:noise(x,z)*6.28,dz:noise(z,x)*6.28,r:radius,
-        depth:Math.min(.91,radius*.29),age:0,front:.2,sink:.04};
+      R3.scene.add(group);
+      s.stubs.push(group);
     }
+  }
+  function pushSite(s){
     sites.push(s);
     if(sites.length>32){
-      const removed=sites.shift(),patch=patches.find(p=>p.group.includes(removed));
+      const removed=sites.shift();
+      clearStubs(removed);
+      const patch=patches.find(p=>p.group.includes(removed));
       if(patch){
         discard(patch);
         const remaining=patch.group.filter(q=>q!==removed);
         if(remaining.length)excavate(remaining);
       }
     }
-    if(!s.bridge)rebuild(s);
+  }
+  function severDeck({x,y,z,dx,dz,half,r,fromRat=false,highway=null,seaBridge=null,upperSea=false,bridgeAlong=0}){
+    if(!R3?.scene||gap(x,z,y))return null;
+    const mag=Math.hypot(dx,dz)||1;
+    dx/=mag;dz/=mag;
+    const s={x,y,z,dx,dz,half,r,bridge:true,elevated:!!highway,highwayId:highway?.id||null,
+      born:typeof G!=='undefined'?G.t:0,stubs:[]};
+    if(typeof CITYIMPACT!=='undefined'){
+      CITYIMPACT.guard(x,y,z,r+.9,fromRat,true);
+      for(const side of [-1,1]){
+        const edgeOff=side*Math.max(.8,half-.55);
+        CITYIMPACT.guard(x-dz*edgeOff,y,z+dx*edgeOff,r+1.05,fromRat,true);
+      }
+    }
+    addBridgeStubs(s);
+    const yaw=-Math.atan2(dz,dx),cause=typeof Evidence!=='undefined'?Evidence.active:null;
+    for(let i=0;i<9;i++){
+      const col=i%3,row=Math.floor(i/3);
+      const beam=row===1;
+      const mat=beam?rebarSteel:row===0?asphaltTop:concrete;
+      const m=new THREE.Mesh(slab,mat);
+      const u=(col-1)*s.r*.62,v=(row-1)*s.half*.56;
+      const sx=s.r*(beam?.72:.58+.08*(i%2)),sy=beam?.38:.48,sz=s.half*(beam?.32:.62);
+      m.scale.set(sx,sy,sz);
+      const wx=s.x+u*dx-v*dz,wz=s.z+u*dz+v*dx,wy=y-(beam?.58:.27);
+      m.position.set(wx,wy,wz);
+      m.rotation.order='YXZ';m.rotation.y=yaw;
+      m.name='viaduct:falling';
+      R3.scene.add(m);
+      const piece={m,t:-.055*(i%4),vy:-.45-.35*(i%3),
+        vx:(u*.24+(noise(i,wx)-.5)*1.4)*dx-(v*.22)*dz,
+        vz:(u*.24+(noise(i,wz)-.5)*1.4)*dz+(v*.22)*dx,
+        spin:(i%2?1:-1)*(.62+.17*i),pitchSpin:(.42+.11*(i%4))*(col-1||.6),
+        thick:sy,fromRat,primary:i===4,spanR:s.r,landed:false,settle:0};
+      if(typeof Evidence!=='undefined'&&cause)Evidence.attach(piece,cause);
+      falling.push(piece);
+    }
+    if(typeof rat!=='undefined'&&rat.deck&&inside(s,rat.x/TILE,rat.y/TILE)&&Math.abs(rat.deck.y-y)<1.5){
+      rat.deck=null;
+      if(!G.fall&&y>.45)G.fall={height:y,speed:0};
+    }else if(seaBridge&&!upperSea&&!G.floor&&!G.inBuilding&&!rat.deck&&!(typeof BAYRAIL!=='undefined'&&BAYRAIL.active())&&inside(s,rat.x/TILE,rat.y/TILE)){
+      const edge=seaBridge.point(bridgeAlong+Math.sign(seaBridge.along(rat.x/TILE,rat.y/TILE)-bridgeAlong||1)*(s.r+.65),seaBridge.across(rat.x/TILE,rat.y/TILE));
+      rat.x=edge.x*TILE;rat.y=edge.z*TILE;
+    }
+    if(seaBridge&&upperSea&&seaBridge.railLine&&bridgeAlong>=(seaBridge.railMin||0)&&bridgeAlong<=(seaBridge.railMax??seaBridge.length)&&typeof BAYTRACK!=='undefined'){
+      const rl=CITY3D.railways?.find(l=>l.id===seaBridge.railLine);
+      if(rl)BAYTRACK.collapseSpan?.(rl,seaBridge.railStart+seaBridge.railDir*bridgeAlong,Math.min(7.8,s.r+1.2),{fromRat});
+    }
+    pushSite(s);
     sync();
-    WRECK3.scatter(p,'stone',s.bridge?38:17,1.5);
-    WRECK3.plume(p,'dust',2,s.bridge?2.6:1.3);
+    const fxAt={x,y:y+.25,z,base:y,scope:'street'};
+    WRECK3.scatter(fxAt,'stone',42,1.58);
+    WRECK3.scatter(fxAt,'metal',14,1.35);
+    WRECK3.plume(fxAt,'dust',2.3,2.75);
+    return s;
+  }
+  function collapsePier(h,pier){
+    const saved=[];
+    const grid=typeof MAP!=='undefined'?MAP.ground?.grid:null;
+    if(grid)for(const f of pier.feet||[]){
+      const gx=Math.floor(f.x),gz=Math.floor(f.z),row=grid[gz];
+      if(row?.[gx]==='V'){saved.push([row,gx,'V']);row[gx]='c';}
+    }
+    const fromRat=!!(typeof Evidence!=='undefined'&&Evidence.active);
+    const deck=typeof CITYDECK!=='undefined'?CITYDECK.below(pier.x,pier.z,(pier.y||6)+1.6):null;
+    const y=deck?.y??pier.y??6;
+    const tx=deck?.tx??Math.cos(pier.angle||0),tz=deck?.tz??Math.sin(pier.angle||0);
+    const half=(deck?.w??(pier.span||9)*.5)+.55;
+    const footAt={x:pier.x,y:Math.min(2.2,y*.45),z:pier.z,base:0,scope:'street'};
+    WRECK3.scatter(footAt,'stone',30,1.62);
+    WRECK3.plume(footAt,'dust',2.5,2.4);
+    window.TideDynamics?.emit('collapse',{x:pier.x,y:Math.min(5.5,y*.75),z:pier.z,base:0,scope:'street'},20,4.2);
+    const s=severDeck({x:pier.x,y,z:pier.z,dx:tx,dz:tz,half,r:6.4,fromRat,highway:h});
+    if(s&&typeof CITYDAMAGE!=='undefined'){
+      CITYDAMAGE.record('viaductSpan',{x:pier.x,y,z:pier.z,base:y,scope:'street'},true,fromRat);
+    }
+    if(typeof UI3!=='undefined'&&typeof rat!=='undefined'&&Math.hypot(pier.x-rat.x/TILE,pier.z-rat.y/TILE)<64){
+      UI3.toast((h?.name||'城市高架')+' · 桥墩损毁，高架桥面坍塌','warn');
+    }
+    return ()=>{
+      for(const [row,gx,ch] of saved)if(row[gx]==='c')row[gx]=ch;
+    };
+  }
+  function blast(p,r,power){
+    if(p.scope!=='street'||r<1.6||power<.65||!window.CR3||!R3.scene)return;
+    if(typeof BAYTRACK!=='undefined')BAYTRACK.blastAt?.(p,r,power,!!p.fromRat);
+    const {x,z,base}=p,b=CITY3D.bridgeAt(x,z),a=b?.along(x,z);
+    if(b&&a>b.start&&a<b.end){
+      const upper=Math.abs(base-b.roadY(a))<1.35,y=upper?b.roadY(a):b.height(a);
+      if(Math.abs(base-y)>1.45||gap(x,z,y))return;
+      const pt=b.point(a);
+      severDeck({x:pt.x,y,z:pt.z,dx:b.dx,dz:b.dz,half:b.half+.35,r:Math.min(6.2,2+r*.65),
+        fromRat:!!p.fromRat,seaBridge:b,upperSea:upper,bridgeAlong:a});
+      return;
+    }
+    const deck=typeof CITYDECK!=='undefined'&&base>=1.4?CITYDECK.below(x,z,base+1.45):null;
+    if(deck&&deck.y>=2.2&&Math.abs(base-deck.y)<1.45&&!isProtectedApron(deck.h,x,z)){
+      if(gap(x,z,deck.y))return;
+      const cx=x+deck.tz*deck.lateral,cz=z-deck.tx*deck.lateral;
+      const s=severDeck({x:cx,y:deck.y,z:cz,dx:deck.tx,dz:deck.tz,half:deck.w+.55,
+        r:Math.min(6.4,2.2+r*.68),fromRat:!!p.fromRat,highway:deck.h});
+      if(s&&typeof CITYDAMAGE!=='undefined'){
+        CITYDAMAGE.record('viaductSpan',{x:cx,y:deck.y,z:cz,base:deck.y,scope:'street'},true,!!p.fromRat);
+      }
+      return;
+    }
+    if(!CR3.carriageAt(x,z)&&MAP[0].grid[Math.floor(z)]?.[Math.floor(x)]!=='=')return;
+    const y=CR3.rawPaving(x,z)??0;
+    if(Math.abs(base-y)>1.1)return;
+    const radius=Math.min(3.35,Math.max(1.12,r*(.36+.09*power)));
+    const s={x,y,z,dx:noise(x,z)*6.28,dz:noise(z,x)*6.28,r:radius,
+      depth:Math.min(.91,radius*.29),age:0,front:.2,sink:.04};
+    pushSite(s);
+    rebuild(s);
+    sync();
+    WRECK3.scatter(p,'stone',17,1.5);
+    WRECK3.plume(p,'dust',2,1.3);
+  }
+  function landSlab(f){
+    const pos=f.m.position,x=pos.x,z=pos.z;
+    const sea=CITY3D.isSea?.(x,z);
+    if(sea){
+      f.sea=true;
+      const at={x,y:0,z,base:-.45,scope:'street'};
+      WRECK3.scatter(at,'water',20,1.38);
+      WRECK3.plume(at,'water',1.25,1.55);
+      return;
+    }
+    const groundY=window.CR3?.rawPaving?.(x,z)??CITY3D.walkHeightAt?.(x,z)??0;
+    pos.y=groundY+f.thick*.36+.04;
+    f.vy=0;f.vx*=.22;f.vz*=.22;f.settle=4.8;
+    const at={x,y:groundY+.28,z,base:groundY,scope:'street',fromRat:f.fromRat};
+    WRECK3.scatter(at,'stone',14,1.28);
+    WRECK3.plume(at,'dust',1.65,1.72);
+    if(f.primary){
+      const hit=()=>{
+        if(typeof CITYDAMAGE!=='undefined')
+          CITYDAMAGE.area(at,Math.min(3.9,f.spanR*.68),f.fromRat,{amount:8});
+        if(window.CR3?.carriageAt?.(x,z)&&!gap(x,z,groundY)&&sites.length<30){
+          const r=Math.min(2.4,Math.max(1.15,f.spanR*.36));
+          const crater={x,y:groundY,z,dx:noise(x,z)*6.28,dz:noise(z,x)*6.28,r,
+            depth:Math.min(.62,r*.24),age:0,front:.2,sink:.04};
+          pushSite(crater);rebuild(crater);sync();
+        }
+      };
+      if(typeof Evidence!=='undefined'&&Evidence.of(f))Evidence.within(f,hit);
+      else hit();
+      if(typeof rat!=='undefined'&&Math.hypot(x-rat.x/TILE,z-rat.y/TILE)<38){
+        G.shake=Math.max(G.shake||0,.82);G.shakeT=.22;
+        if(typeof sfx!=='undefined')sfx.crashBreak?.();
+      }
+    }
   }
   function update(dt){
     let changed=false;
@@ -216,15 +394,43 @@ const RoadDamage=(()=>{
     for(let i=falling.length-1;i>=0;i--){
       const f=falling[i];f.t+=dt;
       if(f.t<=0)continue;
-      f.m.position.y-=9.8*f.t*dt;f.m.rotation.z+=dt*f.spin;f.m.rotation.x+=dt*f.spin*.6;
-      if(f.m.position.y< -3||f.t>2.8){f.m.removeFromParent();falling.splice(i,1);}
+      if(f.landed){
+        if(f.sea){
+          f.m.position.y-=dt*2.8;
+          if(f.m.position.y<-3.5){f.m.removeFromParent();falling.splice(i,1);}
+        }else{
+          f.settle-=dt;
+          if(f.settle<.65)f.m.position.y-=dt*.55;
+          if(f.settle<=0){f.m.removeFromParent();falling.splice(i,1);}
+        }
+        continue;
+      }
+      f.vy-=12.4*dt;
+      f.m.position.x+=f.vx*dt;
+      f.m.position.y+=f.vy*dt;
+      f.m.position.z+=f.vz*dt;
+      f.m.rotation.z+=dt*f.spin;
+      f.m.rotation.x+=dt*f.pitchSpin;
+      const sea=CITY3D.isSea?.(f.m.position.x,f.m.position.z);
+      const groundY=sea?-.12:(window.CR3?.rawPaving?.(f.m.position.x,f.m.position.z)??CITY3D.walkHeightAt?.(f.m.position.x,f.m.position.z)??0);
+      if(f.m.position.y<=groundY+f.thick*.36&&f.vy<0){
+        f.landed=true;
+        landSlab(f);
+      }else if(f.m.position.y<-4||f.t>3.6){
+        f.m.removeFromParent();falling.splice(i,1);
+      }
     }
   }
   function reset(){
     for(const patch of [...patches])discard(patch);
+    for(const s of sites)clearStubs(s);
     sites.length=0;
+    holes.fill(0);
     for(const f of falling)f.m.removeFromParent();
     falling.length=0;
   }
-  return {blast,height,gap,update,reset,holes,get count(){return sites.length;}};
+  return {blast,collapsePier,severDeck,height,gap,update,reset,holes,
+    get count(){return sites.length;},
+    stats:()=>({count:sites.length,bridgeGaps:sites.filter(s=>s.bridge).length,
+      elevatedGaps:sites.filter(s=>s.elevated).length,falling:falling.length})};
 })();

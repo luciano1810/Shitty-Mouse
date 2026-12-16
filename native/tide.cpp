@@ -149,16 +149,19 @@ class Scene {
     Ref<Shader> shader(int key){
         auto &s=shaders[key];
         if(s.is_valid())return s;
-        const int flags=key&31,spec=key>>5;
+        const int flags=key&255,spec=key>>8;
         s.instantiate();
         String pre="shader_type spatial;\nrender_mode diffuse_burley, specular_schlick_ggx, ";
         pre+=flags&4?"cull_disabled":"cull_back";
         if(flags&1)pre+=flags&2?", blend_add, depth_draw_never":", blend_mix, depth_draw_never";
         if(flags&8)pre+=", depth_test_disabled";
-        pre+=";\n";
+        pre+=";\n#define TIDE_SHADER_V2\n";
         if(flags&1)pre+="#define TIDE_ALPHA\n";
         if(flags&16)pre+="#define TIDE_CUT\n";
         if(flags&4)pre+="#define TIDE_TWO_SIDED\n";
+        if(flags&32)pre+="#define TIDE_DISCARD\n";
+        if(flags&64)pre+="#define TIDE_COAT\n";
+        if(flags&128)pre+="#define TIDE_RIM\n";
         // Specialise on the surface family so the GPU compiler drops the
         // other families' branches and their register pressure.
         if(spec)pre+="#define TIDE_FAMILY "+String::num_int64(spec-1)+"\n";
@@ -166,11 +169,19 @@ class Scene {
         s->set_code(pre+source);
         return s;
     }
-    // Family codes 0-24 come from the material's finish. Anything else keeps
-    // the generic shader with the runtime branch.
-    static int specialise(int flags,float family){
+    // Family codes 0-24 come from the material's finish. Also strip discard,
+    // clearcoat and rim outputs from variants where they are identically zero
+    // so opaque meshes retain hardware Early-Z/HSR and vertex-only shadow passes.
+    static int specialise(int flags,const float *u){
+        const float family=u[11];
         const int f=int(std::lround(family));
-        return (f>=0&&f<=24&&float(f)==family)?flags|((f+1)<<5):flags;
+        const bool known=f>=0&&f<=24&&float(f)==family;
+        const bool unlit=u[16]>.5f;
+        const bool discard=u[10]>0.f||u[38]>.5f||!known||f==15||f==19;
+        const bool coat=!unlit&&(!known||f==2||f==3||f==4||f==8||f==13||f==22||f==24);
+        const bool rim=!unlit&&(!known||f==5||f==6||f==10||f==21||f==24);
+        const int low=(flags&31)|(discard?32:0)|(coat?64:0)|(rim?128:0);
+        return known?low|((f+1)<<8):low;
     }
 public:
 #ifndef TIDE_PORTABLE
@@ -378,7 +389,7 @@ public:
     void paint(const Args &a){
         const int id=a.num(1),flags=a.num(2);
         if(!a.copy(3,params)||params.size()<40)return;
-        const int key=specialise(flags,params[11]);
+        const int key=specialise(flags,params.data());
         auto &e=paints[id];
         const bool fresh=key!=e.flags||epoch-e.seen>290;
         e.seen=epoch;

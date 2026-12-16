@@ -1,6 +1,11 @@
 // Prefix is supplied by the renderer. Opaque meshes never write ALPHA.
 // options = unlit, vertex tint, sRGB sampler, local coordinates
 // finish = roughness, metal, alpha clip, surface family
+#ifndef TIDE_SHADER_V2
+#define TIDE_DISCARD
+#define TIDE_COAT
+#define TIDE_RIM
+#endif
 global uniform vec4 tide_climate;
 global uniform vec3 tide_key;
 uniform vec4 pigment = vec4(1.0);
@@ -118,6 +123,8 @@ void vertex() {
 }
 void fragment() {
 #ifdef TIDE_CUT
+    float breach_scorch = 0.;
+    float breach_spall = 0.;
     if(lobby_area.x == -9999.0){
         for(int j=0;j<64;j+=2){
             if(float(j)>=maps.w)break;
@@ -148,11 +155,28 @@ void fragment() {
         if(abs(a.w)>1.5){
             if(across<.812 && depth<1.52 && d.y<1.211)discard;
             if(wpos.y<3.12 && wpos.y>.002 && all(greaterThan(wpos.xz,lobby_area.xy)) && all(lessThan(wpos.xz,lobby_area.zw)))discard;
-        }else if(across<.555+.04*sin(floor(wpos.y*8.)*4.07) && depth<1.03 && d.y<1.24)discard;
+        }else if(depth<1.18){
+            float u=a.w>0.?wpos.z-a.z:wpos.x-a.x;
+            float v=wpos.y-a.y;
+            float brick=(hash21(vec2(floor(wpos.y*5.5),floor(u*2.8)+floor(a.x+a.z)))-.5)*.19;
+            float jag=(grain(vec2(u*2.7+a.x*1.3,v*2.4+a.z*1.7))-.5)*.29
+                     +(grain(vec2(u*8.1-a.z,v*7.3+a.x))-.5)*.11+brick;
+            vec2 box_d=abs(vec2(u,v))-vec2(.50,1.08);
+            float edge_d=length(max(box_d,vec2(0.)))+min(max(box_d.x,box_d.y),0.)-.11-jag;
+            if(depth<1.04 && ((abs(u)<.44 && abs(v)<1.02) || edge_d<0.))discard;
+            if(edge_d<.54){
+                breach_spall=max(breach_spall,1.-smoothstep(0.,.115,edge_d));
+                float plume_bias=clamp((v+.62)*.48,0.,.68);
+                float soot_tex=.64+.58*grain(vec2(u*5.2+a.z,v*3.3-1.25));
+                breach_scorch=max(breach_scorch,(1.-smoothstep(0.,.33+.24*plume_bias,edge_d))*soot_tex);
+            }
+        }
     }
 #endif
 #ifdef TIDE_TWO_SIDED
+#ifdef TIDE_DISCARD
     if(effects.z>.5 && FRONT_FACING)discard;
+#endif
     if(!FRONT_FACING)NORMAL=-NORMAL;
 #endif
     vec2 st=UV*tiling.xy+tiling.zw;
@@ -166,7 +190,9 @@ void fragment() {
         if(options.z>.5)texel.rgb=linearize(texel.rgb);
         base*=texel;
     }
+#ifdef TIDE_DISCARD
     if(base.a<finish.z)discard;
+#endif
     vec3 radiance=glow_tint.rgb*glow_tint.w;
     if(maps.y>.5 && warning.x<.5 && SURFACE_CODE!=19.)radiance*=texture(light_map,st).rgb;
     float rough=finish.x;
@@ -209,8 +235,10 @@ void fragment() {
         }
         if(family==7)grain_uv=p.yx*vec2(2.6,.64);
         if(family==11||family==12)grain_uv=p.yx*vec2(.7,1.3);
-        vec4 g=warning.x>.5 ? texture(light_map,grain_uv)-.5 : vec4(0.);
-        float film=grain(p*2.17)-.5;
+        bool need_detail_tex=warning.x>.5 && family!=8 && family!=9 && family!=22 &&
+            (detail>.001 || ((family<=3 || family==7 || family==13) && distance_to_eye<52.));
+        vec4 g=need_detail_tex ? texture(light_map,grain_uv)-.5 : vec4(0.);
+        float film=(detail>.001 || distance_to_eye<48.) ? grain(p*2.17)-.5 : 0.;
         float variation=(g.r*.28+.086*film)*detail;
         float damp=0.;
         if(family==20){
@@ -401,7 +429,9 @@ void fragment() {
         float range_m = distance(q,CAMERA_POSITION_WORLD.xz);
         bool on_grid = coast > 3. && range_m < 132. &&
             all(greaterThanEqual(q,vec2(0.))) && all(lessThan(q,vec2(textureSize(paint_map,0))));
+#ifdef TIDE_DISCARD
         if (warning.x >= 0. && ((warning.x > .5) != on_grid)) discard;
+#endif
 
         float t = warning.z;
         float wind = sea_wind();
@@ -511,7 +541,9 @@ void fragment() {
         vec2 d=local_pos.xy*vec2(1.,-1.);
         float radius=length(d),angle=atan(d.x,d.y+.000001);
         float side=warning.z-abs(angle);
+#ifdef TIDE_DISCARD
         if(radius>1. || side<0.)discard;
+#endif
         float ticks=step(.44,fract(16.*angle/6.283185));
         float ring=max(smoothstep(.945,.975,radius),ticks*smoothstep(.86,.89,radius)*.7);
         if(warning.z<3.14)ring=max(ring,1.-smoothstep(.006,.018,side*radius));
@@ -542,6 +574,18 @@ void fragment() {
         base.a*=mix(.11,.75,edge)*(1.-smoothstep(1.9,4.5,distance_to_eye));
 #endif
     }
+#ifdef TIDE_CUT
+    if((breach_spall>.001 || breach_scorch>.001) && SURFACE_CODE!=19.){
+        float sp=clamp(breach_spall,0.,1.);
+        float sc=clamp(breach_scorch,0.,.93);
+        base.rgb=mix(base.rgb,vec3(.34,.29,.26),sp*.74);
+        base.rgb*=1.-.72*sc;
+        rough=mix(max(rough,.91*sp),.96,sc);
+        coat*=1.-clamp(sc*1.45+sp,0.,1.);
+        gloss*=1.-.65*sc;
+        relief-=sp*.017*(grain(wpos.xy*17.+wpos.z*13.)+.32);
+    }
+#endif
     // Keep broad shapes legible under overcast and interior lighting. Shade
     // with the smooth geometric normal so a wood grain never draws a band.
     if(options.x<.5 && family!=9 && family!=19){
@@ -564,11 +608,11 @@ void fragment() {
 #ifndef RT
     // Differentiate the height in metres in the view-space tangent plane.
     // Clamp discontinuities at atlas and projection boundaries.
-    vec3 dx=dFdx(VERTEX),dy=dFdy(VERTEX);
-    vec3 a=cross(dy,NORMAL),b=cross(NORMAL,dx);
-    float det=dot(dx,a);
-    vec3 grad=(dFdx(relief)*a+dFdy(relief)*b)*sign(det)/max(abs(det),.000000001);
-    if(options.x<.5 && family>0 && family!=19){
+    if(options.x<.5 && family>0 && family!=19 && detail>.001 && abs(relief)>.0000005){
+        vec3 dx=dFdx(VERTEX),dy=dFdy(VERTEX);
+        vec3 a=cross(dy,NORMAL),b=cross(NORMAL,dx);
+        float det=dot(dx,a);
+        vec3 grad=(dFdx(relief)*a+dFdy(relief)*b)*sign(det)/max(abs(det),.000000001);
         NORMAL=normalize(NORMAL-grad/max(1.,length(grad)*2.8));
     }
 #endif
@@ -586,10 +630,14 @@ void fragment() {
     ROUGHNESS=clamp(sqrt(rough*rough+variance),.055,1.);
     METALLIC=clamp(metal,0.,1.);
     SPECULAR=options.x>.5?0.:gloss;
+#ifdef TIDE_COAT
     CLEARCOAT=options.x>.5?0.:coat;
     CLEARCOAT_ROUGHNESS=.19;
+#endif
+#ifdef TIDE_RIM
     RIM=rim;
     RIM_TINT=.53;
+#endif
 #ifdef TIDE_ALPHA
     ALPHA=clamp(base.a,0.,1.);
 #endif

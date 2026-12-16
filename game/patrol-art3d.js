@@ -220,6 +220,11 @@ const PATROL_ART=(function(){
       neck.rotation.y=.19*sniff*Math.sin(time*4.6)+.14*Math.sin(time*1.9)*(actor.engaged?0:1);
       face.rotation.x=.18+.23*sniff+.07*Math.sin(time*13)*sniff+.13*jump-.14*wind;
       face.rotation.z=.05*Math.cos(time*3.1);
+      if(!slip && !a && actor.recoilUntil>G.t){
+        const t=(actor.recoilUntil-G.t)/.48;
+        neck.rotation.x-=.48*Math.sin(pi*t);
+        neck.rotation.y+=.53*Math.sin(4*pi*t)*Math.sin(pi*t);
+      }
       for(const {ear,s} of ears){
         ear.rotation.x=-.35*wind-.53*jump+.115*Math.sin(time*5+s);
         ear.rotation.z=-s*(.083+.22*fall);

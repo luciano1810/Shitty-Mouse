@@ -251,7 +251,14 @@ const BAYCOMMUTERS = (function(){
     }
     reset();
 
-    function locate(p,x,y,z,yaw,speed,dt){
+    function locate(p,x,y,z,yaw,speed,dt,fast=false){
+      if(fast && p.placed){
+        if(!p.car){p.surge=0;p.brace=0;}
+        p.idleTime=speed<.12?p.idleTime+dt:0;
+        p.yaw=yaw;p.x=x;p.y=y;p.z=z;p.pace=speed;
+        p.walk=clamp(speed/1.26);
+        return;
+      }
       const k=p.placed?1-Math.exp(-dt*10):1;
       // 楼梯上按水平步幅和坡度抬脚，车速和轨道坡度不算乘客自己在爬坡。
       const distance=p.placed && !p.car?Math.hypot(x-p.x,z-p.z):speed*dt;
@@ -277,6 +284,7 @@ const BAYCOMMUTERS = (function(){
     function buildGrids(){
       gridFrame++;gridOK=true;
       for(const [st,crowd] of concourse){
+        if(st._fast)continue;
         let g=grids.get(st);
         if(!g)grids.set(st,g=new Map());
         else for(const b of g.values())b.length=0;
@@ -340,7 +348,7 @@ const BAYCOMMUTERS = (function(){
       samplePoint.yaw=b.bearing;
       return samplePoint;
     }
-    function visitAmenity(v,dt){
+    function visitAmenity(v,dt,fast=false){
       const {p,path,bench,homeYaw,awayYaw}=v,n=p.actor;
       if(n.railFall)return;
       const stopped=n.state==='slip' || n.state==='downed';
@@ -356,7 +364,8 @@ const BAYCOMMUTERS = (function(){
       const end=path.at(-1).d,left=p.outward?end-p.d:p.d;
       let pace=0;
       if(!stopped && !p.wait && !p.sit && n.state!=='notice'){
-        const goal=paceLimit(p,v,Math.min(p.speed*(fleeing?1.38:.85),Math.sqrt(4.6*left)));
+        const raw=Math.min(p.speed*(fleeing?1.38:.85),Math.sqrt(4.6*left));
+        const goal=fast?raw:paceLimit(p,v,raw);
         pace=Math.min(p.pace+dt*3,Math.max(p.pace-dt*4.5,goal));
       }
       const step=Math.min(left,pace*dt);
@@ -364,7 +373,7 @@ const BAYCOMMUTERS = (function(){
       const q=sample(p,path);
       let yaw=q.yaw+(p.outward?0:pi);
       if(p.wait || p.sit)yaw=p.outward?homeYaw:awayYaw;
-      else yaw=angle(yaw,p.outward?awayYaw:homeYaw,smooth(1-(left-step)/.53));
+      else if(!fast)yaw=angle(yaw,p.outward?awayYaw:homeYaw,smooth(1-(left-step)/.53));
       if(step && step>=left){
         p.d=p.outward?end:0;
         p.wait=p.outward?4+p.id%6:18+p.id%11;
@@ -372,20 +381,25 @@ const BAYCOMMUTERS = (function(){
       }
       p.stage=p.sit?'bench':bench?'platform':'hall';
       p.atMachine=!p.outward && p.wait>0 && !bench && !!p.bag && !v.st.vending?.broken;
-      locate(p,q.x,q.y,q.z,yaw,dt?step/dt:0,dt);
-      track(p);
+      locate(p,q.x,q.y,q.z,yaw,dt?step/dt:0,dt,fast);
+      if(!fast)track(p);
     }
-    function walk(f,dt){
+    function walk(f,dt,fast=false){
       const path=f.path;
       let ahead=f.length+.78;
       for(const p of f.list){
         if(p.actor.railFall){ahead=p.d;continue;}
         const left=Math.max(0,ahead-.78-p.d);
+        if(fast && left<.001 && p.placed && p.stage==='waiting'){
+          ahead=p.d;p.pace=0;p.walk=0;p.idleTime+=dt;
+          continue;
+        }
         const state=p.actor.state;
         const hurry=state==='flee'?1.42:state==='notice'?.24:state==='curious'?.62:DAILY3.rail(p.actor).speed;
         const stopped=state==='slip' || state==='downed';
         const climb=p.grade>0?1-.56*p.grade:1+.32*p.grade;
-        const target=paceLimit(p,f,Math.min(p.speed*hurry*climb,Math.sqrt(4.6*left)));
+        const raw=Math.min(p.speed*hurry*climb,Math.sqrt(4.6*left));
+        const target=fast?raw:paceLimit(p,f,raw);
         const speed=stopped?0:Math.min(p.pace+dt*2.8,Math.max(p.pace-dt*4.5,target));
         const step=Math.min(left,speed*dt);
         p.d+=step;ahead=p.d;p.st=stationAt(f,p.d);
@@ -393,6 +407,10 @@ const BAYCOMMUTERS = (function(){
         p.stage=p.d<3.2?'alighting':left<.03?'waiting':'walking';
         p.threshold=p.stage==='alighting'?p.d:0;
         if(p.d>1.08)p.departing=null;
+        if(fast){
+          locate(p,q.x,q.y,q.z,left<.52?f.face:q.yaw,dt>0?step/dt:p.pace,dt,true);
+          continue;
+        }
         const face=angle(q.yaw,f.face,smooth(1-left/.52));
         const aheadPoint=path[Math.min(path.length-1,p.seg+1)];
         p.actor.turnAhead=-angle(0,aheadPoint.bearing-q.yaw,1)*smooth(1-(path[p.seg].d-p.d)/.74);
@@ -405,7 +423,7 @@ const BAYCOMMUTERS = (function(){
         const retreat=state==='flee' && f.length-p.d<1.9?.36:0;
         p.sidestep+=(retreat-p.sidestep)*(1-Math.exp(-dt*5));
         q.x-=Math.sin(f.face)*p.sidestep;q.z-=Math.cos(f.face)*p.sidestep;
-        locate(p,q.x,q.y,q.z,face,dt>0?step/dt:p.pace,dt);
+        locate(p,q.x,q.y,q.z,face,dt>0?step/dt:p.pace,dt,false);
         track(p);
       }
     }
@@ -413,7 +431,7 @@ const BAYCOMMUTERS = (function(){
     // 再到门内等开门。相对车厢的位移决定步频，列车速度不参与计算。
     // 两站往返线每圈只有两次停靠，按累计站次轮换，避免第三名旅客永远不下车。
     const exchange=(t,i,ahead=0)=>(t.cycle*t.legs.length+t.leg.index+i+ahead)%3;
-    function cabin(c,p,k,dt){
+    function cabin(c,p,k,dt,fast=false){
       const {car,t}=c;
       const next=t.legs[(t.leg.index+1)%t.legs.length];
       const outbound=!t.stop && exchange(t,c.i,1)===k;
@@ -465,45 +483,82 @@ const BAYCOMMUTERS = (function(){
         const delta=1-smooth(since);
         local.x+=delta*p.from.x;local.y+=delta*p.from.y;local.z+=delta*p.from.z;
       }
-      locate(p,local.x,local.y,local.z,car.rotation.y+bearing,speed,dt);
+      locate(p,local.x,local.y,local.z,car.rotation.y+bearing,speed,dt,fast);
     }
+    let stepSerial=0;
     function update(dt){
       if(!dt && !initial)return;
-      for(const c of cars){
-        const {t,i,slots}=c;
+      const turn=++stepSerial;
+      for(let ci=0;ci<cars.length;ci++){
+        const c=cars[ci],{t,i,slots}=c;
         c.lean=brake(c,!!(t.slide||BAYTRACK.hold(t.line)),dt);
         if(c.car.spill&&(c.car.spill.p.expired||G.t>=c.car.spill.until))c.car.spill=null;
         const speed=t.speed*t.dir;
         c.acceleration=c.speed==null || !dt?0:Math.max(-1,Math.min(1,(speed-c.speed)/(dt*5.8)));
         c.speed=speed;
+        let transferred=false;
         if(t.stop && !t.disabled){
           const f=waiting.get(t.leg)[i],k=exchange(t,i),age=dwell-t.left;
           // 新开一局时部分列车已经停靠了数秒，按当前开门进度接续。
           const open=t.open || (initial && age>.88 && !BAYTRACK.hold(t.line));
           if(open && c.served!==t.leg){
-            if(slots[k])join(f.exit,slots[k],initial?(age-.87)*slots[k].speed:0);
+            if(slots[k]){join(f.exit,slots[k],initial?(age-.87)*slots[k].speed:0);transferred=true;}
             slots[k]=null;c.served=t.leg;
           }
           const first=f.list[0],board=3.55+((i+2*t.leg.index)%3)*.31;
           if(open && !slots[k] && first && !first.actor.railFall && !['slip','downed'].includes(first.actor.state) && f.length-first.d<.01 && age>=board && (initial || t.left>4.75)){
             slots[k]=f.list.shift();
             slots[k].boardAt=initial?board:age;
+            transferred=true;
           }
         }else if(!t.stop){
           c.served=null;
           for(const p of slots)if(p)p.boardAt=null;
         }
-        for(let k=0;k<slots.length;k++)if(slots[k])cabin(c,slots[k],k,dt);
+        const liveCar=initial || transferred || c.car.visible!==false || !!c.car.spill || c.jolt!=null || !!t.stop || t.eta<3;
+        if(liveCar){
+          const cdt=dt+(c._accDt||0);c._accDt=0;
+          for(let k=0;k<slots.length;k++)if(slots[k])cabin(c,slots[k],k,cdt,false);
+        }else{
+          c._accDt=(c._accDt||0)+dt;
+          if((ci+turn)%12===0){
+            const cdt=c._accDt;c._accDt=0;
+            for(let k=0;k<slots.length;k++)if(slots[k])cabin(c,slots[k],k,cdt,true);
+          }
+        }
       }
-      for(const crowd of concourse.values())crowd.length=0;
+      let anyNear=initial;
+      for(let si=0;si<stops.length;si++){
+        const st=stops[si];
+        if(initial || st._near!==false){
+          st._stepNow=true;st._fast=false;
+          st._stepDt=dt+(st._accDt||0);st._accDt=0;
+          anyNear=true;
+        }else{
+          st._accDt=(st._accDt||0)+dt;
+          if((si+turn)%12===0){
+            st._stepNow=true;st._fast=true;
+            st._stepDt=st._accDt;st._accDt=0;
+          }else{
+            st._stepNow=false;st._fast=true;
+          }
+        }
+      }
+      if(anyNear){
+        for(const [st,crowd] of concourse)if(!st._fast)crowd.length=0;
+        for(const f of flows){
+          if(f.source){
+            for(const p of f.list)if(!p.st._fast)concourse.get(p.st).push(p);
+          }else if(!f.st._fast)concourse.get(f.st).push(...f.list);
+        }
+        for(const v of visits)if(!v.st._fast)concourse.get(v.st).push(v.p);
+        buildGrids();
+      }
+      for(const v of visits)if(v.st._stepNow)visitAmenity(v,v.st._stepDt,v.st._fast);
       for(const f of flows){
-        if(f.source){for(const p of f.list)concourse.get(p.st).push(p);}
-        else concourse.get(f.st).push(...f.list);
+        const st=f.source && !f.st._near && f.source._near?f.source:f.st;
+        if(st._stepNow)walk(f,st._stepDt,st._fast);
       }
-      for(const v of visits)concourse.get(v.st).push(v.p);
-      buildGrids();
-      for(const v of visits)visitAmenity(v,dt);
-      for(const f of flows)walk(f,dt);
       initial=false;
     }
     return {people,reset,update};

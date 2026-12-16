@@ -3966,7 +3966,7 @@ const CB3 = (function(){
     let farActive = 0;
     const lod0Cands = [];
     for (const b of state.buildings){
-      if (b.ruined || !b.chunk || !b.chunk.visible){
+      if ((b.ruined && !b.collapsing) || !b.chunk || !b.chunk.visible){
         b.group.visible = false;
         setFarMatrix(b, false);
         continue;
@@ -3977,7 +3977,7 @@ const CB3 = (function(){
       let lod;
       if (b.indoor){
         lod = 0;
-      } else if (sweepRange){
+      } else if (sweepRange || b.collapsing){
         // 远景共用的方盒不会跟随每栋楼的变换，保留有立面且可倾倒的楼体。
         lod = b.lod0Built && d < LOD_NEAR ? 0 : 1;
       } else if (!b.lod0Built){

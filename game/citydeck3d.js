@@ -138,11 +138,19 @@ const CITYDECK = (function(){
     }
     return best;
   }
+  function dropFromGap(r,x,z,y){
+    r.deck=null;
+    r.x=x*tile;r.y=z*tile;
+    if(typeof rat!=='undefined'&&r===rat&&y>.45&&typeof G!=='undefined'&&!G.fall){
+      G.fall={height:y,speed:0};
+    }
+    return true;
+  }
   function move(r,dt){
     let x=r.x/tile,z=r.y/tile,p=r.deck;
     // 重生、切场景和调试定位都不能继承原桥面。
     if(p && Math.hypot(x-p.x,z-p.z)>.52)r.deck=p=null;
-    if(p&&RoadDamage.gap(x,z,p.y)){r.deck=null;return false;}
+    if(p&&RoadDamage.gap(x,z,p.y)){dropFromGap(r,x,z,p.y);return false;}
     const distance=Math.hypot(r.vx,r.vy)*dt/tile;
     if(distance<1e-7)return !!p;
     const n=Math.ceil(distance/.16),dx=r.vx*dt/tile/n,dz=r.vy*dt/tile/n;
@@ -150,6 +158,9 @@ const CITYDECK = (function(){
     for(let i=0;i<n;i++){
       let q=surface(x+dx,z+dz,p,dx,dz);
       if(!q && p){
+        if(RoadDamage.gap(x+dx,z+dz,p.y)){
+          return dropFromGap(r,x+dx,z+dz,p.y);
+        }
         if(p.y<=bankLimit && (p.h.access || p.h.landing)){
           // 平缓的最后几米允许从任一侧回到人行道。
           r.deck=null;

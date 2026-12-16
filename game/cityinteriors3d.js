@@ -1936,7 +1936,7 @@ const CI3 = (function(){
       geo.computeBoundingSphere();
       if(b.cuts)for(const cut of b.cuts){
         const {panel,start,end}=cut;
-        if(cut.o)CITYPARTS.bind(cut.o,geo.attributes.position,start,end);
+        if(cut.o)CITYPARTS.bind(cut.o,geo.attributes.position,start,end,geo.attributes.color);
         else panel.ranges.push({positions:geo.attributes.position,start,end});
       }
       const mat = k==='floor' ? batch.floorMat : mats[k];

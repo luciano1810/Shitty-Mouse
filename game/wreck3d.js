@@ -66,7 +66,13 @@ const WRECK3=(()=>{
     });
   }
   function build(scene){
-    if(opaque)return;
+    if(opaque){
+      if(scene && opaque.parent!==scene){
+        for(const m of [opaque,bright,billows,haze,wheels,glass])if(m)scene.add(m);
+        for(const {mesh} of rubble.values())if(mesh)scene.add(mesh);
+      }
+      return;
+    }
     function batch(material,n,name,geometry=new THREE.BoxGeometry()){
       const m=new THREE.InstancedMesh(geometry,material,n);
       m.name='wreck:'+name;m.count=0;m.visible=false;m.frustumCulled=false;
@@ -74,9 +80,12 @@ const WRECK3=(()=>{
       scene.add(m);
       return m;
     }
-    opaque=batch(new THREE.MeshLambertMaterial(),1320,'solids');
+    const stoneMat=new THREE.MeshStandardMaterial({roughness:.84,metalness:.04});
+    SURFACE3.apply(stoneMat,'stone',true);
+    opaque=batch(stoneMat,1480,'solids');
+    opaque.castShadow=true;
     opaque.receiveShadow=true;
-    bright=batch(new THREE.MeshBasicMaterial({toneMapped:false}),320,'sparks');
+    bright=batch(new THREE.MeshBasicMaterial({toneMapped:false}),360,'sparks');
     // 细薄的三棱玻璃切片。两面的高光随翻滚变化，与木屑、石块分批。
     const shard=new THREE.BufferGeometry();
     const v=[[-.62,-.08,-.36],[.55,-.06,-.26],[.09,-.07,.68],
@@ -86,13 +95,13 @@ const WRECK3=(()=>{
     shard.computeVertexNormals();
     const glazing=new THREE.MeshPhongMaterial({specular:0xf1fcff,shininess:34,transparent:true,opacity:.77,
       emissive:0x16252d,depthWrite:false});
-    glass=batch(glazing,460,'shards',shard);
+    glass=batch(glazing,520,'shards',shard);
     SURFACE3.apply(glazing,'glass',true);
     glass.receiveShadow=true;
     // 冲击波结束后可能还有建筑尘埃和慢燃烟柱，避免长期烟尘挤掉近处的新爆炸。
     const vapor=fireMaterial(),cloudGeo=new THREE.IcosahedronGeometry(1,1);
     billows=batch(vapor,maxBlasts*52,'fireballs',cloudGeo);
-    haze=batch(vapor,50*14,'plumes',cloudGeo);
+    haze=batch(vapor,56*14,'plumes',cloudGeo);
     haze.setColorAt(0,col);haze.renderOrder=4;
     billows.setColorAt(0,col); // 预编译着色器时也需要 instanceColor 属性。
     billows.renderOrder=5;
@@ -131,13 +140,13 @@ const WRECK3=(()=>{
         vx:v*Math.cos(a)+(p.dx||0)*.67,vz:v*Math.sin(a)+(p.dz||0)*.67,
         vy:(1.14+hash(k+7)*3.58)*strength,s,age:0,bounces:0,spark,
         color:spark?colors.fire[i%4]:palette[i%4],glass:kind==='glass',shard:kind==='glass'||kind==='wood',
-        life:(spark?.34:kind==='water'?.74:2.2)+hash(k+8)*.41});
+        life:(spark?.38:kind==='water'?.74:3.6)+hash(k+8)*.65});
     }
-    if(chips.length>460)chips.splice(0,chips.length-460);
+    if(chips.length>520)chips.splice(0,chips.length-520);
   }
   function plume(p,kind='dust',duration=1.1,scale=1){
     clouds.push({...p,kind,duration,scale,age:0,scope:p.scope??layer()});
-    if(clouds.length>50)clouds.shift();
+    if(clouds.length>64)clouds.shift();
   }
   // 只读爆心与时间。连爆不额外消耗玩法随机数，也不重新触发伤害。
   const phase=new THREE.Color();
@@ -145,23 +154,35 @@ const WRECK3=(()=>{
     const base=p.base??p.y,seed=p.x*7+p.z*13+time,scope=p.scope??'street';
     const origin={...p,scope,base,y:Math.max(base+.43,p.y)};
     window.TideDynamics?.emit('blast',origin,24,power);
-    if(vehicle)window.TideDynamics?.emit('wreck_car',origin,12,power*.79);
-    if(scope===layer())FINISH3.shimmer(p.x,base+1.32,p.z,1.3);
+    if(vehicle)window.TideDynamics?.emit('wreck_car',origin,14,power*.86);
+    if(scope===layer()){
+      FINISH3.shimmer(p.x,base+1.32,p.z,1.45,Math.min(1.35,.55+power*.18));
+      FINISH3.shock?.(p.x,base+.22,p.z,3.6+power*1.65,power);
+      const dist=Math.hypot((rat.x/40)-p.x,(rat.y/40)-p.z);
+      if(dist<18){
+        const prox=1-dist/18;
+        G.hitStop=Math.max(G.hitStop||0,.022+.028*prox*Math.min(1.4,power/4));
+        if(typeof C3!=='undefined'&&C3.kick)C3.kick((.65+.85*prox)*Math.min(1.5,power/3.8),.26+.12*prox);
+      }
+    }
     blasts.push({x:p.x,z:p.z,base,seed,scope,age:0,scale:.73+power*.135});
     if(blasts.length>maxBlasts)blasts.shift();
     if(!vehicle)return;
     for(let i=0;i<2;i++){
-      const a=seed+i*3.53,v=2.4+hash(seed+i)*1.65;
+      const a=seed+i*3.53,v=2.8+hash(seed+i)*2.15;
       chips.push({scope,wheel:true,x:p.x,y:base+.65,z:p.z,base,a,
-        vx:v*Math.cos(a),vz:v*Math.sin(a),vy:6.8+i*1.95,s:.25,age:0,bounces:0,life:2.85});
+        vx:v*Math.cos(a),vz:v*Math.sin(a),vy:7.6+i*2.25,s:.25,age:0,bounces:0,life:4.2});
     }
   }
   function aircraftBlast(lip,hull,bridge,skidding=false){
     const [center,nose,tail,left,right]=hull,scale=7.25;
     window.TideDynamics?.emit('blast',{...lip,shockRadius:24},32,scale);
-    window.TideDynamics?.emit('wreck_aircraft',lip,18,4);
-    window.TideDynamics?.emit('wreck_aircraft',center,12,3.3);
-    FINISH3.shimmer(lip.x,lip.y,lip.z,4.5);
+    window.TideDynamics?.emit('wreck_aircraft',lip,18,4.4);
+    window.TideDynamics?.emit('wreck_aircraft',center,14,3.6);
+    FINISH3.shimmer(lip.x,lip.y,lip.z,4.8,1.35);
+    FINISH3.shock?.(lip.x,lip.base??0,lip.z,22,scale);
+    if(typeof C3!=='undefined'&&C3.kick)C3.kick(1.85,.46);
+    G.hitStop=Math.max(G.hitStop||0,.055);
     // Stagger the fireballs across the wreck without repeating the impulse.
     function wave(p,size,delay){
       blasts.push({...p,scale:size,seed:p.x*7+p.z*13+time,age:-delay});
@@ -245,27 +266,35 @@ const WRECK3=(()=>{
     if(marks.length>160)marks.shift();
   }
   function remains(b,x,z,offset){
+    if(ruins.has(b.id))return;
+    ruins.set(b.id,{x,z,parts:[]});
     const w=b.w,d=b.d,yaw=b.airport?-TIDE_SITE.terminal.yaw:0;
     const high=b.height||b.floorCount*3.2||8;
     const seed=x*7.83+z*19.28;
     const rand=i=>hash(seed+i*3.472);
-    const height=Math.min(11.8,1.1+high*(.11+.105*rand(2)));
+    const height=Math.min(11.8,1.25+high*(.12+.105*rand(2)));
     const parts=[];
     function put(dx,y,dz,a,h,c,tone,turn=0,roll=0,pitch=0){
       const [u,v]=offset(dx,dz);
       parts.push([u,y,v,a,h,c,tone,yaw+turn,roll,pitch]);
     }
-    put(0,.022,0,w*.975,.071,d*.98,0x29272a);
+    put(0,.028,0,w*.975,.082,d*.98,0x29272a);
     const tint=high>26?0x64636a:b.district==='oldtown'?0x885740:0x756962;
-    // Uneven stacks of floor plates, torn corner walls and exposed piers.
+    // Uneven stacks of tilted floor plates, torn corner walls, piers and bent rebar.
     for(let i=0;i<4;i++){
       const sx=i&1?-1:1,sz=i&2?-1:1;
-      const h=height*(.31+.65*rand(i+5));
+      const h=height*(.33+.66*rand(i+5));
       const u=w*sx*(.17+.085*rand(i)),v=d*sz*(.17+.085*rand(i+11));
       put(u,h*.32,v,w*.42,h*.68,d*.43,i%2?0x474143:0x554d48,rand(i+21)*.31);
-      put(u,h*.65,v,w*(.32+.2*rand(i+31)),.29+high*.003,d*.46,
-        i%3===0?tint:0x87817b,(rand(i+13)-.5)*.59,(rand(i+42)-.5)*.72,(rand(i+8)-.5)*.46);
-      if(rand(i+19)>.32){
+      put(u,h*.67,v,w*(.34+.2*rand(i+31)),.31+high*.003,d*.47,
+        i%3===0?tint:0x87817b,(rand(i+13)-.5)*.62,(rand(i+42)-.5)*.78,(rand(i+8)-.5)*.51);
+      // Protruding bent steel rebar rods emerging from fractured floor slabs.
+      for(let r=0;r<2;r++){
+        const rl=.75+rand(i*7+r+301)*1.15;
+        put(u+sx*(.18+.14*r)*w,h*.72+rl*.32,v+sz*(r-.5)*.22*d,.036,rl,.036,
+          r%2?0x3a3230:0x634b3d,rand(i+r*19)*3.14,(rand(i+r*29)-.5)*1.15,(rand(i+r*41)-.5)*1.05);
+      }
+      if(rand(i+19)>.28){
         const a=h*(1.3+rand(i+84)),s=.32+rand(i+91)*.61;
         put(w*sx*.425,a*.46,v,s,a,d*(.15+.19*rand(i+111)),tint,0,.19*sx,.13*sz);
         put(u,a*.39,d*sz*.415,s*.74,a*.83,s*.74,0x48454a,0,-.13*sx,.09*sz);
@@ -273,22 +302,22 @@ const WRECK3=(()=>{
     }
     // A broken bay of the original frame above the pile distinguishes the
     // footprint of a tall building from the chipped slabs of a small shop.
-    if(high>19){
+    if(high>16){
       const side=rand(240)>.5?1:-1,axis=rand(241)>.5?1:-1;
       const u=w*side*.27,v=d*axis*.37,length=w*(.26+rand(242)*.12);
-      const top=height*(1.12+rand(243)*.57),pitch=axis*.11;
+      const top=height*(1.12+rand(243)*.57),pitch=axis*.12;
       for(const s of [-1,1]){
         put(u+s*length*.42,top*.49,v,.46,top,.52,0x514b48,0,0,pitch);
-        put(u+s*length*.42,top*.99,v+pitch*top*.48,.13,1.+rand(245+s)*1.3,.13,0x28262b,0,s*.15,pitch);
+        put(u+s*length*.42,top*.99,v+pitch*top*.48,.11,1.1+rand(245+s)*1.4,.11,0x28262b,0,s*.24,pitch+.18*s);
       }
-      put(u,top*.88,v+pitch*top*.39,length,.53,1.93,tint,0,side*.07,pitch);
+      put(u,top*.88,v+pitch*top*.39,length,.53,1.93,tint,0,side*.09,pitch);
     }
-    for(let i=0;i<12;i++){
+    for(let i=0;i<16;i++){
       const u=rand(i+73)-.5,v=rand(132+i)-.5;
       const s=Math.min(3.9,(.78+1.81*rand(i+151))*Math.min(w,d)*.12);
-      const h=s*(.32+.77*rand(i+190));
-      put(u*w*1.09,.34*h,v*d*1.09,s,h,s*.67,[0x302e32,tint,0x5f6265,0x938a79][i%4],
-        i*.86,.45*rand(i+9),.36*rand(i+48));
+      const h=s*(.34+.79*rand(i+190));
+      put(u*w*1.06,.34*h,v*d*1.06,s,h,s*.68,[0x302e32,tint,0x5f6265,0x938a79][i%4],
+        i*.86,.48*rand(i+9),.39*rand(i+48));
     }
     const cx=Math.floor(x/72),cz=Math.floor(z/72),key=cx+':'+cz;
     let cell=rubble.get(key);
@@ -298,19 +327,20 @@ const WRECK3=(()=>{
     }
     cell.parts.push(...parts);
   }
-  function drawRemains(view){
+  function drawRemains(showCutscene){
+    const onStreet=showCutscene || layer()==='street';
     const cam=R3.camera,eye=cam?.position;
-    const range=(cam?.far||460)*1.4+64;
+    const range=(cam?.far||340)*(showCutscene?1.4:1.05)+64;
     for(const cell of rubble.values()){
       let m=cell.mesh;
-      if(!view||!eye||Math.hypot(cell.x-eye.x,cell.z-eye.z)>range){
+      if(!onStreet||!eye||Math.hypot(cell.x-eye.x,cell.z-eye.z)>range){
         if(m)m.visible=false;
         continue;
       }
       if(!m||cell.parts.length>m.instanceMatrix.count){
         if(m){m.removeFromParent();m.dispose();}
         m=cell.mesh=new THREE.InstancedMesh(opaque.geometry,opaque.material,Math.max(256,cell.parts.length*2));
-        m.name='wreck:street';m.userData.rubble=true;m.receiveShadow=true;m.frustumCulled=false;m.count=0;
+        m.name='wreck:street';m.userData.rubble=true;m.castShadow=true;m.receiveShadow=true;m.frustumCulled=false;m.count=0;
         opaque.parent.add(m);
       }
       m.visible=true;
@@ -324,44 +354,37 @@ const WRECK3=(()=>{
     if(!wave)window.TideDynamics?.collapse(b);
     const x=b.airport?b.cx:(b.x0+b.x1+1)/2,z=b.airport?b.cy:(b.y0+b.y1+1)/2;
     const offset=(dx,dz)=>b.airport?TIDE_SITE.world(b.w/2+dx,b.d/2+dz):[x+dx,z+dz];
-    if(wave){remains(b,x,z,offset);return;}
-    const parts=[],n=Math.min(148,Math.ceil(b.w*b.d*1.1));
-    for(let i=0;i<n;i++){
-      const u=hash(x+i)-.5,v=hash(z+i+51)-.5;
-      const w=Math.min(.37+hash(i)*.94,b.w*.3);
-      const h=.07+hash(i+5)*.18;
-      const [rx,rz]=offset(u*(b.w-w),v*(b.d-w));
-      parts.push([rx,h*.36+.019,rz,w,h,w*.66,
-        i%6===0?0x43545d:colors.stone[i%4],i*.86,(hash(i+6)-.5)*.21]);
-    }
-    ruins.set(b.id,{x,z,parts});
-    // 外立面从原楼层高度逐批坠下，落地后衰减。控制一次垮塌的碎片数量。
-    const nPanels=Math.min(76,Math.floor(2*(b.w+b.d)*1.4));
+    // 常规单楼坍塌与区域灾难统一生成立体倾斜楼板、断柱与钢筋废墟山。
+    remains(b,x,z,offset);
+    if(wave)return;
+    FINISH3.shock?.(x,.32,z,Math.max(7.5,Math.hypot(b.w||8,b.d||8)*.82),3.2);
+    // 外立面从原楼层高度逐批坠下，落地后弹跳衰减。
+    const nPanels=Math.min(88,Math.floor(2*(b.w+b.d)*1.55));
     for(let i=0;i<nPanels;i++){
       const side=i%4,k=hash(x+z+i*.56),glass=i%3===0;
       const nx=side===0?1:side===2?-1:0,nz=side===1?1:side===3?-1:0;
-      const h=1.1+hash(z+.5*i)*Math.min(12,b.height*.84);
-      const [rx,rz]=offset((nx||k-.5)*b.w*(nx?.435:.92),(nz||k-.5)*b.d*(nz?.435:.92));
+      const h=.9+hash(z+.5*i)*Math.min(9.5,Math.max(3,b.height*.45));
+      const [rx,rz]=offset((nx||k-.5)*b.w*(nx?.45:.94),(nz||k-.5)*b.d*(nz?.45:.94));
       chips.push({scope:'street',x:rx,z:rz,base:0,y:h,a:i*.7,age:0,
-        vx:nx*(.64+.96*k),vz:nz*(.55+.91*k),vy:hash(i+9)*1.03,
-        s:.25+hash(i)*.44,glass,shard:glass,spark:false,bounces:0,life:2.35+.75*k,
+        vx:nx*(.95+1.45*k),vz:nz*(.85+1.35*k),vy:hash(i+9)*1.65,
+        s:.28+hash(i)*.48,glass,shard:glass,spark:false,bounces:0,life:3.2+.95*k,
         color:colors[glass?'glass':'stone'][i%4]});
     }
-    for(let k=0;k<9;k++){
-      const p={x:x+b.w*(hash(k)-.5)*.94,z:z+b.d*(hash(k+37)-.5)*.94,
-        y:.28,scope:'street',base:0};
-      plume(p,'dust',2.33,2.55);scatter(p,'stone',12,1.51);
+    for(let k=0;k<12;k++){
+      const p={x:x+b.w*(hash(k)-.5)*1.04,z:z+b.d*(hash(k+37)-.5)*1.04,
+        y:.32,scope:'street',base:0};
+      plume(p,'dust',2.75,2.85);scatter(p,'stone',14,1.68);
     }
   }
   function update(dt){
     if(!opaque)return;
-    if(rubble.size)drawRemains(TIDE_DISTRICT.show());
-    if(!chips.length&&!clouds.length&&!ruins.size&&!marks.length&&!blasts.length){
+    const view=typeof TIDE_DISTRICT==='undefined'?null:TIDE_DISTRICT.show();
+    if(rubble.size)drawRemains(view);
+    if(!chips.length&&!clouds.length&&!marks.length&&!blasts.length){
       opaque.visible=bright.visible=billows.visible=haze.visible=wheels.visible=glass.visible=false;return;
     }
-    const view=typeof TIDE_DISTRICT==='undefined'?null:TIDE_DISTRICT.show();
     const scope=layer(),px=view?.x??rat.x/40,pz=view?.z??rat.y/40;
-    const range=view?128:52;
+    const range=view?128:58;
     const near=p=>Math.abs(px-p.x)<range && Math.abs(pz-p.z)<range;
     time+=dt;
     opaque.count=bright.count=billows.count=haze.count=wheels.count=glass.count=0;
@@ -438,7 +461,6 @@ const WRECK3=(()=>{
         add(opaque,ride.x,ride.y,ride.z,w,h,d,c,a+m.car.rotation.y,r);
       }
     }
-    if(scope==='street')for(const b of ruins.values())if(near(b))for(const part of b.parts)add(opaque,...part);
     for(const m of [opaque,bright,billows,haze,wheels,glass]){
       m.visible=m.count>0;
       if(m.visible){

@@ -133,8 +133,35 @@ const PATROL_POSTS=(()=>{
     if(d<=maxShift*maxShift)offsets.push({i,j,d});
   }
   offsets.sort((a,b)=>a.d-b.d);
+  // 每个岗位只规划一次。优先沿街直走，走不通再拐弯，回程重走原路。
+  function patrolRoute(role,x,z){
+    let best=[];
+    const limit=role==='dog'?11:9;
+    for(let start=0;start<4;start++){
+      const route=[{x:x*TILE,y:z*TILE}];
+      let dir=start;
+      while(route.length<=limit){
+        const prev=route[route.length-1];
+        let next=null;
+        for(const turn of route.length===1?[0]:[0,1,3]){
+          const heading=(dir+turn)%4,[dx,dz]=adjacent[heading];
+          const a=prev.x+dx*TILE,b=prev.y+dz*TILE;
+          if(route.some(q=>q.x===a && q.y===b) || !allowed(role,a/TILE,b/TILE))continue;
+          if(isBlockedAt(a,b,12) || isBlockedAt((prev.x+a)/2,(prev.y+b)/2,12) ||
+             !lineOfSight(prev.x,prev.y,a,b))continue;
+          next={x:a,y:b};dir=heading;break;
+        }
+        if(!next)break;
+        route.push(next);
+      }
+      if(route.length>best.length)best=route;
+      if(best.length>limit)break;
+    }
+    return best;
+  }
   function locate(p){
     const {id,role,area}=p;
+    let fallback=null;
     for(const {i,j,d} of offsets){
       if(d>p.radius*p.radius)break;
       const x=p.x+i,z=p.z+j;
@@ -145,9 +172,15 @@ const PATROL_POSTS=(()=>{
         if(role==='drone'?flyable(a,b):walkable(a,b) &&
            (!CONTACT3.ready || !CONTACT3.aiBlocked(Math.floor(a),Math.floor(b),0)))exits++;
       }
-      if(exits>=(role==='drone'?3:2))return {id,role,x,z,area};
+      if(role==='drone'){
+        if(exits>=3)return {id,role,x,z,area};
+      }else if(exits>=2){
+        const route=patrolRoute(role,x,z);
+        if(route.length>=5)return {id,role,x,z,area,route};
+        if(route.length>(fallback?.route.length||1))fallback={id,role,x,z,area,route};
+      }
     }
-    return null;
+    return fallback;
   }
   let grid,ready;
   function near(x,z){

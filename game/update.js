@@ -140,9 +140,20 @@ function update(dt){
     // 主人们：每家一个，都在自己的房子里
     /* 20× 地图：只更新玩家附近的 AI。远处住户/猫/NPC 保持原状，
        避免每帧对全城做 BFS 寻路。 */
-    for (const o of G.owners){
-      if (Math.hypot(o.x - rat.x, o.y - rat.y) > 180 * TILE) continue;
-      updateOwner(dt, o);
+    G._ownerTick = ((G._ownerTick || 0) + 1) & 1023;
+    for (let oi = 0; oi < G.owners.length; oi++){
+      const o = G.owners[oi];
+      const odx = o.x - rat.x, ody = o.y - rat.y, od2 = odx * odx + ody * ody;
+      if (od2 > (180 * TILE) * (180 * TILE)) continue;
+      if (od2 > (42 * TILE) * (42 * TILE) && (o.state === 'sleep' || (o.state === 'routine' && !(o.heard > 0) && !(o.alert > 0)))){
+        o._bgDt = (o._bgDt || 0) + dt;
+        if ((oi + G._ownerTick) % 6 !== 0) continue;
+        const odt = o._bgDt; o._bgDt = 0;
+        updateOwner(odt, o);
+      } else {
+        const odt = dt + (o._bgDt || 0); o._bgDt = 0;
+        updateOwner(odt, o);
+      }
     }
     // HUD / 其他逻辑只关心"威胁最大的那个"
     G.owner = nearestThreatOwner();

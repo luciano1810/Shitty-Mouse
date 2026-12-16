@@ -43,14 +43,12 @@ common/max_physics_steps_per_frame=5
 
 [rendering]
 
-; Do not submit an empty path-traced scene while the first hit shaders compile.
-pathtracing/async_shader_compilation=false
-
 textures/vram_compression/import_etc2_astc=true
 lights_and_shadows/directional_shadow/size=2048
 environment/defaults/default_clear_color=Color(0.021, 0.062, 0.092, 1)
 anti_aliasing/quality/screen_space_aa=1
 lights_and_shadows/positional_shadow/atlas_size=1024
+pathtracing/async_shader_compilation=false
 textures/vram_compression/import_bptc=true
 
 [shader_globals]

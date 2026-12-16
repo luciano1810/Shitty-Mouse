@@ -304,17 +304,17 @@ func sync(data: Dictionary, level: int, dt: float) -> void:
 	for id in kicks:
 		var prop = bodies[id]
 		var delta_v: Vector3 = kicks[id][0]
-		if prop.kind in ["trolley","shopping"] and delta_v.y > 2.3:
+		if prop.kind in ["trolley","shopping"] and delta_v.y > 1.75:
 			prop.axis_lock_angular_x = false
 			prop.axis_lock_angular_z = false
 		elif prop.kind in ["trolley","shopping"] and prop.axis_lock_angular_x and delta_v.length_squared()>1.0:
 			prop.rotation.y = -atan2(delta_v.z,delta_v.x)
 			prop.linear_velocity *= .18
 		prop.sleeping = false
-		var target: Vector3 = (prop.linear_velocity+delta_v).limit_length(14.)
-		target.y = minf(7.,target.y)
+		var target: Vector3 = (prop.linear_velocity+delta_v).limit_length(26.5)
+		target.y = minf(15.5,target.y)
 		prop.apply_central_impulse((target-prop.linear_velocity)*prop.mass)
-		prop.angular_velocity = (prop.angular_velocity+kicks[id][1]).limit_length(24.)
+		prop.angular_velocity = (prop.angular_velocity+kicks[id][1]).limit_length(38.)
 	fx.update_world(dt,pos,particle_quality if particle_quality>=0 else level,data.wet)
 	for event in data.effects:
 		fx.handle(event)

@@ -1873,11 +1873,25 @@ function updateNPCs(dt,background=false){
   if (spreadNow) G.npcSpreadT = 0.22;
 
   const cxOn = npcHasCX();
+  const baseDt = dt;
+  G._npcTick = ((G._npcTick || 0) + 1) & 1023;
 
   for (const n of G.npcs){
+    dt = baseDt;
     /* 20× 城市：只跑玩家附近的 NPC 状态机。远处的人不需要每帧寻路；
        玩家走近时他们会从冻结状态继续。 */
-    if (n.jetLift || Math.hypot(n.x - rat.x, n.y - rat.y) > 180 * TILE) continue;
+    if (n.jetLift) continue;
+    const ndx = n.x - rat.x, ndy = n.y - rat.y, nd2 = ndx * ndx + ndy * ndy;
+    if (nd2 > (180 * TILE) * (180 * TILE)) continue;
+    if (nd2 > (42 * TILE) * (42 * TILE) && !n.dead && !n.launched && !n.burning &&
+        n.state === 'walk' && !n.alarm && !n.seesRat && !n.evidence &&
+        (typeof CL3 === 'undefined' || !CL3.inView(n.x / TILE, n.y / TILE, 0))){
+      n._bgDt = (n._bgDt || 0) + baseDt;
+      if ((((n.seed | 0) & 255) + G._npcTick) % 6 !== 0) continue;
+      dt = n._bgDt; n._bgDt = 0;
+    } else if (n._bgDt) {
+      dt = baseDt + n._bgDt; n._bgDt = 0;
+    }
     if(background && (n.dead || n.launched || n.burning || !['walk','cross'].includes(n.state)))continue;
     /* ---- 死：躺一会儿，从人行道另一头再来 ---- */
     if (n.dead){

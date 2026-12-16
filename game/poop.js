@@ -49,20 +49,23 @@ function stepOnPoop(n, piles=G.poops){
 // 主角本身贴在人脚边拉的也算，卡皮巴拉迎面拉时落点离人约一米。
 function poopLandedAtFeet(p, skip){
   if(!p || p.debris || p.trail || p.drip || p.expired || (p.grip ?? 2)<1) return;
-  if(!G.npcs || !G.npcs.length) return;
+
   const reach=humanSlipRadius(p)+14;
   const body=p.fromRat && typeof HERO3!=='undefined' ? HERO3.active.body : null;
   const beside=body ? (.215+body.reach+.3)*TILE : 0;
   const spread=body ? beside+body.back*TILE : 0;
-  for(const n of G.npcs){
+  const atFeet=n=>{
+    const d=Math.hypot(n.x-p.x,n.y-p.y);
+    return (d<=reach || body && d<=spread && Math.hypot(n.x-rat.x,n.y-rat.y)<=beside)
+      && lineOfSight(p.x,p.y,n.x,n.y);
+  };
+  if(p.fromRat && !G.inBuilding && !G.floor && !p.floor && p.deckY==null && !p.rail)
+    PATROL3.provoke(atFeet);
+  for(const n of G.npcs||[]){
     if(!n || n===skip || n.dead || n.burning || n.onFire || n.launched || n.jetLift) continue;
     if(n.rail || n.deckY!=null || n.floor!==p.floor) continue;
     if((n.grossCd||0)>G.t) continue;
-    const dx=n.x-p.x, dy=n.y-p.y, d2=dx*dx+dy*dy;
-    const atFeet=d2<=reach*reach ||
-      body && d2<=spread*spread && Math.hypot(n.x-rat.x,n.y-rat.y)<=beside;
-    if(!atFeet) continue;
-    if(!lineOfSight(p.x,p.y,n.x,n.y)) continue;
+    if(!atFeet(n))continue;
     n.grossCd=G.t+1.15;
     n.stinkUntil=Math.max(n.stinkUntil||0,G.t+3.2);
     n.stinkFrom={x:p.x,y:p.y};

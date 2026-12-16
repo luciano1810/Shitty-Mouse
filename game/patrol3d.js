@@ -18,6 +18,9 @@ const PATROL3=(()=>{
   }
   function release(u){
     stand(u);
+    u.localResponse=false;
+    u.waypoint=0;u.direction=1;
+    u.provokedUntil=u.recoilUntil=u.stinkUntil=0;
     u.engaged=false;u.attack=u.memory=null;u.stuck=0;
     u.state=u.slipT>0?'slip':'idle';
     u.restUntil=G.t+1.8;
@@ -36,7 +39,7 @@ const PATROL3=(()=>{
   function member(post){
     const {role}=post,seed=npcHash32('patrol:'+post.id);
     const x=post.x*TILE,y=post.z*TILE;
-    return {role,name:roles[role].name,seed,duty:post,home:{x,y},x,y,floor:0,
+    return {role,name:roles[role].name,seed,duty:post,home:{x,y},x,y,floor:0,waypoint:1,direction:1,
       altitude:role==='drone'?3.15:0,ang:npcRng(seed)()*TAU,vx:0,vy:0,bob:0,walkSpeed:0,
       state:'idle',engaged:false,path:[],pathT:0,stuck:0,slipT:0,cooldown:0,attack:null};
   }
@@ -136,15 +139,64 @@ const PATROL3=(()=>{
     if(q)move(u,q,speed,dt);
     else {u.vx=u.vy=u.walkSpeed=0;u.stuck+=dt;}
   }
+  // 只惊动脚边的执勤者，不改变全城等级，也不派出增援。
+  function provoke(atFeet){
+    const p=G.pursuit;
+    if(!p?.watch || G.inPipe || G.inHole || rat.hidden>0 || rat.deck || rat.siteY!=null || G3.catchState())return;
+    for(const u of p.watch.local){
+      if(u.altitude || u.dead || u.jetLift || u.slipT>0 || !atFeet(u) || !sees(u))continue;
+      u.provokedUntil=G.t+7;
+      if(u.attack || u.grossCd>G.t)continue;
+      u.grossCd=G.t+2;
+      u.recoilUntil=G.t+.48;
+      if(u.role==='police')u.stinkUntil=u.recoilUntil;
+      popText(u.x,u.y-24,u.role==='dog'?'汪汪！':'呕！站住！','#ffe69a',18);
+    }
+  }
+  function recoil(u,dt){
+    if(!(u.recoilUntil>G.t))return false;
+    const a=Math.atan2(rat.y-u.y,rat.x-u.x);
+    stand(u);
+    move(u,{x:u.x-18*Math.cos(a),y:u.y-18*Math.sin(a)},36,dt);
+    u.ang=a;u.stuck=0;
+    return true;
+  }
+  function patrol(u,dt){
+    const route=u.duty.route,speed=u.role==='dog'?78:55;
+    u.state='patrol';
+    // 追逐或滑倒后先寻路回岗，正常巡逻逐段走，避免抄近路切过街角。
+    if(u.waypoint===0 && u.direction===1 && distance(u,u.home)>7){
+      steer(u,u.home,speed,dt);
+      return;
+    }
+    if(distance(u,route[u.waypoint])<1){
+      if(u.waypoint===route.length-1)u.direction=-1;
+      if(u.waypoint===0)u.direction=1;
+      u.waypoint+=u.direction;
+      u.stuck=0;
+    }
+    move(u,route[u.waypoint],speed,dt);
+    // 临时障碍挡住前路时原路折返。
+    if(u.stuck>.65){
+      u.direction=-u.direction;
+      u.waypoint=clamp(u.waypoint+u.direction,0,route.length-1);
+      u.stuck=0;
+    }
+  }
   function offDuty(u,dt){
-    if(u.slipT>0){u.slipT=Math.max(0,u.slipT-dt);return;}
+    if(!u.altitude && PURSUIT.checkSlip(u,dt)){
+      u.waypoint=0;u.direction=1;
+      return;
+    }
+    if(recoil(u,dt))return;
     u.cooldown=Math.max(0,u.cooldown-dt);
+    if(!u.altitude)return patrol(u,dt);
     u.state='idle';
     if(distance(u,u.home)>7){
-      steer(u,u.home,u.altitude?105:76,dt);
+      steer(u,u.home,105,dt);
     }else{
       stand(u);
-      // 留在岗亭周围观察。没有警报时不走进街道或玩家所在建筑。
+      // 无人机留在原岗位上空观察。
       u.ang+=(.22+.14*Math.sin(u.seed))*Math.sin(G.t*.64+u.seed)*dt;
     }
   }
@@ -166,7 +218,14 @@ const PATROL3=(()=>{
     const exposed=!hidden && !rat.jetLift && rat.siteY==null && ground(rat.x,rat.y);
     if(!exposed)recall(p);
     else scent(w);
-    for(const u of w.local)if(!u.engaged)offDuty(u,dt);
+    for(const u of w.local){
+      if(u.engaged)continue;
+      if(!exposed)u.provokedUntil=u.recoilUntil=0;
+      if(u.provokedUntil>G.t && !u.slipT && !p.units.some(v=>v.role===u.role)){
+        u.localResponse=p.units.length>=capacity(p);
+        engage(u,p);
+      }else offDuty(u,dt);
+    }
     if(!exposed || p.level<2 || G.t<w.scanAt || p.spawnIn>0 || p.units.length>=capacity(p))return;
     w.scanAt=G.t+.22;
     const occupied=new Set(p.units.map(u=>u.role));
@@ -178,13 +237,20 @@ const PATROL3=(()=>{
       best=u;score=d;
     }
     if(!best)return;
+    engage(best,p);
+  }
+  function engage(best,p){
     stand(best);
     best.stuck=0;best.engaged=true;best.state='chase';best.cooldown=Math.max(.75,best.cooldown);
     best.memory=null;best.sniffed=-1;
     p.units.push(best);p.spawnIn=.85;
-    w.alert={role:best.role,until:G.t+1.6};
+    p.watch.alert={role:best.role,until:G.t+1.6};
   }
-  function capacity(p){return p.level===PURSUIT.tiers.length?p.level:p.level-1;}
+  function capacity(p){
+    const normal=p.level===PURSUIT.tiers.length?p.level:p.level-1;
+    // 额外名额随当事者离开而消失，不能用于普通增援。
+    return normal+p.units.filter(u=>u.localResponse).length;
+  }
 
   // 警员看见玩家时绕到去向前方。视线中断时，只去最后一次看见的位置。
   function intercept(u){
@@ -227,5 +293,5 @@ const PATROL3=(()=>{
     if(d>.39*TILE)move(u,a,Math.min(495,(d-.39*TILE)/dt),dt);
     else stand(u);
   }
-  return {roles,update,visible,recall,release,capacity,sees,chase,pounce};
+  return {roles,provoke,recoil,update,visible,recall,release,capacity,sees,chase,pounce};
 })();

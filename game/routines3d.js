@@ -1,7 +1,12 @@
 // 全城使用 DAY3 的本地分钟。班表决定去哪里和停留多久，寻路、避让与应急反应仍归各场景负责。
 const DAILY3=(()=>{
   'use strict';
-  const minute=()=>Math.floor(DAY3.hour*60+1e-7);
+  let cachedHour=-1,cachedMinute=0;
+  const minute=()=>{
+    const h=DAY3.hour;
+    if(h!==cachedHour){cachedHour=h;cachedMinute=Math.floor(h*60+1e-7);}
+    return cachedMinute;
+  };
   const plans={
     walker:   [0,'home', 370,'walk', 465,'commute', 580,'errand', 705,'eat', 810,'walk', 1040,'errand', 1140,'walk', 1290,'home'],
     commuter: [0,'home', 400,'commute', 580,'business', 695,'eat', 795,'business', 1030,'commute', 1170,'errand', 1260,'home'],

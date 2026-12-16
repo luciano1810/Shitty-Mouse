@@ -21,6 +21,14 @@
       !STREET_SPACE.clearway(x,z) && !CITY3D.overheadAt(x,z) && !CATPLACES.hard(x,z),q.id);
     assert.ok(!CITY3D.buildingAt(Math.floor(x),Math.floor(z)),q.id);
     assert.ok(!isBlockedAt(x*TILE,z*TILE,12),q.id);
+    if(role==='drone')continue;
+    assert.ok(q.route.length>=2,q.id);
+    let prev={x:x*TILE,y:z*TILE};
+    for(const point of q.route){
+      assert.ok(PATROL_POSTS.allowed(role,point.x/TILE,point.y/TILE),q.id);
+      assert.equal(Math.hypot(point.x-prev.x,point.y-prev.y),point===q.route[0]?0:TILE,q.id);
+      prev=point;
+    }
   }
   for(const [x,z] of [[22,16],[15,32],TIDE_SITE.axis(194,34),TIDE_SITE.world(18,69)]){
     assert.ok(!PATROL_POSTS.walkable(x,z) && !PATROL_POSTS.flyable(x,z),[x,z].join(','));
@@ -56,6 +64,18 @@
     const [u]=PATROL3.visible(p);
     assert.equal(u?.duty,q);
     assert.equal(p.units.length,0);
+    if(role!=='drone'){
+      assert.ok(u.state==='patrol' && u.walkSpeed>0);
+      // 无警报时连续两次走到同一终点，再沿原路返回。
+      for(let lap=0;lap<2;lap++){
+        for(let i=0;i<300 && u.direction===1;i++)tick();
+        const end=q.route[q.route.length-1];
+        assert.ok(u.direction===-1 && Math.hypot(u.x-end.x,u.y-end.y)<4,role);
+        for(let i=0;i<300 && u.direction===-1;i++)tick();
+        assert.ok(u.direction===1 && Math.hypot(u.x-u.home.x,u.y-u.home.y)<4,role);
+        assert.equal(p.units.length,0);
+      }
+    }
     setLevel(p,def.level);
     p.loss--;assert.ok(!PURSUIT.unlocked(role));
     p.loss++;assert.ok(PURSUIT.unlocked(role));
@@ -95,6 +115,41 @@
     G.floor=1;tick();assert.equal(PATROL3.visible(p).length,0);
     G.floor=0;tick();
     assert.equal(PATROL3.visible(p)[0],u,'切换楼层不能复制或重置执勤者');
+
+    if(role==='drone')continue;
+    // 一级时站岗也能踩滑。另开一局检查没踩中时的贴脸反应与实际抓捕。
+    const resetPost=()=>{
+      PURSUIT.reset();G.poops=[];
+      Object.assign(rat,{hidden:0,inv:0,dashT:0,x:(q.x+dx)*TILE,y:(q.z+dz)*TILE});
+      tick();
+      return PATROL3.visible(G.pursuit)[0];
+    };
+    const pile=n=>({x:n.x,y:n.y,floor:0,type:'normal',r:20,grip:2,fromRat:true});
+    const idle=resetPost();
+    G.poops=[pile(idle)];
+    const random=Math.random;
+    try{Math.random=()=>.25;tick();}finally{Math.random=random;}
+    assert.ok(idle.slipT>0 && !idle.engaged);
+    assert.equal(G.poops[0].grip,1);
+
+    const local=resetPost(),fresh=pile(local);
+    poopLandedAtFeet({...fresh,drip:true});
+    assert.ok(!local.provokedUntil);
+    poopLandedAtFeet(fresh);
+    const model=PURSUIT_ART.create(local);
+    tick();model.update(local,dt);
+    assert.ok(local.engaged && local.recoilUntil>G.t && !PURSUIT.unlocked(role));
+    assert.equal(G.pursuit.level,1);
+    rat.inv=9;tick(240);
+    assert.ok(!local.engaged && !G.pursuit.units.length);
+    for(let i=0;i<150 && local.waypoint===0;i++)tick();
+    assert.ok(local.state==='patrol' && local.waypoint===1 && local.walkSpeed>0);
+    rat.inv=0;
+    poopLandedAtFeet(pile(local));
+    for(let k=0;k<100 && !G3.catchState();k++){tick();model.update(local,dt);}
+    assert.equal(G3.catchState()?.by,role);
+    assert.ok(G3.rebel());
+    model.dispose();
   }
   PATROL_POSTS.near=near;
   // 警察提前拦截，警犬能沿可见的气味点寻找失去视线的主角。用直路隔离寻路误差。

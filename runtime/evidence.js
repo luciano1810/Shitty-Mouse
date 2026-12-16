@@ -7,7 +7,8 @@ const Evidence=(()=>{
     parkedcar:'停放车辆',parkedcar2:'停放车辆',bin:'垃圾桶',box:'纸箱',boxes:'纸箱',bench:'长椅',
     cabinet:'橱柜',building:'整栋建筑',barrier:'围栏',cone:'路锥',desk:'书桌',wall:'墙体',
     trafficCone:'路锥',counter:'柜台',shelf:'货架',freezer:'冰柜',glasswall:'玻璃墙',kiosk:'自助机',
-    shopping:'购物车',cart:'行李车',concretePost:'承重柱',terminal:'航站设施',truck:'货车',transformer:'变压器',trolley:'手推车'
+    shopping:'购物车',cart:'行李车',concretePost:'承重柱',terminal:'航站设施',truck:'货车',transformer:'变压器',trolley:'手推车',
+    viaductPier:'高架桥墩',viaductSpan:'高架箱梁',railParapet:'高架挡墙',catenary:'接触网'
   };
   let links,serial,active,bestDrop,fatal,leaders,last,accounted;
   function reset(){

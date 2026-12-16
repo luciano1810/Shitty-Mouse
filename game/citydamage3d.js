@@ -17,11 +17,11 @@ const CITYDAMAGE=(()=>{
     if(/tree|shrub|bush|hedge|planter|plant|flower|palm|grass|garden|windrow/i.test(t))return 'green';
     if(/window|screen|glass|lamp|mirror|tv|phone|display|light|sign|neon|kiosk/i.test(t))return 'glass';
     if(/shelf|case|stair|bench|crate|box|wood|pallet|desk|bed|cafe|umbrella|couch|chair|stall|sofa|cabinet|table|shed|wardrobe|mat|rug|carton|coffee|paper|fence|book|curtain|stool/i.test(t))return 'wood';
-    if(/wall|post|brick|stone|beacon|block|bollard|dock|fixture/i.test(t))return 'stone';
+    if(/wall|post|brick|stone|beacon|block|bollard|dock|fixture|viaductPier|viaductSpan|railParapet/i.test(t))return 'stone';
     return 'metal';
   }
   function strength(t){
-    if(/aircraft|jetbridge/.test(t))return 8;
+    if(/aircraft|jetbridge|viaductPier/.test(t))return 8;
     if(/beacon|gantry|crane|scaffold|transformer|container|boxcar|hoarding|tower|shed|substation/i.test(t))return 6;
     if(parked(t)||/tree|barrel|vendor|vending|hydrant|light|lamp|freezer|fridge|dryer|cabinet|trash|busstop|phone|desk|dumpster|fountain|planter|stall|booth|fence|bollard|generator|kiosk|large|bench|wall|dock|turnstile/i.test(t))return 4;
     return 2;
@@ -89,13 +89,14 @@ const CITYDAMAGE=(()=>{
     return {x,z,base:y,y:y+.33,scope,dx:at?.dx||0,dz:at?.dz||0};
   }
   function chip(p,mat,hp,indirect){
-    WRECK3.scatter(p,mat,5,.62);
+    WRECK3.scatter(p,mat,6,.68);
     window.TideDynamics?.dent(p,mat,hp);
     if(indirect)return;
     addNoise(8,p.x*TILE,p.z*TILE);
     addText(p.x*TILE,p.z*TILE-22,'再撞 '+Math.ceil(hp/(G.pursuit?2:1))+' 次','#f2d5ab',13);
     sfx.hitBreak();
-    G.shake=Math.max(G.shake,.29);G.shakeT=.07;
+    G.shake=Math.max(G.shake,.32);G.shakeT=.08;
+    G.hitStop=Math.max(G.hitStop||0,.018);
   }
   function record(t,p,indirect,fromRat,asset){
     window.TideDynamics?.invalidate();
@@ -108,8 +109,9 @@ const CITYDAMAGE=(()=>{
       const x=p.x*TILE,y=p.z*TILE;
       if(!G.pursuit)popText(x,y-20,fee,'#ffd08a',21);
       sfx.crashBreak();addNoise(wall?20:14,x,y);
-      G.shake=Math.max(G.shake,.73);G.shakeT=.13;
-      G.hitStop=.034;
+      G.shake=Math.max(G.shake,.78);G.shakeT=.14;
+      G.hitStop=Math.max(G.hitStop||0,wall?.042:.034);
+      if(typeof C3!=='undefined'&&C3.kick)C3.kick(wall?.62:.38,.18);
     }
   }
   function detach(o,fromRat){
@@ -127,8 +129,8 @@ const CITYDAMAGE=(()=>{
   }
   function wallDust(x,z){
     const y=base(),p={x:x+.5,z:z+.5,y:y+.56,base:y};
-    WRECK3.scatter(p,'stone',20,1.23);
-    WRECK3.scar(p,'stone');WRECK3.plume(p,'dust',.94,1.04);
+    WRECK3.scatter(p,'stone',22,1.32);
+    WRECK3.scar(p,'stone');WRECK3.plume(p,'dust',1.08,1.15);
     return p;
   }
   function roomWall(x,z,amount,indirect=false,fromRat=!indirect){
@@ -148,24 +150,24 @@ const CITYDAMAGE=(()=>{
     record('wall',wallDust(x,z),indirect,fromRat);
     return true;
   }
-  function finish(o,p,fromRat,indirect){
+  function finish(o,p,fromRat,indirect,realShards=null){
     detach(o,fromRat);
     const t=kind(o),vehicle=parked(t);
     const mat=o.kind==='apple'||o.kind==='orange'?'green':o.kind==='ball'||o.kind==='cone'?'wood':material(t);
     const craft=o.family==='boat'?'boat':t==='aircraft'?'aircraft':/^(boxcar|railCar)$/i.test(t)?'train':null;
     const plane=craft==='aircraft'&&TIDE_JET.parked.find(j=>j.owner===o);
     if(craft&&!plane){
-      const n={boat:10,aircraft:18,train:16}[craft];
+      const n={boat:12,aircraft:20,train:18}[craft];
       TideDynamics.emit('wreck_'+craft,{...p,y:p.base+(craft==='aircraft'?2.1:.86)},n,craft==='boat'?2.8:4);
-      WRECK3.scatter(p,'glass',16,1.92);
-      WRECK3.plume(p,craft==='boat'?'water':'dust',2.6,2.4);
+      WRECK3.scatter(p,'glass',18,1.98);
+      WRECK3.plume(p,craft==='boat'?'water':'dust',2.8,2.5);
     }else if(/^(bike|bicycle|tricycle|beltLoader|trolley|cart|tractor|rickshaw)$/i.test(t)||o.kind==='trolley'){
-      TideDynamics.emit('wreck_car',p,6,1.55);
+      TideDynamics.emit('wreck_car',p,7,1.65);
     }
-    window.TideDynamics?.breakParts(o,p,mat);
+    window.TideDynamics?.breakParts(o,p,mat,realShards);
     if(vehicle)Response3.obstruction(p);
     else Response3.fixture(o,p);
-    WRECK3.scatter(p,mat,vehicle?24:15,vehicle?1.33:1.05);
+    WRECK3.scatter(p,mat,vehicle?24:realShards?.length?9:16,vehicle?1.38:1.12);
     WRECK3.scar(p,mat);
     if(mat==='water'){
       WRECK3.plume(p,'water',2.75,1.1);
@@ -186,8 +188,8 @@ const CITYDAMAGE=(()=>{
       const air=plane?TIDE_WRECKAGE.hold(plane.matrix,{...center,fromRat},{links:TIDE_STRUCTURE.breakBridge(o)}):null;
       delayed.push({p:center,cause:Evidence.active,delay,fromRat,vehicle,air,wheels:vehicle&&!craft,large:/truck|bus|transformer|fuelTank|aircraft/i.test(t)});
       if(!indirect)addText(center.x*TILE,center.z*TILE-32,'要炸了！','#ff9a42',17);
-    }else if(mat==='stone'||mat==='wood')WRECK3.plume(p,'dust',.86,.68);
-    else if(mat==='glass'||mat==='metal')WRECK3.scatter(p,'fire',6,.92);
+    }else if(mat==='stone'||mat==='wood')WRECK3.plume(p,'dust',.96,.78);
+    else if(mat==='glass'||mat==='metal')WRECK3.scatter(p,'fire',7,.98);
   }
   function legacy(o,indirect,fromRat){
     finish(o,point(o),fromRat,indirect);
@@ -211,23 +213,32 @@ const CITYDAMAGE=(()=>{
     if(!Number.isFinite(p.x+p.z+p.y))return false;
     const key=o.wreckKey;
     if(key && lost.has(key))return false;
-    const hp=((key?wounds.get(key):health.get(o))??strength(t))-amount;
+    const maxHp=strength(t);
+    const hp=((key?wounds.get(key):health.get(o))??maxHp)-amount;
     if(o.family==='room')o.hp=hp;
+    const gear=G.items?.indexOf(o)??-1;
+    const temp=gear!==-1 || o.indoor || o.family==='room';
     if(hp>0){
       if(key)wounds.set(key,hp);else health.set(o,hp);
+      const hitDx=p.dx||(p.x-rat.x/TILE)||Math.cos(rat.ang||0);
+      const hitDz=p.dz||(p.z-rat.y/TILE)||Math.sin(rat.ang||0);
+      if(CITYPARTS.deform(o,hitDx,hitDz,1-hp/maxHp,temp) &&
+         (material(t)==='metal'||/lamp|light|vending|vendor|fridge|freezer|tv|kiosk|sign|neon|transformer/i.test(t))){
+        WRECK3.scatter({...p,y:p.y+.28},'fire',7,.88);
+      }
       chip(p,material(t),hp,indirect);
       return false;
     }
     if(key){lost.add(key);wounds.delete(key);}
     health.delete(o);
-    const gear=G.items?.indexOf(o)??-1;
-    CITYPARTS.remove(o,gear!==-1 || o.indoor || o.family==='room');
+    const realShards=CITYPARTS.extractShards(o,parked(t)?7:5);
+    CITYPARTS.remove(o,temp);
     if(o.family==='room'){
       o.solid=false;erase(plan,o);
     }
     if(gear!==-1)G.items.splice(gear,1);
     record(VALUATION3.kindFor(o,t),p,indirect,fromRat);
-    finish(o,p,fromRat,indirect);
+    finish(o,p,fromRat,indirect,realShards);
     return true;
   }
   // 按车身实际长度、宽度、转向、所在桥面反查，不把车辆简化成车心上的一个点。
@@ -454,20 +465,24 @@ const CITYDAMAGE=(()=>{
       G.carExplodes=(G.carExplodes||0)+1;questTick('carexplode',1);
     }
     if(e.air)TIDE_WRECKAGE.ignite(e.air);
-    else WRECK3.carBlast(p,large?5.1:vehicle?4.3:3.35,e.wheels);
-    WRECK3.scatter(p,'metal',18,1.73);
-    WRECK3.scatter(p,'fire',30,1.9);
-    WRECK3.plume(p,'wreck',6,large?2.1:1.48);
-    if(Math.hypot(rat.x/TILE-p.x,rat.y/TILE-p.z)<22){
-      sfx.carExplode();addNoise(37,p.x*TILE,p.z*TILE);
-      G.shake=Math.max(G.shake,1.05);G.shakeT=.24;
+    else WRECK3.carBlast(p,large?5.4:vehicle?4.5:3.55,e.wheels);
+    WRECK3.scatter(p,'metal',20,1.82);
+    WRECK3.scatter(p,'fire',32,1.98);
+    WRECK3.plume(p,'wreck',6.2,large?2.25:1.58);
+    const dist=Math.hypot(rat.x/TILE-p.x,rat.y/TILE-p.z);
+    if(dist<24){
+      const prox=1-dist/24;
+      sfx.carExplode();addNoise(38,p.x*TILE,p.z*TILE);
+      G.shake=Math.max(G.shake,1.15+.35*prox);G.shakeT=.28;
+      G.hitStop=Math.max(G.hitStop||0,(.026+.028*prox)*(large?1.25:1));
+      if(typeof C3!=='undefined'&&C3.kick)C3.kick((.82+.95*prox)*(large?1.2:1),.34);
     }
-    detonate(p,large?5.25:vehicle?4.55:3.62,large?1.88:vehicle?1.62:1.35,{ratCrash:fromRat});
+    detonate(p,large?5.45:vehicle?4.7:3.75,large?1.96:vehicle?1.68:1.42,{ratCrash:fromRat});
   }
   function update(dt){
     const elapsed=G.running && G3.started && !G.over && !G3.paused?Math.max(0,dt):0;
     if(elapsed){
-      CITYBREACH.update();
+      CITYBREACH.update(elapsed);
       // 一次连环事故可能打碎多件物品。占格和碰撞已即时更新，只合并寻路候选格的重算。
       if(floors.size && G.t>=nextFloorSweep && !G.inBuilding){
         for(const floor of floors)refreshFree(floor);

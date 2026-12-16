@@ -795,9 +795,9 @@ const BAYRAIL = (function(){
     t.cars.forEach((car,i)=>{
       const s=t.s+(1-i)*spacing;
       const p=onTrack(t,s);
-      const d=Math.hypot(player.x-p.x,player.z-p.z);
+      const d2=(player.x-p.x)**2+(player.z-p.z)**2;
       const visibleLevel=p.y>=-2 || (active?.y??0)<1 && active;
-      car.visible=!!(visibleLevel && (d<148 || CL3.inView(p.x,p.z,p.y)));
+      car.visible=!!(visibleLevel && d2<310*310 && (d2<148*148 || CL3.inView(p.x,p.z,p.y)));
       // 乘客始终以车厢为坐标系，驶出镜头也要保留真实变换。
       const a=onTrack(t,s+2.5),b=onTrack(t,s-2.5);
       car.position.set(p.x,p.y+carOrigin,p.z);
@@ -1505,8 +1505,11 @@ const BAYRAIL = (function(){
     }
     group.visible=meshes.torso.count>0;
     for(const m of Object.values(meshes)){
-      m.instanceMatrix.needsUpdate=true;
-      if(m.instanceColor)m.instanceColor.needsUpdate=true;
+      if(m.count>0 || m._hadInstances){
+        m.instanceMatrix.needsUpdate=true;
+        if(m.instanceColor)m.instanceColor.needsUpdate=true;
+      }
+      m._hadInstances=m.count>0;
     }
   }
   function updateCrowd(dt){
@@ -1522,9 +1525,17 @@ const BAYRAIL = (function(){
     const x=rat.x/TILE,z=rat.y/TILE;
     for(const p of people){
       const dx=x-p.x,dz=z-p.z,d2=dx*dx+dz*dz;
-      p.visible=p.car?p.car.visible:(p.y>=-2 || (active?.y??1)<1) && (d2<148*148 || CL3.inView(p.x,p.z,p.y));
-      tickPassenger(p,dt,p.visible);
+      p.visible=p.car?(!p.car.userData?.derailed && p.car.visible):
+        (p.y>=-2 || (active?.y??1)<1) && d2<260*260 && (d2<148*148 || CL3.inView(p.x,p.z,p.y));
       const n=p.actor;
+      if(!p.visible && !n.railFall && n.state==='walk' && !n.meeting && !n.bubble &&
+         !n.alarm && !n.seesRat && !n.evidence && !(n.fear>0) && !n.attention && !n.noticeCd && !n.reactCd){
+        n.railCar=p.st?p.departing:p.car;n.railStation=n.railCar?null:p.st;
+        n.deckY=p.y;n.x=p.x*TILE;n.y=p.z*TILE;n.railCanSee=false;n.seatMix=p.sit;
+        p.detail=false;
+        continue;
+      }
+      tickPassenger(p,dt,p.visible);
       // 同一帧只用一个模型。近景和地面 NPC 使用同一套服装、骨架和动作。
       const h=(active?.y??0)-p.y;
       p.detail=!!(p.visible && !G.inBuilding && d2+h*h<(n.railFall?32*32:p.detail?15*15:12*12));
@@ -1766,7 +1777,15 @@ const BAYRAIL = (function(){
     for(let i=0;active && i<n;i++){
       const s=active,step=dt/n*(onSteps(s.mode)?scale:1);
       const dx=r.vx*step/TILE,dz=r.vy*step/TILE;
-      if(s.mode==='track')place(BAYTRACK.walk(s,dx,dz,dt/n));
+      if(s.mode==='track'){
+        const tp=BAYTRACK.walk(s,dx,dz,dt/n);
+        place(tp);
+        if(BAYTRACK.gapAt(s.track,s.mileage)){
+          active=null;reentry=time+.35;nearPerson=null;stopMoving();
+          if(tp.y>.35&&!G.fall)G.fall={height:tp.y,speed:0};
+          return true;
+        }
+      }
       else if(s.mode==='train')carMove(s,dx,dz,dt/n);
       else if(s.mode==='lobby' || s.mode==='flight')entryMove(s,dx,dz);
       else stationMove(s,dx,dz);
@@ -1780,10 +1799,22 @@ const BAYRAIL = (function(){
       // 保留轿厢内的落脚位置，只有真实的轿底标高在变化。
       place({...city.entryPoint(hub,s.a,s.b),y:cab.y});
       if(ready(cab,cab.goal))reachLevel(s,cab.level);
+    }else if(s.mode==='track'&&BAYTRACK.gapAt(s.track,s.mileage)){
+      const tp=s.track.at(s.mileage,s.offset);
+      const h=tp.y+BAYTRACK.footing(s.offset);
+      rat.x=tp.x*TILE;rat.y=tp.z*TILE;
+      active=null;reentry=time+.35;nearPerson=null;stopMoving();
+      if(h>.35&&!G.fall)G.fall={height:h,speed:0};
     }else if(s.mode==='train'){
       if(s.train.disabled){
         // 脱轨车辆已交由事故模拟接管，不能让角色继续绑定随后会被回收的车厢。
         leaveOnTrack(s);
+        if(active?.mode==='track'&&BAYTRACK.gapAt(active.track,active.mileage)){
+          const tp=active.track.at(active.mileage,active.offset);
+          const h=tp.y+BAYTRACK.footing(active.offset);
+          active=null;reentry=time+.35;nearPerson=null;stopMoving();
+          if(h>.35&&!G.fall)G.fall={height:h,speed:0};
+        }
         if(G.pursuit && rat.inv<=0)ratDies('train');
       }else placeInCar(s);
     }
@@ -2016,6 +2047,14 @@ const BAYRAIL = (function(){
     }
     BAYTRACK.update(time,active,trains,elapsed);
     if(active && elapsed)animateTrip(elapsed);
+    const camPos=typeof R3!=='undefined'&&R3.camera?R3.camera.position:state.player;
+    const under=(active?.y??1)<1;
+    for(const st of stops){
+      const dp=(state.player.x-st.x)**2+(state.player.z-st.z)**2;
+      const dc=(camPos.x-st.x)**2+(camPos.z-st.z)**2;
+      st._near=!!(active && (active.st===st || active.st?.hubId===st.hubId) ||
+        ((dp<175*175 || dc<195*195) && (!st.underground || under)));
+    }
     updateCrowd(elapsed);
     if(elapsed && G.pursuit && !G.over){
       const struck=(active?.mode==='track' || active?.mode==='trackSteps') && (rat.inv<=0 || G3.catchState()) &&

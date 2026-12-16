@@ -4046,7 +4046,7 @@ function buildChunks(){
     it.fragments=[];
     for(const a of it.slices){
       const m=ch.meshes.find(m=>m.name===a.name);
-      if(m)CITYPARTS.bind(it,m.instanced?m.mesh.instanceMatrix:m.mesh.geometry.attributes.position,a.first,a.end);
+      if(m)CITYPARTS.bind(it,m.instanced?m.mesh.instanceMatrix:m.mesh.geometry.attributes.position,a.first,a.end,m.instanced?m.mesh.instanceColor:m.mesh.geometry.attributes.color);
     }
     if(poolMesh && it.pools)for(const p of it.pools)
       CITYPARTS.bind(it,poolMesh.instanceMatrix,p.index*16,(p.index+1)*16);
