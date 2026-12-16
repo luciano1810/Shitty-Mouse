@@ -8,12 +8,13 @@ const PRESETS=[
 	{"aa":3,"shadow":2,"fx":2,"ssao":true,"bloom":true,"ssr":true,"ssil":false},
 	{"aa":3,"shadow":3,"fx":3,"ssao":true,"bloom":true,"ssr":true,"ssil":true}]
 const CHOICES={"mode":["无边框全屏","独占全屏","窗口"],"limit":["30 FPS","45 FPS","60 FPS","90 FPS","120 FPS","不限"],
+	"rtx":["关闭","DLSS","DLSS + 路径追踪"],
 	"aa":["关闭","FXAA","MSAA 4×","FSR 2.2 时域","MetalFX 时域"],"shadow":["低","中","高","极高"],"fx":["低","中","高","极高"],
 	"shadow_range":["近","中","远","极远"],"ssr_quality":["低","中","高","极高"],"ssao_quality":["低","中","高","极高"],"fur":["低","中","高"]}
 const VIDEO_RANGES={"exposure":[.75,1.25,.05],"sharpness":[0.,1.,.02],"color_saturation":[.7,1.3,.05],"contrast":[.8,1.2,.05]}
 # Single controls occupy the full line. Switches share a line in pairs.
 const GRAPHICS_ROWS=[
-	["aa","抗锯齿与超分辨率"],["shadow","阴影质量"],["fx","粒子效果"],
+	["rtx","DLSS 与硬件光追"],["aa","抗锯齿与超分辨率"],["shadow","阴影质量"],["fx","粒子效果"],
 	["ssao","环境光遮蔽","bloom","辉光"],["ssr","屏幕空间反射","ssil","间接光照  /  SSIL"],
 	["shadow_range","阴影距离"],["ssr_quality","屏幕空间反射质量"],["ssao_quality","环境光遮蔽质量"],["fur","毛发细节"],
 	["fog","距离雾","lens","镜头特效"],["outline","轮廓描边"],["sharpness","FSR 2.2 锐度"],["exposure","曝光"],
@@ -33,6 +34,7 @@ var video_grab=0.
 
 func video_preset(level: int) -> Dictionary:
 	var preset = PRESETS[level].duplicate()
+	preset.rtx=0
 	preset.shadow_range=level
 	preset.ssr_quality=level
 	preset.ssao_quality=level
@@ -47,6 +49,8 @@ func video_preset(level: int) -> Dictionary:
 func choice_count(k: String) -> int:
 	if k == "res":
 		return SIZES.size()
+	if k == "rtx":
+		return game.stage.rtx_limit()+1
 	if k == "aa":
 		return 5 if game.stage.metal_temporal else 4 if game.stage.forward_plus else 3
 	return CHOICES[k].size()
@@ -285,20 +289,26 @@ func video_drag(pos: Vector2,begin: bool) -> void:
 
 func graphics_row(row: Array,y: float) -> void:
 	var k=row[0]
-	var plus=game.stage.forward_plus
+	var plus=game.stage.forward_plus and draft.rtx!=2
 	var right=VIDEO_LIST.end.x
 	if k=="outline":
-		switch_row(k,row[1],y,590,VIDEO_LIST.size.x,not plus)
+		switch_row(k,row[1],y,590,VIDEO_LIST.size.x,not game.stage.forward_plus)
 	elif row.size()==4:
 		switch_row(k,row[1],y,590,335,not plus and k in ["ssao","ssr"])
 		switch_row(row[2],row[3],y,967,351,not plus and row[2]=="ssil")
 	elif VIDEO_RANGES.has(k):
-		var disabled=k=="sharpness" and draft.aa!=3
+		var disabled=k=="sharpness" and (draft.aa!=3 or draft.rtx>0)
 		var value="需选 FSR 2.2" if disabled else "%d%%"%roundi(draft[k]*100.)
 		adjust(k,row[1],y,value,VIDEO_RANGES[k],disabled,right)
 	else:
 		var hint=""
-		if k in ["ssr_quality","ssao_quality"] and not plus:
+		if k=="rtx" and game.stage.rtx_limit()==0:
+			hint="DLSS 不可用"
+		elif k=="aa" and draft.rtx>0:
+			hint="由 DLSS 接管"
+		elif k in ["ssr_quality","ssao_quality"] and draft.rtx==2:
+			hint="由路径追踪接管"
+		elif k in ["ssr_quality","ssao_quality"] and not plus:
 			hint="当前渲染器不可用"
 		elif k=="ssr_quality" and not draft.ssr:
 			hint="需开启屏幕空间反射"

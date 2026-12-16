@@ -100,6 +100,14 @@ func _draw() -> void:
 	if data.is_empty() or game.halted:
 		return
 	hit_zones.clear()
+	if game.rt_waiting:
+		draw_rect(Rect2(Vector2.ZERO,size),DEEP)
+		var zoom=minf(size.x/PAGE.x,size.y/PAGE.y)
+		plane((size-PAGE*zoom)*.5,zoom)
+		draw_texture_rect(preload("res://ui/art/boot_bay.png"),Rect2(Vector2.ZERO,PAGE),false)
+		box(Rect2(515,726,570,76),INK,8)
+		center("正在准备光追场景…",Rect2(515,726,570,76),30,GOLD)
+		return
 	if panel=="aftermath" and data.mode=="over":
 		var zoom=minf(size.x/PAGE.x,size.y/PAGE.y)
 		plane((size-PAGE*zoom)*.5,zoom)
@@ -125,6 +133,11 @@ func _draw() -> void:
 			if data.get("result"):
 				report_sheet()
 	pad.overlay()
+	if Time.get_ticks_msec()<game.rt_notice_until:
+		draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+		var banner=Rect2((size.x-490)/2,24,490,50)
+		box(banner,INK)
+		center("光追场景加载超时，已切换至 DLSS",banner,22,GOLD)
 
 func _hit(pixel: Vector2) -> Dictionary:
 	var p=(pixel-ui_origin)/factor

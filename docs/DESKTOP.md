@@ -35,12 +35,43 @@ cmake --build ../tide-build --config Release --target tide
 
 ## 画质
 
-在「游戏设置 → 画质设置 → 图形质量」中有 18 项设置。将鼠标放在右侧列表上滚动，或使用触控板、拖动滚动条、触屏滑动、PgUp / PgDn、Home / End。手柄用方向键或 X / Y。点「应用」保存，Esc 放弃草稿。预设保留曝光、锐度、饱和度和对比度，恢复默认会同时重置这些值。
+在「游戏设置 → 画质设置 → 图形质量」中有 19 项设置。将鼠标放在右侧列表上滚动，或使用触控板、拖动滚动条、触屏滑动、PgUp / PgDn、Home / End。手柄用方向键或 X / Y。点「应用」保存，Esc 放弃草稿。预设保留曝光、锐度、饱和度和对比度，恢复默认会同时重置这些值。
 
 粒子密度同时控制雨雪、尘土和破坏特效。阴影距离也会影响投影物的筛选。切换时域重建和 MSAA 时会先关闭冲突模式。「显示与帧率」提供 6 项设置，启用动态分辨率时会考虑 30 和 45 帧的上限，避免把主动限帧误判为性能不足。
 
 「显示与帧率」中可调渲染比例和动态分辨率。配合时域重建使用时，100% 用于原分辨率抗锯齿，降低实际渲染比例后才进行放大。FSR 锐度仅在 FSR 2.2 下可调。[Godot 4.8 的分辨率缩放模式](https://docs.godotengine.org/en/4.8/classes/class_viewport.html#enum-viewport-scaling3dmode)
 
-游戏使用屏幕空间反射和间接光照。离开画面的物体可能无法参与反射。项目未启用硬件光追或 DLSS。
+普通版使用屏幕空间反射和间接光照。离开画面的物体可能无法参与反射。
 
 动物造型只参考照片的特征，参见 [黑白花枝鼠](https://commons.wikimedia.org/wiki/File:Lyonblackandwhitehoodedrat.jpg)、[卡皮巴拉](https://commons.wikimedia.org/wiki/File:Gfp-capybara.jpg) 和 [金丝熊](https://commons.wikimedia.org/wiki/File:Mesocricetus_auratus_-pet_hamster-8a.jpg)。选角图由游戏模型渲染。
+
+## Windows RTX
+
+Windows x64 预览包使用 [rtx-godot 4.8 stable](https://github.com/bailaiOWO/rtx-godot/releases/tag/rtx-4.8-stable) 社区分支和随附的 Streamline 2.10.0。完整解压，在本地运行 Play.cmd。预览包包含工程源码和编辑器，供本地测试。普通 Windows 和 Linux 包使用标准 Godot，保持原有渲染方式。
+
+在「游戏设置 → 画质设置 → 图形质量 → DLSS 与硬件光追」选择模式并应用。默认关闭，切换画质预设也会关闭。仅支持超分时只显示前两档。显卡支持 Vulkan 光追本身不足以启用路径追踪，还需要 Forward+、引擎路径追踪接口和 Streamline 光线重建支持。
+
+- **DLSS** 接管抗锯齿。在「显示与帧率」将渲染比例调至 67% 可测试超分。实际比例受动态分辨率和窗口缩放影响，最低为 50%。100% 原生输入使用 DLAA。
+- **DLSS + 路径追踪** 同时启用硬件路径追踪和 DLSS 光线重建，暂停 SSAO、SSR 和 SSIL。关闭后恢复原有抗锯齿与屏幕空间设置。
+
+运行 Check-Game.cmd 自动进入机场、开关地图并等待光追着色器编译。日志中的 RTX TLAS instances 应大于零，pending 应为零，最后应显示 Release PASS。首次进入光追场景会显示「正在准备光追场景」，等待模型提交和光线重建稳定后再开始计时。若渲染器持续没有可用场景，等待达到 15 秒后会临时切换至 DLSS，保留原有的磁盘设置。同步编译期间渲染线程可能暂时阻塞。运行 Check-RTX.cmd 单独检查显卡和引擎。脚本用一个立方体依次测试关闭、超分、路径追踪、恢复 MSAA，要求路径追踪时 TLAS 实例数大于零。普通 Godot 下可运行 `godot --script tools/check_rtx.gd` 测试回退。
+
+### 重新打包
+
+下载上述发行页的原始编辑器 ZIP，运行以下命令。构建脚本校验 SHA-256 并使用本机 Godot 4.8 导入资源。
+
+```sh
+python3 tools/build_rtx_preview.py rtx-godot_v4.8-stable_win64.zip
+```
+
+正式 Windows RTX 包需要按分支说明自行编译开启 Streamline 的 x86_64 发布模板。使用同一版本的编辑器、模板及运行库。在 Windows 上执行以下命令，路径按本机实际位置替换。发布前需一并提供所用 SDK 的许可文件。
+
+```powershell
+py -3 tools/build_desktop.py --target windows --godot C:/RTX/editor.exe --template C:/RTX/template_release.exe --streamline C:/RTX/bin/x64
+```
+
+### Windows 启动回归检查
+
+两个 Windows 包共用 `bin/tide.dll`。本次使用 MinGW-w64 GCC 13.2 POSIX 和 godot-cpp 4.5 stable 静态链接 C++ 运行库。更新 DLL 后需重新生成并分别解压测试两个包。普通版在解压目录运行 `ShittyMouse.exe -- --release-check`，RTX 预览版运行 `Check-Game.cmd`。默认日志在 `%APPDATA%\Tide Bay\Shitty Mouse\logs\godot.log`。
+
+若出现 `Cannot find instance binding callbacks` 并提到 World3D 或 FileAccess，请检查是否混用了旧版 DLL。普通版 DLL 在 EXE 旁，RTX 预览版在 `game\bin`。此时即使 engine 目录完整也可能出现加载失败提示。

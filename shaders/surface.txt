@@ -380,7 +380,13 @@ void fragment() {
         // Different headings, scales and drift rates break up interference.
         // Texture gradients are based on the undistorted footprint so that
         // crests stay stable when the camera moves along the sea wall.
+#ifdef RT
+        // The hit shader exposes a ray footprint through fwidth, not quad derivatives.
+        vec2 span = max(fwidth(q), vec2(.0001));
+        vec2 dxw = vec2(span.x,0.), dyw = vec2(0.,span.y);
+#else
         vec2 dxw = dFdx(q), dyw = dFdy(q);
+#endif
         mat2 r1 = mat2(vec2(.861,-.509),vec2(.509,.861)) * .0607;
         mat2 r2 = mat2(vec2(.466,.885),vec2(-.885,.466)) * .1389;
         mat2 r3 = mat2(vec2(.984,-.178),vec2(.178,.984)) * .3796;
@@ -521,6 +527,7 @@ void fragment() {
             radiance+=vec3(1.,.77,.46)*border*(.012+.09*tide_climate.y);
         }
     }
+#ifndef RT
     // Differentiate the height in metres in the view-space tangent plane.
     // Clamp discontinuities at atlas and projection boundaries.
     vec3 dx=dFdx(VERTEX),dy=dFdy(VERTEX);
@@ -530,12 +537,18 @@ void fragment() {
     if(options.x<.5 && family>0 && family!=19){
         NORMAL=normalize(NORMAL-grad/max(1.,length(grad)*2.8));
     }
+#endif
     if(options.x>.5){radiance+=base.rgb;base.rgb=vec3(0.);metal=0.;}
     ALBEDO=max(base.rgb*ao,vec3(0.));
     EMISSION=radiance;
     // Suppress subpixel flashes on curved rails, glints and tiny hardware.
+#ifdef RT
+    vec3 spread=fwidth(NORMAL);
+    float variance=min(.085,.06*dot(spread,spread));
+#else
     vec3 nx=dFdx(NORMAL),ny=dFdy(NORMAL);
     float variance=min(.085,.12*(dot(nx,nx)+dot(ny,ny)));
+#endif
     ROUGHNESS=clamp(sqrt(rough*rough+variance),.055,1.);
     METALLIC=clamp(metal,0.,1.);
     SPECULAR=options.x>.5?0.:gloss;
