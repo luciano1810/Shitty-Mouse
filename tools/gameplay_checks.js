@@ -577,7 +577,30 @@
     check(G.fires.some(f=>Evidence.of(f)===origin),'fire inherits source');
     check(correctLedger(),'fire damage balance');
   }
+  function streetBins(){
+    const old=MAP[0].objs.filter(o=>['trash','dumpster','bin'].includes(o.kind)&&!o.broken);
+    const fixed=CITYPARTS.searchable;
+    const props=CP3._debug.items.filter(o=>o.type==='trash');
+    const indexed=new Map();
+    for(const s of SOURCES){
+      const o=s.owner||s.obj;
+      if(o)indexed.set(o,(indexed.get(o)||0)+1);
+    }
+    check(old.length&&old.every(o=>indexed.get(o)===1),'one source per old town bin',old.length);
+    check(old.filter(o=>o.kind==='trash').every(o=>P3.anim(o)?.kind==='lid'),'street lids');
+    check(props.length&&props.every(o=>o.fragments?.length&&indexed.get(o)===1),'street bin meshes and sources',props.length);
+    check(fixed.length&&fixed.every(o=>o.fragments.length&&indexed.get(o)===1),'park and terminal bin meshes and sources',fixed.length);
+    check(!SOURCES.some(s=>s.key==='outdoorBin'&&!s.obj),'no detached bin target');
+    for(const o of [old.find(o=>o.kind==='trash'),fixed.find(o=>o.family==='park'),props[0]]){
+      const s=SOURCES.find(s=>o&&(s.owner===o||s.obj===o));
+      if(!s){check(false,'missing street bin sample',o?.type);continue;}
+      const b=sourceBox(s);
+      move(s.x/TILE,s.y/TILE);
+      check(b&&interactables().some(t=>t.ref===s),'bin in interaction list',s.key);
+    }
+  }
   function downtown(close){
+    if(!close)streetBins();
     const b=TideBoard.site();
     clean();move(close?b.x-3.5:b.watchX,close?b.z+12:b.watchZ);
     C3.yaw=Math.atan2(rat.x/TILE-b.x,rat.y/TILE-b.z);C3.pitch=.2;C3.snap();

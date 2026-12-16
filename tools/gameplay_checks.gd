@@ -49,8 +49,8 @@ func read_state(raw):
 		expect(false,fault)
 	if info.has("env") and capture:
 		stage.present(info.env,int(info.quality),info.scale,frame_time)
-	elif info.has("env") and info.env.get("screen"):
-		stage.present_news(info.env.screen)
+	elif info.has("env"):
+		stage.present_news(info.env.get("screen"))
 	if info.has("physics"):
 		world.sync(info.physics,info.quality,frame_time)
 	else:

@@ -5,6 +5,7 @@ const CITYPARTS=(()=>{
   const bins=new Map(),catalog=new Map();
   const cell=(x,z)=>x+2048*z;
   let current=null,serial=0;
+  const searchable=[];
   const pending=new Set(),restore=[],repairs=new WeakMap();
   function asset(type,family='street'){
     return {type,family,fragments:[],broken:false};
@@ -75,6 +76,7 @@ const CITYPARTS=(()=>{
     if(!b || o.indexed || !Number.isFinite(b.x0+b.y0+b.z0+b.x1+b.y1+b.z1))return;
     if(b.y1-b.y0<.09 && b.y1<.18)return; // 地面拼缝和贴花
     o.indexed=true;
+    if(o.sourceKind && o.fragments.length)searchable.push(o);
     const name=o.family+'/'+o.type;
     catalog.set(name,(catalog.get(name)||0)+1);
     for(let j=Math.floor(b.z0/6);j<=Math.floor(b.z1/6);j++)
@@ -147,6 +149,6 @@ const CITYPARTS=(()=>{
     for(let i=restore.length-1;i>=0;i--)restore[i]();
     restore.length=0;
   }
-  return {asset,frame,group,wrap,bounds,mark,finish,bind,commit,query,cut,remove,repair,reset,
+  return {asset,frame,group,wrap,searchable,bounds,mark,finish,bind,commit,query,cut,remove,repair,reset,
     current:()=>current,counts:()=>Object.fromEntries(catalog)};
 })();

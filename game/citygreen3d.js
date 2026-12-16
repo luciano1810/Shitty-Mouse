@@ -1308,8 +1308,16 @@
     if (apronCircle(WX(u, v), WZ(u, v), 0.5)) return;
     if (!fits(u,v,.66,.66,1.04)||!roomFor(WX(u,v),WZ(u,v),.35,'bin'))return;
     const c = C(opt.col || PAL.metalB);
-    cylL(u, v, 0.27, 0, 0.8, c, null, 6);
-    cylL(u, v, 0.29, 0.8, 0.07, shade(c, 0.8), null, 6);
+    const owner=CITYPARTS.current();
+    if(owner?.type==='bin')owner.sourceKind='trash';
+    const rim=shade(c,.58);
+    cylL(u,v,.29,0,.07,rim,null,12);
+    cylL(u,v,.27,.07,.62,c,null,12);
+    cylL(u,v,.28,.69,.14,shade(c,.22),null,12);
+    for(const side of [-1,1])bxC(u+side*.25,v,.05,.12,.69,.14,c);
+    cylL(u,v,.31,.83,.07,rim,null,12);
+    bxC(u,v,.17,.06,.90,.045,c);
+    for(const side of [-1,1])bxC(u,v+side*.27,.15,.018,.42,.12,C(PAL.white));
   }
   function barrelAt(u, v, opt) {
     opt = opt || {};

@@ -2191,8 +2191,14 @@ function genBusTerminal(s) {
     var su = 1.0 + (i + 0.5) * (L - 1.8) / nSh;
     shelter(s, su, sv, sw, sd, tileAds[i % tileAds.length], r);
     /* 候车棚前的小垃圾桶 / 立柱 */
-    s.box(su + sw / 2 + 0.38, sv + sd / 2 - 0.2, 0.42, 0.42, 0.24, 0.78, C.steel, { family: 'metal' });
-    s.box(su + sw / 2 + 0.38, sv + sd / 2 - 0.2, 0.46, 0.46, 1.02, 0.1, C.green);
+    CITYPARTS.group('trash',owner=>{
+      owner.sourceKind='trash';
+      const u=su+sw/2+.38,v=sv+sd/2-.2;
+      s.box(u,v,.45,.45,.24,.06,C.dark);
+      s.box(u,v,.42,.42,.30,.72,C.steel,{family:'metal'});
+      s.box(u,v+.21,.31,.02,.81,.14,C.dark);
+      s.box(u,v,.46,.46,1.02,.10,C.green);
+    },'works');
   }
   /* 发车显示屏（emissive） */
   var du = L / 2, dv = pBack - 0.55;
@@ -2238,6 +2244,7 @@ function genBusTerminal(s) {
    5. 垃圾中转站 wastetransfer
    ========================================================= */
 function dumpsterBin(s, u, v, dir, color, open, r) {
+  CITYPARTS.current().sourceKind='dumpsterBin';
   var len = 1.7, wid = 1.05, h = 1.12;
   var du = dir === 'u' ? len : wid, dv = dir === 'u' ? wid : len;
   var y = 0.2;

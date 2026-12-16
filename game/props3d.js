@@ -697,6 +697,11 @@ const P3 = (function(){
     K.cyl(0.26, 0.68, C.metal, 0, 0.34, 0, { seg: 10 });
     K.cyl(0.28, 0.05, C.metalL, 0, 0.70, 0, { seg: 10 });
     K.cyl(0.27, 0.05, C.metalD, 0, 0.05, 0, { seg: 10 });
+    for(const side of [-1,1]){
+      K.box(.13,.12,.018,C.cream,0,.41,side*.255);
+      K.box(.09,.025,.02,C.green,0,.41,side*.257);
+      K.box(.05,.10,.14,C.metalD,side*.265,.56,0);
+    }
     /* 盖缝：桶口下沿一圈暗缝，让人一眼看出“上面那块是能掀的盖子” */
     K.cyl(0.284, 0.016, C.seam, 0, 0.668, 0, { seg: 10 });
     /* 桶口露出来的垃圾袋：盖子掀开后能看见 */
@@ -769,7 +774,7 @@ const P3 = (function(){
       b.add(GEO.box, C.metalD, 'metal', 0, 0.10, r + r * 0.55, 0, 0, 0, 0.10, 0.05, 0.10);
       /* 手抠位的一道暗暖线：把“这是个能掀的盖子”读出来 */
       b.add(GEO.box, C.hintWarm, 'emit', 0, 0.104, r * 2.05 + 0.004, 0, 0, 0, 0.086, 0.012, 0.006);
-    }, (Number(o.x) || 0) + w / 2, def.y, (Number(o.y) || 0) + h / 2 - r, 1);
+    }, (Number(o.x) || 0) + w / 2, def.y, (Number(o.y) || 0) + h / 2 - r, -1);
     group.add(g);
     LIDS.set(o, g);
     lidAnim(o, g, def.angle);

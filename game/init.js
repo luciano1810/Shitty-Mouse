@@ -244,7 +244,13 @@ function buildSources(){
      这样每一家都有吃的，而不是只有起点那一栋。 */
   const walkObjs = (objs, floor) => {
     for (const o of objs){
-      if (!o || !o.src || o.broken) continue;
+      if (!o || o.broken) continue;
+      // 街道和住宅模板分别生成桶，按最终落地的物件登记，保留已有库存配置。
+      if (!o.src && ['trash','bin','dumpster'].includes(o.kind)){
+        o.src = o.kind === 'bin' ? 'bin' : 'outdoorBin';
+        o.stock ??= o.kind === 'dumpster' ? 8 : 3;
+      }
+      if (!o.src) continue;
       const cx = o.x + Math.floor(o.w/2);
       const cy = o.y + Math.floor(o.h/2);
       const stock=o.loot||PANTRY[o.kind]||DEFAULT_LOOT;
@@ -270,9 +276,7 @@ function buildSources(){
   /* ---- 2) 一定有的几个"公共"来源（街上） ---- */
   const extras = [
     { key:'sewer', label:'排水口', floor:0, tx:4,  ty:25, stock:8,
-      per:['glow','glow','milk','glow','cheese'], searchTime:0.46, noise:2, open:1 },
-    { key:'outdoorBin', label:'街边垃圾箱', floor:0, tx:30, ty:25, stock:8,
-      per:['cheese','milk','chili','fish','glow','rice','coffee','milk'], searchTime:0.54, noise:14 }
+      per:['glow','glow','milk','glow','cheese'], searchTime:0.46, noise:2, open:1 }
   ];
   for (const d of extras){
     SOURCES.push({ ...d,
@@ -283,6 +287,8 @@ function buildSources(){
 
 const DEFAULT_LOOT = ['cheese','cheese','milk','chili','glow','cheese','milk'];
 const PANTRY={
+  trash:['cheese','milk','chili'],
+  dumpster:['cheese','milk','chili','fish','glow','rice','coffee','milk'],
   fridge:['milk','fish','soda','chili','ice','durian'],
   freezer:['ice','milk','glow','soda','fish','chili'],
   coffee:['banana','coffee','durian','rainbow','glow','rice'],
@@ -293,6 +299,7 @@ const PANTRY={
 
 /* 容器类型 → 显示名 */
 const SOURCE_LABEL = {
+  trash:'垃圾桶', dumpster:'街边垃圾箱',
   fridge: '冰箱', cabinet: '橱柜', bin: '垃圾桶', desk: '抽屉',
   shelf: '货架', freezer: '冰柜', counter2: '柜台', island: '料理台',
   coffee: '果盘', garden: '花池', atticShelf: '旧书架', atticChest: '旧衣柜',

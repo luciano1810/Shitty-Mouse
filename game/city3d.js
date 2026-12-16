@@ -80,6 +80,7 @@ const CITYGAME = (function(){
     drawerUnit: { label:'抽屉柜',loot:['cheese','milk'],stock:2,noise:5 },
     vendingMachine: { label: '自动售货机', loot: ['coffee','milk','rice','cheese'], stock: 4, noise: 8 },
     foodStall:      { label: '小吃摊',     loot: ['fish','rice','chili','cheese','milk'], stock: 5, noise: 10 },
+    dumpsterBin:    { label: '大型垃圾箱', loot: ['cheese','milk','chili','fish'], stock: 6, noise: 16 },
     trash:          { label: '垃圾桶',     loot: ['cheese','milk','chili'], stock: 3, noise: 13 },
     newspaperBox:   { label: '报箱',       loot: ['cheese','glow'], stock: 2, noise: 8 },
     crate:          { label: '货箱',       loot: ['cheese','milk','glow'], stock: 4, noise: 12 },
@@ -582,6 +583,12 @@ const CITYGAME = (function(){
     // 对有明确动作的物件全部登记，货场里的成堆货箱每堆保留一个翻找点。
     const anchors=CP3.interactables();
     const positions=anchors.filter(a=>STREET_SRC_KINDS[a.type]);
+    // 公园和车站的桶按材质合批，直接用成品模型的边界选取和寻路。
+    for(const owner of CITYPARTS.searchable){
+      const b=owner.box,x=(b.x0+b.x1)/2,z=(b.z0+b.z1)/2;
+      positions.push({owner,id:owner.type+'-'+x+','+z,type:owner.sourceKind,
+        x,z,cx:x,cz:z,width:b.x1-b.x0,depth:b.z1-b.z0});
+    }
     const cargo=new Set();
     for(const it of CP3._debug.items){
       if(!['crate','barrel','container'].includes(it.type))continue;
@@ -1300,8 +1307,8 @@ const CITYGAME = (function(){
     if (typeof CR3 !== 'undefined' && CR3.setBridgeDistance){
       try { CR3.setBridgeDistance(172); } catch (e){}
     }
-    buildStreetSources();
     CITYPARTS.commit();
+    buildStreetSources();
     WRECK3.build(scene);
     TIDE_WRECKAGE.prepare(scene);
     CITYBREACH.build(scene);

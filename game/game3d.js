@@ -117,6 +117,8 @@ const G3 = (function(){
      家具门轴是按 MAP[floor].objs 的条目登记的，必须回到物件本身。 */
   function sourceObj(src){
     if (!src) return null;
+    if (src.obj) return src.obj;
+    if (src.city) return null;
     let list = [];
     try { list = (MAP[src.floor] && MAP[src.floor].objs) || []; } catch (e){ return null; }
     const cx = num(src.x, 0), cy = num(src.y, 0);
