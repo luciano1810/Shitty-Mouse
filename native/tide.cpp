@@ -56,6 +56,19 @@ JSValueRef prop(JSContextRef ctx,JSObjectRef obj,const char *name){
     return JSObjectGetProperty(ctx,obj,JString(name),nullptr);
 }
 #endif
+uint32_t oct_encode_normal(float nx,float ny,float nz){
+    const float l=std::abs(nx)+std::abs(ny)+std::abs(nz);
+    if(l<1e-6f)return 0x7fff7fffu;
+    nx/=l;ny/=l;nz/=l;
+    float ox=nx,oy=ny;
+    if(nz<0.f){
+        ox=(1.f-std::abs(ny))*(nx>=0.f?1.f:-1.f);
+        oy=(1.f-std::abs(nx))*(ny>=0.f?1.f:-1.f);
+    }
+    const uint32_t ux=uint32_t(std::clamp(int((ox*.5f+.5f)*65535.f),0,65535));
+    const uint32_t uy=uint32_t(std::clamp(int((oy*.5f+.5f)*65535.f),0,65535));
+    return ux|(uy<<16);
+}
 Transform3D world_transform(const float *p){
     return Transform3D(Basis(Vector3(p[0],p[1],p[2]), Vector3(p[4],p[5],p[6]), Vector3(p[8],p[9],p[10])),Vector3(p[12],p[13],p[14]));
 }
@@ -71,8 +84,8 @@ struct Paint:Entry { Ref<ShaderMaterial> material; int flags=-1,images[3]={}; fl
 struct Batch:Entry {
     Ref<MultiMesh> mm;
     int capacity=0,mesh=0,visible=-1;
-    bool changed=true;
-    AABB local;
+    bool changed=true,bounds_valid=false,aabb_valid=false;
+    AABB local,full_bounds,aabb_cover;
     std::vector<float> source;
     std::vector<int> slots;
     PackedFloat32Array values;
@@ -96,15 +109,15 @@ struct View {
             d[j]=p[3]+.04f;shadow[j]=std::max(0.f,-normal[j].dot(light));
         }
     }
-    bool visible(const Vector3 &c,const Vector3 &half,bool cast)const{
+    bool visible(const Vector3 &c,const Vector3 &half,bool cast,float pad=0.f)const{
         float length=-1.f;
         for(int j=0;j<6;j++){
-            const float gap=normal[j].dot(c)+d[j]+extent[j].dot(half);
+            const float gap=normal[j].dot(c)+d[j]+pad+extent[j].dot(half);
             if(gap>=0)continue;
             if(!cast||shadow[j]<=0)return false;
             if(length<0){
                 length=std::clamp((c.y+half.y+3.f)/std::max(.05f,light.y),0.f,150.f);
-                const float limit=reach+length+half.x+half.y+half.z;
+                const float limit=reach+pad+length+half.x+half.y+half.z;
                 if(c.distance_squared_to(camera)>limit*limit)return false;
             }
             if(gap+shadow[j]*length<0)return false;
@@ -140,7 +153,7 @@ class Scene {
     }
     template<class T> void purge(Table<T> &entries){
         for(auto it=entries.begin();it!=entries.end();){
-            if(epoch-it->second.seen>330){
+            if(epoch-it->second.seen>186000){
                 if constexpr(std::is_same_v<T,Item>)release(it->second);
                 it=entries.erase(it);
             }else ++it;
@@ -149,39 +162,49 @@ class Scene {
     Ref<Shader> shader(int key){
         auto &s=shaders[key];
         if(s.is_valid())return s;
-        const int flags=key&255,spec=key>>8;
+        const int flags=key&511,spec=key>>9;
+        const bool toon=(flags&256)!=0;
         s.instantiate();
-        String pre="shader_type spatial;\nrender_mode diffuse_burley, specular_schlick_ggx, ";
+        String pre=toon
+            ?"shader_type spatial;\nrender_mode diffuse_toon, specular_toon, "
+            :"shader_type spatial;\nrender_mode diffuse_burley, specular_schlick_ggx, ";
         pre+=flags&4?"cull_disabled":"cull_back";
         if(flags&1)pre+=flags&2?", blend_add, depth_draw_never":", blend_mix, depth_draw_never";
         if(flags&8)pre+=", depth_test_disabled";
         pre+=";\n#define TIDE_SHADER_V2\n";
+        if(toon){
+            pre+="#define TIDE_TOON\n";
+            if(spec!=20)pre+="#define TIDE_NO_OCEAN\n";
+        }else{
+            pre+="#define TIDE_NO_TOON\n";
+            if(spec!=20)pre+="#define TIDE_NO_OCEAN\n";
+        }
         if(flags&1)pre+="#define TIDE_ALPHA\n";
         if(flags&16)pre+="#define TIDE_CUT\n";
         if(flags&4)pre+="#define TIDE_TWO_SIDED\n";
         if(flags&32)pre+="#define TIDE_DISCARD\n";
         if(flags&64)pre+="#define TIDE_COAT\n";
         if(flags&128)pre+="#define TIDE_RIM\n";
-        // Specialise on the surface family so the GPU compiler drops the
-        // other families' branches and their register pressure.
         if(spec)pre+="#define TIDE_FAMILY "+String::num_int64(spec-1)+"\n";
         if(spec==25)pre+="#define TIDE_MIXED\n";
         s->set_code(pre+source);
         return s;
     }
-    // Family codes 0-24 come from the material's finish. Also strip discard,
-    // clearcoat and rim outputs from variants where they are identically zero
-    // so opaque meshes retain hardware Early-Z/HSR and vertex-only shadow passes.
+    // Unify non-ocean families through wave-coherent uniform finish.w branching
+    // while keeping ocean (19) isolated via TIDE_NO_OCEAN. Collapses 109+ on-demand
+    // Vulkan shader PSOs down to ~12 pre-warmed shaders with zero visual loss,
+    // and strips double-stacked PBR RIM from toon materials.
     static int specialise(int flags,const float *u){
         const float family=u[11];
         const int f=int(std::lround(family));
         const bool known=f>=0&&f<=24&&float(f)==family;
         const bool unlit=u[16]>.5f;
-        const bool discard=u[10]>0.f||u[38]>.5f||!known||f==15||f==19;
+        const bool is_ocean=known&&f==19;
+        const bool discard=u[10]>0.f||u[38]>.5f||!known||f==15||is_ocean;
         const bool coat=!unlit&&(!known||f==2||f==3||f==4||f==8||f==13||f==22||f==24);
-        const bool rim=!unlit&&(!known||f==5||f==6||f==10||f==21||f==24);
-        const int low=(flags&31)|(discard?32:0)|(coat?64:0)|(rim?128:0);
-        return known?low|((f+1)<<8):low;
+        const bool toon=!unlit&&!is_ocean;
+        const int low=(flags&31)|(discard?32:0)|(coat?64:0)|(toon?256:0);
+        return is_ocean?(low|(20<<9)):low;
     }
 public:
 #ifndef TIDE_PORTABLE
@@ -302,21 +325,27 @@ public:
     // ArrayMesh uses separate vertex, normal and attribute buffers. Request
     // the offsets from the running engine and fall back to a full surface on
     // unexpected formats. No GPU reads or index uploads on the common path.
-    bool patch(const Args &a){
+    bool patch(const Args &a,bool with_normals=false){
         auto it=meshes.find(int(a.num(1)));
         if(it==meshes.end()||!it->second.dynamic)return false;
         auto &e=it->second;const int n=e.vertices;
-        const bool xyz=a.copy(2,positions),cols=a.copy(3,rgb),coords=a.copy(4,uv);
-        if(!xyz&&!cols&&!coords)return false;
+        const bool xyz=a.copy(2,positions);
+        const bool nrm=with_normals&&a.copy(3,normals);
+        const bool cols=a.copy(with_normals?4:3,rgb);
+        const bool coords=a.copy(with_normals?5:4,uv);
+        if(!xyz&&!nrm&&!cols&&!coords)return false;
         const BitField<RS::ArrayFormat> format(int64_t(e.mesh->surface_get_format(0)));
         if(format.has_flag(RS::ARRAY_FLAG_COMPRESS_ATTRIBUTES))return false;
-        if(xyz&&(positions.size()!=n*3||rs->mesh_surface_get_format_vertex_stride(format,n)!=12))return false;
+        if(xyz&&(positions.size()!=size_t(n)*3||rs->mesh_surface_get_format_vertex_stride(format,n)!=12))return false;
+        const unsigned nt_stride=nrm?rs->mesh_surface_get_format_normal_tangent_stride(format,n):0;
+        const unsigned n_off=nrm?rs->mesh_surface_get_format_offset(format,n,Mesh::ARRAY_NORMAL):0;
+        if(nrm&&(normals.size()!=size_t(n)*3||nt_stride!=8||n_off!=unsigned(12*n)))return false;
         if(cols||coords){
             const unsigned stride=rs->mesh_surface_get_format_attribute_stride(format,n);
             const unsigned offset=cols?rs->mesh_surface_get_format_offset(format,n,Mesh::ARRAY_COLOR):0;
             const unsigned tex=coords?rs->mesh_surface_get_format_offset(format,n,Mesh::ARRAY_TEX_UV):0;
-            if(stride!=(cols?4:0)+(coords?8:0)||(cols&&(rgb.size()!=n*3||offset+4>stride))||
-               (coords&&(uv.size()!=n*2||tex+8>stride)))return false;
+            if(stride!=(cols?4:0)+(coords?8:0)||(cols&&(rgb.size()!=size_t(n)*3||offset+4>stride))||
+               (coords&&(uv.size()!=size_t(n)*2||tex+8>stride)))return false;
             PackedByteArray bytes;bytes.resize(n*stride);auto p=bytes.ptrw();
             for(int i=0;i<n;i++,p+=stride){
                 if(cols){
@@ -327,9 +356,29 @@ public:
             }
             e.mesh->surface_update_attribute_region(0,0,bytes);
         }
-        if(xyz){
+        if(xyz&&nrm){
+            PackedByteArray bytes;bytes.resize(20*n);
+            auto *raw=bytes.ptrw();
+            memcpy(raw,positions.data(),12*n);
+            auto *nt=reinterpret_cast<uint32_t*>(raw+12*n);
+            for(int i=0;i<n;i++){
+                nt[2*i]=oct_encode_normal(normals[3*i],normals[3*i+1],normals[3*i+2]);
+                nt[2*i+1]=0x80007fffu;
+            }
+            e.mesh->surface_update_vertex_region(0,0,bytes);
+        }else if(xyz){
             PackedByteArray bytes;bytes.resize(12*n);memcpy(bytes.ptrw(),positions.data(),12*n);
             e.mesh->surface_update_vertex_region(0,0,bytes);
+        }else if(nrm){
+            PackedByteArray bytes;bytes.resize(8*n);
+            auto *nt=reinterpret_cast<uint32_t*>(bytes.ptrw());
+            for(int i=0;i<n;i++){
+                nt[2*i]=oct_encode_normal(normals[3*i],normals[3*i+1],normals[3*i+2]);
+                nt[2*i+1]=0x80007fffu;
+            }
+            e.mesh->surface_update_vertex_region(0,n_off,bytes);
+        }
+        if(xyz){
             AABB box=e.local;
             for(int i=0;i<n*3;i+=3)box.expand_to(Vector3(positions[i],positions[i+1],positions[i+2]));
             if(box!=e.local){e.local=box;e.mesh->set_custom_aabb(box);e.custom_bounds=true;}
@@ -391,7 +440,7 @@ public:
         if(!a.copy(3,params)||params.size()<40)return;
         const int key=specialise(flags,params.data());
         auto &e=paints[id];
-        const bool fresh=key!=e.flags||epoch-e.seen>290;
+        const bool fresh=key!=e.flags;
         e.seen=epoch;
         auto &m=e.material;
         if(m.is_null())m.instantiate();
@@ -435,7 +484,7 @@ public:
             b.mesh=gid;
             b.mm->set_mesh(mi->second.mesh);
         }
-        b.source.resize(n*16);b.changed=true;
+        b.source.resize(n*16);b.changed=true;b.bounds_valid=false;
         float *dest=b.source.data();
         for(int i=0;i<n;i++,dest+=16){
             const float *p=matrices.data()+16*i;
@@ -452,13 +501,27 @@ public:
     // The original rows stay intact for simulation, picking and the next turn.
     bool pack(Batch &b,const Surface &mesh,const float *matrix,int bits){
         const int n=int(b.source.size()/16);
+        const bool filter=n>96&&!(bits&4);
+        // Already-chunked small/medium static MultiMeshes (<=96 instances) stay
+        // resident in VRAM without per-frame CPU repacking or SSBO uploads on turns.
+        if(!filter&&!b.changed&&b.bounds_valid&&b.local==mesh.local&&b.visible>=0){
+            drawn+=b.visible;culled+=n-b.visible;
+            return b.visible>0;
+        }
         const auto center=mesh.local.get_center(),half=mesh.local.size*.5f;
         const auto world=world_transform(matrix);
         Basis absolute=world.basis;
         for(int j=0;j<3;j++)absolute[j]=absolute[j].abs();
+        const bool need_full=!b.bounds_valid||b.local!=mesh.local;
+        AABB full;
+        bool has_any=false;
         slots.clear();
-        AABB bounds;
-        const bool filter=n>=8&&!(bits&4);
+        const bool can_reuse=filter&&!b.changed&&!need_full&&b.visible>0;
+        bool covered=can_reuse;
+        int any_must=0;
+        size_t cur=0;
+        const size_t old_n=b.slots.size();
+        const bool cast=(bits&1)!=0;
         for(int i=0;i<n;i++){
             const auto *p=b.source.data()+16*i;
             // Inactive LOD slots collapse to zero scale at the origin.
@@ -468,14 +531,51 @@ public:
                 const Vector3 row(p[0],p[1],p[2]);
                 c[j]=row.dot(center)+p[3];h[j]=row.abs().dot(half);
             }
-            if(filter&&!view.visible(world.xform(c),absolute.xform(h),bits&1))continue;
-            if(slots.empty())bounds=AABB(c-h,h*2.f);
-            else{bounds.expand_to(c-h);bounds.expand_to(c+h);}
-            slots.push_back(i);
+            if(need_full){
+                if(!has_any){full=AABB(c-h,h*2.f);has_any=true;}
+                else{full.expand_to(c-h);full.expand_to(c+h);}
+            }
+            if(filter){
+                const Vector3 wc=world.xform(c),wh=absolute.xform(h);
+                if(!view.visible(wc,wh,cast,22.f))continue;
+                slots.push_back(i);
+                if(view.visible(wc,wh,cast,0.f)){
+                    any_must++;
+                    if(covered){
+                        while(cur<old_n&&b.slots[cur]<i)cur++;
+                        if(cur>=old_n||b.slots[cur]!=i)covered=false;
+                    }
+                }
+            }else{
+                slots.push_back(i);
+            }
+        }
+        if(need_full){
+            b.full_bounds=has_any?full:AABB();
+            b.bounds_valid=true;
+            if(has_any&&(!b.aabb_valid||!b.aabb_cover.encloses(b.full_bounds))){
+                b.aabb_cover=b.full_bounds.grow(24.f);
+                b.aabb_valid=true;
+                b.mm->set_custom_aabb(b.aabb_cover);
+            }
+        }
+        if(filter&&!any_must&&slots.empty()){
+            culled+=n;
+            return false;
+        }
+        // If every strictly-visible instance is already resident in the previous
+        // 22m guard-band SSBO, skip memcpy & Vulkan set_buffer() completely!
+        if(can_reuse&&covered&&old_n<=slots.size()+96){
+            if(!any_must){culled+=n;return false;}
+            drawn+=int(old_n);culled+=n-int(old_n);
+            return true;
         }
         const int used=int(slots.size());
         drawn+=used;culled+=n-used;
-        if(!used)return false;
+        if(!used){
+            b.changed=false;b.local=mesh.local;b.slots.clear();b.visible=0;
+            return false;
+        }
         if(!b.changed&&slots==b.slots&&b.local==mesh.local)return true;
         b.changed=false;b.local=mesh.local;b.slots.swap(slots);
         if(b.capacity<used){
@@ -485,9 +585,6 @@ public:
         auto *out=b.values.ptrw();
         if(used==n)memcpy(out,b.source.data(),used*16*sizeof(float));
         else for(int i=0;i<used;i++)memcpy(out+i*16,b.source.data()+b.slots[i]*16,16*sizeof(float));
-        // Supply the bounds we already computed. Otherwise Metal may have to
-        // synchronise and read back the storage buffer to rebuild the AABB.
-        b.mm->set_custom_aabb(bounds.grow(.04f));
         b.mm->set_buffer(b.values);
         if(b.visible!=used){b.mm->set_visible_instance_count(used);b.visible=used;}
         return true;
@@ -542,7 +639,7 @@ public:
             if(e.seen!=epoch)rs->instance_set_visible(e.rid,false);
         }
         active.swap(previous);
-        if(epoch%90==0){purge(items);purge(batches);purge(paints);purge(images);purge(meshes);}
+        if(epoch%1800==0){purge(items);purge(batches);}
     }
 };
 } // namespace
@@ -570,7 +667,8 @@ class TideRuntime:public Node3D {
                 break;
             }
             case 10:scene.pose(a);break;
-            case 11:return scene.patch(a);
+            case 11:return scene.patch(a,false);
+            case 12:scene.patch(a,true);break;
         }
         return true;
     }

@@ -781,7 +781,9 @@
     ['cape-07','芦苇街','street',[[287,438],[290,476],[289,502]]],
     ['cape-08','湿地路','street',[[306,471],[308,486],[322,491],[324,502]]],
     ['cape-09','花园路','street',[[410,407],[411,428],[403,454],[410.5,473],[411,487]]],
-    ['cape-10','望潮路','street',[[378,453],[405,455],[431,462],[472,464],[497,468],[505,469]]],
+    // 望潮路在双岛大桥南侧穿过已升高的接线，避开东岬路的低路堤。
+    ['cape-10','望潮路','street',[[378,453],[405,455],[431,462],[472,464],
+      ...(region?[[477,464.5],[493.5,456]]:[[497,468],[505,469]])]],
     ['cape-11','东湾街','street',[[450,409],[452,440]]],
     ['cape-12','站前路','street',[[383,482],[378,452],[370,430],[365,401]]],
     ['cape-east','东岬路','street',[[452,440],[462,453],[475,470],[481,477]],{width:4.25}],
@@ -795,6 +797,9 @@
     ['cape-l8','风车巷','local',[[431,462],[431,477],[435,486]]]
   ]);
 
+  // 西环旧线腾出的街坊从青石路接入，巷口在匝道下方通往港城大道。
+  if(region)street('loc-banyan','榕荫巷','local',
+    [[216.5,384.5],[251.5,384.5],[251.5,south(176.5)]],{world:true,width:3.1});
   /* 跨海下层接地面街道，主线和铁路独立分层。
      桥头留出平坡，角色与车辆共用同一纵断面。 */
   var ordinaryCount=roads.length;
@@ -946,6 +951,33 @@
     });
     return pts;
   }
+  // 按实际里程对弯道做对称加权，避免不同采样密度在拼接处产生折角。
+  // 两端镜像延伸，固定坡脚和并道点，坡高和桥墩随后按新里程计算。
+  function roundBends(pts,radius){
+    if(!region)return pts;
+    const last=pts.length-1,s=[0];
+    for(let i=1;i<=last;i++)s.push(s[i-1]+Math.hypot(pts[i].x-pts[i-1].x,pts[i].z-pts[i-1].z));
+    return pts.map((p,i)=>{
+      if(!i||i===last)return p;
+      let x=0,z=0,sum=0;
+      for(const sign of [-1,1]){
+        for(let j=i;j>=-last&&j<=2*last;j+=sign){
+          const k=j<0?-j:j>last?2*last-j:j;
+          const edge=j<0?0:j>last?last:null;
+          const d=edge===null?s[k]:2*s[edge]-s[k];
+          const t=(d-s[i])/radius;
+          if(Math.abs(t)>=1)break;
+          const span=k===0?2*s[1]:k===last?2*(s[last]-s[last-1]):s[k+1]-s[k-1];
+          const w=(1-t*t)**3*span*(j===i ? .5 : 1);
+          const q=pts[k];
+          x+=w*(edge===null?q.x:2*pts[edge].x-q.x);
+          z+=w*(edge===null?q.z:2*pts[edge].z-q.z);
+          sum+=w;
+        }
+      }
+      return {x:x/sum,z:z/sum};
+    });
+  }
   function easeGrade(t,blend) {
     /* 竖曲线首尾默认各占 18%，中间匀坡。 */
     t=clamp(t,0,1);
@@ -977,25 +1009,26 @@
     return h;
   }
   var lower=4.65, upper=8.95, grade=0.052;
-  /* 西入口顺着老城以南的街坊起伏。东端与白帆大桥高速层相切。 */
+  /* 西入口转弯后沿港城大道直穿西环、东埠两座立交，东端与白帆大桥相切。 */
   var crossDeck=elevated('hw-cross','港城高架',projected([13.5,141],[
-    [13.5,158,36,164,59,170],
-    [82,176,114,186.5,150,186.5],
-    [196,186.5,238,176.5,303,176.5],
+    [13.5,165.85,54,176.5,102,176.5],
+    [169,176.5,236,176.5,303,176.5],
     [345,176.5,399,176.5,445,176.5],
     [454,176.5,459,175.44921875,468,174.5]
   ]),lower,lower);
   crossDeck.points.forEach(function(p){p.y=grade+(lower-grade)*easeGrade(p.s/86);});
   /* 北侧引入后沿东岸转弯，绕过镜湖。与南港段同向同高衔接。 */
-  var eastLine=projected([233,9],[
-    [289,9,393.5,54,393.5,109],
+  var eastLine=roundBends(projected([233,9],[
+    [289,9,393.5,51.5,393.5,109],
     [393.5,151,393.5,192,393.5,229],
     [393.5,263,367,282.5,333,282.5]
-  ]);
+  ]),24);
   var eastDeck=elevated('hw-east','东岸高架',eastLine,upper,upper);
   var arcStart=eastLine.find(function(p){return p.z>=south(229);}).s;
+  // 金穗街两侧先在低层平坡分合流，再抬升至东埠立交上层。
+  var climbStart=region?200:111;
   eastLine.forEach(function(p){
-    p.y=lower+(upper-lower)*(easeGrade((p.s-111)/73)-easeGrade((p.s-arcStart)/(eastDeck.length-arcStart)));
+    p.y=lower+(upper-lower)*(easeGrade((p.s-climbStart)/73)-easeGrade((p.s-arcStart)/(eastDeck.length-arcStart)));
   });
   var southDeck=elevated('hw-south','南港高架',projected([333,282.5],[
     [255,282.5,176,282.5,111,282.5]
@@ -1003,7 +1036,7 @@
   var westPort=elevated('ramp-port','西港接线',projected([111,282.5],[
     [74,282.5,42,284,42,307],
     [42,322,55,330,76,330]
-  ]),lower,grade,{links:['hw-south','st-i4'],width:8.6,twoWay:true});
+  ]),lower,grade,{links:['hw-south','st-i4'],width:8.6,twoWay:true,lead:region?25:0,tail:region?8:0});
 
   /* 两个进城口沿各自街道的切线落地。路肩先渐缩，再接续地面四车道，
      预留一段等高铺装，路网、挡土墙、交通与总图共用相同的接坡位置。 */
@@ -1028,28 +1061,29 @@
   }
   (function eastJunction(){
     var X=east(393.5),Z=south(176.5), ids=[];
-    function turn(id,name,sx,sz,distX,distZ,cx,cz,reverse){
-      var pts=alignment([X+sx*distX,Z+sz*3.15],[
-        [X+sx*cx,Z+sz*3.15,X+sx*3.15,Z+sz*cz,X+sx*3.15,Z+sz*distZ]]);
-      if(reverse) pts.reverse();
-      var a=reverse?'hw-east':'hw-cross', b=reverse?'hw-cross':'hw-east';
-      ids.push(link(id,name,pts,a,b,reverse?upper:lower,reverse?lower:upper,10,10).id);
+    function turn(id,name,sx,sz,distX,distZ,run,rise,flatX,flatZ){
+      const across=laneEnd(crossDeck.points,X+sx*distX,Z,sz);
+      const vertical=laneEnd(eastDeck.points,X,Z+sz*distZ,-sx);
+      const reverse=sx===sz;
+      const path=reverse?cornerPath(vertical,across,rise,run):cornerPath(across,vertical,run,rise);
+      ids.push(link(id,name,path,reverse?'hw-east':'hw-cross',reverse?'hw-cross':'hw-east',
+        reverse?upper:lower,reverse?lower:upper,reverse?flatZ:flatX,reverse?flatX:flatZ).id);
     }
-    turn('ramp-nw','北往西',-1,-1,71,66,49,47,true);
-    turn('ramp-ne','东往北',1,-1,51.5,61,24,22,false);
-    turn('ramp-sw','西往南',-1,1,64,52,21,22,false);
-    turn('ramp-se','南往东',1,1,51.5,52,39.6,39.4,true);
+    turn('ramp-nw','北往西',-1,-1,71,66,24,23,14,14);
+    turn('ramp-ne','东往北',1,-1,51.5,61,26,33,17,21);
+    turn('ramp-sw','西往南',-1,1,64,52,42,30,25,18);
+    turn('ramp-se','南往东',1,1,55,55,16,16,12,12);
     function loop(sign,r,id,name) {
-      var R=r+5.95, k=r*0.55228475;
-      var pts=alignment([1,3.15],[
-        [7,3.15,R-6,R-r,R,R-r],
+      var R=r+5.95, k=r*0.55228475,off=crossDeck.width*.347;
+      var pts=alignment([1,off],[
+        [7,off,R-6,R-r,R,R-r],
         [R+k,R-r,R+r,R-k,R+r,R],
         [R+r,R+k,R+k,R+r,R,R+r],
         [R-k,R+r,R-r,R+k,R-r,R],
-        [R-r,R-6,3.15,7,3.15,1]
+        [R-r,R-6,off,7,off,1]
       ]);
       pts.forEach(function(p){p.x=X+sign*p.x;p.z=Z+sign*p.z;});
-      ids.push(link(id,name,pts,'hw-cross','hw-east',lower,upper,11,11).id);
+      ids.push(link(id,name,pts,'hw-cross','hw-east',lower,upper,14,14).id);
     }
     loop(-1,10.5,'loop-nw','东往南');
     loop(1,8.15,'loop-se','西往北');
@@ -1059,35 +1093,42 @@
 
   /* 西环南北贯通。南港接线、北岸主线间不设落地段，南北各留直线
      供匝道并入。北弯在骑楼街市东侧展开，和东岸高架共切线、同标高。 */
-  var westRing=elevated('hw-west','西环高架',projected([170.5,264],[
+  var westRing=elevated('hw-west','西环高架',roundBends(projected([170.5,264],[
     [170.5,232,170.5,199,170.5,173],
     [170.5,134,177.5,96,177.5,61],
     [177.5,28,198,9,233,9]
-  ],.95),upper,upper);
+  ],.95),30),upper,upper);
   // 西环穿过西关上层复线下方，预留桥梁净空。
   westRing.points.forEach(function(p){p.y=lower+(upper-lower)*easeGrade((p.z-9)/58)+1.15*easeGrade((140-p.z)/25)*easeGrade((p.z-65)/37);});
   westRing.deckY=upper+1.15;
-  // 两座相邻互通以顺向分流为主，中央区不另铺与匝道交叉的菱形引道。
+  // 在实际桥面取外侧车道和行车切线。转弯半径、渐变段都按米计，
+  // 不能跟着周边街坊的横纵向放大倍数一起拉长。
+  function laneEnd(pts,x,z,dir){
+    const i=nearestIndex(pts,x,z),p=offsetAt(pts,i,dir*(pts[i].w||8.6)*.347);
+    const a=pts[i-dir],b=pts[i+dir],dx=b.x-a.x,dz=b.z-a.z,k=1/Math.hypot(dx,dz);
+    const at=t=>[p.x+dx*k*t,p.z+dz*k*t];
+    at.y=p.y;
+    return at;
+  }
+  function cornerPath(from,to,lead,tail){
+    return alignment(from(0),[[...from(lead),...to(-tail),...to(0)]],.8);
+  }
   (function westJunction(){
     var ids=[];
-    function corner(id,name,fromX,fromWest,fromZ,toWest,flip){
-      var a=crossDeck.points,b=westRing.points;
-      var i=nearestIndex(a,east(fromX),south(186)),j=nearestIndex(b,east(171),south(fromZ));
-      var p=offsetAt(a,i,fromWest),q=offsetAt(b,j,toWest);
-      var h=a[i+1],k=b[j+1],dx=(h.x-a[i].x)/(h.s-a[i].s),dz=(h.z-a[i].z)/(h.s-a[i].s);
-      var tx=(k.x-b[j].x)/(k.s-b[j].s),tz=(k.z-b[j].z)/(k.s-b[j].s);
-      var run=(q.x-p.x)*.61,rise=(p.z-q.z)*.58;
-      var path=alignment([p.x,p.z],[[p.x+dx*run,p.z+dz*run,q.x-tx*rise,q.z-tz*rise,q.x,q.z]],.82);
-      if(flip)path.reverse();
-      // 西环在西关上方有额外抬升，合流点要接实际桥面标高。
+    const x=east(170.5),z=south(176.5);
+    function corner(id,name,dx,dz,run,rise,flatX,flatZ){
+      const across=laneEnd(crossDeck.points,x+dx,z,Math.sign(dz));
+      const vertical=laneEnd(westRing.points,x,z+dz,Math.sign(dx));
+      const flip=dx*dz>0;
+      const path=flip?cornerPath(vertical,across,rise,run):cornerPath(across,vertical,run,rise);
       ids.push(link('market-'+id,name,path,flip?'hw-west':'hw-cross',flip?'hw-cross':'hw-west',
-        flip?q.y:p.y,flip?p.y:q.y,6,6).id);
+        flip?vertical.y:across.y,flip?across.y:vertical.y,flip?flatZ:flatX,flip?flatX:flatZ).id);
     }
-    corner('nw','北往西',109,-3.15,136,-3.15,true);
-    corner('en','东往北',239,-3.15,133,3.15,false);
-    corner('ws','西往南',118,3.15,225,-3.15,false);
-    corner('se','南往东',231,3.15,225,3.15,true);
-    interchanges.push({id:'ix-city',name:'西环立交',x:east(170.5),z:south(186),deckY:upper,type:'directional',
+    corner('nw','北往西',-38,-56,26,25,13,22);
+    corner('en','东往北',42,-66,25,23,11,21);
+    corner('ws','西往南',-68,63,31,31,18,16);
+    corner('se','南往东',39,61,26,23,13,22);
+    interchanges.push({id:'ix-city',name:'西环立交',x,z,deckY:upper,type:'directional',
       highways:['hw-cross','hw-west'],roads:[],ramps:ids,kind:'highway-highway'});
   })();
 
@@ -1096,32 +1137,31 @@
   ]);
   (function portJunction(){
     if(region){
-      // South Port is a physical junction. Sample the two outer lanes of
-      // each deck *after* projection. Projecting the 3 m offsets themselves
-      // would leave the ramps starting in mid-air beside a widened block.
       const y=south(282.5),x=east(170.5),off=southDeck.width*.347;
       const north='hw-west',port='hw-south',cape='hw-gate',ids=[];
-      const at=(z,dir)=>offsetAt(gateProfile,nearestIndex(gateProfile,x,south(z)),dir*off);
-      const ws=at(318.7,-1),se=at(316.3,1);
-      const bend=(id,name,start,control,from,to,h,k)=>{
-        const r=link(id,name,alignment(start,control,.87),from,to,h,k,8,7);
-        ids.push(r.id);
-      };
-      bend('port-ws','西往青岬',[east(111),y+off],[
-        [x-68,y+off,ws.x-15,ws.z-20,ws.x,ws.z]],port,cape,lower,upper);
-      bend('port-se','青岬往东',[se.x,se.z],[
-        [se.x-19,se.z-31,x+94,y+off,east(241),y+off]],cape,port,upper,lower);
-      const radius=20,run=radius*.55228475,axis=x-off-radius,centre=y-30;
-      bend('port-es','东往青岬',[x+19,y-off],[
-        [x-5,y-off,axis+7,centre+radius,axis,centre+radius],
-        [axis-run,centre+radius,axis-radius,centre+run,axis-radius,centre],
-        [axis-radius,centre-run,axis-run,centre-radius,axis,centre-radius],
-        [axis+run,centre-radius,x-off,centre-run,x-off,centre],
-        [x-off,centre+2,x-off,centre+4,x-off,centre+6]],port,cape,lower,upper);
-      bend('port-nw','北往西港',[x-off,south(231)],[
-        [x-off,y-32,x-100,y-off,east(111),y-off]],north,port,upper,lower);
-      bend('port-en','东往西环',[east(237),y-off],[
-        [x+98,y-off,x+off,y-22,x+off,south(231)]],port,north,lower,upper);
+      const quay=(dx,dir)=>laneEnd(southDeck.points,x+dx,y,dir);
+      const ring=(dz,dir)=>laneEnd(westRing.points,x,y+dz,dir);
+      const bridge=dir=>laneEnd(gateProfile,x+20,y+44,dir);
+      function bend(id,name,path,from,to,lead,tail){
+        ids.push(link(id,name,path,from,to,from===port?lower:upper,to===port?lower:upper,lead,tail).id);
+      }
+      bend('port-ws','西往青岬',cornerPath(quay(-68,-1),bridge(-1),25,22),port,cape,19,15);
+      bend('port-se','青岬往东',cornerPath(bridge(1),quay(76,-1),24,26),cape,port,10,20);
+      bend('port-nw','北往西港',cornerPath(ring(-79,-1),quay(-50,1),22,20),north,port,17,10);
+      // 东侧的斜跨从两排街屋之间穿过。
+      const eastIn=quay(96,1),northOut=ring(-71,1);
+      bend('port-en','东往西环',alignment(eastIn(0),[
+        [...eastIn(13),x+65,y-24,x+46,y-30],
+        [x+27,y-36,...northOut(-30),...northOut(0)]],.8),port,north,10,13);
+      // 内环在外侧定向匝道以内完成爬升，再贴青岬接线的弯道并入。
+      const radius=8.5,k=radius*.55228475,cx=x-off-radius,cz=y-18;
+      const loopIn=quay(13,1),loopOut=laneEnd(gateProfile,x,y-13,-1);
+      bend('port-es','东往青岬',alignment(loopIn(0),[
+        [...loopIn(11),cx+8,cz+radius,cx,cz+radius],
+        [cx-k,cz+radius,cx-radius,cz+k,cx-radius,cz],
+        [cx-radius,cz-k,cx-k,cz-radius,cx,cz-radius],
+        [cx+k,cz-radius,cx+radius,cz-k,cx+radius,cz],
+        [cx+radius,cz+2,...loopOut(-2),...loopOut(0)]],.7),port,cape,14,13);
       interchanges.push({id:'ix-port',name:'南港立交',x,z:y,deckY:upper,type:'partial-cloverleaf',
         highways:[port,cape,north],roads:['st-i6'],ramps:ids,kind:'highway-highway'});
       return;
@@ -1167,19 +1207,45 @@
     return h;
   }
   var sailSpan=bridgeDeck(bridges[0],false);
+  // 游艇街以南让主线向东展开，给帆厂路回程坡留出独立桥幅。
+  // 两端分别与白帆出入口、双岛大桥相切，桥头位置不变。
+  var sailBend=region?[
+    [668.5,238,666.75,245.5,663.5,253.5],
+    [658.625,265.5,656,280.5,644,294],
+    [636,303,620,315.60976,608,328]
+  ]:[[668.5,260,640,294.95935,608,328]];
   var sailHighway=elevated('hw-sail','白帆高速',projected([596,161],[
     [637,156.67578125,668.5,164,668.5,207.5],
-    [668.5,214,668.5,224,668.5,230.5],
-    [668.5,260,640,294.95935,608,328]
-  ]),lower,lower);
+    [668.5,214,668.5,224,668.5,230.5]
+  ].concat(sailBend)),lower,lower);
   var straitSpan=bridgeDeck(bridges[2],true);
-  var capeHighway=elevated('hw-cape','环岬高速',projected([485,455],[
+  var capeLine=projected([485,455],[
     [457,483.91057,441,497.5,418.5,497.5],
     [412,497.5,406,497.5,400,497.5],
     [382,497.5,373,510.5,343,510.5],
     [285,510.5,249,486.65957,229,439]
-  ]),lower,lower);
+  ]);
+  // 投影后按实桥轴线调整桥头切线，避免横纵缩放比例不同造成折角。
+  function matchTangent(line,atStart,dx,dz,run){
+    const i=atStart?0:line.length-1,step=atStart?1:-1,p=line[i],q=line[i+step];
+    const a=q.x-p.x,b=q.z-p.z;
+    const delta=Math.atan2(a*dz-b*dx,a*dx+b*dz);
+    for(let j=i+step;line[j];j+=step){
+      const u=line[j],x=u.x-p.x,z=u.z-p.z,t=Math.hypot(x,z)/run;
+      if(t>=1)break;
+      const angle=delta*(1-t)**2*(1+t);
+      u.x=p.x+x*Math.cos(angle)-z*Math.sin(angle);
+      u.z=p.z+x*Math.sin(angle)+z*Math.cos(angle);
+    }
+  }
+  if(region){
+    const start=straitSpan.points[0],end=bridges[1].point(0);
+    matchTangent(capeLine,true,capeLine[0].x-start.x,capeLine[0].z-start.z,32);
+    matchTangent(capeLine,false,capeLine.at(-1).x-end.x,capeLine.at(-1).z-end.z,32);
+  }
+  var capeHighway=elevated('hw-cape','环岬高速',capeLine,lower,lower);
   var capeSpan=bridgeDeck(bridges[1],true);
+
   var gate=elevated('hw-gate','青岬接线',gateProfile,upper,upper);
 
   function offsetAt(pts,i,off){
@@ -1197,7 +1263,7 @@
   }
   /* 每组出入口有两个落地点，分别在横街与上下行辅道的交点上。
      先在连续主线上量取渐变段和坡长，再将端点投到横街。桥头允许跨段分流。 */
-  function accessHub(id,no,name,main,local,targets,runs) {
+  function accessHub(id,no,name,main,local,targets,runs,curves) {
     var pts=[],ids=[],landings=[],mileage=0;
     main.forEach(function(h){
       h.points.forEach(function(p,i){
@@ -1238,27 +1304,46 @@
         if((runDir.x-pts[mid].x)*bx+(runDir.z-pts[mid].z)*bz<0){bx=-bx;bz=-bz;}
         var branch=[],split=Math.min(17,dist*.32),orient=Math.min(17,dist*.3);
         var refPts=[];
-        for(var i=end;;i-=dir){
-          var u=Math.abs(pts[i].s-merge.s),v=dist-u;
-          var k=clamp(u/split,0,1),l=clamp(u/(dist*.85),0,1);
-          var spread=2.984+3.46*k*k*(3-2*k)+(off-6.444)*l*l*(3-2*l);
-          var pt=offsetAt(pts,i,side*spread);
-          var eta=clamp(1-v/orient,0,1),w=eta*eta*(3-2*eta);
-          pt.x+=(foot.x+bx*v-pt.x)*w;
-          pt.z+=(foot.z+bz*v-pt.z)*w;
-          branch.push(pt);refPts.push(pts[i]);
-          if(i===mid)break;
+        // 狭窄街坊单独测设弯道。控制点从坡脚向主线排列，末端
+        // 沿真实车道的切线收束，桥头接缝不再被放大的横向偏移拉折。
+        const curve=curves?.[ids.length];
+        if(curve?.path){
+          const lane=laneEnd(pts,merge.x,merge.z,side);
+          const control=curve.path.slice();
+          const handle=curve.last||[foot.x+curve.lead*Math.cos(curve.angle),
+                                    foot.z+curve.lead*Math.sin(curve.angle)];
+          control.push([...handle,...lane(-dir*side*curve.tangent),...lane(0)]);
+          branch=alignment([foot.x,foot.z],control,.75);
+          if(out)branch.reverse();
+        }else{
+          for(var i=end;;i-=dir){
+            var u=Math.abs(pts[i].s-merge.s),v=dist-u;
+            var k=clamp(u/split,0,1),l=clamp(u/(dist*.85),0,1);
+            var spread=2.984+3.46*k*k*(3-2*k)+(off-6.444)*l*l*(3-2*l);
+            var pt=offsetAt(pts,i,side*spread);
+            var eta=clamp(1-v/orient,0,1),w=eta*eta*(3-2*eta);
+            pt.x+=(foot.x+bx*v-pt.x)*w;
+            pt.z+=(foot.z+bz*v-pt.z)*w;
+            branch.push(pt);refPts.push(pts[i]);
+            if(i===mid)break;
+          }
+          if(!out){branch.reverse();refPts.reverse();}
         }
-        if(!out){branch.reverse();refPts.reverse();}
+        // 单段三次曲线的首尾切线已经确定，保留路口两侧的共同方向。
+        if(region&&curve?.angle==null){
+          branch=roundBends(branch,curve?.path?9:10);
+          const next=pts[end-dir];
+          matchTangent(branch,out,next.x-merge.x,next.z-merge.z,11);
+        }
         var h=link(id+'-'+ids.length,name+(out?'出口':'入口'),branch,
           out?merge.owner:local,out?local:merge.owner,out?merge.y:grade,out?grade:merge.y,0,0);
-        var flat=(street.width+h.width)*.5+.45;
-        var runout=Math.min(h.length*.23,12.5);
+        var flat=curve?.flat??((street.width+h.width)*.5+.45);
+        var runout=curve?.runout??Math.min(h.length*.23,12.5);
         h.points.forEach(function(p,i){
           var u=out?p.s:h.length-p.s,fromFoot=h.length-u;
           var climb=easeGrade((fromFoot-flat)/(h.length-flat-runout),.12);
           // 接坡区顺主线纵坡，之后按匝道实际长度匀速下降。
-          var base=refPts[i].y+(merge.y-refPts[i].y)*easeGrade((u-runout)/12);
+          var base=curve?.path?merge.y:refPts[i].y+(merge.y-refPts[i].y)*easeGrade((u-runout)/12);
           p.y=grade+(base-grade)*climb;
         });
         h.access={exit:out,side:side,number:no,street:street.name,group:id};
@@ -1271,11 +1356,26 @@
       type:'diamond',highways:main.map(function(h){return h.id;}),roads:[local],
       ramps:ids,landings:landings,kind:'arterial-highway'});
   }
-  accessHub('north-exit','01','新城北',[westRing,eastDeck],'st-n5',[[286,10],[285,32]],[56,61]);
+  accessHub('north-exit','01','新城北',[westRing,eastDeck],'st-n5',[[286,10],[285,region?31:32]],[56,61]);
   accessHub('sail-exit','02','白帆',[sailHighway],'sail-05',region?[[686,217.5],[655,217.5]]:[[694,217.5],[655,217.5]],[[51,55],[56,57]]);
-  accessHub('cape-exit','03','望潮街',[straitSpan,capeHighway],'cape-east',[[481,477],[462,453]],[45,48]);
-  accessHub('village-exit','04','鹭湾',[capeHighway,capeSpan],'cape-01',[[232,469],[259,474]],[[57,52],[54,53]]);
-  accessHub('mirror-exit','05','镜湖南',[eastDeck,southDeck],'st-m6',[[363,292],[355,266]],[[59,56],[79,54]]);
+  // 青岬西行先平交望潮路，再爬升跨过环海公路。鹭湾西侧匝道在渡口路之前完成大部分爬升。
+  accessHub('cape-exit','03','望潮街',[straitSpan,capeHighway],'cape-east',[[481,477],[462,453]],
+    region?[[45,55],[45,82]]:[45,48],region&&{
+      0:{flat:6.3,runout:10.2},
+      1:{flat:12.5,runout:11},
+      3:{path:[[986,801,983,802,983,816],[983,826,970,828,962,837]],last:[954,846],tangent:10,flat:26,runout:18}
+    });
+  // 鹭湾东侧两条匝道共用一条斜穿渔人街的切线，坡脚两侧保持平坡。
+  const villageAngle=40*Math.PI/180;
+  accessHub('village-exit','04','鹭湾',[capeHighway,capeSpan],'cape-01',
+    region?[[230,468],[259,474]]:[[232,469],[259,474]],region?[[60,49],[69,61]]:[57,52],region&&{
+      0:{path:[[489,829,497,833,512,834]],last:[528,835],tangent:12,flat:5,runout:29},
+      1:{path:[[491,802,481,797,480,783]],last:[479,769],tangent:7,flat:5,runout:12},
+      2:{path:[],angle:villageAngle,lead:18,tangent:10,flat:8.1,runout:24.6},
+      3:{path:[],angle:villageAngle,lead:-37,tangent:13,flat:9,runout:15.4}
+    });
+  accessHub('mirror-exit','05','镜湖南',[eastDeck,southDeck],'st-m6',[[363,292],[355,266]],
+    region?[[74,56],[94,54]]:[[59,56],[79,54]],region&&{3:{runout:11.2}});
   const airportPaths=region?TIDE_INTERCHANGE.build(sailHighway,alignment,elevated,offsetAt,interchanges):[];
   highways.forEach(function(h){hById[h.id]=h;});
 
@@ -1327,7 +1427,7 @@
   ]);
   throughRoute('inland-north',[
     ['hw-west',1,[173,133]],['hw-east',1,null,[393.5,110.5]],['ramp-nw',1],
-    ['hw-cross',-1,[322.5,176.5],[239,182]],['market-en',1]
+    ['hw-cross',-1,[322.5,176.5],[239,176.5]],['market-en',1]
   ]);
   throughRoute('bay-west',[
     ['hw-west',-1],['hw-gate',-1]
@@ -2241,12 +2341,12 @@
   }
 
   var STYLE_PALETTES = {
-    downtown: { facade: ['glass', 'glass', 'metal', 'concrete'], base: ['#101923', '#16212c', '#1b2632', '#202b38'], accent: ['#6fd6ff', '#ffc46b', '#9ba8ff', '#62e3c4'], trim: ['#dfe9f2', '#b8c6d4', '#c8d7e3'], lit: ['#ffd08a', '#cfe8ff', '#ffe6b0'], window: ['ribbon', 'ribbon', 'grid'], roof: ['spire', 'setback', 'flat', 'spire'] },
-    commercial: { facade: ['neon', 'glass', 'brick', 'metal'], base: ['#241726', '#2b1b2a', '#1f1722'], accent: ['#ff6fae', '#ffb45e', '#7cf2d0', '#ff8a5b'], trim: ['#f2dfe9', '#e8d4c0', '#d8e8e2'], lit: ['#ffb0c8', '#ffd08a', '#a8ffe8'], window: ['ribbon', 'grid', 'punched'], roof: ['flat', 'setback', 'flat'] },
-    residential: { facade: ['brick', 'brick', 'concrete'], base: ['#3a2b24', '#433029', '#302823'], accent: ['#d98a5f', '#e8b06f', '#8fbf6f', '#c9705a'], trim: ['#f0e3cf', '#e6d3b8', '#d8c8ae'], lit: ['#ffd08a', '#ffe0a8', '#ffc57a'], window: ['punched', 'grid'], roof: ['garden', 'tank', 'flat', 'garden'] },
-    civic: { facade: ['concrete', 'glass', 'brick'], base: ['#1e2b2c', '#263334', '#2b3330'], accent: ['#62c9b9', '#8fd6c9', '#d9c27a'], trim: ['#e4efea', '#d8e4de', '#efe6cf'], lit: ['#ffe0a8', '#cfe8e2', '#ffd08a'], window: ['grid', 'ribbon', 'punched'], roof: ['garden', 'flat', 'setback'] },
-    industrial: { facade: ['metal', 'concrete', 'metal'], base: ['#2b2721', '#332c25', '#3a3027'], accent: ['#d98a3d', '#b06a3a', '#e0b25a'], trim: ['#d8d2c4', '#c8c2b4', '#b8b2a4'], lit: ['#ffc46b', '#ffd08a', '#ffb45e'], window: ['grid', 'ribbon'], roof: ['saw', 'flat', 'saw'] },
-    waterfront: { facade: ['glass', 'metal', 'concrete'], base: ['#12262e', '#18303a', '#1d3842'], accent: ['#4ad6e8', '#62e3c4', '#ffb45e'], trim: ['#d8eef2', '#b8dce4', '#e8f4f6'], lit: ['#a8f0ff', '#ffd08a', '#cfe8ff'], window: ['ribbon', 'grid'], roof: ['flat', 'setback', 'tank'] }
+    downtown: { facade: ['glass', 'glass', 'metal', 'concrete'], base: ['#5e88ab', '#7098ba', '#82a7c4', '#547a9c'], accent: ['#6fd6ff', '#ffc96b', '#9ba8ff', '#5ee6c5'], trim: ['#eef4fa', '#d7e3ee', '#e2ecf5'], lit: ['#ffd48f', '#d6ecff', '#ffebb8'], window: ['ribbon', 'ribbon', 'grid'], roof: ['spire', 'setback', 'flat', 'spire'] },
+    commercial: { facade: ['neon', 'glass', 'brick', 'metal'], base: ['#d17a69', '#de9b6d', '#7b70a8'], accent: ['#ff66a8', '#ffb85c', '#6ff2ce', '#ff8554'], trim: ['#faedf3', '#f5e4d3', '#e6f4ef'], lit: ['#ffb8cf', '#ffd694', '#b0ffeb'], window: ['ribbon', 'grid', 'punched'], roof: ['flat', 'setback', 'flat'] },
+    residential: { facade: ['brick', 'brick', 'concrete'], base: ['#d69870', '#e3b386', '#c77c61'], accent: ['#e68e5e', '#f0b76e', '#88c96b', '#d97159'], trim: ['#faf0e1', '#f2e2ca', '#ebe0cc'], lit: ['#ffd694', '#ffe5b2', '#ffcb82'], window: ['punched', 'grid'], roof: ['garden', 'tank', 'flat', 'garden'] },
+    civic: { facade: ['concrete', 'glass', 'brick'], base: ['#7cb5ad', '#93c4bc', '#d9ccb0'], accent: ['#58d1be', '#85ded0', '#e3c978'], trim: ['#f0f7f4', '#e6f0ec', '#f7f0de'], lit: ['#ffe5b2', '#d6f0ea', '#ffd694'], window: ['grid', 'ribbon', 'punched'], roof: ['garden', 'flat', 'setback'] },
+    industrial: { facade: ['metal', 'concrete', 'metal'], base: ['#7a8b96', '#968877', '#6f818f'], accent: ['#e6923e', '#c4743f', '#ebb95b'], trim: ['#eae5da', '#ddd7ca', '#cfc9bc'], lit: ['#ffcc73', '#ffd694', '#ffbc66'], window: ['grid', 'ribbon'], roof: ['saw', 'flat', 'saw'] },
+    waterfront: { facade: ['glass', 'metal', 'concrete'], base: ['#52a5ba', '#6abac9', '#e0c396'], accent: ['#47dcf0', '#5ee6c5', '#ffba5c'], trim: ['#eaf7fa', '#d2ecf2', '#f2fafc'], lit: ['#b3f2ff', '#ffd694', '#d6eeff'], window: ['ribbon', 'grid'], roof: ['flat', 'setback', 'tank'] }
   };
   function makeStyle(b, kind, districtId, seed) {
     var pal = STYLE_PALETTES[districtById[districtId].kind] || STYLE_PALETTES.downtown;

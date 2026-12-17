@@ -1740,8 +1740,12 @@ const CITYGAME = (function(){
       const hall=TIDE_MARINA_FERRY.nearby();
       if(hall)transit.push(hall);
       if(typeof CITYPLAY!=='undefined') transit.push(...CITYPLAY.nearby());
-      if (typeof CITYACT !== 'undefined' && CITYACT.listOutdoor){
-        try { return transit.concat(CITYACT.listOutdoor().filter(t=>Math.abs(t.x-p.x)<540 && Math.abs(t.y-p.y)<540)); } catch (e){}
+      if (typeof CITYACT !== 'undefined'){
+        if (CITYACT.pushNearbyOutdoor){
+          try { return CITYACT.pushNearbyOutdoor(p.x, p.y, 540, transit); } catch (e){}
+        } else if (CITYACT.listOutdoor){
+          try { return transit.concat(CITYACT.listOutdoor().filter(t=>Math.abs(t.x-p.x)<540 && Math.abs(t.y-p.y)<540)); } catch (e){}
+        }
       }
       return transit;
     }

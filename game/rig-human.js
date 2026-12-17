@@ -27,8 +27,8 @@ const RIGHUMAN = (function(){
      人：1.72 高；肤色 / 衣服 / 头发 / 帽子 / 眼镜 / 围裙 / 挎包
      ========================================================= */
 
-  const SKIN_TONES = ['#d8ae8e', '#c8a184', '#b58a68', '#e0c0a4', '#9c7350'];
-  const OWNER_SHIRTS = ['#3f4a68', '#4a3f52', '#40503f', '#5a4a3a', '#2f3a4a'];
+  const SKIN_TONES = ['#ebbFA0', '#dbae8e', '#c79a76', '#f2cfb4', '#ad825e'];
+  const OWNER_SHIRTS = ['#4b72ad', '#85589e', '#4b8f63', '#c97848', '#3c7a8c'];
 
   function ownerLook(o){
     const id = Math.abs((o && o.houseId) | 0) || 0;
@@ -744,14 +744,14 @@ const RIGHUMAN = (function(){
         [-.421,.058,.066,0,-.009],[-.39,.061,.07,0,-.006],[-.367,.062,.068,0,-.003],
         [-.342,.063,.07],[-.317,.063,.073],[-.218,.069,.078,0,.004],
         [-.107,.08,.091,0,.009],[-.036,.086,.097,0,.008],[.036,.079,.083]
-      ],12,.83,.062,seedOff+d.ph),pants,0,0,0,0,0,0,legW,1,legW);
+      ],20,.86,.028,seedOff+d.ph),pants,0,0,0,0,0,0,legW,1,legW);
       bodyParts.push({ joint: pivot, parts });
       const knee=new THREE.Group(),shin=[];
       knee.position.set(0,-.384,0);pivot.add(knee);
       const shinRows=[[-.39,.043,.051,0,.009],[-.348,.05,.058,0,.014],[-.329,.046,.054,0,.016],
         [-.31,.044,.052,0,.015],[-.23,.048,.056,0,.019],[-.154,.055,.065,0,.019],
         [-.091,.057,.062,0,.01],[-.027,.053,.058],[.018,.054,.063]];
-      addPart(shin,shorts?loft('y',shinRows,10):garment(shinRows,10,.85,.081,d.ph),
+      addPart(shin,shorts?loft('y',shinRows,18):garment(shinRows,18,.88,.034,d.ph),
         shorts?skin:pants,0,0,0,0,0,0,legW,1,legW);
       if(shorts){
         addPart(shin,cylG(.062,.061,.076,12),pants,0,-.037,-.002,0,0,0,legW,1,legW*1.1);

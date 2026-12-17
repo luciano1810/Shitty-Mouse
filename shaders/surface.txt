@@ -2,9 +2,18 @@
 // options = unlit, vertex tint, sRGB sampler, local coordinates
 // finish = roughness, metal, alpha clip, surface family
 #ifndef TIDE_SHADER_V2
+#ifndef TIDE_DISCARD
 #define TIDE_DISCARD
+#endif
+#ifndef TIDE_COAT
 #define TIDE_COAT
+#endif
+#ifndef TIDE_RIM
 #define TIDE_RIM
+#endif
+#ifndef TIDE_NO_TOON
+#define TIDE_TOON
+#endif
 #endif
 global uniform vec4 tide_climate;
 global uniform vec3 tide_key;
@@ -236,89 +245,88 @@ void fragment() {
         if(family==7)grain_uv=p.yx*vec2(2.6,.64);
         if(family==11||family==12)grain_uv=p.yx*vec2(.7,1.3);
         bool need_detail_tex=warning.x>.5 && family!=8 && family!=9 && family!=22 &&
-            (detail>.001 || ((family<=3 || family==7 || family==13) && distance_to_eye<52.));
+            (detail>.01 || ((family<=3 || family==13) && distance_to_eye<38.));
         vec4 g=need_detail_tex ? texture(light_map,grain_uv)-.5 : vec4(0.);
-        float film=(detail>.001 || distance_to_eye<48.) ? grain(p*2.17)-.5 : 0.;
-        float variation=(g.r*.28+.086*film)*detail;
+        float film=detail>.015 ? grain(p*2.17)-.5 : 0.;
+        float variation=(g.r*.075+.025*film)*detail;
         float damp=0.;
         if(family==20){
-            // Low-contrast stipple on moulded pieces and small objects.
-            variation=(.115*film+.19*g.r)*detail;
-            relief=g.r*.00031;
-            rough=clamp(rough+.09*film,.28,.96);
-            gloss=.32;
+            // Smooth painted cartoon finish on moulded pieces and small objects.
+            variation=(.028*film+.048*g.r)*detail;
+            relief=g.r*.00008;
+            rough=clamp(rough+.03*film,.30,.88);
+            gloss=.42;
+            rim=.11;
         }else if(family==21){
-            float wrap=smoothstep(.27,.91,edge)*(1.-smoothstep(-.28,.18,facing));
-            base.rgb*=mix(vec3(1.),vec3(1.19,.89,.81),wrap);
-            variation=g.r*.082*detail;
-            relief=g.r*.00012;
-            rough=.64-.14*exterior;
-            gloss=.28;
-            rim=.07;
+            // Matte warm cartoon skin (ears, paws, snout, human faces) without plastic oil glare.
+            float wrap=smoothstep(.32,.90,edge)*(1.-smoothstep(-.28,.22,facing));
+            base.rgb*=mix(vec3(1.),vec3(1.16,.92,.86),wrap);
+            variation=g.r*.024*detail;
+            relief=0.;
+            rough=.86-.05*exterior;
+            gloss=.08;
+            rim=0.;
         }else if(family==22){
-            // Dark irises keep a blue skylight reflection on the curved edge.
-            float window_light=smoothstep(.16,.84,NORMAL.y)*smoothstep(.07,.48,edge);
-            radiance+=vec3(.074,.125,.175)*window_light*(.18+.82*tide_climate.y);
-            rough=.115;
-            gloss=.51;
-            coat=.72;
+            // Dark irises keep a bright comic skylight catchlight on the curved edge.
+            float window_light=smoothstep(.14,.80,NORMAL.y)*smoothstep(.06,.45,edge);
+            radiance+=vec3(.11,.17,.24)*window_light*(.22+.78*tide_climate.y);
+            rough=.085;
+            gloss=.65;
+            coat=.82;
             variation=0.;
         }else if(family==23){
-            rough=.84-.25*exterior;
-            gloss=.24;
-            variation=(.21*g.r+.16*film)*detail-.12*exterior;
-            relief=.00095*g.r;
+            rough=.76-.22*exterior;
+            gloss=.30;
+            variation=(.06*g.r+.045*film)*detail-.08*exterior;
+            relief=.00024*g.r;
         }else if(family==1||family==2){
-            // Porous masonry, with slower runoff discolouration on façades.
-            float wash=grain(p*vec2(3.6,.39))-.5;
+            // Clean pastel/painted masonry with subtle grounding near the kerb.
+            float wash=grain(p*vec2(3.2,.36))-.5;
             float wall=(1.-smoothstep(.3,.8,axis.y))*(1.-options.w);
-            float foot=wall*(1.-smoothstep(.03,.43,point.y));
-            variation+=wash*(.067+.082*wall)-foot*(.17+.15*film);
-            rough=clamp(rough+g.r*.25+wash*.08,.48,.97);
-            relief=g.r*(family==2?.0025:.00115);
-            ao*=1.-.16*foot;
+            float foot=wall*(1.-smoothstep(.02,.36,point.y));
+            variation+=wash*(.024+.030*wall)-foot*(.075+.04*film);
+            rough=clamp(rough+g.r*.09+wash*.03,.50,.92);
+            relief=g.r*(family==2?.00065:.00032);
+            ao*=1.-.09*foot;
             if(family==2 && axis.y>.85 && options.w<.5)damp=.68;
         }else if(family==3){
-            variation+=.5*g.r+.13*film;
-            relief=g.r*.0036;
-            rough=.82+g.r*.26;
+            variation+=.13*g.r+.038*film;
+            relief=g.r*.00085;
+            rough=.78+g.r*.11;
             metal=.014;
             damp=1.;
         }else if(family==4){
-            float fibres=g.g+.18*(grain(p*vec2(2.8,38.)+film*.9)-.5);
-            variation+=fibres*.84*detail;
-            base.rgb*=vec3(1.+fibres*.12,1.,1.-fibres*.14);
-            rough=clamp(rough-.12+fibres*.24,.36,.83);
-            relief=.0011*fibres;
-            coat=.11;
+            float fibres=g.g+.12*(grain(p*vec2(2.6,32.)+film*.6)-.5);
+            variation+=fibres*.32*detail;
+            base.rgb*=vec3(1.+fibres*.08,1.,1.-fibres*.09);
+            rough=clamp(rough-.10+fibres*.12,.34,.76);
+            relief=.00035*fibres;
+            coat=.16;
         }else if(family==5 || family==6){
+            // Plush matte cartoon fur & woven cloth: tactile micro-tuft grain, zero oily specular sheen.
             float nap=family==6?g.a:g.b;
-            variation+=nap*(family==6?.88:.53)*detail;
-            relief=nap*.00083;
-            rough=.88;
-            gloss=.23;
-            rim=.084;
+            variation+=nap*(family==6?.22:.15)*detail;
+            relief=0.;
+            rough=.92;
+            gloss=.06;
+            rim=0.;
             if(family==6){
                 float wet=exterior;
-                float tuft=grain(grain_uv*vec2(15.7,5.3))-.5;
-                float pile=tuft*.22+nap*.52;
-                variation=pile*detail-.22*wet;
-                relief=nap*.00028*(1.-.62*wet);
-                float comb_light=smoothstep(.22,.87,edge)*smoothstep(-.1,.64,facing);
-                base.rgb+=vec3(.037,.028,.019)*comb_light*(1.+pile)*(.23+.77*tide_climate.y);
-                rim=.16-.07*wet;
-                rough=.84-.28*wet;
+                float tuft=grain(grain_uv*vec2(13.5,4.8))-.5;
+                float pile=tuft*.085+nap*.19;
+                variation=pile*detail-.10*wet;
+                rough=.91-.07*wet;
+                gloss=.065;
             }else{
-                // Broad folds remain readable when the weave is subpixel.
-                variation+=.08*film*detail;
-                rough=.91-.085*exterior;
-                rim=.113;
+                variation+=.028*film*detail;
+                rough=.92-.05*exterior;
+                gloss=.055;
             }
         }else if(family==7){
-            variation+=.21*g.a;
-            metal=max(.51,metal);
-            rough=clamp(rough-.07+g.a*.36+.07*film,.18,.46);
-            relief=.00052*g.a;
+            variation+=.075*g.a;
+            metal=max(.54,metal);
+            rough=clamp(rough-.08+g.a*.14+.03*film,.16,.40);
+            relief=.00018*g.a;
         }else if(family==8 || family==9){
             // Pigmented lacquer and transparent panes retain different
             // specular lobes. Unlit window atlases still receive skylight.
@@ -347,15 +355,16 @@ void fragment() {
                 }
             }
         }else if(family==10){
-            float clump=grain(p*11.4);
-            variation+=(.32*film+.46*(clump-.5)+.59*g.r)*detail;
-            float canopy=clamp(.44+.36*wnormal.y+.22*(clump-.5),0.,1.);
-            base.rgb*=mix(vec3(.74,.86,.95),vec3(1.18,1.09,.81),canopy);
-            float backlight=smoothstep(.14,.72,-facing)*smoothstep(.33,.85,edge);
-            radiance+=base.rgb*vec3(.49,.37,.12)*backlight*tide_climate.y;
-            relief=.0031*g.r;
-            rim=.14;
-            rough=.79-.23*tide_climate.x;
+            float clump=detail>.01 ? grain(p*6.2) : .5;
+            variation+=(.05*film+.11*(clump-.5)+.09*g.r)*detail;
+            float canopy=clamp(.50+.38*wnormal.y+.10*(clump-.5),0.,1.);
+            base.rgb*=mix(vec3(.76,.92,.98),vec3(1.12,1.15,.88),canopy);
+            float backlight=smoothstep(.14,.70,-facing)*smoothstep(.32,.84,edge);
+            radiance+=base.rgb*vec3(.38,.42,.12)*backlight*tide_climate.y;
+            relief=0.;
+            rim=0.;
+            gloss=.09;
+            rough=.86-.08*tide_climate.x;
 #ifndef TIDE_MIXED
         }else if(family==11 || family==12){
             float y=mod(point.y,3.2);
@@ -421,6 +430,7 @@ void fragment() {
         base.rgb*=max(.18,1.+variation);
         relief*=detail;
 #ifndef TIDE_MIXED
+#ifndef TIDE_NO_OCEAN
     }else if(family==19){
         vec2 q = wpos.xz;
         float coast = sea_distance(q);
@@ -526,7 +536,7 @@ void fragment() {
         metal = 0.;
         rough = mix(.156 + .052*wind + .067*smoothstep(19.,125.,range_m),.61,foam);
         gloss = mix(.34,.15,foam)*(1.-.65*shade);
-
+#endif
     }else if(family==14){
         vec2 q=UV*2.-1.;
         float zoom=fract(TIME*.16);
@@ -586,29 +596,26 @@ void fragment() {
         relief-=sp*.017*(grain(wpos.xy*17.+wpos.z*13.)+.32);
     }
 #endif
-    // Keep broad shapes legible under overcast and interior lighting. Shade
-    // with the smooth geometric normal so a wood grain never draws a band.
+    // Stylized cel-tinted base colour: gentle sky-warm hemisphere balance and clean saturation
+    // while void light() handles shadow-aware cel stepping without double-thresholding cast shadows.
     if(options.x<.5 && family!=9 && family!=19){
-        float key=.73*smoothstep(.09,.26,facing)+.27*smoothstep(.64,.77,facing);
-        vec3 tint=mix(vec3(.79,.917,1.09),vec3(1.135,1.045,.914),key);
-        // Sky on upper planes, warm bounce underneath, softer when overcast.
+        float key=smoothstep(-.42,.52,facing);
+        vec3 tint=mix(vec3(.88,.95,1.08),vec3(1.08,1.03,.95),key);
         float bounce=1.-smoothstep(-.82,.18,wnormal.y);
-        tint=mix(tint,vec3(.98,1.,1.02),.23*tide_climate.z);
-        tint*=mix(vec3(1.),vec3(1.035,.95,.87),bounce);
-        float saturation=family==10?1.19:1.08;
+        tint=mix(tint,vec3(.98,1.,1.03),.20*tide_climate.z);
+        tint*=mix(vec3(1.),vec3(1.03,.97,.92),bounce);
+        float saturation=family==10?1.22:((family==6||family==21||family==5)?1.18:1.15);
         vec3 grey=vec3(dot(base.rgb,vec3(.22,.69,.09)));
         base.rgb=max(vec3(0.),mix(grey,base.rgb,saturation))*tint;
-        float silhouette=smoothstep(.54,.88,edge);
-        base.rgb*=1.-silhouette*(family==6?.24:.115)*detail;
-        if(family==6 || family==8 || family==10){
-            float border=smoothstep(.55,.81,edge)*smoothstep(.0,.29,facing);
-            radiance+=vec3(1.,.77,.46)*border*(.012+.09*tide_climate.y);
+        if(family==8){
+            float border=smoothstep(.64,.86,edge)*smoothstep(-.04,.30,facing);
+            radiance+=mix(vec3(1.,.88,.68),base.rgb*1.20,.45)*border*(.012+.045*tide_climate.y);
         }
     }
 #ifndef RT
-    // Differentiate the height in metres in the view-space tangent plane.
-    // Clamp discontinuities at atlas and projection boundaries.
-    if(options.x<.5 && family>0 && family!=19 && detail>.001 && abs(relief)>.0000005){
+    // Differentiate height in metres only on coarse masonry/flooring reliefs (>0.45 mm),
+    // skipping expensive tangent-frame derivative math on smooth painted cartoon props & characters.
+    if(options.x<.5 && family>0 && family!=19 && detail>.02 && abs(relief)>.00045){
         vec3 dx=dFdx(VERTEX),dy=dFdy(VERTEX);
         vec3 a=cross(dy,NORMAL),b=cross(NORMAL,dx);
         float det=dot(dx,a);
@@ -642,3 +649,82 @@ void fragment() {
     ALPHA=clamp(base.a,0.,1.);
 #endif
 }
+
+#ifdef TIDE_NO_TOON
+#define TIDE_SKIP_TOON
+#endif
+#ifdef RT
+#ifndef TIDE_SKIP_TOON
+#define TIDE_SKIP_TOON
+#endif
+#endif
+#ifdef TIDE_FAMILY
+#if TIDE_FAMILY == 19
+#ifndef TIDE_SKIP_TOON
+#define TIDE_SKIP_TOON
+#endif
+#endif
+#endif
+#ifndef TIDE_SKIP_TOON
+void light() {
+    if (options.x <= 0.5 && abs(SURFACE_CODE - 19.0) > 0.25) {
+        int lfam = int(SURFACE_CODE + 0.5);
+        if (lfam == 24) {
+            lfam = int(UV.x + 0.5);
+        }
+        bool organic = (lfam == 5 || lfam == 6 || lfam == 10 || lfam == 21);
+        vec3 lc = LIGHT_COLOR * 0.31830989;
+        float ndl = dot(NORMAL, LIGHT);
+        float lit_gate = 0.0;
+
+        float sh_soft = 0.0;
+        float rim_f = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+        if (LIGHT_IS_DIRECTIONAL) {
+            // Preserve hardware PCF penumbra filtering on ATTENUATION so cast shadow edges stay smooth,
+            // while organic fur/skin/cloth get a soft albedo-preserving velvet diffuse contour instead of oily white specular!
+            sh_soft = smoothstep(0.02, 0.96, ATTENUATION);
+            float w_ndl = organic ? (ndl * 0.80 + 0.20) : ndl;
+            float form1 = smoothstep(-0.04, organic ? 0.14 : 0.045, w_ndl);
+            float form2 = smoothstep(0.55, organic ? 0.78 : 0.62, w_ndl);
+            float cel1 = form1 * sh_soft;
+            float cel2 = form2 * sh_soft;
+            float velvet = organic ? (0.095 * smoothstep(0.70, 0.92, rim_f) * smoothstep(-0.20, 0.25, ndl) * (0.25 + 0.75 * sh_soft)) : 0.0;
+            vec3 cool_shadow = vec3(0.040, 0.070, 0.120) * (1.0 - cel1);
+            vec3 warm_lit = vec3(1.025, 0.995, 0.950) * (0.78 * cel1 + (organic ? 0.17 : 0.24) * cel2 + velvet);
+            DIFFUSE_LIGHT += lc * (cool_shadow + warm_lit);
+            lit_gate = cel1;
+        } else {
+            sh_soft = clamp(ATTENUATION * 1.35, 0.0, 1.0);
+            float att_edge = smoothstep(0.0, 0.085, ATTENUATION);
+            float att_pool = att_edge * (0.40 * smoothstep(0.025, 0.13, ATTENUATION)
+                + 0.60 * smoothstep(0.26, 0.45, ATTENUATION));
+            float ang_band = 0.18 + 0.82 * smoothstep(-0.08, organic ? 0.18 : 0.055, ndl);
+            DIFFUSE_LIGHT += lc * (att_pool * ang_band);
+            lit_gate = att_pool * smoothstep(-0.02, 0.12, ndl);
+        }
+
+        if (!organic && lit_gate > 0.008) {
+            float gloss_k = clamp(1.0 - ROUGHNESS, 0.0, 1.0);
+            float spec_weight = SPECULAR_AMOUNT * (lfam == 22 ? 0.74 : ((lfam == 8 || lfam == 9) ? 0.50 : (lfam == 7 ? 0.44 : 0.32)));
+            if (gloss_k > 0.28 && spec_weight > 0.001) {
+                vec3 H = normalize(LIGHT + VIEW);
+                float ndh = max(0.0, dot(NORMAL, H));
+                if (ndh > 0.28) {
+                    float sp_pow = exp2(2.6 + 5.8 * gloss_k);
+                    float sp_band = smoothstep(0.46, 0.54, pow(ndh, sp_pow));
+                    float metal_sheen = METALLIC > 0.01 ? (METALLIC * 0.24 * smoothstep(0.16, 0.25, pow(ndh, 5.5))) : 0.0;
+                    vec3 sp_tint = mix(vec3(1.0, 0.99, 0.96), ALBEDO * 1.25 + vec3(0.08), METALLIC * 0.72);
+                    SPECULAR_LIGHT += lc * sp_tint * lit_gate * spec_weight * (sp_band * (0.42 + 1.15 * gloss_k) + metal_sheen);
+                }
+            }
+        }
+
+        if (!organic && rim_f > 0.68) {
+            float rim_strength = (lfam == 7 || lfam == 8 || lfam == 22) ? 0.13 : ((lfam == 4 || lfam == 20) ? 0.07 : 0.03);
+            float rim_band = smoothstep(0.70, 0.84, rim_f) * smoothstep(-0.22, 0.24, ndl);
+            float sh_rim = LIGHT_IS_DIRECTIONAL ? (0.24 + 0.76 * sh_soft) : sh_soft;
+            SPECULAR_LIGHT += lc * mix(vec3(1.0, 0.96, 0.88), ALBEDO + vec3(0.28), 0.45) * (rim_band * rim_strength * sh_rim * SPECULAR_AMOUNT);
+        }
+    }
+}
+#endif

@@ -365,6 +365,19 @@ const C3 = (function(){
     propNear = 999;
     propBlocked = false;
 
+    if (window.CONTACT3?.ready){
+      orbitPos(basePitch() + lift, baseDist(), _to);
+      _from.copy(pivot);
+      propCasts = 1;
+      const len = _from.distanceTo(_to), f = contactFraction(_from, _to);
+      if (f < 1){
+        propNear = len * f;
+        propSafe = Math.max(0.02, propNear - CAM_RADIUS);
+        propBlocked = propSafe < len - 0.15;
+      }
+      return;
+    }
+
     const list = camMeshes();
     if (!list.length) return;
 

@@ -47,14 +47,14 @@ void sky(){
     }
     // Soft-edged masses with a bright lip and a blue-grey underside.
     float lift=cover+climate_c.y*.43;
-    float k=smoothstep(.565,.63,lift)*smoothstep(.02,.18,altitude);
+    float k=smoothstep(.572,.612,lift)*smoothstep(.02,.18,altitude);
     float solar=max(0.,dot(dir,sun_c));
     float lunar=max(0.,dot(dir,-sun_c));
     float low=1.-smoothstep(.02,.43,sun_c.y);
     vec3 sunlight=mix(vec3(1.,.91,.77),vec3(1.,.47,.16),low);
     float forward_glow=pow(solar,10.)*.17+pow(solar,106.)*.68;
     vec3 vapour=mix(horizon_c*1.25+vec3(.035),horizon_c*.61,climate_c.y);
-    vapour*=mix(1.21,.78,smoothstep(.675,.73,lift));
+    vapour*=mix(1.26,.82,smoothstep(.682,.718,lift));
     vapour+=vec3(.12,.078,.043)*climate_c.x*(1.-smoothstep(.625,.68,lift));
     c*=mix(vec3(1.),vec3(.83,1.06,1.12),climate_c.x*(1.-climate_c.y));
     vapour+=sunlight*forward_glow*climate_c.x*(1.-.74*climate_c.y);

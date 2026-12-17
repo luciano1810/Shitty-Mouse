@@ -37,21 +37,27 @@ const RIG = (function(){
   }
   function boxG(w, h, d){
     return cachedGeo('b' + w + ',' + h + ',' + d, () =>
-      Math.min(w,h,d)>=.036 && Math.max(w,h,d)>.135
-        ? FORM3.bevel(w,h,d,Math.min(.014,Math.min(w,h,d)*.16)) : new THREE.BoxGeometry(w,h,d));
+      Math.min(w,h,d)>=.009 && Math.max(w,h,d)>.024
+        ? FORM3.bevel(w,h,d,Math.min(.038,Math.min(w,h,d)*.28)) : new THREE.BoxGeometry(w,h,d));
   }
   function sphG(r, sw, sh){
+    sw = Math.max(16, sw || 16);
+    sh = Math.max(12, sh || 12);
     return cachedGeo('s' + r + ',' + sw + ',' + sh, () => new THREE.SphereGeometry(r, sw, sh));
   }
   function sphCapG(r, sw, sh, theta){
+    sw = Math.max(16, sw || 16);
+    sh = Math.max(10, sh || 10);
     return cachedGeo('sc' + r + ',' + sw + ',' + sh + ',' + theta,
       () => new THREE.SphereGeometry(r, sw, sh, 0, Math.PI * 2, 0, theta));
   }
   function cylG(rt, rb, h, seg){
+    seg = Math.max(14, seg || 14);
     return cachedGeo('c' + rt + ',' + rb + ',' + h + ',' + seg,
       () => new THREE.CylinderGeometry(rt, rb, h, seg));
   }
   function coneG(r, h, seg){
+    seg = Math.max(14, seg || 14);
     return cachedGeo('k' + r + ',' + h + ',' + seg, () => new THREE.ConeGeometry(r, h, seg));
   }
   function torusG(r, tube, rs, ts){
@@ -78,7 +84,7 @@ const RIG = (function(){
     for(let i=0;i<sections.length;i++){
       const [z,rx,ry,,cy]=sections[i];
       const t=(z-rows[0][0])/(rows[rows.length-1][0]-rows[0][0]);
-      const k=definition*clamp(Math.min(t,1-t)*10,0,1);
+      const k=definition*.56*clamp(Math.min(t,1-t)*10,0,1);
       if(k===0)continue;
       for(let j=0;j<sides;j++){
         const v=i*sides+j,x=p.getX(v),a=Math.abs(x)/rx,b=(p.getY(v)-cy)/ry;
@@ -93,7 +99,7 @@ const RIG = (function(){
       }
     }
     g.computeVertexNormals();
-    return g;
+    return FORM3.spherize ? FORM3.spherize(g,.22,.03) : g;
   }
 
   /* 往烘焙列表里塞一块几何：位置 / 欧拉角 / 缩放 */
@@ -230,7 +236,7 @@ const RIG = (function(){
   }
   function matSkin(){
     if (!MATS.skin){
-      MATS.skin=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.63,metalness:0});
+      MATS.skin=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.86,metalness:0});
       window.SURFACE3?.apply(MATS.skin,'skin',true);
       MATS.skin.__keep=true;
     }

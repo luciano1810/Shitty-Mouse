@@ -11,6 +11,8 @@ func material(tint: String, metal: float=0.0, rough: float=.64) -> StandardMater
 	if not surfaces.has(key):
 		var m = StandardMaterial3D.new()
 		m.albedo_color = Color(tint)
+		m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+		m.specular_mode = BaseMaterial3D.SPECULAR_TOON
 		m.metallic = metal
 		m.roughness = rough
 		if m.albedo_color.a < .99:
@@ -27,7 +29,9 @@ func _finish(family: String) -> StandardMaterial3D:
 	var m = StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
 	m.vertex_color_is_srgb = true
-	m.roughness = .59
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	m.specular_mode = BaseMaterial3D.SPECULAR_TOON
+	m.roughness = .52
 	match family:
 		"metal":
 			m.roughness = .31
@@ -76,14 +80,14 @@ func _part(shape: String, pos: Vector3, dims: Vector3, tint: String, family: Str
 			mesh = SphereMesh.new()
 			mesh.radius = .5
 			mesh.height = 1.
-			mesh.radial_segments = 16
-			mesh.rings = 8
+			mesh.radial_segments = 24
+			mesh.rings = 12
 		else:
 			mesh = CylinderMesh.new()
 			mesh.height = 1.
 			mesh.bottom_radius = .5
 			mesh.top_radius = .5
-			mesh.radial_segments = 16
+			mesh.radial_segments = 24
 			mesh.rings = 1
 		primitives[shape] = mesh.get_mesh_arrays()
 	var arrays = primitives[shape]

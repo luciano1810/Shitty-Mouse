@@ -20,7 +20,8 @@ const TIDE_MARINA_STATION=(()=>{
     const floor=hub.accessLevels[level];
     floor.id=form.id;floor.marina=true;
     const at=(a,b,y=deck)=>({...city.entryPoint(hub,a,b),y});
-    const roof=new TIDE_KIT.Kit(TIDE_KIT.branch(root,'帆影码头站 · 双翼采光顶'),0);
+    const roofGroup=TIDE_KIT.branch(root,'帆影码头站 · 双翼采光顶');
+    const roof=new TIDE_KIT.Kit(roofGroup,0);
     canopy(env,hub,at,roof);
     roof.finish();
     const group=TIDE_KIT.branch(root,'帆影汇 · 3F 北翼换乘大厅');
@@ -77,8 +78,9 @@ const TIDE_MARINA_STATION=(()=>{
     // 若楼体在玩家停留时倒塌，仍保留通往梯井的撤离路线。离开后
     // 只剩贯通 R、A 与街面的核心筒，不再从梯段重新加载这层商场。
     let previous=false;
-    function sync(occupied){
-      const visible=open()||occupied&&previous&&group.visible;
+    function sync(occupied,inRange=true){
+      roofGroup.visible=inRange;
+      const visible=inRange&&(open()||occupied&&previous&&group.visible);
       previous=occupied;
       facility.update(visible,occupied);
       if(group.visible===visible)return;
@@ -665,7 +667,8 @@ const TIDE_MARINA_STATION=(()=>{
     const p=rail.at(st.s),H=st.hallHeight-p.y,P=BAYTRACK.profile.platform;
     const express=st.id==='marina-a',accent=express?'#8d72c7':'#bf533a';
     const cedar='#ae794e',cream='#eee6d4',slate='#224653',dark='#122e3a';
-    const k=new TIDE_KIT.Kit(TIDE_KIT.branch(root,'帆影汇 · '+rail.name+'候车厅'),0);
+    const branch=TIDE_KIT.branch(root,'帆影汇 · '+rail.name+'候车厅');
+    const k=new TIDE_KIT.Kit(branch,0);
     // 与商场一致的波浪金属嵌线。只使用实体分格和灯带，不盖住动态列车屏。
     function tide(a,b,y,v,depth,peak,tint){
       const n=20;
@@ -829,6 +832,7 @@ const TIDE_MARINA_STATION=(()=>{
       hall();
     });
     k.finish();
+    return branch;
   }
   return {build,stationInterior,fixtures:()=>fixtures};
 })();

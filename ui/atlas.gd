@@ -17,6 +17,8 @@ var ferry_path=PackedVector2Array()
 var ui
 var atlas: Dictionary = {}
 var map_view: SubViewport
+var detail_view: SubViewport
+var streets: Array=[]
 var room
 var ruins: Dictionary = {}
 var lines: Dictionary = {}
@@ -56,18 +58,11 @@ func build(screen) -> void:
 	atlas=JSON.parse_string(ui.game.runtime.map_data())
 	if atlas.has("airport"):
 		terminal_frame=Layer.terminal_frame(atlas.airport.building)
-	map_view=SubViewport.new()
-	map_view.size=Vector2i((Vector2(atlas.cols,atlas.rows)+Layer.OFFSET)*Layer.SCALE)
-	map_view.disable_3d=true
-	map_view.transparent_bg=true
-	map_view.render_target_update_mode=SubViewport.UPDATE_ONCE
-	map_view.handle_input_locally=false
-	ui.add_child(map_view)
-	var layer=Layer.new()
-	layer.carto=atlas
+	map_view=_base_view(Vector2i((Vector2(atlas.cols,atlas.rows)+Layer.OFFSET)*Layer.SCALE))
+	var layer=map_view.get_child(0)
+	_index_streets(layer)
 	if atlas.has("isles"):
 		ferry_path=layer.line_coords(atlas.isles.route)
-	map_view.add_child(layer)
 	map_texture=map_view.get_texture()
 	for line in atlas.lines:
 		lines[line.id]=Layer.route_color(line)
@@ -99,8 +94,7 @@ func receive(city: Dictionary,hud: Dictionary) -> void:
 			missing_bridges!=atlas.airport.building.get("missing_bridges",[])):
 		atlas.airport.building.empty_stands=empty_stands
 		atlas.airport.building.missing_bridges=missing_bridges
-		map_view.get_child(0).queue_redraw()
-		map_view.render_target_update_mode=SubViewport.UPDATE_ONCE
+		_refresh_base()
 	aim=hud.player[2]
 	if city.has("room"):
 		room=city.room
@@ -112,8 +106,7 @@ func receive(city: Dictionary,hud: Dictionary) -> void:
 			atlas.marina.get("open",true)!=city.get("marinaDoor",true)):
 		atlas.marina.ruined=ruins.has(atlas.marina.id)
 		atlas.marina.open=city.get("marinaDoor",true)
-		map_view.get_child(0).queue_redraw()
-		map_view.render_target_update_mode=SubViewport.UPDATE_ONCE
+		_refresh_base()
 	if city.map and not visible:
 		indoor=room!=null
 		zoom=1.
@@ -452,13 +445,122 @@ func _waypoint(mini: bool) -> void:
 			heading+=terminal_frame.get_rotation()
 		_marker(here,heading,10. if mini else 15.)
 
-func _city(mini: bool) -> void:
-	water_grid(region,Layer.SEA,mini)
+func _base_view(size: Vector2i) -> SubViewport:
+	var view=SubViewport.new()
+	view.size=size
+	view.disable_3d=true
+	view.transparent_bg=true
+	view.render_target_update_mode=SubViewport.UPDATE_ONCE
+	view.handle_input_locally=false
+	ui.add_child(view)
+	var layer=Layer.new()
+	layer.carto=atlas
+	view.add_child(layer)
+	return view
+
+func _refresh_base() -> void:
+	for view in [map_view,detail_view]:
+		if view:
+			view.get_child(0).queue_redraw()
+			view.render_target_update_mode=SubViewport.UPDATE_ONCE
+
+func _draw_base(mini: bool) -> void:
+	# Keep the overview for the HUD. At street scale rasterize only a screen-sized
+	# window, reusing the layer's draw commands when the camera moves.
+	if not mini and ratio*print_scale>Layer.SCALE:
+		var pixels=Vector2i((region.size*print_scale).ceil())
+		if not detail_view:
+			detail_view=_base_view(pixels)
+			detail_view.msaa_2d=Viewport.MSAA_4X
+			detail_view.get_child(0).smooth_strokes=false
+		var scale_px=Vector2(pixels)/region.size*ratio
+		var offset=-(world(region.position)+Layer.OFFSET)*scale_px
+		var camera=Transform2D(0.,scale_px/Layer.SCALE,0.,offset)
+		if detail_view.size!=pixels or detail_view.canvas_transform!=camera:
+			detail_view.size=pixels
+			detail_view.canvas_transform=camera
+			detail_view.render_target_update_mode=SubViewport.UPDATE_ONCE
+		ui.draw_texture_rect(detail_view.get_texture(),region,false)
+		return
 	var src=Rect2((world(region.position)+Layer.OFFSET)*Layer.SCALE,region.size/ratio*Layer.SCALE)
 	var clipped=src.intersection(Rect2(Vector2.ZERO,map_view.size))
 	if clipped.has_area():
 		var dst=Rect2(region.position+(clipped.position-src.position)*ratio/Layer.SCALE,clipped.size*ratio/Layer.SCALE)
 		ui.draw_texture_rect_region(map_texture,dst,clipped)
+
+# Local seeded shuffle keeps names stable across visits without touching game RNG.
+func _index_streets(layer: Layer) -> void:
+	var rng=RandomNumberGenerator.new()
+	rng.seed=0x71DE
+	var names=[]
+	for first in "清晴长望金银紫春秋碧玉白东南西北明安宁锦平新云松竹青红翠香文瑞丰景永广和海":
+		for last in "潮浦湾沙汀泉桥石溪洲帆港岚涛亭园林榕柳梅桂桐棠荷莲竹松山岭峰湖江河川水阳月星光华兴平宁庆福":
+			if first!=last:
+				names.append(first+last)
+	var pool=names.duplicate()
+	for road in atlas.deck+atlas.road:
+		var points=layer.line_coords(road[2])
+		if points.size()<2:
+			continue
+		var bounds=Rect2(points[0],Vector2.ZERO)
+		for point in points:
+			bounds=bounds.expand(point)
+		if names.is_empty():
+			names=pool.duplicate()
+		var pick=rng.randi_range(0,names.size()-1)
+		var stem=names[pick]
+		names[pick]=names.back()
+		names.pop_back()
+		var suffix="高架" if road[1] in ["highway","expressway","ramp"] else ("路" if road[0]>=4.75 else "街")
+		streets.append([bounds.grow(.1),points,stem+suffix,road[0]>=4.75])
+
+const STREET_FONT_SIZE=24
+
+func _street_labels(taken: Array) -> void:
+	var visible_area=Rect2(world(region.position),region.size/ratio)
+	var corners=PackedVector2Array([visible_area.position,Vector2(visible_area.end.x,visible_area.position.y),
+		visible_area.end,Vector2(visible_area.position.x,visible_area.end.y)])
+	for street in streets:
+		if not visible_area.intersects(street[0]) or ratio*(4. if street[3] else 3.3)<STREET_FONT_SIZE+5.:
+			continue
+		for path in Geometry2D.intersect_polyline_with_polygon(street[1],corners):
+			if _street_name(path,street[2],taken):
+				break
+
+func _street_name(path: PackedVector2Array,label: String,taken: Array) -> bool:
+	var curve=Curve2D.new()
+	for point in path:
+		curve.add_point(project(point))
+	var length=curve.get_baked_length()
+	var width=ui.tw(label,STREET_FONT_SIZE,1)+14.
+	if length<width+20.:
+		return false
+	for fraction in [.5,.3,.7,.15,.85]:
+		var d=length*fraction
+		if minf(d,length-d)<width*.5+8.:
+			continue
+		var start=curve.sample_baked(d-width*.5)
+		var end=curve.sample_baked(d+width*.5)
+		if start.distance_to(end)<width-1.:
+			continue
+		var center=(start+end)*.5
+		var angle=wrapf((end-start).angle(),-PI*.5,PI*.5)
+		var size=Vector2(width,STREET_FONT_SIZE+9.)
+		var box=Transform2D(angle,center)*Rect2(-size*.5,size)
+		if not region.encloses(box) or taken.any(func(other): return other.intersects(box.grow(4))):
+			continue
+		ui.tilt(center,rad_to_deg(angle))
+		var baseline=Vector2(-width*.5,STREET_FONT_SIZE*.36)
+		ui.draw_string_outline(ui.font_strong,baseline,label,HORIZONTAL_ALIGNMENT_CENTER,width,STREET_FONT_SIZE,4,Color.WHITE)
+		ui.draw_string(ui.font_strong,baseline,label,HORIZONTAL_ALIGNMENT_CENTER,width,STREET_FONT_SIZE,BASE)
+		ui.tilt(Vector2.ZERO)
+		taken.append(box)
+		return true
+	return false
+
+func _city(mini: bool) -> void:
+	water_grid(region,Layer.SEA,mini)
+	_draw_base(mini)
 	var taken=[]
 	var a=world(region.position)
 	var b=world(region.end)
@@ -537,6 +639,11 @@ func _city(mini: bool) -> void:
 					_tag(court[6],p,TRIM,15,taken)
 		for landmark in places:
 			_tag(landmark[0],landmark[1],TRIM if landmark[2]>1 else ui.QUIET,17,taken)
+		if ratio>=5.:
+			if ui.data.city.waypoint:
+				var pin=project(_map_pin(ui.data.city.waypoint,false)).clamp(region.position+Vector2(19,53),region.end-Vector2(19,19))
+				taken.append(Rect2(pin-Vector2(19,53),Vector2(38,72)))
+			_street_labels(taken)
 	_waypoint(mini)
 
 func _marina_overlay(taken: Array) -> void:
@@ -1206,9 +1313,9 @@ func full() -> void:
 	for route in atlas.lines:
 		var down=route.id in ui.data.city.down
 		var at=Vector2(sx+15,legend.get_center().y)
-		ui.draw_circle(at,16.,lines[route.id],true,-1,true)
+		ui.draw_circle(at,16.,ui.QUIET if down else lines[route.id],true,-1,true)
 		ui.center(route.code,Rect2(at-Vector2(16,16),Vector2(32,32)),18,WHITE,3)
-		ui.ink(route.name+(" · 停" if down else ""),sx+43,at.y+7,20,ui.RED if down else TRIM,1,112)
+		ui.ink(route.name,sx+43,at.y+7,20,TRIM,1,112)
 		sx+=142.
 	var ferry_mark=Vector2(sx+15,legend.get_center().y)
 	ui.draw_circle(ferry_mark,16.,FERRY,true,-1,true)

@@ -100,6 +100,8 @@ func _real_material(hex: String, family: String) -> StandardMaterial3D:
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.albedo_color = c
 	m.vertex_color_use_as_albedo = true
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	m.specular_mode = BaseMaterial3D.SPECULAR_TOON
 	m.metallic = .62 if family == "metal" else .08 if family == "glass" else .03
 	m.roughness = .16 if family == "glass" else .29 if family == "metal" else .76
 	real_materials[key] = m

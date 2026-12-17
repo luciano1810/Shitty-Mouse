@@ -6,7 +6,7 @@ const NEAR3=(()=>{
   const q=new THREE.Quaternion(),e=new THREE.Euler(),m=new THREE.Matrix4(),pos=new THREE.Vector3(),
     scale=new THREE.Vector3();
   const PI=Math.PI,near=DAY3.view;
-  let root,seed=0,last='',ticks=0,damp=0,lastStep=null,foot=1,rainT=0,dust;
+  let root,seed=0,last='',lastStaticKey='',lastPx=-1e9,lastPz=-1e9,ticks=0,damp=0,lastStep=null,foot=1,rainT=0,dust;
   function pool(name,parts,cap=80,mat=RIG.matBody()){
     const mesh=new THREE.InstancedMesh(RIG.bake(parts),mat,cap);
     mesh.frustumCulled=false;mesh.name='near:'+name;mesh.count=0;
@@ -200,15 +200,24 @@ const NEAR3=(()=>{
     if(pausedTransit){last='';spray.length=prints.length=0;return;}
     const t=DAY3.elapsed,indoor=near.indoor>.5, floor=G.inBuilding?G.inBuilding.level:G.floor;
     seed=floor*213+35;
-    const id=[Math.floor(p.x),Math.floor(p.z),floor,indoor,G.inBuilding?.id,DAY3.level].join('/');
-    ticks-=dt;
-    if(last!==id||ticks<0){
-      ticks=.75;last=id;
+    const dmg=typeof RoadDamage!=='undefined'?RoadDamage.count:0;
+    const id=[Math.floor(p.x),Math.floor(p.z),Math.round(p.y*20),floor,indoor,G.inBuilding?.id,DAY3.level,dmg].join('/');
+    if(last!==id){
+      last=id;
       refresh(p,p.y,indoor);
     }
-    for(const mesh of kinds.values())mesh.count=0;
     const wind=(G.weather?.windSpeed||0)*.07;
+    const windy=wind>1e-4;
+    const rebuildStatic=lastStaticKey!==id||Math.abs(p.x-lastPx)>.015||Math.abs(p.z-lastPz)>.015;
+    if(rebuildStatic){lastStaticKey=id;lastPx=p.x;lastPz=p.z;}
+    const isDynPool=name=>name==='ant'||name==='print'||name==='spray'||(windy&&(name==='leaf'||(!indoor&&name==='paper')));
+    for(const [name,mesh] of kinds){
+      if(rebuildStatic||isDynPool(name)){mesh.count=0;mesh._dirtyNow=true;}
+      else mesh._dirtyNow=false;
+    }
     for(const b of bits){
+      const dyn=b.name==='ant'||(windy&&(b.name==='leaf'||(!indoor&&b.name==='paper')));
+      if(!rebuildStatic&&!dyn)continue;
       const d=Math.hypot(p.x-b.x,p.z-b.z);
       const fade=Math.min(1,Math.max(0,[3.7,5.6,7.6,9.6][DAY3.level]-d));
       if(fade<=0)continue;
@@ -227,7 +236,7 @@ const NEAR3=(()=>{
     water(p,dt,indoor,floor);
     for(const a of kinds.values()){
       a.visible=a.count>0;
-      if(a.visible)a.instanceMatrix.needsUpdate=true;
+      if(a.visible&&a._dirtyNow)a.instanceMatrix.needsUpdate=true;
     }
     const count=Math.floor(110*DAY3.presets[DAY3.fx].detail);
     dust.visible=DAY3.fx>0 && (indoor||near.day>.2) && (indoor||near.cloud<.64);
@@ -242,6 +251,6 @@ const NEAR3=(()=>{
     }
     attr.needsUpdate=true;dust.geometry.setDrawRange(0,count);
   }
-  function reset(){last='';damp=rainT=0;lastStep=null;prints.length=spray.length=0;}
+  function reset(){last='';lastStaticKey='';lastPx=lastPz=-1e9;damp=rainT=0;lastStep=null;prints.length=spray.length=0;}
   return {reset,update,stats:()=>({bits:bits.length,prints:prints.length,spray:spray.length})};
 })();

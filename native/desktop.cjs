@@ -57,7 +57,13 @@ function send(code,args) {
 }
 function bridge(code,...args) {
   if (code===0) return clock.now();
-  // Only the active prefix of the reusable submission queue is meaningful.
+  // Only the active prefix of reusable submission and MultiMesh buffers is meaningful.
+  if (code===4 && args[2]>0) {
+    const n=args[2], ch=args[5]||3;
+    if (args[3]?.length>n*16) args[3]=args[3].subarray(0,n*16);
+    if (args[4]?.length>n*ch) args[4]=args[4].subarray(0,n*ch);
+    if (args[6]?.length>n) args[6]=args[6].subarray(0,n);
+  }
   if (code===5) args[0]=args[0].subarray(0,args[1]);
   send(code,args);
   if (code===8 || code===11) flush();

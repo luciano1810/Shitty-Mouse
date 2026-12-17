@@ -106,6 +106,28 @@ function clearance(r){
   return k;
 }
 const output={},all=[];
+// Keep the surveyed street frontages clear during a subsequent parcel fit.
+// IDs 101+ belong to the fixed blocks along the realigned highway.
+const fixed={
+  "arcade-101":[234,345,14,13,248,351,"E",2,"residential-mid","榕荫茶室",2,"restaurant"],
+  "arcade-102":[234,362,14,13,248,368,"E",2,"residential-mid","青石书屋",3,"retail"],
+  "arcade-103":[255,359,14,13,254,365,"W",2,"residential-mid","春晓花店",2,"retail"],
+  "arcade-104":[254,373,14,13,253,379,"W",3,"residential-mid","榕记面馆",2,"restaurant"],
+  "arcade-105":[233,388,14,13,239,387,"N",2,"residential-mid","顺安粮油",2,"retail"],
+  "arcade-106":[324,354,13,12,337,359,"E",2,"residential-mid","港城小厨",2,"restaurant"],
+  "arcade-107":[345,353,11,10,344,357,"W",2,"residential-mid","家和裁缝",1,"retail"],
+  "arcade-108":[362,336,10,11,366,335,"N",2,"residential-mid","榕里报刊",1,"retail"],
+  "arcade-109":[432,336,14,13,438,335,"N",2,"residential-mid","东来饼家",2,"restaurant"],
+  "arcade-110":[297,270,12,12,302,269,"N",2,"commercial","新桥文具",2,"retail"],
+  "arcade-111":[1328,443,11,10,1333,442,"N",2,"sail-quay","帆影渔具",1,"retail"]
+};
+for(const [key,row] of Object.entries(fixed)){
+  const [x,y,w,h,ex,ey,dir,span]=row;
+  const [,dx,dy]=dirs.find(v=>v[0]===dir);
+  const r={x,y,w,h,ex,ey,dir,span,delta:dx+dy*W};
+  if(!free(r)||!d.rectFree(x,y,x+w-1,y+h-1))throw Error('Blocked frontage '+key);
+  restore(r,1);
+}
 const widths=[
   [9,10],[9,11],[10,10],[10,11],[10,12],[11,11],[11,12],[11,13],
   [12,12],[12,13],[12,14],[12,15],[13,13],[13,14],[13,15],[13,16],
@@ -336,6 +358,7 @@ for(const b of arcade){
   restore(r,1);
   output[b.id]=[r.x,r.y,r.w,r.h,r.ex,r.ey,r.dir,r.span,'commercial',b.name,b.floorCount,b.use];
 }
+Object.assign(output,fixed);
 function metrics(group){
   if(!group.length)return {buildings:0,floors:0};
   const stats=values=>{

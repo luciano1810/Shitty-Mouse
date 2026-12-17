@@ -516,6 +516,7 @@ const RIGRAT = (function(){
       p.setXYZ(i,x*(1+.135*cheek-.078*socket),y-.002*cheek,z);
     }
     mask.computeVertexNormals();
+    FORM3.spherize?.(mask,.26,.02);
     addPart(head,mask,'#ffffff');
     const headMesh=meshOf(head,matFur());
     headMesh.name='rat:face';

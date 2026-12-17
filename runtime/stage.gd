@@ -60,9 +60,11 @@ const FRONT_SHADER = preload("res://shaders/front.gdshader")
 var cascade
 var news_screen
 var portraits: Array = []
+var sun_shadow_dir := Vector3.ZERO
+var sun_anchor := Vector3(1e9, 0.0, 1e9)
 
 func preferred_aa() -> int:
-	return 4 if metal_temporal else 3 if forward_plus else 1
+	return 1
 
 func _ready() -> void:
 	var device = RenderingServer.get_rendering_device()
@@ -89,24 +91,27 @@ func _ready() -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_sky_contribution = 0.0
-	env.ambient_light_color = Color("#f0e9dc")
+	env.ambient_light_color = Color("#eef4fa")
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.06
-	env.tonemap_white = 5.4
+	if ClassDB.class_has_integer_constant("Environment","TONE_MAPPER_AGX"):
+		env.tonemap_mode = ClassDB.class_get_integer_constant("Environment","TONE_MAPPER_AGX")
+	else:
+		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.08
+	env.tonemap_white = 6.2
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	env.fog_sky_affect = 0
-	env.fog_sun_scatter = 0.11
-	env.glow_intensity = 0.34
-	env.glow_hdr_threshold = 1.14
-	env.glow_hdr_scale = 1.8
-	env.glow_bloom = 0.004
-	env.ssao_radius = 0.46
-	env.ssao_intensity = 2.2
-	env.ssao_power = 1.68
-	env.ssao_detail = 0.84
-	env.ssao_light_affect = 0.32
-	env.ssao_sharpness = 0.86
+	env.fog_sun_scatter = 0.14
+	env.glow_intensity = 0.28
+	env.glow_hdr_threshold = 1.18
+	env.glow_hdr_scale = 1.75
+	env.glow_bloom = 0.005
+	env.ssao_radius = 0.54
+	env.ssao_intensity = 0.92
+	env.ssao_power = 1.32
+	env.ssao_detail = 0.45
+	env.ssao_light_affect = 0.10
+	env.ssao_sharpness = 0.90
 	env.ssil_radius = 1.34
 	env.ssil_intensity = .68
 	env.ssil_sharpness = .88
@@ -116,13 +121,14 @@ func _ready() -> void:
 	sunlight.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sunlight.directional_shadow_max_distance = 45.0
-	sunlight.directional_shadow_split_1 = 0.11
-	sunlight.directional_shadow_split_2 = 0.26
-	sunlight.directional_shadow_split_3 = 0.55
+	sunlight.directional_shadow_split_1 = 0.14
+	sunlight.directional_shadow_split_2 = 0.32
+	sunlight.directional_shadow_split_3 = 0.60
 	sunlight.directional_shadow_blend_splits = true
+	sunlight.directional_shadow_pancake_size = 60.0
 	sunlight.shadow_bias = 0.025
-	sunlight.shadow_normal_bias = 0.46
-	sunlight.shadow_blur = 1.2
+	sunlight.shadow_normal_bias = 0.84
+	sunlight.shadow_blur = 1.60
 	sunlight.shadow_opacity = 0.9
 	add_child(camera)
 	camera.current = true
@@ -171,16 +177,16 @@ func set_quality(level: int, scale: float) -> void:
 			env.set("pathtracing_enabled",false)
 			viewport.set("use_pathtracing",false)
 		env.ssao_enabled = forward_plus and not traced and graphics.get("ssao",level >= 2)
-		env.ssil_enabled = forward_plus and not traced and graphics.get("ssil",level >= 3)
-		env.ssr_enabled = forward_plus and not traced and graphics.get("ssr",level >= 2)
+		env.ssil_enabled = forward_plus and not traced and graphics.get("ssil",false)
+		env.ssr_enabled = forward_plus and not traced and graphics.get("ssr",false)
 		env.ssr_max_steps = [12,20,32,56][graphics.get("ssr_quality",level)]
 		ink_edges.visible = forward_plus and graphics.get("outline",true)
 		env.adjustment_enabled = true
-		env.adjustment_saturation = 1.12*graphics.get("color_saturation",1.)
-		env.adjustment_contrast = 1.02*graphics.get("contrast",1.)
+		env.adjustment_saturation = 1.22*graphics.get("color_saturation",1.)
+		env.adjustment_contrast = 1.05*graphics.get("contrast",1.)
 		env.glow_enabled = graphics.get("bloom",level > 0)
-		env.ssao_radius = 0.48 if level > 2 else 0.38
-		env.ssao_intensity = 2.32 if level > 2 else 1.95
+		env.ssao_radius = 0.56 if level > 2 else 0.44
+		env.ssao_intensity = 1.02 if level > 2 else 0.86
 		if env.ssao_enabled:
 			var occlusion = int(graphics.get("ssao_quality",level))
 			var grades = [RenderingServer.ENV_SSAO_QUALITY_LOW,RenderingServer.ENV_SSAO_QUALITY_MEDIUM,
@@ -195,9 +201,9 @@ func set_quality(level: int, scale: float) -> void:
 		if aa >= 3 and not forward_plus:
 			aa = 1
 		sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if shadow < 2 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-		sunlight.directional_shadow_blend_splits = shadow >= 3
+		sunlight.directional_shadow_blend_splits = shadow >= 2
 		sunlight.directional_shadow_max_distance = [23.0,32.0,45.0,64.0][graphics.get("shadow_range",shadow)]
-		RenderingServer.directional_shadow_atlas_set_size([768,1024,2048,4096][shadow],true)
+		RenderingServer.directional_shadow_atlas_set_size([1024,2048,4096,4096][shadow],true)
 		# Each property immediately reconfigures render buffers. Leave the
 		# previous AA method before switching between temporal and MSAA.
 		if aa != 2:
@@ -218,12 +224,12 @@ func set_quality(level: int, scale: float) -> void:
 			viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 		min_scale = min_temporal_scale if aa == 4 else .5 if aa >= 3 else .45
 		max_scale = max_temporal_scale if aa == 4 else 1.
-		viewport.fsr_sharpness = 1.-graphics.get("sharpness",.54)
+		viewport.fsr_sharpness = 1.-graphics.get("sharpness",.78)
 		previous_scale = -1.0
 	if abs(previous_scale-scale) > 0.001:
 		previous_scale = scale
 		var pixel_ratio = maxf(1.0, get_window().content_scale_factor)
-		var cap = minf(1.0, [1.0,1.25,1.5,2.0][level]/pixel_ratio)
+		var cap = minf(1.0, [1.35,1.70,2.25,2.50][level]/pixel_ratio)
 		viewport.scaling_3d_scale = clampf(cap*scale,min_scale,max_scale)
 
 func vector(a: Array, offset: int=0) -> Vector3:
@@ -358,10 +364,18 @@ func present(view: Dictionary, level: int, scale: float, dt: float) -> void:
 	present_news(view.get("screen"))
 	camera.near = maxf(.005,view.near)
 	camera.far = view.far
-	sunlight.look_at(-vector(view.dir).normalized(),Vector3.UP)
+	var live_dir: Vector3 = vector(view.dir).normalized()
+	var cam_pos: Vector3 = camera.transform.origin
+	var anchor_dx: float = cam_pos.x - sun_anchor.x
+	var anchor_dz: float = cam_pos.z - sun_anchor.z
+	if sun_shadow_dir.dot(live_dir) < 0.999994 or (anchor_dx * anchor_dx + anchor_dz * anchor_dz) > 9216.0:
+		sun_shadow_dir = live_dir
+		sun_anchor = Vector3(snappedf(cam_pos.x, 64.0), 0.0, snappedf(cam_pos.z, 64.0))
+		sunlight.global_position = sun_anchor
+		sunlight.look_at(sun_anchor - sun_shadow_dir, Vector3.UP)
 	sunlight.light_energy = maxf(0,view.light)
 	sunlight.light_color = srgb(view.direct).lerp(Color("#ffe3b1"),.16*view.day)
-	RenderingServer.global_shader_parameter_set("tide_key",sunlight.global_basis.z)
+	RenderingServer.global_shader_parameter_set("tide_key",live_dir)
 	if view.has("portrait"):
 		if not still:
 			portrait_mode()
@@ -380,11 +394,11 @@ func present(view: Dictionary, level: int, scale: float, dt: float) -> void:
 	var flash = float(view.flash)
 	RenderingServer.global_shader_parameter_set("tide_climate",Vector4(wet,day,view.cloud,room))
 	update_sky(vector(view.horizon),vector(view.top),vector(view.solar),Vector4(day,view.cloud,view.night,flash),elapsed)
-	var ambient = srgb(view.ambient).lerp(srgb(view.hemi),.38).lerp(Color("#a4dbe4"),.14*day)
-	ambient = ambient.lerp(Color("#ffe4ca"),room*(.13 if view.underground else .23))
+	var ambient = srgb(view.ambient).lerp(srgb(view.hemi),.44).lerp(Color("#b4e5f7"),.24*day)
+	ambient = ambient.lerp(Color("#ffe8cf"),room*(.16 if view.underground else .27))
 	env.ambient_light_color = ambient
-	env.ambient_light_energy = (.54 if view.underground else .42+.096*day+.056*room+.057*view.cloud)+flash*.79
-	env.tonemap_exposure = (1.045+.072*room+.055*view.dusk)*graphics.get("exposure",1.)
+	env.ambient_light_energy = (.58 if view.underground else .48+.12*day+.065*room+.062*view.cloud)+flash*.79
+	env.tonemap_exposure = (1.075+.075*room+.055*view.dusk)*graphics.get("exposure",1.)
 	env.fog_enabled = graphics.get("fog",true) and view.density > 0.0001 and not view.underground
 	env.fog_light_color = srgb(view.fog).lerp(Color("#9edbdc"),.19*day)
 	env.fog_density = maxf(.0,view.density*(.54-.38*room))

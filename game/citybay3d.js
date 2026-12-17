@@ -8,7 +8,7 @@ const CBAY = (function () {
   const matrix = new THREE.Matrix4();
   const stats = {};
   const leafy=[], solids=[],facades=[];
-  let frontage=null,shell=null,inside=null,spanning=false;
+  let frontage=null,shell=null,inside=null,spanning=false,railStructure=false,highwaySign=false;
   const shells=new Map();
   const stowed=new THREE.Matrix4().makeScale(0,0,0);
   // 街屋共用批次，进门只隐藏当前楼的外壳。已经撞坏的装饰出门后仍保持损坏。
@@ -81,6 +81,8 @@ const CBAY = (function () {
     let bin=parts.get(key);
     if(!bin){bin={kx,kz,lamp,detail,items:[]};parts.set(key,bin);}
     if(spanning)bin.span=true;
+    if(railStructure)bin.rail=true;
+    if(highwaySign)bin.hwy=true;
     const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,L=Math.hypot(dx,dy,dz);
     if(L<0.0001)return;
     const t=Math.hypot(dx,dz),c=t>1e-7?dx/t:1,s=t>1e-7?dz/t:0;
@@ -127,8 +129,8 @@ const CBAY = (function () {
       mesh.frustumCulled=false;
       mesh.receiveShadow=!bin.lamp;
       root.add(mesh);
-      const track=bin.items.some(it=>it.railPart);
-      const range=bin.span?(bin.detail?92:245):track?(bin.detail?79:157):(bin.detail?56:114);
+      const track=bin.rail||bin.items.some(it=>it.railPart);
+      const range=bin.span?(bin.detail?120:325):(track||bin.hwy)?(bin.detail?108:275):(bin.detail?64:148);
       const hasHouses=bin.items.some(it=>it.shell);
       chunks.push({mesh,x,z,bounds:bounds.expandByScalar(.001),range,
         sweepBounds:hasHouses?bounds.clone().expandByScalar(14):bounds});
@@ -150,17 +152,26 @@ const CBAY = (function () {
     parts.clear();
   }
 
-  // 同一张图集记录多块静态标牌，正反面共享材质与一次提交。
-  // 到站倒计时单独更新，不会因数字变化重传整张图集。
+  // 同一张 2048 图集记录多块静态标牌，几何按 52m 空间块切分并纳入 chunks 视距裁剪，
+  // 确保任何车站牌或高架路牌都严格先于其依附的站房/门架结构隐藏，绝不悬空飘在天上。
   let sheet=null;
   function panel(text,sub,p,dx,dz,w,h,bg,ink='#fff7de'){
     if(!sheet || sheet.count===48){
       finishSheet();
       const cv=document.createElement('canvas');cv.width=2048;cv.height=2048;
-      sheet={cv,g:cv.getContext('2d'),count:0,uv:[],pos:[],idx:[]};
+      sheet={cv,g:cv.getContext('2d'),count:0,bins:new Map()};
     }
-    const {g,uv,pos,idx}=sheet;
-    CITYPARTS.mark(sheet,pos.length);
+    const {g,bins}=sheet;
+    const kx=Math.floor(p.x/unit),kz=Math.floor(p.z/unit),bkey=kx+','+kz;
+    let sbin=bins.get(bkey);
+    if(!sbin){
+      sbin={kx,kz,uv:[],pos:[],idx:[],range:118};
+      bins.set(bkey,sbin);
+    }
+    const pRange=spanning?275:(railStructure||highwaySign)?220:118;
+    if(pRange>sbin.range)sbin.range=pRange;
+    const {uv,pos,idx}=sbin;
+    CITYPARTS.mark(sbin,pos.length);
     const n=sheet.count++,x=(n%4)*512,y=Math.floor(n/4)*168;
     g.save();g.translate(x,y);
     g.fillStyle=bg;g.fillRect(0,0,512,168);
@@ -183,13 +194,22 @@ const CBAY = (function () {
     if(!sheet)return;
     const tex=new THREE.CanvasTexture(sheet.cv);
     tex.encoding=THREE.sRGBEncoding;tex.anisotropy=4;
-    const geo=new THREE.BufferGeometry();
-    geo.setAttribute('position',new THREE.Float32BufferAttribute(sheet.pos,3));
-    geo.setAttribute('uv',new THREE.Float32BufferAttribute(sheet.uv,2));
-    geo.setIndex(sheet.idx);
-    CITYPARTS.finish(sheet,geo.attributes.position);
-    const mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map:tex,toneMapped:false}));
-    mesh.name='bay:wayfinding';root.add(mesh);sheet=null;
+    const mat=new THREE.MeshBasicMaterial({map:tex,toneMapped:false});
+    for(const sbin of sheet.bins.values()){
+      if(!sbin.idx.length)continue;
+      const geo=new THREE.BufferGeometry();
+      geo.setAttribute('position',new THREE.Float32BufferAttribute(sbin.pos,3));
+      geo.setAttribute('uv',new THREE.Float32BufferAttribute(sbin.uv,2));
+      geo.setIndex(sbin.idx);
+      CITYPARTS.finish(sbin,geo.attributes.position);
+      geo.computeBoundingBox();
+      const mesh=new THREE.Mesh(geo,mat);
+      mesh.name='bay:wayfinding:'+sbin.kx+','+sbin.kz;
+      root.add(mesh);
+      const bx=geo.boundingBox.clone().expandByScalar(.08);
+      chunks.push({mesh,x:(sbin.kx+.5)*unit,z:(sbin.kz+.5)*unit,bounds:bx,sweepBounds:bx,range:sbin.range});
+    }
+    sheet=null;
   }
   // Godot 读取材质属性。站房石材按世界尺寸取样，车厢烤漆随列车移动。
   function stationMaterial(car=false){
@@ -640,6 +660,8 @@ const CBAY = (function () {
   function beacon(b){
     const h=b.height,owner=CITYPARTS.current();
     owner.group=new THREE.Group();root.add(owner.group);
+    const bBounds=new THREE.Box3(new THREE.Vector3(b.x-2.2,0,b.z-2.2),new THREE.Vector3(b.x+2.2,h+3.4,b.z+2.2));
+    chunks.push({mesh:owner.group,x:b.x,z:b.z,bounds:bBounds,sweepBounds:bBounds,range:245});
     CITYPARTS.bounds(owner,b.x,0,b.z,3.56,h,3.56);
     solid(b.x,b.z,3.1,h,3.1);
     for(let i=0;i<7;i++){
@@ -1102,14 +1124,18 @@ const CBAY = (function () {
 
     city.fringe.lots.forEach(tenement);
     city.infill.forEach(tenement);
+    highwaySign=true;
     city.highways.forEach(accessSigns);
+    highwaySign=false;
+    railStructure=true;
     city.railways.forEach(railbed);
     flush();
     const outer=body;
     body=stationMaterial();
     BAYRAIL.build({city,root,cube,body,luminous,pt,box,segment,post,panel,solid,color,railContact,
       carFinish:stationMaterial(true)});
-    flush();finishSheet();body=outer;
+    flush();finishSheet();
+    railStructure=false;body=outer;
     Object.assign(stats,{bridges:c.bridges.length,stations:c.stations.length,lines:c.railways.length,
       trains:BAYRAIL.trains().length,railLength:c.stats().railLength,streetHouses:c.infill.length+c.fringe.lots.length,chunks:chunks.length});
     update(0,{player:{x:22,z:16}});

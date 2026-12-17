@@ -326,7 +326,13 @@ Tide.settlement=(t,entry,result)=>{
 Tide.resetRound=()=>{
   CITYUI.reset();UI3.reset();Tide.conclusion=null;Tide.struggle=null;
   G.paused=false;TideDynamics.reset();
-  const begun=performance.now();Tide.loading=!G3.booted;reset();Tide.loading=false;
+  const begun=performance.now();Tide.loading=!G3.booted;reset();
+  if(typeof rat!=='undefined'){
+    if(typeof CB3!=='undefined'&&CB3.prewarm)CB3.prewarm(rat.x/TILE,rat.y/TILE,84);
+    if(typeof CITYACT!=='undefined'&&CITYACT.prewarm)CITYACT.prewarm(rat.x,rat.y,24);
+  }
+  Tide.gpuWarmed=false;
+  Tide.loading=false;
   console.log('场景准备',Math.round(performance.now()-begun),'ms');
 };
 Tide.beginRun=origin=>{
@@ -349,6 +355,13 @@ Tide.command=cmd=>{
       if(!G3.started){
         sfx.click();G3.start();
         Tide.beginRun(a);
+        if(!Tide.gpuWarmed&&typeof R3!=='undefined'&&R3.scene){
+          const rx=typeof rat!=='undefined'?rat.x/TILE:0,rz=typeof rat!=='undefined'?rat.y/TILE:0;
+          if(typeof CB3!=='undefined'&&CB3.prewarm)CB3.prewarm(rx,rz,84);
+          if(typeof CITYACT!=='undefined'&&CITYACT.prewarm&&typeof rat!=='undefined')CITYACT.prewarm(rat.x,rat.y,24);
+          Tide.prewarmGpu?.(R3.scene,rx,rz);
+          Tide.gpuWarmed=true;
+        }
       }break;
     case 'hero':{
       if(G3.started)break;
@@ -362,7 +375,17 @@ Tide.command=cmd=>{
       if(!G.over)return;
       if(a){UI3.reset();CITYUI.reset();TideDynamics.reset();Tide.conclusion=null;
         el('chooseHeroAgain').send('click');}
-      else{Tide.resetRound();CITYGAME.onStart();Tide.beginRun(Tide.origin);bgmStart();Tide.playing=true;}
+      else{
+        Tide.resetRound();CITYGAME.onStart();Tide.beginRun(Tide.origin);
+        if(!Tide.gpuWarmed&&typeof R3!=='undefined'&&R3.scene){
+          const rx=typeof rat!=='undefined'?rat.x/TILE:0,rz=typeof rat!=='undefined'?rat.y/TILE:0;
+          if(typeof CB3!=='undefined'&&CB3.prewarm)CB3.prewarm(rx,rz,84);
+          if(typeof CITYACT!=='undefined'&&CITYACT.prewarm&&typeof rat!=='undefined')CITYACT.prewarm(rat.x,rat.y,24);
+          Tide.prewarmGpu?.(R3.scene,rx,rz);
+          Tide.gpuWarmed=true;
+        }
+        bgmStart();Tide.playing=true;
+      }
       break;
     case 'task':Assignments.command(a);break;
     case 'task_pin':Casebook.mark(a);break;

@@ -570,11 +570,11 @@ const CB3 = (function(){
   };
 
   const FACADE_COLORS = {
-    glass:    { base: 0x23313d, wall: 0x2c3c49, accent: 0x5d93b0, trim: 0xc4d6e2, lit: 0xd4e9ff },
-    brick:    { base: 0x784636, wall: 0x7f4f3d, accent: 0xa86444, trim: 0xd2b086, lit: 0xffd19a },
-    concrete: { base: 0x77736a, wall: 0x7d7970, accent: 0xa39c8c, trim: 0xd0c8b8, lit: 0xffdfb2 },
-    metal:    { base: 0x4d585e, wall: 0x556066, accent: 0x8a6244, trim: 0xaaa89a, lit: 0xffcf8c },
-    neon:     { base: 0x232632, wall: 0x2a2d3a, accent: 0xff5f8a, trim: 0x59e0c0, lit: 0xff9ad0 }
+    glass:    { base: 0x628dad, wall: 0x709bba, accent: 0x67b8de, trim: 0xe3eef5, lit: 0xdcf0ff },
+    brick:    { base: 0xc47558, wall: 0xcf8063, accent: 0xe08d5e, trim: 0xf0dcc0, lit: 0xffd8a6 },
+    concrete: { base: 0xbcb6a8, wall: 0xc7c1b2, accent: 0xd4cbb8, trim: 0xefe9dc, lit: 0xffe4bd },
+    metal:    { base: 0x7d8f9c, wall: 0x899ba8, accent: 0xc48554, trim: 0xd6d4c8, lit: 0xffd699 },
+    neon:     { base: 0x6e6596, wall: 0x7b72a6, accent: 0xff6192, trim: 0x5ce8c6, lit: 0xffa6d8 }
   };
 
   const KINDS = {
@@ -664,47 +664,46 @@ const CB3 = (function(){
     let accent = hexOf(src.accent, fc.accent);
     let trim = hexOf(src.trim, fc.trim);
     let lit = hexOf(src.lit, ds.lit);
-    /* 同 district 也拉开色差，但保持地区色温 */
-    base = shade(mixHex(base, fc.base, 0.45), 0.66 + rng() * 0.18);
-    accent = shade(mixHex(accent, fc.accent, 0.4), 0.82 + rng() * 0.18);
-    trim = shade(mixHex(trim, fc.trim, 0.35), 0.8);
+    /* 同 district 也拉开色差，但保持明快卡通明度与色温 */
+    base = shade(mixHex(base, fc.base, 0.40), 0.90 + rng() * 0.16);
+    accent = shade(mixHex(accent, fc.accent, 0.38), 0.92 + rng() * 0.14);
+    trim = shade(mixHex(trim, fc.trim, 0.32), 0.96);
     lit = mixHex(lit, fc.lit, 0.28);
-    if (b.districtKind === 'residential') lit = mixHex(lit, 0xffc27a, 0.32);
-    if (b.districtKind === 'downtown') lit = mixHex(lit, 0xcfe4ff, 0.2);
+    if (b.districtKind === 'residential') lit = mixHex(lit, 0xffc882, 0.32);
+    if (b.districtKind === 'downtown') lit = mixHex(lit, 0xd6e9ff, 0.22);
     if (facade === 'neon'){ accent = mixHex(accent, 0xff5f8a, 0.35); trim = mixHex(trim, 0x59e0c0, 0.3); }
 
-    /* 四类建筑各用一套色温：住宅暖砖米色、商业霓虹点缀、工业灰蓝锈色、办公冷玻璃。
-       即使城市数据给每栋独立颜色，也强行拉回家族色，保证一眼可分。 */
+    /* 四类建筑各用一套明快卡通色温：住宅暖杏砖色、商业珊瑚/薄荷撞色、工业蓝灰赭石、办公天青玻璃 */
     const fam = b.cat;
     if (fam === 'residential'){
-      base = mixHex(base, 0x7b4e38, 0.34);
-      accent = mixHex(accent, 0xa86444, 0.32);
-      trim = mixHex(trim, 0xd8b890, 0.38);
-      lit = mixHex(lit, 0xffc98a, 0.34);
+      base = mixHex(base, 0xd68c67, 0.30);
+      accent = mixHex(accent, 0xe38a5b, 0.32);
+      trim = mixHex(trim, 0xf2dec0, 0.38);
+      lit = mixHex(lit, 0xffcf91, 0.34);
     } else if (fam === 'shop'){
-      base = mixHex(base, 0x2a2230, 0.3);
-      accent = mixHex(accent, (b.seed & 1) ? 0xff5f8a : 0x59e0c0, 0.46);
-      trim = mixHex(trim, 0xe4c9a4, 0.24);
-      lit = mixHex(lit, 0xffcf8a, 0.34);
+      base = mixHex(base, 0xc98276, 0.24);
+      accent = mixHex(accent, (b.seed & 1) ? 0xff5f8a : 0x4ee3c0, 0.48);
+      trim = mixHex(trim, 0xf5e0c4, 0.28);
+      lit = mixHex(lit, 0xffd494, 0.34);
     } else if (fam === 'industrial'){
-      base = mixHex(base, 0x44525c, 0.56);
-      accent = mixHex(accent, 0xa25c36, 0.58);
-      trim = mixHex(trim, 0x8c969a, 0.56);
-      lit = mixHex(lit, 0xffc27a, 0.24);
+      base = mixHex(base, 0x7b8d99, 0.42);
+      accent = mixHex(accent, 0xd68049, 0.52);
+      trim = mixHex(trim, 0xc8d0d4, 0.46);
+      lit = mixHex(lit, 0xffc982, 0.24);
     } else if (b.isHotel){
-      base = mixHex(base, 0x3a2e2a, 0.28);
-      accent = mixHex(accent, 0xffc46a, 0.42);
-      trim = mixHex(trim, 0xe8d2b0, 0.32);
-      lit = mixHex(lit, 0xffc27a, 0.32);
+      base = mixHex(base, 0xd9c2a3, 0.32);
+      accent = mixHex(accent, 0xffca6e, 0.44);
+      trim = mixHex(trim, 0xf7e8ce, 0.36);
+      lit = mixHex(lit, 0xffcc88, 0.32);
     } else if (fam === 'office'){
-      base = mixHex(base, 0x14212c, 0.4);
-      accent = mixHex(accent, 0x6fd6ff, 0.3);
-      trim = mixHex(trim, 0xc8d8e4, 0.36);
-      lit = mixHex(lit, 0xcfe4ff, 0.34);
+      base = mixHex(base, 0x6590b0, 0.34);
+      accent = mixHex(accent, 0x6fd6ff, 0.34);
+      trim = mixHex(trim, 0xe2eef7, 0.38);
+      lit = mixHex(lit, 0xd6ebff, 0.34);
     } else if (fam === 'civic'){
-      base = mixHex(base, 0x6e6a5e, 0.2);
-      trim = mixHex(trim, 0xded4c0, 0.28);
-      lit = mixHex(lit, 0xffe0b0, 0.22);
+      base = mixHex(base, 0xbec9be, 0.26);
+      trim = mixHex(trim, 0xf2ecdc, 0.32);
+      lit = mixHex(lit, 0xffe4b8, 0.22);
     }
 
     // 街区肌理只影响既有材质的顶点色，不生成额外的材质或纹理。
@@ -3456,11 +3455,16 @@ const CB3 = (function(){
 
     const shell = new THREE.Group();
     shell.name = 'cb3-shell:' + b.id;
+    shell.matrixAutoUpdate = false;
     const roof = new THREE.Group();
     roof.name = 'cb3-roof:' + b.id;
+    roof.matrixAutoUpdate = false;
     const winMesh = makeMesh(WIN, state.mats.win, 'cb3-windows:' + b.id, true);
     if (winMesh){
       shell.add(winMesh);
+      if (b.flickers.length && winMesh.geometry.attributes.color){
+        winMesh.geometry.attributes.color.setUsage(THREE.DynamicDrawUsage);
+      }
       for (const f of b.flickers){
         f.mesh = winMesh;
         f.attr = winMesh.geometry.attributes.color;
@@ -3507,6 +3511,7 @@ const CB3 = (function(){
     b.roof = roof;
     b.lod0 = new THREE.Group();
     b.lod0.name = 'cb3-lod0:' + b.id;
+    b.lod0.matrixAutoUpdate = false;
     b.lod0.add(shell);
     b.lod0.add(roof);
     b.lod0.visible = false;
@@ -3694,6 +3699,11 @@ const CB3 = (function(){
     g.userData.name = b.name;
     g.userData.kind = b.kind;
     g.userData.district = b.district;
+    const bcx = (b.x0 + b.x1c) * 0.5, bcy = (b.height + 14) * 0.5, bcz = (b.z0 + b.z1c) * 0.5;
+    const br = Math.hypot((b.x1c - b.x0) * 0.5 + 3, bcy, (b.z1c - b.z0) * 0.5 + 3) + 2;
+    g._cullSphere = new THREE.Sphere(new THREE.Vector3(bcx, bcy, bcz), br);
+    g._cullCast = false;
+    g._cb3Building = b;
     b.group = g;
     b.lod1 = buildLOD1(b);
     if (b.lod1) g.add(b.lod1);
@@ -3758,49 +3768,67 @@ const CB3 = (function(){
     state.farCrown = crown;
   }
 
-  // 用真实退台轮廓做一次合批投影。正片仍显示各自 LOD 的墙体、天台和店招。
-  // 每帧在场景回调中筛掉投不到附近的楼，以及已坍塌或进入室内的楼。
-  let caster=null, pendingIdle=null;
+  // 按 32×32 区块构建静态内缩阴影体（内缩 9cm + 顶盖微降 6cm + FrontSide 单面裁剪），
+  // 彻底根除与正片外墙/屋顶 0.000m 共面造成的阴影闪烁，并避免走动时每帧重排索引与重建 ArrayMesh。
+  let caster=null, pendingIdle=null, lodCooldown=0;
   function buildCasters(){
-    const data=new Bucket(),parts=[];
-    for(const b of state.buildings){
-      const first=data.idx.length;
-      for(const t of b.tiers)prism(data,t.poly,t.y0,t.y1,0xffffff,1,0xffffff,1);
-      if(first===data.idx.length)continue;
-      const box=new THREE.Box3(new THREE.Vector3(b.x0,0,b.z0),new THREE.Vector3(b.x1c,b.height,b.z1c));
-      parts.push({b,box,block:Uint32Array.from(data.idx.slice(first)),show:false});
-    }
-    if(!parts.length)return;
-    const m=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,side:THREE.DoubleSide});
-    const mesh=makeMesh(data,m,'cb3-shadow-hulls',true);
-    const geo=mesh.geometry;
-    geo.index.setUsage(THREE.DynamicDrawUsage);
-    mesh.castShadow=true;mesh.frustumCulled=false;
-    // r149 阴影在正片的 onBeforeRender 之前绘制。
-    mesh._shadowOnly=true;
-    geo.setDrawRange(0,0);
-    state.root.add(mesh);
-    caster={mesh,parts,n:0};
-  }
-  function prepareShadows(frustum){
-    if(!caster||!state.root?.visible)return;
-    const {mesh,parts}=caster,geo=mesh.geometry;
-    let change=false;
-    for(const p of parts){
-      const show=!p.b.ruined && !p.b.indoor && frustum.intersectsBox(p.box);
-      if(p.show!==show){p.show=show;change=true;}
-    }
-    if(change){
-      let n=0;
-      for(const p of parts)if(p.show){geo.index.array.set(p.block,n);n+=p.block.length;}
-      caster.n=n;
-      if(n){
-        geo.index.updateRange.offset=0;geo.index.updateRange.count=n;
-        geo.index.needsUpdate=true;
+    const m=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,side:THREE.FrontSide});
+    const chunks=[];
+    let totalIdx=0;
+    for(const ck of state.chunks.values()){
+      const data=new Bucket(),parts=[];
+      for(const b of ck.buildings){
+        const first=data.idx.length;
+        for(const t of b.tiers){
+          const shPoly=insetPoly(t.poly,0.09);
+          const shY1=Math.max(t.y0+0.18,t.y1-0.06);
+          prism(data,shPoly,t.y0,shY1,0xffffff,1,0xffffff,1);
+        }
+        if(first===data.idx.length)continue;
+        parts.push({b,block:Uint32Array.from(data.idx.slice(first)),show:true});
       }
+      if(!parts.length)continue;
+      const mesh=makeMesh(data,m,'cb3-shadow-hull:'+ck.key,true);
+      mesh.matrixAutoUpdate=false;
+      mesh.updateMatrix();
+      mesh.castShadow=true;
+      mesh.frustumCulled=true;
+      mesh._shadowOnly=true;
+      ck.group.add(mesh);
+      totalIdx+=data.idx.length;
+      chunks.push({ck,mesh,parts,n:data.idx.length});
     }
-    mesh.visible=caster.n>0;
-    geo.setDrawRange(0,caster.n);
+    if(chunks.length)caster={chunks,n:totalIdx};
+  }
+  function prepareShadows(){
+    if(!caster||!state.root?.visible)return;
+    let total=0;
+    for(let i=0;i<caster.chunks.length;i++){
+      const c=caster.chunks[i];
+      let change=false;
+      for(let j=0;j<c.parts.length;j++){
+        const p=c.parts[j];
+        const show=!p.b.ruined && !p.b.indoor;
+        if(p.show!==show){p.show=show;change=true;}
+      }
+      if(change){
+        const geo=c.mesh.geometry;
+        let n=0;
+        for(let j=0;j<c.parts.length;j++){
+          const p=c.parts[j];
+          if(p.show){geo.index.array.set(p.block,n);n+=p.block.length;}
+        }
+        c.n=n;
+        if(n){
+          geo.index.updateRange.offset=0;geo.index.updateRange.count=n;
+          geo.index.needsUpdate=true;
+        }
+        c.mesh.visible=n>0;
+        geo.setDrawRange(0,n);
+      }
+      if(c.ck.visible)total+=c.n;
+    }
+    caster.n=total;
   }
   function resetBuild(){
     if(pendingIdle!==null)globalThis.cancelIdleCallback?.(pendingIdle);
@@ -3883,6 +3911,21 @@ const CB3 = (function(){
       const g = makeBuildingGroup(b);
       ck.group.add(g);
     }
+    for (const ck of state.chunks.values()){
+      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity, hMax = 4;
+      for (const b of ck.buildings){
+        if (b.x0 - 3 < x0) x0 = b.x0 - 3;
+        if (b.z0 - 3 < z0) z0 = b.z0 - 3;
+        if (b.x1c + 3 > x1) x1 = b.x1c + 3;
+        if (b.z1c + 3 > z1) z1 = b.z1c + 3;
+        if (b.height + 16 > hMax) hMax = b.height + 16;
+      }
+      if (x0 <= x1){
+        const cx = (x0 + x1) * 0.5, cy = hMax * 0.5, cz = (z0 + z1) * 0.5;
+        const r = Math.hypot(x1 - cx, cy, z1 - cz) + 2;
+        ck.group._cullSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), r);
+      }
+    }
 
     buildFarInstances();
     buildCasters();
@@ -3903,10 +3946,12 @@ const CB3 = (function(){
   }
 
   function setFarMatrix(b, active){
-    if (!state._m4) return;
+    if (!state._m4 || !state.farBody) return false;
+    const want = !!active;
+    if (b._farActive === want) return false;
+    b._farActive = want;
     const i = b.farIndex;
-    if (!state.farBody) return;
-    if (active){
+    if (want){
       state._pos.set(b.cx, 0, b.cz);
       state._scale.set(b.w, b.height, b.d);
       state._m4.compose(state._pos, state._quat.identity(), state._scale);
@@ -3928,6 +3973,7 @@ const CB3 = (function(){
       state.farBody.setMatrixAt(i, state._m4);
       state.farCrown.setMatrixAt(i, state._m4);
     }
+    return true;
   }
 
   function applyLOD(b, lod){
@@ -3963,12 +4009,21 @@ const CB3 = (function(){
     }
     state.visibleChunks = visChunks;
     state.lodCounts[0] = state.lodCounts[1] = state.lodCounts[2] = 0;
-    let farActive = 0;
+    let farActive = 0, farDirty = false;
     const lod0Cands = [];
     for (const b of state.buildings){
-      if ((b.ruined && !b.collapsing) || !b.chunk || !b.chunk.visible){
+      if ((b.ruined && !b.collapsing) || !b.chunk){
         b.group.visible = false;
-        setFarMatrix(b, false);
+        if (setFarMatrix(b, false)) farDirty = true;
+        continue;
+      }
+      if (!b.chunk.visible){
+        b.group.visible = false;
+        const farD = pointRectDist(camX, camZ, b.x0, b.z0, b.x1c, b.z1c);
+        b._dist = farD;
+        const showSkyline = !b.indoor && farD <= 435;
+        if (showSkyline) farActive++;
+        if (setFarMatrix(b, showSkyline)) farDirty = true;
         continue;
       }
       b.group.visible = true;
@@ -4002,8 +4057,8 @@ const CB3 = (function(){
       applyLOD(b, lod);
       state.lodCounts[b.lod]++;
       if (b.lod === 0 && !b.indoor) lod0Cands.push(b);
-      if (b.lod === 2){ farActive++; setFarMatrix(b, true); }
-      else setFarMatrix(b, false);
+      if (b.lod === 2){ farActive++; if (setFarMatrix(b, true)) farDirty = true; }
+      else if (setFarMatrix(b, false)) farDirty = true;
     }
     /* LOD0 预算：超出上限时把最远的降回 LOD1（室内建筑始终保留完整外壳） */
     const cap=detailCap();
@@ -4018,8 +4073,10 @@ const CB3 = (function(){
     }
     state.farActive = farActive;
     if (state.farBody){
-      state.farBody.instanceMatrix.needsUpdate = true;
-      state.farCrown.instanceMatrix.needsUpdate = true;
+      if (farDirty){
+        state.farBody.instanceMatrix.needsUpdate = true;
+        state.farCrown.instanceMatrix.needsUpdate = true;
+      }
       state.farBody.visible = farActive > 0;
       state.farCrown.visible = farActive > 0;
     }
@@ -4043,9 +4100,13 @@ const CB3 = (function(){
   // 近身建筑优先，其余聚合几何在两帧之间构建。每帧最多派发一次，
   // 老浏览器或一直没有空闲的设备也可以逐栋完成。远距离传送后丢弃旧队列。
   function scheduleDetail(){
+    if(lodCooldown>0)lodCooldown--;
     if(!state.lodQueue.length||pendingIdle!==null)return;
-    if(!globalThis.requestIdleCallback || state.lodQueue.some(b=>b._dist<9 && b.chunk?.visible)){
+    const urgent=state.lodQueue.some(b=>b._dist<9 && b.chunk?.visible);
+    if(!globalThis.requestIdleCallback || urgent){
+      if(!urgent && lodCooldown>0)return;
       processQueue(MAX_LOD0_PER_FRAME);
+      lodCooldown=2;
       return;
     }
     pendingIdle=globalThis.requestIdleCallback(()=>{
@@ -4118,13 +4179,18 @@ const CB3 = (function(){
       if (want !== state.indoorId) api.setIndoor(want);
     }
 
-    const p = readCamPos(camera, st);
-    const moved = Math.abs(p.x - state.lastCamX) + Math.abs(p.z - state.lastCamZ) > 1.5;
     const sweepRange = st?.wave ? (st.camera?.far || 320) * 1.4 : 0;
-    if (moved || state.time - state.chunkT > 0.22 || state.lastCamX > 1e8 || sweepRange!==state.sweepRange){
+    const p = (!sweepRange && st?.player && typeof st.player.x === 'number' && isFinite(st.player.x))
+      ? { x: st.player.x, z: num(st.player.z, num(st.player.y, 0)) }
+      : readCamPos(camera, st);
+    const moved = Math.abs(p.x - state.lastCamX) + Math.abs(p.z - state.lastCamZ) > 2.2;
+    const dmgSerial = globalThis.Tide?.damageSerial || 0;
+    if (moved || state.lastCamX > 1e8 || sweepRange !== state.sweepRange || dmgSerial !== state.lastDmgSerial ||
+        (state.lodQueue.length > 0 && state.time - state.chunkT > 0.28)){
       state.lastCamX = p.x;
       state.lastCamZ = p.z;
       state.sweepRange = sweepRange;
+      state.lastDmgSerial = dmgSerial;
       updateVisibility(p.x, p.z, sweepRange);
     }
     scheduleDetail();
@@ -4133,13 +4199,16 @@ const CB3 = (function(){
     /* 霓虹/信标呼吸：共享材质统一脉动，不增加 draw call，也不是 PointLight */
     if (state.mats){
       const lamps=globalThis.DAY3?.view.lamps??1;
-      const pulse = (.51+.73*lamps) * (1+Math.sin(state.time*2.1)*.065);
       const mats=state.mats;
-      mats.win.color.setRGB(.32+.85*lamps,.58+.53*lamps,.84+.16*lamps);
-      mats.bgWin.color.copy(mats.win.color);
-      mats.bgNeon.color.setScalar(.34+.57*lamps);
-      mats.bgSil.color.setRGB(.35-.20*lamps,.43-.28*lamps,.55-.39*lamps);
-      for(const k in mats.lod1)mats.lod1[k].emissiveIntensity=(k.startsWith('glass')?1.15:.95)*(.04+.96*lamps);
+      if (state.lastLamps == null || Math.abs(lamps - state.lastLamps) > 5e-4){
+        state.lastLamps = lamps;
+        mats.win.color.setRGB(.32+.85*lamps,.58+.53*lamps,.84+.16*lamps);
+        mats.bgWin.color.copy(mats.win.color);
+        mats.bgNeon.color.setScalar(.34+.57*lamps);
+        mats.bgSil.color.setRGB(.35-.20*lamps,.43-.28*lamps,.55-.39*lamps);
+        for(const k in mats.lod1)mats.lod1[k].emissiveIntensity=(k.startsWith('glass')?1.15:.95)*(.04+.96*lamps);
+      }
+      const pulse = (.51+.73*lamps) * (1+Math.sin(state.time*2.1)*.065);
       state.mats.neon.color.setRGB(pulse, pulse * 0.97, pulse * 0.94);
       const bp = 0.35 + (Math.sin(state.time * 3.7) > 0.45 ? 0.65 : 0.08);
       state.mats.beacon.color.setRGB(bp, bp * 0.22, bp * 0.16);
@@ -4221,7 +4290,7 @@ const CB3 = (function(){
     let meshes = 0, tris = 0, calls = 0, instanced = 0;
     if (state.root){
       state.root.traverse(o => {
-        if (!o.isMesh || !visibleChain(o)) return;
+        if (!o.isMesh || o._shadowOnly || !visibleChain(o)) return;
         meshes++;
         calls++;
         const geo = o.geometry;

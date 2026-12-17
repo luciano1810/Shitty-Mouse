@@ -1873,13 +1873,12 @@ const CI3 = (function(){
     );
     if(!decorative && this.collider && fin!=='emit' && geo!==GEO.plane && geo!==GEO.ico){
       window.CONTACT3?.capture(this.collider,M,geo===GEO.box?0:1);
-      if(geo===GEO.box && Math.min(sx,sy,sz)>=.038 && Math.max(sx,sy,sz)>.23){
-        geo=FORM3.bevel(sx,sy,sz);
-        M.compose(_v,_q,_s.set(1,1,1));
-      }
     }
     if(!decorative && this.shellPlan && geo===GEO.box && fin!=='emit'){
       window.CONTACT3?.wall(this.shellPlan,x,y,z,sx,sy,sz,ry,this.partition);
+    } else if(fin!=='emit' && geo===GEO.box && Math.min(sx,sy,sz)>=.018 && Math.max(sx,sy,sz)>.07){
+      geo=FORM3.bevel(sx,sy,sz);
+      M.compose(_v,_q,_s.set(1,1,1));
     }
     _m3.getNormalMatrix(M);
     const pa = geo.attributes.position, na = geo.attributes.normal, ua = geo.attributes.uv;

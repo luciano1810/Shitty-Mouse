@@ -44,8 +44,8 @@ const CL3 = (function(){
   /* ---------------- 统一车流规划 ---------------- */
   const NORMAL_EXTRA = 90;          // 每条街至少 1 辆之外，按密度加的车
   const RUSH_EXTRA = 240;           // 早晚高峰额外投入市中心/枢纽的通勤车
-  const TRAFFIC_PLAN_INTERVAL = 0.75;
-  const TRAFFIC_SPAWN_BATCH = 14;
+  const TRAFFIC_PLAN_INTERVAL = 0.075;
+  const TRAFFIC_SPAWN_BATCH = 2;
   const TRAFFIC_RELOCATE_BATCH = 10;
   const TRAFFIC_RETIRE_BATCH = 16;
   const TRAFFIC_MIN_SPAWN_DIST = 85;
@@ -212,7 +212,7 @@ const CL3 = (function(){
     return g;
   }
   function boxGeo(w, h, d, color, x, y, z){
-    let g=Math.min(w,h,d)>.064&&Math.max(w,h,d)>.25
+    let g=Math.min(w,h,d)>.018&&Math.max(w,h,d)>.065
       ? FORM3.bevel(w,h,d).clone() : new THREE.BoxGeometry(w,h,d);
     if (x || y || z) g.translate(x || 0, y || 0, z || 0);
     g = g.toNonIndexed();
@@ -2585,7 +2585,7 @@ const CL3 = (function(){
       if (li >= 0) activeByLoop[li]++;
     }
     let made = 0;
-    const limit = force ? HIGHWAY_CARS : TRAFFIC_SPAWN_BATCH;
+    const limit = force ? HIGHWAY_CARS : 1;
     for (let i = 0; i < S.highways.length && made < limit; i++){
       const loop = S.highways[i];
       for (let k = activeByLoop[i]; k < S.hwQuota[i] && made < limit; k++){
@@ -2618,17 +2618,22 @@ const CL3 = (function(){
       const lid = e ? e.roadId : car.lineId;
       if (lid) lineCounts.set(lid, (lineCounts.get(lid) || 0) + 1);
     }
-    const batch = force ? STREET_CARS : (flip ? 64 : TRAFFIC_SPAWN_BATCH);
-    let made = 0, retired = 0, moved = 0;
-    for (let pass = 0; pass < 2 && made < batch; pass++){
-      for (const z of S.zones){
-        if (made >= batch) break;
+    const batch = force ? STREET_CARS : (flip ? 6 : TRAFFIC_SPAWN_BATCH);
+    const maxAttempts = force ? 1e9 : 8;
+    let made = 0, retired = 0, moved = 0, attempts = 0;
+    const nZones = S.zones.length;
+    const zStart = force || !nZones ? 0 : ((S.planZoneCur = ((S.planZoneCur || 0) + 1) % nZones));
+    for (let pass = 0; pass < (force ? 2 : 1) && made < batch && attempts < maxAttempts; pass++){
+      for (let zi = 0; zi < nZones; zi++){
+        if (made >= batch || attempts >= maxAttempts) break;
+        const z = S.zones[(zStart + zi) % nZones];
         let def = z.target - (zoneCounts.get(z.id) || 0);
         if (def <= 0) continue;
         const failed = new Set();
-        while (def > 0 && made < batch && inactive.length){
+        while (def > 0 && made < batch && attempts < maxAttempts && inactive.length){
           const b = pickLineInZone(z, lineCounts, failed, rush);
           if (!b) break;
+          attempts++;
           const slot = inactive[inactive.length - 1];
           if (spawnOnLine(slot, b, player, force)){
             inactive.pop(); made++;
@@ -2639,9 +2644,14 @@ const CL3 = (function(){
         }
       }
     }
-    let coverLimit = force ? S.lines.length : TRAFFIC_RELOCATE_BATCH;
-    for (const b of S.lines){
+    let coverLimit = force ? S.lines.length : 1;
+    const nLines = S.lines.length;
+    const lineCheckMax = force ? nLines : Math.min(nLines, 12);
+    let lineCur = force ? 0 : (S.coverLineCur || 0);
+    for (let li = 0; li < lineCheckMax; li++){
       if (moved >= coverLimit) break;
+      const b = S.lines[(lineCur + li) % nLines];
+      if (!force) S.coverLineCur = (lineCur + li + 1) % nLines;
       if ((lineCounts.get(b.id) || 0) > 0) continue;
       let donor = null, score = -1;
       for (const car of S.cars){
@@ -2687,7 +2697,7 @@ const CL3 = (function(){
         if (overAll > 0 && actual > z.target) over = Math.max(over, actual - z.target);
         if (over <= 0) continue;
         for (const car of S.cars){
-          if (over <= 0 || retired >= TRAFFIC_RETIRE_BATCH) break;
+          if (over <= 0 || retired >= 2) break;
           if (car.highway || !car.active || car.effect) continue;
           const e = car.edge; if (!e || e._zone !== z.id) continue;
           if ((lineCounts.get(e.roadId) || 0) <= 1) continue;
@@ -3068,15 +3078,14 @@ const CL3 = (function(){
   }
 
   function spawnPedApproach(ped, a, player, camera){
-    const wp = nearestWalkPathTo(a.x, a.z, 18);
-    if (!wp || !wp.path) return false;
-    const proj = projectOnLine(wp.path, a.x, a.z);
-    if (!proj) return false;
-    /* 从人行道到锚点必须是连续可走地面，避免穿墙 */
-    const end = polyAt(wp.path.pts, wp.path.cum, proj.t);
-    if(!walkSegment(end,a))return false;
-    const target = proj.t;
-    const path = wp.path;
+    if (a._walkApproach === undefined){
+      const wp = nearestWalkPathTo(a.x, a.z, 18);
+      const proj = wp?.path ? projectOnLine(wp.path, a.x, a.z) : null;
+      const end = proj ? polyAt(wp.path.pts, wp.path.cum, proj.t) : null;
+      a._walkApproach = (end && walkSegment(end, a)) ? { path: wp.path, target: proj.t } : null;
+    }
+    if (!a._walkApproach) return false;
+    const { path, target } = a._walkApproach;
     const rng = S.rng;
     let best = null;
     for (let i = 0; i < 46; i++){
@@ -3155,7 +3164,10 @@ const CL3 = (function(){
     ped.phone = false;
     ped.crate = false;
     ped.path = null;
-    if (!S.seeding) spawnPed(ped, player, camera);
+    if (!S.seeding && (S._framePedSpawns || 0) < 1){
+      S._framePedSpawns = (S._framePedSpawns || 0) + 1;
+      spawnPed(ped, player, camera);
+    }
   }
 
   function refreshRuntimeAnchors(player){
@@ -3213,7 +3225,8 @@ const CL3 = (function(){
   }
 
   function leaderGap(car, list){
-    const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
+    const fx = car._fx !== undefined ? car._fx : Math.sin(car.yaw);
+    const fz = car._fz !== undefined ? car._fz : Math.cos(car.yaw);
     let best = 999;
     for (let i = 0; i < list.length; i++){
       const o = list[i];
@@ -3676,23 +3689,39 @@ const CL3 = (function(){
     car.yaw = angleLerp(car.yaw, p.yaw, Math.min(1, dt * 8));
   }
 
+  const _gapGrid = new Map(), _gapUsed = [];
   function updateCars(dt, player, camera, warm){
     const cars = S.cars;
-    /* 前车间距（用上一帧位置）。全城车流规模较大，用 20 格空间哈希避免逐对扫描。 */
-    const GAP_CELL = 20, gapGrid = new Map();
-    for (const car of cars) if (car.active){
-      const k = Math.floor(car.x / GAP_CELL) + ',' + Math.floor(car.z / GAP_CELL);
-      let a = gapGrid.get(k); if (!a) gapGrid.set(k, a = []);
+    /* 前车间距（用上一帧位置）。复用整数键空间桶，彻底消除每帧上万次字符串拼接与数组 GC。 */
+    const GAP_CELL = 20;
+    for (let i = 0; i < _gapUsed.length; i++) _gapUsed[i].length = 0;
+    _gapUsed.length = 0;
+    for (let i = 0; i < cars.length; i++){
+      const car = cars[i];
+      if (!car.active) continue;
+      car._fx = Math.sin(car.yaw);
+      car._fz = Math.cos(car.yaw);
+      const cx = Math.floor(car.x / GAP_CELL), cz = Math.floor(car.z / GAP_CELL);
+      car._gcx = cx; car._gcz = cz;
+      const k = ((cx + 2048) * 4096) + (cz + 2048);
+      let a = _gapGrid.get(k);
+      if (!a){ a = []; _gapGrid.set(k, a); }
+      if (a.length === 0) _gapUsed.push(a);
       a.push(car);
     }
-    for (const car of cars) if (car.active){
+    for (let i = 0; i < cars.length; i++){
+      const car = cars[i];
+      if (!car.active) continue;
       let best = 999;
-      const cx = Math.floor(car.x / GAP_CELL), cz = Math.floor(car.z / GAP_CELL);
-      for (let ix = cx - 1; ix <= cx + 1; ix++) for (let iz = cz - 1; iz <= cz + 1; iz++){
-        const list = gapGrid.get(ix + ',' + iz);
-        if (!list) continue;
-        const g = leaderGap(car, list);
-        if (g < best) best = g;
+      const cx = car._gcx, cz = car._gcz;
+      for (let ix = cx - 1; ix <= cx + 1; ix++){
+        const row = (ix + 2048) * 4096;
+        for (let iz = cz - 1; iz <= cz + 1; iz++){
+          const list = _gapGrid.get(row + (iz + 2048));
+          if (!list || !list.length) continue;
+          const g = leaderGap(car, list);
+          if (g < best) best = g;
+        }
       }
       car.gap = best;
     }
@@ -4101,7 +4130,9 @@ const CL3 = (function(){
       const set = m.carGeo[type];
       if (!set) continue;
       const px = S.playerRef ? S.playerRef.x : null, pz = S.playerRef ? S.playerRef.z : null;
-      const vis = !S.viewValid || inView(car.x, car.z, 3.8 + set.len * car.scale * .55, car.y + .75);
+      const maxCarD = (car.highway || (car.y || 0) > 1.6) ? 278 : 195;
+      const inRange = px == null || ((car.x - px) * (car.x - px) + (car.z - pz) * (car.z - pz)) <= maxCarD * maxCarD;
+      const vis = inRange && (!S.viewValid || inView(car.x, car.z, 3.8 + set.len * car.scale * .55, car.y + .75));
       const nearP = px != null && Math.abs(car.x - px) < 14 && Math.abs(car.z - pz) < 14;
       // 全球车流里大部分车不在镜头中；远处的车只计数，不做贴地采样和实例矩阵写入。
       if (!vis && !nearP){
@@ -5129,15 +5160,25 @@ const CL3 = (function(){
     if (!S.runtimeAnchorsAt || dist(player.x, player.z, S.runtimeAnchorsAt.x, S.runtimeAnchorsAt.z) > 18){
       refreshRuntimeAnchors(player);
     }
+    S._framePedSpawns = 0;
     if (!S.seeding) planTraffic(dt, player, false);
     updateCars(dt, player, camera, false);
     for (let i = 0; i < S.peds.length; i++) stepPed(S.peds[i], dt, player, camera, false);
 
-    /* 行人只在远处/镜头外补位；车流由统一规划器按道路配额维护 */
+    /* 行人只在远处/镜头外平滑逐帧补位（每帧连同 recyclePed 全局至多补 1 人，消除转身 0.65s 后 20 人同帧重生尖峰） */
     S.refillT = (S.refillT == null ? 0 : S.refillT) - dt;
-    if (S.refillT <= 0){
-      S.refillT = 0.7;
-      for (let i = 0; i < S.peds.length; i++) if (!S.peds[i].active) spawnPed(S.peds[i], player, camera);
+    if (S.refillT <= 0 && S._framePedSpawns < 1){
+      S.refillT = 0.025;
+      const nPeds = S.peds.length;
+      let cur = S.refillCursor || 0;
+      for (let step = 0; step < nPeds; step++){
+        const idx = (cur + step) % nPeds;
+        if (!S.peds[idx].active){
+          spawnPed(S.peds[idx], player, camera);
+          S.refillCursor = (idx + 1) % nPeds;
+          break;
+        }
+      }
     }
     writeCars(dt);
     writePeds();

@@ -226,7 +226,7 @@ const CITYACT = (function(){
     _m4.compose(_v, _q, _s);
     if(geo===GB.box || geo===GB.cyl || geo===GB.cyl6 || geo===GB.cone)
       window.CONTACT3?.capture(this,_m4,geo===GB.box?0:.5);
-    if(geo===GB.box && Math.min(sx,sy,sz)>.047 && Math.max(sx,sy,sz)>.19){
+    if(geo===GB.box && Math.min(sx,sy,sz)>.016 && Math.max(sx,sy,sz)>.06){
       geo=FORM3.bevel(sx,sy,sz);
       _m4.compose(_v,_q,_s.set(1,1,1));
     }
@@ -1623,6 +1623,9 @@ const CITYACT = (function(){
     }
     group.position.set(w3x(rec.px), rec.baseY, w3z(rec.py));
     group.rotation.y = rec.rot;
+    group.matrixAutoUpdate = false;
+    group.updateMatrix();
+    group._cullSphere = new THREE.Sphere(new THREE.Vector3(w3x(rec.px), rec.baseY + 1.15, w3z(rec.py)), 2.9);
     group.userData.cityact = rec;
     window.CONTACT3?.fixture(rec,[parts.solid,parts.glass],indoor.plan);
     if (parent) parent.add(group);
@@ -2114,17 +2117,40 @@ const CITYACT = (function(){
     if (indoorRoot) indoorRoot.visible = lastIndoor;
   }
 
+  let prevVisX = -1e9, prevVisY = -1e9, prevVisIndoor = null, prevVisLen = -1, pendingVisBuild = false;
   function updateVisibility(){
-    const maxD = VIEW_TILES * TILE;
-    for (const rec of outdoorRecs){
-      if (!rec.group && playerKnown && !lastIndoor && distPx(player.x,player.y,rec.px,rec.py)<maxD)
-        buildRec(rec,root);
+    if (indoor.group) indoor.group.visible = lastIndoor;
+    if (playerKnown && !pendingVisBuild && prevVisIndoor === lastIndoor && prevVisLen === outdoorRecs.length &&
+        Math.abs(player.x - prevVisX) < 12 && Math.abs(player.y - prevVisY) < 12){
+      return;
+    }
+    const jumped = playerKnown && (Math.abs(player.x - prevVisX) > 320 || Math.abs(player.y - prevVisY) > 320);
+    const firstBoot = prevVisX < -1e8 || jumped;
+    prevVisX = playerKnown ? player.x : -1e9;
+    prevVisY = playerKnown ? player.y : -1e9;
+    prevVisIndoor = lastIndoor;
+    prevVisLen = outdoorRecs.length;
+    pendingVisBuild = false;
+    const maxD = VIEW_TILES * TILE, maxD2 = maxD * maxD;
+    let builtThisFrame = 0;
+    for (let i = 0; i < outdoorRecs.length; i++){
+      const rec = outdoorRecs[i];
+      const dx = player.x - rec.px, dy = player.y - rec.py;
+      const inRange = playerKnown && !lastIndoor && (dx * dx + dy * dy < maxD2);
+      if (!rec.group && inRange){
+        if (firstBoot || builtThisFrame < 1){
+          buildRec(rec, root);
+          builtThisFrame++;
+        } else {
+          pendingVisBuild = true;
+          continue;
+        }
+      }
       if (!rec.group) continue;
       if (rec._hidden || rec.broken){ rec.group.visible = false; continue; }
       if (!playerKnown){ rec.group.visible = !lastIndoor; continue; }
-      rec.group.visible = !lastIndoor && distPx(player.x, player.y, rec.px, rec.py) < maxD;
+      rec.group.visible = inRange;
     }
-    if (indoor.group) indoor.group.visible = lastIndoor;
   }
 
   function updateInteractions(dt){
@@ -2204,6 +2230,45 @@ const CITYACT = (function(){
       hit(rec);
       rec.group.visible=false;rec.anim=null;
     }
+  };
+
+  let nearWinX = -1e9, nearWinY = -1e9, nearWinLen = -1;
+  const nearWinTargets = [];
+  api.pushNearbyOutdoor = function(px, py, range, out){
+    if (lastIndoor) return out;
+    ensureOutdoor();
+    if (nearWinLen !== outdoorTargets.length || Math.abs(px - nearWinX) > 64 || Math.abs(py - nearWinY) > 64){
+      nearWinX = px; nearWinY = py; nearWinLen = outdoorTargets.length;
+      nearWinTargets.length = 0;
+      const pad = range + 96;
+      for (let i = 0; i < outdoorTargets.length; i++){
+        const t = outdoorTargets[i];
+        if (Math.abs(t.x - px) < pad && Math.abs(t.y - py) < pad) nearWinTargets.push(t);
+      }
+    }
+    for (let i = 0; i < nearWinTargets.length; i++){
+      const t = nearWinTargets[i];
+      if (!t.ref.broken && Math.abs(t.x - px) < range && Math.abs(t.y - py) < range) out.push(t);
+    }
+    return out;
+  };
+
+  api.prewarm = function(px, py, extraTiles = 24){
+    ensureOutdoor();
+    if (!root || !Number.isFinite(px) || !Number.isFinite(py)) return 0;
+    const maxD = (VIEW_TILES + extraTiles) * TILE, maxD2 = maxD * maxD;
+    let built = 0;
+    for (let i = 0; i < outdoorRecs.length; i++){
+      const rec = outdoorRecs[i];
+      if (rec.group) continue;
+      const dx = px - rec.px, dy = py - rec.py;
+      if (dx * dx + dy * dy <= maxD2){
+        buildRec(rec, root);
+        built++;
+      }
+    }
+    prevVisX = -1e9;
+    return built;
   };
 
   api.listOutdoor = function(){

@@ -1966,7 +1966,17 @@ const G3 = (function(){
       // 床在本帧被移走时，作息可能还没更新。只有床垫和睡姿都在时才显示被子。
       const sleeping=map===tracked.owners && o.state==='sleep';
       const bed=sleeping && F3.restPlace(o);
-      if (mdl.update){ try { mdl.update(sleeping && !bed?{...o,state:'routine'}:o, lastDt); } catch (e) {} }
+      if (mdl.update){
+        const canSkipPose = d > 7.5 && (map === tracked.npcs || map === tracked.cats || map === tracked.riders) &&
+          typeof CL3 !== 'undefined' && !CL3.inView(w3x(o.x), w3z(o.y), 2.4, (o.deckY || 0) + 1);
+        if (canSkipPose && ((mdl._poseTick = ((mdl._poseTick || 0) + 1) & 3) !== 0)){
+          mdl._accDt = (mdl._accDt || 0) + lastDt;
+        } else {
+          const stepDt = lastDt + (mdl._accDt || 0);
+          mdl._accDt = 0;
+          try { mdl.update(sleeping && !bed?{...o,state:'routine'}:o, stepDt); } catch (e) {}
+        }
+      }
       /* 位置必须最后写：A3 的 update 可能改内部姿态，不能让根组回到原点 */
       mdl.group.visible = true;
       const y = yBaseFor ? yBaseFor(o) : 0;

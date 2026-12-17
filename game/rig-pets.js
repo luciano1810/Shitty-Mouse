@@ -233,6 +233,7 @@ const RIGPETS = (function(){
       const mix=sat((i-9.8+.94*cos(y*4)+.31*sin(j*1.53)+noise*.67)/4.3);
       return bridge.map((v,k)=>(v+(muzzle[k]-v)*mix)*(.86+noise*.25));
     });
+    FORM3.spherize?.(mask,.25,.02);
     addPart(face,mask,'#ffffff');
     const jaw=pivot(head,0,-.069,.119);
     addPart(chin,loft('z',[

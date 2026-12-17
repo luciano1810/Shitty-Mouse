@@ -106,7 +106,7 @@ const TIDE_STATION_LINK=(()=>{
     };
     gate=link;
     sync();
-    return {start,centre,end,readerU,readerV};
+    return {start,centre,end,readerU,readerV,group};
   }
   return {build,open,sync,half,clear,apron};
 })();

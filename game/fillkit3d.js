@@ -28,12 +28,12 @@ window.FILLKIT = (function () {
   const texCache = new Map();
   const signCache = new Map();
   const PALETTE = {
-    downtown:   { accent: '#ffce6a', glow: '#ffe6ae', ground: '#3b4048', cool: '#9cc2ff' },
-    commercial: { accent: '#ff8a5c', glow: '#ffd0a8', ground: '#40424a', cool: '#d9ff57' },
-    residential:{ accent: '#b8d98a', glow: '#ffe6ae', ground: '#3a4038', cool: '#9cc2ff' },
-    civic:      { accent: '#8fd6c9', glow: '#c8fff4', ground: '#39424a', cool: '#c7a8ff' },
-    industrial: { accent: '#e0a24a', glow: '#ffd08a', ground: '#3b3a36', cool: '#9aa7b2' },
-    waterfront: { accent: '#6fc6e8', glow: '#c8f0ff', ground: '#37414a', cool: '#9cc2ff' }
+    downtown:   { accent: '#ffd26a', glow: '#ffebbe', ground: '#525b68', cool: '#a3ccff' },
+    commercial: { accent: '#ff8559', glow: '#ffd8b5', ground: '#595a66', cool: '#dcff63' },
+    residential:{ accent: '#aee07e', glow: '#ffebbe', ground: '#4f5c4d', cool: '#a6ccff' },
+    civic:      { accent: '#7ce0cf', glow: '#d1fff6', ground: '#4e5d68', cool: '#cfb3ff' },
+    industrial: { accent: '#eba849', glow: '#ffd899', ground: '#54524c', cool: '#aebcc7' },
+    waterfront: { accent: '#62d1f2', glow: '#d1f3ff', ground: '#4b5b69', cool: '#a6ccff' }
   };
 
   function hexToInt(hex) {
@@ -99,69 +99,64 @@ window.FILLKIT = (function () {
     const g = c.getContext('2d');
     const fill = (col) => { g.fillStyle = col; g.fillRect(0, 0, S, S); };
     if (name === 'asphalt') {
-      fill('#33363b'); noise(g, S, 0, 26);
-      g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = 1;
-      for (let i = 0; i < 8; i++) {
-        g.beginPath(); g.moveTo(Math.random() * S, Math.random() * S);
-        g.lineTo(Math.random() * S, Math.random() * S); g.stroke();
-      }
+      fill('#444a57'); noise(g, S, 0, 7);
     } else if (name === 'paving') {
-      fill('#4a4c51');
+      fill('#727782');
       const cell = 32;
       for (let y = 0; y < S; y += cell) for (let x = 0; x < S; x += cell) {
-        g.fillStyle = ((x / cell + y / cell) % 2) ? '#54565c' : '#484a4f';
+        g.fillStyle = ((x / cell + y / cell) % 2) ? '#7e838f' : '#6c717c';
         g.fillRect(x + 1, y + 1, cell - 2, cell - 2);
       }
-      noise(g, S, 0, 10);
+      noise(g, S, 0, 4);
     } else if (name === 'grass') {
-      fill('#2f5b3b'); noise(g, S, 0, 30);
-      g.strokeStyle = 'rgba(120,190,120,.22)'; g.lineWidth = 1;
-      for (let i = 0; i < 220; i++) {
+      fill('#4c944c'); noise(g, S, 0, 9);
+      g.strokeStyle = 'rgba(170,235,140,.28)'; g.lineWidth = 1.2;
+      for (let i = 0; i < 140; i++) {
         const x = Math.random() * S, y = Math.random() * S;
-        g.beginPath(); g.moveTo(x, y); g.lineTo(x + (Math.random() - 0.5) * 3, y - 3); g.stroke();
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x + (Math.random() - 0.5) * 3, y - 3.5); g.stroke();
       }
     } else if (name === 'dirt') {
-      fill('#5d4630'); noise(g, S, 0, 34);
+      fill('#8c6b4a'); noise(g, S, 0, 10);
     } else if (name === 'gravel') {
-      fill('#46484c');
-      for (let i = 0; i < 500; i++) {
-        g.fillStyle = Math.random() > 0.5 ? '#55585d' : '#3b3d41';
-        const r = 1 + Math.random() * 2;
+      fill('#6e737b');
+      for (let i = 0; i < 260; i++) {
+        g.fillStyle = Math.random() > 0.5 ? '#7e838c' : '#5e636b';
+        const r = 1.2 + Math.random() * 1.8;
         g.fillRect(Math.random() * S, Math.random() * S, r, r);
       }
     } else if (name === 'plank') {
-      fill('#6b5237');
+      fill('#9c7349');
       for (let y = 0; y < S; y += 16) {
-        g.fillStyle = (y / 16) % 2 ? '#73583c' : '#634b32';
+        g.fillStyle = (y / 16) % 2 ? '#a87d51' : '#8f6942';
         g.fillRect(0, y + 1, S, 14);
-        g.strokeStyle = 'rgba(0,0,0,.25)'; g.strokeRect(0.5, y + 0.5, S, 15);
+        g.strokeStyle = 'rgba(54,32,16,.20)'; g.strokeRect(0.5, y + 0.5, S, 15);
       }
-      noise(g, S, 0, 12);
+      noise(g, S, 0, 4);
     } else if (name === 'court') {
-      fill('#2f4f45');
-      g.strokeStyle = 'rgba(235,240,235,.65)'; g.lineWidth = 2;
+      fill('#3d7a68');
+      g.strokeStyle = 'rgba(248,250,245,.82)'; g.lineWidth = 2;
       g.strokeRect(6, 6, S - 12, S - 12);
       g.beginPath(); g.arc(S / 2, S / 2, 18, 0, Math.PI * 2); g.stroke();
     } else if (name === 'water') {
-      fill('#2b5a6b'); noise(g, S, 0, 16);
-      g.strokeStyle = 'rgba(180,230,255,.18)'; g.lineWidth = 2;
+      fill('#3a88a3'); noise(g, S, 0, 5);
+      g.strokeStyle = 'rgba(210,248,255,.28)'; g.lineWidth = 2;
       for (let y = 0; y < S; y += 12) {
         g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(S / 3, y + 4, S * 2 / 3, y - 4, S, y); g.stroke();
       }
     } else if (name === 'concrete') {
-      fill('#575a5e'); noise(g, S, 0, 18);
+      fill('#878b92'); noise(g, S, 0, 6);
     } else if (name === 'brick') {
-      fill('#6b4038');
+      fill('#ab6250');
       for (let y = 0; y < S; y += 12) {
         const off = (y / 12) % 2 ? 12 : 0;
         for (let x = -12; x < S; x += 24) {
-          g.fillStyle = 'rgba(0,0,0,.16)';
+          g.fillStyle = 'rgba(70,28,20,.16)';
           g.fillRect(x + off + 1, y + 1, 22, 10);
         }
       }
-      noise(g, S, 0, 14);
+      noise(g, S, 0, 5);
     } else {
-      fill('#666a70');
+      fill('#868b94');
     }
     const t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;

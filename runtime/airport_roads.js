@@ -9,7 +9,7 @@ const TIDE_INTERCHANGE=(()=>{
   // loop uses this very same carriageway from the slip road to the seafront.
   const {quay,moveX,moveZ}=TIDE_SITE;
   const landing=quay(994,365),junction=quay(994,390),entry=quay(994,438),east=quay(1041,312);
-  const exit=()=>quay(953,367);
+  const returnToe=quay(967,366);
   const world=(u,v)=>TIDE_SITE.world(u,v);
   function straight(u,a,b){
     return [...world(u,(2*a+b)/3),...world(u,(a+2*b)/3),...world(u,b)];
@@ -38,7 +38,7 @@ const TIDE_INTERCHANGE=(()=>{
       [...quay(1013,397),...quay(1006,390),...junction]],.8);
   }
   function returnSlip(alignment){
-    return alignment(junction,[[...quay(978,390),...quay(973,364.27),...exit()]],.75);
+    return alignment(junction,[[...quay(981,390),...quay(980,372),...returnToe]],.75);
   }
   const replaced=new Set(['sail-loop','sail-boulevard','sail-05','sail-06',
     'sail-07','sail-08','sail-09','sail-10','sail-12','sail-15','sail-16',
@@ -108,38 +108,43 @@ const TIDE_INTERCHANGE=(()=>{
       ramps.push(id);
       return r;
     }
-    // The strait slip runs outside the ferry concourse, turns on the reclaimed
-    // land and returns alongside T1, with the passenger side facing the doors.
-    const sw=lane(367,-1),ne=lane(249,-1);
+    // Keep both northern connections south of exit 02's merge lanes.
+    // On the bridge side stagger the two noses to leave room for the climb.
+    const north=317,sw=lane(397,-1),ne=lane(north,-1);
     const up=ramp('fy-dep-in','帆影 · 出发层入口',alignment(sw.xy,[
       // Wrap the north wing on the east. The approach crosses under the
       // A line, never below the ticket hall or through the station core.
-      [...sw.move(13),...quay(963,389),...quay(965,406)],
-      [...quay(967,422),...quay(965,437),...quay(977,448)],
+      [...sw.move(14),...quay(958.5,391),...quay(964,407)],
+      [...quay(969.5,423),...quay(965,437),...quay(977,448)],
       [...quay(989,459),...world(-32,-29),...world(-32,-12)],
       ...turnaround(-32)],.8),sw.y,upper,main.id,'fy-dep');
     const platform=ramp('fy-dep','T1 出发层',alignment(world(berth.lane,berth.start),
       frontage(),.8),upper,upper,up.id,'fy-dep-out',6.45);
     const down=ramp('fy-dep-out','帆影 · 白帆方向',alignment(world(berth.lane,berth.end),[
       straight(berth.lane,berth.end,berth.end-2),
-      [...world(berth.lane,-29),...quay(996,421),...quay(996,398)],
-      [...quay(996,370),...ne.move(-17),...ne.xy]],.75),upper,ne.y,platform.id,main.id);
+      [...world(berth.lane,-29),...quay(993,430),...quay(993,410)],
+      [...quay(993,381),...ne.move(-26),...ne.xy]],.75),upper,ne.y,platform.id,main.id);
     // The curb widens to two lanes before the first drop-off and narrows
     // gradually on departure, preserving both the deck and guardrail edges.
     for(const r of [up,down])for(const p of r.points){
       const t=Math.max(0,1-(r===up?r.length-p.s:p.s)/12);
       p.w+=(platform.width-p.w)*t*t*(3-2*t);
     }
-    // From the city the counter-clockwise loop loses height *before* crossing
-    // beneath the main deck. The return slip climbs on the other side of it.
-    const a=lane(249,1),b=lane(357,1);
+    // Descend around the block between Yacht Street and the return slip.
+    // The eastbound leg passes under the main deck north of its own fork.
+    const a=lane(north,1),b=lane(429,1);
     const loop=alignment(a.xy,[
-      [...a.move(17),...quay(946,358),...quay(934,347)],
-      [...quay(921,335),...quay(930,318),...quay(946,318)],
-      [...quay(975,318),...quay(994,341),...landing]],.78);
-    const arr=ramp('fy-arr-in','帆影 · 到达层入口',loop,a.y,ground,main.id,'air-arrive',3.65,7,13);
-    const leave=ramp('fy-arr-out','帆影 · 双岛大桥方向',alignment(exit(),[
-      [...quay(931,370),...b.move(-26),...b.xy]],.8),ground,b.y,'sail-09',main.id,3.65,4,6);
+      [...a.move(10),...quay(962,351),...quay(945,351)],
+      [...quay(934,351),...quay(927,345),...quay(927,335)],
+      [...quay(927,325),...quay(934,319),...quay(945,319)],
+      [...quay(974,319),...quay(994,341),...landing]],.78);
+    const arr=ramp('fy-arr-in','帆影 · 到达层入口',loop,a.y,ground,main.id,'air-arrive',3.65,11,21);
+    // Stay level beneath the highway, then climb west of it. Finish the
+    // climb before the two bridge edges meet at the southbound merge.
+    const leave=ramp('fy-arr-out','帆影 · 双岛大桥方向',alignment(returnToe,[
+      [...quay(954,360),...quay(951.5,370),...quay(946.5,379)],
+      [...quay(941.5,388),...quay(933,392),...quay(925,398)],
+      [...quay(918,404),...b.move(-15),...b.xy]],.8),ground,b.y,'sail-09',main.id,3.65,8,21);
     for(const [r,exit] of [[arr,true],[leave,false]]){
       r.access={exit,side:1,number:'06',street:'白帆机场 T1',group:'fy-airport'};
     }

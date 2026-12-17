@@ -263,8 +263,8 @@ func stats(place: String) -> void:
 			expect(detail.range==3 and game.stage.sunlight.directional_shadow_max_distance==64.,"Shadow caster and camera ranges")
 			expect(env.ssr_max_steps==56 and env.ssao_enabled and env.glow_enabled,"Reflection steps and lighting restored")
 		elif place=="mall":
-			var baseline=1.045+.072*game.last_world.room+.055*game.last_world.dusk
-			expect(is_equal_approx(env.adjustment_saturation,1.12*1.05) and is_equal_approx(env.adjustment_contrast,1.02*1.05) and is_equal_approx(env.tonemap_exposure,baseline*.95),"Color and exposure")
+			var baseline=1.075+.075*game.last_world.room+.055*game.last_world.dusk
+			expect(is_equal_approx(env.adjustment_saturation,1.22*1.05) and is_equal_approx(env.adjustment_contrast,1.05*1.05) and is_equal_approx(env.tonemap_exposure,baseline*.95),"Color and exposure")
 		if place=="terminal":
 			expect(mode==Viewport.SCALING_3D_MODE_FSR2 and is_equal_approx(report.render_scale,.75) and report.ssil,"FSR 2.2 / SSIL")
 			expect(is_equal_approx(get_viewport().fsr_sharpness,.28),"FSR sharpness")
@@ -272,8 +272,7 @@ func stats(place: String) -> void:
 			expect(mode==Viewport.SCALING_3D_MODE_BILINEAR and get_viewport().screen_space_aa==Viewport.SCREEN_SPACE_AA_FXAA and not report.ssr,"FXAA fallback")
 			expect(not game.stage.ink_edges.visible and game.stage.sunlight.directional_shadow_max_distance==32.,"Outline and shadow distance")
 		elif place=="airport":
-			var expected=Viewport.SCALING_3D_MODE_METALFX_TEMPORAL if game.stage.metal_temporal else Viewport.SCALING_3D_MODE_FSR2
-			expect(mode==expected and report.render_scale<1. and report.ssr,"Temporal reconstruction / SSR")
+			expect(mode==Viewport.SCALING_3D_MODE_BILINEAR and get_viewport().screen_space_aa==Viewport.SCREEN_SPACE_AA_FXAA and report.render_scale<1. and not report.ssr,"Crisp cartoon FXAA scaling")
 	report["weather"]=game.snapshot.weather
 	report["mobility"]=game.snapshot.check.physics
 	report["physics"]=game.physics_world.metrics()
@@ -365,7 +364,12 @@ func ui_command() -> void:
 			5: run_cmd([["map"],["waypoint",380,159,"海湾中央站"]])
 			8: ui.atlas.magnify(2.,ui.atlas.project(Vector2(380,159)))
 			10: ui.atlas.choose(ui.atlas.project(Vector2(380,159)))
-			11: game.enqueue(["map"])
+			11:
+				ui.atlas.magnify(10.,ui.atlas.region.get_center())
+				ui.atlas.focus=Vector2(258,149)
+				ui.queue_redraw()
+			13: ui.atlas.pan(Vector2(-320,110))
+			15: game.enqueue(["map"])
 		return
 	match elapsed:
 		3: ui._key(KEY_2,true)
@@ -416,13 +420,18 @@ func ui_observe() -> void:
 	if map_review:
 		match elapsed:
 			7:
-				check_ui(ui.modal=="map" and ui.atlas.lettering.size()==4,"map text")
+				check_ui(ui.modal=="map" and ui.atlas.lettering.has_all(["stations","heading","close"]),"map text")
 				sample("map")
 			9:
 				check_ui(ui.atlas.zoom==2.,"map magnify")
 				sample("map-zoom")
 			10: check_ui(not snap.city.waypoint,"remove waypoint")
 			12:
+				check_ui(ui.atlas.zoom==20. and ui.atlas.detail_view!=null,"street detail")
+				check_ui(ui.atlas.streets.size()==ui.atlas.atlas.road.size()+ui.atlas.atlas.deck.size(),"street names")
+				sample("map-detail")
+			14: sample("map-pan")
+			16:
 				check_ui(ui.modal=="play","back to game")
 				finish()
 		return

@@ -607,24 +607,29 @@ const FORM3 = (function(){
     if (cache.has(key)) return cache.get(key);
     const g=build();
     // 城市里有很多尺寸只出现一次的构件。缓存的都是烘焙用 CPU 模板。
-    if (cache.size>=320) cache.delete(cache.keys().next().value);
+    if (cache.size>=1200) cache.delete(cache.keys().next().value);
     cache.set(key,g);
     return g;
   }
   function bevel(w,h,d,r){
     const m=Math.min(w,h,d);
-    r=Math.min(m*.485,r==null?Math.min(.023,m*.21):r);
+    r=Math.min(m*.455, r==null ? Math.min(.046, m*.235) : r*1.26);
     if (!(r>0)) return new THREE.BoxGeometry(w,h,d);
-    return remember('b'+[w,h,d,r],()=>{
+    const qr=Math.round(r*1000)/1000;
+    return remember('b'+[w,h,d,qr],()=>{
       const p=[],n=[],uv=[],ix=[],dims=[w/2,h/2,d/2];
-      // 每个角的三个点共享坐标系，保留面法线。边上法线跨两面连续插值。
-      const id=(a,j)=>a*8+j;
+      // 24-vertex watertight chamfer with slightly pillowed corner normals:
+      // keeps baseline vertex/triangle throughput while giving smooth cartoon bevel highlights.
+      const id=(a,j)=>a*8+j, normal=new V();
       for(let a=0;a<3;a++) for(let j=0;j<8;j++){
+        normal.set(0,0,0);
         for(let k=0;k<3;k++){
           const s=(j&(1<<k))?1:-1;
-          p.push(s*(dims[k]-(a===k?0:r)));
-          n.push(a===k?s:0);
+          p.push(s*(dims[k]-(a===k?0:qr)));
+          normal.setComponent(k,a===k?s:s*.22);
         }
+        normal.normalize();
+        n.push(normal.x,normal.y,normal.z);
         uv.push((j>>((a+1)%3))&1,(j>>((a+2)%3))&1);
       }
       const va=new V(),vb=new V(),vc=new V(),out=new V();
@@ -773,17 +778,35 @@ const FORM3 = (function(){
   const foliage=[];
   function crown(variant=0){
     if(foliage[variant])return foliage[variant];
-    const geo=new THREE.IcosahedronGeometry(1,variant===2?0:1);
+    const geo=new THREE.IcosahedronGeometry(1,1);
     const p=geo.attributes.position,n=geo.attributes.normal,v=new THREE.Vector3();
     for(let i=0;i<p.count;i++){
       const x=p.getX(i),y=p.getY(i),z=p.getZ(i),a=variant*1.86;
-      const ripple=Math.sin(6*x+2*y+a)*Math.cos(7*z-1.7*y)+.58*Math.sin(7*y+5*z-x*4-a);
-      const r=.952+.134*ripple;
-      p.setXYZ(i,r*x+.09*y,r*y+.061*x*z,r*z);
-      v.set(x+.18*y*z,y+.127*ripple,z-.09*x).normalize();
+      const lobe=Math.sin(3.2*x+1.5*y+a)*Math.cos(3.5*z-1.3*y)+.40*Math.sin(4.2*y+3.0*z-x*2.6-a);
+      const r=.965+.095*lobe;
+      p.setXYZ(i,r*x+.052*y,r*y+.035*x*z,r*z);
+      // 球面化外推树冠法线，用 80 面轻量网格即可获得饱满顺滑的卡通云团受光面。
+      v.set(x*.92+.05*y*z,y*1.08+.15+.04*lobe,z*.92-.04*x).normalize();
       n.setXYZ(i,v.x,v.y,v.z);
     }
     return foliage[variant]=geo;
+  }
+  function spherize(geo,blend=.32,biasY=.06){
+    const p=geo?.attributes?.position,n=geo?.attributes?.normal;
+    if(!p||!n||!p.count)return geo;
+    let cx=0,cy=0,cz=0;
+    for(let i=0;i<p.count;i++){cx+=p.getX(i);cy+=p.getY(i);cz+=p.getZ(i);}
+    cx/=p.count;cy/=p.count;cz/=p.count;
+    const rad=new V(),cur=new V();
+    for(let i=0;i<p.count;i++){
+      rad.set(p.getX(i)-cx,p.getY(i)-cy+biasY,p.getZ(i)-cz);
+      if(rad.lengthSq()<1e-8)continue;
+      rad.normalize();
+      cur.fromBufferAttribute(n,i).lerp(rad,blend).normalize();
+      n.setXYZ(i,cur.x,cur.y,cur.z);
+    }
+    n.needsUpdate=true;
+    return geo;
   }
   function frond(){
     if(foliage[3])return foliage[3];
@@ -799,6 +822,6 @@ const FORM3 = (function(){
     }
     return foliage[3]=geometry(points,ix).toNonIndexed();
   }
-  return {bevel,cushion,loft,tube,crown,frond};
+  return {bevel,cushion,loft,tube,crown,frond,spherize};
 })();
 window.FORM3=FORM3;

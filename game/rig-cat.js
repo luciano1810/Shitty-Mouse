@@ -30,13 +30,13 @@ const RIGCAT = (function(){
      ========================================================= */
 
   const CAT_FALLBACK = {
-    orange: { body: '#c98a4a', dark: '#9d6830', eye: '#e0c86a' },
-    black:  { body: '#3a3640', dark: '#242029', eye: '#dcd05a' },
-    kitten: { body: '#d7cdbd', dark: '#ab9f8d', eye: '#8fb8c9' },
-    tabby:  { body: '#8a8272', dark: '#5e584c', eye: '#c8b05a' },
-    white:  { body: '#d6d2c8', dark: '#a8a49a', eye: '#7fa8c0' },
-    fat:    { body: '#c08040', dark: '#8e5c28', eye: '#e8c060' },
-    gray:   { body: '#7a7880', dark: '#53515a', eye: '#a8c060' }
+    orange: { body: '#e39a4c', dark: '#b3722e', eye: '#edd36b' },
+    black:  { body: '#454152', dark: '#2b2736', eye: '#ebdc5e' },
+    kitten: { body: '#ebe1d0', dark: '#bfaF99', eye: '#96c6db' },
+    tabby:  { body: '#9e9583', dark: '#6e6759', eye: '#d9be5f' },
+    white:  { body: '#ece8df', dark: '#bab5aa', eye: '#88b8d4' },
+    fat:    { body: '#db9146', dark: '#a36829', eye: '#f2ca63' },
+    gray:   { body: '#8c8a96', dark: '#615f6b', eye: '#b5cf67' }
   };
 
   function catScale(id){
@@ -535,7 +535,7 @@ const RIGCAT = (function(){
     // 斑纹随体表和脊柱起伏，腹部柔和过渡到浅毛色。
     const patterned=({tabby:1,orange:.77,fat:.77,kitten:.59})[breed]??.18;
     const bibTint=[.34,.52,.67];
-    const tabby=R.trunk(trunk,20,1,(i,x,y,j)=>{
+    const tabby=R.trunk(trunk,32,1,(i,x,y,j)=>{
       const phase=i*2.48+y*1.82+Math.sin(i*.89+x*3)+.8*x;
       const n=clamp((Math.cos(phase)-.22)*1.52,0,1)*clamp(y+.59+.16*Math.sin(x*5+i),0,1);
       const k=patterned*Math.max(n,clamp((y-.69)*2.4,0,.72));

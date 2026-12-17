@@ -24,43 +24,43 @@ const P3 = (function(){
 
   /* ---------- 颜色 ---------- */
   const C = {
-    wood:      0x7a5836,
-    woodL:     0x9c7a4e,
-    woodD:     0x4a3520,
-    board:     0x6a5136,
-    metal:     0x7a7e86,
-    metalL:    0xa8b0b8,
-    metalD:    0x3a3d44,
-    steel:     0x8e98a2,
-    rust:      0x8a4f34,
-    rustD:     0x5e3524,
-    brick:     0x8e5a48,
-    brickD:    0x6a3f32,
-    concrete:  0x8a8880,
-    concreteD: 0x5e5c56,
-    concreteL: 0xaaa69a,
-    green:     0x35592f,
-    greenD:    0x203a1e,
-    greenL:    0x4a6c36,
-    leaf:      0x3a5c30,
-    dirt:      0x493323,
-    cloth:     0x6a5a62,
-    clothD:    0x4a3f48,
-    clothR:    0x80453e,
-    cream:     0xc8b89a,
-    white:     0xd8d6cc,
-    ceramic:   0xe2dfd4,
-    black:     0x1a1c20,
-    plastic:   0x2e323a,
-    glass:     0x7a95a8,
-    water:     0x2f4a58,
-    waterL:    0x4a7a8a,
-    gold:      0xb08a4a,
-    red:       0x9a342e,
-    blue:      0x3f5a7a,
-    cardboard: 0x8a6a44,
-    sand:      0xa89468,
-    asphalt:   0x2a2c33,
+    wood:      0x9d6d41,
+    woodL:     0xc4945e,
+    woodD:     0x634529,
+    board:     0x8a6542,
+    metal:     0x8b95a3,
+    metalL:    0xbcc6d4,
+    metalD:    0x464d59,
+    steel:     0xa0aec0,
+    rust:      0xb0633f,
+    rustD:     0x7a432c,
+    brick:     0xb86850,
+    brickD:    0x8c4b39,
+    concrete:  0xa8a59c,
+    concreteD: 0x76746d,
+    concreteL: 0xcbc7bc,
+    green:     0x458a42,
+    greenD:    0x2c612e,
+    greenL:    0x66b04f,
+    leaf:      0x4d9444,
+    dirt:      0x6b4c35,
+    cloth:     0x876f7d,
+    clothD:    0x5e4d59,
+    clothR:    0xb35248,
+    cream:     0xe3d2b4,
+    white:     0xefede4,
+    ceramic:   0xf4f1e8,
+    black:     0x20242c,
+    plastic:   0x3c4352,
+    glass:     0x8ab6cf,
+    water:     0x356b82,
+    waterL:    0x58a0b8,
+    gold:      0xd6a64f,
+    red:       0xcc443b,
+    blue:      0x4976a8,
+    cardboard: 0xad8455,
+    sand:      0xc7b07e,
+    asphalt:   0x363b47,
     warm:      0xffc07a,
     windowHi:  0xffe4b8,
     cold:      0xbfe0ff,
@@ -76,13 +76,13 @@ const P3 = (function(){
   /* ---------- 基础几何（共享，不释放） ---------- */
   const GEO = {
     box:   new THREE.BoxGeometry(1, 1, 1),
-    cyl:   new THREE.CylinderGeometry(1, 1, 1, 10),
-    cyl6:  new THREE.CylinderGeometry(1, 1, 1, 6),
-    cyl16: new THREE.CylinderGeometry(1, 1, 1, 16),
-    cyl24: new THREE.CylinderGeometry(1, 1, 1, 24),
-    cone:  new THREE.CylinderGeometry(0.18, 1, 1, 10),
-    ico0:  new THREE.IcosahedronGeometry(1, 0),
-    ico1:  new THREE.IcosahedronGeometry(1, 1),
+    cyl:   new THREE.CylinderGeometry(1, 1, 1, 20),
+    cyl6:  new THREE.CylinderGeometry(1, 1, 1, 14),
+    cyl16: new THREE.CylinderGeometry(1, 1, 1, 24),
+    cyl24: new THREE.CylinderGeometry(1, 1, 1, 32),
+    cone:  new THREE.CylinderGeometry(0.18, 1, 1, 20),
+    ico0:  new THREE.IcosahedronGeometry(1, 2),
+    ico1:  new THREE.IcosahedronGeometry(1, 2),
     plane: new THREE.PlaneGeometry(1, 1)
   };
 
@@ -236,10 +236,10 @@ const P3 = (function(){
         if (geo===GEO.box || geo.type==='CylinderGeometry')
           window.CONTACT3?.capture(owner,M,geo===GEO.box?0:1);
       }
-      if (geo===GEO.box && (soft || (Math.min(sx,sy,sz)>=.042 && Math.max(sx,sy,sz)>.24))){
-        geo=soft?FORM3.cushion(sx,sy,sz):FORM3.bevel(sx,sy,sz);
-        M.compose(_p,_q,_s.set(1,1,1));
-      }
+    }
+    if ((FIN[fk].shadow || fk==='glass') && geo===GEO.box && (soft || (Math.min(sx,sy,sz)>=.015 && Math.max(sx,sy,sz)>.055))){
+      geo=soft?FORM3.cushion(sx,sy,sz):FORM3.bevel(sx,sy,sz);
+      M.compose(_p,_q,_s.set(1,1,1));
     }
     _m3.getNormalMatrix(M);
 
@@ -537,32 +537,34 @@ const P3 = (function(){
   const foliageClusters=[];
   function leafyCrown(variant=0){
     if(foliageClusters[variant])return foliageClusters[variant];
-    const core=FORM3.crown(2).attributes;
+    const core=FORM3.crown(variant%3).attributes;
     const pos=[],normal=[],color=[];
     const vertex=(x,y,z,nx,ny,nz,k)=>{
-      pos.push(x,y,z);normal.push(nx,ny,nz);color.push(k,k,k*.94);
+      pos.push(x,y,z);normal.push(nx,ny,nz);color.push(k*.96,k,k*.94);
     };
     for(let i=0;i<core.position.count;i++){
       const v=i*3,p=core.position.array,n=core.normal.array;
-      vertex(.91*p[v],.92*p[v+1],.91*p[v+2],n[v],n[v+1],n[v+2],.77+.25*p[v+1]);
+      vertex(.96*p[v],.96*p[v+1],.96*p[v+2],n[v],n[v+1],n[v+2],.80+.22*p[v+1]);
     }
-    const v=new THREE.Vector3(),u=new THREE.Vector3();
-    function facet(a,b,c,k){
+    const v=new THREE.Vector3(),u=new THREE.Vector3(),rn=new THREE.Vector3();
+    function puffFacet(a,b,c,k){
       v.subVectors(b,a).cross(u.subVectors(c,a)).normalize();
-      for(const pt of [a,b,c])vertex(pt.x,pt.y,pt.z,v.x,v.y,v.z,k*(.94+.19*pt.y));
+      for(const pt of [a,b,c]){
+        rn.set(pt.x*.92,pt.y*1.08+.16,pt.z*.92).normalize().lerp(v,.18).normalize();
+        vertex(pt.x,pt.y,pt.z,rn.x,rn.y,rn.z,k*(.92+.12*pt.y));
+      }
     }
-    const n=variant===2?6:13;
+    const n=variant===2?0:4;
     for(let i=0;i<n;i++){
       const a=i*2.39996+variant*1.73,c=Math.cos(a),s=Math.sin(a);
-      const tilt=(i+.5)/n*2.28-1.08,ca=Math.cos(tilt),sa=Math.sin(tilt);
+      const tilt=(i+.5)/n*1.55-.62,ca=Math.cos(tilt),sa=Math.sin(tilt);
       const at=(r,w,h)=>new THREE.Vector3((r*ca-h*sa)*c-s*w,r*sa+h*ca,(r*ca-h*sa)*s+c*w);
-      const base=at(.46,0,.02),l=at(.84,-.225,.08),r=at(.81,.22,.055);
-      const tip=at(1.01+hash3(i,variant+9)*.14,.06,-.06);
-      const light=.9+.28*hash3(i,variant+2);
-      facet(base,tip,l,light);
-      facet(base,r,tip,light*.91);
-      facet(base,l,r,light*.66);
-      facet(l,tip,r,light*.73);
+      const base=at(.56,0,.02),l=at(.88,-.24,.09),r=at(.86,.24,.07);
+      const tip=at(.99+hash3(i,variant+9)*.05,.04,-.03);
+      const light=.88+.13*hash3(i,variant+2);
+      puffFacet(base,tip,l,light);
+      puffFacet(base,r,tip,light*.96);
+      puffFacet(l,tip,r,light*.90);
     }
     const geo=new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));

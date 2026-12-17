@@ -5,8 +5,8 @@ const CATEGORIES=["画质设置","游戏时间","镜头设置","声音设置"]
 const PRESETS=[
 	{"aa":0,"shadow":0,"fx":0,"ssao":false,"bloom":false,"ssr":false,"ssil":false},
 	{"aa":1,"shadow":1,"fx":1,"ssao":false,"bloom":true,"ssr":false,"ssil":false},
-	{"aa":3,"shadow":2,"fx":2,"ssao":true,"bloom":true,"ssr":true,"ssil":false},
-	{"aa":3,"shadow":3,"fx":3,"ssao":true,"bloom":true,"ssr":true,"ssil":true}]
+	{"aa":1,"shadow":2,"fx":2,"ssao":true,"bloom":true,"ssr":false,"ssil":false},
+	{"aa":1,"shadow":3,"fx":3,"ssao":true,"bloom":true,"ssr":false,"ssil":false}]
 const CHOICES={"mode":["无边框全屏","独占全屏","窗口"],"limit":["30 FPS","45 FPS","60 FPS","90 FPS","120 FPS","不限"],
 	"rtx":["关闭","DLSS","DLSS + 路径追踪"],
 	"aa":["关闭","FXAA","MSAA 4×","FSR 2.2 时域","MetalFX 时域"],"shadow":["低","中","高","极高"],"fx":["低","中","高","极高"],
@@ -57,7 +57,7 @@ func choice_count(k: String) -> int:
 
 func video_defaults(level: int) -> Dictionary:
 	return video_preset(level).merged({"mode":2,"res":1,"limit":4,"sync":true,"scale":100,
-		"exposure":1.,"sharpness":.54,"color_saturation":1.,"contrast":1.})
+		"exposure":1.,"sharpness":.78,"color_saturation":1.,"contrast":1.})
 
 func restore_display() -> void:
 	video=video_defaults(int(options.visual.level))
@@ -67,7 +67,9 @@ func restore_display() -> void:
 	if cfg.load(VIDEO_FILE)!=OK:
 		apply_display(false)
 		return
-	for k in video:
+	var migrated=bool(cfg.get_value("meta","cartoon_v2",false))
+	var allowed=video.keys() if migrated else ["mode","res","limit","sync","rtx"]
+	for k in allowed:
 		var v=cfg.get_value("screen",k,video[k])
 		if typeof(v)==typeof(video[k]):
 			if v is int:
@@ -79,6 +81,12 @@ func restore_display() -> void:
 					continue
 				v=clampf(snappedf(v,limits[2]),limits[0],limits[1])
 			video[k]=v
+	if not migrated:
+		var fresh=ConfigFile.new()
+		fresh.set_value("meta","cartoon_v2",true)
+		for k in video:
+			fresh.set_value("screen",k,video[k])
+		fresh.save(VIDEO_FILE)
 	apply_display(true)
 
 func apply_display(window_changed: bool) -> void:
@@ -131,6 +139,7 @@ func apply_options() -> void:
 			apply_display(video.mode!=before.mode or video.res!=before.res)
 			if not game.no_pointer:
 				var cfg=ConfigFile.new()
+				cfg.set_value("meta","cartoon_v2",true)
 				for k in video:
 					cfg.set_value("screen",k,video[k])
 				if cfg.save(VIDEO_FILE)!=OK:

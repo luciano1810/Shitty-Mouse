@@ -295,7 +295,7 @@ city.market.publicStalls=registeredMarkets.length;
 city.market.frontageArea=c.allBuildings.filter(b=>b.district==='commercial').reduce((s,b)=>s+b.w*b.d,0);
 city.market.publicArea=marketLots.filter(f=>f.marketCourt).reduce((s,f)=>s+f.area,0);
 city.market.shopFloors=Object.fromEntries(marketShops.map(b=>[b.name,b.floorCount]));
-check(city.market.shops===27&&city.market.levels===53&&registeredMarkets.length>0,'missing active market',city.market.shops,city.market.levels,registeredMarkets.length);
+check(city.market.shops===38&&city.market.levels===73&&registeredMarkets.length>0,'missing active market',city.market.shops,city.market.levels,registeredMarkets.length);
 check(new Set(marketShops.map(b=>b.name)).size===marketShops.length,'duplicate storefront names');
 for(const f of marketLots.filter(f=>f.marketCourt)){
   const [x,z]=f.marketEntry||[];
@@ -379,14 +379,21 @@ for(const s of runway.links)for(let t=38;t<=89;t++){
 // Check the pavement as a continuous polyline. Several approaches meet
 // between two source vertices, which is also how the car graph is built.
 const roads=new Map([...c.roads,...c.highways].map(r=>[r.id,r]));
-function distance(road,p){
+function distance(road,p,hit){
   let gap=Infinity;
   for(let i=1;i<road.points.length;i++){
     const a=road.points[i-1],b=road.points[i],dx=b.x-a.x,dz=b.z-a.z;
     const k=Math.min(1,Math.max(0,((p.x-a.x)*dx+(p.z-a.z)*dz)/(dx*dx+dz*dz||1)));
-    gap=Math.min(gap,Math.hypot(p.x-a.x-k*dx,p.z-a.z-k*dz));
+    const x=p.x-a.x-k*dx,z=p.z-a.z-k*dz,d=x*x+z*z;
+    if(d>=gap)continue;
+    gap=d;
+    if(hit){
+      hit.y=a.y+(b.y-a.y)*k;
+      hit.w=a.w+(b.w-a.w)*k;
+      hit.s=a.s+(b.s-a.s)*k;
+    }
   }
-  return gap;
+  return Math.sqrt(gap);
 }
 // Check the actual road mouths after projection, corner rounding, joins
 // and fixed-width ramps. Quays and gates must end at the water or facility.
@@ -416,6 +423,152 @@ for(const r of ordinary){
 city.streets={strokes:ordinary.length,joinedEnds:junctionGaps.length,stops:designStops,
   biggestGaps:junctionGaps.sort((a,b)=>b[3]-a[3]).slice(0,8)};
 check(designStops.length===ends.size+2,'missing pier or gate',designStops);
+// Inspect the shipped lane geometry, including the two-way west port approach.
+const ramps=c.highways.filter(r=>r.kind==='ramp');
+const mains=c.highways.filter(r=>r.kind==='deck');
+const westHub=c.interchanges.find(h=>h.id==='ix-city');
+const eastHub=c.interchanges.find(h=>h.id==='ix-east');
+const central=roads.get('hw-cross').points.filter(p=>p.x>=102&&p.x<=eastHub.x);
+check(central.length>0&&central.every(p=>Math.abs(p.z-westHub.z)<.01)&&
+  distance(roads.get('art-central'),westHub)<.01,'cross-city highway deviates from boulevard');
+// Bound curvature across the entire western bend, including the join to the straight.
+const approach=roads.get('hw-cross').points;
+check(minRadius(approach.filter(p=>p.x<122))>65,'tight western highway bend');
+// Use the circumcircle of adjacent samples, including both sides of bridge seams.
+function minRadius(pts){
+  let radius=Infinity;
+  for(let i=1;i+1<pts.length;i++){
+    const a=pts[i-1],b=pts[i],c=pts[i+1],dx=b.x-a.x,dz=b.z-a.z,ex=c.x-b.x,ez=c.z-b.z;
+    const cross=Math.abs(dx*ez-dz*ex);
+    if(cross>1e-9)radius=Math.min(radius,Math.hypot(dx,dz)*Math.hypot(ex,ez)*Math.hypot(c.x-a.x,c.z-a.z)/(2*cross));
+  }
+  return radius;
+}
+for(const h of mains){
+  const r=minRadius(h.points);
+  check(r>30,'tight highway bend',h.id,r);
+}
+for(const main of mains)for(const next of mains){
+  if(main===next)continue;
+  const p=main.points.at(-1),q=next.points[0];
+  if(Math.hypot(q.x-p.x,q.z-p.z)>.01)continue;
+  const r=minRadius([main.points.at(-2),p,next.points[1]]);
+  check(r>25,'sharp highway seam',main.id,next.id,r);
+}
+const north=c.interchanges.find(h=>h.id==='ix-north-exit');
+check(north?.number==='01'&&north.roads.includes('st-n5')&&north.landings.length===2,'missing Jinsui access');
+check(ramps.filter(r=>r.airport).length===5,'airport ramp count');
+const supports=[];
+for(const h of c.highways)for(const p of h.piers)for(const f of p.feet)supports.push({...f,y:p.y,id:h.id});
+for(const h of c.railways)for(const p of h.piers)supports.push({...h.at(p.s,p.offset),id:h.id});
+city.rampSurvey=[];
+for(const [i,r] of ramps.entries()){
+  let grade=0;
+  const hit={};
+  for(const k of [0,-1]){
+    const to=roads.get(r.links.at(k)),p=r.points.at(k);
+    const offset=to.kind==='deck'&&r.oneWay?to.width*.347:0;
+    const gap=distance(to,p,hit);
+    const level=to.kind==='deck'||to.kind==='ramp'?Math.abs(hit.y-p.y)<.05:p.y<.1;
+    check(Math.abs(gap-offset)<.04&&level,
+      'ramp endpoint',r.id,to.id,k,gap,hit.y,p.y);
+  }
+  for(const [j,p] of r.points.entries()){
+    const prev=r.points[j-1];
+    if(prev)grade=Math.max(grade,Math.abs(p.y-prev.y)/(p.s-prev.s));
+    for(const main of mains){
+      if(distance(main,p,hit)>=(main.width+p.w)/2)continue;
+      // A merge can straddle a seam between consecutive decks at a bridge end.
+      const dy=Math.abs(hit.y-p.y);
+      check(dy>3.6||Math.min(p.s,r.length-p.s)<26&&dy<.05,'ramp deck conflict',r.id,main.id,p.s,dy);
+    }
+    if(p.y>.11&&p.y<3.3)for(const street of ordinary){
+      if(r.links.includes(street.id))continue;
+      const width=(street.width+p.w)/2+(street.sidewalk||0);
+      check(distance(street,p)>=width,'ramp blocks street or sidewalk',r.id,street.id,p.s,p.y);
+    }
+    for(const line of c.railways){
+      if(distance(line,p,hit)<(p.w+6)/2)check(Math.abs(hit.y-p.y)>4.3,'ramp rail conflict',r.id,line.id,p.s);
+    }
+    for(const b of c.allBuildings){
+      // The rotated terminal and the station concourse have separate footprint checks below.
+      if(b.airport||b.marina||p.x<b.x0-p.w/2||p.x>b.x1+1+p.w/2)continue;
+      const gap=Math.hypot(Math.max(0,b.x0-p.x,p.x-b.x1-1),Math.max(0,b.y0-p.z,p.z-b.y1-1));
+      check(gap>p.w/2,'ramp through building',r.id,b.id,p.s);
+    }
+  }
+  check(grade<(r.airport ? .1 : .15),'steep ramp',r.id,grade);
+  const radius=minRadius(r.points);
+  check(radius>7,'tight ramp bend',r.id,radius);
+  city.rampSurvey.push({id:r.id,length:r.length,maxGrade:grade,minRadius:radius});
+  for(const f of supports){
+    if(f.id===r.id)continue;
+    const d=distance(r,f,hit);
+    check(f.y<=hit.y+.65||d>hit.w/2+.95,'pier in ramp',r.id,f.id,f.x,f.z);
+  }
+  for(const other of ramps.slice(i)){
+    const shared=r.access&&r.access.group===other.access?.group&&r.access.side===other.access.side;
+    const linked=r.links.includes(other.id);
+    let gap=Infinity;
+    for(const p of r.points)for(const q of other.points){
+      if(Math.abs(p.y-q.y)>=3.6||r===other&&Math.abs(p.s-q.s)<10)continue;
+      if(shared&&p.y<.11&&q.y<.11)continue;
+      if(linked&&Math.min(p.s,r.length-p.s)+Math.min(q.s,other.length-q.s)<9)continue;
+      gap=Math.min(gap,Math.hypot(p.x-q.x,p.z-q.z)-(p.w+q.w)/2);
+    }
+    check(gap>.5,'overlapping ramps',r.id,other.id,gap);
+  }
+}
+
+// Drive the game's deck resolver along each access pair. Leave the exit
+// laterally onto the street, then enter from ground level on the other ramp.
+const deck=require('../game/citydeck3d.js');
+global.RoadDamage={gap:()=>false};
+deck.build(c);
+function driveAccess(foot){
+  const down=roads.get(foot.exit),up=roads.get(foot.entry);
+  const a=down.points.at(-1),b=up.points[0];
+  if(down.id==='village-exit-2'){
+    const across=down.points.concat(up.points.slice(1));
+    check(minRadius(across)>14,'abrupt bend across Yuren Street');
+    for(const [i,p] of across.entries()){
+      if(!i)continue;
+      const q=across[i-1];
+      check(p.x<q.x&&p.z<q.z&&q.z-p.z<1.35*(q.x-p.x),'dogleg at Yuren Street',p.x,p.z);
+    }
+  }
+  check(Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)<.01&&a.y<.1,'open ramp toe',down.id,up.id);
+  const route=c.highwayRoutes.find(r=>r.access?.includes(down.id)&&r.access.includes(up.id));
+  const path=route?.points,start=path?.indexOf(down.points[0]),end=path?.indexOf(up.points.at(-1));
+  if(!route||start<0||end<0)return check(false,'missing access traffic',foot.exit,foot.entry);
+  const at=i=>path[(i+path.length)%path.length],p=at(start-4),main=roads.get(down.links[0]),hit={};
+  distance(main,p,hit);
+  const actor={x:p.x*40,y:p.z*40,deck:{...p,h:main,s:hit.s}};
+  function go(q){
+    actor.vx=q.x*40-actor.x;actor.vy=q.z*40-actor.y;
+    return deck.move(actor,1)&&Math.hypot(actor.x/40-q.x,actor.y/40-q.z)<.01;
+  }
+  for(const q of [at(start-3),at(start-2),at(start-1),...down.points]){
+    if(!go(q)||!actor.deck||Math.abs(actor.deck.y-q.y)>.1)return check(false,'blocked exit',down.id,q.x,q.z);
+  }
+  const prev=down.points.at(-2),scale=2/(a.s-prev.s);
+  go({x:a.x-(a.z-prev.z)*scale,z:a.z+(a.x-prev.x)*scale});
+  check(!actor.deck,'exit trapped above street',down.id);
+  Object.assign(actor,{x:b.x*40,y:b.z*40,deck:null});
+  for(const q of [...up.points.slice(1),at(end+1),at(end+2),at(end+3),at(end+4)]){
+    if(!go(q)||!actor.deck||Math.abs(actor.deck.y-q.y)>.1)return check(false,'blocked entry',up.id,q.x,q.z);
+  }
+  check(actor.deck.h.kind==='deck','entry misses mainline',up.id);
+}
+for(const ix of c.interchanges){
+  if(['ix-city','ix-port','ix-north-exit'].includes(ix.id)){
+    for(const id of ix.ramps)check(roads.get(id).length<130,'oversized interchange ramp',id);
+  }
+  if(ix.type!=='diamond')continue;
+  check(ix.ramps.length===4&&new Set(ix.landings.map(f=>f.side)).size===2,'incomplete access',ix.id);
+  for(const foot of ix.landings)driveAccess(foot);
+}
+delete global.RoadDamage;
 const quays=[];
 function seam(id,k,other){
   const p=roads.get(id).points.at(k);
@@ -526,8 +679,6 @@ check(clearance>.65,'airport ramp crosses indoor hall',clearance);
 exchange.routes={surveyed,hullSamples,piers,berth,landingHeights:landed,shaft:wharf.shaft,
   platforms:stops.map(s=>[s.code,s.x,s.z]),wingArea:marina.wingArea,clearance};
 city.marina={joins:quays,clearances,exchange};
-const ramps=c.highways.filter(r=>r.airport);
-check(ramps.length===5,'ramps',ramps.length);
 city.trafficLoops=[];
 for(const route of c.highwayRoutes){
   let gap=0,grade=0;

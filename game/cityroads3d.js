@@ -1306,7 +1306,7 @@ function ensureChunk(cx, cz){
   if (!ch){
     ch = {
       cx, cz, key,
-      asphalt: new Bucket(), deck: new Bucket(), walk: new Bucket(), paint: new Bucket(), mark: new Bucket(), leaf: new Bucket(),
+      asphalt: new Bucket(), deck: new Bucket(), walk: new Bucket(), paint: new Bucket(), mark: new Bucket(), leaf: new Bucket(), sign: new Bucket(),
       group: null, meshes: [], hasBridge: false, visible: false
     };
     chunkByKey.set(key, ch);
@@ -3509,12 +3509,13 @@ function addGantrySign(h, p, textIdx, small){
   const L = { x: cx + nx * pw / 2, z: cz + nz * pw / 2 };
   const R = { x: cx - nx * pw / 2, z: cz - nz * pw / 2 };
   const yT = cy + ph / 2, yB = cy - ph / 2;
-  // 双面
-  signBucket.quad(
+  // 双面（归入门架立柱所在的同一道路 chunk，避免立柱裁掉后路牌悬空）
+  const sb = bucketOf(clamp(Math.floor(cx / CHUNK), 0, CHUNKS_X - 1), clamp(Math.floor(cz / CHUNK), 0, CHUNKS_Y - 1), 'sign');
+  sb.quad(
     [R.x, yB, R.z], [L.x, yB, L.z], [L.x, yT, L.z], [R.x, yT, R.z], [-tx, 0, -tz],
     [reg.u0, reg.v0, reg.u1, reg.v0, reg.u1, reg.v1, reg.u0, reg.v1], [1, 1, 1]
   );
-  signBucket.quad(
+  sb.quad(
     [L.x, yB, L.z], [R.x, yB, R.z], [R.x, yT, R.z], [L.x, yT, L.z], [tx, 0, tz],
     [reg.u0, reg.v0, reg.u1, reg.v0, reg.u1, reg.v1, reg.u0, reg.v1], [1, 1, 1]
   );
@@ -3752,7 +3753,7 @@ function buildCurvedRamps(){
 }
 
 function finalizeChunks(){
-  const defs = [['asphalt', mats.asphalt], ['deck', mats.deck], ['walk', mats.walk], ['paint', mats.paint], ['mark', mats.mark], ['leaf', mats.leaf]];
+  const defs = [['asphalt', mats.asphalt], ['deck', mats.deck], ['walk', mats.walk], ['paint', mats.paint], ['mark', mats.mark], ['leaf', mats.leaf], ['sign', mats.sign]];
   for (const ch of chunkList){
     const g = new THREE.Group();
     g.name = 'cityroads:chunk:' + ch.key;
@@ -3764,13 +3765,30 @@ function finalizeChunks(){
       const mesh = new THREE.Mesh(geo, d[1]);
       mesh.name = g.name + ':' + d[0];
       mesh.frustumCulled = true;
-      mesh.receiveShadow = d[0] !== 'paint';
+      if (d[0] === 'sign') mesh.renderOrder = 1;
+      mesh.receiveShadow = d[0] !== 'paint' && d[0] !== 'sign';
       g.add(mesh);
       ch.meshes.push(mesh);
       stats.triangles += geo.index.count / 3;
     }
+    g.matrixAutoUpdate = false;
+    g.updateMatrix();
+    if (ch.meshes.length){
+      const box = new THREE.Box3();
+      for (let i = 0; i < ch.meshes.length; i++){
+        const geo = ch.meshes[i].geometry;
+        if (!geo.boundingBox) geo.computeBoundingBox();
+        if (geo.boundingBox) box.union(geo.boundingBox);
+        ch.meshes[i].matrixAutoUpdate = false;
+        ch.meshes[i].updateMatrix();
+      }
+      if (!box.isEmpty()){
+        g._cullSphere = box.getBoundingSphere(new THREE.Sphere());
+        g._cullCast = false;
+      }
+      root.add(g);
+    }
     ch.group = g;
-    if (ch.meshes.length) root.add(g);
   }
 }
 

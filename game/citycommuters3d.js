@@ -515,7 +515,8 @@ const BAYCOMMUTERS = (function(){
           c.served=null;
           for(const p of slots)if(p)p.boardAt=null;
         }
-        const liveCar=initial || transferred || c.car.visible!==false || !!c.car.spill || c.jolt!=null || !!t.stop || t.eta<3;
+        const nearStop=!!(t.leg?.platform && t.leg.platform._near);
+        const liveCar=initial || transferred || c.car.visible!==false || !!c.car.spill || c.jolt!=null || (nearStop && (!!t.stop || t.eta<3));
         if(liveCar){
           const cdt=dt+(c._accDt||0);c._accDt=0;
           for(let k=0;k<slots.length;k++)if(slots[k])cabin(c,slots[k],k,cdt,false);

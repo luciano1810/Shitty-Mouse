@@ -9,16 +9,23 @@
 // synchronously on the main thread the first time it appears, which would
 // otherwise land in the middle of the first explosion. Build those variants
 // once at boot while the loading screen is still up.
-(function warmApertureShaders(){
+(function warmAllShaders(){
   if(typeof __bridge!=='function'||globalThis.__tideWarm)return;
   globalThis.__tideWarm=true;
   const params=new Float32Array(40),holes=new Float32Array(256);
   let id=900000;
-  for(const flags of [16,17,20])
-    for(let family=0;family<25;family++){
-      params[11]=family;
-      __bridge(2,id++,flags,params,holes);
-    }
+  // Pre-compile the exact ~24 unified opaque, alpha, two-sided, coat, unlit, ocean,
+  // and aperture breach shader variants at boot so zero Vulkan PSOs compile mid-walk.
+  const probes=[
+    [0,0,0,0],[0,8,0,0],[1,0,0,0],[1,8,0,0],[4,0,0,0],[4,15,0,0],[5,0,0,0],[5,15,0,0],
+    [0,19,0,0],[16,19,0,0],[0,0,1,0],[1,0,1,0],[3,0,1,0],[5,0,1,0],[7,0,1,0],[9,0,1,0],[13,0,1,0],[4,0,1,.5],
+    [16,0,0,0],[16,8,0,0],[17,0,0,0],[17,8,0,0],[20,0,0,0],[20,15,0,0]
+  ];
+  for(const [flags,family,unlit,clip] of probes){
+    params.fill(0);
+    params[3]=1;params[8]=.75;params[10]=clip;params[11]=family;params[16]=unlit;
+    __bridge(2,id++,flags,params,(flags&16)?holes:null);
+  }
 })();
 const VISIBILITY3=(()=>{
   function register(mesh,parts,finish){
@@ -154,7 +161,7 @@ Tide.framebuffer=canvas=>({
   let geomSerial=0,materialSerial=0,nodeSerial=0,frame=0,textureSerial=0;
   let count=0,lights=[],tri=0,visibleSamples=0,nowCamera;
   let queue=new Float32Array(20*3000);
-  const clean=300;
+  const clean=180000;
   function texture(t){
     if(!t?.image || !t.image.width || !t.image.height)return 0;
     if(!t._nativeTex)t._nativeTex={id:++textureSerial,version:-1,last:-999};
@@ -173,6 +180,17 @@ Tide.framebuffer=canvas=>({
     let entry=variants.get(key);
     if(entry?.last===frame)return entry.id;
     if(!entry){entry={id:++materialSerial,last:-999,prev:new Float32Array(40)};variants.set(key,entry);}
+    else if(entry.fast&&entry.last>=frame-clean){
+      const c=m.color||white,glow=m.emissive||black,op=m.opacity??1,ei=m.emissiveIntensity??1,rg=m.roughness??.81;
+      const mv=m.version||0,tv=m.map?m.map.version:-1,ev=m.emissiveMap?m.emissiveMap.version:-1;
+      const rdc=road?RoadDamage.count:0;
+      if(entry.mv===mv&&entry.tv===tv&&entry.ev===ev&&entry.rdc===rdc&&
+         entry.cr===c.r&&entry.cg===c.g&&entry.cb===c.b&&entry.op===op&&
+         entry.er===glow.r&&entry.eg===glow.g&&entry.eb===glow.b&&entry.ei===ei&&entry.rg===rg){
+        entry.last=frame;
+        return entry.id;
+      }
+    }
     const un=m.uniforms||{},core=m.tideSurface,mask=m.tidePortal;
     let type=SURFACE3.codes[core?.kind]||0;
     // Asset painters can supply their own finish. Keep legacy solid meshes
@@ -247,6 +265,13 @@ Tide.framebuffer=canvas=>({
       entry.flags=flags;entry.prev.set(u);entry.holes=cut?holes.slice():holes;
     }
     if(Tide.frameFinishes)Tide.frameFinishes[type]=(Tide.frameFinishes[type]||0)+1;
+    if(!Tide.frameFinishes&&!m.uniforms&&!mask&&type!==19&&!m.tideSurface?.plan){
+      entry.fast=true;
+      entry.mv=m.version||0;entry.tv=m.map?m.map.version:-1;entry.ev=m.emissiveMap?m.emissiveMap.version:-1;
+      entry.rdc=road?RoadDamage.count:0;
+      entry.cr=c.r;entry.cg=c.g;entry.cb=c.b;entry.op=m.opacity??1;
+      entry.er=glow.r;entry.eg=glow.g;entry.eb=glow.b;entry.ei=m.emissiveIntensity??1;entry.rg=m.roughness??.81;
+    }else entry.fast=false;
     entry.last=frame;
     return entry.id;
   }
@@ -270,10 +295,8 @@ Tide.framebuffer=canvas=>({
     const pv=pos.version??pos.data?.version,cv=color?.version??color?.data?.version;
     const uvv=uv?.version??uv?.data?.version,nv=normal?.version??normal?.data?.version,iv=idx?.version;
     const same=b.last>=frame-clean&&b.from===from&&b.len===len&&b.idx===idx&&b.iv===iv&&
-      b.normal===normal&&b.nv===nv&&b.p===pos&&b.color===color&&b.uv===uv;
-    if(!same||pv!==b.pv||cv!==b.cv||uvv!==b.uvv){
-      // Keep indices, normals and material references resident when only a
-      // lamp's colours, a scorch mark or a moving vertex buffer has changed.
+      b.normal===normal&&b.p===pos&&b.color===color&&b.uv===uv;
+    if(!same||pv!==b.pv||nv!==b.nv||cv!==b.cv||uvv!==b.uvv){
       const attributes=cv!==b.cv||uvv!==b.uvv;
       // The native vertex stream accepts RGB. Preserve the fourth component
       // of non-textured feathered overlays in a reusable auxiliary UV.
@@ -283,7 +306,12 @@ Tide.framebuffer=canvas=>({
         coords=b.fade;
         if(!same||cv!==b.cv)for(let i=0;i<color.count;i++)coords[2*i+1]=color.getW(i);
       }
-      if(same&&b.dynamic&&!a.tip&&__bridge(11,b.id,pv!==b.pv?unpack(pos,3):null,
+      if(same&&b.dynamic&&mode===0&&!a.tip&&!a.skinIndex&&(!normal||b.hasNormal)){
+        __bridge(12,b.id,pv!==b.pv?unpack(pos,3):null,nv!==b.nv?unpack(normal,3):null,
+          attributes?unpack(color,3):null,attributes?coords:null);
+        b.pv=pv;b.nv=nv;b.cv=cv;b.uvv=uvv;b.last=frame;return b.id;
+      }
+      if(same&&b.dynamic&&!a.tip&&nv===b.nv&&__bridge(11,b.id,pv!==b.pv?unpack(pos,3):null,
           attributes?unpack(color,3):null,attributes?coords:null)){
         b.pv=pv;b.cv=cv;b.uvv=uvv;b.last=frame;return b.id;
       }
@@ -294,10 +322,13 @@ Tide.framebuffer=canvas=>({
           const k=tip[i];p[i]+=normal.array[i]*k*.81+tip[i+1];p[i+1]+=normal.array[i+1]*k*.81-.12*k;p[i+2]+=normal.array[i+2]*k*.81-.78*k;
         }
       }
-      const dynamic=!!(b.dynamic||same||pv||cv||uvv||pos.usage===THREE.DynamicDrawUsage);
-      __bridge(1,b.id,mode,p,unpack(normal,3),unpack(color,3),coords,idx?.array||null,from,len,
+      const nArr=unpack(normal,3);
+      const hasNormal=!!(nArr&&nArr.length===p.length);
+      const dynamic=!!(b.dynamic||same||pv||nv||cv||uvv||
+        pos.usage===THREE.DynamicDrawUsage||normal?.usage===THREE.DynamicDrawUsage||color?.usage===THREE.DynamicDrawUsage);
+      __bridge(1,b.id,mode,p,nArr,unpack(color,3),coords,idx?.array||null,from,len,
         idx?.array?.BYTES_PER_ELEMENT||0,+dynamic,a.skinIndex?.array||null,a.skinWeight?.array||null);
-      Object.assign(b,{p:pos,pv,color,cv,uv,uvv,normal,nv,idx,iv,len,from,dynamic});
+      Object.assign(b,{p:pos,pv,color,cv,uv,uvv,normal,nv,idx,iv,len,from,dynamic,hasNormal});
     }
     b.last=frame;return b.id;
   }
@@ -332,7 +363,11 @@ Tide.framebuffer=canvas=>({
     if(instCount){
       const version=(o.instanceMatrix?.version||0)+(o.instanceColor?.version||0)+(g.attributes.aFade?.version||0);
       if(o.isPoints||e.last<frame-clean||e.version!==version||e.instCount!==instCount||e.mesh!==mesh){
-        __bridge(4,e.id,mesh,instCount,matrices,colors,channels,g.attributes.aFade?.array||null);
+        const matSlice=matrices&&matrices.length>instCount*16?matrices.subarray(0,instCount*16):matrices;
+        const colSlice=colors&&colors.length>instCount*channels?colors.subarray(0,instCount*channels):colors;
+        const fadeArr=g.attributes.aFade?.array;
+        const fadeSlice=fadeArr&&fadeArr.length>instCount?fadeArr.subarray(0,instCount):fadeArr||null;
+        __bridge(4,e.id,mesh,instCount,matSlice,colSlice,channels,fadeSlice);
         e.version=version;e.instCount=instCount;e.mesh=mesh;
       }
     }
@@ -369,8 +404,11 @@ Tide.framebuffer=canvas=>({
       ws.copy(bs).applyMatrix4(o.matrixWorld);
       o._wsG=g;o._wsV=mv;o._wsR=bs.radius;
     }
+    return sphereVisible(ws,o.castShadow);
+  }
+  function sphereVisible(ws,cast){
     if(view.intersectsSphere(ws))return true;
-    if(!o.castShadow)return false;
+    if(!cast)return false;
     // Include a caster outside the view only when its projected shadow
     // can reach the camera frustum within the selected shadow range.
     const r=ws.radius,center=ws.center;
@@ -403,7 +441,7 @@ Tide.framebuffer=canvas=>({
           castBox.copy(worldBox).translate(fall).union(worldBox);
           casts=castBox.distanceToPoint(nowCamera.position)<=frustum[30]&&view.intersectsBox(castBox);
         }
-        if(!casts){if(c.g&&frame-c.last>clean)c.g=null;continue;}
+        if(!casts)continue;
       }
       c.last=frame;c.renderOrder=o.renderOrder;c.castShadow=o.castShadow;
       c.roadSurface??=!!(o.material.tideSurface?.plan||/^(cityroads:|bay:|cw3:ground)/.test(o.name)||o.parent?.name==='cityroads:base');
@@ -416,6 +454,9 @@ Tide.framebuffer=canvas=>({
   function visit(o,update,force){
     if(!o.visible){
       if(force)o.matrixWorldNeedsUpdate=true;
+      return;
+    }
+    if(o._cullSphere&&!o._cb3Building?.collapsing&&!force&&!o.matrixWorldNeedsUpdate&&!sphereVisible(o._cullSphere,o._cullCast!==false)){
       return;
     }
     if(update){
@@ -490,6 +531,69 @@ Tide.framebuffer=canvas=>({
       visit(child,force||(update&&child.matrixWorldAutoUpdate),force);
     }
   }
+  Tide.prewarmGpu=(scene,fx=0,fz=0)=>{
+    if(!scene||typeof __bridge!=='function')return;
+    if(typeof SURFACE3!=='undefined'&&SURFACE3.detail)texture(SURFACE3.detail());
+    const seenMat=new Set(),seenGeo=new Set();
+    const hasFocus=Number.isFinite(fx)&&Number.isFinite(fz)&&(fx!==0||fz!==0);
+    const warmMat=m=>{
+      if(!m||seenMat.has(m))return;
+      seenMat.add(m);
+      const un=m.uniforms||{};
+      texture(m.map||un.uMap?.value);
+      texture(m.emissiveMap);
+      texture(m.normalMap);
+      texture(m.tideSurface?.plan?.tex);
+    };
+    scene.updateMatrixWorld(true);
+    scene.traverse(o=>{
+      const m=o.material;
+      if(m){
+        if(Array.isArray(m))for(let i=0;i<m.length;i++)warmMat(m[i]);
+        else warmMat(m);
+      }
+      if(!(o.isMesh||o.isLine)||o.isPoints)return;
+      const g=o.geometry;
+      if(!g?.attributes?.position)return;
+      if(o._tideSplit&&o._tideSplit.source===g&&!Array.isArray(m)){
+        const useColor=!!(g.attributes.color&&(m?.vertexColors||m?.isShaderMaterial));
+        for(const c of o._tideSplit.cells){
+          if(hasFocus){
+            const cx=(c.bounds.min.x+c.bounds.max.x)*.5,cz=(c.bounds.min.z+c.bounds.max.z)*.5;
+            if((cx-fx)*(cx-fx)+(cz-fz)*(cz-fz)>210*210)continue;
+          }
+          const cg=VISIBILITY3.compact(c,g);
+          geometry(cg,0,0,0,c.count,useColor);
+        }
+        return;
+      }
+      if(seenGeo.has(g))return;
+      if(hasFocus&&!o.isInstancedMesh){
+        if(!g.boundingSphere)g.computeBoundingSphere();
+        const bs=g.boundingSphere;
+        if(bs&&bs.radius<120){
+          const e=o.matrixWorld.elements;
+          const wx=bs.center.x+e[12],wz=bs.center.z+e[14];
+          if((wx-fx)*(wx-fx)+(wz-fz)*(wz-fz)>(240+bs.radius)*(240+bs.radius))return;
+        }
+      }
+      seenGeo.add(g);
+      const mode=o.isLineSegments?1:o.isLine?2:0;
+      const len=g.index?.count??g.attributes.position.count;
+      if(len<(mode?2:3))return;
+      if(Array.isArray(m)&&g.groups?.length){
+        for(let i=0;i<g.groups.length;i++){
+          const sub=g.groups[i],sm=m[sub.materialIndex];
+          if(!sm||sub.count<3)continue;
+          const uc=!!(g.attributes.color&&(sm.vertexColors||sm.isShaderMaterial));
+          geometry(g,mode,i,sub.start,sub.count,uc);
+        }
+      }else{
+        const uc=!!(g.attributes.color&&(m?.vertexColors||m?.isShaderMaterial));
+        geometry(g,mode,0,0,len,uc);
+      }
+    });
+  };
   Tide.submit=(scene,cam,sun,hemi,ambient,mood)=>{
     if(Tide.inspectionCamera&&scene===R3.scene)cam=Tide.inspectionCamera;
     frame++;nowCamera=cam;count=tri=0;lights=[];skinJobs.length=0;

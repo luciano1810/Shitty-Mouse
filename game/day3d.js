@@ -3,14 +3,14 @@
 const DAY3 = (function(){
   'use strict';
   const presets = [
-    {name:'低',   shadow:768,  dpr:1,    particles:.50, detail:.28, samples:0},
-    {name:'中',   shadow:1024, dpr:1.25, particles:.70, detail:.55, samples:0},
-    {name:'高',   shadow:2048, dpr:1.75, particles:.88, detail:1,   samples:0},
-    {name:'极高', shadow:4096, dpr:2,    particles:1,   detail:1.5, samples:4}
+    {name:'低',   shadow:1024, dpr:1.35, particles:.50, detail:.28, samples:0},
+    {name:'中',   shadow:2048, dpr:1.70, particles:.70, detail:.55, samples:0},
+    {name:'高',   shadow:4096, dpr:2.25, particles:.88, detail:1,   samples:0},
+    {name:'极高', shadow:4096, dpr:2.50, particles:1,   detail:1.5, samples:4}
   ];
   const cycles = [3,6,12,24,0];
   const key='sm3.visual.v1';
-  const cfg={level:matchMedia('(pointer:coarse)').matches?1:2, dynamic:true, cycle:6, start:9};
+  const cfg={level:matchMedia('(pointer:coarse)').matches?1:2, dynamic:true, cycle:12, start:9};
   function settings(data){
     if(!data)return;
     if(Number.isInteger(data.level) && presets[data.level])cfg.level=data.level;
@@ -107,21 +107,21 @@ const DAY3 = (function(){
   let last=0, total=0, count=0, debt=0, scale=1, hold=0;
   function resetRate(){last=total=count=debt=hold=0;scale=1;}
   function rate(now,playing){
-    if(!cfg.dynamic||!playing||document.hidden){last=total=count=debt=0;return;}
+    if(!cfg.dynamic||!playing||document.hidden||seconds<2.5){last=total=count=debt=0;return;}
     const ms=now-last;last=now;
     if(ms<=0 || ms>110 || hold>now)return;
     count++; total+=ms;
-    if(total<1250)return;
+    if(total<1350)return;
     const avg=total/count;
     total=count=0;
-    if(avg>targetMs*1.24)debt=Math.min(0,debt)-1;
-    else if(avg<targetMs*1.05)debt=Math.max(0,debt)+1;
+    if(avg>targetMs*1.32)debt=Math.min(0,debt)-1;
+    else if(avg<targetMs*1.08)debt=Math.max(0,debt)+1;
     else debt=0;
-    if(debt>-2 && debt<5)return;
-    const next=THREE.MathUtils.clamp(scale+(debt<0?-.125:.125),.625,1);
+    if(debt>-2 && debt<3)return;
+    const next=THREE.MathUtils.clamp(scale+(debt<0?-.075:.075),.85,1);
     debt=0;
     if(next!==scale){
-      scale=next;hold=now+1800;
+      scale=next;hold=now+1600;
       R3.resize();
     }
   }
@@ -134,8 +134,8 @@ const DAY3 = (function(){
       shadow.mapSize.set(n,n);
       shadow.needsUpdate=true;
     }
-    // 给低档缩小投影区域，避免像素密度过低。
-    const span=[13,16,20,26][rangeLevel??cfg.level], c=shadow.camera;
+    // 对齐 Godot 级联阴影最大视距 [23,32,45,64]，消除中景树木与建筑阴影突兀跳变。
+    const span=[26,36,50,70][rangeLevel??cfg.level], c=shadow.camera;
     c.left=c.bottom=-span;c.right=c.top=span;c.near=.5;c.far=226;
     c.updateProjectionMatrix();
     shadow.normalBias=[.023,.018,.011,.007][level];

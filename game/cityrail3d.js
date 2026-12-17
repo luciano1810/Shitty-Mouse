@@ -78,10 +78,13 @@ const BAYRAIL = (function(){
     if(lastBoard===tick)return;
     lastBoard=tick;
     for(const b of boards){
-      const visible=!b.owner?.broken && Math.hypot(b.st.x-rat.x/TILE,b.st.z-rat.y/TILE)<49 &&
+      const dist=Math.hypot(b.st.x-rat.x/TILE,b.st.z-rat.y/TILE);
+      const visible=!b.owner?.broken && dist<49 &&
         (!b.st.underground || (active?.y??0)<-.1);
       for(const mesh of b.faces)mesh.visible=visible;
       if(!visible)continue;
+      const fp=b.faces[0].position;
+      if(!active && dist>24 && typeof CL3!=='undefined' && !CL3.inView(fp.x,fp.z,4.5,fp.y))continue;
       const info=arrival(b.st,b.dir),str=countdown(info);
       if(b.text===str)continue;
       b.text=str;
@@ -446,7 +449,7 @@ const BAYRAIL = (function(){
         for(const d of [-.92,.92])segment(v(u+d,side*3.38,.69),v(u+d,side*4.1,.69),.073,.04,ac,true);
       }
     }
-    if(hub===marina?.hub)TIDE_MARINA_STATION.stationInterior(root,st,rail);
+    if(hub===marina?.hub)st.marinaInterior=TIDE_MARINA_STATION.stationInterior(root,st,rail);
   }
 
   function stairPoint(st,u,v){
@@ -797,7 +800,7 @@ const BAYRAIL = (function(){
       const p=onTrack(t,s);
       const d2=(player.x-p.x)**2+(player.z-p.z)**2;
       const visibleLevel=p.y>=-2 || (active?.y??0)<1 && active;
-      car.visible=!!(visibleLevel && d2<310*310 && (d2<148*148 || CL3.inView(p.x,p.z,p.y)));
+      car.visible=!!(visibleLevel && d2<226*226 && (d2<42*42 || CL3.inView(p.x,p.z,12,p.y)));
       // 乘客始终以车厢为坐标系，驶出镜头也要保留真实变换。
       const a=onTrack(t,s+2.5),b=onTrack(t,s-2.5);
       car.position.set(p.x,p.y+carOrigin,p.z);
@@ -1525,8 +1528,8 @@ const BAYRAIL = (function(){
     const x=rat.x/TILE,z=rat.y/TILE;
     for(const p of people){
       const dx=x-p.x,dz=z-p.z,d2=dx*dx+dz*dz;
-      p.visible=p.car?(!p.car.userData?.derailed && p.car.visible):
-        (p.y>=-2 || (active?.y??1)<1) && d2<260*260 && (d2<148*148 || CL3.inView(p.x,p.z,p.y));
+      p.visible=p.car?(!p.car.userData?.derailed && p.car.visible && d2<210*210):
+        (p.y>=-2 || (active?.y??1)<1) && d2<185*185 && ((active && d2<42*42) || d2<24*24 || CL3.inView(p.x,p.z,4.5,p.y));
       const n=p.actor;
       if(!p.visible && !n.railFall && n.state==='walk' && !n.meeting && !n.bubble &&
          !n.alarm && !n.seesRat && !n.evidence && !(n.fear>0) && !n.attention && !n.noticeCd && !n.reactCd){
@@ -2052,8 +2055,12 @@ const BAYRAIL = (function(){
     for(const st of stops){
       const dp=(state.player.x-st.x)**2+(state.player.z-st.z)**2;
       const dc=(camPos.x-st.x)**2+(camPos.z-st.z)**2;
+      const inStationView=dp<58*58 || (typeof CL3!=='undefined' && CL3.inView(st.x,st.z,38,st.hallHeight||8));
       st._near=!!(active && (active.st===st || active.st?.hubId===st.hubId) ||
-        ((dp<175*175 || dc<195*195) && (!st.underground || under)));
+        (inStationView && (dp<175*175 || dc<195*195) && (!st.underground || under)));
+      const shellVis=!!(state.wave || dp<225*225 || dc<225*225);
+      if(st.terminalLink?.group)st.terminalLink.group.visible=shellVis;
+      if(st.marinaInterior)st.marinaInterior.visible=shellVis;
     }
     updateCrowd(elapsed);
     if(elapsed && G.pursuit && !G.over){
@@ -2065,7 +2072,10 @@ const BAYRAIL = (function(){
     }
     TIDE_STATION_LINK.sync();
     const northHall=!!active && inConcourse(active);
-    marina?.sync(northHall);
+    const marinaNear=!!(!marina || state.wave ||
+      (state.player.x-marina.x)**2+(state.player.z-marina.z)**2<228*228 ||
+      (camPos.x-marina.x)**2+(camPos.z-marina.z)**2<228*228);
+    marina?.sync(northHall,marinaNear);
     previewMarina(northHall && marinaBridgeOpen());
     updateBoards();renderHUD();
   }
