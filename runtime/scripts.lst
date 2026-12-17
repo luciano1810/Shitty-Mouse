@@ -156,6 +156,7 @@ runtime/pranks.js
 runtime/satire.js
 runtime/luggage.js
 runtime/commute.js
+runtime/event_npcs.js
 runtime/district_events.js
 runtime/world_encounters_extra.js
 runtime/world_encounters_more.js

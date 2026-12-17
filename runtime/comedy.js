@@ -122,6 +122,7 @@ const Comedy=(()=>{
     Satire.emit(kind,data);
     Pranks.emit(kind,data);
     Luggage.emit(kind,data);
+    if(kind==='reset'&&typeof EventNPCs!=='undefined')EventNPCs.clearAll();
     if(typeof DistrictPlay!=='undefined')DistrictPlay.emit(kind,data);
     if(typeof WorldEncounters!=='undefined')WorldEncounters.emit(kind,data);
     if(kind==='bill')bill(data);

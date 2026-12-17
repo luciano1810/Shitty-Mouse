@@ -129,6 +129,9 @@ function update(dt){
     // 车窗外仍在通行，地面碰撞和拾取不应穿到另一层。
     updateCars(dt,true);
     updateNPCs(dt,true);
+  }else if(G.inBuilding && typeof CITYPLAY!=='undefined' && CITYPLAY.tickOutdoor){
+    // 室内透过窗户或破墙仍能看见室外，后台继续推进街面行人（不穿入室内碰撞/交互）。
+    CITYPLAY.tickOutdoor(dt);
   }
   TideFire.tick(dt);
   if(_bp){const _n=performance.now();Tide.prof.add('u.cars_fire',_n-_bt);_bt=_n;}

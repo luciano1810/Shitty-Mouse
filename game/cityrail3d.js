@@ -1801,6 +1801,7 @@ const BAYRAIL = (function(){
       if(d<nearest){nearest=d;nearPerson=n;}
     }
     if(dt>0)passengerConversations(dt);
+    if(typeof EventNPCs!=='undefined'&&EventNPCs.syncRail)EventNPCs.syncRail(dt,transit.people);
   }
   const supplies=new Map();
   // 只在玩家按键时上座。保留过道内的落脚点，按移动键先下座再走原来的碰撞路径。

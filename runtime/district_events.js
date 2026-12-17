@@ -103,6 +103,11 @@ const DistrictPlay=(()=>{
     }
   }
   function clearRoot(){
+    if(typeof EventNPCs!=='undefined'){
+      if(activeEvt){activeEvt._removed=true;EventNPCs.clear(activeEvt);}
+      if(metroEvt){metroEvt._removed=true;EventNPCs.clear(metroEvt);}
+      for(const p of props){p._removed=true;EventNPCs.clear(p);}
+    }
     for(const eb of ebikes){
       if(eb.rider)detachStreetNpc(eb.rider);
       if(eb.cleaner)detachStreetNpc(eb.cleaner);
@@ -265,6 +270,27 @@ const DistrictPlay=(()=>{
       def.mesh.position.set(def.x/T,y,def.y/T);
       if(def.ang)def.mesh.rotation.y=-def.ang;
       root.add(def.mesh);
+    }
+    if(typeof EventNPCs!=='undefined'&&!G.inBuilding&&G.floor===0){
+      const ca=Math.cos(def.ang||0),sa=Math.sin(def.ang||0);
+      const put=(dx,dz)=>({x:def.x+(ca*dx-sa*dz)*T,y:def.y+(sa*dx+ca*dz)*T});
+      if(def.kind==='newsVan'){
+        const pt=put(1.2,1.25);
+        def.npcs=EventNPCs.spawnGroup(def,[{
+          name:'潮湾一线直播记者',look:'reporter',ai:'photographer',
+          x:pt.x,y:pt.y,ang:(def.ang||0)+P/2,indoor:false,
+          idleLines:['各位观众，这里是潮湾一线现场！','导播准备切主镜头！'],
+          disruptLines:['导播快切画面！！快切！！']
+        }]);
+      }else if(def.kind==='anglerBucket'){
+        const pt=put(0,0);
+        def.npcs=EventNPCs.spawnGroup(def,[{
+          name:'空军六小时钓鱼佬',look:'angler',ai:'seated_victim',seated:true,
+          x:pt.x,y:pt.y,ang:(def.ang||0)+P/2,indoor:false,
+          idleLines:['坐了六小时终于钓上这一条…','千万别惊动水面！'],
+          disruptLines:['我坐了六个小时就钓这一条啊！！']
+        }]);
+      }
     }
     return def;
   }
@@ -572,13 +598,6 @@ const DistrictPlay=(()=>{
       cyl(0xc8d2dc,0,2.1,-1.1,.45,.08,0,.4); // 卫星锅
       cyl(0x4a5562,0,1.85,-1.1,.06,.45);
     });
-    const reporter=makeModel('现场记者',(box,cyl,sph)=>{
-      cyl(0xc93b56,0,.56,0,.21,.84);
-      sph(0xf5cfa9,0,1.12,0,.16,.17,.16);
-      cyl(0x1f252e,.28,.86,.16,.04,.24,0,0,.4);
-      sph(0xff3b3b,.34,.96,.24,.065,.065,.065); // 话筒海绵头
-    });
-    reporter.position.set(1.2,0,1.25);
     const cam=makeModel('直播摄像机',(box,cyl)=>{
       cyl(0x232830,0,.58,0,.04,1.15);
       box(0x252d38,0,1.24,0,.28,.24,.48);
@@ -587,8 +606,8 @@ const DistrictPlay=(()=>{
     });
     cam.position.set(-.45,0,2.05);
     cam.rotation.y=-.5;
-    g.reporter=reporter;g.cam=cam;
-    g.add(van,reporter,cam);
+    g.cam=cam;
+    g.add(van,cam);
     return g;
   }
 
@@ -1080,16 +1099,17 @@ const DistrictPlay=(()=>{
   function makeAnglerBucketMesh(){
     const g=new THREE.Group();
     g.name='区域奇遇 · 钓鱼佬鱼桶';
-    const angler=makeModel('空军钓鱼佬',(box,cyl,sph)=>{
-      cyl(0x4f7858,0,.44,0,.24,.64);sph(0xf2cba4,0,.96,0,.16,.17,.16);
-      cyl(0xe6cf98,0,1.12,0,.34,.08); // 渔夫帽
-      box(0x8c5b32,.24,.98,.95,.05,.05,2.1,0,0,-.3); // 钓竿
+    const stool=makeModel('钓鱼马扎与鱼竿架',(box,cyl)=>{
+      box(0x4f7858,0,.3,0,.44,.08,.44);
+      cyl(0x525c66,-.16,.15,0,.03,.3);
+      cyl(0x525c66,.16,.15,0,.03,.3);
+      box(0x8c5b32,.24,.88,.95,.05,.05,2.1,0,0,-.3); // 钓竿
     });
     const bucket=makeModel('唯一小鱼桶',(box,cyl,sph)=>{
       cyl(0x3a82c9,.85,.28,.35,.26,.52);
       sph(0x9fd4ff,.85,.56,.35,.14,.08,.06);
     });
-    g.bucket=bucket;g.add(angler,bucket);
+    g.bucket=bucket;g.add(stool,bucket);
     return g;
   }
 
@@ -1177,6 +1197,9 @@ const DistrictPlay=(()=>{
   }
 
   function buildPermanentProps(){
+    if(typeof EventNPCs!=='undefined'){
+      for(const p of props){p._removed=true;EventNPCs.clear(p);}
+    }
     props=[];
     cinemaSpot=null;
     const key=G.inBuilding?(G.inBuilding.id+'/'+(G.inBuilding.level||0)):('street/'+(G.floor||0));
@@ -1698,18 +1721,17 @@ const DistrictPlay=(()=>{
         tell(p,'督导员：你把厨余和有害混一起了！！','#ff8c7a',17);
         dropFood(p.x-28,p.y+34,'banana');
         dropFood(p.x+32,p.y+28,'durian');
-        // 生成崩溃挥手的红袖章垃圾分类督导员 3D 演出
-        const warden=makeModel('分类督导员',(box,cyl,sph)=>{
-          cyl(0x375270,0,.55,0,.22,.78);
-          sph(0xf5cfa9,0,1.12,0,.17,.18,.17);
-          box(0xd93838,-.24,.72,0,.1,.14,.14); // 红袖章
-          box(0x375270,-.34,.92,0,.1,.45,.1,0,0,.9);
-          box(0x375270,.34,.92,0,.1,.45,.1,0,0,-.9);
-        });
-        addFX(warden,6.5,(m,u)=>{
-          m.position.set(p.x/T+1.3,(p.baseY||0)+Math.abs(Math.sin(u*32))*.18,p.y/T+.6);
-          m.rotation.y=Math.sin(u*20)*.5;
-        });
+        // 生成真实 EventNPC 垃圾分类督导员冲过来抓狂巡查
+        if(typeof EventNPCs!=='undefined'){
+          EventNPCs.clear(p);
+          p.npcs=EventNPCs.spawnGroup(p,[{
+            name:'红袖章分类督导员',look:'cleaner',role:'cleaner',ai:'chaser_guard',
+            x:p.x+1.3*T,y:p.y+.6*T,indoor:false,
+            disruptLines:['你把厨余和有害混一起了！！','站住！重新分类！']
+          }]);
+          p.tempNpc=true;
+          EventNPCs.disrupt(p,'use');
+        }
         for(const n of nearbyPeople(p.x,p.y,4.8*T))knockPerson(n,p,'快逃，督导员发飙了！',1.8);
         emitNews('trashWarden',spot);emitQuote('sorting');
         return true;
@@ -1718,6 +1740,7 @@ const DistrictPlay=(()=>{
         p.cool=t+15;p.panicUntil=t+5;
         sound(p,'turn');addNoise(30,p.x,p.y);
         tell(p,'记者：导播快切画面！！快切！！','#ff6e82',18);
+        if(typeof EventNPCs!=='undefined')EventNPCs.disrupt(p,'use');
         if(typeof npcMakeCrowd==='function')try{npcMakeCrowd(p.x,p.y,7.5*T,'event',1);}catch(_){}
         for(const u of nearbyPursuers(p.x,p.y,5*T))slowPursuer(u,2.4,'等等我在上电视！');
         emitNews('liveHijack',spot);emitQuote('broadcast');
@@ -1914,11 +1937,16 @@ const DistrictPlay=(()=>{
         p.cool=t+16;p.tippedUntil=t+12;
         sound(p,'crash');addNoise(32,p.x,p.y);
         tell(p,'蓝色移动厕所翻车！工友提着裤子狂奔！','#52b8ff',18);
-        const runner=makeModel('提裤工友',(box,cyl,sph)=>{
-          cyl(0x375270,0,.52,0,.22,.78);sph(0xf5cfa9,0,1.08,0,.16,.17,.16);
-          sph(0xf5ae29,0,1.22,0,.2,.12,.2); // 安全帽
-        });
-        addFX(runner,3.5,(m,u)=>{m.position.set(p.x/T+u*8,(p.baseY||0)+Math.abs(Math.sin(u*28))*.24,p.y/T+u*3);});
+        if(typeof EventNPCs!=='undefined'){
+          EventNPCs.clear(p);
+          p.npcs=EventNPCs.spawnGroup(p,[{
+            name:'提裤工友',look:'mover',ai:'fleeing_scammer',
+            x:p.x+1.0*T,y:p.y+.3*T,indoor:false,
+            disruptLines:['里面有人啊！！别拍！！']
+          }]);
+          p.tempNpc=true;
+          EventNPCs.disrupt(p,'use');
+        }
         for(const n of nearbyPeople(p.x,p.y,5.5*T))knockPerson(n,p,'里面有人啊！！',2.8);
         for(const c of nearbyCats(p.x,p.y,5.5*T))stunCat(c,3.2,'被厕所门拍飞！');
         emitNews('portaPotty',spot);
@@ -2153,6 +2181,7 @@ const DistrictPlay=(()=>{
         p.cool=t+15;p.tippedUntil=t+8;
         sound(p,'splash');addNoise(20,p.x,p.y);
         tell(p,'钓鱼佬崩溃：「我坐了六个小时就钓这一条！！」','#87e4ff',18);
+        if(typeof EventNPCs!=='undefined')EventNPCs.disrupt(p,'use');
         dropFood(p.x+28,p.y+22,'fish');
         for(const n of nearbyPeople(p.x,p.y,5.5*T))knockPerson(n,p,'我的唯一小鱼啊！！',3.2);
         for(const c of nearbyCats(p.x,p.y,6.5*T))stunCat(c,3.8,'白嫖一条小鱼！');
@@ -2240,11 +2269,8 @@ const DistrictPlay=(()=>{
         const redFlag=makeModel('流动红旗',(box)=>{box(0xd92929,.42,1.88,0,.84,.58,.05);box(0xffe159,.42,1.88,.03,.42,.22,.02);});
         const whiteFlag=makeModel('投降白旗',(box)=>{box(0xeeeeee,.42,1.72,0,.84,.58,.05);});
         whiteFlag.visible=false;
-        const insp1=makeModel('居委干事A',(box,cyl,sph)=>{cyl(0x3e5b78,0,.55,0,.21,.82);sph(0xf4cfa8,0,1.12,0,.16,.17,.16);box(0xffffff,.22,.72,.2,.18,.24,.04);});
-        insp1.position.set(-1.1,0,.4);
-        const insp2=insp1.clone();insp2.position.set(1.1,0,-.4);
-        g.cart=cart;g.redFlag=redFlag;g.whiteFlag=whiteFlag;g.actors=[insp1,insp2];
-        g.add(cart,redFlag,whiteFlag,insp1,insp2);
+        g.cart=cart;g.redFlag=redFlag;g.whiteFlag=whiteFlag;
+        g.add(cart,redFlag,whiteFlag);
         return g;
       }
       case 'steamer_stall':{
@@ -2255,12 +2281,6 @@ const DistrictPlay=(()=>{
           box(0xd9453b,0,1.88,-.34,1.35,.32,.08);
         });
         g.cart=cart;g.add(cart);
-        g.actors=[];
-        for(let i=0;i<3;i++){
-          const p=makeModel('排队街坊_'+i,(box,cyl,sph)=>{cyl(i===0?0x588c7e:i===1?0xc97b5d:0x63739c,0,.55,0,.2,.82);sph(0xf5cfa9,0,1.1,0,.16,.17,.16);});
-          p.position.set(-1.3-i*.85,0,.4+(i%2)*.3);
-          g.actors.push(p);g.add(p);
-        }
         return g;
       }
       case 'quilt_line':{
@@ -2300,12 +2320,7 @@ const DistrictPlay=(()=>{
           cyl(0xff6b29,.1,1.08,0,.2,.24);
           box(0x9e2929,0,2.15,0,2.0,.18,1.2);
         });
-        g.add(stall);g.actors=[];
-        for(let i=0;i<4;i++){
-          const p=makeModel('试吃客_'+i,(box,cyl,sph)=>{cyl([0x5a7fb8,0xd47f4a,0x66a374,0xa3649e][i],0,.55,0,.2,.82);sph(0xf5cfa9,0,1.1,0,.16,.17,.16);});
-          p.position.set(-1.4+i*.95,0,1.25+(i%2)*.28);
-          g.actors.push(p);g.add(p);
-        }
+        g.add(stall);
         return g;
       }
       case 'street_busker':{
@@ -2315,19 +2330,7 @@ const DistrictPlay=(()=>{
           cyl(0xff52b7,.22,.36,.22,.18,.04,0,0,P/2);
           cyl(0x3a2a1e,1.1,.08,.4,.26,.14); // 打赏帽
         });
-        const busker=makeModel('街头艺人',(box,cyl,sph)=>{
-          cyl(0xff4e88,0,.58,0,.22,.86);sph(0xf5cfa9,0,1.14,0,.16,.18,.16);
-          box(0x222222,0,1.28,0,.34,.08,.34);
-        });
-        busker.position.set(0,0,1.0);
-        g.boom=boom;g.busker=busker;g.actors=[];
-        g.add(boom,busker);
-        for(let i=0;i<4;i++){
-          const a=(i+.5)*P/4;
-          const p=makeModel('围观观众_'+i,(box,cyl,sph)=>{cyl(0x476b8a+i*0x141008,0,.55,0,.2,.82);sph(0xf5cfa9,0,1.1,0,.16,.17,.16);});
-          p.position.set(Math.cos(a)*2.3,0,Math.sin(a)*2.3+.5);
-          g.actors.push(p);g.add(p);
-        }
+        g.boom=boom;g.add(boom);
         return g;
       }
       case 'square_dance':{
@@ -2336,28 +2339,16 @@ const DistrictPlay=(()=>{
           box(0x1f252e,0,.95,0,.78,.58,.52);
           cyl(0xffdf4f,0,.95,.28,.2,.05,0,0,P/2);
         });
-        g.trike=trike;g.add(trike);g.actors=[];
-        for(let i=0;i<5;i++){
-          const p=makeModel('广场舞大妈_'+i,(box,cyl,sph)=>{
-            cyl([0xe6496b,0xff963b,0x9f49e6,0xe64998,0x3bb87e][i],0,.56,0,.22,.84);
-            sph(0xf5cfa9,0,1.12,0,.16,.17,.16);
-            box(0xffe159,-.34,.85,0,.14,.32,.08); // 扇子
-          });
-          p.position.set((i-2)*1.05,0,1.65+(i%2)*.55);
-          g.actors.push(p);g.add(p);
-        }
+        g.trike=trike;g.add(trike);
         return g;
       }
       case 'dog_leash_tangle':{
-        const w1=makeModel('遛狗人A',(box,cyl,sph)=>{cyl(0x4b779e,0,.56,0,.21,.84);sph(0xf5cfa9,0,1.12,0,.16,.17,.16);});
-        const w2=makeModel('遛狗人B',(box,cyl,sph)=>{cyl(0x739c58,0,.56,0,.21,.84);sph(0xf5cfa9,0,1.12,0,.16,.17,.16);});
-        w1.position.set(-1.35,0,0);w2.position.set(1.35,0,0);
         const d1=makeModel('宠物狗A',(box,cyl,sph)=>{box(0xd9a159,0,.24,0,.28,.24,.56);sph(0xd9a159,0,.38,.3,.14,.14,.16);});
         const d2=makeModel('宠物狗B',(box,cyl,sph)=>{box(0x8c5d38,0,.24,0,.28,.24,.56);sph(0x8c5d38,0,.38,.3,.14,.14,.16);});
         d1.position.set(-.65,0,.85);d2.position.set(.65,0,-.85);
         const rope=makeModel('牵引绳',(box)=>{box(0xff4242,0,.48,0,2.4,.04,.04);});
-        g.actors=[w1,w2];g.dogs=[d1,d2];g.rope=rope;
-        g.add(w1,w2,d1,d2,rope);
+        g.dogs=[d1,d2];g.rope=rope;
+        g.add(d1,d2,rope);
         return g;
       }
       case 'matchmaking_corner':{
@@ -2381,29 +2372,16 @@ const DistrictPlay=(()=>{
           cyl(0xffd24c,1.7,.55,0,.07,1.1);
         });
         const ribbon=makeModel('剪彩红绸',(box)=>{box(0xff384d,0,.92,0,3.4,.12,.04);});
-        g.ribbon=ribbon;g.actors=[];g.add(carpet,ribbon);
-        for(let i=0;i<3;i++){
-          const vip=makeModel('西装高管_'+i,(box,cyl,sph)=>{
-            cyl(0x232d3b,0,.56,0,.22,.84);sph(0xf5cfa9,0,1.12,0,.16,.17,.16);
-            box(0xffd24c,.24,.82,.25,.08,.06,.45); // 金剪刀
-          });
-          vip.position.set((i-1)*1.15,0,-.55);
-          g.actors.push(vip);g.add(vip);
-        }
+        g.ribbon=ribbon;g.add(carpet,ribbon);
         return g;
       }
       case 'coffee_relay':{
-        g.actors=[];
-        for(let i=0;i<4;i++){
-          const p=makeModel('冰美式白领_'+i,(box,cyl,sph)=>{
-            cyl(i%2?0x2b3a4d:0x3f4e63,0,.56,0,.21,.84);sph(0xf5cfa9,0,1.12,0,.16,.17,.16);
-            box(0x8c5b32,0,.85,.32,.46,.05,.32);
-            cyl(0x3a2417,-.12,1.02,.32,.07,.24);
-            cyl(0x3a2417,.12,1.02,.32,.07,.24);
-          });
-          p.position.set((i-1.5)*1.15,0,(i%2)*.35);
-          g.actors.push(p);g.add(p);
-        }
+        const tray=makeModel('冰美式外带架',(box,cyl)=>{
+          box(0x8c5b32,0,.42,0,.92,.08,.56);
+          cyl(0x4a5562,0,.21,0,.08,.42);
+          for(let i=-1;i<=1;i++)cyl(0x3a2417,i*.26,.6,0,.07,.24);
+        });
+        g.tray=tray;g.add(tray);
         return g;
       }
       case 'soap_bubble':{
@@ -2430,21 +2408,11 @@ const DistrictPlay=(()=>{
           box(0xd8d3c5,0,.78,0,1.15,.1,1.15);
           box(0x8c5c32,0,.85,0,.82,.03,.82);
         });
-        g.table=table;g.actors=[];g.add(table);
-        for(let i=0;i<4;i++){
-          const a=i*P/2;
-          const gp=makeModel('下棋大爷_'+i,(box,cyl,sph)=>{
-            cyl(i<2?0x687b69:0x7d6c5a,0,.54,0,.22,.8);sph(0xf2cba4,0,1.08,0,.16,.17,.16);
-          });
-          gp.position.set(Math.cos(a)*1.1,0,Math.sin(a)*1.1);
-          g.actors.push(gp);g.add(gp);
-        }
+        g.table=table;g.add(table);
         return g;
       }
       case 'school_balloons':{
-        const vendor=makeModel('气球小贩',(box,cyl,sph)=>{
-          cyl(0x4b749f,0,.56,0,.21,.84);sph(0xf5cfa9,0,1.12,0,.16,.17,.16);
-        });
+        const stand=makeModel('氦气瓶架',(box,cyl)=>{cyl(0x4b749f,0,.48,0,.16,.96);});
         const bunch=new THREE.Group();
         const cols=[0xff5964,0xffd24c,0x52c8ff,0x6bd46b,0xd46bff,0xff9642];
         for(let i=0;i<8;i++){
@@ -2453,47 +2421,34 @@ const DistrictPlay=(()=>{
           b.position.set(Math.cos(a)*.42,2.15+(i%3)*.25,Math.sin(a)*.42);
           bunch.add(b);
         }
-        g.bunch=bunch;g.add(vendor,bunch);
+        g.bunch=bunch;g.add(stand,bunch);
         return g;
       }
       case 'viaduct_top':{
-        const grandpa=makeModel('抽陀螺大爷',(box,cyl,sph)=>{
-          cyl(0x496654,0,.55,0,.22,.82);sph(0xf2cba4,0,1.1,0,.16,.17,.16);
-        });
-        grandpa.position.set(-1.35,0,0);
-        const top=makeModel('巨型大陀螺',(box,cyl,sph)=>{
+        const top=makeModel('巨型大陀螺',(box,cyl)=>{
           cyl(0xe85a3b,0,.46,0,.44,.52);
           cyl(0xffd24c,0,.12,0,.16,.24);
           cyl(0x47b59e,0,.58,0,.46,.12);
         });
-        g.top=top;g.add(grandpa,top);
+        g.top=top;g.add(top);
         return g;
       }
       case 'taichi_squad':{
-        g.actors=[];
-        for(let i=0;i<5;i++){
-          const p=makeModel('太极大爷_'+i,(box,cyl,sph)=>{
-            cyl(0xf2f0e6,0,.56,0,.22,.84);sph(0xf2cba4,0,1.12,0,.16,.17,.16);
-            box(0xf2f0e6,.32,.84,.18,.12,.12,.42);
-          });
-          p.position.set((i-2)*1.05,0,(i%2)*.55);
-          g.actors.push(p);g.add(p);
-        }
+        const boom=makeModel('太极收音机',(box,cyl)=>{
+          box(0x5c3c24,0,.22,0,.56,.34,.24);
+          cyl(0xffe178,-.14,.22,.13,.09,.03,0,0,P/2);
+          cyl(0xffe178,.14,.22,.13,.09,.03,0,0,P/2);
+        });
+        g.boom=boom;g.add(boom);
         return g;
       }
       case 'lake_wedding':{
-        const bride=makeModel('湖畔新娘',(box,cyl,sph)=>{
-          cyl(0xffffff,0,.52,0,.38,.92);sph(0xf5cfa9,0,1.12,0,.16,.17,.16);
-          box(0xf8f8ff,0,.18,-.65,.9,.08,1.1); // 拖地白纱
+        const arch=makeModel('湖畔婚纱反光板架',(box,cyl)=>{
+          cyl(0x4a5562,.4,.65,1.55,.04,1.3);
+          cyl(0xffef9e,.4,1.15,1.55,.48,.05,0,0,P/2);
+          box(0xf8f8ff,0,.04,0,1.6,.04,1.4);
         });
-        const groom=makeModel('湖畔新郎',(box,cyl,sph)=>{cyl(0x1f2630,0,.56,0,.21,.84);sph(0xf5cfa9,0,1.12,0,.16,.17,.16);});
-        groom.position.set(.85,0,0);
-        const photog=makeModel('反光板摄影师',(box,cyl,sph)=>{
-          cyl(0x4a5562,0,.55,0,.21,.82);sph(0xf5cfa9,0,1.1,0,.16,.17,.16);
-          cyl(0xffef9e,0,.98,.42,.48,.05,0,0,P/2);
-        });
-        photog.position.set(.4,0,1.75);
-        g.photog=photog;g.actors=[bride,groom];g.add(bride,groom,photog);
+        g.arch=arch;g.add(arch);
         return g;
       }
       case 'goose_patrol':{
@@ -2543,12 +2498,7 @@ const DistrictPlay=(()=>{
           box(0xc99c62,0,.68,0,1.36,1.36,1.36);
           box(0xd93838,0,.68,.7,.72,.26,.04);
         });
-        const insp=makeModel('质检员',(box,cyl,sph)=>{
-          cyl(0x3a6e9c,0,.56,0,.21,.84);sph(0xf5cfa9,0,1.12,0,.16,.17,.16);
-          box(0xffffff,.25,.82,.22,.22,.28,.04);
-        });
-        insp.position.set(1.25,0,.3);
-        g.crate=crate;g.insp=insp;g.add(crate,insp);
+        g.crate=crate;g.add(crate);
         return g;
       }
       case 'fish_escape':{
@@ -2570,11 +2520,7 @@ const DistrictPlay=(()=>{
           box(0xff5a3d,-.58,1.25,.25,.35,.14,.14,0,.4);
           box(0xff5a3d,.58,1.25,.25,.35,.14,.14,0,-.4);
         });
-        const host=makeModel('拍卖师',(box,cyl,sph)=>{
-          cyl(0x1f2836,0,.56,0,.21,.84);sph(0xf5cfa9,0,1.12,0,.16,.17,.16);
-        });
-        host.position.set(1.3,0,-.2);
-        g.crab=crab;g.host=host;g.add(stage,crab,host);
+        g.crab=crab;g.add(stage,crab);
         return g;
       }
       case 'seagull_raid':{
@@ -2613,9 +2559,7 @@ const DistrictPlay=(()=>{
           cyl(0xf0daaa,0,1.25,0,.46,1.6);
           box(0xd93838,.28,2.15,0,.52,.28,.04); // 冠军小旗
         });
-        const judge=makeModel('沙堡评委',(box,cyl,sph)=>{cyl(0x477099,0,.56,0,.21,.84);sph(0xf5cfa9,0,1.12,0,.16,.17,.16);});
-        judge.position.set(1.65,0,.2);
-        g.castle=castle;g.judge=judge;g.add(castle,judge);
+        g.castle=castle;g.add(castle);
         return g;
       }
       case 'shrimp_paste':{
@@ -2629,15 +2573,14 @@ const DistrictPlay=(()=>{
         return g;
       }
       case 'birdwatching_masters':{
-        g.actors=[];g.birds=[];
+        g.birds=[];
         for(let i=0;i<3;i++){
-          const p=makeModel('观鸟老法师_'+i,(box,cyl,sph)=>{
-            cyl(0x556b45,0,.56,0,.22,.84);sph(0xf2cba4,0,1.12,0,.16,.17,.16);
-            cyl(0x1f252e,0,.96,.55,.11,.92,0,0,P/2); // 一米长焦大炮
-            cyl(0x3a424d,0,.48,.42,.04,.95);
+          const lens=makeModel('长焦大炮三脚架_'+i,(box,cyl)=>{
+            cyl(0x1f252e,0,.96,.12,.11,.92,0,0,P/2);
+            cyl(0x3a424d,0,.48,0,.04,.95);
           });
-          p.position.set((i-1)*1.15,0,-1.45);
-          g.actors.push(p);g.add(p);
+          lens.position.set((i-1)*1.15,0,-1.05);
+          g.add(lens);
         }
         for(let i=0;i<3;i++){
           const egret=makeArticulatedBird('egret');
@@ -2678,22 +2621,14 @@ const DistrictPlay=(()=>{
           cyl(0xd9a73b,0,.22,0,.36,.24);
           cyl(0x8c5b32,.36,.26,0,.05,.38,0,.5);
         });
-        g.actors=[];g.add(bowl);
-        for(let i=0;i<5;i++){
-          const a=(i-2)*.48;
-          const yogi=makeModel('打坐疗愈客_'+i,(box,cyl,sph)=>{
-            cyl(0xf6f3eb,0,.28,0,.38,.42); // 盘腿白袍
-            sph(0xf5cfa9,0,.74,0,.16,.17,.16);
-          });
-          yogi.position.set(Math.sin(a)*2.2,0,Math.cos(a)*1.6);
-          g.actors.push(yogi);g.add(yogi);
-        }
+        g.add(bowl);
         return g;
       }
       case 'wig_escape':{
-        const gent=makeModel('优雅假发绅士',(box,cyl,sph)=>{
-          cyl(0x253040,0,.56,0,.22,.84);sph(0xf5cfa9,0,1.12,0,.16,.17,.16);
-          cyl(0x8c1d32,.26,.86,.18,.06,.22); // 红酒杯
+        const table=makeModel('海风红酒小桌',(box,cyl)=>{
+          cyl(0x5c3c24,0,.42,0,.06,.84);
+          cyl(0xf2ead8,0,.86,0,.38,.05);
+          cyl(0x8c1d32,0,.98,0,.06,.2);
         });
         const wig=makeModel('金色大波浪假发',(box,cyl,sph)=>{
           sph(0xf5c542,0,0,0,.22,.16,.24);
@@ -2701,7 +2636,7 @@ const DistrictPlay=(()=>{
           sph(0xe8b22e,.18,-.08,-.04,.1,.14,.14);
         });
         wig.position.set(0,1.26,0);
-        g.gent=gent;g.wig=wig;g.add(gent,wig);
+        g.wig=wig;g.add(table,wig);
         return g;
       }
       case 'tidal_selfie':{
@@ -2715,28 +2650,12 @@ const DistrictPlay=(()=>{
           sph(0xeefaff,0,3.2,.3,2.5,.48,.62);
         });
         wave.visible=false;
-        g.actors=[];
-        for(let i=0;i<3;i++){
-          const p=makeModel('观潮打卡客_'+i,(box,cyl,sph)=>{
-            cyl([0xff7898,0x4ea8de,0xf5b841][i],0,.56,0,.21,.84);sph(0xf5cfa9,0,1.12,0,.16,.17,.16);
-            box([0xff7898,0x4ea8de,0xf5b841][i],0,.85,0,.95,.1,.1); // 泰坦尼克张臂
-          });
-          p.position.set((i-1)*1.15,0,.9);
-          g.actors.push(p);g.add(p);
-        }
         g.sign=sign;g.wave=wave;g.add(sign,wave);
         return g;
       }
       case 'rc_regatta':{
-        g.actors=[];g.boats=[];
+        g.boats=[];
         for(let i=0;i<3;i++){
-          const cap=makeModel('遥控船长_'+i,(box,cyl,sph)=>{
-            cyl(0x2e4b73,0,.56,0,.21,.84);sph(0xf2cba4,0,1.12,0,.16,.17,.16);
-            box(0xffffff,0,1.25,0,.32,.1,.34); // 船长帽
-            box(0x222830,0,.85,.32,.28,.18,.12); // 遥控器
-          });
-          cap.position.set((i-1)*1.2,0,-1.1);
-          g.actors.push(cap);g.add(cap);
           const boat=makeModel('遥控帆船_'+i,(box,cyl)=>{
             box([0xe84830,0x499be6,0xffd24c][i],0,.12,0,.36,.18,.95);
             cyl(0xffffff,0,.62,0,.025,1.0);
@@ -2748,18 +2667,11 @@ const DistrictPlay=(()=>{
         return g;
       }
       case 'kindergarten_walk':{
-        const teacher=makeModel('带队老师',(box,cyl,sph)=>{cyl(0xff7aa2,0,.56,0,.21,.84);sph(0xf5cfa9,0,1.12,0,.16,.17,.16);});
-        teacher.position.set(-1.6,0,0);
-        g.actors=[];g.add(teacher);
-        for(let i=0;i<4;i++){
-          const kid=makeModel('小黄帽萌娃_'+i,(box,cyl,sph)=>{
-            cyl([0x52c8ff,0xffd24c,0x6bd46b,0xff9642][i],0,.34,0,.16,.48);
-            sph(0xf5cfa9,0,.68,0,.14,.14,.14);
-            sph(0xffe14d,0,.78,0,.16,.08,.16); // 小黄帽
-          });
-          kid.position.set((i-1)*.85,0,(i%2)*.4);
-          g.actors.push(kid);g.add(kid);
-        }
+        const flag=makeModel('春游引导小黄旗',(box,cyl)=>{
+          cyl(0x525c66,-1.2,.85,0,.03,1.7);
+          box(0xffe14d,-.9,1.55,0,.58,.36,.04);
+        });
+        g.flag=flag;g.add(flag);
         return g;
       }
       case 'windchime_alley':{
@@ -2785,15 +2697,7 @@ const DistrictPlay=(()=>{
           cyl(0xf0bd3b,0,.55,0,.22,.7);
           cyl(0xffe178,0,1.25,.18,.52,.45,0,0,.4); // 巨大喇叭口
         });
-        g.actors=[];g.add(tuba);
-        for(let i=0;i<3;i++){
-          const p=makeModel('燕尾服乐手_'+i,(box,cyl,sph)=>{
-            cyl(0x1b2029,0,.56,0,.21,.84);sph(0xf5cfa9,0,1.12,0,.16,.17,.16);
-            box(0xffffff,0,.78,.2,.14,.28,.02);
-          });
-          p.position.set((i-1)*1.25,0,-.85);
-          g.actors.push(p);g.add(p);
-        }
+        g.add(tuba);
         return g;
       }
       case 'robot_launch':{
@@ -2831,46 +2735,29 @@ const DistrictPlay=(()=>{
         const ok=makeModel('3650天绿屏',(box)=>{box(0x36c78c,0,1.65,.11,2.25,.7,.04);box(0xffdf4f,0,1.65,.14,1.6,.22,.02);});
         const zero=makeModel('0000天红屏',(box)=>{box(0xe83b3b,0,1.65,.11,2.25,.7,.04);box(0xffffff,0,1.65,.14,1.6,.22,.02);});
         zero.visible=false;
-        const m1=makeModel('防化主管',(box,cyl,sph)=>{cyl(0xffdf3b,0,.56,0,.24,.84);sph(0xffdf3b,0,1.14,0,.2,.2,.2);box(0x283545,0,1.14,.16,.22,.14,.06);});
-        m1.position.set(-1.35,0,.35);
-        const m2=m1.clone();m2.position.set(1.35,0,.35);
-        g.ok=ok;g.zero=zero;g.actors=[m1,m2];g.add(board,ok,zero,m1,m2);
+        g.ok=ok;g.zero=zero;g.add(board,ok,zero);
         return g;
       }
       case 'geiger_panic':{
-        const insp=makeModel('辐射巡检员',(box,cyl,sph)=>{
-          cyl(0xffdf3b,0,.56,0,.24,.84);sph(0xf5cfa9,0,1.12,0,.16,.17,.16);
-          box(0x283545,.28,.85,.32,.22,.16,.38); // 盖革计数器
+        const counter=makeModel('便携盖革计数器箱',(box)=>{
+          box(0x283545,0,.35,0,.46,.32,.52);
+          box(0xffdf3b,0,.54,0,.28,.08,.36);
         });
         const helmet=makeModel('防化头盔',(box,cyl,sph)=>{sph(0xffdf3b,0,1.22,0,.22,.18,.22);});
-        g.insp=insp;g.helmet=helmet;g.add(insp,helmet);
+        g.helmet=helmet;g.add(counter,helmet);
         return g;
       }
       case 'delay_lunchbox':{
-        const cart=makeModel('航空延误盒饭车',(box,cyl)=>{
+        const cart=makeModel('航空延误盒饭车',(box)=>{
           box(0xc8d2dc,0,.55,0,1.5,.9,.85);
           for(let i=-1;i<=1;i++)box(0xffe178,i*.42,1.12,0,.36,.18,.52);
         });
-        g.cart=cart;g.actors=[];g.add(cart);
-        for(let i=0;i<3;i++){
-          const p=makeModel('延误旅客_'+i,(box,cyl,sph)=>{cyl([0x4978a8,0xd47852,0x649c78][i],0,.56,0,.21,.84);sph(0xf5cfa9,0,1.12,0,.16,.17,.16);});
-          p.position.set((i-1)*1.05,0,1.15);
-          g.actors.push(p);g.add(p);
-        }
+        g.cart=cart;g.add(cart);
         return g;
       }
       case 'vip_honor_guard':{
         const carpet=makeModel('游轮VIP红毯',(box)=>{box(0xc92838,0,.02,0,1.6,.04,4.2);});
-        g.actors=[];g.add(carpet);
-        for(let i=0;i<4;i++){
-          const side=i<2?-1.15:1.15,row=(i%2-.5)*1.6;
-          const guard=makeModel('码头仪仗队_'+i,(box,cyl,sph)=>{
-            cyl(0xf6f8fc,0,.56,0,.21,.84);sph(0xf5cfa9,0,1.12,0,.16,.17,.16);
-            cyl(0xffd24c,.24,.96,.25,.12,.38,0,0,P/2); // 铜号
-          });
-          guard.position.set(side,0,row);
-          g.actors.push(guard);g.add(guard);
-        }
+        g.add(carpet);
         return g;
       }
     }
@@ -2996,6 +2883,158 @@ const DistrictPlay=(()=>{
     ]
   };
 
+  // ---- 区域随机事件真实 EventNPCs 配置（所有登场人物统一接入 G.npcs + 专属 AI） ----
+  const DISTRICT_EVENT_NPCS={
+    hygiene_award:[
+      {name:'居委卫生干事甲',look:'guard',ai:'boss_lecture',dx:-1.1,dz:.4,idleLines:['流动红旗评比严禁一点污渍！'],disruptLines:['一票否决！！流动红旗变白旗了！']},
+      {name:'居委卫生干事乙',look:'worker',ai:'chaser_guard',dx:1.1,dz:-.4,idleLines:['记录评分表，非常整洁…'],disruptLines:['评比全毁了！抓老鼠！']}
+    ],
+    steamer_stall:[
+      {name:'早点摊主',look:'vendor',ai:'pitchman',dx:0,dz:-.9,idleLines:['刚出锅的大肉包！排队别插队！'],disruptLines:['我的蒸笼！热包子滚满街了！']},
+      {name:'排队街坊甲',look:'elder',ai:'queue_mob',dx:-1.3,dz:.4,idleLines:['给我来五个大肉包！'],disruptLines:['包子滚地上了快抢！']},
+      {name:'排队街坊乙',look:'shopper',ai:'queue_mob',dx:-2.15,dz:.7,idleLines:['排二十分钟了终于开锅…'],disruptLines:['我的大肉包！！']},
+      {name:'排队上班族',look:'worker',ai:'queue_mob',dx:-3.0,dz:.4,idleLines:['快点啊要赶地铁！'],disruptLines:['早饭泡汤了！']}
+    ],
+    quilt_line:[
+      {name:'晒被大爷',look:'elder',ai:'elder_echo',dx:-1.8,dz:.6,idleLines:['太阳真好，被子和咸鱼一起晒！'],disruptLines:['谁剪断我晾衣绳？！我的咸鱼！']}
+    ],
+    nightmarket_tasting:[
+      {name:'辣椒试吃摊主',look:'vendor',ai:'pitchman',dx:0,dz:-.9,idleLines:['免费试吃特辣辣椒酱！'],disruptLines:['辣椒面全扬起来了！咳咳！']},
+      {name:'夜市试吃客甲',look:'shopper',ai:'queue_mob',dx:-1.2,dz:1.25,idleLines:['免费的先尝两勺！'],disruptLines:['阿嚏！！好辣呛眼睛！']},
+      {name:'夜市试吃客乙',look:'influencer',ai:'queue_mob',dx:-.1,dz:1.45,idleLines:['打卡夜市免费试吃！'],disruptLines:['妆全哭花了！！']},
+      {name:'夜市试吃客丙',look:'worker',ai:'queue_mob',dx:1.0,dz:1.25,idleLines:['再来一口！'],disruptLines:['救命好辣！']}
+    ],
+    street_busker:[
+      {name:'骑楼街舞艺人',look:'artist',ai:'performer',dx:0,dz:1.0,idleLines:['动次打次！喜欢的朋友点个赞！'],disruptLines:['谁把我音箱切成了鼠叫电音？！']},
+      {name:'围观市民甲',look:'influencer',ai:'photographer',dx:1.8,dz:1.5,idleLines:['拍个短视频发朋友圈！'],disruptLines:['这鬼畜电音居然有点上头！']},
+      {name:'围观市民乙',look:'shopper',ai:'queue_mob',dx:-1.8,dz:1.5,idleLines:['跳得不错！'],disruptLines:['哈哈哈哈太有才了！']},
+      {name:'围观市民丙',look:'worker',ai:'queue_mob',dx:.4,dz:2.4,idleLines:['打赏两块钱！'],disruptLines:['全员鬼畜摇摆停不下来！']}
+    ],
+    square_dance:[
+      {name:'广场舞领舞大妈',look:'shopper',ai:'performer',dx:0,dz:1.65,idleLines:['一二三四！跟上鼓点！'],disruptLines:['音响怎么二倍速了？！转晕啦！']},
+      {name:'广场舞大妈甲',look:'elder',ai:'performer',dx:-1.2,dz:2.1,idleLines:['最炫民族风！'],disruptLines:['腿跟不上了啊！！']},
+      {name:'广场舞大妈乙',look:'shopper',ai:'performer',dx:1.2,dz:2.1,idleLines:['动作整齐点！'],disruptLines:['全员陀螺模式启动！']},
+      {name:'广场舞大妈丙',look:'elder',ai:'performer',dx:2.2,dz:1.7,idleLines:['锻炼身体好！'],disruptLines:['谁把倍速键拧爆了！']}
+    ],
+    dog_leash_tangle:[
+      {name:'遛狗人甲',look:'worker',ai:'protester',dx:-1.4,dz:0,idleLines:['宝贝慢点走，别和那只狗打架！'],disruptLines:['别绕了！牵引绳勒成麻花了！']},
+      {name:'遛狗人乙',look:'shopper',ai:'fleeing_scammer',dx:1.4,dz:0,idleLines:['我家狗很乖的不咬人！'],disruptLines:['你的狗把我们全捆一块了！']}
+    ],
+    matchmaking_corner:[
+      {name:'相亲角大妈',look:'elder',ai:'elder_echo',dx:-1.6,dz:1.1,idleLines:['985本科有房无贷，欢迎了解！'],disruptLines:['我的有房无贷简历飞上天啦！']},
+      {name:'相亲角大爷',look:'elder',ai:'elder_echo',dx:1.6,dz:1.1,idleLines:['条件必须门当户对！'],disruptLines:['快帮我捡简历！那张带房产证复印件！']}
+    ],
+    ribbon_cut:[
+      {name:'剪彩总裁',look:'boss',ai:'boss_lecture',dx:0,dz:-.75,idleLines:['今天是集团载入史册的盛大剪彩！'],disruptLines:['剪彩红绸被老鼠咬断了？！']},
+      {name:'剪彩副总',look:'boss',ai:'boss_lecture',dx:-1.2,dz:-.75,idleLines:['请各位举起金剪刀！'],disruptLines:['别拍了！快把老鼠赶走！']},
+      {name:'公关摄影师',look:'reporter',ai:'photographer',dx:1.2,dz:1.3,idleLines:['各位领导看镜头！'],disruptLines:['突发！老鼠抢先完成剪彩！']}
+    ],
+    coffee_relay:[
+      {name:'冰美式白领甲',look:'worker',ai:'queue_mob',dx:-1.4,dz:0,idleLines:['早会还有三分钟，冰美式稳住！'],disruptLines:['我的冰美式全洒白衬衫上了！']},
+      {name:'冰美式白领乙',look:'programmer',ai:'queue_mob',dx:0,dz:.35,idleLines:['续命咖啡千万别洒！'],disruptLines:['连环扑街！团灭了！']},
+      {name:'冰美式白领丙',look:'worker',ai:'queue_mob',dx:1.4,dz:0,idleLines:['快步竞走冲进电梯！'],disruptLines:['谁在路上绊我！！']}
+    ],
+    chess_disaster:[
+      {name:'象棋红方大爷',look:'elder',ai:'elder_echo',dx:1.15,dz:0,seated:true,idleLines:['将军！你这步无解！'],disruptLines:['我布局半小时的残局被掀翻了！']},
+      {name:'象棋黑方大爷',look:'elder',ai:'elder_echo',dx:-1.15,dz:0,seated:true,idleLines:['落子无悔，让我再想想…'],disruptLines:['不算不算！这盘重下！']},
+      {name:'支招观棋大爷',look:'elder',ai:'elder_echo',dx:0,dz:1.15,idleLines:['跳马呀！怎么不跳马！'],disruptLines:['好家伙，老鼠替你掀桌了！']}
+    ],
+    school_balloons:[
+      {name:'气球小贩',look:'vendor',ai:'pitchman',dx:-.8,dz:.4,idleLines:['五彩氦气球，二十块一个！'],disruptLines:['我的气球全飞上天了！！血本无归！']}
+    ],
+    viaduct_top:[
+      {name:'抽陀螺大爷',look:'elder',ai:'elder_echo',dx:-1.4,dz:0,idleLines:['啪！啪！看我抽这大陀螺！'],disruptLines:['陀螺脱缰啦！快躲开！！']}
+    ],
+    taichi_squad:[
+      {name:'太极宗师大爷',look:'elder',ai:'performer',tag:'taichi',dx:0,dz:0,shirt:'#f2f0e6',idleLines:['气沉丹田……慢……再慢……'],disruptLines:['哎——哟——慢动作滑倒啦——']},
+      {name:'太极方阵大爷甲',look:'elder',ai:'performer',tag:'taichi',dx:-1.2,dz:.4,shirt:'#f2f0e6',idleLines:['以柔克刚……'],disruptLines:['别推我——慢点倒——']},
+      {name:'太极方阵大爷乙',look:'elder',ai:'performer',tag:'taichi',dx:1.2,dz:.4,shirt:'#f2f0e6',idleLines:['白鹤亮翅……'],disruptLines:['阵型乱了——']},
+      {name:'太极方阵大妈',look:'elder',ai:'performer',tag:'taichi',dx:2.2,dz:0,shirt:'#f2f0e6',idleLines:['云手……'],disruptLines:['这老鼠不讲武德！']}
+    ],
+    lake_wedding:[
+      {name:'湖畔新娘',look:'bride',ai:'queue_mob',dx:-.45,dz:0,idleLines:['老公你看镜湖水光好美！'],disruptLines:['婚纱照里怎么闯进一只老鼠！！']},
+      {name:'湖畔新郎',look:'groom',ai:'queue_mob',dx:.55,dz:0,idleLines:['笑得自然一点！'],disruptLines:['别踩白纱！！']},
+      {name:'婚纱摄影师',look:'reporter',ai:'photographer',dx:.4,dz:1.9,idleLines:['看镜头！三二一！'],disruptLines:['抓拍到了老鼠腾空 C 位！']}
+    ],
+    blindbox_qc:[
+      {name:'盲盒质检员',look:'worker',ai:'chaser_guard',dx:1.25,dz:.3,idleLines:['易碎隐藏款盲盒，轻拿轻放！'],disruptLines:['打包带被咬断了！满地隐藏款！！']}
+    ],
+    crab_auction:[
+      {name:'海鲜拍卖师',look:'sales',ai:'pitchman',dx:1.3,dz:-.2,idleLines:['顶级帝王蟹起拍价五千！有没有加价？'],disruptLines:['老鼠把木槌敲响了！成交给老鼠？！']},
+      {name:'水产竞拍商甲',look:'boss',ai:'queue_mob',dx:-1.1,dz:1.3,idleLines:['六千！我要了！'],disruptLines:['螃蟹跑下台夹人啦！']},
+      {name:'水产竞拍商乙',look:'shopper',ai:'queue_mob',dx:1.0,dz:1.3,idleLines:['六千五！'],disruptLines:['帝王蟹越狱了！']}
+    ],
+    sandcastle_contest:[
+      {name:'沙堡大赛评委',look:'boss',ai:'boss_lecture',dx:1.65,dz:.2,idleLines:['这座沙堡结构鬼斧神工，今年冠军稳了！'],disruptLines:['冠军沙堡被夷为平地了！！']}
+    ],
+    birdwatching_masters:[
+      {name:'观鸟老法师甲',look:'angler',ai:'photographer',dx:-1.15,dz:-1.7,idleLines:['嘘！别出声，我在等白鹭展翅！'],disruptLines:['白鹭全飞了！我的十万块长焦镜头！']},
+      {name:'观鸟老法师乙',look:'elder',ai:'photographer',dx:0,dz:-1.7,idleLines:['蹲守四个小时了，屏住呼吸！'],disruptLines:['镜头里全是老鼠大特写！！']},
+      {name:'观鸟老法师丙',look:'angler',ai:'photographer',dx:1.15,dz:-1.7,idleLines:['快门连拍准备！'],disruptLines:['谁惊飞了白鹭？！']}
+    ],
+    wetland_sketch:[
+      {name:'湿地写生画家甲',look:'artist',ai:'performer',dx:-1.3,dz:-.8,idleLines:['这抹湿地水彩意境太难得了…'],disruptLines:['画架全倒了！颜料糊一脸！']},
+      {name:'湿地写生画家乙',look:'artist',ai:'performer',dx:1.3,dz:-.8,idleLines:['留白要克制…'],disruptLines:['等等，老鼠踩出的爪印好像挺有艺术感？']}
+    ],
+    cliff_meditation:[
+      {name:'颂钵疗愈导师',look:'therapist',ai:'seated_victim',dx:0,dz:-1.1,seated:true,idleLines:['吸气……倾听悬崖的空灵频率……'],disruptLines:['心静不了了！快躲老鼠！']},
+      {name:'打坐疗愈客甲',look:'influencer',ai:'seated_victim',dx:-1.5,dz:1.2,seated:true,idleLines:['放下执念……'],disruptLines:['啊啊啊破功了！！']},
+      {name:'打坐疗愈客乙',look:'shopper',ai:'seated_victim',dx:0,dz:1.5,seated:true,idleLines:['感受宇宙能量……'],disruptLines:['谁在敲颂钵吵死了！']},
+      {name:'打坐疗愈客丙',look:'worker',ai:'seated_victim',dx:1.5,dz:1.2,seated:true,idleLines:['三千元一节的冥想课不能睁眼…'],disruptLines:['退钱！！']}
+    ],
+    wig_escape:[
+      {name:'优雅假发绅士',look:'boss',ai:'fleeing_scammer',dx:0,dz:-.8,idleLines:['海风微醺，这顶定制假发稳如泰山。'],disruptLines:['我的金色大波浪假发飞走啦！！别看我头顶！']}
+    ],
+    tidal_selfie:[
+      {name:'观潮网红甲',look:'influencer',ai:'photographer',dx:-1.15,dz:.9,idleLines:['警告牌先不管，先拍泰坦尼克大片！'],disruptLines:['浪打过来了！救命我的手机！']},
+      {name:'观潮打卡客乙',look:'shopper',ai:'photographer',dx:0,dz:.9,idleLines:['再靠近海边一点出片！'],disruptLines:['全身湿透了！！']},
+      {name:'观潮打卡客丙',look:'worker',ai:'photographer',dx:1.15,dz:.9,idleLines:['帮我拍张背影！'],disruptLines:['四米大浪啊快跑！']}
+    ],
+    rc_regatta:[
+      {name:'遥控船长甲',look:'angler',ai:'queue_mob',dx:-1.2,dz:-1.1,idleLines:['左满舵！准备抢占风口！'],disruptLines:['频道串频了！船怎么自己乱撞！']},
+      {name:'遥控船长乙',look:'elder',ai:'queue_mob',dx:0,dz:-1.1,idleLines:['我的旗舰模型造价三千！'],disruptLines:['别撞我帆船！！']},
+      {name:'遥控船长丙',look:'worker',ai:'queue_mob',dx:1.2,dz:-1.1,idleLines:['稳住航线！'],disruptLines:['全队触礁啦！']}
+    ],
+    kindergarten_walk:[
+      {name:'白鹭幼儿园老师',look:'nurse',ai:'chaser_guard',dx:-1.6,dz:0,idleLines:['小朋友拉好绳子，排好队看前面！'],disruptLines:['小朋友别去追那只大老鼠！！回来！！']},
+      {name:'小黄帽萌娃甲',look:'shopper',ai:'queue_mob',dx:-.5,dz:.3,lookOverrides:{scale:.64,hatKind:'cap',hat:'#ffe14d',shirt:'#52c8ff'},idleLines:['老师看有大仓鼠！'],disruptLines:['大仓鼠别跑！跟我玩！']},
+      {name:'小黄帽萌娃乙',look:'shopper',ai:'queue_mob',dx:.4,dz:-.2,lookOverrides:{scale:.64,hatKind:'cap',hat:'#ffe14d',shirt:'#6bd46b'},idleLines:['哇好大一只！'],disruptLines:['抓大仓鼠呀！']},
+      {name:'小黄帽萌娃丙',look:'shopper',ai:'queue_mob',dx:1.2,dz:.3,lookOverrides:{scale:.64,hatKind:'cap',hat:'#ffe14d',shirt:'#ff9642'},idleLines:['给它吃零食！'],disruptLines:['哈哈哈冲呀！']}
+    ],
+    symphony_tuba:[
+      {name:'交响乐团大号手',look:'groom',ai:'performer',dx:0,dz:-.85,idleLines:['准备进入庄严的低音华彩乐章…'],disruptLines:['大号喇叭口怎么传出极低音鼠叫？！']},
+      {name:'交响乐团小提琴手',look:'groom',ai:'performer',dx:-1.25,dz:-.85,idleLines:['注意指挥节拍…'],disruptLines:['全团破音了！！']},
+      {name:'交响乐团圆号手',look:'groom',ai:'performer',dx:1.25,dz:-.85,idleLines:['庄重优雅！'],disruptLines:['这低音震得谱架都倒了！']}
+    ],
+    robot_launch:[
+      {name:'科技发布会总裁',look:'boss',ai:'boss_lecture',dx:-1.4,dz:-.4,idleLines:['绝对不会跌倒的跨时代人形机器人！'],disruptLines:['怎么自己原地劈叉砸舞台了？！快掐直播！']},
+      {name:'发布会摄影记者',look:'reporter',ai:'photographer',dx:1.5,dz:1.1,idleLines:['全场聚焦防摔机器人首秀！'],disruptLines:['拍到了！全网热搜预定！']}
+    ],
+    art_heist_swap:[
+      {name:'白手套押运保安甲',look:'guard',ai:'chaser_guard',dx:-1.1,dz:.2,idleLines:['百万名画押运，严禁靠近！'],disruptLines:['画怎么变成鼠屁股真迹了？！']},
+      {name:'白手套押运保安乙',look:'guard',ai:'chaser_guard',dx:1.1,dz:.2,idleLines:['小心轻放，价值连城！'],disruptLines:['评论家居然说比原作更有张力？！']}
+    ],
+    zero_days_sign:[
+      {name:'核电站安全主管甲',look:'cleaner',ai:'boss_lecture',dx:-1.4,dz:.45,idleLines:['连续安全生产三千六百五十天，值得骄傲！'],disruptLines:['清零变零零零零天了！！十年白干！']},
+      {name:'核电站安全主管乙',look:'cleaner',ai:'chaser_guard',dx:1.4,dz:.45,idleLines:['准备合影留念！'],disruptLines:['谁按了复位键？！抓老鼠！']}
+    ],
+    geiger_panic:[
+      {name:'核电辐射巡检员',look:'cleaner',ai:'fleeing_scammer',dx:.8,dz:.2,idleLines:['数值正常，零点零八微西弗…'],disruptLines:['哔哔哔爆表了！！那坨屎发绿光！快撤！！']}
+    ],
+    delay_lunchbox:[
+      {name:'航空地勤专员',look:'sales',ai:'fleeing_scammer',dx:0,dz:-.85,idleLines:['抱歉航班延误五小时，请有序领取免费盒饭…'],disruptLines:['盒饭车翻了！别找我先撤！']},
+      {name:'延误旅客甲',look:'worker',ai:'protester',dx:-1.05,dz:1.15,idleLines:['延误五个小时就给一盒冷饭？！'],disruptLines:['别抢我的牛肉饭！！']},
+      {name:'延误旅客乙',look:'shopper',ai:'protester',dx:0,dz:1.25,idleLines:['什么时候能起飞给句准话！'],disruptLines:['先抢两盒垫肚子再说！']},
+      {name:'延误旅客丙',look:'boss',ai:'protester',dx:1.05,dz:1.15,idleLines:['我要投诉你们航司！'],disruptLines:['哎呀把地勤追回来！']}
+    ],
+    vip_honor_guard:[
+      {name:'游轮仪仗队长',look:'bride',ai:'performer',dx:-1.2,dz:-.8,shirt:'#f6f8fc',idleLines:['列队立正！迎接游轮神秘 VIP！'],disruptLines:['敬礼！！吹响迎宾曲！！']},
+      {name:'游轮仪仗队员甲',look:'bride',ai:'performer',dx:1.2,dz:-.8,shirt:'#f6f8fc',idleLines:['铜号就位！'],disruptLines:['这贵宾个头挺袖珍啊！']},
+      {name:'游轮仪仗队员乙',look:'bride',ai:'performer',dx:-1.2,dz:.8,shirt:'#f6f8fc',idleLines:['目视前方！'],disruptLines:['欢迎尊贵 VIP 登船！']},
+      {name:'游轮仪仗队员丙',look:'bride',ai:'performer',dx:1.2,dz:.8,shirt:'#f6f8fc',idleLines:['整齐划一！'],disruptLines:['尊贵宾客请走红毯中央！']}
+    ]
+  };
+
   function spawnEvent(distId,forcedId=null,forcedPos=null){
     const pool=EVENT_POOL[distId];
     if(!pool||!pool.length)return null;
@@ -3018,15 +3057,29 @@ const DistrictPlay=(()=>{
     activeEvt={
       id:spec.id,district:distId,title:spec.title,label:spec.label,
       x:pos.x,y:pos.y,baseY:y,mesh,
-      born:now(),expire:now()+65,disrupted:false,disruptAt:0,mode:''
+      born:now(),expire:now()+65,disrupted:false,disruptAt:0,mode:'',npcs:[]
     };
+    const npcDefs=DISTRICT_EVENT_NPCS[spec.id];
+    if(npcDefs&&typeof EventNPCs!=='undefined'){
+      activeEvt.npcs=EventNPCs.spawnGroup(activeEvt,npcDefs.map(sp=>({
+        ...sp,
+        indoor:false,
+        x:pos.x+(sp.dx||0)*T,
+        y:pos.y+(sp.dz||0)*T,
+        ang:sp.ang!=null?sp.ang:Math.atan2(-(sp.dz||0),-(sp.dx||0))
+      })));
+    }
     recentEvts.push(spec.id);
     if(recentEvts.length>4)recentEvts.shift();
     return activeEvt;
   }
 
   function despawnEvent(){
-    if(activeEvt?.mesh&&root)root.remove(activeEvt.mesh);
+    if(activeEvt){
+      activeEvt._removed=true;
+      if(typeof EventNPCs!=='undefined')EventNPCs.clear(activeEvt);
+      if(activeEvt.mesh&&root)root.remove(activeEvt.mesh);
+    }
     activeEvt=null;
   }
 
@@ -3036,6 +3089,7 @@ const DistrictPlay=(()=>{
     ev.disruptAt=now();
     ev.expire=now()+11;
     ev.mode=trigger;
+    if(typeof EventNPCs!=='undefined')EventNPCs.disrupt(ev,trigger);
     const spot={x:ev.x,y:ev.y,floor:G.floor};
     const people=nearbyPeople(ev.x,ev.y,5.2*T);
     const cats=nearbyCats(ev.x,ev.y,5.5*T);
@@ -3597,8 +3651,9 @@ const DistrictPlay=(()=>{
           b.rotation.x+=(target-b.rotation.x)*Math.min(1,dt*10);
           b.position.y=tipped?.22:0;
         });
-      }else if(p.kind==='newsVan'&&p.mesh.reporter){
-        p.mesh.reporter.position.y=t<p.panicUntil?Math.abs(Math.sin(t*22))*.22:0;
+        if(!tipped&&p.tempNpc&&typeof EventNPCs!=='undefined'){EventNPCs.clear(p);p.tempNpc=false;}
+      }else if(p.kind==='portaPotty'&&p.tempNpc&&t>=p.tippedUntil){
+        if(typeof EventNPCs!=='undefined'){EventNPCs.clear(p);p.tempNpc=false;}
       }else if(p.kind==='artPedestal'&&p.mesh.art){
         p.mesh.art.rotation.y+=dt*(t<p.praiseUntil?3.5:.6);
       }else if(p.kind==='insSign'&&p.mesh.good&&p.mesh.bad){
@@ -3940,23 +3995,26 @@ const DistrictPlay=(()=>{
     }
   }
 
-  // ---- 地铁站台 / 车厢随机奇遇（站台吉他卖艺 / 早高峰挤门 / 车厢急刹大摆锤） ----
+  // ---- 地铁站台 / 车厢随机奇遇（站台吉他卖艺 / 早高峰挤门 / 车厢急刹大摆锤，人物全部接入真实 EventNPCs） ----
   const _metroV=new THREE.Vector3();
   const METRO_EVENTS={
     metro_busker:{
       id:'metro_busker',modes:['platform','hall'],name:'站台吉他卖艺',
       label:'往琴盒里投一坨重磅打赏',
       announce:'地铁站台响起忧郁吉他声，天鹅绒琴盒敞开等你打赏！',
+      npcs:[
+        {name:'站台吉他卖艺青年',look:'artist',ai:'performer',dx:0,dz:0,idleLines:['这首民谣献给早高峰的打工人…'],disruptLines:['弦都吓断了！谁往我琴盒里投的重磅打赏？！']},
+        {name:'鼓掌乘客甲',look:'worker',ai:'rider_passenger',dx:-1.05,dz:1.65,idleLines:['弹得真走心！'],disruptLines:['太先锋的行为艺术了！收下硬币！']},
+        {name:'鼓掌乘客乙',look:'shopper',ai:'rider_passenger',dx:0,dz:1.95,idleLines:['站台还有免费演出听！'],disruptLines:['大师！请收下我的打赏！！']},
+        {name:'鼓掌乘客丙',look:'influencer',ai:'rider_passenger',dx:1.05,dz:1.65,idleLines:['发个短视频点赞！'],disruptLines:['今天刷到最炸裂的地铁现场！']}
+      ],
       build:()=>{
         const g=new THREE.Group();
         g.name='地铁奇遇 · 站台吉他卖艺';
-        const busker=makeModel('吉他卖艺青年',(box,cyl,sph)=>{
-          cyl(0x3a4856,0,.38,0,.15,.62);
-          cyl(0x6e4b3a,0,.95,0,.22,.62);
-          sph(0xf2cba4,0,1.42,0,.15,.16,.15);
-          cyl(0xb53838,0,1.56,0,.16,.12); // 毛线帽
-          box(0xd9943b,.18,.94,.26,.46,.32,.11,0,-.35,.22); // 吉他琴身
-          box(0x5c3c24,.54,1.14,.28,.56,.07,.06,0,.38); // 吉他琴颈
+        const stand=makeModel('吉他立架与音箱',(box,cyl)=>{
+          box(0x28323e,-.55,.22,0,.38,.42,.28);
+          cyl(0x525c66,.55,.55,0,.03,1.1);
+          box(0xd9943b,.55,.68,.06,.34,.46,.1); // 靠架木吉他
         });
         const gcase=makeModel('敞开天鹅绒琴盒',(box,cyl)=>{
           box(0x22272e,0,.08,.95,.92,.14,.46);
@@ -3972,19 +4030,8 @@ const DistrictPlay=(()=>{
           sph(0x8a512a,0,.39,.95,.06,.06,.06);
         });
         poopInCase.visible=false;
-        const actors=[];
-        for(let i=0;i<3;i++){
-          const col=[0x4c8cc4,0xd9704c,0x52a878][i];
-          const a=makeModel('鼓掌乘客_'+i,(box,cyl,sph)=>{
-            cyl(0x303b48,0,.38,0,.14,.62);cyl(col,0,.94,0,.2,.6);sph(0xf2cba4,0,1.4,0,.15,.16,.15);
-          });
-          const ang=(i-1)*.72;
-          a.position.set(Math.sin(ang)*1.35,0,1.45+Math.cos(ang)*.55);
-          a.rotation.y=P+ang;
-          actors.push(a);g.add(a);
-        }
-        g.busker=busker;g.gcase=gcase;g.poopInCase=poopInCase;g.actors=actors;
-        g.add(busker,gcase,poopInCase);
+        g.gcase=gcase;g.poopInCase=poopInCase;
+        g.add(stand,gcase,poopInCase);
         return g;
       }
     },
@@ -3992,25 +4039,20 @@ const DistrictPlay=(()=>{
       id:'metro_rush_door',modes:['platform'],name:'早高峰挤门拉锯战',
       label:'在挤门阵脚下搅局',
       announce:'早高峰车门拉锯战爆发！四名背包通勤族正拼死挤门！',
+      npcs:[
+        {name:'挤门通勤族甲',look:'worker',ai:'rider_passenger',dx:-.75,dz:-.25,idleLines:['往里再挤挤！还能上！'],disruptLines:['别挤了！我的公文包被门夹成风扇了！']},
+        {name:'挤门通勤族乙',look:'programmer',ai:'rider_passenger',dx:-.25,dz:.28,idleLines:['打卡还有五分钟！'],disruptLines:['谁踩我脚了？！']},
+        {name:'挤门通勤族丙',look:'worker',ai:'rider_passenger',dx:.25,dz:-.25,idleLines:['先下后上啊大哥！'],disruptLines:['我的衬衫和早饭全完了！']},
+        {name:'挤门通勤族丁',look:'shopper',ai:'rider_passenger',dx:.75,dz:.28,idleLines:['让一让让我挤进去！'],disruptLines:['全员散架啦！！']}
+      ],
       build:()=>{
         const g=new THREE.Group();
         g.name='地铁奇遇 · 早高峰挤门拉锯战';
-        const actors=[];
-        for(let i=0;i<4;i++){
-          const shirt=[0x2e4566,0x52657a,0x3b4d63,0x6e4756][i];
-          const a=makeModel('挤门通勤族_'+i,(box,cyl,sph)=>{
-            cyl(0x28323e,0,.38,0,.15,.62);cyl(shirt,0,.95,0,.22,.62);sph(0xf2cba4,0,1.42,0,.15,.16,.15);
-            box(0x222933,0,.96,-.25,.34,.42,.18); // 双肩包
-          });
-          a.position.set((i-1.5)*.46,0,(i%2?-.28:.28));
-          a.rotation.x=.22;
-          actors.push(a);g.add(a);
-        }
         const briefcase=makeModel('被夹公文包',(box)=>{
           box(0x6b3f21,0,.78,-.56,.46,.34,.12);
           box(0xd9a73b,0,.98,-.56,.16,.06,.05);
         });
-        g.actors=actors;g.briefcase=briefcase;
+        g.briefcase=briefcase;
         g.add(briefcase);
         return g;
       }
@@ -4019,33 +4061,23 @@ const DistrictPlay=(()=>{
       id:'metro_cabin_swing',modes:['train'],name:'车厢急刹大摆锤',
       label:'绊倒买菜大妈推车',
       announce:'车厢过道惊现满载香蕉买菜推车与摇晃吊环通勤族！',
+      npcs:[
+        {name:'吊环通勤族甲',look:'worker',ai:'rider_passenger',dx:-.85,dz:0,carOffset:{dx:-.85,dz:0},idleLines:['抓紧吊环，这趟车刹车特猛…'],disruptLines:['急刹！！变大摆锤啦！！']},
+        {name:'吊环通勤族乙',look:'programmer',ai:'rider_passenger',dx:.85,dz:0,carOffset:{dx:.85,dz:0},idleLines:['早高峰站着也能睡…'],disruptLines:['抓稳吊环别踩香蕉皮！！']},
+        {name:'买菜抢座大妈',look:'elder',ai:'rider_passenger',dx:0,dz:.55,carOffset:{dx:0,dz:.55},idleLines:['刚抢的特价香蕉，这车怎么晃来晃去！'],disruptLines:['我的特价香蕉滚满过道啦！！']}
+      ],
       build:()=>{
         const g=new THREE.Group();
         g.name='地铁奇遇 · 车厢急刹大摆锤';
-        const riders=[];
-        for(let i=0;i<2;i++){
-          const r=makeModel('吊环乘客_'+i,(box,cyl,sph)=>{
-            cyl(0x2d3a4b,0,.38,0,.14,.62);cyl(i?0x4287b8:0xc46b4c,0,.95,0,.21,.62);sph(0xf2cba4,0,1.42,0,.15,.16,.15);
-            cyl(0x2d3a4b,.18,1.58,0,.05,.52,0,0,-.25); // 抓吊环手臂
-            cyl(0xffd24c,.24,1.92,0,.09,.04,0,0,P/2); // 黄色吊环
-          });
-          r.position.set(i?-.85:.85,0,0);
-          riders.push(r);g.add(r);
-        }
-        const trolley=makeModel('买菜格子推车',(box,cyl,sph)=>{
+        const trolley=makeModel('买菜格子推车',(box,cyl)=>{
           box(0xd94848,0,.48,0,.44,.58,.36);
           box(0xffdf4f,0,.82,0,.36,.16,.28); // 满车特价香蕉
           cyl(0x4f5a66,0,.72,-.22,.03,.9); // 拉杆
           cyl(0x22272e,-.2,.12,0,.11,.06,0,0,P/2);
           cyl(0x22272e,.2,.12,0,.11,.06,0,0,P/2);
         });
-        const granny=makeModel('抢座大妈',(box,cyl,sph)=>{
-          cyl(0x523b59,0,.36,0,.16,.58);cyl(0xe05c7a,0,.9,0,.23,.58);sph(0xf2cba4,0,1.34,0,.15,.15,.15);
-          sph(0x888f96,0,1.46,-.04,.16,.14,.16);
-        });
-        granny.position.set(0,0,.55);
-        g.riders=riders;g.trolley=trolley;g.granny=granny;
-        g.add(trolley,granny);
+        g.trolley=trolley;
+        g.add(trolley);
         return g;
       }
     }
@@ -4061,6 +4093,8 @@ const DistrictPlay=(()=>{
   }
   function despawnMetroEvent(){
     if(!metroEvt)return;
+    metroEvt._removed=true;
+    if(typeof EventNPCs!=='undefined')EventNPCs.clear(metroEvt);
     if(metroRoot&&metroEvt.mesh)metroRoot.remove(metroEvt.mesh);
     metroEvt=null;
   }
@@ -4137,13 +4171,37 @@ const DistrictPlay=(()=>{
     metroEvt={
       id:spec.id,name:spec.name,label:spec.label,mode:spec.modes[0],
       x:wx,y:wy,baseY,car,st:s?.st||null,railRef:s||null,localX,localZ,
-      mesh,born:now(),expire:now()+55,disrupted:false,disruptAt:0
+      mesh,born:now(),expire:now()+55,disrupted:false,disruptAt:0,npcs:[]
     };
+    if(spec.npcs&&typeof EventNPCs!=='undefined'){
+      const yaw=mesh.rotation.y||0,sy=Math.sin(yaw),cy=Math.cos(yaw);
+      metroEvt.npcs=EventNPCs.spawnGroup(metroEvt,spec.npcs.map(sp=>{
+        let nx=wx+(cy*(sp.dx||0)+sy*(sp.dz||0))*T;
+        let ny=wy+(-sy*(sp.dx||0)+cy*(sp.dz||0))*T;
+        let deckY=baseY;
+        let followOffset=null;
+        if(car&&sp.carOffset){
+          const cx=localX+sp.carOffset.dx,cz=localZ+sp.carOffset.dz;
+          followOffset={dx:cx,dz:cz};
+          if(car.position&&car.quaternion){
+            _metroV.set(cx,.04,cz).applyQuaternion(car.quaternion).add(car.position);
+            nx=_metroV.x*T;ny=_metroV.z*T;deckY=_metroV.y;
+          }
+        }
+        return {
+          ...sp,rail:true,indoor:false,
+          x:nx,y:ny,deckY,railStation:s?.st||null,railCar:car||null,
+          followOffset,
+          ang:Math.atan2(wy-ny,wx-nx)
+        };
+      }));
+    }
     return metroEvt;
   }
   function disruptMetroEvent(ev,via='use'){
     if(!ev||ev.disrupted)return false;
     ev.disrupted=true;ev.disruptAt=now();ev.expire=Math.min(ev.expire,now()+16);
+    if(typeof EventNPCs!=='undefined')EventNPCs.disrupt(ev,via);
     const t=now(),spot={x:ev.x,y:ev.y,floor:0};
     const railPeople=(typeof BAYRAIL!=='undefined'&&BAYRAIL.actors?.()?.people)||[];
     const nearRail=railPeople.filter(n=>n&&!n.dead&&Math.hypot(n.x-ev.x,n.y-ev.y)<5.5*T);

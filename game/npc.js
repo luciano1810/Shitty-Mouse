@@ -1066,7 +1066,7 @@ function legacyRespawnSpots(){
 
 function npcRespawn(n){
   if (!n) return;
-  if (n.ebikeTemp){
+  if (n.ebikeTemp || n.eventTemp){
     const idx = G.npcs ? G.npcs.indexOf(n) : -1;
     if (idx >= 0) G.npcs.splice(idx, 1);
     return;
@@ -2082,6 +2082,12 @@ function updateNPCs(dt,background=false){
     }
     if(n.ebikePostCrash && n.state==='walk' && !n.burning && !n.onFire && !(n.fear>.25) && !n.alarm){
       if(typeof DistrictPlay!=='undefined'&&DistrictPlay.moveEbikeNpc&&DistrictPlay.moveEbikeNpc(n,dt,background)){
+        if(!background)npcSlipCheck(n,dt);
+        continue;
+      }
+    }
+    if(n.eventNpc && !n.burning && !n.onFire && n.state!=='slip' && n.state!=='downed' && n.state!=='poopBuried' && n.state!=='poopFaint'){
+      if(typeof EventNPCs!=='undefined'&&EventNPCs.move&&EventNPCs.move(n,dt,background)){
         if(!background)npcSlipCheck(n,dt);
         continue;
       }

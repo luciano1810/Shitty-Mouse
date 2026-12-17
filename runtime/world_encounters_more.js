@@ -51,21 +51,17 @@ const WorldEncountersMore=(()=>{
       return g;
     }
 
-    // 3. 年薪三十万“宠物情绪心理师”遛狗现场
+    // 3. 年薪三十万“宠物情绪心理师”遛狗现场（心理师由 EventNPCs 真实托管）
     function makePetTherapistMesh(){
       const g=new THREE.Group();
       g.name='全城奇遇 · 宠物情绪心理师';
-      const therapist=makeModel('西装宠物心理师',(box,cyl,sph)=>{
-        cyl(0x1e2530,0,.38,-.95,.15,.62);cyl(0x283548,0,.95,-.95,.22,.62);sph(0xf2cba4,0,1.42,-.95,.15,.16,.15);
-        box(0xf4f4f0,.28,1.02,-.62,.28,.36,.04); // 心理学问卷写字板
-      });
       const dog=makeModel('接受疏导柴犬',(box,cyl,sph)=>{
         box(0xd9943b,0,.34,.45,.3,.26,.62);
         sph(0xd9943b,0,.52,.78,.16,.15,.16);
         box(0xc88228,-.09,.68,.78,.06,.14,.04);
         box(0xc88228,.09,.68,.78,.06,.14,.04);
       });
-      g.therapist=therapist;g.dog=dog;g.add(therapist,dog);
+      g.dog=dog;g.add(dog);
       return g;
     }
 
@@ -130,14 +126,13 @@ const WorldEncountersMore=(()=>{
     // =========================================================
     // B. 街头黑色幽默名场面建模（13 个）
     // =========================================================
-    // 7. 支持扫码分期的“赛博算命摊”
+    // 7. 支持扫码分期的“赛博算命摊”（算命师由 EventNPCs 真实托管）
     function makeCyberFortuneMesh(){
       const g=new THREE.Group();
       g.name='街头奇遇 · 扫码分期赛博算命摊';
-      const stall=makeModel('赛博算命桌',(box,cyl,sph)=>{
+      const stall=makeModel('赛博算命桌',(box)=>{
         box(0x4a3425,0,.48,0,1.35,.76,.78);
         box(0x28323e,-.25,.92,.05,.38,.06,.28); // 算命平板
-        cyl(0x28323e,0,.62,-.65,.24,.95);sph(0xf2cba4,0,1.22,-.65,.15,.16,.15);
       });
       const qr=makeModel('花呗分期收款码牌',(box)=>{
         box(0x2a9df4,.42,1.08,.12,.34,.46,.05);
@@ -147,18 +142,17 @@ const WorldEncountersMore=(()=>{
       return g;
     }
 
-    // 8. 付费情绪宣泄尖叫亭（¥20/分钟）
+    // 8. 付费情绪宣泄尖叫亭（¥20/分钟，社畜由 EventNPCs 真实托管）
     function makeScreamBoothMesh(){
       const g=new THREE.Group();
       g.name='街头奇遇 · 付费情绪宣泄尖叫亭';
-      const booth=makeModel('情绪宣泄玻璃亭',(box,cyl,sph)=>{
+      const booth=makeModel('情绪宣泄玻璃亭',(box)=>{
         box(0x3a4856,0,.18,0,1.42,.36,1.42);
         box(0x3a4856,0,2.22,0,1.46,.22,1.46);
         for(const [cx,cz] of [[-.66,-.66],[.66,-.66],[-.66,.66],[.66,.66]]){
           box(0x52657a,cx,1.2,cz,.09,1.9,.09);
         }
         box(0x3cd48c,0,2.1,.74,.95,.22,.04); // 计费灯牌
-        cyl(0x425870,0,.62,0,.22,.92);sph(0xf2cba4,0,1.28,0,.16,.17,.16);
       });
       const door=makeModel('自动弹开亭门',(box)=>{box(0x9fc2d8,.55,1.18,.72,1.1,1.82,.05);});
       door.position.set(-.55,0,0);
@@ -183,7 +177,7 @@ const WorldEncountersMore=(()=>{
       return g;
     }
 
-    // 10. “免费体验 1 分钟，起身需付 38 元”霸王按摩椅
+    // 10. “免费体验 1 分钟，起身需付 38 元”霸王按摩椅（被夹路人由 EventNPCs 真实托管）
     function makeTrapChairMesh(){
       const g=new THREE.Group();
       g.name='街头奇遇 · 霸王扫码按摩椅';
@@ -192,14 +186,11 @@ const WorldEncountersMore=(()=>{
         box(0xc93b3b,0,1.02,-.42,1.02,.96,.28,0,0,-.22);
         box(0xff3b3b,0,1.58,-.46,.82,.26,.06); // “扫码解锁起身”红屏
       });
-      const guest=makeModel('被夹腿路人',(box,cyl,sph)=>{
-        cyl(0x4278b8,0,.95,0,.22,.62);sph(0xf2cba4,0,1.42,-.12,.15,.16,.15);
-      });
-      g.chair=chair;g.guest=guest;g.add(chair,guest);
+      g.chair=chair;g.add(chair);
       return g;
     }
 
-    // 11. “网红排队代购加价两倍”黄牛煎饼摊
+    // 11. “网红排队代购加价两倍”黄牛煎饼摊（黄牛与顾客由 EventNPCs 真实托管）
     function makeScalperPancakeMesh(){
       const g=new THREE.Group();
       g.name='街头奇遇 · 黄牛代购煎饼摊';
@@ -207,19 +198,11 @@ const WorldEncountersMore=(()=>{
         box(0xf4a428,0,.48,0,1.45,.92,.85);
         cyl(0x222830,0,.98,0,.38,.08);
       });
-      const scalpers=[];
-      for(let i=0;i<4;i++){
-        const s=makeModel('代购黄牛_'+i,(box,cyl,sph)=>{
-          cyl(0x28323e,0,.38,0,.15,.62);cyl(i===3?0x58a8e8:0x1f252e,0,.95,0,.21,.62);sph(0xf2cba4,0,1.42,0,.15,.16,.15);
-        });
-        s.position.set(.95+i*.68,0,.25);
-        scalpers.push(s);g.add(s);
-      }
-      g.stall=stall;g.scalpers=scalpers;g.add(stall);
+      g.stall=stall;g.add(stall);
       return g;
     }
 
-    // 12. 网红奶茶“最后十杯”三小时长龙
+    // 12. 网红奶茶“最后十杯”三小时长龙（排队年轻人由 EventNPCs 真实托管）
     function makeBubbleTeaLineMesh(){
       const g=new THREE.Group();
       g.name='街头奇遇 · 网红奶茶排队三小时';
@@ -227,26 +210,16 @@ const WorldEncountersMore=(()=>{
         box(0xff7896,0,.78,0,.85,1.2,.14);
         box(0xfff5d6,0,1.15,.08,.68,.42,.04);
       });
-      const queue=[];
-      for(let i=0;i<5;i++){
-        const q=makeModel('排队年轻人_'+i,(box,cyl,sph)=>{
-          cyl(0x344252,0,.38,0,.14,.62);cyl([0xff7896,0x58a8e8,0x78c878,0xffb84d,0xa878e8][i],0,.95,0,.2,.62);
-          sph(0xf2cba4,0,1.42,0,.15,.16,.15);
-        });
-        q.position.set((i+1)*.72,0,0);
-        queue.push(q);g.add(q);
-      }
-      g.sign=sign;g.queue=queue;g.add(sign);
+      g.sign=sign;g.add(sign);
       return g;
     }
 
-    // 13. “低空经济示范”信号干扰集体返航现场
+    // 13. “低空经济示范”信号干扰集体返航现场（老板由 EventNPCs 真实托管）
     function makeLowAltDroneMesh(){
       const g=new THREE.Group();
       g.name='街头奇遇 · 低空经济无人机示范';
-      const boss=makeModel('吹嘘自主飞行老板',(box,cyl,sph)=>{
+      const boss=makeModel('廉价信号中继箱',(box)=>{
         box(0x28323e,0,.48,0,.75,.96,.52); // 信号中继箱
-        cyl(0x1f2833,.82,.62,0,.22,.92);sph(0xf2cba4,.82,1.24,0,.15,.16,.15);
       });
       const drones=[];
       for(let i=0;i<6;i++){
@@ -262,7 +235,7 @@ const WorldEncountersMore=(()=>{
       return g;
     }
 
-    // 14. “办年卡立减，退卡需移民证明”健身地推摊
+    // 14. “办年卡立减，退卡需移民证明”健身地推摊（推销小哥由 EventNPCs 真实托管）
     function makeGymContractMesh(){
       const g=new THREE.Group();
       g.name='街头奇遇 · 健身房退卡条款地推摊';
@@ -271,10 +244,7 @@ const WorldEncountersMore=(()=>{
         box(0xffe159,0,1.35,.08,1.05,.45,.03); // 正面“立减2000”
         box(0xf4f4f0,0,.95,-.08,1.15,1.45,.03); // 背面密密麻麻退卡条款
       });
-      const sales=makeModel('堵路推销小哥',(box,cyl,sph)=>{
-        cyl(0x1f252e,0,.38,.65,.15,.62);cyl(0x222830,0,.95,.65,.22,.62);sph(0xf2cba4,0,1.42,.65,.15,.16,.15);
-      });
-      g.board=board;g.sales=sales;g.add(board,sales);
+      g.board=board;g.add(board);
       return g;
     }
 
@@ -309,7 +279,7 @@ const WorldEncountersMore=(()=>{
       return g;
     }
 
-    // 17. “少儿体能早教班 ¥300/节教走路”体验垫
+    // 17. “少儿体能早教班 ¥300/节教走路”体验垫（教练与家长由 EventNPCs 真实托管）
     function makeWalkClassMesh(){
       const g=new THREE.Group();
       g.name='街头奇遇 · ¥300一节教走路早教垫';
@@ -317,10 +287,7 @@ const WorldEncountersMore=(()=>{
         box(0x42a8f5,0,.06,0,2.6,.12,1.6);
         box(0xffdf4f,0,.08,0,2.2,.12,.14); // 走路中线
       });
-      const coach=makeModel('早教示范教练',(box,cyl,sph)=>{
-        cyl(0x28323e,-1.1,.38,0,.15,.62);cyl(0xff6b6b,-1.1,.95,0,.22,.62);sph(0xf2cba4,-1.1,1.42,0,.15,.16,.15);
-      });
-      g.mat=mat;g.coach=coach;g.add(mat,coach);
+      g.mat=mat;g.add(mat);
       return g;
     }
 
@@ -341,29 +308,26 @@ const WorldEncountersMore=(()=>{
       return g;
     }
 
-    // 19. “带病坚持微笑服务”促销小丑
+    // 19. “带病坚持微笑服务”促销小丑（小丑由 EventNPCs 真实托管）
     function makeTiredClownMesh(){
       const g=new THREE.Group();
       g.name='街头奇遇 · 渴望下班的微笑小丑';
-      const clown=makeModel('疲惫促销小丑',(box,cyl,sph)=>{
-        cyl(0xff5252,0,.38,0,.16,.62);cyl(0xffe159,0,.95,0,.23,.62);sph(0xffffff,0,1.42,0,.16,.17,.16);
-        sph(0xe83b3b,0,1.42,.17,.06,.06,.06);
-      });
       const bunch=makeModel('促销气球束',(box,cyl,sph)=>{
+        cyl(0x525c66,.55,.72,0,.03,1.44);
         const cols=[0xff5252,0xffe159,0x52c878,0x42a8f5];
         for(let i=0;i<6;i++){
           const a=i/6*TAU2;
           sph(cols[i%cols.length],.55+Math.cos(a)*.3,1.5+(i%2)*.24,Math.sin(a)*.3,.18,.22,.18);
         }
       });
-      g.clown=clown;g.bunch=bunch;g.add(clown,bunch);
+      g.bunch=bunch;g.add(bunch);
       return g;
     }
 
     // =========================================================
     // C. 天气 & 昼夜讽刺建模（6 个）
     // =========================================================
-    // 20. 大雾天“能见度 2 米仍坚持拍政绩合影”剪彩团
+    // 20. 大雾天“能见度 2 米仍坚持拍政绩合影”剪彩团（合影团员由 EventNPCs 真实托管）
     function makeFogPhotoCrewMesh(){
       const g=new THREE.Group();
       g.name='天气奇遇 · 大雾强行拍政绩合影';
@@ -371,19 +335,11 @@ const WorldEncountersMore=(()=>{
         cyl(0x28323e,0,.62,1.25,.05,1.24);
         box(0x1b2026,0,1.3,1.25,.32,.24,.28);
       });
-      const officials=[];
-      for(let i=-1;i<=1;i++){
-        const o=makeModel('微笑合影团员_'+(i+1),(box,cyl,sph)=>{
-          cyl(0x1f2833,0,.38,0,.15,.62);cyl(0x2a384c,0,.95,0,.23,.62);sph(0xf2cba4,0,1.42,0,.15,.16,.15);
-        });
-        o.position.set(i*.75,0,-.95);
-        officials.push(o);g.add(o);
-      }
-      g.cam=cam;g.officials=officials;g.add(cam);
+      g.cam=cam;g.add(cam);
       return g;
     }
 
-    // 21. 雨天“绝不调休”硬核人脸打卡点
+    // 21. 雨天“绝不调休”硬核人脸打卡点（撑伞 HR 由 EventNPCs 真实托管）
     function makeRainCheckinMesh(){
       const g=new THREE.Group();
       g.name='天气奇遇 · 雨天绝不调休打卡点';
@@ -392,33 +348,20 @@ const WorldEncountersMore=(()=>{
         box(0x1f2833,0,1.35,0,.46,.62,.14);
         box(0x3cd48c,0,1.38,.08,.34,.44,.02);
       });
-      const hr=makeModel('撑伞监督HR',(box,cyl,sph)=>{
-        cyl(0x28323e,.85,.38,0,.15,.62);cyl(0x52657a,.85,.95,0,.22,.62);sph(0xf2cba4,.85,1.42,0,.15,.16,.15);
-        cyl(0x28323e,.85,2.02,0,.64,.1);
-      });
-      g.kiosk=kiosk;g.hr=hr;g.add(kiosk,hr);
+      g.kiosk=kiosk;g.add(kiosk);
       return g;
     }
 
-    // 22. 高温天“心静自然凉”露天团建鸡汤课
+    // 22. 高温天“心静自然凉”露天团建鸡汤课（老板与暴晒员工由 EventNPCs 真实托管）
     function makeHeatTeambuildMesh(){
       const g=new THREE.Group();
       g.name='天气奇遇 · 心静自然凉露天团建';
-      const bossZone=makeModel('老板遮阳伞与冰扇',(box,cyl,sph)=>{
+      const bossZone=makeModel('老板遮阳伞与冰扇',(box,cyl)=>{
         cyl(0x4f5a66,0,1.15,-.8,.06,2.3);
         cyl(0x2e82c8,0,2.3,-.8,1.25,.14); // 老板专属大遮阳伞
         cyl(0x8be4ff,.55,.65,-.45,.28,.95); // 老板专属冷风机
-        cyl(0x1f2833,0,.62,-.8,.23,.92);sph(0xf2cba4,0,1.24,-.8,.15,.16,.15);
       });
-      const staff=[];
-      for(let i=-1;i<=1;i++){
-        const s=makeModel('暴晒员工_'+(i+1),(box,cyl,sph)=>{
-          cyl(0x344252,0,.38,0,.15,.62);cyl(0x7c90a4,0,.95,0,.21,.62);sph(0xf2cba4,0,1.42,0,.15,.16,.15);
-        });
-        s.position.set(i*.78,0,1.1);s.rotation.y=P;
-        staff.push(s);g.add(s);
-      }
-      g.bossZone=bossZone;g.staff=staff;g.add(bossZone);
+      g.bossZone=bossZone;g.add(bossZone);
       return g;
     }
 
@@ -436,16 +379,14 @@ const WorldEncountersMore=(()=>{
       return g;
     }
 
-    // 24. 中午“午休半小时但规定不许闭眼”楼下折叠椅
+    // 24. 中午“午休半小时但规定不许闭眼”楼下折叠椅（偷睡白领由 EventNPCs 真实托管）
     function makeNoonFoldChairMesh(){
       const g=new THREE.Group();
       g.name='时段奇遇 · 树荫偷睡折叠椅';
-      const chair=makeModel('打工人折叠午休椅',(box,cyl,sph)=>{
+      const chair=makeModel('打工人折叠午休椅',(box,cyl)=>{
         box(0x3b6594,0,.42,0,1.75,.12,.68);
         cyl(0x526070,-.72,.21,0,.04,.44);cyl(0x526070,.72,.21,0,.04,.44);
-        cyl(0x2e4566,0,.58,0,.2,1.25,0,0,P/2);
-        sph(0xf2cba4,-.72,.64,0,.15,.15,.15);
-        box(0xffffff,-.72,.78,0,.12,.04,.22); // 画着睁眼的眼罩
+        box(0xffffff,-.55,.52,0,.22,.05,.38); // 画着睁眼的眼罩与枕头
       });
       g.chair=chair;g.add(chair);
       return g;
@@ -472,10 +413,9 @@ const WorldEncountersMore=(()=>{
     function makeCafeLatteMesh(){
       const g=new THREE.Group();
       g.name='室内奇遇 · ¥88手冲拉花大师';
-      const bar=makeModel('精品手冲吧台',(box,cyl,sph)=>{
+      const bar=makeModel('精品手冲吧台',(box,cyl)=>{
         box(0x5c3c24,0,.46,0,1.75,.92,.78);
         cyl(0xfafafa,0,1.02,.1,.18,.18);
-        cyl(0x28323e,0,.62,-.65,.22,.92);sph(0xf2cba4,0,1.25,-.65,.15,.16,.15);
       });
       g.bar=bar;g.add(bar);
       return g;
@@ -497,11 +437,12 @@ const WorldEncountersMore=(()=>{
     function makeMallGuardMannequinMesh(){
       const g=new THREE.Group();
       g.name='室内奇遇 · 省电不开空调打盹保安';
+      // 保留 3 尊真塑料橱窗假人；第 4 个站着打盹的真保安由 EventNPCs 真实托管！
       const dummies=[];
-      for(let i=0;i<4;i++){
-        const d=makeModel('橱窗假人与真保安_'+i,(box,cyl,sph)=>{
-          cyl(0xf2f2f0,0,.42,0,.14,.72);cyl([0xff7896,0x42a8e8,0xffd24c,0x2a4566][i],0,1.02,0,.22,.65);
-          sph(i===3?0xf2cba4:0xf2f2f0,0,1.52,0,.15,.16,.15);
+      for(let i=0;i<3;i++){
+        const d=makeModel('橱窗塑料假人_'+i,(box,cyl,sph)=>{
+          cyl(0xf2f2f0,0,.42,0,.14,.72);cyl([0xff7896,0x42a8e8,0xffd24c][i],0,1.02,0,.22,.65);
+          sph(0xf2f2f0,0,1.52,0,.15,.16,.15);
         });
         d.position.set((i-1.5)*.78,0,0);
         dummies.push(d);g.add(d);
@@ -543,56 +484,96 @@ const WorldEncountersMore=(()=>{
         box(0x2d8a58,0,.78,0,1.45,.12,1.45);
         box(0xf4f4f0,0,.86,0,.95,.05,.95);
       });
-      const players=[];
-      for(let i=0;i<4;i++){
-        const a=i*P/2;
-        const p=makeModel('牌友_'+i,(box,cyl,sph)=>{
-          cyl(0x344252,0,.34,0,.15,.54);cyl([0xe05c7a,0x4287b8,0xd98a3b,0x52a878][i],0,.86,0,.21,.56);
-          sph(0xf2cba4,0,1.3,0,.15,.15,.15);
-        });
-        p.position.set(Math.cos(a)*1.12,0,Math.sin(a)*1.12);
-        p.rotation.y=-a-P/2;
-        players.push(p);g.add(p);
-      }
-      g.table=table;g.players=players;g.add(table);
+      g.table=table;g.add(table);
       return g;
     }
 
     // =========================================================
-    // 31 个事件定义表（全员冷面荒诞 / 社会讽刺 / 黑色幽默）
+    // 31 个事件定义表（全员冷面荒诞 / 社会讽刺 / 黑色幽默 + 真实 EventNPCs）
     // =========================================================
     const MORE_SPECS={
-      roving_icecream_van:{id:'roving_icecream_van',kind:'roving',name:'车尾贴满贷款单的反诈宣传车',label:'挠松胶带令车尾贷款单撒满街',announce:'反诈宣传车正高喊“切勿轻信高息贷款”，车尾却被人贴满零首付贷款小广告。',build:makeAntiFraudVanMesh,speed:3.9},
-      roving_armored_cash:{id:'roving_armored_cash',kind:'roving',name:'潮湾保险“理赔一百万”泡沫支票花车',label:'翻开支票背面露出 ¥12.50 免责小字',announce:'潮湾保险拉着两米宽“理赔一百万”巨型支票巡游公关，背面印着密密麻麻的小字。',build:makeGiantCheckCarMesh,speed:3.4},
-      roving_dog_walker:{id:'roving_dog_walker',kind:'roving',name:'年薪三十万宠物情绪心理师',label:'刺激柴犬打破情绪量表评估',announce:'西装宠物心理师正拿着心理学量表，为一条柴犬进行“分离焦虑疏导”。',build:makePetTherapistMesh,speed:3.2},
-      roving_street_sweeper:{id:'roving_street_sweeper',kind:'roving',name:'跨区互吹落叶的迎检环卫车',label:'踢倒行政区界牌引发两区混战',announce:'为迎接上级检查，环卫车正一丝不苟地把本区落叶全部扫过白线推去隔壁区。',build:makeBorderSweeperMesh,speed:3.5},
-      roving_fruit_pickup:{id:'roving_fruit_pickup',kind:'roving',name:'批发水果现场贴“高山有机”金标车',label:'掀翻金标贴纸卷揭穿现场造假',announce:'货车后厢工人正忙着给批发塑料筐苹果逐个贴上“¥68/个·高山有机”金标。',build:makeOrganicLabelTruckMesh,speed:3.6},
-      roving_lion_dance:{id:'roving_lion_dance',kind:'street',name:'“开业大吉”紧挨“旺铺招租”现场',label:'搅乱队列让舞狮对着空铺磕头',announce:'左店敲锣打鼓请舞狮盛大开业，右店正在拆招牌搬家，魔幻商业生态尽收眼底。',build:makeOpeningVsRentMesh},
-      street_fortune_teller:{id:'street_fortune_teller',kind:'street',name:'支持花呗分期的赛博算命摊',label:'踩倒收款码触发 0.01 元改卦',announce:'赛博算命摊声称路人血光之灾须购 ¥999 挡灾符，贴心支持十二期免息分期。',build:makeCyberFortuneMesh},
-      street_karaoke_booth:{id:'street_karaoke_booth',kind:'street',name:'情绪宣泄付费尖叫亭（¥20/分钟）',label:'抢先吱一声触发“已治愈”结束计费',announce:'社畜刚扫码准备在付费尖叫亭大哭一场，分贝感应器已进入待机状态。',build:makeScreamBoothMesh},
-      street_sugar_art:{id:'street_sugar_art',kind:'street',name:'“100%中奖”暗箱磁铁抽奖摊',label:'踢掉底座磁铁令转盘真的中特等奖',announce:'号称百分百中奖的街头大转盘，指针已经连续三十次精准停在“谢谢惠顾”。',build:makeRiggedWheelMesh},
-      street_massage_chair:{id:'street_massage_chair',kind:'street',name:'“起身需付38元”霸王扫码按摩椅',label:'咬断电源线解救被夹腿路人',announce:'路人坐上“免费体验 1 分钟”按摩椅后被气囊夹住腿，屏幕弹窗催缴解锁费。',build:makeTrapChairMesh},
-      street_pancake_flip:{id:'street_pancake_flip',kind:'street',name:'十人九黄牛的网红代购煎饼摊',label:'当面叼走双倍代购价煎饼',announce:'网红煎饼摊前排着十个人，其中九个都是黄牛，正熟练向唯一真顾客报出翻倍价。',build:makeScalperPancakeMesh},
-      street_bubble_tea_line:{id:'street_bubble_tea_line',kind:'street',name:'排队三小时“最后十杯”奶茶长龙',label:'碰倒限购牌打破稀缺性幻觉',announce:'“每日限购最后十杯”招牌前已排队三小时，其实后厨冰柜里堆满了同款原料。',build:makeBubbleTeaLineMesh},
-      street_drone_show:{id:'street_drone_show',kind:'street',name:'“低空经济示范”无人机返航现场',label:'踩断中继箱触发“欠费返航”播报',announce:'老板正对镜头吹嘘全自主低空经济，六架示范无人机全靠脚边廉价中继箱续命。',build:makeLowAltDroneMesh},
-      street_treadmill_demo:{id:'street_treadmill_demo',kind:'street',name:'“退卡需移民证明”健身地推摊',label:'掀翻立牌露出背面退卡霸王条款',announce:'健身地推小哥堵住人行道狂吹“办年卡立减两千”，死活不让人看立牌背面。',build:makeGymContractMesh},
-      street_cotton_candy:{id:'street_cotton_candy',kind:'street',name:'¥58“纯手工古早味”空气棉花糖',label:'一爪拍扁还原一克白糖真相',announce:'售价 ¥58 的“零添加手作棉花糖”大如气球，其实 99% 的体积都是优质空气。',build:makeAirCottonMesh},
-      street_photobooth:{id:'street_photobooth',kind:'street',name:'¥99“AI智绘精英证件照”自助亭',label:'按错风格键把顾客修成西装仓鼠',announce:'自助亭号称用 AI 赋予普通人高管精英气质，收费 ¥99 且不支持预览退款。',build:makeAIPhotoBoothMesh},
-      street_trampoline_promo:{id:'street_trampoline_promo',kind:'street',name:'¥300/节“教孩子正确走路”早教摊',label:'上垫子示范标准步态抢尽风头',announce:'早教机构正收取 ¥300 一节的体能课，严肃教授小朋友“如何迈出左脚再迈右脚”。',build:makeWalkClassMesh},
-      street_manhole_steam:{id:'street_manhole_steam',kind:'street',name:'“工期三天”已围挡两年的复古护栏',label:'碰倒围挡揭穿里面根本没挖坑',announce:'路边围挡上挂着“文明施工·三天完工”，里面的杂草已经比施工牌还高。',build:makeTwoYearFenceMesh},
-      street_balloon_arch_clown:{id:'street_balloon_arch_clown',kind:'street',name:'“带病坚持微笑服务”促销小丑',label:'扎破气球帮疲惫小丑提前下班',announce:'面具画着夸张大笑的促销小丑正不停叹气：“什么时候才能发完这堆气球下班。”',build:makeTiredClownMesh},
-      wx_fog_mimic:{id:'wx_fog_mimic',kind:'weather',weather:['fog'],name:'大雾天能见度2米强拍政绩合影',label:'蹲进白雾镜头正中抢占C位',announce:'大雾里两米外啥都看不见，摄影师仍对着白雾高喊“非常好，领导表情很清晰”。',build:makeFogPhotoCrewMesh},
-      wx_rain_delivery_boat:{id:'wx_rain_delivery_boat',kind:'weather',weather:['rain','storm'],name:'雨天“绝不调休”硬核打卡点',label:'碰歪人脸机让追猫刷成全勤员工',announce:'积水漫过脚踝，HR 仍举着人脸识别打卡机喊“迟到一分钟按旷工半天处理”。',build:makeRainCheckinMesh},
-      wx_heat_iceblock:{id:'wx_heat_iceblock',kind:'weather',weather:['clear'],name:'高温天“心静自然凉”露天团建课',label:'踢断老板专属冷风机电源',announce:'老板坐在遮阳伞下吹冷风机，台下暴晒员工正齐声朗诵“我爱工作不觉得热”。',build:makeHeatTeambuildMesh},
-      time_morning_jianbing:{id:'time_morning_jianbing',kind:'time',timeOfDay:'morning',name:'“只收现金但找不开零钱”倔强早点摊',label:'当面叼走油条打破找零僵局',announce:'早点摊主坚持复古拒收扫码却也找不开百元大钞，整条早高峰队列彻底僵持。',build:makeCashOnlyBreakfastMesh},
-      time_noon_nap_hammock:{id:'time_noon_nap_hammock',kind:'time',timeOfDay:'noon',name:'“午休半小时但禁闭眼”折叠椅',label:'碰松支架吓醒戴假眼罩的白领',announce:'打工人躲在树荫折叠椅上戴着“画了睁眼”的眼罩偷睡，随时准备回复收到。',build:makeNoonFoldChairMesh},
-      time_night_square_projector:{id:'time_night_square_projector',kind:'time',timeOfDay:'night',name:'每三分钟插播保险广告的免费电影',label:'踩掉电源线换来观众起立鼓掌',announce:'广场免费放电影，但每三分钟插播两分钟潮湾保险广告，观众早已麻木。',build:makeAdMovieMesh},
-      indoor_cafe_latte_art:{id:'indoor_cafe_latte_art',kind:'indoor',room:'dining',name:'¥88“大师屏息手冲拉花”仪式',label:'打个喷嚏令天鹅变抽象鼠头',announce:'精品咖啡师正要求全场保持绝对肃静，以观赏 ¥88 一杯的灵魂拉花仪式。',build:makeCafeLatteMesh},
-      indoor_office_coffee_flood:{id:'indoor_office_coffee_flood',kind:'indoor',room:'office',name:'“刷工牌日限0.5杯”抠门咖啡机',label:'连按故障键替全层员工续满杯',announce:'写字楼号称无限量免费咖啡，但刷工牌每天限额 0.5 杯，员工正集体研究卡 Bug。',build:makeOfficeCoffeeLimitMesh},
-      indoor_mall_mannequin:{id:'indoor_mall_mannequin',kind:'indoor',room:'retail',name:'省电不开空调站着睡着的真保安',label:'推倒假人砸醒被试戴帽子的保安',announce:'商场为省电关掉空调，巡逻保安靠墙站着睡着，已被两位顾客当成假人试戴帽子。',build:makeMallGuardMannequinMesh},
-      indoor_hotel_buffet_choco:{id:'indoor_hotel_buffet_choco',kind:'indoor',room:'hotel',name:'“仅供合影严禁食用”纯蜡甜品塔',label:'当场啃出蜡块揭穿大堂摆设',announce:'五星酒店大堂摆着奢华五层巧克力甜品塔，底座贴着极小字样：“纯石蜡工艺品”。',build:makeHotelWaxDessertMesh},
-      indoor_gym_yoga_balls:{id:'indoor_gym_yoga_balls',kind:'indoor',room:'gym',name:'买了私教课但教练全程刷手机',label:'滚球撞飞手机露出“今日业绩0”',announce:'学员正花着 ¥500 一节私教费独自做深蹲，旁边私教专心刷手机丝毫没抬头。',build:makeGymSlackingCoachMesh},
-      indoor_apt_mahjong:{id:'indoor_apt_mahjong',kind:'indoor',room:'residential',name:'自动麻将桌自摸清一色瞬间',label:'一爪拍下洗牌键吞掉绝世大胡',announce:'屋里刚喊出“自摸清一色！”，自动麻将桌中央那枚绿色洗牌键显得格外诱人。',build:makeAptMahjongMesh}
+      roving_icecream_van:{id:'roving_icecream_van',kind:'roving',name:'车尾贴满贷款单的反诈宣传车',label:'挠松胶带令车尾贷款单撒满街',announce:'反诈宣传车正高喊“切勿轻信高息贷款”，车尾却被人贴满零首付贷款小广告。',build:makeAntiFraudVanMesh,speed:3.9,
+        npcs:[{name:'反诈宣传员',look:'guard',ai:'chaser_guard',dx:1.3,dz:0,followOffset:{dx:1.3,dz:0},idleLines:['切勿轻信零首付高息贷款！'],disruptLines:['车尾怎么贴满贷款小广告？！']}]},
+      roving_armored_cash:{id:'roving_armored_cash',kind:'roving',name:'潮湾保险“理赔一百万”泡沫支票花车',label:'翻开支票背面露出 ¥12.50 免责小字',announce:'潮湾保险拉着两米宽“理赔一百万”巨型支票巡游公关，背面印着密密麻麻的小字。',build:makeGiantCheckCarMesh,speed:3.4,
+        npcs:[{name:'保险公关经理',look:'boss',ai:'fleeing_scammer',dx:1.3,dz:-.3,followOffset:{dx:1.3,dz:-.3},idleLines:['潮湾保险，理性理赔一百万！'],disruptLines:['背面免责小字别拍！！快遮住！']},
+          {name:'围观市民',look:'shopper',ai:'protester',dx:-1.4,dz:-.4,followOffset:{dx:-1.4,dz:-.4},idleLines:['真赔一百万？'],disruptLines:['实际只赔十二块五？！别跑！']}]},
+      roving_dog_walker:{id:'roving_dog_walker',kind:'roving',name:'年薪三十万宠物情绪心理师',label:'刺激柴犬打破情绪量表评估',announce:'西装宠物心理师正拿着心理学量表，为一条柴犬进行“分离焦虑疏导”。',build:makePetTherapistMesh,speed:3.2,
+        npcs:[{name:'宠物情绪心理师',look:'therapist',ai:'cat_blocker',dx:0,dz:-1.05,followOffset:{dx:0,dz:-1.05},idleLines:['这叫分离焦虑，先填量表。'],disruptLines:['客户狩猎自信爆棚！猫别打扰疗程！']}]},
+      roving_street_sweeper:{id:'roving_street_sweeper',kind:'roving',name:'跨区互吹落叶的迎检环卫车',label:'踢倒行政区界牌引发两区混战',announce:'为迎接上级检查，环卫车正一丝不苟地把本区落叶全部扫过白线推去隔壁区。',build:makeBorderSweeperMesh,speed:3.5,
+        npcs:[{name:'东区迎检环卫员',look:'cleaner',role:'cleaner',ai:'sweeper_rival',dx:1.1,dz:.9,idleLines:['扫过白线就归西区管了！'],disruptLines:['界牌倒了！落叶全吹回西区！']},
+          {name:'西区迎检环卫员',look:'cleaner',role:'cleaner',ai:'sweeper_rival',dx:1.8,dz:-.3,idleLines:['休想往我们这边吹落叶！'],disruptLines:['这堆落叶明明是你们区的！']}]},
+      roving_fruit_pickup:{id:'roving_fruit_pickup',kind:'roving',name:'批发水果现场贴“高山有机”金标车',label:'掀翻金标贴纸卷揭穿现场造假',announce:'货车后厢工人正忙着给批发塑料筐苹果逐个贴上“¥68/个·高山有机”金标。',build:makeOrganicLabelTruckMesh,speed:3.6,
+        npcs:[{name:'贴标水果商',look:'vendor',ai:'fleeing_scammer',dx:1.25,dz:-.8,followOffset:{dx:1.25,dz:-.8},idleLines:['贴上金标立刻升级六十八一个！'],disruptLines:['产地证明忘带了！先撤！']}]},
+      roving_lion_dance:{id:'roving_lion_dance',kind:'street',name:'“开业大吉”紧挨“旺铺招租”现场',label:'搅乱队列让舞狮对着空铺磕头',announce:'左店敲锣打鼓请舞狮盛大开业，右店正在拆招牌搬家，魔幻商业生态尽收眼底。',build:makeOpeningVsRentMesh,
+        npcs:[{name:'开业新店老板',look:'boss',ai:'boss_lecture',dx:-1.1,dz:.3,idleLines:['开业大吉！今年必成网红店！'],disruptLines:['拜错门了！隔壁昨天刚倒闭！！']},
+          {name:'舞狮鼓手',look:'performer' in {}?'artist':'artist',ai:'performer',dx:-.5,dz:-.9,idleLines:['咚咚锵！招财进宝！'],disruptLines:['老板你没说拜哪边啊！']}]},
+      street_fortune_teller:{id:'street_fortune_teller',kind:'street',name:'支持花呗分期的赛博算命摊',label:'踩倒收款码触发 0.01 元改卦',announce:'赛博算命摊声称路人血光之灾须购 ¥999 挡灾符，贴心支持十二期免息分期。',build:makeCyberFortuneMesh,
+        npcs:[{name:'赛博算命大师',look:'sales',ai:'pitchman',dx:0,dz:-.85,idleLines:['血光之灾九九九，支持十二期免息！'],disruptLines:['收款一分钱……小凶也能凑合过！']}]},
+      street_karaoke_booth:{id:'street_karaoke_booth',kind:'street',name:'情绪宣泄付费尖叫亭（¥20/分钟）',label:'抢先吱一声触发“已治愈”结束计费',announce:'社畜刚扫码准备在付费尖叫亭大哭一场，分贝感应器已进入待机状态。',build:makeScreamBoothMesh,
+        npcs:[{name:'扫码哭泣社畜',look:'worker',ai:'seated_victim',dx:0,dz:0,idleLines:['刚付了二十块，让我酝酿下眼泪…'],disruptLines:['我还没来得及哭怎么就已治愈了？！']}]},
+      street_sugar_art:{id:'street_sugar_art',kind:'street',name:'“100%中奖”暗箱磁铁抽奖摊',label:'踢掉底座磁铁令转盘真的中特等奖',announce:'号称百分百中奖的街头大转盘，指针已经连续三十次精准停在“谢谢惠顾”。',build:makeRiggedWheelMesh,
+        npcs:[{name:'暗箱抽奖摊主',look:'vendor',ai:'fleeing_scammer',dx:0,dz:-.9,idleLines:['百分百中奖！再来一次！'],disruptLines:['系统维护！本摊依法当场注销！']},
+          {name:'连续三十次惠顾路人',look:'shopper',ai:'protester',dx:.9,dz:.9,idleLines:['怎么又是谢谢惠顾？'],disruptLines:['磁铁掉出来了！别跑赔钱！']}]},
+      street_massage_chair:{id:'street_massage_chair',kind:'street',name:'“起身需付38元”霸王扫码按摩椅',label:'咬断电源线解救被夹腿路人',announce:'路人坐上“免费体验 1 分钟”按摩椅后被气囊夹住腿，屏幕弹窗催缴解锁费。',build:makeTrapChairMesh,
+        npcs:[{name:'被夹腿路人',look:'worker',ai:'seated_victim',tag:'flee',dx:0,dz:.15,seated:true,idleLines:['救命！起不来了还要收三十八！'],disruptLines:['谢谢鼠恩人救命！再也不坐免费椅！']}]},
+      street_pancake_flip:{id:'street_pancake_flip',kind:'street',name:'十人九黄牛的网红代购煎饼摊',label:'当面叼走双倍代购价煎饼',announce:'网红煎饼摊前排着十个人，其中九个都是黄牛，正熟练向唯一真顾客报出翻倍价。',build:makeScalperPancakeMesh,
+        npcs:[{name:'代购黄牛甲',look:'sales',ai:'fleeing_scammer',dx:1.0,dz:.25,idleLines:['现成煎饼加价两倍拿走！'],disruptLines:['代购商品概不退换！溜了！']},
+          {name:'代购黄牛乙',look:'sales',ai:'fleeing_scammer',dx:1.8,dz:.25,idleLines:['不用排队，双倍立取！'],disruptLines:['被老鼠叼走了不归我管！']},
+          {name:'唯一真顾客',look:'shopper',ai:'protester',dx:2.6,dz:.25,idleLines:['你们前面九个全是黄牛？！'],disruptLines:['花两倍价钱就闻了个味儿！别跑！']}]},
+      street_bubble_tea_line:{id:'street_bubble_tea_line',kind:'street',name:'排队三小时“最后十杯”奶茶长龙',label:'碰倒限购牌打破稀缺性幻觉',announce:'“每日限购最后十杯”招牌前已排队三小时，其实后厨冰柜里堆满了同款原料。',build:makeBubbleTeaLineMesh,
+        npcs:[{name:'排三小时打卡族',look:'influencer',ai:'queue_mob',dx:1.0,dz:0,idleLines:['听说只剩最后十杯了！'],disruptLines:['后厨全是原料？！白排三小时！']},
+          {name:'奶茶跟风顾客',look:'shopper',ai:'queue_mob',dx:1.85,dz:0,idleLines:['买到必须发朋友圈！'],disruptLines:['合着最后十杯每天补八百次啊！']},
+          {name:'排队打工人',look:'worker',ai:'queue_mob',dx:2.7,dz:0,idleLines:['快轮到我了吧…'],disruptLines:['突然觉得也没那么好喝，散了！']}]},
+      street_drone_show:{id:'street_drone_show',kind:'street',name:'“低空经济示范”无人机返航现场',label:'踩断中继箱触发“欠费返航”播报',announce:'老板正对镜头吹嘘全自主低空经济，六架示范无人机全靠脚边廉价中继箱续命。',build:makeLowAltDroneMesh,
+        npcs:[{name:'低空示范老板',look:'boss',ai:'fleeing_scammer',dx:1.0,dz:0,idleLines:['全自主低空生态！颠覆行业！'],disruptLines:['别拍别拍！那是测试版续费提示！']},
+          {name:'跟拍媒体记者',look:'reporter',ai:'photographer',dx:-1.2,dz:1.1,idleLines:['正在直播低空示范现场！'],disruptLines:['无人机全掉老板头上了！快拍！']}]},
+      street_treadmill_demo:{id:'street_treadmill_demo',kind:'street',name:'“退卡需移民证明”健身地推摊',label:'掀翻立牌露出背面退卡霸王条款',announce:'健身地推小哥堵住人行道狂吹“办年卡立减两千”，死活不让人看立牌背面。',build:makeGymContractMesh,
+        npcs:[{name:'健身地推小哥',look:'sales',ai:'pitchman',dx:0,dz:.85,idleLines:['帅哥游泳健身了解一下！立减两千！'],disruptLines:['猫猫你也办张宠物年卡呗！']}]},
+      street_cotton_candy:{id:'street_cotton_candy',kind:'street',name:'¥58“纯手工古早味”空气棉花糖',label:'一爪拍扁还原一克白糖真相',announce:'售价 ¥58 的“零添加手作棉花糖”大如气球，其实 99% 的体积都是优质空气。',build:makeAirCottonMesh,
+        npcs:[{name:'空气棉花糖摊主',look:'vendor',ai:'pitchman',dx:0,dz:-.9,idleLines:['纯手工零添加五十八一根！'],disruptLines:['我们卖的是蓬松的梦想！']}]},
+      street_photobooth:{id:'street_photobooth',kind:'street',name:'¥99“AI智绘精英证件照”自助亭',label:'按错风格键把顾客修成西装仓鼠',announce:'自助亭号称用 AI 赋予普通人高管精英气质，收费 ¥99 且不支持预览退款。',build:makeAIPhotoBoothMesh,
+        npcs:[{name:'拍精英照顾客',look:'worker',ai:'photographer',dx:.6,dz:1.2,idleLines:['九十九块能修出高管气质吗？'],disruptLines:['修成西装仓鼠了……居然比本人精神！']}]},
+      street_trampoline_promo:{id:'street_trampoline_promo',kind:'street',name:'¥300/节“教孩子正确走路”早教摊',label:'上垫子示范标准步态抢尽风头',announce:'早教机构正收取 ¥300 一节的体能课，严肃教授小朋友“如何迈出左脚再迈右脚”。',build:makeWalkClassMesh,
+        npcs:[{name:'步态早教教练',look:'sales',ai:'pitchman',dx:-1.25,dz:0,idleLines:['三百一节，专业教迈左脚和右脚！'],disruptLines:['这是仿生核心训练！别学老鼠！']},
+          {name:'录课家长',look:'shopper',ai:'photographer',dx:1.3,dz:.9,idleLines:['老师迈左脚真的要三百一节吗？'],disruptLines:['老鼠走得比外教还标准！快录！']}]},
+      street_manhole_steam:{id:'street_manhole_steam',kind:'street',name:'“工期三天”已围挡两年的复古护栏',label:'碰倒围挡揭穿里面根本没挖坑',announce:'路边围挡上挂着“文明施工·三天完工”，里面的杂草已经比施工牌还高。',build:makeTwoYearFenceMesh,
+        npcs:[{name:'论证期负责人',look:'boss',ai:'boss_lecture',dx:1.5,dz:.4,idleLines:['工期三天，目前正处于充分论证阶段。'],disruptLines:['护栏怎么倒了！快把杂草挡住！']}]},
+      street_balloon_arch_clown:{id:'street_balloon_arch_clown',kind:'street',name:'“带病坚持微笑服务”促销小丑',label:'扎破气球帮疲惫小丑提前下班',announce:'面具画着夸张大笑的促销小丑正不停叹气：“什么时候才能发完这堆气球下班。”',build:makeTiredClownMesh,
+        npcs:[{name:'渴望下班的促销小丑',look:'clown',ai:'slacker_worker',dx:-.35,dz:0,idleActivity:'yawnStretch',idleLines:['什么时候才能发完气球下班……'],disruptLines:['谢谢你！我终于能摘下面具下班了！']}]},
+      wx_fog_mimic:{id:'wx_fog_mimic',kind:'weather',weather:['fog'],name:'大雾天能见度2米强拍政绩合影',label:'蹲进白雾镜头正中抢占C位',announce:'大雾里两米外啥都看不见，摄影师仍对着白雾高喊“非常好，领导表情很清晰”。',build:makeFogPhotoCrewMesh,
+        npcs:[{name:'微笑合影团长',look:'boss',ai:'boss_lecture',dx:0,dz:-.95,idleLines:['保持微笑！雾再大也要拍出精气神！'],disruptLines:['很有发展意境！这张放首页！']},
+          {name:'随行干事',look:'worker',ai:'queue_mob',dx:-.85,dz:-.95,idleLines:['两米外啥也看不见啊…'],disruptLines:['镜头里多了一只老鼠领导！']},
+          {name:'大雾摄影师',look:'reporter',ai:'photographer',dx:.55,dz:1.25,idleLines:['非常好！领导表情很清晰！'],disruptLines:['成片白茫茫一片，意境拉满！']}]},
+      wx_rain_delivery_boat:{id:'wx_rain_delivery_boat',kind:'weather',weather:['rain','storm'],name:'雨天“绝不调休”硬核打卡点',label:'碰歪人脸机让追猫刷成全勤员工',announce:'积水漫过脚踝，HR 仍举着人脸识别打卡机喊“迟到一分钟按旷工半天处理”。',build:makeRainCheckinMesh,
+        npcs:[{name:'撑伞监督HR',look:'guard',ai:'chaser_guard',tag:'hr',dx:.95,dz:0,hasUmb:true,idleLines:['暴雨绝不调休！迟到扣半天！'],disruptLines:['叮！那只猫已打卡，不许早退！']}]},
+      wx_heat_iceblock:{id:'wx_heat_iceblock',kind:'weather',weather:['clear'],name:'高温天“心静自然凉”露天团建课',label:'踢断老板专属冷风机电源',announce:'老板坐在遮阳伞下吹冷风机，台下暴晒员工正齐声朗诵“我爱工作不觉得热”。',build:makeHeatTeambuildMesh,
+        npcs:[{name:'伞下冷风老板',look:'boss',ai:'boss_lecture',dx:0,dz:-.8,idleLines:['心静自然凉！年轻人要吃得苦！'],disruptLines:['冷风机停了！热死了立刻回空调房！']},
+          {name:'暴晒员工甲',look:'worker',ai:'slacker_worker',dx:-.8,dz:1.15,idleActivity:'yawnStretch',idleLines:['我爱工作不觉得热……好晕…'],disruptLines:['老板破防了！冲回空调房！']},
+          {name:'暴晒员工乙',look:'worker',ai:'slacker_worker',dx:.8,dz:1.15,idleActivity:'yawnStretch',idleLines:['心静自然凉……汗进眼睛了…'],disruptLines:['团建散伙啦！谢谢鼠鼠！']}]},
+      time_morning_jianbing:{id:'time_morning_jianbing',kind:'time',timeOfDay:'morning',name:'“只收现金但找不开零钱”倔强早点摊',label:'当面叼走油条打破找零僵局',announce:'早点摊主坚持复古拒收扫码却也找不开百元大钞，整条早高峰队列彻底僵持。',build:makeCashOnlyBreakfastMesh,
+        npcs:[{name:'倔强早点摊主',look:'vendor',ai:'pitchman',dx:0,dz:-.85,idleLines:['只收现金！扫码没有烟火气！'],disruptLines:['油条被叼走了！那两块钱算了！']},
+          {name:'早高峰僵持上班族',look:'worker',ai:'queue_mob',dx:1.1,dz:.7,idleLines:['我只有一百块，大哥扫个码吧！'],disruptLines:['终于破局了！上班要迟到了！']}]},
+      time_noon_nap_hammock:{id:'time_noon_nap_hammock',kind:'time',timeOfDay:'noon',name:'“午休半小时但禁闭眼”折叠椅',label:'碰松支架吓醒戴假眼罩的白领',announce:'打工人躲在树荫折叠椅上戴着“画了睁眼”的眼罩偷睡，随时准备回复收到。',build:makeNoonFoldChairMesh,
+        npcs:[{name:'戴假眼罩白领',look:'worker',ai:'slacker_worker',dx:0,dz:.15,seated:true,idleActivity:'doze',idleLines:['呼…收到老板…呼…'],disruptLines:['收到老板马上改！吓死我了！']}]},
+      time_night_square_projector:{id:'time_night_square_projector',kind:'time',timeOfDay:'night',name:'每三分钟插播保险广告的免费电影',label:'踩掉电源线换来观众起立鼓掌',announce:'广场免费放电影，但每三分钟插播两分钟潮湾保险广告，观众早已麻木。',build:makeAdMovieMesh,
+        npcs:[{name:'麻木观影市民甲',look:'shopper',ai:'slacker_worker',dx:-.8,dz:1.6,idleActivity:'doze',idleLines:['怎么又是潮湾保险广告…'],disruptLines:['终于黑屏清净了！鼓掌！！']},
+          {name:'麻木观影市民乙',look:'elder',ai:'slacker_worker',dx:.8,dz:1.6,idleActivity:'doze',idleLines:['正片一共就三分钟吧…'],disruptLines:['这黑屏节奏比广告好看多了！']}]},
+      indoor_cafe_latte_art:{id:'indoor_cafe_latte_art',kind:'indoor',room:'dining',name:'¥88“大师屏息手冲拉花”仪式',label:'打个喷嚏令天鹅变抽象鼠头',announce:'精品咖啡师正要求全场保持绝对肃静，以观赏 ¥88 一杯的灵魂拉花仪式。',build:makeCafeLatteMesh,
+        npcs:[{name:'手冲拉花大师',look:'barista',ai:'performer',dx:0,dz:-.75,idleLines:['请全场屏息，感受八十八块的灵魂拉花…'],disruptLines:['限定暗黑鼠拿铁，改价一百二十八！']}]},
+      indoor_office_coffee_flood:{id:'indoor_office_coffee_flood',kind:'indoor',room:'office',name:'“刷工牌日限0.5杯”抠门咖啡机',label:'连按故障键替全层员工续满杯',announce:'写字楼号称无限量免费咖啡，但刷工牌每天限额 0.5 杯，员工正集体研究卡 Bug。',build:makeOfficeCoffeeLimitMesh,
+        npcs:[{name:'卡Bug程序员',look:'programmer',ai:'slacker_worker',dx:-.95,dz:.85,idleActivity:'phoneCheck',idleLines:['每天限额零点五杯也太抠了…'],disruptLines:['喝上整杯免费咖啡了！谢谢鼠总！']},
+          {name:'续杯白领',look:'worker',ai:'slacker_worker',dx:.95,dz:.85,idleActivity:'phoneCheck',idleLines:['刷两次工牌都出不来水…'],disruptLines:['快接满！行政部明天肯定改新规！']}]},
+      indoor_mall_mannequin:{id:'indoor_mall_mannequin',kind:'indoor',room:'retail',name:'省电不开空调站着睡着的真保安',label:'推倒假人砸醒被试戴帽子的保安',announce:'商场为省电关掉空调，巡逻保安靠墙站着睡着，已被两位顾客当成假人试戴帽子。',build:makeMallGuardMannequinMesh,
+        npcs:[{name:'站着打盹的真保安',look:'guard',ai:'slacker_worker',dx:1.17,dz:0,idleActivity:'doze',idleLines:['呼……商场不开空调好闷……'],disruptLines:['谁给我戴的遮阳帽？！谁推的假人！']}]},
+      indoor_hotel_buffet_choco:{id:'indoor_hotel_buffet_choco',kind:'indoor',room:'hotel',name:'“仅供合影严禁食用”纯蜡甜品塔',label:'当场啃出蜡块揭穿大堂摆设',announce:'五星酒店大堂摆着奢华五层巧克力甜品塔，底座贴着极小字样：“纯石蜡工艺品”。',build:makeHotelWaxDessertMesh,
+        npcs:[{name:'大堂值班经理',look:'boss',ai:'chaser_guard',dx:1.25,dz:0,idleLines:['仅供尊贵宾客拍照，切勿触碰。'],disruptLines:['底部明明贴了三毫米石蜡提示！']}]},
+      indoor_gym_yoga_balls:{id:'indoor_gym_yoga_balls',kind:'indoor',room:'gym',name:'买了私教课但教练全程刷手机',label:'滚球撞飞手机露出“今日业绩0”',announce:'学员正花着 ¥500 一节私教费独自做深蹲，旁边私教专心刷手机丝毫没抬头。',build:makeGymSlackingCoachMesh,
+        npcs:[{name:'全程刷手机私教',look:'sales',ai:'fleeing_scammer',dx:1.2,dz:-.7,idleActivity:'phoneCheck',idleLines:['继续深蹲，我在云端看你心率呢…'],disruptLines:['今日卖课业绩零别被拍到！！']},
+          {name:'花五百一节的学员',look:'shopper',ai:'protester',dx:-1.1,dz:.75,idleLines:['教练我姿势对吗？你怎么不抬头？'],disruptLines:['五百一节请你站旁边刷短视频？！']}]},
+      indoor_apt_mahjong:{id:'indoor_apt_mahjong',kind:'indoor',room:'residential',name:'自动麻将桌自摸清一色瞬间',label:'一爪拍下洗牌键吞掉绝世大胡',announce:'屋里刚喊出“自摸清一色！”，自动麻将桌中央那枚绿色洗牌键显得格外诱人。',build:makeAptMahjongMesh,
+        npcs:[{name:'自摸清一色牌友',look:'elder',ai:'seated_victim',dx:1.12,dz:0,seated:true,idleLines:['自摸！清一色！！快给钱！'],disruptLines:['我等了一辈子的清一色被洗没了！！']},
+          {name:'暗暗点赞牌友甲',look:'shopper',ai:'slacker_worker',dx:-1.12,dz:0,seated:true,idleActivity:'greet',idleLines:['完了这把要输惨…'],disruptLines:['哎呀太可惜了（暗暗点赞）！']},
+          {name:'暗暗点赞牌友乙',look:'worker',ai:'slacker_worker',dx:0,dz:1.12,seated:true,idleActivity:'greet',idleLines:['能不能重洗啊…'],disruptLines:['天意如此！谢谢好老鼠！']}]}
     };
 
     // =========================================================
@@ -714,14 +695,8 @@ const WorldEncountersMore=(()=>{
         m.door.rotation.y+=(-1.45-m.door.rotation.y)*Math.min(1,dt*10);
       }else if(ev.id==='street_fortune_teller'&&m.qr&&ev.disrupted){
         m.qr.rotation.x+=(1.42-m.qr.rotation.x)*Math.min(1,dt*10);
-      }else if(ev.id==='street_massage_chair'&&m.guest&&ev.disrupted){
-        m.guest.position.z=Math.min(2.2,m.guest.position.z+dt*2.8);
       }else if(ev.id==='street_bubble_tea_line'&&ev.disrupted){
         if(m.sign)m.sign.rotation.x+=(1.45-m.sign.rotation.x)*Math.min(1,dt*10);
-        if(m.queue)m.queue.forEach((q,i)=>{
-          const target=i%2?1.8:-1.8;
-          q.position.z+=(target-q.position.z)*Math.min(1,dt*3.5);
-        });
       }else if(ev.id==='street_drone_show'&&m.drones){
         m.drones.forEach((d,i)=>{
           const a=t*1.6+i/6*TAU2;
@@ -744,8 +719,6 @@ const WorldEncountersMore=(()=>{
           b.position.z=Math.min(2.2+(i%2)*.4,b.position.z+dt*(2.0+(i%2)*.6));
           if(b.position.z<2.1)b.rotation.x+=dt*5;
         });
-      }else if(ev.id==='indoor_apt_mahjong'&&m.players&&ev.disrupted){
-        m.players.forEach((p,i)=>{p.position.y=Math.abs(Math.sin(t*12+i))*.22;});
       }
       return true;
     }

@@ -205,10 +205,13 @@ function updateOwner(dt, o){
 
   // 屋主主动避开明火与着火的同伴；睡梦中家里起火或大范围砸家具会立刻惊醒。
   if (o.state === 'sleep'){
-    if (ownerHouseFire(o) || ownerHouseSmashed(o)){
+    const houseFire = ownerHouseFire(o);
+    if (houseFire || ownerHouseSmashed(o)){
       o.anger = clamp((o.anger || 0) + 0.45, 0, 1);
-      ownerWake(o);
-      popText(o.x, o.y - 36, ownerHouseFire(o) ? '屋里着火了！' : '谁在砸我家东西？！', '#ff9a6a', 22);
+      wakeOwner(o, houseFire ? 'fire' : 'noise');
+      if (o.state !== 'sleep'){
+        popText(o.x, o.y - 36, houseFire ? '屋里着火了！' : '谁在砸我家东西？！', '#ff9a6a', 22);
+      }
     }
   } else if (o.state !== 'slip' && o.state !== 'downed' && o.state !== 'poopBuried' && o.state !== 'poopFaint' && ownerAvoidFire(o, dt)){
     unstick(o, 13);
@@ -759,7 +762,7 @@ function ownerAlertFromWitness(o, x, y){
   o.anger = clamp((o.anger || 0) + 0.25, 0, 1);
   if (o.state === 'sleep'){
     o.heardRaw = Math.max(o.heardRaw || 0, CFG.owner.wakeNeed);
-    ownerWake(o);
+    wakeOwner(o, 'noise');
   } else if (o.state === 'routine' || o.state === 'return'){
     setOwnerState(o, 'patrol');
   }

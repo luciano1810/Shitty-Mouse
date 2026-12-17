@@ -9,28 +9,17 @@ const WorldEncountersExtra=(()=>{
       knockPerson,stunCat,slowPursuer,nearbyPeople,nearbyCats,nearbyPursuers,
       triggerImpact,tickRovingVehicle,openSpot,groundAt,now,gap,T}=api;
 
-    // ---- 昼夜时段专属建模（5 个） ----
+    // ---- 昼夜时段专属建模（纯道具，人物由 EventNPCs 真实托管） ----
     function makeMorningTreeMesh(){
       const g=new THREE.Group();
-      g.name='时段奇遇 · 清晨树干撞背团';
+      g.name='时段奇遇 · 清晨喊山老槐树';
       const tree=makeModel('公园老槐树',(box,cyl,sph)=>{
         cyl(0x6b472b,0,1.45,0,.34,2.9);
         sph(0x3f8f48,0,3.2,0,1.65,1.15,1.65);
         sph(0x4ea655,-.75,2.85,.45,.95,.8,.95);
         sph(0x4ea655,.78,2.95,-.35,.95,.8,.95);
       });
-      const actors=[];
-      for(let i=0;i<3;i++){
-        const a=i/3*TAU2;
-        const u=makeModel('撞背晨练大爷_'+i,(box,cyl,sph)=>{
-          cyl(0x2d3a4b,0,.38,0,.15,.62);cyl([0xf2f4f7,0xd8e8f5,0xeae0c8][i],0,.95,0,.22,.62);
-          sph(0xf2cba4,0,1.42,0,.15,.16,.15);
-        });
-        u.position.set(Math.cos(a)*.82,0,Math.sin(a)*.82);
-        u.rotation.y=-a-P/2;
-        actors.push(u);g.add(u);
-      }
-      g.tree=tree;g.actors=actors;g.add(tree);
+      g.tree=tree;g.add(tree);
       return g;
     }
 
@@ -39,7 +28,7 @@ const WorldEncountersExtra=(()=>{
       g.name='时段奇遇 · 午高峰外卖柜';
       const cab=makeModel('智能外卖柜',(box)=>{
         box(0xffc61a,0,1.1,0,2.5,2.2,.68);
-        box(0x222933,0,1.25,.36,.42,.62,.04); // 红灯报错屏
+        box(0x222933,0,1.25,.36,.42,.62,.04);
         box(0xff3b3b,0,1.42,.39,.28,.12,.02);
       });
       const doors=[];
@@ -48,35 +37,23 @@ const WorldEncountersExtra=(()=>{
         d.position.set(-1.12+c*.56,.45+r*.58,.36);
         doors.push(d);g.add(d);
       }
-      const actors=[];
-      for(let i=0;i<3;i++){
-        const a=makeModel('焦急社畜_'+i,(box,cyl,sph)=>{
-          cyl(0x28323e,0,.38,0,.14,.62);cyl([0x3b6594,0x4f7868,0x7c5878][i],0,.95,0,.21,.62);sph(0xf2cba4,0,1.42,0,.15,.16,.15);
-        });
-        a.position.set((i-1)*.85,0,1.15);
-        a.rotation.y=P;
-        actors.push(a);g.add(a);
-      }
-      g.cab=cab;g.doors=doors;g.actors=actors;g.add(cab);
+      g.cab=cab;g.doors=doors;g.add(cab);
       return g;
     }
 
     function makeDuskCrayfishMesh(){
       const g=new THREE.Group();
-      g.name='时段奇遇 · 黄昏麻辣小龙虾摊';
+      g.name='时段奇遇 · 黄昏树脂道具龙虾桌';
       const table=makeModel('大排档折叠桌与龙虾盆',(box,cyl,sph)=>{
         box(0x2e82c8,0,.68,0,1.65,.08,1.05);
-        cyl(0xd93838,0,.85,0,.48,.22); // 铁盆
-        sph(0xe84228,0,.98,0,.42,.18,.42); // 满盆红彤彤小龙虾
-        cyl(0x2d8a4e,.55,.88,.25,.08,.32); // 冰啤酒瓶
+        cyl(0xd93838,0,.85,0,.48,.22);
+        sph(0xe84228,0,.98,0,.42,.18,.42);
+        cyl(0x2d8a4e,.55,.88,.25,.08,.32);
         cyl(0x2d8a4e,-.55,.88,-.22,.08,.32);
-        box(0xd93838,-1.15,.22,0,.34,.44,.34); // 红塑料凳
+        box(0xd93838,-1.15,.22,0,.34,.44,.34);
         box(0xd93838,1.15,.22,0,.34,.44,.34);
       });
-      const oilPool=makeModel('麻辣红油滑道',(box,cyl)=>{
-        cyl(0xd93b1c,0,.03,0,2.25,.05);
-        cyl(0xff6b2b,.5,.05,-.3,.75,.04);
-      });
+      const oilPool=makeModel('散落塑料虾壳',(box,cyl)=>{cyl(0xd93b1c,0,.03,0,1.6,.04);});
       oilPool.visible=false;
       g.table=table;g.oilPool=oilPool;g.add(table,oilPool);
       return g;
@@ -84,39 +61,32 @@ const WorldEncountersExtra=(()=>{
 
     function makeNightDrunkMesh(){
       const g=new THREE.Group();
-      g.name='时段奇遇 · 夜晚微醺撸猫大叔';
-      const uncle=makeModel('微醺摇晃大叔',(box,cyl,sph)=>{
-        cyl(0x2b3645,0,.38,0,.16,.62);cyl(0xd9e3ed,0,.95,0,.23,.62);sph(0xffb8a8,0,1.42,0,.15,.16,.15); // 脸微红
-        cyl(0x2d8a4e,.28,.88,.22,.07,.32,0,.4); // 酒瓶
+      g.name='时段奇遇 · 深夜加班程序员路灯';
+      const lamp=makeModel('深夜写字楼路灯',(box,cyl)=>{
+        cyl(0x3a4856,0,1.5,0,.08,3.0);
+        box(0xffe178,0,3.05,.25,.45,.12,.25);
+        box(0x222830,.35,.12,.35,.46,.08,.34); // 地上的笔记本电脑
       });
-      const fakeDog=makeModel('怀里挣扎猫影',(box,cyl,sph)=>{
-        sph(0xf0943b,0,1.05,.32,.24,.18,.26);
-        sph(0xf0943b,.18,1.2,.38,.12,.12,.12);
-      });
-      fakeDog.visible=false;
-      g.uncle=uncle;g.fakeDog=fakeDog;g.add(uncle,fakeDog);
+      g.lamp=lamp;g.add(lamp);
       return g;
     }
 
     function makeNightSnackCartMesh(){
       const g=new THREE.Group();
-      g.name='时段奇遇 · 深夜烤冷面三轮车';
+      g.name='时段奇遇 · 深夜刺客烧烤摊';
       const cart=makeModel('发光小吃三轮车',(box,cyl)=>{
         box(0xc93b3b,0,.78,-.2,1.35,.85,1.85);
-        box(0xffe178,0,1.85,-.2,1.45,.42,1.88); // 发光灯箱顶棚
+        box(0xffe178,0,1.85,-.2,1.45,.42,1.88);
         cyl(0x3a4856,-.62,1.38,-1.0,.04,1.05);
         cyl(0x3a4856,.62,1.38,-1.0,.04,1.05);
         cyl(0x3a4856,-.62,1.38,.65,.04,1.05);
         cyl(0x3a4856,.62,1.38,.65,.04,1.05);
-        box(0x222830,0,.62,1.15,.55,.22,.9); // 三轮车头
+        box(0x222830,0,.62,1.15,.55,.22,.9);
         cyl(0x1b2026,0,.28,1.5,.28,.12,0,0,P/2);
         cyl(0x1b2026,-.72,.28,-.65,.28,.12,0,0,P/2);
         cyl(0x1b2026,.72,.28,-.65,.28,.12,0,0,P/2);
       });
-      const vendor=makeModel('烤冷面老板',(box,cyl,sph)=>{
-        cyl(0x28323e,0,.38,.9,.15,.62);cyl(0xf4f4f0,0,.95,.9,.22,.62);sph(0xf2cba4,0,1.42,.9,.15,.16,.15);
-      });
-      g.cart=cart;g.vendor=vendor;g.add(cart,vendor);
+      g.cart=cart;g.add(cart);
       return g;
     }
 
@@ -189,40 +159,23 @@ const WorldEncountersExtra=(()=>{
 
     function makeMagicBoxMesh(){
       const g=new THREE.Group();
-      g.name='街头奇遇 · 魔术师大变活人箱';
-      const boxM=makeModel('红黑魔术箱',(box)=>{
-        box(0x1d222b,0,.78,0,1.25,1.56,1.05);
-        box(0xd93838,0,.78,.54,1.05,1.36,.04);
-        box(0xffd24c,0,1.58,0,1.3,.08,1.1);
+      g.name='街头奇遇 · 猜碗戏法摊';
+      const boxM=makeModel('红黑魔术桌',(box)=>{
+        box(0x1d222b,0,.52,0,1.25,1.04,.95);
+        box(0xd93838,0,.52,.49,1.05,.88,.04);
+        box(0xffd24c,0,1.06,0,1.3,.06,.98);
       });
-      const magician=makeModel('高帽魔术师',(box,cyl,sph)=>{
-        cyl(0x1a1e26,0,.38,0,.15,.62);cyl(0x1e2430,0,.95,0,.22,.62);sph(0xf2cba4,0,1.42,0,.15,.16,.15);
-        cyl(0x181c24,0,1.76,0,.18,.38); // 魔术高礼帽
-        cyl(0x181c24,0,1.58,0,.3,.04);
-      });
-      magician.position.set(1.25,0,.2);
-      const popRat=makeModel('箱顶钻出巨鼠影',(box,cyl,sph)=>{
-        sph(0x8a8f96,0,1.82,0,.28,.24,.28);
-        sph(0xffa8b8,-.22,2.04,0,.12,.12,.06);
-        sph(0xffa8b8,.22,2.04,0,.12,.12,.06);
-      });
+      const popRat=makeModel('潮湾保险小传单',(box)=>{box(0xffe159,0,1.14,0,.45,.04,.35);});
       popRat.visible=false;
-      g.boxM=boxM;g.magician=magician;g.popRat=popRat;g.add(boxM,magician,popRat);
+      g.boxM=boxM;g.popRat=popRat;g.add(boxM,popRat);
       return g;
     }
 
     function makeBronzeStatueMesh(){
       const g=new THREE.Group();
-      g.name='街头奇遇 · 金色街头铜人';
+      g.name='街头奇遇 · 金色铜人底座';
       const ped=makeModel('铜人底座',(box)=>{box(0x3a424d,0,.18,0,1.15,.36,1.15);});
-      const statue=makeModel('金色街头铜人',(box,cyl,sph)=>{
-        cyl(0xd9a834,0,.72,0,.16,.66);
-        cyl(0xe6b83e,0,1.32,0,.23,.64);
-        sph(0xf0c448,0,1.8,0,.16,.17,.16);
-        cyl(0xd9a834,-.34,1.52,.18,.07,.54,0,.45,.6); // 摆 Pose 手臂
-        cyl(0xd9a834,.34,1.52,.18,.07,.54,0,-.45,-.6);
-      });
-      g.ped=ped;g.statue=statue;g.add(ped,statue);
+      g.ped=ped;g.add(ped);
       return g;
     }
 
@@ -236,38 +189,28 @@ const WorldEncountersExtra=(()=>{
           cyl(0xffe159,Math.cos(a)*1.45,.28,Math.sin(a)*1.45,.04,.08);
         }
       });
-      const couple=makeModel('单膝求婚情侣',(box,cyl,sph)=>{
-        cyl(0x1f2833,-.55,.32,0,.18,.58);sph(0xf2cba4,-.55,.82,0,.15,.16,.15); // 单膝下跪男主
-        cyl(0xff7896,.65,.78,0,.24,.95);sph(0xf2cba4,.65,1.42,0,.15,.16,.15); // 女主
-      });
       const drone=makeModel('送钻戒无人机',(box,cyl)=>{
         box(0xf4f7fa,0,0,0,.62,.14,.62);
         cyl(0x28323e,-.38,.08,-.38,.22,.03);cyl(0x28323e,.38,.08,-.38,.22,.03);
         cyl(0x28323e,-.38,.08,.38,.22,.03);cyl(0x28323e,.38,.08,.38,.22,.03);
-        box(0xd93838,0,-.34,0,.22,.18,.22); // 丝绒戒指盒
+        box(0xd93838,0,-.34,0,.22,.18,.22);
       });
       drone.position.set(0,2.35,0);
-      g.candles=candles;g.couple=couple;g.drone=drone;g.add(candles,couple,drone);
+      g.candles=candles;g.drone=drone;g.add(candles,drone);
       return g;
     }
 
     function makeBarberStallMesh(){
       const g=new THREE.Group();
-      g.name='街头奇遇 · 露天理发摊';
-      const chair=makeModel('老式露天理发椅',(box,cyl,sph)=>{
+      g.name='街头奇遇 · 露天理发椅';
+      const chair=makeModel('老式露天理发椅',(box,cyl)=>{
         cyl(0x8899a8,0,.22,0,.38,.44);
         box(0xb53838,0,.52,0,.66,.16,.66);
         box(0xb53838,0,.95,-.32,.66,.82,.12);
-        cyl(0xf2f4f7,0,.78,.05,.3,.58); // 围布顾客
-        sph(0xf2cba4,0,1.25,.05,.16,.17,.16);
       });
-      const barber=makeModel('托尼理发师',(box,cyl,sph)=>{
-        cyl(0x222830,0,.38,0,.15,.62);cyl(0x2b3645,0,.95,0,.22,.62);sph(0xf2cba4,0,1.42,0,.15,.16,.15);
-      });
-      barber.position.set(.75,0,-.22);
       const cape=makeModel('飞出理发围布',(box)=>{box(0xf4f7fa,0,1.2,0,1.05,.06,1.15);});
       cape.visible=false;
-      g.chair=chair;g.barber=barber;g.cape=cape;g.add(chair,barber,cape);
+      g.chair=chair;g.cape=cape;g.add(chair,cape);
       return g;
     }
 
@@ -314,36 +257,23 @@ const WorldEncountersExtra=(()=>{
 
     function makeGymProteinMesh(){
       const g=new THREE.Group();
-      g.name='室内奇遇 · 健身房猛男自拍';
-      const lifter=makeModel('健美自拍肌霸',(box,cyl,sph)=>{
-        cyl(0x222830,0,.38,0,.18,.62);
-        cyl(0xe89c72,0,.98,0,.32,.64); // 壮硕上身
-        sph(0xf2cba4,0,1.46,0,.16,.17,.16);
-        cyl(0xe89c72,-.42,1.12,0,.12,.48,0,0,.7);
-        cyl(0xe89c72,.42,1.12,0,.12,.48,0,0,-.7);
-      });
-      const tub=makeModel('巨型蛋白粉桶',(box,cyl)=>{
+      g.name='室内奇遇 · 健身房蛋白粉桶';
+      const tub=makeModel('巨型蛋白粉桶与哑铃',(box,cyl)=>{
         cyl(0x1f252e,.85,.34,.35,.26,.58);
         cyl(0xe83b3b,.85,.66,.35,.27,.1);
+        cyl(0x3a424d,-.45,.12,.3,.12,.42,0,0,P/2);
       });
-      const snow=makeModel('漫天蛋白粉雪地',(box,cyl)=>{cyl(0xfaf8f2,0,.03,0,2.2,.05);});
+      const snow=makeModel('洒满地面蛋白粉',(box,cyl)=>{cyl(0xfaf8f2,0,.03,0,2.0,.05);});
       snow.visible=false;
-      g.lifter=lifter;g.tub=tub;g.snow=snow;g.add(lifter,tub,snow);
+      g.tub=tub;g.snow=snow;g.add(tub,snow);
       return g;
     }
 
     function makeHospitalNeedleMesh(){
       const g=new THREE.Group();
-      g.name='室内奇遇 · 医院怕打针壮汉';
+      g.name='室内奇遇 · 医院大厅立柱';
       const pillar=makeModel('医院大厅立柱',(box,cyl)=>{cyl(0xdbe6f0,0,1.4,0,.34,2.8);});
-      const giant=makeModel('抱柱哭泣两米壮汉',(box,cyl,sph)=>{
-        cyl(0x3a4856,0,.44,.42,.2,.76);cyl(0x2e82c8,0,1.15,.42,.34,.78);sph(0xf2cba4,0,1.72,.42,.18,.19,.18);
-      });
-      const nurse=makeModel('拿针筒护士',(box,cyl,sph)=>{
-        cyl(0xf4f7fa,0,.78,1.15,.22,.98);sph(0xf2cba4,0,1.42,1.15,.15,.16,.15);
-        cyl(0xd8e2ec,.28,1.08,.95,.05,.44,0,0,P/2); // 大针筒
-      });
-      g.pillar=pillar;g.giant=giant;g.nurse=nurse;g.add(pillar,giant,nurse);
+      g.pillar=pillar;g.add(pillar);
       return g;
     }
 
@@ -369,43 +299,69 @@ const WorldEncountersExtra=(()=>{
         id:'time_morning_tree',kind:'time',timeOfDay:'morning',name:'“谁嗓门大谁长寿”晨练喊山团',
         label:'吓领头大爷喊破音带偏全场',
         announce:'清晨公园一排大爷正闭眼齐声呐喊“我健康！”，坚信嗓门分贝与寿命成正比。',
-        build:makeMorningTreeMesh
+        build:makeMorningTreeMesh,
+        npcs:[
+          {dx:-.9,dz:.7,look:'elder',ai:'elder_echo',kindName:'领头喊山大爷',idleLines:['我健康！我长寿！'],disruptLines:['有老鼠！我健康！']},
+          {dx:.9,dz:.7,look:'elder',ai:'elder_echo',shirt:'#d8e8f5',kindName:'复读晨练大爷',disruptLines:['有老鼠！我长寿！']},
+          {dx:0,dz:-1.0,look:'elder',ai:'elder_echo',shirt:'#eae0c8',kindName:'闭眼大爷',disruptLines:['有老鼠！有老鼠！']}
+        ]
       },
       time_noon_lockers:{
         id:'time_noon_lockers',kind:'time',timeOfDay:'noon',name:'午高峰外卖柜死机修罗场',
         label:'拍开总控触发无差别开盲盒',
         announce:'午高峰智能外卖柜红灯死机，五名社畜正互相质问谁拿走了自己的黄焖鸡。',
-        build:makeNoonLockersMesh
+        build:makeNoonLockersMesh,
+        npcs:[
+          {dx:-.9,dz:1.15,look:'worker',ai:'queue_mob',kindName:'等黄焖鸡社畜',idleLines:['谁拿了我的黄焖鸡？'],disruptLines:['怎么给我换成水煮鸡胸肉了！']},
+          {dx:0,dz:1.25,look:'worker',ai:'queue_mob',shirt:'#4f7868',kindName:'午休白领',disruptLines:['柜门全弹开了快抢！']},
+          {dx:.9,dz:1.15,look:'worker',ai:'queue_mob',shirt:'#7c5878',kindName:'外卖柜社畜',disruptLines:['别拿错我的奶茶！']}
+        ]
       },
       time_dusk_crayfish:{
         id:'time_dusk_crayfish',kind:'time',timeOfDay:'dusk',name:'¥198“仅限拍照”树脂道具大排档',
         label:'当场啃一口揭穿塑料道具菜',
         announce:'网红打卡席推出 ¥198“出片专用小龙虾套餐”，附带温馨提示：请勿真吃。',
-        build:makeDuskCrayfishMesh
+        build:makeDuskCrayfishMesh,
+        npcs:[
+          {dx:-1.15,dz:.2,look:'influencer',ai:'protester',kindName:'打卡网红',idleLines:['一百九十八块好出片！'],disruptLines:['老板你这龙虾怎么是塑料的？！']},
+          {dx:1.15,dz:-.3,look:'vendor',ai:'fleeing_scammer',kindName:'道具大排档老板',idleLines:['请勿真吃，只卖情绪价值！'],disruptLines:['合同写了仅供拍摄概不退换！']}
+        ]
       },
       time_night_drunk:{
         id:'time_night_drunk',kind:'time',timeOfDay:'night',name:'深夜加班出现幻觉的程序员',
         label:'伪装成“生产环境新Bug”拦猫',
         announce:'凌晨街角加班程序员对着路灯喃喃“本地明明能跑”，情绪已接近奇点。',
-        build:makeNightDrunkMesh
+        build:makeNightDrunkMesh,
+        npcs:[{dx:.4,dz:.5,look:'programmer',ai:'cat_blocker',idleActivity:'phoneCheck',kindName:'深夜加班程序员',
+          idleLines:['本地明明能跑啊…','这行代码没动过怎么挂了…'],disruptLines:['别动我的测试环境！我刚复现新 Bug！']}]
       },
       time_night_snackcart:{
         id:'time_night_snackcart',kind:'time',timeOfDay:'night',name:'“扫码才报价”深夜刺客烧烤摊',
         label:'碰翻招牌露出背后手写进价',
         announce:'深夜烧烤摊菜单拒绝标价，结账一串土豆 ¥38，招牌背面似有手写批注。',
-        build:makeNightSnackCartMesh
+        build:makeNightSnackCartMesh,
+        npcs:[
+          {dx:.95,dz:.85,look:'vendor',ai:'fleeing_scammer',kindName:'刺客烧烤摊主',idleLines:['扫完码再告诉你多少钱！'],disruptLines:['三十七块七是炭火情怀费！']},
+          {dx:-.95,dz:1.0,look:'worker',ai:'protester',kindName:'被刺客食客',idleLines:['一串土豆收我三十八？！'],disruptLines:['进价三毛你卖我三十八！站住退钱！']}
+        ]
       },
       street_claw_machine:{
         id:'street_claw_machine',kind:'street',name:'“保证能抓到”松爪娃娃机维权',
         label:'钻机箱踢出奖品触发拒赔条款',
         announce:'顾客连投八十元爪子一抬就松，客服正解释“这是为了增加您的成就感”。',
-        build:makeClawMachineMesh
+        build:makeClawMachineMesh,
+        npcs:[
+          {dx:-1.1,dz:1.35,look:'shopper',ai:'protester',kindName:'维权顾客',idleLines:['投八十块爪子一抬就松！'],disruptLines:['退币！什么叫不可抗鼠力！']},
+          {dx:1.1,dz:1.35,look:'sales',ai:'fleeing_scammer',kindName:'娃娃机客服',idleLines:['这是为了增加成就感！'],disruptLines:['遭遇不可抗鼠力，投币概不退还！']}
+        ]
       },
       street_arch_roll:{
         id:'street_arch_roll',kind:'street',name:'“清仓最后三天”褪色拱门（已挂三年）',
         label:'拔掉气泵露出下一张“最后两天”',
         announce:'商铺门口挂了三年的“挥泪清仓最后三天”褪色拱门仍在顽强鼓风。',
-        build:makeArchRollMesh
+        build:makeArchRollMesh,
+        npcs:[{dx:1.8,dz:.6,look:'sales',ai:'pitchman',kindName:'三年清仓店员',
+          idleLines:['挥泪清仓最后三天！'],disruptLines:['明年继续最后两天，买一送一！']}]
       },
       street_driving_school:{
         id:'street_driving_school',kind:'roving',name:'科目二教练车顿挫巡游',
@@ -417,55 +373,88 @@ const WorldEncountersExtra=(()=>{
         id:'street_magic_box',kind:'street',name:'“托儿比观众多”街头猜碗摊',
         label:'掀开道具碗揭穿潮湾保险传单',
         announce:'三位穿同款夹克的“热心路人”正在街头魔术摊轮流表演轻松赢钱。',
-        build:makeMagicBoxMesh
+        build:makeMagicBoxMesh,
+        npcs:[
+          {dx:1.15,dz:.2,look:'sales',ai:'fleeing_scammer',kindName:'戏法摊主',idleLines:['猜中就赢五百！'],disruptLines:['今天收摊！保险传单是我朋友放的！']},
+          {dx:-.8,dz:1.0,look:'worker',ai:'fleeing_scammer',shirt:'#3b4d63',kindName:'热心托儿一号',idleLines:['哇我又猜中了太简单了！'],disruptLines:['我不认识摊主我先走了！']},
+          {dx:.4,dz:1.1,look:'worker',ai:'fleeing_scammer',shirt:'#3b4d63',kindName:'热心托儿二号',disruptLines:['收工收工快溜！']}
+        ]
       },
       street_bronze_statue:{
         id:'street_bronze_statue',kind:'street',name:'时薪三十元街头金色铜人',
         label:'爬上鞋面击穿打工人最后忍耐',
         announce:'街头铜人正一动不动维持职业微笑，但眼神里写满了对下班的渴望。',
-        build:makeBronzeStatueMesh
+        build:makeBronzeStatueMesh,
+        npcs:[{dx:0,dz:0,look:'bronze',ai:'performer',tag:'bronze',kindName:'金色街头铜人',
+          idleLines:[],disruptLines:['时薪三十我不装了！加钱也不装了！']}]
       },
       street_proposal_drone:{
         id:'street_proposal_drone',kind:'street',name:'形式主义无人机求婚现场',
         label:'顶歪无人机把钻戒盒送给追猫',
         announce:'街头求婚排场拉满，无人机正吊着钻戒盒缓慢下降并同步开启多机位直播。',
-        build:makeProposalDroneMesh
+        build:makeProposalDroneMesh,
+        npcs:[
+          {dx:-.7,dz:.2,look:'groom',ai:'cat_blocker',kindName:'分期买戒新郎',idleLines:['机位准备好了吗！开始下降！'],disruptLines:['快拦住那只猫！戒指分了二十四期啊！']},
+          {dx:.8,dz:.2,look:'bride',ai:'cat_blocker',kindName:'求婚女主',disruptLines:['别拍了快帮他把戒指抢回来！']}
+        ]
       },
       street_barber_stall:{
         id:'street_barber_stall',kind:'street',name:'托尼“只剪一点点”理发摊',
         label:'窜过椅脚终结最后的信任',
         announce:'理发椅上顾客再三叮嘱“真的只剪一点点”，托尼老师微笑着点了点头。',
-        build:makeBarberStallMesh
+        build:makeBarberStallMesh,
+        npcs:[
+          {dx:0,dz:.05,look:'worker',ai:'seated_victim',seated:true,kindName:'信任托尼的顾客',
+            idleLines:['真的只剪一厘米对吧？'],disruptLines:['我的头发啊托尼！！']},
+          {dx:.85,dz:-.2,look:'barber',ai:'fleeing_scammer',kindName:'托尼老师',
+            idleLines:['放心，就修一点点！'],disruptLines:['换个角度看您显得更有资历了！']}
+        ]
       },
       street_carwash_foam:{
         id:'street_carwash_foam',kind:'street',name:'“终生免费洗车”门店连夜跑路',
         label:'绊倒搬设备跑路的老板',
         announce:'办卡享“终生免费洗车”门店卷帘门半拉，老板正抓紧把高压水枪装上面包车。',
-        build:makeCarwashFoamMesh
+        build:makeCarwashFoamMesh,
+        npcs:[
+          {dx:.8,dz:.7,look:'boss',ai:'fleeing_scammer',kindName:'跑路洗车老板',idleLines:['快搬！趁会员还没来！'],disruptLines:['终生是指店铺寿命！今天刚好到期！']},
+          {dx:-1.0,dz:1.1,look:'worker',ai:'protester',kindName:'维权洗车车主',idleLines:['老板你搬水枪干嘛？！'],disruptLines:['退我两千块终生会员费！！']}
+        ]
       },
       indoor_hotel_luggage:{
         id:'indoor_hotel_luggage',kind:'indoor',room:'hotel',name:'只为拍照叠三米的行李金字塔',
         label:'抽掉最底下那只空箱子',
         announce:'大堂门童正小心推着三米高行李塔，其实下面四层全是用来撑场面的空箱。',
-        build:makeHotelLuggageMesh
+        build:makeHotelLuggageMesh,
+        npcs:[{dx:1.1,dz:.3,look:'guard',ai:'chaser_guard',kindName:'大堂门童',
+          idleLines:['小心别碰！底下四层是空箱！'],disruptLines:['完了！撑场面的空箱子全露馅了！']}]
       },
       indoor_gym_protein:{
         id:'indoor_gym_protein',kind:'indoor',room:'gym',name:'锻炼五分钟修图两小时肌霸',
         label:'踢滚哑铃打断核心塑形摆拍',
         announce:'健身房落地镜前肌霸已连续摆拍四十分钟，哑铃至今一尘不染。',
-        build:makeGymProteinMesh
+        build:makeGymProteinMesh,
+        npcs:[{dx:-.3,dz:.2,look:'giant',ai:'photographer',kindName:'摆拍肌霸',
+          idleLines:['再拍最后二十张就摸哑铃！'],disruptLines:['先救手机！我刚调好的滤镜！']}]
       },
       indoor_hospital_needle:{
         id:'indoor_hospital_needle',kind:'indoor',room:'hospital',name:'医院大厅晕针两米壮汉',
         label:'窜过脚边触发条件反射逃逸',
         announce:'两米肌霸死死抱住挂号厅立柱哭诉“我不是怕疼我是尊重生命”。',
-        build:makeHospitalNeedleMesh
+        build:makeHospitalNeedleMesh,
+        npcs:[
+          {dx:0,dz:.55,look:'giant',ai:'medical_chase',tag:'giant',kindName:'晕针两米壮汉',
+            idleLines:['我不是怕疼！我是尊重生命！'],disruptLines:['别拿针追我啊啊啊！！']},
+          {dx:.2,dz:1.35,look:'nurse',ai:'medical_chase',tag:'nurse',kindName:'体检护士',
+            idleLines:['就抽一管血不疼的！'],disruptLines:['站住！你体检表还没盖章呢！']}
+        ]
       },
       indoor_apt_cabbage:{
         id:'indoor_apt_cabbage',kind:'indoor',room:'residential',name:'楼道“绝对不占消防通道”囤菜山',
         label:'推倒白菜山验证消防通道宽度',
         announce:'居民楼道堆满冬储大白菜，旁边贴着纸条：“已留出一只老鼠通过的缝隙”。',
-        build:makeAptCabbageMesh
+        build:makeAptCabbageMesh,
+        npcs:[{dx:1.1,dz:.4,look:'elder',ai:'chaser_guard',kindName:'囤菜住户',
+          idleLines:['我留了缝绝对不占消防通道！'],disruptLines:['我的冬储大白菜全滚下楼了！']}]
       }
     };
 

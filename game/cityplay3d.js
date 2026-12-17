@@ -1138,5 +1138,35 @@ const CITYPLAY = (function(){
     }
     return best;
   }
-  return {reset,update,pedestrian,detach,streetActors,register,nearby,landmark,use,previewCats,enter,leave,act,talk,traffic,crashTraffic,nudgeTraffic,skidTraffic,vehicleBody,escape,inside:()=>!!outdoor};
+  // 室内透过窗户或破墙看室外时，后台继续推进街面行人（复用 updateNPCs 的 background 模式），
+  // 避免室外市民在室内视角下定格；街面寻路与碰撞临时切回 MAP.ground，结束后完整还原室内状态。
+  function tickOutdoor(dt){
+    if(!outdoor || !G.inBuilding || typeof MAP==='undefined' || !MAP.ground || !(dt>0)) return;
+    if(typeof updateNPCs!=='function') return;
+    const savedInBuilding=G.inBuilding, savedFloor=G.floor, savedMap0=MAP[0];
+    const keys=['npcs','owners','cats','cars','foods','poops','items'];
+    const saved={};
+    for(const key of keys) saved[key]=G[key];
+    G.inBuilding=null; G.floor=0; MAP[0]=MAP.ground;
+    for(const key of keys) G[key]=outdoor[key];
+    try {
+      for(const n of G.npcs){
+        if(!n || n.dead || n.launched || n.burning) continue;
+        if(n.state==='flee'){
+          n.fear=Math.max(0,(n.fear||0)-dt*.35);
+          if(n.fear<.35){n.state='walk';n.t=0;n.pathT=0;}
+        }else if(n.state==='notice'||n.state==='curious'||n.state==='watch'||
+            n.state==='smug'||n.state==='petgo'||n.state==='pet'||n.state==='rage'){
+          n.state='walk';n.t=0;n.pathT=0;n.watchPt=n.watchSource=null;
+        }else if(n.state==='shelter' && n.wxType!=='storm' && n.wxType!=='rain'){
+          n.state='walk';n.t=0;n.shelter=null;n.path=[];
+        }
+      }
+      updateNPCs(dt,true);
+    } finally {
+      for(const key of keys) G[key]=saved[key];
+      G.inBuilding=savedInBuilding; G.floor=savedFloor; MAP[0]=savedMap0;
+    }
+  }
+  return {reset,update,tickOutdoor,pedestrian,detach,streetActors,register,nearby,landmark,use,previewCats,enter,leave,act,talk,traffic,crashTraffic,nudgeTraffic,skidTraffic,vehicleBody,escape,inside:()=>!!outdoor};
 })();

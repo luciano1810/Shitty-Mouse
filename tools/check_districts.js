@@ -328,6 +328,9 @@
     rat.x=100*TILE;rat.y=100*TILE;
     const mev=DistrictPlay.debugMetro(mId);
     assert.ok(mev&&mev.mesh,'spawned metro event '+mId);
+    assert.ok(Array.isArray(mev.npcs)&&mev.npcs.length>=3,'metro event spawned real EventNPCs: '+mId);
+    const railBuf=[];EventNPCs.syncRail(1/30,railBuf);
+    assert.ok(railBuf.includes(mev.npcs[0]),'EventNPCs.syncRail feeds metro EventNPCs into transit.people: '+mId);
     rat.x=mev.x;rat.y=mev.y;
     const offer=DistrictPlay.metroOffer();
     assert.ok(offer&&offer.isMetroEvent,'metroOffer returns prompt for '+mId);
@@ -441,6 +444,105 @@
   const auditAmt=Satire.attachment().find(q=>q[0]==='冠军犬尊严与造型重塑费')[1];
   assert.equal(auditAmt,Math.round(baseAmt*1.5),'insurance_audit theme inflates satirical quotes 1.5x');
   WorldEncounters.setTheme('delivery_free');
+
+  // 4p. Verify EventNPCs unified G.npcs integration & 16 custom AI behaviors
+  assert.ok(typeof EventNPCs!=='undefined','EventNPCs loaded');
+  assert.equal(EventNPCs.aiModes().length,16,'16 custom event NPC AI modes registered');
+  // Permanent prop NPCs (newsVan reporter & anglerBucket angler) are real G.npcs
+  const nvProp=DistrictPlay.props().find(p=>p.kind==='newsVan');
+  const abProp=DistrictPlay.props().find(p=>p.kind==='anglerBucket');
+  assert.ok(nvProp?.npcs?.length===1&&G.npcs.includes(nvProp.npcs[0]),'newsVan reporter is a real G.npcs actor');
+  assert.ok(abProp?.npcs?.length===1&&G.npcs.includes(abProp.npcs[0]),'anglerBucket angler is a real G.npcs actor');
+  // District event spawns real G.npcs
+  const chessEv=DistrictPlay.debugSpawn('residential-mid','chess_disaster',{x:54*TILE,y:54*TILE});
+  assert.ok(chessEv&&chessEv.npcs&&chessEv.npcs.length>=3,'chess_disaster spawns real EventNPCs');
+  assert.ok(G.npcs.includes(chessEv.npcs[0])&&chessEv.npcs[0].eventNpc.ai==='elder_echo','chess grandpa in G.npcs with elder_echo AI');
+  // AI Test 1: cat_blocker (time_night_drunk) actively rushes & stuns nearest cat after disruption
+  G.inBuilding=null;
+  const drunkEv=WorldEncounters.debugSpawn('time_night_drunk',{x:56*TILE,y:56*TILE,yaw:0,baseY:0});
+  assert.ok(drunkEv.npcs.length>=1&&G.npcs.includes(drunkEv.npcs[0]),'time_night_drunk spawns real G.npcs');
+  const blocker=drunkEv.npcs[0];
+  assert.equal(blocker.eventNpc.ai,'cat_blocker','programmer uses cat_blocker AI');
+  const testCat=makeCat('orange',blocker.x/TILE+1.2,blocker.y/TILE,0);
+  testCat.stun=0;G.cats=[testCat];
+  rat.x=drunkEv.x;rat.y=drunkEv.y;
+  WorldEncounters.use(WorldEncounters.offer());
+  for(let i=0;i<30;i++){G.t+=1/30;updateNPCs(1/30);}
+  assert.ok(testCat.stun>0,'cat_blocker AI actively rushed & stunned nearby cat');
+  G.cats=[];
+  // AI Test 2: protester chases fleeing_scammer (street_sugar_art)
+  const wheelEv=WorldEncounters.debugSpawn('street_sugar_art',{x:96*TILE,y:56*TILE,yaw:0,baseY:0});
+  const scammer=wheelEv.npcs.find(n=>n.eventNpc.ai==='fleeing_scammer');
+  const protester=wheelEv.npcs.find(n=>n.eventNpc.ai==='protester');
+  assert.ok(scammer&&protester&&protester.eventNpc.targetNpc===scammer,'protester auto-locked onto group fleeing_scammer');
+  const sc0x=scammer.x, sc0y=scammer.y;
+  rat.x=wheelEv.x;rat.y=wheelEv.y;
+  WorldEncounters.use(WorldEncounters.offer());
+  for(let i=0;i<25;i++){G.t+=1/30;updateNPCs(1/30);}
+  assert.ok(Math.hypot(scammer.x-sc0x,scammer.y-sc0y)>10,'fleeing_scammer physically fled via updateNPCs');
+  // AI Test 3: elder_echo (time_morning_tree) emits echo speech bubble after disruption
+  const treeEv=WorldEncounters.debugSpawn('time_morning_tree',{x:136*TILE,y:56*TILE,yaw:0,baseY:0});
+  const echoElder=treeEv.npcs[0];
+  assert.equal(echoElder.eventNpc.ai,'elder_echo','morning tree elder uses elder_echo AI');
+  rat.x=treeEv.x;rat.y=treeEv.y;
+  WorldEncounters.use(WorldEncounters.offer());
+  G.t+=5;echoElder.eventNpc.nextTalk=0;
+  updateNPCs(1/30);
+  assert.ok(echoElder.bubble&&echoElder.bubble.txt.includes('我健康'),'elder_echo AI emitted satirical echo bubble');
+  // AI Test 4: slacker_worker seated -> stands up on disruption (indoor_boss_ppt) & mall guard + 3 plastic mannequins
+  G.inBuilding={id:'b-test',level:0,building:{use:'office',kind:'office',name:'测试大厦'}};
+  const pptEv=WorldEncounters.debugSpawn('indoor_boss_ppt',{x:52*TILE,y:52*TILE,yaw:0,baseY:0});
+  const slacker=pptEv.npcs.find(n=>n.eventNpc.ai==='slacker_worker');
+  assert.ok(slacker&&slacker.seatMix===1,'indoor_boss_ppt slacker starts seated');
+  rat.x=pptEv.x;rat.y=pptEv.y;
+  WorldEncounters.use(WorldEncounters.offer());
+  assert.equal(slacker.seatMix,0,'slacker_worker stood up immediately on PPT disruption');
+  const mallEv=WorldEncounters.debugSpawn('indoor_mall_mannequin',{x:52*TILE,y:52*TILE,yaw:0,baseY:0});
+  assert.equal(mallEv.mesh.dummies.length,3,'mall_mannequin keeps 3 real plastic mannequin props');
+  assert.ok(mallEv.npcs.length===1&&G.npcs.includes(mallEv.npcs[0]),'4th sleeping guard is a real G.npcs actor');
+  // AI Test 5: medical_chase (indoor_hospital_needle) giant flees while nurse pursues
+  const hospEv=WorldEncounters.debugSpawn('indoor_hospital_needle',{x:52*TILE,y:52*TILE,yaw:0,baseY:0});
+  const giant=hospEv.npcs.find(n=>n.eventNpc.tag==='giant');
+  const nurse=hospEv.npcs.find(n=>n.eventNpc.tag==='nurse');
+  assert.ok(giant&&nurse&&nurse.eventNpc.targetNpc===giant,'medical_chase nurse locked onto giant');
+  rat.x=hospEv.x;rat.y=hospEv.y;
+  WorldEncounters.use(WorldEncounters.offer());
+  const g0x=giant.x,g0y=giant.y;
+  for(let i=0;i<20;i++){G.t+=1/30;updateNPCs(1/30);}
+  assert.ok(Math.hypot(giant.x-g0x,giant.y-g0y)>10,'medical_chase giant physically sprinted away');
+  G.inBuilding=null;
+  // AI Test 6: Clean teardown leaves zero leaked eventTemp NPCs
+  EventNPCs.clearAll();
+  assert.equal(G.npcs.filter(n=>n.eventTemp).length,0,'EventNPCs.clearAll leaves zero leaked event NPCs in G.npcs');
+
+  // 4q. Verify outdoor street NPCs keep walking when player is indoors (e.g. looking through a broken wall)
+  const testBld=CITY3D.allBuildings.find(b=>!b.airport&&!b.marina&&b.entrance&&b.floors?.length>=1&&b.x1-b.x0>=5&&b.y1-b.y0>=5);
+  assert.ok(testBld,'found city building for indoor->outdoor NPC motion check');
+  rat.x=(testBld.entrance.x+.5)*TILE;rat.y=(testBld.entrance.y+.5)*TILE;
+  const outdoorWalker=spawnNPC('walker',Math.floor(testBld.entrance.x),Math.floor(testBld.entrance.y),{seed:99101});
+  outdoorWalker.x=(testBld.entrance.x+1.5)*TILE;outdoorWalker.y=(testBld.entrance.y+2.5)*TILE;
+  outdoorWalker.state='walk';outdoorWalker.post=null;outdoorWalker.restT=0;
+  const outdoorNotice=spawnNPC('commuter',Math.floor(testBld.entrance.x),Math.floor(testBld.entrance.y),{seed:99102});
+  outdoorNotice.x=(testBld.entrance.x-1.5)*TILE;outdoorNotice.y=(testBld.entrance.y+2.5)*TILE;
+  outdoorNotice.state='notice';outdoorNotice.post=null;outdoorNotice.restT=0;
+  G.npcs.push(outdoorWalker,outdoorNotice);
+  CITYPLAY.enter(testBld,0,{x0:testBld.x0,y0:testBld.y0,w:testBld.x1-testBld.x0,h:testBld.y1-testBld.y0,program:'shop',objs:[],free:[{x:testBld.x0+1,y:testBld.y0+1}],spawn:{x:(testBld.x0+1.5)*TILE,y:(testBld.y0+1.5)*TILE}});
+  G.inBuilding={id:testBld.id,level:0,building:testBld};
+  const savedIndoorNpcs=G.npcs;
+  const savedIndoorMap=MAP[0];
+  const w0x=outdoorWalker.x,w0y=outdoorWalker.y,w0p=outdoorWalker.stepPhase||0;
+  const n0x=outdoorNotice.x,n0y=outdoorNotice.y;
+  for(let i=0;i<45;i++){G.t+=1/30;CITYPLAY.tickOutdoor(1/30);}
+  assert.equal(G.npcs,savedIndoorNpcs,'tickOutdoor preserves indoor G.npcs reference');
+  assert.equal(MAP[0],savedIndoorMap,'tickOutdoor preserves indoor MAP[0] reference');
+  assert.equal(G.inBuilding.id,testBld.id,'tickOutdoor preserves G.inBuilding');
+  assert.ok(Math.hypot(outdoorWalker.x-w0x,outdoorWalker.y-w0y)>12,'outdoor walker physically moves while player is indoors');
+  assert.ok((outdoorWalker.stepPhase||0)!==w0p,'outdoor walker stride phase advances while player is indoors');
+  assert.equal(outdoorNotice.state,'walk','outdoor notice NPC relaxes to walk instead of freezing');
+  assert.ok(Math.hypot(outdoorNotice.x-n0x,outdoorNotice.y-n0y)>8,'relaxed outdoor NPC resumes moving while player is indoors');
+  CITYPLAY.leave();
+  G.inBuilding=null;
+  for(const rm of [outdoorWalker,outdoorNotice]){const ix=G.npcs.indexOf(rm);if(ix>=0)G.npcs.splice(ix,1);}
 
   // 5. Verify satire quotes recorded & dynamic 4-part serial outside Oldtown
   const quotes=Satire.attachment().map(q=>q[0]);

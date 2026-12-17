@@ -2099,7 +2099,8 @@ const CITYGAME = (function(){
       }
       if (groups.life && typeof CL3 !== 'undefined' && CL3.update){
         api._inLifeTick = (api._inLifeTick || 0) + 1;
-        const fullGlass = !!(current?.plan?.airport || current?.plan?.marina);
+        const fullGlass = !!(current?.plan?.airport || current?.plan?.marina ||
+          (current?.building && typeof CITYBREACH !== 'undefined' && CITYBREACH.entrances?.(current.building.id).length));
         if (fullGlass || (api._inLifeTick & 1) === 1){
           try { CL3.update(fullGlass ? dt : dt * 2, camera, outState); } catch (e){}
         }

@@ -102,6 +102,8 @@ const WorldEncounters=(()=>{
     if(R3.scene)R3.scene.add(root);
   }
   function clearRoot(){
+    for(const ev of outdoorEvts){ev._removed=true;if(typeof EventNPCs!=='undefined')EventNPCs.clear(ev);}
+    if(indoorEvt){indoorEvt._removed=true;if(typeof EventNPCs!=='undefined')EventNPCs.clear(indoorEvt);}
     if(root){
       while(root.children.length)root.remove(root.children[0]);
       if(R3.scene)R3.scene.remove(root);
@@ -387,12 +389,7 @@ const WorldEncounters=(()=>{
         cyl(0x1f242b,wx,.32,wz,.32,.18,0,0,P/2);
       }
     });
-    const groom=makeModel('婚车新郎与手捧花',(box,cyl,sph)=>{
-      cyl(0x1e242e,0,1.22,-.45,.22,.68); // 黑西装
-      sph(0xf2cba4,0,1.72,-.45,.15,.16,.15);
-      sph(0xff8fa8,.34,1.58,-.2,.22,.18,.22); // 手捧花
-    });
-    lead.add(leadBody,groom);
+    lead.add(leadBody);
     const car2=makeModel('伴郎婚车_1',(box,cyl)=>{
       box(0x242a34,0,.55,0,1.65,.58,3.2);
       box(0x2e3642,0,1.02,-.1,1.42,.48,1.65);
@@ -404,12 +401,12 @@ const WorldEncounters=(()=>{
     car2.position.set(0,0,-4.4);
     const car3=car2.clone();
     car3.position.set(0,0,-8.5);
-    g.lead=lead;g.groom=groom;g.car2=car2;g.car3=car3;
+    g.lead=lead;g.car2=car2;g.car3=car3;
     g.add(lead,car2,car3);
     return g;
   }
 
-  // #4 搬家师傅大沙发横穿马路
+  // #4 搬家师傅大沙发横穿马路（人物由 EventNPCs 真实托管）
   function makeSofaMoversMesh(){
     const g=new THREE.Group();
     g.name='全城奇遇 · 搬家大沙发过街';
@@ -422,98 +419,61 @@ const WorldEncounters=(()=>{
       box(0x63c8d8,.65,.76,-.18,.44,.36,.16);
     });
     sofa.position.set(0,.45,0);
-    const moverL=makeModel('搬家师傅左',(box,cyl,sph)=>{
-      cyl(0x2d4870,0,.38,0,.16,.64);cyl(0xe89b38,0,.95,0,.24,.62);sph(0xf2cba4,0,1.42,0,.16,.17,.16);
-    });
-    moverL.position.set(-1.62,0,0);
-    const moverR=moverL.clone();
-    moverR.position.set(1.62,0,0);
-    g.sofa=sofa;g.moverL=moverL;g.moverR=moverR;
-    g.add(sofa,moverL,moverR);
+    g.sofa=sofa;g.add(sofa);
     return g;
   }
 
-  // #6 雨天专属 · 积水潭汽车巧克力喷泉
+  // #6 雨天“绝对防滑大理石”验收现场（人物由 EventNPCs 真实托管）
   function makeRainPuddleMesh(){
     const g=new THREE.Group();
-    g.name='全城奇遇 · 雨天积水潭';
-    const puddle=makeModel('路面深积水潭',(box,cyl)=>{
+    g.name='全城奇遇 · 雨天绝对防滑大理石';
+    const puddle=makeModel('防滑示范大理石板',(box,cyl)=>{
       cyl(0x3f88b8,0,.03,0,1.95,.05);
-      cyl(0x63b2e0,.45,.045,.25,1.2,.04);
+      box(0xf4f7fa,0,.78,-1.55,1.2,.62,.08);
+      cyl(0x4f5a66,0,.38,-1.55,.05,.76);
     });
-    const brownPuddle=makeModel('巧克力色积水潭',(box,cyl)=>{
-      cyl(0x6d3f1f,0,.04,0,2.05,.06);
-      cyl(0x8a522a,-.3,.06,.15,1.15,.04);
+    const brownPuddle=makeModel('湿滑镜面大理石',(box,cyl)=>{
+      cyl(0x63b2e0,0,.04,0,2.05,.06);
     });
     brownPuddle.visible=false;
-    const fountain=new THREE.Group();
-    for(let i=0;i<5;i++){
-      const a=i/5*TAU2;
-      const jet=makeModel('巧克力水柱_'+i,(box,cyl,sph)=>{
-        cyl(0x7c4824,0,2.4,0,.18,4.8);
-        sph(0x8e552c,0,4.8,0,.42,.26,.42);
-      });
-      jet.position.set(Math.cos(a)*.65,0,Math.sin(a)*.65);
-      fountain.add(jet);
-    }
-    fountain.visible=false;
-    const actors=[];
-    for(let i=0;i<2;i++){
-      const a=makeModel('撑伞等车白领_'+i,(box,cyl,sph)=>{
-        cyl(0x28323e,0,.38,0,.15,.62);cyl(i?0x425870:0x2e4566,0,.95,0,.22,.62);sph(0xf2cba4,0,1.42,0,.15,.16,.15);
-        cyl(0x222830,.22,1.5,0,.03,1.25);
-        cyl(i?0x42a8e8:0xe8596b,.22,2.1,0,.68,.12); // 雨伞
-      });
-      a.position.set(i?-1.85:1.85,0,1.55);
-      actors.push(a);g.add(a);
-    }
-    g.puddle=puddle;g.brownPuddle=brownPuddle;g.fountain=fountain;g.actors=actors;
-    g.add(puddle,brownPuddle,fountain);
+    g.puddle=puddle;g.brownPuddle=brownPuddle;
+    g.add(puddle,brownPuddle);
     return g;
   }
 
-  // #9 雷暴天专属 · 金属自拍杆网红
+  // #9 雷暴天金属自拍杆网红（人物由 EventNPCs 真实托管）
   function makeStormSelfieMesh(){
     const g=new THREE.Group();
-    g.name='全城奇遇 · 雷暴自拍杆网红';
-    const streamer=makeModel('雷暴自拍网红',(box,cyl,sph)=>{
-      cyl(0x28323e,0,.38,0,.15,.62);cyl(0xff5284,0,.95,0,.22,.62);sph(0xf2cba4,0,1.42,0,.15,.16,.15);
-    });
+    g.name='全城奇遇 · 雷暴自拍杆架';
     const stick=makeModel('两米金属自拍杆',(box,cyl)=>{
-      cyl(0xd8e2ec,.25,2.25,0,.035,2.4,0,0,-.15);
-      box(0x222830,.25,3.45,-.18,.26,.16,.06); // 手机
+      cyl(0xd8e2ec,.25,1.55,0,.035,2.4,0,0,-.15);
+      box(0x222830,.25,2.75,-.18,.26,.16,.06);
     });
-    const afro=makeModel('焦黑冒烟爆炸头',(box,cyl,sph)=>{
-      sph(0x1c1c1e,0,1.58,0,.34,.3,.34);
-      sph(0x2d2d30,-.16,1.64,.1,.18,.18,.18);
-      sph(0x2d2d30,.16,1.62,-.1,.18,.18,.18);
-    });
-    afro.visible=false;
     const bolt=makeModel('劈下闪电光柱',(box,cyl)=>{
       cyl(0xfff599,0,5.2,0,.18,10.4);
       cyl(0x88e8ff,0,5.2,0,.34,10.2);
     });
     bolt.visible=false;
-    g.streamer=streamer;g.stick=stick;g.afro=afro;g.bolt=bolt;
-    g.add(streamer,stick,afro,bolt);
+    g.stick=stick;g.bolt=bolt;
+    g.add(stick,bolt);
     return g;
   }
 
-  // #10 室内餐厅 · 网红拍菜一小时不让吃
+  // #10 室内餐厅 · 网红拍菜一小时（人物由 EventNPCs 真实托管）
   function makeFoodPhotoMesh(){
     const g=new THREE.Group();
     g.name='室内奇遇 · 网红拍菜一小时';
     const table=makeModel('网红甜品餐桌',(box,cyl)=>{
       cyl(0x6e472b,0,.38,0,.09,.76);
       cyl(0xfaf5ee,0,.78,0,.78,.08);
-      cyl(0x526070,-1.05,.65,.2,.04,1.3); // 补光灯三脚架
-      cyl(0xfff2c2,-1.05,1.42,.2,.32,.07,0,0,P/2); // 环形补光灯
+      cyl(0x526070,-1.05,.65,.2,.04,1.3);
+      cyl(0xfff2c2,-1.05,1.42,.2,.32,.07,0,0,P/2);
     });
     const cake=makeModel('三层精致奶油蛋糕',(box,cyl,sph)=>{
       cyl(0xfff6f0,0,.92,0,.32,.18);
       cyl(0xffb8cc,0,1.08,0,.22,.16);
       cyl(0xfff6f0,0,1.22,0,.13,.12);
-      sph(0xe83b48,0,1.33,0,.06,.06,.06); // 顶上草莓
+      sph(0xe83b48,0,1.33,0,.06,.06,.06);
     });
     const splat=makeModel('糊烂奶油蛋糕',(box,cyl,sph)=>{
       cyl(0xfff1e8,0,.85,0,.52,.07);
@@ -521,61 +481,38 @@ const WorldEncounters=(()=>{
       sph(0x7c4623,-.08,.91,-.06,.16,.11,.16);
     });
     splat.visible=false;
-    const actors=[];
-    for(let i=0;i<2;i++){
-      const a=makeModel('拍菜情侣_'+i,(box,cyl,sph)=>{
-        cyl(0x2d3a4b,0,.34,0,.15,.54);cyl(i?0xff7096:0x587898,0,.86,0,.21,.56);sph(0xf2cba4,0,1.3,0,.15,.15,.15);
-      });
-      a.position.set(i?.95:-.95,0,-.45);
-      a.rotation.y=i?-P/2:P/2;
-      actors.push(a);g.add(a);
-    }
-    g.table=table;g.cake=cake;g.splat=splat;g.actors=actors;
+    g.table=table;g.cake=cake;g.splat=splat;
     g.add(table,cake,splat);
     return g;
   }
 
-  // #11 室内写字楼 · 老板激情画大饼 PPT 会议
+  // #11 室内写字楼 · 老板激情画大饼 PPT 会议（人物由 EventNPCs 真实托管）
   function makeBossPPTMesh(){
     const g=new THREE.Group();
     g.name='室内奇遇 · 老板画大饼会议';
     const board=makeModel('会议室大饼白板',(box,cyl)=>{
       box(0x3a4856,0,.95,-1.25,.12,1.9,.12);
       box(0xf4f7fa,0,1.52,-1.2,2.1,1.15,.08);
-      cyl(0xffc61a,0,1.52,-1.14,.38,.04,0,0,P/2); // 金灿灿大饼图
-      box(0x5c3c24,0,.42,.2,2.2,.84,1.1); // 会议桌
+      cyl(0xffc61a,0,1.52,-1.14,.38,.04,0,0,P/2);
+      box(0x5c3c24,0,.42,.2,2.2,.84,1.1);
     });
     const ratScreen=makeModel('全屏鼠鼠下班PPT',(box)=>{
       box(0xff3b4d,0,1.52,-1.13,1.96,1.02,.05);
       box(0xffe159,0,1.52,-1.09,1.25,.35,.03);
     });
     ratScreen.visible=false;
-    const boss=makeModel('画大饼老板',(box,cyl,sph)=>{
-      cyl(0x1f2833,0,.38,0,.16,.62);cyl(0x28384d,0,.95,0,.23,.62);sph(0xf2cba4,0,1.42,0,.16,.17,.16);
-      box(0xe83b3b,0,1.05,.24,.09,.36,.04); // 红领带
-    });
-    boss.position.set(.95,0,-.85);
-    const workers=[];
-    for(let i=0;i<3;i++){
-      const w=makeModel('摸鱼员工_'+i,(box,cyl,sph)=>{
-        cyl(0x344252,0,.34,0,.15,.54);cyl([0x5a82a8,0x6d9878,0x8c7098][i],0,.86,0,.2,.56);sph(0xf2cba4,0,1.3,0,.15,.15,.15);
-      });
-      w.position.set((i-1)*.78,0,1.05);
-      w.rotation.y=P;
-      workers.push(w);g.add(w);
-    }
-    g.board=board;g.ratScreen=ratScreen;g.boss=boss;g.workers=workers;
-    g.add(board,ratScreen,boss);
+    g.board=board;g.ratScreen=ratScreen;
+    g.add(board,ratScreen);
     return g;
   }
 
-  // #12 室内便利店/超市 · 特价鸡蛋限购抢购潮
+  // #12 室内便利店/超市 · 特价鸡蛋限购抢购潮（人物由 EventNPCs 真实托管）
   function makeEggRushMesh(){
     const g=new THREE.Group();
     g.name='室内奇遇 · 特价鸡蛋抢购潮';
     const stand=makeModel('超市特价促销台',(box)=>{
       box(0xd93838,0,.42,0,1.9,.84,1.1);
-      box(0xffdf4f,0,1.55,0,1.65,.42,.08); // 限购黄牌
+      box(0xffdf4f,0,1.55,0,1.65,.42,.08);
       box(0x4f5a66,-.72,1.1,0,.07,.9,.07);
       box(0x4f5a66,.72,1.1,0,.07,.9,.07);
     });
@@ -589,28 +526,17 @@ const WorldEncounters=(()=>{
       cyl(0xfff1c2,0,.025,0,2.1,.04);
       cyl(0xffb824,-.45,.04,.35,.42,.04);
       cyl(0xffb824,.55,.04,-.25,.38,.04);
-      cyl(0xffb824,.1,.04,.65,.34,.04);
     });
     yolkPool.visible=false;
-    const shoppers=[];
-    for(let i=0;i<3;i++){
-      const s=makeModel('抢鸡蛋大妈_'+i,(box,cyl,sph)=>{
-        cyl(0x443a4d,0,.36,0,.16,.58);cyl([0xe05c7a,0xd98a3b,0x4ea882][i],0,.9,0,.23,.58);sph(0xf2cba4,0,1.34,0,.15,.15,.15);
-      });
-      const a=i/3*TAU2+.4;
-      s.position.set(Math.cos(a)*1.45,0,Math.sin(a)*1.15);
-      s.rotation.y=-a-P/2;
-      shoppers.push(s);g.add(s);
-    }
-    g.stand=stand;g.eggStack=eggStack;g.yolkPool=yolkPool;g.shoppers=shoppers;
+    g.stand=stand;g.eggStack=eggStack;g.yolkPool=yolkPool;
     g.add(stand,eggStack,yolkPool);
     return g;
   }
 
-  // #13 高空擦玻璃吊篮肥皂水天降
+  // #13 高空外墙“零拒赔”横幅施工吊篮
   function makeWindowRigMesh(){
     const g=new THREE.Group();
-    g.name='全城奇遇 · 高空擦窗吊篮';
+    g.name='全城奇遇 · 外墙横幅施工吊篮';
     const anchor=makeModel('安全绳地桩与警示锥',(box,cyl)=>{
       cyl(0xf5ae29,0,.22,0,.26,.44);
       cyl(0xff6b2b,-.85,.28,.4,.2,.56);
@@ -620,21 +546,15 @@ const WorldEncounters=(()=>{
     });
     const gondola=new THREE.Group();
     gondola.position.set(0,3.8,0);
-    gondola.add(makeModel('黄色擦窗吊篮',(box,cyl,sph)=>{
+    gondola.add(makeModel('黄色施工吊篮与横幅',(box,cyl)=>{
       box(0xf5c429,0,0,0,2.2,.16,.92);
       box(0xf5c429,0,.48,.44,2.2,.85,.07);
       box(0xf5c429,0,.48,-.44,2.2,.85,.07);
-      cyl(0x2e82c8,-.25,.85,0,.22,.62); // 擦窗工人
-      sph(0xf2cba4,-.25,1.32,0,.15,.16,.15);
-      cyl(0xffe159,-.25,1.46,0,.18,.1); // 安全帽
-      cyl(0x3bc8ff,.65,.32,0,.28,.46); // 满桶肥皂水
+      box(0xd93838,0,.48,.52,2.1,.62,.04);
+      box(0xffe159,0,.48,.55,1.5,.22,.02);
     }));
-    const foam=makeModel('倾盆肥皂泡泡池',(box,cyl,sph)=>{
-      cyl(0xe6f8ff,0,.04,0,2.2,.06);
-      for(let i=0;i<7;i++){
-        const a=i/7*TAU2,r=.65+(i%2)*.55;
-        sph(0xffffff,Math.cos(a)*r,.22,Math.sin(a)*r,.34,.28,.34);
-      }
+    const foam=makeModel('折成零赔横幅碎片',(box)=>{
+      box(0xd93838,0,.06,.35,1.4,.05,.65);
     });
     foam.visible=false;
     g.anchor=anchor;g.gondola=gondola;g.foam=foam;
@@ -642,63 +562,47 @@ const WorldEncounters=(()=>{
     return g;
   }
 
-  // #14 极丑老鼠通缉令张贴现场
+  // #14 极丑老鼠通缉令张贴现场（大叔由 EventNPCs 真实托管）
   function makeWantedPosterMesh(){
     const g=new THREE.Group();
     g.name='全城奇遇 · 极丑老鼠通缉令';
     const pole=makeModel('电线杆与抽象通缉令',(box,cyl,sph)=>{
       cyl(0x5c6670,0,1.65,0,.15,3.3);
-      box(0xfff4d6,0,1.25,.18,.68,.92,.04); // 通缉令纸
-      box(0xd93838,0,1.58,.21,.54,.12,.02); // 悬赏红字
-      sph(0x3a3a3e,0,1.22,.22,.16,.18,.03); // 画得极丑的鼠头
+      box(0xfff4d6,0,1.25,.18,.68,.92,.04);
+      box(0xd93838,0,1.58,.21,.54,.12,.02);
+      sph(0x3a3a3e,0,1.22,.22,.16,.18,.03);
       sph(0x3a3a3e,-.16,1.38,.22,.09,.09,.03);
       sph(0x3a3a3e,.16,1.38,.22,.09,.09,.03);
     });
-    const stamp=makeModel('当事鼠认证章',(box,cyl,sph)=>{
-      sph(0x7c4623,0,1.18,.24,.18,.14,.08);
-    });
+    const stamp=makeModel('当事鼠认证章',(box,cyl,sph)=>{sph(0x7c4623,0,1.18,.24,.18,.14,.08);});
     stamp.visible=false;
-    const uncle=makeModel('物业张贴大叔',(box,cyl,sph)=>{
-      cyl(0x2d4870,0,.38,0,.16,.62);cyl(0x3f88b8,0,.95,0,.23,.62);sph(0xf2cba4,0,1.42,0,.15,.16,.15);
-    });
-    uncle.position.set(.58,0,.62);
-    uncle.rotation.y=-.5;
     const bucketFloor=makeModel('浆糊桶',(box,cyl)=>{
-      cyl(0xd8dde3,.95,.24,.82,.22,.42);
-      cyl(0xfff8e6,.95,.46,.82,.19,.04);
+      cyl(0xd8dde3,.85,.24,.65,.22,.42);
+      cyl(0xfff8e6,.85,.46,.65,.19,.04);
     });
-    const bucketOnHead=makeModel('扣头浆糊桶',(box,cyl)=>{
-      cyl(0xd8dde3,.58,1.52,.62,.24,.44);
-    });
-    bucketOnHead.visible=false;
-    g.pole=pole;g.stamp=stamp;g.uncle=uncle;g.bucketFloor=bucketFloor;g.bucketOnHead=bucketOnHead;
-    g.add(pole,stamp,uncle,bucketFloor,bucketOnHead);
+    g.pole=pole;g.stamp=stamp;g.bucketFloor=bucketFloor;
+    g.add(pole,stamp,bucketFloor);
     return g;
   }
 
-  // #15 ¥2,800 冠军贵宾犬走秀
+  // #15 ¥2,800 冠军贵宾犬走秀（狗主由 EventNPCs 真实托管）
   function makeChampionPoodleMesh(){
     const g=new THREE.Group();
     g.name='全城奇遇 · 冠军贵宾犬走秀';
-    const owner=makeModel('贵宾犬时尚主人',(box,cyl,sph)=>{
-      cyl(0x26262b,0,.38,0,.14,.62);cyl(0xd9487b,0,.95,0,.21,.62);sph(0xf2cba4,0,1.42,0,.15,.16,.15);
-      box(0x1b1f26,0,1.44,.15,.22,.07,.04); // 墨镜
-    });
-    owner.position.set(-.88,0,0);
     const poodle=new THREE.Group();
     poodle.position.set(.62,0,.22);
     poodle.add(makeModel('棉花糖冠军贵宾犬',(box,cyl,sph)=>{
-      sph(0xffffff,0,.58,.12,.28,.26,.3); // 胸口大白毛球
+      sph(0xffffff,0,.58,.12,.28,.26,.3);
       sph(0xffffff,0,.52,-.24,.18,.16,.24);
-      sph(0xffffff,0,.86,.32,.22,.22,.22); // 圆头蓬松造型
-      sph(0xfafafa,-.2,.76,.32,.11,.18,.11); // 耳毛球
+      sph(0xffffff,0,.86,.32,.22,.22,.22);
+      sph(0xfafafa,-.2,.76,.32,.11,.18,.11);
       sph(0xfafafa,.2,.76,.32,.11,.18,.11);
-      sph(0xffffff,0,.78,-.48,.14,.14,.14); // 尾巴绒球
+      sph(0xffffff,0,.78,-.48,.14,.14,.14);
       for(const [lx,lz] of [[-.14,.18],[.14,.18],[-.14,-.28],[.14,-.28]]){
         cyl(0xf6f6f6,lx,.24,lz,.045,.42);
-        sph(0xffffff,lx,.14,lz,.09,.09,.09); // 四脚绒球
+        sph(0xffffff,lx,.14,lz,.09,.09,.09);
       }
-      box(0xffd24c,0,.74,.22,.3,.08,.3); // 冠军金丝带
+      box(0xffd24c,0,.74,.22,.3,.08,.3);
     }));
     const mudSpots=makeModel('泥塑破相斑点',(box,cyl,sph)=>{
       sph(0x6d3b1e,0,.64,.38,.16,.14,.16);
@@ -708,8 +612,8 @@ const WorldEncounters=(()=>{
     });
     mudSpots.visible=false;
     poodle.add(mudSpots);
-    g.owner=owner;g.poodle=poodle;g.mudSpots=mudSpots;
-    g.add(owner,poodle);
+    g.poodle=poodle;g.mudSpots=mudSpots;
+    g.add(poodle);
     return g;
   }
 
@@ -733,61 +637,104 @@ const WorldEncounters=(()=>{
       id:'roving_wedding_convoy',kind:'roving',name:'按分钟计费的租借婚车队',
       label:'挡路让租车超时计费',
       announce:'按分钟计费的豪车婚车队正焦急巡游，新郎频频看表担心超出一分钟扣押金。',
-      build:makeWeddingConvoyMesh,speed:3.8
+      build:makeWeddingConvoyMesh,speed:3.8,
+      npcs:[{dx:0,dz:-.45,look:'groom',ai:'seated_victim',seated:true,followOffset:{dx:0,dz:-.45},kindName:'婚车新郎',
+        idleLines:['快开！超时一分钟扣五百押金！'],disruptLines:['别管手捧花了！押金还能退吗？！']}]
     },
     roving_sofa_movers:{
       id:'roving_sofa_movers',kind:'street',name:'路中摆烂的搬家师傅',
       label:'碰倒脚手引发就地躺平',
       announce:'两位搬家师傅扛着三米沙发卡在路口，正认真讨论“要不今天干脆不搬了”。',
-      build:makeSofaMoversMesh
+      build:makeSofaMoversMesh,
+      npcs:[
+        {dx:-1.65,dz:0,look:'mover',ai:'mover_slacker',tag:'sitter',kindName:'搬家师傅',
+          idleLines:['好沉啊，要不歇会儿？'],disruptLines:['今天不搬了，请按工伤走流程！']},
+        {dx:1.65,dz:0,look:'mover',ai:'mover_slacker',kindName:'搬家师傅',
+          idleLines:['再走两步腿断了…'],disruptLines:['行，我也下班刷手机去了！']}
+      ]
     },
     wx_rain_puddle:{
       id:'wx_rain_puddle',kind:'weather',weather:['rain','storm'],name:'“绝对防滑大理石”雨天验收现场',
       label:'帮验收员测试防滑系数',
       announce:'市政刚给“绝对防滑进口大理石”挂上验收牌，结果天公作美下起了雨。',
-      build:makeRainPuddleMesh
+      build:makeRainPuddleMesh,
+      npcs:[
+        {dx:-1.7,dz:1.3,look:'boss',ai:'boss_lecture',hasUmb:true,kindName:'防滑验收主管',
+          idleLines:['绝对防滑！进口大理石！'],disruptLines:['属正常磨合期！别拍我劈叉！']},
+        {dx:1.7,dz:1.3,look:'worker',ai:'photographer',hasUmb:true,kindName:'验收摄影员',
+          idleLines:['领导再笑一下！'],disruptLines:['防滑砖比冰面还滑啊！！']}
+      ]
     },
     wx_storm_selfie:{
       id:'wx_storm_selfie',kind:'weather',weather:['storm'],name:'雷暴天“求一键三连”主播',
       label:'打断雷暴天博流量直播',
       announce:'雷暴天仍有主播举着两米金属自拍杆喊“只要点关注，天雷劈不到家人们”。',
-      build:makeStormSelfieMesh
+      build:makeStormSelfieMesh,
+      npcs:[{dx:0,dz:.2,look:'influencer',ai:'photographer',kindName:'雷暴流量主播',
+        idleLines:['家人们点关注！雷劈不到我！'],disruptLines:['手机剩 1% 电量先点个三连再跑！']}]
     },
     indoor_food_photo:{
       id:'indoor_food_photo',kind:'indoor',room:'dining',name:'拍菜一小时不准动筷席',
       label:'替饥饿同伴先尝一口蛋糕',
       announce:'邻桌架着补光灯狂拍奶油蛋糕已满五十分钟，同伴面如死灰却不敢动叉。',
-      build:makeFoodPhotoMesh
+      build:makeFoodPhotoMesh,
+      npcs:[
+        {dx:.95,dz:-.45,look:'influencer',ai:'photographer',kindName:'拍菜网红',
+          idleLines:['别动叉！光线还差两度！'],disruptLines:['我还没发朋友圈呢！！']},
+        {dx:-.95,dz:-.45,look:'worker',ai:'seated_victim',seated:true,idleActivity:'doze',kindName:'饥饿同伴',
+          idleLines:['拍了五十分钟我快低血糖了…'],disruptLines:['谢谢老鼠！终于能散伙去吃面了！']}
+      ]
     },
     indoor_boss_ppt:{
       id:'indoor_boss_ppt',kind:'indoor',room:'office',name:'老板画大饼季度动员会',
       label:'窜上会议桌宣布提前散会',
       announce:'会议室里老板正论证“少发奖金是为了保护大家初心”，全员眼神放空。',
-      build:makeBossPPTMesh
+      build:makeBossPPTMesh,
+      npcs:[
+        {dx:.95,dz:-.85,look:'boss',ai:'boss_lecture',kindName:'画大饼老板',
+          idleLines:['少发奖金是为了保护初心！','明年上市每人发期权！'],disruptLines:['都坐下！谁准你们提前下班的！']},
+        {dx:-.8,dz:1.05,look:'worker',ai:'slacker_worker',seated:true,idleActivity:'doze',kindName:'摸鱼员工',
+          idleLines:['又画大饼…'],disruptLines:['谢谢鼠总！提前下班啦！']},
+        {dx:0,dz:1.05,look:'worker',ai:'slacker_worker',seated:true,idleActivity:'phoneCheck',shirt:'#6d9878',kindName:'摸鱼员工',
+          disruptLines:['散会啦！猫别挡门！']},
+        {dx:.8,dz:1.05,look:'worker',ai:'slacker_worker',seated:true,idleActivity:'doze',shirt:'#8c7098',kindName:'摸鱼员工',
+          disruptLines:['感谢鼠总放假！']}
+      ]
     },
     indoor_egg_rush:{
       id:'indoor_egg_rush',kind:'indoor',room:'retail',name:'限购特价鸡蛋抢购潮',
       label:'推倒促销台终结特价争夺',
       announce:'每人限购半斤的特价鸡蛋台前气氛剑拔弩张，像在抢最后一张诺亚方舟船票。',
-      build:makeEggRushMesh
+      build:makeEggRushMesh,
+      npcs:[
+        {dx:1.4,dz:.4,look:'shopper',ai:'queue_mob',kindName:'抢鸡蛋市民',idleLines:['别插队！每人限半斤！'],disruptLines:['我的特价鸡蛋滚远啦！']},
+        {dx:-1.4,dz:.5,look:'shopper',ai:'queue_mob',shirt:'#d98a3b',kindName:'抢鸡蛋市民',disruptLines:['蛋液太滑啦！']},
+        {dx:0,dz:-1.3,look:'elder',ai:'queue_mob',kindName:'抢鸡蛋大爷',disruptLines:['我早上五点就来排了！']}
+      ]
     },
     street_window_rig:{
       id:'street_window_rig',kind:'street',name:'外墙“零拒赔”横幅施工吊篮',
       label:'扯松边绳把“零拒赔”折成“零赔”',
       announce:'外墙吊篮正给潮湾保险挂“零拒赔”巨幅横幅，右边绳扣看着不太结实。',
-      build:makeWindowRigMesh
+      build:makeWindowRigMesh,
+      npcs:[{dx:1.3,dz:.8,look:'worker',ai:'chaser_guard',kindName:'外墙督工',
+        idleLines:['左边拉高点！把拒字露出来！'],disruptLines:['快把“拒”字拉平别让路人拍！']}]
     },
     street_wanted_poster:{
       id:'street_wanted_poster',kind:'street',name:'画风抽象的老鼠通缉令',
       label:'当面在自己抽象画像上签个到',
       announce:'物业大叔正往电线杆贴你的通缉令，画像抽象得连猫都认不出是哺乳动物。',
-      build:makeWantedPosterMesh
+      build:makeWantedPosterMesh,
+      npcs:[{dx:.75,dz:.65,look:'guard',ai:'chaser_guard',kindName:'物业大叔',
+        idleLines:['照着这画像肯定一抓一个准！'],disruptLines:['通缉令正主就在脚边！画得根本不像啊！']}]
     },
     street_champion_poodle:{
       id:'street_champion_poodle',kind:'street',name:'¥2,800 精致美容冠军犬',
       label:'免费赠送自然风泥点造型',
       announce:'刚花 ¥2,800 吹成几何圆球的冠军贵宾犬正在走秀，狗主称“它很有尊严”。',
-      build:makeChampionPoodleMesh
+      build:makeChampionPoodleMesh,
+      npcs:[{dx:-.95,dz:0,look:'influencer',ai:'chaser_guard',kindName:'冠军犬主人',
+        idleLines:['刚花两千八吹的造型！'],disruptLines:['我的两千八美容费和它的尊严啊！！']}]
     }
   };
   let extraBundle=null, moreBundle=null;
@@ -876,11 +823,15 @@ const WorldEncounters=(()=>{
   function removeOutdoorAt(idx){
     const ev=outdoorEvts[idx];
     if(!ev)return;
+    ev._removed=true;
+    if(typeof EventNPCs!=='undefined')EventNPCs.clear(ev);
     if(root&&ev.mesh)root.remove(ev.mesh);
     outdoorEvts.splice(idx,1);
   }
   function despawnIndoor(){
     if(!indoorEvt)return;
+    indoorEvt._removed=true;
+    if(typeof EventNPCs!=='undefined')EventNPCs.clear(indoorEvt);
     if(root&&indoorEvt.mesh)root.remove(indoorEvt.mesh);
     indoorEvt=null;
   }
@@ -925,6 +876,18 @@ const WorldEncounters=(()=>{
       indoorEvt=ev;
       if(G.inBuilding)lastIndoorKey=G.inBuilding.id+'/'+(G.inBuilding.level||0);
     }else outdoorEvts.push(ev);
+    // 自动将事件人物作为真实 G.npcs（带专属 AI）接入游戏 NPC 系统
+    if(spec.npcs&&typeof EventNPCs!=='undefined'){
+      const sy=Math.sin(ev.yaw),cy=Math.cos(ev.yaw);
+      const specs=(typeof spec.npcs==='function'?spec.npcs(ev):spec.npcs).map(sp=>({
+        ...sp,
+        indoor:isIndoor,
+        x:ev.x+(cy*(sp.dx||0)+sy*(sp.dz||0))*T,
+        y:ev.y+(-sy*(sp.dx||0)+cy*(sp.dz||0))*T,
+        ang:sp.ang!=null?sp.ang:(Math.atan2(-(sp.dz||0),-(sp.dx||0)))
+      }));
+      ev.npcs=EventNPCs.spawnGroup(ev,specs);
+    }else ev.npcs=[];
     return ev;
   }
 
@@ -975,6 +938,7 @@ const WorldEncounters=(()=>{
     ev.disrupted=true;
     ev.disruptAt=now();
     ev.expire=Math.min(ev.expire,now()+16);
+    if(typeof EventNPCs!=='undefined')EventNPCs.disrupt(ev,via);
     const spot={x:ev.x,y:ev.y,floor:G.floor};
     const people=nearbyPeople(ev.x,ev.y,6.5*T);
     const cats=nearbyCats(ev.x,ev.y,6.5*T);
