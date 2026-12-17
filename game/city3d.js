@@ -1237,7 +1237,7 @@ const CITYGAME = (function(){
     let plan = null;
     try { plan = CITYDAMAGE.roomPlan(CI3.plan(b, to)); } catch (e){ return false; }
     if (!plan) return false;
-    const grid = (walk && preview?.grid) || buildInteriorGrid(b, plan);
+    const grid = buildInteriorGrid(b, plan);
     showInterior(b, to, plan, grid, { riding: false });
     if (!to) updateDoor(0);
     const tx = Math.floor(wx), tz = Math.floor(wz);

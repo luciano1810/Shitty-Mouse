@@ -56,7 +56,7 @@ const DistrictPlay=(()=>{
     if(tx>=0&&tz>=0&&tx<99&&tz<94)return 'oldtown';
     return typeof CITY3D!=='undefined'&&CITY3D.districtAt?CITY3D.districtAt(tx,tz)?.id||null:null;
   };
-  const isRoad=(tx,tz)=>typeof CITY3D!=='undefined'&&CITY3D.isRoadPoint?CITY3D.isRoadPoint(tx,tz):false;
+  const isRoad=(tx,tz)=>typeof isRoadCell==='function'?isRoadCell(Math.floor(tx),Math.floor(tz)):false;
 
   let run=null, root=null, metroRoot=null, activeEvt=null, nextEvtT=0, lastDistrict=null;
   let metroEvt=null, nextMetroT=0, metroModeKey='', ebikes=[], nextEbikeT=0, nextOrganicCrashT=0, ebikeSeq=0;
@@ -1501,8 +1501,8 @@ const DistrictPlay=(()=>{
 
       // ---- ⑪ 望潮街常驻机关 ----
       // 33. 青岬灯塔 · 摩斯电码假 SOS 发报机
-      const lh=(CITY3D.lighthouses||[]).find(x=>x.id==='cape-light')||{x:970,y:915};
-      const lhPt=px(lh.x,lh.y-4.2);
+      const lh=(CITY3D.beacons||[]).find(x=>x.id==='cape-light')||{x:970,z:915};
+      const lhPt=px(lh.x,(lh.z??lh.y)-4.2);
       addProp({kind:'morseKey',district:'cape-strand',x:lhPt.x,y:lhPt.y,label:'乱踩灯塔摩斯发报机发假 SOS',cool:0,flashUntil:0,mesh:makeMorseKeyMesh()});
 
       // 34. 潮声唱片 · 3 米黑胶唱盘 780 转离心甩猫机
@@ -1530,8 +1530,8 @@ const DistrictPlay=(()=>{
         addProp({kind:'lifeboatSled',district:'sail-north',x:pt.x,y:pt.y,label:'咬断卡扣放飞教学救生艇',cool:0,mesh:makeLifeboatSledMesh()});
       }
       // 37. 北角灯塔 · 气象探空气球横幅发射台
-      const nlh=(CITY3D.lighthouses||[]).find(x=>x.id==='sail-light')||{x:1397,y:55};
-      const nlhPt=px(nlh.x,nlh.y+3.8);
+      const nlh=(CITY3D.beacons||[]).find(x=>x.id==='sail-light')||{x:1397,z:55};
+      const nlhPt=px(nlh.x,(nlh.z??nlh.y)+3.8);
       addProp({kind:'weatherBalloon',district:'sail-north',x:nlhPt.x,y:nlhPt.y,label:'咬断锚绳放飞气象探空气球',cool:0,flyUntil:0,mesh:makeWeatherBalloonMesh()});
       // 38. 风帆湾 · 空军钓鱼佬的唯一小鱼桶
       const fishPt=px(1287,148);
@@ -4930,12 +4930,12 @@ const DistrictPlay=(()=>{
       return [755,828,'青岬岛湿地'];
     }
     if(id==='strand'){
-      const lh=(CITY3D.lighthouses||[]).find(x=>x.id==='cape-light')||{x:970,y:915};
-      return [lh.x,lh.y-4,'青岬灯塔摩斯发报机'];
+      const lh=(CITY3D.beacons||[]).find(x=>x.id==='cape-light')||{x:970,z:915};
+      return [lh.x,(lh.z??lh.y)-4,'青岬灯塔摩斯发报机'];
     }
     if(id==='sailNorth'){
-      const nlh=(CITY3D.lighthouses||[]).find(x=>x.id==='sail-light')||{x:1397,y:55};
-      return [nlh.x,nlh.y+4,'北角灯塔气象探空气球'];
+      const nlh=(CITY3D.beacons||[]).find(x=>x.id==='sail-light')||{x:1397,z:55};
+      return [nlh.x,(nlh.z??nlh.y)+4,'北角灯塔气象探空气球'];
     }
     if(id==='sailCity'){
       const c=CITY3D.allBuildings.find(b=>b.district==='sail-city'&&b.name==='国际帆船会馆'&&b.entrance);

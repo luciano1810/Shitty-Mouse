@@ -21,7 +21,7 @@ const WorldEncounters=(()=>{
     if(typeof CONTACT3!=='undefined'&&CONTACT3.ready)return !CONTACT3.blocked(x,y,r,G.floor,.55);
     return typeof isBlockedAt==='function'?!isBlockedAt(x,y,r):true;
   };
-  const isRoad=(tx,tz)=>typeof CITY3D!=='undefined'&&CITY3D.isRoadPoint?CITY3D.isRoadPoint(tx,tz):false;
+  const isRoad=(tx,tz)=>typeof isRoadCell==='function'?isRoadCell(Math.floor(tx),Math.floor(tz)):false;
 
   let run=null, root=null, outdoorEvts=[], indoorEvt=null;
   let nextOutT=0, lastIndoorKey='', recentOut=[], fxList=[], currentTheme=null;

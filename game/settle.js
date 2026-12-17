@@ -55,7 +55,16 @@ function gameOver(byTime, cause){
     report.requests=Satire.attachment();
     REPORT3.apply(report);
   } else {
-    showScoreSummary();
+    const sc = Math.round(G.score || 0);
+    const rank = rankOf(sc), next = nextRankOf(sc);
+    el('final').textContent = sc.toLocaleString('zh-CN');
+    el('rank').textContent = rank[1];
+    el('rankSlogan').textContent = rank[2];
+    el('next').textContent = next
+      ? '再差 ' + (next[0] - sc).toLocaleString('zh-CN') + ' 分可获「' + next[1] + '」'
+      : '已获得最高称号';
+    const ratio = next ? (sc - rank[0]) / (next[0] - rank[0]) : 1;
+    el('rankFill').style.width = (ratio * 100).toFixed(1) + '%';
   }
 
   // 存档
