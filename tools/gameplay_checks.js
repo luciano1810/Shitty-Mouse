@@ -672,7 +672,7 @@
     if(close){
       const carrier={x:rat.x,y:rat.y,floor:0};
       Evidence.begin('drop','第 1 坨 · 香蕉',carrier);
-      PURSUIT.record('catSlips',null,{source:carrier});
+      PURSUIT.record('carCrashes','taxi',{source:carrier});
     }
     check(correctLedger(),'broadcast setup balances');
   }

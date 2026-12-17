@@ -27,7 +27,7 @@ def build(args):
         project.mkdir(parents=True)
         for directory in ("runtime", "game", "ui", "shaders", "bin"):
             shutil.copytree(ROOT / directory, project / directory)
-        for source in ("main.tscn", "project.godot"):
+        for source in ("main.tscn", "world_overlay.tscn", "project.godot"):
             shutil.copy2(ROOT / source, project)
         shutil.copy2(ROOT / "tools/check_rtx.gd", project)
         subprocess.run([args.godot, "--headless", "--path", str(project), "--import"], check=True)

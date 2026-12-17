@@ -198,42 +198,53 @@ function asphaltTexture(){
   const S = 256;
   const c = makeCanvas(S, S), g = c.getContext('2d');
   g.fillStyle = '#6e7176'; g.fillRect(0, 0, S, S);
-  // 骨料
+  // 粗细骨料 + 轻微纵向轮胎磨损带，近看有真实沥青质感
   const img = g.getImageData(0, 0, S, S);
   const d = img.data;
   for (let i = 0; i < d.length; i += 4){
-    const n = (hash(i * 0.017) - 0.5) * 34 + (hash(i * 0.071) - 0.5) * 18;
-    d[i] = clamp(d[i] + n, 32, 158);
-    d[i + 1] = clamp(d[i + 1] + n, 32, 158);
-    d[i + 2] = clamp(d[i + 2] + n * 1.04, 32, 162);
+    const x = (i / 4) % S;
+    const wheel = -Math.exp(-Math.pow((x - S * 0.28) / 26, 2)) * 8
+                  - Math.exp(-Math.pow((x - S * 0.72) / 26, 2)) * 8;
+    const coarse = (hash(i * 0.017) - 0.5) * 40 + (hash(i * 0.071) - 0.5) * 22;
+    const fleck = hash(i * 0.137) > 0.965 ? 24 : (hash(i * 0.193) < 0.035 ? -20 : 0);
+    const n = coarse + fleck + wheel;
+    d[i] = clamp(d[i] + n, 28, 168);
+    d[i + 1] = clamp(d[i + 1] + n, 28, 168);
+    d[i + 2] = clamp(d[i + 2] + n * 1.04, 28, 172);
   }
   g.putImageData(img, 0, 0);
-  // 裂纹和色斑在贴图边界回绕。沿街重复采样时不露出方形接缝。
-  g.strokeStyle = 'rgba(18,20,23,.42)';
-  g.lineWidth = .95;
-  for (let i = 0; i < 11; i++){
+  // 沥青修补接缝与裂纹（边界回绕，避免拼接缝）
+  for (let i = 0; i < 14; i++){
     let x = hash(i * 3.1) * S, y = hash(i * 7.7) * S;
     const path = [[x,y]];
-    for (let k = 0; k < 5; k++){
-      x += (hash(i * 11 + k) - 0.5) * 34;
-      y += (hash(i * 17 + k) - 0.5) * 34;
+    for (let k = 0; k < 6; k++){
+      x += (hash(i * 11 + k) - 0.5) * 32;
+      y += (hash(i * 17 + k) - 0.5) * 32;
       path.push([x,y]);
     }
     for(let dz=-S;dz<=S;dz+=S)for(let dx=-S;dx<=S;dx+=S){
+      // 浅色磨损边 + 深色沥青灌缝
+      g.strokeStyle = 'rgba(155,158,162,.14)';
+      g.lineWidth = 2.1;
+      g.beginPath(); g.moveTo(path[0][0]+dx,path[0][1]+dz);
+      for(let k=1;k<path.length;k++)g.lineTo(path[k][0]+dx,path[k][1]+dz);
+      g.stroke();
+      g.strokeStyle = 'rgba(14,16,20,.56)';
+      g.lineWidth = 1.05;
       g.beginPath(); g.moveTo(path[0][0]+dx,path[0][1]+dz);
       for(let k=1;k<path.length;k++)g.lineTo(path[k][0]+dx,path[k][1]+dz);
       g.stroke();
     }
   }
-  // 湿斑
-  for (let i = 0; i < 7; i++){
+  // 湿斑与油渍
+  for (let i = 0; i < 9; i++){
     const x = hash(i * 5.3) * S, y = hash(i * 9.1) * S;
-    const r = 18 + hash(i * 13.7) * 44;
+    const r = 16 + hash(i * 13.7) * 44;
     for(let v=y-S;v<S+r;v+=S)for(let u=x-S;u<S+r;u+=S){
       if(u < -r || v < -r)continue;
       const grd = g.createRadialGradient(u, v, 1, u, v, r);
-      grd.addColorStop(0, 'rgba(20,24,30,.20)');
-      grd.addColorStop(1, 'rgba(20,24,30,0)');
+      grd.addColorStop(0, 'rgba(18,22,28,.24)');
+      grd.addColorStop(1, 'rgba(18,22,28,0)');
       g.fillStyle = grd; g.beginPath(); g.arc(u, v, r, 0, 6.2832); g.fill();
     }
   }
@@ -247,25 +258,39 @@ function asphaltTexture(){
 function concreteTexture(){
   const S = 256;
   const c = makeCanvas(S, S), g = c.getContext('2d');
-  g.fillStyle = '#a2a3a0'; g.fillRect(0, 0, S, S);
+  g.fillStyle = '#a4a5a0'; g.fillRect(0, 0, S, S);
   const img = g.getImageData(0, 0, S, S), d = img.data;
-  // 四乘四块铺板。把缝隙、凹口阴影与浅色磨边烘进已有的 mipmap。
+  // 四乘四对称方砖：十字路口与建筑门前通道 90° 交汇时砖向、尺度完全一致，不产生错位断缝
   const slab=S/4;
-  const cast=Array.from({length:16},(_,i)=>(hash(i+109)-.5)*10);
+  const cast=Array.from({length:16},(_,i)=>(hash(i+109)-.5)*14);
+  const warm=Array.from({length:16},(_,i)=>(hash(i+211)-.5)*4.5);
   for (let i = 0; i < d.length; i += 4){
     const x=(i/4)%S,y=Math.floor(i/(4*S)),u=x%slab,v=y%slab;
+    const id=Math.floor(x/slab)+4*Math.floor(y/slab);
     const edge=Math.min(u,v,slab-u-1,slab-v-1);
-    const bevel=edge===0?-53:edge===1?-12:edge===2?10:0;
+    const bevel=edge===0?-44:edge===1?-12:edge===2?10:edge===3?4:0;
     const n = (hash(i * 0.013) - 0.5) * 18 + (hash(i * 0.061) - 0.5) * 10
-      +cast[Math.floor(x/slab)+4*Math.floor(y/slab)]+bevel;
-    d[i] = clamp(d[i] + n, 90, 200);
-    d[i + 1] = clamp(d[i + 1] + n, 90, 200);
-    d[i + 2] = clamp(d[i + 2] + n * 0.97, 88, 198);
+      +cast[id]+bevel;
+    d[i] = clamp(d[i] + n + warm[id], 84, 210);
+    d[i + 1] = clamp(d[i + 1] + n + warm[id] * 0.4, 84, 208);
+    d[i + 2] = clamp(d[i + 2] + n * 0.97 - warm[id] * 0.5, 82, 204);
   }
   g.putImageData(img, 0, 0);
-  // 污点
+  // 少量细裂纹与风化水渍
+  g.strokeStyle = 'rgba(42,46,50,.26)';
+  g.lineWidth = 0.8;
+  for (let i = 0; i < 3; i++){
+    let x = hash(i * 19.3) * S, y = hash(i * 23.7) * S;
+    g.beginPath(); g.moveTo(x, y);
+    for (let k = 0; k < 3; k++){
+      x += (hash(i * 31 + k) - 0.5) * 22;
+      y += (hash(i * 41 + k) - 0.5) * 22;
+      g.lineTo(x, y);
+    }
+    g.stroke();
+  }
   for (let i = 0; i < 26; i++){
-    g.fillStyle = 'rgba(55,58,60,' + (0.025 + hash(i * 2.3) * 0.05).toFixed(3) + ')';
+    g.fillStyle = 'rgba(52,56,58,' + (0.025 + hash(i * 2.3) * 0.05).toFixed(3) + ')';
     const r = 3 + hash(i * 4.9) * 12;
     g.beginPath(); g.arc(hash(i * 8.1) * S, hash(i * 6.7) * S, r, 0, 6.2832); g.fill();
   }
@@ -279,21 +304,42 @@ function concreteTexture(){
 function groundTexture(){
   const S = 256;
   const c = makeCanvas(S, S), g = c.getContext('2d');
-  g.fillStyle = '#63666b'; g.fillRect(0, 0, S, S);
+  g.fillStyle = '#686b6f'; g.fillRect(0, 0, S, S);
   const img = g.getImageData(0, 0, S, S), d = img.data;
+  // 纯有机混凝土骨料与质感；规则伸缩缝完全由着色器世界坐标统一生成，杜绝双层重影网格
   for (let i = 0; i < d.length; i += 4){
-    const n = (hash(i * 0.011) - 0.5) * 26;
-    d[i] = clamp(d[i] + n, 30, 130);
-    d[i + 1] = clamp(d[i + 1] + n, 30, 130);
-    d[i + 2] = clamp(d[i + 2] + n * 1.03, 30, 135);
+    const n = (hash(i * 0.011) - 0.5) * 26 + (hash(i * 0.053) - 0.5) * 12;
+    d[i] = clamp(d[i] + n, 32, 142);
+    d[i + 1] = clamp(d[i + 1] + n, 32, 142);
+    d[i + 2] = clamp(d[i + 2] + n * 1.02, 34, 146);
   }
   g.putImageData(img, 0, 0);
-  for (let i = 0; i < 9; i++){
+  // 轻微风化水斑与细裂纹（边界回绕）
+  g.strokeStyle = 'rgba(26,30,34,.28)';
+  g.lineWidth = 0.85;
+  for (let i = 0; i < 5; i++){
+    let x = hash(i * 9.7) * S, y = hash(i * 15.1) * S;
+    const path = [[x, y]];
+    for (let k = 0; k < 4; k++){
+      x += (hash(i * 21 + k) - 0.5) * 24;
+      y += (hash(i * 29 + k) - 0.5) * 24;
+      path.push([x, y]);
+    }
+    for (let dz = -S; dz <= S; dz += S) for (let dx = -S; dx <= S; dx += S){
+      g.beginPath(); g.moveTo(path[0][0] + dx, path[0][1] + dz);
+      for (let k = 1; k < path.length; k++) g.lineTo(path[k][0] + dx, path[k][1] + dz);
+      g.stroke();
+    }
+  }
+  for (let i = 0; i < 12; i++){
     const x = hash(i * 3.7) * S, y = hash(i * 8.3) * S, r = 12 + hash(i * 5.1) * 40;
-    const grd = g.createRadialGradient(x, y, 1, x, y, r);
-    grd.addColorStop(0, 'rgba(30,36,40,.18)');
-    grd.addColorStop(1, 'rgba(30,36,40,0)');
-    g.fillStyle = grd; g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill();
+    for (let v = y - S; v < S + r; v += S) for (let u = x - S; u < S + r; u += S){
+      if (u < -r || v < -r) continue;
+      const grd = g.createRadialGradient(u, v, 1, u, v, r);
+      grd.addColorStop(0, 'rgba(28,34,38,.18)');
+      grd.addColorStop(1, 'rgba(28,34,38,0)');
+      g.fillStyle = grd; g.beginPath(); g.arc(u, v, r, 0, 6.2832); g.fill();
+    }
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -1390,10 +1436,12 @@ const CAR=0,WALK=1,ENTRY=2,RESERVED=3;
 // streetFaces 是施工阶段的裁剪轮廓。取高直接读裁剪后实际提交的三角形，
 // 每个空间格只保存网格引用和索引偏移，和渲染共用同一份 Float32 顶点。
 const streetTops=new Map(),deckTops=new Map(),cutouts=new Map(),topRanges=[],lowerSpans=[];
+const TOP_SIZE=2,TOP_STRIDE=8192;
+const topKey=(x,z)=>Math.floor(x/TOP_SIZE)+Math.floor(z/TOP_SIZE)*TOP_STRIDE;
 function indexTops(geo,surface,first,end,road,layer=null){
   const p=geo.attributes.position.array,n=geo.attributes.normal.array,idx=geo.index.array;
   const src={p,idx,deck:!!road},landing=road&&(road.landing||road.access);
-  const size=layer?1:8;
+  const size=layer?1:TOP_SIZE;
   let bins=layer?.bins||streetTops;
   if(road){
     bins=deckTops.get(road.id);
@@ -1417,7 +1465,7 @@ function indexTops(geo,surface,first,end,road,layer=null){
     const x0=Math.floor(Math.min(p[a],p[b],p[c])/size),x1=Math.floor(Math.max(p[a],p[b],p[c])/size);
     const z0=Math.floor(Math.min(p[a+2],p[b+2],p[c+2])/size),z1=Math.floor(Math.max(p[a+2],p[b+2],p[c+2])/size);
     for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++){
-      const key=x+z*2048;
+      const key=x+z*TOP_STRIDE;
       let list=bins.get(key);
       if(!list){list=[];bins.set(key,list);}
       list.push(src,i);
@@ -1430,7 +1478,7 @@ function indexTops(geo,surface,first,end,road,layer=null){
   }
 }
 function topAt(bins,x,z,local=false){
-  const list=bins?.get(local?Math.floor(x)+Math.floor(z)*2048:faceKey(x,z));
+  const list=bins?.get(local?Math.floor(x)+Math.floor(z)*TOP_STRIDE:topKey(x,z));
   if(!list)return null;
   let h=null;
   for(let j=0;j<list.length;j+=2){
@@ -1458,7 +1506,7 @@ function nearTop(bins,x,z,r,size){
   const l=x-r,t=z-r,u=x+r,v=z+r;
   for(let iz=Math.floor(t/size);iz<=Math.floor(v/size);iz++)
     for(let ix=Math.floor(l/size);ix<=Math.floor(u/size);ix++){
-      const list=bins.get(ix+iz*2048);
+      const list=bins.get(ix+iz*TOP_STRIDE);
       if(!list)continue;
       for(let j=0;j<list.length;j+=2){
         const {p,idx,deck}=list[j],i=list[j+1];
@@ -1778,7 +1826,7 @@ function buildSurfaces(){
   });
   eachMaskRect(walkMask, (x0, z0, x1, z1) => {
     const st = styleAt((x0 + x1) / 2, (z0 + z1) / 2);
-    addBoxRect('walk', x0, x1, z0, z1, 0, Y_WALK, hexRGB(st.walk), 3);
+    addBoxRect('walk', x0, x1, z0, z1, 0, Y_WALK, hexRGB(st.walk), 2.25);
   });
 }
 
@@ -1810,12 +1858,12 @@ function buildEntrancePaths(){
     const st=styleAt(x,z);
     const top=hexRGB(st.walk).map(v=>v*1.07),trim=hexRGB(st.curb);
     const inset=half-.074;
-    addPolyStrip('walk',start,end,-inset,inset,ENTRY_Y,top,2.42,ENTRY_Y,cuts);
+    addPolyStrip('walk',start,end,-inset,inset,ENTRY_Y,top,2.25,ENTRY_Y,cuts);
     for(const side of [-1,1]){
       const v=side*half,w=side*inset;
-      addPolyStrip('walk',start,end,Math.min(v,w),Math.max(v,w),ENTRY_Y,trim,2.42,ENTRY_Y,cuts);
+      addPolyStrip('paint',start,end,Math.min(v,w),Math.max(v,w),ENTRY_Y,trim,2.25,ENTRY_Y,cuts);
       const a=local(side>0?0:length,v),q=local(side>0?length:0,v);
-      addChunkQuad('walk',[a.x,Y_BASE,a.z],[q.x,Y_BASE,q.z],[q.x,ENTRY_Y,q.z],[a.x,ENTRY_Y,a.z],
+      addChunkQuad('paint',[a.x,Y_BASE,a.z],[q.x,Y_BASE,q.z],[q.x,ENTRY_Y,q.z],[a.x,ENTRY_Y,a.z],
         [-dz*side,0,dx*side],[0,0,length,0,length,.12,0,.12],trim,(a.x+q.x)*.5,(a.z+q.z)*.5,true,cuts);
     }
     indexFace(shape,ENTRY,owner,null,null,ENTRY_Y);
@@ -4023,7 +4071,7 @@ api.pavingReady=()=>!!(city?.landforms&&streetFaces.size);
 api.bridgeJoint=b=>streetFaces.size?bridgeJoint(b):0;
 api.deckYAt=(h,x,z)=>topAt(deckTops.get(typeof h==='string'?h:h?.id),x,z);
 api.walkLayer=walkLayer;
-api.walkCeiling=(x,z,r,deck)=>nearTop(deck?deckTops.get(deck.h?.id):streetTops,x,z,r,8);
+api.walkCeiling=(x,z,r,deck)=>nearTop(deck?deckTops.get(deck.h?.id):streetTops,x,z,r,TOP_SIZE);
 api._debug={visitTops(visit){
   for(const r of topRanges)visit(r.geo,r.surface,r.first,r.end,r.id);
 }};

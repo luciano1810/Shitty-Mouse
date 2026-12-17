@@ -22,6 +22,10 @@ const c=require('../game/cityplan3d.js');
 global.window=global;
 global.THREE=require('../game/three.min.js');
 require('../game/cityinteriors3d.js');
+require('../game/cityinteract3d.js');
+const actions=new Set(CITYACT.catalog().find(d=>d.type==='activity').variants.map(v=>v.key));
+const themes={},equipped=new Set();
+let activityCount=0,activityFloors=0;
 const city={columns:c.COLS,rows:c.ROWS,roads:c.roads.length,highways:c.highways.length,
   routes:c.highwayRoutes.length,rail:c.railways.length,stations:c.stations.length,interchanges:c.interchanges.length,
   transfers:c.stations.filter(h=>h.lines.length>1).length,
@@ -142,10 +146,16 @@ function inspectMarina(b,lv,p,a){
   exchange.floors.push({level:lv,program:p.program,area:+area.toFixed(2),...services,
     terrace:lv===3?+(marina.area(0)-area).toFixed(2):0,reachable:a.count,fixtures:p.objs.length});
 }
-const used=new Set(),paths=new Map();
+const used=new Set(),paths=new Map(),addresses=new Set();
 for(const b of c.allBuildings){
   const {id}=b, key=(x,y)=>x+4096*y;
   const e=b.entrance;
+  if(b.kind==='house'||b.kind==='apartment'){
+    check(/^.+\d+号$/.test(b.address)&&!/[·#]|街屋|住户/.test(b.address),'address only',id,b.address);
+    check(!addresses.has(b.address),'duplicate address',id,b.address);
+    addresses.add(b.address);
+    if(b.name==='海角里 15 号')check(b.address==='海角里15号','cape address',id);
+  }
   check(b.floors.length===b.floorCount&&b.floorCount>0,'missing floors',id);
   check(b.district===b.originalDistrict,'district',id,b.originalDistrict,b.district);
   check(b.w>=5&&b.d>=5&&b.w*b.d>=30,'size',id);
@@ -184,6 +194,53 @@ for(const b of c.allBuildings){
     let p;
     try{p=CI3.plan(b,lv);}catch(err){check(false,'plan',name,err.stack);continue;}
     city.floors++;
+    if(!b.airport&&!b.marina){
+      const additions=p.activities||[];
+      const grid=p.grid.map(row=>[...row]);
+      const items=[...(p.shopDevices||[]),...additions];
+      for(const d of items)for(let x=d.x;x<d.x+d.w;x++){
+        check(!['#','V','X','~'].includes(grid[d.y][x]),'device overlap',name,d);
+        grid[d.y][x]='X';
+      }
+      const path=walk({...p,grid});
+      check(path.count===path.total,'device blocks path',name);
+      if(['school','medical'].includes(p.program)||p.use==='museum'&&p.program==='club'){
+        const spaces=p.use==='museum'?p._featureRooms.filter(r=>r.kind==='gallery'):p._rooms;
+        check(p.tenant.startsWith(p.kit),'public floor name',name,p.tenant,p.kit);
+        check(additions.length===4,'public activities',name,p.kit,additions.length);
+        check(spaces.length&&spaces.every(r=>r.label),'public room labels',name);
+        check(spaces.every(r=>additions.some(d=>d.x>=r.x&&d.x<r.x+r.w&&d.y>=r.y&&d.y<r.y+r.h)),
+          'public room without activity',name);
+      }
+      if(p.kit==='放映厅'&&p.program!=='lobby'){
+        const screen=p.objs.find(o=>o.kind==='cinemaScreen');
+        const banks=p.objs.filter(o=>o.kind==='cinemaBank');
+        check(screen&&banks.length>=4&&banks.every(o=>o.y<screen.y&&path.touches(o)),'auditorium',name,banks.length);
+      }
+      if(p.shopSuite){
+        const doors=p.doors.filter(d=>d.side==='shop');
+        check(doors.length===2&&additions.length===2,'shop suite',name);
+        for(const d of doors){
+          const horizontal=d.axis==='h';
+          check((horizontal?d.w:d.h)===2,'shop opening width',name);
+          for(let i=0;i<2;i++)for(let step=-1;step<=1;step++){
+            check(path.has(d.gx+(horizontal?i:step),d.gy+(horizontal?step:i)),'blocked shop opening',name,d);
+          }
+        }
+        for(const r of [p.shopSuite.guest,p.shopSuite.service]){
+          const fixtures=p.objs.filter(o=>o.x>=p.x0+r.x&&o.y>=p.y0+r.y&&
+            o.x+o.w<=p.x0+r.x+r.w&&o.y+o.h<=p.y0+r.y+r.h);
+          check(fixtures.length>=2&&fixtures.every(path.touches),'shop furnishings',name,r.label);
+        }
+      }
+      for(const d of items)check([d.x,d.x+d.w-1].some(x=>path.has(x,d.y+(d.rot?-1:1))),'device approach',name,d);
+      check(p.kit&&additions.every(d=>actions.has(d.theme)),'activity kit',name,p.kit);
+      if(additions.length){
+        equipped.add(id);activityFloors++;
+        themes[p.kit]=(themes[p.kit]||0)+1;
+        activityCount+=additions.length;
+      }
+    }
     const a=walk(p);
     city.reachable+=a.count;city.usable+=a.total;
     const plate=rooms.inspect(b,lv,p,a);
@@ -285,6 +342,43 @@ check(northPlots.length===6&&northPlots.filter(f=>f.northWalk).length===3,'north
 for(const f of northPlots){
   check(f.painted===f.area&&c.fillAt(f.x0,f.y0)===f&&c.fillAt(f.x1,f.y1)===f,'north plot',f.id);
 }
+// Keep both cross streets accessible from the Haijiao station forecourt.
+const haijiao=c.stations.find(s=>s.id==='old').entrance;
+const quayShops=marketShops.filter(b=>b.fringe);
+const eastTea=CI3.plan(c.allBuildings.find(b=>b.id==='bld-cape-strand-264'),0);
+check(eastTea.shopSuite?.guest.label==='茶室'&&eastTea.shopSuite?.service.label==='备餐间'&&
+  eastTea.objs.filter(o=>!o.core).length>=18&&eastTea.activities.length+eastTea.shopDevices.length>=5,
+  'east entrance tea shop');
+check(quayShops.length===6,'missing Haijiao shops',quayShops.length);
+const quayActions={
+  'arcade-112':[['bao','deskBell']],
+  'arcade-113':[['newsRack','deskBell'],['newsRack']],
+  'arcade-114':[['rose','daisy','rose','daisy','drawerUnit']],
+  'arcade-115':[['tea','deskBell'],['tea','newsRack']],
+  'arcade-116':[['deskBell','vendingIndoor','powerBank']],
+  'arcade-117':[['ice','deskBell'],['ice','vendingIndoor'],['waterDispenser']]
+};
+for(const b of quayShops){
+  for(let lv=0;lv<b.floorCount;lv++){
+    const p=CI3.plan(b,lv),devices=p.shopDevices||[];
+    check(p.activities.length===(p.program==='apartment'?2:4),'quay activity count',b.id,lv,p.activities);
+    const actual=devices.map(d=>d.theme||d.type).sort();
+    check(actual.join()===quayActions[b.id]?.[lv]?.slice().sort().join(),'shop interactions',b.id,lv,actual);
+    if(!lv&&['arcade-113','arcade-114'].includes(b.id))
+      check(!p.objs.some(o=>['fridge','freezer'].includes(o.kind)),'unexpected cold storage',b.id);
+    if(!lv&&b.id==='arcade-113')check(p.objs.filter(o=>o.kind==='bookshelf').length>=3,'book display');
+  }
+  const e=b.entrance;
+  check(c.buildingAt(b.cx,b.cy)===b,'quay shop lookup',b.id);
+  const dx=({E:1,W:-1})[e.dir]||0,dz=({N:-1,S:1})[e.dir]||0;
+  check(c.fringe.cell(e.x+dx*b.path,e.y+dz*b.path)==='=','quay shop off street',b.id);
+  for(let y=b.y0;y<=b.y1;y++)for(let x=b.x0;x<=b.x1;x++){
+    check(!c.stationApproachAt(x,y)&&c.fringe.cell(x,y)==='#','quay shop footprint',b.id,x,y);
+  }
+}
+for(let z=23;z<=40;z++)for(let x=haijiao.x-4;x<=haijiao.x;x++){
+  check(!['#','V','~'].includes(c.fringe.cell(x,z)),'Haijiao station access',x,z);
+}
 const axisEntrance=c.stations.find(s=>s.id==='market').entrance;
 for(let y=-22;y<=axisEntrance.y;y++)for(let x=axisEntrance.x-1;x<=axisEntrance.x+1;x++){
   const ch=y<0?c.fringe.cell(x,y):c._ground[y][x];
@@ -295,7 +389,7 @@ city.market.publicStalls=registeredMarkets.length;
 city.market.frontageArea=c.allBuildings.filter(b=>b.district==='commercial').reduce((s,b)=>s+b.w*b.d,0);
 city.market.publicArea=marketLots.filter(f=>f.marketCourt).reduce((s,f)=>s+f.area,0);
 city.market.shopFloors=Object.fromEntries(marketShops.map(b=>[b.name,b.floorCount]));
-check(city.market.shops===38&&city.market.levels===73&&registeredMarkets.length>0,'missing active market',city.market.shops,city.market.levels,registeredMarkets.length);
+check(city.market.shops===44&&city.market.levels===83&&registeredMarkets.length>0,'missing active market',city.market.shops,city.market.levels,registeredMarkets.length);
 check(new Set(marketShops.map(b=>b.name)).size===marketShops.length,'duplicate storefront names');
 for(const f of marketLots.filter(f=>f.marketCourt)){
   const [x,z]=f.marketEntry||[];
@@ -304,7 +398,7 @@ for(const f of marketLots.filter(f=>f.marketCourt)){
 }
 check(exchange.floors.length===5&&exchange.officeLevels===2&&exchange.shops===27&&exchange.gates.length===7,
   'marina programme',exchange.floors.length,exchange.shops,exchange.gates.length);
-check(city.buildings===TIDE_DEEDS.length+c.fringe.lots.length+2+marketShops.length,'lost buildings',city.buildings,TIDE_DEEDS.length);
+check(city.buildings===TIDE_DEEDS.length+TIDE_DEEDS.fringe.length+2+marketShops.length,'lost buildings',city.buildings,TIDE_DEEDS.length);
 check(city.floors===3658+city.market.levels+5,'lost levels',city.floors);
 for(const h of c.stations){
   const e=h.entrance;
@@ -693,6 +787,9 @@ for(const route of c.highwayRoutes){
   if(route.airport)sizes.push(data);
 }
 check(sizes.length===2,'missing loops',sizes.length);
+city.activities={buildings:equipped.size,floors:activityFloors,devices:activityCount,themes};
+console.log('Activity coverage',JSON.stringify(city.activities));
+check(equipped.size===c.allBuildings.filter(b=>!b.airport&&!b.marina).length,'building activity coverage',equipped.size);
 city.fitted=shaft.size;city.percentage=+(100*city.reachable/city.usable).toFixed(4);
 fs.mkdirSync(path.dirname(reportPath),{recursive:true});
 city.rooms=rooms.finish(path.dirname(reportPath));

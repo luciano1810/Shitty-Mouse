@@ -14,11 +14,18 @@ func pages(total: int,per_page: int) -> int:
 			var x=1193+i*173
 			var r=Rect2(x,669,52,44)
 			var available=claim_offset>0 if i==0 else claim_offset<claim_limit
+			var cmd=["scroll",i*2-1]
+			var foc=available and focused(cmd)
 			var c=INK if available else EDGE
-			box(r,GOLD if hovered(r) and available else CLEAR,3,c,2)
-			icon("back" if i==0 else "arrow",x+13,678,26,c)
+			if foc:
+				box(Rect2(r.position+Vector2(2.,3.),r.size),INK,3)
+				box(Rect2(r.position+Vector2(0.,-2.),r.size),GOLD,3,INK,2)
+				icon("back" if i==0 else "arrow",x+13,676,26,INK)
+			else:
+				box(r,GOLD if hovered(r) and available else CLEAR,3,c,2)
+				icon("back" if i==0 else "arrow",x+13,678,26,c)
 			if available:
-				register(r,["scroll",i*2-1])
+				register(r,cmd)
 		center("%d / %d"%[claim_offset+1,claim_limit+1],Rect2(1247,669,116,44),21,INK,3)
 	return claim_offset*per_page
 
@@ -42,7 +49,7 @@ func outcome_art(cause: String,rect: Rect2) -> void:
 			draw_polyline(line,SEA,9*s,true)
 			draw_polyline(line,GOLD,4*s,true)
 		return
-	var illustration={"airportStaff":"agent","engine":"explosion","airCrash":"explosion","nuclear":"explosion","swarm":"cat"}.get(cause,cause)
+	var illustration={"airportStaff":"agent","engine":"explosion","airCrash":"explosion","nuclear":"explosion","tank":"explosion","swarm":"cat"}.get(cause,cause)
 	art("end_"+illustration,rect)
 
 func stamp_motion(case_date: int) -> float:
@@ -104,7 +111,7 @@ func report_sheet() -> void:
 	amount_label(report.damage,152,351,382,76,INK)
 	box(Rect2(153,377,385,61),clr,3)
 	ink("实际赔付",172,416,22,TEXT,1)
-	if paid:
+	if paid and report.damage > 0:
 		var rate=Rect2(277,391,60,33)
 		box(rate,TEXT,3)
 		center("%d%%"%entry.rate,rate,21,SEA,3)
@@ -142,15 +149,11 @@ func report_sheet() -> void:
 		ink("鼠害理赔单",651,789,30,INK,2)
 	button(Rect2(845,750,237,58),"任务档案" if pad_active() else "J   任务档案",["panel","journal"],false,22)
 	action(Rect2(1118,747,294,63),"再来一局",["again",false],"repeat")
-	if confirming:
-		hit_zones.clear()
-		draw_rect(Rect2(-ui_origin/factor,size/factor),Color("#102723BD"))
-		paper(Rect2(474,287,652,326))
-		icon("alert",519,333,45,RED)
-		ink("清空历史案件？",588,372,37,INK,2)
-		ink("这会删除本机的所有记录，无法恢复。",520,441,23,INK,1)
-		button(Rect2(520,512,190,58),"取消",["cancel_clear"],false,23)
-		action(Rect2(846,508,234,58),"确认清空",["clear"],"x",RED)
+	if pad_active():
+		footer_hints(
+			[[pad.label("A"),"确认"]],
+			[[pad.label("LB")+"/"+pad.label("RB"),"切页签"],[pad.label("Start"),"再来一局"],[pad.label("B"),"重新选角"]],
+			848.)
 
 func losses(items: Array,requests: Array) -> void:
 	# Keep all unapproved quotes on their own sheets, outside the item subtotals.
@@ -225,13 +228,20 @@ func incidents(report: Dictionary) -> void:
 		var x=651+i*388
 		var r=Rect2(x,311,374,80)
 		var item=cards[i]
-		box(r,GOLD if item and hovered(r) else PARCH,3)
-		ink("最大连锁" if i==0 else "最贵的一坨",x+13,340,20,SEA,2)
-		ink(money(item.total) if item else "—",x+149,341,22,RED,3,209,R)
-		ink(item.title if item else "暂无记录",x+13,375,20,INK,1,311)
+		var ccmd=["chain_page",item.id] if item else []
+		var cfoc=item!=null and focused(ccmd)
+		if cfoc:
+			box(Rect2(r.position+Vector2(3.,4.),r.size),INK,3)
+			box(Rect2(r.position+Vector2(0.,-2.),r.size),CARD_FOCUS,3,INK,2)
+		else:
+			box(r,GOLD if item and hovered(r) else PARCH,3)
+		var dy=-2. if cfoc else 0.
+		ink("最大连锁" if i==0 else "最贵的一坨",x+13,340+dy,20,SEA,2)
+		ink(money(item.total) if item else "—",x+149,341+dy,22,RED,3,209,R)
+		ink(item.title if item else "暂无记录",x+13,375+dy,20,INK,1,311)
 		if item:
-			icon("arrow",x+333,354,22)
-			register(r,["chain_page",item.id])
+			icon("arrow",x+333,354+dy,22)
+			register(r,ccmd)
 	var start=pages(events.size()+1,3)
 	for i in mini(3,events.size()+1-start):
 		var idx=start+i
@@ -268,11 +278,18 @@ func history(entries: Array,case_time: float) -> void:
 		if not row.has("payout"):
 			ink("—",1215,y,22,QUIET,1,200,R)
 		elif row.rate:
-			ink("%d%%"%row.rate,1154,y,19,SEA,3,66,R)
+			if row.get("s",0)>0:
+				ink("%d%%"%row.rate,1154,y,19,SEA,3,66,R)
 			ink(money(row.payout),1223,y,23,SEA,3,192,R)
 		else:
 			ink("不予理赔",1215,y,22,RED,1,200,R)
 	var r=Rect2(655,664,173,49)
-	box(r,RED if hovered(r) else CLEAR,3,RED,2)
-	center("清空记录",r,21,TEXT if hovered(r) else RED)
+	var clr_foc=focused(["clear"])
+	if clr_foc:
+		box(Rect2(r.position+Vector2(3.,4.),r.size),GOLD,3)
+		box(Rect2(r.position+Vector2(0.,-2.),r.size),RED,3,INK,2)
+		center("▸ 清空记录",Rect2(r.position+Vector2(0.,-2.),r.size),21,TEXT,2)
+	else:
+		box(r,RED if hovered(r) else CLEAR,3,RED,2)
+		center("清空记录",r,21,TEXT if hovered(r) else RED)
 	register(r,["clear"])

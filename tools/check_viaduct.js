@@ -248,5 +248,65 @@
   assert.ok(RoadDamage.gap(hwPierPos.x,hwPierPos.z,hwPierPos.y),'destroying highway pier collapses the elevated highway deck above');
   assertBalanced('after highway pier demolition');
 
+  // 6. 高架地铁车头第三人称观赏视角交互验证
+  cleanRun();
+  const elevHub=CITY3D.stations.find(st=>!st.underground&&st.id==='banyan')||CITY3D.stations.find(st=>!st.underground&&st.y>2);
+  assert.ok(elevHub,'found elevated metro station');
+  const ep=CITY3D.entryPoint(elevHub,2,0);
+  rat.x=ep.x*TILE;rat.y=ep.z*TILE;
+  assert.ok(BAYRAIL.enter(elevHub),'entered elevated metro station');
+  const rs=Tide.railState();
+  // 等一班高架列车进站并定位至车厢内
+  let elevTrain=null;
+  for(let i=0;i<600&&!elevTrain;i++){
+    G.t+=.1;
+    BAYRAIL.update(.1,{player:{x:elevHub.x,z:elevHub.z},paused:false});
+    const ts=BAYRAIL.trains();
+    const hit=ts.find(t=>t.line===elevHub.lineId&&t.stop===elevHub.id&&t.open);
+    if(hit){
+      rs.mode='platform';rs.u=0;rs.v=hit.side*2.72;rs.dir=hit.side;rs.grace=0;
+      const l=CITY3D.railways.find(r=>r.id===elevHub.lineId);
+      const p=l.at(elevHub.s,0);
+      // 朝轨道内侧（v 朝 0 的方向）走一步直接踏进车门
+      rat.vx=p.dz*hit.side*60;rat.vy=-p.dx*hit.side*60;
+      BAYRAIL.move(rat,.2);
+      if(rs.mode==='train')elevTrain=rs.train;
+    }
+  }
+  assert.ok(elevTrain&&rs.mode==='train','boarded elevated metro train');
+  rs.entering=false;
+  // 站在车厢中部时不应触发车头观赏
+  rs.along=0;rs.cross=0;
+  BAYRAIL.update(1/60,{player:{x:rat.x/TILE,z:rat.y/TILE},paused:false});
+  assert.notEqual(BAYRAIL.target()?.label,'看看风景','mid-train does not trigger scenic front view');
+  // 走到列车最前方
+  rs.along=(elevTrain.dir||1)*9.6;rs.cross=0;
+  BAYRAIL.update(1/60,{player:{x:rat.x/TILE,z:rat.y/TILE},paused:false});
+  assert.equal(BAYRAIL.target()?.label,'看看风景','front of elevated train offers scenic viewing interaction');
+  // 触发观赏交互，验证第三人称镜头顺利拉至车外并看向高架列车
+  assert.ok(BAYRAIL.interact(),'interact enters scenic third-person view');
+  assert.equal(BAYRAIL.state().scenic,true,'rail state reports scenic active');
+  assert.equal(BAYRAIL.target()?.label,'退出看风景','scenic active shows exit prompt');
+  const cam=new THREE.PerspectiveCamera(60,16/9,.1,600);
+  cam.position.set(rat.x/TILE,rs.y+1,rat.y/TILE);
+  for(let i=0;i<30;i++){
+    G.t+=1/60;
+    BAYRAIL.update(1/60,{player:{x:rat.x/TILE,z:rat.y/TILE},paused:false});
+    BAYRAIL.camera(cam,1/60);
+  }
+  const midCar=elevTrain.cars[1];
+  const camDist=cam.position.distanceTo(midCar.position);
+  assert.ok(Number.isFinite(camDist)&&camDist>10&&camDist<32,'third-person scenic camera pulls smoothly outside train: '+camDist.toFixed(2));
+  // 按 Esc 退出观赏视角
+  assert.ok(BAYRAIL.keydown({code:'Escape',repeat:false,preventDefault(){}}),'Escape exits scenic view');
+  assert.equal(BAYRAIL.state().scenic,false,'scenic cleared after Escape');
+  // 再次进入后按移动退出
+  assert.ok(BAYRAIL.interact(),'re-enter scenic view');
+  assert.equal(BAYRAIL.state().scenic,true);
+  rat.vx=120;rat.vy=0;
+  BAYRAIL.move(rat,.1);
+  assert.equal(BAYRAIL.state().scenic,false,'moving exits scenic view');
+  rat.vx=0;rat.vy=0;
+
   cleanRun();
 })();

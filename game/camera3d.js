@@ -18,13 +18,16 @@ const C3 = (function(){
   const api = {};
 
   /* ---------- 可调设置（UI 直接读写 C3.settings 也能生效） ---------- */
-  const DEF = { dist: 3.10, pitch: 0.46, fov: 55, sens: 1.0, invertY: false, autoCenter: false };
+  const DEF = { dist: 2.45, pitch: 0.42, fov: 55, sens: 1.0, invertY: false, autoCenter: false };
   const LIM = {
-    dist: [2.2, 4.6],
+    dist: [1.40, 3.60],
     pitch: [0.20, 1.08],
     fov: [46, 66],
     sens: [0.4, 2.0]
   };
+  // 实时视角允许适度仰视（负值 = 向上看，上限约 12.5°；配合 55° FOV 顶部可看到 40°），
+  // 主角与脚下路面始终稳稳留在画面下方。设置页默认俯角仍使用 LIM.pitch。
+  const VIEW_PITCH = [-0.22, 1.08];
   const CAM_KEY = 'sm3.cam';
   const settings = Object.assign({}, DEF);
   api.settings = settings;
@@ -103,8 +106,9 @@ const C3 = (function(){
   const MIN_ARM = 0.16;         // 被墙夹住时允许贴到极近（总比穿墙好）
   const PULL_RATE = 34;         // 收近：约 30ms 到位
   const PUSH_RATE = 4.5;        // 放远：约 0.7s 恢复
-  const LIFT_RATE = 12;         // 抬角快
-  const DROP_RATE = 3.2;        // 落角慢
+  const LIFT_RATE = 12;         // 常规抬角
+  const LIFT_FAST = 24;         // 急贴墙时高速平滑抬角（避免 1 帧硬切）
+  const DROP_RATE = 3.8;        // 落角柔和
 
   /* ---------- 家具高度表（格） ----------
      相机贴得太近时会钻进“前面敞开的货架”里：货架没有前板，中心射线
@@ -150,10 +154,16 @@ const C3 = (function(){
     return a + d * t;
   }
 
+  function migrateDist(src){
+    if (!src || src.v >= 4 || src.pitch === undefined) return src?.dist;
+    const d = nv(src.dist, DEF.dist);
+    return (Math.abs(d - 3.10) < 0.02 || Math.abs(d - 2.25) < 0.02 || Math.abs(d - 1.65) < 0.02 || d >= 4.5) ? DEF.dist : d;
+  }
+
   function sanitize(src){
     src = src || {};
     return {
-      dist: cl(nv(src.dist, DEF.dist), LIM.dist[0], LIM.dist[1]),
+      dist: cl(nv(migrateDist(src), DEF.dist), LIM.dist[0], LIM.dist[1]),
       pitch: cl(nv(src.pitch, DEF.pitch), LIM.pitch[0], LIM.pitch[1]),
       fov: cl(nv(src.fov, DEF.fov), LIM.fov[0], LIM.fov[1]),
       sens: cl(nv(src.sens, DEF.sens), LIM.sens[0], LIM.sens[1]),
@@ -176,12 +186,14 @@ const C3 = (function(){
       settings.invertY = s.invertY;
       settings.autoCenter = s.autoCenter;
       pitch = s.pitch;
+      if (!o.v || o.v < 4) saveSettings();
     } catch (e) {}
   }
 
   function saveSettings(){
     try {
       localStorage.setItem(CAM_KEY, JSON.stringify({
+        v: 4,
         dist: settings.dist,
         pitch: settings.pitch,
         fov: settings.fov,
@@ -248,11 +260,17 @@ const C3 = (function(){
      碰撞与机位
      ========================================================= */
   function orbitPos(p, a, out){
-    const cp = Math.cos(p), sp = Math.sin(p);
+    const elev = Math.max(0, p);
+    const cp = Math.cos(elev), sp = Math.sin(elev);
+    const lowFloor = baseY + Math.max(0.11, (typeof HERO3 !== 'undefined' ? HERO3.active.eye : 0.18) * 0.65);
+    const y = p < 0
+      ? Math.max(lowFloor, pivot.y + Math.sin(p) * Math.min(a, 0.45))
+      : pivot.y + sp * a;
+    const dist = p < 0 ? a * (1 - 0.16 * cl(-p / -VIEW_PITCH[0], 0, 1)) : a;
     out.set(
-      pivot.x + Math.sin(yaw) * cp * a,
-      pivot.y + sp * a,
-      pivot.z + Math.cos(yaw) * cp * a
+      pivot.x + Math.sin(yaw) * cp * dist,
+      y,
+      pivot.z + Math.cos(yaw) * cp * dist
     );
     return out;
   }
@@ -293,12 +311,13 @@ const C3 = (function(){
   }
 
   function basePitch(){
-    return cl(pitch + (indoorMode ? 0.07 : 0), LIM.pitch[0], 1.14);
+    const bias = indoorMode && pitch > 0 ? 0.07 * cl(pitch / 0.25, 0, 1) : 0;
+    return cl(pitch + bias, VIEW_PITCH[0], 1.14);
   }
 
   function baseDist(){
     const d = cl(nv(settings.dist, DEF.dist), LIM.dist[0], LIM.dist[1]);
-    return indoorMode ? cl(d * 0.84, 1.9, 4.2) : d;
+    return indoorMode ? cl(d * 0.88, 1.30, 3.2) : d;
   }
 
   /* ---------- 家具 AABB 检查（每帧，成本只有几十次矩形比较） ----------
@@ -462,7 +481,7 @@ const C3 = (function(){
         if (mx || my){
           const s = cl(nv(settings.sens, 1), LIM.sens[0], LIM.sens[1]);
           yaw -= mx * 0.0036 * s;
-          pitch = cl(pitch + my * 0.0028 * s * (settings.invertY ? -1 : 1), LIM.pitch[0], LIM.pitch[1]);
+          pitch = cl(pitch + my * 0.0028 * s * (settings.invertY ? -1 : 1), VIEW_PITCH[0], VIEW_PITCH[1]);
           lastUserT = camTime;
         }
         return;
@@ -472,7 +491,7 @@ const C3 = (function(){
       lastX = e.clientX; lastY = e.clientY;
       const s = cl(nv(settings.sens, 1), LIM.sens[0], LIM.sens[1]);
       yaw -= dx * 0.0055 * s;
-      pitch = cl(pitch + dy * 0.0040 * s * (settings.invertY ? -1 : 1), LIM.pitch[0], LIM.pitch[1]);
+      pitch = cl(pitch + dy * 0.0040 * s * (settings.invertY ? -1 : 1), VIEW_PITCH[0], VIEW_PITCH[1]);
       lastUserT = camTime;
     });
 
@@ -576,27 +595,20 @@ const C3 = (function(){
       furnArm = Math.hypot(horiz, vert);
     }
 
-    /* 贴得极死（默认机位只剩不到 1m）时直接切到高位机位：
-       否则收近的 0.1s 里镜头会卡在老鼠屁股里，整屏都是毛。 */
+    /* 贴得极死时加快抬角阻尼，避免 1 帧硬切跳屏；防穿墙仍由高速收近和末帧视线校正兜底。 */
     const severe = (isFinite(safe0) && safe0 < 1.0) ||
                    (indoorMode && isFinite(propSafe) && propSafe < 1.0) ||
                    (fb0.top > 0 && fb0.safe < 1.0) ||
                    furnCornered;
-    let snapArm = false;
-    if (severe && liftTarget > lift){
-      lift = liftTarget;
-      snapArm = true;
-    } else {
-      lift = damp(lift, liftTarget, liftTarget > lift ? LIFT_RATE : DROP_RATE, dt);
-    }
+    lift = damp(lift, liftTarget, liftTarget > lift ? (severe ? LIFT_FAST : LIFT_RATE) : DROP_RATE, dt);
     if (liftTarget === 0 && lift < 0.002) lift = 0;
 
-    const pEff = under?p0:cl(p0 + lift, LIM.pitch[0], 1.52);
+    const pEff = under?p0:cl(p0 + lift, VIEW_PITCH[0], 1.52);
 
-    /* 8Hz 检测街道 / 家具 */
+    /* 有空间碰撞网格时每帧探测（单次局部查询，消除 8Hz 阶梯抽动）；旧网格兜底保留 8Hz */
     propAge += dt;
     if(under){propSafe=Infinity;propAge=PROBE_GAP;}
-    else if (propAge >= PROBE_GAP) probeProps();
+    else if (window.CONTACT3?.ready || propAge >= PROBE_GAP) probeProps();
 
     /* ---- 用当前抬角算最终机位 ---- */
     orbitPos(pEff, d0, _to);
@@ -623,29 +635,27 @@ const C3 = (function(){
     if (!overFurniture && isFinite(propSafe)) armTarget = Math.min(armTarget, propSafe);
     armTarget = cl(armTarget, MIN_ARM, d0);
 
-    /* 收近要快（防穿墙），放远要慢（不抽动）；急贴墙时直接落到新机位 */
-    if (snapArm){
-      arm = armTarget;
-    } else if (armTarget < arm){
+    /* 收近要快（防穿墙），放远要慢（不抽动）；全程平滑过渡不硬切 */
+    if (armTarget < arm){
       arm = damp(arm, armTarget, PULL_RATE, dt);
-      if (arm > armTarget + 0.04) arm = armTarget + 0.04;
       if (arm < MIN_ARM) arm = MIN_ARM;
     } else {
       arm = damp(arm, armTarget, PUSH_RATE, dt);
       if (arm > armTarget) arm = armTarget;
     }
 
-    /* 最终机位。室内夹一下高度，别顶穿天花板 */
+    /* 最终机位。室内夹一下高度，别顶穿天花板；仰视时允许贴近地面 */
     orbitPos(pEff, arm, _pos);
+    const lowFloor = baseY + Math.max(0.11, hero.eye * 0.65);
     if(under){
       _pos.y=cl(_pos.y,baseY+.108,baseY+cap-lensRadius()-.012);
     }else if (indoorMode){
       const top = baseY + 2.50;
-      const bottom = baseY + 0.34;
+      const bottom = lowFloor + (baseY + 0.34 - lowFloor) * cl(pEff / 0.20, 0, 1);
       if (_pos.y > top) _pos.y = top;
       if (_pos.y < bottom) _pos.y = bottom;
-    } else if (_pos.y < baseY + hero.eye-.04){
-      _pos.y = baseY + hero.eye-.04;
+    } else if (_pos.y < lowFloor){
+      _pos.y = lowFloor;
     }
 
     lastPitchEff = pEff;
@@ -704,8 +714,8 @@ const C3 = (function(){
       reach=Math.min(reach,limit);
     }
     reach=Math.max(.01,reach);
-    // 让开扶手或走上平台后逐渐拉远，收近时始终满足本帧的净空。
-    stairReach=reach<=stairReach?reach:damp(stairReach,reach,10,dt);
+    // 让开扶手或走上平台后逐渐拉远，收近时也走高速阻尼（末帧 contactFraction 兜底防穿墙）。
+    stairReach=!isFinite(stairReach)?reach:damp(stairReach,reach,reach<stairReach?26:10,dt);
     const k=cl(Math.min(1-gap/1.2,(side+.15-Math.abs(v))/.23),0,1);
     const mix=passage.gap!=null?k*k*(3-2*k):1;
     _to.set(pivot.x+ux*stairReach,pivot.y+rise,pivot.z+uz*stairReach);
@@ -735,13 +745,14 @@ const C3 = (function(){
     const stepLift=passage?.s?.count || passage?.s?.steps ? .085*cl(1-(passage.gap||0)/.55,0,1):0;
     const ty=baseY+(under?hero.body.height*.585:hero.eye+stepLift);
 
-    /* 位置跟随：转镜头时不晕，走起来跟得住 */
-    const k = 1 - Math.exp(-26 * dt);
-    pivot.x += (tx - pivot.x) * k;
-    pivot.z += (tz - pivot.z) * k;
-    pivot.y += (ty - pivot.y) * (1 - Math.exp(-18 * dt));
+    /* 位置跟随：转镜头时不晕，走起来跟得住；楼梯上加快阻尼，只在真正瞬移时硬切 */
+    const kXZ = 1 - Math.exp(-(atSteps ? 32 : 26) * dt);
+    const kY = 1 - Math.exp(-(atSteps ? 26 : 18) * dt);
+    pivot.x += (tx - pivot.x) * kXZ;
+    pivot.z += (tz - pivot.z) * kXZ;
+    pivot.y += (ty - pivot.y) * kY;
     if(under)pivot.y=Math.min(pivot.y,baseY+cap-lensRadius()-.043);
-    if(atSteps || Math.hypot(tx-pivot.x,tz-pivot.z)>.78 || Math.abs(pivot.y-ty)>.74)pivot.set(tx,ty,tz);
+    if(Math.hypot(tx-pivot.x,tz-pivot.z)>2.2 || Math.abs(pivot.y-ty)>1.8)pivot.set(tx,ty,tz);
     else if(passage && !passage.s)pivot.lerp(_to.set(tx,ty,tz),passage.blend);
 
     const sp = (typeof rat !== 'undefined') ? Math.hypot(rat.vx || 0, rat.vy || 0) : 0;
@@ -764,22 +775,25 @@ const C3 = (function(){
       _pos.copy(pivot);
     }else normalOrbit(dt,under,cap,hero,d0,p0);
 
-    /* 屏幕震动 */
-    const shake = (typeof G !== 'undefined' && isFinite(G.shake)) ? G.shake : 0;
-    const sx = shake ? (Math.random() - 0.5) * shake * 0.012 : 0;
-    const sy = shake ? (Math.random() - 0.5) * shake * 0.012 : 0;
+    /* 屏幕震动（平滑正弦阻尼，避免白噪抽搐；尊重减弱动效设置） */
+    const calm = !!(typeof Tide !== 'undefined' && Tide.reducedMotion);
+    const shake = (!calm && typeof G !== 'undefined' && isFinite(G.shake)) ? G.shake : 0;
+    const sx = shake ? Math.sin(camTime * 47.0) * shake * 0.022 : 0;
+    const sy = shake ? Math.cos(camTime * 61.3) * shake * 0.018 : 0;
 
     /* 冲击 kick：衰减包络，收得住 */
     let kx = 0, ky = 0, kRoll = 0, kFov = 0;
     if (kickT > 0){
       kickT = Math.max(0, kickT - dt);
-      const u = kickT / Math.max(0.001, kickDur);
-      const env = u * u * kickAmp;
-      const ph = camTime * 42;
-      kx = Math.sin(ph) * env * 0.030;
-      ky = Math.cos(ph * 1.37) * env * 0.022;
-      kRoll = Math.sin(ph * 0.83) * env * 0.0055;
-      kFov = env * 1.6;
+      if (!calm){
+        const u = kickT / Math.max(0.001, kickDur);
+        const env = u * u * kickAmp;
+        const ph = camTime * 42;
+        kx = Math.sin(ph) * env * 0.032;
+        ky = Math.cos(ph * 1.37) * env * 0.024;
+        kRoll = Math.sin(ph * 0.83) * env * 0.0055;
+        kFov = env * 1.75;
+      }
       if (kickT <= 0) kickAmp = 0;
     }
     const kRightX = Math.cos(yaw), kRightZ = -Math.sin(yaw);
@@ -824,7 +838,7 @@ const C3 = (function(){
       lastPitchEff=Math.atan2(camera.position.y-pivot.y,Math.hypot(camera.position.x-pivot.x,camera.position.z-pivot.z));
     }
 
-    /* 看向老鼠前方一点：老鼠落在画面偏下，视野更朝前 */
+    /* 看向老鼠前方一点：老鼠落在画面偏下，视野更朝前；仰视（负俯角）时视线向上抬 */
     const fwd = 0.35 * Math.min(1, arm / Math.max(1, d0));
     _look.set(
       pivot.x - Math.sin(yaw) * fwd,
@@ -832,6 +846,11 @@ const C3 = (function(){
       pivot.z - Math.cos(yaw) * fwd
     );
     if(!under&&!passage)TideBoard.aim(camera.position,_look,pitch);
+    const lookUp = !under && p0 < 0 ? p0 : (lastPitchEff < 0 ? lastPitchEff : 0);
+    if (lookUp < 0){
+      const hd = Math.max(0.25, Math.hypot(camera.position.x - _look.x, camera.position.z - _look.z));
+      _look.y = Math.max(_look.y, camera.position.y - Math.tan(lookUp) * hd);
+    }
     camera.lookAt(_look);
     if (kRoll) camera.rotateZ(kRoll);
 
@@ -875,7 +894,7 @@ const C3 = (function(){
     const speed=cl(nv(settings.sens,1),LIM.sens[0],LIM.sens[1])*dt;
     if(!speed||(!x&&!y))return;
     yaw-=x*3.12*speed;
-    pitch=cl(pitch+y*1.52*speed*(settings.invertY?-1:1),LIM.pitch[0],LIM.pitch[1]);
+    pitch=cl(pitch+y*1.52*speed*(settings.invertY?-1:1),VIEW_PITCH[0],VIEW_PITCH[1]);
     lastUserT=camTime;
   };
   api.controllerCenter = function(angle){
@@ -898,7 +917,7 @@ const C3 = (function(){
 
   api.setSettings = function(patch){
     if (!patch) return api.getSettings();
-    if (patch.dist !== undefined) settings.dist = cl(nv(patch.dist, settings.dist), LIM.dist[0], LIM.dist[1]);
+    if (patch.dist !== undefined) settings.dist = cl(nv(migrateDist(patch), settings.dist), LIM.dist[0], LIM.dist[1]);
     if (patch.pitch !== undefined){
       settings.pitch = cl(nv(patch.pitch, settings.pitch), LIM.pitch[0], LIM.pitch[1]);
       pitch = settings.pitch;
@@ -1050,7 +1069,7 @@ const C3 = (function(){
   Object.defineProperty(api, 'yaw', { get: () => yaw, set: v => { if (isFinite(v)) yaw = v; } });
   Object.defineProperty(api, 'pitch', {
     get: () => pitch,
-    set: v => { if (isFinite(v)) pitch = cl(v, LIM.pitch[0], LIM.pitch[1]); }
+    set: v => { if (isFinite(v)) pitch = cl(v, VIEW_PITCH[0], VIEW_PITCH[1]); }
   });
   Object.defineProperty(api, 'dist', {
     get: () => settings.dist,

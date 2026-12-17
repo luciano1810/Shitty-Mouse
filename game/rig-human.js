@@ -651,6 +651,20 @@ const RIGHUMAN = (function(){
 
   let instSeq = 0;   // 实例序号：错开眨眼与待机小动作的相位
 
+  let _sharedSleepZTex = null;
+  function getSleepZTex(){
+    if (_sharedSleepZTex) return _sharedSleepZTex;
+    const zc = canvas3(256, 128), zg = zc.getContext('2d');
+    zg.clearRect(0, 0, 256, 128);
+    zg.font = '700 64px -apple-system, "PingFang SC", sans-serif';
+    zg.textAlign = 'center'; zg.textBaseline = 'middle';
+    zg.fillStyle = 'rgba(190,210,240,.9)';
+    zg.fillText('z Z z', 128, 66);
+    _sharedSleepZTex = new THREE.CanvasTexture(zc);
+    _sharedSleepZTex.encoding = THREE.sRGBEncoding;
+    return _sharedSleepZTex;
+  }
+
   function buildHuman(look, opts){
     look = look || {};
     opts = opts || {};
@@ -739,20 +753,23 @@ const RIGHUMAN = (function(){
       const pivot = new THREE.Group();
       pivot.position.set(d.x, 0.84, 0);
       const parts = [];
-      // 股四头肌到膝盖渐收，裤管外缘留出褶量。
+      // 股四头肌到膝盖渐收，裤管外缘留出褶量；顶部补髋关节球头，迈步不露缝。
       addPart(parts,garment([
         [-.421,.058,.066,0,-.009],[-.39,.061,.07,0,-.006],[-.367,.062,.068,0,-.003],
         [-.342,.063,.07],[-.317,.063,.073],[-.218,.069,.078,0,.004],
         [-.107,.08,.091,0,.009],[-.036,.086,.097,0,.008],[.036,.079,.083]
-      ],20,.86,.028,seedOff+d.ph),pants,0,0,0,0,0,0,legW,1,legW);
+      ],14,.86,.028,seedOff+d.ph),pants,0,0,0,0,0,0,legW,1,legW);
+      addPart(parts,sphG(1,10,7),pants,0,-.020,0,0,0,0,.078*legW,.062,.082*legW);
       bodyParts.push({ joint: pivot, parts });
       const knee=new THREE.Group(),shin=[];
       knee.position.set(0,-.384,0);pivot.add(knee);
       const shinRows=[[-.39,.043,.051,0,.009],[-.348,.05,.058,0,.014],[-.329,.046,.054,0,.016],
         [-.31,.044,.052,0,.015],[-.23,.048,.056,0,.019],[-.154,.055,.065,0,.019],
         [-.091,.057,.062,0,.01],[-.027,.053,.058],[.018,.054,.063]];
-      addPart(shin,shorts?loft('y',shinRows,18):garment(shinRows,18,.88,.034,d.ph),
+      addPart(shin,shorts?loft('y',shinRows,12):garment(shinRows,12,.88,.034,d.ph),
         shorts?skin:pants,0,0,0,0,0,0,legW,1,legW);
+      // 膝关节球帽：屈膝走跑时过渡圆滑，不断裂
+      addPart(shin,sphG(1,10,7),shorts?skin:pants,0,.002,.004,0,0,0,.061*legW,.064,.067*legW);
       if(shorts){
         addPart(shin,cylG(.062,.061,.076,12),pants,0,-.037,-.002,0,0,0,legW,1,legW*1.1);
         addPart(shin,cylG(.052,.046,.099,12),'#e8e0d0',0,-.326,-.014,0,0,0,legW,1,legW*1.12);
@@ -765,12 +782,12 @@ const RIGHUMAN = (function(){
         [.165,.045,.021,0,-.408],[.176,.024,.012,0,-.409]];
       const ankle=new THREE.Group(),foot=[];
       ankle.position.y=-.37;knee.add(ankle);
-      addPart(foot,loft('z',shoeRows,12,.73,(i,x,y)=>{
+      addPart(foot,loft('z',shoeRows,10,.73,(i,x,y)=>{
         const k=.89+.18*y+.13*(i===1||i===5)-.21*(i===2);
         return [k,k,k];
       }),shoe,0,.37,0,0,0,0,legW,1,1);
       const sport=shorts||topKind==='hoodie'||topKind==='jersey';
-      addPart(foot,loft('z',shoeRows.map(([z,x])=>[z,x+.003,.012,0,-.442+Math.max(0,z-.1)*.16]),12,.49,
+      addPart(foot,loft('z',shoeRows.map(([z,x])=>[z,x+.003,.012,0,-.442+Math.max(0,z-.1)*.16]),10,.49,
         (i,x,y)=>{
           const k=y<-.1?.24:y>.3?.72:1;
           return [k,k,k];
@@ -782,6 +799,8 @@ const RIGHUMAN = (function(){
           sport?'#efe6d7':shadeHex(shoe,1.6));
       }
       foot[1].finish=finishes.rubber;
+      // 踝关节衔接帽，脚踝大幅背屈/跖屈时鞋口与裤脚/袜子不出现黑缝
+      addPart(foot,sphG(1,8,6),shorts?'#e8e0d0':shadeHex(pants,.90),0,.006,.004,0,0,0,.044*legW,.046,.048*legW);
       bodyParts.push({ joint: knee, parts: shin });
       bodyParts.push({ joint: ankle, parts: foot });
       pose.add(pivot);
@@ -797,7 +816,20 @@ const RIGHUMAN = (function(){
     const TW = 0.30 * (0.90 + 0.12 * GW);
     const TD = 0.19 * (0.90 + 0.16 * GW);
     const SW = 0.362 * (0.88 + 0.16 * GW);
+    const armW = 0.90 + 0.16 * GW;
     const front = TD * 0.5 + 0.008;
+
+    /* ---- 骨盆/髋部衔接块（绑在 pose 上）：严格收在衣摆截面之内，迈大步或前倾时腰胯/裆部不露缝也不穿衣摆 ---- */
+    const pelvis = [];
+    const pelvX = Math.min(legGap + 0.048 * legW, TW * 0.465);
+    const pelvZ = Math.min(0.080 * legW, TD * 0.435);
+    addPart(pelvis, sphG(1, 12, 8), pants, 0, 0.786, 0, 0, 0, 0, pelvX, 0.066, pelvZ);
+    addPart(pelvis, loft('y', [
+      [0.742, pelvX * 0.96, pelvZ * 0.96],
+      [0.788, pelvX, pelvZ],
+      [0.822, TW * 0.445, TD * 0.435]
+    ], 14, 0.72), pants);
+    bodyParts.push({ joint: pose, parts: pelvis });
 
     const torso = [];
     const torsoRows=[
@@ -807,20 +839,24 @@ const RIGHUMAN = (function(){
       [.477,SW*.516,TD*.54],[.511,SW*.486,TD*.508],
       [.535,SW*.41,TD*.447],[.554,SW*.315,TD*.363],[.568,.071,.067]
     ];
-    addPart(torso,garment(torsoRows,16,.69,topKind==='suit'?.018:.034,seedOff),shirt);
+    addPart(torso,garment(torsoRows,12,.69,topKind==='suit'?.018:.034,seedOff),shirt);
+    // 左右肩窝过渡球面：把躯干肩线柔和包进大臂三角肌，消除手臂与上身之间的竖直暗缝
+    for (const s of [-1, 1]){
+      addPart(torso, sphG(1, 10, 7), shirt, s * (SW * 0.462), 0.492, 0, 0, 0, -s * 0.14, 0.074 * armW, 0.063, 0.070 * armW);
+    }
     function band(y,h,clr,k=1.02){
       let j=1;
       while(j<torsoRows.length-1&&torsoRows[j][0]<y)j++;
       const a=torsoRows[j-1],b=torsoRows[j],u=clamp((y-a[0])/(b[0]-a[0]),0,1);
       const w=(a[1]+(b[1]-a[1])*u)*k,d=(a[2]+(b[2]-a[2])*u)*k;
-      addPart(torso,loft('y',[[y-h/2,w,d],[y+h/2,w,d]],16,.64),clr,0,0,-(b[4]||0));
+      addPart(torso,loft('y',[[y-h/2,w,d],[y+h/2,w,d]],12,.64),clr,0,0,-(b[4]||0));
     }
-    addPart(torso,loft('y',[[.529,.074,.066],[.566,.058,.059],[.603,.05,.052,0,-.006],
-      [.632,.055,.057,0,-.011],[.664,.061,.056,0,-.009]],12,1,(i,x,y)=>{
+    addPart(torso,loft('y',[[.518,.078,.070],[.566,.058,.059],[.603,.051,.053,0,-.006],
+      [.634,.056,.058,0,-.011],[.680,.060,.056,0,-.009]],12,1,(i,x,y)=>{
         const k=.78+.16*Math.abs(x)-.12*(i===0);
         return [k,k,k];
       }),skin);
-    addPart(torso,loft('y',[[.531,.102,.081],[.558,.077,.073],[.568,.066,.065]],16),
+    addPart(torso,loft('y',[[.526,.104,.084],[.558,.078,.074],[.570,.067,.066]],12),
       shadeHex(shirt,.76),0,0,.003);
 
     /* ---- 12 类上衣的辨识特征 ---- */
@@ -852,7 +888,7 @@ const RIGHUMAN = (function(){
       band(.002,.055,shadeHex(shirt,.82),1.034);
     } else if (topKind === 'raincoat'){
       /* 雨衣：长下摆、连帽、门襟、扣子；表面更亮（材质 roughness 在 update 里调） */
-      addPart(torso,loft('y',[[-.2,TW*.59,TD*.61],[.026,TW*.544,TD*.56],[.06,TW*.513,TD*.52]],16,.65),shirt);
+      addPart(torso,loft('y',[[-.2,TW*.59,TD*.61],[.026,TW*.544,TD*.56],[.06,TW*.513,TD*.52]],12,.65),shirt);
       addPart(torso, boxG(0.030, 0.52, 0.014), shadeHex(shirt, 1.24), 0, 0.24, front + 0.006);
       for (let i = 0; i < 3; i++){
         addPart(torso, sphG(0.011, 5, 4), '#ece6d8', 0.052, 0.34 - i * 0.11, front + 0.012);
@@ -880,7 +916,7 @@ const RIGHUMAN = (function(){
       }
     } else if (topKind === 'coat'){
       /* 外套：长下摆 + 大翻领 + 腰带 */
-      addPart(torso,loft('y',[[-.18,TW*.61,TD*.63],[.045,TW*.543,TD*.57],[.06,TW*.51,TD*.535]],16,.67),shadeHex(shirt,.96));
+      addPart(torso,loft('y',[[-.18,TW*.61,TD*.63],[.045,TW*.543,TD*.57],[.06,TW*.51,TD*.535]],12,.67),shadeHex(shirt,.96));
       for (const s of [-1, 1]){
         addPart(torso, boxG(0.10, 0.24, 0.020), lightShirt, s * 0.095, 0.38, front + 0.006, 0, 0, s * 0.22);
       }
@@ -1042,7 +1078,7 @@ const RIGHUMAN = (function(){
       [.05,.074*jawWidth,.082,0,-.014],[.074,.082,.092,0,-.008],
       [.099,.093,.099,0,-.004],[.116,.095,.098,0,-.001],[.131,.096,.098,0,-.001],
       [.147,.097,.104],[.17,.097,.101],[.199,.081,.088],[.22,.056,.061],[.232,.012,.017]
-    ],20,.91,(i,x,y)=>{
+    ],14,.91,(i,x,y)=>{
       const cheek=Math.abs(x),face=Math.max(0,-y);
       const shadows=(i===5||i===6)?.22*face:0;
       const stubble=beard==='stubble'&&i<4?(1-i*.19)*.46:0;
@@ -1051,6 +1087,8 @@ const RIGHUMAN = (function(){
       return [k+blush,k-blush,k-blush];
     });
     addPart(head,skull,skin);
+    // 颈根衔接球：低头/仰头/转头时下颌与脖颈无缝贴合
+    addPart(head,sphG(1,8,6),skin,0,.010,.004,0,0,0,.052,.038,.050);
     for(const s of [-1,1]){
       addPart(head,sphG(1,10,7),skin,s*.099,.103,0,0,s*-.2,0,.016,.031,.019);
       addPart(head,sphG(1,8,5),shadeHex(skin,.83),s*.112,.104,.004,0,s*.14,0,.005,.017,.011);
@@ -1089,7 +1127,7 @@ const RIGHUMAN = (function(){
         [.148,.104+e,.109+e],[.163,.105+e,.11+e],[.179,.103+e,.105+e],
         [.201,.091+e,.098+e],[.218,.075+e,.082+e],[.23,.049+e,.059+e],
         [.235+e,.017,.02]
-      ],20,.89,(i,x,y,j)=>{
+      ],14,.89,(i,x,y,j)=>{
         const k=.92+.09*Math.sin(j*3.2+i*.35)+.046*i;
         return [k,k,k];
       });
@@ -1304,16 +1342,17 @@ const RIGHUMAN = (function(){
 
     /* ---- 手肘位于肩下 26.6 厘米。袖口、手掌和道具跟着前臂，仍然共用一张蒙皮。 ---- */
     const arms = [];
-    const armW = 0.90 + 0.16 * GW;
     const shortSleeve = topKind === 'tee' || topKind === 'jersey' || topKind === 'floral';
     for (const s of [-1, 1]){
       const pivot = new THREE.Group();
-      pivot.position.set(s * 0.212 * (0.92 + 0.10 * GW), 0.505, 0);
+      pivot.position.set(s * 0.198 * (0.92 + 0.10 * GW), 0.502, 0);
       const parts = [];
       const edge=shortSleeve?-.172:-.27;
-      addPart(parts,loft('y',[[edge,.047,.05],[edge+.024,.046,.049],[-.116,.051,.057],
-        [-.055,.057,.065],[-.009,.06,.066],[.028,.047,.057],[.046,.024,.032,-s*.01]],
+      addPart(parts,loft('y',[[edge,.047,.05],[edge+.024,.046,.049],[-.116,.052,.058],
+        [-.055,.058,.066],[-.009,.062,.067,-s*.006],[.026,.054,.060,-s*.014],[.048,.032,.038,-s*.022]],
         12,.87),shirt,0,0,0,0,0,0,armW,1,armW);
+      // 三角肌圆润肩帽：与躯干肩窝自然互嵌，摆臂/举手都不断开
+      addPart(parts,sphG(1,10,8),shirt,-s*.014,.004,0,0,0,0,.066*armW,.060,.068*armW);
       if(shortSleeve)addPart(parts,loft('y',[[-.28,.044,.046],[-.226,.043,.046],[-.156,.045,.044]],10),
         skin,0,0,0,0,0,0,armW,1,armW);
       const forearm=[],elbow=new THREE.Group(),sleeve=shortSleeve?skin:shadeHex(shirt,.965);
@@ -1322,18 +1361,20 @@ const RIGHUMAN = (function(){
         [-.251,.032,.034,0,-.057],[-.184,.034,.037,0,-.049],[-.103,.04,.045,0,-.026],
         [-.035,.044,.047,0,-.007],[0,.045,.046],[.022,.038,.039],[.041,.011,.016]
       ],10),sleeve,0,0,0,0,0,0,armW,1,armW);
+      // 肘关节圆帽：大幅屈肘（举手机/搬箱/奔跑）时不露缺口
+      addPart(forearm,sphG(1,8,6),sleeve,0,.002,-.004,0,0,0,.047*armW,.048,.048*armW);
       if(shortSleeve)addPart(parts,cylG(.049*armW,.05*armW,.018,12),shadeHex(shirt,.88),0,edge+.005,0);
       if(topKind==='suit'||topKind==='sweater'||topKind==='uniform'){
         addPart(forearm,cylG(.039*armW,.04*armW,.033,12),topKind==='suit'?'#f0ece0':shadeHex(shirt,.78),
           0,-.235,.055,-.13,0,0);
       }
       addPart(forearm,loft('y',[[-.312,.031,.017,0,-.071],[-.287,.039,.024,0,-.068],
-        [-.262,.035,.026,0,-.065],[-.238,.026,.026,0,-.056]],10,.8),skin);
+        [-.262,.035,.026,0,-.065],[-.232,.030,.030,0,-.054]],10,.8),skin);
       if(s<0)fingerSet(forearm,-.30,.07,s);
       bodyParts.push({ joint: pivot, parts });
       bodyParts.push({ joint: elbow, parts: forearm });
       upper.add(pivot);
-      arms.push({ pivot, elbow, s, y: 0.505 });
+      arms.push({ pivot, elbow, s, y: 0.502 });
     }
 
     // Faces, hands, soles and textiles stay on the same skinned draw.
@@ -1460,41 +1501,44 @@ const RIGHUMAN = (function(){
       elbow.quaternion.slerp(orient.setFromUnitVectors(wrist,fore),k);
     }
 
-    /* 伞随躯干避风，右手按伞杆位置求解。收拢和撑开只显示其中一个模型。 */
-    const umbGrp = new THREE.Group();
-    umbGrp.position.set(0.212, 0.10, 0.30);
-    const umbClosed = new THREE.Group();
-    {
-      const p = [];
-      addPart(p, cylG(0.010, 0.012, 1.15, 6), '#3a3a42', 0, 0.575, 0);
-      addPart(p, coneG(0.056, 0.66, 6), umbCol, 0, 0.76, 0);
-      addPart(p, boxG(0.026, 0.11, 0.026), '#6a4c34', 0.030, 0.005, 0);
-      addPart(p, cylG(0.026, 0.026, 0.02, 8), '#c8b070', 0, 1.12, 0);
-      umbClosed.add(meshOf(p, clothMat));
-    }
-    const umbOpen = new THREE.Group();
-    let umbCanopy = null;
-    {
-      const p = [];
-      addPart(p, cylG(0.010, 0.012, 1.15, 6), '#3a3a42', 0, 0.575, 0);
-      addPart(p, boxG(0.026, 0.11, 0.026), '#6a4c34', 0.030, 0.005, 0);
-      umbOpen.add(meshOf(p, clothMat));
-      umbCanopy = new THREE.Group();
-      umbCanopy.position.set(0, 1.05, 0);
-      const cp = [];
-      addPart(cp, coneG(0.62, 0.30, 10), umbCol, 0, 0.10, 0);
-      addPart(cp, torusG(0.60, 0.014, 3, 10), shadeHex(umbCol, 1.25), 0, -0.045, 0, Math.PI / 2, 0, 0);
-      addPart(cp, sphG(0.020, 6, 5), '#c8b070', 0, 0.27, 0);
-      for (let i = 0; i < 6; i++){
-        const a = i * TAU3 / 6;
-        addPart(cp, boxG(0.010, 0.010, 1.10), shadeHex(umbCol, 0.82), 0, -0.030, 0, 0, a, 0);
+    /* 伞随躯干避风，右手按伞杆位置求解。收拢和撑开只显示其中一个模型（按需惰性构建）。 */
+    let umbGrp = null, umbClosed = null, umbOpen = null, umbCanopy = null;
+    function ensureUmb(){
+      if (umbGrp) return;
+      umbGrp = new THREE.Group();
+      umbGrp.position.set(0.212, 0.10, 0.30);
+      umbClosed = new THREE.Group();
+      {
+        const p = [];
+        addPart(p, cylG(0.010, 0.012, 1.15, 6), '#3a3a42', 0, 0.575, 0);
+        addPart(p, coneG(0.056, 0.66, 6), umbCol, 0, 0.76, 0);
+        addPart(p, boxG(0.026, 0.11, 0.026), '#6a4c34', 0.030, 0.005, 0);
+        addPart(p, cylG(0.026, 0.026, 0.02, 8), '#c8b070', 0, 1.12, 0);
+        umbClosed.add(meshOf(p, clothMat));
       }
-      umbCanopy.add(meshOf(cp, clothMat));
-      umbOpen.add(umbCanopy);
+      umbOpen = new THREE.Group();
+      {
+        const p = [];
+        addPart(p, cylG(0.010, 0.012, 1.15, 6), '#3a3a42', 0, 0.575, 0);
+        addPart(p, boxG(0.026, 0.11, 0.026), '#6a4c34', 0.030, 0.005, 0);
+        umbOpen.add(meshOf(p, clothMat));
+        umbCanopy = new THREE.Group();
+        umbCanopy.position.set(0, 1.05, 0);
+        const cp = [];
+        addPart(cp, coneG(0.62, 0.30, 10), umbCol, 0, 0.10, 0);
+        addPart(cp, torusG(0.60, 0.014, 3, 10), shadeHex(umbCol, 1.25), 0, -0.045, 0, Math.PI / 2, 0, 0);
+        addPart(cp, sphG(0.020, 6, 5), '#c8b070', 0, 0.27, 0);
+        for (let i = 0; i < 6; i++){
+          const a = i * TAU3 / 6;
+          addPart(cp, boxG(0.010, 0.010, 1.10), shadeHex(umbCol, 0.82), 0, -0.030, 0, 0, a, 0);
+        }
+        umbCanopy.add(meshOf(cp, clothMat));
+        umbOpen.add(umbCanopy);
+      }
+      umbGrp.add(umbClosed, umbOpen);
+      umbGrp.visible = false;
+      upper.add(umbGrp);
     }
-    umbGrp.add(umbClosed, umbOpen);
-    umbGrp.visible = false;
-    upper.add(umbGrp);
 
     /* 手机 */
     const phone = [];
@@ -1526,22 +1570,25 @@ const RIGHUMAN = (function(){
       arms[1].elbow.add(torch);
     }
 
-    /* ---- 拖把（在拖地状态显示） ---- */
-    const mop = new THREE.Group();
-    {
+    /* ---- 拖把（在拖地状态按需惰性构建） ---- */
+    let mop = null;
+    function ensureMop(){
+      if (mop) return;
+      mop = new THREE.Group();
       const parts = [];
       addSeg(parts, { x: 0.16, y: 1.02, z: 0.10 }, { x: 0.31, y: 0.05, z: 0.42 }, 0.014, 0.017, '#7a6042', 6);
       addPart(parts, boxG(0.24, 0.05, 0.14), '#9a8a6e', 0.31, 0.035, 0.45);
       addPart(parts, boxG(0.26, 0.02, 0.03), '#b8a888', 0.31, 0.012, 0.52);
       mop.add(meshOf(parts, clothMat));
+      mop.visible = false;
+      pose.add(mop);
     }
-    mop.visible = false;
-    pose.add(mop);
 
-    /* ---- 睡觉：被子团 + 枕头 + 后脑勺 ---- */
-    const sleep = new THREE.Group();
-    let quiltMesh = null, sleepZ = null;
-    {
+    /* ---- 睡觉：被子团 + 枕头 + 后脑勺（按需惰性构建，共享 zZz 贴图） ---- */
+    let sleep = null, quiltMesh = null, sleepZ = null;
+    function ensureSleep(){
+      if (sleep) return;
+      sleep = new THREE.Group();
       const parts = [];
       // 睡姿沿局部 +Z 指向枕头。隆起从脚、膝盖、胸口到肩部连续变化。
       addPart(parts,loft('z',[
@@ -1565,22 +1612,14 @@ const RIGHUMAN = (function(){
       addPart(parts,sphG(1,9,5),'#804c48',0,.295,.566,0,0,0,.017,.004,.004);
       quiltMesh = meshOf(parts, clothMat);
       sleep.add(quiltMesh);
-      /* zzz：用一个画布精灵，睡觉状态才显示 */
-      const zc = canvas3(256, 128), zg = zc.getContext('2d');
-      zg.clearRect(0, 0, 256, 128);
-      zg.font = '700 64px -apple-system, "PingFang SC", sans-serif';
-      zg.textAlign = 'center'; zg.textBaseline = 'middle';
-      zg.fillStyle = 'rgba(190,210,240,.9)';
-      zg.fillText('z Z z', 128, 66);
-      const ztex = new THREE.CanvasTexture(zc);
-      ztex.encoding = THREE.sRGBEncoding;
-      sleepZ = new THREE.Sprite(new THREE.SpriteMaterial({ map: ztex, transparent: true, opacity: .8, depthWrite: false }));
+      /* zzz：共享画布贴图，睡觉状态才显示 */
+      sleepZ = new THREE.Sprite(new THREE.SpriteMaterial({ map: getSleepZTex(), transparent: true, opacity: .8, depthWrite: false }));
       sleepZ.scale.set(0.52, 0.26, 1);
       sleepZ.position.set(0.02, 0.50, 0.48);
       sleep.add(sleepZ);
+      sleep.visible = false;
+      root.add(sleep);
     }
-    sleep.visible = false;
-    root.add(sleep);
 
     /* 阴影：躺着时拉长 */
     const blob = shadowBlob(0.95, .82);
@@ -1669,7 +1708,8 @@ const RIGHUMAN = (function(){
       }
 
       if (state === 'sleep' || state === 'mop' || state === 'photo' ||
-          state === 'dead' || state === 'downed' || state === 'slip') return null;
+          state === 'dead' || state === 'downed' || state === 'slip' ||
+          state === 'poopBuried' || state === 'poopFaint') return null;
 
       if (seqList && seqList.length){
         if (seq.key !== state){ seq.key = state; seq.i = 0; seq.t = 0; }
@@ -1745,6 +1785,71 @@ const RIGHUMAN = (function(){
       return out;
     }
 
+    let poopMat = null, poopChest = null, poopShoulders = null, poopFace = null, poopCrown = null, poopDome = null, dizzyStars = null, stinkGlow = null;
+    function ensurePoopOverlay(){
+      if (poopMat) return;
+      poopMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0.04 });
+      const mk = (defs, parent, name) => {
+        const parts = [];
+        for (const [x, y, z, sx, sy, sz, col] of defs){
+          addPart(parts, sphG(1, 8, 6), col, x, y, z, 0, 0, 0, sx, sy, sz);
+        }
+        const mesh = meshOf(parts, poopMat);
+        mesh.name = name; mesh.castShadow = false; mesh.visible = false;
+        parent.add(mesh);
+        return mesh;
+      };
+      poopChest = mk([
+        [0, 0.34, front + 0.02, 0.13, 0.095, 0.045, '#6b451c'],
+        [-0.08, 0.24, front + 0.015, 0.08, 0.065, 0.035, '#7c5224'],
+        [0.09, 0.39, front + 0.018, 0.075, 0.06, 0.032, '#5a3814'],
+        [0.02, 0.17, front + 0.012, 0.06, 0.05, 0.03, '#835a2a']
+      ], upper, 'poop:chest');
+      poopShoulders = mk([
+        [-SW * 0.36, 0.565, 0.02, 0.105, 0.045, 0.095, '#6b451c'],
+        [SW * 0.36, 0.565, 0.02, 0.11, 0.048, 0.09, '#7a5022'],
+        [-SW * 0.28, 0.49, front + 0.018, 0.065, 0.06, 0.035, '#593612'],
+        [SW * 0.30, 0.48, front + 0.018, 0.068, 0.055, 0.035, '#825928']
+      ], upper, 'poop:shoulders');
+      poopFace = mk([
+        [0.032, 0.112, 0.104, 0.052, 0.042, 0.024, '#6b451c'],
+        [-0.042, 0.145, 0.102, 0.045, 0.036, 0.022, '#7d5426'],
+        [0.005, 0.068, 0.098, 0.038, 0.028, 0.02, '#5a3814'],
+        [-0.015, 0.178, 0.095, 0.042, 0.028, 0.022, '#7c5224']
+      ], headPivot, 'poop:face');
+      poopCrown = mk([
+        [0, 0.242, 0.01, 0.095, 0.048, 0.092, '#6b451c'],
+        [0.012, 0.278, 0.014, 0.062, 0.036, 0.06, '#7e5526'],
+        [0.004, 0.305, 0.01, 0.032, 0.026, 0.032, '#8d6230']
+      ], headPivot, 'poop:crown');
+      // 整个头部被屎山包住的大坨罩子
+      poopDome = mk([
+        [0, 0.135, 0.04, 0.155, 0.15, 0.15, '#644018'],
+        [0.02, 0.14, 0.12, 0.115, 0.105, 0.085, '#784e20'],
+        [-0.03, 0.21, 0.07, 0.105, 0.082, 0.095, '#583612'],
+        [0.01, 0.135, 0.185, 0.068, 0.062, 0.052, '#8a5f2d'],
+        [0.005, 0.138, 0.228, 0.034, 0.034, 0.032, '#996d38']
+      ], headPivot, 'poop:dome');
+      // 晕倒时的绕头旋转金星（仰躺时 headPivot 的 +Z 朝向正上方）
+      dizzyStars = new THREE.Group();
+      dizzyStars.name = 'poop:stars';
+      dizzyStars.position.set(0, 0.15, 0.31);
+      const starMat = new THREE.MeshStandardMaterial({ color: 0xffe45a, emissive: 0xffb820, emissiveIntensity: 0.75, roughness: 0.3 });
+      for (let i = 0; i < 3; i++){
+        const ang = i * (TAU3 / 3);
+        const sm = new THREE.Mesh(boxG(0.046, 0.046, 0.046), starMat);
+        sm.position.set(Math.cos(ang) * 0.16, Math.sin(ang) * 0.16, 0);
+        sm.rotation.set(0.7, 0.7, ang);
+        dizzyStars.add(sm);
+      }
+      dizzyStars.visible = false;
+      headPivot.add(dizzyStars);
+      stinkGlow = glowSprite(0x88cc44, 1.15, 0.34);
+      stinkGlow.position.set(0, 0.68, 0.02);
+      stinkGlow.visible = false;
+      upper.add(stinkGlow);
+    }
+
     /* ---------- 每帧摆姿态 ---------- */
     function update(a, dt, isOwner){
       dt = Math.min(0.06, num(dt, 0.016));
@@ -1758,7 +1863,14 @@ const RIGHUMAN = (function(){
       const sleepState = state === 'sleep';
       const dead = state === 'dead' || state === 'downed' || !!a.dead;
       const slip = state === 'slip';
-      const lying = dead || slip;
+      const buried = state === 'poopBuried';
+      const poopFaint = state === 'poopFaint' || (dead && (a.deathKind === 'poop'));
+      const buriedT = buried ? num(a.poopBuriedT, num(a.t, 0)) : 0;
+      const lying = dead || slip || buried || poopFaint;
+      const poopCoat = clamp(num(a.poopCoat, 0), 0, 1);
+      const headBuried = !!a.headBuried && poopCoat >= 0.7;
+      const poopStruggle = (slip || state === 'downed') && !a.dead && num(a.poopStruggleUntil, 0) > G.t;
+      const poopShame = !buried && !poopFaint && !lying && poopCoat > 0.25 && num(a.poopShameUntil, 0) > G.t;
       const now=G.t;
       const fallAge=slip&&a.flop&&!forced?now-a.flop.time:Infinity;
       const flail=fallAge<.39?fall(fallAge,.19,.39):0;
@@ -1821,12 +1933,14 @@ const RIGHUMAN = (function(){
       const hitE = hitT > 0 ? Math.pow(hitT / hitDur, 0.8) : 0;
 
       pose.visible = !sleepState;
-      sleep.visible = sleepState;
-
-      /* 睡觉：整只人是被子，只有呼吸与 zzz 在动 */
-      sleep.position.y=duvet<1.14?.39*bump(duvet,0,1.14):0;
-      sleep.rotation.x=duvet<1.14?-.91*bump(duvet,0,1.14):0;
-      if(sleepZ)sleepZ.visible=duvet>=1.14;
+      if (sleepState) ensureSleep();
+      if (sleep){
+        sleep.visible = sleepState;
+        /* 睡觉：整只人是被子，只有呼吸与 zzz 在动 */
+        sleep.position.y=duvet<1.14?.39*bump(duvet,0,1.14):0;
+        sleep.rotation.x=duvet<1.14?-.91*bump(duvet,0,1.14):0;
+        if(sleepZ)sleepZ.visible=duvet>=1.14;
+      }
       if(duvet<1.24&&!sleepState&&!blanket){
         const parts=[];
         addPart(parts,FORM3.cushion(.718,.16,1.01),'#914e4c',0,0,0);
@@ -1862,8 +1976,11 @@ const RIGHUMAN = (function(){
       phase=live?a.stepPhase:(phase+dt*speed*Math.PI/stride)%TAU3;
       moveBlend=live?num(a.stepWeight,0):damp(moveBlend,clamp(speed/.65,0,1),10,dt);
 
-      /* 躺下量：躺平/滑倒 → 1；动作层可以临时覆盖（比如被吵醒时从躺到坐） */
-      lie = damp(lie, lying ? 1-flail : 0, slip?13:9, dt);
+      /* 躺下量：躺平/滑倒/熏晕 → 1；埋屎未晕阶段二会撑起成跪坐（0.28） */
+      const wantLie = poopFaint ? 1
+                    : buried ? ((buriedT < 1.4 || a.poopWillFaint) ? 1 : clamp(1 - (buriedT - 1.4) / 0.55 * 0.72, 0.28, 1))
+                    : (lying ? 1 - flail : 0);
+      lie = damp(lie, wantLie, slip || buried || poopFaint ? 13 : 9, dt);
 
       resetP(P);
       P.lie = lie;
@@ -1975,6 +2092,128 @@ const RIGHUMAN = (function(){
       P.headY = hy;
       P.headX = (rage ? -0.1 : (watchState ? 0.12 : 0)) + lie * 0.15;
       P.headZ = 0;
+
+      /* ---- 倒地被拉 1~3 坨：挣扎护脸扭动 ---- */
+      if (poopStruggle && !buried){
+        P.roll += Math.sin(t * 14) * 0.18;
+        P.arm0x = -1.35 + Math.sin(t * 18) * 0.28;
+        P.arm1x = -1.35 - Math.sin(t * 18) * 0.28;
+        P.arm0z = 0.28; P.arm1z = -0.28;
+        P.elbow0 = 1.45; P.elbow1 = 1.45;
+        P.headY = Math.sin(t * 16) * 0.52;
+        P.headZ = Math.cos(t * 13) * 0.16;
+        P.lid = Math.max(P.lid, 0.85);
+        P.jaw = Math.max(P.jaw, 0.45);
+      }
+
+      /* ---- 头被埋晕 / 彻底熏昏死：全身瘫软、歪头闭眼、偶尔微抽 ---- */
+      if (poopFaint){
+        const aliveFaint = state === 'poopFaint' && !a.dead;
+        const tw = aliveFaint ? Math.pow(Math.max(0, Math.sin(t * 2.8 + seedOff)), 16) : 0;
+        P.leg0x = 0.08; P.leg1x = -0.14 + tw * 0.12;
+        P.leg0z = 0.42; P.leg1z = -0.38;
+        P.arm0x = -0.18 - tw * 0.14; P.arm1x = -0.32;
+        P.arm0z = -1.18; P.arm1z = 1.24;
+        P.elbow0 = 0.35; P.elbow1 = 0.45;
+        P.headZ = 0.44; P.headX = 0.18; P.headY = 0.32;
+        P.lid = 1; P.jaw = 0.26;
+        P.roll = 0.08;
+      }
+
+      /* ---- 「彻底埋了」三阶段专属动画 ---- */
+      if (buried){
+        const personaKey = a.persona?.key || '';
+        const isHot = personaKey === 'hothead' || !!a.persona?.chase || owner;
+        const isClean = personaKey === 'clean' || !!a.persona?.mop;
+        if (a.poopWillFaint && buriedT >= 1.15){
+          // 即将晕过去：挣扎骤弱、喘气抽搐、歪头闭眼摊倒
+          const fade = clamp((buriedT - 1.15) / 0.40, 0, 1);
+          const w = 1 - fade * 0.85;
+          P.leg0x = -0.15 + Math.sin(t * 14) * 0.25 * w;
+          P.leg1x = -0.15 - Math.sin(t * 14) * 0.25 * w;
+          P.leg0z = 0.36; P.leg1z = -0.34;
+          P.arm0x = -1.1 * w - 0.2 * fade; P.arm1x = -1.1 * w - 0.3 * fade;
+          P.arm0z = -0.55 - 0.6 * fade; P.arm1z = 0.55 + 0.65 * fade;
+          P.elbow0 = 1.1 * w + 0.35 * fade; P.elbow1 = 1.1 * w + 0.45 * fade;
+          P.headZ = 0.42 * fade; P.headY = Math.sin(t * 10) * 0.3 * w + 0.3 * fade;
+          P.lid = 1; P.jaw = 0.55 * w + 0.28 * fade;
+          P.roll = Math.sin(t * 9) * 0.18 * w + 0.08 * fade;
+        } else if (buriedT < 1.4){
+          // 阶段一：仰躺乱蹬腿 + 躯干翻滚 + 狂抹脸 → 0.82s 后猛力向外甩手甩屎
+          P.leg0x = -0.35 + Math.sin(t * 20) * 0.58;
+          P.leg1x = -0.35 - Math.sin(t * 20) * 0.58;
+          P.leg0z = 0.28; P.leg1z = -0.28;
+          P.roll = Math.sin(t * 11) * 0.34;
+          P.headY = Math.sin(t * 15) * 0.52;
+          P.headZ = Math.cos(t * 13) * 0.25;
+          P.lid = 1;
+          P.jaw = 0.52 + 0.32 * Math.abs(Math.sin(t * 14));
+          if (buriedT < 0.82){
+            P.arm0x = -1.52 + Math.sin(t * 22) * 0.22;
+            P.arm1x = -1.52 - Math.sin(t * 22) * 0.22;
+            P.arm0z = 0.35; P.arm1z = -0.35;
+            P.elbow0 = 1.62; P.elbow1 = 1.62;
+          } else {
+            P.arm0x = -0.85; P.arm1x = -0.85;
+            P.arm0z = -1.15 - Math.sin(t * 24) * 0.35;
+            P.arm1z = 1.15 + Math.sin(t * 24) * 0.35;
+            P.elbow0 = 0.35; P.elbow1 = 0.35;
+          }
+        } else {
+          // 阶段二：艰难撑起跪坐 + 抹脸干呕 / 砸地发飙 / 生无可恋望天
+          const sitU = clamp((buriedT - 1.4) / 0.55, 0, 1);
+          P.poseY = -0.26 * sitU;
+          P.leg0x = -1.15 * sitU; P.leg1x = -1.05 * sitU;
+          P.leg0z = 0.22; P.leg1z = -0.22;
+          if (isHot){
+            if (buriedT < 2.1){
+              P.arm0x = -1.45 + Math.sin(t * 20) * 0.2; P.arm1x = -1.45 - Math.sin(t * 20) * 0.2;
+              P.arm0z = 0.25; P.arm1z = -0.25; P.elbow0 = 1.42; P.elbow1 = 1.42;
+              P.upperX = 0.32; P.lid = 0.85; P.jaw = 0.45;
+            } else if (buriedT < 2.65){
+              const slam = bump((buriedT - 2.1) / 0.55, 0, 1);
+              P.arm0x = -1.72 + slam * 1.38; P.arm1x = -1.72 + slam * 1.38;
+              P.arm0z = -0.32; P.arm1z = 0.32; P.elbow0 = 0.55; P.elbow1 = 0.55;
+              P.grip0 = 1; P.grip1 = 1;
+              P.upperX = 0.24 + slam * 0.46; P.headX = 0.15 + slam * 0.25; P.jaw = 0.72;
+            } else {
+              P.arm0x = -0.65; P.arm1x = -0.65; P.arm0z = -0.45; P.arm1z = 0.45;
+              P.elbow0 = 1.1; P.elbow1 = 1.1; P.grip0 = 1; P.grip1 = 1;
+              P.upperX = 0.22; P.headX = -0.14; P.twist = Math.sin(t * 28) * 0.09; P.jaw = 0.55;
+            }
+          } else if (isClean){
+            const heave = bump((buriedT - 1.55) / 0.65, 0, 1) + bump((buriedT - 2.35) / 0.65, 0, 1);
+            P.upperX = 0.35 + heave * 0.48; P.headX = 0.38 + heave * 0.35;
+            P.jaw = 0.35 + heave * 0.60; P.lid = 0.95;
+            P.arm0x = -0.95 + Math.sin(t * 28) * 0.32; P.arm1x = -0.95 - Math.sin(t * 28) * 0.32;
+            P.arm0z = -0.78; P.arm1z = 0.78; P.elbow0 = 1.12; P.elbow1 = 1.12;
+            P.twist = Math.sin(t * 22) * 0.12;
+          } else if (buriedT < 2.55){
+            const heave = bump((buriedT - 1.55) / 0.55, 0, 1) + bump((buriedT - 2.15) / 0.55, 0, 1);
+            P.upperX = 0.30 + heave * 0.46; P.headX = 0.32 + heave * 0.34;
+            P.jaw = 0.30 + heave * 0.58; P.lid = 0.92;
+            P.arm0x = -1.25; P.arm1x = -1.25; P.arm0z = 0.24; P.arm1z = -0.24;
+            P.elbow0 = 1.38; P.elbow1 = 1.38;
+          } else {
+            // 生无可恋：双臂摊开、仰头望天微抖
+            P.upperX = -0.06; P.headX = -0.42; P.headZ = Math.sin(t * 9) * 0.16;
+            P.arm0x = -0.35; P.arm1x = -0.35; P.arm0z = -0.82; P.arm1z = 0.82;
+            P.elbow0 = 0.45; P.elbow1 = 0.45; P.jaw = 0.40; P.lid = 0.65;
+          }
+        }
+      } else if (poopShame){
+        // 阶段三：社死逃亡（双手举开不敢碰脏衣服、捂脸狂奔）或满身屎狂暴追杀
+        if (rage){
+          P.arm0z = -0.48 + Math.sin(t * 18) * 0.22;
+          P.arm1z = 0.48 - Math.sin(t * 18) * 0.22;
+          P.jaw = Math.max(P.jaw, 0.55);
+        } else {
+          P.arm0x = -0.92 + Math.sin(t * 14) * 0.14;
+          P.arm0z = -0.58; P.elbow0 = 1.38;
+          P.arm1x = -1.18; P.arm1z = -0.18; P.elbow1 = 1.55;
+          P.headX = 0.22; P.lid = Math.max(P.lid, 0.65); P.jaw = Math.max(P.jaw, 0.32);
+        }
+      }
 
       /* 附属物 */
       P.mop = (mopState && !lying) ? 1 : 0;
@@ -2372,8 +2611,14 @@ const RIGHUMAN = (function(){
         const k = 1 - burnP * 0.55;
         cr *= k; cg *= k; cb *= k;
       }
+      if (poopCoat > 0.02 && charK <= 0){
+        // 沾满屎时衣服略偏暗褐，表面微湿反光
+        cr *= 1 - poopCoat * 0.22;
+        cg *= 1 - poopCoat * 0.28;
+        cb *= 1 - poopCoat * 0.42;
+      }
       clothMat.color.setRGB(cr, cg, cb);
-      clothMat.roughness = charK > 0 ? 0.99 : (0.94 - wetK * 0.32);
+      clothMat.roughness = charK > 0 ? 0.99 : Math.max(0.42, 0.94 - wetK * 0.32 - poopCoat * 0.24);
       if (burnK > 0){
         const fl = 0.30 + 0.18 * Math.sin(t * 17 + (lseed % 7));
         clothMat.emissive.setRGB(0.92, 0.22, 0.035);
@@ -2465,13 +2710,17 @@ const RIGHUMAN = (function(){
         phoneMesh.quaternion.copy(arms[1].pivot.quaternion).multiply(arms[1].elbow.quaternion).invert();
         phoneMesh.rotateX(highPhone?-.23:curAct==='photo'?-.14:-.36);
       }
-      mop.visible = P.mop > 0.5;
-      if(mop.visible){
-        mop.rotation.y=Math.sin(t*5.5)*.20;
-        const c=Math.cos(mop.rotation.y),s=Math.sin(mop.rotation.y);
-        for(let i=0;i<2;i++){
-          const f=i?.145:.016,x=.16+.15*f,z=.1+.32*f;
-          gripAt(i,x*c+z*s,1.02-.97*f,z*c-x*s,1,true);
+      const mopVis = P.mop > 0.5;
+      if (mopVis) ensureMop();
+      if (mop){
+        mop.visible = mopVis;
+        if(mopVis){
+          mop.rotation.y=Math.sin(t*5.5)*.20;
+          const c=Math.cos(mop.rotation.y),s=Math.sin(mop.rotation.y);
+          for(let i=0;i<2;i++){
+            const f=i?.145:.016,x=.16+.15*f,z=.1+.32*f;
+            gripAt(i,x*c+z*s,1.02-.97*f,z*c-x*s,1,true);
+          }
         }
       }
       /* 着火/焦尸时手里的东西掉了 */
@@ -2511,8 +2760,10 @@ const RIGHUMAN = (function(){
 
       /* ---- 雨伞：撑开/收拢、被风吹翻、烧掉 ---- */
       const umbShown = P.umb > 0.04 || (umbBurned && !dead);   // 晴天不举着收起的伞，免得像根旗杆
-      umbGrp.visible = umbShown && !lying && !charred && !dead && !airL;
-      if (umbGrp.visible){
+      const umbVis = umbShown && !lying && !charred && !dead && !airL;
+      if (umbVis) ensureUmb();
+      if (umbGrp) umbGrp.visible = umbVis;
+      if (umbVis){
         const openK = clamp((P.umb - 0.30) / 0.70, 0, 1);
         umbClosed.visible = openK < 0.05;
         umbOpen.visible = openK >= 0.05;
@@ -2552,6 +2803,35 @@ const RIGHUMAN = (function(){
         snowGrp.scale.set(0.72 + 0.28 * k, 0.35 + 0.65 * k, 0.72 + 0.28 * k);
       }
 
+      /* ---- 3D 沾屎挂件、埋头屎山罩、晕倒金星与熏臭绿光 ---- */
+      if (poopCoat > 0.04 || headBuried || poopFaint){
+        ensurePoopOverlay();
+        poopChest.visible = poopCoat >= 0.20;
+        poopShoulders.visible = poopCoat >= 0.45;
+        poopFace.visible = poopCoat >= 0.70 && !headBuried;
+        poopCrown.visible = poopCoat >= 0.92 && !headBuried;
+        poopDome.visible = headBuried;
+        const sc = 0.72 + 0.35 * poopCoat;
+        poopChest.scale.setScalar(sc);
+        poopShoulders.scale.setScalar(sc);
+        poopFace.scale.setScalar(sc);
+        poopCrown.scale.setScalar(sc);
+        poopDome.scale.setScalar(0.88 + 0.22 * poopCoat);
+        dizzyStars.visible = poopFaint;
+        if (dizzyStars.visible){
+          dizzyStars.rotation.z = t * (a.dead ? 1.5 : 4.2);
+          dizzyStars.position.z = 0.31 + 0.025 * Math.sin(t * 5);
+        }
+        stinkGlow.visible = poopCoat >= 0.65 || headBuried;
+        if (stinkGlow.visible){
+          stinkGlow.material.opacity = (0.24 + 0.14 * Math.sin(t * 7 + (lseed % 5))) * Math.max(poopCoat, 0.8);
+          stinkGlow.position.y = 0.68 + 0.07 * Math.sin(t * 4.5);
+        }
+      } else if (poopMat){
+        poopChest.visible = poopShoulders.visible = poopFace.visible = poopCrown.visible =
+          poopDome.visible = dizzyStars.visible = stinkGlow.visible = false;
+      }
+
       if (owner){
         if (torch) torch.visible = P.torch > 0.5 && !lying;
         if (torchGlow) torchGlow.material.opacity = .35 + .40 * (P.torch > 0.5 ? 1 : clamp(num(a.torch, 0), 0, 1));
@@ -2562,7 +2842,7 @@ const RIGHUMAN = (function(){
       dbgAirRot = airL ? num(airL.rot, 0) : P.airSpin;
       dbgChar = charK;
       dbgWet = wetK;
-      dbgUmb = umbGrp.visible ? 1 : 0;
+      dbgUmb = umbGrp && umbGrp.visible ? 1 : 0;
       dbgShiver = P.shiver;
 
       /* ---- 距离 LOD：远处的小部件不画（draw call 留给近处） ----
@@ -2574,6 +2854,16 @@ const RIGHUMAN = (function(){
       if (jawMesh) jawMesh.visible = dTile < 10 || P.jaw > 0.05;
       if (handGear) handGear.visible = handGear.visible && dTile < 13;
       if (snowGrp) snowGrp.visible = snowGrp.visible && dTile < 16;
+      if (stinkGlow) stinkGlow.visible = stinkGlow.visible && dTile < 24;
+      if (poopChest){
+        const nearP = dTile < 22;
+        poopChest.visible = poopChest.visible && nearP;
+        poopShoulders.visible = poopShoulders.visible && nearP;
+        poopFace.visible = poopFace.visible && nearP;
+        poopCrown.visible = poopCrown.visible && nearP;
+        if (poopDome) poopDome.visible = poopDome.visible && nearP;
+        if (dizzyStars) dizzyStars.visible = dizzyStars.visible && nearP;
+      }
       if (umbGrp) umbGrp.visible = umbGrp.visible && dTile < 24;
       if (burnGlow) burnGlow.visible = burnGlow.visible && dTile < 26;
 
@@ -2619,7 +2909,7 @@ const RIGHUMAN = (function(){
         color: [+clothMat.color.r.toFixed(2), +clothMat.color.g.toFixed(2), +clothMat.color.b.toFixed(2)],
         emissive: +clothMat.emissiveIntensity.toFixed(2),
         umb: dbgUmb,
-        umbOpen: umbOpen.visible,
+        umbOpen: !!(umbOpen && umbOpen.visible),
         snow: +snowGrp.visible,
         charred: dbgChar > 0.5,
         wet: +dbgWet.toFixed(2),

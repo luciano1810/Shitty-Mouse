@@ -11,7 +11,7 @@ const WRECK3=(()=>{
     fire:[0xffbc42,0xff6b29,0xffdd92,0xe44516]
   };
   let opaque,bright,billows,haze,wheels,glass,time=0;
-  const chips=[],clouds=[],marks=[],ruins=new Map(),blasts=[];
+  const chips=[],clouds=[],marks=[],ruins=new Map(),blasts=[],fallen=[];
   // 城市镜头中可能同时看见上百个地块。废墟按街区缓存，每个街区只在又有
   // 楼落地时上传增量；不会被普通碎屑的容量上限截掉，也不会挤掉近景。
   const rubble=new Map();
@@ -257,10 +257,57 @@ const WRECK3=(()=>{
   function scar(p,kind){
     p=relative(p);
     const debris=[];
-    for(let i=0;i<6;i++){
-      const a=i*2.4+p.x,rad=.08+hash(i+p.z)*.49,s=.068+hash(i+p.x)*.125;
-      debris.push([p.x+Math.cos(a)*rad,(p.base||0)+.035,p.z+Math.sin(a)*rad,
-        s,.034,s*.72,(colors[kind]||colors.stone)[i%4],a,.1]);
+    const base=(p.base||0);
+    if(kind==='blast'){
+      // 车祸爆炸路面焦黑弹坑痕迹：中心碳黑叠层 + 放射状烟熏条纹 + 边缘碎渣
+      const s0=hash(p.x*13.7+p.z*7.3)*3.14;
+      for(let i=0;i<3;i++){
+        const a=s0+i*1.047,w=2.15+hash(i+p.x)*.65,d=1.65+hash(i+p.z)*.55;
+        debris.push([p.x,base+.018+i*.003,p.z,w,.016,d,i===0?0x141316:i===1?0x1f1c20:0x2a2526,a,0]);
+      }
+      for(let i=0;i<6;i++){
+        const a=s0+i*1.047+hash(i*5+p.x)*.35;
+        const rad=1.15+hash(i+p.z)*.95,len=.95+hash(i*3+p.x)*.85,wid=.28+hash(i*7+p.z)*.24;
+        debris.push([p.x+Math.cos(a)*rad,base+.016,p.z+Math.sin(a)*rad,
+          len,.012,wid,i%2?0x1d1b1e:0x322b29,a,0]);
+      }
+      for(let i=0;i<8;i++){
+        const a=i*2.4+p.x,rad=1.25+hash(i+p.z)*1.55,s=.08+hash(i+p.x)*.16;
+        debris.push([p.x+Math.cos(a)*rad,base+.042,p.z+Math.sin(a)*rad,
+          s,.045,s*.75,(i%3?colors.metal:colors.stone)[i%4],a,.12]);
+      }
+    }else if(kind==='fuel'){
+      // 燃油流淌油迹：暗黑泛油光的扁平油摊
+      const s0=hash(p.x*11.3+p.z*9.7)*3.14;
+      for(let i=0;i<3;i++){
+        const a=s0+i*1.05,w=1.45+hash(i+p.x)*.75,d=1.25+hash(i+p.z)*.65;
+        debris.push([p.x,base+.017+i*.002,p.z,w,.012,d,i===0?0x161722:i===1?0x221b2b:0x132229,a,0]);
+      }
+    }else if(kind==='cement'){
+      // 湿水泥滩：浅灰厚浆覆盖路面
+      const s0=hash(p.x*9.1+p.z*13.3)*3.14;
+      for(let i=0;i<4;i++){
+        const a=s0+i*.78,w=2.3+hash(i+p.x)*1.3,d=1.9+hash(i+p.z)*1.2;
+        debris.push([p.x+(hash(i+7)-.5)*.9,base+.022+i*.003,p.z+(hash(i+13)-.5)*.9,w,.026,d,i%2?0x9ba0a3:0x868c90,a,0]);
+      }
+    }else if(kind==='floorHole'){
+      // 室内 2F+ 炸穿楼板的黑洞与周边碎混凝土缘口
+      const rad=p.r||1.6;
+      for(let i=0;i<3;i++){
+        const a=i*1.05;
+        debris.push([p.x,base+.024+i*.002,p.z,rad*1.75,.018,rad*1.55,0x0b0c10,a,0]);
+      }
+      for(let i=0;i<10;i++){
+        const a=i*Math.PI/5+hash(p.x+i)*.3;
+        const rr=rad*(.82+hash(i+p.z)*.24);
+        debris.push([p.x+Math.cos(a)*rr,base+.065,p.z+Math.sin(a)*rr,.42,.11,.28,i%2?0x7d7a74:0x4f4d4a,a,.22]);
+      }
+    }else{
+      for(let i=0;i<6;i++){
+        const a=i*2.4+p.x,rad=.08+hash(i+p.z)*.49,s=.068+hash(i+p.x)*.125;
+        debris.push([p.x+Math.cos(a)*rad,base+.035,p.z+Math.sin(a)*rad,
+          s,.034,s*.72,(colors[kind]||colors.stone)[i%4],a,.1]);
+      }
     }
     marks.push({...p,scope:p.scope??layer(),debris});
     if(marks.length>160)marks.shift();
@@ -376,11 +423,27 @@ const WRECK3=(()=>{
       plume(p,'dust',2.75,2.85);scatter(p,'stone',14,1.68);
     }
   }
+  function toppleProp(p,kind,dirX,dirZ,dims={},onLand=null){
+    const l=Math.hypot(dirX||0,dirZ||0);
+    const dx=l>1e-4?dirX/l:Math.cos(p.x*3.7+p.z*5.1),dz=l>1e-4?dirZ/l:Math.sin(p.x*3.7+p.z*5.1);
+    const yaw=Math.atan2(dx,dz);
+    const rec={
+      x:p.x,z:p.z,base:p.base??0,scope:p.scope??layer(),kind,
+      dx,dz,yaw,age:0,landed:false,onLand,
+      len:dims.len??4.2,rad:dims.rad??.22,
+      topW:dims.topW??0,topH:dims.topH??0,topD:dims.topD??0,
+      color:dims.color??0x5a636c,topColor:dims.topColor??0x78828c,
+      duration:dims.duration??.9,stay:dims.stay??22
+    };
+    fallen.push(rec);
+    if(fallen.length>42)fallen.shift();
+    return rec;
+  }
   function update(dt){
     if(!opaque)return;
     const view=typeof TIDE_DISTRICT==='undefined'?null:TIDE_DISTRICT.show();
     if(rubble.size)drawRemains(view);
-    if(!chips.length&&!clouds.length&&!marks.length&&!blasts.length){
+    if(!chips.length&&!clouds.length&&!marks.length&&!blasts.length&&!fallen.length){
       opaque.visible=bright.visible=billows.visible=haze.visible=wheels.visible=glass.visible=false;return;
     }
     const scope=layer(),px=view?.x??rat.x/40,pz=view?.z??rat.y/40;
@@ -461,6 +524,40 @@ const WRECK3=(()=>{
         add(opaque,ride.x,ride.y,ride.z,w,h,d,c,a+m.car.rotation.y,r);
       }
     }
+    for(let i=fallen.length-1;i>=0;i--){
+      const f=fallen[i];
+      f.age+=dt;
+      const totalLife=f.duration+f.stay;
+      if(f.age>=totalLife){fallen.splice(i,1);continue;}
+      const u=Math.min(1,f.age/f.duration);
+      const pitch=(Math.PI/2)*(u*u);
+      if(u>=1 && !f.landed){
+        f.landed=true;
+        const tipX=f.x+f.dx*f.len,tipZ=f.z+f.dz*f.len;
+        const midX=f.x+f.dx*f.len*.52,midZ=f.z+f.dz*f.len*.52;
+        if(f.onLand){
+          try{f.onLand(tipX,tipZ,midX,midZ,f);}catch(_){}
+        }
+      }
+      if(f.scope!==scope || !near(f))continue;
+      const fade=f.age>totalLife-2?Math.max(0,(totalLife-f.age)/2):1;
+      if(fade<=.02)continue;
+      const sp=Math.sin(pitch),cp=Math.cos(pitch);
+      const halfL=f.len*.5;
+      const cx=f.x+f.dx*sp*halfL,cy=f.base+f.rad+cp*halfL,cz=f.z+f.dz*sp*halfL;
+      const r=f.rad*2*fade;
+      add(opaque,cx,cy,cz,r,f.len*fade,r,f.color,f.yaw,0,pitch);
+      if(f.topW>0 && f.topH>0 && f.topD>0){
+        const tipFrac=f.kind==='towerCrane'?.92:.88;
+        const tx=f.x+f.dx*sp*(f.len*tipFrac),ty=f.base+f.rad+cp*(f.len*tipFrac),tz=f.z+f.dz*sp*(f.len*tipFrac);
+        add(opaque,tx,ty,tz,f.topW*fade,f.topH*fade,f.topD*fade,f.topColor,f.yaw,0,pitch);
+        if(f.kind==='towerCrane'){
+          // 塔吊倒伏后的横臂与配重块
+          const jx=tx+f.dx*sp*3.6,jy=ty+cp*3.6,jz=tz+f.dz*sp*3.6;
+          add(opaque,jx,jy,jz,1.1*fade,1.1*fade,f.topD*.85*fade,0xf5ae29,f.yaw+Math.PI/2,0,pitch*.4);
+        }
+      }
+    }
     for(const m of [opaque,bright,billows,haze,wheels,glass]){
       m.visible=m.count>0;
       if(m.visible){
@@ -472,8 +569,8 @@ const WRECK3=(()=>{
   function reset(){
     for(const {mesh} of rubble.values())if(mesh){mesh.removeFromParent();mesh.dispose();}
     rubble.clear();
-    chips.length=clouds.length=marks.length=blasts.length=0;ruins.clear();time=0;
+    chips.length=clouds.length=marks.length=blasts.length=fallen.length=0;ruins.clear();time=0;
     if(opaque)for(const m of [opaque,bright,billows,haze,wheels,glass]){m.count=0;m.visible=false;}
   }
-  return {build,scatter,plume,carBlast,aircraftBlast,scar,collapse,update,reset,layer};
+  return {build,scatter,plume,carBlast,aircraftBlast,scar,collapse,toppleProp,update,reset,layer,fallenCount:()=>fallen.length};
 })();

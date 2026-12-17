@@ -13,13 +13,17 @@ const CITYIMPACT=(function(){
   }
   function blast(p,train,power=4.3){
     const at={...p,scope:'street',y:p.base+(train?.68:.44)};
-    if(typeof WRECK3!=='undefined')WRECK3.carBlast(at,train?4.85:power,!train);
+    const roll=typeof CITYDAMAGE!=='undefined'&&CITYDAMAGE.blastRoll
+      ?(train?CITYDAMAGE.blastRoll(5.6,1.82,1.70,1.98):CITYDAMAGE.blastRoll(5.1,1.66,1.54,1.82))
+      :{r:train?5.6:5.1,power:train?1.82:1.66,scale:1};
+    const visualR=train?roll.r*.96:Math.max(power*.92,roll.r*.95);
+    if(typeof WRECK3!=='undefined')WRECK3.carBlast(at,visualR,!train);
     if(!train){
-      CITYDAMAGE.detonate(at,4.1,1.46,{ratCrash:!!p.fromRat});
+      CITYDAMAGE.detonate(at,roll.r,roll.power,{ratCrash:!!p.fromRat});
     }else{
-      if(typeof RoadDamage!=='undefined')RoadDamage.blast(at,4.55,1.74);
-      if(typeof TideFire!=='undefined')TideFire.burstAt(at,3.1,!!p.fromRat);
-      window.TideDynamics?.emit('blast',{...at,shockRadius:11},26,4.6);
+      if(typeof RoadDamage!=='undefined')RoadDamage.blast(at,roll.r,roll.power);
+      if(typeof TideFire!=='undefined')TideFire.burstAt(at,3.6*roll.scale,!!p.fromRat);
+      window.TideDynamics?.emit('blast',{...at,shockRadius:12*roll.scale},26,4.8*roll.scale);
     }
     impactFx?.(p,train);
   }
@@ -82,17 +86,17 @@ const CITYIMPACT=(function(){
   function watch(b,customLabel){
     if(!near(b.p))return;
     focus={b,until:time+6.2};follow=false;
-    if(typeof UI3==='undefined')return;
-    const label=customLabel||(b.train?(b.intoGap?'列车坠入断桥':'列车冲下高架'):'冲出护栏');
-    const note=UI3.toast(label+'　·　点按跟随','warn');
-    if(!note)return;
-    note.style.pointerEvents='auto';
-    note.style.cursor='pointer';
-    note.onclick=()=>{
-      if(focus?.b!==b || time>=focus.until || G.over || G3.paused)return;
-      follow=!follow;
-      note.querySelector('.u3-ttext').textContent=label+(follow?'　·　点按返回':'　·　点按跟随');
-    };
+    if(typeof CITY_NEWS==='undefined'||!CITY_NEWS.breaking)return;
+    const label=customLabel||(b.train?(b.intoGap?'列车坠入断桥':'列车冲下高架'):'车辆冲出护栏');
+    CITY_NEWS.breaking(label,'点按新闻横幅切换跟随视角',{
+      topic:b.train?'train':'carCrashes',
+      canFollow:()=>focus?.b===b && time<focus.until && !G.over && !G3.paused,
+      follow(liveItem){
+        if(focus?.b!==b || time>=focus.until || G.over || G3.paused)return;
+        follow=!follow;
+        if(liveItem)liveItem.sub=follow?'正在跟随现场画面 · 点按返回':'点按新闻横幅切换跟随视角';
+      }
+    });
   }
   function syncPose(b){
     const m=b.model,p=b.p,c=b.train?1.13:.4;
@@ -173,6 +177,24 @@ const CITYIMPACT=(function(){
     if(car.effect)car.effect.lost=true;
     car.active=false;car.drop=0;car.effect=null;
     stats.cars++;stats.droppedCars++;
+    return true;
+  }
+  // 滨海海堤护栏破口：失控车辆从海堤缺口直冲入海，溅起大水花并沉没。
+  function plungeSea(car,mesh,body,gap){
+    if(!root||!mesh||!car.active||bodies.length>20)return false;
+    const ux=gap?gap.seaX:Math.sin(car.yaw),uz=gap?gap.seaZ:Math.cos(car.yaw);
+    const spd=Math.max(5.5,car.speed||6.5);
+    const fromRat=!!(body?.ratCrash||body?.ratIncidentUntil>G.t||Evidence?.active);
+    const b={model:carModel(car,mesh),p:{x:car.x,y:Math.max(.35,car.y+.25),z:car.z},
+      vx:ux*spd,vz:uz*spd,vy:1.35,fromRat,asset:body||{claimAsset:car.claimAsset,kind:car.type},
+      train:false,droppedGap:true,yaw:car.yaw,yawRate:.45,
+      flip:1,side:1,dir:1,delay:0,launch:0,airborne:true,
+      pitch:.18,pitchRate:1.6,rollRate:1.25,
+      color:'#'+car.color.getHexString(),length:mesh.len*car.scale,width:mesh.wid*car.scale};
+    start(b);
+    if(car.effect)car.effect.lost=true;
+    car.active=false;car.effect=null;
+    stats.cars++;watch(b,'冲破海堤坠海');
     return true;
   }
 
@@ -583,28 +605,34 @@ const CITYIMPACT=(function(){
       const tow=w.wreck?.tow;
       if(tow){x+=tow.x;y+=tow.lift;z+=tow.z;}
       if(!near(w.p))continue;
-      const a=w.yaw,c=Math.cos(a),s=-Math.sin(a),l=w.length,d=w.width,h=w.train?1:.49;
+      let a=w.yaw,spin=w.spin;
+      if(tow && tow.align>0 && tow.yaw!=null){
+        const target=tow.yaw+Math.PI/2;
+        a+=Math.atan2(Math.sin(target-a),Math.cos(target-a))*tow.align;
+        spin*=(1-tow.align);
+      }
+      const c=Math.cos(a),s=-Math.sin(a),l=w.length,d=w.width,h=w.train?1:.49;
       if(w.keepModel){
         // 三维车厢本体已保留在现场，这里仅补充车底焦黑烟迹与散落脱落的转向架/轮轴残件。
         part(smoke,x,y+.04,z,l*.84,.09,d*1.08,'#262321',a);
         for(const k of [-1,1]){
           const bx=x+c*k*l*.31-s*k*d*.58,bz=z+s*k*l*.31+c*k*d*.58;
-          part(debris,bx,y+.21,bz,1.18,.28,.54,'#384049',a+.38*k,w.spin*k);
+          part(debris,bx,y+.21,bz,1.18,.28,.54,'#384049',a+.38*k,spin*k);
           part(debris,x-c*k*l*.22+s*k*d*.66,y+.12,z-s*k*l*.22-c*k*d*.66,.74,.09,.44,w.color,a-.5*k,.14*k);
         }
         continue;
       }
       part(smoke,x,y+.035,z,l*.62,.084,d*.82,'#302e2c',a);
-      part(debris,x,y+h*.35,z,l*.89,h*.59,d*.92,'#433e39',a,w.spin*.46);
+      part(debris,x,y+h*.35,z,l*.89,h*.59,d*.92,'#433e39',a,spin*.46);
       for(const k of [-1,1]){
-        part(debris,x-s*k*d*.43,y+h*.64,z+c*k*d*.43,l*.71,h*.65,.13,w.color,a,w.spin*k*.72);
-        part(debris,x+c*k*l*.38,y+h*.46,z+s*k*l*.38,l*.24,h*.42,d*.96,'#716764',a,w.spin*k);
+        part(debris,x-s*k*d*.43,y+h*.64,z+c*k*d*.43,l*.71,h*.65,.13,w.color,a,spin*k*.72);
+        part(debris,x+c*k*l*.38,y+h*.46,z+s*k*l*.38,l*.24,h*.42,d*.96,'#716764',a,spin*k);
         for(let j=0;j<3;j++){
           const off=(j-1)*l*.19;
-          part(debris,x+c*off-s*k*d*.47,y+.79*h,z+s*off+c*k*d*.47,l*.13,h*.24,.085,'#272e30',a,w.spin);
+          part(debris,x+c*off-s*k*d*.47,y+.79*h,z+s*off+c*k*d*.47,l*.13,h*.24,.085,'#272e30',a,spin);
         }
       }
-      part(debris,x+.14,y+.98*h,z,l*.58,.13,d*.74,'#80756d',a+.24,w.spin);
+      part(debris,x+.14,y+.98*h,z,l*.58,.13,d*.74,'#80756d',a+.24,spin);
     }
     for(let i=chips.length-1;i>=0;i--){
       const a=chips[i],t=time-a.at,r=a.size,life=a.water?1.46:2.4;
@@ -627,7 +655,7 @@ const CITYIMPACT=(function(){
     const q=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(eye,to,cam.up));
     cam.position.lerp(eye,blend);cam.quaternion.slerp(q,blend);
   }
-  return {build,reset,derail,skid,dropCar,guard,update,render,camera,follow:on=>{follow=on;},
+  return {build,reset,derail,skid,dropCar,plungeSea,guard,update,render,camera,follow:on=>{follow=on;},
     stats:()=>({...stats,airborne:bodies.filter(b=>b.air&&!b.rest).length,
       restingTrains:restingTrains.length,couplers:couplers.length,wrecks:wrecks.length,active:bodies.length})};
 })();

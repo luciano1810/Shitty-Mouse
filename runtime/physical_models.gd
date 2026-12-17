@@ -63,6 +63,34 @@ func _finish(family: String) -> StandardMaterial3D:
 	surfaces[family] = m
 	return m
 
+func prewarm() -> Array:
+	# Pre-generate procedural NoiseTexture2D finishes and unit primitive mesh arrays
+	# during loading so encountering cardboard/wood/fruit props mid-walk never stalls.
+	var mats: Array = []
+	for fam in ["matte", "metal", "paint", "glass", "peel", "rind", "kraft", "wood"]:
+		mats.append(_finish(fam))
+	for shape in ["box", "sphere", "cylinder"]:
+		if not primitives.has(shape):
+			var mesh
+			if shape == "box":
+				mesh = BoxMesh.new()
+				mesh.size = Vector3.ONE
+			elif shape == "sphere":
+				mesh = SphereMesh.new()
+				mesh.radius = .5
+				mesh.height = 1.
+				mesh.radial_segments = 24
+				mesh.rings = 12
+			else:
+				mesh = CylinderMesh.new()
+				mesh.height = 1.
+				mesh.bottom_radius = .5
+				mesh.top_radius = .5
+				mesh.radial_segments = 24
+				mesh.rings = 1
+			primitives[shape] = mesh.get_mesh_arrays()
+	return mats
+
 func _batch(family: String) -> Dictionary:
 	if not batches.has(family):
 		batches[family] = {"points":PackedVector3Array(), "normals":PackedVector3Array(),

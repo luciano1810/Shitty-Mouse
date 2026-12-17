@@ -81,24 +81,20 @@ const PURSUIT_UI = (function(){
     document.body.classList.toggle('pursuit-alert', !notice.hidden);
     if (notice.hidden) return;
     notice.classList.toggle('danger', !!threat || seconds>0);
-    let title,hint;
+    let title;
     if(threat){
       const role=PURSUIT.info(threat.role);
       title=role.warning || '快躲！'+role.name;
-      hint=role.hint;
     }else if(seconds>0){
       title='位置已暴露 · '+seconds+' 秒';
-      hint='附近追兵可追踪你，躲藏能解除标记';
     }else if(now<duty?.until){
       const role=PURSUIT.info(duty.role);
       title=role.name+'发现了你';
-      hint=role.hint;
     }else{
-      title='追击升至 '+p.level+' 级 · '+PURSUIT.label(p.tier);
-      hint=p.tier.hint;
+      title='追击升级！';
     }
     notice.firstElementChild.textContent=title;
-    notice.lastElementChild.textContent=hint;
+    notice.lastElementChild.textContent='';
   }
 
   return {update};

@@ -87,6 +87,19 @@ const TIDE_PASSENGERS=(()=>{
     const wait=()=>{
       n.walkSpeed=n.vx=n.vy=0;humanStride(n,0,dt);npcSlipCheck(n,dt);return true;
     };
+    // 航站楼内遇到明火或屎时，排队/候机/客舱旅客立刻起身退避，不再呆站或坐着不动。
+    const nearFire=typeof npcAvoidFire==='function' && npcAvoidFire(n,dt);
+    const nearPoop=!nearFire && typeof npcAvoidPoop==='function' && npcAvoidPoop(n,dt);
+    if(nearFire || nearPoop){
+      const px0=n.x,py0=n.y;
+      if(n.seatMix>0)n.seatMix=Math.max(0,n.seatMix-6.5*dt);
+      if(n.seatMix<=.38)CONTACT3.move(n,n.vx*dt,n.vy*dt,11);
+      const walked=Math.hypot(n.x-px0,n.y-py0);
+      n.walkSpeed=walked/Math.max(.001,dt);
+      if(walked>.002)n.ang=Math.atan2(n.y-py0,n.x-px0);
+      humanStride(n,walked/TILE,dt);npcSlipCheck(n,dt);
+      return true;
+    }
     if(q.index===q.path.length){
       const o=q.seat;
       if(!o||o.broken||o._hidden){
@@ -108,10 +121,21 @@ const TIDE_PASSENGERS=(()=>{
       if(stage)n.ang=stage==='desk'?-Math.PI/2:stage==='reader'?Math.PI:Math.PI/2;
       q.wait+=dt;
       if(q.wait>=seconds&&process(n,q,stage)){q.index++;q.wait=0;q.stuck=0;n.path=[];n.pathT=0;}
+      else if(q.wait>=seconds && stage && (q.frownCd||0)<G.t){
+        q.frownCd=G.t+6.5;
+        const txt=stage==='desk'?'值机柜台怎么坏了？':stage==='reader'?'登机口出故障了？我的航班！':'廊桥封了，还能登机吗？';
+        n.bubble={txt,life:2.2,max:2.2};
+      }
       return wait();
     }
     if(prior?.tripT1&&!prior.dead&&prior.tripT1.index>=q.index&&Math.hypot(n.x-prior.x,n.y-prior.y)<1.105*TILE)return wait();
-    if(q.index>8&&!TIDE_STRUCTURE.available(q.gate))return wait();
+    if(q.index>8&&!TIDE_STRUCTURE.available(q.gate)){
+      if((q.frownCd||0)<G.t){
+        q.frownCd=G.t+7;
+        n.bubble={txt:'航班怎么取消了？！',life:2.2,max:2.2};
+      }
+      return wait();
+    }
     const px=n.x,py=n.y,dist=Math.min(d,q.speed*dt)*TILE;
     if(q.stuck>.62){
       if(!n.path?.length||n.pathT<=0){

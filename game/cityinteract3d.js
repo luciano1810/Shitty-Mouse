@@ -134,6 +134,70 @@ const CITYACT = (function(){
       variants: [{ key: 'drink', label: '买饮料', hint: '罐子掉进取物口', tint: 0x6fd6ff }] }
   ];
 
+  // 型号、动作、反馈和游戏效果分开。相同机型可使用不同的声音、产物和颜色。
+  const activities={};
+  function activity(key,name,label,model,effect,tint){
+    activities[key]={key,name,label,hint:'',model,effect,tint};
+  }
+  activity('flour','面粉袋','咬破面粉袋','sack','dust',0xffdfac);
+  activity('steam','蒸点炉','掀飞笼盖','steam','rice',0xf5ab52);
+  activity('mill','茶碾','扒飞茶末','mill','dust',0x89ca85);
+  activity('brew','茶炉','撞洒茶水','pot','wash',0x5dba92);
+  activity('catalog','目录柜','扯出索引卡','books','paper',0xdeb06e);
+  activity('stamp','盖章台','乱踩印泥','press','ink',0xe25847);
+  activity('vinyl','唱片箱','扒飞唱片','records','discs',0xc381d7);
+  activity('listen','电唱机','乱拨唱针','turntable','music',0xe87999);
+  activity('spray','喷雾花架','咬破喷雾管','garden','wash',0x5acfa6);
+  activity('wrap','包装台','扒散花束','flowers','petals',0xff729a);
+  activity('print','彩印机','踩住打印键','printer','paper',0x49b8ba);
+  activity('weigh','台秤','跳上秤盘','scale','ding',0xf9b436);
+  activity('bag','打包机','咬穿零食袋','press','cheese',0xf59d50);
+  activity('shave','刨冰机','扒飞碎冰','mill','snow',0x63cff2);
+  activity('syrup','糖浆架','撞倒糖浆瓶','bottles','milk',0xf76778);
+  activity('grind','磨豆机','撞翻咖啡豆','mill','coffee',0xcc895a);
+  activity('coffee','手冲壶','拱翻咖啡壶','pot','coffee',0xc78f6b);
+  activity('scan','扫码台','乱踩扫码器','screen','ding',0x47d8af);
+  activity('receipt','收银机','扯爆小票卷','printer','paper',0x58c6aa);
+  activity('measure','量尺台','弹飞卷尺','scale','ding',0xebbe5a);
+  activity('sew','缝纫机','缠乱线轴','press','noise',0xe48893);
+  activity('knead','面粉堆','钻进面粉堆','sack','dust',0xfaca76);
+  activity('bake','烤炉','偷叼面包','oven','cheese',0xff9241);
+  activity('noodles','煮面炉','掀翻面碗','pot','rice',0xf6ae62);
+  activity('boil','火锅炉','扒翻辣椒碟','pot','chili',0xf45e3e);
+  activity('chop','备菜台','踩翻菜盆','scale','ding',0x88d078);
+  activity('grill','煎台','叼走烤鱼','oven','fish',0xef9557);
+  activity('ticket','取票机','狂扯号码纸','printer','paper',0xf3ab4b);
+  activity('checkin','登记机','乱踩登记键','screen','ding',0x71cdd4);
+  activity('key','房卡机','扒飞房卡','printer','cards',0xead18b);
+  activity('chalk','粉笔盒','踩碎粉笔','chalk','dust',0x93cab5);
+  activity('bell','电铃','乱敲电铃','bell','noise',0xe05643);
+  activity('books','作业架','扒落作业本','books','paper',0x61aaa3);
+  activity('paint','颜料架','打翻颜料','bottles','ink',0xd94b77);
+  activity('clay','陶艺台','撞歪陶罐','clay','dust',0xb97249);
+  activity('blocks','模型台','推倒积木','blocks','ding',0xdb9a47);
+  activity('frame','小画架','抓花画布','frame','ink',0x6fc39c);
+  activity('fossil','化石台','刨出骨头','fossil','dust',0xd2b681);
+  activity('gauze','纱布架','扯开纱布卷','gauze','paper',0x6dc1bc);
+  activity('tray','托盘架','撞翻托盘','tray','ding',0xa4cdd1);
+  activity('exhibit','展柜','撞歪船模','ship','ding',0x77ccc9);
+  activity('project','放映机','乱拨放映机','projector','noise',0xad93ed);
+  activity('pulse','心率仪','蹦上心率仪','screen','ding',0xf16880);
+  activity('sport','计时器','乱按计时器','screen','ding',0x77cc7b);
+  activity('report','报告机','撕碎报告','printer','paper',0x83d8af);
+  activity('sample','样品架','撞翻样品瓶','bottles','ink',0x69ccdb);
+  activity('scope','显微镜','扒落切片','scope','glow',0x64b6e4);
+  activity('air','充气泵','拔掉气管','fan','gust',0xf0b24a);
+  activity('view','观景镜','撞歪镜筒','scope','ding',0x5abcc6);
+  activity('test','检测台','乱拨仪表','screen','ding',0x72d5be);
+  activity('fan','通风机','把碎纸塞进风机','fan','gust',0x6cd2dc);
+  activity('reboot','控制台','乱踩控制台','screen','noise',0x67d5f7);
+  activity('count','点钞机','扯飞钞票','printer','cash',0x71cc84);
+  activity('record','录音台','对着麦克风尖叫','turntable','music',0xe27567);
+  activity('copy','复印机','复印鼠屁股','printer','paper',0xa0b3d4);
+  activity('chill','冷风机','扒出冰碴','fan','snow',0x8be4ff);
+  activity('drill','台钻','乱踩台钻开关','press','noise',0xeeb04b);
+  IN_TYPES.push({type:'activity',name:'操作台',show:'item',pts:2,variants:Object.values(activities)});
+
   const TYPE_BY_KEY = {};
   for (const t of OUT_TYPES) TYPE_BY_KEY[t.type] = t;
   for (const t of IN_TYPES) TYPE_BY_KEY[t.type] = t;
@@ -563,7 +627,7 @@ const CITYACT = (function(){
   }
   function emit(rec, color, count, power, kind){
     const wx = w3x(rec.px), wz = w3z(rec.py);
-    const wy = rec.baseY || 0;
+    const wy = (rec.baseY || 0)+(rec.variant?.effect ? .88 : 0);
     /* 室内用自带粒子：FX3 的 y 是地面高度，会把室内粒子撒到楼外 */
     if (!rec.indoor && typeof FX3 !== 'undefined' && FX3 && FX3.burst){
       try { FX3.burst(wx, wz, color, count, power); return; } catch (e){}
@@ -616,7 +680,10 @@ const CITYACT = (function(){
   function dgeo(kind){
     if (debrisGeo[kind]) return debrisGeo[kind];
     baseGeo();
-    if (kind === 'can') debrisGeo[kind] = new THREE.CylinderGeometry(0.045, 0.045, 0.13, 8);
+    if (kind === 'disc') debrisGeo[kind]=new THREE.CylinderGeometry(.174,.174,.018,14);
+    else if(kind==='lid')debrisGeo[kind]=new THREE.CylinderGeometry(.26,.26,.052,14);
+    else if(kind==='petal')debrisGeo[kind]=new THREE.SphereGeometry(.051,5,4);
+    else if (kind === 'can') debrisGeo[kind] = new THREE.CylinderGeometry(0.045, 0.045, 0.13, 8);
     else if (kind === 'paper') debrisGeo[kind] = new THREE.PlaneGeometry(0.18, 0.24);
     else if (kind === 'box') debrisGeo[kind] = new THREE.BoxGeometry(0.22, 0.16, 0.18);
     else if (kind === 'cash') debrisGeo[kind] = new THREE.PlaneGeometry(0.20, 0.09);
@@ -635,7 +702,7 @@ const CITYACT = (function(){
   function spawnDebris(rec, kind, color, n, opts){
     if (!scene) return;
     opts = opts || {};
-    const wx = w3x(rec.px), wz = w3z(rec.py), wy = (rec.baseY || 0) + 0.5;
+    const wx=w3x(rec.px),wz=w3z(rec.py),base=rec.baseY||0,wy=base+(opts.height??.5);
     for (let i = 0; i < n && debris.length < 26; i++){
       const mesh = new THREE.Mesh(dgeo(kind), dmat(color));
       mesh.position.set(wx + (Math.random() - 0.5) * 0.3, wy, wz + (Math.random() - 0.5) * 0.3);
@@ -643,11 +710,12 @@ const CITYACT = (function(){
       mesh.scale.setScalar(0.9 + Math.random() * 0.5);
       mesh.renderOrder = 2;
       scene.add(mesh);
+      const spread=opts.spread||1.2;
       debris.push({
-        mesh: mesh, t: 0, life: opts.life || 1.5,
-        vx: (opts.vx || 0) + (Math.random() - 0.5) * 1.2,
+        mesh: mesh, ground:base+.03, t: 0, life: opts.life || 1.5,
+        vx: (opts.vx || 0) + (Math.random() - 0.5) * spread,
         vy: 1.8 + Math.random() * 2.2,
-        vz: (opts.vz || 0) + (Math.random() - 0.5) * 1.2,
+        vz: (opts.vz || 0) + (Math.random() - 0.5) * spread,
         spin: (Math.random() - 0.5) * 9
       });
     }
@@ -662,8 +730,8 @@ const CITYACT = (function(){
       d.mesh.position.z += d.vz * dt;
       d.mesh.rotation.x += d.spin * dt;
       d.mesh.rotation.z += d.spin * 0.7 * dt;
-      if (d.mesh.position.y < 0.03){
-        d.mesh.position.y = 0.03;
+      if (d.mesh.position.y < d.ground){
+        d.mesh.position.y = d.ground;
         d.vy = Math.abs(d.vy) * 0.28;
         d.vx *= 0.72; d.vz *= 0.72;
       }
@@ -1042,8 +1110,66 @@ const CITYACT = (function(){
     return { pool: v };
   }
 
-  /* ---------- 室内 11 种 ---------- */
+  /* ---------- 室内 ---------- */
+  const shopMischief={
+    vendingIndoor:{label:'撞下汽水罐',effect:'milk'},
+    newsRack:{label:'扯飞报纸',effect:'paper'},
+    powerBank:{label:'乱拔充电线',effect:'noise'},
+    deskBell:{label:'跳踩前台铃',effect:'ding'},
+    drawerUnit:{label:'扒乱抽屉',effect:'paper'},
+    waterDispenser:{label:'拧开水龙头',effect:'wash'}
+  };
+  const shopVariants={
+    bao:{name:'竹笼蒸点台',label:'偷叼包子',hint:'',tint:0xffbd68,effect:'rice'},
+    tea:{name:'功夫茶席',label:'扫落茶杯',hint:'',tint:0x98d4b8,effect:'wash'},
+    ice:{name:'刨冰吧台',label:'打翻红豆冰',hint:'',tint:0x84e1fa,effect:'milk'},
+    rose:{name:'玫瑰花盆',label:'撞翻玫瑰',hint:'花瓣和泥土会撒出来',tint:0xf55674},
+    daisy:{name:'雏菊花盆',label:'撞翻雏菊',hint:'花瓣和泥土会撒出来',tint:0xffdf80}
+  };
+
+  function buildShopCounter(rec,P){
+    const s=P.solid,v=rec.variant.tint,wood=0x935635,porcelain=0xfff2d6;
+    s.box(1.72,.88,.68,0,.44,0,wood);
+    for(let i=-4;i<=4;i++)s.box(.16,.68,.04,i*.18,.46,.35,v);
+    s.box(1.85,.08,.8,0,.92,0,0x402e28);
+    if(rec.variant.key==='bao'){
+      for(const x of [-.51,0,.51]){
+        const n=x===0?1:2;
+        for(let i=0;i<n;i++){
+          s.cyl(.227,.14,x,1.03+i*.14,0,0xe6ae64,16);
+          s.cyl(.236,.022,x,1.09+i*.14,0,wood,16);
+        }
+        for(const [dx,dz] of [[-.09,.06],[.09,.06],[0,-.095]]){
+          s.sphere(.082,x+dx,.99+n*.14,dz,porcelain);
+          s.cone(.043,.05,x+dx,1.075+n*.14,dz,porcelain);
+        }
+      }
+    }else if(rec.variant.key==='tea'){
+      s.box(1.34,.055,.56,0,.99,0,0xb87742);
+      s.sphere(.16,-.33,1.15,0,0x9b4933);
+      s.cyl(.115,.04,-.33,1.29,0,wood,12);
+      s.sphere(.036,-.33,1.33,0,wood);
+      s.cyl(.047,.23,-.13,1.19,0,0x9b4933,8,0,0,-1);
+      s.ring(.102,-.51,1.16,0,wood,0,Math.PI/2);
+      for(const x of [.12,.33,.54])for(const z of [-.12,.12]){
+        s.cyl(.072,.078,x,1.055,z,porcelain,12);
+        s.cyl(.061,.006,x,1.095,z,0xb06328,12);
+      }
+    }else{
+      for(const x of [-.52,0,.52]){
+        s.cyl(.19,.13,x,1.03,0,v,14);
+        s.sphere(.17,x,1.11,0,0xe8faff);
+        for(let i=0;i<7;i++)s.sphere(.031,x+.09*Math.cos(i),1.26,.09*Math.sin(i),0x902c43);
+        s.cyl(.014,.29,x+.13,1.32,0,0xed8298,6,0,0,-.36);
+      }
+      P.glass.box(1.78,.47,.025,0,1.2,.34,0xbdedfa);
+    }
+    P.glow.box(1.62,.032,.02,0,.84,.38,v);
+    addPool(P.group,v,1.7,.02);
+  }
+
   function buildCoffeeCounter(rec, P){
+    if(rec.variant.effect)return buildShopCounter(rec,P);
     const s = P.solid, g = P.glow, glass = P.glass;
     s.box(1.28, 0.92, 0.62, 0, 0.48, 0, C.wood2);
     s.box(1.22, 0.62, 0.04, 0, 0.46, 0.33, 0x3a281c);
@@ -1182,7 +1308,14 @@ const CITYACT = (function(){
       const a = i / 7 * Math.PI * 2;
       s.cone(0.13, 0.44, Math.cos(a) * 0.16, 0.90 + (i % 2) * 0.10, Math.sin(a) * 0.16, i % 2 ? 0x4a7a4a : 0x5a8a52, a, 0, 0.8);
     }
-    g.sphere(0.05, 0, 1.14, 0, 0x9cffb0);
+    if(rec.variant.key==='rose'||rec.variant.key==='daisy'){
+      for(let i=0;i<5;i++){
+        const x=.18*Math.cos(i*1.257),z=.18*Math.sin(i*1.257),y=1.1+.08*(i%2);
+        s.cyl(.014,.36,x,y-.18,z,0x448449,5);
+        for(let j=0;j<6;j++)s.sphere(.044,x+.063*Math.cos(j*1.047),y,z+.063*Math.sin(j*1.047),rec.variant.tint);
+        g.sphere(.046,x,y+.026,z,0xffae36);
+      }
+    }else g.sphere(0.05, 0, 1.14, 0, 0x9cffb0);
     addPool(P.group, 0x7fd6a8, 1.4, 0.02);
     return { pool: 0x7fd6a8 };
   }
@@ -1248,7 +1381,140 @@ const CITYACT = (function(){
     return { pool: v };
   }
 
+  function buildActivity(rec,P){
+    const s=P.solid,g=P.glow,{model,tint:v}=rec.variant;
+    const dark=0x293946,cream=0xfff0ce,wood=0xa36b48,metal=0xaabfc8;
+    const box=(...args)=>s.box(...args),disc=(r,h,x,y,z,c)=>s.cyl(r,h,x,y,z,c,12);
+    box(.72,.12,.61,0,.08,0,dark);
+    box(.68,.64,.56,0,.44,0,['books','garden','flowers','records','steam'].includes(model)?wood:dark);
+    box(.61,.52,.04,0,.44,.285,v);
+    box(.8,.075,.69,0,.8,0,cream);
+    g.box(.31,.033,.022,0,.65,.315,cream);
+    switch(model){
+      case 'sack':
+        for(const x of [-.176,.176]){
+          s.sphere(.18,x,1,0,0xdba96e);disc(.138,.145,x,1.13,0,0xdba96e);
+          disc(.15,.025,x,1.2,0,wood);s.sphere(.128,x,1.18,0,cream);
+        }
+        break;
+      case 'mill':
+        disc(.21,.31,0,1,0,v);disc(.24,.055,0,1.17,0,dark);
+        s.cone(.17,.23,0,1.3,0,metal,0,0,Math.PI);
+        box(.2,.035,.04,.23,1.18,0,metal);disc(.035,.14,.32,1.25,0,wood);break;
+      case 'steam':
+        for(let i=0;i<3;i++){disc(.283,.107,0,.895+i*.114,0,wood);disc(.29,.025,0,.94+i*.114,0,v);}
+        for(const x of [-.1,.1])for(const z of [-.1,.1])s.sphere(.092,x,1.21,z,cream);
+        break;
+      case 'books':case 'records':
+        for(let i=0;i<7;i++){
+          const x=(i-3)*.094;
+          box(.081,.32+i%3*.04,.32,x,1+i%3*.02,0,[v,0x49868e,0xc05e44,cream][i%4]);
+          box(.05,.032,.012,x,1,.163,cream);
+        }
+        if(model==='records'){
+          s.cyl(.202,.036,0,1.16,.208,dark,16,0,Math.PI/2);
+          s.cyl(.065,.04,0,1.16,.212,v,12,0,Math.PI/2);
+        }break;
+      case 'turntable':
+        if(rec.variant.key==='record'){
+          disc(.147,.052,0,.867,0,dark);disc(.025,.35,0,1.055,0,metal);
+          s.sphere(.121,0,1.26,0,dark);g.box(.099,.032,.05,0,1.26,.105,v);break;
+        }
+        box(.71,.11,.54,0,.90,0,wood);disc(.231,.027,-.07,.973,0,dark);disc(.08,.035,-.07,.98,0,v);
+        box(.045,.045,.32,.158,1.026,0,metal,.4);disc(.039,.065,.28,.988,.16,v);
+        for(const x of [-.14,.14])s.cyl(.105,.038,x,.39,.32,dark,12,0,Math.PI/2);
+        break;
+      case 'flowers':case 'garden':
+        for(const x of [-.22,0,.22]){
+          disc(.096,.15,x,.915,0,model==='flowers'?cream:wood);
+          for(const dx of [-.058,.049]){
+            const h=dx<0?.24:.34;
+            disc(.012,h,x+dx,.99+h/2,0,0x308445);
+            s.sphere(.071,x+dx,.99+h,0,dx<0?v:0xffc23f);
+            s.sphere(.048,x+dx*.6,1.09,.035,0x659849);
+          }
+        }break;
+      case 'bottles':
+        for(const [i,x] of [-.23,0,.23].entries()){
+          disc(.084,.29,x,.99,0,[v,0xeaa61e,0x59be87][i]);disc(.047,.16,x,1.19,0,cream);
+          disc(.089,.087,x,1,0,cream);disc(.052,.047,x,1.28,0,dark);
+        }break;
+      case 'pot':
+        disc(.238,.06,0,.88,0,dark);disc(.215,.198,0,1.006,0,v);
+        disc(.226,.038,0,1.125,0,metal);s.sphere(.048,0,1.17,0,dark);
+        for(const x of [-.26,.26])box(.12,.043,.06,x,1.06,0,dark);
+        break;
+      case 'press':
+        box(.56,.052,.45,0,.87,0,metal);box(.12,.47,.19,-.2,1.11,-.1,v);
+        box(.44,.117,.24,-.035,1.3,-.04,v);disc(.042,.185,.114,1.16,0,metal);
+        disc(.081,.037,.114,1.06,0,dark);box(.33,.018,.27,.083,.92,.036,cream);break;
+      case 'printer':case 'oven':
+        box(.65,.411,.52,0,1.05,0,metal);box(.58,.25,.04,0,1.03,.26,dark);
+        if(model==='printer'){
+          box(.37,.031,.23,0,1,.315,cream);box(.42,.19,.032,0,1.32,-.165,cream);
+        }else{
+          g.box(.48,.13,.02,0,1.035,.29,v);box(.45,.032,.06,0,1.207,.29,dark);
+        }
+        g.box(.095,.044,.04,.215,1.21,.26,v);break;
+      case 'fan':case 'projector':
+        box(.63,.48,.35,0,1.083,0,v);
+        for(const x of model==='fan'?[0]:[-.17,.17]){
+          const r=model==='fan'?.21:.14,y=model==='fan'?1.08:1.33;
+          s.cyl(r,.088,x,y,.195,dark,14,0,Math.PI/2);
+          for(let i=0;i<3;i++)box(r*1.55,.032,.024,x,y,.248,metal,0,0,i*Math.PI/3);
+        }
+        if(model==='projector')g.sphere(.096,0,1.02,.192,cream);
+        break;
+      case 'chalk':
+        box(.57,.09,.35,0,.88,0,wood);
+        for(let i=-2;i<=2;i++)box(.058,.058,.29,i*.1,.95,0,[cream,0xf5c668,v][(i+2)%3]);
+        break;
+      case 'bell':
+        disc(.24,.09,0,.88,0,dark);s.sphere(.19,0,.99,0,v);disc(.05,.09,0,1.19,0,metal);break;
+      case 'clay':
+        disc(.22,.06,0,.87,0,wood);s.sphere(.2,0,1.07,0,v);
+        disc(.11,.14,0,1.25,0,v);disc(.15,.04,0,1.32,0,cream);break;
+      case 'blocks':
+        for(let i=-1;i<=1;i++)box(.19,.2,.19,i*.21,.94,0,[v,0x4087ac,0xcc6641][i+1]);
+        box(.2,.2,.2,0,1.14,0,0x76bb7e);s.cone(.15,.23,0,1.35,0,v);break;
+      case 'frame':
+        box(.12,.61,.12,0,1.13,-.08,wood);box(.64,.49,.08,0,1.18,0,wood);
+        box(.57,.42,.035,0,1.18,.05,cream);box(.51,.18,.035,0,1.11,.08,v);
+        s.sphere(.066,.13,1.29,.075,0xf69042);break;
+      case 'fossil':
+        box(.62,.08,.4,0,.89,0,v);box(.41,.08,.09,0,1,0,cream);
+        for(const x of [-.21,.21])for(const z of [-.06,.06])s.sphere(.085,x,1,z,cream);
+        break;
+      case 'gauze':
+        for(const x of [-.17,.17]){
+          disc(.137,.31,x,1,0,cream);disc(.055,.012,x,1.16,0,wood);
+          disc(.14,.085,x,1,0,v);
+        }
+        break;
+      case 'tray':
+        for(let i=0;i<4;i++)box(.61,.05,.41,i%2*.05,.87+i*.065,0,i%2?metal:v);
+        disc(.094,.16,-.14,1.18,0,cream);break;
+      case 'ship':
+        box(.56,.115,.185,0,.93,0,wood);disc(.014,.48,-.01,1.19,0,dark);
+        s.cone(.17,.33,.05,1.231,0,cream);P.glass.box(.715,.64,.47,0,1.16,0,0xaadcec);break;
+      case 'scope':
+        disc(.22,.055,0,.87,0,dark);disc(.041,.38,0,1.06,0,metal);
+        s.cyl(.089,.475,0,1.28,0,v,10,0,1.16);s.cyl(.064,.093,0,1.163,-.245,dark,10,0,1.16);break;
+      case 'scale':
+        box(.57,.18,.47,0,.932,0,v);disc(.248,.038,0,1.05,0,metal);
+        box(.25,.11,.03,0,.942,.247,dark);g.box(.17,.046,.017,0,.942,.268,cream);break;
+      case 'screen':
+        box(.55,.421,.121,0,1.166,-.11,dark);box(.12,.14,.108,0,.91,-.11,metal);
+        for(let i=0;i<6;i++){
+          const h=.07+(.045*((i*5+rec.variant.key.length)%4));
+          g.box(.048,h,.02,(i-2.5)*.075,1.04+h/2,-.041,v);
+        }
+        box(.43,.043,.169,0,.87,.144,metal);break;
+    }
+  }
+
   const BUILDERS = {
+    activity: buildActivity,
     vending: buildVending, foodStall: buildFoodStall, trash: buildTrash, mailbox: buildMailbox,
     parcel: buildParcel, bike: buildBike, hydrant: buildHydrant, cone: buildCone,
     phone: buildPhone, atm: buildATM, piano: buildPiano, newsstand: buildNewsstand,
@@ -1451,6 +1717,7 @@ const CITYACT = (function(){
         for(let i=Math.max(0,x-pad);i<Math.min(w,x+(r.w||1)+pad);i++)occ[at(i,j)]=1;
     }
     for(const r of [plan.elevator,plan.stairs,plan.exit,plan.spawn])block(r,2);
+    for(const r of plan.activities||[])block(r,1);
     for(const d of plan.doors||[])block(d,1);
     for(const [x,y] of plan._entryPath||[])block({x,y});
     for(const r of plan._featureRooms||[])if(privateRooms.has(r.kind))block(r);
@@ -1541,6 +1808,15 @@ const CITYACT = (function(){
       const d=plan.workDevice;
       return [{...d,variant:TYPE_BY_KEY[d.type].variants[0]}];
     }
+    if(plan.shopDevices){
+      const chosen=plan.shopDevices.map(d=>{
+        const variant=d.theme?{key:d.theme,...shopVariants[d.theme]}:
+          {...TYPE_BY_KEY[d.type].variants[0],...shopMischief[d.type]};
+        return {...d,variant:{...variant,hint:'',shop:true}};
+      });
+      indoorPanels(plan,chosen);
+      return chosen;
+    }
     const cells=indoorCells(plan),chosen=[];
     const order=plan.atrium?indoorOrder.atrium:(indoorOrder[plan.program]||indoorOrder.service);
     const budget=plan.atrium?4:Math.max(1,Math.min(plan.program==='apartment'?2:6,Math.floor(plan.w*plan.h/75)));
@@ -1583,7 +1859,7 @@ const CITYACT = (function(){
       r: isIndoor ? 30 : 34,
       label: (variant || def.variants[0]).label,
       hint: (variant || def.variants[0]).hint,
-      name: def.name,
+      name: variant?.name || def.name,
       lastUse: -99, nextRewardAt: -99, committed: false, token: 0,
       anim: null, toppled: false, recoverAt: 0, respawnAt: 0,
       parts: {}
@@ -1689,7 +1965,9 @@ const CITYACT = (function(){
     group.name = 'cityact:indoor:' + key;
     indoorRoot.add(group);
     indoor.group = group;
-    const list = planIndoor(plan.template||plan);
+    const source=plan.template||plan;
+    const list=planIndoor(source);
+    for(const d of source.activities||[])list.push({...d,variant:activities[d.theme]});
     for (const c of list){
       const px = ((plan.x0 || 0) + (c.cx??(c.x+.5))) * TILE;
       const py = ((plan.y0 || 0) + (c.cy??(c.y+.5))) * TILE;
@@ -1760,7 +2038,7 @@ const CITYACT = (function(){
 
     }
     /* 咖啡 / 水 / 食物：回一点体力（≤4） */
-    if (pts && def.stamina){
+    if (pts && def.stamina && !rec.variant.shop){
       try {
         if (typeof rat !== 'undefined' && rat && typeof CFG !== 'undefined' && CFG.staminaMax){
           rat.stamina = Math.min(CFG.staminaMax, num(rat.stamina, 0) + def.stamina);
@@ -1773,6 +2051,7 @@ const CITYACT = (function(){
   let lastFeedback = '';
 
   function say(rec, text, kind){
+    if(rec.variant.shop)return;
     lastFeedback = text;
     const result=text.startsWith(rec.label+' · ')?text.slice(rec.label.length+3):text;
     if(result!==rec.label && !['飞了','纸片飞了','水柱喷出来了','土撒了','又踢了一脚','大堂门已打开','小纸箱','叮'].includes(result)
@@ -1792,6 +2071,34 @@ const CITYACT = (function(){
     } catch (e){}
   }
 
+  function prank(rec){
+    const {key,effect,tint}=rec.variant;
+    const sound={music:'piano',ding:'bell',paper:'mail',wash:'water',noise:'manhole',discs:'knock',
+      gust:'power',snow:'watercup',cash:'atm',dust:'knock',petals:'plant',ink:'water',cards:'locker'};
+    cue(rec,sound[effect]||'knock');
+    const scatter=(kind,color,n,spread=4)=>spawnDebris(rec,kind,color,n,{height:1.17,spread});
+    const jet=effect==='wash'||effect==='snow'||effect==='ink';
+    emit(rec,effect==='wash'?0x83dbff:tint,effect==='dust'?52:jet?34:16,jet?86:104,jet?'jet':null);
+    switch(effect){
+      case 'cash':scatter('cash',0x84ce88,16);break;
+      case 'cards':scatter('cash',tint,9);break;
+      case 'paper':case 'gust':scatter('paper',C.paper,13,effect==='gust'?6:4);break;
+      case 'petals':scatter('petal',tint,12);scatter('petal',0xffdb67,7);break;
+      case 'discs':scatter('disc',0x292638,5);break;
+      case 'music':scatter('note',tint,6);break;
+      case 'snow':scatter('pebble',0xcbf5ff,10);break;
+      case 'dust':scatter('petal',tint,16);break;
+      case 'ding':case 'noise':case 'ink':break;
+      case 'wash':if(key==='tea')scatter('pebble',0xfff5cf,5);break;
+      default:scatter('food',tint,5);
+    }
+    if(key==='steam')scatter('lid',0xbd7c45,1);
+    if(rec.type==='vendingIndoor')scatter('can',tint,3);
+    if(rec.type==='drawerUnit'){startAnim(rec,'slide',1.4);return;}
+    if(rec.type==='powerBank'){startAnim(rec,'open',.65);return;}
+    startAnim(rec,'rattle',.52,{dir:playerKnown&&player.x<rec.px?1:-1});
+  }
+
   function commitUse(rec, viaI3){
     if(rec.broken)return;
     if(!auto.on && typeof G!=='undefined' && (!!G.inBuilding!==rec.indoor ||
@@ -1802,8 +2109,8 @@ const CITYACT = (function(){
       questTick('cityact',1);
     }
     const v = rec.variant.tint;
-    const indoorNow = !!rec.indoor;
-    switch (rec.type){
+    if(rec.variant.effect)prank(rec);
+    else switch (rec.type){
       case 'vending':
         spawnDebris(rec, 'can', v, 1, { vx: 0, vz: 0.6 });
         spawnDebris(rec, 'can', C.cream, 1, { vx: 0.2 });
@@ -1943,8 +2250,9 @@ const CITYACT = (function(){
         break;
       case 'plantPot':
         startAnim(rec, 'topple', 0.55, { dir: playerKnown && player.x < rec.px ? 1 : -1 });
-        emit(rec, 0x7fd6a8, 12, 60);
+        emit(rec, v, 12, 60);
         spawnDebris(rec, 'pebble', 0x5a4030, 4, {});
+        if(rec.variant.shop)spawnDebris(rec,'petal',v,12,{height:1.12,spread:3});
         cue(rec, 'plant');
         say(rec, pts ? rec.label + ' · 土撒了' : rec.label + ' · 早就倒了');
         break;
@@ -2025,7 +2333,12 @@ const CITYACT = (function(){
     if (!a) return;
     a.t += dt;
     const k = clamp(a.t / a.dur, 0, 1);
-    if (a.mode === 'topple'){
+    if(a.mode==='rattle'){
+      const shake=Math.sin(k*Math.PI*5)*(1-k);
+      rec.pivot.rotation.z=shake*.115*a.dir;
+      rec.pivot.position.y=Math.abs(shake)*.058;
+      if(k>=1){resetPivot(rec);rec.anim=null;}
+    }else if (a.mode === 'topple'){
       const e = easeOut(k);
       rec.pivot.rotation.z = a.dir * 1.28 * e;
       rec.pivot.position.y = 0.20 * e;
@@ -2093,7 +2406,7 @@ const CITYACT = (function(){
     } else {
       if (k >= 1) rec.anim = null;
     }
-    if(['topple','recover','kick','lean','nudge'].includes(a.mode))
+    if(['topple','recover','kick','lean','nudge','rattle'].includes(a.mode))
       window.CONTACT3?.syncFixture(rec,a.mode==='topple'||a.mode==='recover');
   }
 

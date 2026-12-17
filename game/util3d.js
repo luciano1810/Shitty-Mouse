@@ -517,10 +517,11 @@ let _shadowTex = null;
 function shadowTexture(){
   if (_shadowTex) return _shadowTex;
   const c = canvas3(128, 128), g = c.getContext('2d');
-  const gr = g.createRadialGradient(64,64,4,64,64,62);
-  gr.addColorStop(0, 'rgba(0,0,0,.62)');
-  gr.addColorStop(.55, 'rgba(0,0,0,.28)');
-  gr.addColorStop(1, 'rgba(0,0,0,0)');
+  const gr = g.createRadialGradient(64,64,8,64,64,62);
+  gr.addColorStop(0, 'rgba(10,16,28,.78)');
+  gr.addColorStop(.38, 'rgba(10,16,28,.52)');
+  gr.addColorStop(.72, 'rgba(10,16,28,.18)');
+  gr.addColorStop(1, 'rgba(10,16,28,0)');
   g.fillStyle = gr; g.fillRect(0,0,128,128);
   _shadowTex = new THREE.CanvasTexture(c);
   _shadowTex.encoding = THREE.sRGBEncoding;
@@ -530,12 +531,12 @@ function shadowBlob(size, opacity){
   const m = new THREE.Mesh(
     new THREE.PlaneGeometry(size, size),
     new THREE.MeshBasicMaterial({
-      map: shadowTexture(), transparent: true, opacity: opacity === undefined ? .85 : opacity,
+      map: shadowTexture(), transparent: true, opacity: opacity === undefined ? .88 : opacity,
       depthWrite: false, blending: THREE.NormalBlending
     })
   );
   m.rotation.x = -Math.PI / 2;
-  m.position.y = 0.012;
+  m.position.y = 0.018;
   m.renderOrder = 2;
   return m;
 }

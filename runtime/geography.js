@@ -121,7 +121,10 @@ const TIDE_SITE=(()=>{
     paths:[[[1122,145],[1122,120],[1122,107]],[[1099,120],[1143,120],[1143,143]],
       [[1100,120],[1100,140],[1122,140],[1143,140]]].map(path=>path.map(northPoint)),
     // Centre, room label, width, depth. Use the entire walkable room for play.
-    rooms:[[1122,135,'值班室',12.5,7.6],[1101,119,'汽机大厅',13.6,16]].map(northPoint)
+    rooms:[[1122,135,'值班室',12.5,7.6],[1101,119,'汽机大厅',13.6,16]].map(northPoint),
+    valves:[[1150.5,115,'01 号冷却线'],[1149.8,137,'02 号冷却管']].map(northPoint),
+    rotors:[[1096.35,125.03,'西侧叶轮'],[1105.55,125.03,'东侧叶轮']].map(northPoint),
+    console:northPoint([1119.25,132.62,'低位超载红钮'])
   };
   const sanctuary=(u,v)=>Math.abs(u-offshore.x)<73&&v>=5&&v<=ports[1].z+1;
   const plantZone=(u,v)=>u>=1092+moveX&&u<1190+moveX&&v>=51&&v<=178;

@@ -16,6 +16,8 @@ const SEA = Color("#286558")
 const DEEP = Color("#0F322F")
 const KRAFT = Color("#D8B879")
 const PARCH = Color("#E7D5A9")
+const CARD_FOCUS = Color("#F3DF9E")
+const GOLD_LIT = Color("#FFE388")
 const PAGE = Vector2(1600,900)
 const CLEAR = Color(0,0,0,0)
 const L = HORIZONTAL_ALIGNMENT_LEFT
@@ -44,6 +46,8 @@ var claim_tab = 0
 var claim_offset = 0
 var claim_limit = 0
 var confirming = false
+var dialog = ""
+var drawing_dialog = false
 var picker_start = 0
 var atlas
 var touching = false
@@ -51,6 +55,11 @@ var pad
 
 func pad_active() -> bool:
 	return pad!=null and pad.active
+
+func focused(command: Array) -> bool:
+	if not dialog.is_empty() and not drawing_dialog:
+		return false
+	return pad_active() and pad.is_focused(command)
 
 func pad_map_key() -> String:
 	return pad.label("Y") if pad_active() else "M"
@@ -213,39 +222,149 @@ func center(value,rect: Rect2,pt: int=14,col: Color=TEXT,weight: int=1) -> void:
 func hr(x: float,y: float,w: float,tint: Color=EDGE) -> void:
 	draw_rect(Rect2(x,y,w,1.),tint)
 
-func register(rect: Rect2,command: Array,slider: Array=[]) -> void:
-	hit_zones.append({"rect":rect,"action":command,"slider":slider})
+func register(rect: Rect2,command: Array,slider: Array=[],meta: Dictionary={}) -> void:
+	hit_zones.append({"rect":rect,"action":command,"slider":slider,"meta":meta})
 
 func hovered(rect: Rect2) -> bool:
 	if pad_active():
 		return pad.pointing and rect.has_point(pad.cursor)
 	return rect.has_point((pointer-ui_origin)/factor) and Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED
 
-func button(r: Rect2,title: String,cmd: Array,selected: bool=false,pt: int=20,accent: Color=GOLD) -> void:
+func draw_focus_caret(pos: Vector2,col: Color=INK,sz: float=5.5) -> void:
+	draw_colored_polygon(PackedVector2Array([
+		pos+Vector2(-sz*.55,-sz),
+		pos+Vector2(sz*.85,0.),
+		pos+Vector2(-sz*.55,sz)
+	]),col)
+
+func paper_row_bg(r: Rect2,foc: bool) -> void:
+	if not foc:
+		return
+	var top=Rect2(r.position+Vector2(0.,-1.5),r.size)
+	box(Rect2(r.position+Vector2(3.,3.),r.size),INK,4)
+	box(top,CARD_FOCUS,4,INK,2)
+	draw_focus_caret(Vector2(top.position.x+13.,top.get_center().y),INK,5.2)
+
+func desk_tab_bg(r: Rect2,foc: bool,danger: bool=false) -> void:
+	if not foc:
+		return
+	var top=Rect2(r.position+Vector2(0.,-2.),r.size)
+	box(Rect2(r.position+Vector2(3.,4.),r.size),Color("#091D1A"),4)
+	box(top,RED if danger else GOLD,4,INK,2)
+
+func button(r: Rect2,title: String,cmd: Array,selected: bool=false,pt: int=20,accent: Color=GOLD,meta: Dictionary={}) -> void:
 	var hot=hovered(r)
-	box(r,INK if selected else accent if hot else Color("#E7DAB6"),3,INK if hot else CLEAR,2)
-	if selected:
-		draw_rect(Rect2(r.position.x+7,r.end.y-7,r.size.x-14,4),accent)
-	center(title,r,pt,TEXT if selected else INK,1)
-	register(r,cmd)
+	var foc=focused(cmd)
+	if foc and selected:
+		var top=Rect2(r.position+Vector2(0.,-2.),r.size)
+		box(Rect2(r.position+Vector2(3.,4.),r.size),accent,3)
+		box(top,INK,3,INK,2)
+		draw_rect(Rect2(top.position.x+7,top.end.y-7,top.size.x-14,4),accent)
+		center(title,top,pt,accent,1)
+	elif foc:
+		var top=Rect2(r.position+Vector2(0.,-2.),r.size)
+		box(Rect2(r.position+Vector2(3.,4.),r.size),INK,3)
+		box(top,accent,3,INK,2)
+		center(title,top,pt,INK,2)
+	else:
+		box(r,INK if selected else accent if hot else Color("#E7DAB6"),3,INK if hot else CLEAR,2)
+		if selected:
+			draw_rect(Rect2(r.position.x+7,r.end.y-7,r.size.x-14,4),accent)
+		center(title,r,pt,TEXT if selected else INK,1)
+	register(r,cmd,[],meta)
 
-func action(r: Rect2,title: String,cmd: Array,symbol: String="arrow",bg: Color=GOLD) -> void:
+func action(r: Rect2,title: String,cmd: Array,symbol: String="arrow",bg: Color=GOLD,meta: Dictionary={}) -> void:
+	var hot=hovered(r)
+	var foc=focused(cmd)
 	var tint=TEXT if bg==RED else INK
-	var shift=Vector2(0,-3) if hovered(r) else Vector2.ZERO
-	box(Rect2(r.position+Vector2(4,6),r.size),INK,4)
+	var shift=Vector2(0,-4.) if foc else Vector2(0,-3.) if hot else Vector2.ZERO
+	var shadow_off=Vector2(6.,9.) if foc else Vector2(4.,6.)
+	box(Rect2(r.position+shadow_off,r.size),GOLD if (bg==RED and foc) else INK,4)
 	var top=Rect2(r.position+shift,r.size)
-	box(top,bg.lightened(.15) if hovered(r) else bg,3,INK,3)
+	var fill=GOLD_LIT if ((hot or foc) and bg==GOLD) else (CARD_FOCUS if (foc and bg==PAPER) else (bg.lightened(.12) if (hot or foc) else bg))
+	box(top,fill,3,INK,3)
 	grain(top.grow(-3))
-	var pt=32 if top.size.y>70 else 26
-	ink(title,top.position.x+26,top.get_center().y+pt*.36,pt,tint,2)
-	icon(symbol,top.end.x-57,top.get_center().y-16,32,tint)
-	register(r,cmd)
+	var pt=32 if top.size.y>70 else (22 if top.size.x<220 else 26)
+	var icon_sz=24. if top.size.x<220 else 32.
+	var tx=top.position.x+(18. if top.size.x<220 else 26.)
+	if foc:
+		draw_focus_caret(Vector2(top.position.x+(14. if top.size.x<220 else 20.),top.get_center().y),tint,5.5 if top.size.x<220 else 6.)
+		tx+=12. if top.size.x<220 else 14.
+	var max_w=top.size.x-(tx-top.position.x)-(icon_sz+24.)
+	ink(title,tx,top.get_center().y+pt*.36,pt,tint,2,max_w)
+	icon(symbol,top.end.x-(icon_sz+18.),top.get_center().y-icon_sz*.5,icon_sz,tint)
+	register(r,cmd,[],meta)
 
-func keycap(r: Rect2,title: String,reverse: bool=false) -> void:
+func keycap(r: Rect2,title: String,reverse: bool=false,pt: int=19) -> void:
 	var c=TEXT if reverse else INK
 	box(Rect2(r.position+Vector2(0,3),r.size),c,4)
 	box(r,DEEP if reverse else TEXT,4,c,2)
-	center(title,r,19,c,1)
+	center(title,r,pt,c,1)
+
+func footer_hints(left_items: Array,right_items: Array,y: float=846.) -> void:
+	if not pad_active():
+		return
+	var bar=Rect2(68.,y,1464.,38.)
+	box(bar,HUD,6,Color(MINT,.32),1)
+	var lx=bar.position.x+16.
+	for item in left_items:
+		var k=str(item[0])
+		var lbl=str(item[1])
+		var kw=maxf(32.,tw(k,15,3)+18.)
+		keycap(Rect2(lx,y+6.,kw,24.),k,true,15)
+		lx+=kw+9.
+		ink(lbl,lx,y+24.,17,TEXT,1)
+		lx+=tw(lbl,17,1)+24.
+	var rx=bar.end.x-16.
+	for i in range(right_items.size()-1,-1,-1):
+		var item=right_items[i]
+		var k=str(item[0])
+		var lbl=str(item[1])
+		var lw=tw(lbl,17,1)
+		var kw=maxf(32.,tw(k,15,3)+18.)
+		rx-=lw
+		ink(lbl,rx,y+24.,17,MINT,1)
+		rx-=kw+9.
+		keycap(Rect2(rx,y+6.,kw,24.),k,true,15)
+		rx-=24.
+
+func confirm_dialog(title: String,body: String,buttons: Array) -> void:
+	hit_zones.clear()
+	drawing_dialog=true
+	draw_rect(Rect2(-ui_origin/factor,size/factor),Color("#102723BD"))
+	var w=764. if buttons.size()>=3 else 652.
+	var h=348. if pad_active() else 326.
+	var card=Rect2((PAGE.x-w)*.5,(PAGE.y-h)*.5,w,h)
+	paper(card)
+	icon("alert",card.position.x+45.,card.position.y+44.,44.,RED)
+	ink(title,card.position.x+112.,card.position.y+82.,36,INK,2,w-145.)
+	ink(body,card.position.x+46.,card.position.y+152.,23,QUIET,1,w-92.)
+	var gap=18.
+	var bw=(w-92.-gap*(buttons.size()-1))/buttons.size()
+	var by=card.position.y+214.
+	for i in buttons.size():
+		var b=buttons[i]
+		var r=Rect2(card.position.x+46.+i*(bw+gap),by,bw,58.)
+		var kind=b[2]
+		var cmd=b[1]
+		if kind=="primary":
+			action(r,b[0],cmd,"check",GOLD,{"zone":"dialog","index":i})
+		elif kind=="danger":
+			action(r,b[0],cmd,"x",RED,{"zone":"dialog","index":i})
+		else:
+			button(r,b[0],cmd,false,23,GOLD,{"zone":"dialog","index":i})
+	if pad_active():
+		hr(card.position.x+46.,card.end.y-52.,w-92.,EDGE)
+		var ly=card.end.y-39.
+		keycap(Rect2(card.position.x+46.,ly,52.,26.),"←/→",false,15)
+		ink("切换",card.position.x+107.,ly+19.,17,QUIET,1)
+		var ax=card.end.x-256.
+		keycap(Rect2(ax,ly,34.,26.),pad.label("A"),false,15)
+		ink("确认",ax+43.,ly+19.,17,QUIET,1)
+		var bx=card.end.x-132.
+		keycap(Rect2(bx,ly,34.,26.),pad.label("B"),false,15)
+		ink("取消",bx+43.,ly+19.,17,QUIET,1)
+	drawing_dialog=false
 
 func money(n) -> String:
 	var t = str(roundi(float(n)))

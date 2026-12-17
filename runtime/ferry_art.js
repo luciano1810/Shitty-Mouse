@@ -104,6 +104,7 @@ const TIDE_FERRY_ART=(()=>{
         k.box(x,y+1.169,s*1.015,.143,2.338,.078,ink);
       }
       k.box(u,y+2.691,s*.921,h-l-.21,.069,.117,linen,'emit');
+      LIGHT3.bar(k.root,u,y+2.60,s*.921,h-l-.21,0,.76,null,null,3.02);
     }
     for(const x of [l,h]){
       k.box(x,y+2.548,0,.123,.488,2.07,hull);
@@ -306,6 +307,7 @@ const TIDE_FERRY_ART=(()=>{
   function build(root){
     const g=branch(root,'F · 潮声号'),k=new Kit(g,0);
     hullShell(k);promenade(k);
+    const lamps=[-1,1].map(s=>LIGHT3.fixture(g,s*(d.width*.5+.069),d.y+2.44,d.hinge,.66,5.2,false,1.18));
     salons.forEach(([l,h],i)=>lounge(k,l,h,i));
     benches.forEach(q=>chairBank(k,q));
     const {wheel,radar}=bridge(g,k);
@@ -318,6 +320,8 @@ const TIDE_FERRY_ART=(()=>{
       g.visible=visible;crew(b,visible);
       if(!visible)return;
       const sinking=TIDE_CAPSIZE.active();
+      for(const lamp of lamps)lamp.visible=!sinking;
+      for(const bar of g.lightBars)bar.disabled=sinking;
       g.position.set(b.x,b.y,b.z);g.rotation.set(b.roll||0,b.yaw,b.pitch||0,'YXZ');
       peopleDraw(Math.hypot(b.x-eye.x,b.z-eye.z),t,sinking);
       wheel.rotation.x=sinking?2*Math.sin(t*7):.086*Math.sin(t*1.14);

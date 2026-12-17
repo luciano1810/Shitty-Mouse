@@ -534,8 +534,8 @@ const WX3 = (function(){
     scene.add(nearRainMesh);
 
     for (let i = 0; i < MAX_RAIN_NEAR; i++){
-      nSizes[i] = 0.035 + Math.random() * 0.055;
-      nAlphas[i] = 0.65 + Math.random() * 0.30;
+      nSizes[i] = 0.018 + Math.random() * 0.016;
+      nAlphas[i] = 0.34 + Math.random() * 0.24;
       nearRainDrops.push({
         x: 0, y: 0, z: 0, init: false,
         fall: 14 + Math.random() * 7,
@@ -1050,7 +1050,7 @@ const WX3 = (function(){
     scene.add(warnDisc);
 
     warnLight = new THREE.PointLight(0xffcf88, 0, 12, 2);
-    warnLight.visible = true;
+    warnLight.userData.downBeam=1.33;
     scene.add(warnLight);
   }
 
@@ -1162,7 +1162,7 @@ const WX3 = (function(){
       return;
     }
     rainMesh.visible = true;
-    rainMat.opacity = 0.42 + 0.10 * rainAmt;
+    rainMat.opacity = 0.28 + 0.10 * rainAmt;
 
     const cx = ANCHOR.x, cz = ANCHOR.z;
     const storm = (curType === 'storm');
@@ -1202,8 +1202,8 @@ const WX3 = (function(){
 
       if (i < target){
         const vy = -d.fall * speedK;
-        const near = Math.max(0, 1.35 - Math.hypot(d.x - camera.position.x, d.z - camera.position.z) / 22);
-        const len = (0.60 + d.seed * 0.90) * (1 + near * 0.45);
+        const near = Math.max(0, 1.25 - Math.hypot(d.x - camera.position.x, d.z - camera.position.z) / 22);
+        const len = (0.85 + d.seed * 1.10) * (1 + near * 0.35);
         const vl = Math.sqrt(vx*vx + vy*vy + vz*vz) || 1;
         const k = len / vl;
         const j = n * 6;
@@ -1213,9 +1213,9 @@ const WX3 = (function(){
         arr[j + 3] = d.x - vx * k;
         arr[j + 4] = d.y - vy * k;
         arr[j + 5] = d.z - vz * k;
-        const br = 0.78 + near * 0.55;
-        carr[j] = br; carr[j + 1] = br * 1.03; carr[j + 2] = br * 1.10;
-        carr[j + 3] = br * 0.92; carr[j + 4] = br * 0.96; carr[j + 5] = br * 1.02;
+        const br = 0.68 + near * 0.38;
+        carr[j] = br; carr[j + 1] = br * 1.04; carr[j + 2] = br * 1.12;
+        carr[j + 3] = br * 0.26; carr[j + 4] = br * 0.30; carr[j + 5] = br * 0.36;
         n++;
       }
     }
@@ -1239,17 +1239,17 @@ const WX3 = (function(){
       ? R3.renderer.domElement.height / (2 * Math.tan(fov / 2))
       : 800;
     nearRainMat.uniforms.uScale.value = pxScale;
-    nearRainMat.uniforms.uMin.value = 7 * dpr;
-    nearRainMat.uniforms.uMax.value = 16 * dpr;
-    nearRainMat.uniforms.uOpacity.value = 0.88 + 0.08 * rainAmt;
+    nearRainMat.uniforms.uMin.value = 4 * dpr;
+    nearRainMat.uniforms.uMax.value = 9 * dpr;
+    nearRainMat.uniforms.uOpacity.value = 0.38 + 0.14 * rainAmt;
 
-    const cx = camera.position.x, cz = camera.position.z;
+    const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
     const storm = (curType === 'storm');
     const speedK = storm ? 1.20 : 1.0;
     const vx = windX * (storm ? 0.95 : 0.75);
     const vz = windZ * (storm ? 0.95 : 0.75);
     const arr = nearRainAttr.array;
-    const R = 6;
+    const R = 6.5;
     let n = 0;
     for (let i = 0; i < MAX_RAIN_NEAR; i++){
       const d = nearRainDrops[i];
@@ -1272,6 +1272,8 @@ const WX3 = (function(){
         d.z = cz + (Math.random() * 2 - 1) * R;
       }
       if (i < target){
+        const dx = d.x - cx, dy = d.y - cy, dz = d.z - cz;
+        if (dx * dx + dy * dy + dz * dz < 5.29) continue;
         const j = n * 3;
         arr[j] = d.x; arr[j + 1] = d.y; arr[j + 2] = d.z;
         n++;
@@ -1290,7 +1292,7 @@ const WX3 = (function(){
       return;
     }
     screenRainMesh.visible = true;
-    screenRainMat.opacity = 0.30 + 0.10 * rainAmt;
+    screenRainMat.opacity = 0.18 + 0.08 * rainAmt;
     const storm = (curType === 'storm');
     const windSkew = Math.max(-0.12, Math.min(0.12, windX * (storm ? 0.010 : 0.006)));
     const arr = screenRainAttr.array;
@@ -2094,7 +2096,7 @@ const WX3 = (function(){
     const p = 1 - clamp01(num(w.t, 0.35) / Math.max(0.001, num(w.total, 0.35)));
     const x = (w.x || 0) / 40;
     const z = (w.y || 0) / 40;
-    const y = (w.floor === 1 ? 3.22 : 0.035);
+    const y = (w.floor === 1 ? FLOOR1_Y : 0)+.035;
 
     warnRing.visible = true;
     warnRing.position.set(x, y, z);

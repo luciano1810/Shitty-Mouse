@@ -39,7 +39,7 @@ const QUESTS = [
 
 const Assignments=(()=>{
   const byId=new Map(QUESTS.map(row=>[row[0],row]));
-  let recent=[],stamps=0,log=[],shown=0,hidden=false,started=false;
+  let recent=[],stamps=0,log=[],shown=0,hidden=false,started=false,guide=[];
   function area(){
     const here=G.inBuilding,rail=Tide.railState(),x=rat.x/TILE,z=rat.y/TILE;
     const street=!here&&!G.floor&&!rail&&!rat.deck&&!G.inPipe;
@@ -62,10 +62,19 @@ const Assignments=(()=>{
   function start(origin){
     started=true;
     const intro=origin==='airport'?'checkin':'taste';
+    // 老城开局前 3 步顺滑引导：客厅起手 -> 出门马路让车打滑 -> 探索街区/商场设施
+    guide=origin==='airport'?[]:['carslip','cityact'];
     choose(!Casebook.known(intro)?intro:null);
   }
   function choose(id){
     const a=area();
+    let pickId=id;
+    if(!pickId && guide.length){
+      while(guide.length){
+        const nextId=guide.shift();
+        if(nextId!==G.quest?.id && byId.has(nextId)){pickId=nextId;break;}
+      }
+    }
     let pool=QUESTS.filter(r=>a[r[4]]&&r[0]!==G.quest?.id&&r[0]!=='taste');
     const available=pool.filter(r=>!recent.includes(r[0]));
     if(available.length)pool=available;
@@ -73,7 +82,7 @@ const Assignments=(()=>{
     if(local.length&&Math.random()<.68)pool=local;
     const fresh=pool.filter(r=>!Casebook.known(r[0]));
     if(fresh.length)pool=fresh;
-    const row=byId.get(id)||pick(pool);
+    const row=byId.get(pickId)||pick(pool);
     G.quest={id:row[0],stage:0,progress:0,done:false};
     recent.push(row[0]);if(recent.length>7)recent.shift();
     G.questHold=0;shown=G.t+6;
@@ -103,11 +112,11 @@ const Assignments=(()=>{
     return new Set(QUESTS.filter(q=>q[0]!==G.quest?.id&&a[q[4]]).map(q=>q[0]));
   }
   function accept(id){
-    if(offers().has(id))choose(id);
+    if(offers().has(id)){guide=[];choose(id);}
   }
   function command(op){
     if(!started||!G3.paused||G.over)return;
-    if(op==='swap')choose();
+    if(op==='swap'){guide=[];choose();}
     if(op==='hide'){hidden=!hidden;shown=G.t+6;localStorage.setItem('tide.quietTasks',hidden?'1':'0');}
   }
   function card(full=false){
@@ -118,7 +127,7 @@ const Assignments=(()=>{
       progress:q.progress,done:q.done,hidden};
   }
   function reset(){
-    recent=[];
+    recent=[];guide=[];
     started=false;hidden=localStorage.getItem('tide.quietTasks')==='1';
     G.quest=null;G.questsDone=stamps=shown=0;log=[];
   }

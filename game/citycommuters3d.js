@@ -14,14 +14,21 @@ const BAYCOMMUTERS = (function(){
     const spot=car.spill;
     let u=p.retreatMix||0;
     if(!spot&&!u)return null;
-    const wants=free&&spot&&!spot.p.expired&&G.t<spot.until&&G.t>=spot.at+.24+k*.41;
+    const wants=free&&spot&&!spot.p.expired&&G.t<spot.until&&G.t>=spot.at+.06+k*.38;
     if(!u&&wants)p.away=spot.side;
+    else if(u&&wants&&p.away!==spot.side&&spot.retarget)p.away=spot.side;
     const away=wants&&p.away===spot.side;
     const down=p.actor.state==='slip'||p.actor.state==='downed';
-    if(!down||!free)u=clamp(u+(away?dt/3.98:-dt/3.51));
+    if(!down||!free)u=clamp(u+(away?dt/1.15:-dt/1.45));
     p.retreatMix=u;
     if(!u)return null;
-    if(wants)p.actor.stinkUntil=G.t+.25;
+    if(wants){
+      p.actor.stinkUntil=Math.max(p.actor.stinkUntil||0,G.t+.55);
+      if(p.visible&&(!p.grossAt||G.t-p.grossAt>7)){
+        p.grossAt=G.t;
+        if(typeof npcSay==='function')npcSay(p.actor,'gross',true);
+      }
+    }
     const stand=smooth(u/.23),walk=smooth((u-.23)/.77);
     // 按原座位顺序站定，三个终点彼此错开，给端部的连接门留出净空。
     const order=k===2?0:(k?1:-1),goal=p.away*2.21+order*.62;
@@ -60,9 +67,74 @@ const BAYCOMMUTERS = (function(){
 
   function create(env){
     const {city,stops,trains,service,sideOf,pos,stairPoint,spacing,platformY,stairV,start,end,dwell,headway}=env;
+    const poops=env.poops||[];
     const people=[],flows=[],waiting=new Map(),cars=[],visits=[],concourse=new Map();
     const local=new THREE.Vector3();
     let initial=true;
+    function lineHalted(st,side){
+      if(!st)return false;
+      if(st._ruined)return true;
+      const leg=service?service(st,side):null;
+      return !leg || (typeof BAYTRACK!=='undefined' && BAYTRACK.hold(leg.line));
+    }
+    function stationHalted(st){
+      if(!st)return false;
+      if(st._ruined)return true;
+      if(!service)return false;
+      const legs=[service(st,1),service(st,-1)].filter(Boolean);
+      return !legs.length || legs.every(l=>typeof BAYTRACK!=='undefined' && BAYTRACK.hold(l.line));
+    }
+    function syncCarSpill(car){
+      if(!poops.length)return;
+      let bestSide=null,first=null;
+      const piles=[];
+      for(const q of poops){
+        if(!q.expired && !q.debris && q.railCar===car)piles.push(q);
+      }
+      if(!piles.length)return;
+      first=piles[0];
+      // 选择离车厢内所有污物最近距离更大的一端，避免乘客躲去另一坨屎上。
+      let minL=Infinity,minR=Infinity;
+      for(const q of piles){
+        const lx=q.localX||0;
+        minL=Math.min(minL,Math.abs(-2.21-lx));
+        minR=Math.min(minR,Math.abs(2.21-lx));
+      }
+      bestSide=minL>=minR?-1:1;
+      if(!car.spill || car.spill.p.expired){
+        car.spill={p:first,side:bestSide,at:G.t,until:G.t+16,retarget:true};
+      }else{
+        car.spill.p=first;
+        car.spill.side=bestSide;
+        car.spill.until=Math.max(car.spill.until,G.t+8);
+        car.spill.retarget=true;
+      }
+    }
+    function carHasPoop(car,st,f){
+      if(car.spill && !car.spill.p.expired)return true;
+      if(!poops.length)return false;
+      const waitPt=f?.path?.at(-1);
+      for(const q of poops){
+        if(q.expired || q.debris)continue;
+        if(q.railCar===car)return true;
+        if(st && waitPt && !q.railCar && q.railStation===st){
+          if(Math.hypot(q.x/40-waitPt.x,q.y/40-waitPt.z)<2.3)return true;
+        }
+      }
+      return false;
+    }
+    function platformPoopNear(st,x,y,z){
+      if(!st || !poops.length)return null;
+      let best=null,bd=2.4;
+      for(const q of poops){
+        if(q.expired || q.debris || q.railCar || q.railStation!==st)continue;
+        const qx=q.x/40,qz=q.y/40,qy=q.deckY??y;
+        if(Math.abs(qy-y)>1.2)continue;
+        const d=Math.hypot(qx-x,qz-z);
+        if(d<bd){bd=d;best=q;}
+      }
+      return best;
+    }
     function person(bag){
       const id=people.length;
       const p={id,bag:bag || (id%4===2?'rail:'+id:null),phase:id*2.399,swing:0,walk:0,sit:0,
@@ -170,7 +242,8 @@ const BAYCOMMUTERS = (function(){
         for(let i=0;i<3;i++){
           const gate=(1-i)*spacing*leg.st.orient;
           const path=route(st,other.side,side,gate);
-          const flow={st,gate,side,path,length:path.at(-1).d,list:[],face:yaw+side*pi/2};
+          const hallD=path.changeAt ?? path.reduce((a,b)=>Math.abs(a.y-st.hallHeight)<Math.abs(b.y-st.hallHeight)?a:b).d;
+          const flow={st,gate,side,path,length:path.at(-1).d,hallD,list:[],face:yaw+side*pi/2};
           queues.push(flow);
           flows.push(flow);
         }
@@ -188,6 +261,7 @@ const BAYCOMMUTERS = (function(){
       target.source=origin.st;
       target.path=route(origin.st,origin.side,target.side,origin.gate,target.st);
       target.length=target.path.at(-1).d;
+      target.hallD=target.path.changeAt ?? target.length*.5;
     }
     for(const [base,branch] of [['marina','marina-a'],['tide','tide-b']]){
       const dock=stops.find(s=>s.id===base),other=stops.find(s=>s.id===branch);
@@ -210,12 +284,14 @@ const BAYCOMMUTERS = (function(){
       }
     }
     const stationAt=(f,d)=>f.source && d<f.path.changeAt?f.source:f.st;
-    function join(f,p,d){
+    function join(f,p,d,leaving=false){
       p.departing=p.car;
       p.retreatMix=p.actor.brakeLean=p.actor.sideEye=0;
       p.car=null;p.st=stationAt(f,d);p.flow=f;p.d=d;p.seg=1;p.sit=0;p.boardAt=null;
       p.from=p.placed?{x:p.x,y:p.y,z:p.z}:null;
-      p.sidestep=0;
+      p.sidestep=0;p.latAvoid=0;p.switchFrom=null;p.switchMix=0;
+      p.gone=false;p.leaving=leaving;p.bailout=false;p.bailoutWait=0;
+      p.refused=false;p.refuseKey='';p.switchedKey='';p.refuseBack=0;
       f.list.push(p);
     }
     function reset(){
@@ -223,8 +299,11 @@ const BAYCOMMUTERS = (function(){
         p.placed=false;p.phase=p.id*2.399;p.walk=p.swing=p.pace=0;
         p.boardAt=p.from=p.car=p.departing=null;p.localX=p.localZ=0;
         p.actor=identity(p);p.detail=p.visible=p.atMachine=false;p.stage='waiting';p.sit=0;
-        p.flow=null;p.sidestep=p.retreat=p.threshold=p.retreatMix=0;
+        p.flow=null;p.sidestep=p.latAvoid=p.retreat=p.threshold=p.retreatMix=0;
+        p.switchFrom=null;p.switchMix=0;p.bailout=false;p.bailoutWait=0;
         p.grade=p.surge=p.idleTime=p.brace=0;
+        p.gone=false;p.leaving=false;p.refused=false;p.refuseKey='';p.switchedKey='';p.refuseBack=0;
+        p.grossAt=0;p.alightGrossAt=0;
       });
       for(const c of cars){
         c.car.spill=null;c.jolt=null;c.braking=false;
@@ -351,20 +430,33 @@ const BAYCOMMUTERS = (function(){
     function visitAmenity(v,dt,fast=false){
       const {p,path,bench,homeYaw,awayYaw}=v,n=p.actor;
       if(n.railFall)return;
+      const halted=stationHalted(v.st);
+      if(halted){
+        if(p.gone)return;
+        if(!p.leaving){p.leaving=true;p.wait=0;p.outward=true;}
+      }else if(p.gone || p.leaving){
+        p.gone=false;p.leaving=false;
+      }
+      const nearPoop=!fast && !p.leaving ? platformPoopNear(v.st,p.x,p.y,p.z) : null;
+      if(nearPoop){
+        n.stinkUntil=Math.max(n.stinkUntil||0,G.t+.65);
+        n.stinkFrom={x:nearPoop.x,y:nearPoop.y};
+        p.wait=0;
+      }
       const stopped=n.state==='slip' || n.state==='downed';
-      const fleeing=n.state==='flee';
+      const fleeing=n.state==='flee' || p.leaving || !!nearPoop;
       if(fleeing)p.wait=0;
       else if(n.state==='walk'){
         const t=DAILY3.rail(n);
         p.wait=Math.max(0,p.wait-dt*(t.id==='rush'?1.65:t.id==='late'?.7:1));
       }
-      // 先站起来再迈步，回到长椅前先转身。受惊或摔倒会中断等待。
-      const sit=bench && !bench.broken && !p.d && p.wait>0 && !stopped && n.state!=='rage';
-      p.sit=clamp(p.sit+(sit?1:-1)*dt*1.8);
+      // 先站起来再迈步，回到长椅前先转身。受惊、摔倒、停运或附近有屎都会立刻中断等待。
+      const sit=!p.leaving && !nearPoop && bench && !bench.broken && !p.d && p.wait>0 && !stopped && n.state!=='rage';
+      p.sit=clamp(p.sit+(sit?1:-1)*dt*(nearPoop||p.leaving?5.5:1.8));
       const end=path.at(-1).d,left=p.outward?end-p.d:p.d;
       let pace=0;
       if(!stopped && !p.wait && !p.sit && n.state!=='notice'){
-        const raw=Math.min(p.speed*(fleeing?1.38:.85),Math.sqrt(4.6*left));
+        const raw=Math.min(p.speed*(fleeing?1.32:.85),Math.sqrt(4.6*left));
         const goal=fast?raw:paceLimit(p,v,raw);
         pace=Math.min(p.pace+dt*3,Math.max(p.pace-dt*4.5,goal));
       }
@@ -374,7 +466,15 @@ const BAYCOMMUTERS = (function(){
       let yaw=q.yaw+(p.outward?0:pi);
       if(p.wait || p.sit)yaw=p.outward?homeYaw:awayYaw;
       else if(!fast)yaw=angle(yaw,p.outward?awayYaw:homeYaw,smooth(1-(left-step)/.53));
+      if(p.leaving && left<=.05){
+        p.d=end;p.gone=true;p.visible=false;p.pace=0;p.walk=0;
+        return;
+      }
       if(step && step>=left){
+        if(p.leaving){
+          p.d=end;p.gone=true;p.visible=false;p.pace=0;p.walk=0;
+          return;
+        }
         p.d=p.outward?end:0;
         p.wait=p.outward?4+p.id%6:18+p.id%11;
         p.outward=!p.outward;
@@ -386,11 +486,65 @@ const BAYCOMMUTERS = (function(){
     }
     function walk(f,dt,fast=false){
       const path=f.path;
+      const halted=lineHalted(f.st,f.side);
+      if(halted){
+        const exitD=f.hallD ?? f.length*.5;
+        for(const p of f.list){
+          if(p.gone || p.actor.railFall)continue;
+          if(!p.leaving){
+            p.leaving=true;p.refused=false;p.refuseBack=0;
+            if(p.visible && !p.actor.bubble && (p.id%3===0)){
+              p.actor.bubble={txt:'本线停运了，白等了……',life:2.6,max:2.6};
+            }
+          }
+          const state=p.actor.state;
+          const stopped=state==='slip' || state==='downed';
+          const diff=exitD-p.d,distLeft=Math.abs(diff),dir=Math.sign(diff)||1;
+          const speed=stopped?0:Math.min(p.pace+dt*3.2,Math.max(p.pace-dt*4.5,Math.min(p.speed*1.2,Math.sqrt(5*distLeft))));
+          const step=Math.min(distLeft,speed*dt);
+          p.d+=dir*step;p.st=stationAt(f,p.d);
+          if(distLeft-step<.45){
+            p.d=exitD;p.gone=true;p.visible=false;p.pace=0;p.walk=0;
+            continue;
+          }
+          const q=sample(p,path);
+          p.stage='walking';p.threshold=0;
+          if(p.d>1.08)p.departing=null;
+          const yaw=dir>0?q.yaw:q.yaw+pi;
+          locate(p,q.x,q.y,q.z,yaw,dt>0?step/dt:p.pace,dt,fast);
+          if(!fast)track(p);
+        }
+        return;
+      }
       let ahead=f.length+.78;
+      const exitD=f.hallD ?? f.length*.5;
       for(const p of f.list){
+        if(p.bailout){
+          if(p.gone){
+            p.bailoutWait=(p.bailoutWait||0)-dt;
+            if(p.bailoutWait<=0){p.bailout=false;p.gone=false;p.d=exitD;p.refused=false;}
+            continue;
+          }
+          const state=p.actor.state,stopped=state==='slip'||state==='downed';
+          const diff=exitD-p.d,distLeft=Math.abs(diff),dir=Math.sign(diff)||1;
+          const speed=stopped?0:Math.min(p.pace+dt*3.2,Math.max(p.pace-dt*4.5,Math.min(p.speed*1.2,Math.sqrt(5*distLeft))));
+          const step=Math.min(distLeft,speed*dt);
+          p.d+=dir*step;p.st=stationAt(f,p.d);
+          if(distLeft-step<.45){
+            p.d=exitD;p.gone=true;p.visible=false;p.pace=0;p.walk=0;p.bailoutWait=16;
+            continue;
+          }
+          const q=sample(p,path);
+          p.stage='walking';p.threshold=0;
+          const yaw=dir>0?q.yaw:q.yaw+pi;
+          locate(p,q.x,q.y,q.z,yaw,dt>0?step/dt:p.pace,dt,fast);
+          if(!fast)track(p);
+          continue;
+        }
+        if(p.gone || p.leaving){p.gone=false;p.leaving=false;}
         if(p.actor.railFall){ahead=p.d;continue;}
         const left=Math.max(0,ahead-.78-p.d);
-        if(fast && left<.001 && p.placed && p.stage==='waiting'){
+        if(fast && left<.001 && p.placed && p.stage==='waiting' && !p.refused && !(p.switchMix>0)){
           ahead=p.d;p.pace=0;p.walk=0;p.idleTime+=dt;
           continue;
         }
@@ -408,10 +562,11 @@ const BAYCOMMUTERS = (function(){
         p.threshold=p.stage==='alighting'?p.d:0;
         if(p.d>1.08)p.departing=null;
         if(fast){
+          p.switchMix=0;p.switchFrom=null;
           locate(p,q.x,q.y,q.z,left<.52?f.face:q.yaw,dt>0?step/dt:p.pace,dt,true);
           continue;
         }
-        const face=angle(q.yaw,f.face,smooth(1-left/.52));
+        let face=angle(q.yaw,f.face,smooth(1-left/.52));
         const aheadPoint=path[Math.min(path.length-1,p.seg+1)];
         p.actor.turnAhead=-angle(0,aheadPoint.bearing-q.yaw,1)*smooth(1-(path[p.seg].d-p.d)/.74);
         if(p.from && p.d<.8){
@@ -419,11 +574,47 @@ const BAYCOMMUTERS = (function(){
           const delta=1-smooth(p.d/.8);
           q.x+=(p.from.x-path[0].x)*delta;q.y+=(p.from.y-path[0].y)*delta;q.z+=(p.from.z-path[0].z)*delta;
         }
-        // 在候车区被惊动时稍稍往站台内侧退，过门、上楼时贴回各自的通道。
-        const retreat=state==='flee' && f.length-p.d<1.9?.36:0;
-        p.sidestep+=(retreat-p.sidestep)*(1-Math.exp(-dt*5));
+        // 换车厢候车时，平滑从旧车门走向邻近车门，避免瞬移。
+        let moveSpeed=dt>0?step/dt:p.pace;
+        if(p.switchFrom && p.switchMix>0){
+          p.switchMix=Math.max(0,p.switchMix-dt*1.1);
+          const s=smooth(p.switchMix);
+          const ox=q.x,oz=q.z;
+          q.x+=(p.switchFrom.x-q.x)*s;
+          q.y+=(p.switchFrom.y-q.y)*s;
+          q.z+=(p.switchFrom.z-q.z)*s;
+          if(Math.hypot(ox-p.switchFrom.x,oz-p.switchFrom.z)>.15){
+            face=Math.atan2(ox-p.switchFrom.x,oz-p.switchFrom.z);
+            moveSpeed=Math.max(moveSpeed,p.speed*1.1);
+          }
+          if(p.switchMix<=0)p.switchFrom=null;
+        }
+        // 在候车区被惊动、车内有屎拒乘、或刚下车门口附近有屎时，主动绕开并捂鼻。
+        const nearPoop=platformPoopNear(p.st,q.x,q.y,q.z);
+        let latTarget=0;
+        if(nearPoop){
+          p.actor.stinkUntil=Math.max(p.actor.stinkUntil||0,G.t+.65);
+          p.actor.stinkFrom={x:nearPoop.x,y:nearPoop.y};
+          if(p.stage==='alighting' || p.d<4.0){
+            const px=nearPoop.x/40-q.x,pz=nearPoop.y/40-q.z;
+            const sideDot=px*Math.cos(q.yaw)-pz*Math.sin(q.yaw);
+            latTarget=(sideDot>=0?-1:1)*.72;
+            if(p.visible && (!p.alightGrossAt || G.t-p.alightGrossAt>6)){
+              p.alightGrossAt=G.t;
+              const lines=['刚下车就差点踩到！','车门外怎么有这个！','呕，快绕开！'];
+              p.actor.bubble={txt:lines[p.id%lines.length],life:2.2,max:2.2};
+            }
+          }
+        }
+        p.latAvoid=(p.latAvoid||0)+(latTarget-(p.latAvoid||0))*(1-Math.exp(-dt*(latTarget?14:6)));
+        if(Math.abs(p.latAvoid)>.005){
+          q.x+=Math.cos(q.yaw)*p.latAvoid;
+          q.z-=Math.sin(q.yaw)*p.latAvoid;
+        }
+        const retreat=p.refused && f.length-p.d<2.4?.62:nearPoop && f.length-p.d<2.4?.62:state==='flee' && f.length-p.d<1.9?.36:0;
+        p.sidestep+=(retreat-p.sidestep)*(1-Math.exp(-dt*(retreat?12:5)));
         q.x-=Math.sin(f.face)*p.sidestep;q.z-=Math.cos(f.face)*p.sidestep;
-        locate(p,q.x,q.y,q.z,face,dt>0?step/dt:p.pace,dt,false);
+        locate(p,q.x,q.y,q.z,face,moveSpeed,dt,false);
         track(p);
       }
     }
@@ -492,28 +683,94 @@ const BAYCOMMUTERS = (function(){
       for(let ci=0;ci<cars.length;ci++){
         const c=cars[ci],{t,i,slots}=c;
         c.lean=brake(c,!!(t.slide||BAYTRACK.hold(t.line)),dt);
+        syncCarSpill(c.car);
         if(c.car.spill&&(c.car.spill.p.expired||G.t>=c.car.spill.until))c.car.spill=null;
         const speed=t.speed*t.dir;
         c.acceleration=c.speed==null || !dt?0:Math.max(-1,Math.min(1,(speed-c.speed)/(dt*5.8)));
         c.speed=speed;
         let transferred=false;
+        const trainHalted=!!(t.disabled || BAYTRACK.hold(t.line));
         if(t.stop && !t.disabled){
-          const f=waiting.get(t.leg)[i],k=exchange(t,i),age=dwell-t.left;
-          // 新开一局时部分列车已经停靠了数秒，按当前开门进度接续。
-          const open=t.open || (initial && age>.88 && !BAYTRACK.hold(t.line));
-          if(open && c.served!==t.leg){
-            if(slots[k]){join(f.exit,slots[k],initial?(age-.87)*slots[k].speed:0);transferred=true;}
-            slots[k]=null;c.served=t.leg;
-          }
-          const first=f.list[0],board=3.55+((i+2*t.leg.index)%3)*.31;
-          if(open && !slots[k] && first && !first.actor.railFall && !['slip','downed'].includes(first.actor.state) && f.length-first.d<.01 && age>=board && (initial || t.left>4.75)){
-            slots[k]=f.list.shift();
-            slots[k].boardAt=initial?board:age;
-            transferred=true;
+          const f=waiting.get(t.leg)?.[i],k=exchange(t,i),age=dwell-t.left;
+          if(f){
+            // 新开一局时部分列车已经停靠了数秒，按当前开门进度接续。
+            const open=t.open || (initial && age>.88 && !trainHalted);
+            const evac=trainHalted && t.door>.5;
+            if((open || evac) && c.served!==t.leg){
+              if(slots[k]){join(f.exit,slots[k],initial?(age-.87)*slots[k].speed:0,trainHalted);transferred=true;}
+              slots[k]=null;c.served=t.leg;
+            }
+            const first=f.list.find(q=>!q.gone && !q.leaving && !q.bailout),board=3.55+((i+2*t.leg.index)%3)*.31;
+            if(open && !trainHalted && !slots[k] && first && !first.actor.railFall && !['slip','downed'].includes(first.actor.state) && f.length-first.d<.01 && age>=board && (initial || t.left>4.75)){
+              let refused=false;
+              if(!initial && carHasPoop(c.car,t.stop,f) && !first.actor.persona?.mop){
+                const rkey=t.cycle+':'+t.leg.index+':'+c.i;
+                if(first.refuseKey!==rkey){
+                  first.refuseKey=rkey;
+                  const chance=first.actor.persona?.oblivious?.55:.82;
+                  first.refused=Math.random()<chance;
+                  if(first.refused){
+                    first.actor.stinkUntil=Math.max(first.actor.stinkUntil||0,G.t+3.6);
+                    first.actor.stinkFrom={x:c.car.position.x*40,y:c.car.position.z*40};
+                    // 优先尝试改去邻近一节干净的车厢候车；若全列都有屎，干脆离开站台。
+                    const queues=waiting.get(t.leg);
+                    let alt=-1;
+                    if(queues && first.switchedKey!==rkey){
+                      for(const off of [-1,1,-2,2]){
+                        const j=i+off;
+                        if(j<0 || j>=t.cars.length || !queues[j])continue;
+                        const qj=queues[j];
+                        const waitingHere=qj.list.filter(o=>!o.gone && !o.leaving && !o.bailout && qj.length-o.d<4).length;
+                        if(waitingHere>=3)continue;
+                        if(!carHasPoop(t.cars[j],t.stop,qj)){alt=j;break;}
+                      }
+                    }
+                    if(alt>=0){
+                      const qAlt=queues[alt];
+                      const idx=f.list.indexOf(first);
+                      if(idx>=0)f.list.splice(idx,1);
+                      const oldPos=first.placed?{x:first.x,y:first.y,z:first.z}:null;
+                      const waitCount=qAlt.list.filter(o=>!o.gone && !o.leaving && !o.bailout && qAlt.length-o.d<4).length;
+                      const targetD=Math.max(qAlt.hallD??qAlt.length*.5,qAlt.length-1.2-waitCount*.85);
+                      first.flow=qAlt;first.st=qAlt.st;first.d=targetD;first.seg=1;
+                      first.refused=false;first.switchedKey=rkey;
+                      first.switchFrom=oldPos;first.switchMix=oldPos?1:0;
+                      let ins=qAlt.list.findIndex(o=>o.d<targetD);
+                      if(ins<0)qAlt.list.push(first);else qAlt.list.splice(ins,0,first);
+                      if(first.visible){
+                        first.actor.bubble={txt:'这节有屎，我去旁边那节！',life:2.6,max:2.6};
+                      }
+                    }else{
+                      const allDirty=queues && t.cars.every((car2,j)=>!queues[j] || carHasPoop(car2,t.stop,queues[j]));
+                      if(allDirty){
+                        if(first.visible){
+                          first.actor.bubble={txt:'每节车厢都这么臭，我不坐了！',life:2.6,max:2.6};
+                        }
+                        if(Math.random()<.55){first.bailout=true;first.refused=false;}
+                      }else if(first.visible){
+                        const lines=['车里拉屎了，我不上！','太臭了，等下一班！','这节车厢没法进！','呕……算了不上车！'];
+                        first.actor.bubble={txt:lines[first.id%lines.length],life:2.6,max:2.6};
+                      }
+                    }
+                  }
+                }
+                refused=!!first.refused || first.flow!==f || !!first.bailout;
+              }
+              if(!refused){
+                const idx=f.list.indexOf(first);
+                if(idx>=0)f.list.splice(idx,1);
+                slots[k]=first;
+                slots[k].boardAt=initial?board:age;
+                slots[k].refused=false;
+                transferred=true;
+              }
+            }
           }
         }else if(!t.stop){
           c.served=null;
           for(const p of slots)if(p)p.boardAt=null;
+          const prevF=t.leg && waiting.get(t.leg)?.[i];
+          if(prevF)for(const p of prevF.list)if(p.refused)p.refused=false;
         }
         const nearStop=!!(t.leg?.platform && t.leg.platform._near);
         const liveCar=initial || transferred || c.car.visible!==false || !!c.car.spill || c.jolt!=null || (nearStop && (!!t.stop || t.eta<3));
@@ -531,10 +788,18 @@ const BAYCOMMUTERS = (function(){
       let anyNear=initial;
       for(let si=0;si<stops.length;si++){
         const st=stops[si];
-        if(initial || st._near!==false){
+        if(initial || (st._near!==false && !st._farVis)){
           st._stepNow=true;st._fast=false;
           st._stepDt=dt+(st._accDt||0);st._accDt=0;
           anyNear=true;
+        }else if(st._farVis){
+          st._accDt=(st._accDt||0)+dt;
+          if((si+turn)%3===0){
+            st._stepNow=true;st._fast=true;
+            st._stepDt=st._accDt;st._accDt=0;
+          }else{
+            st._stepNow=false;st._fast=true;
+          }
         }else{
           st._accDt=(st._accDt||0)+dt;
           if((si+turn)%12===0){
@@ -549,10 +814,10 @@ const BAYCOMMUTERS = (function(){
         for(const [st,crowd] of concourse)if(!st._fast)crowd.length=0;
         for(const f of flows){
           if(f.source){
-            for(const p of f.list)if(!p.st._fast)concourse.get(p.st).push(p);
-          }else if(!f.st._fast)concourse.get(f.st).push(...f.list);
+            for(const p of f.list)if(!p.gone && !p.st._fast)concourse.get(p.st).push(p);
+          }else if(!f.st._fast)for(const p of f.list)if(!p.gone)concourse.get(f.st).push(p);
         }
-        for(const v of visits)if(!v.st._fast)concourse.get(v.st).push(v.p);
+        for(const v of visits)if(!v.p.gone && !v.st._fast)concourse.get(v.st).push(v.p);
         buildGrids();
       }
       for(const v of visits)if(v.st._stepNow)visitAmenity(v,v.st._stepDt,v.st._fast);

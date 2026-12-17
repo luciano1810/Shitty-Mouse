@@ -184,9 +184,10 @@ const TideDynamics=(()=>{
       const tag='street/'+b.id;
       if(keys.has(tag))continue;
       const pick=hash(b.x0,b.y0);
-      const freight=['warehouse','factory','industrial'].includes(b.kind);
-      if(!freight&&pick>.65)continue;
-      const kind=freight?'drum':b.complex?'shopping':['can','bottle','carton','bucket','cone','trolley'][Math.floor(pick*9)%6];
+      const freight=['warehouse','factory','industrial','parking'].includes(b.kind);
+      const foodAlley=!freight && (b.use==='restaurant'||b.district==='commercial'||b.kind==='shop') && pick<.36;
+      if(!freight&&!foodAlley&&pick>.65)continue;
+      const kind=(freight||foodAlley)?'drum':b.complex?'shopping':['can','bottle','carton','bucket','cone','trolley'][Math.floor(pick*9)%6];
       const horizontal=e.y<=b.y0||e.y>=b.y1;
       const side=pick>.23?1:-1;
       for(const off of [2.7,-2.65,3.65]){
@@ -197,6 +198,23 @@ const TideDynamics=(()=>{
         if(isBlockedAt(px*TILE,pz*TILE,16)||CONTACT3.nearOwners(px,0,pz,.46,.9).size)continue;
         if(nearProps(px,0,pz,2.8,scope).length)continue;
         spawn(tag,kind,px,CONTACT3.heightAt(px,pz)+.01,pz);break;
+      }
+    }
+    // 地铁站入口侧旁与枢纽广场补充可踢动的滚动油桶，方便玩家引爆车流或车站结构
+    for(const st of CITY3D.stations||[]){
+      const e=st.entrance;
+      if(!e||st.id==='marina'||st._entryRuined||Math.abs(x-e.x)>18||Math.abs(z-e.y)>18)continue;
+      const tag='station-drum/'+st.id;
+      if(keys.has(tag))continue;
+      const pick=hash(e.x*13,e.y*17);
+      const side=pick>.5?1:-1;
+      for(const [ox,oz] of [[side*3.6,1.2],[-side*3.6,1.2],[side*3.6,-1.4],[1.4,side*3.6]]){
+        const px=e.x+.5+ox,pz=e.y+.5+oz;
+        const i=Math.floor(px),j=Math.floor(pz);
+        if(!['y','c','a','g','z','x'].includes(MAP[0].grid[j]?.[i])||STREET_SPACE.clearway(i,j))continue;
+        if(isBlockedAt(px*TILE,pz*TILE,16)||CONTACT3.nearOwners(px,0,pz,.46,.9).size)continue;
+        if(nearProps(px,0,pz,2.6,scope).length)continue;
+        spawn(tag,'drum',px,CONTACT3.heightAt(px,pz)+.01,pz);break;
       }
     }
   }
@@ -532,7 +550,7 @@ const TideDynamics=(()=>{
     }
     return msg;
   }
-  return {hasTargets:()=>active.some(o=>!o.broken&&!scopeMismatch(o)),airportLoose,ejectFromBreach,reset,emit,launch,detach,colliders,kick,knockLoose,target,receive,snapshot,destroy,dent,collapse,breakParts,nearProps,
+  return {hasTargets:()=>active.some(o=>!o.broken&&!scopeMismatch(o)),airportLoose,ejectFromBreach,reset,emit,launch,detach,colliders,kick,knockLoose,impulse,target,receive,snapshot,destroy,dent,collapse,breakParts,nearProps,
     invalidate(){dirty=true;},stats:()=>({loose:objects.size,visible:active.length,airborne:launched.size,serial}),
     rumble(p,base){
       for(const o of nearProps(p.x/TILE,base,p.y/TILE,2.3)){

@@ -60,6 +60,7 @@ function spraySpot(t,x,y,angle,side){
   point.band=t.count%7;
   Evidence.attach(point,p);
   placePile(point,rail,passage);
+  if(!rail && !passage && typeof poopCoverDowned==='function')poopCoverDowned(point,true);
   if(t.full)FX3.spray(point.x/TILE,point.y/TILE,angle,HERO3.active.body.height,POO[p.type].light);
   else if(!rail && !passage)burst(point.x,point.y,2,POO[p.type].light,64);
   t.count++;

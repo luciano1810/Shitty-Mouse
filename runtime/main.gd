@@ -4,13 +4,30 @@ const Stage = preload("res://runtime/stage.gd")
 const PREFS = "user://settings.json"
 var runtime
 var stage
+var overlay
 var interface
 var sound_player: AudioStreamPlayer
+var sound_reverb: AudioEffectReverb
+var sound_room_blend: float = -1.0
+var tv_player: AudioStreamPlayer
+var tv_panner: AudioEffectPanner
+var tv_gain: float = 0.0
+var tv_pan: float = 0.0
+var tv_thread: Thread
+var tv_mutex: Mutex = Mutex.new()
+var tv_pending_stream: AudioStreamWAV = null
+var tv_busy: bool = false
+var tv_cache_path: String = ""
+var tv_queued_text: String = ""
+var tv_queued_breaking: bool = false
 var playback
 var snapshot: Dictionary = {}
 var commands: Array = []
 var inspect_mode = false
 var portrait_mode = false
+var portrait_index = 0
+var portrait_wait = 0
+var portrait_busy = false
 var verify_mode = false
 var release_check = false
 var rt_waiting = false
@@ -40,10 +57,30 @@ var environment_ms = 0.0
 var pointer_was_locked = false
 var last_world: Dictionary = {}
 var physics_world
+enum LaunchStage {
+	IDLE,
+	PRESENT,
+	WAIT_PREPARE,
+	PREP_PSO,
+	START_WORLD,
+	START_AI,
+	WARM_WORLD,
+	FADE_OUT,
+}
 var cold_start = 0
 var preparing = false
+var pso_warm_stage = 0
 var load_progress = 0
 var requested_start = false
+var launch_stage: int = LaunchStage.IDLE
+var launch_kind = ""
+var launch_origin = "home"
+var launch_progress = 0.0
+var launch_target = 0.0
+var launch_label = ""
+var launch_alpha = 0.0
+var launch_frames = 0
+var launch_elapsed = 0.0
 var reported_warnings: Array = []
 
 func _ready() -> void:
@@ -76,6 +113,9 @@ func _ready() -> void:
 		splash.finished.connect(_open_title)
 	stage = Stage.new()
 	add_child(stage)
+	overlay = get_node_or_null("WorldOverlay")
+	if overlay:
+		overlay.visible = not portrait_mode
 	if stage.rtx_limit()==2:
 		rt_instances = ClassDB.class_get_integer_constant("Viewport","RENDER_INFO_RT_TLAS_INSTANCES")
 		rt_pending = ClassDB.class_get_integer_constant("Viewport","RENDER_INFO_RT_PENDING_SURFACES")
@@ -112,6 +152,8 @@ func _boot() -> void:
 		_fail(runtime.last_error())
 		return
 	snapshot = JSON.parse_string(raw)
+	if snapshot.has("prefs") and not no_pointer:
+		_persist(snapshot.prefs)
 	print("[Tide] 运行环境已加载  ",Time.get_ticks_msec()-cold_start," ms")
 	if not no_pointer or verify_mode or benchmark:
 		_setup_sound()
@@ -150,7 +192,37 @@ func _open_title() -> void:
 	interface.queue_redraw()
 
 func _setup_sound() -> void:
+	var bus_idx = AudioServer.get_bus_index("TideMix")
+	if bus_idx == -1:
+		AudioServer.add_bus()
+		bus_idx = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(bus_idx, "TideMix")
+		AudioServer.set_bus_send(bus_idx, "Master")
+		var eq = AudioEffectEQ6.new()
+		eq.set_band_gain_db(0, 0.0)
+		eq.set_band_gain_db(1, 1.4)
+		eq.set_band_gain_db(2, 0.8)
+		eq.set_band_gain_db(3, -0.4)
+		eq.set_band_gain_db(4, -2.2)
+		eq.set_band_gain_db(5, -1.4)
+		AudioServer.add_bus_effect(bus_idx, eq)
+		sound_reverb = AudioEffectReverb.new()
+		sound_reverb.room_size = 0.18
+		sound_reverb.damping = 0.72
+		sound_reverb.spread = 0.80
+		sound_reverb.hipass = 0.24
+		sound_reverb.dry = 0.97
+		sound_reverb.wet = 0.04
+		AudioServer.add_bus_effect(bus_idx, sound_reverb)
+		var comp = AudioEffectCompressor.new()
+		comp.threshold = -8.0
+		comp.ratio = 2.4
+		comp.attack_us = 12000.0
+		comp.release_ms = 140.0
+		comp.gain = 1.2
+		AudioServer.add_bus_effect(bus_idx, comp)
 	sound_player = AudioStreamPlayer.new()
+	sound_player.bus = &"TideMix"
 	var stream = AudioStreamGenerator.new()
 	stream.mix_rate = 32000.0
 	stream.buffer_length = .105
@@ -158,6 +230,111 @@ func _setup_sound() -> void:
 	add_child(sound_player)
 	sound_player.play()
 	playback = sound_player.get_stream_playback()
+	_setup_tv_audio()
+
+func _setup_tv_audio() -> void:
+	if no_pointer or DisplayServer.get_name() == "headless":
+		return
+	var tv_bus = AudioServer.get_bus_index("TideTV")
+	if tv_bus == -1:
+		AudioServer.add_bus()
+		tv_bus = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(tv_bus, "TideTV")
+		AudioServer.set_bus_send(tv_bus, "Master")
+		# Real living-room TV speaker tone (rolls off sub-bass & harsh sibilance)
+		var eq = AudioEffectEQ6.new()
+		eq.set_band_gain_db(0, -10.0)
+		eq.set_band_gain_db(1, -5.0)
+		eq.set_band_gain_db(2, 1.0)
+		eq.set_band_gain_db(3, 1.5)
+		eq.set_band_gain_db(4, -2.5)
+		eq.set_band_gain_db(5, -7.0)
+		AudioServer.add_bus_effect(tv_bus, eq)
+		tv_panner = AudioEffectPanner.new()
+		tv_panner.pan = 0.0
+		AudioServer.add_bus_effect(tv_bus, tv_panner)
+	tv_player = AudioStreamPlayer.new()
+	tv_player.bus = &"TideTV"
+	tv_player.volume_db = -80.0
+	add_child(tv_player)
+	tv_cache_path = OS.get_cache_dir().path_join("tide_tv_clip.wav")
+
+func _tv_synth_worker(text: String) -> void:
+	var out_path := tv_cache_path
+	var exit_code := -1
+	if OS.get_name() == "macOS":
+		var out_lines := []
+		exit_code = OS.execute("say", ["-v", "Tingting", "-r", "205", "-o", out_path, "--file-format=WAVE", "--data-format=LEI16@22050", text], out_lines, false)
+	var wav: AudioStreamWAV = null
+	if exit_code == 0 and FileAccess.file_exists(out_path):
+		wav = AudioStreamWAV.load_from_file(out_path)
+	tv_mutex.lock()
+	tv_pending_stream = wav
+	tv_busy = false
+	tv_mutex.unlock()
+
+func _process_tv(info: Dictionary, step: float) -> void:
+	if not tv_player:
+		return
+	var playing_mode = info.get("mode", "") == "play"
+	var muted = bool(info.get("speech_mute", false))
+	if not playing_mode:
+		tv_player.stream_paused = true
+		if info.get("mode", "") == "title" or info.get("mode", "") == "over":
+			tv_player.stop()
+			tv_queued_text = ""
+			tv_queued_breaking = false
+			tv_gain = 0.0
+			tv_player.volume_db = -80.0
+		return
+	tv_player.stream_paused = false
+	var ready_wav: AudioStreamWAV = null
+	var busy_now := false
+	tv_mutex.lock()
+	ready_wav = tv_pending_stream
+	tv_pending_stream = null
+	busy_now = tv_busy
+	tv_mutex.unlock()
+	if ready_wav != null:
+		if tv_thread and tv_thread.is_started():
+			tv_thread.wait_to_finish()
+		tv_player.stream = ready_wav
+		tv_player.play()
+	var tv_info = info.get("tv", null)
+	var target_gain := 0.0
+	var target_pan := 0.0
+	if not muted and tv_info is Dictionary:
+		target_gain = clampf(float(tv_info.get("gain", 0.0)), 0.0, 1.0)
+		target_pan = clampf(float(tv_info.get("pan", 0.0)), -1.0, 1.0)
+		var want_text := str(tv_info.get("text", "")).strip_edges()
+		var breaking := bool(tv_info.get("breaking", false))
+		if not want_text.is_empty():
+			tv_queued_text = want_text
+			tv_queued_breaking = breaking
+	else:
+		tv_queued_text = ""
+		tv_queued_breaking = false
+	if target_gain <= 0.01:
+		tv_queued_text = ""
+		tv_queued_breaking = false
+	elif not tv_queued_text.is_empty() and not busy_now and (tv_queued_breaking or not tv_player.playing):
+		var next_text := tv_queued_text
+		tv_queued_text = ""
+		tv_queued_breaking = false
+		if tv_thread and tv_thread.is_started():
+			tv_thread.wait_to_finish()
+		tv_mutex.lock()
+		tv_busy = true
+		tv_mutex.unlock()
+		tv_thread = Thread.new()
+		tv_thread.start(_tv_synth_worker.bind(next_text))
+	# Smooth continuous 3D distance fade-in and fade-out every frame!
+	var rate := 8.5 if target_gain < tv_gain else 6.5
+	tv_gain = lerpf(tv_gain, target_gain, minf(1.0, step * rate))
+	tv_pan = lerpf(tv_pan, target_pan, minf(1.0, step * 10.0))
+	if tv_panner:
+		tv_panner.pan = tv_pan
+	tv_player.volume_db = linear_to_db(tv_gain) if tv_gain > 0.0012 else -80.0
 
 func _fail(message: String) -> void:
 	halted = true
@@ -181,7 +358,13 @@ func _fail(message: String) -> void:
 	if no_pointer:
 		get_tree().quit(2)
 
+var sent_rt_lighting := false
+
 func _send(events: Array,dt: float) -> Dictionary:
+	var traced: bool = stage != null and stage.graphics.get("rtx",0)==2 and stage.rtx_limit()==2
+	if traced != sent_rt_lighting:
+		events.push_front(["rt_lighting",traced])
+		sent_rt_lighting = traced
 	var start = Time.get_ticks_usec()
 	var raw = runtime.tick(dt,JSON.stringify(events) if not events.is_empty() else "[]")
 	render_ms = float(Time.get_ticks_usec()-start)/1000.0
@@ -194,7 +377,48 @@ func _send(events: Array,dt: float) -> Dictionary:
 		return {}
 	return data
 
+func launch_active() -> bool:
+	return launch_stage != LaunchStage.IDLE
+
+func launch_blocking() -> bool:
+	return launch_stage != LaunchStage.IDLE and launch_stage != LaunchStage.FADE_OUT
+
+func _prepare_stage_text(pct: int) -> String:
+	if pct < 20:
+		return "正在生成潮湾市地形与道路网…"
+	if pct < 45:
+		return "正在构建街区建筑与白帆机场…"
+	if pct < 75:
+		return "正在布置室内家具与公共设施…"
+	return "正在烘焙街区纹理与地图图集…"
+
+func begin_launch(kind: String, origin: String = "home") -> void:
+	if launch_stage != LaunchStage.IDLE:
+		return
+	launch_kind = kind
+	launch_origin = origin
+	launch_stage = LaunchStage.PRESENT
+	launch_frames = 0
+	launch_elapsed = 0.0
+	launch_alpha = 1.0
+	if kind == "start" and preparing:
+		launch_target = clampf(load_progress * 0.50, 4.0, 50.0)
+		launch_progress = launch_target
+		launch_label = _prepare_stage_text(load_progress)
+	else:
+		launch_target = 26.0
+		launch_progress = 18.0
+		launch_label = "正在准备渲染管线…" if pso_warm_stage < 2 else "正在初始化街区场景与主角…"
+	requested_start = true
+	if interface:
+		interface.cancel_input()
+		if interface.pad:
+			interface.pad._cancel(true)
+		interface.queue_redraw()
+
 func enqueue(event: Array) -> void:
+	if launch_blocking() and event[0] in ["start","again","hero","panel","pause"]:
+		return
 	if preparing and event[0] in ["hero","visual","camera","resize"]:
 		for i in range(commands.size()-1,-1,-1):
 			var pending = commands[i]
@@ -203,6 +427,9 @@ func enqueue(event: Array) -> void:
 				break
 	if event[0] == "start":
 		if requested_start:
+			return
+		if not no_pointer:
+			begin_launch("start", str(event[1]) if event.size() > 1 else "home")
 			return
 		requested_start = true
 	if preparing and interface:
@@ -248,13 +475,156 @@ func _begin_rt_load() -> void:
 	rt_waiting=true
 	interface.queue_redraw()
 
+func _advance_launch_ui(dt: float) -> void:
+	if launch_stage == LaunchStage.IDLE:
+		return
+	launch_elapsed += minf(dt, 0.08)
+	launch_progress = move_toward(launch_progress, launch_target, dt * 135.0)
+	if launch_stage == LaunchStage.FADE_OUT:
+		var reduced = stage and stage.reduced_motion
+		launch_alpha = 0.0 if reduced else maxf(0.0, launch_alpha - dt / 0.26)
+		if launch_alpha <= 0.001:
+			launch_stage = LaunchStage.IDLE
+			launch_alpha = 0.0
+			requested_start = false
+	if interface:
+		interface.queue_redraw()
+
+func _finish_prepare() -> bool:
+	preparing = false
+	if not runtime.last_error().is_empty():
+		_fail(runtime.last_error())
+		return false
+	commands.push_front(["init"])
+	if not portrait_mode and not inspect_mode and DisplayServer.get_name() != "headless" and pso_warm_stage == 0:
+		var extra_mats: Array = []
+		if not physics_world:
+			physics_world = preload("res://runtime/physics.gd").new()
+			add_child(physics_world)
+			physics_world.suspend(true)
+		extra_mats = physics_world.forms.prewarm()
+		extra_mats.append_array(physics_world.fx.prewarm_materials())
+		commands.append(["prewarm_pso"])
+		stage.prewarm_begin(int(snapshot.get("quality", 2)), float(snapshot.get("scale", 1.0)), extra_mats)
+		pso_warm_stage = 1
+	if overlay and overlay.has_method("get_replaced_building_ids"):
+		var replaced: PackedStringArray = overlay.get_replaced_building_ids()
+		if not replaced.is_empty():
+			var ids: Array = []
+			for rid in replaced:
+				ids.append(rid)
+			commands.append(["replace_buildings", ids])
+	if interface:
+		interface.queue_redraw()
+	return true
+
 func _process(dt: float) -> void:
 	if loading or halted or runtime == null:
 		return
+	if launch_stage != LaunchStage.IDLE:
+		_advance_launch_ui(dt)
 	if _rt_loading():
+		if launch_stage == LaunchStage.WARM_WORLD:
+			launch_label = "正在准备光追场景与降噪管线…"
+			launch_target = 96.0
 		return
 	if interface:
 		interface.flush_input()
+	# Staged interactive launch: present each status label on screen BEFORE running heavy sync work.
+	if launch_stage != LaunchStage.IDLE and launch_stage != LaunchStage.FADE_OUT:
+		if playback:
+			runtime.mix_audio(playback)
+		if launch_stage == LaunchStage.PRESENT:
+			launch_frames += 1
+			if launch_frames < 2:
+				return
+			launch_frames = 0
+			if preparing:
+				launch_stage = LaunchStage.WAIT_PREPARE
+			elif pso_warm_stage < 2 and launch_kind == "start":
+				launch_stage = LaunchStage.PREP_PSO
+				launch_label = "正在准备渲染管线…"
+				launch_target = 56.0
+				launch_progress = maxf(launch_progress, 48.0)
+			else:
+				launch_stage = LaunchStage.START_WORLD
+				launch_label = "正在初始化街区场景与主角…"
+				launch_target = 68.0
+				launch_progress = maxf(launch_progress, 58.0)
+			return
+		if launch_stage == LaunchStage.WAIT_PREPARE:
+			var value = runtime.load_progress()
+			if value != load_progress:
+				load_progress = value
+			launch_target = clampf(load_progress * 0.50, 4.0, 50.0)
+			launch_label = _prepare_stage_text(load_progress)
+			if load_progress < 100:
+				return
+			if not _finish_prepare():
+				return
+			launch_stage = LaunchStage.PREP_PSO
+			launch_label = "正在准备渲染管线…"
+			launch_target = 56.0
+			launch_frames = 0
+			return
+		if launch_stage == LaunchStage.PREP_PSO:
+			if launch_frames == 0:
+				launch_frames = 1
+				return
+			if not commands.is_empty():
+				var ev = commands
+				commands = []
+				var info_pre = _send(ev, 0.0)
+				if halted:
+					return
+				snapshot = info_pre
+			if pso_warm_stage == 1:
+				stage.prewarm_end()
+				pso_warm_stage = 2
+			launch_stage = LaunchStage.START_WORLD
+			launch_label = "正在初始化街区场景与主角…"
+			launch_target = 68.0
+			launch_progress = maxf(launch_progress, 60.0)
+			launch_frames = 0
+			return
+		if launch_stage == LaunchStage.START_WORLD:
+			if launch_frames == 0:
+				launch_frames = 1
+				return
+			var cmd = ["start_world", launch_origin]
+			commands.append(cmd)
+			var ev = commands
+			commands = []
+			var info_w = _send(ev, 0.0)
+			if halted:
+				return
+			snapshot = info_w
+			launch_stage = LaunchStage.START_AI
+			launch_label = "正在加载 NPC 与交通 AI…"
+			launch_target = 82.0
+			launch_progress = maxf(launch_progress, 74.0)
+			launch_frames = 0
+			return
+		if launch_stage == LaunchStage.START_AI:
+			if launch_frames == 0:
+				launch_frames = 1
+				return
+			var info_ai = _send([["start_ai"]], 0.0)
+			if halted:
+				return
+			snapshot = info_ai
+			launch_stage = LaunchStage.WARM_WORLD
+			launch_label = "正在同步物理碰撞与光影…"
+			launch_target = 92.0
+			launch_progress = maxf(launch_progress, 86.0)
+			launch_frames = 0
+			return
+		if launch_stage == LaunchStage.WARM_WORLD:
+			if launch_frames == 0:
+				launch_frames = 1
+				return
+			# Fall through to the normal render/physics pipeline with dt=0 so the first
+			# 3D scene & Jolt physics frames settle completely behind the loading screen.
 	if preparing:
 		var value = runtime.load_progress()
 		if value != load_progress:
@@ -265,13 +635,8 @@ func _process(dt: float) -> void:
 				interface.queue_redraw()
 		if value < 100:
 			return
-		preparing = false
-		if not runtime.last_error().is_empty():
-			_fail(runtime.last_error())
+		if not _finish_prepare():
 			return
-		commands.push_front(["init"])
-		if interface:
-			interface.queue_redraw()
 	if release_check and splash:
 		return
 	script_frame += 1
@@ -282,7 +647,12 @@ func _process(dt: float) -> void:
 			commands.append(["map"])
 	if diagnostic:
 		diagnostic.before_frame()
-	if commands.is_empty() and snapshot.mode == "title" and not no_pointer and not snapshot.get("note"):
+	if pso_warm_stage == 1 and script_frame > 1:
+		stage.prewarm_end()
+		if snapshot.get("mode", "title") == "title" and not commands.any(func(c): return c is Array and c.size() > 0 and c[0] == "start"):
+			commands.push_front(["prewarm_clear"])
+		pso_warm_stage = 2
+	if commands.is_empty() and snapshot.mode == "title" and not no_pointer and not snapshot.get("note") and pso_warm_stage != 1:
 		if playback:
 			runtime.mix_audio(playback)
 		return
@@ -292,7 +662,7 @@ func _process(dt: float) -> void:
 			commands.push_front(physical)
 	var events = commands
 	commands = []
-	var step = 1.0/60.0 if inspect_mode or verify_mode or benchmark else dt
+	var step = 0.0 if launch_stage == LaunchStage.WARM_WORLD else (1.0/60.0 if inspect_mode or verify_mode or benchmark else dt)
 	var info = _send(events,step)
 	if halted:
 		return
@@ -300,7 +670,19 @@ func _process(dt: float) -> void:
 	var timer = Time.get_ticks_usec()
 	if info.has("env"): 
 		last_world = info.env
-		stage.present(info.env,int(info.quality),info.scale,step)
+		stage.present(info.env,int(info.quality),info.scale,step,info.mode=="play")
+		if sound_reverb:
+			var r_target = clampf(float(info.env.get("room", 0.0)), 0.0, 1.0)
+			if absf(r_target - sound_room_blend) > 0.02:
+				sound_room_blend = r_target if sound_room_blend < 0.0 else lerpf(sound_room_blend, r_target, minf(1.0, step * 4.0))
+				sound_reverb.room_size = lerpf(0.16, 0.26, sound_room_blend)
+				sound_reverb.wet = lerpf(0.03, 0.07, sound_room_blend)
+	if overlay and not portrait_mode and info.has("city") and info.city is Dictionary and info.city.has("room"):
+		var room_id := ""
+		var room_data: Variant = info.city.get("room", null)
+		if room_data is Dictionary:
+			room_id = str(room_data.get("id", ""))
+		_sync_overlay_indoor(overlay, room_id)
 	environment_ms = (Time.get_ticks_usec()-timer)*.001
 	timer = Time.get_ticks_usec()
 	if info.has("physics"): 
@@ -318,6 +700,7 @@ func _process(dt: float) -> void:
 		reported_warnings.append_array(info.warnings)
 	if playback:
 		runtime.mix_audio(playback)
+	_process_tv(info, step)
 	timer = Time.get_ticks_usec()
 	if interface:
 		interface.present(info)
@@ -326,13 +709,23 @@ func _process(dt: float) -> void:
 			_begin_rt_load()
 		rt_active=tracing
 	ui_ms = (Time.get_ticks_usec()-timer)*.001
+	if launch_stage == LaunchStage.WARM_WORLD:
+		launch_frames += 1
+		if launch_frames == 2:
+			launch_label = "正在渲染首帧场景…"
+			launch_target = 98.0
+			launch_progress = maxf(launch_progress, 95.0)
+		elif launch_frames >= 4 and not rt_waiting:
+			launch_progress = 100.0
+			launch_target = 100.0
+			launch_stage = LaunchStage.FADE_OUT
 	if not no_pointer:
-		var capture = info.mode == "play" and info.locked and not info.city.map and not info.city.picker
+		var capture = info.mode == "play" and info.locked and not info.city.map and not info.city.picker and not launch_active()
 		if capture != pointer_was_locked:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if capture else Input.MOUSE_MODE_VISIBLE
 			pointer_was_locked = capture
 	if info.mode != last_mode:
-		if info.mode != "title" or not preparing:
+		if (info.mode != "title" or not preparing) and not launch_active():
 			requested_start = false
 		last_mode = info.mode
 		print("[Tide] ",last_mode,"  ",Time.get_ticks_msec()-cold_start," ms  ",runtime.metrics())
@@ -343,21 +736,26 @@ func _process(dt: float) -> void:
 		print("[Tide] ",JSON.stringify(info.get("hud")),"  ",JSON.stringify(runtime.metrics()))
 		print("[Tide] 城市地图数据  ",runtime.map_data().length())
 		get_tree().quit(0)
-	if portrait_mode and script_frame % 6 == 4:
-		var index = int(script_frame/6)
-		await RenderingServer.frame_post_draw
-		var filename = "res://ui/%s.png" % ["rat","capybara","hamster"][index]
-		var image = get_viewport().get_texture().get_image()
-		var err = image.save_png(filename)
-		if err != OK:
-			_fail("无法保存 "+filename)
-			return
-		print("[Tide] 角色 ",filename,"  ",image.get_size())
-		if index >= 2:
-			halted = true
-			get_tree().quit()
-		else:
-			commands.append(["photo",index+1])
+	if portrait_mode and not portrait_busy:
+		portrait_wait += 1
+		if portrait_wait >= 4:
+			portrait_busy = true
+			await RenderingServer.frame_post_draw
+			var filename = "res://ui/%s.png" % ["rat","capybara","hamster"][portrait_index]
+			var image = get_viewport().get_texture().get_image()
+			var err = image.save_png(filename)
+			if err != OK:
+				_fail("无法保存 "+filename)
+				return
+			print("[Tide] 角色 ",filename,"  ",image.get_size())
+			portrait_index += 1
+			portrait_wait = 0
+			if portrait_index > 2:
+				halted = true
+				get_tree().quit()
+			else:
+				commands.append(["photo",portrait_index])
+				portrait_busy = false
 	if diagnostic:
 		diagnostic.after_frame()
 	if release_check and script_frame == 18:
@@ -370,6 +768,19 @@ func _process(dt: float) -> void:
 			ok = ok and rt_active and pending==0 and count>0 and int(get_viewport().scaling_3d_mode)==stage.dlss_mode
 		print("[Tide] Release ", "PASS" if ok else "FAIL", "  ", p, "  ", reported_warnings)
 		get_tree().quit(0 if ok else 1)
+
+func _sync_overlay_indoor(node: Node, indoor_id: String) -> void:
+	for child in node.get_children():
+		var rid := ""
+		if child is BuildingSlot:
+			rid = child.replace_building_id.strip_edges()
+		elif child.has_meta(&"replace_building_id"):
+			rid = str(child.get_meta(&"replace_building_id")).strip_edges()
+		if not rid.is_empty() and child is Node3D:
+			child.visible = rid != indoor_id
+		else:
+			_sync_overlay_indoor(child, indoor_id)
+
 
 func _persist(state: Dictionary) -> void:
 	var content = JSON.stringify(state)
@@ -394,6 +805,12 @@ func _notification(what: int) -> void:
 		get_tree().quit()
 
 func _exit_tree() -> void:
+	if tv_player:
+		tv_player.stop()
+	if tv_thread and tv_thread.is_started():
+		tv_thread.wait_to_finish()
+	if not tv_cache_path.is_empty() and FileAccess.file_exists(tv_cache_path):
+		DirAccess.remove_absolute(tv_cache_path)
 	if not no_pointer:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if sound_player:

@@ -29,41 +29,52 @@ const CL3 = (function(){
   const TAU = PI * 2;
 
   /* ---------------- 规模 / 半径 ---------------- */
-  // 全域统一车流：车辆跑在整座城市的路网上，车辆数由时段与片区密度决定。
+  // 全域统一车流：车辆在全城路网持续随机行驶，数量与分布随城市时段/早晚高峰变化。
   const STREET_CARS = 560;
-  const HIGHWAY_CARS = 36;
+  const HIGHWAY_CARS = 80;
   const PEDS = 58;
   const MAX_CARS = STREET_CARS + HIGHWAY_CARS;
   const MAX_PEDS = PEDS;
   // 远景复用同一套模型，额外槽位只绘制有独立模拟对象的市民。
   const PED_CAPACITY = PEDS + 384;
   const MAX_PETS = 14;
-  const MAX_BENCH = 18;
+  const MAX_BENCH = 48;
   const MAX_STOPS = 14;
 
   /* ---------------- 统一车流规划 ---------------- */
-  const NORMAL_EXTRA = 90;          // 每条街至少 1 辆之外，按密度加的车
-  const RUSH_EXTRA = 240;           // 早晚高峰额外投入市中心/枢纽的通勤车
-  const TRAFFIC_PLAN_INTERVAL = 0.075;
-  const TRAFFIC_SPAWN_BATCH = 2;
-  const TRAFFIC_RELOCATE_BATCH = 10;
-  const TRAFFIC_RETIRE_BATCH = 16;
-  const TRAFFIC_MIN_SPAWN_DIST = 85;
+  const TRAFFIC_PLAN_INTERVAL = 0.22;
+  const TRAFFIC_SPAWN_BATCH = 4;
+  const TRAFFIC_RETIRE_BATCH = 4;
+  const TRAFFIC_MIN_SPAWN_DIST = 68;
   const TRAFFIC_SPAWN_VIEW_PAD = 8.5;
-  const NORMAL_DENSITY = { downtown: 3.0, commercial: 2.4, civic: 2.0, waterfront: 1.5, residential: 1.15, industrial: 1.0, oldtown: 1.55, energy: 0.45, sanctuary: 0.3 };
-  const RUSH_DENSITY = { downtown: 10, commercial: 6.4, civic: 5.2, waterfront: 1.9, residential: 1.3, industrial: 1.0, oldtown: 1.15, energy: 0.35, sanctuary: 0.2 };
-  const REGION_DENSITY = { mainland: 1, sail: 0.85, cape: 0.65, 'cat-island': 0.25 };
-  const CLASS_DENSITY = { arterial: 1.55, street: 1.0, local: 0.62, ramp: 0.3, highway: 1.2, expressway: 1.3 };
+  // 远景车辆分桶降频更新阈值（覆盖全部可见地面车 195 格 + 缓冲）
+  const NEAR_SIM_R2 = 225 * 225;
+  const FAR_BUCKETS = 4;
+  // 按城市作息（早高峰前期/峰值、白天平峰、晚高峰前期/后期、晚间、深夜）分配片区权重
+  const PHASE_DENSITY = {
+    'morning-early': { downtown: 2.8, commercial: 2.2, civic: 1.8, waterfront: 1.2, residential: 3.1, industrial: 2.0, oldtown: 2.5, energy: 0.7, sanctuary: 0.25 },
+    'morning-peak':  { downtown: 4.8, commercial: 3.6, civic: 2.8, waterfront: 1.4, residential: 2.0, industrial: 2.4, oldtown: 1.7, energy: 0.7, sanctuary: 0.25 },
+    'day':           { downtown: 2.9, commercial: 2.7, civic: 1.9, waterfront: 1.9, residential: 1.35, industrial: 1.5, oldtown: 1.65, energy: 0.55, sanctuary: 0.3 },
+    'evening-early': { downtown: 4.5, commercial: 4.0, civic: 2.4, waterfront: 2.1, residential: 2.1, industrial: 2.2, oldtown: 1.8, energy: 0.6, sanctuary: 0.25 },
+    'evening-late':  { downtown: 3.1, commercial: 3.8, civic: 1.8, waterfront: 2.4, residential: 3.2, industrial: 1.3, oldtown: 2.5, energy: 0.45, sanctuary: 0.25 },
+    'night-early':   { downtown: 2.4, commercial: 2.9, civic: 1.2, waterfront: 2.1, residential: 1.25, industrial: 0.9, oldtown: 1.4, energy: 0.35, sanctuary: 0.2 },
+    'night-late':    { downtown: 2.0, commercial: 1.7, civic: 0.8, waterfront: 1.0, residential: 0.75, industrial: 1.2, oldtown: 0.8, energy: 0.4, sanctuary: 0.15 }
+  };
+  const PHASE_TARGET = {
+    'morning-early': 420,
+    'morning-peak':  470,
+    'day':           340,
+    'evening-early': 470,
+    'evening-late':  430,
+    'night-early':   265,
+    'night-late':    175
+  };
+  const REGION_DENSITY = { mainland: 1, sail: 0.9, cape: 0.72, 'cat-island': 0.28 };
+  const CLASS_DENSITY = { arterial: 1.85, street: 1.05, local: 0.62, ramp: 0.35, highway: 1.3, expressway: 1.4 };
 
   const NEAR_R = 100;       // 近处统计半径
   const CLOSE_R = 80;       // “近处”统计半径
-  const CAR_MIN_SPAWN = 101; // 运行时生成必须 >100 格
-  const CAR_MAX_SPAWN = 136;
-  const CAR_FAR_SPAWN = CAR_MAX_SPAWN + 40;
-  const CAR_SEARCH_EXTRA = 20; // 最后一档抽样允许的额外距离
-  const CAR_CACHE_STEP = 24;
   const AIRPORT_SPAWN_CLEARANCE = 10;
-  const CAR_DESPAWN = 100;   // 远离且不可见时回收
   const PED_DESPAWN = 100;
   const PED_MIN_SPAWN = 101;
   const PED_MAX_SPAWN = 122;
@@ -123,12 +134,18 @@ const CL3 = (function(){
     }
     return items[items.length - 1];
   }
-  function angleLerp(a, b, t){
+  function angleDiff(a, b){
     let d = (b - a + PI) % TAU;
     if (d < 0) d += TAU;
-    d -= PI;
-    return a + d * t;
+    return d - PI;
   }
+  function angleLerp(a, b, t){
+    return a + angleDiff(a, b) * t;
+  }
+  const _pA = { x: 0, z: 0, y: 0, dx: 0, dz: 1, yaw: 0, seg: 0 };
+  const _pB = { x: 0, z: 0, y: 0, dx: 0, dz: 1, yaw: 0, seg: 0 };
+  const _pC = { x: 0, z: 0, y: 0, dx: 0, dz: 1, yaw: 0, seg: 0 };
+  const _pD = { x: 0, z: 0, y: 0, dx: 0, dz: 1, yaw: 0, seg: 0 };
   function smooth01(t){ t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
 
   /* ---------------- 临时对象（build 时初始化） ---------------- */
@@ -562,12 +579,12 @@ const CL3 = (function(){
      旧数据（axis + x0..y1）会先合成两点折线，同样走这套图。
      ========================================================= */
   const ROAD_CLASS_INFO = {
-    highway:    { speed: 16.0, weight: 3.4, lane: 1.35, truck: 0.34, lanes: 4, width: 11, walk: 0.0, verge: 0.0, elevated: true },
-    expressway: { speed: 14.0, weight: 2.6, lane: 1.10, truck: 0.28, lanes: 4, width: 9,  walk: 0.0, verge: 0.0, elevated: true },
-    arterial:   { speed: 10.5, weight: 1.9, lane: 0.95, truck: 0.13, lanes: 4, width: 7,  walk: 1.1, verge: 1.2, elevated: false },
-    street:     { speed: 7.2,  weight: 1.0, lane: 0.62, truck: 0.07, lanes: 2, width: 4,  walk: 0.9, verge: 0.55, elevated: false },
-    local:      { speed: 5.6,  weight: 0.62, lane: 0.50, truck: 0.06, lanes: 2, width: 3,  walk: 0.7, verge: 0.30, elevated: false },
-    ramp:       { speed: 8.0,  weight: 0.35, lane: 0.60, truck: 0.08, lanes: 2, width: 5,  walk: 0.1, verge: 0.0, elevated: true }
+    highway:    { speed: 22.0, weight: 3.4, lane: 1.35, truck: 0.34, lanes: 4, width: 11, walk: 0.0, verge: 0.0, elevated: true },
+    expressway: { speed: 18.0, weight: 2.6, lane: 1.10, truck: 0.28, lanes: 4, width: 9,  walk: 0.0, verge: 0.0, elevated: true },
+    arterial:   { speed: 11.8, weight: 1.9, lane: 0.95, truck: 0.13, lanes: 4, width: 7,  walk: 1.1, verge: 1.2, elevated: false },
+    street:     { speed: 7.5,  weight: 1.0, lane: 0.62, truck: 0.07, lanes: 2, width: 4,  walk: 0.9, verge: 0.55, elevated: false },
+    local:      { speed: 5.8,  weight: 0.62, lane: 0.50, truck: 0.06, lanes: 2, width: 3,  walk: 0.7, verge: 0.30, elevated: false },
+    ramp:       { speed: 9.5,  weight: 0.35, lane: 0.60, truck: 0.08, lanes: 2, width: 5,  walk: 0.1, verge: 0.0, elevated: true }
   };
   const ROAD_CLASS_ALIAS = {
     highway: 'highway', freeway: 'highway', motorway: 'highway', trunk: 'expressway',
@@ -583,15 +600,6 @@ const CL3 = (function(){
   function roadClassOf(r){
     const v = String((r && (r.class || r.roadClass || r.kind)) || 'local').toLowerCase();
     return ROAD_CLASS_ALIAS[v] || 'local';
-  }
-  const CAR_CLASS_MIX = [['highway', 0.14], ['expressway', 0.12], ['arterial', 0.30], ['street', 0.32], ['local', 0.12]];
-  function pickWantClass(){
-    let r = S.rng();
-    for (let i = 0; i < CAR_CLASS_MIX.length; i++){
-      r -= CAR_CLASS_MIX[i][1];
-      if (r <= 0) return CAR_CLASS_MIX[i][0];
-    }
-    return 'street';
   }
 
   function parseRoadPoints(r,keepSurvey=false){
@@ -1091,6 +1099,46 @@ const CL3 = (function(){
 
     let edgeCum = 0;
     for (let i = 0; i < edges.length; i++){ edgeCum += edges[i].weight; edges[i].cum = edgeCum; }
+    for (let i = 0; i < nodes.length; i++){
+      const n = nodes[i];
+      let maxW = 3;
+      for (let k = 0; k < n.edges.length; k++) if (n.edges[k].width > maxW) maxW = n.edges[k].width;
+      // 计算路口非共线道路的最小夹角正弦（保留锐角 Y 形分岔，仅排除反向直通共线）
+      let minSin = 1;
+      if (n.edges.length >= 3){
+        const dirs = [];
+        for (let k = 0; k < n.edges.length; k++){
+          const e = n.edges[k];
+          const lane = e.a === n ? e.laneF : e.laneB;
+          const p = polyAt(lane.pts, lane.cum, Math.min(0.1, lane.total * 0.5), _pA);
+          dirs.push({ dx: p.dx, dz: p.dz, w: e.width || 3 });
+        }
+        for (let a = 0; a < dirs.length; a++){
+          for (let b = a + 1; b < dirs.length; b++){
+            const dot = dirs[a].dx * dirs[b].dx + dirs[a].dz * dirs[b].dz;
+            const sinA = Math.abs(dirs[a].dx * dirs[b].dz - dirs[a].dz * dirs[b].dx);
+            if (dot < -0.75 && sinA < 0.35) continue;
+            const effSin = Math.max(0.28, sinA);
+            if (effSin < minSin) minSin = effSin;
+          }
+        }
+      }
+      const skewExtra = minSin < 0.90 ? Math.min(10.5, maxW * 0.72 * (1 / minSin - 1)) : 0;
+      // crossR: 路口实际交叉核心半径；clearR: 停止线距中心距离（窄路防长车右转前悬扫刮，锐角 Y 岔留足分流距离）
+      n.crossR = maxW * 0.5 + 0.25 + Math.min(3.2, skewExtra * 0.45);
+      const baseClear = Math.max(maxW <= 3.5 ? 4.45 : 5.10, maxW * 0.5 + 1.35);
+      n.clearR = Math.max(n.crossR + 0.85, baseClear) + skewExtra * 0.85;
+      n._occ = [];
+    }
+    // 相邻极近路口（边长 < 13m 的短衔接段）同步绿灯相位，避免上下游红绿灯永不重叠导致死锁
+    for (let pass = 0; pass < 2; pass++){
+      for (let i = 0; i < edges.length; i++){
+        const e = edges[i];
+        if (e.len < 13 && e.a.edges.length >= 3 && e.b.edges.length >= 3){
+          e.b.sigOff = e.a.sigOff;
+        }
+      }
+    }
 
     return {
       mode: 'poly', lines: lines, edges: edges, nodes: nodes, edgeCum: edgeCum,
@@ -1230,10 +1278,10 @@ const CL3 = (function(){
   function buildWalkPaths(city, lines){
     const out = [];
     if (!lines || !lines.length || !S.groundRows || !S.groundRows.length) return out;
-    // 街区沿街的人行道宽一格，两端在人行横道处接回新城、海堤。
-    // 只补步行中心线，防止旧城道路再生成一组车。
+    // 老城区核心（LEGACY）由 buildNPCs() 统一提供真实 G.npcs（远景通过 peopleToDraw() 复用本层实例绘制），
+    // 不再在老城旧路上叠加第二套 CL3 背景行人；仅补全老城外缘海堤单车道人行道。
     lines=lines.filter(L=>!L.legacy).slice();
-    for(const r of city.roads.filter(q=>q.legacy).concat((city.fringe?.roads||[]).filter(q=>q.lanes===1))){
+    for(const r of (city.fringe?.roads||[]).filter(q=>q.lanes===1)){
       lines.push({id:r.id,cls:r.class,dkind:'oldtown',width:r.width,
         walkOff:r.width*.5+.5,pts:resampleLine(parseRoadPoints(r),.72)});
     }
@@ -1928,6 +1976,26 @@ const CL3 = (function(){
         district: districtKindAt(f.x0, f.y0), glow: 0, arrival: 0, cooldown: 0
       });
     }
+    // 预索引每条边附近的公交站，避免公交车每帧遍历全城站点
+    if (S.net && S.net.edges && out.length){
+      for (let i = 0; i < S.net.edges.length; i++){
+        const e = S.net.edges[i];
+        let near = null;
+        for (let k = 0; k < out.length; k++){
+          const st = out[k];
+          if (st.roadId && e.roadId && st.roadId === e.roadId){
+            if (dist2(e.midX, e.midZ, st.x, st.z) <= (e.len * 0.5 + 10) ** 2){
+              if (!near) near = [];
+              near.push(st);
+            }
+          } else if (dist2(e.midX, e.midZ, st.x, st.z) <= (e.len * 0.5 + 8) ** 2){
+            if (!near) near = [];
+            near.push(st);
+          }
+        }
+        e._busStops = near;
+      }
+    }
     return out;
   }
 
@@ -2036,13 +2104,11 @@ const CL3 = (function(){
     return _frustum.intersectsSphere(_sphere);
   }
 
-  function canRecycle(a,d,dt,isCar){
-    const limit=isCar?CAR_DESPAWN:PED_DESPAWN;
-    // 距离只决定是否可以休眠。观察中的长车、桥上的车和正走向玩家的人
-    // 保留原实例，避免在边缘来回切换或刚生成就被回收。
+  function canRecycle(a,d,dt){
+    const limit=PED_DESPAWN;
     const approaching=(a.x-S.playerRef.x)*Math.sin(a.yaw)+(a.z-S.playerRef.z)*Math.cos(a.yaw)<0;
     if(d<=limit || a.grace>0 || (approaching && d<limit+30) ||
-        inView(a.x,a.z,isCar?5:1.5,(a.y||0)+1)){
+        inView(a.x,a.z,1.5,(a.y||0)+1)){
       a.outOfSight=0;
       return false;
     }
@@ -2051,6 +2117,7 @@ const CL3 = (function(){
   }
 
   function recordSpawn(kind, x, z, player, fallback, y){
+    if (S.seeding) return;
     const d = dist(x, z, player.x, player.z);
     const av = S.audit;
     if (!av) return;
@@ -2067,190 +2134,19 @@ const CL3 = (function(){
     }
   }
 
-  // 长桥和弯道可能只有一端进入生成范围。用两条真实车道的包围盒，
-  // 机场路口在首轮生成前已设置信号，沿里程裁掉禁止出车的两端。
-  function spawnBounds(edge){
-    if(!edge.laneF)return {
-      x0:Math.min(edge.a.x,edge.b.x)-LANE_OFF,x1:Math.max(edge.a.x,edge.b.x)+LANE_OFF,
-      z0:Math.min(edge.a.z,edge.b.z)-LANE_OFF,z1:Math.max(edge.a.z,edge.b.z)+LANE_OFF
-    };
-    const box={x0:Infinity,z0:Infinity,x1:-Infinity,z1:-Infinity};
-    function include(p){
-      box.x0=Math.min(box.x0,p.x);box.x1=Math.max(box.x1,p.x);
-      box.z0=Math.min(box.z0,p.z);box.z1=Math.max(box.z1,p.z);
-    }
-    for(let dir=-1;dir<=1;dir+=2){
-      const lane=laneOf(edge,dir);
-      const start=(dir>0?edge.a:edge.b).airportSignal?AIRPORT_SPAWN_CLEARANCE:0;
-      const end=lane.total-((dir>0?edge.b:edge.a).airportSignal?AIRPORT_SPAWN_CLEARANCE:0);
-      if(start>end)continue;
-      if(start>0)include(polyAt(lane.pts,lane.cum,start));
-      if(end<lane.total)include(polyAt(lane.pts,lane.cum,end));
-      for(let i=0;i<lane.pts.length;i++){
-        if(lane.cum[i]>=start && lane.cum[i]<=end)include(lane.pts[i]);
-      }
-    }
-    return box;
-  }
-
-  function boxDistance2(box,x,z){
-    const dx=Math.max(0,box.x0-x,x-box.x1),dz=Math.max(0,box.z0-z,z-box.z1);
-    return dx*dx+dz*dz;
-  }
-
-  function spawnEdgesInRange(player,minR,maxR){
-    const {x,z}=player;
-    let cache=S.spawnRegion;
-    if(!cache || dist2(cache.x,cache.z,x,z)>CAR_CACHE_STEP**2){
-      // 缓存边界多覆盖一次移动距离。海上或跑道附近允许没有普通车道。
-      const reach=CAR_FAR_SPAWN+CAR_SEARCH_EXTRA+CAR_CACHE_STEP;
-      const edges=S.net.edges.filter(e=>boxDistance2(e.spawnBox??=spawnBounds(e),x,z)<=reach*reach);
-      cache=S.spawnRegion={x,z,edges};
-    }
-    // 同一轮所有空车位共享各档距离的候选集，移动后才重新计算。
-    if(cache.px!==x || cache.pz!==z || cache.minR!==minR){
-      cache.px=x;cache.pz=z;cache.minR=minR;cache.bands=new Map();
-    }
-    let list=cache.bands.get(maxR);
-    if(!list){
-      const reach=maxR+CAR_SEARCH_EXTRA;
-      list=cache.edges.filter(e=>{
-        const box=e.spawnBox;
-        if(boxDistance2(box,x,z)>reach*reach)return false;
-        const dx=Math.max(x-box.x0,box.x1-x),dz=Math.max(z-box.z0,box.z1-z);
-        return dx*dx+dz*dz>=minR*minR;
-      });
-      cache.bands.set(maxR,list);
-    }
-    return list;
-  }
-
-  function nearestLanePointPoly(tx, tz, E){
-    let best = null, bestD = 1e9;
-    for (let i = 0; i < E.length; i++){
-      const e = E[i];
-      // 有信号的边只裁了生成范围，最后投影仍按整段车道计算。
-      if(!e.a.airportSignal && !e.b.airportSignal && boxDistance2(e.spawnBox,tx,tz)>bestD)continue;
-      for (let dir = -1; dir <= 1; dir += 2){
-        const lane = laneOf(e, dir);
-        const pts = lane.pts, cum = lane.cum;
-        for (let k = 0; k < pts.length - 1; k++){
-          const a = pts[k], b = pts[k + 1];
-          const dx = b.x - a.x, dz = b.z - a.z;
-          const len = cum[k + 1] - cum[k] || 1;
-          let u = ((tx - a.x) * dx + (tz - a.z) * dz) / (len * len);
-          u = clamp(u, 0, 1);
-          const x = a.x + dx * u, z = a.z + dz * u;
-          const d = dist2(x, z, tx, tz);
-          if (d < bestD){
-            bestD = d;
-            const yy = (a.y != null && b.y != null) ? lerp(a.y, b.y, u) : (a.y != null ? a.y : (b.y != null ? b.y : 0));
-            best = { edge: e, e: e, dir: dir, sign: dir, s: cum[k] + u * len, x: x, z: z, y: yy, miss: Math.sqrt(d) };
-          }
-        }
-      }
-    }
-    return best;
-  }
-
-  function nearestLanePoint(tx, tz, E){
-    if (S.net && S.net.mode === 'poly') return nearestLanePointPoly(tx, tz, E);
-    let best = null, bestD = 1e9;
-    for (let i = 0; i < E.length; i++){
-      const e = E[i];
-      for (let sgn = -1; sgn <= 1; sgn += 2){
-        const dx = e.dx * sgn, dz = e.dz * sgn;
-        const fromX = sgn > 0 ? e.a.x : e.b.x;
-        const fromZ = sgn > 0 ? e.a.z : e.b.z;
-        const lx = fromX - dz * LANE_OFF;
-        const lz = fromZ + dx * LANE_OFF;
-        let s = (tx - lx) * dx + (tz - lz) * dz;
-        s = clamp(s, 0, e.len);
-        const x = lx + dx * s, z = lz + dz * s;
-        const d = dist2(x, z, tx, tz);
-        if (d < bestD){
-          bestD = d;
-          best = { e: e, sign: sgn, s: s, x: x, z: z, miss: Math.sqrt(d) };
-        }
-      }
-    }
-    return best;
-  }
-
-  function randomEdgePoint(player, minR, maxR, wantClass, wantDkind){
-    const nearby=spawnEdgesInRange(player,minR,maxR);
-    if(!nearby.length)return null;
-    let list = nearby;
-    if (wantDkind){
-      const filtered = [];
-      for (let i = 0; i < list.length; i++) if (normDistrict(list[i].dkind) === wantDkind) filtered.push(list[i]);
-      if (filtered.length >= 3) list = filtered;
-    }
-    if (wantClass){
-      const filtered = [];
-      for (let i = 0; i < list.length; i++) if (list[i].cls === wantClass) filtered.push(list[i]);
-      if (filtered.length) list = filtered;
-      else list = nearby;
-    }
-    const rng = S.rng;
-    const behind = S.camYaw == null ? null : S.camYaw + PI;
-    /* 先在全方向找视锥外的点，避免车流永远堆在镜头背后 */
-    for (let i = 0; i < 30; i++){
-      const ang = rng() * TAU;
-      const rr = minR + rng() * (maxR - minR);
-      const tx = player.x + Math.sin(ang) * rr;
-      const tz = player.z + Math.cos(ang) * rr;
-      const hit = nearestLanePoint(tx, tz, list);
-      if (!hit) continue;
-      const d = dist(hit.x, hit.z, player.x, player.z);
-      if (d < minR || d > maxR) continue;
-      if (S.viewValid && inView(hit.x, hit.z, 3.4, hit.y != null ? hit.y + 0.8 : 1.1)) continue;
-      return { e: hit.e, sign: hit.sign, s: hit.s, x: hit.x, z: hit.z, y: hit.y, d: d };
-    }
-    /* 再偏向镜头背后 */
-    for (let i = 0; i < 18 && behind != null; i++){
-      const ang = behind + (rng() - 0.5) * 2.1;
-      const rr = minR + rng() * (maxR - minR);
-      const tx = player.x + Math.sin(ang) * rr;
-      const tz = player.z + Math.cos(ang) * rr;
-      const hit = nearestLanePoint(tx, tz, list);
-      if (!hit) continue;
-      const d = dist(hit.x, hit.z, player.x, player.z);
-      if (d < minR || d > maxR) continue;
-      if (S.viewValid && inView(hit.x, hit.z, 3.4, hit.y != null ? hit.y + 0.8 : 1.1)) continue;
-      return { e: hit.e, sign: hit.sign, s: hit.s, x: hit.x, z: hit.z, y: hit.y, d: d };
-    }
-    /* 放宽半径，仍保证视锥外 */
-    for (let i = 0; i < 24; i++){
-      const ang = rng() * TAU;
-      const rr = minR + rng() * (maxR + 10 - minR);
-      const tx = player.x + Math.sin(ang) * rr;
-      const tz = player.z + Math.cos(ang) * rr;
-      const hit = nearestLanePoint(tx, tz, list);
-      if (!hit) continue;
-      const d = dist(hit.x, hit.z, player.x, player.z);
-      if (d < minR || d > maxR + 10) continue;
-      if (S.viewValid && inView(hit.x, hit.z, 3.4, hit.y != null ? hit.y + 0.8 : 1.1)) continue;
-      return { e: hit.e, sign: hit.sign, s: hit.s, x: hit.x, z: hit.z, y: hit.y, d: d };
-    }
-    /* 更远一档，但仍然必须 >100 且在视锥外；宁可空位也不 pop */
-    for (let i = 0; i < 24; i++){
-      const ang = rng() * TAU;
-      const rr = minR + rng() * (maxR + 18 - minR);
-      const tx = player.x + Math.sin(ang) * rr;
-      const tz = player.z + Math.cos(ang) * rr;
-      const hit = nearestLanePoint(tx, tz, list);
-      if (!hit) continue;
-      const d = dist(hit.x, hit.z, player.x, player.z);
-      if (d < minR || d > maxR + CAR_SEARCH_EXTRA) continue;
-      if (S.viewValid && inView(hit.x, hit.z, 3.4, hit.y != null ? hit.y + 0.8 : 1.1)) continue;
-      return { e: hit.e, sign: hit.sign, s: hit.s, x: hit.x, z: hit.z, y: hit.y, d: d, fallback: true };
-    }
-    return null;
-  }
-
   function pickCarType(dkind, cls){
     const dk = normDistrict(dkind);
+    // 特殊功能车辆（油罐车/水泥搅拌车/洒水车）按道路等级和区特征自然出现（约 6%~9%）
+    if (cls !== 'local'){
+      const spRoll = S.rng();
+      const spChance = (dk === 'industrial' || dk === 'waterfront') ? 0.09 : cls === 'arterial' || cls === 'highway' ? 0.075 : 0.055;
+      if (spRoll < spChance){
+        const k = spRoll / spChance;
+        if (k < 0.36) return 'fuelTruck';
+        if (k < 0.68) return 'concreteMixer';
+        return 'waterTruck';
+      }
+    }
     /* 区特征优先：保证一眼能认出这是哪个区的车 */
     const pick = S.rng();
     if (dk === 'industrial' && cls !== 'local'){
@@ -2305,6 +2201,10 @@ const CL3 = (function(){
   }
 
   function pickCarColor(dkind, type){
+    if (type === 'ambulance') return 0xf6f8fa;
+    if (type === 'fuelTruck') return 0xd84632;
+    if (type === 'concreteMixer') return 0xe39b28;
+    if (type === 'waterTruck') return 0x2f8cc4;
     if (type === 'taxi') return 0xd8a83a;
     if (type === 'container') return CONTAINER_COLORS[(S.rng() * CONTAINER_COLORS.length) | 0];
     if (type === 'bus'){
@@ -2329,7 +2229,7 @@ const CL3 = (function(){
       (car.type==='bus'?{len:5.15,wid:1.08}:{len:4.15,wid:1.04});
     // 首次出车就固定比例，不随行驶中的路宽变化。后视镜也要留会车余量。
     const wide=car.highway||laneClearance(edge)>=1.74;
-    const special=car.type==='bus'||car.type==='container';
+    const special=car.type==='bus'||car.type==='container'||car.type==='fuelTruck'||car.type==='concreteMixer'||car.type==='waterTruck'||car.type==='ambulance';
     const nominal=special?(wide?1.457:1.205):car.highway?1.34:wide?1.19:1;
     const maxWidth=car.highway?1.84:(laneClearance(edge)-.065)/1.062;
     car.scale=Math.min(variation*nominal,maxWidth/g.wid);
@@ -2338,33 +2238,51 @@ const CL3 = (function(){
   }
 
   function polySpawnClear(edge, dir, s, self){
-    const airport=edge.a.airportSignal||edge.b.airportSignal;
-    if(airport){
-      const lane=laneOf(edge,dir);
-      if((dir>0?edge.a:edge.b).airportSignal && s<AIRPORT_SPAWN_CLEARANCE ||
-         (dir>0?edge.b:edge.a).airportSignal && lane.total-s<AIRPORT_SPAWN_CLEARANCE)return false;
-      const p=lanePos(edge,dir,s);
-      if(!highwaySpace(self,p,STREET_Y))return false;
+    const p = lanePos(edge, dir, s, _pD);
+    const airport = edge.a.airportSignal || edge.b.airportSignal;
+    if (airport){
+      const lane = laneOf(edge, dir);
+      if ((dir > 0 ? edge.a : edge.b).airportSignal && s < AIRPORT_SPAWN_CLEARANCE ||
+         (dir > 0 ? edge.b : edge.a).airportSignal && lane.total - s < AIRPORT_SPAWN_CLEARANCE) return false;
+      if (!highwaySpace(self, p, STREET_Y)) return false;
     }
     for (let i = 0; i < S.cars.length; i++){
       const c = S.cars[i];
       if (!c.active || c === self || c.highway) continue;
-      if (c.edge === edge && c.dir === dir && Math.abs((c.s || 0) - s) < .5*(c.length3||3)+6.4) return false;
+      if (c.edge === edge && c.dir === dir && Math.abs((c.s || 0) - s) < .5 * (c.length3 || 3) + 6.8) return false;
+      const d2 = dist2(c.x, c.z, p.x, p.z);
+      if (d2 < 5.2 * 5.2) return false;
     }
     return true;
   }
 
   /* =========================================================
-     7a. 全城统一车流：需求配额、生成与回收
+     7a. 全城统一车流：按城市早晚高峰分布生成，持续随机行驶（不传送）
      ========================================================= */
-  function trafficRush(){
-    return !!(typeof DAILY3 !== 'undefined' && DAILY3.rush && DAILY3.rush());
+  function trafficPhase(){
+    const h = (typeof DAY3 !== 'undefined' && isFinite(DAY3.hour)) ? DAY3.hour : 12;
+    if (h >= 7.0 && h < 8.1) return 'morning-early';
+    if (h >= 8.1 && h < 9.5) return 'morning-peak';
+    if (h >= 9.5 && h < 17.0) return 'day';
+    if (h >= 17.0 && h < 18.25) return 'evening-early';
+    if (h >= 18.25 && h < 19.5) return 'evening-late';
+    if (h >= 19.5 && h < 22.5) return 'night-early';
+    return 'night-late';
   }
-  function densityOfLine(b, rush){
-    const dens = (rush ? RUSH_DENSITY : NORMAL_DENSITY)[b.kind] || 1;
+  function trafficRush(phase){
+    const ph = phase || trafficPhase();
+    return ph === 'morning-early' || ph === 'morning-peak' || ph === 'evening-early' || ph === 'evening-late';
+  }
+  function densityOfLine(b, phase){
+    const table = PHASE_DENSITY[phase] || PHASE_DENSITY.day;
+    const dens = table[b.kind] || 1;
     const reg = REGION_DENSITY[b.region] || 1;
-    const cls = CLASS_DENSITY[b.cls] || 1;
-    return dens * reg * cls * (b.hub || 1);
+    let cls = CLASS_DENSITY[b.cls] || 1;
+    // 早晚高峰主干道和枢纽连接线承担通勤集散，额外加权
+    const isRush = trafficRush(phase);
+    if (isRush && b.cls === 'arterial') cls *= 1.38;
+    const hotBoost = b.hot ? (phase === 'morning-peak' || phase === 'evening-early' ? 1.85 : (isRush ? 1.35 : 1.12)) : 1;
+    return dens * reg * cls * (b.hub || 1) * hotBoost;
   }
   function buildLineBuckets(city){
     const byId = new Map();
@@ -2376,30 +2294,35 @@ const CL3 = (function(){
         b = {
           id, cls: e.cls || 'street', dkind: e.dkind || 'downtown', kind: normDensityKind(e.dkind),
           district: e.district || null, region: e.region || 'mainland',
-          edges: [], length: 0, pts: line ? line.pts : null
+          edges: [], spawnEdges: [], length: 0, pts: line ? line.pts : null, cx: 0, cz: 0
         };
         b.zone = b.district || ('zone-' + b.kind);
         b.core = b.region === 'mainland' && (b.kind === 'downtown' || b.kind === 'commercial' || b.kind === 'civic');
         byId.set(id, b);
       }
-      b.edges.push(e); b.length += e.len;
+      b.edges.push(e);
+      const isDeadStub = (e.a.edges.length <= 1 || e.b.edges.length <= 1) && e.len < 8.5;
+      if (!isDeadStub && e.laneF && e.laneF.total >= 7.5 && e.laneB && e.laneB.total >= 7.5) b.spawnEdges.push(e);
+      b.length += e.len;
+      b.cx += e.midX * e.len;
+      b.cz += e.midZ * e.len;
       e._line = b; e._zone = b.zone; e._core = b.core;
     }
     const hubs = (city.stations || []).map(s => ({ x: s.x, z: s.z, interchange: ((s.lines && s.lines.length) || 0) > 1 }));
     const central = (city.stations || []).find(s => s.id === 'central');
     const dt = (city.districts || []).find(d => d.id === 'downtown');
-    // 早晚高峰热点：海湾中央枢纽 + 市中心 CBD。热点内的车限制循环并高密度堆积。
     const hotAnchors = [central ? { x: central.x, z: central.z } : { x: 619, z: 217 },
       { x: dt && dt.labelX != null ? dt.labelX : 640, z: dt && dt.labelY != null ? dt.labelY : 120 }];
-    const HOT_R2 = 70 * 70;
+    const HOT_R2 = 85 * 85;
     for (const b of byId.values()){
+      if (b.length > 0){ b.cx /= b.length; b.cz /= b.length; }
       let hub = 1;
       if (b.pts){
         for (const s of hubs){
           let near = false;
           for (let i = 0; i < b.pts.length && !near; i++){
             const p = b.pts[i];
-            if ((p.x - s.x) * (p.x - s.x) + (p.z - s.z) * (p.z - s.z) < 26 * 26) near = true;
+            if ((p.x - s.x) * (p.x - s.x) + (p.z - s.z) * (p.z - s.z) < 28 * 28) near = true;
           }
           if (near) hub = Math.max(hub, s.interchange ? 1.45 : 1.2);
         }
@@ -2416,49 +2339,60 @@ const CL3 = (function(){
       }
       b.hot = hot;
       for (const e of b.edges) e._hot = hot;
-      b.weightNormal = b.length * densityOfLine(b, false);
-      b.weightRush = b.length * densityOfLine(b, true);
+      b.weights = {};
+      for (const ph in PHASE_DENSITY){
+        b.weights[ph] = Math.max(4, Math.pow(b.length, 0.85)) * densityOfLine(b, ph);
+      }
     }
     S.lines = Array.from(byId.values());
     const zones = new Map();
     for (const b of S.lines){
       let z = zones.get(b.zone);
       if (!z){
-        z = { id: b.zone, kind: b.kind, region: b.region, lines: [], weightNormal: 0, weightRush: 0, hotWeightRush: 0, target: 0 };
+        z = { id: b.zone, kind: b.kind, region: b.region, lines: [], weights: {}, target: 0, cx: 0, cz: 0, len: 0 };
+        for (const ph in PHASE_DENSITY) z.weights[ph] = 0;
         zones.set(b.zone, z);
       }
       z.lines.push(b);
-      z.weightNormal += b.weightNormal; z.weightRush += b.weightRush;
-      if (b.hot) z.hotWeightRush += b.weightRush;
+      z.cx += b.cx * b.length; z.cz += b.cz * b.length; z.len += b.length;
+      for (const ph in PHASE_DENSITY) z.weights[ph] += b.weights[ph];
+    }
+    for (const z of zones.values()){
+      if (z.len > 0){ z.cx /= z.len; z.cz /= z.len; }
     }
     S.zones = Array.from(zones.values());
   }
-  function recomputeTrafficTargets(rush){
-    S.planRush = !!rush;
+  function recomputeTrafficTargets(phase){
+    S.planPhase = phase;
+    S.planRush = trafficRush(phase);
     if (!S.zones || !S.lines) return;
-    const lineCount = S.lines.length;
-    const extra = Math.max(0, Math.min(STREET_CARS - lineCount, NORMAL_EXTRA + (rush ? RUSH_EXTRA : 0)));
-    const anyHot = S.zones.some(z => z.hotWeightRush > 0);
+    const totalGoal = Math.min(STREET_CARS, PHASE_TARGET[phase] || PHASE_TARGET.day);
+    // 每个区先保留与道路数相称的最低活跃基数，其余完全按早晚高峰片区规律分配
+    let baseSum = 0;
     let wsum = 0;
+    const minShare = phase === 'night-late' ? 0.35 : 0.65;
     for (const z of S.zones){
-      if (rush){ z.w = anyHot ? z.hotWeightRush : z.weightRush; }
-      else { z.w = z.weightNormal; }
-      z.target = z.lines.length;
+      z.base = Math.max(1, Math.round(z.lines.length * minShare));
+      baseSum += z.base;
+      z.w = z.weights[phase] || 1;
       wsum += z.w;
     }
-    if (wsum <= 0){ for (const z of S.zones){ z.w = z.weightRush; wsum += z.w; } }
+    const extra = Math.max(0, totalGoal - baseSum);
     const remainders = [];
     let given = 0;
     for (const z of S.zones){
       const raw = extra * (z.w / (wsum || 1));
       const fl = Math.floor(raw);
-      z.target += fl; given += fl;
+      z.target = z.base + fl;
+      given += fl;
       remainders.push({ z, frac: raw - fl });
     }
     remainders.sort((a, b) => b.frac - a.frac);
     for (let i = 0; i < extra - given; i++) remainders[i % remainders.length].z.target++;
+    S.targetStreet = S.zones.reduce((n, z) => n + z.target, 0);
   }
   function placeStreetCar(car, edge, dir, s, p, line){
+    releaseNode(car);
     car.active = true;
     car.effect = null;
     car.highway = false;
@@ -2474,6 +2408,13 @@ const CL3 = (function(){
     car.z = p.z;
     car.y = STREET_Y + (p.y != null ? p.y : edgeY(edge));
     car.yaw = p.yaw;
+    car.yawRate = 0;
+    car.steer = 0;
+    car.roll = 0;
+    car._paveX = NaN;
+    car._paveZ = NaN;
+    car._paveY = NaN;
+    car._paveSlope = NaN;
     car.dkind = edge.dkind;
     car.cls = edge.cls || 'street';
     car.lineId = edge.roadId;
@@ -2482,10 +2423,10 @@ const CL3 = (function(){
     car.colorHex = pickCarColor(edge.dkind, car.type);
     if (!car.color) car.color = new THREE.Color(car.colorHex); else car.color.setHex(car.colorHex);
     sizeTraffic(car, edge, .962 + S.rng() * .076);
-    const mod = ({ downtown: 1.05, commercial: 1.0, residential: .88, industrial: .93, waterfront: .96, civic: .9, oldtown: .8 }[normDistrict(edge.dkind)] || 1);
+    const mod = ({ downtown: 1.05, commercial: 1.0, residential: .88, industrial: .93, waterfront: .96, civic: .9, oldtown: .82 }[normDistrict(edge.dkind)] || 1);
     const clsSpeed = (ROAD_CLASS_INFO[edge.cls] || ROAD_CLASS_INFO.street).speed;
     car.cruise = clsSpeed * mod * (0.88 + S.rng() * 0.24);
-    if (car.type === 'truck') car.cruise *= 0.84;
+    if (car.type === 'truck' || car.type === 'fuelTruck' || car.type === 'concreteMixer' || car.type === 'waterTruck') car.cruise *= 0.80;
     if (car.type === 'container') car.cruise *= 0.76;
     if (car.type === 'bus') car.cruise *= 0.68;
     if (car.type === 'pickup') car.cruise *= 0.94;
@@ -2494,64 +2435,106 @@ const CL3 = (function(){
     car.park = 0;
     car.grace = .8;
     car.outOfSight = 0;
-    car.speed = Math.max(1.2, car.cruise * (.28 + S.rng() * .35));
+    car.speed = Math.max(1.8, car.cruise * (.45 + S.rng() * .42));
     car.deckY = null;
     car.busHold = 0;
     car.busCooldown = 0;
     car.busStop = null;
+    car.ambJob = null;
     car.stuckT = 0;
     recordSpawn('car', p.x, p.z, S.playerRef || p, false, car.y);
     return true;
   }
-  function spawnOnLine(car, b, player, ignoreView){
-    if (!b || !b.edges.length) return false;
-    const edges = b.edges;
+  function spawnOnLine(car, b, player, initialSeed){
+    const edges = b && b.spawnEdges && b.spawnEdges.length ? b.spawnEdges : (b && b.edges);
+    if (!edges || !edges.length) return false;
     for (let k = 0; k < 10; k++){
       const e = edges[(S.rng() * edges.length) | 0];
-      const dir = S.rng() < .5 ? -1 : 1;
+      if (e._blocked) continue;
+      let dir = S.rng() < .5 ? -1 : 1;
+      const lane0 = laneOf(e, dir);
+      if (lane0.total < 6.5) continue;
+      // 在玩家附近 220 格内出车时，优先选择朝向玩家区域驶来的车道，让车自然开进视野
+      const toPx = player.x - e.midX, toPz = player.z - e.midZ;
+      const dMid2 = toPx * toPx + toPz * toPz;
+      if (dMid2 > 28 * 28 && dMid2 < 230 * 230 && S.rng() < 0.76){
+        const pm = polyAt(lane0.pts, lane0.cum, lane0.total * 0.5, _pC);
+        if (pm.dx * toPx + pm.dz * toPz < 0) dir = -dir;
+      }
       const lane = laneOf(e, dir);
-      if (lane.total < 6.5) continue;
-      const margin = Math.min(3.4, lane.total * .25);
-      const s = margin + S.rng() * Math.max(.1, lane.total - margin * 2);
-      const p = polyAt(lane.pts, lane.cum, s);
+      const startNode = dir > 0 ? e.a : e.b;
+      const endNode = dir > 0 ? e.b : e.a;
+      const m0 = (startNode.clearR || 3.05) + 2.2;
+      const m1 = (endNode.clearR || 3.05) + 2.6;
+      if (lane.total - m0 - m1 < 1.2) continue;
+      const s = m0 + S.rng() * (lane.total - m0 - m1);
+      const p = polyAt(lane.pts, lane.cum, s, _pA);
       const d = dist(p.x, p.z, player.x, player.z);
-      if (ignoreView) { if (d < 8) continue; }
-      else {
+      const py = (p.y != null ? p.y : edgeY(e)) + 1.3;
+      if (initialSeed){
+        if (d < 16) continue;
+        if (d < 46 && S.viewValid && inView(p.x, p.z, TRAFFIC_SPAWN_VIEW_PAD, py)) continue;
+      } else {
         if (d < TRAFFIC_MIN_SPAWN_DIST) continue;
-        if (!S.viewValid ? d < TRAFFIC_MIN_SPAWN_DIST + 40 : inView(p.x, p.z, TRAFFIC_SPAWN_VIEW_PAD, (p.y != null ? p.y : edgeY(e)) + 1.3)) continue;
+        if (!S.viewValid ? d < TRAFFIC_MIN_SPAWN_DIST + 42 : inView(p.x, p.z, TRAFFIC_SPAWN_VIEW_PAD, py)) continue;
       }
       if (!polySpawnClear(e, dir, s, car)) continue;
       return placeStreetCar(car, e, dir, s, p, b);
     }
     return false;
   }
-  function pickLineInZone(z, lineCounts, failed, rush){
-    const zeroItems = [], allItems = [];
-    let zw = 0, aw = 0;
-    for (const b of z.lines){
-      if (failed && failed.has(b.id)) continue;
-      const n = lineCounts.get(b.id) || 0;
-      const w = rush ? (b.hot ? b.weightRush * 4 : b.weightRush * .02) : b.weightNormal;
-      if (w <= 0) continue;
-      allItems.push({ w, b }); aw += w;
-      if (n === 0){ zeroItems.push({ w, b }); zw += w; }
+  function playerProxBoost(cx, cz, player, initialSeed){
+    if (!player) return 1;
+    const d = dist(cx, cz, player.x, player.z);
+    if (initialSeed){
+      // 开局铺车：提高玩家周边 25–170 格的初始出车概率
+      if (d < 170) return 3.8 - 1.8 * clamp(d / 170, 0, 1);
+      if (d < 300) return 1.5;
+      return 1;
     }
-    if (zeroItems.length) return weightedPick(zeroItems, S.rng).b;
-    if (!allItems.length) return null;
-    return weightedPick(allItems, S.rng).b;
+    // 运行时补车：强烈偏向玩家周边 70–210 格（视锥外，自然驶入玩家附近）
+    if (d < TRAFFIC_MIN_SPAWN_DIST * 0.75) return 0.25;
+    if (d < 190) return 4.6;
+    if (d < 300) return 2.2;
+    return 1;
+  }
+  function pickLineInZone(z, lineCounts, failed, phase, player, initialSeed){
+    let totalW = 0;
+    const cands = [];
+    for (let i = 0; i < z.lines.length; i++){
+      const b = z.lines[i];
+      if ((failed && failed.has(b.id)) || !b.spawnEdges.length) continue;
+      const baseW = (b.weights && b.weights[phase]) || 1;
+      if (baseW <= 0) continue;
+      const n = lineCounts.get(b.id) || 0;
+      const prox = playerProxBoost(b.cx, b.cz, player, initialSeed);
+      // 尚未有车的道路略微优先，但绝不移动已存在的车辆
+      const emptyBoost = n === 0 ? 1.55 : 1 / (1 + n * 0.14);
+      const w = baseW * prox * emptyBoost;
+      cands.push({ w, b });
+      totalW += w;
+    }
+    if (!cands.length || totalW <= 0) return null;
+    let r = S.rng() * totalW;
+    for (let i = 0; i < cands.length; i++){
+      r -= cands[i].w;
+      if (r <= 0) return cands[i].b;
+    }
+    return cands[cands.length - 1].b;
   }
   function allocateHighwayQuota(){
     const loops = S.highways || [];
     const q = new Array(loops.length).fill(0);
     if (!loops.length) return q;
     let left = HIGHWAY_CARS;
-    for (let i = 0; i < loops.length && left > 0; i++){ q[i] = 1; left--; }
+    for (let i = 0; i < loops.length && left > 0; i++){ q[i] = 2; left -= 2; }
+    if (left < 0) left = 0;
     if (left > 0){
-      const wsum = loops.reduce((s, l) => s + l.total, 0) || 1;
+      const wsum = loops.reduce((s, l) => s + l.total * (l.airport ? 1.25 : 1), 0) || 1;
       const rem = [];
       let given = 0;
       for (let i = 0; i < loops.length; i++){
-        const raw = left * loops[i].total / wsum;
+        const raw = left * (loops[i].total * (loops[i].airport ? 1.25 : 1)) / wsum;
         const fl = Math.floor(raw);
         q[i] += fl; given += fl; rem.push({ i, frac: raw - fl });
       }
@@ -2560,20 +2543,38 @@ const CL3 = (function(){
     }
     return q;
   }
-  function placeHighwayOnLoop(car, loop, player){
+  function placeHighwayOnLoop(car, loop, player, initialSeed, slotIndex, slotCount){
     if (!loop) return false;
-    for (let k = 0; k < 24; k++){
-      const s = S.rng() * loop.total;
-      const p = highwayAt(loop, s);
-      const y = loop.through ? p.y : loop.y;
-      if (dist(p.x, p.z, player.x, player.z) < TRAFFIC_MIN_SPAWN_DIST) continue;
-      if (!S.viewValid ? dist(p.x, p.z, player.x, player.z) < TRAFFIC_MIN_SPAWN_DIST + 40 : inView(p.x, p.z, TRAFFIC_SPAWN_VIEW_PAD + .5, y + 1.4)) continue;
-      if (!highwaySpace(car, p, y)) continue;
-      return placeHighwayCar(car, loop, s);
+    // 开局均匀错开铺满整条高速/机场环路，避免扎堆与长空档
+    if (initialSeed && slotCount > 0){
+      const baseS = ((slotIndex + 0.5 + (S.rng() - 0.5) * 0.35) / slotCount) * loop.total;
+      for (let k = 0; k < 10; k++){
+        const s = wrap(baseS + k * 28, loop.total);
+        const p = highwayAt(loop, s, _pA);
+        const y = loop.through ? p.y : loop.y;
+        if (dist(p.x, p.z, player.x, player.z) < 20) continue;
+        if (!highwaySpace(car, p, y)) continue;
+        return placeHighwayCar(car, loop, s);
+      }
     }
+    // 运行时补车优先挑玩家周边 85–260 格且驶向玩家一侧的视锥外位置
+    let bestS = -1, bestScore = 1e9;
+    for (let k = 0; k < 28; k++){
+      const s = S.rng() * loop.total;
+      const p = highwayAt(loop, s, _pA);
+      const y = loop.through ? p.y : loop.y;
+      const d = dist(p.x, p.z, player.x, player.z);
+      if (d < TRAFFIC_MIN_SPAWN_DIST) continue;
+      if (!S.viewValid ? d < TRAFFIC_MIN_SPAWN_DIST + 42 : inView(p.x, p.z, TRAFFIC_SPAWN_VIEW_PAD + .5, y + 1.4)) continue;
+      if (!highwaySpace(car, p, y)) continue;
+      const toward = (player.x - p.x) * p.dx + (player.z - p.z) * p.dz;
+      const sc = d - toward * 0.45;
+      if (sc < bestScore){ bestScore = sc; bestS = s; }
+    }
+    if (bestS >= 0) return placeHighwayCar(car, loop, bestS);
     return false;
   }
-  function planHighwayTraffic(player, force){
+  function planHighwayTraffic(player, initialSeed){
     if (!S.highways || !S.highways.length) return;
     if (!S.hwQuota || S.hwQuota.length !== S.highways.length) S.hwQuota = allocateHighwayQuota();
     const cars = S.cars;
@@ -2585,151 +2586,156 @@ const CL3 = (function(){
       if (li >= 0) activeByLoop[li]++;
     }
     let made = 0;
-    const limit = force ? HIGHWAY_CARS : 1;
+    const limit = initialSeed ? HIGHWAY_CARS : 2;
     for (let i = 0; i < S.highways.length && made < limit; i++){
       const loop = S.highways[i];
-      for (let k = activeByLoop[i]; k < S.hwQuota[i] && made < limit; k++){
+      const quota = S.hwQuota[i];
+      for (let k = activeByLoop[i]; k < quota && made < limit; k++){
         let slot = null;
         for (let j = STREET_CARS; j < cars.length; j++){
           if (!cars[j].active){ slot = cars[j]; break; }
         }
         if (!slot) return;
-        if (placeHighwayOnLoop(slot, loop, player)) made++;
+        if (placeHighwayOnLoop(slot, loop, player, initialSeed, k, quota)) made++;
         else break;
       }
     }
   }
-  function planTraffic(dt, player, force){
+  function planTraffic(dt, player, initialSeed){
     if (!S || !S.net || S.net.mode !== 'poly' || !S.lines || !S.lines.length) return;
-    const rush = trafficRush();
+    const phase = trafficPhase();
     S.planT = (S.planT == null ? 0 : S.planT) - dt;
-    if (!force && S.planT > 0) return;
+    if (!initialSeed && S.planT > 0) return;
     S.planT = TRAFFIC_PLAN_INTERVAL;
-    const flip = rush !== S.planRush;
-    if (flip || !S.planReady){ recomputeTrafficTargets(rush); S.planReady = true; }
+    const flip = phase !== S.planPhase;
+    if (flip || !S.planReady){ recomputeTrafficTargets(phase); S.planReady = true; }
     const lineCounts = new Map(), zoneCounts = new Map(), inactive = [];
-    for (const car of S.cars){
-      if (car.highway) continue;
+    let activeTotal = 0;
+    for (let i = 0; i < STREET_CARS; i++){
+      const car = S.cars[i];
+      if (!car || car.highway) continue;
       if (!car.active){ inactive.push(car); continue; }
       if (car.effect?.crashed) continue;
+      activeTotal++;
       const e = car.edge;
       const zone = e ? e._zone : (car.zone || null);
       if (zone) zoneCounts.set(zone, (zoneCounts.get(zone) || 0) + 1);
       const lid = e ? e.roadId : car.lineId;
       if (lid) lineCounts.set(lid, (lineCounts.get(lid) || 0) + 1);
     }
-    const batch = force ? STREET_CARS : (flip ? 6 : TRAFFIC_SPAWN_BATCH);
-    const maxAttempts = force ? 1e9 : 8;
-    let made = 0, retired = 0, moved = 0, attempts = 0;
-    const nZones = S.zones.length;
-    const zStart = force || !nZones ? 0 : ((S.planZoneCur = ((S.planZoneCur || 0) + 1) % nZones));
-    for (let pass = 0; pass < (force ? 2 : 1) && made < batch && attempts < maxAttempts; pass++){
-      for (let zi = 0; zi < nZones; zi++){
-        if (made >= batch || attempts >= maxAttempts) break;
-        const z = S.zones[(zStart + zi) % nZones];
+    const targetTotal = S.targetStreet || 0;
+    const batch = initialSeed ? STREET_CARS : (flip ? 8 : TRAFFIC_SPAWN_BATCH);
+    const maxAttempts = initialSeed ? 1e9 : 14;
+    let made = 0, retired = 0, attempts = 0;
+
+    // 1. 仅在总数或分区低于配额时从空闲槽位自然生成（绝不传送已存在的车辆）
+    if (initialSeed){
+      // 开局铺车：先按片区配额与玩家周边加权在全城生成，并额外把一部分配额向玩家邻近区微倾
+      const zoneOrder = S.zones.slice().sort((a, b) =>
+        dist2(a.cx, a.cz, player.x, player.z) - dist2(b.cx, b.cz, player.x, player.z));
+      for (let zi = 0; zi < zoneOrder.length && made < batch && inactive.length; zi++){
+        const z = zoneOrder[zi];
         let def = z.target - (zoneCounts.get(z.id) || 0);
-        if (def <= 0) continue;
+        // 玩家所在的最近片区开局略微多铺几辆，保证出门即见车流
+        if (zi === 0 && activeTotal + made + 8 < STREET_CARS) def += 6;
         const failed = new Set();
-        while (def > 0 && made < batch && attempts < maxAttempts && inactive.length){
-          const b = pickLineInZone(z, lineCounts, failed, rush);
+        while (def > 0 && made < batch && inactive.length){
+          const b = pickLineInZone(z, lineCounts, failed, phase, player, true);
           if (!b) break;
-          attempts++;
           const slot = inactive[inactive.length - 1];
-          if (spawnOnLine(slot, b, player, force)){
-            inactive.pop(); made++;
+          if (spawnOnLine(slot, b, player, true)){
+            inactive.pop(); made++; activeTotal++;
             lineCounts.set(b.id, (lineCounts.get(b.id) || 0) + 1);
             zoneCounts.set(z.id, (zoneCounts.get(z.id) || 0) + 1);
             def--;
           } else failed.add(b.id);
         }
       }
-    }
-    let coverLimit = force ? S.lines.length : 1;
-    const nLines = S.lines.length;
-    const lineCheckMax = force ? nLines : Math.min(nLines, 12);
-    let lineCur = force ? 0 : (S.coverLineCur || 0);
-    for (let li = 0; li < lineCheckMax; li++){
-      if (moved >= coverLimit) break;
-      const b = S.lines[(lineCur + li) % nLines];
-      if (!force) S.coverLineCur = (lineCur + li + 1) % nLines;
-      if ((lineCounts.get(b.id) || 0) > 0) continue;
-      let donor = null, score = -1;
-      for (const car of S.cars){
-        if (car.highway || !car.active || car.effect) continue;
-        const e = car.edge;
-        if (!e) continue;
-        const lid = e.roadId;
-        if (!lid || lid === b.id) continue;
-        if ((lineCounts.get(lid) || 0) <= 1) continue;
-        const cd = dist(car.x, car.z, player.x, player.z);
-        if (cd < TRAFFIC_MIN_SPAWN_DIST) continue;
-        if (!S.viewValid ? cd < TRAFFIC_MIN_SPAWN_DIST + 40 : inView(car.x, car.z, TRAFFIC_SPAWN_VIEW_PAD, car.y + 1)) continue;
-        const sc = (e._zone === b.zone ? 2 : 0) + ((zoneCounts.get(e._zone) || 0) > 0 ? 1 : 0) + (cd > 70 ? 1 : 0);
-        if (sc > score){ donor = car; score = sc; }
-      }
-      if (donor){
-        const oldLine = donor.edge.roadId, oldZone = donor.edge._zone;
-        if (spawnOnLine(donor, b, player, force)){
-          lineCounts.set(oldLine, Math.max(0, (lineCounts.get(oldLine) || 1) - 1));
-          lineCounts.set(b.id, 1);
-          if (oldZone) zoneCounts.set(oldZone, Math.max(0, (zoneCounts.get(oldZone) || 1) - 1));
-          zoneCounts.set(b.zone, (zoneCounts.get(b.zone) || 0) + 1);
-          moved++;
+    } else if (activeTotal < targetTotal && inactive.length){
+      // 运行时补车（车祸清理或进入高峰增车）：按「缺口 × 玩家周边权重」抽区，不传送已有车
+      const failedZones = new Set();
+      while (activeTotal < targetTotal && made < batch && attempts < maxAttempts && inactive.length){
+        let wSum = 0;
+        const zCands = [];
+        for (let zi = 0; zi < S.zones.length; zi++){
+          const z = S.zones[zi];
+          if (failedZones.has(z.id)) continue;
+          const def = Math.max(0, z.target - (zoneCounts.get(z.id) || 0));
+          const prox = playerProxBoost(z.cx, z.cz, player, false);
+          // 即使某邻近区恰好满编，只要全城还缺车，仍给予温和权重让玩家周边有概率补进新车
+          const w = (def > 0 ? (def + 1.5) : (prox > 2 ? 0.6 : 0)) * prox;
+          if (w > 0){ zCands.push({ w, z }); wSum += w; }
         }
-      } else if (inactive.length){
-        const slot = inactive[inactive.length - 1];
-        if (spawnOnLine(slot, b, player, force)){
-          inactive.pop(); made++;
-          lineCounts.set(b.id, 1);
-          zoneCounts.set(b.zone, (zoneCounts.get(b.zone) || 0) + 1);
-          moved++;
+        if (!zCands.length || wSum <= 0) break;
+        let r = S.rng() * wSum, picked = zCands[zCands.length - 1].z;
+        for (let i = 0; i < zCands.length; i++){ r -= zCands[i].w; if (r <= 0){ picked = zCands[i].z; break; } }
+        const failedLines = new Set();
+        let spawned = false;
+        while (attempts < maxAttempts){
+          const b = pickLineInZone(picked, lineCounts, failedLines, phase, player, false);
+          if (!b) break;
+          attempts++;
+          const slot = inactive[inactive.length - 1];
+          if (spawnOnLine(slot, b, player, false)){
+            inactive.pop(); made++; activeTotal++;
+            lineCounts.set(b.id, (lineCounts.get(b.id) || 0) + 1);
+            zoneCounts.set(picked.id, (zoneCounts.get(picked.id) || 0) + 1);
+            spawned = true;
+            break;
+          } else failedLines.add(b.id);
         }
+        if (!spawned) failedZones.add(picked.id);
       }
     }
-    if (!force){
-      let targetTotal = 0, activeTotal = 0;
-      for (const z of S.zones){ targetTotal += z.target; activeTotal += (zoneCounts.get(z.id) || 0); }
-      const overAll = activeTotal - targetTotal - 6;
-      for (const z of S.zones){
-        const slack = Math.max(2, Math.round(z.target * .08));
-        const actual = zoneCounts.get(z.id) || 0;
-        let over = actual - z.target - slack;
-        if (overAll > 0 && actual > z.target) over = Math.max(over, actual - z.target);
-        if (over <= 0) continue;
-        for (const car of S.cars){
-          if (over <= 0 || retired >= 2) break;
-          if (car.highway || !car.active || car.effect) continue;
-          const e = car.edge; if (!e || e._zone !== z.id) continue;
-          if ((lineCounts.get(e.roadId) || 0) <= 1) continue;
-          const cd = dist(car.x, car.z, player.x, player.z);
-          if (cd < TRAFFIC_MIN_SPAWN_DIST) continue;
-          if (!S.viewValid ? cd < TRAFFIC_MIN_SPAWN_DIST + 40 : inView(car.x, car.z, TRAFFIC_SPAWN_VIEW_PAD, car.y + 1)) continue;
-          car.active = false; car.speed = 0; car.stuckT = 0;
-          lineCounts.set(e.roadId, (lineCounts.get(e.roadId) || 1) - 1);
-          zoneCounts.set(z.id, (zoneCounts.get(z.id) || 1) - 1);
-          retired++; over--;
+
+    // 2. 高峰结束或深夜缩量时，只从距玩家最远且不在视野内的车辆中平滑退场
+    if (!initialSeed && activeTotal > targetTotal + 6){
+      const needRetire = Math.min(TRAFFIC_RETIRE_BATCH, activeTotal - targetTotal);
+      for (let r = 0; r < needRetire; r++){
+        let farCar = null, farD2 = -1;
+        for (let i = 0; i < STREET_CARS; i++){
+          const car = S.cars[i];
+          if (!car.active || car.highway || car.effect) continue;
+          const d2 = dist2(car.x, car.z, player.x, player.z);
+          if (d2 <= farD2 || d2 < TRAFFIC_MIN_SPAWN_DIST * TRAFFIC_MIN_SPAWN_DIST) continue;
+          if (!S.viewValid ? d2 < (TRAFFIC_MIN_SPAWN_DIST + 42) ** 2 : inView(car.x, car.z, TRAFFIC_SPAWN_VIEW_PAD, car.y + 1)) continue;
+          farCar = car; farD2 = d2;
+        }
+        if (!farCar) break;
+        const e = farCar.edge;
+        releaseNode(farCar);
+        farCar.active = false; farCar.speed = 0; farCar.stuckT = 0;
+        activeTotal--; retired++;
+        if (e){
+          lineCounts.set(e.roadId, Math.max(0, (lineCounts.get(e.roadId) || 1) - 1));
+          if (e._zone) zoneCounts.set(e._zone, Math.max(0, (zoneCounts.get(e._zone) || 1) - 1));
         }
       }
     }
-    planHighwayTraffic(player, force);
-    if (force || flip || S.planT === TRAFFIC_PLAN_INTERVAL){
-      S.trafficAudit = { rush, made, retired, moved, lines: S.lines.length,
-        covered: S.lines.reduce((n, b) => n + ((lineCounts.get(b.id) || 0) > 0 ? 1 : 0), 0) };
-    }
+
+    planHighwayTraffic(player, initialSeed);
+    S.trafficAudit = {
+      phase, rush: S.planRush, made, retired, moved: 0, lines: S.lines.length,
+      covered: S.lines.reduce((n, b) => n + ((lineCounts.get(b.id) || 0) > 0 ? 1 : 0), 0)
+    };
   }
   function initTraffic(player){
+    if (S.net && S.net.nodes) for (let i = 0; i < S.net.nodes.length; i++) if (S.net.nodes[i]._occ) S.net.nodes[i]._occ.length = 0;
     for (const car of S.cars){
       car.active = false; car.effect = null; car.edge = null; car.conn = null; car.next = null;
-      car.gap = 999; car.speed = 0; car.loop = null; car.loopId = null; car.airportService = null;
+      car._inNode = null; car._nodeTurn = null; car._nodeYaw = 0;
+      car.gap = 999; car.speed = 0; car.loop = null; car.loopId = null;
+      car.yawRate = 0; car.steer = 0; car.roll = 0;
     }
-    S.planReady = false; S.planT = 0; S.planRush = null; S.hwQuota = allocateHighwayQuota();
+    S.planReady = false; S.planT = 0; S.planRush = null; S.planPhase = null;
+    S.hwQuota = allocateHighwayQuota();
     planTraffic(0.016, player, true);
   }
 
   function placeHighwayCar(car, loop, s){
     if (!loop) return false;
     s = wrap(s, loop.total);
-    const p = highwayAt(loop, s);
+    const p = highwayAt(loop, s, _pA);
     const dk = districtKindAt(p.x, p.z);
     car.active = true;
     car.effect = null;
@@ -2748,36 +2754,28 @@ const CL3 = (function(){
       car.slope = Math.atan2((next.y || 0) - (cur.y || 0), Math.hypot(next.x - cur.x, next.z - cur.z));
     }
     car.yaw = p.yaw;
+    car.yawRate = 0;
+    car.steer = 0;
+    car.roll = 0;
     car.dkind = dk;
     car.cls = 'highway';
     car.type = loop.airport ? (S.rng() < .65 ? 'taxi' : 'sedan') : pickCarType(dk, 'highway');
     car.colorHex = pickCarColor(dk, car.type);
     if (!car.color) car.color = new THREE.Color(car.colorHex); else car.color.setHex(car.colorHex);
     sizeTraffic(car, null, .973 + S.rng() * .072);
-    // 高速比地面快得多：轿车/出租 28–33 格/秒，货车/箱货 20–25，公交约 21。
-    const base = car.type === 'container' ? 20.5 : car.type === 'truck' ? 22.5 :
-      car.type === 'bus' ? 21.0 : car.type === 'van' ? 25.0 : car.type === 'pickup' ? 26.5 : 30.5;
-    car.cruise = base * (0.92 + S.rng() * 0.16);
-    car.speed = Math.min(car.cruise * .72, (car.type === 'container' ? 9 : car.type === 'bus' ? 10 : 14) + S.rng() * 5);
-    if (loop.gates && p.y < 2.7) car.speed = 4.5;
+    // 高速路车速显著高于地面：轿车/出租 40–47 格/秒，皮卡/面包 34–41，卡车/箱货/公交 27–35。
+    const base = car.type === 'container' ? 29.0 : (car.type === 'truck' || car.type === 'fuelTruck' || car.type === 'concreteMixer' || car.type === 'waterTruck') ? 31.0 :
+      car.type === 'bus' ? 30.0 : car.type === 'van' ? 36.0 : car.type === 'pickup' ? 38.0 : 43.0;
+    car.cruise = base * (0.93 + S.rng() * 0.16);
+    car.speed = car.cruise * (0.85 + S.rng() * 0.14);
+    if (loop.gates && p.y < 2.7) car.speed = 6.5;
     car.gap = 999;
     car.grace = .8; car.outOfSight = 0;
     car.busHold = 0; car.busCooldown = 0; car.busStop = null;
     car.curbPassed = false;
     car.stuckT = 0;
+    recordSpawn('car', p.x, p.z, S.playerRef || p, false, car.y);
     return true;
-  }
-
-  function spawnStreetCar(car, player, camera){
-    if (S.net && S.net.mode === 'poly' && S.lines && S.lines.length){
-      const z = S.zones[0];
-      const b = z ? pickLineInZone(z, new Map(), null, trafficRush()) : null;
-      return !!(b && spawnOnLine(car, b, player));
-    }
-    return false;
-  }
-  function spawnHighwayCars(player){
-    planHighwayTraffic(player, true);
   }
 
   function normDistrict(k){
@@ -3170,6 +3168,30 @@ const CL3 = (function(){
     }
   }
 
+  function syncBenches(player){
+    if (!S || !S.anchors || !player) return;
+    const cand = [];
+    for (let i = 0; i < S.anchors.length; i++){
+      const a = S.anchors[i];
+      if (!a.bench) continue;
+      const d2 = dist2(a.bench.x, a.bench.z, player.x, player.z);
+      if (d2 <= 95 * 95) cand.push({ b: a.bench, y: a.y, d2 });
+    }
+    cand.sort((a, b) => a.d2 - b.d2);
+    const next = [];
+    for (let i = 0; i < cand.length && next.length < MAX_BENCH; i++){
+      const { b, y } = cand[i];
+      if (next.some(q => Math.abs(q.x - b.x) < 0.35 && Math.abs(q.z - b.z) < 0.35)) continue;
+      next.push({ x: b.x, z: b.z, yaw: b.yaw || 0, y: y == null ? OPEN_Y : y });
+    }
+    const sig = next.map(q => q.x.toFixed(1) + ',' + q.z.toFixed(1)).join('|');
+    if (sig !== S._benchSig){
+      S._benchSig = sig;
+      S.benches = next;
+      S._benchGen = (S._benchGen || 0) + 1;
+    }
+  }
+
   function refreshRuntimeAnchors(player){
     const list = [];
     const all = (S.anchors || []).concat(busQueueAnchors());
@@ -3179,6 +3201,7 @@ const CL3 = (function(){
     }
     S.runtimeAnchors = list;
     S.runtimeAnchorsAt = { x: player.x, z: player.z };
+    syncBenches(player);
   }
 
   function setPedColors(ped, i){
@@ -3208,6 +3231,7 @@ const CL3 = (function(){
      8. 车流更新
      ========================================================= */
   function signalGreen(node, axis){
+    if (node && node.signalBroken) return true;
     const ph = wrap(S.simTime + node.sigOff, SIGNAL_CYCLE);
     if (axis === 'y') return ph < NS_GREEN;
     return ph >= EW_START && ph < EW_GREEN;
@@ -3224,36 +3248,221 @@ const CL3 = (function(){
     return Infinity;
   }
 
+  function releaseNode(car){
+    const n = car._inNode;
+    if (!n) return;
+    const occ = n._occ;
+    if (occ){
+      const idx = occ.indexOf(car);
+      if (idx >= 0) occ.splice(idx, 1);
+    }
+    car._inNode = null;
+    car._nodeTurn = null;
+    car._claimEdge = null;
+    car._claimDir = 0;
+  }
+
+  function hasExitedNode(c, node){
+    if (c.mode !== 'drive') return false;
+    // 只有已完成过弯并进入出口边（或掉头进入反向车道）才算离开路口；入弯前绝不能因距离提前删锁！
+    const exited = c.edge !== c._claimEdge || c.dir !== c._claimDir;
+    if (!exited) return false;
+    const clear = (node.crossR || 1.8) + (c.length3 || 3.8) * 0.46;
+    if (dist2(c.x, c.z, node.x, node.z) > clear * clear) return true;
+    if (c.s > (node.crossR || 1.8) + 0.45 && c.speed < 0.25) return true;
+    return false;
+  }
+
+  function pruneNodeOcc(node){
+    const occ = node._occ;
+    if (!occ || !occ.length) return;
+    const now = S ? S.simTime : 0;
+    for (let i = occ.length - 1; i >= 0; i--){
+      const c = occ[i];
+      if (!c.active || c.effect?.crashed || c._inNode !== node){
+        occ.splice(i, 1);
+        continue;
+      }
+      if (hasExitedNode(c, node)){
+        releaseNode(c);
+        continue;
+      }
+      // 仅当车辆在路口外彻底停死超时（如被行人长期挡住）才超时释放；正在路口内转弯的车绝不提前释放锁
+      const approaching = c.mode === 'drive' && c.edge === c._claimEdge && c.dir === c._claimDir;
+      if (approaching && c.speed < 0.12 && now - (c._claimTime || 0) > 3.2){
+        releaseNode(c);
+      } else if (!approaching && c.mode === 'drive' && c.speed < 0.12 && now - (c._claimTime || 0) > 6.5){
+        releaseNode(c);
+      }
+    }
+  }
+
+  function claimNode(car, node, turn, inYaw){
+    if (car._inNode === node) return;
+    if (car._inNode) releaseNode(car);
+    if (!node._occ) node._occ = [];
+    node._occ.push(car);
+    car._inNode = node;
+    car._nodeTurn = turn;
+    car._nodeYaw = inYaw;
+    car._claimEdge = car.edge;
+    car._claimDir = car.dir;
+    car._claimTime = S ? S.simTime : 0;
+  }
+
+  function exitLaneClear(car, next){
+    if (!next || !next.edge) return true;
+    const nextLane = laneOf(next.edge, next.dir);
+    const carLen = car.length3 || 3.8;
+    const entryS = Math.min(nextLane.total, next.trimOut || 1.5);
+    const p3 = polyAt(nextLane.pts, nextLane.cum, entryS, _pD);
+    const isShort = nextLane.total < carLen + 4.5;
+    const isTight = nextLane.total < 24;
+    // 极短连接段（如 2.5m/2.9m/4m 衔接段）：若远端路口红灯或有交叉占用，绝不能开进短段导致车尾卡在上一路口
+    if (isShort){
+      const farNode = next.dir > 0 ? next.edge.b : next.edge.a;
+      if (farNode && farNode.edges && farNode.edges.length >= 3 && !farNode.signalBroken){
+        const fitLen = carLen + (farNode.clearR || 2.5) + 0.5;
+        if (nextLane.total < fitLen){
+          if (!signalGreenPoly(farNode, next.edge, next.dir)) return false;
+          pruneNodeOcc(farNode);
+          if (farNode._occ && farNode._occ.length > 0) return false;
+        }
+      }
+    }
+    const needS = isShort ? nextLane.total + 1 : Math.min(nextLane.total * 0.68, entryS + carLen + 0.85);
+    const gcx = Math.floor(p3.x / 20), gcz = Math.floor(p3.z / 20);
+    for (let ix = gcx - 1; ix <= gcx + 1; ix++){
+      const row = (ix + 2048) * 4096;
+      for (let iz = gcz - 1; iz <= gcz + 1; iz++){
+        const list = _gapGrid.get(row + (iz + 2048));
+        if (!list || !list.length) continue;
+        for (let k = 0; k < list.length; k++){
+          const o = list[k];
+          if (o === car || !o.active || o.highway) continue;
+          if (Math.abs((o.y || 0) - (car.y || 0)) > 1.6) continue;
+          if (o.edge === next.edge && o.dir === next.dir && o.mode === 'drive'){
+            if (isShort) return false;
+            const oRear = o.s - (o.length3 || 3.8) * 0.5;
+            if (oRear < entryS + carLen * 0.5 + 0.85 && (isTight || o.speed < 2.2)) return false;
+            if (o.s < needS && o.speed < 1.4) return false;
+          } else if (o.mode === 'turn' && o.conn && o.conn.toEdge === next.edge && o.conn.toDir === next.dir){
+            if (isShort) return false;
+            if (dist2(o.x, o.z, p3.x, p3.z) < (carLen * 0.5 + (o.length3 || 3.8) * 0.5 + 0.9) ** 2) return false;
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  function canEnterNode(car, node, next, inYaw){
+    if (car._inNode === node) return true;
+    pruneNodeOcc(node);
+    if (node.signalBroken){
+      // 红绿灯失灵时失去信号灯互斥保护，只保留出口防死锁，交叉方向车辆会同时抢行酿成车祸
+      return exitLaneClear(car, next);
+    }
+    const occ = node._occ;
+    if (occ && occ.length){
+      for (let i = 0; i < occ.length; i++){
+        const o = occ[i];
+        if (o === car) continue;
+        // 仅允许互不交叉的同向跟驰或对向平行直行同时过路口，任何转向/横穿均等待清空
+        const bothStraight = next.turn === 'S' && o._nodeTurn === 'S';
+        const sameStream = bothStraight && o.edge === car.edge && o.dir === car.dir;
+        const oppParallel = bothStraight && Math.cos(inYaw - o._nodeYaw) < -0.82;
+        if (!sameStream && !oppParallel) return false;
+      }
+    }
+    // 检查路口交叉核心区是否有正在穿行/滞留的跨向或转弯车辆（如礼让行人停在路口中央的车）
+    const boxR = (node.crossR || 1.8) + (next.turn === 'U' ? 1.35 : 0.75);
+    const turnBoxR = (node.crossR || 1.8) + 2.3;
+    const boxR2 = boxR * boxR, turnBoxR2 = turnBoxR * turnBoxR;
+    const gcx = Math.floor(node.x / 20), gcz = Math.floor(node.z / 20);
+    for (let ix = gcx - 1; ix <= gcx + 1; ix++){
+      const row = (ix + 2048) * 4096;
+      for (let iz = gcz - 1; iz <= gcz + 1; iz++){
+        const list = _gapGrid.get(row + (iz + 2048));
+        if (!list || !list.length) continue;
+        for (let k = 0; k < list.length; k++){
+          const o = list[k];
+          if (o === car || !o.active || o.highway) continue;
+          if (Math.abs((o.y || 0) - (car.y || 0)) > 1.6) continue;
+          const d2 = dist2(o.x, o.z, node.x, node.z);
+          const lim2 = o.mode === 'turn' ? turnBoxR2 : boxR2;
+          if (d2 > lim2) continue;
+          if (o.edge === car.edge && o.dir === car.dir) continue;
+          const oppStraight = next.turn === 'S' && o.mode === 'drive' && Math.cos(inYaw - o.yaw) < -0.82;
+          if (oppStraight) continue;
+          return false;
+        }
+      }
+    }
+    if (!exitLaneClear(car, next)) return false;
+    return true;
+  }
+
   function leaderGap(car, list){
     const fx = car._fx !== undefined ? car._fx : Math.sin(car.yaw);
     const fz = car._fz !== undefined ? car._fz : Math.cos(car.yaw);
+    const inTurn = car.mode === 'turn' && car.conn;
     let best = 999;
     for (let i = 0; i < list.length; i++){
       const o = list[i];
-      if (o === car || !o.active || (car.highway && car.loop===o.loop)) continue;
-      if (Math.abs((o.y || 0) - (car.y || 0)) > 2) continue;
+      if (o === car || !o.active || (car.highway && car.loop === o.loop)) continue;
+      if (Math.abs((o.y || 0) - (car.y || 0)) > 1.75) continue;
       const dx = o.x - car.x, dz = o.z - car.z;
-      if(dx*dx+dz*dz>19*19)continue;
-      // 不同闭环会共用主线和到达层地面车道。只跟驰同向车辆，避免
-      // 把另一层桥面、对向车及横穿路口的车辆当成本车道的前车。
-      if(car.highway||o.highway){
-        if(Math.cos(o.yaw-car.yaw)<.78)continue;
-      }else if(car.edge?.roadId && o.edge?.roadId && car.edge.roadId!==o.edge.roadId)continue;
+      if (dx * dx + dz * dz > 19 * 19) continue;
+      const a = o.yaw - car.yaw;
+      const cosA = Math.cos(a);
+      if (car.highway || o.highway){
+        if (cosA < .78) continue;
+      } else if (inTurn){
+        // 已进入路口转弯的车跟驰目标出口同向车及路口内其他转弯车，忽略停止线外对向等待车
+        const toEdge = car.conn.toEdge, toDir = car.conn.toDir;
+        if (o.edge === toEdge && o.dir === -toDir && o.mode === 'drive') continue;
+        if (o.edge === car.edge && o.dir === -car.dir && o.mode === 'drive') continue;
+        if (cosA < 0.35 && o.mode !== 'turn' && !(o.edge === toEdge && o.dir === toDir)) continue;
+      } else {
+        // 同一条道路的对向直行车辆各走半幅，不互相拦停；不同道路的锐角 Y 岔绝不跳过，防止车头相撞
+        if (o.mode === 'drive' && cosA < -0.92){
+          if (car.edge === o.edge && car.dir === -o.dir) continue;
+          if (car.edge && o.edge && car.edge.roadId && car.edge.roadId === o.edge.roadId){
+            const latCheck = Math.abs(dx * -fz + dz * fx);
+            if (latCheck > 0.42 * (car.width3 + o.width3)) continue;
+          }
+        }
+      }
       const fwd = dx * fx + dz * fz;
-      if(fwd<=.15 || fwd>17)continue;
-      const lat=Math.abs(dx*-fz+dz*fx),a=o.yaw-car.yaw,s=Math.abs(Math.sin(a)),c=Math.abs(Math.cos(a));
-      if(lat>.5*(car.width3+c*o.width3+s*o.length3)+.026)continue;
-      // 从两车中心距扣除沿道路方向投影的前后悬。
-      const gap=fwd-.5*(car.length3+c*o.length3+s*o.width3);
-      if(gap<best)best=gap;
+      if (fwd <= -0.25 || fwd > 17) continue;
+      const lat = Math.abs(dx * -fz + dz * fx);
+      const s = Math.abs(Math.sin(a)), c = Math.abs(cosA);
+      const oHalfLat = 0.5 * (c * o.width3 + s * o.length3);
+      const oHalfFwd = 0.5 * (c * o.length3 + s * o.width3);
+      if (lat > 0.5 * car.width3 + oHalfLat + 0.10) continue;
+      const gap = fwd - 0.5 * car.length3 - oHalfFwd;
+      // 非同向交叉/斜向冲突破局：仅在双方都已停住互挡时由优先级高的一方先驶离，绝不让行驶中的车直接穿模撞过去
+      if (!car.highway && !o.highway && cosA < 0.55){
+        if (car._inNode && !o._inNode && (gap > 0.35 || (car.speed < 0.35 && o.speed < 0.35))) continue;
+        const oFx = o._fx !== undefined ? o._fx : Math.sin(o.yaw);
+        const oFz = o._fz !== undefined ? o._fz : Math.cos(o.yaw);
+        const oFwd = -dx * oFx - dz * oFz;
+        if (oFwd > -0.2 && fwd > -0.2 && (gap > 0.35 || (car.speed < 0.35 && o.speed < 0.35))){
+          if (oFwd > fwd + 0.25 || (Math.abs(oFwd - fwd) <= 0.25 && car.id > o.id)) continue;
+        }
+      }
+      if (gap < best) best = gap;
     }
     return best;
   }
 
-  // 路口转弯期间也要能刹停。让行结束后重新加速，避免一下跳回巡航速度。
+  // 路口转弯期间也要能刹停，且单帧位移绝不超过剩余净距。
   function turnSpeed(car,dt,desired){
-    const limit=Math.max(0,(car.gap-.32)*2.2);
-    return Math.min(desired,car.speed+5.6*dt,limit);
+    const gap = car.gap == null ? 999 : car.gap;
+    let limit = Math.max(0, (gap - .34) * 2.2);
+    if (dt > 0) limit = Math.min(limit, Math.max(0, gap - .20) / dt);
+    return Math.min(desired, car.speed + 5.6 * dt, limit);
   }
 
   function startTurn(car, next, node){
@@ -3335,11 +3544,15 @@ const CL3 = (function(){
       if (rem < 8) target *= 0.72;
     }
 
-    /* 前车 / 排队 */
+    /* 前车 / 排队 & 随机交通事件 */
+    const evtCar = G.floor === 0 && car.y < 1.8 && (G.evt?.traffic || G.evt?.spacing) &&
+      dist2(car.x, car.z, rat.x / 40, rat.y / 40) < 196 ? G.evt : null;
+    if (evtCar?.traffic) target *= evtCar.traffic;
     const gap = car.gap == null ? 999 : car.gap;
     if (gap < 18){
       const damp=Math.min(1,(G.weather?.wetness||0)+(G.weather?.snow||0));
-      const lim=Math.max(0,(gap-1.08-.47*damp)/(0.86+.44*damp));
+      const spK=evtCar?.spacing||1;
+      const lim=Math.max(0,(gap-1.08*spK-.47*damp)/(0.86+.44*damp));
       if (lim < target) target = lim;
     }
 
@@ -3390,182 +3603,624 @@ const CL3 = (function(){
   }
 
   /* =========================================================
-     8b. 折线路网车流
+     8b. 折线路网车流（事故爆炸绕行 + 解析三次贝塞尔过弯 + 丝滑转向/侧倾）
      ========================================================= */
-  function chooseNextPoly(car){
+  function clearHazards(){
+    if (!S) return;
+    if (S.hazards) S.hazards.length = 0;
+    if (S.brokenSignalNodes) S.brokenSignalNodes.length = 0;
+    if (S.net && S.net.edges){
+      for (let i = 0; i < S.net.edges.length; i++){
+        S.net.edges[i]._blocked = false;
+        S.net.edges[i]._hazards = null;
+      }
+    }
+    if (S.net && S.net.nodes){
+      for (let i = 0; i < S.net.nodes.length; i++){
+        const n = S.net.nodes[i];
+        n._hazard = false;
+        n.signalBroken = false;
+        n.signalFromRat = false;
+        n.signalCause = null;
+      }
+    }
+  }
+
+  function breakSignal(x, z, fromRat = true, radius = 15){
+    if (!S || !S.net || !S.net.nodes) return 0;
+    if (!S.brokenSignalNodes) S.brokenSignalNodes = [];
+    const r2 = radius * radius;
+    const cause = (typeof Evidence !== 'undefined' && Evidence.active) || null;
+    let hit = 0;
+    for (let i = 0; i < S.net.nodes.length; i++){
+      const n = S.net.nodes[i];
+      if (!n.airportSignal && (!n.edges || n.edges.length < 3)) continue;
+      if (dist2(n.x, n.z, x, z) > r2) continue;
+      if (!n.signalBroken){
+        n.signalBroken = true;
+        S.brokenSignalNodes.push(n);
+      }
+      n.signalFromRat = !!(n.signalFromRat || fromRat);
+      if (cause && !n.signalCause) n.signalCause = cause;
+      hit++;
+    }
+    return hit;
+  }
+
+  function restoreSignal(x, z, radius = 15){
+    if (!S || !S.brokenSignalNodes || !S.brokenSignalNodes.length) return 0;
+    const r2 = radius * radius;
+    let fixed = 0;
+    for (let i = S.brokenSignalNodes.length - 1; i >= 0; i--){
+      const n = S.brokenSignalNodes[i];
+      if (dist2(n.x, n.z, x, z) > r2) continue;
+      n.signalBroken = false;
+      n.signalFromRat = false;
+      n.signalCause = null;
+      S.brokenSignalNodes.splice(i, 1);
+      fixed++;
+    }
+    return fixed;
+  }
+
+  function markHazard(x, z, r = 5.2, y = 0){
+    if (!S || !S.net || !S.net.edges || Math.abs(y) > 1.6) return;
+    if (!S.hazards) S.hazards = [];
+    let rec = null;
+    for (let i = 0; i < S.hazards.length; i++){
+      const h = S.hazards[i];
+      if (dist2(h.x, h.z, x, z) < 2.8 * 2.8){
+        h.r = Math.max(h.r, r);
+        rec = h;
+        break;
+      }
+    }
+    if (!rec){
+      rec = { x, z, r, y };
+      S.hazards.push(rec);
+    }
+    const edges = S.net.edges;
+    for (let i = 0; i < edges.length; i++){
+      const e = edges[i];
+      if (Math.abs((e.y || 0) - y) > 1.6) continue;
+      const reach = e.len * 0.5 + rec.r + (e.width || 4) + 2;
+      if (dist2(e.midX, e.midZ, x, z) > reach * reach) continue;
+      const pF = projectOnLine(e.laneF, x, z);
+      const pB = projectOnLine(e.laneB, x, z);
+      const thresh = rec.r + (e.width || 4) * 0.42;
+      if ((pF && pF.dist <= thresh) || (pB && pB.dist <= thresh)){
+        e._blocked = true;
+        if (!e._hazards) e._hazards = [];
+        let found = false;
+        for (let k = 0; k < e._hazards.length; k++){
+          if (e._hazards[k].ref === rec){
+            e._hazards[k].r = rec.r;
+            found = true;
+            break;
+          }
+        }
+        if (!found){
+          e._hazards.push({
+            ref: rec, x, z, r: rec.r,
+            sF: pF ? pF.t : e.laneF.total * 0.5,
+            sB: pB ? pB.t : e.laneB.total * 0.5
+          });
+        }
+      }
+    }
+    const nodes = S.net.nodes;
+    if (nodes){
+      for (let i = 0; i < nodes.length; i++){
+        const n = nodes[i];
+        const nr = rec.r + (n.clearR || 3.0) * 0.55;
+        if (dist2(n.x, n.z, x, z) <= nr * nr) n._hazard = true;
+      }
+    }
+    // 已规划进入事故路段的车辆立刻重新选路
+    for (let i = 0; i < STREET_CARS; i++){
+      const c = S.cars[i];
+      if (!c || !c.active || c.highway || c.mode !== 'drive') continue;
+      if (c.next && (c.next.edge._blocked || (c.next.dir > 0 ? c.next.edge.b : c.next.edge.a)._hazard)){
+        c.next = null;
+      }
+    }
+  }
+
+  function hazardAheadOnLane(edge, dir, s){
+    const hs = edge._hazards;
+    if (!hs || !hs.length) return null;
+    let best = null, bestDist = Infinity;
+    for (let i = 0; i < hs.length; i++){
+      const h = hs[i];
+      const hsPos = dir > 0 ? h.sF : h.sB;
+      const distAhead = hsPos - h.r - s;
+      // 尚未越过事故区且前方即将进入
+      if (hsPos + h.r * 0.4 > s && distAhead < 18 && distAhead < bestDist){
+        bestDist = distAhead;
+        best = { dist: distAhead, stopS: Math.max(0.5, hsPos - h.r - 1.4), r: h.r };
+      }
+    }
+    return best;
+  }
+
+  function makeMidEdgeUturn(car){
+    const edge = car.edge, dir = car.dir;
+    const fromLane = laneOf(edge, dir);
+    const toLane = laneOf(edge, -dir);
+    const p0 = polyAt(fromLane.pts, fromLane.cum, car.s, _pA);
+    const oppS = clamp(toLane.total - car.s, 0.4, Math.max(0.4, toLane.total - 0.4));
+    const p3 = polyAt(toLane.pts, toLane.cum, oppS, _pB);
+    const chord = dist(p0.x, p0.z, p3.x, p3.z);
+    const h = clamp(chord * 1.15, 2.0, 3.6);
+    const x1 = p0.x + p0.dx * h, z1 = p0.z + p0.dz * h;
+    const x2 = p3.x - p3.dx * h, z2 = p3.z - p3.dz * h;
+    const lut = car._turnLut || (car._turnLut = new Float32Array(9));
+    lut[0] = 0;
+    let px = p0.x, pz = p0.z, total = 0;
+    for (let i = 1; i <= 8; i++){
+      const u = i * 0.125, m = 1 - u, m2 = m * m, u2 = u * u;
+      const b0 = m2 * m, b1 = 3 * m2 * u, b2 = 3 * m * u2, b3 = u2 * u;
+      const nx = b0 * p0.x + b1 * x1 + b2 * x2 + b3 * p3.x;
+      const nz = b0 * p0.z + b1 * z1 + b2 * z2 + b3 * p3.z;
+      total += Math.hypot(nx - px, nz - pz);
+      lut[i] = total;
+      px = nx; pz = nz;
+    }
+    const conn = car._conn || (car._conn = {});
+    conn.x0 = p0.x; conn.z0 = p0.z;
+    conn.x1 = x1; conn.z1 = z1;
+    conn.x2 = x2; conn.z2 = z2;
+    conn.x3 = p3.x; conn.z3 = p3.z;
+    conn.lut = lut; conn.total = Math.max(0.5, total);
+    conn.toEdge = edge; conn.toDir = -dir;
+    conn.trimOut = oppS;
+    conn.y0 = p0.y; conn.y1 = p3.y;
+    conn.turn = 'U';
+    conn.maxSpeed = clamp(Math.min(Math.sqrt(total * 2.0), 1.25 * total / PI), 1.5, 3.6);
+    releaseNode(car);
+    car.mode = 'turn';
+    car.fromY = edgeY(edge);
+    car.toY = edgeY(edge);
+    car.conn = conn;
+    car.connS = 0;
+    car.next = null;
+    car.stuckT = 0;
+  }
+
+  const _turnOpts = [];
+  function chooseNextPoly(car, player){
     const edge = car.edge, dir = car.dir;
     const node = dir > 0 ? edge.b : edge.a;
     const lane = laneOf(edge, dir);
-    const ip = polyAt(lane.pts, lane.cum, lane.total - 0.02);
+    const ip = polyAt(lane.pts, lane.cum, lane.total - 0.02, _pA);
     const inX = ip.dx, inZ = ip.dz;
-    const coreRush = trafficRush() && edge._hot;
-    const opts = [];
-    for (let i = 0; i < node.edges.length; i++){
-      const e = node.edges[i];
-      if(e===edge || laneClearance(e)<car.width3*1.062+.064)continue;
-      let od = 0;
-      if (e.a === node) od = 1;
-      else if (e.b === node) od = -1;
-      else continue;
-      const ol = laneOf(e, od);
-      const op = polyAt(ol.pts, ol.cum, 0.02);
-      const cross = inX * op.dz - inZ * op.dx;
-      const dot = inX * op.dx + inZ * op.dz;
-      const ang = Math.atan2(cross, dot);
-      const turn = Math.abs(ang) < 0.42 ? 'S' : (cross > 0 ? 'R' : 'L');
-      let w = turn === 'S' ? 0.56 : (turn === 'R' ? 0.26 : 0.18);
-      w *= (ROAD_CLASS_INFO[e.cls] || ROAD_CLASS_INFO.street).weight;
-      // 早晚高峰：市中心的通勤车更倾向留在核心区道路内循环。
-      if (coreRush) w *= e._hot ? 4.0 : 0.15;
-      opts.push({ edge: e, dir: od, turn: turn, w: w });
+    const phase = S.planPhase || 'day';
+    const phaseTbl = PHASE_DENSITY[phase] || PHASE_DENSITY.day;
+    let toPx = 0, toPz = 0, useNearBias = false, ambBias = false;
+    if (car.ambJob && car.ambJob.state === 'enroute'){
+      toPx = car.ambJob.tx - node.x;
+      toPz = car.ambJob.tz - node.z;
+      const d2 = toPx * toPx + toPz * toPz;
+      if (d2 > 1){
+        const inv = 1 / Math.sqrt(d2);
+        toPx *= inv; toPz *= inv;
+        ambBias = true;
+      }
+    } else if (player){
+      toPx = player.x - node.x;
+      toPz = player.z - node.z;
+      const d2 = toPx * toPx + toPz * toPz;
+      if (d2 > 42 * 42 && d2 < 195 * 195){
+        const inv = 1 / Math.sqrt(d2);
+        toPx *= inv; toPz *= inv;
+        useNearBias = true;
+      }
     }
-    if (!opts.length){
-      return { edge: edge, dir: -dir, turn: 'U' };
+    let optCount = 0, wSum = 0;
+    if (!node._hazard){
+      for (let i = 0; i < node.edges.length; i++){
+        const e = node.edges[i];
+        if (e === edge || e._blocked || laneClearance(e) < car.width3 * 1.062 + .064) continue;
+        let od = 0;
+        if (e.a === node) od = 1;
+        else if (e.b === node) od = -1;
+        else continue;
+        const farNode = od > 0 ? e.b : e.a;
+        // 绝不拐进 2.5m–7m 的断头短支路（否则只能立刻掉头反冲回四岔路口）
+        if (farNode.edges.length <= 1 && e.len < 7.5) continue;
+        const ol = laneOf(e, od);
+        const op = polyAt(ol.pts, ol.cum, 0.02, _pB);
+        const cross = inX * op.dz - inZ * op.dx;
+        const dot = inX * op.dx + inZ * op.dz;
+        const ang = Math.atan2(cross, dot);
+        const turn = Math.abs(ang) < 0.42 ? 'S' : (cross > 0 ? 'R' : 'L');
+        let w = turn === 'S' ? 0.56 : (turn === 'R' ? 0.25 : 0.19);
+        w *= (ROAD_CLASS_INFO[e.cls] || ROAD_CLASS_INFO.street).weight;
+        // 提前一跳规避：若该边终点路口是事故点或出口全被事故封死，大幅降权实现提前绕路
+        if (farNode._hazard){
+          w *= 0.04;
+        } else if (farNode.edges.length > 1){
+          let openNext = 0;
+          for (let k = 0; k < farNode.edges.length; k++){
+            const ne = farNode.edges[k];
+            if (ne !== e && !ne._blocked) openNext++;
+          }
+          if (openNext === 0) w *= 0.06;
+        }
+        // 温和的高峰片区偏好（不强制锁死或掉头，车流始终自由随机行驶）
+        const dk = normDensityKind(e.dkind);
+        const pd = phaseTbl[dk] || 1;
+        w *= 0.72 + 0.14 * pd;
+        // 中距离环带轻度偏向朝向玩家区域的出口，自然提升玩家周边遇车概率
+        if (ambBias){
+          // 出车赶往晕倒现场的救护车在路口优先拐向目标方向
+          const align = op.dx * toPx + op.dz * toPz;
+          w *= 0.15 + 7.5 * Math.max(0, align);
+        } else if (useNearBias){
+          const align = op.dx * toPx + op.dz * toPz;
+          w *= 1.15 + 0.45 * align;
+        }
+        if (w < 0.02) w = 0.02;
+        let slot = _turnOpts[optCount];
+        if (!slot) slot = _turnOpts[optCount] = { edge: null, dir: 1, turn: 'S', ang: 0, w: 0 };
+        slot.edge = e; slot.dir = od; slot.turn = turn; slot.ang = ang; slot.w = w;
+        optCount++;
+        wSum += w;
+      }
     }
-    if (coreRush){
-      const hotOpts = opts.filter(o => o.edge._hot);
-      if (!hotOpts.length) return { edge: edge, dir: -dir, turn: 'U' };
-      opts.length = 0; for (const o of hotOpts) opts.push(o);
+    let chosenEdge = edge, chosenDir = -dir, chosenTurn = 'U', chosenAng = PI;
+    if (optCount > 0){
+      let r = S.rng() * wSum;
+      let pickIdx = optCount - 1;
+      for (let i = 0; i < optCount; i++){
+        r -= _turnOpts[i].w;
+        if (r <= 0){ pickIdx = i; break; }
+      }
+      const c = _turnOpts[pickIdx];
+      chosenEdge = c.edge; chosenDir = c.dir; chosenTurn = c.turn; chosenAng = c.ang;
     }
-    const next=weightedPick(opts, S.rng);
-    // 两端的直角弯从停止线内开始转向，在出口车道的切线上结束。
-    if(node.airportSignal && next.turn!=='S')
-      next.trim=Math.min(4.25,lane.total*.25,laneOf(next.edge,next.dir).total*.25);
-    return next;
+    const nextLane = laneOf(chosenEdge, chosenDir);
+    let trimIn = 0, trimOut = 0;
+    if (node.airportSignal && chosenTurn !== 'S'){
+      trimIn = trimOut = Math.min(4.25, lane.total * .25, nextLane.total * .25);
+    } else if (chosenTurn === 'U'){
+      trimIn = trimOut = Math.min(1.5, lane.total * .22);
+    } else if (chosenTurn !== 'S'){
+      const wAvg = ((edge.width || 4) + (chosenEdge.width || 4)) * 0.5;
+      const maxTrim = Math.max(1.5, (node.clearR || 3.85) - 0.72);
+      // 紧凑转向起止点，确保出弯车身在到达对向停车线 clearR 之前已完全摆正，不扫刮等待车
+      const baseTrim = chosenTurn === 'R' ? Math.max(1.65, wAvg * 0.46) : Math.max(1.95, wAvg * 0.52);
+      trimIn = Math.min(baseTrim, maxTrim, lane.total * 0.36);
+      trimOut = Math.min(baseTrim, maxTrim, nextLane.total * 0.36);
+    } else {
+      const tS = Math.min(1.25, lane.total * 0.20, nextLane.total * 0.20);
+      trimIn = tS; trimOut = tS;
+    }
+    const res = car._nextBuf || (car._nextBuf = { edge: null, dir: 1, turn: 'S', ang: 0, trim: 0, trimOut: 0 });
+    res.edge = chosenEdge; res.dir = chosenDir; res.turn = chosenTurn; res.ang = chosenAng;
+    res.trim = trimIn; res.trimOut = trimOut;
+    return res;
   }
 
   function signalGreenPoly(node, edge, dir){
+    if (node && node.signalBroken) return true;
     if (edge.cls === 'highway' || edge.cls === 'expressway') return true;
     if (!node.edges || node.edges.length <= 2) return true;
     const lane = laneOf(edge, dir);
-    const p = polyAt(lane.pts, lane.cum, lane.total - 0.02);
+    const p = polyAt(lane.pts, lane.cum, lane.total - 0.02, _pC);
     const ns = Math.abs(p.dz) >= Math.abs(p.dx);
-    // 早晚高峰市中心拥堵：热点路口延长红灯、缩短绿灯，排队必定溢出到上一街区。
-    const hotRush = edge._hot && trafficRush() && node.edges.some(e => e._hot);
-    const cycle = hotRush ? 22 : SIGNAL_CYCLE;
-    const nsGreen = hotRush ? 6.0 : NS_GREEN;
-    const ewStart = hotRush ? 8.5 : EW_START;
-    const ewEnd = hotRush ? 14.5 : EW_GREEN;
+    const hotRush = edge._hot && S.planRush && node.edges.some(e => e._hot);
+    const cycle = hotRush ? 20 : SIGNAL_CYCLE;
+    const nsGreen = hotRush ? 7.2 : NS_GREEN;
+    const ewStart = hotRush ? 9.0 : EW_START;
+    const ewEnd = hotRush ? 16.2 : EW_GREEN;
     const ph = wrap(S.simTime + node.sigOff, cycle);
     return ns ? (ph < nsGreen) : (ph >= ewStart && ph < ewEnd);
   }
 
+  function evalBezierTurn(conn, s, out){
+    const lut = conn.lut;
+    const clamped = clamp(s, 0, conn.total);
+    let idx = 0;
+    while (idx < 7 && lut[idx + 1] < clamped) idx++;
+    const segLen = lut[idx + 1] - lut[idx];
+    const frac = segLen > 1e-5 ? (clamped - lut[idx]) / segLen : 0;
+    const u = (idx + frac) * 0.125;
+    const m = 1 - u, m2 = m * m, u2 = u * u;
+    const b0 = m2 * m, b1 = 3 * m2 * u, b2 = 3 * m * u2, b3 = u2 * u;
+    out.x = b0 * conn.x0 + b1 * conn.x1 + b2 * conn.x2 + b3 * conn.x3;
+    out.z = b0 * conn.z0 + b1 * conn.z1 + b2 * conn.z2 + b3 * conn.z3;
+    const dx = 3 * m2 * (conn.x1 - conn.x0) + 6 * m * u * (conn.x2 - conn.x1) + 3 * u2 * (conn.x3 - conn.x2);
+    const dz = 3 * m2 * (conn.z1 - conn.z0) + 6 * m * u * (conn.z2 - conn.z1) + 3 * u2 * (conn.z3 - conn.z2);
+    const l = Math.hypot(dx, dz) || 1;
+    out.dx = dx / l; out.dz = dz / l;
+    out.yaw = Math.atan2(out.dx, out.dz);
+    return out;
+  }
+
   function makeConnectorPoly(car, next){
     const edge = car.edge, dir = car.dir;
-    const trim=next.trim||0;
+    const trimIn = next.trim || 0;
+    const trimOut = next.trimOut != null ? next.trimOut : trimIn;
     const fromLane = laneOf(edge, dir);
-    const p0 = polyAt(fromLane.pts, fromLane.cum, fromLane.total-trim);
+    const p0 = polyAt(fromLane.pts, fromLane.cum, Math.max(0, fromLane.total - trimIn), _pA);
     const toLane = laneOf(next.edge, next.dir);
-    const p2 = polyAt(toLane.pts, toLane.cum, trim);
-    const d = dist(p0.x, p0.z, p2.x, p2.z);
-    if (d < 0.07){
+    const p3 = polyAt(toLane.pts, toLane.cum, Math.min(toLane.total, trimOut), _pB);
+    const dx = p3.x - p0.x, dz = p3.z - p0.z;
+    const chord = Math.hypot(dx, dz);
+    if (chord < 0.08 && next.turn !== 'U'){
       car.edge = next.edge;
       car.dir = next.dir;
       car.sign = next.dir;
-      car.s = trim;
+      car.s = trimOut;
       car.mode = 'drive';
       car.next = null;
       return;
     }
-    const node = dir > 0 ? edge.b : edge.a;
-    let cx=node.x,cz=node.z;
-    const det=p0.dx*p2.dz-p0.dz*p2.dx;
-    if(trim && Math.abs(det)>.5){
-      const t=((p2.x-p0.x)*p2.dz-(p2.z-p0.z)*p2.dx)/det;
-      cx=p0.x+p0.dx*t;cz=p0.z+p0.dz*t;
+    let h0, h3;
+    if (next.turn === 'U'){
+      // 紧凑前探掉头弧线，严格落在路口净空半径内不扫撞横街等待车
+      const h = clamp(chord * 0.86, 1.35, 2.35);
+      h0 = h; h3 = h;
+    } else {
+      const det = p0.dx * p3.dz - p0.dz * p3.dx;
+      let solved = false;
+      if (Math.abs(det) > 0.16){
+        const s0 = (dx * p3.dz - dz * p3.dx) / det;
+        const s3 = (p0.dx * dz - p0.dz * dx) / det;
+        if (s0 > 0.32 && s3 > 0.32 && s0 < chord * 2.2 && s3 < chord * 2.2){
+          // 右转略前倾收弯、出弯更早摆正车身，消除长车出弯前悬扫刮对向等待车
+          const k0 = next.turn === 'R' ? 0.50 : 0.58;
+          const k3 = next.turn === 'R' ? 0.68 : 0.58;
+          h0 = clamp(s0 * k0, 0.32, chord * 0.62);
+          h3 = clamp(s3 * k3, 0.38, chord * 0.72);
+          solved = true;
+        }
+      }
+      if (!solved){
+        const h = clamp(chord * 0.42, 0.32, 4.4);
+        h0 = h; h3 = h;
+      }
     }
-    const pts = [];
-    const N = trim?14:5;
-    for (let i = 0; i <= N; i++){
-      const t = i / N, u = 1 - t;
-      pts.push({
-        x: u * u * p0.x + 2 * u * t * cx + t * t * p2.x,
-        z: u * u * p0.z + 2 * u * t * cz + t * t * p2.z
-      });
+    const x1 = p0.x + p0.dx * h0, z1 = p0.z + p0.dz * h0;
+    const x2 = p3.x - p3.dx * h3, z2 = p3.z - p3.dz * h3;
+    const lut = car._turnLut || (car._turnLut = new Float32Array(9));
+    lut[0] = 0;
+    let px = p0.x, pz = p0.z, total = 0;
+    for (let i = 1; i <= 8; i++){
+      const u = i * 0.125, m = 1 - u, m2 = m * m, u2 = u * u;
+      const b0 = m2 * m, b1 = 3 * m2 * u, b2 = 3 * m * u2, b3 = u2 * u;
+      const nx = b0 * p0.x + b1 * x1 + b2 * x2 + b3 * p3.x;
+      const nz = b0 * p0.z + b1 * z1 + b2 * z2 + b3 * p3.z;
+      total += Math.hypot(nx - px, nz - pz);
+      lut[i] = total;
+      px = nx; pz = nz;
     }
-    const c = cumLine(pts);
-    if (c.total < 0.2){
+    if (total < 0.18){
       car.edge = next.edge;
       car.dir = next.dir;
       car.sign = next.dir;
-      car.s = trim;
+      car.s = trimOut;
       car.mode = 'drive';
       car.next = null;
       return;
     }
+    const conn = car._conn || (car._conn = {});
+    conn.x0 = p0.x; conn.z0 = p0.z;
+    conn.x1 = x1; conn.z1 = z1;
+    conn.x2 = x2; conn.z2 = z2;
+    conn.x3 = p3.x; conn.z3 = p3.z;
+    conn.lut = lut; conn.total = total;
+    conn.toEdge = next.edge; conn.toDir = next.dir;
+    conn.trimOut = trimOut;
+    conn.y0 = p0.y; conn.y1 = p3.y;
+    conn.turn = next.turn;
+    const turnAngle = next.turn === 'U' ? PI : Math.abs(angleDiff(p0.yaw, p3.yaw));
+    // 按弯道弧长与真实最大角速度（~1.25 rad/s）限速，窄街急弯柔和慢过、宽路大弯顺畅通过
+    const maxByOmega = turnAngle > 0.15 ? (1.25 * total / turnAngle) : car.cruise;
+    conn.maxSpeed = next.turn === 'S' ? Math.min(car.cruise, maxByOmega) :
+      (next.turn === 'U' ? clamp(Math.min(Math.sqrt(total * 2.1), maxByOmega), 1.4, 4.0) :
+        clamp(Math.min(Math.sqrt(total * 3.4), maxByOmega), 1.6, Math.min(car.cruise * 0.80, 7.6)));
     car.mode = 'turn';
     car.fromY = edgeY(edge);
     car.toY = edgeY(next.edge);
-    car.conn = { pts: pts, cum: c.cum, total: c.total, toEdge: next.edge, toDir: next.dir, trim, y0: p0.y, y1: p2.y };
+    car.conn = conn;
     car.connS = 0;
-    car.s = fromLane.total-trim;
+    car.s = Math.max(0, fromLane.total - trimIn);
   }
 
-  function stepPolyCar(car, dt, player){
+  function updateSteerAndRoll(car, prevYaw, dt, near){
+    if (!near || dt <= 0){
+      car.yawRate = 0; car.steer = 0; car.roll = 0;
+      return;
+    }
+    const rawRate = clamp(angleDiff(prevYaw, car.yaw) / dt, -2.8, 2.8);
+    const k = Math.min(1, dt * 10);
+    const rate = car.yawRate = lerp(car.yawRate || 0, Math.abs(rawRate) < 0.03 ? 0 : rawRate, k);
+    const v = car.speed || 0;
+    const effRate = Math.abs(rate) < 0.035 ? 0 : rate;
+    const targetSteer = v > 0.25 && effRate ? clamp(Math.atan(effRate * 2.35 / Math.max(v, 2.2)), -0.44, 0.44) : 0;
+    car.steer = lerp(car.steer || 0, targetSteer, Math.min(1, dt * 12));
+    const targetRoll = effRate ? clamp(effRate * Math.min(v, 14) * 0.0056, -0.068, 0.068) : 0;
+    car.roll = lerp(car.roll || 0, targetRoll, Math.min(1, dt * 9));
+  }
+
+  function stepPolyCar(car, dt, player, near){
     if (!car.active || car.highway) return;
+    const prevYaw = car.yaw;
     if (car.mode === 'turn' && car.conn){
       const conn = car.conn;
-      const speed = turnSpeed(car,dt,Math.max(2.2,Math.min(car.speed,7.5)));
+      const targetTurn = conn.maxSpeed * (S.wf || 1);
+      const speed = turnSpeed(car, dt, Math.max(1.2, targetTurn));
+      car.stuckT = speed < 0.18 ? (car.stuckT || 0) + dt : 0;
       car.connS += speed * dt;
       if (car.connS >= conn.total){
+        const over = car.connS - conn.total;
         car.edge = conn.toEdge;
         car.dir = conn.toDir;
         car.sign = conn.toDir;
-        car.s = conn.trim;
+        const nextLane = laneOf(car.edge, car.dir);
+        car.s = Math.min(nextLane.total, conn.trimOut + over);
         car.mode = 'drive';
         car.conn = null;
         car.next = null;
         car.speed = Math.min(car.cruise, speed);
-        const p = lanePos(car.edge, car.dir, car.s);
+        const p = lanePos(car.edge, car.dir, car.s, _pA);
         car.x = p.x; car.z = p.z;
         car.y = STREET_Y + (p.y != null ? p.y : edgeY(car.edge));
-        car.yaw = p.yaw;
+        car.yaw = angleLerp(car.yaw, p.yaw, Math.min(1, dt * 24));
       } else {
-        const p = polyAt(conn.pts, conn.cum, car.connS);
+        const p = evalBezierTurn(conn, car.connS, _pA);
         car.x = p.x; car.z = p.z;
-        const yy = (conn.y0 != null && conn.y1 != null) ? lerp(conn.y0, conn.y1, clamp(car.connS / conn.total, 0, 1)) : lerp(car.fromY || 0, car.toY || 0, clamp(car.connS / conn.total, 0, 1));
+        const frac = clamp(car.connS / conn.total, 0, 1);
+        const yy = (conn.y0 != null && conn.y1 != null) ? lerp(conn.y0, conn.y1, frac) : lerp(car.fromY || 0, car.toY || 0, frac);
         car.y = STREET_Y + yy;
-        car.yaw = angleLerp(car.yaw, p.yaw, Math.min(1, dt * 11));
+        // C1 解析切线严格无滞后，避免出弯斜角扫刮对向等待车
+        car.yaw = frac > 0.12 ? p.yaw : angleLerp(car.yaw, p.yaw, Math.min(1, dt * 36));
         car.speed = speed;
       }
+      updateSteerAndRoll(car, prevYaw, dt, near);
       return;
+    }
+
+    if (car._inNode && hasExitedNode(car, car._inNode)){
+      releaseNode(car);
+    }
+
+    // 救护车调度状态：使用完全正常的道路车流逻辑行驶，到达晕倒路人附近时停靠施救，随后重新并入车流驶离。
+    if (car.ambJob){
+      const job = car.ambJob;
+      if (car.effect?.crashed){
+        if (job.state !== 'crashed'){
+          job.state = 'crashed';
+          if (typeof addText === 'function') addText(car.x * 40, car.z * 40 - 64, '救护车出事故了！救不了人了！', '#ff8e66', 16);
+        }
+      } else if (job.state === 'enroute'){
+        const dTo = dist(car.x, car.z, job.tx, job.tz);
+        if (dTo < job.minD) job.minD = dTo;
+        if (!car.effect?.slipT && (dTo < 7.5 || (job.minD < 11.5 && dTo > job.minD + 0.35))){
+          job.state = 'treating';
+          job.stopT = 0;
+          if (typeof sfx !== 'undefined' && sfx.horn) sfx.horn();
+          if (typeof addText === 'function') addText(car.x * 40, car.z * 40 - 52, '救护车到了，让一让！', '#9fd8ff', 15);
+        } else if (typeof G !== 'undefined' && G.t - job.born > 36){
+          car.ambJob = null;
+        }
+      } else if (job.state === 'treating'){
+        car.speed = Math.max(0, car.speed - 14 * dt);
+        job.stopT += dt;
+        if (job.stopT >= 2.2 && !job.helped){
+          job.helped = true;
+          const v = job.victim;
+          if (v && !v.dead && (v.state === 'poopFaint' || v.state === 'poopBuried')){
+            v.poopCoat = 0; v.headBuried = false; v.poopHits = 0; v.headPoopHits = 0;
+            v.poopWillFaint = false; v.state = 'walk'; v.t = 0; v.fear = 0.2;
+            v.bubble = { txt: '谢谢医生，差点被熏死了……', life: 2.6, max: 2.6 };
+            if (typeof addText === 'function') addText(v.x, v.y - 42, '急救醒过来了！', '#9cf0b8', 16);
+          } else if (typeof addText === 'function'){
+            addText(car.x * 40, car.z * 40 - 48, '人呢？白跑一趟！', '#d8d0b8', 13);
+          }
+        }
+        if (job.stopT >= 4.2) car.ambJob = null;
+        updateSteerAndRoll(car, prevYaw, dt, near);
+        return;
+      }
     }
 
     const edge = car.edge;
     const dir = car.dir;
     const lane = laneOf(edge, dir);
     let target = car.cruise * (S.wf || 1);
-    if (trafficRush() && edge._hot) target *= 0.62;      // 早晚高峰市中心拥堵限速
+    if (S.planRush && edge._hot) target *= 0.78;
     const rem = lane.total - car.s;
 
-    if (!car.next && rem < 16) car.next = chooseNextPoly(car);
-
+    // 路面前方有车祸爆炸焦痕/事故点：提前减速并平稳掉头绕路，不碾压也不死等
+    const haz = edge._hazards ? hazardAheadOnLane(edge, dir, car.s) : null;
     let stopS = null;
+    if (haz){
+      if (haz.dist <= 6.2 && car.s > 2.0 && lane.total - car.s > 2.2){
+        // 确认对向车道紧邻处无迎面来车后直接掉头绕行
+        let oppBusy = false;
+        const gcx = Math.floor(car.x / 20), gcz = Math.floor(car.z / 20);
+        for (let ix = gcx - 1; ix <= gcx + 1 && !oppBusy; ix++){
+          const row = (ix + 2048) * 4096;
+          for (let iz = gcz - 1; iz <= gcz + 1 && !oppBusy; iz++){
+            const list = _gapGrid.get(row + (iz + 2048));
+            if (!list) continue;
+            for (let k = 0; k < list.length; k++){
+              const o = list[k];
+              if (o === car || !o.active || o.highway) continue;
+              if (o.edge === edge && o.dir === -dir && dist2(o.x, o.z, car.x, car.z) < 6.5 * 6.5){
+                oppBusy = true; break;
+              }
+            }
+          }
+        }
+        if (!oppBusy){
+          makeMidEdgeUturn(car);
+          updateSteerAndRoll(car, prevYaw, dt, near);
+          return;
+        }
+      }
+      stopS = Math.min(stopS ?? Infinity, haz.stopS);
+    }
+
+    if (!car.next && rem < 16) car.next = chooseNextPoly(car, player);
+
     const node = dir > 0 ? edge.b : edge.a;
-    if(car.next && node.airportSignal){
-      const p=polyAt(lane.pts,lane.cum,lane.total);
-      const gap=airportStop(car,node,Math.abs(p.dz)>Math.abs(p.dx)?'y':'x',rem,dt);
-      if(isFinite(gap))stopS=car.s+gap;
-    }else if (car.next && car.next.turn !== 'R' && car.next.turn !== 'U'){
-      if (!signalGreenPoly(node, edge, dir)){
-        stopS=lane.total-1.89-car.length3*.5;
-        if (car.s > stopS) stopS = null;
+    const isJunction = node.edges && node.edges.length >= 3;
+    let junctionBlocked = false;
+    if (car.next && node.airportSignal){
+      const p = polyAt(lane.pts, lane.cum, lane.total, _pB);
+      const gap = airportStop(car, node, Math.abs(p.dz) > Math.abs(p.dx) ? 'y' : 'x', rem, dt);
+      if (isFinite(gap)) stopS = Math.min(stopS ?? Infinity, car.s + gap);
+    } else if (car.next && (isJunction || car.next.turn === 'U')){
+      const rawClearR = node.clearR || 4.45;
+      const clearR = Math.min(rawClearR, Math.max((node.crossR || 1.8) + 0.4, lane.total * 0.35));
+      const trim = car.next.trim || 0;
+      const lineS = Math.min(lane.total - trim - 0.12, Math.max(0.25, lane.total - clearR - (car.length3 || 3.8) * 0.5));
+      // 尚未认领路口：无论所在位置如何，都必须通过信号灯与路口互斥检查，绝不无锁强闯路口
+      if (car._inNode !== node){
+        const red = isJunction && !signalGreenPoly(node, edge, dir);
+        const inYaw = polyAt(lane.pts, lane.cum, lane.total - 0.02, _pB).yaw;
+        if (red || !canEnterNode(car, node, car.next, inYaw)){
+          junctionBlocked = true;
+          stopS = Math.min(stopS ?? Infinity, car.s <= lineS + 0.35 ? lineS : car.s);
+        } else if (car.s >= lineS - Math.max(0.95, car.speed * dt + 0.4) && (car.gap == null || car.gap > 1.1)){
+          claimNode(car, node, car.next.turn, inYaw);
+        }
+      }
+    } else if (car.next && node.edges && node.edges.length === 2){
+      // 2-边衔接节点（如老城外缘 2.5m 短接缝或 2.9m 衔接段）：若前方紧邻短段+真路口，提前在此节点外等待
+      const nl = laneOf(car.next.edge, car.next.dir);
+      if (nl.total < (car.length3 || 3.8) + 4.5 && !exitLaneClear(car, car.next)){
+        const trim = car.next.trim || 0;
+        const seamStop = Math.min(lane.total - trim - 0.15, Math.max(0.25, lane.total - (car.length3 || 3.8) * 0.5 - 1.1));
+        junctionBlocked = true;
+        stopS = Math.min(stopS ?? Infinity, car.s <= seamStop + 0.35 ? seamStop : car.s);
       }
     }
 
-    if (car.next){
-      if (car.next.turn === 'L' || car.next.turn === 'R') target *= 0.56;
-      if (car.next.turn === 'U') target *= 0.42;
-      if (rem < 9) target *= 0.72;
+    if (car.next && car.next.turn !== 'S'){
+      const distToTurn = Math.max(0, rem - (car.next.trim || 0));
+      if (distToTurn < 12){
+        const cornerV = car.next.turn === 'U' ? 3.2 : 4.8;
+        const preV = Math.sqrt(cornerV * cornerV + 2 * 3.8 * distToTurn);
+        if (preV < target) target = preV;
+      }
     }
 
+    const evtCar = G.floor === 0 && car.y < 1.8 && (G.evt?.traffic || G.evt?.spacing) &&
+      dist2(car.x, car.z, rat.x / 40, rat.y / 40) < 196 ? G.evt : null;
+    if (evtCar?.traffic) target *= evtCar.traffic;
     const gap = car.gap == null ? 999 : car.gap;
     if (gap < 18){
-      const damp=Math.min(1,(G.weather?.wetness||0)+(G.weather?.snow||0));
-      const lim=Math.max(0,(gap-1.08-.47*damp)/(0.86+.44*damp));
+      const damp = Math.min(1, (G.weather?.wetness || 0) + (G.weather?.snow || 0));
+      const spK = evtCar?.spacing || 1;
+      const lim = Math.max(0, (gap - 1.08 * spK - .47 * damp) / (0.86 + .44 * damp));
       if (lim < target) target = lim;
     }
-    /* 公交到站：减速、停 1.4s、站牌亮起 */
+    /* 公交到站：使用边预索引公交站，零全城遍历 */
     if (car.type === 'bus'){
       car.busCooldown = Math.max(0, (car.busCooldown || 0) - dt);
       if (car.busHold > 0){
@@ -3576,30 +4231,31 @@ const CL3 = (function(){
           car.busCooldown = 11;
           car.busStop = null;
         }
-      } else if (car.busCooldown <= 0 && car.speed > 1.2){
-        let near = null, nd = 7.2;
-        for (let si = 0; si < S.busStops.length; si++){
-          const st = S.busStops[si];
+      } else if (car.busCooldown <= 0 && car.speed > 1.2 && edge._busStops){
+        const stops = edge._busStops;
+        let nearSt = null, nd2 = 7.2 * 7.2;
+        for (let si = 0; si < stops.length; si++){
+          const st = stops[si];
           if (st.cooldown > 0) continue;
-          const d = dist(car.x, car.z, st.x, st.z);
-          if (d < nd){ nd = d; near = st; }
+          const d2 = dist2(car.x, car.z, st.x, st.z);
+          if (d2 < nd2){ nd2 = d2; nearSt = st; }
         }
-        if (near){
+        if (nearSt){
           car.busHold = 1.5;
-          car.busStop = near;
-          near.arrival = 1.8;
-          near.cooldown = 16;
+          car.busStop = nearSt;
+          nearSt.arrival = 1.8;
+          nearSt.cooldown = 16;
         }
       }
     }
     // The raised track and expressway cross here as well. Only the street
     // lanes yield to pedestrians on the ground-level station crossing.
-    if(edge.roadId==='sail-loop'&&!G.inBuilding&&!G.floor&&!rat.deck&&!BAYRAIL.active()&&
-        Math.abs(player.x-TIDE_MARINA_FORM.streetX)<3.65&&Math.abs(player.z-604.75)<5.4&&
-        Math.abs(car.z-604.75)<5.8&&Math.abs(car.x-TIDE_MARINA_FORM.streetX)<25){
-      const tangent=polyAt(lane.pts,lane.cum,car.s).dx;
-      const distance=(TIDE_MARINA_FORM.streetX-car.x)*Math.sign(tangent)-4.28-.5*car.length3;
-      if(distance>=-.25)stopS=Math.min(stopS??Infinity,car.s+Math.max(0,distance));
+    if (near && edge.roadId === 'sail-loop' && !G.inBuilding && !G.floor && !rat.deck && !BAYRAIL.active() &&
+        Math.abs(player.x - TIDE_MARINA_FORM.streetX) < 3.65 && Math.abs(player.z - 604.75) < 5.4 &&
+        Math.abs(car.z - 604.75) < 5.8 && Math.abs(car.x - TIDE_MARINA_FORM.streetX) < 25){
+      const tangent = polyAt(lane.pts, lane.cum, car.s, _pB).dx;
+      const distance = (TIDE_MARINA_FORM.streetX - car.x) * Math.sign(tangent) - 4.28 - .5 * car.length3;
+      if (distance >= -.25) stopS = Math.min(stopS ?? Infinity, car.s + Math.max(0, distance));
     }
     if (stopS != null && car.s + car.speed * dt > stopS) target = 0;
     else if (stopS != null){
@@ -3607,102 +4263,257 @@ const CL3 = (function(){
       if (lim < target) target = lim;
     }
 
-    const accel = 5.6, brake = 13;
+    const accel = 5.8, brake = 13.5;
     if (car.speed < target) car.speed = Math.min(target, car.speed + accel * dt);
     else car.speed = Math.max(target, car.speed - brake * dt);
 
-    if(dt>0)car.speed=Math.min(car.speed,Math.max(0,gap-.178)/dt);
+    if (dt > 0) car.speed = Math.min(car.speed, Math.max(0, gap - .178) / dt);
     car.s += car.speed * dt;
     if (stopS != null && car.s > stopS){
       car.s = stopS;
       car.speed = 0;
     }
 
-    if (car.s >= lane.total - (car.next?.trim||0) - 0.02){
-      const n = car.next || chooseNextPoly(car);
-      car.next = null;
-      car.fromY = edgeY(edge);
-      car.toY = edgeY(n.edge);
-      makeConnectorPoly(car, n);
-      if (car.mode === 'turn') return;
+    const trim = car.next ? (car.next.trim || 0) : 0;
+    if (!junctionBlocked && car.s >= lane.total - trim - 0.02){
+      const n = car.next || chooseNextPoly(car, player);
+      if ((isJunction || n.turn === 'U') && !node.airportSignal && car._inNode !== node){
+        const inYaw = polyAt(lane.pts, lane.cum, lane.total - 0.02, _pB).yaw;
+        if ((isJunction && !signalGreenPoly(node, edge, dir)) || !canEnterNode(car, node, n, inYaw)){
+          car.next = n;
+          car.s = Math.min(car.s, lane.total - trim - 0.05);
+          car.speed = 0;
+          junctionBlocked = true;
+        } else {
+          claimNode(car, node, n.turn, inYaw);
+        }
+      }
+      if (!junctionBlocked){
+        car.next = null;
+        car.fromY = edgeY(edge);
+        car.toY = edgeY(n.edge);
+        makeConnectorPoly(car, n);
+        if (car.mode === 'turn'){
+          updateSteerAndRoll(car, prevYaw, dt, near);
+          return;
+        }
+      }
     }
 
-    const p = lanePos(car.edge, car.dir, car.s);
+    const p = lanePos(car.edge, car.dir, car.s, _pA);
     car.x = p.x;
     car.z = p.z;
     car.y = STREET_Y + (p.y != null ? p.y : edgeY(car.edge));
-    car.yaw = angleLerp(car.yaw, p.yaw, Math.min(1, dt * 14));
+    // 按前后轴中心差分求航向，在折线弯道上严格 C1 连续，消除过顶点抖动
+    let wantYaw = p.yaw;
+    if (near && lane.total > 2.4){
+      const half = Math.min(1.15, (car.length3 || 3.6) * 0.32);
+      const s0 = Math.max(0, car.s - half), s1 = Math.min(lane.total, car.s + half);
+      if (s1 - s0 > 0.4){
+        const p0 = lanePos(car.edge, car.dir, s0, _pB);
+        const p1 = lanePos(car.edge, car.dir, s1, _pC);
+        wantYaw = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+      }
+    }
+    car.yaw = angleLerp(car.yaw, wantYaw, Math.min(1, dt * (near ? 14 : 16)));
+    updateSteerAndRoll(car, prevYaw, dt, near);
   }
 
-  function stepHighwayCar(car, dt){
+  function stepHighwayCar(car, dt, near){
     const loop = car.loop;
     if (!loop) return;
+    const prevYaw = car.yaw;
     let target = car.cruise * (S.wf || 1);
     const s = car.s;
-    let stop=Infinity;
-    if(loop.airport){
-      if(loop.gates)for(const gate of loop.gates){
-        const rem=wrap(gate.s-s,loop.total);
-        if(rem<22)stop=Math.min(stop,airportStop(car,gate.node,gate.axis,rem,dt));
+    let stop = Infinity;
+    if (loop.airport){
+      if (loop.gates) for (const gate of loop.gates){
+        const rem = wrap(gate.s - s, loop.total);
+        if (rem < 24) stop = Math.min(stop, airportStop(car, gate.node, gate.axis, rem, dt));
       }
-      if(isFinite(stop))target=Math.min(target,Math.sqrt(7*stop),1.9*stop);
-      const ahead=wrap(loop.curbS-s,loop.total);
-      const near=Math.min(ahead,loop.total-ahead);
-      if(near<75)target=Math.min(target,4.8+Math.max(0,near-27)*.1);
-      if(near>46)car.curbPassed=false;
-      if(!car.curbPassed && ahead<20){
-        target=Math.min(target,Math.sqrt(5.2*ahead));
-        if(ahead<.35 || car.speed*dt>=ahead){
-          car.busHold=2.8+S.rng()*2.2;
-          car.curbPassed=true;
-          car.speed=0;
+      if (isFinite(stop)) target = Math.min(target, Math.sqrt(7.5 * stop), 1.9 * stop);
+      const ahead = wrap(loop.curbS - s, loop.total);
+      const nearCurb = Math.min(ahead, loop.total - ahead);
+      if (nearCurb < 80) target = Math.min(target, 5.2 + Math.max(0, nearCurb - 27) * .12);
+      if (nearCurb > 46) car.curbPassed = false;
+      if (!car.curbPassed && ahead < 22){
+        target = Math.min(target, Math.sqrt(5.4 * ahead));
+        if (ahead < .35 || car.speed * dt >= ahead){
+          car.busHold = 2.6 + S.rng() * 2.0;
+          car.curbPassed = true;
+          car.speed = 0;
         }
       }
-      if(car.busHold>0){
-        car.busHold=Math.max(0,car.busHold-dt);
-        target=0;
+      if (car.busHold > 0){
+        car.busHold = Math.max(0, car.busHold - dt);
+        target = 0;
       }
     }
-    if(loop.through){
-      const p=highwayAt(loop,s),q=highwayAt(loop,s+10);
-      const dot=p.dx*q.dx+p.dz*q.dz;
-      // 高速车巡航明显快于地面道路；只有急弯、坡脚和匝道才降速。
-      if(dot<.94)target=Math.min(target,dot<.75?13:19);
-      if(Math.min(p.y,q.y)<2.7)target=Math.min(target,7);
-    }else if ((s > loop.total - 12) || (s < 12)) target = Math.min(target, 8);
-    if (car.gap != null && car.gap < Math.max(18, car.speed * 1.1)){
-      target=Math.min(target,Math.max(0,(car.gap-2.6)*1.35));
+    if (loop.through){
+      const p = highwayAt(loop, s, _pA), q = highwayAt(loop, s + 14, _pB);
+      const dot = p.dx * q.dx + p.dz * q.dz;
+      // 高速车整体大幅提速，只在急弯或机场落地接驳段减速
+      if (dot < .92) target = Math.min(target, dot < .75 ? 19 : 29);
+      if (loop.airport && Math.min(p.y, q.y) < 2.7) target = Math.min(target, 11);
+    } else if ((s > loop.total - 12) || (s < 12)) target = Math.min(target, 12);
+    if (car.gap != null && car.gap < Math.max(24, car.speed * 0.95)){
+      target = Math.min(target, Math.max(0, (car.gap - 2.8) * 1.45));
     }
-    if (car.speed < target) car.speed = Math.min(target, car.speed + 7.2 * dt);
-    else car.speed = Math.max(target, car.speed - 11 * dt);
-    if(dt>0)car.speed=Math.min(car.speed,Math.max(0,car.gap-.32)/dt,stop/dt);
+    if (car.speed < target) car.speed = Math.min(target, car.speed + 11.5 * dt);
+    else car.speed = Math.max(target, car.speed - 17 * dt);
+    if (dt > 0) car.speed = Math.min(car.speed, Math.max(0, car.gap - .35) / dt, stop / dt);
     car.s = wrap(car.s + car.speed * dt, loop.total);
-    const p = highwayAt(loop, car.s);
+    const p = highwayAt(loop, car.s, _pA);
     car.x = p.x;
     car.z = p.z;
-    car.y = loop.through?p.y:loop.y;
+    car.y = loop.through ? p.y : loop.y;
     car.deckY = loop.through && p.y != null ? p.y : loop.y;
-    if(loop.through){
-      const next=loop.pts[(p.seg+1)%loop.n],cur=loop.pts[p.seg];
-      car.slope=Math.atan2((next.y||0)-(cur.y||0),Math.hypot(next.x-cur.x,next.z-cur.z));
+    let wantYaw = p.yaw;
+    if (loop.through){
+      const half = Math.min(1.4, (car.length3 || 4.2) * 0.34);
+      const p0 = highwayAt(loop, car.s - half, _pB);
+      const p1 = highwayAt(loop, car.s + half, _pC);
+      const hdx = p1.x - p0.x, hdz = p1.z - p0.z, hl = Math.hypot(hdx, hdz);
+      if (hl > 0.3){
+        wantYaw = Math.atan2(hdx, hdz);
+        const wantSlope = Math.atan2((p1.y || 0) - (p0.y || 0), hl);
+        car.slope = lerp(car.slope || 0, wantSlope, Math.min(1, dt * 12));
+      }
     }
-    car.yaw = angleLerp(car.yaw, p.yaw, Math.min(1, dt * 8));
+    car.yaw = angleLerp(car.yaw, wantYaw, Math.min(1, dt * 14));
+    updateSteerAndRoll(car, prevYaw, dt, near);
+  }
+
+  // 呼叫救护车：延迟从视野外道路出车，沿正常路网驶来（不原地刷新，同样走普通车流打滑与碰撞逻辑）。
+  function callAmbulance(tx, tz, victim){
+    if (!S || !S.net || !S.net.edges || !S.net.edges.length) return false;
+    const now = typeof G !== 'undefined' ? (G.t || 0) : 0;
+    const calls = S.ambCalls || (S.ambCalls = []);
+    if (calls.some(c => !c.spawned && dist(c.tx, c.tz, tx, tz) < 18)) return false;
+    if (S.cars.some(c => c.active && c.ambJob && c.ambJob.state !== 'crashed' && dist(c.ambJob.tx, c.ambJob.tz, tx, tz) < 18)) return false;
+    calls.push({ tx, tz, victim: victim || null, spawnAt: now + 2.8, spawned: false });
+    return true;
+  }
+  function spawnDispatchedAmbulance(job, player){
+    if (!S || !S.net || !S.net.edges || !S.net.edges.length) return false;
+    let slot = null;
+    for (let i = 0; i < STREET_CARS && i < S.cars.length; i++){
+      if (!S.cars[i].active){ slot = S.cars[i]; break; }
+    }
+    if (!slot){
+      // 车位满时回收一辆最远且在视野外的普通轿车，绝不在镜头内替换
+      let bestD2 = -1;
+      const px = player ? player.x : job.tx, pz = player ? player.z : job.tz;
+      for (let i = 0; i < STREET_CARS && i < S.cars.length; i++){
+        const c = S.cars[i];
+        if (!c.active || c.effect || c.ambJob || c.type === 'ambulance') continue;
+        const d2 = dist2(c.x, c.z, px, pz);
+        if (d2 > 55 * 55 && d2 > bestD2 && (!S.viewValid || !inView(c.x, c.z, 4, (c.y || 0) + 1.3))){
+          bestD2 = d2; slot = c;
+        }
+      }
+      if (slot){ releaseNode(slot); slot.active = false; slot.effect = null; }
+    }
+    if (!slot) return false;
+    let best = null, bestScore = -1e9;
+    const edges = S.net.edges;
+    const tryRange = (minD, maxD, checkView) => {
+      for (let i = 0; i < edges.length; i++){
+        const e = edges[i];
+        if (e._blocked || laneClearance(e) < 1.55) continue;
+        const dMid = dist(e.midX, e.midZ, job.tx, job.tz);
+        if (dMid < minD - 14 || dMid > maxD + 14) continue;
+        for (const dir of [1, -1]){
+          const lane = laneOf(e, dir);
+          if (lane.total < 6.5) continue;
+          const startNode = dir > 0 ? e.a : e.b, endNode = dir > 0 ? e.b : e.a;
+          const m0 = (startNode.clearR || 3.05) + 2.0, m1 = (endNode.clearR || 3.05) + 2.4;
+          if (lane.total - m0 - m1 < 1.0) continue;
+          const s = m0 + (lane.total - m0 - m1) * 0.5;
+          const p = polyAt(lane.pts, lane.cum, s, _pA);
+          const d = dist(p.x, p.z, job.tx, job.tz);
+          if (d < minD || d > maxD) continue;
+          const py = (p.y != null ? p.y : edgeY(e)) + 1.3;
+          if (checkView && S.viewValid && inView(p.x, p.z, 4, py)) continue;
+          if (!polySpawnClear(e, dir, s, slot)) continue;
+          const align = (p.dx * (job.tx - p.x) + p.dz * (job.tz - p.z)) / (d || 1);
+          const sc = align * 45 - Math.abs(d - 42) * 0.75;
+          if (sc > bestScore){
+            bestScore = sc;
+            best = { e, dir, s, p: { x: p.x, y: p.y, z: p.z, yaw: p.yaw, dx: p.dx, dz: p.dz } };
+          }
+        }
+      }
+    };
+    tryRange(26, 85, true);
+    if (!best) tryRange(22, 110, false);
+    if (!best) return false;
+    placeStreetCar(slot, best.e, best.dir, best.s, best.p, null);
+    slot.type = 'ambulance';
+    slot.colorHex = 0xf6f8fa;
+    if (!slot.color) slot.color = new THREE.Color(0xf6f8fa); else slot.color.setHex(0xf6f8fa);
+    sizeTraffic(slot, best.e, 1.0);
+    slot.cruise *= 1.24;
+    slot.speed = Math.max(slot.speed, slot.cruise * 0.8);
+    slot.grace = 0.25;
+    slot.ambJob = { tx: job.tx, tz: job.tz, victim: job.victim, state: 'enroute', stopT: 0, born: typeof G !== 'undefined' ? (G.t || 0) : 0, minD: Infinity };
+    if (typeof addText === 'function') addText(job.tx * 40, job.tz * 40 - 66, '救护车已出车，正从远处赶来！', '#9fd8ff', 15);
+    return true;
+  }
+  function stepAmbulanceCalls(player){
+    const calls = S.ambCalls;
+    if (!calls || !calls.length) return;
+    const now = typeof G !== 'undefined' ? (G.t || 0) : 0;
+    for (let i = calls.length - 1; i >= 0; i--){
+      const job = calls[i];
+      if (now < job.spawnAt) continue;
+      if (spawnDispatchedAmbulance(job, player) || now > job.spawnAt + 8){
+        calls.splice(i, 1);
+      }
+    }
   }
 
   const _gapGrid = new Map(), _gapUsed = [];
+  const _userGrid = new Map(), _userUsed = [];
   function updateCars(dt, player, camera, warm){
     const cars = S.cars;
-    /* 前车间距（用上一帧位置）。复用整数键空间桶，彻底消除每帧上万次字符串拼接与数组 GC。 */
+    if (!warm && !S.seeding) stepAmbulanceCalls(player);
+    const px = player ? player.x : 49, pz = player ? player.z : 47;
+    const tick = (S._carTick = ((S._carTick || 0) + 1));
+    const bucket = tick % FAR_BUCKETS;
+    const fullStep = !!(warm || S.seeding);
+
+    /* 前车间距（用上一帧位置）：复用整数键空间桶，远景及视野外车分桶降频节省大量 CPU */
     const GAP_CELL = 20;
     for (let i = 0; i < _gapUsed.length; i++) _gapUsed[i].length = 0;
     _gapUsed.length = 0;
     for (let i = 0; i < cars.length; i++){
       const car = cars[i];
       if (!car.active) continue;
-      car._fx = Math.sin(car.yaw);
-      car._fz = Math.cos(car.yaw);
+      const dx = car.x - px, dz = car.z - pz;
+      const d2 = dx * dx + dz * dz;
+      const visCar = !S.viewValid || inView(car.x, car.z, car.highway ? 10 : 6, (car.y || 0) + 1.5);
+      const isNear = d2 <= 65 * 65 || (visCar && (d2 <= NEAR_SIM_R2 || (car.highway && d2 <= 290 * 290)));
+      car._near = isNear;
+      car._d2 = d2;
+      if (fullStep || isNear || car.effect || car.drop || car.ambJob){
+        car._stepNow = true;
+        car._stepDt = dt + (car._farDt || 0);
+        car._farDt = 0;
+      } else {
+        car._farDt = (car._farDt || 0) + dt;
+        if ((i & (FAR_BUCKETS - 1)) === bucket){
+          car._stepNow = true;
+          car._stepDt = Math.min(0.16, car._farDt);
+          car._farDt = 0;
+        } else {
+          car._stepNow = false;
+        }
+      }
       const cx = Math.floor(car.x / GAP_CELL), cz = Math.floor(car.z / GAP_CELL);
       car._gcx = cx; car._gcz = cz;
+      car._fx = Math.sin(car.yaw);
+      car._fz = Math.cos(car.yaw);
       const k = ((cx + 2048) * 4096) + (cz + 2048);
       let a = _gapGrid.get(k);
       if (!a){ a = []; _gapGrid.set(k, a); }
@@ -3711,7 +4522,7 @@ const CL3 = (function(){
     }
     for (let i = 0; i < cars.length; i++){
       const car = cars[i];
-      if (!car.active) continue;
+      if (!car.active || !car._stepNow) continue;
       let best = 999;
       const cx = car._gcx, cz = car._gcz;
       for (let ix = cx - 1; ix <= cx + 1; ix++){
@@ -3726,121 +4537,158 @@ const CL3 = (function(){
       car.gap = best;
     }
 
-    /* 高架前车间距（沿闭环顺序） */
+    /* 高架前车间距（沿闭环顺序，复用排序数组零 GC） */
     for (let i = 0; i < S.highways.length; i++){
       const loop = S.highways[i];
-      // 空路口也要释放。否则同一辆接送车回程再次经过时会沿用去程的通行权。
-      if(loop.gates)for(const {node} of loop.gates){
-        const c=node.clearing;
-        if(c && (!c.active || Math.abs(c.y)>1.9 ||
-            dist2(c.x,c.z,node.x,node.z)>(7.8+c.length3*.5)**2))node.clearing=null;
+      if (loop.gates) for (const {node} of loop.gates){
+        const c = node.clearing;
+        if (c && (!c.active || Math.abs(c.y) > 1.9 ||
+            dist2(c.x, c.z, node.x, node.z) > (7.8 + c.length3 * .5) ** 2)) node.clearing = null;
       }
-      const list = [];
-      for (let k = 0; k < cars.length; k++){
+      const list = loop._cars || (loop._cars = []);
+      list.length = 0;
+      for (let k = STREET_CARS; k < cars.length; k++){
         const c = cars[k];
         if (c.active && c.highway && c.loop === loop) list.push(c);
       }
-      list.sort(function(a, b){ return a.s - b.s; });
-      for (let k = 0; k < list.length; k++){
-        const a = list[k], b = list[(k + 1) % list.length];
-        let gap = b.s - a.s;
-        if (k === list.length - 1) gap += loop.total;
-        a.gap=Math.min(a.gap,gap-.5*(a.length3+b.length3));
+      if (list.length > 1){
+        list.sort(function(a, b){ return a.s - b.s; });
+        for (let k = 0; k < list.length; k++){
+          const a = list[k], b = list[(k + 1) % list.length];
+          let gap = b.s - a.s;
+          if (k === list.length - 1) gap += loop.total;
+          a.gap = Math.min(a.gap, gap - .5 * (a.length3 + b.length3));
+        }
       }
     }
 
     // 近景行人和远景人群都能让司机停车。已切换为 NPC 的人只算一次。
-    const users=!warm && !S.seeding && typeof roadUsers==='function'?roadUsers():[];
-    if(!warm && !S.seeding && typeof trafficGap==='function'){
-      for(const p of S.peds){
-        if(!p.active || p.actor || p.crossEnd==null && groundCharAt(p.x,p.z)!=='=')continue;
-        const v=p.moving?(p.pace || p.speed)*40:0;
-        users.push({x:p.x*40,y:p.z*40,height:p.y,radius:12,vx:Math.sin(p.yaw)*v,vy:Math.cos(p.yaw)*v});
+    const users = !warm && !S.seeding && typeof roadUsers === 'function' ? roadUsers() : [];
+    if (!warm && !S.seeding && typeof trafficGap === 'function'){
+      for (const p of S.peds){
+        if (!p.active || p.actor || p.crossEnd == null && groundCharAt(p.x, p.z) !== '=') continue;
+        const v = p.moving ? (p.pace || p.speed) * 40 : 0;
+        users.push({ x: p.x * 40, y: p.z * 40, height: p.y, radius: 12, vx: Math.sin(p.yaw) * v, vy: Math.cos(p.yaw) * v });
       }
     }
+    const hasUsers = users.length > 0;
+    const USER_CELL = 24;
+    if (hasUsers){
+      for (let i = 0; i < _userUsed.length; i++) _userUsed[i].length = 0;
+      _userUsed.length = 0;
+      for (let i = 0; i < users.length; i++){
+        const u = users[i];
+        const ux = Math.floor(u.x / (USER_CELL * 40)), uz = Math.floor(u.y / (USER_CELL * 40));
+        const k = ((ux + 2048) * 4096) + (uz + 2048);
+        let a = _userGrid.get(k);
+        if (!a){ a = []; _userGrid.set(k, a); }
+        if (a.length === 0) _userUsed.push(a);
+        a.push(u);
+      }
+    }
+    const hasDamage = RoadDamage.count > 0;
     for (let i = 0; i < cars.length; i++){
       const car = cars[i];
-      if (!car.active) continue;
-      if(car.effect?.crashed && (G.inBuilding || BAYRAIL.active() || G.inPipe))continue;
-      if(RoadDamage.count){
-        const hole=RoadDamage.gap(car.x,car.z,car.y);
-        if(hole){
-          const mesh=S.meshes?.carGeo&&(S.meshes.carGeo[car.type]||S.meshes.carGeo.sedan);
-          if(!warm&&!S.seeding&&car.y>1.8&&mesh&&typeof CITYIMPACT!=='undefined'&&CITYIMPACT.dropCar(car,mesh,hole))continue;
-          car.drop=(car.drop||0)+dt;
-          if(car.drop>1.65){if(car.effect)car.effect.lost=true;car.active=false;car.drop=0;car.effect=null;}
+      if (!car.active || !car._stepNow) continue;
+      const stepDt = car._stepDt;
+      if (car.effect?.crashed && (G.inBuilding || BAYRAIL.active() || G.inPipe)) continue;
+      if (hasDamage){
+        const hole = RoadDamage.gap(car.x, car.z, car.y);
+        if (hole){
+          const mesh = S.meshes?.carGeo && (S.meshes.carGeo[car.type] || S.meshes.carGeo.sedan);
+          if (!warm && !S.seeding && car.y > 1.8 && mesh && typeof CITYIMPACT !== 'undefined' && CITYIMPACT.dropCar(car, mesh, hole)) continue;
+          car.drop = (car.drop || 0) + stepDt;
+          if (car.drop > 1.65){ releaseNode(car); if (car.effect) car.effect.lost = true; car.active = false; car.drop = 0; car.effect = null; }
           continue;
         }
-        car.drop=0;
-        const reach=car.length3*.5+.65;
-        const aheadHole=!car.effect?.crashed&&RoadDamage.gap(car.x+Math.sin(car.yaw)*reach,car.z+Math.cos(car.yaw)*reach,car.y);
-        if(aheadHole){
-          // 刚在车头眼前炸塌且高速来不及刹停的车辆直接冲进断口坠落；后方来车紧急刹停。
-          const fresh=typeof G!=='undefined'&&aheadHole.born!=null&&G.t-aheadHole.born<1.05&&car.speed>9.5;
-          if(!fresh){car.speed=0;continue;}
+        car.drop = 0;
+        const reach = car.length3 * .5 + .65;
+        const aheadHole = !car.effect?.crashed && RoadDamage.gap(car.x + car._fx * reach, car.z + car._fz * reach, car.y);
+        if (aheadHole){
+          const fresh = typeof G !== 'undefined' && aheadHole.born != null && G.t - aheadHole.born < 1.05 && car.speed > 9.5;
+          if (!fresh){ car.speed = 0; continue; }
         }
       }
-      if(users.length && !car.effect?.slipT){
-        const gap=trafficGap(users,car.x*40,car.z*40,car.y,Math.sin(car.yaw),Math.cos(car.yaw),
-          car.length3*40,car.width3*40,car.speed*40)/40;
-        car.gap=Math.min(car.gap,gap);
+      if (hasUsers && car._d2 < 140 * 140 && !car.effect?.slipT){
+        const ux = Math.floor(car.x / USER_CELL), uz = Math.floor(car.z / USER_CELL);
+        const cx40 = car.x * 40, cz40 = car.z * 40, cl40 = car.length3 * 40, cw40 = car.width3 * 40, cs40 = car.speed * 40;
+        for (let ix = ux - 1; ix <= ux + 1; ix++){
+          const row = (ix + 2048) * 4096;
+          for (let iz = uz - 1; iz <= uz + 1; iz++){
+            const ulist = _userGrid.get(row + (iz + 2048));
+            if (!ulist || !ulist.length) continue;
+            const gap = trafficGap(ulist, cx40, cz40, car.y, car._fx, car._fz, cl40, cw40, cs40) / 40;
+            if (gap < car.gap) car.gap = gap;
+          }
+        }
       }
-      if (!warm && !S.seeding && typeof CITYPLAY!=='undefined' && S.meshes && S.meshes.carGeo &&
-          CITYPLAY.traffic(car,S.meshes.carGeo[car.type] || S.meshes.carGeo.sedan,dt)) continue;
-      if(!warm && !S.seeding && Math.abs(car.x - player.x) < 30 && Math.abs(car.z - player.z) < 30)
-        window.CONTACT3?.remember(car,car.x*40,car.z*40,car.yaw+(car.effect?.skid||0));
+      if (!warm && !S.seeding && (car._d2 < 24 * 24 || car.effect) && typeof CITYPLAY !== 'undefined' && S.meshes && S.meshes.carGeo &&
+          CITYPLAY.traffic(car, S.meshes.carGeo[car.type] || S.meshes.carGeo.sedan, stepDt)) continue;
+      if (!warm && !S.seeding && car._d2 < 32 * 32)
+        window.CONTACT3?.remember(car, car.x * 40, car.z * 40, car.yaw + (car.effect?.skid || 0));
       if (car.highway){
-        stepHighwayCar(car, dt);
-        car.grace = Math.max(0, (car.grace || 0) - dt);
+        stepHighwayCar(car, stepDt, car._near);
+        car.grace = Math.max(0, (car.grace || 0) - stepDt);
         continue;
       }
-      if (S.net.mode === 'poly') stepPolyCar(car, dt, player);
-      else stepStreetCar(car, dt, player);
-      car.grace = Math.max(0, (car.grace || 0) - dt);
+      if (S.net.mode === 'poly') stepPolyCar(car, stepDt, player, car._near);
+      else stepStreetCar(car, stepDt, player);
+      car.grace = Math.max(0, (car.grace || 0) - stepDt);
+    }
+    // 红绿灯失灵路口：检测交叉抢行车辆并触发连环碰撞
+    if (!warm && !S.seeding && S.brokenSignalNodes && S.brokenSignalNodes.length &&
+        typeof CITYPLAY !== 'undefined' && S.meshes && S.meshes.carGeo &&
+        !(typeof G !== 'undefined' && (G.over || G.inBuilding || G.floor || G.inPipe))){
+      for (let bi = 0; bi < S.brokenSignalNodes.length; bi++){
+        const bn = S.brokenSignalNodes[bi];
+        if (!bn.signalBroken) continue;
+        const zoneR = (bn.clearR || 3.4) + 2.2;
+        const zoneR2 = zoneR * zoneR;
+        const near = [];
+        const gcx = Math.floor(bn.x / GAP_CELL), gcz = Math.floor(bn.z / GAP_CELL);
+        for (let ix = gcx - 1; ix <= gcx + 1; ix++){
+          const row = (ix + 2048) * 4096;
+          for (let iz = gcz - 1; iz <= gcz + 1; iz++){
+            const list = _gapGrid.get(row + (iz + 2048));
+            if (!list) continue;
+            for (let k = 0; k < list.length; k++){
+              const c = list[k];
+              if (!c.active || c.highway || c.effect?.crashed || (c.speed || 0) < 1.1) continue;
+              if (dist2(c.x, c.z, bn.x, bn.z) <= zoneR2) near.push(c);
+            }
+          }
+        }
+        for (let a = 0; a < near.length; a++){
+          const c1 = near[a];
+          if (c1.effect?.crashed) continue;
+          for (let b = a + 1; b < near.length; b++){
+            const c2 = near[b];
+            if (c2.effect?.crashed) continue;
+            if (Math.abs((c1.y || 0) - (c2.y || 0)) > 1.2) continue;
+            if (Math.abs(Math.cos(c1.yaw - c2.yaw)) > 0.72) continue;
+            const hitR = ((c1.length3 || 3.8) + (c2.length3 || 3.8)) * 0.36;
+            if (dist2(c1.x, c1.z, c2.x, c2.z) > hitR * hitR) continue;
+            const m1 = S.meshes.carGeo[c1.type] || S.meshes.carGeo.sedan;
+            const m2 = S.meshes.carGeo[c2.type] || S.meshes.carGeo.sedan;
+            const runCrash = () => {
+              CITYPLAY.crashTraffic(c1, m1, !!bn.signalFromRat, 'car');
+              CITYPLAY.crashTraffic(c2, m2, !!bn.signalFromRat, 'car');
+            };
+            if (typeof Evidence !== 'undefined') Evidence.within(bn.signalCause || (bn.signalFromRat && typeof rat !== 'undefined' ? rat : null), runCrash);
+            else runCrash();
+            if (typeof addText === 'function' && typeof rat !== 'undefined' && dist2(bn.x, bn.z, rat.x / 40, rat.y / 40) < 35 * 35){
+              addText(bn.x * 40, bn.z * 40 - 44, '信号失灵连环撞车！', '#ff9b52', 17);
+            }
+            break;
+          }
+        }
+      }
     }
   }
 
-  // 分桶缓存主线和匝道的候选点。多条机场线路共享数公里的主线，
-  // 补一辆车时只需查看玩家附近几个街区。
-  function highwaySpawnGrid(loops){
-    const grid=new Map();
-    for(const loop of loops){
-      const count=Math.max(56,Math.ceil(loop.total/9));
-      for(let k=0;k<count;k++){
-        const s=loop.total*(k+.5)/count,p=highwayAt(loop,s);
-        const key=Math.floor(p.x/80)+','+Math.floor(p.z/80);
-        if(!grid.has(key))grid.set(key,[]);
-        grid.get(key).push({loop,s,p});
-      }
-    }
-    return grid;
-  }
   function highwaySpace(car,p,y){
     return !S.cars.some(c=>c!==car && c.active && Math.abs(c.y-y)<1.9 &&
       dist2(c.x,c.z,p.x,p.z)<90 && Math.abs((c.x-p.x)*p.dz-(c.z-p.z)*p.dx)<2.05);
-  }
-  function spawnHighwayCarAt(car, player, camera){
-    let best = null;
-    const cx=Math.floor(player.x/80),cz=Math.floor(player.z/80);
-    for(let x=cx-2;x<=cx+2;x++)for(let z=cz-2;z<=cz+2;z++){
-      const samples=S.highwayGrid.get(x+','+z);
-      if(!samples)continue;
-      for(const {loop,s,p} of samples){
-        if((loop.airport || car.airportService) && loop!==car.airportService)continue;
-        if(loop.gates?.some(g=>Math.abs(g.s-s)<10))continue;
-        const d = dist(p.x, p.z, player.x, player.z);
-        if (d < CAR_MIN_SPAWN || d > 150) continue;
-        if (S.viewValid && inView(p.x, p.z, 5.0, (loop.through?p.y:loop.y) + 1.2)) continue;
-        if (!highwaySpace(car,p,loop.through?p.y:loop.y))continue;
-        const toward=(player.x-p.x)*p.dx+(player.z-p.z)*p.dz;
-        const approach=loop.airport?wrap(loop.curbS-s,loop.total):Infinity;
-        if(car.airportService && (approach>405||approach<25))continue;
-        const score=d-.53*toward+(approach<235?-18:0)+S.rng()*5;
-        if (!best || score < best.score) best = {loop,s,score};
-      }
-    }
-    if (!best) return false;
-    return placeHighwayCar(car, best.loop, best.s);
   }
 
   /* =========================================================
@@ -4122,16 +4970,23 @@ const CL3 = (function(){
 
     for (let i = 0; i < S.highways.length; i++) S.highways[i]._n = 0;
 
+    const px = S.playerRef ? S.playerRef.x : null, pz = S.playerRef ? S.playerRef.z : null;
+    const paveReady = !!(window.CR3 && CR3.pavingReady && CR3.pavingReady());
+    const hasBridge = !paveReady && !!S.city.bridgeAt;
+    const hasContact = !!window.CONTACT3;
+    const STREET_MAX_D2 = 195 * 195, HIGH_MAX_D2 = 278 * 278, SLOPE_D2 = 72 * 72, STEER_D2 = 82 * 82;
+    const carFrame = (S._carFrame = ((S._carFrame || 0) + 1) & 1023);
+
     for (let i = 0; i < cars.length; i++){
       const car = cars[i];
       if (!car.active) continue;
       const type = m.carGeo[car.type] ? car.type : 'sedan';
-      if(counts[type]>=MAX_CARS)continue;
+      if (counts[type] >= MAX_CARS) continue;
       const set = m.carGeo[type];
       if (!set) continue;
-      const px = S.playerRef ? S.playerRef.x : null, pz = S.playerRef ? S.playerRef.z : null;
-      const maxCarD = (car.highway || (car.y || 0) > 1.6) ? 278 : 195;
-      const inRange = px == null || ((car.x - px) * (car.x - px) + (car.z - pz) * (car.z - pz)) <= maxCarD * maxCarD;
+      const d2 = px == null ? 0 : ((car.x - px) * (car.x - px) + (car.z - pz) * (car.z - pz));
+      const maxD2 = (car.highway || (car.y || 0) > 1.6) ? HIGH_MAX_D2 : STREET_MAX_D2;
+      const inRange = px == null || d2 <= maxD2;
       const vis = inRange && (!S.viewValid || inView(car.x, car.z, 3.8 + set.len * car.scale * .55, car.y + .75));
       const nearP = px != null && Math.abs(car.x - px) < 14 && Math.abs(car.z - pz) < 14;
       // 全球车流里大部分车不在镜头中；远处的车只计数，不做贴地采样和实例矩阵写入。
@@ -4140,69 +4995,101 @@ const CL3 = (function(){
         continue;
       }
 
-      if(car.drop){car.slope=-car.drop*.86;}else if(!car.highway && window.CR3?.pavingReady?.()){
-        // 轮心以轮胎半径为基准。前后轴取同一层道路，不靠格心把汽车悬在桥边。
-        const axles=set.wheel.axles,back=axles[0]*car.scale,front=axles[axles.length-1]*car.scale;
-        const dx=Math.sin(car.yaw),dz=Math.cos(car.yaw);
-        const mid=CR3.pavingYAt(car.x,car.z)??(car.x>=0&&car.z>=0&&car.x<99&&car.z<94?0:.013);
-        const a=CR3.pavingYAt(car.x+dx*back,car.z+dz*back)??mid;
-        const b=CR3.pavingYAt(car.x+dx*front,car.z+dz*front)??mid;
-        const grade=Math.abs(b-a)<(front-back)*.22?(b-a)/(front-back):0;
-        car.slope=Math.atan(grade);
-        car.y=(grade?a-grade*back:mid)+.0015;
-      }else if(!car.highway && S.city.bridgeAt){
-        const b=S.city.bridgeAt(car.x,car.z);
-        car.slope=0;
-        if(b){
-          const t=b.along(car.x,car.z);
-          car.y=b.height(t)+.018;
-          const sign=Math.sin(car.yaw)*b.dx+Math.cos(car.yaw)*b.dz;
-          car.slope=Math.atan((b.height(t+.5)-b.height(t-.5))*sign);
+      if (car.drop){
+        car.slope = -car.drop * .86;
+      } else if (!car.highway && paveReady){
+        // 仅完全静止或微移车辆复用贴地缓存；中远距离车辆（>26m）隔帧采样双轴坡度并用 lerp 平滑过渡
+        const moved2 = isFinite(car._paveX) ? ((car.x - car._paveX) ** 2 + (car.z - car._paveZ) ** 2) : 99;
+        const needSlope = !isFinite(car._paveY) || moved2 > (d2 > 676 ? 0.04 : 0.0025);
+        if (needSlope && (d2 <= 676 || !isFinite(car._paveY) || ((i + carFrame) & 1) === 0)){
+          car._paveX = car.x; car._paveZ = car.z;
+          const mid = CR3.pavingYAt(car.x, car.z) ?? (car.x >= 0 && car.z >= 0 && car.x < 99 && car.z < 94 ? 0 : .013);
+          if (px != null && d2 > SLOPE_D2){
+            car._paveSlope = 0;
+            car._paveY = mid + .0015;
+          } else {
+            const axles = set.wheel.axles, back = axles[0] * car.scale, front = axles[axles.length - 1] * car.scale;
+            const dx = Math.sin(car.yaw), dz = Math.cos(car.yaw);
+            const a = CR3.pavingYAt(car.x + dx * back, car.z + dz * back) ?? mid;
+            const b = CR3.pavingYAt(car.x + dx * front, car.z + dz * front) ?? mid;
+            const grade = Math.abs(b - a) < (front - back) * .22 ? (b - a) / (front - back) : 0;
+            const targetSlope = Math.atan(grade);
+            car._paveSlope = isFinite(car._paveSlope) && dt > 0 ? lerp(car._paveSlope, targetSlope, Math.min(1, dt * 14)) : targetSlope;
+            car._paveY = (grade ? a - grade * back : mid) + .0015;
+          }
+        }
+        car.y = car._paveY;
+        car.slope = car._paveSlope || 0;
+      } else if (!car.highway && hasBridge){
+        const b = S.city.bridgeAt(car.x, car.z);
+        car.slope = 0;
+        if (b){
+          const t = b.along(car.x, car.z);
+          car.y = b.height(t) + .018;
+          const sign = Math.sin(car.yaw) * b.dx + Math.cos(car.yaw) * b.dz;
+          car.slope = Math.atan((b.height(t + .5) - b.height(t - .5)) * sign);
         }
       }
-      const heading=car.yaw+(car.effect && car.effect.skid || 0);
-      window.CONTACT3?.car(car,set,heading);
-      if (car.highway && car.loop) car.loop._n++;
-      if(!vis) continue;
-      const idx=counts[type]++;
-      _qYaw.setFromAxisAngle(Y_AXIS, heading);
-      if(car.slope)_qYaw.multiply(_qTmp.setFromAxisAngle(X_AXIS,-car.slope));
-      _v.set(car.x, car.y-4.9*(car.drop||0)**2, car.z);
-      const tow=car.effect?.tow;
-      if(tow){_v.x+=tow.x;_v.z+=tow.z;_v.y+=tow.lift;}
-      _sv.set(car.scale, car.scale, car.scale);
-      if(car.effect?.exploded){
-        const t=car.effect.crashT-car.effect.blastTime;
-        const rise=Math.max(0,t*(5.7-8.6*t)),roll=.17+.31*Math.exp(-3*t)*Math.sin(10*t);
-        _qYaw.multiply(_qTmp.setFromAxisAngle(Z_AXIS,roll));
-        _v.y+=rise+.07*set.wid*car.scale;
-        _sv.y*=.63;_sv.z*=.91;
+      const tow = car.effect?.tow;
+      let heading = car.yaw + (car.effect && car.effect.skid || 0);
+      if (tow && tow.align > 0 && tow.yaw != null){
+        // 装上平板拖车时按最短转角将偏斜车身平滑摆正，与板车同向。
+        const delta = Math.atan2(Math.sin(tow.yaw - heading), Math.cos(tow.yaw - heading));
+        heading += delta * tow.align;
       }
+      if (hasContact) CONTACT3.car(car, set, heading);
+      if (car.highway && car.loop) car.loop._n++;
+      if (!vis) continue;
+      const idx = counts[type]++;
+      _qYaw.setFromAxisAngle(Y_AXIS, heading);
+      const slopeScale = tow ? (1 - (tow.align || 0)) : 1;
+      if (car.slope && slopeScale > 0.001) _qYaw.multiply(_qTmp.setFromAxisAngle(X_AXIS, -car.slope * slopeScale));
+      _v.set(car.x, car.y - 4.9 * (car.drop || 0) ** 2, car.z);
+      if (tow){ _v.x += tow.x; _v.z += tow.z; _v.y += tow.lift; }
+      _sv.set(car.scale, car.scale, car.scale);
+      // 车轮与阴影保持贴地矩阵，车身叠加柔和的过弯悬架侧倾
       _m.compose(_v, _qYaw, _sv);
+      if (!car.effect?.crashed) car.wheelRoll = ((car.wheelRoll || 0) + car.speed * dt / (set.wheel.R * car.scale)) % TAU;
+      if (!car.effect?.exploded){
+        const steer = d2 < STEER_D2 ? (car.steer || 0) : 0;
+        wheelCount = A3.writeWheels(m.roadWheels, set.wheel, wheelCount, car.wheelRoll || 0, _m, steer);
+      }
+
+      if (car.effect?.exploded){
+        const t = car.effect.crashT - car.effect.blastTime;
+        const rise = Math.max(0, t * (5.7 - 8.6 * t)), roll = (.17 + .31 * Math.exp(-3 * t) * Math.sin(10 * t)) * slopeScale;
+        _qSwing.copy(_qYaw).multiply(_qTmp.setFromAxisAngle(Z_AXIS, roll));
+        _v.y += rise + .07 * set.wid * car.scale * slopeScale;
+        _sv.y *= .63; _sv.z *= .91;
+        _m.compose(_v, _qSwing, _sv);
+      } else if (car.roll && Math.abs(car.roll) > 0.002 && d2 < STEER_D2 && slopeScale > 0.001){
+        _qSwing.copy(_qYaw).multiply(_qTmp.setFromAxisAngle(Z_AXIS, car.roll * slopeScale));
+        _m.compose(_v, _qSwing, _sv);
+      }
       set.paintMesh.setMatrixAt(idx, _m);
       set.trimMesh.setMatrixAt(idx, _m);
-      if(!car.effect?.exploded)set.lightMesh.setMatrixAt(lit[type]++, _m);
+      if (!car.effect?.exploded) set.lightMesh.setMatrixAt(lit[type]++, _m);
       set.paintMesh.setColorAt(idx, car.color);
-      if(!car.effect?.crashed)car.wheelRoll=((car.wheelRoll||0)+car.speed*dt/(set.wheel.R*car.scale))%TAU;
-      if(!car.effect?.exploded)wheelCount=A3.writeWheels(m.roadWheels,set.wheel,wheelCount,car.wheelRoll||0,_m);
 
       /* 影子 */
-      _v.set(car.x, car.y + .0018, car.z);
-      _sv.set(set.wid * car.scale * 1.32, 1, set.len * car.scale * 1.02);
-      _m.compose(_v, _qYaw, _sv);
-      m.carShadow.setMatrixAt(shadowCount++, _m);
+      if (!tow){
+        _v.set(car.x, car.y + .0018, car.z);
+        _sv.set(set.wid * car.scale * 1.32, 1, set.len * car.scale * 1.02);
+        _m.compose(_v, _qYaw, _sv);
+        m.carShadow.setMatrixAt(shadowCount++, _m);
+      }
 
-      if (car.effect?.exploded) continue;
+      if (car.effect?.exploded || tow) continue;
       /* 车头 / 车尾地面光池 */
       const fx = Math.sin(heading), fz = Math.cos(heading);
-      const front=car.length3*.5+1.16,rear=car.length3*.5+.214;
-      _v.set(car.x+fx*front,car.y+.008,car.z+fz*front);
-      _sv.set(car.width3*1.22,1,2.85);
+      const front = car.length3 * .5 + 1.16, rear = car.length3 * .5 + .214;
+      _v.set(car.x + fx * front, car.y + .008, car.z + fz * front);
+      _sv.set(car.width3 * 1.22, 1, 2.85);
       _m.compose(_v, _qYaw, _sv);
       m.headPool.setMatrixAt(headCount++, _m);
 
-      _v.set(car.x-fx*rear,car.y+.007,car.z-fz*rear);
-      _sv.set(car.width3*1.12,1,1.45);
+      _v.set(car.x - fx * rear, car.y + .007, car.z - fz * rear);
+      _sv.set(car.width3 * 1.12, 1, 1.45);
       _m.compose(_v, _qYaw, _sv);
       m.tailPool.setMatrixAt(tailCount++, _m);
     }
@@ -4249,30 +5136,41 @@ const CL3 = (function(){
 
   function peopleToDraw(){
     const list=S.drawList;
-    list.length=MAX_PEDS;
+    list.length=0;
     if(!S.models || typeof CITYPLAY==='undefined')return list;
     const actors=CITYPLAY.streetActors();
     for(const kind of ['npcs','owners'])for(const n of actors[kind]){
-      if(n.fromCrowd || n.floor===1 || n.state==='sleep' || S.models[kind].get(n)?.group.visible)continue;
+      if(n.floor===1 || n.state==='sleep' || S.models[kind].get(n)?.group.visible)continue;
       const x=n.x/40,z=n.y/40;
       if(dist2(x,z,S.playerRef.x,S.playerRef.z)>160*160)continue;
-      const y=S.city.walkHeightAt?.(x,z)||0;
+      let y;
+      if(n._clWhY!=null && Math.abs(x-n._clWhX)<.35 && Math.abs(z-n._clWhZ)<.35){
+        y=n._clWhY;
+      }else{
+        y=S.city.walkHeightAt?.(x,z)||0;
+        n._clWhX=x;n._clWhZ=z;n._clWhY=y;
+      }
       if(S.viewValid && !inView(x,z,1.65,y+1))continue;
       if(list.length>=PED_CAPACITY)break;
       let p=S.proxies.get(n);
       if(!p){
         const l=n.look||{};
+        const hat=l.hatKind==='helmet'?'helmet':(l.hatKind==='cap'||l.hatKind==='guardcap'?'cap':null);
+        const acc=hat||(l.prop==='briefcase'?'briefcase':l.prop==='camera'?'camera':l.bag?'bag':null);
         p={active:true,id:n.seed||0,scale:l.scale||1,pose:'stand',idleSeed:n.bob||0,
           look:{shirt:new THREE.Color(l.shirt||0x95634e),pants:new THREE.Color(l.pants||0x394554),
             hair:new THREE.Color(l.hair||0x382d28),skin:new THREE.Color(l.skin||0xe1b28b),
-            accColor:new THREE.Color(l.bagColor||0x4a362e),acc:l.bag?'bag':null}};
+            accColor:new THREE.Color(hat?(l.hatColor||l.hat||0xf2c94c):(l.bagColor||0x4a362e)),acc,
+            band:l.top==='reflective'?'vest':null,bandColor:new THREE.Color(0xd8e030)}};
         S.proxies.set(n,p);
       }
-      p.x=x;p.z=z;p.y=y;
+      p.x=x;p.z=z;p.y=y+(n.prankLift||0);
       p.source=n;
       p.yaw=PI/2-(n.ang||0);p.phase=n.stepPhase||0;
       p.moving=(n.walkSpeed??Math.hypot(n.vx,n.vy))>8;
       p.swing=p.moving?Math.cos(p.phase-.19)*.39:0;p.bob=p.moving?.015*Math.sin(p.phase*2):0;
+      p.seatMix=n.seatMix||0;p.pose=p.seatMix>.5?'sit':'stand';
+      p.crate=!n.dropped && n.look?.prop==='crate';
       p.phone=n.activity==='phoneCheck';p.gesture=n.activity==='greet' || n.activity==='explain' || n.activity==='browse';
       p.lying=n.dead || n.state==='downed' || n.state==='slip';
       p.umbrella=n.umb>.35;
@@ -4294,25 +5192,50 @@ const CL3 = (function(){
     let sitting = 0;
     let maxVisSlot = 0;
 
+    // 宠物狗跟随带狗的真实 G.npcs（近景骨骼与远景简模统一渲染）。
+    if (typeof CITYPLAY !== 'undefined'){
+      const actors = CITYPLAY.streetActors();
+      for (const n of actors.npcs){
+        if (dogCount >= MAX_PETS) break;
+        if (!n.pet || n.dead || n.floor === 1) continue;
+        const px = n.x / 40, pz = n.y / 40;
+        if (dist2(px, pz, S.playerRef.x, S.playerRef.z) > 120 * 120) continue;
+        const py = S.city.walkHeightAt?.(px, pz) || 0;
+        if (S.viewValid && !inView(px, pz, 2.4, py + 0.6)) continue;
+        const s = n.look?.scale || 1;
+        let yaw = PI / 2 - (n.ang || 0);
+        const sinY = Math.sin(yaw), cosY = Math.cos(yaw);
+        const ds = 0.78 * (0.85 + s * 0.15);
+        let bx = px - sinY * 0.62 * s + cosY * 0.30 * s;
+        let bz = pz - cosY * 0.62 * s - sinY * 0.30 * s;
+        let hop = Math.abs(Math.sin((n.stepPhase || 0) * 1.4)) * 0.02;
+        if (n.dogReact && n.dogReact.until > G.t){
+          const rdx = n.dogReact.x / 40 - bx, rdz = n.dogReact.y / 40 - bz;
+          const rd = Math.hypot(rdx, rdz) || 1;
+          yaw = Math.atan2(rdx, rdz);
+          bx += (rdx / rd) * 0.22;
+          bz += (rdz / rd) * 0.22;
+          hop = Math.abs(Math.sin(G.t * 14)) * 0.055;
+        }
+        const by = S.city.walkHeightAt?.(bx, bz) ?? py;
+        _v.set(bx, by + hop, bz);
+        _sv.set(ds, ds, ds);
+        _qTmp.setFromAxisAngle(Y_AXIS, yaw);
+        _m.compose(_v, _qTmp, _sv);
+        m.pedDog.setMatrixAt(dogCount++, _m);
+      }
+    }
+
     for (let i = 0; i < peds.length; i++){
       const p = peds[i];
       const vis = p.active && (!S.viewValid || inView(p.x, p.z, 3.6, (p.y || 0) + 1.2));
       if (vis && S.city.walkHeightAt && p.pathKind==='walk') {
-        const y=S.city.walkHeightAt(p.x,p.z);
-        p.y=(y??(p.x>=0&&p.z>=0&&p.x<99&&p.z<94?0:.013))+.002;
-      }
-      /* 宠物狗：跟在主人右后侧，跑动时上下颠 */
-      if (vis && dogCount<MAX_PETS && p.pet && p.dogId >= 0 && p.dogId < MAX_PETS){
-        const s=p.scale,sinY=Math.sin(p.yaw),cosY=Math.cos(p.yaw);
-        const ds = 0.78 * (0.85 + s * 0.15);
-        const bx = p.x - sinY * 0.62 * s + cosY * 0.30 * s;
-        const bz = p.z - cosY * 0.62 * s - sinY * 0.30 * s;
-        const by=S.city.walkHeightAt?.(bx,bz)??p.y;
-        _v.set(bx, by + Math.abs(Math.sin(p.phase * 1.4)) * 0.02, bz);
-        _sv.set(ds, ds, ds);
-        _qTmp.setFromAxisAngle(Y_AXIS, p.yaw);
-        _m.compose(_v, _qTmp, _sv);
-        m.pedDog.setMatrixAt(dogCount++, _m);
+        if (p._wHX === undefined || Math.abs(p.x - p._wHX) > 0.35 || Math.abs(p.z - p._wHZ) > 0.35){
+          const y=S.city.walkHeightAt(p.x,p.z);
+          p._wHY=(y??(p.x>=0&&p.z>=0&&p.x<99&&p.z<94?0:.013))+.002;
+          p._wHX=p.x;p._wHZ=p.z;
+        }
+        p.y=p._wHY;
       }
 
       if (!vis || (p.actor && S.models?.npcs.get(p.actor)?.group.visible)){
@@ -4575,7 +5498,7 @@ const CL3 = (function(){
       if (S.busStops[i].broken) brokenStop++;
       else if (S.busStops[i].arrival > 0) anyArrival = true;
     }
-    const staticKey = S.benches.length + ':' + brokenBench + ':' + S.busStops.length + ':' + brokenStop;
+    const staticKey = (S._benchGen || 0) + ':' + S.benches.length + ':' + brokenBench + ':' + S.busStops.length + ':' + brokenStop;
     const rebuildStatic = forceStatic || S._furnKey !== staticKey;
     if (rebuildStatic){
       S._furnKey = staticKey;
@@ -4957,6 +5880,7 @@ const CL3 = (function(){
       anchors: [],
       busStops: [],
       benches: [],
+      hazards: [],
       petSeq: 0
     };
 
@@ -4968,7 +5892,6 @@ const CL3 = (function(){
     S.walkPaths = buildWalkPaths(city, S.net.lines);
     S.walkBlocks = buildWalkBlocks(city);
     S.highways = buildHighwayLoops(city);
-    S.highwayGrid = highwaySpawnGrid(S.highways);
     S.anchors = buildPlaceAnchors(city);
     S.busStops = buildBusStops(city);
 
@@ -5041,8 +5964,10 @@ const CL3 = (function(){
     resetAudit();
     S.playerRef=player;
     S.seeding = true;
-    S.benches = [];
+    S.benches = []; S._benchSig = ''; S._benchGen = (S._benchGen || 0) + 1;
+    S.ambCalls = [];
     S.petSeq = 0;
+    clearHazards();
     for(const loop of S.highways)if(loop.gates)for(const g of loop.gates)g.node.clearing=null;
     for (let i = 0; i < S.peds.length; i++){
       const p = S.peds[i];
@@ -5054,15 +5979,15 @@ const CL3 = (function(){
     for (let i = 0; i < S.cars.length; i++){
       S.cars[i].active = false;
       S.cars[i].effect = null;
+      S.cars[i].ambJob = null;
     }
     initTraffic(player);
-    seedPeds(player, 34);
+    syncBenches(player);
     S.lastPlayer = { x: player.x, z: player.z };
     warmup(14, player, camera);
-    S.planT = 0;
+    S.planT = TRAFFIC_PLAN_INTERVAL;
     S.seeding = false;
     refreshRuntimeAnchors(player);
-    planTraffic(0.016, player, true);
     for (let i = 0; i < S.peds.length; i++) S.peds[i]._zeroed = false;
     writeCars();
     writePeds();
@@ -5070,12 +5995,11 @@ const CL3 = (function(){
   }
 
   function warmup(seconds, player, camera){
-    const steps = clamp(Math.ceil(seconds / 0.2), 40, 240);
+    const steps = clamp(Math.ceil(seconds / 0.08), 80, 260);
     const dt = seconds / steps;
     for (let i = 0; i < steps; i++){
       S.simTime += dt;
       updateCars(dt, player, camera, true);
-      for (let k = 0; k < S.peds.length; k++) stepPed(S.peds[k], dt, player, camera, true);
       for (let k = 0; k < S.busStops.length; k++){
         const st = S.busStops[k];
         if (st.arrival > 0) st.arrival = Math.max(0, st.arrival - dt);
@@ -5163,23 +6087,6 @@ const CL3 = (function(){
     S._framePedSpawns = 0;
     if (!S.seeding) planTraffic(dt, player, false);
     updateCars(dt, player, camera, false);
-    for (let i = 0; i < S.peds.length; i++) stepPed(S.peds[i], dt, player, camera, false);
-
-    /* 行人只在远处/镜头外平滑逐帧补位（每帧连同 recyclePed 全局至多补 1 人，消除转身 0.65s 后 20 人同帧重生尖峰） */
-    S.refillT = (S.refillT == null ? 0 : S.refillT) - dt;
-    if (S.refillT <= 0 && S._framePedSpawns < 1){
-      S.refillT = 0.025;
-      const nPeds = S.peds.length;
-      let cur = S.refillCursor || 0;
-      for (let step = 0; step < nPeds; step++){
-        const idx = (cur + step) % nPeds;
-        if (!S.peds[idx].active){
-          spawnPed(S.peds[idx], player, camera);
-          S.refillCursor = (idx + 1) % nPeds;
-          break;
-        }
-      }
-    }
     writeCars(dt);
     writePeds();
     writeStreetFurniture();
@@ -5283,27 +6190,29 @@ const CL3 = (function(){
     out.deck.minY = +out.deck.minY.toFixed(2);
     out.deck.maxY = +out.deck.maxY.toFixed(2);
 
-    for (let i = 0; i < S.peds.length; i++){
-      const q = S.peds[i];
-      if (!q.active) continue;
+    const liveNpcs = typeof CITYPLAY !== 'undefined' ? (CITYPLAY.streetActors()?.npcs || []) : [];
+    for (let i = 0; i < liveNpcs.length; i++){
+      const n = liveNpcs[i];
+      if (!n || n.dead || n.floor === 1) continue;
+      const nx = n.x / 40, nz = n.y / 40;
+      const dkind = districtKindAt(nx, nz);
+      const qdk = normDistrict(dkind);
+      const ident = n.kind || 'walker';
       out.pedestrians++;
       out.peds++;
-      if (out.identities[q.identity] != null) out.identities[q.identity]++;
-      const qdk = normDistrict(q.kind);
+      if (out.identities[ident] != null) out.identities[ident]++;
       if (!out.identitiesByDistrict[qdk]) out.identitiesByDistrict[qdk] = {};
-      out.identitiesByDistrict[qdk][q.identity] = (out.identitiesByDistrict[qdk][q.identity] || 0) + 1;
-      const pk = q.mode === 'approach' ? 'walk' : (q.pathKind || 'ring');
-      if (out.pedPaths[pk] != null) out.pedPaths[pk]++;
-      out.byDistrict[q.kind] = (out.byDistrict[q.kind] || 0) + 1;
-      if (q.post) out.anchorPeds++; else out.streetPeds++;
-      if (q.pose === 'sit') out.sitting++;
-      if (q.post && q.post.postType === 'queue') out.queueing++;
-      if (q.post && q.post.postType === 'browse') out.browsing++;
-      if (q.crate) out.carrying++;
-      if (q.post && (q.post.postType === 'play' || q.post.postType === 'dogpark')) out.playing++;
-      if (q.pet) out.pets++;
-      if (q.phone) out.phones++;
-      const d = dist(q.x, q.z, p.x, p.z);
+      out.identitiesByDistrict[qdk][ident] = (out.identitiesByDistrict[qdk][ident] || 0) + 1;
+      out.byDistrict[dkind] = (out.byDistrict[dkind] || 0) + 1;
+      if (n.post) out.anchorPeds++; else out.streetPeds++;
+      if ((n.seatMix || 0) > .5) out.sitting++;
+      if (n.post && n.post.type === 'queue') out.queueing++;
+      if (n.post && n.post.type === 'browse') out.browsing++;
+      if (!n.dropped && n.look?.prop === 'crate') out.carrying++;
+      if (n.post && n.post.type === 'play') out.playing++;
+      if (n.pet) out.pets++;
+      if (n.activity === 'phoneCheck') out.phones++;
+      const d = dist(nx, nz, p.x, p.z);
       if (d <= NEAR_R) out.nearPeds++;
       if (d <= CLOSE_R) out.closePeds++;
       if (d <= 40) out.pedBands.r40++;
@@ -5348,6 +6257,7 @@ const CL3 = (function(){
       if (c.edge && c.edge._hot){ hotCars++; if ((c.speed || 0) < 1.2) hotSlow++; }
     }
     out.traffic = {
+      phase: S.planPhase || 'day',
       rush: !!S.planRush, lines: S.lines ? S.lines.length : 0, coveredLines: lineCovered.size,
       hotLines, hotCars, hotSlow,
       targetStreet: S.zones ? S.zones.reduce(function(n, z){ return n + z.target; }, 0) : 0,
@@ -5390,14 +6300,17 @@ const CL3 = (function(){
         out.carAll.push({ id: c.id, x: +c.x.toFixed(2), y: +c.y.toFixed(2), z: +c.z.toFixed(2), deckY: c.deckY != null ? +c.deckY.toFixed(2) : (c.loop ? +c.loop.y.toFixed(2) : null), yaw: +c.yaw.toFixed(3), speed: +(c.speed || 0).toFixed(2), cruise: +(c.cruise || 0).toFixed(2), mode: c.mode || '', type: c.type, color: c.colorHex || 0, dkind: c.dkind || '', zone: c.edge ? c.edge._zone : (c.zone || null), lineId: c.edge ? c.edge.roadId : (c.lineId || null), homeDistrict: c.homeDistrict || null, cls: c.cls || '', nodeDist: +nd.toFixed(1), highway: !!c.highway, deck: c.loop ? c.loop.id : null, active: !!c.active, busHold: +(c.busHold || 0).toFixed(2) });
       }
       out.carDists.sort(function(a, b){ return a - b; });
-      for (let i = 0; i < S.peds.length; i++){ const q = S.peds[i]; if (q.active) out.pedDists.push(+dist(q.x, q.z, pp.x, pp.z).toFixed(1)); }
-      out.pedDists.sort(function(a, b){ return a - b; });
-      for (let i = 0; i < S.peds.length; i++){ const q = S.peds[i]; if (q.active) out.pedAll.push({ id: q.id, x: +q.x.toFixed(2), y: +q.y.toFixed(2), z: +q.z.toFixed(2), yaw: +q.yaw.toFixed(3), identity: q.identity, kind: q.kind, open: !!q.open, wait: +(q.wait || 0).toFixed(2), postType: q.post ? q.post.postType : null, routine:(q.actor?.routine||q.routine)?.id, pose: q.pose, phone: !!q.phone, pet: !!q.pet, crate: !!q.crate, arrived: !!q.arrived, anchorId: q.anchorId || null }); }
-      for (let i = 0; i < S.peds.length && out.peds.length < 12; i++){
-        const p = S.peds[i];
-        if (!p.active) continue;
-        out.peds.push({ id: p.id, x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), yaw: +p.yaw.toFixed(3), identity: p.identity, kind: p.kind, open: !!p.open, wait: +(p.wait || 0).toFixed(2) });
+      const liveNpcs = typeof CITYPLAY !== 'undefined' ? (CITYPLAY.streetActors()?.npcs || []) : [];
+      for (let i = 0; i < liveNpcs.length; i++){
+        const n = liveNpcs[i];
+        if (!n || n.dead || n.floor === 1) continue;
+        const nx = n.x / 40, nz = n.y / 40, ny = S.city.walkHeightAt?.(nx, nz) || 0;
+        out.pedDists.push(+dist(nx, nz, pp.x, pp.z).toFixed(1));
+        const rec = { id: n.id, x: +nx.toFixed(2), y: +ny.toFixed(2), z: +nz.toFixed(2), yaw: +(PI / 2 - (n.ang || 0)).toFixed(3), identity: n.kind, kind: districtKindAt(nx, nz), open: !!n.post?.points, wait: +(n.restT || 0).toFixed(2), postType: n.post ? n.post.type : null, routine: n.routine?.id, pose: (n.seatMix || 0) > .5 ? 'sit' : 'stand', phone: n.activity === 'phoneCheck', pet: !!n.pet, crate: !n.dropped && n.look?.prop === 'crate', arrived: true, anchorId: n.anchorId || null };
+        out.pedAll.push(rec);
+        if (out.peds.length < 12) out.peds.push({ id: rec.id, x: rec.x, y: rec.y, z: rec.z, yaw: rec.yaw, identity: rec.identity, kind: rec.kind, open: rec.open, wait: rec.wait });
       }
+      out.pedDists.sort(function(a, b){ return a - b; });
     }
     return out;
   }
@@ -5415,6 +6328,7 @@ const CL3 = (function(){
     update: update,
     stats: stats,
     debug: debug,
+    placeAnchors: ()=>S ? S.anchors.concat(busQueueAnchors()) : [],
     peopleGeometry: ()=>S?.meshes?.pedGeo,
     inView: (x,z,y=0)=>!!S && inView(x,z,1.6,y+1),
     setActorModels(models){ if(S)S.models=models; },
@@ -5467,6 +6381,13 @@ const CL3 = (function(){
           hit(c,S.meshes.carGeo[c.type] || S.meshes.carGeo.sedan);
       }
     },
+    markHazard: markHazard,
+    clearHazards: clearHazards,
+    callAmbulance: callAmbulance,
+    breakSignal: breakSignal,
+    restoreSignal: restoreSignal,
+    brokenSignals: ()=>S?.brokenSignalNodes ? S.brokenSignalNodes.slice() : [],
+    hazards: ()=>S?.hazards ? S.hazards.slice() : [],
     respawn: respawnAll,
     focus: focus,
     dispose: dispose,

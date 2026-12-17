@@ -73,6 +73,7 @@ const R3 = (function(){
 
     /* ---------- 老鼠身边的一点暖光 ---------- */
     warm = new THREE.PointLight(0xffb066, 1.0, 9.0, 2.0);
+    warm.name='tide:fill';
     warm.position.set(50, 2.2, 50);
     scene.add(warm);
 
@@ -322,13 +323,17 @@ const R3 = (function(){
     if(typeof G3!=='undefined' && G3.ready)FINISH3.compile(scene,camera);
   };
   api.render = function(){
-
+    const _bp=typeof Tide!=='undefined'&&Tide.benchMode;
+    let _bt=_bp?performance.now():0;
     const dt=typeof G3==='undefined'||G3.paused||G.over||!G3.started ? 0 : Math.min(.05,Math.max(0,DAY3.elapsed-lastVisualTime));
     lastVisualTime=DAY3.elapsed;
     LIGHT3.update(dt,warm,sun.target.position);
+    if(_bp){const _n=performance.now();Tide.prof.add('r.light3',_n-_bt);_bt=_n;}
     NEAR3.update(dt,scene,sun.target.position);
+    if(_bp){const _n=performance.now();Tide.prof.add('r.near3',_n-_bt);_bt=_n;}
     SURFACE3.updateWeather();
     Pranks.frame(camera);
+    if(_bp){const _n=performance.now();Tide.prof.add('r.surf_prank',_n-_bt);}
     Tide.submit(scene,camera,sun,hemi,ambient,mood);
 
   };

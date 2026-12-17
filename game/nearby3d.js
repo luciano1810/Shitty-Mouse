@@ -127,9 +127,13 @@ const NEAR3=(()=>{
       const edge=walls.indexOf('#');
       const outer=edge>=0;
       if(outer){
-        const a=-edge*PI/2,wx=i+.5-.477*Math.sin(a),wz=j+.5-.477*Math.cos(a);
+        const a=-edge*PI/2,dx=-Math.round(Math.sin(a)),dz=-Math.round(Math.cos(a));
+        const wx=i+.5-.477*Math.sin(a),wz=j+.5-.477*Math.cos(a);
         if(!indoor)drips.push({x:wx,z:wz,y});
-        if(indoor && h(41)<.18*density)bits.push({name:h(8)<.65?'plug':'web',x:wx,y,z:wz,a,s:1});
+        if(indoor && h(41)<.18*density){
+          const face=window.CONTACT3?.wallFace?.(i,j,dx,dz,G.floor);
+          if(face)bits.push({name:h(8)<.65?'plug':'web',x:face.x,y,z:face.z,a,s:1});
+        }
       }
       const grass=tile==='z'||tile==='o';
       if(!indoor && (grass||outer) && h(47)<.51*density && window.CR3?.pavingYAt(x,z)==null){

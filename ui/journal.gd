@@ -38,11 +38,14 @@ func journal() -> void:
 	for i in JOURNAL_TABS.size():
 		var r=Rect2(167,224+i*90,235,61)
 		var selected=i==journal_tab
-		if selected or hovered(r):
-			var y=r.position.y
-			draw_colored_polygon(PackedVector2Array([r.position,Vector2(r.end.x,y),Vector2(417,y+30.5),r.end,Vector2(167,r.end.y)]),INK if selected else GOLD)
-		icon(JOURNAL_SYMBOLS[i],187,r.position.y+16,29,GOLD if selected else INK)
-		ink(JOURNAL_TABS[i],234,r.position.y+40,25,TEXT if selected else INK,2)
+		var foc=focused(["book_tab",i])
+		if selected or hovered(r) or foc:
+			var y=r.position.y-(2. if foc else 0.)
+			if foc:
+				draw_colored_polygon(PackedVector2Array([Vector2(170,y+4),Vector2(405,y+4),Vector2(420,y+34.5),Vector2(405,y+65),Vector2(170,y+65)]),GOLD if selected else INK)
+			draw_colored_polygon(PackedVector2Array([Vector2(167,y),Vector2(402,y),Vector2(417,y+30.5),Vector2(402,y+61),Vector2(167,y+61)]),INK if selected else GOLD)
+		icon(JOURNAL_SYMBOLS[i],187,r.position.y+16-(2. if foc else 0.),29,GOLD if selected else INK)
+		ink(JOURNAL_TABS[i],234,r.position.y+40-(2. if foc else 0.),25,GOLD if (selected and foc) else TEXT if selected else INK,2)
 		register(r,["book_tab",i])
 	var b=data.book
 	hr(179,677,218,INK)
@@ -123,14 +126,18 @@ func assignment_page(b: Dictionary) -> void:
 		ink("印章 +%d"%entry[1],1114,y,21,SEA,1,279,R)
 
 func regions_page(b: Dictionary) -> void:
-	journal_pages(1)
+	var total_pages=maxi(1,ceili(b.challenges.size()/8.))
+	journal_pages(total_pages)
+	var start=journal_page*8
+	var end=mini(b.challenges.size(),start+8)
 	var live=data.mode=="pause"
 	var count=b.history.districts.size() if data.mode=="title" else b.completed
 	ink("已完成   %d / %d"%[count,b.challenges.size()],491,230,22,SEA,1)
 	ink("每项  +3 印章",1122,230,21,RED,1,275,R)
-	for i in b.challenges.size():
+	for slot in end-start:
+		var i=start+slot
 		var row=b.challenges[i]
-		var y=265+58*i
+		var y=265+58*slot
 		var done=row[3] if data.mode!="title" else row[4]
 		if done:
 			icon("check",495,y-20,26,SEA)
@@ -147,7 +154,7 @@ func regions_page(b: Dictionary) -> void:
 		if live and not done:
 			var pinned=journal_marked==row[0] and data.city.waypoint!=null
 			button(Rect2(1251,y-22,145,50),"已标记" if pinned else "地图标记",["task_pin",row[0]],pinned,20)
-		if i+1<b.challenges.size():
+		if slot+1<end-start:
 			hr(491,y+31,904)
 	if journal_marked and live:
 		ink("目的地  "+data.city.waypoint.name if data.city.waypoint else "暂无可标记的地点",971,768,20,SEA,1,433,R)

@@ -387,7 +387,7 @@ function drawParkingLot(g, x0, y0, x1, y1){
     // 路边平行泊车。两车之间是卖场四格宽的出入口，两侧各留余量。
     for(const sx of [x0,x1-4]){
       addProp('parkingline',sx,y0,4,2,{solid:false});
-      addProp('parkedcar',sx,y0,4,2,{solid:false,breakable:true,hp:7,maxHp:7});
+      addProp('parkedcar',sx,y0,4,2,{solid:false,breakable:true,hp:9,maxHp:9});
     }
     addProp('barrel',x1,y0,1,1,{breakable:true,hp:4});
     return;
@@ -400,7 +400,7 @@ function drawParkingLot(g, x0, y0, x1, y1){
     addProp('parkingline', sx, y0+1, { solid:false });
     // 不是每个位都停满，留几个空位显得真实
     if ((i % 3) === 1) continue;
-    addProp('parkedcar', sx, y0+2, 2, 1, { solid:false, breakable:true, hp:7, maxHp:7 });
+    addProp('parkedcar', sx, y0+2, 2, 1, { solid:false, breakable:true, hp:9, maxHp:9 });
   }
   // 停车场入口的一个油桶，方便被撞后起火
   addProp('barrel', x1-1, y0, { breakable:true, hp:4 });

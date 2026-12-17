@@ -10,6 +10,7 @@ var lens = ColorRect.new()
 var ink_edges = MeshInstance3D.new()
 var local_shock = MeshInstance3D.new()
 var local_shock_mat = ShaderMaterial.new()
+var traced := false
 var last_quality = -1
 var graphics: Dictionary = {}
 var previous_scale = -1.0
@@ -51,20 +52,137 @@ func detect_rtx() -> void:
 
 
 var running = 0.0
+var blur_history := false
+const BLUR_STRENGTH = [0.0, 0.45, 1.0, 1.6]
 var still = false
 var elapsed = 0.0
 var reduced_motion = false
 var effects: CanvasLayer
 const Cascade = preload("res://runtime/cascade.gd")
 const FRONT_SHADER = preload("res://shaders/front.gdshader")
+const NewsArt = preload("res://ui/news_art.gd")
 var cascade
 var news_screen
+var tv_feed: SubViewport
+var tv_canvas
+var tv_last_headline := ""
+var tv_last_tag := ""
+var tv_last_scene := ""
+var tv_last_clock := ""
+var tv_last_frame := -1
+var tv_bound := false
 var portraits: Array = []
+var warm_nodes: Array[MeshInstance3D] = []
 var sun_shadow_dir := Vector3.ZERO
-var sun_anchor := Vector3(1e9, 0.0, 1e9)
+
+func prewarm_begin(level: int, scale: float, extra_mats: Array = []) -> void:
+	if still or DisplayServer.get_name() == "headless":
+		return
+	# Configure the exact gameplay render targets, AA, shadows, SSAO, glow and ink pass
+	# behind the opaque loading/title UI so Metal compiles PSOs before entering the house.
+	set_quality(level, scale)
+	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+	camera.fov = 60.0
+	camera.near = 0.035
+	camera.far = 120.0
+	camera.transform = Transform3D.IDENTITY
+	var live_dir := Vector3(0.45, 0.78, 0.42).normalized()
+	sunlight.global_position = Vector3.ZERO
+	sunlight.look_at(-live_dir, Vector3.UP)
+	sunlight.light_energy = 1.2
+	sunlight.shadow_enabled = true
+	RenderingServer.global_shader_parameter_set("tide_key", live_dir)
+	RenderingServer.global_shader_parameter_set("tide_climate", Vector4(0.0, 1.0, 0.15, 0.0))
+	update_sky(Vector3(0.55, 0.68, 0.78), Vector3(0.22, 0.44, 0.68), live_dir, Vector4(1.0, 0.15, 0.0, 0.0), 0.0)
+	env.fog_enabled = graphics.get("fog", true)
+	point_pool(1, 1)
+	if points.size() > 0:
+		points[0].position = Vector3(0.0, 0.4, -1.8)
+		points[0].omni_range = 6.0
+		points[0].light_energy = 1.0
+		points[0].visible = true
+	if spots.size() > 0:
+		spots[0].position = Vector3(0.0, 0.6, -1.2)
+		spots[0].spot_range = 8.0
+		spots[0].spot_angle = 45.0
+		spots[0].light_energy = 1.0
+		spots[0].look_at(Vector3(0.0, 0.0, -2.2), Vector3.UP)
+		spots[0].visible = true
+	if forward_plus:
+		local_shock.visible = true
+		local_shock_mat.set_shader_parameter("center", Vector3(0.0, 0.0, -2.2))
+		local_shock_mat.set_shader_parameter("radius", 1.0)
+		local_shock_mat.set_shader_parameter("flash", 0.0)
+		local_shock_mat.set_shader_parameter("scale", 1.0)
+		local_shock_mat.set_shader_parameter("strength", 0.0)
+	lens.visible = true
+	lens.material.set_shader_parameter("speed", 0.0)
+	lens.material.set_shader_parameter("drift", Vector2.ZERO)
+	lens.material.set_shader_parameter("heat", Vector4.ZERO)
+	lens.material.set_shader_parameter("climate", Vector4(0.0, 1.0, 0.15, 0.0))
+	lens.material.set_shader_parameter("stylize", 0.0)
+	lens.material.set_shader_parameter("opacity", 0.0)
+	if warm_nodes.is_empty():
+		var std_mats: Array = []
+		for unshaded in [false, true]:
+			var mat := StandardMaterial3D.new()
+			if unshaded:
+				mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			std_mats.append(mat)
+		std_mats.append_array(extra_mats)
+		for idx in std_mats.size():
+			var m := MeshInstance3D.new()
+			var q := QuadMesh.new()
+			q.size = Vector2(0.06, 0.06)
+			m.mesh = q
+			m.material_override = std_mats[idx]
+			m.position = Vector3(((idx % 5) - 2) * 0.08, (int(idx / 5) - 1) * 0.08, -2.2)
+			add_child(m)
+			warm_nodes.append(m)
+
+func prewarm_end() -> void:
+	lens.visible = false
+	local_shock.visible = false
+	for l in points:
+		l.visible = false
+	for l in spots:
+		l.visible = false
+	for m in warm_nodes:
+		if is_instance_valid(m):
+			m.queue_free()
+	warm_nodes.clear()
+	sun_shadow_dir = Vector3.ZERO
 
 func preferred_aa() -> int:
 	return 1
+
+func _build_editorial_lut() -> ImageTexture3D:
+	# 17x17x17 Style A Editorial Risograph LUT: warm newsprint cream highlights + vintage Tide Bay petrol-teal shadows.
+	const N := 17
+	var slices: Array[Image] = []
+	for bi in N:
+		var b := float(bi) / float(N - 1)
+		var img := Image.create(N, N, false, Image.FORMAT_RGB8)
+		for gi in N:
+			var g := float(gi) / float(N - 1)
+			for ri in N:
+				var r := float(ri) / float(N - 1)
+				var lum := r * 0.299 + g * 0.587 + b * 0.114
+				var sh := 1.0 - smoothstep(0.03, 0.54, lum)
+				var hi := smoothstep(0.42, 0.94, lum)
+				# Vintage petrol-teal shadow harmony & warm cream newsprint highlights
+				var nr := r * lerpf(1.0, 0.925, sh) * lerpf(1.0, 1.042, hi)
+				var ng := g * lerpf(1.0, 1.008, sh) * lerpf(1.0, 1.012, hi)
+				var nb := b * lerpf(1.0, 1.048, sh) * lerpf(1.0, 0.928, hi)
+				# Subtle warm-paper lifted black floor (matches printed ink on cream stock)
+				nr = clampf(nr * 0.975 + 0.012, 0.0, 1.0)
+				ng = clampf(ng * 0.975 + 0.017, 0.0, 1.0)
+				nb = clampf(nb * 0.975 + 0.020, 0.0, 1.0)
+				img.set_pixel(ri, gi, Color(nr, ng, nb))
+		slices.append(img)
+	var lut := ImageTexture3D.new()
+	lut.create(Image.FORMAT_RGB8, N, N, N, false, slices)
+	return lut
 
 func _ready() -> void:
 	var device = RenderingServer.get_rendering_device()
@@ -89,8 +207,8 @@ func _ready() -> void:
 	sky_material.shader = preload("res://shaders/bay.gdshader")
 	sky.sky_material = sky_material
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_sky_contribution = 0.0
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_sky_contribution = 0.28
 	env.ambient_light_color = Color("#eef4fa")
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	if ClassDB.class_has_integer_constant("Environment","TONE_MAPPER_AGX"):
@@ -99,19 +217,25 @@ func _ready() -> void:
 		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.08
 	env.tonemap_white = 6.2
-	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_curve = 1.35
+	env.fog_depth_begin = 34.0
+	env.fog_depth_end = 240.0
+	env.fog_aerial_perspective = 0.22
 	env.fog_sky_affect = 0
 	env.fog_sun_scatter = 0.14
+	env.adjustment_enabled = true
+	env.adjustment_color_correction = _build_editorial_lut()
 	env.glow_intensity = 0.28
 	env.glow_hdr_threshold = 1.18
 	env.glow_hdr_scale = 1.75
 	env.glow_bloom = 0.005
-	env.ssao_radius = 0.54
-	env.ssao_intensity = 0.92
-	env.ssao_power = 1.32
-	env.ssao_detail = 0.45
-	env.ssao_light_affect = 0.10
-	env.ssao_sharpness = 0.90
+	env.ssao_radius = 0.38
+	env.ssao_intensity = 1.38
+	env.ssao_power = 1.52
+	env.ssao_detail = 0.72
+	env.ssao_light_affect = 0.22
+	env.ssao_sharpness = 0.92
 	env.ssil_radius = 1.34
 	env.ssil_intensity = .68
 	env.ssil_sharpness = .88
@@ -121,15 +245,15 @@ func _ready() -> void:
 	sunlight.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sunlight.directional_shadow_max_distance = 45.0
-	sunlight.directional_shadow_split_1 = 0.14
-	sunlight.directional_shadow_split_2 = 0.32
-	sunlight.directional_shadow_split_3 = 0.60
+	sunlight.directional_shadow_split_1 = 0.12
+	sunlight.directional_shadow_split_2 = 0.28
+	sunlight.directional_shadow_split_3 = 0.56
 	sunlight.directional_shadow_blend_splits = true
-	sunlight.directional_shadow_pancake_size = 60.0
-	sunlight.shadow_bias = 0.025
-	sunlight.shadow_normal_bias = 0.84
+	sunlight.directional_shadow_pancake_size = 50.0
+	sunlight.shadow_bias = 0.035
+	sunlight.shadow_normal_bias = 1.25
 	sunlight.shadow_blur = 1.60
-	sunlight.shadow_opacity = 0.9
+	sunlight.shadow_opacity = 0.92
 	add_child(camera)
 	camera.current = true
 	camera.keep_aspect = Camera3D.KEEP_HEIGHT
@@ -172,7 +296,7 @@ func set_quality(level: int, scale: float) -> void:
 	if last_quality != level:
 		last_quality = level
 		var rtx = clampi(graphics.get("rtx",0),0,rtx_limit())
-		var traced = rtx == 2
+		traced = rtx == 2
 		if rr_denoiser >= 0 and not traced:
 			env.set("pathtracing_enabled",false)
 			viewport.set("use_pathtracing",false)
@@ -185,12 +309,12 @@ func set_quality(level: int, scale: float) -> void:
 		env.adjustment_saturation = 1.22*graphics.get("color_saturation",1.)
 		env.adjustment_contrast = 1.05*graphics.get("contrast",1.)
 		env.glow_enabled = graphics.get("bloom",level > 0)
-		env.ssao_radius = 0.56 if level > 2 else 0.44
-		env.ssao_intensity = 1.02 if level > 2 else 0.86
+		env.ssao_radius = 0.42 if level > 2 else 0.36
+		env.ssao_intensity = 1.48 if level > 2 else 1.32
 		if env.ssao_enabled:
-			var occlusion = int(graphics.get("ssao_quality",level))
-			var grades = [RenderingServer.ENV_SSAO_QUALITY_LOW,RenderingServer.ENV_SSAO_QUALITY_MEDIUM,
-				RenderingServer.ENV_SSAO_QUALITY_HIGH,RenderingServer.ENV_SSAO_QUALITY_ULTRA]
+			var occlusion = clampi(int(graphics.get("ssao_quality",level)),0,3)
+			var grades = [RenderingServer.ENV_SSAO_QUALITY_LOW,RenderingServer.ENV_SSAO_QUALITY_LOW,
+				RenderingServer.ENV_SSAO_QUALITY_MEDIUM,RenderingServer.ENV_SSAO_QUALITY_HIGH]
 			RenderingServer.environment_set_ssao_quality(grades[occlusion],occlusion<3,.5,2,32.,48.)
 		var shadow = int(graphics.get("shadow",level))
 		var aa = int(graphics.get("aa",preferred_aa() if level >= 2 else level))
@@ -202,8 +326,8 @@ func set_quality(level: int, scale: float) -> void:
 			aa = 1
 		sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if shadow < 2 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 		sunlight.directional_shadow_blend_splits = shadow >= 2
-		sunlight.directional_shadow_max_distance = [23.0,32.0,45.0,64.0][graphics.get("shadow_range",shadow)]
-		RenderingServer.directional_shadow_atlas_set_size([1024,2048,4096,4096][shadow],true)
+		sunlight.directional_shadow_max_distance = [23.0,32.0,42.0,60.0][graphics.get("shadow_range",shadow)]
+		RenderingServer.directional_shadow_atlas_set_size([1024,1536,2048,4096][shadow],true)
 		# Each property immediately reconfigures render buffers. Leave the
 		# previous AA method before switching between temporal and MSAA.
 		if aa != 2:
@@ -229,7 +353,7 @@ func set_quality(level: int, scale: float) -> void:
 	if abs(previous_scale-scale) > 0.001:
 		previous_scale = scale
 		var pixel_ratio = maxf(1.0, get_window().content_scale_factor)
-		var cap = minf(1.0, [1.35,1.70,2.25,2.50][level]/pixel_ratio)
+		var cap = minf(1.0, [1.0,1.25,1.55,1.90][level]/pixel_ratio)
 		viewport.scaling_3d_scale = clampf(cap*scale,min_scale,max_scale)
 
 func vector(a: Array, offset: int=0) -> Vector3:
@@ -286,7 +410,7 @@ func apply_lights(items: Array) -> void:
 			l.position = vector(item)
 		l.visible = true
 		l.light_color = srgb(item,3)
-		l.light_energy = maxf(0.0,item[6]*1.08)
+		l.light_energy = maxf(0.0,item[6]*(1.0 if traced else 1.08))
 
 # Live sky values. The visible dome reads them from global uniforms every
 # frame. The radiance cubemap (material uniforms) is rebuilt by Godot whenever
@@ -346,37 +470,124 @@ func portrait_mode() -> void:
 		fill.light_energy = pair[2]
 		portraits.append(fill)
 
-func present_news(info) -> void:
+func _ensure_tv_feed() -> void:
+	if tv_feed:
+		return
+	tv_feed = SubViewport.new()
+	tv_feed.size = Vector2i(1280, 720)
+	tv_feed.disable_3d = true
+	tv_feed.gui_disable_input = true
+	tv_feed.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(tv_feed)
+	tv_canvas = NewsArt.new()
+	tv_feed.add_child(tv_canvas)
+
+func present_news(info, broadcast = null, room: float = 0.0) -> void:
+	var feed_info = info if info else broadcast
+	var indoor := room > 0.05
+	if feed_info is Dictionary and feed_info.has("story") and (info != null or indoor or not tv_bound):
+		_ensure_tv_feed()
+		var story: Dictionary = feed_info.story
+		var frames := 1 if reduced_motion else (30 if indoor else (60 if info != null and camera.position.distance_to(Vector3(info.x, info.y, info.z)) < 38. else 12))
+		var frame := floori(float(story.get("progress", 0.0)) * frames)
+		var headline := str(story.get("headline", ""))
+		var tag := str(story.get("tag", ""))
+		var scene_id := str(story.get("scene", story.get("kind", "")))
+		var clk := str(feed_info.get("clock", ""))
+		if not tv_bound or headline != tv_last_headline or tag != tv_last_tag or scene_id != tv_last_scene or clk != tv_last_clock or frame != tv_last_frame:
+			tv_last_headline = headline
+			tv_last_tag = tag
+			tv_last_scene = scene_id
+			tv_last_clock = clk
+			tv_last_frame = frame
+			tv_canvas.story = story
+			tv_canvas.clock = clk
+			tv_canvas.reduced = reduced_motion
+			tv_canvas.queue_redraw()
+			tv_feed.render_target_update_mode = SubViewport.UPDATE_ONCE
+			if not tv_bound:
+				RenderingServer.global_shader_parameter_set("tide_tv_feed", tv_feed.get_texture())
+				RenderingServer.global_shader_parameter_set("tide_tv_ready", 1.0)
+				tv_bound = true
 	if info:
+		_ensure_tv_feed()
 		if not news_screen:
-			news_screen=preload("res://runtime/news_screen.gd").new()
+			news_screen = preload("res://runtime/news_screen.gd").new()
+			news_screen.bind_feed(tv_feed, tv_canvas)
 			add_child(news_screen)
-		news_screen.present(info,camera,reduced_motion)
+		news_screen.present(info, camera, reduced_motion)
 	elif news_screen:
 		news_screen.hide()
 
-func present(view: Dictionary, level: int, scale: float, dt: float) -> void:
+# Ignore follow-camera translation and slow turns. Measure angular speed
+# in radians per second so the threshold stays consistent across frame rates.
+func camera_blur(previous: Transform3D, dt: float) -> Vector2:
+	var forward: Vector3 = previous.basis.inverse() * -camera.transform.basis.z
+	if dt <= 0. or forward.z > -.94 or previous.origin.distance_squared_to(camera.position) > 4.:
+		return Vector2.ZERO
+	var turn := Vector2(forward.x,-forward.y)
+	var amount := smoothstep(.95,3.8,turn.length()/dt)
+	return turn.normalized() * (.006 * amount) if amount > .01 else Vector2.ZERO
+
+var bar_pixels := Image.create(16,2,false,Image.FORMAT_RGBAF)
+var bar_texture: ImageTexture
+var bar_state: Array = []
+
+func set_bars(data: Array) -> void:
+	if data == bar_state:
+		return
+	bar_state = data
+	var count := mini(data.size(),bar_pixels.get_width())
+	RenderingServer.global_shader_parameter_set("tide_bar_count",float(count))
+	if count == 0:
+		return
+	for i in count:
+		var b = data[i]
+		bar_pixels.set_pixel(i,0,Color(b[0],b[1],b[2],b[3]))
+		bar_pixels.set_pixel(i,1,Color(b[4],b[5],b[6],b[7]))
+	if bar_texture == null:
+		bar_texture = ImageTexture.create_from_image(bar_pixels)
+		RenderingServer.global_shader_parameter_set("tide_bars",bar_texture)
+	else:
+		bar_texture.update(bar_pixels)
+
+var strip_state: Array = []
+
+func set_strips(data: Array) -> void:
+	if data == strip_state:
+		return
+	strip_state = data
+	if data.is_empty():
+		RenderingServer.global_shader_parameter_set("tide_strip_origin",Vector4.ZERO)
+		return
+	RenderingServer.global_shader_parameter_set("tide_strip_origin",Vector4(data[0],data[1],data[2],data[3]))
+	RenderingServer.global_shader_parameter_set("tide_strip_rows",Vector4(data[4],data[5],data[6],data[7]))
+	RenderingServer.global_shader_parameter_set("tide_strip_bounds",Vector4(data[8],data[9],data[10],data[11]))
+
+func present(view: Dictionary, level: int, scale: float, dt: float, playing: bool = true) -> void:
+	set_strips(view.get("strips",[]))
+	set_bars(view.get("bars",[]))
+	var previous: Transform3D = camera.transform
 	var wave = view.get("cascade")
 	if cascade:
 		cascade.visible = wave != null
 	var matrix: Array = view.matrix
 	camera.transform = Transform3D(Basis(vector(matrix),vector(matrix,4),vector(matrix,8)).orthonormalized(),vector(matrix,12))
-	present_news(view.get("screen"))
+	present_news(view.get("screen"), view.get("broadcast"), float(view.get("room", 0.0)))
 	camera.near = maxf(.005,view.near)
 	camera.far = view.far
 	var live_dir: Vector3 = vector(view.dir).normalized()
-	var cam_pos: Vector3 = camera.transform.origin
-	var anchor_dx: float = cam_pos.x - sun_anchor.x
-	var anchor_dz: float = cam_pos.z - sun_anchor.z
-	if sun_shadow_dir.dot(live_dir) < 0.999994 or (anchor_dx * anchor_dx + anchor_dz * anchor_dz) > 9216.0:
+	if view.has("portrait") or sun_shadow_dir == Vector3.ZERO or sun_shadow_dir.dot(live_dir) < 0.999994:
 		sun_shadow_dir = live_dir
-		sun_anchor = Vector3(snappedf(cam_pos.x, 64.0), 0.0, snappedf(cam_pos.z, 64.0))
-		sunlight.global_position = sun_anchor
-		sunlight.look_at(sun_anchor - sun_shadow_dir, Vector3.UP)
+		sunlight.global_position = Vector3.ZERO
+		var sun_up: Vector3 = Vector3.FORWARD if absf(sun_shadow_dir.y) > 0.996 else Vector3.UP
+		sunlight.global_basis = Basis.looking_at(-sun_shadow_dir, sun_up)
 	sunlight.light_energy = maxf(0,view.light)
-	sunlight.light_color = srgb(view.direct).lerp(Color("#ffe3b1"),.16*view.day)
-	RenderingServer.global_shader_parameter_set("tide_key",live_dir)
+	sunlight.light_color = srgb(view.direct).lerp(Color("#ffdfb0"),.22*view.day)
+	RenderingServer.global_shader_parameter_set("tide_key",sun_shadow_dir)
 	if view.has("portrait"):
+		blur_history = false
+		lens.visible = false
 		if not still:
 			portrait_mode()
 		camera.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -387,21 +598,28 @@ func present(view: Dictionary, level: int, scale: float, dt: float) -> void:
 	camera.fov = view.fov
 	elapsed += dt
 	sunlight.shadow_enabled = view.light > .045
-	sunlight.light_energy *= 1.39
+	sunlight.light_energy *= 1.22 if traced else 1.39
 	var room = float(view.room)
 	var day = float(view.day)
 	var wet = float(view.wet)
 	var flash = float(view.flash)
 	RenderingServer.global_shader_parameter_set("tide_climate",Vector4(wet,day,view.cloud,room))
 	update_sky(vector(view.horizon),vector(view.top),vector(view.solar),Vector4(day,view.cloud,view.night,flash),elapsed)
-	var ambient = srgb(view.ambient).lerp(srgb(view.hemi),.44).lerp(Color("#b4e5f7"),.24*day)
-	ambient = ambient.lerp(Color("#ffe8cf"),room*(.16 if view.underground else .27))
+	var ambient = srgb(view.ambient).lerp(srgb(view.hemi),.44).lerp(Color("#a4dce6"),.26*day)
+	ambient = ambient.lerp(Color("#ffe6c8"),room*(.16 if view.underground else .28))
 	env.ambient_light_color = ambient
-	env.ambient_light_energy = (.58 if view.underground else .48+.12*day+.065*room+.062*view.cloud)+flash*.79
-	env.tonemap_exposure = (1.075+.075*room+.055*view.dusk)*graphics.get("exposure",1.)
+	env.ambient_light_sky_contribution = lerpf(0.24 * day + 0.12 * (1.0 - day), 0.06, room)
+	env.ambient_light_energy = (.52 if view.underground else .35+.09*day+.07*room+.05*view.cloud)+flash*.79
+	if traced:
+		env.ambient_light_energy *= .88 if view.underground else lerpf(.84,.74,room)
+	env.tonemap_exposure = (1.08+.075*room+.055*view.dusk)*graphics.get("exposure",1.)
 	env.fog_enabled = graphics.get("fog",true) and view.density > 0.0001 and not view.underground
-	env.fog_light_color = srgb(view.fog).lerp(Color("#9edbdc"),.19*day)
+	env.fog_light_color = srgb(view.fog).lerp(Color("#b5dcd8"),.22*day)
+	var eff_density = maxf(0.0005, view.density * (.58 - .42 * room))
 	env.fog_density = maxf(.0,view.density*(.54-.38*room))
+	env.fog_depth_begin = clampf(0.18 / eff_density, 6.0, 42.0)
+	env.fog_depth_end = clampf(1.55 / eff_density, 48.0, 290.0)
+	env.fog_aerial_perspective = 0.22 * day * (1.0 - room)
 	env.fog_light_energy = .69
 	apply_lights(view.lights)
 	env.glow_intensity = .34
@@ -416,6 +634,8 @@ func present(view: Dictionary, level: int, scale: float, dt: float) -> void:
 		# from above. Retain a haze over the distant skyline.
 		var cover = smoothstep(-.15,.49,wave.age)
 		env.fog_density *= .21 if wave.opening or wave.ending else .32
+		env.fog_depth_begin = maxf(env.fog_depth_begin, 80.0)
+		env.fog_depth_end = maxf(env.fog_depth_end, 420.0)
 		env.glow_intensity = .34 + .16*cover
 		env.tonemap_exposure *= 1.-.27*cover
 		env.fog_light_color = env.fog_light_color.lerp(Color("#a58270"),cover*.72)
@@ -431,10 +651,25 @@ func present(view: Dictionary, level: int, scale: float, dt: float) -> void:
 		local_shock_mat.set_shader_parameter("strength",(.35 if reduced_motion else 1.)*float(blast_ring[6]))
 	else:
 		local_shock.visible = false
-	running = move_toward(running,float(view.run),dt*5.5)
-	lens.visible = graphics.get("lens",level>=2) and not reduced_motion and (running>.01 or view.heat!=null)
+	update_lens(view,level,dt,playing,previous)
+
+func update_lens(view: Dictionary, level: int, dt: float, playing: bool, previous: Transform3D) -> void:
+	var lens_enabled = graphics.get("lens",level>=2)
+	var blur_level := clampi(int(graphics.get("motion_blur",level if lens_enabled else 0)),0,3)
+	var active: bool = playing and not still and not reduced_motion and blur_level > 0 and dt > 0. and dt < .15
+	var strength: float = BLUR_STRENGTH[blur_level]
+	var drift := camera_blur(previous,dt) * strength if active and blur_history else Vector2.ZERO
+	blur_history = active
+	running = move_toward(running,float(view.run),dt*5.5) if active else 0.
+	var hot = view.heat if lens_enabled and not reduced_motion else null
+	lens.visible = not still and (running>.01 or drift!=Vector2.ZERO or hot!=null)
 	if lens.visible:
-		var hot = view.heat
-		lens.material.set_shader_parameter("speed",running)
+		# World up in camera space tracks the horizon through pitch and roll.
+		lens.material.set_shader_parameter("camera_up",camera.transform.basis.transposed() * Vector3.UP)
+		lens.material.set_shader_parameter("half_height",tan(deg_to_rad(camera.fov)*.5))
+		lens.material.set_shader_parameter("drift",drift)
+		lens.material.set_shader_parameter("speed",running*strength)
 		lens.material.set_shader_parameter("heat",Vector4(hot[0],hot[1],clampf(hot[2]*.09,.065,.37),hot[3]) if hot else Vector4.ZERO)
+		lens.material.set_shader_parameter("climate",Vector4(view.wet,view.day,view.cloud,view.room))
+		lens.material.set_shader_parameter("stylize",0.0)
 		lens.material.set_shader_parameter("opacity",1.0)

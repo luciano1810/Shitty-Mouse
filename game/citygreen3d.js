@@ -3386,6 +3386,13 @@
       x0=Math.min(x0,f.x0);x1=Math.max(x1,f.x1+1);
       z0=Math.min(z0,f.y0);z1=Math.max(z1,f.y1+1);
     }
+    if(Number.isFinite(x0)){
+      grp._cullSphere=new THREE.Sphere(
+        new THREE.Vector3((x0+x1)*.5,8,(z0+z1)*.5),
+        Math.hypot((x1-x0)*.5,18,(z1-z0)*.5)+4
+      );
+      grp._cullCast=false;
+    }
     chunks.push({
       group: grp, cx: rec.cx, cz: rec.cz, x0,x1,z0,z1,
       x: (rec.cx + 0.5) * CHUNK, z: (rec.cz + 0.5) * CHUNK,
@@ -3452,7 +3459,6 @@
     const tBuild = (typeof performance !== 'undefined' ? performance.now() : Date.now());
     GRID = readGrid(cityRef);
     makeMaterials();
-    PB = new Buf(true);
     JETS = [];
     emptyFillers = [];
     totalTris = 0;
@@ -3483,8 +3489,13 @@
     const recs = Array.from(blockMap.values());
     recs.sort(function (a, b) { return a.cz - b.cz || a.cx - b.cx; });
 
+    const paintBuckets = new Map();
     for (let i = 0; i < recs.length; i++) {
       const rec = recs[i];
+      const pkey = (rec.cx >> 1) + '|' + (rec.cz >> 1);
+      let pb = paintBuckets.get(pkey);
+      if (!pb) { pb = new Buf(true); paintBuckets.set(pkey, pb); }
+      PB = pb;
       rec.b = newBuckets();
       CUR = rec.b;
       for (let k = 0; k < rec.items.length; k++) {
@@ -3509,16 +3520,23 @@
       rec.b = null;
     }
     CUR = null;
-
-    /* 全局地贴：远景只留这一层 */
-    const pgeo = PB.geo();
     PB = null;
-    if (pgeo) {
-      paintMesh = buildMesh(pgeo, M.paint, -3, 'cg:paint');
-      paintMesh.frustumCulled = false;
-      group.add(paintMesh);
+
+    /* 分块地贴：按 96×96m 空间分格视锥剔除，远景仍然完整保留 */
+    paintMesh = new THREE.Group();
+    paintMesh.name = 'cg:paint';
+    paintMesh.matrixAutoUpdate = false;
+    paintMesh.updateMatrix();
+    for (const [pkey, pb] of paintBuckets) {
+      const pgeo = pb.geo();
+      if (!pgeo) continue;
+      const pm = buildMesh(pgeo, M.paint, -3, 'cg:paint:' + pkey);
+      pm.castShadow = false;
+      pm.receiveShadow = true;
+      paintMesh.add(pm);
       totalTris += pgeo.getAttribute('position').count / 3;
     }
+    if (paintMesh.children.length) group.add(paintMesh);
     buildJets();
     window.CP3?.setMarketFixtures?.(marketFixtures);
     group.matrixAutoUpdate = false;

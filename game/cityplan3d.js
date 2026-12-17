@@ -2257,7 +2257,7 @@
     } else if (kind === 'apartment') {
       out.push('lobby'); for (var a = 1; a < n; a++) out.push('apartment');
     } else if (kind === 'school') {
-      out.push('lobby'); for (var sc = 1; sc < n; sc++) out.push(sc === n - 1 && n > 2 ? 'gym' : 'school');
+      out.push('lobby'); for (var sc = 1; sc < n; sc++) out.push(sc === n - 1 && (n > 2 || use === 'gym') ? 'gym' : 'school');
     } else if (kind === 'civic') {
       out.push('lobby');
       var civicProg = (use === 'clinic' || use === 'health') ? 'medical' : ((use === 'government' || use === 'archive' || use === 'customs' || use === 'port' || use === 'ferry') ? 'office' : 'club');
@@ -2313,17 +2313,53 @@
     ['restaurant','美食广场','海湾茶餐厅','手作烘焙','南洋咖啡'],
     ['club','星空影城','售票处','爆米花铺','放映厅']
   ];
+  // 选层器、门牌和室内生成器共用同一份场馆分区。
+  function publicFloorKit(name,use,program,level){
+    if(use==='school'){
+      if(program==='lobby')return '校务厅';
+      if(program==='school'){
+        if(/幼儿/.test(name))return '幼儿活动室';
+        if(/美术/.test(name))return '美术教室';
+        if(/小学/.test(name))return '普通教室';
+        return level%2?'科学教室':'阅览教室';
+      }
+    }
+    if(['hospital','emergency','clinic'].includes(use)){
+      if(program==='lobby')return '挂号大厅';
+      if(program==='medical'){
+        if(use==='emergency')return ['急诊部','检验科','护理站'][level-1]||'急诊部';
+        if(use==='hospital')return ['门诊部','检验科','住院部','护理站'][level-1]||'住院部';
+        return /护理/.test(name)?'护理站':level===1?'门诊部':'检验科';
+      }
+    }
+    if(use==='museum'){
+      if(/美术/.test(name))return '美术展厅';
+      if(/音乐/.test(name))return '音乐展厅';
+      if(/海图/.test(name))return '海图展厅';
+      if(/规划/.test(name))return '城市展厅';
+      return /纪念/.test(name)?'纪念展厅':'自然展厅';
+    }
+    if(use==='gym'&&program==='school')return '分区训练馆';
+    if(use==='school'&&program==='gym')return '健身房';
+    if(['cinema','theatre'].includes(use)&&['retail','club'].includes(program))return '放映厅';
+  }
   function makeFloors(b, n, kind, use) {
     var progs = programList(kind, use, n);
     var floors = [], usedTenant = new Set();
     for (var level = 0; level < progs.length; level++) {
-      const work=kind==='office' || (kind==='tower' && use!=='hotel') ? officeFloor(b,level,n) : null;
+      const civicOffice=kind==='civic' && level>0 && (use==='archive'||use==='government'||use==='port'||use==='customs');
+      const work=kind==='office' || (kind==='tower' && use!=='hotel') || civicOffice ? officeFloor(b,level,n) : null;
       var program = work ? work.program : progs[level];
       var theme = work ? work.theme : themeFor(program, kind, level);
       var tenant = work ? work.tenant : tenantFor(program, b, level, theme);
       if(b.complex){
         var dept=departments[level<n-2?level:departments.length+level-n];
         program=dept[0];theme=dept[1];tenant=dept[1];
+      }
+      const publicKit=!work&&!b.complex?publicFloorKit(b.name,use,program,level):undefined;
+      if(publicKit){
+        tenant=publicKit+' · F'+(level+1);
+        theme=publicKit;
       }
       if (work && usedTenant.has(tenant)) tenant += ' · F'+(level+1);
       if (usedTenant.has(tenant)) {
@@ -2335,7 +2371,7 @@
       var seed = (hashStr(b.id + '|' + level + '|layout') % 900000) + 100000;
       while (usedLayouts.has(seed)) seed = seed >= 999999 ? 100000 : seed + 1;
       usedLayouts.add(seed);
-      floors.push({ level: level, index: level, label: program === 'roof' ? 'RF' : 'F' + (level + 1), program: program, tenant: tenant, layout: seed, theme: theme, work, shops: b.complex ? dept.slice(2) : undefined, enterable: true });
+      floors.push({ level: level, index: level, label: program === 'roof' ? 'RF' : 'F' + (level + 1), program: program, publicKit, tenant: tenant, layout: seed, theme: theme, work, shops: b.complex ? dept.slice(2) : undefined, enterable: true });
     }
     return floors;
   }
@@ -2877,7 +2913,12 @@
         f.tenant=home?name+' · 楼上住户':f.level?name+' · 二楼':name;
       }
       usedNames.add(name);
-      infill.push(shop);allBuildings.push(shop);
+      // 海角站外的街铺使用堤岸网格，碰撞、拆除和门牌查询都走同一份索引。
+      if(x0<0||y0<0){
+        shop.fringe=true;
+        fringe.lots.push(shop);
+      }else infill.push(shop);
+      allBuildings.push(shop);
     }
     // The station, mall, workspaces and pier share one north/south axis.
     // Append after the legacy lots so saved addresses and layouts are stable.
@@ -2898,6 +2939,24 @@
     });
     buildings.push(centre);allBuildings.push(centre);
     applyParcels(lotsSource);
+  }
+  // 地块调整完成后，优先沿用原地址。只有楼名的公寓沿用原外墙编号，配最近的地面道路。
+  const homeAddresses=new Set();
+  const unnumbered=[];
+  for(const b of allBuildings){
+    if(b.kind!=='house'&&b.kind!=='apartment')continue;
+    const match=b.name.match(/^(.+?)(?:街屋)?\s*(\d+)\s*号?$/);
+    if(!match){unnumbered.push(b);continue;}
+    b.address=match[1].trim()+match[2]+'号';
+    homeAddresses.add(b.address);
+  }
+  for(const b of unnumbered){
+    const e=b.entrance;
+    const street=distanceToRoad(e.x+.5,e.y+.5).road?.name||districtById[b.district].name;
+    let number=1+hashStr(b.id+':no')%299;
+    while(homeAddresses.has(street+number+'号'))number++;
+    b.address=street+number+'号';
+    homeAddresses.add(b.address);
   }
   function applyParcels(records){
     entranceSet.clear();

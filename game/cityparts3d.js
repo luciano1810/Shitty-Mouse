@@ -86,7 +86,7 @@ const CITYPARTS=(()=>{
   }
   function add(o){
     const b=o.box;
-    if(!b || o.indexed || !Number.isFinite(b.x0+b.y0+b.z0+b.x1+b.y1+b.z1))return;
+    if(!b || o.indexed || o.noIndex || !Number.isFinite(b.x0+b.y0+b.z0+b.x1+b.y1+b.z1))return;
     if(b.y1-b.y0<.09 && b.y1<.18)return; // 地面拼缝和贴花
     o.indexed=true;
     if(o.sourceKind && o.fragments.length)searchable.push(o);

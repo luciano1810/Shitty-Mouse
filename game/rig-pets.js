@@ -19,8 +19,8 @@ const RIGPETS = (function(){
     parent.add(mesh);
     return mesh;
   }
-  function oval(parts,color,x,y,z,rx,ry,rz,ax=0,ay=0,az=0,n=14){
-    addPart(parts,sphG(1,n,Math.max(5,n*2/3|0)),color,x,y,z,ax,ay,az,rx,ry,rz);
+  function oval(parts,color,x,y,z,rx,ry,rz,ax=0,ay=0,az=0,n=16){
+    addPart(parts,sphG(1,n,Math.max(6,n*2/3|0)),color,x,y,z,ax,ay,az,rx,ry,rz);
   }
   function line(parts,color,points,radii){
     // 触须和唇线的切向连续，细线在近景不会呈现折角。
@@ -30,7 +30,7 @@ const RIGPETS = (function(){
       const a=Math.floor(i/3),b=Math.min(a+1,radii.length-1);
       return radii[a]+(radii[b]-radii[a])*(i%3)/3;
     });
-    addPart(parts,tube(curve.getPoints(segments),widths,5),color);
+    addPart(parts,tube(curve.getPoints(segments),widths,6),color);
   }
   const colors=new Map();
   function rgb(hex){
@@ -42,291 +42,267 @@ const RIGPETS = (function(){
     return x.map((v,i)=>(v+(y[i]-v)*sat(t))*light);
   }
 
-  // 贴着实际截面铺短毛。根部埋入皮毛，尖端沿背部向后梳，侧腹逐渐朝下。
-  // 共用躯干的索引网格和材质，轮廓上能保留参差的绒边。
-  function guardHairs(parts,skin,sides,big){
-    const {position,normal,color}=skin.attributes;
-    const rows=position.count/sides-2; // 前后端盖不植毛。
-    const p=[],ns=[],c=[],indices=[];
-    const base=new V(),n=new V(),flow=new V(),across=new V(),temp=new V();
-    const count=big?1850:1150;
-    for(let i=1;i<=count;i++){
-      const u=rand(7*i+22)*(rows-2)+.45,v=rand(41*i+5)*sides;
-      const j=Math.floor(v),k=Math.floor(u),a=k*sides+j,b=k*sides+(j+1)%sides;
-      const du=u-k,dv=v-j;
-      base.set(0,0,0);n.set(0,0,0);
-      for(let q=0;q<4;q++){
-        const ix=(q%2?b:a)+(q>1?sides:0);
-        const weight=(q%2?dv:1-dv)*(q>1?du:1-du);
-        base.addScaledVector(temp.fromBufferAttribute(position,ix),weight);
-        n.addScaledVector(temp.fromBufferAttribute(normal,ix),weight);
-      }
-      n.normalize();
-      if(n.y<-.55)continue;
-      const size=(big?.025:.008)*(.48+rand(i*17+8)*.92);
-      const tuft=sin(base.z*37+base.x*67)*.2;
-      flow.set((rand(i+8)-.5)*.42+tuft,big?-1.56:-.75,-1).addScaledVector(n,-n.dot(flow)).normalize();
-      across.crossVectors(n,flow).normalize();
-      const ix=p.length/3,lum=.80+rand(i*53+17)*.4;
-      for(let corner=0;corner<3;corner++){
-        temp.copy(base).addScaledVector(n,size*(corner===2?.25:-.09))
-          .addScaledVector(across,corner===2?0:(corner?1:-1)*size*.056)
-          .addScaledVector(flow,corner===2?size:0);
-        p.push(temp.x,temp.y,temp.z);ns.push(n.x,n.y,n.z);
-        const m=lum*(corner===2?1.1:.9);
-        c.push(color.getX(a)*m,color.getY(a)*m,color.getZ(a)*m);
-      }
-      indices.push(ix,ix+2,ix+1);
-    }
-    const g=new THREE.BufferGeometry();
-    g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
-    g.setAttribute('normal',new THREE.Float32BufferAttribute(ns,3));
-    g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));
-    g.setIndex(indices);
-    addPart(parts,g,'#ffffff');
-  }
+  // 顺着躯干表面轻柔贴伏的极短绒毛，避免任何外翘尖刺。
+  function guardHairs(){ /* 使用切向平滑的 SURFACE3.coat 绒边与家族 6 绒毛着色器，保持绘本轮廓洁净。 */ }
 
   function coat(pose,big){
     const parts=[];
-    // 水豚的腹线高于肘部，颈背从肩峰向头顶抬升。金丝熊沿腹部贴地，
-    // 宽后胯到颊囊之间保留厚实的肩毛，不露出细长的颈根。
+    // 水豚：圆润敦实的面包体态，厚实胸颈自然托起大脑袋，消除头颈断层。
+    // 金丝熊：圆滚滚的团子梨形，肥厚肩颈顺滑衔接颊囊。
     const rings=big?[
-      [-.352,.011,.022,0,.228],[-.344,.057,.065,0,.231],[-.324,.098,.095,0,.238],
-      [-.294,.126,.118,0,.248],[-.251,.146,.131,0,.255],[-.204,.157,.136,0,.258],
-      [-.152,.161,.134,0,.255],[-.100,.160,.131,0,.247],[-.035,.155,.128,0,.239],
-      [.034,.148,.126,0,.235],[.085,.143,.128,0,.239],[.123,.136,.128,0,.249],
-      [.156,.129,.129,0,.263],[.183,.12,.128,0,.279],[.207,.115,.12,0,.295],
-      [.225,.109,.109,0,.31],[.243,.099,.098,0,.322],[.261,.082,.082,0,.331],
-      [.273,.062,.069,0,.336],[.281,.038,.04,0,.339]
+      [-.354,.014,.024,0,.220],[-.346,.064,.072,0,.225],[-.322,.108,.105,0,.235],
+      [-.288,.138,.126,0,.248],[-.244,.156,.139,0,.257],[-.196,.164,.144,0,.260],
+      [-.144,.166,.142,0,.258],[-.088,.163,.138,0,.251],[-.026,.157,.133,0,.245],
+      [.036,.150,.130,0,.243],[.086,.144,.131,0,.250],[.124,.139,.133,0,.265],
+      [.156,.134,.134,0,.282],[.184,.128,.132,0,.296],[.210,.120,.124,0,.308],
+      [.232,.110,.114,0,.318],[.250,.096,.100,0,.324],[.266,.078,.082,0,.328],
+      [.278,.054,.060,0,.331],[.285,.026,.032,0,.332]
     ]:[
-      [-.149,.009,.017,0,.06],[-.143,.036,.036,0,.068],[-.13,.056,.053,0,.076],
-      [-.108,.074,.066,0,.081],[-.083,.084,.075,0,.085],[-.057,.087,.077,0,.085],
-      [-.027,.086,.076,0,.083],[.001,.084,.073,0,.081],[.032,.08,.071,0,.08],
-      [.053,.078,.069,0,.079],[.068,.075,.064,0,.079],[.082,.072,.059,0,.077],
-      [.097,.063,.051,0,.075],[.107,.043,.034,0,.073]
+      [-.150,.012,.020,0,.064],[-.144,.044,.042,0,.071],[-.130,.066,.059,0,.078],
+      [-.106,.081,.071,0,.083],[-.080,.089,.079,0,.086],[-.052,.091,.080,0,.087],
+      [-.022,.090,.079,0,.085],[.008,.088,.076,0,.084],[.036,.085,.074,0,.083],
+      [.058,.082,.072,0,.083],[.076,.079,.068,0,.083],[.092,.074,.062,0,.082],
+      [.106,.063,.052,0,.080],[.114,.040,.034,0,.078]
     ];
-    const skin=RIG.trunk(rings,40,big?.96:1,(i,x,y,j)=>{
-      const noise=rand(i*58+j*13+17);
+    const skin=RIG.trunk(rings,48,big?.94:.98,(i,x,y,j)=>{
+      const grain=(rand(i*58+j*13+17)-.5)*.045;
       if(big){
-        const tan=blend('#995e35','#633e2d',y*.74+.13*cos(i*.67)+.1*sin(j*6.7));
-        const collar=blend(tan,'#9a663f',sat((i-10)*.14));
-        return blend(collar,'#c69362',(-y-.39)*1.19,.84+.28*noise);
+        // 真实水豚的沉稳灰褐胡桃棕（去橙去艳）：脊背深褐、侧腹与胸颈温润大地灰棕。
+        const warm=blend('#654a39','#453125',sat(y*.65+.12*cos(i*.55)));
+        const neckWarm=blend(warm,'#6f5341',sat((i-12)*.12)*sat(.6-y));
+        const belly=blend(neckWarm,'#836652',sat((-y-.28)*1.15));
+        return belly.map(v=>v*(.98+grain));
       }
-      const gold=blend('#d78937','#91491f',(.58*y+.19*sin(i*.7+x*4)+noise*.25));
-      const bib=-.48+.083*sin(i*.99)+.72*bell((i-10)/1.47);
-      return blend(gold,'#f4e2c2',(bib-y+noise*.13)*4.7,.87+.23*noise);
-    },big?.73:.27);
+      // 奶酪白腰金丝熊：温润蜂蜜杏金头肩与臀背 + 大片软糯雪白胸腹与宽白腰。
+      const gold=blend('#d69245','#b46c2a',sat(.42*y+.10*sin(i*.65+x*3)+.06));
+      const waist=bell((i-5.8)/2.4)*sat((.48-y)*2.4);
+      const bib=-.32+.06*sin(i*.85)+.68*bell((i-9.6)/2.6);
+      const whiteMask=Math.max(sat((bib-y)*2.8),waist*.88);
+      const coatCol=blend(gold,'#ece8df',whiteMask);
+      return coatCol.map(v=>v*(.988+grain*.6));
+    },big?.58:.20);
     addPart(parts,skin,'#ffffff');
-    guardHairs(parts,skin,40,big);
     if(!big){
-      oval(parts,'#bc8c69',0,.056,-.143,.011,.01,.013,.48);
-      oval(parts,'#d5a089',0,.059,-.153,.006,.006,.006);
+      // 软萌的小绒球短尾，圆润外露在臀后不穿模。
+      oval(parts,'#ecd4bc',0,.065,-.151,.011,.010,.012,.22,0,0,14);
+      oval(parts,'#f6e5d2',0,.068,-.158,.0085,.0085,.0085,0,0,0,12);
     }
     const bodyMesh=bake(pose,parts,big?'capybara:coat':'hamster:coat');
-    window.SURFACE3?.coat(bodyMesh,big?.022:.009,big?7600:5200);
+    window.SURFACE3?.coat(bodyMesh,big?.0065:.0032,big?4200:2800);
     return {bodyMesh,bodySkin:skin.attributes.position.array};
   }
 
-  // 外耳壳的前几环向外翻，接着折向耳腔。耳根在下方，转动时不会脱离头骨。
+  // 圆润立体的耳廓。水豚耳位偏高靠后、呈深褐小圆耳；金丝熊耳廓粉润柔和。
   function ear(head,big,s){
-    const node=big?pivot(head,s*.079,.079,.071):pivot(head,s*.048,.046,.035);
-    const parts=[],w=big?.021:.023,h=big?.024:.029,d=big?.010:.008;
+    const node=big?pivot(head,s*.074,.087,.044):pivot(head,s*.046,.050,.034);
+    const parts=[],w=big?.022:.022,h=big?.026:.026,d=big?.011:.0085;
     const shell=loft('z',[
-      [-d,.31*w,.36*h,0,.55*h],[-.79*d,.7*w,.75*h,0,.59*h],
-      [-.38*d,.95*w,.94*h,0,.6*h],[.08*d,w,h,0,.62*h],
-      [.56*d,.96*w,h*.98,0,.62*h],[.79*d,.84*w,.86*h,0,.61*h],
-      [.25*d,.72*w,.69*h,0,.57*h],[-.3*d,.56*w,.54*h,0,.51*h],
-      [-.56*d,.24*w,.27*h,0,.45*h]
-    ],32,.91,(i,x,y)=>{
-      const rim=big?'#644636':'#4d433e',outer=big?'#48322b':'#312a29';
-      const base=i<5?blend(outer,rim,(i-2)*.5):blend(rim,big?'#2c201e':'#291e1f',(i-4)*.6);
-      return blend(base,big?'#85614d':'#875956',(-y+.12)*.64);
+      [-d,.34*w,.38*h,0,.52*h],[-.76*d,.74*w,.78*h,0,.58*h],
+      [-.35*d,.96*w,.95*h,0,.60*h],[.10*d,w,h,0,.62*h],
+      [.55*d,.95*w,.97*h,0,.62*h],[.78*d,.84*w,.86*h,0,.60*h],
+      [.26*d,.72*w,.70*h,0,.56*h],[-.28*d,.55*w,.53*h,0,.50*h],
+      [-.54*d,.25*w,.28*h,0,.44*h]
+    ],32,.92,(i,x,y)=>{
+      const outer=big?'#2c221e':'#cc9892';
+      const rim=big?'#43342e':'#d9a39d';
+      const inner=big?'#5c4840':'#f3beb7';
+      const base=i<5?blend(outer,rim,(i-1.5)*.45):blend(rim,big?'#1f1715':'#c28e88',(i-4.5)*.45);
+      const col=blend(base,inner,sat((-y+.22)*.58+(i>4?.25:0)));
+      // 金丝熊耳尖微带一抹极浅的灰褐毛绒边，整体呈粉嫩小圆熊耳。
+      return big?col:blend(col,'#9e847e',sat((y-.55)*1.4)*sat((4-i)*.4)*.38);
     });
-    // 耳甲向内折。耳尖宽、耳根窄，离开正面看仍可看到薄而卷曲的边缘。
     const p=shell.attributes.position;
     for(let i=0;i<p.count;i++){
       const x=p.getX(i)/w,y=p.getY(i)/h;
-      p.setXYZ(i,w*(x*(.79+.17*y)+s*.09*y),h*(y+.12*x*s-.18*x*x),
-        p.getZ(i)+d*(.49*x*x-.24*y+.3*x*s*y));
+      p.setXYZ(i,w*(x*(.82+.16*y)+s*.08*y),h*(y+.10*x*s-.15*x*x),
+        p.getZ(i)+d*(.44*x*x-.20*y+.26*x*s*y));
     }
     shell.computeVertexNormals();
     addPart(parts,shell,'#ffffff');
-    oval(parts,big?'#73503b':'#714845',-.24*w*s,.14*h,.18*d,.31*w,.24*h,.45*d);
-    line(parts,big?'#57382d':'#694847',[
-      [-s*.27*w,.16*h,.44*d],[-s*.46*w,.42*h,.1*d],
-      [-s*.52*w,.75*h,-.14*d],[-s*.36*w,1.12*h,.01*d]
-    ],[w*.11,w*.084,w*.052,w*.008]);
+    oval(parts,big?'#4c3b34':'#dfa39c',-.12*w*s,.18*h,.06*d,.22*w,.16*h,.28*d);
     bake(node,parts,'ear',RIG.matSkin());
     return node;
   }
 
   function eye(head,big,s){
-    const node=big?pivot(head,s*.095,.062,.119):pivot(head,s*.045,.014,.087);
+    const node=big?pivot(head,s*.086,.075,.127):pivot(head,s*.038,.020,.090);
     node.rotation.order='YXZ';
-    node.rotation.set(big?-.46:-.37,s*(big?1.32:.81),0);
-    const gloss=[],spark=[],rim=[],r=big?.017:.0119,h=big?.0068:.0126;
-    // 水豚眼皮低垂，眼角沿颧弓延伸。金丝熊的深色眼圈压在绒毛下。
-    const edge=big?'#382823':'#302425';
-    oval(rim,edge,0,0,-.0014,1.22*r,1.24*h,.0043,0,0,0,20);
-    oval(gloss,big?'#2e201b':'#1a1414',0,0,0,r,h,.0056,0,0,0,22);
-    oval(gloss,'#0c0b0b',-.06*r,.03*h,.0019,.74*r,.86*h,.004,0,0,0,20);
-    line(rim,big?'#513a2c':'#402b27',[
-      [-1.33*r,-.06*h,-.001],[-r,.51*h,.002],[-.32*r,h,.0036],
-      [.46*r,.93*h,.0036],[1.04*r,.36*h,.0016],[1.31*r,.04*h,-.002]
-    ],[.0004,.0016,.0023,.002,.0016,.00035]);
-    if(big)line(rim,'#896046',[
-      [-1.55*r,.68*h,-.003],[-.74*r,1.67*h,.0006],[.4*r,1.88*h,.0009],[1.47*r,.63*h,-.002]
-    ],[.0005,.0035,.0036,.0007]);
-    oval(spark,'#fff7e8',-.23*r,.24*h,.00572,(big?.09:.16)*r,.15*h,.0005);
-    oval(spark,'#b8c9d2',.34*r,-.22*h,.00546,.069*r,.073*h,.00035);
+    node.rotation.set(big?-.18:-.24,s*(big?1.36:.62),0);
+    const gloss=[],spark=[],rim=[],r=big?.0175:.0110,h=big?.0070:.0114;
+    // 水豚：高位平直的淡定半眯眼；金丝熊：纯净乌黑小黑豆眼，眼缘自然融入金毛。
+    const edge=big?'#2b1e19':'#9c6634';
+    oval(rim,edge,0,0,-.0015,1.22*r,1.24*h,.0034,0,0,0,22);
+    oval(gloss,big?'#211714':'#131011',0,0,0,r,h,.0052,0,0,0,24);
+    oval(gloss,'#080707',-.04*r,.02*h,.0018,.76*r,.84*h,.0038,0,0,0,22);
+    if(big){
+      line(rim,'#2c1e18',[
+        [-1.28*r,-.05*h,-.0008],[-.88*r,.56*h,.0022],[-.25*r,.98*h,.0034],
+        [.42*r,.92*h,.0034],[.95*r,.38*h,.0016],[1.24*r,.02*h,-.0015]
+      ],[.0004,.0016,.0023,.0020,.0014,.00035]);
+      line(rim,'#543e31',[
+        [-1.38*r,.72*h,-.0022],[-.62*r,1.50*h,.0006],[.35*r,1.62*h,.0009],[1.30*r,.64*h,-.0018]
+      ],[.00045,.0026,.0027,.0005]);
+    }else{
+      line(rim,'#8f5c2f',[
+        [-.95*r,.16*h,-.0006],[-.55*r,.76*h,.0009],[0,.94*h,.0012],
+        [.55*r,.76*h,.0009],[.95*r,.16*h,-.0006]
+      ],[.00015,.00045,.00058,.00045,.00015]);
+    }
+    // 绘本风清透双高光。
+    oval(spark,'#fffaf0',-.24*r,.25*h,.00575,(big?.14:.20)*r,(big?.19:.20)*h,.00055,0,0,0,12);
+    oval(spark,'#cce6f2',.31*r,-.24*h,.00545,(big?.075:.10)*r,(big?.095:.10)*h,.00035,0,0,0,10);
     bake(node,rim,'eye:rim');
     bake(node,gloss,'eye:iris',matCornea());
     bake(node,spark,'eye:light',matGlow()).castShadow=false;
     return node;
   }
 
-  // 用与截面相同的超椭圆反解触须、唇角的起点。末梢自然下垂，避免从两块
-  // 毛皮之间悬空伸出一排等长、同色的直线。
+  // 用与截面相同的超椭圆反解触须、唇角的起点。
   function widthAt(ring,y,round){
     const [,rx,ry,,oy]=ring;
     return rx*Math.pow(1-sat(Math.abs((y-oy)/ry))**(2/round),round/2);
   }
   function whiskers(parts,big,s,rings,round){
-    const count=big?7:9;
+    const count=3;
     for(let i=0;i<count;i++){
-      const f=i/(count-1),a=rand(i*37+682+s),b=rand(i*17+80-s);
-      const row=rings[(big?10:12)+i%3];
-      const y=(big?-.052:-.032)+f*(big?.043:.019),z=row[0];
-      const x=widthAt(row,y,round)-(big?.003:.0019);
-      const r=big?.00076:.00055;
-      const reach=(big?.059:.082)*(.48+.66*a);
-      const rise=reach*((f-.47)*(big?.88:.64)+.23*(b-.5));
-      const sweep=reach*(.48-.83*f+.27*(a-.5));
-      const tint=big?(b>.54?'#a88966':'#4e3f37'):(b>.49?'#c4b49f':'#6b5044');
+      const f=i/(count-1);
+      const row=rings[(big?8:12)+i%3];
+      const y=(big?-.018:-.026)+f*(big?.030:.013),z=row[0];
+      const x=widthAt(row,y,round)-(big?.003:.002);
+      const r=big?.00125:.00115;
+      const reach=(big?.032:.044)*(.86+.14*(1-Math.abs(f-.5)*2));
+      const rise=reach*((f-.5)*(big?.32:.26));
+      const sweep=-reach*(.28+.20*f);
+      const tint=big?(i===1?'#3b2b23':'#594235'):(i===1?'#d9d0c2':'#f2ece2');
       line(parts,tint,[
-        [s*x,y,z],[s*(x+.19*reach),y+.17*rise,z+.13*reach],
-        [s*(x+.57*reach),y+.61*rise-.007*b,z+.14*reach+.42*sweep],
-        [s*(x+reach),y+rise-(big?.022:.010)*(.38+b),z+sweep]
-      ],[r,.78*r,.45*r,.08*r]);
+        [s*x,y,z],[s*(x+.32*reach),y+.26*rise,z+.05*reach+.18*sweep],
+        [s*(x+.70*reach),y+.62*rise-.002,z+.04*reach+.58*sweep],
+        [s*(x+reach),y+rise-(big?.008:.0045),z+sweep]
+      ],[r,.84*r,.62*r,.30*r]);
     }
   }
 
   function capybaraFace(head){
     const face=[],gloss=[],chin=[];
-    // 枕骨压进颈背，眼眶高于鼻尖。鼻梁缓降，吻端接近垂直，唇边毛色更浅。
+    // 标志性真实水豚方砖头：耳、眼、鼻孔同在一条高水平线上，鼻梁平直、吻端宽厚钝方近乎垂直。
     const rings=[
-      [-.055,.064,.085,0,-.034],[-.012,.091,.096,0,-.013],[.017,.103,.104,0,-.003],
-      [.043,.11,.109,0,.005],[.066,.114,.108,0,.008],[.092,.112,.106,0,.008],
-      [.119,.106,.1,0,.006],[.142,.098,.096,0,.001],[.167,.089,.088,0,-.006],
-      [.193,.082,.08,0,-.015],[.209,.08,.076,0,-.02],[.224,.078,.071,0,-.024],
-      [.237,.074,.067,0,-.026],[.245,.068,.062,0,-.027],[.251,.057,.056,0,-.028],
-      [.254,.042,.047,0,-.028],[.256,.023,.034,0,-.028],[.257,.008,.018,0,-.027]
+      [-.074,.084,.088,0,-.016],[-.030,.101,.100,0,-.004],[.012,.106,.105,0,.002],
+      [.050,.108,.104,0,.004],[.090,.105,.100,0,.007],[.128,.097,.095,0,.010],
+      [.164,.089,.091,0,.012],[.196,.081,.087,0,.012],[.220,.075,.083,0,.010],
+      [.238,.070,.079,0,.007],[.250,.064,.073,0,.004],[.259,.055,.064,0,.001],
+      [.265,.043,.051,0,-.001],[.268,.027,.034,0,-.002],[.270,.010,.015,0,-.002]
     ];
-    const round=.82;
-    const mask=loft('z',rings,52,round,(i,x,y,j)=>{
-      const noise=rand(i*83+j*11+7);
-      const cheek=blend('#9c673e','#c89868',(-y-.17)*1.23);
-      const orbit=bell((i-6)/1.3)*bell((y-.54)/.22);
-      const base=blend(cheek,'#352824',.73*orbit);
-      const bridge=blend(base,'#503a32',sat(y*.97)*sat((i-5)*.18));
-      const muzzle=blend('#725446','#3f3332',y*.53+.5);
-      const mix=sat((i-9.8+.94*cos(y*4)+.31*sin(j*1.53)+noise*.67)/4.3);
-      return bridge.map((v,k)=>(v+(muzzle[k]-v)*mix)*(.86+noise*.25));
+    const round=.68;
+    const mask=loft('z',rings,56,round,(i,x,y,j)=>{
+      const grain=(rand(i*83+j*11+7)-.5)*.045;
+      const cheek=blend('#6a4e3c','#856854',sat((-y-.24)*1.05));
+      const orbit=bell((i-5.1)/1.35)*bell((y-.66)/.22);
+      const base=blend(cheek,'#33251e',.42*orbit);
+      const bridge=blend(base,'#463328',sat(y*.9)*sat((i-4)*.16));
+      const muzzle=blend('#4a3a32','#2b221f',sat(y*.42+.52));
+      const mix=sat((i-8.2+.75*cos(y*3.2))/3.6);
+      return bridge.map((v,k)=>(v+(muzzle[k]-v)*mix)*(.98+grain));
     });
-    FORM3.spherize?.(mask,.25,.02);
+    FORM3.spherize?.(mask,.22,.02);
     addPart(face,mask,'#ffffff');
-    const jaw=pivot(head,0,-.069,.119);
+
+    // 下颌紧收在方吻下缘内侧，静止时与方吻融为一体、平直利落。
+    const jaw=pivot(head,0,-.051,.114);
     addPart(chin,loft('z',[
-      [-.04,.055,.025,0,.004],[.013,.071,.029,0,-.007],[.049,.072,.028,0,-.012],
-      [.086,.067,.024,0,-.017],[.113,.057,.019,0,-.018],[.124,.043,.014,0,-.017],
-      [.131,.02,.008,0,-.015]
-    ],32,.89,(i,x,y)=>blend('#a27c5a','#553d33',.11*i+.24*y)),'#ffffff');
-    oval(chin,'#392521',0,.0008,.083,.06,.012,.044);
+      [-.035,.046,.016,0,.002],[.010,.055,.018,0,-.003],[.046,.054,.017,0,-.006],
+      [.080,.048,.015,0,-.007],[.104,.039,.012,0,-.008],[.116,.025,.009,0,-.007],
+      [.122,.011,.005,0,-.006]
+    ],32,.80,(i,x,y)=>blend('#755846','#42322a',sat(.10*i+.22*y))),'#ffffff');
+    oval(chin,'#3b2822',0,.001,.068,.043,.008,.034);
     const jawSkin=bake(jaw,chin,'jaw').geometry.attributes.position.array;
-    line(face,'#3b302b',[[0,-.02,.257],[0,-.042,.2572],[0,-.062,.2563],[0,-.075,.2544]],
-      [.00035,.0011,.0014,.0014]);
+
+    // 垂直平钝的吻端人中线。
+    line(face,'#2c201c',[[0,.022,.270],[0,-.006,.270],[0,-.034,.2685],[0,-.055,.264]],
+      [.0003,.0010,.00125,.00125]);
     for(const s of [-1,1]){
-      // 朝外上方张开的鼻翼。截面越过外缘后向内折返，让孔洞在侧光下有深度。
+      // 高位侧前方的柔和鼻孔（与眼、耳在一条水平线上）。
       const naris=loft('z',[
-        [-.012,.024,.017],[-.004,.025,.017],[.002,.021,.014],[.004,.016,.01],
-        [.003,.013,.007],[-.0005,.011,.005],[-.004,.006,.003]
-      ],26,.91,(i,x,y)=>{
-        const k=1+.14*y+.08*x*s;
-        return blend('#59423a','#171315',sat((i-3)*.62),k);
+        [-.007,.014,.0095],[-.002,.0145,.0098],[.0014,.012,.008],[.002,.009,.0056],
+        [.0004,.0072,.0040],[-.0024,.0040,.0022]
+      ],24,.88,(i,x,y)=>{
+        const k=1+.08*y+.05*x*s;
+        return blend('#45332c','#171212',sat((i-2.2)*.64),k);
       });
-      addPart(face,naris,'#ffffff',s*.046,.008,.2525,-.32,s*.43,-s*.48);
-      oval(gloss,'#171314',s*.046,.008,.2535,.011,.005,.0018,-.32,s*.43,-s*.48);
-      const lip=[[0,-.075,.2544]];
-      for(const [i,y] of [[15,-.074],[14,-.078],[13,-.081],[12,-.084],[11,-.086]]){
-        lip.push([s*(widthAt(rings[i],y,round)+.0007),y,rings[i][0]+.0006]);
+      addPart(face,naris,'#ffffff',s*.038,.043,.260,-.18,s*.46,-s*.36);
+      oval(gloss,'#141010',s*.038,.043,.2608,.0075,.0036,.0013,-.18,s*.46,-s*.36,16);
+      // 钝方吻底部的温柔唇线。
+      const lip=[[0,-.055,.264]];
+      for(const [i,y] of [[12,-.054],[11,-.058],[10,-.062],[9,-.065],[8,-.067]]){
+        lip.push([s*(widthAt(rings[i],y,round)+.0005),y,rings[i][0]+.0005]);
       }
-      line(face,'#422e27',lip,[.0014,.0014,.0015,.0012,.001,.0003]);
+      line(face,'#2d211c',lip,[.0012,.0012,.0013,.0010,.0008,.00025]);
       whiskers(face,true,s,rings,round);
     }
     const cheeks=bake(head,face,'capybara:face');
-    window.SURFACE3?.coat(cheeks,.010,2300);
+    window.SURFACE3?.coat(cheeks,.0038,1100);
     bake(head,gloss,'nostrils',matCornea());
     return {jaw,jawSkin,faceSkin:mask.attributes.position.array};
   }
 
   function hamsterFace(head){
     const face=[],noseParts=[],chin=[];
-    // 金丝熊的黑颊纹从耳根斜向前下方，与后侧浅色的月牙分开。
-    // 用真实长度绘制花色，让条纹的位置不随截面细分数量改变。
+    // 圆润饱满的头颅与厚实肩颈自然融合，彻底消除颊后黑沟。
     const rings=[
-      [-.04,.04,.042,0,-.001],[-.014,.064,.063,0,.001],[.004,.071,.068,0,.003],
-      [.016,.075,.069,0,.003],[.026,.076,.069,0,.003],[.036,.075,.068,0,.002],
-      [.046,.073,.066,0,.001],[.056,.071,.062,0,-.001],[.064,.067,.058,0,-.002],
-      [.074,.062,.052,0,-.004],[.081,.056,.047,0,-.005],[.087,.05,.043,0,-.006],
-      [.094,.043,.037,0,-.008],[.101,.036,.031,0,-.011],[.108,.029,.026,0,-.014],
-      [.115,.022,.019,0,-.016],[.121,.015,.014,0,-.017],[.124,.008,.009,0,-.018]
+      [-.044,.060,.058,0,-.002],[-.022,.073,.068,0,.001],[-.002,.078,.071,0,.003],
+      [.014,.080,.071,0,.003],[.028,.080,.070,0,.003],[.040,.078,.068,0,.002],
+      [.050,.075,.065,0,.001],[.060,.072,.061,0,-.001],[.068,.068,.057,0,-.002],
+      [.076,.063,.052,0,-.004],[.083,.057,.047,0,-.005],[.090,.050,.042,0,-.006],
+      [.097,.043,.036,0,-.008],[.104,.036,.031,0,-.010],[.110,.029,.025,0,-.013],
+      [.116,.022,.019,0,-.015],[.121,.015,.014,0,-.016],[.124,.008,.009,0,-.017]
     ];
-    const round=.97;
+    const round=.96;
     const mask=loft('z',rings,56,round,(i,x,y,j)=>{
-      const z=rings[i][0],noise=rand(i*47+j*11);
-      const gold=blend('#d88a37','#a25724',.56*y+.36*sat((.089-z)*12)+.15*noise);
-      const orbit=bell((z-.087)/.015)*bell((y-.47)/.35);
-      const crown=blend(gold,'#35241d',orbit*.93);
-      const stripeAxis=.046-.031*y-.007*y*y+.0027*(noise-.5);
-      const stripe=bell((z-stripeAxis)/.0108)*sat((.59-y)*5)*sat((y+.62)*7);
-      const crescent=bell((z-stripeAxis+.019)/.012)*sat((.53-y)*5)*sat((y+.84)*5);
-      const cheeks=blend(blend(crown,'#f1d6ab',.78*crescent),'#3b2821',sat(1.24*stripe));
-      const edge=-.54+.55*sat((z-.058)*17)+.086*noise;
-      const muzzle=blend(cheeks,'#db9d6c',sat((z-.083)*23)*sat(.98-y));
-      return blend(muzzle,'#f6e9cb',(edge-y)*4.3,.89+.2*noise);
+      const z=rings[i][0],grain=(rand(i*47+j*11)-.5)*.032;
+      // 柔和蜂蜜杏金面颊（无突兀深黑竖条），吻端与下颌自然晕染成奶白毛茸茸小嘴套。
+      const gold=blend('#d89548','#b56f2d',sat(.42*y+.22*sat((.082-z)*10)));
+      const orbit=bell((z-.090)/.014)*bell((y-.48)/.28);
+      const crown=blend(gold,'#945b2c',orbit*.26);
+      const snoutWhite=sat((z-.086)*22)*sat(.78-y*.9);
+      const muzzle=blend(crown,'#efe7db',snoutWhite*.78);
+      const edge=-.42+.52*sat((z-.056)*15);
+      const col=blend(muzzle,'#eeeae2',sat((edge-y)*3.2));
+      return col.map(v=>v*(.988+grain));
     });
     const pos=mask.attributes.position;
     const swell=new Float32Array(pos.count*3);
     for(let i=0;i<pos.count;i++){
       const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
-      const k=bell((z-.043)/.037)*bell((y+.019)/.028)*sat((Math.abs(x)-.012)/.037);
+      // 饱满软萌的仓鼠嘟嘟颊囊与圆润小吻垫。
+      const k=bell((z-.044)/.042)*bell((y+.016)/.032)*sat((Math.abs(x)-.016)/.042);
       const dx=k*Math.sign(x);
-      pos.setXYZ(i,x+.010*dx,y-.005*k,z+.003*k);
-      swell[i*3]=.012*dx;swell[i*3+1]=-.005*k;swell[i*3+2]=.004*k;
+      pos.setXYZ(i,x+.0075*dx,y-.0032*k,z+.0022*k);
+      swell[i*3]=.0135*dx;swell[i*3+1]=-.0045*k;swell[i*3+2]=.0038*k;
     }
     mask.computeVertexNormals();
+    FORM3.spherize?.(mask,.26,.025);
     addPart(face,mask,'#ffffff');
-    const jaw=pivot(head,0,-.035,.056),nose=pivot(head,0,-.017,.1215);
-    oval(chin,'#e3cfb4',0,-.006,.03,.032,.013,.031,.13);
-    oval(chin,'#643e37',0,.001,.033,.026,.005,.024);
+
+    // 小巧内收的奶白下颌，消除悬空托盘下巴。
+    const jaw=pivot(head,0,-.028,.052),nose=pivot(head,0,-.015,.1225);
+    oval(chin,'#eee9e0',0,-.004,.024,.022,.009,.023,.10,0,0,16);
+    oval(chin,'#b06d6c',0,.001,.025,.017,.004,.018,0,0,0,14);
+    // 圆润饱满的樱花粉小圆鼻头。
     addPart(noseParts,loft('y',[
-      [-.008,.003,.002],[-.004,.007,.004],[.001,.009,.0058],[.005,.007,.0047],[.007,.004,.0028]
-    ],20,.92,(i,x,y)=>blend('#95594f','#cf8d7b',.22*i)),'#ffffff');
+      [-.0075,.0036,.0026],[-.0038,.0076,.0050],[.001,.0096,.0062],[.0052,.0076,.0050],[.0072,.0040,.0028]
+    ],22,.94,(i,x,y)=>blend('#d47b7d','#f1a4a2',.24*i)),'#ffffff');
     for(const s of [-1,1]){
-      oval(noseParts,'#64302d',s*.0048,.0005,.0045,.0024,.0011,.0009,0,s*.34,s*.51);
-      line(face,'#816052',[[0,-.022,.124],[0,-.028,.122],[s*.004,-.033,.12],
-        [s*.009,-.036,.114],[s*.014,-.037,.109]],[.00068,.00071,.00073,.0006,.00016]);
+      oval(noseParts,'#96484b',s*.0046,.0005,.0048,.0022,.0010,.0008,0,s*.32,s*.48,12);
+      line(face,'#a67b72',[[0,-.021,.124],[0,-.0265,.1222],[s*.0042,-.0305,.1195],
+        [s*.0092,-.0325,.114],[s*.0135,-.033,.109]],[.00062,.00068,.00070,.00055,.00015]);
       whiskers(face,false,s,rings,round);
     }
     const cheeks=bake(head,face,'hamster:face');
-    window.SURFACE3?.coat(cheeks,.0054,2350);
+    window.SURFACE3?.coat(cheeks,.0022,1000);
     // 形变只作用于面皮。眼睛、下颌和鼻尖有独立关节，进食时不会跟着被拉宽。
-    // 原生渲染适配器传递动态顶点缓冲。把颊囊变化写入首段截面，
-    // 让实际接地计算也读到当前形状。进食以外不做逐帧重传。
     const attr=cheeks.geometry.attributes.position;
     const faceSkin=attr.array.subarray(0,swell.length);
     attr.setUsage(THREE.DynamicDrawUsage);
-    cheeks.geometry.boundingSphere.radius+=.012;
+    cheeks.geometry.boundingSphere.radius+=.014;
     let previous=0;
     function inflate(amount){
       const k=Math.round(amount*48)/48;
@@ -341,33 +317,34 @@ const RIGPETS = (function(){
   }
 
   function leg(pose,big,front,s){
-    const x=big?(front?.081:.09):(front?.044:.048);
+    const x=big?(front?.082:.091):(front?.044:.048);
     const y=big?(front?.244:.262):(front?.061:.071);
     const z=big?(front?.147:-.209):(front?.063:-.078);
     const a=y*(front?.54:.55),b=y*(big?(front?.42:.445):.50);
-    const radius=big?(front?.052:.066):(front?.021:.032);
+    const radius=big?(front?.058:.073):(front?.023:.034);
     const ankle=big?.021:.009;
     const hip=pivot(pose,s*x,y,z),knee=pivot(hip,0,-a,0),foot=pivot(knee,0,-b,0);
     const paw=[];
-    const footColor=big?'#493831':'#cf9682';
-    // 整条腿用一张蒙皮。肘部上下各三圈截面连续分配给大臂和小臂，
-    // 弯曲时保留曲面的切线，避免两个刚性球头相交形成接缝。
+    const footColor=big?'#352a25':'#ebada4';
+    // 整条腿用一张蒙皮，肩髋上部平滑内收融入躯干，避免硬折缝。
     const r=radius;
     const rows=[
-      [-a-b-ankle*.41,.27*r,.32*r],[-a-b,.36*r,.45*r],
-      [-a-.82*b,.35*r,.4*r],[-a-.55*b,.39*r,.44*r],[-a-.27*b,.49*r,.56*r],
-      [-a-.13*b,.55*r,.62*r],[-a,.57*r,.7*r],[-a*.88,.62*r,.77*r],
-      [-a*.73,.75*r,.88*r],[-a*.54,.88*r,1.03*r],
-      [-a*.29,.97*r,1.19*r],[-a*.08,1.01*r,1.27*r],
-      [a*.19,.88*r,1.19*r,-s*r*.14],[a*.43,.53*r,.72*r,-s*r*.31],
-      [a*.53,.25*r,.33*r,-s*r*.38]
+      [-a-b-ankle*.40,.30*r,.35*r],[-a-b,.39*r,.48*r],
+      [-a-.82*b,.38*r,.44*r],[-a-.55*b,.43*r,.49*r],[-a-.27*b,.53*r,.61*r],
+      [-a-.13*b,.59*r,.67*r],[-a,.62*r,.74*r],[-a*.88,.68*r,.82*r],
+      [-a*.73,.79*r,.92*r,-s*r*.04],[-a*.54,.89*r,1.04*r,-s*r*.09],
+      [-a*.29,.96*r,1.16*r,-s*r*.16],[-a*.08,.97*r,1.22*r,-s*r*.24],
+      [a*.18,.84*r,1.12*r,-s*r*.34],[a*.40,.54*r,.74*r,-s*r*.46],
+      [a*.52,.26*r,.34*r,-s*r*.54]
     ];
-    const skin=loft('y',rows,20,.96,(i,x,y,j)=>{
-      const dark=big?'#4e3b33':'#e2c0a8';
-      const middle=big?'#704d37':'#e4d1b9';
-      const upper=big?'#99643e':front?'#ecddc2':'#ce8033';
-      const base=blend(dark,middle,sat((i-1)/5));
-      return blend(base,upper,sat((i-5)/5),.83+.29*rand(i*19+j*137));
+    const skin=loft('y',rows,24,.96,(i,x,y,j)=>{
+      const grain=(rand(i*19+j*137)-.5)*.04;
+      const dark=big?'#3b2d26':'#f0cbc2';
+      const middle=big?'#533d30':'#efebe2';
+      const upper=big?'#654a39':'#ede8de';
+      const base=blend(dark,middle,sat((i-1)/4.6));
+      const col=blend(base,upper,sat((i-4.5)/5.0));
+      return col.map(v=>v*(.988+grain));
     });
     const {position}=skin.attributes,count=position.count;
     const weights=new Uint8Array(count*4),indices=new Uint16Array(count*4);
@@ -390,23 +367,23 @@ const RIGPETS = (function(){
       [new THREE.Matrix4(),new THREE.Matrix4().makeTranslation(0,a,0)]),new THREE.Matrix4());
     hip.add(legMesh);
 
-    const width=big?.026:.012,len=big?(front?.038:.042):(front?.017:.025);
-    // 水豚的掌背较深，趾根之间有薄蹼。金丝熊掌部由浅毛过渡到肉色趾尖。
+    const width=big?.027:.0125,len=big?(front?.037:.041):(front?.015:.022);
+    // 水豚：厚实圆钝的小蹼掌；金丝熊：娇小圆润的粉白小肉爪。
     addPart(paw,loft('z',[
-      [-len*.64,.46*width,.5*ankle,0,-.19*ankle],[-len*.25,.8*width,.78*ankle,0,-.15*ankle],
-      [len*.18,.91*width,.66*ankle,0,-.29*ankle],[len*.62,width,.49*ankle,0,-.43*ankle],
-      [len*.99,width*.94,.25*ankle,0,-.62*ankle],[len*1.12,width*.57,.16*ankle,0,-.72*ankle]
-    ],16,.83,(i,x,y)=>blend(big?'#604839':'#e8d6c2',footColor,.27*i)),'#ffffff');
+      [-len*.62,.50*width,.52*ankle,0,-.18*ankle],[-len*.24,.84*width,.80*ankle,0,-.14*ankle],
+      [len*.18,.94*width,.68*ankle,0,-.28*ankle],[len*.60,width,.50*ankle,0,-.42*ankle],
+      [len*.94,width*.92,.28*ankle,0,-.58*ankle],[len*1.06,width*.58,.18*ankle,0,-.68*ankle]
+    ],18,.86,(i,x,y)=>blend(big?'#4a382e':'#f3e3ce',footColor,.26*i)),'#ffffff');
     const toes=front?4:big?3:5;
     for(let i=0;i<toes;i++){
-      const j=2*i/(toes-1)-1,tz=len*(1-.22*j*j);
-      const radius=width/toes*1.14;
-      oval(paw,footColor,j*width*.84,-ankle*.52,tz,radius,.46*ankle,len*.58,.045,j*.26,0,10);
-      const tip=tz+len*.49;
-      line(paw,big?'#292322':'#e2c6b5',[
-        [j*width,-ankle*.43,tip-.13*len],[j*width*1.04,-ankle*.53,tip],
-        [j*width*1.13,-ankle*.76,tip+.19*len]
-      ],[radius*.67,radius*.6,radius*(big?.32:.09)]);
+      const j=2*i/(toes-1)-1,tz=len*(.95-.20*j*j);
+      const tr=width/toes*(big?1.18:1.12);
+      oval(paw,footColor,j*width*.80,-ankle*.50,tz,tr,.48*ankle,len*(big?.52:.44),.04,j*.22,0,12);
+      const tip=tz+len*(big?.44:.36);
+      line(paw,big?'#3b2d28':'#f1ded0',[
+        [j*width*.92,-ankle*.44,tip-.12*len],[j*width*.96,-ankle*.54,tip],
+        [j*width*1.02,-ankle*.72,tip+(big?.16:.11)*len]
+      ],[tr*.62,tr*.52,tr*(big?.34:.14)]);
     }
     const pawSkin=bake(foot,paw,'paw',RIG.matSkin()).geometry.attributes.position.array;
     return {hip,knee,foot,legSkin:position.array,weights,pawSkin,x,y,z,a,b,ankle,s,front};
@@ -461,7 +438,7 @@ const RIGPETS = (function(){
   function build(id,root,pose){
     const big=id==='capybara';
     const {bodyMesh,bodySkin}=coat(pose,big);
-    const neck=big?.327:.087;
+    const neck=big?.324:.088;
     const headPivot=pivot(pose,0,neck,big?.182:.058);
     const {jaw,nose,inflate,jawSkin,faceSkin}=big?capybaraFace(headPivot):hamsterFace(headPivot);
     const noseY=nose?.position.y;
@@ -582,4 +559,3 @@ const RIGPETS = (function(){
   }
   return {build};
 })();
-

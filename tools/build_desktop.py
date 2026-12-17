@@ -59,7 +59,7 @@ def export(args):
         for directory in ("runtime", "game", "ui", "shaders", "bin"):
             shutil.copytree(ROOT / directory, project / directory,
                             ignore=shutil.ignore_patterns("verify.gd*", "diagnostics.js", "rail_inspect.js", ".DS_Store"))
-        for source in ("main.tscn", "project.godot"):
+        for source in ("main.tscn", "world_overlay.tscn", "project.godot"):
             shutil.copy2(ROOT / source, project)
         presets = (ROOT / "export_presets.cfg").read_text(encoding="utf8")
         if template.is_file():

@@ -301,8 +301,9 @@ const RoadDamage=(()=>{
     if(s&&typeof CITYDAMAGE!=='undefined'){
       CITYDAMAGE.record('viaductSpan',{x:pier.x,y,z:pier.z,base:y,scope:'street'},true,fromRat);
     }
-    if(typeof UI3!=='undefined'&&typeof rat!=='undefined'&&Math.hypot(pier.x-rat.x/TILE,pier.z-rat.y/TILE)<64){
-      UI3.toast((h?.name||'城市高架')+' · 桥墩损毁，高架桥面坍塌','warn');
+    if(typeof CITY_NEWS!=='undefined'&&CITY_NEWS.breaking&&typeof rat!=='undefined'&&Math.hypot(pier.x-rat.x/TILE,pier.z-rat.y/TILE)<64){
+      CITY_NEWS.breaking((h?.name||'城市高架')+'桥墩损毁，高架桥面坍塌！',
+        '高架道路中断，过往车辆请立即绕行',{topic:'broken',where:h?.name||'城市高架'});
     }
     return ()=>{
       for(const [row,gx,ch] of saved)if(row[gx]==='c')row[gx]=ch;
@@ -362,7 +363,7 @@ const RoadDamage=(()=>{
     if(f.primary){
       const hit=()=>{
         if(typeof CITYDAMAGE!=='undefined')
-          CITYDAMAGE.area(at,Math.min(3.9,f.spanR*.68),f.fromRat,{amount:8});
+          CITYDAMAGE.area(at,Math.min(3.9,f.spanR*.68),f.fromRat,{amount:8,facades:3});
         if(window.CR3?.carriageAt?.(x,z)&&!gap(x,z,groundY)&&sites.length<30){
           const r=Math.min(2.4,Math.max(1.15,f.spanR*.36));
           const crater={x,y:groundY,z,dx:noise(x,z)*6.28,dz:noise(z,x)*6.28,r,

@@ -48,11 +48,11 @@ const CITYGAME = (function(){
     workstation:{label:'工位抽屉',loot:['coffee','cheese','glow'],stock:2,noise:6},
     meeting:   {label:'会议茶点',loot:['rice','coffee','milk','cheese'],stock:3,noise:5},
     files:     {label:'档案柜',loot:['glow','cheese'],stock:2,noise:11},
-    fridge:    { label: '冰箱',     loot: ['milk','cheese','fish','chili'], stock: 6, noise: 9 },
-    freezer:   { label: '冷柜',     loot: ['fish','cheese','glow','milk'], stock: 6, noise: 9 },
-    shelf:     { label: '货架',     loot: ['cheese','milk','chili','glow','coffee','rice','fish'], stock: 7, noise: 9 },
-    counter:   { label: '柜台',     loot: ['rice','milk','cheese'], stock: 5, noise: 8 },
-    minibar:   { label: '迷你吧',   loot: ['coffee','chili','milk'], stock: 5, noise: 7 },
+    fridge:    { label: '冰箱',     loot: ['milk','cheese','fish','chili','soda','ice','durian'], stock: 6, noise: 9 },
+    freezer:   { label: '冷柜',     loot: ['ice','fish','cheese','glow','milk','soda'], stock: 6, noise: 9 },
+    shelf:     { label: '货架',     loot: ['cheese','milk','chili','glow','coffee','rice','fish','banana','rainbow','soda'], stock: 7, noise: 9 },
+    counter:   { label: '柜台',     loot: ['rice','milk','cheese','banana','ice'], stock: 5, noise: 8 },
+    minibar:   { label: '迷你吧',   loot: ['coffee','chili','milk','soda','ice'], stock: 5, noise: 7 },
     locker:    { label: '储物柜',   loot: ['cheese','glow','milk'], stock: 5, noise: 10 },
     reception: { label: '前台',     loot: ['cheese','milk','glow'], stock: 5, noise: 8 },
     hoststand: { label: '迎宾台',   loot: ['cheese','milk'], stock: 4, noise: 7 },
@@ -78,9 +78,9 @@ const CITYGAME = (function(){
     utilityCabinet: { label:'配电柜',loot:['glow','cheese'],stock:2,noise:15 },
     parcelLocker: { label:'快递柜',loot:['chili','cheese','milk'],stock:3,noise:9 },
     drawerUnit: { label:'抽屉柜',loot:['cheese','milk'],stock:2,noise:5 },
-    vendingMachine: { label: '自动售货机', loot: ['coffee','milk','rice','cheese'], stock: 4, noise: 8 },
-    foodStall:      { label: '小吃摊',     loot: ['fish','rice','chili','cheese','milk'], stock: 5, noise: 10 },
-    dumpsterBin:    { label: '大型垃圾箱', loot: ['cheese','milk','chili','fish'], stock: 6, noise: 16 },
+    vendingMachine: { label: '自动售货机', loot: ['coffee','milk','rice','cheese','soda','ice'], stock: 4, noise: 8 },
+    foodStall:      { label: '小吃摊',     loot: ['fish','rice','chili','cheese','milk','banana','durian','rainbow','ice'], stock: 5, noise: 10 },
+    dumpsterBin:    { label: '大型垃圾箱', loot: ['cheese','milk','chili','fish','banana','durian'], stock: 6, noise: 16 },
     trash:          { label: '垃圾桶',     loot: ['cheese','milk','chili'], stock: 3, noise: 13 },
     newspaperBox:   { label: '报箱',       loot: ['cheese','glow'], stock: 2, noise: 8 },
     crate:          { label: '货箱',       loot: ['cheese','milk','glow'], stock: 4, noise: 12 },
@@ -201,67 +201,307 @@ const CITYGAME = (function(){
     standbyLights.visible=!visible;
   }
 
-  /* ---------- 一层入口 ---------- */
+  /* ---------- 一层入口（8 种建筑门型，启动时一次性建好，切换零分配） ---------- */
   function buildDoorRig(){
     if (doorRig) return;
     const g = new THREE.Group();
     g.name = 'city20:sliding-door';
-    const frameMat = new THREE.MeshStandardMaterial({
-      color: 0x2a3038, roughness: 0.36, metalness: 0.68
-    });
+    const W = 1.10, H = 2.36;
+    const HX = W * 0.47;
+
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x2a3038, roughness: 0.40, metalness: 0.56 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x7b5334, roughness: 0.68, metalness: 0.12 });
+    const leafAltMat = new THREE.MeshStandardMaterial({ color: 0x5f3f26, roughness: 0.72, metalness: 0.10 });
+    const metalLeafMat = new THREE.MeshStandardMaterial({ color: 0x62707a, roughness: 0.42, metalness: 0.62 });
+    const metalAltMat = new THREE.MeshStandardMaterial({ color: 0x4b565e, roughness: 0.46, metalness: 0.58 });
+    const accentMat = new THREE.MeshStandardMaterial({ color: 0xc8b07a, roughness: 0.28, metalness: 0.78 });
+    const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x20252a, roughness: 0.45, metalness: 0.55 });
     const glassMat = new THREE.MeshStandardMaterial({
       color: 0x8fd4e4, roughness: 0.12, metalness: 0.22,
       transparent: true, opacity: 0.44, emissive: 0x1c5260, emissiveIntensity: 0.35,
       side: THREE.DoubleSide, depthWrite: false
     });
-    // 一格入口净宽。外侧固定亮窗与内侧门洞齐边，开门时只有中间两扇滑动。
-    const W = 1.10, H = 2.36;
-    const sideLight=new THREE.BoxGeometry(.318,H-.17,.049);
-    const sidePost=new THREE.BoxGeometry(.057,H,.099);
-    for(const sign of [-1,1]){
-      const fixed=new THREE.Mesh(sideLight,glassMat);
-      fixed.position.set(sign*.71,H/2,0);g.add(fixed);
-      const bar=new THREE.Mesh(sidePost,frameMat);
-      bar.position.set(sign*.891,H/2,0);g.add(bar);
-    }
-
-    const postGeo = new THREE.BoxGeometry(0.10, H, 0.12);
-    for (const sx of [-1, 1]){
-      const p = new THREE.Mesh(postGeo, frameMat);
-      p.position.set(sx * (W / 2 - 0.05), H / 2, 0);
-      g.add(p);
-    }
-    const lintel = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.12, 0.14), frameMat);
-    lintel.position.set(0, H - 0.02, 0);
-    g.add(lintel);
-    const sill = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.045, 0.20), frameMat);
-    sill.position.set(0, 0.025, 0);
-    g.add(sill);
-
-    const panelGeo = new THREE.BoxGeometry(W * 0.47, H - 0.22, 0.055);
-    const left = new THREE.Mesh(panelGeo, glassMat);
-    const right = new THREE.Mesh(panelGeo, glassMat);
-    left.position.set(-W * 0.235, H / 2 - 0.02, 0.035);
-    right.position.set(W * 0.235, H / 2 - 0.02, 0.035);
-    g.add(left, right);
-
-    const handleMat = new THREE.MeshStandardMaterial({ color: 0xc8b07a, roughness: 0.3, metalness: 0.8 });
-    const hGeo = new THREE.BoxGeometry(0.035, 0.72, 0.035);
-    const hl = new THREE.Mesh(hGeo, handleMat);
-    const hr = new THREE.Mesh(hGeo, handleMat);
-    hl.position.set(W*.235-.08,1.08-left.position.y,.055);
-    hr.position.set(-W*.235+.08,1.08-right.position.y,.055);
-    left.add(hl);right.add(hr);
-
-    /* 门头灯条：给门口一点暖光，不增加动态点光 */
+    const warmGlassMat = new THREE.MeshStandardMaterial({
+      color: 0xf4d8a0, roughness: 0.26, metalness: 0.08,
+      transparent: true, opacity: 0.66, emissive: 0x7a5724, emissiveIntensity: 0.38,
+      side: THREE.DoubleSide, depthWrite: false
+    });
+    const frostMat = new THREE.MeshStandardMaterial({
+      color: 0xdce8ee, roughness: 0.35, metalness: 0.12,
+      transparent: true, opacity: 0.58, side: THREE.DoubleSide, depthWrite: false
+    });
     const lampMat = new THREE.MeshBasicMaterial({ color: 0xffc478, transparent: true, opacity: 0.85 });
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(W * 0.58, 0.045, 0.05), lampMat);
-    lamp.position.set(0, H + 0.06, 0.05);
-    g.add(lamp);
+    const ledMat = new THREE.MeshBasicMaterial({ color: 0x7ef5b4 });
+    const signMat = new THREE.MeshStandardMaterial({ color: 0xeae0c8, roughness: 0.72, metalness: 0.05 });
+
+    const box = (w, h, d, mat, x, y, z, parent) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z);
+      parent.add(m);
+      return m;
+    };
+    const addSurround = (parent, opts = {}) => {
+      const solidSide = !!opts.solidSide;
+      const sMat = opts.sideMat || (solidSide ? leafAltMat : glassMat);
+      const fMat = opts.frameMat || frameMat;
+      for (const s of [-1, 1]){
+        box(0.318, H - 0.17, solidSide ? 0.085 : 0.049, sMat, s * 0.71, H / 2, 0, parent);
+        box(0.057, H, 0.099, fMat, s * 0.891, H / 2, 0, parent);
+        box(0.10, H, 0.12, fMat, s * (W / 2 - 0.05), H / 2, 0, parent);
+      }
+      box(1.84, 0.12, 0.14, fMat, 0, H - 0.02, 0, parent);
+      box(1.84, 0.045, 0.20, fMat, 0, 0.025, 0, parent);
+    };
+
+    const variants = {};
+
+    // 1. glass_auto: 现代自动玻璃滑门（感应横梁 + 防撞腰带 + 双面竖拉手）
+    {
+      const v = new THREE.Group();
+      addSurround(v, { solidSide: false });
+      box(0.36, 0.065, 0.09, darkTrimMat, 0, H - 0.02, 0.065, v);
+      const lamp = box(W * 0.58, 0.045, 0.05, lampMat, 0, H + 0.06, 0.05, v);
+      const lw = W * 0.47, lh = H - 0.22;
+      const makeLeaf = (side) => {
+        const leaf = new THREE.Group();
+        leaf.position.set(side * W * 0.235, H / 2 - 0.02, 0.035);
+        box(lw, lh, 0.055, glassMat, 0, 0, 0, leaf);
+        box(lw, 0.05, 0.064, frameMat, 0, lh * 0.5 - 0.025, 0, leaf);
+        box(lw, 0.06, 0.064, frameMat, 0, -lh * 0.5 + 0.03, 0, leaf);
+        box(lw - 0.02, 0.072, 0.06, frostMat, 0, -0.02, 0, leaf);
+        const hx = -side * (W * 0.235 - 0.08);
+        for (const zf of [-0.048, 0.048]) box(0.032, 0.72, 0.032, accentMat, hx, 1.08 - (H / 2 - 0.02), zf, leaf);
+        v.add(leaf);
+        return leaf;
+      };
+      const left = makeLeaf(-1), right = makeLeaf(1);
+      v.visible = false; g.add(v);
+      variants.glass_auto = { group: v, mode: 'slide', left, right, lamp };
+    }
+
+    // 2. hotel_brass: 酒店/地标黄铜红木对开门（双面铜框格窗 + 铜踢脚 + 暖灯饰带）
+    {
+      const v = new THREE.Group();
+      addSurround(v, { solidSide: false, sideMat: warmGlassMat });
+      box(1.90, 0.14, 0.20, accentMat, 0, H + 0.04, 0.02, v);
+      const lamp = box(W * 0.86, 0.05, 0.07, lampMat, 0, H + 0.11, 0.07, v);
+      const lw = W * 0.47, lh = H - 0.18;
+      const makeLeaf = (side) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(side * HX, 0, 0.035);
+        const cx = -side * lw * 0.5;
+        // 门扇外框、下踢脚板与玻璃格栅
+        box(lw, 0.62, 0.062, leafMat, cx, 0.35, 0, pivot);
+        box(lw - 0.02, 0.14, 0.068, accentMat, cx, 0.11, 0, pivot);
+        box(0.065, lh, 0.064, leafMat, cx - lw * 0.5 + 0.032, H / 2 - 0.02, 0, pivot);
+        box(0.065, lh, 0.064, leafMat, cx + lw * 0.5 - 0.032, H / 2 - 0.02, 0, pivot);
+        box(lw, 0.08, 0.064, leafMat, cx, H - 0.13, 0, pivot);
+        box(lw - 0.11, 1.50, 0.036, warmGlassMat, cx, 1.41, 0, pivot);
+        for (const my of [1.14, 1.66]) box(lw - 0.10, 0.034, 0.052, accentMat, cx, my, 0, pivot);
+        box(0.03, 1.50, 0.052, accentMat, cx, 1.41, 0, pivot);
+        const hx = -side * (lw - 0.09);
+        for (const zf of [-0.052, 0.052]) box(0.036, 0.60, 0.036, accentMat, hx, 1.08, zf, pivot);
+        v.add(pivot);
+        return pivot;
+      };
+      const left = makeLeaf(-1), right = makeLeaf(1);
+      v.visible = false; g.add(v);
+      variants.hotel_brass = { group: v, mode: 'swing2', left, right, lamp, leafW: lw };
+    }
+
+    // 3. wood_home: 民居实木单开门（木套侧板 + 嵌线板 + 暖色十字小窗 + 黄铜球把手 + 门廊壁灯）
+    {
+      const v = new THREE.Group();
+      addSurround(v, { solidSide: true, sideMat: frameMat });
+      box(0.32, 0.16, 0.14, frameMat, 0, H + 0.08, 0.06, v);
+      const lamp = box(0.24, 0.10, 0.10, lampMat, 0, H + 0.08, 0.11, v);
+      const lw = W * 0.94, lh = H - 0.16;
+      const pivot = new THREE.Group();
+      pivot.position.set(-HX, 0, 0.035);
+      const cx = lw * 0.5;
+      box(lw, lh, 0.06, leafMat, cx, lh * 0.5 + 0.04, 0, pivot);
+      // 上下立体嵌线门板（双面）
+      for (const zf of [-0.034, 0.034]){
+        box(lw * 0.68, 0.68, 0.016, leafAltMat, cx, 0.56, zf, pivot);
+        box(lw * 0.68, 0.72, 0.016, leafAltMat, cx, 1.58, zf, pivot);
+        box(0.22, 0.05, 0.018, accentMat, cx, 0.96, zf, pivot); // 信箱投递口
+        box(0.082, 0.082, 0.055, accentMat, lw - 0.11, 1.02, zf * 1.45, pivot); // 球形把手
+      }
+      // 顶部十字格亮窗
+      box(0.46, 0.38, 0.068, warmGlassMat, cx, 1.72, 0, pivot);
+      box(0.48, 0.034, 0.074, frameMat, cx, 1.72, 0, pivot);
+      box(0.034, 0.40, 0.074, frameMat, cx, 1.72, 0, pivot);
+      v.add(pivot);
+      v.visible = false; g.add(v);
+      variants.wood_home = { group: v, mode: 'swing1', left: pivot, right: null, lamp, leafW: lw };
+    }
+
+    // 4. apt_security: 公寓/校园/诊所单元防盗门（钢框 + 竖向观察玻璃 + 门禁键盘 + 不锈钢推拉杆）
+    {
+      const v = new THREE.Group();
+      addSurround(v, { solidSide: true, sideMat: metalAltMat });
+      // 右门框门禁对讲机
+      box(0.13, 0.24, 0.055, darkTrimMat, 0.66, 1.24, 0.08, v);
+      box(0.05, 0.03, 0.02, ledMat, 0.66, 1.31, 0.105, v);
+      const lamp = box(W * 0.52, 0.04, 0.06, lampMat, 0, H + 0.05, 0.05, v);
+      const lw = W * 0.94, lh = H - 0.16;
+      const pivot = new THREE.Group();
+      pivot.position.set(-HX, 0, 0.035);
+      const cx = lw * 0.5;
+      // 左右钢门柱 + 底部踢脚 + 竖窗
+      box(0.28, lh, 0.064, metalLeafMat, 0.14, lh * 0.5 + 0.04, 0, pivot);
+      box(0.32, lh, 0.064, metalLeafMat, lw - 0.16, lh * 0.5 + 0.04, 0, pivot);
+      box(lw, 0.56, 0.064, metalLeafMat, cx, 0.32, 0, pivot);
+      box(lw, 0.24, 0.064, metalLeafMat, cx, lh - 0.08, 0, pivot);
+      box(lw - 0.04, 0.22, 0.07, accentMat, cx, 0.15, 0, pivot);
+      box(lw - 0.58, lh - 0.78, 0.04, glassMat, cx - 0.02, 1.32, 0, pivot);
+      box(lw - 0.56, 0.035, 0.06, accentMat, cx - 0.02, 1.08, 0, pivot);
+      for (const zf of [-0.05, 0.05]) box(0.036, 0.58, 0.036, accentMat, lw - 0.14, 1.08, zf, pivot);
+      v.add(pivot);
+      v.visible = false; g.add(v);
+      variants.apt_security = { group: v, mode: 'swing1', left: pivot, right: null, lamp, leafW: lw };
+    }
+
+    // 5. qilou_lattice: 骑楼/老街木格栅推拉门（雕木下裙 + 2x3 木格子暖窗 + 铜环拉手）
+    {
+      const v = new THREE.Group();
+      addSurround(v, { solidSide: true, sideMat: leafAltMat });
+      // 传统花格横楣
+      box(1.84, 0.18, 0.16, frameMat, 0, H + 0.03, 0.01, v);
+      const lamp = box(W * 0.72, 0.055, 0.06, lampMat, 0, H + 0.03, 0.085, v);
+      const lw = W * 0.47, lh = H - 0.20;
+      const makeLeaf = (side) => {
+        const leaf = new THREE.Group();
+        leaf.position.set(side * W * 0.235, H / 2 - 0.02, 0.035);
+        // 实木下裙板 + 外框
+        box(lw, 0.74, 0.058, leafMat, 0, -lh * 0.5 + 0.37, 0, leaf);
+        box(lw - 0.08, 0.52, 0.066, leafAltMat, 0, -lh * 0.5 + 0.37, 0, leaf);
+        box(0.055, lh, 0.06, leafMat, -lw * 0.5 + 0.028, 0, 0, leaf);
+        box(0.055, lh, 0.06, leafMat, lw * 0.5 - 0.028, 0, 0, leaf);
+        box(lw, 0.07, 0.06, leafMat, 0, lh * 0.5 - 0.035, 0, leaf);
+        // 暖色纸窗/磨砂玻璃 + 格栅木条
+        const gH = lh - 0.80, gY = 0.34;
+        box(lw - 0.09, gH, 0.032, warmGlassMat, 0, gY, 0, leaf);
+        box(0.032, gH, 0.056, frameMat, 0, gY, 0, leaf);
+        for (const ry of [-0.42, 0, 0.42]) box(lw - 0.08, 0.032, 0.056, frameMat, 0, gY + ry, 0, leaf);
+        const hx = -side * (W * 0.235 - 0.085);
+        for (const zf of [-0.045, 0.045]) box(0.048, 0.22, 0.034, accentMat, hx, -0.10, zf, leaf);
+        v.add(leaf);
+        return leaf;
+      };
+      const left = makeLeaf(-1), right = makeLeaf(1);
+      v.visible = false; g.add(v);
+      variants.qilou_lattice = { group: v, mode: 'slide', left, right, lamp };
+    }
+
+    // 6. cafe_french: 街铺/餐馆彩漆法式对开门（分格玻璃 + 营业中挂牌 + 铜拉手）
+    {
+      const v = new THREE.Group();
+      addSurround(v, { solidSide: false, sideMat: glassMat });
+      const lamp = box(W * 0.70, 0.045, 0.06, lampMat, 0, H + 0.055, 0.06, v);
+      const lw = W * 0.47, lh = H - 0.18;
+      const makeLeaf = (side) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(side * HX, 0, 0.035);
+        const cx = -side * lw * 0.5;
+        box(lw, 0.68, 0.058, leafMat, cx, 0.38, 0, pivot);
+        for (const zf of [-0.032, 0.032]) box(lw - 0.11, 0.46, 0.014, leafAltMat, cx, 0.38, zf, pivot);
+        box(0.06, lh, 0.058, leafMat, cx - lw * 0.5 + 0.03, H / 2 - 0.02, 0, pivot);
+        box(0.06, lh, 0.058, leafMat, cx + lw * 0.5 - 0.03, H / 2 - 0.02, 0, pivot);
+        box(lw, 0.075, 0.058, leafMat, cx, H - 0.13, 0, pivot);
+        box(lw - 0.10, 1.44, 0.032, glassMat, cx, 1.44, 0, pivot);
+        for (const my of [1.20, 1.70]) box(lw - 0.09, 0.034, 0.05, leafMat, cx, my, 0, pivot);
+        if (side < 0){
+          // 左侧玻璃上的小营业牌
+          box(0.22, 0.12, 0.022, signMat, cx, 1.46, 0.025, pivot);
+        }
+        const hx = -side * (lw - 0.08);
+        for (const zf of [-0.046, 0.046]) box(0.032, 0.42, 0.034, accentMat, hx, 1.06, zf, pivot);
+        v.add(pivot);
+        return pivot;
+      };
+      const left = makeLeaf(-1), right = makeLeaf(1);
+      v.visible = false; g.add(v);
+      variants.cafe_french = { group: v, mode: 'swing2', left, right, lamp, leafW: lw };
+    }
+
+    // 7. shutter_roll: 仓库/五金铺/停车库瓦楞金属卷帘门（顶部卷盒 + 逐片向上卷收的金属条）
+    {
+      const v = new THREE.Group();
+      addSurround(v, { solidSide: true, sideMat: metalAltMat });
+      // 顶部厚重卷帘门盒
+      box(1.88, 0.26, 0.26, frameMat, 0, H + 0.07, 0.07, v);
+      const lamp = box(0.14, 0.08, 0.06, lampMat, 0.72, H + 0.07, 0.19, v);
+      const curtain = new THREE.Group();
+      curtain.position.set(0, 0, 0.035);
+      const slats = [];
+      const slW = W * 0.96;
+      for (let i = 0; i < 12; i++){
+        const sy = 0.18 + i * 0.18;
+        const m = box(slW, 0.172, 0.046, i % 2 ? metalAltMat : metalLeafMat, 0, sy, 0, curtain);
+        m.userData.baseY = sy;
+        slats.push(m);
+      }
+      const bottomBar = new THREE.Group();
+      bottomBar.position.set(0, 0.065, 0);
+      box(slW + 0.02, 0.095, 0.072, darkTrimMat, 0, 0, 0, bottomBar);
+      for (const zf of [-0.042, 0.042]) box(0.18, 0.045, 0.024, accentMat, 0, 0.01, zf, bottomBar);
+      curtain.add(bottomBar);
+      v.add(curtain);
+      v.visible = false; g.add(v);
+      variants.shutter_roll = { group: v, mode: 'roller', left: curtain, right: null, slats, bottomBar, lamp };
+    }
+
+    // 8. industrial_steel: 工厂/物流重型防火钢门（钢框 + 高位视窗 + 黄黑警示带 + 横向逃生推杆 + 工业防爆灯）
+    {
+      const v = new THREE.Group();
+      addSurround(v, { solidSide: true, sideMat: frameMat });
+      box(0.36, 0.14, 0.14, darkTrimMat, 0, H + 0.07, 0.05, v);
+      const lamp = box(0.26, 0.08, 0.08, lampMat, 0, H + 0.07, 0.10, v);
+      const lw = W * 0.94, lh = H - 0.16;
+      const pivot = new THREE.Group();
+      pivot.position.set(-HX, 0, 0.035);
+      const cx = lw * 0.5;
+      box(lw, lh, 0.066, metalLeafMat, cx, lh * 0.5 + 0.04, 0, pivot);
+      // 眼平高位小钢框视窗
+      box(0.40, 0.36, 0.078, darkTrimMat, cx, 1.72, 0, pivot);
+      box(0.30, 0.26, 0.084, glassMat, cx, 1.72, 0, pivot);
+      // 底部黄黑警示带（双面）
+      for (const zf of [-0.038, 0.038]){
+        box(lw - 0.06, 0.14, 0.012, accentMat, cx, 0.24, zf, pivot);
+        for (let k = -2; k <= 2; k++){
+          box(0.085, 0.142, 0.015, darkTrimMat, cx + k * 0.19, 0.24, zf, pivot);
+        }
+        // 横向金属逃生推杆
+        box(lw * 0.78, 0.052, 0.045, frostMat, cx, 1.04, zf * 1.4, pivot);
+      }
+      v.add(pivot);
+      v.visible = false; g.add(v);
+      variants.industrial_steel = { group: v, mode: 'swing1', left: pivot, right: null, lamp, leafW: lw };
+    }
 
     g.visible = false;
     if (root) root.add(g); else if (scene) scene.add(g);
-    doorRig = { group: g, left, right, lamp, W };
+    const active = variants.glass_auto;
+    active.group.visible = true;
+    doorRig = {
+      group: g,
+      variants,
+      active,
+      style: 'glass_auto',
+      mode: 'slide',
+      left: active.left,
+      right: active.right,
+      lamp: active.lamp,
+      lampBase: 0xffc478,
+      mats: { frameMat, leafMat, leafAltMat, metalLeafMat, metalAltMat, accentMat, glassMat, warmGlassMat, lampMat },
+      colliders: [
+        { lx: 0, lz: 0.035, w: W * 0.47, d: 0.055, low: 0.04, high: 2.26, dyaw: 0, visible: true },
+        { lx: 0, lz: 0.035, w: W * 0.47, d: 0.055, low: 0.04, high: 2.26, dyaw: 0, visible: true }
+      ],
+      W, H, HX,
+      swingSign: 1
+    };
   }
 
   function doorInsideTile(b){
@@ -278,6 +518,41 @@ const CITYGAME = (function(){
   // 门外和首层使用同一套世界坐标。预览就是实际首层，过门时不再生成新房间。
   let preview=null,staged=null;
   const opened=new Set();
+  const roomCache=new Map(), ROOM_CACHE_MAX=8;
+  const roomDamageSig=b=>(CITYDAMAGE.stats().roomDamage||0)+':'+CITYBREACH.entrances(b.id).length;
+  function cacheRoom(b,level,plan,built){
+    if(!built)return;
+    if(!b||!plan||!built.group||b.airport||b.marina||CITYBREACH.ruined(b.id)){
+      disposeBuilt(built);return;
+    }
+    const key=b.id+':'+level;
+    built.group.removeFromParent();
+    const prev=roomCache.get(key);
+    if(prev&&prev.built!==built)disposeBuilt(prev.built);
+    roomCache.delete(key);
+    roomCache.set(key,{building:b,level,plan,built,sig:roomDamageSig(b)});
+    while(roomCache.size>ROOM_CACHE_MAX){
+      const oldest=roomCache.keys().next().value;
+      const entry=roomCache.get(oldest);
+      roomCache.delete(oldest);
+      if(entry?.built)disposeBuilt(entry.built);
+    }
+  }
+  function takeCachedRoom(b,level){
+    if(!b||b.airport||b.marina)return null;
+    const key=b.id+':'+level;
+    const entry=roomCache.get(key);
+    if(!entry)return null;
+    roomCache.delete(key);
+    if(CITYBREACH.ruined(b.id)||entry.sig!==roomDamageSig(b)){
+      disposeBuilt(entry.built);return null;
+    }
+    return entry;
+  }
+  function clearRoomCache(){
+    for(const entry of roomCache.values())if(entry?.built)disposeBuilt(entry.built);
+    roomCache.clear();
+  }
   api.previewPlan=()=>preview?.plan;
   api.previewCats=function(){
     if(!G.pursuit || G.floor)return [];
@@ -286,12 +561,50 @@ const CITYGAME = (function(){
       !climb && ride?.phase!=='move' && CITYPLAY.inside() ? CITYPLAY.streetActors().cats : [];
     if(!preview)return [];
     const {building,plan}=preview;
-    if(!preview.cats)preview.cats=CITYPLAY.previewCats(building,0,plan,()=>
-      CITYCATS.preview(building,0,plan,buildInteriorGrid(building,plan)));
+    if(!preview.cats){
+      if(!preview.grid)preview.grid=buildInteriorGrid(building,plan);
+      preview.cats=CITYPLAY.previewCats(building,0,plan,()=>
+        CITYCATS.preview(building,0,plan,preview.grid));
+    }
     return preview.cats;
   };
   const doorGap=(h,x=rat.x/TILE,z=rat.y/TILE)=>(x-h.cx)*h.nx+(z-h.cz)*h.nz;
   const doorSide=(h,x=rat.x/TILE,z=rat.y/TILE)=>(x-h.cx)*h.nz-(z-h.cz)*h.nx;
+  function shadeHex(hex,k){
+    const r=clamp(Math.round(((hex>>16)&255)*k),0,255);
+    const g=clamp(Math.round(((hex>>8)&255)*k),0,255);
+    const b=clamp(Math.round((hex&255)*k),0,255);
+    return (r<<16)|(g<<8)|b;
+  }
+  function applyDoorStyle(b){
+    const spec=(typeof CB3!=='undefined'&&CB3.doorSpec)?CB3.doorSpec(b):null;
+    const key=(spec&&doorRig.variants[spec.style])?spec.style:'glass_auto';
+    if(doorRig.style!==key){
+      if(doorRig.active)doorRig.active.group.visible=false;
+      doorRig.active=doorRig.variants[key];
+      doorRig.active.group.visible=true;
+      doorRig.style=key;
+      doorRig.mode=doorRig.active.mode;
+      doorRig.left=doorRig.active.left;
+      doorRig.right=doorRig.active.right;
+      doorRig.lamp=doorRig.active.lamp;
+    }
+    const m=doorRig.mats;
+    const frame=spec?spec.frame:0x2a3038;
+    const leaf=spec?spec.leaf:0x8fd4e4;
+    const accent=spec?spec.accent:0xc8b07a;
+    const glass=spec?spec.glass:0x8fd4e4;
+    const lamp=spec?spec.lamp:0xffc478;
+    m.frameMat.color.setHex(frame);
+    m.leafMat.color.setHex(leaf);
+    m.leafAltMat.color.setHex(shadeHex(leaf,0.78));
+    m.metalLeafMat.color.setHex(leaf);
+    m.metalAltMat.color.setHex(shadeHex(leaf,0.80));
+    m.accentMat.color.setHex(accent);
+    m.glassMat.color.setHex(glass);
+    m.warmGlassMat.color.setHex(glass);
+    doorRig.lampBase=lamp;
+  }
   function placeDoor(b){
     const e=b?.entrance,cell=doorInsideTile(b);
     if(!doorRig || !e || !cell)return;
@@ -299,9 +612,11 @@ const CITYGAME = (function(){
     const cx=x+.5+nx*.5,cz=y+.5+nz*.5;
     const inset=b.thin || b.infill || b.fringe || b.complex;
     const px=cx+nx*(inset?.045:.157),pz=cz+nz*(inset?.045:.157);
+    applyDoorStyle(b);
     doorRig.group.position.set(px,0,pz);
     doorRig.group.rotation.y=Math.atan2(nx,nz);
     doorRig.group.visible=true;
+    doorRig.swingSign=1;
     const wreckKey='door:'+b.id;
     const broken=CITYDAMAGE.destroyed(wreckKey);
     doorRig.leafOwner={x:px,z:pz,family:'entry',type:'glassDoor',wreckKey,broken};
@@ -314,8 +629,8 @@ const CITYGAME = (function(){
       if(keepNearby){
         // 原地反复开关时，复用这一间已上传的大堂。离开入口或重开游戏即释放。
         preview.built.group.removeFromParent();
-        staged=preview;
-      }else disposeBuilt(preview.built);
+        staged={building:preview.building,plan:preview.plan,grid:preview.grid||null,advance:null,built:preview.built,warm:null,warmed:true};
+      }else cacheRoom(preview.building,0,preview.plan,preview.built);
       preview=null;
       if(!current)setIndoorVisible(false);
     }
@@ -326,13 +641,27 @@ const CITYGAME = (function(){
   function prepareLobby(b,finish){
     if(staged && staged.building!==b)discardLobby();
     if(!staged){
-      const plan=CITYDAMAGE.roomPlan(CI3.plan(b,0));
-      staged={building:b,plan,advance:CI3.prepare(b,0,plan),built:null};
+      const cached=takeCachedRoom(b,0);
+      if(cached){
+        staged={building:b,plan:cached.plan,grid:null,advance:null,built:cached.built,warm:null,warmed:true};
+      }else{
+        const plan=CITYDAMAGE.roomPlan(CI3.plan(b,0));
+        staged={building:b,plan,grid:null,advance:CI3.prepare(b,0,plan),built:null,warm:null,warmed:false};
+      }
     }
-    if(!staged.built)staged.built=staged.advance(finish);
+    if(!staged.built && staged.advance)staged.built=staged.advance(finish);
+    if(staged.built && !finish){
+      if(!staged.warmed){
+        if(!staged.warm && typeof Tide!=='undefined' && Tide.createPrewarmer)
+          staged.warm=Tide.createPrewarmer(staged.built.group);
+        staged.warmed=staged.warm?staged.warm(2.2):true;
+      }else if(!staged.grid){
+        staged.grid=buildInteriorGrid(b,staged.plan);
+      }
+    }
   }
   function discardLobby(){
-    if(staged?.built)disposeBuilt(staged.built);
+    if(staged?.built)cacheRoom(staged.building,0,staged.plan,staged.built);
     staged=null;
   }
   function showLobby(b){
@@ -340,13 +669,13 @@ const CITYGAME = (function(){
     if(!G.inBuilding && preview?.building!==b){
       releasePreview();
       prepareLobby(b,true);
-      const {plan,built}=staged;
+      const {plan,built,grid}=staged;
       staged=null;
       // 准备期间外墙可能被撞破，激活同一份户型前同步最新的缺口。
       CITYBREACH.applyRoom(plan);
       addInteriorGroup(b,0,plan,built);
       setIndoorVisible(true);
-      preview={building:b,built,plan};
+      preview={building:b,built,plan,grid:grid||null};
     }
     CITYBREACH.setPortal(b,doorState.opening);
     return true;
@@ -364,12 +693,46 @@ const CITYGAME = (function(){
   }
   function poseDoor(){
     const k=doorState.k;
-    const slide=k*doorRig.W*.4;
-    doorRig.left.position.x=-doorRig.W*.235-slide;
-    doorRig.right.position.x=doorRig.W*.235+slide;
-    doorRig.left.visible=doorRig.right.visible=!doorRig.leafOwner?.broken;
-    doorRig.lamp.material.opacity=.69+k*.25;
-    doorRig.lamp.material.color.setHex(k>.6?0xa7f5cd:0xffc478);
+    const broken=!!doorRig.leafOwner?.broken;
+    const v=doorRig.active;
+    const cols=doorRig.colliders;
+    const W=doorRig.W, H=doorRig.H, HX=doorRig.HX;
+    if(v.mode==='slide'){
+      const slide=k*W*.4;
+      v.left.position.x=-W*.235-slide;
+      v.right.position.x=W*.235+slide;
+      v.left.visible=v.right.visible=!broken;
+      cols[0].lx=v.left.position.x; cols[0].lz=.035; cols[0].w=W*.47; cols[0].d=.055; cols[0].low=.04; cols[0].high=2.26; cols[0].dyaw=0; cols[0].visible=!broken;
+      cols[1].lx=v.right.position.x; cols[1].lz=.035; cols[1].w=W*.47; cols[1].d=.055; cols[1].low=.04; cols[1].high=2.26; cols[1].dyaw=0; cols[1].visible=!broken;
+    }else if(v.mode==='swing2'){
+      const aL=doorRig.swingSign*k*1.60, aR=-doorRig.swingSign*k*1.60;
+      const hw=v.leafW*.5;
+      v.left.rotation.y=aL; v.right.rotation.y=aR;
+      v.left.visible=v.right.visible=!broken;
+      cols[0].lx=-HX+hw*Math.cos(aL); cols[0].lz=.035-hw*Math.sin(aL); cols[0].w=v.leafW; cols[0].d=.062; cols[0].low=.04; cols[0].high=2.26; cols[0].dyaw=aL; cols[0].visible=!broken;
+      cols[1].lx=HX-hw*Math.cos(aR); cols[1].lz=.035+hw*Math.sin(aR); cols[1].w=v.leafW; cols[1].d=.062; cols[1].low=.04; cols[1].high=2.26; cols[1].dyaw=aR; cols[1].visible=!broken;
+    }else if(v.mode==='swing1'){
+      const aL=doorRig.swingSign*k*1.62;
+      const hw=v.leafW*.5;
+      v.left.rotation.y=aL;
+      v.left.visible=!broken;
+      cols[0].lx=-HX+hw*Math.cos(aL); cols[0].lz=.035-hw*Math.sin(aL); cols[0].w=v.leafW; cols[0].d=.064; cols[0].low=.04; cols[0].high=2.26; cols[0].dyaw=aL; cols[0].visible=!broken;
+      cols[1].visible=false;
+    }else if(v.mode==='roller'){
+      const lift=k*(H-.24);
+      v.left.visible=!broken;
+      v.bottomBar.position.y=.065+lift;
+      for(let i=0;i<v.slats.length;i++){
+        const sl=v.slats[i], sy=sl.userData.baseY+lift;
+        sl.position.y=sy;
+        sl.visible=!broken && sy<H-.10;
+      }
+      const low=.04+lift;
+      cols[0].lx=0; cols[0].lz=.035; cols[0].w=W*.96; cols[0].d=.064; cols[0].low=low; cols[0].high=H-.10; cols[0].dyaw=0; cols[0].visible=!broken && low<H-.18;
+      cols[1].visible=false;
+    }
+    doorRig.mats.lampMat.opacity=.69+k*.25;
+    doorRig.mats.lampMat.color.setHex(k>.6?0xa7f5cd:doorRig.lampBase);
     CONTACT3.door(doorRig);
     updateApertures();
   }
@@ -410,7 +773,7 @@ const CITYGAME = (function(){
       if(keep)b=d.building;
       else if(hole && Math.hypot(x-hole.cx,z-hole.cz)<1.62)b=findBuilding(hole.id);
       else{
-        const e=city.entrancesNear(rat.x,rat.y,8*TILE)?.find(e=>e.buildingId!==TIDE_SITE.terminal.id&&!CITYBREACH.ruined(e.buildingId));
+        const e=city.entrancesNear(rat.x,rat.y,16*TILE)?.find(e=>e.buildingId!==TIDE_SITE.terminal.id&&!CITYBREACH.ruined(e.buildingId));
         if(e)b=e.building||findBuilding(e.buildingId);
         if(hole && (!b || Math.hypot(x-hole.cx,z-hole.cz)<Math.hypot(x-b.entrance.x-.5,z-b.entrance.y-.5)))
           b=findBuilding(hole.id);
@@ -436,13 +799,14 @@ const CITYGAME = (function(){
     if(d.k>.31 && !d.target && Math.abs(gap)<.67 && Math.abs(side)<.83){
       d.target=1;opened.add(b.id);
     }
-    d.k=clamp(d.k+dt*(d.target?3.35:-2.62),0,1);
+    const openSpeed=doorRig.mode==='roller'?2.65:doorRig.mode==='swing1'?3.65:3.35;
+    d.k=clamp(d.k+dt*(d.target?openSpeed:-2.62),0,1);
     const needsView=G.inBuilding || d.k>0 && dist<6 ||
       CITYBREACH.entrances(b.id).some(h=>Math.hypot(x-h.cx,z-h.cz)<3.9);
     if(needsView)showLobby(b);
     else if(preview)releasePreview(d.k===0 && dist<=5.25);
-    else if(dist<(b.complex?4.5:3) && gap>0)prepareLobby(b,false);
-    else if(staged && dist>5.25)discardLobby();
+    else if(dist<(b.complex?16:13) && gap>-.6)prepareLobby(b,false);
+    else if(staged && dist>17.5)discardLobby();
     if(preview)preview.built.update(dt);
     doorRig.group.visible=dist<7.9 || !!G.inBuilding;
     poseDoor();
@@ -471,9 +835,10 @@ const CITYGAME = (function(){
     const b=focus.ref.building,d=doorState;
     if(!d.target){
       if(!showLobby(b))return false;
+      if(d.opening && d.k<.05)doorRig.swingSign=doorGap(d.opening)>=0?1:-1;
       opened.add(b.id);d.target=1;
     }else{opened.delete(b.id);d.target=0;}
-    AU.playEvent('door',auXY());
+    AU.playEvent('door',Object.assign(auXY(),{style:doorRig?.style||'glass_auto',open:!!d.target}));
     return true;
   }
   api.openLobbyDoor=function(){
@@ -688,7 +1053,7 @@ const CITYGAME = (function(){
     const old = current;
     if(root)TIDE_FRAME.street(root,!!building.airport);
     removeCitySources();
-    if (old && old.built && old.built !== built) disposeBuilt(old.built);
+    if (old && old.built && old.built !== built) cacheRoom(old.building, old.level, old.plan, old.built);
     MAP[0] = {
       grid: (grid && grid.grid) ? grid.grid : grid,
       objs: (plan && plan.objs) || [],
@@ -816,11 +1181,15 @@ const CITYGAME = (function(){
       warn('CI3 未就绪，无法进入建筑');
       return false;
     }
+    const cached=(!opts?.curb && !walk)?takeCachedRoom(b,lv):null;
     let plan = null;
-    try { plan = opts?.curb?.plan || (walk?preview.plan:CITYDAMAGE.roomPlan(CI3.plan(b, lv))); } catch (e){ warn('plan 失败', e); }
-    if (!plan) return false;
+    try { plan = opts?.curb?.plan || (walk?preview.plan:cached?cached.plan:CITYDAMAGE.roomPlan(CI3.plan(b, lv))); } catch (e){ warn('plan 失败', e); }
+    if (!plan){
+      if(cached?.built)disposeBuilt(cached.built);
+      return false;
+    }
 
-    const grid = buildInteriorGrid(b, plan);
+    const grid = (walk && preview?.grid) || buildInteriorGrid(b, plan);
     if (!saved){
       saved = {
         map: MAP[0],
@@ -846,11 +1215,48 @@ const CITYGAME = (function(){
       preview=null;
       applyFloorState(b,0,plan,grid,built,{walk:true});
       updateApertures();
+    }else if(cached){
+      CITYBREACH.applyRoom(plan);
+      addInteriorGroup(b,lv,plan,cached.built);
+      showOutdoorGroups(false);
+      applyFloorState(b,lv,plan,grid,cached.built,{riding:false});
+      if(!lv)updateDoor(0);
     }else{
       showInterior(b,lv,plan,grid,{riding:false});
       if(!lv)updateDoor(0);
     }
     api.ready = true;
+    return true;
+  };
+
+  // 室内 2F+ 爆炸炸穿楼板或翻越碎裂中庭护栏时，安全跌落至下一层对应位置
+  api.dropFloor = function(wx, wz){
+    if (!G.inBuilding || !current || current.level <= 0 || ride || climb) return false;
+    const b = current.building, to = current.level - 1;
+    if (!b?.floors?.[to]) return false;
+    let plan = null;
+    try { plan = CITYDAMAGE.roomPlan(CI3.plan(b, to)); } catch (e){ return false; }
+    if (!plan) return false;
+    const grid = (walk && preview?.grid) || buildInteriorGrid(b, plan);
+    showInterior(b, to, plan, grid, { riding: false });
+    if (!to) updateDoor(0);
+    const tx = Math.floor(wx), tz = Math.floor(wz);
+    let best = null, bestD = Infinity;
+    for (const f of MAP[0].free || []){
+      const d = (f.x - tx) * (f.x - tx) + (f.y - tz) * (f.y - tz);
+      if (d < bestD){ bestD = d; best = f; }
+    }
+    if (best){ rat.x = (best.x + .5) * TILE; rat.y = (best.y + .5) * TILE; }
+    rat.vx *= .35; rat.vy *= .35;
+    rat.inv = Math.max(rat.inv || 0, .9);
+    rat.dazed = Math.max(rat.dazed || 0, .4);
+    G.shake = Math.max(G.shake, .85); G.shakeT = .22;
+    const baseY = api.floorBaseY();
+    if (typeof WRECK3 !== 'undefined'){
+      WRECK3.plume({x: rat.x / TILE, z: rat.y / TILE, base: baseY, y: baseY + .45, scope: b.id + ':' + to}, 'dust', 1.6, 1.8);
+      WRECK3.scatter({x: rat.x / TILE, z: rat.y / TILE, base: baseY, y: baseY + .55, scope: b.id + ':' + to}, 'stone', 18, 1.35);
+    }
+    if (typeof addText === 'function') addText(rat.x, rat.y - 36, '砸穿楼板掉到 ' + (to + 1) + 'F！', '#ffd58a', 17);
     return true;
   };
 
@@ -868,7 +1274,7 @@ const CITYGAME = (function(){
       landingDoors(true);
       current.plan.aperture=0;
       preview={building:leavingBuilding,built:current.built,plan:current.plan};
-    }else if(current?.built)disposeBuilt(current.built);
+    }else if(current?.built)cacheRoom(leavingBuilding,current.level,current.plan,current.built);
     lift=null;
     if (ride?.built && ride.built!==current?.built) disposeBuilt(ride.built);
     if (climb?.built && climb.built!==current?.built) disposeBuilt(climb.built);
@@ -1583,28 +1989,33 @@ const CITYGAME = (function(){
   };
   api.update = function(dt, opts){
     if (!api.ready) return;
+    const _bp=typeof Tide!=='undefined'&&Tide.benchMode;
+    let _bt=_bp?performance.now():0;
     CITYDAMAGE.update(dt);
     if(!opts?.verticalDone)api.updateVertical(dt);
     updateDoor(dt);
     followThroughDoor(dt);
     tryCross();
+    if(_bp){const _n=performance.now();Tide.prof.add('c.dmg_door',_n-_bt);_bt=_n;}
     TIDE_AIRPORT.step(dt);
     TIDE_MARINA.step(dt);
 
-    const camera = (typeof R3 !== 'undefined') ? R3.camera : null;
+    const previewing = typeof Tide !== 'undefined' && Tide.editorPreview && Tide.inspectionCamera;
+    const camera = previewing ? Tide.inspectionCamera : ((typeof R3 !== 'undefined') ? R3.camera : null);
     const p = (typeof rat !== 'undefined') ? rat : { x: 0, y: 0 };
-    const inT1=!!current?.plan.airport;
-    const eye=inT1&&camera?TIDE_FRAME.camera(camera.position):camera?.position||{x:p.x/TILE,z:p.y/TILE};
-    const streetXY=inT1?TIDE_FRAME.at(p.x/TILE,p.y/TILE):[p.x/TILE,p.y/TILE];
-    TIDE_TERMINAL.update(eye,current?.plan);
-    TIDE_AIRFIELD.update(dt,eye,!!G.inBuilding);
+    const inT1 = !previewing && !!current?.plan.airport;
+    const eye = inT1 && camera ? TIDE_FRAME.camera(camera.position) : camera?.position || { x: p.x / TILE, z: p.y / TILE };
+    const streetXY = previewing ? [eye.x, eye.z] : (inT1 ? TIDE_FRAME.at(p.x / TILE, p.y / TILE) : [p.x / TILE, p.y / TILE]);
+    TIDE_TERMINAL.update(eye, previewing ? null : current?.plan);
+    TIDE_AIRFIELD.update(dt, eye, !previewing && !!G.inBuilding);
     if(groups.islands)TIDE_ISLES.draw(eye);
     TIDE_MARINA.update(eye);
     if(groups.quay)TIDE_MARINA_FERRY.update(dt,eye);
+    if(_bp){const _n=performance.now();Tide.prof.add('c.air_marina',_n-_bt);_bt=_n;}
     const state = {
       player: { x:streetXY[0], z:streetXY[1] },
       // 角色留在南门。街区的可见范围要跟随冲击波镜头，不能改动角色坐标。
-      wave: TIDE_DISTRICT.show(),
+      wave: previewing || TIDE_DISTRICT.show(),
       rat: p,
       camera: camera,
       cameraYaw: (typeof C3 !== 'undefined') ? C3.yaw : 0,
@@ -1618,25 +2029,36 @@ const CITYGAME = (function(){
     };
 
     if(groups.bay && typeof CBAY!=='undefined') CBAY.update(dt,state);
+    if(_bp){const _n=performance.now();Tide.prof.add('c.cbay',_n-_bt);_bt=_n;}
     if (!G.inBuilding){
       if (groups.roads && typeof CR3 !== 'undefined' && CR3.update){
         try { CR3.update(dt, camera ? camera.position : null, state); } catch (e){}
       }
+      if(_bp){const _n=performance.now();Tide.prof.add('c.cr3',_n-_bt);_bt=_n;}
       if (groups.buildings && typeof CB3 !== 'undefined' && CB3.update){
         try { CB3.update(dt, camera ? camera.position : null, state); } catch (e){}
       }
+      if(_bp){const _n=performance.now();Tide.prof.add('c.cb3',_n-_bt);_bt=_n;}
       if (groups.props && typeof CP3 !== 'undefined' && CP3.update){
         try { CP3.update(dt, camera ? camera.position : null, state); } catch (e){}
       }
+      if(_bp){const _n=performance.now();Tide.prof.add('c.cp3',_n-_bt);_bt=_n;}
       if (groups.life && typeof CL3 !== 'undefined' && CL3.update){
-        try { CL3.update(dt, camera, state); } catch (e){}
+        const inOldHouse = !previewing && !rat.deck && !BAYRAIL.active() &&
+          typeof W3 !== 'undefined' && W3.ceilingAt && Number.isFinite(W3.ceilingAt(p.x / TILE, p.y / TILE, G.floor));
+        api._outLifeTick = (api._outLifeTick || 0) + 1;
+        if (!inOldHouse || (api._outLifeTick & 1) === 1){
+          try { CL3.update(inOldHouse ? dt * 2 : dt, camera, state); } catch (e){}
+        }
       }
+      if(_bp){const _n=performance.now();Tide.prof.add('c.cl3',_n-_bt);_bt=_n;}
       if (groups.water && typeof CWATER !== 'undefined' && CWATER.update){
         try { CWATER.update(dt, camera, state); } catch (e){}
       }
       if (groups.green && typeof CG3 !== 'undefined' && CG3.update){
         try { CG3.update(dt, eye, state); } catch (e){}
       }
+      if(_bp){const _n=performance.now();Tide.prof.add('c.water_green',_n-_bt);_bt=_n;}
       if (groups.works && typeof CW3 !== 'undefined' && CW3.update){
         try { CW3.update(dt, camera, state); } catch (e){}
       }
@@ -1653,15 +2075,8 @@ const CITYGAME = (function(){
             if(groups.terminal)list.push(...TIDE_TERMINAL.nearby());
             if (groups.bay && typeof CBAY !== 'undefined') list.push(...CBAY.occludersNear(p.x/TILE,p.y/TILE,16));
             if (C3.setCityOccluders) C3.setCityOccluders(list || []);
-            /* 老城家具（furn0/furn1）一直挂在场景里，一栋老屋 200+ 个 hinge mesh，
-               人在市中心时也照画——单这一项就吃掉约 200 个 draw call。
-               老城中心在 (49,47)，离它 110 格以外就整组隐藏。 */
-            const dOld = Math.hypot(p.x / TILE - 49, p.y / TILE - 47);
-            const showOldFurn = dOld < 110;
-            const f0 = window.F3?.groups[0];
-            const f1 = window.F3?.groups[1];
-            if (f0 && f0.visible !== showOldFurn) f0.visible = showOldFurn;
-            if (f1 && f1.visible !== showOldFurn) f1.visible = showOldFurn;
+            /* 老城家具（furn0/furn1）的远距隐藏统一由 game3d.js 的 syncIndoorView() 控制，
+               避免此处每 0.36s 覆写可见性造成二楼栏杆及阴影周期性闪烁。 */
           } catch (e){}
         }
       }
@@ -1736,6 +2151,7 @@ const CITYGAME = (function(){
       const door=api.doorTarget();
       if(door)transit.push(door);
       if(typeof SITE3!=='undefined')transit.push(...SITE3.nearby());
+      if(typeof TIDE_DISTRICT!=='undefined')transit.push(...TIDE_DISTRICT.nearby());
       transit.push(...TIDE_AIRPORT.nearby(null));
       const hall=TIDE_MARINA_FERRY.nearby();
       if(hall)transit.push(hall);
@@ -1796,6 +2212,8 @@ const CITYGAME = (function(){
     }
     if(t.ref?.airport)return TIDE_AIRPORT.use(t.ref);
     if(t.kind==='street' && t.ref?.machine)return SITE3.operate(t.ref.machine);
+    if(t.kind==='street' && t.ref?.column)return SITE3.smashColumn(t.ref.column);
+    if(t.kind==='street' && t.ref?.plant)return TIDE_DISTRICT.use(t.ref);
     if(t.kind==='street' && typeof CITYPLAY!=='undefined')return CITYPLAY.use(t);
     if(t.kind==='station' && typeof BAYRAIL!=='undefined')return BAYRAIL.enter(t.ref);
     if (t.kind === 'cityact'){
@@ -1836,7 +2254,7 @@ const CITYGAME = (function(){
     if(root)TIDE_FRAME.street(root,false);
     rat.deck=null;
     floorSources.clear();
-    forgetDoor();opened.clear();
+    forgetDoor();opened.clear();clearRoomCache();
     if (typeof CITYUI !== 'undefined'){
       CITYUI.setIndoor(null);
       if (CITYUI.getWaypoint()) CITYUI.clearWaypoint();
@@ -1951,6 +2369,8 @@ const CITYGAME = (function(){
       near: doorState.near,
       preview:preview?.building.id??null,broken:!!doorRig?.leafOwner?.broken,
       inside: { x: doorState.insideX, y: doorState.insideY },
+      style: doorRig ? doorRig.style : null,
+      mode: doorRig ? doorRig.mode : null,
       visible: !!(doorRig && doorRig.group.visible)
     };
   };

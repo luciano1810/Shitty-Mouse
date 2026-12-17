@@ -121,7 +121,7 @@ const Mischief=(()=>{
         if(dot<0||dot>=first)continue;
         const t=Math.min(1,dot/d2),x=x0+t*dx,y=y0+t*dy;
         if((n.x-x)**2+(n.y-y)**2>22**2||n.seatMix||!responsive(n))continue;
-        if(group==='unit'&&(n.altitude||n.role==='dog'||n.slipT>0))continue;
+        if(group==='unit'&&(n.altitude||n.role==='dog'||n.role==='tank'||n.slipT>0))continue;
         if(!lineOfSight(x,y,n.x,n.y))continue;
         target=n;first=dot;kind=group;
       }

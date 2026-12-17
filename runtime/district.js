@@ -1,31 +1,286 @@
-// An ordinary regional challenge. Only successful player actions on the
-// two room floors count. No quest props, accept command or minigame.
+// Multi-stage regional sabotage at Baifan Nuclear Power Station.
+// Driven by physical campus devices, a duty officer and real player actions.
 const TIDE_DISTRICT=(()=>{
   'use strict';
-  const {rooms,gate}=TIDE_SITE.plant;
-  let phase,visited,previous,started,blocks,broken,total,completed,legacy,show,cause;
+  const {rooms,gate,valves,rotors,console:panel}=TIDE_SITE.plant;
+  const post=[gate[0]-2.25,133.85];
+  const route=[post,[gate[0],133.85],[gate[0],120],[rooms[1][0],120],[rooms[1][0],124.2]];
+  const segs=[];
+  let routeLen=0;
+  for(let i=1;i<route.length;i++){
+    const [ax,az]=route[i-1],[bx,bz]=route[i],len=Math.hypot(bx-ax,bz-az);
+    segs.push({ax,az,bx,bz,len,yaw:Math.atan2(bx-ax,bz-az),start:routeLen});
+    routeLen+=len;
+  }
+  const WALK_SPEED=5.4,NOTICE_T=.65,REPAIR_T=17,ESCAPE_T=22;
+  let phase,valvesShut,valveSpin,rotorsHit,rotorAt,consoleDirty,consoleAt,overridePulled,overrideAt;
+  let previous,started,escapeAt,nextAlarm,nextSpray,warnAt,guard,blocks,broken,total,completed,legacy,show,cause;
   let queue=[],falling=[],bursts=[],cursor=0,serial=0,nextSound=0,shock=0,fatal=false,yardHit=false;
+  function freshGuard(){
+    return {phase:'watch',x:post[0],z:post[1],yaw:.24,dist:0,speed:0,age:0,away:false,
+      slipT:0,slipCd:0,fleeT:0,lookDown:.12};
+  }
+  function sampleRoute(d){
+    const s=Math.max(0,Math.min(routeLen,d));
+    for(const seg of segs){
+      if(s<=seg.start+seg.len||seg===segs.at(-1)){
+        const u=seg.len>0?(s-seg.start)/seg.len:0;
+        return {x:seg.ax+(seg.bx-seg.ax)*u,z:seg.az+(seg.bz-seg.az)*u,yaw:seg.yaw};
+      }
+    }
+    return {x:post[0],z:post[1],yaw:.24};
+  }
   function reset(){
     for(const item of falling)restore(item);
     queue=[];falling=[];bursts=[];cursor=serial=nextSound=shock=0;
     fatal=yardHit=false;
-    phase='ready';visited=[false,false];previous=null;started=0;
+    phase='ready';
+    valvesShut=[false,false];valveSpin=[-10,-10];
+    rotorsHit=[false,false];rotorAt=[-10,-10];
+    consoleDirty=false;consoleAt=-10;
+    overridePulled=false;overrideAt=-10;
+    previous=null;started=0;escapeAt=0;nextAlarm=0;nextSpray=0;warnAt=-10;
+    guard=freshGuard();
     blocks=[];broken=total=completed=0;legacy=false;show=cause=null;
   }
   const near=()=>!G.inBuilding&&!G.floor&&!G.inPipe&&!rat.deck&&TIDE_SITE.plantZone(rat.x/TILE,rat.y/TILE);
-  const target=()=>{
-    const room=rooms[visited.findIndex(v=>!v)];
-    return room?[room[0],room[1],'白帆核电站 · '+room[2]]:[gate[0],gate[1]+3,'白帆核电站 · 南门'];
+  const inRoom=(i,x,z)=>{
+    const [u,v,,w,d]=rooms[i];
+    return Math.abs(x-u)<w*.5&&Math.abs(z-v)<d*.5;
   };
-  function drop(){
-    if(!near()||G3.catchState()||phase==='wave'||phase==='done'||BAYRAIL.active())return null;
-    const x=rat.x/TILE,z=rat.y/TILE;
-    const i=rooms.findIndex(([u,v,_,w,d])=>Math.abs(x-u)<w*.5&&Math.abs(z-v)<d*.5);
-    if(i<0||visited[i])return null;
-    visited[i]=true;
-    phase=visited.every(Boolean)?'escape':'inside';
-    previous=[x,z];
-    return phase==='escape'?'两处都闯了祸 · 从南门跑出去':rooms[i][2]+'  1 / 2';
+  function hint(text,kind='info'){
+    if(G.t<warnAt)return;
+    warnAt=G.t+2.1;
+    UI3.toast(text,kind,3.2);
+  }
+  function target(){
+    const v=valvesShut.findIndex(done=>!done);
+    if(v>=0)return [valves[v][0]-1.2,valves[v][1],'白帆核电站 · '+valves[v][2]];
+    const r=rotorsHit.findIndex(done=>!done);
+    if(r>=0)return [rotors[r][0]+(r?-1.8:1.8),rotors[r][1],'白帆核电站 · 汽机大厅'];
+    if(phase!=='escape'&&phase!=='wave'&&phase!=='done')
+      return [panel[0]+.4,panel[1]+1.2,'白帆核电站 · 值班室'];
+    return [gate[0],gate[1]+3,'白帆核电站 · 南门'];
+  }
+  function dispatchGuard(){
+    if(guard.phase==='panic')return;
+    if(guard.phase==='return'){guard.phase='walk';guard.age=0;return;}
+    guard.phase='notice';guard.age=0;guard.speed=0;
+  }
+  function nearby(){
+    if(!near()||G3.catchState()||phase==='wave'||phase==='done'||BAYRAIL.active())return [];
+    const rx=rat.x/TILE,rz=rat.y/TILE,out=[];
+    for(let i=0;i<valves.length;i++){
+      if(valvesShut[i])continue;
+      const [vx,vz,name]=valves[i];
+      if(Math.hypot(rx-vx,rz-vz)>4.2)continue;
+      const verb=i===0?'咬断 ':'咬破 ';
+      out.push({kind:'street',ref:{isle:true,plant:true,action:'valve',index:i,x:vx-.72,z:vz},
+        label:verb+name,x:(vx-.72)*TILE,y:vz*TILE,r:2.35*TILE,
+        anchor:{x:vx-.48,z:vz,base:.14,r:.42,h:.56}});
+    }
+    if(!overridePulled&&Math.hypot(rx-panel[0],rz-panel[1])<=4.2){
+      const ready=guard.away&&phase==='console'&&consoleDirty;
+      out.push({kind:'street',ref:{isle:true,plant:true,action:'override',x:panel[0],z:panel[1]+.68},
+        label:ready?'踩下超载红钮':'低位应急红钮',x:panel[0]*TILE,y:(panel[1]+.68)*TILE,r:2.4*TILE,
+        anchor:{x:panel[0],z:panel[1]+.62,base:.05,r:.34,h:.36}});
+    }
+    return out;
+  }
+  function use(ref){
+    if(!ref?.plant||!near()||G3.catchState()||phase==='wave'||phase==='done'||BAYRAIL.active())return false;
+    if(ref.action==='valve'){
+      const i=ref.index;
+      if(valvesShut[i])return false;
+      const [vx,vz,name]=valves[i];
+      if(Math.hypot(rat.x/TILE-vx,rat.y/TILE-vz)>2.75)return false;
+      valvesShut[i]=true;valveSpin[i]=G.t;
+      const now=AU.now();
+      if(i===0){
+        // Unit 01: chew through cooling pump power cable -> sparks + trip.
+        AU.noise(now,.16,2600,.11,'highpass');
+        AU.tone(now,740,180,.24,'sawtooth',.085);
+        AU.noise(now+.09,.38,1500,.08,'bandpass');
+        WRECK3.scatter({x:vx-.35,z:vz,y:.42,base:.05,scope:'street'},'fire',14,1.05);
+        WRECK3.plume({x:vx+.2,z:vz,y:.65,base:.05,scope:'street'},'water',.9,1.05);
+      }else{
+        // Unit 02: bite open flexible cooling hose -> pressurized water gush.
+        AU.tone(now,260,120,.18,'triangle',.09);
+        AU.noise(now+.04,.62,1180,.12,'bandpass');
+        WRECK3.plume({x:vx-.45,z:vz,y:.55,base:.05,scope:'street'},'water',1.35,1.65);
+        nextSpray=G.t+.45;
+      }
+      C3.kick(.12,.14);
+      const count=valvesShut.filter(Boolean).length;
+      if(count>=valves.length){
+        phase='turbines';
+        Casebook.event('plantStep','冷却系统已失效 · 去汽机大厅糊住两组叶轮');
+      }else{
+        phase='cooling';
+        Casebook.event('plantStep',(i===0?name+'已咬断':name+'已咬破')+'  1 / 2');
+      }
+      return true;
+    }
+    if(ref.action==='override'){
+      if(overridePulled)return false;
+      if(Math.hypot(rat.x/TILE-panel[0],rat.y/TILE-panel[1])>2.85)return false;
+      if(!guard.away){
+        hint(valvesShut.every(Boolean)?'值班员正盯着主控台 · 去汽机大厅糊住两组叶轮引开他':
+          '值班员正盯着主控台 · 先去东侧咬断冷却线和冷却管，再去汽机大厅引开他','warn');
+        return false;
+      }
+      if(phase!=='console'){
+        hint('安全连锁仍在线 · 先破坏东侧冷却管线并糊住汽机叶轮','info');
+        return false;
+      }
+      if(!consoleDirty){
+        hint('主控台保护未失效 · 先对着控制台拉一坨弄短路','info');
+        return false;
+      }
+      overridePulled=true;overrideAt=G.t;phase='escape';escapeAt=G.t;nextAlarm=G.t;
+      previous=[rat.x/TILE,rat.y/TILE];
+      guard.phase='panic';guard.fleeT=0;
+      const now=AU.now();
+      AU.tone(now,180,68,.55,'sawtooth',.14);
+      AU.tone(now+.14,520,260,.36,'triangle',.11);
+      AU.noise(now+.06,.34,1900,.095,'bandpass');
+      sfx.warn();C3.kick(.22,.24);
+      WRECK3.scatter({x:panel[0],z:panel[1]+.62,y:.28,base:.05,scope:'street'},'fire',15,1.1);
+      Casebook.event('plantStep','超载红钮已踩下 · 立刻从南门逃离！');
+      return true;
+    }
+    return false;
+  }
+  function drop(info={}){
+    if(info.escaping||!near()||G3.catchState()||phase==='wave'||phase==='done'||phase==='escape'||BAYRAIL.active())return null;
+    const rx=rat.x/TILE,rz=rat.y/TILE;
+    const px=info.poo?info.poo.x/TILE:rx,pz=info.poo?info.poo.y/TILE:rz;
+    const reach=(u,v,r)=>Math.hypot(rx-u,rz-v)<=r||Math.hypot(px-u,pz-v)<=r;
+    // Turbine hall: jam both spinning rotors once cooling water is cut off.
+    if(inRoom(1,rx,rz)||inRoom(1,px,pz)){
+      if(!valvesShut.every(Boolean)){
+        hint('冷却系统仍在供流 · 先去东侧咬断 01 号冷却线、咬破 02 号冷却管','info');
+        return null;
+      }
+      const rad=(info.poo?.runny||0)>=.7?4.4:3.6;
+      for(let i=0;i<rotors.length;i++){
+        if(rotorsHit[i]||!reach(rotors[i][0],rotors[i][1],rad))continue;
+        rotorsHit[i]=true;rotorAt[i]=G.t;
+        const now=AU.now();
+        AU.noise(now,.34,920,.11,'bandpass');
+        AU.tone(now,.01+240,78,.32,'sawtooth',.085);
+        WRECK3.plume({x:rotors[i][0],z:rotors[i][1],y:1.4,base:.05,scope:'street'},'fire',.9,1.15);
+        if(rotorsHit.every(Boolean)){
+          phase='console';
+          dispatchGuard();
+          sfx.warn();
+          return '汽机告警！趁值班员去检修，潜入值班室破坏主控台';
+        }
+        return rotors[i][2]+'已卡住  1 / 2';
+      }
+      if(!rotorsHit.every(Boolean))hint('靠近汽机大厅南端的两组旋转叶轮再下手','info');
+      return null;
+    }
+    // Control room: short-circuit the console while the duty officer is away.
+    if(inRoom(0,rx,rz)||inRoom(0,px,pz)){
+      if(!guard.away){
+        hint(valvesShut.every(Boolean)?'值班员正盯着主控台 · 先去汽机大厅糊住两组叶轮引开他':
+          '值班员正盯着主控台 · 先去东侧破坏冷却管线，再去汽机大厅引开他','warn');
+        return null;
+      }
+      if(phase==='console'&&!consoleDirty&&(reach(panel[0],panel[1]+.5,3.8)||Math.abs(rx-gate[0])<5.8&&rz<135.4)){
+        consoleDirty=true;consoleAt=G.t;
+        const now=AU.now();
+        AU.noise(now,.26,2400,.1,'highpass');
+        AU.tone(now,680,190,.24,'sawtooth',.075);
+        WRECK3.scatter({x:panel[0],z:panel[1]+.2,y:1.05,base:.05,scope:'street'},'fire',12,.95);
+        return '主控台已短路 · 按 E 踩下低位超载红钮';
+      }
+    }
+    return null;
+  }
+  function updateGuard(dt){
+    const g=guard;
+    if(phase==='wave'||phase==='done'){g.speed=0;return;}
+    if(g.phase==='panic'){
+      g.fleeT+=dt;
+      const fx=gate[0]+22,fz=136;
+      const dx=fx-g.x,dz=fz-g.z,d=Math.hypot(dx,dz);
+      if(d>.4){
+        const step=Math.min(d,6.4*dt);
+        g.x+=dx/d*step;g.z+=dz/d*step;g.yaw=Math.atan2(dx,dz);g.speed=6.4;
+      }else g.speed=0;
+      g.away=true;g.lookDown=0;
+      return;
+    }
+    if(g.phase==='watch'){
+      g.x=post[0];g.z=post[1];g.dist=0;g.speed=0;g.away=false;g.lookDown=.12;
+      if(near()&&!G3.catchState()){
+        const rx=rat.x/TILE,rz=rat.y/TILE;
+        const dx=rx-g.x,dz=rz-g.z,d=Math.hypot(dx,dz);
+        if(d<5.2)g.yaw=Math.atan2(dx,dz);
+        const intrude=d<1.65||(Math.abs(rx-panel[0])<2.25&&rz>131.2&&rz<134.85);
+        if(intrude){
+          const ux=d>.05?dx/d:.55,uz=d>.05?dz/d:.83;
+          const nx=(rx+ux*.52)*TILE,ny=(rz+Math.max(.35,uz)*.52)*TILE;
+          if(!isBlockedAt(nx,ny,8)){rat.x=nx;rat.y=ny;}
+          rat.vx=ux*95;rat.vy=Math.max(.35,uz)*95;
+          AU.tone(AU.now(),390,260,.11,'triangle',.06);
+          hint(valvesShut.every(Boolean)?'值班员拦住了你 · 去汽机大厅糊住两组叶轮引开他':
+            '值班员正盯着主控台 · 先去东侧破坏冷却管线，再去汽机大厅引开他','warn');
+        }
+      }
+      return;
+    }
+    if(g.phase==='notice'){
+      g.age+=dt;g.speed=0;g.yaw=Math.PI*.5;g.away=false;
+      if(g.age>=NOTICE_T){g.phase='walk';g.age=0;}
+      return;
+    }
+    if(g.phase==='walk'||g.phase==='return'){
+      if(g.slipT>0){
+        g.slipT=Math.max(0,g.slipT-dt);g.speed=0;g.lookDown=.65;
+        return;
+      }
+      // Let the player delay the duty officer by tripping him on fresh poop.
+      if(G.t>=g.slipCd&&G.poops){
+        for(const p of G.poops){
+          if(!p.fromRat||p.floor||p.grip<=0)continue;
+          if(Math.hypot(p.x/TILE-g.x,p.y/TILE-g.z)<.88){
+            p.grip=Math.max(0,p.grip-1);
+            g.slipT=2.6;g.slipCd=G.t+5;g.speed=0;
+            addText(g.x*TILE,g.z*TILE-26,'值班员踩滑了！','#ffe192',14);
+            AU.tone(AU.now(),720,240,.16,'sine',.07);
+            return;
+          }
+        }
+      }
+      const dir=g.phase==='walk'?1:-1;
+      g.dist=Math.max(0,Math.min(routeLen,g.dist+dir*WALK_SPEED*dt));
+      const p=sampleRoute(g.dist);
+      g.x=p.x;g.z=p.z;g.yaw=dir>0?p.yaw:p.yaw+Math.PI;g.speed=WALK_SPEED;g.lookDown=.08;
+      g.away=g.dist>4.2;
+      if(g.phase==='return'&&!g.away&&phase==='console'&&!overridePulled){
+        consoleDirty=false;
+        phase='turbines';
+      }
+      if(g.phase==='walk'&&g.dist>=routeLen){g.phase='repair';g.age=0;g.speed=0;g.yaw=0;}
+      else if(g.phase==='return'&&g.dist<=0){
+        g.phase='watch';g.age=0;g.speed=0;g.away=false;
+      }
+      return;
+    }
+    if(g.phase==='repair'){
+      g.age+=dt;g.speed=0;g.away=true;g.lookDown=.56;
+      g.yaw=Math.sin(G.t*1.6)*.55;
+      if(g.age>=REPAIR_T){
+        g.phase='return';g.age=0;
+        if(!overridePulled){
+          rotorsHit=[false,false];
+          if(near())hint('值班员修好了叶轮，正返回值班室！','warn');
+        }
+      }
+    }
   }
   function exitGate(){
     if(!near()||G3.catchState()){previous=null;return;}
@@ -79,7 +334,8 @@ const TIDE_DISTRICT=(()=>{
     blocks=[...all.values()].filter(q=>q.left||q.d.id==='oldtown');
     total=queue.length;
     cause=Evidence.begin('cityWave','白帆核电站 · 全城连锁爆炸',null,{x:origin[0],z:origin[1]});
-    Evidence.hop(cause,'值班室和汽机大厅都闯了祸');
+    Evidence.hop(cause,'咬断 01 号冷却线并咬破 02 号冷却管，卡死汽机叶轮引开值班员');
+    Evidence.hop(cause,'短路值班室主控台并踩下低位超载红钮');
     phase='wave';started=G.t;
     rat.dashT=0;rat.charging=false;rat.vx=rat.vy=0;
     rat.inv=Math.max(2,rat.inv);
@@ -176,7 +432,20 @@ const TIDE_DISTRICT=(()=>{
     show.name=CITY3D.districtAt(show.x,show.z)?.name||'潮湾市';
   }
   function tick(dt){
-    if(phase==='escape'&&dt>0)exitGate();
+    if(dt>0)updateGuard(dt);
+    if(dt>0&&valvesShut[1]&&phase!=='wave'&&phase!=='done'&&near()&&G.t>=nextSpray){
+      nextSpray=G.t+.52;
+      const [vx,vz]=valves[1];
+      WRECK3.plume({x:vx-.68,z:vz,y:.48,base:.05,scope:'street'},'water',.85,1.15);
+    }
+    if(phase==='escape'&&dt>0){
+      if(G.t>=nextAlarm&&near()){
+        nextAlarm=G.t+1.45;
+        AU.tone(AU.now(),580,310,.26,'sawtooth',.065);
+      }
+      exitGate();
+      if(phase==='escape'&&G.t-escapeAt>=ESCAPE_T)startWave();
+    }
     if(phase!=='wave'||dt<=0)return;
     rat.inv=Math.max(2,rat.inv);
     const age=G.t-started,radius=front(age);
@@ -218,14 +487,25 @@ const TIDE_DISTRICT=(()=>{
   }
   function summary(){
     if(phase==='done')return '全城已损毁';
-    if(phase==='escape')return '跑出南门';
     if(phase==='wave')return completed+' / '+blocks.length+' 区';
-    return visited.filter(Boolean).length+' / 2 处';
+    if(phase==='escape')return '立刻跑出南门';
+    if(phase==='console')return consoleDirty?'踩下超载红钮':'去值班室短路主控';
+    if(phase==='turbines')return '汽机叶轮 '+rotorsHit.filter(Boolean).length+' / 2';
+    return '冷却管线 '+valvesShut.filter(Boolean).length+' / 2';
   }
   const gone=()=>phase==='done'||phase==='wave'&&G.t-started>=2.97;
   function status(){
-    return {phase,visited,target:target(),legacy,gone:gone(),count:broken,total,completed,regions:blocks.length,
+    return {phase,visited:[overridePulled,rotorsHit.every(Boolean)],
+      valves:[...valvesShut],rotors:[...rotorsHit],consoleDirty,overridePulled,
+      guardAway:guard.away,guardPhase:guard.phase,
+      escapeLeft:phase==='escape'?Math.max(0,+(ESCAPE_T-(G.t-escapeAt)).toFixed(1)):0,
+      target:target(),legacy,gone:gone(),count:broken,total,completed,regions:blocks.length,
       districts:blocks.filter(q=>q.done).map(q=>[q.d.labelX,q.d.labelY,q.d.name])};
+  }
+  function plantState(){
+    return {phase,valves:valvesShut,valveSpin,rotors:rotorsHit,rotorAt,
+      consoleDirty,consoleAt,overridePulled,overrideAt,escapeAt,guard,
+      alert:phase==='escape'||phase==='console'};
   }
   function hud(){
     return phase==='wave'?{kind:'wave',title:show.name,fatal,regions:blocks.length,text:summary()+'  ·  '+broken+' / '+total+' 栋',
@@ -265,6 +545,6 @@ const TIDE_DISTRICT=(()=>{
     cam.updateMatrixWorld(true);
   }
   reset();
-  return {tick,reset,drop,status,hud,summary,target,near,camera,gone,fx,active:()=>phase==='wave',
-    fatal:()=>fatal,done:()=>phase==='done',show:()=>show};
+  return {tick,reset,drop,nearby,use,status,plant:plantState,hud,summary,target,near,camera,gone,fx,
+    active:()=>phase==='wave',fatal:()=>fatal,done:()=>phase==='done',show:()=>show};
 })();

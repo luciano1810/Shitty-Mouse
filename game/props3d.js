@@ -2727,9 +2727,10 @@ const P3 = (function(){
       const d = Math.hypot(T.x - x, T.z - z);
       if (d <= r + 1.0){
         const k = 1 - Math.min(1, d / Math.max(0.1, r + 1.0));
-        T.amp = Math.min(0.42, T.amp + 0.10 + k * 0.26 * Math.min(1.4, power || 1));
-        T.t = 0;
-        const n = 2 + Math.round(k * 6);
+        const wasStill = T.amp <= 0.002;
+        T.amp = Math.min(0.24, T.amp + 0.06 + k * 0.14 * Math.min(1.3, power || 1));
+        if (wasStill) T.t = 0;
+        const n = 2 + Math.round(k * 5);
         emitBits(T.x + (hash3(i, 7) - 0.5) * 0.8, 3.78, T.z + (hash3(i, 9) - 0.5) * 0.8, n, {
           colors: [0x2f4a26, 0x3f5f2e, 0x557338, 0x2a3f22],
           speed: 1.4, up: 0.35, size: 0.045, life: 7
@@ -2756,10 +2757,12 @@ const P3 = (function(){
       if (!changed && T.amp <= 0.0005 && T._vis) continue;
       T._vis = true;
       T.t += dt;
-      T.amp *= Math.exp(-dt * 1.55);
+      T.amp *= Math.exp(-dt * 2.4);
       if (T.amp < 0.002) T.amp = 0;
-      const gust = wind ? Math.min(0.06, Math.hypot(wind.x || 0, wind.y || 0) * 0.006) : 0;
-      const shake = (Math.sin(T.t * 13.5 + T.phase) * T.amp + gust * Math.sin(T.t * 1.7 + T.phase));
+      const gust = wind ? Math.min(0.035, Math.hypot(wind.x || 0, wind.y || 0) * 0.004) : 0;
+      const shake = T.amp > 0
+        ? (Math.sin(T.t * 8.2 + T.phase) * T.amp + gust * Math.sin(T.t * 1.7 + T.phase) * Math.min(1, T.amp * 8))
+        : 0;
       if (hideTrunk){
         _m4.makeScale(0, 0, 0);
         TREE.trunk.setMatrixAt(i, _m4);
@@ -3112,7 +3115,10 @@ const P3 = (function(){
         continue;
       }
       if (o.kind === 'tree'){
-        if (!o.broken && o.hitFlash>0) TREE.shakeNear(o.x+.5,o.y+.5,.7,.63);
+        if (o.hitFlash > 0){
+          o.hitFlash = 0;
+          if (!o.broken) TREE.shakeNear(o.x+.5,o.y+.5,.7,.63);
+        }
         continue;
       }
       if (o.thrown && !(HANDLED.get(o) && HANDLED.get(o).thrown)) handleThrown(o, null);
@@ -3375,31 +3381,39 @@ const P3 = (function(){
     const k = Math.sin(api.t * 1.35);
     if (mEmit) mEmit.color.setScalar(0.968 + 0.032 * k);
     const lamps=window.DAY3?.view.lamps??1;
-    if (mPool) mPool.opacity = (0.66 + 0.05 * k + wet * 0.08)*(.12+.88*lamps);
-    if (mSpill) mSpill.opacity = (0.38 + 0.05 * k + wet * 0.06)*lamps;
+    const spill=Tide.rtLighting?.28:1;
+    if (mPool) mPool.opacity = spill* (0.66 + 0.05 * k + wet * 0.08)*(.12+.88*lamps);
+    if (mSpill) mSpill.opacity = spill*(0.38 + 0.05 * k + wet * 0.06)*lamps;
     if(LAMP.group){
       LAMP.pool.visible=LAMP.pts.visible=lamps>.005;
       LAMP.pts.material.opacity=.82*lamps;
-      LAMP.pool.material.opacity=.62*lamps;
+      LAMP.pool.material.opacity=.62*lamps*spill;
       LAMP.orb.material.color.setScalar(.32+1.07*lamps);
     }
     if (api._lastBake && api._lastBake.glowMat){
       api._lastBake.glowMat.opacity = (0.80 + 0.06 * k)*lamps;
     }
 
-    try { updateOverhangs(); } catch (e){}
-    try { pollBlasts(); } catch (e){}
-    try { pollScorch(); } catch (e){}
-    try { scanStreetObjects(dt); } catch (e){}
-    try { scanFires(dt); } catch (e){}
-    try { LAMP.update(dt); } catch (e){}
-    try { TREE.update(dt, wind); } catch (e){}
-    try { SIGNS.update(dt, wind); } catch (e){}
-    try { updateDyn(dt, wind); } catch (e){}
-    try { updateBits(dt, wind); } catch (e){}
-    try { updateGlass(dt, wind); } catch (e){}
-    try { updateSplash(dt); } catch (e){}
-    try { updateFlicker(dt); } catch (e){}
+    // P3 props live exclusively in Old Town (0..99, 0..94). Skip distant cosmetic updates.
+    const inOldTown = typeof rat === 'undefined' || (rat.x < 142 * 40 && rat.y < 138 * 40);
+    if (inOldTown){
+      try { updateOverhangs(); } catch (e){}
+      try { pollBlasts(); } catch (e){}
+      try { pollScorch(); } catch (e){}
+      try { scanStreetObjects(dt); } catch (e){}
+      try { scanFires(dt); } catch (e){}
+      try { LAMP.update(dt); } catch (e){}
+      try { TREE.update(dt, wind); } catch (e){}
+      try { SIGNS.update(dt, wind); } catch (e){}
+      try { updateDyn(dt, wind); } catch (e){}
+      try { updateBits(dt, wind); } catch (e){}
+      try { updateGlass(dt, wind); } catch (e){}
+      try { updateSplash(dt); } catch (e){}
+      try { updateFlicker(dt); } catch (e){}
+    } else if ((typeof G !== 'undefined' && (G.blasts?.length || G.fires?.length))){
+      try { pollBlasts(); } catch (e){}
+      try { scanFires(dt); } catch (e){}
+    }
   };
 
   /* 供验收/调试：路灯受损状态（旧的 flickerInfo 保留兼容） */

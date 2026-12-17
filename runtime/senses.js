@@ -44,14 +44,14 @@ const Senses=(()=>{
     const radius=(human?humanSight(a):a.def.sight*1.44)*(chase?1.35:1)*(G.evt?.mist ? .66 : 1)*
       (light?1.22:1)*(rat.still>1.1&&!light ? .85 : 1)*(rat.hero==='rat'&&!rat.sprinting&&!chase ? .91 : 1);
     if(d>radius)return false;
-    if(d>(chase?2.15:1.24)*TILE){
+    if(d>(chase?2.15:1.24)*TILE && a.role!=='tank'){
       const half=chase?2.32:human?1.31:a.def.fov*1.22;
       const dot=Math.cos(a.ang)*(rat.x-a.x)+Math.sin(a.ang)*(rat.y-a.y);
       if(dot<d*Math.cos(half))return false;
     }
     return lineOfSight(a.x,a.y,rat.x,rat.y);
   }
-  function humanSight(u){return (u.role==='army'||u.role==='agent'?12:10)*TILE;}
+  function humanSight(u){return (u.role==='tank'?18:u.role==='army'||u.role==='agent'?12:10)*TILE;}
   function sniff(c){
     let best=null,margin=0;
     for(const p of G.poops){

@@ -2,6 +2,8 @@ extends "res://ui/tracker.gd"
 
 const Atlas = preload("res://ui/atlas.gd")
 const Gamepad = preload("res://ui/gamepad.gd")
+const BOOT_POSTER = preload("res://ui/art/boot_bay.png")
+const BOOT_PARTS = preload("res://ui/art/boot_parts.png")
 const CODES = {KEY_W:"KeyW",KEY_A:"KeyA",KEY_S:"KeyS",KEY_D:"KeyD",KEY_E:"KeyE",KEY_M:"KeyM",
 	KEY_SPACE:"Space",KEY_SHIFT:"ShiftLeft",KEY_UP:"ArrowUp",KEY_DOWN:"ArrowDown",
 	KEY_LEFT:"ArrowLeft",KEY_RIGHT:"ArrowRight",KEY_ESCAPE:"Escape",KEY_ENTER:"Enter",KEY_KP_ENTER:"Enter"}
@@ -91,20 +93,94 @@ func present(info: Dictionary) -> void:
 			claim_offset=0
 			claim_limit=0
 			confirming=false
+			dialog=""
 			last_cash=0
 			cash_time=-10.
+			cash_big=false
 	pad.present(info)
 	queue_redraw()
+
+func draw_active_dialog() -> void:
+	match dialog:
+		"quit":
+			var in_run=modal=="pause"
+			confirm_dialog(
+				"退出游戏？" if in_run else "退出鼠害理赔案？",
+				"当前尚未结案的进度将不会保存。" if in_run else "本机档案与设置已自动保存。",
+				[["取消",["cancel_dialog"],"normal"],["确认退出",["quit"],"danger"]]
+			)
+		"to_title":
+			confirm_dialog(
+				"放弃本局并返回标题？",
+				"当前尚未结案的进度不会计入历史理赔单。",
+				[["继续游戏",["cancel_dialog"],"normal"],["返回标题",["to_title"],"danger"]]
+			)
+		"unsaved":
+			confirm_dialog(
+				"保存设置更改？",
+				"你修改了部分设置，尚未应用生效。",
+				[["继续编辑",["cancel_dialog"],"normal"],["放弃更改",["discard_settings"],"danger"],["应用并退出",["apply"],"primary"]]
+			)
+		"clear":
+			confirm_dialog(
+				"清空历史案件？",
+				"这会删除本机的所有记录，无法恢复。",
+				[["取消",["cancel_clear"],"normal"],["确认清空",["clear"],"danger"]]
+			)
+
+func _draw_silhouette_loading(pct: float,status: String,elapsed: float,alpha: float=1.) -> void:
+	var a=clampf(alpha,0.,1.)
+	if a<=.001:
+		return
+	var zoom=minf(size.x/PAGE.x,size.y/PAGE.y)
+	var origin=(size-PAGE*zoom)*.5
+	var poster_px=Rect2(origin+Vector2(350.,0.)*zoom,Vector2(900.,900.)*zoom)
+	var bg=Color("#0c2928",a)
+	draw_set_transform(Vector2.ZERO,0.,Vector2.ONE)
+	# Fill only outside the opaque boot_bay.png square so fade-out has zero double-blend seam.
+	if poster_px.position.y>0.:
+		draw_rect(Rect2(0.,0.,size.x,poster_px.position.y),bg)
+	if poster_px.end.y<size.y:
+		draw_rect(Rect2(0.,poster_px.end.y,size.x,size.y-poster_px.end.y),bg)
+	if poster_px.position.x>0.:
+		draw_rect(Rect2(0.,poster_px.position.y,poster_px.position.x,poster_px.size.y),bg)
+	if poster_px.end.x<size.x:
+		draw_rect(Rect2(poster_px.end.x,poster_px.position.y,size.x-poster_px.end.x,poster_px.size.y),bg)
+	plane(origin,zoom)
+	var white=Color(1.,1.,1.,a)
+	draw_texture_rect(BOOT_POSTER,Rect2(350,0,900,900),false,white)
+	var reduced=game and game.stage and game.stage.reduced_motion
+	var leap=0. if reduced else .5-.5*cos(elapsed*TAU/3.6)
+	draw_texture_rect_region(BOOT_PARTS,Rect2(Vector2(620,230)+Vector2(4,-6)*leap,Vector2(360,180)),Rect2(0,0,720,360),white)
+	var width=460.*clampf(pct,0.,100.)/100.
+	var gold=Color(GOLD,a)
+	if width>0.:
+		var radius=minf(4.,width*.5)
+		draw_circle(Vector2(570.+radius,644.),radius,gold,true,-1.,true)
+		if width>8.:
+			draw_rect(Rect2(574.,640.,width-8.,8.),gold)
+			draw_circle(Vector2(570.+width-4.,644.),4.,gold,true,-1.,true)
+	var value=str(int(roundf(clampf(pct,0.,100.))))+"%"
+	var left=800.-(value.length()-1)*10.
+	for i in value.length():
+		var digit=10 if value[i]=="%" else value.unicode_at(i)-48
+		draw_texture_rect_region(BOOT_PARTS,Rect2(Vector2(left+i*20.-16.,662.),Vector2(32,48)),Rect2((4+32*digit)*2.,184.*2.,64.,96.),white)
+	if not status.is_empty():
+		ink(status,350.,758.,22,Color(MINT,a*.92),1,900.,C)
 
 func _draw() -> void:
 	if data.is_empty() or game.halted:
 		return
 	hit_zones.clear()
+	var launching=game.has_method("launch_active") and game.launch_active()
+	if launching and game.launch_alpha>=.999:
+		_draw_silhouette_loading(game.launch_progress,game.launch_label,game.launch_elapsed,1.)
+		return
 	if game.rt_waiting:
 		draw_rect(Rect2(Vector2.ZERO,size),DEEP)
 		var zoom=minf(size.x/PAGE.x,size.y/PAGE.y)
 		plane((size-PAGE*zoom)*.5,zoom)
-		draw_texture_rect(preload("res://ui/art/boot_bay.png"),Rect2(Vector2.ZERO,PAGE),false)
+		draw_texture_rect(BOOT_POSTER,Rect2(Vector2.ZERO,PAGE),false)
 		box(Rect2(515,726,570,76),INK,8)
 		center("正在准备光追场景…",Rect2(515,726,570,76),30,GOLD)
 		return
@@ -132,7 +208,11 @@ func _draw() -> void:
 		"over":
 			if data.get("result"):
 				report_sheet()
+	if not dialog.is_empty():
+		draw_active_dialog()
 	pad.overlay()
+	if launching:
+		_draw_silhouette_loading(game.launch_progress,game.launch_label,game.launch_elapsed,game.launch_alpha)
 	if Time.get_ticks_msec()<game.rt_notice_until:
 		draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 		var banner=Rect2((size.x-490)/2,24,490,50)
@@ -143,6 +223,8 @@ func _hit(pixel: Vector2) -> Dictionary:
 	var p=(pixel-ui_origin)/factor
 	for i in range(hit_zones.size()-1,-1,-1):
 		var hit=hit_zones[i]
+		if hit.meta.get("pad_only",false):
+			continue
 		if hit.rect.has_point(p):
 			return hit
 	return {}
@@ -159,6 +241,8 @@ func _dispatch(command: Array) -> void:
 		"start":
 			game.enqueue(["start","airport" if airport_start else "home"])
 		"panel":
+			dialog=""
+			confirming=false
 			if command[1] in ["journal","badges"]:
 				if modal=="play":
 					journal_pending=command[1]
@@ -197,7 +281,42 @@ func _dispatch(command: Array) -> void:
 				journal_marked=command[1]
 				game.enqueue(command)
 		"apply":
+			dialog=""
+			confirming=false
 			apply_options()
+		"close_settings":
+			if panel=="settings" and has_unsaved_settings():
+				dialog="unsaved"
+				confirming=false
+				if pad:
+					pad.focused=[]
+			else:
+				dialog=""
+				confirming=false
+				open_notebook("")
+		"discard_settings":
+			dialog=""
+			confirming=false
+			open_notebook("")
+		"confirm":
+			dialog=str(command[1])
+			confirming=(dialog=="clear")
+			if pad:
+				pad.focused=[]
+		"cancel_dialog":
+			dialog=""
+			confirming=false
+			if pad:
+				pad.focused=[]
+		"to_title":
+			dialog=""
+			confirming=false
+			panel=""
+			game.enqueue(["to_title"])
+		"quit":
+			dialog=""
+			confirming=false
+			get_tree().quit()
 		"category":
 			category=command[1]
 			reset_video_scroll()
@@ -206,6 +325,10 @@ func _dispatch(command: Array) -> void:
 			reset_video_scroll()
 		"edit":
 			draft[command[1]]=int(command[2]) if command[1]=="scale" else command[2]
+		"stepper":
+			var key=str(command[1])
+			var delta=int(command[2]) if command.size()>2 else 1
+			draft[key]=posmod(int(draft[key])+delta,choice_count(key))
 		"preset":
 			draft.merge(video_preset(command[1]),true)
 			draft.level=command[1]
@@ -213,19 +336,29 @@ func _dispatch(command: Array) -> void:
 			draft.merge(video_defaults(2),true)
 			draft.level=2
 			draft.dynamic=true
+		"reset_category":
+			reset_category()
 		"report_tab":
 			claim_tab=command[1]
 			claim_offset=0
 			confirming=false
+			dialog=""
 		"scroll":
 			claim_offset=clampi(claim_offset+int(command[1]),0,claim_limit)
 		"clear":
-			if confirming:
+			if confirming or dialog=="clear":
 				game.enqueue(["clearScores"])
 				claim_offset=0
-			confirming=not confirming
+				confirming=false
+				dialog=""
+			else:
+				confirming=true
+				dialog="clear"
+				if pad:
+					pad.focused=[]
 		"cancel_clear":
 			confirming=false
+			dialog=""
 		"move_picker":
 			picker_start=clampi(picker_start+command[1],0,maxi(0,data.city.picker.floors.size()-pick_count))
 		"legend":
@@ -361,6 +494,8 @@ func _motion(pos: Vector2,relative: Vector2,idx: int) -> void:
 			queue_redraw()
 
 func _wheel(delta: float,pos: Vector2) -> void:
+	if not dialog.is_empty():
+		return
 	if panel in ["journal","badges"]:
 		_dispatch(["badge_scroll" if panel=="badges" else "book_scroll",int(signf(delta))])
 		return
@@ -378,6 +513,10 @@ func _wheel(delta: float,pos: Vector2) -> void:
 		game.enqueue(["wheel",delta*100.])
 
 func _key(code: int,on: bool,echo: bool=false) -> void:
+	if not dialog.is_empty():
+		if on and not echo and code==KEY_ESCAPE:
+			_dispatch(["cancel_clear" if dialog=="clear" else "cancel_dialog"])
+		return
 	if on and video_key(code):
 		return
 	if echo and modal!="choose":
@@ -410,8 +549,8 @@ func _key(code: int,on: bool,echo: bool=false) -> void:
 			_dispatch(["task","swap" if code==KEY_R else "hide"])
 		elif journal_tab==0 and modal!="title" and code==KEY_TAB:
 			_dispatch(["book_catalog"])
-		elif journal_tab==1 and modal=="pause" and code>=KEY_1 and code<=KEY_9 and code-KEY_1<data.book.challenges.size():
-			_dispatch(["task_pin",data.book.challenges[code-KEY_1][0]])
+		elif journal_tab==1 and modal=="pause" and code>=KEY_1 and code<=KEY_8 and journal_page*8+code-KEY_1<data.book.challenges.size():
+			_dispatch(["task_pin",data.book.challenges[journal_page*8+code-KEY_1][0]])
 		return
 	if not panel and not confirming and code==KEY_J and modal in ["play","pause","title","over"]:
 		if on:
@@ -420,7 +559,7 @@ func _key(code: int,on: bool,echo: bool=false) -> void:
 		return
 	if panel:
 		if on and code==KEY_ESCAPE:
-			_dispatch(["panel",""])
+			_dispatch(["close_settings"] if panel=="settings" else ["panel",""])
 		elif on and confirm:
 			flush_input()
 			_dispatch(["apply"])
@@ -471,7 +610,7 @@ func _key(code: int,on: bool,echo: bool=false) -> void:
 	game.enqueue(["key",CODES[code],on])
 
 func _input(event: InputEvent) -> void:
-	if not game or game.halted or game.loading or (game.no_pointer and not game.verify_mode):
+	if not game or game.halted or game.loading or (game.has_method("launch_blocking") and game.launch_blocking()) or (game.no_pointer and not game.verify_mode):
 		return
 	if event is InputEventJoypadButton:
 		pad.button(event.device,event.button_index,event.pressed)

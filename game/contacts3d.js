@@ -20,6 +20,29 @@ const CONTACT3 = (function(){
     if(x===12)return z===8||z===15 ? full:along;
     return z===8||z===15 ? across:full;
   }
+  // 查询室内某格朝 (dx,dz) 方向紧邻实体墙面的准确贴合点，避免薄隔断墙或空洞处插座悬空。
+  function wallFace(i,j,dx,dz,floor=G.floor){
+    const cx=i+.5,cz=j+.5,pad=.011;
+    if(!G.inBuilding){
+      const wi=i+dx,wj=j+dz;
+      if(MAP[floor]?.grid?.[wj]?.[wi]!=='#')return null;
+      const m=partition(wi,wj),half=dx?m.w*.5:m.d*.5;
+      return {x:wi+.5-dx*(half+pad),z:wj+.5-dz*(half+pad)};
+    }
+    if(!activeRoom)return null;
+    candidates.length=0;stamp++;
+    activeRoom.collect(min(cx,cx+dx)-.15,min(cz,cz+dz)-.15,max(cx,cx+dx)+.15,max(cz,cz+dz)+.15,.14,.36);
+    let best=Infinity;
+    for(let k=0;k<candidates.length;k++){
+      const b=candidates[k];
+      if(b.disc||b.owner?.broken||b.owner?._hidden||b.owner?.cameraOnly)continue;
+      if(b.high<1.5||b.low>.14||min(abs(b.c),abs(b.s))>.05)continue;
+      if(dx?(b.z0>cz-.14||b.z1<cz+.14):(b.x0>cx-.14||b.x1<cx+.14))continue;
+      const face=dx>0?b.x0-cx:dx<0?cx-b.x1:dz>0?b.z0-cz:cz-b.z1;
+      if(face>=.35&&face<=1.05&&face<best)best=face;
+    }
+    return best<Infinity?{x:cx+dx*(best-pad),z:cz+dz*(best-pad)}:null;
+  }
   function atTile(i,j,floor){
     const m=G.inBuilding ? full:partition(i,j);
     tileBox.x=i+.5;tileBox.z=j+.5;tileBox.hw=m.w/2;tileBox.hd=m.d/2;
@@ -360,11 +383,20 @@ const CONTACT3 = (function(){
       updateBox(sliders,i++,group.position.x+c*off,group.position.z-s*off,.10,.12,yaw,0,2.36);
     }
     const frame=i;
-    for(const leaf of [rig.left,rig.right]){
-      if(!leaf.visible)continue;
-      const off=leaf.position.x;
-      updateBox(sliders,i++,group.position.x+c*off+.035*s,group.position.z-s*off+.035*c,
-        rig.W*.47,.055,yaw,.04,2.26);
+    if(rig.colliders){
+      for(let k=0;k<rig.colliders.length;k++){
+        const col=rig.colliders[k];
+        if(!col||!col.visible||col.high-col.low<.04)continue;
+        updateBox(sliders,i++,group.position.x+c*col.lx+s*col.lz,group.position.z-s*col.lx+c*col.lz,
+          col.w,col.d,yaw+(col.dyaw||0),col.low,col.high);
+      }
+    }else{
+      for(const leaf of [rig.left,rig.right]){
+        if(!leaf?.visible)continue;
+        const off=leaf.position.x;
+        updateBox(sliders,i++,group.position.x+c*off+.035*s,group.position.z-s*off+.035*c,
+          rig.W*.47,.055,yaw,.04,2.26);
+      }
     }
     for(let j=0;j<i;j++)sliders[j].owner=j<frame?null:rig.leafOwner;
     sliders.length=i;
@@ -712,6 +744,14 @@ const CONTACT3 = (function(){
         if(o.dead||o.launched||o.rail||o.deckY!=null||o.state==='sleep'||o.state==='downed'||
           o.state==='slip'||(o.floor||0)!==f)continue;
         const u=o.x/unit,v=o.y/unit;
+        if(o.role==='tank'){
+          if(u<x0-3||u>x1+3||v<z0-3||v>z1+3)continue;
+          const base=terrain(u,v,f);
+          const b=updateBox(actors,n++,u,v,3.1,4.5,Math.PI/2-(o.ang||0),base,base+2.25);
+          b.disc=false;b.owner=o;
+          candidates.push(b);
+          continue;
+        }
         if(u<x0||u>x1||v<z0||v>z1)continue;
         const cat=list===G.cats;
         // 只有正在追击的猫会拦路，巡逻、打滑和眩晕的猫都让玩家通过。
@@ -873,17 +913,43 @@ const CONTACT3 = (function(){
   }
   // 同一套约束处理侧身、抬头、俯冲和站立。先按世界 Y 剔除足够高的顶点，
   // 对台阶旁的趾尖、腹部与吻部再用其实际 XZ 查高。翻身时不能只取局部底面。
-  function requiredLift(mesh,center,deck,ceiling,pad,minimum){
+  // Per-call 4mm height cache on gently cambered roads (disabled on soles and
+  // ramps/curbs where edge-low>=1.2cm so steep ramp clearance stays exact).
+  const liftHeightCache=new Map();
+  function cachedSupport(x,z,deck){
+    const key=(Math.round(x*250)+524288)*1048576+(Math.round(z*250)+524288);
+    let h=liftHeightCache.get(key);
+    if(h===undefined){h=streetSupport(x,z,deck);liftHeightCache.set(key,h);}
+    return h;
+  }
+  function requiredLift(mesh,center,deck,ceiling,pad,minimum,flat,useCache){
     mesh.updateWorldMatrix(true,false);
-    const e=mesh.matrixWorld.elements,a=mesh.geometry.attributes.position.array;
+    const e=mesh.matrixWorld.elements,g=mesh.geometry;
+    if(!g.boundingBox)g.computeBoundingBox();
+    const box=g.boundingBox;
+    if(box){
+      const cx=(box.min.x+box.max.x)*.5,cy=(box.min.y+box.max.y)*.5,cz=(box.min.z+box.max.z)*.5;
+      const hx=(box.max.x-box.min.x)*.5,hy=(box.max.y-box.min.y)*.5,hz=(box.max.z-box.min.z)*.5;
+      const minY=e[1]*cx+e[5]*cy+e[9]*cz+e[13]-(abs(e[1])*hx+abs(e[5])*hy+abs(e[9])*hz);
+      if(minY+minimum>=ceiling+pad)return minimum;
+    }
+    const a=g.attributes.position.array;
     let lift=minimum;
+    if(flat){
+      const limit=center+pad;
+      for(let i=0;i<a.length;i+=3){
+        const y=e[1]*a[i]+e[5]*a[i+1]+e[9]*a[i+2]+e[13];
+        if(y+lift<limit)lift=limit-y;
+      }
+      return lift;
+    }
     for(let i=0;i<a.length;i+=3){
       const u=a[i],v=a[i+1],w=a[i+2];
       const y=e[1]*u+e[5]*v+e[9]*w+e[13];
       if(y+lift>=ceiling+pad)continue;
       const x=e[0]*u+e[4]*v+e[8]*w+e[12];
       const z=e[2]*u+e[6]*v+e[10]*w+e[14];
-      const h=streetSupport(x,z,deck);
+      const h=useCache?cachedSupport(x,z,deck):streetSupport(x,z,deck);
       if(abs(h-center)<=.4)lift=max(lift,h+pad-y);
     }
     return lift;
@@ -957,30 +1023,35 @@ const CONTACT3 = (function(){
         if(typeof TIDE_ISLES!=='undefined')edge=max(edge,TIDE_ISLES.peak(p.x,p.z,radius));
       }
     }
-    if(high-low<.0005&&edge<center+.0005&&!action&&min(...footRest)+p.y>=center+.001)return;
-    const [fl,fr,bl,br]=supportFeet;
-    const along=max(.14*body.scale,fl.z+fr.z-bl.z-br.z);
-    const across=max(.1*body.scale,fr.x+br.x-fl.x-bl.x);
-    let rise=(fl.y+fr.y-bl.y-br.y)/along;
-    if(nose>center+body.step*.7 && nose-center<.4)rise=max(rise,(nose-center-body.step*.7)/front);
-    if(rump>center+body.step*.45 && rump-center<.4)rise=min(rise,-(rump-center-body.step*.45)/back);
-    const pitch=-Math.atan(clamp(rise,-.56,.56));
-    let cross=(fr.y+br.y-fl.y-bl.y)/across;
-    if(left>center+body.step*.45 && left-center<.4)cross=min(cross,-(left-center-body.step*.45)/side);
-    if(right>center+body.step*.45 && right-center<.4)cross=max(cross,(right-center-body.step*.45)/side);
-    const roll=Math.atan(clamp(cross,-.36,.36));
-    root.rotateX(pitch);root.rotateZ(roll);
+    const flat=high-low<.0005&&edge<center+.0005&&low>center-.0005;
+    if(flat&&!action&&min(...footRest)+p.y>=center+.001)return;
+    if(!flat){
+      const [fl,fr,bl,br]=supportFeet;
+      const along=max(.14*body.scale,fl.z+fr.z-bl.z-br.z);
+      const across=max(.1*body.scale,fr.x+br.x-fl.x-bl.x);
+      let rise=(fl.y+fr.y-bl.y-br.y)/along;
+      if(nose>center+body.step*.7 && nose-center<.4)rise=max(rise,(nose-center-body.step*.7)/front);
+      if(rump>center+body.step*.45 && rump-center<.4)rise=min(rise,-(rump-center-body.step*.45)/back);
+      const pitch=-Math.atan(clamp(rise,-.56,.56));
+      let cross=(fr.y+br.y-fl.y-bl.y)/across;
+      if(left>center+body.step*.45 && left-center<.4)cross=min(cross,-(left-center-body.step*.45)/side);
+      if(right>center+body.step*.45 && right-center<.4)cross=max(cross,(right-center-body.step*.45)/side);
+      const roll=Math.atan(clamp(cross,-.36,.36));
+      root.rotateX(pitch);root.rotateZ(roll);
+    }
     // 旋转会移动脚掌在坡道上的投影。再取一次高度，只补实际不足的间隙。
+    const useCache=!flat && (edge-low)<.012;
+    if(useCache)liftHeightCache.clear();
     const planted=!action&&abs(p.y-center)<.004;
     let lift=planted?-body.step*.28:0;
     const ceiling=max(high,edge)+.006;
     for(let i=0;i<4;i++){
-      correction[i]=requiredLift(soles[i],center,deck,ceiling,.0015,-.055);
+      correction[i]=requiredLift(soles[i],center,deck,ceiling,.0015,-.055,flat,false);
       lift=max(lift,correction[i]);
     }
     for(const part of shell){
       const clearance=max(.003,(part.userData.furLength||0)*1.08);
-      lift=requiredLift(part,center,deck,ceiling,clearance,lift);
+      lift=requiredLift(part,center,deck,ceiling,clearance,lift,flat,useCache);
     }
     p.y+=lift;
     if(!planted)return;
@@ -1399,7 +1470,7 @@ const CONTACT3 = (function(){
       room:activeRoom?.count||0,movable:debris.size,layer:activePlan?.level??null};
   }
   return {physicalScene,get mouse(){return HERO3.active.body;},canFit,nearOwners,touches,cityPart,trackingPart,streetFurniture,record,capture,fixture,releaseFixture,syncFixture,hinge,bindLegacy,room,setRoom,blocked,resolve,move,aiBlocked,
-    active,partition,fitPose,fitStreet,clearance,cameraFraction,carYaw,carHit,remember,carActor,fitTail,floorKind,stats,smash,sight,airClear,overheadClear,wall,breach,roomBlocked,
+    active,partition,wallFace,fitPose,fitStreet,clearance,cameraFraction,carYaw,carHit,remember,carActor,fitTail,floorKind,stats,smash,sight,airClear,overheadClear,wall,breach,roomBlocked,
     beginRoom(plan){
       rooms.delete(plan);
       const next=room(plan);

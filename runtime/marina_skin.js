@@ -271,15 +271,45 @@ const TIDE_MARINA_SKIN=(()=>{
       k.beam([x,4.85,-.17],[x+side*(.83+i*.92),9.45,-.52],.073,i%2?brass:porcelain,'metal',true);
     }
   }
+  function clipHalf(pts,nx,nz,k){
+    const out=[];
+    let a=pts.at(-1),da=nx*a[0]+nz*a[1]-k;
+    for(const b of pts){
+      const db=nx*b[0]+nz*b[1]-k;
+      if((da<0)!==(db<0)){
+        const f=da/(da-db);
+        out.push([a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]);
+      }
+      if(db>=0)out.push(b);
+      a=b;da=db;
+    }
+    return out;
+  }
+  function terraceDeck(k){
+    // Cut out the elevator [22..25, 10..13] and stair [28..31, 8..13] shafts
+    // so the 3F/4F exterior terrace slab never seals the vertical openings.
+    const base=m.contour(2),band=clipHalf(clipHalf(base,0,1,8),0,-1,-13);
+    const pieces=[
+      clipHalf(base,0,-1,-8),
+      clipHalf(base,0,1,13),
+      clipHalf(band,-1,0,-22),
+      [[22,8],[25,8],[25,10],[22,10]],
+      [[25,8],[28,8],[28,13],[25,13]],
+      clipHalf(band,1,0,31)
+    ];
+    for(const poly of pieces){
+      if(poly.length>=3)k.panel(poly.slice().reverse().map(([x,z])=>[x,9.486,z]),up,.166,0xc6baa1,'stone');
+    }
+  }
   function build(parent,register,rail){
     const k=new Kit(parent,0),linings=[];
     for(let l=0;l<m.floors;l++){
       linings.push(storey(parent,l,register));
       cornice(k,l);
     }
-    // Leave the central light well free. The terrace extends to the edge of
-    // the third storey but the workplace only occupies the smaller footprint.
-    k.panel(m.contour(2).map(([x,z])=>[x,9.486,z]),up,.166,0xc6baa1,'stone');
+    // Leave the central light well and core shafts free. The terrace extends to
+    // the edge of the third storey while the workplace uses the smaller footprint.
+    terraceDeck(k);
     terrace(k,rail);
     roof(k);
     portals(k);k.finish();

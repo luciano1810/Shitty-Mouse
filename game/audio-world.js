@@ -53,7 +53,7 @@ const LVL = {
   snow: 0.0050,       // 雪天“几乎无声”，只留空气感
   ash: 0.012,         // 灰烬天干裂风
   siren: 0.010,
-  car: 0.006, tire: 0.0035,
+  car: 0.036, tire: 0.115,
   crowd: 0.020,
   night: 0.006
 };
@@ -566,25 +566,25 @@ function buildCrowd(a, amb){
   W.crowd.lfo = lfo; W.crowd.depth = depth;
 }
 
-/* ---------- 4.4 引擎池：一辆车 = 中频锯齿 + 低通 + 160Hz 高通 + 轮胎噪声 ---------- */
+/* ---------- 4.4 过车声池：一辆车 = 极柔和低通三角波底鸣 + 柏油路胎噪风声（无刺耳锯齿嗡嗡声） ---------- */
 function buildCarVoice(a, amb, i){
   const osc = a.createOscillator();
-  osc.type = 'sawtooth';
-  osc.frequency.value = 130;
+  osc.type = 'triangle';
+  osc.frequency.value = 78;
   osc.detune.value = rnd(-9, 9);
 
   const lp = a.createBiquadFilter();
-  lp.type = 'lowpass'; lp.frequency.value = 760; lp.Q.value = 0.7;
-  /* 160Hz 高通：把“嗡嗡”的底切掉，只留路面经过感 */
+  lp.type = 'lowpass'; lp.frequency.value = 210; lp.Q.value = 0.6;
   const hp = a.createBiquadFilter();
-  hp.type = 'highpass'; hp.frequency.value = 160; hp.Q.value = 0.7;
+  hp.type = 'highpass'; hp.frequency.value = 48; hp.Q.value = 0.7;
 
   const gEng = a.createGain(); gEng.gain.value = 0.0001;
 
   const tire = a.createBufferSource();
-  tire.buffer = W.white; tire.loop = true;
+  tire.buffer = W.pink || W.white; tire.loop = true;
+  if (tire.buffer) tire.buffer.pink = true;
   const tbp = a.createBiquadFilter();
-  tbp.type = 'bandpass'; tbp.frequency.value = 1600; tbp.Q.value = 0.8;
+  tbp.type = 'bandpass'; tbp.frequency.value = 620; tbp.Q.value = 0.65;
   const gTire = a.createGain(); gTire.gain.value = 0.0001;
 
   let pan = null;
@@ -830,17 +830,42 @@ function glassTick(indoor, dt){
    · 车速≈0 / 停住 → 0.25s 内淡到 0；G.running=false 全部静音
    ========================================================= */
 const CAR_MAX = 2;
-const CAR_RANGE = 600;
-const CAR_TOTAL = 0.012;
+const CAR_RANGE = 560;
+const CAR_TOTAL = 0.18;
+let lastHornAt = -10;
+
+function maybeCarHorn(c, d, sp, indoor){
+  if (indoor || d > 175 || (c.speed || 0) < 120) return;
+  const now = (typeof G !== 'undefined' && G && isFinite(G.t)) ? G.t : 0;
+  if (now - lastHornAt < 14.0 || !AU.ok || sp.gain < 0.24) return;
+  lastHornAt = now;
+  const out = AU.ctx.createGain();
+  out.gain.value = cl(sp.gain * 0.45, 0.06, 0.48);
+  const pan = AU.panner ? AU.panner(sp.pan || 0) : null;
+  if (pan) out.connect(pan).connect(AU.bus('sfx'));
+  else out.connect(AU.bus('sfx'));
+  const lp = AU.ctx.createBiquadFilter();
+  lp.type = 'lowpass'; lp.frequency.value = 1150;
+  lp.connect(out);
+  const heavy = c.kind === 'bus' || c.kind === 'truck' || c.kind === 'container';
+  const f1 = heavy ? 255 : 415, f2 = heavy ? 320 : 520;
+  const t = AU.now() + 0.01;
+  AU.tone(t, f1, f1, 0.13, 'triangle', 0.028, lp);
+  AU.tone(t, f2, f2, 0.13, 'sine', 0.022, lp);
+  AU.tone(t + 0.17, f1, f1, 0.19, 'triangle', 0.030, lp);
+  AU.tone(t + 0.17, f2, f2, 0.19, 'sine', 0.024, lp);
+  setTimeout(() => { try{ lp.disconnect(); out.disconnect(); if (pan) pan.disconnect(); }catch(e){} }, 650);
+}
 
 function carVisible(c){
   try{
+    if (typeof G3 !== 'undefined' && G3 && G3.started) return true;
     if (typeof cam === 'undefined' || typeof VW === 'undefined' || typeof VH === 'undefined') return true;
     const z = cam.zoom || 1;
     const m = 160;
     return c.x > cam.x - m && c.x < cam.x + VW / z + m &&
            c.y > cam.y - m && c.y < cam.y + VH / z + m;
-  }catch(e){ return false; }
+  }catch(e){ return true; }
 }
 function carSpatial(c){
   try{
@@ -873,18 +898,19 @@ function updateCars(){
         const d = carDist(c);
         if (d >= CAR_RANGE) return;
         const att = 1 - d / CAR_RANGE;
-        const k = att * att;                     // 平方衰减
+        const k = att * att * att;               // 立方衰减：只有近身驶过时才柔和扫过，不残留远处嗡嗡声
         if (k <= 0.002) return;
         list.push({ c, d, k, sp: carSpatial(c) });
       });
-    } else if (live && typeof G !== 'undefined' && G && G.cars && G.cars.length){
+    }
+    if (live && typeof G !== 'undefined' && G && G.cars && G.cars.length){
       for (let i = 0; i < G.cars.length; i++){
         const c = G.cars[i];
         if (!c || c.crashed) continue;
         const d = carDist(c);
         if (d >= CAR_RANGE) continue;
         const att = 1 - d / CAR_RANGE;
-        const k = att * att;                     // 平方衰减
+        const k = att * att * att;               // 立方衰减
         if (k <= 0.002) continue;
         list.push({ c, d, k, sp: carSpatial(c) });
       }
@@ -907,20 +933,23 @@ function updateCars(){
     if (free) free.car = c;
   }
 
-  /* 目标增益：平方距离衰减 + 屏幕外 ×0.4 + 总贡献封顶 */
+  /* 目标增益：立方距离衰减（只留近身驶过感）+ 室内隔音 + 总贡献封顶 */
+  const indoor = readIndoor();
+  const inMul = indoor ? 0.12 : 1.0;
   const targets = new Map();
   let sum = 0;
   for (let i = 0; i < list.length; i++){
     const it = list[i];
     const speed = it.c.speed || 0;
     const sn = cl(speed / 220, 0, 1);
-    let k = it.k;
+    let k = it.k * inMul;
     if (!carVisible(it.c)) k *= 0.4;
-    const stopped = speed < 6;                 // 停住 / 几乎不动的车不嗡
-    const eng = stopped ? 0 : k * LVL.car * (0.35 + 0.65 * sn);
-    const tire = stopped ? 0 : k * LVL.tire * (0.4 + 0.6 * sn);
-    targets.set(it.c, { eng, tire, sn, speed, pan: it.sp.pan || 0, stopped });
+    const stopped = speed < 10;
+    const eng = stopped ? 0 : k * LVL.car * (0.25 + 0.75 * sn);
+    const tire = stopped ? 0 : k * LVL.tire * (0.30 + 0.70 * sn);
+    targets.set(it.c, { eng, tire, sn, speed, kind: it.c.kind, pan: it.sp.pan || 0, stopped });
     sum += eng + tire;
+    if (i === 0) maybeCarHorn(it.c, it.d, it.sp, indoor);
   }
   if (sum > CAR_TOTAL){
     const sc = CAR_TOTAL / sum;
@@ -936,14 +965,17 @@ function updateCars(){
       if (v.gTire.gain.value > 0.0002) glide(v.gTire.gain, 0.0001, 0.06);
       continue;
     }
-    const tc = t.stopped ? 0.06 : 0.12;
-    /* 基频抬到 120–190Hz，不再在 60–90Hz 嗡 */
-    glide(v.osc.frequency, 120 + t.sn * 70, 0.14);
-    glide(v.lp.frequency, 760, 0.14);
-    glide(v.tbp.frequency, 1200 + t.speed * 4.8, 0.16);
+    const tc = t.stopped ? 0.06 : 0.11;
+    const heavy = t.kind === 'bus' || t.kind === 'truck' || t.kind === 'container';
+    const med = t.kind === 'van' || t.kind === 'pickup';
+    const baseHz = heavy ? 54 : med ? 66 : 78;
+    const spanHz = heavy ? 28 : med ? 34 : 42;
+    glide(v.osc.frequency, baseHz + t.sn * spanHz, 0.12);
+    glide(v.lp.frequency, (heavy ? 175 : 210) + t.sn * 70, 0.12);
+    glide(v.tbp.frequency, 480 + t.speed * 2.1, 0.12);
     glide(v.gEng.gain, t.eng, tc);
     glide(v.gTire.gain, t.tire, tc);
-    if (v.pan) glide(v.pan.pan, cl(t.pan, -1, 1), 0.12);
+    if (v.pan) glide(v.pan.pan, cl(t.pan, -1, 1), 0.10);
   }
 }
 

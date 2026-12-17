@@ -67,18 +67,18 @@ const TIDE_LOBBY=(()=>{
         for(const s of [-1,1])k.box(34,5.22,z1+s*1.49,68,.18,.081,slate,'metal');
       }
     }
-    const ceiling=p.level?5.36:4.43;
-    for(const z1 of [3,14,19,27,39]){
+    const {rows,centers,ceiling:ceilingHeight}=TIDE_T1.hallLights;
+    const ceiling=ceilingHeight(p.level);
+    for(const z1 of rows){
       // Recessed acoustic baffles flank the continuous light channels.
       for(const s of [-1,1]){
         k.box(34,ceiling-.064,z1+s*.365,67.84,.12,.318,0xbbb3a0,'stone');
         k.box(34,ceiling-.13,z1+s*.257,67.85,.062,.068,0x9a8063,'wood');
         k.box(34,ceiling-.134,z1+s*.473,67.85,.066,.068,0xc19564,'wood');
       }
-      for(let i=0;i<8;i++){
-        const x=4.25+i*8.5;
+      for(const [i,x] of centers.entries()){
         k.box(x,ceiling-.168,z1,7.813,.146,.254,slate,'metal');
-        k.box(x,ceiling-.247,z1,7.731,.03,.18,warm,'emit');
+        k.box(x,ceiling-.247,z1,TIDE_T1.hallLights.length,.03,.18,warm,'emit');
         if(i%2===0)for(let j=-2;j<=2;j++)k.box(x,ceiling-.107,z1+1+.089*j,1.88,.043,.047,slate,'metal');
       }
     }

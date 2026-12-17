@@ -1078,15 +1078,24 @@ const SITE3=(()=>{
   const actions={dumpTruck:'升起货斗',concreteMixer:'加速搅拌',pumpTruck:'启动泵送',
     excavator:'操纵挖斗',roadRoller:'转动钢轮',wheelLoader:'升起铲斗'};
   function nearby(){
-    if(!plan || !plan.contains(rat.x/TILE,rat.y/TILE,1) || rat.siteY>grade+.34)return [];
+    if(!plan || !plan.contains(rat.x/TILE,rat.y/TILE,3) || rat.siteY>grade+.5)return [];
     const hits=[],x=rat.x/TILE,z=rat.y/TILE;
     for(const o of vehicles){
       if(o.broken || o.run>0)continue;
-      // 视线探针有少量厚度。把操作点留在车身外 4 cm，防止车门把自己的把手挡住。
-      const b=o.chassis,cx=clamp(x,b.x0-.04,b.x1+.04),cz=clamp(z,b.z0-.04,b.z1+.04);
-      if(Math.hypot(cx-x,cz-z)>2.4)continue;
-      hits.push({kind:'street',ref:{machine:o,cx,cz},x:cx*TILE,y:cz*TILE,r:1.75*TILE,
+      // 交互点落在底盘外 25cm，确保从任意方向走近都能稳定锁定。
+      const b=o.chassis,cx=clamp(x,b.x0-.25,b.x1+.25),cz=clamp(z,b.z0-.25,b.z1+.25);
+      if(Math.hypot(cx-x,cz-z)>3.2)continue;
+      hits.push({kind:'street',ref:{machine:o,cx,cz},x:cx*TILE,y:cz*TILE,r:2.6*TILE,
         label:o.name,verb:actions[o.type],hint:''});
+    }
+    if(!collapsed){
+      for(const col of columns){
+        if(col.broken || !col.box)continue;
+        const b=col.box,cx=clamp(x,b.x0-.25,b.x1+.25),cz=clamp(z,b.z0-.25,b.z1+.25);
+        if(Math.hypot(cx-x,cz-z)>2.2)continue;
+        hits.push({kind:'street',ref:{column:col,cx,cz},x:cx*TILE,y:cz*TILE,r:2.0*TILE,
+          label:'底层承重柱',verb:'啃松钢筋拆柱',hint:''});
+      }
     }
     return hits;
   }
@@ -1100,14 +1109,72 @@ const SITE3=(()=>{
     sfx.click();addNoise(11,o.x0*TILE,o.z0*TILE);
     return true;
   }
+  function smashColumn(col){
+    if(!plan || collapsed || !col || col.broken || !columns.includes(col))return false;
+    if(!col.indexed && typeof CITYPARTS!=='undefined' && CITYPARTS.commit)CITYPARTS.commit();
+    const b=col.box,at=b?{x:(b.x0+b.x1)/2,z:(b.z0+b.z1)/2,base:grade,y:grade+.4,scope:'street'}:null;
+    return CITYDAMAGE.damage(col,2,false,true,at);
+  }
   function broken(o,fromRat){
-    if(!plan || collapsed || o.type!=='concretePost' || !columns.includes(o))return;
+    if(!plan)return;
+    if(o===mast || o.type==='towerCrane'){
+      toppleCrane(fromRat);
+      return;
+    }
+    if(collapsed || o.type!=='concretePost' || !columns.includes(o))return;
     const down=columns.filter(c=>c.broken).length;
     if(down<4){
-      if(fromRat)UI3.toast('底层承重柱受损  '+down+' / 4','warn');
+      if(fromRat && typeof CITY_NEWS!=='undefined' && CITY_NEWS.breaking){
+        CITY_NEWS.breaking('南港二期底层承重柱受损（'+down+' / 4）',
+          '在建工地主体结构出现明显晃动',{topic:'broken',where:'南港工地'});
+      }
       return;
     }
     collapseFrame(fromRat,false);
+  }
+  function toppleCrane(fromRat){
+    if(!plan || !mast)return;
+    const wx=plan.tower.x,wz=plan.tower.z;
+    const ang=(slewing?.rotation.y||0)+plan.yaw;
+    const dirX=Math.sin(ang),dirZ=Math.cos(ang);
+    const cause=Evidence.active;
+    if(fromRat && typeof CITY_NEWS!=='undefined' && CITY_NEWS.breaking){
+      CITY_NEWS.breaking('南港二期 24 米塔吊轰然倾倒！',
+        '工地吊臂砸向地面，周边人员紧急避险',{topic:'broken',where:'南港工地'});
+    }
+    if(typeof sfx!=='undefined' && sfx.carExplode)sfx.carExplode();
+    G.shake=Math.max(G.shake,1.15);G.shakeT=.38;
+    WRECK3.plume({x:wx,z:wz,base:grade,y:grade+1.5,scope:'street'},'dust',2.4,2.6);
+    WRECK3.toppleProp({x:wx,z:wz,base:grade,scope:'street'},'towerCrane',dirX,dirZ,{
+      len:22.5,rad:.72,topW:1.5,topH:1.3,topD:18.0,color:0xf5ae29,topColor:0xe17c26,duration:1.75,stay:28
+    },(tipX,tipZ,midX,midZ)=>{
+      const impact=()=>{
+        for(const [ix,iz,r] of [[midX,midZ,4.8],[tipX,tipZ,5.6]]){
+          const p={x:ix,z:iz,base:grade,y:grade+.6,scope:'street',fromRat};
+          WRECK3.plume(p,'dust',3.2,3.1);
+          WRECK3.scatter(p,'metal',24,2.1);
+          WRECK3.scatter(p,'stone',18,1.85);
+          WRECK3.scar(p,'blast');
+          if(typeof RoadDamage!=='undefined')RoadDamage.blast(p,r,2.2);
+          if(typeof CL3!=='undefined' && CL3.markHazard)CL3.markHazard(ix,iz,r+1.5,grade);
+          CITYDAMAGE.area(p,r,fromRat,{blast:2.2,facades:3,guards:true});
+          // 玩家如果在砸落线上被气浪安全掀飞，不直接秒杀
+          const rdx=rat.x/TILE-ix,rdz=rat.y/TILE-iz,rd=Math.hypot(rdx,rdz);
+          if(!G.inHole && rd<r+2.2){
+            const a=rd>.1?Math.atan2(rdz,rdx):ang+Math.PI/2;
+            rat.vx=Math.cos(a)*340;rat.vy=Math.sin(a)*340;
+            rat.dazed=Math.max(rat.dazed||0,.75);
+            rat.inv=Math.max(rat.inv||0,1.0);
+            addText(rat.x,rat.y-42,'被塔吊气浪掀飞！','#ffd98a',17);
+          }
+        }
+        G.shake=Math.max(G.shake,1.45);G.shakeT=.45;
+        if(typeof C3!=='undefined'&&C3.kick)C3.kick(1.35,.4);
+        if(!collapsed && (inFrame(midX,midZ) || inFrame(tipX,tipZ)))collapseFrame(fromRat,false);
+      };
+      if(typeof Evidence!=='undefined')Evidence.within(cause,impact);
+      else impact();
+    });
   }
   function collapseFrame(fromRat,wave){
     if(!plan||collapsed)return;
@@ -1119,7 +1186,10 @@ const SITE3=(()=>{
       height:plan.floors*plan.storey,w:f.x1-f.x0,d:f.z1-f.z0};
     WRECK3.collapse(rubble,wave);
     CITYDAMAGE.record('building',{x:(f.x0+f.x1)/2,z:(f.z0+f.z1)/2},true,fromRat,rubble);
-    if(fromRat&&!wave)UI3.toast('南港二期 · 主体结构坍塌','warn');
+    if(fromRat&&!wave&&typeof CITY_NEWS!=='undefined'&&CITY_NEWS.breaking){
+      CITY_NEWS.breaking('南港二期主体结构全面坍塌！',
+        '在建工程化作废墟，查勘员紧急奔赴现场',{topic:'building',where:'南港工地'});
+    }
   }
   function reset(){
     if(!root)return;
@@ -1129,6 +1199,6 @@ const SITE3=(()=>{
     loads.length=0;
     for(const o of vehicles){o.run=0;o.pose(0,0);}
   }
-  return {build,update,move,ground,elevated,pavingPeak,stairView,clear,nearby,operate,broken,reset,sweep:()=>collapseFrame(true,true),
+  return {build,update,move,ground,elevated,pavingPeak,stairView,clear,nearby,operate,smashColumn,broken,reset,sweep:()=>collapseFrame(true,true),
     state:()=>({root,vehicles,assets,columns,mast,trolley,slewing,collapsed,grade})};
 })();

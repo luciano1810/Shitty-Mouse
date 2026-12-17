@@ -1929,6 +1929,7 @@ const F3 = (function(){
     if (api._lastBake && api._lastBake.glowMat){
       api._lastBake.glowMat.opacity = 0.70 + 0.06 * Math.sin(t * 1.6);
     }
+    if (typeof rat !== 'undefined' && (rat.x > 138 * 40 || rat.y > 134 * 40)) return;
     /* 家具破坏：爆点掀翻 / broken / 火烧黑 / 塌陷 */
     try { pollBlastsF(); } catch (e){}
     try { scanFurniture(dt || 0.016); } catch (e){}

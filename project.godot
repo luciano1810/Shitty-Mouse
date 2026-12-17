@@ -53,6 +53,18 @@ textures/vram_compression/import_bptc=true
 
 [shader_globals]
 
+tide_strip_origin={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+tide_strip_rows={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+tide_strip_bounds={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 tide_key={
 "type": "vec3",
 "value": Vector3(-0.42, 0.71, 0.56)
@@ -78,6 +90,22 @@ tide_sky_climate={
 "value": Vector4(1, 0, 0, 0)
 }
 tide_sky_phase={
+"type": "float",
+"value": 0.0
+}
+tide_bars={
+"type": "sampler2D",
+"value": ""
+}
+tide_bar_count={
+"type": "float",
+"value": 0.0
+}
+tide_tv_feed={
+"type": "sampler2D",
+"value": ""
+}
+tide_tv_ready={
 "type": "float",
 "value": 0.0
 }

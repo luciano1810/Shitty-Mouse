@@ -10,7 +10,7 @@
     return G.pursuit;
   }
   const {record,tiers}=PURSUIT;
-  const limits=[0,400000,1500000,3000000,5000000,8000000];
+  const limits=[0,50000,180000,450000,800000,1600000];
   const roles=['cat','broom','vacuum','thrower','agent','army'];
   assert.deepEqual(tiers.map(t=>t.min),limits);
   assert.deepEqual(tiers.map(t=>t.role),roles);
@@ -34,8 +34,8 @@
   }
 
   assert.deepEqual(rankTable.map(r=>r[0]),[
-    0,500,2000,8000,20000,50000,100000,200000,400000,700000,
-    1000000,1500000,3000000,5000000,6500000,8000000,12000000
+    0,500,2000,8000,20000,50000,100000,180000,300000,450000,
+    650000,800000,1000000,1600000,3500000,6500000,12000000
   ]);
   assert.deepEqual(limits.map(min=>rankOf(min)[1]),
     ['无名小鼠','扫把通缉犯','保洁队宿敌','猫的梦魇','保单天敌','头号通缉鼠']);
@@ -81,16 +81,16 @@
   record('carCrashes','sedan');
   for(let i=0;i<2;i++)record('carCrashes','sedan',{indirect:true});
   assert.equal(street.loss,51200);
-  assert.equal(street.level,1,'普通连环事故仍留在猫追阶段');
+  assert.equal(street.level,2,'连环事故达到扫把追捕级别');
   const derail=start();
   record('rail');record('train');
   assert.equal(derail.loss,250000);
-  assert.equal(derail.level,1,'单次出轨仍在一级');
-  assert.equal(peopleCanHunt(),false);
+  assert.equal(derail.level,3,'单次出轨达到保洁追捕级别');
+  assert.equal(peopleCanHunt(),true);
 
   // 用同一组定损模拟大连爆，隔离场景布局、车流和天气的随机性。
   const bursts=start();
-  for(const [i,level] of [2,3,4,4,5,5,6,6,6,6].entries()){
+  for(const [i,level] of [5,6,6,6,6,6,6,6,6,6].entries()){
     const wave=Evidence.begin('impact','车辆碰撞');
     Evidence.within(wave,()=>{
       record('carCrashes','bus');
@@ -104,7 +104,7 @@
     assert.equal(REPORT3.compute().level,level);
   }
   assert.equal(Evidence.report().accounted,bursts.loss);
-  assert.equal(rankOf(11999999)[1],'头号通缉鼠');
+  assert.equal(rankOf(11999999)[1],'屎界泰斗');
   gameOver(false,'army');
   assert.equal(Tide.conclusion.entry.s,12000000);
   assert.equal(Tide.conclusion.entry.r,'潮湾传说');

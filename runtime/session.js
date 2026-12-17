@@ -4,12 +4,18 @@ Tide.playing=false;
 Tide.photo=-1;
 Tide.damageSerial=1;
 Tide.envTimings=[];
+Tide.submitTimings=[0,0,0];
+Tide.lastSnapMs=0;
+Tide.prof={sum:{},max:{},n:0,reset(){this.sum={};this.max={};this.n=0;},
+  add(k,ms){this.sum[k]=(this.sum[k]||0)+ms;if(ms>(this.max[k]||0))this.max[k]=ms;},
+  report(){const out={};for(const k in this.sum)out[k]=[+(this.sum[k]/Math.max(1,this.n)).toFixed(2),+(this.max[k]||0).toFixed(1)];return out;}
+};
 function tideMap(){
   const c=CITY3D,round=n=>Math.round(n*100)/100;
   function path(points){return points.map(p=>[round(p.x??p[0]),round(p.z??p.y??p[1])]);}
   const footprints=c.allBuildings.filter(b=>!b.airport&&!b.marina).map(b=>[b.x0,b.y0,b.w??b.x1-b.x0+1,b.d??b.y1-b.y0+1,
     b.complex?3:b.landmark?2:b.infill?0:1,b.name,b.entrance?.x+.5,b.entrance?.y+.5,b.id,b.kind,
-    b.district==='commercial'&&b.infill?b.entrance?.dir:null]);
+    (b.district==='commercial'&&b.infill||b.fringe&&b.marketShop)?b.entrance?.dir:null]);
   // The same plots are used by the map, the stall inventory and the 3D
   // scene. Do not paint the whole block just because its centre is empty.
   const plots=[],marketGates=[];
@@ -107,6 +113,7 @@ function tideSnapshot(){
     if(playing){
       result.env.cascade=TIDE_DISTRICT.fx();
       result.env.screen=TideBoard.frame();
+      result.env.broadcast={story:TideChannel.now(),clock:DAY3.clock()};
     }
   }
   if(Tide.changed){result.prefs=Tide.prefs;Tide.changed=false;}
@@ -120,18 +127,21 @@ function tideSnapshot(){
       Tide.sentDamage=Tide.damageSerial;
     }
     ui.down=CITY3D.railways.filter(l=>BAYTRACK.fault(l)).map(l=>l.id);
-    if(Tide.readback)ui.ferry=TIDE_FERRY.status();
+    if(Tide.strictVerify)ui.ferry=TIDE_FERRY.status();
     ui.challenge=TIDE_DISTRICT.status();
     result.city=ui;
     if(!G.over&&!paused)result.physics=TideDynamics.snapshot();
     const info=el('pursuitNotice'),notice=info.hidden?null:[info.firstElementChild.textContent,info.lastElementChild.textContent];
     const item=G.news.at(-1), urgent=G.killfeed?.at(-1);
-    const news=item&&G.t-item.t<9.5?[item.text,item.sub,item.kind,item.topic||'',G.t-item.t]:null;
+    const news=item&&G.t-item.t<9.5?[item.text,item.sub,item.kind,item.topic||'',G.t-item.t,!!(item.follow&&(!item.canFollow||item.canFollow()))]:null;
     const rail=Tide.railState();
     const charge=rat.charging?poopChargeInfo():null;
     const spare=charge&&rat.hero==='hamster'&&charge.remaining<CFG.gutEmpty?rat.pouch||0:0;
     if(paused)result.progress={recent:p.recent,pursuer:PURSUIT.label(p.tier)};
+    const recentFeed=p.recent.filter(r=>r.at!=null&&G.t-r.at<4.2).slice(0,2)
+      .map(r=>({amount:r.amount,label:r.label,count:r.count||1,age:+(G.t-r.at).toFixed(3),big:!!r.big,chain:r.chain||1}));
     result.hud={task:Assignments.card(),banner:Casebook.banner(),medal:Casebook.medal(),chain:Evidence.live(),
+      recent:recentFeed,
       effect:eventHint(),pouch:rat.pouch||0,senses:Senses.status(),
       flightDeck:TIDE_DECK.hud(),isles:TIDE_ISLES.hud(),jet:TIDE_JET_HAZARD.warning(),loss:p.loss,level:p.level,lives:G.lives,stamina:rat.stamina/CFG.staminaMax,
       aircraft:!paused&&!G.over&&(ui.map||!G.inBuilding)?TIDE_AIRFIELD.mapAircraft(ui.map,rat.x/TILE,rat.y/TILE):undefined,
@@ -147,7 +157,18 @@ function tideSnapshot(){
       rail:rail?.mode||'',deck:!!rat.deck,inv:rat.inv,run:!!rat.sprinting};
   }
   if(Tide.diagnostics.length)result.warnings=Tide.diagnostics.splice(0);
+  if(Tide.editorHover)result.editor=Tide.editorHover;
+  result.speech_mute=!!(Tide.quiet||AU.muted||!playing||paused||G.over||AU.vol('master')*AU.vol('sfx')<0.04);
+  if(typeof TideSpeech!=='undefined'&&TideSpeech.tv){
+    result.tv=TideSpeech.tv;
+  }
   if(Tide.readback)result.check=Tide.readback();
+  if(Tide.benchMode){
+    const s0=performance.now();
+    const out=JSON.stringify(result);
+    Tide.lastSnapMs=performance.now()-s0;
+    return out;
+  }
   return JSON.stringify(result);
 }
 function tidePrepare(){
@@ -171,11 +192,16 @@ function tideTick(seconds,commands){
       tidePortrait(Tide.photo);Tide.currentPhoto=Tide.photo;
     }
   }else if(G3.started&&!G.over&&(!G3.paused||Tide.redraw)){
-    const t0=Tide.readback?performance.now():0;
+    const measure=!!(Tide.readback||Tide.benchMode);
+    const t0=measure?performance.now():0;
     update(G3.paused?0:dt);
-    const t1=Tide.readback?performance.now():0;
+    const t1=measure?performance.now():0;
     draw();
-    if(Tide.readback)Tide.envTimings=[t1-t0,performance.now()-t1];
+    if(measure){
+      const drawMs=performance.now()-t1;
+      const st=Tide.submitTimings||[0,0,0];
+      Tide.envTimings=[t1-t0,drawMs,Math.max(0,drawMs-st[0]-st[1]),st[0],st[1],st[2],Tide.lastSnapMs||0];
+    }
     Tide.redraw=false;
   }
   Tide.audioTick(dt);

@@ -54,7 +54,7 @@ finish() {
 trap finish EXIT
 mkdir -p "$project/bin" "$project/runtime"
 cp -R "$root/game" "$root/ui" "$root/shaders" "$project/"
-cp "$root/main.tscn" "$project/"
+cp "$root/main.tscn" "$root/world_overlay.tscn" "$project/"
 cp "$root"/bin/tide.gdextension* "$lib" "$project/bin/"
 for file in "$root"/runtime/*; do
     case "$file" in

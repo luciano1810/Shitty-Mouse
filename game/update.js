@@ -106,7 +106,10 @@ function update(dt){
   // The step onto the ramp can change the active floor on this frame.
   if(TIDE_FERRY.riding())aboard=true;
   if(G.over)return;
+  const _bp=typeof Tide!=='undefined'&&Tide.benchMode;
+  let _bt=_bp?performance.now():0;
   if (typeof CITYPLAY!=='undefined') CITYPLAY.update();
+  if(_bp){const _n=performance.now();Tide.prof.add('u.cityplay',_n-_bt);_bt=_n;}
 
   /* 街面使用道路模拟，建筑使用本层的角色、物件和碰撞网格。 */
   const onRail = aboard || typeof BAYRAIL !== 'undefined' && BAYRAIL.active();
@@ -128,12 +131,14 @@ function update(dt){
     updateNPCs(dt,true);
   }
   TideFire.tick(dt);
+  if(_bp){const _n=performance.now();Tide.prof.add('u.cars_fire',_n-_bt);_bt=_n;}
   const walkable=!runaway && !onRail && !G.fall && !rat.deck && !rat.stairway && (!G.inBuilding || room);
   if (G.pursuit){
     const transitCount=TRANSIT_CATS.update(dt);
     if (walkable) CITYCATS.update();
     else G.pursuit.nearCats=G.inBuilding?.riding || rat.stairway ? CITYGAME.transitCats().length : transitCount;
   }
+  if(_bp){const _n=performance.now();Tide.prof.add('u.citycats',_n-_bt);_bt=_n;}
   if (walkable){
     ratHitNPCs();
 
@@ -174,17 +179,21 @@ function update(dt){
       if (G.wokeHouse.t <= 0) G.wokeHouse = null;
     }
 
+    if(_bp){const _n=performance.now();Tide.prof.add('u.owners',_n-_bt);_bt=_n;}
     updateNPCs(dt);
+    if(_bp){const _n=performance.now();Tide.prof.add('u.npcs',_n-_bt);_bt=_n;}
 
     for (const c of G.cats){
       if (Math.hypot(c.x - rat.x, c.y - rat.y) > (G.pursuit?36:180) * TILE) continue;
       updateCat(c, dt);
     }
+    if(_bp){const _n=performance.now();Tide.prof.add('u.cats',_n-_bt);_bt=_n;}
     /* 火/爆炸/碎片/播报/灾难等级：必须放在所有 AI 之后，
        这样它在同一帧里写回的死亡、抛飞、焦黑不会被 AI 覆盖。 */
     if (typeof CX !== 'undefined' && CX && CX.update) CX.update(dt);
     if(G.pursuit)CITYCATS.finishMoves();
     checkCatch();
+    if(_bp){const _n=performance.now();Tide.prof.add('u.cx_catch',_n-_bt);_bt=_n;}
   } else {
     G.owner = null;
   }
@@ -194,7 +203,9 @@ function update(dt){
     if(!aboard)TIDE_JET_HAZARD.update(dt);
     CITY_NEWS.update();
   }
+  if(_bp){const _n=performance.now();Tide.prof.add('u.pursuit',_n-_bt);_bt=_n;}
   Response3.update(dt);
+  if(_bp){const _n=performance.now();Tide.prof.add('u.response',_n-_bt);_bt=_n;}
 
   // 屏幕大字
   for (let i=G.pops.length-1;i>=0;i--){
@@ -732,6 +743,43 @@ function updateCat(c, dt){
 
   const n = Math.hypot(dirX,dirY)||1;
   let tvx = dirX/n*speed, tvy = dirY/n*speed;
+  // 猫主动绕开明火；巡逻状态下也会避开脚前的污迹（追击/被引诱时保留踩滑玩法）。
+  let catFireAvoid = false;
+  if (G.fires && G.fires.length){
+    let frx = 0, fry = 0, fhits = 0;
+    for (const f of G.fires){
+      if (f.sceneryOnly || f.floor !== c.floor || (typeof TideFire !== 'undefined' && !TideFire.local(f))) continue;
+      const fr = 105 + (f.r || 18);
+      const fdx = c.x - f.x, fdy = c.y - f.y, fd = Math.hypot(fdx, fdy);
+      if (fd >= fr) continue;
+      const w = 1 / Math.max(16, fd);
+      frx += (fd > 1 ? fdx/fd : -Math.cos(c.ang)) * w;
+      fry += (fd > 1 ? fdy/fd : -Math.sin(c.ang)) * w;
+      fhits++;
+    }
+    if (fhits){
+      catFireAvoid = true;
+      const fl = Math.hypot(frx, fry) || 1;
+      const fsp = c.def.speed * 1.35;
+      tvx = frx / fl * fsp; tvy = fry / fl * fsp;
+      c.path = [];
+      if ((c._fireHissCd || 0) < G.t){
+        c._fireHissCd = G.t + 5;
+        addText(c.x, c.y - 26, '哈——！', '#ffaa7a', 12);
+      }
+    }
+  }
+  if (!catFireAvoid && c.state === 'patrol' && G.poops && G.poops.length){
+    for (const p of G.poops){
+      if (p.floor !== c.floor || p.debris || p.expired || p.rail || p.deckY != null) continue;
+      const pdx = c.x - p.x, pdy = c.y - p.y, pd = Math.hypot(pdx, pdy);
+      if (pd >= 52 || !lineOfSight(c.x, c.y, p.x, p.y)) continue;
+      const pl = pd > 1 ? pd : 1;
+      tvx += (pdx / pl) * speed * 1.35;
+      tvy += (pdy / pl) * speed * 1.35;
+      break;
+    }
+  }
   if (G.pursuit){
     for (const v of G.cats){
       if (v===c || v.dead) continue;

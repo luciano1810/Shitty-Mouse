@@ -8,7 +8,7 @@ const PRESETS=[
 	{"aa":1,"shadow":2,"fx":2,"ssao":true,"bloom":true,"ssr":false,"ssil":false},
 	{"aa":1,"shadow":3,"fx":3,"ssao":true,"bloom":true,"ssr":false,"ssil":false}]
 const CHOICES={"mode":["无边框全屏","独占全屏","窗口"],"limit":["30 FPS","45 FPS","60 FPS","90 FPS","120 FPS","不限"],
-	"rtx":["关闭","DLSS","DLSS + 路径追踪"],
+	"motion_blur":["关闭","低","中","高"],"rtx":["关闭","DLSS","DLSS + 路径追踪"],
 	"aa":["关闭","FXAA","MSAA 4×","FSR 2.2 时域","MetalFX 时域"],"shadow":["低","中","高","极高"],"fx":["低","中","高","极高"],
 	"shadow_range":["近","中","远","极远"],"ssr_quality":["低","中","高","极高"],"ssao_quality":["低","中","高","极高"],"fur":["低","中","高"]}
 const VIDEO_RANGES={"exposure":[.75,1.25,.05],"sharpness":[0.,1.,.02],"color_saturation":[.7,1.3,.05],"contrast":[.8,1.2,.05]}
@@ -17,14 +17,14 @@ const GRAPHICS_ROWS=[
 	["rtx","DLSS 与硬件光追"],["aa","抗锯齿与超分辨率"],["shadow","阴影质量"],["fx","粒子效果"],
 	["ssao","环境光遮蔽","bloom","辉光"],["ssr","屏幕空间反射","ssil","间接光照  /  SSIL"],
 	["shadow_range","阴影距离"],["ssr_quality","屏幕空间反射质量"],["ssao_quality","环境光遮蔽质量"],["fur","毛发细节"],
-	["fog","距离雾","lens","镜头特效"],["outline","轮廓描边"],["sharpness","FSR 2.2 锐度"],["exposure","曝光"],
+	["fog","距离雾","lens","热浪扭曲"],["motion_blur","动态模糊"],["outline","轮廓描边"],["sharpness","FSR 2.2 锐度"],["exposure","曝光"],
 	["color_saturation","饱和度"],["contrast","对比度"]]
 const VIDEO_LIST=Rect2(590,389,728,325)
 const VIDEO_TRACK=Rect2(1327,389,48,325)
 const VIDEO_ROW_HEIGHT=65.
 const LIMITS=[30,45,60,90,120,0]
 const SIZES=[Vector2i(1280,720),Vector2i(1360,850),Vector2i(1920,1080),Vector2i(2560,1440),Vector2i(3840,2160)]
-const CAMERA_ROWS=[["sens","灵敏度",.4,2.,.05],["dist","跟随距离",2.2,4.6,.05],["pitch","俯角",.20,1.08,.01],["fov","视野角",46.,66.,1.]]
+const CAMERA_ROWS=[["sens","灵敏度",.4,2.,.05],["dist","跟随距离",1.4,3.6,.05],["pitch","俯角",.20,1.08,.01],["fov","视野角",46.,66.,1.]]
 const AUDIO_ROWS=[["master","总音量"],["music","音乐"],["sfx","动作与碰撞"],["amb","环境声"],["ui","界面声"]]
 var video: Dictionary={}
 var draft: Dictionary={}
@@ -40,6 +40,7 @@ func video_preset(level: int) -> Dictionary:
 	preset.ssao_quality=level
 	preset.fur=[0,0,1,2][level]
 	preset.lens=level>=2
+	preset.motion_blur=level if level>=2 else 0
 	preset.fog=true
 	preset.outline=game.stage.forward_plus
 	if level >= 2:
@@ -68,6 +69,7 @@ func restore_display() -> void:
 		apply_display(false)
 		return
 	var migrated=bool(cfg.get_value("meta","cartoon_v2",false))
+	var perf_migrated=bool(cfg.get_value("meta","perf_v3",false))
 	var allowed=video.keys() if migrated else ["mode","res","limit","sync","rtx"]
 	for k in allowed:
 		var v=cfg.get_value("screen",k,video[k])
@@ -81,9 +83,14 @@ func restore_display() -> void:
 					continue
 				v=clampf(snappedf(v,limits[2]),limits[0],limits[1])
 			video[k]=v
-	if not migrated:
+	if not cfg.has_section_key("screen","motion_blur") and not video.lens:
+		video.motion_blur=0
+	if not perf_migrated and int(options.visual.level) >= 2 and (video.aa == 2 or video.aa == 4) and video.rtx == 0:
+		video.aa = game.stage.preferred_aa()
+	if not migrated or not perf_migrated:
 		var fresh=ConfigFile.new()
 		fresh.set_value("meta","cartoon_v2",true)
+		fresh.set_value("meta","perf_v3",true)
 		for k in video:
 			fresh.set_value("screen",k,video[k])
 		fresh.save(VIDEO_FILE)
@@ -119,6 +126,104 @@ func open_notebook(kind: String) -> void:
 		draft.merge(options.audio,true)
 		draft.clock=options.visual.start if data.mode=="title" else options.clock
 		before=draft.duplicate()
+
+func has_unsaved_settings() -> bool:
+	if panel!="settings" or draft.is_empty():
+		return false
+	for k in draft:
+		var a=before.get(k)
+		var b=draft[k]
+		if a is float or b is float:
+			if not is_equal_approx(float(a),float(b)):
+				return true
+		elif a!=b:
+			return true
+	return false
+
+func reset_category() -> void:
+	match category:
+		0:
+			draft.merge(video_defaults(2),true)
+			draft.level=2
+			draft.dynamic=true
+		1:
+			draft.clock=9.
+			draft.cycle=12
+		2:
+			draft.sens=1.
+			draft.dist=2.45
+			draft.pitch=.42
+			draft.fov=55.
+			draft.invertY=false
+			draft.autoCenter=false
+		3:
+			draft.master=.9
+			draft.music=.5
+			draft.sfx=.8
+			draft.amb=.6
+			draft.ui=.7
+			draft.muted=false
+
+func graphics_tier() -> int:
+	for i in 4:
+		var preset=video_preset(i)
+		if draft.get("level",-1)==i and preset.keys().all(func(k):return draft.get(k)==preset[k]):
+			return i
+	return -1
+
+func settings_first_focus() -> Array:
+	match category:
+		0:
+			if display_tab==0:
+				var tier=graphics_tier()
+				return ["preset",tier if tier>=0 else 2]
+			return ["stepper","mode"]
+		1:
+			return ["edit","clock"]
+		2:
+			return ["edit","sens"]
+		3:
+			return ["edit","muted"] if draft.get("muted",false) else ["edit","master"]
+	return ["apply"]
+
+func video_row_entries() -> Array:
+	var rows=[]
+	var plus=game.stage.forward_plus and draft.rtx!=2
+	for i in GRAPHICS_ROWS.size():
+		var row=GRAPHICS_ROWS[i]
+		var k=row[0]
+		var items=[]
+		if k=="outline":
+			if game.stage.forward_plus:
+				items.append(["edit",k])
+		elif row.size()==4:
+			if plus or k not in ["ssao","ssr"]:
+				items.append(["edit",k])
+			if plus or row[2]!="ssil":
+				items.append(["edit",row[2]])
+		elif VIDEO_RANGES.has(k):
+			var dis=k=="sharpness" and (draft.aa!=3 or draft.rtx>0)
+			if not dis:
+				items.append(["edit",k])
+		else:
+			var locked=(k=="rtx" and game.stage.rtx_limit()==0) or (k=="aa" and draft.rtx>0) \
+				or (k in ["ssr_quality","ssao_quality"] and (draft.rtx==2 or not plus)) \
+				or (k=="ssr_quality" and not draft.ssr) or (k=="ssao_quality" and not draft.ssao)
+			if not locked:
+				items.append(["stepper",k])
+		if not items.is_empty():
+			rows.append({"row":i,"items":items})
+	return rows
+
+func scroll_video_to_row(row_idx: int) -> void:
+	var top=row_idx*VIDEO_ROW_HEIGHT
+	var bottom=(row_idx+1)*VIDEO_ROW_HEIGHT
+	var pad_top=0. if row_idx==0 else VIDEO_ROW_HEIGHT*.6
+	var pad_bottom=0. if row_idx>=GRAPHICS_ROWS.size()-1 else VIDEO_ROW_HEIGHT*.6
+	if top<video_scroll+pad_top:
+		set_video_scroll(top-pad_top)
+	elif bottom>video_scroll+VIDEO_LIST.size.y-pad_bottom:
+		set_video_scroll(bottom-VIDEO_LIST.size.y+pad_bottom)
 
 func apply_options() -> void:
 	if panel=="settings":
@@ -164,8 +269,17 @@ func notebook() -> void:
 			draw_colored_polygon(PackedVector2Array([Vector2(211,y),Vector2(513,y),Vector2(532,y+37.5),Vector2(513,y+75),Vector2(211,y+75)]),INK if active else GOLD)
 		icon(["screen","clock","cam","sound"][i],238,y+21,33,GOLD if active else INK)
 		ink(CATEGORIES[i],291,y+47,27,TEXT if active else INK,2)
-		register(r,["category",i])
+		register(r,["category",i],[],{"skip_pad":true})
+	if pad_active():
+		keycap(Rect2(246,762,38,28),pad.label("LB"),false,15)
+		keycap(Rect2(290,762,38,28),pad.label("RB"),false,15)
+		ink("切换分类",340,783,19,QUIET,1)
 	ink(CATEGORIES[category],590,173,49,INK,2)
+	if has_unsaved_settings():
+		var tx=590.+tw(CATEGORIES[category],49,2)+18.
+		var badge=Rect2(tx,142,84,30)
+		box(badge,RED,3)
+		center("未保存",badge,17,TEXT,2)
 	ink("0%d / 04"%(category+1),1200,169,22,QUIET,3,166,R)
 	draw_rect(Rect2(590,195,776,3),INK)
 	match category:
@@ -177,8 +291,8 @@ func notebook() -> void:
 				var a=CAMERA_ROWS[i]
 				adjust(a[0],a[1],315+i*76,values[i],a.slice(2))
 			hr(590,581,776)
-			switch_row("invertY","反转 Y 轴",635,590,344)
-			switch_row("autoCenter","自动回正",635,1013,353)
+			switch_row("invertY","反转 Y 轴",635,590,344,false,0)
+			switch_row("autoCenter","自动回正",635,1013,353,false,1)
 		3:
 			for i in AUDIO_ROWS.size():
 				var a=AUDIO_ROWS[i]
@@ -186,62 +300,110 @@ func notebook() -> void:
 			hr(590,617,776)
 			switch_row("muted","全部静音",669)
 	draw_rect(Rect2(590,725,776,2),INK)
-	var back=Rect2(590,745,240,60)
-	keycap(Rect2(590,757,67,36),pad.label("B") if pad_active() else "Esc")
-	ink("返回开局" if data.mode=="title" else "返回暂停",675,784,22,RED if hovered(back) else INK,1)
-	register(back,["panel",""])
-	if category==0:
-		button(Rect2(901,748,199,56),"恢复默认",["reset_video"],false,22)
-	action(Rect2(1141,744,224,61),"应用" if category==0 else "完成",["apply"],"check")
+	var back=Rect2(590,745,244,58)
+	var back_foc=focused(["close_settings"])
+	if back_foc:
+		var top=Rect2(back.position+Vector2(0.,-2.),back.size)
+		box(Rect2(back.position+Vector2(3.,4.),back.size),INK,4)
+		box(top,CARD_FOCUS,4,INK,2)
+		keycap(Rect2(604,755,62,36),pad.label("B") if pad_active() else "Esc")
+		ink("返回开局" if data.mode=="title" else "返回暂停",678,782,22,INK,2)
+	else:
+		keycap(Rect2(590,757,67,36),pad.label("B") if pad_active() else "Esc")
+		ink("返回开局" if data.mode=="title" else "返回暂停",675,784,22,RED if hovered(back) else INK,1)
+	register(back,["close_settings"],[],{"zone":"settings_footer","col":0})
+	var reset_label=(pad.label("X")+"  恢复默认") if pad_active() else "恢复默认"
+	button(Rect2(893,748,214,56),reset_label,["reset_category"],false,21,GOLD,{"zone":"settings_footer","col":1})
+	action(Rect2(1141,744,224,61),"应用" if category==0 else "完成",["apply"],"check",GOLD,{"zone":"settings_footer","col":2})
+	if pad_active():
+		var left_hint=pad.settings_context_hints()
+		var right_hint=[[pad.label("LB")+"/"+pad.label("RB"),"分类"]]
+		if category==0:
+			right_hint.append([pad.label("LT")+"/"+pad.label("RT"),"子页签"])
+		right_hint.append([pad.label("X"),"恢复默认"])
+		right_hint.append([pad.label("Start"),"应用"])
+		right_hint.append([pad.label("B"),"返回"])
+		footer_hints(left_hint,right_hint,846.)
 
-func switch_row(k: String,title: String,y: float,x: float=590,w: float=776,disabled: bool=false) -> void:
-	var r=Rect2(x,y-30,w,60)
-	ink(title,x,y+8,24,QUIET if disabled else SEA if hovered(r) else INK,1)
+func switch_row(k: String,title: String,y: float,x: float=590,w: float=776,disabled: bool=false,col: int=0) -> void:
+	var r=Rect2(x,y-28,w,56)
+	var tile_r=Rect2(x-8.,y-28.,w+12.,56.)
+	var on=draft[k]
+	var foc=not disabled and focused(["edit",k,not on])
+	paper_row_bg(tile_r,foc)
+	var tx=x+16. if foc else x
+	ink(title,tx,y+8,24,QUIET if disabled else SEA if hovered(r) else INK,2 if foc else 1)
 	var pos=x+w-86
 	if disabled:
 		icon("lock",pos,y-11,22,QUIET)
 		ink("不可用",pos+27,y+6,18,QUIET,1)
 		return
-	var on=draft[k]
 	box(Rect2(pos,y-20,86,40),SEA if on else Color("#D7CCAB"),20,INK,2)
 	draw_circle(Vector2(pos+(65 if on else 21),y),16,INK,true,-1,true)
 	draw_circle(Vector2(pos+(65 if on else 21),y),14,GOLD if on else TEXT,true,-1,true)
 	center("开" if on else "关",Rect2(pos+(9 if on else 45),y-20,32,40),18,TEXT if on else INK)
-	register(r,["edit",k,not on])
+	register(r,["edit",k,not on],[],{"kind":"switch","col":col,"zone":"settings_body"})
+
+func _slider_pad_step(k: String,limits: Array) -> float:
+	match k:
+		"master","music","sfx","amb","ui": return .05
+		"clock": return .5
+		"pitch": return .02
+		"dist": return .10
+		"sharpness": return .04
+		_: return float(limits[2])
 
 func adjust(k: String,title: String,y: float,value: String,limits: Array,disabled: bool=false,right: float=1366) -> void:
 	var col=QUIET if disabled else INK
-	ink(title,590,y+8,24,col,1)
+	var row_r=Rect2(582.,y-28.,right-578.,56.)
+	var foc=not disabled and focused(["edit",k])
+	paper_row_bg(row_r,foc)
+	var tx=606. if foc else 590.
+	ink(title,tx,y+8,24,col,2 if foc else 1)
 	ink(value,right-174,y+8,24,col,3,174,R)
 	var r=Rect2(825,y-28,right-1014,56)
 	var filled=r.size.x*clampf(inverse_lerp(limits[0],limits[1],draft[k]),0,1)
 	box(Rect2(825,y-5,r.size.x,10),Color("#C6B999"),3)
 	box(Rect2(825,y-5,filled,10),EDGE if disabled else SEA,3)
+	if foc:
+		for s in [-1,1]:
+			var ax=806. if s<0 else r.end.x+12.
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(ax+s*4.5,y),
+				Vector2(ax-s*3.5,y-5.5),
+				Vector2(ax-s*3.5,y+5.5)
+			]),INK)
 	var pos=Vector2(825+filled,y)
-	draw_circle(pos,17,col,true,-1,true)
-	draw_circle(pos,14,SOFT if disabled else TEXT if hovered(r) else GOLD,true,-1,true)
-	draw_circle(pos,4,col,true,-1,true)
+	var outer=19. if foc else 17.
+	draw_circle(pos,outer,col,true,-1,true)
+	draw_circle(pos,outer-3.,SOFT if disabled else TEXT if (hovered(r) or foc) else GOLD,true,-1,true)
+	draw_circle(pos,4.5 if foc else 4.,col,true,-1,true)
 	if not disabled:
-		register(r,["edit",k],limits)
+		register(r,["edit",k],limits,{"kind":"slider","pad_step":_slider_pad_step(k,limits),"fine_step":float(limits[2]),"zone":"settings_body","row_rect":row_r})
 
 func stepper(k: String,title: String,y: float,lock_text: String="",right: float=1366) -> void:
 	var n=choice_count(k)
 	var index=int(draft[k])
 	var value="%d × %d"%[SIZES[index].x,SIZES[index].y] if k=="res" else CHOICES[k][index]
 	var locked=not lock_text.is_empty()
-	ink(title,590,y+8,24,QUIET if locked else INK,1)
-	var r=Rect2(right-374,y-25,374,50)
-	box(r,Color("#E9DDBC"),3)
-	center(lock_text if locked else value,r,23,QUIET if locked else INK)
+	var row_r=Rect2(582.,y-28.,right-578.,56.)
+	var foc=not locked and focused(["stepper",k])
+	paper_row_bg(row_r,foc)
+	var tx=606. if foc else 590.
+	ink(title,tx,y+8,24,QUIET if locked else INK,2 if foc else 1)
+	var r=Rect2(right-374,y-23,370,46)
+	box(r,TEXT if foc else Color("#E9DDBC"),3,INK if foc else CLEAR,2)
+	center(lock_text if locked else value,r,23,QUIET if locked else INK,2 if foc else 1)
 	if locked:
 		icon("lock",right-39,y-12,24,QUIET)
 		return
+	register(row_r,["stepper",k],[],{"kind":"stepper","key":k,"pad_only":true,"zone":"settings_body"})
 	for direction in [-1,1]:
-		var x=r.position.x+2 if direction<0 else right-54
-		var area=Rect2(x,y-25,52,50)
-		box(area,SEA if hovered(area) else INK,3)
+		var x=r.position.x+2 if direction<0 else r.end.x-54
+		var area=Rect2(x,y-23,52,46)
+		box(area,SEA if (hovered(area) or foc) else INK,3)
 		icon("back" if direction<0 else "arrow",x+14,y-12,24,TEXT)
-		register(area,["edit",k,posmod(index+direction,n)])
+		register(area,["edit",k,posmod(index+direction,n)],[],{"skip_pad":true})
 
 func graphics_open() -> bool:
 	return panel=="settings" and category==0 and display_tab==0
@@ -260,7 +422,7 @@ func set_video_scroll(offset: float) -> void:
 	video_scroll=next
 	# The next click can arrive before _draw has rebuilt this list.
 	for i in range(hit_zones.size()-1,-1,-1):
-		if hit_zones[i].action[0]=="edit" and VIDEO_LIST.intersects(hit_zones[i].rect):
+		if hit_zones[i].action[0] in ["edit","stepper"] and VIDEO_LIST.intersects(hit_zones[i].rect):
 			hit_zones.remove_at(i)
 	queue_redraw()
 
@@ -301,10 +463,10 @@ func graphics_row(row: Array,y: float) -> void:
 	var plus=game.stage.forward_plus and draft.rtx!=2
 	var right=VIDEO_LIST.end.x
 	if k=="outline":
-		switch_row(k,row[1],y,590,VIDEO_LIST.size.x,not game.stage.forward_plus)
+		switch_row(k,row[1],y,590,VIDEO_LIST.size.x,not game.stage.forward_plus,0)
 	elif row.size()==4:
-		switch_row(k,row[1],y,590,335,not plus and k in ["ssao","ssr"])
-		switch_row(row[2],row[3],y,967,351,not plus and row[2]=="ssil")
+		switch_row(k,row[1],y,590,335,not plus and k in ["ssao","ssr"],0)
+		switch_row(row[2],row[3],y,967,351,not plus and row[2]=="ssil",1)
 	elif VIDEO_RANGES.has(k):
 		var disabled=k=="sharpness" and (draft.aa!=3 or draft.rtx>0)
 		var value="需选 FSR 2.2" if disabled else "%d%%"%roundi(draft[k]*100.)
@@ -334,11 +496,12 @@ func graphics_list() -> void:
 	# This notebook draws onto a single canvas. Mask only the two row edges
 	# before drawing the fixed presets and footer, and clip input separately.
 	for y in [VIDEO_LIST.position.y-VIDEO_ROW_HEIGHT,VIDEO_LIST.end.y]:
-		var mask=Rect2(VIDEO_LIST.position.x-6,y,VIDEO_LIST.size.x+12,VIDEO_ROW_HEIGHT)
+		var mask=Rect2(VIDEO_LIST.position.x-16,y,VIDEO_LIST.size.x+28,VIDEO_ROW_HEIGHT)
 		draw_rect(mask,PAPER)
 		grain(mask)
+	var clip_box=Rect2(VIDEO_LIST.position.x-12,VIDEO_LIST.position.y,VIDEO_LIST.size.x+20,VIDEO_LIST.size.y)
 	for i in range(hit_zones.size()-1,start-1,-1):
-		var rect=VIDEO_LIST.intersection(hit_zones[i].rect)
+		var rect=clip_box.intersection(hit_zones[i].rect)
 		if rect.size.y<36.:
 			hit_zones.remove_at(i)
 		else:
@@ -349,25 +512,21 @@ func graphics_list() -> void:
 	box(thumb,INK if hovered(VIDEO_TRACK) else SEA,9)
 	for y in [-6,0,6]:
 		hr(mid.x-5,mid.y+y,10,TEXT)
-	register(VIDEO_TRACK,["video_scroll"])
-	var guide="%s / %s 翻页"%[pad.label("X"),pad.label("Y")] if pad_active() else "滚轮  ·  PgUp / PgDn 翻页"
-	ink(guide,809,169,19,QUIET,1,328,R)
+	register(VIDEO_TRACK,["video_scroll"],[],{"skip_pad":true})
 
 func video_panel() -> void:
 	for i in 2:
-		button(Rect2(590+i*394,219,382,56),["图形质量","显示与帧率"][i],["display_tab",i],display_tab==i,23)
+		var r=Rect2(590+i*394,219,382,56)
+		var lbl=(pad.label("LT" if i==0 else "RT")+"  "+["图形质量","显示与帧率"][i]) if pad_active() else ["图形质量","显示与帧率"][i]
+		button(r,lbl,["display_tab",i],display_tab==i,23,GOLD,{"zone":"display_tab","col":i})
 	if display_tab==0:
 		graphics_list()
-		var tier=-1
-		for i in 4:
-			var preset=video_preset(i)
-			if draft.level==i and preset.keys().all(func(k):return draft[k]==preset[k]):
-				tier=i
+		var tier=graphics_tier()
 		ink("画质预设",590,337,24,INK,1)
 		if tier<0:
 			ink("自定义",705,337,19,RED,1)
 		for i in 4:
-			button(Rect2(794+i*145,300,137,56),CHOICES.shadow[i],["preset",i],tier==i,23)
+			button(Rect2(794+i*145,300,137,56),CHOICES.shadow[i],["preset",i],tier==i,23,GOLD,{"zone":"preset","col":i})
 		hr(590,378,776)
 	else:
 		stepper("mode","窗口模式",326)
@@ -411,7 +570,7 @@ func day_panel() -> void:
 	ink("昼夜周期",590,616,24,INK,1)
 	for i in 5:
 		var n=[3,6,12,24,0][i]
-		button(Rect2(770+120*i,580,112,56),"%d 分钟"%n if n else "固定",["edit","cycle",n],draft.cycle==n,22)
+		button(Rect2(770+120*i,580,112,56),"%d 分钟"%n if n else "固定",["edit","cycle",n],draft.cycle==n,22,GOLD,{"zone":"cycle","col":i})
 	ink("现实 %d 分钟，潮湾过一天。"%draft.cycle if draft.cycle else "时刻固定在 "+clock_text+"。",770,682,22,QUIET,1)
 
 func open_spread() -> void:
@@ -426,7 +585,7 @@ func manual() -> void:
 	ink("操作手册",278,187,51,INK,2)
 	brand(896,138,INK,.93)
 	var left=[["W A S D","移动，走过车门上下车"],["Shift","起跑冲撞，按住奔跑"],["鼠标","移动或右键拖动转视角"],["滚轮","拉近或拉远镜头"],["M","打开或收起地图"]]
-	var right=[["空格","轻按拉屎，蓄满松手向前喷射"],["空格","被抓时还有料就能按键挣脱"],["E","翻找、开门、呼梯"],["W S","选择楼层，按 E 确认"],["Esc","暂停或返回"]]
+	var right=[["左键 空格","轻按拉屎，蓄满松手向前喷射"],["左键 空格","被抓时还有料就能按键挣脱"],["E","翻找、开门、呼梯"],["W S","选择楼层，按 E 确认"],["Esc","暂停或返回"]]
 	if pad_active():
 		left=[["左摇杆","轻推慢走，走过车门上下车"],[pad.label("RT")+" "+pad.label("B"),"冲撞与奔跑"],["右摇杆","转视角，按下回正"],[pad.label("LB")+" "+pad.label("RB"),"镜头缩放与菜单换页"],[pad.label("Y"),"打开或收起地图"]]
 		right[0][0]=pad.label("A")

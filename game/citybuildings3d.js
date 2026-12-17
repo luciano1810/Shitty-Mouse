@@ -978,7 +978,6 @@ const CB3 = (function(){
     b.signColor = b.style.signColor;
     b.signSlot = null;
     b.vsignSlot = null;
-    b.numSlot = null;
     b.billSlot = null;
     b.lod0 = null;
     b.lod1 = null;
@@ -1416,27 +1415,21 @@ const CB3 = (function(){
       const col = slot % HCOLS, row = (slot / HCOLS) | 0;
       const x = col * HW, y = row * HH;
       const ctx = a.ctx;
-      const m = String(b.name || '').match(/(\d+)\s*号/);
-      const num = m ? m[1] : String(1 + (hashStr(b.id + ':no') % 299));
-      const text = 'No.' + num;
+      const text=b.raw.address||b.name;
+      const width=224;
       ctx.save();
-      ctx.fillStyle = 'rgba(18,15,12,.95)';
-      ctx.fillRect(x + 3, y + 3, HW - 6, HH - 6);
-      ctx.strokeStyle = 'rgba(226,206,168,.7)';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(x + 7.5, y + 7.5, HW - 15, HH - 15);
-      ctx.font = '700 30px ' + FONT;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.shadowColor = 'rgba(255,205,130,.75)';
-      ctx.shadowBlur = 10;
-      ctx.fillStyle = '#ffe8bc';
-      ctx.fillText(text, x + HW / 2, y + HH / 2 + 1);
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = 'rgba(255,255,255,.55)';
-      ctx.fillRect(x + HW / 2 - 44, y + HH - 12, 88, 1.4);
+      ctx.fillStyle='#184947';
+      ctx.fillRect(x,y,width,HH);
+      ctx.strokeStyle='#f5eed4';
+      ctx.lineWidth=2;
+      ctx.strokeRect(x+6,y+6,width-12,HH-12);
+      ctx.font='700 34px '+FONT;
+      ctx.textAlign='center';
+      ctx.textBaseline='middle';
+      ctx.fillStyle='#fff7de';
+      ctx.fillText(text,x+width/2,y+HH/2+1,width-26);
       ctx.restore();
-      b.numSlot = uvOf(a, x, y, HW, HH);
+      b.signSlot=uvOf(a,x,y,width,HH);
     }
 
     function drawVertical(b, a){
@@ -1480,11 +1473,12 @@ const CB3 = (function(){
 
     for (const b of buildings){
       const isRes = b.kind === 'house' || b.kind === 'apartment' || b.cat === 'residential';
-      const needH = 1 + (isRes ? 1 : 0);
-      if (!atlas || atlas.hUsed + needH > HCOLS * HROWS) atlas = newAtlas();
-      drawHorizontal(b, atlas, atlas.hUsed++);
+      if (!atlas || atlas.hUsed >= HCOLS * HROWS) atlas = newAtlas();
       if (isRes) drawNumber(b, atlas, atlas.hUsed++);
-      if (b.wantVSign && atlas.vUsed < VCOLS) drawVertical(b, atlas);
+      else {
+        drawHorizontal(b, atlas, atlas.hUsed++);
+        if (b.wantVSign && atlas.vUsed < VCOLS) drawVertical(b, atlas);
+      }
     }
     for (const a of atlases){
       const tex = new THREE.CanvasTexture(a.canvas);
@@ -2173,24 +2167,252 @@ const CB3 = (function(){
     return true;
   }
 
-  // 真实滑门由 CITYGAME 管理。远看时这里补全门扇，靠近时 CITYBREACH 同时
-  // 裁掉静态门扇与把手。固定侧窗、边框和 2.4 m 门楣留在洞口以外。
+  /* 8 种建筑门型：按街区、功能与建筑 seed 确定性派生，外立面静态门与
+     CITYGAME 动态门共用同一规格，远近切换和开关门无跳变。 */
+  const DOOR_PALETTES = {
+    glass_auto: [
+      { frame: 0x29323b, leaf: 0x8fd4e4, accent: 0xc8b07a, glass: 0x8fd4e4, lamp: 0xffc478 },
+      { frame: 0x62707b, leaf: 0x9ad9ea, accent: 0xd4dde3, glass: 0x9ad9ea, lamp: 0xd9f2ff },
+      { frame: 0x7b6a4a, leaf: 0x9ed8d2, accent: 0xdfc082, glass: 0x9ed8d2, lamp: 0xffd592 },
+      { frame: 0x263b4b, leaf: 0x84cde0, accent: 0xc4ccd2, glass: 0x84cde0, lamp: 0xc8ecff }
+    ],
+    hotel_brass: [
+      { frame: 0xb89652, leaf: 0x4a2b20, accent: 0xd7b76e, glass: 0xf4dca8, lamp: 0xffd280 },
+      { frame: 0xc4a664, leaf: 0x3a2923, accent: 0xe2c784, glass: 0xf0d69e, lamp: 0xffd98e },
+      { frame: 0xb79654, leaf: 0x1f3e38, accent: 0xd8ba70, glass: 0xe8d9aa, lamp: 0xffd284 },
+      { frame: 0xc09b58, leaf: 0x54252a, accent: 0xdfbe72, glass: 0xf5daa6, lamp: 0xffcf7e }
+    ],
+    wood_home: [
+      { frame: 0x4d3423, leaf: 0x8b5a34, accent: 0xc9a864, glass: 0xf4d79e, lamp: 0xffcc7a },
+      { frame: 0x422b1e, leaf: 0x784329, accent: 0xc6a35e, glass: 0xf2d198, lamp: 0xffc974 },
+      { frame: 0x35473e, leaf: 0x4b7362, accent: 0xd0b87a, glass: 0xebe0bc, lamp: 0xffd996 },
+      { frame: 0x364752, leaf: 0x4f6e80, accent: 0xc9b478, glass: 0xdfeaf0, lamp: 0xffd792 },
+      { frame: 0x4d2a25, leaf: 0x8c4437, accent: 0xd2b36e, glass: 0xf4d59c, lamp: 0xffca78 },
+      { frame: 0x473324, leaf: 0x9c825e, accent: 0xbf9f5c, glass: 0xf0ddb4, lamp: 0xffd488 }
+    ],
+    apt_security: [
+      { frame: 0x2c343b, leaf: 0x404c55, accent: 0xc4ccd2, glass: 0x8cc2d4, lamp: 0xffe0a8 },
+      { frame: 0x223c3b, leaf: 0x315654, accent: 0xc8d0cc, glass: 0x90cbd4, lamp: 0xffe2b0 },
+      { frame: 0x3c322b, leaf: 0x56473d, accent: 0xcab384, glass: 0x9dc4cc, lamp: 0xffd998 },
+      { frame: 0x34404a, leaf: 0x4a5966, accent: 0xd0d6db, glass: 0x94c9dc, lamp: 0xe6f2ff }
+    ],
+    qilou_lattice: [
+      { frame: 0x3d2417, leaf: 0x623a23, accent: 0xcfa75e, glass: 0xf2d49a, lamp: 0xffc970 },
+      { frame: 0x4b1f1b, leaf: 0x7c3129, accent: 0xd8b164, glass: 0xf6daa2, lamp: 0xffc46b },
+      { frame: 0x20413f, leaf: 0x2f5e5a, accent: 0xcfb26e, glass: 0xeed8a8, lamp: 0xffd280 },
+      { frame: 0x462b1a, leaf: 0x70462a, accent: 0xcda45b, glass: 0xf2d59c, lamp: 0xffcb74 }
+    ],
+    cafe_french: [
+      { frame: 0x1e3242, leaf: 0x2b485e, accent: 0xd2b16b, glass: 0x9fd0de, lamp: 0xffd388 },
+      { frame: 0x1e3f32, leaf: 0x2d5c49, accent: 0xd4b672, glass: 0xa4d4d0, lamp: 0xffd890 },
+      { frame: 0x5c2c21, leaf: 0x914836, accent: 0xd8b874, glass: 0xebd4aa, lamp: 0xffcc7c },
+      { frame: 0x6b6151, leaf: 0xb9ac94, accent: 0x423830, glass: 0xa6cfd9, lamp: 0xffd994 },
+      { frame: 0x5b441d, leaf: 0x8e6a2e, accent: 0xe2c886, glass: 0xebd7aa, lamp: 0xffd482 },
+      { frame: 0x2b3944, leaf: 0x425666, accent: 0xd0b476, glass: 0x9bcad9, lamp: 0xffd690 }
+    ],
+    shutter_roll: [
+      { frame: 0x3b4248, leaf: 0x748089, accent: 0x2a3036, glass: 0x5a646c, lamp: 0xffbe62 },
+      { frame: 0x33424c, leaf: 0x5a7280, accent: 0x243038, glass: 0x4a5e6a, lamp: 0xffc86e },
+      { frame: 0x384640, leaf: 0x5d746c, accent: 0x283430, glass: 0x4c5e58, lamp: 0xffc468 },
+      { frame: 0x4c453a, leaf: 0x857a66, accent: 0x363028, glass: 0x6b6252, lamp: 0xffcb74 }
+    ],
+    industrial_steel: [
+      { frame: 0x2c3338, leaf: 0x4b5c4b, accent: 0xd8b03c, glass: 0x7e9ca6, lamp: 0xffb347 },
+      { frame: 0x2a3036, leaf: 0x414d56, accent: 0xd8b03c, glass: 0x7a96a2, lamp: 0xffb84d },
+      { frame: 0x3b2621, leaf: 0x7c3e32, accent: 0xdab442, glass: 0x889da6, lamp: 0xffb044 },
+      { frame: 0x253542, leaf: 0x39556c, accent: 0xd8b440, glass: 0x82a2b2, lamp: 0xffbc54 }
+    ]
+  };
+  const DOOR_MODES = {
+    glass_auto: 'slide',
+    hotel_brass: 'swing2',
+    wood_home: 'swing1',
+    apt_security: 'swing1',
+    qilou_lattice: 'slide',
+    cafe_french: 'swing2',
+    shutter_roll: 'roller',
+    industrial_steel: 'swing1'
+  };
+  const DOOR_CACHE = new WeakMap();
+  function doorSpec(b){
+    if (b && typeof b === 'object'){
+      const cached = DOOR_CACHE.get(b);
+      if (cached) return cached;
+    }
+    const raw = b?.raw || b || {};
+    const id = String(b?.id || raw.id || b?.name || raw.name || 'bld');
+    const h = hashStr(id + ':door');
+    const kind = String(b?.kind || raw.kind || '').toLowerCase();
+    const use = String(b?.use || raw.use || '').toLowerCase();
+    const district = String(b?.district || raw.district || '').toLowerCase();
+    const complex = !!(b?.complex || raw.complex);
+    const market = !!(b?.marketShop || raw.marketShop);
+    const infill = !!(b?.infill || raw.infill);
+    const isHotel = !!(b?.isHotel || kind === 'hotel' || use === 'hotel' || use === 'hospitality');
+    const landmark = !!(b?.landmark || raw.landmark);
+
+    let style = 'glass_auto';
+    if (complex || kind === 'mall' || kind === 'hospital'){
+      style = 'glass_auto';
+    } else if (kind === 'factory' || use === 'logistics' || use === 'yard' || use === 'silo'){
+      style = 'industrial_steel';
+    } else if (kind === 'warehouse' || kind === 'parking' || use === 'annex' || use === 'port'){
+      style = (kind === 'warehouse' && !infill && (h % 3 === 0)) ? 'industrial_steel' : 'shutter_roll';
+    } else if (isHotel || use === 'cinema' || use === 'museum' || use === 'library' ||
+               (landmark && (use === 'civic' || (h % 2 === 0)))){
+      style = 'hotel_brass';
+    } else if (kind === 'tower' || kind === 'office'){
+      style = 'glass_auto';
+    } else if (kind === 'apartment' || kind === 'school' || use === 'clinic' || (kind === 'civic' && !landmark)){
+      style = 'apt_security';
+    } else if (market){
+      style = (h % 4 === 0) ? 'cafe_french' : 'qilou_lattice';
+    } else if (district === 'oldtown'){
+      style = (kind === 'shop' || (h % 4 === 0)) ? 'qilou_lattice' : 'wood_home';
+    } else if (kind === 'house' || use === 'terrace'){
+      style = (district === 'commercial' && infill && (h % 3 === 0)) ? 'qilou_lattice' :
+              (district === 'residential-mid' && !infill && (h % 4 === 0)) ? 'apt_security' : 'wood_home';
+    } else if (kind === 'shop' || use === 'restaurant' || use === 'retail' || use === 'shopfront'){
+      if (district === 'industrial') style = 'shutter_roll';
+      else if ((district === 'commercial' || district === 'waterfront') && infill && (h % 10) < 3) style = 'shutter_roll';
+      else if ((district === 'commercial' || district === 'cape-village' || district === 'waterfront') &&
+               (use === 'restaurant' || (h % 2 === 0))) style = 'qilou_lattice';
+      else if ((district === 'downtown' || district === 'sail-city') && use !== 'restaurant' && (h % 3 === 0)) style = 'glass_auto';
+      else style = 'cafe_french';
+    }
+
+    const list = DOOR_PALETTES[style];
+    const pal = list[(h >>> 4) % list.length];
+    const spec = {
+      style,
+      mode: DOOR_MODES[style],
+      frame: pal.frame,
+      leaf: pal.leaf,
+      accent: pal.accent,
+      glass: pal.glass,
+      lamp: pal.lamp,
+      seed: h
+    };
+    if (complex) {
+      spec.frame = 0x7b6a4a;
+      spec.accent = 0xdfc082;
+    }
+    if (b && typeof b === 'object') DOOR_CACHE.set(b, spec);
+    return spec;
+  }
+
+  // 真实门由 CITYGAME 管理。远看时这里按同一门型补全静态门扇，靠近时
+  // CITYBREACH 裁掉中央洞口内的门扇与把手；固定侧柱与 2.4 m 门楣留在洞口以外。
   function addEntry(b, W, M, WIN, N, S, e){
     const {x, z, width, canopy, projection, signW, signH, house, lobby, civic} = b.front;
     const px = (u, d) => x + e.dx * u / e.len + e.nx * d;
     const pz = (u, d) => z + e.dz * u / e.len + e.nz * d;
     const doorH = 2.36;
-    const frame = shade(b.style.trim, house ? 0.62 : 0.45);
+    const ds = doorSpec(b);
+    const frame = ds.frame;
     facadeQuad(W, px(0, 0.022), 1.19, pz(0, 0.022), e.nx, e.nz, 1.84, 2.38, null, 0x19252a, 1);
-    const uv = state.win.uv(house ? 32 : b.isHotel ? 58 : 40);
-    facadeQuad(WIN, px(0, 0.033), 1.2, pz(0, 0.033), e.nx, e.nz, 1.6, 2.28, null,
-      b.style.lit, 0.82, uv.u0, uv.v0, uv.u1, uv.v1);
+
+    if (ds.style === 'shutter_roll'){
+      // 卷帘门：顶部金属卷盒留在洞口上方，门洞内排满横向瓦楞金属条与底梁。
+      boxC(M, px(0, 0.11), 2.47, pz(0, 0.11), 1.88, 0.24, 0.24, shade(ds.frame, 0.92), 1, e.rot);
+      boxC(N, px(0.76, 0.235), 2.47, pz(0.76, 0.235), 0.08, 0.05, 0.03, ds.lamp, 1, e.rot);
+      facadeQuad(M, px(0, 0.042), 1.17, pz(0, 0.042), e.nx, e.nz, 1.48, 2.26, null, ds.leaf, 0.95);
+      for (let sy = 0.16; sy < 2.24; sy += 0.15){
+        facadeQuad(M, px(0, 0.056), sy, pz(0, 0.056), e.nx, e.nz, 1.44, 0.032, null,
+          shade(ds.leaf, sy % 0.3 < 0.15 ? 0.72 : 1.12), 1);
+      }
+      boxC(M, px(0, 0.068), 0.09, pz(0, 0.068), 1.46, 0.11, 0.07, ds.accent, 1, e.rot);
+      boxC(M, px(0, 0.082), 0.78, pz(0, 0.082), 0.16, 0.06, 0.04, 0xc8ccd0, 1, e.rot);
+    } else if (ds.style === 'industrial_steel'){
+      // 工业防火铁门：深色钢板 + 高位视窗 + 底部黄黑警示条 + 横推逃生杆。
+      facadeQuad(M, px(0, 0.044), 1.18, pz(0, 0.044), e.nx, e.nz, 1.38, 2.28, null, ds.leaf, 1);
+      facadeQuad(M, px(0, 0.054), 1.72, pz(0, 0.054), e.nx, e.nz, 0.44, 0.40, null, ds.frame, 1);
+      facadeQuad(WIN, px(0, 0.060), 1.72, pz(0, 0.060), e.nx, e.nz, 0.34, 0.30, null, ds.glass, 0.9,
+        0.02, 0.02, 0.12, 0.12);
+      facadeQuad(M, px(0, 0.056), 0.24, pz(0, 0.056), e.nx, e.nz, 1.28, 0.14, null, ds.accent, 1);
+      for (let k = -2; k <= 2; k++){
+        facadeQuad(M, px(k * 0.22, 0.060), 0.24, pz(k * 0.22, 0.060), e.nx, e.nz, 0.09, 0.14, null, 0x1e2226, 1);
+      }
+      boxC(M, px(0, 0.056), 1.04, pz(0, 0.056), 0.92, 0.055, 0.038, 0xcad2d8, 1, e.rot);
+      boxC(N, px(0, 0.10), 2.46, pz(0, 0.10), 0.32, 0.09, 0.10, ds.lamp, 1, e.rot);
+    } else if (ds.style === 'wood_home'){
+      // 民居木门：实木门板 + 上下嵌线框 + 暖色小亮窗 + 黄铜球形把手。
+      facadeQuad(W, px(0, 0.042), 1.18, pz(0, 0.042), e.nx, e.nz, 1.38, 2.28, null, ds.leaf, 1);
+      facadeQuad(W, px(0, 0.052), 0.56, pz(0, 0.052), e.nx, e.nz, 0.86, 0.72, null, shade(ds.leaf, 0.80), 1);
+      facadeQuad(W, px(0, 0.052), 1.62, pz(0, 0.052), e.nx, e.nz, 0.86, 0.76, null, shade(ds.leaf, 0.84), 1);
+      facadeQuad(N, px(0, 0.058), 1.72, pz(0, 0.058), e.nx, e.nz, 0.50, 0.42, null, ds.glass, 0.82);
+      facadeQuad(W, px(0, 0.063), 1.72, pz(0, 0.063), e.nx, e.nz, 0.50, 0.036, null, ds.frame, 1);
+      facadeQuad(W, px(0, 0.063), 1.72, pz(0, 0.063), e.nx, e.nz, 0.036, 0.42, null, ds.frame, 1);
+      boxC(M, px(-0.42, 0.056), 1.02, pz(-0.42, 0.056), 0.08, 0.08, 0.038, ds.accent, 1, e.rot);
+      boxC(N, px(0, 0.10), 2.46, pz(0, 0.10), 0.28, 0.12, 0.10, ds.lamp, 1, e.rot);
+    } else if (ds.style === 'apt_security'){
+      // 公寓/校园单元防盗门：宽钢框 + 竖向观察玻璃 + 门禁键盘 + 不锈钢推杆。
+      facadeQuad(M, px(0, 0.042), 1.18, pz(0, 0.042), e.nx, e.nz, 1.48, 2.30, null, ds.leaf, 1);
+      facadeQuad(WIN, px(0.06, 0.052), 1.32, pz(0.06, 0.052), e.nx, e.nz, 0.54, 1.52, null, ds.glass, 0.88,
+        0.02, 0.02, 0.12, 0.22);
+      facadeQuad(M, px(0, 0.055), 0.18, pz(0, 0.055), e.nx, e.nz, 1.38, 0.24, null, ds.accent, 0.9);
+      boxC(M, px(-0.36, 0.056), 1.08, pz(-0.36, 0.056), 0.04, 0.56, 0.038, ds.accent, 1, e.rot);
+      boxC(M, px(-0.84, 0.095), 1.24, pz(-0.84, 0.095), 0.12, 0.22, 0.045, 0x20262b, 1, e.rot);
+      boxC(N, px(-0.84, 0.122), 1.30, pz(-0.84, 0.122), 0.04, 0.03, 0.02, 0x7ef5b4, 1, e.rot);
+    } else if (ds.style === 'qilou_lattice'){
+      // 骑楼/老街木格栅推拉门：暖色透光格栅 + 下部雕木裙板 + 传统花格横楣。
+      facadeQuad(W, px(0, 0.040), 1.18, pz(0, 0.040), e.nx, e.nz, 1.52, 2.30, null, ds.leaf, 1);
+      facadeQuad(N, px(0, 0.048), 1.54, pz(0, 0.048), e.nx, e.nz, 1.32, 1.36, null, ds.glass, 0.72);
+      for (const u of [-0.66, -0.34, 0, 0.34, 0.66]){
+        facadeQuad(W, px(u, 0.056), 1.54, pz(u, 0.056), e.nx, e.nz, 0.042, 1.38, null, ds.frame, 1);
+      }
+      for (const y of [0.88, 1.22, 1.56, 1.90, 2.22]){
+        facadeQuad(W, px(0, 0.056), y, pz(0, 0.056), e.nx, e.nz, 1.44, 0.042, null, ds.frame, 1);
+      }
+      facadeQuad(W, px(0, 0.052), 0.44, pz(0, 0.052), e.nx, e.nz, 1.36, 0.72, null, shade(ds.leaf, 0.85), 1);
+      for (const s of [-1, 1]){
+        boxC(M, px(s * 0.10, 0.075), 1.06, pz(s * 0.10, 0.075), 0.055, 0.24, 0.05, ds.accent, 1, e.rot);
+      }
+    } else if (ds.style === 'hotel_brass'){
+      // 酒店/地标黄铜红木对开门：亮铜框 + 格窗玻璃 + 底部踢脚铜板 + 门头暖灯。
+      const uv = state.win.uv(58);
+      facadeQuad(WIN, px(0, 0.036), 1.34, pz(0, 0.036), e.nx, e.nz, 1.50, 1.88, null, ds.glass, 0.88,
+        uv.u0, uv.v0, uv.u1, uv.v1);
+      facadeQuad(W, px(0, 0.046), 0.34, pz(0, 0.046), e.nx, e.nz, 1.52, 0.62, null, ds.leaf, 1);
+      facadeQuad(M, px(0, 0.054), 0.10, pz(0, 0.054), e.nx, e.nz, 1.48, 0.14, null, ds.accent, 1);
+      for (const s of [-1, 1]){
+        facadeQuad(M, px(s * 0.54, 0.054), 1.18, pz(s * 0.54, 0.054), e.nx, e.nz, 0.08, doorH, null, ds.frame, 1);
+        boxC(M, px(s * 0.10, 0.082), 1.08, pz(s * 0.10, 0.082), 0.042, 0.62, 0.065, ds.accent, 1, e.rot);
+      }
+      facadeQuad(M, px(0, 0.054), 1.18, pz(0, 0.054), e.nx, e.nz, 0.055, doorH, null, ds.frame, 1);
+      for (const y of [0.66, 1.32, 1.92]){
+        facadeQuad(M, px(0, 0.054), y, pz(0, 0.054), e.nx, e.nz, 1.50, 0.045, null, ds.frame, 1);
+      }
+    } else if (ds.style === 'cafe_french'){
+      // 街铺/餐馆法式对开木玻门：彩漆门框 + 分格玻璃 + 下裙木板 + 铜拉手。
+      const uv = state.win.uv(40);
+      facadeQuad(WIN, px(0, 0.036), 1.44, pz(0, 0.036), e.nx, e.nz, 1.48, 1.66, null, ds.glass, 0.88,
+        uv.u0, uv.v0, uv.u1, uv.v1);
+      facadeQuad(W, px(0, 0.046), 0.38, pz(0, 0.046), e.nx, e.nz, 1.52, 0.70, null, ds.leaf, 1);
+      for (const s of [-1, 1]){
+        facadeQuad(W, px(s * 0.54, 0.052), 1.18, pz(s * 0.54, 0.052), e.nx, e.nz, 0.08, doorH, null, ds.leaf, 1);
+        boxC(M, px(s * 0.10, 0.078), 1.06, pz(s * 0.10, 0.078), 0.036, 0.44, 0.055, ds.accent, 1, e.rot);
+      }
+      facadeQuad(W, px(0, 0.052), 1.18, pz(0, 0.052), e.nx, e.nz, 0.05, doorH, null, ds.frame, 1);
+      for (const y of [0.74, 1.38, 1.98]){
+        facadeQuad(W, px(0, 0.052), y, pz(0, 0.052), e.nx, e.nz, 1.48, 0.04, null, ds.leaf, 1);
+      }
+    } else {
+      // 现代自动玻璃滑门：细金属框 + 宽玻璃门扇 + 防撞腰带 + 感应横梁。
+      const uv = state.win.uv(house ? 32 : b.isHotel ? 58 : 40);
+      facadeQuad(WIN, px(0, 0.033), 1.2, pz(0, 0.033), e.nx, e.nz, 1.6, 2.28, null,
+        b.style.lit, 0.82, uv.u0, uv.v0, uv.u1, uv.v1);
+      facadeQuad(M, px(0, 0.046), 1.16, pz(0, 0.046), e.nx, e.nz, 1.54, 0.075, null, 0xdbe6ec, 0.85);
+      for (const s of [-1, 1]){
+        facadeQuad(M, px(s * 0.53, 0.05), 1.18, pz(s * 0.53, 0.05), e.nx, e.nz, 0.065, doorH, null, frame, 1);
+        boxC(M, px(s * 0.09, 0.075), 1.1, pz(s * 0.09, 0.075), 0.034, 0.52, 0.055, ds.accent, 1, e.rot);
+      }
+      facadeQuad(M, px(0, 0.049), 1.18, pz(0, 0.049), e.nx, e.nz, 0.045, doorH, null, frame, 1);
+    }
+
     for (const s of [-1, 1]){
       boxC(M, px(s * 0.951, 0.087), 1.2, pz(s * 0.951, 0.087), 0.066, 2.4, 0.19, frame, 1, e.rot);
-      facadeQuad(M, px(s * 0.53, 0.05), 1.18, pz(s * 0.53, 0.05), e.nx, e.nz, 0.065, doorH, null, frame, 1);
-      boxC(M, px(s * 0.09, 0.075), 1.1, pz(s * 0.09, 0.075), 0.034, 0.52, 0.055, b.style.trim, 1, e.rot);
     }
-    facadeQuad(M, px(0, 0.049), 1.18, pz(0, 0.049), e.nx, e.nz, 0.045, doorH, null, frame, 1);
     // 门前步道顶高 .137。门垫与收边齐平，保留中央整条通道。
     const level = b.raw.path ? 0.137 : 0;
     boxC(M, px(0, 0.47), level + 0.009, pz(0, 0.47), 1.36, 0.018, 0.66, 0x393932, 1, e.rot);
@@ -2227,7 +2449,7 @@ const CB3 = (function(){
       }
     }
     const signY = canopy + 0.18 + signH * 0.5;
-    addSignBoard(b, W, M, S, px(0, 0.16), signY, pz(0, 0.16),
+    if(!house)addSignBoard(b, W, M, S, px(0, 0.16), signY, pz(0, 0.16),
       e.nx, e.nz, signW, signH, e.rot, 1);
     b.streetDetail += 4;
   }
@@ -2355,9 +2577,8 @@ const CB3 = (function(){
     const px = (u, d) => a.x + e.dx * u / e.len + e.nx * d;
     const pz = (u, d) => a.z + e.dz * u / e.len + e.nz * d;
     // 信箱、门牌都在固定边框以外，门扇破损后亦不悬在开口中。
-    boxC(M, px(-1.41, 0.06), 1.62, pz(-1.41, 0.06), 0.76, 0.24, 0.1, 0x231f1c, 1, e.rot);
-    if (b.numSlot) addSignSlotPanel(S, px(-1.41, 0.12), 1.62, pz(-1.41, 0.12),
-      e.nx, e.nz, 0.72, 0.2, b.numSlot, false);
+    boxC(M, px(-1.37, .06), 1.62, pz(-1.37, .06), .76, .25, .1, 0x231f1c, 1, e.rot);
+    addSignPanel(b, S, px(-1.37, .12), 1.62, pz(-1.37, .12), e.nx, e.nz, .73, .21);
     boxC(M, px(1.3, 0.094), 1.13, pz(1.3, 0.094), 0.4, 0.38, 0.18, 0x355044, 1, e.rot);
     boxC(M, px(1.3, 0.19), 1.22, pz(1.3, 0.19), 0.28, 0.036, 0.026, 0x141812, 1, e.rot);
     boxC(N, px(1.3, 0.11), 2.08, pz(1.3, 0.11), 0.16, 0.26, 0.22, b.style.lit, 1, e.rot);
@@ -3780,9 +4001,17 @@ const CB3 = (function(){
       for(const b of ck.buildings){
         const first=data.idx.length;
         for(const t of b.tiers){
-          const shPoly=insetPoly(t.poly,0.09);
-          const shY1=Math.max(t.y0+0.18,t.y1-0.06);
+          const shPoly=insetPoly(t.poly,0.035);
+          const shY1=Math.max(t.y0+0.18,t.y1-0.025);
           prism(data,shPoly,t.y0,shY1,0xffffff,1,0xffffff,1);
+          // 骑楼/退台悬挑底面补封底，避免仰角或低太阳光穿透底面漏光破坏阴影轮廓
+          if(t.y0>0.05){
+            const bStart=data.idx.length;
+            capPoly(data,shPoly,t.y0,0xffffff,1);
+            for(let k=bStart;k+2<data.idx.length;k+=3){
+              const tmp=data.idx[k+1];data.idx[k+1]=data.idx[k+2];data.idx[k+2]=tmp;
+            }
+          }
         }
         if(first===data.idx.length)continue;
         parts.push({b,block:Uint32Array.from(data.idx.slice(first)),show:true});
@@ -3802,6 +4031,10 @@ const CB3 = (function(){
   }
   function prepareShadows(){
     if(!caster||!state.root?.visible)return;
+    const dmg = globalThis.Tide?.damageSerial || 0;
+    if (caster.lastDmg === dmg && caster.lastIndoor === state.indoorId) return;
+    caster.lastDmg = dmg;
+    caster.lastIndoor = state.indoorId;
     let total=0;
     for(let i=0;i<caster.chunks.length;i++){
       const c=caster.chunks[i];
@@ -4012,7 +4245,7 @@ const CB3 = (function(){
     let farActive = 0, farDirty = false;
     const lod0Cands = [];
     for (const b of state.buildings){
-      if ((b.ruined && !b.collapsing) || !b.chunk){
+      if ((b.ruined && !b.collapsing) || b.replaced || !b.chunk){
         b.group.visible = false;
         if (setFarMatrix(b, false)) farDirty = true;
         continue;
@@ -4021,7 +4254,7 @@ const CB3 = (function(){
         b.group.visible = false;
         const farD = pointRectDist(camX, camZ, b.x0, b.z0, b.x1c, b.z1c);
         b._dist = farD;
-        const showSkyline = !b.indoor && farD <= 435;
+        const showSkyline = !b.indoor && farD <= Math.max(435, sweepRange);
         if (showSkyline) farActive++;
         if (setFarMatrix(b, showSkyline)) farDirty = true;
         continue;
@@ -4034,6 +4267,10 @@ const CB3 = (function(){
         lod = 0;
       } else if (sweepRange || b.collapsing){
         // 远景共用的方盒不会跟随每栋楼的变换，保留有立面且可倾倒的楼体。
+        if (!b.lod0Built && d <= LOD_NEAR + 8 && !b._queued){
+          b._queued = true;
+          state.lodQueue.push(b);
+        }
         lod = b.lod0Built && d < LOD_NEAR ? 0 : 1;
       } else if (!b.lod0Built){
         if (d <= LOD_NEAR){ lod = 1; }
@@ -4258,7 +4495,7 @@ const CB3 = (function(){
     if (x > 2000 || z > 2000){ x /= 40; z /= 40; }
     const cand = [];
     for (const b of state.buildings){
-      if (b.ruined || b.indoor) continue;
+      if (b.ruined || b.indoor || b.replaced) continue;
       if (b.height < 4) continue;
       const d = pointRectDist(x, z, b.x0, b.z0, b.x1c, b.z1c);
       if (d > r + 1.5) continue;
@@ -4671,6 +4908,7 @@ const CB3 = (function(){
     prewarm,
     sampleCity,
     buildingAt,
+    doorSpec,
     facadeMaterials(){
       const m=state.mats;
       return m?[m.wall,m.glass,m.metal,m.win,m.neon,m.beacon,m.sign[0],m.bill[0],m.lod1['concrete:0']].filter(Boolean):[];
@@ -4679,8 +4917,23 @@ const CB3 = (function(){
       const b=buildingAt(id);
       if(!b)return;
       b.ruined=on;
-      b.group.visible=!on;
+      b.group.visible=!on && !b.replaced;
       if(on)setFarMatrix(b,false);
+    },
+    setReplaced(ids){
+      const next=new Set(Array.isArray(ids)?ids.map(String):[]);
+      let farDirty=false;
+      for(const b of state.buildings){
+        const hide=next.has(b.id);
+        if(!!b.replaced===hide)continue;
+        b.replaced=hide;
+        if(hide){
+          b.group.visible=false;
+          if(setFarMatrix(b,false))farDirty=true;
+        }
+      }
+      if(farDirty && state.farMesh)state.farMesh.instanceMatrix.needsUpdate=true;
+      state.lastCamX=1e9;
     },
     FLOOR_H,
     LOD: { near: LOD_NEAR, mid: LOD_MID, chunk: CHUNK, view: CHUNK_VIEW },

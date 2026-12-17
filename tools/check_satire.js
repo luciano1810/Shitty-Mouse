@@ -120,8 +120,7 @@
     for(let i=0;i<254;i++){advance(1/60);Luggage.update(1/60);}
     assert.ok(!s.luggage.ride&&Math.abs(rat.y/TILE-b.y0-TIDE_T1.feeds[1])<.04,'travel from belt 1 to 2');
     advance(1.1);CITY_NEWS.update();
-    assert.equal(G.news.at(-1)?.topic,'bagTrip');
-    assert.equal(TideChannel.now().kind,'air');
+    assert.ok(!TideChannel.now().breaking,'minor bag ride does not hijack breaking news');
     assert.ok(Luggage.use(false));
     rat.vx=32;advance(1/60);Luggage.update(1/60);
     assert.ok(!s.luggage.ride,'walking releases control immediately');

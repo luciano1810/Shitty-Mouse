@@ -48,10 +48,11 @@ const A3 = (function(){
   // 老城每车道 1.5 格，含后视镜留出会车间隙。更宽的市区道路按车道放大。
   const fleet={
     sedan:{len:3.06,wid:1.27},taxi:{len:3.15,wid:1.28},
-    van:{len:3.54,wid:1.317},truck:{len:4.13,wid:1.346},pickup:{len:3.82,wid:1.329}
+    van:{len:3.54,wid:1.317},ambulance:{len:3.88,wid:1.34},truck:{len:4.13,wid:1.346},pickup:{len:3.82,wid:1.329},
+    fuelTruck:{len:4.25,wid:1.36},concreteMixer:{len:4.22,wid:1.36},waterTruck:{len:4.18,wid:1.35}
   };
   function carHeight(kind,W){
-    return W*({sedan:.812,taxi:.901,van:1.041,truck:1.45,pickup:.93}[kind]||.812);
+    return W*({sedan:.812,taxi:.901,van:1.041,ambulance:1.12,truck:1.45,pickup:.93,fuelTruck:1.45,concreteMixer:1.48,waterTruck:1.42}[kind]||.812);
   }
   // 车轮、饰条与车窗沿用原来的合批。未贴图的模型把表面种类写进 UV，
   // 同一块玻璃或轮圈的所有顶点都写相同的值，边界不会插值到其他材质。
@@ -72,8 +73,10 @@ const A3 = (function(){
   // 轮径与胎宽分开缩放。七种车流车型共用一个轮组批次，停放的车直接烘入静态网格。
   function roadWheel(detail=false){
     return cachedGeo('rim:'+detail,()=>{
-      const parts=[],n=detail?28:16;
-      const rows=[[-.50,.836],[-.478,.937],[-.367,1],[.367,1],[.478,.937],[.50,.836]];
+      const parts=[],n=detail?28:12;
+      const rows=detail
+        ?[[-.50,.836],[-.478,.937],[-.367,1],[.367,1],[.478,.937],[.50,.836]]
+        :[[-.50,.84],[-.40,1],[.40,1],[.50,.84]];
       if(detail)for(const offset of [.22,0,-.22]){
         rows.splice(3,0,[offset-.033,1],[offset,.968],[offset+.033,1]);
       }
@@ -89,25 +92,33 @@ const A3 = (function(){
         if(detail)addPart(parts,cylG(.032,.032,1.116,6),'#252a31',0,.151*Math.cos(a),
           .151*Math.sin(a),0,0,Math.PI/2);
       }
-      hub(.216,1.092,'#858e98',12);
-      hub(.104,1.115,'#c2c9cb',10);
+      hub(.216,1.092,'#858e98',detail?12:8);
+      if(detail)hub(.104,1.115,'#c2c9cb',10);
       return bakeTrim(parts);
     });
   }
-  const rimMatrix=new M4(),rimScale=new V3();
-  function writeWheels(mesh,wheel,offset,roll,parent){
+  const rimMatrix=new M4(),rimSteer=new M4(),rimScale=new V3();
+  function writeWheels(mesh,wheel,offset,roll,parent,steer=0){
     const {axles,R,tire,track}=wheel;
+    const front=steer?axles.length-1:-1;
     rimScale.set(tire,R,R);
-    for(const z of axles)for(let s=-1;s<=1;s+=2){
-      rimMatrix.makeRotationX(roll).scale(rimScale).setPosition(s*track,R,z);
-      if(parent)rimMatrix.premultiply(parent);
-      mesh.setMatrixAt(offset++,rimMatrix);
+    if(front>=0)rimSteer.makeRotationY(steer);
+    for(let i=0;i<axles.length;i++){
+      const z=axles[i];
+      for(let s=-1;s<=1;s+=2){
+        rimMatrix.makeRotationX(roll).scale(rimScale);
+        if(i===front)rimMatrix.premultiply(rimSteer);
+        rimMatrix.setPosition(s*track,R,z);
+        if(parent)rimMatrix.premultiply(parent);
+        mesh.setMatrixAt(offset++,rimMatrix);
+      }
     }
     return offset;
   }
   function vehicle(kind,L,W,paint,detail){
-    const container=kind==='container',truck=kind==='truck'||container;
-    const van=kind==='van',pickup=kind==='pickup',taxi=kind==='taxi';
+    const specialTank=kind==='fuelTruck'||kind==='concreteMixer'||kind==='waterTruck';
+    const container=kind==='container',truck=kind==='truck'||container||specialTank;
+    const van=kind==='van'||kind==='ambulance',pickup=kind==='pickup',taxi=kind==='taxi';
     const body=[],glass=[],trim=[],lights=[],tail=[],axles=[];
     const steel='#a4a9ae',black='#242934';
     const R=W*(truck?.192:van||pickup?.182:.171), tire=W*.119;
@@ -253,7 +264,7 @@ const A3 = (function(){
           addPart(lights,boxG(W*.026,W*.034,L*.014),'#e89639',s*W*.407,y+.007*W,side*L*.495,0,angle);
         }
       }
-      if(truck&&!container){
+      if(truck&&!container&&!specialTank){
         for(let k=0;k<6;k++)box(trim,.013,W*.814,L*.012,'#8a9499',s*.486*W,.967*W,L*(-.43+.097*k));
         box(trim,.026,W*.782,.034,'#a8a59d',s*.235*W,.98*W,-L*.482);
       }
@@ -285,6 +296,25 @@ const A3 = (function(){
           box(trim,.116,.021,.024,black,s*(dx-.046),.787,rear-.052);
         }
       }
+    }else if(kind==='fuelTruck'){
+      // 油罐车：亮银圆柱储油罐 + 警示红条 + 顶部人孔盖
+      addPart(trim,cylG(W*.44,W*.44,L*.58,14),'#c8cfd4',0,W*.96,-L*.175,Math.PI/2,0,0);
+      addPart(trim,cylG(W*.448,W*.448,L*.10,14),'#d93829',0,W*.96,-L*.175,Math.PI/2,0,0);
+      for(const zOff of [-.34,-.18,-.02])addPart(trim,cylG(W*.11,W*.11,W*.12,10),'#5a636c',0,W*1.41,L*zOff);
+      box(trim,W*.92,W*.12,L*.58,'#424952',0,W*.54,-L*.175);
+      box(lights,W*.52,W*.09,.02,'#ffaa2c',0,W*1.12,-L*.47);
+    }else if(kind==='concreteMixer'){
+      // 水泥搅拌车：倾斜旋转搅拌滚筒 + 橙白斜纹 + 后部卸料槽
+      addPart(trim,cylG(W*.34,W*.46,L*.54,14),'#d8dad6',0,W*1.02,-L*.17,Math.PI/2-.22,0,0);
+      addPart(trim,cylG(W*.43,W*.47,L*.14,14),'#e37e24',0,W*.98,-L*.14,Math.PI/2-.22,0,0);
+      box(trim,W*.86,W*.14,L*.58,'#464e56',0,W*.54,-L*.175);
+      box(trim,W*.28,W*.16,L*.18,'#6a737b',0,W*.72,-L*.49,.32,0,0);
+    }else if(kind==='waterTruck'){
+      // 洒水车：天蓝/白储水罐 + 尾部喷淋横杆 + 顶部警示灯
+      addPart(trim,cylG(W*.42,W*.42,L*.56,14),'#e6eff5',0,W*.94,-L*.17,Math.PI/2,0,0);
+      addPart(trim,cylG(W*.428,W*.428,L*.22,14),'#3796d2',0,W*.94,-L*.17,Math.PI/2,0,0);
+      box(trim,W*.96,W*.07,W*.07,'#5c6873',0,W*.38,-L*.49);
+      box(lights,W*.26,W*.09,W*.14,'#ffbe38',0,roof+.06*W,glassZ);
     }else if(truck){
       box(trim,W*.969,W*.913,L*.601,'#b1b1aa',0,W*.993,-L*.176);
       box(trim,W*.976,W*.075,L*.58,'#617c82',0,.938*W,-.176*L);
@@ -294,6 +324,18 @@ const A3 = (function(){
       for(const s of [-1,1])box(body,.068*W,.12*W,.377*L,paint,s*W*.43,belt,-L*.274);
       box(body,.885*W,.112*W,.021*L,paint,0,belt,-.464*L);
       for(let i=-3;i<=3;i++)box(trim,.027*W,.011*W,.334*L,'#42464a',i*.103*W,belt+.026*W,-.28*L);
+    }else if(kind==='ambulance'){
+      // 救护车：红白急救腰线 + 两侧/车顶红十字 + 车顶红蓝警灯条
+      for(const s of [-1,1]){
+        box(trim,.03,W*.10,L*.86,'#d82c26',s*W*.456,belt*.84,-L*.03);
+        box(trim,.035,W*.26,W*.075,'#d82c26',s*W*.452,belt*1.26,-L*.14);
+        box(trim,.035,W*.075,W*.26,'#d82c26',s*W*.452,belt*1.26,-L*.14);
+      }
+      box(trim,W*.28,.025,W*.08,'#d82c26',0,roof+.015,-L*.14);
+      box(trim,W*.08,.025,W*.28,'#d82c26',0,roof+.015,-L*.14);
+      box(trim,W*.64,W*.04,W*.16,black,0,roof+.02,glassZ+.06*L);
+      box(lights,W*.28,W*.09,W*.13,'#ff3228',-W*.16,roof+.075,glassZ+.06*L);
+      box(lights,W*.28,W*.09,W*.13,'#2a8cff',W*.16,roof+.075,glassZ+.06*L);
     }else if(taxi){
       box(trim,W*.311,W*.022,.074*L,black,0,roof,glassZ);
       box(lights,W*.282,.079*W,.062*L,'#ffe2a1',0,roof+.049*W,glassZ);

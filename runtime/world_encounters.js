@@ -1,0 +1,1460 @@
+// 全城流动奇遇 + 天气专属奇遇 + 室内偶遇 + 反派幽默彩蛋（12 个新增随机事件）
+// 纯模拟+表现层：复用 RIG / R3 / Comedy / Satire / CL3，绝不破坏原有建筑碰撞。
+const WorldEncounters=(()=>{
+  'use strict';
+  const P=Math.PI, TAU2=Math.PI*2, T=TILE;
+  const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  const now=()=>G.t||0;
+  const tell=(o,s,c='#ffe192',sz=15)=>typeof addText==='function'&&addText(o.x,o.y-34,s,c,sz);
+  const sound=(o,id='click')=>typeof AU!=='undefined'&&AU.playEvent&&AU.playEvent(id,{x:o.x,y:o.y,gain:.6});
+  const emitNews=(topic,at)=>Comedy.emit(topic,{at});
+  const emitQuote=key=>Comedy.emit('quote',{key});
+  const local=o=>o&&o.floor===G.floor&&!o.rail&&o.deckY==null&&!o.dead&&!o.launched;
+  const allowed=()=>G.running&&G3.started&&!G.over&&!G3.paused&&!G.inPipe&&!G.inHole&&!G.fall&&
+    !G.inBuilding?.riding&&!rat.stairway&&!rat.deck&&!BAYRAIL.active()&&!G3.catchState();
+  const groundAt=(x,y)=>{
+    if(G.inBuilding)return typeof CITYGAME!=='undefined'&&CITYGAME.floorBaseY?CITYGAME.floorBaseY():0;
+    if(G.floor)return FLOOR1_Y;
+    return typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?CITYGAME.groundYAt(x,y)||0:0;
+  };
+  const openSpot=(x,y,r=10)=>{
+    if(typeof CONTACT3!=='undefined'&&CONTACT3.ready)return !CONTACT3.blocked(x,y,r,G.floor,.55);
+    return typeof isBlockedAt==='function'?!isBlockedAt(x,y,r):true;
+  };
+  const isRoad=(tx,tz)=>typeof CITY3D!=='undefined'&&CITY3D.isRoadPoint?CITY3D.isRoadPoint(tx,tz):false;
+
+  let run=null, root=null, outdoorEvts=[], indoorEvt=null;
+  let nextOutT=0, lastIndoorKey='', recentOut=[], fxList=[], currentTheme=null;
+  const MAX_OUTDOOR=2;
+  const cache=new Map();
+
+  // ---- 开局随机《今日潮湾头条》系统（16 种《潮湾保险》风格讽刺城市词条） ----
+  const CITY_THEMES=[
+    {id:'delivery_free',title:'今日头条 · 外卖算法“提速三秒”试行日',desc:'平台宣布配送时限再压三秒，全城外卖电驴开启极限竞速。',
+      ebikeCap:8,ebikeReckless:.72,foodMult:1,catStunMult:1,quoteMult:1,boost:['time_noon_lockers','roving_bots_deadlock']},
+    {id:'free_tasting',title:'今日头条 · 潮湾“绝对真实”网红探店节',desc:'街头打卡摊与限购队列扎堆，事件食物掉率翻倍（不含树脂道具）。',
+      ebikeCap:4,ebikeReckless:.48,foodMult:2,catStunMult:1,quoteMult:1,boost:['indoor_food_photo','time_dusk_crayfish','street_pancake_flip','street_cotton_candy']},
+    {id:'cat_clinic',title:'今日头条 · 全城“情绪价值”消费季',desc:'宠物心理师、冠军犬与付费尖叫亭兴起，猫咪更容易分心陷入自我怀疑。',
+      ebikeCap:4,ebikeReckless:.48,foodMult:1,catStunMult:1.4,quoteMult:1,boost:['roving_dog_walker','street_champion_poodle','street_karaoke_booth']},
+    {id:'wedding_day',title:'今日头条 · 潮湾婚庆押金纠纷高发日',desc:'租来的婚车与无人机求婚频发，新郎普遍比新娘更关心押金。',
+      ebikeCap:4,ebikeReckless:.48,foodMult:1,catStunMult:1,quoteMult:1,boost:['roving_wedding_convoy','street_proposal_drone','street_photobooth']},
+    {id:'clean_day',title:'今日头条 · 全城“文明迎检”突击扫除日',desc:'雨天照常洒水、跨区互吹落叶与外墙改标语行动全面展开。',
+      ebikeCap:4,ebikeReckless:.48,foodMult:1,catStunMult:1,quoteMult:1,boost:['roving_sprinkler','roving_street_sweeper','street_window_rig','street_manhole_steam']},
+    {id:'livestream_fest',title:'今日头条 · 潮湾“流量至上”街头带货日',desc:'街头处处是补光灯、AI 证件照与雷暴直播，手机剩 1% 电量也要先求关注。',
+      ebikeCap:4,ebikeReckless:.48,foodMult:1,catStunMult:1,quoteMult:1,boost:['wx_storm_selfie','street_bronze_statue','street_photobooth','street_drone_show']},
+    {id:'dance_contest',title:'今日头条 · “绝不调休”弹性工作日',desc:'折叠椅偷睡、画大饼例会与加班程序员频发，打工人情绪普遍稳定。',
+      ebikeCap:4,ebikeReckless:.48,foodMult:1,catStunMult:1,quoteMult:1,boost:['time_noon_nap_hammock','time_night_drunk','roving_sofa_movers','street_balloon_arch_clown']},
+    {id:'insurance_audit',title:'今日头条 · 潮湾保险年度“零赔付”庆典日',desc:'公司庆祝连续六年未签发支票，所有搞笑理赔附单报价顺势上涨 1.5 倍。',
+      ebikeCap:5,ebikeReckless:.55,foodMult:1,catStunMult:1,quoteMult:1.5,boost:['roving_armored_cash','street_window_rig','street_wanted_poster']},
+    {id:'icecream_carnival',title:'今日头条 · 全城“最后三天”清仓大促日',desc:'该清仓活动已连续举办三年，办卡跑路与暗箱抽奖摊位随处可见。',
+      ebikeCap:4,ebikeReckless:.48,foodMult:1,catStunMult:1,quoteMult:1,boost:['street_arch_roll','street_carwash_foam','street_sugar_art','street_massage_chair']},
+    {id:'fog_mystery',title:'今日头条 · 潮湾“信息高度透明”公示日',desc:'扫码才报价、反诈车贴贷款单与两年未动工护栏扎堆亮相。',
+      ebikeCap:4,ebikeReckless:.48,foodMult:1,catStunMult:1.15,quoteMult:1,boost:['roving_icecream_van','time_night_snackcart','street_manhole_steam','wx_fog_mimic']},
+    {id:'pet_parade',title:'今日头条 · 潮湾“高端养宠与早教”焦虑日',desc:'花钱教娃走路、请心理师遛狗与冠军犬美容成为街头主旋律。',
+      ebikeCap:4,ebikeReckless:.48,foodMult:1,catStunMult:1.3,quoteMult:1,boost:['roving_dog_walker','street_champion_poodle','street_trampoline_promo','street_claw_machine']},
+    {id:'night_market_boom',title:'今日头条 · 潮湾“怀旧复古溢价”消费日',desc:'只收现金找不开零钱、黄牛加价煎饼与高山换标水果频频出没，食物掉率翻倍。',
+      ebikeCap:5,ebikeReckless:.55,foodMult:2,catStunMult:1,quoteMult:1,boost:['time_morning_jianbing','street_pancake_flip','roving_fruit_pickup','street_bubble_tea_line']},
+    {id:'driving_exam_day',title:'今日头条 · “低空经济与无人智能”示范日',desc:'礼貌死锁的无人车、电量不足返航的无人机与科目二教练车齐聚路面。',
+      ebikeCap:6,ebikeReckless:.62,foodMult:1,catStunMult:1,quoteMult:1,boost:['street_driving_school','roving_bots_deadlock','street_drone_show','roving_armored_cash']},
+    {id:'grand_opening_day',title:'今日头条 · “开业即招租”商铺流转加速日',desc:'左店舞狮开业右店连夜撤场，托儿比观众还多的摊位遍布街头。',
+      ebikeCap:4,ebikeReckless:.48,foodMult:1,catStunMult:1,quoteMult:1,boost:['roving_lion_dance','street_magic_box','street_arch_roll','street_fortune_teller']},
+    {id:'fitness_craze',title:'今日头条 · “退卡需移民证明”全民办卡日',desc:'健身地推、公园喊山团与发廊信任危机高发，市民普遍学会了快步绕行。',
+      ebikeCap:4,ebikeReckless:.48,foodMult:1,catStunMult:1,quoteMult:1,boost:['street_treadmill_demo','time_morning_tree','street_barber_stall','street_massage_chair']},
+    {id:'chaos_overload',title:'今日头条 · 潮湾保险“不可抗鼠力”演练日',desc:'全城最多 3 处荒诞现场分散并存，所有附单报价统一加收 25% 调研费。',
+      ebikeCap:5,ebikeReckless:.55,foodMult:2,catStunMult:1.2,quoteMult:1.25,maxOutdoor:3,boost:['roving_armored_cash','street_window_rig','street_claw_machine','street_drone_show']}
+  ];
+  function rollTheme(forceId){
+    const picked=forceId?CITY_THEMES.find(t=>t.id===forceId):CITY_THEMES[Math.floor(Math.random()*CITY_THEMES.length)];
+    currentTheme=picked||CITY_THEMES[0];
+    if(G3.started&&!G.over){
+      if(typeof CX!=='undefined'&&CX.news){
+        try{CX.news(currentTheme.title,currentTheme.desc,'info','#ffd84d');}catch(_){}
+      }
+    }
+    return currentTheme;
+  }
+  const activeTheme=()=>currentTheme||CITY_THEMES[0];
+  function currentTimeOfDay(){
+    const h=typeof DAY3!=='undefined'&&DAY3.clock?DAY3.clock().hour:12;
+    if(h>=5&&h<11)return 'morning';
+    if(h>=11&&h<15)return 'noon';
+    if(h>=15&&h<20)return 'dusk';
+    return 'night';
+  }
+
+  function makeModel(key,build){
+    if(!cache.has(key)){
+      const parts=[];
+      const box=(c,x,y,z,w,h,d,ry=0,rz=0,rx=0)=>RIG.addPart(parts,RIG.boxG(w,h,d),c,x,y,z,rx,ry,rz);
+      const cyl=(c,x,y,z,r,h,ry=0,rz=0,rx=0)=>RIG.addPart(parts,RIG.cylG(r,r,h,12),c,x,y,z,rx,ry,rz);
+      const sph=(c,x,y,z,rx,ry,rz)=>RIG.addPart(parts,RIG.sphG(1,9,6),c,x,y,z,0,0,0,rx,ry,rz);
+      build(box,cyl,sph);
+      cache.set(key,new THREE.Mesh(RIG.bake(parts),new THREE.MeshLambertMaterial({vertexColors:true})));
+    }
+    const m=cache.get(key).clone();
+    m.name='全城奇遇 · '+key;
+    return m;
+  }
+  function attachRoot(){
+    if(root)return;
+    root=new THREE.Group();
+    root.name='潮湾全城流动与室内奇遇';
+    if(R3.scene)R3.scene.add(root);
+  }
+  function clearRoot(){
+    if(root){
+      while(root.children.length)root.remove(root.children[0]);
+      if(R3.scene)R3.scene.remove(root);
+      root=null;
+    }
+    outdoorEvts=[];indoorEvt=null;fxList=[];lastIndoorKey='';
+  }
+  function addFX(mesh,life,tick){
+    if(!root||!mesh)return;
+    if(fxList.length>=64){const old=fxList.shift();root.remove(old.m);}
+    root.add(mesh);
+    fxList.push({m:mesh,start:now(),life,tick});
+  }
+  function updateFX(){
+    const t=now();
+    for(let i=fxList.length-1;i>=0;i--){
+      const f=fxList[i],u=(t-f.start)/f.life;
+      if(u>=1){if(root)root.remove(f.m);fxList.splice(i,1);}
+      else if(f.tick)f.tick(f.m,u);
+    }
+  }
+  function dropFood(x,y,kind){
+    if(!Array.isArray(G.foods)||G.foods.length>=95)return null;
+    const f={x,y,type:kind,floor:G.floor,fresh:1,t:0,vx:(Math.random()-.5)*65,vy:(Math.random()-.5)*65};
+    G.foods.push(f);
+    return f;
+  }
+  function nearbyPeople(x,y,r){
+    const out=[];
+    for(const list of [G.npcs,G.owners]){
+      if(!Array.isArray(list))continue;
+      for(const n of list)if(local(n)&&gap(n,{x,y})<=r)out.push(n);
+    }
+    return out;
+  }
+  function nearbyCats(x,y,r){
+    const out=[];
+    if(Array.isArray(G.cats))for(const c of G.cats)if(local(c)&&gap(c,{x,y})<=r)out.push(c);
+    return out;
+  }
+  function nearbyPursuers(x,y,r){
+    const out=[];
+    const units=G.pursuit?.units;
+    if(Array.isArray(units))for(const u of units)if(local(u)&&gap(u,{x,y})<=r)out.push(u);
+    return out;
+  }
+  function knockPerson(n,src,msg,dur=2.5){
+    if(!n||n.dead)return;
+    const a=Math.atan2(n.y-src.y,n.x-src.x);
+    if(n.state!==undefined){n.state='slip';n.slipT=Math.max(n.slipT||0,dur);}
+    if(Number.isFinite(n.slipVx))n.slipVx=Math.cos(a)*150;
+    if(Number.isFinite(n.slipVy))n.slipVy=Math.sin(a)*150;
+    if(typeof npcPanic==='function'&&!n.role)try{npcPanic(n,1,false);}catch(_){}
+    if(msg)tell(n,msg,'#ffd582',14);
+  }
+  function stunCat(c,dur=3.8,msg){
+    if(!c||c.dead)return;
+    c.stun=Math.max(c.stun||0,dur);
+    c.hunt=0;c.alertT=0;
+    if(msg)tell(c,msg,'#8fe8ff',14);
+  }
+  function slowPursuer(u,dur=3.6,msg){
+    if(!u||u.dead)return;
+    u.stun=Math.max(u.stun||0,dur);
+    if(msg)tell(u,msg,'#ffba75',14);
+  }
+  // 统一物理撞击与破坏结算：火花/碎玻璃/烟尘 + CITYDAMAGE.area 真实物损 + CL3 真车撞击 + 账本平衡
+  function triggerImpact(ev,wx,wy,opts={}){
+    const r=opts.r??2.1,amount=opts.amount??10,blast=!!opts.blast;
+    const baseY=groundAt(wx,wy);
+    const scope=G.inBuilding?WRECK3.layer():'street';
+    const at={x:wx/T,y:baseY+.52,z:wy/T,base:baseY,scope};
+    sound({x:wx,y:wy},opts.sfx||(blast?'boom':'crash'));
+    if(typeof ring==='function')ring(wx,wy,opts.col||'#ff884d',14,Math.round(r*80),.42);
+    if(opts.shake&&typeof G!=='undefined'){
+      G.shake=Math.max(G.shake||0,opts.shake);
+      G.shakeT=Math.max(G.shakeT||0,.24);
+    }
+    if(typeof WRECK3!=='undefined'){
+      if(WRECK3.scatter){
+        WRECK3.scatter(at,opts.scatter||(blast?'fire':'stone'),blast?11:7,blast?1.1:.85);
+        if(opts.glass)WRECK3.scatter(at,'glass',6,.8);
+      }
+      if(WRECK3.plume)WRECK3.plume(at,'dust',blast?.95:.65,blast?1.35:.95);
+    }
+    const cause=ev.impactCause||(ev.impactCause=(typeof Evidence!=='undefined'&&Evidence.begin
+      ?Evidence.begin('impact',opts.label||ev.name||'奇遇撞击',ev,{scope,x:at.x,z:at.z}):null));
+    const apply=()=>{
+      if(opts.hitCar&&opts.hitMesh&&typeof CITYPLAY!=='undefined'&&CITYPLAY.crashTraffic){
+        try{CITYPLAY.crashTraffic(opts.hitCar,opts.hitMesh,true,'impact');}catch(_){}
+      }
+      if(opts.crashCars&&scope==='street'&&typeof CL3!=='undefined'&&CL3.impactCars&&typeof CITYPLAY!=='undefined'&&CITYPLAY.crashTraffic){
+        CL3.impactCars(at.x,baseY,at.z,r,(car,mesh)=>{
+          if(car&&car.active&&!car.effect?.crashed){
+            try{CITYPLAY.crashTraffic(car,mesh,true,'impact');}catch(_){}
+          }
+        });
+      }
+      if(typeof CITYDAMAGE!=='undefined'&&CITYDAMAGE.area){
+        try{CITYDAMAGE.area(at,r,true,{amount,cars:false,blast});}catch(_){}
+      }
+    };
+    if(cause&&typeof Evidence!=='undefined'&&Evidence.within)Evidence.within(cause,apply);
+    else apply();
+    return at;
+  }
+  // 统一流动车辆物理驱动：正常巡航礼让前车不穿模；触发失控后高速盲冲、撞飞沿途目标、撞墙/撞车真实破坏并冒烟翻停
+  function tickRovingVehicle(ev,dt,opts={}){
+    const m=ev.mesh;
+    if(!m)return;
+    const t=now();
+    if(ev.crashed){
+      if(t-ev.crashAt<4.5&&t>=ev.smokeT){
+        ev.smokeT=t+.68;
+        if(typeof WRECK3!=='undefined'&&WRECK3.plume){
+          WRECK3.plume({x:ev.x/T,y:ev.baseY+.65,z:ev.y/T,base:ev.baseY,scope:'street'},'dust',.6,.9);
+        }
+      }
+      return;
+    }
+    if(!ev.disrupted){
+      // 巡航前先看前方有没有真实车辆，避免穿模
+      let blockedAhead=false;
+      const fx=Math.sin(ev.yaw),fz=Math.cos(ev.yaw);
+      const lookX=ev.x/T+fx*2.9,lookZ=ev.y/T+fz*2.9;
+      if(typeof CL3!=='undefined'&&CL3.impactCars){
+        CL3.impactCars(lookX,ev.baseY,lookZ,1.4,(car)=>{if(car&&car.active)blockedAhead=true;});
+      }
+      if(!blockedAhead){
+        const spd=opts.cruiseSpeed!=null?opts.cruiseSpeed:ev.speed;
+        const nx=ev.x+fx*spd*dt*T,ny=ev.y+fz*spd*dt*T;
+        if(openSpot(nx,ny,18)){ev.x=nx;ev.y=ny;}
+        else ev.yaw+=P*.5;
+        ev.baseY=groundAt(ev.x,ev.y);
+        m.position.set(ev.x/T,ev.baseY,ev.y/T);
+        m.rotation.y=ev.yaw;
+      }
+      return;
+    }
+    // 失控盲冲物理阶段
+    if(!ev.runHitSet)ev.runHitSet=new WeakSet();
+    ev.runLife=(ev.runLife||0)+dt;
+    ev.yaw+=(ev.runDrift||.28)*dt;
+    const runSpd=opts.runSpeed||9.2;
+    const step=runSpd*dt*T;
+    const nx=ev.x+Math.sin(ev.yaw)*step,ny=ev.y+Math.cos(ev.yaw)*step;
+    // 撞飞沿途行人、追兵和追击猫
+    for(const n of nearbyPeople(nx,ny,1.8*T)){
+      if(!ev.runHitSet.has(n)){ev.runHitSet.add(n);knockPerson(n,ev,opts.hitNpcMsg||'车失控了快躲开！！',2.8);sound(ev,'crash');}
+    }
+    for(const u of nearbyPursuers(nx,ny,1.85*T)){
+      if(!ev.runHitSet.has(u)){ev.runHitSet.add(u);slowPursuer(u,4.0,opts.hitPurMsg||'被失控车辆顶飞！');sound(ev,'crash');}
+    }
+    for(const c of nearbyCats(nx,ny,1.85*T)){
+      if(!ev.runHitSet.has(c)){ev.runHitSet.add(c);stunCat(c,4.2,opts.hitCatMsg||'被失控车辆铲飞！');sound(ev,'crash');}
+    }
+    // 检测撞上真实 3D 轿车（CL3）与老城 G.cars
+    let hitCar=null,hitMesh=null;
+    if(typeof CL3!=='undefined'&&CL3.impactCars){
+      CL3.impactCars(nx/T,ev.baseY,ny/T,1.5,(car,mesh)=>{
+        if(hitCar||!car?.active||car.effect?.exploded)return;
+        if(Math.hypot(car.x-nx/T,car.z-ny/T)<2.35){hitCar=car;hitMesh=mesh;}
+      });
+    }
+    if(!hitCar&&Array.isArray(G.cars)){
+      for(const c of G.cars){if(c&&!c.crashed&&!c.floor&&gap(c,{x:nx,y:ny})<2.4*T){hitCar=c;break;}}
+    }
+    const hitWall=!openSpot(nx,ny,19);
+    if(hitCar||hitWall||ev.runLife>=(opts.maxRun||2.4)){
+      ev.crashed=true;ev.crashAt=t;ev.smokeT=t+.4;
+      if(hitWall||hitCar){ev.x-=Math.sin(ev.yaw)*.35*T;ev.y-=Math.cos(ev.yaw)*.35*T;}
+      ev.baseY=groundAt(ev.x,ev.y);
+      m.position.set(ev.x/T,ev.baseY+.06,ev.y/T);
+      m.rotation.set(-.14,ev.yaw,(ev.runDrift>=0?1:-1)*.32);
+      triggerImpact(ev,nx,ny,{
+        r:opts.radius||2.5,amount:opts.amount||14,blast:true,glass:true,shake:.55,
+        hitCar,hitMesh,label:opts.label||ev.name
+      });
+      if(opts.crashMsg)tell(ev,opts.crashMsg,'#ff9c5a',17);
+      if(opts.onCrash)opts.onCrash(ev);
+      return;
+    }
+    ev.x=nx;ev.y=ny;ev.baseY=groundAt(ev.x,ev.y);
+    m.position.set(ev.x/T,ev.baseY,ev.y/T);
+    m.rotation.set(0,ev.yaw,Math.sin(t*16)*.05);
+  }
+
+  // =========================================================
+  // 12 个新增随机事件 3D 建模器
+  // =========================================================
+
+  // #1 市政洒水车《致爱丽丝》巡游
+  function makeWaterTruckMesh(){
+    const g=new THREE.Group();
+    g.name='全城奇遇 · 市政洒水车';
+    const truck=makeModel('洒水车车身',(box,cyl)=>{
+      box(0xf4f7fa,0,1.15,1.45,1.76,1.35,1.35); // 白蓝车头
+      box(0x2884d8,0,.78,1.48,1.8,.48,1.38);
+      box(0x203242,0,1.35,2.14,1.52,.58,.06); // 前风挡
+      box(0x28323e,0,.55,-.45,1.72,.35,3.2); // 底盘
+      cyl(0xf2f7fc,0,1.38,-.55,.86,2.85,0,0,P/2); // 圆柱水罐
+      cyl(0x2e94e8,0,1.38,-.55,.88,.55,0,0,P/2); // 蓝白环带
+      box(0xffe159,0,1.92,1.5,.28,.2,.28); // 顶灯底座
+    });
+    const beacon=makeModel('警示旋转灯',(box,cyl)=>{cyl(0xffae24,0,2.08,1.5,.14,.18);});
+    const wheels=[];
+    for(const [wx,wz] of [[-.92,1.42],[.92,1.42],[-.92,-1.15],[.92,-1.15]]){
+      const w=makeModel('洒水车轮',(box,cyl)=>{
+        cyl(0x1f242b,0,0,0,.38,.22,0,0,P/2);
+        cyl(0x9aa6b2,0,0,0,.18,.24,0,0,P/2);
+      });
+      w.position.set(wx,.38,wz);
+      wheels.push(w);g.add(w);
+    }
+    const spray=new THREE.Group();
+    const mistMat=new THREE.MeshBasicMaterial({color:0x8be4ff,transparent:true,opacity:.38,side:THREE.DoubleSide,depthWrite:false});
+    const fanL=new THREE.Mesh(new THREE.ConeGeometry(1.4,4.2,10,1,true),mistMat);
+    fanL.position.set(-2.3,.55,-1.85);fanL.rotation.z=-P/2-.22;
+    const fanR=new THREE.Mesh(new THREE.ConeGeometry(1.4,4.2,10,1,true),mistMat);
+    fanR.position.set(2.3,.55,-1.85);fanR.rotation.z=P/2+.22;
+    spray.add(fanL,fanR);
+    g.truck=truck;g.beacon=beacon;g.wheels=wheels;g.spray=spray;g.fanL=fanL;g.fanR=fanR;
+    g.add(truck,beacon,spray);
+    return g;
+  }
+
+  // #2 无人配送小车路口死锁互怼（带真实盲冲撞击、破坏墙体/路产与翻车残骸）
+  function makeDeliveryBot(brandCol,tag){
+    const g=new THREE.Group();
+    const body=makeModel('无人配送车_'+tag,(box,cyl)=>{
+      box(brandCol,0,.46,0,.84,.48,1.08);
+      box(0x2a313a,0,.26,0,.88,.14,1.14); // 底部防撞保险杠
+      box(0x1d2530,0,.54,.55,.64,.2,.05); // 前脸表情屏
+      for(const [wx,wz] of [[-.4,.32],[.4,.32],[-.4,-.32],[.4,-.32]]){
+        cyl(0x1e2228,wx,.16,wz,.16,.1,0,0,P/2);
+        cyl(0x7c8794,wx,.16,wz,.07,.11,0,0,P/2);
+      }
+    });
+    const eyesOk=makeModel('无人车正常眼_'+tag,(box)=>{
+      box(0x52d8e8,-.15,.55,.58,.13,.07,.02);
+      box(0x52d8e8,.15,.55,.58,.13,.07,.02);
+    });
+    const eyesErr=makeModel('无人车报错红眼_'+tag,(box)=>{
+      box(0xff3b3b,-.15,.55,.58,.15,.08,.02);
+      box(0xff3b3b,.15,.55,.58,.15,.08,.02);
+    });
+    eyesErr.visible=false;
+    const lid=makeModel('无人车哑光顶盖_'+tag,(box,cyl)=>{
+      box(0xc6c3ba,0,.04,.44,.8,.07,.92); // 哑光灰白顶盖，避免刺眼过曝
+      cyl(0x28323e,0,.16,.44,.13,.16); // 激光雷达底座
+      cyl(0xd9483b,0,.2,.44,.14,.04); // 雷达扫描环
+    });
+    lid.position.set(0,.7,-.44);
+    g.body=body;g.eyesOk=eyesOk;g.eyesErr=eyesErr;g.lid=lid;
+    g.add(body,eyesOk,eyesErr,lid);
+    return g;
+  }
+  function makeBotsDeadlockMesh(){
+    const g=new THREE.Group();
+    g.name='全城奇遇 · 无人配送车死锁';
+    const botA=makeDeliveryBot(0xffc61a,'A');
+    botA.position.set(0,0,-.95);
+    const botB=makeDeliveryBot(0x2a9df4,'B');
+    botB.position.set(0,0,.95);
+    botB.rotation.y=P;
+    g.botA=botA;g.botB=botB;g.add(botA,botB);
+    return g;
+  }
+
+  // #3 敞篷婚车巡游车队
+  function makeWeddingConvoyMesh(){
+    const g=new THREE.Group();
+    g.name='全城奇遇 · 敞篷婚车巡游车队';
+    const lead=new THREE.Group();
+    const leadBody=makeModel('敞篷婚车头车',(box,cyl,sph)=>{
+      box(0xfcf8f2,0,.55,0,1.72,.58,3.6);
+      box(0xe8486a,0,.88,1.15,1.2,.18,.9); // 车头心形玫瑰花束
+      sph(0xff7896,-.32,.98,1.25,.2,.16,.2);
+      sph(0xff4f73,.32,.98,1.25,.2,.16,.2);
+      box(0x283645,0,1.02,.52,1.52,.36,.08,0,0,-.22); // 低风挡
+      box(0xc83a54,0,.78,-.55,1.35,.22,.95); // 红色敞篷内饰
+      for(const [wx,wz] of [[-.88,1.15],[.88,1.15],[-.88,-1.15],[.88,-1.15]]){
+        cyl(0x1f242b,wx,.32,wz,.32,.18,0,0,P/2);
+      }
+    });
+    const groom=makeModel('婚车新郎与手捧花',(box,cyl,sph)=>{
+      cyl(0x1e242e,0,1.22,-.45,.22,.68); // 黑西装
+      sph(0xf2cba4,0,1.72,-.45,.15,.16,.15);
+      sph(0xff8fa8,.34,1.58,-.2,.22,.18,.22); // 手捧花
+    });
+    lead.add(leadBody,groom);
+    const car2=makeModel('伴郎婚车_1',(box,cyl)=>{
+      box(0x242a34,0,.55,0,1.65,.58,3.2);
+      box(0x2e3642,0,1.02,-.1,1.42,.48,1.65);
+      box(0xff6b8b,0,.86,1.15,.9,.08,.4);
+      for(const [wx,wz] of [[-.84,1.05],[.84,1.05],[-.84,-1.05],[.84,-1.05]]){
+        cyl(0x1a1e24,wx,.3,wz,.3,.18,0,0,P/2);
+      }
+    });
+    car2.position.set(0,0,-4.4);
+    const car3=car2.clone();
+    car3.position.set(0,0,-8.5);
+    g.lead=lead;g.groom=groom;g.car2=car2;g.car3=car3;
+    g.add(lead,car2,car3);
+    return g;
+  }
+
+  // #4 搬家师傅大沙发横穿马路
+  function makeSofaMoversMesh(){
+    const g=new THREE.Group();
+    g.name='全城奇遇 · 搬家大沙发过街';
+    const sofa=makeModel('三米布艺大沙发',(box)=>{
+      box(0xd96b43,0,.48,0,2.8,.42,1.02);
+      box(0xc45832,0,.85,-.4,2.8,.62,.24);
+      box(0xc45832,-1.35,.68,0,.24,.58,1.02);
+      box(0xc45832,1.35,.68,0,.24,.58,1.02);
+      box(0xffdf78,-.65,.76,-.18,.44,.36,.16);
+      box(0x63c8d8,.65,.76,-.18,.44,.36,.16);
+    });
+    sofa.position.set(0,.45,0);
+    const moverL=makeModel('搬家师傅左',(box,cyl,sph)=>{
+      cyl(0x2d4870,0,.38,0,.16,.64);cyl(0xe89b38,0,.95,0,.24,.62);sph(0xf2cba4,0,1.42,0,.16,.17,.16);
+    });
+    moverL.position.set(-1.62,0,0);
+    const moverR=moverL.clone();
+    moverR.position.set(1.62,0,0);
+    g.sofa=sofa;g.moverL=moverL;g.moverR=moverR;
+    g.add(sofa,moverL,moverR);
+    return g;
+  }
+
+  // #6 雨天专属 · 积水潭汽车巧克力喷泉
+  function makeRainPuddleMesh(){
+    const g=new THREE.Group();
+    g.name='全城奇遇 · 雨天积水潭';
+    const puddle=makeModel('路面深积水潭',(box,cyl)=>{
+      cyl(0x3f88b8,0,.03,0,1.95,.05);
+      cyl(0x63b2e0,.45,.045,.25,1.2,.04);
+    });
+    const brownPuddle=makeModel('巧克力色积水潭',(box,cyl)=>{
+      cyl(0x6d3f1f,0,.04,0,2.05,.06);
+      cyl(0x8a522a,-.3,.06,.15,1.15,.04);
+    });
+    brownPuddle.visible=false;
+    const fountain=new THREE.Group();
+    for(let i=0;i<5;i++){
+      const a=i/5*TAU2;
+      const jet=makeModel('巧克力水柱_'+i,(box,cyl,sph)=>{
+        cyl(0x7c4824,0,2.4,0,.18,4.8);
+        sph(0x8e552c,0,4.8,0,.42,.26,.42);
+      });
+      jet.position.set(Math.cos(a)*.65,0,Math.sin(a)*.65);
+      fountain.add(jet);
+    }
+    fountain.visible=false;
+    const actors=[];
+    for(let i=0;i<2;i++){
+      const a=makeModel('撑伞等车白领_'+i,(box,cyl,sph)=>{
+        cyl(0x28323e,0,.38,0,.15,.62);cyl(i?0x425870:0x2e4566,0,.95,0,.22,.62);sph(0xf2cba4,0,1.42,0,.15,.16,.15);
+        cyl(0x222830,.22,1.5,0,.03,1.25);
+        cyl(i?0x42a8e8:0xe8596b,.22,2.1,0,.68,.12); // 雨伞
+      });
+      a.position.set(i?-1.85:1.85,0,1.55);
+      actors.push(a);g.add(a);
+    }
+    g.puddle=puddle;g.brownPuddle=brownPuddle;g.fountain=fountain;g.actors=actors;
+    g.add(puddle,brownPuddle,fountain);
+    return g;
+  }
+
+  // #9 雷暴天专属 · 金属自拍杆网红
+  function makeStormSelfieMesh(){
+    const g=new THREE.Group();
+    g.name='全城奇遇 · 雷暴自拍杆网红';
+    const streamer=makeModel('雷暴自拍网红',(box,cyl,sph)=>{
+      cyl(0x28323e,0,.38,0,.15,.62);cyl(0xff5284,0,.95,0,.22,.62);sph(0xf2cba4,0,1.42,0,.15,.16,.15);
+    });
+    const stick=makeModel('两米金属自拍杆',(box,cyl)=>{
+      cyl(0xd8e2ec,.25,2.25,0,.035,2.4,0,0,-.15);
+      box(0x222830,.25,3.45,-.18,.26,.16,.06); // 手机
+    });
+    const afro=makeModel('焦黑冒烟爆炸头',(box,cyl,sph)=>{
+      sph(0x1c1c1e,0,1.58,0,.34,.3,.34);
+      sph(0x2d2d30,-.16,1.64,.1,.18,.18,.18);
+      sph(0x2d2d30,.16,1.62,-.1,.18,.18,.18);
+    });
+    afro.visible=false;
+    const bolt=makeModel('劈下闪电光柱',(box,cyl)=>{
+      cyl(0xfff599,0,5.2,0,.18,10.4);
+      cyl(0x88e8ff,0,5.2,0,.34,10.2);
+    });
+    bolt.visible=false;
+    g.streamer=streamer;g.stick=stick;g.afro=afro;g.bolt=bolt;
+    g.add(streamer,stick,afro,bolt);
+    return g;
+  }
+
+  // #10 室内餐厅 · 网红拍菜一小时不让吃
+  function makeFoodPhotoMesh(){
+    const g=new THREE.Group();
+    g.name='室内奇遇 · 网红拍菜一小时';
+    const table=makeModel('网红甜品餐桌',(box,cyl)=>{
+      cyl(0x6e472b,0,.38,0,.09,.76);
+      cyl(0xfaf5ee,0,.78,0,.78,.08);
+      cyl(0x526070,-1.05,.65,.2,.04,1.3); // 补光灯三脚架
+      cyl(0xfff2c2,-1.05,1.42,.2,.32,.07,0,0,P/2); // 环形补光灯
+    });
+    const cake=makeModel('三层精致奶油蛋糕',(box,cyl,sph)=>{
+      cyl(0xfff6f0,0,.92,0,.32,.18);
+      cyl(0xffb8cc,0,1.08,0,.22,.16);
+      cyl(0xfff6f0,0,1.22,0,.13,.12);
+      sph(0xe83b48,0,1.33,0,.06,.06,.06); // 顶上草莓
+    });
+    const splat=makeModel('糊烂奶油蛋糕',(box,cyl,sph)=>{
+      cyl(0xfff1e8,0,.85,0,.52,.07);
+      sph(0xff8fa8,.18,.88,.1,.18,.08,.16);
+      sph(0x7c4623,-.08,.91,-.06,.16,.11,.16);
+    });
+    splat.visible=false;
+    const actors=[];
+    for(let i=0;i<2;i++){
+      const a=makeModel('拍菜情侣_'+i,(box,cyl,sph)=>{
+        cyl(0x2d3a4b,0,.34,0,.15,.54);cyl(i?0xff7096:0x587898,0,.86,0,.21,.56);sph(0xf2cba4,0,1.3,0,.15,.15,.15);
+      });
+      a.position.set(i?.95:-.95,0,-.45);
+      a.rotation.y=i?-P/2:P/2;
+      actors.push(a);g.add(a);
+    }
+    g.table=table;g.cake=cake;g.splat=splat;g.actors=actors;
+    g.add(table,cake,splat);
+    return g;
+  }
+
+  // #11 室内写字楼 · 老板激情画大饼 PPT 会议
+  function makeBossPPTMesh(){
+    const g=new THREE.Group();
+    g.name='室内奇遇 · 老板画大饼会议';
+    const board=makeModel('会议室大饼白板',(box,cyl)=>{
+      box(0x3a4856,0,.95,-1.25,.12,1.9,.12);
+      box(0xf4f7fa,0,1.52,-1.2,2.1,1.15,.08);
+      cyl(0xffc61a,0,1.52,-1.14,.38,.04,0,0,P/2); // 金灿灿大饼图
+      box(0x5c3c24,0,.42,.2,2.2,.84,1.1); // 会议桌
+    });
+    const ratScreen=makeModel('全屏鼠鼠下班PPT',(box)=>{
+      box(0xff3b4d,0,1.52,-1.13,1.96,1.02,.05);
+      box(0xffe159,0,1.52,-1.09,1.25,.35,.03);
+    });
+    ratScreen.visible=false;
+    const boss=makeModel('画大饼老板',(box,cyl,sph)=>{
+      cyl(0x1f2833,0,.38,0,.16,.62);cyl(0x28384d,0,.95,0,.23,.62);sph(0xf2cba4,0,1.42,0,.16,.17,.16);
+      box(0xe83b3b,0,1.05,.24,.09,.36,.04); // 红领带
+    });
+    boss.position.set(.95,0,-.85);
+    const workers=[];
+    for(let i=0;i<3;i++){
+      const w=makeModel('摸鱼员工_'+i,(box,cyl,sph)=>{
+        cyl(0x344252,0,.34,0,.15,.54);cyl([0x5a82a8,0x6d9878,0x8c7098][i],0,.86,0,.2,.56);sph(0xf2cba4,0,1.3,0,.15,.15,.15);
+      });
+      w.position.set((i-1)*.78,0,1.05);
+      w.rotation.y=P;
+      workers.push(w);g.add(w);
+    }
+    g.board=board;g.ratScreen=ratScreen;g.boss=boss;g.workers=workers;
+    g.add(board,ratScreen,boss);
+    return g;
+  }
+
+  // #12 室内便利店/超市 · 特价鸡蛋限购抢购潮
+  function makeEggRushMesh(){
+    const g=new THREE.Group();
+    g.name='室内奇遇 · 特价鸡蛋抢购潮';
+    const stand=makeModel('超市特价促销台',(box)=>{
+      box(0xd93838,0,.42,0,1.9,.84,1.1);
+      box(0xffdf4f,0,1.55,0,1.65,.42,.08); // 限购黄牌
+      box(0x4f5a66,-.72,1.1,0,.07,.9,.07);
+      box(0x4f5a66,.72,1.1,0,.07,.9,.07);
+    });
+    const eggStack=makeModel('鸡蛋山堆头',(box)=>{
+      for(let y=0;y<3;y++){
+        box(0xd8bc90,0,.92+y*.16,0,1.45-y*.22,.14,.84-y*.12);
+        box(0xfff5de,0,1.0+y*.16,0,1.35-y*.22,.05,.74-y*.12);
+      }
+    });
+    const yolkPool=makeModel('蛋液溜冰场',(box,cyl)=>{
+      cyl(0xfff1c2,0,.025,0,2.1,.04);
+      cyl(0xffb824,-.45,.04,.35,.42,.04);
+      cyl(0xffb824,.55,.04,-.25,.38,.04);
+      cyl(0xffb824,.1,.04,.65,.34,.04);
+    });
+    yolkPool.visible=false;
+    const shoppers=[];
+    for(let i=0;i<3;i++){
+      const s=makeModel('抢鸡蛋大妈_'+i,(box,cyl,sph)=>{
+        cyl(0x443a4d,0,.36,0,.16,.58);cyl([0xe05c7a,0xd98a3b,0x4ea882][i],0,.9,0,.23,.58);sph(0xf2cba4,0,1.34,0,.15,.15,.15);
+      });
+      const a=i/3*TAU2+.4;
+      s.position.set(Math.cos(a)*1.45,0,Math.sin(a)*1.15);
+      s.rotation.y=-a-P/2;
+      shoppers.push(s);g.add(s);
+    }
+    g.stand=stand;g.eggStack=eggStack;g.yolkPool=yolkPool;g.shoppers=shoppers;
+    g.add(stand,eggStack,yolkPool);
+    return g;
+  }
+
+  // #13 高空擦玻璃吊篮肥皂水天降
+  function makeWindowRigMesh(){
+    const g=new THREE.Group();
+    g.name='全城奇遇 · 高空擦窗吊篮';
+    const anchor=makeModel('安全绳地桩与警示锥',(box,cyl)=>{
+      cyl(0xf5ae29,0,.22,0,.26,.44);
+      cyl(0xff6b2b,-.85,.28,.4,.2,.56);
+      cyl(0xff6b2b,.85,.28,.4,.2,.56);
+      cyl(0x525c66,-.95,2.2,0,.025,4.4);
+      cyl(0x525c66,.95,2.2,0,.025,4.4);
+    });
+    const gondola=new THREE.Group();
+    gondola.position.set(0,3.8,0);
+    gondola.add(makeModel('黄色擦窗吊篮',(box,cyl,sph)=>{
+      box(0xf5c429,0,0,0,2.2,.16,.92);
+      box(0xf5c429,0,.48,.44,2.2,.85,.07);
+      box(0xf5c429,0,.48,-.44,2.2,.85,.07);
+      cyl(0x2e82c8,-.25,.85,0,.22,.62); // 擦窗工人
+      sph(0xf2cba4,-.25,1.32,0,.15,.16,.15);
+      cyl(0xffe159,-.25,1.46,0,.18,.1); // 安全帽
+      cyl(0x3bc8ff,.65,.32,0,.28,.46); // 满桶肥皂水
+    }));
+    const foam=makeModel('倾盆肥皂泡泡池',(box,cyl,sph)=>{
+      cyl(0xe6f8ff,0,.04,0,2.2,.06);
+      for(let i=0;i<7;i++){
+        const a=i/7*TAU2,r=.65+(i%2)*.55;
+        sph(0xffffff,Math.cos(a)*r,.22,Math.sin(a)*r,.34,.28,.34);
+      }
+    });
+    foam.visible=false;
+    g.anchor=anchor;g.gondola=gondola;g.foam=foam;
+    g.add(anchor,gondola,foam);
+    return g;
+  }
+
+  // #14 极丑老鼠通缉令张贴现场
+  function makeWantedPosterMesh(){
+    const g=new THREE.Group();
+    g.name='全城奇遇 · 极丑老鼠通缉令';
+    const pole=makeModel('电线杆与抽象通缉令',(box,cyl,sph)=>{
+      cyl(0x5c6670,0,1.65,0,.15,3.3);
+      box(0xfff4d6,0,1.25,.18,.68,.92,.04); // 通缉令纸
+      box(0xd93838,0,1.58,.21,.54,.12,.02); // 悬赏红字
+      sph(0x3a3a3e,0,1.22,.22,.16,.18,.03); // 画得极丑的鼠头
+      sph(0x3a3a3e,-.16,1.38,.22,.09,.09,.03);
+      sph(0x3a3a3e,.16,1.38,.22,.09,.09,.03);
+    });
+    const stamp=makeModel('当事鼠认证章',(box,cyl,sph)=>{
+      sph(0x7c4623,0,1.18,.24,.18,.14,.08);
+    });
+    stamp.visible=false;
+    const uncle=makeModel('物业张贴大叔',(box,cyl,sph)=>{
+      cyl(0x2d4870,0,.38,0,.16,.62);cyl(0x3f88b8,0,.95,0,.23,.62);sph(0xf2cba4,0,1.42,0,.15,.16,.15);
+    });
+    uncle.position.set(.58,0,.62);
+    uncle.rotation.y=-.5;
+    const bucketFloor=makeModel('浆糊桶',(box,cyl)=>{
+      cyl(0xd8dde3,.95,.24,.82,.22,.42);
+      cyl(0xfff8e6,.95,.46,.82,.19,.04);
+    });
+    const bucketOnHead=makeModel('扣头浆糊桶',(box,cyl)=>{
+      cyl(0xd8dde3,.58,1.52,.62,.24,.44);
+    });
+    bucketOnHead.visible=false;
+    g.pole=pole;g.stamp=stamp;g.uncle=uncle;g.bucketFloor=bucketFloor;g.bucketOnHead=bucketOnHead;
+    g.add(pole,stamp,uncle,bucketFloor,bucketOnHead);
+    return g;
+  }
+
+  // #15 ¥2,800 冠军贵宾犬走秀
+  function makeChampionPoodleMesh(){
+    const g=new THREE.Group();
+    g.name='全城奇遇 · 冠军贵宾犬走秀';
+    const owner=makeModel('贵宾犬时尚主人',(box,cyl,sph)=>{
+      cyl(0x26262b,0,.38,0,.14,.62);cyl(0xd9487b,0,.95,0,.21,.62);sph(0xf2cba4,0,1.42,0,.15,.16,.15);
+      box(0x1b1f26,0,1.44,.15,.22,.07,.04); // 墨镜
+    });
+    owner.position.set(-.88,0,0);
+    const poodle=new THREE.Group();
+    poodle.position.set(.62,0,.22);
+    poodle.add(makeModel('棉花糖冠军贵宾犬',(box,cyl,sph)=>{
+      sph(0xffffff,0,.58,.12,.28,.26,.3); // 胸口大白毛球
+      sph(0xffffff,0,.52,-.24,.18,.16,.24);
+      sph(0xffffff,0,.86,.32,.22,.22,.22); // 圆头蓬松造型
+      sph(0xfafafa,-.2,.76,.32,.11,.18,.11); // 耳毛球
+      sph(0xfafafa,.2,.76,.32,.11,.18,.11);
+      sph(0xffffff,0,.78,-.48,.14,.14,.14); // 尾巴绒球
+      for(const [lx,lz] of [[-.14,.18],[.14,.18],[-.14,-.28],[.14,-.28]]){
+        cyl(0xf6f6f6,lx,.24,lz,.045,.42);
+        sph(0xffffff,lx,.14,lz,.09,.09,.09); // 四脚绒球
+      }
+      box(0xffd24c,0,.74,.22,.3,.08,.3); // 冠军金丝带
+    }));
+    const mudSpots=makeModel('泥塑破相斑点',(box,cyl,sph)=>{
+      sph(0x6d3b1e,0,.64,.38,.16,.14,.16);
+      sph(0x7c4623,.18,.88,.4,.12,.12,.12);
+      sph(0x5e3218,-.16,.62,.25,.14,.12,.14);
+      sph(0x7c4623,0,.82,-.48,.12,.12,.12);
+    });
+    mudSpots.visible=false;
+    poodle.add(mudSpots);
+    g.owner=owner;g.poodle=poodle;g.mudSpots=mudSpots;
+    g.add(owner,poodle);
+    return g;
+  }
+
+  // =========================================================
+  // 事件注册表（12 个新增随机事件）
+  // =========================================================
+  const SPECS={
+    roving_sprinkler:{
+      id:'roving_sprinkler',kind:'roving',name:'照常完成KPI的市政洒水车',
+      label:'拧歪洒水车喷嘴',
+      announce:'哪怕天气再怪，市政洒水车仍放着《致爱丽丝》一丝不苟地完成今日洒水 KPI。',
+      build:makeWaterTruckMesh,speed:4.4
+    },
+    roving_bots_deadlock:{
+      id:'roving_bots_deadlock',kind:'street',name:'无人配送小车礼貌死锁',
+      label:'糊住无人车激光雷达',
+      announce:'两辆无人配送车在路口礼貌互让陷入无限死锁，反复播报“您先请，谢谢”。',
+      build:makeBotsDeadlockMesh
+    },
+    roving_wedding_convoy:{
+      id:'roving_wedding_convoy',kind:'roving',name:'按分钟计费的租借婚车队',
+      label:'挡路让租车超时计费',
+      announce:'按分钟计费的豪车婚车队正焦急巡游，新郎频频看表担心超出一分钟扣押金。',
+      build:makeWeddingConvoyMesh,speed:3.8
+    },
+    roving_sofa_movers:{
+      id:'roving_sofa_movers',kind:'street',name:'路中摆烂的搬家师傅',
+      label:'碰倒脚手引发就地躺平',
+      announce:'两位搬家师傅扛着三米沙发卡在路口，正认真讨论“要不今天干脆不搬了”。',
+      build:makeSofaMoversMesh
+    },
+    wx_rain_puddle:{
+      id:'wx_rain_puddle',kind:'weather',weather:['rain','storm'],name:'“绝对防滑大理石”雨天验收现场',
+      label:'帮验收员测试防滑系数',
+      announce:'市政刚给“绝对防滑进口大理石”挂上验收牌，结果天公作美下起了雨。',
+      build:makeRainPuddleMesh
+    },
+    wx_storm_selfie:{
+      id:'wx_storm_selfie',kind:'weather',weather:['storm'],name:'雷暴天“求一键三连”主播',
+      label:'打断雷暴天博流量直播',
+      announce:'雷暴天仍有主播举着两米金属自拍杆喊“只要点关注，天雷劈不到家人们”。',
+      build:makeStormSelfieMesh
+    },
+    indoor_food_photo:{
+      id:'indoor_food_photo',kind:'indoor',room:'dining',name:'拍菜一小时不准动筷席',
+      label:'替饥饿同伴先尝一口蛋糕',
+      announce:'邻桌架着补光灯狂拍奶油蛋糕已满五十分钟，同伴面如死灰却不敢动叉。',
+      build:makeFoodPhotoMesh
+    },
+    indoor_boss_ppt:{
+      id:'indoor_boss_ppt',kind:'indoor',room:'office',name:'老板画大饼季度动员会',
+      label:'窜上会议桌宣布提前散会',
+      announce:'会议室里老板正论证“少发奖金是为了保护大家初心”，全员眼神放空。',
+      build:makeBossPPTMesh
+    },
+    indoor_egg_rush:{
+      id:'indoor_egg_rush',kind:'indoor',room:'retail',name:'限购特价鸡蛋抢购潮',
+      label:'推倒促销台终结特价争夺',
+      announce:'每人限购半斤的特价鸡蛋台前气氛剑拔弩张，像在抢最后一张诺亚方舟船票。',
+      build:makeEggRushMesh
+    },
+    street_window_rig:{
+      id:'street_window_rig',kind:'street',name:'外墙“零拒赔”横幅施工吊篮',
+      label:'扯松边绳把“零拒赔”折成“零赔”',
+      announce:'外墙吊篮正给潮湾保险挂“零拒赔”巨幅横幅，右边绳扣看着不太结实。',
+      build:makeWindowRigMesh
+    },
+    street_wanted_poster:{
+      id:'street_wanted_poster',kind:'street',name:'画风抽象的老鼠通缉令',
+      label:'当面在自己抽象画像上签个到',
+      announce:'物业大叔正往电线杆贴你的通缉令，画像抽象得连猫都认不出是哺乳动物。',
+      build:makeWantedPosterMesh
+    },
+    street_champion_poodle:{
+      id:'street_champion_poodle',kind:'street',name:'¥2,800 精致美容冠军犬',
+      label:'免费赠送自然风泥点造型',
+      announce:'刚花 ¥2,800 吹成几何圆球的冠军贵宾犬正在走秀，狗主称“它很有尊严”。',
+      build:makeChampionPoodleMesh
+    }
+  };
+  let extraBundle=null, moreBundle=null;
+  const sharedApi={
+    makeModel,addFX,dropFood,tell,sound,emitNews,emitQuote,
+    knockPerson,stunCat,slowPursuer,nearbyPeople,nearbyCats,nearbyPursuers,
+    triggerImpact,tickRovingVehicle,
+    openSpot,groundAt,now,gap,T
+  };
+  if(typeof WorldEncountersExtra!=='undefined'&&WorldEncountersExtra.register){
+    extraBundle=WorldEncountersExtra.register(sharedApi);
+    Object.assign(SPECS,extraBundle.specs);
+  }
+  if(typeof WorldEncountersMore!=='undefined'&&WorldEncountersMore.register){
+    moreBundle=WorldEncountersMore.register(sharedApi);
+    Object.assign(SPECS,moreBundle.specs);
+  }
+
+  // =========================================================
+  // 寻址与生成逻辑（道路 / 街角 / 室内）
+  // =========================================================
+  function pickRoadLane(){
+    const rx=rat.x/T,rz=rat.y/T,ry=groundAt(rat.x,rat.y);
+    const cands=[];
+    if(typeof CL3!=='undefined'&&CL3.impactCars){
+      CL3.impactCars(rx,ry,rz,54,(car)=>{
+        if(!car||!car.active||car.highway||Math.abs(car.y-ry)>1.25)return;
+        const d=Math.hypot(car.x-rx,car.z-rz);
+        if(d>=22&&d<=46)cands.push(car);
+      });
+    }
+    if(cands.length){
+      const c=cands[Math.floor(Math.random()*cands.length)];
+      const tx=c.x-Math.sin(c.yaw)*9,tz=c.z-Math.cos(c.yaw)*9;
+      if(openSpot(tx*T,tz*T,14))return {x:tx*T,y:tz*T,yaw:c.yaw};
+    }
+    for(let i=0;i<24;i++){
+      const a=Math.random()*TAU2,d=20+Math.random()*20;
+      const tx=rx+Math.cos(a)*d,tz=rz+Math.sin(a)*d;
+      if(!isRoad(tx,tz)||!openSpot(tx*T,tz*T,14))continue;
+      let yaw=0;
+      for(const y of [0,P/2,P,-P/2])if(isRoad(tx+Math.sin(y)*4,tz+Math.cos(y)*4)){yaw=y;break;}
+      return {x:tx*T,y:tz*T,yaw};
+    }
+    return null;
+  }
+  function pickStreetSpot(){
+    const rx=rat.x/T,rz=rat.y/T;
+    for(let i=0;i<28;i++){
+      const a=Math.random()*TAU2,d=18+Math.random()*20;
+      const wx=(rx+Math.cos(a)*d)*T,wy=(rz+Math.sin(a)*d)*T;
+      if(openSpot(wx,wy,14))return {x:wx,y:wy,yaw:Math.random()*TAU2};
+    }
+    return null;
+  }
+  function pickIndoorSpot(){
+    const rx=rat.x/T,rz=rat.y/T;
+    for(let i=0;i<24;i++){
+      const a=Math.random()*TAU2,d=2.4+Math.random()*4.2;
+      const wx=(rx+Math.cos(a)*d)*T,wy=(rz+Math.sin(a)*d)*T;
+      if(openSpot(wx,wy,12))return {x:wx,y:wy,yaw:Math.random()*TAU2};
+    }
+    return {x:rat.x+64,y:rat.y,yaw:0};
+  }
+  function indoorRoomKind(here){
+    const b=here?.building;
+    if(!b)return null;
+    const prog=b.floors?.[here.level]?.program||'';
+    const use=b.use||'',kind=b.kind||'',name=b.name||'';
+    if(prog==='gym'||use==='gym'||/健身|体育馆/.test(name))return 'gym';
+    if(use==='hospital'||/医院|急诊|门诊|住院/.test(name))return 'hospital';
+    if(kind==='hotel'||use==='hotel'||/酒店|宾馆|大饭店/.test(name))return 'hotel';
+    if(prog==='restaurant'||/restaurant|cafe|bakery|tea|diner|food|bar/.test(use)||/餐|茶|面|烤|咖|甜|饭|锅|披萨|冰室|食/.test(name)){
+      return 'dining';
+    }
+    if(prog==='office'||kind==='office'||(kind==='tower'&&use!=='hotel')||/office|government|archive|port|customs/.test(use)||/写字楼|大厦|金融|中心|办公/.test(name)){
+      return 'office';
+    }
+    if(prog==='retail'||kind==='mall'||kind==='shop'||/shop|market|mall|store|grocery/.test(use)||/超市|便利|商场|百货|市场|杂货|商行/.test(name)){
+      return 'retail';
+    }
+    if(kind==='residential'||kind==='house'||use==='residential'||/公寓|小区|宅|里|苑|楼/.test(name))return 'residential';
+    return null;
+  }
+
+  function removeOutdoorAt(idx){
+    const ev=outdoorEvts[idx];
+    if(!ev)return;
+    if(root&&ev.mesh)root.remove(ev.mesh);
+    outdoorEvts.splice(idx,1);
+  }
+  function despawnIndoor(){
+    if(!indoorEvt)return;
+    if(root&&indoorEvt.mesh)root.remove(indoorEvt.mesh);
+    indoorEvt=null;
+  }
+  function spawnEncounter(evId,overridePos){
+    const spec=SPECS[evId];
+    if(!spec)return null;
+    attachRoot();
+    if(!root)return null;
+    const isIndoor=spec.kind==='indoor';
+    const maxOut=activeTheme().maxOutdoor||MAX_OUTDOOR;
+    if(isIndoor)despawnIndoor();
+    else while(outdoorEvts.length>=maxOut)removeOutdoorAt(0);
+
+    let spot=overridePos;
+    if(!spot){
+      if(isIndoor)spot=pickIndoorSpot();
+      else if(spec.kind==='roving'||spec.id==='roving_bots_deadlock')spot=pickRoadLane()||pickStreetSpot();
+      else spot=pickStreetSpot();
+      // 室外分散布局：保持 >=32m 间距，且与当前分区奇遇保持 >=26m，避免拥挤
+      if(!isIndoor&&spot){
+        if(outdoorEvts.some(o=>gap(o,spot)<32*T))return null;
+        const dEvt=typeof DistrictPlay!=='undefined'&&DistrictPlay.activeEvent&&DistrictPlay.activeEvent();
+        if(dEvt&&gap(dEvt,spot)<26*T)return null;
+      }
+    }
+    if(!spot)return null;
+
+    const mesh=spec.build();
+    const baseY=spot.baseY!=null?spot.baseY:groundAt(spot.x,spot.y);
+    mesh.position.set(spot.x/T,baseY,spot.y/T);
+    mesh.rotation.y=spot.yaw||0;
+    root.add(mesh);
+
+    const ev={
+      id:spec.id,kind:spec.kind,name:spec.name,label:spec.label,
+      x:spot.x,y:spot.y,baseY,yaw:spot.yaw||0,
+      speed:spec.speed||0,mesh,
+      born:now(),expire:now()+(isIndoor?90:62),
+      disrupted:false,disruptAt:0,nextPulse:0,shoutCd:now()+2
+    };
+    if(isIndoor){
+      indoorEvt=ev;
+      if(G.inBuilding)lastIndoorKey=G.inBuilding.id+'/'+(G.inBuilding.level||0);
+    }else outdoorEvts.push(ev);
+    return ev;
+  }
+
+  function pickOutdoorId(){
+    const liveIds=new Set(outdoorEvts.map(e=>e.id));
+    const wx=G.weather?.type||'clear';
+    if(wx==='storm'&&Math.random()<.45){
+      const c=['wx_storm_selfie','wx_rain_puddle','wx_rain_delivery_boat'].filter(id=>!liveIds.has(id));
+      if(c.length)return c[Math.floor(Math.random()*c.length)];
+    }
+    if(wx==='rain'&&Math.random()<.42){
+      const c=['wx_rain_puddle','wx_rain_delivery_boat'].filter(id=>!liveIds.has(id));
+      if(c.length)return c[Math.floor(Math.random()*c.length)];
+    }
+    if(wx==='fog'&&Math.random()<.45&&!liveIds.has('wx_fog_mimic')){
+      return 'wx_fog_mimic';
+    }
+    if(wx==='clear'&&Math.random()<.16&&!liveIds.has('wx_heat_iceblock')){
+      return 'wx_heat_iceblock';
+    }
+    // 昼夜时段专属奇遇优先加权
+    const tod=currentTimeOfDay();
+    const timePool=Object.values(SPECS).filter(s=>s.kind==='time'&&s.timeOfDay===tod&&!liveIds.has(s.id)).map(s=>s.id);
+    if(timePool.length&&Math.random()<.32){
+      return timePool[Math.floor(Math.random()*timePool.length)];
+    }
+    const basePool=Object.values(SPECS).filter(s=>(s.kind==='roving'||s.kind==='street')&&!liveIds.has(s.id)).map(s=>s.id);
+    // 叠加本局《今日潮湾头条》主题加权
+    const th=activeTheme();
+    const weighted=basePool.slice();
+    for(const bid of th.boost||[]){
+      if(SPECS[bid]&&SPECS[bid].kind!=='indoor'&&!liveIds.has(bid))weighted.push(bid,bid);
+    }
+    const fresh=weighted.filter(id=>!recentOut.includes(id));
+    const list=fresh.length?fresh:(weighted.length?weighted:basePool);
+    if(!list.length)return 'roving_sprinkler';
+    const picked=list[Math.floor(Math.random()*list.length)];
+    recentOut.push(picked);
+    if(recentOut.length>10)recentOut.shift();
+    return picked;
+  }
+
+  // =========================================================
+  // 搅局演出与喜剧结算（全部 12 个事件）
+  // =========================================================
+  function disrupt(ev,via='use'){
+    if(!ev||ev.disrupted)return false;
+    ev.disrupted=true;
+    ev.disruptAt=now();
+    ev.expire=Math.min(ev.expire,now()+16);
+    const spot={x:ev.x,y:ev.y,floor:G.floor};
+    const people=nearbyPeople(ev.x,ev.y,6.5*T);
+    const cats=nearbyCats(ev.x,ev.y,6.5*T);
+    const pur=nearbyPursuers(ev.x,ev.y,6.5*T);
+    const th=activeTheme();
+    const dctx={spot,people,cats,pur,foodMult:th.foodMult||1,catStunMult:th.catStunMult||1};
+    if(extraBundle&&extraBundle.disruptExtra(ev,dctx))return true;
+    if(moreBundle&&moreBundle.disruptMore(ev,dctx))return true;
+
+    switch(ev.id){
+      case 'roving_sprinkler':{
+        sound(ev,'splash');
+        if(typeof ring==='function')ring(ev.x,ev.y,'#7fe2ff',18,220,.48);
+        tell(ev,'洒水车喷嘴被拧歪，司机慌神猛打方向盘连车带水罐失控冲向路边！','#7fe2ff',18);
+        ev.runDrift=(Math.random()<.5?1:-1)*.34;
+        for(const poo of G.poops)if(poo&&poo.floor===G.floor&&gap(poo,ev)<7*T){poo.r=Math.min(poo.r*1.45,46);poo.smear=1;}
+        for(const n of people)knockPerson(n,ev,'洒水车失控冲过来啦！！',3.0);
+        for(const c of cats)stunCat(c,4.5,'落汤鸡彻底罢工！');
+        for(const u of pur)slowPursuer(u,4.0,'被高压水柱冲飞了！');
+        emitNews('waterTruck',spot);emitQuote('waterTruck');
+        break;
+      }
+      case 'roving_bots_deadlock':{
+        sound(ev,'crash');
+        if(typeof ring==='function')ring(ev.x,ev.y,'#ff784d',14,175,.42);
+        tell(ev,'无人车激光雷达被糊！双车误判“前方畅通”全速盲冲撞向四周！！','#ffae52',18);
+        const sy=Math.sin(ev.yaw),cy=Math.cos(ev.yaw);
+        const mkBot=(mesh,localZ,initYaw,tiltSign)=>{
+          if(mesh?.eyesOk)mesh.eyesOk.visible=false;
+          if(mesh?.eyesErr)mesh.eyesErr.visible=true;
+          const wx=ev.x+sy*localZ*T,wy=ev.y+cy*localZ*T;
+          return {
+            mesh,x:wx,y:wy,baseY:groundAt(wx,wy),
+            yaw:initYaw,speed:9.6,crashed:false,crashAt:0,
+            smokeT:0,tiltSign,life:0,hitSet:new WeakSet()
+          };
+        };
+        // 切换至世界坐标由物理碰撞驱动，杜绝原地画圈穿墙
+        if(ev.mesh){
+          ev.mesh.position.set(0,0,0);
+          ev.mesh.rotation.set(0,0,0);
+        }
+        const bA=mkBot(ev.mesh?.botA,-.95,ev.yaw+.42,1);
+        const bB=mkBot(ev.mesh?.botB,.95,ev.yaw+P+.42,-1);
+        ev.bots=[bA,bB];
+        ev.botCause=typeof Evidence!=='undefined'&&Evidence.begin
+          ?Evidence.begin('impact','失控无人配送车',ev,{scope:'street',x:ev.x/T,z:ev.y/T}):null;
+        for(const b of ev.bots){
+          if(b.mesh){b.mesh.position.set(b.x/T,b.baseY,b.y/T);b.mesh.rotation.set(0,b.yaw,0);}
+        }
+        emitNews('botDeadlock',spot);emitQuote('botLidar');
+        break;
+      }
+      case 'roving_wedding_convoy':{
+        triggerImpact(ev,ev.x,ev.y,{r:2.6,amount:12,blast:true,glass:true,crashCars:true,shake:.5,col:'#ff8fa8',label:'租借婚车连环追尾'});
+        tell(ev,'租来的婚车急刹连环追尾！新郎第一句话问的不是新娘，而是“押金还能退吗”！','#ff8fa8',18);
+        for(let i=0;i<3;i++)dropFood(ev.x+(Math.random()-.5)*130,ev.y+(Math.random()-.5)*130,i%2?'milk':'cheese');
+        for(const n of people)knockPerson(n,ev,'租车超时每分钟加收五百啊！！',2.8);
+        for(const c of cats)stunCat(c,3.8,'围观豪车押金纠纷看愣了！');
+        for(const u of pur)slowPursuer(u,3.5,'新郎拉着我问能不能算车险！');
+        emitNews('weddingConvoy',spot);emitQuote('weddingConvoy');
+        break;
+      }
+      case 'roving_sofa_movers':{
+        triggerImpact(ev,ev.x,ev.y,{r:1.7,amount:7,shake:.3,col:'#ffae52',scatter:'stone',label:'搬家大沙发砸地'});
+        tell(ev,'搬家师傅松手砸落三米沙发并顺势躺平：“今天不搬了，请按工伤走流程。”','#ffae52',18);
+        for(const n of people)knockPerson(n,ev,'师傅别把沙发甩马路中间啊！',2.6);
+        for(const c of cats)stunCat(c,4.2,'被路中大沙发挡得怀疑猫生！');
+        for(const u of pur)slowPursuer(u,3.8,'绕不开这张三米摆烂沙发！');
+        emitNews('sofaMovers',spot);emitQuote('sofaMovers');
+        break;
+      }
+      case 'wx_rain_puddle':{
+        sound(ev,'splash');
+        if(typeof ring==='function')ring(ev.x,ev.y,'#7fe2ff',14,175,.45);
+        tell(ev,'“绝对防滑大理石”遇雨即滑！验收员劈叉倒地仍举牌：“属正常磨合期！”','#8be4ff',18);
+        if(ev.mesh?.puddle)ev.mesh.puddle.visible=false;
+        if(ev.mesh?.brownPuddle)ev.mesh.brownPuddle.visible=true;
+        for(const n of people)knockPerson(n,ev,'这防滑砖怎么比冰面还滑！！',3.0);
+        for(const c of cats)stunCat(c,4.2,'在示范防滑砖上刹不住爪！');
+        for(const u of pur)slowPursuer(u,4.0,'连验收员都站不起来了！');
+        emitNews('rainFountain',spot);emitQuote('rainSuit');
+        break;
+      }
+      case 'wx_storm_selfie':{
+        triggerImpact(ev,ev.x,ev.y,{r:2.4,amount:14,blast:true,shake:.75,sfx:'boom',col:'#fff082',scatter:'fire',label:'雷暴自拍杆引雷'});
+        tell(ev,'炸雷劈焦自拍杆砸裂路面！主播盯着 1% 电量喊：“家人们先点个关注！”','#fff082',18);
+        if(ev.mesh?.afro)ev.mesh.afro.visible=true;
+        if(ev.mesh?.bolt)ev.mesh.bolt.visible=true;
+        for(const n of people)knockPerson(n,ev,'都劈焦了还在求一键三连啊！！',3.0);
+        for(const c of cats)stunCat(c,4.4,'被天雷和敬业精神双重震慑！');
+        for(const u of pur)slowPursuer(u,4.0,'先别管流量了躲雷吧！');
+        emitNews('stormSelfie',spot);emitQuote('selfieZap');
+        break;
+      }
+      case 'indoor_food_photo':{
+        sound(ev,'splat');
+        tell(ev,'精准空降三层奶油蛋糕！网红尖叫：我还没发朋友圈呢！！','#ff8fa8',18);
+        if(ev.mesh?.cake)ev.mesh.cake.visible=false;
+        if(ev.mesh?.splat)ev.mesh.splat.visible=true;
+        rat.gut=CFG.gutMax;
+        dropFood(ev.x+40,ev.y,'cheese');dropFood(ev.x-40,ev.y,'milk');
+        for(const n of people)knockPerson(n,ev,'拍了一小时一口没吃上啊！！',2.8);
+        for(const c of cats)stunCat(c,3.8,'糊了一脸奶油！');
+        emitNews('foodPhoto',spot);emitQuote('cakePhoto');
+        break;
+      }
+      case 'indoor_boss_ppt':{
+        sound(ev,'click');
+        tell(ev,'大饼 PPT 被切屏！全屋打工人欢呼“提前下班啦！”顺手挡住追兵！！','#ffd84d',18);
+        if(ev.mesh?.ratScreen)ev.mesh.ratScreen.visible=true;
+        for(const n of people)knockPerson(n,ev,'散会啦！感谢鼠总！！',2.4);
+        for(const c of cats)stunCat(c,4.6,'被下班人潮挤在门外！');
+        for(const u of pur)slowPursuer(u,4.2,'全是欢呼下班的员工过不去！');
+        emitNews('bossPPT',spot);emitQuote('bossPPT');
+        break;
+      }
+      case 'indoor_egg_rush':{
+        sound(ev,'crash');
+        if(typeof ring==='function')ring(ev.x,ev.y,'#ffdf4f',14,175,.42);
+        tell(ev,'特价鸡蛋山崩塌！整片通道变身金黄“蛋液溜冰场”！！','#ffdf4f',18);
+        if(ev.mesh?.eggStack)ev.mesh.eggStack.visible=false;
+        if(ev.mesh?.yolkPool)ev.mesh.yolkPool.visible=true;
+        dropFood(ev.x+35,ev.y+25,'cheese');dropFood(ev.x-35,ev.y-25,'milk');
+        for(const n of people)knockPerson(n,ev,'我的限购鸡蛋滑出三米远！！',3.0);
+        for(const c of cats)stunCat(c,4.2,'蛋液太滑根本刹不住爪！');
+        for(const u of pur)slowPursuer(u,3.8,'满地蛋液原地劈叉！');
+        emitNews('eggRush',spot);emitQuote('eggSlip');
+        break;
+      }
+      case 'street_window_rig':{
+        triggerImpact(ev,ev.x,ev.y,{r:2.1,amount:10,glass:true,shake:.4,col:'#ffd84d',scatter:'stone',label:'外墙吊篮坠落砸损'});
+        tell(ev,'边绳崩断吊篮重重砸落！潮湾保险“零拒赔”横幅折成“零赔”，路人鼓掌称诚实！','#ffd84d',18);
+        if(ev.mesh?.foam)ev.mesh.foam.visible=true;
+        for(const n of people)knockPerson(n,ev,'快拍下来！潮湾保险终于诚实了一次！',3.0);
+        for(const c of cats)stunCat(c,4.2,'被坠落吊篮和围观人群堵在原地！');
+        for(const u of pur)slowPursuer(u,3.8,'别拍了！快把“拒”字拉平！');
+        emitNews('windowSoap',spot);emitQuote('windowSoap');
+        break;
+      }
+      case 'street_wanted_poster':{
+        sound(ev,'click');
+        tell(ev,'当事鼠当面往极丑通缉令盖章！物业大叔吓得把浆糊桶扣自己头上！！','#ffe159',18);
+        if(ev.mesh?.stamp)ev.mesh.stamp.visible=true;
+        if(ev.mesh?.bucketFloor)ev.mesh.bucketFloor.visible=false;
+        if(ev.mesh?.bucketOnHead)ev.mesh.bucketOnHead.visible=true;
+        for(const n of people)knockPerson(n,ev,'通缉令上的老鼠就在脚边！！',2.6);
+        for(const c of cats)stunCat(c,3.8,'盯着抽象画像认不出真鼠！');
+        for(const u of pur)slowPursuer(u,3.4,'这画像画得像谁啊？！');
+        emitNews('wantedPoster',spot);emitQuote('wantedPoster');
+        break;
+      }
+      case 'street_champion_poodle':{
+        sound(ev,'splat');
+        if(typeof ring==='function')ring(ev.x,ev.y,'#8a522a',12,155,.4);
+        tell(ev,'¥2,800 棉花糖贵宾犬秒变泥点造型！狗主捂胸倒地：我的美容费！！','#ff9c5a',18);
+        if(ev.mesh?.mudSpots)ev.mesh.mudSpots.visible=true;
+        for(const n of people)knockPerson(n,ev,'冠军犬甩了一地泥点子！！',2.8);
+        for(const c of cats)stunCat(c,4.0,'被甩毛贵宾犬糊了一身！');
+        for(const u of pur)slowPursuer(u,3.4,'别挡着冠军犬甩毛！');
+        emitNews('championPoodle',spot);emitQuote('championPoodle');
+        break;
+      }
+    }
+    return true;
+  }
+
+  // =========================================================
+  // 每帧动画与状态更新
+  // =========================================================
+  function tickOne(ev,dt){
+    if(!ev||!ev.mesh)return;
+    const t=now(),m=ev.mesh;
+    if(ev.id==='roving_sprinkler'){
+      if(m.beacon)m.beacon.rotation.y+=dt*10;
+      tickRovingVehicle(ev,dt,{
+        runSpeed:8.6,radius:2.7,amount:14,maxRun:2.4,
+        label:'失控洒水车撞毁路产',
+        crashMsg:'洒水车撞毁路边设施翻停，水箱彻底决堤：“今日洒水 KPI 超额完成！”'
+      });
+      if(m.wheels&&!ev.crashed)m.wheels.forEach(w=>{w.rotation.x+=dt*(ev.disrupted?8.6:ev.speed)*3;});
+      if(m.spray){
+        const sc=ev.crashed?2.2:(ev.disrupted?(1.8+Math.sin(t*14)*.4):(1+Math.sin(t*8)*.12));
+        m.spray.scale.set(sc,1,sc);
+        if(ev.disrupted&&!ev.crashed)m.spray.rotation.y=Math.sin(t*9)*.7;
+      }
+      if(t>=ev.nextPulse){
+        ev.nextPulse=t+.55;
+        for(const poo of G.poops)if(poo&&poo.floor===0&&gap(poo,ev)<4.2*T){poo.r=Math.min(poo.r*1.12,42);poo.smear=.85;}
+        for(const c of nearbyCats(ev.x,ev.y,4.4*T))stunCat(c,3.0,'被洒水车冲成落汤鸡！');
+      }
+      if(!ev.crashed&&t>=ev.shoutCd&&gap(ev,rat)<20*T){ev.shoutCd=t+8;tell(ev,'♪ 致爱丽丝~ 请注意避让洒水车 ♪','#8be4ff',13);}
+    }else if(ev.id==='roving_bots_deadlock'){
+      if(!ev.disrupted){
+        if(m.botA)m.botA.position.z=-.95+Math.sin(t*7)*.07;
+        if(m.botB)m.botB.position.z=.95-Math.sin(t*7)*.07;
+        if(t>=ev.shoutCd&&gap(ev,rat)<16*T){ev.shoutCd=t+5.5;tell(ev,'您先请！不，您先请！正在为您礼貌死锁！','#63f0ff',13);}
+      }else if(Array.isArray(ev.bots)){
+        const wreckBot=(b,hitX,hitY,reason,hitCar,hitMesh)=>{
+          if(b.crashed)return;
+          b.crashed=true;b.crashAt=t;b.speed=0;
+          // 撞击点轻微回弹，绝不穿进墙体内部
+          b.x-=Math.sin(b.yaw)*.28*T;b.y-=Math.cos(b.yaw)*.28*T;
+          b.baseY=groundAt(b.x,b.y);
+          if(b.mesh){
+            b.mesh.position.set(b.x/T,b.baseY+.08,b.y/T);
+            b.mesh.rotation.set(-.22,b.yaw,b.tiltSign*.52);
+            if(b.mesh.lid)b.mesh.lid.rotation.x=-.68;
+          }
+          sound(b,'boom');
+          if(typeof ring==='function')ring(b.x,b.y,'#ff7a45',16,175,.42);
+          if(typeof G!=='undefined'){G.shake=Math.max(G.shake||0,.48);G.shakeT=Math.max(G.shakeT||0,.22);}
+          const at={x:hitX/T,y:b.baseY+.52,z:hitY/T,base:b.baseY,scope:'street'};
+          if(typeof WRECK3!=='undefined'){
+            if(WRECK3.scatter){WRECK3.scatter(at,'fire',10,1.05);WRECK3.scatter(at,'glass',6,.8);}
+            if(WRECK3.plume)WRECK3.plume(at,'dust',.9,1.35);
+          }
+          // 真实破坏撞到的建筑墙体/花坛/街面设施或触发真实汽车事故！
+          const doDamage=()=>{
+            if(hitCar&&hitMesh&&typeof CITYPLAY!=='undefined'&&CITYPLAY.crashTraffic){
+              try{CITYPLAY.crashTraffic(hitCar,hitMesh,true,'impact');}catch(_){}
+            }
+            if(typeof CITYDAMAGE!=='undefined'&&CITYDAMAGE.area){
+              try{CITYDAMAGE.area(at,2.25,true,{amount:12,cars:false,blast:true});}catch(_){}
+            }
+          };
+          if(ev.botCause&&typeof Evidence!=='undefined'&&Evidence.within)Evidence.within(ev.botCause,doDamage);
+          else doDamage();
+          const foods=['coffee','cheese','rice','banana'];
+          for(let k=0;k<2;k++)dropFood(b.x+(Math.random()-.5)*75,b.y+(Math.random()-.5)*75,foods[Math.floor(Math.random()*foods.length)]);
+          tell(b,reason==='car'?'失控无人车撞上轿车：“抱歉，已送达！”':reason==='wall'?'失控无人车撞毁墙体设施：“已为您破墙配送，请给五星！”':'无人车过热翻车：“配送完成，谢谢惠顾。”','#ffae52',16);
+        };
+        for(const b of ev.bots){
+          if(!b.mesh)continue;
+          if(b.crashed){
+            if(t-b.crashAt<4.5&&t>=b.smokeT){
+              b.smokeT=t+.65;
+              if(typeof WRECK3!=='undefined'&&WRECK3.plume){
+                WRECK3.plume({x:b.x/T,y:b.baseY+.55,z:b.y/T,base:b.baseY,scope:'street'},'dust',.55,.85);
+              }
+            }
+            continue;
+          }
+          b.life+=dt;
+          // 轻微偏航盲冲，模拟传感器失灵
+          b.yaw+=b.tiltSign*dt*.42;
+          const step=b.speed*dt*T;
+          const nx=b.x+Math.sin(b.yaw)*step,ny=b.y+Math.cos(b.yaw)*step;
+          // 沿途真实撞翻行人、警察追兵和追击猫
+          for(const n of nearbyPeople(nx,ny,1.35*T)){
+            if(!b.hitSet.has(n)){b.hitSet.add(n);knockPerson(n,b,'无人车失控撞人啦！！',2.8);sound(b,'crash');}
+          }
+          for(const u of nearbyPursuers(nx,ny,1.4*T)){
+            if(!b.hitSet.has(u)){b.hitSet.add(u);slowPursuer(u,3.8,'被失控无人车撞翻了！');sound(b,'crash');}
+          }
+          for(const c of nearbyCats(nx,ny,1.4*T)){
+            if(!b.hitSet.has(c)){b.hitSet.add(c);stunCat(c,4.0,'被失控无人车铲飞！');sound(b,'crash');}
+          }
+          // 真实检测撞击 3D 街道汽车（CL3）与 G.cars
+          let hitCar=null,hitMesh=null;
+          if(typeof CL3!=='undefined'&&CL3.impactCars){
+            CL3.impactCars(nx/T,b.baseY,ny/T,1.15,(car,mesh)=>{
+              if(hitCar||!car?.active||car.effect?.exploded)return;
+              if(Math.hypot(car.x-nx/T,car.z-ny/T)<1.75){hitCar=car;hitMesh=mesh;}
+            });
+          }
+          if(!hitCar&&Array.isArray(G.cars)){
+            for(const c of G.cars){if(c&&!c.crashed&&!c.floor&&gap(c,{x:nx,y:ny})<2.0*T){hitCar=c;break;}}
+          }
+          if(hitCar){
+            wreckBot(b,nx,ny,'car',hitCar,hitMesh);
+            continue;
+          }
+          // 真实检测撞墙 / 撞街面设施（绝不穿模！）
+          if(!openSpot(nx,ny,15)){
+            wreckBot(b,nx,ny,'wall',null,null);
+            continue;
+          }
+          b.x=nx;b.y=ny;b.baseY=groundAt(b.x,b.y);
+          b.mesh.position.set(b.x/T,b.baseY,b.y/T);
+          b.mesh.rotation.set(0,b.yaw,Math.sin(t*18)*.06);
+          if(b.life>=2.8)wreckBot(b,b.x,b.y,'burnout',null,null);
+        }
+      }
+    }else if(ev.id==='roving_wedding_convoy'){
+      if(!ev.disrupted){
+        tickRovingVehicle(ev,dt,{cruiseSpeed:ev.speed});
+        if(m.groom)m.groom.position.y=Math.abs(Math.sin(t*5))*.12;
+      }else{
+        if(m.car2)m.car2.position.z+=(-3.15-m.car2.position.z)*Math.min(1,dt*12);
+        if(m.car3)m.car3.position.z+=(-6.1-m.car3.position.z)*Math.min(1,dt*10);
+        if(m.groom)m.groom.rotation.x+=(.65-m.groom.rotation.x)*Math.min(1,dt*10);
+      }
+    }else if(ev.id==='roving_sofa_movers'){
+      if(!ev.disrupted){
+        if(m.sofa)m.sofa.position.y=.45+Math.abs(Math.sin(t*8))*.06;
+      }else{
+        if(m.sofa)m.sofa.position.y+=(0-m.sofa.position.y)*Math.min(1,dt*12);
+        if(m.moverL){
+          m.moverL.position.x+=(0-m.moverL.position.x)*Math.min(1,dt*8);
+          m.moverL.position.y+=(.78-m.moverL.position.y)*Math.min(1,dt*8);
+          m.moverL.rotation.z+=(1.48-m.moverL.rotation.z)*Math.min(1,dt*8);
+        }
+        if(m.moverR)m.moverR.rotation.x+=(1.35-m.moverR.rotation.x)*Math.min(1,dt*8);
+        // 丢在车道上的三米大沙发会真实逼停/撞翻来车！
+        if(!ev.sofaHitCar&&typeof CL3!=='undefined'&&CL3.impactCars){
+          CL3.impactCars(ev.x/T,ev.baseY,ev.y/T,1.65,(car,mesh)=>{
+            if(ev.sofaHitCar||!car?.active||car.effect?.crashed)return;
+            ev.sofaHitCar=true;
+            triggerImpact(ev,ev.x,ev.y,{r:2.0,amount:10,glass:true,shake:.45,hitCar:car,hitMesh:mesh,label:'轿车撞上路中大沙发'});
+          });
+        }
+      }
+    }else if(ev.id==='wx_rain_puddle'){
+      if(ev.disrupted&&m.fountain){
+        m.fountain.rotation.y+=dt*5;
+        m.fountain.scale.y=Math.max(.2,1.1+Math.sin(t*14)*.25-(t-ev.disruptAt)*.06);
+      }
+      if(!ev.disrupted&&m.actors)m.actors.forEach((a,i)=>{a.position.y=Math.abs(Math.sin(t*3+i))*.04;});
+    }else if(ev.id==='wx_storm_selfie'){
+      if(ev.disrupted){
+        if(m.bolt)m.bolt.visible=(t-ev.disruptAt)<.45;
+        if(m.stick)m.stick.rotation.z+=(1.35-m.stick.rotation.z)*Math.min(1,dt*12);
+        if(m.streamer){
+          const a=(t-ev.disruptAt)*8;
+          m.streamer.position.set(Math.cos(a)*1.6,Math.abs(Math.sin(t*18))*.24,Math.sin(a)*1.6);
+          if(m.afro)m.afro.position.copy(m.streamer.position);
+        }
+      }else if(m.stick){
+        m.stick.rotation.y=Math.sin(t*2.4)*.35;
+      }
+    }else if(ev.id==='indoor_food_photo'&&m.actors){
+      if(ev.disrupted)m.actors.forEach((a,i)=>{a.position.y=Math.abs(Math.sin(t*16+i))*.24;});
+    }else if(ev.id==='indoor_boss_ppt'){
+      if(!ev.disrupted&&m.boss)m.boss.rotation.y=Math.sin(t*3)*.35;
+      if(ev.disrupted&&m.workers)m.workers.forEach((w,i)=>{w.position.y=Math.abs(Math.sin(t*14+i))*.36;});
+    }else if(ev.id==='indoor_egg_rush'&&m.shoppers){
+      if(!ev.disrupted)m.shoppers.forEach((s,i)=>{s.position.y=Math.abs(Math.sin(t*7+i))*.08;});
+      else m.shoppers.forEach((s,i)=>{s.rotation.x+=(1.35-s.rotation.x)*Math.min(1,dt*8);s.rotation.y+=dt*6*(i%2?1:-1);});
+    }else if(ev.id==='street_window_rig'&&m.gondola){
+      if(!ev.disrupted){
+        m.gondola.position.y=3.8+Math.sin(t*2.1)*.28;
+        m.gondola.rotation.z=Math.sin(t*1.7)*.05;
+      }else{
+        m.gondola.position.y+=(1.65-m.gondola.position.y)*Math.min(1,dt*9);
+        m.gondola.rotation.z+=(.48-m.gondola.rotation.z)*Math.min(1,dt*9);
+      }
+    }else if(ev.id==='street_wanted_poster'&&m.uncle){
+      if(ev.disrupted)m.uncle.position.y=Math.abs(Math.sin(t*14))*.2;
+    }else if(ev.id==='street_champion_poodle'&&m.poodle){
+      if(!ev.disrupted){
+        m.poodle.position.y=Math.abs(Math.sin(t*6))*.08;
+      }else{
+        m.poodle.rotation.z=Math.sin(t*28)*.32; // 疯狂甩泥
+        if(m.owner)m.owner.rotation.x+=(1.42-m.owner.rotation.x)*Math.min(1,dt*9);
+      }
+    }else if(!(extraBundle&&extraBundle.tickExtra(ev,dt))&&moreBundle){
+      moreBundle.tickMore(ev,dt);
+    }
+    if(!ev.disrupted&&rat.dashT>0&&allowed()&&gap(rat,ev)<2.1*T){
+      disrupt(ev,'dash');
+    }
+  }
+
+  // =========================================================
+  // 生命周期与外部钩子
+  // =========================================================
+  function sync(){
+    if(run===G.pursuit&&root)return;
+    reset();
+  }
+  function reset(){
+    clearRoot();
+    run=G.pursuit;
+    nextOutT=now()+18+Math.random()*10;
+    recentOut=[];
+    attachRoot();
+    rollTheme();
+  }
+  function emit(kind,data={}){
+    if(kind==='reset'){reset();return;}
+    if(!G.pursuit||!G3.started||G.over||!G.running)return;
+    sync();
+    if(kind==='drop'&&data.p&&data.p.fromRat&&!data.p.trail){
+      const p=data.p;
+      if(G.inBuilding){
+        if(indoorEvt&&!indoorEvt.disrupted&&gap(p,indoorEvt)<3.4*T)disrupt(indoorEvt,'poop');
+      }else{
+        for(const ev of outdoorEvts){
+          if(!ev.disrupted&&gap(p,ev)<3.4*T)disrupt(ev,'poop');
+        }
+      }
+    }
+  }
+  function offer(){
+    if(!G3.started||G.over||!G.running||!allowed())return null;
+    sync();
+    const list=G.inBuilding?(indoorEvt?[indoorEvt]:[]):outdoorEvts;
+    let best=null,bestD=2.35*T;
+    for(const cur of list){
+      if(!cur||cur.disrupted||!cur.label)continue;
+      const dist=gap(rat,cur);
+      if(dist<=bestD){
+        bestD=dist;
+        best={
+          kind:'worldEncounter',ref:cur,x:cur.x,y:cur.y,label:cur.label,r:2.35*T,
+          anchor:{x:cur.x/T,z:cur.y/T,h:1.4,height:1.15,r:.7,base:cur.baseY||0}
+        };
+      }
+    }
+    return best;
+  }
+  function use(t){
+    if(!t?.ref||!allowed())return false;
+    sync();
+    return disrupt(t.ref,'use');
+  }
+  function update(dt){
+    if(!G3.started||G.over||!G.running){if(root)root.visible=false;return;}
+    if(run!==G.pursuit)reset();
+    if(root)root.visible=!G.inBuilding?.riding&&!rat.stairway&&!rat.deck&&!BAYRAIL.active();
+    if(G3.paused||!(dt>0)||(root&&!root.visible))return;
+    const t=now();
+    // 室内奇遇调度（覆盖 7 大类室内建筑）
+    if(G.inBuilding){
+      for(const o of outdoorEvts)if(o.mesh)o.mesh.visible=false;
+      const ikey=G.inBuilding.id+'/'+(G.inBuilding.level||0);
+      if(ikey!==lastIndoorKey){
+        lastIndoorKey=ikey;
+        despawnIndoor();
+        const rk=indoorRoomKind(G.inBuilding);
+        if(rk&&Math.random()<.35){
+          const map={
+            dining:['indoor_food_photo','indoor_cafe_latte_art'],
+            office:['indoor_boss_ppt','indoor_office_coffee_flood'],
+            retail:['indoor_egg_rush','indoor_mall_mannequin'],
+            hotel:['indoor_hotel_luggage','indoor_hotel_buffet_choco'],
+            gym:['indoor_gym_protein','indoor_gym_yoga_balls'],
+            hospital:['indoor_hospital_needle'],
+            residential:['indoor_apt_cabbage','indoor_apt_mahjong']
+          };
+          const choices=map[rk];
+          if(choices&&choices.length)spawnEncounter(choices[Math.floor(Math.random()*choices.length)]);
+        }
+      }
+      if(indoorEvt){
+        if(t>=indoorEvt.expire)despawnIndoor();
+        else tickOne(indoorEvt,dt);
+      }
+    }else{
+      if(indoorEvt){despawnIndoor();lastIndoorKey='';}
+      for(const o of outdoorEvts)if(o.mesh)o.mesh.visible=!G.floor;
+      if(!G.floor&&allowed()){
+        const maxOut=activeTheme().maxOutdoor||MAX_OUTDOOR;
+        if(outdoorEvts.length<maxOut&&t>=nextOutT){
+          if(spawnEncounter(pickOutdoorId()))nextOutT=t+30+Math.random()*18;
+          else nextOutT=t+10;
+        }
+        for(let i=outdoorEvts.length-1;i>=0;i--){
+          const ev=outdoorEvts[i];
+          if(t>=ev.expire||gap(ev,rat)>78*T){
+            removeOutdoorAt(i);
+            nextOutT=Math.max(nextOutT,t+24+Math.random()*14);
+          }else{
+            tickOne(ev,dt);
+          }
+        }
+      }
+    }
+    updateFX();
+  }
+
+  return {
+    update,emit,offer,use,reset,
+    ids:()=>Object.keys(SPECS),
+    themes:()=>CITY_THEMES.slice(),
+    theme:activeTheme,
+    setTheme:rollTheme,
+    active:()=>G.inBuilding?indoorEvt:(outdoorEvts[0]||null),
+    activeList:()=>G.inBuilding?(indoorEvt?[indoorEvt]:[]):outdoorEvts.slice(),
+    debugSpawn:(evId,pos)=>{if(run!==G.pursuit)reset();return spawnEncounter(evId,pos);}
+  };
+})();

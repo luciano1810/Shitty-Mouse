@@ -96,25 +96,36 @@ const PATROL3=(()=>{
     return true;
   }
   function move(u,q,speed,dt){
-    const x=u.x,y=u.y,dx=q.x-x,dy=q.y-y;
-    const k=Math.min(1,speed*dt/(Math.hypot(dx,dy)||1));
+    const x=u.x,y=u.y,dx=q.x-x,dy=q.y-y,dist=Math.hypot(dx,dy);
+    const k=Math.min(1,speed*dt/(dist||1));
     if(u.altitude){
       if(PATROL_POSTS.flyable((x+dx*k)/TILE,(y+dy*k)/TILE)){
         u.x+=dx*k;u.y+=dy*k;
       }
     }else{
+      // 碰撞解算前按本帧意图写入速度，避免警犬复用上帧反推速度而反复翻转朝向。
+      if(u.role==='dog' && dist>1e-4){
+        u.vx=dx*k/dt;u.vy=dy*k/dt;
+      }
       u.x+=dx*k;u.y+=dy*k;
       resolveTile(u,u.role==='dog'?9:12,x,y);
       if(!ground(u.x,u.y)){u.x=x;u.y=y;}
     }
-    u.vx=(u.x-x)/dt;u.vy=(u.y-y)/dt;
-    u.walkSpeed=Math.hypot(u.vx,u.vy);
-    if(u.walkSpeed>.5)u.ang=Math.atan2(u.vy,u.vx);
+    const mx=u.x-x,my=u.y-y;
+    const progress=dist>1e-4?(mx*dx+my*dy)/dist:0;
+    const expected=Math.min(dist,speed*dt);
+    if(progress<=0 && expected>1e-4){
+      u.vx=u.vy=u.walkSpeed=0;
+    }else{
+      u.vx=mx/dt;u.vy=my/dt;
+      u.walkSpeed=Math.hypot(u.vx,u.vy);
+      if(u.walkSpeed>.5 && (expected<=1e-4 || progress>expected*.15))u.ang=Math.atan2(u.vy,u.vx);
+    }
     if(u.role==='police'){
       humanStride(u,u.walkSpeed*dt/TILE,dt);
       u.bob=u.stepPhase||0;
     }
-    u.stuck=u.walkSpeed<speed*.1?u.stuck+dt:0;
+    u.stuck=expected>1e-4 && progress<expected*.15?u.stuck+dt:0;
   }
   function steer(u,goal,speed,dt){
     if(distance(u,goal)<7){stand(u);return;}
@@ -293,5 +304,27 @@ const PATROL3=(()=>{
     if(d>.39*TILE)move(u,a,Math.min(495,(d-.39*TILE)/dt),dt);
     else stand(u);
   }
-  return {roles,provoke,recoil,update,visible,recall,release,capacity,sees,chase,pounce};
+  // 目击路人/保安向附近巡逻警员或警犬指认玩家位置，引导其赶往核查。
+  function witnessTip(x,y,teller){
+    const p=G.pursuit;
+    if(!p?.watch || G.inBuilding || G.floor!==0 || G.inHole || G.inPipe || rat.hidden>0 || G3.catchState())return false;
+    let best=null,bd=16*TILE;
+    for(const u of p.watch.local){
+      if(u.altitude || u.dead || u.jetLift || u.slipT>0)continue;
+      const d=teller?distance(u,teller):distance(u,{x,y});
+      if(d<bd){bd=d;best=u;}
+    }
+    if(!best)return false;
+    best.memory={x,y,until:G.t+4.5};
+    best.ang=Math.atan2(y-best.y,x-best.x);
+    if(p.level>=2 || (teller?.kind==='guard' && p.loss>0)){
+      best.provokedUntil=Math.max(best.provokedUntil||0,G.t+5.5);
+    }
+    if((best._tipCd||0)<G.t){
+      best._tipCd=G.t+6;
+      if(typeof addText==='function')addText(best.x,best.y-30,'收到！往那边追！','#9fd0ff',12);
+    }
+    return true;
+  }
+  return {roles,provoke,recoil,update,visible,recall,release,capacity,sees,chase,pounce,witnessTip};
 })();

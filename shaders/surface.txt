@@ -16,7 +16,14 @@
 #endif
 #endif
 global uniform vec4 tide_climate;
+global uniform sampler2D tide_bars : filter_nearest, repeat_disable;
+global uniform float tide_bar_count;
+global uniform vec4 tide_strip_origin; // left endpoint, emitter height, hall Z, power
+global uniform vec4 tide_strip_rows;
+global uniform vec4 tide_strip_bounds; // last row, length, mounting height, hall depth
 global uniform vec3 tide_key;
+global uniform sampler2D tide_tv_feed : source_color, filter_linear;
+global uniform float tide_tv_ready;
 uniform vec4 pigment = vec4(1.0);
 uniform vec4 glow_tint;
 uniform vec4 finish;
@@ -130,6 +137,40 @@ void vertex() {
     POSITION=PROJECTION_MATRIX*MODELVIEW_MATRIX*vec4(VERTEX,1.);
     POSITION.z+=effects.w*.025*POSITION.w;
 }
+// Integrate a line along X. The two endpoints soften the longitudinal
+// cutoff. Across the aisle a louvre narrows the beam as height decreases.
+float strip_light(vec3 pos, vec3 n, float row) {
+    float dz = row-pos.z;
+    float h = max(.85, -pos.y);
+    float r2 = h*h+dz*dz;
+    float far_x = tide_strip_bounds.y-pos.x;
+    float ends = pos.x*inversesqrt(r2+pos.x*pos.x)+far_x*inversesqrt(r2+far_x*far_x);
+    float cosine = max(0.,n.y*h+n.z*dz)*inversesqrt(r2);
+    float louvre = h*h/(h*h+4.0*dz*dz);
+    return .5*ends*cosine*louvre*h/r2;
+}
+
+// Integrate along a horizontal diffuser in its local basis. The height
+// cutoff stops light above the diffuser and through the floor below it.
+float bar_light(vec3 pos, vec3 n, int index) {
+    vec4 lamp=texelFetch(tide_bars,ivec2(index,0),0);
+    float h=lamp.y-pos.y;
+    if(h<=0.)return 0.;
+    vec4 axis=texelFetch(tide_bars,ivec2(index,1),0);
+    if(h>=axis.w)return 0.;
+    vec2 delta=lamp.xz-pos.xz;
+    float along=dot(delta,axis.xy);
+    vec2 across=delta-axis.xy*along;
+    float d2=dot(across,across);
+    if(d2>36. || abs(along)>axis.z+6.)return 0.;
+    float r2=max(.81,h*h)+d2;
+    float a=axis.z+along,b=axis.z-along;
+    float ends=a*inversesqrt(r2+a*a)+b*inversesqrt(r2+b*b);
+    float cosine=max(0.,n.y*h+dot(across,n.xz))*inversesqrt(r2);
+    float louvre=h*h/(h*h+2.8*d2);
+    return .5*ends*cosine*louvre*h/r2*lamp.w*(1.-smoothstep(axis.w-.33,axis.w,h));
+}
+
 void fragment() {
 #ifdef TIDE_CUT
     float breach_scorch = 0.;
@@ -225,7 +266,11 @@ void fragment() {
     float distance_to_eye=length(VERTEX);
     float detail=1.-smoothstep(5.,26.,distance_to_eye);
     float exterior=tide_climate.x*(1.-tide_climate.w);
+#ifndef TIDE_UNLIT
     float facing=dot(wnormal,tide_key)/max(length(wnormal),.0001);
+#else
+    float facing=0.;
+#endif
     float ao=1.;
     float rim=0.;
     float relief=0.;
@@ -280,27 +325,83 @@ void fragment() {
             variation=(.06*g.r+.045*film)*detail-.08*exterior;
             relief=.00024*g.r;
         }else if(family==1||family==2){
-            // Clean pastel/painted masonry with subtle grounding near the kerb.
-            float wash=grain(p*vec2(3.2,.36))-.5;
+            // Stylized architectural plaster, cut stone & urban paving with anti-aliased joints.
+            float wash=distance_to_eye<52. ? (grain(p*vec2(2.6,.34))-.5)*(1.-smoothstep(34.,52.,distance_to_eye)) : 0.;
             float wall=(1.-smoothstep(.3,.8,axis.y))*(1.-options.w);
-            float foot=wall*(1.-smoothstep(.02,.36,point.y));
-            variation+=wash*(.024+.030*wall)-foot*(.075+.04*film);
-            rough=clamp(rough+g.r*.09+wash*.03,.50,.92);
-            relief=g.r*(family==2?.00065:.00032);
-            ao*=1.-.09*foot;
+            float ground_flat=smoothstep(.65,.90,axis.y)*(1.-options.w);
+            float foot=wall*(1.-smoothstep(.02,.44,point.y));
+            float seam=0.;
+            float bevel_hi=0.;
+            float tile_tone=0.;
+            if(wall>.08 && detail>.01 && point.y>.22){
+                // Architectural plinth/skirting & floor-level reveal lines on exterior walls (skip low road curbs).
+                float above_curb=smoothstep(.22,.34,point.y);
+                float plinth=1.-smoothstep(.42,.50,point.y);
+                float plinth_line=1.-smoothstep(.007,.022+footprint.y,abs(point.y-.48));
+                float story_d=abs(fract(point.y/3.2+.5)-.5)*3.2;
+                float story_line=(1.-smoothstep(.008,.024+footprint.y,story_d))*smoothstep(1.2,1.8,point.y);
+                vec2 cell_sz=family==2?vec2(.72,.34):vec2(2.35,1.18);
+                vec2 grid_uv=p/cell_sz;
+                grid_uv.x+=mod(floor(grid_uv.y),2.)*.5;
+                vec2 edge_d=abs(fract(grid_uv+.5)-.5)*cell_sz;
+                float sw=family==2?.009:.007;
+                vec2 aa=max(footprint,vec2(.0004));
+                vec2 gline=1.-smoothstep(vec2(sw)-.5*aa,vec2(sw)+.9*aa,edge_d);
+                float course=max(gline.x,gline.y)*detail;
+                tile_tone=(hash21(floor(grid_uv))-.5)*(family==2?.085:.048)*detail*above_curb;
+                seam=max(course*(family==2?.92:.48),max(plinth_line*.80,story_line*.65))*wall*detail*above_curb;
+                bevel_hi=(1.-smoothstep(sw,sw+.016+aa.y,edge_d.y))*detail*(family==2?.038:.020)*wall*above_curb;
+                variation-=plinth*.058*wall*above_curb;
+            }else if(ground_flat>.15 && detail>.01){
+                // Wide urban concrete apron (family==1 near ground) or untextured curbs (family==2).
+                if(family==1 && point.y<.65){
+                    vec2 slab_sz=vec2(1.5,1.5);
+                    vec2 guv=point.xz/slab_sz;
+                    vec2 ed=abs(fract(guv+.5)-.5)*slab_sz;
+                    vec2 aa=max(footprint,vec2(.0005));
+                    vec2 gl=1.-smoothstep(vec2(.008)-.5*aa,vec2(.011)+.9*aa,ed);
+                    seam=max(gl.x,gl.y)*detail*.72;
+                    bevel_hi=(1.-smoothstep(.011,.030+aa.x,min(ed.x,ed.y)))*detail*.026;
+                    tile_tone=(hash21(floor(guv))-.5)*.062*detail;
+                }else if(family==2 && maps.x<.5){
+                    // Individual cut-stone curb joints along world axes.
+                    vec2 ed=abs(fract(point.xz/1.2+.5)-.5)*1.2;
+                    vec2 aa=max(footprint,vec2(.0005));
+                    vec2 gl=1.-smoothstep(vec2(.008)-.5*aa,vec2(.011)+.9*aa,ed);
+                    seam=max(gl.x,gl.y)*detail*.82;
+                    tile_tone=(hash21(floor(point.xz/1.2))-.5)*.055*detail;
+                }
+            }
+            variation+=wash*(.034+.046*wall)+tile_tone+bevel_hi-seam*.13-foot*(.088+.045*film);
+            variation+=g.r*(family==2?.065:.045)*detail;
+            rough=clamp(rough+g.r*.10+wash*.035+seam*.12,.50,.94);
+            relief=g.r*(family==2?.00082:.00046)-seam*.0014;
+            ao*=1.-.12*foot-.09*seam;
             if(family==2 && axis.y>.85 && options.w<.5)damp=.68;
         }else if(family==3){
-            variation+=.13*g.r+.038*film;
-            relief=g.r*.00085;
-            rough=.78+g.r*.11;
+            // Weathered asphalt with dual-scale aggregate, resurfaced patches & subtle tar cracks.
+            float patch_n=grain(p*.16)-.5;
+            float coarse=detail>.01?(grain(p*3.6)-.5)*detail:0.;
+            float crack=0.;
+            if(detail>.02){
+                float warp=grain(p*.44+vec2(film*.9,-film*.7))-.5;
+                float cw=.0075+max(footprint.x,footprint.y)*.45;
+                float zone=smoothstep(.24,.70,grain(p*.18+vec2(4.3,1.7)));
+                crack=(1.-smoothstep(.003,cw,abs(warp)))*detail*zone;
+            }
+            variation+=.175*g.r+.068*coarse+.045*film+.095*patch_n-.14*crack;
+            relief=g.r*.00105+coarse*.00045-crack*.0011;
+            rough=clamp(.78+g.r*.12-.075*patch_n-.10*crack,.56,.93);
             metal=.014;
             damp=1.;
         }else if(family==4){
-            float fibres=g.g+.12*(grain(p*vec2(2.6,32.)+film*.6)-.5);
-            variation+=fibres*.32*detail;
+            float fibres=g.g+(detail>.01 ? .14*(grain(p*vec2(2.6,32.)+film*.6)-.5)*detail : 0.);
+            float plank_d=abs(fract(p.x/.22+.5)-.5)*.22;
+            float pjoint=(1.-smoothstep(.002,.005+footprint.x,plank_d))*detail;
+            variation+=(fibres*.35-.08*pjoint)*detail;
             base.rgb*=vec3(1.+fibres*.08,1.,1.-fibres*.09);
-            rough=clamp(rough-.10+fibres*.12,.34,.76);
-            relief=.00035*fibres;
+            rough=clamp(rough-.10+fibres*.12+pjoint*.10,.34,.78);
+            relief=.00038*fibres-.0006*pjoint;
             coat=.16;
         }else if(family==5 || family==6){
             // Plush matte cartoon fur & woven cloth: tactile micro-tuft grain, zero oily specular sheen.
@@ -312,7 +413,7 @@ void fragment() {
             rim=0.;
             if(family==6){
                 float wet=exterior;
-                float tuft=grain(grain_uv*vec2(13.5,4.8))-.5;
+                float tuft=detail>.01 ? grain(grain_uv*vec2(13.5,4.8))-.5 : 0.;
                 float pile=tuft*.085+nap*.19;
                 variation=pile*detail-.10*wet;
                 rough=.91-.07*wet;
@@ -356,12 +457,15 @@ void fragment() {
             }
         }else if(family==10){
             float clump=detail>.01 ? grain(p*6.2) : .5;
-            variation+=(.05*film+.11*(clump-.5)+.09*g.r)*detail;
-            float canopy=clamp(.50+.38*wnormal.y+.10*(clump-.5),0.,1.);
+            float turf=smoothstep(.82,.96,wnormal.y);
+            float blades=turf>.05 && detail>.02 ? (grain(p*12.5)-.5)*turf : 0.;
+            float meadow=turf>.05 ? (grain(p*.32)-.5)*turf : 0.;
+            variation+=(.05*film+.12*(clump-.5)+.095*g.r+.11*blades)*detail+.08*meadow;
+            float canopy=clamp(.50+.38*wnormal.y+.11*(clump-.5)+.14*meadow,0.,1.);
             base.rgb*=mix(vec3(.76,.92,.98),vec3(1.12,1.15,.88),canopy);
             float backlight=smoothstep(.14,.70,-facing)*smoothstep(.32,.84,edge);
             radiance+=base.rgb*vec3(.38,.42,.12)*backlight*tide_climate.y;
-            relief=0.;
+            relief=blades*.00065;
             rim=0.;
             gloss=.09;
             rough=.86-.08*tide_climate.x;
@@ -401,16 +505,26 @@ void fragment() {
                 float slab=hash21(floor(tiles))-.5;
                 variation+=(boards?.205:.084)*slab-.42*joint;
                 variation+=boards?.99*g.g*detail:.22*g.r+.11*film;
-                rough=(boards?.49:info.r==5.?.72:.345)+joint*.35+slab*.055+g.r*.19;
+                rough=(boards?.50:info.r==5.?.72:.46)+joint*.30+slab*.045+g.r*.075;
                 relief=(boards?.00084*g.g:.00046*g.r)-bevel*.00195*detail;
                 coat=boards?.16:.057;
                 if(info.r==5.)damp=.86;
             }else if(info.r==3.){
-                variation+=.64*g.b;rough=.94;relief=.0015*g.b;
+                variation+=.68*g.b+.06*film;rough=.94;relief=.0017*g.b;
             }else if(info.r==4.){
-                variation+=.88*g.r+.26*film;rough=.9;relief=.004*g.r;
+                float tuft=detail>.02?(grain(wpos.xz*8.5)-.5)*detail:0.;
+                variation+=.92*g.r+.28*film+.11*tuft;rough=.9;relief=.0042*g.r+.0008*tuft;
             }else if(info.r==6.){
-                variation+=.53*g.r+.15*film;rough=.83;relief=.0036*g.r;damp=1.;
+                float patch_r=grain(wpos.xz*.18)-.5;
+                float crack_r=0.;
+                if(detail>.02){
+                    float w_r=grain(wpos.xz*.46+vec2(film*.85,-film*.65))-.5;
+                    float z_r=smoothstep(.20,.68,grain(wpos.xz*.20+vec2(3.1,5.2)));
+                    crack_r=(1.-smoothstep(.004,.010+max(footprint.x,footprint.y)*.5,abs(w_r)))*detail*z_r;
+                }
+                variation+=.62*g.r+.18*film+.09*patch_r-.20*crack_r;
+                rough=clamp(.82-.07*patch_r-.12*crack_r,.60,.92);
+                relief=.0040*g.r-crack_r*.0015;damp=1.;
             }
 #endif
         }
@@ -537,16 +651,26 @@ void fragment() {
         rough = mix(.156 + .052*wind + .067*smoothstep(19.,125.,range_m),.61,foam);
         gloss = mix(.34,.15,foam)*(1.-.65*shade);
 #endif
+#ifndef TIDE_LIT
     }else if(family==14){
-        vec2 q=UV*2.-1.;
-        float zoom=fract(TIME*.16);
-        vec3 studio=mix(vec3(.015,.12,.22),vec3(.115,.49,.71),UV.y);
-        float headline=step(.1,UV.y)*step(UV.y,.23);
-        studio=mix(studio,vec3(.91,.19,.06),headline);
-        float skyline=step(UV.y,.32+.44*hash21(floor(vec2(UV.x*12.+zoom,1.))));
-        studio=mix(studio,vec3(.044,.09,.15),skyline*step(.24,UV.y));
-        studio+=vec3(.92,.45,.07)*(1.-smoothstep(.16,.18,length(q-vec2(.48,.4))));
-        base.rgb=studio*(1.+.04*sin(UV.y*399.+TIME*13.))*1.42;
+        if(tide_tv_ready>.5){
+            vec2 tv_uv=vec2(UV.x,1.-UV.y);
+            vec3 feed_col=texture(tide_tv_feed,tv_uv).rgb;
+            float scan=0.965+0.035*sin(UV.y*360.+TIME*8.);
+            vec2 vig=UV*2.-1.;
+            float edge_dim=1.-0.10*dot(vig*vig,vec2(0.55,0.55));
+            base.rgb=feed_col*scan*edge_dim*1.12;
+        }else{
+            vec2 q=UV*2.-1.;
+            float zoom=fract(TIME*.16);
+            vec3 studio=mix(vec3(.015,.12,.22),vec3(.115,.49,.71),UV.y);
+            float headline=step(.1,UV.y)*step(UV.y,.23);
+            studio=mix(studio,vec3(.91,.19,.06),headline);
+            float skyline=step(UV.y,.32+.44*hash21(floor(vec2(UV.x*12.+zoom,1.))));
+            studio=mix(studio,vec3(.044,.09,.15),skyline*step(.24,UV.y));
+            studio+=vec3(.92,.45,.07)*(1.-smoothstep(.16,.18,length(q-vec2(.48,.4))));
+            base.rgb=studio*(1.+.04*sin(UV.y*399.+TIME*13.))*1.42;
+        }
     }else if(family==15){
         vec2 d=local_pos.xy*vec2(1.,-1.);
         float radius=length(d),angle=atan(d.x,d.y+.000001);
@@ -580,8 +704,9 @@ void fragment() {
         base.a*=pow(max(.0,dot(VIEW,NORMAL)),1.7)*smoothstep(.0,.15,UV.y)*smoothstep(.0,.25,1.-UV.y)*(.13+UV.y*UV.y)*5.;
         base.rgb*=vec3(1.,.78,.54);
     }else if(family==18){
-        base.rgb*=(.49+.35*tide_climate.y)*(1.-.21*tide_climate.x*(1.-tide_climate.w));
-        base.a*=mix(.11,.75,edge)*(1.-smoothstep(1.9,4.5,distance_to_eye));
+        base.rgb*=(.78+.22*tide_climate.y)*(1.-.16*tide_climate.x*(1.-tide_climate.w));
+        base.a*=mix(.06,.42,edge)*(1.-smoothstep(1.9,4.5,distance_to_eye));
+#endif
 #endif
     }
 #ifdef TIDE_CUT
@@ -596,20 +721,30 @@ void fragment() {
         relief-=sp*.017*(grain(wpos.xy*17.+wpos.z*13.)+.32);
     }
 #endif
-    // Stylized cel-tinted base colour: gentle sky-warm hemisphere balance and clean saturation
-    // while void light() handles shadow-aware cel stepping without double-thresholding cast shadows.
+    // Style A Editorial Picture-Book base colour: warm sunlit cream / vintage teal balance
+    // + single-tap world-space gouache pigment variation + delicate static paper-tooth grain.
+#ifndef TIDE_UNLIT
     if(options.x<.5 && family!=9 && family!=19){
+        bool painterly = (family==1 || family==2 || family==3 || family==4 || family==10 || family==11 || family==12 || family==13 || family==20);
+        if(painterly){
+            float pv = grain(wpos.xz * 0.58 + vec2(wpos.y * 0.42, -wpos.y * 0.31));
+            base.rgb *= mix(vec3(0.945, 0.968, 0.992), vec3(1.055, 1.024, 0.966), pv);
+        }
         float key=smoothstep(-.42,.52,facing);
-        vec3 tint=mix(vec3(.88,.95,1.08),vec3(1.08,1.03,.95),key);
+        vec3 tint=mix(vec3(.82,.94,1.06),vec3(1.08,1.02,.91),key);
         float bounce=1.-smoothstep(-.82,.18,wnormal.y);
-        tint=mix(tint,vec3(.98,1.,1.03),.20*tide_climate.z);
-        tint*=mix(vec3(1.),vec3(1.03,.97,.92),bounce);
-        float saturation=family==10?1.22:((family==6||family==21||family==5)?1.18:1.15);
+        tint=mix(tint,vec3(.97,1.00,1.02),.20*tide_climate.z);
+        tint*=mix(vec3(1.),vec3(1.03,.97,.90),bounce);
+        float saturation=family==10?1.24:((family==6||family==21||family==5)?1.18:1.14);
         vec3 grey=vec3(dot(base.rgb,vec3(.22,.69,.09)));
         base.rgb=max(vec3(0.),mix(grey,base.rgb,saturation))*tint;
         if(family==8){
             float border=smoothstep(.64,.86,edge)*smoothstep(-.04,.30,facing);
-            radiance+=mix(vec3(1.,.88,.68),base.rgb*1.20,.45)*border*(.012+.045*tide_climate.y);
+#ifdef RT
+            // Reflections supply most of the edge highlight in traced glass.
+            border*=.35;
+#endif
+            radiance+=mix(vec3(1.,.90,.70),base.rgb*1.20,.45)*border*(.014+.048*tide_climate.y);
         }
     }
 #ifndef RT
@@ -623,9 +758,31 @@ void fragment() {
         NORMAL=normalize(NORMAL-grad/max(1.,length(grad)*2.8));
     }
 #endif
+#endif
     if(options.x>.5){radiance+=base.rgb;base.rgb=vec3(0.);metal=0.;}
     ALBEDO=max(base.rgb*ao,vec3(0.));
+#ifndef RT
+#ifndef TIDE_UNLIT
+    if(tide_bar_count>0. && options.x<.5 && family!=19){
+        float energy=0.;
+        vec3 n=normalize(wnormal);
+        for(int i=0;i<int(tide_bar_count);i++)energy+=bar_light(wpos,n,i);
+        radiance+=base.rgb*ao*vec3(1.,.83,.62)*energy;
+    }
+    if(tide_strip_origin.w>0. && options.x<.5 && family!=19){
+        vec3 pos=wpos-tide_strip_origin.xyz;
+        if(pos.x>=-.4 && pos.x<=tide_strip_bounds.y+.4 && pos.z>=0. && pos.z<=tide_strip_bounds.w &&
+           pos.y<0. && pos.y>=-tide_strip_bounds.z-.05){
+            vec3 n=normalize(wnormal);
+            float light_sum=strip_light(pos,n,tide_strip_bounds.x);
+            for(int i=0;i<4;i++)light_sum+=strip_light(pos,n,tide_strip_rows[i]);
+            radiance+=base.rgb*ao*vec3(1.,.81,.55)*light_sum*tide_strip_origin.w*1.12;
+        }
+    }
+#endif
+#endif
     EMISSION=radiance;
+#ifndef TIDE_UNLIT
     // Suppress subpixel flashes on curved rails, glints and tiny hardware.
 #ifdef RT
     vec3 spread=fwidth(NORMAL);
@@ -644,6 +801,7 @@ void fragment() {
 #ifdef TIDE_RIM
     RIM=rim;
     RIM_TINT=.53;
+#endif
 #endif
 #ifdef TIDE_ALPHA
     ALPHA=clamp(base.a,0.,1.);
@@ -680,17 +838,42 @@ void light() {
         float sh_soft = 0.0;
         float rim_f = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
         if (LIGHT_IS_DIRECTIONAL) {
-            // Preserve hardware PCF penumbra filtering on ATTENUATION so cast shadow edges stay smooth,
-            // while organic fur/skin/cloth get a soft albedo-preserving velvet diffuse contour instead of oily white specular!
+            // Style A: crisp 3-tone editorial cel shading with warm cream-apricot highlights,
+            // vintage petrol-teal shadows, and true positive-energy Risograph halftone dots strictly inside shadows.
             sh_soft = smoothstep(0.02, 0.96, ATTENUATION);
             float w_ndl = organic ? (ndl * 0.80 + 0.20) : ndl;
-            float form1 = smoothstep(-0.04, organic ? 0.14 : 0.045, w_ndl);
-            float form2 = smoothstep(0.55, organic ? 0.78 : 0.62, w_ndl);
+            float form1 = smoothstep(-0.025, organic ? 0.10 : 0.030, w_ndl);
+            float form2 = smoothstep(0.50, organic ? 0.70 : 0.56, w_ndl);
             float cel1 = form1 * sh_soft;
             float cel2 = form2 * sh_soft;
-            float velvet = organic ? (0.095 * smoothstep(0.70, 0.92, rim_f) * smoothstep(-0.20, 0.25, ndl) * (0.25 + 0.75 * sh_soft)) : 0.0;
-            vec3 cool_shadow = vec3(0.040, 0.070, 0.120) * (1.0 - cel1);
-            vec3 warm_lit = vec3(1.025, 0.995, 0.950) * (0.78 * cel1 + (organic ? 0.17 : 0.24) * cel2 + velvet);
+            float velvet = organic ? (0.16 * smoothstep(0.64, 0.88, rim_f) * smoothstep(-0.22, 0.26, ndl) * (0.30 + 0.70 * sh_soft)) : 0.0;
+            float up_k = clamp(wnormal.y * 0.5 + 0.5, 0.0, 1.0);
+            vec3 sky_fill = vec3(0.115, 0.195, 0.255);
+            vec3 ground_bounce = vec3(0.155, 0.165, 0.178);
+            vec3 hemi_shadow = mix(ground_bounce, sky_fill, up_k);
+            float shadow_mask = 1.0 - cel1;
+            vec3 shadow_base = mix(hemi_shadow, vec3(0.135, 0.150, 0.175), tide_climate.w * 0.55);
+
+            // Ultra-clean Risograph shadow texture: gentle fine dots ONLY in cast shadows on non-character surfaces
+            // so characters/clothes/glass stay silky-clean even in shaded downtown canyons.
+            float ht_mod = 1.0;
+            if (!organic && lfam != 8 && lfam != 22) {
+                float ht_gate = smoothstep(0.45, 0.90, shadow_mask) * (1.0 - sh_soft);
+                if (ht_gate > 0.01) {
+                    float ht_dist = 1.0 - smoothstep(10.0, 26.0, distance(wpos, INV_VIEW_MATRIX[3].xyz));
+                    float ht_env = (0.15 + 0.85 * tide_climate.y) * (1.0 - 0.65 * tide_climate.w);
+                    float ht_str = ht_gate * ht_dist * ht_env;
+                    if (ht_str > 0.01) {
+                        vec2 h_rot = mat2(vec2(0.7071, -0.7071), vec2(0.7071, 0.7071)) * FRAGCOORD.xy;
+                        vec2 h_cell = fract(h_rot / 4.0) - 0.5;
+                        float h_dot = 1.0 - smoothstep(0.18, 0.34, length(h_cell));
+                        ht_mod = 1.0 - 0.30 * h_dot * ht_str;
+                    }
+                }
+            }
+            vec3 cool_shadow = shadow_base * ht_mod * shadow_mask;
+            vec3 warm_lit = vec3(1.05, 0.995, 0.910) * (0.76 * cel1 + (organic ? 0.20 : 0.26) * cel2)
+                          + vec3(1.08, 1.00, 0.86) * velvet;
             DIFFUSE_LIGHT += lc * (cool_shadow + warm_lit);
             lit_gate = cel1;
         } else {
@@ -705,13 +888,16 @@ void light() {
 
         if (!organic && lit_gate > 0.008) {
             float gloss_k = clamp(1.0 - ROUGHNESS, 0.0, 1.0);
-            float spec_weight = SPECULAR_AMOUNT * (lfam == 22 ? 0.74 : ((lfam == 8 || lfam == 9) ? 0.50 : (lfam == 7 ? 0.44 : 0.32)));
+            bool broad_surface = (lfam == 1 || lfam == 2 || lfam == 3 || lfam == 11 || lfam == 12 || lfam == 13 || lfam == 20);
+            float spec_weight = SPECULAR_AMOUNT * (lfam == 22 ? 0.74 : ((lfam == 8 || lfam == 9) ? 0.50 : (lfam == 7 ? 0.44 : (broad_surface ? 0.16 : 0.30))));
             if (gloss_k > 0.28 && spec_weight > 0.001) {
                 vec3 H = normalize(LIGHT + VIEW);
                 float ndh = max(0.0, dot(NORMAL, H));
                 if (ndh > 0.28) {
                     float sp_pow = exp2(2.6 + 5.8 * gloss_k);
-                    float sp_band = smoothstep(0.46, 0.54, pow(ndh, sp_pow));
+                    float sp_band = broad_surface
+                        ? smoothstep(0.18, 0.88, pow(ndh, min(sp_pow, 24.0))) * 0.48
+                        : smoothstep(0.46, 0.54, pow(ndh, sp_pow));
                     float metal_sheen = METALLIC > 0.01 ? (METALLIC * 0.24 * smoothstep(0.16, 0.25, pow(ndh, 5.5))) : 0.0;
                     vec3 sp_tint = mix(vec3(1.0, 0.99, 0.96), ALBEDO * 1.25 + vec3(0.08), METALLIC * 0.72);
                     SPECULAR_LIGHT += lc * sp_tint * lit_gate * spec_weight * (sp_band * (0.42 + 1.15 * gloss_k) + metal_sheen);

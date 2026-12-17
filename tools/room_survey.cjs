@@ -256,7 +256,7 @@ function survey(c,check,ferry){
     const prior=Object.values(previous).reduce((a,ref)=>a+ref[2].length,0);
     check(books.filter(b=>!b.added).length===Object.keys(previous).length&&all.length===prior,'lost addresses or levels',books.length,all.length);
     const markets=books.filter(b=>b.added&&!b.marina);
-    check(markets.length===38&&extensions.length===73,'missing arcade survey',markets.length,extensions.length);
+    check(markets.length===44&&extensions.length===83,'missing arcade survey',markets.length,extensions.length);
     check(books.filter(b=>b.marina).length===1&&hub.length===c.site.marina.floors,'missing hub survey',hub.length);
     const stats={addedMarket:{buildings:markets.length,levels:extensions.length,
       usable:summarize(extensions.map(s=>s.after)),addresses:markets.map(b=>b.name)},

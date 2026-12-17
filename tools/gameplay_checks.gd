@@ -245,7 +245,7 @@ func check_screen():
 	await sample("central_station")
 	tick([["inspect","downtown",true]],82)
 	var story=info.env.screen.story
-	expect(story.kind=="cat" and story.breaking,"slip reaches live news")
+	expect(story.kind=="car" and story.breaking,"major destruction reaches live news")
 	expect("定损" in story.detail and screen.canvas.story.headline==story.headline,"physical screen has the verified bulletin")
 	expect(info.check.correct,"broadcast cannot change ledger")
 	await sample("news_flash")

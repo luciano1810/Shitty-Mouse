@@ -1377,10 +1377,82 @@ function paintAdaFloor(s, u, v, w, d) {
 }
 
 /* =========================================================
+   1b. 街角加油站微地标（在部分街角大停车场自动演化）
+   ========================================================= */
+var gasStationList = [];
+function fuelPump(s, u, v) {
+  /* 混凝土防撞岛基座 */
+  s.box(u, v, 0.92, 0.72, 0.04, 0.16, C.concreteL);
+  /* 加油机主机（红白双色 + 发光油价屏 + 油枪） */
+  s.box(u, v, 0.68, 0.46, 0.2, 1.56, '#d63e2e', { family: 'metal' });
+  s.box(u, v, 0.72, 0.48, 1.56, 0.22, '#f2eee6', { family: 'metal' });
+  s.box(u, v, 0.56, 0.49, 1.06, 0.34, '#1b262e');
+  s.box(u, v, 0.46, 0.51, 1.12, 0.18, '#66ff9e', { family: 'glow', flatColor: true });
+  s.box(u + 0.38, v, 0.08, 0.12, 0.65, 0.62, '#222830', { family: 'metal' });
+}
+function genGasStation(s) {
+  var L = s.L, S = s.S, r = s.rng, f = s.f;
+  s.ground('asphalt');
+  var eg = Math.min(S - 0.8, 4.6, Math.max(2.6, S * 0.36));
+  s.curb(0.12, 0.12, L - 0.1, 0.12);
+  s.curb(0.12, S - 0.12, L - 0.1, S - 0.12);
+  s.curb(L - 0.12, 0.12, L - 0.12, S - 0.12);
+  s.curb(0.12, 0.12, 0.12, S / 2 - eg / 2);
+  s.curb(0.12, S / 2 + eg / 2, 0.12, S - 0.12);
+  var cu = L * 0.54, cv = S * 0.5;
+  var cw = Math.min(L - 2.4, 8.2), cd = Math.min(S - 1.8, 5.4);
+  /* 混凝土加油岛 + 警示黄线 */
+  s.flat(cu, cv, cw * 0.72, 1.25, 0.072, C.concreteL);
+  s.flat(cu, cv - 0.72, cw * 0.76, 0.12, 0.078, C.yellow);
+  s.flat(cu, cv + 0.72, cw * 0.76, 0.12, 0.078, C.yellow);
+  /* 顶棚四根承重柱 + 红白罩棚 */
+  var cols = [];
+  for (var sx of [-1, 1]) {
+    var colU = cu + sx * (cw * 0.34);
+    var colObj = CITYPARTS.group('stationColumn', function () {
+      s.box(colU, cv, 0.44, 0.44, 0.06, 3.82, '#e6e4de', { family: 'metal' });
+      s.box(colU, cv, 0.52, 0.52, 0.06, 0.86, '#d63e2e', { family: 'metal' });
+    });
+    cols.push(colObj);
+  }
+  CITYPARTS.group('stationCanopy', function () {
+    s.box(cu, cv, cw, cd, 3.84, 0.56, '#f4f0e8', { family: 'metal' });
+    s.box(cu, cv, cw + 0.12, cd + 0.12, 4.18, 0.24, '#d93728', { family: 'metal' });
+    s.box(cu, cv, cw * 0.78, cd * 0.72, 3.80, 0.06, '#fff6d8', { family: 'glow', flatColor: true });
+  });
+  /* 2~3 台可爆加油机（打爆后燃油泄漏+地下油罐大爆炸） */
+  var pumps = [];
+  var pumpN = cw >= 6.8 ? 3 : 2;
+  for (var pi = 0; pi < pumpN; pi++) {
+    var pu = cu + (pi - (pumpN - 1) / 2) * (cw * 0.24);
+    var pObj = CITYPARTS.group('fuelPump', function () { fuelPump(s, pu, cv); });
+    pumps.push(pObj);
+  }
+  /* 两侧加油车道停放车辆 */
+  var cars = 0;
+  var carYOff = Math.min(S * 0.3, 2.25);
+  if (cv - carYOff > 1.0 && car(s, cu - 0.6, cv - carYOff, 'u', CAR_COLS[Math.floor(r() * CAR_COLS.length)], { len: 3.1, wid: 1.45 })) cars++;
+  if (cv + carYOff < S - 1.0 && car(s, cu + 0.6, cv + carYOff, 'u', CAR_COLS[Math.floor(r() * CAR_COLS.length)], { len: 3.1, wid: 1.45 })) cars++;
+  /* 角落油桶 + 警示柱 */
+  barrel(s, L - 0.85, 0.85, '#c63b2d');
+  barrel(s, L - 0.85, 1.55, '#d99a26');
+  bollard(s, 0.65, S / 2 - eg / 2 - 0.12, 0.8, C.yellow, true);
+  bollard(s, 0.65, S / 2 + eg / 2 + 0.12, 0.8, C.yellow, true);
+  s.pool(cu, cv, 4.2, '#fff0cc', 'warm');
+  s.cars = cars; s.adas = 0; s.stops = 0; s.parkMode = 'gas';
+  s.maxTopCheck();
+  gasStationList.push({ id: f.id, x: s.wx(cu, cv), z: s.wz(cu, cv), pumps: pumps, columns: cols });
+}
+
+/* =========================================================
    1. 停车场 parking
    ========================================================= */
 function genParking(s) {
   var L = s.L, S = s.S, r = s.rng, f = s.f;
+  if (L >= 10.5 && S >= 7.5 && gasStationList.length < 6 && ((gasStationList.length < 2) || r() < 0.22)) {
+    genGasStation(s);
+    return;
+  }
   s.ground('asphalt');
   var lineY = 0.076;
   function line(u, v, du, dv, col) { s.flat(u, v, du, dv, lineY, col || C.white); }
@@ -3323,10 +3395,34 @@ function flushChunk(ch) {
     g.add(mesh);
     ch.meshes.push(mesh);
   }
+  var box = new THREE.Box3();
+  if (ch.parked){
+    for (var pi = 0; pi < ch.parked.length; pi++){
+      var e = ch.parked[pi].pose.elements;
+      box.expandByPoint(new THREE.Vector3(e[12], e[13], e[14]));
+    }
+    if (!box.isEmpty()) box.expandByScalar(3.5);
+  }
   parkInstances(ch,g,m.metal);
   // 破坏与修复已经绑定到几何属性，不再保留每个街区的构建数组。
   ch.painter = null;
   if (!ch.meshes.length) return false;
+  for (var mi = 0; mi < ch.meshes.length; mi++){
+    var cm = ch.meshes[mi];
+    cm.matrixAutoUpdate = false;
+    cm.updateMatrix();
+    if (!cm.isInstancedMesh && cm.geometry){
+      if (!cm.geometry.boundingBox) cm.geometry.computeBoundingBox();
+      if (cm.geometry.boundingBox && !cm.geometry.boundingBox.isEmpty()) box.union(cm.geometry.boundingBox);
+    }
+  }
+  g.matrixAutoUpdate = false;
+  g.updateMatrixWorld(true);
+  g.matrixWorldAutoUpdate = false;
+  if (!box.isEmpty()){
+    g._cullSphere = box.getBoundingSphere(new THREE.Sphere());
+    g._cullCast = false;
+  }
   root.add(g);
   ch.group = g;
   return true;
@@ -3386,8 +3482,9 @@ function build(scene, c) {
   root = new THREE.Group();
   root.name = 'cw3:root';
   countsData = {};
+  gasStationList = [];
   for (var ki = 0; ki < KINDS.length; ki++) countsData[KINDS[ki]] = { data: 0, area: 0, rendered: 0 };
-  featureTotals = { cars: 0, ada: 0, wheelStops: 0, cranes: 0, containers: 0, gantries: 0, boxcars: 0, buses: 0, shelters: 0, stacks3: 0, stains: 0 };
+  featureTotals = { cars: 0, ada: 0, wheelStops: 0, cranes: 0, containers: 0, gantries: 0, boxcars: 0, buses: 0, shelters: 0, stacks3: 0, stains: 0, gasStations: 0 };
   buildErrors = [];
   var t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
   if (!cityRef || !cityRef.fillers) {
@@ -3424,6 +3521,7 @@ function build(scene, c) {
         featureTotals.cars += site.cars || 0;
         featureTotals.ada += site.adas || 0;
         featureTotals.wheelStops += site.stops || 0;
+        if (site.parkMode === 'gas') featureTotals.gasStations++;
       } else if (ff.kind === 'construction') {
         featureTotals.cranes++;
       } else if (ff.kind === 'containeryard' || ff.kind === 'openstorage') {
@@ -3665,6 +3763,7 @@ var CW3 = {
   stats: stats,
   counts: counts,
   audit: audit,
+  gasStations: function () { return gasStationList.slice(); },
   dispose: dispose,
   _debug: {
     get city() { return cityRef; },

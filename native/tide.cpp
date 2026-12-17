@@ -82,17 +82,19 @@ struct Surface:Entry {
 struct Atlas:Entry { Ref<ImageTexture> tex; bool mip=false; };
 struct Paint:Entry { Ref<ShaderMaterial> material; int flags=-1,images[3]={}; float last[40]={}; };
 struct Batch:Entry {
-    Ref<MultiMesh> mm;
+    Ref<MultiMesh> mm, shadow_mm;
     int capacity=0,mesh=0,visible=-1;
-    bool changed=true,bounds_valid=false,aabb_valid=false;
-    AABB local,full_bounds,aabb_cover;
+    int shadow_cap=0,shadow_mesh=0,shadow_visible=-1;
+    bool changed=true,bounds_valid=false,aabb_valid=false,shadow_changed=true,shadow_aabb_valid=false;
+    AABB local,full_bounds,aabb_cover,shadow_aabb;
     std::vector<float> source;
-    std::vector<int> slots;
-    PackedFloat32Array values;
+    std::vector<int> slots,shadow_slots;
+    PackedFloat32Array values,shadow_values;
 };
 struct Item:Entry {
     RID rid,base,material,skeleton;
-    int bits=-1,joints=0;
+    RID shadow_rid,shadow_base,shadow_mat;
+    int bits=-1,joints=0,main_seen=0,shadow_seen=0;
     float last[16]={};
     std::vector<float> last_pose;
 };
@@ -124,6 +126,18 @@ struct View {
         }
         return true;
     }
+    bool in_shadow(const Vector3 &c,const Vector3 &half,float pad=0.f)const{
+        const float length=std::clamp((c.y+half.y+3.f)/std::max(.05f,light.y),0.f,150.f);
+        const float limit=reach+pad+length+half.x+half.y+half.z;
+        if(c.distance_squared_to(camera)>limit*limit)return false;
+        for(int j=0;j<6;j++){
+            const float gap=normal[j].dot(c)+d[j]+pad+extent[j].dot(half);
+            if(gap>=0)continue;
+            if(shadow[j]<=0)return false;
+            if(gap+shadow[j]*length<0)return false;
+        }
+        return true;
+    }
 };
 template<class T> using Table=std::unordered_map<int,T>;
 class Scene {
@@ -138,7 +152,7 @@ class Scene {
     std::vector<uint16_t> narrow,joints;
     std::vector<uint32_t> wide;
     std::vector<uint8_t> pixels,weights;
-    std::vector<int> previous,active,slots;
+    std::vector<int> previous,active,slots,shadow_slots_tmp;
     View view;
     int epoch=0,culled=0,drawn=0,skinned=0,patches=0;
     std::array<double,101> load_times{};
@@ -149,6 +163,7 @@ class Scene {
     RID world;
     void release(Item &item){
         if(item.rid.is_valid())rs->free_rid(item.rid);
+        if(item.shadow_rid.is_valid())rs->free_rid(item.shadow_rid);
         if(item.skeleton.is_valid())rs->free_rid(item.skeleton);
     }
     template<class T> void purge(Table<T> &entries){
@@ -173,11 +188,11 @@ class Scene {
         if(flags&8)pre+=", depth_test_disabled";
         pre+=";\n#define TIDE_SHADER_V2\n";
         if(toon){
-            pre+="#define TIDE_TOON\n";
+            pre+="#define TIDE_TOON\n#define TIDE_LIT\n";
             if(spec!=20)pre+="#define TIDE_NO_OCEAN\n";
         }else{
             pre+="#define TIDE_NO_TOON\n";
-            if(spec!=20)pre+="#define TIDE_NO_OCEAN\n";
+            if(spec!=20)pre+="#define TIDE_NO_OCEAN\n#define TIDE_UNLIT\n";
         }
         if(flags&1)pre+="#define TIDE_ALPHA\n";
         if(flags&16)pre+="#define TIDE_CUT\n";
@@ -483,8 +498,12 @@ public:
         if(b.mesh!=gid){
             b.mesh=gid;
             b.mm->set_mesh(mi->second.mesh);
+            if(b.shadow_mm.is_valid()){
+                b.shadow_mesh=gid;
+                b.shadow_mm->set_mesh(mi->second.mesh);
+            }
         }
-        b.source.resize(n*16);b.changed=true;b.bounds_valid=false;
+        b.source.resize(n*16);b.changed=true;b.shadow_changed=true;b.bounds_valid=false;
         float *dest=b.source.data();
         for(int i=0;i<n;i++,dest+=16){
             const float *p=matrices.data()+16*i;
@@ -498,30 +517,61 @@ public:
     }
     // MultiMesh has one engine culling volume for the entire batch. Compact
     // its visible rows, preserving source order, colour and fade together.
-    // The original rows stay intact for simulation, picking and the next turn.
-    bool pack(Batch &b,const Surface &mesh,const float *matrix,int bits){
-        const int n=int(b.source.size()/16);
-        const bool filter=n>96&&!(bits&4);
-        // Already-chunked small/medium static MultiMeshes (<=96 instances) stay
-        // resident in VRAM without per-frame CPU repacking or SSBO uploads on turns.
-        if(!filter&&!b.changed&&b.bounds_valid&&b.local==mesh.local&&b.visible>=0){
-            drawn+=b.visible;culled+=n-b.visible;
-            return b.visible>0;
+    // For small/medium batches (n<=96), perform O(1) world-AABB frustum and
+    // directional shadow-range culling on full_bounds. For large shadow-casting
+    // batches (n>96), split directional shadows into a companion SHADOWS_ONLY
+    // MultiMesh containing only instances within directional_shadow_max_distance.
+    struct PackResult { bool main_vis=false; bool shadow_vis=false; bool split=false; };
+    PackResult small_vis(const Batch &b,const Transform3D &world,const Basis &absolute,bool cast,bool shadow_only,int n){
+        PackResult res;
+        if(b.visible<=0){culled+=n;return res;}
+        const Vector3 wc=world.xform(b.full_bounds.get_center());
+        const Vector3 wh=absolute.xform(b.full_bounds.size*.5f);
+        if(shadow_only){
+            res.main_vis=view.in_shadow(wc,wh,0.f);
+            if(res.main_vis)drawn+=b.visible;else culled+=n;
+            return res;
         }
-        const auto center=mesh.local.get_center(),half=mesh.local.size*.5f;
+        const bool in_view=view.visible(wc,wh,false,0.f);
+        const bool in_sh=cast&&view.in_shadow(wc,wh,0.f);
+        if(!in_view&&!in_sh){culled+=n;return res;}
+        drawn+=b.visible;culled+=n-b.visible;
+        res.main_vis=true;
+        if(cast&&!in_sh)res.split=true; // O(1) disable shadow casting beyond shadow range
+        return res;
+    }
+    PackResult pack(Batch &b,const Surface &mesh,const float *matrix,int bits){
+        PackResult res;
+        const int n=int(b.source.size()/16);
+        const bool cast=(bits&1)!=0;
+        const bool shadow_only=(bits&4)!=0;
+        const bool filter=n>96&&!shadow_only;
+        const bool split_shadow=cast&&!shadow_only&&filter;
+        res.split=split_shadow;
         const auto world=world_transform(matrix);
         Basis absolute=world.basis;
         for(int j=0;j<3;j++)absolute[j]=absolute[j].abs();
+        if(!filter&&!b.changed&&b.bounds_valid&&b.local==mesh.local&&b.visible>=0){
+            return small_vis(b,world,absolute,cast,shadow_only,n);
+        }
+        const auto center=mesh.local.get_center(),half=mesh.local.size*.5f;
         const bool need_full=!b.bounds_valid||b.local!=mesh.local;
-        AABB full;
-        bool has_any=false;
+        AABB full, sh_bounds;
+        bool has_any=false, has_sh=false;
         slots.clear();
+        shadow_slots_tmp.clear();
         const bool can_reuse=filter&&!b.changed&&!need_full&&b.visible>0;
         bool covered=can_reuse;
         int any_must=0;
         size_t cur=0;
         const size_t old_n=b.slots.size();
-        const bool cast=(bits&1)!=0;
+        const bool can_reuse_sh=split_shadow&&!b.shadow_changed&&!need_full&&b.shadow_visible>0;
+        bool sh_covered=can_reuse_sh;
+        int sh_must=0;
+        size_t sh_cur=0;
+        const size_t sh_old_n=b.shadow_slots.size();
+        const bool main_cast=cast&&!split_shadow;
+        const bool need_main_pack=filter||b.changed||need_full||b.visible<0;
         for(int i=0;i<n;i++){
             const auto *p=b.source.data()+16*i;
             // Inactive LOD slots collapse to zero scale at the origin.
@@ -535,18 +585,32 @@ public:
                 if(!has_any){full=AABB(c-h,h*2.f);has_any=true;}
                 else{full.expand_to(c-h);full.expand_to(c+h);}
             }
+            Vector3 wc,wh;
+            const bool need_world=filter||split_shadow;
+            if(need_world){wc=world.xform(c);wh=absolute.xform(h);}
+            if(split_shadow&&view.in_shadow(wc,wh,6.f)){
+                shadow_slots_tmp.push_back(i);
+                if(!has_sh){sh_bounds=AABB(c-h,h*2.f);has_sh=true;}
+                else{sh_bounds.expand_to(c-h);sh_bounds.expand_to(c+h);}
+                if(view.in_shadow(wc,wh,0.f)){
+                    sh_must++;
+                    if(sh_covered){
+                        while(sh_cur<sh_old_n&&b.shadow_slots[sh_cur]<i)sh_cur++;
+                        if(sh_cur>=sh_old_n||b.shadow_slots[sh_cur]!=i)sh_covered=false;
+                    }
+                }
+            }
             if(filter){
-                const Vector3 wc=world.xform(c),wh=absolute.xform(h);
-                if(!view.visible(wc,wh,cast,22.f))continue;
+                if(!view.visible(wc,wh,main_cast,14.f))continue;
                 slots.push_back(i);
-                if(view.visible(wc,wh,cast,0.f)){
+                if(view.visible(wc,wh,main_cast,0.f)){
                     any_must++;
                     if(covered){
                         while(cur<old_n&&b.slots[cur]<i)cur++;
                         if(cur>=old_n||b.slots[cur]!=i)covered=false;
                     }
                 }
-            }else{
+            }else if(need_main_pack){
                 slots.push_back(i);
             }
         }
@@ -559,24 +623,79 @@ public:
                 b.mm->set_custom_aabb(b.aabb_cover);
             }
         }
+        // Pack shadow-only MultiMesh when split_shadow is active.
+        if(split_shadow){
+            if(!sh_must&&shadow_slots_tmp.empty()){
+                res.shadow_vis=false;
+            }else if(can_reuse_sh&&sh_covered&&sh_old_n<=shadow_slots_tmp.size()+32){
+                res.shadow_vis=sh_must>0;
+            }else{
+                const int sh_used=int(shadow_slots_tmp.size());
+                if(!sh_used){
+                    b.shadow_changed=false;b.shadow_slots.clear();b.shadow_visible=0;
+                    res.shadow_vis=false;
+                }else{
+                    if(b.shadow_mm.is_null()){
+                        b.shadow_mm.instantiate();
+                        b.shadow_mm->set_transform_format(MultiMesh::TRANSFORM_3D);
+                        b.shadow_mm->set_use_colors(true);
+                    }
+                    if(b.shadow_mesh!=b.mesh){
+                        b.shadow_mesh=b.mesh;
+                        b.shadow_mm->set_mesh(mesh.mesh);
+                    }
+                    if(b.shadow_changed||shadow_slots_tmp!=b.shadow_slots||b.local!=mesh.local){
+                        b.shadow_changed=false;b.shadow_slots.swap(shadow_slots_tmp);
+                        if(b.shadow_cap<sh_used){
+                            b.shadow_cap=sh_used+(sh_used>8?sh_used/4:0);b.shadow_visible=-1;
+                            b.shadow_mm->set_instance_count(b.shadow_cap);
+                            b.shadow_values.resize(b.shadow_cap*16);
+                        }
+                        auto *sout=b.shadow_values.ptrw();
+                        if(sh_used==n)memcpy(sout,b.source.data(),sh_used*16*sizeof(float));
+                        else for(int i=0;i<sh_used;i++)memcpy(sout+i*16,b.source.data()+b.shadow_slots[i]*16,16*sizeof(float));
+                        b.shadow_mm->set_buffer(b.shadow_values);
+                        if(b.shadow_visible!=sh_used){b.shadow_mm->set_visible_instance_count(sh_used);b.shadow_visible=sh_used;}
+                        if(has_sh&&(!b.shadow_aabb_valid||!b.shadow_aabb.encloses(sh_bounds))){
+                            b.shadow_aabb=sh_bounds.grow(8.f);
+                            b.shadow_aabb_valid=true;
+                            b.shadow_mm->set_custom_aabb(b.shadow_aabb);
+                        }
+                    }
+                    res.shadow_vis=true;
+                }
+            }
+        }
+        // Pack main MultiMesh.
+        if(!need_main_pack){
+            drawn+=b.visible;culled+=n-b.visible;
+            res.main_vis=b.visible>0;
+            return res;
+        }
         if(filter&&!any_must&&slots.empty()){
             culled+=n;
-            return false;
+            res.main_vis=false;
+            return res;
         }
         // If every strictly-visible instance is already resident in the previous
-        // 22m guard-band SSBO, skip memcpy & Vulkan set_buffer() completely!
-        if(can_reuse&&covered&&old_n<=slots.size()+96){
-            if(!any_must){culled+=n;return false;}
+        // 14m guard-band SSBO, skip memcpy & Vulkan set_buffer() completely!
+        if(can_reuse&&covered&&old_n<=slots.size()+64){
+            if(!any_must){culled+=n;res.main_vis=false;return res;}
             drawn+=int(old_n);culled+=n-int(old_n);
-            return true;
+            res.main_vis=true;
+            return res;
         }
         const int used=int(slots.size());
         drawn+=used;culled+=n-used;
         if(!used){
             b.changed=false;b.local=mesh.local;b.slots.clear();b.visible=0;
-            return false;
+            res.main_vis=false;
+            return res;
         }
-        if(!b.changed&&slots==b.slots&&b.local==mesh.local)return true;
+        if(!b.changed&&slots==b.slots&&b.local==mesh.local){
+            if(!filter)return small_vis(b,world,absolute,cast,shadow_only,n);
+            res.main_vis=true;return res;
+        }
         b.changed=false;b.local=mesh.local;b.slots.swap(slots);
         if(b.capacity<used){
             b.capacity=used+(used>8?used/5:0);b.visible=-1;
@@ -587,7 +706,13 @@ public:
         else for(int i=0;i<used;i++)memcpy(out+i*16,b.source.data()+b.slots[i]*16,16*sizeof(float));
         b.mm->set_buffer(b.values);
         if(b.visible!=used){b.mm->set_visible_instance_count(used);b.visible=used;}
-        return true;
+        if(!filter){
+            // Undo drawn/culled counted above since small_vis accounts for them.
+            drawn-=used;culled-=n-used;
+            return small_vis(b,world,absolute,cast,shadow_only,n);
+        }
+        res.main_vis=true;
+        return res;
     }
     void submit(const Args &a){
         const int size=a.num(2);
@@ -606,37 +731,70 @@ public:
             }
             gi->second.seen=epoch;
             RID base;
-            if(bits&2){
+            PackResult pr;
+            bool is_batch=(bits&2)!=0;
+            if(is_batch){
                 auto bi=batches.find(id);if(bi==batches.end())continue;
                 bi->second.seen=epoch;
-                if(!pack(bi->second,gi->second,r+4,bits))continue;
+                pr=pack(bi->second,gi->second,r+4,bits);
+                if(!pr.main_vis&&!pr.shadow_vis)continue;
                 base=bi->second.mm->get_rid();
-            }else base=gi->second.mesh->get_rid();
+            }else{
+                pr.main_vis=true;
+                base=gi->second.mesh->get_rid();
+            }
             auto &e=items[id];
-            if(!e.rid.is_valid()){
-                e.rid=rs->instance_create2(base,world);e.base=base;
-                if(e.skeleton.is_valid())rs->instance_attach_skeleton(e.rid,e.skeleton);
-            }
-            else{
-                if(e.base!=base){rs->instance_set_base(e.rid,base);e.base=base;}
-                if(e.seen<epoch-1)rs->instance_set_visible(e.rid,true);
-            }
-            if(e.skeleton.is_valid())skinned++;
             RID material=mat.material->get_rid();
-            if(e.material!=material){rs->instance_geometry_set_material_override(e.rid,material);e.material=material;}
-            if(e.bits!=bits){
-                rs->instance_geometry_set_cast_shadows_setting(e.rid,(bits&4)?RS::SHADOW_CASTING_SETTING_SHADOWS_ONLY:
-                    (bits&1)?RS::SHADOW_CASTING_SETTING_ON:RS::SHADOW_CASTING_SETTING_OFF);
-                e.bits=bits;
+            const bool xform_dirty=!e.seen||memcmp(e.last,r+4,sizeof(e.last));
+            Transform3D xform;
+            if(xform_dirty){xform=world_transform(r+4);memcpy(e.last,r+4,sizeof(e.last));}
+            if(pr.main_vis){
+                const int eff_bits=pr.split?(bits&~1):bits;
+                if(!e.rid.is_valid()){
+                    e.rid=rs->instance_create2(base,world);e.base=base;
+                    if(e.skeleton.is_valid())rs->instance_attach_skeleton(e.rid,e.skeleton);
+                    rs->instance_set_transform(e.rid,xform_dirty?xform:world_transform(r+4));
+                }else{
+                    if(e.base!=base){rs->instance_set_base(e.rid,base);e.base=base;}
+                    if(e.main_seen<epoch-1)rs->instance_set_visible(e.rid,true);
+                    if(xform_dirty)rs->instance_set_transform(e.rid,xform);
+                }
+                if(e.skeleton.is_valid())skinned++;
+                if(e.material!=material){rs->instance_geometry_set_material_override(e.rid,material);e.material=material;}
+                if(e.bits!=eff_bits){
+                    rs->instance_geometry_set_cast_shadows_setting(e.rid,(eff_bits&4)?RS::SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+                        (eff_bits&1)?RS::SHADOW_CASTING_SETTING_ON:RS::SHADOW_CASTING_SETTING_OFF);
+                    e.bits=eff_bits;
+                }
+                e.main_seen=epoch;
+            }else if(e.rid.is_valid()&&e.main_seen==epoch-1){
+                rs->instance_set_visible(e.rid,false);
             }
-            if(!e.seen||memcmp(e.last,r+4,sizeof(e.last))){
-                rs->instance_set_transform(e.rid,world_transform(r+4));memcpy(e.last,r+4,sizeof(e.last));
+            if(pr.shadow_vis){
+                auto &bi=batches.at(id);
+                RID sbase=bi.shadow_mm->get_rid();
+                if(!e.shadow_rid.is_valid()){
+                    e.shadow_rid=rs->instance_create2(sbase,world);e.shadow_base=sbase;
+                    rs->instance_geometry_set_cast_shadows_setting(e.shadow_rid,RS::SHADOW_CASTING_SETTING_SHADOWS_ONLY);
+                    rs->instance_set_transform(e.shadow_rid,xform_dirty?xform:world_transform(r+4));
+                }else{
+                    if(e.shadow_base!=sbase){rs->instance_set_base(e.shadow_rid,sbase);e.shadow_base=sbase;}
+                    if(e.shadow_seen<epoch-1)rs->instance_set_visible(e.shadow_rid,true);
+                    if(xform_dirty)rs->instance_set_transform(e.shadow_rid,xform);
+                }
+                if(e.shadow_mat!=material){rs->instance_geometry_set_material_override(e.shadow_rid,material);e.shadow_mat=material;}
+                e.shadow_seen=epoch;
+            }else if(e.shadow_rid.is_valid()&&e.shadow_seen==epoch-1){
+                rs->instance_set_visible(e.shadow_rid,false);
             }
             e.seen=epoch;active.push_back(id);
         }
         for(int id:previous){
             auto &e=items.at(id);
-            if(e.seen!=epoch)rs->instance_set_visible(e.rid,false);
+            if(e.seen!=epoch){
+                if(e.rid.is_valid()&&e.main_seen==epoch-1)rs->instance_set_visible(e.rid,false);
+                if(e.shadow_rid.is_valid()&&e.shadow_seen==epoch-1)rs->instance_set_visible(e.shadow_rid,false);
+            }
         }
         active.swap(previous);
         if(epoch%1800==0){purge(items);purge(batches);}

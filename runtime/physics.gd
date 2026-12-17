@@ -11,6 +11,9 @@ var structure = StaticBody3D.new()
 var fx = FX.new()
 var bodies: Dictionary = {}
 var shapes: Dictionary = {}
+var phys_mats: Dictionary = {}
+var box_pool: Array = []
+var cyl_pool: Array = []
 var assets_by_shape: Dictionary = {}
 var contacts: Array = []
 var actor_size = 0.
@@ -49,12 +52,30 @@ func _ready() -> void:
 	player.sync_to_physics = false
 	add_child(player)
 
+func _exit_tree() -> void:
+	for node in box_pool:
+		node.free()
+	for node in cyl_pool:
+		node.free()
+	box_pool.clear()
+	cyl_pool.clear()
+
+func _recycle_shape(node: CollisionShape3D) -> void:
+	structure.remove_child(node)
+	if node.shape is CylinderShape3D:
+		if cyl_pool.size() < 96:
+			cyl_pool.append(node)
+			return
+	elif box_pool.size() < 384:
+		box_pool.append(node)
+		return
+	node.queue_free()
+
 func _reset_graph() -> void:
 	for o in bodies.values():
 		o.queue_free()
 	for shape in shapes.values():
-		structure.remove_child(shape)
-		shape.queue_free()
+		_recycle_shape(shape)
 	contacts.clear()
 	bodies.clear()
 	shapes.clear()
@@ -74,28 +95,64 @@ func impact(id: int, other: int, speed: float, point: Vector3) -> void:
 	contacts.append([id,other,speed,point.x,point.y,point.z])
 	received_impacts += 1
 
-func _scenery(data: Array) -> void:
+func _solid_key(a: Array) -> int:
+	# Zero-allocation deterministic key for static collider entries [cx,cy,cz,sx,sy,sz,rot,cyl,asset].
+	var h: int = int(roundf(float(a[0]) * 50.0)) * 73856093
+	h = (h * 31) ^ (int(roundf(float(a[1]) * 50.0)) * 19349663)
+	h = (h * 31) ^ (int(roundf(float(a[2]) * 50.0)) * 83492791)
+	h = (h * 31) ^ (int(roundf(float(a[3]) * 50.0)) * 265443576)
+	h = (h * 31) ^ (int(roundf(float(a[4]) * 50.0)) * 91815541)
+	h = (h * 31) ^ (int(roundf(float(a[5]) * 50.0)) * 374761393)
+	h = (h * 31) ^ (int(roundf(float(a[6]) * 100.0)) * 668265263)
+	h = (h * 31) ^ (int(a[7]) * 1274126177)
+	h = (h * 31) ^ int(a[8])
+	return h
+
+func _scenery(data: Array, player_pos: Vector3) -> void:
 	var remain = {}
+	var dirty = false
+	var far_budget = 16
 	for a in data:
 		var center = Vector3(a[0],a[1],a[2])
 		var size = Vector3(a[3],a[4],a[5]).max(Vector3(.018,.018,.018))
-		var key = hash(a)
+		var key = _solid_key(a)
 		if shapes.has(key):
 			remain[key] = shapes[key]
 			continue
 		if remain.has(key) or not center.is_finite() or not size.is_finite():
 			continue
-		var node = CollisionShape3D.new()
+		# Always add nearby colliders immediately; pace distant (>7m) additions so
+		# entering a 300-collider downtown block never stalls Jolt in one frame.
+		if center.distance_squared_to(player_pos) > 49.0:
+			if far_budget <= 0:
+				continue
+			far_budget -= 1
+		dirty = true
+		var node: CollisionShape3D
 		if a[7]:
-			var cylinder = CylinderShape3D.new()
-			cylinder.radius = size.x*.5
-			cylinder.height = size.y
-			node.shape = cylinder
+			if not cyl_pool.is_empty():
+				node = cyl_pool.pop_back()
+				var cylinder := node.shape as CylinderShape3D
+				cylinder.radius = size.x*.5
+				cylinder.height = size.y
+			else:
+				node = CollisionShape3D.new()
+				var cylinder = CylinderShape3D.new()
+				cylinder.radius = size.x*.5
+				cylinder.height = size.y
+				cylinder.margin = .003
+				node.shape = cylinder
 		else:
-			var box = BoxShape3D.new()
-			box.size = size
-			node.shape = box
-		node.shape.margin = .003
+			if not box_pool.is_empty():
+				node = box_pool.pop_back()
+				var box := node.shape as BoxShape3D
+				box.size = size
+			else:
+				node = CollisionShape3D.new()
+				var box = BoxShape3D.new()
+				box.size = size
+				box.margin = .003
+				node.shape = box
 		node.set_meta("asset",int(a[8]))
 		node.rotation.y = a[6]
 		node.position = center
@@ -103,10 +160,11 @@ func _scenery(data: Array) -> void:
 		remain[key] = node
 	for k in shapes:
 		if not remain.has(k):
-			var old = shapes[k]
-			structure.remove_child(old)
-			old.queue_free()
+			dirty = true
+			_recycle_shape(shapes[k])
 	shapes = remain
+	if not dirty:
+		return
 	# Indices can change when a tile leaves the local physics island. A Jolt
 	# callback may still hold the previous frame's subshape index, so never
 	# walk the engine ownership table with an untrusted contact index.
@@ -170,9 +228,13 @@ func _add_dynamic(a: Array):
 	body.max_contacts_reported = 6
 	body.contact_monitor = true
 	body.set_meta("tide_id",id)
-	body.physics_material_override = PhysicsMaterial.new()
-	body.physics_material_override.friction = .16 if kind in ["trolley","shopping"] else .52 if kind == "ball" else .65
-	body.physics_material_override.bounce = .68 if kind=="ball" else .27 if kind in ["can","apple","orange"] else .1
+	var pmat: PhysicsMaterial = phys_mats.get(kind)
+	if pmat == null:
+		pmat = PhysicsMaterial.new()
+		pmat.friction = .16 if kind in ["trolley","shopping"] else .52 if kind == "ball" else .65
+		pmat.bounce = .68 if kind=="ball" else .27 if kind in ["can","apple","orange"] else .1
+		phys_mats[kind] = pmat
+	body.physics_material_override = pmat
 	body.angular_damp = 1.06 if kind in ["can","ball","orange","apple","drum"] else 2.38
 	body.linear_damp = .24 if kind in ["can","ball","trolley","shopping"] else .38
 	var dims = Vector3(a[5],a[6],a[7]).max(Vector3(.027,.027,.027))
@@ -263,12 +325,18 @@ func sync(data: Dictionary, level: int, dt: float) -> void:
 		weather_wet = data.wet
 		terrain.physics_material_override.friction = .69-.39*weather_wet
 	if data.has("solids"):
-		_scenery(data.solids)
+		_scenery(data.solids, pos)
 	var keep = {}
+	var far_dyn_budget = 6
 	for a in data.dynamic:
 		var id = int(a[0])
 		var body = bodies.get(id)
 		if not body:
+			var dp = Vector3(a[2], a[3], a[4])
+			if dp.distance_squared_to(pos) > 81.0:
+				if far_dyn_budget <= 0:
+					continue
+				far_dyn_budget -= 1
 			body = _add_dynamic(a)
 		keep[id] = true
 		if body.kind == "bucket" and (body.basis.y.y < .47 or a[19]) and body.has_node("Liquid"):

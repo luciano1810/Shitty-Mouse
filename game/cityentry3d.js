@@ -63,7 +63,7 @@ const BAYENTRY=(function(){
     return from+(to-from)*.5*(j-.5+k*k*(3-2*k))/n;
   }
   function build(hub,env){
-    const {city,root,cube,body,luminous,segment,post,panel,solid,color}=env;
+    const {city,root,cube,body,luminous,segment,post,panel,solid,color,captureStation}=env;
     const levels=hub.accessLevels,ground=levels.findIndex(q=>q.id==='street');
     const {facing:f,stairSide:k}=hub;
     const at=(a,b,y)=>({...city.entryPoint(hub,a,b),y});
@@ -104,35 +104,65 @@ const BAYENTRY=(function(){
     const dot=(a,b,y)=>along(a,b-.078,b+.078,y+.027,.156,.052,brass);
     const streetDir=ground===0?1:-1;
     const marina=levels.some(l=>l.marina);
+    hub._entryItems=[];hub._entryParts=[];hub._entryBearings=[];hub._entryBrokenBearings=new Set();hub._entryRuined=false;
+    const entryPanels=CITYPARTS.asset('stationShell','station');entryPanels.noIndex=true;
+    hub._entryPanels=entryPanels;
+    const entryPanel=(text,sub,p,dx,dz,w,h,bg,ink)=>{
+      if(!marina && !CITYPARTS.current())CITYPARTS.frame(entryPanels,()=>panel(text,sub,p,dx,dz,w,h,bg,ink));
+      else panel(text,sub,p,dx,dz,w,h,bg,ink);
+    };
+    const part=(type,fn,bearing=false,pos=null)=>{
+      const o=CITYPARTS.group(type,fn,'station','street');
+      o.hubId=hub.id;
+      hub._entryParts.push(o);
+      if(bearing){
+        hub._entryBearings.push(o);
+        o.beforeBreak=()=>BAYRAIL.onEntryBearingBroken(hub,o,pos||at(2,0,1.5));
+      }
+      return o;
+    };
     // 站口门楣、无障碍引导线和两扇真实入口。
+    const buildPavilion=()=>{
     along(2.92,-2.02,3.58,.064,3.12,.132,stone);
     if(!marina){
-      along(3.08,-2.04,3.61,3.23,2.92,.2,ivory);
-      along(3.08,-1.94,3.54,3.108,2.78,.05,glow,true);
-      for(const b of [-1.86,3.48])pier(4.18,b,.15,3.26,.145,steel);
-    }else for(const b of [-1.77,3.44])pier(4.42,b,3.55,6.12,.053,steel);
+      part('stationCanopy',()=>{
+        along(3.08,-2.04,3.61,3.23,2.92,.2,ivory);
+        along(3.08,-1.94,3.54,3.108,2.78,.05,glow,true);
+        panel(hub.name,lines.map(t=>t.code+'  '+t.name).join('   '),at(4.48,.72,3.2),
+          f.x,f.z,5.62,1.28,'#303638');
+        for(let i=0;i<lines.length;i++){
+          along(4.5,-2.04+5.58*i/lines.length,-2.04+5.58*(i+1)/lines.length,2.49,.14,.11,lines[i].color,true);
+        }
+      });
+      // 前部两根入口雨棚承重柱
+      for(const b of [-1.86,3.48]){
+        part('stationColumn',()=>pier(4.18,b,.15,3.26,.145,steel),true,at(4.18,b,1.5));
+      }
+    }else{
+      for(const b of [-1.77,3.44])pier(4.42,b,3.55,6.12,.053,steel);
+      panel(hub.name,lines.map(t=>t.code+'  '+t.name).join('   '),at(4.48,.72,3.03),
+        f.x,f.z,5.62,1.03,'#11374a');
+      for(let i=0;i<lines.length;i++){
+        along(4.5,-2.04+5.58*i/lines.length,-2.04+5.58*(i+1)/lines.length,2.49,.14,.11,lines[i].color,true);
+      }
+    }
     for(const b of [0,2.22]){
       across(b?streetDir*.77:1.51,4.47,b,.148,.16,.036,brass);
       if(!b)along(1.72,-.47,.47,.149,.21,.037,brass);
       else for(const a of [2.18,3.43])arrow(a,b,street,-1,0,graphite);
     }
-    panel(hub.name,lines.map(t=>t.code+'  '+t.name).join('   '),at(4.48,.72,marina?3.03:3.2),
-      f.x,f.z,5.62,marina?1.03:1.28,marina?'#11374a':'#303638');
-    for(let i=0;i<lines.length;i++){
-      along(4.5,-2.04+5.58*i/lines.length,-2.04+5.58*(i+1)/lines.length,2.49,.14,.11,lines[i].color,true);
-    }
-    panel('直梯',marina?'R / A 站台 · 3F 餐饮':'',at(1.49,0,2.58),f.x,f.z,2,marina?.68:.53,graphite);
+    entryPanel('直梯',marina?'R / A 站台 · 3F 餐饮':'',at(1.49,0,2.58),f.x,f.z,2,marina?.68:.53,graphite);
     const guides=[-1,1].filter(d=>levels[ground+d]).map(d=>
       route(destination(ground,d)).title+(d>0?' ↑':' ↓'));
-    panel('楼梯',guides.join('   '),at(1.56,2.25,2.48),f.x,f.z,1.49,.59,graphite);
+    entryPanel('楼梯',guides.join('   '),at(1.56,2.25,2.48),f.x,f.z,1.49,.59,graphite);
     // 入口正对的是转角墙。把真正的去向标在低处，箭头朝向楼梯，颜色随线路。
     for(let j=0;j<guides.length;j++){
       const dir=ground===0 || j===1?1:-1,r=route(destination(ground,dir));
       const y=guides.length===1?1.1:.84+j*.60;
-      panel((k>0?'←  ':'')+guides[j]+(k<0?'  →':''),dir>0?'上行站厅':'下行站厅',
+      entryPanel((k>0?'←  ':'')+guides[j]+(k<0?'  →':''),dir>0?'上行站厅':'下行站厅',
         at(-1.467,2.23,y),f.x,f.z,1.42,.52,graphite,r.ink);
     }
-    if(!marina)CITYPARTS.group('sign',()=>{
+    if(!marina)part('stationSign',()=>{
       const flag=at(4.31,-2.20,0);
       post(flag,0,3.22,.127,graphite);
       lines.forEach((l,i)=>panel(l.code,'',at(4.31,-2.20,3.1-i*.74),f.x,f.z,.73,.69,l.color,'#17191b'));
@@ -253,20 +283,45 @@ const BAYENTRY=(function(){
       }
     }
     for(const a of [-1.56,1.56]){
-      for(const b of [1.41,bottom,turn,outer])pier(a,b,low-.23,high,.118,steel);
+      // 地面楼梯井两侧主承重角柱（与入口前柱共同构成站口 4 根承重柱）
+      if(!marina){
+        part('stationColumn',()=>pier(a,1.41,0,Math.min(high,3.35),.145,steel),true,at(a,1.41,1.5));
+        if(low<0)pier(a,1.41,low-.23,0,.118,steel);
+        if(high>3.35)pier(a,1.41,3.35,high,.118,steel);
+        for(const b of [bottom,turn,outer])pier(a,b,low-.23,high,.118,steel);
+      }else{
+        for(const b of [1.41,bottom,turn,outer])pier(a,b,low-.23,high,.118,steel);
+      }
       for(let i=0;i<levels.length;i++){
         const y=levels[i].y,h=(levels[i+1]?.y??high)-y;
         if(y<0)along(a,bottom,outer,y+h*.5,.14,h,stone);
-        else{
+        else if(!marina){
+          part('stationWall',()=>{
+            along(a,bottom,outer,y+.49,.14,.98,'#b5a89c');
+            along(a,bottom,outer,y+h-.31,.14,.62,ivory);
+            for(let b=bottom+.63;b<outer;b+=.88)pier(a,b,y+.97,y+h-.62,.077,steel);
+            along(a,bottom,outer,y+.97,.163,.098,accent,true);
+          });
+        }else{
           along(a,bottom,outer,y+.49,.14,.98,'#b5a89c');
           along(a,bottom,outer,y+h-.31,.14,.62,ivory);
           for(let b=bottom+.63;b<outer;b+=.88)pier(a,b,y+.97,y+h-.62,.077,steel);
+          along(a,bottom,outer,y+.97,.163,.098,accent,true);
         }
-        along(a,bottom,outer,y+.97,.163,.098,accent,true);
+        if(y<0)along(a,bottom,outer,y+.97,.163,.098,accent,true);
       }
     }
-    across(-1.59,1.59,outer,(low+high)*.5,.14,high-low,stone);
-    along(0,1.40,outer,high,3.43,.18,ivory);
+    if(!marina && high>0){
+      if(low<0)across(-1.59,1.59,outer,low*.5,.14,-low,stone);
+      part('stationWall',()=>across(-1.59,1.59,outer,high*.5,.14,high,stone));
+      part('stationCanopy',()=>along(0,1.40,outer,high,3.43,.18,ivory));
+    }else{
+      across(-1.59,1.59,outer,(low+high)*.5,.14,high-low,stone);
+      along(0,1.40,outer,high,3.43,.18,ivory);
+    }
+    };
+    if(!marina && captureStation)captureStation(hub._entryItems,buildPavilion);
+    else buildPavilion();
     const centre=at(0,5.61,0),yaw=Math.atan2(f.x,f.z);
     solid(hub.shaft.x,hub.shaft.z,2.87,high,2.77,0,yaw);
     solid(centre.x,centre.z,5.19,high,3.07,0,yaw);

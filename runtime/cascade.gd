@@ -111,6 +111,10 @@ func _card(layer: int, kind: Plume, at: Vector3, w: float, h: float, t: float, s
 func _light(at: Vector3, size: float, power: float, color: Color) -> void:
 	if power<.05 or lamps>=glow.size():
 		return
+	for i in lamps:
+		if glow[i].position.distance_squared_to(at)<2.25:
+			glow[i].light_energy=maxf(glow[i].light_energy,power)
+			return
 	var l=glow[lamps]
 	lamps+=1
 	l.visible=true

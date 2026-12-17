@@ -184,6 +184,69 @@ const CITYPLAY = (function(){
       group.npcs.push(n);
     });
   }
+  const anchorRoles={child:'kid',office:'commuter',worker:'staff',runner:'jogger',fisher:'courier',resident:'walker'};
+  const anchorOrder={vendor:0,carry:1,play:2,parent:3,sit:4,queue:5,work:6,stroll:7,browse:8};
+  const anchorFillerCap={market:4,night:4,fish:4,bus:3,playground:2,dogpark:2,park:2,site:2,wharf:2,boardwalk:2};
+  let placeGrid=null, placeCount=-1;
+  function placeAnchorsFor(i,j){
+    if(typeof CL3==='undefined' || !CL3.placeAnchors) return null;
+    const all=CL3.placeAnchors();
+    if(!all.length) return null;
+    if(!placeGrid || placeCount!==all.length){
+      placeGrid=new Map(); placeCount=all.length;
+      for(const a of all){
+        if(isOld(a.x,a.z) || CITY3D.site.airfield(a.x,a.z)) continue;
+        const key=Math.floor(a.x/SIDE)+','+Math.floor(a.z/SIDE);
+        if(!placeGrid.has(key)) placeGrid.set(key,[]);
+        placeGrid.get(key).push(a);
+      }
+      for(const list of placeGrid.values()){
+        list.sort((a,b)=>(anchorOrder[a.postType]??9)-(anchorOrder[b.postType]??9) || (b.front?1:0)-(a.front?1:0));
+      }
+    }
+    return placeGrid.get(i+','+j) || null;
+  }
+  function placeCrew(group){
+    const list=placeAnchorsFor(group.i,group.j);
+    if(!list || !list.length) return 0;
+    const seenFiller=Object.create(null);
+    let added=0;
+    for(const a of list){
+      if(added>=6) break;
+      const fkey=a.fillerId || a.stop?.id || a.id;
+      const cap=anchorFillerCap[a.type] || 2;
+      if((seenFiller[fkey]||0)>=cap) continue;
+      const px=a.x*TILE, py=a.z*TILE;
+      if(group.npcs.some(o=>Math.hypot(o.x-px,o.y-py)<.85*TILE) ||
+         G.npcs.some(o=>Math.hypot(o.x-px,o.y-py)<.85*TILE)) continue;
+      if(a.pose!=='sit' && !npcPassable(px,py,11)) continue;
+      const rnd=npcRng(npcHash32('anchor|'+a.id+'|'+(a.identity||'')));
+      const type=anchorRoles[a.identity] || (NPC_KINDS[a.identity]?a.identity:'walker');
+      const n=person(type,{x:Math.floor(a.x),y:Math.floor(a.z)},rnd);
+      n.anchorId=a.id;
+      n.dailyRole=a.postType==='vendor'?'staff':(DAILY3.identities[a.identity]||type);
+      n.x=px; n.y=py; n.ang=Math.PI/2-(a.yaw||0);
+      const loop=a.loop;
+      const points=loop?.pts.map(q=>({x:q.x*TILE,y:q.z*TILE}));
+      const pace=a.postType==='play'?1.95:(a.postType==='carry'?0.82:0.92);
+      n.post={type:a.postType,x:px,y:py,ang:n.ang,group:fkey,points,
+        index:points&&points.length>1?1:0,duration:6+n.seed%7,clock:(n.seed%23)*.21,
+        phone:!!a.phone,pace:pace*TILE};
+      if(a.pose==='sit') n.seatMix=1;
+      if(a.pet) n.pet=true;
+      if(a.identity==='worker'){
+        Object.assign(n.look,{hatKind:'helmet',hat:'#f2c94c',hatColor:'#f2c94c',top:'reflective',topLabel:'反光背心'});
+      }
+      if(a.crate){n.look.prop='crate';n.look.bag=false;n.look.hasUmb=false;}
+      if(a.phone && !a.crate){n.look.prop='none';n.look.bag=false;}
+      n.look.sig=npcLookKey(n.look);
+      DAILY3.assign(n);
+      group.npcs.push(n);
+      seenFiller[fkey]=(seenFiller[fkey]||0)+1;
+      added++;
+    }
+    return added;
+  }
   function populate(i,j,x,z){
     const seed = npcHash32('block:'+i+','+j), random = npcRng(seed);
     const spots = [];
@@ -197,6 +260,7 @@ const CITYPLAY = (function(){
     const group = {i,j,npcs:[],items:[]};
     siteCrew(group,random);
     TIDE_STAFF.outside(group,SIDE);
+    const anchored=placeCrew(group);
     if(!spots.length) return group;
     const zone = CITY3D.districtAt(spots[0].x,spots[0].y);
     const [people,props] = publicLife[zone && zone.kind] || publicLife.residential;
@@ -211,9 +275,11 @@ const CITYPLAY = (function(){
     const crowd = zone && ['commercial','downtown'].includes(zone.kind);
     const retail=crowd && CITY3D.buildings.some(b=>b.complex &&
       (b.cx-(i+.5)*SIDE)**2+(b.cy-(j+.5)*SIDE)**2<34*34);
-    const count=Math.min(retail?7:crowd?4:3,Math.ceil(spots.length*(retail ? .64 : .4)));
+    const target=Math.max(2,(retail?7:crowd?5:4)-Math.floor(anchored/2));
+    const count=Math.min(target,Math.ceil(spots.length*(retail ? .64 : .46)));
     for(let k=0;k<count;k++){
-      const p = spots.find(p=>cellDistance(p,x,z)>2);
+      const p = spots.find(p=>cellDistance(p,x,z)>2 &&
+        !group.npcs.some(o=>Math.hypot(o.x-(p.x+.5)*TILE,o.y-(p.y+.5)*TILE)<1.4*TILE));
       if (!p) break;
       spots.splice(spots.indexOf(p),1);
       const role=retail && k<3?['shopper','courier','tourist'][k]:choose(people,random);
@@ -230,7 +296,7 @@ const CITYPLAY = (function(){
     const m=DAILY3.minute();
     if(m===streetMinute)return;
     streetMinute=m;
-    const away=n=>n.routine.id==='home' || n.kind==='kid' && n.routine.id==='study' ||
+    const away=n=>(n.routine.id==='home' && n.post?.type!=='queue') || n.kind==='kid' && n.routine.id==='study' ||
       n.siteWorker && n.routine.id==='standby' && n.post?.type==='carry';
     const hidden=n=>{
       const d=Math.hypot(n.x-rat.x,n.y-rat.y)/TILE;
@@ -272,20 +338,35 @@ const CITYPLAY = (function(){
       })) continue;
       retire(g);
     }
+    const strict=typeof Tide!=='undefined'&&!!Tide.strictVerify;
+    let built=0,pending=false;
+    const toBuild=[];
     for(let i=Math.floor((x-WAKE)/SIDE);i<=Math.floor((x+WAKE)/SIDE);i++){
       for(let j=Math.floor((z-WAKE)/SIDE);j<=Math.floor((z+WAKE)/SIDE);j++){
-        if(Math.hypot((i+.5)*SIDE-x,(j+.5)*SIDE-z)>WAKE) continue;
+        const d=Math.hypot((i+.5)*SIDE-x,(j+.5)*SIDE-z);
+        if(d>WAKE) continue;
         if(isOld(i*SIDE,j*SIDE) && isOld((i+1)*SIDE-1,(j+1)*SIDE-1)) continue;
         const key=i+','+j;
         let g=districts.get(key);
         if(!g){
-          g=populate(i,j,x,z); districts.set(key,g);
+          toBuild.push({i,j,key,d});
         } else if(!awake.has(g)){
           for(const k of ['npcs','items']) G[k].push(...g[k].filter(o=>!o.broken&&!o.prankVisitor));
+          awake.add(g);
         }
-        awake.add(g);
       }
     }
+    if(toBuild.length){
+      if(!strict)toBuild.sort((a,b)=>a.d-b.d);
+      for(const c of toBuild){
+        if(!strict && built>=1){pending=true;break;}
+        const g=populate(c.i,c.j,x,z);
+        districts.set(c.key,g);
+        awake.add(g);
+        built++;
+      }
+    }
+    if(pending){lastX=-1e9;lastZ=-1e9;}
     streetMinute=-1;streetHours();
   }
 
@@ -362,6 +443,7 @@ const CITYPLAY = (function(){
     n.asked=(n.asked||0)+1;
     npcLook(n,rat.x,rat.y,.56,1.6);
     n.bubble={txt:line,life:2.6,max:2.6};
+    if(typeof TideSpeech!=='undefined')TideSpeech.npc(n,line,'talk');
     UI3.toast((plan.level+1)+'F '+role+'「'+line+'」','info');
     return true;
   }
@@ -737,6 +819,7 @@ const CITYPLAY = (function(){
     G.inBuilding=null;
     streetMinute=-1;offDuty.clear();
     generation++; cooldown.clear(); districts.clear(); awake.clear(); rooms.clear();
+    placeGrid=null; placeCount=-1;
     templates=null; lastX=lastZ=NaN;
   }
 
@@ -746,12 +829,31 @@ const CITYPLAY = (function(){
   function act(rec){
     const type=rec.type, x=rec.px, y=rec.py;
     const choice=rec.variant?.key;
+    const effect=rec.variant?.effect;
+    if(effect){
+      // 声响吸引猫，飞溅和散落物惊动视线内的近邻。仍用原有的追逐、噪声和食物系统。
+      const loud=['noise','music','ding'].includes(effect);
+      const radius=loud?174:115;
+      for(const n of G.npcs){
+        if(!n.dead&&dist(n.x,n.y,x,y)<radius&&lineOfSight(x,y,n.x,n.y))npcStartle(n,1);
+      }
+      if(loud){
+        for(const c of G.cats){
+          if(c.dead||c.floor!==0||c.stun>0||dist(c.x,c.y,x,y)>=520)continue;
+          lureCat(c,x,y,4);
+        }
+      }
+      if(!['fish','milk','cheese','glow','rice','coffee','chili'].includes(effect)){
+        addNoise(loud?27:effect==='dust'?19:14,x,y);
+        return;
+      }
+    }
     if (['cone','barrier','trash','plantPot'].includes(type)) PURSUIT.record('cleanup');
     if(choice==='umbrella'){
       rat.hidden=Math.max(rat.hidden,4.5);
       G.quietT=Math.max(G.quietT,8);
-    }else if(treats[type]){
-      const meal={soda:'milk',snack:'cheese',coffee:'glow',pancake:'cheese',seafood:'milk'}[choice]||treats[type];
+    }else if(treats[type]||effect){
+      const meal=effect||{soda:'milk',snack:'cheese',coffee:'glow',pancake:'cheese',seafood:'milk'}[choice]||treats[type];
       const a=Math.atan2(rat.y-y,rat.x-x);
       let px=rat.x,py=rat.y;
       for(const angle of [a,a+.8,a-.8,a+1.6,a-1.6]){
@@ -788,70 +890,16 @@ const CITYPLAY = (function(){
   }
 
   const streetActors=()=>outdoor || G;
-  // 近处激活交互以后，NPC 成为唯一的位置来源。模型按距离切换，
-  // 不把已经走远的行人送回最初的激活点，也不在身后留下第二个 NPC。
+  // 全城所有室外行人与场所角色均统一直接生成为 G.npcs（不再保留 CL3 视觉替身转正路径）。
   function detach(p){
+    if(!p?.actor) return;
     const list=streetActors().npcs;
     const ix=list.indexOf(p.actor);
     if(ix>=0)list.splice(ix,1);
     p.actor=null;
     p.umbrella=undefined;p.lying=false;
   }
-  const roles={child:'kid',office:'commuter',worker:'staff',runner:'jogger',fisher:'courier',resident:'walker'};
-  function pedestrian(p,d,dt){
-    if(p.actor && p.version!==generation)detach(p);
-    if(p.actor){
-      const n=p.actor;
-      const x=n.x/TILE,z=n.y/TILE,step=Math.hypot(x-p.x,z-p.z);
-      p.x=x;p.z=z;p.yaw=Math.PI/2-n.ang;
-      p.moving=step>dt*.15 && !n.dead;
-      p.phase=n.stepPhase??p.phase;
-      p.swing=p.moving?Math.cos(p.phase)*p.stride:0;
-      p.bob=p.moving?Math.sin(p.phase*2)*.018:0;
-      p.seatMix=n.seatMix||0;p.pose=p.seatMix>.5?'sit':'stand';
-      p.phone=n.activity==='phoneCheck';
-      p.gesture=!!(n.activity && !p.phone && n.activity!=='listen');
-      if(p.crate && n.dropped)p.crate=false;
-      p.lying=n.dead || n.state==='downed' || n.state==='slip';
-      p.umbrella=n.umb>.35;
-      return true;
-    }
-    if(G.inBuilding || BAYRAIL.active() || rat.deck || !G.running || G.over || G.floor!==0)return false;
-    const post=p.arrived && (p.mode==='post'||p.mode==='postloop')?p.post:null;
-    // 走向摊位或门口的人也在人行道上，玩家走近同样要能看见、躲开、踩滑。
-    const street=(p.mode==='street'||p.mode==='approach'||p.mode==='entry') && p.pathKind==='walk';
-    if(d>12 || (!post && !street) || isOld(p.x,p.z) || CITY3D.site.airfield(p.x,p.z) ||
-        !npcPassable(p.x*TILE,p.z*TILE,12))return false;
-    const rnd=npcRng(npcHash32('walker|'+p.id+'|'+p.identity));
-    const type=roles[p.identity] || (NPC_KINDS[p.identity]?p.identity:'walker');
-    const n=person(type,{x:Math.floor(p.x),y:Math.floor(p.z)},rnd);
-    n.fromCrowd=true;
-    n.daySeed=p.id;
-    n.dailyRole=post?.postType==='vendor'?'staff':DAILY3.identities[p.identity]||type;
-    DAILY3.assign(n);
-    n.x=p.x*TILE;n.y=p.z*TILE;n.ang=Math.PI/2-p.yaw;
-    n.walkSpeed=(post && !p.moving?0:p.pace||0)*TILE;
-    n.vx=Math.cos(n.ang)*n.walkSpeed;n.vy=Math.sin(n.ang)*n.walkSpeed;
-    n.stepPhase=p.phase;n.stepLength=p.stepLength??.56;
-    n.stepWeight=p.stepWeight??(n.walkSpeed?1:0);n.runMix=p.runMix||0;
-    n.restT=Math.max(0,p.wait||0);
-    n.look.scale=p.scale;
-    if(post){
-      const loop=post.loop;
-      const points=loop?.pts.map(q=>({x:q.x*TILE,y:q.z*TILE}));
-      const next=loop?.cum.findIndex(s=>s>p.pathS+.02);
-      n.post={type:post.postType,x:post.x*TILE,y:post.z*TILE,ang:Math.PI/2-(post.yaw||0),
-        group:post.fillerId,points,index:points && next>0?next%points.length:0,
-        duration:6+n.seed%7,clock:(n.seed%23)*.21,phone:!!post.phone,pace:p.speed*TILE};
-      n.seatMix=p.seatMix||0;
-      if(post.crate){n.look.prop='crate';n.look.bag=false;n.look.hasUmb=false;}
-      if(post.phone && !post.crate){n.look.prop='none';n.look.bag=false;}
-    }
-    for(const key of ['shirt','pants','skin','hair'])n.look[key]='#'+p.look[key].getHexString();
-    n.look.sig=npcLookKey(n.look);
-    p.actor=n;p.version=generation;
-    return true;
-  }
+  function pedestrian(){ return false; }
 
   // The polyline traffic renderer already has the exact wheelbase, bearing and
   // deck height. Use them for contact, keeping one copy of each visible car.
@@ -860,29 +908,136 @@ const CITYPLAY = (function(){
     const ux=Math.sin(car.yaw),uy=Math.cos(car.yaw);
     const body=car.effect || {generation,kind:car.type,claimAsset:car.claimAsset,slipCount:0};
     return Object.assign(body,{x:car.x*TILE,y:car.z*TILE,w:mesh.len*car.scale*TILE,h:mesh.wid*car.scale*TILE,
-      deckY:car.y,dir:(Math.round(Math.atan2(uy,ux)*2/Math.PI)+4)%4,
+      deckY:car.y,yaw:car.yaw,dir:(Math.round(Math.atan2(uy,ux)*2/Math.PI)+4)%4,
       speed:car.speed*TILE,vx:ux*car.speed*TILE,vy:uy*car.speed*TILE});
   }
   function crashTraffic(car,mesh,fromRat,cause='impact'){
-    if(!car.active || car.effect?.crashed || G.pursuit && !fromRat)return false;
+    if(!car.active || G.pursuit && !fromRat)return false;
+    if(car.effect?.crashed){
+      if(!car.effect.exploded && (cause==='car'||cause==='boom'||cause==='fire')){
+        car.effect.ratCrash=!!(fromRat || car.effect.ratCrash);
+        crashCar(car.effect,cause);
+        return true;
+      }
+      return false;
+    }
     const body=vehicleBody(car,mesh);
+    body.impactSpeed=Math.max(body.impactSpeed||0,car.speed*TILE);
     body.ratCrash=!!(fromRat || body.ratCrash);
     car.effect=body;
     car.speed=0;
     crashCar(body,cause);
     return true;
   }
+  // 冲刺撞到行驶中车辆：不再直接秒炸，改为急刹或打滑失控，取决于当前车速。
+  function nudgeTraffic(car,mesh,fromRat){
+    if(!car.active || !mesh || G.pursuit && !fromRat)return false;
+    const body=vehicleBody(car,mesh);
+    if(body.crashed){
+      if(body.exploded)return false;
+      const p={x:car.x,z:car.z,base:car.y,y:car.y+.45,scope:'street'};
+      sfx.hitBreak();
+      if(body.burning>0){
+        body.burning=Math.max(.35,body.burning-.45);
+        WRECK3.scatter(p,'fire',8,1.0);
+        addText(body.x,body.y-32,'火势加大！','#ff8a42',13);
+        return true;
+      }
+      // 补刀引燃：已抛锚车辆可被任意主角反复冲刺砸出火星引燃（救护车 2 次即燃，卡皮巴拉 3 次，其余 5 次）
+      const need=car.type==='ambulance'?2:rat.hero==='capybara'?3:5;
+      body.bashHits=(body.bashHits||0)+1;
+      WRECK3.scatter(p,body.bashHits>=need-1?'fire':'glass',7,.92);
+      if(body.bashHits>=need){
+        body.ratCrash=!!(fromRat||body.ratCrash);
+        const root=Evidence.active||Evidence.of(body)||Evidence.begin('impact','砸车引燃',body,{x:car.x,z:car.z});
+        Evidence.attach(body,root);
+        Evidence.within(root,igniteCar,body,'impact');
+      }else{
+        addText(body.x,body.y-30,'再撞 '+(need-body.bashHits)+' 次引燃','#ffbe76',13);
+      }
+      return true;
+    }
+    const spd=car.speed||0;
+    car.effect=body;
+    body.ratCrash=!!(fromRat||body.ratCrash);
+    const root=Evidence.active||Evidence.begin('impact','冲撞车辆',body,{x:car.x,z:car.z});
+    Evidence.attach(body,root);
+    sfx.horn();
+    addNoise(14,body.x,body.y);
+    G.shake=Math.max(G.shake,.38);G.shakeT=.1;
+    if(car.type==='fuelTruck' && typeof TideFire!=='undefined' && TideFire.spillFuel){
+      TideFire.spillFuel(car.x,car.y,car.z,'street',1.65,fromRat);
+    }
+    // 低速车被撞惊吓急刹即可稳住，救护车更易急打方向失控打滑
+    if(spd<(car.type==='ambulance'?3.2:4.8)){
+      car.speed=Math.max(0,spd*.22);
+      car.grace=Math.max(car.grace||0,.4);
+      body.brakeCool=G.t+.6;
+      addText(body.x,body.y-34,'叭！急刹！','#ffe0a0',14);
+      WRECK3.scatter({x:car.x,z:car.z,base:car.y,y:car.y+.36,scope:'street'},'glass',5,.72);
+      return true;
+    }
+    // 中高速车急打方向打滑，车速越快越容易失控撞墙、撞车甚至冲下高架
+    const side=Math.random()<.5?-1:1;
+    const slipDur=clamp(.82+(spd-4.8)*.15,.85,CFG.car.slipTime);
+    body.slipT=slipDur;
+    body.slipA=Math.atan2(DIRV[body.dir][1],DIRV[body.dir][0])+side*rnd(.55,1.02);
+    body.turn=Math.sign(Math.sin(body.slipA-Math.atan2(DIRV[body.dir][1],DIRV[body.dir][0])))||side;
+    body.impactSpeed=Math.max(body.impactSpeed||0,spd*TILE);
+    body.ratIncidentUntil=G.t+slipDur+.35;
+    if(car.highway && spd>=8.2 && CITYIMPACT.skid(car,mesh,body))return true;
+    sfx.carSkid();
+    addText(body.x,body.y-42,'急刹打滑！','#ffd67a',16);
+    WRECK3.scatter({x:car.x,z:car.z,base:car.y,y:car.y+.36,scope:'street'},'stone',7,.82);
+    return true;
+  }
+  function skidTraffic(car,mesh,fromRat,label='水滑打滑！'){
+    if(!car.active || !mesh || car.effect?.crashed || car.effect?.slipT>0 || (car.speed||0)<3.6)return false;
+    if(G.pursuit && !fromRat)return false;
+    const body=vehicleBody(car,mesh);
+    car.effect=body;
+    body.ratCrash=!!(fromRat||body.ratCrash);
+    const root=Evidence.active||Evidence.begin('impact',label,body,{x:car.x,z:car.z});
+    Evidence.attach(body,root);
+    const side=Math.random()<.5?-1:1;
+    const slipDur=clamp(.78+(car.speed-3.6)*.14,.8,CFG.car.slipTime);
+    body.slipT=slipDur;
+    body.slipA=Math.atan2(DIRV[body.dir][1],DIRV[body.dir][0])+side*rnd(.5,.95);
+    body.turn=Math.sign(Math.sin(body.slipA-Math.atan2(DIRV[body.dir][1],DIRV[body.dir][0])))||side;
+    body.impactSpeed=Math.max(body.impactSpeed||0,car.speed*TILE);
+    body.ratIncidentUntil=G.t+slipDur+.35;
+    sfx.carSkid();
+    if(Math.hypot(car.x-rat.x/TILE,car.z-rat.y/TILE)<26)addText(body.x,body.y-40,label,'#9de2ff',15);
+    return true;
+  }
   function traffic(car,mesh,dt){
     if(!mesh || !G3.started || G3.paused || !G.running || G.over || G.floor!==0 || G.inBuilding || BAYRAIL.active() || G.inPipe) return false;
     if(car.effect && car.effect.generation!==generation) car.effect=null;
     let body=car.effect;
+    if(body && body.fireHeat>0 && !(body.burning>0)){
+      body.fireHeat=Math.max(0,body.fireHeat-dt*.45);
+    }
     if(body && body.crashed){
       body.crashT+=dt;
-      if(!body.exploded && (body.burning-=dt)<=0){
-        explodeCar(body);
-        car.color.setHex(0x423832);
+      if(!body.exploded && body.burning>0){
+        const wet=!(body.deckY>.55)?CX.wet(body.x,body.y):(G.weather?.wetness||0);
+        if(wet>.55){
+          body.douseT=(body.douseT||0)+dt*wet;
+          if(body.douseT>=1.35)extinguishCar(body);
+        }else{
+          body.douseT=Math.max(0,(body.douseT||0)-dt*.4);
+          body.burning-=dt;
+          if(body.burning<1.1 && !body.warned){
+            body.warned=true;
+            WRECK3.scatter({x:car.x,z:car.z,base:car.y,y:car.y+.52,scope:'street'},'fire',12,1.2);
+          }
+          if(body.burning<=0){
+            explodeCar(body);
+            car.color.setHex(0x423832);
+          }
+        }
       }
-      if(body.towed || !body.responding && body.exploded && body.crashT>14 && Math.hypot(car.x-rat.x/TILE,car.z-rat.y/TILE)>14 &&
+      if(body.towed || !body.responding && (body.exploded || !(body.burning>0)) && body.crashT>14 && Math.hypot(car.x-rat.x/TILE,car.z-rat.y/TILE)>14 &&
           !CL3.inView(car.x,car.z,car.y)){
         car.active=false;car.effect=null;
       }
@@ -935,17 +1090,31 @@ const CITYPLAY = (function(){
       }
     }
     if(body.slipT>0 && !body.crashed){
+      body.impactSpeed=Math.max(body.impactSpeed||0,car.speed*TILE);
       body.slipT=Math.max(0,body.slipT-dt);
       car.speed*=Math.exp(-1.55*dt);
       body.skid=.77*body.turn*Math.sin(Math.PI*body.slipT/CFG.car.slipTime);
       const ahead=car.yaw+body.skid;
+      const ax=(x+Math.sin(ahead)*w*.53)/TILE,az=(y+Math.cos(ahead)*w*.53)/TILE;
+      if(!car.highway && typeof CITY3D!=='undefined' && CITY3D.isSea?.(ax,az)){
+        const gap=typeof CITYDAMAGE!=='undefined' && CITYDAMAGE.seawallGapNear?.(ax,az,4.8);
+        if(gap && typeof CITYIMPACT!=='undefined' && CITYIMPACT.plungeSea(car,mesh,body,gap))return true;
+      }
       if(!car.highway && isBlockedAt(x+Math.sin(ahead)*w*.53,y+Math.cos(ahead)*w*.53,6)) crashCar(body,'wall');
+      if(!body.crashed && typeof CL3!=='undefined' && CL3.impactCars){
+        const rHit=(w+h)*.28/TILE;
+        CL3.impactCars(car.x,car.y,car.z,rHit,(other,om)=>{
+          if(other===car || body.crashed)return;
+          crashCar(body,'car');
+          crashTraffic(other,om,!!(body.ratCrash || playerSkid(body)),'car');
+        });
+      }
     }
     if(body.crashed){
       car.speed=0; car.effect=body;
       return true;
     }
-    if(car.effect && !body.slipT) car.effect=null;
+    if(car.effect && !body.slipT && !(body.fireHeat>0) && !(body.brakeCool>G.t)) car.effect=null;
     return false;
   }
 
@@ -969,5 +1138,5 @@ const CITYPLAY = (function(){
     }
     return best;
   }
-  return {reset,update,pedestrian,detach,streetActors,register,nearby,landmark,use,previewCats,enter,leave,act,talk,traffic,crashTraffic,escape,inside:()=>!!outdoor};
+  return {reset,update,pedestrian,detach,streetActors,register,nearby,landmark,use,previewCats,enter,leave,act,talk,traffic,crashTraffic,nudgeTraffic,skidTraffic,vehicleBody,escape,inside:()=>!!outdoor};
 })();

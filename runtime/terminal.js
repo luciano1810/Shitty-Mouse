@@ -222,6 +222,17 @@ const TIDE_TERMINAL=(()=>{
     }
     for(const lv of [0,1]){
       const base=lv*departures,top=lv?departures:arrivals;
+      // Concrete slab expansion joints and subtle tonal bays along the curb promenade.
+      for(let i=0;i<16;i++){
+        const z0=-1.5+i*43/16, zc=z0+43/32;
+        const onRamp=!lv && z0>18.7 && z0<22.3;
+        mark(onRamp?-4.06:-3.34,top+.001,z0,onRamp?4.76:6.22,.028,0x8c979a);
+        if(i%2===0 && (!lv?zc<18.5||zc>22.5:true))
+          mark(-4.10,top+.0006,zc,4.55,43/16-.08,0xb1b9b8);
+      }
+      mark(-4.468,top+.001,20,.032,42.8,0x899497);
+      mark(-1.85,top+.001,20,.028,42.8,0x8f9a9d);
+      mark(-5.58,top+.001,20,.055,42.8,0x97a2a4);
       for(let i=0;i<31;i++)mark(-6.573,top+.002,-1.5+(i+.5)*43/31,.206,43/31,i%2?amber:ink);
       for(let z=2;z<42;z+=2.6){
         if(Math.abs(z-20.5)<3.5)continue;

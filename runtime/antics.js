@@ -296,14 +296,15 @@ const Antics=(()=>{
     if(!(dt>0)||!live(n)||['slip','downed','sleep','rage','chase','wake','cross'].includes(n.state))return false;
     if(n.complain&&n.complain.until<=G.t)n.complain=null;
     let facing=null,walking=false;
-    if(n.annoyedAt!=null&&G.t-n.annoyedAt<1.55){
+    if(n.annoyedAt!=null&&G.t-n.annoyedAt<(n.recoilFrom?.30:1.55)){
       const t=G.t-n.annoyedAt;
-      facing=t<.35?n.ang:Math.atan2(n.gazeY-n.y,n.gazeX-n.x);
-      // 脚边刚落下一摊：先往后跳开半步，再回头瞪着它。
       const from=n.recoilFrom;
-      if(from&&t<.42&&!n.seatMix){
+      // 脚边刚落下一摊：坐着的人立刻起身离开，站着的人迅速向后跳开半步后直接交还避让逻辑。
+      if(from && n.seatMix>0){n.recoilFrom=null;n.annoyedAt=null;return false;}
+      facing=from?(t<.06?n.ang:Math.atan2(n.gazeY-n.y,n.gazeX-n.x)):(t<.35?n.ang:Math.atan2(n.gazeY-n.y,n.gazeX-n.x));
+      if(from&&t<.30){
         const ax=n.x-from.x,ay=n.y-from.y,l=Math.hypot(ax,ay)||1;
-        const len=dt*78*(1-t/.42*.6);
+        const len=dt*155*(1-t/.30*.45);
         const x=n.x+(l>1?ax/l:Math.cos(n.ang+Math.PI))*len,y=n.y+(l>1?ay/l:Math.sin(n.ang+Math.PI))*len;
         if(!isBlockedAt(x,y,12)&&(G.inBuilding||G.floor||!onRoad(x,y))){
           const px=n.x,py=n.y;n.x=x;n.y=y;resolveTile(n,11,px,py);
@@ -311,7 +312,8 @@ const Antics=(()=>{
           n.vx=(n.x-px)/dt;n.vy=(n.y-py)/dt;n.walkSpeed=Math.hypot(n.vx,n.vy);
           humanStride(n,n.walkSpeed*dt/TILE,dt);
         }else n.recoilFrom=null;
-      }else if(from&&t>=.42)n.recoilFrom=null;
+      }else if(from)n.recoilFrom=null;
+    }else if(n.recoilFrom){n.recoilFrom=null;return false;
     }else if(n.hushAt!=null&&G.t-n.hushAt<.81){
       n.bubble=null;facing=Math.atan2(n.gazeY-n.y,n.gazeX-n.x);
     }else if(n.hopUntil>G.t||n.complain?.until>G.t){

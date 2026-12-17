@@ -31,7 +31,7 @@ void fragment() {
 		discard;
 	}
 
-	// Complete the shared 3x3 depth neighborhood (only 4 extra fetches, zero duplicate reads).
+	// Complete the shared 3x3 depth neighborhood (4 unconditional fetches let Apple/TBDR pipeline all 8 loads).
 	float z_pp = texelFetch(depths, clamp(tc_d + ivec2(1, 1), ivec2(0), d_lim), 0).r;
 	float z_nn = texelFetch(depths, clamp(tc_d - ivec2(1, 1), ivec2(0), d_lim), 0).r;
 	float z_pn = texelFetch(depths, clamp(tc_d + ivec2(1, -1), ivec2(0), d_lim), 0).r;
@@ -40,7 +40,7 @@ void fragment() {
 	vec2 c_card = vec2(z_px + z_nx, z_py + z_ny) - 2.0 * z;
 	vec2 c_diag = (vec2(z_pp + z_nn, z_pn + z_np) - 2.0 * z) * 0.85;
 	float outer_d = max(max(c_card.x, c_card.y), max(c_diag.x, c_diag.y));
-	float inner_d = max(max(-c_card.x, -c_card.y), max(-c_diag.x, -c_diag.y)) * 0.48;
+	float inner_d = max(max(-c_card.x, -c_card.y), max(-c_diag.x, -c_diag.y)) * 0.26;
 	float lap_d = max(outer_d, inner_d);
 
 	ivec2 nr_size = textureSize(normal_roughness, 0);
@@ -48,35 +48,36 @@ void fragment() {
 	ivec2 tc_n = (nr_size == d_size) ? tc_d : clamp(ivec2(SCREEN_UV * vec2(nr_size)), ivec2(0), nr_lim);
 
 	vec3 n_c = decode_normal(texelFetch(normal_roughness, tc_n, 0).xyz);
-	float grazing = clamp(1.0 / max(0.14, abs(n_c.z)), 1.0, 6.2);
+	float grazing = clamp(1.0 / max(0.16, abs(n_c.z)), 1.0, 6.2);
 
 	float rel_depth = lap_d / max(0.00001, near_z * grazing);
-	float depth_line = smoothstep(0.020, 0.076, rel_depth);
+	float depth_line = smoothstep(0.017, 0.064, rel_depth);
 
-	// 4-neighbour cardinal normal Laplacian draws crisp inner structural creases on Close/Mid
-	// objects while skipping normal fetches on distant scenery and outer silhouettes.
-	float near_detail = smoothstep(0.0011, 0.0040, near_z);
+	// 4-neighbour cardinal normal Laplacian draws clean 90-degree architectural corners
+	// without slicing rounded procedural characters/clothes along internal part seams.
+	float near_detail = smoothstep(0.0012, 0.0044, near_z);
 	float struct_line = 0.0;
-	if (near_detail > 0.01 && depth_line < 0.82) {
+	if (near_detail > 0.01 && depth_line < 0.88) {
 		vec3 n_px = decode_normal(texelFetch(normal_roughness, min(tc_n + ivec2(1, 0), nr_lim), 0).xyz);
 		vec3 n_nx = decode_normal(texelFetch(normal_roughness, max(tc_n - ivec2(1, 0), ivec2(0)), 0).xyz);
 		vec3 n_py = decode_normal(texelFetch(normal_roughness, min(tc_n + ivec2(0, 1), nr_lim), 0).xyz);
 		vec3 n_ny = decode_normal(texelFetch(normal_roughness, max(tc_n - ivec2(0, 1), ivec2(0)), 0).xyz);
 		float crease_n = max(length(n_px + n_nx - 2.0 * n_c), length(n_py + n_ny - 2.0 * n_c));
-		struct_line = smoothstep(0.74, 1.08, crease_n) * near_detail * 0.56;
+		struct_line = smoothstep(0.84, 1.26, crease_n) * near_detail * 0.44;
 	}
 
-	float horizon_fade = smoothstep(0.00011, 0.00029, near_z);
-	float distance_weight = smoothstep(0.00026, 0.0025, near_z);
-	float silhouette_alpha = depth_line * horizon_fade * (0.35 + 0.59 * distance_weight);
-	float ink_alpha = clamp(max(silhouette_alpha, struct_line), 0.0, 0.93);
+	float horizon_fade = smoothstep(0.00012, 0.00032, near_z);
+	float distance_weight = smoothstep(0.00028, 0.0026, near_z);
+	float silhouette_alpha = depth_line * horizon_fade * (0.42 + 0.54 * distance_weight);
+	float ink_alpha = clamp(max(silhouette_alpha, struct_line), 0.0, 0.94);
 	if (ink_alpha < 0.012) {
 		discard;
 	}
 
-	vec3 night_ink = vec3(0.008, 0.016, 0.042);
-	vec3 day_ink = vec3(0.018, 0.032, 0.056);
-	vec3 room_ink = vec3(0.042, 0.024, 0.030);
+	// Style A: deep vintage Tide Bay petrol-teal ink matching the editorial UI palette.
+	vec3 night_ink = vec3(0.012, 0.026, 0.048);
+	vec3 day_ink = vec3(0.028, 0.064, 0.078);
+	vec3 room_ink = vec3(0.052, 0.034, 0.032);
 	vec3 ink_col = mix(night_ink, day_ink, tide_climate.y);
 	ink_col = mix(ink_col, room_ink, tide_climate.w * 0.65);
 

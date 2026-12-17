@@ -275,12 +275,19 @@ function legacyUpdateCars(dt, background=false){
 
     if (c.crashed){
       c.crashT += dt;
-      // 烧起来 → 一段时间后爆炸
-      if (c.burning > 0){
-        c.burning -= dt;
-        if (c.burning <= 0 && !c.exploded) explodeCar(c);
+      // 烧起来 → 预警一段时间后爆炸；大雨或灭火可救下
+      if (c.burning > 0 && !c.exploded){
+        const wet = !(c.deckY > .55) ? CX.wet(c.x, c.y) : (G.weather?.wetness || 0);
+        if (wet > 0.55){
+          c.douseT = (c.douseT || 0) + dt * wet;
+          if (c.douseT >= 1.35){ extinguishCar(c); }
+        } else {
+          c.douseT = Math.max(0, (c.douseT || 0) - dt * 0.4);
+          c.burning -= dt;
+          if (c.burning <= 0) explodeCar(c);
+        }
       }
-      if (c.towed || !c.responding && c.crashT > 14 && !carSpawnVisible(c.x,c.y)) G.cars.splice(i,1);
+      if (c.towed || !c.responding && !(c.burning > 0) && c.crashT > 14 && !carSpawnVisible(c.x,c.y)) G.cars.splice(i,1);
       continue;
     }
 
@@ -493,6 +500,11 @@ function canSkidOn(vehicle,p){
   return !((G.pursuit||G).skidTrails?.get(vehicle)?.get(p.trailGroup)>G.t);
 }
 
+function isVolatileServiceCar(c){
+  const k = c?.kind || c?.type || '';
+  return k === 'ambulance' || k === 'fireTruck' || k === 'flatbed';
+}
+
 function pooVsCar(c,p,vehicle=c){
   if(!canSkidOn(vehicle,p))return;
   if(p.trailGroup!=null){
@@ -504,7 +516,11 @@ function pooVsCar(c,p,vehicle=c){
   }
   p.carCool=G.t+.55;
   if (p.slipChance === undefined) p.slipChance=initialCarSlipChance(p);
-  const roll = Math.random() < p.slipChance;
+  const volatile = isVolatileServiceCar(c) || isVolatileServiceCar(vehicle);
+  const effectiveChance = volatile
+    ? clamp(Math.max(p.slipChance * 2.35, 0.58 + (p.runny || 0) * 0.35), 0, 0.96)
+    : p.slipChance;
+  const roll = Math.random() < effectiveChance;
   p.slipChance *= SLIP_DECAY;
   p.grip = Math.max(0, (p.grip === undefined ? 2 : p.grip) - 1);
   p.smear = clamp((p.smear||0) + 0.18, 0, 1);
@@ -529,13 +545,18 @@ function carSlip(c, p){
   p.smear = clamp((p.smear||0) + 0.32, 0, 1);
 
   const side = Math.random() < 0.5 ? -1 : 1;
-  c.slipT = CFG.car.slipTime*(p.type==='banana'?1.4:1);
-  c.slipA = Math.atan2(DIRV[c.dir][1], DIRV[c.dir][0]) + side * rnd(0.55, 1.05);
-  c.slipSpin = rnd(-0.5, 0.5);
-  c.speed *= 1.15;
+  const volatile = isVolatileServiceCar(c);
+  c.slipT = CFG.car.slipTime * (p.type==='banana'?1.4:1) * (volatile ? 1.28 : 1);
+  c.slipA = Math.atan2(DIRV[c.dir][1], DIRV[c.dir][0]) + side * rnd(volatile ? 0.72 : 0.55, volatile ? 1.22 : 1.05);
+  c.slipSpin = rnd(volatile ? -0.7 : -0.5, volatile ? 0.7 : 0.5);
+  c.speed *= volatile ? 1.22 : 1.15;
 
   if(Commute.tryBay(c))c.slipT=.92;
   c.ratIncidentUntil=G.t+c.slipT+.1;
+  if(p.type==='chili'||p.type==='chilmilk'||p.type==='hotfish'){
+    c.chiliSlip=true;
+    c.chiliUntil=G.t+c.slipT+1.2;
+  }
   G.carSlips++;
   questTick('carslip', 1);
   const runnyK = 0.45 + (p.runny || 0) * 1.25;
@@ -545,7 +566,8 @@ function carSlip(c, p){
   const gain = Math.round(CFG.car.slipScore * runnyK * repeatK);
   Evidence.attach(c,p);
   const fee=bookIncident('carSlips',gain,null,{asset:c,source:p});
-  popText(c.x, c.y - 44, '打滑 ' + fee, '#ffe08a', 26);
+  const slipLabel = (c.kind==='ambulance'||c.type==='ambulance') ? '救护车打滑 ' : '打滑 ';
+  popText(c.x, c.y - 44, slipLabel + fee, '#ffe08a', 26);
   ring(p.x, p.y, '#ffe0a0', 8, 110, 0.5);
   burst(p.x, p.y, 12, '#e8d0a0', 240);
   sfx.carSkid();
@@ -556,12 +578,55 @@ function carSlip(c, p){
 }
 
 /* =========================================================
-   撞毁 / 爆炸
+   撞毁 / 起火 / 灭火 / 爆炸
    ========================================================= */
+const CAR_HIGH_SPEED = 6.2 * TILE;
+
+function igniteCar(c, cause, delay){
+  if (!c || c.exploded || c.dead) return false;
+  const burn = delay ?? (cause === 'boom' ? rnd(0.85, 1.45) : cause === 'fire' ? rnd(2.2, 3.2) : rnd(2.4, 3.5));
+  if (c.burning > 0){
+    c.burning = Math.min(c.burning, burn);
+    return true;
+  }
+  c.burning = burn;
+  c.burnMax = burn;
+  c.warned = false;
+  c.douseT = 0;
+  c.extinguished = false;
+  if (typeof CITYDAMAGE !== 'undefined') CITYDAMAGE.trafficFx(c, false, true);
+  if (typeof TideFire !== 'undefined') TideFire.light({x:c.x/TILE, z:c.y/TILE, base:c.deckY||0, scope:'street'}, 18, !!c.ratCrash);
+  if (cause !== 'boom') addText(c.x, c.y - 54, '起火了！要炸了！', '#ff9a42', 15);
+  return true;
+}
+
+function extinguishCar(c){
+  if (!c || c.exploded || !(c.burning > 0)) return false;
+  c.burning = 0;
+  c.warned = false;
+  c.douseT = 0;
+  c.extinguished = true;
+  if (typeof WRECK3 !== 'undefined'){
+    WRECK3.plume({x:c.x/TILE, z:c.y/TILE, y:(c.deckY||0)+.45, base:c.deckY||0, scope:'street'}, 'dust', 1.25, 1.3);
+  }
+  addText(c.x, c.y - 40, '火灭了', '#bdeaff', 14);
+  return true;
+}
+
 function crashCar(c, cause, other){
-  if (c.crashed) return;
   const fromRat=!!(c.ratCrash || playerSkid(c) || other?.ratCrash || playerSkid(other));
   if(G.pursuit && !fromRat)return;
+  if (c.crashed){
+    if (fromRat) c.ratCrash = true;
+    // 已撞毁抛锚的车辆再次遭遇连环撞击、爆炸波及或持续大火时引燃爆炸
+    if (!c.exploded && (cause === 'car' || cause === 'boom' || cause === 'fire')){
+      const root=Evidence.active||Evidence.of(c)||Evidence.of(other)||
+        Evidence.begin('impact','连环碰撞',null,{x:c.x/TILE,z:c.y/TILE});
+      Evidence.attach(c,root);
+      Evidence.within(root, igniteCar, c, cause);
+    }
+    return;
+  }
   const root=Evidence.active||((playerSkid(c)||c.ratCrash)&&Evidence.of(c))||
     ((playerSkid(other)||other?.ratCrash)&&Evidence.of(other))||
     Evidence.begin('impact','车辆碰撞',null,{x:c.x/TILE,z:c.y/TILE});
@@ -570,9 +635,26 @@ function crashCar(c, cause, other){
   return Evidence.within(root,crashImpact,c,cause,other,fromRat);
 }
 function crashImpact(c,cause,other,fromRat){
+  const kind = c.kind || c.type || 'sedan';
+  const isFuelTruck = kind === 'fuelTruck';
+  const isVolatile = isVolatileServiceCar(c);
+  const isMixer = kind === 'concreteMixer';
+  const isWaterTruck = kind === 'waterTruck';
+  const impactSpeed = Math.max(c.impactSpeed || 0, c.speed || 0);
+  const highSpeed = impactSpeed >= CAR_HIGH_SPEED;
+  const hotSkid = !!(c.chiliSlip && (!c.chiliUntil || c.chiliUntil >= G.t));
+  let shouldIgnite = cause === 'boom' || cause === 'car' || cause === 'fire' || hotSkid ||
+    (highSpeed && (cause === 'wall' || cause === 'offroad' || cause === 'impact'));
+  if (isFuelTruck || isVolatile) shouldIgnite = true;
+  if (isWaterTruck && cause !== 'boom') shouldIgnite = false;
+
   c.crashed = true; c.crashT = 0; c.slipT = 0;
   c.park=null;
-  c.burning = cause==='boom'?rnd(.6,1.12):rnd(1.4, 2.6);      // 撞完先烧一会儿，再炸
+  c.burning = 0; c.burnMax = 0; c.warned = false; c.douseT = 0;
+  if (shouldIgnite){
+    c.burning = isVolatile ? rnd(1.35, 2.05) : isFuelTruck ? rnd(1.8, 2.5) : cause === 'boom' ? rnd(0.85, 1.45) : cause === 'fire' ? rnd(2.2, 3.2) : rnd(2.4, 3.5);
+    c.burnMax = c.burning;
+  }
   G.carCrashes++;
   questTick('carcrash', 1);
 
@@ -583,22 +665,48 @@ function crashImpact(c,cause,other,fromRat){
   if (c.ratCrash && other) other.ratCrash=true;
   const indirect=cause==='boom' || (big && !other);
   const fee=bookIncident(c.ratCrash && 'carCrashes',gain,null,{indirect,asset:c});
-  if (fee) popText(c.x, c.y - 40, (big ? '连环撞 ' : '撞毁 ') + fee, '#ff9a6a', 30);
+  if (fee) popText(c.x, c.y - 40, (big ? '连环撞 ' : shouldIgnite ? '高速撞毁 ' : '撞毁抛锚 ') + fee, shouldIgnite ? '#ff9a6a' : '#ffd28e', 30);
   burst(c.x, c.y, 22, '#ffb070', 300);
-  burst(c.x, c.y, 10, '#ff6a3a', 220);
+  if (shouldIgnite) burst(c.x, c.y, 10, '#ff6a3a', 220);
   ring(c.x, c.y, '#ffa860', 10, 160, 0.6);
   sfx.carCrash();
   G.shake = 1.3; G.shakeT = 0.20;
   G.hitStop = 0.06;
-  G.flash = Math.max(G.flash, 0.20);
+  G.flash = Math.max(G.flash, shouldIgnite ? 0.20 : 0.10);
   addNoise(38, c.x, c.y);
 
-  // 撞毁当刻就把身边的东西撞烂
-  if(typeof CITYDAMAGE!=='undefined')CITYDAMAGE.trafficFx(c,false);
+  // 撞毁当刻就把身边的东西撞烂；只有起火事故才点火并触发爆炸预警
+  if(typeof CITYDAMAGE!=='undefined')CITYDAMAGE.trafficFx(c,false,shouldIgnite);
   carSmashAt(c.x, c.y, c, 30);
-  TideFire.light({x:c.x/TILE,z:c.y/TILE,base:c.deckY||0,scope:'street'},18,c.ratCrash);
+  const wx = c.x / TILE, wz = c.y / TILE, wy = c.deckY || 0;
+  if (isFuelTruck && typeof TideFire !== 'undefined' && TideFire.spillFuel){
+    // 油罐车事故泄漏长条燃油带
+    const ang = c.yaw || 0;
+    for (let k = -1; k <= 2; k++){
+      TideFire.spillFuel(wx + Math.sin(ang) * k * 1.6, wy, wz + Math.cos(ang) * k * 1.6, 'street', 1.85, fromRat);
+    }
+    addText(c.x, c.y - 72, '油罐车漏油起火！快躲开！', '#ff7040', 17);
+  } else if (isMixer && typeof CITYDAMAGE !== 'undefined' && CITYDAMAGE.addCementZone){
+    CITYDAMAGE.addCementZone({x: wx, z: wz, base: wy, scope: 'street'}, 4.5, 25);
+    addText(c.x, c.y - 62, '湿水泥倾泻！路面黏住了！', '#cfd6da', 16);
+  } else if (isWaterTruck){
+    if (typeof TideFire !== 'undefined') TideFire.douse(wx, wy, wz, 6.5, 'street');
+    if (typeof CITYDAMAGE !== 'undefined' && CITYDAMAGE.addWetZone) CITYDAMAGE.addWetZone({x: wx, z: wz, base: wy, scope: 'street'}, 6.5, 16);
+    if (typeof WRECK3 !== 'undefined'){
+      WRECK3.plume({x: wx, z: wz, base: wy, y: wy + .5, scope: 'street'}, 'water', 2.6, 2.7);
+      WRECK3.scatter({x: wx, z: wz, base: wy, y: wy + .7, scope: 'street'}, 'water', 28, 2.2);
+    }
+    addText(c.x, c.y - 62, '洒水车爆裂！水幕扑灭火势！', '#8ee6ff', 16);
+  } else if (!shouldIgnite && typeof TideFire !== 'undefined' && TideFire.spillFuel){
+    // 普通撞毁抛锚车会漏出一滩燃油，可被火花/油桶/火焰顺线引燃
+    TideFire.spillFuel(wx, wy, wz, 'street', 1.65, fromRat);
+  }
+  if (shouldIgnite){
+    TideFire.light({x:wx,z:wz,base:wy,scope:'street'},18,c.ratCrash);
+    if (cause !== 'boom' && !isFuelTruck) addText(c.x, c.y - 62, kind === 'ambulance' ? '救护车氧气瓶起火！要炸了！' : hotSkid ? '辣油打滑起火！要炸了！' : '起火了！要炸了！', '#ff9a42', 15);
+  }
 
-  if (big && other && !other.crashed) crashCar(other, 'car');
+  if (big && other) crashCar(other, 'car');
 }
 
 /* 爆炸：炸开一圈，引燃一片 */
@@ -616,28 +724,34 @@ function explodeImpact(c){
 
   popText(c.x, c.y - 52, G.pursuit ? '车辆爆炸' : '爆炸 +' + gain, '#ff7a4a', 32);
 
+  const isFuelTruck = c.kind === 'fuelTruck' || c.type === 'fuelTruck';
+  const largeCar = isFuelTruck || isVolatileServiceCar(c) || c.kind === 'bus' || c.kind === 'truck' || c.kind === 'concreteMixer' || c.type === 'bus' || c.type === 'truck' || (c.w || 0) >= 128;
+  const roll = CITYDAMAGE.blastRoll
+    ? (isFuelTruck ? CITYDAMAGE.blastRoll(7.4, 2.25, 2.15, 2.45) : largeCar ? CITYDAMAGE.blastRoll(6.35, 1.96, 1.88, 2.18) : CITYDAMAGE.blastRoll(5.35, 1.65, 1.54, 1.82))
+    : { r: isFuelTruck ? 7.4 : largeCar ? 6.35 : 5.35, power: isFuelTruck ? 2.25 : largeCar ? 1.96 : 1.65, scale: 1 };
+
   // 视觉
-  burst(c.x, c.y, 40, '#ffd070', 420);
-  burst(c.x, c.y, 26, '#ff6a30', 320);
-  burst(c.x, c.y, 14, '#6a6058', 200);
-  ring(c.x, c.y, '#ffb060', 12, 230, 0.8);
-  ring(c.x, c.y, '#fff0c0', 6, 140, 0.45);
+  burst(c.x, c.y, Math.round(40 * roll.scale), '#ffd070', 420 * roll.scale);
+  burst(c.x, c.y, Math.round(26 * roll.scale), '#ff6a30', 320 * roll.scale);
+  burst(c.x, c.y, Math.round(14 * roll.scale), '#6a6058', 200 * roll.scale);
+  ring(c.x, c.y, '#ffb060', 12, Math.round(roll.r * TILE * 1.15), 0.8);
+  ring(c.x, c.y, '#fff0c0', 6, Math.round(roll.r * TILE * 0.72), 0.45);
   sfx.carExplode();
   G.shake = 1.9; G.shakeT = 0.30;
   G.hitStop = 0.10;
   G.flash = Math.max(G.flash, 0.38);
   addNoise(70, c.x, c.y);
 
-  const p=CITYDAMAGE.trafficFx(c,true);
+  const p=CITYDAMAGE.trafficFx(c,true,true,roll.r*.94);
   if(!(c.deckY>.55))c.launched={auto:false,vx:0,vy:0,vz:6.8,z:.1,spin:rnd(-4,4),rot:0,t:0};
-  CITYDAMAGE.detonate(p,4.55,1.62,c);
+  CITYDAMAGE.detonate(p,roll.r,roll.power,c);
   if(G.npcs && !G.floor && !G.inBuilding && !(c.deckY>.55)){
     for(const n of G.npcs){
       if(n.dead||n.launched||n.floor||n.deckY>.55)continue;
       const d=dist(c.x,c.y,n.x,n.y);
-      if(d>=4.55*TILE*1.45&&d<560)npcPanic(n,d<320?3:2,true,c);
+      if(d>=roll.r*TILE*1.45&&d<600)npcPanic(n,d<340?3:2,true,c);
     }
-    npcMakeCrowd(c.x,c.y,420,'boom',.85);
+    npcMakeCrowd(c.x,c.y,450,'boom',.85);
     sfx.scream();
   }
 }

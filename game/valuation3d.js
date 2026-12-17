@@ -61,6 +61,11 @@ const VALUATION3 = (()=>{
   item(160,'衣帽架','coatrack');
   item(180,'椅子','chair');
   item(220,'高脚凳','barstool');
+  item(350,'输液架','ivStand');
+  item(3200,'骨架展台','fossilStand');
+  item(4800,'放映银幕','cinemaScreen');
+  item(1800,'阶梯座席','cinemaBank');
+  item(2400,'文物展台','displayCase');
   item(240,'镜子','mirror');
   item(260,'床头柜','nightstand');
   item(280,'地毯','rug');
@@ -114,6 +119,7 @@ const VALUATION3 = (()=>{
   item(380,'门控按钮','doorButton');
   item(550,'电梯按钮','elevatorButton');
   item(1200,'充电宝机柜','powerBank');
+  item(980,'操作台','activity');
   item(5800,'咖啡吧台','coffeeCounter');
   item(6800,'自动售货机','vending vendingIndoor vendingMachine');
   item(18000,'取款机','atm');
@@ -184,6 +190,11 @@ const VALUATION3 = (()=>{
   item(6500,'接触网立柱','catenary');
   item(68000,'高架桥墩','viaductPier');
   item(92000,'高架桥面坍塌','viaductSpan');
+  item(32000,'跨海大桥拉索','bridgeCable');
+  item(185000,'跨海大桥桥塔','bridgeTower');
+  item(360000,'跨海大桥主跨坍塌','bridgeCollapse');
+  item(48000,'变电站主变压器','substationTransformer');
+  item(26000,'加油机','fuelPump');
 
   // 工地、港口和交通工具
   item(120,'木箱','crate box2');
@@ -213,6 +224,9 @@ const VALUATION3 = (()=>{
   item(95000,'自卸车','dumpTruck');
   item(105000,'装载机','wheelLoader');
   item(125000,'搅拌车','concreteMixer');
+  item(145000,'油罐车','fuelTruck');
+  item(165000,'救护车','ambulance');
+  item(96000,'洒水车','waterTruck');
   item(150000,'挖掘机','excavator');
   item(180000,'正面吊','reachStacker');
   item(210000,'泵车','pumpTruck');
@@ -241,6 +255,14 @@ const VALUATION3 = (()=>{
   item(4500,'站台显示牌','platformSign');
   item(28000,'站台控制柜','platformKiosk');
   item(12000,'闸机','turnstile');
+  item(3200,'车站标牌','stationSign');
+  item(4200,'车站玻璃幕墙','stationGlass');
+  item(8500,'车站外墙','stationWall');
+  item(18000,'车站雨棚','stationCanopy');
+  item(24000,'车站承重柱','stationColumn');
+  item(72000,'车站高架桥墩','stationPier');
+  item(140000,'地铁出入口坍塌','stationEntryCollapse');
+  item(360000,'地铁站坍塌','stationCollapse');
   item(800,'助航灯','light');
   item(3200,'雨棚立柱','canopyPost');
   item(320,'排队栏杆','rope');

@@ -102,13 +102,14 @@ const RIG = (function(){
     return FORM3.spherize ? FORM3.spherize(g,.22,.03) : g;
   }
 
+  const _apE = new THREE.Euler(0, 0, 0, 'XYZ'), _apQ = new Q4(), _apP = new V3(), _apS = new V3();
   /* 往烘焙列表里塞一块几何：位置 / 欧拉角 / 缩放 */
   function addPart(list, geo, color, x, y, z, rx, ry, rz, sx, sy, sz){
-    const q = new Q4().setFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0, 'XYZ'));
-    const m = new M4().compose(
-      new V3(x || 0, y || 0, z || 0), q,
-      new V3(sx === undefined ? 1 : sx, sy === undefined ? 1 : sy, sz === undefined ? 1 : sz)
-    );
+    _apE.set(rx || 0, ry || 0, rz || 0, 'XYZ');
+    _apQ.setFromEuler(_apE);
+    _apP.set(x || 0, y || 0, z || 0);
+    _apS.set(sx === undefined ? 1 : sx, sy === undefined ? 1 : sy, sz === undefined ? 1 : sz);
+    const m = new M4().compose(_apP, _apQ, _apS);
     list.push({ g: geo, c: color, m });
   }
 
@@ -116,52 +117,86 @@ const RIG = (function(){
   function addSeg(list, p0, p1, r0, r1, color, seg){
     const dx = p1.x - p0.x, dy = p1.y - p0.y, dz = p1.z - p0.z;
     const len = Math.hypot(dx, dy, dz) || 0.0001;
-    const q = new Q4().setFromUnitVectors(new V3(0, 1, 0), new V3(dx / len, dy / len, dz / len));
-    const m = new M4().compose(
-      new V3((p0.x + p1.x) / 2, (p0.y + p1.y) / 2, (p0.z + p1.z) / 2), q, new V3(1, 1, 1)
-    );
+    _apP.set(0, 1, 0);
+    _apS.set(dx / len, dy / len, dz / len);
+    _apQ.setFromUnitVectors(_apP, _apS);
+    _apP.set((p0.x + p1.x) / 2, (p0.y + p1.y) / 2, (p0.z + p1.z) / 2);
+    _apS.set(1, 1, 1);
+    const m = new M4().compose(_apP, _apQ, _apS);
     list.push({ g: cylG(r1, r0, len, seg || 6), c: color, m });
   }
 
+  const _bakeNm = new THREE.Matrix3();
   /* 把许多块几何烘成一块：带顶点色，一个材质画完 */
   function bake(parts){
     // 保留索引和顶点色渐变，按传入次序写入，便于关联关节。
-    let vertices=0,indices=0;
-    for(const {g} of parts){
+    let vertices=0,indices=0,hasFinish=false;
+    for(let pi=0;pi<parts.length;pi++){
+      const part=parts[pi],g=part.g;
       vertices+=g.attributes.position.count;
       indices+=g.index?g.index.count:g.attributes.position.count;
+      if(part.finish!=null)hasFinish=true;
     }
     const pos=new Float32Array(vertices*3),nor=new Float32Array(vertices*3);
     const col=new Float32Array(vertices*3);
-    const finishes=parts.some(p=>p.finish!=null)?new Float32Array(vertices*2):null;
+    const finishes=hasFinish?new Float32Array(vertices*2):null;
     const index=vertices>=65535?new Uint32Array(indices):new Uint16Array(indices);
-    const v=new V3(),nm=new THREE.Matrix3();
     let base=0,at=0;
-    for(const part of parts){
-      const geo=part.g,attrs=geo.attributes,pa=attrs.position,na=attrs.normal,ca=attrs.color;
-      const c=colorOf(part.c,'#808080');
+    for(let pi=0;pi<parts.length;pi++){
+      const part=parts[pi],geo=part.g,attrs=geo.attributes;
+      const pa=attrs.position,na=attrs.normal,ca=attrs.color;
+      const pCount=pa.count,pArr=pa.array,nArr=na?na.array:null,cArr=ca?ca.array:null;
+      const cStride=ca?ca.itemSize:0;
+      const c=colorOf(part.c,'#808080'),cr=c.r,cg=c.g,cb=c.b;
       if(finishes){
         const id=part.finish??SURFACE3.codes.matte;
-        for(let i=base;i<base+pa.count;i++)finishes[i*2]=id;
+        for(let i=base,end=base+pCount;i<end;i++)finishes[i*2]=id;
       }
-      if(part.m)nm.getNormalMatrix(part.m);
-      for(let i=0;i<pa.count;i++){
-        const k=(base+i)*3;
-        v.fromBufferAttribute(pa,i);
-        if(part.m)v.applyMatrix4(part.m);
-        v.toArray(pos,k);
-        if(na){
-          v.fromBufferAttribute(na,i);
-          if(part.m)v.applyNormalMatrix(nm);
-          v.toArray(nor,k);
-        }else nor[k+1]=1;
-        col[k]=c.r*(ca?ca.getX(i):1);
-        col[k+1]=c.g*(ca?ca.getY(i):1);
-        col[k+2]=c.b*(ca?ca.getZ(i):1);
+      const pm=part.m;
+      if(pm){
+        const e=pm.elements;
+        const m0=e[0],m1=e[1],m2=e[2],m4=e[4],m5=e[5],m6=e[6],m8=e[8],m9=e[9],m10=e[10],m12=e[12],m13=e[13],m14=e[14];
+        _bakeNm.getNormalMatrix(pm);
+        const ne=_bakeNm.elements;
+        const n0=ne[0],n1=ne[1],n2=ne[2],n3=ne[3],n4=ne[4],n5=ne[5],n6=ne[6],n7=ne[7],n8=ne[8];
+        for(let i=0,j=0,k=base*3;i<pCount;i++,j+=3,k+=3){
+          const px=pArr[j],py=pArr[j+1],pz=pArr[j+2];
+          pos[k]=m0*px+m4*py+m8*pz+m12;
+          pos[k+1]=m1*px+m5*py+m9*pz+m13;
+          pos[k+2]=m2*px+m6*py+m10*pz+m14;
+          if(nArr){
+            const nx=nArr[j],ny=nArr[j+1],nz=nArr[j+2];
+            let rx=n0*nx+n3*ny+n6*nz,ry=n1*nx+n4*ny+n7*nz,rz=n2*nx+n5*ny+n8*nz;
+            const rl=Math.hypot(rx,ry,rz)||1;
+            nor[k]=rx/rl;nor[k+1]=ry/rl;nor[k+2]=rz/rl;
+          }else nor[k+1]=1;
+          if(cArr){
+            const ci=i*cStride;
+            col[k]=cr*cArr[ci];col[k+1]=cg*cArr[ci+1];col[k+2]=cb*cArr[ci+2];
+          }else{
+            col[k]=cr;col[k+1]=cg;col[k+2]=cb;
+          }
+        }
+      }else{
+        for(let i=0,j=0,k=base*3;i<pCount;i++,j+=3,k+=3){
+          pos[k]=pArr[j];pos[k+1]=pArr[j+1];pos[k+2]=pArr[j+2];
+          if(nArr){nor[k]=nArr[j];nor[k+1]=nArr[j+1];nor[k+2]=nArr[j+2];}
+          else nor[k+1]=1;
+          if(cArr){
+            const ci=i*cStride;
+            col[k]=cr*cArr[ci];col[k+1]=cg*cArr[ci+1];col[k+2]=cb*cArr[ci+2];
+          }else{
+            col[k]=cr;col[k+1]=cg;col[k+2]=cb;
+          }
+        }
       }
-      if(geo.index)for(let i=0;i<geo.index.count;i++)index[at++]=base+geo.index.getX(i);
-      else for(let i=0;i<pa.count;i++)index[at++]=base+i;
-      base+=pa.count;
+      if(geo.index){
+        const iArr=geo.index.array,iLen=geo.index.count;
+        for(let i=0;i<iLen;i++)index[at++]=base+iArr[i];
+      }else{
+        for(let i=0;i<pCount;i++)index[at++]=base+i;
+      }
+      base+=pCount;
     }
     const g=new THREE.BufferGeometry();
     g.setAttribute('position',new THREE.BufferAttribute(pos,3));

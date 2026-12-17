@@ -158,18 +158,22 @@ const W3 = (function(){
     } else if (ch === 'y' || ch === 't'){
       const hs = s / 2;
       for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++){
-        const vv = 0.86 + hash3(x * 2 + i + 3, y * 2 + j + 5) * 0.2;
+        const vv = 0.85 + hash3(x * 2 + i + 3, y * 2 + j + 5) * 0.22;
         g.fillStyle = shade(baseColor(ch), vv);
         g.fillRect(px + i * hs, py + j * hs, hs, hs);
+        // 院砖接缝与浅色倒角边
+        g.strokeStyle = 'rgba(20,24,28,.24)';
+        g.lineWidth = 0.8;
+        g.strokeRect(px + i * hs + 0.4, py + j * hs + 0.4, hs - 0.8, hs - 0.8);
+        g.fillStyle = 'rgba(255,252,240,.055)';
+        g.fillRect(px + i * hs + 1, py + j * hs + 1, hs - 2, 1.1);
       }
-      if (hash3(x + 11, y + 7) < 0.16){
-        g.fillStyle = 'rgba(20,22,26,.20)';
+      if (hash3(x + 11, y + 7) < 0.20){
+        g.fillStyle = 'rgba(20,22,26,.22)';
         g.beginPath();
         g.ellipse(px + s * 0.5, py + s * 0.55, s * 0.34, s * 0.2, 0.6, 0, Math.PI * 2);
         g.fill();
       }
-      g.fillStyle = 'rgba(255,255,255,.018)';
-      g.fillRect(px + 1, py + 1, s - 2, 1.5);
     } else if (ch === 'w2'){
       g.fillStyle = '#2f4a58';
       g.fillRect(px, py, s, s);
@@ -1485,7 +1489,14 @@ const W3 = (function(){
     if (!windowSets) return;
     for (let i = 0; i < windowSets.items.length; i++){
       const it = windowSets.items[i];
-      if (it.x === t.x && it.y === t.y && !it.shattered) shatterWindow(it, 1.0, true);
+      if (it.x !== t.x || it.y !== t.y) continue;
+      // 爆炸可能先于墙体同步震碎玻璃。墙消失时清掉破窗层，避免重复生成碎片。
+      if (it.shattered){
+        windowSets.broken.setMatrixAt(it.idx, new THREE.Matrix4().makeScale(0, 0, 0));
+        windowSets.broken.instanceMatrix.needsUpdate = true;
+      } else {
+        shatterWindow(it, 1.0, true);
+      }
     }
   }
 

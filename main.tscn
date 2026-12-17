@@ -1,7 +1,11 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://runtime/main.gd" id="1_main"]
+[ext_resource type="PackedScene" path="res://world_overlay.tscn" id="2_overlay"]
 
 [node name="TideBay" type="Node3D"]
 script = ExtResource("1_main")
+
+[node name="WorldOverlay" parent="." instance=ExtResource("2_overlay")]
+
 

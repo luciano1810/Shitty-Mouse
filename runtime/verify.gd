@@ -1,8 +1,15 @@
 extends Node
 ## Only loaded by editor runs with an explicit --verify or --benchmark.
 const PLACES=["home","oldstreet","downtown","qilou","mall","airport","terminal","runway","nightRain","nightRain6","harbour","harbourMall"]
+const REALISTIC_SCENARIOS=["traverse_oldtown","traverse_downtown","streaming_load","explosion_chain","night_rain_pursuit","harbour_coast"]
 var game
 var bench=false
+var realistic_bench=false
+var bench_frames=180
+var bench_all_measurements=[]
+var bench_peak_fires=0
+var bench_peak_debris=0
+var bench_peak_cards=0
 var visual_review=false
 var runway_review=false
 var streets_only=false
@@ -25,7 +32,7 @@ var award={}
 var elapsed=0
 var previous=0
 var measurements=[]
-var metric_names=["frame","runtime","update","submit","JoltSceneSync","stage","interface","draw_calls","primitives","residentGpuMiB","gpuMs","renderCpuMs"]
+var metric_names=["frame","runtime","update","submit","render_js","submit_js","bridge_cpp","cold_upload","snapshot_json","JoltSceneSync","stage","interface","draw_calls","primitives","residentGpuMiB","gpuMs","renderCpuMs"]
 var scenarios=[]
 var out_dir="res://verification/"
 var snaps=[]
@@ -64,19 +71,28 @@ func setup(source,profiling: bool) -> void:
 	if OS.get_cmdline_user_args().has("--detailed"):
 		warmup=48
 		samples=240
+		bench_frames=240
 	if bench:
 		visual_review=OS.get_cmdline_user_args().has("--visual-review")
 		if visual_review:
 			profile_places=["home","stairs","oldstreet","downtown","mall","seafront","airport","terminal","station","runway","nightRain","nightRain6"]
 		runway_review=not visual_review and OS.get_cmdline_user_args().has("--runway-only")
-		if OS.get_cmdline_user_args().has("--harbour-only"):
+		var harbour_bench=OS.get_cmdline_user_args().has("--harbour-only")
+		var legacy_bench=OS.get_cmdline_user_args().has("--legacy-bench")
+		if harbour_bench:
 			profile_places=["harbour","harbourMall","skyGarden"]
 			out_dir+="harbour/profile/"
 		elif runway_review:
 			profile_places=["runway"]
 			out_dir+="runway-review/"
+		elif not visual_review and not legacy_bench:
+			realistic_bench=true
+			profile_places=REALISTIC_SCENARIOS
+			out_dir+="profile/"
 		else:
 			out_dir+= "realism/" if visual_review else "profile/"
+		if not visual_review and OS.get_cmdline_user_args().has("--uncapped") and DisplayServer.get_name()!="headless":
+			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir))
 
 func sample(label: String) -> void:
@@ -148,7 +164,7 @@ func apply_review_options(place: String) -> void:
 		"home":
 			edits.merge({"mode":1,"res":2,"limit":1,"sync":false,"fur":2})
 		"stairs":
-			edits.merge({"aa":2,"shadow":1,"bloom":false,"ssao":false,"ssr":false,"lens":false,"fog":false,"fur":0})
+			edits.merge({"aa":2,"shadow":1,"bloom":false,"ssao":false,"ssr":false,"lens":false,"motion_blur":0,"fog":false,"fur":0})
 		"oldstreet":
 			edits.merge({"fx":0,"shadow_range":3,"ssr_quality":3,"ssao_quality":3})
 		"mall":
@@ -196,9 +212,33 @@ func before_frame() -> void:
 	if elapsed<begin:
 		return
 	if elapsed==begin:
-		game.enqueue(["start"])
+		if realistic_bench:
+			run_cmd([["inspect","bench","init"],["start"]])
+		else:
+			game.enqueue(["start"])
+		return
 	var i=elapsed-begin-1
 	if i<0:
+		return
+	if realistic_bench:
+		var cycle=bench_frames+2
+		var index=int(i/cycle)
+		var t=i%cycle
+		if index>=profile_places.size():
+			return
+		var name: String=profile_places[index]
+		if t==0:
+			previous_scene=index
+			bench_peak_fires=0
+			bench_peak_debris=0
+			bench_peak_cards=0
+			run_cmd([["key","KeyW",false],["key","ShiftLeft",false],["inspect","bench","start",name]])
+			if name=="traverse_oldtown":
+				run_cmd([["key","ShiftLeft",true],["key","KeyW",true]])
+		elif t<bench_frames:
+			game.enqueue(["inspect","bench","step",name,t,bench_frames])
+		elif t==bench_frames:
+			run_cmd([["key","KeyW",false],["key","ShiftLeft",false]])
 		return
 	var cycle=warmup+samples
 	var index=int(i/cycle)
@@ -230,14 +270,61 @@ func before_frame() -> void:
 	if t>=warmup:
 		game.enqueue(["inspect","turn",TAU*(t-warmup)/samples])
 
-func stats(place: String) -> void:
-	var report={"place":place,"frames":measurements.size(),"entryNativeMs":overhead,"counters":game.runtime.metrics()}
+func _summarize_rows(rows: Array) -> Dictionary:
+	var report: Dictionary={}
+	var n: int=rows.size()
+	report["frames"]=n
+	if n==0:
+		return report
 	for i in metric_names.size():
-		var values=measurements.map(func(item):return item[i])
+		var values=rows.map(func(item):return float(item[i]))
 		values.sort()
-		var mean=values.reduce(func(total,value):return total+value,0.)/maxi(values.size(),1)
-		report[metric_names[i]]={"mean":mean,"p95":values[floori(values.size()*.95)],"max":values[-1]}
-	report["fps"]=1000./maxf(.001,report.frame.mean)
+		var mean: float=values.reduce(func(total,value):return total+value,0.)/float(n)
+		var entry: Dictionary={"mean":snappedf(mean,.01),
+			"p50":snappedf(values[floori(n*.50)],.01),
+			"p95":snappedf(values[mini(n-1,floori(n*.95))],.01),
+			"p99":snappedf(values[mini(n-1,floori(n*.99))],.01),
+			"max":snappedf(values[-1],.01)}
+		if i==0:
+			var variance: float=0.0
+			for v in values:
+				variance+=(v-mean)*(v-mean)
+			entry["std"]=snappedf(sqrt(variance/float(n)),.01)
+		report[metric_names[i]]=entry
+	var fvals: Array=rows.map(func(item):return float(item[0]))
+	fvals.sort()
+	var mean_ms: float=report.frame.mean
+	report["fps"]=snappedf(1000./maxf(.001,mean_ms),.1)
+	report["fps_p95"]=snappedf(1000./maxf(.001,float(report.frame.p95)),.1)
+	var low1_start: int=maxi(0,floori(n*.99))
+	var low1_sum: float=0.0
+	for k in range(low1_start,n): low1_sum+=fvals[k]
+	var low1_ms: float=low1_sum/float(maxi(1,n-low1_start))
+	report["fps_1pct_low"]=snappedf(1000./maxf(.001,low1_ms),.1)
+	report["fps_0_1pct_low"]=snappedf(1000./maxf(.001,float(fvals[-1])),.1)
+	var over16: int=0
+	var over25: int=0
+	var over33: int=0
+	var over50: int=0
+	var over100: int=0
+	for v in fvals:
+		if v>16.67: over16+=1
+		if v>25.0: over25+=1
+		if v>33.33: over33+=1
+		if v>50.0: over50+=1
+		if v>100.0: over100+=1
+	report["hitches"]={
+		"over_16_7ms":over16,"over_25ms":over25,"over_33_3ms":over33,"over_50ms":over50,"over_100ms":over100,
+		"pct_over_16_7ms":snappedf(100.*float(over16)/float(n),.1),
+		"pct_over_33_3ms":snappedf(100.*float(over33)/float(n),.1)
+	}
+	return report
+
+func stats(place: String) -> void:
+	var report=_summarize_rows(measurements)
+	report["place"]=place
+	report["entryNativeMs"]=snappedf(overhead,.01)
+	report["counters"]=game.runtime.metrics()
 	report["where"]=game.snapshot.hud.player
 	report["quality"]=game.snapshot.quality
 	report["scale"]=game.snapshot.scale
@@ -245,6 +332,14 @@ func stats(place: String) -> void:
 	report["scaling_mode"]=get_viewport().scaling_3d_mode
 	report["ssr"]=game.stage.env.ssr_enabled
 	report["ssil"]=game.stage.env.ssil_enabled
+	if realistic_bench:
+		report["distance_m"]=game.snapshot.check.get("benchDist",0.0)
+		report["peak_fires"]=bench_peak_fires
+		report["peak_debris"]=bench_peak_debris
+		report["peak_cards"]=bench_peak_cards
+		report["sub_prof"]=game.snapshot.check.get("prof",{})
+		report["tri_sample"]=game.snapshot.check.get("triSample",{})
+		bench_all_measurements.append_array(measurements)
 	if visual_review and game.stage.forward_plus:
 		var mode=report.scaling_mode
 		var detail=game.snapshot.check.graphics
@@ -279,7 +374,23 @@ func stats(place: String) -> void:
 	report["pursuit"]=game.snapshot.hud.level
 	scenarios.append(report)
 	measurements.clear()
-	print("[Tide] perf ",place," ",snappedf(report.fps,.1)," FPS, frame ",report.frame," costs ",report.runtime," geometry ",report.primitives," draws ",report.draw_calls," gpu ",report.gpuMs," rcpu ",report.renderCpuMs)
+	print("[Tide] perf ",place," ",report.fps," FPS (1%low ",report.fps_1pct_low,") frame ",report.frame," rt ",report.runtime.mean," upd ",report.update.mean," rjs ",report.render_js.mean," sjs ",report.submit_js.mean," cpp ",report.bridge_cpp.mean," gpu ",report.gpuMs.mean," draws ",report.draw_calls.mean," tris ",report.primitives.mean," >16.7ms ",report.hitches.over_16_7ms," >33ms ",report.hitches.over_33_3ms)
+
+func _collect_measurement(ms: float) -> Array:
+	var times=game.snapshot.check.get("times",[])
+	var t_upd: float=float(times[0]) if times.size()>0 else 0.0
+	var t_sub: float=float(times[1]) if times.size()>1 else 0.0
+	var t_rjs: float=float(times[2]) if times.size()>2 else 0.0
+	var t_sjs: float=float(times[3]) if times.size()>3 else 0.0
+	var t_cpp: float=float(times[4]) if times.size()>4 else 0.0
+	var t_cold: float=float(times[5]) if times.size()>5 else 0.0
+	var t_snap: float=float(times[6]) if times.size()>6 else 0.0
+	return [ms,game.render_ms,t_upd,t_sub,t_rjs,t_sjs,t_cpp,t_cold,t_snap,game.dynamics_ms,game.environment_ms,game.ui_ms,
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)/1048576.,
+		RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()),
+		RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid())+RenderingServer.get_frame_setup_time_cpu()]
 
 func after_frame() -> void:
 	if (streets_only and elapsed<road_start) or (harbour_only and elapsed<HUB_START):
@@ -299,13 +410,35 @@ func after_frame() -> void:
 		if labels.has(elapsed):
 			sample(labels[elapsed])
 		return
-	if elapsed==2:
+	if elapsed==2 and not realistic_bench:
 		sample("title")
 	if not bench:
 		observation()
 		return
 	var i=elapsed-(14 if visual_review else 5)
 	if i<0:
+		return
+	if realistic_bench:
+		var span=bench_frames+2
+		var index=int(i/span)
+		var t=i%span
+		if index>=profile_places.size():
+			finish()
+			return
+		if t==0:
+			overhead=game.render_ms
+			RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),true)
+		if t<bench_frames:
+			measurements.append(_collect_measurement(ms))
+			var fx=game.physics_world.fx if game.physics_world else null
+			if fx:
+				bench_peak_fires=maxi(bench_peak_fires,fx.fires.size())
+				bench_peak_debris=maxi(bench_peak_debris,fx.debris.size()+fx.flecks.size())
+				bench_peak_cards=maxi(bench_peak_cards,fx.cards.visible_instance_count)
+		if t==bench_frames-1:
+			stats(profile_places[index])
+		if t==bench_frames:
+			sample(profile_places[index])
 		return
 	var span=warmup+samples
 	var index=int(i/span)
@@ -325,14 +458,17 @@ func after_frame() -> void:
 	if visual_review and t==warmup+int(samples*.75):
 		sample(profile_places[index]+"-turn")
 	if t>=warmup:
-		var times=game.snapshot.check.times
-		measurements.append([ms,game.render_ms,times[0],times[1],game.dynamics_ms,game.environment_ms,game.ui_ms,RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)/1048576.,RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()),RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid())+RenderingServer.get_frame_setup_time_cpu()])
+		measurements.append(_collect_measurement(ms))
 	if t==span-1:
 		stats(profile_places[index])
 
 func finish() -> void:
 	game.halted=true
 	var root={"captures":snaps,"checks":checks,"observations":captured,"failures":failures,"profiles":scenarios,"warnings":game.reported_warnings,"display":DisplayServer.get_name(),"resolution":str(game.input_size),"physics":game.physics_world.metrics() if game.physics_world else {},"elapsed_ms":Time.get_ticks_msec()-game.cold_start,"engine":Engine.get_version_info().string}
+	if realistic_bench and not bench_all_measurements.is_empty():
+		var summary=_summarize_rows(bench_all_measurements)
+		root["summary"]=summary
+		print("[Tide] SUMMARY ",summary.fps," FPS (1%low ",summary.fps_1pct_low,", 0.1%low ",summary.fps_0_1pct_low,") frame ",summary.frame," gpu ",summary.gpuMs," rt ",summary.runtime," hitches ",summary.hitches)
 	if destruction:
 		root["frame_profile"]=profile_summary()
 		root["frame_log"]=frame_log

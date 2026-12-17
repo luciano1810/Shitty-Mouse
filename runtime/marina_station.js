@@ -678,6 +678,11 @@ const TIDE_MARINA_STATION=(()=>{
         k.beam(at(i),at(i+1),depth,tint,'metal',true);
       }
     }
+    function strip(u,y,z,length,power){
+      const m=k.matrix.elements;
+      LIGHT3.bar(branch,m[12]+u*m[0]+z*m[8],m[13]+y-.1,m[14]+u*m[2]+z*m[10],
+        length*m[0],length*m[2],power,st);
+    }
     function platform(side){
       const v=side*7.69;
       // 候车端整片吸音吊顶在站台地板以上 3.4m。楼梯侧只悬挑至内侧梯梁前。
@@ -687,6 +692,7 @@ const TIDE_MARINA_STATION=(()=>{
         for(const z of [l+.105,r-.118]){
           k.box(u,4.085,z*side,w,.279,.205,slate,'metal');
           k.box(u,3.938,z*side,w,.021,.153,warm,'emit');
+          strip(u,3.938,z*side,w,.85);
         }
         const bays=Math.ceil(w/2.31);
         for(let i=0;i<bays;i++){
@@ -696,6 +702,7 @@ const TIDE_MARINA_STATION=(()=>{
         }
         if(r>7){
           k.box(u,4.02,5.49*side,w,.14,1.18,slate,'metal');
+          strip(u,3.92,5.49*side,w,1.14);
           for(let j=-2;j<=2;j++)k.box(u,3.92,(5.49+j*.22)*side,w,.127,.112,
             Math.abs(j)===1?warm:cedar,Math.abs(j)===1?'emit':'wood');
         }
@@ -805,6 +812,7 @@ const TIDE_MARINA_STATION=(()=>{
         k.box(0,H+3.786,sign*5.64,11.67,.137,2.55,slate,'metal');
         for(let n=-3;n<=3;n++){
           const lit=Math.abs(n)===2;
+          if(lit)strip(0,H+3.682,sign*(5.64+n*.335),11.64,.72);
           k.box(0,H+3.682,sign*(5.64+n*.335),11.64,.091,lit?.085:.159,lit?warm:cedar,lit?'emit':'wood');
         }
       }

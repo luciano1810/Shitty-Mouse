@@ -1,0 +1,474 @@
+// node tools/verify_wildlife.cjs tools/check_districts.js
+(()=>{
+  'use strict';
+  const dt=1/60;
+  const step=n=>{for(let i=0;i<n;i++){G.t+=dt;G.livedTime+=dt;Comedy.update(dt);CITY_NEWS.update();}};
+  const finite=obj=>{
+    if(!obj)return;
+    obj.updateMatrixWorld(true);
+    obj.traverse(o=>assert.ok(o.matrixWorld.elements.every(Number.isFinite),'finite matrix: '+(o.name||o.type)));
+  };
+
+  Object.assign(G3,{started:true,paused:false});
+  Object.assign(G,{running:true,over:false,t:20,livedTime:20,floor:0,inBuilding:null,inHole:false,inPipe:false,
+    news:[],killfeed:[],fires:[],foods:[],cars:[],npcs:[],cats:[],owners:[],poops:[],items:[],quest:null});
+  Object.assign(rat,{x:50*TILE,y:47*TILE,ang:0,hero:'rat',deck:null,hidden:0,inv:2,dashT:0,gut:80});
+
+  PURSUIT.reset();Casebook.reset();DistrictPlay.reset();Burrow.reset();
+
+  // 1. Verify permanent props built across all 7 districts + South Quay worksite
+  const allProps=DistrictPlay.props();
+  for(const kind of ['pigeons','teapot','pollen','cinema','shutter','durianRack','sprinkler','seesaw','trashStation','sewerVisual',
+                     'newsVan','artPedestal','insSign','basketball','flourSack','hedgeMaze',
+                     'dinoFossil','hospitalBed','lakeFountain','quietBoard',
+                     'conveyorBelt','magnetCrane','cryoValve','wetConcrete','portaPotty','towerCraneCtrl','siteMegaphone',
+                     'fishTank','champagnePier','foghorn',
+                     'operaGong','saltPile','fishNetTrap',
+                     'birdStation','waveTank','reedBounce',
+                     'morseKey','vinylDeck','sailWindmill',
+                     'lifeboatSled','weatherBalloon','anglerBucket',
+                     'windTunnel','conductor','cuckooClock',
+                     'hazmatInflate','glowMicrowave']){
+    assert.ok(allProps.some(p=>p.kind===kind),'should build permanent prop: '+kind);
+  }
+  // Verify civic-park unlock fixes: 城市体育馆 has gym, 市政档案馆 has work
+  const gymBld=CITY3D.allBuildings.find(b=>b.name==='城市体育馆');
+  assert.ok(gymBld&&gymBld.floors.some(f=>f.program==='gym'),'城市体育馆 unlocked gym floor');
+  const archBld=CITY3D.allBuildings.find(b=>b.name==='市政档案馆');
+  assert.ok(archBld&&archBld.floors.some(f=>f.work),'市政档案馆 unlocked office work');
+  const holes=DistrictPlay.holes();
+  assert.equal(holes.length,5,'should register 5 sewer holes (3 west + 2 sail-north)');
+
+  // 2. Verify all 9 district random events spawn, animate cleanly, and disrupt via interaction
+  const specs=[
+    ['oldtown','hygiene_award',50,47],
+    ['oldtown','steamer_stall',52,47],
+    ['oldtown','quilt_line',54,47],
+    ['commercial','inflatable_cat',260,225],
+    ['commercial','nightmarket_tasting',265,225],
+    ['commercial','street_busker',270,225],
+    ['residential-west','square_dance',150,250],
+    ['residential-west','dog_leash_tangle',114,168],
+    ['residential-west','matchmaking_corner',160,260],
+    ['downtown','ribbon_cut',620,180],
+    ['downtown','coffee_relay',630,190],
+    ['downtown','soap_bubble',640,185],
+    ['residential-mid','chess_disaster',390,410],
+    ['residential-mid','school_balloons',395,425],
+    ['residential-mid','viaduct_top',300,340],
+    ['civic-park','taichi_squad',730,490],
+    ['civic-park','lake_wedding',720,480],
+    ['civic-park','goose_patrol',740,495],
+    ['industrial','forklift_drift',140,580],
+    ['industrial','paint_spill',160,590],
+    ['industrial','blindbox_qc',180,585],
+    ['waterfront','fish_escape',960,210],
+    ['waterfront','crab_auction',940,350],
+    ['waterfront','seagull_raid',950,360],
+    ['cape-village','dried_fish',340,830],
+    ['cape-village','sandcastle_contest',350,840],
+    ['cape-village','shrimp_paste',360,835],
+    ['cape-park','birdwatching_masters',755,825],
+    ['cape-park','wetland_sketch',745,830],
+    ['cape-park','camping_mattress',760,835],
+    ['cape-strand','cliff_meditation',960,760],
+    ['cape-strand','wig_escape',980,800],
+    ['cape-strand','tidal_selfie',970,890],
+    ['sail-north','rc_regatta',1300,150],
+    ['sail-north','kindergarten_walk',1330,120],
+    ['sail-north','windchime_alley',1360,140],
+    ['sail-city','symphony_tuba',1300,380],
+    ['sail-city','robot_launch',1350,360],
+    ['sail-city','art_heist_swap',1280,340],
+    ['sail-energy','zero_days_sign',1474,146],
+    ['sail-energy','geiger_panic',1490,126],
+    ['sail-quay','delay_lunchbox',1320,620],
+    ['sail-quay','vip_honor_guard',1290,680]
+  ];
+  for(const [distId,evId,tx,tz] of specs){
+    const pt={x:tx*TILE,y:tz*TILE};
+    rat.x=pt.x;rat.y=pt.y;
+    const n=spawnNPC('commuter',tx+1,tz);
+    const c=makeCat('orange',tx-1,tz,0);
+    G.npcs=[n];G.cats=[c];
+    const ev=DistrictPlay.debugSpawn(distId,evId,pt);
+    assert.ok(ev&&ev.id===evId,'spawned '+evId);
+    finite(ev.mesh);
+    const offer=DistrictPlay.offer();
+    assert.ok(offer&&offer.isEvent&&offer.ref===ev,'offer matches '+evId);
+    assert.ok(DistrictPlay.use(offer),'use disrupted '+evId);
+    assert.ok(ev.disrupted,evId+' marked disrupted');
+    step(15);
+    finite(ev.mesh);
+  }
+
+  // 3. Verify permanent gags + Commercial challenge ('commercial')
+  const cinemaProp=allProps.find(p=>p.kind==='cinema');
+  assert.ok(cinemaProp,'has outdoor cinema prop');
+  rat.x=cinemaProp.x;rat.y=cinemaProp.y;
+  const offerCin=DistrictPlay.offer();
+  assert.ok(offerCin&&DistrictPlay.use(offerCin),'triggered cinema shadow rat');
+  assert.ok(cinemaProp.mesh.shadowRat.visible,'giant shadow rat visible on screen');
+  finite(cinemaProp.mesh);
+  assert.ok(Casebook.snapshot().challenges.find(r=>r[0]==='commercial')[3],'commercial challenge completed');
+
+  // 4. Verify West challenge ('west'): sprinkler soak + event + sewer hole
+  const spr=allProps.find(p=>p.kind==='sprinkler');
+  assert.ok(spr,'has garden sprinkler');
+  rat.x=spr.x;rat.y=spr.y;
+  const cat=makeCat('orange',spr.x/TILE+.8,spr.y/TILE,0);
+  G.cats=[cat];
+  const offerSpr=DistrictPlay.offer();
+  assert.ok(offerSpr&&DistrictPlay.use(offerSpr),'triggered sprinkler');
+  step(5);
+  assert.ok(cat.stun>2,'cat stunned & soaked by sprinkler');
+  // Enter west sewer hole
+  const h=holes[0];
+  rat.x=h.x;rat.y=h.y;
+  DistrictPlay.emit('hole',{});
+  assert.ok(Casebook.snapshot().challenges.find(r=>r[0]==='west')[3],'west challenge completed');
+
+  // 4b. Verify Downtown challenge ('downtown'): newsVan + artPedestal + event
+  const van=allProps.find(p=>p.kind==='newsVan');
+  const art=allProps.find(p=>p.kind==='artPedestal');
+  const sign=allProps.find(p=>p.kind==='insSign');
+  assert.ok(van&&art&&sign,'downtown permanent gags exist');
+  rat.x=van.x;rat.y=van.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered newsVan');
+  rat.x=art.x;rat.y=art.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered artPedestal');
+  rat.x=sign.x;rat.y=sign.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered insSign');
+  assert.ok(sign.mesh.bad.visible,'insSign flipped to 绝不赔付');
+  assert.ok(Casebook.snapshot().challenges.find(r=>r[0]==='downtown')[3],'downtown challenge completed');
+
+  // 4c. Verify Banyan challenge ('banyan'): event + basketball dunk + flourSack
+  const hoop=allProps.find(p=>p.kind==='basketball');
+  const flour=allProps.find(p=>p.kind==='flourSack');
+  const maze=allProps.find(p=>p.kind==='hedgeMaze');
+  assert.ok(hoop&&flour&&maze,'residential-mid permanent gags exist');
+  rat.x=hoop.x;rat.y=hoop.y;
+  const hoopCat=makeCat('orange',hoop.x/TILE+2,hoop.y/TILE,0);
+  G.cats=[hoopCat];
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered basketball dunk');
+  assert.ok(hoopCat.stun>2,'basketball dunk stunned cat');
+  rat.x=flour.x;rat.y=flour.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered flourSack');
+  rat.x=maze.x;rat.y=maze.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered hedgeMaze');
+  assert.ok(Casebook.snapshot().challenges.find(r=>r[0]==='banyan')[3],'banyan challenge completed');
+
+  // 4d. Verify Civic-Park challenge ('mirror'): fossil + fountain/bed + event
+  const fossil=allProps.find(p=>p.kind==='dinoFossil');
+  const bed=allProps.find(p=>p.kind==='hospitalBed');
+  const fount=allProps.find(p=>p.kind==='lakeFountain');
+  const quiet=allProps.find(p=>p.kind==='quietBoard');
+  assert.ok(fossil&&bed&&fount&&quiet,'civic-park permanent gags exist');
+  rat.x=fossil.x;rat.y=fossil.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered dinoFossil');
+  rat.x=fount.x;rat.y=fount.y;
+  G.cats=[makeCat('orange',fount.x/TILE+1,fount.y/TILE,0)];
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered lakeFountain');
+  rat.x=bed.x;rat.y=bed.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered hospitalBed');
+  rat.x=quiet.x;rat.y=quiet.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered quietBoard');
+  assert.ok(Casebook.snapshot().challenges.find(r=>r[0]==='mirror')[3],'mirror challenge completed');
+
+  // 4e. Verify Industrial challenge ('industrial') + 4 worksite gags + SITE3 column/machine fix
+  const conv=allProps.find(p=>p.kind==='conveyorBelt');
+  const mag=allProps.find(p=>p.kind==='magnetCrane');
+  const cryo=allProps.find(p=>p.kind==='cryoValve');
+  assert.ok(conv&&mag&&cryo,'industrial permanent gags exist');
+  rat.x=conv.x;rat.y=conv.y;
+  G.cats=[makeCat('orange',conv.x/TILE+1,conv.y/TILE,0)];
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered conveyorBelt');
+  rat.x=mag.x;rat.y=mag.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered magnetCrane');
+  rat.x=cryo.x;rat.y=cryo.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered cryoValve');
+  assert.ok(Casebook.snapshot().challenges.find(r=>r[0]==='industrial')[3],'industrial challenge completed');
+  for(const k of ['wetConcrete','portaPotty','towerCraneCtrl','siteMegaphone']){
+    const pr=allProps.find(p=>p.kind===k);
+    assert.ok(pr,'worksite gag exists: '+k);
+    rat.x=pr.x;rat.y=pr.y;
+    assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered worksite gag: '+k);
+  }
+  // Test SITE3.build + machine operate & 4-column smash collapse
+  const siteRoot=new THREE.Group();
+  SITE3.build(siteRoot,CITY3D.worksite);
+  const st=SITE3.state();
+  assert.ok(st.vehicles.length===6&&st.columns.length>=4,'worksite has 6 vehicles and >=4 columns');
+  const v0=st.vehicles[0];
+  rat.x=(v0.chassis.x0-.5)*TILE;rat.y=((v0.chassis.z0+v0.chassis.z1)*.5)*TILE;rat.siteY=st.grade;
+  const nearMach=SITE3.nearby().find(a=>a.ref?.machine===v0);
+  assert.ok(nearMach,'SITE3.nearby detects machine reliably');
+  assert.ok(SITE3.operate(v0),'SITE3.operate succeeds');
+  for(let i=0;i<4;i++){
+    const col=st.columns[i];
+    rat.x=(col.box.x0-.4)*TILE;rat.y=(col.box.z0-.4)*TILE;rat.siteY=st.grade;
+    assert.ok(SITE3.nearby().some(a=>a.ref?.column===col),'SITE3.nearby detects ground column '+i);
+    assert.ok(SITE3.smashColumn(col),'SITE3.smashColumn succeeds '+i);
+  }
+  assert.ok(SITE3.state().collapsed,'smashing 4 columns collapses the 5F worksite frame');
+
+  // 4f. Verify Waterfront challenge ('waterfront'): fishTank + foghorn/champagne + event
+  const tank=allProps.find(p=>p.kind==='fishTank');
+  const horn=allProps.find(p=>p.kind==='foghorn');
+  const champ=allProps.find(p=>p.kind==='champagnePier');
+  assert.ok(tank&&horn&&champ,'waterfront permanent gags exist');
+  rat.x=tank.x;rat.y=tank.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered fishTank');
+  rat.x=horn.x;rat.y=horn.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered foghorn');
+  rat.x=champ.x;rat.y=champ.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered champagnePier');
+  assert.ok(Casebook.snapshot().challenges.find(r=>r[0]==='waterfront')[3],'waterfront challenge completed');
+
+  // 4g. Verify Cape-Village challenge ('village'): operaGong + salt/net + event
+  const gong=allProps.find(p=>p.kind==='operaGong');
+  const salt=allProps.find(p=>p.kind==='saltPile');
+  const net=allProps.find(p=>p.kind==='fishNetTrap');
+  assert.ok(gong&&salt&&net,'cape-village permanent gags exist');
+  rat.x=gong.x;rat.y=gong.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered operaGong');
+  rat.x=net.x;rat.y=net.y;
+  G.cats=[makeCat('orange',net.x/TILE+1,net.y/TILE,0)];
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered fishNetTrap');
+  rat.x=salt.x;rat.y=salt.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered saltPile');
+  assert.ok(Casebook.snapshot().challenges.find(r=>r[0]==='village')[3],'village challenge completed');
+
+  // 4h. Verify Cape-Park challenge ('cape') + articulated animated White Egrets
+  const bs=allProps.find(p=>p.kind==='birdStation');
+  const wt=allProps.find(p=>p.kind==='waveTank');
+  const rb=allProps.find(p=>p.kind==='reedBounce');
+  assert.ok(bs&&wt&&rb,'cape-park permanent gags exist');
+  assert.ok(bs.mesh.birds.length===3,'birdStation has 3 articulated egrets');
+  const eg0=bs.mesh.birds[0];
+  assert.ok(eg0.wingL&&eg0.wingR&&eg0.neck&&eg0.legL&&eg0.legR,'egret has articulated wings, neck and legs');
+  const prevNeck=eg0.neck.rotation.y, prevWing=eg0.wingL.rotation.z;
+  step(20);
+  assert.ok(eg0.neck.rotation.y!==prevNeck,'egret animates head/neck while wading');
+  rat.x=bs.x;rat.y=bs.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered birdStation');
+  step(12);
+  assert.ok(eg0.position.y>1.5&&eg0.wingL.rotation.z!==prevWing,'egrets take off and flap wings smoothly');
+  finite(bs.mesh);
+  rat.x=wt.x;rat.y=wt.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered waveTank');
+  rat.x=rb.x;rat.y=rb.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered reedBounce');
+  assert.ok(Casebook.snapshot().challenges.find(r=>r[0]==='cape')[3],'cape challenge completed');
+
+  // 4i. Verify Cape-Strand challenge ('strand'): morseKey + vinylDeck + event
+  const mk=allProps.find(p=>p.kind==='morseKey');
+  const vd=allProps.find(p=>p.kind==='vinylDeck');
+  const wm=allProps.find(p=>p.kind==='sailWindmill');
+  assert.ok(mk&&vd&&wm,'cape-strand permanent gags exist');
+  rat.x=mk.x;rat.y=mk.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered morseKey');
+  rat.x=vd.x;rat.y=vd.y;
+  G.cats=[makeCat('orange',vd.x/TILE+1,vd.y/TILE,0)];
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered vinylDeck');
+  rat.x=wm.x;rat.y=wm.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered sailWindmill');
+  assert.ok(Casebook.snapshot().challenges.find(r=>r[0]==='strand')[3],'strand challenge completed');
+
+  // 4j. Verify Sail-North challenge ('sailNorth'): weatherBalloon + lifeboat/angler + event
+  const wb=allProps.find(p=>p.kind==='weatherBalloon');
+  const lb=allProps.find(p=>p.kind==='lifeboatSled');
+  const ab=allProps.find(p=>p.kind==='anglerBucket');
+  assert.ok(wb&&lb&&ab,'sail-north permanent gags exist');
+  rat.x=wb.x;rat.y=wb.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered weatherBalloon');
+  rat.x=lb.x;rat.y=lb.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered lifeboatSled');
+  rat.x=ab.x;rat.y=ab.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered anglerBucket');
+  assert.ok(Casebook.snapshot().challenges.find(r=>r[0]==='sailNorth')[3],'sailNorth challenge completed');
+
+  // 4k. Verify Sail-City challenge ('sailCity'): windTunnel + conductor/cuckoo + event
+  const tun=allProps.find(p=>p.kind==='windTunnel');
+  const cond=allProps.find(p=>p.kind==='conductor');
+  const cuck=allProps.find(p=>p.kind==='cuckooClock');
+  assert.ok(tun&&cond&&cuck,'sail-city permanent gags exist');
+  rat.x=tun.x;rat.y=tun.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered windTunnel');
+  rat.x=cuck.x;rat.y=cuck.y;
+  G.cats=[makeCat('orange',cuck.x/TILE+1,cuck.y/TILE,0)];
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered cuckooClock');
+  step(8);
+  assert.ok(cuck.mesh.cuckoo.visible,'cuckoo bird popped out');
+  finite(cuck.mesh);
+  rat.x=cond.x;rat.y=cond.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered conductor');
+  assert.ok(Casebook.snapshot().challenges.find(r=>r[0]==='sailCity')[3],'sailCity challenge completed');
+
+  // 4l. Verify Sail-Energy non-lethal gags
+  const haz=allProps.find(p=>p.kind==='hazmatInflate');
+  const mic=allProps.find(p=>p.kind==='glowMicrowave');
+  assert.ok(haz&&mic,'sail-energy permanent gags exist');
+  rat.x=haz.x;rat.y=haz.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered hazmatInflate');
+  rat.x=mic.x;rat.y=mic.y;
+  assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered glowMicrowave');
+
+  // 4m. Verify Metro Platform & Cabin Random Encounters (busker, rush_door, cabin_swing)
+  const prevRailActive=BAYRAIL.active, prevRailState=Tide.railState;
+  const fakeCar=new THREE.Object3D();
+  fakeCar.position.set(100,4,100);
+  fakeCar.rotation.y=0.35;
+  fakeCar.updateMatrixWorld(true);
+  let curRailMode='platform';
+  BAYRAIL.active=()=>true;
+  Tide.railState=()=>({mode:curRailMode,y:4,st:{id:'st-test'},train:{line:{id:'L1'},cars:[fakeCar]}});
+  for(const [mId,mode] of [['metro_busker','platform'],['metro_rush_door','platform'],['metro_cabin_swing','train']]){
+    curRailMode=mode;
+    rat.x=100*TILE;rat.y=100*TILE;
+    const mev=DistrictPlay.debugMetro(mId);
+    assert.ok(mev&&mev.mesh,'spawned metro event '+mId);
+    rat.x=mev.x;rat.y=mev.y;
+    const offer=DistrictPlay.metroOffer();
+    assert.ok(offer&&offer.isMetroEvent,'metroOffer returns prompt for '+mId);
+    assert.ok(DistrictPlay.metroUse(),'metroUse disrupts '+mId);
+    assert.ok(mev.disrupted,'metro event disrupted: '+mId);
+    if(mId==='metro_busker')assert.ok(mev.mesh.poopInCase.visible,'busker case received poop');
+    step(8);
+    finite(mev.mesh);
+  }
+  BAYRAIL.active=prevRailActive;
+  Tide.railState=prevRailState;
+  step(2);
+
+  // 4n. Verify E-Bike Delivery Rider NPCs (unified G.npcs + updateNPCs rider & cleaner, low crash rate)
+  rat.x=50*TILE;rat.y=50*TILE;
+  G.foods=[];
+  // Normal rider should be a real G.npcs entry and brake politely instead of crashing constantly
+  const ebSafe=DistrictPlay.debugEbike({x:52*TILE,y:50*TILE,yaw:0,reckless:false,brand:'blue'});
+  assert.ok(ebSafe&&ebSafe.mesh&&ebSafe.rider&&G.npcs.includes(ebSafe.rider),'spawned e-bike with real G.npcs rider');
+  assert.equal(ebSafe.rider.ebikeRiding,true,'rider flagged ebikeRiding');
+  assert.equal(ebSafe.rider.seatMix,1,'rider seated on e-bike');
+  const wheel0=ebSafe.mesh.frontWheel.rotation.x;
+  for(let i=0;i<5;i++){G.t+=1/30;DistrictPlay.update(1/30);updateNPCs(1/30);}
+  assert.ok(ebSafe.mesh.frontWheel.rotation.x>wheel0,'e-bike wheels spin while cruising');
+  G.cars=[{x:ebSafe.x,y:ebSafe.y+2.6*TILE,floor:0,crashed:false,speed:0,wait:2}];
+  for(let i=0;i<15;i++){G.t+=1/30;DistrictPlay.update(1/30);updateNPCs(1/30);}
+  assert.equal(ebSafe.crashed,false,'normal e-bike brakes politely for cars ahead instead of crashing');
+  finite(ebSafe.mesh);
+  // Reckless rider after organic crash cooldown collides with car; rider & cleaner run through updateNPCs
+  G.t+=60;
+  const eb1=DistrictPlay.debugEbike({x:52*TILE,y:50*TILE,yaw:0,reckless:true,brand:'yellow'});
+  G.cars=[{x:eb1.x,y:eb1.y+1.2*TILE,floor:0,crashed:false,speed:5,wait:0}];
+  for(let i=0;i<12;i++){G.t+=1/30;DistrictPlay.update(1/30);updateNPCs(1/30);}
+  assert.ok(eb1.crashed,'reckless e-bike collided with car after cooldown');
+  assert.equal(eb1.rider.ebikeRiding,false,'rider dismounted into normal G.npcs slip physics');
+  assert.equal(eb1.rider.state,'slip','rider enters real npc.js slip state on crash');
+  assert.ok(eb1.cleaner&&G.npcs.includes(eb1.cleaner),'sanitation cleaner spawned as real G.npcs entry');
+  assert.ok(G.foods.length>=3,'e-bike crash spilled takeaway food onto street');
+  // Advance ~9s with both DistrictPlay.update and updateNPCs: rider gets up, cleaner walks over & mops & clears food
+  let sawMop=false;
+  for(let i=0;i<270;i++){
+    G.t+=1/30;DistrictPlay.update(1/30);updateNPCs(1/30);
+    if(eb1.cleaner.state==='mop')sawMop=true;
+  }
+  assert.ok(sawMop,'cleaner ran real npc.js mop state at crash site');
+  assert.ok(eb1.cleanedFood,'cleaner swept up spilled takeaway food');
+  assert.ok(eb1.righted,'scooter righted after cleanup');
+  finite(eb1.mesh);
+  // Second e-bike triggered directly by player E ('吓翻外卖电动车') always works immediately
+  const eb2=DistrictPlay.debugEbike({x:50*TILE,y:50*TILE,yaw:Math.PI/2,reckless:false,brand:'blue'});
+  rat.x=eb2.x;rat.y=eb2.y;
+  const ebOffer=DistrictPlay.offer();
+  assert.ok(ebOffer&&ebOffer.isEbike,'offer detects nearby e-bike');
+  assert.ok(DistrictPlay.use(ebOffer),'player E crashes e-bike immediately');
+  assert.ok(eb2.crashed&&eb2.fromRat&&eb2.cleaner&&G.npcs.includes(eb2.cleaner),'player-caused crash flagged fromRat and summons G.npcs cleaner');
+  G.cars=[];
+
+  // 4o. Verify WorldEncounters (all 60 roving / weather / time / indoor / street events + 16 daily themes + spaced 2x/3x concurrency)
+  assert.ok(typeof WorldEncounters!=='undefined','WorldEncounters loaded');
+  const weIds=WorldEncounters.ids();
+  assert.equal(weIds.length,60,'60 WorldEncounters registered');
+  assert.equal(WorldEncounters.themes().length,16,'16 daily city themes registered');
+  // Test 2 simultaneous outdoor encounters (and 3 under chaos_overload) kept well spaced
+  G.inBuilding=null;
+  WorldEncounters.setTheme('delivery_free');
+  const sim1=WorldEncounters.debugSpawn('roving_sprinkler',{x:40*TILE,y:40*TILE,yaw:0,baseY:0});
+  const sim2=WorldEncounters.debugSpawn('street_claw_machine',{x:80*TILE,y:40*TILE,yaw:0,baseY:0});
+  assert.equal(WorldEncounters.activeList().length,2,'2 outdoor encounters run simultaneously');
+  assert.ok(sim1&&sim2,'both concurrent encounters spawned');
+  WorldEncounters.setTheme('chaos_overload');
+  const sim3=WorldEncounters.debugSpawn('street_drone_show',{x:120*TILE,y:40*TILE,yaw:0,baseY:0});
+  assert.equal(WorldEncounters.activeList().length,3,'3 outdoor encounters run under chaos_overload');
+  assert.ok(sim3,'3rd concurrent encounter spawned under chaos_overload');
+  const prevInB=G.inBuilding;
+  for(const id of weIds){
+    const isIndoor=id.startsWith('indoor_');
+    G.inBuilding=isIndoor?{id:'b-test',level:0,building:{use:'restaurant',kind:'shop',name:'测试店'}}:null;
+    rat.x=52*TILE;rat.y=52*TILE;
+    const wev=WorldEncounters.debugSpawn(id,{x:52*TILE,y:52*TILE,yaw:0,baseY:0});
+    assert.ok(wev&&wev.mesh,'spawned WorldEncounter '+id);
+    step(5);
+    finite(wev.mesh);
+    rat.x=wev.x;rat.y=wev.y;
+    const woff=WorldEncounters.offer();
+    assert.ok(woff&&woff.kind==='worldEncounter','WorldEncounters.offer returns prompt for '+id);
+    assert.ok(WorldEncounters.use(woff),'WorldEncounters.use disrupts '+id);
+    assert.ok(wev.disrupted,'WorldEncounter disrupted: '+id);
+    if(id==='roving_bots_deadlock'){
+      assert.ok(Array.isArray(wev.bots)&&wev.bots.length===2,'roving_bots_deadlock spawns 2 physics-driven runaway bots');
+      G.cars=[{x:wev.bots[0].x+Math.sin(wev.bots[0].yaw)*1.5*TILE,y:wev.bots[0].y+Math.cos(wev.bots[0].yaw)*1.5*TILE,floor:0,crashed:false,speed:0,wait:2}];
+      step(15);
+      assert.ok(wev.bots[0].crashed,'runaway delivery bot physically crashes on collision instead of clipping');
+      assert.ok(wev.bots[0].mesh.eyesErr.visible,'blinded bot displays red error eyes');
+      G.cars=[];
+    }
+    if(id==='street_driving_school'||id==='roving_sprinkler'||id==='roving_armored_cash'){
+      G.cars=[{x:wev.x+Math.sin(wev.yaw)*1.6*TILE,y:wev.y+Math.cos(wev.yaw)*1.6*TILE,floor:0,crashed:false,speed:0,wait:2}];
+      step(18);
+      assert.ok(wev.crashed,'runaway vehicle physically crashes on collision: '+id);
+      G.cars=[];
+    }
+    step(8);
+    finite(wev.mesh);
+  }
+  G.inBuilding=prevInB;
+  step(2);
+  // Test insurance_audit theme 1.5x satirical quote multiplier
+  WorldEncounters.setTheme('delivery_free');
+  const baseAmt=Satire.attachment().find(q=>q[0]==='冠军犬尊严与造型重塑费')[1];
+  WorldEncounters.setTheme('insurance_audit');
+  const auditAmt=Satire.attachment().find(q=>q[0]==='冠军犬尊严与造型重塑费')[1];
+  assert.equal(auditAmt,Math.round(baseAmt*1.5),'insurance_audit theme inflates satirical quotes 1.5x');
+  WorldEncounters.setTheme('delivery_free');
+
+  // 5. Verify satire quotes recorded & dynamic 4-part serial outside Oldtown
+  const quotes=Satire.attachment().map(q=>q[0]);
+  for(const name of ['精神荣誉受损费','影厅巨幕心理疏导费','相亲简历打捞复印费','剪彩仪式重办费','直播事故公关费','当代艺术品估价费','绝世残局复盘费','太极练功服干洗费','湖畔婚纱精修抠图费','古生物真伪鉴定费','物流重新装箱费','盲盒质检返工费','混凝土返工铲除费','逃逸海鲜回购费','天价误拍撤单违约金','沙堡重建与心理安抚费','长焦镜头洗镜与惊吓费','心灵疗愈重修费','高级定制假发追回费','海事频道误报澄清费','遥控帆船修船与精神损失费','钓鱼佬六小时沉没成本费','交响乐团大号清洗与调音费','发布会机器人重启公关费','安全生产天数清零重绘费','贵宾仪仗误迎道歉费','吉他琴盒精神洗刷费','早高峰公文包夹扁理赔','外卖超时好评补偿费','洒水车KPI达标补偿费','无人车礼貌死锁心理疏导费','租借婚车超时押金纠纷费','大沙发路中工伤认定费','绝对防滑大理石磨合期公关费','雷暴1%电量三连流量折损费','拍菜一小时未动筷情绪补偿费','季度画大饼会议中止损失费','限购特价鸡蛋秩序维护费','零拒赔横幅折叠成零赔公关费','抽象通缉令重绘审稿费','冠军犬尊严与造型重塑费','晨练喊山团复读走偏纠偏费','外卖柜无差别盲盒换餐费','树脂模型龙虾情绪价值折损费','测试环境复现Bug工单处理费','烧烤成本价泄露公关封口费','不可抗鼠力拒绝退币律师费','最后三天清仓拱门延期重印费','科目二教练心理重建费','街头戏法托儿集体解约费','时薪三十铜人辞职违约金','二十四期分期钻戒追猫打捞费','托尼只剪一点点信任修复费','终生会员三个月到期解释费','大堂撑场面空箱子重排费','摆拍四十分钟滤镜重调费','尊重生命晕针壮汉安抚费','消防通道留缝纸条补印费','反诈宣传车尾贷款广告清理费','百万支票背面小字曝光公关费','宠物心理师狩猎自信评估费','行政区落叶界牌重立费','批发苹果高山有机金标补打费','舞狮误拜招租空铺精神损失费','花呗算命一分钱改卦差价费','付费尖叫亭提前治愈退费争议费','抽奖转盘防风磁铁拆卸费','按摩椅深度穴位挽留解锁费','黄牛代购煎饼概不退换公证费','限量最后十杯后厨保密违约金','低空示范欠费返航公关费','移居火星退卡条款遮挡修复费','一克白糖梦想破灭心理费','AI高定西装仓鼠版权费','三百一节教走路仿生示范费','两年未挖坑施工牌除草费','促销小丑提前下班绩效扣款补差','两米能见度政绩合影修图费','猫员工全勤打卡撤销审批费','心静自然凉冷风机断电公关费','拒收扫码找零僵局调解费','睁眼眼罩午休塌陷工伤费','免费电影黑屏留白好评公关费','限定暗黑鼠拿铁涨价公证费','日限半杯咖啡机溢满损耗费','省电不开空调保安惊醒安抚费','五星大堂纯蜡甜品咬痕修复费','私教今日业绩为零截图公关费','自摸清一色惨遭洗牌心理抚慰费']){
+    assert.ok(quotes.includes(name),'quote recorded: '+name);
+  }
+
+  const p={x:260*TILE,y:225*TILE,floor:0,fromRat:true,type:'banana',fresh:1,grip:3,runny:0,r:14};
+  Evidence.begin('drop','香蕉便便',p,{scope:'street',x:260,z:225,where:'骑楼街市'});
+  for(let i=0;i<3;i++){
+    const walker=spawnNPC('commuter',260+i,225);
+    Satire.emit('npcSlip',{n:walker,p,cleaning:false});
+  }
+  G.t+=20;CITY_NEWS.update();
+  const serial=G.news.find(n=>n.topic==='serial');
+  assert.ok(serial&&serial.text.startsWith('骑楼街市发现一坨不明物体'),'dynamic district serial news works outside oldtown');
+
+  // 6. Verify targets exist for all new challenges
+  assert.ok(DistrictPlay.target('commercial'),'commercial waypoint target');
+  assert.ok(DistrictPlay.target('west'),'west waypoint target');
+  assert.ok(DistrictPlay.target('downtown'),'downtown waypoint target');
+  assert.ok(DistrictPlay.target('banyan'),'banyan waypoint target');
+  assert.ok(DistrictPlay.target('mirror'),'mirror waypoint target');
+  assert.ok(DistrictPlay.target('industrial'),'industrial waypoint target');
+  assert.ok(DistrictPlay.target('waterfront'),'waterfront waypoint target');
+  assert.ok(DistrictPlay.target('village'),'village waypoint target');
+  assert.ok(DistrictPlay.target('cape'),'cape waypoint target');
+  assert.ok(DistrictPlay.target('strand'),'strand waypoint target');
+  assert.ok(DistrictPlay.target('sailNorth'),'sailNorth waypoint target');
+  assert.ok(DistrictPlay.target('sailCity'),'sailCity waypoint target');
+})();

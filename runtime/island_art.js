@@ -83,6 +83,7 @@ const TIDE_ISLAND_ART=(()=>{
         solid(a,b,.29,.29,1);
         if(j===1){
           k.cyl(a,2,b,.055,3.3,steel);
+          LIGHT3.fixture(group,a,3.28,b,1.24,8.8,true,1.28);
           k.cyl(a,3.56,b,.24,.47,light,'emit');k.cyl(a,3.85,b,.37,.13,sea);
           k.box(a,2.53,b,1.43,.78,.126,ink,'metal');
           for(const side of [-1,1])k.sign(a,2.53,b+side*.07,1.38,.73,'F  客轮','FERRY',side<0?PI:0);
@@ -136,10 +137,10 @@ function TIDE_PLANT_ART(root,p){
   const X=x=>x+TIDE_SITE.moveX;
   // X() is for the hand-surveyed details only. Gate, paths, rooms and
   // every other point provided by TIDE_SITE already use world coordinates.
-  const {gate:[gateX],towers,domes,paths,rooms}=TIDE_SITE.plant;
+  const {gate:[gateX],towers,domes,paths,rooms,valves,rotors:rotorSpots,console:panel}=TIDE_SITE.plant;
   const campus=branch(root,'白帆核电站'),k=new Kit(campus,30);
   const concrete=0xb6bcb9,alloy=0x91a5ab,blue=0x296488,orange=0xeb7033;
-  const mist=[],beacons=[],roofs=[],rotors=[];
+  const mist=[],beacons=[],roofs=[],rotors=[],valveRig=[],rotorLamps=[];
   function wall(x,z,w,h,d,c,kind='metal'){
     k.box(x,h/2,z,w,h,d,c,kind);solid(x,z,w,d,h);
   }
@@ -318,7 +319,7 @@ function TIDE_PLANT_ART(root,p){
     r.finish();
   }
   for(const [i,[x,z,,w,d]] of rooms.entries())shed(x,z,w,d,i?10.15:4.35,i?4.5:4,!i);
-  for(const x of [X(1096.35),X(1105.55)]){
+  for(const [idx,x] of [X(1096.35),X(1105.55)].entries()){
     wall(x,119,2.19,.68,12.72,concrete,'stone');
     for(let j=0;j<4;j++){
       const z=114.72+j*2.95;
@@ -328,8 +329,92 @@ function TIDE_PLANT_ART(root,p){
     }
     const g=branch(campus,'旋转叶轮',x,1.64,125.03),f=new Kit(g,0);
     for(let j=0;j<9;j++)f.box(.42*Math.cos(j*.698),.42*Math.sin(j*.698),0,.75,.18,.07,alloy,'metal',0,0,j*.698+.29);
-    f.cyl(0,0,0,.2,.14,gold,'metal',PI/2);f.finish();rotors.push(g);
+    f.cyl(0,0,0,.2,.14,gold,'metal',PI/2);f.finish();rotors.push({g,baseX:x});
+    const rl=branch(campus,'叶轮告警灯',x,2.85,125.03),rm=new Kit(rl,0);
+    rm.cyl(0,0,0,.16,.28,red,'emit');rm.finish();rl.visible=false;rotorLamps.push(rl);
   }
+  // Unit 01: low cooling pump cable box (chew cables).
+  // Unit 02: low flexible cooling hose manifold (bite hose -> water jet).
+  for(const [i,[vx,vz]] of valves.entries()){
+    const h=i===0?.74:.68;
+    wall(vx,vz,.82,h,1.24,steel);
+    k.box(vx,h+.03,vz,.88,.07,1.3,gold);
+    k.cyl(vx+1.1,.34,vz,.21,1.9,i===0?ink:teal,'metal',0,0,PI/2);
+    k.cyl(vx+.56,.34,vz,.27,.1,pale,'metal',0,0,PI/2);
+    k.sign(vx-.42,h*.68,vz,.98,.32,i===0?'01 冷却电箱':'02 冷却软管','',-PI/2,'#164666','#fff2c8');
+    const intact=branch(campus,i===0?'冷却电缆':'冷却软管',vx-.48,0,vz),im=new Kit(intact,0);
+    const cut=branch(campus,i===0?'断线端':'破管口',vx-.48,0,vz),cm=new Kit(cut,0);
+    let fxGroup=null;
+    if(i===0){
+      // Three exposed rodent-height insulated cables looping along the west slot.
+      for(const [off,col] of [[-.18,orange],[0,gold],[.18,teal]]){
+        im.beam([.08,.36,off],[-.12,.29,off*.9],.038,col,'rubber');
+        im.beam([-.12,.29,off*.9],[-.12,.14,off*.9],.038,col,'rubber');
+        im.beam([-.12,.14,off*.9],[.08,.11,off],.038,col,'rubber');
+        cm.beam([.08,.36,off],[-.09,.28,off*1.2],.036,col,'rubber');
+        cm.beam([-.09,.28,off*1.2],[-.15,.08,off*1.35],.034,col,'rubber');
+        cm.beam([.08,.11,off],[-.07,.06,off*.7],.034,col,'rubber');
+      }
+      fxGroup=branch(campus,'电弧火花',vx-.61,.22,vz);
+      const sm=new Kit(fxGroup,0);
+      for(let j=0;j<6;j++){
+        const a=j*PI/3;
+        sm.box(Math.cos(a)*.06,Math.sin(a)*.06,Math.sin(a*2)*.08,.05,.05,.18,j%2?gold:0x9ef6ff,'emit',a,a*.5,0);
+      }
+      sm.finish();fxGroup.visible=false;
+    }else{
+      // Flexible teal rubber cooling hose with brass clamps at rodent height.
+      im.cyl(-.08,.26,0,.095,.92,teal,'rubber',PI/2);
+      for(const s of [-1,1]){
+        im.beam([.08,.26,s*.45],[-.08,.26,s*.45],.095,teal,'rubber');
+        im.cyl(-.08,.26,s*.36,.115,.08,gold,'metal',PI/2);
+        cm.beam([.08,.26,s*.45],[-.12,.24,s*.42],.092,teal,'rubber');
+        cm.beam([-.12,.24,s*.42],[-.24,.15,s*.32],.082,teal,'rubber');
+        cm.cyl(-.06,.26,s*.4,.115,.07,gold,'metal',PI/2);
+      }
+      fxGroup=branch(campus,'高压水柱',vx-.62,.25,vz);
+      const jm=new Kit(fxGroup,0);
+      for(let j=0;j<5;j++){
+        const u=j/4;
+        jm.ellipse(-.18-u*1.15,.08+Math.sin(u*PI)*.42-u*.22,0,.38+.18*u,.18+.09*u,.18+.11*u,
+          j%2?0xd8f8ff:0x7dd6e6,'glass');
+      }
+      jm.cyl(-1.25,-.22,0,.62,.02,0x64b9cc,'glass');
+      jm.finish();fxGroup.visible=false;
+    }
+    im.finish();cm.finish();cut.visible=false;
+    const openLamp=branch(campus,'管线正常灯',vx,h+.18,vz),om=new Kit(openLamp,0);
+    om.cyl(0,0,0,.11,.2,teal,'emit');om.finish();
+    const shutLamp=branch(campus,'管线告警灯',vx,h+.18,vz),sm=new Kit(shutLamp,0);
+    sm.cyl(0,0,0,.12,.22,red,'emit');sm.finish();shutLamp.visible=false;
+    valveRig.push({intact,cut,fxGroup,openLamp,shutLamp,isHose:i===1});
+  }
+  // Floor-level emergency override stomp button in front of the west console.
+  const [px,pz]=panel,bx=px,bz=pz+.62;
+  k.box(bx,.055,bz,.54,.11,.46,deep);
+  k.box(bx,.115,bz,.58,.03,.5,gold);
+  k.beam([bx,.08,bz-.22],[bx,.08,pz+.36],.032,orange,'rubber');
+  const buttonCap=branch(campus,'超载红钮',bx,.16,bz),bm=new Kit(buttonCap,0);
+  bm.cyl(0,0,0,.155,.095,red,'gloss');
+  bm.cyl(0,.052,0,.12,.02,0xff8b6b,'emit');
+  bm.finish();
+  const lockLamp=branch(campus,'锁定灯',bx-.2,.16,bz-.18),lkm=new Kit(lockLamp,0);
+  lkm.cyl(0,0,0,.048,.09,gold,'emit');lkm.finish();
+  const readyLamp=branch(campus,'待踩灯',bx+.2,.16,bz-.18),rkm=new Kit(readyLamp,0);
+  rkm.cyl(0,0,0,.058,.11,teal,'emit');rkm.finish();readyLamp.visible=false;
+  const alarmLamp=branch(campus,'超载灯',bx,.18,bz-.18),akm=new Kit(alarmLamp,0);
+  akm.cyl(0,0,0,.072,.13,red,'emit');akm.finish();alarmLamp.visible=false;
+  // On-site duty officer. Independent of street NPCs and pursuit grid.
+  const dutyNpc=spawnNPC('guard',0,0,{seed:npcHash32('tidebay-plant-duty')});
+  Object.assign(dutyNpc.look,{top:'uniform',shirt:'#215368',pants:'#182c3a',hatKind:'guardcap',
+    hat:'#e8a82e',hatColor:'#e8a82e',hasUmb:false,prop:'none',pattern:'solid',phone:false,scale:1});
+  dutyNpc.look.sig=npcLookKey(dutyNpc.look);
+  const officer=RIGHUMAN.createHuman(dutyNpc.look);
+  const duty=branch(campus,'白帆核电站 · 值班员');
+  duty.add(officer.group);
+  const dutyShadow=new Kit(duty,0);
+  dutyShadow.ellipse(0,.008,0,.52,.009,.48,0x273441,'shadow');dutyShadow.finish();
+  let lastT=0;
   for(const s of [-1,1]){
     const x=gateX+s*4;
     wall(x,132.62,2.86,.84,.78,0x566b72);
@@ -366,6 +451,7 @@ function TIDE_PLANT_ART(root,p){
     k.beam([gateX+s*5.19,1.75,132.68],[gateX+s*4.76,1.88,132.93],.029,alloy);
     k.cyl(gateX+s*4.76,1.81,132.93,.16,.15,blue,'metal',0,0,.49);
     k.cyl(gateX+s*4.76,1.73,132.93,.14,.021,light,'emit');
+    LIGHT3.fixture(campus,gateX+s*4.76,1.68,132.93,.52,2.25,false,.98);
   }
   // Mechanical service yard with painted curbs and night lights.
   for(const [x,z] of [[X(1100),134],[X(1104),134],[X(1108),134],[X(1135),110],[X(1139),110],[X(1133),135]]){
@@ -379,7 +465,10 @@ function TIDE_PLANT_ART(root,p){
   for(const [x,z] of [[X(1115),142],[X(1129),142],[X(1113),125],[X(1132),125],[X(1116),106],[X(1130),106],[X(1145),133]]){
     k.cyl(x,3,z,.1,6,steel);solid(x,z,.24,.24,6);
     k.box(x,5.97,z,2.26,.07,.14,ink);
-    for(const s of [-1,1])k.box(x+s*.91,5.9,z,.64,.13,.39,light,'emit');
+    for(const s of [-1,1]){
+      k.box(x+s*.91,5.9,z,.64,.13,.39,light,'emit');
+      LIGHT3.fixture(campus,x+s*.91,5.77,z,1.85,12,true,1.06);
+    }
     const g=branch(campus,'厂区灯',x,6.25,z),m=new Kit(g,0);
     m.cyl(0,0,0,.09,.21,red,'emit');m.finish();beacons.push(g);
   }
@@ -425,15 +514,52 @@ function TIDE_PLANT_ART(root,p){
     }
     if(gone)for(const o of fittings)if(!o.broken)CITYPARTS.remove(o);
     if(!campus.visible)return;
+    const st=TIDE_DISTRICT.plant();
+    const dt=Math.max(0,Math.min(.05,t-lastT));lastT=t;
+    const steamRate=st.phase==='escape'?.23:st.valves.every(Boolean)?.16:.098;
+    const steamBoost=st.phase==='escape'?1.35:st.valves.some(Boolean)?1.12:1;
     for(const {puff,j,idx} of mist){
-      const v=(t*.098+j/7+.213*idx)%1;
+      const v=(t*steamRate+j/7+.213*idx)%1;
       puff.visible=!gone&&v<.986&&age<1.43+.31*idx;
       puff.position.set(v*v*17+1.12*Math.sin(j*4+t*.46),v*21,.8*Math.cos(t*.51+j*3)+v*v*5);
-      puff.scale.setScalar((.52+v*1.39)*Math.min(1,(1-v)*4,v*8));
+      puff.scale.setScalar((.52+v*1.39)*steamBoost*Math.min(1,(1-v)*4,v*8));
     }
     for(const q of roofs)q.group.visible=Math.abs(rat.x/TILE-q.x)>q.w/2+.43||Math.abs(rat.y/TILE-q.z)>q.d/2+.61;
-    for(const rotor of rotors)rotor.rotation.z=gone?0:t*3.65;
-    for(const g of beacons)g.visible=!gone&&t%1.6<.84;
+    for(let i=0;i<rotors.length;i++){
+      const {g,baseX}=rotors[i],hit=st.rotors[i]||st.phase==='escape';
+      g.rotation.z=gone?0:t*(st.phase==='escape'?18:hit?13:3.65);
+      g.position.x=baseX+(hit&&!gone?.055*Math.sin(t*52+i):0);
+      rotorLamps[i].visible=!gone&&hit&&(t%.38<.22);
+    }
+    for(let i=0;i<valveRig.length;i++){
+      const {intact,cut,fxGroup,openLamp,shutLamp,isHose}=valveRig[i],shut=st.valves[i];
+      intact.visible=!gone&&!shut;
+      cut.visible=!gone&&shut;
+      if(fxGroup){
+        fxGroup.visible=!gone&&shut&&(isHose||t%.42<.18);
+        if(fxGroup.visible){
+          if(isHose)fxGroup.scale.set(1+.12*Math.sin(t*19),1+.16*Math.sin(t*23+1),1+.1*Math.cos(t*17));
+          else fxGroup.rotation.set(t*17,t*13,t*11);
+        }
+      }
+      openLamp.visible=!gone&&!shut;
+      shutLamp.visible=!gone&&shut&&(t%.7<.45);
+    }
+    const pull=st.overridePulled?Math.min(1,Math.max(0,(t-st.overrideAt)/.18)):0;
+    buttonCap.position.y=.16-.07*pull;
+    const canPull=!st.overridePulled&&st.guard.away&&st.phase==='console'&&st.consoleDirty;
+    lockLamp.visible=!gone&&!st.overridePulled&&!canPull;
+    readyLamp.visible=!gone&&canPull&&(t%.36<.22);
+    alarmLamp.visible=!gone&&st.overridePulled&&(t%.28<.16);
+    const h=st.guard;
+    dutyNpc.state=h.phase==='panic'?'panic':h.slipT>0?'slip':h.phase==='repair'?'watch':h.speed>.15?'walk':'idle';
+    dutyNpc.vx=h.speed*TILE;dutyNpc.vy=0;dutyNpc.lookDown=h.lookDown;
+    duty.position.set(h.x,h.slipT>0?.14:.03,h.z);
+    duty.rotation.set(h.slipT>0?-1.15:0,h.yaw,0,'YXZ');
+    officer.update(dutyNpc,dt);
+    duty.visible=!gone&&age<1.4;
+    const flash=st.phase==='escape'?t%.28<.16:st.alert?t%.65<.38:t%1.6<.84;
+    for(const g of beacons)g.visible=!gone&&flash;
   };
 }
 

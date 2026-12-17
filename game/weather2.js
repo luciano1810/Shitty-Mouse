@@ -297,8 +297,9 @@ const WX = (function(){
       const x = px + Math.cos(ang) * dTiles * TILE;
       const y = py + Math.sin(ang) * dTiles * TILE;
       const tx = x / TILE, ty = y / TILE;
-      if (tx < 2.5 || tx > COLS - 2.5 || ty < 2.5 || ty > ROWS - 2.5) continue;
-      if (!outdoorAt(x, y, 0) || (typeof isRoadPoint==='function' && isRoadPoint(x,y))) continue;
+      const inYard = typeof CITY3D !== 'undefined' && CITY3D.worksite?.contains(tx, ty, 3);
+      if (!inYard && (tx < 2.5 || tx > COLS - 2.5 || ty < 2.5 || ty > ROWS - 2.5)) continue;
+      if (!inYard && (!outdoorAt(x, y, 0) || (typeof isRoadPoint==='function' && isRoadPoint(x,y)))) continue;
       best = { x: x, y: y, dist: dTiles };
       /* 再抽一次，避免每次都落在同一个方向 */
       if (rand() < 0.55) break;
@@ -307,7 +308,8 @@ const WX = (function(){
     if (!best){
       const ang = rand() * Math.PI * 2;
       const dTiles = 8 + rand() * 10;
-      const x = Math.max(2.5 * TILE, Math.min((COLS - 2.5) * TILE,
+      const minX = (typeof CITY3D !== 'undefined' && CITY3D.worksite?.contains(px / TILE, py / TILE, 8)) ? -100 * TILE : 2.5 * TILE;
+      const x = Math.max(minX, Math.min((COLS - 2.5) * TILE,
                     px + Math.cos(ang) * dTiles * TILE));
       const y = Math.max(2.5 * TILE, Math.min((ROWS - 2.5) * TILE,
                     py + Math.sin(ang) * dTiles * TILE));

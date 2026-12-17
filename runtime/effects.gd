@@ -17,6 +17,8 @@ var total_sprays = 0
 var total_marks = 0
 var fragment_meshes: Dictionary = {}
 var real_materials: Dictionary = {}
+var shard_phys_mats: Dictionary = {}
+var plume_material: ShaderMaterial
 var source_player = Vector3.ZERO
 var wetness = 0.0
 var pending_shards: Array = []
@@ -213,6 +215,7 @@ func _prepare_plumes() -> void:
 	material.set_shader_parameter("noise_field",ImageTexture.create_from_image(
 		Image.create_from_data(64,64,false,Image.FORMAT_L8,noise)))
 	material.render_priority = 6
+	plume_material = material
 	var mesh = QuadMesh.new()
 	mesh.material = material
 	cards.transform_format = MultiMesh.TRANSFORM_3D
@@ -304,8 +307,15 @@ func sync_fires(rows: Array, breeze: Vector2 = Vector2.ZERO) -> void:
 		var heat = strength*(.89+.065*sin(t*13.)+.045*cos(t*19.))
 		var gust = wind*(.3+.22*extent)
 		if lights < [1,2,3,5][level] and distance2<13.*13.:
-			_fire_light(lights,pos,extent,heat)
-			lights += 1
+			var duplicate := false
+			for i in lights:
+				if fire_lights[i].position.distance_squared_to(pos+Vector3.UP*extent*.61)<2.25:
+					duplicate = true
+					break
+			if not duplicate:
+				var fade := 1.0-smoothstep(10.0,13.0,sqrt(distance2))
+				_fire_light(lights,pos,extent,heat*fade)
+				lights += 1
 		var smoke_count = [1,2,3,3][detail]
 		for i in smoke_count:
 			var u = fposmod(t*.46+i/float(smoke_count),1.)
@@ -337,29 +347,48 @@ func _fragment(kind: String, pos: Vector3, vel: Vector3, dimensions: Vector3, li
 	pending_shards.append({"kind":kind,"pos":pos,"vel":vel,"size":dimensions,"life":life,
 		"floor":floor_h,"rank":pos.distance_to(source_player)+rank,"hex":tint_hex,"yaw":yaw,"family":family_hint})
 
+func prewarm_materials() -> Array:
+	var mats: Array = []
+	if plume_material:
+		mats.append(plume_material)
+	mats.append(_real_material("#876e5f", "stone"))
+	mats.append(_real_material("#93c5cd", "glass"))
+	return mats
+
 # Spread the solver budget across nearby 3D hits (including upper-floor panes,
 # streetlamp heads and collapsing façades). Distant remainders batch in MultiMesh.
+# Pace RigidBody3D instantiation to max 14 per frame so chain explosions never stall Jolt.
 func _submit_shards() -> void:
-	var budget = [22,38,58,84][level]
-	var extra = [40,72,110,156][level]
-	if pending_shards.size() > budget:
-		pending_shards.sort_custom(func(a,b): return a.rank < b.rank)
-	for part in pending_shards:
-		if budget>0 and part.pos.y>=ground_y-.85 and part.pos.distance_squared_to(source_player)<22.5*22.5:
-			_rigid_shard(part.kind,part.pos,part.vel,part.size,part.life,part.hex,part.yaw,part.family)
-			budget -= 1
-		elif extra>0 and part.kind != "real_slab":
-			part.life = minf(part.life,4.2)
-			part.rotation = Vector3(random.randf(),random.randf(),random.randf())*PI
-			part.spin = Vector3(random.randf_range(-8.,8.),random.randf_range(-8.,8.),random.randf_range(-8.,8.))
-			flecks.append(part)
-			extra -= 1
-		elif budget==0:
-			break
-		else:
-			continue
-		total_shards += 1
-	pending_shards.clear()
+	if not pending_shards.is_empty():
+		var budget = [22,38,58,84][level]
+		var extra = [40,72,110,156][level]
+		const RIGID_PER_FRAME = 14
+		if pending_shards.size() > budget:
+			pending_shards.sort_custom(func(a,b): return a.rank < b.rank)
+		var spawned_rigid = 0
+		var deferred: Array = []
+		for part in pending_shards:
+			if budget>0 and part.pos.y>=ground_y-.85 and part.pos.distance_squared_to(source_player)<22.5*22.5:
+				if spawned_rigid < RIGID_PER_FRAME:
+					_rigid_shard(part.kind,part.pos,part.vel,part.size,part.life,part.hex,part.yaw,part.family)
+					spawned_rigid += 1
+					budget -= 1
+					total_shards += 1
+				elif deferred.size() < 48:
+					deferred.append(part)
+					budget -= 1
+			elif extra>0 and part.kind != "real_slab":
+				part.life = minf(part.life,4.2)
+				part.rotation = Vector3(random.randf(),random.randf(),random.randf())*PI
+				part.spin = Vector3(random.randf_range(-8.,8.),random.randf_range(-8.,8.),random.randf_range(-8.,8.))
+				flecks.append(part)
+				extra -= 1
+				total_shards += 1
+			elif budget==0:
+				break
+			else:
+				continue
+		pending_shards = deferred
 	while flecks.size() > [80,140,220,FLECK_LIMIT][level]:
 		flecks.pop_front()
 	var counts = {}
@@ -421,9 +450,13 @@ func _rigid_shard(kind: String, pos: Vector3, vel: Vector3, dimensions: Vector3,
 	body.can_sleep = true
 	body.linear_damp = .12
 	body.angular_damp = .92
-	var phys = PhysicsMaterial.new()
-	phys.bounce = .43 if kind=="wheel" else .27 if mat_kind in ["metal","glass"] else .15
-	phys.friction = .76-.31*wetness
+	var pkey = ("wheel" if kind=="wheel" else ("metal" if mat_kind in ["metal","glass"] else "other")) + "_" + str(roundi(wetness * 10.0))
+	var phys: PhysicsMaterial = shard_phys_mats.get(pkey)
+	if phys == null:
+		phys = PhysicsMaterial.new()
+		phys.bounce = .43 if kind=="wheel" else .27 if mat_kind in ["metal","glass"] else .15
+		phys.friction = .76-.31*wetness
+		shard_phys_mats[pkey] = phys
 	body.physics_material_override = phys
 	var reg = CollisionShape3D.new()
 	if kind=="wheel":
@@ -668,6 +701,8 @@ func flash(pos: Vector3, gain: float, duration: float, color: Color, cast_shadow
 		blast_shadow_duration = maxf(.18, duration * .58)
 		blast_shadow_life = blast_shadow_duration
 		blast_shadow_power = gain * 1.18
+		# The shadowed flash already represents this event.
+		return
 	if active.size() >= [18,28,42,56][level]:
 		return
 	var l = OmniLight3D.new()

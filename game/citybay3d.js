@@ -7,20 +7,39 @@ const CBAY = (function () {
   const parts = new Map(), chunks = [], colors = new Map();
   const matrix = new THREE.Matrix4();
   const stats = {};
-  const leafy=[], solids=[],facades=[];
-  let frontage=null,shell=null,inside=null,spanning=false,railStructure=false,highwaySign=false;
+  const leafy=[], solids=[],facades=[],seaBridges=[];
+  let frontage=null,shell=null,inside=null,spanning=false,railStructure=false,highwaySign=false,stationBag=null;
+  function captureStation(bag,fn){
+    const prev=stationBag;stationBag=bag;
+    try{return fn();}finally{stationBag=prev;}
+  }
   const shells=new Map();
   const stowed=new THREE.Matrix4().makeScale(0,0,0);
   // 街屋共用批次，进门只隐藏当前楼的外壳。已经撞坏的装饰出门后仍保持损坏。
+  // 门牌与外墙共用显隐和倒塌变换，不能在房屋消失后浮在街上。
+  function movePlate(arr,transform){
+    const plate=arr?.plate;
+    if(!plate?.attr)return;
+    const {attr,offset,vertices}=plate;
+    const point=new THREE.Vector3();
+    for(let i=0;i<12;i+=3){
+      point.fromArray(vertices,i);
+      if(transform)point.applyMatrix4(transform);
+      point.toArray(attr.array,offset+i);
+    }
+    attr.needsUpdate=true;
+  }
   function setIndoor(id){
     const next=shells.get(id)||null;
     if(inside===next)return;
     for(const it of inside||[]){
-      if(it.broken || inside.ruined)continue;
+      if(it.broken || inside.ruined || inside.replaced)continue;
       it.mesh.setMatrixAt(it.index,matrix.fromArray(it.m));
       it.mesh.instanceMatrix.needsUpdate=true;
     }
+    if(inside&&!inside.replaced&&!inside.ruined)movePlate(inside,null);
     inside=next;
+    movePlate(inside,stowed);
     for(const it of inside||[]){
       it.mesh.setMatrixAt(it.index,stowed);
       it.mesh.instanceMatrix.needsUpdate=true;
@@ -30,16 +49,32 @@ const CBAY = (function () {
     const arr=shells.get(id);
     if(!arr)return;
     arr.ruined=on;
+    movePlate(arr,on||arr.replaced||inside===arr?stowed:null);
     for(const it of arr){
       if(it.broken)continue;
-      it.mesh.setMatrixAt(it.index,on||inside===arr?stowed:matrix.fromArray(it.m));
+      it.mesh.setMatrixAt(it.index,on||arr.replaced||inside===arr?stowed:matrix.fromArray(it.m));
       it.mesh.instanceMatrix.needsUpdate=true;
+    }
+  }
+  function setReplaced(ids){
+    const next=new Set(Array.isArray(ids)?ids.map(String):[]);
+    for(const [id,arr] of shells){
+      const hide=next.has(id);
+      if(!!arr.replaced===hide)continue;
+      arr.replaced=hide;
+      movePlate(arr,hide||arr.ruined||inside===arr?stowed:null);
+      for(const it of arr){
+        if(it.broken)continue;
+        it.mesh.setMatrixAt(it.index,hide||arr.ruined||inside===arr?stowed:matrix.fromArray(it.m));
+        it.mesh.instanceMatrix.needsUpdate=true;
+      }
     }
   }
   // 同一批次里有多家铺面，只变换这栋楼的实例。每帧从原始矩阵出发，
   // 这样暂停、重开和已破碎的店招都不会积累误差或恢复错位。
   function moveShell(arr,transform){
-    if(!arr||arr.ruined||arr===inside)return;
+    if(!arr||arr.ruined||arr.replaced||arr===inside)return;
+    movePlate(arr,transform);
     for(const it of arr){
       if(it.broken||it.owner?.broken)continue;
       matrix.fromArray(it.m);
@@ -90,6 +125,7 @@ const CBAY = (function () {
     const item={m:matrix.elements.slice(),col,owner:CITYPARTS.current()};
     if(shell){item.shell=true;shell.push(item);}
     if(frontage){item.breakable=true;frontage.push(item);}
+    if(stationBag && !item.owner){item.railPart=true;stationBag.push(item);}
     bin.items.push(item);return item;
   }
   function box(x,y,z,l,h,w,col,lamp=false,detail=false) {
@@ -155,8 +191,10 @@ const CBAY = (function () {
   // 同一张 2048 图集记录多块静态标牌，几何按 52m 空间块切分并纳入 chunks 视距裁剪，
   // 确保任何车站牌或高架路牌都严格先于其依附的站房/门架结构隐藏，绝不悬空飘在天上。
   let sheet=null;
-  function panel(text,sub,p,dx,dz,w,h,bg,ink='#fff7de'){
-    if(!sheet || sheet.count===48){
+  const addressPlates=[];
+  function panel(text,sub,p,dx,dz,w,h,bg,ink='#fff7de',house=null){
+    const cw=house?200:512,ch=house?56:168,cols=house?10:4;
+    if(!sheet || sheet.count===cols*Math.floor(2048/ch)){
       finishSheet();
       const cv=document.createElement('canvas');cv.width=2048;cv.height=2048;
       sheet={cv,g:cv.getContext('2d'),count:0,bins:new Map()};
@@ -172,22 +210,33 @@ const CBAY = (function () {
     if(pRange>sbin.range)sbin.range=pRange;
     const {uv,pos,idx}=sbin;
     CITYPARTS.mark(sbin,pos.length);
-    const n=sheet.count++,x=(n%4)*512,y=Math.floor(n/4)*168;
+    const n=sheet.count++,x=(n%cols)*cw,y=Math.floor(n/cols)*ch;
     g.save();g.translate(x,y);
-    g.fillStyle=bg;g.fillRect(0,0,512,168);
-    g.lineWidth=4;g.strokeStyle=ink;g.strokeRect(9,9,494,150);
-    g.fillStyle=ink;g.textAlign='center';g.textBaseline='middle';
-    g.font='bold 66px "PingFang SC","Microsoft YaHei",sans-serif';g.fillText(text,256,sub?62:84,464);
-    if(sub){g.font='bold 29px "PingFang SC",sans-serif';g.fillText(sub,256,122,456);}
+    g.fillStyle=bg;g.fillRect(0,0,cw,ch);
+    if(house){
+      g.lineWidth=2;g.strokeStyle=ink;g.strokeRect(5,5,cw-10,ch-10);
+      g.fillStyle=ink;g.textAlign='center';g.textBaseline='middle';
+      g.font='bold 31px "PingFang SC","Microsoft YaHei",sans-serif';
+      g.fillText(text,cw/2,ch/2,cw-22);
+    }else{
+      g.lineWidth=4;g.strokeStyle=ink;g.strokeRect(9,9,494,150);
+      g.fillStyle=ink;g.textAlign='center';g.textBaseline='middle';
+      g.font='bold 66px "PingFang SC","Microsoft YaHei",sans-serif';g.fillText(text,256,sub?62:84,464);
+      if(sub){g.font='bold 29px "PingFang SC",sans-serif';g.fillText(sub,256,122,456);}
+    }
     g.restore();
     const len=Math.hypot(dx,dz)||1;dx/=len;dz/=len;
-    for(const side of [-1,1]){
+    for(const side of house?[1]:[-1,1]){
       const start=pos.length/3;
       for(const j of [-1,1])for(const k of [-1,1]){
         pos.push(p.x+side*(dx*.038+dz*w*.5*k),p.y+j*h*.5,p.z+side*(dz*.038-dx*w*.5*k));
-        uv.push((x+256+k*253)/2048,1-(y+84-j*81)/2048);
+        uv.push((x+cw/2+k*(cw/2-3))/2048,1-(y+ch/2-j*(ch/2-3))/2048);
       }
       idx.push(start,start+1,start+2,start+1,start+3,start+2);
+      if(house){
+        house.plate={offset:start*3,vertices:pos.slice(-12)};
+        (sbin.plates||=[]).push(house.plate);
+      }
     }
   }
   function finishSheet(){
@@ -202,6 +251,7 @@ const CBAY = (function () {
       geo.setAttribute('uv',new THREE.Float32BufferAttribute(sbin.uv,2));
       geo.setIndex(sbin.idx);
       CITYPARTS.finish(sbin,geo.attributes.position);
+      for(const plate of sbin.plates||[])plate.attr=geo.attributes.position;
       geo.computeBoundingBox();
       const mesh=new THREE.Mesh(geo,mat);
       mesh.name='bay:wayfinding:'+sbin.kx+','+sbin.kz;
@@ -223,7 +273,7 @@ const CBAY = (function () {
   // 滨海街道由 CR3 与其他道路统一铺设。
   const paint=['#cfb695','#bfa28b','#caa78d','#9eadac','#abc2b8','#c7b893','#d4c7af','#b29e90'];
   const marketCovers=[];
-  const streetShop=b=>b?.district==='commercial' && (b.infill||b.marketShop);
+  const streetShop=b=>b?.district==='commercial' ? b.infill||b.marketShop : b?.fringe&&b.marketShop;
   // u 沿店面，v 从地块线向街道。挑檐按开间收放，转角两面的檐口不能互穿。
   function marketFront(b,x,z,ns,sign,w,d,door,face,lit){
     const front=d*.5+.05, half=w*.5+.05, limit=Math.min(2.7,b.path??2);
@@ -233,7 +283,8 @@ const CBAY = (function () {
     const stations=city.stations.filter(s=>s.shaft && Math.hypot(x-s.shaft.x,z-s.shaft.z)<reach+11);
     function blocked(u,v){
       const p=at(u,v,0), X=p.x,Z=p.z;
-      if(window.CR3?.carriageAt?.(X,Z) || city._ground[Math.floor(Z)]?.[Math.floor(X)]==='=' ||
+      const tile=X<0||Z<0?city.fringe.cell(X,Z):city._ground[Math.floor(Z)]?.[Math.floor(X)];
+      if(window.CR3?.carriageAt?.(X,Z) || tile==='=' ||
          city.buildingAt(X,Z) || city.fillAt(X,Z) || city.stationApproachAt(X,Z) ||
          city.railBedAt(X,Z) || window.CR3?.overheadBlocked?.(X,Z,2.18,.94,.32) ||
          window.CP3?.roomFor?.(X,Z,.32)===false)return true;
@@ -308,8 +359,57 @@ const CBAY = (function () {
     }
     face(0,front,2.567,w,.15,.11,stone,false,true);
     if(b.floorCount>1)face(0,front,b.height-.31,w,.157,.112,stone,false,true);
-    for(const s of [-1,1])face(door+s*.919,front-.032,1.22,.098,.057,2.44,stone,false,true);
-    face(door,front+.08,2.48,1.76,.25,.063,'#ffdd99',true,true);
+    addStaticDoor(b,door,front-.01,face,stone,true);
+  }
+  function hexCss(n){return '#'+((n&0xffffff)|0x1000000).toString(16).slice(1);}
+  function addStaticDoor(b,door,v,face,jambCol,isMarket){
+    const ds=typeof CB3!=='undefined'&&CB3.doorSpec?CB3.doorSpec(b):null;
+    const fCol=ds?hexCss(ds.frame):'#2e3840';
+    const lCol=ds?hexCss(ds.leaf):'#6c523b';
+    const aCol=ds?hexCss(ds.accent):'#caa968';
+    const gCol=ds?hexCss(ds.glass):'#8fd4e4';
+    const lamp=ds?hexCss(ds.lamp):'#ffdd99';
+    const style=ds?.style||'wood_home';
+    // 门框侧柱与顶灯留在 CITYBREACH 门洞裁切区外；门扇细节留在中央洞口内。
+    for(const s of [-1,1])face(door+s*(isMarket?.919:.87),v+(isMarket?-.022:.04),1.22,isMarket?.098:.088,isMarket?.057:.15,2.44,ds?fCol:jambCol,false,true);
+    face(door,v+(isMarket?.09:.11),2.48,1.76,.25,.063,lamp,true,true);
+    if(style==='shutter_roll'){
+      face(door,v+.05,2.46,1.66,.18,.20,fCol,false,true);
+      face(door,v-.01,1.16,1.44,.04,2.24,lCol,false,true);
+      for(let sy=.24;sy<2.18;sy+=.24)face(door,v+.015,sy,1.40,.025,.05,fCol,false,true);
+      face(door,v+.02,0.10,1.44,.05,.10,aCol,false,true);
+    }else if(style==='industrial_steel'){
+      face(door,v-.01,1.16,1.38,.05,2.24,lCol,false,true);
+      face(door,v+.02,1.68,.38,.03,.34,gCol,true,true);
+      face(door,v+.02,.24,1.28,.03,.13,aCol,false,true);
+      face(door,v+.03,1.02,.88,.04,.05,'#cfd6dc',false,true);
+    }else if(style==='wood_home'){
+      face(door,v-.01,1.16,1.38,.05,2.24,lCol,false,true);
+      face(door,v+.018,.58,.86,.03,.70,fCol,false,true);
+      face(door,v+.02,1.70,.48,.03,.40,gCol,true,true);
+      face(door,v+.03,1.02,.08,.06,.08,aCol,false,true);
+    }else if(style==='apt_security'){
+      face(door,v-.01,1.16,1.42,.05,2.24,lCol,false,true);
+      face(door,v+.018,1.32,.52,.03,1.48,gCol,true,true);
+      face(door,v+.025,1.08,.045,.05,.52,aCol,false,true);
+      face(door,v+.02,.18,1.34,.03,.22,aCol,false,true);
+    }else if(style==='qilou_lattice'){
+      face(door,v-.01,1.16,1.48,.05,2.24,lCol,false,true);
+      face(door,v+.015,1.52,1.26,.03,1.30,gCol,true,true);
+      for(const u of [-.42,0,.42])face(door+u,v+.028,1.52,.04,.03,1.34,fCol,false,true);
+      for(const y of [.92,1.32,1.72,2.12])face(door,v+.028,y,1.36,.03,.04,fCol,false,true);
+      for(const s of [-1,1])face(door+s*.10,v+.03,1.04,.05,.04,.22,aCol,false,true);
+    }else if(style==='cafe_french'||style==='hotel_brass'){
+      face(door,v-.01,1.42,1.44,.04,1.62,gCol,true,true);
+      face(door,v+.005,.38,1.48,.05,.68,lCol,false,true);
+      face(door,v+.02,1.16,.05,.04,2.24,fCol,false,true);
+      for(const y of [.74,1.38,1.98])face(door,v+.02,y,1.44,.04,.045,lCol,false,true);
+      for(const s of [-1,1])face(door+s*.10,v+.03,1.06,.04,.05,.46,aCol,false,true);
+    }else{
+      face(door,v-.01,1.16,1.48,.04,2.24,gCol,true,true);
+      face(door,v+.02,1.16,.05,.04,2.24,fCol,false,true);
+      for(const s of [-1,1])face(door+s*.10,v+.03,1.08,.04,.05,.52,aCol,false,true);
+    }
   }
   function tenement(b,i){
     shell=[]; shells.set(b.id,shell);
@@ -358,6 +458,11 @@ const CBAY = (function () {
         const y=j*3.2+1.74;
         const lit=((i*13+j*5+(side+1)*2)%11)<4;
         if(j===0 && side===1) {
+          if(b.address){
+            const y=streetShop(b)?2.69:2.86;
+            const p=ns?pt(x+door,y,z+sign*(v+.1)):pt(x+sign*(v+.1),y,z+door);
+            addressPlates.push({text:b.address,p,dx:ns?0:sign,dz:ns?sign:0,shell});
+          }
           if(streetShop(b)){
             marketFront(b,x,z,ns,sign,w,d,door,face,lit);
             continue;
@@ -375,8 +480,7 @@ const CBAY = (function () {
           }
           face(0,v,2.76,w*.99,.8,.21,stripe);
           face(0,v+.38,2.63,w*.99,.10,.115,stripe,glass,true);
-          face(door,v+.13,2.48,1.76,.25,.063,'#ffdd99',true,true);
-          for(const side of [-1,1])face(door+side*jamb,v,1.22,.088,.15,2.44,'#aebbb2',false,true);
+          addStaticDoor(b,door,v-.04,face,'#aebbb2',false);
         }else{
           const panes=w>=6?3:2, spacing=w*.87/panes;
           for(let k=0;k<panes;k++){
@@ -787,6 +891,8 @@ const CBAY = (function () {
       if(frame)for(const side of [A,B])box(pos(s,side,0).x,top+.24,pos(s,side,0).z,1.18,.13,1.18,accent,true);
     }
     if(b.type==='stayed'){
+      const rec={id:b.id||b.name,name:b.name,bridge:b,towers:[],cables:[],collapsed:false};
+      seaBridges.push(rec);
       // 外侧桥塔给铁路留出净空，成对扇形斜索锚固在盖梁外缘。
       for(const s of towerAt){
         const cap=b.roadY(s)+23.3;
@@ -794,19 +900,28 @@ const CBAY = (function () {
         for(const off of [A,B]){
           const foot=upper(s,off,-1),k=off===A?1:-1;
           const shoulder=pos(s,off,cap-12);
-          segment(foot,shoulder,1.28,1.31,'#c6d0cb');
           const peak=off===A?a:c;
-          segment(shoulder,peak,1.21,1.32,'#c6d0cb');
-          segment(pos(s,off+.66,cap-12),pos(s,off+.66+dir*k*2.2,cap),.10,.11,accent,true);
-          box(peak.x,peak.y+.35,peak.z,.3,.51,.3,'#ff7457',true);
+          const tw=CITYPARTS.group('bridgeTower',()=>{
+            segment(foot,shoulder,1.28,1.31,'#c6d0cb');
+            segment(shoulder,peak,1.21,1.32,'#c6d0cb');
+            segment(pos(s,off+.66,cap-12),pos(s,off+.66+dir*k*2.2,cap),.10,.11,accent,true);
+            box(peak.x,peak.y+.35,peak.z,.3,.51,.3,'#ff7457',true);
+          });
+          tw.bridgeRec=rec;tw.bridgeS=s;rec.towers.push(tw);
           for(const sign of [-1,1]){
             const range=sign*(s-L/2)>0?.295:.132;
-            for(let j=1;j<=9;j++){
-              const t=j/9,x=s+sign*range*L*t;
-              const high=cap-9+8.5*t;
-              const anchor=pos(s,off+dir*k*2.2*(high-(cap-12))/12,high);
-              cable(anchor,upper(x,off,-.22),.092);
-              if(off===B) cable(upper(x,B,-.22),upper(x,dir*4.3,-.22),.28,'#91a0aa');
+            for(let j=1;j<=9;j+=3){
+              const midX=s+sign*range*L*(Math.min(9,j+1)/9);
+              const cb=CITYPARTS.group('bridgeCable',()=>{
+                for(let m=j;m<Math.min(10,j+3);m++){
+                  const t=m/9,x=s+sign*range*L*t;
+                  const high=cap-9+8.5*t;
+                  const anchor=pos(s,off+dir*k*2.2*(high-(cap-12))/12,high);
+                  cable(anchor,upper(x,off,-.22),.092);
+                  if(off===B) cable(upper(x,B,-.22),upper(x,dir*4.3,-.22),.28,'#91a0aa');
+                }
+              });
+              cb.bridgeRec=rec;cb.bridgeS=midX;rec.cables.push(cb);
             }
           }
         }
@@ -814,14 +929,35 @@ const CBAY = (function () {
         segment(pt(a.x,a.y+.59,a.z),pt(c.x,c.y+.59,c.z),.09,.094,accent,true);
       }
     }else if(b.type==='arch'){
+      const rec={id:b.id||b.name,name:b.name,bridge:b,towers:[],cables:[],collapsed:false};
+      seaBridges.push(rec);
       const l=towerAt[0],r=towerAt[1];
       const arch=(j,off)=>upper(l+(r-l)*j/84,off,-.53+19.8*Math.sin(PI*j/84));
-      for(let j=0;j<84;j++){
+      // 两侧拱脚桥塔可炸毁，导致整座拱桥主跨坍塌
+      for(const [j0,j1,sAnchor] of [[0,12,l],[72,84,r]]){
+        const tw=CITYPARTS.group('bridgeTower',()=>{
+          for(let j=j0;j<j1;j++){
+            for(const off of [A,B]){
+              const p=arch(j,off),q=arch(j+1,off);
+              segment(p,q,.92,.81,'#b85a40');
+              segment(pt(p.x,p.y+.41,p.z),pt(q.x,q.y+.41,q.z),.11,.12,'#ffc58c',true);
+            }
+          }
+        });
+        tw.bridgeRec=rec;tw.bridgeS=sAnchor;rec.towers.push(tw);
+      }
+      for(let j=12;j<72;j++){
         for(const off of [A,B]){
           const p=arch(j,off),q=arch(j+1,off);
           segment(p,q,.92,.81,'#b85a40');
           segment(pt(p.x,p.y+.41,p.z),pt(q.x,q.y+.41,q.z),.11,.12,'#ffc58c',true);
-          if(j%6===0 && j>0)cable(p,upper(l+(r-l)*j/84,off,-.42),.122);
+        }
+        if(j%6===0){
+          const sx=l+(r-l)*j/84;
+          const cb=CITYPARTS.group('bridgeCable',()=>{
+            for(const off of [A,B])cable(arch(j,off),upper(sx,off,-.42),.122);
+          });
+          cb.bridgeRec=rec;cb.bridgeS=sx;rec.cables.push(cb);
         }
         if(j>=18 && j<=60 && j%6===0){
           cable(arch(j,A),arch(j,B),.48);
@@ -877,23 +1013,24 @@ const CBAY = (function () {
       const a=L*i/n,b=L*(i+1)/n,mid=(a+b)*.5,grade=rail.byGroundStation(a)||rail.byGroundStation(b);
       const low=a>=(rail.portal||0) && at(a).y<retainingHeight;
       const aerial=!rail.underground && a>=(rail.portal||0) && !grade && !low && !onPlatform(mid) && at(mid).y>=2.2;
+      const aerialStation=!rail.underground && a>=(rail.portal||0) && !grade && !low && onPlatform(mid) && at(mid).y>=2.2;
       const strip=(off,y,w,h,c,near=false)=>segment(v(a-.018,off,y),v(b+.018,off,y),w,h,c,false,near);
       const base=strip(0,-.48,city.railSection.bedWidth,.64,'#77848a');
       const deck=strip(0,-.17,5.48,.13,'#524f49');
       if(grade){railContact(base);railContact(deck);}
-      if(aerial){
-        BAYTRACK.recordStructure(rail,'girder',0,mid,base);
-        BAYTRACK.recordStructure(rail,'deck',0,mid,deck);
+      if(aerial||aerialStation){
+        BAYTRACK.recordStructure(rail,'girder',0,mid,base,aerialStation);
+        BAYTRACK.recordStructure(rail,'deck',0,mid,deck,aerialStation);
       }
       for(const side of [-1,1]){
         const piece=(item,s=mid)=>BAYTRACK.record(rail,side,s,item);
         if(!(grade&&low) && !onPlatform(mid)){
           const parapet=strip(2.84*side,-.01,.17,.37,'#99a2a2');
-          if(aerial)BAYTRACK.recordStructure(rail,'parapet',side,mid,parapet);
+          if(aerial)BAYTRACK.recordStructure(rail,'parapet',side,mid,parapet,false);
         }
         const beam=strip(1.94*side,-.98,.46,.48,'#485e69');
         if(grade)railContact(beam);
-        if(aerial)BAYTRACK.recordStructure(rail,'beam',side,mid,beam);
+        if(aerial||aerialStation)BAYTRACK.recordStructure(rail,'beam',side,mid,beam,aerialStation);
         // 分离轨腰、轨头与两线的枕木。损毁时只移除该股道命中的实例。
         for(const off of gauges){
           // 轨头朝上受光，凹进去的轨腰在小动物的视角里保持暗部。
@@ -908,7 +1045,7 @@ const CBAY = (function () {
           for(const off of gauges)piece(segment(v(t,(off-.155)*side,.028),v(t,(off+.155)*side,.028),.13,.05,clips[wear],false,true),t);
         }
         const wire=strip(1.36*side,3.19,.035,.043,'#4a4e50',true);
-        if(aerial)BAYTRACK.recordStructure(rail,'wire',side,mid,wire);
+        if(aerial||aerialStation)BAYTRACK.recordStructure(rail,'wire',side,mid,wire,aerialStation);
       }
       if(low && (grade||!onPlatform((a+b)/2))){
         // 引道只宽约六米，在站台平端处收窄。按端面裁切，避免站外留缝或站内多出围栏。
@@ -1036,7 +1173,10 @@ const CBAY = (function () {
     }
     for(const support of rail.piers){
       const p=at(support.s,support.offset);
-      const destructible=!rail.underground && !onPlatform(support.s) && p.y>=2.65;
+      const stop=rail.stations.find(st=>Math.abs(st.s-support.s)<20.5);
+      const destructible=!rail.underground && !stop && p.y>=2.65;
+      const stationPier=!rail.underground && stop && !stop.atGrade && !stop.underground &&
+        stop.hubId!=='marina' && stop.id!==(typeof TIDE_SITE!=='undefined'&&TIDE_SITE.terminal?.station) && p.y>=2.65;
       const drawPier=()=>{
         post(p,support.marine?-1.65:-.25,p.y-1.4,1.15,'#8898a1');
         if(support.marine)post(p,-1.06,.28,2.14,'#546876');
@@ -1049,6 +1189,14 @@ const CBAY = (function () {
           o.railLine=rail.id;o.railS=support.s;
           o.beforeBreak=()=>BAYTRACK.collapsePier(rail,support,o);
         },'bay','street');
+      }else if(stationPier){
+        const physId=stop.shared?stop.hubId:stop.id;
+        CITYPARTS.group('stationPier',o=>{
+          drawPier();
+          o.railLine=rail.id;o.railS=support.s;o.stationId=physId;
+          o.beforeBreak=()=>BAYRAIL.onStationBearingBroken(physId,o,p,support);
+          BAYRAIL.registerStationPier(physId,o,support);
+        },'station','street');
       }else drawPier();
     }
   }
@@ -1118,12 +1266,18 @@ const CBAY = (function () {
     for(const lake of city.lagoons)seawall(lake.points,true);
     waterfrontPaths();
     spanning=true;
+    seaBridges.length=0;
     for(const b of city.bridges)crossing(b);
     spanning=false;
     for(const b of city.beacons)CITYPARTS.group('beacon',()=>beacon(b));
 
     city.fringe.lots.forEach(tenement);
     city.infill.forEach(tenement);
+    // 住宅单独紧排到一张图集，单面朝街，背面从室内不可见。
+    finishSheet();
+    for(const a of addressPlates)panel(a.text,'',a.p,a.dx,a.dz,1.04,.29,'#184947','#fff7de',a.shell);
+    finishSheet();
+    addressPlates.length=0;
     highwaySign=true;
     city.highways.forEach(accessSigns);
     highwaySign=false;
@@ -1132,7 +1286,7 @@ const CBAY = (function () {
     flush();
     const outer=body;
     body=stationMaterial();
-    BAYRAIL.build({city,root,cube,body,luminous,pt,box,segment,post,panel,solid,color,railContact,
+    BAYRAIL.build({city,root,cube,body,luminous,pt,box,segment,post,panel,solid,color,railContact,captureStation,
       carFinish:stationMaterial(true)});
     flush();finishSheet();
     railStructure=false;body=outer;
@@ -1154,6 +1308,59 @@ const CBAY = (function () {
     // 这些静态实例只接收阴影。列车和其他运动部件由各自的模型更新。
     for(const b of chunks)b.mesh.visible=b.inRange && view.intersectsBox(sweeping&&b.sweepBounds?b.sweepBounds:b.bounds);
   }
-  return {build,update,cull,setIndoor,ruin,moveShell,shellFor:id=>shells.get(id),facadeMaterials:()=>[body,luminous].filter(Boolean),
-    hitFacade,occludersNear,stats:()=>({...stats}),trains:()=>BAYRAIL.trains()};
+  function breakBridgePart(o,fromRat){
+    const rec=o?.bridgeRec;
+    if(!rec || rec.collapsed)return false;
+    const brokenCables=rec.cables.filter(c=>c.broken).length;
+    const trigger=o.type==='bridgeTower' || brokenCables>=4;
+    if(!trigger){
+      if(fromRat && typeof CITY_NEWS!=='undefined' && CITY_NEWS.breaking){
+        CITY_NEWS.breaking(rec.name+'承重拉索断裂（'+brokenCables+' / 4）',
+          '跨海大桥悬索结构告警，主跨面临坍塌风险',{topic:'broken',where:rec.name});
+      }
+      return false;
+    }
+    rec.collapsed=true;
+    const b=rec.bridge,sCenter=o.bridgeS??b.L*.5;
+    // 连带扯断该跨附近剩余拉索
+    for(const c of rec.cables){
+      if(!c.broken && Math.abs((c.bridgeS??sCenter)-sCenter)<24)CITYPARTS.remove(c);
+    }
+    const cuts=[Math.max(12,Math.min(b.L-12,sCenter-6)),Math.max(12,Math.min(b.L-12,sCenter+6))];
+    const halfW=Math.max(5.5,(b.width||11)*.52);
+    for(const sc of cuts){
+      const px=b.x0+b.dx*sc,pz=b.z0+b.dz*sc;
+      const uy=b.roadY(sc),ly=b.height(sc);
+      if(typeof RoadDamage!=='undefined' && RoadDamage.severDeck){
+        RoadDamage.severDeck({x:px,y:uy,z:pz,dx:b.dx,dz:b.dz,half:halfW,r:5.2,fromRat,seaBridge:b,upperSea:true,bridgeAlong:sc});
+        if(Math.abs(uy-ly)>1.8)RoadDamage.severDeck({x:px,y:ly,z:pz,dx:b.dx,dz:b.dz,half:halfW,r:5.0,fromRat,seaBridge:b,upperSea:false,bridgeAlong:sc});
+      }
+      WRECK3.plume({x:px,z:pz,base:0,y:.3,scope:'street'},'water',3.4,3.8);
+      WRECK3.plume({x:px,z:pz,base:uy,y:uy+.5,scope:'street'},'dust',2.8,3.2);
+      WRECK3.scatter({x:px,z:pz,base:uy,y:uy+.6,scope:'street'},'metal',22,2.2);
+    }
+    // 若桥面带跨海铁路，一并切断对应铁路跨
+    if(b.railLine && typeof BAYTRACK!=='undefined' && BAYTRACK.collapseSpan){
+      const line=city.railways.find(l=>l.id===b.railLine);
+      if(line){
+        const railS=b.railStart+b.railDir*sCenter;
+        BAYTRACK.collapseSpan(line,railS,fromRat);
+      }
+    }
+    const cx=b.x0+b.dx*sCenter,cz=b.z0+b.dz*sCenter,cy=b.roadY(sCenter);
+    CITYDAMAGE.record('bridgeCollapse',{x:cx,z:cz,base:cy,y:cy+.5,scope:'street'},true,fromRat);
+    if(typeof sfx!=='undefined' && sfx.carExplode)sfx.carExplode();
+    G.shake=Math.max(G.shake,1.55);G.shakeT=.5;
+    if(typeof C3!=='undefined'&&C3.kick)C3.kick(1.45,.42);
+    if(typeof CITY_NEWS!=='undefined' && CITY_NEWS.breaking){
+      CITY_NEWS.breaking(rec.name+'断索塌塔，主跨坍塌坠海！',
+        '跨海通道全面中断，海面掀起巨浪',{topic:'broken',where:rec.name});
+    }
+    return true;
+  }
+  function resetBridges(){
+    for(const rec of seaBridges)rec.collapsed=false;
+  }
+  return {build,update,cull,setIndoor,ruin,setReplaced,moveShell,shellFor:id=>shells.get(id),facadeMaterials:()=>[body,luminous].filter(Boolean),
+    hitFacade,occludersNear,seaBridges:()=>seaBridges,breakBridgePart,resetBridges,stats:()=>({...stats}),trains:()=>BAYRAIL.trains()};
 })();

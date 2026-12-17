@@ -1,0 +1,38 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://runtime/map_preview.gd" id="1_preview"]
+[ext_resource type="PackedScene" path="res://world_overlay.tscn" id="2_overlay"]
+
+[node name="MapPreview" type="Node3D"]
+script = ExtResource("1_preview")
+
+[node name="WorldOverlay" parent="." instance=ExtResource("2_overlay")]
+
+[node name="RegionBookmarks" type="Node3D" parent="."]
+
+[node name="旧城_主角家" type="Marker3D" parent="RegionBookmarks"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 35, 8, 28)
+gizmo_extents = 8.0
+
+[node name="市中心" type="Marker3D" parent="RegionBookmarks"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 520, 16, 360)
+gizmo_extents = 12.0
+
+[node name="帆影码头_海港商场" type="Marker3D" parent="RegionBookmarks"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1290, 12, 628)
+gizmo_extents = 12.0
+
+[node name="白帆机场T1" type="Marker3D" parent="RegionBookmarks"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1340, 12, 600)
+gizmo_extents = 12.0
+
+[node name="青岬岛" type="Marker3D" parent="RegionBookmarks"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 700, 12, 860)
+gizmo_extents = 12.0
+
+[node name="全城中心" type="Marker3D" parent="RegionBookmarks"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 720, 120, 460)
+gizmo_extents = 30.0
+
+[editable path="WorldOverlay"]
+

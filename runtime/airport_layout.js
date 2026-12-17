@@ -4,6 +4,12 @@ const TIDE_T1=(()=>{
   const gates=[{id:'01',flight:'CW 213',to:'海陵',x:12.5,axis:18.5},
     {id:'02',flight:'CW 607',to:'星沙',x:44.5,axis:50.5}];
   const hall=42, length=88, landing=60.5, drop=1.58;
+  // The visible strips and the downward lights share these local coordinates.
+  const hallLights={
+    rows:[3,14,19,27,39],length:7.731,
+    centers:Array.from({length:8},(_,i)=>4.25+i*8.5),
+    ceiling:level=>level?5.36:4.43
+  };
   // Keep the baggage throat, the ramp toe and both bridge landings in
   // surveyed metres. The ramp starts flush with the outside apron.
   const baggage=60.18,feeds=[15.5,27.5],ramp={toe:50,top:59.4,half:1.09,offset:4,apron:.03};
@@ -227,7 +233,7 @@ const TIDE_T1=(()=>{
     }
     p.meta.roomCount=p.rooms.length;
   }
-  return {gates,hall,length,landing,drop,screening,deck,layout,baggage,feeds,ramp,rampGate,apronRoute,arrivalsFloor,
+  return {gates,hall,hallLights,length,landing,drop,screening,deck,layout,baggage,feeds,ramp,rampGate,apronRoute,arrivalsFloor,
     pier,indexFloor,indexBridge,tread,peak};
 })();
 if(typeof module!=='undefined')module.exports=TIDE_T1;

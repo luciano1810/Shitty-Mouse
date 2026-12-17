@@ -59,7 +59,7 @@ const PATROL_POSTS=(()=>{
     if(role==='drone')return flyable(x,z);
     if(role!=='police' && role!=='dog')return false;
     return !CONTACT3.ready || (!CONTACT3.aiBlocked(Math.floor(x),Math.floor(z),0) &&
-      !CONTACT3.blocked(x*TILE,z*TILE,15,0,role==='police'?1.85:1));
+      !CONTACT3.blocked(x*TILE,z*TILE,role==='dog'?24:15,0,role==='police'?1.85:1));
   }
 
   const side=48,reach=40,maxShift=6;
@@ -148,6 +148,7 @@ const PATROL_POSTS=(()=>{
           const a=prev.x+dx*TILE,b=prev.y+dz*TILE;
           if(route.some(q=>q.x===a && q.y===b) || !allowed(role,a/TILE,b/TILE))continue;
           if(isBlockedAt(a,b,12) || isBlockedAt((prev.x+a)/2,(prev.y+b)/2,12) ||
+             (CONTACT3.ready && CONTACT3.blocked((prev.x+a)/2,(prev.y+b)/2,role==='dog'?18:13,0,role==='police'?1.85:1)) ||
              !lineOfSight(prev.x,prev.y,a,b))continue;
           next={x:a,y:b};dir=heading;break;
         }

@@ -25,7 +25,11 @@ const UI3=(()=>{
       if(left<=0){notice=null;return null;}
       return [note.querySelector('.u3-ttext').textContent,kind,left,!!note.onclick];
     },
-    follow(){notice?.note.onclick?.();},
+    follow(){
+      if(notice?.note.onclick){notice.note.onclick();return;}
+      const item=typeof G!=='undefined'&&G.news?.at(-1);
+      if(item?.follow&&G.t-item.t<9.5)item.follow(item);
+    },
     reset(){notice=null;Tide.focus=null;Tide.prompt='';Tide.pulse=null;}
   };
 })();
@@ -35,7 +39,11 @@ const CITYUI=(()=>{
     restaurant:'餐饮',gym:'健身',data:'机房',parking:'停车',mechanical:'设备层',roof:'屋顶',industrial:'工业',
     medical:'医疗',school:'教学',club:'会所',observatory:'观景',cinema:'影院',market:'集市',studio:'工作室'};
   function clear(){G3.clearInput();document.exitPointerLock();}
-  function close(){map=false;picker=null;G3.clearInput();}
+  function close(){
+    const wasOpen=map||!!picker;
+    map=false;picker=null;G3.clearInput();
+    if(wasOpen)G3.ensureLock?.();
+  }
   function openMap(){
     if(!visible||!G3.started||G.over||G3.paused)return false;
     picker=null;map=true;clear();return true;
@@ -339,7 +347,6 @@ Tide.beginRun=origin=>{
   Tide.origin=origin==='airport'?'airport':'home';
   if(Tide.origin==='airport'){
     TIDE_FRAME.start();
-    UI3.toast('白帆机场 T1  ·  接机路主入口   1F 到达   2F 出发 / 机场快线','info',5);
   }
   Assignments.start(Tide.origin);
 };
@@ -347,9 +354,38 @@ Tide.command=cmd=>{
   const [op,a,b,c,d,e,f,g]=cmd;
   const canvas=el('c3');
   switch(op){
+    case 'rt_lighting':Tide.rtLighting=a;Tide.redraw=true;break;
     case 'stamp':Comedy.stamp();break;
     case 'resize':innerWidth=a;innerHeight=b;inputBus.send('resize');break;
-    case 'init':if(!G3.booted)Tide.resetRound();break;
+    case 'init':
+      if(!G3.booted)Tide.resetRound();
+      if(!Tide.gpuWarmed&&typeof R3!=='undefined'&&R3.scene){
+        const rx=typeof rat!=='undefined'?rat.x/TILE:0,rz=typeof rat!=='undefined'?rat.y/TILE:0;
+        Tide.prewarmGpu?.(R3.scene,rx,rz);
+        Tide.gpuWarmed=true;
+      }
+      break;
+    case 'prewarm_pso':Tide.warmPipelines?.(true);break;
+    case 'prewarm_clear':Tide.warmPipelines?.(false);break;
+    case 'start_world':
+      if(!G3.booted)Tide.resetRound();
+      if(!G3.started){
+        sfx.click();G3.start();
+        Tide.beginRun(a);
+        if(typeof rat!=='undefined'&&typeof CB3!=='undefined'&&CB3.prewarm)CB3.prewarm(rat.x/TILE,rat.y/TILE,84);
+        if(Tide.replacedBuildings?.length){
+          if(typeof CB3!=='undefined'&&CB3.setReplaced)CB3.setReplaced(Tide.replacedBuildings);
+          if(typeof CBAY!=='undefined'&&CBAY.setReplaced)CBAY.setReplaced(Tide.replacedBuildings);
+        }
+      }break;
+    case 'start_ai':
+      if(typeof rat!=='undefined'&&typeof CITYACT!=='undefined'&&CITYACT.prewarm)CITYACT.prewarm(rat.x,rat.y,24);
+      if(!Tide.gpuWarmed&&typeof R3!=='undefined'&&R3.scene){
+        const rx=typeof rat!=='undefined'?rat.x/TILE:0,rz=typeof rat!=='undefined'?rat.y/TILE:0;
+        Tide.prewarmGpu?.(R3.scene,rx,rz);
+        Tide.gpuWarmed=true;
+      }
+      break;
     case 'start':
       if(!G3.booted)Tide.resetRound();
       if(!G3.started){
@@ -361,6 +397,10 @@ Tide.command=cmd=>{
           if(typeof CITYACT!=='undefined'&&CITYACT.prewarm&&typeof rat!=='undefined')CITYACT.prewarm(rat.x,rat.y,24);
           Tide.prewarmGpu?.(R3.scene,rx,rz);
           Tide.gpuWarmed=true;
+        }
+        if(Tide.replacedBuildings?.length){
+          if(typeof CB3!=='undefined'&&CB3.setReplaced)CB3.setReplaced(Tide.replacedBuildings);
+          if(typeof CBAY!=='undefined'&&CBAY.setReplaced)CBAY.setReplaced(Tide.replacedBuildings);
         }
       }break;
     case 'hero':{
@@ -384,7 +424,7 @@ Tide.command=cmd=>{
           Tide.prewarmGpu?.(R3.scene,rx,rz);
           Tide.gpuWarmed=true;
         }
-        bgmStart();Tide.playing=true;
+        bgmStart();Tide.playing=true;G3.ensureLock?.();
       }
       break;
     case 'task':Assignments.command(a);break;
@@ -396,6 +436,12 @@ Tide.command=cmd=>{
       if(!G3.started||G.over)return;
       if(a){if(CITYUI.isOpen())CITYUI.close();G3.pauseGame(true);}
       else G3.pauseGame(false);
+      break;
+    case 'to_title':
+      if(!G3.started&&!G.over)return;
+      if(CITYUI.isOpen())CITYUI.close();
+      UI3.reset();CITYUI.reset();TideDynamics.reset();Tide.conclusion=null;Tide.struggle=null;
+      G.paused=false;bgmStop();G3.returnToTitle();
       break;
     case 'blur':
       inputBus.send('blur');canvas.send('pointercancel');inputBus.send('pointercancel');
@@ -448,6 +494,55 @@ Tide.command=cmd=>{
     case 'volume':if(a==='muted')AU.mute(b);else AU.setVol(a,b);break;
     case 'photo':Tide.photo=a;break;
     case 'jolt':if(G3.started&&!G3.paused&&!G.over)TideDynamics.receive(a,b,c);break;
-    case 'inspect':if(Tide.inspect)Tide.inspect(a,b,c,d);break;
+    case 'inspect':if(Tide.inspect)Tide.inspect(a,b,c,d,e);break;
+    case 'weather':if(typeof WX!=='undefined'&&WX.set){WX.set(a,{instant:true});Tide.redraw=true;}break;
+    case 'replace_buildings':{
+      Tide.replacedBuildings=Array.isArray(a)?a.map(String):[];
+      if(typeof CB3!=='undefined'&&CB3.setReplaced)CB3.setReplaced(Tide.replacedBuildings);
+      if(typeof CBAY!=='undefined'&&CBAY.setReplaced)CBAY.setReplaced(Tide.replacedBuildings);
+      Tide.redraw=true;
+      break;
+    }
+    case 'editor_camera':{
+      if(!a){
+        Tide.editorPreview=false;
+        Tide.inspectionCamera=null;
+        Tide.editorHover=null;
+        break;
+      }
+      if(!G3.booted)Tide.resetRound();
+      if(!G3.started){G3.start();Tide.beginRun();}
+      if(G.inBuilding&&typeof CITYGAME!=='undefined'&&CITYGAME.leaveBuilding)CITYGAME.leaveBuilding();
+      G3.paused=true;
+      Tide.editorPreview=true;
+      const cam=Tide.inspectionCamera||new THREE.PerspectiveCamera(60,16/9,.1,2000);
+      cam.position.set(a[0],a[1],a[2]);
+      cam.quaternion.set(a[3],a[4],a[5],a[6]);
+      cam.fov=a[7]||65;
+      cam.aspect=a[8]||16/9;
+      cam.near=Math.max(.05,a[9]||.1);
+      cam.far=Math.max(1200,a[10]||1600);
+      cam.updateProjectionMatrix();
+      cam.updateMatrixWorld(true);
+      Tide.inspectionCamera=cam;
+      const fwd=new THREE.Vector3(0,0,-1).applyQuaternion(cam.quaternion);
+      let gx=cam.position.x,gz=cam.position.z;
+      if(fwd.y<-.02&&cam.position.y>0){
+        const tHit=Math.min(1800,cam.position.y/-fwd.y);
+        gx=cam.position.x+fwd.x*tHit;
+        gz=cam.position.z+fwd.z*tHit;
+      }
+      const b=typeof CITY3D!=='undefined'&&CITY3D.buildingAt?CITY3D.buildingAt(gx,gz):null;
+      const dist=typeof CITY3D!=='undefined'&&CITY3D.districtAt?CITY3D.districtAt(gx,gz):null;
+      Tide.editorHover={
+        ground:[Math.round(gx*10)/10,Math.round(gz*10)/10],
+        building_id:b?b.id:'',
+        building_name:b?(b.name||b.kind||''):'',
+        building_box:b?[b.x0,b.y0,b.w??(b.x1-b.x0+1),b.d??(b.y1-b.y0+1),b.floors?b.floors.length:1]:null,
+        district:dist?(dist.name||dist.id||''):''
+      };
+      Tide.redraw=true;
+      break;
+    }
   }
 };

@@ -1111,7 +1111,28 @@ ChunkBuilder.prototype.finalize = function (mats){
     group.add(im);
     meshes.push({ name: 'bulbs', mesh: im, tris: this.bulbs.length * 40 / 3, material: mat, instanced: true });
   }
+  const box = new THREE.Box3();
+  for (let i = 0; i < meshes.length; i++){
+    const m = meshes[i];
+    if (!m.instanced && m.mesh.geometry){
+      if (!m.mesh.geometry.boundingBox) m.mesh.geometry.computeBoundingBox();
+      if (m.mesh.geometry.boundingBox && !m.mesh.geometry.boundingBox.isEmpty()){
+        box.union(m.mesh.geometry.boundingBox);
+      }
+    }
+  }
+  for (let i = 0; i < this.bulbs.length; i++){
+    const bl = this.bulbs[i];
+    box.expandByPoint(new THREE.Vector3(bl.x, bl.y, bl.z));
+  }
+  group.matrixAutoUpdate = false;
   group.updateMatrixWorld(true);
+  group.matrixWorldAutoUpdate = false;
+  if (!box.isEmpty()){
+    box.expandByScalar(1.2);
+    group._cullSphere = box.getBoundingSphere(new THREE.Sphere());
+    group._cullCast = false;
+  }
   return { group: group, meshes: meshes };
 };
 

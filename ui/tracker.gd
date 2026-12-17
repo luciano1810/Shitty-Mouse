@@ -11,6 +11,7 @@ var pick_count = 0
 var last_selection = -1
 var last_cash = 0
 var cash_time = -10.
+var cash_big = false
 var above = 10.
 var journal_edge = 190.
 var right_edge = 245.
@@ -83,6 +84,8 @@ func charge_dial(h: Dictionary) -> void:
 
 func tracker(h: Dictionary) -> void:
 	if last_cash!=h.loss:
+		var delta=h.loss-last_cash
+		cash_big=delta>=2000 or h.get("chain")!=null
 		cash_time=data.time
 		last_cash=h.loss
 	paper(Rect2(35,35,317,136),TEXT)
@@ -91,7 +94,15 @@ func tracker(h: Dictionary) -> void:
 		draw_colored_polygon(PackedVector2Array([edge,edge+Vector2(13.6,0),edge+Vector2(6.8,11)]),TEXT)
 	ink("累计损失",55,65,19,QUIET,1)
 	icon("heart",301,50,28,RED if h.lives else EDGE)
-	amount_label(h.loss,53,118,276,54,RED if data.time-cash_time<.37 else INK)
+	var cash_age=data.time-cash_time
+	var cash_pop=0.
+	if cash_age>=0. and cash_age<.46 and not game.stage.reduced_motion:
+		var u=cash_age/.46
+		cash_pop=sin(PI*minf(1.,u*1.75))*pow(1.-u,1.25)*(1. if cash_big else .35)
+	var cash_pt=54+roundi(cash_pop*(9. if cash_big else 3.))
+	var cash_y=118.-cash_pop*(6. if cash_big else 2.)
+	var cash_tint=VERMILION if (cash_big and cash_age<.52) else RED if cash_age<.37 else INK
+	amount_label(h.loss,53,cash_y,276,cash_pt,cash_tint)
 	separator(53,129,279)
 	ink("追击 %d 级"%h.level,55,158,20,INK,1)
 	level_marks(164,140,h.level,28)
@@ -126,13 +137,49 @@ func tracker(h: Dictionary) -> void:
 	task_updates(h)
 
 func task_updates(h: Dictionary) -> void:
-	var y=196.
+	var y=188.
 	var hint=pad.label("Start") if pad_active() else "J"
 	var q=h.task
 	var extra=h.banner
 	if h["catch"]:
 		journal_edge=y
 		return
+	var feed=h.get("recent",[])
+	if feed is Array and not feed.is_empty():
+		for item in feed:
+			var age=float(item.get("age",0.))
+			var fade=clampf((4.2-age)/.85,0.,1.)
+			if fade<=.02:
+				continue
+			var big=bool(item.get("big",false))
+			var chain_n=int(item.get("chain",1))
+			var pop=0.
+			if age<.30 and not game.stage.reduced_motion:
+				var u=age/.30
+				pop=sin(PI*u)*(1.-u*.45)*(1. if big else .45)
+			var slide=0. if game.stage.reduced_motion else (1.-minf(1.,age/.16))*14.
+			var row_h=38. if big else 34.
+			var r=Rect2(36.-slide,y-pop*(3.5 if big else 1.2),321.,row_h)
+			var stripe=VERMILION if (big and chain_n>=2) else GOLD if big else MINT
+			box(r,Color(HUD.r,HUD.g,HUD.b,HUD.a*fade),4)
+			draw_rect(Rect2(r.position.x,r.position.y+4,4,row_h-8),Color(stripe,fade))
+			var lbl=str(item.get("label",""))
+			var cnt=int(item.get("count",1))
+			if cnt>=2:
+				lbl+=" ×%d"%cnt
+			elif chain_n>=2 and big:
+				lbl+=" · ×%d"%chain_n
+			var amt="+"+money(item.get("amount",0))
+			var amt_pt=(21 if big else 18)+roundi(pop*(4. if big else 1.5))
+			while amt_pt>14 and tw(amt,amt_pt,3)>146.:
+				amt_pt-=1
+			var amt_col=Color(VERMILION if (big and age<.35) else GOLD if big else TEXT,fade)
+			ink(lbl,r.position.x+14,r.position.y+row_h*.5+6,17,Color(TEXT,fade),1,150)
+			ink(amt,r.position.x+164,r.position.y+row_h*.5+6,amt_pt,amt_col,3,146,R)
+			y+=row_h+5.
+		y+=4.
+	else:
+		y=196.
 	if q or extra:
 		var done=q and q.done
 		var color=GOLD if done else MINT
@@ -279,11 +326,16 @@ func bulletin(h: Dictionary) -> void:
 	if danger or story or quick:
 		var headline = danger[0] if danger else quick[0] if quick else story[0]
 		var sub = danger[1] if danger else quick[1] if quick else story[1]
-		var label="追捕预警" if danger else "报案快讯" if quick else "潮湾新闻"
-		var tint=VERMILION if danger else GOLD if quick else MINT
+		var breaking_news = not danger and not quick and story != null and story.size() >= 4 and str(story[3]) != "daily"
+		var label="追捕预警" if danger else "报案快讯" if quick else ("突发新闻" if breaking_news else "潮湾新闻")
+		var tint=VERMILION if danger else GOLD if quick else (Color("#FF7A5A") if breaking_news else MINT)
 		var w=clampf(maxf(tw(headline,26,2),tw(sub,21,0) if sub else 0)+209,565,hud_size.x-770)
 		var x=mid-w*.5
-		box(Rect2(x,38,w,94),Color("#4D1F18") if danger else HUD,4,TEXT,2,true)
+		var card=Rect2(x,38,w,94)
+		var follow_news=not danger and not quick and story != null and story.size() >= 6 and bool(story[5])
+		box(card,Color("#4D1F18") if danger else HUD,4,GOLD if follow_news else TEXT,2,true)
+		if follow_news:
+			register(card,["follow"])
 		box(Rect2(x+6,44,155,82),tint,2)
 		icon("alert" if danger else "stamp" if quick else "bell",x+15,70,29)
 		ink(label,x+51,93,23,INK,2)

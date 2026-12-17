@@ -1,8 +1,8 @@
 // Active fronts use the simulation's pixel x/y for actors and audio. World
 // effects and damage queries use metres and a separate, immutable deck height.
 const TideFire=(()=>{
-  const wetSpots=[],burnt=new Map();
-  const MAX_FIRES=72, MAX_SPREAD=7;
+  const wetSpots=[],fuelPools=[],burnt=new Map();
+  const MAX_FIRES=72, MAX_SPREAD=7, MAX_FUEL=64;
   let cursor=0,nextSweep=0;
   const same=(f,scope,base)=>f.scope===scope && Math.abs(f.base-base)<.86;
   const level=()=>G.inBuilding?CITYGAME.floorBaseY():G.floor?FLOOR1_Y:rat.deck?.y??rat.siteY??0;
@@ -20,11 +20,57 @@ const TideFire=(()=>{
       if(!same(f,scope,base)||Math.hypot(f.x/TILE-x,f.y/TILE-z)>r)continue;
       f.life=0;G.fires.splice(i,1);out++;
     }
+    // 水柱/洒水车可以冲散未引燃的燃油油迹
+    for(let i=fuelPools.length-1;i>=0;i--){
+      const fp=fuelPools[i];
+      if(same(fp,scope,base) && Math.hypot(fp.x-x,fp.z-z)<=r+fp.r*.5){
+        fuelPools.splice(i,1);
+      }
+    }
+    if(typeof CITYDAMAGE!=='undefined' && CITYDAMAGE.douseVehicles)
+      out+=CITYDAMAGE.douseVehicles(x,base,z,r,scope);
     if(out && scope===WRECK3.layer()){
       AU.playEvent('steam',{x:x*TILE,y:z*TILE});
       WRECK3.plume({x,y:base+.18,z,base,scope},'dust',1.25,1.3);
     }
     return out;
+  }
+  function spillFuel(x,base,z,scope=WRECK3.layer(),r=1.6,fromRat=false){
+    if(!Number.isFinite(x+base+z)||soaked(x,z,base,scope))return null;
+    if(scope==='street'&&base<.5&&CITY3D.isSea?.(x,z))return null;
+    for(const fp of fuelPools){
+      if(same(fp,scope,base) && Math.hypot(fp.x-x,fp.z-z)<.95){
+        fp.r=Math.max(fp.r,r);fp.life=Math.max(fp.life,36);
+        fp.fromRat ||= fromRat;
+        return fp;
+      }
+    }
+    const fp={x,base,z,scope,r,life:36,lit:false,burnDelay:0,fromRat:!!fromRat,cause:Evidence.active};
+    fuelPools.push(fp);
+    if(fuelPools.length>MAX_FUEL)fuelPools.shift();
+    if(typeof WRECK3!=='undefined')WRECK3.scar({x,z,base,y:base+.02,scope},'fuel');
+    // 若附近已有明火，立刻点燃这摊新流出的燃油
+    for(const f of G.fires||[]){
+      if(same(f,scope,base) && Math.hypot(f.x/TILE-x,f.y/TILE-z)<=r+1.5){
+        fp.lit=true;fp.burnDelay=.06;fp.fromRat ||= !!f.fromRat;break;
+      }
+    }
+    return fp;
+  }
+  function igniteFuelAt(x,base,z,r=2.0,scope=WRECK3.layer(),fromRat=false){
+    let n=0;
+    for(const fp of fuelPools){
+      if(fp.lit || !same(fp,scope,base))continue;
+      const d=Math.hypot(fp.x-x,fp.z-z);
+      if(d<=r+fp.r){
+        fp.lit=true;
+        fp.burnDelay=Math.max(.04,d/7.0);
+        fp.fromRat ||= !!fromRat;
+        if(Evidence.active && !fp.cause)fp.cause=Evidence.active;
+        n++;
+      }
+    }
+    return n;
   }
   function light(p,size,fromRat,generation=0,blast=false){
     const {x,z,base,scope,sceneryOnly=false}=p;
@@ -51,9 +97,11 @@ const TideFire=(()=>{
     burnt.set(cell,G.t+life+12);
     if(fromRat)Evidence.attach(f);
     G.fires.push(f);
+    igniteFuelAt(x,base,z,Math.max(1.5,size/22),scope,fromRat);
     return f;
   }
   function burstAt(p,r,fromRat){
+    igniteFuelAt(p.x,p.base,p.z,r+.8,p.scope,fromRat);
     light(p,42,fromRat,0,true);
     const count=r>=4?10:7;
     for(let i=0;i<count;i++){
@@ -101,8 +149,8 @@ const TideFire=(()=>{
       if(d<=2.2+drift*(reach-2.2))candidates.push({q,weight:d-.63*drift});
     }
     if(f.r>=18 && wet<.58)CITYDAMAGE.heatWalls(p,hot,f.fromRat,.68+f.r*.011);
-    if(f.fromRat && f.scope==='street' && f.r>=22 && f.life>2 && wet<.55)
-      CITYDAMAGE.carsAt(p,hot*.63,true);
+    if(f.fromRat && f.scope==='street' && f.r>=20 && f.life>1.5 && wet<.55)
+      CITYDAMAGE.heatCars(p,hot*.75,true,(1.05+f.r*.022)*(1-wet*.5));
     if(!spread)return;
     candidates.sort((a,b)=>a.weight-b.weight);
     let remaining=2;
@@ -124,6 +172,33 @@ const TideFire=(()=>{
       nextSweep=G.t+3;
     }
     const scope=WRECK3.layer();
+    // 燃油导火索快速引燃传播（~6.5m/s），串烧沿线车辆与油桶
+    for(let i=fuelPools.length-1;i>=0;i--){
+      const fp=fuelPools[i];
+      fp.life-=dt;
+      if(fp.life<=0){fuelPools.splice(i,1);continue;}
+      if(!fp.lit || fp.scope!==scope)continue;
+      fp.burnDelay-=dt;
+      if(fp.burnDelay>0)continue;
+      fuelPools.splice(i,1);
+      const runBurn=()=>{
+        const p={x:fp.x,z:fp.z,base:fp.base,y:fp.base+.26,scope:fp.scope};
+        light(p,28,fp.fromRat,0,true);
+        if(typeof WRECK3!=='undefined')WRECK3.scatter(p,'fire',10,1.25);
+        igniteFuelAt(fp.x,fp.base,fp.z,fp.r+1.65,fp.scope,fp.fromRat);
+        if(typeof CITYDAMAGE!=='undefined'){
+          if(fp.scope==='street')CITYDAMAGE.heatCars(p,fp.r+1.1,fp.fromRat,6.2);
+          for(const o of CITYDAMAGE.targets(p,fp.r+1.0,{blast:true})){
+            const t=o.type||o.kind||'';
+            if(/^(drum|barrel|fuelTank|fuelPump|car|parkedcar2?|van|truck|bus|taxi|sedan|pickup)$/i.test(t)){
+              CITYDAMAGE.damage(o,12,true,fp.fromRat,p);
+            }
+          }
+        }
+      };
+      if(typeof Evidence!=='undefined')Evidence.within(fp.cause,runBurn);
+      else runBurn();
+    }
     let glow=0;
     for(let i=G.fires.length-1;i>=0;i--){
       const f=G.fires[i];
@@ -159,8 +234,8 @@ const TideFire=(()=>{
     }
     return near.sort((a,b)=>a.d-b.d).slice(0,24).map(a=>a.row);
   }
-  return {local,light,burstAt,nearby,tick,douse,reset(){
-    wetSpots.length=cursor=nextSweep=0;burnt.clear();
+  return {local,light,burstAt,spillFuel,igniteFuelAt,fuelCount:()=>fuelPools.length,fuelPools:()=>fuelPools,nearby,tick,douse,reset(){
+    wetSpots.length=fuelPools.length=cursor=nextSweep=0;burnt.clear();
   }};
 })();
 window.TideFire=TideFire;

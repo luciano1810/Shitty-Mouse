@@ -351,6 +351,7 @@ const CI3 = (function(){
       return plan;
     }
 
+    if(!building.airport&&!building.marina)plan.kit=rec.publicKit||floorKit(plan,building.complex);
     if(building.airport){
       TIDE_T1.layout(plan,building,roomPoint,fitRoom,entranceInfo);
     }else if(building.marina){
@@ -364,6 +365,7 @@ const CI3 = (function(){
       if(plan.work)fitWorkplace(plan);
       else fitSuite(plan,rng);
     }
+    if(plan.kit)fitActivities(plan);
     if(!building.airport)finishPlan(plan);
     placeLandings(plan);
 
@@ -494,10 +496,185 @@ const CI3 = (function(){
     }
   }
 
+  // 街铺的后场分成两个独立房间。南门正对后场时，中间留出直通前厅的通道。
+  function splitRearRooms(p,gallery=false){
+    const {w,h,grid,exit,lanes}=p;
+    if(quayKits[p.buildingId]||w<11||h<11||w*h<144)return;
+    const south=exit?.side==='S',side=exit&&['W','E'].includes(exit.side);
+    const wallY=Math.max(p.stairs?p._corridor.walkY2+1:5,side?exit.gy+2:0,Math.floor(h*.48));
+    const depth=h-wallY-1;
+    if(depth<4)return;
+    const reverse=exit?.side==='W'||(!side&&p.seed%2);
+    // 合桌和阅读区需要更宽的客间，烘焙、裁剪则优先给工作台留空间。
+    const bias=['早茶','火锅店','书屋','唱片行'].includes(p.kit)?1:
+      ['披萨店','面包房','裁缝店'].includes(p.kit)?-1:0;
+    const shift=bias*Math.min(2,Math.floor(w/12));
+    const mid=clamp(Math.floor(w/2)+(reverse?-shift:shift),4,w-5);
+    const left=south?exit.gx-2:mid,right=south?exit.gx+2:mid+1;
+    if(left<4||w-right<4)return;
+    const rooms=[{x:0,w:left},{x:right,w:w-right}];
+    const walls=[];
+    for(const [i,r] of rooms.entries()){
+      r.y=wallY+1;r.h=depth;r.feature=true;
+      if(gallery)r.kind='gallery';
+      else r.shopRoom=true;
+      const boundary=i?right-1:left;
+      for(let x=r.x;x<r.x+r.w;x++)walls.push([x,wallY]);
+      if(!i||south)for(let y=wallY;y<h;y++)walls.push([boundary,y]);
+      // 窄间门洞保持居中，宽间可以贴近共用墙，腾出连续的陈列墙面。
+      const offset=len=>clamp(Math.floor((len-2)/2)+((p.seed>>>10)%3-1)*Math.floor((len-4)/2),1,len-3);
+      const inset=offset(r.w);
+      r.opening=south?[boundary,r.y+offset(depth),'v']:[r.x+(i?r.w-2-inset:inset),wallY,'h'];
+    }
+    if(walls.some(([x,y])=>lanes[y*w+x]||grid[y][x]==='X'))return;
+    for(const [x,y] of walls)grid[y][x]='#';
+    for(const r of rooms){
+      innerDoor(p,...r.opening,2,gallery?'gallery':'shop');
+      p._featureRooms.push(r);
+    }
+    if(gallery)return;
+    // 靠入口一侧放工作间，另一侧留给顾客。
+    if(reverse)rooms.reverse();
+    p.shopSuite={wallY,guest:rooms[0],service:rooms[1]};
+  }
+
+  function furnishShopSuite(p,rng){
+    const {guest,service,wallY}=p.shopSuite;
+    const hall=furnishing(p,{x:0,y:0,w:p.w,h:wallY},rng);
+    const lounge=furnishing(p,guest,rng),back=furnishing(p,service,rng);
+    const food=p.program==='restaurant'||['茶室','咖啡馆','面包房'].includes(p.kit);
+    const quick=['面馆','铁板烧'].includes(p.kit);
+    const style=(p.seed>>>15)%3;
+    const bakery=['面包房','披萨店'].includes(p.kit);
+    const guestName={早茶:'雅座厅',火锅店:'合桌厅',面馆:'快餐区',铁板烧:'铁板吧',茶室:'茶室',
+      咖啡馆:'咖啡座',面包房:'试吃区',披萨店:'堂食区',冰室:'卡座区'};
+    const prepName={面包房:'烘焙间',披萨店:'制饼间',火锅店:'配菜间',咖啡馆:'咖啡吧',面馆:'制面间',早茶:'点心间'};
+    const reading=p.kit==='书屋',flowers=p.kit==='花店',music=['唱片行','放映厅'].includes(p.kit);
+    const cold=['便利店','生鲜市场'].includes(p.kit);
+    const near=service.x?1:0,far=1-near,north=[0,-1],south=[0,1];
+    Object.assign(guest,{kind:'salon',finish:'r',label:food?(guestName[p.kit]||'包间'):
+      reading?'阅览室':flowers?'花艺室':music?'试听室':'陈列室'});
+    Object.assign(service,{kind:'prep',finish:food?',':'c',label:food?(prepName[p.kit]||'备餐间'):flowers?'包花间':
+      p.kit==='裁缝店'?'缝纫间':cold?'备货间':'工作间'});
+
+    // 每个分区先放核心设施，再从靠墙陈列、桌椅和小件中按剩余面积补齐。
+    hall.put(food&&p.program==='restaurant'?'hoststand':'counter',near,.51,2);
+    // 把易碰翻的花盆放在客区，柜台铃和后台设备分开，给主题物件另留操作面。
+    if(!flowers){
+      shopDevice(hall,'deskBell',near,.42);
+      shopDevice(lounge,'plantPot',far,1,true);
+    }
+    if(p.w*p.h>=225)shopDevice(hall,food?'waterDispenser':'powerBank',far,.32);
+    if(food){
+      back.kitchen(bakery?near:style/2,0);
+      const bar=(room,u,v,n)=>room.near(u,v,[
+        {kind:'counter',x:0,y:0,w:n,h:1},
+        ...[0,n-1].map(x=>({kind:'barstool',x,y:1,w:1,h:1,access:south}))
+      ],true,3);
+      if(bakery){
+        back.put('counter',far,.58,3,1,south);
+        hall.put('shelf',far,0,3,1,south);
+        lounge.table(.5,.55,true);lounge.table(near,.5);
+      }else if(quick){
+        bar(lounge,.5,.35,p.kit==='铁板烧'?4:3)||lounge.table(.5,.5);
+        if(p.kit==='面馆')bar(hall,far,0,3);
+        lounge.table(far,.7);
+      }else if(p.kit==='咖啡馆'||p.kit==='冰室'){
+        lounge.seating(far,.6)||lounge.table(far,.55,true);
+        lounge.table(near,.4);
+        bar(hall,.5,0,3);
+      }else if(p.kit==='火锅店'){
+        lounge.table(0,.25,true);lounge.table(1,.78,true);
+        lounge.put('sideboard',.5,1,2,1,north,true);
+        hall.put('freezer',far,0);
+      }else if(p.kit==='早茶'){
+        for(const u of [0,1])lounge.table(u,.45,true);
+        lounge.put('sideboard',.5,0,2,1,south);
+        hall.put('counter',far,.15,3,1,south);
+      }else{
+        lounge.table(.22,.56,true);
+        if(guest.w>=6)lounge.table(.94,.58,p.kit==='茶室'||style!==1);
+      }
+      back.put('sideboard',.48,1,2,1,north,true);
+      back.put('shelf',near,.53,2);
+      lounge.put('cabinet',far,1,2,1,north,true);
+      lounge.put('plantbig',near,1);
+      const row=[[.2,.76],[.32,.67],[.18,.58]][style];
+      for(const u of row)hall.table(u,bakery?.56:.22,!quick&&p.kit!=='咖啡馆');
+      if(quick)hall.table(.5,.28);
+      hall.put('sideboard',.5,0,2);
+      hall.waiting(far,.68);
+      if(guest.w>=7)lounge.put('armchair',.55,1,1,1,north,true);
+      back.put('freezer',far,1);back.put('crate',near,1);
+      if(p.w*p.h>=220){
+        hall.table(.5,.31,false);
+        hall.put('plantbig',near,0);
+        hall.put('bench',far,.97,2,1,north,true);
+        lounge.put('bookshelf',.5,1,2,1,north,true);
+        back.put('cabinet',near,.2);
+      }
+    }else{
+      const goods=reading?'bookshelf':'shelf';
+      if(p.kit==='裁缝店'){
+        lounge.put('wardrobe',far,.35,2);lounge.put('bench',near,.7,2);
+        back.put('counter',.5,1,3,1,north,true);
+      }else if(p.kit==='文具店'){
+        lounge.desk(far,.45);back.put('files',near,1,2);
+      }else if(cold){
+        for(const u of p.kit==='生鲜市场'?[0,.5,1]:[far])hall.put('freezer',u,0);
+      }else if(reading)lounge.desk(far,.43);
+      if(style===1)hall.put(goods,.5,.36,3,1,south);
+      if(style===2)hall.put('counter',far,.65,2);
+      if(reading||music){
+        lounge.put(music?'tv':'bookshelf',.5,0,2);
+        lounge.put('sofa',.5,1,2,1,north,true);
+        lounge.put('coffee',.5,.55);
+        lounge.put('armchair',far,.4);
+      }else if(flowers){
+        lounge.put('counter',.5,1,2,1,north,true);
+        for(const x of [0,1]){
+          shopDevice(lounge,'plantPot',x,.5,false,x?'rose':'daisy');
+          lounge.put('plantbig',x,0);lounge.put('plantlittle',x,1);
+        }
+      }else{
+        for(const x of [0,1])lounge.put('shelf',x,1,2,1,north,true);
+        lounge.put('shelf',.5,.4,2);
+      }
+      if(cold){
+        back.put('fridge',0,0);back.put('freezer',1,0);
+        back.put('counter',.5,1,2,1,north,true);
+      }else back.desk(.5,.26);
+      back.put(p.kit==='裁缝店'?'wardrobe':goods,0,1,2,1,north,true);
+      back.put('boxes',1,1);back.put('crate',near,.56);
+      lounge.put('plantbig',near,.1);
+      for(const x of [[.22,.7],[.06,.94],[.38,.8]][style]){
+        hall.put(goods,x,0,3,1,south);
+        hall.put(flowers?'plantbig':goods,x,.57,2);
+      }
+      hall.waiting(far,.95);
+      hall.put('plantbig',near,.8);
+      if(p.w*p.h>=200){
+        back.put('cabinet',far,.45);
+        lounge.put(goods,near,.68,2);
+        hall.put('bench',.5,.8,2);
+      }
+    }
+    // 大房间把零碎的空墙留给等候区和陈列，始终避开所有门前操作面。
+    const extra=Math.floor((p.w*p.h-145)/65);
+    for(let i=0;i<extra;i++){
+      const u=(i+.5)/extra;
+      if(food)hall.table(u,.78,i%2===1);
+      else hall.put(reading?'bookshelf':'shelf',u,.42,2);
+      (i%2?lounge:back).put(i%2?'plantbig':'boxes',u,.8);
+    }
+  }
+
   // 薄外墙也能围出完整卧室和独立卫浴。核心筒外至少留两米，再按真实剩余进深分隔。
   function splitThinFloor(p,rng){
     const {w,h,exit,grid:g,program}=p;
     p._rooms=[];p._featureRooms=[];
+    if(program==='retail'||program==='restaurant')return splitRearRooms(p);
+    if(program==='club'&&p.use==='museum')return splitRearRooms(p,true);
     if(!['apartment','hotel','medical','school','office'].includes(program))return;
     if(w<8||h<10)return;
     const north=exit?.side==='S';
@@ -637,16 +814,22 @@ const CI3 = (function(){
       const bedX=bed.x-p.x0;
       const besideRight=r.x+r.w-bedX-bed.w < bedX-r.x;
       bed.flip=besideRight;
-      if(medical){
-        put('sink',1-quiet,0,1,1,south);desk(1-quiet,.7,1);put('shelf',1-quiet,1,2);
-        if(r.w>=10)put('bed',quiet,1-far,2,1);
-        return;
-      }
       const headX=bedX+(bed.flip?bed.w-1:0),bedY=bed.y-p.y0;
       const freeSide=bed.flip?0:1;
-      put('wardrobe',freeSide,0,r.w>=8?2:1,1,south);
-      for(const y of [bedY-1,bedY+bed.h]){
+      if(!medical)put('wardrobe',freeSide,0,r.w>=8?2:1,1,south);
+      if(!medical||p.kit!=='门诊部')for(const y of [bedY-1,bedY+bed.h]){
         if(y>=r.y&&y<r.y+r.h&&p._place('nightstand',headX,y,1,1))break;
+      }
+      if(medical){
+        put('sink',1-quiet,0,1,1,south);
+        if(p.kit==='门诊部'){
+          desk(1-quiet,.5);put('armchair',quiet,1-far);put('files',1-quiet,1);
+        }else{
+          if(r.w>=10||p.use==='emergency')put('bed',quiet,1-far,2,1);
+          desk(1-quiet,.7,1);
+          put('shelf',1-quiet,1,2);
+        }
+        return;
       }
       if(hotel){
         // 电视对床，行李架与小冰箱靠入口成组。床侧没有净空就不加茶座。
@@ -670,8 +853,29 @@ const CI3 = (function(){
       if(r.h>=6)put('washer',1,.5,1,1,south);
       if(tub)p._place('bathmat',tub.x-p.x0,tub.y-p.y0+(back?1:-1),2,1,{decal:true});
     }
-    function classroom(){
+    function classroom(subject=p.kit){
       put('whiteboard',.5,0,3,1,south);
+      if(subject==='美术教室'){
+        put('sink',0,0);put('cabinet',1,0,2);
+        for(const u of [0,.5,1])near(u,.68,[item('easel'),item('barstool',0,1)],true,2);
+        put('counter',.5,1,3,1,north,true);
+        return;
+      }
+      if(subject==='幼儿活动室'){
+        put('bookshelf',0,0,2);put('rug',.5,.6,3,2);
+        put('boxes',1,0);put('bench',0,1,2);put('plantlittle',1,1);
+        return;
+      }
+      if(['实验教室','科学教室'].includes(subject)&&r.w>=6){
+        put('sink',0,0,1,1,south);put('cabinet',1,0,2);
+        for(let j=1;j<=r.h-2;j+=3)for(const u of r.w>=9?[.08,.92]:[.5]){
+          near(u,j/(r.h-2),[item('counter',0,0,3),item('barstool',0,1),item('barstool',2,1)],true,2)
+            ||desk(u,j/(r.h-2));
+        }
+        put('locker',1,1);
+        return;
+      }
+      if(['自习室','阅览教室'].includes(subject))for(const u of [0,1])put('bookshelf',u,1,2,1,north,true);
       const paired=(p.seed+r.x)%2 && r.w>=8;
       for(let j=1;j<=r.h-2;j+=3){
         for(let i=1;i<r.w-1;i++){
@@ -685,11 +889,286 @@ const CI3 = (function(){
     return {near,put,table,desk,bedroom,bathroom,lounge,kitchen,classroom,seating,waiting,conference,deskPair};
   }
 
+  // 各类场所独立可用的设备，分布在不同区域。
+  const floorKits={
+    分区训练馆:'pulse sport bell air',校务厅:'bell chalk copy stamp',普通教室:'chalk bell books copy',美术教室:'paint clay chalk books',
+    幼儿活动室:'blocks paint bell books',科学教室:'sample scope chalk bell',阅览教室:'books catalog copy chalk',
+    挂号大厅:'ticket report stamp checkin',门诊部:'pulse report gauze sample',住院部:'pulse gauze tray report',
+    检验科:'sample scope report gauze',急诊部:'pulse tray gauze report',护理站:'gauze report pulse tray',
+    美术展厅:'paint frame clay stamp',自然展厅:'fossil scope sample stamp',音乐展厅:'record vinyl listen bell',
+    海图展厅:'exhibit catalog stamp books',城市展厅:'blocks project stamp print',纪念展厅:'frame catalog project stamp',
+    早点铺:'flour steam mill brew', 街角书店:'catalog stamp vinyl listen', 鲜花工坊:'spray wrap print stamp',
+    茶楼:'mill brew flour steam', 茶楼雅座:'vinyl listen mill brew',
+    街坊杂货:'weigh bag print stamp', 冰室:'shave syrup weigh bag', 海景冰室:'shave syrup vinyl listen',
+    书屋:'catalog stamp', 唱片行:'vinyl listen', 花店:'spray wrap', 面包房:'flour bake',
+    咖啡馆:'grind coffee', 茶室:'mill brew', 生鲜市场:'weigh bag', 便利店:'scan receipt',
+    文具店:'print stamp', 裁缝店:'measure sew', 早茶:'flour steam', 面馆:'flour noodles',
+    披萨店:'knead bake', 火锅店:'weigh boil', 铁板烧:'weigh grill', 家常菜:'chop grill',
+    书香人家:'catalog print', 音乐之家:'vinyl listen', 园艺之家:'spray wrap', 烘焙之家:'knead bake',
+    接待厅:'ticket stamp', 酒店大堂:'checkin key', 客房:'grind coffee', 自习室:'catalog print',
+    图书馆:'catalog stamp', 博物馆:'exhibit print', 放映厅:'ticket project', 活动室:'vinyl listen',
+    诊疗室:'pulse report', 健身房:'pulse sport', 实验教室:'sample scope', 车库:'ticket air',
+    天台:'view print', 机电间:'test fan', 机房:'test reboot', 会议室:'print project',
+    财务室:'count stamp', 传媒室:'record listen', 设计室:'sample print', 研发室:'test scope',
+    档案室:'catalog copy', 文印室:'copy stamp', 茶水间:'grind coffee',
+    物流仓:'scan bag', 冷库:'test chill', 质检室:'sample scope', 装配间:'measure drill',
+    商场:'scan receipt', 服务大厅:'ticket print'
+  };
+  const quayKits={
+    'arcade-112':['早点铺'],'arcade-113':['街角书店','书香人家'],'arcade-114':['鲜花工坊'],
+    'arcade-115':['茶楼','茶楼雅座'],'arcade-116':['街坊杂货'],'arcade-117':['冰室','海景冰室','音乐之家']
+  };
+  function floorKit(p,mall){
+    const quay=quayKits[p.buildingId]?.[p.level];
+    if(quay)return quay;
+    const t=p.tenant,use=p.use;
+    if(mall&&p.program==='retail')return '商场';
+    if(mall&&p.program==='restaurant')return '家常菜';
+    if(p.work){
+      const kit={archive:'档案室',meeting:'会议室',pantry:'茶水间',data:'机房',mechanical:'机电间',roof:'天台',lobby:'接待厅'}[p.work.type];
+      if(kit)return kit;
+    }
+    switch(p.program){
+      case 'retail':
+        if(use==='cinema')return '放映厅';
+        if(/书店|书屋|报刊/.test(t))return '书屋';
+        if(/唱片|音像/.test(t))return '唱片行';
+        if(/花店|花铺/.test(t))return '花店';
+        if(/咖啡/.test(t))return '咖啡馆';
+        if(/茶/.test(t))return '茶室';
+        if(/烘焙|饼家|面包/.test(t))return '面包房';
+        if(/裁缝|服装/.test(t))return '裁缝店';
+        if(/文具|印刷/.test(t))return '文具店';
+        return /集市|粮油|生鲜|水果/.test(t)?'生鲜市场':'便利店';
+      case 'restaurant':
+        if(/早茶|早点|点心/.test(t))return '早茶';
+        if(/茶/.test(t))return '茶室';
+        if(/冰室/.test(t))return '冰室';
+        if(/咖啡/.test(t))return '咖啡馆';
+        if(/饼家|烘焙|面包/.test(t))return '面包房';
+        if(/面馆/.test(t))return '面馆';
+        if(/披萨/.test(t))return '披萨店';
+        if(/火锅/.test(t))return '火锅店';
+        return /铁板/.test(t)?'铁板烧':'家常菜';
+      case 'apartment':return ['书香人家','音乐之家','园艺之家','烘焙之家'][p.seed%4];
+      case 'lobby':return ({hotel:'酒店大堂',hostel:'酒店大堂',library:'图书馆',museum:'博物馆',
+        cinema:'放映厅',school:'自习室',clinic:'诊疗室',hospital:'诊疗室',ferry:'服务大厅'})[use]||'接待厅';
+      case 'office':
+        if(use==='archive')return '档案室';
+        if(use==='finance'||/资本|银行/.test(t))return '财务室';
+        if(use==='media'||/传媒/.test(t))return '传媒室';
+        if(use==='creative'||/设计/.test(t))return '设计室';
+        if(use==='tech'||/科技/.test(t))return '研发室';
+        return '文印室';
+      case 'industrial':
+        if(use==='cold')return '冷库';
+        if(/质检/.test(t))return '质检室';
+        return use==='factory'||/机修|车间/.test(t)?'装配间':'物流仓';
+      case 'club':return ({library:'图书馆',museum:'博物馆',theatre:'放映厅'})[use]||'活动室';
+      case 'school':return use==='gym'?'分区训练馆':p.level%2?'实验教室':'自习室';
+      default:return ({gym:'健身房',hotel:'客房',medical:'诊疗室',roof:'天台',parking:'车库',
+        mechanical:'机电间',data:'机房',observatory:'天台'})[p.program];
+    }
+  }
+
+  // 在已排好家具的区域优先选靠墙的空格。复用家具的连通检查和正面净空检查。
+  function fitActivities(p){
+    const kit=p.kit;
+    if(!kit||!p._place)return;
+    const {w,h,grid,lanes}=p,devices=p.activities=[];
+    const prior=[...(p.shopDevices||[]),...(p.workDevice?[p.workDevice]:[])];
+    // 公共设施把可捣乱的物件分散到房间内。保留门洞、通道和操作面。
+    const spaces=['medical','school'].includes(p.program)?p._rooms:
+      p.use==='museum'?p._featureRooms.filter(r=>r.kind==='gallery'):null;
+    const spots=[];
+    const wall=(x,y)=>grid[y]?.[x]==null||grid[y][x]==='#';
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      if(lanes[y*w+x]||wall(x,y)||grid[y][x]==='X')continue;
+      if(!spaces?.some(r=>inRect(x,y,r))&&(p._rooms?.some(r=>inRect(x,y,r))||
+        p._featureRooms?.some(r=>r.feature&&!r.shopRoom&&inRect(x,y,r))))continue;
+      if(prior.some(d=>Math.hypot(x+.5-(d.cx??d.x+.5),y-d.y)<(d.type==='coffeeCounter'?2.4:1.8)))continue;
+      const edge=wall(x,y-1)||wall(x,y+1)?0:wall(x-1,y)||wall(x+1,y)?1:3;
+      spots.push({x,y,edge});
+    }
+    const keys=floorKits[kit].split(' ');
+    const south=p.exit?.side!=='N',mirror=(p.seed>>5)&1;
+    for(let i=0;i<keys.length;i++){
+      const u=[.18,.82,.82,.18][i],v=[.12,.88,.12,.88][i];
+      // 大楼层每间各放一件，小楼层把同类设备配对。
+      const paired=spaces?.length===2&&['科学教室','门诊部'].includes(kit);
+      const target=paired?Math.floor(i/2):i;
+      const room=p.shopSuite?(i%2?p.shopSuite.guest:p.shopSuite.service):spaces?.[target];
+      const tx=room?room.x+u*(room.w-1):(mirror?1-u:u)*(w-1);
+      const ty=room?room.y+v*(room.h-1):(south?v:1-v)*(h-1);
+      for(const s of spots)s.cost=s.edge+Math.hypot(s.x-tx,s.y-ty)+(spaces&&room&&!inRect(s.x,s.y,room)?w+h:0);
+      spots.sort((a,b)=>a.cost-b.cost);
+      for(const {x,y} of spots){
+        if(devices.some(d=>Math.hypot(x-d.x,y-d.y)<2))continue;
+        const flip=wall(x,y+1)||(!wall(x,y-1)&&y>=h/2);
+        const place=f=>p._place('activity',x,y,1,1,{access:[0,f?-1:1],device:{type:'activity',theme:keys[i],flip:f}});
+        if(place(flip)||place(!flip))break;
+      }
+    }
+  }
+
+  // 收银台和仓库共用，顾客区按店铺陈列方式分区。
+  function fitShopFloor(p,room,left){
+    const {put,table,desk}=room,right=1-left;
+    switch(p.kit){
+      case '书屋':
+        for(const x of [0,.5,1])put('bookshelf',x,0,3,1,[0,1]);
+        put('bookshelf',left,.58,3);put('armchair',right,.58);
+        put('coffee',right,.8);put('plantbig',right,1);
+        break;
+      case '花店':
+        for(const x of [0,1]){
+          shopDevice(room,'plantPot',x,.33,false,x?'rose':'daisy');
+          put('plantbig',x,0);put('plantlittle',x,.55);put('plantbig',x,1);
+          put('shelf',x,.78,2);
+        }
+        put('sideboard',.5,0,2);
+        break;
+      case '放映厅':
+      case '唱片行':
+        put('tv',.5,0,2);put('sofa',.5,.58,3,1,[0,-1],true);
+        if(p.kit==='放映厅')put('sofa',.5,.91,3,1,[0,-1],true);
+        else{put('shelf',left,.32,3);put('sideboard',right,.32,2);}
+        put('plantbig',right,1);
+        break;
+      case '茶室':case '咖啡馆':case '面包房':
+        put('sink',left,0);put(p.kit==='面包房'?'stove':'sideboard',.5,0,2);
+        put('cabinet',right,0,2);
+        table(left,.55,true);table(right,.64,true);put('plantbig',right,1);
+        break;
+      case '裁缝店':case '文具店':
+        desk(left,0);put(p.kit==='裁缝店'?'wardrobe':'bookshelf',right,0,2);
+        put('shelf',right,.5,3);put('bench',left,.76,2);put('boxes',right,1);
+        break;
+      default:return false;
+    }
+    return true;
+  }
+
+  // 海角站街屋。互动设备和家具一起占格并预留操作面，模型和破坏状态归 CITYACT。
+  function shopDevice(room,type,u,v,flip=false,theme){
+    const w=type==='coffeeCounter'?2:1;
+    room.near(u,v,[{kind:type,x:0,y:0,w,h:1,access:[0,flip?-1:1],device:{type,theme,flip}}]);
+  }
+
+  function fitHaijiao(p,room){
+    const {put,table,kitchen}=room;
+    const device=(...args)=>shopDevice(room,...args);
+    const south=[0,1],north=[0,-1];
+    switch(p.buildingId){
+      case 'arcade-112': // 南门右边取餐，左边等候，后墙留给灶台。
+        kitchen(.5,0);
+        device('coffeeCounter',.88,1,true,'bao');
+        device('deskBell',.64,1,true);
+        put('hoststand',.27,1);
+        table(.14,.45,true);table(.84,.45,true);
+        put('bench',0,1,2,1,north,true);
+        break;
+      case 'arcade-113': // 北门两侧还书、翻报，南墙整排书架，中间留阅读岛。
+        device('newsRack',.72,0);
+        device('deskBell',.34,0);
+        put('counter',.19,0,2,1,south);
+        for(const u of [.04,.42,.94])put('bookshelf',u,1,3,1,north,true);
+        put('bookshelf',0,.61,3,1,south);
+        put('armchair',.57,.62);put('coffee',.71,.62);put('armchair',.86,.62);
+        put('plantbig',1,.62);
+        break;
+      case 'arcade-114': // 北门花桶分列两边，南侧包花台与工具柜。
+        device('plantPot',.18,0,false,'rose');
+        device('plantPot',.85,0,false,'daisy');
+        device('plantPot',0,.51,false,'daisy');
+        device('plantPot',1,.51,false,'rose');
+        device('drawerUnit',.77,1,true);
+        put('counter',.39,1,3,1,north,true);
+        put('shelf',0,.79,2);put('shelf',1,.79,2);
+        for(const u of [.14,.88]){put('plantbig',u,.31);put('plantlittle',u,.51);}
+        break;
+      case 'arcade-115':
+        device('coffeeCounter',p.level ? .38 : .88,p.level ? 0 : 1,!p.level,'tea');
+        if(!p.level){
+          kitchen(.5,0);
+          device('deskBell',.32,1,true);
+          put('hoststand',.16,1);
+          table(.12,.68,true);table(.86,.69,true);
+        }else{
+          device('newsRack',.97,1,true);
+          put('sideboard',.52,0,3);
+          table(.13,.76,true);table(.65,.76,true);
+          put('bookshelf',.35,.26,2);put('plantbig',0,1);
+        }
+        break;
+      case 'arcade-116': // 进门左手结账，右手售货，两排货架之间留横向通路。
+        device('deskBell',.32,1,true);
+        device('vendingIndoor',.89,1,true);
+        device('powerBank',.7,1,true);
+        put('counter',.08,1,2,1,north,true);
+        put('fridge',.83,0);put('freezer',1,0);
+        for(const y of [.28,.6])for(const x of [.1,.9])put('shelf',x,y,3,1,south);
+        put('crate',0,0);
+        break;
+      case 'arcade-117': // 东门迎宾，楼下制作、楼上海景卡座。
+        if(!p.level){
+          kitchen(.45,0);
+          put('freezer',.7,0);put('hoststand',1,.73);
+          device('deskBell',1,.9,true);
+          device('coffeeCounter',.65,1,true,'ice');
+          table(.08,.75,true);table(.4,.75,true);
+          put('counter',.65,.7,2);
+        }else{
+          device('coffeeCounter',.35,0,false,'ice');
+          device('vendingIndoor',.81,0);
+          put('freezer',.59,0);put('sideboard',.29,.26,2);
+          for(const u of [.07,.46,.88])table(u,.72,true);
+          put('sofa',.48,1,3,1,north,true);
+          put('plantbig',0,1);put('plantbig',1,1);
+        }
+        break;
+      default:return false;
+    }
+    return true;
+  }
+
   // 各房型共用米制物件和容量规则。入口一侧优先接待，远离入口的一侧优先静区。
+  // 银幕朝北，座席朝南。后排仅抬高座椅底座，两列之间始终留出两米通道。
+  function fitAuditorium(p,area,rng){
+    const top=p._corridor.walkY2+1,bottom=area.y+area.h-1;
+    let left=area.x,right=area.x+area.w;
+    for(const r of p._featureRooms){
+      if(r.y>=top){
+        if(r.x<p.w/2)left=r.x+r.w+1;
+        else right=r.x-1;
+      }
+    }
+    const mid=Math.floor((left+right)/2),width=Math.min(5,mid-left-2);
+    if(width<2||bottom-top<4)return false;
+    const screen=p._place('cinemaScreen',mid-width,bottom,width*2,1,{access:[0,-1]});
+    if(!screen)return false;
+    for(let y=top;y<bottom;y++)for(const x of [mid-1,mid])p.lanes[y*p.w+x]=1;
+    for(let y=bottom-3;y>=top;y-=2){
+      for(const x of [mid-width-1,mid+1]){
+        p._place('cinemaBank',x,y,width,1,{access:[0,1],extra:{tier:(bottom-3-y)/2}});
+      }
+    }
+    const foyer=furnishing(p,{...area,h:p._corridor.walkY-area.y},rng);
+    foyer.put('counter',.5,.65,3,1,[0,1]);foyer.waiting(0,.8);foyer.waiting(1,.8);
+    foyer.put('shelf',.5,0,3);foyer.put('plantbig',0,1);
+    for(const r of p._featureRooms)if(r.kind==='stock'){
+      const stock=furnishing(p,r,rng);
+      stock.put('shelf',.5,0,3);stock.put('boxes',1,1);
+    }
+    return true;
+  }
+
   function fitSuite(p,rng){
+    if(p.shopSuite)return furnishShopSuite(p,rng);
     const {program,w,h}=p,margin=p.meta.thinWalls?0:1;
     const whole={x:margin,y:margin,w:w-2*margin,h:h-2*margin};
     const rooms=p._rooms||[],features=p._featureRooms ||= [];
+    if(p.kit==='放映厅'&&program!=='lobby'&&fitAuditorium(p,whole,rng))return;
     const publicArea={...whole};
     for(const r of rooms){
       if(r.side==='N'){
@@ -704,6 +1183,7 @@ const CI3 = (function(){
     const entry=arrival?clamp((arrival.gy-margin)/Math.max(1,whole.h-1),0,1):1;
     const receive=arrival?clamp((arrival.gx-margin)/Math.max(1,whole.w-1),0,1):left;
     for(const bath of features)if(bath.kind==='bath')furnishing(p,bath,rng).bathroom();
+    if((program==='retail'||program==='restaurant')&&fitHaijiao(p,main))return;
     if(program==='apartment'||program==='hotel'||program==='medical'){
       const medical=program==='medical',hotel=program==='hotel';
       for(const r of rooms){
@@ -714,8 +1194,24 @@ const CI3 = (function(){
           features.push({...r,kind:'study',label:'书房',finish:'r'});
           continue;
         }
-        furnishing(p,r,rng).bedroom(hotel,medical);
-        features.push({...r,kind:medical?'ward':hotel?'guest':'bedroom',label:medical?'诊室':hotel?'客房':'卧室',
+        if(medical){
+          const roles={门诊部:['诊室','配药间','检查室','诊室'],检验科:['检验室','样品间','采样室','检验室'],
+            住院部:['病房','护士站','病房','病房'],急诊部:['急诊室','处置室','观察室','急诊室'],
+            护理站:['护理室','护士站','观察室','护理室']};
+          r.label=roles[p.kit]?.[rooms.indexOf(r)]||'诊室';
+          const bay=furnishing(p,r,rng);
+          if(['检验室','样品间','配药间','护士站'].includes(r.label)){
+            bay.put('sink',0,0);bay.put('counter',.5,0,3,1,[0,1]);
+            if(r.label==='护士站'){bay.desk(0,.6);bay.put('files',1,1,2);}
+            else{bay.put('fridge',1,0);bay.put('shelf',0,1,2,1,[0,-1],true);bay.desk(1,.65);}
+            bay.put('cabinet',.5,1,2);
+          }else{
+            bay.bedroom(false,true);
+            bay.put('ivStand',0,.5);bay.put('locker',1,1);
+            if(r.h>=8)bay.waiting(.5,.5);
+          }
+        }else furnishing(p,r,rng).bedroom(hotel,false);
+        features.push({...r,kind:medical?'ward':hotel?'guest':'bedroom',label:medical?r.label:hotel?'客房':'卧室',
           finish:medical?',':hotel?'r':'.'});
       }
       if(!rooms.length&&(p.level||p.storeys===1||hotel||medical))all.bedroom(hotel,medical);
@@ -730,6 +1226,8 @@ const CI3 = (function(){
       }else{
         const kitchen=main.kitchen(left,0);
         const cookSide=kitchen?Number(kitchen[0].x-p.x0>=w/2):left;
+        if(p.buildingId==='arcade-113')shopDevice(main,'newsRack',.95,.64,true);
+        if(p.buildingId==='arcade-117')shopDevice(main,'waterDispenser',.69,.44);
         main.lounge(1-cookSide,style===2?1:0,publicArea.w>=12);
         if(!main.table(cookSide,publicArea.h>=8?.5:1,publicArea.w*publicArea.h>=70)){
           const dining=[{kind:'table',x:0,y:0,w:1,h:1},{kind:'chair',x:0,y:1,w:1,h:1,extra:{flip:true}}];
@@ -749,15 +1247,33 @@ const CI3 = (function(){
         if(publicArea.h>=5)features.push({...publicArea,kind:'living'});
       }
     }else if(program==='school'){
-      for(const r of rooms){
-        furnishing(p,r,rng).classroom();
-        features.push({...r,kind:'classroom',label:'教室'});
+      if(p.use==='gym'){
+        for(const [i,r] of rooms.entries()){
+          const bay=furnishing(p,r,rng);
+          r.label=i%2?'力量区':'有氧区';
+          for(const u of [.1,.5,.9]){
+            if(i%2)bay.put('weights',u,.24,1,2);
+            else bay.put('treadmill',u,.24,2,1,[0,1]);
+          }
+          bay.put('bench',0,1,2);bay.put('locker',1,1,2);
+        }
+        main.waiting(left,.5,true);main.put('counter',1-left,0,3);
+        return;
       }
+      const companion={科学教室:'普通教室',普通教室:'阅览教室',阅览教室:'美术教室',美术教室:'阅览教室',幼儿活动室:'美术教室'};
+      for(const [i,r] of rooms.entries()){
+        r.label=i%2?(companion[p.kit]||p.kit):p.kit;
+        furnishing(p,r,rng).classroom(r.label);
+        features.push({...r,kind:'classroom'});
+      }
+      main.put('bookshelf',left,1,3,1,[0,-1],true);
+      main.put('whiteboard',1-left,0,3);
       if(!rooms.length)all.classroom();
       main.near(left,0,[{kind:'locker',x:0,y:0,w:2,h:1,access:[0,1]},
         {kind:'locker',x:2,y:0,w:2,h:1,access:[0,1]}],true,2);
       main.waiting(1-left,0);
     }else if(program==='office'){
+      fitSpecialist(p,main,left);
       for(const [i,r] of rooms.entries()){
         const room=furnishing(p,r,rng);
         if(i===style%rooms.length){
@@ -786,11 +1302,14 @@ const CI3 = (function(){
         }
       }
       main.put('hoststand',receive,entry);
+      // 快餐用双人桌，火锅和早茶以合桌为主。
+      const shared=['火锅店','早茶','茶室'].includes(p.kit);
+      const quick=['面馆','铁板烧'].includes(p.kit);
       // 餐桌沿两侧排列，中央留出送餐通道。大桌模型自带座椅。
       const cols=Math.max(1,Math.floor((whole.w-2)/4)),rows=Math.max(1,Math.floor((whole.h-2)/5));
       for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
         const zone=bayRect(whole,i,j,cols,rows);
-        const large=style===0 || (style===1?i===0:i===cols-1);
+        const large=shared||(!quick&&(style===0 || (style===1?i===0:i===cols-1)));
         furnishing(p,zone,rng).table(i<cols/2?.25:.75,.5,large);
       }
       if(!p.objs.some(o=>o.kind==='table'||o.kind==='diningtable'))main.table(.5,.5,true);
@@ -801,7 +1320,8 @@ const CI3 = (function(){
         stock.put('shelf',0,0,3);stock.put('crate',0,1);stock.put('pallet',1,1,2);
       }
       main.put('counter',receive,entry,2);
-      if(['market','restaurant','retail'].includes(p.use)){
+      if(fitShopFloor(p,main,left))return;
+      if(p.kit==='生鲜市场'||['market','restaurant','retail'].includes(p.use)){
         main.near(left,0,['fridge','freezer'].map((kind,x)=>({kind,x,y:0,w:1,h:1,access:[0,1]})),true,2);
       }
       const span=2+p.seed%3;
@@ -861,6 +1381,18 @@ const CI3 = (function(){
       const v=(desk.y-p.y0-area.y)/Math.max(1,area.h-1);
       room.near(u,v,[{kind:'counter',x:0,y:0,w:2,h:1,access:[0,1]},
         {kind:'luggage',x:2,y:0,w:1,h:1},{kind:'luggage',x:3,y:0,w:1,h:1}],true,3);
+    }else if(p.use==='museum'){
+      room.put(({美术展厅:'easel',音乐展厅:'tv',海图展厅:'bookshelf',自然展厅:'fossilStand'})[p.kit]||'displayCase',counterSide,1-front,p.kit==='美术展厅'?1:2);
+      room.put('sideboard',1-counterSide,1-front,3);
+    }else if(p.use==='school'){
+      room.put('whiteboard',.5,0,3);room.put('bookshelf',counterSide,1,3);
+      room.desk(1-counterSide,.4);
+    }else if(p.kit==='挂号大厅'){
+      room.put('counter',counterSide,1-front,3);
+      room.put('cabinet',counterSide,1-front,2);room.put('files',.5,0,2);
+    }else if(p.use==='cinema'){
+      room.put('counter',counterSide,1-front,3,1,[0,1]);
+      room.put('shelf',counterSide,1-front,2);
     }else if(school||residential||clinic){
       room.near(counterSide,front,[{kind:'locker',x:0,y:0,w:2,h:1,access:[0,1]},
         {kind:residential?'cabinet':'locker',x:2,y:0,w:2,h:1,access:[0,1]}],true,2);
@@ -984,6 +1516,20 @@ const CI3 = (function(){
     fitWorkBays(p,zone,rng);
   }
 
+  function fitSpecialist(p,room,side){
+    switch(p.kit){
+      case '财务室':case '档案室':
+        for(const u of [side,.5])room.put('files',u,1,2,1,[0,-1],true);
+        break;
+      case '设计室':
+        room.put('easel',side,.6);room.put('counter',side,1,3,1,[0,-1],true);break;
+      case '传媒室':
+        room.put('tv',side,0,2);room.seating(side,.45);break;
+      case '研发室':
+        room.put('server',side,0);room.put('counter',side,.32,3,1,[0,1]);break;
+    }
+  }
+
   function fitWorkBays(p,area,rng){
     const {type,sector}=p.work;
     const room=furnishing(p,area,rng);
@@ -995,6 +1541,7 @@ const CI3 = (function(){
     }
     if(type==='lobby')return;
     if(type==='desks'){
+      fitSpecialist(p,room,side);
       // 资料密集型部门用文件柜，设计、媒体和技术团队在工位旁留讨论区。
       const records=['shipping','finance','insurance','law','civic'].includes(sector);
       const kind=records?'files':'bookshelf';
@@ -1255,7 +1802,8 @@ const CI3 = (function(){
     if(depth<5||wallY<1||wallY>plan.h-2)return [];
     // 住宅和教室优先保留更宽的开间，不为增加房间数把一个可用大房间劈成狭长小间。
     const minimum=plan.program==='hotel'?7:plan.program==='school'?9:8;
-    const n=plan.program==='apartment'&&w<27?1:Math.max(1,Math.min(Math.floor((w-1)/(minimum+1)),
+    const splitPair=side==='S'&&w>=15&&w<=20&&['school','medical'].includes(plan.program);
+    const n=splitPair?2:plan.program==='apartment'&&w<27?1:Math.max(1,Math.min(Math.floor((w-1)/(minimum+1)),
       Math.round((w-1)/(minimum+1+rng()*1.8))));
     const rooms=[];
     for(let i=0;i<n;i++){
@@ -1306,7 +1854,9 @@ const CI3 = (function(){
       club: [{ w: 5, h: 4, pos: 'TR', door: 'W', kind: 'vip' }],
       mechanical: [{ w: 4, h: 3, pos: 'TR', door: 'S', kind: 'control' }]
     };
-    const list = specs[plan.program];
+    const list=plan.use==='museum'&&plan.program==='club'?
+      [{w:6,h:5,pos:plan.level%2?'TR':'TL',kind:'gallery'},
+       {w:6,h:5,pos:plan.level%2?'BL':'BR',kind:'gallery'}]:specs[plan.program];
     if (!list) return;
     for (const s of list){
       const r = addFeatureRoom(plan, s, rng);
@@ -1512,7 +2062,7 @@ const CI3 = (function(){
     const caps=rooms.map(r=>Math.max(6,Math.floor(.25*(r.w*r.h-(r.enSuite?16:0)))+(r.enSuite?4:0)));
     const ratio={apartment:.21,hotel:.22,restaurant:.21,school:.21,
       medical:.19,lobby:.16,industrial:.17,parking:.29,observatory:.15,roof:.15};
-    let capacity=plan.work||plan.atrium?free:Math.ceil(free*(ratio[plan.program]||.20));
+    let capacity=plan.work||plan.atrium?free:Math.ceil(free*(plan.shopSuite ? .26 : ratio[plan.program]||.20));
     // 单独记住每件实物的一个操作面，未指定时优先共享已有走道。
     // 不把冰箱或桌椅转向墙壁，也不让后放的小件占住唯一可用的那一面。
     function accessOf(item){
@@ -1547,7 +2097,11 @@ const CI3 = (function(){
         const {x,y,w:ow,h:oh,kind}=item;
         if(x<margin||y<margin||x+ow>w-margin||y+oh>h-margin)return null;
         const flat=SOFT_KINDS[kind]||item.decal;
-        if(!flat && (area+=ow*oh)>capacity)return null;
+        if(!flat){
+          area+=ow*oh;
+          // 补充设备最后放置，数量由楼层模板限定，仍须通过所有净空与寻路检查。
+          if(area>capacity&&kind!=='activity')return null;
+        }
         for(let j=y;j<y+oh;j++)for(let i=x;i<x+ow;i++){
           const k=at(i,j);
           if(!open[cell(i,j)]||decal[k]||(!flat&&lanes[k]))return null;
@@ -1556,7 +2110,8 @@ const CI3 = (function(){
         const id=rooms.findIndex(r=>inRect(x,y,r));
         if(id>=0){
           claims[id]=(claims[id]||0)+ow*oh;
-          if(claims[id]>caps[id])return null;
+          // 房间的家具配额用满后仍可容纳主题物件，所有碰撞和通行检查照常执行。
+          if(claims[id]>caps[id]&&kind!=='activity')return null;
         }
       }
       const changed=[];
@@ -1588,9 +2143,16 @@ const CI3 = (function(){
         const solid=!SOFT_KINDS[kind]&&!item.decal;
         const o={kind,x:plan.x0+x,y:plan.y0+y,w:ow,h:oh,floor:plan.level,solid,front:1,
           seed:hashStr([plan.seed,kind,x,y].join('/'))>>>0,...item.extra};
-        plan.objs.push(o);added.push(o);
+        if(item.device){
+          const {type,theme,flip}=item.device;
+          const devices=type==='activity'?plan.activities:(plan.shopDevices ||= []);
+          devices.push({type,theme,x,y,w:ow,cx:x+ow/2,cy:y+.5,rot:flip?PI:0});
+        }else plan.objs.push(o);
+        added.push(o);
         for(let j=y;j<y+oh;j++)for(let i=x;i<x+ow;i++){
-          if(solid)g[j][i]='X';
+          // 设备只在排布时占用 open，运行时由 CONTACT3 管碰撞，破坏后不留隐形墙。
+          if(item.device)protect(i,j);
+          else if(solid)g[j][i]='X';
           else decal[at(i,j)]=1;
         }
       }
@@ -1675,8 +2237,20 @@ const CI3 = (function(){
     bay.put('shelf',edge,0,3,1,[0,1]);
     bay.put('locker',1-edge,0,1,2);bay.put('bench',1-edge,.1,2);
     bay.put('counter',.5,0,2,1,[0,1]);
-    bay.put('tank',edge,1,2,2);
-    bay.put('pipe',edge,.9,1,Math.min(4,zone.h-2));
+    if(plan.kit==='冷库'){
+      for(const u of [0,.33,.67,1])bay.put('freezer',u,1,1,1,[0,-1],true);
+    }else if(plan.kit==='物流仓'){
+      bay.put('pallet',edge,1,2);bay.put('boxes',1-edge,1,2);
+    }else{
+      bay.put('tank',edge,1,2,2);
+      bay.put('pipe',edge,.9,1,Math.min(4,zone.h-2));
+    }
+    if(plan.kit==='质检室'){
+      bay.desk(edge,.4);bay.put('sink',edge,.2);bay.put('counter',.5,.45,3,1,[0,1]);
+    }else if(plan.kit==='装配间'){
+      for(const u of [.2,.75])bay.near(u,.5,[{kind:'counter',x:0,y:0,w:3,h:1,access:[0,1]},
+        {kind:'rack',x:3,y:0,w:1,h:1,access:[0,1]}],true,3);
+    }
     // Work in short rows that face a common picking aisle. Each bay has
     // its own reachable face. The forklift lane never becomes a dead end.
     const stock=[['pallet',2],['crate',1],['boxes',2]];
@@ -1729,6 +2303,27 @@ const CI3 = (function(){
         room.put('bookshelf',u,0,3,1,[0,1]);room.desk(u,.7);
       }
       room.seating(0,1);
+    }else if(plan.use==='museum'){
+      const art=plan.kit==='美术展厅',music=plan.kit==='音乐展厅',archive=plan.kit==='海图展厅';
+      const exhibit=art?'easel':music?'tv':archive?'bookshelf':plan.kit==='自然展厅'?'fossilStand':'displayCase';
+      const width=art?1:2;
+      for(const [i,r] of features.filter(f=>f.kind==='gallery').entries()){
+        const gallery=furnishing(plan,r,rng);
+        r.label=i?(art?'画室':music?'试听室':archive?'阅图室':'研究室'):plan.kit;
+        if(i){
+          if(music){gallery.put('tv',.5,0,2);gallery.put('sofa',.5,1,2,1,[0,-1],true);}
+          else{gallery.desk(0,.45);gallery.put(art?'easel':'bookshelf',1,.6,art?1:2);}
+          gallery.put('cabinet',.5,0,2);
+        }else{
+          gallery.put(exhibit,0,.25,width);gallery.put(exhibit,1,.75,width);
+          gallery.put('bench',.5,.5,2);
+        }
+      }
+      for(const u of plan.level%2?[.12,.45,.85]:[.24,.58,.94]){
+        room.put(exhibit,u,.22,width);room.put('bench',u,.72,2);
+        room.put(art?'easel':archive?'files':music?'sofa':'displayCase',u,1,width,1,[0,-1],true);
+      }
+      room.put('reception',.5,0,2);
     }else if(plan.kind==='civic'){
       room.put('counter',.5,0,3);
       room.waiting(0,.5);room.waiting(1,.5);
@@ -2123,7 +2718,7 @@ const CI3 = (function(){
     if(plan.marina)yield* TIDE_MARINA_LAYOUT.fitOut(plan,group,batch,owned,
       {Batch,finishBatch,mallFountain,verticalOpenings,makeCanvas});
     else if(plan.atrium)yield* buildAtrium(plan,group,batch,owned);
-    else buildCeiling(plan,batch);
+    else buildCeiling(plan,batch,group);
     if(plan.elevator){
       const doors=new Batch();
       buildLanding(plan.lift,doors);
@@ -2131,13 +2726,14 @@ const CI3 = (function(){
     }
     if(plan.flight)buildStairs(plan,group,batch,owned);
     if(!plan.meta.thinWalls && !plan.work)buildPendants(plan,group,batch);
-
+    yield;
     const shell = finishBatch(batch, 'ci3:shell', owned);
     group.add(shell);
     yield;
 
-    const furniture = buildFurniture(plan, owned);
+    const furniture = yield* buildFurnitureSteps(plan, owned);
     if (furniture) group.add(furniture);
+    yield;
 
     const sign = plan.marina ? null : buildSign(plan, owned);
     if (sign) group.add(sign);
@@ -2174,12 +2770,6 @@ const CI3 = (function(){
         if(typeof updateMarina==='function')updateMarina(dt);
         const atrium=group.userData.gallery?.group;
         if(atrium?.visible)atrium.userData.ripples?.(t);
-        /* 灯带轻微呼吸，室内不闪成迪厅。 */
-        for (const l of lights){
-          const day=globalThis.DAY3?.view;
-          const gain=day ? 1-.44*day.day*(1-.65*day.cloud) : 1;
-          l.intensity = l.userData.base * gain * (0.96 + 0.04 * Math.sin(t * 1.7 + l.userData.ph));
-        }
       },
       dispose: function(){
         if (disposed) return;
@@ -2261,9 +2851,22 @@ const CI3 = (function(){
       }
       const fabric=p.program==='hotel'||p.program==='apartment';
       const opening=e?.side===side?(dx?e.gx:e.gy):-1;
+      const inShaft=(tx,tz)=>[p.stairs,p.elevator].some(k=>k &&
+        tx>=x0+k.gx && tx<x0+k.gx+k.w && tz>=y0+k.gy && tz<y0+k.gy+k.h);
+      const tileAt=i=>[x+dx*i-(side==='E'?1:0),z+dz*i-(side==='S'?1:0)];
+      const solidRuns=[];
+      let runStart=-1;
       for(let i=0;i<len;i++){
         const u=i+.5;
         batch.partition=null;
+        const [tx,tz]=tileAt(i);
+        const shaft=inShaft(tx,tz);
+        if(!shaft){
+          if(runStart<0)runStart=i;
+        }else if(runStart>=0){
+          solidRuns.push([runStart,i]);
+          runStart=-1;
+        }
         if(i===opening){
           pane(u,0,2.76,1,.12,.68,wall);
           for(const j of [-1,1])pane(u+j*.47,.052,1.19,.06,.10,2.4,edge,'metal');
@@ -2272,10 +2875,14 @@ const CI3 = (function(){
           pane(u,.102,2.57,.34,.012,.029,0xf5ffe2,'emit');
           continue;
         }
-        const tx=x+dx*i-(side==='E'?1:0),tz=z+dz*i-(side==='S'?1:0);
         if(i && i<len-1){
           if(CITYBREACH.open(p.buildingId,p.level,tx,tz))continue;
           batch.partition=recordPanel(p,tx,tz,true);
+        }
+        if(shaft){
+          // 井道贴外墙时只保留退到围板之外的外墙皮，避免踢脚线、窗台和灯槽穿进楼梯间或电梯井。
+          pane(u,-.018,1.56,1,.056,3.12,wall);
+          continue;
         }
         // 井道紧贴外墙时留平整的出口，凸窗台会挡住镜头并误触钻桌底的低视角。
         const s=p.stairs;
@@ -2320,9 +2927,21 @@ const CI3 = (function(){
           }
         }
       }
+      if(runStart>=0)solidRuns.push([runStart,len]);
       batch.partition=null;
-      pane(len/2,.089,2.95,len,.19,.165,edge,'metal');
-      pane(len/2,.18,2.87,len-.10,.05,.042,0xffe0a6,'emit');
+      for(const [a,b] of solidRuns){
+        let start=a,end=b;
+        if(dz){
+          const cx=side==='E'?x0+w-1:x0;
+          if(start===0 && !inShaft(cx,y0))start+=.184;
+          if(end===len && !inShaft(cx,y0+h-1))end-=.184;
+        }
+        const span=end-start;
+        if(span<=.02)continue;
+        const mid=(start+end)/2;
+        pane(mid,.089,2.95,span,.19,.165,edge,'metal');
+        if(span>.12)pane(mid,.18,2.87,span-.10,.05,.042,0xffe0a6,'emit');
+      }
     }
   }
 
@@ -2806,28 +3425,37 @@ const CI3 = (function(){
     const pal = PROGRAMS[plan.program];
     const horizontal = (y === 0 || y === plan.h - 1);
     const col = shade(pal.outer, 0.9);
+    const prog = plan.program || '';
+    const isWood = prog === 'apartment' || prog === 'hotel' || prog === 'restaurant' || prog === 'retail';
+    const isInd = prog === 'factory' || prog === 'warehouse' || prog === 'parking';
+    const jambCol = isInd ? 0x353c42 : isWood ? mixHex(0x6b452a, pal.accent, 0.25) : shade(col, 0.7);
+    const jambFin = isWood ? 'rough' : 'metal';
+    const headerCol = isInd ? 0xd4aa3a : shade(pal.accent, 1.0);
     if (horizontal){
       batch.box(col, 1.0, 0.55, 0.30, wx, 2.67, wz, 'rough');
-      batch.box(shade(col, 0.7), 0.12, 2.25, 0.34, wx - 0.46, 1.125, wz, 'metal');
-      batch.box(shade(col, 0.7), 0.12, 2.25, 0.34, wx + 0.46, 1.125, wz, 'metal');
-      batch.box(shade(pal.accent, 1.0), 1.0, 0.10, 0.40, wx, 2.34, wz, 'metal');
+      batch.box(jambCol, 0.12, 2.25, 0.34, wx - 0.46, 1.125, wz, jambFin);
+      batch.box(jambCol, 0.12, 2.25, 0.34, wx + 0.46, 1.125, wz, jambFin);
+      batch.box(headerCol, 1.0, 0.10, 0.40, wx, 2.34, wz, jambFin);
     } else {
       batch.box(col, 0.30, 0.55, 1.0, wx, 2.67, wz, 'rough');
-      batch.box(shade(col, 0.7), 0.34, 2.25, 0.12, wx, 1.125, wz - 0.46, 'metal');
-      batch.box(shade(col, 0.7), 0.34, 2.25, 0.12, wx, 1.125, wz + 0.46, 'metal');
-      batch.box(shade(pal.accent, 1.0), 0.40, 0.10, 1.0, wx, 2.34, wz, 'metal');
+      batch.box(jambCol, 0.34, 2.25, 0.12, wx, 1.125, wz - 0.46, jambFin);
+      batch.box(jambCol, 0.34, 2.25, 0.12, wx, 1.125, wz + 0.46, jambFin);
+      batch.box(headerCol, 0.40, 0.10, 1.0, wx, 2.34, wz, jambFin);
     }
   }
 
-  // 和轿厢、楼梯共用净口尺寸。洞口收在围板之内，避免把占位格的边缝留到室外。
+  // 和轿厢、楼梯共用净口尺寸。楼梯洞口退入围板中线，既避免楼板切面与井壁内侧共面闪烁，也不留边缝。
   function verticalOpenings(plan,up){
     const holes=[],g=plan.lift,s=plan.flight;
     if(g)holes.push([g.left,g.rear,g.right,g.door]);
-    if(s && up)holes.push([s.x-s.lane,s.back+s.side,s.x+s.lane,s.front]);
+    if(s && up){
+      const inset=s.side*.5;
+      holes.push([s.x-s.lane-inset,s.back+inset,s.x+s.lane+inset,s.front]);
+    }
     return holes;
   }
 
-  function buildCeiling(plan,batch){
+  function buildCeiling(plan,batch,group){
     if(!plan.ceiling)return;
     const {w,h,x0,y0,lift:g}=plan;
     const border=plan.meta.thinWalls?0:.5;
@@ -2860,8 +3488,10 @@ const CI3 = (function(){
         const t=Math.max(z,border),b=Math.min(z+1,h-border);
         const cx=x0+(l+r)/2,cz=y0+(t+b)/2;
         batch.plane(0xdde2e2,r-l-.014,b-t-.014,cx,bottom-.007,cz,PI/2,0,'rough');
-        if(x%3===2 && z%3===2 && x<w-1 && z<h-1)
+        if(x%3===2 && z%3===2 && x<w-1 && z<h-1){
           batch.plane(pal.light,.82,.48,cx,bottom-.016,cz,PI/2,0,'emit');
+          LIGHT3.bar(group,cx,bottom-.07,cz,.82,0,1.13);
+        }
       }
       return;
     }
@@ -2870,7 +3500,10 @@ const CI3 = (function(){
       if(inCore(x,z))continue;
       const cx=x0+x+.5,cz=y0+z+(z===1?.18:.82);
       batch.box(trim,1,.05,.29,cx,bottom-.024,cz);
-      if((x+z)%3===0)batch.box(pal.light,.79,.012,.078,cx,bottom-.055,cz,'emit');
+      if((x+z)%3===0){
+        batch.box(pal.light,.79,.012,.078,cx,bottom-.055,cz,'emit');
+        LIGHT3.bar(group,cx,bottom-.11,cz,.79,0,.84);
+      }
     }
   }
 
@@ -2881,7 +3514,7 @@ const CI3 = (function(){
     const z=(s.front+s.back)/2,d=s.front-s.back,w=s.half*2;
     for(const side of [-1,1]){
       batch.box(0xb4a699,s.side,h,d,s.x+side*(s.half-s.side/2),y,z);
-      batch.box(0xb4a699,w,h,s.side,s.x,y,z+side*(d-s.side)/2);
+      batch.box(0xb4a699,s.lane*2,h,s.side,s.x,y,z+side*(d-s.side)/2);
     }
     batch.box(0xddd6c9,w,.09,d,s.x,up?2*h:-.045,z);
     if(up)batch.box(0xffe4b8,w*.55,.03,.21,s.x,2*h-.056,z,'emit');
@@ -2890,14 +3523,34 @@ const CI3 = (function(){
 
   function buildDoorFrames(plan, group, batch){
     const pal = PROGRAMS[plan.program];
-    const frame = shade(pal.wall, 0.72);
+    const prog = plan.program || '';
+    const isWood = prog === 'apartment' || prog === 'hotel' || prog === 'restaurant';
+    const isInd = prog === 'factory' || prog === 'warehouse' || prog === 'parking';
+    const isClinic = prog === 'hospital' || prog === 'clinic';
+    const isLuxury = prog === 'hotel' || prog === 'lobby' || prog === 'mall' || prog === 'gallery';
+    const frame = isWood ? 0x6b462b : isInd ? 0x353c42 : isClinic ? 0x8ea8b0 : shade(pal.wall, 0.68);
+    const fin = isWood ? 'rough' : 'metal';
+    const headerAccent = isInd ? 0xd4aa3a : isLuxury ? 0xc8a862 : shade(frame, 0.85);
     for (const d of plan.doors){
       const across=d.axis==='h',span=(across?d.w:d.h)||1;
       const trim=(col,t,y,width,height,depth,finish='rough')=>batch.box(col,across?width:depth,
         height,across?depth:width,d.x+(across?t:0),y,d.y+(across?0:t),finish);
-      trim(mixHex(pal.wall,0xe7dfd2,.43),0,2.57,span,.76,.20);
-      trim(frame,0,2.19,span,.08,.26);
-      for(const s of [-1,1])trim(shade(frame,1.18),s*(span/2-.034),1.08,.068,2.16,.26,'metal');
+      if (isLuxury && span >= 1.5){
+        // 高挑玻璃亮窗门楣 + 黄铜细压条
+        trim(mixHex(pal.wall,0xe7dfd2,.43),0,2.76,span,.38,.20);
+        trim(0x9fc4d8,0,2.39,span-.14,.34,.04,'glass');
+        trim(headerAccent,0,2.56,span,.05,.28,'metal');
+        trim(headerAccent,0,2.19,span,.07,.28,'metal');
+      } else {
+        trim(mixHex(pal.wall,0xe7dfd2,.43),0,2.57,span,.76,.20);
+        trim(frame,0,2.19,span,.085,.27,fin);
+        if (isWood) trim(shade(frame,1.14),0,2.27,span+.08,.055,.30,'rough');
+        else if (isInd) trim(headerAccent,0,2.26,span-.08,.05,.29,'metal');
+      }
+      for(const s of [-1,1]){
+        trim(shade(frame,isWood?1.08:1.18),s*(span/2-.034),1.08,.072,2.16,.27,fin);
+        if (isWood || isLuxury) trim(headerAccent,s*(span/2-.034),.08,.082,.16,.29,isLuxury?'metal':'rough');
+      }
     }
   }
 
@@ -2953,13 +3606,13 @@ const CI3 = (function(){
         }
       }
     }
-    batch.box(0x827b70,2*half,s.rise,side,s.x,s.rise/2,back+side/2,'rough');
-    // 地板按整格挖洞，井壁向内缩进了少量距离。补齐井口周边的地板。
+    batch.box(0x827b70,2*lane,s.rise,side,s.x,s.rise/2,back+side/2,'rough');
+    // 地板按整格挖洞，井壁向内缩进了少量距离。补齐条止于围板中线，避免内壁共面闪烁。
     if(low && !plan.airport && !plan.marina){
-      const edge=plan.stairs.w/2,d=plan.stairs.h,rear=back+side-(front-d);
-      for(const sign of [-1,1])batch.box(stone,edge-lane,.04,d,
-        s.x+sign*(edge+lane)/2,plan.surfaceY-.02,front-d/2,'rough');
-      batch.box(stone,2*lane,.04,rear,s.x,plan.surfaceY-.02,front-d+rear/2,'rough');
+      const edge=plan.stairs.w/2,d=plan.stairs.h,wallMid=half-side*.5,rear=back+side*.5-(front-d);
+      for(const sign of [-1,1])batch.box(stone,edge-wallMid,.04,d,
+        s.x+sign*(edge+wallMid)/2,plan.surfaceY-.02,front-d/2,'rough');
+      batch.box(stone,2*wallMid,.04,rear,s.x,plan.surfaceY-.02,front-d+rear/2,'rough');
     }
     if(!low || !high)batch.box(steel,2*s.center,.89,.066,s.x,.445,front-.035,'metal');
     if(!low)batch.box(stone,2*lane,.08,depth,s.x,-.029,(front+back)*.5,'rough');
@@ -2998,41 +3651,137 @@ const CI3 = (function(){
     if(low)between(false);
   }
 
+  // 按房间尺寸与入口/电梯位置规划合理的顶灯点位，吊灯实体与实际光源共用同一布局。
+  function ceilingLightSpots(plan){
+    const w = Math.max(2, plan.w || 6), h = Math.max(2, plan.h || 6);
+    const padX = Math.min(1.8, w * 0.24), padZ = Math.min(1.8, h * 0.24);
+    const loX = plan.x0 + padX, hiX = plan.x1 - padX;
+    const loZ = plan.y0 + padZ, hiZ = plan.y1 - padZ;
+    const midX = plan.x0 + w * 0.5, midZ = plan.y0 + h * 0.5;
+    const clampIn = (x, z) => [Math.max(loX, Math.min(hiX, x)), Math.max(loZ, Math.min(hiZ, z))];
+    const out = [];
+    const pushSpot = (x, z, power, reach, minGap = 4.2) => {
+      const [px, pz] = clampIn(x, z);
+      for (const s of out){
+        if ((s.x - px) * (s.x - px) + (s.z - pz) * (s.z - pz) < minGap * minGap) return;
+      }
+      out.push({ x: px, z: pz, power, reach });
+    };
+    const e = plan.elevator;
+    if (e) pushSpot(e.x, e.y, 0.90, 14.5, 3.2);
+    else pushSpot(midX, midZ, 0.92, 14.5, 3.2);
+
+    // 入口迎宾区：推门进屋先看到温暖明亮的玄关/大堂光晕。
+    if (plan.spawn){
+      const sx = plan.spawn.x / 40, sz = plan.spawn.y / 40;
+      const dx = midX - sx, dz = midZ - sz, dl = Math.hypot(dx, dz) || 1;
+      const inset = Math.min(1.8, dl * 0.45);
+      pushSpot(sx + dx / dl * inset, sz + dz / dl * inset, 0.78, 12.5, 3.6);
+    }
+
+    const area = w * h;
+    if (area >= 260){
+      // 大型商场/航站楼/中庭：四角分区均匀布光
+      for (const fx of [0.24, 0.76]) for (const fz of [0.26, 0.74]){
+        if (out.length < 6) pushSpot(plan.x0 + w * fx, plan.y0 + h * fz, 0.72, 16.5, 5.8);
+      }
+    } else if (w >= 9 || h >= 9){
+      // 中型店铺/餐馆/公寓：沿长轴两侧均衡补光
+      if (w >= h){
+        pushSpot(plan.x0 + w * 0.28, midZ, 0.74, 13.5, 3.8);
+        pushSpot(plan.x0 + w * 0.72, midZ, 0.74, 13.5, 3.8);
+      } else {
+        pushSpot(midX, plan.y0 + h * 0.28, 0.74, 13.5, 3.8);
+        pushSpot(midX, plan.y0 + h * 0.72, 0.74, 13.5, 3.8);
+      }
+      if (area >= 120 && out.length < 4){
+        pushSpot(plan.x0 + w * 0.30, plan.y0 + h * 0.72, 0.66, 13.0, 4.0);
+        pushSpot(plan.x0 + w * 0.70, plan.y0 + h * 0.28, 0.66, 13.0, 4.0);
+      }
+    } else {
+      // 紧凑单间：主灯 + 远侧柔和补光
+      pushSpot(plan.x0 + w * 0.34, plan.y0 + h * 0.56, 0.62, 12.0, 2.8);
+    }
+    return out.slice(0, 6);
+  }
+
   function buildPendants(plan, group, batch){
     if (!plan.ceiling) return;
     const pal = PROGRAMS[plan.program];
-    const spots = [];
-    const cx = plan.elevator ? plan.elevator.x : plan.x0 + plan.w / 2;
-    const cz = plan.elevator ? plan.elevator.y : plan.y0 + plan.h / 2;
-    spots.push([cx - 3, cz + 1.5], [cx + 3, cz + 1.5]);
-    if (plan.w >= 16) spots.push([cx, cz + 4]);
+    const spots = ceilingLightSpots(plan);
     for (const sp of spots){
-      if (sp[0] < plan.x0 + 1 || sp[0] > plan.x1 - 1 || sp[1] < plan.y0 + 1 || sp[1] > plan.y1 - 1) continue;
-      batch.box(shade(pal.wall, 0.65), 0.34, 0.05, 0.34, sp[0], 2.955, sp[1], 'metal');
-      batch.cyl(C.metalD, 0.015, 0.35, sp[0], 2.78, sp[1], 'metal', 6);
-      batch.cyl(shade(pal.accent, 0.85), 0.20, 0.16, sp[0], 2.60, sp[1], 'metal', 6);
-      batch.cyl(pal.light, 0.13, 0.035, sp[0], 2.51, sp[1], 'emit', 6);
+      if (sp.x < plan.x0 + 1 || sp.x > plan.x1 - 1 || sp.z < plan.y0 + 1 || sp.z > plan.y1 - 1) continue;
+      batch.box(shade(pal.wall, 0.65), 0.34, 0.05, 0.34, sp.x, 2.955, sp.z, 'metal');
+      batch.cyl(C.metalD, 0.015, 0.35, sp.x, 2.78, sp.z, 'metal', 6);
+      batch.cyl(shade(pal.accent, 0.85), 0.20, 0.16, sp.x, 2.60, sp.z, 'metal', 6);
+      batch.cyl(pal.light, 0.13, 0.035, sp.x, 2.51, sp.z, 'emit', 6);
     }
   }
+
+  // Shared floor-local fixture positions. The renderer chooses power and budget.
+  api.lightLayout = function(p){
+    const out=[];
+    function put(x,z,height,range,power,gate,owner,outdoor=false,dx=0,dz=0){
+      out.push({x,z,height,range,power,gate,owner,outdoor,dx,dz});
+    }
+    if(p.airport){
+      const {rows,centers,ceiling}=TIDE_T1.hallLights;
+      // Clear the underside of each diffuser. The cone reaches the midpoint
+      // of the widest aisle even on the lower arrivals ceiling.
+      const height=ceiling(p.level)-.32;
+      for(const z of rows)for(const x of centers){
+        out.push({x,z,height,range:12,power:p.level?.86:.68,downBeam:1.26,stripLength:TIDE_T1.hallLights.length});
+      }
+      if(p.level)for(const g of TIDE_T1.gates){
+        const {hall,landing,drop}=TIDE_T1;
+        for(const t of [.16,.5,.84])
+          put(g.x,hall+(landing-1.6-hall)*t,2.39-drop*t,5,.52,g.id);
+        const rampX=g.x-TIDE_T1.ramp.offset;
+        for(const z of [51,57,60.5])put(rampX,z,TIDE_T1.deck(z,rampX)+2.1,4.8,.42,g.id);
+        put(g.x+2,landing,2.33-drop,5,.51,g.id);
+        for(const z of [59.5,65,71,77,82.5])put(g.axis,z,1.96-drop,4.3,.42,g.id);
+      }
+    }else if(p.marina){
+      TIDE_MARINA_LAYOUT.lighting(p,put);
+    }else if(p.ceiling){
+      for(const s of ceilingLightSpots(p))
+        put(s.x-p.x0,s.z-p.y0,2.46,5.2,s.power*.86);
+    }
+    if(!p.airport&&out.length){
+      // Tighten overlapping ranges while retaining the nearest light at every
+      // accessible tile. A margin keeps the floor out of the attenuation tail.
+      for(let z=0;z<p.h;z++)for(let x=0;x<p.w;x++){
+        if(['#','X','V','~'].includes(p.grid[z][x]))continue;
+        const terrace=p.terrace&&!TIDE_MARINA_FORM.inside(p.level,x+.5,z+.5,0);
+        let best,d2=Infinity;
+        for(const l of out){
+          if(p.terrace&&terrace!==l.outdoor)continue;
+          const d=Math.max(0,Math.abs(l.x-x-.5)-l.dx/2)**2+
+            Math.max(0,Math.abs(l.z-z-.5)-l.dz/2)**2+l.height**2;
+          if(d<d2){best=l;d2=d;}
+        }
+        if(best)best.range=Math.max(best.range,Math.sqrt(d2)+1.6);
+      }
+    }
+    return out;
+  };
 
   function addLights(plan, group){
     const list = [];
     const color = PROGRAMS[plan.program].light;
-    const e = plan.elevator;
-    const cx = e ? e.x : plan.x0 + plan.w / 2;
-    const cz = e ? e.y : plan.y0 + plan.h / 2;
-    const l1 = new THREE.PointLight(color, 0.95, 15, 2);
-    l1.position.set(cx, 2.45, cz);
-    l1.userData.base = 0.95;
-    l1.userData.ph = 0;
-    group.add(l1);
-    list.push(l1);
-    const l2 = new THREE.PointLight(color, 0.55, 17, 2);
-    l2.position.set(plan.x0 + plan.w * 0.35, 2.45, plan.y0 + plan.h * 0.55);
-    l2.userData.base = 0.55;
-    l2.userData.ph = 1.7;
-    group.add(l2);
-    list.push(l2);
+    for(const fixture of api.lightLayout(plan)){
+      if(fixture.dx||fixture.dz){
+        LIGHT3.bar(group,plan.x0+fixture.x,fixture.height,plan.y0+fixture.z,fixture.dx,fixture.dz,fixture.power);
+        continue;
+      }
+      const l = new THREE.PointLight(color,fixture.power,fixture.range,2);
+      l.position.set(plan.x0+fixture.x,fixture.height,plan.y0+fixture.z);
+      if(fixture.downBeam)l.userData.downBeam=fixture.downBeam;
+      else if(!plan.airport&&!fixture.outdoor)l.userData.downBeam=1.32;
+      l.floorFixture=fixture;
+      group.add(l);
+      list.push(l);
+    }
     return list;
   }
 
@@ -3046,6 +3795,8 @@ const CI3 = (function(){
   }
 
   function buildSign(plan, owned){
+    // 住宅只有外墙门牌。商铺楼上的住家也不展示租户和房间说明。
+    if(plan.program==='apartment'||plan.kind==='house'||plan.kind==='apartment')return null;
     if (typeof document === 'undefined') return null;
     const c = makeCanvas(512, 128);
     const g = c.getContext('2d');
@@ -3096,29 +3847,37 @@ const CI3 = (function(){
      家具：优先 F3，缺失/特殊件用本文件的低模
      ========================================================= */
   // 楼层模板和旧城区使用同一套家具尺寸、材质和零件碰撞，保留车库管线等专用模型。
-  const OWN_KINDS={rug:1,pipe:1,stairs:1,elevator:1};
+  const OWN_KINDS={ivStand:1,fossilStand:1,cinemaScreen:1,cinemaBank:1,displayCase:1,rug:1,pipe:1,stairs:1,elevator:1};
   const streetModels={car:'parkedcar',bench:'bench',crate:'crate'};
   const F3_TEMPLATE_CACHE = new Map();
 
-  /* 把最常用、且确实用 F3 的四类家具在模块加载时预热模板；
-     这样第一次进楼时不会因为生成床/衣柜/沙发几何而超过 25ms。 */
+  /* 把最常用的 F3 室内家具在模块加载/后台准备阶段预热模板，
+     避免首次开门时在主线程临时构建常见家具几何而卡顿。 */
   (function prewarmF3Furniture(){
     if (typeof F3 === 'undefined' || !F3 || !F3.furnitureMesh) return;
-    const specs = [['bed', 2, 2], ['wardrobe', 1, 1], ['sofa', 2, 1], ['sofa', 1, 2], ['tub', 2, 1]];
+    const specs = [
+      ['bed', 2, 2], ['wardrobe', 1, 1], ['sofa', 2, 1], ['sofa', 1, 2], ['tub', 2, 1],
+      ['desk', 2, 1], ['desk', 1, 2], ['chair', 1, 1], ['table', 2, 2], ['table', 2, 1],
+      ['counter', 2, 1], ['counter', 1, 2], ['shelf', 2, 1], ['shelf', 1, 2],
+      ['fridge', 1, 1], ['cabinet', 1, 1], ['sink', 1, 1], ['tv', 2, 1],
+      ['plantbig', 1, 1], ['boxes', 1, 1]
+    ];
     for (const s of specs){
+      if (F3.FURN && !F3.FURN[s[0]]) continue;
       const key = s[0] + '|' + s[1] + '|' + s[2];
       if (F3_TEMPLATE_CACHE.has(key)) continue;
       try {
         const t = F3.furnitureMesh(s[0], s[1], s[2], { x: 0, y: 0 });
         t.updateMatrixWorld(true);
-        F3_TEMPLATE_CACHE.set(key, { template: t, items: [] });
+        F3_TEMPLATE_CACHE.set(key, { template: t });
       } catch (e){}
     }
   })();
 
-  function buildFurniture(plan, owned){
+  function* buildFurnitureSteps(plan, owned){
     const batch = new Batch();
-    let f3Count = 0, ownCount = 0;
+    const used = new Map();
+    let f3Count = 0, ownCount = 0, processed = 0;
     for (const o of plan.objs){
       if (!o || !o.kind) continue;
       if (o.broken || o.core || o.fixture || o.kind === 'elevator' || o.kind === 'stairs') continue;
@@ -3129,18 +3888,20 @@ const CI3 = (function(){
       if(!o.showcase && !OWN_KINDS[kind] && (streetModel || F3.FURN[kind])){
         try {
           /* F3 家具按 kind+尺寸缓存模板，再用 InstancedMesh 批量画。
-             71 件酒店的构建时间从 ~25ms 降到 ~5ms，draw call 仍很少。 */
+             使用本地 used 映射收集实例，允许跨帧分段让出主线程而不互相干扰。 */
           const key = o.kind + '|' + w + '|' + h;
           let rec = F3_TEMPLATE_CACHE.get(key);
           if (!rec){
             const template=streetModel?P3.propMesh(streetModel,w,h):F3.furnitureMesh(kind,w,h);
             template.updateMatrixWorld(true);
-            rec = { template: template, items: [] };
+            rec = { template: template };
             F3_TEMPLATE_CACHE.set(key, rec);
           }
           const x=o.seatX??o.centerX??o.x+w/2,z=o.seatZ??o.centerZ??o.y+h/2;
           window.CONTACT3?.room(plan).object(o,rec.template.userData.bake.collider,x,z,!!o.flip);
-          rec.items.push({o,x,z});
+          let list = used.get(rec);
+          if (!list){ list = []; used.set(rec, list); }
+          list.push({o,x,z});
           f3Count++;
           done=true;
         } catch(e){ console.warn('家具模板生成失败',o.kind,e); }
@@ -3154,24 +3915,26 @@ const CI3 = (function(){
         } catch(e){ console.warn('家具生成失败',o.kind,e); }
         finally { batch.collider=null; }
       }
+      if (++processed % 8 === 0) yield;
     }
     const group = new THREE.Group();
     group.name = 'ci3:furniture-group';
     if (ownCount){
       const own = finishBatch(batch, 'ci3:own-furniture', owned);
       group.add(own);
+      yield;
     }
-    let instMeshCount = 0;
-    for (const rec of F3_TEMPLATE_CACHE.values()){
-      if (!rec.items || !rec.items.length) continue;
+    let instMeshCount = 0, instStepT = nowMs();
+    for (const [rec, items] of used){
+      if (!items.length) continue;
       rec.template.updateMatrixWorld(true);
       rec.template.traverse(obj => {
         if (!obj.isMesh || !obj.geometry) return;
         const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
         if (!mat) return;
-        const im = new THREE.InstancedMesh(obj.geometry, mat, rec.items.length);
-        for (let i = 0; i < rec.items.length; i++){
-          const it = rec.items[i];
+        const im = new THREE.InstancedMesh(obj.geometry, mat, items.length);
+        for (let i = 0; i < items.length; i++){
+          const it = items[i];
           if(it.o.flip)_m4.makeRotationY(PI).setPosition(it.x,0,it.z);
           else _m4.makeTranslation(it.x,0,it.z);
           _m4.multiply(obj.matrixWorld);
@@ -3185,8 +3948,7 @@ const CI3 = (function(){
         group.add(im);
         instMeshCount++;
       });
-      /* 关键：实例化完清空 item 列表，否则下一层会把上一层的家具也画出来。 */
-      rec.items.length = 0;
+      if (nowMs() - instStepT >= 2.5){ yield; instStepT = nowMs(); }
     }
     group.userData.f3 = f3Count;
     group.userData.own = ownCount;
@@ -3283,7 +4045,40 @@ const CI3 = (function(){
       batch.add(G.plane, color, fin || 'rough', wx + ox, oy, wz + oz,
         rx || 0, ry || 0, 0, pw, ph, 1);
 
-    if (kind === 'rug'){
+    if(kind==='ivStand'){
+      cy(0x516568,.28,.07,0,0,0);cy(0x9cb8bd,.028,1.85,0,.04,0);
+      bx(0x80999f,.49,.04,.04,0,1.86,0);bx(0xbbe1e6,.23,.38,.13,.16,1.48,0);
+      bx(0xf5fbec,.17,.14,.02,.16,1.59,.07);cy(0x58a6b7,.012,.83,.16,.65,0);
+    }else if(kind==='fossilStand'){
+      bx(0x425753,W,.64,D,0,0,0);bx(0xc39e6a,W,.09,D,0,.64,0);
+      for(const x of [-.5,.5])cy(0x594538,.024,.43,x,.73,0);
+      for(let i=-4;i<=4;i++){
+        const y=1.22-i*i*.011;
+        bx(0xedd8ad,.17,.12,.12,i*.16,y,0);
+        if(Math.abs(i)<4)for(const sign of [-1,1])bx(0xe6cf9c,.064,.27,.08,i*.16,y-.18,sign*.15);
+      }
+      bx(0xf9e9c3,.33,.24,.36,.72,1.01,0);
+    }else if(kind==='cinemaScreen'){
+      bx(0x252735,W,2.5,.24,0,0,0);
+      bx(0xfff6dc,W-.5,1.9,.045,0,.37,-.145);
+      for(const sign of [-1,1])bx(0x802936,.21,2.52,.42,sign*(W/2-.11),0,0);
+    }else if(kind==='cinemaBank'){
+      const rise=.1+.12*(o.tier||0);
+      bx(0x383346,W,rise,D,0,0,0);
+      for(let i=0;i<w;i++){
+        const x=i-(w-1)/2;
+        bx(0x582b39,.76,.28,.65,x,rise,0);
+        bx(0xc53f42,.76,.16,.62,x,rise+.28,.07);
+        bx(0x982d3e,.77,.79,.18,x,rise+.21,-.3);
+        for(const sign of [-1,1])bx(0x372d3a,.08,.48,.59,x+sign*.4,rise+.12,0);
+      }
+    }else if(kind==='displayCase'){
+      bx(0x355056,W,.72,D,0,0,0);bx(0xf6dfae,W,.09,D,0,.72,0);
+      for(const sign of [-1,1]){
+        cy(0xbd753e,.2,.21,sign*.43,.81,0);
+        cy(0x348481,.13,.19,sign*.43,1.02,0);
+      }
+    }else if (kind === 'rug'){
       const col = o.color || (o.seed % 3 === 0 ? 0x6a4a44 : o.seed % 3 === 1 ? 0x46586a : 0x6a5a3a);
       bx(col,W,.023,D,0,0,0);
       for(const sign of [-1,1]){

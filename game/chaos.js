@@ -111,7 +111,9 @@ const CX = (function(){
   };
   api.wet = function(x, y){
     if (typeof G === 'undefined') return 0;
-    return api.exposed(x,y)?clamp01(G.weather?.wetness??(G.evtRain?.7:0)):0;
+    const rain = api.exposed(x,y)?clamp01(G.weather?.wetness??(G.evtRain?.7:0)):0;
+    const local = typeof CITYDAMAGE !== 'undefined' && CITYDAMAGE.wetAt ? CITYDAMAGE.wetAt(x / TILE, y / TILE) : 0;
+    return Math.max(rain, local);
   };
 
   /* 雨/雪浇火：weather2 每帧可以调，fire.js 也会直接用它 */
@@ -370,8 +372,9 @@ const CX = (function(){
     if(opts.from==='car'&&opts.base!=null&&WRECK3.layer()==='street'&&
        Math.abs((rat.deck?.y??rat.siteY??CITYGAME.ratGroundY())-opts.base)>1.3)return;
     const lethal=opts.lethal??R*(opts.from==='car'?.8:.95);
-    if(d<=lethal&&(rat.inv||0)<=0){
-      ratDies(opts.from==='lightning'?'lightning':'explosion');
+    const evaded=opts.from==='tank' && (rat.dashT||0)>0;
+    if(d<=lethal&&(rat.inv||0)<=0&&!evaded){
+      ratDies(opts.from==='lightning'?'lightning':opts.from==='tank'?'tank':'explosion');
       return;
     }
     const a=Math.atan2(rat.y-y,rat.x-x);
@@ -534,7 +537,7 @@ const CX = (function(){
       if(opts.from!=='lightning')RoadDamage.blast(p,R/TILE,power);
       const objects=G.broken,walls=G.wallsBroken,cars=G.carCrashes;
       CITYDAMAGE.area(p,R/TILE,fromRat,{blast:power,source:opts.source,
-        facades:opts.from==='lightning'?0:power>=1.8?3:2,cars:hitCars?'traffic':false});
+        facades:opts.from==='lightning'?0:power>=1.85?3:power>=1.5?2:1,cars:hitCars?'traffic':false});
       out.objs=G.broken-objects;out.walls=G.wallsBroken-walls;
       out.cars+=G.carCrashes-cars;
       if(opts.ignite!==false)TideFire.burstAt(p,R/TILE,fromRat);
@@ -568,6 +571,9 @@ const CX = (function(){
 
     if (typeof CITY_NEWS!=='undefined' && (power>=1.2 || victimCount>=2 || opts.from==='lightning')){
       CITY_NEWS.blast(x,y,floor,out,opts.from==='lightning');
+    }
+    if (typeof npcBlastShock === 'function'){
+      try{ npcBlastShock(x, y, floor, R, power); }catch(e){}
     }
     evt('blast', { x: x, y: y, power: power, R: R });
 

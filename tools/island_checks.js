@@ -99,7 +99,7 @@
       }
       check(shore,'harbour basin touches shore',r);
     }
-    connectivity('plant',[...plant.rooms,plant.gate,plant.approach],12);
+    connectivity('plant',[...plant.rooms,...plant.valves.map(v=>[v[0]-1.5,v[1]]),plant.gate,plant.approach],12);
     connectivity('sand',[m.place(1),[offshore.x,offshore.arrival],[offshore.x,offshore.z]],15);
     connectivity('west yard',[[yard.pedestrian.x,yard.pedestrian.z],...yard.approach],12);
     const stop=CITY3D.stations.find(h=>h.id==='marina');
@@ -197,6 +197,21 @@
     check(!TIDE_ISLES.hud(),'no quest station or custom prompt at '+i);
     if(!i)frame([x+1.65,1.65,z+3.2],[x-2.1,.92,z-1.22],68);
     if(i===1)frame([x-.05,1.92,z+6.4],[x,.94,z-2],76);
+  }
+  function valve(i){
+    const [x,z]=plant.valves[i];
+    move(x-1.35,z);
+    rat.ang=0;C3.controllerCenter(0);C3.snap();
+  }
+  function rotor(i){
+    const [x,z]=plant.rotors[i];
+    move(x+(i?-1.9:1.9),z-.2);
+    rat.ang=i?0:Math.PI;C3.controllerCenter(rat.ang);C3.snap();
+  }
+  function panelSpot(){
+    const [x,z]=plant.console;
+    move(x+.25,z+1.15);
+    rat.ang=-Math.PI*.5;C3.controllerCenter(rat.ang);C3.snap();
   }
   function factory(){
     const x=plant.gate[0];move(x,149);
@@ -401,7 +416,7 @@
     }
     (samples.seaViews??=[]).push([name,grid.visible,+params[23].toFixed(2)]);
   }
-  const ops={bayView,oceanCheck,skyline,monitor,landed,wreck,paths,yardVisit,loader,dock,harbor,census,encircled,contacts,enter,factory,approach,depart,west,wave,reset,passengerShip,onboardView,
+  const ops={bayView,oceanCheck,skyline,monitor,landed,wreck,paths,yardVisit,loader,dock,harbor,census,encircled,contacts,enter,valve,rotor,panelSpot,factory,approach,depart,west,wave,reset,passengerShip,onboardView,
     footing:ground.place,clearance:ground.inspect,traverse:ground.sweep,startLens,
     manual:()=>frame(),time:n=>{G.t=n;UI3.reset();},quitRound:()=>gameOver(false,'cat'),
     disembark:i=>check(!m.riding()&&close(...m.place(i),1.07),'disembark at '+ports[i].name,[rat.x/TILE,rat.y/TILE]),

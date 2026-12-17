@@ -6,7 +6,55 @@ const Satire=(()=>{
     mop:['拖把报废',35],resign:['保洁员辞职补偿',4500],
     shoes:['受害者新鞋购置费',699],crowd:['围观群众误工费',360],
     lounge:['机场贵宾厅去味服务',12000],meal:['保险公司加班餐费',88],
-    expert:['专家鉴定该物体确实为屎',3600],grant:['鼠类行为研究专项经费',50000]
+    expert:['专家鉴定该物体确实为屎',3600],grant:['鼠类行为研究专项经费',50000],
+    honor:['精神荣誉受损费',1800],sorting:['垃圾重新分类人工费',420],
+    inflatable:['充气招财猫抢救费',2400],resume:['相亲简历打捞复印费',520],
+    cinema:['影厅巨幕心理疏导费',3200],pigeon:['鸽群空投干洗费',680],
+    ribbon:['剪彩仪式重办费',6600],broadcast:['直播事故公关费',8800],
+    artValue:['当代艺术品估价费',28000],chess:['绝世残局复盘费',1500],
+    taichi:['太极练功服干洗费',980],lakePhoto:['湖畔婚纱精修抠图费',2200],
+    fossil:['古生物真伪鉴定费',15000],repack:['物流重新装箱费',1380],
+    qc:['盲盒质检返工费',2600],concrete:['混凝土返工铲除费',4800],
+    seafood:['逃逸海鲜回购费',3400],auction:['天价误拍撤单违约金',8888],
+    sandcastle:['沙堡重建与心理安抚费',2100],telephoto:['长焦镜头洗镜与惊吓费',3800],
+    meditation:['心灵疗愈重修费',5800],wig:['高级定制假发追回费',3900],
+    maritime:['海事频道误报澄清费',11000],rcboat:['遥控帆船修船与精神损失费',3200],
+    angler:['钓鱼佬六小时沉没成本费',1200],tuba:['交响乐团大号清洗与调音费',4600],
+    robotPR:['发布会机器人重启公关费',12800],zeroDays:['安全生产天数清零重绘费',4500],
+    honorGuard:['贵宾仪仗误迎道歉费',3600],
+    buskerCase:['吉他琴盒精神洗刷费',1680],briefcase:['早高峰公文包夹扁理赔',890],
+    ebike:['外卖超时好评补偿费',380],
+    waterTruck:['洒水车KPI达标补偿费',1880],botLidar:['无人车礼貌死锁心理疏导费',2600],
+    weddingConvoy:['租借婚车超时押金纠纷费',5200],sofaMovers:['大沙发路中工伤认定费',1600],
+    rainSuit:['绝对防滑大理石磨合期公关费',1480],selfieZap:['雷暴1%电量三连流量折损费',3200],
+    cakePhoto:['拍菜一小时未动筷情绪补偿费',1280],bossPPT:['季度画大饼会议中止损失费',4200],
+    eggSlip:['限购特价鸡蛋秩序维护费',960],windowSoap:['零拒赔横幅折叠成零赔公关费',1980],
+    wantedPoster:['抽象通缉令重绘审稿费',680],championPoodle:['冠军犬尊严与造型重塑费',2800],
+    morningTree:['晨练喊山团复读走偏纠偏费',760],noonLockers:['外卖柜无差别盲盒换餐费',1240],
+    duskCrayfish:['树脂模型龙虾情绪价值折损费',1580],nightDrunk:['测试环境复现Bug工单处理费',920],
+    nightSnackCart:['烧烤成本价泄露公关封口费',1120],clawMachine:['不可抗鼠力拒绝退币律师费',2100],
+    archRoll:['最后三天清仓拱门延期重印费',2400],drivingSchool:['科目二教练心理重建费',3100],
+    magicBox:['街头戏法托儿集体解约费',1800],bronzeStatue:['时薪三十铜人辞职违约金',1350],
+    proposalDrone:['二十四期分期钻戒追猫打捞费',6800],barberStall:['托尼只剪一点点信任修复费',2980],
+    carwashFoam:['终生会员三个月到期解释费',1750],hotelLuggage:['大堂撑场面空箱子重排费',3400],
+    gymProtein:['摆拍四十分钟滤镜重调费',1420],hospitalNeedle:['尊重生命晕针壮汉安抚费',1860],
+    aptCabbage:['消防通道留缝纸条补印费',580],
+    icecreamVan:['反诈宣传车尾贷款广告清理费',1620],armoredCash:['百万支票背面小字曝光公关费',2888],
+    dogWalker:['宠物心理师狩猎自信评估费',1460],streetSweeper:['行政区落叶界牌重立费',1540],
+    fruitPickup:['批发苹果高山有机金标补打费',1380],lionDance:['舞狮误拜招租空铺精神损失费',2250],
+    fortuneTeller:['花呗算命一分钱改卦差价费',888],karaokeBooth:['付费尖叫亭提前治愈退费争议费',2480],
+    sugarArt:['抽奖转盘防风磁铁拆卸费',1180],massageChair:['按摩椅深度穴位挽留解锁费',1920],
+    pancakeFlip:['黄牛代购煎饼概不退换公证费',460],bubbleTeaLine:['限量最后十杯后厨保密违约金',1320],
+    droneShow:['低空示范欠费返航公关费',3600],treadmillDemo:['移居火星退卡条款遮挡修复费',2340],
+    cottonCandy:['一克白糖梦想破灭心理费',980],photobooth:['AI高定西装仓鼠版权费',520],
+    trampolinePromo:['三百一节教走路仿生示范费',1680],manholeSteam:['两年未挖坑施工牌除草费',2150],
+    balloonClown:['促销小丑提前下班绩效扣款补差',840],fogMimic:['两米能见度政绩合影修图费',1080],
+    rainDuckBoat:['猫员工全勤打卡撤销审批费',960],heatIceblock:['心静自然凉冷风机断电公关费',1140],
+    morningJianbing:['拒收扫码找零僵局调解费',640],noonHammock:['睁眼眼罩午休塌陷工伤费',780],
+    nightProjector:['免费电影黑屏留白好评公关费',1260],cafeLatte:['限定暗黑鼠拿铁涨价公证费',1180],
+    officeCoffeeFlood:['日限半杯咖啡机溢满损耗费',2680],mallMannequin:['省电不开空调保安惊醒安抚费',2120],
+    hotelChoco:['五星大堂纯蜡甜品咬痕修复费',4600],gymYogaBalls:['私教今日业绩为零截图公关费',1340],
+    aptMahjong:['自摸清一色惨遭洗牌心理抚慰费',1880]
   };
   const excuses=[
     '经鉴定，该事件具有明显的鼠为因素。',
@@ -33,7 +81,11 @@ const Satire=(()=>{
   const earn=(id,n)=>Casebook.anecdote(id,n);
   function attachment(){
     sync();
-    return Array.from(run.requests,k=>quotes[k]);
+    const mult=typeof WorldEncounters!=='undefined'&&WorldEncounters.theme?(WorldEncounters.theme().quoteMult||1):1;
+    return Array.from(run.requests,k=>{
+      const q=quotes[k];
+      return mult>1?[q[0],Math.round(q[1]*mult)]:q;
+    });
   }
   function denial(seed){
     sync();
@@ -114,8 +166,8 @@ const Satire=(()=>{
     if(team.people.has(n))return;
     team.people.add(n);
     if(++team.count!==3)return;
-    if(root.scope==='street'&&root.x>=0&&root.z>=0&&root.x<99&&root.z<94){
-      CITY_NEWS.serial(root.title);
+    if(root.scope==='street'){
+      CITY_NEWS.serial(root.title,root.where);
     }
     CITY_NEWS.special('skating');
   }
@@ -144,7 +196,51 @@ const Satire=(()=>{
       case 'mopSlip':ask('mop');ask('resign');earn('recursive');break;
       case 'robot':case 'buffet':case 'wedding':case 'copy':case 'officeChair':
       case 'shopping':case 'vending':case 'escalator':case 'treadmill':case 'turnstile':
-      case 'footprints':case 'fanSplat':CITY_NEWS.special(kind);break;
+      case 'footprints':case 'fanSplat':case 'hygieneAward':case 'steamerStall':case 'quiltGhost':
+      case 'pigeonStrike':case 'teaFlood':case 'pollenCloud':case 'inflatableCat':case 'chiliSmoke':
+      case 'buskerChaos':case 'shadowCinema':case 'shutterBonk':case 'durianBowl':
+      case 'squareDance':case 'leashMummy':case 'resumeStorm':case 'sprinklerSoak':
+      case 'seesawLaunch':case 'trashWarden':case 'ribbonCut':case 'coffeeRelay':
+      case 'soapBubble':case 'liveHijack':case 'modernArt':case 'insSignFlip':
+      case 'chessDisaster':case 'schoolBalloons':case 'viaductTop':case 'ratDunk':
+      case 'flourBoom':case 'mazeDecoy':
+      case 'taichiSquad':case 'lakeWedding':case 'goosePatrol':case 'dinoFossil':
+      case 'hospitalBed':case 'lakeFountain':case 'quietAlarm':
+      case 'forkliftDrift':case 'paintSpill':case 'blindboxQC':case 'conveyorRush':
+      case 'magnetLift':case 'cryoFreeze':case 'wetConcrete':case 'portaPotty':
+      case 'craneSwing':case 'siteAlarm':case 'fishEscape':case 'crabAuction':
+      case 'seagullRaid':case 'fishTankBreak':case 'champagneSpray':
+      case 'portFoghorn':case 'driedFish':case 'sandcastleRuined':case 'shrimpBomb':
+      case 'operaGong':case 'saltAvalanche':case 'fishNetTrap':
+      case 'birdMasters':case 'wetlandArt':case 'campingRocket':
+      case 'protectedRat':case 'typhoonWave':case 'reedBounce':
+      case 'meditationFrog':case 'wigCat':case 'tidalSlap':
+      case 'morseSOS':case 'vinylSpin':case 'sailGlide':
+      case 'rcRegatta':case 'kinderPet':case 'windchimeBlast':
+      case 'lifeboatSled':case 'weatherBalloon':case 'anglerCry':
+      case 'symphonyTuba':case 'robotFlip':case 'artSwap':
+      case 'windTunnelBlast':case 'conductorMix':case 'cuckooBonk':
+      case 'zeroDaysReset':case 'geigerPanic':case 'hazmatBall':case 'glowCheese':
+      case 'delayLunch':case 'vipHonor':
+      case 'metroBusker':case 'metroRushDoor':case 'metroCabinSwing':case 'ebikeCrash':
+      case 'waterTruck':case 'botDeadlock':case 'weddingConvoy':case 'sofaMovers':
+      case 'rainFountain':case 'stormSelfie':case 'foodPhoto':case 'bossPPT':
+      case 'eggRush':case 'windowSoap':case 'wantedPoster':case 'championPoodle':
+      case 'morningTree':case 'noonLockers':case 'duskCrayfish':case 'nightDrunk':
+      case 'nightSnackCart':case 'clawMachine':case 'archRoll':case 'drivingSchool':
+      case 'magicBox':case 'bronzeStatue':case 'proposalDrone':case 'barberStall':
+      case 'carwashFoam':case 'hotelLuggage':case 'gymProtein':case 'hospitalNeedle':
+      case 'aptCabbage':
+      case 'icecreamVan':case 'armoredCash':case 'dogWalker':case 'streetSweeper':
+      case 'fruitPickup':case 'lionDance':case 'fortuneTeller':case 'karaokeBooth':
+      case 'sugarArt':case 'massageChair':case 'pancakeFlip':case 'bubbleTeaLine':
+      case 'droneShow':case 'treadmillDemo':case 'cottonCandy':case 'photobooth':
+      case 'trampolinePromo':case 'manholeSteam':case 'balloonClown':case 'fogMimic':
+      case 'rainDuckBoat':case 'heatIceblock':case 'morningJianbing':case 'noonHammock':
+      case 'nightProjector':case 'cafeLatte':case 'officeCoffeeFlood':case 'mallMannequin':
+      case 'hotelChoco':case 'gymYogaBalls':case 'aptMahjong':
+        CITY_NEWS.special(kind,data.at);break;
+      case 'quote':if(data.key&&quotes[data.key])ask(data.key);break;
     }
   }
   function update(dt){

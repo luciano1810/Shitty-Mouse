@@ -122,6 +122,8 @@ const Comedy=(()=>{
     Satire.emit(kind,data);
     Pranks.emit(kind,data);
     Luggage.emit(kind,data);
+    if(typeof DistrictPlay!=='undefined')DistrictPlay.emit(kind,data);
+    if(typeof WorldEncounters!=='undefined')WorldEncounters.emit(kind,data);
     if(kind==='bill')bill(data);
     if(kind==='eat'){
       s.eat=G.t+1;
@@ -194,6 +196,8 @@ const Comedy=(()=>{
     Satire.update(dt);
     Luggage.update(dt);
     Commute.update(dt);
+    if(typeof DistrictPlay!=='undefined')DistrictPlay.update(dt);
+    if(typeof WorldEncounters!=='undefined')WorldEncounters.update(dt);
     flavor();footsteps();scraps();
     const chased=G.cats.some(c=>!c.dead&&c.floor===G.floor&&c.state==='chase'&&distance(c,rat)<TILE*9);
     if(run.escapes>s.escapes||s.chased&&!chased)s.proud=G.t+1.76;
@@ -249,7 +253,7 @@ const Comedy=(()=>{
       T.hRY=clamp(Math.atan2(Math.sin(a),Math.cos(a)),-1.1,1.1);
       T.lid=0;T.pry+=T.hRY*.21;return;
     }
-    if(Tide.railState()?.priority&&!rat.dashT){act(T,'sitUp',.48,now);return;}
+    if((Tide.railState()?.priority||Tide.railState()?.scenic)&&!rat.dashT){act(T,'sitUp',.48,now);return;}
     const urgent=rat.slack>.6||full>.69;
     if(urgent&&!rat.dashT&&!rat.dazed&&!I3.busy()){
       T.rlRZ+=.22;T.rrRZ-=.22;T.pry+=.11*Math.sin(now*11);

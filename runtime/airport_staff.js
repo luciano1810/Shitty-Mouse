@@ -86,6 +86,27 @@ const TIDE_STAFF=(()=>{
     const d=Math.hypot(goal.x-n.x,goal.y-n.y);
     const held=G3.catchState();
     n.reaction=Math.max(0,(n.reaction||0)-dt);
+    // 非追捕状态下附近有明火或屎时先判滑再主动避开，不在危险或污迹旁站桩。
+    if(!held && !background && !chase){
+      npcSlipCheck(n,dt);
+      if(n.state==='slip')return;
+      if((typeof npcAvoidFire==='function' && npcAvoidFire(n,dt)) ||
+         (typeof npcAvoidPoop==='function' && npcAvoidPoop(n,dt))){
+        const px0=n.x,py0=n.y;
+        CONTACT3.move(n,n.vx*dt,n.vy*dt,11);
+        const travel=Math.hypot(n.x-px0,n.y-py0);
+        n.walkSpeed=dt?travel/dt:0;
+        humanStride(n,travel/TILE,dt);
+        if(travel>.01)n.ang=Math.atan2(n.y-py0,n.x-px0);
+        return;
+      }
+      if((typeof npcFireHazardAt==='function' && npcFireHazardAt(n,n.duty.x,n.duty.y,12)) ||
+         (typeof npcPoopAt==='function' && npcPoopAt(n,n.duty.x,n.duty.y,106))){
+        n.vx=n.vy=n.walkSpeed=0;
+        humanStride(n,0,dt);
+        return;
+      }
+    }
     if(held || !chase && d<10 || chase && n.reaction>0){
       n.vx=n.vy=n.walkSpeed=0;
       if(chase)n.ang=Math.atan2(rat.y-n.y,rat.x-n.x);

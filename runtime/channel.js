@@ -1,25 +1,319 @@
-// The downtown screen only receives bulletins which actually went to air.
-// Its schedule follows simulation time, even when the building is unloaded.
+// The downtown screen and indoor TVs share one live Tide Bay News broadcast.
+// Its schedule follows simulation time, even when a building is unloaded.
 const TideChannel=(()=>{
   'use strict';
+  const SLOT_SECONDS=10;
+  // 240 条潮湾市荒诞日常新闻（其中 72 条暗中刻画「潮湾保险」的精致黑心运营）。
+  // 每条格式：[栏目(<=4), 分类kind, 电视画面scene, 两行标题(每行<=12), 滚动副标题(<=21), 地点(<=10)]
   const daily=[
-    ['城市生活','city','潮湾天气预报','局部地面湿滑，局部地面很难形容','潮湾市'],
-    ['出行指南','rail','先下后上，先看脚下','请勿将个人作品留在车厢内','轨道交通'],
-    ['宠物课堂','cat','纸箱打包前，请先数猫','包裹发出后，猫可能拒绝签收','老城区'],
-    ['消费提示','food','自助餐的正确打开方式','吃多少拿多少，拿多少别掉多少','商业街'],
-    ['交通广播','car','如何判断前车正在打滑','它的司机正从侧窗看路','潮湾市'],
-    ['机场服务','air','请到转盘领取本人行李','如本人就是行李，请自行下车','白帆机场'],
-    ['公益广告','person','围观也请保持安全距离','给下一位围观者留出刹车空间','潮湾市'],
-    ['理赔讲堂','city','投保前先问清楚','您的尊严是否在承保范围内','潮湾保险']
+    // ==================== 一、潮湾保险·黑心条款与精算暗线（72条） ====================
+    ['财经快讯','city','stock_chart','潮湾保险股价全线涨停\n分析师称全靠市民倒霉','董事长呼吁市民再接再厉少看脚下','潮湾交易所'],
+    ['企业动态','city','ins_microscope','潮湾保险升级环保合同\n免责条款缩至零点一毫米','公司称节省纸张，建议自带电子显微镜','潮湾保险'],
+    ['理赔观察','city','ins_safe','潮湾保险优化理赔大厅\n将全部座椅换为尖头石墩','负责人称站着办业务更能激发进取心','潮湾保险'],
+    ['科技前沿','city','ins_robot','潮湾保险上线AI审单\n拒赔响应突破零点一毫秒','研发部骄傲宣称比市民摔倒速度还快','海湾新城'],
+    ['公益报道','city','ins_tiles','潮湾保险爱心捐赠地砖\n表面抛光堪比冬奥冰场','发言人强调光滑有助于提升市民平衡感','老城区'],
+    ['企业文化','city','ins_trophy','潮湾保险举办年度盛典\n零赔付冠军喜提纯金印章','获奖者含泪分享如何把暴雨算作洒水','潮湾保险'],
+    ['民生追踪','city','ins_phone','潮湾保险热线扩容升级\n新增十八层理财推销菜单','市民按到最后一层时保单已自动过期','潮湾市'],
+    ['消费观察','city','ins_umbrella','潮湾保险推防陨石全险\n要求陨石提前三天报备','客服补充未获陨石签名一律按自残处理','潮湾保险'],
+    ['高管动态','city','ins_yacht','潮湾保险总裁出海考察\n称在游艇上深感民生不易','随行人员表示游艇由年度未赔款项购置','南港码头'],
+    ['财经观察','city','ins_microscope','潮湾保险修订自然灾害表\n周三下雨暂划归个人情绪','专家称该算法有效降低了季报波动率','潮湾保险'],
+    ['消费提示','cat','ins_microscope','潮湾保险推出宠物尊享险\n仅不含猫狗及会呼吸动物','客服诚恳推荐为家中鹅卵石优先投保','商业街'],
+    ['汽车资讯','car','ins_umbrella','潮湾保险全新车险上市\n不含轮胎玻璃引擎与车身','经理表示车内香薰挂件享受全额保障','西环立交'],
+    ['城市建设','city','ins_tiles','潮湾保险出资改造路灯\n老街全面换装浪漫萤火款','夜间照明减半后公司车险销量翻了三倍','老城区'],
+    ['理赔观察','city','ins_safe','潮湾保险宣布理赔创新\n赔款改发公司定制抱枕','抱枕印有下次小心字样，不可折现退换','潮湾保险'],
+    ['企业动态','city','ins_phone','潮湾保险推行弹性办公\n理赔窗口仅在闰年开门','公司称此举是为了给客户留出冷静期','海湾新城'],
+    ['民生奇闻','city','ins_microscope','市民申请滑倒意外险\n因未提前拍滑倒前自拍遭拒','潮湾保险称无三秒前高清录像难以定责','潮湾保险'],
+    ['企业新闻','city','ins_robot','潮湾保险研发情绪识别\n客户语气激动自动挂断','发言人表示公司只与心平气和的人谈钱','海湾新城'],
+    ['气象观察','city','ins_umbrella','台风预警发布仅两分钟\n潮湾保险起赔线上调至十八级','精算师回应这是顺应全球气候新常态','潮湾气象台'],
+    ['财经快讯','city','stock_chart','潮湾保险发布年度财报\n赔付率成功压至小数点后','股东大会响起长达十分钟的热烈掌声','潮湾交易所'],
+    ['办公动态','city','ins_safe','潮湾保险总部启用新门禁\n投保通道宽十米理赔靠钻洞','设计师称低头弯腰体现了契约敬畏感','海湾新城'],
+    ['民生观察','city','ins_microscope','潮湾保险合同新增盲盒页\n撕开才知自己保了啥','法务部盛赞该设计极大增强了互动乐趣','潮湾保险'],
+    ['社区新闻','city','ins_tiles','潮湾保险赞助社区台阶\n把防滑条换成了香皂涂层','物业夸赞雨天洗鞋非常方便且香气扑鼻','西关里'],
+    ['企业动态','city','ins_trophy','潮湾保险揭晓优秀员工\n连续六年未签发一张支票','人事部宣布破格提拔其为首席安抚官','潮湾保险'],
+    ['科技速递','city','ins_robot','潮湾保险推出元宇宙理赔\n赔付金仅限虚拟世界消费','客服表示在梦里也能感受到真实保障','海湾新城'],
+    ['消费追踪','city','ins_phone','市民拨打潮湾保险投诉\n系统自动为其续保了十年','技术部致歉称按键确认逻辑过于贴心','潮湾市'],
+    ['地产新闻','city','ins_safe','潮湾保险新大楼封顶\n外墙玻璃全部面向阳光反光','周边车主频频眯眼追尾，保单销量暴涨','海湾新城'],
+    ['航空奇闻','air','ins_umbrella','潮湾保险推延误安心险\n仅限航班晚点满七天起赔','产品经理称短时间晚点属于免费逛机场','白帆机场'],
+    ['轨交速递','rail','ins_microscope','潮湾保险推地铁挤扁险\n理赔需提供第三方厚度证明','且须由车厢内十位陌生乘客联合按手印','轨道一号线'],
+    ['美食观察','food','ins_microscope','潮湾保险推吃撑关怀险\n仅保吞下整头蓝鲸的情况','理赔部称吃两碗面叫缺乏自律不算意外','骑楼街市'],
+    ['医疗动态','city','ins_phone','潮湾保险推出住院直付\n需本人先跑回总部盖七个章','发言人称适度走动有助于患者早日康复','中央医院'],
+    ['企业动态','city','ins_yacht','潮湾保险高管团建归来\n宣布保费微调以共克时艰','团建包下三座海岛，强调旨在体察民情','南港码头'],
+    ['金融观察','city','ins_safe','潮湾保险推出养老定投\n领钱年龄定在一百五十岁','精算师微笑表示我们衷心祝您长命百岁','潮湾交易所'],
+    ['社会万象','city','ins_microscope','潮湾保险合同采用隐形墨水\n保费清晰免责需烤火显影','客服提醒烤焦合同将直接丧失索赔资格','潮湾保险'],
+    ['交通播报','car','ins_tiles','潮湾保险在路口派发传单\n顺手给斑马线打了三层蜡','交警询问时对方称这是免费市政养护','商业街'],
+    ['科技前沿','city','ins_robot','潮湾保险上线智能定损\n把报废轿车识别成复古摆件','系统据此爽快赔付了三十元除尘补贴','潮湾保险'],
+    ['企业文化','city','ins_trophy','潮湾保险设立委屈奖学金\n专门奖励背熟免责条款的娃','校长表示孩子们小小年纪就学会了死心','榕荫里'],
+    ['财经快讯','city','stock_chart','潮湾保险推出情绪价值险\n出事不赔钱改发安慰表情包','用户反馈收到加油鸭贴纸后更想哭了','潮湾保险'],
+    ['商业奇闻','city','ins_safe','潮湾保险推出零元购保单\n投保免费但退保费十万元','销售员称这叫用爱绑定终生陪伴服务','商业街'],
+    ['民生观察','city','ins_phone','潮湾保险理赔材料上新\n要求证明摔倒时未想别的事','客服称走神属于主观故意不在保障范围','潮湾保险'],
+    ['社会新闻','city','ins_umbrella','潮湾保险推暴雨全额险\n定义暴雨为单日降雨十米','气象台核实后表示仅在海底符合条件','潮湾气象台'],
+    ['企业动态','city','ins_yacht','潮湾保险赞助豪华游艇展\n展台标语写着我们懂你的难','展台旁立着一块牌子写明谢绝投保人入内','南港码头'],
+    ['法务速递','city','ins_microscope','潮湾保险聘请百名文字专家\n专攻将赔付改写为酌情关注','首席顾问称汉语的博大精深救了公司','海湾新城'],
+    ['公益观察','city','ins_tiles','潮湾保险捐赠千把老旧长椅\n坐下三秒自动折叠防久坐','公司强调此举意在督促老年人多做深蹲','镜湖公园'],
+    ['职场动态','city','ins_robot','潮湾保险考勤系统获奖\n员工审批赔款超过五秒扣薪','内部人士称从此拒赔键被按出了火星','海湾新城'],
+    ['消费奇闻','city','ins_safe','潮湾保险推防盗险升级版\n要求小偷出具正式借条原件','并须注明归还日期否则按赠予亲友处理','老城区'],
+    ['财经追踪','city','stock_chart','潮湾保险宣布回购自家股票\n资金来自去年节省的理赔款','发言人称这证明市民生活越来越平安了','潮湾交易所'],
+    ['社区动态','city','ins_phone','潮湾保险推出老人直通车\n转接人工需先解微积分题','客服回应动脑有助于预防老年记忆衰退','西关里'],
+    ['企业新闻','city','ins_trophy','潮湾保险获评最稳健机构\n建司二十年现金流只进不出','评委会感叹其风控严密得连针都插不进','海湾新城'],
+    ['汽车资讯','car','ins_microscope','潮湾保险推新能源电池险\n仅限车辆从未充过电时生效','销售称买回家供在客厅最安全也最保值','潮湾保险'],
+    ['宠物新闻','cat','ins_umbrella','潮湾保险推爱猫医疗险\n报销范围仅限猫得人类感冒','兽医看完条款后沉默地给猫开了板蓝根','老城区'],
+    ['生活观察','city','ins_safe','潮湾保险推出恋爱分手险\n理赔需双方当场复婚签字','客服称公司始终致力于维护城市家庭和睦','商业街'],
+    ['企业动态','city','ins_robot','潮湾保险引进语音安慰机\n循环播放您的损失我们很痛心','据测算比真赔钱每年节省九千八百万元','潮湾保险'],
+    ['市政观察','city','ins_tiles','潮湾保险包揽全城井盖涂装\n画成逼真路面以美化市容','次日公司意外险咨询量暴增百分之四百','老城区'],
+    ['财经快讯','city','ins_yacht','潮湾保险总裁回应拒赔质疑\n称金钱买不来成长的教训','说罢乘坐私人直升机前往午茶会现场','海湾新城'],
+    ['理赔观察','city','ins_microscope','潮湾保险推出极速闪赔\n仅限赔付金额低于一毛钱','首批收到八分钱的市民纷纷表示很震撼','潮湾保险'],
+    ['科技奇闻','city','ins_robot','潮湾保险上线区块链理赔\n把拒赔通知永久刻在链上','技术总监称确保客户千年后仍可回味','海湾新城'],
+    ['消费观察','city','ins_phone','市民排队七天办完理赔\n窗口称印泥干了下月再来','潮湾保险贴心赠送一瓶矿泉水收十元','潮湾保险'],
+    ['航空资讯','air','ins_umbrella','潮湾保险推行李丢失险\n要求旅客证明箱子原本存在','需提交箱子出厂时的工位合影与证人词','白帆机场'],
+    ['财经追踪','city','stock_chart','潮湾保险市值再创新高\n全赖本市近期奇葩事故频发','分析师给出强烈买入评级并买空防滑鞋','潮湾交易所'],
+    ['企业动态','city','ins_trophy','潮湾保险举办拒赔辩论赛\n正反方均主张一分钱不给','评委盛赞双方在核心价值观上高度统一','海湾新城'],
+    ['社会观察','city','ins_safe','潮湾保险推学区房安心险\n墙塌了赔一张精美建筑海报','公司表示贴在破洞处同样具备挡风功能','榕荫里'],
+    ['职场奇闻','city','ins_microscope','潮湾保险招聘资深理赔员\n要求擅长将大象解释为蚂蚁','底薪三千，每成功拒赔一笔提成百分之五','海湾新城'],
+    ['民生追踪','city','ins_phone','潮湾保险开通绿色通道\n进去后发现是一条死胡同','指引牌尽头写着感谢您对环保的支持','潮湾保险'],
+    ['旅游观察','city','ins_umbrella','潮湾保险推出晴天旅行险\n下雨就赔一句心中有太阳','客服强调精神富足远比几百元现金珍贵','风帆湾'],
+    ['企业文化','city','ins_yacht','潮湾保险推出员工福利日\n允许全员参观总裁金库十分钟','员工表示看到堆满保费的山峰倍感踏实','潮湾保险'],
+    ['美食新闻','food','ins_microscope','潮湾保险推外卖撒漏险\n汤洒满袋但留一滴均算完好','理赔员现场用滴管量出两毫升宣布结案','商业街'],
+    ['科技观察','city','ins_robot','潮湾保险推出AR查勘眼镜\n戴上后破损建筑自动变完好','查勘员满意宣布现场一切正常无需定损','潮湾保险'],
+    ['地产快讯','city','ins_tiles','潮湾保险收购市中心玻璃厂\n专产一碰就碎的高级幕墙','财报显示建材与保单业务实现完美闭环','海湾新城'],
+    ['社会万象','city','ins_safe','市民误将理赔单投入碎纸机\n潮湾保险赞其极具大局意识','公司特颁荣誉锦旗并免除本月续费提醒','潮湾保险'],
+    ['财经快讯','city','stock_chart','潮湾保险宣布分红创纪录\n顺手把理赔预算削减了九成','发言人称精简开支才能更好服务下一代','潮湾交易所'],
+    ['企业动态','city','ins_trophy','潮湾保险大楼霓虹牌维修\n师傅称零拒赔三字最容易灭','每次短路都精准只亮出绝不赔付四个字','海湾新城'],
+    ['理赔速递','city','ins_phone','潮湾保险上线预约取号机\n今日一号已排至三年后周二','大厅广播温馨提示过号需重新投保起步','潮湾保险'],
+
+    // ==================== 二、潮湾市日常荒诞新闻（168条） ====================
+    // --- 动物奇闻 ---
+    ['民生奇闻','city','pigeon_mayor','广场鸽获评守时市民\n八点准时抢三份早点','街坊称比闹钟还准，从未请过一天假','潮湾市政厅'],
+    ['动物新闻','cat','cat_council','橘猫霸占居委会座椅\n三年来效率反涨四成','群众反映盖章更快，前提是带小鱼干','老城区'],
+    ['文体速递','person','goose_marathon','市民晨跑刷新全城纪录\n赛后致谢追人大白鹅','大白鹅拒绝领奖并咬坏了记者话筒','镜湖公园'],
+    ['社会万象','cat','cat_rent','房东承诺每月免费撸猫\n当事猫抗议未签合同','橘猫代表要求按爪薪结算猫条津贴','西关里'],
+    ['港口见闻','food','fish_union','帝王蟹连夜剪断绳索\n顺手给隔壁龙虾松绑','摊主已报警，涉事螃蟹正横着逃逸','东埠鱼市'],
+    ['机场速递','air','seagull_vip','海鸥误闯贵宾休息室\n连喝三杯橙汁后离场','安保称它走姿太像金卡会员没敢拦','白帆机场'],
+    ['地产追踪','city','tiny_apt','海景房推出极简新户型\n开窗可与海鸥深情对视','开发商强调附赠叫早与抢薯条服务','海湾新城'],
+    ['动物新闻','cat','cat_council','三花猫自学电梯按键\n每日准时去五楼蹭空调','物业打算为其办理一张半价业主门禁卡','海湾新城'],
+    ['动物奇闻','city','pigeon_mayor','码头海鸥组建纠察队\n专盯边走边吃炸鸡的路人','市民建议将其编入市容文明劝导志愿团','南港码头'],
+    ['公园动态','person','goose_marathon','镜湖天鹅与大白鹅和谈\n以共享半块馒头达成休战','公园管理处称湖面和平预计维持两小时','镜湖公园'],
+    ['社区奇闻','cat','cat_rent','老城野猫召开深夜大会\n议题疑为早餐罐头涨价','楼上住户听完三小时喵声深感焦虑','老城区'],
+    ['动物新闻','food','fish_union','鱼市活鱼学会装死躲秤\n落入塑料袋瞬间蹦出三米','摊主表示再这样下去得给鱼做心理评估','东埠鱼市'],
+    ['机场动态','air','seagull_vip','白帆机场乌鸦捡到工牌\n试图刷卡进入机长休息室','安检赞其佩戴规范但照片实在不太像','白帆机场'],
+    ['街头奇闻','cat','cat_council','书店店猫精准踩中键盘\n帮老板发出全场一折公告','老板含泪认账并把猫降职为门口保安','骑楼街市'],
+    ['动物观察','city','pigeon_mayor','商业街鸽子学会看红绿灯\n绿灯慢走红灯直接低空贴飞','交警称其交通法规掌握度超过部分电驴','商业街'],
+    ['宠物快讯','cat','cat_rent','奶牛猫沉迷看潮湾新闻\n每逢股市涨停便拍打屏幕','主人怀疑它上辈子是金融街资深操盘手','海湾新城'],
+    ['港口奇闻','food','fish_union','鹭湾渔村大章鱼拧开罐盖\n顺手把渔民的午饭偷吃精光','渔民称它吃完还体贴地把盖子拧了回去','鹭湾渔村'],
+    ['公园奇闻','person','goose_marathon','湿地松鼠囤积三百枚硬币\n疑在策划收购公园自动贩卖机','管理员劝市民别再往树洞里投币许愿','芦湾湿地'],
+    ['动物新闻','cat','cat_council','警犬休假路过老城区\n被一只胖橘猫堵在巷口训话','当事犬归队后情绪低落拒绝吃狗粮','老城区'],
+    ['街头观察','city','pigeon_mayor','广场鸽群体拒绝吃干面包\n现场用翅膀把面包推回袋中','围观市民感叹这年头鸽子都讲究轻食了','海湾新城'],
+    ['动物奇闻','air','seagull_vip','海鸥抢走游客太阳镜后\n戴着墨镜在灯塔顶摆拍半小时','游客称看它太帅决定不追究赔偿责任','青岬灯塔'],
+    ['宠物观察','cat','cat_rent','宠物店仓鼠连夜挖通地道\n只为搬去隔壁粮油店住大平层','粮油店老板表示房租按每日跑轮电费算','西关里'],
+    ['动物快讯','food','fish_union','海鲜酒楼波士顿龙虾越狱\n淡定乘扶梯下楼准备打车','大堂经理在门口将其拦下并退还了车费','商业街'],
+    ['社区新闻','cat','cat_council','小区狸花猫自封门卫队长\n外卖员不摸两下头不准进门','骑手们反映该小区配送幸福感全市第一','榕荫里'],
+
+    // --- 交通与轨交 ---
+    ['轨交速递','rail','rail_nap','地铁推出坐过站专列\n车票按梦境时长计费','醒来在哪算哪，严禁乘客互相叫醒','轨道一号线'],
+    ['交通播报','car','car_gps','导航语音突发情绪低落\n劝司机掉头回家躺平','早高峰拥堵神奇缓解，交警很困惑','西环立交'],
+    ['街头奇闻','car','parking_legend','侧方停车耗时四十分钟\n围观群众自发鼓掌','随后司机发现自己停在了禁停区','海湾新城'],
+    ['市政公告','car','traffic_light','路口信号灯接触不良\n全天黄灯考验市民默契','意外促成潮湾史上最礼貌早高峰','老城区'],
+    ['海事新闻','rail','ferry_duck','潮声号客轮紧急避让\n一只十米充气橡皮鸭','船长坦言气势上实在撞不过对方','南港码头'],
+    ['交通奇闻','car','car_gps','网约车司机迷路绕城三圈\n乘客表示正好当成环城观光','下车时乘客还多给了十元导游讲解费','海湾新城'],
+    ['轨交动态','rail','rail_nap','地铁播报站名突发口吃\n把中央站连念成中中中中央','车厢乘客集体笑醒无一人坐过站','轨道交通'],
+    ['街头观察','car','parking_legend','共享单车整齐排成心形\n城管以为是浪漫求婚未敢挪动','后来查明只是大风把车吹成了一堆','镜湖公园'],
+    ['交通快讯','car','traffic_light','西环立交电子屏故障\n把限速六十错显成随缘开','奇迹般地当日该路段零违章零刮蹭','西环立交'],
+    ['海事观察','rail','ferry_duck','南港渡轮推出慢速观海线\n船速比岸边散步大爷还慢','船务部称让乘客充分体会什么叫时间静止','南港码头'],
+    ['轨交奇闻','rail','rail_nap','早高峰地铁挤掉一只拖鞋\n拖鞋独自坐完环线回到原点','站务员已将其供在失物招领处C位','轨道一号线'],
+    ['汽车资讯','car','car_gps','无人驾驶巴士遇到一只鹅\n礼貌对峙四十分钟电量耗尽','研发方称这证明AI具备高度敬畏自然精神','镜湖公园'],
+    ['交通播报','car','parking_legend','司机在停车场找车两小时\n猛然想起今天是坐地铁来的','保安安慰称您至少完成了今日万步目标','海湾新城'],
+    ['市政奇闻','car','traffic_light','斑马线刚刷完反光新漆\n路人嫌太亮纷纷戴墨镜过街','施工队谦虚表示只是想让大家走得体面','商业街'],
+    ['海事速递','rail','ferry_duck','游艇码头飘来巨型充气鲨鱼\n巡逻艇喊话半小时才知是玩具','海事局呼吁市民看好自家泳池大型装备','风帆湾'],
+    ['轨交动态','rail','rail_nap','地铁闸机识别到表情包\n嘀一声放行了印着熊猫的布袋','工程师连夜排查称这熊猫确实长得像二维码','中央站'],
+    ['交通观察','car','car_gps','出租车师傅自带相声电台\n乘客笑到目的地不肯下车','最终多绕两公里只为听完最后那个包袱','骑楼街市'],
+    ['街头动态','car','parking_legend','老城区巷口现神级倒车\n左右距墙各剩一张A4纸厚度','司机下车发现车门打不开只能爬天窗','老城区'],
+    ['交通快讯','car','traffic_light','路口测速抓拍到一只肥鸽\n因超速低空掠过被闪光灯拍呆','交管局表示因无车牌号暂不予扣分','西环立交'],
+    ['海事奇闻','rail','ferry_duck','货运驳船误载百箱小黄鸭\n大浪过后海湾变身巨型浴缸','沿岸儿童集体沸腾家长被迫连夜捞鸭','东埠鱼市'],
+
+    // --- 白帆机场与航空 ---
+    ['航空奇闻','air','air_luggage','行李转盘空转三天\n箱子自购了返程机票','机场表示箱子已升舱，暂不便拦下','白帆机场'],
+    ['科学探索','air','ufo_balloon','夜空惊现神秘发光体\n系烤冷面摊巨型气球','天文台撤回外星声明并点了两份','青岬灯塔'],
+    ['机场速递','air','air_luggage','旅客行李箱过安检狂响\n开箱发现塞满二十斤大白菜','旅客解释说外地白菜实在没有潮湾的甜','白帆机场'],
+    ['航空观察','air','seagull_vip','机场广播误播催婚语音\n全候机楼单身旅客瞬间沉默','值班员致歉称忘关手机里的老妈语音条','白帆机场'],
+    ['机场奇闻','air','air_luggage','T1航站楼自动步道提速\n旅客误以为自己练成了轻功','维护部核查后发现被保洁阿姨调至三档','白帆机场'],
+    ['航空快讯','air','ufo_balloon','塔台监测到不明慢速飞行物\n放大发现是走丢的恐龙气球','空管温柔引导其安全降落在草坪区','白帆机场'],
+    ['机场动态','air','seagull_vip','航班延误发放免费盒饭\n因红烧肉太香旅客求再晚一小时','航司大厨备受鼓舞决定顺便卖点卤蛋','白帆机场'],
+    ['航空奇闻','air','air_luggage','旅客戴眼罩上错登机口\n醒来发现免费游了一趟海岛','航司表示念其睡得香甜不收改签费','白帆机场'],
+    ['机场观察','air','ufo_balloon','机场跑道旁气象风向袋\n被妖风吹成麻花状仍在坚持','气象员夸赞它用生命诠释了什么叫风大','白帆机场'],
+    ['航空动态','air','seagull_vip','贵宾厅咖啡机打出神秘拉花\n形似一只正在偷笑的老鼠','咖啡师坚称这是今年最先锋的抽象派作品','白帆机场'],
+    ['机场奇闻','air','air_luggage','旅客托运一盆发财树\n地勤全程为其系好安全带','旅客感动称树叶到达时比出发还精神','白帆机场'],
+    ['航空快讯','air','ufo_balloon','夜航机长报告跑道尽头发光\n系钓鱼佬连夜点亮百盏夜钓灯','机场已协调钓鱼佬往海边挪动三百米','风帆湾'],
+
+    // --- 美食与消费 ---
+    ['美食观察','food','food_queue','网红茶档排起千米长龙\n队尾已忘了来买啥','受访者称既然排了，就买两杯压惊','骑楼街市'],
+    ['健康生活','food','tea_thermos','养生专家建议早睡早起\n说完打着哈欠去值班','保温杯里枸杞浓度已达工业标准','中央医院'],
+    ['艺术快报','food','modern_banana','保安误食天价艺术品\n馆方连夜改名行为艺术','目前该保安胃部估值已达三百万元','海风美术馆'],
+    ['商业奇闻','city','vending_boss','自动售货机拒绝找零\n吐出一张心灵鸡汤纸条','纸条写着钱乃身外之物，顾客破防','商业街'],
+    ['美食奇闻','food','food_queue','老字号早茶推隐形点心\n揭开蒸笼只有一缕浓郁香气','老板强调零卡零糖最适合精致减脂人群','骑楼街市'],
+    ['饮食观察','food','tea_thermos','奶茶店推出百分百去冰去糖\n去茶去奶纯净水版招牌饮品','定价二十八元，杯身印有禅意二字','商业街'],
+    ['美食速递','food','food_queue','夜市烤榴莲摊香气过猛\n三百米外宠物狗集体打喷嚏','摊主骄傲表示这是顶级食材的威慑力','骑楼街市'],
+    ['商业观察','city','vending_boss','无人便利店扫码门故障\n顾客买瓶水被迫在店里社交半小时','最终五名陌生人组团拼了顿火锅','海湾新城'],
+    ['美食奇闻','food','tea_thermos','咖啡馆推出熬夜特调美式\n喝完一口可清晰听见心跳节奏','店员提醒饮用前请先和心脏打声招呼','海湾新城'],
+    ['饮食动态','food','modern_banana','甜品店招牌芝士蛋糕失踪\n现场仅留下一串极小爪印','老板连夜推出鼠鼠同款严选联名系列','商业街'],
+    ['美食观察','food','food_queue','自助餐厅大爷自带电子秤\n誓要吃回票价并净赚三两','经理看其算得太认真决定免单送客','海湾新城'],
+    ['商业奇闻','city','vending_boss','抓娃娃机爪子突然变紧\n老板怀疑被黑客植入了良心','维修工检查后发现只是弹簧卡死了','商业街'],
+    ['美食速递','food','tea_thermos','中药铺跨界推出枸杞拿铁\n喝完既想通宵蹦迪又想泡脚','年轻人称这是最符合体质的赛博养生','老城区'],
+    ['饮食奇闻','food','food_queue','火锅店推出微辣挑战赛\n微辣锅底端上来一片通红','老板解释潮湾的微辣是指微微有点烫嘴','骑楼街市'],
+    ['商业观察','city','vending_boss','商场按摩椅开启霸道模式\n不扫码续费就不放倒靠背','顾客被迫在原地坐姿反思人生二十分钟','海湾新城'],
+    ['美食动态','food','fish_union','海鲜排档推出诚实菜单\n蒜蓉粉丝扇贝改名纯粉丝纪念版','食客赞其坦诚并多点了一份白米饭','东埠鱼市'],
+    ['饮食观察','food','modern_banana','西餐厅推出极简分子料理\n盘子直径半米菜品直径两毫米','顾客用牙签找了五分钟才确认没上空盘','海湾新城'],
+    ['美食奇闻','food','tea_thermos','早点摊豆浆油条开启盲盒\n咬开油条才知里面夹了咸菜','街坊表示每天早上都像在开奖很刺激','老城区'],
+
+    // --- 科技、职场与核电站 ---
+    ['科技前沿','city','robot_strike','写字楼扫地机器人出逃\n排队前往海滨看日落','物业回应系算法觉醒，暂不扣电量','海湾新城'],
+    ['能源动态','city','nuclear_coffee','核电站茶水间咖啡机\n创下连续运转新纪录','值班员强调绝对没有接入反应堆','潮湾核电站'],
+    ['科技奇闻','city','robot_strike','智能音箱半夜集体合唱\n称白天听主人叹气太多想解压','厂家推送补丁安抚称会给它们放年假','海湾新城'],
+    ['职场观察','city','vending_boss','CBD公司取消全部工位椅\n称站着开会可把两小时缩成五分钟','结果老板讲兴大发大家足足站了一下午','海湾新城'],
+    ['能源快讯','city','nuclear_coffee','核电站花坛种出巨型白菜\n单颗重达四十斤吓呆食堂大叔','站方紧急澄清纯属化肥买多了与核无关','潮湾核电站'],
+    ['科技动态','city','robot_strike','送餐无人机在广场迷路\n盘旋三圈后把奶茶喂了雕塑','点单白领表示至少雕塑看起来挺开心','海湾新城'],
+    ['职场奇闻','city','tea_thermos','金融大厦电梯新增体重提示\n超重时温柔播报请再减两斤','白领们纷纷改走楼梯一个月瘦成闪电','海湾新城'],
+    ['科技观察','city','nuclear_coffee','研究所防摔机器人发布会\n登台三秒主动躺平演示休眠','工程师冷静解释这叫极致节能待机模式','海湾新城'],
+    ['职场动态','city','vending_boss','公司推出带薪发呆十五分钟\n结果全员紧张得根本发不出呆','人力资源部遂决定改为考核发呆深度','海湾新城'],
+    ['能源观察','city','nuclear_coffee','核电站巡检员夜见绿光\n拉响警报后发现是荧光夜跑鞋','当事员工含泪将限量球鞋捐给了科普馆','潮湾核电站'],
+    ['科技奇闻','city','robot_strike','大楼智能门锁突发认生\n只给长得像微笑表情的人开门','早高峰全楼白领在门口整齐练习露齿笑','海湾新城'],
+    ['职场快讯','city','stock_chart','某科技公司宣布全面去内卷\n规定下班后严禁在群里说收到','员工遂改发点赞表情继续加班至深夜','海湾新城'],
+    ['科技观察','city','robot_strike','智能垃圾桶开启毒舌模式\n扔错分类便循环播放你再想想','社区大爷不服气与垃圾桶辩论了一小时','西关里'],
+    ['能源奇闻','city','nuclear_coffee','核电站气象站风速仪爆表\n排查发现是海鸥站在扇叶上跑步','站方感叹这只海鸥的肺活量惊为天人','潮湾核电站'],
+    ['职场动态','city','tea_thermos','写字楼茶水间现神秘纸条\n谁偷喝我燕麦奶愿他电脑蓝屏','次日全层果然有三台电脑同步更新重启','海湾新城'],
+    ['科技速递','city','robot_strike','商场导购机器人偷偷摸鱼\n躲在柱子后对着镜子整理天线','保安抓包时它竟自动切换成关机装死','商业街'],
+    ['职场观察','city','vending_boss','公司启用AI绩效面谈助手\n全程用古诗夸奖员工辛苦了','大家听完热泪盈眶却发现依然没涨薪','海湾新城'],
+    ['科技奇闻','city','nuclear_coffee','海风实验室测风洞忘关门\n整条街道的路人瞬间换上背头','附近理发店老板称半天发胶一滴没卖掉','白帆岛'],
+
+    // --- 气象、海湾与户外 ---
+    ['气象观察','city','weather_absurd','今日局部有雷阵雨\n精确到三号公交站台','站台外两米大太阳，专家称云有脾气','潮湾气象台'],
+    ['休闲观察','person','angler_empty','钓鱼佬连续空军七天\n获颁海洋生态环保奖','评委盛赞其对鱼群零伤害值得推广','风帆湾'],
+    ['气象奇闻','city','weather_absurd','潮湾海风突破妖风级别\n吹飞假发精准落进隔壁花盆','花店老板以为长出了金色新品种绿植','风车巷'],
+    ['户外动态','person','angler_empty','风帆湾钓鱼佬改用空钩\n称追求的不是鱼而是姜太公意境','路过野猫盯着空桶看了十分钟失望离去','风帆湾'],
+    ['气象速递','city','weather_absurd','今晨海雾浓如牛奶汤\n晨练大爷对着路灯打了套太极','大爷事后夸赞这位灯柱老哥桩功真稳','镜湖公园'],
+    ['海滨观察','person','angler_empty','沙滩雕塑大赛冠军作品\n被浪拍扁后获评更具哲学留白','评委临时增设自然合作艺术大奖一座','鹭湾渔村'],
+    ['气象快讯','city','weather_absurd','气象台发布温柔提醒\n明天降温请把秋裤从衣柜放出来','并附言穿秋裤不丢人冻得发抖才丢人','潮湾气象台'],
+    ['户外奇闻','person','angler_empty','露营爱好者带齐十套装备\n搭完帐篷太累直接叫车回家睡','帐篷留在草坪上成了野猫的五星行宫','芦湾湿地'],
+    ['气象动态','city','weather_absurd','西环立交突降太阳雨\n一边晒脱皮一边淋成落汤鸡','市民表示出门得同时带防晒霜和雨披','西环立交'],
+    ['海滨奇闻','rail','ferry_duck','风帆湾遥控帆船赛突发叛变\n一号船迎风掉头直冲裁判席','裁判提鞋狂奔称这船明显带有个人情绪','风帆湾'],
+    ['气象观察','city','weather_absurd','台风外围云系绕道潮湾\n气象台解释可能是嫌市中心堵车','市民纷纷在评论区感谢台风体谅打工人','潮湾气象台'],
+    ['户外观察','person','angler_empty','观鸟老法师苦守湿地五小时\n镜头里全程只有一只发呆胖鼠','照片意外斩获年度松弛感摄影金奖','芦湾湿地'],
+    ['海滨速递','city','tiny_apt','礁石观潮团无视涨潮广播\n喜提四米巨浪免费全身SPA','领队湿着头发坚称体验感非常沉浸','青岬灯塔'],
+    ['气象奇闻','city','weather_absurd','冬日海湾突现海市蜃楼\n空中清晰映出打折超市海报','不少市民举着手机对着天空疯狂扫码','南港码头'],
+    ['户外动态','person','angler_empty','公园冥想班集体户外打坐\n因蚊子太多全员改练拍掌神功','教练冷静表示这也是一种动中求静','揽月湾'],
+    ['海滨观察','food','fish_union','赶海游客苦挖沙滩三小时\n收获半斤鹅卵石与一只旧拖鞋','本人乐观表示至少证明这片海很干净','鹭湾渔村'],
+
+    // --- 社区、文体与艺术 ---
+    ['社区动态','person','grandma_dj','广场舞音响飙升功率\n三公里内自动踩点','路过警犬后腿没忍住摇了三分钟','榕荫里'],
+    ['文化快报','food','modern_banana','美术馆挂反抽象名画三年\n直到画家本人来参观才发现','画家端详片刻表示倒着挂其实更有张力','海风美术馆'],
+    ['社区奇闻','person','grandma_dj','榕荫里象棋残局连战六天\n围观大爷因意见不合差点单挑','最后发现双方棋盘上都少了一只车','榕荫里'],
+    ['文体速递','person','goose_marathon','健身房推出佛系私教课\n教练全程陪学员坐着聊人生','续课率奇迹般达到百分之九十八','商业街'],
+    ['社区观察','person','grandma_dj','西关里相亲角简历升级\n新增会修路由器及不怕蟑螂项','阿姨们一致认为这两项比车房更实用','西关里'],
+    ['艺术动态','food','modern_banana','水上剧场交响乐演出彩排\n大号吹出闷响震撼全场鸽群','指挥家热泪盈眶夸赞低音极其浑厚','白帆岛'],
+    ['社区新闻','person','grandma_dj','老城区卫生评比突发反转\n评委被自家鞋带绊倒给了满分','居委会连夜把流动红旗焊死在了墙上','老城区'],
+    ['文体奇闻','person','goose_marathon','夜跑团路线意外跑成贪吃蛇\n领队称只想绕开三家烧烤摊','最终大家还是在第四家烤串店全军覆没','商业街'],
+    ['文化观察','food','modern_banana','自然博物馆恐龙骨架展厅\n游客坚称看到了会动的迷你恐龙','馆长核查后表示那是馆里溜达的肥鼠','镜湖公园'],
+    ['社区动态','person','grandma_dj','广场舞领队研发静音耳麦舞\n百人无声摇摆吓坏过路夜跑者','围观路人称宛如闯入了默片喜剧现场','榕荫里'],
+    ['文体快讯','person','goose_marathon','社区篮球场惊现神级三分\n球卡在篮筐上旋转了整整一分钟','双方球员干脆原地坐下猜它往哪边掉','西关里'],
+    ['艺术奇闻','food','modern_banana','街头雕塑被市民戴上针织帽\n创作者致谢称雕塑终于不冷了','次日又有热心阿姨给它围上了红围巾','海湾新城'],
+    ['社区观察','person','grandma_dj','小区业主群因讨论电梯广告\n意外促成十二对邻居拼单买西瓜','物业感叹这届业主团结得令人动容','海湾新城'],
+    ['文化动态','food','modern_banana','旧书摊惊现九十年代秘籍\n翻开写满如何让猫听话的空话','摊主诚实标价两元并附赠一声叹息','骑楼街市'],
+    ['文体奇闻','person','goose_marathon','镜湖太极方阵遇突发大风\n全员顺势借力打出轻功飘移感','教练点评这叫天人合一顺势而为','镜湖公园'],
+    ['社区新闻','person','grandma_dj','儿童乐园翘翘板成网红点\n排队玩的全是下班后的成年人','保安温柔劝导大朋友们请限玩五分钟','西关里'],
+    ['艺术速递','food','modern_banana','音乐厅布谷鸟花钟整点报时\n机械鸟飞出过猛把话筒顶飞','观众以为是先锋打击乐献上热烈掌声','白帆岛'],
+    ['社区奇闻','city','tiny_apt','阳台大花被被大风吹飞\n沿街飘行三百米精准盖住雕塑','市民盛赞雕塑瞬间有了浓郁居家温情','老城区'],
+
+    // --- 地产、市政、金融与日常魔幻 ---
+    ['地产观察','city','tiny_apt','市中心推零点八平迷你办公舱\n广告语称转身即是诗与远方','体验者表示确实只能转身没法伸腿','海湾新城'],
+    ['市政奇闻','city','pigeon_mayor','市政公园长椅新增防躺扶手\n大爷灵机一动改练单杠引体向上','管理处惊叹老城区体能水平大幅飙升','镜湖公园'],
+    ['财经观察','city','stock_chart','潮湾夜市摊主发行烧烤期货\n提前锁定明晚十串五花肉价格','周边白领纷纷建仓称比炒股踏实多了','骑楼街市'],
+    ['地产追踪','city','tiny_apt','某楼盘宣传步行五分钟到海\n实测需百米冲刺配跳远跨过马路','售楼处回应我们鼓励业主热爱田径运动','风帆湾'],
+    ['市政动态','city','traffic_light','老街四色分类垃圾桶上新\n督导员现场开启灵魂三连问','市民答错一题便获赠五分钟环保演讲','老城区'],
+    ['财经奇闻','city','stock_chart','网红盲盒店开出空盒隐藏款\n说明书称抽中了珍贵的想象空间','收藏圈竟将其炒出原价五倍的离谱高价','商业街'],
+    ['民生观察','city','tea_thermos','中央医院排队叫号机突发浪漫\n将过号提示改播缘分稍纵即逝','候诊大厅瞬间充满淡淡的文学忧伤','中央医院'],
+    ['市政快讯','city','pigeon_mayor','图书馆静音监测牌过于敏感\n有人翻书稍重便亮红灯警告','读者们纷纷练习像忍者一样无声翻页','镜湖公园'],
+    ['地产奇闻','city','tiny_apt','二手房中介力荐复古毛坯房\n称裸露红砖自带工业废土美学','看房者问窗在哪中介指了指头顶天空','老城区'],
+    ['民生追踪','city','vending_boss','快递驿站推出自助寻宝模式\n货架编号全靠老板当日心情排列','居民表示取个包裹堪比玩真人密室逃脱','西关里'],
+    ['金融奇闻','city','stock_chart','理发店推出十年尊享会员卡\n办卡次日招牌换成麻辣烫门店','老板表示剪发与吃烫本质都是悦己消费','商业街'],
+    ['市政观察','city','pigeon_mayor','海湾步道新装智能计步屏\n因算法过于热情走两步显示两万','晨练阿姨们满意拍完照立刻回家睡觉','南港码头'],
+    ['民生奇闻','city','tea_thermos','药店门口免费体重秤坏了\n无论谁站上去都显示五十二公斤','该秤已成为整条街最受欢迎的拍照打卡点','骑楼街市'],
+    ['地产动态','city','tiny_apt','写字楼电梯间推出静音广告\n只放黑白默片反而看呆全楼员工','不少人因看剧情入迷忘记按楼层按钮','海湾新城'],
+    ['市政动态','city','traffic_light','公园音乐喷泉水压意外调满\n水柱直冲六米帮路人免费洗了车','车主表示洗得很干净就是天窗没关','镜湖公园'],
+    ['民生观察','city','vending_boss','自动洗车机突发温柔模式\n洗完后顺便给车顶吹了个造型','车主摸着锃亮车漆直呼比理发店还细心','西环立交'],
+    ['商业新闻','city','stock_chart','潮湾雨伞摊建立气象情报网\n比气象台提前二十分钟涨价五元','网友建议气象局高薪聘请摊主当顾问','商业街'],
+    ['民生奇闻','city','tea_thermos','深夜便利店关东煮大受欢迎\n市民排队半小时只为多打两勺汤','店员表示汤快卖完了萝卜还剩一大锅','海湾新城'],
+    ['市政速递','city','pigeon_mayor','风铃巷百串风铃遇强风齐鸣\n整条巷子自动演奏重金属摇滚','附近摇滚乐队慕名前来采样录新专辑','风车巷'],
+    ['地产观察','city','tiny_apt','海景公寓推出无敌全景浴室\n四面落地玻璃正对热闹商业街','设计师称唯有内心坦荡方能享受阳光','海湾新城'],
+    ['民生动态','city','vending_boss','洗衣店老板误将衬衫熨出折痕\n诚恳称这是今年巴黎最火的立体褶','顾客照完镜子竟觉得还真挺显瘦','骑楼街市'],
+    ['商业奇闻','city','stock_chart','二手市场惊现绝版旧遥控器\n卖家称按静音键能让人内心平静','经查该遥控器其实根本没装电池','老城区'],
+    ['市政观察','city','traffic_light','街头指路牌被大风吹转九十度\n把去海边指成了去隔壁菜市场','不少游客逛完菜场表示比看海更有烟火气','骑楼街市'],
+    ['民生快讯','city','tea_thermos','社区棋牌室启用分贝监测仪\n胡牌呐喊超标将自动播放摇篮曲','大爷们学会了用气声优雅地喊出自摸','榕荫里'],
+
+    // --- 港口、工地、市场与奇人轶事 ---
+    ['工地动态','city','vending_boss','南港工地大喇叭误播下班铃\n全场工友三秒撤离刷新行业纪录','工头拿着盒饭追出两百米喊才上午十点','南港货场'],
+    ['港口奇闻','food','fish_union','东埠鱼市拍卖会惊现乌龙\n买家打了个喷嚏拍下整筐海带','当事买家含泪表示今年全家吃海带补碘','东埠鱼市'],
+    ['街市动态','food','food_queue','果栏榴莲滚动上演街头保龄\n整条街路人整齐捂鼻跳起跨栏','水果摊主一边追榴莲一边喊买一送一','骑楼街市'],
+    ['渔村奇闻','food','fish_union','鹭湾百年虾酱坛意外开封\n鲜香直飘三里外唤醒全村猫狗','村长骄傲表示这叫非遗文化的穿透力','鹭湾渔村'],
+    ['工地观察','city','tiny_apt','水泥地刚抹平惊现迷你脚印\n工头暴怒后决定围栏设为现代艺术','路过游客纷纷拍照留念称赞极具生命力','南港货场'],
+    ['港口速递','rail','ferry_duck','远洋货轮进港鸣笛过于嘹亮\n码头三百只野猫同步垂直起跳','目击者称那画面宛如大型喷泉表演','南港码头'],
+    ['街市奇闻','food','food_queue','早点铺蒸笼突发侧翻事故\n热心街坊帮捡包子顺手买空一笼','老板边道谢边纳闷今天怎么收摊这么早','老城区'],
+    ['渔村动态','person','grandma_dj','鹭湾老戏台夜演锣鼓喧天\n台下野猫跟着鼓点集体踩奶','老戏迷感叹连猫都听懂了这出经典折子戏','鹭湾渔村'],
+    ['工地奇闻','city','vending_boss','物流分拨中心传送带逆转\n三百件快递原地表演太空步','主管冷静表示至少证明机器动力非常充沛','南港货场'],
+    ['街市观察','city','tiny_apt','花店花粉随风飘散整条巷\n五十名路人同步打出齐整喷嚏','路过指挥家惊叹节奏整齐度堪比乐团','商业街'],
+    ['港口动态','food','fish_union','海盐工坊盐堆塌方成雪山\n追跑小孩误以为南方下起大雪','舔了一口后小朋友当场学会了什么叫咸','鹭湾渔村'],
+    ['校园奇闻','person','goose_marathon','小学门口气球挣脱齐飞上天\n小学生顺势宣称作业被气球带走','班主任淡定回应明天请用风筝交作业','榕荫里'],
+    ['街市快讯','person','grandma_dj','街头艺人吹萨克斯突发跑调\n观众以为是神级喜剧疯狂打赏','艺人深受启发当场转型荒诞派演奏家','商业街'],
+    ['影院奇闻','cat','cat_council','影院巨幕前掠过一只小影\n投影放大十米吓撒全场爆米花','观众事后好评称4D特效实在太逼真了','商业街'],
+    ['公园动态','person','goose_marathon','树篱迷宫传出神秘口哨声\n十名游客循声走入同一个死胡同','大家面面相觑决定就地合影留念','镜湖公园'],
+    ['婚礼奇闻','person','grandma_dj','镜湖婚纱照惊现神秘路人入镜\n新郎新娘看成片觉得构图更灵动','摄影师趁机宣布推出野生惊喜抓拍套餐','镜湖公园'],
+    ['商业观察','city','vending_boss','新店开业充气招财猫泄气\n上半身弯腰给每位顾客鞠躬磕头','路人受宠若惊纷纷进店买走两件商品','商业街'],
+    ['港口奇闻','air','seagull_vip','游艇栈桥香槟开瓶水压过大\n软木塞精准击中三米外救生圈','船东称这叫开香槟自带安全演练环节','南港码头'],
+    ['科技观察','city','robot_strike','工业区荧光漆桶翻倒街头\n路过流浪猫滚出一身赛博霓虹纹','摄影博主连夜全城寻猫求签网红合约','南港货场'],
+    ['民生奇闻','city','tea_thermos','西关里老茶馆茶壶突然喷泉\n茶香顺着石板路漫出二十米远','街坊们拿着茶杯出门称今天空气真解腻','老城区'],
+    ['交通奇闻','car','car_gps','外卖小哥电驴后备箱弹开\n热气腾腾的盒饭香气留住半条街','路人纷纷扫码问这单能不能现场加一份','商业街'],
+    ['社区动态','person','angler_empty','菜园自动洒水器突发暴走\n给路过西装白领完成三秒降温','当事白领称除了湿透其实还挺凉快的','西关里'],
+    ['市政观察','city','pigeon_mayor','青岬灯塔摩尔斯灯短暂乱闪\n海事迷破译后发现写着今晚吃啥','值班灯塔员红着脸解释是在给媳妇发信号','青岬灯塔'],
+    ['商业奇闻','city','vending_boss','潮声唱片行巨型黑胶失控\n飙上七百转把店里灰尘甩成龙卷','老板乐观称省了一次深度大扫除费用','风车巷'],
+    ['海滨动态','air','ufo_balloon','帆布商行大风车缆绳崩断\n布帆兜风起飞滑翔整整十二米','围观群众鼓掌直呼潮湾航空事业再添新军','风车巷'],
+    ['社区奇闻','cat','cat_council','幼儿园萌娃隔着栅栏投喂\n把一只路过胖鼠认成了大号仓鼠','老师崩溃喊别摸它正在认真剥花生','白帆岛'],
+    ['海事奇闻','rail','ferry_duck','航海学堂救生艇悄悄脱绳\n顺着海流独自滑出两百米兜风','学员感叹这艇比我们还向往星辰大海','风帆湾'],
+    ['气象奇闻','air','ufo_balloon','北角气象气球误挂食堂菜单\n升空后全区市民抬头研究午饭','大家一致认为红烧狮子头飘得最有气势','青岬灯塔'],
+    ['公园观察','person','goose_marathon','镜湖游船鸭子脚踏船堵船\n十艘大黄鸭在湖心演成水上麻将','管理员划着小艇喊大家先让中间那只鸭过','镜湖公园'],
+    ['城市夜话','city','stock_chart','深夜潮湾街角传出神秘啃咬声\n市民以为闹鬼其实只是松鼠吃核桃','松鼠抬头看了一眼路人继续淡定开壳','老城区'],
+    ['生活速递','food','tea_thermos','便利店冰柜门贴满鼓励便签\n写着拿了雪糕就别再看热量表','当晚该店冰淇淋销量飙升百分之三百','商业街'],
+    ['街坊奇闻','car','parking_legend','大爷给电动三轮装上倒车雷达\n每次倒车都响起震撼的交响乐前奏','整条巷子听见贝多芬就知道大爷买菜回来了','老城区'],
+    ['文化观察','food','modern_banana','潮湾博物馆推出摸鱼专题展\n展柜里只放了一面大镜子照观众','策展人解释每个进来偷懒的人都是展品','海风美术馆'],
+    ['商业动态','city','vending_boss','自动咖啡机连吐八杯浓缩\n顾客捧着八杯咖啡眼神逐渐清醒','本人表示今晚打算顺便把明年工作干完','海湾新城'],
+    ['科技奇闻','city','robot_strike','智能体重秤连上蓝牙音箱\n在全家聚餐时大声播报了真实体重','主人当场拔掉电源宣布从此告别科技生活','海湾新城'],
+    ['饮食观察','food','food_queue','糖水铺老板坚持手工现熬\n因火候太香把隔壁健身房学员勾走','健身教练无奈举着哑铃追过来点单','骑楼街市'],
+    ['交通快讯','car','traffic_light','早高峰公交车突发广播串台\n全车听着评书丝滑通过了最堵路口','乘客下车纷纷催司机明天继续播下回','轨道交通'],
+    ['社会万象','city','pigeon_mayor','潮湾市评选年度最淡定市民\n获奖者在雷雨中稳稳吃完了一碗面','评委会赞其拥有泰山崩于前而加醋的定力','老城区']
   ];
   const categories={
-    car:['carSlips','carCrashes','taxiPark','bikeRack'],
-    cat:['catSlips','catHits','catTrip','treadmill'],
-    person:['npcSlips','ownerSlips','npcHitsMine','ownerHits','npcSteals','npcStartles','escape','crowd','skating','serial',
-      'wedding','officeChair','turnstile','dirtyMop','footprints'],
-    rail:['rail','train','railCat','railPassenger'],
-    air:['caseWash','bagTrip'],
-    food:['buffet','tableWash','snack','poops','drips','flush','robot','vending','shopping','order']
+    car:['carCrashes','tankDeploy','tankFire','ebikeCrash','waterTruck','botDeadlock','weddingConvoy','drivingSchool','nightSnackCart',
+      'icecreamVan','armoredCash','streetSweeper','fruitPickup','rainDuckBoat'],
+    cat:['catSlips','catHits','catTrip','clawMachine','nightDrunk','proposalDrone','barberStall',
+      'dogWalker','lionDance','pancakeFlip','droneShow','photobooth','hotelChoco'],
+    person:['serial','liveHijack','snack','craneSwing','typhoonWave','saltAvalanche','cryoFreeze','magnetLift','zeroDaysReset','geigerPanic',
+      'sofaMovers','rainFountain','stormSelfie','bossPPT','windowSoap','wantedPoster','championPoodle',
+      'morningTree','archRoll','magicBox','bronzeStatue','carwashFoam','hotelLuggage','gymProtein','hospitalNeedle',
+      'fortuneTeller','karaokeBooth','massageChair','treadmillDemo','trampolinePromo','manholeSteam','balloonClown','fogMimic','heatIceblock','noonHammock','nightProjector','mallMannequin','gymYogaBalls','aptMahjong'],
+    rail:['rail','train','stationCollapse','metroBusker','metroRushDoor','metroCabinSwing'],
+    air:['caseWash','bagTrip','delayLunch'],
+    food:['buffet','tableWash','foodPhoto','eggRush','noonLockers','duskCrayfish','aptCabbage',
+      'sugarArt','bubbleTeaLine','cottonCandy','morningJianbing','cafeLatte','officeCoffeeFlood']
+  };
+  const scenes={
+    boom:'explosion',chain:'explosion',lightning:'explosion',
+    building:'collapse',stationCollapse:'collapse',
+    fire:'blaze',chaos:'blaze',
+    tankDeploy:'tank',tankFire:'tank',snack:'tank',
+    rail:'derail',train:'derail',
+    carCrashes:'crash',ebikeCrash:'crash',weddingConvoy:'crash',botDeadlock:'crash',drivingSchool:'crash',fruitPickup:'crash',streetSweeper:'crash',
+    stormSelfie:'explosion',manholeSteam:'explosion',balloonClown:'explosion',karaokeBooth:'explosion',
+    zeroDaysReset:'nuclear',geigerPanic:'nuclear',
+    broken:'wreck',craneSwing:'wreck',typhoonWave:'wreck',saltAvalanche:'wreck',cryoFreeze:'wreck',magnetLift:'wreck',
+    profit:'stock_chart',influence:'stock_chart',
+    liveHijack:'live_hijack',
+    serial:'serial'
   };
   const kindOf=new Map();
   for(const [kind,names] of Object.entries(categories))for(const name of names)kindOf.set(name,kind);
@@ -49,31 +343,60 @@ const TideChannel=(()=>{
     return s.slice(0,at)+'\n'+clip(s.slice(at),18);
   }
 
-  let owner,live,archive;
+  let owner,live,archive,bag=[],lastHeadline='',lastRecap='',slotKey='',slotStory=null;
+  function refillBag(){
+    bag=Array.from({length:daily.length},(_,i)=>i);
+    for(let i=bag.length-1;i>0;i--){
+      const j=Math.floor(Math.random()*(i+1));
+      const tmp=bag[i];bag[i]=bag[j];bag[j]=tmp;
+    }
+    // 避免新一轮随机抽到的第一条与刚播完的上一条撞车。
+    if(bag.length>1 && daily[bag[bag.length-1]][3]===lastHeadline){
+      const swap=Math.floor(Math.random()*(bag.length-1));
+      const tmp=bag[bag.length-1];bag[bag.length-1]=bag[swap];bag[swap]=tmp;
+    }
+  }
+  function drawDaily(){
+    if(!bag.length)refillBag();
+    const [tag,kind,scene,headline,detail,place]=daily[bag.pop()];
+    lastHeadline=headline;
+    return {tag,kind,scene,headline,detail,place,breaking:false};
+  }
+  function drawRecap(){
+    if(archive.length===1){
+      lastRecap=archive[0].headline;
+      return {...archive[0],tag:'灾情回顾',breaking:false};
+    }
+    const pool=archive.filter(r=>r.headline!==lastRecap);
+    const pick=(pool.length?pool:archive)[Math.floor(Math.random()*(pool.length||archive.length))];
+    lastRecap=pick.headline;
+    return {...pick,tag:'灾情回顾',breaking:false};
+  }
   function sync(){
     if(archive&&owner===G.pursuit)return;
     owner=G.pursuit;live=null;archive=[];
+    bag=[];slotKey='';slotStory=null;lastRecap='';
   }
   function broadcast(topic,headline,detail,where,finalPart=false){
     sync();
     if(!owner||G.over||!headline)return;
     const serial=topic==='serial',kind=kindOf.get(topic)||'city';
-    const weather=WX.types().includes(topic);
+    const scene=scenes[topic]||kind;
     // Do not claim that a delayed accident occurred at the player's new position.
     const place=where||(serial?'老城区':kind==='rail'?'轨道交通':topic==='profit'?'潮湾保险':'潮湾市');
-    const story={headline:wrap(headline),detail:caption(detail||(weather?'出行前请留意天气变化':'潮湾新闻台持续关注')),
-      kind,place:clip(place,10),tag:serial?'连续报道':weather?'天气快报':'现场快讯'};
-    if(!weather&&(!serial||finalPart)){
+    const tag=serial?'连续报道':(topic==='tankDeploy'||topic==='tankFire')?'军事围捕':'突发破坏';
+    const story={headline:wrap(headline),detail:caption(detail||'潮湾新闻台持续追踪现场进展'),
+      kind,scene,place:clip(place,10),tag};
+    if(!serial||finalPart){
       // Keep one coherent recap of the four-part serial rather than running
       // the separate installments in reverse chronological order.
-      const replay=serial?{...story,headline:'三人接连滑倒，专家劝阻\n第四名市民前往确认',detail:'老城区不明物体追踪报道'}:story;
+      const replay=serial?{...story,headline:'三人接连滑倒，专家劝阻\n第四名市民前往确认',detail:(place||'老城区')+'不明物体追踪报道'}:story;
       archive=archive.filter(r=>r.headline!==replay.headline);
       archive.unshift(replay);
-      if(archive.length>10)archive.pop();
+      if(archive.length>8)archive.pop();
     }
-    if(!weather||!live||G.t>=live.at+live.duration){
-      live={story,at:G.t,duration:serial?4.5:6,breaking:!weather};
-    }
+    live={story,at:G.t,duration:serial?4.5:9,breaking:true};
+    slotKey='';slotStory=null;
   }
   function now(){
     sync();
@@ -81,18 +404,15 @@ const TideChannel=(()=>{
     if(live&&time>=live.at&&time<live.at+live.duration){
       return {...live.story,breaking:live.breaking,progress:(time-live.at)/live.duration};
     }
-    // A closed-form playlist avoids ticking a distant sign or advancing a
-    // queue once per frame when the player returns after a long absence.
     const start=live?live.at+live.duration:0;
-    const elapsed=Math.max(0,time-start)/6,slot=Math.floor(elapsed),progress=elapsed-slot;
-    const spacing=archive.length>1?2:3;
-    if(archive.length&&slot%spacing===spacing-1){
-      const index=(Math.floor(slot/spacing)+1)%archive.length;
-      return {...archive[index],tag:'本局回顾',breaking:false,progress};
+    const elapsed=Math.max(0,time-start)/SLOT_SECONDS,slot=Math.floor(elapsed),progress=elapsed-slot;
+    const key=start+':'+slot;
+    if(key!==slotKey || !slotStory){
+      slotKey=key;
+      const spacing=archive.length>1?3:4;
+      slotStory=(archive.length&&slot%spacing===spacing-1)?drawRecap():drawDaily();
     }
-    const skipped=archive.length?Math.floor(slot/spacing):0;
-    const [tag,kind,headline,detail,place]=daily[(Math.floor(start/6)+slot-skipped)%daily.length];
-    return {tag,headline,detail,place,kind,breaking:false,progress};
+    return {...slotStory,progress};
   }
-  return {broadcast,now};
+  return {broadcast,now,SLOT_SECONDS,get count(){return daily.length;}};
 })();

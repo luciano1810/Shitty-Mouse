@@ -75,6 +75,9 @@ const TIDE_MARINA_VISITORS=(()=>{
     a.look.sig=npcLookKey(a.look);
     a.carries=false;
     p.model=RIGHUMAN.createHuman(a.look);
+    if(p.model.group.traverse){
+      p.model.group.traverse(ch=>{if(ch.isSkinnedMesh)ch._tidePoseSrc=p.model;});
+    }
     p.node=TIDE_KIT.branch(area.group,'帆影汇 · '+a.name,p.x-F.x0,0,p.z-F.y0,p.yaw);
     p.node.add(p.model.group);
     const shade=new TIDE_KIT.Kit(p.node,0);
@@ -82,8 +85,26 @@ const TIDE_MARINA_VISITORS=(()=>{
     shade.finish();
   }
   const smooth=t=>t*t*(3-2*t);
-  function pose(p,now,dt,owner,first){
+  function hazardAt(x,z,level){
+    const tile=CITY3D.TILE||40,px=x*tile,py=z*tile;
+    if(G.fires && G.fires.length){
+      for(const f of G.fires){
+        if(f.sceneryOnly || (typeof TideFire!=='undefined' && !TideFire.local(f)))continue;
+        if(Math.hypot(f.x-px,f.y-py)<155+(f.r||18))return {kind:'fire',x:f.x/tile,z:f.y/tile};
+      }
+    }
+    if(G.poops && G.poops.length){
+      for(const q of G.poops){
+        if(q.debris || q.expired || q.rail)continue;
+        if(level===3 && !G.inBuilding)continue;
+        if(Math.hypot(q.x-px,q.y-py)<106)return {kind:'poop',x:q.x/tile,z:q.y/tile};
+      }
+    }
+    return null;
+  }
+  function pose(p,now,dt,owner,first,level){
     let x=p.x,z=p.z,yaw=p.yaw;
+    const haz=hazardAt(p.px??p.x,p.pz??p.z,level);
     const damaged=p.wait&&(!owner||owner.broken||owner._hidden);
     if(p.end){
       // 两头各留一秒转身，起步和停步各用半秒变速。
@@ -93,29 +114,52 @@ const TIDE_MARINA_VISITORS=(()=>{
         u>travel-ramp?len-p.speed*.5*(travel-u)**2/ramp:p.speed*(u-.5*ramp);
       z+=back?len-d:d;
       yaw=(back?PI:0)+PI*smooth(Math.max(0,t-travel));
-    }else if(damaged){
+    }else if(damaged || (haz && p.wait)){
       if(p.depart==null||p.depart>now)p.depart=first?now-10:now;
       const dx=p.wait[0]-x,dz=p.wait[1]-z;
-      const t=Math.min(1,(now-p.depart)*1.03/Math.hypot(dx,dz));
+      const t=Math.min(1,(now-p.depart)*(haz?1.45:1.03)/Math.max(.1,Math.hypot(dx,dz)));
       x+=dx*t;z+=dz*t;
       yaw=Math.atan2(dx,dz);
     }else p.depart=null;
+    // 无预设退避点或仍在危险范围内时，额外沿远离方向侧退最多 2.4 米。
+    let pushX=0,pushZ=0;
+    if(haz){
+      const rx=x-haz.x,rz=z-haz.z,rd=Math.hypot(rx,rz)||1;
+      const want=Math.max(0,(haz.kind==='fire'?3.8:2.7)-rd);
+      if(want>0){pushX=rx/rd*Math.min(2.4,want);pushZ=rz/rd*Math.min(2.4,want);}
+    }
+    p.evadeX=(p.evadeX||0)+(pushX-(p.evadeX||0))*Math.min(1,dt*6);
+    p.evadeZ=(p.evadeZ||0)+(pushZ-(p.evadeZ||0))*Math.min(1,dt*6);
+    if(Math.abs(p.evadeX)+Math.abs(p.evadeZ)>.02){
+      x+=p.evadeX;z+=p.evadeZ;
+      if(haz)yaw=Math.atan2(p.evadeX,p.evadeZ);
+    }
     const a=p.actor,tile=CITY3D.TILE||40;
+    if(haz){
+      if(haz.kind==='poop'){
+        a.stinkUntil=Math.max(a.stinkUntil||0,now+1.2);
+        a.stinkFrom={x:haz.x*tile,y:haz.z*tile};
+      }
+      if((p.hazSayCd||0)<now){
+        p.hazSayCd=now+6;
+        a.bubble={txt:haz.kind==='fire'?'着火了！快离开！':'好臭，离远点！',life:2.0,max:2.0};
+      }
+    }
     const dx=first?0:x-p.px,dz=first?0:z-p.pz,delta=Math.hypot(dx,dz);
     a.x=x*tile;a.y=z*tile;a.ang=east-yaw;
     a.vx=dx*tile/dt;a.vy=dz*tile/dt;
     humanStride(a,delta,dt);
     a.walkSpeed=delta*tile/dt;
-    const seated=p.seat&&!damaged,moving=a.walkSpeed>4;
+    const seated=p.seat&&!damaged&&!haz,moving=a.walkSpeed>4;
     a.seatMix=seated?1:0;
     const rx=rat.x/tile-x,rz=rat.y/tile-z;
-    const watch=!moving&&rx*rx+rz*rz<5.4&&rx*Math.sin(yaw)+rz*Math.cos(yaw)>0;
+    const watch=!haz&&!moving&&rx*rx+rz*rz<5.4&&rx*Math.sin(yaw)+rz*Math.cos(yaw)>0;
     a.state=moving?'walk':watch?'curious':'routine';
     a.attention=watch?.23:0;
     a.lookDown=watch?.72:.103+.068*Math.sin(now*.76+p.phase);
     a.lookAngle=watch?Math.atan2(rz,rx):a.ang+.24*Math.sin(now*.67+p.phase);
     const cue=(now+p.phase)%(8.3+(p.seed%33)*.11);
-    a.activity=!watch&&!moving&&cue<3.6?(damaged?'survey':p.action):null;
+    a.activity=!watch&&!moving&&!haz&&cue<3.6?(damaged?'survey':p.action):null;
     a.activityPhase=a.activity?cue/3.6:0;
     // 骨架的持杯层只在常规 walk 状态启用，坐姿与步速仍由 seatMix、walkSpeed 控制。
     a.cup=seated&&p.action==='sip';
@@ -125,31 +169,40 @@ const TIDE_MARINA_VISITORS=(()=>{
     p.node.rotation.y=yaw;
     p.px=x;p.pz=z;p.last=now;
     p.model.update(a,dt);
+    p.model._poseVer=(p.model._poseVer||0)+1;
   }
-  function show(area,near,x,z,now){
+  function show(area,near,x,z,now,level){
     if(!near){area.group.visible=false;return;}
     const arriving=!area.group.visible;
     area.group.visible=true;
     const owners=area===garden?cafeOwners():null;
-    let budget=3;
+    const strict=typeof Tide!=='undefined'&&!!Tide.strictVerify;
+    let budget=strict?3:1,createMs=0;
     for(const p of area.people){
       const dz=z-Math.max(p.z,Math.min(p.end||p.z,z)),d2=(p.x-x)**2+dz*dz;
       if(d2>38*38){if(p.node)p.node.visible=false;continue;}
-      if(!p.node){if(budget--<=0)continue;create(area,p);}
+      if(!p.node){
+        if(!strict&&(budget<=0||createMs>=2.0))continue;
+        if(strict&&budget<=0)continue;
+        const t0=strict?0:performance.now();
+        create(area,p);
+        if(t0)createMs+=performance.now()-t0;
+        budget--;
+      }
       const first=arriving||!p.node.visible||p.last==null||now<p.last||now-p.last>.35;
       p.node.visible=true;
       const owner=p.cafe?owners?.[p.cafe]:p.owner;
       if(!first&&now-p.last<(d2<121?.014:d2<484?.04:.09)&&
         !(p.wait&&p.depart==null&&(!owner||owner.broken||owner._hidden)))continue;
-      pose(p,now,first?.016:Math.max(.001,now-p.last),owner,first);
+      pose(p,now,first?.016:Math.max(.001,now-p.last),owner,first,level);
     }
   }
   function update(live,x,z){
     if(!hall)return;
     const room=G.inBuilding,now=G.t||0;
     const available=!!rat&&(!room||room.id===F.id)&&TIDE_MARINA.open();
-    show(hall,available&&live<=0&&Math.abs(x-1290)<52&&Math.abs(z-624)<50&&!BAYRAIL.active(),x,z,now);
-    show(garden,available&&live===3&&room?.level===3&&Math.abs(x-1312)<50&&Math.abs(z-644)<58,x,z,now);
+    show(hall,available&&live<=0&&Math.abs(x-1290)<52&&Math.abs(z-624)<50&&!BAYRAIL.active(),x,z,now,0);
+    show(garden,available&&live===3&&room?.level===3&&Math.abs(x-1312)<50&&Math.abs(z-644)<58,x,z,now,3);
   }
   function stats(){
     function tally(area){

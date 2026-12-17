@@ -99,8 +99,9 @@ const Pranks=(()=>{
     }
     if(!--q.left)dirty.delete(n);
   }
+  const isMallHub=b=>!!(b&&(b.complex||(b.kind==='mall'&&(b.district==='commercial'||b.district==='cape-strand')&&b.floorCount>=4)));
   function enterMall(plan,street){
-    if(!street||!dirty||run!==G.pursuit||!plan.atrium||plan.level||!plan.spawn)return;
+    if(!street||!dirty||run!==G.pursuit||(!plan.atrium&&!isMallHub(plan.building))||plan.level||!plan.spawn)return;
     const end=plan.spawn;
     if(gap(end,rat)>1.65*T)return;
     const n=street.npcs.find(a=>{
@@ -356,7 +357,7 @@ const Pranks=(()=>{
   function spin(b,dt){
     const units=G.pursuit.map===MAP[G.floor]?G.pursuit.units:[];
     if(!b.rider&&b.cool<=now()){
-      const a=G.cats.concat(G.owners,units).find(n=>local(n)&&!n.altitude&&!n.onFire&&!(n.slideT>0||n.slipT>0)&&
+      const a=G.cats.concat(G.owners,units).find(n=>local(n)&&!n.altitude&&n.role!=='tank'&&!n.onFire&&!(n.slideT>0||n.slipT>0)&&
         (n.state==='chase'||n.hunt||n.state==='hunt')&&gap(n,b)<T*.96&&visible(b,n));
       if(a){b.rider=a;b.until=now()+1.63;announce('turnstile');sound(b,'turn');}
     }
@@ -752,7 +753,7 @@ const Pranks=(()=>{
       const equipment=p.objs.find(o=>!o.broken&&o.kind==='treadmill');
       world.gym=walkway(lane(2,equipment?place(equipment):center)||lane(1.3,center),true);
     }
-    if(!b.complex)return;
+    if(!isMallHub(b))return;
     world.belt=walkway(lane(3.6,preference(.45,.19)),false);
     if(!p.level){
       world.door=revolving(lane(0,p.spawn,.89));

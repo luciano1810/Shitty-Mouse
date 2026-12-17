@@ -7,6 +7,9 @@ const Burrow=(()=>{
     holes=[0,1].flatMap(floor=>MAP[floor].objs.filter(o=>o.kind==='hole').map(ref=>({
       kind:'hole',ref,floor,doorFocus:true,x:(ref.x+.5)*TILE,y:(ref.y+.5)*TILE,r:reach,label:'鼠洞'
     })));
+    if(typeof DistrictPlay!=='undefined'&&DistrictPlay.holes){
+      for(const h of DistrictPlay.holes())holes.push(h);
+    }
     crate=active=waiting=disarmed=held=null;offset=null;emerged=-1;
     G.inHole=false;G.campT=G.holeSaves=G.holeDwell=0;
   }

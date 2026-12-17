@@ -301,13 +301,16 @@ const SURFACE3 = (function(){
         uniform vec4 smWeather;
         uniform vec3 smSun;
         void main(){
-          vec3 strand=normal*tip.x*(.81-.39*smWeather.y)+vec3(tip.y,-.12*tip.x,-.78*tip.x);
+          vec3 flow=vec3(0.,-.24,-1.);
+          vec3 tang=flow-normal*dot(flow,normal);
+          float tl=max(length(tang),.0001);
+          vec3 strand=normal*tip.x*(.26-.14*smWeather.y)+(tang/tl)*tip.x*.78+vec3(tip.y*.45,0.,0.);
           vec4 pos=modelViewMatrix*vec4(position+strand,1.);
           float rim=max(0.,1.-abs(dot(normalize(normalMatrix*normal),normalize(-pos.xyz))));
           float lambert=max(0.,dot(normalize(normalMatrix*normal),mat3(viewMatrix)*smSun));
-          float alpha=(.09+.53*rim)*(1.-smoothstep(1.7,4.5,-pos.z));
+          float alpha=(.06+.36*rim)*(1.-smoothstep(1.7,4.5,-pos.z));
           if(tip.z>smWeather.z-1.57)alpha=0.;
-          col=vec4(color*(.47+.30*smWeather.x+.67*lambert),alpha);
+          col=vec4(color*(.66+.24*smWeather.x+.42*lambert),alpha);
           gl_Position=projectionMatrix*pos;
         }`,
       fragmentShader:`
@@ -383,7 +386,7 @@ const SURFACE3 = (function(){
     m.needsUpdate=true;
     return m;
   }
-  const floorCodes={'.':1,'*':1,w:1,b:1,h2:1,c2:1,',':2,k2:2,r:3,b2:3,z:4,o:4,g:4,y:5,t:5,'=':6};
+  const floorCodes={'.':1,'*':1,w:1,b:1,h2:1,c2:1,',':2,k2:2,r:3,b2:3,z:4,o:4,g:4,y:5,t:5,c:5,a:5,'=':6};
   function ground(m,grid,x,z,w,h,originX=x,originZ=z){
     const data=new Uint8Array(4*w*h),tex=new THREE.DataTexture(data,w,h,THREE.RGBAFormat);
     const plan={tex,area:new THREE.Vector4(originX,originZ,1/w,1/h)};

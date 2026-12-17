@@ -728,14 +728,22 @@ const TIDE_MARINA_LAYOUT=(()=>{
       }
     }
     sails(p,b,(levels-p.level)*p.storey);
+    yield;
     TIDE_MARINA_MARKET.gallery(p,b,local(p,b));
     g.add(finishBatch(b,'ci3:marina-sails',owned));
+    yield;
   }
 
-  function ceiling(p,b){
-    const box=local(p,b),top=p.storey-.23,officeFloor=!!p.work;
+  function ceiling(p,b,emit){
+    const draw=b&&local(p,b);
+    function box(c,x,y,z,w,h,d,finish){
+      if(draw)draw(c,x,y,z,w,h,d,finish);
+      if(emit&&finish==='emit')emit(x,y-h/2,z,w,d,d===.049?.48:.92);
+    }
+    const top=p.storey-.23,officeFloor=!!p.work;
     const core=(x,z)=>x>21&&x<32&&z>=7&&z<=13.5;
     function panel(x,z,w,d,c){
+      if(emit)return emit(x,top-.022,z,w,d,w>d?1.32:.79);
       b.plane(metal,w+.09,d+.095,p.x0+x,top-.01,p.y0+z,Math.PI/2,0,'metal');
       b.plane(c,w,d,p.x0+x,top-.022,p.y0+z,Math.PI/2,0,'emit');
     }
@@ -868,6 +876,7 @@ const TIDE_MARINA_LAYOUT=(()=>{
     }
   }
 
+  const dirTexCache=new Map();
   // 每层只生成一张中文字牌贴图。面板和悬杆进入普通材质合批，文字共用一个网格。
   function directory(p,group,batch,owned,makeCanvas){
     const list=p.directory.concat([
@@ -876,28 +885,47 @@ const TIDE_MARINA_LAYOUT=(()=>{
       {x:23.5,z:13.103,nx:0,nz:1,title:(p.level+1)+'F　帆影汇',sub:'MARINA   /   LIFTS',
         color:0x21494a,width:2.41,y:2.684,height:.429}
     ]);
-    const box=local(p,batch),width=1024,height=Math.ceil(list.length/2)*128;
-    const canvas=makeCanvas(width,height),g=canvas.getContext('2d');
-    if(!g)return;
+    const box=local(p,batch),slotW=1024,slotH=128,effW=1018,effH=124;
+    const width=slotW*2,height=Math.ceil(list.length/2)*slotH;
     const positions=[],uv=[],index=[];
-    g.textAlign='center';g.textBaseline='middle';
+    let map=dirTexCache.get(p.level);
+    let g=null;
+    if(!map){
+      const canvas=makeCanvas(width,height);
+      g=canvas.getContext('2d');
+      if(!g)return;
+      g.textAlign='center';g.textBaseline='middle';
+      map=new THREE.CanvasTexture(canvas);
+      map.encoding=THREE.sRGBEncoding;map.anisotropy=4;
+      dirTexCache.set(p.level,map);
+    }
     for(const [i,item] of list.entries()){
       const {x,z,nx,nz,title,sub,color,width:w,y,height:h=.575}=item;
-      const u=i%2*512,v=Math.floor(i/2)*128;
-      g.fillStyle='#'+color.toString(16).padStart(6,'0');
-      g.fillRect(u,v,512,128);
-      g.fillStyle='#e1b97b';
-      g.fillRect(u+14,v+11,4,106);g.fillRect(u+494,v+11,4,106);
-      g.fillStyle='#fff3d3';
-      g.font='bold 51px "PingFang SC","Microsoft YaHei",sans-serif';
-      g.fillText(title,u+256,v+44,455);
-      g.fillStyle='#f2d2a0';
-      g.font='500 25px "PingFang SC",sans-serif';
-      g.fillText(sub,u+256,v+96,455);
+      const u=i%2*slotW,v=Math.floor(i/2)*slotH;
+      if(g){
+        // 按实际牌面宽高比预缩放横轴，避免不同宽度的路牌共用定宽贴图时字体被拉扁。
+        const ratio=w/h,sx=(effW/effH)/ratio,halfW=ratio*effH*.5;
+        const textMax=Math.max(120,halfW*2-56);
+        g.save();
+        g.beginPath();g.rect(u,v,slotW,slotH);g.clip();
+        g.fillStyle='#'+color.toString(16).padStart(6,'0');
+        g.fillRect(u,v,slotW,slotH);
+        g.translate(u+slotW*.5,v+slotH*.5);
+        g.scale(sx,1);
+        g.fillStyle='#e1b97b';
+        g.fillRect(-halfW+14,-53,4,106);g.fillRect(halfW-18,-53,4,106);
+        g.fillStyle='#fff3d3';
+        g.font='bold 51px "PingFang SC","Microsoft YaHei",sans-serif';
+        g.fillText(title,0,-20,textMax);
+        g.fillStyle='#f2d2a0';
+        g.font='500 25px "PingFang SC",sans-serif';
+        g.fillText(sub,0,32,textMax);
+        g.restore();
+      }
       const start=positions.length/3;
       for(const b of [-1,1])for(const a of [-1,1]){
         positions.push(p.x0+x+a*nz*w*.5,y+b*h*.5,p.y0+z-a*nx*w*.5);
-        uv.push((u+256+a*253)/width,1-(v+64-b*62)/height);
+        uv.push((u+slotW*.5+a*effW*.5)/width,1-(v+slotH*.5-b*effH*.5)/height);
       }
       index.push(start,start+1,start+2,start+1,start+3,start+2);
       const bx=x-nx*.038,bz=z-nz*.038;
@@ -906,20 +934,19 @@ const TIDE_MARINA_LAYOUT=(()=>{
       for(const k of [-1,1])box(brass,bx+nz*k*w*.32,top-length*.5,bz-nx*k*w*.32,
         .026,length,.026,'metal');
     }
-    const map=new THREE.CanvasTexture(canvas);
-    map.encoding=THREE.sRGBEncoding;map.anisotropy=4;
     const mat=new THREE.MeshBasicMaterial({map,toneMapped:false}),geo=new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
     geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(index);
     const mesh=new THREE.Mesh(geo,mat);
     mesh.name='ci3:marina-directory';group.add(mesh);
-    owned.texs.push(map);owned.mats.push(mat);owned.geos.push(geo);
+    owned.mats.push(mat);owned.geos.push(geo);
   }
 
   function* fitOut(p,group,batch,owned,helpers){
     if(p.atrium){
       yield* atrium(p,group,owned,helpers);
       shopTrims(p,batch,p.level,0,false);
+      yield;
     }else slab(p,batch,p.level+1,helpers.verticalOpenings);
     trimLift(p,batch);
     ceiling(p,batch);
@@ -932,6 +959,30 @@ const TIDE_MARINA_LAYOUT=(()=>{
     yield;
     directory(p,group,batch,owned,helpers.makeCanvas);
   }
-  return {layout,shell,fitOut,floorColor,trimTile,isVoid};
+  // Group adjacent panels and linear strips. Upper offices are set back
+  // from the terrace, and the north light well spans two storeys.
+  function lighting(p,put){
+    ceiling(p,null,(x,y,z,w,d,power)=>{
+      put(x,z,y-.055,5.6,power,null,null,false,w>=d?w:0,d>w?d:0);
+    });
+    if(p.work){
+      // Wall lights face the open-air garden rather than floating above it.
+      if(p.terrace)for(const [side,start,count] of p.terrace){
+        const mid=start+count/2;
+        const x=side==='W'?office.l-.28:side==='E'?office.r+.28:mid;
+        const z=side==='N'?office.t-.28:side==='S'?office.b+.28:mid;
+        put(x,z,2.28,5.6,.58,null,null,true);
+      }
+      if(p.terrace)for(const o of p.objs){
+        // Garden posts, cafe parasols and planters carry their own luminaires.
+        const h={light:2.37,cafe:2.62,bar:2.04,tree:.49,seat:.48}[o.gardenRole];
+        if(!h)continue;
+        const x=o.x-p.x0+o.w/2,z=o.y-p.y0+o.h/2;
+        if(h<1&&(x<8||x>60||z<33))continue;
+        put(x,z,h,h<1?3.2:5.6,h<1?.18:.62,null,o,true);
+      }
+    }
+  }
+  return {layout,shell,fitOut,floorColor,trimTile,isVoid,lighting};
 })();
 if(typeof module!=='undefined')module.exports=TIDE_MARINA_LAYOUT;

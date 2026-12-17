@@ -13,7 +13,7 @@ const TIDE_AIRFIELD=(()=>{
   const apronV=TIDE_SITE.local(...rw.apron[0])[1];
   const quarter=PI*.5,clamp=(v,l=0,h=1)=>Math.max(l,Math.min(h,v));
   const ink=0x283640,rubber=0x222a2d,steel=0x8998a0,pale=0xd3d8d6,
-    paint=0xf0ebda,amber=0xf9c550,vermilion=0xda583d,blue=0x34617b,
+    paint=0xe6e1d0,amber=0xd9a63a,vermilion=0xda583d,blue=0x34617b,
     turquoise=0x178087,slate=0x586469,fluor=0xffefca;
   const plane=new THREE.PlaneGeometry(1,1).rotateX(-quarter);
   let root,elapsed=0,ready=false,ops,tow;
@@ -85,6 +85,7 @@ const TIDE_AIRFIELD=(()=>{
     const lamp=new THREE.PointLight(color,0,distance,2);
     lamp.position.set(x,y,z);
     parent.add(lamp);lamps.push({lamp,energy,owner});
+    return lamp;
   }
   function stencil(k,x,z,text,width,depth,h,yaw,color=paint){
     const glyphs={0:'abcedf',1:'bc',2:'abged',3:'abgcd',4:'fgbc',
@@ -113,26 +114,62 @@ const TIDE_AIRFIELD=(()=>{
   const atApron=arc(south-turn,apron-turn,turn,0,quarter);
   const offApron=arc(north+turn,apron-turn,turn,quarter,quarter);
   const toThreshold=arc(north-turn,offset+turn,turn,0,-quarter);
+  // Keep the whole pattern visible at distance. Only nearby lenses need
+  // spill on wheels and pavement. k.matrix includes the reversed threshold.
+  const markers=[],markerPool=[];
+  function marker(k,x,y,z,color,owner){
+    const p=new THREE.Vector3(x,y,z).applyMatrix4(k.matrix);
+    markers.push({p,color,owner});
+  }
+  function runwayLights(eye,on){
+    const near=[];
+    if(on>.01)for(const m of markers){
+      if(m.owner?.broken)continue;
+      const d2=dist2(m.p.x,m.p.z,eye);
+      if(d2<100)near.push({m,d2});
+    }
+    near.sort((a,b)=>a.d2-b.d2);
+    const cutoff=near[4]?.d2??100;
+    for(let i=0;i<4;i++){
+      const entry=near[i];
+      if(!entry){if(markerPool[i])markerPool[i].intensity=0;continue;}
+      if(!markerPool[i]){
+        markerPool[i]=new THREE.PointLight(0xffffff,0,1.32,2);
+        root.add(markerPool[i]);
+      }
+      const lamp=markerPool[i],{m,d2}=entry;
+      lamp.position.copy(m.p);lamp.color.setHex(m.color);
+      lamp.intensity=.24*on*(1-THREE.MathUtils.smoothstep(d2,.6*cutoff,cutoff));
+    }
+  }
   function inset(k,x,z,color,level=.097){
     // Freestanding approach lights can be knocked over. Embedded taxiway
     // lights remain flush and add no blockers to the wheel path.
     if(level>.18){
-      piece(k,'light',x,z,.154,.154,level+.053,k=>{
+      const owner=piece(k,'light',x,z,.154,.154,level+.053,k=>{
         k.cyl(0,level*.47,0,.048,level,slate);
         k.cyl(0,level+.02,0,.078,.066,color,'emit');
       },H,0,true);
+      marker(k,x,H+level+.02,z,color,owner);
       return;
     }
     // Flush metal bezel and lens. Stock lights used to rise by up to 196 mm
     // with no corresponding body, so the player's feet disappeared in them.
     k.cyl(x,H-.0005,z,.098,.005,slate);
     k.cyl(x,H+.002,z,.074,.002,color,'emit');
+    marker(k,x,H+.068,z,color);
   }
   function runway(k){
-    // Continuous turf and drainage swales between parallel paved lanes.
-    patch(k,L/2,9,L+62,56,.015,0x727e58,'foliage');
+    // Continuous turf and drainage swales between parallel paved lanes (with mowed grass bands).
+    patch(k,L/2,9,L+62,56,.015,0x6e7b54,'foliage');
+    for(let gx=-16;gx<L+20;gx+=14){
+      patch(k,gx,9,7,54,.0156,0x78855c,'foliage');
+    }
     const inland=apron-37;
-    patch(k,(taxiStart+taxiEnd)*.5,37+inland*.5,taxiEnd-taxiStart+27,inland,.015,0x727e58,'foliage');
+    patch(k,(taxiStart+taxiEnd)*.5,37+inland*.5,taxiEnd-taxiStart+27,inland,.015,0x6e7b54,'foliage');
+    for(let gx=taxiStart-6;gx<taxiEnd+8;gx+=14){
+      patch(k,gx,37+inland*.5,7,inland-2,.0156,0x77845b,'foliage');
+    }
     patch(k,L/2,-19.17,L+61,1.13,.019,slate,'asphalt');
     patch(k,L/2,0,L+53,width+5.4,.019,0x9a9f99,'stone');
     patch(k,L/2,0,L+50,width+1.71,.022,0x505b5b,'asphalt');
@@ -145,7 +182,7 @@ const TIDE_AIRFIELD=(()=>{
     for(const s of [north,south]){
       const arr=arc(s+(s===north?turn:-turn),offset+turn,turn,-quarter,(s===north?-1:1)*quarter);
       strip(k,arr,13.08,.027,0x596367,'asphalt');
-      strip(k,arr,.19,.035,amber);
+      strip(k,arr,.19,.035,amber,'asphalt');
     }
     for(let i=0;i<=L+1;i+=14){
       patch(k,i,0,.027,width,.028,0x30383b,'asphalt');
@@ -167,7 +204,7 @@ const TIDE_AIRFIELD=(()=>{
       for(const [start,end] of [[26,north-17],[north+17,south-17],[south+17,L-25]]){
         if(end<=start)continue;
         for(const t of [0,.184])patch(k,(start+end)/2,offset+sign*(5.31+t),
-          end-start,.089,.032,amber);
+          end-start,.089,.032,amber,'asphalt');
       }
       for(let i=27;i<L-20;i+=10){
         if(sign===1&&rw.links.some(s=>Math.abs(i-s)<17))continue;
@@ -175,8 +212,8 @@ const TIDE_AIRFIELD=(()=>{
       }
     }
     for(let i=22;i<L-21;i+=7.7)patch(k,i,offset,.167,.167,.038,0x5efeb5,'emit');
-    patch(k,L/2,offset,L-44,.204,.0353,amber);
-    for(const pts of [eastLoop,westLoop,toApron,toThreshold])strip(k,pts,.218,.0352,amber);
+    patch(k,L/2,offset,L-44,.204,.0353,amber,'asphalt');
+    for(const pts of [eastLoop,westLoop,toApron,toThreshold])strip(k,pts,.218,.0352,amber,'asphalt');
     for(let end=0;end<2;end++){
       k.at(end?L:0,0,0,end?PI:0,()=>{
         patch(k,.51,0,.88,width-.75,.036,paint);
@@ -211,10 +248,10 @@ const TIDE_AIRFIELD=(()=>{
   function taxiLink(k,s){
     const mid=(offset+apron)*.5,start=offset+turn,end=apron-turn;
     patch(k,s,mid,13.06,apron-offset,.0264,0x5d686a,'asphalt');
-    patch(k,s,mid,.2,end-start+.04,.0357,amber);
+    patch(k,s,mid,.2,end-start+.04,.0357,amber,'asphalt');
     for(let t=start+1;t<end;t+=6.4)patch(k,s,t,.169,.169,.039,0x57e2af,'emit');
     for(const side of [-1,1]){
-      for(const d of [5.91,6.13])patch(k,s+side*d,mid,.102,end-start,.034,amber);
+      for(const d of [5.91,6.13])patch(k,s+side*d,mid,.102,end-start,.034,amber,'asphalt');
       for(let t=start+3;t<end;t+=7.65)inset(k,s+side*6.84,t,0x5ac4ff,.11);
     }
   }
@@ -382,7 +419,15 @@ const TIDE_AIRFIELD=(()=>{
       k.cyl(0,height-.02,0,.093,.154,vermilion,'emit');
       for(const h of [.376,.62])k.box(0,h,0,.646,.095,.642,amber);
     },H,yaw,true);
-    pointLight(group,x+Math.sin(yaw)*3.86,height-.831,z+Math.cos(yaw)*3.86,0xffefcd,2.318,height*1.78,owner);
+    // The housing is only 33 cm in front of the mast. Aim the beam
+    // towards the apron instead of moving its origin out over the pavement.
+    const along=d=>world(x+Math.sin(yaw)*d,z+Math.cos(yaw)*d);
+    const [sx,sz]=along(.41),[tx,tz]=along(height*.58);
+    const flood=new THREE.SpotLight(0xffefcd,0,height*1.86,.93,.46,2);
+    flood.position.set(sx,H+height-.51,sz);
+    flood.target.position.set(tx,H,tz);
+    group.add(flood);
+    lamps.push({lamp:flood,energy:5.8,owner});
   }
   const oldMetal=0x495a66;
   function bollard(k,x,z){
@@ -488,7 +533,6 @@ const TIDE_AIRFIELD=(()=>{
       });
       for(const d0 of [-1,1])bollard(k,x+side*(8.284+d0*.41),z+11.37);
       for(let j=0;j<3;j++)cabinet(k,x+side*10.727,z-3.16+j*1.593,1.221,.964,1.399);
-      pointLight(group,x+side*5.882,7.36,z,0xffeedc,1.73,12.4,structure);
     }
     transfer(piece(k,'wall',x,z-d*.5,w,.252,h,k=>{
       k.box(0,h*.5,0,w,h,.218,silver,'metal');
@@ -499,7 +543,11 @@ const TIDE_AIRFIELD=(()=>{
       k.box(x,h-.61,z+d*.5,w+.325,1.529,.518,turquoise,'metal');
       k.box(x,h-.484,z+d*.5+.313,14.981,.939,.226,ink,'metal');
       k.sign(x,h-.486,z+d*.5+.429,14.652,.884,'白帆航空   /   机务中心     03    MAINTENANCE','',0,'#102e3a','#eff1e7');
-      for(const dx of [-6.41,0,6.41])k.box(x+dx,7.719,z,.223,.107,13.64,fluor,'emit');
+      for(const dx of [-6.41,0,6.41]){
+        k.box(x+dx,7.719,z,.223,.107,13.64,fluor,'emit');
+        const [cx,cz]=world(x+dx,z),[ex,ez]=world(x+dx,z+6.82);
+        LIGHT3.bar(group,cx,7.61,cz,2*(ex-cx),2*(ez-cz),2.65,null,structure,8.1);
+      }
     });
     for(let i=0;i<3;i++){
       const p=x-6.41+i*6.41;
@@ -945,7 +993,8 @@ const TIDE_AIRFIELD=(()=>{
       blink.visible=tick<.065||tick>.157&&tick<.201;
       if(a.height<8&&lampsOn>.16&&close<129*129){
         beam.intensity=1.78*lampsOn;
-        beam.position.set(a.x-sn*13.828,floor+.05,a.z-cs*13.828);
+        // Apply the same pitch and roll as the nose mesh on rotation and flare.
+        beam.position.set(0,.05,-13.828).applyQuaternion(vehicle.quaternion).add(vehicle.position);
         beam.target.position.set(a.x-sn*25.34,H,a.z-cs*25.34);
       }
       if(close<123*123 && a.height<2){
@@ -1005,9 +1054,12 @@ const TIDE_AIRFIELD=(()=>{
     const on=globalThis.DAY3?.view?.lamps||0;
     for(const {group,x,z,r2} of areas)group.visible=dist2(x,z,eye)<r2;
     for(const {x,z,range,run} of operations)if(dist2(x,z,eye)<range*range)run(elapsed,step);
+    runwayLights(eye,on);
     for(const {lamp,energy,owner} of lamps){
       const p=lamp.position;
-      lamp.intensity=!owner?.broken&&dist2(p.x,p.z,eye)<49*49?energy*on:0;
+      const d2=dist2(p.x,p.z,eye);
+      const fade=1-THREE.MathUtils.smoothstep(d2,40**2,49**2);
+      lamp.intensity=owner?.broken?0:energy*on*fade;
     }
     airTraffic.length=0;
     for(const j of jets){j.yieldToPilot(elapsed,step);j.run(elapsed,eye,on);}

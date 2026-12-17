@@ -89,7 +89,8 @@
   cam.position.set(targetB.x0-8,4,bz);cam.lookAt(bx,4,bz);cam.updateMatrixWorld();
   CB3.update(cam.position.x,cam.position.z,1/60);
 
-  // Punch first exterior ground-floor breach and check indoor loose-prop ejection
+  // Punch first exterior ground-floor breach (modern concrete requires capybara or explosion) and check indoor loose-prop ejection
+  rat.hero='capybara';
   let breached=false;
   for(let k=0;k<8 && !breached;k++){
     breached=CITYBREACH.hit(targetB,targetB.x0,Math.floor(bz),8,false,true,0);
@@ -99,14 +100,15 @@
   assert.ok(snapBreach.dynamic.some(d=>['carton','bottle','can'].includes(d[1])) && snapBreach.pushes.length>=1,
     '外墙破开瞬间应从室内向街道喷出带向外冲量的真实 Jolt 物理杂物');
 
-  // Punch remaining breaches to trigger structural instability & progressive collapse
-  for(let lv=0;lv<Math.min(3,targetB.floors.length);lv++){
-    for(let z=targetB.y0+1;z<=targetB.y1-1;z++){
-      if(CITYBREACH.ruined(targetB.id))break;
-      CITYBREACH.hit(targetB,targetB.x0,z,10,true,true,lv,true);
-      CITYBREACH.hit(targetB,targetB.x1,z,10,true,true,lv,true);
-    }
+  // Destroy all outer load-bearing walls on 1F to trigger structural instability & progressive collapse
+  const bearing=CITYBREACH.bearingStatus(targetB);
+  assert.ok(bearing.total>=4,'建筑应标记外围四角承重墙');
+  for(const z of bearing.zones){
+    const [lvStr,coord]=z.cells[0].split(':');
+    const [tx,tz]=coord.split(',').map(Number);
+    CITYBREACH.hit(targetB,tx,tz,30,true,true,Number(lvStr),true);
   }
+  rat.hero='rat';
   // Advance past the 0.62s instability delay so progressive collapse begins
   G.t+=.72;
   CITYDAMAGE.update(.05);
@@ -120,7 +122,8 @@
     CITYDAMAGE.update(.05);
   }
   const midElems=cbModel.group.matrix.elements;
-  assert.ok(midElems[13]<-.35,'坐塌中段大楼整体 Y 坐标应显著加速下沉');
+  const midCenter=new THREE.Vector3(bx,0,bz).applyMatrix4(cbModel.group.matrix);
+  assert.ok(midCenter.y<-.35,'坐塌中段大楼中心 Y 坐标应显著加速下沉: '+midCenter.y);
   assert.ok(Math.abs(midElems[1])+Math.abs(midElems[9])>.01,'坐塌中段大楼应朝受损侧发生刚体倾角');
 
   // Finish the remaining collapse duration and verify 3D structural remains() is visible on the street!

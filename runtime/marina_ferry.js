@@ -38,6 +38,8 @@ const TIDE_MARINA_FERRY=(()=>{
           if(i===1||i===10){
             const u=i===1?A:D,v=i===1?B:C;
             k.beam([u[0],u[1]-.061,u[2]],[v[0],v[1]-.061,v[2]],.021,light,'emit',true);
+            LIGHT3.bar(k.root,(u[0]+v[0])/2,(u[1]+v[1])/2-.1,(u[2]+v[2])/2,
+              v[0]-u[0],v[2]-u[2],1.24,null,o,4.8);
           }
         }
         if(j===1||j===4)for(const dir of [-1,1]){

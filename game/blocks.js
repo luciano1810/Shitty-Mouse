@@ -74,7 +74,7 @@ function fillLot(g, bi, bj, x0, y0, x1, y1, w, h){
   const place=outdoorLayout(g,x0,y0,x1,y1);
   // 平行车位、掉头通道和装卸区分列南北，成组放置可破坏的货物。
   for(let x=x0+1; x+4<=x1; x+=5){
-    place('parkedcar',x,y0+1,4,2,1,{solid:false,breakable:true,hp:7});
+    place('parkedcar',x,y0+1,4,2,1,{solid:false,breakable:true,hp:9,maxHp:9});
   }
   const top=y0+Math.max(6,Math.floor(h*.46));
   const left=x0+1,right=x1-1,mid=x0+(w>>1);

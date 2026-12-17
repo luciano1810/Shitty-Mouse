@@ -348,7 +348,7 @@ const FX3 = (function(){
   let flameSys = null, smokeSys = null, sparkSys = null, simSys = null;
   let burnFlameSys = null;
   let fxLight = null;
-  let lastFireNear = 1e9;
+  let torchLight,blastLight;
 
   /* 燃烧实体的火舌精灵：圆点叠在身体上像一串火球，换成竖长火焰形状 */
   let _flameTex = null;
@@ -391,7 +391,9 @@ const FX3 = (function(){
 
     fxLight = new THREE.PointLight(0xff9a4a, 0, 16, 2);
     fxLight.position.set(50, 2, 50);
-    scene.add(fxLight);
+    torchLight=new THREE.SpotLight(0xffda99,0,7,.31,.46,2);
+    blastLight=new THREE.PointLight(0xffb85c,0,26,2);
+    scene.add(fxLight,torchLight,torchLight.target,blastLight);
   }
 
   function updateFires(state, dt){
@@ -483,13 +485,14 @@ const FX3 = (function(){
     checkExtinguishedFires(fires, wet);
 
     /* 火光照亮附近：一盏共享点光，找最近的火 / 燃烧实体 */
-    lastFireNear = Math.min(nearestD, burnN > 0 ? nearestBurnD2 : 1e9);
     // 光源数参与着色器编译。熄火时将共享点光强度归零，避免切换整场景的程序。
-    if (nearest && nearestD < 28 * 28){
+    if (nearest && nearestD < 28 * 28 && !(burnN>0 && nearestBurnD2<Math.max(nearestD,100))){
       fxLight.position.set(w3x(nearest.x), floorY + 0.9, w3z(nearest.y));
       fxLight.color.setRGB(1.0, 0.52, 0.20);
       fxLight.intensity = (1.75 + Math.sin(t * 13.7) * 0.32 + Math.sin(t * 6.9) * 0.24) *
         clamp3(1.25 - Math.sqrt(nearestD) / 34, 0.35, 1.25);
+      // Near fires already own a Godot flame light. Keep only the distant proxy.
+      fxLight.intensity*=THREE.MathUtils.smoothstep(nearestD,10*10,15*15);
       fxLight.distance = 18;
       if(nearestD<16*16) FINISH3.shimmer(fxLight.position.x,floorY+1.16,fxLight.position.z,.21,.4);
     } else if (burnN > 0 && nearestBurnD2 < 24 * 24){
@@ -1339,7 +1342,7 @@ const FX3 = (function(){
       const ox = w3x(o.x), oz = w3z(o.y);
       const d2c = (ox - cam.x) * (ox - cam.x) + (oz - cam.z) * (oz - cam.z);
       if (d2c > 30 * 30) continue;
-      /* 太近的光锥只剩两条亮边，像两根白柱子；保留点光，锥面不画 */
+      /* 近处只保留实际照明，避免镜头穿过光锥。 */
       if (d2c < 6 * 6){
         if (d2c < bestTorchD){ bestTorchD = d2c; bestTorch = o; }
         continue;
@@ -1351,7 +1354,8 @@ const FX3 = (function(){
       const bdx = dx, bdy = -0.10, bdz = dz;
 
       const len = 4.7 + torch * 1.0;
-      /* 镜头在光锥里 → 只保留点光，不画锥面 */
+      if (d2c < bestTorchD){ bestTorchD = d2c; bestTorch = o; }
+      /* 镜头在光锥里只保留实际照明。 */
       if (camInBeam(ox, oz, dx, dz, len, 1.15, cam)) continue;
       beamMatrix(torchWide, torchCount, ox, handY, oz, bdx, bdy, bdz, len, 0.90);
       beamMatrix(torchCore, torchCount, ox, handY, oz, bdx, bdy, bdz, len * 0.96, 0.44);
@@ -1363,7 +1367,6 @@ const FX3 = (function(){
       glowSys.push(ox + dx * 2.9, floorY + 0.03, oz + dz * 2.9,
         1.0, 0.82, 0.54, 0.10 * torch, 1.6);
 
-      if (d2c < bestTorchD){ bestTorchD = d2c; bestTorch = o; }
     }
 
     torchWide.count = torchCount;
@@ -1373,18 +1376,21 @@ const FX3 = (function(){
     torchCore.instanceMatrix.needsUpdate = true;
     torchLit = torchCount;
 
-    /* 手电比火更近时，把共享点光让给手电：地板上有一团跟着走的光 */
-    if (bestTorch && bestTorchD < lastFireNear){
-      const ox = w3x(bestTorch.x), oz = w3z(bestTorch.y);
-      const a = (typeof bestTorch.ang === 'number') ? bestTorch.ang : 0;
-      fxLight.position.set(ox + Math.cos(a) * 1.5, floorY + 1.05, oz + Math.sin(a) * 1.5);
-      fxLight.color.setRGB(1.0, 0.84, 0.60);
-      fxLight.intensity = 0.95 * clamp3(bestTorch.torch || 0, 0, 1);
-      fxLight.distance = 10;
+    // The nearest flashlight has its own cone and never steals the fire light.
+    torchLight.intensity=0;
+    if(bestTorch && bestTorchD<15*15){
+      const a=Number.isFinite(bestTorch.ang)?bestTorch.ang:0;
+      const x=w3x(bestTorch.x),z=w3z(bestTorch.y),y=floorY+1.22*(bestTorch.look?.scale||1);
+      torchLight.position.set(x,y,z);
+      torchLight.target.position.set(x+5*Math.cos(a),y-.5,z+5*Math.sin(a));
+      torchLight.intensity=1.68*clamp3(bestTorch.torch,0,1)*(1-THREE.MathUtils.smoothstep(bestTorchD,9*9,15*15));
     }
 
     /* ---------- 车灯 ---------- */
     const cars = (state && state.cars) || [];
+    const gain=LIGHT3.headlightsGain(DAY3.view);
+    carMatWide.uniforms.uOpacity.value=.045*gain;
+    carMatCore.uniforms.uOpacity.value=.070*gain;
     let beamCount = 0;
     carLit = 0;
 
@@ -1397,33 +1403,33 @@ const FX3 = (function(){
       if (d2c > 30 * 30) continue;
       if (d2c < 5 * 5) continue;
 
-      const dir = CAR_DIRS[c.dir] || CAR_DIRS[0];
-      const fdx = dir[0], fdz = dir[1];
+      const yaw=CONTACT3.carYaw(c);
+      const fdx=Math.sin(yaw),fdz=Math.cos(yaw);
       const lx = -fdz, lz = fdx;   // 侧向
-      const half = 0.72;
-      const baseY = floorY + 0.52;
+      const half=LIGHT3.carLength(c)*.49,offset=LIGHT3.lampOffset(c);
+      const baseY=(c.deckY||0)+.52;
       const fx0 = cx + fdx * half, fz0 = cz + fdz * half;
       /* 镜头贴着车头/在灯柱里：跳过锥面，避免整屏泛白 */
-      if (camInBeam(cx, cz, fdx, fdz, 10.0, 1.1, cam)) continue;
+      if (gain>.01 && !camInBeam(fx0, fz0, fdx, fdz, 10.0, 1.1, cam)){
+        /* 两束前灯 */
+        for (let s = -1; s <= 1; s += 2){
+          const ox = fx0 + lx * offset * s;
+          const oz = fz0 + lz * offset * s;
+          beamMatrix(carWide, beamCount, ox, baseY, oz, fdx, -.47/6, fdz, 10.0, 0.90);
+          beamMatrix(carCore, beamCount, ox, baseY, oz, fdx, -.47/6, fdz, 9.6, 0.40);
+          beamCount++;
+        }
 
-      /* 两束前灯 */
-      for (let s = -1; s <= 1; s += 2){
-        const ox = fx0 + lx * 0.24 * s;
-        const oz = fz0 + lz * 0.24 * s;
-        beamMatrix(carWide, beamCount, ox, baseY, oz, fdx, -0.055, fdz, 10.0, 0.90);
-        beamMatrix(carCore, beamCount, ox, baseY, oz, fdx, -0.055, fdz, 9.6, 0.40);
-        beamCount++;
+        /* 地面光池 */
+        glowSys.push(fx0 + fdx * 3.2, baseY - .49, fz0 + fdz * 3.2,
+          1.0, 0.86, 0.60, 0.075*gain, 2.4);
       }
-
-      /* 地面光池 */
-      glowSys.push(fx0 + fdx * 3.2, floorY + 0.03, fz0 + fdz * 3.2,
-        1.0, 0.86, 0.60, 0.075, 2.4);
 
       /* 尾灯（红） */
       const rx = cx - fdx * (half + 0.02), rz = cz - fdz * (half + 0.02);
       const brake = (c.brake || 0) > 0.4;
       for (let s = -1; s <= 1; s += 2){
-        glowSys.push(rx + lx * 0.25 * s, baseY + 0.02, rz + lz * 0.25 * s,
+        glowSys.push(rx + lx * offset * s, baseY + 0.02, rz + lz * offset * s,
           1.0, brake ? 0.18 : 0.10, 0.06,
           brake ? 0.95 : 0.65, brake ? 0.34 : 0.22);
       }
@@ -2737,7 +2743,7 @@ const FX3 = (function(){
   }
 
   function fireBlast(wx, wz, floor, R, power){
-    const gy = floor === 1 ? FLOOR1_Y : 0;
+    const gy = floor===simFloor ? floorY : floor===1 ? FLOOR1_Y : 0;
     const b = allocBlast();
     b.x = wx; b.z = wz; b.gy = gy;
     b.R = R; b.power = power;
@@ -2975,13 +2981,14 @@ const FX3 = (function(){
     stepCh(poolBlastGlow, blastGlowSys, dt);
     stepCh(poolChaosSmoke, chaosSmokeSys, dt);
 
-    /* 4) 爆炸点光压过火光（离镜头最近的那次） */
+    /* 4) 独立爆炸余光（离镜头最近的那次） */
+    blastLight.intensity=0;
     if (bestB && bestD < 42 * 42){
       const lifeK = clamp3(bestB.life / bestB.max, 0, 1);
-      fxLight.position.set(bestB.x, bestB.gy + 1.0, bestB.z);
-      fxLight.color.setRGB(1.0, 0.70, 0.36);
-      fxLight.intensity = (2.8 * lifeK + 0.5) * clamp3(1 - Math.sqrt(bestD) / 42, 0.15, 1.0);
-      fxLight.distance = 26;
+      blastLight.position.set(bestB.x, bestB.gy + 1.0, bestB.z);
+      blastLight.color.setRGB(1.0, 0.70, 0.36);
+      blastLight.intensity = (2.8 * lifeK * (1-THREE.MathUtils.smoothstep(lifeK,.64,1))) * clamp3(1 - Math.sqrt(bestD) / 42, 0.15, 1.0);
+      blastLight.distance = 26;
       FINISH3.shimmer(bestB.x,bestB.gy+1.34,bestB.z,.36,.48+.52*lifeK);
     }
 

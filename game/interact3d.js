@@ -35,23 +35,23 @@ const I3 = (function(){
      ========================================================= */
   const SHOW = {
     source: {
-      dur: 0.46, impact: 0.30,
+      dur: 0.42, impact: 0.28,
       phases: [
-        { t: 0.00, id: 'reach',    dur: 0.12 },   // 两爪扒门
-        { t: 0.12, id: 'rummage',  dur: 0.18 },   // 探身进去翻
-        { t: 0.30, id: 'pull',     dur: 0.16 }    // 后仰收手，门回弹
+        { t: 0.00, id: 'reach',    dur: 0.08 },   // 两爪扒门
+        { t: 0.08, id: 'rummage',  dur: 0.20 },   // 探身进去翻找
+        { t: 0.28, id: 'pull',     dur: 0.14 }    // 翻出收手，门回弹
       ]
     },
     item: {
-      dur: 0.34, impact: 0.18,
+      dur: 0.24, impact: 0.12,
       phases: [
-        { t: 0.00, id: 'pickup', dur: 0.18 },     // 低头叼
-        { t: 0.18, id: 'taunt',  dur: 0.16 }      // 抬头，道具上浮
+        { t: 0.00, id: 'pickup', dur: 0.12 },     // 低头叼
+        { t: 0.12, id: 'taunt',  dur: 0.12 }      // 抬头，道具上浮
       ]
     },
     npc: {
-      dur: 0.46, impact: 0.26,
-      phases: [{ t: 0.00, id: 'leap', dur: 0.46 }] // 蹲 → 抛物线 → 落地缓冲
+      dur: 0.38, impact: 0.20,
+      phases: [{ t: 0.00, id: 'leap', dur: 0.38 }] // 蹲 → 抛物线 → 落地缓冲
     },
     stairs: {
       dur: 0.38, impact: 0.18,
@@ -154,7 +154,7 @@ const I3 = (function(){
   };
 
   api.busy = function(){
-    return !!(cur && BLOCKING[cur.kind]);
+    return !!(cur && BLOCKING[cur.kind] && !cur.committed);
   };
 
   api.state = function(){
@@ -228,6 +228,7 @@ const I3 = (function(){
       door: kind === 'source' ? doorFor(target) : null,
       doorK: 0,
       doorSfx: false,
+      rummagePuff: false,
       itemRef: (kind === 'item' && target) ? target.ref : null,
       itemMoved: false,
       liftY: 0,
@@ -259,7 +260,7 @@ const I3 = (function(){
     const x = c.tx, y = c.ty;
 
     /* 音效永远由这里发（它知道是哪个动作在演出）。 */
-    if (c.kind === 'source') sfx('search');
+    if (c.kind === 'source') sfx('pickup');
     else if (c.kind === 'item') sfx('pickup');
     else if (c.kind === 'stairs') sfx('stairs');
     else if (c.kind === 'pipe') sfx('pipe');
@@ -317,29 +318,41 @@ const I3 = (function(){
     let rx = 0, rz = 0;
 
     if (c.kind === 'source'){
-      /* 0-0.12 扒门；0.12-0.30 探身；0.30 后收手 */
+      /* 0-0.08 立刻扒门；0.08-0.28 探身左右翻找；0.28 后翻出收手 */
       let lean;
-      if (p < 0.12) lean = (p / 0.12) * 0.55;
-      else if (p < 0.30) lean = 0.55 + 0.45 * Math.sin(((p - 0.12) / 0.18) * PI / 2);
-      else lean = 0.55 * (1 - clamp01((p - 0.30) / 0.16));
-      ox = c.dirX * 0.07 * lean;
-      oz = c.dirY * 0.07 * lean;
-      oy = -0.012 * lean;
-      rx = c.baseRotX - 0.16 * lean;   // 前倾（+Z 朝前，负 X 轴转角让头往下）
-      /* 门：前摇打开，命中后回弹。阻尼只放在这里，门本身只认 0..1 */
-      const targetK = (p >= 0.05 && p < 0.30) ? 1 : 0;
+      if (p < 0.08){
+        lean = (p / 0.08) * 0.62;
+      } else if (p < 0.28){
+        const u = (p - 0.08) / 0.20;
+        lean = 0.62 + 0.38 * Math.sin(u * PI * 0.5);
+        const dig = Math.sin(u * PI * 3.5);
+        rz = dig * 0.13;
+        oy = -0.014 * lean + Math.abs(dig) * 0.010;
+        if (!c.rummagePuff && u >= 0.52){
+          c.rummagePuff = true;
+          worldBurst(c.tx, c.ty, '#e6d7b8', 5, 38);
+        }
+      } else {
+        lean = 0.60 * (1 - clamp01((p - 0.28) / 0.14));
+      }
+      ox = c.dirX * 0.075 * lean;
+      oz = c.dirY * 0.075 * lean;
+      if (p < 0.08 || p >= 0.28) oy = -0.012 * lean;
+      rx = c.baseRotX - 0.18 * lean;   // 前倾（+Z 朝前，负 X 轴转角让头往下）
+      /* 门：按下立刻响应打开，翻找结束回弹。阻尼只放在这里，门本身只认 0..1 */
+      const targetK = p < 0.28 ? 1 : 0;
       const prev = c.doorK;
-      c.doorK = damp(c.doorK, targetK, targetK > prev ? 20 : 11, dt);
+      c.doorK = damp(c.doorK, targetK, targetK > prev ? 24 : 13, dt);
       if (c.door) c.door.set(c.doorK);
-      if (!c.doorSfx && p >= 0.05){ c.doorSfx = true; sfx('door'); }
+      if (!c.doorSfx){ c.doorSfx = true; sfx('door'); }
     } else if (c.kind === 'item'){
-      if (p < 0.18){
-        oy = -0.028 * Math.sin(clamp01(p / 0.18) * PI * 0.5);
+      if (p < 0.12){
+        oy = -0.028 * Math.sin(clamp01(p / 0.12) * PI * 0.5);
         rx = c.baseRotX - 0.16;
         ox = c.dirX * 0.03;
         oz = c.dirY * 0.03;
       } else {
-        const k = clamp01((p - 0.18) / 0.16);
+        const k = clamp01((p - 0.12) / 0.12);
         oy = 0.035 * Math.sin(k * PI);
         rx = c.baseRotX - 0.16 * (1 - k);
         if (env.itemFx && c.itemRef){
@@ -348,7 +361,7 @@ const I3 = (function(){
         }
       }
     } else if (c.kind === 'npc'){
-      const j0 = 0.12, j1 = 0.26;
+      const j0 = 0.08, j1 = 0.20;
       if (p < j0){
         sy = 0.88; oy = -0.022; rx = c.baseRotX - 0.12;
       } else if (p < j1){
@@ -480,8 +493,9 @@ const I3 = (function(){
     while (c.nextPhase < c.phases.length && c.t >= c.phases[c.nextPhase].t){
       const ph = c.phases[c.nextPhase++];
       setPose(ph.id, ph.dur);
-      /* 探身翻找的第一下：门内冷气/灰尘先扑出来一点 */
+      /* 探身翻找的第一下：播翻找沙沙声，门内冷气/灰尘先扑出来一点 */
       if (ph.id === 'rummage' && c.kind === 'source'){
+        sfx('search');
         worldBurst(c.tx, c.ty, '#cfe6ee', 6, 34);
       }
     }

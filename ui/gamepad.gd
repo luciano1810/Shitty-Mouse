@@ -6,8 +6,9 @@ const MOVE_DEAD = .165
 const LOOK_DEAD = .19
 const TRIGGER_ON = .52
 const TRIGGER_OFF = .34
-const REPEAT_DELAY = .34
+const REPEAT_DELAY = .30
 const REPEAT_RATE = .11
+const REPEAT_FAST = .045
 const DIRECTIONS = {
 	JOY_BUTTON_DPAD_LEFT:Vector2.LEFT, JOY_BUTTON_DPAD_RIGHT:Vector2.RIGHT,
 	JOY_BUTTON_DPAD_UP:Vector2.UP, JOY_BUTTON_DPAD_DOWN:Vector2.DOWN
@@ -31,13 +32,14 @@ var sent_motion = false
 var charge_held = false
 var run_held = false
 var focused: Array = []
-var video_anchor = Vector2.ZERO
+var switch_col = 0
 var cursor = Vector2.ZERO
 var cursor_valid = false
 var pointing = false
 var drag: Dictionary = {}
 var repeat_dir = Vector2.ZERO
 var repeat_time = 0.
+var repeat_hold = 0.
 var zoom_time = 0.
 var last_pulse = ""
 var last_lives = -1
@@ -95,7 +97,6 @@ func mouse_or_keyboard() -> void:
 	if not active:
 		return
 	active=false
-	video_anchor=Vector2.ZERO
 	pointing=false
 	drag={}
 	_stop_vibration()
@@ -110,7 +111,7 @@ func label(key: String) -> String:
 func hint(text: String) -> String:
 	if not active:
 		return text
-	if text.begins_with("左键锁定鼠标") or text.begins_with("左半屏移动"):
+	if text.begins_with("左键锁定鼠标") or text.begins_with("左键 / 空格") or text.begins_with("左半屏移动"):
 		return "左摇杆移动 · 右摇杆视角 · %s 蓄满松开喷射 · %s 地图 · %s 暂停"%[label("A"),label("Y"),label("Start")]
 	var s=text.replace("空格 / 左键",label("A")).replace("轻点屏幕挣脱",label("A")+" 挣脱")
 	s=s.replace("空格键",label("A")).replace("空格",label("A")).replace("Shift",label("RT"))
@@ -146,10 +147,10 @@ func _cancel(keep_held: bool) -> void:
 	charge_held=false
 	run_held=false
 	pointing=false
-	video_anchor=Vector2.ZERO
 	drag={}
 	repeat_dir=Vector2.ZERO
 	repeat_time=0.
+	repeat_hold=0.
 	zoom_time=0.
 	if not keep_held:
 		axes.fill(0.)
@@ -202,6 +203,18 @@ func present(info: Dictionary) -> void:
 	last_over=over
 	last_run=h.run
 
+func _can_switch_display_tab(target_tab: int) -> bool:
+	if ui.panel!="settings" or ui.category!=0 or not ui.dialog.is_empty():
+		return false
+	if ui.display_tab==target_tab:
+		return false
+	# Keep LT free for fine slider tuning if focused on a slider with finer steps.
+	if target_tab==0:
+		var here=_selection(_choices())
+		if here and here.meta.get("kind")=="slider" and float(here.meta.get("fine_step",0.))<float(here.meta.get("pad_step",0.)):
+			return false
+	return true
+
 func axis(id: int,index: int,value: float) -> void:
 	if not foreground or index<0 or index>=axes.size():
 		return
@@ -224,7 +237,14 @@ func axis(id: int,index: int,value: float) -> void:
 		triggers_blocked=maxf(axes[JOY_AXIS_TRIGGER_LEFT],axes[JOY_AXIS_TRIGGER_RIGHT])>TRIGGER_OFF
 		return
 	if index==JOY_AXIS_TRIGGER_LEFT:
-		left_trigger=v>(TRIGGER_OFF if left_trigger else TRIGGER_ON)
+		var down=v>(TRIGGER_OFF if left_trigger else TRIGGER_ON)
+		if down==left_trigger:
+			return
+		left_trigger=down
+		if down and _can_switch_display_tab(0):
+			ui._dispatch(["display_tab",0])
+			focused=ui.settings_first_focus()
+			ui.queue_redraw()
 	else:
 		var down=v>(TRIGGER_OFF if right_trigger else TRIGGER_ON)
 		if down==right_trigger:
@@ -232,8 +252,10 @@ func axis(id: int,index: int,value: float) -> void:
 		right_trigger=down
 		if not down:
 			drag={}
-		elif ui.modal in ["title","pause","over"]:
-			_activate()
+		elif _can_switch_display_tab(1):
+			ui._dispatch(["display_tab",1])
+			focused=ui.settings_first_focus()
+			ui.queue_redraw()
 
 func button(id: int,key: int,on: bool) -> void:
 	if not foreground:
@@ -254,6 +276,7 @@ func button(id: int,key: int,on: bool) -> void:
 				ui.game.enqueue(["key","Space",false,"pad"])
 		if key in DIRECTIONS:
 			repeat_dir=Vector2.ZERO
+			repeat_hold=0.
 		return
 	if buttons.has(key):
 		return
@@ -306,7 +329,8 @@ func _play_button(key: int) -> void:
 		JOY_BUTTON_RIGHT_STICK:
 			ui.game.enqueue(["pad_center"])
 		JOY_BUTTON_LEFT_STICK:
-			if ui.data.note and ui.data.note[3]:
+			var story=ui.data.get("hud",{}).get("news")
+			if (ui.data.note and ui.data.note[3]) or (story is Array and story.size()>=6 and bool(story[5])):
 				ui._dispatch(["follow"])
 
 func _play_step(left: Vector2,right: Vector2,dt: float) -> void:
@@ -380,25 +404,53 @@ func _menu_button(key: int) -> void:
 		_begin_repeat(DIRECTIONS[key])
 		return
 	if key in [JOY_BUTTON_B,JOY_BUTTON_BACK]:
-		if ui.panel:
+		if not ui.dialog.is_empty():
+			var prev=ui.dialog
+			ui._dispatch(["cancel_clear" if prev=="clear" else "cancel_dialog"])
+			if prev=="clear":
+				focused=["clear"]
+			elif prev=="quit" and ui.modal=="title":
+				focused=["confirm","quit"]
+			elif prev=="to_title":
+				focused=["confirm","to_title"]
+			elif prev=="quit" and ui.modal=="pause":
+				focused=["confirm","quit"]
+		elif ui.panel=="settings":
+			ui._dispatch(["close_settings"])
+			if ui.dialog.is_empty():
+				focused=[]
+		elif ui.panel:
 			ui._dispatch(["panel",""])
 			focused=[]
-		elif ui.confirming:
-			ui._dispatch(["cancel_clear"])
-			focused=["clear"]
 		elif ui.modal=="pause":
 			ui._dispatch(["pause",false])
 		elif ui.modal=="over":
 			ui._dispatch(["again",true])
 		else:
-			focused=["start"]
-			pointing=false
-			ui.queue_redraw()
+			ui._dispatch(["confirm","quit"])
 		return
 	if key==JOY_BUTTON_A:
 		_activate()
 		return
-	if ui.confirming:
+	if not ui.dialog.is_empty():
+		return
+	if ui.panel=="settings":
+		if key==JOY_BUTTON_X:
+			ui._dispatch(["reset_category"])
+			if ui.category==0 and ui.display_tab==0:
+				_sync_graphics_focus()
+			return
+		if key==JOY_BUTTON_START:
+			ui.flush_input()
+			ui._dispatch(["apply"])
+			focused=[]
+			return
+		if key in ZOOM:
+			var delta=int(ZOOM[key])
+			ui._dispatch(["category",posmod(ui.category+delta,4)])
+			focused=ui.settings_first_focus()
+			ui.queue_redraw()
+			return
 		return
 	if not ui.panel and ui.modal in ["title","pause","over"] and key==JOY_BUTTON_Y:
 		var badges=ui.modal=="title" or (ui.modal=="over" and not ui.data.book.newBadges.is_empty())
@@ -406,7 +458,6 @@ func _menu_button(key: int) -> void:
 		focused=[]
 		return
 	if ui.panel=="badges" and (key in ZOOM or key in [JOY_BUTTON_X,JOY_BUTTON_Y]):
-		pointing=false
 		var step=int(ZOOM[key]) if key in ZOOM else (-1 if key==JOY_BUTTON_X else 1)
 		ui._dispatch(["badge_scroll",step])
 		focused=["badge_group",ui.badge_sheets[ui.badge_page].first]
@@ -414,33 +465,20 @@ func _menu_button(key: int) -> void:
 	if ui.panel=="journal" and key in [JOY_BUTTON_X,JOY_BUTTON_Y]:
 		ui._dispatch(["book_scroll",-1 if key==JOY_BUTTON_X else 1])
 		return
-	if key in [JOY_BUTTON_X,JOY_BUTTON_Y] and ui.graphics_open():
-		var here=_selection(_choices())
-		ui.flush_input()
-		pointing=false
-		drag={}
-		video_anchor=here.rect.get_center() if here and here.action[0]=="edit" else ui.VIDEO_LIST.get_center()
-		ui.video_key(KEY_PAGEUP if key==JOY_BUTTON_X else KEY_PAGEDOWN)
-		ui.queue_redraw()
-		return
 	if not ui.panel and ui.modal=="title" and key==JOY_BUTTON_X:
 		ui._dispatch(["spawn",not ui.airport_start])
-		focused=["spawn",ui.airport_start]
+		focused=["spawn"]
 		return
 	if key==JOY_BUTTON_START:
 		ui._dispatch(_default_action())
 		return
 	if key in ZOOM:
-		pointing=false
 		var delta=int(ZOOM[key])
 		if ui.panel=="journal":
 			ui._dispatch(["book_tab",ui.journal_tab+delta])
 			focused=["book_tab",ui.journal_tab]
 		elif ui.panel=="manual":
 			return
-		elif ui.panel=="settings":
-			focused=["category",posmod(ui.category+delta,4)]
-			ui._dispatch(focused)
 		elif ui.modal=="title":
 			var heroes=ui.options.heroes
 			var idx=0
@@ -449,7 +487,6 @@ func _menu_button(key: int) -> void:
 					idx=i
 					break
 			ui._dispatch(["hero",heroes[posmod(idx+delta,heroes.size())][0]])
-			focused=["start"]
 		elif ui.modal=="pause":
 			return
 		else:
@@ -467,61 +504,72 @@ func _default_action() -> Array:
 		return ["again",false]
 	return ["start"]
 
+func _default_focus() -> Array:
+	if not ui.dialog.is_empty():
+		if ui.dialog=="unsaved":
+			return ["apply"]
+		if ui.dialog=="clear":
+			return ["cancel_clear"]
+		return ["cancel_dialog"]
+	if ui.panel=="settings":
+		return ui.settings_first_focus()
+	if ui.panel=="journal":
+		return ["book_tab",ui.journal_tab]
+	if ui.panel=="badges":
+		return ["badge_group",ui.badge_sheets[ui.badge_page].first] if not ui.badge_sheets.is_empty() else ["panel",""]
+	return _default_action()
+
+func is_focused(command: Array) -> bool:
+	if not active or pointing or command.is_empty():
+		return false
+	var target=focused if not focused.is_empty() else _default_focus()
+	return _signature(command)==target
+
+func settings_context_hints() -> Array:
+	var target=focused if not focused.is_empty() else _default_focus()
+	if target.is_empty():
+		return [[label("A"),"确认"]]
+	if target[0]=="stepper":
+		return [["←/→","切换选项"],[label("A"),"下一项"]]
+	var here=_selection(_choices())
+	var kind=here.meta.get("kind","") if here else ""
+	if kind=="slider":
+		var fine=float(here.meta.get("fine_step",0.))<float(here.meta.get("pad_step",0.))
+		if fine:
+			return [["←/→","调节（按住加速）"],[label("LT")+"+←/→","微调"]]
+		return [["←/→","调节（按住加速）"]]
+	if kind=="switch":
+		return [[label("A"),"切换开 / 关"]]
+	return [[label("A"),"确认"]]
+
 func _choices() -> Array:
 	var result=[]
 	for hit in ui.hit_zones:
-		var a=hit.action
-		if a[0]=="video_scroll" and not pointing:
+		if hit.meta.get("skip_pad",false):
 			continue
-		if not ui.confirming or a[0] in ["clear","cancel_clear"]:
-			result.append(hit)
+		if not ui.dialog.is_empty():
+			if hit.meta.get("zone","")=="dialog":
+				result.append(hit)
+			continue
+		result.append(hit)
 	return result
 
 func _signature(command: Array) -> Array:
-	# Toggles change their last argument after dispatch. Keep the same control.
+	# Toggles and spawn change their trailing boolean argument after dispatch.
 	if command.size()==3 and command.back() is bool:
 		return command.slice(0,2)
+	if command.size()==2 and command[0]=="spawn":
+		return ["spawn"]
 	return command
-
-func _video_control(hits: Array,origin: Vector2,vertical: float=0.) -> Dictionary:
-	var nearest={}
-	var cost=INF
-	for hit in hits:
-		if hit.action[0]!="edit":
-			continue
-		var offset: Vector2=hit.rect.get_center()-origin
-		if vertical!=0. and offset.y*vertical<=5.:
-			continue
-		var score=absf(offset.y)+.06*absf(offset.x)
-		if score<cost:
-			nearest=hit
-			cost=score
-	return nearest
 
 func _selection(hits: Array) -> Dictionary:
 	if hits.is_empty():
 		return {}
-	# Scrolling rebuilds the visible rows on the next draw. Keep the same
-	# column and prefer the closest available control over the Apply button.
-	if video_anchor!=Vector2.ZERO and ui.graphics_open() and not pointing:
-		var nearest=_video_control(hits,video_anchor)
-		if nearest:
-			focused=_signature(nearest.action)
-			video_anchor=Vector2.ZERO
-		return nearest
-	video_anchor=Vector2.ZERO
-	if pointing:
-		for hit in hits:
-			if hit.rect.has_point(cursor):
-				return hit
-		return {}
-	var initial=_default_action()
-	if ui.confirming:
-		initial=["cancel_clear"]
+	var initial=_default_focus()
 	var fallback=hits[0]
 	for hit in hits:
 		var id=_signature(hit.action)
-		if id==focused:
+		if not focused.is_empty() and id==focused:
 			return hit
 		if id==initial:
 			fallback=hit
@@ -533,50 +581,145 @@ func _activate() -> void:
 	if hit.is_empty():
 		return
 	focused=_signature(hit.action)
-	if hit.action[0]=="video_scroll":
-		drag=hit
-		ui.video_drag(ui.ui_origin+cursor*ui.factor,true)
+	if hit.meta.get("kind","")=="stepper":
+		ui._dispatch(["stepper",hit.meta.key,1])
 		return
 	if not hit.slider.is_empty():
-		if pointing:
-			drag=hit
-			_point_slider()
-		else:
-			_slide(hit,1)
+		_slide(hit,1)
 		return
 	ui.flush_input()
 	ui._dispatch(hit.action)
-	if ui.graphics_open() and hit.action[0]=="edit" and not pointing:
-		video_anchor=hit.rect.get_center()
-	if hit.action[0]=="panel":
+	if hit.action[0] in ["panel","confirm","cancel_dialog","cancel_clear","discard_settings","apply"]:
 		focused=[]
-		pointing=false
-	elif hit.action[0]=="clear" and ui.confirming:
+	elif hit.action[0]=="display_tab":
+		focused=ui.settings_first_focus()
+	elif hit.action[0]=="clear" and ui.dialog=="clear":
 		focused=["cancel_clear"]
-		pointing=false
-	elif hit.action[0]=="hero" and ui.modal=="title":
-		focused=["start"]
 
 func _slide(hit: Dictionary,delta: int) -> void:
 	var a=hit.action
 	var scale=hit.slider
-	var current=ui.draft[a[1]]
-	var value=snappedf(float(current)+delta*scale[2],scale[2])
+	var current=float(ui.draft[a[1]])
+	var fine=float(hit.meta.get("fine_step",scale[2]))
+	var step_size=fine if left_trigger else float(hit.meta.get("pad_step",scale[2]))
+	if not left_trigger and repeat_hold>.85:
+		step_size*=2.
+	var value=snappedf(current+delta*step_size,fine)
 	value=clampf(value,scale[0],scale[1])
 	if not is_equal_approx(value,current):
 		ui._dispatch(a+[value])
 
-func _point_slider() -> void:
-	var s=drag.slider
-	var rect: Rect2=drag.rect
-	var pos=clampf((cursor.x-rect.position.x)/rect.size.x,0.,1.)
-	var value=clampf(snappedf(lerpf(s[0],s[1],pos),s[2]),s[0],s[1])
-	ui.waiting[str(drag.action)]=drag.action+[value]
-
 func _begin_repeat(direction: Vector2) -> void:
 	repeat_dir=direction
 	repeat_time=REPEAT_DELAY
+	repeat_hold=0.
 	_navigate(direction)
+
+func _settings_rows() -> Array:
+	var rows=[]
+	if ui.category==0:
+		rows.append({"kind":"bar","items":[["display_tab",0],["display_tab",1]]})
+		if ui.display_tab==0:
+			rows.append({"kind":"bar","items":[["preset",0],["preset",1],["preset",2],["preset",3]]})
+			for entry in ui.video_row_entries():
+				rows.append({"kind":"video","row":entry.row,"items":entry.items})
+		else:
+			rows.append({"kind":"single","items":[["stepper","mode"]]})
+			if ui.draft.mode!=0:
+				rows.append({"kind":"single","items":[["stepper","res"]]})
+			rows.append({"kind":"single","items":[["stepper","limit"]]})
+			rows.append({"kind":"single","items":[["edit","sync"]]})
+			rows.append({"kind":"single","items":[["edit","dynamic"]]})
+			rows.append({"kind":"single","items":[["edit","scale"]]})
+	elif ui.category==1:
+		rows.append({"kind":"single","items":[["edit","clock"]]})
+		rows.append({"kind":"bar","items":[["edit","cycle",3],["edit","cycle",6],["edit","cycle",12],["edit","cycle",24],["edit","cycle",0]]})
+	elif ui.category==2:
+		for r in ui.CAMERA_ROWS:
+			rows.append({"kind":"single","items":[["edit",r[0]]]})
+		rows.append({"kind":"pair","items":[["edit","invertY"],["edit","autoCenter"]]})
+	elif ui.category==3:
+		if not ui.draft.muted:
+			for r in ui.AUDIO_ROWS:
+				rows.append({"kind":"single","items":[["edit",r[0]]]})
+		rows.append({"kind":"single","items":[["edit","muted"]]})
+	rows.append({"kind":"bar","items":[["close_settings"],["reset_category"],["apply"]]})
+	return rows
+
+func _sync_graphics_focus() -> void:
+	if not ui.graphics_open():
+		return
+	var entries=ui.video_row_entries()
+	if entries.is_empty():
+		return
+	var mid_row=(ui.video_scroll+ui.VIDEO_LIST.size.y*.5)/ui.VIDEO_ROW_HEIGHT-.5
+	var best=entries[0]
+	var dist=INF
+	for e in entries:
+		var d=absf(float(e.row)-mid_row)
+		if d<dist:
+			dist=d
+			best=e
+	focused=best.items[mini(switch_col,best.items.size()-1)]
+
+func _navigate_settings(direction: Vector2,here: Dictionary) -> void:
+	var rows=_settings_rows()
+	var target=focused if not focused.is_empty() else _default_focus()
+	var row_idx=-1
+	var col_idx=0
+	for r in rows.size():
+		var items: Array=rows[r].items
+		for c in items.size():
+			if _signature(items[c])==target:
+				row_idx=r
+				col_idx=c
+				break
+		if row_idx>=0:
+			break
+	if row_idx<0:
+		focused=ui.settings_first_focus()
+		ui.queue_redraw()
+		return
+	var cur_row=rows[row_idx]
+	if direction.x!=0:
+		if here and here.meta.get("kind","")=="slider":
+			_slide(here,int(direction.x))
+			return
+		if here and here.meta.get("kind","")=="stepper":
+			ui._dispatch(["stepper",here.meta.key,int(direction.x)])
+			return
+		if cur_row.items.size()>1:
+			var next_col=clampi(col_idx+int(direction.x),0,cur_row.items.size()-1)
+			if cur_row.kind in ["video","pair"]:
+				switch_col=next_col
+			focused=_signature(cur_row.items[next_col])
+			ui.queue_redraw()
+		return
+	var next_row_idx=clampi(row_idx+int(direction.y),0,rows.size()-1)
+	if next_row_idx==row_idx:
+		return
+	var next_row=rows[next_row_idx]
+	if next_row.kind=="video":
+		ui.scroll_video_to_row(int(next_row.row))
+	var next_col=0
+	if next_row.kind in ["video","pair"]:
+		next_col=mini(switch_col,next_row.items.size()-1)
+	elif next_row.kind=="bar":
+		if cur_row.kind=="bar" and next_row.items.size()>1:
+			next_col=clampi(roundi(float(col_idx)*(next_row.items.size()-1)/maxf(1.,float(cur_row.items.size()-1))),0,next_row.items.size()-1)
+		elif next_row.items[0][0]=="preset":
+			var tier=ui.graphics_tier()
+			next_col=tier if tier>=0 else 2
+		elif next_row.items[0][0]=="display_tab":
+			next_col=ui.display_tab
+		elif next_row.items[0][0]=="close_settings":
+			next_col=2
+		elif next_row.items[0][0]=="edit" and next_row.items[0][1]=="cycle":
+			next_col=[3,6,12,24,0].find(int(ui.draft.cycle))
+			if next_col<0:
+				next_col=2
+	focused=_signature(next_row.items[next_col])
+	ui.queue_redraw()
 
 func _navigate(direction: Vector2) -> void:
 	if ui.modal=="choose":
@@ -586,6 +729,17 @@ func _navigate(direction: Vector2) -> void:
 	var here=_selection(hits)
 	pointing=false
 	drag={}
+	if not ui.dialog.is_empty():
+		if direction.x!=0 and hits.size()>1:
+			var idx=hits.find(here)
+			if idx<0:
+				idx=0
+			focused=_signature(hits[posmod(idx+int(direction.x),hits.size())].action)
+			ui.queue_redraw()
+		return
+	if ui.panel=="settings":
+		_navigate_settings(direction,here)
+		return
 	if here.is_empty():
 		ui.queue_redraw()
 		return
@@ -595,17 +749,6 @@ func _navigate(direction: Vector2) -> void:
 		return
 	var best=INF
 	var origin: Vector2=here.rect.get_center()
-	if direction.y!=0 and here.action[0]=="edit" and ui.graphics_open():
-		var nearest=_video_control(hits,origin,direction.y)
-		if nearest:
-			focused=_signature(nearest.action)
-			ui.queue_redraw()
-			return
-		var prior=ui.video_scroll
-		ui.set_video_scroll(prior+direction.y*ui.VIDEO_ROW_HEIGHT)
-		if ui.video_scroll!=prior:
-			video_anchor=origin
-			return
 	var side=direction.orthogonal()
 	for hit in hits:
 		if hit==here:
@@ -616,8 +759,6 @@ func _navigate(direction: Vector2) -> void:
 			continue
 		var across=absf(side.dot(distance))
 		var gap=maxf(0.,across-absf(side.dot(hit.rect.size))*.5)
-		# Prefer controls on the same row or column, even when their sizes
-		# differ substantially (e.g. between a hero card and a thin slider).
 		var cost=forward+.18*across+gap*2.7
 		if cost<best:
 			best=cost
@@ -625,23 +766,31 @@ func _navigate(direction: Vector2) -> void:
 	ui.queue_redraw()
 
 func _menu_step(left: Vector2,right: Vector2,dt: float) -> void:
-	if right!=Vector2.ZERO and ui.modal!="choose":
-		if not pointing:
-			var here=_selection(_choices())
-			cursor=here.rect.get_center() if here else Vector2(374,325)
-			pointing=true
-		cursor=(cursor+right*(217. if left_trigger else 738.)*dt).clamp(Vector2(2,2),ui.PAGE-Vector2(2,2))
-		if not drag.is_empty() and drag.action[0]=="video_scroll":
-			ui.video_drag(ui.ui_origin+cursor*ui.factor,false)
-		elif not drag.is_empty():
-			_point_slider()
-		ui.queue_redraw()
-		return
+	if ui.graphics_open() and ui.dialog.is_empty() and absf(right.y)>.12:
+		var prior=ui.video_scroll
+		ui.set_video_scroll(prior+right.y*440.*dt)
+		if ui.video_scroll!=prior:
+			# Keep focus inside the visible scroll window if the user scrolled past it.
+			var entries=ui.video_row_entries()
+			var target=focused if not focused.is_empty() else _default_focus()
+			for e in entries:
+				var match_row=false
+				for item in e.items:
+					if _signature(item)==target:
+						match_row=true
+						break
+				if match_row:
+					var y_top=e.row*ui.VIDEO_ROW_HEIGHT
+					var y_bot=(e.row+1)*ui.VIDEO_ROW_HEIGHT
+					if y_bot<ui.video_scroll+24. or y_top>ui.video_scroll+ui.VIDEO_LIST.size.y-24.:
+						_sync_graphics_focus()
+					break
 	var dir=_dpad()
 	if dir==Vector2.ZERO and left.length()>(.27 if repeat_dir!=Vector2.ZERO else .49):
 		dir=left
 	if dir==Vector2.ZERO:
 		repeat_dir=Vector2.ZERO
+		repeat_hold=0.
 		return
 	if absf(dir.x)>absf(dir.y):
 		dir=Vector2(signf(dir.x),0.)
@@ -650,13 +799,15 @@ func _menu_step(left: Vector2,right: Vector2,dt: float) -> void:
 	if dir!=repeat_dir:
 		_begin_repeat(dir)
 		return
+	repeat_hold+=dt
 	repeat_time-=dt
 	if repeat_time<=0.:
 		_navigate(dir)
-		repeat_time=REPEAT_RATE
+		var rate=lerpf(REPEAT_RATE,REPEAT_FAST,clampf((repeat_hold-.3)/.6,0.,1.))
+		repeat_time=rate
 
 func step(dt: float) -> void:
-	if device<0 or not foreground or ui.game.halted or ui.game.loading:
+	if device<0 or not foreground or ui.game.halted or ui.game.loading or (ui.game.has_method("launch_blocking") and ui.game.launch_blocking()):
 		return
 	if not active and not sent_motion:
 		return
@@ -690,13 +841,3 @@ func overlay() -> void:
 			cursor_valid=true
 		cursor=cursor.clamp(bounds.position,bounds.end)
 		_crosshair()
-	elif ui.modal in ["title","pause","over"]:
-		var hit=_selection(_choices())
-		if hit:
-			ui.box(hit.rect.grow(3.5),ui.CLEAR,4,ui.VERMILION,3)
-			if not hit.slider.is_empty() and not pointing:
-				for s in [-1,1]:
-					var tip=hit.rect.get_center()+Vector2(s*(hit.rect.size.x/2+10),0)
-					ui.draw_polyline(PackedVector2Array([tip+Vector2(-s*4,-4),tip,tip+Vector2(-s*4,4)]),ui.GOLD,1.6,true)
-		if pointing:
-			_crosshair()

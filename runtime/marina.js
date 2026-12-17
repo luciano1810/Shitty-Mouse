@@ -71,9 +71,9 @@ const TIDE_MARINA=(()=>{
     if(!p||!CITYPARTS.remove(p))return;
     if(!h.lv)opening.push(h);
   }
-  function strike(o,amount,indirect,fromRat){
+  function strike(o,amount,indirect,fromRat,opts=null){
     const h=o.pane;
-    return CITYBREACH.hit(CITY3D.getBuilding(m.id),h.x,h.z,amount,indirect,fromRat,h.lv,true);
+    return CITYBREACH.hit(CITY3D.getBuilding(m.id),h.x,h.z,amount,indirect,fromRat,h.lv,true,opts);
   }
   // The exterior and interior use the same batched facade. Only its opaque
   // backing is switched off in live rooms. No second pane behind a breach.
@@ -253,14 +253,20 @@ const TIDE_MARINA=(()=>{
     if(loaded?.plan.level!==level){
       clearPreview();
       const b=CITY3D.getBuilding(m.id),plan=CITYDAMAGE.roomPlan(CI3.plan(b,level));
-      loaded={plan,built:null,advance:CI3.prepare(b,level,plan)};
+      loaded={plan,built:null,advance:CI3.prepare(b,level,plan),prewarm:null};
+      if(!finish)return loaded;
     }
     if(!loaded.built){
       loaded.built=loaded.advance(finish);
       if(loaded.built){
         R3.scene.add(loaded.built.group);
         loaded.built.group.visible=true;
+        if(!finish && typeof Tide!=='undefined' && Tide.createPrewarmer){
+          loaded.prewarm=Tide.createPrewarmer(loaded.built.group);
+        }
       }
+    }else if(loaded.prewarm){
+      if(loaded.prewarm(1.6))loaded.prewarm=null;
     }
     return loaded;
   }
@@ -322,8 +328,10 @@ const TIDE_MARINA=(()=>{
     const d=Math.min(a,b),near=Math.hypot(dx,d);
     const breach=opening.find(h=>panelDistance(h,x,z)<1.25);
     if(!here){
-      if(near<12||breach||m.inWing(x,z)||z>m.streetZ-3&&z<m.streetZ&&Math.abs(x-m.streetX)<4)
-        stage(0,near<3.65||!!breach).built?.update(dt);
+      if(near<12||breach||m.inWing(x,z)||z>m.streetZ-3&&z<m.streetZ&&Math.abs(x-m.streetX)<4){
+        const syncFinish=!!(typeof Tide!=='undefined'&&Tide.strictVerify)&&(near<3.65||!!breach);
+        stage(0,syncFinish||near<1.25).built?.update(dt);
+      }
       else if(loaded)clearPreview();
     }
     if(dx<=(a<b?2.76:2.064)&&Math.abs(d)<.84){

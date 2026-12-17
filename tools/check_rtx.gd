@@ -27,6 +27,7 @@ func check() -> void:
 		ok = ok and is_equal_approx(root.scaling_3d_scale,.67)
 		for effect in ["ssao_enabled","ssr_enabled","ssil_enabled"]:
 			ok = ok and stage.env.get(effect) == (mode != 2 and stage.forward_plus)
+		ok = ok and stage.traced == (mode == 2)
 		if limit == 2:
 			ok = ok and stage.env.get("pathtracing_enabled") == (mode == 2)
 			if mode == 2:

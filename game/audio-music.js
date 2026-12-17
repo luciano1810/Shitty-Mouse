@@ -24,25 +24,41 @@
   }
 
   /* ---------------- 常量：调式 / 和声 ---------------- */
-  var BPM = 118;
-  var STEP = 60 / BPM / 4;      // 十六分音符 ≈ 0.13393s
+  var BPM = 116;
+  var STEP = 60 / BPM / 4;      // 十六分音符 ≈ 0.1293s
   var BAR = STEP * 16;          // 一小节
-  var LOOP_STEPS = 128;         // 8 小节
+  var LOOP_STEPS = 256;         // 16 小节（A 段顽皮潜行 + B 段明快展开）
   var LOOKAHEAD = 0.30;         // 前瞻秒数
   var TICK_MS = 90;             // 调度器间隔
   var A4 = 440;
 
   var PENT = [0, 3, 5, 7, 10];  // A 小调五声音阶（相对 A 的半音）
 
-  /* 2 小节一个和弦：Am - F - C - G */
+  /* 16 小节 A/B 两段：每 2 小节一个和弦（带七/九音色彩与五度跳进贝斯） */
   var CHORDS = [
-    { bass: 110.00, notes: [220.00, 261.63, 329.63] }, // Am
-    { bass: 87.31,  notes: [174.61, 220.00, 261.63] }, // F
-    { bass: 130.81, notes: [261.63, 329.63, 392.00] }, // C
-    { bass: 98.00,  notes: [196.00, 246.94, 293.66] }  // G
+    // Section A: 顽皮潜行 caper (Am7 - Fmaj7 - Dm7 - E7)
+    { bass: 110.00, fifth: 164.81, walk: 103.83, notes: [220.00, 261.63, 329.63, 392.00] }, // Am7
+    { bass: 87.31,  fifth: 130.81, walk: 98.00,  notes: [174.61, 220.00, 261.63, 329.63] }, // Fmaj7
+    { bass: 146.83, fifth: 110.00, walk: 138.59, notes: [220.00, 261.63, 293.66, 349.23] }, // Dm7
+    { bass: 82.41,  fifth: 123.47, walk: 103.83, notes: [196.00, 246.94, 311.13, 329.63] }, // E7
+    // Section B: 明快俏皮展开 (Fmaj7 - G6 - Cmaj7 - E7)
+    { bass: 87.31,  fifth: 130.81, walk: 92.50,  notes: [174.61, 220.00, 261.63, 329.63] }, // Fmaj7
+    { bass: 98.00,  fifth: 146.83, walk: 123.47, notes: [196.00, 246.94, 293.66, 329.63] }, // G6
+    { bass: 130.81, fifth: 196.00, walk: 110.00, notes: [246.94, 261.63, 329.63, 392.00] }, // Cmaj7
+    { bass: 82.41,  fifth: 123.47, walk: 103.83, notes: [196.00, 246.94, 311.13, 329.63] }  // E7
   ];
 
-  /* 主旋律动机：0..5 是五声音阶级数（null 为休止） */
+  /* 平时常驻的俏皮拨弦主题（A/B 两段各有辨识度动机，轻盈不吵闹） */
+  var CAPER_A = [
+    0, null, null, 2, null, 3, 2, null,
+    4, null, 3, null, 2, null, 0, null
+  ];
+  var CAPER_B = [
+    2, null, 4, null, 5, null, 4, 3,
+    2, null, 3, 4, null, 2, 0, null
+  ];
+
+  /* 高能主旋律动机（连击 / 被追时切入） */
   var LEAD_PATTERN = [
     0, null, 2, null, 4, 3, null, 2,
     null, 4, 5, 4, 2, 0, null, null
@@ -278,72 +294,92 @@
 
   /* ---------------- 贝斯 ---------------- */
   function bassNote(t, f, dur, g) {
-    /* 不再垫低八度 sub；用高八度轻音提亮 */
-    tone(t, f, f, dur, 'triangle', g, S.layers.bass);
-    tone(t, f * 2, f * 2, dur * 0.7, 'triangle', 0.06, S.layers.bass);
+    /* 弹跳拨弦贝斯：基音 + 温暖泛音，起音略带微滑音更有律动 */
+    tone(t, f * 1.012, f, dur, 'triangle', g, S.layers.bass);
+    tone(t, f * 2, f * 2, dur * 0.55, 'sine', g * 0.24, S.layers.bass);
   }
 
   /* ---------------- 和弦点 ---------------- */
   function chordStab(t, notes, dur, g) {
     for (var i = 0; i < notes.length; i++) {
-      var f = notes[i] * (1 + (Math.random() - 0.5) * 0.006);
-      tone(t + i * 0.004, f, f, dur, 'sine', g, S.layers.chords);
-      tone(t, f * 2, f * 2, dur * 0.6, 'triangle', g * 0.35, S.layers.chords);
-      tone(t + 0.003, f * 2, f * 2, dur * 0.8, 'triangle', g * 0.25, S.layers.chords);
+      var f = notes[i] * (1 + (Math.random() - 0.5) * 0.005);
+      tone(t + i * 0.006, f, f, dur, 'triangle', g * 0.85, S.layers.chords);
+      tone(t + i * 0.006, f * 2.003, f * 2.003, dur * 0.55, 'sine', g * 0.28, S.layers.chords);
     }
+  }
+
+  /* ---------------- 俏皮拨弦/木琴风常驻动机 ---------------- */
+  function pluckNote(t, f, dur, g, indoor) {
+    var baseType = indoor ? 'sine' : 'triangle';
+    tone(t, f, f, dur, baseType, g, S.layers.chords);
+    tone(t, f * 2, f * 2, dur * 0.35, 'sine', g * (indoor ? 0.16 : 0.28), S.layers.chords);
   }
 
   /* ---------------- 主旋律 ---------------- */
   function leadNote(t, f, dur, g) {
     tone(t, f, f, dur, 'triangle', g, S.layers.lead);
-    tone(t, f * 2, f * 2, dur * 0.7, 'sine', g * 0.3, S.layers.lead);
+    tone(t, f * 1.003, f * 1.003, dur * 0.85, 'triangle', g * 0.35, S.layers.lead);
+    tone(t, f * 2, f * 2, dur * 0.55, 'sine', g * 0.24, S.layers.lead);
   }
 
   /* ---------------- 节拍调度 ---------------- */
   function scheduleStep(step, t) {
     var beatStep = step % 16;
     var bar = Math.floor(step / 16);
-    var chord = CHORDS[Math.floor(bar / 2) % 4];
+    var sectionB = bar >= 8;
+    var chord = CHORDS[Math.floor(bar / 2) % CHORDS.length];
     var heat = S.heat;
     var tensionOn = S.tg.tension > 0.02 && S.sm.tension > 0.04;
+    // 轻摇摆律动：奇数十六分微推 16ms，立刻摆脱僵硬机械节拍感
+    var sw = (beatStep % 2 === 1) ? 0.016 : 0;
+    var ts = t + sw;
 
-    /* --- drums：默认常开 --- */
-    if (beatStep === 0 || beatStep === 8) kick(t, beatStep === 0 ? 0.22 : 0.19);
-    if (heat > 0.50 && beatStep === 11 && Math.random() < 0.5) kick(t, 0.13);
-    if (heat > 0.80 && beatStep === 14 && Math.random() < 0.45) kick(t, 0.12);
-    if (beatStep === 4 || beatStep === 12) snare(t, 0.13);
-    if (heat > 0.55 && beatStep === 15 && Math.random() < 0.25) snare(t, 0.05);
+    /* --- drums：轻快潜行律动，热度高时加切分 --- */
+    if (beatStep === 0 || beatStep === 8) kick(ts, beatStep === 0 ? 0.21 : 0.17);
+    if ((sectionB || heat > 0.45) && beatStep === 11 && Math.random() < 0.65) kick(ts, 0.12);
+    if (heat > 0.78 && beatStep === 14 && Math.random() < 0.5) kick(ts, 0.11);
+    if (beatStep === 4 || beatStep === 12) snare(ts, S.indoor ? 0.095 : 0.125);
+    if (heat > 0.50 && beatStep === 15 && Math.random() < 0.30) snare(ts, 0.055);
 
-    if (beatStep % 2 === 1) hat(t, (beatStep % 4 === 3) ? 0.048 : 0.033, false);
-    if (beatStep === 14) hat(t, 0.045, true);
+    if (beatStep % 2 === 1) hat(ts, (beatStep % 4 === 3) ? 0.042 : 0.028, false);
+    if (beatStep === 14) hat(ts, 0.038, true);
     if (beatStep === 2 || beatStep === 6 || beatStep === 10 || beatStep === 14) {
-      shaker(t, 0.012); // 每拍反拍：6–8kHz 轻噪声
+      shaker(ts, 0.011);
     }
-    if (tensionOn && beatStep % 2 === 0) hat(t, 0.018, false); // 被追/脏乱：16 分踩镲
+    if (tensionOn && beatStep % 2 === 0) hat(ts, 0.017, false);
 
-    /* --- bass：根音走位 Am-F-C-G，随热度加切分 --- */
-    if (beatStep === 0) bassNote(t, chord.bass, 0.30, 0.20);
-    if (beatStep === 10) bassNote(t, chord.bass, 0.20, 0.15);
-    if (heat > 0.45 && (beatStep === 6 || beatStep === 14)) {
-      bassNote(t, chord.bass, 0.13, 0.11);
-    }
-    if (heat > 0.75 && beatStep === 3) bassNote(t, chord.bass * 2, 0.10, 0.08);
+    /* --- bass：顽皮跳跃行进贝斯（根音 → 五度 → 经过音） --- */
+    if (beatStep === 0) bassNote(ts, chord.bass, 0.26, 0.21);
+    if (beatStep === 6) bassNote(ts, chord.fifth, 0.16, 0.14);
+    if (beatStep === 10) bassNote(ts, chord.bass * (sectionB ? 2 : 1), 0.18, 0.15);
+    if (beatStep === 14) bassNote(ts, (bar % 2 === 1) ? chord.walk : chord.fifth, 0.14, 0.12);
+    if (heat > 0.65 && beatStep === 3) bassNote(ts, chord.bass * 2, 0.10, 0.09);
 
-    /* --- chords：短和弦点，落后半拍 --- */
+    /* --- chords：轻柔切分七和弦点 --- */
     if (beatStep === 4 || beatStep === 12) {
-      /* 整体上移一个八度 */
       chordStab(t + stepSec() * 2,
-        [chord.notes[0] * 2, chord.notes[1] * 2, chord.notes[2] * 2], 0.13, 0.050);
+        [chord.notes[0] * 2, chord.notes[1] * 2, chord.notes[2] * 2], 0.14, 0.044);
     }
 
-    /* --- lead：连击 >=5 或被追时才进入，音量很低 --- */
+    /* --- 常驻俏皮拨弦主题：平时逛屋子/街区也有灵动幽默的旋律 --- */
+    var caper = sectionB ? CAPER_B : CAPER_A;
+    var cDeg = caper[beatStep];
+    if (cDeg !== null && cDeg !== undefined && !(S.tg.lead > 0.15 && S.sm.lead > 0.15)) {
+      if ((bar % 2 === 0 || beatStep >= 6) && Math.random() > 0.10) {
+        var cOct = (sectionB && beatStep >= 8) ? 12 : 0;
+        var cSemi = PENT[cDeg % 5] + 12 * Math.floor(cDeg / 5) + cOct;
+        pluckNote(ts, semis(cSemi, A4), S.indoor ? 0.14 : 0.11, S.indoor ? 0.032 : 0.038, S.indoor);
+      }
+    }
+
+    /* --- lead：连击 >=5 或被追时切入高能主旋律 --- */
     if (S.tg.lead > 0.02 && S.sm.lead > 0.025 && beatStep % 2 === 0) {
       var idx = Math.floor(beatStep / 2);
       var deg = LEAD_PATTERN[idx];
-      if (deg !== null && deg !== undefined && Math.random() > 0.18) {
-        var oct = (bar % 2 === 1 && idx > 4) ? 12 : 0;
+      if (deg !== null && deg !== undefined && Math.random() > 0.14) {
+        var oct = ((bar % 2 === 1 && idx > 4) || sectionB) ? 12 : 0;
         var semi = PENT[deg % 5] + 12 * Math.floor(deg / 5) + oct;
-        leadNote(t, semis(semi, A4), 0.15, 0.042);
+        leadNote(ts, semis(semi, A4), 0.15, 0.046);
       }
     }
 

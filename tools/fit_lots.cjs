@@ -119,13 +119,26 @@ const fixed={
   "arcade-108":[362,336,10,11,366,335,"N",2,"residential-mid","榕里报刊",1,"retail"],
   "arcade-109":[432,336,14,13,438,335,"N",2,"residential-mid","东来饼家",2,"restaurant"],
   "arcade-110":[297,270,12,12,302,269,"N",2,"commercial","新桥文具",2,"retail"],
-  "arcade-111":[1328,443,11,10,1333,442,"N",2,"sail-quay","帆影渔具",1,"retail"]
+  "arcade-111":[1328,443,11,10,1333,442,"N",2,"sail-quay","帆影渔具",1,"retail"],
+  "arcade-112":[-26,27,11,10,-21,37,"S",2,"oldtown","海角早点",1,"restaurant"],
+  "arcade-113":[-27,44,14,11,-20,43,"N",2,"oldtown","堤西书店",2,"retail"],
+  "arcade-114":[-11,44,10,11,-6,43,"N",2,"oldtown","小满花铺",1,"retail"],
+  "arcade-115":[-10,60,10,11,-5,71,"S",2,"oldtown","海风茶楼",2,"restaurant"],
+  "arcade-116":[-10,77,10,11,-5,88,"S",2,"oldtown","阿福杂货",1,"retail"],
+  "arcade-117":[-44,-17,14,12,-30,-11,"E",7,"oldtown","望海冰室",3,"restaurant"]
 };
 for(const [key,row] of Object.entries(fixed)){
   const [x,y,w,h,ex,ey,dir,span]=row;
   const [,dx,dy]=dirs.find(v=>v[0]===dir);
   const r={x,y,w,h,ex,ey,dir,span,delta:dx+dy*W};
-  if(!free(r)||!d.rectFree(x,y,x+w-1,y+h-1))throw Error('Blocked frontage '+key);
+  // The station forecourt lies outside the positive-coordinate parcel grid.
+  let clear=true;
+  if(x<0||y<0){
+    for(let z=y;z<y+h;z++)for(let u=x;u<x+w;u++){
+      if(d.fringe.cell(u,z)!=='y'||d.stationApproachAt(u,z))clear=false;
+    }
+  }else clear=d.rectFree(x,y,x+w-1,y+h-1);
+  if(!free(r)||!clear)throw Error('Blocked frontage '+key);
   restore(r,1);
 }
 const widths=[
