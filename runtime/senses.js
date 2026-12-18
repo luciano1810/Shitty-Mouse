@@ -14,7 +14,8 @@ const Senses=(()=>{
   }
   function noise(x,y,power,kind='sound'){
     if(!G.pursuit||!G.running||!G3.started||G.over||power<=0||!Number.isFinite(x+y)||
-      G.inPipe||rat.deck||BAYRAIL.active()||rat.stairway||G.inBuilding?.riding)return;
+      G.inPipe||rat.deck||BAYRAIL.active()||rat.stairway||G.inBuilding?.riding||
+      (typeof TideSewer!=='undefined'&&TideSewer.active()))return;
     const reach=Math.min(16,1.1+power*.36)*TILE;
     signals.push({x,y,kind,id:++serial,reach,t:G.t,grid:MAP[G.floor].grid});
     if(signals.length>18)signals.shift();
@@ -39,10 +40,11 @@ const Senses=(()=>{
     return best;
   }
   function sees(a,d,human=false){
-    if(G.inHole||G.inPipe||rat.hidden>0||rat.inv>0||a.floor!==G.floor)return false;
+    if(G.inHole||G.inPipe||rat.hidden>0||rat.inv>0||a.floor!==G.floor||(typeof TideSewer!=='undefined'&&TideSewer.active()))return false;
     const chase=a.state==='chase'||!!a.attack,light=G.lampGlow>.35||G.tvT>0||G.lampBoost>0||G.evtMoon>0;
+    const earlyCat=!human&&typeof TideStory!=='undefined'&&TideStory.isEarlyQuestGrace&&TideStory.isEarlyQuestGrace();
     const radius=(human?humanSight(a):a.def.sight*1.44)*(chase?1.35:1)*(G.evt?.mist ? .66 : 1)*
-      (light?1.22:1)*(rat.still>1.1&&!light ? .85 : 1)*(rat.hero==='rat'&&!rat.sprinting&&!chase ? .91 : 1);
+      (light?1.22:1)*(rat.still>1.1&&!light ? .85 : 1)*(rat.hero==='rat'&&!rat.sprinting&&!chase ? .91 : 1)*(earlyCat?.50:1);
     if(d>radius)return false;
     if(d>(chase?2.15:1.24)*TILE && a.role!=='tank'){
       const half=chase?2.32:human?1.31:a.def.fov*1.22;
@@ -122,7 +124,9 @@ const Senses=(()=>{
   }
   function cat(c,d,dt){
     if(c.state==='lured')return false;
+    const earlyCat=typeof TideStory!=='undefined'&&TideStory.isEarlyQuestGrace&&TideStory.isEarlyQuestGrace();
     if(c.hunt&&sees(c,d)){sighting(c,mind(c));return true;}
+    if(earlyCat&&d>4.8*TILE&&c.state!=='chase')return false;
     investigate(c,dt);
     return false;
   }
@@ -143,7 +147,7 @@ const Senses=(()=>{
     return false;
   }
   function status(){
-    if(G.inPipe||rat.deck||BAYRAIL.active()||G.over||G3.catchState())return '';
+    if(G.inPipe||rat.deck||BAYRAIL.active()||G.over||G3.catchState()||(typeof TideSewer!=='undefined'&&TideSewer.active()))return '';
     let search='',chase=0;
     for(const a of [...G.cats,...G.pursuit.units]){
       if(a.floor!==G.floor||a.dead||a.stun>0||a.slideT>0||dist(a.x,a.y,rat.x,rat.y)>10*TILE)continue;

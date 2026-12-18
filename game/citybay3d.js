@@ -173,16 +173,30 @@ const CBAY = (function () {
       stats.parts+=bin.items.length;
     }
     if(leafy.length){
-      const mesh=new THREE.InstancedMesh(FORM3.crown(1),body,leafy.length);
-      leafy.forEach((p,i)=>{
-        matrix.makeScale(p.w,p.h,p.w*.84);matrix.setPosition(p.x,p.y,p.z);
-        mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color(p.c));
-        if(p.owner){
-          CITYPARTS.bind(p.owner,mesh.instanceMatrix,i*16,i*16+16);
-          CITYPARTS.bounds(p.owner,p.x,p.y-p.h,p.z,p.w*2,p.h*2,p.w*1.68);
-        }
-      });
-      mesh.name='bay:lake-trees';mesh.frustumCulled=false;root.add(mesh);
+      const crownGeo=FORM3.crown(1);
+      const treeBins=new Map();
+      for(const p of leafy){
+        const kx=Math.floor(p.x/unit),kz=Math.floor(p.z/unit),key=kx+','+kz;
+        let b=treeBins.get(key);
+        if(!b){b={kx,kz,items:[]};treeBins.set(key,b);}
+        b.items.push(p);
+      }
+      for(const b of treeBins.values()){
+        const mesh=new THREE.InstancedMesh(crownGeo,body,b.items.length);
+        const bounds=new THREE.Box3(),corner=new THREE.Vector3();
+        b.items.forEach((p,i)=>{
+          matrix.makeScale(p.w,p.h,p.w*.84);matrix.setPosition(p.x,p.y,p.z);
+          mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color(p.c));
+          bounds.expandByPoint(corner.set(p.x-p.w,p.y-p.h,p.z-p.w*.84));
+          bounds.expandByPoint(corner.set(p.x+p.w,p.y+p.h,p.z+p.w*.84));
+          if(p.owner){
+            CITYPARTS.bind(p.owner,mesh.instanceMatrix,i*16,i*16+16);
+            CITYPARTS.bounds(p.owner,p.x,p.y-p.h,p.z,p.w*2,p.h*2,p.w*1.68);
+          }
+        });
+        mesh.name='bay:lake-trees:'+b.kx+','+b.kz;mesh.frustumCulled=false;root.add(mesh);
+        chunks.push({mesh,x:(b.kx+.5)*unit,z:(b.kz+.5)*unit,bounds:bounds.expandByScalar(.1),range:180,sweepBounds:bounds});
+      }
       stats.parts+=leafy.length;leafy.length=0;
     }
     parts.clear();
@@ -242,7 +256,7 @@ const CBAY = (function () {
   function finishSheet(){
     if(!sheet)return;
     const tex=new THREE.CanvasTexture(sheet.cv);
-    tex.encoding=THREE.sRGBEncoding;tex.anisotropy=4;
+    tex.encoding=THREE.sRGBEncoding;tex.anisotropy=4;tex._releaseCanvas=true;
     const mat=new THREE.MeshBasicMaterial({map:tex,toneMapped:false});
     for(const sbin of sheet.bins.values()){
       if(!sbin.idx.length)continue;
@@ -255,6 +269,7 @@ const CBAY = (function () {
       geo.computeBoundingBox();
       const mesh=new THREE.Mesh(geo,mat);
       mesh.name='bay:wayfinding:'+sbin.kx+','+sbin.kz;
+      mesh.matrixAutoUpdate=false;mesh.updateMatrix();
       root.add(mesh);
       const bx=geo.boundingBox.clone().expandByScalar(.08);
       chunks.push({mesh,x:(sbin.kx+.5)*unit,z:(sbin.kz+.5)*unit,bounds:bx,sweepBounds:bx,range:sbin.range});
@@ -1015,6 +1030,13 @@ const CBAY = (function () {
       const aerial=!rail.underground && a>=(rail.portal||0) && !grade && !low && !onPlatform(mid) && at(mid).y>=2.2;
       const aerialStation=!rail.underground && a>=(rail.portal||0) && !grade && !low && onPlatform(mid) && at(mid).y>=2.2;
       const strip=(off,y,w,h,c,near=false)=>segment(v(a-.018,off,y),v(b+.018,off,y),w,h,c,false,near);
+      const drain=TideSewer.railDoor;
+      const cutDrain=rail.id===drain.line && a-.055<drain.s+drain.half && b+.055>drain.s-drain.half;
+      const besideDrain=(off,y,width,height,tint)=>{
+        for(const [lo,hi] of [[a-.055,drain.s-drain.half],[drain.s+drain.half,b+.055]]){
+          if(hi>lo)segment(v(lo,off,y),v(hi,off,y),width,height,tint);
+        }
+      };
       const base=strip(0,-.48,city.railSection.bedWidth,.64,'#77848a');
       const deck=strip(0,-.17,5.48,.13,'#524f49');
       if(grade){railContact(base);railContact(deck);}
@@ -1024,7 +1046,8 @@ const CBAY = (function () {
       }
       for(const side of [-1,1]){
         const piece=(item,s=mid)=>BAYTRACK.record(rail,side,s,item);
-        if(!(grade&&low) && !onPlatform(mid)){
+        if(cutDrain && side===-1)besideDrain(-2.84,-.01,.17,.37,'#99a2a2');
+        else if(!(grade&&low) && !onPlatform(mid)){
           const parapet=strip(2.84*side,-.01,.17,.37,'#99a2a2');
           if(aerial)BAYTRACK.recordStructure(rail,'parapet',side,mid,parapet,false);
         }
@@ -1081,6 +1104,17 @@ const CBAY = (function () {
         wall(side*(roof-w-.23)/2,h,roof+w+.23,.33,'#46515c');
         for(const k of [-1,1]){
           const opening=wide && side===k && link.cut(u,vEnd);
+          if(k===-1 && cutDrain){
+            // 只在道床边切掉约一米的墙脚和线槽，隧道其余部分完整保留。
+            const top=h+.065;
+            wall(-w,(top+.85)/2,.31,top-.85,'#817f7d');
+            besideDrain(-w,-.385,.31,2.47,'#817f7d');
+            besideDrain(-3.28,.45,.26,.43,'#374756');
+            wall(-(w-.19),1.44,.078,.22,rail.color,true);
+            wall(-3.13,3.92,.89,.27,'#52656e');
+            if(i%5===0)wall(-3.3,3.38,.115,.185,'#f6e5c1',true);
+            continue;
+          }
           const inset=side===k && roof<w+.23;
           if(opening || inset){
             wall(k*w,2.05,.31,6.16,'#c3b7a3');

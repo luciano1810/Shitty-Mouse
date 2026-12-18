@@ -2,7 +2,7 @@
 // effects and damage queries use metres and a separate, immutable deck height.
 const TideFire=(()=>{
   const wetSpots=[],fuelPools=[],burnt=new Map();
-  const MAX_FIRES=72, MAX_SPREAD=7, MAX_FUEL=64;
+  const MAX_FIRES=56, MAX_SPREAD=3, MAX_FUEL=48;
   let cursor=0,nextSweep=0;
   const same=(f,scope,base)=>f.scope===scope && Math.abs(f.base-base)<.86;
   const level=()=>G.inBuilding?CITYGAME.floorBaseY():G.floor?FLOOR1_Y:rat.deck?.y??rat.siteY??0;
@@ -45,10 +45,9 @@ const TideFire=(()=>{
         return fp;
       }
     }
-    const fp={x,base,z,scope,r,life:36,lit:false,burnDelay:0,fromRat:!!fromRat,cause:Evidence.active};
+    const fp={x,base,z,scope,r,age:0,life:36,lit:false,burnDelay:0,fromRat:!!fromRat,cause:Evidence.active};
     fuelPools.push(fp);
     if(fuelPools.length>MAX_FUEL)fuelPools.shift();
-    if(typeof WRECK3!=='undefined')WRECK3.scar({x,z,base,y:base+.02,scope},'fuel');
     // 若附近已有明火，立刻点燃这摊新流出的燃油
     for(const f of G.fires||[]){
       if(same(f,scope,base) && Math.hypot(f.x/TILE-x,f.y/TILE-z)<=r+1.5){
@@ -93,7 +92,8 @@ const TideFire=(()=>{
     }
     if(G.fires.length>=MAX_FIRES)return null;
     const f={id:++G.fireCount,x:px,y:py,base,scope,floor:scope==='attic'?1:0,fromRat,
-      sceneryOnly,generation,life,max:life,r:size,spread:.38+(G.fireCount%7)*.049,born:G.t};
+      sceneryOnly,generation,life,max:life,r:size,spread:.38+(G.fireCount%7)*.049,born:G.t,
+      rainProof:!!blast};
     burnt.set(cell,G.t+life+12);
     if(fromRat)Evidence.attach(f);
     G.fires.push(f);
@@ -130,8 +130,9 @@ const TideFire=(()=>{
     const outside=f.scope==='street' && (f.base>.55||CX.exposed(f.x,f.y));
     const wind=outside?G.weather.wind:null;
     const wx=wind?.x||0,wz=wind?.y||0,speed=Math.hypot(wx,wz);
-    const reach=2.2+Math.min(1.35,speed*.27),hot=.69+f.r/60;
-    const spread=f.generation<MAX_SPREAD && wet<.48 && f.life>1 && f.r>=15;
+    const reach=1.65+Math.min(.85,speed*.18),hot=.65+f.r/65;
+    const effWet=f.rainProof?wet*.28:wet;
+    const spread=f.generation<MAX_SPREAD && effWet<.45 && f.life>1.2 && f.r>=26;
     const candidates=[];
     // Query once per pulse, even when many street objects overlap the flames.
     const r=spread?reach:hot;
@@ -148,16 +149,16 @@ const TideFire=(()=>{
       const drift=(dx*wx+dz*wz)/Math.max(.01,d*speed);
       if(d<=2.2+drift*(reach-2.2))candidates.push({q,weight:d-.63*drift});
     }
-    if(f.r>=18 && wet<.58)CITYDAMAGE.heatWalls(p,hot,f.fromRat,.68+f.r*.011);
-    if(f.fromRat && f.scope==='street' && f.r>=20 && f.life>1.5 && wet<.55)
-      CITYDAMAGE.heatCars(p,hot*.75,true,(1.05+f.r*.022)*(1-wet*.5));
+    if(f.r>=28 && effWet<.55)CITYDAMAGE.heatWalls(p,hot,f.fromRat,.55+f.r*.008);
+    if(f.fromRat && f.r>=28 && f.life>1.5 && effWet<.55)
+      CITYDAMAGE.heatCars(p,hot*.7,true,(.65+f.r*.014)*(1-effWet*.45),true);
     if(!spread)return;
     candidates.sort((a,b)=>a.weight-b.weight);
-    let remaining=2;
+    let remaining=1;
     for(const {q} of candidates){
-      if(light({...q,sceneryOnly:f.sceneryOnly},24,f.fromRat,f.generation+1)&&!--remaining)return;
+      if(light({...q,sceneryOnly:f.sceneryOnly},22,f.fromRat,f.generation+1)&&!--remaining)return;
     }
-    if(!outside||f.base>.55)return;
+    if(!outside||f.base>.55||f.r<28||effWet>.12||speed<.6)return;
     // Grass carries a narrow front downwind. A burnt cell cannot re-light
     // its neighbours indefinitely after a dry spell.
     const a=speed>.3?Math.atan2(wz,wx):f.id*2.4;
@@ -175,7 +176,7 @@ const TideFire=(()=>{
     // 燃油导火索快速引燃传播（~6.5m/s），串烧沿线车辆与油桶
     for(let i=fuelPools.length-1;i>=0;i--){
       const fp=fuelPools[i];
-      fp.life-=dt;
+      fp.age+=dt;fp.life-=dt;
       if(fp.life<=0){fuelPools.splice(i,1);continue;}
       if(!fp.lit || fp.scope!==scope)continue;
       fp.burnDelay-=dt;
@@ -187,10 +188,10 @@ const TideFire=(()=>{
         if(typeof WRECK3!=='undefined')WRECK3.scatter(p,'fire',10,1.25);
         igniteFuelAt(fp.x,fp.base,fp.z,fp.r+1.65,fp.scope,fp.fromRat);
         if(typeof CITYDAMAGE!=='undefined'){
-          if(fp.scope==='street')CITYDAMAGE.heatCars(p,fp.r+1.1,fp.fromRat,6.2);
+          CITYDAMAGE.heatCars(p,fp.r+1.1,fp.fromRat,6.2);
           for(const o of CITYDAMAGE.targets(p,fp.r+1.0,{blast:true})){
             const t=o.type||o.kind||'';
-            if(/^(drum|barrel|fuelTank|fuelPump|car|parkedcar2?|van|truck|bus|taxi|sedan|pickup)$/i.test(t)){
+            if(/^(drum|barrel|fuelTank|fuelPump|car|parkedcar2?|van|truck|bus|taxi|sedan|pickup|z4)$/i.test(t)){
               CITYDAMAGE.damage(o,12,true,fp.fromRat,p);
             }
           }
@@ -204,7 +205,8 @@ const TideFire=(()=>{
       const f=G.fires[i];
       const here=f.scope===scope;
       const wet=here && scope==='street' ? (f.base>.55?G.weather.wetness:CX.wet(f.x,f.y)):0;
-      f.life-=dt*(1+wet*wet*6);
+      const drain=f.rainProof ? 1 + wet * 0.65 : 1 + wet * wet * 2.8;
+      f.life-=dt*drain;
       if(f.life<=0){G.fires.splice(i,1);continue;}
       if(!here)continue;
       f.wet=wet;f.spread-=dt;

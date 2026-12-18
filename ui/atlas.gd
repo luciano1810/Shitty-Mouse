@@ -167,6 +167,8 @@ func _terminal_at(dest: Vector2) -> bool:
 	return false
 
 func choose(pixel: Vector2) -> void:
+	if ui.data.hud.get("sewer"):
+		return
 	if not region.has_point(pixel):
 		return
 	var pin=ui.data.city.waypoint
@@ -438,6 +440,17 @@ func _waypoint(mini: bool) -> void:
 			ui.draw_arc(destination,15.,0,TAU,40,WHITE,6,true)
 			ui.draw_arc(destination,15.,0,TAU,40,ui.RED,3,true)
 			ui.icon("pin",destination.x-18,destination.y-51,36,ui.RED)
+	if mini and not on_plan and ui.data.hud.has("storyMarker") and ui.data.hud.storyMarker is Dictionary:
+		var sm=ui.data.hud.storyMarker
+		if sm.has("x") and sm.has("z"):
+			var sp=project(Vector2(float(sm.x),float(sm.z)))
+			if not crop.has_point(sp):
+				var sdiff=sp-region.get_center()
+				sp=region.get_center()+sdiff/maxf(absf(sdiff.x)/crop.size.x,absf(sdiff.y)/crop.size.y)*.49
+			var dia=PackedVector2Array([sp+Vector2(0,-7.5),sp+Vector2(7.5,0),sp+Vector2(0,7.5),sp+Vector2(-7.5,0)])
+			var dia_in=PackedVector2Array([sp+Vector2(0,-5.),sp+Vector2(5.,0),sp+Vector2(0,5.),sp+Vector2(-5.,0)])
+			ui.draw_colored_polygon(dia,PARCHMENT)
+			ui.draw_colored_polygon(dia_in,GOLD)
 	var here=project(floor_player if on_plan else player)
 	if region.grow(-4).has_point(here):
 		var heading=aim
@@ -1114,8 +1127,69 @@ func _room(rect: Rect2,mini: bool) -> void:
 			_tag(area[4],plan_box(area).get_center(),TRIM,18,taken)
 	_waypoint(mini)
 
+# 路网和出口来自实际通行数据。小图跟随角色，大图固定北向。
+func _sewer(rect: Rect2, mini: bool, net: Dictionary) -> void:
+	var here=Vector2(net.player[0],net.player[1])
+	var scale_m=2.35 if mini else minf((rect.size.x-156.)/252.,(rect.size.y-116.)/124.)
+	var centre=here if mini else Vector2(76,32)
+	var at=func(v): return rect.get_center()+(Vector2(v[0],v[1])-centre)*scale_m
+	var points: Array=net.nodes.map(at)
+	var metro: Vector2=at.call(net.metro)
+	ui.box(rect,Color("#102f33"),4)
+	var bounds=rect.grow(-7.)
+	var routes: Array=net.links.duplicate()
+	routes.append([0,points.size()])
+	points.append(at.call([0,11.2]))
+	routes.append([3,points.size()])
+	points.append(metro)
+	for i in routes.size():
+		var link=routes[i]
+		var a: Vector2=points[link[0]]
+		var b: Vector2=points[link[1]]
+		if mini:
+			var clipped=Geometry2D.intersect_polyline_with_polygon(
+				PackedVector2Array([a,b]),PackedVector2Array([bounds.position,Vector2(bounds.end.x,bounds.position.y),bounds.end,Vector2(bounds.position.x,bounds.end.y)]))
+			if clipped.is_empty():
+				continue
+			a=clipped[0][0]
+			b=clipped[0][1]
+		var tint=GOLD if i==routes.size()-1 else Color("#7ccdc2")
+		ui.draw_line(a,b,Color("#255961"),8 if mini else 16,true)
+		ui.draw_line(a,b,tint,2 if mini else 4,true)
+	for i in points.size():
+		var pt: Vector2=points[i]
+		if not bounds.has_point(pt):
+			continue
+		var tint=GOLD if i==net.entry or i==points.size()-1 else MINT
+		ui.draw_circle(pt,6 if mini else 13,tint,true,-1,true)
+		ui.draw_circle(pt,3 if mini else 8,BASE,true,-1,true)
+		if mini:
+			continue
+		var title=net.nodes[i][2] if i<net.nodes.size() else ("轨道洞口" if i==points.size()-1 else "鼠窝")
+		var width=ui.tw(title,19,1)+16.
+		var label=Rect2(pt.x-width*.5,pt.y+15.,width,29.)
+		if i==0 or i==3 or i==2:
+			label.position.y=pt.y-44.
+		ui.box(label,BASE,4)
+		ui.center(title,label,19,WHITE)
+	for marker in net.marks:
+		var pin: Vector2=at.call(marker)
+		if bounds.has_point(pin):
+			ui.draw_rect(Rect2(pin-Vector2(3,3),Vector2(6,6)),GOLD)
+	for task in net.tasks:
+		var pin: Vector2=at.call(task)
+		if bounds.has_point(pin):
+			ui.draw_circle(pin,4 if mini else 9,RED,true,-1,true)
+	_marker(at.call(net.player),aim,8 if mini else 12)
+	if mini:
+		ui.center("北 ↑",Rect2(rect.position,Vector2(47,25)),14,WHITE)
+	else:
+		ui.center("北 ↑     黄色方块  出口     红点  水阀与补给     黄线  排水洞通轨道",Rect2(rect.position+Vector2(20,12),Vector2(610,32)),18,WHITE)
+
 func local(rect: Rect2) -> void:
-	if room:
+	if ui.data.hud.get("sewer"):
+		_sewer(rect,true,ui.data.hud.sewer)
+	elif room:
 		_room(rect,true)
 	else:
 		plane_rect(rect,player,rect.size.x/42.)
@@ -1279,6 +1353,11 @@ func full() -> void:
 	var frame=Rect2(51,41-extra,1498,815+extra*2)
 	ui.box(Rect2(frame.position+Vector2(6,10),frame.size),Color("#0C231F"),5)
 	ui.paper(frame)
+	if ui.data.hud.get("sewer"):
+		ui.ink("潮湾地下管网",90,111-extra,41,TRIM,2,850)
+		map_control(Rect2(1264,66-extra,242,56),["map"],"x","关闭  "+ui.pad.label("B") if ui.pad_active() else "关闭  M / Esc")
+		_sewer(Rect2(87,145-extra,1422,679+extra*2),false,ui.data.hud.sewer)
+		return
 	if indoor:
 		var title=room.name+" · %dF "%(room.level+1)+room.program
 		ui.ink(title,90,111-extra,41,TRIM,2,850)
@@ -1321,3 +1400,18 @@ func full() -> void:
 	ui.draw_circle(ferry_mark,16.,FERRY,true,-1,true)
 	ui.center("F",Rect2(ferry_mark-Vector2(16,16),Vector2(32,32)),18,WHITE,3)
 	ui.ink("外海客轮",sx+43,ferry_mark.y+7,20,TRIM,1,85)
+	var sm=ui.data.hud.get("storyMap") if ui.data.has("hud") else null
+	if sm is Dictionary:
+		var spot=sm.get("spot")
+		if spot is Array and spot.size()>=3:
+			var pt=project(Vector2(float(spot[0]),float(spot[1])))
+			if region.grow(-24).has_point(pt):
+				ui.draw_arc(pt,18.,0.,TAU,32,ui.RED,2.6,true)
+				ui.draw_arc(pt,12.,0.,TAU,24,Color(ui.RED,.45),1.5,true)
+				_tag(str(spot[2]),pt+Vector2(0,-26),ui.RED,16,[])
+		var clip=Rect2(828,756+extra,666,51)
+		ui.box(clip,WHITE,3,TRIM,2)
+		var note=str(sm.get("note",""))
+		var line="潮湾实况 · "+note
+		var fs=mini(18,maxi(13,floori(18*636/maxf(1,ui.tw(line,18,1)))))
+		ui.ink(line,clip.position.x+16,clip.get_center().y+6,fs,TRIM,1,636)

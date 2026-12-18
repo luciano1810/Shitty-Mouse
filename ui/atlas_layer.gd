@@ -6,7 +6,7 @@ var carto: Dictionary
 const SEA = Color("#8AB8AB")
 const LAND = Color("#DED6AE")
 const OFFSET = Vector2(128,64)
-const SCALE = 2.75
+const SCALE = 1.5
 
 func line_coords(data: Array) -> PackedVector2Array:
 	var pts=PackedVector2Array()

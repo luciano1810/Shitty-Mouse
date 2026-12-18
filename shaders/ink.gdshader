@@ -10,9 +10,7 @@ void vertex() {
 }
 
 vec3 decode_normal(vec3 raw) {
-	vec3 n = raw * 2.0 - 1.0;
-	float len2 = dot(n, n);
-	return len2 > 0.00001 ? n * inversesqrt(len2) : vec3(0.0, 0.0, 1.0);
+	return raw * 2.0 - 1.0;
 }
 
 void fragment() {
@@ -31,31 +29,42 @@ void fragment() {
 		discard;
 	}
 
-	// Complete the shared 3x3 depth neighborhood (4 unconditional fetches let Apple/TBDR pipeline all 8 loads).
-	float z_pp = texelFetch(depths, clamp(tc_d + ivec2(1, 1), ivec2(0), d_lim), 0).r;
-	float z_nn = texelFetch(depths, clamp(tc_d - ivec2(1, 1), ivec2(0), d_lim), 0).r;
-	float z_pn = texelFetch(depths, clamp(tc_d + ivec2(1, -1), ivec2(0), d_lim), 0).r;
-	float z_np = texelFetch(depths, clamp(tc_d + ivec2(-1, 1), ivec2(0), d_lim), 0).r;
-
 	vec2 c_card = vec2(z_px + z_nx, z_py + z_ny) - 2.0 * z;
-	vec2 c_diag = (vec2(z_pp + z_nn, z_pn + z_np) - 2.0 * z) * 0.85;
+	float card_span = max(max(abs(z_px - z), abs(z_nx - z)), max(abs(z_py - z), abs(z_ny - z)));
+	vec2 c_diag = vec2(0.0);
+	if (card_span > near_z * 0.0018) {
+		float z_pp = texelFetch(depths, clamp(tc_d + ivec2(1, 1), ivec2(0), d_lim), 0).r;
+		float z_nn = texelFetch(depths, clamp(tc_d - ivec2(1, 1), ivec2(0), d_lim), 0).r;
+		float z_pn = texelFetch(depths, clamp(tc_d + ivec2(1, -1), ivec2(0), d_lim), 0).r;
+		float z_np = texelFetch(depths, clamp(tc_d + ivec2(-1, 1), ivec2(0), d_lim), 0).r;
+		c_diag = (vec2(z_pp + z_nn, z_pn + z_np) - 2.0 * z) * 0.85;
+	}
 	float outer_d = max(max(c_card.x, c_card.y), max(c_diag.x, c_diag.y));
 	float inner_d = max(max(-c_card.x, -c_card.y), max(-c_diag.x, -c_diag.y)) * 0.26;
 	float lap_d = max(outer_d, inner_d);
+
+	// Since grazing >= 1.0, rel_depth <= lap_d / near_z. If both depth_line and near_detail are 0,
+	// skip normal_roughness G-buffer fetches completely.
+	float near_detail = smoothstep(0.0012, 0.0044, near_z);
+	bool may_have_depth = lap_d >= near_z * 0.017;
+	if (!may_have_depth && near_detail <= 0.01) {
+		discard;
+	}
 
 	ivec2 nr_size = textureSize(normal_roughness, 0);
 	ivec2 nr_lim = max(nr_size - ivec2(1), ivec2(0));
 	ivec2 tc_n = (nr_size == d_size) ? tc_d : clamp(ivec2(SCREEN_UV * vec2(nr_size)), ivec2(0), nr_lim);
 
 	vec3 n_c = decode_normal(texelFetch(normal_roughness, tc_n, 0).xyz);
-	float grazing = clamp(1.0 / max(0.16, abs(n_c.z)), 1.0, 6.2);
-
-	float rel_depth = lap_d / max(0.00001, near_z * grazing);
-	float depth_line = smoothstep(0.017, 0.064, rel_depth);
+	float depth_line = 0.0;
+	if (may_have_depth) {
+		float grazing = clamp(1.0 / max(0.16, abs(n_c.z)), 1.0, 6.2);
+		float rel_depth = lap_d / max(0.00001, near_z * grazing);
+		depth_line = smoothstep(0.017, 0.064, rel_depth);
+	}
 
 	// 4-neighbour cardinal normal Laplacian draws clean 90-degree architectural corners
 	// without slicing rounded procedural characters/clothes along internal part seams.
-	float near_detail = smoothstep(0.0012, 0.0044, near_z);
 	float struct_line = 0.0;
 	if (near_detail > 0.01 && depth_line < 0.88) {
 		vec3 n_px = decode_normal(texelFetch(normal_roughness, min(tc_n + ivec2(1, 0), nr_lim), 0).xyz);

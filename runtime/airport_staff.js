@@ -47,12 +47,15 @@ const TIDE_STAFF=(()=>{
     return G.inBuilding ? G.inBuilding.id===terminal.id && !G.inBuilding.riding :
       !G.floor && !rat.deck && !BAYRAIL.active() && TIDE_SITE.airfield(rat.x/TILE,rat.y/TILE);
   }
+  let anyIntercept=false;
   function assign(){
     // A quiet walk through departures does not cause an interception.
     // Apron patrols and responses to actual incidents remain in place.
     const visible=active() && (!G.inBuilding||G.inBuilding.level!==1||G.pursuit.loss>0) &&
       !G.inHole && !G.inPipe && !rat.stairway && !rat.jetLift &&
       rat.hidden<=0 && !G3.catchState();
+    if(!visible && !anyIntercept)return;
+    anyIntercept=false;
     const candidates=[];
     for(const n of G.npcs){
       if(!n.airportStaff)continue;
@@ -69,6 +72,7 @@ const TIDE_STAFF=(()=>{
     candidates.sort((a,b)=>a.d-b.d);
     for(const {n,prior} of candidates.slice(0,G.pursuit.level>=3?2:1)){
       n.intercept=true;
+      anyIntercept=true;
       if(prior)continue;
       n.pathT=0;n.reaction=.62;
       n.bubble={txt:'发现老鼠！',life:1.35,max:1.35};

@@ -2,9 +2,9 @@
 // batches. Every breakable retains only its own vertex ranges and colliders.
 const TIDE_KIT=(()=>{
   const V=THREE.Vector3,Q=THREE.Quaternion,M=THREE.Matrix4,PI=Math.PI;
-  const unit=new THREE.BoxGeometry(1,1,1),ball=new THREE.SphereGeometry(.5,12,8);
-  const tube=new THREE.CylinderGeometry(.5,.5,1,12);
-  const detail=new THREE.CylinderGeometry(.5,.5,1,32);
+  const unit=new THREE.BoxGeometry(1,1,1),ball=new THREE.SphereGeometry(.5,10,7);
+  const tube=new THREE.CylinderGeometry(.5,.5,1,10);
+  const detail=new THREE.CylinderGeometry(.5,.5,1,20);
   const worldUp=new V(0,1,0),square=new THREE.PlaneGeometry(1,1);
   const mat=new Map(),labels=new Map(),corners=new Map();
   // Keep the original transparent glass and lights separate. A painted
@@ -12,7 +12,8 @@ const TIDE_KIT=(()=>{
   const hardParts=new Set(['metal','gloss','matte','rubber','skin','pane']);
   function makeMaterial(kind){
     if(mat.has(kind))return mat.get(kind);
-    const common={vertexColors:true,side:THREE.DoubleSide};
+    const twoSided=(kind==='glass'||kind==='tint'||kind==='shadow');
+    const common={vertexColors:true,side:twoSided?THREE.DoubleSide:THREE.FrontSide};
     let m;
     if(kind==='emit')m=new THREE.MeshBasicMaterial({...common,toneMapped:false});
     else if(kind==='glass')m=new THREE.MeshStandardMaterial({...common,metalness:.19,roughness:.1,
@@ -55,7 +56,7 @@ const TIDE_KIT=(()=>{
     return new M().makeRotationFromEuler(new THREE.Euler(pitch,yaw,roll,'YXZ')).setPosition(x,y,z);
   }
   class Kit{
-    constructor(parent,cell=16){
+    constructor(parent,cell=28){
       this.root=parent;this.cell=cell;this.matrix=new M();this.groups=new Map();this.owner=null;
     }
     at(x,y,z,yaw,fn,pitch=0,roll=0){
@@ -134,6 +135,7 @@ const TIDE_KIT=(()=>{
         if(walk&&kind!=='shadow'&&kind!=='glass'&&kind!=='tint')walk.addTreads(geometry,low,high);
         mesh.castShadow=!['glass','tint','emit','shadow'].includes(kind);
         mesh.receiveShadow=true;mesh.name='T1 / '+kind;
+        mesh._kitBaked=true;mesh.matrixAutoUpdate=false;mesh.updateMatrix();
         const attr=geometry.attributes.position;
         let start=0;
         for(const p of list){

@@ -570,7 +570,7 @@ function damageObject(o, amount, indirect, fromRat = !indirect){
     return CITYDAMAGE.damage(o,amount,indirect,fromRat);
   o.hp -= amount;
   o.hitFlash = 0.22;
-  if(window.TideDynamics && o.hp>0 && !indirect)TideDynamics.dent({x:o.x+o.w/2,z:o.y+o.h/2,y:(G.floor?3.2:0)+.37},'wood',o.hp);
+  if(window.TideDynamics && o.hp>0 && !indirect)TideDynamics.dent({x:o.x+o.w/2,z:o.y+o.h/2,y:(G.floor?3.2:0)+.37},o.kind==='parkedcar'||o.kind==='parkedcar2'?'metal':'wood',o.hp);
 
   const px = (o.x + o.w/2)*TILE;
   const py = (o.y + o.h/2)*TILE;

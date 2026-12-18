@@ -135,6 +135,7 @@ function buildPink(a){
       d[i] = d[i] * k + d[len - fade + i] * (1 - k);
     }
   }
+  buf.pink = true;
   return buf;
 }
 

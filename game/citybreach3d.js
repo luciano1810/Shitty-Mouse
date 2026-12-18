@@ -244,8 +244,9 @@ const CITYBREACH=(()=>{
     portal=null;dirty=true;
     if(!b || ruined(b.id))return;
     portal={...door,door:true,id:b.id,meshes:new Set()};
-    portalBounds.value.set(b.x0+.036,b.y0+.036,b.x1+.964,b.y1+.964);
     const shell=CBAY.shellFor(b.id);
+    const pad=shell?.length?.085:.036;
+    portalBounds.value.set(b.x0+pad,b.y0+pad,b.x1+1-pad,b.y1+1-pad);
     if(shell)for(const it of shell)aperture(it.mesh,portal);
     else{
       const model=CB3.buildingAt(b.id);
@@ -770,24 +771,20 @@ const CITYBREACH=(()=>{
     const t=G.inBuilding?.id===b.id && G.inBuilding.level===lv;
     const pos=point(b,h),material=(b.airport||b.marina)?'glass':'stone';
     const thin=isThinWall(b);
-    // 选项 B：老鼠/金丝熊徒手撞现代钢筋混凝土外墙只能留裂纹/掉皮，无法打穿；卡皮巴拉可拆穿。
-    const animalBlocked=!indirect && fromRat && !thin && typeof rat!=='undefined' && rat.hero!=='capybara';
-    // 火焰烧墙：只允许烧穿老街屋薄墙和玻璃幕墙，钢筋混凝土外墙最多烤裂至 35% 耐久，不能靠余火烧穿烧塌。
+    // 所有主角都可以撞穿外墙；卡皮巴拉对现代钢筋混凝土外墙享受 1.8 倍拆墙加成。
+    const isCapy = !indirect && fromRat && !thin && typeof rat!=='undefined' && rat.hero==='capybara';
+    const effAmount = isCapy ? amount * 1.8 : amount;
+    // 火焰烧墙：老街屋和玻璃幕墙可直接烧穿，现代外墙持续炙烤也会逐渐弱化。
     const thermalBlocked=!!opts?.thermal && !thin;
-    let hp=beforeHp-amount;
-    if(animalBlocked || thermalBlocked){
-      const floorHp=Math.max(1,Math.ceil(maxHp*(animalBlocked?.45:.35)));
+    let hp=beforeHp-effAmount;
+    if(thermalBlocked){
+      const floorHp=Math.max(1,Math.ceil(maxHp*.2));
       if(hp<=floorHp){
         hp=Math.min(beforeHp,floorHp);
         h.hp=hp;h.stage=1+Math.floor(3*(1-hp/maxHp));
         rec.wounds.set(tag,h);
-        if(previous?.stage!==h.stage)dirty=true;
-        if(animalBlocked){
-          WRECK3.scatter(pos,material,5,.65);
-          sfx.hitBreak();
-          addText(pos.x*TILE,pos.z*TILE-24,bearing?'承重墙太坚固了':'混凝土外墙太厚了','#e8d5b8',13);
-          G.shake=Math.max(G.shake,.24);G.shakeT=.06;
-        }else if(previous?.stage!==h.stage){
+        if(previous?.stage!==h.stage){
+          dirty=true;
           WRECK3.scatter(pos,material,2,.48);
         }
         return false;
@@ -962,7 +959,7 @@ const CITYBREACH=(()=>{
     edges(WRECK3.layer());
   }
   function nearby(x,z){
-    let best=null,d2=15;
+    let best=null,d2=42;
     for(const h of passages){
       if(ruined(h.id)||h.id===TIDE_SITE.terminal.id)continue;
       const dx=x-h.cx,dz=z-h.cz,dist=dx*dx+dz*dz;

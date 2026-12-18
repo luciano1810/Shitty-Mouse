@@ -172,18 +172,17 @@
   for(let k=0;k<25;k++){G.t+=.06;CITYDAMAGE.update(.06);}
   assert.ok(CITYDAMAGE.utilities().fallenObstacles.length>=1,'路灯落地后应形成路面倒伏路障');
 
-  // 老鼠徒手不能拆龙门架/塔吊，卡皮巴拉或爆炸可以
+  // 花枝鼠与卡皮巴拉都能拆龙门架/塔吊，卡皮巴拉带 1.8 倍拆迁加成
   const gantry=mkPart('gantry',120,120,6.5);
   rat.hero='rat';
-  assert.equal(CITYDAMAGE.damage(gantry,20,false,true,{x:120,z:120,base:0,y:.4,scope:'street',directAnimal:true}),false,'老鼠徒手不能拆毁钢结构龙门架');
+  assert.equal(CITYDAMAGE.damage(gantry,20,false,true,{x:120,z:120,base:0,y:.4,scope:'street',directAnimal:true}),true,'花枝鼠强力冲撞可拆毁钢结构龙门架');
+  const gantry2=mkPart('gantry',124,120,6.5);
   rat.hero='capybara';
-  assert.equal(CITYDAMAGE.damage(gantry,20,false,true,{x:120,z:120,base:0,y:.4,scope:'street',directAnimal:true}),true,'卡皮巴拉可以拆毁龙门架');
+  assert.equal(CITYDAMAGE.damage(gantry2,12,false,true,{x:124,z:120,base:0,y:.4,scope:'street',directAnimal:true}),true,'卡皮巴拉拆龙门架具备高倍伤害加成');
 
   // 南港工地 24 米塔吊倾倒
   const siteState=SITE3.state();
   assert.ok(siteState && siteState.mast,'南港工地应存在 24 米塔吊');
-  rat.hero='rat';
-  assert.equal(CITYDAMAGE.damage(siteState.mast,20,false,true,{x:95,z:415,base:.16,y:.5,scope:'street',directAnimal:true}),false,'老鼠徒手不能撞倒 24 米塔吊');
   const beforeFallen=WRECK3.fallenCount();
   Evidence.within(Evidence.begin('test','炸倒南港塔吊',siteState.mast,{x:95,z:415}),()=>{
     assert.equal(CITYDAMAGE.damage(siteState.mast,24,true,true),true,'强力爆炸应能炸毁南港塔吊');
@@ -203,8 +202,6 @@
   const br=bridges[0];
   assert.ok(br.towers.length>=1 && br.cables.length>=4,'跨海大桥应包含桥塔与多组拉索');
   const tw=br.towers[0];
-  rat.hero='rat';
-  assert.equal(CITYDAMAGE.damage(tw,30,false,true,{x:tw.box.x0,z:tw.box.z0,base:tw.box.y0,y:tw.box.y0+.4,scope:'street',directAnimal:true}),false,'老鼠徒手不能拆跨海大桥桥塔');
   Evidence.within(Evidence.begin('test','炸塌跨海大桥桥塔',tw,{x:tw.box.x0,z:tw.box.z0}),()=>{
     assert.equal(CITYDAMAGE.damage(tw,30,true,true),true,'重型爆炸应摧毁桥塔');
   });

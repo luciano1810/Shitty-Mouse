@@ -62,6 +62,7 @@ const C3 = (function(){
 
   /* 新城的室内楼层不在 G.floor=1 上；把楼层基准高度接进来。 */
   function groundBaseY(){
+    if(typeof TideSewer!=='undefined' && TideSewer.active())return TideSewer.height();
     if(TIDE_RUNAWAY.active())return TIDE_RUNAWAY.state().y;
     if(typeof G!=='undefined' && (G.pipe||G.fall))return (G.pipe||G.fall).height;
     if(typeof rat!=='undefined' && rat.stairway)return rat.stairway.y;
@@ -204,10 +205,11 @@ const C3 = (function(){
     } catch (e) {}
   }
 
-  function applyFov(){
+  function applyFov(offset){
     if (!camera) return;
-    if (Math.abs(camera.fov - settings.fov) > 0.01){
-      camera.fov = settings.fov;
+    const target = settings.fov + (Number.isFinite(offset) ? offset : 0);
+    if (Math.abs(camera.fov - target) > 0.01){
+      camera.fov = target;
       camera.updateProjectionMatrix();
     }
   }
@@ -524,6 +526,13 @@ const C3 = (function(){
     pivot.set(bx, baseY + HERO3.active.eye, bz);
 
     yaw = pickSpawnYaw();
+    // 老宅客厅出生时镜头固定落于主角正后方，平视正前方的客厅电视
+    if (typeof G !== 'undefined' && G.floor === 0 && !G.inBuilding &&
+        typeof HX === 'function' && typeof HY === 'function' && typeof rat !== 'undefined' &&
+        Math.abs(rat.x / TILE - HX(20.0)) < 1.2 && Math.abs(rat.y / TILE - HY(12.2)) < 1.2){
+      yaw = 0;
+      pitch = cl(Math.min(pitch, 0.24), VIEW_PITCH[0], VIEW_PITCH[1]);
+    }
 
     arm = baseDist();
     armTarget = arm;
@@ -734,16 +743,20 @@ const C3 = (function(){
 
     const tx = ((typeof rat !== 'undefined') ? w3x(rat.x) : pivot.x) + targetOffX;
     const tz = ((typeof rat !== 'undefined') ? w3z(rat.y) : pivot.z) + targetOffZ;
-    const passage=G.inBuilding?CITYGAME.passageView(tx,tz):
+    const inSewer = typeof TideSewer !== 'undefined' && TideSewer.active();
+    const passage=inSewer?null:G.inBuilding?CITYGAME.passageView(tx,tz):
       rat.siteY!=null?SITE3.stairView(tx,tz):OLDSTAIRS3.view(tx,tz);
     if(!passage?.s)stairReach=Infinity;
     const atSteps=passage?.s && (passage.gap??0)<=.16;
-    const cap=atSteps||G.inPipe||G.fall?Infinity:window.CONTACT3?.clearance(tx,tz)??Infinity;
+    const cap=inSewer||atSteps||G.inPipe||G.fall?Infinity:window.CONTACT3?.clearance(tx,tz)??Infinity;
     const under=Number.isFinite(cap);
     const hero=HERO3.active;
     // 踏面高于模拟用的连续斜坡，尤其是短梯的第一级。
     const stepLift=passage?.s?.count || passage?.s?.steps ? .085*cl(1-(passage.gap||0)/.55,0,1):0;
-    const ty=baseY+(under?hero.body.height*.585:hero.eye+stepLift);
+    const jumpRatio=(typeof rat!=='undefined' && rat.onCar) ? .94 : .62;
+    const rawJump=(typeof rat!=='undefined' && rat.jumpY>0) ? Math.min(rat.jumpY*jumpRatio,3.2) : 0;
+    const jumpFollow=under ? Math.min(rawJump,Math.max(0,cap-hero.body.height-.15)) : rawJump;
+    const ty=baseY+(under?hero.body.height*.585:hero.eye+stepLift)+jumpFollow;
 
     /* 位置跟随：转镜头时不晕，走起来跟得住；楼梯上加快阻尼，只在真正瞬移时硬切 */
     const kXZ = 1 - Math.exp(-(atSteps ? 32 : 26) * dt);
@@ -768,37 +781,52 @@ const C3 = (function(){
     // 钻进低矮物体下方时减小仰角，车轮、桌腿仍要截断镜头。
     const d0=under?Math.min(baseDist(),1.74):baseDist();
     const p0=under?cl(Math.asin(cl((baseY+cap-lensRadius()-.027-pivot.y)/d0,0,1)),.016,.255):basePitch();
-    if(passage?.s && passage.gap==null){
+    if (inSewer && TideSewer.clampCamera){
+      lift = liftTarget = 0;
+      propSafe = Infinity; propAge = PROBE_GAP; propBlocked = false;
+      const seArm = TideSewer.clampCamera(pivot, _pos, yaw, cl(d0, 1.8, 3.0), cl(p0, 0.22, 0.58));
+      arm = armTarget = seArm;
+      // 清除轨道视角留下的仰角，避免抬头时把地下主角挤出画面。
+      lastHeight = _pos.y-baseY;
+      lastPitchEff = Math.atan2(_pos.y-pivot.y,Math.hypot(_pos.x-pivot.x,_pos.z-pivot.z));
+    } else if(passage?.s && passage.gap==null){
       // 不把脚下这一跑当作普通家具，也不把它的遮挡记录带到出口。
       lift=liftTarget=0;
       propSafe=Infinity;propAge=PROBE_GAP;propBlocked=false;
       _pos.copy(pivot);
     }else normalOrbit(dt,under,cap,hero,d0,p0);
 
-    /* 屏幕震动（平滑正弦阻尼，避免白噪抽搐；尊重减弱动效设置） */
+    /* 屏幕震动（多频冲击抖动 + 轻微滚动回弹，尊重减弱动效设置） */
     const calm = !!(typeof Tide !== 'undefined' && Tide.reducedMotion);
     const shake = (!calm && typeof G !== 'undefined' && isFinite(G.shake)) ? G.shake : 0;
-    const sx = shake ? Math.sin(camTime * 47.0) * shake * 0.022 : 0;
-    const sy = shake ? Math.cos(camTime * 61.3) * shake * 0.018 : 0;
+    const trauma = shake > 0 ? Math.min(2.2, shake) : 0;
+    const n1 = Math.sin(camTime * 67.0) + 0.55 * Math.sin(camTime * 113.0 + 1.3);
+    const n2 = Math.cos(camTime * 79.3) + 0.50 * Math.cos(camTime * 137.0 + 2.1);
+    const sRight = trauma ? n1 * trauma * 0.028 : 0;
+    const sy = trauma ? n2 * trauma * 0.024 : 0;
+    const sRoll = trauma ? Math.sin(camTime * 53.0 + 0.7) * Math.min(1.4, trauma) * 0.0085 : 0;
 
     /* 冲击 kick：衰减包络，收得住 */
-    let kx = 0, ky = 0, kRoll = 0, kFov = 0;
+    let kx = 0, ky = 0, kRoll = sRoll, kFov = trauma * 0.85;
     if (kickT > 0){
       kickT = Math.max(0, kickT - dt);
       if (!calm){
         const u = kickT / Math.max(0.001, kickDur);
         const env = u * u * kickAmp;
-        const ph = camTime * 42;
-        kx = Math.sin(ph) * env * 0.032;
-        ky = Math.cos(ph * 1.37) * env * 0.024;
-        kRoll = Math.sin(ph * 0.83) * env * 0.0055;
-        kFov = env * 1.75;
+        const ph = camTime * 52;
+        kx = (Math.sin(ph) + 0.45 * Math.cos(ph * 1.9)) * env * 0.042;
+        ky = (Math.cos(ph * 1.37) + 0.35 * Math.sin(ph * 2.1)) * env * 0.032;
+        kRoll += Math.sin(ph * 0.83) * env * 0.011;
+        kFov += env * 2.4;
       }
       if (kickT <= 0) kickAmp = 0;
     }
     const kRightX = Math.cos(yaw), kRightZ = -Math.sin(yaw);
 
-    camera.position.set(_pos.x + sx + kRightX * kx, _pos.y + sy + ky, _pos.z + kRightZ * kx);
+    camera.position.set(_pos.x + kRightX * (sRight + kx), _pos.y + sy + ky, _pos.z + kRightZ * (sRight + kx));
+    if (typeof TideSewer !== 'undefined' && TideSewer.active()) {
+      camera.position.y = Math.min(camera.position.y, baseY + 2.95);
+    }
     if(passage?.s && !under){
       stairOrbit(passage,dt,d0,p0);
     }else if(passage && !passage.s){
@@ -847,7 +875,7 @@ const C3 = (function(){
     );
     if(!under&&!passage)TideBoard.aim(camera.position,_look,pitch);
     const lookUp = !under && p0 < 0 ? p0 : (lastPitchEff < 0 ? lastPitchEff : 0);
-    if (lookUp < 0){
+    if (!inSewer && lookUp < 0){
       const hd = Math.max(0.25, Math.hypot(camera.position.x - _look.x, camera.position.z - _look.z));
       _look.y = Math.max(_look.y, camera.position.y - Math.tan(lookUp) * hd);
     }

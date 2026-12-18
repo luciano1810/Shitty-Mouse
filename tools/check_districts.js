@@ -386,6 +386,28 @@
   assert.ok(ebOffer&&ebOffer.isEbike,'offer detects nearby e-bike');
   assert.ok(DistrictPlay.use(ebOffer),'player E crashes e-bike immediately');
   assert.ok(eb2.crashed&&eb2.fromRat&&eb2.cleaner&&G.npcs.includes(eb2.cleaner),'player-caused crash flagged fromRat and summons G.npcs cleaner');
+  // Pouncing/knocking down a delivery rider must never make them vanish while visible/near the player
+  const eb3=DistrictPlay.debugEbike({x:54*TILE,y:50*TILE,yaw:0,reckless:false,brand:'yellow'});
+  const r3=eb3.rider;
+  rat.x=r3.x;rat.y=r3.y-12;
+  npcKnockDown(r3,Math.PI/2);
+  G.t+=1/30;updateNPCs(1/30);DistrictPlay.update(1/30);
+  assert.ok(eb3.crashed,'knocking down riding delivery npc crashes their e-bike');
+  assert.ok(G.npcs.includes(r3),'delivery rider stays in G.npcs right after knockdown');
+  assert.equal(r3.state,'slip','delivery rider transitions cleanly into slip');
+  // Even after expire passes and cleaner finishes, rider must NOT vanish while player is nearby
+  eb3.expire=G.t-1;
+  for(let i=0;i<60;i++){G.t+=1/30;DistrictPlay.update(1/30);updateNPCs(1/30);}
+  assert.ok(G.npcs.includes(r3),'delivery rider does not vanish on screen after knockdown/expire');
+  // Even if the crashed scooter is >68 tiles away, a rider near the player stays in G.npcs until out of sight
+  eb3.x=rat.x+80*TILE;eb3.y=rat.y;
+  r3.x=rat.x+TILE;r3.y=rat.y;
+  G.t+=1/30;DistrictPlay.update(1/30);updateNPCs(1/30);
+  assert.ok(G.npcs.includes(r3),'delivery rider near player is preserved even when distant scooter despawns');
+  // Once rider is far out of sight and calm, orphan cleanup detaches them
+  r3.state='walk';r3.fear=0;r3.dead=false;r3.x=rat.x+75*TILE;r3.y=rat.y;
+  G.t+=1/30;DistrictPlay.update(1/30);
+  assert.equal(G.npcs.includes(r3),false,'detached delivery rider cleans up once far out of sight');
   G.cars=[];
 
   // 4o. Verify WorldEncounters (all 60 roving / weather / time / indoor / street events + 16 daily themes + spaced 2x/3x concurrency)

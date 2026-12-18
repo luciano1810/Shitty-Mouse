@@ -977,10 +977,13 @@ function car(s, u, v, dir, color, opts={}) {
   pose.setPosition(x,y,z);
   if(!s.ch.parked)s.ch.parked=[];
   const owner=CITYPARTS.current(),sin=Math.abs(Math.sin(yaw)),cos=Math.abs(Math.cos(yaw));
+  const tint=new THREE.Color().fromArray(asC(color||C.car0));
+  owner.vehiclePose={x,y,z,yaw,wid,len,tint:tint.clone(),kind:'sedan'};
   CITYPARTS.bounds(owner,x,y,z,cos*wid+sin*len,wid*parkedModel.roof,cos*len+sin*wid);
-  s.ch.parked.push({pose,owner,tint:new THREE.Color().fromArray(asC(color||C.car0))});
+  s.ch.parked.push({pose,owner,tint});
   const top=y+wid*parkedModel.roof;
-  window.CONTACT3?.cityPart(x,z,wid*.987,len*.991,y+.105*wid,.417*wid,yaw);
+  const underY=Math.min(.34,Math.max(.28,.22*wid));
+  window.CONTACT3?.cityPart(x,z,wid*.987,len*.991,y+underY,Math.max(.12,.522*wid-underY),yaw);
   window.CONTACT3?.cityPart(x,z,wid*.848,len*.57,y+.508*wid,top-y-.508*wid,yaw);
   for(const a of [-1,1])for(const b of [-1,1]){
     const q=a*wid*.432,r=b*len*.308;

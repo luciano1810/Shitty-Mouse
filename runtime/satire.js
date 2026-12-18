@@ -1,4 +1,4 @@
-// 现场趣闻只读取已发生的事件。附单是索赔方开出的报价，绝不能进 PURSUIT 账本。
+// 现场趣闻读取已发生的事件，吐槽报价会正式记入理赔账本并在结案附单列出。
 const Satire=(()=>{
   'use strict';
   const quotes={
@@ -77,11 +77,28 @@ const Satire=(()=>{
     run={owner:G.pursuit,requests:new Set(),offices:new Map(),hotels:new Map(),crowds:new WeakMap(),
       incident:null,witness:null,alibiUntil:-1,collapsed:false};
   }
-  function ask(key){run.requests.add(key);}
+  function priceOf(key){
+    const q=quotes[key];
+    if(!q)return null;
+    const mult=(typeof WorldEncounters!=='undefined'&&WorldEncounters.theme?(WorldEncounters.theme().quoteMult||1):1)
+      *(typeof TideStory!=='undefined'&&TideStory.claimMultiplier?TideStory.claimMultiplier():1);
+    return [Math.round(q[1]*mult),q[0]];
+  }
+  function ask(key,at,billNow=true){
+    sync();
+    if(!quotes[key]||run.requests.has(key))return;
+    run.requests.add(key);
+    if(billNow&&G.pursuit&&G.running&&!G.over&&G3.started){
+      const q=priceOf(key);
+      const pos=at&&Number.isFinite(at.x+at.z)?at:{x:rat.x/TILE,z:rat.y/TILE};
+      if(q)PURSUIT.record('satire',key,{at:pos,asset:{quote:q},source:Evidence.active});
+    }
+  }
   const earn=(id,n)=>Casebook.anecdote(id,n);
   function attachment(){
     sync();
-    const mult=typeof WorldEncounters!=='undefined'&&WorldEncounters.theme?(WorldEncounters.theme().quoteMult||1):1;
+    const mult=(typeof WorldEncounters!=='undefined'&&WorldEncounters.theme?(WorldEncounters.theme().quoteMult||1):1)
+      *(typeof TideStory!=='undefined'&&TideStory.claimMultiplier?TideStory.claimMultiplier():1);
     return Array.from(run.requests,k=>{
       const q=quotes[k];
       return mult>1?[q[0],Math.round(q[1]*mult)]:q;
@@ -133,9 +150,11 @@ const Satire=(()=>{
     else if(!run.witness&&watching(a))run.witness=a;
   }
   function bill({root,key,kind,amount,at,asset}){
-    if(key==='poops')ask('expert');
-    if(key==='catSlips')ask('cat');
-    if(key==='npcSlips'||key==='ownerSlips'||key==='catTrip')ask('shoes');
+    if(key==='satire')return;
+    // 首坨拉屎记入附单报价，不立刻改变单次 ¥50 基础计费；三人连环滑倒请出专家时再正式定损。
+    if(key==='poops')ask('expert',at,false);
+    if(key==='catSlips')ask('cat',at);
+    if(key==='npcSlips'||key==='ownerSlips'||key==='catTrip')ask('shoes',at);
     if(key==='broken'&&kind==='building')run.collapsed=true;
     const loss=G.pursuit.loss;
     if(loss>=150000&&loss-amount<150000){
@@ -166,6 +185,11 @@ const Satire=(()=>{
     if(team.people.has(n))return;
     team.people.add(n);
     if(++team.count!==3)return;
+    if(G.pursuit&&G.running&&!G.over&&G3.started&&!run.expertBilled){
+      run.expertBilled=true;
+      const q=priceOf('expert');
+      if(q)PURSUIT.record('satire','expert',{at:{x:root.x,z:root.z},asset:{quote:q},source:p});
+    }
     if(root.scope==='street'){
       CITY_NEWS.serial(root.title,root.where);
     }
@@ -240,7 +264,7 @@ const Satire=(()=>{
       case 'nightProjector':case 'cafeLatte':case 'officeCoffeeFlood':case 'mallMannequin':
       case 'hotelChoco':case 'gymYogaBalls':case 'aptMahjong':
         CITY_NEWS.special(kind,data.at);break;
-      case 'quote':if(data.key&&quotes[data.key])ask(data.key);break;
+      case 'quote':if(data.key&&quotes[data.key])ask(data.key,data.at);break;
     }
   }
   function update(dt){
@@ -251,5 +275,5 @@ const Satire=(()=>{
     if(!watching(a))run.witness=null;
     else if(G.t-a.time>=4){earn('witness');run.witness=null;}
   }
-  return {emit,update,attachment,denial};
+  return {emit,update,attachment,denial,priceOf};
 })();

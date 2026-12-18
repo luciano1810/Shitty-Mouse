@@ -22,7 +22,7 @@
     G.poops.push(p);tick(90);
     assert.ok(G.poops.length>2,'扫地机按路程留痕');
     assert.ok(G.poops.every(d=>Evidence.of(d)===root));
-    assert.equal(G.total,0);assert.equal(G.pursuit.loss,0);
+    assert.equal(G.total,0);assert.ok(G.pursuit.loss>=1800,'扫地机全屋涂污应计入真实定损');
     const n=spawnNPC('walker',17.5,16.5);
     G.npcs.push(n);Pranks.emit('mop',{p,n});
     for(let i=0;i<4;i++){n.x+=.53*T;tick();}

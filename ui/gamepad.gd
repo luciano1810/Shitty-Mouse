@@ -465,10 +465,6 @@ func _menu_button(key: int) -> void:
 	if ui.panel=="journal" and key in [JOY_BUTTON_X,JOY_BUTTON_Y]:
 		ui._dispatch(["book_scroll",-1 if key==JOY_BUTTON_X else 1])
 		return
-	if not ui.panel and ui.modal=="title" and key==JOY_BUTTON_X:
-		ui._dispatch(["spawn",not ui.airport_start])
-		focused=["spawn"]
-		return
 	if key==JOY_BUTTON_START:
 		ui._dispatch(_default_action())
 		return

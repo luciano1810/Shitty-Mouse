@@ -161,7 +161,7 @@
   // band before it meets the existing harbour and horizon meshes.
   let swell;
   function buildSwell() {
-    const geo = new THREE.PlaneGeometry(2, 2, 160, 160);
+    const geo = new THREE.PlaneGeometry(2, 2, 88, 88);
     geo.rotateX(-PI/2);
     const pos = geo.attributes.position;
     const stretch = a => a * (32 + 118 * a * a);

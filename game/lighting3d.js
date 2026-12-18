@@ -4,24 +4,8 @@ const LIGHT3=(()=>{
   'use strict';
   const bulbs=[],keepers=[],color=new THREE.Color(),pick=[];
   const beams=[], cars=[];
-  const specs={
-    // 色温、强度、离地高度、照明范围
-    fridge:[0xb4eaff,2.65,1.06,3.6],freezer:[0xcdedff,2,1.1,3.1],
-    tv:[0x7cbcff,.85,.94,4.4],lampitem:[0xffb662,1.55,.58,5.4],
-    floorLamp:[0xffbe6e,1.45,1.62,6.2],
-    desk:[0xffc87e,.92,1.18,5.2],nightstand:[0xffa852,.92,.92,4.6],
-    bed:[0xffb478,.68,1.85,5.8],counter:[0xfff0d8,1.08,2.15,6.4],
-    kitchen:[0xfff2dc,1.05,2.22,6.6],bar:[0xffbe74,1.02,1.88,6.0],
-    sink:[0xdcf4ff,.96,2.18,5.6],tub:[0xcce9ff,1.12,2.24,5.8],
-    coffee:[0xffd092,1.08,2.30,7.4],table:[0xffd69c,1.02,2.24,7.0],
-    mealTable:[0xffd292,.88,2.20,6.4],booth:[0xffc680,.82,2.05,5.8],
-    sofa:[0xffcc8e,.84,2.28,7.6],stove:[0xffce78,.82,1.55,4.8],
-    vending:[0xb8ecff,.95,1.35,4.8],display:[0xffe6ba,.82,1.65,5.2],
-    register:[0xffe2a8,.86,1.85,5.4],
-    lamp:[0xffbc6a,1.84,3.9,8.5],sign:[0x65dcd1,.97,1.9,5.3]
-  };
   const headlights=[];
-  let shafts, cache, sources, anchor, spotOwner=null;
+  let shafts, anchor, spotOwner=null;
   const mat4=new THREE.Matrix4();
   function init(scene){
     for(let i=0;i<5;i++){
@@ -55,20 +39,11 @@ const LIGHT3=(()=>{
     shafts.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     scene.add(shafts);
   }
-  function objects(list){
-    if(cache===list)return;
-    cache=list;sources=[];
-    for(const o of list){
-      const r=specs[o.kind];
-      if(!r)continue;
-      sources.push({o,x:o.x+(o.w||1)*.5,z:o.y+(o.h||1)*.5,r});
-    }
-  }
-  function add(id,x,y,z,col,power,reach,beam=false){
+  function add(id,x,y,z,col,power,reach,beam=false,cone=0){
     const d2=(anchor.x-x)**2+(anchor.z-z)**2+(anchor.y-y)**2;
     if(power<.015||d2>reach*reach*1.75)return;
     const score=power*(keepers.includes(id)?1.23:1)/(4+d2)*(beam?1.65:1);
-    const obj={id,x,y,z,col,power,reach,score,beam};
+    const obj={id,x,y,z,col,power,reach,score,beam,cone};
     pick.push(obj);
     if(beam)beams.push(obj);
   }
@@ -90,60 +65,43 @@ const LIGHT3=(()=>{
   function headlightsGain(v){
     return Math.max(v.lamps,Math.max(0,v.cloud-.76)*1.6,THREE.MathUtils.smoothstep(v.haze,.16,.65)*.76);
   }
-  function carLength(c){
-    return c.length3||Math.max(c.def?.w||0,c.def?.h||0,90)/40;
-  }
-  function lampOffset(c){
-    return (c.width3||Math.min(c.def?.w||40,c.def?.h||40)/40)*.34;
-  }
-  function update(dt,warm,p){
+  const carMatrix=new THREE.Matrix4();
+  function update(dt,p){
     const v=DAY3.view, fade=dt?1-Math.exp(-12*dt):1;
     const rt=!!Tide.rtLighting;
     anchor=BAYRAIL.active()?{x:p.x,y:BAYRAIL.height(),z:p.z}:p;
     pick.length=beams.length=cars.length=0;
     const inside=v.indoor>.5;
     const lampK=Math.max(v.lamps,Math.max(0,v.cloud-.76)*1.6);
-    warm.intensity=(.11+.24*v.night+.16*v.indoor-.19*v.indoor*v.night)*(rt?.18:1);
-    warm.color.setHex(0xffdab1).lerp(color.setHex(0xe9f6ff),v.day);
-    // Keep the player readable without painting a moving disc above them.
-    warm.userData.downBeam=1.36;
-    warm.distance=3.25;
     const t=DAY3.elapsed;
     if(!BAYRAIL.active() && (inside || (p.x<112&&p.z<108))){
-      const list=CITYGAME.current()?.plan?.objs || MAP[G.floor]?.objs || [];
-      objects(list);
-      const maxSpan = inside ? 15 : 12;
-      for(const s of sources){
-        const {o,x,z,r}=s;
-        if(Math.abs(p.x-x)>maxSpan||Math.abs(p.z-z)>maxSpan||o.broken||o.thrown)continue;
-        if(o.gardenRole)continue;
-        const street=o.kind==='lamp'||o.kind==='sign';
-        if(street===inside)continue;
-        let power=r[1], ox=0,oz=0;
-        if(street){
-          const l=P3.lampState(o);
-          power*=lampK*(l?.k??1);
-          if(l?.off)continue;
+      const plan=CITYGAME.current()?.plan;
+      const sources=plan?.objs||MAP[G.floor]?.objs||[];
+      const base=plan?.floorY??(G.floor===1?FLOOR1_Y:0);
+      for(const o of sources){
+        if(o.broken||o.thrown||o.gardenRole)continue;
+        if(!inside){
           if(o.kind==='lamp'){
-            add(o,l?.headX??x+.44,l?.headY??p.y+r[2],l?.headZ??z,r[0],power*1.65,10,true);
-            continue;
+            const l=P3.lampState(o);
+            if(l&&!l.off)add(o,l.headX,l.headY,l.headZ,0xffbc6a,3.04*lampK*l.k,10,true);
+          }else if(o.kind==='sign'){
+            add(o,o.x+(o.w||1)/2,2.18,o.y+(o.h||1)/2,0x65dcd1,.97*lampK,5.3);
           }
-        }else if(o.kind==='fridge'||o.kind==='freezer'){
-          power*=F3.anim(o)?.state()||0;oz=.48;
-        }else if(o.kind==='tv'){
-          power*=.75+.21*Math.sin(t*4.15)+.11*Math.sin(t*13.7);
-          if((o.w||1)>=(o.h||1))oz=.5;
-          else ox=.5;
-        }else power*=.66+.44*v.lamps;
-        const practical=['fridge','freezer','tv','lampitem','floorLamp','vending','stove'].includes(o.kind);
-        if(!street)power*=practical?1+.38*v.night:(rt?.24:.55);
-        add(o,x+ox,p.y+r[2],z+oz,r[0],power,rt&&!street?Math.min(4,r[3]):r[3]);
+          continue;
+        }
+        const a=F3.emitter(o);
+        if(!a)continue;
+        let power=a.power;
+        if(o.kind==='fridge')power*=F3.anim(o)?.state()||0;
+        else if(o.kind==='tv')power*=.75+.21*Math.sin(t*4.15)+.11*Math.sin(t*13.7);
+        else power*=.66+.44*v.lamps;
+        add(o,a.x,base+a.y,a.z,a.col,power,rt?Math.min(4,a.reach):a.reach,false,a.beam);
       }
     }
     if(!inside&&!BAYRAIL.active()){
       if(lampK>.01){
         W3.nearWindows(p.x,p.z,b=>{
-          add(b,b.wx+.32*b.nx,b.wy,b.wz+.32*b.nz,b.r<.06?0xbadaff:0xffb269,.84*lampK,4.8);
+          add(b,b.wx+.035*b.nx,b.wy,b.wz+.035*b.nz,b.r<.06?0xbadaff:0xffb269,.84*lampK,4.8);
         });
         CP3.nearLights(p.x,p.z,(b,it)=>{
           if(it?.broken)return;
@@ -154,22 +112,20 @@ const LIGHT3=(()=>{
           const power=lamp?Math.min(5.5,2.85+.85*Math.max(0,height-3.5)):sign?1.16:.76;
           add(b,b.x,b.y,b.z,tint,power*lampK,lamp?12:sign?8.5:5.2,lamp);
         });
-        // 公共建筑、沿街店铺向门外投光。
-        for(const b of CITY3D.buildings){
-          const e=b.entrance;
-          if(!e||Math.abs(e.x-p.x)>7||Math.abs(e.y-p.z)>7)continue;
-          add(b,e.x+.5,2,e.y+.5,b.style?.signColor||0xffc78a,1.5*lampK,6);
-        }
       }
       for(const c of G.cars||[]){
-        if(c.crashed||c.exploded)continue;
+        if(c.crashed||c.exploded||c.launched)continue;
         const x=c.x/40,z=c.y/40;
         if(Math.abs(x-p.x)>15||Math.abs(z-p.z)>15)continue;
         const a=CONTACT3.carYaw(c);
-        if(Math.abs((c.deckY||0)-p.y)<1.12)
-          cars.push({id:c,x,z,y:c.deckY||0,a,len:carLength(c)});
+        const mount=A3.carMount(c);
+        if(mount&&Math.abs((c.deckY||0)-p.y)<1.12)
+          cars.push({id:c,x,z,y:c.deckY||0,a,mount});
       }
-      CL3.impactCars(p.x,p.y,p.z,15,(c,g)=>{if(!c.effect?.exploded)cars.push({id:c,x:c.x,z:c.z,y:c.y,a:c.yaw,len:g.len*(c.scale||1)});});
+      CL3.impactCars(p.x,p.y,p.z,15,(c,g)=>{
+        if(!c.effect?.exploded&&!c.effect?.tow&&g.mount&&c.lightIndex>=0&&c.lightIndex<g.lightMesh.count)
+          cars.push({id:c,x:c.x,z:c.z,y:c.y,a:c.yaw,mount:g.mount,mesh:g.lightMesh});
+      });
     }
     if(BAYRAIL.active())BAYRAIL.nearLights(add);
     pick.sort((a,b)=>b.score-a.score);
@@ -186,10 +142,10 @@ const LIGHT3=(()=>{
       const l=bulbs[i];
       // Preserve slots when two selected lamps swap rank.
       const b=chosen.find(c=>c.id===keepers[i])||chosen.find(c=>!keepers.includes(c.id));
-      if(b&&keepers[i]!==b.id&&l.intensity>.04&&fade<1){l.intensity*=1-fade;continue;}
+      if(!b||keepers[i]!==b.id)l.intensity=0;
       keepers[i]=b?.id;
       if(b){
-        l.userData.downBeam=b.beam?1.09:b.id?.owner?.type==='billboard'?1.03:inside&&b.y>p.y+1.7?1.22:0;
+        l.userData.downBeam=b.beam?1.09:b.id?.owner?.type==='billboard'?1.03:b.cone;
         l.color.set(b.col);
         l.position.set(b.x,b.y,b.z);
         l.distance=b.reach;
@@ -203,16 +159,23 @@ const LIGHT3=(()=>{
       if(d<dist){dist=d;best=c;}
     }
     const gain=headlightsGain(v);
-    if(best && gain>.01 && (spotOwner===best.id||headlights[0].intensity<.02||fade===1)){
-      const dx=Math.sin(best.a),dz=Math.cos(best.a),nose=best.len*.49;
-      spotOwner=best.id;
+    if(best && gain>.01){
+      // The instance matrix includes road grade, suspension, yaw and scale.
+      if(best.mesh)best.mesh.getMatrixAt(best.id.lightIndex,carMatrix);
+      else carMatrix.makeRotationY(best.a).setPosition(best.x,best.y,best.z);
+      const {side,y,nose}=best.mount;
       for(let i=0;i<2;i++){
-        const spot=headlights[i],offset=(2*i-1)*lampOffset(best.id);
-        spot.position.set(best.x+dx*nose-dz*offset,best.y+.52,best.z+dz*nose+dx*offset);
-        spot.target.position.set(spot.position.x+dx*6,best.y+.05,spot.position.z+dz*6);
+        const spot=headlights[i],offset=(2*i-1)*side;
+        spot.position.set(offset,y,nose).applyMatrix4(carMatrix);
+        spot.target.position.set(offset,.05,nose+6).applyMatrix4(carMatrix);
+        if(spotOwner!==best.id)spot.intensity=0;
         spot.intensity+=(gain*.925-spot.intensity)*fade;
       }
-    }else for(const spot of headlights)spot.intensity*=1-fade;
+      spotOwner=best.id;
+    }else{
+      for(const spot of headlights)spot.intensity=0;
+      spotOwner=null;
+    }
     const n=DAY3.level>0?Math.min(beams.length,DAY3.level*3,8):0;
     shafts.visible=!!n;shafts.count=n;
     if(n){
@@ -225,5 +188,5 @@ const LIGHT3=(()=>{
       shafts.instanceMatrix.needsUpdate=true;
     }
   }
-  return {init,update,cars,fixture,bar,carLength,lampOffset,headlightsGain,stats:()=>({bulbs:bulbs.map(b=>b.intensity),shafts:shafts.count,headlight:headlights[0].intensity*2})};
+  return {init,update,cars,fixture,bar,headlightsGain,stats:()=>({bulbs:bulbs.map(b=>b.intensity),shafts:shafts.count,headlight:headlights[0].intensity*2})};
 })();

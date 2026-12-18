@@ -7,6 +7,7 @@ var env = Environment.new()
 var points: Array[OmniLight3D] = []
 var spots: Array[SpotLight3D] = []
 var lens = ColorRect.new()
+var paper_overlay = ColorRect.new()
 var ink_edges = MeshInstance3D.new()
 var local_shock = MeshInstance3D.new()
 var local_shock_mat = ShaderMaterial.new()
@@ -116,6 +117,8 @@ func prewarm_begin(level: int, scale: float, extra_mats: Array = []) -> void:
 		local_shock_mat.set_shader_parameter("scale", 1.0)
 		local_shock_mat.set_shader_parameter("strength", 0.0)
 	lens.visible = true
+	paper_overlay.visible = true
+	paper_overlay.material.set_shader_parameter("stylize", 0.55)
 	lens.material.set_shader_parameter("speed", 0.0)
 	lens.material.set_shader_parameter("drift", Vector2.ZERO)
 	lens.material.set_shader_parameter("heat", Vector4.ZERO)
@@ -123,11 +126,16 @@ func prewarm_begin(level: int, scale: float, extra_mats: Array = []) -> void:
 	lens.material.set_shader_parameter("stylize", 0.0)
 	lens.material.set_shader_parameter("opacity", 0.0)
 	if warm_nodes.is_empty():
+		_ensure_tv_feed()
 		var std_mats: Array = []
 		for unshaded in [false, true]:
 			var mat := StandardMaterial3D.new()
 			if unshaded:
 				mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				mat.albedo_texture = tv_feed.get_texture()
+			else:
+				mat.metallic = 0.56
+				mat.roughness = 0.33
 			std_mats.append(mat)
 		std_mats.append_array(extra_mats)
 		for idx in std_mats.size():
@@ -136,12 +144,15 @@ func prewarm_begin(level: int, scale: float, extra_mats: Array = []) -> void:
 			q.size = Vector2(0.06, 0.06)
 			m.mesh = q
 			m.material_override = std_mats[idx]
-			m.position = Vector3(((idx % 5) - 2) * 0.08, (int(idx / 5) - 1) * 0.08, -2.2)
+			if std_mats[idx] is StandardMaterial3D and std_mats[idx].transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+			m.position = Vector3(((idx % 6) - 2.5) * 0.07, (int(idx / 6) - 1.5) * 0.07, -2.2)
 			add_child(m)
 			warm_nodes.append(m)
 
 func prewarm_end() -> void:
 	lens.visible = false
+	paper_overlay.visible = false
 	local_shock.visible = false
 	for l in points:
 		l.visible = false
@@ -155,6 +166,31 @@ func prewarm_end() -> void:
 
 func preferred_aa() -> int:
 	return 1
+
+func _paper_hash(x: float, y: float) -> float:
+	var kx := fposmod(x * 0.1031, 1.0)
+	var ky := fposmod(y * 0.11369, 1.0)
+	var kz := fposmod(x * 0.13787, 1.0)
+	var d := kx * (ky + 19.17) + ky * (kz + 19.17) + kz * (kx + 19.17)
+	kx += d; ky += d; kz += d
+	return fposmod((kx + ky) * kz, 1.0)
+
+func _build_paper_grain_texture() -> ImageTexture:
+	const N := 128
+	var data := PackedByteArray()
+	data.resize(N * N)
+	var idx := 0
+	for y in N:
+		var fy := float(y)
+		for x in N:
+			var fx := float(x)
+			var n_fine := _paper_hash(fx, fy) - 0.5
+			var n_fiber := (_paper_hash(fx * 0.25, fy) + _paper_hash(fx, fy * 0.25)) * 0.5 - 0.5
+			var v := clampf(0.5 + n_fine * 0.68 + n_fiber * 0.32, 0.0, 1.0)
+			data[idx] = int(roundf(v * 255.0))
+			idx += 1
+	var img := Image.create_from_data(N, N, false, Image.FORMAT_R8, data)
+	return ImageTexture.create_from_image(img)
 
 func _build_editorial_lut() -> ImageTexture3D:
 	# 17x17x17 Style A Editorial Risograph LUT: warm newsprint cream highlights + vintage Tide Bay petrol-teal shadows.
@@ -230,6 +266,7 @@ func _ready() -> void:
 	env.glow_hdr_threshold = 1.18
 	env.glow_hdr_scale = 1.75
 	env.glow_bloom = 0.005
+	RenderingServer.environment_glow_set_use_bicubic_upscale(false)
 	env.ssao_radius = 0.38
 	env.ssao_intensity = 1.38
 	env.ssao_power = 1.52
@@ -280,15 +317,38 @@ func _ready() -> void:
 	local_shock_mat.render_priority = -2
 	local_shock.material_override = local_shock_mat
 	camera.add_child(local_shock)
+	var paper_tex := _build_paper_grain_texture()
 	lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lens.material = ShaderMaterial.new()
 	lens.material.shader = preload("res://shaders/lens.gdshader")
+	lens.material.set_shader_parameter("grain_tex", paper_tex)
 	lens.visible = false
+	paper_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	paper_overlay.visible = false
+	var paper_shader = Shader.new()
+	paper_shader.code = """shader_type canvas_item;
+render_mode unshaded;
+uniform float stylize = 0.55;
+uniform sampler2D grain_tex : repeat_enable, filter_nearest;
+void fragment(){
+	float g = (texelFetch(grain_tex, ivec2(FRAGCOORD.xy) & ivec2(127), 0).r - 0.5) * 0.026 * stylize;
+	float vig = smoothstep(0.52, 0.98, length(SCREEN_UV - vec2(0.5, 0.5))) * 0.048 * stylize;
+	if (g >= 0.0) {
+		COLOR = vec4(1.0, 0.96, 0.85, max(0.0, g - vig));
+	} else {
+		COLOR = vec4(0.06, 0.10, 0.12, clamp(-g + vig, 0.0, 0.18));
+	}
+}"""
+	paper_overlay.material = ShaderMaterial.new()
+	paper_overlay.material.shader = paper_shader
+	paper_overlay.material.set_shader_parameter("grain_tex", paper_tex)
 	effects = CanvasLayer.new()
 	effects.layer = -1
 	add_child(effects)
 	effects.add_child(lens)
+	effects.add_child(paper_overlay)
 	lens.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	paper_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 func set_quality(level: int, scale: float) -> void:
 	var viewport = get_viewport()
@@ -315,8 +375,11 @@ func set_quality(level: int, scale: float) -> void:
 			var occlusion = clampi(int(graphics.get("ssao_quality",level)),0,3)
 			var grades = [RenderingServer.ENV_SSAO_QUALITY_LOW,RenderingServer.ENV_SSAO_QUALITY_LOW,
 				RenderingServer.ENV_SSAO_QUALITY_MEDIUM,RenderingServer.ENV_SSAO_QUALITY_HIGH]
-			RenderingServer.environment_set_ssao_quality(grades[occlusion],occlusion<3,.5,2,32.,48.)
+			RenderingServer.environment_set_ssao_quality(grades[occlusion],occlusion<3,.5,1 if occlusion<3 else 2,32.,48.)
 		var shadow = int(graphics.get("shadow",level))
+		var sq := RenderingServer.SHADOW_QUALITY_SOFT_LOW if shadow >= 3 else RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW
+		RenderingServer.directional_soft_shadow_filter_set_quality(sq)
+		RenderingServer.positional_soft_shadow_filter_set_quality(sq)
 		var aa = int(graphics.get("aa",preferred_aa() if level >= 2 else level))
 		if rtx > 0:
 			aa = 5
@@ -324,8 +387,9 @@ func set_quality(level: int, scale: float) -> void:
 			aa = preferred_aa()
 		if aa >= 3 and not forward_plus:
 			aa = 1
-		sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if shadow < 2 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-		sunlight.directional_shadow_blend_splits = shadow >= 2
+		sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if shadow < 3 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		sunlight.directional_shadow_split_1 = 0.28 if shadow < 3 else 0.12
+		sunlight.directional_shadow_blend_splits = shadow >= 3
 		sunlight.directional_shadow_max_distance = [23.0,32.0,42.0,60.0][graphics.get("shadow_range",shadow)]
 		RenderingServer.directional_shadow_atlas_set_size([1024,1536,2048,4096][shadow],true)
 		# Each property immediately reconfigures render buffers. Leave the
@@ -588,6 +652,7 @@ func present(view: Dictionary, level: int, scale: float, dt: float, playing: boo
 	if view.has("portrait"):
 		blur_history = false
 		lens.visible = false
+		paper_overlay.visible = false
 		if not still:
 			portrait_mode()
 		camera.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -662,7 +727,12 @@ func update_lens(view: Dictionary, level: int, dt: float, playing: bool, previou
 	blur_history = active
 	running = move_toward(running,float(view.run),dt*5.5) if active else 0.
 	var hot = view.heat if lens_enabled and not reduced_motion else null
-	lens.visible = not still and (running>.01 or drift!=Vector2.ZERO or hot!=null)
+	var stylize_amount := clampf(float(graphics.get("print_style", 0.55)), 0.0, 1.0)
+	var need_lens := not still and (running > .01 or drift != Vector2.ZERO or hot != null)
+	lens.visible = need_lens
+	paper_overlay.visible = not still and not need_lens and stylize_amount > .01
+	if paper_overlay.visible:
+		paper_overlay.material.set_shader_parameter("stylize", stylize_amount)
 	if lens.visible:
 		# World up in camera space tracks the horizon through pitch and roll.
 		lens.material.set_shader_parameter("camera_up",camera.transform.basis.transposed() * Vector3.UP)
@@ -671,5 +741,5 @@ func update_lens(view: Dictionary, level: int, dt: float, playing: bool, previou
 		lens.material.set_shader_parameter("speed",running*strength)
 		lens.material.set_shader_parameter("heat",Vector4(hot[0],hot[1],clampf(hot[2]*.09,.065,.37),hot[3]) if hot else Vector4.ZERO)
 		lens.material.set_shader_parameter("climate",Vector4(view.wet,view.day,view.cloud,view.room))
-		lens.material.set_shader_parameter("stylize",0.0)
+		lens.material.set_shader_parameter("stylize",stylize_amount)
 		lens.material.set_shader_parameter("opacity",1.0)

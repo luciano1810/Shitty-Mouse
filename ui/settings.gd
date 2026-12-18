@@ -11,13 +11,13 @@ const CHOICES={"mode":["无边框全屏","独占全屏","窗口"],"limit":["30 F
 	"motion_blur":["关闭","低","中","高"],"rtx":["关闭","DLSS","DLSS + 路径追踪"],
 	"aa":["关闭","FXAA","MSAA 4×","FSR 2.2 时域","MetalFX 时域"],"shadow":["低","中","高","极高"],"fx":["低","中","高","极高"],
 	"shadow_range":["近","中","远","极远"],"ssr_quality":["低","中","高","极高"],"ssao_quality":["低","中","高","极高"],"fur":["低","中","高"]}
-const VIDEO_RANGES={"exposure":[.75,1.25,.05],"sharpness":[0.,1.,.02],"color_saturation":[.7,1.3,.05],"contrast":[.8,1.2,.05]}
+const VIDEO_RANGES={"exposure":[.75,1.25,.05],"sharpness":[0.,1.,.02],"print_style":[0.,1.,.05],"color_saturation":[.7,1.3,.05],"contrast":[.8,1.2,.05]}
 # Single controls occupy the full line. Switches share a line in pairs.
 const GRAPHICS_ROWS=[
 	["rtx","DLSS 与硬件光追"],["aa","抗锯齿与超分辨率"],["shadow","阴影质量"],["fx","粒子效果"],
 	["ssao","环境光遮蔽","bloom","辉光"],["ssr","屏幕空间反射","ssil","间接光照  /  SSIL"],
 	["shadow_range","阴影距离"],["ssr_quality","屏幕空间反射质量"],["ssao_quality","环境光遮蔽质量"],["fur","毛发细节"],
-	["fog","距离雾","lens","热浪扭曲"],["motion_blur","动态模糊"],["outline","轮廓描边"],["sharpness","FSR 2.2 锐度"],["exposure","曝光"],
+	["fog","距离雾","lens","热浪扭曲"],["motion_blur","动态模糊"],["outline","轮廓描边"],["print_style","印刷质感"],["sharpness","FSR 2.2 锐度"],["exposure","曝光"],
 	["color_saturation","饱和度"],["contrast","对比度"]]
 const VIDEO_LIST=Rect2(590,389,728,325)
 const VIDEO_TRACK=Rect2(1327,389,48,325)
@@ -58,7 +58,7 @@ func choice_count(k: String) -> int:
 
 func video_defaults(level: int) -> Dictionary:
 	return video_preset(level).merged({"mode":2,"res":1,"limit":4,"sync":true,"scale":100,
-		"exposure":1.,"sharpness":.78,"color_saturation":1.,"contrast":1.})
+		"exposure":1.,"sharpness":.78,"print_style":.55,"color_saturation":1.,"contrast":1.})
 
 func restore_display() -> void:
 	video=video_defaults(int(options.visual.level))
@@ -584,8 +584,8 @@ func manual() -> void:
 	icon("book",202,141,53)
 	ink("操作手册",278,187,51,INK,2)
 	brand(896,138,INK,.93)
-	var left=[["W A S D","移动，走过车门上下车"],["Shift","起跑冲撞，按住奔跑"],["鼠标","移动或右键拖动转视角"],["滚轮","拉近或拉远镜头"],["M","打开或收起地图"]]
-	var right=[["左键 空格","轻按拉屎，蓄满松手向前喷射"],["左键 空格","被抓时还有料就能按键挣脱"],["E","翻找、开门、呼梯"],["W S","选择楼层，按 E 确认"],["Esc","暂停或返回"]]
+	var left=[["W A S D","移动，走过车门上下车"],["空格","跳跃（空中左键推进跳更高/缓降）"],["Shift","起跑冲撞，按住奔跑"],["鼠标 滚轮","转视角，滚轮拉近或拉远镜头"],["M","打开或收起地图"]]
+	var right=[["左键","轻按拉屎，蓄满喷射，空中空投"],["左键 空格","被抓时还有料就能按键挣脱"],["E","交互、开门、呼梯"],["W S","选择楼层，按 E 确认"],["Esc","暂停或返回"]]
 	if pad_active():
 		left=[["左摇杆","轻推慢走，走过车门上下车"],[pad.label("RT")+" "+pad.label("B"),"冲撞与奔跑"],["右摇杆","转视角，按下回正"],[pad.label("LB")+" "+pad.label("RB"),"镜头缩放与菜单换页"],[pad.label("Y"),"打开或收起地图"]]
 		right[0][0]=pad.label("A")

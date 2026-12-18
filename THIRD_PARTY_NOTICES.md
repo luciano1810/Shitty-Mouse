@@ -7,6 +7,7 @@
 - [Godot Engine 4.8](https://github.com/godotengine/godot/tree/6b1d9928daae3867beddb1110a99468b4b09cf34) · [作者](https://github.com/godotengine/godot/blob/6b1d9928daae3867beddb1110a99468b4b09cf34/AUTHORS.md) · [组件声明](https://github.com/godotengine/godot/blob/6b1d9928daae3867beddb1110a99468b4b09cf34/COPYRIGHT.txt)
 - [godot-cpp 4.5 stable](https://github.com/godotengine/godot-cpp/tree/godot-4.5-stable) · GDExtension C++ bindings
 - [Three.js r149](https://github.com/mrdoob/three.js/tree/r149) · `game/three.min.js`
+- BMW Z4 (E89) 3D model by MindFluX Studios · `game/z4_mesh.js` (free/commercial game use with credit)
 
 Mac 版调用 macOS 提供的 JavaScriptCore、Core Graphics、Core Text、Foundation 和系统字体。引擎内的 Jolt Physics、SDL、FreeType 及其他组件的声明和许可全文见下文。
 

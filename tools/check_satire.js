@@ -35,12 +35,13 @@
     for(let i=0;i<4;i++){advance(6.1);CITY_NEWS.update();}
     assert.equal(G.pursuit.incidents.length,4);
     assert.ok(G.pursuit.incidents[3].text.includes('第四名'));
-    assert.equal(G.pursuit.loss,50,'news cannot bill');
+    const expertFee=Satire.priceOf('expert')[0],shoesFee=Satire.priceOf('shoes')[0];
+    assert.equal(G.pursuit.loss,50+expertFee,'三人连环滑倒请出专家应正式计入吐槽定损');
     PURSUIT.record('npcSlips',null,{source:p});cleared('late');
     gameOver(false,'cat');
     const paid=Tide.conclusion;
     assert.ok(paid.entry.rate>=2&&paid.entry.rate<=20&&!paid.entry.denial);
-    assert.equal(paid.entry.s,350);assert.equal(paid.report.requests.length,2);
+    assert.equal(paid.entry.s,50+expertFee+300+shoesFee);assert.equal(paid.report.requests.length,2);
     start();
     assert.equal(Satire.attachment().length,0);
     const source=drop();

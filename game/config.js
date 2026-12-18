@@ -14,7 +14,7 @@ const CFG = {
   poopDurabilityPct: 120, // 污迹的有效时长与耐踩次数
   chargeFull: 0.85, overhold: 0.70, sprayTime: 0.32, sprayDistance: 4,
   leakThreshold: 0.60, dripCost: 1, runnyThreshold: 0.70,
-  gutMax: 144, gutStart: 95, gutEmpty: 12, gutDecay: 1.5, eatGain: 34,
+  gutMax: 144, gutStart: 95, gutEmpty: 12, gutDecay: 0, eatGain: 34,
   staminaMax: 120, staminaRegen: 17,
   totalTime: 150, lives: 4,
   noiseMax: 100, noiseDecay: 2.0,

@@ -223,7 +223,7 @@ const CITYCATS = (function(){
   }
 
   // 只有猫不能走的地面才需要为人另算一份路径。
-  function explore(cats){
+  function explore(cats, maxSteps=26){
     const start={x:tile(rat.x),y:tile(rat.y),steps:0};
     const paths=new Map();
     if(cats && forbidden(rat.x/TILE,rat.y/TILE))return paths;
@@ -232,7 +232,7 @@ const CITYCATS = (function(){
     paths.set(location(rat),start);
     for(let i=0;i<q.length;i++){
       const a=q[i];
-      if(a.steps>=26)continue;
+      if(a.steps>=maxSteps)continue;
       for(const [dx,dy] of offsets){
         const x=a.x+dx,y=a.y+dy,k=key(x,y);
         if(paths.has(k) || isBlockedTile(x,y) || CONTACT3.aiBlocked(x,y,G.floor))continue;
@@ -253,15 +253,27 @@ const CITYCATS = (function(){
   }
   function assign(){
     unitRoutes=null;
-    routes=explore(true);
-    const ready=[],reach=13+wave+(G.noise>35?2:0);
+    const earlyGrace=typeof TideStory!=='undefined'&&TideStory.isEarlyQuestGrace&&TideStory.isEarlyQuestGrace();
+    const ready=[],reach=earlyGrace?6.5:(13+wave+(G.noise>35?2:0));
+    const maxHome=earlyGrace?10:(21+wave);
+    let anyCandidate=false;
+    for(let i=0;i<G.cats.length;i++){
+      const c=G.cats[i];
+      if(available(c) && range(c.visit||c.home,rat)<=maxHome && range(c,rat)<=reach+4){
+        anyCandidate=true; break;
+      }
+    }
+    routes=anyCandidate?explore(true,Math.min(26,Math.ceil(reach)+2)):new Map();
     for(const c of G.cats){
       const d=routes.get(location(c))?.steps;
-      if(available(c) && d<=reach && range(c.visit||c.home,rat)<=21+wave)ready.push({c,steps:d-(c.hunt?2:0)-(Senses.sees(c,range(c,rat)*TILE)?6:0)});
+      if(available(c) && d<=reach && range(c.visit||c.home,rat)<=maxHome){
+        ready.push({c,steps:d-(c.hunt?2:0)-(earlyGrace?0:(Senses.sees(c,range(c,rat)*TILE)?6:0))});
+      }
       c.hunt=false;
     }
     ready.sort((a,b)=>a.steps-b.steps);
-    for(const {c} of ready.slice(0,huntLimit(run)))c.hunt=true;
+    const lim=earlyGrace?Math.min(1,huntLimit(run)):huntLimit(run);
+    for(const {c} of ready.slice(0,lim))c.hunt=true;
     for(const c of G.cats){
       if(!c.hunt && c.state==='chase'){
         c.state='patrol';c.path=[];c.pathT=c.lost=c.alert=0;
@@ -299,8 +311,10 @@ const CITYCATS = (function(){
   function update(){
     ensureArea();
     const next=pressure(run);
-    if(!G.inPipe && !G.inHole && !G3.catchState() && rat.hidden<=0 &&
-        (grid!==MAP[G.floor].grid || next!==wave || G.t>=refresh || range(rat,origin)>4 ||
+    const inSewer = typeof TideSewer!=='undefined' && TideSewer.active();
+    if(inSewer && routes.size){ routes.clear(); }
+    if(!inSewer && !G.inPipe && !G.inHole && !G3.catchState() && rat.hidden<=0 &&
+        (grid!==MAP[G.floor].grid || next!==wave || G.t>=refresh || (G.t>=refresh-.16 && range(rat,origin)>4) ||
          forbidden(rat.x/TILE,rat.y/TILE)!==(routes.size===0))){
       origin={x:rat.x,y:rat.y};
       grid=MAP[G.floor].grid;wave=next;refresh=G.t+.32;

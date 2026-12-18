@@ -212,12 +212,23 @@ function trafficImpact(car,a){
 
 // 只收集已进入道路或已迈步过街的角色。在路旁等车的人不能把整条街拦停。
 // 直街与曲线路网共用像素坐标，路面高度则沿用场景的米制标高。
+let _roadUsersCache = [], _roadUsersTick = -99;
 function roadUsers(){
-  const list=[];
-  if(G.inBuilding)return list;
+  if(G.inBuilding){ _roadUsersCache.length = 0; return _roadUsersCache; }
+  const tick = (typeof G._npcTick === 'number' ? G._npcTick : 0);
+  if (tick === _roadUsersTick) return _roadUsersCache;
+  if (_roadUsersTick >= 0 && ((tick - _roadUsersTick) & 1023) < 3) return _roadUsersCache;
+  _roadUsersTick = tick;
+  const list = _roadUsersCache;
+  list.length = 0;
+  const rx = rat.x, ry = rat.y, maxD2 = (145 * TILE) * (145 * TILE);
   function add(group,radius){
-    for(const a of group || []){
+    if(!group)return;
+    for(let i=0;i<group.length;i++){
+      const a=group[i];
       if(a.floor>0 || a.rail || a.dead || a.launched || a.state==='sleep' || trafficRisk(a))continue;
+      const dx=a.x-rx,dy=a.y-ry;
+      if(dx*dx+dy*dy>maxD2)continue;
       const crossing=a.state==='cross' && a.crossDir?.committed;
       const vx=a.vx||0,vy=a.vy||0;
       if(!crossing && !isRoadPoint(a.x,a.y) && !isRoadPoint(a.x+vx*.32,a.y+vy*.32))continue;
@@ -275,12 +286,15 @@ function legacyUpdateCars(dt, background=false){
 
     if (c.crashed){
       c.crashT += dt;
-      // 烧起来 → 预警一段时间后爆炸；大雨或灭火可救下
+      // 烧起来 → 预警一段时间后爆炸；雨天有概率浇不灭，仍会炸开
       if (c.burning > 0 && !c.exploded){
         const wet = !(c.deckY > .55) ? CX.wet(c.x, c.y) : (G.weather?.wetness || 0);
-        if (wet > 0.55){
-          c.douseT = (c.douseT || 0) + dt * wet;
-          if (c.douseT >= 1.35){ extinguishCar(c); }
+        if (c.rainProof === undefined) c.rainProof = Math.random() < 0.62;
+        if (wet > 0.55 && !c.rainProof){
+          c.douseT = (c.douseT || 0) + dt * wet * 0.72;
+          c.burning -= dt * 0.55;
+          if (c.douseT >= 2.2){ extinguishCar(c); }
+          else if (c.burning <= 0) explodeCar(c);
         } else {
           c.douseT = Math.max(0, (c.douseT || 0) - dt * 0.4);
           c.burning -= dt;
@@ -485,11 +499,13 @@ function ratOnLaneAhead(c){
 /* =========================================================
    压到屎
    ========================================================= */
-const SLIP_DECAY = 0.46;
+const SLIP_DECAY = 0.62;
 const SLIP_FLOOR = 0.03;
 
 function initialCarSlipChance(p){
-  return (G.pursuit ? .10 : .06) + (p.runny||0)*.38 + (p.smear||0)*.10;
+  const base = (G.pursuit ? 0.40 : 0.35) + (p.runny || 0) * 0.25 + (p.smear || 0) * 0.05;
+  if (p.type === 'banana') return clamp(base + 0.15, 0.55, 0.85);
+  return clamp(base, 0.40, 0.70);
 }
 
 // 车身可能同时跨过同一条喷迹上的多个点。按车辆和本局排便序号去重，
@@ -546,10 +562,11 @@ function carSlip(c, p){
 
   const side = Math.random() < 0.5 ? -1 : 1;
   const volatile = isVolatileServiceCar(c);
-  c.slipT = CFG.car.slipTime * (p.type==='banana'?1.4:1) * (volatile ? 1.28 : 1);
+  const bananaBoost = p.type === 'banana' ? 2.4 : 1;
+  c.slipT = CFG.car.slipTime * bananaBoost * (volatile ? 1.28 : 1);
   c.slipA = Math.atan2(DIRV[c.dir][1], DIRV[c.dir][0]) + side * rnd(volatile ? 0.72 : 0.55, volatile ? 1.22 : 1.05);
-  c.slipSpin = rnd(volatile ? -0.7 : -0.5, volatile ? 0.7 : 0.5);
-  c.speed *= volatile ? 1.22 : 1.15;
+  c.slipSpin = rnd(volatile ? -0.7 : -0.5, volatile ? 0.7 : 0.5) * (p.type === 'banana' ? 1.8 : 1);
+  c.speed *= (volatile ? 1.22 : 1.15) * (p.type === 'banana' ? 1.35 : 1);
 
   if(Commute.tryBay(c))c.slipT=.92;
   c.ratIncidentUntil=G.t+c.slipT+.1;
@@ -580,11 +597,11 @@ function carSlip(c, p){
 /* =========================================================
    撞毁 / 起火 / 灭火 / 爆炸
    ========================================================= */
-const CAR_HIGH_SPEED = 6.2 * TILE;
+const CAR_HIGH_SPEED = 3.8 * TILE;
 
 function igniteCar(c, cause, delay){
   if (!c || c.exploded || c.dead) return false;
-  const burn = delay ?? (cause === 'boom' ? rnd(0.85, 1.45) : cause === 'fire' ? rnd(2.2, 3.2) : rnd(2.4, 3.5));
+  const burn = delay ?? (cause === 'boom' ? rnd(0.85, 1.45) : cause === 'fire' ? rnd(2.0, 3.0) : rnd(2.2, 3.2));
   if (c.burning > 0){
     c.burning = Math.min(c.burning, burn);
     return true;
@@ -593,6 +610,7 @@ function igniteCar(c, cause, delay){
   c.burnMax = burn;
   c.warned = false;
   c.douseT = 0;
+  c.rainProof = Math.random() < 0.62;
   c.extinguished = false;
   if (typeof CITYDAMAGE !== 'undefined') CITYDAMAGE.trafficFx(c, false, true);
   if (typeof TideFire !== 'undefined') TideFire.light({x:c.x/TILE, z:c.y/TILE, base:c.deckY||0, scope:'street'}, 18, !!c.ratCrash);
@@ -718,11 +736,11 @@ function explodeImpact(c){
   c.burning = 0;
 
   const gain = CFG.car.explodeScore || 2200;
-  if (!G.pursuit) G.score += gain;
+  const fee = bookIncident(c.ratCrash && 'carExplodes', gain, null, { at: { x: c.x / TILE, z: c.y / TILE, base: c.deckY || 0 } });
   G.carExplodes = (G.carExplodes || 0) + 1;
   questTick('carexplode', 1);
 
-  popText(c.x, c.y - 52, G.pursuit ? '车辆爆炸' : '爆炸 +' + gain, '#ff7a4a', 32);
+  popText(c.x, c.y - 52, fee ? '车辆爆炸 ' + fee : '车辆爆炸', '#ff7a4a', 34);
 
   const isFuelTruck = c.kind === 'fuelTruck' || c.type === 'fuelTruck';
   const largeCar = isFuelTruck || isVolatileServiceCar(c) || c.kind === 'bus' || c.kind === 'truck' || c.kind === 'concreteMixer' || c.type === 'bus' || c.type === 'truck' || (c.w || 0) >= 128;
@@ -912,17 +930,57 @@ function ownerGetHit(o, car){
   if (car) crashCar(car, 'owner');
 }
 
-/* 车撞老鼠 → 死 */
+/* 车撞老鼠 → 静止/低速不致死；跳上车顶安全；花枝鼠/金丝熊仅轮子碾死；卡皮巴拉首撞撞飞、短时再撞致死 */
 function carHitRat(){
   if (G.over || G.deathBy) return;
   if (G.floor !== 0) return;
-  if (G.inHole || rat.hidden > 0 || rat.inv > 0) return;
+  if (G.inHole || rat.hidden > 0 || rat.inv > 0 || (typeof TideSewer !== 'undefined' && TideSewer.active())) return;
 
+  const safeSpdPx = (typeof CONTACT3 !== 'undefined' && CONTACT3.CAR_SAFE_SPEED ? CONTACT3.CAR_SAFE_SPEED : 2.2) * TILE;
   const offRoad=G.pursuit && !isRoadPoint(rat.x,rat.y);
+  const ratGroundY = rat.deck ? rat.deck.y : (typeof CITYGAME !== 'undefined' && CITYGAME.groundYAt ? (CITYGAME.groundYAt(rat.x, rat.y) || 0) : 0);
+  const ratWorldY = ratGroundY + (rat.jumpY || 0);
   for (const c of G.cars){
-    if (c.crashed || c.speed<=10 || offRoad && !playerSkid(c)) continue;
-    if (!carOverPoint(c, rat.x, rat.y, CFG.car.hitR,rat)) continue;
-    ratDies('car');
-    return;
+    if (c.crashed || c.speed <= 2 || offRoad && !playerSkid(c)) continue;
+    const yaw = (typeof CONTACT3 !== 'undefined' && CONTACT3.carYaw) ? CONTACT3.carYaw(c) : (Math.PI/2 - (c.dir||0)*Math.PI/2);
+    const lenM = c.w / TILE, widM = c.h / TILE;
+    const dxM = (rat.x - c.x) / TILE, dzM = (rat.y - c.y) / TILE;
+    const sy = Math.sin(yaw), cy = Math.cos(yaw);
+    const lzM = dxM * sy + dzM * cy, lxM = dxM * cy - dzM * sy;
+    const carY = c.deckY || 0;
+    const localTop = (typeof CONTACT3 !== 'undefined' && CONTACT3.carSurfaceHeight)
+      ? CONTACT3.carSurfaceHeight(c.kind || 'sedan', lenM, widM, null, 1, lxM, lzM, !!c.exploded)
+      : widM * 0.82;
+    const activeVault = !rat.carFling && (rat.jumpVy || 0) > 0.45 && (rat.jumpY || 0) > 0.06;
+    const onOrAboveCar = rat.rideCar === c || activeVault ||
+      (rat.jumpY || 0) > 0.14 && ratWorldY >= carY + localTop - 0.28 ||
+      ratWorldY >= carY + localTop - 0.18;
+    if (onOrAboveCar) continue;
+    if (c.speed <= safeSpdPx){
+      if (rat.hero === 'capybara' && carOverPoint(c, rat.x, rat.y, CFG.car.hitR, rat)){
+        CITYPLAY?.nudgeRatFromSlowCar?.(c.x, c.y, yaw, lxM, lzM);
+      }
+      continue;
+    }
+    if (rat.hero === 'capybara'){
+      if (!carOverPoint(c, rat.x, rat.y, CFG.car.hitR, rat)) continue;
+      if (typeof CITYPLAY !== 'undefined' && CITYPLAY.launchCapybaraFromCar){
+        if (CITYPLAY.launchCapybaraFromCar(c, c.x, c.y, yaw, c.speed / TILE, c.w, c.h)) return;
+      } else {
+        ratDies('car');
+        return;
+      }
+      continue;
+    }
+    const wheelR = widM * 0.171;
+    if (ratWorldY < carY + Math.max(0.14, wheelR * 0.75)){
+      const wheeled = (typeof CONTACT3 !== 'undefined' && CONTACT3.carWheelHit)
+        ? CONTACT3.carWheelHit(c, rat, c.x, c.y, c.w, c.h, yaw, null, 1)
+        : carOverPoint(c, rat.x, rat.y, CFG.car.hitR, rat);
+      if (wheeled){
+        ratDies('car');
+        return;
+      }
+    }
   }
 }

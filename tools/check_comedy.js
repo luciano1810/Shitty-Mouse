@@ -46,7 +46,7 @@
     const r=p.r;
     if(id==='banana'){
       const c={x,y,slideVX:100,slideVY:-20};
-      Comedy.slip(c,p);assert.equal(c.slideVX,155);assert.equal(c.slideVY,-31);
+      Comedy.slip(c,p);assert.equal(c.slideVX,285);assert.equal(c.slideVY,-57);
     }else if(id==='ice'){
       const a={...p,exposed:true},old=DAY3.view.day;
       DAY3.view.day=0;Stains.age(a,2);assert.equal(a.r,r);
@@ -89,8 +89,10 @@
   assert.ok(!startCharge()&&!doPoop(0)&&!G.poops.length);
   Comedy.stamp();assert.equal(G.pursuit.loss,before);
   seed();rat.gut=CFG.gutMax;
-  const p={x,y,floor:0,type:'rice',r:25,runny:0,seed:.001,grip:3};
-  Comedy.size(p,false);assert.ok(p.giant&&poopRadius3(p)>.8);
+  const small={x,y,floor:0,type:'rice',r:12,runny:0,seed:.001,grip:3};
+  Comedy.size(small,false);assert.ok(!small.giant);
+  const p={x,y,floor:0,type:'rice',r:42,runny:1,seed:.001,grip:3};
+  Comedy.size(p,false);assert.ok(p.giant&&poopRadius3(p)>.85);
   G.poops.push(p);Comedy.emit('drop',{p});tick(.04);
   assert.ok(Comedy.jiggle({x,y,floor:0})>0);
   assert.equal(Comedy.jiggle({x,y,floor:1}),0);
@@ -145,7 +147,7 @@
     const dropped=doPoop(0);
     assert.ok(dropped&&planted.stinkUntil>G.t,hero+' '+side+' 脚下新屎应触发捂鼻');
     assert.ok(planted.bubble&&planted.bubble.txt,hero+' '+side+' 脚下新屎应冒台词');
-    if(hero==='rat')assert.ok(['flee','rage'].includes(planted.state),'花枝鼠拉在脚边应把人吓开');
+    if(hero==='rat')assert.ok(['flee','rage','slip'].includes(planted.state),'花枝鼠拉在脚边应把人吓开或巨坨震滑');
     else{assert.equal(planted.annoyedAt,G.t);assert.ok(planted.recoilFrom);}
     G.npcs=[];G.poops=[];
   }

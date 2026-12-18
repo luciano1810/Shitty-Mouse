@@ -49,7 +49,7 @@ const Assignments=(()=>{
     const airport=here?.building?.airport||street&&Math.hypot(x-ax,z-az)<58;
     const air=airport&&TIDE_T1.gates.some(g=>TIDE_STRUCTURE.available(g.id));
     const shops=walk&&!G.floor&&SOURCES.some(a=>a.city&&a.stock>0&&(!here?!a.buildingId:a.buildingId===here.id&&a.level===here.level));
-    const owner=G.pursuit.level>=2&&walk,host=owner&&G.owners.some(o=>!o.dead&&o.floor===G.floor&&dist(rat.x,rat.y,o.x,o.y)<26*TILE);
+    const owner=peopleCanHunt()&&walk,host=owner&&G.owners.some(o=>!o.dead&&o.floor===G.floor&&dist(rat.x,rat.y,o.x,o.y)<26*TILE);
     const metro=rail?(!rail.train?.disabled&&CITY3D.railways.some(l=>!BAYTRACK.fault(l))):
       street&&CITY3D.stations.some(st=>Math.hypot(st.entrance.x-x,st.entrance.y-z)<22);
     return {any:true,home,walk,metro,air,checkin:air&&!TIDE_AIRPORT.state().walkGate,shops,

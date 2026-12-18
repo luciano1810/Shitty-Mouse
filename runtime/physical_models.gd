@@ -10,9 +10,13 @@ func material(tint: String, metal: float=0.0, rough: float=.64) -> StandardMater
 	var key = tint+"@"+str(metal)+"/"+str(rough)
 	if not surfaces.has(key):
 		var m = StandardMaterial3D.new()
-		m.albedo_color = Color(tint)
+		var col = Color(tint)
+		m.albedo_color = col.lerp(Color("#f4ead6", col.a), 0.08)
 		m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 		m.specular_mode = BaseMaterial3D.SPECULAR_TOON
+		m.rim_enabled = true
+		m.rim = 0.24
+		m.rim_tint = 0.42
 		m.metallic = metal
 		m.roughness = rough
 		if m.albedo_color.a < .99:
@@ -29,9 +33,13 @@ func _finish(family: String) -> StandardMaterial3D:
 	var m = StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
 	m.vertex_color_is_srgb = true
+	m.albedo_color = Color("#fbf6eb")
 	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 	m.specular_mode = BaseMaterial3D.SPECULAR_TOON
-	m.roughness = .52
+	m.rim_enabled = true
+	m.rim = 0.22
+	m.rim_tint = 0.40
+	m.roughness = .58
 	match family:
 		"metal":
 			m.roughness = .31

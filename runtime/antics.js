@@ -94,10 +94,9 @@ const Antics=(()=>{
     sfx.click();
     return true;
   }
-  // Only one secondary cat can receive this impulse. Do not manufacture
-  // another stain contact, bill, pursuit slot, or credit for the same slide.
+  // 放开猫咪保龄球连环撞：最多可连续传递 4 只猫并计入定损。
   function bowling(c,x0,y0){
-    if(!G.pursuit||G3.catchState()||!live(c)||carton(c)||c.pinSpent)return;
+    if(!G.pursuit||G3.catchState()||!live(c)||carton(c)||(c._catBowlCount||0)>=4)return;
     const vx=c.slideVX,vy=c.slideVY,speed=Math.hypot(vx,vy),dx=c.x-x0,dy=c.y-y0;
     if(speed<95||!(dx||dy))return;
     for(const b of G.cats){
@@ -105,17 +104,21 @@ const Antics=(()=>{
       const u=b.x-x0,v=b.y-y0,dot=u*dx+v*dy;
       if(dot<=0)continue;
       const k=Math.min(1,dot/(dx*dx+dy*dy));
-      if(Math.hypot(u-k*dx,v-k*dy)>19||!lineOfSight(c.x,c.y,b.x,b.y))continue;
-      c.pinSpent=b.pinSpent=true;c.slideT=Math.min(c.slideT,.12);
-      c.slideVX*=.25;c.slideVY*=.25;
-      b.slideVX=vx*.5;b.slideVY=vy*.5;b.slideT=.26;
+      if(Math.hypot(u-k*dx,v-k*dy)>22||!lineOfSight(c.x,c.y,b.x,b.y))continue;
+      const n=(c._catBowlCount||0)+1;
+      c._catBowlCount=n;b._catBowlCount=n;
+      c.slideT=Math.min(c.slideT,.24);
+      c.slideVX*=.68;c.slideVY*=.68;
+      b.slideVX=vx*.82;b.slideVY=vy*.82;b.slideT=.44;
       b.vx=b.vy=0;b.state='patrol';b.path=[];b.ang=Math.atan2(vy,vx);
       b.slipCd=1.3;b.cleanPaw=false;
-      b.ratIncidentUntil=Math.min(c.ratIncidentUntil||0,G.t+.26);
+      b.ratIncidentUntil=Math.max(c.ratIncidentUntil||0,G.t+.55);
       Evidence.attach(b,c);Mischief.beginSlide(b,c);
+      const fee=PURSUIT.record('catSlips',null,{source:b,at:{x:b.x/TILE,z:b.y/TILE}});
+      popText(b.x,b.y-28,'猫撞猫 x'+(n+1)+(fee?' +¥'+fee:''),'#fff2b7',19);
       c.stun=Math.max(c.stun,1.52);b.stun=1.45;
-      b.hissAt=c.hissAt=G.t+ .78;b.rival=c;c.rival=b;
-      tease(b);sfx.catHit();ring(b.x,b.y,'#fff2b7',3,29,.21);
+      b.hissAt=c.hissAt=G.t+.78;b.rival=c;c.rival=b;
+      tease(b);sfx.catHit();ring(b.x,b.y,'#fff2b7',3,38,.26);
       return;
     }
   }

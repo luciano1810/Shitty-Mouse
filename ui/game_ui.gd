@@ -24,10 +24,10 @@ func setup(host) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	make_paper()
 	atlas=Atlas.new()
 	process_priority=-10
 	pad=Gamepad.new(self)
+	make_paper()
 
 func _process(dt: float) -> void:
 	if pad:
@@ -236,10 +236,9 @@ func _dispatch(command: Array) -> void:
 		return
 	match command[0]:
 		"spawn":
-			if not game.requested_start:
-				airport_start=command[1]
+			airport_start=false
 		"start":
-			game.enqueue(["start","airport" if airport_start else "home"])
+			game.enqueue(["start","home"])
 		"panel":
 			dialog=""
 			confirming=false
@@ -575,8 +574,6 @@ func _key(code: int,on: bool,echo: bool=false) -> void:
 		_dispatch(["hero",options.heroes[number][0]])
 		return
 	if modal=="title":
-		if on and code==KEY_TAB:
-			_dispatch(["spawn",not airport_start])
 		if on and (confirm or code==KEY_SPACE):
 			flush_input()
 			_dispatch(["start"])
@@ -610,7 +607,7 @@ func _key(code: int,on: bool,echo: bool=false) -> void:
 	game.enqueue(["key",CODES[code],on])
 
 func _input(event: InputEvent) -> void:
-	if not game or game.halted or game.loading or (game.has_method("launch_blocking") and game.launch_blocking()) or (game.no_pointer and not game.verify_mode):
+	if not game or not pad or game.halted or game.loading or (game.has_method("launch_blocking") and game.launch_blocking()) or (game.no_pointer and not game.verify_mode):
 		return
 	if event is InputEventJoypadButton:
 		pad.button(event.device,event.button_index,event.pressed)

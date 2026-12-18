@@ -966,20 +966,15 @@ const TIDE_MARINA_LAYOUT=(()=>{
       put(x,z,y-.055,5.6,power,null,null,false,w>=d?w:0,d>w?d:0);
     });
     if(p.work){
-      // Wall lights face the open-air garden rather than floating above it.
-      if(p.terrace)for(const [side,start,count] of p.terrace){
-        const mid=start+count/2;
-        const x=side==='W'?office.l-.28:side==='E'?office.r+.28:mid;
-        const z=side==='N'?office.t-.28:side==='S'?office.b+.28:mid;
-        put(x,z,2.28,5.6,.58,null,null,true);
-      }
       if(p.terrace)for(const o of p.objs){
         // Garden posts, cafe parasols and planters carry their own luminaires.
-        const h={light:2.37,cafe:2.62,bar:2.04,tree:.49,seat:.48}[o.gardenRole];
+        const h={light:2.37,cafe:2.70,bar:2.02,tree:.42,seat:.42}[o.gardenRole];
         if(!h)continue;
         const x=o.x-p.x0+o.w/2,z=o.y-p.y0+o.h/2;
         if(h<1&&(x<8||x>60||z<33))continue;
-        put(x,z,h,h<1?3.2:5.6,h<1?.18:.62,null,o,true);
+        if(o.gardenRole==='bar'){
+          for(const offset of [-1.884,0,1.884])put(x+offset,z+.392,h,4.2,.38,null,o,true);
+        }else put(x,z+(o.gardenRole==='seat'?.25:0),h,h<1?3.2:5.6,h<1?.18:.62,null,o,true);
       }
     }
   }

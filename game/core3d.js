@@ -3,7 +3,7 @@ const R3 = (function(){
   const api = {};
 
   let renderer, scene, camera;
-  let sun, hemi, ambient, warm, stars, skyDome;
+  let sun, hemi, ambient, stars, skyDome;
   let W = 1, H = 1;
   let pixelRatio = 1, manualCap = Infinity;
   const view = new THREE.Frustum(), clip = new THREE.Matrix4();
@@ -70,12 +70,6 @@ const R3 = (function(){
     sun.shadow.radius = 2.2;
     scene.add(sun);
     scene.add(sun.target);
-
-    /* ---------- 老鼠身边的一点暖光 ---------- */
-    warm = new THREE.PointLight(0xffb066, 1.0, 9.0, 2.0);
-    warm.name='tide:fill';
-    warm.position.set(50, 2.2, 50);
-    scene.add(warm);
 
     LIGHT3.init(scene);
     skyDome=new THREE.Group();
@@ -310,9 +304,6 @@ const R3 = (function(){
     sun.target.updateMatrixWorld();
     sun.updateMatrixWorld();
 
-    if (warm){
-      warm.position.set(fx,base+2.0,fz);
-    }
   };
 
   let lastVisualTime=0;
@@ -327,7 +318,7 @@ const R3 = (function(){
     let _bt=_bp?performance.now():0;
     const dt=typeof G3==='undefined'||G3.paused||G.over||!G3.started ? 0 : Math.min(.05,Math.max(0,DAY3.elapsed-lastVisualTime));
     lastVisualTime=DAY3.elapsed;
-    LIGHT3.update(dt,warm,sun.target.position);
+    LIGHT3.update(dt,sun.target.position);
     if(_bp){const _n=performance.now();Tide.prof.add('r.light3',_n-_bt);_bt=_n;}
     NEAR3.update(dt,scene,sun.target.position);
     if(_bp){const _n=performance.now();Tide.prof.add('r.near3',_n-_bt);_bt=_n;}

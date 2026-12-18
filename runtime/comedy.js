@@ -59,22 +59,30 @@ const Comedy=(()=>{
     });
   }
   function size(p,escaping){
-    // Use the pile's existing seed. Cosmetic rolls don't perturb the simulation RNG.
-    p.giant=!escaping&&!p.pellet&&p.runny<.6&&rat.gut>CFG.gutMax*.55&&
-      p.seed<TAU*.026&&ground()&&!G.inHole;
-    if(p.giant)p.r*=2.2;
+    // 满蓄且余料充沛时触发巨坨；轻点/低力度不再随机放大，保证大小与力度成正比。
+    const fullCharge = !escaping && !p.pellet && p.runny >= .95 && rat.gut >= CFG.gutMax * .48;
+    p.giant = fullCharge && ground() && !G.inHole;
+    if(p.giant)p.r*=1.45;
   }
   function slip(actor,p){
     sync();
     if(p.type==='banana'){
       for(const k of ['slideVX','slideVY','slipVx','slipVy'])
-        if(Number.isFinite(actor[k]))actor[k]*=1.55;
+        if(Number.isFinite(actor[k]))actor[k]*=2.85;
+      if(Number.isFinite(actor.slipT)&&actor.slipT>0)actor.slipT=Math.min(4.2,actor.slipT*2.2);
+      if(Number.isFinite(actor.slideT)&&actor.slideT>0)actor.slideT=Math.min(3.2,actor.slideT*2.2);
+      if(typeof Mischief!=='undefined'&&Mischief.beginSlide)Mischief.beginSlide(actor,p);
+      addText(actor.x,actor.y-42,'香蕉超级大漂移！','#ffe666',18);
     }
     if(POO[p.type]?.sticky){
       if(s.steps.size>=16)s.steps.delete(s.steps.keys().next().value);
       s.steps.set(actor,{until:G.t+6,x:actor.x,y:actor.y,d:0,map:MAP[G.floor]});
     }
     if(s.nextSlide>G.t||distance(actor,rat)>TILE*12)return;
+    if(typeof TideStory!=='undefined'){
+      const role=actor.role==='agent'?'agentSlip':actor.role==='tank'?'tankSlip':actor.houseLabel?'ownerSlip':'slip';
+      TideStory.onAction(role,actor.x,actor.y,actor.floor||0,{wokeOwner:!!actor.houseLabel});
+    }
     s.nextSlide=G.t+.14;
     const t=AU.now();
     AU.tone(t,750,1310,.062,'sine',.049);
@@ -97,6 +105,16 @@ const Comedy=(()=>{
   }
   function bill({key,kind,amount,at,source,root,asset}){
     Antics.incident(key,kind,amount,at,source);
+    if(typeof TideStory!=='undefined'){
+      const bx=at&&Number.isFinite(at.x)?at.x*TILE:rat.x,bz=at&&Number.isFinite(at.z)?at.z*TILE:rat.y;
+      const mapKey=key==='carExplodes'?'carExplode':key==='carCrashes'?'carCrash':key==='airdropHit'?'airdropHit':
+        key==='building'||key==='buildings'?'building':key.startsWith('prank')?'prank':key;
+      const indoorCam=!!G.inBuilding||key.startsWith('prank')||key==='building';
+      TideStory.onAction(mapKey,bx,bz,G.floor||0,{camera:indoorCam});
+      if(typeof OpeningScene!=='undefined'&&OpeningScene.onPlayerEvent&&(key==='carSlips'||key==='carCrashes'||key==='carExplodes')){
+        OpeningScene.onPlayerEvent(mapKey);
+      }
+    }
     if(root.count>=2&&G.t>=s.nextNote){
       const hz=330*Math.pow(2,Math.min(19,root.count-2)/12);
       AU.tone(AU.now(),hz,hz,.167,'triangle',.067);
@@ -125,6 +143,24 @@ const Comedy=(()=>{
     if(kind==='reset'&&typeof EventNPCs!=='undefined')EventNPCs.clearAll();
     if(typeof DistrictPlay!=='undefined')DistrictPlay.emit(kind,data);
     if(typeof WorldEncounters!=='undefined')WorldEncounters.emit(kind,data);
+    if(typeof TideWorldSystems!=='undefined')TideWorldSystems.emit(kind,data);
+    if(kind==='reset'){
+      if(typeof TideStreetEcology!=='undefined')TideStreetEcology.reset();
+      if(typeof TideSewer!=='undefined')TideSewer.reset();
+      if(typeof TideIndoorSystems!=='undefined')TideIndoorSystems.reset();
+    }
+    if(typeof TideStory!=='undefined'&&kind!=='bill'&&kind!=='reset'){
+      if(typeof OpeningScene!=='undefined'&&OpeningScene.onPlayerEvent&&(kind==='drop'||kind==='eat')){
+        OpeningScene.onPlayerEvent(kind);
+      }
+      const px=data?.p?.x??data?.at?.x??data?.x??(typeof rat!=='undefined'?rat.x:0);
+      const py=data?.p?.y??data?.at?.y??data?.y??(typeof rat!=='undefined'?rat.y:0);
+      const mapped=kind==='drop'?'poop':kind;
+      const cam=['wedding','copy','shopping','vending','officeChair','turnstile','treadmill',
+        'shadowCinema','liveHijack','insSignFlip','dinoFossil','modernArt','protectedRat',
+        'morseSOS','artSwap','weatherBalloon','fishTankBreak','cryoFreeze','crabAuction','operaGong'].includes(mapped);
+      TideStory.onAction(mapped,px,py,G.floor||0,{camera:cam});
+    }
     if(kind==='bill')bill(data);
     if(kind==='eat'){
       s.eat=G.t+1;
@@ -135,11 +171,38 @@ const Comedy=(()=>{
       const p=data.p;
       Antics.dropped(p);
       if(p.giant){
-        AU.impulse(AU.now(),.18);
-        addText(p.x,p.y-36,'本件超重！','#ffc967',19);
-        G.shake=Math.max(G.shake,.82);G.shakeT=.16;
-        TideDynamics.emit('dust',{x:p.x/TILE,z:p.y/TILE,base:floor()},7,.65);
+        AU.impulse(AU.now(),.28);
+        const fee=typeof bookIncident==='function'&&p.fromRat
+          ? bookIncident('foodGiantPoop',1500,null,{source:p,at:{x:p.x/TILE,z:p.y/TILE,base:floor()}})
+          : '';
+        addText(p.x,p.y-42,'核弹级超重巨坨！'+(fee?' '+fee:''),'#ffba42',22);
+        ring(p.x,p.y,'#ffcf60',12,128,.52);
+        burst(p.x,p.y,22,'#d49b4b',240);
+        G.shake=Math.max(G.shake,1.25);G.shakeT=.24;
+        G.hitStop=Math.max(G.hitStop||0,.055);
+        TideDynamics.emit('dust',{x:p.x/TILE,z:p.y/TILE,base:floor()},14,1.1);
         TideDynamics.rumble(p,floor());
+        // 巨坨落地冲击波把周围路人和猫直接震滑飞出！
+        for(const n of [...(G.npcs||[]),...(G.owners||[])]){
+          if(!n||n.dead||n.floor!==G.floor||n.seatMix||n.state==='slip')continue;
+          const d=distance(n,p);
+          if(d>TILE*3.2)continue;
+          const a=Math.atan2(n.y-p.y,n.x-p.x);
+          n.state='slip';n.slipT=1.7;n.vx=n.vy=0;
+          n.slipVx=Math.cos(a)*280;n.slipVy=Math.sin(a)*280;n.ratIncidentUntil=G.t+1.8;
+          Evidence.attach(n,p);
+          if(typeof Mischief!=='undefined'&&Mischief.beginSlide)Mischief.beginSlide(n,p);
+        }
+        for(const c of G.cats||[]){
+          if(!c||c.dead||c.floor!==G.floor||c.slideT>0)continue;
+          const d=distance(c,p);
+          if(d>TILE*3.2)continue;
+          const a=Math.atan2(c.y-p.y,c.x-p.x);
+          c.slideT=.55;c.slideVX=Math.cos(a)*320;c.slideVY=Math.sin(a)*320;
+          c.stun=1.4;c.ratIncidentUntil=G.t+1.0;
+          Evidence.attach(c,p);
+          if(typeof Mischief!=='undefined'&&Mischief.beginSlide)Mischief.beginSlide(c,p);
+        }
         s.big=p;s.bigAt=G.t;
       }
       if(!data.escaping){
@@ -173,19 +236,85 @@ const Comedy=(()=>{
     s.nextSmell=G.t+.24;
     for(const p of G.poops){
       if(p.floor!==G.floor||p.deckY!=null||p.trail||p.grip<=0||distance(p,rat)>TILE*16)continue;
-      if(p.type==='soda'&&!p.popped&&p.life>=1.65){
-        p.popped=true;p.r*=1.38;p.smear=.55;
-        burst(p.x,p.y,12,'#b1f3ff',116);
-        ring(p.x,p.y,'#9cebea',6,55,.29);
-        AU.tone(AU.now(),165,800,.104,'sine',.063);
-        addNoise(9,p.x,p.y);
+      if(p.type==='soda'&&!p.popped&&p.life>=1.2){
+        p.popped=true;p.r*=1.65;p.smear=.75;
+        burst(p.x,p.y,26,'#9cf4ff',240);
+        ring(p.x,p.y,'#8cf0ff',10,145,.45);
+        AU.tone(AU.now(),140,980,.16,'sine',.09);
+        AU.noise(AU.now(),.18,2200,.08,'bandpass');
+        addNoise(24,p.x,p.y);
+        G.shake=Math.max(G.shake,.95);G.shakeT=.20;
+        G.hitStop=Math.max(G.hitStop||0,.04);
+        if(typeof WRECK3!=='undefined'){
+          WRECK3.plume({x:p.x/TILE,z:p.y/TILE,base:floor(),y:floor()+.4,scope:WRECK3.layer()},'water',2.4,2.2);
+        }
+        let launched=0;
+        const blastR=TILE*4.0;
+        for(const n of [...(G.npcs||[]),...(G.owners||[]),...(G.pursuit?.map===MAP[G.floor]?(G.pursuit.units||[]):[])]){
+          if(!n||n.dead||n.floor!==G.floor||n.rail||n.altitude||n.role==='tank')continue;
+          const d=distance(n,p);
+          if(d>blastR)continue;
+          const a=Math.atan2(n.y-p.y,n.x-p.x);
+          const spd=clamp(420*(1-d/blastR*.45),240,420);
+          n.state='slip';n.slipT=2.1;n.vx=n.vy=0;n.path=[];
+          n.slipVx=Math.cos(a)*spd;n.slipVy=Math.sin(a)*spd;
+          n.ratIncidentUntil=G.t+2.2;
+          if(typeof npcDropFood==='function'&&!n.role&&n.houseId===undefined)npcDropFood(n,12);
+          Evidence.attach(n,p);
+          if(typeof Mischief!=='undefined'&&Mischief.beginSlide)Mischief.beginSlide(n,p);
+          launched++;
+        }
+        for(const c of G.cats||[]){
+          if(!c||c.dead||c.floor!==G.floor)continue;
+          const d=distance(c,p);
+          if(d>blastR)continue;
+          const a=Math.atan2(c.y-p.y,c.x-p.x);
+          c.slideT=.68;c.slideVX=Math.cos(a)*380;c.slideVY=Math.sin(a)*380;
+          c.stun=1.6;c.ratIncidentUntil=G.t+1.2;
+          Evidence.attach(c,p);
+          if(typeof Mischief!=='undefined'&&Mischief.beginSlide)Mischief.beginSlide(c,p);
+          launched++;
+        }
+        const fee=launched>0&&p.fromRat&&typeof bookIncident==='function'
+          ? bookIncident('foodSodaBlast',1200,null,{source:p,at:{x:p.x/TILE,z:p.y/TILE,base:floor()}})
+          : '';
+        addText(p.x,p.y-42,launched>0?'汽水高压喷泉炸飞 '+launched+' 个！'+(fee?' '+fee:''):'汽水高压喷泉！','#8ef6ff',20);
       }
       if(p.type!=='durian')continue;
-      const radius=TILE*Math.min(3.65,.8+p.life*.75);
-      for(const n of G.npcs){
-        if(n.floor!==G.floor||n.dead||n.rail||n.airportStaff||n.seatMix||n.deckY!=null||
+      const radius=TILE*Math.min(4.2,1.2+p.life*.95);
+      if((p._gasFx||0)<=G.t){
+        p._gasFx=G.t+.65;
+        ring(p.x,p.y,'#90e848',10,radius,.52);
+        burst(p.x,p.y,6,'#9ee858',85);
+      }
+      let gassed=0;
+      for(const n of [...(G.npcs||[]),...(G.owners||[])]){
+        if(!n||n.floor!==G.floor||n.dead||n.rail||n.airportStaff||n.seatMix||n.deckY!=null||
            distance(n,p)>radius||!lineOfSight(p.x,p.y,n.x,n.y))continue;
-        n.stinkUntil=G.t+.5;n.stinkFrom={x:p.x,y:p.y};
+        n.stinkUntil=G.t+2.2;n.stinkFrom={x:p.x,y:p.y};
+        n._durianHits=(n._durianHits||0)+1;
+        gassed++;
+        if(n.state!=='slip'&&n._durianHits>=2){
+          // 毒气熏晕引发人群踩踏，胡乱冲撞摔倒！
+          const a=Math.atan2(n.y-p.y,n.x-p.x)+(Math.random()-.5)*1.4;
+          n.state='slip';n.slipT=2.0;n.vx=n.vy=0;n.path=[];
+          n.slipVx=Math.cos(a)*260;n.slipVy=Math.sin(a)*260;
+          n.ratIncidentUntil=G.t+2.1;n._durianHits=0;
+          if(n.bubble===null||!n.bubble?.life)n.bubble={txt:pick(['谁带了榴莲？！好臭要晕了！','救命毒气弹！！','呕——腿软了！']),life:2.0,max:2.0};
+          Evidence.attach(n,p);
+          if(typeof Mischief!=='undefined'&&Mischief.beginSlide)Mischief.beginSlide(n,p);
+        }
+      }
+      for(const c of G.cats||[]){
+        if(!c||c.dead||c.floor!==G.floor||distance(c,p)>radius||c.slideT>0)continue;
+        const a=Math.atan2(c.y-p.y,c.x-p.x);
+        c.slideT=.42;c.slideVX=Math.cos(a)*240;c.slideVY=Math.sin(a)*240;c.stun=1.1;
+        gassed++;
+      }
+      if(gassed>=2&&!p._durianBilled&&p.fromRat&&typeof bookIncident==='function'){
+        p._durianBilled=true;
+        const fee=bookIncident('foodDurianGas',2600,null,{source:p,at:{x:p.x/TILE,z:p.y/TILE,base:floor()}});
+        addText(p.x,p.y-44,'榴莲毒气引发踩踏！'+(fee?' '+fee:''),'#a6f558',20);
       }
     }
   }
@@ -199,6 +328,15 @@ const Comedy=(()=>{
     Commute.update(dt);
     if(typeof DistrictPlay!=='undefined')DistrictPlay.update(dt);
     if(typeof WorldEncounters!=='undefined')WorldEncounters.update(dt);
+    if(typeof TideWorldSystems!=='undefined')TideWorldSystems.update(dt);
+    if(typeof TideStreetEcology!=='undefined')TideStreetEcology.update(dt);
+    if(typeof TideSewer!=='undefined')TideSewer.update(dt);
+    if(typeof TideIndoorSystems!=='undefined')TideIndoorSystems.update(dt);
+    if(typeof TideStory!=='undefined')TideStory.update(dt);
+    if(typeof PressConference!=='undefined')PressConference.update(dt);
+    if(typeof OpeningScene!=='undefined')OpeningScene.update(dt);
+    if(typeof Chapter2Arcade!=='undefined')Chapter2Arcade.update(dt);
+    if(typeof Chapter3CBD!=='undefined')Chapter3CBD.update(dt);
     flavor();footsteps();scraps();
     const chased=G.cats.some(c=>!c.dead&&c.floor===G.floor&&c.state==='chase'&&distance(c,rat)<TILE*9);
     if(run.escapes>s.escapes||s.chased&&!chased)s.proud=G.t+1.76;
@@ -236,6 +374,23 @@ const Comedy=(()=>{
     }
     if(rat.spray||s.pop>now){
       T.eLRX=T.eRRX=.95;T.bsz+=.14;return;
+    }
+    if((rat.jumpY||0)>.04){
+      if((rat.jumpVy||0)>.45){
+        // 起跳上升：拉伸身躯、耳朵竖起
+        T.bsy+=.22;T.bsx-=.11;T.eLRX+=.48;T.eRRX+=.48;T.tARX-=.32;
+      }else if((rat.glideT||0)>0){
+        // 噗噗缓降：降落伞般张耳扑腾
+        T.eLRX=T.eRRX=.92;T.bsx+=.14;T.bsy-=.08;
+        T.flRX=Math.sin(now*28)*.45;T.frRX=-Math.sin(now*28)*.45;
+      }else{
+        T.bsy+=.08;T.tARX+=.18;
+      }
+      return;
+    }
+    if((rat.landSquash||0)>.01){
+      const sq=rat.landSquash;
+      T.bsy-=.26*sq;T.bsx+=.22*sq;T.bsz+=.14*sq;
     }
     if(now<s.shock){
       if(calm){T.jaw=.36+.31*Math.sin(now*8);T.lid=.37;}

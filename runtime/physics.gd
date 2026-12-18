@@ -296,6 +296,10 @@ func _add_dynamic(a: Array):
 	bodies[id] = body
 	return body
 
+func clear(next_serial: int) -> void:
+	_reset_graph()
+	serial = next_serial
+
 func suspend(on: bool) -> void:
 	if suspended == on:
 		return
@@ -311,6 +315,9 @@ func sync(data: Dictionary, level: int, dt: float) -> void:
 		_reset_graph()
 		scope = data.scope
 		serial = data.serial
+	if bool(data.get("hitStop", false)):
+		suspend(true)
+		return
 	suspend(false)
 	var pos = _avatar(data.player,data.base)
 	if data.get("burrow",false):

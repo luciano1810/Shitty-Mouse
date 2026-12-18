@@ -113,6 +113,12 @@ function wakeOwner(o, reason){
   G.noise = Math.max(40, G.noise * 0.4);
 
   questTick('wake', 1);
+  if (typeof TideStory !== 'undefined' && TideStory.onAction){
+    TideStory.onAction('ownerWake', o.x, o.y, o.floor || 0, { wokeOwner: true });
+  }
+  if (typeof OpeningScene !== 'undefined' && OpeningScene.onPlayerEvent && o.houseLabel === '你自己的窝'){
+    OpeningScene.onPlayerEvent('ownerWake');
+  }
   sfx.ownerWake();
   popText(o.x, o.y - 30, '谁啊！', '#ffb894', 22);
   addText(o.x, o.y - 46,
@@ -161,6 +167,11 @@ function ownerSlipCheck(o){
 function updateOwner(dt, o){
   o = o || G.owner;
   if (!o) return;
+  if (typeof TideSewer !== 'undefined' && TideSewer.active()){
+    o.vx = 0; o.vy = 0;
+    if (o.state === 'chase' || o.state === 'search'){ o.state = 'patrol'; o.path = []; }
+    return;
+  }
   /* 被炸死/烧死的主人：不再行动，留焦尸 */
   if (o.dead){
     o.vx = 0; o.vy = 0; o.torch = 0;
@@ -254,10 +265,35 @@ function updateOwner(dt, o){
       if(!o.path.length)o.scan=.67*Math.sin(o.t*3.7);
       // 找人：看得见就追
       if (ownerSeesRat(o)){
+        o.scriptGoal = null;
         setOwnerState(o, 'chase');
         sfx.ownerSpot();
         popText(o.x, o.y - 34, '在那儿！', '#ffc9a0', 20);
         break;
+      }
+      // 剧情脚本巡查目标（例如第 1 章老宅房东闻到客厅异味亲自冲进客厅查看）
+      if (o.scriptGoal){
+        const sg = o.scriptGoal;
+        const sd = Math.hypot(o.x - sg.x, o.y - sg.y);
+        if (sd < 2.2 * TILE){
+          o.scriptGoal = null;
+          if (!G.inBuilding && G.floor === 0 && !G.inHole && Math.hypot(o.x - rat.x, o.y - rat.y) < 11 * TILE){
+            setOwnerState(o, 'chase');
+            o.bubble = { txt: '我的地毯！！臭老鼠别跑，喂潮湾保险吗？！', life: 3.8, max: 3.8 };
+            sfx.ownerSpot();
+            break;
+          }
+        } else {
+          o.pathT = Math.max(0, o.pathT - dt);
+          if (!o.path.length || o.pathT <= 0){
+            o.path = findPath(o.x, o.y, sg.x, sg.y, o.floor, true) || [];
+            o.pathT = 0.7;
+          }
+          ownerWalkAlongPath(o, dt, CFG.owner.patrolSpeed * 1.38);
+          ownerSlipCheck(o);
+          if (o.state === 'slip') o.scriptGoal = null;
+          break;
+        }
       }
       /* 巡逻：只在自己家里找。
          他的世界就这一户，听得见屋里/门口的动静，

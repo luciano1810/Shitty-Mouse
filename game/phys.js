@@ -148,6 +148,39 @@ function findPath(sx, sy, tx, ty, floor, avoidRoad, avoidCell, budget=16000){
   prev[q[0]] = -2;
   pathVisited[q[0]] = pathGeneration;
   const goal = pathIndex(t[0],t[1]);
+  const canStep = (x, y) => !blocked(x, y) && !(avoidRoad && floor === 0 && isRoadCell(x, y));
+  function clearLine(x0, y0, x1, y1){
+    const dx = x1 - x0, dy = y1 - y0;
+    const steps = Math.ceil(Math.hypot(dx, dy) / (TILE * 0.42));
+    if (steps <= 1) return true;
+    const road0 = floor === 0 && isRoadCell(Math.floor(x0 / TILE), Math.floor(y0 / TILE));
+    for (let i = 1; i < steps; i++){
+      const u = i / steps;
+      const gx = Math.floor((x0 + dx * u) / TILE);
+      const gy = Math.floor((y0 + dy * u) / TILE);
+      if (!canStep(gx, gy)) return false;
+      // 跨过马路时保留路中路点，便于猫/人过街判定与避车
+      if (floor === 0 && !avoidRoad && isRoadCell(gx, gy) !== road0) return false;
+    }
+    return true;
+  }
+  function smoothPath(raw){
+    if (raw.length <= 2) return raw;
+    const out = [];
+    let anchorX = sx, anchorY = sy, i = 0;
+    while (i < raw.length){
+      let far = i;
+      const lim = Math.min(raw.length - 1, i + 8);
+      for (let j = lim; j > i; j--){
+        if (clearLine(anchorX, anchorY, raw[j].x, raw[j].y)){ far = j; break; }
+      }
+      out.push(raw[far]);
+      anchorX = raw[far].x; anchorY = raw[far].y;
+      i = far + 1;
+    }
+    return out;
+  }
+  const DIRS8 = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
   let head = 0;
   while (head < tail){
     const cur = q[head++];
@@ -162,14 +195,15 @@ function findPath(sx, sy, tx, ty, floor, avoidRoad, avoidCell, budget=16000){
         c = prev[c];
       }
       path.reverse();
-      return path;
+      return smoothPath(path);
     }
     const cx = cur%pathWidth+pathLeft, cy = ((cur/pathWidth)|0)+pathTop;
-    for (let k=0;k<4;k++){
-      const nx = cx + (k===0?1:k===1?-1:0);
-      const ny = cy + (k===2?1:k===3?-1:0);
-      if (blocked(nx,ny)) continue;
-      if (avoidRoad && floor === 0 && (isRoadCell(nx, ny))) continue;
+    for (let k=0;k<8;k++){
+      const d = DIRS8[k];
+      const nx = cx + d[0], ny = cy + d[1];
+      if (!canStep(nx, ny)) continue;
+      // 斜向移动必须确保两侧相邻正交格均无阻挡，避免切墙角穿模
+      if (k >= 4 && (!canStep(cx + d[0], cy) || !canStep(cx, cy + d[1]))) continue;
       const ni = pathIndex(nx,ny);
       if (pathVisited[ni] === pathGeneration) continue;
       pathVisited[ni] = pathGeneration;

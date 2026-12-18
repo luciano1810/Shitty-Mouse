@@ -93,6 +93,7 @@ func setup(source,profiling: bool) -> void:
 			out_dir+= "realism/" if visual_review else "profile/"
 		if not visual_review and OS.get_cmdline_user_args().has("--uncapped") and DisplayServer.get_name()!="headless":
 			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+			Engine.max_fps = 0
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir))
 
 func sample(label: String) -> void:

@@ -15,17 +15,21 @@ const WorldEncountersMore=(()=>{
     function makeAntiFraudVanMesh(){
       const g=new THREE.Group();
       g.name='全城奇遇 · 反诈宣传车与贷款小广告';
-      const van=makeModel('反诈宣传面包车',(box,cyl)=>{
-        box(0x28568f,0,.95,0,1.8,1.35,3.5);
-        box(0xf4f7fa,0,1.25,0,1.84,.48,3.54);
-        box(0x203242,0,1.22,1.76,1.52,.52,.06);
-        cyl(0xd93838,0,1.85,1.1,.2,.42,0,0,P/2); // 车顶大喇叭
-        for(const [wx,wz] of [[-.92,1.12],[.92,1.12],[-.92,-1.12],[.92,-1.12]]){
-          cyl(0x1f242b,wx,.34,wz,.34,.2,0,0,P/2);
-        }
-      });
+      const van=new THREE.Group();
+      van.add(A3.vehicleMesh('van','#285894',{len:3.75,wid:1.62}));
+      const kit=[],glow=[];
+      for(const s of [-1,1]){
+        RIG.addPart(kit,RIG.boxG(.03,.24,3.2),'#f4f7fa',s*.81,.78,-.04); // 白色宣传腰带
+        // 车顶宣传双高音大喇叭
+        RIG.addPart(kit,RIG.cylG(.20,.05,.40,12),'#d93838',s*.36,1.86,.55,P/2,0,0);
+        RIG.addPart(kit,RIG.cylG(.06,.06,.16,8),'#2c333c',s*.36,1.74,.45);
+      }
+      RIG.addPart(kit,FORM3.bevel(.84,.05,.20,.01),'#242b33',0,1.71,.92);
+      RIG.addPart(glow,FORM3.bevel(.34,.11,.16,.02),'#288cff',-.22,1.79,.92);
+      RIG.addPart(glow,FORM3.bevel(.34,.11,.16,.02),'#ff3228',.22,1.79,.92);
+      van.add(new THREE.Mesh(A3.bakeTrim(kit),A3.vehicleFinish()),new THREE.Mesh(RIG.bake(glow),RIG.matGlow()));
       const flyers=makeModel('车尾贷款小广告墙',(box)=>{
-        for(let i=-2;i<=2;i++)box(i%2?0xffe159:0xff7896,i*.32,1.02,-1.79,.28,.38,.03);
+        for(let i=-2;i<=2;i++)box(i%2?0xffe159:0xff7896,i*.26,.92,-1.89,.22,.32,.03);
       });
       g.van=van;g.flyers=flyers;g.add(van,flyers);
       return g;
@@ -35,17 +39,16 @@ const WorldEncountersMore=(()=>{
     function makeGiantCheckCarMesh(){
       const g=new THREE.Group();
       g.name='全城奇遇 · 潮湾保险百万支票花车';
-      const van=makeModel('公关花车底盘',(box,cyl)=>{
-        box(0x1f3654,0,.62,0,1.85,.65,3.8);
-        box(0xd9a834,0,.98,0,1.9,.14,3.82);
-        for(const [wx,wz] of [[-.94,1.22],[.94,1.22],[-.94,-1.22],[.94,-1.22]]){
-          cyl(0x1c2026,wx,.34,wz,.34,.2,0,0,P/2);
-        }
-      });
+      const van=new THREE.Group();
+      van.add(A3.vehicleMesh('pickup','#1e3758',{len:4.05,wid:1.66}));
+      const trim=[];
+      for(const s of [-1,1])RIG.addPart(trim,RIG.boxG(.03,.10,3.6),'#e0ae38',s*.83,.72,-.04);
+      van.add(new THREE.Mesh(A3.bakeTrim(trim),A3.vehicleFinish()));
       const check=makeModel('两米巨型泡沫支票',(box)=>{
-        box(0xfcf6e3,0,1.88,-.15,.16,1.35,2.75);
-        box(0xd93838,.09,2.1,-.15,.03,.32,1.85); // 正面“理赔一百万”红字
-        box(0x28323e,-.09,1.88,-.15,.03,.85,2.25); // 背面密密麻麻免责条款
+        box(0xd9a834,0,1.78,-.88,.18,1.42,2.82); // 金色支票外框
+        box(0xfcf6e3,0,1.78,-.88,.19,1.32,2.70);
+        box(0xd93838,.105,2.02,-.88,.03,.30,1.82); // 正面“理赔一百万”红字
+        box(0x28323e,-.105,1.78,-.88,.03,.86,2.22); // 背面密密麻麻免责条款
       });
       g.van=van;g.check=check;g.add(van,check);
       return g;
@@ -69,11 +72,36 @@ const WorldEncountersMore=(()=>{
     function makeBorderSweeperMesh(){
       const g=new THREE.Group();
       g.name='全城奇遇 · 跨区互吹落叶环卫车';
-      const body=makeModel('环卫落叶清扫车',(box,cyl)=>{
-        box(0x2ea86e,0,.78,0,1.32,.95,1.95);
-        box(0xdbe8f0,0,1.45,.15,1.18,.68,1.12);
-        cyl(0xffae24,0,1.88,.15,.13,.16);
-      });
+      const body=new THREE.Group();
+      const paint=[],trim=[],glass=[],lights=[];
+      RIG.addPart(paint,FORM3.bevel(1.26,.82,1.12,.06),'#2aa56b',0,.76,-.42); // 后垃圾集尘箱
+      RIG.addPart(paint,FORM3.bevel(1.18,.52,.86,.05),'#edf3f7',0,.62,.52); // 前驾驶室下体
+      RIG.addPart(paint,FORM3.bevel(1.14,.10,.88,.03),'#2aa56b',0,1.72,.44); // 车顶盖
+      RIG.addPart(trim,FORM3.bevel(1.22,.16,2.08,.03),'#272d36',0,.34,-.02); // 底盘保险杠
+      RIG.addPart(glass,RIG.boxG(1.02,.76,.04),'#284454',0,1.26,.94,-.14,0,0); // 弧倾全景前风挡
+      for(const s of [-1,1]){
+        RIG.addPart(glass,RIG.boxG(.04,.70,.72),'#284454',s*.56,1.26,.46);
+        RIG.addPart(trim,RIG.boxG(.06,.82,.06),'#242a32',s*.56,1.26,.86,-.12,0,0);
+        RIG.addPart(trim,RIG.boxG(.06,.80,.06),'#242a32',s*.56,1.26,.08);
+        // 前置双旋转扫地刷盘 + 刷臂
+        RIG.addPart(trim,RIG.cylG(.32,.34,.14,14),'#e6b325',s*.48,.09,1.16);
+        RIG.addPart(trim,RIG.cylG(.11,.11,.22,10),'#353d47',s*.48,.22,1.16);
+        RIG.addPart(trim,RIG.boxG(.08,.06,.32),'#4d5762',s*.44,.32,.96);
+        RIG.addPart(lights,FORM3.bevel(.18,.09,.04,.01),'#fff1c2',s*.38,.66,.96);
+        RIG.addPart(lights,FORM3.bevel(.14,.08,.04,.01),'#ff3428',s*.44,.52,-1.0);
+      }
+      RIG.addPart(trim,RIG.cylG(.13,.15,.06,12),'#252c34',0,1.80,.44);
+      RIG.addPart(lights,RIG.cylG(.10,.11,.15,12),'#ffae24',0,1.90,.44);
+      const wMesh=new THREE.InstancedMesh(A3.roadWheel(true),A3.vehicleFinish(),4);
+      const wm=new THREE.Matrix4(),ws=new THREE.Vector3(.18,.26,.26);
+      let wi=0;
+      for(const wz of [.54,-.58])for(const s of [-1,1]){
+        wm.identity().scale(ws).setPosition(s*.60,.26,wz);
+        wMesh.setMatrixAt(wi++,wm);
+      }
+      wMesh.instanceMatrix.needsUpdate=true;
+      body.add(RIG.meshOf(paint,RIG.matGloss()),new THREE.Mesh(A3.bakeTrim(trim,glass),A3.vehicleFinish()),
+        new THREE.Mesh(RIG.bake(lights),RIG.matGlow()),wMesh);
       const sign=makeModel('行政区分界牌',(box,cyl)=>{
         cyl(0x4f5a66,1.45,.85,0,.05,1.7);
         box(0xf4f7fa,1.45,1.52,0,.78,.42,.06);
@@ -89,18 +117,11 @@ const WorldEncountersMore=(()=>{
     function makeOrganicLabelTruckMesh(){
       const g=new THREE.Group();
       g.name='全城奇遇 · 高山有机贴标货车';
-      const truck=makeModel('批发市场水果货车',(box,cyl)=>{
-        box(0x3a78c4,0,.78,1.15,1.72,1.05,1.25);
-        box(0x203242,0,1.05,1.78,1.42,.48,.06);
-        box(0x2d62a3,0,.62,-.75,1.74,.56,2.45);
-        for(const [wx,wz] of [[-.88,1.12],[.88,1.12],[-.88,-1.25],[.88,-1.25]]){
-          cyl(0x1f242b,wx,.34,wz,.34,.2,0,0,P/2);
-        }
-      });
+      const truck=A3.vehicleMesh('pickup','#3475c2',{len:4.0,wid:1.64});
       const crates=makeModel('塑料筐与金标贴纸卷',(box,cyl)=>{
-        box(0x2e8b3c,-.38,1.08,-.65,.72,.38,.78);
-        box(0xd93838,.38,1.08,-.65,.72,.38,.78);
-        cyl(0xffd24c,0,1.35,-1.25,.24,.12,0,0,P/2); // 烫金有机标签大卷
+        box(0x2e8b3c,-.36,1.06,-.92,.64,.36,.74);
+        box(0xd93838,.36,1.06,-.92,.64,.36,.74);
+        cyl(0xffd24c,0,1.32,-1.38,.22,.11,0,0,P/2); // 烫金有机标签大卷
       });
       g.truck=truck;g.crates=crates;g.add(truck,crates);
       return g;
@@ -437,14 +458,20 @@ const WorldEncountersMore=(()=>{
     function makeMallGuardMannequinMesh(){
       const g=new THREE.Group();
       g.name='室内奇遇 · 省电不开空调打盹保安';
-      // 保留 3 尊真塑料橱窗假人；第 4 个站着打盹的真保安由 EventNPCs 真实托管！
+      g._noDynamicSolid=true;
+      // 3 座精致橱窗服装展示架（木质底座 + 镀铬支架 + 挂衣横杆与陈列帽托，绝不用粗糙圆柱小人假人！）；真保安由 EventNPCs 真实托管！
       const dummies=[];
+      const clothCols=[0xd85c72,0x3b78b8,0xd9a838];
       for(let i=0;i<3;i++){
-        const d=makeModel('橱窗塑料假人_'+i,(box,cyl,sph)=>{
-          cyl(0xf2f2f0,0,.42,0,.14,.72);cyl([0xff7896,0x42a8e8,0xffd24c][i],0,1.02,0,.22,.65);
-          sph(0xf2f2f0,0,1.52,0,.15,.16,.15);
+        const d=makeModel('橱窗服装展示架_'+i,(box,cyl)=>{
+          cyl(0x3a2e25,0,.05,0,.28,.10);             // 木质圆形底座
+          cyl(0xc8d2da,0,.76,0,.035,1.42);           // 镀铬立柱
+          box(0xc8d2da,0,1.42,0,.56,.04,.04);        // 挂衣横杆
+          box(clothCols[i],0,1.08,0,.44,.64,.14);    // 悬垂成衣
+          box(0xf5efe0,0,1.34,0,.22,.12,.16);        // 领口衬衣
+          cyl(0x28323e,0,1.56,0,.14,.10);            // 顶部试戴帽托
         });
-        d.position.set((i-1.5)*.78,0,0);
+        d.position.set((i-1.5)*.86,0,0);
         dummies.push(d);g.add(d);
       }
       g.dummies=dummies;

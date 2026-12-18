@@ -160,7 +160,7 @@ const TIDE_MARINA_STATION=(()=>{
       hadVisitors=near;
       // 航站楼和主城看不见站厅内的人。接近枢纽时分帧加载角色骨架，
       // 玩家从商场或电梯直接抵达时仍要看到完整的人群。
-      let budget=close?visitors.length:1;
+      let budget=close?((typeof Tide!=='undefined'&&Tide.strictVerify)?visitors.length:2):1;
       const now=G.t||0;
       for(const p of visitors){
         if(!near){if(p.node)p.node.visible=false;continue;}

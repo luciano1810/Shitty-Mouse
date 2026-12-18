@@ -31,6 +31,7 @@ const TideBoard=(()=>{
     if(!length||d>43)return;
     const facing=clamp(((fx*dx+fz*dz)/(length*d)-.72)/.24,0,1);
     const k=clamp((.36-pitch)/.16,0,1)*facing*clamp((43-d)/12,0,1)*clamp((eye.z-b.z-1.2)/3,0,1);
+    if(k>0.25&&typeof TideStory!=='undefined')TideStory.onAction('watchBoard',b.x*TILE,b.z*TILE,0,{camera:true});
     look.y+=(eye.y+(b.y-eye.y)*length/d-look.y)*k*k*(3-2*k);
   }
   function frame(){

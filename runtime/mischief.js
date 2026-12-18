@@ -129,11 +129,13 @@ const Mischief=(()=>{
     nearest(G.npcs,'npc');nearest(G.owners,'owner');
     if(G.pursuit.map===MAP[G.floor])nearest(G.pursuit.units,'unit');
     if(!target)return;
-    slides.delete(c);
-    const n=target,k=clamp(speed*.74,170,386)/Math.sqrt(d2);
+    c._bowlHits=(c._bowlHits||0)+1;
+    if(c._bowlHits>=4)slides.delete(c);
+    const n=target,k=clamp(speed*.82,190,420)/Math.sqrt(d2);
     Antics.humanSlip(n,c);
     n.vx=n.vy=n.t=0;n.state='slip';n.slipT=1.9;n.path=[];
     n.slipVx=dx*k;n.slipVy=dy*k;n.ratIncidentUntil=G.t+n.slipT;
+    n._bowlChain=(c._bowlHits||1);
     if(kind==='owner')n.torch=.2;
     else if(kind==='unit'){
       n.walkSpeed=n.stepWeight=n.runMix=n.pathT=0;
@@ -142,10 +144,11 @@ const Mischief=(()=>{
       npcEndMeeting(n);npcDropFood(n,12);npcSay(n,'slip',true);
       n.culpritT=Math.max(n.culpritT,9);n.fear=1.1;
     }
-    c.slideVX*=.45;c.slideVY*=.45;
+    c.slideVX*=.76;c.slideVY*=.76;
     Evidence.attach(n,c);beginSlide(n,c);
     const fee=PURSUIT.record('catTrip',null,{source:n});
-    popText(n.x,n.y-30,'猫撞倒人 +¥'+fee,'#ffe39d',18);
+    const tag=c._bowlHits>1?'猫保龄球 x'+c._bowlHits+' +¥'+fee:'猫撞倒人 +¥'+fee;
+    popText(n.x,n.y-30,tag,'#ffe39d',c._bowlHits>1?22:18);
     burst(n.x,n.y,10,'#ffe39d',165);sfx.npcSlip();
     G.hitStop=Math.max(G.hitStop,.035);
     return n;
@@ -158,6 +161,47 @@ const Mischief=(()=>{
     const dx=n.slipVx/speed,dz=n.slipVy/speed;
     const x=(px+n.x)/(2*TILE),z=(py+n.y)/(2*TILE),r=.38+Math.hypot(px-n.x,py-n.y)/(2*TILE);
     const deck=base();
+    // 放开人撞人保龄球连锁：滑行中的人可以把沿途路人、住户、追兵和猫接连撞飞！
+    const chain=(n._bowlChain||0);
+    if(chain<5){
+      const people=[...(G.npcs||[]),...(G.owners||[]),...(G.pursuit.map===MAP[G.floor]?(G.pursuit.units||[]):[])];
+      for(const o of people){
+        if(o===n||!responsive(o)||o.seatMix||o.altitude||o.role==='tank'||o.slipT>0)continue;
+        if((o.x-n.x)**2+(o.y-n.y)**2>24**2)continue;
+        if((o.x-px)*dx+(o.y-py)*dz<-4||!lineOfSight(n.x,n.y,o.x,o.y))continue;
+        const nextChain=chain+1;
+        n._bowlChain=nextChain;
+        o._bowlChain=nextChain;
+        Antics.humanSlip(o,n);
+        o.vx=o.vy=o.t=0;o.state='slip';o.slipT=1.75;o.path=[];
+        const kick=clamp(speed*.86,185,420);
+        o.slipVx=dx*kick+(Math.random()-.5)*45;o.slipVy=dz*kick+(Math.random()-.5)*45;
+        o.ratIncidentUntil=G.t+o.slipT;
+        if(o.role){o.walkSpeed=o.stepWeight=o.runMix=o.pathT=0;o.attack=null;o.cooldown=2.4;}
+        else if(o.houseId!==undefined){o.torch=.2;}
+        else{npcEndMeeting(o);npcDropFood(o,12);npcSay(o,'slip',true);o.culpritT=Math.max(o.culpritT||0,9);o.fear=1.2;}
+        Evidence.attach(o,n);beginSlide(o,n);
+        const fee=PURSUIT.record(o.role||o.houseId!==undefined?'ownerSlips':'npcSlips',null,{source:o,at:{x:o.x/TILE,z:o.y/TILE,base:deck}});
+        popText(o.x,o.y-36,'连环保龄球 x'+(nextChain+1)+(fee?' +¥'+fee:''),'#ffd166',22);
+        burst(o.x,o.y,12,'#ffe39d',190);sfx.chain(Math.min(8,nextChain+2));
+        G.hitStop=Math.max(G.hitStop,.032);
+        n.slipVx*=.72;n.slipVy*=.72;
+        if(nextChain>=5)slides.delete(n);
+        return true;
+      }
+      for(const c of G.cats||[]){
+        if(c.dead||c.floor!==G.floor||c.slideT>0||c.stun>0)continue;
+        if((c.x-n.x)**2+(c.y-n.y)**2>22**2||!lineOfSight(n.x,n.y,c.x,c.y))continue;
+        c.slideVX=dx*clamp(speed*.95,210,440);c.slideVY=dz*clamp(speed*.95,210,440);
+        c.slideT=.55;c.vx=c.vy=0;c.state='patrol';c.path=[];c.stun=1.2;c.ratIncidentUntil=G.t+.9;
+        Evidence.attach(c,n);beginSlide(c,n);
+        const fee=PURSUIT.record('catSlips',null,{source:c,at:{x:c.x/TILE,z:c.y/TILE,base:deck}});
+        popText(c.x,c.y-30,'连撞飞猫'+(fee?' +¥'+fee:''),'#ffe39d',20);
+        burst(c.x,c.y,10,'#fff2b7',170);sfx.catHit();
+        n.slipVx*=.75;n.slipVy*=.75;
+        return true;
+      }
+    }
     let hit=false;
     for(const o of TideDynamics.nearProps(x,deck,z,r)){
       if(o.y-deck>1.1||(o.x-x)*dx+(o.z-z)*dz<-.05||!clear(x,z,o.x,o.z,o))continue;
@@ -169,13 +213,12 @@ const Mischief=(()=>{
       if(!q||q.d>r||(q.u-x)*dx+(q.v-z)*dz<-.05||!clear(x,z,q.u,q.v,o))continue;
       const at={x:q.u,z:q.v,base:deck,scope:WRECK3.layer(),dx,dz};
       hit=Evidence.within(n,CITYDAMAGE.damage,o,speed>230?4:2,true,true,at);
-      // Even a dent spends this actor's one impact. No per-frame damage.
-      slides.delete(n);
       break;
     }
     if(!hit)return;
-    slides.delete(n);
-    n.slipVx*=.48;n.slipVy*=.48;
+    n._propHits=(n._propHits||0)+1;
+    if(n._propHits>=3)slides.delete(n);
+    n.slipVx*=.68;n.slipVy*=.68;
     addText(n.x,n.y-38,'连环撞翻！','#ffd18d',16);
     addNoise(8,n.x,n.y);sfx.chain(3);
     return true;

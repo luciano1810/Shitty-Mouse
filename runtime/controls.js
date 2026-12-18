@@ -328,12 +328,18 @@ const CITYUI=(()=>{
 Tide.settlement=(t,entry,result)=>{
   CITYUI.close();document.exitPointerLock();
   Casebook.finish(entry);
+  const storyVerdict=typeof TideStory!=='undefined'&&TideStory.resolveEnding?TideStory.resolveEnding(entry.k):null;
   Tide.conclusion={title:t[0],reason:t[1],entry,result,rank:el('rank').textContent,
-    progress:parseFloat(el('rankFill').style.width)*.01||0,slogan:el('rankSlogan').textContent,next:el('next').textContent,report:Tide.report};
+    progress:parseFloat(el('rankFill').style.width)*.01||0,slogan:el('rankSlogan').textContent,next:el('next').textContent,report:Tide.report,story:storyVerdict};
 };
 Tide.resetRound=()=>{
   CITYUI.reset();UI3.reset();Tide.conclusion=null;Tide.struggle=null;
   G.paused=false;TideDynamics.reset();
+  if(typeof TideStory!=='undefined')TideStory.reset();
+  if(typeof PressConference!=='undefined')PressConference.reset();
+  if(typeof OpeningScene!=='undefined')OpeningScene.reset();
+  if(typeof Chapter2Arcade!=='undefined')Chapter2Arcade.reset();
+  if(typeof Chapter3CBD!=='undefined')Chapter3CBD.reset();
   const begun=performance.now();Tide.loading=!G3.booted;reset();
   if(typeof rat!=='undefined'){
     if(typeof CB3!=='undefined'&&CB3.prewarm)CB3.prewarm(rat.x/TILE,rat.y/TILE,84);
@@ -414,6 +420,11 @@ Tide.command=cmd=>{
     case 'again':
       if(!G.over)return;
       if(a){UI3.reset();CITYUI.reset();TideDynamics.reset();Tide.conclusion=null;
+        if(typeof TideStory!=='undefined')TideStory.reset();
+        if(typeof PressConference!=='undefined')PressConference.reset();
+        if(typeof OpeningScene!=='undefined')OpeningScene.reset();
+        if(typeof Chapter2Arcade!=='undefined')Chapter2Arcade.reset();
+        if(typeof Chapter3CBD!=='undefined')Chapter3CBD.reset();
         el('chooseHeroAgain').send('click');}
       else{
         Tide.resetRound();CITYGAME.onStart();Tide.beginRun(Tide.origin);
@@ -441,6 +452,11 @@ Tide.command=cmd=>{
       if(!G3.started&&!G.over)return;
       if(CITYUI.isOpen())CITYUI.close();
       UI3.reset();CITYUI.reset();TideDynamics.reset();Tide.conclusion=null;Tide.struggle=null;
+      if(typeof TideStory!=='undefined')TideStory.reset();
+      if(typeof PressConference!=='undefined')PressConference.reset();
+      if(typeof OpeningScene!=='undefined')OpeningScene.reset();
+      if(typeof Chapter2Arcade!=='undefined')Chapter2Arcade.reset();
+      if(typeof Chapter3CBD!=='undefined')Chapter3CBD.reset();
       G.paused=false;bgmStop();G3.returnToTitle();
       break;
     case 'blur':

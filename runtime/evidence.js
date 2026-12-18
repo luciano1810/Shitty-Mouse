@@ -50,7 +50,10 @@ const Evidence=(()=>{
     root.steps.push({label:what,amount:0,n:1,time:Math.floor(G.livedTime)});
   }
   function record(key,kind,amount,source,at,indirect,asset){
-    const label=(indirect?'连带':'')+(key==='broken'&&names[kind]?names[kind]+'损坏':PURSUIT.rates[key][1]);
+    const baseLabel = key==='satire'
+      ? (asset?.quote?.[1] || (typeof Satire!=='undefined' && Satire.priceOf?.(kind)?.[1]) || '特色附加理赔')
+      : (key==='broken'&&names[kind]?names[kind]+'损坏':(PURSUIT.rates[key]?.[1]||'专项理赔'));
+    const label=(indirect?'连带':'')+baseLabel;
     const root=of(source)||active||begin('single',label,null,at);
     root.total+=amount;root.count++;accounted+=amount;
     const steps=root.steps;

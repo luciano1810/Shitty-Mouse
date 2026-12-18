@@ -34,7 +34,7 @@ uniform vec4 room_area;
 uniform vec4 maps;
 uniform vec4 effects;
 uniform sampler2D paint_map : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D light_map : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D light_map : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform sampler2D floor_map : hint_default_black, filter_nearest, repeat_disable;
 #ifdef TIDE_CUT
 uniform vec4 lobby_area;
@@ -64,6 +64,11 @@ float grain(vec2 p) {
     f=f*f*(3.-2.*f);
     return mix(mix(hash21(a),hash21(a+vec2(1.,0.)),f.x),
                mix(hash21(a+vec2(0.,1.)),hash21(a+1.),f.x),f.y);
+}
+// Hardware bilinear sample from the bound seamless 256x256 detail noise texture (8x8 base lattice -> *0.125 matches grain() frequency)
+// replacing 4x hash21 (~56 ALU ops + high register pressure) with a single L1-cached texture tap.
+float fast_grain(vec2 p, bool has_detail) {
+    return has_detail ? texture(light_map, p * .125).r : grain(p);
 }
 vec3 linearize(vec3 c) {
     return c*(c*(c*.305306011+.682171111)+.012522878);
@@ -267,7 +272,8 @@ void fragment() {
     float detail=1.-smoothstep(5.,26.,distance_to_eye);
     float exterior=tide_climate.x*(1.-tide_climate.w);
 #ifndef TIDE_UNLIT
-    float facing=dot(wnormal,tide_key)/max(length(wnormal),.0001);
+    vec3 wn=normalize(wnormal);
+    float facing=dot(wn,tide_key);
 #else
     float facing=0.;
 #endif
@@ -289,10 +295,10 @@ void fragment() {
         }
         if(family==7)grain_uv=p.yx*vec2(2.6,.64);
         if(family==11||family==12)grain_uv=p.yx*vec2(.7,1.3);
-        bool need_detail_tex=warning.x>.5 && family!=8 && family!=9 && family!=22 &&
-            (detail>.01 || ((family<=3 || family==13) && distance_to_eye<38.));
+        bool has_detail=warning.x>.5;
+        bool need_detail_tex=has_detail && family!=8 && family!=9 && family!=22 && detail>.01;
         vec4 g=need_detail_tex ? texture(light_map,grain_uv)-.5 : vec4(0.);
-        float film=detail>.015 ? grain(p*2.17)-.5 : 0.;
+        float film=detail>.015 ? fast_grain(p*2.17,has_detail)-.5 : 0.;
         float variation=(g.r*.075+.025*film)*detail;
         float damp=0.;
         if(family==20){
@@ -326,7 +332,7 @@ void fragment() {
             relief=.00024*g.r;
         }else if(family==1||family==2){
             // Stylized architectural plaster, cut stone & urban paving with anti-aliased joints.
-            float wash=distance_to_eye<52. ? (grain(p*vec2(2.6,.34))-.5)*(1.-smoothstep(34.,52.,distance_to_eye)) : 0.;
+            float wash=distance_to_eye<52. ? (fast_grain(p*vec2(2.6,.34),has_detail)-.5)*(1.-smoothstep(34.,52.,distance_to_eye)) : 0.;
             float wall=(1.-smoothstep(.3,.8,axis.y))*(1.-options.w);
             float ground_flat=smoothstep(.65,.90,axis.y)*(1.-options.w);
             float foot=wall*(1.-smoothstep(.02,.44,point.y));
@@ -380,13 +386,13 @@ void fragment() {
             if(family==2 && axis.y>.85 && options.w<.5)damp=.68;
         }else if(family==3){
             // Weathered asphalt with dual-scale aggregate, resurfaced patches & subtle tar cracks.
-            float patch_n=grain(p*.16)-.5;
-            float coarse=detail>.01?(grain(p*3.6)-.5)*detail:0.;
+            float patch_n=fast_grain(p*.16,has_detail)-.5;
+            float coarse=detail>.01?(fast_grain(p*3.6,has_detail)-.5)*detail:0.;
             float crack=0.;
             if(detail>.02){
-                float warp=grain(p*.44+vec2(film*.9,-film*.7))-.5;
+                float warp=fast_grain(p*.44+vec2(film*.9,-film*.7),has_detail)-.5;
                 float cw=.0075+max(footprint.x,footprint.y)*.45;
-                float zone=smoothstep(.24,.70,grain(p*.18+vec2(4.3,1.7)));
+                float zone=smoothstep(.24,.70,fast_grain(p*.18+vec2(4.3,1.7),has_detail));
                 crack=(1.-smoothstep(.003,cw,abs(warp)))*detail*zone;
             }
             variation+=.175*g.r+.068*coarse+.045*film+.095*patch_n-.14*crack;
@@ -395,7 +401,7 @@ void fragment() {
             metal=.014;
             damp=1.;
         }else if(family==4){
-            float fibres=g.g+(detail>.01 ? .14*(grain(p*vec2(2.6,32.)+film*.6)-.5)*detail : 0.);
+            float fibres=g.g+(detail>.01 ? .14*(fast_grain(p*vec2(2.6,32.)+film*.6,has_detail)-.5)*detail : 0.);
             float plank_d=abs(fract(p.x/.22+.5)-.5)*.22;
             float pjoint=(1.-smoothstep(.002,.005+footprint.x,plank_d))*detail;
             variation+=(fibres*.35-.08*pjoint)*detail;
@@ -413,7 +419,7 @@ void fragment() {
             rim=0.;
             if(family==6){
                 float wet=exterior;
-                float tuft=detail>.01 ? grain(grain_uv*vec2(13.5,4.8))-.5 : 0.;
+                float tuft=detail>.01 ? fast_grain(grain_uv*vec2(13.5,4.8),has_detail)-.5 : 0.;
                 float pile=tuft*.085+nap*.19;
                 variation=pile*detail-.10*wet;
                 rough=.91-.07*wet;
@@ -438,7 +444,8 @@ void fragment() {
                 metal=min(.27,metal);
             }else{
                 vec3 ray=(INV_VIEW_MATRIX*vec4(reflect(-VIEW,NORMAL),0.)).xyz;
-                float fresnel=pow(edge,4.);
+                float e2=edge*edge;
+                float fresnel=e2*e2;
                 float sky=smoothstep(-.1,.54,ray.y);
                 if(options.x>.5){
                     float pane=smoothstep(.009,.14,dot(base.rgb,vec3(.22,.7,.08)));
@@ -456,10 +463,10 @@ void fragment() {
                 }
             }
         }else if(family==10){
-            float clump=detail>.01 ? grain(p*6.2) : .5;
+            float clump=detail>.01 ? fast_grain(p*6.2,has_detail) : .5;
             float turf=smoothstep(.82,.96,wnormal.y);
-            float blades=turf>.05 && detail>.02 ? (grain(p*12.5)-.5)*turf : 0.;
-            float meadow=turf>.05 ? (grain(p*.32)-.5)*turf : 0.;
+            float blades=turf>.05 && detail>.02 ? (fast_grain(p*12.5,has_detail)-.5)*turf : 0.;
+            float meadow=turf>.05 ? (fast_grain(p*.32,has_detail)-.5)*turf : 0.;
             variation+=(.05*film+.12*(clump-.5)+.095*g.r+.11*blades)*detail+.08*meadow;
             float canopy=clamp(.50+.38*wnormal.y+.11*(clump-.5)+.14*meadow,0.,1.);
             base.rgb*=mix(vec3(.76,.92,.98),vec3(1.12,1.15,.88),canopy);
@@ -512,14 +519,14 @@ void fragment() {
             }else if(info.r==3.){
                 variation+=.68*g.b+.06*film;rough=.94;relief=.0017*g.b;
             }else if(info.r==4.){
-                float tuft=detail>.02?(grain(wpos.xz*8.5)-.5)*detail:0.;
+                float tuft=detail>.02?(fast_grain(wpos.xz*8.5,has_detail)-.5)*detail:0.;
                 variation+=.92*g.r+.28*film+.11*tuft;rough=.9;relief=.0042*g.r+.0008*tuft;
             }else if(info.r==6.){
-                float patch_r=grain(wpos.xz*.18)-.5;
+                float patch_r=fast_grain(wpos.xz*.18,has_detail)-.5;
                 float crack_r=0.;
                 if(detail>.02){
-                    float w_r=grain(wpos.xz*.46+vec2(film*.85,-film*.65))-.5;
-                    float z_r=smoothstep(.20,.68,grain(wpos.xz*.20+vec2(3.1,5.2)));
+                    float w_r=fast_grain(wpos.xz*.46+vec2(film*.85,-film*.65),has_detail)-.5;
+                    float z_r=smoothstep(.20,.68,fast_grain(wpos.xz*.20+vec2(3.1,5.2),has_detail));
                     crack_r=(1.-smoothstep(.004,.010+max(footprint.x,footprint.y)*.5,abs(w_r)))*detail*z_r;
                 }
                 variation+=.62*g.r+.18*film+.09*patch_r-.20*crack_r;
@@ -530,16 +537,18 @@ void fragment() {
         }
         if(damp>0. && tide_climate.x>.002){
             float wet=exterior*damp;
-            float pool=smoothstep(.33,.7,grain(p*.59)+.34*film+wet*.14);
+            float pool=smoothstep(.33,.7,fast_grain(p*.59,has_detail)+.34*film+wet*.14);
             float water=wet*mix(.33,1.,pool);
             rough=mix(rough,.077,water);
             variation-=.35*water;
             coat=max(coat,water*.76);
             relief*=1.-.91*water;
-            vec2 cell=p*2.17;
-            float phase=fract(TIME*1.56+hash21(floor(cell)));
-            float ring=length(fract(cell)-.5)-phase*.47;
-            relief+=.00093*sin(91.*ring)*(1.-smoothstep(.005,.083,abs(ring)))*(1.-phase)*water*fine;
+            if(fine>.01){
+                vec2 cell=p*2.17;
+                float phase=fract(TIME*1.56+hash21(floor(cell)));
+                float ring=length(fract(cell)-.5)-phase*.47;
+                relief+=.00093*sin(91.*ring)*(1.-smoothstep(.005,.083,abs(ring)))*(1.-phase)*water*fine;
+            }
         }
         base.rgb*=max(.18,1.+variation);
         relief*=detail;
@@ -725,9 +734,10 @@ void fragment() {
     // + single-tap world-space gouache pigment variation + delicate static paper-tooth grain.
 #ifndef TIDE_UNLIT
     if(options.x<.5 && family!=9 && family!=19){
-        bool painterly = (family==1 || family==2 || family==3 || family==4 || family==10 || family==11 || family==12 || family==13 || family==20);
+        bool painterly = distance_to_eye < 72. && (family==1 || family==2 || family==3 || family==4 || family==10 || family==11 || family==12 || family==13 || family==20);
         if(painterly){
-            float pv = grain(wpos.xz * 0.58 + vec2(wpos.y * 0.42, -wpos.y * 0.31));
+            float pv_fade = 1. - smoothstep(48., 72., distance_to_eye);
+            float pv = mix(.5, grain(wpos.xz * 0.58 + vec2(wpos.y * 0.42, -wpos.y * 0.31)), pv_fade);
             base.rgb *= mix(vec3(0.945, 0.968, 0.992), vec3(1.055, 1.024, 0.966), pv);
         }
         float key=smoothstep(-.42,.52,facing);
@@ -759,23 +769,55 @@ void fragment() {
     }
 #endif
 #endif
+#ifndef TIDE_UNLIT
+    // Sewer meshes use root-local metres. The long axis of each channel
+    // points away from the junction, even when entering from another street.
+    if (warning.w < -1.5) {
+        vec2 q = abs(local_pos.x)>abs(local_pos.z) ? local_pos.xz : local_pos.zx;
+        float along = abs(q.x);
+        float flow = room_area.x;
+        float drift = warning.z;
+        float ripple = grain(vec2(q.y*4., (along-drift)*13.));
+        float swell = grain(vec2(q.y*2.3+0.35*ripple,(along-drift*.7)*4.));
+        float crest = smoothstep(.62,.91,ripple*.65+swell*.35);
+        float bank = smoothstep(.57,.79,abs(q.y)+.11*(ripple-.5));
+        float pool = 1.-smoothstep(.1,1.55,abs(mod(along-1.93+.36*ripple,4.2)-2.1));
+        vec3 tint = q.x < 0. ? vec3(.43,.91,.8) : vec3(.32,.68,1.);
+        if(abs(local_pos.x)>abs(local_pos.z) ? q.x<0. : q.x>0.)tint=vec3(1.,.63,.28);
+        base.rgb = mix(vec3(.009,.047,.052),vec3(.035,.22,.19),swell);
+        radiance += vec3(.004,.025,.024) + tint*pool*(.028+crest*(.56+.26*flow));
+        radiance += vec3(.26,.52,.43)*(bank*(.12+.23*flow)+crest*.16);
+        rough = .19+.16*ripple;
+#ifndef RT
+        vec3 slope = vec3((swell-.5)*.32,1.,(ripple-.5)*.26);
+        NORMAL = normalize(mat3(VIEW_MATRIX)*slope);
+#endif
+    } else if (warning.w < -.5) {
+        float damp = grain(p*2.35)+.26*grain(p*10.);
+        float streak = grain(p*vec2(9.,.83)+vec2(.2*damp,0.));
+        float tide = 1.-smoothstep(.06,.49,local_pos.y-.24*damp);
+        float stain = smoothstep(.54,.84,streak)*smoothstep(.32,.83,damp);
+        float wet = axis.y>.7 ? smoothstep(.58,.86,damp)*tide : max(stain,.78*tide);
+        base.rgb *= mix(vec3(.88,.91,.89),vec3(.29,.46,.39),wet);
+        base.rgb *= .83+.24*damp;
+        rough = mix(.83,.21,wet);
+    }
+#endif
     if(options.x>.5){radiance+=base.rgb;base.rgb=vec3(0.);metal=0.;}
     ALBEDO=max(base.rgb*ao,vec3(0.));
 #ifndef RT
 #ifndef TIDE_UNLIT
     if(tide_bar_count>0. && options.x<.5 && family!=19){
         float energy=0.;
-        vec3 n=normalize(wnormal);
-        for(int i=0;i<int(tide_bar_count);i++)energy+=bar_light(wpos,n,i);
+        for(int i=0;i<int(tide_bar_count);i++)energy+=bar_light(wpos,wn,i);
         radiance+=base.rgb*ao*vec3(1.,.83,.62)*energy;
     }
     if(tide_strip_origin.w>0. && options.x<.5 && family!=19){
         vec3 pos=wpos-tide_strip_origin.xyz;
         if(pos.x>=-.4 && pos.x<=tide_strip_bounds.y+.4 && pos.z>=0. && pos.z<=tide_strip_bounds.w &&
            pos.y<0. && pos.y>=-tide_strip_bounds.z-.05){
-            vec3 n=normalize(wnormal);
-            float light_sum=strip_light(pos,n,tide_strip_bounds.x);
-            for(int i=0;i<4;i++)light_sum+=strip_light(pos,n,tide_strip_rows[i]);
+            float light_sum=strip_light(pos,wn,tide_strip_bounds.x);
+            for(int i=0;i<4;i++)light_sum+=strip_light(pos,wn,tide_strip_rows[i]);
             radiance+=base.rgb*ao*vec3(1.,.81,.55)*light_sum*tide_strip_origin.w*1.12;
         }
     }
@@ -860,14 +902,18 @@ void light() {
             if (!organic && lfam != 8 && lfam != 22) {
                 float ht_gate = smoothstep(0.45, 0.90, shadow_mask) * (1.0 - sh_soft);
                 if (ht_gate > 0.01) {
-                    float ht_dist = 1.0 - smoothstep(10.0, 26.0, distance(wpos, INV_VIEW_MATRIX[3].xyz));
-                    float ht_env = (0.15 + 0.85 * tide_climate.y) * (1.0 - 0.65 * tide_climate.w);
-                    float ht_str = ht_gate * ht_dist * ht_env;
-                    if (ht_str > 0.01) {
-                        vec2 h_rot = mat2(vec2(0.7071, -0.7071), vec2(0.7071, 0.7071)) * FRAGCOORD.xy;
-                        vec2 h_cell = fract(h_rot / 4.0) - 0.5;
-                        float h_dot = 1.0 - smoothstep(0.18, 0.34, length(h_cell));
-                        ht_mod = 1.0 - 0.30 * h_dot * ht_str;
+                    vec3 ht_dv = wpos - INV_VIEW_MATRIX[3].xyz;
+                    float ht_d2 = dot(ht_dv, ht_dv);
+                    if (ht_d2 < 676.0) {
+                        float ht_dist = 1.0 - smoothstep(10.0, 26.0, sqrt(ht_d2));
+                        float ht_env = (0.15 + 0.85 * tide_climate.y) * (1.0 - 0.65 * tide_climate.w);
+                        float ht_str = ht_gate * ht_dist * ht_env;
+                        if (ht_str > 0.01) {
+                            vec2 h_rot = mat2(vec2(0.7071, -0.7071), vec2(0.7071, 0.7071)) * FRAGCOORD.xy;
+                            vec2 h_cell = fract(h_rot / 4.0) - 0.5;
+                            float h_dot = 1.0 - smoothstep(0.18, 0.34, length(h_cell));
+                            ht_mod = 1.0 - 0.30 * h_dot * ht_str;
+                        }
                     }
                 }
             }

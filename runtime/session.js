@@ -116,6 +116,7 @@ function tideSnapshot(){
       result.env.broadcast={story:TideChannel.now(),clock:DAY3.clock()};
     }
   }
+  result.physicsSerial=TideDynamics.stats().serial;
   if(Tide.changed){result.prefs=Tide.prefs;Tide.changed=false;}
   if(p&&playing){
     const ui=CITYUI.state();
@@ -140,8 +141,86 @@ function tideSnapshot(){
     if(paused)result.progress={recent:p.recent,pursuer:PURSUIT.label(p.tier)};
     const recentFeed=p.recent.filter(r=>r.at!=null&&G.t-r.at<4.2).slice(0,2)
       .map(r=>({amount:r.amount,label:r.label,count:r.count||1,age:+(G.t-r.at).toFixed(3),big:!!r.big,chain:r.chain||1}));
+    const threats=[];
+    if(!G.inHole&&!G.inPipe&&!G.over&&!paused&&!catcher&&!(typeof TideSewer!=='undefined'&&TideSewer.active())){
+      const rx=rat.x/TILE,rz=rat.y/TILE;
+      const pushThreat=(x,z,kind,urg)=>{
+        if(!Number.isFinite(x+z)||urg<=.05)return;
+        threats.push([+x.toFixed(2),+z.toFixed(2),kind,+Math.min(1,urg).toFixed(2)]);
+      };
+      for(const c of G.cats||[]){
+        if(!c||c.dead||c.floor!==G.floor||c.slideT>0||c.stun>0||c.state!=='chase')continue;
+        const d=Math.hypot(c.x/TILE-rx,c.y/TILE-rz);
+        if(d>1.1&&d<14)pushThreat(c.x/TILE,c.y/TILE,'cat',1-d/14);
+      }
+      if(p.map===MAP[G.floor]){
+        for(const u of p.units||[]){
+          if(!u||u.dead||u.slipT>0)continue;
+          const d=Math.hypot(u.x/TILE-rx,u.y/TILE-rz);
+          const maxD=u.role==='tank'?24:15;
+          if(d>1.2&&d<maxD){
+            const windup=u.attack?.phase==='windup'?.35:0;
+            pushThreat(u.x/TILE,u.y/TILE,u.role==='tank'?'tank':'unit',Math.min(1,1-d/maxD+windup));
+          }
+        }
+      }
+      for(const o of G.owners||[]){
+        if(!o||o.dead||o.floor!==G.floor||o.state!=='chase')continue;
+        const d=Math.hypot(o.x/TILE-rx,o.y/TILE-rz);
+        if(d>1.1&&d<12)pushThreat(o.x/TILE,o.y/TILE,'npc',1-d/12);
+      }
+      for(const n of G.npcs||[]){
+        if(!n||n.dead||n.floor!==G.floor||n.state!=='rage')continue;
+        const d=Math.hypot(n.x/TILE-rx,n.y/TILE-rz);
+        if(d>1.1&&d<10)pushThreat(n.x/TILE,n.y/TILE,'npc',(1-d/10)*.85);
+      }
+      if(!G.inBuilding&&G.floor===0){
+        for(const c of G.cars||[]){
+          if(!c||c.crashed||!(c.speed>4.2*TILE))continue;
+          const cx=c.x/TILE,cz=c.y/TILE,dx=rx-cx,dz=rz-cz,d=Math.hypot(dx,dz);
+          if(d<2||d>14)continue;
+          const dv=typeof DIRV!=='undefined'&&DIRV[c.dir]?DIRV[c.dir]:null;
+          if(dv&&(dx*dv[0]+dz*dv[1])/d<.45)continue;
+          pushThreat(cx,cz,'car',(1-d/14)*.9);
+        }
+      }
+      threats.sort((a,b)=>b[3]-a[3]);
+      if(threats.length>4)threats.length=4;
+    }
+    let storyMarker=null;
+    if(typeof TideStory!=='undefined'&&TideStory.activeMarker&&typeof rat!=='undefined'&&!G.inPipe&&!G.over&&!catcher&&!(typeof TideSewer!=='undefined'&&TideSewer.active())){
+      const m=TideStory.activeMarker();
+      if(m&&Number.isFinite(m.x+m.z)){
+        const dist=Math.hypot(m.x-rat.x/TILE,m.z-rat.y/TILE);
+        const gy=G.inBuilding?(typeof CITYGAME!=='undefined'&&CITYGAME.floorBaseY?CITYGAME.floorBaseY():0):(typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(m.x*TILE,m.z*TILE)||0):0);
+        const wy=gy+(m.y||1.8);
+        let sx=null,sy=null,behind=false;
+        const cam=typeof C3!=='undefined'?C3.camera:null;
+        if(cam&&typeof THREE!=='undefined'&&typeof innerWidth!=='undefined'){
+          const v=new THREE.Vector3(m.x,wy,m.z).applyMatrix4(cam.matrixWorldInverse);
+          behind=v.z>-0.15;
+          if(behind){
+            const len=Math.hypot(v.x,-v.y);
+            const dx=len>0.001?v.x/len:0,dy=len>0.001?(-v.y)/len:1;
+            sx=+(innerWidth*.5+dx*2400).toFixed(1);
+            sy=+(innerHeight*.5+dy*2400).toFixed(1);
+          }else{
+            v.applyMatrix4(cam.projectionMatrix);
+            sx=+((1+v.x)*innerWidth*.5).toFixed(1);
+            sy=+((1-v.y)*innerHeight*.5).toFixed(1);
+          }
+        }
+        storyMarker={x:+m.x.toFixed(2),z:+m.z.toFixed(2),label:m.label||'目标',dist:Math.max(1,Math.round(dist)),sx,sy,behind};
+      }
+    }
+    const inSewer=typeof TideSewer!=='undefined' && TideSewer.active();
+    if(inSewer && result.note?.[1]==='teach')result.note=null;
     result.hud={task:Assignments.card(),banner:Casebook.banner(),medal:Casebook.medal(),chain:Evidence.live(),
-      recent:recentFeed,
+      recent:recentFeed,threats,storyMarker,
+      cinema:typeof TideStory!=='undefined'&&TideStory.cinemaSnapshot?TideStory.cinemaSnapshot():null,
+      sewer:typeof TideSewer!=='undefined'?TideSewer.mapData():null,
+      sewerFade:typeof TideSewer!=='undefined'&&TideSewer.fadeAlpha?+TideSewer.fadeAlpha().toFixed(3):0,
+      storyMap:typeof TideStory!=='undefined'&&TideStory.mapNote?TideStory.mapNote():null,
       effect:eventHint(),pouch:rat.pouch||0,senses:Senses.status(),
       flightDeck:TIDE_DECK.hud(),isles:TIDE_ISLES.hud(),jet:TIDE_JET_HAZARD.warning(),loss:p.loss,level:p.level,lives:G.lives,stamina:rat.stamina/CFG.staminaMax,
       aircraft:!paused&&!G.over&&(ui.map||!G.inBuilding)?TIDE_AIRFIELD.mapAircraft(ui.map,rat.x/TILE,rat.y/TILE):undefined,
@@ -151,7 +230,11 @@ function tideSnapshot(){
         reload:spare>0,remaining:(spare+(charge.remaining<1e-8?0:charge.remaining))/CFG.gutMax},
       slackLabel:el('slackStat').querySelector('b').textContent,noise:el('noiseStat').hidden?'':el('noiseV').textContent,
       flash:urgent&&G.t-urgent.t<3.6?[urgent.text,urgent.sub]:null,
-      type:el('poopType').hidden?'':el('pTxt').textContent,notice,news,focus:Tide.focus,prompt:Tide.prompt||'',
+      type:el('poopType').hidden?'':el('pTxt').textContent,notice,news,focus:Tide.focus,
+      prompt:inSewer ? '' : (Tide.prompt
+        || (typeof OpeningScene!=='undefined'&&OpeningScene.tutorialPrompt?OpeningScene.tutorialPrompt():'')
+        ||(typeof Chapter2Arcade!=='undefined'&&Chapter2Arcade.tutorialPrompt?Chapter2Arcade.tutorialPrompt():'')
+        ||(typeof Chapter3CBD!=='undefined'&&Chapter3CBD.tutorialPrompt?Chapter3CBD.tutorialPrompt():'')),
       catch:catcher,struggle:catcher?Tide.struggle:null,pulse:Tide.pulse?.until>Tide.time?Tide.pulse.kind:'',
       player:[rat.x/TILE,rat.y/TILE,rat.ang,C3.yaw],floor:G.floor,
       rail:rail?.mode||'',deck:!!rat.deck,inv:rat.inv,run:!!rat.sprinting};

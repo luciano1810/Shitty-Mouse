@@ -51,8 +51,8 @@ const CONTACT3 = (function(){
   }
   const point={x:0,z:0},hit={x:0,z:0,depth:0,shape:null};
   const candidates=[], bounds=new WeakMap();
-  const sliders=[], liftDoors=[], parked=[];
-  let carCount=0;
+  const sliders=[], liftDoors=[], parked=[], serviceBoxes=[];
+  let carCount=0, serviceCount=0, ignoreService=false;
   // 旋转沿 Three.js 的正 Y 轴。宽、深、中心均是建模阶段的值，不取投影后的外包矩形。
   function shape(owner,x,z,w,d,low,high,yaw,disc){
     const c=Math.cos(yaw||0),s=Math.sin(yaw||0),hw=w*.5,hd=d*.5;
@@ -401,11 +401,100 @@ const CONTACT3 = (function(){
     for(let j=0;j<i;j++)sliders[j].owner=j<frame?null:rig.leafOwner;
     sliders.length=i;
   }
+  const CAR_SAFE_SPEED=2.2;
+  function carUnderClearance(wid,scale=1,exploded=false){
+    if(exploded)return .06;
+    return clamp(wid*scale*.22,.28,.34);
+  }
+  function carBeltHeight(kind,wid,scale=1,exploded=false){
+    const w=wid*scale;
+    if(exploded)return max(.34,w*.38);
+    if(kind==='bus')return 1.76*scale;
+    if(kind==='z4')return w*.43;
+    if(kind==='truck'||kind==='container'||kind==='fuelTruck'||kind==='concreteMixer'||kind==='waterTruck')return w*.62;
+    if(kind==='van'||kind==='ambulance')return w*.57;
+    if(kind==='pickup')return w*.564;
+    return w*.518;
+  }
+  function carCabinSpan(kind,len,wid,scale=1){
+    const L=len*scale,W=wid*scale;
+    if(kind==='bus')return {back:-.49*L,front:.49*L,topBack:-.48*L,topFront:.48*L,halfW:.48*W,cargo:false};
+    if(kind==='z4')return {back:-.32*L,front:.14*L,topBack:-.22*L,topFront:.04*L,halfW:.40*W,cargo:false};
+    if(kind==='truck'||kind==='container'||kind==='fuelTruck'||kind==='concreteMixer'||kind==='waterTruck')
+      return {back:.157*L,front:.458*L,topBack:.165*L,topFront:.421*L,halfW:.443*W,cargo:true,cargoBack:-.48*L,cargoFront:.14*L};
+    if(kind==='pickup')return {back:-.086*L,front:.312*L,topBack:-.059*L,topFront:.184*L,halfW:.39*W,cargo:false};
+    if(kind==='van'||kind==='ambulance')return {back:-.453*L,front:.355*L,topBack:-.434*L,topFront:.266*L,halfW:.422*W,cargo:false};
+    return {back:-.34*L,front:.273*L,topBack:-.211*L,topFront:.145*L,halfW:.369*W,cargo:false};
+  }
+  function carSurfaceHeight(kind,len,wid,roof,scale=1,lx=0,lz=0,exploded=false){
+    const L=len*scale,W=wid*scale;
+    const rawRoof=(roof||(typeof A3!=='undefined'&&A3.carHeight?A3.carHeight(kind,wid):wid*.812))*scale;
+    if(exploded)return max(.36,rawRoof*.63+.04);
+    if(kind==='bus')return rawRoof;
+    const belt=carBeltHeight(kind,wid,scale,false);
+    const sp=carCabinSpan(kind,len,wid,scale);
+    const ax=abs(lx);
+    if(sp.cargo){
+      if(lz<=sp.cargoFront && lz>=sp.cargoBack)return rawRoof;
+      if(lz>sp.cargoFront && lz<=sp.front)return min(rawRoof,1.14*W);
+      return belt;
+    }
+    const hoodY=lz>sp.front ? belt-max(0,(lz/L-.255)*.098)*W : belt;
+    if(lz<=sp.back || lz>=sp.front)return hoodY;
+    let tZ=1;
+    if(lz<sp.topBack && sp.topBack>sp.back)tZ=(lz-sp.back)/(sp.topBack-sp.back);
+    else if(lz>sp.topFront && sp.front>sp.topFront)tZ=(sp.front-lz)/(sp.front-sp.topFront);
+    const edgeW=W*.475;
+    const tX=ax<=sp.halfW?1:clamp((edgeW-ax)/max(.04,edgeW-sp.halfW),0,1);
+    const k=clamp(tZ*tX,0,1);
+    return belt+(rawRoof-belt)*k;
+  }
+  function carWheelSpec(wid,len,wheel,scale=1){
+    if(wheel)return {axles:wheel.axles,R:wheel.R*scale,tire:wheel.tire*scale,track:wheel.track*scale,scale};
+    const w=wid*scale,l=len*scale;
+    return {axles:[-.308*l,.308*l],R:w*.171,tire:w*.125,track:w*.435,scale:1};
+  }
   function car(car,mesh,yaw){
-    if(!car.effect?.crashed && car.speed>=.3)return;
+    if(!car.effect?.crashed && car.speed>CAR_SAFE_SPEED)return;
     if(abs(car.x-rat.x/unit)>12 || abs(car.z-rat.y/unit)>12)return;
-    updateBox(parked,carCount++,car.x,car.z,mesh.wid*car.scale,mesh.len*car.scale,
-      yaw,car.y+.08,car.y+(mesh.roof||1.32)*car.scale);
+    const sc=car.scale||1,W=mesh.wid*sc,L=mesh.len*sc,roof=(mesh.roof||1.32)*sc;
+    const exploded=!!car.effect?.exploded;
+    if(exploded){
+      const b=updateBox(parked,carCount++,car.x,car.z,W,L,yaw,car.y+.05,car.y+max(.36,roof*.63));
+      b.carRef=car;
+      return;
+    }
+    const underY=carUnderClearance(mesh.wid,sc,false);
+    const beltY=carBeltHeight(car.type,mesh.wid,sc,false);
+    const c=Math.cos(yaw),s=Math.sin(yaw);
+    // 车底留出花枝鼠/金丝熊可钻行的净空，卡皮巴拉（身高 0.448m）会被底盘挡住。
+    const lowBody=updateBox(parked,carCount++,car.x,car.z,W,L,yaw,car.y+underY,car.y+min(roof,beltY));
+    lowBody.carRef=car;
+    if(car.type!=='bus' && roof>beltY+.05){
+      const sp=carCabinSpan(car.type,mesh.len,mesh.wid,sc);
+      if(sp.cargo){
+        const cLen=sp.cargoFront-sp.cargoBack,cMid=(sp.cargoFront+sp.cargoBack)*.5;
+        const cb=updateBox(parked,carCount++,car.x+s*cMid,car.z+c*cMid,W*.95,cLen,yaw,car.y+beltY,car.y+roof);
+        cb.carRef=car;
+        const fLen=sp.front-sp.back,fMid=(sp.front+sp.back)*.5;
+        const fb=updateBox(parked,carCount++,car.x+s*fMid,car.z+c*fMid,W*.9,fLen,yaw,car.y+beltY,car.y+min(roof,1.14*W));
+        fb.carRef=car;
+      }else{
+        const cLen=sp.front-sp.back,cMid=(sp.front+sp.back)*.5;
+        const cb=updateBox(parked,carCount++,car.x+s*cMid,car.z+c*cMid,W*.86,cLen,yaw,car.y+beltY,car.y+roof);
+        cb.carRef=car;
+      }
+    }
+    // 单独登记车轮：静止/低速车辆的车轮实心阻挡，轴间车底仍可穿行。
+    const ws=carWheelSpec(mesh.wid,mesh.len,mesh.wheel,sc);
+    for(const a of ws.axles){
+      const az=a*(ws.scale||1);
+      for(const side of [-1,1]){
+        const ax=side*ws.track;
+        const wb=updateBox(parked,carCount++,car.x+c*ax+s*az,car.z-s*ax+c*az,ws.tire,ws.R*2,yaw,car.y,car.y+ws.R*2);
+        wb.carRef=car;wb.wheel=true;
+      }
+    }
   }
   const wrecks=[],gear=[];
   let gearCount=0,gearList=null,cover=null;
@@ -570,6 +659,7 @@ const CONTACT3 = (function(){
       if(!b.parts.length)candidates.push(b);
       else for(const p of b.parts)if(p.high>low && p.low<high)candidates.push(p);
     }
+    let n=0;
     if(!G.inBuilding && !floor){
       city.collect(x0,z0,x1,z1,low,high);
       for(const b of tools){
@@ -584,13 +674,53 @@ const CONTACT3 = (function(){
         if(b.high>low && b.low<high && b.x>=x0-b.hd && b.x<=x1+b.hd &&
            b.z>=z0-b.hd && b.z<=z1+b.hd)candidates.push(b);
       }
-      let n=0;
+      if(!ignoreService)for(let i=0;i<serviceCount;i++){
+        const b=serviceBoxes[i];
+        const r=b.hw+b.hd;
+        if(b.high>low && b.low<high && b.x>=x0-r && b.x<=x1+r &&
+           b.z>=z0-r && b.z<=z1+r)candidates.push(b);
+      }
       for(const c of G.cars||[]){
         if((!c.crashed && (c.speed>10||c.park&&c.park.arrived==null)) || c.launched?.z>.29)continue;
         const x=c.x/unit,z=c.y/unit;
         if(x<x0-3||x>x1+3||z<z0-3||z>z1+3)continue;
         const y=terrain(x,z,0)+(c.launched?.z||0);
-        candidates.push(updateBox(wrecks,n++,x,z,c.h/unit,c.w/unit,carYaw(c),y+.055,y+A3.carHeight(c.kind,c.h/unit)));
+        const b=updateBox(wrecks,n++,x,z,c.h/unit,c.w/unit,carYaw(c),y+.055,y+A3.carHeight(c.kind,c.h/unit));
+        b.owner=null;
+        candidates.push(b);
+      }
+    }
+    if(typeof CITYDAMAGE!=='undefined' && CITYDAMAGE.parkedWrecks && typeof WRECK3!=='undefined'){
+      const list=CITYDAMAGE.parkedWrecks();
+      if(list.length){
+        const sc=WRECK3.layer();
+        for(const w of list){
+          if(w.towed || (w.tow && w.tow.lift>.35) || w.scope!==sc)continue;
+          if(w.x<x0-3||w.x>x1+3||w.z<z0-3||w.z>z1+3)continue;
+          const y=w.base??0,h=w.wid*(w.exploded?.58:.82);
+          if(y+h<=low || y>=high)continue;
+          const b=updateBox(wrecks,n++,w.x,w.z,w.wid,w.len,w.yaw,y+.05,y+h);
+          b.owner=w;
+          candidates.push(b);
+        }
+      }
+    }
+    // 全部动态独立 3D 道具模型（开局摊位/东广场查勘台/第二章/发布会/微场景/地标/奇遇）统一接入实心碰撞与冲撞破坏！
+    if(typeof CITYPARTS!=='undefined' && CITYPARTS.dynamicSolids){
+      const dlist=CITYPARTS.dynamicSolids();
+      if(dlist.length){
+        const sc=typeof WRECK3!=='undefined'&&WRECK3.layer?WRECK3.layer():'street';
+        for(const o of dlist){
+          if(!o || o.broken || !o.solid || !o.box || (o.scope||'street')!==sc)continue;
+          if(o.group && (!o.group.visible || !o.group.parent))continue;
+          const bb=o.box;
+          if(bb.x1<x0 || bb.x0>x1 || bb.z1<z0 || bb.z0>z1)continue;
+          if(bb.y1<=low || bb.y0>=high)continue;
+          const b=updateBox(wrecks,n++,(bb.x0+bb.x1)*.5,(bb.z0+bb.z1)*.5,
+            Math.max(.22,bb.x1-bb.x0),Math.max(.22,bb.z1-bb.z0),0,bb.y0,bb.y1);
+          b.owner=o;
+          candidates.push(b);
+        }
       }
     }
   }
@@ -694,15 +824,26 @@ const CONTACT3 = (function(){
     hit.depth=depth;hit.shape=b;
     if(b.tile){hit.tx=b.owner?.tx??Math.floor(b.x);hit.tz=b.owner?.tz??Math.floor(b.z);}
   }
-  function probe(x,z,r,f,low,high){
+  function probe(x,z,r,f,low,high,mantle=0){
     for(let j=Math.floor(z-r);j<=Math.floor(z+r);j++)for(let i=Math.floor(x-r);i<=Math.floor(x+r);i++){
       if(!solidTile(i,j,f))continue;
       contact(atTile(i,j,f),x,z,r);
     }
     for(let i=0;i<candidates.length;i++){
       const b=candidates[i];
-      if(b.low<high && b.high>low && !b.owner?.cameraOnly)contact(b,x,z,r);
+      const effLow=(mantle && (b.carRef || b.owner?._carPose || b.owner?.vehiclePose || b.owner?.parkedWreck)) ? low+mantle : low;
+      if(b.low<high && b.high>effLow && !b.owner?.cameraOnly)contact(b,x,z,r);
     }
+  }
+  function serviceVehicle(x,z,y,wid,len,yaw,roof=2.3){
+    if(abs(x-rat.x/unit)>24 || abs(z-rat.y/unit)>24)return;
+    const b=updateBox(serviceBoxes,serviceCount++,x,z,wid,len,yaw,y+.18,y+roof);
+    b.serviceRef=true;
+  }
+  function vehicleBlocked(px,py,r,height=1.8){
+    ignoreService=true;
+    try{ return blocked(px,py,r,0,height); }
+    finally{ ignoreService=false; }
   }
   function blocked(px,py,r,f=G.floor,height=.34){
     const x=px/unit,z=py/unit,radius=max(.0001,r/unit),y=terrain(x,z,f);
@@ -723,12 +864,12 @@ const CONTACT3 = (function(){
     room(plan).collect(x-r,z-r,x+r,z+r,.07,.34);
     return candidates.some(b=>!b.owner?.cameraOnly && distanceSq(b,x,z)<r*r);
   }
-  function body(x,z,dx,dz,f,low,high,mouse=HERO3.active.body){
+  function body(x,z,dx,dz,f,low,high,mouse=HERO3.active.body,mantle=0){
     // 鼻、颈、胸腹、后胯的重叠圆。尾巴是柔性附件，不能把角色钉在墙角。
-    probe(x+dx*mouse.head,z+dz*mouse.head,mouse.snout,f,low,high);
-    probe(x+dx*mouse.neck,z+dz*mouse.neck,mouse.shoulder,f,low,high);
-    probe(x,z,mouse.waist,f,low,high);
-    probe(x-dx*mouse.hip,z-dz*mouse.hip,mouse.rump,f,low,high);
+    probe(x+dx*mouse.head,z+dz*mouse.head,mouse.snout,f,low,high,mantle);
+    probe(x+dx*mouse.neck,z+dz*mouse.neck,mouse.shoulder,f,low,high,mantle);
+    probe(x,z,mouse.waist,f,low,high,mantle);
+    probe(x-dx*mouse.hip,z-dz*mouse.hip,mouse.rump,f,low,high,mantle);
   }
   // 只对实际在场的角色做接触。行人按双脚站距留出空间，躲藏和扑抓演出除外。
   const actors=[];
@@ -806,7 +947,8 @@ const CONTACT3 = (function(){
     // 最大步长小于最小圆半径。每一步只沿法向退出，保留切向位移。
     const steps=max(1,Math.ceil(Math.hypot(dx,dz)/(player ? min(.078,mouse.snout*.87):radius*.62)));
     const pad=max(.56,player?mouse.reach+.13:radius+.22);
-    near(x+min(dx,0)-pad,z+min(dz,0)-pad,x+max(dx,0)+pad,z+max(dz,0)+pad,-1,player && o.siteY>10 ? o.siteY+2 : 12,f);
+    const maxY=player?max(12,(o.siteY||0)+(o.jumpY||0)+2):12;
+    near(x+min(dx,0)-pad,z+min(dz,0)-pad,x+max(dx,0)+pad,z+max(dz,0)+pad,-1,maxY,f);
     if(player)actorBodies(x,z,dx,dz,f);
     if(entering)for(let i=candidates.length-1;i>=0;i--){
       if(candidates[i].owner===entering)candidates.splice(i,1);
@@ -822,12 +964,14 @@ const CONTACT3 = (function(){
     for(let i=0;i<steps;i++){
       const prevX=x,prevZ=z;
       x+=dx/steps;z+=dz/steps;
-      const y=(player ? o.siteY : null)??terrain(x,z,f),low=y+(player?mouse.step:.098),high=y+height;
+      const base=(player ? o.siteY : null)??terrain(x,z,f);
+      const y=base+(player?(o.jumpY||0):0),low=y+(player?mouse.step:.098),high=y+height;
+      const mantle=(player && (o.jumpY||0)>.14) ? .14 : 0;
       for(let pass=0;pass<8;pass++){
         hit.depth=0;
         if(player){
-          body(x,z,ux,uz,f,low,high);
-          if(vis)body(x,z,vx,vz,f,low,high);
+          body(x,z,ux,uz,f,low,high,mouse,mantle);
+          if(vis)body(x,z,vx,vz,f,low,high,mouse,mantle);
         }else if(cat){
           probe(x+ux*.27*catSize,z+uz*.27*catSize,radius*.88,f,low,high);
           probe(x+ux*.13*catSize,z+uz*.13*catSize,radius,f,low,high);
@@ -853,13 +997,16 @@ const CONTACT3 = (function(){
   // 只修正模型根节点，不把演出时的偏移写回游戏坐标。
   function fitPose(root){
     if(!old[0] || G.inPipe || G.inHole || G.inBuilding?.riding || rat.stairway || rat.deck ||
-       inCover() || (typeof BAYRAIL!=='undefined' && BAYRAIL.active()))return;
+       inCover() || (typeof BAYRAIL!=='undefined' && BAYRAIL.active()) ||
+       (typeof TideSewer!=='undefined' && TideSewer.active()))return;
     const mouse=HERO3.active.body;
     const p=root.position,ox=rat.x/unit,oz=rat.y/unit;
     const dx=p.x-ox,dz=p.z-oz,len=Math.hypot(dx,dz);
     if(len>1.25)return;
+    const pitch=root.rotation.x;
+    if(len<1e-5 && abs(pitch)<=.07)return;
     const f=G.floor,base=G.inBuilding?CITYGAME.floorBaseY():f===1?FLOOR1_Y:0;
-    const lift=terrain(ox,oz,f),pitch=root.rotation.x;
+    const lift=terrain(ox,oz,f);
     p.y=max(p.y,base+lift+max(0,abs(pitch)-.07)*mouse.reach*.46);
     const y=p.y-base,low=y+mouse.step,high=y+mouse.height;
     near(min(ox,p.x)-.53,min(oz,p.z)-.53,max(ox,p.x)+.53,max(oz,p.z)+.53,low,high,f);
@@ -965,9 +1112,11 @@ const CONTACT3 = (function(){
     if(!old[0] || !feet || (G.inBuilding&&(!activePlan?.airport||G.inBuilding.riding||CITYGAME.onStairs())) ||
        G.floor || G.inPipe || G.inHole || G.pipe ||
        G.fall || rat.stairway || rat.jetLift || aboveYard() || rat.hidden>0 || inCover() ||
-       (floating&&TIDE_CAPSIZE.active()) || (typeof BAYRAIL!=='undefined'&&BAYRAIL.active()))return;
+       (floating&&TIDE_CAPSIZE.active()) || (typeof BAYRAIL!=='undefined'&&BAYRAIL.active()) ||
+       (typeof TideSewer!=='undefined'&&TideSewer.active()))return;
     const p=root.position,deck=rat.deck,body=HERO3.active.body;
     const {soles,anchors,shell}=feet;
+    if(!deck&&!G.inBuilding&&!floating)window.CR3?.beginLocalHeight?.(p.x,p.z,1.35);
     const center=streetSupport(p.x,p.z,deck);
     if(abs(center-p.y)>.4)return;
     root.updateMatrix();
@@ -1046,7 +1195,7 @@ const CONTACT3 = (function(){
     let lift=planted?-body.step*.28:0;
     const ceiling=max(high,edge)+.006;
     for(let i=0;i<4;i++){
-      correction[i]=requiredLift(soles[i],center,deck,ceiling,.0015,-.055,flat,false);
+      correction[i]=requiredLift(soles[i],center,deck,ceiling,.0015,-.055,flat,useCache);
       lift=max(lift,correction[i]);
     }
     for(const part of shell){
@@ -1166,16 +1315,18 @@ const CONTACT3 = (function(){
     return {box,span,clip,fits,bend:bendLocal,blocked,limit};
   }
   // 鼠能钻过的桌面、椅面和矮架下沿。相机必须在净空以内跟随。
+  // 跳到车顶/桌面之上时，下方物体不再算头顶净空。
   function clearance(x,z){
     if(!old[0] || rat.deck || rat.stairway || G.inBuilding?.riding ||
         (typeof BAYRAIL!=='undefined' && BAYRAIL.active()))return Infinity;
-    const y=terrain(x,z,G.floor);
+    const base=terrain(x,z,G.floor),curY=base+(rat.jumpY||0);
     const mouse=HERO3.active.body,r=mouse.waist+.036;
-    near(x-r,z-r,x+r,z+r,y+mouse.height,y+1.08);
+    const minCeil=curY+mouse.height-.03;
+    near(x-r,z-r,x+r,z+r,minCeil,curY+1.08);
     let top=Infinity;
     for(const b of candidates){
-      if(b.low<y+mouse.height || max(b.hw,b.hd)<.118 || distanceSq(b,x,z)>r*r)continue;
-      top=min(top,b.low-y);
+      if(b.low<minCeil || max(b.hw,b.hd)<.118 || distanceSq(b,x,z)>r*r)continue;
+      top=min(top,b.low-base);
     }
     return top;
   }
@@ -1244,8 +1395,13 @@ const CONTACT3 = (function(){
   function tailFloor(x,z,r,deck){
     // 相邻关节的间隙、斜穿尾管的路缘都要覆盖。四个偏移点的凸包包含尾管截面。
     const d=r*Math.SQRT2;
-    return max(streetSupport(x,z,deck),streetSupport(x-d,z,deck),streetSupport(x+d,z,deck),
-      streetSupport(x,z-d,deck),streetSupport(x,z+d,deck))+r;
+    let h=max(streetSupport(x,z,deck),streetSupport(x-d,z,deck),streetSupport(x+d,z,deck),
+      streetSupport(x,z-d,deck),streetSupport(x,z+d,deck));
+    if(rat.onCar && rat.carTopY>0 && !deck && typeof CITYPLAY!=='undefined' && CITYPLAY.carSupportAt){
+      const sup=CITYPLAY.carSupportAt(x,z,h,rat.jumpY||0,0,rat.rideCar);
+      if(sup && sup.absTop>h)h=sup.absTop;
+    }
+    return h+r;
   }
   function supportChain(nodes,matrix,radii,size,thickness,spacing,deck){
     let above=-Infinity;
@@ -1269,7 +1425,10 @@ const CONTACT3 = (function(){
     inverse.copy(parent.matrixWorld).invert();
     const base=G.inBuilding?CITYGAME.floorBaseY():G.floor===1?FLOOR1_Y:0;
     const size=root.scale.x,maxStep=spacing*size;
-    if(outdoor)supportChain(nodes,parent.matrixWorld,radii,size,thickness,maxStep,deck);
+    if(outdoor){
+      if(!deck&&!G.inBuilding&&!floating)window.CR3?.beginLocalHeight?.(root.position.x,root.position.z,1.35);
+      supportChain(nodes,parent.matrixWorld,radii,size,thickness,maxStep,deck);
+    }
     let changed=false;
     for(let i=0;i<nodes.length;i++){
       origin.copy(nodes[i]).applyMatrix4(parent.matrixWorld);
@@ -1373,12 +1532,56 @@ const CONTACT3 = (function(){
     }
     return false;
   }
+  // 花枝鼠/金丝熊钻到车下时，只有真实轮胎扫掠到躯干才会碾压致死，轴间底盘安全。
+  function carWheelHit(car,a,x,y,len,wid,yaw,wheel,scale=1){
+    const dx=a.x-x,dz=a.y-y,range=(len+wid)*.5+unit*4;
+    if(abs(dx)>range||abs(dz)>range)return false;
+    const old=previous.get(car),actor=previous.get(a);
+    const from=old && G.t-old.t<=.13 && Math.hypot(old.x-x,old.y-y)<unit*3;
+    const moved=actor && G.t-actor.t<.08 && Math.hypot(actor.x-a.x,actor.y-a.y)<unit*2;
+    const mx=(from?old.x-x:0)-(moved?actor.x-a.x:0);
+    const mz=(from?old.y-y:0)-(moved?actor.y-a.y:0);
+    const turn=from?Math.atan2(Math.sin(old.yaw-yaw),Math.cos(old.yaw-yaw)):0;
+    const steps=Math.ceil((Math.hypot(mx,mz)+abs(turn)*len*.5)/(.09*unit));
+    const mouse=HERO3.active.body;
+    const ux=Math.cos(a.ang||0)*unit,uz=Math.sin(a.ang||0)*unit;
+    const ws=carWheelSpec(wid/unit,len/unit,wheel,wheel?scale:1);
+    const hw=ws.tire*unit*.55,hl=ws.R*unit*.92,track=ws.track*unit,axScale=(ws.scale||1)*unit;
+    const pts=[
+      [0,0,unit*mouse.waist],
+      [mouse.neck*ux,mouse.neck*uz,unit*mouse.shoulder],
+      [mouse.head*ux,mouse.head*uz,unit*mouse.snout],
+      [-mouse.hip*ux,-mouse.hip*uz,unit*mouse.rump]
+    ];
+    for(let i=0;i<=steps;i++){
+      const t=steps?i/steps:0,cx=dx-t*mx,cz=dz-t*mz,rot=yaw+turn*t;
+      const s=Math.sin(rot),c=Math.cos(rot);
+      for(let p=0;p<pts.length;p++){
+        const px=cx+pts[p][0],pz=cz+pts[p][1],r=pts[p][2];
+        const lx=px*c-pz*s,lz=px*s+pz*c;
+        for(let ai=0;ai<ws.axles.length;ai++){
+          const az=ws.axles[ai]*axScale;
+          const dzW=max(0,abs(lz-az)-hl);
+          if(dzW>r)continue;
+          const dxW=max(0,abs(abs(lx)-track)-hw);
+          if(dxW*dxW+dzW*dzW<=r*r)return true;
+        }
+      }
+    }
+    return false;
+  }
   function floorKind(x,z,ch){
     if(ch!=='X')return ch;
     return local(G.floor)?.cells.get(key(x,z))?.floorCh||ch;
   }
   // 冲刺只在身体前侧接触到相应实体时破坏，防止隔桌、隔墙打掉相邻物体。
   function smash(){
+    if(rat.hero!=='capybara' && typeof CITYPLAY!=='undefined' && CITYPLAY.underCar?.()){
+      if(CITYPLAY.sabotageUnderCar?.()){
+        rat.smashCool=.42;rat.dashT=0;
+        return;
+      }
+    }
     const x=rat.x/unit,z=rat.y/unit,a=Math.hypot(rat.vx,rat.vy)>20?Math.atan2(rat.vy,rat.vx):rat.ang;
     const dx=Math.cos(a),dz=Math.sin(a);
     let contact=null;
@@ -1470,7 +1673,7 @@ const CONTACT3 = (function(){
       room:activeRoom?.count||0,movable:debris.size,layer:activePlan?.level??null};
   }
   return {physicalScene,get mouse(){return HERO3.active.body;},canFit,nearOwners,touches,cityPart,trackingPart,streetFurniture,record,capture,fixture,releaseFixture,syncFixture,hinge,bindLegacy,room,setRoom,blocked,resolve,move,aiBlocked,
-    active,partition,wallFace,fitPose,fitStreet,clearance,cameraFraction,carYaw,carHit,remember,carActor,fitTail,floorKind,stats,smash,sight,airClear,overheadClear,wall,breach,roomBlocked,
+    active,partition,wallFace,fitPose,fitStreet,clearance,cameraFraction,carYaw,carHit,carWheelHit,carSurfaceHeight,carUnderClearance,carBeltHeight,carWheelSpec,CAR_SAFE_SPEED,remember,carActor,fitTail,floorKind,stats,smash,sight,airClear,overheadClear,wall,breach,roomBlocked,
     beginRoom(plan){
       rooms.delete(plan);
       const next=room(plan);
@@ -1485,7 +1688,7 @@ const CONTACT3 = (function(){
     },
     resetParts(o){pieces.delete(o);},
     marinas(leaves){marinaLeaves=leaves;},
-    threshold,door,car,beginCars(){carCount=0;},beginItems,item,inCover,hideIn(box){cover=box;},
+    threshold,door,car,beginCars(){carCount=0;},serviceVehicle,beginService(){serviceCount=0;},vehicleBlocked,beginItems,item,inCover,hideIn(box){cover=box;},
     heightAt(x,z){return terrain(x,z,G.floor);},
     bounds(o){return bounds.get(o);},
     sourceBox(o){
@@ -1498,7 +1701,7 @@ const CONTACT3 = (function(){
     keepShell(o){retained.add(o);},
     remove(o){retired.add(o);},
     clearLegacy(){
-      old=[null,null];visibleYaw=null;carCount=sliders.length=gearCount=gear.length=0;
+      old=[null,null];visibleYaw=null;carCount=serviceCount=sliders.length=gearCount=gear.length=0;
       debris.clear();cover=gearList=null;setRoom(null);
     }
   };

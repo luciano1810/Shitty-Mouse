@@ -478,16 +478,18 @@
     var night = (now - S.nightT < 5000) ? clamp(S.night, 0, 1) : 0.8;
 
     var combo = S.combo | 0;
+    var pLevel = (typeof G !== 'undefined' && G.pursuit && G.pursuit.level) ? G.pursuit.level : 1;
+    var tierHeat = clamp((pLevel - 1) / 5, 0, 1);
     var T = S.tg;
-    T.drums = 0.9;
-    T.bass = (0.55 + heat * 0.35) * 0.3548;   // 原 -3dB 之外再 -6dB
-    T.chords = (0.50 + heat * 0.12) * 1.2589; // +2dB
-    T.lead = ((combo >= 5 || chased)
-      ? 0.38 + Math.min(0.10, Math.max(0, combo - 5) * 0.012)
+    T.drums = 0.9 + tierHeat * 0.1;
+    T.bass = (0.62 + Math.max(heat, tierHeat) * 0.42) * 0.44;
+    T.chords = (0.50 + heat * 0.16) * 1.2589; // +2dB
+    T.lead = ((combo >= 3 || chased || pLevel >= 2)
+      ? 0.40 + tierHeat * 0.18 + Math.min(0.12, Math.max(0, combo - 3) * 0.015)
       : 0) * 1.2589;                          // +2dB
     T.pad = 0.28 + (S.indoor ? 0.30 : 0) + night * 0.18;
-    T.tension = (chased || heat > 0.70)
-      ? 0.42 + Math.max(0, heat - 0.70) * 0.6 + (chased ? 0.10 : 0)
+    T.tension = (chased || heat > 0.55 || pLevel >= 3)
+      ? 0.35 + tierHeat * 0.32 + Math.max(0, heat - 0.55) * 0.45 + (chased ? 0.14 : 0)
       : 0;
 
     /* 爆炸/警笛：tension 层顶起来；音乐 duck 由引擎 AU.duck 在 0.4s 内完成 */

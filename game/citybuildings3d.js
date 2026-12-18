@@ -1310,6 +1310,7 @@ const CB3 = (function(){
     tex.magFilter = THREE.LinearFilter;
     tex.anisotropy = 4;
     tex.needsUpdate = true;
+    tex._releaseCanvas = true;
     return {
       tex, canvas: c, cols: CELLS, rows: CELLS, size: SIZE,
       uv: function(i){
@@ -1488,6 +1489,7 @@ const CB3 = (function(){
       tex.magFilter = THREE.LinearFilter;
       tex.anisotropy = 4;
       tex.needsUpdate = true;
+      tex._releaseCanvas = true;
       a.tex = tex;
     }
     return atlases;
@@ -1593,6 +1595,7 @@ const CB3 = (function(){
       tex.magFilter = THREE.LinearFilter;
       tex.anisotropy = 4;
       tex.needsUpdate = true;
+      tex._releaseCanvas = true;
       a.tex = tex;
     }
     return atlases;
@@ -1745,6 +1748,7 @@ const CB3 = (function(){
     map.minFilter = THREE.LinearMipmapLinearFilter;
     map.magFilter = THREE.LinearFilter;
     map.anisotropy = 4;
+    map._releaseCanvas = true;
 
     const emissive = new THREE.CanvasTexture(em);
     emissive.encoding = THREE.sRGBEncoding;
@@ -1752,6 +1756,7 @@ const CB3 = (function(){
     emissive.minFilter = THREE.LinearMipmapLinearFilter;
     emissive.magFilter = THREE.LinearFilter;
     emissive.anisotropy = 4;
+    emissive._releaseCanvas = true;
     return { map, emissive, litRatio };
   }
 
@@ -2432,8 +2437,9 @@ const CB3 = (function(){
       boxC(M,px(0,projection),canopy-.031,pz(0,projection),
         width+.037,.157,.046,frameColor,.92,e.rot);
     }
-    boxC(N, px(0, projection - 0.12), canopy - 0.078, pz(0, projection - 0.12),
-      width - 0.36, 0.025, 0.065, warmWhite(b.style.signColor, 0.35), 1, e.rot);
+    const lampX=px(0,projection-.12),lampZ=pz(0,projection-.12),length=width-.36;
+    boxC(N,lampX,canopy-.078,lampZ,length,.025,.065,warmWhite(b.style.signColor,.35),1,e.rot);
+    if(length>0)(N.diffusers??=[]).push([lampX,canopy-.11,lampZ,length*Math.cos(e.rot),-length*Math.sin(e.rot),1.12]);
     if (lobby && b.lobbyH === 2){
       for (const s of [-1, 1]){
         const u = s * width * 0.42;
@@ -2553,8 +2559,9 @@ const CB3 = (function(){
             clear / runs - 0.06, Math.min(0.94, a.projection), b.style.accent, 0.9);
         }
       } else {
-        facadeQuad(N, px(center, 0.1), base + h + 0.05, pz(center, 0.1),
-          e.nx, e.nz, span - 0.05, 0.038, null, warmWhite(b.style.lit, 0.28), 0.88);
+        const x=px(center,.1),z=pz(center,.1),y=base+h+.05,len=span-.05;
+        facadeQuad(N,x,y,z,e.nx,e.nz,len,.038,null,warmWhite(b.style.lit,.28),.88);
+        if(len>0)(N.diffusers??=[]).push([x,y-.032,z,e.dx*len/e.len,e.dz*len/e.len,.74]);
       }
     }
     if (two){
@@ -3547,6 +3554,7 @@ const CB3 = (function(){
       bar(W,0,can*.42,2.84,L+.20,can+.25,.30,base);
       bar(M,0,can*.86,2.94,L+.18,.135,.26,gold);
       bar(N,0,can*.87,2.79,L+.15,.17,.071,0xffd48b);
+      (N.diffusers??=[]).push([x(0,can*.87),2.735,z(0,can*.87),e.dx*(L+.15)/L,e.dz*(L+.15)/L,.94]);
       if(entry){
         bar(W,door,-.845,1.28,1.94,.08,2.56,0x152126);
         bar(M,door,-.28,.083,1.95,1.6,.13,0x9f8a73);
@@ -3698,7 +3706,14 @@ const CB3 = (function(){
     const metalMesh = makeMesh(M, state.mats.metal, 'cb3-metal:' + b.id, false);
     if (metalMesh) shell.add(metalMesh);
     const neonMesh = makeMesh(N, state.mats.neon, 'cb3-neon:' + b.id, true);
-    if (neonMesh) shell.add(neonMesh);
+    if(neonMesh){
+      shell.add(neonMesh);
+      // Keep lights on the same LOD and transform as the luminous strips.
+      for(const args of N.diffusers||[]){
+        const bar=LIGHT3.bar(neonMesh,...args);
+        bar.frontage=b;
+      }
+    }
     if (!S.empty()){
       const sx = b.signSlot ? state.mats.sign[b.signSlot.atlasIndex] : state.mats.sign[0];
       const signMesh = makeMesh(S, sx, 'cb3-sign:' + b.id, true);
@@ -3864,7 +3879,7 @@ const CB3 = (function(){
     built: false,
     sample: false,
     time: 0,
-    chunkT: 0,
+    chunkT: 0, detailDirty:false,
     lastCamX: 1e9,
     lastCamZ: 1e9,
     visibleChunks: 0,
@@ -4291,16 +4306,20 @@ const CB3 = (function(){
           if (d <= LOD_MID - 8) lod = d <= LOD_NEAR - 4 ? 0 : 1;
         }
       }
+      const wasLod0 = b.lod === 0;
       applyLOD(b, lod);
       state.lodCounts[b.lod]++;
-      if (b.lod === 0 && !b.indoor) lod0Cands.push(b);
+      if (b.lod === 0 && !b.indoor){
+        b._lod0Score = (b._dist || 0) - (wasLod0 ? 4 : 0);
+        lod0Cands.push(b);
+      }
       if (b.lod === 2){ farActive++; if (setFarMatrix(b, true)) farDirty = true; }
       else if (setFarMatrix(b, false)) farDirty = true;
     }
     /* LOD0 预算：超出上限时把最远的降回 LOD1（室内建筑始终保留完整外壳） */
     const cap=detailCap();
     if (lod0Cands.length > cap){
-      lod0Cands.sort(function(a, b){ return (a._dist || 0) - (b._dist || 0); });
+      lod0Cands.sort(function(a, b){ return (a._lod0Score || 0) - (b._lod0Score || 0); });
       for (let i = cap; i < lod0Cands.length; i++){
         const b = lod0Cands[i];
         applyLOD(b, 1);
@@ -4329,6 +4348,9 @@ const CB3 = (function(){
       b._queued = false;
       if (!b.ruined && !b.lod0Built && b.chunk?.visible && b._dist<=LOD_NEAR+8){
         buildLOD0(b);
+        // Re-evaluate the LOD budget even if this was the last queued facade
+        // and the player has stopped directly beneath its canopy.
+        if(b._dist<=LOD_NEAR)state.detailDirty=true;
         n++;
       }
     }
@@ -4422,8 +4444,9 @@ const CB3 = (function(){
       : readCamPos(camera, st);
     const moved = Math.abs(p.x - state.lastCamX) + Math.abs(p.z - state.lastCamZ) > 2.2;
     const dmgSerial = globalThis.Tide?.damageSerial || 0;
-    if (moved || state.lastCamX > 1e8 || sweepRange !== state.sweepRange || dmgSerial !== state.lastDmgSerial ||
+    if (state.detailDirty || moved || state.lastCamX > 1e8 || sweepRange !== state.sweepRange || dmgSerial !== state.lastDmgSerial ||
         (state.lodQueue.length > 0 && state.time - state.chunkT > 0.28)){
+      state.detailDirty=false;
       state.lastCamX = p.x;
       state.lastCamZ = p.z;
       state.sweepRange = sweepRange;

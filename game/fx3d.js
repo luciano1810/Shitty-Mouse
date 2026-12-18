@@ -1406,8 +1406,10 @@ const FX3 = (function(){
       const yaw=CONTACT3.carYaw(c);
       const fdx=Math.sin(yaw),fdz=Math.cos(yaw);
       const lx = -fdz, lz = fdx;   // 侧向
-      const half=LIGHT3.carLength(c)*.49,offset=LIGHT3.lampOffset(c);
-      const baseY=(c.deckY||0)+.52;
+      const mount=A3.carMount(c);
+      if(!mount||c.launched)continue;
+      const {nose:half,side:offset,y}=mount;
+      const baseY=(c.deckY||0)+y;
       const fx0 = cx + fdx * half, fz0 = cz + fdz * half;
       /* 镜头贴着车头/在灯柱里：跳过锥面，避免整屏泛白 */
       if (gain>.01 && !camInBeam(fx0, fz0, fdx, fdz, 10.0, 1.1, cam)){
@@ -1415,13 +1417,13 @@ const FX3 = (function(){
         for (let s = -1; s <= 1; s += 2){
           const ox = fx0 + lx * offset * s;
           const oz = fz0 + lz * offset * s;
-          beamMatrix(carWide, beamCount, ox, baseY, oz, fdx, -.47/6, fdz, 10.0, 0.90);
-          beamMatrix(carCore, beamCount, ox, baseY, oz, fdx, -.47/6, fdz, 9.6, 0.40);
+          beamMatrix(carWide, beamCount, ox, baseY, oz, fdx, (.05-y)/6, fdz, 10.0, 0.90);
+          beamMatrix(carCore, beamCount, ox, baseY, oz, fdx, (.05-y)/6, fdz, 9.6, 0.40);
           beamCount++;
         }
 
         /* 地面光池 */
-        glowSys.push(fx0 + fdx * 3.2, baseY - .49, fz0 + fdz * 3.2,
+        glowSys.push(fx0 + fdx * 3.2, baseY - y + .03, fz0 + fdz * 3.2,
           1.0, 0.86, 0.60, 0.075*gain, 2.4);
       }
 
@@ -1579,47 +1581,76 @@ const FX3 = (function(){
     });
   }
 
+  function splitBubbleLines(txt, probe, maxW){
+    if (probe.measureText(txt).width <= maxW || txt.length <= 10) return [txt];
+    // 优先在标点处折成两行，避免中文字被横向挤扁发糊
+    const mid = Math.floor(txt.length * 0.5);
+    let best = -1, bestScore = 1e9;
+    for (let i = Math.max(4, mid - 6); i <= Math.min(txt.length - 4, mid + 6); i++){
+      const ch = txt[i - 1];
+      if ('！？，。、：；…— '.includes(ch)){
+        const sc = Math.abs(i - mid);
+        if (sc < bestScore){ bestScore = sc; best = i; }
+      }
+    }
+    const cut = best > 0 ? best : mid;
+    const l1 = txt.slice(0, cut).trim();
+    const l2 = txt.slice(cut).trim();
+    return l2 ? [l1, l2] : [l1];
+  }
+
   function bubbleTexture(str){
     const txt = String(str === undefined ? '' : str);
-    const key = 'b|' + txt;
+    const key = 'b2|' + txt;
     const hit = texCache.get(key);
     if (hit){ hit.last = ++texTick; return hit; }
-    const fs = 46;
+    const fs = 56;
     const probe = probeCtx();
     probe.font = '700 ' + fs + 'px ' + FONT_STACK;
-    const tw = Math.ceil(probe.measureText(txt).width);
-    const w = Math.min(620, tw + 72);
-    const h = 104;
-    return cacheTex(key, w, h, (g, W, H) => {
+    const lines = splitBubbleLines(txt, probe, 760);
+    let maxTw = 0;
+    for (const ln of lines) maxTw = Math.max(maxTw, Math.ceil(probe.measureText(ln).width));
+    const w = Math.min(980, Math.max(180, maxTw + 84));
+    const lineH = 68;
+    const bh = lines.length > 1 ? (lineH * 2 + 44) : 106;
+    const h = bh + 20;
+    const entry = cacheTex(key, w, h, (g, W, H) => {
       g.clearRect(0, 0, W, H);
-      const bw = W, bh = H - 18;
-      const r = 22;
+      const bw = W, boxH = H - 20;
+      const r = 24;
       g.beginPath();
-      g.moveTo(r + 2, 2);
-      g.lineTo(bw - r - 2, 2);
-      g.quadraticCurveTo(bw - 2, 2, bw - 2, r + 2);
-      g.lineTo(bw - 2, bh - r);
-      g.quadraticCurveTo(bw - 2, bh, bw - r - 2, bh);
+      g.moveTo(r + 3, 3);
+      g.lineTo(bw - r - 3, 3);
+      g.quadraticCurveTo(bw - 3, 3, bw - 3, r + 3);
+      g.lineTo(bw - 3, boxH - r);
+      g.quadraticCurveTo(bw - 3, boxH, bw - r - 3, boxH);
       /* 小尾巴 */
-      g.lineTo(bw * 0.54 + 12, bh);
+      g.lineTo(bw * 0.54 + 12, boxH);
       g.lineTo(bw * 0.48, H - 3);
-      g.lineTo(bw * 0.46 - 10, bh);
-      g.lineTo(r + 2, bh);
-      g.quadraticCurveTo(2, bh, 2, bh - r);
-      g.lineTo(2, r + 2);
-      g.quadraticCurveTo(2, 2, r + 2, 2);
+      g.lineTo(bw * 0.46 - 10, boxH);
+      g.lineTo(r + 3, boxH);
+      g.quadraticCurveTo(3, boxH, 3, boxH - r);
+      g.lineTo(3, r + 3);
+      g.quadraticCurveTo(3, 3, r + 3, 3);
       g.closePath();
-      g.fillStyle = 'rgba(246,239,222,.94)';
+      g.fillStyle = 'rgba(255,250,238,.97)';
       g.fill();
-      g.strokeStyle = 'rgba(32,26,20,.55)';
-      g.lineWidth = 3;
+      g.strokeStyle = 'rgba(24,20,16,.72)';
+      g.lineWidth = 4;
       g.stroke();
       g.font = '700 ' + fs + 'px ' + FONT_STACK;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.fillStyle = '#2a231d';
-      g.fillText(txt, W / 2, bh / 2 + 2, W - 36);
+      g.fillStyle = '#171412';
+      if (lines.length === 1){
+        g.fillText(lines[0], W / 2, boxH / 2 + 2, W - 44);
+      } else {
+        g.fillText(lines[0], W / 2, boxH * 0.5 - lineH * 0.48 + 2, W - 44);
+        g.fillText(lines[1], W / 2, boxH * 0.5 + lineH * 0.50 + 2, W - 44);
+      }
     });
+    entry.lines = lines.length;
+    return entry;
   }
 
   function makeSpritePool(n, order, opts){
@@ -1641,9 +1672,9 @@ const FX3 = (function(){
 
   let bubbleSprites = [], textSprites = [], popSprites = [];
   function buildTexts(){
-    bubbleSprites = makeSpritePool(MAX_BUBBLE, 22, { fog: false });
-    textSprites = makeSpritePool(MAX_TEXT, 21, { fog: true });
-    popSprites = makeSpritePool(MAX_POP, 23, { fog: false });
+    bubbleSprites = makeSpritePool(MAX_BUBBLE, 22, { fog: false, depthTest: false });
+    textSprites = makeSpritePool(MAX_TEXT, 21, { fog: false, depthTest: false });
+    popSprites = makeSpritePool(MAX_POP, 23, { fog: false, depthTest: false });
   }
 
   function setSpriteTex(sp, entry, hWorld){
@@ -1674,11 +1705,12 @@ const FX3 = (function(){
       const sp = bubbleSprites[bubbleShown++];
       const entry = bubbleTexture(n.bubble.txt);
       const dist = Math.sqrt(d2);
-      const hWorld = 0.55 * clamp3(dist / 12, 0.16, 1.15);
+      const baseH = (entry.lines || 1) > 1 ? 0.98 : 0.68;
+      const hWorld = baseH * clamp3(dist / 10.5, 0.28, 1.32);
       setSpriteTex(sp, entry, hWorld);
       const scale = (n.look && n.look.scale) || 1;
-      sp.position.set(x, (n.deckY??floorY) + 1.86 * scale - (n.seatMix||0)*.34 + hWorld * 0.5 + 0.06, z);
-      sp.material.opacity = clamp3(life / 0.45, 0, 1) * (0.92 + Math.sin(time * 18) * 0.02);
+      sp.position.set(x, (n.deckY??floorY) + 1.88 * scale - (n.seatMix||0)*.34 + hWorld * 0.5 + 0.08, z);
+      sp.material.opacity = clamp3(life / 0.45, 0, 1) * (0.96 + Math.sin(time * 18) * 0.015);
       sp.visible = true;
     }
 
@@ -2450,16 +2482,18 @@ const FX3 = (function(){
     return tex;
   }
 
+  let comicTex = [];
   function buildComic(){
+    comicTex = COMIC_WORDS.map(w => comicTexture(w));
     comicSprites = [];
     for (let i = 0; i < MAX_BOOM; i++){
       const mat = new THREE.SpriteMaterial({
-        map: comicTexture(COMIC_WORDS[i]),
-        transparent: true, opacity: 0, depthWrite: false, depthTest: true, fog: false
+        map: comicTex[i % comicTex.length],
+        transparent: true, opacity: 0, depthWrite: false, depthTest: false, fog: false
       });
       const sp = new THREE.Sprite(mat);
       sp.visible = false;
-      sp.renderOrder = 24;
+      sp.renderOrder = 26;
       sp.userData.fx3 = 'comic';
       sp.scale.set(0.01, 0.01, 1);
       scene.add(sp);
@@ -2469,16 +2503,26 @@ const FX3 = (function(){
 
   function comicBoom(x, z, gy, power){
     if (!comicSprites.length) return;
-    /* 大字按威力选：大爆炸必须是“轰!”，小炸才用“砰/嘭/BANG” */
-    const i = power >= 1.0 ? 0 : (power >= 0.75 ? 1 : (power >= 0.5 ? 2 : 3));
+    /* 大字按威力选，但槽位优先取空闲槽或轮询分配，连爆时不会互相顶掉 */
+    const wordIdx = power >= 1.0 ? 0 : (power >= 0.75 ? 1 : (power >= 0.5 ? 2 : 3));
+    let slot = -1;
+    for (let k = 0; k < comicArr.length; k++){
+      if (comicArr[k].life <= 0){ slot = k; break; }
+    }
+    if (slot < 0) slot = comicNext % comicArr.length;
     comicNext++;
-    const r = comicArr[i];
+    const r = comicArr[slot];
     r.x = x; r.z = z;
     r.y = gy + 1.9 + Math.random() * 0.7;
     r.life = r.max = 0.78 + 0.22 * power;
     r.rot = (Math.random() - 0.5) * 0.34;
-    r.tex = i;
+    r.tex = wordIdx;
     r.scale = (0.82 + 0.42 * power) * (0.9 + Math.random() * 0.25);
+    const sp = comicSprites[slot];
+    if (sp && comicTex[wordIdx] && sp.material.map !== comicTex[wordIdx]){
+      sp.material.map = comicTex[wordIdx];
+      sp.material.needsUpdate = true;
+    }
   }
 
   function updateComic(dt){
@@ -2621,8 +2665,8 @@ const FX3 = (function(){
       mesh.frustumCulled = false;
       mesh.count = 0;
       mesh.visible = false;
-      mesh.castShadow = false;
-      mesh.receiveShadow = false;
+      mesh.castShadow = (k !== 1);
+      mesh.receiveShadow = true;
       mesh.renderOrder = 5;
       mesh.userData.fx3 = 'debris';
       for (let i = 0; i < MAX_DEBRIS; i++) mesh.setColorAt(i, _col.setRGB(0, 0, 0));
@@ -3472,6 +3516,24 @@ const FX3 = (function(){
       /* 混沌：爆炸 / 碎片 / 燃烧生物 —— 验收直接读 stats().chaos */
       chaos: chaosStatsNow()
     };
+  };
+
+  api.reset = function(){
+    poolGlow.n = 0; poolSoft.n = 0; poolChip.n = 0;
+    if (chipMesh){ chipMesh.count = 0; chipMesh.visible = false; }
+    if (scorchMesh){ scorchMesh.count = 0; scorchMesh.visible = false; }
+    if (ringMesh){ ringMesh.count = 0; ringMesh.visible = false; }
+    if (shockMesh){ shockMesh.count = 0; shockMesh.visible = false; }
+    if (heatMesh){ heatMesh.count = 0; heatMesh.visible = false; }
+    if (blastLight) blastLight.intensity = 0;
+    for (let k = 0; k < debrisMeshes.length; k++){
+      const m = debrisMeshes[k];
+      if (m){ m.count = 0; m.visible = false; }
+    }
+    for (let i = 0; i < comicSprites.length; i++){
+      if (comicSprites[i]) comicSprites[i].visible = false;
+    }
+    heatN = 0; burnN = 0;
   };
 
   api.camera = function(){ return camera; };

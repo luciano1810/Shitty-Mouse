@@ -150,6 +150,14 @@ const Casebook=(()=>{
     run.hide=true;
   }
   function stepRail(r){
+    if(typeof TideStory!=='undefined'){
+      if(r?.mode==='train'&&r.st?.hubId){
+        const hasCat=typeof METRO_CATS!=='undefined'&&METRO_CATS.visible().some(c=>c.hunt&&!c.dead&&c.stepOn?.train===r.train);
+        TideStory.onAction('metroBoard',rat.x,rat.y,0,{hubId:r.st.hubId,hasCat,camera:true});
+      }else if(r?.mode==='platform'&&r.st?.hubId){
+        TideStory.onAction('metroExit',rat.x,rat.y,0,{hubId:r.st.hubId,camera:true});
+      }
+    }
     if(run.done.has('rail'))return;
     if(r?.mode==='train'){
       if(!run.ride||run.ride.train!==r.train)run.ride={train:r.train,from:r.st.hubId,cat:null};

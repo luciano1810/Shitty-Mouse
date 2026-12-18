@@ -4129,6 +4129,7 @@
     const e=stations.find(s=>s.id==='market').entrance;
     const plot=(kind,x,z,x1,z1,northWalk=false)=>createFiller(kind,x,z,x1,z1,
       {district:'oldtown',northQuay:true,northWalk});
+    plot('pocketpark',145,-8,173,-2);
     plot('pocketpark',186,-19,211,-7);
     plot('plaza',231,-18,249,-7);
     plot('setbackgarden',257,-14,275,-7);

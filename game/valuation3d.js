@@ -13,9 +13,26 @@ const VALUATION3 = (()=>{
     flush:[30,'马桶疏通'], sofaWash:[160,'沙发深洗'], tableWash:[120,'餐桌消毒'],
     linenWash:[200,'床品换洗'], caseWash:[90,'行李清洗'], catTrip:[300,'猫撞倒人'],
     carSlips:[400,'车辆打滑'], carCrashes:[vehicles.sedan[0],'车辆报废'],
+    carExplodes:[18000,'车辆爆炸损失'], catChain:[600,'猫连环滑倒补刀'],
     catHits:[1000,'猫被撞'], ownerHits:[2500,'住户被撞'],
+    casualtyFire:[4800,'火场烧伤理赔'], casualtyBlast:[6800,'爆炸震飞急救'],
+    casualtyCrush:[4200,'坍塌砸伤理赔'], casualtyOther:[3200,'现场伤亡理赔'],
     npcStartles:[30,'惊扰路人'], npcSteals:[100,'财物丢失'], npcSlips:[300,'行人滑倒'],
     npcHitsMine:[3500,'行人事故'], ownerSlips:[300,'追兵滑倒'],
+    prankRobot:[1800,'扫地机全屋涂污清理'], prankFan:[2400,'电扇喷墙粉刷费'],
+    prankCopy:[1600,'复印机臀印清理'], prankWedding:[18000,'婚礼抢镜重办赔偿'],
+    prankBuffet:[6800,'自助餐整桌报废'], prankVending:[2200,'售货机暴吐货损'],
+    prankChair:[900,'办公椅漂移工伤'], prankCart:[1500,'超市购物车横冲直撞'],
+    prankTreadmill:[1200,'跑步机遛猫损耗'], prankDoor:[1100,'旋转门夹人急停维修'],
+    foodSodaBlast:[1200,'汽水喷泉清场费'], foodDurianGas:[2600,'榴莲毒气踩踏理赔'],
+    foodGiantPoop:[1500,'超重污物特种清运'],
+    hydrantFlood:[1800,'消防栓爆喷积水抢修'], electricShort:[3600,'电路短路与信号故障'],
+    dustBlast:[4800,'粉尘爆燃现场善后'], oilFire:[3200,'油污起火清理'],
+    cashRush:[2400,'钞票散落踩踏秩序费'], fireSprinkler:[5400,'消防喷淋误触发水损'],
+    ceilingLeak:[2800,'跨层渗水吊顶维修'], networkOutage:[3800,'办公断网蓝屏工损'],
+    shelfDomino:[2200,'货架多米诺货损'], stallCrash:[680,'摊位翻倒损失'],
+    airdropPoop:[150,'高空抛屎特种清理'], airdropHit:[1200,'高空精准空投赔偿'],
+    satire:[1000,'特色附加理赔'],
     broken:[120,'其他物件'], wallsBroken:[1600,'墙体破损'],
     rail:[85000,'轨道维修'], train:[165000,'列车维修'], cleanup:[20,'设施复原']
   };
@@ -226,6 +243,7 @@ const VALUATION3 = (()=>{
   item(125000,'搅拌车','concreteMixer');
   item(145000,'油罐车','fuelTruck');
   item(165000,'救护车','ambulance');
+  item(580000,'2012款宝马Z4敞篷跑车','z4');
   item(96000,'洒水车','waterTruck');
   item(150000,'挖掘机','excavator');
   item(180000,'正面吊','reachStacker');
@@ -308,6 +326,10 @@ const VALUATION3 = (()=>{
   }
 
   function quote(key,kind,asset){
+    if(key==='satire'){
+      const q=asset?.quote || (typeof Satire!=='undefined' && Satire.priceOf ? Satire.priceOf(kind) : null);
+      if(q)return q;
+    }
     if(key==='carCrashes'){
       const vehicle=vehicles[asset?.kind||kind];
       return vehicle ? [vehicle[0],vehicle[1]+'报废'] : rates.carCrashes;

@@ -26,7 +26,11 @@
   assert.ok(b.slideT>.2&&c.rival===b&&b.rival===c);
   assert.equal(Evidence.of(b),Evidence.of(p));
   Antics.bowling(b,b.x-6,b.y);
-  assert.equal(third.slideT,0,'一次撞猫不会无限递归');
+  assert.ok(third.slideT>.2,'猫咪保龄球应能连续撞飞第三只猫');
+  third._catBowlCount=4;
+  const fourth=cat();fourth.x=third.x+10;G.cats.push(fourth);
+  Antics.bowling(third,third.x-6,third.y);
+  assert.equal(fourth.slideT,0,'达到保龄球上限后停止继续传递');
   time(.81);Antics.catStep(c,dt);Antics.catStep(b,dt);
   assert.ok(c.hissed&&b.hissed);
   time(1);Antics.catStep(c,dt);
@@ -110,7 +114,8 @@
   Antics.humanSlip(u,p);u.state='slip';u.slipT=1.5;
   time(.71);agent.update(u,dt);Antics.update(dt);
   assert.ok(shown(agent,'witness:phone')&&u.flop.shot&&!shown(agent,'claims:form'));
-  assert.equal(G.pursuit.loss,0,'纯表演不改账本');
+  const expectedAnticsLoss=200+Satire.priceOf('cat')[0]+Satire.priceOf('suit')[0];
+  assert.equal(G.pursuit.loss,expectedAnticsLoss,'连环撞猫与吐槽报价应正常记账，其余纯演出不乱加账');
   agent.dispose();
 
   // 用真实乘客调度器及两节独立的车厢，省去城市和渲染器的初始化。

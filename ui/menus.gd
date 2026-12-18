@@ -71,22 +71,11 @@ func title_screen() -> void:
 	icon("arrow",596,571,26)
 	tilt(Vector2.ZERO)
 	register(launch,["start"])
-	var spawn=Rect2(90,664,554,56)
-	var spawn_cmd=["spawn",not airport_start]
-	var spawn_foc=focused(spawn_cmd)
-	desk_tab_bg(spawn,spawn_foc,false)
-	var sy_off=-2. if spawn_foc else 0.
-	var col=INK if spawn_foc else GOLD if hovered(spawn) else MINT
-	icon("pin",106 if spawn_foc else 97,675+sy_off,30,col)
-	ink("白帆机场 · T1" if airport_start else "老城 · 家中",150 if spawn_foc else 145,700+sy_off,24,INK if spawn_foc else TEXT,2 if spawn_foc else 1)
-	keycap(Rect2(498,674+sy_off,58,34),pad.label("X") if pad_active() else "Tab",not spawn_foc)
-	ink("切换",573,699+sy_off,21,col,2 if spawn_foc else 1)
-	register(spawn,spawn_cmd)
-	menu_links(754)
+	menu_links(678)
 	if pad_active():
 		footer_hints(
 			[[pad.label("A"),"确认"]],
-			[[pad.label("LB")+"/"+pad.label("RB"),"切主角"],[pad.label("X"),"出生点"],[pad.label("Y"),"成就册"],[pad.label("B"),"退出游戏"]],
+			[[pad.label("LB")+"/"+pad.label("RB"),"切主角"],[pad.label("Y"),"成就册"],[pad.label("B"),"退出游戏"]],
 			846.)
 
 # The large file photo and the three thumbnail crops share the actual rig
@@ -231,11 +220,12 @@ func pause_screen() -> void:
 		center("尚未收到报案",Rect2(46,430,580,164),24,QUIET)
 	for i in recent.size():
 		var event=recent[i]
-		var y=475+64*i
+		var y=463+56*i
 		ink(duration(event.t),49,y,21,QUIET,3)
 		ink(event.label,175,y,23,INK,1,255)
 		ink("+"+money(event.amount),432,y,23,RED,3,188,R)
-		draw_dashed_line(Vector2(49,y+21),Vector2(623,y+21),EDGE,1.5,6)
+		if i<recent.size()-1:
+			draw_dashed_line(Vector2(49,y+19),Vector2(623,y+19),EDGE,1.5,6)
 	tilt(Vector2.ZERO)
 
 func amount_label(n,x: float,y: float,width: float,pt: int,tint: Color) -> void:

@@ -87,7 +87,7 @@
   assert.equal(fastCar.crashed,true);
   assert.ok(fastCar.burning>=2.3 && fastCar.burning<=3.6,'常规主干道速度撞墙应直接起火: '+fastCar.burning);
 
-  // 1e. 停放车辆：耐久适中(9) + 老鼠/金丝熊方案 A（不爆炸）vs 卡皮巴拉方案 B（爆炸）
+  // 1e. 停放车辆：耐久适中(9) + 花枝鼠/金丝熊/卡皮巴拉都能漏油起火炸车
   const makeParkedCar=(x,z,type='sedan')=>{
     const o=CITYPARTS.asset(type,'works');
     o.scope='street';
@@ -99,21 +99,21 @@
   rat.hero='rat';
   assert.equal(CITYDAMAGE.damage(pRat,4,false,true),false,'停放轿车耐久为 9，4 点伤害不应摧毁');
   assert.equal(CITYDAMAGE.damage(pRat,6,false,true),true,'累计 10 点伤害应撞毁停放轿车');
-  assert.equal(CITYDAMAGE.stats().waiting,0,'老鼠徒手撞毁停放车走方案 A，不应排入爆炸队列');
+  assert.equal(CITYDAMAGE.stats().waiting,1,'老鼠撞毁停放车应漏油起火排入爆炸队列');
 
   const pHamster=makeParkedCar(136,130,'sedan');
   rat.hero='hamster';
   assert.equal(CITYDAMAGE.damage(pHamster,15,false,true),true);
-  assert.equal(CITYDAMAGE.stats().waiting,0,'金丝熊徒手撞毁停放车走方案 A，不应排入爆炸队列');
+  assert.equal(CITYDAMAGE.stats().waiting,2,'金丝熊撞毁停放车也应漏油起火排入爆炸队列');
 
   const pCapy=makeParkedCar(142,130,'sedan');
   rat.hero='capybara';
   assert.equal(CITYDAMAGE.damage(pCapy,15,false,true),true);
-  assert.equal(CITYDAMAGE.stats().waiting,1,'卡皮巴拉徒手撞毁停放车走方案 B，应起火并排入爆炸队列');
+  assert.equal(CITYDAMAGE.stats().waiting,3,'卡皮巴拉撞毁停放车应起火并排入爆炸队列');
 
   // 大雨或泼水也能浇灭排队的停放车起火
-  const dousedDelayed=TideFire.douse(142,0,130,3,'street');
-  assert.ok(dousedDelayed>=1,'泼水应取消正在预警的停放车起火');
+  const dousedDelayed=TideFire.douse(136,0,130,10,'street');
+  assert.ok(dousedDelayed>=3,'泼水应取消正在预警的停放车起火');
   assert.equal(CITYDAMAGE.stats().waiting,0,'灭火后爆炸队列应清空');
 
   // 1f. 保留连环爆炸：爆炸冲击波命中邻近停放车应引爆连锁
@@ -125,11 +125,11 @@
   assert.equal(chainB.broken,true,'紧邻 3m 的停放车应被爆炸击穿并进入连环爆炸队列');
   assert.ok(CITYDAMAGE.stats().waiting>=2,'应保留停车场连环爆炸机制');
 
-  // 1g. 冲刺碰行驶中车辆：低速急刹稳住 vs 中高速急刹打滑
+  // 1g. 冲刺碰行驶中车辆：极低速急刹稳住 vs 常规速度急刹打滑
   const mockMesh={len:4.2,wid:1.9};
-  const lowTraffic={active:true,x:50,y:0,z:50,yaw:0,speed:3.2,scale:1,type:'sedan',highway:false,effect:null};
+  const lowTraffic={active:true,x:50,y:0,z:50,yaw:0,speed:2.2,scale:1,type:'sedan',highway:false,effect:null};
   CITYPLAY.nudgeTraffic(lowTraffic,mockMesh,true);
-  assert.ok(lowTraffic.speed<1.2 && !lowTraffic.effect?.crashed && !(lowTraffic.effect?.slipT>0),'低速车被冲撞应急刹稳住不直接出事故');
+  assert.ok(lowTraffic.speed<1.2 && !lowTraffic.effect?.crashed && !(lowTraffic.effect?.slipT>0),'极低速车被冲撞应急刹稳住不直接出事故');
   const highTraffic={active:true,x:56,y:0,z:50,yaw:0,speed:9.6,scale:1,type:'sedan',highway:false,effect:null};
   CITYPLAY.nudgeTraffic(highTraffic,mockMesh,true);
   assert.ok(highTraffic.effect?.slipT>0,'高速车被冲撞应触发打滑失控');
@@ -207,24 +207,24 @@
   G.cars.length=0;G.poops.length=0;
   assertBalanced('after chili and soda poop ignition');
 
-  // 1k. 抛锚车补刀引燃：老鼠/金丝熊反复冲刺 5 次也可砸出火星引燃抛锚车，卡皮巴拉 3 次引燃
+  // 1k. 抛锚车补刀引燃：老鼠/金丝熊冲刺 3 次砸出火星引燃抛锚车，卡皮巴拉 2 次引燃
   cleanRun();
   G.t=29;
   rat.hero='rat';
   const stalledTraffic={active:true,x:58,y:0,z:58,yaw:0,speed:0,scale:1,type:'sedan',highway:false,
     effect:{kind:'sedan',x:58*TILE,y:58*TILE,w:96,h:48,deckY:0,dir:0,speed:0,crashed:true,burning:0,exploded:false,ratCrash:true}};
-  for(let k=0;k<4;k++){
+  for(let k=0;k<2;k++){
     CITYPLAY.nudgeTraffic(stalledTraffic,mockMesh,true);
-    assert.equal(stalledTraffic.effect.burning,0,'老鼠前 4 次补刀撞抛锚车尚未引燃');
+    assert.equal(stalledTraffic.effect.burning,0,'老鼠前 2 次补刀撞抛锚车尚未引燃');
   }
   CITYPLAY.nudgeTraffic(stalledTraffic,mockMesh,true);
-  assert.ok(stalledTraffic.effect.burning>0,'老鼠第 5 次补刀冲刺抛锚车应成功砸出火星引燃');
+  assert.ok(stalledTraffic.effect.burning>0,'老鼠第 3 次补刀冲刺抛锚车应成功砸出火星引燃');
 
   rat.hero='capybara';
   const stalledCapy={active:true,x:64,y:0,z:58,yaw:0,speed:0,scale:1,type:'sedan',highway:false,
     effect:{kind:'sedan',x:64*TILE,y:58*TILE,w:96,h:48,deckY:0,dir:0,speed:0,crashed:true,burning:0,exploded:false,ratCrash:true}};
-  for(let k=0;k<3;k++)CITYPLAY.nudgeTraffic(stalledCapy,mockMesh,true);
-  assert.ok(stalledCapy.effect.burning>0,'卡皮巴拉 3 次补刀冲刺抛锚车应引燃');
+  for(let k=0;k<2;k++)CITYPLAY.nudgeTraffic(stalledCapy,mockMesh,true);
+  assert.ok(stalledCapy.effect.burning>0,'卡皮巴拉 2 次补刀冲刺抛锚车应引燃');
   assertBalanced('after stalled-car bash ignition');
 
   // 1l. 屎让消防车打滑甩尾，使其无法喷水熄灭火势（含高度隔离与辣屎引燃）
@@ -265,28 +265,23 @@
   const smallB=CITY3D.allBuildings.find(b=>!b.airport && !b.marina && b.infill && b.w>=4 && b.d>=4);
   assert.ok(bigB && smallB,'应找到现代大房子和老街屋小房子');
 
-  // 2a. 选项 B：老鼠/金丝熊不能徒手拆穿现代混凝土大房子外墙，但能打穿老街屋薄外墙；卡皮巴拉可以拆穿大房子
+  // 2a. 花枝鼠/金丝熊/卡皮巴拉都能拆穿现代混凝土大楼外墙，卡皮巴拉拆得更快
   rat.hero='rat';
   const bigMidZ=Math.floor((bigB.y0+bigB.y1)/2);
   let ratBrokeBig=false;
   for(let k=0;k<12;k++)if(CITYBREACH.hit(bigB,bigB.x0,bigMidZ,2,false,true,0))ratBrokeBig=true;
-  assert.equal(ratBrokeBig,false,'老鼠徒手冲刺不能打穿现代混凝土大楼外墙');
-
-  rat.hero='hamster';
-  let hamBrokeBig=false;
-  for(let k=0;k<12;k++)if(CITYBREACH.hit(bigB,bigB.x0,bigMidZ,2,false,true,0))hamBrokeBig=true;
-  assert.equal(hamBrokeBig,false,'金丝熊徒手冲刺不能打穿现代混凝土大楼外墙');
+  assert.equal(ratBrokeBig,true,'老鼠冲刺也能打穿现代混凝土大楼外墙');
 
   let ratBrokeSmall=false;
-  rat.hero='rat';
   const smallMidZ=Math.floor((smallB.y0+smallB.y1)/2);
   for(let k=0;k<6;k++)if(CITYBREACH.hit(smallB,smallB.x0,smallMidZ,2,false,true,0))ratBrokeSmall=true;
   assert.equal(ratBrokeSmall,true,'老鼠可以徒手打穿老街屋薄外墙');
 
   rat.hero='capybara';
   let capyBrokeBig=false;
-  for(let k=0;k<8;k++)if(CITYBREACH.hit(bigB,bigB.x0,bigMidZ,3,false,true,0))capyBrokeBig=true;
-  assert.equal(capyBrokeBig,true,'卡皮巴拉可以徒手打穿现代混凝土大楼外墙');
+  const capyZ=bigMidZ+1<=bigB.y1-1?bigMidZ+1:bigMidZ-1;
+  for(let k=0;k<6;k++)if(CITYBREACH.hit(bigB,bigB.x0,capyZ,3,false,true,0))capyBrokeBig=true;
+  assert.equal(capyBrokeBig,true,'卡皮巴拉可以更快打穿现代混凝土大楼外墙');
 
   // 2b. 火焰不能烧穿现代混凝土大楼外墙
   cleanRun();
@@ -377,18 +372,19 @@
   const elevBearings=elevStop._bearings;
   assert.ok(elevBearings.length>=2,'高架站应记录承重结构列表: '+elevBearings.length);
 
-  // 老鼠直接冲刺（directAnimal=true）不能打穿高架站承重桥墩/柱
+  // 花枝鼠反复冲刺也能打断高架站承重桥墩/柱，未全毁前不整站坍塌
   rat.hero='rat';
   const firstPier=elevBearings[0];
   const fpBox=firstPier.box;
   const fpAt={x:(fpBox.x0+fpBox.x1)/2,z:(fpBox.z0+fpBox.z1)/2,y:.5,base:0,scope:'street',directAnimal:true};
   for(let k=0;k<12;k++)CITYDAMAGE.damage(firstPier,2,false,true,fpAt);
-  assert.equal(firstPier.broken,false,'老鼠徒手冲刺不能打断钢筋混凝土车站承重桥墩');
+  assert.equal(firstPier.broken,true,'花枝鼠持续冲刺也应能破坏高架站承重桥墩');
+  assert.equal(BAYRAIL.stationStatus(elevStop.id).ruined,false,'仅毁首根桥墩时高架站不应提前整站坍塌');
 
-  // 爆炸/卡皮巴拉逐个炸毁高架站承重结构：未全毁前不整站坍塌，全毁后整站坍塌+断桥+停运+账目平衡
+  // 爆炸/卡皮巴拉逐个炸毁剩余高架站承重结构：全毁后整站坍塌+断桥+停运+账目平衡
   const causeSt=Evidence.begin('impact','爆破高架地铁站');
   Evidence.within(causeSt,()=>{
-    for(let i=0;i<elevBearings.length-1;i++){
+    for(let i=1;i<elevBearings.length-1;i++){
       const o=elevBearings[i],b=o.box;
       assert.equal(CITYDAMAGE.damage(o,30,true,true,{x:(b.x0+b.x1)/2,z:(b.z0+b.z1)/2,y:.5,base:0,scope:'street'}),true);
       assert.equal(BAYRAIL.stationStatus(elevStop.id).ruined,false,'承重结构未全毁前高架站不应整站坍塌');

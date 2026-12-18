@@ -69,10 +69,10 @@ const PURSUIT = (function(){
     if (!p || !G.running || G.over || !G3.started) return;
     asset=asset?.claimAsset ?? asset;
     const [price,label] = VALUATION3.quote(key,kind,asset);
-    // 连带物损按三成定损。同一辆车报废或同一栋楼坍塌时，抵扣已入账的打滑或破墙费用。
+    // 连带物损不打折，按全额入账；同一辆车报废或同一栋楼坍塌时，抵扣已入账的打滑或破墙费用。
     const paid = asset ? p.paid.get(asset) || 0 : 0;
     const totalLoss = key==='carCrashes' || (key==='broken' && kind==='building');
-    const amount = Math.round(price * (indirect ? .3 : 1)) - (totalLoss ? paid : 0);
+    const amount = Math.round(price) - (totalLoss ? paid : 0);
     if (amount<=0) return 0;
     if (asset) p.paid.set(asset,paid+amount);
     const item = p.ledger[key] ??= {count:0, amount:0, lines:Object.create(null)};
@@ -704,11 +704,11 @@ const PURSUIT = (function(){
       PATROL3.recall(p,true);
       p.map=map; p.units.length=0; p.spawnIn=1; p.nextAttack=0;
     }
-    const hidden=G.inPipe || G.inHole || rat.hidden>0;
+    const hidden=G.inPipe || G.inHole || rat.hidden>0 || (typeof TideSewer!=='undefined' && TideSewer.active());
     if(map && !hidden && !G3.catchState())p.spawnIn=Math.max(0,p.spawnIn-dt);
     PATROL3.update(p,dt,!!map && !G.inBuilding && !G.floor,hidden);
     if(!dt)return;
-    if (!map || G.inPipe || G3.catchState()){
+    if (!map || G.inPipe || G3.catchState() || (typeof TideSewer!=='undefined' && TideSewer.active())){
       for (const u of p.units){
         if (u.slipT>0 || u.attack?.hit && G3.catchState()) continue;
         stop(u); u.state='idle'; u.attack=null;

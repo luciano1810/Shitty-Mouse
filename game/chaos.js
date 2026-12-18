@@ -52,9 +52,9 @@ const CX = (function(){
     if (G.chaosLevel === undefined) G.chaosLevel = 0;
     if (G.chaosLevelF === undefined) G.chaosLevelF = 0;
     if (!G.weather){
-      G.weather = { type: 'rain', prev: 'rain', blend: 1, intensity: 0.55,
-                    wind: { x: 0.55, y: 0.22 }, windSpeed: 0.55,
-                    wetness: 0.65, snow: 0, temp: 18, label: '夜雨' };
+      G.weather = { type: 'clear', prev: 'clear', blend: 1, intensity: 0.12,
+                    wind: { x: 0.35, y: 0.12 }, windSpeed: 0.35,
+                    wetness: 0.04, snow: 0, temp: 20, label: '晴天' };
     }
     return true;
   }
@@ -89,8 +89,7 @@ const CX = (function(){
   }
   function scoreAdd(v){
     if (typeof G === 'undefined') return;
-    if (G.pursuit) return;
-    G.score += v;
+    if (!G.pursuit) G.score += v;
     G.combo = (G.combo || 0) + 1;
     G.comboT = 3.2;
     G.maxCombo = Math.max(G.maxCombo || 0, G.combo);
@@ -144,7 +143,8 @@ const CX = (function(){
     for (let i = G.fires.length - 1; i >= 0; i--){
       const f = G.fires[i];
       if (!TideFire.local(f)||!api.wet(f.x,f.y)) continue;
-      f.life -= (amount || 1) * wet;
+      if (f.rainProof && Math.random() < 0.72) continue;
+      f.life -= (amount || 1) * wet * 0.65;
       if (Math.random() < 0.14 * wet){
         spark(f.x, f.y, 3, '#e6eef4', 60);
       }
@@ -236,9 +236,9 @@ const CX = (function(){
     if (!ent || ent.dead || ent.charred) return false;
     if (ent.onFire) return false;
     opts = opts || {};
-    /* 湿透了就很难点着：雨里点火要有代价 */
+    /* 雨里仍有概率点不着，但不再压制大半起火 */
     const wet = api.wet(ent.x, ent.y);
-    if (wet > 0.55 && (opts.src || 'fire') !== 'blast' && Math.random() < wet * 0.75) {
+    if (wet > 0.55 && (opts.src || 'fire') !== 'blast' && Math.random() < wet * 0.35) {
       sayText(ent.x, ent.y - 40, pick2(['太湿了点不着', '嗤……', '雨太大了']), '#a8c8d8', 11);
       return false;
     }
@@ -300,7 +300,11 @@ const CX = (function(){
     if (!opts.quiet){
       const gain = Math.round(info.gain * (1 + Math.min(1.5, (G.combo || 0) * 0.08)));
       scoreAdd(gain);
-      if (!G.pursuit) pop(ent.x, ent.y - 48, '+ ' + gain, info.color, 22);
+      const claimKey = cause === 'fire' ? 'casualtyFire' : cause === 'blast' ? 'casualtyBlast' : cause === 'crush' ? 'casualtyCrush' : 'casualtyOther';
+      const fee = typeof bookIncident === 'function'
+        ? bookIncident(claimKey, gain, null, { at: { x: ent.x / TILE, z: ent.y / TILE, base: ent.deckY || 0 } })
+        : ('+' + gain);
+      if (fee) pop(ent.x, ent.y - 48, fee, info.color, 24);
       api.pushKill(info.text, cause === 'fire' ? '烧死' : (cause === 'blast' ? '炸死' : '横死'),
                    info.color, gain, cause || 'blast', ent.x, ent.y, ent.floor || 0);
       spark(ent.x, ent.y, 16, cause === 'fire' ? '#ff9a4a' : '#ffd0a0', 210);

@@ -322,10 +322,15 @@ const CL3 = (function(){
       box(lights,'#ffe5bf',s*.368,.521,2.518,.198,.074,.041);
       box(lights,'#f0482c',s*.411,.637,-2.523,.074,.238,.034);
       box(lights,'#f8b656',s*.468,1.597,2.46,.049,.026,.051);
+      box(lights,'#f8b656',s*.532,.46,-1.65,.018,.032,.09);
+      box(lights,'#f8b656',s*.532,.46,.55,.018,.032,.09);
+      box(lights,'#ff3828',s*.468,1.62,-2.48,.055,.032,.03);
       box(trim,rubber,s*.251,1.056,2.544,.388,.018,.016);
       RIG.addSeg(trim,new THREE.Vector3(s*.184,.922,2.544),
         new THREE.Vector3(s*.276,1.056,2.544),.008,.006,rubber,6);
     }
+    for(let i=-1;i<=1;i++)box(trim,chrome,0,.52+i*.055,2.536,.42,.014,.014);
+    box(lights,'#ff3828',0,1.625,-2.528,.36,.032,.022);
     box(trim,dark,0,1.177,2.517,.946,.846,.035);
     box(trim,rubber,0,1.524,2.535,.939,.158,.018);
     box(lights,'#ffbf68',0,1.514,2.546,.587,.048,.011);
@@ -335,7 +340,7 @@ const CL3 = (function(){
       if(part.c===dark)part.finish=SURFACE3.codes.glass;
       else if(part.c===rubber)part.finish=SURFACE3.codes.rubber;
     }
-    return {paint:RIG.bake(paint),trim:A3.bakeTrim(trim),lights:RIG.bake(lights),len:L,wid:W,roof:1.91,wheel};
+    return {paint:RIG.bake(paint),trim:A3.bakeTrim(trim),lights:RIG.bake(lights),len:L,wid:W,mount:{side:.368,y:.521,nose:2.541},roof:1.91,wheel};
   }
 
   function buildCarGeos(){
@@ -491,14 +496,16 @@ const CL3 = (function(){
   };
 
   const CAR_TYPE_WEIGHTS = {
-    downtown: [['sedan', 0.38], ['taxi', 0.30], ['van', 0.12], ['bus', 0.06], ['truck', 0.07], ['pickup', 0.04], ['container', 0.03]],
-    commercial: [['sedan', 0.22], ['taxi', 0.10], ['van', 0.30], ['truck', 0.22], ['bus', 0.08], ['pickup', 0.06], ['container', 0.02]],
-    residential: [['sedan', 0.38], ['taxi', 0.04], ['van', 0.24], ['truck', 0.08], ['bus', 0.10], ['pickup', 0.14], ['container', 0.02]],
+    downtown: [['sedan', 0.32], ['taxi', 0.28], ['z4', 0.08], ['van', 0.12], ['bus', 0.06], ['truck', 0.07], ['pickup', 0.04], ['container', 0.03]],
+    commercial: [['sedan', 0.18], ['taxi', 0.10], ['z4', 0.05], ['van', 0.29], ['truck', 0.22], ['bus', 0.08], ['pickup', 0.06], ['container', 0.02]],
+    residential: [['sedan', 0.35], ['taxi', 0.04], ['z4', 0.03], ['van', 0.24], ['truck', 0.08], ['bus', 0.10], ['pickup', 0.14], ['container', 0.02]],
     industrial: [['sedan', 0.08], ['taxi', 0.02], ['van', 0.18], ['truck', 0.28], ['bus', 0.04], ['pickup', 0.10], ['container', 0.30]],
-    waterfront: [['sedan', 0.08], ['taxi', 0.03], ['van', 0.24], ['truck', 0.17], ['bus', 0.04], ['pickup', 0.34], ['container', 0.10]],
-    civic: [['sedan', 0.30], ['taxi', 0.12], ['van', 0.18], ['truck', 0.06], ['bus', 0.24], ['pickup', 0.06], ['container', 0.04]],
-    oldtown: [['sedan', 0.40], ['taxi', 0.08], ['van', 0.24], ['truck', 0.08], ['bus', 0.08], ['pickup', 0.10], ['container', 0.02]]
+    waterfront: [['sedan', 0.07], ['taxi', 0.03], ['z4', 0.07], ['van', 0.22], ['truck', 0.16], ['bus', 0.04], ['pickup', 0.31], ['container', 0.10]],
+    civic: [['sedan', 0.27], ['taxi', 0.12], ['z4', 0.04], ['van', 0.17], ['truck', 0.06], ['bus', 0.24], ['pickup', 0.06], ['container', 0.04]],
+    oldtown: [['sedan', 0.38], ['taxi', 0.08], ['z4', 0.02], ['van', 0.24], ['truck', 0.08], ['bus', 0.08], ['pickup', 0.10], ['container', 0.02]]
   };
+
+  const Z4_COLORS = [0xf0f2f4, 0xd44f1a, 0x1e4c8a, 0xb52424, 0x22262e, 0xb2b8be];
 
   const CONTAINER_COLORS = [0x8a3a32, 0x2a6a72, 0xc07a3a, 0x3a5a7a, 0x6a7a5a, 0x9a8a6a, 0xb84a3a];
 
@@ -2202,6 +2209,7 @@ const CL3 = (function(){
 
   function pickCarColor(dkind, type){
     if (type === 'ambulance') return 0xf6f8fa;
+    if (type === 'z4') return Z4_COLORS[(S.rng() * Z4_COLORS.length) | 0];
     if (type === 'fuelTruck') return 0xd84632;
     if (type === 'concreteMixer') return 0xe39b28;
     if (type === 'waterTruck') return 0x2f8cc4;
@@ -3204,6 +3212,8 @@ const CL3 = (function(){
     syncBenches(player);
   }
 
+  const _crateCol = new THREE.Color(0x8a6a3a);
+  const _umbCols = [new THREE.Color(0x2a4a6a), new THREE.Color(0x6a2a3a), new THREE.Color(0x2a5a4a), new THREE.Color(0x4a4a5a)];
   function setPedColors(ped, i){
     if (i < 0 || !S.meshes) return;
     const m = S.meshes;
@@ -3213,18 +3223,12 @@ const CL3 = (function(){
     m.pedHead.setColorAt(i, look.skin);
     m.pedHair.setColorAt(i, look.hair);
     m.pedThigh.setColorAt(i*2,look.pants);m.pedThigh.setColorAt(i*2+1,look.pants);
-    m.pedThigh.instanceColor.needsUpdate=true;
     m.pedLegs.setColorAt(i * 2, look.pants);
     m.pedLegs.setColorAt(i * 2 + 1, look.pants);
     m.pedArms.setColorAt(i * 2, look.shirt);
     m.pedArms.setColorAt(i * 2 + 1, look.shirt);
     m.pedAcc.setColorAt(i, look.accColor);
-    if (m.pedTorso.instanceColor) m.pedTorso.instanceColor.needsUpdate = true;
-    if (m.pedHead.instanceColor) m.pedHead.instanceColor.needsUpdate = true;
-    if (m.pedHair.instanceColor) m.pedHair.instanceColor.needsUpdate = true;
-    if (m.pedLegs.instanceColor) m.pedLegs.instanceColor.needsUpdate = true;
-    if (m.pedArms.instanceColor) m.pedArms.instanceColor.needsUpdate = true;
-    if (m.pedAcc.instanceColor) m.pedAcc.instanceColor.needsUpdate = true;
+    S._pedColorDirty = true;
   }
 
   /* =========================================================
@@ -3609,6 +3613,7 @@ const CL3 = (function(){
     if (!S) return;
     if (S.hazards) S.hazards.length = 0;
     if (S.brokenSignalNodes) S.brokenSignalNodes.length = 0;
+    if (S.ambCalls) S.ambCalls.length = 0;
     if (S.net && S.net.edges){
       for (let i = 0; i < S.net.edges.length; i++){
         S.net.edges[i]._blocked = false;
@@ -3623,6 +3628,25 @@ const CL3 = (function(){
         n.signalFromRat = false;
         n.signalCause = null;
       }
+    }
+    if (S.cars){
+      let dirtyCars = false;
+      for (let i = 0; i < S.cars.length; i++){
+        const c = S.cars[i];
+        if (!c) continue;
+        if (c.effect || c.drop || c.ambJob){
+          releaseNode(c);
+          c.active = false;
+          c.effect = null;
+          c.drop = 0;
+          c.ambJob = null;
+          c.speed = 0;
+          c.grace = 0;
+          if (c.color && c.colorHex != null) c.color.setHex(c.colorHex);
+          dirtyCars = true;
+        }
+      }
+      if (dirtyCars && S.meshes) writeCars();
     }
   }
 
@@ -4257,19 +4281,25 @@ const CL3 = (function(){
       const distance = (TIDE_MARINA_FORM.streetX - car.x) * Math.sign(tangent) - 4.28 - .5 * car.length3;
       if (distance >= -.25) stopS = Math.min(stopS ?? Infinity, car.s + Math.max(0, distance));
     }
-    if (stopS != null && car.s + car.speed * dt > stopS) target = 0;
+    if (car.effect?.sabotageRev > 0){
+      stopS = null;
+      target = 0;
+    } else if (car.effect?.brakeFailed){
+      stopS = null;
+      target = Math.max(target, (car.cruise || 7) * 1.45);
+    } else if (stopS != null && car.s + car.speed * dt > stopS) target = 0;
     else if (stopS != null){
       const lim = Math.max(0, (stopS - car.s) * 1.9);
       if (lim < target) target = lim;
     }
 
-    const accel = 5.8, brake = 13.5;
+    const accel = car.effect?.brakeFailed ? 9.5 : 5.8, brake = car.effect?.brakeFailed ? 0.5 : 13.5;
     if (car.speed < target) car.speed = Math.min(target, car.speed + accel * dt);
     else car.speed = Math.max(target, car.speed - brake * dt);
 
-    if (dt > 0) car.speed = Math.min(car.speed, Math.max(0, gap - .178) / dt);
+    if (dt > 0 && !car.effect?.brakeFailed) car.speed = Math.min(car.speed, Math.max(0, gap - .178) / dt);
     car.s += car.speed * dt;
-    if (stopS != null && car.s > stopS){
+    if (stopS != null && !car.effect?.brakeFailed && car.s > stopS){
       car.s = stopS;
       car.speed = 0;
     }
@@ -4487,9 +4517,11 @@ const CL3 = (function(){
     const GAP_CELL = 20;
     for (let i = 0; i < _gapUsed.length; i++) _gapUsed[i].length = 0;
     _gapUsed.length = 0;
+    let crashedCount = 0;
     for (let i = 0; i < cars.length; i++){
       const car = cars[i];
       if (!car.active) continue;
+      if (car.effect?.crashed && !car.effect.exploded) crashedCount++;
       const dx = car.x - px, dz = car.z - pz;
       const d2 = dx * dx + dz * dz;
       const visCar = !S.viewValid || inView(car.x, car.z, car.highway ? 10 : 6, (car.y || 0) + 1.5);
@@ -4512,14 +4544,18 @@ const CL3 = (function(){
       }
       const cx = Math.floor(car.x / GAP_CELL), cz = Math.floor(car.z / GAP_CELL);
       car._gcx = cx; car._gcz = cz;
-      car._fx = Math.sin(car.yaw);
-      car._fz = Math.cos(car.yaw);
+      if (car._yawCached !== car.yaw){
+        car._fx = Math.sin(car.yaw);
+        car._fz = Math.cos(car.yaw);
+        car._yawCached = car.yaw;
+      }
       const k = ((cx + 2048) * 4096) + (cz + 2048);
       let a = _gapGrid.get(k);
       if (!a){ a = []; _gapGrid.set(k, a); }
       if (a.length === 0) _gapUsed.push(a);
       a.push(car);
     }
+    S._crashedCount = crashedCount;
     for (let i = 0; i < cars.length; i++){
       const car = cars[i];
       if (!car.active || !car._stepNow) continue;
@@ -4622,18 +4658,29 @@ const CL3 = (function(){
           }
         }
       }
-      if (!warm && !S.seeding && (car._d2 < 24 * 24 || car.effect) && typeof CITYPLAY !== 'undefined' && S.meshes && S.meshes.carGeo &&
-          CITYPLAY.traffic(car, S.meshes.carGeo[car.type] || S.meshes.carGeo.sedan, stepDt)) continue;
+      const carMesh = S.meshes && S.meshes.carGeo && (S.meshes.carGeo[car.type] || S.meshes.carGeo.sedan);
+      const ridingThis = !warm && !S.seeding && typeof rat !== 'undefined' && rat.rideCar === car;
+      const oldRideX = ridingThis ? car.x : 0, oldRideZ = ridingThis ? car.z : 0;
+      const oldRideYaw = ridingThis ? car.yaw + (car.effect?.skid || 0) : 0;
+      if (!warm && !S.seeding && (car._d2 < 24 * 24 || car.effect || ridingThis) && typeof CITYPLAY !== 'undefined' && carMesh &&
+          CITYPLAY.traffic(car, carMesh, stepDt)){
+        if (ridingThis && CITYPLAY.carryRider) CITYPLAY.carryRider(car, oldRideX, oldRideZ, oldRideYaw, carMesh);
+        continue;
+      }
       if (!warm && !S.seeding && car._d2 < 32 * 32)
         window.CONTACT3?.remember(car, car.x * 40, car.z * 40, car.yaw + (car.effect?.skid || 0));
       if (car.highway){
         stepHighwayCar(car, stepDt, car._near);
         car.grace = Math.max(0, (car.grace || 0) - stepDt);
+        if (ridingThis && typeof CITYPLAY !== 'undefined' && CITYPLAY.carryRider)
+          CITYPLAY.carryRider(car, oldRideX, oldRideZ, oldRideYaw, carMesh);
         continue;
       }
       if (S.net.mode === 'poly') stepPolyCar(car, stepDt, player, car._near);
       else stepStreetCar(car, stepDt, player);
       car.grace = Math.max(0, (car.grace || 0) - stepDt);
+      if (ridingThis && typeof CITYPLAY !== 'undefined' && CITYPLAY.carryRider)
+        CITYPLAY.carryRider(car, oldRideX, oldRideZ, oldRideYaw, carMesh);
     }
     // 红绿灯失灵路口：检测交叉抢行车辆并触发连环碰撞
     if (!warm && !S.seeding && S.brokenSignalNodes && S.brokenSignalNodes.length &&
@@ -5037,8 +5084,9 @@ const CL3 = (function(){
         const delta = Math.atan2(Math.sin(tow.yaw - heading), Math.cos(tow.yaw - heading));
         heading += delta * tow.align;
       }
-      if (hasContact) CONTACT3.car(car, set, heading);
+      if (hasContact && d2 < 52 * 52) CONTACT3.car(car, set, heading);
       if (car.highway && car.loop) car.loop._n++;
+      car.lightIndex=-1;
       if (!vis) continue;
       const idx = counts[type]++;
       _qYaw.setFromAxisAngle(Y_AXIS, heading);
@@ -5068,7 +5116,10 @@ const CL3 = (function(){
       }
       set.paintMesh.setMatrixAt(idx, _m);
       set.trimMesh.setMatrixAt(idx, _m);
-      if (!car.effect?.exploded) set.lightMesh.setMatrixAt(lit[type]++, _m);
+      if (!car.effect?.exploded){
+        car.lightIndex=lit[type]++;
+        set.lightMesh.setMatrixAt(car.lightIndex,_m);
+      }
       set.paintMesh.setColorAt(idx, car.color);
 
       /* 影子 */
@@ -5083,10 +5134,12 @@ const CL3 = (function(){
       /* 车头 / 车尾地面光池 */
       const fx = Math.sin(heading), fz = Math.cos(heading);
       const front = car.length3 * .5 + 1.16, rear = car.length3 * .5 + .214;
-      _v.set(car.x + fx * front, car.y + .008, car.z + fz * front);
-      _sv.set(car.width3 * 1.22, 1, 2.85);
-      _m.compose(_v, _qYaw, _sv);
-      m.headPool.setMatrixAt(headCount++, _m);
+      if ((globalThis.DAY3?.view.lamps ?? 1) > .005){
+        _v.set(car.x + fx * front, car.y + .008, car.z + fz * front);
+        _sv.set(car.width3 * 1.22, 1, 2.85);
+        _m.compose(_v, _qYaw, _sv);
+        m.headPool.setMatrixAt(headCount++, _m);
+      }
 
       _v.set(car.x - fx * rear, car.y + .007, car.z - fz * rear);
       _sv.set(car.width3 * 1.12, 1, 1.45);
@@ -5226,6 +5279,8 @@ const CL3 = (function(){
       }
     }
 
+    const pedTick = (S._pedTick = ((S._pedTick || 0) + 1));
+    const prx = S.playerRef.x, prz = S.playerRef.z;
     for (let i = 0; i < peds.length; i++){
       const p = peds[i];
       const vis = p.active && (!S.viewValid || inView(p.x, p.z, 3.6, (p.y || 0) + 1.2));
@@ -5253,11 +5308,20 @@ const CL3 = (function(){
           m.pedAcc.setMatrixAt(i, _m);
           m.pedShadow.setMatrixAt(i, _m);
           p._zeroed = true;
+          p._skipSafe = false;
         }
         continue;
       }
+      if (!p._zeroed && p._skipSafe && !S.wet && !p.lying && ((i & 1) !== (pedTick & 1))){
+        const pdx = p.x - prx, pdz = p.z - prz;
+        if (pdx * pdx + pdz * pdz > 42 * 42){
+          maxVisSlot = i + 1;
+          continue;
+        }
+      }
       p._zeroed = false;
       maxVisSlot = i + 1;
+      const _b0 = bandCount, _h0 = hatCount, _ph0 = phoneCount, _u0 = umbCount;
       const s = p.scale;
       const isSit = p.pose === 'sit';
       const n=p.actor||p.source||p;
@@ -5400,7 +5464,7 @@ const CL3 = (function(){
         _sv.set(0.40 * s, 0.27 * s, 0.27 * s);
         _m.compose(_v, _qYaw, _sv);
         m.pedBand.setMatrixAt(bandCount, _m);
-        m.pedBand.setColorAt(bandCount, new THREE.Color(0x8a6a3a));
+        m.pedBand.setColorAt(bandCount, _crateCol);
         bandCount++;
       } else if (p.look && p.look.band && !p.lying){
         let by = p.look.band === 'vest' ? 1.18 : 0.96;
@@ -5431,10 +5495,11 @@ const CL3 = (function(){
         _qTmp.copy(_qYaw);
         _m.compose(_v, _qTmp, _sv);
         m.pedUmbrella.setMatrixAt(umbCount, _m);
-        m.pedUmbrella.setColorAt(umbCount, new THREE.Color([0x2a4a6a, 0x6a2a3a, 0x2a5a4a, 0x4a4a5a][p.id % 4]));
+        m.pedUmbrella.setColorAt(umbCount, _umbCols[p.id & 3]);
         umbCount++;
       }
 
+      p._skipSafe = !p.lying && !isSit && _b0 === bandCount && _h0 === hatCount && _ph0 === phoneCount && _u0 === umbCount;
       // 倒地的人离开骨骼细节范围后仍保持平躺，不能在远景中突然站起。
       if(p.lying){
         const transform=S.fallen||(S.fallen=new THREE.Matrix4());
@@ -5474,11 +5539,14 @@ const CL3 = (function(){
     syncSub(m.pedUmbrella,umbCount,'_prevUmb',true);
 
     const prevSlots = S._prevPedSlots || 0;
+    const flushColors = !!S._pedColorDirty;
+    S._pedColorDirty = false;
     for (let k in m.pedParts){
       const mesh = m.pedParts[k];
       mesh.count = (k === 'pedLegs' || k === 'pedArms' || k==='pedThigh') ? maxVisSlot * 2 : maxVisSlot;
       mesh.visible = maxVisSlot > 0;
       if (maxVisSlot > 0 || prevSlots > 0) mesh.instanceMatrix.needsUpdate = true;
+      if (flushColors && mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
     m.pedShadow.count = maxVisSlot;
     m.pedShadow.visible = maxVisSlot > 0;
@@ -5602,7 +5670,7 @@ const CL3 = (function(){
       paintMesh.count = 0; trimMesh.count = 0; lightMesh.count = 0;
       paintMesh.visible = false; trimMesh.visible = false; lightMesh.visible = false;
       group.add(paintMesh, trimMesh, lightMesh);
-      carGeo[t] = {paintMesh,trimMesh,lightMesh,len:g.len,wid:g.wid,roof:g.roof,wheel:g.wheel};
+      carGeo[t] = {paintMesh,trimMesh,lightMesh,mount:g.mount,len:g.len,wid:g.wid,roof:g.roof,wheel:g.wheel};
     }
     return carGeo;
   }
@@ -6372,6 +6440,18 @@ const CL3 = (function(){
       let n=0;
       for(const c of S.cars) if(c.active && c.effect?.crashed && !c.effect.exploded && c.effect.burning>0) n++;
       return n;
+    },
+    hasCrashedCars: ()=>!!(S && S._crashedCount > 0),
+    // 供跳跃踩车顶、车底破坏等实时读取附近统一车流车辆与对应网格参数。
+    nearCars(x, z, r, fn){
+      if(!S || !fn || !S.meshes?.carGeo)return;
+      const r2=r*r;
+      for(const c of S.cars){
+        if(!c.active)continue;
+        const dx=c.x-x, dz=c.z-z;
+        if(dx*dx+dz*dz>r2)continue;
+        fn(c, S.meshes.carGeo[c.type] || S.meshes.carGeo.sedan);
+      }
     },
     // 只取与落点同层的车辆。飞出车道的车辆交由坠落模拟单独绘制。
     impactCars(x,y,z,r,hit){

@@ -78,8 +78,8 @@ func claim_stamp(paid: bool,elapsed: float) -> void:
 	var lift=1.-flight*flight
 	var t=elapsed-STAMP_DROP
 	var squash=sin(PI*t/.11) if t>0. and t<.11 else 0.
-	var dimensions=Vector2(192,102)*(1.+lift*.92)*Vector2(1.+.06*squash,1.-.13*squash)
-	var middle=Vector2(464,142)+Vector2(83,-(265.+ui_origin.y/factor))*lift
+	var dimensions=Vector2(192,102)*(1.+lift*.42)*Vector2(1.+.06*squash,1.-.13*squash)
+	var middle=Vector2(464,142)+Vector2(34,-74.)*lift
 	tilt(Vector2.ZERO,10*lift,middle)
 	art("paid" if paid else "denied",Rect2(middle-dimensions*.5,dimensions))
 	tilt(Vector2.ZERO)
@@ -89,10 +89,10 @@ func denial_note(message: String) -> void:
 	while split>1 and tw(message.left(split),18,1)>382:
 		split-=1
 	if split<message.length():
-		ink(message.left(split),155,461,18,RED,1,382)
-		ink(message.substr(split),155,483,18,RED,1,382)
+		ink(message.left(split),155,456,18,RED,1,382)
+		ink(message.substr(split),155,477,18,RED,1,382)
 	else:
-		ink(message,155,474,18,RED,1,382)
+		ink(message,155,468,18,RED,1,382)
 
 func report_sheet() -> void:
 	desktop()
@@ -118,8 +118,8 @@ func report_sheet() -> void:
 	ink(money(entry.payout),342,417,27,TEXT,3,177,R)
 	if not paid:
 		denial_note(entry.get("denial",""))
-	ink(result.rank,155,505 if paid else 531,40,INK,2,380)
-	ink(result.slogan,155,545 if paid else 561,22,INK,1,380)
+	ink(result.rank,155,505 if paid else 522,40,INK,2,380)
+	ink(result.slogan,155,545 if paid else 554,22,INK,1,380)
 	box(Rect2(155,573,380,9),Color("#CCBA93"),3)
 	box(Rect2(155,573,380*clampf(result.progress,0,1),9),SEA,3)
 	var next=result.next
@@ -131,8 +131,17 @@ func report_sheet() -> void:
 	if entry.k in ["airCrash","nuclear","shipwreck"]:
 		button(Rect2(404,748,132,58),"看现场",["panel","aftermath"],false,22)
 	outcome_art(entry.k,Rect2(649,99,112,112))
-	ink(result.title,787,151,43,INK,2,449)
-	ink(result.reason,789,192,mini(23,floori(23*456/maxf(1,tw(result.reason,23,1)))),QUIET,1)
+	var story=result.get("story")
+	var main_title=result.title
+	if story is Dictionary:
+		var sid=str(story.get("id",""))
+		var badge=str(story.get("badge",""))
+		var end_tag="结局 %d/%d"%[int(story.get("endingsCount",0)),int(story.get("endingsTotal",3))]
+		if sid in ["shipwreck","airCrash","nuclear","speedrun"]:
+			main_title=str(story.get("title",result.title))
+		ink(badge+"   ·   "+end_tag,789,112,17,RED if sid in ["shipwreck","airCrash","nuclear","speedrun"] else SEA,2,450)
+	ink(main_title,787,156,42,INK,2,449)
+	ink(result.reason,789,196,mini(23,floori(23*456/maxf(1,tw(result.reason,23,1)))),QUIET,1)
 	art("out",Rect2(1243,102,184,104))
 	for i in 5:
 		button(Rect2(648+i*156,235,150,56),CLAIM_TABS[i],["report_tab",i],claim_tab==i,23)
@@ -214,7 +223,7 @@ func observations(rows: Array) -> void:
 	ink("现场情况不计入赔付",655,352,27,SEA,2)
 	for i in rows.size():
 		var x=655+410*(i%2)
-		var y=438+int(i/2)*110
+		var y=438+int(i/2)*96
 		var v=rows[i]
 		ink(v[1],x,y,23,INK,1)
 		ink("%d %s"%[v[2],v[3]],x+160,y,30,INK,2,190,R)

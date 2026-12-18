@@ -39,10 +39,10 @@ function surfaceAt(x, y, floor){
 }
 
 function update(dt){
-  // 命中顿帧：这一瞬间几乎停住，冲击感更强
+  // 命中顿帧：重击瞬间干脆刹停（并同步暂停 Godot 物理与粒子），冲击感更强
   if (G.hitStop > 0){
-    G.hitStop -= dt;
-    dt *= 0.18;
+    G.hitStop = Math.max(0, G.hitStop - dt);
+    dt *= 0.04;
   }
 
   G.t += dt;
@@ -78,7 +78,7 @@ function update(dt){
   if (G.chainT === 0) G.chain = 0;
   Casebook.update(dt);
 
-  // 消化 / 体力
+  // 蓄力与存粮 / 体力
   updateGut(dt,event);
   if (!event?.cold || rat.still<.3) refill(CFG.staminaRegen*dt*(event?.stamina || 1));
 
@@ -112,20 +112,21 @@ function update(dt){
   if(_bp){const _n=performance.now();Tide.prof.add('u.cityplay',_n-_bt);_bt=_n;}
 
   /* 街面使用道路模拟，建筑使用本层的角色、物件和碰撞网格。 */
-  const onRail = aboard || typeof BAYRAIL !== 'undefined' && BAYRAIL.active();
+  const inDrain = typeof TideSewer!=='undefined' && TideSewer.active();
+  const offStreet = inDrain || aboard || typeof BAYRAIL !== 'undefined' && BAYRAIL.active();
   const room = G.inBuilding && !G.inBuilding.riding &&
     typeof CITYPLAY!=='undefined' && CITYPLAY.inside();
   // 先结算主动冲撞，再计算行车伤害。建筑、桥面和车站各自查询这一层的物件。
   rat.smashCool = Math.max(0, (rat.smashCool||0) - dt);
-  if(!runaway&&!aboard&&!rat.stairway&&!G.inPipe&&!G.fall&&(!G.inBuilding || room))ratSmashCheck();
+  if(!runaway&&!inDrain&&!aboard&&!rat.stairway&&!G.inPipe&&!G.fall&&(!G.inBuilding || room))ratSmashCheck();
   if(runaway&&!G.inBuilding){
     updateCars(dt,true);
     updateNPCs(dt,true);
     if(TIDE_RUNAWAY.fatal())CX.update(dt);
-  }else if (!onRail && !rat.deck && !G.inBuilding){
+  }else if (!offStreet && !rat.deck && !G.inBuilding){
     // 车流：任何时候都在跑，哪怕你还在屋里
     updateCars(dt);
-  }else if(!G.inBuilding && (onRail || rat.deck)){
+  }else if(!G.inBuilding && (offStreet || rat.deck)){
     // 车窗外仍在通行，地面碰撞和拾取不应穿到另一层。
     updateCars(dt,true);
     updateNPCs(dt,true);
@@ -135,7 +136,7 @@ function update(dt){
   }
   TideFire.tick(dt);
   if(_bp){const _n=performance.now();Tide.prof.add('u.cars_fire',_n-_bt);_bt=_n;}
-  const walkable=!runaway && !onRail && !G.fall && !rat.deck && !rat.stairway && (!G.inBuilding || room);
+  const walkable=!runaway && !offStreet && !G.fall && !rat.deck && !rat.stairway && (!G.inBuilding || room);
   if (G.pursuit){
     const transitCount=TRANSIT_CATS.update(dt);
     if (walkable) CITYCATS.update();
@@ -239,7 +240,7 @@ function update(dt){
 
   updatePoops(dt);
   updateMess(dt);
-  if (!runaway && !onRail && !(G.inBuilding && G.inBuilding.riding)){
+  if (!runaway && !offStreet && !(G.inBuilding && G.inBuilding.riding)){
     updateFoods(dt);
     updateItems(dt);
   }
@@ -247,6 +248,189 @@ function update(dt){
   updateCamera(dt);
 
   hud();
+}
+
+/* ---------- 跳跃 / 扑跃（含土狼时间、预输入、噗噗反推缓降） ---------- */
+function canRatJump(){
+  if (!G.running || G.over || G.inHole || G.inPipe || G.fall || rat.jetLift) return false;
+  if (typeof G3 !== 'undefined' && G3.catchState && G3.catchState()) return false;
+  if (typeof TIDE_RUNAWAY !== 'undefined' && TIDE_RUNAWAY.active && TIDE_RUNAWAY.active()) return false;
+  if (typeof TIDE_ISLES !== 'undefined' && TIDE_ISLES.locked && TIDE_ISLES.locked()) return false;
+  if (G.inBuilding?.riding) return false;
+  if (typeof CITYUI !== 'undefined' && CITYUI.isPickerOpen && CITYUI.isPickerOpen()) return false;
+  return true;
+}
+function tryJump(){
+  if (!canRatJump()) return false;
+  rat.jumpBuf = 0.14;
+  return true;
+}
+function ratBaseGroundY(){
+  if (rat.deck) return rat.deck.y;
+  if (G.inBuilding && typeof CITYGAME !== 'undefined' && CITYGAME.floorBaseY) return CITYGAME.floorBaseY() || 0;
+  if (G.floor === 1) return FLOOR1_Y;
+  return (typeof CITYGAME !== 'undefined' && CITYGAME.groundYAt) ? (CITYGAME.groundYAt(rat.x, rat.y) || 0) : 0;
+}
+function queryCarSupport(curY, vy, x=rat.x, y=rat.y){
+  if (typeof TideSewer!=='undefined' && TideSewer.active()) return null;
+  let sup = (typeof CITYPLAY !== 'undefined' && CITYPLAY.carSupportAt)
+    ? CITYPLAY.carSupportAt(x / TILE, y / TILE, ratBaseGroundY(), curY, vy, rat.rideCar)
+    : null;
+  const ecoSup = (typeof TideStreetEcology !== 'undefined' && TideStreetEcology.supportAt)
+    ? TideStreetEcology.supportAt(x / TILE, y / TILE, ratBaseGroundY(), curY, vy)
+    : null;
+  if (ecoSup && (!sup || ecoSup.top > sup.top)) sup = ecoSup;
+  return sup;
+}
+function syncCarSupportAfterMove(){
+  if (!canRatJump()){
+    rat.onCar = false; rat.rideCar = null; rat.carTopY = 0;
+    return;
+  }
+  const sup = queryCarSupport(rat.jumpY || 0, rat.jumpVy || 0);
+  if (sup && (rat.onCar || (rat.jumpVy || 0) <= 0.6 && (rat.jumpY || 0) <= sup.top + 0.08)){
+    if ((rat.jumpVy || 0) <= 0.15){
+      const wasAir = !rat.onCar && (rat.jumpY || 0) > sup.top + 0.04;
+      rat.jumpY = sup.top;
+      rat.jumpVy = 0;
+      rat.glideT = 0;
+      rat.airPoops = 0;
+      rat.onCar = true;
+      rat.onPlatform = !!sup.platform;
+      rat.rideCar = sup.moving ? sup.car : null;
+      rat.carTopY = sup.top;
+      if (wasAir){
+        rat.landSquash = Math.max(rat.landSquash || 0, 0.45);
+        burst(rat.x, rat.y, rat.hero === 'capybara' ? 10 : 5, '#d6c8b0', 100);
+      }
+    }
+  } else if (rat.onCar){
+    rat.onCar = false;
+    rat.onPlatform = false;
+    rat.rideCar = null;
+    rat.carTopY = 0;
+  }
+}
+function updateJump(dt){
+  if (!(dt > 0)) return;
+  if (!canRatJump()){
+    rat.jumpY = rat.jumpVy = rat.jumpBuf = rat.coyoteT = rat.glideT = rat.airPoops = 0;
+    rat.landSquash = 0;
+    rat.onCar = false; rat.rideCar = null; rat.carTopY = 0;
+    return;
+  }
+  const preSup = queryCarSupport(rat.jumpY || 0, rat.jumpVy || 0);
+  const floorY = preSup ? preSup.top : 0;
+  const grounded = (rat.jumpY || 0) <= floorY + 0.025 && !(rat.jumpVy > 0.05);
+  if (grounded){
+    if (preSup){
+      rat.jumpY = preSup.top;
+      rat.jumpVy = 0;
+      rat.onCar = true;
+      rat.onPlatform = !!preSup.platform;
+      rat.rideCar = preSup.moving ? preSup.car : null;
+      rat.carTopY = preSup.top;
+    } else if (rat.onCar){
+      rat.onCar = false;
+      rat.rideCar = null;
+      rat.carTopY = 0;
+    }
+    rat.coyoteT = 0.10;
+    rat.airPoops = 0;
+  } else {
+    rat.coyoteT = Math.max(0, (rat.coyoteT || 0) - dt);
+    if (rat.onCar && ((rat.jumpY || 0) > floorY + 0.08 || (rat.jumpVy || 0) > 0.1)){
+      rat.onCar = false;
+      rat.rideCar = null;
+      rat.carTopY = 0;
+    }
+  }
+  if (rat.jumpBuf > 0){
+    rat.jumpBuf = Math.max(0, rat.jumpBuf - dt);
+    if ((grounded || rat.coyoteT > 0) && (rat.stamina || 0) >= 4){
+      const v0 = rat.hero === 'capybara' ? 5.0 : rat.hero === 'hamster' ? 5.2 : 5.6;
+      rat.jumpVy = v0;
+      rat.jumpY = Math.max(rat.jumpY || 0, 0.015);
+      rat.jumpBuf = 0;
+      rat.coyoteT = 0;
+      rat.glideT = 0;
+      rat.onCar = false;
+      rat.rideCar = null;
+      rat.carTopY = 0;
+      rat.stamina = Math.max(0, rat.stamina - 6);
+      // 起跳时顺势带一点小扑跃加速
+      if (Math.hypot(rat.vx, rat.vy) > 20){
+        rat.vx *= 1.12;
+        rat.vy *= 1.12;
+      }
+      burst(rat.x, rat.y, 5, '#dfd4be', 95);
+      try {
+        if (typeof AU !== 'undefined' && AU.tone){
+          const baseHz = rat.hero === 'capybara' ? 190 : rat.hero === 'hamster' ? 340 : 270;
+          AU.tone(AU.now(), baseHz, baseHz * 2.05, 0.085, 'sine', 0.068);
+        }
+      } catch (e){}
+    }
+  }
+  const activeFloorY = (rat.jumpVy > 0) ? 0 : floorY;
+  if (rat.jumpY > activeFloorY + 0.001 || rat.jumpVy > 0){
+    const prevJumpY = rat.jumpY || 0;
+    const baseG = 16.2;
+    let effG = baseG;
+    if (rat.glideT > 0){
+      rat.glideT = Math.max(0, rat.glideT - dt);
+      if (rat.jumpVy < 0) effG = baseG * 0.26;
+    }
+    rat.jumpVy -= effG * dt;
+    if (rat.glideT > 0 && rat.jumpVy < -1.45) rat.jumpVy = -1.45;
+    rat.jumpY += rat.jumpVy * dt;
+    // 室内及车底/桌底防顶穿，跳到车顶之上后不再被车底净空压回
+    let ceil = Infinity;
+    if (typeof TideSewer!=='undefined' && TideSewer.atPipe()) ceil=.73-HERO3.active.body.height;
+    else if (G.inBuilding || G.floor === 1) ceil = 2.45;
+    else if (typeof CONTACT3 !== 'undefined' && CONTACT3.ready){
+      const c = CONTACT3.clearance(rat.x / TILE, rat.y / TILE);
+      if (Number.isFinite(c)){
+        const hBody = (typeof HERO3 !== 'undefined' && HERO3.active?.body?.height) || 0.24;
+        ceil = Math.max(0.03, c - hBody - 0.02);
+      }
+    }
+    if (rat.jumpY > ceil){
+      rat.jumpY = ceil;
+      if (rat.jumpVy > 0) rat.jumpVy = 0;
+    }
+    const postSup = rat.jumpVy <= 0.8 ? queryCarSupport(Math.max(prevJumpY, rat.jumpY), rat.jumpVy) : null;
+    const landY = postSup ? postSup.top : 0;
+    if (rat.jumpY <= landY){
+      const impactV = -rat.jumpVy;
+      rat.jumpY = landY;
+      rat.jumpVy = 0;
+      rat.glideT = 0;
+      rat.airPoops = 0;
+      rat.onCar = !!postSup;
+      rat.rideCar = postSup && postSup.moving ? postSup.car : null;
+      rat.carTopY = postSup ? postSup.top : 0;
+      rat.landSquash = clamp(impactV / 6.2, 0.32, 1.0);
+      burst(rat.x, rat.y, rat.hero === 'capybara' ? 11 : 5, '#d6c8b0', 110);
+      try {
+        if (typeof AU !== 'undefined' && AU.tone){
+          const toneHz = postSup ? (rat.hero === 'capybara' ? 150 : 210) : (rat.hero === 'capybara' ? 105 : 138);
+          AU.tone(AU.now(), toneHz, 64, 0.075, 'triangle', 0.06);
+        }
+      } catch (e){}
+      if (rat.hero === 'capybara' && impactV > 3.6){
+        G.shake = Math.max(G.shake || 0, 0.35);
+        G.shakeT = Math.max(G.shakeT || 0, 0.09);
+        if (typeof TideDynamics !== 'undefined' && TideDynamics.rumble){
+          const baseY = G.inBuilding ? CITYGAME.floorBaseY() : G.floor ? FLOOR1_Y : 0;
+          TideDynamics.rumble({ x: rat.x, y: rat.y }, baseY);
+        }
+      }
+    }
+  }
+  if (rat.landSquash > 0){
+    rat.landSquash = Math.max(0, rat.landSquash - dt * 5.8);
+  }
 }
 
 /* ---------- 老鼠移动 ---------- */
@@ -325,28 +509,49 @@ function moveRat(dt){
     rat.vx=p.x*speed;rat.vy=p.y*speed;
     if(!p.time)rat.pushed=null;
   }
+  if(rat.carFling){
+    const f=rat.carFling;
+    f.t=Math.max(0,f.t-dt);
+    const airborne=(rat.jumpY||0)>0.02 || (rat.jumpVy||0)>0;
+    const drag=Math.exp((airborne ? -0.35 : -11.5)*dt);
+    f.vx*=drag; f.vy*=drag;
+    rat.vx=f.vx; rat.vy=f.vy;
+    if(f.t<=0 || (!airborne && Math.hypot(f.vx,f.vy)<45)) rat.carFling=null;
+  }
   const stepPX = rat.x, stepPY = rat.y;
+  updateJump(dt);
   if(typeof CONTACT3!=='undefined' && CONTACT3.ready)CONTACT3.remember(rat,stepPX,stepPY);
   // 站厅、楼梯和站台的高度是连续的，不能拿桥下街道碰撞来限制站内行走。
   const ferryMove = TIDE_FERRY.move(rat,dt);
   const railMove = ferryMove || !rat.deck && typeof BAYRAIL !== 'undefined' && BAYRAIL.move(rat,dt);
-  const siteMove = !railMove && !rat.deck && !G.inBuilding && G.floor===0 &&
+  const sewerMove = !railMove && !G.inBuilding && typeof TideSewer!=='undefined' && TideSewer.active() && TideSewer.move(rat,dt);
+  const siteMove = !railMove && !sewerMove && !rat.deck && !G.inBuilding && G.floor===0 &&
     typeof SITE3!=='undefined' && SITE3.move(rat,dt);
-  const deckMove = !railMove && !siteMove && !G.inBuilding && G.floor===0 &&
+  const deckMove = !railMove && !sewerMove && !siteMove && !G.inBuilding && G.floor===0 &&
     typeof CITYDECK !== 'undefined' && CITYDECK.move(rat,dt);
-  const indoorMove = G.inBuilding && typeof CITYGAME!=='undefined' && CITYGAME.moveVertical(dt,m);
-  const oldStep=!railMove && !deckMove && !siteMove && !G.inBuilding &&
+  const indoorMove = !sewerMove && G.inBuilding && typeof CITYGAME!=='undefined' && CITYGAME.moveVertical(dt,m);
+  const oldStep=!railMove && !sewerMove && !deckMove && !siteMove && !G.inBuilding &&
     typeof OLDSTAIRS3!=='undefined' && OLDSTAIRS3.move(dt,m);
-  if (!railMove && !deckMove && !siteMove && !indoorMove && !oldStep){
+  if (!railMove && !sewerMove && !deckMove && !siteMove && !indoorMove && !oldStep){
     rat.x += rat.vx*dt;
     rat.y += rat.vy*dt;
     resolveTile(rat, 11, stepPX, stepPY);
   }
+  if (rat.carFling && dt > 0){
+    const wantD = Math.hypot(rat.vx, rat.vy) * dt;
+    const realD = Math.hypot(rat.x - stepPX, rat.y - stepPY);
+    if (wantD > 4 && realD < wantD * 0.35){
+      rat.carFling.vx *= 0.35;
+      rat.carFling.vy *= 0.35;
+    }
+  }
+  if (!sewerMove && !railMove) syncCarSupportAfterMove();
+  if (!sewerMove && !railMove && typeof CITYPLAY !== 'undefined' && CITYPLAY.underCar) CITYPLAY.underCar();
 
   // 世界边界（外墙已经是墙格，这里只是兜底）
   const shore=G.floor===0 && typeof CITY3D!=='undefined' && CITY3D.fringe;
-  rat.x = clamp(rat.x, shore ? shore.left*TILE+12 : TILE+12, W-TILE-12);
-  rat.y = clamp(rat.y, shore ? shore.top*TILE+12 : TILE+12, H-TILE-12);
+  if (!sewerMove) rat.x = clamp(rat.x, shore ? shore.left*TILE+12 : TILE+12, W-TILE-12);
+  if (!sewerMove) rat.y = clamp(rat.y, shore ? shore.top*TILE+12 : TILE+12, H-TILE-12);
 
   const sp = Math.hypot(rat.vx, rat.vy);
 
@@ -365,7 +570,7 @@ function moveRat(dt){
      冲刺有自己的声音，冲刺期间不叠脚步。 */
   rat.stepT = Math.max(0, (rat.stepT === undefined ? 0 : rat.stepT) - dt);
   const stepMoved = Math.hypot(rat.x - stepPX, rat.y - stepPY);
-  if(!railMove && !G.inBuilding && G.floor===0 && stepMoved>.5 &&
+  if(!railMove && !sewerMove && !G.inBuilding && G.floor===0 && stepMoved>.5 &&
       (dx || dy || rat.dashT>0) && (rat.deck || isRoadPoint(rat.x,rat.y))){
     rat.roadPass={x:rat.x,y:rat.y,deck:rat.deck?.h,until:G.t+(G.pursuit?3:2.5)};
   }
@@ -386,7 +591,7 @@ function moveRat(dt){
   recoverMouse(dt,sp);
 
   // 松到一定程度：不受控地一点点滴出来，滴滴答答，停不下来
-  if (!railMove && canDribble()){
+  if (!railMove && !sewerMove && canDribble()){
     // 越松滴得越快
     const interval = 1.05 - (rat.slack-CFG.leakThreshold);
     if (rat.leakCd <= 0){
@@ -401,7 +606,7 @@ function moveRat(dt){
   // 反抗成功后留出起步距离，避免立即踩回刚拉的那一坨。
   if (!rat.spray && rat.slipT <= 0 && !(G.pursuit?.escapeUntil>G.t)){
     for (const p of G.poops){
-      if (p.debris || p.grip<=0 || p.floor !== G.floor || railMove || Math.abs((p.deckY||0)-(rat.deck?.y??rat.siteY??0))>.35) continue;
+      if (p.debris || p.grip<=0 || p.floor !== G.floor || railMove || sewerMove || !samePoopSurface(p)) continue;
       if (p.trailGroup===G.total && p.life<.32)continue;
       if (Stains.contact(p,rat,0,p.deckY==null)){
         rat.slipT = 0.16 + p.runny*0.12;
@@ -456,6 +661,7 @@ function terraceDrop(){
 
 /* 车道上的屎单独记一层标识：车只认落在路上的 */
 function markRoadPoop(p){
+  if(p.onSupport){p.onRoad=false;return p;}
   if(rat.deck && Math.hypot(rat.x-p.x,rat.y-p.y)<TILE)p.deckY=rat.deck.y;
   p.onRoad = (p.floor === 0) && (p.deckY!=null || isRoadPoint(p.x, p.y));
   if(rat.siteY>.31 && Math.hypot(rat.x-p.x,rat.y-p.y)<TILE)p.deckY=rat.siteY;
@@ -484,6 +690,11 @@ function updateMess(dt){
 
 /* ---------- 猫 ---------- */
 function updateCat(c, dt){
+  if (typeof TideSewer !== 'undefined' && TideSewer.active()){
+    c.vx *= 0.85; c.vy *= 0.85;
+    if (c.state === 'chase' || c.state === 'alert' || c.state === 'search'){ c.state = 'patrol'; c.path = []; }
+    return;
+  }
   if (c.floor !== G.floor){
     // 不在同一层的猫正常巡逻但不会追
     c.vx *= 0.9; c.vy *= 0.9;
@@ -844,7 +1055,7 @@ function dribble(){
   const piles=lift ? CITYGAME.transitPiles() : G.poops;
   for (const p of piles){
     if (p.floor !== G.floor || p.debris || p.expired)continue;
-    if (lift ? !p.lift : Math.abs((p.deckY??0)-(rat.deck?.y??rat.siteY??0))>.35)continue;
+    if (lift ? !p.lift : !samePoopSurface(p))continue;
     const d=dist(p.x,p.y,bx,by);
     if(d>=11 || p.deckY==null && !lineOfSight(bx,by,p.x,p.y))continue;
     const score=d+(p.trail?11:0);
@@ -867,7 +1078,8 @@ function dribble(){
       x: bx, y: by, type: kind,
       r: base.slip*0.32, life: 0, runny: 0.85,
       seed: Math.random()*TAU, smear: 0, fresh: 1, floor: G.floor,
-      washed: 0, grip: 1, hot: 1, leak: 1, drip: 1
+      washed: 0, grip: 1, hot: 1, leak: 1, drip: 1,
+      dripAngle: rat.ang, moving: Math.hypot(rat.vx||0, rat.vy||0) > 35
     };
     placePile(drip,false,lift);
     // 同一位置的滴漏会并入旧污渍，只有新增一摊才需要另付清理费。
@@ -892,7 +1104,7 @@ function leakPoop(){
     seed: Math.random()*TAU, smear: 0, fresh: 1, floor: G.floor,
     washed: 0, grip: 1, hot: 1, leak: 1
   };
-  Stains.add(leak);
+  placePile(leak,false,false);
   if (G.pursuit) PURSUIT.record('drips');
   rat.slack = Math.max(0, rat.slack - 0.30);
   rat.stamina = Math.max(0, rat.stamina - 3);
@@ -1062,7 +1274,7 @@ function canCatSee(c, d){
 }
 
 function checkCatch(){
-  if (G.over || G.inHole || G.inPipe || rat.inv > 0 || rat.hidden > 0 || G.pursuit && rat.dashT>0) return;
+  if (G.over || G.inHole || G.inPipe || rat.inv > 0 || rat.hidden > 0 || (rat.jumpY || 0) > 0.48 || G.pursuit && rat.dashT>0) return;
   for (const c of G.cats){
     if (c.floor !== G.floor) continue;
     if (G.pursuit ? !CITYCATS.chasing(c) : c.dead || c.stun>0 || c.slideT>0 || c.chaos>0) continue;
@@ -1164,6 +1376,7 @@ function eat(f, idx, foods=G.foods){
 }
 
 function ageStain(p,dt){
+  followPileSupport(p);
   Stains.age(p,dt);
 }
 function updatePoops(dt){

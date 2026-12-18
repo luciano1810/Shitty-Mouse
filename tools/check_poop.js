@@ -63,7 +63,8 @@
   rat.x+=32;advanceSpray(.11,x,y);
   assert.equal(G.poops.length,3);near(rat.slack,.078);
   prepare('capybara');assert.ok(doPoop(0));
-  assert.ok(rat.cd>cd&&poopRadius3(G.poops[0])>poopRadius3(normal));
+  assert.ok(!normal.giant&&!G.poops[0].giant);
+  assert.ok(rat.cd>cd&&G.poops[0].r>normal.r&&poopRadius3(G.poops[0])>poopRadius3(normal));
   prepare('hamster');assert.ok(doPoop(0));
   advanceSpray(.14,x,y);
   assert.equal(G.poops.length,3);assert.ok(G.poops.every(p=>p.pellet));
@@ -158,7 +159,68 @@
   const stock=rat.gut;
   assert.equal(fullShots(120),5);
   assert.equal(fullShots(stock),6);
-  assert.ok(rat.gut>0&&rat.gut<CFG.gutEmpty);
+  near(rat.gut,stock-6*poopCostFor(1));
+  assert.ok(rat.gut>0&&rat.gut<poopCostFor(1));
+  // 肚子里的料不会随时间自然下降。
+  prepare('rat',80);
+  for(let i=0;i<600;i++)updateGut(1/60,null);
+  near(rat.gut,80);
+  // 拉的屎大小随力度严格正比放大（含三维可见半径与模型包围盒），滴漏具备独立精细模型与高光层。
+  for(const hero of ['rat','capybara','hamster']){
+    const radii=[],raw=[];
+    for(const f of [0,.25,.5,.75,1]){
+      prepare(hero,95);
+      assert.ok(doPoop(f));
+      const dropped=G.poops[0];
+      assert.ok(dropped);
+      raw.push(dropped.r);
+      radii.push(poopRadius3(dropped));
+    }
+    for(let i=1;i<radii.length;i++){
+      assert.ok(raw[i]>raw[i-1],hero+' raw r should increase with force');
+      assert.ok(radii[i]>radii[i-1],hero+' 3D radius should increase with force');
+    }
+    assert.ok(radii.at(-1)>radii[0]*3.2,hero+' full charge should be dramatically larger than tap');
+  }
+  prepare('rat',95);rat.slack=.8;rat.vx=120;rat.ang=.4;
+  dribble();
+  const droppedDrip=G.poops[0];
+  assert.ok(droppedDrip&&droppedDrip.drip===1&&droppedDrip.moving);
+  const dripModel=A3.createPoop(droppedDrip);
+  assert.ok(dripModel.group.children.length>=2,'drip should include base mesh and wet gloss sheen');
+  dripModel.update(droppedDrip,.016);
+  droppedDrip.fresh=.2;dripModel.update(droppedDrip,.016);
+  assert.equal(dripModel.group.children[1].visible,false,'wet sheen hides when drip dries');
+  dripModel.dispose();
+  // 高台不是腾空。窄台边缘收回脚下，离开后污迹仍留在台面。
+  prepare();
+  const originalQuery=queryCarSupport,table={broken:false};
+  try{
+    Object.assign(rat,{onCar:true,onPlatform:true,jumpY:1.4,jumpVy:0,deck:{y:2}});
+    queryCarSupport=(height,vy,u=x)=>u===x?{top:1.4,platform:table}:null;
+    assert.ok(doPoop(0));
+    const raised=G.poops[0];
+    near(raised.deckY,3.4);near(raised.x,x);
+    assert.ok(!raised.airdrop && !raised.onRoad && samePoopSurface(raised));
+    near(rat.jumpVy,0);
+    rat.onCar=false;rat.jumpY=0;
+    ageStain(raised,.016);
+    near(raised.deckY,3.4);assert.ok(!samePoopSurface(raised));
+    table.broken=true;
+    ageStain(raised,.016);
+    assert.equal(raised.deckY,undefined);
+    const car={active:true,x:15,z:23.5,y:2,yaw:0};
+    queryCarSupport=()=>({top:1.4,moving:true,mesh:{},car,cy:2,lx:0,lz:0});
+    rat.onCar=true;rat.jumpY=1.4;
+    leakPoop();
+    const roof=G.poops.at(-1);
+    car.x++;car.y+=.5;
+    ageStain(roof,.016);
+    near(roof.x,16*TILE);near(roof.deckY,3.9);
+  }finally{
+    queryCarSupport=originalQuery;
+    Object.assign(rat,{onCar:false,onPlatform:false,jumpY:0,deck:null});
+  }
   // 轨道积污按线路时钟清除。
   BAYTRACK.build({root:new THREE.Group(),cube:new THREE.BoxGeometry(),body:new THREE.MeshBasicMaterial(),
     luminous:new THREE.MeshBasicMaterial()});

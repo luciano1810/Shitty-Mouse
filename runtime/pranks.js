@@ -155,7 +155,19 @@ const Pranks=(()=>{
       gap(p,r)<T&&Stains.contact(p,r,11));
     if(p&&!used.has(p)){
       used.add(p);p.grip--;r.source=p;r.until=now()+21;r.next=0;
-      tell(r,'清扫完成 0%');splash(r);announce('robot',{p});
+      const fee=typeof bookIncident==='function'
+        ? bookIncident('prankRobot',1800,null,{source:p,at:{x:r.x/T,z:r.y/T}})
+        : '';
+      tell(r,'清扫完成 0%！'+(fee?' '+fee:''),'#ffcf70',18);
+      splash(r,14);G.shake=Math.max(G.shake||0,.45);G.shakeT=.12;
+      addNoise(18,r.x,r.y);
+      for(const n of [...(G.npcs||[]),...(G.owners||[])]){
+        if(local(n)&&gap(n,r)<4.5*T){
+          n.stinkUntil=Math.max(n.stinkUntil||0,now()+2.6);
+          if(n.houseId===undefined&&typeof npcStartle==='function')npcStartle(n,1);
+        }
+      }
+      announce('robot',{p});
     }
     if(r.source&&r.until>now()){
       r.next-=r.speed*dt;
@@ -186,7 +198,25 @@ const Pranks=(()=>{
         fx(m,19);total++;break;
       }
     }
-    if(total){tell(p,'开到三档了！');splash(p,17);announce('fanSplat',{p});}
+    if(total){
+      const fee=typeof bookIncident==='function'
+        ? bookIncident('prankFan',2400,null,{source:p,at:{x:p.x/T,z:p.y/T}})
+        : '';
+      tell(p,'开到三档全屋喷墙！'+(fee?' '+fee:''),'#ffba66',19);
+      splash(p,24);G.shake=Math.max(G.shake||0,.65);G.shakeT=.16;
+      addNoise(24,p.x,p.y);
+      // 电扇把污物顺风糊到前方路人/住户/猫脸上，直接引发崩溃滑倒！
+      for(const n of [...(G.npcs||[]),...(G.owners||[])]){
+        if(!local(n)||gap(n,p)>6.5*T)continue;
+        const a=Math.atan2(n.y-p.y,n.x-p.x);
+        if(Math.abs(Math.atan2(Math.sin(a-dir),Math.cos(a-dir)))>.65)continue;
+        n.stinkUntil=Math.max(n.stinkUntil||0,now()+3.5);
+        n.poopCoat=Math.max(n.poopCoat||0,.75);
+        if(n.houseId===undefined&&typeof npcStartle==='function')npcStartle(n,2);
+        n.bubble={txt:'糊我一脸！！快关风扇！！',life:2.2,max:2.2};
+      }
+      announce('fanSplat',{p});
+    }
   }
 
   // 只在已连通的净空里摆体验装置，不覆盖原有出入口、楼梯、电梯或中庭。
@@ -359,7 +389,13 @@ const Pranks=(()=>{
     if(!b.rider&&b.cool<=now()){
       const a=G.cats.concat(G.owners,units).find(n=>local(n)&&!n.altitude&&n.role!=='tank'&&!n.onFire&&!(n.slideT>0||n.slipT>0)&&
         (n.state==='chase'||n.hunt||n.state==='hunt')&&gap(n,b)<T*.96&&visible(b,n));
-      if(a){b.rider=a;b.until=now()+1.63;announce('turnstile');sound(b,'turn');}
+      if(a){
+        b.rider=a;b.until=now()+1.63;announce('turnstile');sound(b,'turn');
+        if(once('转门'+Math.round(b.x)+'/'+Math.round(b.y))&&typeof bookIncident==='function'){
+          const fee=bookIncident('prankDoor',1100,null,{at:{x:b.x/T,z:b.y/T}});
+          tell(b,'旋转门夹人急停！'+(fee?' '+fee:''),'#ffe08a',17);
+        }
+      }
     }
     b.angle+=dt*(b.rider?7.71:b.boost>now()?5:1.05);
     position(b.m,b,0,b.angle);
@@ -421,9 +457,24 @@ const Pranks=(()=>{
         !visible(b,place(o),o))continue;
       b.hit.add(o);
       if(once('货架'+o.x+'/'+o.y)){
-        scatter(b,3);sound(b,'clank');announce('shopping');
-        CITYDAMAGE.damage(o,2,false,true);
+        scatter(b,4);sound(b,'clank');announce('shopping');
+        if(once('购物车定损')&&typeof bookIncident==='function'){
+          const fee=bookIncident('prankCart',1500,null,{at:{x:b.x/T,z:b.y/T}});
+          tell(b,'超市大扫荡！'+(fee?' '+fee:''),'#ffcf6b',18);
+        }
+        CITYDAMAGE.damage(o,4,false,true);
       }
+    }
+    // 骑购物车横冲直撞可以把路过顾客和猫撞飞保龄球！
+    for(const n of G.npcs||[]){
+      if(!local(n)||n.state==='slip'||n.seatMix||gap(n,b)>1.05*T)continue;
+      n.state='slip';n.slipT=1.9;n.vx=n.vy=0;n.path=[];
+      n.slipVx=Math.cos(b.a)*340;n.slipVy=Math.sin(b.a)*340;
+      n.ratIncidentUntil=now()+2.0;
+      if(typeof npcDropFood==='function')npcDropFood(n,12);
+      if(typeof Mischief!=='undefined'&&Mischief.beginSlide)Mischief.beginSlide(n,b);
+      if(typeof bookIncident==='function')bookIncident('npcSlips',300,null,{at:{x:n.x/T,z:n.y/T}});
+      tell(n,'借过借过！购物车失控啦！','#ffe08a',16);sound(n,'hit');
     }
     if(d>1&&Math.hypot(rat.x-x,rat.y-y)<d*.24){b.rider=false;sound(b,'hit');}
   }
@@ -472,7 +523,14 @@ const Pranks=(()=>{
         world.landings.push({target,at:now()+.43,i:n+i});
       }
       sound(v.out,'clank');
-      if(n===4){tell(v.out,'整排出货');announce('vending');}
+      if(n===4){
+        const fee=typeof bookIncident==='function'
+          ? bookIncident('prankVending',2200,null,{at:{x:v.out.x/T,z:v.out.y/T}})
+          : '';
+        tell(v.out,'整排爆货！'+(fee?' '+fee:''),'#ffda78',18);
+        G.shake=Math.max(G.shake||0,.5);G.shakeT=.12;
+        announce('vending');
+      }
       return n!==4;
     });
     world.landings=world.landings.filter(e=>{
@@ -515,9 +573,13 @@ const Pranks=(()=>{
       const rank=i+.6*Math.cos(angle-aim);
       if(rank>score){score=rank;a=angle;}
     }
-    world.chair={o,m,n,a,fragments,speed:7.8};
+    world.chair={o,m,n,a,fragments,speed:11.5};
     n.post.docked=false;n.post.returning=true;
-    n.bubble={txt:'我去隔壁开会！',max:1.9,life:1.9};
+    n.bubble={txt:'刹车失灵我去隔壁开会！！',max:2.2,life:2.2};
+    if(typeof bookIncident==='function'){
+      const fee=bookIncident('prankChair',900,null,{at:{x:n.x/T,z:n.y/T}});
+      tell(n,'办公椅弹射漂移！'+(fee?' '+fee:''),'#ffe088',17);
+    }
     sound(n,'turn');announce('officeChair');
   }
   function endChair(){
@@ -538,9 +600,18 @@ const Pranks=(()=>{
     const x=n.x,y=n.y,d=b.speed*dt*T;
     n.vx=n.vy=0;n.seatMix=1;
     CONTACT3.move(n,Math.cos(a)*d,Math.sin(a)*d,11,o);
-    n.ang+=dt*5.4;
+    n.ang+=dt*7.2;
     position(b.m,n,0,n.ang-P/2);
-    b.speed-=dt*5.2;
+    // 失控办公椅撞到其他同事直接保龄球撞翻！
+    for(const peer of G.npcs||[]){
+      if(peer===n||!local(peer)||peer.state==='slip'||gap(peer,n)>.85*T)continue;
+      peer.state='slip';peer.slipT=1.7;peer.vx=peer.vy=0;peer.path=[];
+      peer.slipVx=Math.cos(a)*290;peer.slipVy=Math.sin(a)*290;peer.ratIncidentUntil=now()+1.8;
+      if(typeof Mischief!=='undefined'&&Mischief.beginSlide)Mischief.beginSlide(peer,n);
+      if(typeof bookIncident==='function')bookIncident('npcSlips',300,null,{at:{x:peer.x/T,z:peer.y/T}});
+      peer.bubble={txt:'谁在办公室飙椅？！',life:1.9,max:1.9};
+    }
+    b.speed-=dt*4.2;
     if(Math.hypot(n.x-x,n.y-y)<d*.28){sound(n,'hit');endChair();}
   }
   function copier(q){
@@ -611,8 +682,35 @@ const Pranks=(()=>{
       });
     }
     sound(b,wedding?'click':'turn');
-    if(wedding){G.flash=Math.max(G.flash||0,.15);tell(b,'新郎，新娘，还有……');}
-    else{tell(b,'已复印 16 份');addNoise(12,b.x,b.y);}
+    if(wedding){
+      G.flash=Math.max(G.flash||0,.22);
+      G.shake=Math.max(G.shake||0,.6);G.shakeT=.14;
+      const fee=once('婚礼抢镜定损')&&typeof bookIncident==='function'
+        ? bookIncident('prankWedding',18000,null,{at:{x:b.x/T,z:b.y/T}})
+        : '';
+      tell(b,'婚礼砸场抢镜！'+(fee?' '+fee:''),'#ff9ab8',20);
+      addNoise(28,b.x,b.y);
+      // 婚礼宾客全员炸锅四散，新郎新娘当场崩溃！
+      for(const n of b.people||[]){
+        if(!local(n)||n.burning)continue;
+        n.post=null;
+        if(typeof npcStartle==='function')npcStartle(n,2);
+        if(typeof npcPanic==='function')npcPanic(n,2,false,b);
+        n.bubble={txt:n.kindName==='新郎'?'摄影师把老鼠P掉！押金能退吗？！':n.kindName==='新娘'?'我的婚礼啊！！':'快抓那只鼠！',life:2.6,max:2.6};
+      }
+      scatter(b,4);
+    }else{
+      const fee=once('复印机定损')&&typeof bookIncident==='function'
+        ? bookIncident('prankCopy',1600,null,{at:{x:b.x/T,z:b.y/T}})
+        : '';
+      tell(b,'已复印 16 份臀印！'+(fee?' '+fee:''),'#ffe08a',18);
+      addNoise(18,b.x,b.y);
+      for(const n of G.npcs||[]){
+        if(!local(n)||gap(n,b)>4.8*T)continue;
+        if(typeof npcStartle==='function')npcStartle(n,1);
+        n.bubble={txt:'谁拿公司机器印了十六份屁股？！',life:2.3,max:2.3};
+      }
+    }
     announce(wedding?'wedding':'copy');
   }
 
@@ -717,7 +815,13 @@ const Pranks=(()=>{
       Evidence.within(source,npcStartle,n,1);
       npcPanic(n,2,false,b);
     }
-    scatter(rat,5);sound(rat,'clank');tell(rat,'自助餐现在归你了');announce('buffet',{p});
+    const fee=typeof bookIncident==='function'
+      ? bookIncident('prankBuffet',6800,null,{source,at:{x:b.x/T,z:b.y/T}})
+      : '';
+    scatter(rat,8);sound(rat,'clank');
+    G.shake=Math.max(G.shake||0,.7);G.shakeT=.16;
+    tell(rat,'五星自助餐全掀了！'+(fee?' '+fee:''),'#ffbe55',20);
+    announce('buffet',{p});
   }
   function clear(){
     if(!world)return;

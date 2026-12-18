@@ -95,7 +95,7 @@ func _real_material(hex: String, family: String) -> StandardMaterial3D:
 	if real_materials.has(key):
 		return real_materials[key]
 	var m = StandardMaterial3D.new()
-	var c = Color.from_string(hex, Color("#8c867e"))
+	var c = Color.from_string(hex, Color("#8c867e")).lerp(Color("#f4ead6"), 0.08)
 	if family == "glass":
 		c.a = .76
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
@@ -104,8 +104,11 @@ func _real_material(hex: String, family: String) -> StandardMaterial3D:
 	m.vertex_color_use_as_albedo = true
 	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 	m.specular_mode = BaseMaterial3D.SPECULAR_TOON
-	m.metallic = .62 if family == "metal" else .08 if family == "glass" else .03
-	m.roughness = .16 if family == "glass" else .29 if family == "metal" else .76
+	m.rim_enabled = true
+	m.rim = 0.24
+	m.rim_tint = 0.42
+	m.metallic = .52 if family == "metal" else .08 if family == "glass" else .02
+	m.roughness = .16 if family == "glass" else .34 if family == "metal" else .80
 	real_materials[key] = m
 	return m
 
@@ -347,13 +350,104 @@ func _fragment(kind: String, pos: Vector3, vel: Vector3, dimensions: Vector3, li
 	pending_shards.append({"kind":kind,"pos":pos,"vel":vel,"size":dimensions,"life":life,
 		"floor":floor_h,"rank":pos.distance_to(source_player)+rank,"hex":tint_hex,"yaw":yaw,"family":family_hint})
 
+var warm_fx_nodes: Array[Node] = []
+
 func prewarm_materials() -> Array:
 	var mats: Array = []
 	if plume_material:
 		mats.append(plume_material)
 	mats.append(_real_material("#876e5f", "stone"))
 	mats.append(_real_material("#93c5cd", "glass"))
+	mats.append(forms.material(PAL["stone"][0], .03, .8))
+	mats.append(forms.material(PAL["metal"][0], .61, .18))
+	mats.append(forms.material(PAL["glass"][0], .03, .18))
 	return mats
+
+func prewarm_begin() -> void:
+	if not warm_fx_nodes.is_empty():
+		return
+	# Pre-generate all procedural decal/particle textures, spray styles, and wreck meshes.
+	for tkey in ["crack", "splash", "dust", "soot", "drop"]:
+		_texture(tkey)
+	for kind in ["wheel", "door", "beam", "hull", "cabin", "carriage"]:
+		_wreck_mesh(kind)
+	# Warm combustion.gdshader on MultiMesh with use_custom_data=true.
+	if cards and cards.instance_count > 0:
+		cards.set_instance_transform(0, Transform3D(Basis.from_scale(Vector3(0.08, 0.08, 0.08)), Vector3(0.0, 0.0, -2.2)))
+		cards.set_instance_custom_data(0, Color(Plume.FLAME, 0.25, 0.1, 0.5))
+		cards.visible_instance_count = 1
+	# Warm fleck MultiMesh (opaque + glass).
+	for fkind in ["stone", "glass"]:
+		if not fleck_meshes.has(fkind):
+			var node = MultiMeshInstance3D.new()
+			var batch = MultiMesh.new()
+			batch.transform_format = MultiMesh.TRANSFORM_3D
+			batch.mesh = fragment_meshes[fkind]
+			batch.instance_count = FLECK_LIMIT
+			batch.visible_instance_count = 0
+			node.multimesh = batch
+			node.material_override = forms.material(PAL[fkind][0], .04)
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(node)
+			fleck_meshes[fkind] = batch
+		fleck_meshes[fkind].set_instance_transform(0, Transform3D(Basis.from_scale(Vector3(0.05, 0.05, 0.05)), Vector3(0.15 if fkind == "stone" else -0.15, 0.0, -2.2)))
+		fleck_meshes[fkind].visible_instance_count = 1
+	# Warm omni shadow atlas and omni shadow depth PSOs using blast_shadow_light.
+	if blast_shadow_light:
+		blast_shadow_light.position = Vector3(0.0, 0.35, -1.7)
+		blast_shadow_light.omni_range = 4.5
+		blast_shadow_light.light_color = Color("#ffbd67")
+		blast_shadow_light.light_energy = 1.0
+		blast_shadow_light.visible = true
+	# Warm Decal clustered pipeline.
+	var mark = Decal.new()
+	mark.texture_albedo = _texture("soot")
+	mark.size = Vector3(0.2, 0.2, 0.2)
+	mark.position = Vector3(0.0, 0.0, -2.2)
+	add_child(mark)
+	warm_fx_nodes.append(mark)
+	# Warm wreck mesh StandardMaterial3D (Burley/GGX vertex-colored sRGB) + double-sided shadow caster.
+	var wmesh = MeshInstance3D.new()
+	wmesh.mesh = fragment_meshes["door"]
+	wmesh.scale = Vector3(0.06, 0.06, 0.06)
+	wmesh.position = Vector3(-0.22, 0.08, -2.2)
+	wmesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+	add_child(wmesh)
+	warm_fx_nodes.append(wmesh)
+	# Warm GPUParticles3D compute + draw PSOs (dust non-colliding, spark COLLISION_RIGID, water COLLISION_RIGID).
+	for spec in [[false, false], [true, false], [false, true]]:
+		var style = _spray_style(spec[0], spec[1])
+		var gp = GPUParticles3D.new()
+		gp.amount = 2
+		gp.one_shot = true
+		gp.lifetime = 0.2
+		gp.explosiveness = 1.0
+		gp.fixed_fps = 60
+		gp.visibility_aabb = AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
+		var pm = ParticleProcessMaterial.new()
+		pm.color_ramp = style.ramp
+		if spec[0] or spec[1]:
+			pm.collision_mode = ParticleProcessMaterial.COLLISION_RIGID
+		gp.process_material = pm
+		gp.draw_pass_1 = style.mesh
+		gp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		gp.position = Vector3(0.0, -0.05, -2.2)
+		add_child(gp)
+		gp.emitting = true
+		warm_fx_nodes.append(gp)
+
+func prewarm_end() -> void:
+	if blast_shadow_light and blast_shadow_life <= 0.0:
+		blast_shadow_light.visible = false
+	if cards and blasts.is_empty() and fires.is_empty():
+		cards.visible_instance_count = 0
+	if flecks.is_empty():
+		for batch in fleck_meshes.values():
+			batch.visible_instance_count = 0
+	for n in warm_fx_nodes:
+		if is_instance_valid(n):
+			n.queue_free()
+	warm_fx_nodes.clear()
 
 # Spread the solver budget across nearby 3D hits (including upper-floor panes,
 # streetlamp heads and collapsing façades). Distant remainders batch in MultiMesh.

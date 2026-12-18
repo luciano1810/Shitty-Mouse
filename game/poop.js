@@ -251,21 +251,15 @@ function releaseCharge(){
   return doPoop(f);
 }
 
-// 颊囊和食物仍能在蓄力时补料。蓄力窗口过后只保留能完成这次排便的最低肚量。
+// 颊囊和食物仍能在蓄力时补料，肚量不随时间自然变化。
 function updateGut(dt,event){
   const full=CFG.chargeFull,end=full+CFG.overhold;
-  const holding=rat.charging && rat.charge<end;
   if(rat.charging){
     const speed=event?.charge||1;
     const advance=Math.min(dt,Math.max(0,full-rat.charge)/speed);
     rat.charge+=advance*speed+(dt-advance);
     if(Math.abs(rat.charge-full)<1e-8)rat.charge=full;
     if(rat.charge>=end-1e-8)rat.charge=end;
-  }
-  if(!G.inHole && !TIDE_RUNAWAY.active() && !G3.catchState()){
-    const reserve=rat.charging ? Math.min(rat.gut,Math.max(CFG.gutEmpty,holding?poopCostFor(1):0)) : 0;
-    const decay=CFG.gutDecay*dt*(event?.decay||1);
-    rat.gut=clamp(rat.gut-decay,reserve,CFG.gutMax);
   }
   usePouch();
   G3.updateChargeInput(dt);
@@ -280,11 +274,54 @@ function canDribble(){
 function onPassage(){
   return !!(rat.stairway || G.inBuilding?.riding || G.inBuilding && CITYGAME.onCarFloor());
 }
+// 跳上物体后 jumpY 是相对脚下地面的高度，deckY 则是渲染用的世界高度。
+const pileSupports=new WeakMap();
+function samePoopSurface(p){
+  if(rat.onCar)return !!p.onSupport && Math.abs(p.deckY-ratBaseGroundY()-rat.jumpY)<=.35;
+  return !p.onSupport && Math.abs((p.deckY??0)-(rat.deck?.y??rat.siteY??0))<=.35;
+}
+function landOnSupport(p){
+  const base=ratBaseGroundY();
+  let sup=queryCarSupport(rat.jumpY,0,p.x,p.y);
+  // 尾巴伸出窄台面时收回到脚下，避免悬空。
+  if(!sup || Math.abs(sup.top-rat.jumpY)>.18){
+    p.x=rat.x;p.y=rat.y;
+    sup=queryCarSupport(rat.jumpY,0);
+  }
+  p.onSupport=true;
+  p.deckY=base+(sup?.top??rat.jumpY);
+  if(sup?.moving){
+    pileSupports.set(p,{car:sup.car,modern:!!sup.mesh,lx:sup.lx,lz:sup.lz,h:p.deckY-sup.cy});
+  }else if(sup) pileSupports.set(p,{object:sup.platform||sup.car});
+}
+function followPileSupport(p){
+  if(!p.onSupport)return;
+  const support=pileSupports.get(p);
+  if(!support)return;
+  const {object,car,modern,lx,lz,h}=support;
+  if(object){
+    if(!object.broken && !object.destroyed && !object.towed)return;
+  }else if(modern ? car.active && !car.drop && !car.effect?.exploded : !car.dead && !car.exploded){
+    const yaw=modern?car.yaw+(car.effect?.skid||0):CONTACT3.carYaw(car);
+    const c=Math.cos(yaw),s=Math.sin(yaw);
+    p.x=(modern?car.x*TILE:car.x)+(lx*c+lz*s)*TILE;
+    p.y=(modern?car.z*TILE:car.y)+(lz*c-lx*s)*TILE;
+    p.deckY=(modern?car.y:car.deckY??0)+h;
+    return;
+  }
+  pileSupports.delete(p);
+  delete p.deckY;
+  delete p.onSupport;
+  p.onRoad=p.floor===0 && isRoadPoint(p.x,p.y);
+}
 function placePile(p,onRail,passage){
   if(onRail || passage){
     if(onRail)Evidence.within(p,BAYRAIL.drop,p);
     else CITYGAME.dropInTransit(p);
-  }else Stains.add(p);
+  }else{
+    if(rat.onCar && rat.jumpY>0 && p.floor===G.floor && !G.inPipe && !G.inHole)landOnSupport(p);
+    Stains.add(p);
+  }
 }
 function rearPoint(x,y,ang,side=0){
   // 靠墙时从后胯向身体收回，绝不在墙的另一边寻找空地。
@@ -314,7 +351,8 @@ function doPoop(force, escaping=false){
 
   const slackK = 1 + (rat.slack||0)*0.45;          // 松了 → 摊得更开
   const bodyK=rat.hero==='capybara' ? 1.28 : rat.hero==='hamster' ? .60 : 1;
-  const slipR = bodyK*base.slip*(0.95 + runny*1.05) * slackK * (G.evt?.radius || 1);
+  const forceK = 0.48 + runny * 1.72;              // 力度 0→1 线性放大：轻点小巧，蓄满成倍变大
+  const slipR = bodyK*base.slip*forceK * slackK * (G.evt?.radius || 1);
   const life  = base.life*(1 - runny*0.35);
   const noiseK = 2.5 + runny*7;          // 拉屎有声音，但不至于一拉就炸
 
@@ -338,19 +376,21 @@ function doPoop(force, escaping=false){
   const overEdge=!onRail && !changingFloor && !G.inPipe && terraceDrop();
   const dropAt=overEdge || (onRail || changingFloor || G.inPipe || G.inHole ?
     {x:rat.x,y:rat.y}:rearPoint(rat.x,rat.y,rat.ang));
+  // 空中跳跃拉屎：起跳上升期提供强力喷射推进跳得更高；下落期反推减速并开启噗噗缓降！
+  const airborne = !escaping && !onRail && !changingFloor && !G.inPipe && !G.inHole && !rat.onCar && ((rat.jumpY || 0) > 0.12 || (rat.jumpVy || 0) > 0.6);
   const poo = {
-    x: dropAt.x, y: dropAt.y, type: kind, r: slipR * (overEdge ? 1.15 : 1), life: 0,
+    x: dropAt.x, y: dropAt.y, type: kind, r: slipR * (overEdge ? 1.15 : airborne ? 1.42 : 1), life: 0,
     slipLife:life, runny, seed: Math.random()*TAU, smear: 0, fresh: 1, fromRat:true,
-    floor: overEdge ? 0 : G.floor,
+    floor: overEdge ? 0 : G.floor, airdrop: airborne,
     washed: 0, trailGroup:G.total+1, heavy:rat.hero==='capybara', pellet:rat.hero==='hamster' && !escaping,
     // 滑度余量：踩一次少一截，踩光了就只剩一摊脏痕
-    grip: 2 + (base.sticky?2:0) + (G.evt?.grip || 0) + Math.round(runny*2) + (rat.slack>CFG.leakThreshold?1:0),
+    grip: 2 + (base.sticky?2:0) + (G.evt?.grip || 0) + Math.round(runny*2) + (rat.slack>CFG.leakThreshold?1:0) + (airborne?2:0),
     hot: 1
   };
   Comedy.size(poo,escaping);
   Evidence.begin('drop','第 '+(G.total+1)+' 坨 · '+base.name,poo);
   placePile(poo,onRail,changingFloor);
-  if(!escaping && !onRail && !changingFloor && !rat.deck && poo.floor===G.floor)poopLandedAtFeet(poo);
+  if(!escaping && !onRail && !changingFloor && !rat.deck && !poo.onSupport && poo.floor===G.floor)poopLandedAtFeet(poo);
   if (overEdge){
     addText(dropAt.x, dropAt.y - 20, '越过栏杆，掉到马路上', '#c8d8ff', 12);
     ring(dropAt.x, dropAt.y, '#c8d8ff', 6, 46, 0.4);
@@ -373,7 +413,66 @@ function doPoop(force, escaping=false){
   G.maxCombo = Math.max(G.maxCombo, G.combo);
   const fee=bookIncident('poops',CFG.poopScore,null,{source:poo});
   Comedy.emit('drop',{p:poo,escaping});
-  addText(rat.x,rat.y-14,'清洁费 '+fee+(liquid?' 稀':''),liquid?'#7fd7a8':'#f2d9a0');
+  if (airborne){
+    rat.airPoops = (rat.airPoops || 0) + 1;
+    const rising = (rat.jumpVy || 0) > 0.25;
+    if (rising){
+      // 跳的时候拉：强力向上推进，跳得更高！
+      rat.jumpVy = Math.min(7.8, (rat.jumpVy || 0) + 2.9 + runny * 2.2);
+      rat.glideT = Math.max(rat.glideT || 0, 0.38 + runny * 0.28);
+      try { if (typeof AU !== 'undefined' && AU.tone) AU.tone(AU.now(), 210, 740, 0.14, 'sawtooth', 0.055); } catch (e){}
+    } else {
+      // 下落时拉：反推急刹并开启噗噗缓降，显著降低降落速度！
+      rat.jumpVy = Math.max((rat.jumpVy || 0) * 0.18, 1.35 + runny * 1.45);
+      rat.glideT = Math.max(rat.glideT || 0, 0.70 + runny * 0.55);
+      try { if (typeof AU !== 'undefined' && AU.tone) AU.tone(AU.now(), 440, 195, 0.13, 'triangle', 0.062); } catch (e){}
+    }
+    try {
+      if (typeof FX3 !== 'undefined' && FX3.spray){
+        FX3.spray(rat.x / TILE, rat.y / TILE, rat.ang, (rat.jumpY || 0) + 0.16, base.light);
+      }
+    } catch (e){}
+    const airFee = bookIncident('airdropPoop', 150, null, { source: poo, at: { x: dropAt.x / TILE, z: dropAt.y / TILE } });
+    // 检测下方是否精准砸中路人/住户/追兵/猫
+    let airHits = 0;
+    const splashR = TILE * 2.4;
+    const targets = [...(G.npcs || []), ...(G.owners || []), ...(G.pursuit?.map === MAP[G.floor] ? (G.pursuit.units || []) : [])];
+    for (const n of targets){
+      if (!n || n.dead || n.floor !== G.floor || n.rail || n.altitude || n.role === 'tank') continue;
+      if (dist(n.x, n.y, dropAt.x, dropAt.y) > splashR) continue;
+      const a = Math.atan2(n.y - dropAt.y, n.x - dropAt.x);
+      n.state = 'slip'; n.slipT = 2.0; n.vx = n.vy = 0; n.path = [];
+      n.slipVx = Math.cos(a) * 280; n.slipVy = Math.sin(a) * 280;
+      n.ratIncidentUntil = G.t + 2.2;
+      n.poopCoat = 1; n.stinkUntil = Math.max(n.stinkUntil || 0, G.t + 4.2);
+      if (n.bubble !== undefined) n.bubble = { txt: pick(['天上掉下来什么东西？！','谁在上面拉屎！！','我头发全糊住了！！']), life: 2.3, max: 2.3 };
+      Evidence.attach(n, poo);
+      if (typeof Mischief !== 'undefined' && Mischief.beginSlide) Mischief.beginSlide(n, poo);
+      airHits++;
+    }
+    for (const c of G.cats || []){
+      if (!c || c.dead || c.floor !== G.floor) continue;
+      if (dist(c.x, c.y, dropAt.x, dropAt.y) > splashR) continue;
+      const a = Math.atan2(c.y - dropAt.y, c.x - dropAt.x);
+      c.slideT = 0.65; c.slideVX = Math.cos(a) * 330; c.slideVY = Math.sin(a) * 330;
+      c.stun = 1.5; c.ratIncidentUntil = G.t + 1.2;
+      Evidence.attach(c, poo);
+      if (typeof Mischief !== 'undefined' && Mischief.beginSlide) Mischief.beginSlide(c, poo);
+      airHits++;
+    }
+    if (airHits > 0){
+      const hitFee = bookIncident('airdropHit', 1200, null, { source: poo, at: { x: dropAt.x / TILE, z: dropAt.y / TILE } });
+      popText(dropAt.x, dropAt.y - 44, '天降正义空投命中！ ' + hitFee, '#ffda52', 28);
+      ring(dropAt.x, dropAt.y, '#ffe066', 10, 120, 0.48);
+      G.hitStop = Math.max(G.hitStop || 0, 0.045);
+      G.shake = Math.max(G.shake || 0, 0.85); G.shakeT = 0.18;
+      if (typeof sfx !== 'undefined' && sfx.chain) sfx.chain(4);
+    } else {
+      addText(rat.x, rat.y - 26, (rising ? '喷射推进跳更高！' : '噗噗反推缓降！') + ' ' + airFee, rising ? '#ffba52' : '#8ef0c8', 16);
+    }
+  } else {
+    addText(rat.x,rat.y-14,'清洁费 '+fee+(liquid?' 稀':''),liquid?'#7fd7a8':'#f2d9a0');
+  }
   if(!escaping){
     Mischief.drop(poo);
     beginSpray(poo,!!overEdge);
@@ -387,9 +486,9 @@ function doPoop(force, escaping=false){
       G.chain++; G.chainT = 3.2;
       G.bestChain = Math.max(G.bestChain, G.chain);
       const bonus = 40*G.chain;
-      if (!G.pursuit) G.score += bonus;
+      const chainFee = bookIncident('catChain', bonus, null, { source: poo, at: { x: c.x / TILE, z: c.y / TILE } });
       c.stun = Math.min(2.6, c.stun + 0.7);
-      addText(c.x, c.y-26, G.pursuit ? '猫还没站稳' : '补刀 x'+G.chain+' +'+bonus, '#8fe8bf', 14);
+      addText(c.x, c.y-26, '补刀 x'+G.chain+' '+chainFee, '#8fe8bf', 15);
       ring(c.x, c.y, '#8fe8bf', 6, 60, 0.4);
       questTick('chain', 1);
       break;

@@ -59,7 +59,7 @@ const DistrictPlay=(()=>{
   const isRoad=(tx,tz)=>typeof isRoadCell==='function'?isRoadCell(Math.floor(tx),Math.floor(tz)):false;
 
   let run=null, root=null, metroRoot=null, activeEvt=null, nextEvtT=0, lastDistrict=null;
-  let metroEvt=null, nextMetroT=0, metroModeKey='', ebikes=[], nextEbikeT=0, nextOrganicCrashT=0, ebikeSeq=0;
+  let metroEvt=null, nextMetroT=0, metroModeKey='', ebikes=[], strayTempNpcs=[], nextEbikeT=0, nextOrganicCrashT=0, ebikeSeq=0;
   let props=[], fxList=[], sewerHoles=[], builtKey='', recentEvts=[], cinemaSpot=null;
   let commercialChain=new WeakSet(), commercialChainCount=0;
   const cache=new Map();
@@ -112,6 +112,8 @@ const DistrictPlay=(()=>{
       if(eb.rider)detachStreetNpc(eb.rider);
       if(eb.cleaner)detachStreetNpc(eb.cleaner);
     }
+    for(const n of strayTempNpcs)detachStreetNpc(n);
+    strayTempNpcs=[];
     if(root){
       while(root.children.length)root.remove(root.children[0]);
       if(R3.scene)R3.scene.remove(root);
@@ -443,6 +445,7 @@ const DistrictPlay=(()=>{
   function makeProjectorMesh(){
     const g=new THREE.Group();
     g.name='区域奇遇 · 放映机';
+    g._noDynamicSolid=true; // 严禁在放映机与银幕的光束空隙之间生成整块空气墙！
     const body=makeModel('放映机台',(box,cyl)=>{
       box(0x28323e,0,.55,0,.55,1.1,.55);
       box(0x404f60,0,1.22,0,.46,.34,.62);
@@ -587,17 +590,19 @@ const DistrictPlay=(()=>{
   function makeNewsVanMesh(){
     const g=new THREE.Group();
     g.name='区域奇遇 · 潮湾直播车';
-    const van=makeModel('采访直播车',(box,cyl)=>{
-      box(0xf4f7fb,0,.95,-.8,2.2,1.5,3.8);
-      box(0xd93838,0,.95,-.8,2.24,.28,3.82);
-      box(0x283545,0,1.25,.85,1.95,.65,.55);
-      cyl(0x1d2229,-1.05,.36,.4,.36,.24,0,0,P/2);
-      cyl(0x1d2229,1.05,.36,.4,.36,.24,0,0,P/2);
-      cyl(0x1d2229,-1.05,.36,-2.0,.36,.24,0,0,P/2);
-      cyl(0x1d2229,1.05,.36,-2.0,.36,.24,0,0,P/2);
-      cyl(0xc8d2dc,0,2.1,-1.1,.45,.08,0,.4); // 卫星锅
-      cyl(0x4a5562,0,1.85,-1.1,.06,.45);
-    });
+    const van=new THREE.Group();
+    const base=A3.vehicleMesh('van','#f2f6fa',{len:4.05,wid:1.72});
+    base.position.z=-.72;
+    van.add(base);
+    const rig=[],glow=[];
+    for(const s of [-1,1])RIG.addPart(rig,RIG.boxG(.03,.24,3.4),'#d93838',s*.86,.86,-.72);
+    // 车顶转播设备架 + 抛物面卫星锅 + 馈源高频头 + 红闪直播灯
+    RIG.addPart(rig,FORM3.bevel(1.22,.06,2.3,.015),'#353d47',0,1.82,-.92);
+    RIG.addPart(rig,RIG.cylG(.06,.08,.48,10),'#4b5563',0,2.06,-1.15);
+    RIG.addPart(rig,RIG.sphCapG(.52,18,8,1.05),'#d4dde6',0,2.45,-1.15,-2.35,0,0);
+    RIG.addPart(rig,RIG.cylG(.04,.04,.24,8),'#28303a',0,2.38,-1.02,.7,0,0);
+    RIG.addPart(glow,RIG.cylG(.05,.05,.09,8),'#ff3428',0,2.44,-.92);
+    van.add(new THREE.Mesh(A3.bakeTrim(rig),A3.vehicleFinish()),new THREE.Mesh(RIG.bake(glow),RIG.matGlow()));
     const cam=makeModel('直播摄像机',(box,cyl)=>{
       cyl(0x232830,0,.58,0,.04,1.15);
       box(0x252d38,0,1.24,0,.28,.24,.48);
@@ -1205,10 +1210,12 @@ const DistrictPlay=(()=>{
     const key=G.inBuilding?(G.inBuilding.id+'/'+(G.inBuilding.level||0)):('street/'+(G.floor||0));
     builtKey=key;
     if(!root)attachRoot();
-    // 室内：星光影城放映厅巨幕皮影鼠
+    // 室内：星光影城仅在真实放映厅楼层（F2/F3）且未被第 2 章主线影厅接管时才放彩蛋放映机，绝不在 1F 大堂凭空悬空摆银幕！
     if(G.inBuilding){
       const b=G.inBuilding.building,p=CITYGAME.current()?.plan;
-      if(b&&(b.name==='星光影城'||b.use==='cinema')&&p){
+      const lv=G.inBuilding.level||0;
+      const ch2Owns=typeof Chapter2Arcade!=='undefined'&&Chapter2Arcade.stage>=1;
+      if(b&&(b.name==='星光影城'||b.use==='cinema')&&p&&lv>=1&&!ch2Owns){
         const cx=(p.x0+p.w*.5)*T,cy=(p.y0+p.h*.42)*T;
         cinemaSpot=addProp({
           kind:'cinema',district:b.district||'commercial',x:cx,y:cy,ang:0,
@@ -1639,6 +1646,7 @@ const DistrictPlay=(()=>{
         for(const n of nearbyPeople(p.x,p.y,6.5*T))knockPerson(n,p,'银幕上那是什么东西！！',2.6);
         emitNews('shadowCinema',spot);emitQuote('cinema');
         Casebook.event('commercialCinema');
+        if(typeof Chapter2Arcade!=='undefined'&&Chapter2Arcade.onIndoorCinema)Chapter2Arcade.onIndoorCinema();
         return true;
       }
       case 'shutter':{
@@ -4446,7 +4454,7 @@ const DistrictPlay=(()=>{
       phase:Math.random()*TAU2,
       riderUpsetSpoke:false,
       cleanerPhase:null,cleanerStartX:0,cleanerStartY:0,cleanerArriveAt:0,
-      cleanedFood:false,righted:false
+      cleanedFood:false,righted:false,rightedAt:0,resumed:false
     };
     if(rider){
       rider.ebike=eb;
@@ -4475,17 +4483,41 @@ const DistrictPlay=(()=>{
     if(gap(eb,rat)<40*T)npcSpeak(cl,'让一让！环卫来清理翻车现场！',2.6);
     return cl;
   }
-  function removeEbike(eb){
+  function isVisibleToPlayer(o){
+    if(!o||!Number.isFinite(o.x)||!Number.isFinite(o.y))return false;
+    const d=gap(o,rat);
+    if(d<22*T)return true;
+    if(d<58*T&&typeof CL3!=='undefined'&&CL3.inView){
+      return !!CL3.inView(o.x/T,o.y/T,(o.baseY||0)+1);
+    }
+    return false;
+  }
+  function isRiderBusy(n){
+    if(!n)return false;
+    return !!(n.dead||n.burning||n.onFire||n.launched||
+      n.state==='slip'||n.state==='downed'||n.state==='poopBuried'||
+      n.state==='poopFaint'||n.state==='burn'||n.state==='flee'||n.state==='rage');
+  }
+  function releaseTempNpc(n,force=false){
+    if(!n)return;
+    n.ebike=null;n.ebikeRiding=false;n.ebikePostCrash=null;n.ebikeCleaner=null;
+    n.seatMix=0;n.prankLift=0;
+    if(force||(!isVisibleToPlayer(n)&&!isRiderBusy(n))){
+      detachStreetNpc(n);
+    }else if(!strayTempNpcs.includes(n)){
+      strayTempNpcs.push(n);
+    }
+  }
+  function removeEbike(eb,force=false){
     if(!eb)return;
     if(root&&eb.mesh)root.remove(eb.mesh);
     if(eb.rider){
-      eb.rider.ebike=null;eb.rider.ebikeRiding=false;eb.rider.ebikePostCrash=null;
-      eb.rider.seatMix=0;eb.rider.prankLift=0;
-      detachStreetNpc(eb.rider);
+      releaseTempNpc(eb.rider,force);
+      eb.rider=null;
     }
     if(eb.cleaner){
-      eb.cleaner.ebikeCleaner=null;
-      detachStreetNpc(eb.cleaner);
+      releaseTempNpc(eb.cleaner,force);
+      eb.cleaner=null;
     }
   }
   function onRiderDisturbed(n){
@@ -4496,6 +4528,11 @@ const DistrictPlay=(()=>{
   }
   function crashEbike(eb,cause='car',hitCar=null,hitMesh=null,fromRat=false){
     if(!eb||eb.crashed)return false;
+    if(eb.resumed){
+      eb.righted=false;eb.rightedAt=0;eb.cleanedFood=false;eb.riderUpsetSpoke=false;
+      eb.cleanerPhase=null;eb.resumed=false;
+      if(eb.cleaner){releaseTempNpc(eb.cleaner,false);eb.cleaner=null;}
+    }
     eb.crashed=true;
     eb.crashAt=now();
     eb.expire=now()+24;
@@ -4509,13 +4546,26 @@ const DistrictPlay=(()=>{
     // 骑手立即释放进统一 G.npcs 摔倒/滑行物理（由 game/npc.js 接管滑倒、爬起、受惊、气泡）
     const r=eb.rider;
     if(r){
+      const prevX=Number.isFinite(r.x)?r.x:eb.x, prevY=Number.isFinite(r.y)?r.y:eb.y;
       r.ebikeRiding=false;
       r.ebikePostCrash=eb;
       r.seatMix=0;
       r.prankLift=0;
-      r.x=eb.x+fx*.55*T;
-      r.y=eb.y+fz*.55*T;
+      // 安全落点：避免翻车时把骑手直接塞进墙体/建筑内部
+      const candidates=[
+        [eb.x+fx*.55*T,eb.y+fz*.55*T],
+        [eb.x+fz*.5*T,eb.y-fx*.5*T],
+        [eb.x-fz*.5*T,eb.y+fx*.5*T],
+        [eb.x,eb.y]
+      ];
+      let placed=false;
+      for(const [cx,cy] of candidates){
+        if(openSpot(cx,cy,11)){r.x=cx;r.y=cy;placed=true;break;}
+      }
+      if(!placed){r.x=prevX;r.y=prevY;}
+      if(typeof resolveTile==='function')resolveTile(r,11,prevX,prevY);
       r.ang=P/2-eb.yaw;
+      r.vx=0;r.vy=0;
       if(!r.dead&&!r.launched){
         r.state='slip';
         r.slipT=Math.max(r.slipT||0,1.9);
@@ -4609,18 +4659,25 @@ const DistrictPlay=(()=>{
         if(t-eb.cleanerArriveAt>4.8){
           eb.cleanerPhase='leave';
           eb.righted=true;
+          eb.rightedAt=t;
           n.state='walk';
           if(!background&&gap(eb,rat)<36*T)npcSpeak(n,'清理完毕，骑慢点啊小伙子！',2.6);
-          eb.expire=Math.min(eb.expire,t+4.5);
+          eb.expire=Math.max(eb.expire,t+12);
         }
       }else if(eb.cleanerPhase==='leave'){
         const dx=eb.cleanerStartX-n.x,dy=eb.cleanerStartY-n.y,d=Math.hypot(dx,dy)||1;
         const sp=2.4*T;
+        const px0=n.x,py0=n.y;
         n.vx=dx/d*sp;n.vy=dy/d*sp;n.walkSpeed=sp;
         n.x+=n.vx*dt;n.y+=n.vy*dt;
+        if(typeof resolveTile==='function')resolveTile(n,11,px0,py0);
         n.ang=Math.atan2(dy,dx);
         n.stepPhase=(n.stepPhase||0)+dt*6.5;
         n.state='walk';n.activity=null;
+        if(gap(n,eb)>10*T&&!isVisibleToPlayer(n)){
+          eb.cleaner=null;
+          releaseTempNpc(n,true);
+        }
       }
       return true;
     }
@@ -4640,11 +4697,25 @@ const DistrictPlay=(()=>{
         const dx=tx-n.x,dy=ty-n.y,d=Math.hypot(dx,dy);
         if(d>14){
           const sp=2.2*T;
+          const px0=n.x,py0=n.y;
           n.vx=dx/d*sp;n.vy=dy/d*sp;n.walkSpeed=sp;
           n.x+=n.vx*dt;n.y+=n.vy*dt;
+          if(typeof resolveTile==='function')resolveTile(n,11,px0,py0);
           n.ang=Math.atan2(dy,dx);
           n.stepPhase=(n.stepPhase||0)+dt*6;
           n.activity=null;
+        }else if(t-(eb.rightedAt||eb.crashAt)>=2.2&&!n.dead&&!n.burning&&!n.onFire&&!n.launched){
+          // 车扶正且骑手缓过来后重新跨上电驴骑走，而不是站在原地突然消失
+          eb.crashed=false;
+          eb.resumed=true;
+          eb.curSpeed=Math.min(eb.speed,5.5);
+          eb.expire=Math.max(eb.expire,t+30);
+          n.ebikeRiding=true;
+          n.ebikePostCrash=null;
+          n.ebike=eb;
+          n.activity=null;
+          syncRiderOnBike(eb);
+          if(!background&&gap(eb,rat)<36*T)npcSpeak(n,'还好车没坏，赶紧送下一单！',2.4);
         }else{
           n.vx=0;n.vy=0;n.walkSpeed=0;
           n.ang=Math.atan2(eb.y-n.y,eb.x-n.x);
@@ -4658,6 +4729,18 @@ const DistrictPlay=(()=>{
   function tickEbikes(dt){
     if(G.inBuilding||G.floor||rat.deck||BAYRAIL.active())return;
     const t=now();
+    for(let si=strayTempNpcs.length-1;si>=0;si--){
+      const sn=strayTempNpcs[si];
+      const list=streetNpcList();
+      if(!sn||(Array.isArray(list)&&!list.includes(sn)&&(!Array.isArray(G.npcs)||!G.npcs.includes(sn)))){
+        strayTempNpcs.splice(si,1);
+        continue;
+      }
+      if(!isVisibleToPlayer(sn)&&!isRiderBusy(sn)){
+        detachStreetNpc(sn);
+        strayTempNpcs.splice(si,1);
+      }
+    }
     const cap=typeof WorldEncounters!=='undefined'&&WorldEncounters.theme?Math.max(2,Math.min(4,WorldEncounters.theme().ebikeCap-3)):2;
     if(ebikes.length<cap&&t>=nextEbikeT){
       spawnEbike();
@@ -4665,16 +4748,27 @@ const DistrictPlay=(()=>{
     }
     for(let i=ebikes.length-1;i>=0;i--){
       const eb=ebikes[i];
-      if(!eb.mesh||t>=eb.expire||gap(eb,rat)>68*T){
-        removeEbike(eb);
+      if(!eb.mesh){
+        removeEbike(eb,false);
         ebikes.splice(i,1);
         continue;
       }
+      if(eb.crashed&&eb.rider&&isRiderBusy(eb.rider)){
+        eb.expire=Math.max(eb.expire,t+8);
+      }
+      const farAway=gap(eb,rat)>68*T;
+      if(farAway||(t>=eb.expire&&!isVisibleToPlayer(eb)&&(!eb.rider||!isVisibleToPlayer(eb.rider)))){
+        removeEbike(eb,false);
+        ebikes.splice(i,1);
+        continue;
+      }
+      if(t>=eb.expire)eb.expire=t+4;
       if(eb.crashed){
         const elapsed=t-eb.crashAt;
         const u=Math.min(1,elapsed/1.05);
-        eb.x+=eb.slideVx*dt*(1-u);
-        eb.y+=eb.slideVy*dt*(1-u);
+        const nx=eb.x+eb.slideVx*dt*(1-u),ny=eb.y+eb.slideVy*dt*(1-u);
+        if(openSpot(nx,ny,12)){eb.x=nx;eb.y=ny;}
+        else{eb.slideVx=0;eb.slideVy=0;}
         eb.baseY=groundAt(eb.x,eb.y);
         eb.mesh.position.set(eb.x/T,eb.baseY,eb.y/T);
         const targetRoll=eb.righted?0:1.42;
@@ -4685,7 +4779,9 @@ const DistrictPlay=(()=>{
         continue;
       }
 
-      // 正常/赶单巡航或踩屎打滑
+      // 正常/赶单巡航或踩屎打滑（含扶正重新骑行后车身与箱盖平滑归位）
+      if(eb.mesh.frame.position.y)eb.mesh.frame.position.y+=(0-eb.mesh.frame.position.y)*Math.min(1,dt*8);
+      if(eb.mesh.lid&&eb.mesh.lid.rotation.x)eb.mesh.lid.rotation.x+=(0-eb.mesh.lid.rotation.x)*Math.min(1,dt*8);
       if(eb.skidT>0){
         eb.skidT-=dt;
         eb.yaw+=eb.skidDir*dt*4.8;

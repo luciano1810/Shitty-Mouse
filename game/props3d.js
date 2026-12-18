@@ -237,7 +237,7 @@ const P3 = (function(){
           window.CONTACT3?.capture(owner,M,geo===GEO.box?0:1);
       }
     }
-    if ((FIN[fk].shadow || fk==='glass') && geo===GEO.box && (soft || (Math.min(sx,sy,sz)>=.015 && Math.max(sx,sy,sz)>.055))){
+    if ((FIN[fk].shadow || fk==='glass') && geo===GEO.box && (soft || (Math.min(sx,sy,sz)>=.045 && Math.max(sx,sy,sz)>.14))){
       geo=soft?FORM3.cushion(sx,sy,sz):FORM3.bevel(sx,sy,sz);
       M.compose(_p,_q,_s.set(1,1,1));
     }
@@ -850,12 +850,15 @@ const P3 = (function(){
     let car=parkedTemplates.get(key);
     if(!car){car=A3.carGeometry('sedan',L,W);parkedTemplates.set(key,car);}
     const palette=[0x8a8a90,0x4f6274,0x7a6a58,0x5a6a58,0x7a4a44,0x3f4652];
-    K.form(car.paint,K.o.color||palette[Math.floor(K.r()*palette.length)],0,0,0,'metal',yaw);
+    const paint=K.o.color||palette[Math.floor(K.r()*palette.length)];
+    K.form(car.paint,paint,0,0,0,'metal',yaw);
     K.form(car.trim,0xffffff,0,0,0,'gloss',yaw);
     K.form(car.lights,0x9b9291,0,0,0,'gloss',yaw);
     K.shadow(K.alongX?L*1.1:W*1.22,K.alongX?W*1.22:L*1.1);
     const b=K.b,owner=b._cur||b.collider;
-    window.CONTACT3?.record(owner,b.ox,b.oz,W,L,.105*W,.495*W,yaw);
+    if(K.o)K.o._carPose={x:b.ox,y:0,z:b.oz,yaw,wid:W,len:L,color:paint,kind:'sedan'};
+    const underY=Math.min(.34,Math.max(.28,.22*W));
+    window.CONTACT3?.record(owner,b.ox,b.oz,W,L,underY,.495*W,yaw);
     window.CONTACT3?.record(owner,b.ox,b.oz,.863*W,L*.56,.495*W,car.roof,yaw);
     for(const sx of [-1,1])for(const sz of [-1,1]){
       const u=sx*.435*W,v=sz*.308*L;

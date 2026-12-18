@@ -51,7 +51,7 @@ const TIDE_T1=(()=>{
     // Flat lettering (separate rather than baked meshes) can be the
     // highest surface underneath a paw, particularly the gate arrows.
     for(const mesh of k.root.children){
-      if(!mesh.isMesh||mesh.matrixAutoUpdate||Math.abs(mesh.matrix.elements[13])>.055)continue;
+      if(!mesh.isMesh||mesh.matrixAutoUpdate||mesh._kitBaked||Math.abs(mesh.matrix.elements[13])>.055)continue;
       const geo=mesh.geometry.clone().applyMatrix4(mesh.matrix);
       if(geo.index&&geo.attributes.normal)layer.addTreads(geo,-.028,.055);
       geo.dispose();

@@ -51,20 +51,34 @@ const EventNPCs=(()=>{
     }
     return best;
   }
+  function turnToward(n,targetAng,dt){
+    const cur=Number.isFinite(n.ang)?n.ang:targetAng;
+    const diff=Math.atan2(Math.sin(targetAng-cur),Math.cos(targetAng-cur));
+    n.ang=cur+diff*Math.min(1,dt*10);
+  }
   function walkToward(n,tx,ty,speed,dt){
     const dx=tx-n.x,dy=ty-n.y,d=Math.hypot(dx,dy);
     if(d<10){n.vx=0;n.vy=0;n.walkSpeed=0;return true;}
     const sp=speed*T;
+    const wantA=Math.atan2(dy,dx);
     const nx=n.x+dx/d*sp*dt,ny=n.y+dy/d*sp*dt;
-    n.ang=Math.atan2(dy,dx);
     if(openSpot(nx,ny,10)){
+      turnToward(n,wantA,dt);
       n.x=nx;n.y=ny;n.vx=dx/d*sp;n.vy=dy/d*sp;n.walkSpeed=sp;
       n.stepPhase=(n.stepPhase||0)+dt*(3.2+speed*1.3);
     }else{
-      // 遇墙尝试左右绕行，绝不穿墙
-      const sideA=n.ang+P/2,sx=n.x+Math.cos(sideA)*sp*dt,sy=n.y+Math.sin(sideA)*sp*dt;
-      if(openSpot(sx,sy,10)){n.x=sx;n.y=sy;n.vx=Math.cos(sideA)*sp;n.vy=Math.sin(sideA)*sp;n.walkSpeed=sp;}
-      else{n.vx=0;n.vy=0;n.walkSpeed=0;}
+      // 遇墙尝试左右多角度平滑绕行，绝不穿墙也不贴墙卡死
+      let moved=false;
+      for(const off of [P/4,-P/4,P/2,-P/2,P*3/4,-P*3/4]){
+        const sideA=wantA+off,sx=n.x+Math.cos(sideA)*sp*dt,sy=n.y+Math.sin(sideA)*sp*dt;
+        if(openSpot(sx,sy,10)){
+          turnToward(n,sideA,dt);
+          n.x=sx;n.y=sy;n.vx=Math.cos(sideA)*sp;n.vy=Math.sin(sideA)*sp;n.walkSpeed=sp;
+          n.stepPhase=(n.stepPhase||0)+dt*(2.8+speed*1.1);
+          moved=true;break;
+        }
+      }
+      if(!moved){n.vx=0;n.vy=0;n.walkSpeed=0;}
     }
     return false;
   }
@@ -122,6 +136,7 @@ const EventNPCs=(()=>{
     }
     n.ang=opts.ang!=null?opts.ang:Math.random()*TAU2;
     n.eventTemp=true;
+    if(opts.name)n.name=opts.name;
     n.kindName=opts.kindName||opts.name||'现场市民';
     const preset=LOOKS[opts.look]||LOOKS.worker;
     Object.assign(n.look,preset,opts.lookOverrides||{});
@@ -142,7 +157,10 @@ const EventNPCs=(()=>{
       phase:Math.random()*TAU2,
       nextTalk:now()+2.5+Math.random()*5,
       targetNpc:null,
-      followOffset:opts.followOffset||null // {dx,dz} 相对流动载具同步
+      followOffset:opts.followOffset||null, // {dx,dz} 相对流动载具同步
+      deckY:opts.deckY!=null?opts.deckY:null,
+      aggroR:opts.aggroR||null,
+      persistentChase:!!opts.persistentChase
     };
     if(rec.seated)n.seatMix=1;
     if(rec.idleActivity)n.activity=rec.idleActivity;
@@ -191,6 +209,7 @@ const EventNPCs=(()=>{
       if(!r||n.dead)continue;
       r.disrupted=true;
       r.disruptAt=t;
+      if(r.followOffset)n.deckY=null;
       if(r.seated&&r.ai!=='mover_slacker'){n.seatMix=0;}
       if(r.disruptLines.length){
         speak(n,r.disruptLines[i%r.disruptLines.length],3.0,'panic');
@@ -222,17 +241,21 @@ const EventNPCs=(()=>{
     const ev=r.owner;
     if(!ev||ev._removed){detachNpc(n);return false;}
     const t=now();
+    // 原生状态移交：当故事角色处于原生逃窜/追击/站岗模式（native/flee/rage/fleeGoal）时交还给 game/npc.js 统一状态机驱动！
+    if(r.ai==='native'||n.fleeGoal||n.state==='flee'||n.state==='rage')return false;
     if(n.bubble){n.bubble.life-=dt;if(n.bubble.life<=0)n.bubble=null;}
     if(n.stun>0){n.stun=Math.max(0,n.stun-dt);n.vx=0;n.vy=0;n.walkSpeed=0;return true;}
 
-    // 若绑定到流动载具（如婚车新郎、洒水车旁人员）且未扰乱，跟随载具（地铁车厢由 rider_passenger 单独做四元数同步）
+    // 若绑定到流动载具（如婚车新郎、洒水车/宣传车广播员）且未扰乱，跟随载具（地铁车厢由 rider_passenger 单独做四元数同步）
     if(r.followOffset&&!r.disrupted&&!ev.car){
       const sy=Math.sin(ev.yaw||0),cy=Math.cos(ev.yaw||0);
       n.x=ev.x+(cy*r.followOffset.dx+sy*r.followOffset.dz)*T;
       n.y=ev.y+(-sy*r.followOffset.dx+cy*r.followOffset.dz)*T;
       n.ang=P/2-(ev.yaw||0);
+      if(r.deckY!=null)n.deckY=typeof r.deckY==='function'?r.deckY(ev):r.deckY;
       n.vx=0;n.vy=0;n.walkSpeed=0;
       if(r.seated)n.seatMix=1;
+      if(r.idleActivity){n.activity=r.idleActivity;n.activityPhase=(t*.65)%1;}
       return true;
     }
 
@@ -412,8 +435,9 @@ const EventNPCs=(()=>{
         if(r.tag==='bronze'){
           walkAway(n,ev.x,ev.y,3.8,dt);
         }else{
-          n.ang+=dt*(r.tag==='taichi'?1.4:7.5);
           walkAway(n,ev.x,ev.y,2.2,dt);
+          r._spinAng=((r._spinAng??n.ang)+dt*(r.tag==='taichi'?1.4:7.5));
+          n.ang=r._spinAng;
         }
       }
       return true;
@@ -441,8 +465,10 @@ const EventNPCs=(()=>{
       if(!r.disrupted){
         n.vx=0;n.vy=0;n.walkSpeed=0;n.ang=r.homeAng;
       }else if(r.tag==='sitter'){
-        n.seatMix=1;n.x=ev.x;n.y=ev.y;n.vx=0;n.vy=0;n.walkSpeed=0;
-        n.activity='phoneCheck';n.activityPhase=(t*.4)%1;
+        if(walkToward(n,ev.x,ev.y,2.4,dt)){
+          n.seatMix=1;n.vx=0;n.vy=0;n.walkSpeed=0;
+          n.activity='phoneCheck';n.activityPhase=(t*.4)%1;
+        }
       }else{
         walkAway(n,ev.x,ev.y,1.6,dt);
         n.activity='phoneCheck';n.activityPhase=(t*.5)%1;
@@ -512,6 +538,37 @@ const EventNPCs=(()=>{
       return true;
     }
 
+    // 17. 主线捕鼠保安：接入统一 NPC 骨骼与踩屎/榴莲臭气/着火物理；发现主角即展开真实追捕！
+    if(ai==='story_guard'){
+      if(n.stinkUntil&&n.stinkUntil>t){
+        walkAway(n,rat.x,rat.y,1.4,dt);
+        n.activity='coverMouth';n.activityPhase=(t*.8)%1;
+        return true;
+      }
+      const canSee=!G.inHole&&!G.inBuilding&&G.floor===n.floor&&!(rat.hidden>0);
+      const dRat=canSee?gap(n,rat):Infinity;
+      if(canSee&&(r.disrupted||dRat<(r.aggroR||14*T))){
+        if(!r.disrupted){
+          r.disrupted=true;r.disruptAt=t;
+          if(r.disruptLines.length)speak(n,r.disruptLines[0],3.0,'panic');
+        }
+        if(dRat<28*T||r.persistentChase){
+          walkToward(n,rat.x,rat.y,5.4,dt);
+          n.activity=null;
+          if(dRat<22&&rat.inv<=0&&typeof npcKickRat==='function')npcKickRat(n);
+          return true;
+        }
+      }
+      if(!walkToward(n,r.homeX,r.homeY,1.6,dt)){
+        n.activity=null;
+      }else{
+        n.vx=0;n.vy=0;n.walkSpeed=0;
+        n.ang=dRat<12*T?Math.atan2(rat.y-n.y,rat.x-n.x):r.homeAng;
+        n.activity='survey';n.activityPhase=(t*.45+r.phase)%1;
+      }
+      return true;
+    }
+
     return true;
   }
 
@@ -530,6 +587,6 @@ const EventNPCs=(()=>{
     spawn,spawnGroup,list,disrupt,clear,clearAll,move,speak,syncRail,
     aiModes:()=>['pitchman','photographer','boss_lecture','slacker_worker','queue_mob',
       'protester','fleeing_scammer','cat_blocker','sweeper_rival','performer',
-      'seated_victim','mover_slacker','chaser_guard','elder_echo','medical_chase','rider_passenger']
+      'seated_victim','mover_slacker','chaser_guard','elder_echo','medical_chase','rider_passenger','story_guard','native']
   };
 })();

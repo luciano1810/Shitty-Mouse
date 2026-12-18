@@ -47,12 +47,12 @@ const A3 = (function(){
 
   // 老城每车道 1.5 格，含后视镜留出会车间隙。更宽的市区道路按车道放大。
   const fleet={
-    sedan:{len:3.06,wid:1.27},taxi:{len:3.15,wid:1.28},
+    sedan:{len:3.06,wid:1.27},taxi:{len:3.15,wid:1.28},z4:{len:3.16,wid:1.44},
     van:{len:3.54,wid:1.317},ambulance:{len:3.88,wid:1.34},truck:{len:4.13,wid:1.346},pickup:{len:3.82,wid:1.329},
     fuelTruck:{len:4.25,wid:1.36},concreteMixer:{len:4.22,wid:1.36},waterTruck:{len:4.18,wid:1.35}
   };
   function carHeight(kind,W){
-    return W*({sedan:.812,taxi:.901,van:1.041,ambulance:1.12,truck:1.45,pickup:.93,fuelTruck:1.45,concreteMixer:1.48,waterTruck:1.42}[kind]||.812);
+    return W*({sedan:.812,taxi:.901,z4:.701,van:1.041,ambulance:1.12,truck:1.45,pickup:.93,fuelTruck:1.45,concreteMixer:1.48,waterTruck:1.42}[kind]||.812);
   }
   // 车轮、饰条与车窗沿用原来的合批。未贴图的模型把表面种类写进 UV，
   // 同一块玻璃或轮圈的所有顶点都写相同的值，边界不会插值到其他材质。
@@ -73,7 +73,7 @@ const A3 = (function(){
   // 轮径与胎宽分开缩放。七种车流车型共用一个轮组批次，停放的车直接烘入静态网格。
   function roadWheel(detail=false){
     return cachedGeo('rim:'+detail,()=>{
-      const parts=[],n=detail?28:12;
+      const parts=[],n=detail?24:12;
       const rows=detail
         ?[[-.50,.836],[-.478,.937],[-.367,1],[.367,1],[.478,.937],[.50,.836]]
         :[[-.50,.84],[-.40,1],[.40,1],[.50,.84]];
@@ -83,13 +83,14 @@ const A3 = (function(){
       addPart(parts,FORM3.loft('x',rows.map(([x,r])=>[x,r,r]),n,1,
         i=>rows[i][1]===.968?[.36,.36,.36]:[1,1,1]),'#20242a');
       parts[0].finish=SURFACE3.codes.rubber;
-      const hub=(r,width,tint,count=n)=>addPart(parts,cylG(r,r,width,count),tint,0,0,0,0,0,Math.PI/2);
-      hub(.662,1.018,'#b5bcc1');
-      hub(.565,1.034,'#363b41');
+      const hub=(r,width,tint,count=n)=>addPart(parts,new THREE.CylinderGeometry(r,r,width,count),tint,0,0,0,0,0,Math.PI/2);
+      hub(.662,1.018,'#b5bcc1',n);
+      hub(.565,1.034,'#363b41',detail?n:10);
+      const spokeGeo=detail?boxG(1.073,.456,.114):new THREE.BoxGeometry(1.073,.456,.114);
       for(let j=0;j<5;j++){
         const a=j*TAU3/5;
-        addPart(parts,boxG(1.073,.456,.114),'#a3acb2',0,.355*Math.cos(a),.355*Math.sin(a),a+.12);
-        if(detail)addPart(parts,cylG(.032,.032,1.116,6),'#252a31',0,.151*Math.cos(a),
+        addPart(parts,spokeGeo,'#a3acb2',0,.355*Math.cos(a),.355*Math.sin(a),a+.12);
+        if(detail)addPart(parts,new THREE.CylinderGeometry(.032,.032,1.116,6),'#252a31',0,.151*Math.cos(a),
           .151*Math.sin(a),0,0,Math.PI/2);
       }
       hub(.216,1.092,'#858e98',detail?12:8);
@@ -115,7 +116,68 @@ const A3 = (function(){
     }
     return offset;
   }
+  // 2012 款宝马 Z4 (E89 sDrive35is) 实模解码器（原模作者：MindFluX Studios）
+  let z4UnitGeos=null;
+  function decodeZ4Bucket(b64){
+    const alpha='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    let pad=0;
+    if(b64.endsWith('=='))pad=2;else if(b64.endsWith('='))pad=1;
+    const len=(b64.length*3>>2)-pad;
+    const bytes=new Uint8Array(len);
+    const lut=new Uint8Array(128);
+    for(let i=0;i<64;i++)lut[alpha.charCodeAt(i)]=i;
+    for(let i=0,j=0;i<b64.length;i+=4){
+      const a=lut[b64.charCodeAt(i)],b=lut[b64.charCodeAt(i+1)];
+      const c=lut[b64.charCodeAt(i+2)],d=lut[b64.charCodeAt(i+3)];
+      const n=(a<<18)|(b<<12)|(c<<6)|d;
+      if(j<len)bytes[j++]=(n>>16)&255;
+      if(j<len)bytes[j++]=(n>>8)&255;
+      if(j<len)bytes[j++]=n&255;
+    }
+    const dv=new DataView(bytes.buffer);
+    let o=0;
+    const vc=dv.getUint32(o,true);o+=4;
+    const ic=dv.getUint32(o,true);o+=4;
+    const pos=new Float32Array(vc*3),nor=new Float32Array(vc*3),col=new Float32Array(vc*3);
+    for(let i=0;i<vc*3;i++){pos[i]=dv.getInt16(o,true)/16384;o+=2;}
+    for(let i=0;i<vc*3;i++){nor[i]=dv.getInt8(o)/127;o+=1;}
+    const toLin=v=>v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4);
+    for(let i=0;i<vc*3;i++){col[i]=toLin(bytes[o++]/255);}
+    const idx=new Uint16Array(ic);
+    for(let i=0;i<ic;i++){idx[i]=dv.getUint16(o,true);o+=2;}
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+    g.setAttribute('normal',new THREE.BufferAttribute(nor,3));
+    g.setAttribute('color',new THREE.BufferAttribute(col,3));
+    g.setIndex(new THREE.BufferAttribute(idx,1));
+    g.computeBoundingSphere();
+    return g;
+  }
+  function buildZ4(L,W,paint){
+    if(!z4UnitGeos && typeof window!=='undefined' && window.Z4_MESH_DATA){
+      z4UnitGeos={};
+      for(const k of ['body','metal','glass','rubber','lights','tail']){
+        if(window.Z4_MESH_DATA[k])z4UnitGeos[k]=decodeZ4Bucket(window.Z4_MESH_DATA[k]);
+      }
+    }
+    const body=[],glass=[],trim=[],lights=[],tail=[];
+    const R=W*.1711,tire=W*.1245,track=W*.394;
+    const axles=[-L*.2904,L*.2980];
+    if(z4UnitGeos){
+      addPart(body,z4UnitGeos.body,paint,0,0,0,0,0,0,W,W,L);
+      addPart(trim,z4UnitGeos.metal,'#ffffff',0,0,0,0,0,0,W,W,L);
+      trim[trim.length-1].finish=SURFACE3.codes.metal;
+      addPart(trim,z4UnitGeos.rubber,'#ffffff',0,0,0,0,0,0,W,W,L);
+      trim[trim.length-1].finish=SURFACE3.codes.rubber;
+      addPart(glass,z4UnitGeos.glass,'#ffffff',0,0,0,0,0,0,W,W,L);
+      addPart(lights,z4UnitGeos.lights,'#ffffff',0,0,0,0,0,0,W,W,L);
+      addPart(tail,z4UnitGeos.tail,'#ffffff',0,0,0,0,0,0,W,W,L);
+    }
+    return {body,trim,glass,lights,tail,wheel:{axles,R,tire,track},roof:W*.701,lightY:W*.34,glassZ:-L*.05};
+  }
+
   function vehicle(kind,L,W,paint,detail){
+    if(kind==='z4')return buildZ4(L,W,paint,detail);
     const specialTank=kind==='fuelTruck'||kind==='concreteMixer'||kind==='waterTruck';
     const container=kind==='container',truck=kind==='truck'||container||specialTank;
     const van=kind==='van'||kind==='ambulance',pickup=kind==='pickup',taxi=kind==='taxi';
@@ -265,9 +327,30 @@ const A3 = (function(){
         }
       }
       if(truck&&!container&&!specialTank){
-        for(let k=0;k<6;k++)box(trim,.013,W*.814,L*.012,'#8a9499',s*.486*W,.967*W,L*(-.43+.097*k));
+        for(let k=0;k<6;k++)box(trim,.015,W*.814,L*.012,'#8a9499',s*.486*W,.967*W,L*(-.43+.097*k));
         box(trim,.026,W*.782,.034,'#a8a59d',s*.235*W,.98*W,-L*.482);
+        // 侧防卷入防护栏 + 挡泥板
+        for(let bar=0;bar<2;bar++)box(trim,.024,W*.045,L*.36,steel,s*W*.455,W*(.22+bar*.08),-L*.04);
+        box(trim,W*.20,W*.19,.018,black,s*W*.37,W*.16,-L*.435);
       }
+      if(!truck){
+        // 后轮后挡泥板 + 排气管尾喉（右侧）
+        box(trim,W*.15,W*.13,.014,black,s*W*.39,W*.14,-L*.425);
+        if(s===1)addPart(trim,cylG(W*.026,W*.026,L*.055,10),steel,W*.26,W*.145,-L*.498,Math.PI/2,0,0);
+      }
+    }
+    // 后保险杠下扩散唇 + 高位刹车灯
+    if(!truck){
+      addPart(trim,FORM3.bevel(W*.72,W*.042,.018*L,W*.012),black,0,W*.145,-L*.493);
+      addPart(tail,FORM3.bevel(W*.18,W*.018,.01*L,W*.005),'#ff3228',0,roof-.035*W,topBack-.008*L);
+    }
+    if(!truck&&!van&&!pickup){
+      // 轿车车顶鲨鱼鳍天线
+      addPart(body,FORM3.bevel(W*.028,W*.042,L*.044,W*.009),paint,0,roof+.016*W,topBack+.06*L,-.24,0,0);
+    }
+    if(van&&kind!=='ambulance'){
+      // 面包车车顶双纵向行李架导轨与加强筋
+      for(const s of [-1,1])addPart(trim,FORM3.bevel(W*.032,W*.028,L*.54,W*.008),black,s*halfW*.78,roof+.014*W,(topBack+topFront)*.5);
     }
     addPart(trim,FORM3.bevel(W*.349,W*.118,.033*L,W*.025),steel,0,lightY,L*.4815);
     addPart(trim,FORM3.bevel(W*.327,W*.101,.028*L,W*.022),black,0,lightY,L*.4853);
@@ -297,48 +380,166 @@ const A3 = (function(){
         }
       }
     }else if(kind==='fuelTruck'){
-      // 油罐车：亮银圆柱储油罐 + 警示红条 + 顶部人孔盖
-      addPart(trim,cylG(W*.44,W*.44,L*.58,14),'#c8cfd4',0,W*.96,-L*.175,Math.PI/2,0,0);
-      addPart(trim,cylG(W*.448,W*.448,L*.10,14),'#d93829',0,W*.96,-L*.175,Math.PI/2,0,0);
-      for(const zOff of [-.34,-.18,-.02])addPart(trim,cylG(W*.11,W*.11,W*.12,10),'#5a636c',0,W*1.41,L*zOff);
-      box(trim,W*.92,W*.12,L*.58,'#424952',0,W*.54,-L*.175);
-      box(lights,W*.52,W*.09,.02,'#ffaa2c',0,W*1.12,-L*.47);
+      // 油罐车：椭圆形封头储油罐 + 鞍座支架 + 顶部走道护栏 + 人孔盖 + 侧输油管 + 危险品标牌 + 后阀箱
+      const z0=-L*.45,z1=L*.11,zc=(z0+z1)*.5,tl=z1-z0;
+      const tankRows=[
+        [z0-.035*L,W*.14,W*.11,0,W*.98],
+        [z0-.012*L,W*.34,W*.27,0,W*.98],
+        [z0+.025*L,W*.44,W*.35,0,W*.98],
+        [z1-.025*L,W*.44,W*.35,0,W*.98],
+        [z1+.012*L,W*.34,W*.27,0,W*.98],
+        [z1+.035*L,W*.14,W*.11,0,W*.98]
+      ];
+      addPart(trim,FORM3.loft('z',tankRows,20,.92),'#cdd5da');
+      // 罐体醒目红白防爆涂装带与紧固钢带
+      addPart(trim,FORM3.loft('z',[
+        [zc-.10*L,W*.448,W*.356,0,W*.98],[zc+.10*L,W*.448,W*.356,0,W*.98]
+      ],20,.92),'#d83226');
+      for(const rz of [-.34,-.18,-.02]){
+        addPart(trim,FORM3.loft('z',[
+          [L*rz-.016,W*.452,W*.36,0,W*.98],[L*rz+.016,W*.452,W*.36,0,W*.98]
+        ],20,.92),'#59626b');
+        // 顶部人孔盖 + 呼吸阀
+        addPart(trim,cylG(W*.11,W*.12,W*.08,12),'#5a636c',0,W*1.35,L*rz);
+        addPart(trim,cylG(W*.07,W*.07,W*.05,10),steel,0,W*1.40,L*rz);
+      }
+      // 顶部防滑检修走道与两侧折叠护栏
+      box(trim,W*.34,W*.025,tl*.88,'#4b535c',0,W*1.34,zc);
+      for(const s of [-1,1]){
+        addSeg(trim,new V3(s*W*.24,W*1.45,z0+.04*L),new V3(s*W*.24,W*1.45,z1-.04*L),.014*W,.014*W,steel,6);
+        for(const pz of [z0+.06*L,zc,z1-.06*L])addSeg(trim,new V3(s*W*.24,W*1.32,pz),new V3(s*W*.24,W*1.45,pz),.012*W,.012*W,steel,6);
+        // 侧输油软管筒 + 防卷入侧杠 + 挡泥板
+        addPart(trim,cylG(W*.055,W*.055,tl*.84,10),'#6f7a85',s*W*.44,W*.62,zc,Math.PI/2,0,0);
+        box(trim,W*.03,W*.05,L*.34,steel,s*W*.44,W*.34,-L*.03);
+        box(trim,W*.18,W*.22,.02,black,s*W*.36,W*.20,-L*.44);
+      }
+      // 副车架鞍座 + 尾部阀门箱 + 登罐爬梯 + 危险品菱形标牌 + 尾部警示灯
+      box(trim,W*.76,W*.14,tl+.04,'#384048',0,W*.56,zc);
+      addPart(trim,FORM3.bevel(W*.52,W*.26,W*.12,W*.02),'#4d5660',0,W*.56,z0-.03);
+      addPart(trim,FORM3.bevel(W*.22,W*.22,.02,W*.01),'#e85a26',0,W*.98,z0-.042,0,0,Math.PI/4);
+      for(const lx of [.24,.36])addSeg(trim,new V3(W*lx,W*.50,z0-.04),new V3(W*lx,W*1.36,z0-.02),.013*W,.013*W,steel,6);
+      for(let r=0;r<5;r++)addSeg(trim,new V3(W*.24,W*(.62+r*.15),z0-.035),new V3(W*.36,W*(.62+r*.15),z0-.035),.01*W,.01*W,steel,5);
+      addPart(trim,cylG(W*.035,W*.035,W*.78,8),steel,-W*.43,W*.92,L*.13); // 驾驶室后排气管
+      box(lights,W*.54,W*.065,.02,'#ffaa2c',0,W*1.28,z0-.01);
+      for(const s of [-1,1])box(tail,W*.14,W*.06,.02,'#ff3428',s*W*.34,W*.42,-L*.485);
     }else if(kind==='concreteMixer'){
-      // 水泥搅拌车：倾斜旋转搅拌滚筒 + 橙白斜纹 + 后部卸料槽
-      addPart(trim,cylG(W*.34,W*.46,L*.54,14),'#d8dad6',0,W*1.02,-L*.17,Math.PI/2-.22,0,0);
-      addPart(trim,cylG(W*.43,W*.47,L*.14,14),'#e37e24',0,W*.98,-L*.14,Math.PI/2-.22,0,0);
-      box(trim,W*.86,W*.14,L*.58,'#464e56',0,W*.54,-L*.175);
-      box(trim,W*.28,W*.16,L*.18,'#6a737b',0,W*.72,-L*.49,.32,0,0);
+      // 水泥搅拌车：梨形双锥放样滚筒 + 螺旋橙白条纹 + 前后 A 字支架 + 高位水箱 + 进料斗 + 卸料溜槽 + 爬梯
+      const drumProfile=[
+        [-L*.29,W*.19,W*.19],[-L*.22,W*.31,W*.31],[-L*.07,W*.45,W*.45],
+        [.05*L,W*.45,W*.45],[.17*L,W*.36,W*.36],[.26*L,W*.21,W*.21]
+      ];
+      const tilt=-.21;
+      addPart(trim,FORM3.loft('z',drumProfile,20,1),'#e2e4df',0,W*1.04,-L*.17,tilt,0,0);
+      addPart(trim,FORM3.loft('z',[
+        [-L*.13,W*.415,W*.415],[-L*.05,W*.46,W*.46],[.03*L,W*.46,W*.46],[.09*L,W*.435,W*.435]
+      ],20,1),'#e87d1e',0,W*1.04,-L*.17,tilt,0,0);
+      addPart(trim,FORM3.loft('z',[
+        [-L*.22,W*.318,W*.318],[-L*.18,W*.365,W*.365]
+      ],20,1),'#2b78b8',0,W*1.04,-L*.17,tilt,0,0);
+      // 滚筒托轮钢环
+      addPart(trim,cylG(W*.34,W*.34,W*.05,18),'#4b535c',0,W*.93,-L*.35,Math.PI/2+tilt,0,0);
+      // 副车架纵梁 + 前减速机座 + 后龙门托架 + 高位清洗水箱
+      box(trim,W*.82,W*.13,L*.60,'#3b424a',0,W*.53,-L*.175);
+      addPart(trim,FORM3.bevel(W*.44,W*.44,W*.16,W*.03),'#2d5d8c',0,W*.76,L*.07);
+      addPart(trim,cylG(W*.16,W*.16,W*.48,12),'#c7d0d6',0,W*1.12,L*.07,0,0,Math.PI/2);
+      for(const s of [-1,1]){
+        addSeg(trim,new V3(s*W*.38,W*.56,-L*.41),new V3(s*W*.26,W*.96,-L*.39),.035*W,.035*W,'#2d5d8c',8);
+        box(trim,W*.03,W*.05,L*.34,steel,s*W*.44,W*.34,-L*.03);
+        box(trim,W*.18,W*.22,.02,black,s*W*.36,W*.20,-L*.44);
+      }
+      // 尾部加料漏斗 + 倾斜卸料溜槽 + 尾部爬梯
+      addPart(trim,cylG(W*.18,W*.09,W*.24,10),'#5a646e',0,W*1.28,-L*.43);
+      addPart(trim,FORM3.bevel(W*.26,W*.10,L*.19,W*.02),steel,0,W*.76,-L*.48,.48,0,0);
+      for(const lx of [.22,.34])addSeg(trim,new V3(W*lx,W*.48,-L*.455),new V3(W*lx,W*1.32,-L*.455),.013*W,.013*W,steel,6);
+      for(let r=0;r<5;r++)addSeg(trim,new V3(W*.22,W*(.60+r*.15),-L*.455),new V3(W*.34,W*(.60+r*.15),-L*.455),.01*W,.01*W,steel,5);
+      for(const s of [-1,1])box(tail,W*.14,W*.06,.02,'#ff3428',s*W*.34,W*.42,-L*.485);
     }else if(kind==='waterTruck'){
-      // 洒水车：天蓝/白储水罐 + 尾部喷淋横杆 + 顶部警示灯
-      addPart(trim,cylG(W*.42,W*.42,L*.56,14),'#e6eff5',0,W*.94,-L*.17,Math.PI/2,0,0);
-      addPart(trim,cylG(W*.428,W*.428,L*.22,14),'#3796d2',0,W*.94,-L*.17,Math.PI/2,0,0);
-      box(trim,W*.96,W*.07,W*.07,'#5c6873',0,W*.38,-L*.49);
-      box(lights,W*.26,W*.09,W*.14,'#ffbe38',0,roof+.06*W,glassZ);
+      // 洒水车：圆封头椭圆水罐 + 蓝白市政条纹 + 尾部作业平台与护栏 + 高射水炮 + 喷淋横杆 + 车顶警示灯
+      const z0=-L*.38,z1=L*.11,zc=(z0+z1)*.5,tl=z1-z0;
+      const wRows=[
+        [z0-.03*L,W*.15,W*.12,0,W*.95],[z0-.01*L,W*.33,W*.26,0,W*.95],
+        [z0+.025*L,W*.43,W*.34,0,W*.95],[z1-.025*L,W*.43,W*.34,0,W*.95],
+        [z1+.01*L,W*.33,W*.26,0,W*.95],[z1+.03*L,W*.15,W*.12,0,W*.95]
+      ];
+      addPart(trim,FORM3.loft('z',wRows,20,.92),'#edf4f8');
+      addPart(trim,FORM3.loft('z',[
+        [zc-.10*L,W*.438,W*.348,0,W*.95],[zc+.10*L,W*.438,W*.348,0,W*.95]
+      ],20,.92),'#2a8ed1');
+      addPart(trim,cylG(W*.11,W*.11,W*.08,12),'#2a8ed1',0,W*1.31,zc);
+      box(trim,W*.80,W*.12,tl+.06,'#3c454e',0,W*.54,zc);
+      // 尾部作业平台 + U 型护栏 + 后置洒水高炮
+      box(trim,W*.88,W*.07,L*.11,'#535d68',0,W*.58,-L*.435);
+      for(const s of [-1,1]){
+        addSeg(trim,new V3(s*W*.42,W*.60,-L*.48),new V3(s*W*.42,W*1.04,-L*.48),.014*W,.014*W,steel,6);
+        addSeg(trim,new V3(s*W*.42,W*1.04,-L*.48),new V3(s*W*.42,W*1.04,-L*.39),.014*W,.014*W,steel,6);
+        addPart(trim,cylG(W*.048,W*.048,tl*.82,8),'#2e84be',s*W*.42,W*.62,zc,Math.PI/2,0,0);
+        box(trim,W*.18,W*.20,.02,black,s*W*.36,W*.20,-L*.44);
+      }
+      addSeg(trim,new V3(-W*.42,W*1.04,-L*.48),new V3(W*.42,W*1.04,-L*.48),.014*W,.014*W,steel,6);
+      addPart(trim,cylG(W*.04,W*.05,W*.34,10),steel,0,W*.76,-L*.44);
+      addPart(trim,cylG(W*.035,W*.045,W*.28,10),'#d4a238',0,W*.96,-L*.47,-Math.PI/2-.32,0,0);
+      // 尾部低位喷淋横杆 + 左右鸭嘴喷头 + 车顶工程警示灯
+      box(trim,W*.96,W*.06,W*.06,'#5c6873',0,W*.38,-L*.49);
+      for(const s of [-1,1]){
+        addPart(trim,cylG(W*.045,W*.025,W*.09,8),steel,s*W*.44,W*.38,-L*.50,Math.PI/2,0,s*.4);
+        box(tail,W*.14,W*.06,.02,'#ff3428',s*W*.34,W*.45,-L*.485);
+      }
+      addPart(trim,FORM3.bevel(W*.34,W*.04,W*.18,W*.01),black,0,roof+.02*W,glassZ);
+      addPart(lights,FORM3.bevel(W*.26,W*.09,W*.13,W*.02),'#ffbe38',0,roof+.07*W,glassZ);
     }else if(truck){
-      box(trim,W*.969,W*.913,L*.601,'#b1b1aa',0,W*.993,-L*.176);
-      box(trim,W*.976,W*.075,L*.58,'#617c82',0,.938*W,-.176*L);
-      box(trim,W*.955,W*.891,.015,'#9b9e9b',0,.99*W,-L*.477);
+      // 厢式货车：驾驶室顶导流罩 + 倒角铝材货厢 + 四角护边 + 对开尾门锁杆 + 顶部示廓灯
+      addPart(body,FORM3.bevel(W*.78,W*.24,L*.16,W*.06),paint,0,roof+.10*W,glassZ-.02*L,-.38,0,0);
+      addPart(trim,FORM3.bevel(W*.965,W*.91,L*.60,W*.03),'#c2c4be',0,W*.993,-L*.176);
+      box(trim,W*.978,W*.08,L*.585,'#57747c',0,.94*W,-.176*L);
+      box(trim,W*.955,W*.88,.018,'#adb0ac',0,.99*W,-L*.478);
+      for(const s of [-1,1]){
+        // 货厢上下铝合金包边与尾部对开门锁杆
+        box(trim,W*.04,W*.05,L*.60,steel,s*W*.478,W*1.43,-L*.176);
+        box(trim,W*.04,W*.05,L*.60,steel,s*W*.478,W*.55,-L*.176);
+        addPart(trim,cylG(W*.014,W*.014,W*.78,6),steel,s*W*.18,W*.99,-L*.488);
+        box(lights,W*.07,W*.04,.02,'#ffaa2c',s*W*.43,W*1.42,L*.126);
+        box(tail,W*.08,W*.04,.02,'#ff3428',s*W*.43,W*1.42,-L*.482);
+        // 底盘油箱/工具箱
+        addPart(trim,FORM3.bevel(W*.18,W*.16,L*.16,W*.02),s<0?steel:black,s*W*.36,W*.34,L*.04);
+      }
+      box(trim,W*.92,W*.08,W*.08,steel,0,W*.36,-L*.485);
     }else if(pickup){
       box(trim,W*.81,W*.046,L*.352,black,0,belt,-L*.282);
-      for(const s of [-1,1])box(body,.068*W,.12*W,.377*L,paint,s*W*.43,belt,-L*.274);
+      for(const s of [-1,1]){
+        box(body,.068*W,.12*W,.377*L,paint,s*W*.43,belt,-L*.274);
+        // 货斗顶防刮护边 + 龙门防滚架立柱
+        box(trim,.05*W,.024*W,.37*L,black,s*W*.435,belt+.065*W,-L*.274);
+        addSeg(trim,new V3(s*W*.41,belt+.06*W,-L*.11),new V3(s*W*.36,roof-.02*W,-L*.11),.024*W,.024*W,black,8);
+        addSeg(trim,new V3(s*W*.36,roof-.02*W,-L*.11),new V3(s*W*.41,belt+.06*W,-L*.25),.02*W,.02*W,black,8);
+      }
+      addSeg(trim,new V3(-W*.36,roof-.02*W,-L*.11),new V3(W*.36,roof-.02*W,-L*.11),.024*W,.024*W,black,8);
       box(body,.885*W,.112*W,.021*L,paint,0,belt,-.464*L);
+      addPart(trim,FORM3.bevel(W*.14,W*.026,.02,W*.006),black,0,belt+.02*W,-.476*L); // 尾门拉手
       for(let i=-3;i<=3;i++)box(trim,.027*W,.011*W,.334*L,'#42464a',i*.103*W,belt+.026*W,-.28*L);
     }else if(kind==='ambulance'){
-      // 救护车：红白急救腰线 + 两侧/车顶红十字 + 车顶红蓝警灯条
+      // 救护车：红白双层急救腰线 + 两侧/车顶白底红十字 + 车顶空调 + 多腔红白蓝警灯条 + 中网与车尾爆闪灯
       for(const s of [-1,1]){
-        box(trim,.03,W*.10,L*.86,'#d82c26',s*W*.456,belt*.84,-L*.03);
-        box(trim,.035,W*.26,W*.075,'#d82c26',s*W*.452,belt*1.26,-L*.14);
-        box(trim,.035,W*.075,W*.26,'#d82c26',s*W*.452,belt*1.26,-L*.14);
+        box(trim,.032,W*.10,L*.86,'#d82822',s*W*.456,belt*.84,-L*.03);
+        box(trim,.034,W*.028,L*.86,'#ffca28',s*W*.458,belt*.75,-L*.03);
+        box(trim,.032,W*.31,W*.31,'#f6f7f8',s*W*.450,belt*1.26,-L*.14);
+        box(trim,.038,W*.25,W*.072,'#d82822',s*W*.454,belt*1.26,-L*.14);
+        box(trim,.038,W*.072,W*.25,'#d82822',s*W*.454,belt*1.26,-L*.14);
+        // 车头中网爆闪与尾部高位警灯
+        box(lights,W*.08,W*.045,.02,s<0?'#ff2e24':'#288eff',s*W*.12,lightY,L*.502);
+        box(lights,W*.12,W*.055,.02,s<0?'#ff2e24':'#ffae24',s*W*.32,roof-.03*W,topBack-.015*L);
       }
-      box(trim,W*.28,.025,W*.08,'#d82c26',0,roof+.015,-L*.14);
-      box(trim,W*.08,.025,W*.28,'#d82c26',0,roof+.015,-L*.14);
-      box(trim,W*.64,W*.04,W*.16,black,0,roof+.02,glassZ+.06*L);
-      box(lights,W*.28,W*.09,W*.13,'#ff3228',-W*.16,roof+.075,glassZ+.06*L);
-      box(lights,W*.28,W*.09,W*.13,'#2a8cff',W*.16,roof+.075,glassZ+.06*L);
+      box(trim,W*.28,.025,W*.08,'#d82822',0,roof+.015,-L*.14);
+      box(trim,W*.08,.025,W*.28,'#d82822',0,roof+.015,-L*.14);
+      addPart(trim,FORM3.bevel(W*.46,W*.09,L*.16,W*.02),'#e5eaee',0,roof+.045*W,-L*.27); // 医疗舱车顶空调
+      addPart(trim,FORM3.bevel(W*.70,W*.045,W*.18,W*.012),black,0,roof+.022*W,glassZ+.10*L);
+      addPart(lights,FORM3.bevel(W*.24,W*.095,W*.14,W*.02),'#ff2d24',-W*.21,roof+.078*W,glassZ+.10*L);
+      addPart(lights,FORM3.bevel(W*.16,W*.09,W*.13,W*.02),'#ffffff',0,roof+.076*W,glassZ+.10*L);
+      addPart(lights,FORM3.bevel(W*.24,W*.095,W*.14,W*.02),'#268cff',W*.21,roof+.078*W,glassZ+.10*L);
+      addPart(trim,FORM3.bevel(W*.78,W*.055,L*.04,W*.012),steel,0,W*.17,-L*.498); // 后踏板保险杠
     }else if(taxi){
-      box(trim,W*.311,W*.022,.074*L,black,0,roof,glassZ);
-      box(lights,W*.282,.079*W,.062*L,'#ffe2a1',0,roof+.049*W,glassZ);
+      addPart(trim,FORM3.bevel(W*.34,W*.028,.082*L,W*.01),black,0,roof+.01*W,glassZ);
+      addPart(lights,FORM3.bevel(W*.30,.084*W,.068*L,W*.02),'#ffe4a0',0,roof+.054*W,glassZ);
+      for(const s of [-1,1])box(trim,.018,W*.052,L*.64,'#252a32',s*W*.486,belt*.82,-.02*L);
     }
     for(const part of trim)if(part.c===black)part.finish=SURFACE3.codes.rubber;
     return {body,trim,glass,lights,tail,wheel:{axles,R,tire,track:W*.5-tire*.552},roof,lightY,glassZ};
@@ -346,12 +547,37 @@ const A3 = (function(){
 
   // 停车场、街景车流共用同一份车身模板；颜色在实例或合批时写入。
   function carGeometry(kind,L=fleet[kind].len,W=fleet[kind].wid,rolling=false){
-    const v=vehicle(kind,L,W,'#ffffff',false);
+    const v=vehicle(kind,L,W,'#ffffff',true);
     const {axles,track,tire,R}=v.wheel;
     if(!rolling)for(const z of axles)for(const s of [-1,1])
-      addPart(v.trim,roadWheel(),'#ffffff',s*track,R,z,0,0,0,tire,R,R);
+      addPart(v.trim,roadWheel(false),'#ffffff',s*track,R,z,0,0,0,tire,R,R);
     return {paint:bake(v.body),trim:bakeTrim(v.trim,v.glass),lights:bake(v.lights.concat(v.tail)),
-      len:L,wid:W,roof:kind==='container'?1.56:carHeight(kind,W),wheel:v.wheel};
+      mount:headMount(L,W,v.lightY),len:L,wid:W,roof:kind==='container'?1.56:carHeight(kind,W),wheel:v.wheel};
+  }
+
+  // 奇遇/事件专用精细整车组装器：复用车漆光泽、金属玻璃混编材质、自发光灯具与可滚动轮胎
+  function vehicleMesh(kind,paint='#ffffff',opts={}){
+    const spec=fleet[kind]||fleet.sedan;
+    const L=opts.len||spec.len,W=opts.wid||spec.wid;
+    const g=new THREE.Group();
+    const v=vehicle(kind,L,W,paint,true);
+    const bodyMesh=meshOf(v.body,matGloss());
+    const trimMesh=new THREE.Mesh(bakeTrim(v.trim,v.glass),vehicleFinish());
+    trimMesh.castShadow=trimMesh.receiveShadow=true;
+    const lightMesh=meshOf(v.lights.concat(v.tail),matGlow());
+    lightMesh.castShadow=false;
+    const wheelMesh=new THREE.InstancedMesh(roadWheel(true),vehicleFinish(),v.wheel.axles.length*2);
+    wheelMesh.frustumCulled=false;wheelMesh.castShadow=wheelMesh.receiveShadow=true;
+    wheelMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    writeWheels(wheelMesh,v.wheel,0,0);
+    wheelMesh.instanceMatrix.needsUpdate=true;
+    g.add(bodyMesh,trimMesh,lightMesh,wheelMesh);
+    g.userData.wheel=v.wheel;
+    g.userData.wheelMesh=wheelMesh;
+    g.userData.roof=v.roof;
+    g.userData.len=L;
+    g.userData.wid=W;
+    return g;
   }
 
   // 住宅与街头单车用同一副车架。局部 +Z 为车头，轮轴沿 X。
@@ -407,6 +633,10 @@ const A3 = (function(){
     });
   }
 
+  const carLamps=new WeakMap();
+  function headMount(L,W,y){
+    return {side:W*.305,y:y+.006*W,nose:L*.505};
+  }
   function createCar(car){
     const c = car || {};
     const def = c.def || (typeof CARS !== 'undefined' && CARS[c.kind]) || CAR_FALLBACK.sedan;
@@ -450,10 +680,11 @@ const A3 = (function(){
       signGlow.position.set(0,roof+.073*W,glassZ);
       pose.add(signGlow);
     }
+    const mount=headMount(L,W,lightY);
     const headGlow = new THREE.Group();
     for (const s of [-1, 1]){
       const gl = glowSprite(0xfff0d0, 0.34, .55);
-      gl.position.set(s * (W * 0.30), lightY, L * 0.50);
+      gl.position.set(s*mount.side,mount.y,mount.nose);
       headGlow.add(gl);
     }
     pose.add(headGlow);
@@ -476,6 +707,7 @@ const A3 = (function(){
       dt = Math.min(0.06, num(dt, 0.016));
       t += dt;
       o = o || {};
+      carLamps.set(o,mount);
       const dir = o.dir === undefined ? 0 : o.dir;
       const v = (typeof DIRV !== 'undefined' && DIRV[dir]) || [0, 1];
       root.rotation.y=window.CONTACT3?.carYaw(o)??o.turnYaw??Math.atan2(v[0],v[1]);
@@ -662,8 +894,90 @@ const A3 = (function(){
       return makeModel(root, function(){});
     }
 
+    // 滴漏：有机不规则的湿润粘稠液滴 + 立体饱满滴丘 + 周围飞溅微滴 + 湿亮高光。
+    if(poo.drip){
+      const seed=poo.seed||0;
+      const move=!!poo.moving;
+      const sx=move?1.22:1.06, sz=move?.84:.96;
+      const rimC=shadeHex(darkC,.70);
+      const midC=shadeHex(darkC,1.16);
+      const topC=shadeHex(lightC,.92);
+      const sheenC=shadeHex(lightC,1.32);
+
+      // 不规则贴地湿边，避免僵硬圆饼感
+      addPart(parts,cylG(R*.82,R*.92,.007,11),rimC,0,.0035,0,0,0,0,sx,1,sz);
+      for(let i=0;i<3;i++){
+        const a=seed*1.3+i*(TAU3/3)+.4;
+        const rad=R*(.44+.12*Math.sin(seed*3+i*2.1));
+        const ox=Math.cos(a)*R*.36*sx, oz=Math.sin(a)*R*.32*sz;
+        addPart(parts,sphG(1,7,4),shadeHex(darkC,.82),ox,.012,oz,0,a,0,rad*1.08,.010,rad*.80);
+      }
+
+      // 饱满粘稠的液滴主体 + 偏心小软尖
+      const h1=R*.34, h2=R*.20;
+      addPart(parts,sphG(1,10,6),darkC,0,h1*.90+.004,0,0,seed*.5,0,R*.78*sx,h1,R*.72*sz);
+      const dx=Math.cos(seed)*R*.10, dz=Math.sin(seed)*R*.08;
+      addPart(parts,sphG(1,8,5),midC,dx,h1*1.48+h2*.38,dz,0,seed+1.1,0,R*.46*sx,h2,R*.42*sz);
+      addPart(parts,sphG(1,7,4),topC,dx*.5-R*.035,h1*1.72+h2*.88,dz*.5+R*.025,0,seed+2,0,R*.23,R*.115,R*.20);
+
+      // 周围飞溅的 3~4 颗微小液滴（行进时偏向身后拖曳）
+      const drops=3+(Math.abs(Math.floor(seed*10))%2);
+      const sheenParts=[];
+      addPart(sheenParts,sphG(1,7,4),sheenC,dx-R*.16,h1*1.65+h2*.68,dz+R*.12,0,seed*.4,0,R*.22,R*.05,R*.12);
+      for(let i=0;i<drops;i++){
+        const ang=move
+          ? Math.PI+(i-(drops-1)*.5)*.58+Math.sin(seed*4+i*1.9)*.20
+          : seed+i*(TAU3/drops)+.6+Math.sin(seed*2+i)*.26;
+        const dist=R*(.96+.28*((Math.sin(seed*5+i*2.7)+1)*.5));
+        const dr=R*(.15+.11*((Math.cos(seed*3+i*1.7)+1)*.5));
+        const dh=dr*(.34+.10*(i%2));
+        const px=Math.cos(ang)*dist, pz=Math.sin(ang)*dist;
+        const dc=rainbow?spectrum[(band+i+1)%7]:(i%2?midC:darkC);
+        addPart(parts,sphG(1,7,4),rimC,px,.006,pz,0,ang,0,dr*1.12,.005,dr*.92);
+        addPart(parts,sphG(1,7,4),dc,px,dh*.90+.004,pz,0,ang,0,dr*(move?1.15:1),dh,dr*.92);
+        if(i===0){
+          addPart(sheenParts,sphG(1,6,3),sheenC,px-dr*.18,dh*1.58+.004,pz+dr*.14,0,ang,0,dr*.34,dh*.22,dr*.20);
+        }
+      }
+
+      const m=meshOf(parts,stainFinish(0));
+      m.castShadow=true;
+      m.rotation.y=-(poo.dripAngle??poo.seed??0);
+      root.add(m);
+      const sheen=meshOf(sheenParts,matGloss());
+      sheen.castShadow=false;
+      sheen.rotation.y=m.rotation.y;
+      root.add(sheen);
+      let beacon;
+      if(def.glow){
+        const beads=[];
+        for(const side of [-1,1])
+          addPart(beads,sphG(.03,6,4),lightC,0,.034,side*R*.52);
+        beacon=meshOf(beads,matGlow());beacon.rotation.y=m.rotation.y;
+        beacon.castShadow=false;root.add(beacon);
+      }
+      return makeModel(root,function(o){
+        const cur=o||poo;
+        const fresh=updateStain(m,cur,R);
+        const life=num(cur.life,1);
+        if(life<.20){
+          const u=life/.20;
+          const plop=Math.cos(u*Math.PI*1.5)*(1-u)*.24;
+          m.scale.x*=1+plop;
+          m.scale.z*=1+plop;
+          m.scale.y*=Math.max(.55,1-plop*1.3);
+        }
+        sheen.scale.copy(m.scale);
+        sheen.visible=fresh>.35;
+        if(beacon){
+          beacon.scale.setScalar(poopRadius3(cur)/R);
+          beacon.visible=fresh>0 && (rainbow || DAY3.view.night>.15);
+        }
+      });
+    }
+
     // 连喷沿行进方向铺成窄条，金丝熊留下独立小球。每个点只用一个轻量网格。
-    if(poo.trail||poo.pellet||poo.drip){
+    if(poo.trail||poo.pellet){
       const pellet=!!poo.pellet;
       const h=R*(pellet?.58:.115);
       addPart(parts,sphG(1,9,5),darkC,0,h+.004,0,0,0,0,R,h,R*(pellet?.88:1));
@@ -699,15 +1013,16 @@ const A3 = (function(){
         rad * 0.62, 0.012, rad * 0.46);
     }
 
-    /* 主体：干的是螺旋堆，稀的是一摊。每一层从地面往上叠，不往地下沉 */
-    const hMul = (flat ? 0.34 : 1) * (0.72 + (1 - runny) * 0.36 - smear * 0.20);
-    const wK = 1 + runny * 0.22 + smear * 0.15;
-    if (runny > 0.60 || flat){
-      /* 稀的：宽、低，边缘流出去 */
-      const r1 = R * 0.13, r2 = R * 0.11, r3 = R * 0.08;
-      addPart(parts, sphG(1, 10, 6), darkC, 0, r1 + 0.004, 0, 0, (poo.seed || 0), 0, R * 0.86, r1, R * 0.70);
-      addPart(parts, sphG(1, 9, 6), shadeHex(darkC, 1.14), R * 0.16, r1 * 2 + r2 * 0.5, -R * 0.10, 0, (poo.seed || 0) + 1, 0, R * 0.54, r2, R * 0.46);
-      addPart(parts, sphG(1, 8, 5), shadeHex(lightC, 0.90), -R * 0.10, r1 * 2 + r2 * 1.2 + r3 * 0.4, R * 0.08, 0, (poo.seed || 0) + 2, 0, R * 0.30, r3, R * 0.26);
+    /* 主体：宽高与体积随力度成正比增长；稀奶类偏摊开，常规与蓄力保留饱满立体堆叠 */
+    const liquidType = type === 'milk' || type === 'chilmilk' || type === 'glowmilk' || type === 'latte';
+    const hMul = (flat ? 0.34 : 1) * (0.82 + runny * 0.28 - smear * 0.24);
+    const wK = 1 + runny * 0.18 + smear * 0.15;
+    if (flat || (liquidType && runny > 0.65)){
+      /* 踩扁或极稀奶类：宽摊基底 + 中央隆起 */
+      const r1 = R * 0.17 * hMul, r2 = R * 0.14 * hMul, r3 = R * 0.10 * hMul;
+      addPart(parts, sphG(1, 10, 6), darkC, 0, r1 + 0.004, 0, 0, (poo.seed || 0), 0, R * 0.88, r1, R * 0.72);
+      addPart(parts, sphG(1, 9, 6), shadeHex(darkC, 1.14), R * 0.14, r1 * 1.85 + r2 * 0.45, -R * 0.09, 0, (poo.seed || 0) + 1, 0, R * 0.56, r2, R * 0.48);
+      addPart(parts, sphG(1, 8, 5), shadeHex(lightC, 0.90), -R * 0.08, r1 * 1.85 + r2 * 1.15 + r3 * 0.4, R * 0.07, 0, (poo.seed || 0) + 2, 0, R * 0.32, r3, R * 0.28);
     } else {
       const tiers = [
         { r: 0.64, sy: 0.50, dx: 0.00, dz: 0.00, c: darkC },
@@ -719,13 +1034,25 @@ const A3 = (function(){
       let base = 0.004;
       for (let i = 0; i < tiers.length; i++){
         const tr = tiers[i];
-        const ry = R * tr.sy * 0.24 * hMul + 0.006;
+        const ry = R * tr.sy * 0.24 * hMul + 0.0015;
         const cy = base + ry;
         addPart(parts, sphG(1, 10, 6), rainbow?spectrum[i]:tr.c,
           tr.dx * R, cy, (tr.dz + Math.sin((poo.seed || 0) + i) * 0.06) * R,
           0, (poo.seed || 0) * 0.7 + i * 0.8, 0,
           R * tr.r * wK, ry, R * tr.r * 0.84 * wK);
         base = cy + ry * 0.30;
+      }
+    }
+    if (!flat && runny > 0.55){
+      const spCount = runny >= 0.9 ? 5 : 3;
+      for (let i = 0; i < spCount; i++){
+        const a = (poo.seed || 0) * 1.7 + i * (TAU3 / spCount) + 0.25;
+        const dist = R * (0.98 + 0.26 * ((Math.sin((poo.seed || 0) * 3 + i * 2.3) + 1) * 0.5));
+        const sr = R * (0.10 + 0.06 * runny) * (0.8 + 0.35 * (i % 2));
+        const sh = sr * 0.30;
+        addPart(parts, sphG(1, 6, 4), i % 2 ? shadeHex(darkC, 1.12) : darkC,
+          Math.cos(a) * dist, sh * 0.8 + 0.004, Math.sin(a) * dist,
+          0, a, 0, sr * 1.12, sh, sr * 0.9);
       }
     }
     const m = meshOf(parts, stainFinish(0));
@@ -1237,12 +1564,12 @@ const A3 = (function(){
       }
       case 'bell': {
         shadow=0;
-        const h=2.04;
+        const h=2.04,top=item.ceilH?Math.max(2.437,item.ceilH):2.437;
         addPart(parts,cylG(.124,.122,.021,18),'#745335',0,h,0);
         for(let i=0;i<6;i++){
           const a=i*TAU3/6,x=Math.cos(a)*.096,z=Math.sin(a)*.096;
           const len=.146+i*.017;
-          if(i%2===0)wire(parts,'#846649',[[x,h,z],[0,2.304,0],[0,2.437,0]],.0025);
+          if(i%2===0)wire(parts,'#846649',[[x,h,z],[0,2.304,0],[0,top,0]],.0025);
           addPart(parts,cylG(.0018,.0018,.113,6),'#bfa27d',x,h-.056,z);
           round(metal,brass,[[-len,.015,.015],[-len+.008,.011,.011],[0,.011,.011]],12,1,x,h-.109,z);
         }
@@ -1285,7 +1612,7 @@ const A3 = (function(){
     createHuman,
     createOwner,
     createCat,
-    createCar, fleet, carHeight, carGeometry, roadWheel, writeWheels, bicycle, vehicleFinish, bakeTrim,
+    createCar, carMount:c=>carLamps.get(c), fleet, carHeight, carGeometry, vehicleMesh, roadWheel, writeWheels, bicycle, vehicleFinish, bakeTrim,
     createPoop,
     createFood,
     createItem,

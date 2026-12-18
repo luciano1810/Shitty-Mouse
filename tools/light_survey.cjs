@@ -24,15 +24,16 @@ function survey(name,p,lamps,depth=p.h){
     // Same passability mask as verify_plans. No occlusion or attenuation.
     if(['#','X','V','~'].includes(p.grid[z][x]))continue;
     const floor=p.airport&&p.level?TIDE_T1.deck(z+.5,x+.5):0;
-    let count=0;
+    let count=0,points=0;
     for(const l of lamps){
       const d2=Math.max(0,Math.abs(x+.5-l.x)-(l.dx||0)/2)**2+Math.max(0,Math.abs(z+.5-l.z)-(l.dz||0)/2)**2+(l.height-floor)**2;
       if(l.downBeam&&(l.height-floor)<=Math.sqrt(d2)*Math.cos(l.downBeam))continue;
-      if(d2<l.range**2)count++;
+      if(d2<l.range**2){count++;if(!l.dx&&!l.dz)points++;}
     }
     row.cells++;
     if(!count)row.uncovered++;
-    if(count>=3)row.threePlus++;
+    // The overlap limit concerns point lights. Adjacent diffusers share a continuous field.
+    if(points>=3)row.threePlus++;
   }
 }
 for(const b of c.allBuildings)for(let level=0;level<b.floorCount;level++){
@@ -41,6 +42,21 @@ for(const b of c.allBuildings)for(let level=0;level<b.floorCount;level++){
   for(const l of lamps){
     if(![l.x,l.z,l.height,l.range,l.power].every(Number.isFinite)||l.range<=0||l.power<=0)
       throw Error('Invalid light '+b.id+'/'+level);
+  }
+  if(!p.airport&&!p.marina&&p.ceiling){
+    if(!p.work&&!p.atrium){
+      for(const l of lamps){
+        if(!Number.isFinite(l.dx+l.dz)||l.dx<0||l.dz<0||l.dx*l.dz!==0||
+          l.x-l.dx/2<0||l.x+l.dx/2>p.w||l.z-l.dz/2<0||l.z+l.dz/2>p.h)
+          throw Error('Invalid strip '+b.id+'/'+level);
+        for(const k of [p.stairs,p.elevator])if(k&&
+          l.x+l.dx/2>k.gx&&l.x-l.dx/2<k.gx+k.w&&l.z+l.dz/2>k.gy&&l.z-l.dz/2<k.gy+k.h)
+          throw Error('Strip crossing shaft '+b.id+'/'+level);
+      }
+      if(p.meta.thinWalls&&!lamps.some(l=>l.x===.18||l.z===.18))
+        throw Error('Missing perimeter lighting '+b.id+'/'+level);
+    }
+    if(lamps.some(l=>!l.dx&&!l.dz))throw Error('Phantom pendant '+b.id+'/'+level);
   }
   if(p.airport){
     const hall=lamps.filter(l=>!l.gate);

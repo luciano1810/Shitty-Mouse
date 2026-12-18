@@ -6,6 +6,8 @@ const TideChannel=(()=>{
   // 240 条潮湾市荒诞日常新闻（其中 72 条暗中刻画「潮湾保险」的精致黑心运营）。
   // 每条格式：[栏目(<=4), 分类kind, 电视画面scene, 两行标题(每行<=12), 滚动副标题(<=21), 地点(<=10)]
   const daily=[
+    // ==================== 开局首播专题：七年零鼠患 ====================
+    ['保险专题','city','ins_trophy','潮湾连续七年零鼠患\n市民放心敞开放果盘','潮湾保险：买份防鼠险，安心睡午觉','潮湾保险'],
     // ==================== 一、潮湾保险·黑心条款与精算暗线（72条） ====================
     ['财经快讯','city','stock_chart','潮湾保险股价全线涨停\n分析师称全靠市民倒霉','董事长呼吁市民再接再厉少看脚下','潮湾交易所'],
     ['企业动态','city','ins_microscope','潮湾保险升级环保合同\n免责条款缩至零点一毫米','公司称节省纸张，建议自带电子显微镜','潮湾保险'],
@@ -350,8 +352,11 @@ const TideChannel=(()=>{
       const j=Math.floor(Math.random()*(i+1));
       const tmp=bag[i];bag[i]=bag[j];bag[j]=tmp;
     }
-    // 避免新一轮随机抽到的第一条与刚播完的上一条撞车。
-    if(bag.length>1 && daily[bag[bag.length-1]][3]===lastHeadline){
+    // 新局第一轮固定把第 0 条《七年零鼠患》放到栈顶首播，与老宅正对电视出生点完美衔接。
+    if(!lastHeadline && !archive.length){
+      const idx0=bag.indexOf(0);
+      if(idx0>=0){bag.splice(idx0,1);bag.push(0);}
+    }else if(bag.length>1 && daily[bag[bag.length-1]][3]===lastHeadline){
       const swap=Math.floor(Math.random()*(bag.length-1));
       const tmp=bag[bag.length-1];bag[bag.length-1]=bag[swap];bag[swap]=tmp;
     }
@@ -403,6 +408,10 @@ const TideChannel=(()=>{
     const time=Math.max(0,G.t||0);
     if(live&&time>=live.at&&time<live.at+live.duration){
       return {...live.story,breaking:live.breaking,progress:(time-live.at)/live.duration};
+    }
+    if(typeof TideStory!=='undefined'&&TideStory.cbdAdBroadcast){
+      const cbdAd=TideStory.cbdAdBroadcast();
+      if(cbdAd)return cbdAd;
     }
     const start=live?live.at+live.duration:0;
     const elapsed=Math.max(0,time-start)/SLOT_SECONDS,slot=Math.floor(elapsed),progress=elapsed-slot;

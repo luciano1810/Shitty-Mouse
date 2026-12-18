@@ -9,12 +9,7 @@ uniform float half_height = 0.5;
 uniform float opacity;
 uniform vec4 climate = vec4(0.0, 1.0, 0.0, 0.0);
 uniform float stylize = 1.0;
-
-float paper_hash(vec2 p){
-    vec3 k = fract(vec3(p.xyx) * vec3(0.1031, 0.11369, 0.13787));
-    k += dot(k, k.yzx + 19.17);
-    return fract((k.x + k.y) * k.z);
-}
+uniform sampler2D grain_tex : repeat_enable, filter_nearest;
 
 void fragment(){
     vec2 uv = SCREEN_UV;
@@ -55,11 +50,8 @@ void fragment(){
         graded *= mix(vec3(1.0), vec3(0.952, 1.006, 1.032), sh_k * (1.0 - 0.35 * climate.w));
         graded *= mix(vec3(1.0), vec3(1.032, 1.008, 0.948), hi_k);
 
-        // Subtle warm paper grain (fine fiber + micro tooth, static on screen like printed paper).
-        vec2 px = floor(FRAGCOORD.xy);
-        float n_fine = paper_hash(px) - 0.5;
-        float n_fiber = (paper_hash(vec2(px.x * 0.25, px.y)) + paper_hash(vec2(px.x, px.y * 0.25))) * 0.5 - 0.5;
-        float grain_v = (n_fine * 0.68 + n_fiber * 0.32) * 0.026 * stylize;
+        // Subtle warm paper grain (pre-baked 128x128 tileable fiber + micro tooth texture).
+        float grain_v = (texelFetch(grain_tex, ivec2(FRAGCOORD.xy) & ivec2(127), 0).r - 0.5) * 0.026 * stylize;
         graded += vec3(grain_v * 1.05, grain_v * 1.0, grain_v * 0.88);
 
         // Soft editorial print frame vignette at extreme corners.

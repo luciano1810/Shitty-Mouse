@@ -125,7 +125,9 @@ const fixed={
   "arcade-114":[-11,44,10,11,-6,43,"N",2,"oldtown","小满花铺",1,"retail"],
   "arcade-115":[-10,60,10,11,-5,71,"S",2,"oldtown","海风茶楼",2,"restaurant"],
   "arcade-116":[-10,77,10,11,-5,88,"S",2,"oldtown","阿福杂货",1,"retail"],
-  "arcade-117":[-44,-17,14,12,-30,-11,"E",7,"oldtown","望海冰室",3,"restaurant"]
+  "arcade-117":[-44,-17,14,12,-30,-11,"E",7,"oldtown","望海冰室",3,"restaurant"],
+  "arcade-118":[145,-22,13,12,151,-23,"N",2,"oldtown","北堤饼家",2,"restaurant"],
+  "arcade-119":[160,-22,14,12,167,-23,"N",2,"oldtown","堤北咖啡",2,"retail"]
 };
 for(const [key,row] of Object.entries(fixed)){
   const [x,y,w,h,ex,ey,dir,span]=row;

@@ -104,7 +104,7 @@ const CITYACT = (function(){
     { type: 'busStop', name: '公交站牌', show: 'item', pts: 1,
       variants: [{ key: 'wait', label: '看公交牌', hint: '末班 23:40 · 别等了', tint: 0x9cc2ff }] },
     { type: 'manhole', name: '井盖', show: 'source', pts: 2,
-      variants: [{ key: 'sewer', label: '掀井盖', hint: '钻进下水道 · 原路返回', tint: 0x9cffb0 }] },
+      variants: [{ key: 'sewer', label: '钻进下水道', hint: '掀盖进入地下管网 · 洗味甩追兵并跨街穿行', tint: 0x9cffb0 }] },
     { type: 'barrier', name: '施工路障', show: 'npc', pts: 1,
       variants: [{ key: 'push', label: '挪开路障', hint: '挡路的横杆 · 挪开一条缝', tint: 0xff8a4a }] }
   ];
@@ -1543,10 +1543,10 @@ const CITYACT = (function(){
   /* 按 district.kind 分配，而不是按区名：CITY3D 以后再加区，
      只要 kind 落在这些类里就自动有内容；未知 kind 走 DEFAULT_PLAN。 */
   const KIND_PLAN = {
-    downtown: ['vending', 'atm', 'phone', 'busStop', 'trash', 'newsstand', 'piano', 'hydrant', 'foodStall', 'mailbox'],
-    commercial: ['vending', 'foodStall', 'newsstand', 'atm', 'bike', 'phone', 'trash', 'busStop', 'piano', 'barrier'],
-    residential: ['trash', 'mailbox', 'parcel', 'bike', 'hydrant', 'vending', 'cone', 'busStop'],
-    civic: ['piano', 'foodStall', 'bike', 'trash', 'mailbox', 'newsstand', 'hydrant', 'busStop'],
+    downtown: ['vending', 'atm', 'phone', 'busStop', 'trash', 'newsstand', 'piano', 'hydrant', 'foodStall', 'mailbox', 'manhole'],
+    commercial: ['vending', 'foodStall', 'newsstand', 'atm', 'bike', 'phone', 'trash', 'busStop', 'piano', 'barrier', 'manhole'],
+    residential: ['trash', 'mailbox', 'parcel', 'bike', 'hydrant', 'vending', 'cone', 'busStop', 'manhole'],
+    civic: ['piano', 'foodStall', 'bike', 'trash', 'mailbox', 'newsstand', 'hydrant', 'busStop', 'manhole'],
     industrial: ['cone', 'barrier', 'hydrant', 'trash', 'vending', 'foodStall', 'mailbox', 'manhole'],
     waterfront: ['foodStall', 'bike', 'piano', 'newsstand', 'trash', 'atm', 'phone', 'busStop', 'manhole']
   };
@@ -2104,8 +2104,23 @@ const CITYACT = (function(){
     if(!auto.on && typeof G!=='undefined' && (!!G.inBuilding!==rec.indoor ||
        (rec.indoor && rec.planKey!==indoor.key))) return;
     const pts = award(rec);
-    if(pts && !auto.on && typeof CITYPLAY!=='undefined'){
+    if (!auto.on && rec.type === 'manhole' && typeof TideSewer !== 'undefined' && TideSewer.enterFromManhole){
+      startAnim(rec, 'cover', 2.4, {});
+      emit(rec, 0x7dffb0, 14, 60, 'up');
+      cue(rec, 'manhole');
+      if (TideSewer.enterFromManhole(rec)){
+        lastUsed = { id: rec.id, type: rec.type, label: rec.label, name: rec.name, indoor: false, pts: pts, t: +now.toFixed(2) };
+        useCount++;
+        return;
+      }
+    }
+    const sysRes = (!auto.on && typeof TideWorldSystems !== 'undefined' && TideWorldSystems.onCityActUse)
+      ? TideWorldSystems.onCityActUse(rec, { pts: pts, viaI3: viaI3 })
+      : null;
+    if(pts && !auto.on && typeof CITYPLAY!=='undefined' && !(sysRes && sysRes.skipLegacyAct)){
       CITYPLAY.act(rec);
+      questTick('cityact',1);
+    } else if (pts && !auto.on && sysRes && sysRes.skipLegacyAct){
       questTick('cityact',1);
     }
     const v = rec.variant.tint;
@@ -2157,11 +2172,11 @@ const CITYACT = (function(){
       case 'hydrant':
         rec.parts.jet && (rec.parts.jet.visible = true);
         rec.parts.puddle && (rec.parts.puddle.visible = true);
-        startAnim(rec, 'jet', 5.4, {});
+        startAnim(rec, 'jet', rec.needsNpcRepair ? 16.0 : 5.4, {});
         emit(rec, 0xbfe8ff, 22, 150, 'jet');
         ring(rec, 0x6fd6ff, 0.3, 1.6, 0.5);
         cue(rec, 'water');
-        say(rec, pts ? rec.label + ' · 水柱喷出来了' : rec.label + ' · 水还在流');
+        say(rec, sysRes?.msg || (pts ? rec.label + ' · 水柱喷出来了' : rec.label + ' · 水还在流'));
         break;
       case 'cone':
         startAnim(rec, 'kick', 0.6, { dir: playerKnown && player.x < rec.px ? 1 : -1 });
@@ -2282,7 +2297,10 @@ const CITYACT = (function(){
       default:
         emit(rec, v, 8, 45, 'up');
         cue(rec, 'buy');
-        say(rec, pts ? rec.label : rec.label + ' · 没反应');
+        say(rec, sysRes?.msg || (pts ? rec.label : rec.label + ' · 没反应'));
+    }
+    if (sysRes && sysRes.msg && rec.type !== 'hydrant' && rec.variant.effect){
+      say(rec, sysRes.msg);
     }
     /* I3 命中帧会自己发一次 G3.feed；只有 I3 缺席/被占用时才补一次，
        否则同一次交互会震两下、喷两批粒子。 */
@@ -2320,11 +2338,11 @@ const CITYACT = (function(){
   }
 
   function updateAnim(rec, dt){
-    if (rec.toppled && !rec.anim && now >= rec.recoverAt){
+    if (rec.toppled && !rec.anim && !rec.needsNpcRepair && rec.recoverAt && now >= rec.recoverAt){
       startAnim(rec, 'recover', 0.55, {});
       rec.toppled = false;
     }
-    if (rec.respawnAt && now >= rec.respawnAt){
+    if (rec.respawnAt && !rec.needsNpcRepair && now >= rec.respawnAt){
       rec.respawnAt = 0;
       resetPivot(rec);
       emit(rec, 0xd9742a, 6, 30, 'up');
@@ -2342,7 +2360,7 @@ const CITYACT = (function(){
       const e = easeOut(k);
       rec.pivot.rotation.z = a.dir * 1.28 * e;
       rec.pivot.position.y = 0.20 * e;
-      if (k >= 1){ rec.toppled = true; rec.recoverAt = now + 9.0; rec.anim = null; }
+      if (k >= 1){ rec.toppled = true; rec.recoverAt = rec.needsNpcRepair ? 0 : now + 9.0; rec.anim = null; }
     } else if (a.mode === 'recover'){
       const e = smooth(k);
       rec.pivot.rotation.z = a.dir * 1.28 * (1 - e);
@@ -2356,7 +2374,8 @@ const CITYACT = (function(){
       rec.pivot.rotation.z = a.dir * e * 1.2;
       if (k >= 1){
         rec.pivot.visible = false;
-        rec.respawnAt = now + 4.2;
+        rec.toppled = true;
+        rec.respawnAt = rec.needsNpcRepair ? 0 : now + 4.2;
         rec.anim = null;
       }
     } else if (a.mode === 'lean'){
@@ -2696,6 +2715,9 @@ const CITYACT = (function(){
     for (const rec of outdoorRecs.concat(indoor.recs)){
       rec.lastUse = -99; rec.nextRewardAt = -99; rec.committed = false;
       rec.anim = null; rec.toppled = false; rec.recoverAt = 0; rec.respawnAt = 0;
+      rec.needsNpcRepair = false; rec.shorted = false; rec.flooding = false;
+      rec.sprinklered = false; rec.cashDrained = false; rec.bashed = false;
+      rec.obstacleId = null; rec.repairTask = null;
       if (rec.parts){
         if (rec.parts.jet) rec.parts.jet.visible = false;
         if (rec.parts.puddle) rec.parts.puddle.visible = false;
@@ -2715,6 +2737,33 @@ const CITYACT = (function(){
     clearDebris(); clearParticles();
     return true;
   };
+  api.outdoorRecs = function(){ ensureOutdoor(); return outdoorRecs; };
+  api.indoorRecs = function(){ return indoor.recs; };
+  api.toppleRec = function(rec, dir){
+    if (!rec || rec.broken || rec.toppled) return false;
+    rec.needsNpcRepair = true;
+    startAnim(rec, 'topple', 0.52, { dir: dir || 1 });
+    return true;
+  };
+  api.restoreRec = function(rec){
+    if (!rec) return false;
+    rec.needsNpcRepair = false; rec.shorted = false; rec.flooding = false;
+    rec.sprinklered = false; rec.cashDrained = false; rec.bashed = false;
+    rec.respawnAt = 0; rec.recoverAt = 0; rec.nextRewardAt = now + 2;
+    if (rec.parts){
+      if (rec.parts.jet) rec.parts.jet.visible = false;
+      if (rec.parts.puddle) rec.parts.puddle.visible = false;
+    }
+    if (rec.toppled && rec.pivot){
+      rec.toppled = false;
+      if (!rec.pivot.visible){ resetPivot(rec); }
+      else startAnim(rec, 'recover', 0.55, { dir: rec.anim?.dir || 1 });
+    } else if (rec.pivot){
+      resetPivot(rec);
+    }
+    return true;
+  };
+  api.emitFx = function(rec, color, count, power, kind){ emit(rec, color, count, power, kind); };
 
   api.debugPlan = function(){
     const list = planOutdoor();

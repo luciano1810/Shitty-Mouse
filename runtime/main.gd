@@ -157,7 +157,6 @@ func _boot() -> void:
 	print("[Tide] 运行环境已加载  ",Time.get_ticks_msec()-cold_start," ms")
 	if not no_pointer or verify_mode or benchmark:
 		_setup_sound()
-	loading = false
 	if portrait_mode:
 		commands.append(["photo",0])
 	elif inspect_mode:
@@ -184,6 +183,7 @@ func _boot() -> void:
 			diagnostic = load("res://runtime/verify.gd").new()
 			add_child(diagnostic)
 			diagnostic.setup(self,benchmark)
+	loading = false
 
 func _open_title() -> void:
 	splash = null
@@ -207,12 +207,12 @@ func _setup_sound() -> void:
 		eq.set_band_gain_db(5, -1.4)
 		AudioServer.add_bus_effect(bus_idx, eq)
 		sound_reverb = AudioEffectReverb.new()
-		sound_reverb.room_size = 0.18
-		sound_reverb.damping = 0.72
-		sound_reverb.spread = 0.80
-		sound_reverb.hipass = 0.24
-		sound_reverb.dry = 0.97
-		sound_reverb.wet = 0.04
+		sound_reverb.room_size = 0.24
+		sound_reverb.damping = 0.54
+		sound_reverb.spread = 0.85
+		sound_reverb.hipass = 0.18
+		sound_reverb.dry = 0.94
+		sound_reverb.wet = 0.06
 		AudioServer.add_bus_effect(bus_idx, sound_reverb)
 		var comp = AudioEffectCompressor.new()
 		comp.threshold = -8.0
@@ -260,14 +260,56 @@ func _setup_tv_audio() -> void:
 	tv_cache_path = OS.get_cache_dir().path_join("tide_tv_clip.wav")
 
 func _tv_synth_worker(text: String) -> void:
-	var out_path := tv_cache_path
-	var exit_code := -1
-	if OS.get_name() == "macOS":
-		var out_lines := []
-		exit_code = OS.execute("say", ["-v", "Tingting", "-r", "205", "-o", out_path, "--file-format=WAVE", "--data-format=LEI16@22050", text], out_lines, false)
-	var wav: AudioStreamWAV = null
-	if exit_code == 0 and FileAccess.file_exists(out_path):
-		wav = AudioStreamWAV.load_from_file(out_path)
+	# 跨平台程序化电视新闻音频：三音新闻快讯提示音 + 卡通电台播音嘀咕声（替代 macOS 机械 say）
+	var sr := 22050
+	var is_breaking := text.contains("快讯") or text.contains("突发") or text.contains("紧急") or text.contains("！")
+	var syllables := clampi(int(text.length() * 0.42), 5, 16)
+	var chime_dur := 0.42
+	var total_dur := chime_dur + 0.12 + float(syllables) * 0.125 + 0.18
+	var total_samples := int(total_dur * sr)
+	var pcm := PackedByteArray()
+	pcm.resize(total_samples * 2)
+	var chime_notes := [784.0, 987.77, 1174.66] if is_breaking else [523.25, 659.25, 783.99]
+	var seed_val := int(abs(text.hash())) % 10000
+	# 1) 三音电台快讯提示音
+	for n in 3:
+		var t0 := float(n) * 0.12
+		var f := float(chime_notes[n])
+		var dur := 0.18 if n < 2 else 0.26
+		var i0 := int(t0 * sr)
+		var i1 := mini(total_samples, int((t0 + dur) * sr))
+		for i in range(i0, i1):
+			var lt := float(i - i0) / float(sr)
+			var env := minf(1.0, lt / 0.008) * exp(-lt * 11.5)
+			var s := (sin(TAU * f * lt) * 0.72 + sin(TAU * f * 2.0 * lt) * 0.22) * env * 0.34
+			var prev := pcm.decode_s16(i * 2)
+			pcm.encode_s16(i * 2, clampi(prev + int(s * 32767.0), -32768, 32767))
+	# 2) 卡通播音员节奏嘀咕声（双共振峰感，随文本哈希起伏）
+	var cursor := chime_dur + 0.10
+	for k in syllables:
+		seed_val = (seed_val * 1103515245 + 12345) & 0x7fffffff
+		var base_f := (250.0 if is_breaking else 210.0) + float(seed_val % 145)
+		var syl_dur := 0.072 + float((seed_val >> 8) % 35) * 0.001
+		var gap := 0.028 + (0.045 if (k % 4 == 3) else 0.0)
+		var i0 := int(cursor * sr)
+		var i1 := mini(total_samples, int((cursor + syl_dur) * sr))
+		var glide := 1.0 + (float((seed_val >> 16) % 21) - 10.0) * 0.012
+		var phase := 0.0
+		for i in range(i0, i1):
+			var lt := float(i - i0) / float(sr)
+			var u := lt / maxf(0.001, syl_dur)
+			var freq := lerpf(base_f, base_f * glide, u)
+			phase += TAU * freq / float(sr)
+			var env := sin(PI * u) * (1.0 - 0.18 * u)
+			var voice := (sin(phase) * 0.58 + sin(phase * 2.0) * 0.28 + sin(phase * 3.0) * 0.14) * env * 0.28
+			var prev := pcm.decode_s16(i * 2)
+			pcm.encode_s16(i * 2, clampi(prev + int(voice * 32767.0), -32768, 32767))
+		cursor += syl_dur + gap
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = sr
+	wav.stereo = false
+	wav.data = pcm
 	tv_mutex.lock()
 	tv_pending_stream = wav
 	tv_busy = false
@@ -504,8 +546,11 @@ func _finish_prepare() -> bool:
 			physics_world.suspend(true)
 		extra_mats = physics_world.forms.prewarm()
 		extra_mats.append_array(physics_world.fx.prewarm_materials())
+		physics_world.fx.prewarm_begin()
 		commands.append(["prewarm_pso"])
 		stage.prewarm_begin(int(snapshot.get("quality", 2)), float(snapshot.get("scale", 1.0)), extra_mats)
+		if interface and interface.atlas and not interface.atlas.ui:
+			interface.atlas.build(interface)
 		pso_warm_stage = 1
 	if overlay and overlay.has_method("get_replaced_building_ids"):
 		var replaced: PackedStringArray = overlay.get_replaced_building_ids()
@@ -571,15 +616,20 @@ func _process(dt: float) -> void:
 			if launch_frames == 0:
 				launch_frames = 1
 				return
-			if not commands.is_empty():
-				var ev = commands
-				commands = []
-				var info_pre = _send(ev, 0.0)
-				if halted:
-					return
-				snapshot = info_pre
+			if launch_frames == 1:
+				if not commands.is_empty():
+					var ev = commands
+					commands = []
+					var info_pre = _send(ev, 0.0)
+					if halted:
+						return
+					snapshot = info_pre
+				launch_frames = 2
+				return
 			if pso_warm_stage == 1:
 				stage.prewarm_end()
+				if physics_world and physics_world.fx:
+					physics_world.fx.prewarm_end()
 				pso_warm_stage = 2
 			launch_stage = LaunchStage.START_WORLD
 			launch_label = "正在初始化街区场景与主角…"
@@ -649,6 +699,8 @@ func _process(dt: float) -> void:
 		diagnostic.before_frame()
 	if pso_warm_stage == 1 and script_frame > 1:
 		stage.prewarm_end()
+		if physics_world and physics_world.fx:
+			physics_world.fx.prewarm_end()
 		if snapshot.get("mode", "title") == "title" and not commands.any(func(c): return c is Array and c.size() > 0 and c[0] == "start"):
 			commands.push_front(["prewarm_clear"])
 		pso_warm_stage = 2
@@ -675,8 +727,9 @@ func _process(dt: float) -> void:
 			var r_target = clampf(float(info.env.get("room", 0.0)), 0.0, 1.0)
 			if absf(r_target - sound_room_blend) > 0.02:
 				sound_room_blend = r_target if sound_room_blend < 0.0 else lerpf(sound_room_blend, r_target, minf(1.0, step * 4.0))
-				sound_reverb.room_size = lerpf(0.16, 0.26, sound_room_blend)
-				sound_reverb.wet = lerpf(0.03, 0.07, sound_room_blend)
+				sound_reverb.room_size = lerpf(0.22, 0.64, sound_room_blend)
+				sound_reverb.damping = lerpf(0.62, 0.42, sound_room_blend)
+				sound_reverb.wet = lerpf(0.05, 0.24, sound_room_blend)
 	if overlay and not portrait_mode and info.has("city") and info.city is Dictionary and info.city.has("room"):
 		var room_id := ""
 		var room_data: Variant = info.city.get("room", null)
@@ -692,6 +745,9 @@ func _process(dt: float) -> void:
 		physics_world.particle_quality = stage.graphics.get("fx",-1)
 		physics_world.sync(info.physics,info.quality,step)
 	elif physics_world:
+		var p_serial = int(info.get("physicsSerial", physics_world.serial))
+		if p_serial != physics_world.serial:
+			physics_world.clear(p_serial)
 		physics_world.suspend(true)
 	dynamics_ms = (Time.get_ticks_usec()-timer)*.001
 	if info.has("prefs") and not no_pointer:

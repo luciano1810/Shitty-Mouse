@@ -2471,7 +2471,7 @@ const CI3 = (function(){
     }
     if(!decorative && this.shellPlan && geo===GEO.box && fin!=='emit'){
       window.CONTACT3?.wall(this.shellPlan,x,y,z,sx,sy,sz,ry,this.partition);
-    } else if(fin!=='emit' && geo===GEO.box && Math.min(sx,sy,sz)>=.018 && Math.max(sx,sy,sz)>.07){
+    } else if(fin!=='emit' && geo===GEO.box && Math.min(sx,sy,sz)>=.048 && Math.max(sx,sy,sz)>.14){
       geo=FORM3.bevel(sx,sy,sz);
       M.compose(_v,_q,_s.set(1,1,1));
     }
@@ -2486,20 +2486,40 @@ const CI3 = (function(){
     _c.setHex(color === undefined ? 0xffffff : color).convertSRGBToLinear();
     const cr = _c.r, cg = _c.g, cb = _c.b;
     const pos = b.pos, nor = b.nor, uv = b.uv, col = b.col;
+    const me = M.elements, ne = _m3.elements;
+    const m00 = me[0], m01 = me[4], m02 = me[8],  m03 = me[12];
+    const m10 = me[1], m11 = me[5], m12 = me[9],  m13 = me[13];
+    const m20 = me[2], m21 = me[6], m22 = me[10], m23 = me[14];
+    const n00 = ne[0], n01 = ne[3], n02 = ne[6];
+    const n10 = ne[1], n11 = ne[4], n12 = ne[7];
+    const n20 = ne[2], n21 = ne[5], n22 = ne[8];
+    const pArr = pa.array, nArr = na ? na.array : null, uArr = ua ? ua.array : null;
+    const iArr = idx ? idx.array : null;
+    const doShade = !!(nArr && key !== 'emit' && key !== 'floor' && key !== 'glass');
     for (let i = 0; i < total; i++){
-      const j = idx ? idx.getX(i) : i;
-      _v.fromBufferAttribute(pa, j).applyMatrix4(M);
-      pos.push(_v.x, _v.y, _v.z);
-      if (na){
-        _n.fromBufferAttribute(na, j).applyMatrix3(_m3).normalize();
-        nor.push(_n.x, _n.y, _n.z);
+      const j = iArr ? iArr[i] : i;
+      const j3 = j * 3;
+      const px = pArr[j3], py = pArr[j3 + 1], pz = pArr[j3 + 2];
+      const vx = m00 * px + m01 * py + m02 * pz + m03;
+      const vy = m10 * px + m11 * py + m12 * pz + m13;
+      const vz = m20 * px + m21 * py + m22 * pz + m23;
+      pos.push(vx, vy, vz);
+      let ny = 1;
+      if (nArr){
+        const nx0 = nArr[j3], ny0 = nArr[j3 + 1], nz0 = nArr[j3 + 2];
+        let nx = n00 * nx0 + n01 * ny0 + n02 * nz0;
+        ny = n10 * nx0 + n11 * ny0 + n12 * nz0;
+        let nz = n20 * nx0 + n21 * ny0 + n22 * nz0;
+        const il = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+        nx *= il; ny *= il; nz *= il;
+        nor.push(nx, ny, nz);
       } else nor.push(0, 1, 0);
-      if(surface)uv.push(surface,0);
-      else if (ua) uv.push(ua.getX(j), ua.getY(j)); else uv.push(0, 0);
+      if (surface) uv.push(surface, 0);
+      else if (uArr) uv.push(uArr[j * 2], uArr[j * 2 + 1]); else uv.push(0, 0);
       // 接近地面和朝下的侧边减少一点反光，保留门厅灯和窗景亮度。
-      const shade=na && key!=='emit' && key!=='floor' && key!=='glass' ?
-        1-.105*Math.max(0,-_n.y)-.13*Math.max(0,1-Math.abs(_v.y)*5) : 1;
-      col.push(cr*shade, cg*shade, cb*shade);
+      const shade = doShade ?
+        1 - .105 * (ny < 0 ? -ny : 0) - .13 * Math.max(0, 1 - Math.abs(vy) * 5) : 1;
+      col.push(cr * shade, cg * shade, cb * shade);
     }
     this.tris += total / 3;
   };
@@ -2557,20 +2577,38 @@ const CI3 = (function(){
     const idx = geo.index;
     const total = idx ? idx.count : pa.count;
     if (!total) return;
-    const nm = new THREE.Matrix3().getNormalMatrix(matrix);
+    _m3.getNormalMatrix(matrix);
     _c.setHex(colorFill === undefined ? 0xffffff : colorFill).convertSRGBToLinear();
     const fr = _c.r, fg = _c.g, fb = _c.b;
     const pos = bucket.pos, nor = bucket.nor, uv = bucket.uv, col = bucket.col;
+    const me = matrix.elements, ne = _m3.elements;
+    const m00 = me[0], m01 = me[4], m02 = me[8],  m03 = me[12];
+    const m10 = me[1], m11 = me[5], m12 = me[9],  m13 = me[13];
+    const m20 = me[2], m21 = me[6], m22 = me[10], m23 = me[14];
+    const n00 = ne[0], n01 = ne[3], n02 = ne[6];
+    const n10 = ne[1], n11 = ne[4], n12 = ne[7];
+    const n20 = ne[2], n21 = ne[5], n22 = ne[8];
+    const pArr = pa.array, nArr = na ? na.array : null, uArr = ua ? ua.array : null, cArr = ca ? ca.array : null;
+    const iArr = idx ? idx.array : null;
     for (let i = 0; i < total; i++){
-      const j = idx ? idx.getX(i) : i;
-      _v.fromBufferAttribute(pa, j).applyMatrix4(matrix);
-      pos.push(_v.x, _v.y, _v.z);
-      if (na){
-        _n.fromBufferAttribute(na, j).applyMatrix3(nm).normalize();
-        nor.push(_n.x, _n.y, _n.z);
+      const j = iArr ? iArr[i] : i;
+      const j3 = j * 3;
+      const px = pArr[j3], py = pArr[j3 + 1], pz = pArr[j3 + 2];
+      pos.push(
+        m00 * px + m01 * py + m02 * pz + m03,
+        m10 * px + m11 * py + m12 * pz + m13,
+        m20 * px + m21 * py + m22 * pz + m23
+      );
+      if (nArr){
+        const nx0 = nArr[j3], ny0 = nArr[j3 + 1], nz0 = nArr[j3 + 2];
+        let nx = n00 * nx0 + n01 * ny0 + n02 * nz0;
+        let ny = n10 * nx0 + n11 * ny0 + n12 * nz0;
+        let nz = n20 * nx0 + n21 * ny0 + n22 * nz0;
+        const il = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+        nor.push(nx * il, ny * il, nz * il);
       } else nor.push(0, 1, 0);
-      if (ua) uv.push(ua.getX(j), ua.getY(j)); else uv.push(0, 0);
-      if (ca) col.push(ca.getX(j), ca.getY(j), ca.getZ(j));
+      if (uArr) uv.push(uArr[j * 2], uArr[j * 2 + 1]); else uv.push(0, 0);
+      if (cArr) col.push(cArr[j3], cArr[j3 + 1], cArr[j3 + 2]);
       else col.push(fr, fg, fb);
     }
   }
@@ -2718,14 +2756,13 @@ const CI3 = (function(){
     if(plan.marina)yield* TIDE_MARINA_LAYOUT.fitOut(plan,group,batch,owned,
       {Batch,finishBatch,mallFountain,verticalOpenings,makeCanvas});
     else if(plan.atrium)yield* buildAtrium(plan,group,batch,owned);
-    else buildCeiling(plan,batch,group);
+    else buildCeiling(plan,batch);
     if(plan.elevator){
       const doors=new Batch();
       buildLanding(plan.lift,doors);
       group.add(finishBatch(doors,'ci3:lift-shell',owned));
     }
     if(plan.flight)buildStairs(plan,group,batch,owned);
-    if(!plan.meta.thinWalls && !plan.work)buildPendants(plan,group,batch);
     yield;
     const shell = finishBatch(batch, 'ci3:shell', owned);
     group.add(shell);
@@ -2832,7 +2869,7 @@ const CI3 = (function(){
     p.panels.set(x+','+z,panel);
     return panel;
   }
-  function buildThinEnvelope(p,batch){
+  function buildThinEnvelope(p,batch,put){
     const {x0,y0,w,h,exit:e}=p;
     const mall=!!p.atrium, oak=mall?0x9c6038:0x805d47,edge=mall?0xb89155:0x605246;
     const pal=PROGRAMS[p.program],wall=mall?0xd9cbb5:mixHex(pal.wall,0xe6d7c3,.43);
@@ -2842,7 +2879,7 @@ const CI3 = (function(){
     ]){
       const inward=(side==='W'||side==='N')?1:-1;
       function pane(u,off,y,l,d,ht,col,mat){
-        batch.box(col,dx?l:d,ht,dx?d:l,x+dx*u+dz*off*inward,y,z+dz*u+dx*off*inward,mat);
+        batch?.box(col,dx?l:d,ht,dx?d:l,x+dx*u+dz*off*inward,y,z+dz*u+dx*off*inward,mat);
       }
       // 玻璃、压条和帘片跟随所在墙板破坏，不扩大窗台或影响通行。
       const yaw=Math.atan2(dz*inward,dx*inward);
@@ -2858,7 +2895,7 @@ const CI3 = (function(){
       let runStart=-1;
       for(let i=0;i<len;i++){
         const u=i+.5;
-        batch.partition=null;
+        if(batch)batch.partition=null;
         const [tx,tz]=tileAt(i);
         const shaft=inShaft(tx,tz);
         if(!shaft){
@@ -2867,6 +2904,7 @@ const CI3 = (function(){
           solidRuns.push([runStart,i]);
           runStart=-1;
         }
+        if(!batch)continue;
         if(i===opening){
           pane(u,0,2.76,1,.12,.68,wall);
           for(const j of [-1,1])pane(u+j*.47,.052,1.19,.06,.10,2.4,edge,'metal');
@@ -2928,7 +2966,7 @@ const CI3 = (function(){
         }
       }
       if(runStart>=0)solidRuns.push([runStart,len]);
-      batch.partition=null;
+      if(batch)batch.partition=null;
       for(const [a,b] of solidRuns){
         let start=a,end=b;
         if(dz){
@@ -2940,7 +2978,12 @@ const CI3 = (function(){
         if(span<=.02)continue;
         const mid=(start+end)/2;
         pane(mid,.089,2.95,span,.19,.165,edge,'metal');
-        if(span>.12)pane(mid,.18,2.87,span-.10,.05,.042,0xffe0a6,'emit');
+        if(span>.12){
+          const length=span-.10,off=.18;
+          pane(mid,off,2.87,length,.05,.042,0xffe0a6,'emit');
+          put?.(x-x0+dx*mid+dz*off*inward,z-y0+dz*mid+dx*off*inward,
+            2.83,4.6,.38,null,null,false,dx*length,dz*length);
+        }
       }
     }
   }
@@ -3455,7 +3498,7 @@ const CI3 = (function(){
     return holes;
   }
 
-  function buildCeiling(plan,batch,group){
+  function buildCeiling(plan,batch){
     if(!plan.ceiling)return;
     const {w,h,x0,y0,lift:g}=plan;
     const border=plan.meta.thinWalls?0:.5;
@@ -3478,7 +3521,14 @@ const CI3 = (function(){
       for(const z of [g.rear,g.door])batch.box(C.metalD,2*g.half,d,.045,g.x,y,z);
     }
 
-    // 保留办公室的方格吊顶，住宅和店铺沿墙布置窄条灯。
+    ceilingPanels(plan,batch);
+  }
+
+  // Geometry and layout share the same mask, including the stair and lift cores.
+  function ceilingPanels(plan,batch,put){
+    const {w,h,x0,y0}=plan,border=plan.meta.thinWalls?0:.5;
+    const bottom=plan.ceilY-plan.floorY-.005,pal=PROGRAMS[plan.program];
+    const plaster=plan.work?0xb4bec6:mixHex(0xeeeae0,pal.wall,.19);
     const inCore=(x,z)=>[plan.stairs,plan.elevator].some(k=>k &&
       x>=k.gx && x<k.gx+k.w && z>=k.gy && z<k.gy+k.h);
     if(plan.work){
@@ -3487,22 +3537,73 @@ const CI3 = (function(){
         const l=Math.max(x,border),r=Math.min(x+1,w-border);
         const t=Math.max(z,border),b=Math.min(z+1,h-border);
         const cx=x0+(l+r)/2,cz=y0+(t+b)/2;
-        batch.plane(0xdde2e2,r-l-.014,b-t-.014,cx,bottom-.007,cz,PI/2,0,'rough');
+        batch?.plane(0xdde2e2,r-l-.014,b-t-.014,cx,bottom-.007,cz,PI/2,0,'rough');
         if(x%3===2 && z%3===2 && x<w-1 && z<h-1){
-          batch.plane(pal.light,.82,.48,cx,bottom-.016,cz,PI/2,0,'emit');
-          LIGHT3.bar(group,cx,bottom-.07,cz,.82,0,1.13);
+          batch?.plane(pal.light,.82,.48,cx,bottom-.016,cz,PI/2,0,'emit');
+          put?.(cx-x0,cz-y0,bottom-.07,5.2,1.13,null,null,false,.82,0);
         }
       }
       return;
     }
-    const trim=mixHex(plaster,0x7e7563,.4);
-    for(const z of [1,h-2])for(let x=1;x<w-1;x++){
-      if(inCore(x,z))continue;
-      const cx=x0+x+.5,cz=y0+z+(z===1?.18:.82);
-      batch.box(trim,1,.05,.29,cx,bottom-.024,cz);
-      if((x+z)%3===0){
-        batch.box(pal.light,.79,.012,.078,cx,bottom-.055,cz,'emit');
-        LIGHT3.bar(group,cx,bottom-.11,cz,.79,0,.84);
+    const industrial=plan.program==='industrial';
+    const trim=industrial?C.metalD:mixHex(plaster,0x7e7563,.4);
+    const clear=(x,z)=>x>=0&&z>=0&&x<w&&z<h&&!inCore(x,z)&&
+      !['#','V','~'].includes(plan.grid[Math.floor(z)][Math.floor(x)]);
+    function lamp(x,z,dx,dz,power){
+      const drop=industrial?.20:0,y=bottom-drop;
+      const width=industrial?.24:.17;
+      const rods=drop?Math.max(2,Math.ceil((dx+dz)/3)):0;
+      for(let i=0;i<rods;i++){
+        const t=(i+.5)/rods-.5;
+        batch?.box(trim,.025,drop,.025,x0+x+t*dx,y+drop/2,y0+z+t*dz,'metal');
+      }
+      batch?.box(trim,(dx||width)+.07,.06,(dz||width)+.07,x0+x,y-.03,y0+z,'metal');
+      batch?.box(pal.light,dx||width,.022,dz||width,x0+x,y-.071,y0+z,'emit');
+      put?.(x,z,y-.10,5.6,power,null,null,false,dx,dz);
+    }
+
+    // Short fittings follow dining tables and rooms. Fill the remaining open space.
+    if(['restaurant','apartment','hotel'].includes(plan.program)){
+      const placed=[];
+      function panel(x,z,gap){
+        if(placed.some(([u,v])=>(u-x)**2+(v-z)**2<gap*gap))return;
+        for(const len of [1.6,.76])for(const dx of [len,0]){
+          const dz=len-dx;
+          if(![-1,0,1].every(i=>[-1,0,1].every(j=>clear(x+i*(dx||.24)/2,z+j*(dz||.24)/2))))continue;
+          lamp(x,z,dx,dz,1.95);
+          placed.push([x,z]);
+          return;
+        }
+      }
+      for(const o of plan.objs)if(o.kind==='diningtable')
+        panel(o.x-x0+o.w/2,o.y-y0+o.h/2,2);
+      for(const r of plan.rooms)panel(r.x+r.w/2,r.y+r.h/2,2.5);
+      const cols=Math.ceil(w/4.5),rows=Math.ceil(h/4.5);
+      for(let i=0;i<cols;i++)for(let j=0;j<rows;j++)
+        panel((i+.5)*w/cols,(j+.5)*h/rows,3.1);
+      return;
+    }
+
+    // Keep continuous runs parallel to shelf fronts or across parking bays.
+    const shelves=plan.objs.filter(o=>o.kind==='shelf');
+    const horizontal=plan.program==='parking'||(shelves.length?
+      shelves.reduce((sum,o)=>sum+o.w-o.h,0)>=0:w>=h);
+    const across=horizontal?h:w,along=horizontal?w:h;
+    const lanes=Math.max(1,Math.round(across/4));
+    const overShelf=v=>shelves.some(o=>horizontal?
+      v>=o.y-y0&&v<o.y-y0+o.h:v>=o.x-x0&&v<o.x-x0+o.w);
+    for(let i=0;i<lanes;i++){
+      const center=(i+.5)*across/lanes;
+      const v=[center,center-1,center+1].find(t=>t>=1&&t<=across-1&&!overShelf(t))??center;
+      let start=-1;
+      for(let u=0;u<=along;u++){
+        if(u<along&&[-.13,.13].every(d=>horizontal?clear(u+.5,v+d):clear(v+d,u+.5))){
+          if(start<0)start=u;
+        }else if(start>=0){
+          const mid=(start+u)/2,len=u-start-Math.min(1.2,(u-start)*.35);
+          lamp(horizontal?mid:v,horizontal?v:mid,horizontal?len:0,horizontal?0:len,industrial?1.35:1.2);
+          start=-1;
+        }
       }
     }
   }
@@ -3651,73 +3752,6 @@ const CI3 = (function(){
     if(low)between(false);
   }
 
-  // 按房间尺寸与入口/电梯位置规划合理的顶灯点位，吊灯实体与实际光源共用同一布局。
-  function ceilingLightSpots(plan){
-    const w = Math.max(2, plan.w || 6), h = Math.max(2, plan.h || 6);
-    const padX = Math.min(1.8, w * 0.24), padZ = Math.min(1.8, h * 0.24);
-    const loX = plan.x0 + padX, hiX = plan.x1 - padX;
-    const loZ = plan.y0 + padZ, hiZ = plan.y1 - padZ;
-    const midX = plan.x0 + w * 0.5, midZ = plan.y0 + h * 0.5;
-    const clampIn = (x, z) => [Math.max(loX, Math.min(hiX, x)), Math.max(loZ, Math.min(hiZ, z))];
-    const out = [];
-    const pushSpot = (x, z, power, reach, minGap = 4.2) => {
-      const [px, pz] = clampIn(x, z);
-      for (const s of out){
-        if ((s.x - px) * (s.x - px) + (s.z - pz) * (s.z - pz) < minGap * minGap) return;
-      }
-      out.push({ x: px, z: pz, power, reach });
-    };
-    const e = plan.elevator;
-    if (e) pushSpot(e.x, e.y, 0.90, 14.5, 3.2);
-    else pushSpot(midX, midZ, 0.92, 14.5, 3.2);
-
-    // 入口迎宾区：推门进屋先看到温暖明亮的玄关/大堂光晕。
-    if (plan.spawn){
-      const sx = plan.spawn.x / 40, sz = plan.spawn.y / 40;
-      const dx = midX - sx, dz = midZ - sz, dl = Math.hypot(dx, dz) || 1;
-      const inset = Math.min(1.8, dl * 0.45);
-      pushSpot(sx + dx / dl * inset, sz + dz / dl * inset, 0.78, 12.5, 3.6);
-    }
-
-    const area = w * h;
-    if (area >= 260){
-      // 大型商场/航站楼/中庭：四角分区均匀布光
-      for (const fx of [0.24, 0.76]) for (const fz of [0.26, 0.74]){
-        if (out.length < 6) pushSpot(plan.x0 + w * fx, plan.y0 + h * fz, 0.72, 16.5, 5.8);
-      }
-    } else if (w >= 9 || h >= 9){
-      // 中型店铺/餐馆/公寓：沿长轴两侧均衡补光
-      if (w >= h){
-        pushSpot(plan.x0 + w * 0.28, midZ, 0.74, 13.5, 3.8);
-        pushSpot(plan.x0 + w * 0.72, midZ, 0.74, 13.5, 3.8);
-      } else {
-        pushSpot(midX, plan.y0 + h * 0.28, 0.74, 13.5, 3.8);
-        pushSpot(midX, plan.y0 + h * 0.72, 0.74, 13.5, 3.8);
-      }
-      if (area >= 120 && out.length < 4){
-        pushSpot(plan.x0 + w * 0.30, plan.y0 + h * 0.72, 0.66, 13.0, 4.0);
-        pushSpot(plan.x0 + w * 0.70, plan.y0 + h * 0.28, 0.66, 13.0, 4.0);
-      }
-    } else {
-      // 紧凑单间：主灯 + 远侧柔和补光
-      pushSpot(plan.x0 + w * 0.34, plan.y0 + h * 0.56, 0.62, 12.0, 2.8);
-    }
-    return out.slice(0, 6);
-  }
-
-  function buildPendants(plan, group, batch){
-    if (!plan.ceiling) return;
-    const pal = PROGRAMS[plan.program];
-    const spots = ceilingLightSpots(plan);
-    for (const sp of spots){
-      if (sp.x < plan.x0 + 1 || sp.x > plan.x1 - 1 || sp.z < plan.y0 + 1 || sp.z > plan.y1 - 1) continue;
-      batch.box(shade(pal.wall, 0.65), 0.34, 0.05, 0.34, sp.x, 2.955, sp.z, 'metal');
-      batch.cyl(C.metalD, 0.015, 0.35, sp.x, 2.78, sp.z, 'metal', 6);
-      batch.cyl(shade(pal.accent, 0.85), 0.20, 0.16, sp.x, 2.60, sp.z, 'metal', 6);
-      batch.cyl(pal.light, 0.13, 0.035, sp.x, 2.51, sp.z, 'emit', 6);
-    }
-  }
-
   // Shared floor-local fixture positions. The renderer chooses power and budget.
   api.lightLayout = function(p){
     const out=[];
@@ -3743,9 +3777,15 @@ const CI3 = (function(){
       }
     }else if(p.marina){
       TIDE_MARINA_LAYOUT.lighting(p,put);
+    }else if(p.atrium){
+      const w=p.atrium.w+.86,d=p.atrium.h+.86;
+      for(const sign of [-1,1]){
+        put(p.w/2,p.h/2+sign*d/2,2.80,5.2,.82,null,null,false,w+.092,0);
+        put(p.w/2+sign*w/2,p.h/2,2.80,5.2,.82,null,null,false,0,d-.092);
+      }
     }else if(p.ceiling){
-      for(const s of ceilingLightSpots(p))
-        put(s.x-p.x0,s.z-p.y0,2.46,5.2,s.power*.86);
+      ceilingPanels(p,null,put);
+      if(p.meta.thinWalls)buildThinEnvelope(p,null,put);
     }
     if(!p.airport&&out.length){
       // Tighten overlapping ranges while retaining the nearest light at every
@@ -3777,7 +3817,8 @@ const CI3 = (function(){
       const l = new THREE.PointLight(color,fixture.power,fixture.range,2);
       l.position.set(plan.x0+fixture.x,fixture.height,plan.y0+fixture.z);
       if(fixture.downBeam)l.userData.downBeam=fixture.downBeam;
-      else if(!plan.airport&&!fixture.outdoor)l.userData.downBeam=1.32;
+      else if(!plan.airport&&(!fixture.outdoor||['bar','cafe'].includes(fixture.owner?.gardenRole)))
+        l.userData.downBeam=1.32;
       l.floorFixture=fixture;
       group.add(l);
       list.push(l);
@@ -3828,9 +3869,10 @@ const CI3 = (function(){
     const mesh = new THREE.Mesh(geo, mat);
     const e = plan.elevator;
     if(e){
-      const width=Math.min(2.42,e.w+.52);
+      const ew=Number.isFinite(e.w)?e.w:2, eh=Number.isFinite(e.h)?e.h:2;
+      const width=Math.min(2.42,ew+.52);
       mesh.scale.setScalar(width/2.6);
-      mesh.position.set(e.x,2.72,e.y+e.h*.5+.135);
+      mesh.position.set(e.x,2.72,e.y+eh*.5+.135);
     }else{
       mesh.scale.setScalar(.72);
       mesh.position.set(plan.x0+plan.w/2,2.5,plan.y0+.225);
@@ -3898,7 +3940,9 @@ const CI3 = (function(){
             F3_TEMPLATE_CACHE.set(key, rec);
           }
           const x=o.seatX??o.centerX??o.x+w/2,z=o.seatZ??o.centerZ??o.y+h/2;
-          window.CONTACT3?.room(plan).object(o,rec.template.userData.bake.collider,x,z,!!o.flip);
+          const model=rec.template.userData.bake.collider;
+          F3.placeEmitter(o,model,x,z);
+          window.CONTACT3?.room(plan).object(o,model,x,z,!!o.flip);
           let list = used.get(rec);
           if (!list){ list = []; used.set(rec, list); }
           list.push({o,x,z});

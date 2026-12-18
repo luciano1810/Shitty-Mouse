@@ -1687,11 +1687,14 @@ const W3 = (function(){
     slab.instanceMatrix.needsUpdate=true;
     root.add(slab);
 
-    // 吸顶灯贴着板底，和既有的室内局部光一起使用，不额外分配实时光源。
+    // 使用同一张实例表生成灯罩与下表面光源，避免家具或角色代替顶灯。
     const panels=new THREE.InstancedMesh(new THREE.BoxGeometry(),ceilingLightMat,lights.length);
     panels.name='w3:ceiling-lights';panels.frustumCulled=false;
     lights.forEach(([x,y,z,w],i)=>{
       panels.setMatrixAt(i,m.makeScale(w,.036,.29).setPosition(x,y-.017,z));
+      const drop=y===top?ATTIC_H:y;
+      const light=LIGHT3.bar(panels,x,y-.055,z,w,0,1.48,null,null,drop+.34);
+      light.legacyFloor=y===top?1:0;
     });
     panels.instanceMatrix.needsUpdate=true;
     root.add(panels);

@@ -304,7 +304,19 @@ const F3 = (function(){
     }
   };
 
+  // Store the luminous part in the same coordinate frame as the baked vertices.
+  const emitters=new WeakMap();
+  function emitter(K,x,y,z,col,power,reach,beam=0){
+    emitters.set(K.o,{x:K.b.ox+x,y:K.b.oy+y,z:K.b.oz+z,col,power,reach,beam});
+  }
+  api.emitter=o=>emitters.get(o);
+  api.placeEmitter=(o,template,x,z)=>{
+    const a=emitters.get(template),sign=o.flip?-1:1;
+    if(a)emitters.set(o,{...a,x:x+sign*a.x,z:z+sign*a.z});
+    else emitters.delete(o);
+  };
   function lampShade(K,x,y,z){
+    emitter(K,x,y+.227,z,0xffbf77,.73,3.8,1.38);
     K.cyl(.096,.017,C.metalD,x,y+.009,z,{fin:'metal'});
     K.cyl(.01,.284,C.metalL,x,y+.157,z,{fin:'metal'});
     K.cyl(.024,.055,C.metalD,x,y+.284,z,{fin:'metal'});
@@ -566,7 +578,6 @@ const F3 = (function(){
     const x=(K.r()-.5)*(K.w-.4),z=(K.r()-.5)*(K.h-.4);
     lampShade(K,x,0,z);
     K.glow(x,.276,z,0xffc07a,.55);
-    K.pool(x,z,.79,0xffa850);
   };
 
   function roundProfile(K,rows,color,finish='rough',sides=16){
@@ -712,6 +723,7 @@ const F3 = (function(){
     /* 烤箱门 + 窗 + 旋钮 */
     K.lbox(L - 0.12, 0.02, 0.36, C.metalD, 0, D / 2 + 0.005, H * 0.40);
     K.lbox(L - 0.30, 0.02, 0.20, C.warm, 0, D / 2 + 0.02, H * 0.40, { fin: 'emit' });
+    emitter(K,K.alongX?0:D/2+.04,H*.40,K.alongX?D/2+.04:0,0xffbe78,.28,1.9);
     for (let i = 0; i < 4; i++){
       const along=(i-1.5)*Math.min(.142,L*.17),front=D/2+.019;
       K.cyl(.031,.041,C.metalL,K.alongX?along:front,H*.774,K.alongX?front:along,
@@ -755,13 +767,12 @@ const F3 = (function(){
       K.box(w - t * 2 - 0.08, 0.022, d - 0.22, C.glass, 0, y, -0.02, { fin: 'glass' });
     }
     K.box(w - t * 2 - 0.10, 0.02, 0.025, C.cold, 0, H * 0.615, d / 2 - 0.11, { fin: 'emit' });
+    emitter(K,0,H*.615,d/2-.09,0xb4eaff,1.8,3.6);
     /* 上下门之间的横缝（固定部分） */
     K.box(w + 0.005, 0.03, d + 0.005, C.metalD, 0, H * 0.62, 0);
     K.box(w - 0.06, 0.02, d + 0.01, C.metalD, 0, H * 0.62, 0, { fin: 'metal' });
-    /* 门缝里的冷光 + 地面冷光池：一眼看出“冰箱在制冷” */
+    /* 门缝冷光 */
     K.glint(w - 0.10, 0.012, 0.006, 0, H * 0.62 + 0.024, d / 2 + 0.012, { c: C.hintCold });
-    K.pool(0, d / 2 + 0.30, 0.48, 0x1f4359);
-    K.glow(0, 0.12, d / 2 + 0.22, 0x4d7f9c, 0.55);
     /* 底部散热格栅 */
     for (let i = 0; i < 4; i++){
       K.box(w - 0.16, 0.015, 0.02, C.metalD, 0, 0.10 + i * 0.03, d / 2 + 0.005);
@@ -800,7 +811,6 @@ const F3 = (function(){
       K.lbox(.021,.18,.033,C.metalD,s*(L/2-.121),0,y+.019,{fin:'metal'});
     }
     for(let i=0;i<6;i++)K.lbox(Math.min(L*.29,.302),.009,.009,C.metalD,L*.27,D/2+.003,.159+i*.023);
-    K.pool(0,0,Math.min(3,.9+L*.12),0x4a8aaa);
   };
 
   function shelfSlots(L){
@@ -1059,6 +1069,7 @@ const F3 = (function(){
     K.lbox(sw+.032,.039,sh+.049,0x1a1e24,0,off,y-.006,{fin:'metal'});
     K.lbox(sw,.006,sh,0x233746,0,off+.022,y,{fin:'gloss'});
     K.lbox(sw-.004,.002,sh-.004,0x6f8698,0,off+.026,y,{fin:'tv'});
+    emitter(K,K.alongX?0:off+.045,y,K.alongX?off+.045:0,0x7cbcff,.55,3.6);
     K.lbox(.044,.003,.005,0xb3b2a8,0,off+.021,.487,{fin:'metal'});
     K.lbox(.008,.004,.006,C.neonTeal,sw/2-.019,off+.021,.487,{fin:'emit'});
   };
@@ -1192,8 +1203,8 @@ const F3 = (function(){
       K.cyl(0.013, 0.39, C.metalD, 0, 2.211, 0, { seg: 4, fin: 'metal' });
       K.ico(0.071, C.warm, 0, 1.961, 0, { fin: 'emit', sy: 1.2 });
       K.cyl(.045,.074,C.metalD,0,2.039,0,{fin:'metal'});
+      emitter(K,0,1.953,0,0xffc07a,1.12,5.7,1.38);
       K.glow(0, 1.953, 0, 0xffc07a, .73);
-      K.pool(0, 0, 2.4, 0xffa850);
     }
   };
 
@@ -1600,6 +1611,7 @@ const F3 = (function(){
       const sw = w > 0 ? w : 1, sh = h > 0 ? h : 1;
       bake.origin((Number(o.x)||0)+sw/2,0,(Number(o.y)||0)+sh/2+setBack(o.kind,sh,sw));
       bake.beginObj(o);
+      emitters.delete(o);
       const fn = FURN[o.kind];
       if (fn){
         const seat=o.flip&&(o.kind==='sofa'||o.kind==='chair'||o.kind==='armchair');

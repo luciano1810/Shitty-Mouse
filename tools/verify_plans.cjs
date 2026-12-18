@@ -338,7 +338,7 @@ city.market={shops:marketShops.length,levels:marketShops.reduce((sum,b)=>sum+b.f
   courts:marketLots.filter(f=>f.marketCourt).length,shopFootprint:marketShops.reduce((sum,b)=>sum+b.w*b.d,0)};
 const northPlots=c.fillers.filter(f=>f.northQuay);
 city.market.northShore=northPlots.map(f=>[f.kind,f.x0,f.y0,f.w,f.h,!!f.northWalk]);
-check(northPlots.length===6&&northPlots.filter(f=>f.northWalk).length===3,'north promenade',city.market.northShore);
+check(northPlots.length===7&&northPlots.filter(f=>f.northWalk).length===3,'north promenade',city.market.northShore);
 for(const f of northPlots){
   check(f.painted===f.area&&c.fillAt(f.x0,f.y0)===f&&c.fillAt(f.x1,f.y1)===f,'north plot',f.id);
 }
@@ -349,7 +349,7 @@ const eastTea=CI3.plan(c.allBuildings.find(b=>b.id==='bld-cape-strand-264'),0);
 check(eastTea.shopSuite?.guest.label==='茶室'&&eastTea.shopSuite?.service.label==='备餐间'&&
   eastTea.objs.filter(o=>!o.core).length>=18&&eastTea.activities.length+eastTea.shopDevices.length>=5,
   'east entrance tea shop');
-check(quayShops.length===6,'missing Haijiao shops',quayShops.length);
+check(quayShops.length===8,'missing Haijiao shops',quayShops.length);
 const quayActions={
   'arcade-112':[['bao','deskBell']],
   'arcade-113':[['newsRack','deskBell'],['newsRack']],
@@ -361,9 +361,14 @@ const quayActions={
 for(const b of quayShops){
   for(let lv=0;lv<b.floorCount;lv++){
     const p=CI3.plan(b,lv),devices=p.shopDevices||[];
-    check(p.activities.length===(p.program==='apartment'?2:4),'quay activity count',b.id,lv,p.activities);
-    const actual=devices.map(d=>d.theme||d.type).sort();
-    check(actual.join()===quayActions[b.id]?.[lv]?.slice().sort().join(),'shop interactions',b.id,lv,actual);
+    if(quayActions[b.id]){
+      check(p.activities.length===(p.program==='apartment'?2:4),'quay activity count',b.id,lv,p.activities);
+      const actual=devices.map(d=>d.theme||d.type).sort();
+      check(actual.join()===quayActions[b.id]?.[lv]?.slice().sort().join(),'shop interactions',b.id,lv,actual);
+    }else{
+      check(p.activities.length>=2,'quay suite activity count',b.id,lv,p.activities);
+      if(!lv)check(p.shopSuite&&devices.length>=2,'quay shop suite',b.id,lv);
+    }
     if(!lv&&['arcade-113','arcade-114'].includes(b.id))
       check(!p.objs.some(o=>['fridge','freezer'].includes(o.kind)),'unexpected cold storage',b.id);
     if(!lv&&b.id==='arcade-113')check(p.objs.filter(o=>o.kind==='bookshelf').length>=3,'book display');
@@ -389,7 +394,7 @@ city.market.publicStalls=registeredMarkets.length;
 city.market.frontageArea=c.allBuildings.filter(b=>b.district==='commercial').reduce((s,b)=>s+b.w*b.d,0);
 city.market.publicArea=marketLots.filter(f=>f.marketCourt).reduce((s,f)=>s+f.area,0);
 city.market.shopFloors=Object.fromEntries(marketShops.map(b=>[b.name,b.floorCount]));
-check(city.market.shops===44&&city.market.levels===83&&registeredMarkets.length>0,'missing active market',city.market.shops,city.market.levels,registeredMarkets.length);
+check(city.market.shops===46&&city.market.levels===87&&registeredMarkets.length>0,'missing active market',city.market.shops,city.market.levels,registeredMarkets.length);
 check(new Set(marketShops.map(b=>b.name)).size===marketShops.length,'duplicate storefront names');
 for(const f of marketLots.filter(f=>f.marketCourt)){
   const [x,z]=f.marketEntry||[];

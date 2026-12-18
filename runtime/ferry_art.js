@@ -267,9 +267,13 @@ const TIDE_FERRY_ART=(()=>{
       return {n,body,seat,place};
     });
     let before=-1;
-    return (distance,t,accident)=>{
-      const dt=Math.max(0,Math.min(.085,t-before));
-      if(!accident&&distance>77&&t>=before&&t-before<.27)return;
+    return (distance,t,accident,bx,bz,by)=>{
+      const dt=Math.max(0,Math.min(.12,t-before));
+      if(!accident){
+        if(distance>20 && typeof CL3!=='undefined' && !CL3.inView(bx,bz,by+2))return;
+        const interval=distance>55?.25:distance>25?.066:0;
+        if(interval && t>=before && t-before<interval)return;
+      }
       before=t;
       for(const [i,{n,body,seat,place}] of guests.entries()){
         const k=t*(.55+.056*(i%4))+i*4.31;
@@ -323,7 +327,7 @@ const TIDE_FERRY_ART=(()=>{
       for(const lamp of lamps)lamp.visible=!sinking;
       for(const bar of g.lightBars)bar.disabled=sinking;
       g.position.set(b.x,b.y,b.z);g.rotation.set(b.roll||0,b.yaw,b.pitch||0,'YXZ');
-      peopleDraw(Math.hypot(b.x-eye.x,b.z-eye.z),t,sinking);
+      peopleDraw(Math.hypot(b.x-eye.x,b.z-eye.z),t,sinking,b.x,b.z,b.y);
       wheel.rotation.x=sinking?2*Math.sin(t*7):.086*Math.sin(t*1.14);
       radar.rotation.y=t*1.28;
       plank.rotation.x=TIDE_FERRY.rampAngle();

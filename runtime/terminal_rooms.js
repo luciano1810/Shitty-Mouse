@@ -297,7 +297,7 @@ const TIDE_LOBBY=(()=>{
   const blueColor=0x286694;
   function build(group,p){
     const root=branch(group,'白帆机场 T1 / '+p.programLabel,p.x0,0,p.y0);
-    const k=new Kit(root,15),tasks=[];
+    const k=new Kit(root,24),tasks=[];
     TIDE_TERMINAL.shellWalls(p);
     floor(k,p);signage(k,p);
     if(p.level){

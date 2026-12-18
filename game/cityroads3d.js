@@ -1477,6 +1477,64 @@ function indexTops(geo,surface,first,end,road,layer=null){
     }
   }
 }
+let _locX0=1,_locX1=-1,_locZ0=1,_locZ1=-1,_locN=0,_locCuts=null,_locSpans=null;
+let _locData=new Float64Array(64*16);
+function beginLocalHeight(cx,cz,r){
+  if(!streetTops||!city?.landforms){_locX0=1;_locX1=-1;return;}
+  if(cx-r>=_locX0&&cx+r<=_locX1&&cz-r>=_locZ0&&cz+r<=_locZ1)return;
+  const pad=r+.45;
+  const x0=cx-pad,x1=cx+pad,z0=cz-pad,z1=cz+pad;
+  _locX0=x0;_locX1=x1;_locZ0=z0;_locZ1=z1;_locN=0;
+  const seen=new Set();
+  const ix0=Math.floor(x0/TOP_SIZE),ix1=Math.floor(x1/TOP_SIZE);
+  const iz0=Math.floor(z0/TOP_SIZE),iz1=Math.floor(z1/TOP_SIZE);
+  for(let iz=iz0;iz<=iz1;iz++)for(let ix=ix0;ix<=ix1;ix++){
+    const list=streetTops.get(ix+iz*TOP_STRIDE);
+    if(!list)continue;
+    for(let j=0;j<list.length;j+=2){
+      const src=list[j],i=list[j+1];
+      const {p,idx,deck}=src;
+      const a=idx[i]*3,b=idx[i+1]*3,c=idx[i+2]*3;
+      const ax=p[a],az=p[a+2],bx=p[b],bz=p[b+2],cx2=p[c],cz2=p[c+2];
+      const mnX=ax<bx?(ax<cx2?ax:cx2):(bx<cx2?bx:cx2);
+      const mxX=ax>bx?(ax>cx2?ax:cx2):(bx>cx2?bx:cx2);
+      if(mxX<x0||mnX>x1)continue;
+      const mnZ=az<bz?(az<cz2?az:cz2):(bz<cz2?bz:cz2);
+      const mxZ=az>bz?(az>cz2?az:cz2):(bz>cz2?bz:cz2);
+      if(mxZ<z0||mnZ>z1)continue;
+      const ux=bx-ax,uz=bz-az,vx=cx2-ax,vz=cz2-az;
+      const det=ux*vz-uz*vx;
+      if(Math.abs(det)<1e-10)continue;
+      if(_locN*16+16>_locData.length){
+        const next=new Float64Array(_locData.length*2);next.set(_locData);_locData=next;
+      }
+      const o=_locN*16;
+      _locData[o]=mnX;_locData[o+1]=mxX;_locData[o+2]=mnZ;_locData[o+3]=mxZ;
+      _locData[o+4]=ax;_locData[o+5]=p[a+1];_locData[o+6]=az;
+      _locData[o+7]=ux;_locData[o+8]=uz;_locData[o+9]=vx;_locData[o+10]=vz;
+      _locData[o+11]=1/det;_locData[o+12]=p[b+1]-p[a+1];_locData[o+13]=p[c+1]-p[a+1];
+      _locData[o+14]=deck?1:0;
+      _locN++;
+    }
+  }
+  _locCuts=null;
+  for(let fz=Math.floor(z0/8);fz<=Math.floor(z1/8);fz++)for(let fx=Math.floor(x0/8);fx<=Math.floor(x1/8);fx++){
+    const holes=cutouts.get(fx+fz*2048);
+    if(holes)for(const f of holes){
+      if(f.x1<x0||f.x0>x1||f.z1<z0||f.z0>z1)continue;
+      if(!_locCuts)_locCuts=[];
+      if(!seen.has(f)){seen.add(f);_locCuts.push(f);}
+    }
+  }
+  _locSpans=null;
+  for(let si=0;si<lowerSpans.length;si++){
+    const sp=lowerSpans[si];
+    if(sp.x1<x0||sp.x0>x1||sp.z1<z0||sp.z0>z1)continue;
+    if(!_locSpans)_locSpans=[];
+    _locSpans.push(sp);
+  }
+}
+function invalidateLocalHeight(){_locX0=1;_locX1=-1;}
 function topAt(bins,x,z,local=false){
   const list=bins?.get(local?Math.floor(x)+Math.floor(z)*TOP_STRIDE:topKey(x,z));
   if(!list)return null;
@@ -1522,12 +1580,18 @@ function nearTop(bins,x,z,r,size){
 // 独立场地保留自己的坐标系。移动甲板只在船内查高，不向船底或岸上投影。
 function walkLayer(grade=null){
   const bins=new Map();
+  let bx0=Infinity,bx1=-Infinity,bz0=Infinity,bz1=-Infinity;
   return {
     addTreads(geo,low,high,end=geo.index.count){
       indexTops(geo,'tread',0,end,null,{bins,low,high,grade});
+      const p=geo.attributes.position.array,idx=geo.index.array;
+      for(let i=0;i<end;i++){
+        const k=idx[i]*3,x=p[k],z=p[k+2];
+        if(x<bx0)bx0=x;if(x>bx1)bx1=x;if(z<bz0)bz0=z;if(z>bz1)bz1=z;
+      }
     },
-    at:(x,z)=>topAt(bins,x,z,true),
-    peak:(x,z,r)=>nearTop(bins,x,z,r,1)
+    at:(x,z)=>(x<bx0||x>bx1||z<bz0||z>bz1)?null:topAt(bins,x,z,true),
+    peak:(x,z,r)=>(x+r<bx0||x-r>bx1||z+r<bz0||z-r>bz1)?-Infinity:nearTop(bins,x,z,r,1)
   };
 }
 function footprint(points){
@@ -1578,6 +1642,44 @@ function carriageAt(x,z,self=-2,pad=0){
   return false;
 }
 function streetHeight(x,z){
+  if(x>=_locX0&&x<=_locX1&&z>=_locZ0&&z<=_locZ1){
+    if(_locCuts)for(let ci=0;ci<_locCuts.length;ci++){const f=_locCuts[ci];if(onFace(f,x,z))return f.profile?f.profile(x,z):f.h;}
+    let street=null;
+    const d=_locData,end=_locN*16;
+    for(let o=0;o<end;o+=16){
+      if(x<d[o]||x>d[o+1]||z<d[o+2]||z>d[o+3])continue;
+      const dx=x-d[o+4],dz=z-d[o+6],inv=d[o+11];
+      const u=(dx*d[o+10]-dz*d[o+9])*inv;
+      if(u<-.000001||u>1.000001)continue;
+      const v=(dz*d[o+7]-dx*d[o+8])*inv;
+      if(v<-.000001||u+v>1.000001)continue;
+      const y=d[o+5]+d[o+12]*u+d[o+13]*v;
+      if(d[o+14]&&y>BANK_LIMIT+1e-6)continue;
+      if(street===null||y>street)street=y;
+    }
+    if(!_locSpans)return street;
+    for(let si=0;si<_locSpans.length;si++){
+      const span=_locSpans[si];
+      if(x<span.x0||x>span.x1||z<span.z0||z>span.z1)continue;
+      const {b,step,joint}=span,s=b.along(x,z),off=Math.abs(b.across(x,z));
+      if(s<0||s>b.length||off>b.half)continue;
+      const lane=b.roadWidth*.5,walk=off>lane;
+      if(walk && Math.min(s,b.length-s)<joint)continue;
+      const section=Math.floor(s/step);
+      const a=Math.min(section*step,b.length-step)-.016,c=a+step+.032;
+      let top=lerp(b.height(a),b.height(c),(s-a)/(c-a));
+      if(walk)top+=off<lane+.142 ? .113 : .105;
+      else if(Math.min(s,b.length-s)>=joint){
+        if(Math.abs(off-lane+.16)<.041||Math.abs(off-.095)<.04||
+            (b.roadWidth>6&&section%4<2&&Math.abs(off-lane*.52)<.036))top+=PAINT_LIFT;
+        for(const station of [b.start,b.end]){
+          if(Math.abs(s-station)<.1145)top=Math.max(top,b.height(station)+.004);
+        }
+      }
+      return street==null?top:Math.max(top,street);
+    }
+    return street;
+  }
   const holes=cutouts.get(faceKey(x,z));
   if(holes)for(const f of holes)if(onFace(f,x,z))return f.profile?f.profile(x,z):f.h;
   const street=topAt(streetTops,x,z);
@@ -3156,6 +3258,7 @@ function buildSignAtlas(c){
   const tx = new THREE.CanvasTexture(cv);
   tx.encoding = THREE.sRGBEncoding;
   tx.anisotropy = 8;
+  tx._releaseCanvas = true;
   tx.minFilter = THREE.LinearMipmapLinearFilter;
   signAtlas=tx;tex.gantry=tx;
   mats.sign.map = tx;
@@ -4071,6 +4174,8 @@ api.pavingReady=()=>!!(city?.landforms&&streetFaces.size);
 api.bridgeJoint=b=>streetFaces.size?bridgeJoint(b):0;
 api.deckYAt=(h,x,z)=>topAt(deckTops.get(typeof h==='string'?h:h?.id),x,z);
 api.walkLayer=walkLayer;
+api.beginLocalHeight=beginLocalHeight;
+api.invalidateLocalHeight=invalidateLocalHeight;
 api.walkCeiling=(x,z,r,deck)=>nearTop(deck?deckTops.get(deck.h?.id):streetTops,x,z,r,TOP_SIZE);
 api._debug={visitTops(visit){
   for(const r of topRanges)visit(r.geo,r.surface,r.first,r.end,r.id);

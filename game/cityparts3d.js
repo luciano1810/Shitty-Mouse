@@ -3,6 +3,7 @@
 const CITYPARTS=(()=>{
   'use strict';
   const bins=new Map(),catalog=new Map();
+  const dynamicList=[],dynamicByGroup=new Map();
   const cell=(x,z)=>x+2048*z;
   let current=null,serial=0;
   const searchable=[];
@@ -100,6 +101,112 @@ const CITYPARTS=(()=>{
         bag.push(o);
       }
   }
+  function computeGroupBox(group){
+    if(!group)return null;
+    if(group.updateMatrixWorld)try{group.updateMatrixWorld(true);}catch(_){}
+    let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
+    const visit=node=>{
+      if(!node || !node.visible)return;
+      if(node.isMesh && node.geometry){
+        const g=node.geometry;
+        if(!g.boundingBox && g.computeBoundingBox)try{g.computeBoundingBox();}catch(_){}
+        const bb=g.boundingBox;
+        const pos=g.attributes?.position;
+        if(bb && Number.isFinite(bb.min.x+bb.max.x)){
+          const e=node.matrixWorld?.elements;
+          for(let ix=0;ix<2;ix++)for(let iy=0;iy<2;iy++)for(let iz=0;iz<2;iz++){
+            const lx=ix?bb.max.x:bb.min.x,ly=iy?bb.max.y:bb.min.y,lz=iz?bb.max.z:bb.min.z;
+            let wx=lx,wy=ly,wz=lz;
+            if(e){
+              wx=e[0]*lx+e[4]*ly+e[8]*lz+e[12];
+              wy=e[1]*lx+e[5]*ly+e[9]*lz+e[13];
+              wz=e[2]*lx+e[6]*ly+e[10]*lz+e[14];
+            }
+            if(wx<x0)x0=wx;if(wx>x1)x1=wx;
+            if(wy<y0)y0=wy;if(wy>y1)y1=wy;
+            if(wz<z0)z0=wz;if(wz>z1)z1=wz;
+          }
+        }else if(pos?.array?.length){
+          const ar=pos.array,e=node.matrixWorld?.elements;
+          for(let i=0;i+2<ar.length;i+=3){
+            const lx=ar[i],ly=ar[i+1],lz=ar[i+2];
+            const wx=e?e[0]*lx+e[4]*ly+e[8]*lz+e[12]:lx;
+            const wy=e?e[1]*lx+e[5]*ly+e[9]*lz+e[13]:ly;
+            const wz=e?e[2]*lx+e[6]*ly+e[10]*lz+e[14]:lz;
+            if(wx<x0)x0=wx;if(wx>x1)x1=wx;
+            if(wy<y0)y0=wy;if(wy>y1)y1=wy;
+            if(wz<z0)z0=wz;if(wz>z1)z1=wz;
+          }
+        }
+      }
+      if(node.children)for(const ch of node.children)visit(ch);
+    };
+    visit(group);
+    if(!Number.isFinite(x0+y0+z0+x1+y1+z1))return null;
+    return {x0,y0,z0,x1,y1,z1};
+  }
+  function unindex(o){
+    if(!o || !o.indexed || !o.box)return;
+    const b=o.box;
+    for(let j=Math.floor(b.z0/6);j<=Math.floor(b.z1/6);j++)
+      for(let i=Math.floor(b.x0/6);i<=Math.floor(b.x1/6);i++){
+        const bag=bins.get(cell(i,j));
+        if(!bag)continue;
+        const idx=bag.indexOf(o);
+        if(idx>=0)bag.splice(idx,1);
+      }
+    o.indexed=false;
+  }
+  function registerGroup(group,opts={}){
+    if(!group)return null;
+    const prev=dynamicByGroup.get(group);
+    if(prev)return prev;
+    const box=opts.box || computeGroupBox(group);
+    if(!box)return null;
+    const w=box.x1-box.x0,h=box.y1-box.y0,d=box.z1-box.z0;
+    if(h<0.16 || w>14 || d>14)return null;
+    const o={
+      type:opts.type || 'booth',
+      family:'dynamic',
+      scope:opts.scope || 'street',
+      group,
+      box,
+      fragments:[],
+      broken:false,
+      breakable:true,
+      solid:opts.solid !== false,
+      beforeBreak:opts.beforeBreak || null,
+      _dynEntry:true,
+      _origRot:group.rotation ? [group.rotation.x,group.rotation.y,group.rotation.z] : [0,0,0],
+      _origPos:group.position ? [group.position.x,group.position.y,group.position.z] : [0,0,0],
+      _lastPx:group.position?.x ?? 0,
+      _lastPz:group.position?.z ?? 0
+    };
+    add(o);
+    dynamicList.push(o);
+    dynamicByGroup.set(group,o);
+    return o;
+  }
+  function unregisterGroup(group){
+    const o=dynamicByGroup.get(group);
+    if(!o)return false;
+    unindex(o);
+    dynamicByGroup.delete(group);
+    const idx=dynamicList.indexOf(o);
+    if(idx>=0)dynamicList.splice(idx,1);
+    return true;
+  }
+  function syncDynamicBox(o){
+    if(!o || o.broken || !o.group)return;
+    const gx=o.group.position?.x ?? 0,gz=o.group.position?.z ?? 0;
+    if(Math.abs(gx-o._lastPx)<0.08 && Math.abs(gz-o._lastPz)<0.08)return;
+    o._lastPx=gx;o._lastPz=gz;
+    const nb=computeGroupBox(o.group);
+    if(!nb)return;
+    unindex(o);
+    o.box=nb;
+    add(o);
+  }
   function commit(){
     for(const o of pending)add(o);
     pending.clear();
@@ -146,7 +253,20 @@ const CITYPARTS=(()=>{
   }
   // 高耐久物件半损态：底座锚定地面，上部随冲击方向发生弯曲、局部瘪陷与微下沉。
   function deform(o,dx=1,dz=0,severity=.5,temporary=false){
-    if(!o || o.broken || !o.box || !o.fragments?.length)return false;
+    if(!o || o.broken || !o.box)return false;
+    if(!o.fragments?.length){
+      if(o.group && o._dynEntry){
+        const sev=clamp(severity,.18,.95);
+        const len=Math.hypot(dx,dz);
+        const ux=len>.001?dx/len:1,uz=len>.001?dz/len:0;
+        const [rx,ry,rz]=o._origRot||[0,0,0];
+        o.group.rotation.x=rx+uz*sev*0.24;
+        o.group.rotation.z=rz-ux*sev*0.24;
+        o._dented=sev;
+        return true;
+      }
+      return false;
+    }
     const b=o.box,H=Math.max(.18,b.y1-b.y0),cx=(b.x0+b.x1)*.5,cz=(b.z0+b.z1)*.5;
     if(H<.2 || Math.max(b.x1-b.x0,b.z1-b.z0)>18)return false;
     const len=Math.hypot(dx,dz);
@@ -169,6 +289,16 @@ const CITYPARTS=(()=>{
           const hz=Math.hypot(src[off+8],src[off+9],src[off+10]);
           if(hy<.06 && Math.max(hx,hz)>1.1)continue; // 保留贴地光斑不悬空
           const h=clamp((src[off+13]-b.y0)/H,0,1);
+          if(h<.05 && src.length===16){
+            // 贴地整件实例（如停放车辆）：底部锚定地面，受击时车身顺冲击方向微倾并略微压塌悬挂。
+            const lean=sev*.095;
+            dst[base+4]=src[off+4]+ux*hy*lean;
+            dst[base+5]=src[off+5]*(1-sev*.065);
+            dst[base+6]=src[off+6]+uz*hy*lean;
+            dst[base+12]=src[off+12]+ux*sev*.05;
+            dst[base+14]=src[off+14]+uz*sev*.05;
+            continue;
+          }
           const shift=maxBend*h*h+buckle*Math.sin(h*Math.PI);
           const tilt=maxBend*1.55*h/H;
           dst[base+4]=src[off+4]+ux*hy*tilt;
@@ -196,7 +326,35 @@ const CITYPARTS=(()=>{
   }
   // 损毁清零前从原网格提取 2–6 块真实子构件（位置、真实长宽高、顶点/实例原色与朝向）供物理刚体飞散。
   function extractShards(o,maxParts=5){
-    if(!o || !o.box || !o.fragments?.length)return [];
+    if(!o || !o.box)return [];
+    if(!o.fragments?.length){
+      if(!o._dynEntry)return [];
+      const b=o.box,W=Math.max(.18,b.x1-b.x0),H=Math.max(.18,b.y1-b.y0),D=Math.max(.18,b.z1-b.z0);
+      const cx=(b.x0+b.x1)*.5,cy=(b.y0+b.y1)*.5,cz=(b.z0+b.z1)*.5;
+      let hex='#b89060';
+      if(o.group?.traverse){
+        o.group.traverse(ch=>{
+          if(hex!=='#b89060' || !ch.isMesh)return;
+          const ca=ch.geometry?.attributes?.color?.array;
+          if(ca && ca.length>=3){ hex=toSrgbHex(ca[0],ca[1],ca[2]); return; }
+          if(ch.material?.color?.getHexString)hex='#'+ch.material.color.getHexString();
+        });
+      }
+      const n=Math.min(maxParts,5),out=[];
+      for(let i=0;i<n;i++){
+        const a=i*2.399;
+        out.push([
+          round3(cx+Math.cos(a)*W*.22),
+          round3(b.y0+H*(.22+.55*(i/n))),
+          round3(cz+Math.sin(a)*D*.22),
+          round3(clamp(W*.34,.12,.85)),
+          round3(clamp(H*.28,.08,.75)),
+          round3(clamp(D*.34,.12,.85)),
+          hex,round2(a)
+        ]);
+      }
+      return out;
+    }
     const b=o.box,W=Math.max(.06,b.x1-b.x0),H=Math.max(.06,b.y1-b.y0),D=Math.max(.06,b.z1-b.z0);
     if(Math.max(W,H,D)>24)return [];
     const midX=(b.x0+b.x1)*.5,midZ=(b.z0+b.z1)*.5,tall=H>1.15*Math.max(W,D);
@@ -302,7 +460,11 @@ const CITYPARTS=(()=>{
   function reset(){
     for(let i=restore.length-1;i>=0;i--)restore[i]();
     restore.length=0;
+    for(const o of dynamicList.slice())unindex(o);
+    dynamicList.length=0;
+    dynamicByGroup.clear();
   }
   return {asset,frame,group,wrap,searchable,bounds,mark,finish,bind,commit,query,deform,extractShards,cut,remove,repair,reset,
+    registerGroup,unregisterGroup,syncDynamicBox,dynamicSolids:()=>dynamicList,
     current:()=>current,counts:()=>Object.fromEntries(catalog)};
 })();

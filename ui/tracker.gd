@@ -19,39 +19,38 @@ var jet_phase = 0.
 var jet_last_time = -1.
 
 func meter(y: float,symbol: String,title: String,label: String,t: float,tone: Color) -> void:
-	# A solid badge with a dark pictogram stays legible over any backdrop.
-	var pos=Vector2(67,y+20)
-	draw_circle(pos,20,Color(tone,.18),true,-1,true)
-	draw_circle(pos,17,tone,true,-1,true)
-	draw_texture_rect(METER_ART[symbol],Rect2(pos-Vector2(14,14),Vector2(28,28)),false,INK)
-	ink(title,98,y+21,21,TEXT,1)
-	ink(label,230,y+21,21,tone,1,106,R)
-	box(Rect2(99,y+34,237,8),Color("#536760"),2)
-	box(Rect2(99,y+34,237*clampf(t,0,1),8),tone,2)
+	# Compact, legible vitals row.
+	var pos=Vector2(61,y+16)
+	draw_circle(pos,15,Color(tone,.18),true,-1,true)
+	draw_circle(pos,13,tone,true,-1,true)
+	draw_texture_rect(METER_ART[symbol],Rect2(pos-Vector2(10,10),Vector2(20,20)),false,INK)
+	ink(title,85,y+17,17,TEXT,1)
+	ink(label,198,y+17,17,tone,1,104,R)
+	box(Rect2(86,y+26,216,6),Color("#536760"),2)
+	box(Rect2(86,y+26,216*clampf(t,0,1),6),tone,2)
 
 func gut_percent(value: float) -> String:
 	return "<1%" if value>0. and value<.01 else "%d%%"%floori(value*100.+.00001)
 
 func gut_meter(h: Dictionary,y: float) -> void:
 	var b=h.budget
-	var title="肚子里的料"
+	var title="料"
 	var label="空了" if h.empty else "只够挣脱" if h.gut<h.minGut else gut_percent(h.gut)
 	var tone=VERMILION if h.gut<h.minGut else GOLD
 	if b:
-		title="消耗 "+gut_percent(b.cost)
+		title="耗 "+gut_percent(b.cost)
 		label="余 "+gut_percent(b.remaining)
 		if b.reload:
-			label="补至 "+gut_percent(b.remaining)
+			label="补 "+gut_percent(b.remaining)
 		elif b.remaining<h.minGut:
 			tone=VERMILION
 			label="仅能挣脱" if b.remaining>0. else "无法挣脱"
 	meter(y,"gut",title,label,h.gut,tone)
-	# 深色部分会在这一发扣掉。刻度以下必须留给挣脱。
 	if b:
-		box(Rect2(99+237*maxf(0.,h.gut-b.cost),y+34,237*b.cost,8),Color(INK,.57),2)
-	draw_rect(Rect2(98+237*h.minGut,y+31,2,14),TEXT)
-	meter(y+61,"lock","括约肌松紧",h.slackLabel,h.slack,VERMILION if h.slack>h.leakAt else MINT)
-	draw_rect(Rect2(98+237*h.leakAt,y+92,2,14),TEXT)
+		box(Rect2(86+216*maxf(0.,h.gut-b.cost),y+26,216*b.cost,6),Color(INK,.57),2)
+	draw_rect(Rect2(85+216*h.minGut,y+23,2,12),TEXT)
+	meter(y+47,"lock","括约肌",h.slackLabel,h.slack,VERMILION if h.slack>h.leakAt else MINT)
+	draw_rect(Rect2(85+216*h.leakAt,y+70,2,12),TEXT)
 
 func charge_dial(h: Dictionary) -> void:
 	var b=h.budget
@@ -88,37 +87,38 @@ func tracker(h: Dictionary) -> void:
 		cash_big=delta>=2000 or h.get("chain")!=null
 		cash_time=data.time
 		last_cash=h.loss
-	paper(Rect2(35,35,317,136),TEXT)
-	for i in 23:
-		var edge=Vector2(37+i*13.6,167)
-		draw_colored_polygon(PackedVector2Array([edge,edge+Vector2(13.6,0),edge+Vector2(6.8,11)]),TEXT)
-	ink("累计损失",55,65,19,QUIET,1)
-	icon("heart",301,50,28,RED if h.lives else EDGE)
+	paper(Rect2(32,32,286,120),TEXT)
+	for i in 21:
+		var edge=Vector2(34+i*13.4,148)
+		draw_colored_polygon(PackedVector2Array([edge,edge+Vector2(13.4,0),edge+Vector2(6.7,9)]),TEXT)
+	ink("累计损失",50,58,16,QUIET,1)
+	icon("heart",274,44,24,RED if h.lives else EDGE)
 	var cash_age=data.time-cash_time
 	var cash_pop=0.
 	if cash_age>=0. and cash_age<.46 and not game.stage.reduced_motion:
 		var u=cash_age/.46
 		cash_pop=sin(PI*minf(1.,u*1.75))*pow(1.-u,1.25)*(1. if cash_big else .35)
-	var cash_pt=54+roundi(cash_pop*(9. if cash_big else 3.))
-	var cash_y=118.-cash_pop*(6. if cash_big else 2.)
+	var cash_pt=46+roundi(cash_pop*(8. if cash_big else 3.))
+	var cash_y=104.-cash_pop*(5. if cash_big else 2.)
 	var cash_tint=VERMILION if (cash_big and cash_age<.52) else RED if cash_age<.37 else INK
-	amount_label(h.loss,53,cash_y,276,cash_pt,cash_tint)
-	separator(53,129,279)
-	ink("追击 %d 级"%h.level,55,158,20,INK,1)
-	level_marks(164,140,h.level,28)
-	var y=hud_size.y-237
-	box(Rect2(36,y,321,200),HUD,5,TEXT,2)
-	gut_meter(h,y+17)
-	meter(y+139,"bolt","体力","%d%%"%roundi(h.stamina*100),h.stamina,VERMILION if h.stamina<.2 else Color("#a9d3ff"))
-	if h.type or h.noise or h.pouch>0:
-		var txt="动静   "+h.noise if h.noise else ""
+	amount_label(h.loss,48,cash_y,252,cash_pt,cash_tint)
+	separator(48,114,252)
+	ink("追击 %d 级"%h.level,50,141,17,INK,1)
+	level_marks(144,125,h.level,24)
+	var y=hud_size.y-184
+	box(Rect2(32,y,286,154),HUD,5,TEXT,2)
+	gut_meter(h,y+12)
+	meter(y+106,"bolt","体力","%d%%"%roundi(h.stamina*100),h.stamina,VERMILION if h.stamina<.2 else Color("#a9d3ff"))
+	var loud_noise=h.noise and not (str(h.noise) in ["安静","轻微"])
+	if h.type or loud_noise or h.pouch>0:
+		var txt="动静 "+str(h.noise) if loud_noise else ""
 		if h.pouch>0:
-			txt+=("    ·    " if txt else "")+"存粮 1"
+			txt+=("  ·  " if txt else "")+"存粮 1"
 		if h.type:
-			txt+=("    ·    " if txt else "")+h.type
-		var chip=Rect2(36,y-52,minf(tw(txt,19,1)+36,321),42)
-		box(chip,HUD,7)
-		center(txt,chip,19,GOLD)
+			txt+=("  ·  " if txt else "")+str(h.type)
+		var chip=Rect2(32,y-42,minf(tw(txt,17,1)+30,286),34)
+		box(chip,HUD,6)
+		center(txt,chip,17,GOLD)
 	if h.budget:
 		charge_dial(h)
 	if h.pulse in ["hurt","bad","hit","damage","dash"]:
@@ -137,29 +137,34 @@ func tracker(h: Dictionary) -> void:
 	task_updates(h)
 
 func task_updates(h: Dictionary) -> void:
-	var y=188.
+	var y=166.
 	var hint=pad.label("Start") if pad_active() else "J"
-	var q=h.task
+	var has_story=h.get("storyMarker")!=null
+	var q=null if has_story else h.task
 	var extra=h.banner
 	if h["catch"]:
 		journal_edge=y
 		return
 	var feed=h.get("recent",[])
+	var shown_feed=0
 	if feed is Array and not feed.is_empty():
 		for item in feed:
+			if shown_feed>=2:
+				break
 			var age=float(item.get("age",0.))
-			var fade=clampf((4.2-age)/.85,0.,1.)
+			var fade=clampf((2.9-age)/.65,0.,1.)
 			if fade<=.02:
 				continue
+			shown_feed+=1
 			var big=bool(item.get("big",false))
 			var chain_n=int(item.get("chain",1))
 			var pop=0.
-			if age<.30 and not game.stage.reduced_motion:
-				var u=age/.30
+			if age<.26 and not game.stage.reduced_motion:
+				var u=age/.26
 				pop=sin(PI*u)*(1.-u*.45)*(1. if big else .45)
-			var slide=0. if game.stage.reduced_motion else (1.-minf(1.,age/.16))*14.
-			var row_h=38. if big else 34.
-			var r=Rect2(36.-slide,y-pop*(3.5 if big else 1.2),321.,row_h)
+			var slide=0. if game.stage.reduced_motion else (1.-minf(1.,age/.14))*12.
+			var row_h=34. if big else 30.
+			var r=Rect2(32.-slide,y-pop*(3. if big else 1.),286.,row_h)
 			var stripe=VERMILION if (big and chain_n>=2) else GOLD if big else MINT
 			box(r,Color(HUD.r,HUD.g,HUD.b,HUD.a*fade),4)
 			draw_rect(Rect2(r.position.x,r.position.y+4,4,row_h-8),Color(stripe,fade))
@@ -170,16 +175,15 @@ func task_updates(h: Dictionary) -> void:
 			elif chain_n>=2 and big:
 				lbl+=" · ×%d"%chain_n
 			var amt="+"+money(item.get("amount",0))
-			var amt_pt=(21 if big else 18)+roundi(pop*(4. if big else 1.5))
-			while amt_pt>14 and tw(amt,amt_pt,3)>146.:
+			var amt_pt=(19 if big else 16)+roundi(pop*(3. if big else 1.))
+			while amt_pt>13 and tw(amt,amt_pt,3)>126.:
 				amt_pt-=1
 			var amt_col=Color(VERMILION if (big and age<.35) else GOLD if big else TEXT,fade)
-			ink(lbl,r.position.x+14,r.position.y+row_h*.5+6,17,Color(TEXT,fade),1,150)
-			ink(amt,r.position.x+164,r.position.y+row_h*.5+6,amt_pt,amt_col,3,146,R)
-			y+=row_h+5.
-		y+=4.
-	else:
-		y=196.
+			ink(lbl,r.position.x+12,r.position.y+row_h*.5+5,15,Color(TEXT,fade),1,138)
+			ink(amt,r.position.x+150,r.position.y+row_h*.5+5,amt_pt,amt_col,3,126,R)
+			y+=row_h+4.
+		if shown_feed>0:
+			y+=4.
 	if q or extra:
 		var done=q and q.done
 		var color=GOLD if done else MINT
@@ -189,56 +193,57 @@ func task_updates(h: Dictionary) -> void:
 			note="印章 +%d"%q.reward
 		elif q and not extra and q.steps>1:
 			head+="   %d/%d"%[q.step,q.steps]
-		var pt=19
+		var pt=17
 		var split=note.length()
-		while split>1 and tw(note.left(split),pt,1)>290:
+		while split>1 and tw(note.left(split),pt,1)>256:
 			split-=1
 		var tall=split<note.length()
-		var r=Rect2(36,y,321,111 if tall else 88)
+		var r=Rect2(32,y,286,96 if tall else 76)
 		box(r,HUD,4)
-		draw_rect(Rect2(36,y+6,4,r.size.y-12),color)
-		var width=222 if pad_active() else 251
+		draw_rect(Rect2(32,y+6,4,r.size.y-12),color)
+		var width=196 if pad_active() else 222
 		var count=q and not extra and not done and q.need>1
-		ink(head,53,y+30,20,color,2,width-80 if count else width)
-		var cap=Rect2(r.end.x-(74 if pad_active() else 44),y+10,62 if pad_active() else 30,25)
+		ink(head,48,y+26,18,color,2,width-72 if count else width)
+		var cap=Rect2(r.end.x-(68 if pad_active() else 40),y+8,56 if pad_active() else 28,22)
 		box(cap,color,2)
-		center(hint,cap,15,INK,2)
-		ink(note.left(split),53,y+59,pt,TEXT,1,293)
+		center(hint,cap,14,INK,2)
+		ink(note.left(split),48,y+52,pt,TEXT,1,260)
 		if tall:
-			ink(note.substr(split),53,y+83,pt,TEXT,1,293)
+			ink(note.substr(split),48,y+73,pt,TEXT,1,260)
 		if q and not extra and not done:
-			var track=Rect2(53,r.end.y-16,286,5)
+			var track=Rect2(48,r.end.y-14,254,4)
 			box(track,QUIET,2)
 			var progress=(q.step-1+float(q.progress)/maxf(1,q.need))/q.steps
 			if progress>0:
-				box(Rect2(track.position,Vector2(track.size.x*progress,5)),GOLD,2)
+				box(Rect2(track.position,Vector2(track.size.x*progress,4)),GOLD,2)
 			if q.need>1:
-				ink("%d / %d"%[q.progress,q.need],204,y+30,17,GOLD,3,106 if not pad_active() else 76,R)
+				ink("%d / %d"%[q.progress,q.need],178,y+26,15,GOLD,3,96 if not pad_active() else 70,R)
 		register(r,["panel","journal"])
-		y=r.end.y+8
-	elif h.chain:
-		var band=Rect2(36,y,321,66)
+		y=r.end.y+6
+	elif h.chain and shown_feed==0:
+		var band=Rect2(32,y,286,56)
 		box(band,HUD,4)
-		ink(h.chain[0],52,y+26,18,MINT,1,287)
-		ink("连锁  ×%d"%h.chain[1],52,y+51,18,TEXT,1,145)
-		ink(money(h.chain[2]),197,y+51,20,GOLD,3,142,R)
-		y+=74
+		ink(h.chain[0],46,y+23,16,MINT,1,256)
+		ink("连锁  ×%d"%h.chain[1],46,y+44,16,TEXT,1,130)
+		ink(money(h.chain[2]),176,y+44,18,GOLD,3,130,R)
+		y+=62
 	if h.get("medal"):
-		var award=Rect2(36,y,321,43)
+		var award=Rect2(32,y,286,38)
 		box(award,HUD,4)
-		icon("stamp",51,y+10,23,GOLD)
-		ink("新成就   "+h.medal,85,y+29,19,GOLD,1,261)
+		icon("stamp",46,y+9,20,GOLD)
+		ink("新成就  "+h.medal,76,y+25,17,GOLD,1,232)
 		register(award,["panel","badges"])
-		y+=50
+		y+=44
 	var event=h.effect and h.effect.show
-	var txt=h.effect.text if event else h.senses
+	var chasing=str(h.senses).begins_with("追逐")
+	var txt=h.effect.text if event else (h.senses if chasing else "")
 	if txt:
-		var tag=Rect2(36,y,minf(321,tw(txt,19,1)+40+(29 if event else 0)),40)
+		var tag=Rect2(32,y,minf(286,tw(txt,17,1)+36+(26 if event else 0)),34)
 		box(tag,HUD,4)
 		if event:
-			icon("bolt",50,y+10,21,GOLD)
-		ink(txt,80 if event else 55,y+27,19,VERMILION if txt.begins_with("追逐") else GOLD,1,262 if event else 280)
-		y+=46
+			icon("bolt",44,y+8,18,GOLD)
+		ink(txt,70 if event else 48,y+23,17,VERMILION if chasing else GOLD,1,236 if event else 252)
+		y+=40
 	journal_edge=y
 
 # 四边按顺时针绘制。边角向内压，气流沿屏幕边缘朝进气口加速。
@@ -315,6 +320,42 @@ func jet_warning(jet: Dictionary,player: Array) -> void:
 				draw_polyline(arrow,INK,10.,true)
 				draw_polyline(arrow,TEXT,5.,true)
 
+func threat_arrows(threats: Array,player: Array) -> void:
+	if threats.is_empty() or player.size()<4:
+		return
+	var center_pt=Vector2(hud_size.x*.5,hud_size.y*.52)
+	var rx=hud_size.x*.37
+	var ry=hud_size.y*.36
+	var pulse=.5+.5*sin(data.time*11.) if not game.stage.reduced_motion else .5
+	for item in threats:
+		if not (item is Array) or item.size()<4:
+			continue
+		var dir=Vector2(float(item[0])-float(player[0]),float(item[1])-float(player[1])).rotated(float(player[3]))
+		if dir.length_squared()<.0001:
+			continue
+		dir=dir.normalized()
+		var kind=str(item[2])
+		var urg=clampf(float(item[3]),0.,1.)
+		# 正前方视野内的低危目标不遮挡画面，仅提示侧方/后方或高危逼近目标
+		if dir.y<-.55 and urg<.72 and kind!="tank":
+			continue
+		var pos=center_pt+Vector2(dir.x*rx,dir.y*ry)
+		var tone=VERMILION if (kind=="tank" or urg>.72) else RED if (kind=="unit" or kind=="cat") else GOLD
+		var alpha=clampf(.45+urg*.55,0.,1.)
+		var sc=1.+pulse*.16*urg
+		var tip=pos+dir*(18.*sc)
+		var back=pos-dir*(8.*sc)
+		var perp=dir.orthogonal()*(13.*sc)
+		var poly=PackedVector2Array([tip,back+perp,pos-dir*(2.*sc),back-perp])
+		draw_colored_polygon(poly,Color(INK,alpha*.92))
+		var inner=PackedVector2Array([pos+dir*(14.*sc),back+perp*.74,pos-dir*(1.*sc),back-perp*.74])
+		draw_colored_polygon(inner,Color(tone,alpha))
+		var badge="坦" if kind=="tank" else "猫" if kind=="cat" else "车" if kind=="car" else "!"
+		var lbl_pos=pos-dir*(24.*sc)
+		draw_circle(lbl_pos,12.,Color(INK,alpha*.88))
+		draw_circle(lbl_pos,9.5,Color(tone,alpha*.95))
+		center(badge,Rect2(lbl_pos-Vector2(11.,11.),Vector2(22.,22.)),13,TEXT if tone!=GOLD else INK,2)
+
 func bulletin(h: Dictionary) -> void:
 	var mid = hud_size.x*.5
 	above=35.
@@ -329,23 +370,23 @@ func bulletin(h: Dictionary) -> void:
 		var breaking_news = not danger and not quick and story != null and story.size() >= 4 and str(story[3]) != "daily"
 		var label="追捕预警" if danger else "报案快讯" if quick else ("突发新闻" if breaking_news else "潮湾新闻")
 		var tint=VERMILION if danger else GOLD if quick else (Color("#FF7A5A") if breaking_news else MINT)
-		var w=clampf(maxf(tw(headline,26,2),tw(sub,21,0) if sub else 0)+209,565,hud_size.x-770)
+		var w=clampf(maxf(tw(headline,22,2),tw(sub,17,0) if sub else 0)+168,460,hud_size.x-720)
 		var x=mid-w*.5
-		var card=Rect2(x,38,w,94)
+		var card=Rect2(x,32,w,74)
 		var follow_news=not danger and not quick and story != null and story.size() >= 6 and bool(story[5])
 		box(card,Color("#4D1F18") if danger else HUD,4,GOLD if follow_news else TEXT,2,true)
 		if follow_news:
 			register(card,["follow"])
-		box(Rect2(x+6,44,155,82),tint,2)
-		icon("alert" if danger else "stamp" if quick else "bell",x+15,70,29)
-		ink(label,x+51,93,23,INK,2)
-		var headline_size=26
-		while headline_size>15 and tw(headline,headline_size,2)>w-201:
+		box(Rect2(x+5,37,124,64),tint,2)
+		icon("alert" if danger else "stamp" if quick else "bell",x+12,57,24)
+		ink(label,x+41,76,19,INK,2)
+		var headline_size=22
+		while headline_size>14 and tw(headline,headline_size,2)>w-160:
 			headline_size-=1
-		ink(headline,x+183,77 if sub else 94,headline_size,TEXT,2,w-201)
+		ink(headline,x+146,64 if sub else 76,headline_size,TEXT,2,w-160)
 		if sub:
-			ink(sub,x+183,111,21,TEXT,0,w-201)
-		above=144.
+			ink(sub,x+146,91,17,TEXT,0,w-160)
+		above=116.
 	if data.city.banner and not danger:
 		var title=data.city.banner[0]
 		var width=minf(tw(title,22,1)+42,hud_size.x-760)
@@ -357,23 +398,24 @@ func bulletin(h: Dictionary) -> void:
 func interaction(h: Dictionary) -> void:
 	var focus=h.focus
 	var mid=hud_size.x/2
-	var foot=hud_size.y-64
+	var foot=hud_size.y-52
+	# 底部居中只留 1 条清晰提示栏（临时反馈优先，消失后无缝接回情境玩法提示，绝不上下叠两条黑框）
 	if data.note:
 		var msg=control_hint(data.note[0])
-		var width=minf(tw(msg,20,1)+54.,hud_size.x-764)
-		var row=Rect2(mid-width*.5,foot-27,width,54)
-		box(row,HUD,8,EDGE if data.note[3] else CLEAR)
-		center(msg,row,20,GOLD if data.note[1] in ["warn","bad"] else MINT if data.note[1]=="good" else TEXT)
+		var width=minf(tw(msg,19,1)+48.,hud_size.x-680)
+		var row=Rect2(mid-width*.5,foot-24,width,48)
+		box(row,HUD,7,EDGE if data.note[3] else CLEAR)
+		center(msg,row,19,GOLD if data.note[1] in ["warn","bad"] else MINT if data.note[1]=="good" else TEXT)
 		if data.note[3]:
 			register(row,["follow"])
-		foot-=64
-	if h.prompt and not h["catch"]:
+		foot-=58
+	elif h.prompt and not h["catch"]:
 		var hint=control_hint(h.prompt)
-		var w=minf(tw(hint,20,1)+54,hud_size.x-764)
-		var r=Rect2(mid-w*.5,foot-27,w,54)
-		box(r,HUD)
-		center(hint,r,20,TEXT)
-		foot-=64
+		var w=minf(tw(hint,19,1)+48,hud_size.x-680)
+		var r=Rect2(mid-w*.5,foot-24,w,48)
+		box(r,HUD,7,Color(GOLD,.38),1)
+		center(hint,r,19,TEXT)
+		foot-=58
 	if h["catch"]:
 		var bar=Rect2(mid-265,hud_size.y*.68,530,118)
 		box(bar,Color("#48231EF8"),5,TEXT,2,true)
@@ -574,6 +616,82 @@ func flight_console(deck: Dictionary) -> void:
 		button(Rect2(35,96,45,45),"Ⅱ",["pause",true],false,20)
 	flight_pages(deck,true)
 
+func story_marker(m: Dictionary) -> void:
+	if not m or m.get("sx")==null or m.get("sy")==null:
+		return
+	var p=Vector2(float(m.sx),float(m.sy))/factor
+	var behind=bool(m.get("behind",false))
+	var dist_m=int(m.get("dist",0))
+	var label=str(m.get("label","目标"))
+	var safe=Rect2(72.,above+28.,hud_size.x-144.,hud_size.y-above-138.)
+	var offscreen=behind or not safe.has_point(p)
+	var pulse=.5+.5*sin(data.time*5.5) if not game.stage.reduced_motion else .5
+	var pos=p
+	var dir=Vector2.ZERO
+	if offscreen:
+		var mid_pt=safe.get_center()
+		var d=p-mid_pt
+		if d.length_squared()<.01:
+			d=Vector2(0.,1.)
+		dir=d.normalized()
+		var tx=(safe.size.x*.5)/maxf(.0001,absf(dir.x))
+		var ty=(safe.size.y*.5)/maxf(.0001,absf(dir.y))
+		pos=mid_pt+dir*minf(tx,ty)
+	else:
+		pos.y-=pulse*4.
+	# 克制的金色菱形任务标点
+	var r_out=12.5+pulse*1.5
+	var r_in=8.5+pulse*1.0
+	var outer=PackedVector2Array([pos+Vector2(0,-r_out),pos+Vector2(r_out,0),pos+Vector2(0,r_out),pos+Vector2(-r_out,0)])
+	var inner=PackedVector2Array([pos+Vector2(0,-r_in),pos+Vector2(r_in,0),pos+Vector2(0,r_in),pos+Vector2(-r_in,0)])
+	draw_colored_polygon(outer,Color(INK,.92))
+	draw_colored_polygon(inner,GOLD)
+	draw_circle(pos,2.6,TEXT,true,-1,true)
+	if offscreen and dir.length_squared()>.01:
+		var tip=pos+dir*20.
+		var base=pos+dir*11.
+		var side=dir.orthogonal()*7.5
+		draw_colored_polygon(PackedVector2Array([tip,base+side,base-side]),GOLD)
+	# 离得极近(<4m)且在画面内时让位给 [E] 交互卡，不叠字；在画面内时标签放在菱形上方，绝不遮挡人物头顶对话框！
+	if offscreen or dist_m>=4:
+		var tag="%s · %dm"%[label,dist_m]
+		var tw_w=tw(tag,15,1)+20.
+		var pill_pos=pos+Vector2(-tw_w*.5,-44.)
+		if offscreen:
+			pill_pos=pos-dir*28.-Vector2(tw_w*.5,13.)
+		pill_pos.x=clampf(pill_pos.x,24.,hud_size.x-tw_w-24.)
+		pill_pos.y=clampf(pill_pos.y,above+8.,hud_size.y-102.)
+		var pill=Rect2(pill_pos,Vector2(tw_w,26.))
+		box(pill,Color(HUD.r,HUD.g,HUD.b,.84),6,Color(GOLD,.55),1)
+		center(tag,pill,15,GOLD,1)
+
+func cinema_overlay(c: Dictionary) -> void:
+	if not c:
+		return
+	var flash=clampf(float(c.get("flash",0.)),0.,1.)
+	if flash>0.01:
+		draw_rect(Rect2(Vector2.ZERO,hud_size),Color(1.,.99,.94,flash*.42))
+	var title=str(c.get("title",""))
+	var dur=maxf(0.1,float(c.get("duration",0.)))
+	if title.is_empty():
+		return
+	var age=clampf(float(c.get("age",0.)),0.,dur)
+	var fade_in=clampf(age/.42,0.,1.)
+	var fade_out=clampf((dur-age)/.55,0.,1.)
+	var alpha=minf(fade_in,fade_out)
+	var bar_h=78.*alpha
+	draw_rect(Rect2(0.,0.,hud_size.x,bar_h),Color(0.04,0.06,0.08,0.92*alpha))
+	draw_rect(Rect2(0.,hud_size.y-bar_h,hud_size.x,bar_h),Color(0.04,0.06,0.08,0.92*alpha))
+	var sub=str(c.get("sub",""))
+	var text_a=clampf((age-.35)/.35,0.,1.)*fade_out
+	if text_a>0.01:
+		var ty=hud_size.y-bar_h-52.
+		var bg=Rect2(hud_size.x*.5-390.,ty-44.,780.,96.)
+		box(bg,Color(0.05,0.08,0.10,0.72*text_a),4)
+		center(title,Rect2(bg.position.x,bg.position.y+4.,bg.size.x,56.),44,Color(GOLD.r,GOLD.g,GOLD.b,text_a),2)
+		if not sub.is_empty():
+			center(sub,Rect2(bg.position.x,bg.position.y+58.,bg.size.x,30.),18,Color(TEXT.r,TEXT.g,TEXT.b,0.9*text_a),1)
+
 func playing() -> void:
 	var scale_ui=minf(size.x/1600.,size.y/900.)
 	if data.city.picker:
@@ -596,8 +714,17 @@ func playing() -> void:
 			jet_warning(h.jet,h.player)
 		else:
 			jet_last_time=-1.
+			if not h.get("catch") and h.has("threats"):
+				threat_arrows(h.threats,h.player)
 		tracker(h)
 		bulletin(h)
+		if h.get("storyMarker") and not h.get("catch"):
+			story_marker(h.storyMarker)
 		interaction(h)
 		if h.get("flightDeck") and not h["catch"]:
 			flight_pages(h.flightDeck,false)
+		if h.get("cinema"):
+			cinema_overlay(h.cinema)
+		var sewer_fade=float(h.get("sewerFade",0.0))
+		if sewer_fade>0.005:
+			draw_rect(Rect2(Vector2.ZERO,hud_size),Color(0.03,0.05,0.055,clampf(sewer_fade,0.0,1.0)))

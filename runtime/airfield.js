@@ -117,27 +117,40 @@ const TIDE_AIRFIELD=(()=>{
   // Keep the whole pattern visible at distance. Only nearby lenses need
   // spill on wheels and pavement. k.matrix includes the reversed threshold.
   const markers=[],markerPool=[];
+  let markersMinX=Infinity,markersMaxX=-Infinity,markersMinZ=Infinity,markersMaxZ=-Infinity;
   function marker(k,x,y,z,color,owner){
     const p=new THREE.Vector3(x,y,z).applyMatrix4(k.matrix);
+    if(p.x<markersMinX)markersMinX=p.x;if(p.x>markersMaxX)markersMaxX=p.x;
+    if(p.z<markersMinZ)markersMinZ=p.z;if(p.z>markersMaxZ)markersMaxZ=p.z;
     markers.push({p,color,owner});
   }
+  const _nearM=[null,null,null,null,null],_nearD=[1e9,1e9,1e9,1e9,1e9];
   function runwayLights(eye,on){
-    const near=[];
-    if(on>.01)for(const m of markers){
-      if(m.owner?.broken)continue;
-      const d2=dist2(m.p.x,m.p.z,eye);
-      if(d2<100)near.push({m,d2});
+    if(on<=.01 || eye.x<markersMinX-12 || eye.x>markersMaxX+12 || eye.z<markersMinZ-12 || eye.z>markersMaxZ+12){
+      for(let i=0;i<markerPool.length;i++)if(markerPool[i])markerPool[i].intensity=0;
+      return;
     }
-    near.sort((a,b)=>a.d2-b.d2);
-    const cutoff=near[4]?.d2??100;
+    let found=0;
+    for(let k=0;k<5;k++){_nearM[k]=null;_nearD[k]=100;}
+    for(let i=0;i<markers.length;i++){
+      const m=markers[i];
+      if(m.owner?.broken)continue;
+      const dx=m.p.x-eye.x,dz=m.p.z-eye.z,d2=dx*dx+dz*dz;
+      if(d2>=_nearD[4])continue;
+      let pos=4;
+      while(pos>0&&d2<_nearD[pos-1]){_nearD[pos]=_nearD[pos-1];_nearM[pos]=_nearM[pos-1];pos--;}
+      _nearD[pos]=d2;_nearM[pos]=m;
+      if(found<5)found++;
+    }
+    const cutoff=found>4?_nearD[4]:100;
     for(let i=0;i<4;i++){
-      const entry=near[i];
-      if(!entry){if(markerPool[i])markerPool[i].intensity=0;continue;}
+      const m=_nearM[i];
+      if(!m){if(markerPool[i])markerPool[i].intensity=0;continue;}
       if(!markerPool[i]){
         markerPool[i]=new THREE.PointLight(0xffffff,0,1.32,2);
         root.add(markerPool[i]);
       }
-      const lamp=markerPool[i],{m,d2}=entry;
+      const lamp=markerPool[i],d2=_nearD[i];
       lamp.position.copy(m.p);lamp.color.setHex(m.color);
       lamp.intensity=.24*on*(1-THREE.MathUtils.smoothstep(d2,.6*cutoff,cutoff));
     }
@@ -1034,6 +1047,7 @@ const TIDE_AIRFIELD=(()=>{
   function build(parent,city){
     if(root)return root;
     root=branch(parent,'白帆机场 / 飞行区');
+    initialise();
     root.visible=false;
     return root;
   }

@@ -3,17 +3,19 @@
 const CITYDAMAGE=(()=>{
   'use strict';
   const lost=new Set(),wounds=new Map(),delayed=[],heatedDrums=new Map(),floors=new Set();
-  const electricZones=[],geysers=[],wetZones=[],cementZones=[],fallenObstacles=[],seawallGaps=[],floorBreaches=[];
+  const electricZones=[],geysers=[],wetZones=[],cementZones=[],fallenObstacles=[],seawallGaps=[],floorBreaches=[],parkedWrecks=[];
+  const dustZones=[],oilZones=[],sprinklerZones=[],crossFloorLeaks=[];
   let health=new WeakMap(),total=0,nextBlast=0,nextFloorSweep=0;
   const core=new Set(['stairs','escalator','elevator','lift','doorButton','elevatorButton','hole','manhole','railEntrance','pipe']);
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   const kind=o=>o.type||o.kind||o.id||'fixture';
   const base=()=>G.inBuilding?CITYGAME.floorBaseY():G.floor?FLOOR1_Y:rat.deck?.y??BAYRAIL.height()??rat.siteY??0;
-  const parked=t=>/^(car|parkedcar2?|bus|truck|van|pickup|tractor|excavator|dumpTruck|concreteMixer|pumpTruck|roadRoller|wheelLoader|forklift|reachStacker|boxcar|taxi|sedan|scooter|motorbike|motorcycle)$/i.test(t);
+  const parked=t=>/^(car|parkedcar2?|bus|truck|van|pickup|z4|tractor|excavator|dumpTruck|concreteMixer|pumpTruck|roadRoller|wheelLoader|forklift|reachStacker|boxcar|taxi|sedan|scooter|motorbike|motorcycle)$/i.test(t);
+  const carWreckKind=t=>/^(car|parkedcar2?|taxi|sedan|z4)$/i.test(t);
   // 老城物件和新区模型在扣血之前共用同一个判定，雷击和环境火不能引爆停放车辆。
   const canDamageVehicle=(o,fromRat)=>!G.pursuit || fromRat || !(parked(kind(o))||o.family==='boat'||kind(o)==='aircraft');
-  const explosive=t=>/^(barrel|foodStall|utilityCabinet|transformer|substationTransformer|generator|gasTank|fuel|gas|propane|fuelTank|fuelPump|platformKiosk)$/i.test(t);
-  const sparkFire=t=>/^(vendingMachine|vending|vendingIndoor|neonSign|stove|tv|freezer|fridge|atm|powerBank|server|rack|minibar|coffeeCounter|dryer)$/i.test(t);
+  const explosive=t=>/^(barrel|drum|transformer|substationTransformer|gasTank|fuel|gas|propane|fuelTank|fuelPump)$/i.test(t);
+  const sparkFire=t=>/^(stove|generator|utilityCabinet|server|rack)$/i.test(t);
   const heavyConcrete=t=>/^(viaductPier|stationPier|stationColumn|stationWall|stationCanopy|concretePost|bridgeTower|bridgeCable|gantry|towerCrane)$/i.test(t);
   function material(t){
     if(/hydrant|fountain|sprinkler|water|basin|sink|toilet|bath|pool|buoy/i.test(t))return 'water';
@@ -26,7 +28,7 @@ const CITYDAMAGE=(()=>{
   function strength(t){
     if(/^(bus|truck|dumpTruck|concreteMixer|pumpTruck|roadRoller|wheelLoader|excavator|reachStacker|boxcar)$/i.test(t))return 18;
     if(/^(van|pickup|tractor|forklift)$/i.test(t))return 13;
-    if(/^(car|parkedcar2?|taxi|sedan)$/i.test(t))return 9;
+    if(/^(car|parkedcar2?|taxi|sedan|z4)$/i.test(t))return 9;
     if(/^(scooter|motorbike|motorcycle)$/i.test(t))return 5;
     if(/^stationPier$/i.test(t))return 16;
     if(/^towerCrane$/i.test(t))return 16;
@@ -169,6 +171,103 @@ const CITYDAMAGE=(()=>{
     record('wall',wallDust(x,z),indirect,fromRat);
     return true;
   }
+  function extractCarPose(o,center){
+    if(o.vehiclePose){
+      return {...o.vehiclePose,x:o.vehiclePose.x??center.x,z:o.vehiclePose.z??center.z,y:o.vehiclePose.y??center.base??0};
+    }
+    if(o._carPose){
+      return {...o._carPose,y:o._carPose.y??center.base??0};
+    }
+    const b=o.box;
+    const bw=b?Math.max(.8,b.x1-b.x0):(o.w||2);
+    const bd=b?Math.max(.8,b.z1-b.z0):(o.h||4);
+    const alongX=bw>bd;
+    const yaw=(alongX?Math.PI/2:0)+(o.flip?Math.PI:0);
+    const maxDim=Math.max(bw,bd),minDim=Math.min(bw,bd);
+    const len=clamp(maxDim-(maxDim>=4?.35:.12),2.4,4.39);
+    const wid=clamp(Math.min(minDim-.105,len/2.26),1.15,1.82);
+    return {x:center.x,y:center.base??0,z:center.z,yaw,wid,len,color:o.color||0x6f7b86,kind:'sedan'};
+  }
+  function spawnParkedWreck(o,center,fromRat){
+    const pose=extractCarPose(o,center);
+    const w={
+      parkedWreck:true,kind:pose.kind||'sedan',
+      x:pose.x,y:pose.y,z:pose.z,base:center.base??pose.y??0,
+      yaw:pose.yaw,wid:pose.wid,len:pose.len,color:pose.color,tint:pose.tint||null,
+      scope:center.scope||'street',
+      crashed:true,burning:0,exploded:false,extinguished:false,
+      bashHits:0,fireHeat:0,ratCrash:!!fromRat,
+      side:Math.sin(pose.x*7.3+pose.z*11.7)>=0?1:-1,
+      tow:null,towed:false,responding:false,delayEntry:null,
+      smokeTick:.55,age:0
+    };
+    parkedWrecks.push(w);
+    if(parkedWrecks.length>48){
+      const old=parkedWrecks.shift();
+      old.towed=true;
+    }
+    WRECK3.parkCarWreck(w);
+    return w;
+  }
+  function igniteParkedWreck(w,fromRat,cause='impact',delayOverride=null){
+    if(!w || w.exploded || w.towed)return false;
+    const delay=delayOverride ?? (cause==='boom'
+      ? .62+.32+Math.abs(Math.sin(w.x+w.z*3))*.28
+      : cause==='fire' ? 2.4 : 2.5);
+    if(w.delayEntry){
+      w.delayEntry.delay=Math.min(w.delayEntry.delay,delay);
+      w.burning=w.delayEntry.delay;
+      return true;
+    }
+    w.burning=delay;w.extinguished=false;w.ratCrash=!!(w.ratCrash||fromRat);
+    const wp={x:w.x,z:w.z,base:w.base,y:w.base+.45,scope:w.scope};
+    const entry={p:wp,cause:Evidence.active,delay,fromRat:w.ratCrash,vehicle:true,air:null,wreck:w,wheels:true,large:false};
+    w.delayEntry=entry;
+    delayed.push(entry);
+    WRECK3.plume(wp,'fire',1.76,1.19);
+    WRECK3.scatter(wp,'fire',10,1.1);
+    if(typeof TideFire!=='undefined')TideFire.light(wp,18,w.ratCrash);
+    if(cause!=='boom')addText(w.x*TILE,w.z*TILE-32,'起火了！要炸了！','#ff9a42',17);
+    if(w.scope==='street')Response3.obstruction({...wp,fire:true,wreck:w});
+    return true;
+  }
+  function bashParkedWreck(w,at,fromRat){
+    if(!w || w.towed)return false;
+    const wp={x:w.x,z:w.z,base:w.base,y:w.base+.45,scope:w.scope};
+    sfx.hitBreak();
+    WRECK3.joltCarWreck(w);
+    G.shake=Math.max(G.shake,.28);G.shakeT=.07;
+    if(w.exploded){
+      WRECK3.scatter(wp,'metal',6,.85);
+      return true;
+    }
+    if(w.burning>0 && w.delayEntry){
+      w.delayEntry.delay=Math.max(.35,w.delayEntry.delay-.45);
+      w.burning=w.delayEntry.delay;
+      WRECK3.scatter(wp,'fire',8,1.0);
+      addText(w.x*TILE,w.z*TILE-32,'火势加大！','#ff8a42',13);
+      return true;
+    }
+    w.bashHits=(w.bashHits||0)+1;
+    WRECK3.scatter(wp,'glass',6,.88);
+    if(w.fuelLeaking){
+      addText(w.x*TILE,w.z*TILE-30,'油箱正在漏油！拉辣椒屎或引明火即可点燃！','#ffae5c',13);
+    }else{
+      addText(w.x*TILE,w.z*TILE-30,'纯撞击引不燃！钻车底咬破油箱再拉辣椒屎！','#e0d2bc',13);
+    }
+    return true;
+  }
+  function hitParkedWreck(at,r,fromRat){
+    if(!parkedWrecks.length)return false;
+    const y=at.base??at.y??0;
+    for(const w of parkedWrecks){
+      if(w.towed || w.scope!==at.scope || Math.abs(w.base-y)>1.15)continue;
+      if(CONTACT3.carHit(at.x-w.x,at.z-w.z,w.len,w.wid,w.yaw,r)){
+        return bashParkedWreck(w,at,fromRat);
+      }
+    }
+    return false;
+  }
   function finish(o,p,fromRat,indirect,realShards=null){
     detach(o,fromRat);
     const t=kind(o),vehicle=parked(t);
@@ -184,8 +283,13 @@ const CITYDAMAGE=(()=>{
       TideDynamics.emit('wreck_car',p,7,1.65);
     }
     window.TideDynamics?.breakParts(o,p,mat,realShards);
-    const canExplodeVehicle=!vehicle || craft==='aircraft' || indirect || rat.hero==='capybara';
-    if(vehicle)Response3.obstruction({...p,fire:canExplodeVehicle});
+    const isCapy = rat.hero === 'capybara';
+    const car=o.box && o.indexed && !craft;
+    const center=car?{...p,x:(o.box.x0+o.box.x1)/2,z:(o.box.z0+o.box.z1)/2}:p;
+    const canExplodeVehicle=!vehicle || craft==='aircraft' || indirect || isCapy || fromRat;
+    // 停放车辆损毁后保留可见的损毁/燃烧车壳残骸（避免原地直接消失），燃爆后转为焦黑残骸并可连锁引爆邻车。
+    const wreck=(vehicle && !craft && !o.thrown && carWreckKind(t)) ? spawnParkedWreck(o,center,fromRat) : null;
+    if(vehicle)Response3.obstruction({...center,fire:canExplodeVehicle,wreck});
     else Response3.fixture(o,p);
     WRECK3.scatter(p,mat,vehicle?24:realShards?.length?9:16,vehicle?1.38:1.12);
     WRECK3.scar(p,mat);
@@ -214,8 +318,8 @@ const CITYDAMAGE=(()=>{
     }
     if(/^(utilityCabinet|transformer|substationTransformer|generator)$/i.test(t)){
       const big=/^(transformer|substationTransformer)$/i.test(t);
-      addElectricZone(p,fromRat,{r:big?5.2:3.4,life:big?14:10.5,tripRadius:big?65:26});
-      WRECK3.scatter(p,'fire',big?26:14,big?1.75:1.35);
+      addElectricZone(p,fromRat,{r:big?5.2:3.2,life:big?14:9.5,tripRadius:big?65:26,highVoltage:true});
+      WRECK3.scatter(p,'fire',big?22:10,big?1.55:1.15);
       if(!indirect)addText(p.x*TILE,p.z*TILE-36,big?'变电站大跳闸！全区断电！':'跳闸漏电！','#7ee8ff',big?18:16);
     }
     if(mat==='water'){
@@ -227,40 +331,48 @@ const CITYDAMAGE=(()=>{
       }
     }
     else if(vehicle||explosive(t)||craft==='aircraft'){
-      const car=o.box && o.indexed && !craft;
-      const center=car?{...p,x:(o.box.x0+o.box.x1)/2,z:(o.box.z0+o.box.z1)/2}:p;
       WRECK3.scatter(center,'glass',14,1.46);
       if(vehicle){
         G.carCrashes=(G.carCrashes||0)+1;questTick('carcrash',1);
       }
-      // 停放车辆由老鼠/金丝熊徒手撞毁时只严重损毁冒烟（方案 A），卡皮巴拉或爆炸/火灾引燃才会起火爆炸（方案 B + 连爆）。
-      const canExplode=!vehicle || craft==='aircraft' || indirect || rat.hero==='capybara';
+      // 停放车辆纯靠冲撞绝不自动爆炸：撞毁仅变报废残骸并漏油；只有咬破油箱后引火/辣椒屎，或被爆炸/大火波及才起火爆炸！
+      if(vehicle && !craft && (o._fuelPunctured || indirect) && typeof TideFire!=='undefined' && TideFire.spillFuel){
+        TideFire.spillFuel(center.x,center.base,center.z,center.scope,1.75,fromRat);
+      }
+      if(wreck && o._fuelPunctured)wreck.fuelLeaking=true;
+      const canExplode=vehicle && !craft
+        ? (indirect && canExplodeVehicle)
+        : canExplodeVehicle;
       if(canExplode){
         WRECK3.plume(center,'fire',1.76,1.19);
         const isPump=/^fuelPump$/i.test(t);
-        const isStall=/^foodStall$/i.test(t);
-        const isCab=/^utilityCabinet$/i.test(t);
         const delay=isPump ? .45 : indirect
           ? .62+(vehicle ? .32 : 0)+Math.abs(Math.sin(p.x+p.z*3))*.28
-          : (vehicle && !craft ? 2.8 : 1.15);
+          : 1.15;
         // Keep a disabled aircraft on the stand throughout the ignition delay.
         const air=plane?TIDE_WRECKAGE.hold(plane.matrix,{...center,fromRat},{links:TIDE_STRUCTURE.breakBridge(o)}):null;
-        delayed.push({p:center,cause:Evidence.active,delay,fromRat,vehicle,air,wheels:vehicle&&!craft,large:/truck|bus|transformer|substationTransformer|fuelTank|fuelPump|aircraft/i.test(t)});
+        const entry={p:center,cause:Evidence.active,delay,fromRat,vehicle,air,wreck,wheels:vehicle&&!craft,large:/truck|bus|transformer|substationTransformer|fuelTank|fuelPump|aircraft/i.test(t)};
+        delayed.push(entry);
+        if(wreck){wreck.burning=delay;wreck.delayEntry=entry;}
         if(isPump && typeof TideFire!=='undefined' && TideFire.spillFuel){
           for(let k=0;k<3;k++)TideFire.spillFuel(center.x+Math.cos(k*2.1)*1.8,center.base,center.z+Math.sin(k*2.1)*1.8,center.scope,2.0,fromRat);
         }
-        if(!indirect)addText(center.x*TILE,center.z*TILE-32,isPump?'加油机起火！地下油罐要炸了！':isStall?'煤气罐起火！小吃摊要炸了！':isCab?'配电柜短路！要炸了！':vehicle&&!craft?'起火了！要炸了！':'要炸了！','#ff9a42',isPump?18:17);
+        if(!indirect)addText(center.x*TILE,center.z*TILE-32,isPump?'加油机起火！地下油罐要炸了！':'高危设施起火！要炸了！','#ff9a42',isPump?18:17);
       }else{
         WRECK3.scatter(center,'metal',12,1.2);
         WRECK3.plume(center,'dust',1.45,1.35);
-        if(typeof TideFire!=='undefined' && TideFire.spillFuel)TideFire.spillFuel(center.x,center.base,center.z,center.scope,1.7,fromRat);
-        addText(center.x*TILE,center.z*TILE-32,'车辆严重损毁（漏油）','#e0d2bc',15);
+        addText(center.x*TILE,center.z*TILE-32,vehicle?'车辆撞毁成残骸（钻车底咬油箱+辣椒屎可引燃）':'设施损毁','#e0d2bc',14);
       }
     }else if(sparkFire(t)){
-      WRECK3.scatter(p,'fire',12,1.25);
-      WRECK3.plume(p,'fire',1.25,.9);
-      if(typeof TideFire!=='undefined')TideFire.light(p,22,fromRat);
-      if(!indirect)addText(p.x*TILE,p.z*TILE-30,'短路起火！','#ffaa55',14);
+      WRECK3.scatter(p,'fire',8,1.0);
+      WRECK3.plume(p,'dust',1.1,.85);
+      // 炉灶/发电机/配电柜/服务器撞碎仅 20% 概率引燃局部小火苗，不再 100% 起大火
+      if(typeof TideFire!=='undefined' && Math.random()<0.20){
+        TideFire.light(p,16,fromRat);
+        if(!indirect)addText(p.x*TILE,p.z*TILE-30,'短路冒出小火苗！','#ffaa55',14);
+      }else if(!indirect){
+        addText(p.x*TILE,p.z*TILE-30,'跳闸冒烟！','#9be0ff',14);
+      }
     }else if(mat==='stone'||mat==='wood')WRECK3.plume(p,'dust',.96,.78);
     else if(mat==='glass'||mat==='metal')WRECK3.scatter(p,'fire',7,.98);
   }
@@ -295,18 +407,10 @@ const CITYDAMAGE=(()=>{
     if(key && lost.has(key))return false;
     const maxHp=strength(t);
     const beforeHp=(key?wounds.get(key):health.get(o))??maxHp;
-    // 主角差异化：老鼠/金丝熊徒手冲刺不能打穿钢筋混凝土桥墩、车站承重柱/墙/雨棚，卡皮巴拉可以。
-    if(at?.directAnimal && !indirect && fromRat && heavyConcrete(t) && typeof rat!=='undefined' && rat.hero!=='capybara'){
-      const floorHp=Math.max(1,Math.ceil(maxHp*.5));
-      const nextHp=Math.min(beforeHp,Math.max(floorHp,beforeHp-amount));
-      if(key)wounds.set(key,nextHp);else health.set(o,nextHp);
-      WRECK3.scatter(p,material(t),5,.65);
-      sfx.hitBreak();
-      addText(p.x*TILE,p.z*TILE-24,'钢筋混凝土太坚固了','#e8d5b8',13);
-      G.shake=Math.max(G.shake,.24);G.shakeT=.06;
-      return false;
-    }
-    const hp=beforeHp-amount;
+    // 主角差异化：所有主角都能拆钢筋混凝土，卡皮巴拉冲撞伤害翻倍更解压。
+    const effAmount = (at?.directAnimal && !indirect && fromRat && heavyConcrete(t) && typeof rat!=='undefined' && rat.hero==='capybara')
+      ? amount * 1.8 : amount;
+    const hp=beforeHp-effAmount;
     if(o.family==='room')o.hp=hp;
     const gear=G.items?.indexOf(o)??-1;
     const temp=gear!==-1 || o.indoor || o.family==='room';
@@ -395,9 +499,25 @@ const CITYDAMAGE=(()=>{
   }
   // 火焰对车辆的持续受热累积：快速驶过不会秒炸，停在火场持续烤 ~2–3 秒引燃。
   function heatCars(p,r,fromRat,heat=1.35,stalledOnly=false){
-    if(p.scope!=='street'||G.inBuilding || G.floor || G.pursuit && !fromRat)return 0;
+    if(G.pursuit && !fromRat)return 0;
     let n=0;
     const y=p.base??p.y;
+    for(const w of parkedWrecks){
+      if(w.towed || w.exploded || w.scope!==p.scope || Math.abs(w.base-y)>1.15)continue;
+      if(!CONTACT3.carHit(p.x-w.x,p.z-w.z,w.len,w.wid,w.yaw,r))continue;
+      if(w.burning>0 && w.delayEntry){
+        w.delayEntry.delay=Math.max(.25,w.delayEntry.delay-heat*.15);
+        w.burning=w.delayEntry.delay;
+        continue;
+      }
+      w.fireHeat=(w.fireHeat||0)+heat;
+      if(w.fireHeat>=3.0){
+        if(igniteParkedWreck(w,fromRat,'fire'))n++;
+      }else if(w.fireHeat>=1.4){
+        WRECK3.scatter({x:w.x,z:w.z,base:w.base,y:w.base+.48,scope:w.scope},'fire',3,.7);
+      }
+    }
+    if(p.scope!=='street'||G.inBuilding || G.floor)return n;
     for(const c of G.cars||[]){
       if(c.dead || c.exploded || Math.abs((c.deckY||0)-y)>1.07)continue;
       if(stalledOnly && !c.crashed && (c.speed||0)>2.2*TILE)continue;
@@ -434,6 +554,7 @@ const CITYDAMAGE=(()=>{
       if(!e.vehicle || e.air || e.p.scope!==scope)continue;
       if(Math.abs((e.p.base??0)-base)>1.15 || Math.hypot(e.p.x-x,e.p.z-z)>r)continue;
       delayed.splice(i,1);out++;
+      if(e.wreck){e.wreck.burning=0;e.wreck.extinguished=true;e.wreck.delayEntry=null;}
       WRECK3.plume({...e.p,y:(e.p.base??0)+.45},'dust',1.25,1.3);
       addText(e.p.x*TILE,e.p.z*TILE-36,'火灭了','#bdeaff',14);
     }
@@ -582,6 +703,12 @@ const CITYDAMAGE=(()=>{
       }
       if(damage(o,force,true,fromRat,hit))n++;
     }
+    if(opts.blast){
+      for(const w of parkedWrecks){
+        if(w.towed || w.exploded || w.scope!==scope || Math.abs(w.base-y)>1.25)continue;
+        if(Math.hypot(w.x-at.x,w.z-at.z)<=r+1.2)igniteParkedWreck(w,fromRat,'boom');
+      }
+    }
     if(street && opts.cars!==false)n+=carsAt(at,r,fromRat,false,opts.source,opts.cars==='traffic');
     if((street||G.inBuilding&&scope===WRECK3.layer())&&opts.facades)n+=CITYBREACH.impact(at,r,fromRat,opts.facades);
     if(opts.blast)n+=gridWalls(at,r,fromRat,opts.blast*4.5,10);
@@ -613,6 +740,7 @@ const CITYDAMAGE=(()=>{
     const at={x:x+dx*r,z:z+dz*r,base:y,y,dx,dz,scope,directAnimal:true};
     if(mode==='train')return BAYRAIL.cabinHit(at,amount);
     if(station && !['hall','platform','lobby','track','stairs'].includes(mode))return false;
+    if(contact?.owner?.parkedWreck)return bashParkedWreck(contact.owner,at,true);
     if(canBreak(contact?.owner)){
       if(contact.owner.family==='loose'){
         TideDynamics.kick(contact.owner,true);
@@ -622,6 +750,7 @@ const CITYDAMAGE=(()=>{
       return true;
     }
     if(scope==='street' && carsAt(at,.163,true,true))return true;
+    if(hitParkedWreck(at,.22,true))return true;
     if(contact)return false;
     // 非实心物件（花丛、伞架、地毯）和站内局部空间，在鼻尖前方窄范围命中。
     let best=null,bestD=Infinity;
@@ -686,6 +815,10 @@ const CITYDAMAGE=(()=>{
     const roll=large?blastRoll(6.5,1.98,1.88,2.22):vehicle?blastRoll(5.5,1.68,1.54,1.82):blastRoll(4.35,1.42,1.32,1.49);
     if(vehicle){
       G.carExplodes=(G.carExplodes||0)+1;questTick('carexplode',1);
+    }
+    if(e.wreck){
+      e.wreck.exploded=true;e.wreck.burning=0;e.wreck.delayEntry=null;
+      WRECK3.explodeCarWreck(e.wreck);
     }
     if(e.air)TIDE_WRECKAGE.ignite(e.air);
     else WRECK3.carBlast(p,roll.r*.95,e.wheels);
@@ -778,6 +911,7 @@ const CITYDAMAGE=(()=>{
     const z={
       x:p.x,z:p.z,base:p.base??0,scope:p.scope||'street',
       r:opts.r||3.4,life:opts.life||10.5,maxLife:opts.life||10.5,
+      highVoltage:!!opts.highVoltage,
       fromRat:!!fromRat,cause:Evidence.active,tick:0
     };
     electricZones.push(z);
@@ -806,23 +940,99 @@ const CITYDAMAGE=(()=>{
     if(typeof WRECK3!=='undefined')WRECK3.scar({x:c.x,z:c.z,base:c.base,y:c.base+.02,scope:c.scope},'cement');
     return c;
   }
-  function wetAt(x,z,y=0){
+  function addFallenObstacle(p,fromRat,opts={}){
+    const ob={
+      id:opts.id||('ob:'+(G.t||0)+':'+Math.random().toString(36).slice(2,6)),
+      x:p.x,z:p.z,base:p.base??0,scope:p.scope||'street',
+      r:opts.r||1.35,heavy:!!opts.heavy,life:opts.life||120,
+      fromRat:!!fromRat,cause:Evidence.active
+    };
+    fallenObstacles.push(ob);
+    if(fallenObstacles.length>64)fallenObstacles.shift();
+    return ob;
+  }
+  function removeFallenObstacle(id){
+    for(let i=fallenObstacles.length-1;i>=0;i--){
+      if(fallenObstacles[i].id===id)fallenObstacles.splice(i,1);
+    }
+  }
+  function addDustZone(p,fromRat,opts={}){
+    const dz={
+      x:p.x,z:p.z,base:p.base??0,scope:p.scope||'street',
+      r:opts.r||2.8,scale:opts.scale||'medium',color:opts.color||0xf4ebd6,
+      flammable:!!opts.flammable,triedPoops:new WeakSet(),
+      life:opts.life||22,maxLife:opts.life||22,
+      fromRat:!!fromRat,cause:Evidence.active,tick:0,lit:false
+    };
+    dustZones.push(dz);
+    if(dustZones.length>28)dustZones.shift();
+    return dz;
+  }
+  function addOilZone(p,fromRat,opts={}){
+    const flammable=!!opts.flammable;
+    const oz={
+      x:p.x,z:p.z,base:p.base??0,scope:p.scope||'street',
+      r:opts.r||2.6,scale:opts.scale||'small',flammable,
+      life:opts.life||26,maxLife:opts.life||26,
+      fromRat:!!fromRat,cause:Evidence.active,tick:0,lit:false
+    };
+    oilZones.push(oz);
+    if(oilZones.length>32)oilZones.shift();
+    if(flammable && typeof TideFire!=='undefined' && TideFire.spillFuel){
+      TideFire.spillFuel(oz.x,oz.base,oz.z,oz.scope,Math.min(2.2,oz.r*.7),!!fromRat);
+    }
+    return oz;
+  }
+  function addCrossFloorLeak(buildingId,level,x,z,duration=36,fromRat=true){
+    if(!buildingId || level<0)return null;
+    for(const l of crossFloorLeaks){
+      if(l.buildingId===buildingId && l.level===level && Math.hypot(l.x-x,l.z-z)<2.2){
+        l.life=Math.max(l.life,duration);return l;
+      }
+    }
+    const lk={buildingId,level,x,z,life:duration,maxLife:duration,tick:0,fromRat:!!fromRat,billed:false,cause:Evidence.active};
+    crossFloorLeaks.push(lk);
+    if(crossFloorLeaks.length>32)crossFloorLeaks.shift();
+    return lk;
+  }
+  function addSprinklerZone(p,fromRat,opts={}){
+    const sz={
+      x:p.x,z:p.z,base:p.base??0,scope:p.scope||WRECK3.layer(),
+      r:opts.r||11,life:opts.life||18,maxLife:opts.life||18,
+      buildingId:opts.buildingId||G.inBuilding?.id||null,
+      level:opts.level!=null?opts.level:(G.inBuilding?.level??0),
+      fromRat:!!fromRat,cause:Evidence.active,tick:0,leakSeeded:false
+    };
+    sprinklerZones.push(sz);
+    if(sprinklerZones.length>12)sprinklerZones.shift();
+    addWetZone(p,sz.r,sz.life+8);
+    if(sz.buildingId && sz.level>0){
+      addCrossFloorLeak(sz.buildingId,sz.level-1,sz.x,sz.z,sz.life+24,fromRat);
+    }
+    return sz;
+  }
+  function wetAt(x,z,y=0,scope='street'){
     let best=0;
     for(const g of geysers){
-      if(g.scope!=='street' || Math.abs(g.base-y)>1.2)continue;
+      if(g.scope!==scope || Math.abs(g.base-y)>1.2)continue;
       const d=Math.hypot(x-g.x,z-g.z);
       if(d<=g.r)best=Math.max(best,clamp(1-d/(g.r*1.15),.45,1));
     }
     for(const w of wetZones){
-      if(w.scope!=='street' || Math.abs(w.base-y)>1.2)continue;
+      if(w.scope!==scope || Math.abs(w.base-y)>1.2)continue;
       const d=Math.hypot(x-w.x,z-w.z);
       if(d<=w.r)best=Math.max(best,clamp(1-d/(w.r*1.15),.4,.95));
+    }
+    for(const sp of sprinklerZones){
+      if(sp.scope!==scope || Math.abs(sp.base-y)>1.2)continue;
+      const d=Math.hypot(x-sp.x,z-sp.z);
+      if(d<=sp.r)best=Math.max(best,.85);
     }
     return best;
   }
   function electricRadius(ez){
     const rain=ez.scope==='street'?(G.weather?.wetness||0):0;
-    const localWet=ez.scope==='street'?wetAt(ez.x,ez.z,ez.base):0;
+    const localWet=wetAt(ez.x,ez.z,ez.base,ez.scope);
     let geyserTouch=false;
     for(const g of geysers){
       if(g.scope===ez.scope && Math.abs(g.base-ez.base)<1.2 && Math.hypot(g.x-ez.x,g.z-ez.z)<=ez.r+g.r+1.2){
@@ -868,8 +1078,191 @@ const CITYDAMAGE=(()=>{
       }
     }
     for(let i=wetZones.length-1;i>=0;i--){
-      wetZones[i].life-=dt;
-      if(wetZones[i].life<=0)wetZones.splice(i,1);
+      const w=wetZones[i];
+      w.life-=dt;
+      if(w.life<=0){wetZones.splice(i,1);continue;}
+      if(w.scope!==scope)continue;
+      w.tick=(w.tick||0)-dt;
+      if(w.tick<=0){
+        w.tick=.55;
+        if(typeof TideWorldSystems!=='undefined' && TideWorldSystems.onWetSpread){
+          TideWorldSystems.onWetSpread(w.x,w.z,w.base,w.r,w.scope,true);
+        }
+        // 水洼稀释附近的屎迹使其扩大成更滑的污面，而不是直接清空
+        for(const p of G.poops||[]){
+          if(!p || p.debris || p.floor!==G.floor)continue;
+          if(Math.hypot(p.x/TILE-w.x,p.y/TILE-w.z)<=w.r){
+            p.r=Math.min(52,Math.max(p.r||20,(p.r||20)*1.08));
+            p.smear=Math.max(p.smear||0,.85);
+            p.slipLife=Math.max(p.slipLife||0,12);
+          }
+        }
+      }
+    }
+    // 油膜/糖浆/滑泥区：让路人、猫、车打滑；遇火/电/辣椒屎直接起火
+    for(let i=oilZones.length-1;i>=0;i--){
+      const oz=oilZones[i];
+      oz.life-=dt;
+      if(oz.life<=0){oilZones.splice(i,1);continue;}
+      if(oz.scope!==scope)continue;
+      oz.tick-=dt;
+      if(oz.tick>0)continue;
+      oz.tick=.26;
+      const ox=oz.x*TILE,ozPx=oz.z*TILE,rPx=oz.r*TILE;
+      for(const n of G.npcs||[]){
+        if(n.floor!==G.floor||n.dead||n.rail||n.state==='slip'||n.state==='downed')continue;
+        if(Math.hypot(n.x-ox,n.y-ozPx)<rPx && Math.hypot(n.vx||0,n.vy||0)>18){
+          n.state='slip';n.slipT=Math.max(n.slipT||0,1.55);n.t=0;
+          const a=Math.atan2(n.vy||1,n.vx||0);
+          n.vx=Math.cos(a)*170;n.vy=Math.sin(a)*170;
+          if(Math.hypot(n.x-rat.x,n.y-rat.y)<18*TILE && (n._oilMsg||0)<G.t){
+            n._oilMsg=G.t+3.5;addText(n.x,n.y-28,'好滑！谁泼的油！','#ffce6a',13);
+          }
+        }
+      }
+      for(const c of G.cats||[]){
+        if(c.floor!==G.floor||c.dead||c.state==='slip')continue;
+        if(Math.hypot(c.x-ox,c.y-ozPx)<rPx){c.state='slip';c.slipT=Math.max(c.slipT||0,1.1);}
+      }
+      if(onStreet && typeof CL3!=='undefined' && CL3.impactCars && typeof CITYPLAY!=='undefined' && CITYPLAY.skidTraffic){
+        CL3.impactCars(oz.x,oz.base,oz.z,oz.r+.6,(car,mesh)=>{
+          if(car.effect?.crashed || car.effect?.slipT>0 || (car.speed||0)<3.2)return;
+          if(Math.hypot(car.x-oz.x,car.z-oz.z)<=oz.r){
+            Evidence.within(oz.cause,CITYPLAY.skidTraffic,car,mesh,oz.fromRat,'油污打滑！');
+          }
+        });
+      }
+      // 只有真正的高危燃油 (flammable: true) 才检测点火源；食用油/香槟/面汤主打超滑绝不起火！
+      if(oz.flammable && !oz.lit){
+        let sparked=false;
+        for(const f of G.fires||[]){
+          if(f.scope===scope && Math.hypot(f.x/TILE-oz.x,f.y/TILE-oz.z)<=oz.r+1.5){sparked=true;break;}
+        }
+        if(!sparked)for(const ez of electricZones){
+          if(ez.highVoltage && ez.scope===scope && Math.hypot(ez.x-oz.x,ez.z-oz.z)<=oz.r+electricRadius(ez)){sparked=true;break;}
+        }
+        if(!sparked)for(const p of G.poops||[]){
+          if(p && p.floor===G.floor && (p.type==='chili'||p.type==='chilmilk'||p.type==='hotfish') && Math.hypot(p.x/TILE-oz.x,p.y/TILE-oz.z)<=oz.r+1.1){sparked=true;break;}
+        }
+        if(sparked){
+          oz.lit=true;oz.life=Math.min(oz.life,.2);
+          const pt={x:oz.x,z:oz.z,base:oz.base,y:oz.base+.28,scope:oz.scope};
+          Evidence.within(oz.cause,()=>{
+            TideFire.light(pt,oz.scale==='large'?28:20,oz.fromRat,0,false);
+            WRECK3.scatter(pt,'fire',10,1.0);
+            if(typeof bookIncident==='function' && oz.fromRat)bookIncident('oilFire',oz.scale==='large'?3200:1400,null,{at:pt});
+            addText(ox,ozPx-34,'漏油起火了！','#ff7a3c',16);
+          });
+        }
+      }
+    }
+    // 粉尘云区（面粉/茶末/粉笔/蛋白粉）：呛咳附近人猫；遇火/电火花/辣椒屎发生真实粉尘爆燃！
+    for(let i=dustZones.length-1;i>=0;i--){
+      const dz=dustZones[i];
+      dz.life-=dt;
+      if(dz.life<=0){dustZones.splice(i,1);continue;}
+      if(dz.scope!==scope)continue;
+      dz.tick-=dt;
+      if(dz.tick>0)continue;
+      dz.tick=.34;
+      const dxPx=dz.x*TILE,dzPx=dz.z*TILE,rPx=dz.r*TILE;
+      WRECK3.plume({x:dz.x+(Math.random()-.5)*dz.r*.6,z:dz.z+(Math.random()-.5)*dz.r*.6,base:dz.base,y:dz.base+.42,scope:dz.scope},'dust',.62,.75);
+      for(const n of G.npcs||[]){
+        if(n.floor!==G.floor||n.dead||n.rail)continue;
+        if(Math.hypot(n.x-dxPx,n.y-dzPx)<rPx){
+          n.vx=(n.vx||0)*.65;n.vy=(n.vy||0)*.65;
+          if((n._dustWarn||0)<G.t){n._dustWarn=G.t+3.2;if(Math.hypot(n.x-rat.x,n.y-rat.y)<18*TILE)addText(n.x,n.y-28,'咳咳！全是粉尘！','#f0e6d2',12);}
+        }
+      }
+      for(const c of G.cats||[]){
+        if(c.floor!==G.floor||c.dead)continue;
+        if(Math.hypot(c.x-dxPx,c.y-dzPx)<rPx)c.stun=Math.max(c.stun||0,.45);
+      }
+      // 仅可燃有机细粉尘（面粉/蛋白粉/茶末）才可闪燃：明火必燃，辣椒屎每坨 20% 概率闪燃；中小型爆闪不炸楼不炸车
+      if(dz.flammable && !dz.lit){
+        let ignited=false;
+        for(const f of G.fires||[]){
+          if(f.scope===scope && Math.hypot(f.x/TILE-dz.x,f.y/TILE-dz.z)<=dz.r+1.4){ignited=true;break;}
+        }
+        if(!ignited)for(const p of G.poops||[]){
+          if(!p || p.floor!==G.floor)continue;
+          if((p.type==='chili'||p.type==='chilmilk'||p.type==='hotfish') && Math.hypot(p.x/TILE-dz.x,p.y/TILE-dz.z)<=dz.r+1.1){
+            if(!dz.triedPoops.has(p)){
+              dz.triedPoops.add(p);
+              if(Math.random()<0.20){ignited=true;break;}
+            }
+          }
+        }
+        if(ignited){
+          dz.lit=true;dz.life=0;
+          const pt={x:dz.x,z:dz.z,base:dz.base,y:dz.base+.45,scope:dz.scope};
+          Evidence.within(dz.cause,()=>{
+            WRECK3.scatter(pt,'fire',10,1.05);
+            WRECK3.plume(pt,'dust',1.35,1.25);
+            TideFire.light(pt,16,dz.fromRat,0,false);
+            for(const n of G.npcs||[]){
+              if(n.floor===G.floor && !n.dead && Math.hypot(n.x-dxPx,n.y-dzPx)<(dz.r+1.5)*TILE){
+                const a=Math.atan2(n.y-dzPx,n.x-dxPx);
+                n.vx=Math.cos(a)*165;n.vy=Math.sin(a)*165;
+                n.state='slip';n.slipT=1.5;n.t=0;
+              }
+            }
+            for(const c of G.cats||[]){
+              if(c.floor===G.floor && !c.dead && Math.hypot(c.x-dxPx,c.y-dzPx)<(dz.r+1.5)*TILE){
+                c.stun=Math.max(c.stun||0,1.6);
+              }
+            }
+            G.shake=Math.max(G.shake||0,.55);G.shakeT=.16;
+            if(typeof AU!=='undefined'&&AU.playEvent)AU.playEvent('boom',{x:dxPx,y:dzPx,gain:.52});
+            if(typeof bookIncident==='function' && dz.fromRat)bookIncident('dustBlast',1600,null,{at:pt});
+            addText(dxPx,dzPx-38,'粉尘闪燃！噗通一声熏黑全场！','#ffaa52',16);
+          });
+        }
+      }
+    }
+    // 室内消防喷淋系统：全层浇湿、灭火、诱发电器短路、跨层渗水
+    for(let i=sprinklerZones.length-1;i>=0;i--){
+      const sp=sprinklerZones[i];
+      sp.life-=dt;
+      if(sp.life<=0){sprinklerZones.splice(i,1);continue;}
+      if(sp.scope!==scope)continue;
+      sp.tick-=dt;
+      if(sp.tick>0)continue;
+      sp.tick=.36;
+      const sx=sp.x+(Math.random()-.5)*sp.r*.9,sz=sp.z+(Math.random()-.5)*sp.r*.9;
+      WRECK3.scatter({x:sx,z:sz,base:sp.base,y:sp.base+2.45,scope:sp.scope},'water',5,1.1);
+      TideFire.douse(sp.x,sp.base,sp.z,sp.r,sp.scope);
+      if(typeof TideWorldSystems!=='undefined' && TideWorldSystems.onWetSpread){
+        TideWorldSystems.onWetSpread(sp.x,sp.z,sp.base,sp.r,sp.scope,sp.fromRat);
+      }
+    }
+    // 跨层漏水：楼上积水/喷淋/浴缸溢出后，在楼下天花板滴水形成水洼并引发楼下抱怨/短路
+    if(G.inBuilding && crossFloorLeaks.length){
+      const bid=G.inBuilding.id,lv=G.inBuilding.level,curBase=base();
+      for(let i=crossFloorLeaks.length-1;i>=0;i--){
+        const lk=crossFloorLeaks[i];
+        lk.life-=dt;
+        if(lk.life<=0){crossFloorLeaks.splice(i,1);continue;}
+        if(lk.buildingId!==bid || lk.level!==lv)continue;
+        lk.tick-=dt;
+        if(lk.tick>0)continue;
+        lk.tick=.48;
+        const pt={x:lk.x,z:lk.z,base:curBase,y:curBase+2.75,scope};
+        WRECK3.scatter(pt,'water',6,.95);
+        addWetZone({x:lk.x,z:lk.z,base:curBase,scope},2.8,5.5);
+        if(!lk.billed && lk.fromRat && typeof bookIncident==='function'){
+          lk.billed=true;
+          bookIncident('ceilingLeak',2800,null,{at:pt});
+          addText(lk.x*TILE,lk.z*TILE-36,'楼上漏水渗穿天花板了！','#88ddff',16);
+        }
+        for(const n of G.npcs||[]){
+          if(n.dead||n.floor!==G.floor)continue;
+          if(Math.hypot(n.x-lk.x*TILE,n.y-lk.z*TILE)<4.2*TILE && (n._leakMsg||0)<G.t){
+            n._leakMsg=G.t+4.5;addText(n.x,n.y-28,'楼上谁家水管爆了？！','#9be6ff',13);
+            if(n.state==='walk' && Math.random()<.45){n.state='slip';n.slipT=1.0;n.t=0;}
+          }
+        }
+      }
     }
     for(let i=cementZones.length-1;i>=0;i--){
       const cz=cementZones[i];
@@ -942,10 +1335,14 @@ const CITYDAMAGE=(()=>{
       WRECK3.plume({x:g.x,z:g.z,base:g.base,y:g.base+.28,scope:g.scope},'water',.85,1.35);
       WRECK3.scatter({x:g.x,z:g.z,base:g.base,y:g.base+1.15,scope:g.scope},'water',6,1.45);
       TideFire.douse(g.x,g.base,g.z,g.r,g.scope);
-      if(!onStreet || Math.abs(g.base)>.6)continue;
+      if(typeof TideWorldSystems!=='undefined' && TideWorldSystems.onWetSpread){
+        TideWorldSystems.onWetSpread(g.x,g.z,g.base,g.r,g.scope,g.fromRat);
+      }
+      const sameHeight=Math.abs(g.base-base())<1.2;
+      if(!sameHeight)continue;
       const gx=g.x*TILE,gz=g.z*TILE,pushR=2.8*TILE;
       for(const n of G.npcs||[]){
-        if(n.floor||n.dead||n.rail)continue;
+        if(n.floor!==G.floor||n.dead||n.rail)continue;
         const dx=n.x-gx,dz=n.y-gz,d=Math.hypot(dx,dz);
         if(d<pushR){
           const a=d>1?Math.atan2(dz,dx):Math.random()*Math.PI*2;
@@ -954,7 +1351,7 @@ const CITYDAMAGE=(()=>{
         }
       }
       for(const c of G.cats||[]){
-        if(c.floor||c.dead)continue;
+        if(c.floor!==G.floor||c.dead)continue;
         const dx=c.x-gx,dz=c.y-gz,d=Math.hypot(dx,dz);
         if(d<pushR){
           const a=d>1?Math.atan2(dz,dx):Math.random()*Math.PI*2;
@@ -962,7 +1359,7 @@ const CITYDAMAGE=(()=>{
           if(c.state!=='slip'){c.state='slip';c.slipT=.9;}
         }
       }
-      if(typeof CL3!=='undefined' && CL3.impactCars && typeof CITYPLAY!=='undefined' && CITYPLAY.skidTraffic){
+      if(onStreet && typeof CL3!=='undefined' && CL3.impactCars && typeof CITYPLAY!=='undefined' && CITYPLAY.skidTraffic){
         CL3.impactCars(g.x,g.base,g.z,3.6,(car,mesh)=>{
           if(car.effect?.crashed || car.effect?.slipT>0 || (car.speed||0)<4.2)return;
           if(Math.hypot(car.x-g.x,car.z-g.z)<=3.4){
@@ -983,14 +1380,14 @@ const CITYDAMAGE=(()=>{
       const conducted=effR>ez.r*1.1;
       const sx=ez.x+(Math.random()-.5)*effR*.75,sz=ez.z+(Math.random()-.5)*effR*.75;
       WRECK3.scatter({x:sx,z:sz,base:ez.base,y:ez.base+.42,scope:ez.scope},'fire',conducted?6:3,conducted?1.2:0.85);
-      // 漏电火花引燃附近的燃油与油桶
-      if(typeof TideFire!=='undefined' && TideFire.igniteFuelAt){
-        Evidence.within(ez.cause,TideFire.igniteFuelAt,ez.x,ez.base,ez.z,effR,ez.scope,ez.fromRat);
+      // 只有高压强电弧（变电站/大型服务器/配电柜）才引燃紧贴着的汽油池；普通电器进水短路只电麻不引火
+      if(ez.highVoltage && typeof TideFire!=='undefined' && TideFire.igniteFuelAt){
+        Evidence.within(ez.cause,TideFire.igniteFuelAt,ez.x,ez.base,ez.z,Math.min(2.6,effR),ez.scope,ez.fromRat);
       }
-      if(!onStreet || Math.abs(ez.base)>.6)continue;
+      if(Math.abs(ez.base-base())>1.2)continue;
       const ex=ez.x*TILE,ezPx=ez.z*TILE,rPx=effR*TILE;
       for(const n of G.npcs||[]){
-        if(n.floor||n.dead||n.rail)continue;
+        if(n.floor!==G.floor||n.dead||n.rail)continue;
         const dx=n.x-ex,dz=n.y-ezPx,d=Math.hypot(dx,dz);
         if(d<rPx){
           const a=d>1?Math.atan2(dz,dx):Math.random()*Math.PI*2;
@@ -1002,13 +1399,13 @@ const CITYDAMAGE=(()=>{
         }
       }
       for(const c of G.cats||[]){
-        if(c.floor||c.dead)continue;
+        if(c.floor!==G.floor||c.dead)continue;
         if(Math.hypot(c.x-ex,c.y-ezPx)<rPx && c.state!=='downed'){
           c.state='downed';c.downT=Math.max(c.downT||0,1.6);
         }
       }
       for(const o of G.owners||[]){
-        if(o.floor||o.dead)continue;
+        if(o.floor!==G.floor||o.dead)continue;
         if(Math.hypot(o.x-ex,o.y-ezPx)<rPx && o.state!=='downed'){
           o.state='downed';o.downT=Math.max(o.downT||0,1.6);
         }
@@ -1047,77 +1444,102 @@ const CITYDAMAGE=(()=>{
         return Evidence.within(root,fn);
       };
       if(isChili && (p.fresh??1)>.08){
-        p.heatTick=(p.heatTick??.15)-dt;
+        p.heatTick=(p.heatTick??.1)-dt;
         if(p.heatTick>0)continue;
-        p.heatTick=.45;
+        p.heatTick=.25;
         const wet=scope==='street'?(py>.55?(G.weather?.wetness||0):CX.wet(p.x,p.y)):0;
-        if(wet>.65)continue;
+        if(wet>.85 && Math.random()<.4)continue;
         let heated=false;
         if(typeof TideFire!=='undefined' && TideFire.igniteFuelAt){
-          if(withPoop(()=>TideFire.igniteFuelAt(px,py,pz,1.85,scope,!!p.fromRat))>0)heated=true;
+          if(withPoop(()=>TideFire.igniteFuelAt(px,py,pz,2.2,scope,!!p.fromRat))>0)heated=true;
         }
-        if(scope==='street'){
-          const hitCars=withPoop(()=>heatCars(pt,1.85,!!p.fromRat,1.65,true));
-          if(hitCars>0)heated=true;
-        }
-        for(const o of targets(pt,1.65,{heat:true})){
-          if(!canBreak(o))continue;
-          const t=kind(o);
-          if(explosive(t) || o.kind==='drum'){
+        // 辣椒屎只引燃已经咬破油箱/漏油的车辆（不再直接烤爆完整好车或把路人全身点着！）
+        for(const w of parkedWrecks){
+          if(w.towed || w.exploded || w.burning>0 || !w.fuelLeaking || w.scope!==scope || Math.abs(w.base-py)>1.15)continue;
+          if(CONTACT3.carHit(px-w.x,pz-w.z,w.len,w.wid,w.yaw,2.4)){
+            withPoop(()=>igniteParkedWreck(w,!!p.fromRat,'fire',rnd(1.8,2.5)));
+            addText(w.x*TILE,w.z*TILE-48,'辣椒屎点燃漏油！车辆着火了！','#ff7a3c',16);
             heated=true;
-            withPoop(()=>damage(o,2.5,true,!!p.fromRat,pt));
-          }else if(parked(t)){
-            heated=true;
-            withPoop(()=>damage(o,3.0,true,!!p.fromRat,pt));
-          }
-        }
-        if(heated){
-          WRECK3.scatter(pt,'fire',4,.72);
-        }
-      }else if(isSoda && !p.sodaPopped && (p.life||0)>=1.65){
-        p.sodaPopped=true;
-        let triggered=0;
-        for(const o of targets(pt,2.6,{blast:true})){
-          if(!canBreak(o))continue;
-          const t=kind(o);
-          if(explosive(t) || (o.family==='loose' && o.kind==='drum')){
-            withPoop(()=>damage(o,99,true,!!p.fromRat,pt));
-            triggered++;
-          }else if(o.family==='loose' && typeof TideDynamics!=='undefined' && TideDynamics.kick){
-            const dx=o.x-px,dz=o.z-pz,d=Math.hypot(dx,dz)||1;
-            TideDynamics.impulse?.(o,dx/d*3.4,.85,dz/d*3.4,4.2,!!p.fromRat,true);
           }
         }
         if(scope==='street'){
           for(const c of G.cars||[]){
-            if(!c.crashed || c.exploded || c.burning>0 || Math.abs((c.deckY||0)-py)>1.07)continue;
-            if(carOverPoint(c,p.x,p.y,2.8*TILE)){
+            if(!c.fuelLeaking || c.exploded || c.burning>0 || Math.abs((c.deckY||0)-py)>1.07)continue;
+            if(carOverPoint(c,p.x,p.y,2.4*TILE)){
               withPoop(()=>{
                 c.ratCrash=!!(c.ratCrash||p.fromRat);
                 Evidence.attach(c,Evidence.active);
-                igniteCar(c,'fire',rnd(2.0,2.8));
+                igniteCar(c,'fire',rnd(1.8,2.5));
               });
-              addText(c.x,c.y-48,'汽水爆裂引燃！','#9cf0ff',15);
-              triggered++;
+              addText(c.x,c.y-48,'辣椒屎点燃漏油！快跑！','#ff7a3c',16);
+              heated=true;
             }
           }
           if(typeof CL3!=='undefined' && CL3.impactCars)CL3.impactCars(px,py,pz,7.5,(c,mesh)=>{
             const body=c.effect;
-            if(!mesh || !body?.crashed || body.exploded || body.burning>0)return;
-            if(!CONTACT3.carHit(px-c.x,pz-c.z,mesh.len*c.scale,mesh.wid*c.scale,c.yaw+(body.skid||0),2.8))return;
+            if(!mesh || !body?.fuelLeaking || body.exploded || body.burning>0)return;
+            if(!CONTACT3.carHit(px-c.x,pz-c.z,mesh.len*c.scale,mesh.wid*c.scale,c.yaw+(body.skid||0),2.4))return;
             withPoop(()=>{
               body.ratCrash=!!(body.ratCrash||p.fromRat);
               Evidence.attach(body,Evidence.active);
-              igniteCar(body,'fire',rnd(2.0,2.8));
+              igniteCar(body,'fire',rnd(1.8,2.5));
             });
-            addText(body.x,body.y-48,'汽水爆裂引燃！','#9cf0ff',15);
-            triggered++;
+            addText(body.x,body.y-48,'辣椒屎点燃漏油！快跑！','#ff7a3c',16);
+            heated=true;
           });
+        }
+        for(const o of targets(pt,2.2,{heat:true})){
+          if(!canBreak(o))continue;
+          if(o._fuelPunctured){
+            heated=true;
+            withPoop(()=>damage(o,99,true,!!p.fromRat,pt));
+          }
+        }
+        // 辣椒屎呛辣附近路人/猫，不再把人点成火人
+        for(const n of G.npcs||[]){
+          if(!n||n.dead||n.floor!==G.floor||n.state==='slip')continue;
+          if(Math.hypot(n.x-p.x,n.y-p.y)<1.4*TILE && (n._chiliJump||0)<G.t){
+            n._chiliJump=G.t+3.2;
+            const a=Math.atan2(n.y-p.y,n.x-p.x);
+            n.vx=Math.cos(a)*150;n.vy=Math.sin(a)*150;
+            addText(n.x,n.y-30,'好辣！呛死我了！','#ff8a42',13);
+          }
+        }
+        if(heated){
+          WRECK3.scatter(pt,'fire',6,.95);
+        }
+      }else if(isSoda && !p.sodaPopped && (p.life||0)>=1.2){
+        p.sodaPopped=true;
+        // 汽水屎爆开：强力泡沫喷溅，推飞轻刚体和滑倒附近人猫，但绝不引爆钢制油桶或点燃汽车！
+        let triggered=0;
+        for(const o of targets(pt,3.4,{blast:true})){
+          if(!canBreak(o))continue;
+          const t=kind(o);
+          if(o.family==='loose' && o.kind!=='drum' && typeof TideDynamics!=='undefined'){
+            const dx=o.x-px,dz=o.z-pz,d=Math.hypot(dx,dz)||1;
+            TideDynamics.impulse?.(o,dx/d*5.2,2.0,dz/d*5.2,5.5,!!p.fromRat,true);
+            triggered++;
+          }else if(/^(chair|stool|barstool|bin|trashcan|box|boxes|carton|cone|bottle|can|planter)$/i.test(t)){
+            withPoop(()=>damage(o,2,true,!!p.fromRat,pt));
+            triggered++;
+          }
+        }
+        for(const n of G.npcs||[]){
+          if(!n||n.dead||n.floor!==G.floor||n.state==='slip')continue;
+          if(Math.hypot(n.x-p.x,n.y-p.y)<2.8*TILE){
+            n.state='slip';n.slipT=1.2;n.t=0;triggered++;
+          }
+        }
+        for(const c of G.cats||[]){
+          if(!c||c.dead||c.floor!==G.floor)continue;
+          if(Math.hypot(c.x-p.x,c.y-p.y)<2.8*TILE){c.stun=Math.max(c.stun||0,1.2);triggered++;}
         }
         if(triggered>0){
           WRECK3.scatter(pt,'water',10,1.2);
+          p.r=Math.min(50,(p.r||24)*1.35);
+          p.smear=1;
           ring(p.x,p.y,'#9cebea',8,96,.38);
-          addText(p.x,p.y-34,'气泡爆开引爆！','#9cebea',15);
+          addText(p.x,p.y-34,'汽水泡沫炸开！喷了一地！','#9cebea',14);
         }
       }
     }
@@ -1156,6 +1578,7 @@ const CITYDAMAGE=(()=>{
             e.douseT=(e.douseT||0)+elapsed*wet;
             if(e.douseT>=1.5){
               delayed.splice(i,1);
+              if(e.wreck){e.wreck.burning=0;e.wreck.extinguished=true;e.wreck.delayEntry=null;}
               WRECK3.plume({...e.p,y:(e.p.base??0)+.45},'dust',1.25,1.3);
               addText(e.p.x*TILE,e.p.z*TILE-36,'火被雨浇灭了','#bdeaff',14);
               continue;
@@ -1163,10 +1586,26 @@ const CITYDAMAGE=(()=>{
           }else e.douseT=Math.max(0,(e.douseT||0)-elapsed*.4);
         }
         e.delay-=elapsed;
+        if(e.wreck)e.wreck.burning=Math.max(0,e.delay);
         if(e.delay<=0 && (ready<0||e.delay<delayed[ready].delay))ready=i;
         if(e.delay<.85 && !e.warned){
           e.warned=true;WRECK3.scatter(e.p,'fire',10,1.15);
         }
+      }
+      for(let i=parkedWrecks.length-1;i>=0;i--){
+        const w=parkedWrecks[i];
+        if(w.towed){parkedWrecks.splice(i,1);continue;}
+        w.age+=elapsed;
+        if(w.scope!==scope)continue;
+        w.smokeTick-=elapsed;
+        if(w.smokeTick>0)continue;
+        if(w.burning>0){
+          w.smokeTick=.72;
+          WRECK3.plume({x:w.x,z:w.z,base:w.base,y:w.base+.52,scope:w.scope},'fire',1.05,1.02);
+        }else if(!w.exploded && !w.extinguished && w.age<14){
+          w.smokeTick=1.65;
+          WRECK3.plume({x:w.x,z:w.z,base:w.base,y:w.base+.48,scope:w.scope},'dust',1.35,.82);
+        }else w.smokeTick=2.0;
       }
       if(ready>=0 && nextBlast<=0){
         nextBlast=.135;
@@ -1179,7 +1618,7 @@ const CITYDAMAGE=(()=>{
     WRECK3.update(elapsed);
   }
   function reset(){
-    wounds.clear();lost.clear();floors.clear();floorRects.clear();health=new WeakMap();delayed.length=0;electricZones.length=0;geysers.length=0;wetZones.length=0;cementZones.length=0;fallenObstacles.length=0;seawallGaps.length=0;floorBreaches.length=0;total=nextBlast=nextFloorSweep=0;heatedDrums.clear();TideFire.reset();
+    wounds.clear();lost.clear();floors.clear();floorRects.clear();health=new WeakMap();delayed.length=0;parkedWrecks.length=0;electricZones.length=0;geysers.length=0;wetZones.length=0;cementZones.length=0;fallenObstacles.length=0;seawallGaps.length=0;floorBreaches.length=0;dustZones.length=0;oilZones.length=0;sprinklerZones.length=0;crossFloorLeaks.length=0;total=nextBlast=nextFloorSweep=0;heatedDrums.clear();TideFire.reset();
     RoadDamage.reset();CITYPARTS.reset();CITYBREACH.reset();TIDE_WRECKAGE.reset();WRECK3.reset();
     if(typeof CBAY!=='undefined' && CBAY.resetBridges)CBAY.resetBridges();
     if(typeof CL3!=='undefined' && CL3.clearHazards)CL3.clearHazards();
@@ -1195,6 +1634,6 @@ const CITYDAMAGE=(()=>{
       floorRects.set(f,null);
     }
   }
-  return {releaseCart,damage,area,targets,fuel,heatWalls,carsAt,heatCars,douseVehicles,blastRoll,detonate,strike,canDamageVehicle,dirtyFloor:markDirtyFloor,roomPlan,roomWall,wallDust,chip,record,legacy,trafficFx,addElectricZone,addGeyser,addWetZone,addCementZone,addFloorBreach,wetAt,electricRadius,seawallGapNear,utilities:()=>({electricZones,geysers,wetZones,cementZones,fallenObstacles,seawallGaps,floorBreaches}),update,reset,
-    destroyed:key=>lost.has(key),stats:()=>({total,waiting:delayed.length+heatedDrums.size,roomDamage:lost.size,electricZones:electricZones.length,geysers:geysers.length,cementZones:cementZones.length,fallenObstacles:fallenObstacles.length,seawallGaps:seawallGaps.length,floorBreaches:floorBreaches.length,...CITYBREACH.stats()})};
+  return {releaseCart,damage,area,targets,fuel,heatWalls,carsAt,heatCars,douseVehicles,blastRoll,detonate,strike,canDamageVehicle,dirtyFloor:markDirtyFloor,roomPlan,roomWall,wallDust,chip,record,legacy,trafficFx,addElectricZone,addGeyser,addWetZone,addCementZone,addDustZone,addOilZone,addSprinklerZone,addFallenObstacle,removeFallenObstacle,addCrossFloorLeak,addFloorBreach,wetAt,electricRadius,seawallGapNear,parkedWrecks:()=>parkedWrecks,utilities:()=>({electricZones,geysers,wetZones,cementZones,fallenObstacles,seawallGaps,floorBreaches,dustZones,oilZones,sprinklerZones,crossFloorLeaks}),update,reset,
+    destroyed:key=>lost.has(key),stats:()=>({total,waiting:delayed.length+heatedDrums.size,parkedWrecks:parkedWrecks.length,roomDamage:lost.size,electricZones:electricZones.length,geysers:geysers.length,cementZones:cementZones.length,fallenObstacles:fallenObstacles.length,seawallGaps:seawallGaps.length,floorBreaches:floorBreaches.length,dustZones:dustZones.length,oilZones:oilZones.length,sprinklerZones:sprinklerZones.length,crossFloorLeaks:crossFloorLeaks.length,...CITYBREACH.stats()})};
 })();

@@ -18,13 +18,13 @@
   // discard, alpha, additive, two-sided, unlit, ocean, and aperture cut) at boot.
   const probes=[
     [0,1,0,0],[0,8,0,0],[0,1,0,.5],[0,8,0,.5],
-    [1,1,0,0],[1,8,0,0],[1,15,0,0],
+    [1,1,0,0],[1,8,0,0],[1,15,0,0],[1,1,0,.5],[1,8,0,.5],
     [3,1,0,0],[7,1,0,0],
-    [4,1,0,0],[4,8,0,0],[4,15,0,0],[4,8,0,.5],
-    [5,1,0,0],[5,8,0,0],[5,15,0,0],
+    [4,1,0,0],[4,8,0,0],[4,15,0,0],[4,1,0,.5],[4,8,0,.5],
+    [5,1,0,0],[5,8,0,0],[5,15,0,0],[5,1,0,.5],[5,8,0,.5],
     [0,19,0,0],[16,19,0,0],
-    [0,0,1,0],[0,0,1,.5],[1,0,1,0],[3,0,1,0],[4,0,1,0],[4,0,1,.5],[5,0,1,0],[7,0,1,0],[9,0,1,0],[13,0,1,0],
-    [16,1,0,0],[16,8,0,0],[16,0,1,0],[17,1,0,0],[17,8,0,0],[17,0,1,.5],[20,1,0,0],[20,8,0,0],[20,0,1,0],[20,15,0,0]
+    [0,0,1,0],[0,0,1,.5],[1,0,1,0],[1,0,1,.5],[3,0,1,0],[4,0,1,0],[4,0,1,.5],[5,0,1,0],[5,0,1,.5],[7,0,1,0],[9,0,1,0],[13,0,1,0],
+    [16,1,0,0],[16,8,0,0],[16,1,0,.5],[16,8,0,.5],[16,0,1,0],[16,0,1,.5],[17,1,0,0],[17,8,0,0],[17,0,1,.5],[20,1,0,0],[20,8,0,0],[20,1,0,.5],[20,8,0,.5],[20,0,1,0],[20,0,1,.5],[20,15,0,0]
   ];
   const entries=[];
   for(const [flags,family,unlit,clip] of probes){
@@ -186,6 +186,7 @@ Tide.framebuffer=canvas=>({
     if(!t?.image || !t.image.width || !t.image.height)return 0;
     if(!t._nativeTex)t._nativeTex={id:++textureSerial,version:-1,last:-999};
     const a=t._nativeTex,img=t.image;
+    if(t._released && a.version===t.version){a.last=frame;return a.id;}
     if(a.version!==t.version||a.last<frame-clean){
       const t0=nowCamera?performance.now():0;
       const canvas=typeof __canvas==='function' && img.getContext;
@@ -193,6 +194,11 @@ Tide.framebuffer=canvas=>({
       if(!data)return 0;
       __bridge(3,a.id,img.width,img.height,data,+t.flipY,+(t.encoding===THREE.sRGBEncoding),canvas||t.isDataTexture&&t.generateMipmaps?1:0);
       a.version=t.version;
+      if(t._releaseCanvas && img.ink && typeof __ink==='function'){
+        __ink(-1,img.ink);
+        img.ink=0;
+        t._released=true;
+      }
       if(t0)coldUploadMs+=performance.now()-t0;
     }
     a.last=frame;return a.id;
@@ -263,6 +269,12 @@ Tide.framebuffer=canvas=>({
         u[12]=near.x-b.x;u[13]=near.z-b.z;u[14]=far.x-b.x;u[15]=far.z-b.z;
       }
     }
+    // Negative warning.w tags sewer surfaces, independent of the ocean shader.
+    if(m.sewerSurface){
+      u[23]=m.sewerSurface==='water'?-2:-1;
+      u[22]=m.drift||0;
+      u[24]=m.flow||0;
+    }
     if(mask)mask.lobby.value.toArray(u,28);
     u[32]=tex;u[33]=emit;u[34]=floor;u[35]=mask?.m.n.value||0;
     u[36]=order;u[37]=map?.wrapS===THREE.RepeatWrapping?1:0;
@@ -292,7 +304,7 @@ Tide.framebuffer=canvas=>({
       entry.flags=flags;entry.prev.set(u);entry.holes=cut?holes.slice():holes;
     }
     if(Tide.frameFinishes)Tide.frameFinishes[type]=(Tide.frameFinishes[type]||0)+1;
-    if(!Tide.frameFinishes&&!m.uniforms&&!mask&&type!==19&&!m.tideSurface?.plan){
+    if(!Tide.frameFinishes&&!m.uniforms&&!mask&&type!==19&&m.sewerSurface!=='water'&&!m.tideSurface?.plan){
       entry.fast=true;
       entry.mv=m.version||0;entry.tv=m.map?m.map.version:-1;entry.ev=m.emissiveMap?m.emissiveMap.version:-1;
       entry.rdc=road?RoadDamage.count:0;
@@ -404,7 +416,7 @@ Tide.framebuffer=canvas=>({
     const useColor=!!(g.attributes.color && (m.vertexColors||m.isShaderMaterial));
     // Budget cold distant geometry/texture uploads per frame so entering a dense district
     // or whipping the camera never stalls 30-70ms in one frame; objects within 14m always upload immediately.
-    if(coldUploadMs>=2.6&&nowCamera&&!Tide.strictVerify&&!o.isInstancedMesh&&!o.isSkinnedMesh&&!o.isPoints){
+    if(coldUploadMs>=2.4&&nowCamera&&!Tide.strictVerify&&!o.isSkinnedMesh&&!o.isPoints){
       const gKey=mode*1024+slot*2+(useColor?1:0);
       const gb=gKey===0?g._tideB0:gKey===1?g._tideB1:g._tideBuffers?.get(gKey);
       const coldGeo=!gb||gb.last<frame-clean;
@@ -414,9 +426,9 @@ Tide.framebuffer=canvas=>({
         const camP=nowCamera.position;
         const c=o._ws?.center;
         const ox=c?c.x:world.elements[12],oz=c?c.z:world.elements[14];
-        const r=o._ws?.radius||0;
+        const r=o._ws?.radius||(o.isInstancedMesh?16:0);
         const dx=ox-camP.x,dz=oz-camP.z;
-        if((r<80&&dx*dx+dz*dz>(14+r)*(14+r))||(coldUploadMs>=4.2&&dx*dx+dz*dz>(24+r)*(24+r)))return;
+        if((r<80&&dx*dx+dz*dz>(14+r)*(14+r))||(coldUploadMs>=4.0&&dx*dx+dz*dz>(22+r)*(22+r)))return;
       }
     }
     const batch=o._tideBatch??=[];
@@ -443,14 +455,16 @@ Tide.framebuffer=canvas=>({
     if(castShadow&&!instCount&&!o._shadowOnly&&nowCamera&&o._ws){
       const ws=o._ws,camP=nowCamera.position;
       const r=ws.radius,cx=ws.center.x,cy=ws.center.y,cz=ws.center.z;
-      const span=Math.min(150,Math.max(0,(cy+r+3)/Math.max(.05,frustum[28])));
+      const span=Math.min(75,Math.max(0,(cy+r+.5)/Math.max(.10,frustum[28])));
       const maxReach=frustum[30]+r+span;
       const dx=cx-camP.x,dy=cy-camP.y,dz=cz-camP.z;
       if(dx*dx+dy*dy+dz*dz>maxReach*maxReach)castShadow=0;
     }
+    const we=world.elements;
+    if(!Number.isFinite(we[0]+we[1]+we[2]+we[4]+we[5]+we[6]+we[8]+we[9]+we[10]+we[12]+we[13]+we[14]))return;
     queue[count++]=e.id;queue[count++]=mesh;queue[count++]=mat;
     queue[count++]=castShadow|(instCount?2:0)|(o._shadowOnly?4:0);
-    queue.set(world.elements,count);count+=16;
+    queue.set(we,count);count+=16;
     if(!mode){
       const tCount=len/3*(instCount||1);
       tri+=tCount;
@@ -521,7 +535,7 @@ Tide.framebuffer=canvas=>({
     // Include a caster outside the view only when its projected shadow
     // can reach the camera frustum within the selected shadow range.
     const cam=nowCamera.position;
-    const span=Math.min(150,Math.max(0,(center.y+r+3)/Math.max(.05,frustum[28])));
+    const span=Math.min(75,Math.max(0,(center.y+r+.5)/Math.max(.10,frustum[28])));
     const maxR=frustum[30]+r+span;
     const dx=center.x-cam.x,dy=center.y-cam.y,dz=center.z-cam.z;
     if(dx*dx+dy*dy+dz*dz>maxR*maxR)return false;
@@ -537,7 +551,7 @@ Tide.framebuffer=canvas=>({
     const dz=camZ<mn.z?mn.z-camZ:camZ>mx.z?camZ-mx.z:0;
     const d2=dx*dx+dy*dy+dz*dz;
     if(d2<=shR2)return 2; // box itself within shadow range (no castBox needed if inView)
-    const travel=Math.min(150,Math.max(0,(mx.y+3)*invSunY));
+    const travel=Math.min(75,Math.max(0,(mx.y+.5)*invSunY));
     const maxD=shR+travel;
     if(d2>maxD*maxD)return 0;
     fall.set(frustum[27]*-travel,frustum[28]*-travel,frustum[29]*-travel);
@@ -557,7 +571,7 @@ Tide.framebuffer=canvas=>({
     const mwVer=o._mwVer||0;
     const isRoad=o.roadSurface??=!!(o.material.tideSurface?.plan||/^(cityroads:|bay:|cw3:ground)/.test(o.name)||o.parent?.name==='cityroads:base');
     const camPos=nowCamera.position,camX=camPos.x,camY=camPos.y,camZ=camPos.z;
-    const shR=frustum[30],shR2=shR*shR,invSunY=1/Math.max(.05,frustum[28]);
+    const shR=frustum[30],shR2=shR*shR,invSunY=1/Math.max(.10,frustum[28]);
     const castOn=o.castShadow;
     const noBudget=!!Tide.strictVerify;
     const groups=split.groups;
@@ -582,7 +596,7 @@ Tide.framebuffer=canvas=>({
           const gcState=cellBoxCast(gb,camPos,camX,camY,camZ,shR,shR2,invSunY);
           if(!gcState)continue;
           if(gcState===2){
-            const travel=Math.min(150,Math.max(0,(gb.max.y+3)*invSunY));
+            const travel=Math.min(75,Math.max(0,(gb.max.y+.5)*invSunY));
             fall.set(frustum[27]*-travel,frustum[28]*-travel,frustum[29]*-travel);
             castBox.copy(gb).translate(fall).union(gb);
           }
@@ -612,7 +626,7 @@ Tide.framebuffer=canvas=>({
             casts=cs!==0;
           }else if(cs){
             if(cs===2){
-              const travel=Math.min(150,Math.max(0,(wb.max.y+3)*invSunY));
+              const travel=Math.min(75,Math.max(0,(wb.max.y+.5)*invSunY));
               fall.set(frustum[27]*-travel,frustum[28]*-travel,frustum[29]*-travel);
               castBox.copy(wb).translate(fall).union(wb);
             }
@@ -775,7 +789,7 @@ Tide.framebuffer=canvas=>({
       return;
     }
     if(typeof SURFACE3!=='undefined'&&SURFACE3.detail)texture(SURFACE3.detail());
-    const G_VC=900100,G_NOVC=900101,G_SKIN=900102,G_LINE=900103;
+    const G_VC=900100,G_NOVC=900101,G_SKIN=900102,G_LINE=900103,G_VC_NOUV=900104,G_NOVC_NOUV=900105,G_SKIN_NOUV=900106,G_STRIP=900107;
     const idMat=new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
     if(!warmGeoReady){
       warmGeoReady=true;
@@ -792,60 +806,78 @@ Tide.framebuffer=canvas=>({
       __bridge(1,G_NOVC,0,triPos,triNor,null,triUv,null,0,3,0,0,null,null);
       __bridge(1,G_SKIN,0,triPos,triNor,triCol,triUv,null,0,3,0,0,joints,weights);
       __bridge(1,G_LINE,1,linePos,lineNor,lineCol,null,null,0,2,0,0,null,null);
+      __bridge(1,G_VC_NOUV,0,triPos,triNor,triCol,null,null,0,3,0,0,null,null);
+      __bridge(1,G_NOVC_NOUV,0,triPos,triNor,null,null,null,0,3,0,0,null,null);
+      __bridge(1,G_SKIN_NOUV,0,triPos,triNor,triCol,null,null,0,3,0,0,joints,weights);
+      __bridge(1,G_STRIP,2,linePos,lineNor,lineCol,null,null,0,2,0,0,null,null);
     }
     const items=[];
     let instId=900200;
+    const pushBatch=(gid,mid,cast)=>{
+      const bid=instId++;
+      __bridge(4,bid,gid,1,idMat,null,0,null);
+      items.push([bid,gid,mid,cast|2]);
+    };
     for(const p of probes){
-      // Prewarm core gameplay variants, aperture-cut (TIDE_CUT) facade/breach variants,
-      // ocean, and additive blast/glow variants so explosions and harbour transitions never stall Metal/Vulkan.
-      if(p.flags&8)continue;
+      // Prewarm core gameplay variants, aperture-cut (TIDE_CUT) facade/breach/road variants,
+      // no-UV vertex layouts, ocean, depth-disabled overlays, and additive blast/glow variants
+      // so explosions, breaches and street streaming never stall Metal/Vulkan.
+      if(p.flags&8){
+        items.push([instId++,G_NOVC,p.mid,0]);
+        items.push([instId++,G_VC,p.mid,0]);
+        continue;
+      }
       if(p.family===19){
         items.push([instId++,G_NOVC,p.mid,0]);
+        items.push([instId++,G_NOVC_NOUV,p.mid,0]);
         continue;
       }
       if(p.flags&2){
         items.push([instId++,G_VC,p.mid,0]);
+        items.push([instId++,G_NOVC,p.mid,0]);
+        pushBatch(G_NOVC,p.mid,0);
         continue;
       }
       const isCut=!!(p.flags&16);
+      const cast=(p.flags&1)?0:1;
       if(isCut){
-        // Only prewarm the exact 4 facade cut shaders: opaque lit (wall/metal/CBAY body),
-        // coat lit (glass), unlit opaque (win/neon/CBAY luminous), and unlit alpha-clip (sign).
-        const wantCut=(p.flags===16&&(p.family===1||p.family===8||p.unlit))||(p.flags===17&&p.unlit&&p.clip>0);
-        if(!wantCut)continue;
-        const cast=(p.flags&1)?0:1;
         items.push([instId++,G_VC,p.mid,cast]);
-        if(p.flags===16&&(p.family===1||p.unlit)){
-          const bidNoVc=instId++;
-          __bridge(4,bidNoVc,G_NOVC,1,idMat,null,0,null);
-          items.push([bidNoVc,G_NOVC,p.mid,cast|2]);
+        items.push([instId++,G_NOVC,p.mid,cast]);
+        items.push([instId++,G_VC_NOUV,p.mid,cast]);
+        items.push([instId++,G_NOVC_NOUV,p.mid,cast]);
+        if(p.flags===16||p.flags===20){
+          pushBatch(G_VC,p.mid,cast);
+          pushBatch(G_NOVC,p.mid,cast);
+          pushBatch(G_NOVC_NOUV,p.mid,cast);
         }
         continue;
       }
-      const cast=(p.flags&1)?0:1;
-      // Regular Mesh (with and without vertex color) -> compiles depth, shadow & color PSOs.
+      // Regular Mesh (with/without vertex color and with/without UV) -> compiles depth, shadow & color PSOs.
       items.push([instId++,G_VC,p.mid,cast]);
       items.push([instId++,G_NOVC,p.mid,cast]);
-      // MultiMesh instanced variant for core opaque/coat/alpha/two-sided/unlit shaders.
-      const bid=instId++;
-      __bridge(4,bid,G_VC,1,idMat,null,0,null);
-      items.push([bid,G_VC,p.mid,cast|2]);
-      // Non-vertex-colored MultiMesh variant used by CI3 furniture InstancedMeshes and CBAY.
-      if(p.flags===0&&(p.family===1||p.family===8||p.unlit)&&p.clip===0){
-        const bidNoVc=instId++;
-        __bridge(4,bidNoVc,G_NOVC,1,idMat,null,0,null);
-        items.push([bidNoVc,G_NOVC,p.mid,cast|2]);
-      }
-      // Skinned Mesh variant for lit opaque/coat/two-sided characters (rat, pedestrians, cats).
-      if(!p.unlit&&(p.flags===0||p.flags===4)&&p.clip===0){
+      items.push([instId++,G_VC_NOUV,p.mid,cast]);
+      items.push([instId++,G_NOVC_NOUV,p.mid,cast]);
+      // MultiMesh instanced variants across VC / NOVC / NOUV.
+      pushBatch(G_VC,p.mid,cast);
+      pushBatch(G_NOVC,p.mid,cast);
+      pushBatch(G_VC_NOUV,p.mid,cast);
+      pushBatch(G_NOVC_NOUV,p.mid,cast);
+      // Skinned Mesh variants (UV & no-UV) for characters (rat, pedestrians, cats).
+      if((p.flags===0||p.flags===4||p.flags===1)&&p.clip===0){
         const sid=instId++;
         __bridge(10,sid,idMat);
-        items.push([sid,G_SKIN,p.mid,1]);
+        items.push([sid,G_SKIN,p.mid,cast]);
+        const sid2=instId++;
+        __bridge(10,sid2,idMat);
+        items.push([sid2,G_SKIN_NOUV,p.mid,cast]);
       }
     }
-    // Line segments variant (rat guard hairs / fur strands).
+    // Line segments & strip variants (rat guard hairs / fur strands / cables).
     const lineProbe=probes.find(p=>p.unlit&&p.flags===1)||probes[0];
-    if(lineProbe)items.push([instId++,G_LINE,lineProbe.mid,0]);
+    if(lineProbe){
+      items.push([instId++,G_LINE,lineProbe.mid,0]);
+      items.push([instId++,G_STRIP,lineProbe.mid,0]);
+    }
     const q=new Float32Array(items.length*20);
     for(let i=0;i<items.length;i++){
       const o=i*20,it=items[i];
@@ -1020,6 +1052,8 @@ Tide.framebuffer=canvas=>({
     const eye=nowCamera.position,m=group.matrixWorld.elements;
     for(const b of group.lightBars){
       if(b.disabled||b.station?._ruined||b.part?.broken)continue;
+      if(b.frontage&&(b.frontage.ruined||b.frontage.collapsing||b.frontage.indoor||DAY3.view.lamps<.01))continue;
+      if(b.legacyFloor!=null&&(b.legacyFloor!==G.floor||G.inBuilding||DAY3.view.indoor<.5))continue;
       const y=m[13]+b.y*m[5]+b.x*m[1]+b.z*m[9],h=y-eye.y;
       if(h<-.5||h>b.drop+.95)continue;
       const x=m[12]+b.x*m[0]+b.z*m[8]+b.y*m[4],z=m[14]+b.x*m[2]+b.z*m[10]+b.y*m[6];
@@ -1039,7 +1073,7 @@ Tide.framebuffer=canvas=>({
     bars.sort((a,b)=>a.score-b.score);
     const cap=16,cut=Math.min(22**2,bars[cap]?.score??Infinity);
     for(const {b,x,y,z,dx,dz,len,score} of bars.slice(0,cap)){
-      const power=gain*b.power*(1-THREE.MathUtils.smoothstep(score,.58*cut,cut));
+      const power=(b.frontage?sky.lamps:gain)*b.power*(1-THREE.MathUtils.smoothstep(score,.58*cut,cut));
       if(power<.001)continue;
       if(!Tide.rtLighting){
         result.push([x,y,z,power,dx/len,dz/len,len*.5,b.drop]);
@@ -1073,7 +1107,7 @@ Tide.framebuffer=canvas=>({
       // Score by distance relative to reach. Keep a margin at the cutoff so
       // camera motion doesn't swap equally useful lights every other frame.
       const reach=Math.min(row[7],15);
-      const score=source.name==='tide:fill'?Infinity:(retained.has(source)?1.24:1)*Math.min(row[6],1.5)/(1+d2/(reach*reach))**2;
+      const score=(retained.has(source)?1.24:1)*Math.min(row[6],1.5)/(1+d2/(reach*reach))**2;
       return {row,source,score};
     });
     ranked.sort((a,b)=>b.score-a.score);
@@ -1103,7 +1137,8 @@ Tide.framebuffer=canvas=>({
     const tv0=Tide.benchMode?performance.now():0;
     visit(scene,true,false);
     const barData=submitBars();
-    if(scene===R3.scene)limitLights(Tide.inspectionCamera?cam.position:sun?.target.position||cam.position);
+    const sewer=scene===R3.scene && typeof TideSewer!=='undefined' && TideSewer.active();
+    if(scene===R3.scene)limitLights(sewer||Tide.inspectionCamera?cam.position:sun?.target.position||cam.position);
     // A joint may belong to a later sibling. Sample only after the final
     // visible transforms are known, including the first frame after a cut.
     const tp0=Tide.benchMode?performance.now():0;
@@ -1125,6 +1160,17 @@ Tide.framebuffer=canvas=>({
       ambient:ambient?.color?.toArray()||[1,.87,.73],fog:scene.fog?.color.toArray()||[.6,.8,.92],density:scene.fog?.density||0,
       day:s.day,lamps:s.lamps,room:s.indoor,cloud:s.cloud,wet:s.wet,flash:s.flash,night:s.night,dusk:s.dusk,
       shake:G.shake,lights,underground:s.underground,heat:Tide.heat,run:rat.sprinting?1:0};
+    if(sewer){
+      // 排水口附近逐步过渡到轨道照明。
+      const blend=TideSewer.lightBlend();
+      for(const [key,value] of Object.entries({light:0,day:0,room:1,flash:0,wet:0,density:.094})){
+        env[key]+=(value-env[key])*blend;
+      }
+      for(const [key,value] of Object.entries({ambient:[.26,.42,.49],hemi:[.28,.45,.51],fog:[.045,.105,.12]})){
+        for(let i=0;i<3;i++)env[key][i]+=(value[i]-env[key][i])*blend;
+      }
+      env.underground=true;
+    }
     const sw=Tide.shockWave;
     if(sw){
       const now=typeof G!=='undefined'&&Number.isFinite(G.t)?G.t:sw.born;

@@ -30,9 +30,9 @@ const G = {
   npcSlips:0, npcSteals:0, npcHitsMine:0, npcHits:0, crowdPeak:0, npcPanics:0, npcMops:0,
   fires:[], fireCount:0, fireGlow:0, wallHp:{},
   /* ---- 混沌系统（game/chaos.js 维护） ---- */
-  weather:{ type:'rain', prev:'rain', blend:1, intensity:0.55,
-            wind:{ x:0.55, y:0.22 }, windSpeed:0.55, wetness:0.65,
-            snow:0, temp:18, label:'夜雨' },
+  weather:{ type:'clear', prev:'clear', blend:1, intensity:0.12,
+            wind:{ x:0.35, y:0.12 }, windSpeed:0.35, wetness:0.04,
+            snow:0, temp:20, label:'晴天' },
   killfeed:[], news:[], debris:[], scorch:[], blasts:[],
   chaosKills:0, chaosLevel:0, chaosLevelF:0, steamPuff:0,
   livedTime:0, deathBy:''
@@ -49,7 +49,7 @@ function bookIncident(key, points, kind, options){
 }
 
 function peopleCanHunt(){
-  return !G.pursuit || PURSUIT.unlocked('broom');
+  return true;
 }
 
 const rat = {
@@ -61,6 +61,9 @@ const rat = {
   still:0, hidden:0, slipT:0,
   slack:0,        // 肛门松弛度 0..1：拉多了一时收不住
   tired:0,        // 累 0..1：累了得歇
+  jumpY:0, jumpVy:0, jumpBuf:0, coyoteT:0, glideT:0, landSquash:0, airPoops:0,
+  onCar:false, rideCar:null, carTopY:0, underCar:null,
+  carFling:null, carBatteredUntil:0, carHitGraceUntil:0, carHitBy:null,
   trail:[]
 };
 
@@ -98,6 +101,6 @@ function makeOwner(homeX, homeY, houseId, houseBox){
   };
 }
 
-/* 主人的名字：只用来在屏幕上区分，没有实际作用 */
-const OWNER_NAMES = ['老张','小王','李阿姨','楼下那位','戴眼镜的','夜班回来的',
-                     '养猫的','隔壁','三楼','看门的'];
+/* 主人的名字：给各户住户随机分配真实中文姓名 */
+const OWNER_NAMES = ['张建国','王秀英','李志强','赵淑芳','刘明华',
+                     '陈桂兰','周文杰','吴丽华','郑海涛','孙玉梅'];

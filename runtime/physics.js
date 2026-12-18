@@ -42,7 +42,7 @@ const TideDynamics=(()=>{
   function spawn(key,kind,x,y,z,scope=current(),base=y){
     if(keys.has(key)||!Number.isFinite(x+y+z))return;
     const [w,h,d,mass,action,type]=conf[kind];
-    const o={id:++sequence,kind,action,type,family:'loose',jolt:true,wreckKey:'loose/'+key,
+    const o={id:++sequence,kind,action,type,family:'loose',jolt:true,wreckKey:'loose/'+key,_spawnKey:key,
       scope,x,y:y+h/2+.004,z,base,size:[w,h,d],mass,rotation:[0,0,0,1],
       velocity:[0,0,0],spin:[0,0,0],awake:false,charged:0,hit:-10};
     keys.add(key);objects.set(o.id,o);
@@ -248,7 +248,9 @@ const TideDynamics=(()=>{
     AU.playEvent('splat',{x:p.x*TILE,y:p.z*TILE});
   }
   function destroy(o){
-    removed.push(o.id);objects.delete(o.id);byScope.get(o.scope)?.delete(o);o.broken=true;dirty=true;
+    removed.push(o.id);objects.delete(o.id);byScope.get(o.scope)?.delete(o);
+    if(o._spawnKey && (o._spawnKey.startsWith('eco/') || o._spawnKey.startsWith('ws/'))) keys.delete(o._spawnKey);
+    o.broken=true;dirty=true;
     if(o.kind==='bucket')spill(o);
   }
   function impulse(o,vx,vy,vz,spin,responsible=true,secondary=false){
@@ -528,6 +530,7 @@ const TideDynamics=(()=>{
     const msg={serial,scope,base,burrow:!!(G.inHole||G.inPipe||G.fall||TIDE_RUNAWAY.active()||CONTACT3.inCover()),player:[x,z,rat.ang,h.height,h.waist,h.head,h.hip],dynamic,
       effects:effects.splice(0),pushes:pushes.splice(0),removed:removed.splice(0),fires:TIDE_WRECKAGE.burning(TideFire.nearby()),
       wind:[G.weather?.wind?.x||0,G.weather?.wind?.y||0],wet:DAY3.view.wet,
+      hitStop:!!(typeof G!=='undefined'&&G.hitStop>0.015),
       moving:!!(G.inBuilding?.riding||rat.stairway||Tide.railState()?.mode==='train')};
     const needsScene=dynamic.length||msg.effects.length||G.t<lastPose;
     if(msg.effects.length)lastPose=G.t+4;
@@ -550,7 +553,7 @@ const TideDynamics=(()=>{
     }
     return msg;
   }
-  return {hasTargets:()=>active.some(o=>!o.broken&&!scopeMismatch(o)),airportLoose,ejectFromBreach,reset,emit,launch,detach,colliders,kick,knockLoose,impulse,target,receive,snapshot,destroy,dent,collapse,breakParts,nearProps,
+  return {hasTargets:()=>active.some(o=>!o.broken&&!scopeMismatch(o)),spawn,airportLoose,ejectFromBreach,reset,emit,launch,detach,colliders,kick,knockLoose,impulse,target,receive,snapshot,destroy,dent,collapse,breakParts,nearProps,
     invalidate(){dirty=true;},stats:()=>({loose:objects.size,visible:active.length,airborne:launched.size,serial}),
     rumble(p,base){
       for(const o of nearProps(p.x/TILE,base,p.y/TILE,2.3)){

@@ -118,7 +118,7 @@ struct View {
             if(gap>=0)continue;
             if(!cast||shadow[j]<=0)return false;
             if(length<0){
-                length=std::clamp((c.y+half.y+3.f)/std::max(.05f,light.y),0.f,150.f);
+                length=std::clamp((c.y+half.y+.5f)/std::max(.10f,light.y),0.f,75.f);
                 const float limit=reach+pad+length+half.x+half.y+half.z;
                 if(c.distance_squared_to(camera)>limit*limit)return false;
             }
@@ -127,7 +127,7 @@ struct View {
         return true;
     }
     bool in_shadow(const Vector3 &c,const Vector3 &half,float pad=0.f)const{
-        const float length=std::clamp((c.y+half.y+3.f)/std::max(.05f,light.y),0.f,150.f);
+        const float length=std::clamp((c.y+half.y+.5f)/std::max(.10f,light.y),0.f,75.f);
         const float limit=reach+pad+length+half.x+half.y+half.z;
         if(c.distance_squared_to(camera)>limit*limit)return false;
         for(int j=0;j<6;j++){
@@ -571,6 +571,13 @@ public:
         size_t sh_cur=0;
         const size_t sh_old_n=b.shadow_slots.size();
         const bool main_cast=cast&&!split_shadow;
+        if(filter&&!need_full&&!b.changed&&b.bounds_valid){
+            const Vector3 fwc=world.xform(b.full_bounds.get_center());
+            const Vector3 fwh=absolute.xform(b.full_bounds.size*.5f);
+            const bool f_vis=view.visible(fwc,fwh,main_cast,14.f);
+            const bool f_sh=split_shadow&&view.in_shadow(fwc,fwh,6.f);
+            if(!f_vis&&!f_sh){culled+=n;return res;}
+        }
         const bool need_main_pack=filter||b.changed||need_full||b.visible<0;
         for(int i=0;i<n;i++){
             const auto *p=b.source.data()+16*i;
@@ -747,7 +754,11 @@ public:
             RID material=mat.material->get_rid();
             const bool xform_dirty=!e.seen||memcmp(e.last,r+4,sizeof(e.last));
             Transform3D xform;
-            if(xform_dirty){xform=world_transform(r+4);memcpy(e.last,r+4,sizeof(e.last));}
+            if(xform_dirty){
+                xform=world_transform(r+4);
+                if(!xform.is_finite())continue;
+                memcpy(e.last,r+4,sizeof(e.last));
+            }
             if(pr.main_vis){
                 const int eff_bits=pr.split?(bits&~1):bits;
                 if(!e.rid.is_valid()){

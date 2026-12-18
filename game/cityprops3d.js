@@ -269,12 +269,12 @@ const POOLS = {
 };
 
 const DENSITY = {
-  downtown:   { y: 0.006, c: 0.020, z: 0.028, g: 0.025 },
-  commercial: { y: 0.006, c: 0.022, z: 0.020, g: 0.020 },
-  residential:{ y: 0.006, c: 0.016, z: 0.036, g: 0.020 },
-  civic:      { y: 0.006, c: 0.026, z: 0.040, g: 0.020 },
-  industrial: { y: 0.004, c: 0.010, z: 0.010, g: 0.045 },
-  waterfront: { y: 0.006, c: 0.020, z: 0.020, g: 0.030 }
+  downtown:   { y: 0.018, c: 0.026, z: 0.032, g: 0.028 },
+  commercial: { y: 0.018, c: 0.028, z: 0.024, g: 0.024 },
+  residential:{ y: 0.017, c: 0.022, z: 0.038, g: 0.024 },
+  civic:      { y: 0.016, c: 0.030, z: 0.042, g: 0.024 },
+  industrial: { y: 0.013, c: 0.016, z: 0.014, g: 0.045 },
+  waterfront: { y: 0.016, c: 0.024, z: 0.024, g: 0.032 }
 };
 
 const PALETTES = {
@@ -1042,9 +1042,11 @@ ChunkBuilder.prototype.panel = function (name, x, y, z, w, h, color, ry, uvRect,
 ChunkBuilder.prototype.sign = function (x, y, z, w, h, cell, color, ry, rx){
   this.panel('sign', x, y, z, w, h, color, ry, cellUV(cell), rx);
 };
-ChunkBuilder.prototype.bulb = function (lx, ly, lz, color, phase, size){
+ChunkBuilder.prototype.bulb = function (lx, ly, lz, color, phase, size, extra){
   const p = new THREE.Vector3(lx, ly, lz).applyMatrix4(this.itemM);
-  this.bulbs.push({ x: p.x, y: p.y, z: p.z, c: color, phase: phase, s: size || 0.17 });
+  const rec = { x: p.x, y: p.y, z: p.z, c: color, phase: phase, s: size || 0.17 };
+  if (extra) Object.assign(rec, extra);
+  this.bulbs.push(rec);
 };
 ChunkBuilder.prototype.pool = function (lx, lz, r, color){
   this.pools++;
@@ -1178,19 +1180,18 @@ BUILDERS.trafficlight = function (B, it){
   B.cyl('metal', 0, 0.14, 0, 0.24, 0.28, P.metal2, 8);
   B.cyl('metal', 0, H / 2, 0, 0.085, H, P.metal, 8);
   B.cyl('metal', 1.25, H - 0.12, 0, 0.065, 2.5, P.metal, 7, 0, 0, PI / 2);
-  B.box('metal2', 0, H - 0.08, 0, 0.12, 0.12, 0.12, P.metal2, 0, 0, 0);
+  B.box('metal', 0, H - 0.08, 0, 0.12, 0.12, 0.12, P.metal2, 0, 0, 0);
   B.box('solid', 2.30, H - 0.68, -0.02, 0.46, 1.16, 0.10, [0.05, 0.06, 0.06], 0, 0, 0);
   B.box('solid', 2.30, H - 0.68, 0.06, 0.38, 1.04, 0.32, [0.08, 0.09, 0.09], 0, 0, 0);
-  const lens = [P.warn, [0.72, 0.18, 0.10], [0.20, 0.68, 0.34]];
+  const sigColors = [[1.0, 0.24, 0.12], [1.0, 0.78, 0.18], [0.22, 0.96, 0.46]];
+  const axis = Math.abs(Math.cos(it.rot || 0)) > 0.7 ? 0 : 1;
   for (let i = 0; i < 3; i++){
     const y = H - 0.31 - i * 0.34;
-    B.cyl('solid', 2.30, y, 0.23, 0.13, 0.035, i === 0 ? lens[0] : [0.10, 0.11, 0.10], 10, 0, PI / 2);
-    if (i === 0){
-      B.cyl('glow', 2.30, y, 0.25, 0.10, 0.025, [1.0, 0.30, 0.12], 10, 0, PI / 2);
-    }
+    B.cyl('solid', 2.30, y, 0.23, 0.13, 0.035, [0.10, 0.11, 0.10], 10, 0, PI / 2);
+    B.bulb(2.30, y, 0.25, sigColors[i], 0, 0.115, { signal: i, axis: axis });
   }
   B.box('solid', 0.32, 2.55, 0.24, 0.30, 0.46, 0.14, [0.06, 0.07, 0.07], 0, 0, 0);
-  B.cyl('glow', 0.32, 2.50, 0.32, 0.075, 0.02, [0.25, 1.0, 0.55], 8, 0, PI / 2);
+  B.bulb(0.32, 2.50, 0.32, [0.25, 1.0, 0.55], 0, 0.085, { signal: 2, axis: 1 - axis });
   B.sign(0.32, 2.86, 0.31, 0.22, 0.22, 3, [1, 1, 1], 0, 0);
   B.pool(0, 0, 1.8, [1.0, 0.55, 0.28]);
 };
@@ -4280,10 +4281,19 @@ function animate(speed){
     if (!ch.visible) continue;
     if (ch.bulbMesh && ch.bulbData && ch.bulbMesh.instanceColor){
       const arr = ch.bulbData;
+      const sigT = ((typeof G !== 'undefined' && G.t) ? G.t : time) % 16;
+      const axis0State = sigT < 6.5 ? 2 : sigT < 8.0 ? 1 : 0; // 2=绿 1=黄 0=红
+      const axis1State = sigT < 8.0 ? 0 : sigT < 14.5 ? 2 : 1;
       for (let j = 0; j < arr.length; j++){
         const bl = arr[j];
-        const pulse = (.28+.94*lamps)*(.88+.12*Math.sin(time*1.55+bl.phase));
-        c.setRGB(bl.base[0] * pulse, bl.base[1] * pulse, bl.base[2] * pulse);
+        if (bl.signal != null){
+          const active = (bl.axis === 0 ? axis0State : axis1State) === bl.signal;
+          const k = active ? 1.35 : 0.08;
+          c.setRGB(bl.base[0] * k, bl.base[1] * k, bl.base[2] * k);
+        } else {
+          const pulse = (.28+.94*lamps)*(.88+.12*Math.sin(time*1.55+bl.phase));
+          c.setRGB(bl.base[0] * pulse, bl.base[1] * pulse, bl.base[2] * pulse);
+        }
         ch.bulbMesh.setColorAt(j, c);
       }
       ch.bulbMesh.instanceColor.needsUpdate = true;

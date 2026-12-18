@@ -45,6 +45,13 @@ func run() -> void:
 		quit(1)
 		return
 	frame([["init"],["start"],["inspect","safe"]])
+	for place in ["home","stairs"]:
+		frame([["inspect","scene",place],["inspect","weather","clear",21.4]])
+		if not bars.any(func(b):return is_equal_approx(b[1],2.645) and is_equal_approx(b[6],.52)):
+			failed = true
+			push_error("Missing visible home ceiling panel at "+place)
+	# Clear the stairs inspection camera before entering another building.
+	frame([["inspect","scene","home"]])
 	for room in [["sail-airport",0],["sail-airport",1],["marina-tod",2],["marina-tod",3],["bld-downtown-001",15]]:
 		frame([["inspect","enter",room[0],room[1]]])
 		var counts := []
@@ -52,10 +59,10 @@ func run() -> void:
 		for quality in 4:
 			var lamps = frame([["visual","level",quality]])
 			counts.append(lamps.size())
-			if not lamps.any(func(l):return is_equal_approx(l[11],1.36)):
+			if lamps.any(func(l):return is_equal_approx(l[11],1.36)):
 				failed = true
-				push_error("Missing downward player fill")
-			if (lamps.is_empty() and bars.is_empty()) or lamps.size()>limits[quality]:
+				push_error("Unexpected player-following light")
+			if (lamps.is_empty() and bars.is_empty() and strips.is_empty()) or lamps.size()>limits[quality]:
 				failed = true
 				push_error("Invalid local light count "+str(counts))
 		var airport = room[0]=="sail-airport"
@@ -86,7 +93,7 @@ func run() -> void:
 			if room_bars.is_empty() or bars!=room_bars or not rt.any(func(l):return is_equal_approx(l[11],1.24)):
 				failed = true
 				push_error("Missing mall or office line lights")
-		elif not shared or not strips.is_empty():
+		elif (not shared and room_bars.is_empty()) or not strips.is_empty():
 			failed = true
 			push_error("Unexpected room light layout")
 		if restored.size()>limits[0]:

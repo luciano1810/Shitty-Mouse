@@ -801,14 +801,15 @@ const CITYGAME = (function(){
     }
     const openSpeed=doorRig.mode==='roller'?2.65:doorRig.mode==='swing1'?3.65:3.35;
     d.k=clamp(d.k+dt*(d.target?openSpeed:-2.62),0,1);
+    const breachRange=preview?.building===b?7.5:6.0;
     const needsView=G.inBuilding || d.k>0 && dist<6 ||
-      CITYBREACH.entrances(b.id).some(h=>Math.hypot(x-h.cx,z-h.cz)<3.9);
+      CITYBREACH.entrances(b.id).some(h=>Math.hypot(x-h.cx,z-h.cz)<breachRange);
     if(needsView)showLobby(b);
     else if(preview)releasePreview(d.k===0 && dist<=5.25);
     else if(dist<(b.complex?16:13) && gap>-.6)prepareLobby(b,false);
     else if(staged && dist>17.5)discardLobby();
     if(preview)preview.built.update(dt);
-    doorRig.group.visible=dist<7.9 || !!G.inBuilding;
+    doorRig.group.visible=dist<7.9 || !!G.inBuilding || preview?.building===b;
     poseDoor();
   }
   api.doorTarget=function(){

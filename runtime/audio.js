@@ -44,7 +44,7 @@ class Timbre {
   setValueAtTime(v,t){this.value=v;this.knots.push([t,v]);return this;}
   linearRampToValueAtTime(v,t){return this.setValueAtTime(v,t);}
   exponentialRampToValueAtTime(v,t){return this.setValueAtTime(v,t);}
-  setTargetAtTime(v,t,tc){this.value+=clamp(.029/(tc||.01),.015,1)*(v-this.value);this.knots=[];return this;}
+  setTargetAtTime(v,t,tc){this.value+=clamp(.085/(tc||.02),.04,1)*(v-this.value);this.knots=[];return this;}
   cancelScheduledValues(){this.knots=[];return this;}
 }
 const ongoingSound=new Set(),soundNames=['master','music','sfx','amb','ui'];
@@ -99,8 +99,17 @@ class TimbreNode {
       }
       if(node.kind==='pan')pan=node.pan.value;
       if(node.kind==='filter'){
-        let f=(node.frequency.knots[0]?.[1]??node.frequency.value)+(node.frequency.modulation||0);
-        if(node.type==='bandpass'){lp=Math.min(lp||18000,f*1.34);hp=Math.max(hp,f*.63);}
+        const fk=node.frequency.knots;
+        let f0=fk[0]?.[1]??node.frequency.value;
+        let f1=fk.length>1?fk[fk.length-1][1]:node.frequency.value;
+        let f=(f0>1&&f1>1&&Math.abs(f1-f0)>f0*.25?Math.sqrt(f0*f1):f0)+(node.frequency.modulation||0);
+        f=clamp(f,40,16000);
+        const q=Math.max(.5,node.Q?.value||.7);
+        if(node.type==='bandpass'){
+          const spread=clamp(1.16+.45/q,1.14,2.1);
+          lp=Math.min(lp||18000,f*spread);
+          hp=Math.max(hp,f/spread);
+        }
         if(node.type==='highpass')hp=Math.max(hp,f);
         if(node.type==='lowpass')lp=Math.min(lp||18000,f);
       }

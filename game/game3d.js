@@ -354,7 +354,7 @@ const G3 = (function(){
   }
   function beginCatch(by, ref){
     if (catchSeq || api.paused || !api.started || G.inHole || G.inPipe || G.fall || rat.hidden>0 || rat.inv>0 ||
-        rat.jetLift || ref?.jetLift) return false;
+        rat.jetLift || ref?.jetLift || (typeof TideSewer!=='undefined' && (TideSewer.active() || TideSewer.transitioning()))) return false;
     if (typeof G !== 'undefined' && G.over) return false;
 
     usePouch();
@@ -584,6 +584,7 @@ const G3 = (function(){
     qteHide(0);
   };
 
+  api.ratGroup = () => ratModel?.group || null;
   /* 老鼠模型的视觉姿态：被抓演出验收用（不改模拟数据） */
   api.ratPose = function(){
     const g = ratModel && ratModel.group;
@@ -1178,7 +1179,7 @@ const G3 = (function(){
   function showStartHint(){
     if (typeof UI3 === 'undefined') return;
     const touch=isCoarsePointer();
-    UI3.teach(touch?'touch':'mouse',touch?'左半屏移动，长按蓄力 · 右半屏转视角 · 满蓄松手喷射':'左键 / 空格蓄满松开喷射 · M 地图 · Esc 暂停');
+    UI3.teach(touch?'touch':'mouse',touch?'左半屏移动，长按蓄力 · 右半屏转视角 · 满蓄松手喷射':'空格跳跃 · 左键拉屎/空中推进缓降 · M 地图 · Esc 暂停');
   }
 
   /* =========================================================
@@ -1288,16 +1289,20 @@ const G3 = (function(){
     clearKeys();
     i3Cancel();
     /* 如果上一局在楼里/电梯里，先把城市状态复位到室外。 */
-    try { if (typeof CITYGAME !== 'undefined' && CITYGAME.afterReset) CITYGAME.afterReset(); } catch (e){}
+    try { if (typeof CITYGAME !== 'undefined' && CITYGAME.afterReset) CITYGAME.afterReset(); }
+    catch (e){ console.warn('CITYGAME.afterReset 失败', e); }
+    if (typeof FX3 !== 'undefined' && FX3.reset) FX3.reset();
+    if (typeof Comedy !== 'undefined' && Comedy.emit) Comedy.emit('reset');
     if (typeof TideSpeech !== 'undefined') TideSpeech.reset();
     /* 重开时把被抓演出与镜头偏移一起清掉，避免停在半路 */
     catchSeq = null; releaseLift = 0;
     try { if (typeof C3 !== 'undefined' && C3.setTargetOffset) C3.setTargetOffset(0, 0); } catch (e){}
     clearModels();
 
-    /* 3D 的出生点挪到客厅中央：原来那条走廊太窄，镜头只能贴脸 */
+    /* 3D 出生点固定在客厅正对电视的位置：一进局视线正对《七年零鼠患》客厅电视与茶几果盘 */
     try {
-      let sx = 22 * TILE + TILE / 2, sy = 16 * TILE + TILE / 2;
+      let sx = (typeof HX === 'function' ? HX(20.0) : 24.0) * TILE;
+      let sy = (typeof HY === 'function' ? HY(12.2) : 16.2) * TILE;
       if (typeof isBlockedAt === 'function' && isBlockedAt(sx, sy, 11)){
         const sp = nearestFreeSpot(sx, sy, 0);
         if (sp){ sx = sp.x; sy = sp.y; }
@@ -1317,6 +1322,7 @@ const G3 = (function(){
     buildStatic();
     if(Tide.loading)__bridge(8,96);
     window.CONTACT3?.bindLegacy();
+    if (typeof TideDynamics !== 'undefined' && TideDynamics.reset) TideDynamics.reset();
     OLDSTAIRS3.bind();
     seedLocalLife();
     CITYCATS.update();
@@ -1566,6 +1572,14 @@ const G3 = (function(){
      否则会出现「站在冰箱上却提示附近没东西」的反馈真空。 */
   function resolveFocus(){
     if(TIDE_RUNAWAY.active()||TIDE_ISLES.locked()){focusT=focusSpot=null;focusReach=false;return null;}
+    // Underground, ignore furniture and NPCs at the same street coordinates.
+    if (typeof TideSewer !== 'undefined' && TideSewer.active()) {
+      const t = TideSewer.offer();
+      focusT = t;
+      focusReach = !!t;
+      focusSpot = t ? {x:t.x,y:t.y} : null;
+      return t && {t,anchor:t.anchor,screen:projectAnchor(t.anchor),spot:focusSpot,reach:true};
+    }
     const rail=BAYRAIL.active();
     let hit=null;
     if (rail){
@@ -1594,8 +1608,16 @@ const G3 = (function(){
       }
     }
     if(!rail && !G.inPipe && !G.fall && !G.inHole && !G.inBuilding?.riding && !rat.stairway){
-      const offer=Pranks.offer() || (typeof DistrictPlay!=='undefined' && DistrictPlay.offer()) || (typeof WorldEncounters!=='undefined' && WorldEncounters.offer());
-      if(offer && withinReach(offer) && (offer.rider || !hit || !withinReach(hit.t) ||
+      const underCar=typeof CITYPLAY!=='undefined' && CITYPLAY.underCarOffer ? CITYPLAY.underCarOffer() : null;
+      const press=typeof PressConference!=='undefined' && PressConference.offer ? PressConference.offer() : null;
+      const opening=typeof OpeningScene!=='undefined' && OpeningScene.offer ? OpeningScene.offer() : null;
+      const ch2=typeof Chapter2Arcade!=='undefined' && Chapter2Arcade.offer ? Chapter2Arcade.offer() : null;
+      const ch3=typeof Chapter3CBD!=='undefined' && Chapter3CBD.offer ? Chapter3CBD.offer() : null;
+      const sewerOff=typeof TideSewer!=='undefined' && TideSewer.offer ? TideSewer.offer() : null;
+      const indoorSysOff=typeof TideIndoorSystems!=='undefined' && TideIndoorSystems.offer ? TideIndoorSystems.offer() : null;
+      const ecoOff=typeof TideStreetEcology!=='undefined' && TideStreetEcology.offer ? TideStreetEcology.offer() : null;
+      const offer=sewerOff || press || opening || ch2 || ch3 || underCar || Pranks.offer() || indoorSysOff || ecoOff || (typeof DistrictPlay!=='undefined' && DistrictPlay.offer()) || (typeof WorldEncounters!=='undefined' && WorldEncounters.offer());
+      if(offer && withinReach(offer) && (offer.kind==='sewerExit' || offer.kind==='sewerEntry' || offer.kind==='indoorLandmark' || offer.kind==='indoorProgram' || offer.kind==='vignette' || offer.kind==='pressConference' || offer.kind==='openingBooth' || offer.kind==='openingPlaza' || offer.kind==='ch2Tea' || offer.kind==='ch2Van' || offer.kind==='ch2Cinema' || offer.kind==='ch3Ribbon' || offer.kind==='ch3Finance' || offer.kind==='ch3Mall' || offer.kind==='ch3Hotel' || offer.kind==='ch3TowerCopy' || offer.kind==='ch3Tower' || offer.kind==='carSabotage' || offer.rider || !hit || !withinReach(hit.t) ||
          ['npc','loose','street'].includes(hit.t.kind) && !hit.t.ref?.machine && !hit.t.ref?.column)){
         const anchor=anchorOf(offer);
         hit={t:offer,anchor,screen:projectAnchor(anchor)};
@@ -1611,8 +1633,8 @@ const G3 = (function(){
   function focusLabel(t){
     const name=String(t.label||'').split(' · ').pop().replace(/（\d+份）$/,'');
     switch(t.kind){
-      case 'source':return (/冰箱|冷柜/.test(name)?'打开':'翻找')+name;
-      case 'item':return '叼走'+name;
+      case 'source':return (/冰箱|冷柜/.test(name)?'打开':name==='果盘'?'偷吃':'翻找')+name;
+      case 'item':return t.ref?.verb || ('使用'+name);
       case 'npc':return t.talk?t.label:t.verb?.startsWith('顺走')?t.verb:(t.verb||'扑向')+t.ref.name;
       case 'pipe':return '钻进管道';
       case 'hole':return G.inHole?'钻出鼠洞':'钻进鼠洞';
@@ -1657,6 +1679,14 @@ const G3 = (function(){
     const t = f && f.t;
     if (!t || !f.reach) return;
     {
+      if(t.kind==='sewerAction'||t.kind==='sewerExit'||t.kind==='sewerEntry'){if(typeof TideSewer!=='undefined')TideSewer.use(t);return;}
+      if(t.kind==='indoorLandmark'||t.kind==='indoorProgram'){if(typeof TideIndoorSystems!=='undefined')TideIndoorSystems.use(t);return;}
+      if(t.kind==='vignette'){if(typeof TideStreetEcology!=='undefined')TideStreetEcology.use(t);return;}
+      if(t.kind==='pressConference'){if(typeof PressConference!=='undefined')PressConference.use();return;}
+      if(t.kind==='openingBooth'||t.kind==='openingPlaza'){if(typeof OpeningScene!=='undefined')OpeningScene.use(t);return;}
+      if(t.kind==='ch2Tea'||t.kind==='ch2Van'||t.kind==='ch2Cinema'){if(typeof Chapter2Arcade!=='undefined')Chapter2Arcade.use(t);return;}
+      if(t.kind==='ch3Ribbon'||t.kind==='ch3Finance'||t.kind==='ch3Mall'||t.kind==='ch3Hotel'||t.kind==='ch3TowerCopy'||t.kind==='ch3Tower'){if(typeof Chapter3CBD!=='undefined')Chapter3CBD.use(t);return;}
+      if(t.kind==='carSabotage'){CITYPLAY.sabotageUnderCar(t.ref);return;}
       if(t.kind==='prank'){Pranks.use(t);return;}
       if(t.kind==='district'){if(typeof DistrictPlay!=='undefined')DistrictPlay.use(t);return;}
       if(t.kind==='worldEncounter'){if(typeof WorldEncounters!=='undefined')WorldEncounters.use(t);return;}
@@ -1735,14 +1765,17 @@ const G3 = (function(){
         if (!e.repeat) tryInteract();
       } else if (c === 'Space'){
         e.preventDefault();
-        if (!e.repeat)pressCharge(e.controller?'pad':'space');
+        if (!e.repeat){
+          if (e.controller) pressCharge('pad');
+          else if (typeof tryJump === 'function') tryJump();
+        }
       }
     });
 
     window.addEventListener('keyup', e => {
       const c = e.code;
       if (movementKeys.has(c)) keys[c] = false;
-      else if (c === 'Space')liftCharge(e.controller?'pad':'space');
+      else if (c === 'Space' && e.controller) liftCharge('pad');
     });
 
     window.addEventListener('blur', () => {
@@ -1922,12 +1955,17 @@ const G3 = (function(){
       run: !!(keys.ShiftLeft || keys.ShiftRight || joy.run) };
   };
 
-  let _ptrTick = 0, _lastFocus = null, _lastFocusX = 1e9, _lastFocusY = 1e9;
+  let _ptrTick = 0, _lastFocus = null;
   api.updatePointer = function(dt){
     if (!api.started) return;
     _ptrTick++;
-    const moved = Math.abs(rat.x - _lastFocusX) + Math.abs(rat.y - _lastFocusY) > 6;
-    const f = ((_ptrTick & 1) === 1 || moved || !_lastFocus) ? (_lastFocus = resolveFocus(), _lastFocusX = rat.x, _lastFocusY = rat.y, _lastFocus) : _lastFocus;
+    let f;
+    if ((_ptrTick % 3) === 0 || !_lastFocus){
+      f = _lastFocus = resolveFocus();
+    } else {
+      f = _lastFocus;
+      if (f && f.anchor) f.screen = projectAnchor(f.anchor);
+    }
     const t = f ? f.t : null;
     hover = t;
 
@@ -1963,8 +2001,9 @@ const G3 = (function(){
     const hasFocus = (typeof UI3 !== 'undefined' && typeof UI3.setFocus === 'function');
     if (hasFocus){
       UI3.setFocus(info && f.screen && (f.reach || info.focus.busy) ? info.focus : null);
-      const hint=off||TIDE_RUNAWAY.active()?'':CITYGAME.passageHint();
-      UI3.setPrompt(!off && (t?.kind==='elevator'||t?.kind==='prank') && !f.screen?text:hint);
+      const underground=typeof TideSewer!=='undefined' && TideSewer.active();
+      const hint=off||underground||TIDE_RUNAWAY.active()?'':CITYGAME.passageHint();
+      UI3.setPrompt(!off && (underground||t?.kind==='elevator'||t?.kind==='prank') && !f?.screen?text:hint);
       promptText = text;
     } else if (text !== promptText){
       promptText = text;
@@ -2059,6 +2098,7 @@ const G3 = (function(){
           // Time-budget heavy SkinnedMesh creation so district traversal or transitions
           // never stall 30-60ms in a single frame. Always allow at least 1 close actor per frame.
           if (isHeavy && !noBudget){
+            if (d > 7 && typeof CL3 !== 'undefined' && !CL3.inView(w3x(o.x), w3z(o.y), (o.deckY || 0) + 1)) continue;
             if (d > 6.5 && (heavySpawnBudget <= 0 || heavySpawnMs >= 2.2)) continue;
             if (d <= 6.5 && nearSpawned >= 1 && heavySpawnMs >= 3.2) continue;
           }
@@ -2081,6 +2121,11 @@ const G3 = (function(){
         }
       }
       mdl.syncPass = pass;
+      if (map === tracked.npcs && d > 10 && !noBudget && typeof CL3 !== 'undefined' &&
+          !CL3.inView(w3x(o.x), w3z(o.y), (o.deckY || 0) + 1)){
+        mdl.group.visible = mdl.group.matrixWorldAutoUpdate = false;
+        continue;
+      }
       mdl.group.matrixWorldAutoUpdate = true;
       // 床在本帧被移走时，作息可能还没更新。只有床垫和睡姿都在时才显示被子。
       const sleeping=map===tracked.owners && o.state==='sleep';
@@ -2088,12 +2133,12 @@ const G3 = (function(){
       let didUpdatePose = false;
       if (mdl.update){
         let stride = 1;
-        if (canThrottlePose && mdl._poseTick !== undefined && d > 4.5 &&
+        if (canThrottlePose && mdl._poseTick !== undefined && d > 4.0 &&
             !(o.state === 'slip' || o.state === 'downed' || o.state === 'burn' || o.launched || o.onFire || o.burning || (o.hopUntil && o.hopUntil > G.t))){
           const outOfView = typeof CL3 !== 'undefined' && !CL3.inView(w3x(o.x), w3z(o.y), (o.deckY || 0) + 1);
-          if (outOfView) stride = 8;
-          else if (d > 16) stride = 3;
-          else if (d > 10.5) stride = 2;
+          if (outOfView) stride = 16;
+          else if (d > 12) stride = 4;
+          else if (d > 7) stride = 2;
         }
         mdl._poseTick = (mdl._poseTick === undefined) ? ((o.seed || o.idx || 0) & 7) : (mdl._poseTick + 1);
         if (stride > 1 && (mdl._poseTick % stride) !== 0){
@@ -2108,7 +2153,19 @@ const G3 = (function(){
       }
       /* 位置必须最后写：A3 的 update 可能改内部姿态，不能让根组回到原点 */
       mdl.group.visible = true;
-      const y = yBaseFor ? yBaseFor(o) : 0;
+      let y = 0;
+      if (yBaseFor){
+        if (yBaseFor === yOf && !o.launched && !o.rail && o.deckY === undefined && !G.inBuilding && G.floor === 0){
+          if (mdl._yVal !== undefined && Math.abs(o.x - mdl._yX) + Math.abs(o.y - mdl._yY) < 10){
+            y = mdl._yVal;
+          } else {
+            y = mdl._yVal = yBaseFor(o);
+            mdl._yX = o.x; mdl._yY = o.y;
+          }
+        } else {
+          y = yBaseFor(o);
+        }
+      }
       const bounce=(map===tracked.foods||map===tracked.items)?Comedy.jiggle(o):0;
       mdl.group.position.set(w3x(o.x), y+bounce, w3z(o.y));
       if(map===tracked.items)window.CONTACT3?.item(o,mdl.solids,y);
@@ -2124,6 +2181,12 @@ const G3 = (function(){
         // 床模型直接建在楼层基准上，不叠加床边地毯、门垫的高度。
         mdl.group.position.set(bed.x,(o.floor===1?FLOOR1_Y:cityBaseY())+bed.y,bed.z);
         mdl.group.rotation.y=bed.yaw;
+      }
+      if (isHeavy && mdl.group.visible){
+        const cs = mdl.group._cullSphere || (mdl.group._cullSphere = new THREE.Sphere());
+        const gp = mdl.group.position;
+        cs.center.set(gp.x, gp.y + 0.95, gp.z);
+        cs.radius = 1.65;
       }
     }
     for (const [o, mdl] of map){
@@ -2248,9 +2311,9 @@ const G3 = (function(){
       } catch (e){}
       const lift=window.CONTACT3?.footing(w3x(rat.x),w3z(rat.y),G.floor)||0;
       // 轨道可能在地面以下，车厢和高架采用所在承载面的绝对高度。
-      const y = TIDE_RUNAWAY.active() ? TIDE_RUNAWAY.state().y : G.pipe ? G.pipe.height : G.fall ? G.fall.height : rat.stairway ? rat.stairway.y : G.inBuilding ? gy+lift : G.floor===1 ? FLOOR1_Y+lift :
+      const y = (typeof TideSewer !== 'undefined' && TideSewer.active()) ? TideSewer.height() : TIDE_RUNAWAY.active() ? TIDE_RUNAWAY.state().y : G.pipe ? G.pipe.height : G.fall ? G.fall.height : rat.stairway ? rat.stairway.y : G.inBuilding ? gy+lift : G.floor===1 ? FLOOR1_Y+lift :
         BAYRAIL.active() ? BAYRAIL.height() : TIDE_FERRY.riding() ? TIDE_FERRY.height() : rat.deck ? rat.deck.y : lift ? Math.max(gy,lift) : gy;
-      ratModel.group.position.set(w3x(rat.x),rat.jetLift||(y+(rat.prankLift||0)),w3z(rat.y));
+      ratModel.group.position.set(w3x(rat.x),rat.jetLift||(y+(rat.prankLift||0)+(rat.jumpY||0)),w3z(rat.y));
       if(TIDE_FRAME.inside())TIDE_AIRPORT.seatPose(ratModel.group.position);
       ratModel.group.userData.held=!!catchSeq;
       ratModel.update(rat,lastDt);
@@ -2273,6 +2336,11 @@ const G3 = (function(){
     TRANSIT_CATS.sync();
     // 站口、站厅、列车与街面在同一世界里。上车不清空窗外的人车。
     if(typeof CL3!=='undefined')CL3.setActorModels(tracked);
+    if (typeof TideSewer !== 'undefined' && TideSewer.active()){
+      hideTrackedExceptRat();
+      if (ratModel) ratModel.group.visible = true;
+      return;
+    }
     if (G.inBuilding && (G.inBuilding.riding || !CITYPLAY.inside())){
       hideTrackedExceptRat();
       if(G.inBuilding.riding){
@@ -2286,7 +2354,7 @@ const G3 = (function(){
     syncList(transit.people, tracked.riders, o=>newHuman(o.look,null,o), Infinity, yOf);
     syncList(transit.foods, tracked.railFoods, newFood, 24, yOf);
     syncList(transit.poops, tracked.railPoops, newPoop, 26, yOf);
-    const streetRange=BAYRAIL.active()?14:26;
+    const streetRange=(typeof Tide!=='undefined'&&Tide.strictVerify)?26:(BAYRAIL.active()?14:18);
     syncList(G.npcs, tracked.npcs, o => newHuman(o.look, null, o), G.inBuilding?34:streetRange, yOf, hideUpstairs);
     if(G.pursuit && !rat.stairway)CITYCATS.ensureArea();
     let cats=rat.stairway?G.cats.concat(rat.stairway.cats):
@@ -2417,6 +2485,13 @@ const G3 = (function(){
 
     /* 20× 城市：道路/建筑/街景/车流的更新与室内电梯动画 */
     try { if (typeof CITYGAME !== 'undefined' && CITYGAME.update) CITYGAME.update(dt,{verticalDone:true}); } catch (e){}
+    if (rat._carCarried && ratModel){
+      rat._carCarried = false;
+      const gy = G.inBuilding ? (CITYGAME.floorBaseY?.() || 0) : (CITYGAME.groundYAt?.(rat.x, rat.y) || 0);
+      const y = rat.deck ? rat.deck.y : gy;
+      ratModel.group.position.set(w3x(rat.x), rat.jetLift || (y + (rat.prankLift || 0) + (rat.jumpY || 0)), w3z(rat.y));
+      ratModel.fitTail?.();
+    }
     if(_bp){const _n=performance.now();Tide.prof.add('r.citygame',_n-_bt);_bt=_n;}
 
     C3.finishFrame();

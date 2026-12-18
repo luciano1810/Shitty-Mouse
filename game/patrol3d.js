@@ -153,7 +153,7 @@ const PATROL3=(()=>{
   // 只惊动脚边的执勤者，不改变全城等级，也不派出增援。
   function provoke(atFeet){
     const p=G.pursuit;
-    if(!p?.watch || G.inPipe || G.inHole || rat.hidden>0 || rat.deck || rat.siteY!=null || G3.catchState())return;
+    if(!p?.watch || G.inPipe || G.inHole || rat.hidden>0 || rat.deck || rat.siteY!=null || (typeof TideSewer!=='undefined' && TideSewer.active()) || G3.catchState())return;
     for(const u of p.watch.local){
       if(u.altitude || u.dead || u.jetLift || u.slipT>0 || !atFeet(u) || !sees(u))continue;
       u.provokedUntil=G.t+7;
@@ -226,7 +226,7 @@ const PATROL3=(()=>{
     const w=p.watch??={members:new Map(),local:[],trail:[],scanAt:0};
     nearby(p);
     if(!dt || G3.catchState())return;
-    const exposed=!hidden && !rat.jetLift && rat.siteY==null && ground(rat.x,rat.y);
+    const exposed=!hidden && !rat.jetLift && rat.siteY==null && !(typeof TideSewer!=='undefined' && TideSewer.active()) && ground(rat.x,rat.y);
     if(!exposed)recall(p);
     else scent(w);
     for(const u of w.local){

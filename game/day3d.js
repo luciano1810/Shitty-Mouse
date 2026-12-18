@@ -154,7 +154,8 @@ const DAY3 = (function(){
     const district=window.CITY3D?.districtAt(rat.x/40,rat.y/40);
     tint.setHex(skies[/sail|island/.test(district?.id)?'island':district?.kind]||0xb6ccd4);
     districtColor.lerp(tint,k);
-    s.underground=typeof BAYRAIL!=='undefined' && BAYRAIL.active() && BAYRAIL.height()<-1;
+    s.underground=(typeof BAYRAIL!=='undefined' && BAYRAIL.active() && BAYRAIL.height()<-1) ||
+      (typeof TideSewer!=='undefined' && TideSewer.active());
     s.indoor=mix(s.indoor,inside?1:0,k);
     s.cloud=mix(s.cloud,cloud,k);
     s.haze=sat((w.fogDensity||.01)*11);

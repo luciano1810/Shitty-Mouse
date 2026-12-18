@@ -16,6 +16,7 @@ game/rig-pets.js
 game/rig-rat.js
 game/rig-human.js
 game/rig-cat.js
+game/z4_mesh.js
 game/actors3d.js
 game/props3d.js
 game/furniture3d.js
@@ -161,7 +162,16 @@ runtime/district_events.js
 runtime/world_encounters_extra.js
 runtime/world_encounters_more.js
 runtime/world_encounters.js
+runtime/world_systems.js
+runtime/street_ecology.js
+runtime/sewer_network.js
+runtime/indoor_systems.js
 runtime/comedy.js
 runtime/channel.js
 runtime/board.js
+runtime/story.js
+runtime/press_conference.js
+runtime/opening_scene.js
+runtime/chapter2_arcade.js
+runtime/chapter3_cbd.js
 runtime/session.js

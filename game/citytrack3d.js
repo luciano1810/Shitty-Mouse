@@ -731,10 +731,12 @@ const BAYTRACK=(function(){
   // 逐节记录真实车身的扫过范围。望潮街共轨、渡线和坡道都按实际位置判定。
   function sampleTrains(trains,dt){
     stock.length=0;
+    const px=rat.x/40,pz=rat.y/40;
     for(const t of trains){
       if(t.disabled)continue;
       for(const car of t.cars){
         const {x,y,z}=car.position;
+        if(Math.abs(x-px)>95 || Math.abs(z-pz)>95)continue;
         let b=lastPosition.get(car);
         if(!b){b={x,y,z};lastPosition.set(car,b);}
         const dx=x-b.x,dz=z-b.z,travel=Math.hypot(dx,dz);

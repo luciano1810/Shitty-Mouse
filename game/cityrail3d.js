@@ -223,7 +223,7 @@ const BAYRAIL = (function(){
     boards.push({st,dir,texture,faces,owner,g:cv.getContext('2d'),text:''});
   }
   function updateBoards(){
-    const tick=Math.floor(time*5);
+    const tick=Math.floor(time);
     if(lastBoard===tick)return;
     lastBoard=tick;
     let redrawn=0;
@@ -234,7 +234,8 @@ const BAYRAIL = (function(){
       for(const mesh of b.faces)mesh.visible=visible;
       if(!visible)continue;
       const fp=b.faces[0].position;
-      if(!active && dist>24 && typeof CL3!=='undefined' && !CL3.inView(fp.x,fp.z,4.5,fp.y))continue;
+      if(!active && dist>28)continue;
+      if(!active && dist>20 && typeof CL3!=='undefined' && !CL3.inView(fp.x,fp.z,4.5,fp.y))continue;
       const info=arrival(b.st,b.dir),str=countdown(info);
       if(b.text===str)continue;
       if(redrawn>=1 && !(typeof Tide!=='undefined'&&Tide.strictVerify))continue;
@@ -1031,19 +1032,28 @@ const BAYRAIL = (function(){
     const evacuate=fault && active?.train===t;
     if(evacuate)t.door=clamp((time-fault.at-1.18)/.56,0,1);
     const doorSide=sideOf(t);
+    const doorVal=doorSide*t.door;
+    const isActiveTrain=active?.train===t;
     // 用固定里程标识三节车，终点换向只交换驾驶端，不镜像整列客舱。
-    t.cars.forEach((car,i)=>{
+    for(let i=0;i<t.cars.length;i++){
+      const car=t.cars[i];
       const s=t.s+(1-i)*spacing;
       const p=onTrack(t,s);
       const d2=(player.x-p.x)**2+(player.z-p.z)**2;
       const visibleLevel=p.y>=-2 || (active?.y??0)<1 && active;
       car.visible=!!(visibleLevel && d2<226*226 && (d2<42*42 || CL3.inView(p.x,p.z,12,p.y)));
-      // 乘客始终以车厢为坐标系，驶出镜头也要保留真实变换。
-      const a=onTrack(t,s+2.5),b=onTrack(t,s-2.5);
       car.position.set(p.x,p.y+carOrigin,p.z);
-      car.rotation.set(0,-Math.atan2(a.z-b.z,a.x-b.x),Math.atan2(a.y-b.y,Math.hypot(a.x-b.x,a.z-b.z)),'YXZ');
-      car.userData.open(doorSide*t.door);
-    });
+      if(car.visible || isActiveTrain || d2<52*52){
+        const a=onTrack(t,s+2.5),b=onTrack(t,s-2.5);
+        car.rotation.set(0,-Math.atan2(a.z-b.z,a.x-b.x),Math.atan2(a.y-b.y,Math.hypot(a.x-b.x,a.z-b.z)),'YXZ');
+        if(car._lastDoor!==doorVal){
+          car._lastDoor=doorVal;
+          car.userData.open(doorVal);
+        }
+      }else{
+        car.rotation.set(0,-Math.atan2(p.dz,p.dx),0,'YXZ');
+      }
+    }
   }
   function arrival(st,side){
     const leg=service(st,side);
@@ -1779,7 +1789,7 @@ const BAYRAIL = (function(){
       if(p.gone){p.visible=false;p.detail=false;continue;}
       const dx=x-p.x,dz=z-p.z,d2=dx*dx+dz*dz;
       p.visible=p.car?(!p.car.userData?.derailed && p.car.visible && d2<210*210):
-        (p.y>=-2 || (active?.y??1)<1) && d2<185*185 && ((active && d2<42*42) || d2<24*24 || CL3.inView(p.x,p.z,4.5,p.y));
+        (!p.st || p.st._near) && (p.y>=-2 || (active?.y??1)<1) && d2<185*185 && ((active && d2<42*42) || d2<24*24 || CL3.inView(p.x,p.z,4.5,p.y));
       const n=p.actor;
       if(!p.visible && !n.railFall && n.state==='walk' && !n.meeting && !n.bubble &&
          !n.alarm && !n.seesRat && !n.evidence && !(n.fear>0) && !n.attention && !n.noticeCd && !n.reactCd){
@@ -1993,6 +2003,22 @@ const BAYRAIL = (function(){
       key:st.id+':lobby:'+cab.level,lift:a<1.4?cab:null
     }));
   }
+  function nearDrain(){
+    if(!active)return false;
+    const door=TideSewer.railDoor,pt=lines.get(door.line).at(door.s);
+    return Math.hypot(rat.x/TILE-pt.x,rat.y/TILE-pt.z)<48;
+  }
+  function fromDrain(along,offset){
+    const door=TideSewer.railDoor,st=levels.get(door.station);
+    if(active || !st || Math.abs(along)>door.half-.17)return false;
+    const track=lineOf(st);
+    active={st,track,mode:'track',mileage:door.s+along,offset:-offset,
+      level:hubFloor(hubOf(st),st.id),preferred:st.lineId};
+    previousView=null;
+    place(BAYTRACK.walk(active,0,0,0));
+    return true;
+  }
+
   function stationMove(s,dx,dz){
     const st=s.st,p=lineOf(st).at(st.s+s.u);
     const du=dx*p.dx+dz*p.dz,dv=dz*p.dx-dx*p.dz;
@@ -2062,6 +2088,7 @@ const BAYRAIL = (function(){
   const onSteps=mode=>mode==='flight' || mode==='stairs' || mode==='trackSteps';
   function move(r,dt){
     if(!active){
+      if(TideSewer.active())return false;
       if(reentry>time || G.inBuilding || G.floor!==0 || r.deck || !hubs.size)return false;
       for(const st of hubs.values()){
         if(Math.abs(r.x/TILE-st.shaft.x)<6 && Math.abs(r.y/TILE-st.shaft.z)<6 && stepInside(st,r))break;
@@ -2076,6 +2103,16 @@ const BAYRAIL = (function(){
       const s=active,step=dt/n*(onSteps(s.mode)?scale:1);
       const dx=r.vx*step/TILE,dz=r.vy*step/TILE;
       if(s.mode==='track'){
+        // 海角站南侧直线段沿 +Z，东侧为负横向。只有对准小洞才能越过道床。
+        const door=TideSewer.railDoor;
+        if(s.track.id===door.line && dx>0 && s.offset-dx<=-door.edge &&
+           Math.abs(s.mileage+dz-door.s)<=door.half-.17 && TideSewer.fromTrack()){
+          const p=s.track.at(s.mileage+dz,s.offset-dx);
+          p.y+=BAYTRACK.footing(s.offset-dx);
+          place(p);
+          active=null;previousView=null;nearPerson=null;reentry=time+.18;
+          return true;
+        }
         const tp=BAYTRACK.walk(s,dx,dz,dt/n);
         place(tp);
         if(BAYTRACK.gapAt(s.track,s.mileage)){
@@ -2390,8 +2427,8 @@ const BAYRAIL = (function(){
       const inStationView=dp<58*58 || (typeof CL3!=='undefined' && CL3.inView(st.x,st.z,38,st.hallHeight||8));
       const isActiveSt=!!(active && (active.st===st || active.st?.hubId===st.hubId));
       st._near=!!(isActiveSt ||
-        (inStationView && (dp<175*175 || dc<195*195) && (!st.underground || under)));
-      st._farVis=st._near && !isActiveSt && dp>65*65 && dc>65*65;
+        (inStationView && (dp<135*135 || dc<155*155) && (!st.underground || under)));
+      st._farVis=st._near && !isActiveSt && dp>45*45 && dc>45*45;
       const shellVis=!!(state.wave || dp<225*225 || dc<225*225);
       if(st.terminalLink?.group)st.terminalLink.group.visible=shellVis;
       if(st.marinaInterior)st.marinaInterior.visible=shellVis;
@@ -2471,7 +2508,7 @@ const BAYRAIL = (function(){
         bearings:st?._bearings?.length||0,brokenBearings:st?._brokenBearings?.size||0,
         entryBearings:hub?._entryBearings?.length||0,entryBroken:hub?._entryBrokenBearings?.size||0};
     },
-    fromTerminal,terminalOpen,marinaBridge,marinaBridgeOpen,
+    fromDrain,nearDrain,fromTerminal,terminalOpen,marinaBridge,marinaBridgeOpen,
     renderCrowd,actors:()=>transit,target,dropFood,sameSpace,witness,
     stationSpot:(u,v)=>{
       const s=active;

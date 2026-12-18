@@ -65,13 +65,15 @@ const lerp3 = (a,b,t) => a + (b-a)*t;
 // 地面污迹的可见半径（格），供模型和行人落脚判定共用。
 function poopRadius3(p){
   const r=(Number.isFinite(p.r)?p.r:26)/58;
-  if(p.giant)return clamp3(r,.82,1.28);
-  if(p.pellet)return clamp3(r,.105,.26);
-  if(p.trail)return clamp3(r,.16,.48);
-  if(p.drip)return clamp3(r,.115,.5);
+  const force=clamp3(p.runny||0,0,1);
+  if(p.giant)return clamp3(r,.85,1.35);
+  if(p.pellet)return clamp3(r,.095,.26+.22*force);
+  if(p.trail)return clamp3(r,.14,.48);
+  if(p.drip)return clamp3(r,.085,.42);
   const surface=p.stainSurface;
-  const cap=surface==='puddle'||surface==='water' ? 1.03 : surface==='carpet' ? .61 : surface==='tile' ? .91 : .8;
-  return clamp3(r,.24,cap*(p.heavy?1.28:1));
+  const baseCap=surface==='puddle'||surface==='water' ? 1.03 : surface==='carpet' ? .61 : surface==='tile' ? .91 : .8;
+  const cap=baseCap*(1+.35*force)*(p.heavy?1.28:1);
+  return clamp3(r,.17,cap);
 }
 
 /* =========================================================
