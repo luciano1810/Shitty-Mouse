@@ -1,7 +1,7 @@
 // 区域警戒使用模拟秒。位置以城市格为单位，只有目击点和寻路使用模拟像素。
 const PursuitRegions=(()=>{
   'use strict';
-  const seconds=[0,0,15,20,25,30,35];
+  const {publish}=RegionalHeat;
   const neighbours={
     oldtown:['commercial','residential-west'],
     commercial:['residential-west','downtown','residential-mid'],
@@ -26,10 +26,6 @@ const PursuitRegions=(()=>{
       p.regions.set(r.id,r);
     }
     return r;
-  }
-  function publish(p){
-    const r=p.region;
-    p.level=r.level;p.tier=PURSUIT.tiers[r.level-1];p.next=PURSUIT.tiers[r.level]||null;
   }
   function promote(p,r,level){
     if(level<=r.level)return false;
@@ -136,13 +132,7 @@ const PursuitRegions=(()=>{
       (at.scope==='street'||!G.inBuilding&&p.travel==='ground');
     const d=remote&&district(at.x,at.z);
     const r=d?area(p,d):here;
-    const direct=!indirect&&['broken','wallsBroken','carCrashes','train','rail'].includes(key);
-    const repeat=direct&&G.t-r.lastCrime<8;
-    if(direct)r.lastCrime=G.t;
-    const before=r.level;
-    r.heat+=Math.round(amount*(repeat?1.5:1));
-    let level=before;
-    while(PURSUIT.tiers[level]?.min<=r.heat)level++;
+    const {direct,before,level}=RegionalHeat.add(r,amount,indirect,key,G.t);
     raise(p,r,level);
     if(r!==here||hidden())return;
     const x=remote?at.x*TILE:rat.x,y=remote?at.z*TILE:rat.y;
@@ -174,21 +164,7 @@ const PursuitRegions=(()=>{
     if(!hidden()&&(p.markUntil>G.t||
       r.id==='airport'&&G.npcs.some(n=>n.airportStaff&&n.intercept&&lineOfSight(n.x,n.y,rat.x,rat.y))))spot(p);
   }
-  function advance(p,dt){
-    if(!dt)return;
-    for(const r of p.regions.values()){
-      if(r.memory<=G.t)r.peak=r.level;
-      if(r.level===1||r.seen||r.level<=3&&r.floorUntil>G.t)continue;
-      r.quiet+=dt*(r===p.region?1:.75);
-      while(r.level>1&&r.quiet+1e-8>=seconds[r.level]){
-        r.quiet=Math.max(0,r.quiet-seconds[r.level]);
-        r.level--;
-        r.heat=PURSUIT.tiers[r.level-1].min;
-        r.memory=G.t+30;
-        if(r===p.region)publish(p);
-      }
-    }
-  }
+  const advance=(p,dt)=>RegionalHeat.advance(p,dt,G.t);
   // Static atlas geometry. Keep coastlines, lakes and the negative-coordinate
   // quays aligned with simulation tiles. Merge equal runs on successive rows.
   function mapAreas(){

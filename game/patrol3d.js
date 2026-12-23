@@ -2,14 +2,8 @@
    同一岗位整局只发出一名成员，离岗期间保留其真实位置和回程。 */
 const PATROL3=(()=>{
   'use strict';
-  const roles={
-    police:{level:2,name:'巡逻警察',short:'警察',warning:'警察伸手抓捕',hint:'绕到身后，避开扇形区域',sight:14,speed:235,
-      range:51,halfAngle:.93,windup:.42,active:.23,cooldown:1.85},
-    dog:{level:3,name:'警犬',short:'警犬',warning:'警犬准备扑击',hint:'侧闪避开扑击，冲水能洗掉气味',sight:11,speed:328,
-      range:136,radius:34,windup:.54,active:.31,cooldown:2.4},
-    drone:{level:4,name:'巡查无人机',short:'无人机',warning:'无人机正在扫描',hint:'离开光圈，别让它通报位置',sight:15,speed:224,
-      range:154,radius:83,windup:.87,active:.68,cooldown:3.8}
-  };
+  const {roles,stand}=PursuitRules;
+  const capacity=p=>PursuitRules.capacity(p,G.t);
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const ground=(x,y)=>PATROL_POSTS.walkable(x/TILE,y/TILE);
   function isIncapacitated(u){
@@ -32,10 +26,6 @@ const PATROL3=(()=>{
       poopHits:0,poopCoat:0,poopBuriedT:0,poopBuriedPhase:0,headPoopHits:0,headBuried:false,
       poopFaintT:0,poopWillFaint:false,poopShameUntil:0,poopStruggleUntil:0,_buriedExtraDone:false
     });
-  }
-  function stand(u){
-    u.vx=u.vy=u.walkSpeed=u.stepWeight=u.runMix=0;
-    u.path.length=0;u.pathT=0;
   }
   function disengage(u){
     if(!u)return;
@@ -343,7 +333,7 @@ const PATROL3=(()=>{
     else scent(w);
     for(let i=w.local.length-1;i>=0;i--){
       const u=w.local[i];
-      if(u.role==='police' && typeof npcStepPolice==='function' && npcStepPolice(u,dt))continue;
+      if(u.role==='police' && npcStepPolice(u,dt))continue;
       if(u.engaged)continue;
       if(!exposed)u.provokedUntil=u.recoilUntil=0;
       if(u.provokedUntil>G.t && !u.slipT && !isIncapacitated(u) && !p.units.some(v=>v.role===u.role)){
@@ -400,11 +390,6 @@ const PATROL3=(()=>{
     engage(officer,p);
     officer.memory={x:target.x,y:target.y,until:G.t+8};
     officer.state='search';
-  }
-  function capacity(p){
-    const normal=p.level===PURSUIT.tiers.length?p.level:p.level-1;
-    // 额外名额随当事者离开而消失，不能用于普通增援。
-    return normal+p.units.filter(u=>u.localResponse||u.borderUntil>G.t).length;
   }
 
   // 警员看见玩家时绕到去向前方。视线中断时，只去最后一次看见的位置。
