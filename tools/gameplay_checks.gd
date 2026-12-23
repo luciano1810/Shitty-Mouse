@@ -99,15 +99,18 @@ func tap(at: Vector2,expected: Array) -> void:
 
 func check_badge_title() -> void:
 	await sample("title")
-	var links=ui.hit_zones.filter(func(z):return z.action[0]=="panel")
-	expect(links.size()==3 and links.map(func(z):return z.action[1])==["manual","settings","badges"],"three independent title links")
+	var links=ui.hit_zones.filter(func(z):return z.action[0]=="panel" or z.action==["confirm","quit"])
+	expect(links.map(func(z):return z.action[1])==["manual","settings","badges","quit"],"separate title actions including quit")
 	for i in links.size():
 		var r=links[i].rect
-		expect(Rect2(77,748,687,92).encloses(r) and r.size==links[0].rect.size,"equal columns inside the requested footer")
+		expect(Rect2(60,668,700,84).encloses(r) and r.size==links[0].rect.size,"equal columns in title footer")
 		if i:
 			expect(not links[i-1].rect.intersects(r),"separate hit targets")
-	for entry in [[190,"manual"],[412,"settings"],[634,"badges"]]:
-		tap(Vector2(entry[0],794),["panel",entry[1]])
+	for link in links:
+		var entry=link.action
+		if entry[0]!="panel":
+			continue
+		tap(link.rect.get_center(),entry)
 		await sample("badges_empty" if entry[1]=="badges" else entry[1])
 		expect(ui.panel==entry[1],"open "+entry[1])
 		if ui.panel=="badges":
@@ -116,45 +119,49 @@ func check_badge_title() -> void:
 			ui._key(KEY_ESCAPE,true)
 		await sample("return_"+entry[1])
 		expect(not ui.panel and info.mode=="title","return to title")
-	expect(info.book.badges.size()==45 and info.book.badges.all(func(b):return not b.unlocked and not b.value),"empty achievement book")
+	expect(info.book.badges.size()==57 and info.book.badges.all(func(b):return not b.unlocked and not b.value),"empty achievement book")
 	ui.pad._menu_button(JOY_BUTTON_Y)
 	expect(ui.panel=="badges" and ui.badge_page==0,"controller opens standalone book")
 	ui.pad._menu_button(JOY_BUTTON_RIGHT_SHOULDER)
 	await sample("badges_challenges")
-	expect(ui.badge_page==1 and ui.badge_sheets.size()==7,"controller switches award pages")
+	expect(ui.badge_page==1 and ui.badge_sheets.size()==8,"controller switches award pages")
 	ui._key(KEY_RIGHT,true)
-	await sample("badges_challenges_2")
-	expect(ui.badge_page==2 and ui.badge_sheets[2].rows.size()==1,"last district milestone")
+	ui._key(KEY_RIGHT,true)
+	await sample("badges_challenges_3")
+	expect(ui.badge_page==3 and ui.badge_sheets[3].rows.back().id=="districts","last district milestone")
 	ui._key(KEY_RIGHT,true)
 	await sample("badges_link")
-	expect(ui.badge_page==3,"keyboard switches award pages")
+	expect(ui.badge_page==4 and ui.badge_sheets[4].rows[0].id=="link.old","keyboard switches award pages")
 	ui._wheel(1,Vector2.ZERO)
 	await sample("badges_skills")
-	expect(ui.badge_page==4,"wheel switches award pages")
+	expect(ui.badge_page==5 and ui.badge_sheets[5].rows[0].id=="triple","wheel switches award pages")
 	ui.pad._menu_button(JOY_BUTTON_X)
-	expect(ui.badge_page==3,"controller previous")
+	expect(ui.badge_page==4,"controller previous")
 	ui.pad._menu_button(JOY_BUTTON_Y)
-	expect(ui.badge_page==4,"controller next")
-	ui._dispatch(["badge_group",5])
+	expect(ui.badge_page==5,"controller next")
+	ui._dispatch(["badge_group",6])
 	await sample("badges_anecdotes")
 	var tabs=ui.hit_zones.filter(func(z):return z.action[0]=="badge_group")
-	expect(tabs.size()==5 and ui.badge_sheets[5].rows.size()==8,"fifth category has a dedicated tab")
+	expect(tabs.size()==5 and ui.badge_sheets[6].rows.size()==8,"fifth category has a dedicated tab")
 	for i in range(1,tabs.size()):
 		expect(not tabs[i].rect.intersects(tabs[i-1].rect),"award category tabs do not overlap")
 	ui._key(KEY_RIGHT,true)
 	await sample("badges_anecdotes_2")
-	expect(ui.badge_page==6 and ui.badge_sheets[6].rows.size()==4,"remaining anecdotes on second page")
+	expect(ui.badge_page==7 and ui.badge_sheets[7].rows.size()==4,"remaining anecdotes on second page")
 	ui.pad._menu_button(JOY_BUTTON_B)
 	expect(not ui.panel and commands.is_empty(),"no hero changes or queued gameplay input")
-	expect(not ui.JOURNAL_TABS.has("成就册") and ui.JOURNAL_TABS.size()==5,"achievement book removed from task journal")
+	expect(not ui.JOURNAL_TABS.has("成就册") and ui.JOURNAL_TABS.size()==6 and ui.JOURNAL_TABS[0]=="主线任务","achievement book removed from task journal")
+
+func recent_awards() -> bool:
+	return not info.book.newBadges.is_empty() and ui.badge_page==ui.badge_sheets.back().first and ui.badge_sheets[ui.badge_page].rows.all(func(b):return b.fresh)
 
 func check_badge_return() -> void:
 	ui._dispatch(["panel","badges"])
 	await sample("badges_batch")
-	expect(ui.panel=="badges" and ui.badge_page==7,"first page of new awards")
+	expect(ui.panel=="badges" and recent_awards(),"first page of new awards")
 	ui._key(KEY_DOWN,true)
 	await sample("badges_batch_2")
-	expect(ui.badge_page==8,"more than eight awards are accessible")
+	expect(ui.badge_page==ui.badge_sheets.back().first+1 and ui.badge_sheets[ui.badge_page].rows.all(func(row):return row.fresh),"more than eight awards are accessible")
 	ui._key(KEY_ESCAPE,true)
 	expect(not ui.panel and info.mode=="over","back to the same report")
 
@@ -163,8 +170,8 @@ func check_badge_pause() -> void:
 	await sample("pause")
 	expect(ui.hit_zones.any(func(z):return z.action==["panel","journal"]),"pause retains the task journal")
 	ui.pad._menu_button(JOY_BUTTON_Y)
-	ui._dispatch(["book_tab",1])
-	await sample("page_1")
+	ui._dispatch(["book_tab",2])
+	await sample("page_2")
 	expect(ui.panel=="journal" and ui.hit_zones.any(func(z):return z.action==["task_pin","old"]),"map marking remains on challenges")
 	ui._key(KEY_1,true)
 	tick()
@@ -190,13 +197,13 @@ func check_badge_pause() -> void:
 	boot(prefs)
 	ui._dispatch(["panel","badges"])
 	await sample("badges_saved")
-	expect(info.book.history==archive and ui.badge_sheets.size()==7 and ui.badge_page==0,"saved awards return without recent-only pages")
+	expect(info.book.history==archive and ui.badge_sheets.size()==8 and ui.badge_page==0,"saved awards return without recent-only pages")
 	outcome("title, standalone achievements, controls, map isolation, report and saved progress")
 	await finish_checks(total)
 
 func check_spray():
-	var down=["key","Space",true]
-	var up=["key","Space",false]
+	var down=["pad_poop",true]
+	var up=["pad_poop",false]
 	tick([["start","home"]])
 	tick([["inspect","sprayStart",95],down],53)
 	expect(info.hud.charge==1 and info.hud.budget.remaining>.4,"full preview shows remaining gut")
@@ -230,9 +237,9 @@ func check_spray():
 
 func check_screen():
 	ui._dispatch(["panel","badges"])
-	ui._dispatch(["badge_group",5])
+	ui._dispatch(["badge_group",6])
 	await sample("rumors")
-	var anecdotes=ui.badge_sheets[5].rows+ui.badge_sheets[6].rows
+	var anecdotes=ui.badge_sheets[6].rows+ui.badge_sheets[7].rows
 	expect(anecdotes.size()==12 and anecdotes.all(func(b):return not b.unlocked and ui.RUMORS.has(b.id)),"all twelve secrets have a clue")
 	ui._dispatch(["panel",""])
 	tick([["start","home"]],3)
@@ -364,7 +371,7 @@ func run_checks():
 	expect(info.mode=="title" and info.book.total==34,"title and task catalog")
 	await check_badge_title()
 	ui._key(KEY_J,true)
-	ui._dispatch(["book_tab",0])
+	ui._dispatch(["book_tab",1])
 	await sample("catalog")
 	ui._key(KEY_DOWN,true)
 	expect(ui.journal_page==1,"paged catalog")
@@ -372,7 +379,7 @@ func run_checks():
 	tick([["start","home"]])
 	expect(info.mode=="play" and info.check.quest=="taste","home start")
 	await sample("home")
-	tick([["inspect","food"],["key","Space",true],["key","Space",false]],10)
+	tick([["inspect","food"],["pad_poop",true],["pad_poop",false]],10)
 	tick([["inspect","chain"]])
 	expect(info.hud.effect and info.hud.effect.show,"active effect")
 	await sample("completed")
@@ -381,7 +388,7 @@ func run_checks():
 	ui._dispatch(["panel","badges"])
 	tick()
 	await sample("badges_first")
-	expect(info.mode=="pause" and ui.panel=="badges" and ui.badge_page==7,"new achievements from play")
+	expect(info.mode=="pause" and ui.panel=="badges" and recent_awards(),"new achievements from play")
 	ui._dispatch(["badge_group",1])
 	await sample("badges_districts_live")
 	var old_waypoint=info.city.waypoint
@@ -390,7 +397,7 @@ func run_checks():
 	tick()
 	expect(info.city.waypoint==old_waypoint,"award book cannot mark a map location")
 	var first_archive=info.book.history.duplicate(true)
-	ui._dispatch(["badge_group",3])
+	ui._dispatch(["badge_group",4])
 	await sample("badges_pick")
 	expect(ui.hit_zones.any(func(z):return z.action==["badge_task","link.old"]),"available linked task offered")
 	expect(not ui.hit_zones.any(func(z):return z.action==["badge_task","link.crash"]),"no remote airport task")
@@ -398,7 +405,7 @@ func run_checks():
 	expect(info.check.quest=="taste","unavailable task cannot replace current task")
 	ui._dispatch(["badge_task","link.old"])
 	tick()
-	expect(ui.journal_tab==0 and info.check.quest=="slip" and info.book.history==first_archive,"select eligible task without changing awards")
+	expect(ui.journal_tab==1 and info.check.quest=="slip" and info.book.history==first_archive,"select eligible task without changing awards")
 	ui._key(KEY_H,true)
 	tick()
 	ui._key(KEY_J,true)
@@ -447,6 +454,7 @@ func run_checks():
 	ui._key(KEY_J,true)
 	tick()
 	expect(info.mode=="pause" and ui.panel=="journal" and ui.journal_quick,"pause to journal")
+	ui._dispatch(["book_tab",1])
 	var prev=info.check.quest
 	var pre_swap=info.book.history.duplicate(true)
 	ui._key(KEY_R,true)
@@ -460,14 +468,14 @@ func run_checks():
 		ui._dispatch(["book_tab",i])
 		await sample("page_"+str(i))
 		expect(ui.hit_zones.any(func(z):return z.action==["panel",""]),"return action "+str(i))
-		if i==4:
+		if i==5:
 			ui._key(KEY_DOWN,true)
 			await sample("food_2")
 			expect(ui.journal_page==1 and info.book.food.size()==17,"17 matching recipes")
 			ui._key(KEY_DOWN,true)
 			await sample("food_3")
 			expect(ui.journal_page==2 and ui.journal_limit==2,"third food page")
-		if i==1:
+		if i==2:
 			for id in ["old","rail","mall","airport","site","crash"]:
 				ui._dispatch(["task_pin",id])
 				tick()
@@ -567,7 +575,7 @@ func run_checks():
 	expect(info.mode=="title" and info.book.history==archive,"reload profile in a fresh runtime")
 	expect(info.book.newBadges.is_empty() and info.book.badges.all(func(a):return not a.fresh),"no repeat awards after relaunch")
 	ui._dispatch(["panel","badges"])
-	ui._dispatch(["badge_group",3])
+	ui._dispatch(["badge_group",4])
 	await sample("badges_saved")
 	ui._key(KEY_ESCAPE,true)
 	total+=info.check.count
@@ -749,7 +757,7 @@ func check_impact(gate):
 	var claim=info.result.entry.duplicate(true)
 	ui.pad._menu_button(JOY_BUTTON_Y)
 	await sample("badges_crash")
-	expect(ui.panel=="badges" and ui.badge_page==7 and info.book.newBadges.has("单程票"),"fatal challenge visible in recent awards")
+	expect(ui.panel=="badges" and recent_awards() and info.book.newBadges.has("单程票") and ui.badge_sheets[ui.badge_page].rows.any(func(b):return b.id=="link.crash"),"fatal challenge visible in recent awards")
 	ui._key(KEY_ESCAPE,true)
 	await sample("crash_return")
 	expect(not ui.panel and info.result.entry==claim,"viewing awards leaves claim unchanged")

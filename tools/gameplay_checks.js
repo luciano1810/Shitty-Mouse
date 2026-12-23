@@ -23,7 +23,11 @@
         for(let i=0;i<Math.floor(delta/unit);i++)PURSUIT.record(key,k);
         delta%=unit;
       }
-      check(G.pursuit.loss===n,'setup ledger',G.pursuit.loss);
+      // Passing the payout boundary also bills the adjusters' overtime meal.
+      const [meal,label]=Satire.priceOf('meal');
+      const expected=n>=150000?meal:0;
+      check((G.pursuit.ledger.satire?.lines[label]?.amount||0)===expected&&G.pursuit.loss===n+expected,
+        'setup ledger and threshold surcharge',G.pursuit.loss);
     }
     check(correctLedger(),'all records balance');
     gameOver('cat');
@@ -55,7 +59,7 @@
     carSlip(car,p);
     const amount=Evidence.within(car,()=>PURSUIT.record('carCrashes',null,{asset:car}));
     const slip=VALUATION3.quote('carSlips')[0],price=VALUATION3.quote('carCrashes',null,car)[0];
-    const unit=Math.round(VALUATION3.quote('broken','vending')[0]*.3),total=50+price+unit;
+    const unit=VALUATION3.quote('broken','vending')[0],total=50+price+unit;
     check(amount===price-slip&&root.total===50+price,'deduct previously charged slip',amount);
     check(PURSUIT.record('carCrashes',null,{asset:car,source:car})===0,'duplicate write-off ignored');
     Evidence.within(car,()=>PURSUIT.record('broken','vending',{indirect:true}));
