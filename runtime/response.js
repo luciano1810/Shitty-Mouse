@@ -1130,7 +1130,9 @@ const Response3=(()=>{
         carries:false,look:{top:'reflective'},deckY:j.base>street+1.1?j.base:null});
     }
     const n=j.worker;
-    if(returning && n.state!=='slip' && (n.boarding || Math.hypot(x-n.x,y-n.y)<.48*TILE)){
+    if(returning&&n.boarding&&!NpcSafety.canApproach(n,x,y,j.base,'street'))n.boarding=0;
+    if(returning&&(n.boarding||Math.hypot(x-n.x,y-n.y)<.48*TILE)&&
+       NpcSafety.canBoard(n,x,y,j.base,'street')){
       n.boarding=Math.min(1,(n.boarding||0)+dt/.6);
       const seat=jobWorld(j,.46,door),u=ease(n.boarding);
       n.x=x+(seat.x*TILE-x)*u;n.y=y+(seat.z*TILE-y)*u;
@@ -1159,7 +1161,7 @@ const Response3=(()=>{
       n.x+=n.vx*dt;n.y+=n.vy*dt;
       if(typeof resolveTile==='function')resolveTile(n,11,ox,oy);
       n.recovering=Math.hypot(x-n.x,y-n.y)>4 && Math.hypot(n.x-ox,n.y-oy)>.15;
-    }else if(typeof npcAvoidFire==='function' && npcAvoidFire(n,dt)){
+    }else if(npcAvoidFire(n,dt)){
       const ox=n.x,oy=n.y;
       n.x+=n.vx*dt;n.y+=n.vy*dt;
       if(typeof resolveTile==='function')resolveTile(n,11,ox,oy);
@@ -1168,7 +1170,9 @@ const Response3=(()=>{
       const d=Math.hypot(x-ox,y-oy);
       if(d>4){
         const step=Math.min(d,(returning?102:72)*dt);
-        n.x=ox+(x-ox)/d*step; n.y=oy+(y-oy)/d*step;
+        const nx=ox+(x-ox)/d*step,ny=oy+(y-oy)/d*step;
+        if(!NpcSafety.canApproach(n,nx,ny,j.base,'street'))return;
+        n.x=nx;n.y=ny;
         if(typeof resolveTile==='function')resolveTile(n,11,ox,oy);
       }
       n.state=walk>0?'walk':'mop';

@@ -19,5 +19,8 @@ const NpcRoster=(()=>{
   function able(n){
     return !n.burning&&!n.onFire&&n.state!=='slip'&&n.state!=='downed'&&n.state!=='poopBuried';
   }
-  return {join,remove,nearby,able};
+  function canBoard(n){
+    return !n.dead&&!n.launched&&!n.railFall&&able(n)&&n.state!=='poopFaint'&&n.state!=='burn';
+  }
+  return {join,remove,nearby,able,canBoard};
 })();

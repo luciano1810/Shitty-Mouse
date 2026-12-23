@@ -22,9 +22,10 @@ function deliveryModel(makeModel){
       cyl(0x1b2026,0,0,0,.24,.12,0,P/2,0);
       cyl(0x8899a8,0,0,0,.11,.13,0,P/2,0);
     });
-    frontWheel.position.set(0,.24,.64);
+    const [front,rear]=RoadFleet.dimensions.ebike.axles;
+    frontWheel.position.set(0,.24,front);
     const rearWheel=frontWheel.clone();
-    rearWheel.position.set(0,.24,-.52);
+    rearWheel.position.set(0,.24,rear);
     const boxGroup=new THREE.Group();
     boxGroup.position.set(0,.72,-.54);
     const cargo=makeModel('外卖保温箱_'+brand,(box)=>{

@@ -3,10 +3,9 @@
 const TideWorldSystems = (() => {
   'use strict';
 
-  const T = typeof TILE !== 'undefined' ? TILE : 40;
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const now = () => (typeof G !== 'undefined' && G ? G.t || 0 : 0);
-  const currentScope = () => (typeof WRECK3 !== 'undefined' && WRECK3.layer ? WRECK3.layer() : 'street');
+  const T = TILE;
+  const now = () => G.t;
+  const currentScope = WRECK3.layer;
   const currentBase = () => {
     if (typeof G !== 'undefined' && G.inBuilding && typeof CITYGAME !== 'undefined' && CITYGAME.floorBaseY) {
       return CITYGAME.floorBaseY() || 0;
@@ -849,6 +848,10 @@ const TideWorldSystems = (() => {
     const dx = tx - n.x, dy = ty - n.y, d = Math.hypot(dx, dy);
     if (d < 4) { n.vx = 0; n.vy = 0; return d; }
     const step = Math.min(d, speed * dt);
+    if(!NpcSafety.canApproach(n,n.x+dx/d*step,n.y+dy/d*step)){
+      n.vx=n.vy=0;
+      return Infinity;
+    }
     const vx = (dx / d) * speed, vy = (dy / d) * speed;
     n.vx = vx; n.vy = vy;
     n.ang = Math.atan2(dy, dx);
@@ -867,15 +870,12 @@ const TideWorldSystems = (() => {
   }
 
   // NPC 真实响应式 AI 钩子：在 game/npc.js updateNPCs 顶部调用
+  function releaseTask(n) {
+    if(n._wsTask?.claimer===n)n._wsTask.claimer=null;
+    n._wsTask=null;
+  }
   function moveNpc(n, dt, background) {
-    if (background || !n || n.dead || n.rail || n.airportStaff || n.eventNpc || Passengers.riding(n) || n.state === 'mop') return false;
-    if (n.burning || n.onFire || n.launched || n.state === 'slip' || n.state === 'downed' || n.state === 'poopBuried' || n.state === 'poopFaint') {
-      // 被滑倒/击倒时释放手头维修任务
-      if (n._wsTask && n._wsTask.claimer === n) n._wsTask.claimer = null;
-      n._wsTask = null;
-      n._wsMode = null;
-      return false;
-    }
+    if (background || n.dead || n.rail || n.airportStaff || n.eventNpc || Passengers.riding(n) || n.state==='mop') return false;
     const scope = currentScope();
 
     // 1) 室内火警/喷淋疏散
@@ -898,13 +898,13 @@ const TideWorldSystems = (() => {
     // 2) 钞票疯抢（最高优先级人群奇观：形成天然人墙）
     if (cashPiles.length) {
       let pile = n._wsCash;
-      if (pile && (!cashPiles.includes(pile) || pile.scope !== scope || pile.life <= 0)) {
+      if (pile && (!cashPiles.includes(pile) || pile.scope !== scope || pile.life <= 0 || !NpcSafety.canApproach(n,pile.x,pile.y,pile.base,scope))) {
         pile.grabbers?.delete(n);
         n._wsCash = null; pile = null;
       }
       if (!pile) {
         for (const p of cashPiles) {
-          if (p.scope !== scope || p.grabbers.size >= 8) continue;
+          if (p.scope !== scope || p.grabbers.size >= 8 || !NpcSafety.canApproach(n,p.x,p.y,p.base,scope)) continue;
           if (Math.hypot(p.x - n.x, p.y - n.y) < 18 * T) {
             p.grabbers.add(n); n._wsCash = p; pile = p;
             sayBubble(n, Math.random() < 0.5 ? '哇！满地真钞！先捡为敬！' : '别挤别挤！那张百元大钞我的！', 2.8);
@@ -940,7 +940,7 @@ const TideWorldSystems = (() => {
         const maxDist = prefer ? 22 * T : 13 * T;
         let best = null, bestD = maxDist;
         for (const rt of repairTasks) {
-          if (rt.scope !== scope || rt.claimer) continue;
+          if (rt.scope !== scope || rt.claimer || !NpcSafety.canApproach(n,rt.x,rt.y,rt.base,scope)) continue;
           const d = Math.hypot(rt.x - n.x, rt.y - n.y);
           if (d < bestD) { bestD = d; best = rt; }
         }
@@ -956,6 +956,10 @@ const TideWorldSystems = (() => {
         }
       }
       if (task) {
+        if(!NpcSafety.canApproach(n,task.x,task.y,task.base,scope)){
+          releaseTask(n);
+          return false;
+        }
         const d = steerNpcToward(n, task.x, task.y, 92, dt);
         if (d <= 1.55 * T) {
           n.vx = 0; n.vy = 0;
@@ -1174,7 +1178,7 @@ const TideWorldSystems = (() => {
   }
 
   return {
-    onCityActUse, onWetSpread, onPoop, moveNpc, update, emit, reset, syncDynamicSolids,
+    onCityActUse, onWetSpread, onPoop, moveNpc, releaseTask, update, emit, reset, syncDynamicSolids,
     spawnCashRush, spawnLoose, queueRepair, triggerElectricShort, dropRealFood,
     addAttract, setBudget, stats, ACTIVITY_PROFILE
   };

@@ -238,6 +238,9 @@ src/sim/vehicles/lanes.js
 src/sim/world/placement.js
 src/render/world/placement.js
 src/render/world/models.js
+src/app/world/safety.js
+src/sim/npc/safety.js
+src/app/npc/safety.js
 src/app/world/sites.js
 runtime/event_npcs.js
 src/app/world/street.js

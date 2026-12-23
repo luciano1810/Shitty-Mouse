@@ -789,31 +789,9 @@ function ownerHouseSmashed(o){
   return false;
 }
 function ownerAvoidFire(o, dt){
-  let rx = 0, ry = 0, hits = 0, closest = null, minD = Infinity;
-  if (G.fires && G.fires.length){
-    for (const f of G.fires){
-      if (f.sceneryOnly || f.floor !== o.floor || (typeof TideFire !== 'undefined' && !TideFire.local(f))) continue;
-      const r = 135 + (f.r || 18);
-      const dx = o.x - f.x, dy = o.y - f.y, d = Math.hypot(dx, dy);
-      if (d >= r) continue;
-      const w = 1 / Math.max(18, d);
-      rx += (d > 1 ? dx/d : -Math.cos(o.ang)) * w;
-      ry += (d > 1 ? dy/d : -Math.sin(o.ang)) * w;
-      hits++;
-      if (d < minD){ minD = d; closest = f; }
-    }
-  }
-  for (const n of G.npcs || []){
-    if (n.dead || n.floor !== o.floor || (!n.burning && !n.onFire)) continue;
-    const dx = o.x - n.x, dy = o.y - n.y, d = Math.hypot(dx, dy);
-    if (d >= 125) continue;
-    const w = 1 / Math.max(18, d);
-    rx += (d > 1 ? dx/d : -Math.cos(o.ang)) * w;
-    ry += (d > 1 ? dy/d : -Math.sin(o.ang)) * w;
-    hits++;
-    if (d < minD){ minD = d; closest = n; }
-  }
-  if (!hits || !closest) return false;
+  const threat=NpcSafety.warning(o,o.x,o.y,0,true);
+  if(!threat)return false;
+  const {rx,ry,closest}=threat;
   if (o.state === 'mop' || o.state === 'routine') setOwnerState(o, 'patrol');
   o.anger = clamp((o.anger || 0) + dt * 0.25, 0, 1);
   if ((o.avoidFireSayCd || 0) < G.t){

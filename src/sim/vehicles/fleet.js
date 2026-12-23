@@ -10,7 +10,7 @@ const RoadFleet=(()=>{
     return W*({sedan:.812,taxi:.901,z4:.701,van:1.041,ambulance:1.12,truck:1.45,pickup:.93,fuelTruck:1.45,concreteMixer:1.48,waterTruck:1.42,fireTruck:1.48}[kind]||.812);
   }
   const dimensions={...fleet,
-    ebike:{len:1.76,wid:.78,roof:1.3,fallen:{len:1.76,wid:1.18,roof:.55}},
+    ebike:{len:1.76,wid:.78,roof:1.3,axles:[.64,-.52],fallen:{len:1.76,wid:1.18,roof:.55}},
     bus:{len:5.15,wid:1.08},container:{len:4.15,wid:1.04}};
   const variants={
     drivingSchool:{kind:'sedan',len:3.65,wid:1.58,roof:1.3},

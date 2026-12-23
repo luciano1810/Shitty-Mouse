@@ -2001,7 +2001,7 @@ function npcFindPath(n, gx, gy, floor, retryDelay = 0.6){
   if (_npcPathBudget > 0){
     _npcPathBudget--;
     n.pathT = retryDelay;
-    return findPath(n.x, n.y, gx, gy, floor, true) || [];
+    return findPath(n.x,n.y,gx,gy,floor,true,NpcSafety.avoidCells(n,floor))||[];
   }
   n.pathT = 0.14;
   return n.path || [];
@@ -2009,11 +2009,13 @@ function npcFindPath(n, gx, gy, floor, retryDelay = 0.6){
 let _npcDestBudget = 4, _npcShelterBudget = 3;
 // 同帧只允许一个专属任务接管移动。反应中的角色仍交给原有的通用行为。
 function npcAssignment(n,dt,background){
-  if(!NpcRoster.able(n))return false;
-  if(n.ebikeCleaner || n.returnBike && n.state==='walk' && !(n.fear>.25) && !n.alarm){
-    if(DeliveryCrew.move(n,dt,background))return true;
+  if(!NpcRoster.able(n)||n.state==='poopFaint'){
+    if(n._wsTask)TideWorldSystems.releaseTask(n);
+    return false;
   }
-  if(n.state==='poopFaint')return false;
+  if(n.ebikeCleaner || n.returnBike && n.state==='walk' && !(n.fear>.25) && !n.alarm){
+    return DeliveryCrew.move(n,dt,background);
+  }
   if(n.eventNpc && EventNPCs.move(n,dt,background))return true;
   return TideWorldSystems.moveNpc(n,dt,background);
 }
@@ -2738,8 +2740,7 @@ function humanStride(n,metres,dt,grade=0){
   n.travel=(n.travel||0)+metres;
 }
 const _npcBucketPool = [];
-const _burningNpcs = [], _stinkyNpcs = [], _crashedLegacyCars = [];
-let _hasActiveFires = false, _hasCL3Crashed = false;
+const _stinkyNpcs = [];
 let _npcIndexTick = -1, _npcIndexLen = -1;
 function npcIndexPeople(){
   const tick = (G._npcTick || 0);
@@ -2751,22 +2752,13 @@ function npcIndexPeople(){
     npcNeighbours.clear();
     npcBySeed.clear();
   }
-  _burningNpcs.length = 0;
+  NpcSafety.begin();
   _stinkyNpcs.length = 0;
-  _crashedLegacyCars.length = 0;
-  _hasActiveFires = !!(G.fires && G.fires.length);
-  _hasCL3Crashed = !G.inBuilding && typeof CL3 !== 'undefined' && (CL3.hasCrashedCars ? CL3.hasCrashedCars() : !!CL3.eachCarNear);
-  if (G.cars && G.cars.length){
-    for (let i = 0; i < G.cars.length; i++){
-      const c = G.cars[i];
-      if ((c.crashed && !c.exploded) || c.burning || c.onFire) _crashedLegacyCars.push(c);
-    }
-  }
   const rx = rat.x, ry = rat.y, maxD2 = (135 * TILE) * (135 * TILE), nowT = G.t;
   for (let i = 0; i < G.npcs.length; i++){
     const n = G.npcs[i];
     if(n.dead || n.launched)continue;
-    if (n.burning || n.onFire) _burningNpcs.push(n);
+    if (n.burning || n.onFire) NpcSafety.burning.push(n);
     if ((n.poopCoat || 0) >= 0.7 && (n.poopShameUntil || 0) > nowT) _stinkyNpcs.push(n);
     if (!fullRebuild) continue;
     const dx = n.x - rx, dy = n.y - ry;
@@ -3077,85 +3069,14 @@ function npcDestination(n){
 function isCleaningPoop(n){
   return !!(n && (n.state==='mop' || n.mopTarget || n.persona?.mop || n.serviceCrew));
 }
-function npcFireHazardAt(n,x,y,pad=0){
-  if(typeof G==='undefined')return null;
-  if(!_hasActiveFires && !_burningNpcs.length && (n.floor!==0 || (!_crashedLegacyCars.length && !_hasCL3Crashed)))return null;
-  if(_hasActiveFires && G.fires && G.fires.length){
-    for(let i=0;i<G.fires.length;i++){
-      const f=G.fires[i];
-      if(f.sceneryOnly || f.floor!==n.floor || (typeof TideFire!=='undefined' && !TideFire.local(f)))continue;
-      const r=155+npcNum(f.r,18)+pad;
-      if(Math.hypot(x-f.x,y-f.y)<r)return {x:f.x,y:f.y,r,kind:'fire'};
-    }
-  }
-  for(let i=0;i<_burningNpcs.length;i++){
-    const o=_burningNpcs[i];
-    if(o===n || o.dead || o.floor!==n.floor || (!o.burning && !o.onFire))continue;
-    const r=145+pad;
-    if(Math.hypot(x-o.x,y-o.y)<r)return {x:o.x,y:o.y,r,kind:'peer'};
-  }
-  if(n.floor===0){
-    for(let i=0;i<_crashedLegacyCars.length;i++){
-      const c=_crashedLegacyCars[i];
-      if(!(c.crashed && !c.exploded) && !c.burning && !c.onFire)continue;
-      const r=220+pad;
-      if(Math.hypot(x-c.x,y-c.y)<r)return {x:c.x,y:c.y,r,kind:'car'};
-    }
-    if(_hasCL3Crashed && !G.inBuilding && typeof CL3!=='undefined' && CL3.eachCarNear){
-      let found=null;
-      const r=220+pad;
-      const nh=(typeof CITY3D!=='undefined' && CITY3D.walkHeightAt?.(x/TILE,y/TILE)) || 0;
-      CL3.eachCarNear(x/TILE,y/TILE,r/TILE+1,p=>{
-        if(found || !p.crashed || p.exploded || Math.abs((p.ref?.y||0)-nh)>1.25)return;
-        if(Math.hypot(x-p.x,y-p.y)<r)found={x:p.x,y:p.y,r,kind:'car'};
-      });
-      if(found)return found;
-    }
-  }
-  return null;
-}
 // 主动远离明火、着火的同伴、即将爆炸的事故车：打断围观/拖地/撸鼠/坐姿，快速撤离。
 function npcAvoidFire(n,dt){
   if(!n || n.dead || n.burning || n.onFire || n.launched || n.jetLift || n.rail)return false;
   if(n.airportStaff && n.intercept)return false;
-  if(!_hasActiveFires && !_burningNpcs.length && (n.floor!==0 || (!_crashedLegacyCars.length && !_hasCL3Crashed)))return false;
-  let rx=0,ry=0,closest=null,minD=Infinity,hits=0;
-  const addHazard=(hx,hy,hr,kind)=>{
-    const dx=n.x-hx,dy=n.y-hy,d=Math.hypot(dx,dy);
-    if(d>=hr)return;
-    const w=1/Math.max(18,d);
-    if(d>1){rx+=(dx/d)*w;ry+=(dy/d)*w;}
-    else{const a=n.ang+Math.PI;rx+=Math.cos(a)*w;ry+=Math.sin(a)*w;}
-    hits++;
-    if(d<minD){minD=d;closest={x:hx,y:hy,r:hr,kind};}
-  };
-  if(_hasActiveFires && G.fires && G.fires.length){
-    for(let i=0;i<G.fires.length;i++){
-      const f=G.fires[i];
-      if(f.sceneryOnly || f.floor!==n.floor || (typeof TideFire!=='undefined' && !TideFire.local(f)))continue;
-      addHazard(f.x,f.y,155+npcNum(f.r,18),'fire');
-    }
-  }
-  for(let i=0;i<_burningNpcs.length;i++){
-    const o=_burningNpcs[i];
-    if(o===n || o.dead || o.floor!==n.floor || (!o.burning && !o.onFire))continue;
-    addHazard(o.x,o.y,145,'peer');
-  }
-  if(n.floor===0){
-    for(let i=0;i<_crashedLegacyCars.length;i++){
-      const c=_crashedLegacyCars[i];
-      if(!(c.crashed && !c.exploded) && !c.burning && !c.onFire)continue;
-      addHazard(c.x,c.y,220,'car');
-    }
-    if(_hasCL3Crashed && !G.inBuilding && typeof CL3!=='undefined' && CL3.eachCarNear){
-      const nh=n.deckY ?? (typeof CITY3D!=='undefined' && CITY3D.walkHeightAt?.(n.x/TILE,n.y/TILE)) ?? 0;
-      CL3.eachCarNear(n.x/TILE,n.y/TILE,6.2,p=>{
-        if(!p.crashed || p.exploded || Math.abs((p.ref?.y||0)-nh)>1.25)return;
-        addHazard(p.x,p.y,220,'car');
-      });
-    }
-  }
-  if(!hits || !closest)return false;
+  if(!NpcSafety.alerts(n))return false;
+  const threat=NpcSafety.warning(n,n.x,n.y);
+  if(!threat)return false;
+  const {rx,ry,minD,closest}=threat;
   n.avoidingHazard=true;
   n.fear=Math.max(n.fear||0,.58);
   if(n.meeting)npcEndMeeting(n);
@@ -3561,7 +3482,7 @@ function npcRecoverFood(n,dt){
     return false;
   }
   const d=dist(n.x,n.y,f.x,f.y);
-  if(d>160 || npcPoopAt(n,f.x,f.y,76) || npcFireHazardAt(n,f.x,f.y,0)){
+  if(d>160 || npcPoopAt(n,f.x,f.y,76) || NpcSafety.unsafeGoal(n,f.x,f.y,0)){
     n.droppedFood=null;n.recoveringFood=false;
     return false;
   }
@@ -3864,7 +3785,7 @@ function npcAtPost(n,dt,job=n.post){
   job.clock+=dt;
   const target=job.points?job.points[job.index]:job;
   // 岗位或工位被明火/事故车或污迹威胁时，停在安全距离外暂不回去。
-  if(job!==n.shiftExit && npcFireHazardAt(n,target.x,target.y,12)){
+  if(job!==n.shiftExit && NpcSafety.unsafeGoal(n,target.x,target.y,12)){
     n.vx*=Math.exp(-12*dt);n.vy*=Math.exp(-12*dt);
     return;
   }

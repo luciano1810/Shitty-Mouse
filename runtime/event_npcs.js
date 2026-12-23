@@ -54,7 +54,7 @@ const EventNPCs=(()=>{
     const sp=speed*T;
     const wantA=Math.atan2(dy,dx);
     const nx=n.x+dx/d*sp*dt,ny=n.y+dy/d*sp*dt;
-    if(openSpot(nx,ny,10)){
+    if(NpcSafety.canApproach(n,nx,ny)&&openSpot(nx,ny,10)){
       turnToward(n,wantA,dt);
       n.x=nx;n.y=ny;n.vx=dx/d*sp;n.vy=dy/d*sp;n.walkSpeed=sp;
       n.stepPhase=(n.stepPhase||0)+dt*(3.2+speed*1.3);
@@ -63,7 +63,7 @@ const EventNPCs=(()=>{
       let moved=false;
       for(const off of [P/4,-P/4,P/2,-P/2,P*3/4,-P*3/4]){
         const sideA=wantA+off,sx=n.x+Math.cos(sideA)*sp*dt,sy=n.y+Math.sin(sideA)*sp*dt;
-        if(openSpot(sx,sy,10)){
+        if(NpcSafety.canApproach(n,sx,sy)&&openSpot(sx,sy,10)){
           turnToward(n,sideA,dt);
           n.x=sx;n.y=sy;n.vx=Math.cos(sideA)*sp;n.vy=Math.sin(sideA)*sp;n.walkSpeed=sp;
           n.stepPhase=(n.stepPhase||0)+dt*(2.8+speed*1.1);
@@ -252,7 +252,7 @@ const EventNPCs=(()=>{
       if(typeof unstick==='function')unstick(n,11);
     }
     // 室外事件 NPC 遇明火或坦克追捕时主动退避，绝不站在火海或坦克里
-    if(!background && !ev.car && ((typeof npcAvoidFire==='function' && npcAvoidFire(n,dt)) ||
+    if(!background && !ev.car && ((npcAvoidFire(n,dt)) ||
         (typeof npcAvoidPursuit==='function' && npcAvoidPursuit(n,dt)))){
       const ox=n.x,oy=n.y;
       n.x+=n.vx*dt;n.y+=n.vy*dt;

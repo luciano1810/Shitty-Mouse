@@ -28,7 +28,7 @@ const DeliveryRide=(()=>{
     return eb.rider===n && !eb.destroyed && !eb.retired;
   }
   function resume(eb,n,now,unit){
-    if(!usable(eb,n)||!eb.righted||n.dead||n.launched||!NpcRoster.able(n))return false;
+    if(!usable(eb,n)||!eb.righted)return false;
     eb.crashed=false;
     eb.resumed=true;
     eb.fromRat=false;

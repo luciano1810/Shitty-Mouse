@@ -105,6 +105,15 @@ function roadBodies(unit,measurements,terrain,player){
       include(b);
     }
   }
+  function supported(v,clear){
+    const {profile}=controlled.get(v);
+    const x=v.x/unit,z=v.y/unit,yaw=v.heading??v.yaw;
+    if(!clear(x,z,v.baseY,'street'))return false;
+    if(profile.axles)for(const offset of profile.axles){
+      if(!clear(x+Math.sin(yaw)*offset,z+Math.cos(yaw)*offset,v.baseY,'street'))return false;
+    }
+    return true;
+  }
   function impact(at,r,fromRat,single,source,blast,amount){
     let n=0;
     for(const [v,body] of controlled){
@@ -118,6 +127,6 @@ function roadBodies(unit,measurements,terrain,player){
     }
     return n;
   }
-  return {attach,detach,impact,collect,car,serviceVehicle,
+  return {attach,detach,supported,impact,collect,car,serviceVehicle,
     beginCars(){carCount=0;},beginService(){serviceCount=0;}};
 }

@@ -288,7 +288,7 @@ const PATROL3=(()=>{
     }
     if(recoil(u,dt))return;
     u.cooldown=Math.max(0,u.cooldown-dt);
-    if((u.role==='police'||u.role==='dog') && typeof npcAvoidFire==='function' && npcAvoidFire(u,dt)){
+    if((u.role==='police'||u.role==='dog') && npcAvoidFire(u,dt)){
       const px=u.x,py=u.y;
       u.x+=u.vx*dt;u.y+=u.vy*dt;
       resolveTile(u,12,px,py);

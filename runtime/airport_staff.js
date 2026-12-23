@@ -92,7 +92,7 @@ const TIDE_STAFF=(()=>{
     const d=Math.hypot(goal.x-n.x,goal.y-n.y);
     const held=G3.catchState();
     n.reaction=Math.max(0,(n.reaction||0)-dt);
-    if(!held && !background && typeof npcAvoidFire==='function' && npcAvoidFire(n,dt)){
+    if(!held && !background && npcAvoidFire(n,dt)){
       const px0=n.x,py0=n.y;
       CONTACT3.move(n,n.vx*dt,n.vy*dt,11);
       const travel=Math.hypot(n.x-px0,n.y-py0);
@@ -114,7 +114,7 @@ const TIDE_STAFF=(()=>{
         if(travel>.01)n.ang=Math.atan2(n.y-py0,n.x-px0);
         return;
       }
-      if((typeof npcFireHazardAt==='function' && npcFireHazardAt(n,n.duty.x,n.duty.y,12)) ||
+      if((NpcSafety.unsafeGoal(n,n.duty.x,n.duty.y,12)) ||
          (typeof npcPoopAt==='function' && npcPoopAt(n,n.duty.x,n.duty.y,106))){
         n.vx=n.vy=n.walkSpeed=0;
         humanStride(n,0,dt);

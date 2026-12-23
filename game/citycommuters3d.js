@@ -645,7 +645,7 @@ const BAYCOMMUTERS = (function(){
     function cabin(c,p,k,dt,fast=false){
       const {car,t}=c;
       const a=p.actor;
-      const incap=!a||a.dead||!!a.launched||!!a.burning||a.state==='slip'||a.state==='downed'||a.state==='poopBuried'||a.state==='poopFaint'||a.state==='burn';
+      const incap=!NpcRoster.canBoard(a);
       if(incap && p.car===car){
         local.set(p.localX,.586,p.localZ).applyQuaternion(car.quaternion).add(car.position);
         locate(p,local.x,local.y,local.z,car.rotation.y,0,dt,fast);
@@ -728,9 +728,11 @@ const BAYCOMMUTERS = (function(){
               if(slots[k]){join(f.exit,slots[k],initial?(age-.87)*slots[k].speed:0,trainHalted);transferred=true;}
               slots[k]=null;c.served=t.leg;
             }
-            const canBoard=a=>a && !a.dead && !a.railFall && !a.launched && !a.burning && !['slip','downed','poopBuried','poopFaint','burn'].includes(a.state);
+            const canBoard=q=>NpcRoster.canBoard(q.actor)&&
+              safeSurface(q.x,q.z,q.y,'metro')&&
+              safeSurface(c.car.position.x,c.car.position.z,c.car.position.y+.586,'metro');
             const first=f.list.find(q=>!q.gone && !q.leaving && !q.bailout),board=3.55+((i+2*t.leg.index)%3)*.31;
-            if(open && !trainHalted && !slots[k] && first && canBoard(first.actor) && f.length-first.d<.01 && age>=board && (initial || t.left>4.75)){
+            if(open && !trainHalted && !slots[k] && first && canBoard(first) && f.length-first.d<.01 && age>=board && (initial || t.left>4.75)){
               let refused=false;
               if(!initial && carHasPoop(c.car,t.stop,f) && !first.actor.persona?.mop){
                 const rkey=t.cycle+':'+t.leg.index+':'+c.i;

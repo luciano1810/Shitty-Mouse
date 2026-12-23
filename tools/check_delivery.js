@@ -90,6 +90,40 @@
   assert.ok(!eb2.destroyed,'另一层的爆炸不损毁街面电动车');
   CITYDAMAGE.area(blast,.3,true,{blast:1});
   assert.ok(eb2.destroyed&&!returning.returnBike&&G.npcs.includes(returning),'原车损毁，解除返回任务并保留附近骑手');
+  function advance(seconds){
+    for(let i=0;i<Math.round(30*seconds);i++){
+      G.t+=1/30;DeliveryTraffic.update(1/30);updateNPCs(1/30);
+    }
+  }
+  advance(13);
+  assert.ok(eb2.cleanedFood&&!eb2.righted&&!eb2.rider&&!Passengers.riding(returning),
+    '车已毁时只清理掉落物，不能扶车或复骑');
+
+  // Clear the spill, then let hazards change while the courier is walking back.
+  DeliveryTraffic.reset();
+  const interrupted=DeliveryTraffic.spawn({x:58.5*TILE,y:53.5*TILE,yaw:0,brand:'yellow'});
+  rat.x=interrupted.x-TILE;rat.y=interrupted.y;
+  const rider=interrupted.rider;
+  assert.ok(DeliveryTraffic.use(DeliveryTraffic.offer()));
+  for(let i=0;i<360&&!interrupted.righted;i++)advance(1/30);
+  assert.ok(interrupted.righted&&rider.returnBike===interrupted);
+  const at={scope:'street',x:interrupted.x/TILE,z:interrupted.y/TILE,base:interrupted.baseY};
+  assert.ok(TideFire.light(at,30,true,0,true));
+  advance(4);
+  assert.ok(!Passengers.riding(rider)&&!interrupted.resumed,'清场后车旁起火，不能上车');
+  TideFire.douse(at.x,at.base,at.z,2,at.scope);
+  RoadCuts.insert(RoadCuts.crater(at.x,at.base,at.z,2.4,.9));
+  RoadCuts.settle(.52);
+  assert.ok(safeSurface(at.x,at.z,at.base+6,'street'),'同一平面另一层仍可通行');
+  assert.ok(!safeSurface(at.x,at.z,at.base-.9,'street'),'坑底和原路面均属于受损范围');
+  advance(3);
+  assert.ok(!interrupted.resumed&&rider.returnBike===interrupted,'车辆陷在坑中不能复骑');
+  CITYDAMAGE.area(at,.5,true,{blast:1});
+  RoadDamage.reset();
+  advance(4);
+  assert.ok(interrupted.destroyed&&!rider.returnBike&&!interrupted.rider&&!Passengers.riding(rider),
+    '返回途中原车被炸毁，危险消除也不能重新绑定');
+  DeliveryTraffic.reset();
   // Pouncing/knocking down a delivery rider must never make them vanish while visible/near the player
   const eb3=DeliveryTraffic.spawn({x:58.5*TILE,y:50.5*TILE,yaw:0,reckless:false,brand:'yellow'});
   const r3=eb3.rider;

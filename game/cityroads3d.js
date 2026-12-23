@@ -2216,10 +2216,10 @@ api.stats = function(){
   out.cityCols=plan?.COLS??COLS_DEF;out.cityRows=plan?.ROWS??ROWS_DEF;
   out.intersections=plan?.intersectionList.length??0;
   out.visiblePct = chunkList.length ? +(stats.visibleChunks / chunkList.length * 100).toFixed(1) : 0;
-  const info=R3.renderer?.info;
+  const info=R3.renderer?.info?.render;
   if(info){
-    out.rendererCalls=info.render.calls;
-    out.rendererTris=info.render.triangles;
+    out.rendererCalls=info.calls;
+    out.rendererTris=info.triangles;
   }
   return out;
 };

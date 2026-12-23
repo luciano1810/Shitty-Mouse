@@ -36,6 +36,7 @@ const DeliveryCrew = (() => {
   }
   function spawnCleanerFor(eb){
     if(eb.cleaner)return null;
+    if(!CONTACT3.vehicles.supported(eb,safeSurface)){eb.nextCleaner=now()+2;return null;}
     const test=SpawnSites.pedestrian();
     const ox=Math.cos(eb.yaw)*1.35*T,oy=-Math.sin(eb.yaw)*1.35*T;
     let sx,sy;
@@ -48,7 +49,8 @@ const DeliveryCrew = (() => {
       const tx=eb.x+ox*side,ty=eb.y+oy*side;
       let clear=true;
       for(let j=1;j<=16;j++){
-        if(!openSpot(x+(tx-x)*j/16,y+(ty-y)*j/16,10)){clear=false;break;}
+        const px=x+(tx-x)*j/16,py=y+(ty-y)*j/16;
+        if(!NpcSafety.safePoint(px,py,eb.baseY,'street')||!openSpot(px,py,10)){clear=false;break;}
       }
       if(clear){sx=x;sy=y;eb.cleanerSide=side;break;}
     }
@@ -94,15 +96,27 @@ const DeliveryCrew = (() => {
   }
   function move(n,dt,background){
     const t=now();
+    const task=n.ebikeCleaner||n.returnBike;
+    // 起火和塌陷可能发生在清扫中或复骑前一帧。暂停任务，交回原有避险行为。
+    if((!n.ebikeCleaner||task.cleanerPhase!=='leave')&&
+       !NpcSafety.canWorkOn(n,task)){
+      if(n.ebikeCleaner&&task.cleanerPhase==='sweep'){
+        task.cleanerPhase='approach';
+        n.state='walk';
+      }
+      return false;
+    }
     if(n.bubble){n.bubble.life-=dt;if(n.bubble.life<=0)n.bubble=null;}
     if(n.ebikeCleaner){
       const eb=n.ebikeCleaner;
       const offset=eb.cleanerSide*1.35*T;
       const aimX=eb.x+Math.cos(eb.yaw)*offset,aimY=eb.y-Math.sin(eb.yaw)*offset;
+      if(eb.cleanerPhase!=='leave'&&!NpcSafety.canApproach(n,aimX,aimY,eb.baseY,'street'))return false;
       if(eb.cleanerPhase==='approach'){
         const dx=aimX-n.x,dy=aimY-n.y,d=Math.hypot(dx,dy);
         if(d>18){
           const sp=2.8*T;
+          if(!NpcSafety.canApproach(n,n.x+dx/d*sp*dt,n.y+dy/d*sp*dt,eb.baseY,'street'))return false;
           n.vx=dx/d*sp;n.vy=dy/d*sp;n.walkSpeed=sp;
           n.x+=n.vx*dt;n.y+=n.vy*dt;
           n.ang=Math.atan2(dy,dx);
@@ -168,6 +182,7 @@ const DeliveryCrew = (() => {
         const along=dx*Math.sin(eb.heading)+dy*Math.cos(eb.heading);
         if(Math.abs(side)>.95*T||Math.abs(along)>1.27*T){
           const sp=2.2*T;
+          if(!NpcSafety.canApproach(n,n.x+dx/d*sp*dt,n.y+dy/d*sp*dt,eb.baseY,'street'))return false;
           const px0=n.x,py0=n.y;
           n.vx=dx/d*sp;n.vy=dy/d*sp;n.walkSpeed=sp;
           n.x+=n.vx*dt;n.y+=n.vy*dt;
@@ -175,7 +190,8 @@ const DeliveryCrew = (() => {
           n.ang=Math.atan2(dy,dx);
           n.stepPhase=(n.stepPhase||0)+dt*6;
           n.activity=null;
-        }else if(t-eb.rightedAt>=2.2&&openSpot(n.x+dx*.5,n.y+dy*.5,10,eb)&&
+        }else if(t-eb.rightedAt>=2.2&&NpcSafety.canBoard(n,n.x+dx*.5,n.y+dy*.5,eb.baseY,'street')&&
+                 openSpot(n.x+dx*.5,n.y+dy*.5,10,eb)&&
                  DeliveryRide.resume(eb,n,t,T)){
           if(!background&&gap(eb,rat)<36*T)npcSpeak(n,'还好车没坏，赶紧送下一单！',2.4);
         }else{

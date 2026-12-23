@@ -20,12 +20,24 @@ const RoadCuts=(()=>{
     const q=d/s.front;
     return s.y-s.depth*s.sink*(1-.18*smooth((q-.26)/.48)-.82*smooth((q-.56)/.43));
   }
+  function craterDistance(s,x,z){
+    if(s.bridge||Math.abs(x-s.x)>1.2*s.r||Math.abs(z-s.z)>1.2*s.r)return Infinity;
+    return distance(s,x,z);
+  }
+  // 车身坐标可能已经随地面沉到坑底。按同一条不规则坑沿和本层高度区间判断。
+  function craterAt(x,z,y){
+    for(const s of sites){
+      if(s.bridge||y>s.y+.4||y<s.y-s.depth-.4)continue;
+      if(craterDistance(s,x,z)<s.front)return s;
+    }
+    return null;
+  }
   function height(x,z,y){
     if(y==null)return y;
     let h=y;
     for(const s of sites){
-      if(s.bridge||Math.abs(y-s.y)>.4||Math.abs(x-s.x)>1.2*s.r||Math.abs(z-s.z)>1.2*s.r)continue;
-      const d=distance(s,x,z);
+      if(Math.abs(y-s.y)>.4)continue;
+      const d=craterDistance(s,x,z);
       if(d<s.front)h=Math.min(h,profile(s,d));
     }
     return h;
@@ -103,5 +115,5 @@ const RoadCuts=(()=>{
     }
     return f.y>=-4&&f.t<=3.6;
   }
-  return {sites,capacity,insert,crater,height,gap,inside,settle,slabs,advance,distance,profile,smooth,noise};
+  return {sites,capacity,insert,crater,craterAt,height,gap,inside,settle,slabs,advance,distance,profile,smooth,noise};
 })();

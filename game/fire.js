@@ -11,6 +11,13 @@ const TideFire=(()=>{
   const soaked=(x,z,base,scope)=>wetSpots.some(w=>w.until>G.t && same(w,scope,base) &&
     (x-w.x)**2+(z-w.z)**2<w.r*w.r);
 
+  const hotRadius=f=>.65+f.r/65;
+  function hotAt(x,base,z,scope){
+    for(const f of G.fires){
+      if(f.life>0&&same(f,scope,base)&&(x-f.x/TILE)**2+(z-f.y/TILE)**2<=hotRadius(f)**2)return true;
+    }
+    return false;
+  }
   function douse(x,base,z,r,scope=WRECK3.layer()){
     wetSpots.push({x,z,r,base,scope,until:G.t+4.5});
     if(wetSpots.length>24)wetSpots.shift();
@@ -130,7 +137,7 @@ const TideFire=(()=>{
     const outside=f.scope==='street' && (f.base>.55||CX.exposed(f.x,f.y));
     const wind=outside?G.weather.wind:null;
     const wx=wind?.x||0,wz=wind?.y||0,speed=Math.hypot(wx,wz);
-    const reach=1.65+Math.min(.85,speed*.18),hot=.65+f.r/65;
+    const reach=1.65+Math.min(.85,speed*.18),hot=hotRadius(f);
     const effWet=f.rainProof?wet*.28:wet;
     const spread=f.generation<MAX_SPREAD && effWet<.45 && f.life>1.2 && f.r>=26;
     const candidates=[];
@@ -237,7 +244,7 @@ const TideFire=(()=>{
     }
     return near.sort((a,b)=>a.d-b.d).slice(0,24).map(a=>a.row);
   }
-  return {local,light,burstAt,spillFuel,igniteFuelAt,fuelCount:()=>fuelPools.length,fuelPools:()=>fuelPools,nearby,tick,douse,reset(){
+  return {local,same,hotAt,light,burstAt,spillFuel,igniteFuelAt,fuelCount:()=>fuelPools.length,fuelPools:()=>fuelPools,nearby,tick,douse,reset(){
     wetSpots.length=fuelPools.length=cursor=nextSweep=0;burnt.clear();
   }};
 })();

@@ -88,7 +88,7 @@ const TIDE_PASSENGERS=(()=>{
       n.walkSpeed=n.vx=n.vy=0;humanStride(n,0,dt);npcSlipCheck(n,dt);return true;
     };
     // 航站楼内遇到明火或屎时，排队/候机/客舱旅客立刻起身退避，不再呆站或坐着不动。
-    const nearFire=typeof npcAvoidFire==='function' && npcAvoidFire(n,dt);
+    const nearFire=npcAvoidFire(n,dt);
     const nearPoop=!nearFire && typeof npcAvoidPoop==='function' && npcAvoidPoop(n,dt);
     if(nearFire || nearPoop){
       // 坐姿旅客被火或屎吓离座位后，释放座位占用避免随后穿椅排强拉回去抖动。
@@ -130,6 +130,7 @@ const TIDE_PASSENGERS=(()=>{
       return wait();
     }
     const [u,v,stage,seconds=0]=q.path[q.index];
+    if(!NpcSafety.canApproach(n,(u+t.x0)*TILE,(v+t.y0)*TILE))return wait();
     const dx=u+t.x0-n.x/TILE,dz=v+t.y0-n.y/TILE,d=Math.hypot(dx,dz);
     if(d<.16){
       if(stage)n.ang=stage==='desk'?-Math.PI/2:stage==='reader'?Math.PI:Math.PI/2;

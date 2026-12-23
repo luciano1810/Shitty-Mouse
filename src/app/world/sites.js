@@ -8,7 +8,7 @@ const SpawnSites=(()=>{
   const street={
     visible:SpawnView.visible,
     cell:(x,z)=>ground.has(tileFloorKind(x,z))&&!isRoadCell(x,z)&&!newBayRoads.site(x+.5,z+.5),
-    open:(x,z,h)=>!CR3.carriageAt(x,z,-2,.16)&&!CITY3D.isSea(x,z)&&walkable(x,z,12)&&
+    open:(x,z,h)=>safeSurface(x,z,h,'street')&&!CR3.carriageAt(x,z,-2,.16)&&!CITY3D.isSea(x,z)&&walkable(x,z,12)&&
       Math.abs(CITYGAME.groundYAt(x*TILE,z*TILE)-h)<.35
   };
   const room={
@@ -55,7 +55,7 @@ const SpawnSites=(()=>{
       for(let step=1;step<=8;step++){
         const front=length*step/8,offset=LaneChange.offset(side,front/length);
         const tx=sx+fx*front+fz*offset,tz=sz+fz*front-fx*offset;
-        if(!walkable(tx,tz,17)||Math.abs(CITYGAME.groundYAt(tx*TILE,tz*TILE)-base)>.4)return null;
+        if(!safeSurface(tx,tz,base,'street')||!walkable(tx,tz,17)||Math.abs(CITYGAME.groundYAt(tx*TILE,tz*TILE)-base)>.4)return null;
         if(step===8&&!road(tx,tz))return null;
       }
       return {x:sx*TILE,y:sz*TILE,yaw,entry:{side,length,progress:0,fromCurb:true}};
