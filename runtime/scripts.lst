@@ -154,7 +154,10 @@ game/site3d.js
 game/cityworks3d.js
 game/citywater3d.js
 game/citylife3d.js
-game/citydeck3d.js
+src/worldgen/roads/decks.js
+src/sim/roads/deck-motion.js
+src/sim/roads/damage.js
+src/app/roads/decks.js
 src/worldgen/buildings/shared/station-entry.js
 src/render/buildings/shared/station-entry.js
 game/cityimpact3d.js
@@ -202,7 +205,8 @@ runtime/achievements.js
 runtime/casebook.js
 runtime/senses.js
 runtime/burrow.js
-runtime/road_damage.js
+src/render/roads/damage.js
+src/app/roads/damage.js
 runtime/response.js
 runtime/mischief.js
 runtime/antics.js

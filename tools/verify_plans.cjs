@@ -642,9 +642,10 @@ for(const [i,r] of ramps.entries()){
 
 // Drive the game's deck resolver along each access pair. Leave the exit
 // laterally onto the street, then enter from ground level on the other ramp.
-const deck=require('../game/citydeck3d.js');
-global.rat=null; // The probe is a road user, not the playable actor.
-global.RoadDamage={gap:()=>false};
+// 用规划的中心线高度验证连续性，不依赖渲染器或玩家全局变量。
+const deck=require('../src/worldgen/roads/decks.js')({site:TIDE_SITE,berth:TIDE_INTERCHANGE.berth,
+  openDoor:()=>1,deckYAt:()=>null,gap:()=>null});
+const drive=require('../src/sim/roads/deck-motion.js')(deck,{tile:40,street(){},fall(){throw Error('unexpected fall');}});
 deck.build(c);
 function driveAccess(foot){
   const down=roads.get(foot.exit),up=roads.get(foot.entry);
@@ -667,7 +668,7 @@ function driveAccess(foot){
   const actor={x:p.x*40,y:p.z*40,deck:{...p,h:main,s:hit.s}};
   function go(q){
     actor.vx=q.x*40-actor.x;actor.vy=q.z*40-actor.y;
-    return deck.move(actor,1)&&Math.hypot(actor.x/40-q.x,actor.y/40-q.z)<.01;
+    return drive(actor,1)&&Math.hypot(actor.x/40-q.x,actor.y/40-q.z)<.01;
   }
   for(const q of [at(start-3),at(start-2),at(start-1),...down.points]){
     if(!go(q)||!actor.deck||Math.abs(actor.deck.y-q.y)>.1)return check(false,'blocked exit',down.id,q.x,q.z);
@@ -689,8 +690,6 @@ for(const ix of c.interchanges){
   check(ix.ramps.length===4&&new Set(ix.landings.map(f=>f.side)).size===2,'incomplete access',ix.id);
   for(const foot of ix.landings)driveAccess(foot);
 }
-delete global.RoadDamage;
-delete global.rat;
 const quays=[];
 function seam(id,k,other){
   const p=roads.get(id).points.at(k);
