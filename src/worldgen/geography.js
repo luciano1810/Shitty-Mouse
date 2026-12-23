@@ -7,7 +7,7 @@ const TIDE_SITE=(()=>{
   // rigid district, including both road decks and the shared platform wall.
   //             archive x   125   220   395    520
   //             built   x   125   467   869.5  1107
-  const marina=typeof TIDE_MARINA_FORM!=='undefined'?TIDE_MARINA_FORM:require('./marina_form.js');
+  const marina=TIDE_MARINA_FORM;
   const x=u=>u<=125?u:u<=220?125+(u-125)*3.6:
     u<=395?467+(u-220)*2.3:u<=520?869.5+(u-395)*1.9:1107+(u-520)*1.6;
   const z=v=>v<=115?v:v<=200?115+(v-115)*3.5:412.5+(v-200)*1.5;

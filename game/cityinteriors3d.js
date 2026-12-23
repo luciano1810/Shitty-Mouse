@@ -306,7 +306,7 @@ const CI3 = (function(){
       }
     }else if(plan.marina){
       updateMarina=TIDE_MARINA.innerShell(group,building,plan.level,plan,owned);
-      TIDE_MARINA_LAYOUT.shell(plan,batch,recordPanel);
+      MarinaInterior.shell(plan,batch,recordPanel);
     }else{
       if(plan.meta.thinWalls&&!plan.newBay)buildThinEnvelope(plan,batch);
       if(!plan.meta.thinWalls || (!plan.atrium&&plan.doors.length)){
@@ -333,7 +333,7 @@ const CI3 = (function(){
         plan.slabs.push(slabBox3(l,t,r,b,plan.floorY+3.18,plan.floorY+3.6)));
       if(plan.level===1)plan.slabs.push(slabBox3(613,south,643,249,-.41,-.21));
     }
-    if(plan.marina)yield* TIDE_MARINA_LAYOUT.fitOut(plan,group,batch,owned,
+    if(plan.marina)yield* MarinaInterior.fitOut(plan,group,batch,owned,
       {Batch,finishBatch,mallFountain,verticalOpenings,makeCanvas});
     else if(plan.atrium)yield* buildAtrium(plan,group,batch,owned);
     else if(!plan.newBay)buildCeiling(plan,batch);
@@ -908,9 +908,9 @@ const CI3 = (function(){
           (e && x>=e.gx && x<e.gx+e.w && y>=e.gy && y<e.gy+e.h))) continue;
         // 薄隔墙两侧现在可通行，地板在墙底连续铺设。
         const wx = plan.x0 + x + 0.5, wz = plan.y0 + y + 0.5;
-        const color=plan.marina ? TIDE_MARINA_LAYOUT.floorColor(plan,x,y,mask[y][x]) :
+        const color=plan.marina ? MarinaInterior.floorColor(plan,x,y,mask[y][x]) :
           a?((x+y)%2?0xd7c7b1:0xcab9a8):floorColor(plan,mask[y][x]===code?floorChar:mask[y][x],x,y);
-        if(plan.marina && TIDE_MARINA_LAYOUT.trimTile(plan,batch,x,y,color))continue;
+        if(plan.marina && MarinaInterior.trimTile(plan,batch,x,y,color))continue;
         batch.add(ensureGeo().plane, color, 'floor', wx, baseY, wz, -PI / 2, 0, 0, 1, 1, 1);
       }
     }
@@ -1411,7 +1411,7 @@ const CI3 = (function(){
         for(const z of [59.5,65,71,77,82.5])put(g.axis,z,1.96-drop,4.3,.42,g.id);
       }
     }else if(p.marina){
-      TIDE_MARINA_LAYOUT.lighting(p,put);
+      MarinaInterior.lighting(p,put);
     }else if(p.atrium){
       const w=p.atrium.w+.86,d=p.atrium.h+.86;
       for(const sign of [-1,1]){

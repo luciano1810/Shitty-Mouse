@@ -2,8 +2,9 @@
 // before buildings and street furniture consume their cells.
 const path=require('path');
 let layer;
-global.TIDE_SITE=require('../runtime/geography.js');
-global.TIDE_INTERCHANGE=require('../runtime/airport_roads.js');
+global.TIDE_MARINA_FORM=require('../src/worldgen/buildings/special/marina/form.js');
+global.TIDE_SITE=require('../src/worldgen/geography.js');
+global.TIDE_INTERCHANGE=require('../src/worldgen/roads/airport.js');
 global.TIDE_DEEDS=require('../runtime/deeds.js');
 global.TidePlanning=terrain=>{
   const {COLS,ROWS,rectFree}=terrain;

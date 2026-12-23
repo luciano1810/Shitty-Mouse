@@ -31,9 +31,9 @@ game/fx3d.js
 src/sim/environment/profiles.js
 game/weather3d.js
 game/fillkit3d.js
-runtime/marina_form.js
-runtime/geography.js
-runtime/airport_roads.js
+src/worldgen/buildings/special/marina/form.js
+src/worldgen/geography.js
+src/worldgen/roads/airport.js
 runtime/deeds.js
 runtime/lots.js
 runtime/newbay_roads.js
@@ -152,9 +152,12 @@ game/citybuildings3d.js
 src/render/buildings/shared/kit.js
 src/worldgen/buildings/special/airport/layout.js
 src/render/buildings/special/airport/treads.js
-runtime/marina_garden.js
-runtime/marina_market.js
-runtime/marina_layout.js
+src/worldgen/buildings/special/marina/garden.js
+src/render/buildings/special/marina/garden.js
+src/content/marina/garden.js
+src/content/marina/market.js
+src/worldgen/buildings/special/marina/layout.js
+src/render/buildings/special/marina/interior.js
 src/worldgen/buildings/special/airport/carousel.js
 src/render/buildings/special/airport/fittings.js
 src/worldgen/transit/air/runway.js
@@ -209,6 +212,7 @@ runtime/marina_glasshouse.js
 runtime/marina_arcade.js
 runtime/marina_visitors.js
 runtime/marina_hall.js
+src/app/marina/interior.js
 runtime/marina.js
 runtime/newbay_skin.js
 runtime/newbay_model.js

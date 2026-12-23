@@ -1,12 +1,13 @@
 // Both the plan and lighting surveys read the production layouts in a fresh Node process.
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-global.TIDE_MARINA_FORM=require('../../runtime/marina_form.js');
-global.TIDE_SITE=require('../../runtime/geography.js');
+global.TIDE_MARINA_FORM=require('../../src/worldgen/buildings/special/marina/form.js');
+global.TIDE_SITE=require('../../src/worldgen/geography.js');
 global.TIDE_DEEDS=require('../../runtime/deeds.js');
-global.TIDE_INTERCHANGE=require('../../runtime/airport_roads.js');
+global.TIDE_INTERCHANGE=require('../../src/worldgen/roads/airport.js');
 global.TIDE_T1=require('../../src/worldgen/buildings/special/airport/layout.js');
-global.TIDE_MARINA_LAYOUT=require('../../runtime/marina_layout.js');
+global.MarinaGardenPlan=require('../../src/worldgen/buildings/special/marina/garden.js');
+global.TIDE_MARINA_LAYOUT=require('../../src/worldgen/buildings/special/marina/layout.js');
 const text=fs.readFileSync(path.join(__dirname,'../../runtime/lots.js'),'utf8');
 global.TIDE_PARCELS=JSON.parse(text.slice(text.indexOf('TIDE_PARCELS=')+13).trim().replace(/;$/,''));
 global.CityMath=require('../../src/core/math.js');
