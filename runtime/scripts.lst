@@ -101,6 +101,9 @@ game/lighting3d.js
 game/nearby3d.js
 game/core3d.js
 game/world3d.js
+src/worldgen/roads/design.js
+src/worldgen/roads/surface.js
+src/worldgen/roads/plan.js
 game/cityroads3d.js
 game/rooftops3d.js
 game/citybuildings3d.js
