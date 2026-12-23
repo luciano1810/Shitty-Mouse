@@ -7,7 +7,7 @@ const Ledger=(()=>{
   function charge(p,key,kind,asset,price,label){
     // 连带物损不打折，按全额入账；同一辆车报废或同一栋楼坍塌时，抵扣已入账的打滑或破墙费用。
     const paid = asset ? p.paid.get(asset) || 0 : 0;
-    const totalLoss = key==='carCrashes' || (key==='broken' && kind==='building');
+    const totalLoss = key==='carCrashes' || (key==='broken' && (kind==='building'||kind==='section'));
     const amount = Math.round(price) - (totalLoss ? paid : 0);
     if (amount<=0) return 0;
     if (asset) p.paid.set(asset,paid+amount);

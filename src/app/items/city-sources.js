@@ -92,7 +92,7 @@ const CitySources=(()=>{
     const key=building.id+':'+level;
     if(!floorSources.has(key))floorSources.set(key,inventory(plan,building,level));
     for(const s of floorSources.get(key)){
-      if(CITYDAMAGE.destroyed(s.wreckKey))continue;
+      if(plan.objs[s.slot].broken)continue;
       s.obj=plan.objs[s.slot];
       current.citySources.push(s);
       ItemStore.addSource(s);

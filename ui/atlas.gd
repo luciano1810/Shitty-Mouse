@@ -22,6 +22,7 @@ var detail_view: SubViewport
 var streets: Array=[]
 var room
 var ruins: Dictionary = {}
+var damaged: Array = []
 var lines: Dictionary = {}
 var focus = Vector2(360,270)
 var region = Rect2()
@@ -117,6 +118,7 @@ func receive(city: Dictionary,hud: Dictionary) -> void:
 	if city.has("room"):
 		room=city.room
 	if city.has("ruins"):
+		damaged=city.get("damaged",[])
 		ruins.clear()
 		for id in city.ruins:
 			ruins[id]=true
@@ -263,6 +265,9 @@ func choose(pixel: Vector2) -> void:
 					label=b[5]
 					break
 	else:
+		for part in room.get("damage",[]):
+			if part[4] and plan_box(part).has_point(pixel):
+				return
 		label=room.name+" · "+room.displayFloor
 		for area in room.areas:
 			if area[4] and plan_box(area).has_point(pixel):
@@ -729,6 +734,14 @@ func _city(mini: bool) -> void:
 						places.append([lot[5],rect.get_center(),lot[4]])
 	if atlas.has("airport"):
 		_airport_overlay(places,mini)
+	for section in damaged:
+		var points=PackedVector2Array()
+		for corner in section:
+			points.append(project(Vector2(corner[0],corner[1])))
+		var clipped=Geometry2D.intersect_polygons(points,PackedVector2Array([region.position,
+			Vector2(region.end.x,region.position.y),region.end,Vector2(region.position.x,region.end.y)]))
+		for polygon in clipped:
+			ui.draw_colored_polygon(polygon,Color("#993D27AE"))
 	rail_overlay(taken,mini)
 	var screen=atlas.get("screen")
 	if screen and not ruins.has(screen.id):
@@ -1210,6 +1223,11 @@ func _room(rect: Rect2,mini: bool) -> void:
 				continue
 			var box=Rect2(room_origin+Vector2(i,j)*ratio,Vector2.ONE*(ratio+.24))
 			ui.draw_rect(box,TRIM if id=="#" else Layer.SEA if id=="~" else Color("#D9C9A2"))
+	for section in room.get("damage",[]):
+		var scar=plan_box(section)
+		if scar.has_area():
+			ui.draw_rect(scar,Color("#512F2B") if section[4] else Color("#DE9F74"))
+			ui.draw_line(scar.position,scar.end,RED,1.3,true)
 	for o in room.fixtures:
 		var r=plan_box(o)
 		if r.has_area():

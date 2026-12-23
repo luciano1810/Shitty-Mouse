@@ -53,6 +53,7 @@ const NpcSafety=(()=>{
       profile.car&&!n.floor&&(crashed.length||hasTraffic);
   }
   function passable(n,x,y,role){
+    if(G.inBuilding&&BuildingDamage.missing(G.inBuilding.id,G.inBuilding.level,x/TILE,y/TILE))return false;
     if(RoadCuts.sites.length&&spaceAt(n)==='street'){
       const base=floorAt(x,y,0);
       if(RoadCuts.gap(x/TILE,y/TILE,base)||RoadCuts.craterAt(x/TILE,y/TILE,base))return false;
@@ -66,17 +67,20 @@ const NpcSafety=(()=>{
         y<b.y0*TILE-40||y>(b.y1+1)*TILE+40))return false;
     return contactWorld.ready?!contactWorld.blocked(x,y,13,n.floor,1.42):!isBlockedAt(x,y,13);
   }
+  function hazards(){
+    return G.fires.length||RoadCuts.sites.length||G.inBuilding&&BuildingDamage.floor(G.inBuilding.id,G.inBuilding.level)?.removed;
+  }
   const safety=npcSafety(TILE,{
     floorAt,spaceAt,clear:safeSurface,alerts,warningSources,passable,
-    hazards:()=>G.fires.length||RoadCuts.sites.length,
+    hazards,
     supported:CONTACT3.vehicles.supported
   });
   function unsafeGoal(n,x,y,pad=0){
     if(safety.warning(n,x,y,pad))return true;
-    return !!RoadCuts.sites.length&&spaceAt(n)==='street'&&!safety.safePoint(x,y,floorAt(x,y,0),'street');
+    return !!hazards()&&!safety.safePoint(x,y,floorAt(x,y,n.floor),spaceAt(n));
   }
   function avoidCells(n,floor){
-    if(!G.fires.length&&!RoadCuts.sites.length)return null;
+    if(!hazards())return null;
     const space=spaceAt(n);
     return (x,y)=>!safeSurface(x,y,floorAt(x*TILE,y*TILE,floor),space);
   }

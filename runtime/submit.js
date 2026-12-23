@@ -213,7 +213,7 @@ Tide.framebuffer=()=>({
       const c=m.color||white,glow=m.emissive||black,op=m.opacity??1,ei=m.emissiveIntensity??1,rg=m.roughness??.81;
       const mv=m.version||0,tv=m.map?m.map.version:-1,ev=m.emissiveMap?m.emissiveMap.version:-1;
       const rdc=road?RoadDamage.count:0;
-      const mn=m.tidePortal?m.tidePortal.m.n.value:0;
+      const mn=m.tidePortal?m.tidePortal.vectors.length:0;
       if(entry.mv===mv&&entry.tv===tv&&entry.ev===ev&&entry.rdc===rdc&&entry.mn===mn&&
          entry.cr===c.r&&entry.cg===c.g&&entry.cb===c.b&&entry.op===op&&
          entry.er===glow.r&&entry.eg===glow.g&&entry.eb===glow.b&&entry.ei===ei&&entry.rg===rg){
@@ -273,9 +273,9 @@ Tide.framebuffer=()=>({
       u[24]=m.flow||0;
     }
     if(m.farFacade)u[22]=1;
-    const maskN=mask?mask.m.n.value:0;
+    const maskN=mask?mask.vectors.length:0;
     const maskActive=maskN>0;
-    if(maskActive)mask.lobby.value.toArray(u,28);
+    if(maskActive)mask.lobby.toArray(u,28);
     u[32]=tex;u[33]=emit;u[34]=floor;u[35]=maskN;
     u[36]=order;u[37]=map?.wrapS===THREE.RepeatWrapping?1:0;
     u[38]=+(m.side===THREE.BackSide);u[39]=m.polygonOffset?Math.min(.002,-(m.polygonOffsetFactor||0)*.00021):0;
@@ -296,7 +296,7 @@ Tide.framebuffer=()=>({
       if(!send)for(let i=0;i<u[35]*4;i++)if(entry.holes?.[i]!==holes[i]){send=true;break;}
     }else if(maskActive){
       holes=new Float32Array(4*Math.min(maskN,64));
-      for(let i=0;i<holes.length/4;i++)mask.m.vectors[i].toArray(holes,i*4);
+      for(let i=0;i<holes.length/4;i++)mask.vectors[i].toArray(holes,i*4);
       if(!send)for(let i=0;i<holes.length;i++)if(entry.holes?.[i]!==holes[i]){send=true;break;}
     }
     if(send){

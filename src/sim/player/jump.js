@@ -6,7 +6,7 @@ function playerSupport(support=null){
   rat.carTopY=support?.top??0;
 }
 
-function jumpMotion({canRatJump,queryCarSupport,inSewerPipe,takeoff,land,rumble}){
+function jumpMotion({canRatJump,queryCarSupport,inSewerPipe,takeoff,land,rumble,dropFloor}){
   function tryJump(){
     if (!canRatJump()) return false;
     rat.jumpBuf = 0.14;
@@ -100,7 +100,7 @@ function jumpMotion({canRatJump,queryCarSupport,inSewerPipe,takeoff,land,rumble}
       if (inSewerPipe()) ceil=.73-HERO3.active.body.height;
       else if (G.inBuilding || G.floor === 1){
         // The next gallery starts above its normal jump clearance during a fall.
-        ceil = G.inBuilding?.building?.newBay ? Math.max(2.45,prevJumpY) : 2.45;
+        ceil = Math.max(2.45,prevJumpY);
       }
       else if (contactWorld.ready){
         const c = contactWorld.clearance(rat.x / TILE, rat.y / TILE);
@@ -116,6 +116,7 @@ function jumpMotion({canRatJump,queryCarSupport,inSewerPipe,takeoff,land,rumble}
       const postSup = rat.jumpVy <= 0.8 ? queryCarSupport(Math.max(prevJumpY, rat.jumpY), rat.jumpVy) : null;
       const landY = postSup ? postSup.top : 0;
       if (rat.jumpY <= landY){
+        if(G.inBuilding&&!postSup&&dropFloor())return;
         const impactV = -rat.jumpVy;
         rat.jumpY = landY;
         rat.jumpVy = 0;

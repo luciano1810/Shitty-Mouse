@@ -32,7 +32,7 @@ const CITYUI=(()=>{
         if(d<.25)break;
         for(const [a,b] of [[u-1,v],[u+1,v],[u,v-1],[u,v+1]]){
           const n=b*p.w+a;
-          if(a<0||b<0||a>=p.w||b>=p.h||prev[n]!==-1||'#XV~'.includes(p.grid[b][a]))continue;
+          if(a<0||b<0||a>=p.w||b>=p.h||prev[n]!==-1||p.loss?.suspended&&p.loss.lost(p.x0+a,p.y0+b)||'#XV~'.includes(p.grid[b][a]))continue;
           prev[n]=pos;queue.push(n);
         }
       }
@@ -71,7 +71,7 @@ const CITYUI=(()=>{
       // that floor. The sea surrounding the two aircraft is never a waypoint.
       let best=Infinity,tx,tz;
       for(let j=0;j<p.h;j++)for(let i=0;i<p.w;i++){
-        if('#XV~'.includes(p.grid[j][i]))continue;
+        if('#XV~'.includes(p.grid[j][i])||p.loss?.suspended&&p.loss.lost(p.x0+i,p.y0+j))continue;
         const a=p.x0+i+.5,b=p.y0+j+.5,k=(a-x)**2+(b-y)**2;
         if(k<best){best=k;tx=a;tz=b;}
       }
@@ -264,6 +264,7 @@ const CITYUI=(()=>{
         if(p.marina&&!TIDE_MARINA_FORM.inside(hull,i+.5,j+.5,.18))return '_';
         return p.airport&&j>=42&&k==='#'?'_':k==='#'||k==='V'?'#':k==='~'||k==='X'?'~':k==='='?'=':'.';
       }).join('')),
+      damage:p.loss?.sections.map(r=>[r.x0-p.x0,r.z0-p.y0,r.x1-r.x0,r.z1-r.z0,p.loss.suspended]),
       lift:box(p.elevator),stairs:box(p.stairs),arrivalStairs:box(p.arrivalStairs),sideExit:box(p.sideExit),exit:box(p.exit),
       doors:(p.doors||[]).map(box),stores:p.marina?[]:(p.atrium?.stores||[]).map(o=>[o.x,o.y,o.name,o.ix,o.iy]),
       areas:(p.airport?p.rooms:p._featureRooms||[]).map(o=>[o.x,o.y,o.w,o.h,labels[o.kind]||({kitchen:'厨房',bath:'洗手间',storage:'仓库',meeting:'会议室',bedroom:'卧室',pantry:'茶水间',living:'起居室',restaurant:'餐厅',desk:'前台'})[o.kind]||o.label||'']),

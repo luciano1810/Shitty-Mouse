@@ -75,7 +75,7 @@ function indoorEffects({used,mark,recordCeilingDrop}){
       case 'server_short': {
         CITYDAMAGE.addElectricZone(pt, true, { r: 4.5, life: 14, highVoltage: true });
         if (ctx.level > 0) {
-          CITYDAMAGE.addFloorBreach(ctx.building.id, ctx.level, wx, wz, 1.45, false);
+          CITYDAMAGE.addFloorBreach(ctx.building.id, ctx.level, wx, wz, 1.45, false,true);
           recordCeilingDrop(ctx.building.id, ctx.level - 1, wx, wz);
         }
         bookIncident('electricShort', null, { at: pt });
@@ -163,7 +163,7 @@ function indoorEffects({used,mark,recordCeilingDrop}){
         break;
       }
       case 'vent_drop': {
-        if (ctx.level > 0 && CITYGAME.dropFloor) {
+        if (ctx.level > 0) {
           CITYGAME.dropFloor(wx, wz);
         } else {
           CITYDAMAGE.addWetZone(pt, 3.0, 14);

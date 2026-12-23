@@ -3,7 +3,8 @@
 const CITYDAMAGE=(()=>{
   'use strict';
   const lost=new Set(),wounds=new Map(),delayed=[],heatedDrums=new Map(),floors=new Set();
-  const electricZones=[],geysers=[],wetZones=[],cementZones=[],fallenObstacles=[],seawallGaps=[],floorBreaches=[],parkedWrecks=[];
+  const electricZones=[],geysers=[],wetZones=[],cementZones=[],fallenObstacles=[],seawallGaps=[],parkedWrecks=[];
+  const {addFloorBreach,breaches:floorBreaches}=StructuralDamage;
   const dustZones=[],oilZones=[],sprinklerZones=[],crossFloorLeaks=[];
   let health=new WeakMap(),total=0,nextBlast=0,nextFloorSweep=0;
   const core=new Set(['stairs','escalator','elevator','lift','doorButton','elevatorButton','hole','manhole','railEntrance','pipe']);
@@ -45,19 +46,7 @@ const CITYDAMAGE=(()=>{
     if(/tree|barrel|vendor|vending|hydrant|light|lamp|freezer|fridge|dryer|cabinet|trash|busstop|phone|desk|dumpster|fountain|planter|stall|booth|fence|bollard|generator|kiosk|large|bench|wall|dock|turnstile/i.test(t))return 4;
     return 2;
   }
-  function erase(plan,o){
-    const grid=plan.grid;
-    for(let z=o.y;z<o.y+(o.h||1);z++)for(let x=o.x;x<o.x+(o.w||1);x++){
-      const row=grid[z-plan.y0],i=x-plan.x0;
-      if(row?.[i]!=='X')continue;
-      const floor=o.floorCh||'x';
-      row[i]=floor;
-      if(plan===CITYGAME.current()?.plan){
-        MAP[0].grid[z][x]=floor;
-        MAP[0].free.push({x,y:z});
-      }
-    }
-  }
+  const {erase}=DamagedRooms;
   // Transfer a portable fixture to a rigid body without registering damage.
   function releaseCart(o){
     const plan=CITYGAME.current()?.plan;
@@ -796,7 +785,7 @@ const CITYDAMAGE=(()=>{
     if(p.scope==='street' && typeof CL3!=='undefined' && CL3.markHazard)CL3.markHazard(p.x,p.z,Math.max(4.4,r),p.base??0);
     // 室内 2F+ 爆炸炸穿楼板，形成可跨层跌落的破洞
     if(G.inBuilding && G.inBuilding.level>=1 && p.scope===G.inBuilding.id+':'+G.inBuilding.level){
-      addFloorBreach(G.inBuilding.id,G.inBuilding.level,p.x,p.z,clamp(r*.42,1.35,2.55),false);
+      addFloorBreach(G.inBuilding.id,G.inBuilding.level,p.x,p.z,clamp(r*.42,1.35,2.55),false,p.fromRat);
     }
     if(p.scope===WRECK3.layer() && (p.scope==='street'?Math.abs(p.base)<.55&&!rat.deck:
         p.scope==='attic'||G.inBuilding&&!G.inBuilding.riding)){
@@ -835,26 +824,6 @@ const CITYDAMAGE=(()=>{
       if(typeof C3!=='undefined'&&C3.kick)C3.kick((.82+.95*prox)*(large?1.2:1),.34);
     }
     detonate(p,roll.r,roll.power,{ratCrash:fromRat});
-  }
-  function addFloorBreach(buildingId,level,x,z,r=1.6,atrium=false){
-    if(!buildingId || !(level>=1))return null;
-    CITYGAME.invalidateRooms(buildingId,level);
-    for(const h of floorBreaches){
-      if(h.buildingId===buildingId && h.level===level && Math.hypot(h.x-x,h.z-z)<1.2){
-        h.r=Math.max(h.r,r);return h;
-      }
-    }
-    const baseY=G.inBuilding?.id===buildingId && G.inBuilding.level===level ? CITYGAME.floorBaseY() : level*3.2;
-    const h={buildingId,level,x,z,r,base:baseY,scope:buildingId+':'+level,atrium:!!atrium};
-    floorBreaches.push(h);
-    if(typeof WRECK3!=='undefined'){
-      WRECK3.scar({x,z,base:baseY,y:baseY+.02,scope:h.scope,r},'floorHole');
-      WRECK3.plume({x,z,base:baseY,y:baseY+.3,scope:h.scope},'dust',1.5,1.6);
-    }
-    if(typeof addText==='function' && G.inBuilding?.id===buildingId && G.inBuilding.level===level){
-      addText(x*TILE,z*TILE-32,atrium?'中庭护栏破口！可抛落！':'楼板被炸穿了！','#ffcf7a',16);
-    }
-    return h;
   }
   function seawallGapNear(x,z,r=3.6){
     for(const g of seawallGaps){
@@ -1047,38 +1016,7 @@ const CITYDAMAGE=(()=>{
   function stepUtilities(dt){
     const scope=WRECK3.layer();
     const onStreet=scope==='street' && !G.inBuilding && !G.floor && !G.inPipe && !BAYRAIL.active();
-    // 室内 2F+ 跨层楼板破洞与中庭缺口掉落检测
-    if(G.inBuilding && G.inBuilding.level>=1 && !G.inBuilding.riding && floorBreaches.length){
-      const bid=G.inBuilding.id,lv=G.inBuilding.level,baseY=CITYGAME.floorBaseY();
-      for(const h of floorBreaches){
-        if(h.buildingId!==bid || h.level!==lv)continue;
-        const hx=h.x*TILE,hz=h.z*TILE,hr=h.r*TILE;
-        // 室内散落小物件落入破洞/中庭缺口
-        if(typeof TideDynamics!=='undefined' && TideDynamics.nearProps){
-          for(const prop of TideDynamics.nearProps(h.x,baseY,h.z,h.r,h.scope)){
-            if(prop.broken)continue;
-            if(Math.hypot(prop.x-h.x,prop.z-h.z)<=h.r){
-              WRECK3.plume({x:prop.x,z:prop.z,base:baseY,y:baseY+.2,scope:h.scope},'dust',.9,1.0);
-              TideDynamics.destroy(prop);
-            }
-          }
-        }
-        // NPC/猫踩进破洞坠向下层
-        for(const n of G.npcs||[]){
-          if(n.dead||n.droppedBelow)continue;
-          if(Math.hypot(n.x-hx,n.y-hz)<hr*.9){
-            n.droppedBelow=true;n.dead=true;
-            WRECK3.plume({x:h.x,z:h.z,base:baseY,y:baseY+.2,scope:h.scope},'dust',1.1,1.2);
-            addText(hx,hz-28,'路人掉下去了！','#ffd48a',15);
-          }
-        }
-        // 玩家走进破洞安全掉落至下一层
-        if(!h.atrium && !G.inHole && (rat.dropCool||0)<G.t && Math.hypot(rat.x-hx,rat.y-hz)<hr*.82){
-          rat.dropCool=G.t+1.25;
-          if(CITYGAME.dropFloor(h.x,h.z))break;
-        }
-      }
-    }
+    StructuralFalls.update();
     for(let i=wetZones.length-1;i>=0;i--){
       const w=wetZones[i];
       w.life-=dt;
@@ -1630,7 +1568,7 @@ const CITYDAMAGE=(()=>{
     WRECK3.update(elapsed);
   }
   function reset(){
-    wounds.clear();lost.clear();floors.clear();floorRects.clear();health=new WeakMap();delayed.length=0;parkedWrecks.length=0;electricZones.length=0;geysers.length=0;wetZones.length=0;cementZones.length=0;fallenObstacles.length=0;seawallGaps.length=0;floorBreaches.length=0;dustZones.length=0;oilZones.length=0;sprinklerZones.length=0;crossFloorLeaks.length=0;total=nextBlast=nextFloorSweep=0;heatedDrums.clear();TideFire.reset();
+    wounds.clear();lost.clear();floors.clear();floorRects.clear();health=new WeakMap();delayed.length=0;parkedWrecks.length=0;electricZones.length=0;geysers.length=0;wetZones.length=0;cementZones.length=0;fallenObstacles.length=0;seawallGaps.length=0;dustZones.length=0;oilZones.length=0;sprinklerZones.length=0;crossFloorLeaks.length=0;total=nextBlast=nextFloorSweep=0;heatedDrums.clear();TideFire.reset();
     RoadDamage.reset();CITYPARTS.reset();CITYBREACH.reset();TIDE_WRECKAGE.reset();WRECK3.reset();
     if(typeof CBAY!=='undefined' && CBAY.resetBridges)CBAY.resetBridges();
     if(typeof CL3!=='undefined' && CL3.clearHazards)CL3.clearHazards();

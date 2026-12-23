@@ -204,6 +204,24 @@ void fragment() {
     }else for(int j=0;j<64;j++){
         if(float(j)>=maps.w)break;
         vec4 a=apertures[j];
+        if(a.w==0.)continue;
+        if(a.w>2.5){
+            // 成对记录受损跨和楼板。斜向航站楼使用和碰撞相同的局部轴。
+            vec3 extents=apertures[min(63,j+1)].xyz;
+            vec3 p=wpos-a.xyz;
+            float turn=a.w-6.;
+            float ct=cos(turn),sn=sin(turn);
+            p.xz=vec2(ct*p.x-sn*p.z,sn*p.x+ct*p.z);
+            vec3 cut_edge=abs(p)-extents;
+            float rim=max(cut_edge.x,max(cut_edge.y,cut_edge.z));
+            if(rim<0.)discard;
+            if(rim<.25){
+                float aggregate=grain(p.xz*9.+p.y);
+                breach_spall=max(breach_spall,1.-smoothstep(0.,.06+.11*aggregate,rim));
+                breach_scorch=max(breach_scorch,(1.-smoothstep(.03,.23,rim))*(.6+.4*aggregate));
+            }
+            continue;
+        }
         vec3 d=abs(wpos-a.xyz);
         float across=a.w>0.?d.z:d.x;
         float depth=a.w>0.?d.x:d.z;

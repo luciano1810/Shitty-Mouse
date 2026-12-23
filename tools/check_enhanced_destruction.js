@@ -305,7 +305,7 @@
     CITYDAMAGE.detonate({x:ix,z:iz,base:iBase,y:iBase+.4,scope:multiB.id+':1',fromRat:true},4.2,1.65,{ratCrash:true});
   });
   assert.ok(CITYDAMAGE.utilities().floorBreaches.length>=1,'2F 室内爆炸应炸穿楼板形成破洞');
-  assert.equal(CITYGAME.dropFloor(ix,iz),true,'穿过楼板破洞应安全跌落至 1F');
+  assert.equal(CITYGAME.dropFloor(),true,'穿过楼板破洞应安全跌落至 1F');
   assert.equal(G.inBuilding.level,0,'跌落后当前应处于 1F (level=0)');
   assert.equal(G.over,false,'跨层跌落不应导致玩家死亡或软锁');
   CITYGAME.leaveBuilding();

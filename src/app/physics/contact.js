@@ -358,6 +358,7 @@ const CONTACT3 = (function(){
   }
   function aiBlocked(x,z,f){
     if(restrictedFootway(x+.5,z+.5,f))return true;
+    if(G.inBuilding&&activePlan?.loss?.suspended&&activePlan.loss.lost(x,z))return true;
     const id=key(x,z);
     return local(f)?.nav.has(id)||(!G.inBuilding&&!f&&
       (city.obstructed(id)||street?.obstructed(id)||CITY3D.stationApproachAt(x,z)));

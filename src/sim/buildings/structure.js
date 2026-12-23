@@ -1,0 +1,138 @@
+// 墙段和楼板都属于本局建筑记录。模板、材质和区块缓存只读取这些结果。
+const BuildingDamage=(()=>{
+  const states=new Map();
+  const key=(level,x,z)=>level+':'+x+','+z;
+  function state(b){
+    let rec=states.get(b.id);
+    if(!rec){
+      rec={b,wounds:new Map(),holes:new Map(),bearingBroken:new Set(),ruined:false,pending:null,
+        structure:null,revision:0};
+      states.set(b.id,rec);
+    }
+    return rec;
+  }
+  const ruined=id=>!!states.get(id)?.ruined;
+  const floor=(id,level)=>states.get(id)?.structure?.floors[level];
+  function missing(id,level,x,z){
+    const f=floor(id,level);
+    return !!f&&f.suspended&&f.lost(x,z);
+  }
+  function open(id,level,x,z){
+    const rec=states.get(id);
+    return !!rec&&(rec.holes.has(key(level,x,z))||
+      !!rec.structure?.floors[level+(rec.b.streetLevel||0)]?.exposed(x,z));
+  }
+  return {states,state,key,ruined,floor,missing,open};
+})();
+
+// 一楼与地基分开。贴地楼面可以计损、拆墙，地形仍可踩踏。
+// 损毁精度跟随原有一米楼板单元。连续单元合并为矩形，供外壳、剖面和地图共用。
+function structuralFloor(layout){
+  const {x0,z0,w,d,slab,level,base,suspended}=layout;
+  const damage=new Uint8Array(w*d);
+  const x1=x0+w,z1=z0+d;
+  const index=(x,z)=>(Math.floor(z)-z0)*w+Math.floor(x)-x0;
+  const inside=(x,z)=>x>=x0&&z>=z0&&x<x1&&z<z1;
+  const lost=(x,z)=>inside(x,z)&&damage[index(x,z)]!==0;
+  const exposed=(x,z)=>inside(x,z)&&damage[index(x,z)]===2;
+  let area=0,removed=0,sections=[];
+  for(const cell of slab)if(cell)area++;
+  function consolidate(){
+    const spans=[],ends=new Map();
+    for(let z=z0;z<z1;z++){
+      let x=x0;
+      while(x<x1){
+        const kind=damage[index(x,z)];
+        if(!kind){x++;continue;}
+        const left=x;
+        do{x++;}while(x<x1&&damage[index(x,z)]===kind);
+        const id=left+':'+x+':'+kind;
+        const prior=ends.get(id);
+        if(prior?.z1===z)prior.z1++;
+        else{
+          const span={x0:left,z0:z,x1:x,z1:z+1,level,bay:kind===2};
+          spans.push(span);ends.set(id,span);
+        }
+      }
+    }
+    sections=spans;
+  }
+  function cut(region){
+    let changed=false,delta=0;
+    const {x0:l,z0:t,x1:r,z1:b}=region;
+    const kind=region.bay?2:1;
+    for(let z=Math.max(z0,t);z<Math.min(z1,b);z++){
+      for(let x=Math.max(x0,l);x<Math.min(x1,r);x++){
+        const i=index(x,z);
+        if(slab[i]!==1||damage[i]>=kind)continue;
+        if(!region.bay&&Math.hypot(x+.5-region.x,z+.5-region.z)>region.r)continue;
+        if(!damage[i])delta++;
+        damage[i]=kind;
+        changed=true;
+      }
+    }
+    if(!changed)return null;
+    removed+=delta;
+    consolidate();
+    return {level,delta,region};
+  }
+  return {level,base,area,suspended,cut,exposed,lost,get sections(){return sections;},get removed(){return removed;}};
+}
+
+// 一次失稳只沿该跨的承重连接向上扩展。命中同一楼板或先有爆破孔再塌落，面积不会重复累计。
+function buildingStructure(layout){
+  const floors=layout.floors.map(structuralFloor);
+  const area=floors.reduce((n,f)=>n+f.area,0);
+  const settled=new Set(),warnings=new Map();
+  let removed=0;
+  function cut(level,region){
+    const change=floors[level].cut(region);
+    if(change)removed+=change.delta;
+    return change;
+  }
+  function blast(level,x,z,r){
+    if(!floors[level].suspended)return null;
+    return cut(level,{x,z,r,x0:Math.floor(x-r),z0:Math.floor(z-r),x1:Math.ceil(x+r),z1:Math.ceil(z+r)});
+  }
+  function warn(zone,level,job){
+    const bay=layout.bays.get(zone);
+    if(!bay)return false;
+    let queued=false;
+    for(let i=level;i<floors.length;i++){
+      if(i>level&&!bay.linked(i))break;
+      const id=zone+':'+i;
+      if(settled.has(id))continue;
+      const at=job.at+(i-level)*.115;
+      const previous=warnings.get(id);
+      if(previous&&previous.at<=at)continue;
+      warnings.set(id,{...job,id,at,level:i,region:bay.region(i)});
+      queued=true;
+    }
+    return queued;
+  }
+  function advance(time,notify){
+    for(const [id,job] of warnings){
+      if(job.at>time)continue;
+      warnings.delete(id);
+      settled.add(id);
+      const change=cut(job.level,job.region);
+      if(change)notify(job,change);
+    }
+  }
+  return {floors,area,blast,warn,advance,get pending(){return warnings.size;},
+    get removed(){return removed;},get ratio(){return area?removed/area:0;}};
+}
+
+// 外墙中段有两侧墙垛可分担。承重角两面都断，或同侧两端与中间墙段全部断开，才失去该跨。
+function failedSupports(rec,info,hit){
+  const damaged=k=>rec.holes.has(hit.lv?k.replace(/^0:/,hit.lv+':'):k);
+  const affected=new Set();
+  const corner=info.cellToZones.get(BuildingDamage.key(0,hit.x,hit.z));
+  if(corner)for(const id of corner)if([...info.zones.get(id)].every(damaged))affected.add(id);
+  for(const face of info.faces){
+    const k=BuildingDamage.key(0,hit.x,hit.z);
+    if(!face.includes(k)||!face.every(damaged))continue;
+    for(const cell of face)for(const id of info.cellToZones.get(cell)||[])affected.add(id);
+  }
+  return affected;
+}

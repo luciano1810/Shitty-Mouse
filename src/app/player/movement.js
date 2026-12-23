@@ -28,7 +28,7 @@ function moveRat(dt){
     rat.x += rat.vx*dt;
     rat.y += rat.vy*dt;
     resolveTile(rat, 11, stepPX, stepPY);
-    if(G.inBuilding && (CITYGAME.dropThroughAtrium()||CITYGAME.jumpOffRoof()))return;
+    if(G.inBuilding && (CITYGAME.dropFloor()||CITYGAME.jumpOffRoof()))return;
   }
   if (rat.carFling && dt > 0){
     const wantD = Math.hypot(rat.vx, rat.vy) * dt;

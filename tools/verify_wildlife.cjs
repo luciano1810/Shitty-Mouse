@@ -27,6 +27,7 @@ const cases = [
   'tools/check_roofs.js',
   'tools/check_destruction.js',
   'tools/check_balance_destruction.js',
+  'tools/check_sections.js',
   'tools/check_enhanced_destruction.js',
   'tools/check_districts.js',
   'tools/check_tank.js',

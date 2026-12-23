@@ -416,7 +416,29 @@
     TideFire.douse(rat.x/TILE,0,rat.y/TILE,7,'street');
     C3.snap();
   }
+  function section(){
+    const id='bld-commercial-061',b=CITY3D.getBuilding(id);
+    check(CITYGAME.enterBuilding(id,1),'enter workshop above the damaged bay');
+    const corner=CITYBREACH.bearingStatus(b).zones.find(z=>z.id==='se');
+    const safe=MAP[0].free.find(p=>p.x<b.x0+9&&p.y<b.y0+10);
+    move(safe.x+.5,safe.y+.5);playerSupport();rat.jumpY=rat.jumpVy=0;
+    for(const cell of corner.cells){
+      const [tx,tz]=cell.split(':')[1].split(',').map(Number);
+      CITYBREACH.hit(b,tx,tz,99,false,true,0,true);
+    }
+    G.t+=1.1;CITYBREACH.update();
+    StructuralFalls.update();
+    check(G.inBuilding?.level===1&&!CITYBREACH.ruined(id)&&CITYUI.room().damage?.length,'keep the supported part of the workshop');
+    move(b.x1-3.5,b.y1-3.5);
+    const height=CITYGAME.floorBaseY();
+    StructuralFalls.update();
+    check(G.inBuilding?.level===0&&Math.abs(rat.jumpY-height)<.05,'fall one storey inside the damaged workshop');
+    check(CITYGAME.current().plan.sectionCuts?.length&&correctLedger(),'visible ceiling opening and accounted loss');
+    C3.snap();
+  }
   function collapse(){
+    CITYGAME.leaveBuilding();
+    rat.jumpY=rat.jumpVy=0;
     const b=CITY3D.allBuildings.find(o=>!o.complex&&!o.airport&&o.floors?.length>1&&o.entrance&&o.x1-o.x0>=7&&!CITYBREACH.ruined(o.id));
     check(b&&CITYGAME.enterBuilding(b.id,1),'second floor in a building');
     const x=rat.x,y=rat.y,top=CITYGAME.floorBaseY();
@@ -870,7 +892,7 @@
       const y=CITYGAME.floorBaseY()+rat.jumpY;
       updateJump(1/60);
       if(i>=13&&i<36)CONTACT3.move(rat,0,-4,11);
-      CITYGAME.dropThroughAtrium();
+      CITYGAME.dropFloor();
       syncCarSupportAfterMove();
       worst=Math.max(worst,Math.abs(CITYGAME.floorBaseY()+rat.jumpY-y));
     }
@@ -1165,7 +1187,7 @@
     check(CITYBREACH.bearingStatus(b).broken===4,'four bearing zones');
   }
   const tests={newBay,bayHallView,bayOverview,bayDamage,roadDamage,clearRoadFire,downtown,venue,delivered,sprayStart,sprayWall,sprayVerify,drum,revisit,inspectFX,chain,catalog,senses,hidden,food,caught,clean,finish,mall,mallExit,site,response,rail,airport,releaseCart,impact,
-    board,unseat,stash,flavors,pipeStart,collapse,trackFlight,fly,land,verifyRestart};
+    board,unseat,stash,flavors,pipeStart,section,collapse,trackFlight,fly,land,verifyRestart};
   Tide.inspect=(id,a)=>{
     try{tests[id](a);}
     catch(e){errors.push(id+' '+e.message+' '+String(e.stack).slice(0,650));}

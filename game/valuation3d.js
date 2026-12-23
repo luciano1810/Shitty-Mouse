@@ -339,6 +339,10 @@ const VALUATION3 = (()=>{
       return asset.b.airport ? [6000,'航站楼幕墙'] : [3600,'外墙破损'];
     if(key!=='broken')return rates[key];
     if(kind==='building')return building(asset?.b||asset);
+    if(kind==='section'){
+      const [value]=building(asset.b);
+      return [value*asset.structure.ratio,'局部坍塌'];
+    }
     if(property[kind])return property[kind];
     if(kind==='car'||kind==='parkedcar'||kind==='parkedcar2')kind='sedan';
     const vehicle=vehicles[kind];

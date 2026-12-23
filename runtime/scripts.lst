@@ -13,6 +13,12 @@ src/render/form.js
 src/worldgen/parts.js
 src/render/part-geometry.js
 game/wreck3d.js
+src/sim/buildings/structure.js
+src/worldgen/buildings/shared/structure.js
+src/render/buildings/shared/cuts.js
+src/render/buildings/shared/sections.js
+src/app/buildings/sections.js
+src/app/buildings/structure.js
 game/citybreach3d.js
 game/citydamage3d.js
 src/sim/player/heroes.js
@@ -356,6 +362,7 @@ src/worldgen/buildings/shared/grid.js
 src/app/world/facades.js
 src/app/world/rooms.js
 src/app/items/city-sources.js
+src/app/buildings/falls.js
 game/city3d.js
 src/sim/interaction/gestures.js
 src/render/interaction-fx.js

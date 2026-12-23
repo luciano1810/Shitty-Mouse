@@ -3,7 +3,7 @@ function interiorCache(disposeBuilt){
   const cache=new Map(),capacity=12;
   const key=(id,level)=>id+':'+level;
   function signature(b){
-    let sig=CITYDAMAGE.roomDamage()+':'+CITYBREACH.entrances(b.id).length;
+    let sig=CITYDAMAGE.roomDamage()+':'+(BuildingDamage.states.get(b.id)?.revision||0);
     if(b.airport)for(const gate of TIDE_T1.gates)sig+=TIDE_STRUCTURE.available(gate.id)?'1':'0';
     return sig;
   }

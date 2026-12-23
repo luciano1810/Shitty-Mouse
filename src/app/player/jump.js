@@ -21,6 +21,7 @@ function queryCarSupport(curY, vy, x=rat.x, y=rat.y){
 
 const {tryJump,syncCarSupportAfterMove,updateJump}=jumpMotion({
   canRatJump,queryCarSupport,
+  dropFloor:()=>CITYGAME.dropFloor(),
   inSewerPipe:()=>TideSewer.atPipe(),
   takeoff(){
     const baseHz = rat.hero === 'capybara' ? 190 : rat.hero === 'hamster' ? 340 : 270;

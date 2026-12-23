@@ -58,6 +58,7 @@ const CITYGAME = (function(){
 
   function disposeBuilt(built){
     if (!built) return;
+    if(built.plan?.sectionCuts)BuildingCuts.release(built.plan.sectionCuts);
     try {
       if (built.dispose) built.dispose();
       else if (built.group && built.group.parent) built.group.parent.remove(built.group);
@@ -434,6 +435,11 @@ const CITYGAME = (function(){
   const rooms=interiorCache(disposeBuilt);
   api.warmLandmarks=()=>{if(api.ready)rooms.warm(scene,findBuilding);};
   api.invalidateRooms=rooms.invalidate;
+  api.refreshStructure=(rec,level)=>{
+    if(staged?.building===rec.b&&!staged.built)staged=null;
+    DamagedRooms.refresh(rec,level,[current,preview,staged,ride,climb]);
+    if(preview?.building===rec.b)updateApertures();
+  };
   api.previewPlan=()=>preview?.plan;
   api.previewCats=function(){
     if(!G.pursuit || G.floor)return [];
@@ -551,6 +557,7 @@ const CITYGAME = (function(){
       releasePreview();
       prepareLobby(b,true);
       const {plan,built,grid}=staged;
+      DamagedRooms.bind(plan,built);
       staged=null;
       // 准备期间外墙可能被撞破，激活同一份户型前同步最新的缺口。
       CITYBREACH.applyRoom(plan);
@@ -885,6 +892,7 @@ const CITYGAME = (function(){
   }
 
   function applyFloorState(building, level, plan, grid, built, opts){
+    DamagedRooms.bind(plan,built);
     const old = current;
     if(root)TIDE_FRAME.street(root,!!building.airport);
     CitySources.leave(current);
@@ -930,6 +938,7 @@ const CITYGAME = (function(){
       rat.path=[];
     }
     WorldManager.enter(building,level,plan);
+    StructuralFalls.arrive(plan);
 
     if (typeof C3 !== 'undefined'){
       try {
@@ -1068,52 +1077,25 @@ const CITYGAME = (function(){
     return true;
   };
 
-  // 室内 2F+ 爆炸炸穿楼板或翻越碎裂中庭护栏时，安全跌落至下一层对应位置
-  api.dropFloor = function(wx, wz){
-    if (!G.inBuilding || !current || current.level <= 0 || ride || climb) return false;
-    const b = current.building, to = current.level - 1;
-    if (!b?.floors?.[to]) return false;
-    let plan = null;
-    try { plan = CITYDAMAGE.roomPlan(FloorPlans.generate(b, to)); } catch (e){ return false; }
-    if (!plan) return false;
-    const grid = interiorGrid(plan);
-    showInterior(b, to, plan, grid, { riding: false });
-    if (!to) updateDoor(0);
-    const tx = Math.floor(wx), tz = Math.floor(wz);
-    let best = null, bestD = Infinity;
-    for (const f of MAP[0].free || []){
-      const d = (f.x - tx) * (f.x - tx) + (f.y - tz) * (f.y - tz);
-      if (d < bestD){ bestD = d; best = f; }
-    }
-    if (best){ rat.x = (best.x + .5) * TILE; rat.y = (best.y + .5) * TILE; }
-    rat.vx *= .35; rat.vy *= .35;
-    rat.inv = Math.max(rat.inv || 0, .9);
-    rat.dazed = Math.max(rat.dazed || 0, .4);
-    G.shake = Math.max(G.shake, .85); G.shakeT = .22;
-    const baseY = api.floorBaseY();
-    if (typeof WRECK3 !== 'undefined'){
-      WRECK3.plume({x: rat.x / TILE, z: rat.y / TILE, base: baseY, y: baseY + .45, scope: b.id + ':' + to}, 'dust', 1.6, 1.8);
-      WRECK3.scatter({x: rat.x / TILE, z: rat.y / TILE, base: baseY, y: baseY + .55, scope: b.id + ':' + to}, 'stone', 18, 1.35);
-    }
-    if (typeof addText === 'function') addText(rat.x, rat.y - 36, '砸穿楼板掉到 ' + (to + 1) + 'F！', '#ffd58a', 17);
-    return true;
-  };
-
-  // Keep world position and downward velocity through each open gallery.
-  // Only switch collision layers when the feet actually cross the slab.
-  api.dropThroughAtrium=function(){
-    if(!current?.plan.newBay||current.level<3||current.level>4||ride||climb||
-       rat.jumpVy>0||rat.jumpY>.2||!newBayAtrium.contains(rat.x/TILE,rat.y/TILE))return false;
-    const b=current.building,to=current.level-1,height=currentFloorY()+(rat.jumpY||0);
+  // 楼板、原有中庭和通风口使用同一套换层动作，跨越真实标高时才交接碰撞层。
+  api.dropFloor=function(wx,wz){
+    if(!current||!current.level||ride||climb||G.inHole)return false;
+    const plan=current.plan,x=rat.x/TILE,z=rat.y/TILE;
+    const vent=wx!==undefined;
+    if(!vent&&(rat.jumpVy>0||rat.jumpY>.2||rat.onCar||!StructuralFalls.unsupported(plan,x,z)))return false;
+    const b=current.building,to=current.level-1;
+    const height=currentFloorY()+CONTACT3.footing(x,z,0)+(rat.jumpY||0);
     const cached=rooms.take(b,to);
-    // The collision layer is keyed by the exact plan used by CI3.build.
-    const plan=cached?.plan||CITYDAMAGE.roomPlan(FloorPlans.generate(b,to));
-    if(cached)CITYBREACH.applyRoom(plan);
-    const grid=cached?.grid||interiorGrid(plan),built=cached?.built||CI3.build(scene,b,to,plan);
-    addInteriorGroup(b,to,plan,built);
-    applyFloorState(b,to,plan,grid,built,{walk:true});
-    rat.jumpY=height-currentFloorY()-(plan.surfaceY||0);
+    const lower=cached?.plan||CITYDAMAGE.roomPlan(FloorPlans.generate(b,to));
+    if(cached)CITYBREACH.applyRoom(lower);
+    const grid=cached?.grid||interiorGrid(lower),built=cached?.built||CI3.build(scene,b,to,lower);
+    addInteriorGroup(b,to,lower,built);
+    applyFloorState(b,to,lower,grid,built,{walk:true});
+    if(vent){rat.x=wx*TILE;rat.y=wz*TILE;}
+    playerSupport();
+    rat.jumpY=height-currentFloorY()-CONTACT3.footing(rat.x/TILE,rat.y/TILE,0);
     rat.coyoteT=0;
+    if(!to)updateDoor(0);
     return true;
   };
 

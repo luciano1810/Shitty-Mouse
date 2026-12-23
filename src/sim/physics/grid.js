@@ -51,6 +51,17 @@ function collisionGrid(active,updateHinge){
         }
       if(found)this.count--;
     }
+    // 结构改变时只重建受影响楼层的静态索引。同步移除墙段、视线遮挡与寻路占位。
+    excise(exposed){
+      const keep=new Set();
+      for(const bin of this.bins.values())for(const b of bin){
+        const panel=b.owner;
+        if(panel?.broken||exposed(panel?.tx??b.x,panel?.tz??b.z))continue;
+        keep.add(b);
+      }
+      this.bins.clear();this.nav.clear();this.ownedNav.clear();this.count=0;
+      for(const b of keep)this.add(b);
+    }
     collect(x0,z0,x1,z1,low,high){
       for(let j=Math.floor(z0/2);j<=Math.floor(z1/2);j++)
         for(let i=Math.floor(x0/2);i<=Math.floor(x1/2);i++){

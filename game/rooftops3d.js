@@ -92,7 +92,11 @@ const ROOFS3=(()=>{
     const b=CITY3D.buildingAt(x,z);
     return b&&roof(b);
   }
+  function lostRoof(b,x,z){
+    return !!BuildingDamage.floor(b.id,b.floors?.length-1)?.exposed(x,z);
+  }
   function surface(r,x,z,radius=0){
+    if(lostRoof(r.b,x,z))return null;
     let y=r.shape(x,z);
     if(y==null)return null;
     for(const o of r.items)if(!o.wall?.dead && Math.abs(x-o.x)<o.w/2+radius && Math.abs(z-o.z)<o.d/2+radius)y=Math.max(y,o.top);
@@ -107,7 +111,7 @@ const ROOFS3=(()=>{
     const r=roof(b);
     if(!r)return false;
     const gate=r.items.find(o=>o.kind==='hatch');
-    if(!gate)return false;
+    if(!gate||lostRoof(b,gate.x,gate.z))return false;
     if(G.inBuilding)CITYGAME.leaveBuilding({curb:true});
     stand(r,gate.x,gate.z,surface(r,gate.x,gate.z));
     rat.vx=rat.vy=rat.jumpY=rat.jumpVy=rat.jumpBuf=rat.dashT=rat.glideT=0;
@@ -144,7 +148,7 @@ const ROOFS3=(()=>{
     const p=rat.deck;
     if(!p?.roof)return false;
     if(Math.hypot(rat.x/TILE-p.x,rat.y/TILE-p.z)>.55){rat.deck=null;return false;}
-    if(!p.air && !available(p.roof.b)){
+    if(!p.air && (!available(p.roof.b)||lostRoof(p.roof.b,p.x,p.z))){
       G.fall={height:p.y+rat.jumpY,speed:-rat.jumpVy};
       rat.deck=null;rat.jumpY=rat.jumpVy=0;return true;
     }

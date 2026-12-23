@@ -309,23 +309,29 @@
   G.t+=1;CITYDAMAGE.update(.05);
   assert.equal(CITYBREACH.ruined(smallB.id),true,'大型车爆/列车砸中老街屋小房子应直接触发坍塌');
 
-  // 2d. 普通建筑外围任意一整面墙全部被破坏时，即使另外两处承重角完好也应坍塌
-  cleanRun();
-  G.t=30;
-  const westCells=[];
-  for(let tz=bigB.y0+1;tz<=bigB.y1-1;tz++){
-    if(bigB.entrance && bigB.entrance.x===bigB.x0-1 && bigB.entrance.y===tz)continue;
-    westCells.push([bigB.x0,tz]);
+  // 2d. 西墙失去支撑，另一侧双角完好。单层的霓虹唱片行保留原判定。
+  for(const [target,partitioned] of [[bigB,true],[CITY3D.getBuilding('bld-commercial-054'),false]]){
+    cleanRun();
+    G.t=30;
+    const westCells=[];
+    for(let tz=target.y0+1;tz<=target.y1-1;tz++){
+      if(target.entrance && target.entrance.x===target.x0-1 && target.entrance.y===tz)continue;
+      westCells.push([target.x0,tz]);
+    }
+    assert.ok(westCells.length>=3,'测试楼西墙应有至少 3 格可破坏外墙');
+    for(let i=0;i<westCells.length-1;i++){
+      CITYBREACH.hit(target,westCells[i][0],westCells[i][1],30,true,true,0,true);
+    }
+    G.t+=1;CITYDAMAGE.update(.05);
+    assert.equal(CITYBREACH.ruined(target.id),false,'整面墙还剩最后 1 格完好时不应提前坍塌');
+    CITYBREACH.hit(target,westCells.at(-1)[0],westCells.at(-1)[1],30,true,true,0,true);
+    G.t+=1;CITYDAMAGE.update(.05);
+    assert.equal(CITYBREACH.ruined(target.id),!partitioned,'单层楼维持原阈值，分区楼仅失去西侧');
+    if(partitioned){
+      const floor=BuildingDamage.floor(target.id,0);
+      assert.ok(floor.exposed(target.x0,target.y0+2)&&!floor.exposed(target.x1,target.y0+2));
+    }
   }
-  assert.ok(westCells.length>=3,'大房子西墙应有至少 3 格可破坏外墙');
-  for(let i=0;i<westCells.length-1;i++){
-    CITYBREACH.hit(bigB,westCells[i][0],westCells[i][1],30,true,true,0,true);
-  }
-  G.t+=1;CITYDAMAGE.update(.05);
-  assert.equal(CITYBREACH.ruined(bigB.id),false,'整面墙还剩最后 1 格完好时不应提前坍塌');
-  CITYBREACH.hit(bigB,westCells.at(-1)[0],westCells.at(-1)[1],30,true,true,0,true);
-  G.t+=1;CITYDAMAGE.update(.05);
-  assert.equal(CITYBREACH.ruined(bigB.id),true,'普通建筑一整面外墙全部被破坏后应直接触发坍塌');
 
   // 2e. 爆炸半径随机化（更大且有自然波动，同时保持档位分层）
   const rolls=Array.from({length:24},()=>CITYDAMAGE.blastRoll(5.5,1.68,1.54,1.82));

@@ -145,6 +145,7 @@ function tideSnapshot(presentMap=true){
     if(presentMap&&Tide.roomSerial!==ui.dirty){ui.room=CITYUI.room();Tide.roomSerial=ui.dirty;}
     if(presentMap&&Tide.sentDamage!==Tide.damageSerial){
       ui.ruins=CITY3D.allBuildings.filter(b=>CITYBREACH.ruined(b.id)).map(b=>b.id);
+      ui.damaged=StructuralDamage.mapSections();
       Tide.sentDamage=Tide.damageSerial;
     }
     ui.down=CITY3D.railways.filter(l=>BAYTRACK.fault(l)).map(l=>l.id);

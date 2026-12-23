@@ -531,6 +531,8 @@ func run_checks():
 	tick([["inspect","site"]])
 	await sample("site")
 	tick([["inspect","response"]])
+	tick([["inspect","section"]])
+	await sample("section")
 	tick([["inspect","collapse"]])
 	tick([["inspect","rail"]])
 	outcome("mall, worksite, municipal response and metro")
