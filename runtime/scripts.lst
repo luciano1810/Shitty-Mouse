@@ -65,7 +65,11 @@ game/news3d.js
 game/valuation3d.js
 game/pursuit-regions3d.js
 game/patrol3d.js
+src/sim/settlement/ledger.js
+src/render/claim-effects.js
+src/app/claims.js
 game/pursuit3d.js
+src/sim/settlement/close.js
 game/scores.js
 game/settle.js
 game/report3d.js

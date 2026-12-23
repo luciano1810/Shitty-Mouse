@@ -326,9 +326,9 @@ const VALUATION3 = (()=>{
     return [units*10000,'楼体坍塌'];
   }
 
-  function quote(key,kind,asset){
+  function quote(key,kind,asset,priceOf){
     if(key==='satire'){
-      const q=asset?.quote || (typeof Satire!=='undefined' && Satire.priceOf ? Satire.priceOf(kind) : null);
+      const q=asset?.quote || priceOf(kind);
       if(q)return q;
     }
     if(key==='carCrashes'){

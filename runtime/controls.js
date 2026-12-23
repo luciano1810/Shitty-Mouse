@@ -326,13 +326,6 @@ const CITYUI=(()=>{
     setWaypoint,getWaypoint:()=>waypoint,clearWaypoint(){waypoint=null;},
     reset(){zone=banner=waypoint=inside=north=picker=null;map=false;wingParts=[];dirty++;}};
 })();
-Tide.settlement=(t,entry,result)=>{
-  CITYUI.close();document.exitPointerLock();
-  Casebook.finish(entry);
-  const storyVerdict=typeof TideStory!=='undefined'&&TideStory.resolveEnding?TideStory.resolveEnding(entry.k):null;
-  Tide.conclusion={title:t[0],reason:t[1],entry,result,rank:el('rank').textContent,
-    progress:parseFloat(el('rankFill').style.width)*.01||0,slogan:el('rankSlogan').textContent,next:el('next').textContent,report:Tide.report,story:storyVerdict};
-};
 Tide.resetRound=()=>{
   CITYUI.reset();UI3.reset();Tide.conclusion=null;Tide.struggle=null;
   G.paused=false;TideDynamics.reset();

@@ -34,8 +34,8 @@ const PURSUIT = (function(){
 
   function reset(){
     G.pursuit = {
-      regions:new Map(), peak:1, incidents:[], recent:[], recentSeq:0, loss:0, level:1, tier:tiers[0], next:tiers[1], latest:null,
-      ledger:Object.create(null), paid:new WeakMap(), nearCats:0, catSerial:0, escapes:0, escapeUntil:0, directBroken:0, directWalls:0,
+      ...Ledger.create(), regions:new Map(), peak:1, incidents:[], level:1, tier:tiers[0], next:tiers[1],
+      nearCats:0, catSerial:0, escapes:0, escapeUntil:0, directBroken:0, directWalls:0,
       units:[], map:null, spawnIn:0, nextAttack:0, markUntil:0, tankAnnounced:false
     };
     for (const m of [MAP.ground, MAP.attic]){
@@ -62,74 +62,6 @@ const PURSUIT = (function(){
   function unlocked(role){
     const tier=info(role);
     return !!tier && G.pursuit.level>=tier.level && (G.pursuit.region?.heat??G.pursuit.loss)>=tiers[tier.level-1].min;
-  }
-
-  function record(key, kind, {indirect=false,asset,at,source}={}){
-    const p = G.pursuit;
-    if (!p || !G.running || G.over || !G3.started) return;
-    asset=asset?.claimAsset ?? asset;
-    const [price,label] = VALUATION3.quote(key,kind,asset);
-    // 连带物损不打折，按全额入账；同一辆车报废或同一栋楼坍塌时，抵扣已入账的打滑或破墙费用。
-    const paid = asset ? p.paid.get(asset) || 0 : 0;
-    const totalLoss = key==='carCrashes' || (key==='broken' && kind==='building');
-    const amount = Math.round(price) - (totalLoss ? paid : 0);
-    if (amount<=0) return 0;
-    if (asset) p.paid.set(asset,paid+amount);
-    const item = p.ledger[key] ??= {count:0, amount:0, lines:Object.create(null)};
-    item.count++;
-    item.amount += amount;
-    // 行为统计按事件累计，明细按物品列出。单价只在本行每笔实收都相同时显示。
-    const line = item.lines[label] ??= {key,label,count:0,amount:0,unit:amount};
-    if(line.unit!==amount)line.unit=null;
-    line.count++;
-    line.amount+=amount;
-    PursuitRegions.record(p,amount,at,indirect,key);
-    p.loss += amount;
-    CITY_NEWS.claim(key,kind,amount,label,at,Evidence.of(source)||Evidence.active);
-    // 物损按发生处的世界坐标显示，金额采用抵扣后的实际入账值，并给近身破坏/撞车/滑倒补足打击感微震与粒子。
-    if(at && typeof FX3!=='undefined'){
-      const dAt=Math.hypot(at.x-rat.x/TILE,at.z-rat.y/TILE);
-      if(dAt<28){
-        FX3.text(at.x,at.z,'+¥'+amount.toLocaleString('zh-CN'),'#ffda91',21,at.base??at.y);
-      }
-      if(dAt<22){
-        const prox=Math.pow(1-dAt/22,1.6);
-        const heavy=key==='carCrashes'||key==='train'||key==='rail'||(key==='broken'&&kind==='building');
-        const crack=key==='wallsBroken'||(key==='broken'&&amount>=600);
-        const slip=key==='carSlips'||key==='npcSlips'||key==='catSlips'||key==='ownerSlips';
-        if(heavy){
-          if(typeof C3!=='undefined'&&C3.kick)C3.kick(Math.min(1.05,0.42+0.62*prox),0.26);
-          if(FX3.burst)FX3.burst(at.x,at.z,0xffa43b,Math.round(8+10*prox),0.8+0.6*prox);
-        }else if(crack){
-          if(typeof C3!=='undefined'&&C3.kick)C3.kick(Math.min(0.55,0.18+0.34*prox),0.16);
-          if(FX3.burst&&dAt<14)FX3.burst(at.x,at.z,0xffe094,Math.round(5+6*prox),0.45+0.4*prox);
-        }else if(slip&&dAt<13){
-          if(typeof C3!=='undefined'&&C3.kick)C3.kick(0.14+0.14*prox,0.12);
-          if(FX3.burst)FX3.burst(at.x,at.z,0xfff2a8,4,0.35);
-        }
-      }
-    }
-    Evidence.record(key,kind,amount,source,at,indirect,asset);
-    const liveChain = typeof Evidence!=='undefined' && Evidence.live ? Evidence.live() : null;
-    const chainN = liveChain ? (liveChain[1] || 1) : 1;
-    const entryLabel = (indirect?'连带':'')+label;
-    p.latest = {amount, label:entryLabel, t:G.t};
-    const topRecent = p.recent[0];
-    if(topRecent && topRecent.label===entryLabel && topRecent.at!=null && G.t-topRecent.at<1.5){
-      topRecent.amount += amount;
-      topRecent.count = (topRecent.count || 1) + 1;
-      topRecent.t = G.livedTime;
-      topRecent.at = G.t;
-      topRecent.big = true;
-      topRecent.chain = Math.max(topRecent.chain || 1, chainN);
-    }else{
-      p.recent.unshift({
-        ...p.latest, t:G.livedTime, at:G.t, id:++p.recentSeq, count:1,
-        big:amount>=2000 || chainN>=2, chain:chainN
-      });
-      if(p.recent.length>4)p.recent.pop();
-    }
-    return amount;
   }
 
   // 旧城的住宅和商场与马路共用地图。增援的出发点也要在对应场所内。
@@ -598,7 +530,7 @@ const PURSUIT = (function(){
     }
     Comedy.slip(u,poo);
     G.ownerSlips++;
-    record('ownerSlips',null,{source:poo});
+    Claims.record('ownerSlips',null,{source:poo});
     questTick('ownerslip',1);
     sfx.slip();
     popText(u.x,u.y-22,'滑倒！','#ffe69a',18);
@@ -817,5 +749,5 @@ const PURSUIT = (function(){
     }
   }
 
-  return {tiers, rates:VALUATION3.rates, reset, record, info, label, unlocked, eligible, checkSlip, update};
+  return {tiers, rates:VALUATION3.rates, reset, record:Claims.record, info, label, unlocked, eligible, checkSlip, update};
 })();

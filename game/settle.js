@@ -36,50 +36,18 @@ function gameOver(byTime, cause){
     ? ['被猫拦住了', '猫按住了你的鼻尖。你们大眼瞪小眼，一直等到住户赶来。']
     : DEATH_TEXT[kind] || ['意外出局', '潮湾保险正在调查现场。'];
 
-  el('ttl').textContent = t[0];
-  el('sub').textContent = t[1];
-  const p=G.pursuit;
-  if (p){
-    G3.closeClaim();
-    G.deathBy=kind;
-    el('final').textContent=p.loss.toLocaleString('zh-CN');
-    const rank=rankOf(p.loss), next=nextRankOf(p.loss);
-    el('rank').textContent=rank[1];
-    el('rankSlogan').textContent=rank[2];
-    el('next').textContent=next
-      ? '再造成 ¥' + (next[0]-p.loss).toLocaleString('zh-CN') + ' 损失可获「' + next[1] + '」'
-      : '已获得最高称号';
-    const ratio=next ? (p.loss-rank[0])/(next[0]-rank[0]) : 1;
-    el('rankFill').style.width=(ratio*100).toFixed(1)+'%';
-    const report=REPORT3.compute({G});
-    report.requests=Satire.attachment();
-    REPORT3.apply(report);
-  } else {
-    const sc = Math.round(G.score || 0);
-    const rank = rankOf(sc), next = nextRankOf(sc);
-    el('final').textContent = sc.toLocaleString('zh-CN');
-    el('rank').textContent = rank[1];
-    el('rankSlogan').textContent = rank[2];
-    el('next').textContent = next
-      ? '再差 ' + (next[0] - sc).toLocaleString('zh-CN') + ' 分可获「' + next[1] + '」'
-      : '已获得最高称号';
-    const ratio = next ? (sc - rank[0]) / (next[0] - rank[0]) : 1;
-    el('rankFill').style.width = (ratio * 100).toFixed(1) + '%';
-  }
-
-  // 存档
-  const entry = {
-    s: p ? p.loss : Math.round(G.score),
-    r: el('rank').textContent,
-    d: Date.now(),
-    t: Math.round(G.livedTime),
-    k: kind
-  };
-  // 一案一次，翻页、重绘及历史记录复用同一笔赔款。
-  entry.rate = entry.s < 150000 ? 2 + Math.floor(Math.random() * 19) : 0;
-  entry.payout = Math.round(entry.s * entry.rate / 100);
+  G3.closeClaim();
+  G.deathBy=kind;
+  const report=REPORT3.compute({G});
+  report.requests=Satire.attachment();
+  const claim=settleClaim(G.pursuit,kind,G.livedTime,Date.now(),Math.random);
+  const {entry}=claim;
   if(!entry.rate)entry.denial=Satire.denial(entry.d);
-  const res = recordScore(entry);
-  Tide.settlement(t,entry,res);
+  const result=recordScore(entry);
+  CITYUI.close();
+  document.exitPointerLock();
+  Casebook.finish(entry);
+  const story=TideStory.resolveEnding(kind);
+  Tide.conclusion={title:t[0],reason:t[1],...claim,result,report,story};
   sfx.gameOver();
 }

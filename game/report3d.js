@@ -80,5 +80,5 @@ const REPORT3 = (function(){
     };
   }
 
-  return {compute,apply(report){Tide.report=report;}};
+  return {compute};
 })();
