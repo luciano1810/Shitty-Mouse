@@ -244,7 +244,3 @@ function updateEvents(dt){
   G.evt=e; G.evtT=e.dur; G.evtNext=rnd(11,18);
   e.apply?.(scene);
 }
-
-function clearEventState(){
-  G.evtQuiet=0;
-}

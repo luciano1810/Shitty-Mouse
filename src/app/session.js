@@ -6,7 +6,10 @@ Tide.damageSerial=1;
 Tide.envTimings=[];
 Tide.submitTimings=[0,0,0];
 Tide.lastSnapMs=0;
-Tide.prof={sum:{},max:{},n:0,reset(){this.sum={};this.max={};this.n=0;},
+Tide.prof={
+  start(){this.since=performance.now();},
+  mark(key){const t=performance.now();this.add(key,t-this.since);this.since=t;},
+  sum:{},max:{},n:0,reset(){this.sum={};this.max={};this.n=0;},
   add(k,ms){this.sum[k]=(this.sum[k]||0)+ms;if(ms>(this.max[k]||0))this.max[k]=ms;},
   report(){const out={};for(const k in this.sum)out[k]=[+(this.sum[k]/Math.max(1,this.n)).toFixed(2),+(this.max[k]||0).toFixed(1)];return out;}
 };
@@ -343,9 +346,12 @@ function tidePrepare(){
   return 'ready';
 }
 function tideBoot(){
-  // Validate the host boundary once, before starting the first round.
-  for(const [name,fn] of Object.entries({tideTick,tidePrepare,tideMap,'Tide.command':Tide.command,'Tide.resetRound':Tide.resetRound})){
-    if(typeof fn!=='function')throw new Error('runtime/session.js -> '+(name.startsWith('Tide.')?'runtime/controls.js -> ':'')+name+' missing');
+  // 分段装载时只在第一次进入宿主入口处检查脚本边界。
+  for(const [name,fn,file] of [
+    ['tideTick',tideTick,'session'],['tidePrepare',tidePrepare,'session'],['tideMap',tideMap,'session'],
+    ['Tide.command',Tide.command,'controls'],['Tide.resetRound',Tide.resetRound,'world/round']
+  ]){
+    if(typeof fn!=='function')throw new Error('src/app/'+file+'.js -> '+name+' missing');
   }
   try{const s=JSON.parse(localStorage.getItem('sm3.cam'));if(s)C3.setSettings(s);}catch(_){}
   return tideSnapshot();
@@ -371,7 +377,7 @@ function tideTick(seconds,commands){
   }else if(G3.started&&!G.over&&(!G3.paused||Tide.redraw)){
     const measure=!!(Tide.readback||Tide.benchMode);
     const t0=measure?performance.now():0;
-    update(G3.paused?0:dt);
+    advanceGame(G3.paused?0:dt);
     const t1=measure?performance.now():0;
     draw();
     if(measure){

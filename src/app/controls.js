@@ -326,27 +326,6 @@ const CITYUI=(()=>{
     setWaypoint,getWaypoint:()=>waypoint,clearWaypoint(){waypoint=null;},
     reset(){zone=banner=waypoint=inside=north=picker=null;map=false;wingParts=[];dirty++;}};
 })();
-Tide.resetRound=()=>{
-  CITYUI.reset();UI3.reset();Tide.conclusion=null;Tide.struggle=null;
-  G.paused=false;
-  StoryKit.reset();
-  const begun=performance.now();Tide.loading=!G3.booted;reset();
-  if(typeof rat!=='undefined'){
-    if(typeof CB3!=='undefined'&&CB3.prewarm)CB3.prewarm(rat.x/TILE,rat.y/TILE,84);
-    if(typeof CITYACT!=='undefined'&&CITYACT.prewarm)CITYACT.prewarm(rat.x,rat.y,24);
-  }
-  Tide.gpuWarmed=false;
-  Tide.loading=false;
-  console.log('场景准备',Math.round(performance.now()-begun),'ms');
-};
-Tide.beginRun=origin=>{
-  Tide.roomSerial=Tide.sentDamage=undefined;
-  Tide.origin=origin==='airport'?'airport':'home';
-  if(Tide.origin==='airport'){
-    TIDE_FRAME.start();
-  }
-  Assignments.start(Tide.origin);
-};
 Tide.command=cmd=>{
   const [op,a,b,c,d,e,f,g]=cmd;
   const canvas=document.getElementById('c3');

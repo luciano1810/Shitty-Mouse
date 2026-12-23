@@ -1,14 +1,5 @@
-/* =========================================================
-   init —— 开局 / 重置
-   ========================================================= */
-
-function reset(){
-  ROOFS3.reset();
-  WorldManager.reset();
-  resizeListeningArea();
-  buildGround();
-  buildAttic();
-
+// 仅重置本局的数据。地图与系统实例由应用准备，原有数组引用留给当前场景的持有者。
+function resetSimulation(burrow,weather){
   G.running = true; G.over = false; G.t = 0; G.time = 0; G.lives = 1;
   G.combo = 0; G.comboT = 0; G.maxCombo = 0;
   G.chain = 0; G.chainT = 0; G.bestChain = 0;
@@ -21,7 +12,7 @@ function reset(){
   G.noise = 0; G.lamp = 0; G.lampOn = false; G.lampGlow = 0;
   G.mess = 0; G.messGrow = 0;
 
-  Burrow.reset();
+  burrow.reset();
   G.inPipe = false; G.pipe = G.fall = null;
   G.tvT = 0; G.washT = 0; G.quietT = 0; G.lampBoost = 0;
   G.hitStop = 0; G.chainBonus = 0;
@@ -36,7 +27,7 @@ function reset(){
   G.killfeed.length = 0; G.news.length = 0; G.debris.length = 0;
   G.scorch.length = 0; G.blasts.length = 0;
   G.chaosKills = 0; G.chaosLevel = 0; G.chaosLevelF = 0;
-  WX.reset();
+  weather.reset();
   G.npcs = [];
   G.npcHits = 0;
   G.carSlips = 0; G.carCrashes = 0;
@@ -46,14 +37,9 @@ function reset(){
   G._npcTick = G.npcSpreadT = 0;
   G.livedTime = 0; G.deathBy = '';
   G.quest=null;
-  PURSUIT.reset();
-  Casebook.reset();Senses.reset();Response3.reset();
+}
 
-  /* 每家一个主人：自己家就是他的床，他在那儿睡。
-     ---------------------------------------------------------
-     以前这里只遍历 RESIDENCES（邻居家），出生点那栋是
-     buildHouseGround 单独生成的，不在这个列表里 —— 所以
-     玩家所在的房子里永远没有主人。现在补上它。 */
+function placeHouseholds(){
   G.owners = [];
   for (const r of RESIDENCES){
     const ow = makeOwner(
@@ -79,13 +65,10 @@ function reset(){
     home.houseLabel = '你自己的窝';
     G.owners.push(home);
   }
-
-  // 兜底：极端情况下至少有一个
-  if (!G.owners.length){
-    G.owners.push(makeOwner(HX(3)*TILE, HY(2.2)*TILE, 0));
-  }
   G.owner = G.owners[0];   // 兼容旧代码里对"最近的那个主人"的引用
+}
 
+function resetPlayer(){
   // 出生在客厅正对电视的位置，开局视线自然落在电视、茶几果盘与扫地机上
   rat.x = HX(20.0)*TILE; rat.y = HY(12.2)*TILE;
   rat.vx = rat.vy = 0; rat.ang = -Math.PI * 0.5;
@@ -104,11 +87,8 @@ function reset(){
   rat.gutTypes = ['cheese'];
   rat.pouch=0;rat.usedPouchUntil=-1;
   rat.trail = [];
+}
 
-  buildSources();
-  Equipment.reset();
-  buildNPCs();
-
-  CrowdArea.reset();
-  hud();
+function clearEventState(){
+  G.evtQuiet=0;
 }

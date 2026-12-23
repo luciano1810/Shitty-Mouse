@@ -98,7 +98,7 @@ src/app/settlement/incident.js
 game/chaos.js
 src/sim/npc/cats/identity.js
 src/sim/items/household.js
-game/init.js
+src/sim/init.js
 src/sim/physics/collision.js
 src/sim/navigation/path.js
 src/sim/navigation/steer.js
@@ -150,6 +150,10 @@ src/app/items/search.js
 game/events.js
 src/sim/environment/weather.js
 src/app/weather.js
+src/sim/world/surface.js
+src/sim/player/energy.js
+src/sim/frame.js
+src/sim/npc/households.js
 game/update.js
 game/quest.js
 game/news3d.js
@@ -367,7 +371,8 @@ src/sim/physics/rigid.js
 src/sim/damage/loose.js
 src/app/items/placement.js
 src/app/physics/dynamics.js
-runtime/controls.js
+src/app/controls.js
+src/app/world/round.js
 runtime/evidence.js
 runtime/achievements.js
 runtime/casebook.js
@@ -446,4 +451,5 @@ runtime/chapter7_8_port_cape.js
 runtime/chapter9_10_sail_finale.js
 src/app/actions.js
 src/app/audio.js
-runtime/session.js
+src/app/update.js
+src/app/session.js

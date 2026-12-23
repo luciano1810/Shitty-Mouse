@@ -18,8 +18,6 @@ const G3 = (function(){
 
   /* 模拟字段可能 undefined：统一走这个读取器 */
   const num = (v, d) => (typeof v === 'number' && isFinite(v)) ? v : d;
-
-  let lastDt = 0.016;
   let lastNoTargetT = -9;
   let highlightRing = null;
   let highlightBeam = null;
@@ -1143,6 +1141,8 @@ const G3 = (function(){
   }
 
   api.afterReset = function(){
+    if(!api.booted)preBoot();
+    api.wasInHole=false;
     clearKeys();
     Interactions.reset();
     /* 如果上一局在楼里/电梯里，先把城市状态复位到室外。 */
@@ -1877,9 +1877,9 @@ const G3 = (function(){
         }
         mdl._poseTick = (mdl._poseTick === undefined) ? ((o.seed || o.idx || 0) & 7) : (mdl._poseTick + 1);
         if (stride > 1 && (mdl._poseTick % stride) !== 0){
-          mdl._accDt = (mdl._accDt || 0) + lastDt;
+          mdl._accDt = (mdl._accDt || 0) + displayDt;
         } else {
-          const stepDt = lastDt + (mdl._accDt || 0);
+          const stepDt = displayDt + (mdl._accDt || 0);
           mdl._accDt = 0;
           try { mdl.update(sleeping && !bed?{...o,state:'routine'}:o, stepDt); } catch (e) {}
           mdl._poseVer = (mdl._poseVer || 0) + 1;
@@ -2058,10 +2058,10 @@ const G3 = (function(){
       ratModel.group.position.set(w3x(rat.x),rat.jetLift||(y+(rat.prankLift||0)+(rat.jumpY||0)),w3z(rat.y));
       if(TIDE_FRAME.inside())TIDE_AIRPORT.seatPose(ratModel.group.position);
       ratModel.group.userData.held=!!catchSeq;
-      ratModel.update(rat,lastDt);
+      ratModel.update(rat,displayDt);
       if (ratModel.group.rotation){
         const heading=CITYGAME.stairHeading(ratModel.group.position,modelYawOf(rat),ratVisYaw);
-        ratVisYaw = smoothYaw(ratVisYaw,heading,lastDt);
+        ratVisYaw = smoothYaw(ratVisYaw,heading,displayDt);
         window.CONTACT3?.facing(ratVisYaw);
         const root=ratModel.group;
         root.rotation.set(0,ratVisYaw,0);
@@ -2130,9 +2130,9 @@ const G3 = (function(){
   /* ---------- 渲染 ---------- */
   function render(){
     if (!api.booted || !api.ready) return;
-    const dt = lastDt;
-    const _bp=typeof Tide!=='undefined'&&Tide.benchMode;
-    let _bt=_bp?performance.now():0;
+    const dt = displayDt;
+    const profile=Tide.benchMode?Tide.prof:null;
+    profile?.start();
     // 轿厢、乘客与镜头共用这一帧的高度，不能先渲染角色再移动电梯。
     if(!api.paused && !G.over)CITYGAME.updateVertical(dt);
 
@@ -2152,16 +2152,16 @@ const G3 = (function(){
 
     // 列车、脚下位置、模型和镜头同帧更新，避免高速移动时镜头落后一帧。
     BAYRAIL.update(dt,{paused:G.paused,player:{x:rat.x/40,z:rat.y/40}});
-    if(_bp){const _n=performance.now();Tide.prof.add('r.bayrail',_n-_bt);_bt=_n;}
+    profile?.mark('r.bayrail');
     C3.update(dt);
     TIDE_ISLES.camera(R3.camera);
     R3.setFocus(rat.x, rat.y);
     R3.updateSky();
     W3.setFloor(G.floor);
     if (!G.inBuilding) W3.sync(G.t);
-    if(_bp){const _n=performance.now();Tide.prof.add('r.cam_w3',_n-_bt);_bt=_n;}
+    profile?.mark('r.cam_w3');
     api.syncWorld();
-    if(_bp){const _n=performance.now();Tide.prof.add('r.syncWorld',_n-_bt);_bt=_n;}
+    profile?.mark('r.syncWorld');
 
     /* 交互演出：必须放在 syncWorld 之后，根节点的位移/缩放才是叠加
        在“本帧正确位置”上的，而不是被 syncWorld 覆盖掉。 */
@@ -2204,7 +2204,7 @@ const G3 = (function(){
       if (typeof F3 !== 'undefined' && F3.update) F3.update(dt);
     } catch (e) {}
 
-    if(_bp){const _n=performance.now();Tide.prof.add('r.pose_pf3',_n-_bt);_bt=_n;}
+    profile?.mark('r.pose_pf3');
     if (typeof FX3 !== 'undefined' && FX3.update){
       try {
         const fxPolice = typeof PATROL3 !== 'undefined' && PATROL3.policeList ? PATROL3.policeList() : [];
@@ -2221,7 +2221,7 @@ const G3 = (function(){
         });
       } catch (e) {}
     }
-    if(_bp){const _n=performance.now();Tide.prof.add('r.fx3',_n-_bt);_bt=_n;}
+    profile?.mark('r.fx3');
     /* 天气视觉必须最后写：雾、天空、灯光会被它整体改一遍 */
     if (typeof WX3 !== 'undefined' && WX3.update){
       try {
@@ -2229,7 +2229,7 @@ const G3 = (function(){
                          fires: G.fires, debris: G.debris, camera: R3.camera });
       } catch (e) {}
     }
-    if(_bp){const _n=performance.now();Tide.prof.add('r.wx3',_n-_bt);_bt=_n;}
+    profile?.mark('r.wx3');
     /* 城市需要看见高楼：在天气写完雾之后把雾夹到可读范围 */
     try { if (typeof CITYGAME !== 'undefined' && CITYGAME.applyAtmosphere) CITYGAME.applyAtmosphere(); } catch (e){}
 
@@ -2242,13 +2242,13 @@ const G3 = (function(){
       ratModel.group.position.set(w3x(rat.x), rat.jetLift || (y + (rat.prankLift || 0) + (rat.jumpY || 0)), w3z(rat.y));
       ratModel.fitTail?.();
     }
-    if(_bp){const _n=performance.now();Tide.prof.add('r.citygame',_n-_bt);_bt=_n;}
+    profile?.mark('r.citygame');
 
     C3.finishFrame();
     // 在 Three.js 渲染前同步逆矩阵，投影使用本帧最终的镜头姿态。
     C3.camera.updateMatrixWorld();
     api.updatePointer(dt);
-    if(_bp){const _n=performance.now();Tide.prof.add('r.pointer',_n-_bt);_bt=_n;}
+    profile?.mark('r.pointer');
     DAY3.rate(performance.now(),api.started && !api.paused && !G.over);
     R3.render();
 
@@ -2260,47 +2260,6 @@ const G3 = (function(){
       if (typeof UI3 !== 'undefined' && UI3.setFps) UI3.setFps(fpsShow);
     }
   }
-
-  /* =========================================================
-     接管主循环
-     ========================================================= */
-  const _reset = reset;
-  const _update = update;
-
-  reset = function(){
-    window.CONTACT3?.clearLegacy();
-    _reset();
-    TIDE_JET_HAZARD.reset();
-    DAY3.reset();
-    FINISH3.reset();
-    NEAR3.reset();
-    // WX.reset 已由模拟层 reset 调用，与本局时钟同时重新开始。
-    if (!api.booted) preBoot();
-    api._wasInHole=false;
-    api.afterReset();
-  };
-
-  update = function(dt){
-    lastDt = Math.min(0.05, dt);
-    if (!api.started || api.paused){
-      if (api.booted) C3.update(lastDt);
-      return;
-    }
-    if (G.over){ if (I3.busy()) I3.cancel(); return; }
-    DAY3.advance(dt);
-    _update(dt);
-    if(!G.over && G.running)Comedy.update(dt);
-
-    /* 交互键和原地停留共用一次钻洞动作。 */
-    if (typeof G !== 'undefined'){
-      if (G.inHole && !api._wasInHole){
-        api._wasInHole = true;
-        if (!I3.busy()) I3.play('hole', null, null);
-      } else if (!G.inHole){
-        api._wasInHole = false;
-      }
-    }
-  };
 
   /* 场景里可交互物的世界坐标 → 屏幕，供 UI 需要时用 */
   api.screenOfTarget = function(t){
@@ -2424,8 +2383,3 @@ const G3 = (function(){
 
   return api;
 })();
-
-/* 主循环最后调用 draw()，这里把 3D 渲染接上 */
-function draw(){
-  G3.renderFrame();
-}
