@@ -778,7 +778,7 @@
       G.cars.push(burnCar2);
       const siteFire2=TideFire.light({x:roadSpot.x,z:roadSpot.z,base:roadSpot.y,scope:'street'},30,true,0,true);
       Response3.crash(burnCar2);
-      let fc2=null,poopPlaced=false,sawSlipOrCrash=false;
+      let fc2=null,poopPlaced=false,sawSlipOrCrash=false,overhead;
       const origRand3=Math.random;
       try {
         Math.random=()=>0.05; // 保证压屎必滑
@@ -796,7 +796,8 @@
             const px=fc2.x+Math.sin(fc2.yaw)*2.5,pz=fc2.z+Math.cos(fc2.yaw)*2.5;
             const poo={x:px*TILE,y:pz*TILE,type:'chili',r:28,life:0,fresh:1,grip:2,fromRat:true,floor:0,onRoad:true};
             Evidence.begin('drop','消防车路障辣屎',poo,{x:px,z:pz});
-            G.poops.push(poo);
+            overhead={...poo,deckY:fc2.y+6};
+            G.poops.push(overhead,poo);
             poopPlaced=true;
           }
           if(fc2 && (fc2.effect?.slipT>0 || fc2.effect?.crashed)){
@@ -809,6 +810,7 @@
       }
       assert.ok(fc2 && poopPlaced,'应派出第二辆消防车并在其前方路面放置屎');
       assert.ok(sawSlipOrCrash,'CL3 消防车碾过路面屎应走普通车辆打滑逻辑');
+      assert.ok(!overhead.flat,'同坐标上层路面不受地面车轮影响');
       assert.ok(Response3.stats().engineSkids>=1,'Response3 应统计到消防车打滑/事故');
       assert.ok(siteFire2.life>0,'打滑中的消防车不得扑灭现场明火');
       Response3.reset();

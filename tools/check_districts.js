@@ -462,10 +462,16 @@
     G.t+=1/30;DistrictPlay.update(1/30);updateNPCs(1/30);
   }
   assert.equal(Passengers.riding(courier),eb1,'保洁完成后原骑手重新上车');
-  const wheel=eb1.mesh.frontWheel.rotation.x;
-  G.t+=1/30;DistrictPlay.update(1/30);updateNPCs(1/30);
-  assert.ok(eb1.mesh.frontWheel.rotation.x>wheel&&Math.abs(Math.hypot(courier.x-eb1.x,courier.y-eb1.y)-.12*TILE)<1e-6,
-    '复骑后车轮转动，骑手保持座位偏移');
+  // 路尽头允许先掉头，转向过程车轮静止。观察到行驶一米再结束。
+  const wheel=eb1.mesh.frontWheel.rotation.x,bx=eb1.x,by=eb1.y;
+  let distance=0;
+  for(let i=0;i<90&&distance<TILE;i++){
+    G.t+=1/30;DistrictPlay.update(1/30);updateNPCs(1/30);
+    distance=Math.hypot(eb1.x-bx,eb1.y-by);
+    assert.ok(Math.abs(Math.hypot(courier.x-eb1.x,courier.y-eb1.y)-.12*TILE)<1e-6,
+      '复骑后转向和前进全程保持车座偏移');
+  }
+  assert.ok(distance>=TILE&&eb1.mesh.frontWheel.rotation.x>wheel,'原人原车复骑后继续行驶');
   // Second e-bike triggered directly by player E ('吓翻外卖电动车') always works immediately
   const eb2=DistrictPlay.debugEbike({x:50*TILE,y:50*TILE,yaw:Math.PI/2,reckless:false,brand:'blue'});
   rat.x=eb2.x;rat.y=eb2.y;

@@ -184,7 +184,7 @@
   assert.equal(CITYDAMAGE.stats().waiting,1,'独立气罐破坏后应引爆');
   assertBalanced('after street explosive and spark-fire props');
 
-  // 1j. 辣椒屎打滑撞毁直接起火 + 辣椒屎贴着抛锚车烤燃 + 汽水气泡屎爆开引爆油桶与抛锚车
+  // 1j. 辣椒屎打滑撞毁直接起火 + 漏油后点燃 + 汽水泡沫推翻轻物
   cleanRun();
   G.t=28;
   G.poops.length=0;
@@ -201,11 +201,15 @@
   const chiliGround={x:52.6*TILE,y:52*TILE,type:'chili',r:26,life:0,fresh:1,grip:2,fromRat:true,floor:0};
   Evidence.begin('drop','辣椒屎灼烧',chiliGround,{x:52.6,z:52});
   G.poops.push(chiliGround);
-  for(let k=0;k<4;k++){G.t+=.35;CITYDAMAGE.update(.35);}
+  G.t+=.35;CITYDAMAGE.update(.35);
+  assert.equal(stallForChili.burning,0,'油箱完好时不应被辣椒点燃');
+  stallForChili.fuelLeaking=true;
+  G.t+=.35;CITYDAMAGE.update(.35);
   assert.ok(stallForChili.burning>0,'辣椒屎落在抛锚车旁应迅速引燃漏油');
   G.cars.length=0;G.poops.length=0;
 
-  // 汽水气泡屎 1.65s 爆开引爆邻近油桶 + 引燃旁边抛锚车
+  // 汽水气泡屎 只推翻轻物，保留附近油桶与车辆
+  const sodaCone=makeProp(150,151,'cone');
   const sodaBarrel=makeProp(150,150,'barrel');
   const stallForSoda={kind:'sedan',x:151.4*TILE,y:150*TILE,w:96,h:48,deckY:0,dir:0,speed:0,crashed:true,burning:0,exploded:false,ratCrash:true};
   G.cars.push(stallForSoda);
@@ -213,59 +217,26 @@
   Evidence.begin('drop','汽水气泡屎',sodaPoo,{x:150.5,z:150});
   G.poops.push(sodaPoo);
   G.t+=.1;CITYDAMAGE.update(.1);
-  assert.equal(sodaBarrel.broken,true,'汽水气泡屎爆开应直接引爆邻近油桶');
-  assert.ok(stallForSoda.burning>0,'汽水气泡屎爆开应引燃邻近抛锚车');
+  assert.ok(sodaPoo.sodaPopped&&sodaCone.broken,'泡沫冲击推翻附近路锥');
+  assert.equal(sodaBarrel.broken,false,'泡沫不引爆钢制油桶');
+  assert.equal(stallForSoda.burning,0,'泡沫不点燃抛锚车');
   G.cars.length=0;G.poops.length=0;
-  assertBalanced('after chili and soda poop ignition');
+  assertBalanced('after fuel ignition and foam');
 
-  // 1k. 抛锚车补刀引燃：老鼠/金丝熊冲刺 3 次砸出火星引燃抛锚车，卡皮巴拉 2 次引燃
-  cleanRun();
-  G.t=29;
-  rat.hero='rat';
-  const stalledTraffic={active:true,x:58,y:0,z:58,yaw:0,speed:0,scale:1,type:'sedan',highway:false,
-    effect:{kind:'sedan',x:58*TILE,y:58*TILE,w:96,h:48,deckY:0,dir:0,speed:0,crashed:true,burning:0,exploded:false,ratCrash:true}};
-  for(let k=0;k<2;k++){
-    CITYPLAY.nudgeTraffic(stalledTraffic,mockMesh,true);
-    assert.equal(stalledTraffic.effect.burning,0,'老鼠前 2 次补刀撞抛锚车尚未引燃');
+  // 1k. 冲撞仍会留下损伤，重复撞击和已漏油都不足以单独点火。
+  for(const hero of ['rat','hamster','capybara']){
+    cleanRun();
+    rat.hero=hero;
+    const effect={kind:'sedan',deckY:0,crashed:true,burning:0,exploded:false,ratCrash:true};
+    const stalled={active:true,x:58,y:0,z:58,yaw:0,speed:0,scale:1,type:'sedan',highway:false,effect};
+    for(let k=0;k<4;k++){
+      if(k===2)effect.fuelLeaking=true;
+      CITYPLAY.nudgeTraffic(stalled,mockMesh,true);
+    }
+    assert.equal(effect.bashHits,4,'冲击抵达原车');
+    assert.equal(effect.burning,0,hero+' 的冲撞不产生火源');
+    assertBalanced('stalled-car impacts');
   }
-  CITYPLAY.nudgeTraffic(stalledTraffic,mockMesh,true);
-  assert.ok(stalledTraffic.effect.burning>0,'老鼠第 3 次补刀冲刺抛锚车应成功砸出火星引燃');
-
-  rat.hero='capybara';
-  const stalledCapy={active:true,x:64,y:0,z:58,yaw:0,speed:0,scale:1,type:'sedan',highway:false,
-    effect:{kind:'sedan',x:64*TILE,y:58*TILE,w:96,h:48,deckY:0,dir:0,speed:0,crashed:true,burning:0,exploded:false,ratCrash:true}};
-  for(let k=0;k<2;k++)CITYPLAY.nudgeTraffic(stalledCapy,mockMesh,true);
-  assert.ok(stalledCapy.effect.burning>0,'卡皮巴拉 2 次补刀冲刺抛锚车应引燃');
-  assertBalanced('after stalled-car bash ignition');
-
-  // 1l. 屎让消防车打滑甩尾，使其无法喷水熄灭火势（含高度隔离与辣屎引燃）
-  cleanRun();
-  G.t=32;
-  const burningCar={kind:'sedan',x:50*TILE,y:50*TILE,w:96,h:48,deckY:0,dir:0,yaw:0,speed:0,crashed:true,burning:12,exploded:false,ratCrash:true};
-  G.cars.push(burningCar);
-  rat.x=52*TILE;rat.y=46*TILE;
-  const siteFire=TideFire.light({x:50,z:50,base:0,scope:'street'},25,true,0,true);
-  Response3.crash(burningCar);
-  assert.equal(Response3.stats().fireJobs,1,'起火车辆应派出消防车');
-  // 高架上的屎不应绊倒地面消防车
-  const highPoo={x:50*TILE,y:38*TILE,type:'normal',r:26,life:0,fresh:1,grip:2,fromRat:true,floor:0,deckY:6};
-  G.poops.push(highPoo);
-  G.t+=3;Response3.update(.1);
-  assert.equal(Response3.stats().engineSkids,0,'高架桥上的屎不应让地面消防车打滑');
-  // 消防车进场路线（yaw=0 时位于 z-10）放一坨辣椒屎
-  const slipsBefore=G.carSlips||0;
-  const ftTrap={x:50*TILE,y:40*TILE,type:'chili',r:26,life:0,fresh:1,grip:2,fromRat:true,floor:0};
-  Evidence.begin('drop','拦消防车辣屎',ftTrap,{x:50,z:40});
-  G.poops.push(ftTrap);
-  for(let k=0;k<40;k++){G.t+=.15;Response3.update(.15);}
-  assert.equal(Response3.stats().engineSkids,1,'消防车碾过进场路线上的屎应打滑甩尾');
-  assert.equal(ftTrap.flat,true,'消防车碾过的屎应被压扁消耗');
-  assert.equal(G.carSlips,slipsBefore+1,'消防车打滑应计入车辆打滑统计');
-  assert.ok(siteFire.life>0,'打滑后的消防车不得喷水熄灭现场明火');
-  assert.ok(burningCar.burning>0,'打滑后的消防车不得扑灭燃烧中的车辆');
-  // 停下后辣屎应引燃消防车打滑落点
-  assert.ok(G.fires.length>=2,'消防车踩辣屎打滑停下后应在落点起火');
-  assertBalanced('after fire engine skid sabotage');
 
   // =========================================================================
   // 2. 房子承重墙与坍塌平衡验证
