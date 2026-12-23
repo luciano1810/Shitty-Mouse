@@ -77,7 +77,9 @@ src/sim/settlement/close.js
 game/scores.js
 game/settle.js
 game/report3d.js
-game/day3d.js
+src/sim/environment/clock.js
+src/render/environment/daylight.js
+src/app/settings/visual.js
 game/routines3d.js
 game/lighting3d.js
 game/nearby3d.js
