@@ -1,5 +1,5 @@
 // 角色只对同一楼层的设施作出反应，沿用既有避险、行走和维修任务。
-function npcService({repairTasks,cashPiles,attractZones,evacScopes,currentScope,getPlan,move,safety,completeRepair}){
+function npcService({repairTasks,cashPiles,attractZones,evacScopes,currentScope,getPlan,safety,completeRepair}){
   const T=TILE,now=()=>G.t;
   function steerNpcToward(n, tx, ty, speed, dt) {
     const dx = tx - n.x, dy = ty - n.y, d = Math.hypot(dx, dy);
@@ -12,8 +12,12 @@ function npcService({repairTasks,cashPiles,attractZones,evacScopes,currentScope,
     const vx = (dx / d) * speed, vy = (dy / d) * speed;
     n.vx = vx; n.vy = vy;
     n.ang = Math.atan2(dy, dx);
-    move(n,dx/d*step,dy/d*step);
-    humanStride(n,speed/T,dt);
+    const x=n.x,y=n.y;
+    stepPedestrian(n,dx/d*step,dy/d*step,12);
+    safety.finishStep(n,x,y);
+    const travelled=Math.hypot(n.x-x,n.y-y);
+    n.walkSpeed=dt>0?travelled/dt:0;
+    humanStride(n,travelled/T,dt);
     return Math.hypot(tx-n.x,ty-n.y);
   }
   function sayBubble(n,txt,dur){

@@ -127,11 +127,13 @@
     G.fires.length = 0;
 
     // 1.3 ATM 钞票疯抢 -> 附近路人主动跑来抢钱形成人墙
-    const atm2 = { id: 't-atm2', type: 'atm', name: 'ATM', label: '取点现金', px: 220 * T, py: 90 * T, baseY: 0, indoor: false, variant: { key: 'cash' }, parts: {} };
-    setRat(220, 90);
-    const ped1 = spawnNPC('walker', 225, 90);
-    const ped2 = spawnNPC('shopper', 215, 90);
-    G.npcs.push(ped1, ped2);
+    const atm2 = { id: 't-atm2', type: 'atm', name: 'ATM', label: '取点现金', px: 225.5 * T, py: 87.5 * T, baseY: 0, indoor: false, variant: { key: 'cash' }, parts: {} };
+    setRat(225.5, 87.5);
+    const ped1 = spawnNPC('walker', 230, 87);
+    const ped2 = spawnNPC('shopper', 220, 87);
+    // 第三人隔着一排实体障碍，接到同一任务也不能穿过去。
+    const behindWall=spawnNPC('walker',225,92);
+    G.npcs.push(ped1,ped2,behindWall);
     const d1Before = Math.hypot(ped1.x - atm2.px, ped1.y - atm2.py);
     TideWorldSystems.onCityActUse(atm2);
     assert.ok(TideWorldSystems.stats().cashPiles >= 1, 'ATM 生成真实钞票堆');
@@ -139,10 +141,13 @@
     const d1After = Math.hypot(ped1.x - atm2.px, ped1.y - atm2.py);
     assert.ok(d1After < d1Before - 15, '路人被钞票吸引主动跑向钞票堆形成人墙');
 
+    assert.ok(behindWall._wsCash && behindWall.y>=92*T+12 && !isBlockedAt(behindWall.x,behindWall.y,12),
+      '被钞票吸引时仍遵守行人碰撞半径');
+
     // 1.4 垃圾桶翻倒 + 真刚体 + NPC 走来真实扶起恢复（非自动神奇复原）
-    const trashRec = { id: 't-tr', type: 'trash', name: '垃圾桶', label: '撞翻垃圾桶', px: 250 * T, py: 92 * T, baseY: 0, indoor: false, variant: { key: 'bin' }, parts: {} };
-    setRat(250, 92);
-    const cleaner = spawnNPC('staff', 252, 92);
+    const trashRec = { id: 't-tr', type: 'trash', name: '垃圾桶', label: '撞翻垃圾桶', px: 246.5 * T, py: 92.5 * T, baseY: 0, indoor: false, variant: { key: 'bin' }, parts: {} };
+    setRat(246.5, 92.5);
+    const cleaner = spawnNPC('staff', 248, 92);
     G.npcs.push(cleaner);
     TideWorldSystems.onCityActUse(trashRec);
     assert.ok(trashRec.needsNpcRepair, '垃圾桶标记需 NPC 收拾');

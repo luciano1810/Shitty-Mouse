@@ -37,7 +37,6 @@ const DistrictPopulation=(()=>{
   function update(state,x,z,unit,strict,population,daily,visible){
     if(Math.hypot(x-lastX,z-lastZ)<3)return streetHours(state,x,z,unit,daily,visible);
     lastX=x;lastZ=z;
-    population.rememberItems();
     for(const g of awake){
       if(Math.hypot((g.i+.5)*SIDE-x,(g.j+.5)*SIDE-z)<SLEEP)continue;
       // 离开出生街区但仍在追逐或在镜头内的角色要保留。

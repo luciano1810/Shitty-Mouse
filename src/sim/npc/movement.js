@@ -1,3 +1,10 @@
+// 每次主动迈步都从上一个有效位置解算接触，网格和场景共用 resolveTile。
+function stepPedestrian(n,dx,dy,r){
+  const x=n.x,y=n.y;
+  n.x+=dx;n.y+=dy;
+  resolveTile(n,r,x,y);
+}
+
 function pedestrianMotion(query){
   /* =========================================================
      过马路用的几个小工具
@@ -283,8 +290,7 @@ function pedestrianMotion(query){
     if(!allowRoad && !onRoadNow && isRoadPoint(n.x+n.vx*dt,n.y+n.vy*dt)){
       n.vx=n.vy=0;n.path=[];n.pathT=0;
     }
-    n.x+=n.vx*dt;n.y+=n.vy*dt;
-    resolveTile(n, 11, n.x-n.vx*dt, n.y-n.vy*dt);
+    stepPedestrian(n,n.vx*dt,n.vy*dt,11);
     n.x = clamp(n.x, minWorldX()+12, W-TILE-12);
     n.y = clamp(n.y, minWorldY()+12, H-TILE-12);
     query.finishStep(n,stepPX,stepPY);
