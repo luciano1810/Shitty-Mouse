@@ -2145,7 +2145,7 @@ const CITYGAME = (function(){
 
   api.isVirtualTarget = function(t){
     return !!t && (t.kind === 'building' || t.kind === 'elevator' ||
-      t.kind === 'exit' || t.kind === 'marinaService' || t.kind === 'station' || t.kind === 'street' || t.kind === 'cityact');
+      t.kind === 'exit' || t.kind === 'marinaService' || t.kind === 'airportService' || t.kind === 'station' || t.kind === 'street' || t.kind === 'cityact');
   };
 
   api.useTarget = function(t){
@@ -2156,7 +2156,7 @@ const CITYGAME = (function(){
       return !!message;
     }
     if(t.ref?.newBay)return NEWBAY.use(t.ref.newBay);
-    if(t.ref?.airport)return TIDE_AIRPORT.use(t.ref);
+    if(t.kind==='airportService')return TIDE_AIRPORT.use(t.ref);
     if(t.kind==='street' && t.ref?.machine)return SITE3.operate(t.ref.machine);
     if(t.kind==='street' && t.ref?.column)return SITE3.smashColumn(t.ref.column);
     if(t.kind==='street' && t.ref?.plant)return TIDE_DISTRICT.use(t.ref);

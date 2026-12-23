@@ -518,14 +518,7 @@ const CITYACT=(()=>{
     return indoor.targets.filter(t=>!t.ref.broken);
   };
 
-  api.isTarget = function(t){
-    return !!(t && t.kind === 'cityact' && t.ref && t.ref.__act);
-  };
-
-  api.use = function(t){
-    if (!api.isTarget(t) || t.ref.broken) return false;
-    return startUse(t.ref, false);
-  };
+  api.use = t=>startUse(t.ref);
 
   api.update = function(dt, state){
 

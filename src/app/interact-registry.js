@@ -139,6 +139,6 @@ const Interactions=(()=>{
   const city=t=>CITYGAME.useTarget(t);
   register(['street'],{use:t=>t.ref.newBay||t.ref.machine||t.ref.column||t.ref.isle?city(t):animated(t,'item',city)});
   register(['cityact'],{use:t=>CITYACT.use(t)});
-  register(['elevator','station','marinaService','building','exit'],{use:city});
+  register(['elevator','station','marinaService','airportService','building','exit'],{use:city});
   return {register,probe,scan,update,reset,use,animated,reachable,connect(v){view=v;},get focus(){return focus;}};
 })();

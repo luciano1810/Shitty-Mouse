@@ -56,7 +56,7 @@ function flightDeck({session,game,inside,flight,available,isOpen,toast,wall}){
     for(let i=0;i<spots.length;i++){
       if(!canRead(i,x,z))continue;
       const q=spots[i],u=p.x0+q.x,v=p.y0+q.z;
-      list.push({kind:'cityact',ref:{airport:true,service:'leaflet',index:i},
+      list.push({kind:'airportService',ref:{airport:true,service:'leaflet',index:i},
         label:'拾起飞行笔记  '+keys[q.key],r:TILE*1.52,x:u*TILE,y:v*TILE,doorFocus:true,
         anchor:{x:u,z:v,base:p.floorY+TIDE_T1.deck(q.z)+.025,r:.23,h:.29}});
     }
@@ -66,7 +66,7 @@ function flightDeck({session,game,inside,flight,available,isOpen,toast,wall}){
       const d=state(g.id);
       if(!reachable(d,x-g.axis,z))continue;
       const u=p.x0+g.axis,v=p.y0+(d.open?57.19:59.18);
-      list.push({kind:'cityact',ref:{airport:true,service:'deck',gate:g.id,phase:d.open?'panel':'door'},
+      list.push({kind:'airportService',ref:{airport:true,service:'deck',gate:g.id,phase:d.open?'panel':'door'},
         label:d.open?'查看驾驶台':'打开驾驶舱门',r:TILE*(d.open?1.47:1.65),x:u*TILE,y:v*TILE,doorFocus:true,
         anchor:{x:u,z:v,base:p.floorY+base+.11,r:d.open?.37:.43,h:d.open?.84:1.62}});
     }

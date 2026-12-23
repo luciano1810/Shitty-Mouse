@@ -25,7 +25,7 @@ function airportServices({session,ruined,facility,deck,luggage,available,inside,
       const near=Math.hypot(x-u,z-v)<=radius;
       const base=p?p.floorY+dy:rat.deck?.y||.05;
       const [tx,tz]=p?[t.x0+u,t.y0+v]:TIDE_SITE.world(u,v);
-      targets.push({kind:'cityact',ref,label,r:40*radius,x:tx*40,y:tz*40,
+      targets.push({kind:'airportService',ref,label,r:40*radius,x:tx*40,y:tz*40,
         doorFocus:priority&&near,anchor:{x:tx,z:tz,base,r:.32,h:1.34}});
     }
     if(!p){

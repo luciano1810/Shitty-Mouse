@@ -334,9 +334,6 @@ const OpeningScene=(()=>{
       n.post={x:sp.x*T,y:sp.z*T,ang:look,type:'queue',clock:0,duration:9999,_opening:true};
       neighbors.push(n);
     }
-
-    // 3. 在早点蒸笼摊旁放 1 份真实可偷吃的街头食物，满足老鼠出门本能！
-    ItemStore.gift('cheese',BOOTH.foodX*T,(BOOTH.foodZ-0.45)*T,0);
   }
 
   function ensureBuilt(){
@@ -589,6 +586,9 @@ const OpeningScene=(()=>{
     if(!G.running||G.over)return;
     if(runOwner!==G.pursuit){
       reset();
+      // 早餐随本局街面一起登记。机场开局也应留在老街，人物和摊位按距离激活。
+      ItemStore.dropFood({type:'cheese',x:BOOTH.foodX*T,y:(BOOTH.foodZ-.45)*T,floor:0},
+        WorldManager.streetActors().foods);
       return;
     }
 
