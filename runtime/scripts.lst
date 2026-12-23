@@ -165,7 +165,8 @@ src/content/airport/broken-airframe.js
 src/sim/vehicles/aircraft-wreck.js
 src/render/vehicles/aircraft-wreck.js
 src/app/airport/wreck.js
-runtime/flight_deck.js
+src/render/buildings/special/airport/cockpit.js
+src/content/airport/flight-deck.js
 src/sim/vehicles/pilot.js
 src/render/vehicles/pilot.js
 src/content/airport/runaway.js
@@ -188,10 +189,13 @@ src/sim/vehicles/baggage-tug.js
 src/render/vehicles/aircraft.js
 src/content/airport/airfield.js
 src/app/airport/airfield.js
-runtime/airport.js
+src/app/airport/session.js
+src/content/airport/airport.js
 src/content/airport/staff.js
 src/sim/npc/airport-staff.js
-runtime/jet_hazard.js
+src/sim/vehicles/jet-intake.js
+src/render/vehicles/jet-intake.js
+src/content/airport/jet-hazard.js
 src/worldgen/vehicles/ferry-plan.js
 src/sim/transit/water/ferry.js
 src/sim/npc/ferry.js
@@ -309,7 +313,8 @@ runtime/mischief.js
 runtime/antics.js
 runtime/pranks.js
 runtime/satire.js
-runtime/luggage.js
+src/render/buildings/special/airport/luggage.js
+src/content/airport/luggage.js
 runtime/commute.js
 src/sim/vehicles/lanes.js
 src/sim/world/placement.js
@@ -325,6 +330,7 @@ src/app/encounters/director.js
 src/sim/vehicles/delivery.js
 src/render/vehicles/ebike.js
 src/app/npc/people.js
+src/app/airport/jet-hazard.js
 src/app/airport/terminal.js
 src/app/npc/airport-staff.js
 src/app/npc/households.js

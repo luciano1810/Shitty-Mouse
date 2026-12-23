@@ -18,7 +18,7 @@ const TIDE_RUNAWAY=(()=>{
     }
   });
   const {route,ground,change,takeSpeed,lastLift,skid}=motion;
-  const panel=cockpitPanel(motion,TIDE_DECK.keys);
+  const panel=cockpitPanel(motion,FlightNotes.keys);
   const {canLeave}=panel;
   let ride=null;
   function reset(){

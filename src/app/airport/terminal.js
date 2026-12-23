@@ -1,12 +1,34 @@
+const TIDE_DECK=flightDeck({
+  session:AirportSession,game:G3,inside:TerminalFrame.inside,flight:TIDE_RUNAWAY,
+  available:TIDE_STRUCTURE.available,isOpen:CITYUI.isOpen,toast:UI3.toast,wall:CONTACT3.wall
+});
+const Luggage=terminalLuggage({
+  session:AirportSession,game:G3,inside:TerminalFrame.inside,move:CONTACT3.move,
+  special:CITY_NEWS.special,current:CITYGAME.current,scanning:TIDE_PASSENGERS.scanning,toast:UI3.toast
+});
+
 // 模型建在 T1 坐标系中。室内墙、街景幕墙和轨道出入口读取同一轮的结构状态。
 const TIDE_TERMINAL=terminalExterior({
   structure:TIDE_STRUCTURE,indexBridge:TerminalTreads.indexBridge,buildPilot:TIDE_RUNAWAY.build,
-  opening:TIDE_AIRPORT.opening,onStairs:CITYGAME.onStairs,ruined:CITYBREACH.ruined,
+  opening:AirportSession.opening,onStairs:CITYGAME.onStairs,ruined:CITYBREACH.ruined,
   preview(){
-    const plan=TIDE_AIRPORT.preview()?.plan||CITYGAME.previewPlan();
+    const plan=AirportSession.preview()?.plan||CITYGAME.previewPlan();
     return plan?.airport?plan:null;
   }
 });
+const TIDE_AIRPORT={
+  ...AirportSession,
+  ...airportServices({
+    session:AirportSession,ruined:CITYBREACH.ruined,facility:TIDE_TERMINAL.facility,deck:TIDE_DECK,
+    luggage:Luggage,available:TIDE_STRUCTURE.available,inside:TerminalFrame.inside,
+    loose:TideDynamics.airportLoose,seated:()=>Casebook.event('seated'),
+    refill,eatIngredient,feedGut,addNoise,
+    water(o){
+      const base=CITYGAME.floorBaseY();
+      WRECK3.plume({x:o.x+o.w/2,y:base+.692,z:o.y+o.h/2,base,scope:WRECK3.layer()},'water',.941,.72);
+    }
+  })
+};
 const TIDE_LOBBY=terminalRooms({
   contacts:CONTACT3,available:TIDE_STRUCTURE.available,request:TIDE_PASSENGERS.request,
   deck:TIDE_DECK,luggageRide:Luggage,indexFloor:TerminalTreads.indexFloor,state:TIDE_AIRPORT.state,
