@@ -769,7 +769,7 @@ const CL3 = (function(){
     for (let i = 0; i < extra - given; i++) remainders[i % remainders.length].z.target++;
     S.targetStreet = S.zones.reduce((n, z) => n + z.target, 0);
   }
-  function placeStreetCar(car, edge, dir, s, p, line, dispatched=false, maxClearance=null){
+  function placeStreetCar(car, edge, dir, s, p, line, dispType=null, maxClearance=null){
     releaseNode(car);
     car.active = true;
     car.effect = null;
@@ -797,7 +797,6 @@ const CL3 = (function(){
     car.cls = edge.cls || 'street';
     car.lineId = edge.roadId;
     car.zone = edge._zone || (line && line.zone) || edge.district || null;
-    const dispType = typeof dispatched === 'string' ? dispatched : (dispatched ? 'ambulance' : null);
     car.type = dispType || pickCarType(edge.dkind, edge.cls);
     car.colorHex = pickCarColor(edge.dkind, car.type);
     sizeTraffic(car, edge, dispType ? 1 : .962 + S.rng() * .076, maxClearance);
@@ -1659,8 +1658,7 @@ const CL3 = (function(){
     if (!S) return;
     if (S.hazards) S.hazards.length = 0;
     if (S.brokenSignalNodes) S.brokenSignalNodes.length = 0;
-    if (S.ambCalls) S.ambCalls.length = 0;
-    if (S.fireCalls) S.fireCalls.length = 0;
+    S.dispatch.reset();
     if (S.net && S.net.edges){
       for (let i = 0; i < S.net.edges.length; i++){
         S.net.edges[i]._blocked = false;
@@ -2896,335 +2894,12 @@ const CL3 = (function(){
     updateSteerAndRoll(car, prevYaw, dt, near);
   }
 
-  // 呼叫救护车：延迟从视野外道路出车，沿正常路网驶来（不原地刷新，同样走普通车流打滑与碰撞逻辑）。
-  function callAmbulance(tx, tz, victim){
-    if (!S || !S.net || !S.net.edges || !S.net.edges.length) return false;
-    const now = typeof G !== 'undefined' ? (G.t || 0) : 0;
-    const base = victim?.deckY ?? (S.city?.walkHeightAt?.(tx, tz) || 0);
-    const calls = S.ambCalls || (S.ambCalls = []);
-    if (calls.some(c => !c.spawned && dist(c.tx, c.tz, tx, tz) < 18)) return false;
-    if (S.cars.some(c => c.active && c.ambJob && c.ambJob.state !== 'crashed' && dist(c.ambJob.tx, c.ambJob.tz, tx, tz) < 18)) return false;
-    calls.push({ tx, tz, base, victim: victim || null, spawnAt: now + 2.8, spawned: false });
-    return true;
-  }
-  function spawnDispatchedAmbulance(job, player){
-    if (!S || !S.net || !S.net.edges || !S.net.edges.length) return false;
-    const plan = planFireRoute(job.tx, job.tz, job.base || 0);
-    let slot = null;
-    for (let i = 0; i < STREET_CARS && i < S.cars.length; i++){
-      if (!S.cars[i].active){ slot = S.cars[i]; break; }
-    }
-    if (!slot){
-      // 车位满时回收一辆最远且在视野外的普通轿车，绝不在镜头内替换
-      let bestD2 = -1;
-      const px = player ? player.x : job.tx, pz = player ? player.z : job.tz;
-      for (let i = 0; i < STREET_CARS && i < S.cars.length; i++){
-        const c = S.cars[i];
-        if (!c.active || c.effect || c.ambJob || c.fireJob || c.type === 'ambulance' || c.type === 'fireTruck') continue;
-        const d2 = dist2(c.x, c.z, px, pz);
-        if (d2 > 55 * 55 && d2 > bestD2 && (!S.viewValid || !S.instances.inView(c.x, c.z, 4, (c.y || 0) + 1.3))){
-          bestD2 = d2; slot = c;
-        }
-      }
-      if (slot){ releaseNode(slot); slot.active = false; slot.effect = null; }
-    }
-    if (!slot) return false;
-    let best = null, bestScore = -1e9;
-    const edges = S.net.edges;
-    const tryRange = (minD, maxD, checkView) => {
-      for (let i = 0; i < edges.length; i++){
-        const e = edges[i];
-        if (e._blocked || laneClearance(e) < 1.55) continue;
-        if (Math.abs(edgeY(e) - (job.base || 0)) > 3.2) continue;
-        const dMid = dist(e.midX, e.midZ, job.tx, job.tz);
-        if (dMid < minD - 14 || dMid > maxD + 14) continue;
-        for (const dir of [1, -1]){
-          const lane = laneOf(e, dir);
-          if (lane.total < 6.5) continue;
-          const startNode = dir > 0 ? e.a : e.b, endNode = dir > 0 ? e.b : e.a;
-          const m0 = (startNode.clearR || 3.05) + 2.0, m1 = (endNode.clearR || 3.05) + 2.4;
-          if (lane.total - m0 - m1 < 1.0) continue;
-          const s = m0 + (lane.total - m0 - m1) * 0.5;
-          const p = polyAt(lane.pts, lane.cum, s, _pA);
-          const d = dist(p.x, p.z, job.tx, job.tz);
-          if (d < minD || d > maxD) continue;
-          const py = (p.y != null ? p.y : edgeY(e)) + 1.3;
-          if (checkView && S.viewValid && S.instances.inView(p.x, p.z, 4, py)) continue;
-          if (!polySpawnClear(e, dir, s, slot)) continue;
-          const onPlan = plan && (e === plan.targetEdge || plan.distMap.has(endNode.id));
-          const align = (p.dx * (job.tx - p.x) + p.dz * (job.tz - p.z)) / (d || 1);
-          const sc = align * 38 - Math.abs(d - 44) * 0.75 + (onPlan ? 28 : 0);
-          if (sc > bestScore){
-            bestScore = sc;
-            best = { e, dir, s, p: { x: p.x, y: p.y, z: p.z, yaw: p.yaw, dx: p.dx, dz: p.dz } };
-          }
-        }
-      }
-    };
-    tryRange(26, 85, true);
-    if (!best) tryRange(20, 128, true);
-    if (!best) tryRange(58, 128, false);
-    if (!best) return false;
-    if(!placeStreetCar(slot, best.e, best.dir, best.s, best.p, null, true))return false;
-    slot.colorHex = 0xf6f8fa;
-    slot.cruise *= 1.24;
-    slot.speed = Math.max(slot.speed, slot.cruise * 0.8);
-    slot.grace = 0.25;
-    slot.ambJob = { tx: job.tx, tz: job.tz, base: job.base || 0, targetEdge: plan?.targetEdge || null, nextMap: plan?.nextMap || null, victim: job.victim, state: 'enroute', stopT: 0, born: typeof G !== 'undefined' ? (G.t || 0) : 0, minD: Infinity };
-    if (typeof addText === 'function') addText(job.tx * 40, job.tz * 40 - 66, '救护车已出车，正从远处赶来！', '#9fd8ff', 15);
-    return true;
-  }
-  function stepAmbulanceCalls(player){
-    const calls = S.ambCalls;
-    if (!calls || !calls.length) return;
-    const now = typeof G !== 'undefined' ? (G.t || 0) : 0;
-    for (let i = calls.length - 1; i >= 0; i--){
-      const job = calls[i];
-      if (now < job.spawnAt) continue;
-      if (spawnDispatchedAmbulance(job, player) || now > job.spawnAt + 8){
-        calls.splice(i, 1);
-      }
-    }
-  }
-
-  // 呼叫消防车：基于真实路网反向最短路从视野外道路出车，沿马路正向行驶至火场灭火后正向/掉头驶离，走普通车辆行驶与碰撞逻辑。
-  function planFireRoute(tx, tz, base = 0){
-    const edges = S?.net?.edges;
-    if (!edges || !edges.length) return null;
-    let targetEdge = null, bestProj = null, bestDist = 26;
-    for (let i = 0; i < edges.length; i++){
-      const e = edges[i];
-      if (laneClearance(e) < 1.55) continue;
-      if (Math.abs(edgeY(e) - base) > 2.2) continue;
-      if (!e.laneF || !e.laneB || e.laneF.total < 6.5 || e.laneB.total < 6.5) continue;
-      const isDeadStub = (e.a.edges.length <= 1 || e.b.edges.length <= 1) && e.len < 8.5;
-      if (isDeadStub) continue;
-      const reach = e.len * 0.5 + bestDist + 4;
-      if (dist2(e.midX, e.midZ, tx, tz) > reach * reach) continue;
-      const pF = projectOnLine(e.laneF, tx, tz);
-      const pB = projectOnLine(e.laneB, tx, tz);
-      const useF = pF && (!pB || pF.dist <= pB.dist);
-      const chosenP = useF ? pF : pB;
-      if (!chosenP || chosenP.dist >= bestDist) continue;
-      const sampleLane = useF ? e.laneF : e.laneB;
-      const sp = polyAt(sampleLane.pts, sampleLane.cum, chosenP.t, _pA);
-      const projY = sp.y != null ? sp.y : edgeY(e);
-      if (Math.abs(projY - base) > 2.6) continue;
-      bestDist = chosenP.dist;
-      targetEdge = e;
-      bestProj = { pF, pB };
-    }
-    if (!targetEdge) return null;
-    const distMap = new Map();
-    const nextMap = new Map();
-    const clearMap = new Map();
-    const targetClr = laneClearance(targetEdge);
-    const frontier = [];
-    const pushNode = (node, cost, step, minClr) => {
-      if (!node || cost > 115) return;
-      const prev = distMap.get(node.id);
-      if (prev != null && prev <= cost) return;
-      distMap.set(node.id, cost);
-      nextMap.set(node.id, step);
-      clearMap.set(node.id, minClr);
-      frontier.push({ node, cost });
-    };
-    const sF = bestProj.pF ? bestProj.pF.t : targetEdge.laneF.total * 0.5;
-    const sB = bestProj.pB ? bestProj.pB.t : targetEdge.laneB.total * 0.5;
-    pushNode(targetEdge.a, Math.max(0, sF), { edge: targetEdge, dir: 1 }, targetClr);
-    pushNode(targetEdge.b, Math.max(0, sB), { edge: targetEdge, dir: -1 }, targetClr);
-    while (frontier.length){
-      let bestI = 0;
-      for (let i = 1; i < frontier.length; i++){
-        if (frontier[i].cost < frontier[bestI].cost) bestI = i;
-      }
-      const cur = frontier[bestI];
-      frontier[bestI] = frontier[frontier.length - 1];
-      frontier.pop();
-      if (cur.cost > distMap.get(cur.node.id) + 1e-4) continue;
-      const curClr = clearMap.get(cur.node.id) || targetClr;
-      const nEdges = cur.node.edges || [];
-      for (let i = 0; i < nEdges.length; i++){
-        const e = nEdges[i];
-        if (e === targetEdge) continue;
-        const eClr = laneClearance(e);
-        if (eClr < 1.55) continue;
-        if (Math.abs(edgeY(e) - base) > 3.5) continue;
-        const nearTarget = dist2(e.midX, e.midZ, tx, tz) < (e.len * 0.5 + 12) ** 2;
-        if (e._blocked && !nearTarget) continue;
-        const dir = e.b === cur.node ? 1 : (e.a === cur.node ? -1 : 0);
-        if (!dir) continue;
-        const prevNode = dir > 0 ? e.a : e.b;
-        const lane = laneOf(e, dir);
-        if (!lane || lane.total < 5.5) continue;
-        const nextCost = cur.cost + lane.total;
-        if (nextCost <= 115){
-          pushNode(prevNode, nextCost, { edge: e, dir }, Math.min(curClr, eClr));
-        }
-      }
-    }
-    return { targetEdge, sF, sB, distMap, nextMap, clearMap };
-  }
-
-  function chainCb(prev, next){
-    if (!next) return prev;
-    if (!prev) return next;
-    return function(...args){ prev(...args); next(...args); };
-  }
-  function callFireTruck(tx, tz, base = 0, opts = {}){
-    if (!S || !S.net || !S.net.edges || !S.net.edges.length) return false;
-    // 高架/无法沿普通街网到达的火场提前返回 false，交给 Response3 兜底，避免空等 8s 丢单
-    if (!planFireRoute(tx, tz, base || 0)) return false;
-    const now = typeof G !== 'undefined' ? (G.t || 0) : 0;
-    const calls = S.fireCalls || (S.fireCalls = []);
-    const existingCar = S.cars.find(c => c.active && c.fireJob && c.fireJob.state !== 'crashed' &&
-      c.fireJob.state !== 'done' && c.fireJob.state !== 'timeout' &&
-      Math.abs((c.fireJob.base || 0) - base) < 2.2 && dist(c.fireJob.tx, c.fireJob.tz, tx, tz) < 16);
-    if (existingCar){
-      if (opts.onSpawn) opts.onSpawn(existingCar);
-      existingCar.fireJob.onDone = chainCb(existingCar.fireJob.onDone, opts.onDone);
-      existingCar.fireJob.onCrash = chainCb(existingCar.fireJob.onCrash, opts.onCrash);
-      return true;
-    }
-    const pending = calls.find(c => !c.spawned && Math.abs((c.base || 0) - base) < 2.2 && dist(c.tx, c.tz, tx, tz) < 16);
-    if (pending){
-      pending.onSpawn = chainCb(pending.onSpawn, opts.onSpawn);
-      pending.onDone = chainCb(pending.onDone, opts.onDone);
-      pending.onCrash = chainCb(pending.onCrash, opts.onCrash);
-      return true;
-    }
-    calls.push({
-      tx, tz, base: base || 0,
-      onSpawn: opts.onSpawn || null,
-      onDone: opts.onDone || null,
-      onCrash: opts.onCrash || null,
-      spawnAt: now + (opts.immediate ? 0 : 0.6),
-      spawned: false
-    });
-    return true;
-  }
-
-  function spawnDispatchedFireTruck(job, player){
-    if (!S || !S.net || !S.net.edges || !S.net.edges.length) return false;
-    const plan = planFireRoute(job.tx, job.tz, job.base);
-    if (!plan) return false;
-    let slot = null;
-    for (let i = 0; i < STREET_CARS && i < S.cars.length; i++){
-      if (!S.cars[i].active){ slot = S.cars[i]; break; }
-    }
-    if (!slot){
-      let bestD2 = -1;
-      const px = player ? player.x : job.tx, pz = player ? player.z : job.tz;
-      for (let i = 0; i < STREET_CARS && i < S.cars.length; i++){
-        const c = S.cars[i];
-        if (!c.active || c.effect || c.ambJob || c.fireJob || c.type === 'ambulance' || c.type === 'fireTruck') continue;
-        const d2 = dist2(c.x, c.z, px, pz);
-        if (d2 > 55 * 55 && d2 > bestD2 && (!S.viewValid || !S.instances.inView(c.x, c.z, 4, (c.y || 0) + 1.3))){
-          bestD2 = d2; slot = c;
-        }
-      }
-      if (slot){ releaseNode(slot); slot.active = false; slot.effect = null; }
-    }
-    if (!slot) return false;
-    let best = null, bestScore = -1e9;
-    const edges = S.net.edges;
-    const { targetEdge, sF, sB, distMap, nextMap, clearMap } = plan;
-    const targetClr = laneClearance(targetEdge);
-    const tryRange = (minD, maxD, checkView) => {
-      for (let i = 0; i < edges.length; i++){
-        const e = edges[i];
-        const eClr = laneClearance(e);
-        if (eClr < 1.55) continue;
-        if (Math.abs(edgeY(e) - job.base) > 3.5) continue;
-        const nearTarget = e === targetEdge || dist2(e.midX, e.midZ, job.tx, job.tz) < (e.len * 0.5 + 12) ** 2;
-        if (e._blocked && !nearTarget) continue;
-        for (const dir of [1, -1]){
-          const lane = laneOf(e, dir);
-          if (!lane || lane.total < 6.5) continue;
-          const startNode = dir > 0 ? e.a : e.b, endNode = dir > 0 ? e.b : e.a;
-          const m0 = (startNode.clearR || 3.05) + 2.0, m1 = (endNode.clearR || 3.05) + 2.4;
-          if (lane.total - m0 - m1 < 1.0) continue;
-          let s, roadDist, minClr;
-          if (e === targetEdge){
-            const stopPos = dir > 0 ? sF : sB;
-            const maxS = Math.min(lane.total - m1, stopPos - 14);
-            if (maxS < m0) continue;
-            s = Math.max(m0, Math.min(maxS, stopPos - 34));
-            roadDist = Math.max(0, stopPos - s);
-            minClr = targetClr;
-          } else {
-            const nodeDist = distMap.get(endNode.id);
-            if (nodeDist == null) continue;
-            // 若起点正好反向离开目标则跳过
-            const plannedFromEnd = nextMap.get(endNode.id);
-            if (plannedFromEnd && plannedFromEnd.edge === e && plannedFromEnd.dir === -dir) continue;
-            s = m0 + (lane.total - m0 - m1) * 0.5;
-            roadDist = (lane.total - s) + nodeDist;
-            minClr = Math.min(eClr, clearMap.get(endNode.id) || targetClr, targetClr);
-          }
-          if (roadDist < minD || roadDist > maxD) continue;
-          const p = polyAt(lane.pts, lane.cum, s, _pA);
-          const euclid = dist(p.x, p.z, job.tx, job.tz);
-          if (euclid < Math.min(14, minD * 0.7)) continue;
-          const py = (p.y != null ? p.y : edgeY(e)) + 1.3;
-          if (checkView && S.viewValid && S.instances.inView(p.x, p.z, 4, py)) continue;
-          if (!polySpawnClear(e, dir, s, slot)) continue;
-          const align = (p.dx * (job.tx - p.x) + p.dz * (job.tz - p.z)) / (euclid || 1);
-          const sc = align * 22 - Math.abs(roadDist - 40) * 0.9 + (e === targetEdge ? 8 : 0);
-          if (sc > bestScore){
-            bestScore = sc;
-            best = { e, dir, s, minClr, p: { x: p.x, y: p.y, z: p.z, yaw: p.yaw, dx: p.dx, dz: p.dz } };
-          }
-        }
-      }
-    };
-    tryRange(24, 82, true);
-    if (!best) tryRange(18, 120, true);
-    if (!best) tryRange(55, 120, false);
-    if (!best) return false;
-    if (!placeStreetCar(slot, best.e, best.dir, best.s, best.p, null, 'fireTruck', best.minClr)) return false;
-    slot.colorHex = 0xd6261d;
-    slot.cruise *= 1.28;
-    slot.speed = Math.max(slot.speed, slot.cruise * 0.82);
-    slot.grace = 0.20;
-    slot.fireJob = {
-      tx: job.tx, tz: job.tz, base: job.base || 0,
-      targetEdge, nextMap,
-      state: 'enroute', sprayT: 0, spraying: false, wet: false, safe: false,
-      born: typeof G !== 'undefined' ? (G.t || 0) : 0, minD: Infinity, stuckT: 0,
-      onDone: job.onDone || null, onCrash: job.onCrash || null
-    };
-    if (job.onSpawn) job.onSpawn(slot);
-    if (typeof addText === 'function' && (!player || dist(player.x, player.z, job.tx, job.tz) < 42)){
-      addText(job.tx * 40, job.tz * 40 - 66, '消防车已出车，正沿道路赶往火场！', '#ff8c66', 15);
-    }
-    return true;
-  }
-
-  function stepFireCalls(player){
-    const calls = S.fireCalls;
-    if (!calls || !calls.length) return;
-    const now = typeof G !== 'undefined' ? (G.t || 0) : 0;
-    for (let i = calls.length - 1; i >= 0; i--){
-      const job = calls[i];
-      if (now < job.spawnAt) continue;
-      if (spawnDispatchedFireTruck(job, player)){
-        calls.splice(i, 1);
-      } else if (now > job.spawnAt + 8){
-        if (job.onCrash) job.onCrash(null);
-        calls.splice(i, 1);
-      }
-    }
-  }
 
   const _gapGrid = new Map(), _gapUsed = [];
   const _userGrid = new Map(), _userUsed = [];
   function updateCars(dt, player, camera, warm){
     const cars = S.cars;
-    if (!warm && !S.seeding){
-      stepAmbulanceCalls(player);
-      stepFireCalls(player);
-    }
+    if (!warm && !S.seeding) S.dispatch.step(player);
     const px = player ? player.x : 49, pz = player ? player.z : 47;
     const tick = (S._carTick = ((S._carTick || 0) + 1));
     const bucket = tick % FAR_BUCKETS;
@@ -3538,6 +3213,12 @@ const CL3 = (function(){
       streetActors:WorldManager.streetActors, clock:()=>G.t, contact:CONTACT3,
       inHall:TIDE_MARINA.inHall, tunnelHeight
     });
+    S.dispatch=roadDispatch({
+      edges:S.net.edges, cars:S.cars, lanes:LaneGraph, clock:()=>G.t,
+      walkHeight:city.walkHeightAt, inView:S.instances.inView, edgeY, laneClearance,
+      polySpawnClear, placeStreetCar,
+      notify:(x,z,text,color)=>addText(x*40,z*40-66,text,color,15)
+    });
     S.ready = true;
     return S.group;
   }
@@ -3552,8 +3233,6 @@ const CL3 = (function(){
     S.playerRef=player;
     S.seeding = true;
     S.benches = []; S._benchSig = ''; S._benchGen = (S._benchGen || 0) + 1;
-    S.ambCalls = [];
-    S.fireCalls = [];
     clearHazards();
     for(const loop of S.highways)if(loop.gates)for(const g of loop.gates){g.node.clearing=null;g.node.clearingAt=null;g.node.clearingStallAt=null;}
     for (let i = 0; i < S.cars.length; i++){
@@ -3961,8 +3640,8 @@ const CL3 = (function(){
     },
     markHazard: markHazard,
     clearHazards: clearHazards,
-    callAmbulance: callAmbulance,
-    callFireTruck: callFireTruck,
+    callAmbulance: (x,z,victim)=>!!S && S.dispatch.callAmbulance(x,z,victim),
+    callFireTruck: (x,z,base,opts)=>!!S && S.dispatch.callFireTruck(x,z,base,opts),
     hasNet: ()=>!!(S && S.net && S.net.edges && S.net.edges.length),
     breakSignal: breakSignal,
     restoreSignal: restoreSignal,
