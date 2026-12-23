@@ -44,3 +44,9 @@ node_modules/
 /.cyrene/
 /.cyene/
 /.split-backup/
+
+# Reproducible city model previews (retain hand-authored assets and photos)
+/docs/wanxinli/index.html
+/docs/wanxinli/wanxinli.glb
+/docs/xinwancheng/index.html
+/docs/xinwancheng/xinwancheng.glb
