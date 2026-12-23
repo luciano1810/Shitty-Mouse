@@ -161,7 +161,7 @@ function buildGround(){
   }
 
   /* ---- 房子 + 自己的院子（最后覆盖，优先级最高） ---- */
-  buildHouseGround(g);
+  OldTownBuildings.stamp(g,OldTownBuildings.home);
 
   /* ---- 新城与老城外缘接缝 ---- */
   if (typeof CITY3D !== 'undefined' && CITY3D && CITY3D.paintGround){
@@ -214,9 +214,12 @@ function buildGround(){
 
 /* 单个街区的内容 */
 function buildBlock(g, bi, bj, x0, x1, y0, y1){
-  // 左上角那块地是房子，交给 buildHouseGround
-  if (bi === 0 && bj === 0) return;
-
+  const building=OldTownBuildings.at(bi,bj);
+  if(building){
+    // 出生屋连着露台，待四边的人行道铺完后一起画。
+    if(building!==OldTownBuildings.home)OldTownBuildings.stamp(g,building);
+    return;
+  }
   const kind = LOT_PLAN[bj][bi];
   const w = x1-x0+1, h = y1-y0+1;
 
@@ -224,28 +227,6 @@ function buildBlock(g, bi, bj, x0, x1, y0, y1){
     case 'park': {
       carve(g, x0, y0, w, h, 'z');
       fillPark(g, bi, bj, x0, y0, x1, y1, w, h);
-      break;
-    }
-    case 'residence': {
-      carve(g, x0, y0, w, h, 'c');
-      /* 房子、院子杂物全部在 makeResidence 里放 ——
-         只有那里知道房子的真实边界，写死坐标会把垃圾桶
-         压到外墙甚至室内（以前就是这样）。 */
-      makeResidence(bi, bj, x0, y0, x1, y1);
-      break;
-    }
-    case 'mall': {
-      carve(g, x0, y0, w, h, 'a');
-      const start=CITY_OBJS.length;
-      makeMall(bi, bj, x0, y0, x1, y1);
-      alignShopfront(g,CITY_OBJS.slice(start),x0,x1,y1,y1);
-      break;
-    }
-    case 'supermarket': {
-      carve(g, x0, y0, w, h, 'c');
-      const start=CITY_OBJS.length;
-      makeSupermarket(bi, bj, x0, y0, x1, y1);
-      alignShopfront(g,CITY_OBJS.slice(start),x0,x1,y1-2,y1-1);
       break;
     }
     case 'lot': {
@@ -306,29 +287,6 @@ function alignShopfront(g,objects,x0,x1,top,bottom){
   }
 }
 
-/* 4 x 5 的街区类型表（行 = 南北，列 = 东西） */
-/* 4 x 5 街区：住宅为主，配少量公园/广场/空地 */
-const LOT_PLAN = [
-  ['house',        'residence', 'park',       'residence'],
-  ['mall',         'park',      'residence',  'square'],
-  ['residence',    'residence', 'lot',        'park'],
-  ['park',         'square',    'residence',  'lot'],
-  ['residence',    'residence', 'park',       'supermarket']
-];
-
-/* 住宅地块的宽度限制
-   ---------------------------------------------------------
-   出生点那栋房子内部有 33x15，房间是 11x7 / 12x7 这种大格；
-   而 4x5 街区里靠右的三列地块只有 16 格宽，扣掉两侧院墙和边距
-   只剩 13 格，切出来每间房 7x5 —— 放不下 4x3 的床和 3x2 的浴缸，
-   所以邻居家看起来必然比出生点那栋"矮一档"。
-
-   解决办法：把住宅地块横向合并成两格宽（16+16+中间的路一起算），
-   让住宅内部也能有 20~28 格的宽度。合并后这块地上只放一栋房子，
-   密度反而更接近出生点那栋。
-   --------------------------------------------------------- */
-const RESIDENCE_WIDE = true;
-
 function addProp(kind, tx, ty, w, h, extra){
   const o = Object.assign({
     kind, x:tx, y:ty, w:w||1, h:h||1, floor:0,
@@ -341,14 +299,6 @@ function addProp(kind, tx, ty, w, h, extra){
   CITY_OBJS.push(o);
   return o;
 }
-function addTree(tx, ty){
-  addProp('tree', tx, ty);
-}
-function addBuilding(tx, ty, w, h){
-  if (w < 3 || h < 3) return;
-  addProp('building', tx, ty, w, h);
-}
-
 /* 可破坏物的血量 */
 const PROP_HP = {
   fence: 3, crate: 5, barrel: 4, planter: 4, vending: 8,
@@ -374,7 +324,7 @@ const FLAMMABLE = new Set([
    ========================================================= */
 function buildAttic(){
   ATTIC_OBJS.length = 0;
-  buildHouseAttic(blankGrid());
+  OldTownBuildings.stamp(blankGrid(),OldTownBuildings.home,1);
   MAP.attic.grid = ATTIC_GRID.slice();
   MAP.attic.objs = ATTIC_OBJS;
   makeFree('attic');

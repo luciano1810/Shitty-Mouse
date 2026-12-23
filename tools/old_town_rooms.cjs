@@ -17,9 +17,9 @@ function cells(x,y,w,h,visit){
 // street traffic or other random spawns enter the baseline or the comparison.
 function readWorld(){
   const context=vm.createContext({G:{floor:0,inBuilding:false},window:{addEventListener(){}},
-    CITY3D:{},CONTACT3:{}, // Select the actual 3D forecourt, parking and entrance rules.
+    FLOOR1_Y:3.2,CITY3D:{catalog:new (require('../src/worldgen/buildings/catalog.js'))()},CONTACT3:{}, // Select the actual 3D forecourt, parking and entrance rules.
     clamp:(v,lo,hi)=>Math.min(hi,Math.max(lo,v))});
-  for(const file of ['map.js','designs.js','house.js','npc.js','oldstairs3d.js']){
+  for(const file of ['map.js','designs.js','house.js','../src/worldgen/buildings/special/oldtown/blocks.js','npc.js','oldstairs3d.js']){
     const filename=path.join(__dirname,'../game',file);
     vm.runInContext(fs.readFileSync(filename,'utf8'),context,{filename});
   }
@@ -45,8 +45,9 @@ function readWorld(){
       lots[i+','+j]={b,inside};
     }
     const first=CITY_OBJS.length,ground=blankGrid();
-    buildHouseGround(ground);buildHouseAttic(blankGrid());
-    return {city:CITY,house:HOUSE,designs:RESIDENCE_DESIGNS,lots,shops,markets:SUPERMARKETS,
+    OldTownBuildings.stamp(ground,OldTownBuildings.home);
+    OldTownBuildings.stamp(blankGrid(),OldTownBuildings.home,1);
+    return {buildings:OldTownBuildings.buildings,city:CITY,house:HOUSE,designs:RESIDENCE_DESIGNS,lots,shops,markets:SUPERMARKETS,
       g,blocked:BLOCK,passable:PASSABLE,
       ground:{g:ground,objs:CITY_OBJS.slice(first)},attic:{g:ATTIC_GRID,objs:ATTIC_OBJS}};
   })()`,context);
@@ -314,6 +315,8 @@ function inspectBusinesses(world,check,floors){
 
 module.exports=function oldTownRooms(check){
   const world=readWorld(),floors=[];
+  check(world.buildings.length===11&&world.buildings.every(b=>b.production==='special')&&
+    world.buildings.find(b=>b.id==='old-4-4')?.floors.length===2,'old town buildings and attic');
   const stats={homes:0,owners:[],rooms:0,objects:0,sources:0,stock:0,before:{},after:{},
     spawn:spawnHouse(world,check)};
   const keys=Object.keys(ref.residences),sorted=[...keys].sort();
@@ -327,6 +330,9 @@ module.exports=function oldTownRooms(check){
     if(!D||!lot)continue;
     const {b}=lot,[i,j]=key.split(',').map(Number),[w,h]=D.size;
     const x=b.ix0,y=b.iy0;
+    const building=world.buildings.find(item=>item.key===key);
+    validate(b.buildingId===building.id&&building.x0===b.bx0&&building.x1===b.bx1+1&&
+      building.z0===b.by0&&building.z1===b.by1+1,'roof and home bounds',building.id);
     validate(D.owner===old.owner&&D.who===old.who&&b.ownerName===D.owner&&b.who===D.who&&b.id===i*10+j,
       'owner identity',b.ownerName,b.id);
     validate(same(D.size,old.size)&&same(D.front,old.front)&&x===ref.city.blocksX[i][0]+2&&y===ref.city.blocksY[j][0]+2&&

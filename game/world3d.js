@@ -1627,8 +1627,8 @@ const W3 = (function(){
   const oldRoofs=api.oldRoofs=[];
   const roofCells=new Array(LW*LH);
   api.roofAt=(x,z)=>x>=0&&x<LW&&z>=0&&z<LH?roofCells[Math.floor(z)*LW+Math.floor(x)]:null;
-  function registerRoof(x0,z0,x1,z1,y,shop=false){
-    const b={id:'old-'+x0+'-'+z0,x0,z0,x1,z1,shop,legacy:true};
+  function registerRoof(b,y){
+    const {x0,z0,x1,z1}=b;
     const r=ROOFS3.create(b,y,(x,z)=>x>=x0&&x<x1&&z>=z0&&z<z1?y:null,0);
     for(let j=z0;j<z1;j++)roofCells.fill(r,j*LW+x0,j*LW+x1);
     oldRoofs.push(r);
@@ -1712,20 +1712,20 @@ const W3 = (function(){
     cover(dx,dy,dx+iw+1,TERRACE.r1+1,WALL_H,FLOOR1_Y-.003,gaps);
     const top=FLOOR1_Y+ATTIC_H;
     box(dx,dy,dx+iw+1,dy+ih+1,top,top+.13);
-    registerRoof(dx,dy,dx+iw+1,dy+ih+1,top+.13);
+    registerRoof(OldTownBuildings.home,top+.13);
     for(const lot of [...RESIDENCES,...SUPERMARKETS]){
       const {bx0,by0,bx1,by1}=lot;
       cover(bx0,by0,bx1+1,by1+1,WALL_H,WALL_H+.13);
-      registerRoof(bx0,by0,bx1+1,by1+1,WALL_H+.13,SUPERMARKETS.includes(lot));
+      registerRoof(CITY3D.getBuilding(lot.buildingId),WALL_H+.13);
     }
 
     // 商场的整层挑高，夹层上方保留抬头和转动镜头所需的净空。
-    for(let j=0;j<CITY.blocksY.length;j++)for(let i=0;i<CITY.blocksX.length;i++){
-      if(LOT_PLAN[j]?.[i]!=='mall')continue;
-      const [x0,r]=CITY.blocksX[i],[z0,b]=CITY.blocksY[j],l=x0+1,t=z0+1;
+    for(const mall of OldTownBuildings.buildings){
+      if(mall.kind!=='mall')continue;
+      const {x0:l,x1:r,z0:t,z1:b}=mall;
       const y=4.42;
       cover(l,t,r,b,y,y+.14);
-      registerRoof(l,t,r,b,y+.14,true);
+      registerRoof(mall,y+.14);
       for(const z of [t,b-1])box(l,z,r,z+1,WALL_H,y);
       for(const x of [l,r-1])box(x,t+1,x+1,b-1,WALL_H,y);
       for(let x=l+3;x<r-1;x+=5)for(const z of [t+3,b-3])lights.push([x,y,z,1.8]);

@@ -150,102 +150,29 @@ function buildHouseAttic(g){
   for (let y=0;y<ROWS;y++) ATTIC_GRID[y] = g[y];
 }
 
-/* =========================================================
-   街区建筑：生成器
-   ---------------------------------------------------------
-   三种房子，布局完全不同：
-     residence   住宅 —— 三个变体（一居 / 两居 / 带阳台小楼）
-     supermarket 超市 —— 大卖场：货架成排、收银台、停车场
-     mall        商场 —— 两层，中间挑空，一层卖场二层餐饮
-
-   所有墙都是 '#'（可撞穿），门开在南侧对着马路。
-   ========================================================= */
-
-/* ---- 通用：画外墙 + 开南门 ---- */
-function shell(g, bx0, by0, bx1, by1, floorCh, doorW){
-  // 边界保护：地块太小就跳过，避免写到网格外
-  bx0 = clamp(bx0, 2, COLS-3); bx1 = clamp(bx1, bx0+4, COLS-3);
-  by0 = clamp(by0, 2, ROWS-3); by1 = clamp(by1, by0+4, ROWS-3);
-  // 顺带把不存在的行补出来（ROWS 改大后旧数组可能短一截）
-  for (let y=by0-1; y<=by1+1; y++){
-    if (!g[y]) { g[y] = new Array(COLS).fill('#'); }
+// 住宅与商店共用外墙。住宅先写户型，避免内装覆盖门洞。
+function oldTownShell(g,b){
+  const {x0:bx0,z0:by0}=b,bx1=b.x1-1,by1=b.z1-1;
+  for(let x=bx0;x<=bx1;x++)g[by0][x]=g[by1][x]='#';
+  for(let y=by0;y<=by1;y++)g[y][bx0]=g[y][bx1]='#';
+  carve(g,bx0+1,by0+1,bx1-bx0-1,by1-by0-1,'c2');
+  if(b.shop){
+    const w=bx1-bx0+1,n=Math.max(1,Math.floor(w/12));
+    for(let k=0;k<n;k++){
+      const x=bx0+1+Math.floor((k+.5)*(w-5)/n);
+      carve(g,x,by1,4,1,'c2');
+    }
   }
-
-  for (let x=bx0; x<=bx1; x++){ g[by0][x] = '#'; g[by1][x] = '#'; }
-  for (let y=by0; y<=by1; y++){ g[y][bx0] = '#'; g[y][bx1] = '#'; }
-  carve(g, bx0+1, by0+1, bx1-bx0-1, by1-by0-1, floorCh);
-
-  const w = bx1 - bx0 + 1;
-  const n = Math.max(1, Math.floor(w / doorW / 3));
-  for (let k=0;k<n;k++){
-    const dx = bx0 + 1 + Math.floor((k + 0.5) * (w - doorW - 1) / n);
-    carve(g, dx, by1, doorW, 1, floorCh);
-  }
+  return {bx0,by0,bx1,by1};
 }
 
-/* ---- 内墙：带门洞 ---- */
-function innerWallH(g, x0, x1, y, floorCh, gapAt, gapW){
-  if (!g[y]) return;
-  for (let x=Math.max(1,x0); x<=Math.min(COLS-2,x1); x++) g[y][x] = '#';
-  if (gapAt !== undefined) carve(g, gapAt, y, gapW || 2, 1, floorCh);
-}
-function innerWallV(g, y0, y1, x, floorCh, gapAt, gapH){
-  if (x < 1 || x > COLS-2) return;
-  for (let y=Math.max(1,y0); y<=Math.min(ROWS-2,y1); y++){
-    if (g[y]) g[y][x] = '#';
-  }
-  if (gapAt !== undefined) carve(g, x, gapAt, 1, gapH || 2, floorCh);
-}
-
-/* =========================================================
-   住宅：全部手工设计（见 designs.js）
-   ---------------------------------------------------------
-   以前这里按 bi/bj 切两刀、按规则撒家具，所以"邻居家"看起来
-   跟出生点那栋完全不是一个档次。现在每块住宅地对应一份
-   写死的户型，品质和出生点那栋一致。
-   ========================================================= */
-function makeResidence(bi, bj, x0, y0, x1, y1){
-  const g = CURRENT_GRID;
-  const key = bi + ',' + bj;
-  const D = RESIDENCE_DESIGNS[key];
-
-  /* 户型声明的 size 是**内部**尺寸，外墙由这里外扩一格。
-     （以前把户型直接贴在 shell() 的外框上，户型第一行地板正好
-     盖掉北墙 —— 于是房间"没有墙、家具露到街上"。） */
-  const iw = D ? D.size[0] : (x1 - x0 - 3);
-  const ih = D ? D.size[1] : (y1 - y0 - 3);
-
-  const bx0 = x0 + 1, by0 = y0 + 1;               // 外墙西北角
-  const bx1 = Math.min(bx0 + iw + 1, x1 - 1);     // 外墙东南角
-  const by1 = Math.min(by0 + ih + 1, y1 - 1);
-  const w = bx1 - bx0 + 1, h = by1 - by0 + 1;
-  if (w < 9 || h < 8) return;
-
-  const ix0 = bx0 + 1, iy0 = by0 + 1;             // 内部西北角
-  const ix1 = bx1 - 1, iy1 = by1 - 1;
-  const realW = ix1 - ix0 + 1, realH = iy1 - iy0 + 1;
-
-  /* ---- 外墙四面，里面先铺成室内底板 ---- */
-  for (let x = bx0; x <= bx1; x++){ g[by0][x] = '#'; g[by1][x] = '#'; }
-  for (let y = by0; y <= by1; y++){ g[y][bx0] = '#'; g[y][bx1] = '#'; }
-  carve(g, ix0, iy0, realW, realH, 'c2');
-
-  /* ---- 户型的房间 / 内墙 / 家具 / 内门 ---- */
-  if (D) stampDesign(g, ix0, iy0, D);
-
-  /* ---- 大门开在南墙：位置由户型指定（内部 x，宽 2） ---- */
-  const fronts = (D && D.front && D.front.length) ? D.front : [3];
-  const doorXs = [];
-  for (const fx of fronts){
-    if (fx < 0 || fx + 1 >= realW) continue;
-    carve(g, ix0 + fx, by1, 2, 1, 'h2');
-    doorXs.push(ix0 + fx);
-  }
-  if (!doorXs.length){
-    const mid = ix0 + ((realW / 2) | 0) - 1;
-    carve(g, mid, by1, 2, 1, 'h2');
-    doorXs.push(mid);
-  }
+function makeResidence(g,building){
+  const {layout:D,lot:{bi,bj}}=building;
+  const {bx0,by0,bx1,by1}=oldTownShell(g,building);
+  const ix0=bx0+1,iy0=by0+1,ix1=bx1-1,iy1=by1-1;
+  stampDesign(g,ix0,iy0,D);
+  const doorXs=D.front.map(fx=>ix0+fx);
+  for(const x of doorXs)carve(g,x,by1,2,1,'h2');
 
   /* 院子杂物：只放在房子南侧那一行空地（院子），
      并且避开大门正前方两格，不挡路。 */
@@ -265,10 +192,6 @@ function makeResidence(bi, bj, x0, y0, x1, y1){
     if (freeYard.length >= 4){
       addProp('bin', freeYard[1], yardY);
     }
-    /* 地块边角再放一个垃圾箱：贴着地块外侧、不在屋里 */
-    const dumpX = clamp(x0 + 1, 1, COLS - 2);
-    const dumpY = clamp(y1 - 1, 1, ROWS - 2);
-    if (dumpY > by1 && dumpX < bx0) addProp('dumpster', dumpX, dumpY);
   }
 
   /* 主人的床：找这栋房子里最后摆下的那张床，睡在旁边空地。
@@ -295,12 +218,11 @@ function makeResidence(bi, bj, x0, y0, x1, y1){
   }
 
   RESIDENCES.push({
-    id: bi*10 + bj,
+    id: bi*10 + bj,buildingId:building.id,
     bx0, by0, bx1, by1,          // 外墙
     ix0, iy0, ix1, iy1,          // 内部
     bed: { x: bedX, y: bedY },
-    ownerName: D ? D.owner : '住户',
-    who: D ? D.who : '住户',
+    ownerName:D.owner,who:D.who,
     door: { x: doorXs[0], y: by1 }
   });
 }
@@ -311,9 +233,8 @@ function makeResidence(bi, bj, x0, y0, x1, y1){
    地块里：北边是大卖场，南边是停车场（画线停车位 + 停着的车）。
    卖场内部：中间过道，两侧成排货架，每排货架都能翻。
    ========================================================= */
-function makeSupermarket(bi, bj, x0, y0, x1, y1){
-  const g = CURRENT_GRID;
-  const w = x1-x0, h = y1-y0;
+function makeSupermarket(g,building){
+  const {bi,bj,x0,y0,x1,y1}=building.lot,w=x1-x0;
   const tag = bi*10 + bj;
 
   /* ---------- 停车场：南边 3 行 ---------- */
@@ -323,9 +244,7 @@ function makeSupermarket(bi, bj, x0, y0, x1, y1){
   drawParkingLot(x0+1, parkY0, x1-1);
 
   /* ---------- 卖场本体 ---------- */
-  const bx0 = x0+1, by0 = y0+1;
-  const bx1 = x1-1, by1 = parkY0-1;
-  shell(g, bx0, by0, bx1, by1, 'c2', 4);
+  const {bx0,by0,bx1,by1}=oldTownShell(g,building);
 
   // 入口开大一点（对着停车场）
   const mid = bx0 + Math.floor((bx1-bx0)/2) - 1;
@@ -378,7 +297,7 @@ function makeSupermarket(bi, bj, x0, y0, x1, y1){
   addProp('trash', x1-1, parkY0);
   addProp('lamp', x0+1, parkY0);
 
-  SUPERMARKETS.push({ id: tag, bx0, by0, bx1, by1, x0, y0, x1, y1 });
+  SUPERMARKETS.push({ id:tag,buildingId:building.id, bx0, by0, bx1, by1, x0, y0, x1, y1 });
 }
 
 /* 停车场：画车位、停几辆车 */
@@ -397,10 +316,9 @@ function drawParkingLot(x0, y0, x1){
    两层：一层卖场（货架 + 收银），二层餐饮（桌椅 + 柜台），
    靠东北角一个楼梯连接。中间掏一个挑空。
    ========================================================= */
-function makeMall(bi, bj, x0, y0, x1, y1){
-  const g = CURRENT_GRID;
-  const bx0 = x0+1, by0 = y0+1, bx1 = x1-1, by1 = y1-1;
-  shell(g, bx0, by0, bx1, by1, 'c2', 4);
+function makeMall(g,building){
+  const {bi,bj,x1}=building.lot;
+  const {bx0,by0,bx1,by1}=oldTownShell(g,building);
 
   const w = bx1-bx0, h = by1-by0;
   const midX = bx0 + (w>>1);

@@ -49,6 +49,7 @@ game/map.js
 game/blocks.js
 game/designs.js
 game/house.js
+src/worldgen/buildings/special/oldtown/blocks.js
 game/fire.js
 game/state.js
 game/chaos.js
