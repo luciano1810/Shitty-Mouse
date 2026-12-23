@@ -328,7 +328,7 @@ const CITYUI=(()=>{
 })();
 Tide.resetRound=()=>{
   CITYUI.reset();UI3.reset();Tide.conclusion=null;Tide.struggle=null;
-  G.paused=false;TideDynamics.reset();
+  G.paused=false;
   StoryKit.reset();
   const begun=performance.now();Tide.loading=!G3.booted;reset();
   if(typeof rat!=='undefined'){

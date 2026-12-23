@@ -170,6 +170,7 @@ const TideWorldSystems = (() => {
     cashPiles.length = 0;
     attractZones.length = 0;
     evacScopes.clear();
+    for(const s of spawnedLooseKeys)TideDynamics.release(s.obj);
     spawnedLooseKeys.length = 0;
     if (fxRoot) {
       while (fxRoot.children.length) fxRoot.remove(fxRoot.children[0]);
@@ -201,36 +202,29 @@ const TideWorldSystems = (() => {
 
   // 生成真正的 Jolt 物理刚体，受流式上限管控并自动回收远处未动刚体
   function spawnLoose(kind, wx, baseY, wz, scope, count = 1, scatterSpeed = 2.4) {
-    if (typeof TideDynamics === 'undefined' || !TideDynamics.spawn) return [];
     const out = [];
-    // 超出预算时先回收最老且离玩家较远的生成物
-    while (spawnedLooseKeys.length >= BUDGET.maxSpawnedLoose) {
-      const oldest = spawnedLooseKeys.shift();
-      if (oldest?.obj && !oldest.obj.broken && TideDynamics.destroy) {
-        try { TideDynamics.destroy(oldest.obj); } catch (_) {}
-      }
-    }
+    count=Math.min(count,BUDGET.maxSpawnedLoose);
     for (let i = 0; i < count; i++) {
       let sx = null, sz = null;
-      const baseA = (typeof rat !== 'undefined' ? Math.atan2(rat.y / T - wz, rat.x / T - wx) : 0) + i * 1.1;
+      const baseA = Math.atan2(rat.y / T - wz, rat.x / T - wx) + i * 1.1;
       for (const off of [0, 0.7, -0.7, 1.5, -1.5, Math.PI]) {
         const a = baseA + off;
         const r = 0.35 + i * 0.16;
         const tx = wx + Math.cos(a) * r;
         const tz = wz + Math.sin(a) * r;
-        if (!(typeof isBlockedAt === 'function' && isBlockedAt(tx * T, tz * T, 10))) {
+        if (!isBlockedAt(tx * T, tz * T, 10)) {
           sx = tx; sz = tz; break;
         }
       }
-      if (sx == null && typeof rat !== 'undefined') { sx = rat.x / T; sz = rat.y / T; }
       if (sx == null) continue;
       const a = Math.atan2(sz - wz, sx - wx) || (i * 2.1);
+      while(spawnedLooseKeys.length>=BUDGET.maxSpawnedLoose){
+        TideDynamics.release(spawnedLooseKeys.shift().obj);
+      }
       const key = 'ws/' + (++seq) + '/' + kind;
       const obj = TideDynamics.spawn(key, kind, sx, baseY + 0.08 + i * 0.05, sz, scope, baseY);
       if (!obj) continue;
-      if (TideDynamics.impulse) {
-        TideDynamics.impulse(obj, Math.cos(a) * scatterSpeed, 1.35 + Math.random() * 1.1, Math.sin(a) * scatterSpeed, 4.5, true, false);
-      }
+      TideDynamics.impulse(obj, Math.cos(a) * scatterSpeed, 1.35 + Math.random() * 1.1, Math.sin(a) * scatterSpeed, 4.5);
       spawnedLooseKeys.push({ key, obj, scope, born: now() });
       out.push(obj);
     }
@@ -1065,7 +1059,7 @@ const TideWorldSystems = (() => {
         const s = spawnedLooseKeys[i];
         if (!s.obj || s.obj.broken) { spawnedLooseKeys.splice(i, 1); continue; }
         if (s.scope === 'street' && Math.hypot(s.obj.x - rx, s.obj.z - rz) > BUDGET.looseReclaimDist && now() - s.born > 25) {
-          try { TideDynamics.destroy(s.obj); } catch (_) {}
+          TideDynamics.release(s.obj);
           spawnedLooseKeys.splice(i, 1);
         }
       }

@@ -359,9 +359,7 @@ const TideStreetEcology = (() => {
     for (let i = looseRegistry.length - 1; i >= 0; i--) {
       if (looseRegistry[i].cellKey === cellKey) {
         const o = looseRegistry[i].obj;
-        if (o && !o.broken && typeof TideDynamics !== 'undefined' && TideDynamics.destroy) {
-          try { TideDynamics.destroy(o); } catch (_) {}
-        }
+        TideDynamics.release(o);
         looseRegistry.splice(i, 1);
       }
     }

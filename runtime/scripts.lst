@@ -354,7 +354,11 @@ src/sim/npc/cats/hunt.js
 src/app/npc/cats.js
 src/app/player/stairs.js
 game/game3d.js
-runtime/physics.js
+src/sim/items/loose.js
+src/sim/physics/rigid.js
+src/sim/damage/loose.js
+src/app/items/placement.js
+src/app/physics/dynamics.js
 runtime/controls.js
 runtime/evidence.js
 runtime/achievements.js
