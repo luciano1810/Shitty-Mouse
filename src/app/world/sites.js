@@ -7,7 +7,8 @@ const SpawnSites=(()=>{
     !isBlockedAt(x*TILE,z*TILE,r);
   const street={
     visible:SpawnView.visible,
-    cell:(x,z)=>ground.has(tileFloorKind(x,z))&&!isRoadCell(x,z)&&!newBayRoads.site(x+.5,z+.5),
+    cell:(x,z)=>ground.has(tileFloorKind(x,z))&&!isRoadCell(x,z)&&
+      !newBayRoads.site(x+.5,z+.5)&&!TIDE_SITE.sanctuary(x+.5,z+.5),
     open:(x,z,h)=>safeSurface(x,z,h,'street')&&!CR3.carriageAt(x,z,-2,.16)&&!CITY3D.isSea(x,z)&&walkable(x,z,12)&&
       Math.abs(CITYGAME.groundYAt(x*TILE,z*TILE)-h)<.35
   };

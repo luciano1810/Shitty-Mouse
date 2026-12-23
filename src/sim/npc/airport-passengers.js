@@ -116,13 +116,15 @@ function airportPassengers(t,layout,world){
       const o=q.seat;
       if(!o||o.broken||o._hidden)return leave(n);
       const sx=TILE*layout.aisleSeat(o),sy=TILE*(o.y+.499);
-      if(Math.hypot(sx-n.x,sy-n.y)>1.4*TILE)return leave(n);
+      const distance=Math.hypot(sx-n.x,sy-n.y);
+      if(distance>1.4*TILE)return leave(n);
       const f=Math.min(1,(n.seatMix||0)+dt*1.61);
       n.seatMix=f;n.ang=-Math.PI/2;
       const cycle=(G.t+q.seat.row*2.72)%17;
       n.activity=cycle<5.4?'phoneCheck':cycle>11?'doze':null;
       n.activityPhase=cycle<5.4?cycle/5.4:(cycle-11)/6;
-      const ease=Math.min(1,dt*7);
+      // 降频更新的一步也不能超过旅客本身的步速。
+      const ease=Math.min(1,dt*7,distance?q.speed*TILE*dt/distance:1);
       world.move(n,(sx-n.x)*ease,(sy-n.y)*ease,11);
       return wait();
     }

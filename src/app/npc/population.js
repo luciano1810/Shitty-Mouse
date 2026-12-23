@@ -88,7 +88,7 @@ const CityPopulation=(()=>{
     if(!placeGrid || placeCount!==all.length){
       placeGrid=new Map(); placeCount=all.length;
       for(const a of all){
-        if(isOld(a.x,a.z) || CITY3D.site.airfield(a.x,a.z)) continue;
+        if(isOld(a.x,a.z) || CITY3D.site.airfield(a.x,a.z) || CITY3D.site.sanctuary(a.x,a.z)) continue;
         const key=Math.floor(a.x/SIDE)+','+Math.floor(a.z/SIDE);
         if(!placeGrid.has(key)) placeGrid.set(key,[]);
         placeGrid.get(key).push(a);

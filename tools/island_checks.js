@@ -172,7 +172,7 @@
     const residents=G.cats.filter(c=>TIDE_SITE.sanctuary(c.x/TILE,c.y/TILE)&&!c.dead);
     const other=G.npcs.concat(G.owners,G.pursuit.units).filter(n=>TIDE_SITE.sanctuary(n.x/TILE,n.y/TILE));
     const n=residents.filter(c=>Math.hypot(c.x-rat.x,c.y-rat.y)<32*TILE).length;
-    check(!other.length,'no human or patrol on Cat Island',other.map(o=>o.role||o.kind));
+    check(!other.length,'no human or patrol on Cat Island',other.map(o=>[o.role||o.kind,o.kindName,o.anchorId,o.eventTemp,o.x/TILE,o.y/TILE]));
     check(n>=30,'dense feline population',[n,residents.length,G.cats.length]);
     check(TIDE_SWARM.active()&&!m.riding()&&rat.y/TILE<offshore.land&&Math.abs(rat.x/TILE-offshore.x)<3.5,'player disembarked on sand');
     check(!TIDE_ISLES.hud(),'no return/control prompt during ambush');
@@ -384,7 +384,13 @@
     check(TIDE_CAPSIZE.complete()&&TIDE_CAPSIZE.fatal()&&G.over&&G.lives===0&&G.deathBy==='shipwreck','fatal submersion');
     check(entry[3]&&entry[4]&&loadScores().filter(q=>q.k==='shipwreck').length===1,'one maritime claim',entry);
     const book=Evidence.report();
-    check(book.accounted===G.pursuit.loss&&book.chains.some(c=>c.kind==='shipwreck'&&c.count===1),'ferry charged once',book.best);
+    // 本次事故越过 15 万门槛，附加餐费和船损属于同一事件的两笔明细。
+    const {broken,satire}=G.pursuit.ledger,ship=broken.lines['潮声号客轮沉没'];
+    const meal=satire.lines['保险公司加班餐费'],claims=book.chains.filter(c=>c.kind==='shipwreck');
+    check(ship?.count===1&&ship.amount===280000,'ferry charged once',ship);
+    check(meal?.count===1&&meal.amount===Satire.priceOf('meal')[0],'single meal surcharge',meal);
+    check(book.accounted===G.pursuit.loss&&claims.length===1&&claims[0].count===2&&
+      claims[0].total===ship.amount+meal.amount,'one maritime chain reconciles with ledger',book.best);
     samples.wreck=G.pursuit.loss;
   }
   // A fixed lens reveals swimming textures or seams at the grid boundary.

@@ -1,4 +1,5 @@
 // 跑道、机坪、地勤设备及分区显示。中心线与飞机、行李车的行驶路径共用。
+const airfieldPlane=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
 function buildAirfield(root,{parts,contacts,collapse,available,heat}){
   const {Kit,branch,PI}=TIDE_KIT;
   const {axis,world,rw,L,H,north,south,turn,offset,apron,taxiStart,taxiEnd,apronV,arc,
@@ -8,7 +9,6 @@ function buildAirfield(root,{parts,contacts,collapse,available,heat}){
   const ink=0x283640,rubber=0x222a2d,steel=0x8998a0,pale=0xd3d8d6,
     paint=0xe6e1d0,amber=0xd9a63a,vermilion=0xda583d,blue=0x34617b,
     turquoise=0x178087,slate=0x586469,fluor=0xffefca;
-  const plane=new THREE.PlaneGeometry(1,1).rotateX(-quarter);
   const areas=[],operations=[],lamps=[];
   const dist2=(x,z,p)=>(x-p.x)**2+(z-p.z)**2;
 
@@ -19,7 +19,7 @@ function buildAirfield(root,{parts,contacts,collapse,available,heat}){
   function patch(k,x,z,w,d,y,color,kind='stone',heading=0){
     const m=new THREE.Matrix4().makeRotationY(-heading).setPosition(x,pavementY(y),z);
     m.scale(new THREE.Vector3(w,1,d));
-    k.piece(plane,m,color,kind);
+    k.piece(airfieldPlane,m,color,kind);
   }
   function bar(k,a,b,width,y,color,kind){
     const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
