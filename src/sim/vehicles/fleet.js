@@ -9,6 +9,22 @@ const RoadFleet=(()=>{
   function carHeight(kind,W){
     return W*({sedan:.812,taxi:.901,z4:.701,van:1.041,ambulance:1.12,truck:1.45,pickup:.93,fuelTruck:1.45,concreteMixer:1.48,waterTruck:1.42,fireTruck:1.48}[kind]||.812);
   }
-  const dimensions={...fleet, bus:{len:5.15,wid:1.08},container:{len:4.15,wid:1.04}};
-  return {fleet,dimensions,carHeight};
+  const dimensions={...fleet,
+    ebike:{len:1.76,wid:.78,roof:1.3,fallen:{len:1.76,wid:1.18,roof:.55}},
+    bus:{len:5.15,wid:1.08},container:{len:4.15,wid:1.04}};
+  const variants={
+    drivingSchool:{kind:'sedan',len:3.65,wid:1.58,roof:1.3},
+    water:{kind:'waterTruck',len:4.6,wid:1.68,roof:2.3},
+    wedding:{kind:'z4',len:3.65,wid:1.60,roof:1.22,trailers:[
+      {back:4.4,crash:3.15,len:3.45,wid:1.54,roof:1.3},
+      {back:8.5,crash:6.1,len:3.45,wid:1.54,roof:1.3}
+    ]},
+    deliveryBot:{kind:'deliveryBot',len:1.18,wid:.8,roof:1.03},
+    botPair:{kind:'deliveryBot',len:3.08,wid:.8,roof:1.03},
+    campaign:{kind:'van',len:3.75,wid:1.62,roof:1.72},
+    cheque:{kind:'pickup',len:4.05,wid:1.66,roof:1.65},
+    sweeper:{kind:'sweeper',len:2.08,wid:1.26,roof:1.77},
+    fruit:{kind:'pickup',len:4.0,wid:1.64,roof:1.65}
+  };
+  return {fleet,dimensions,variants,carHeight};
 })();

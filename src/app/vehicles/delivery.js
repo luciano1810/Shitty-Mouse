@@ -1,59 +1,35 @@
-// 街道事件只提供吹哨、掉落和现场反馈。车辆自行控制巡航、翻车、清场与回收。
-function createDelivery(api,scene){
-  const {gap,now,tell,sound,emitNews,available:allowed,groundAt,openSpot,isRoad,addFX,dropFood}=api;
-  const {makeModel,emitQuote}=scene;
+// 日常配送车流。车辆始终归载具系统，骑手下车后由 NPC 更新驱动。
+const DeliveryTraffic=(()=>{
+  const {gap,now,tell,emitNews,available,groundAt,openSpot,isRoad,playing,visible}=StreetScene;
+  const {spawnDeliveryNpc, spawnCleanerFor, isVisibleToPlayer, isRiderBusy, releaseTempNpc, releaseRider, npcSpeak, dismount} = DeliveryCrew;
+  const makeModel=StreetModels.modelFactory('街头配送 · ');
+  let root;
+  const {sound,addFX,updateFX,dropFood,clear}=StreetScene.effects(()=>root,{
+    gain:.58,foodLimit:90,scatter:70,fxLimit:96
+  });
   const T=TILE,P=Math.PI,TAU2=P*2;
   const makeEbikeMesh=deliveryModel(makeModel);
   const {pickEbikeTurn,ebikePathClear,yieldEbike,rideClear,chooseRide}=
     deliveryRoute(T,isRoad,openSpot,npcPassable);
-  const ebikes=[],strayTempNpcs=[];
+  const ebikes=[];
   let nextEbikeT=0,nextOrganicCrashT=0,ebikeSeq=0;
-  const streetNpcList=()=>WorldManager.streetActors().npcs;
-  function detachStreetNpc(n){
-    const street=streetNpcList();
-    NpcRoster.remove(street,n);
-    if(street!==G.npcs)NpcRoster.remove(G.npcs,n);
-  }
-  function clear(){
+  function reset(){
+    clear();
+    if(root)root.removeFromParent();
+    root=null;
     for(const eb of ebikes)removeEbike(eb,true);
-    for(const n of strayTempNpcs)detachStreetNpc(n);
-    ebikes.length=strayTempNpcs.length=0;
-  }
-  function begin(){
+    DeliveryCrew.reset();
+    ebikes.length=0;
+    ebikeSeq=0;
     nextEbikeT=now()+6;
     nextOrganicCrashT=now()+28+Math.random()*18;
   }
   const EBIKE_LINES=['我的好评率！！','还有两分钟超时！！','这单白跑了啊！！','顾客千万别给差评！！','我汤洒了啊啊啊！！'];
   const DRIVER_LINES=['外卖小哥看路啊！！','别抢道啊老兄！！','我刚洗的车！！','差一点就刹住了！！'];
-  const CLEANER_LINES=['天天赶单翻车，又得我来扫盒饭…','快把车扶起来，别堵车道了！','这满地汤水滑得很，让一让！'];
-  function npcSpeak(n,txt,dur=2.8){
-    n.bubble={txt,life:dur,max:dur};
-    TideSpeech.npc(n,txt,'chat');
-  }
-  function spawnDeliveryNpc(role,brand,wx,wy,seed){
-    const isY=brand==='yellow';
-    const shirtHex=role==='cleaner'?'#f07822':(isY?'#f6be1a':'#1e92f4');
-    const hatKind=role==='cleaner'?'cap':'helmet';
-    const n=spawnNPC(role==='cleaner'?'cleaner':'commuter',Math.floor(wx/T),Math.floor(wy/T),{seed});
-    n.x=wx;n.y=wy;n.floor=0;n.ebikeTemp=true;
-    n.kindName=role==='cleaner'?'环卫清场员':(isY?'黄牌外卖骑手':'蓝牌外卖骑手');
-    n.carries=role==='rider';
-    Object.assign(n.look,{
-      top:role==='cleaner'?'reflective':'jacket',
-      shirt:shirtHex,pants:'#252d38',
-      hatKind,hat:shirtHex,hatColor:shirtHex,
-      hasUmb:false,prop:'none',bag:false,phone:role==='rider',
-      apron:false,scale:role==='cleaner'?1.0:.98,girth:1.0
-    });
-    n.look.sig=npcLookKey(n.look);
-    streetNpcList().push(n);
-    return n;
-  }
   // 先在人行道一侧起步，抵达外侧车道后接续原有的骑行状态机。
   const bikeSpace={left:-.51,right:.51,back:-1.05,front:1.05,top:1.95};
   function spawnEbike(opts){
-    const root=scene.root();
-    const spot=opts||EncounterSites.pullout(bikeSpace);
+    const spot=opts||SpawnSites.pullout(bikeSpace);
     if(!spot)return null;
     const brand=opts?.brand||(Math.random()<.5?'yellow':'blue');
     const id=++ebikeSeq;
@@ -61,13 +37,18 @@ function createDelivery(api,scene){
     const baseY=groundAt(spot.x,spot.y);
     mesh.position.set(spot.x/T,baseY,spot.y/T);
     mesh.rotation.y=spot.yaw||0;
+    if(!root){
+      root=new THREE.Group();
+      root.name='潮湾街道 · 外卖配送';
+      R3.scene?.add(root);
+    }
     root.add(mesh);
     // 正常刷出的外卖骑手一律遵守礼让，绝不无故自撞汽车；仅玩家干预或调试测试显式指定 reckless 时允许冲撞
     const reckless=opts?.reckless===true;
     const baseSpeed=opts?.speed||(reckless?(7.8+Math.random()*1.6):(5.8+Math.random()*1.4));
     const rider=spawnDeliveryNpc('rider',brand,spot.x,spot.y,88000+id*97);
     const eb={
-      id,type:'ebike',brand,reckless,heading:spot.yaw||0,destroyed:false,retired:false,
+      id,type:'ebike',hp:CITYDAMAGE.strength('scooter'),brand,reckless,heading:spot.yaw||0,destroyed:false,retired:false,
       x:spot.x,y:spot.y,baseY,
       yaw:spot.yaw||0,
       speed:baseSpeed,curSpeed:baseSpeed,turnYaw:null,retryAt:0,pass:null,blockedTime:0,
@@ -81,68 +62,14 @@ function createDelivery(api,scene){
       cleanerPhase:null,cleanerStartX:0,cleanerStartY:0,cleanerArriveAt:0,
       cleanedFood:false,righted:false,rightedAt:0,resumed:false
     };
+    CONTACT3.vehicles.attach(eb,RoadFleet.dimensions.ebike,impact);
     DeliveryRide.board(eb,rider,T);
     ebikes.push(eb);
     return eb;
   }
-  function spawnCleanerFor(eb){
-    if(eb.cleaner)return null;
-    const test=EncounterSites.pedestrian();
-    const tx=eb.x+Math.cos(eb.yaw)*1.35*T,ty=eb.y-Math.sin(eb.yaw)*1.35*T;
-    let sx,sy;
-    // 从车旁人行道赶来，保留可以直接走到清扫位置的方向。
-    for(let i=0;i<48;i++){
-      const a=eb.yaw+P/2+i*(TAU2/16),d=(7.2+Math.floor(i/16)*2.4)*T;
-      const x=eb.x+Math.cos(a)*d,y=eb.y+Math.sin(a)*d;
-      if(!test(x,y))continue;
-      let clear=true;
-      for(let j=1;j<16;j++){
-        if(!openSpot(x+(tx-x)*j/16,y+(ty-y)*j/16,10)){clear=false;break;}
-      }
-      if(clear){sx=x;sy=y;break;}
-    }
-    if(sx==null){eb.nextCleaner=now()+2;return null;}
-    eb.nextCleaner=0;
-    const cl=spawnDeliveryNpc('cleaner',eb.brand,sx,sy,99000+eb.id*131);
-    cl.ebikeCleaner=eb;
-    cl.ang=Math.atan2(eb.y-sy,eb.x-sx);
-    eb.cleaner=cl;
-    eb.cleanerPhase='approach';
-    eb.cleanerStartX=sx;
-    eb.cleanerStartY=sy;
-    if(gap(eb,rat)<40*T)npcSpeak(cl,'让一让！环卫来清理翻车现场！',2.6);
-    return cl;
-  }
-  function isVisibleToPlayer(o){
-    const d=gap(o,rat);
-    if(d<22*T)return true;
-    if(d<58*T){
-      return !!CL3.inView(o.x/T,o.y/T,(o.baseY||0)+1);
-    }
-    return false;
-  }
-  function isRiderBusy(n){
-    return !!(n.dead||n.burning||n.onFire||n.launched||
-      n.state==='slip'||n.state==='downed'||n.state==='poopBuried'||
-      n.state==='poopFaint'||n.state==='burn'||n.state==='flee'||n.state==='rage');
-  }
-  function releaseTempNpc(n,force=false){
-    if(Passengers.riding(n))Passengers.leave(n);
-    n.returnBike=n.ebikeCleaner=null;
-    n.prankLift=0;
-    if(force||(!isVisibleToPlayer(n)&&!isRiderBusy(n))){
-      detachStreetNpc(n);
-    }else if(!strayTempNpcs.includes(n)){
-      strayTempNpcs.push(n);
-    }
-  }
-  function releaseRider(eb,force){
-    if(!eb.rider)return;
-    releaseTempNpc(eb.rider,force);
-    eb.rider=null;
-  }
   function removeEbike(eb,force=false){
     eb.retired=true;
+    CONTACT3.vehicles.detach(eb);
     eb.mesh.removeFromParent();
     releaseRider(eb,force);
     if(eb.cleaner){
@@ -171,35 +98,7 @@ function createDelivery(api,scene){
     eb.slideVy=fz*eb.curSpeed*T*.35;
     if(eb.mesh?.lid)eb.mesh.lid.rotation.x=-1.65;
     const line=EBIKE_LINES[eb.id%EBIKE_LINES.length];
-    // 骑手立即释放进统一 G.npcs 摔倒/滑行物理（由 game/npc.js 接管滑倒、爬起、受惊、气泡）
-    const r=eb.rider;
-    if(r){
-      const prevX=Number.isFinite(r.x)?r.x:eb.x, prevY=Number.isFinite(r.y)?r.y:eb.y;
-      DeliveryRide.fall(eb);
-      // 安全落点：避免翻车时把骑手直接塞进墙体/建筑内部
-      const candidates=[
-        [eb.x+fx*.55*T,eb.y+fz*.55*T],
-        [eb.x+fz*.5*T,eb.y-fx*.5*T],
-        [eb.x-fz*.5*T,eb.y+fx*.5*T],
-        [eb.x,eb.y]
-      ];
-      let placed=false;
-      for(const [cx,cy] of candidates){
-        if(openSpot(cx,cy,11)){r.x=cx;r.y=cy;placed=true;break;}
-      }
-      if(!placed){r.x=prevX;r.y=prevY;}
-      resolveTile(r,11,prevX,prevY);
-      r.ang=P/2-eb.heading;
-      r.vx=0;r.vy=0;
-      if(!r.dead&&!r.launched){
-        r.state='slip';
-        r.slipT=Math.max(r.slipT||0,1.9);
-        r.slipVx=fx*145;
-        r.slipVy=fz*145;
-        r.t=0;
-      }
-      npcSpeak(r,line,3.2);
-    }
+    dismount(eb,line,fx,fz);
     const nearPlayer=gap(eb,rat)<40*T;
     if(nearPlayer){
       sound(eb,'crash');
@@ -240,125 +139,28 @@ function createDelivery(api,scene){
     const spot={x:eb.x,y:eb.y,floor:0};
     if(eb.fromRat||nearPlayer){
       emitNews('ebikeCrash',spot);
-      if(eb.fromRat)emitQuote('ebike');
+      if(eb.fromRat)Comedy.emit('quote',{key:'ebike'});
     }
     return true;
   }
-  // 由 game/npc.js updateNPCs 统一驱动：翻车后骑手待命/扶车 + 环卫保洁员走来清扫/离开
-  function moveEbikeNpc(n,dt,background){
-    const t=now();
-    if(n.bubble){n.bubble.life-=dt;if(n.bubble.life<=0)n.bubble=null;}
-    if(n.ebikeCleaner){
-      const eb=n.ebikeCleaner;
-      const aimX=eb.x+Math.cos(eb.yaw)*1.35*T, aimY=eb.y-Math.sin(eb.yaw)*1.35*T;
-      if(eb.cleanerPhase==='approach'){
-        const dx=aimX-n.x,dy=aimY-n.y,d=Math.hypot(dx,dy);
-        if(d>18){
-          const sp=2.8*T;
-          n.vx=dx/d*sp;n.vy=dy/d*sp;n.walkSpeed=sp;
-          n.x+=n.vx*dt;n.y+=n.vy*dt;
-          n.ang=Math.atan2(dy,dx);
-          n.stepPhase=(n.stepPhase||0)+dt*7.5;
-          n.state='walk';n.activity=null;
-        }else{
-          eb.cleanerPhase='sweep';eb.cleanerArriveAt=t;
-          n.state='mop';n.vx=0;n.vy=0;n.walkSpeed=0;
-          n.ang=Math.atan2(eb.y-n.y,eb.x-n.x);
-          if(!background&&gap(eb,rat)<36*T)npcSpeak(n,CLEANER_LINES[eb.id%CLEANER_LINES.length],3.0);
-        }
-      }else if(eb.cleanerPhase==='sweep'){
-        n.state='mop';n.vx=0;n.vy=0;n.walkSpeed=0;
-        n.ang=Math.atan2(eb.y-n.y,eb.x-n.x)+Math.sin(t*3)*.3;
-        if(!eb.cleanedFood&&t-eb.cleanerArriveAt>2.6){
-          eb.cleanedFood=true;
-          if(Array.isArray(G.foods)){
-            for(let fi=G.foods.length-1;fi>=0;fi--){
-              const fd=G.foods[fi];
-              if(fd&&fd.floor===0&&gap(fd,eb)<3.8*T)G.foods.splice(fi,1);
-            }
-          }
-        }
-        if(t-eb.cleanerArriveAt>4.8){
-          eb.cleanerPhase='leave';
-          if(!eb.destroyed){eb.righted=true;eb.rightedAt=t;}
-          n.state='walk';
-          if(!background&&gap(eb,rat)<36*T)npcSpeak(n,eb.destroyed?'清理完毕，车得送修了！':'清理完毕，骑慢点啊小伙子！',2.6);
-          eb.expire=Math.max(eb.expire,t+12);
-        }
-      }else if(eb.cleanerPhase==='leave'){
-        const dx=eb.cleanerStartX-n.x,dy=eb.cleanerStartY-n.y,d=Math.hypot(dx,dy)||1;
-        const sp=2.4*T;
-        const px0=n.x,py0=n.y;
-        n.vx=dx/d*sp;n.vy=dy/d*sp;n.walkSpeed=sp;
-        n.x+=n.vx*dt;n.y+=n.vy*dt;
-        resolveTile(n,11,px0,py0);
-        n.ang=Math.atan2(dy,dx);
-        n.stepPhase=(n.stepPhase||0)+dt*6.5;
-        n.state='walk';n.activity=null;
-        if(gap(n,eb)>10*T&&!isVisibleToPlayer(n)){
-          eb.cleaner=null;
-          releaseTempNpc(n,true);
-        }
-      }
-      return true;
-    }
-    if(n.returnBike){
-      const eb=n.returnBike;
-      if(!DeliveryRide.usable(eb,n)){n.returnBike=null;return false;}
-      if(!eb.righted){
-        if(!eb.riderUpsetSpoke){
-          eb.riderUpsetSpoke=true;
-          if(!background&&gap(eb,rat)<36*T)npcSpeak(n,'完了完了！保洁师傅帮我搭把手啊！！',2.8);
-        }
-        n.vx=0;n.vy=0;n.walkSpeed=0;n.seatMix=0;
-        n.ang=Math.atan2(eb.y-n.y,eb.x-n.x);
-        n.activity='phoneCheck';n.activityPhase=((t-eb.crashAt)*.35)%1;
-      }else{
-        const tx=eb.x-Math.cos(eb.yaw)*1.1*T,ty=eb.y+Math.sin(eb.yaw)*1.1*T;
-        const dx=tx-n.x,dy=ty-n.y,d=Math.hypot(dx,dy);
-        if(d>14){
-          const sp=2.2*T;
-          const px0=n.x,py0=n.y;
-          n.vx=dx/d*sp;n.vy=dy/d*sp;n.walkSpeed=sp;
-          n.x+=n.vx*dt;n.y+=n.vy*dt;
-          resolveTile(n,11,px0,py0);
-          n.ang=Math.atan2(dy,dx);
-          n.stepPhase=(n.stepPhase||0)+dt*6;
-          n.activity=null;
-        }else if(t-eb.rightedAt>=2.2&&DeliveryRide.resume(eb,n,t,T)){
-          if(!background&&gap(eb,rat)<36*T)npcSpeak(n,'还好车没坏，赶紧送下一单！',2.4);
-        }else{
-          n.vx=0;n.vy=0;n.walkSpeed=0;
-          n.ang=Math.atan2(eb.y-n.y,eb.x-n.x);
-          n.activity='shrug';n.activityPhase=((t-eb.crashAt)*.4)%1;
-        }
-      }
-      return true;
-    }
-    return false;
+  function onStreet(){
+    return playing()&&!G.inBuilding&&!G.floor&&visible();
   }
-  function tickEbikes(dt){
-    if(G.inBuilding||G.floor||rat.deck||BAYRAIL.active())return;
+  function update(dt){
+    const live=onStreet();
+    if(root)root.visible=live;
+    if(!live||G3.paused||dt<=0)return;
     const t=now();
-    for(let si=strayTempNpcs.length-1;si>=0;si--){
-      const sn=strayTempNpcs[si];
-      if(!streetNpcList().includes(sn)&&!G.npcs.includes(sn)){
-        strayTempNpcs.splice(si,1);
-        continue;
-      }
-      if(!isVisibleToPlayer(sn)&&!isRiderBusy(sn)){
-        detachStreetNpc(sn);
-        strayTempNpcs.splice(si,1);
-      }
-    }
-    const cap=Math.max(2,Math.min(4,WorldEncounters.theme().ebikeCap-3));
-    if(ebikes.length<cap&&t>=nextEbikeT&&api.streetReady()){
+    DeliveryCrew.retire();
+    // 保持原有 2–4 辆上限和发车间隔。饭点按城市时钟增派，离开街面后不补车。
+    const h=DAY3.hour,cap=h>=11&&h<14||h>=17&&h<20?4:h>=7&&h<9?3:2;
+    if(ebikes.length<cap&&t>=nextEbikeT&&!G.inPipe&&!G.inHole){
       spawnEbike();
       nextEbikeT=t+(cap>2?7:11)+Math.random()*6;
     }
     for(let i=ebikes.length-1;i>=0;i--){
       const eb=ebikes[i];
-      EncounterModels.detail(eb.mesh,gap(eb,rat)/T);
+      StreetModels.detail(eb.mesh,gap(eb,rat)/T);
       if(eb.crashed&&eb.rider&&isRiderBusy(eb.rider)){
         eb.expire=Math.max(eb.expire,t+8);
       }
@@ -374,7 +176,7 @@ function createDelivery(api,scene){
         const elapsed=t-eb.crashAt;
         const u=Math.min(1,elapsed/1.05);
         const nx=eb.x+eb.slideVx*dt*(1-u),ny=eb.y+eb.slideVy*dt*(1-u);
-        if(openSpot(nx,ny,12)){eb.x=nx;eb.y=ny;}
+        if(openSpot(nx,ny,12,eb)){eb.x=nx;eb.y=ny;}
         else{eb.slideVx=0;eb.slideVy=0;}
         eb.baseY=groundAt(eb.x,eb.y);
         eb.mesh.position.set(eb.x/T,eb.baseY,eb.y/T);
@@ -425,7 +227,7 @@ function createDelivery(api,scene){
               eb.curSpeed=0;
               const pushSide=side>=0?-1:1;
               const px=eb.x+fz*pushSide*12, py=eb.y-fx*pushSide*12;
-              if(!isBlockedAt(px,py,12)){eb.x=px;eb.y=py;}
+              if(openSpot(px,py,12,eb)){eb.x=px;eb.y=py;}
             }
           }
         }
@@ -489,14 +291,15 @@ function createDelivery(api,scene){
           r.progress=next;
           steer=delta.steer;
         }else{
-          eb.curSpeed=0;eb.route=null;eb.mergeAt=t+.4;
+          eb.curSpeed=0;
+          if(!r.fromCurb){eb.route=null;eb.mergeAt=t+.4;}
         }
         if(!eb.route||next>=r.length){
           eb.route=null;eb.nextRoute=t+(eb.mergeAt?.15:eb.reckless?.55:1.2);
         }
       }else if(step>0){
         const nx=eb.x+fx*step,ny=eb.y+fz*step;
-        if(openSpot(nx,ny,12)){
+        if(openSpot(nx,ny,12,eb)){
           eb.x=nx;eb.y=ny;
         }else{
           if(eb.skidT>0){crashEbike(eb,'wall',null,null,eb.fromRat);continue;}
@@ -518,7 +321,7 @@ function createDelivery(api,scene){
         if(eb.rider)npcSpeak(eb.rider,'借过借过！还有两分钟超时！',2.2);
       }
       // 玩家踩屎打滑或冲刺撞翻（始终即时响应）
-      if(allowed()){
+      if(available()){
         if(rat.dashT>0&&gap(rat,eb)<1.85*T){
           crashEbike(eb,'dash',null,null,true);continue;
         }
@@ -533,6 +336,7 @@ function createDelivery(api,scene){
         }
       }
     }
+    updateFX();
   }
   function blocks(users){
     if(G.inBuilding||G.floor)return;
@@ -546,19 +350,47 @@ function createDelivery(api,scene){
     }
   }
 
-  // 爆炸按原街面伤害高度和半径结算。普通冲刺、吓翻、打滑只会翻车。
-  function blast(at,radius,fromRat){
-    let count=0;
-    for(const eb of ebikes){
-      if(eb.destroyed||Math.abs(eb.baseY-at.base)>1.25||
-         Math.hypot(eb.x/T-at.x,eb.y/T-at.z)>radius)continue;
-      if(!eb.crashed)crashEbike(eb,'blast',null,null,fromRat);
-      eb.destroyed=true;
-      eb.righted=false;
-      releaseRider(eb,false);
-      count++;
+  function impact(eb,fromRat,blast,amount){
+    if(eb.destroyed)return false;
+    // 普通碰撞先摔车。车身沿用电动踏板车的耐久，爆炸会直接报废原车。
+    if(!blast){
+      eb.hp-=amount;
+      if(eb.hp>0){
+        if(!eb.crashed)crashEbike(eb,'impact',null,null,fromRat);
+        return true;
+      }
     }
-    return count;
+    if(!eb.crashed)crashEbike(eb,'damage',null,null,fromRat);
+    eb.destroyed=true;
+    eb.righted=false;
+    releaseRider(eb,false);
+    return true;
   }
-  return {ebikes,begin,clear,blocks,blast,spawnEbike,crashEbike,moveEbikeNpc,onRiderDisturbed,tickEbikes};
-}
+  function spill(p){
+    if(!p.fromRat||p.trail||!onStreet()||p.floor!==G.floor)return;
+    for(const eb of ebikes){
+      if(!eb.crashed&&!eb.skidT&&gap(p,eb)<2.4*T){
+        eb.skidT=.5;eb.skidDir=Math.random()<.5?1:-1;eb.fromRat=true;
+        tell(eb,'谁在路中间拉屎啊刹不住了！！','#ff9c5a',16);
+      }
+    }
+  }
+  function offer(){
+    if(!onStreet()||!available())return null;
+    let best=null,d=1.85*T;
+    for(const eb of ebikes){
+      if(eb.crashed)continue;
+      const dist=gap(rat,eb);
+      if(dist<=2.1*T&&dist<d){
+        best={kind:'ebike',ref:eb,x:eb.x,y:eb.y,label:'吓翻外卖电动车',r:2.1*T,
+          anchor:{x:eb.x/T,z:eb.y/T,h:1.3,height:1.1,r:.6,base:eb.baseY||0}};
+        d=dist;
+      }
+    }
+    return best;
+  }
+  function use(t){
+    return onStreet()&&available()&&crashEbike(t.ref,'use',null,null,true);
+  }
+  return {ebikes,reset,update,spill,offer,use,blocks,spawn:spawnEbike,onRiderDisturbed};
+})();

@@ -141,7 +141,17 @@ const Comedy=(()=>{
     Pranks.emit(kind,data);
     Luggage.emit(kind,data);
     if(kind==='reset'&&typeof EventNPCs!=='undefined')EventNPCs.clearAll();
-    Encounters.emit(kind,data);
+    if(kind==='reset'){
+      SpawnView.reset();
+      Encounters.reset();
+      DistrictPlay.reset();
+      DeliveryTraffic.reset();
+      WorldEncounters.reset();
+    }else{
+      DistrictPlay.emit(kind,data);
+      if(kind==='drop')DeliveryTraffic.spill(data.p);
+      WorldEncounters.emit(kind,data);
+    }
     if(typeof TideWorldSystems!=='undefined')TideWorldSystems.emit(kind,data);
     if(kind==='reset'){
       if(typeof TideStreetEcology!=='undefined')TideStreetEcology.reset();
@@ -329,6 +339,7 @@ const Comedy=(()=>{
     Luggage.update(dt);
     Commute.update(dt);
     Encounters.update(dt);
+    DeliveryTraffic.update(dt);
     if(typeof TideWorldSystems!=='undefined')TideWorldSystems.update(dt);
     if(typeof TideStreetEcology!=='undefined')TideStreetEcology.update(dt);
     if(typeof TideSewer!=='undefined')TideSewer.update(dt);

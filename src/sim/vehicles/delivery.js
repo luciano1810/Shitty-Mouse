@@ -31,6 +31,7 @@ const DeliveryRide=(()=>{
     if(!usable(eb,n)||!eb.righted||n.dead||n.launched||!NpcRoster.able(n))return false;
     eb.crashed=false;
     eb.resumed=true;
+    eb.fromRat=false;
     eb.curSpeed=Math.min(eb.speed,5.5);
     eb.expire=Math.max(eb.expire,now+30);
     board(eb,n,unit);
@@ -48,10 +49,10 @@ function deliveryRoute(T,isRoad,openSpot,npcPassable){
     for(const off of [.45,-.45,P/2,-P/2,P]){
       const yaw=eb.yaw+off,dx=Math.sin(yaw)*T,dy=Math.cos(yaw)*T;
       if(off!==P&&!isRoad((eb.x+dx*2.4)/T,(eb.y+dy*2.4)/T))continue;
-      if(!openSpot(eb.x+near*dx,eb.y+near*dy,12))continue;
+      if(!openSpot(eb.x+near*dx,eb.y+near*dy,12,eb))continue;
       let clear=true;
       for(let i=1;i<=8;i++){
-        if(!openSpot(eb.x+dx*i*.3,eb.y+dy*i*.3,12)){clear=false;break;}
+        if(!openSpot(eb.x+dx*i*.3,eb.y+dy*i*.3,12,eb)){clear=false;break;}
       }
       if(clear)return yaw;
     }
@@ -64,7 +65,7 @@ function deliveryRoute(T,isRoad,openSpot,npcPassable){
     for(let i=1;i<=count;i++){
       const x=startSide+side*i/count,z=forward*i/count;
       const tx=eb.x/T+x*fz+z*fx,tz=eb.y/T-x*fx+z*fz;
-      if((road&&!isRoad(tx,tz))||!openSpot(tx*T,tz*T,12))return false;
+      if((road&&!isRoad(tx,tz))||!openSpot(tx*T,tz*T,12,eb))return false;
       for(const c of cars){
         if(Math.abs(c.side-x)>=c.width||Math.abs(c.front-z)>=c.length)continue;
         if((c.side-startSide)*side+c.front*forward>1e-6)return false;
@@ -108,8 +109,8 @@ function deliveryRoute(T,isRoad,openSpot,npcPassable){
     const fx=Math.sin(eb.yaw),fz=Math.cos(eb.yaw);
     const x=eb.x/T+side*fz+front*fx,z=eb.y/T-side*fx+front*fz;
     if(!fromCurb&&!isRoad(x,z)){
-      if(!shoulder||(!isRoad(x+fz,z-fx)&&!isRoad(x-fz,z+fx))||!npcPassable(x*T,z*T,12))return false;
-    }else if(!openSpot(x*T,z*T,12))return false;
+      if(!shoulder||(!isRoad(x+fz,z-fx)&&!isRoad(x-fz,z+fx))||!npcPassable(x*T,z*T,12,eb))return false;
+    }else if(!openSpot(x*T,z*T,12,eb))return false;
     for(const c of cars){
       if(Math.abs(c.side+c.vSide*seconds-side)<c.width&&
          Math.abs(c.front+c.vFront*seconds-front)<c.length)return false;

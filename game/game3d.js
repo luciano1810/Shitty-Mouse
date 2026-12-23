@@ -1333,7 +1333,7 @@ const G3 = (function(){
      按 ref + 楼层 + 玩家所在的 8px 格子缓存：玩家不动就不重算。 */
   const spotCache = new WeakMap();
   function focusSpotFor(t){
-    if(t?.kind==='loose' || t?.kind==='prank' || t?.kind==='district' || t?.kind==='marinaService' || t?.ref?.machine || t?.ref?.column || t?.ref?.isle)return {x:t.x,y:t.y};
+    if(t?.kind==='loose' || t?.kind==='prank' || t?.kind==='district' || t?.kind==='ebike' || t?.kind==='marinaService' || t?.ref?.machine || t?.ref?.column || t?.ref?.isle)return {x:t.x,y:t.y};
     if(t?.ref?.airport){
       const d=dist(rat.x,rat.y,t.x,t.y);
       const k=Math.max(0,1-(t.ref.owner?26:4)/Math.max(d,.01));
@@ -1353,7 +1353,7 @@ const G3 = (function(){
     return out;
   }
   function visibleTarget(t){
-    if(t.kind==='district')return true;
+    if(t.kind==='district'||t.kind==='ebike')return true;
     if(t.kind==='marinaService')return CONTACT3.sight(rat.x,rat.y,t.x,t.y,t.ref.owner);
     if(t.ref?.machine)return !CONTACT3.ready||CONTACT3.sight(rat.x,rat.y,t.x,t.y,t.ref.machine);
     if(t.ref?.column)return !CONTACT3.ready||CONTACT3.sight(rat.x,rat.y,t.x,t.y,t.ref.column);

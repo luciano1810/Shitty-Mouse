@@ -30,7 +30,7 @@
       onCar:false,rideCar:null,carTopY:0,underCar:null,
       carFling:null,carBatteredUntil:0,carHitGraceUntil:0,carHitSameFrameUntil:0,carHitBy:null
     });
-    CONTACT3.beginCars();
+    CONTACT3.vehicles.beginCars();
   }
 
   const sedanMesh={
@@ -80,8 +80,8 @@
       resetState(hero);
       const car=makeTrafficCar(baseX,baseZ,0,0);
       activeTraffic=[{car,mesh:sedanMesh}];
-      CONTACT3.beginCars();
-      CONTACT3.car(car,sedanMesh,0);
+      CONTACT3.vehicles.beginCars();
+      CONTACT3.vehicles.car(car,sedanMesh,0);
       // 从车底两轴正中穿过：CONTACT3.resolve 不应把花枝鼠/金丝熊推出车底
       const startX=baseX*TILE,startY=(baseZ-0.1)*TILE;
       rat.x=baseX*TILE; rat.y=(baseZ+0.1)*TILE;
@@ -215,8 +215,8 @@
       assert.ok(rat.y>beforeY+30,hero+' should be carried forward with moving car');
 
       // 在车顶上方 clearance 必须为 Infinity（不能被车底净空误压低）
-      CONTACT3.beginCars();
-      CONTACT3.car(car,sedanMesh,car.yaw);
+      CONTACT3.vehicles.beginCars();
+      CONTACT3.vehicles.car(car,sedanMesh,car.yaw);
       if(CONTACT3.ready){
         assert.equal(CONTACT3.clearance(rat.x/TILE,rat.y/TILE),Infinity,
           hero+' on top of car must have Infinity clearance');
@@ -231,8 +231,8 @@
       resetState(hero);
       const parkedCar=makeTrafficCar(baseX,baseZ,0,0);
       activeTraffic=[{car:parkedCar,mesh:sedanMesh}];
-      CONTACT3.beginCars();
-      CONTACT3.car(parkedCar,sedanMesh,0);
+      CONTACT3.vehicles.beginCars();
+      CONTACT3.vehicles.car(parkedCar,sedanMesh,0);
       // 放在车头前方地面上，朝车头（-Z 方向，即 sim -Y）助跑起跳
       rat.x=baseX*TILE;
       rat.y=(baseZ+sedanMesh.len*0.5+0.42)*TILE;
@@ -289,8 +289,8 @@
       resetState('capybara');
       const stopped=makeTrafficCar(baseX,baseZ,0,0);
       activeTraffic=[{car:stopped,mesh:sedanMesh}];
-      CONTACT3.beginCars();
-      CONTACT3.car(stopped,sedanMesh,0);
+      CONTACT3.vehicles.beginCars();
+      CONTACT3.vehicles.car(stopped,sedanMesh,0);
       // 卡皮巴拉不能钻车底，也不能触发车底破坏
       rat.x=baseX*TILE; rat.y=baseZ*TILE;
       assert.equal(TrafficContact.underCar(),null,'capybara cannot underCar');

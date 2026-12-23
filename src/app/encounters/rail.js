@@ -2,8 +2,8 @@
 function metroEncounterSite(spec,state,shape,point){
   const v=state.dir||1;
   function hidden(p,yaw){
-    const b=EncounterPlacement.bounds(shape,p.x,p.z,yaw);
-    return !EncounterView.visible(b,p.y)&&Math.hypot(rat.x/TILE-p.x,rat.y/TILE-p.z)>3.2;
+    const b=SpawnArea.bounds(shape,p.x,p.z,yaw);
+    return !SpawnView.visible(b,p.y)&&Math.hypot(rat.x/TILE-p.x,rat.y/TILE-p.z)>3.2;
   }
   if(state.mode==='train'){
     for(const car of state.train.cars){

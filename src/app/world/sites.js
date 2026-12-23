@@ -1,18 +1,18 @@
 // 生成坐标使用原游戏像素，路面和模型查询统一在米制下进行。
-const EncounterSites=(()=>{
-  const {footprint,bounds,free}=EncounterPlacement;
+const SpawnSites=(()=>{
+  const {bounds,free}=SpawnArea;
   const ground=new Set(['y','c','a','z','g','o','t']);
   const road=(x,z)=>isRoadCell(Math.floor(x),Math.floor(z))||CR3.carriageAt(x,z);
   const walkable=(x,z,r)=>CONTACT3.ready?!CONTACT3.blocked(x*TILE,z*TILE,r,G.floor,1.65):
     !isBlockedAt(x*TILE,z*TILE,r);
   const street={
-    visible:EncounterView.visible,
+    visible:SpawnView.visible,
     cell:(x,z)=>ground.has(tileFloorKind(x,z))&&!isRoadCell(x,z)&&!newBayRoads.site(x+.5,z+.5),
     open:(x,z,h)=>!CR3.carriageAt(x,z,-2,.16)&&!CITY3D.isSea(x,z)&&walkable(x,z,12)&&
       Math.abs(CITYGAME.groundYAt(x*TILE,z*TILE)-h)<.35
   };
   const room={
-    visible:EncounterView.visible,
+    visible:SpawnView.visible,
     cell:(x,z)=>!BLOCK.has(tileFloorKind(x,z)),
     open:(x,z)=>walkable(x,z,12)
   };
@@ -82,6 +82,6 @@ const EncounterSites=(()=>{
     }
     return null;
   }
-  return {interior,pullout,street:shape=>fits(shape,street,14),
+  return {road,interior,pullout,street:shape=>fits(shape,street,14),
     pedestrian:()=>fits({left:-.28,right:.28,back:-.28,front:.28,top:1.9},street,5)};
 })();

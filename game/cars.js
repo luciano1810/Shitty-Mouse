@@ -102,7 +102,8 @@ function roadUsers(){
     }
   }
   Response3.blocks(list);
-  Encounters.blocks(list);
+  WorldEncounters.blocks(list);
+  DeliveryTraffic.blocks(list);
   return list;
 }
 

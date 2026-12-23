@@ -1334,7 +1334,7 @@ const Response3=(()=>{
   }
   function update(dt){
     let count=0;
-    CONTACT3.beginService();
+    CONTACT3.vehicles.beginService();
     if(outdoor()&&!G.over&&G3.started){
       if(dt>0)for(const [car,p] of waiting){
         if(jobs.length>=24)break;
@@ -1372,7 +1372,7 @@ const Response3=(()=>{
             const lz=j.truckSkid?(j.truckSkid.curLz??j.truckSkid.lz):(j.truckZ??truckLocalZ(t,arriveT,leaveT,j.truckMaxZ));
             const lyaw=j.truckSkid?(j.truckSkid.curYaw??0):0;
             const tc=serviceWorldCenter(j,lx,lz,lyaw,TRUCK_SPEC);
-            CONTACT3.serviceVehicle(tc.x,tc.z,j.base,TRUCK_SPEC.wid,TRUCK_SPEC.len,tc.yaw,TRUCK_SPEC.roof);
+            CONTACT3.vehicles.serviceVehicle(tc.x,tc.z,j.base,TRUCK_SPEC.wid,TRUCK_SPEC.len,tc.yaw,TRUCK_SPEC.roof);
           }
         }
       }

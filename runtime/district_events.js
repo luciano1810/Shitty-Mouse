@@ -72,7 +72,6 @@ const DistrictPlay=Encounters.register({
       if(metroEvt){metroEvt._removed=true;EventNPCs.clear(metroEvt);}
       for(const p of props){p._removed=true;EventNPCs.clear(p);}
     }
-    delivery.clear();
     if(root){
       while(root.children.length)root.remove(root.children[0]);
       if(R3.scene)R3.scene.remove(root);
@@ -2181,7 +2180,7 @@ const DistrictPlay=Encounters.register({
   }
 
   // ---- 区域随机事件建造器（9 个事件：老城 3 / 骑楼 3 / 西关里 3） ----
-  const eventModel=EncounterModels.modelFactory('城区奇遇 · ');
+  const eventModel=StreetModels.modelFactory('城区奇遇 · ');
   function buildEventMesh(id){
     const makeModel=eventModel;
     const g=new THREE.Group();
@@ -2973,8 +2972,8 @@ const DistrictPlay=Encounters.register({
       spec=list[Math.floor(Math.random()*list.length)];
     }
     const npcDefs=DISTRICT_EVENT_NPCS[spec.id];
-    const placed=EncounterModels.assemble(spec,npcDefs,()=>buildEventMesh(spec.id),shape=>
-      forcedPos||findAnchor(distId,spec.kinds,EncounterSites.street(shape)));
+    const placed=StreetModels.assemble(spec,npcDefs,()=>buildEventMesh(spec.id),shape=>
+      forcedPos||findAnchor(distId,spec.kinds,SpawnSites.street(shape)));
     if(!placed){pendingEvent=spec.id;return null;}
     const {spot:pos,mesh}=placed;
     pendingEvent=null;
@@ -3734,7 +3733,7 @@ const DistrictPlay=Encounters.register({
     const m=ev.mesh;
     m.visible=!G.inBuilding&&!G.floor;
     if(!m.visible)return;
-    EncounterModels.detail(m,gap(ev,rat)/T);
+    StreetModels.detail(m,gap(ev,rat)/T);
     // 动态演出
     if(ev.id==='hygiene_award'){
       if(!ev.disrupted){
@@ -4068,7 +4067,7 @@ const DistrictPlay=Encounters.register({
       if(!list.length)return null;
       spec=list[Math.floor(Math.random()*list.length)];
     }
-    const placed=EncounterModels.assemble(spec,spec.npcs,spec.build,shape=>
+    const placed=StreetModels.assemble(spec,spec.npcs,spec.build,shape=>
       overridePos||metroEncounterSite(spec,s,shape,_metroV));
     if(!placed)return null;
     despawnMetroEvent();
@@ -4209,16 +4208,11 @@ const DistrictPlay=Encounters.register({
     return disruptMetroEvent(metroEvt,'use');
   }
 
-  // ---- 骑电动车送外卖的 NPC（完全接入统一 G.npcs 渲染/状态机/滑倒/气泡逻辑 + 摔车后环卫清场） ----
-  const delivery=createDelivery(api,{makeModel:eventModel,emitQuote,root(){attachRoot();return root;}});
-  const {ebikes,spawnEbike,crashEbike,moveEbikeNpc,onRiderDisturbed,tickEbikes,blocks}=delivery;
-
   // ---- 交互与事件监听接口 ----
   function begin(){
     lastDistrict=pendingEvent=null;
     nextEvtT=now()+16+Math.random()*10;
     nextMetroT=now()+8;
-    delivery.begin();
     recentEvts=[];
     commercialChain=new WeakSet();
     commercialChainCount=0;
@@ -4234,12 +4228,6 @@ const DistrictPlay=Encounters.register({
       }
       if(activeEvt&&!activeEvt.disrupted&&gap(p,activeEvt)<3.2*T){
         disruptEvent(activeEvt,'poop');
-      }
-      for(const eb of ebikes){
-        if(!eb.crashed&&!eb.skidT&&gap(p,eb)<2.4*T){
-          eb.skidT=.5;eb.skidDir=Math.random()<.5?1:-1;eb.fromRat=true;
-          tell(eb,'谁在路中间拉屎啊刹不住了！！','#ff9c5a',16);
-        }
       }
       if(cinemaSpot&&cinemaSpot.cool<=now()&&gap(p,cinemaSpot)<2.4*T){
         triggerProp(cinemaSpot);
@@ -4264,15 +4252,6 @@ const DistrictPlay=Encounters.register({
         d=dist;
       }
     }
-    for(const eb of ebikes){
-      if(eb.crashed)continue;
-      const dist=gap(rat,eb);
-      if(dist<=2.1*T&&dist<d){
-        best={kind:'district',ref:eb,isEbike:true,x:eb.x,y:eb.y,label:'吓翻外卖电动车',r:2.1*T,
-          anchor:{x:eb.x/T,z:eb.y/T,h:1.3,height:1.1,r:.6,base:eb.baseY||0}};
-        d=dist;
-      }
-    }
     for(const p of props){
       if(!p.label||p.cool>now())continue;
       const dist=gap(rat,p);
@@ -4285,7 +4264,6 @@ const DistrictPlay=Encounters.register({
     return best;
   }
   function use(t){
-    if(t.isEbike)return crashEbike(t.ref,'use',null,null,true);
     if(t.isEvent)return disruptEvent(t.ref,'use');
     return triggerProp(t.ref);
   }
@@ -4301,7 +4279,6 @@ const DistrictPlay=Encounters.register({
     if(G3.paused||!(dt>0)||(root&&!root.visible))return;
     tickProps(dt);
     tickEvent(dt);
-    tickEbikes(dt);
     updateFX();
   }
   function target(id){
@@ -4368,7 +4345,7 @@ const DistrictPlay=Encounters.register({
     return null;
   }
   return {
-    root:()=>root,begin,allowed,clearRoot,hide,update,emit,offer,use,blocks,
+    root:()=>root,begin,allowed,clearRoot,hide,update,emit,offer,use,
     api:{
       target,
       metroOffer,metroUse,syncMetroCar,
@@ -4376,14 +4353,8 @@ const DistrictPlay=Encounters.register({
       props:()=>props,
       activeEvent:()=>activeEvt,
       metroEvent:()=>metroEvt,
-      ebikes:()=>ebikes,
-      blastBikes:delivery.blast,
-      crashEbike,
-      moveEbikeNpc,
-      onRiderDisturbed,
       debugSpawn:(distId,evId,pos)=>{sync();return spawnEvent(distId,evId,pos);},
-      debugMetro:(evId,pos)=>{sync();return spawnMetroEvent(evId,pos);},
-      debugEbike:(opts)=>{sync();return spawnEbike(opts);}
+      debugMetro:(evId,pos)=>{sync();return spawnMetroEvent(evId,pos);}
     }
   };
 });

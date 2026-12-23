@@ -115,7 +115,7 @@ function trafficInstances(S, inView, tunnelHeight, contact) {
   }
   const paint = new THREE.Color();
   function writeCars(dt=0){
-    contact.beginCars();
+    contact.vehicles.beginCars();
     const m = S.meshes;
     const cars = S.cars;
     const counts = {};
@@ -207,7 +207,7 @@ function trafficInstances(S, inView, tunnelHeight, contact) {
         const delta = Math.atan2(Math.sin(tow.yaw - heading), Math.cos(tow.yaw - heading));
         heading += delta * tow.align;
       }
-      if (d2 < 52 * 52 && !(tow?.lift > .35)) contact.car(car, set, heading);
+      if (d2 < 52 * 52 && !(tow?.lift > .35)) contact.vehicles.car(car, set, heading);
       if (car.highway && car.loop) car.loop._n++;
       car.lightIndex=-1;
       if (!vis || car.effect?.exploded) continue; // WRECK3 owns the burned body until tow completion.

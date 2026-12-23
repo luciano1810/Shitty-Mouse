@@ -1,5 +1,5 @@
 // 使用提交给宿主的主镜头，保留刚刚扫过的视域，防止转身后在原地补刷。
-const EncounterView=(()=>{
+const SpawnView=(()=>{
   const box=new THREE.Box3(),recent=[];
   let current,last=-Infinity;
   function remember(view,time){

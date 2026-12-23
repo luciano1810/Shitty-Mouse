@@ -12,6 +12,7 @@ const Interactions=(()=>{
     }
     if(scan)probes.push(entry);
   }
+  function probe(scan,priority){probes.push({scan,priority,lazy:true});}
   function offer(){
     let best=null,rank=Infinity;
     for(const entry of probes){
@@ -24,7 +25,7 @@ const Interactions=(()=>{
   function reachable(t){
     if(!t)return false;
     if(t.kind==='hole')return Burrow.atDoor(t);
-    if(t.kind==='loose'||t.kind==='marinaService'||t.kind==='district'||t.ref?.airport||
+    if(t.kind==='loose'||t.kind==='marinaService'||t.kind==='district'||t.kind==='ebike'||t.ref?.airport||
        t.ref?.machine||t.ref?.column||t.ref?.isle)return dist(rat.x,rat.y,t.x,t.y)<=t.r;
     const sp=view.focusSpotFor(t);
     return dist(rat.x,rat.y,sp.x,sp.y)<34||dist(rat.x,rat.y,t.x,t.y)<70;
@@ -76,6 +77,7 @@ const Interactions=(()=>{
   function valid(t){
     const r=t.ref;
     if(r?.broken||r?.gone||r?._removed||r?.dead||r?.owner?.broken)return false;
+    if(t.kind==='ebike')return !r.retired&&!r.crashed;
     if(t.kind==='item')return !(r.cd>0)&&G.items.includes(r);
     if(t.kind==='npc')return !r.rail&&G.npcs.includes(r);
     return true;
@@ -136,5 +138,5 @@ const Interactions=(()=>{
   const city=t=>CITYGAME.useTarget(t);
   register(['street'],{use:t=>t.ref.newBay||t.ref.machine||t.ref.column||t.ref.isle?city(t):animated(t,'item',city)});
   register(['elevator','station','marinaService','cityact','building','exit'],{use:city});
-  return {register,scan,update,reset,use,reachable,connect(v){view=v;},get focus(){return focus;}};
+  return {register,probe,scan,update,reset,use,reachable,connect(v){view=v;},get focus(){return focus;}};
 })();

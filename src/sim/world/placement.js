@@ -1,5 +1,5 @@
 // 米制局部包围盒。角色的站位随道具一起旋转，整组通过才占用地点。
-const EncounterPlacement=(()=>{
+const SpawnArea=(()=>{
   function footprint(model,people=[]){
     const b={...model};
     for(const p of people){

@@ -28,6 +28,7 @@ const cases = [
   'tools/check_districts.js',
   'tools/check_tank.js',
   'tools/check_cars.js',
+  'tools/check_delivery.js',
   'tools/check_phases123.js'
 ];
 

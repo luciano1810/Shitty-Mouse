@@ -1154,7 +1154,7 @@ Tide.framebuffer=canvas=>({
     cam.updateMatrixWorld();
     view.setFromProjectionMatrix(clip.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
     if(scene===R3.scene){
-      EncounterView.remember(view,G.t);
+      SpawnView.remember(view,G.t);
       scene.onBeforeRender(R3.renderer,scene,cam);
     }
     const s=DAY3.view,v=cam.matrixWorld.elements;

@@ -70,5 +70,11 @@ const ContactMath=(()=>{
     return hi>0?lo:Infinity;
   }
 
-  return {shape,distanceSq,contact,ray};
+  function updateBox(list,i,x,z,w,d,yaw,low,high){
+    const b=list[i]||(list[i]={});
+    b.x=x;b.z=z;b.hw=w*.5;b.hd=d*.5;b.low=low;b.high=high;
+    b.c=Math.cos(yaw);b.s=Math.sin(yaw);
+    return b;
+  }
+  return {shape,distanceSq,contact,ray,updateBox};
 })();

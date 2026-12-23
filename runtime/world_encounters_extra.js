@@ -144,7 +144,7 @@ const WorldEncountersExtra=(()=>{
       const g=new THREE.Group();
       g.name='街头奇遇 · 驾校科目二教练车';
       const car=new THREE.Group();
-      car.add(EncounterModels.vehicle('sedan','#f3f6fa',{len:3.65,wid:1.58}));
+      car.add(StreetModels.vehicle('sedan','#f3f6fa',RoadFleet.variants.drivingSchool));
       const kit=[],glow=[];
       for(const s of [-1,1]){
         RIG.addPart(kit,RIG.boxG(.03,.11,2.85),'#d93838',s*.79,.66,-.04); // 教练车红腰线
@@ -364,7 +364,7 @@ const WorldEncountersExtra=(()=>{
           idleLines:['挥泪清仓最后三天！'],disruptLines:['明年继续最后两天，买一送一！']}]
       },
       street_driving_school:{
-        id:'street_driving_school',kind:'roving',name:'科目二教练车顿挫巡游',
+        id:'street_driving_school',vehicle:RoadFleet.variants.drivingSchool,kind:'roving',name:'科目二教练车顿挫巡游',
         label:'窜过车头引发教练灵魂拷问',
         announce:'前方驾校教练车以 2km/h 剧烈顿挫，车内传出“你考驾照是为了消灭我吗”。',
         build:makeDrivingSchoolMesh,speed:2.2

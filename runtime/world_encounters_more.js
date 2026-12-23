@@ -16,7 +16,7 @@ const WorldEncountersMore=(()=>{
       const g=new THREE.Group();
       g.name='全城奇遇 · 反诈宣传车与贷款小广告';
       const van=new THREE.Group();
-      van.add(EncounterModels.vehicle('van','#285894',{len:3.75,wid:1.62}));
+      van.add(StreetModels.vehicle('van','#285894',RoadFleet.variants.campaign));
       const kit=[],glow=[];
       for(const s of [-1,1]){
         RIG.addPart(kit,RIG.boxG(.03,.24,3.2),'#f4f7fa',s*.81,.78,-.04); // 白色宣传腰带
@@ -40,7 +40,7 @@ const WorldEncountersMore=(()=>{
       const g=new THREE.Group();
       g.name='全城奇遇 · 潮湾保险百万支票花车';
       const van=new THREE.Group();
-      van.add(EncounterModels.vehicle('pickup','#1e3758',{len:4.05,wid:1.66}));
+      van.add(StreetModels.vehicle('pickup','#1e3758',RoadFleet.variants.cheque));
       const trim=[];
       for(const s of [-1,1])RIG.addPart(trim,RIG.boxG(.03,.10,3.6),'#e0ae38',s*.83,.72,-.04);
       van.add(new THREE.Mesh(A3.bakeTrim(trim),A3.vehicleFinish()));
@@ -58,6 +58,7 @@ const WorldEncountersMore=(()=>{
     function makePetTherapistMesh(){
       const g=new THREE.Group();
       g.name='全城奇遇 · 宠物情绪心理师';
+      g._noDynamicSolid=true;
       const dog=makeModel('接受疏导柴犬',(box,cyl,sph)=>{
         box(0xd9943b,0,.34,.45,.3,.26,.62);
         sph(0xd9943b,0,.52,.78,.16,.15,.16);
@@ -117,7 +118,7 @@ const WorldEncountersMore=(()=>{
     function makeOrganicLabelTruckMesh(){
       const g=new THREE.Group();
       g.name='全城奇遇 · 高山有机贴标货车';
-      const truck=EncounterModels.vehicle('pickup','#3475c2',{len:4.0,wid:1.64});
+      const truck=StreetModels.vehicle('pickup','#3475c2',RoadFleet.variants.fruit);
       const crates=makeModel('塑料筐与金标贴纸卷',(box,cyl)=>{
         box(0x2e8b3c,-.36,1.06,-.92,.64,.36,.74);
         box(0xd93838,.36,1.06,-.92,.64,.36,.74);
@@ -519,17 +520,17 @@ const WorldEncountersMore=(()=>{
     // 31 个事件定义表（全员冷面荒诞 / 社会讽刺 / 黑色幽默 + 真实 EventNPCs）
     // =========================================================
     const MORE_SPECS={
-      roving_icecream_van:{id:'roving_icecream_van',kind:'roving',name:'车尾贴满贷款单的反诈宣传车',label:'挠松胶带令车尾贷款单撒满街',announce:'反诈宣传车正高喊“切勿轻信高息贷款”，车尾却被人贴满零首付贷款小广告。',build:makeAntiFraudVanMesh,speed:3.9,
+      roving_icecream_van:{id:'roving_icecream_van',vehicle:RoadFleet.variants.campaign,kind:'roving',name:'车尾贴满贷款单的反诈宣传车',label:'挠松胶带令车尾贷款单撒满街',announce:'反诈宣传车正高喊“切勿轻信高息贷款”，车尾却被人贴满零首付贷款小广告。',build:makeAntiFraudVanMesh,speed:3.9,
         npcs:[{name:'反诈宣传员',look:'guard',ai:'chaser_guard',dx:1.3,dz:0,followOffset:{dx:1.3,dz:0},idleLines:['切勿轻信零首付高息贷款！'],disruptLines:['车尾怎么贴满贷款小广告？！']}]},
-      roving_armored_cash:{id:'roving_armored_cash',kind:'roving',name:'潮湾保险“理赔一百万”泡沫支票花车',label:'翻开支票背面露出 ¥12.50 免责小字',announce:'潮湾保险拉着两米宽“理赔一百万”巨型支票巡游公关，背面印着密密麻麻的小字。',build:makeGiantCheckCarMesh,speed:3.4,
+      roving_armored_cash:{id:'roving_armored_cash',vehicle:RoadFleet.variants.cheque,kind:'roving',name:'潮湾保险“理赔一百万”泡沫支票花车',label:'翻开支票背面露出 ¥12.50 免责小字',announce:'潮湾保险拉着两米宽“理赔一百万”巨型支票巡游公关，背面印着密密麻麻的小字。',build:makeGiantCheckCarMesh,speed:3.4,
         npcs:[{name:'保险公关经理',look:'boss',ai:'fleeing_scammer',dx:1.3,dz:-.3,followOffset:{dx:1.3,dz:-.3},idleLines:['潮湾保险，理性理赔一百万！'],disruptLines:['背面免责小字别拍！！快遮住！']},
           {name:'围观市民',look:'shopper',ai:'protester',dx:-1.4,dz:-.4,followOffset:{dx:-1.4,dz:-.4},idleLines:['真赔一百万？'],disruptLines:['实际只赔十二块五？！别跑！']}]},
       roving_dog_walker:{id:'roving_dog_walker',kind:'roving',name:'年薪三十万宠物情绪心理师',label:'刺激柴犬打破情绪量表评估',announce:'西装宠物心理师正拿着心理学量表，为一条柴犬进行“分离焦虑疏导”。',build:makePetTherapistMesh,speed:3.2,
         npcs:[{name:'宠物情绪心理师',look:'therapist',ai:'cat_blocker',dx:0,dz:-1.05,followOffset:{dx:0,dz:-1.05},idleLines:['这叫分离焦虑，先填量表。'],disruptLines:['客户狩猎自信爆棚！猫别打扰疗程！']}]},
-      roving_street_sweeper:{id:'roving_street_sweeper',kind:'roving',name:'跨区互吹落叶的迎检环卫车',label:'踢倒行政区界牌引发两区混战',announce:'为迎接上级检查，环卫车正一丝不苟地把本区落叶全部扫过白线推去隔壁区。',build:makeBorderSweeperMesh,speed:3.5,
+      roving_street_sweeper:{id:'roving_street_sweeper',vehicle:RoadFleet.variants.sweeper,kind:'roving',name:'跨区互吹落叶的迎检环卫车',label:'踢倒行政区界牌引发两区混战',announce:'为迎接上级检查，环卫车正一丝不苟地把本区落叶全部扫过白线推去隔壁区。',build:makeBorderSweeperMesh,speed:3.5,
         npcs:[{name:'东区迎检环卫员',look:'cleaner',role:'cleaner',ai:'sweeper_rival',dx:1.1,dz:.9,idleLines:['扫过白线就归西区管了！'],disruptLines:['界牌倒了！落叶全吹回西区！']},
           {name:'西区迎检环卫员',look:'cleaner',role:'cleaner',ai:'sweeper_rival',dx:1.8,dz:-.3,idleLines:['休想往我们这边吹落叶！'],disruptLines:['这堆落叶明明是你们区的！']}]},
-      roving_fruit_pickup:{id:'roving_fruit_pickup',kind:'roving',name:'批发水果现场贴“高山有机”金标车',label:'掀翻金标贴纸卷揭穿现场造假',announce:'货车后厢工人正忙着给批发塑料筐苹果逐个贴上“¥68/个·高山有机”金标。',build:makeOrganicLabelTruckMesh,speed:3.6,
+      roving_fruit_pickup:{id:'roving_fruit_pickup',vehicle:RoadFleet.variants.fruit,kind:'roving',name:'批发水果现场贴“高山有机”金标车',label:'掀翻金标贴纸卷揭穿现场造假',announce:'货车后厢工人正忙着给批发塑料筐苹果逐个贴上“¥68/个·高山有机”金标。',build:makeOrganicLabelTruckMesh,speed:3.6,
         npcs:[{name:'贴标水果商',look:'vendor',ai:'fleeing_scammer',dx:1.25,dz:-.8,followOffset:{dx:1.25,dz:-.8},idleLines:['贴上金标立刻升级六十八一个！'],disruptLines:['产地证明忘带了！先撤！']}]},
       roving_lion_dance:{id:'roving_lion_dance',kind:'street',name:'“开业大吉”紧挨“旺铺招租”现场',label:'搅乱队列让舞狮对着空铺磕头',announce:'左店敲锣打鼓请舞狮盛大开业，右店正在拆招牌搬家，魔幻商业生态尽收眼底。',build:makeOpeningVsRentMesh,
         npcs:[{name:'开业新店老板',look:'boss',ai:'boss_lecture',dx:-1.1,dz:.3,idleLines:['开业大吉！今年必成网红店！'],disruptLines:['拜错门了！隔壁昨天刚倒闭！！']},

@@ -17,38 +17,38 @@ const WorldEncounters=Encounters.register({
 
   // ---- 开局随机《今日潮湾头条》系统（16 种《潮湾保险》风格讽刺城市词条） ----
   const CITY_THEMES=[
-    {id:'delivery_free',title:'今日头条 · 外卖算法“提速三秒”试行日',desc:'平台宣布配送时限再压三秒，全城外卖电驴开启极限竞速。',
-      ebikeCap:8,ebikeReckless:.72,foodMult:1,catStunMult:1,quoteMult:1,boost:['time_noon_lockers','roving_bots_deadlock']},
+    {id:'delivery_free',title:'今日头条 · 外卖算法“提速三秒”试行日',desc:'平台宣布配送时限再压三秒，路边无人配送车却还在争着礼让。',
+      foodMult:1,catStunMult:1,quoteMult:1,boost:['time_noon_lockers','roving_bots_deadlock']},
     {id:'free_tasting',title:'今日头条 · 潮湾“绝对真实”网红探店节',desc:'街头打卡摊与限购队列扎堆，事件食物掉率翻倍（不含树脂道具）。',
-      ebikeCap:4,ebikeReckless:.48,foodMult:2,catStunMult:1,quoteMult:1,boost:['indoor_food_photo','time_dusk_crayfish','street_pancake_flip','street_cotton_candy']},
+      foodMult:2,catStunMult:1,quoteMult:1,boost:['indoor_food_photo','time_dusk_crayfish','street_pancake_flip','street_cotton_candy']},
     {id:'cat_clinic',title:'今日头条 · 全城“情绪价值”消费季',desc:'宠物心理师、冠军犬与付费尖叫亭兴起，猫咪更容易分心陷入自我怀疑。',
-      ebikeCap:4,ebikeReckless:.48,foodMult:1,catStunMult:1.4,quoteMult:1,boost:['roving_dog_walker','street_champion_poodle','street_karaoke_booth']},
+      foodMult:1,catStunMult:1.4,quoteMult:1,boost:['roving_dog_walker','street_champion_poodle','street_karaoke_booth']},
     {id:'wedding_day',title:'今日头条 · 潮湾婚庆押金纠纷高发日',desc:'租来的婚车与无人机求婚频发，新郎普遍比新娘更关心押金。',
-      ebikeCap:4,ebikeReckless:.48,foodMult:1,catStunMult:1,quoteMult:1,boost:['roving_wedding_convoy','street_proposal_drone','street_photobooth']},
+      foodMult:1,catStunMult:1,quoteMult:1,boost:['roving_wedding_convoy','street_proposal_drone','street_photobooth']},
     {id:'clean_day',title:'今日头条 · 全城“文明迎检”突击扫除日',desc:'雨天照常洒水、跨区互吹落叶与外墙改标语行动全面展开。',
-      ebikeCap:4,ebikeReckless:.48,foodMult:1,catStunMult:1,quoteMult:1,boost:['roving_sprinkler','roving_street_sweeper','street_window_rig','street_manhole_steam']},
+      foodMult:1,catStunMult:1,quoteMult:1,boost:['roving_sprinkler','roving_street_sweeper','street_window_rig','street_manhole_steam']},
     {id:'livestream_fest',title:'今日头条 · 潮湾“流量至上”街头带货日',desc:'街头处处是补光灯、AI 证件照与雷暴直播，手机剩 1% 电量也要先求关注。',
-      ebikeCap:4,ebikeReckless:.48,foodMult:1,catStunMult:1,quoteMult:1,boost:['wx_storm_selfie','street_bronze_statue','street_photobooth','street_drone_show']},
+      foodMult:1,catStunMult:1,quoteMult:1,boost:['wx_storm_selfie','street_bronze_statue','street_photobooth','street_drone_show']},
     {id:'dance_contest',title:'今日头条 · “绝不调休”弹性工作日',desc:'折叠椅偷睡、画大饼例会与加班程序员频发，打工人情绪普遍稳定。',
-      ebikeCap:4,ebikeReckless:.48,foodMult:1,catStunMult:1,quoteMult:1,boost:['time_noon_nap_hammock','time_night_drunk','roving_sofa_movers','street_balloon_arch_clown']},
+      foodMult:1,catStunMult:1,quoteMult:1,boost:['time_noon_nap_hammock','time_night_drunk','roving_sofa_movers','street_balloon_arch_clown']},
     {id:'insurance_audit',title:'今日头条 · 潮湾保险年度“零赔付”庆典日',desc:'公司庆祝连续六年未签发支票，所有搞笑理赔附单报价顺势上涨 1.5 倍。',
-      ebikeCap:5,ebikeReckless:.55,foodMult:1,catStunMult:1,quoteMult:1.5,boost:['roving_armored_cash','street_window_rig','street_wanted_poster']},
+      foodMult:1,catStunMult:1,quoteMult:1.5,boost:['roving_armored_cash','street_window_rig','street_wanted_poster']},
     {id:'icecream_carnival',title:'今日头条 · 全城“最后三天”清仓大促日',desc:'该清仓活动已连续举办三年，办卡跑路与暗箱抽奖摊位随处可见。',
-      ebikeCap:4,ebikeReckless:.48,foodMult:1,catStunMult:1,quoteMult:1,boost:['street_arch_roll','street_carwash_foam','street_sugar_art','street_massage_chair']},
+      foodMult:1,catStunMult:1,quoteMult:1,boost:['street_arch_roll','street_carwash_foam','street_sugar_art','street_massage_chair']},
     {id:'fog_mystery',title:'今日头条 · 潮湾“信息高度透明”公示日',desc:'扫码才报价、反诈车贴贷款单与两年未动工护栏扎堆亮相。',
-      ebikeCap:4,ebikeReckless:.48,foodMult:1,catStunMult:1.15,quoteMult:1,boost:['roving_icecream_van','time_night_snackcart','street_manhole_steam','wx_fog_mimic']},
+      foodMult:1,catStunMult:1.15,quoteMult:1,boost:['roving_icecream_van','time_night_snackcart','street_manhole_steam','wx_fog_mimic']},
     {id:'pet_parade',title:'今日头条 · 潮湾“高端养宠与早教”焦虑日',desc:'花钱教娃走路、请心理师遛狗与冠军犬美容成为街头主旋律。',
-      ebikeCap:4,ebikeReckless:.48,foodMult:1,catStunMult:1.3,quoteMult:1,boost:['roving_dog_walker','street_champion_poodle','street_trampoline_promo','street_claw_machine']},
+      foodMult:1,catStunMult:1.3,quoteMult:1,boost:['roving_dog_walker','street_champion_poodle','street_trampoline_promo','street_claw_machine']},
     {id:'night_market_boom',title:'今日头条 · 潮湾“怀旧复古溢价”消费日',desc:'只收现金找不开零钱、黄牛加价煎饼与高山换标水果频频出没，食物掉率翻倍。',
-      ebikeCap:5,ebikeReckless:.55,foodMult:2,catStunMult:1,quoteMult:1,boost:['time_morning_jianbing','street_pancake_flip','roving_fruit_pickup','street_bubble_tea_line']},
+      foodMult:2,catStunMult:1,quoteMult:1,boost:['time_morning_jianbing','street_pancake_flip','roving_fruit_pickup','street_bubble_tea_line']},
     {id:'driving_exam_day',title:'今日头条 · “低空经济与无人智能”示范日',desc:'礼貌死锁的无人车、电量不足返航的无人机与科目二教练车齐聚路面。',
-      ebikeCap:6,ebikeReckless:.62,foodMult:1,catStunMult:1,quoteMult:1,boost:['street_driving_school','roving_bots_deadlock','street_drone_show','roving_armored_cash']},
+      foodMult:1,catStunMult:1,quoteMult:1,boost:['street_driving_school','roving_bots_deadlock','street_drone_show','roving_armored_cash']},
     {id:'grand_opening_day',title:'今日头条 · “开业即招租”商铺流转加速日',desc:'左店舞狮开业右店连夜撤场，托儿比观众还多的摊位遍布街头。',
-      ebikeCap:4,ebikeReckless:.48,foodMult:1,catStunMult:1,quoteMult:1,boost:['roving_lion_dance','street_magic_box','street_arch_roll','street_fortune_teller']},
+      foodMult:1,catStunMult:1,quoteMult:1,boost:['roving_lion_dance','street_magic_box','street_arch_roll','street_fortune_teller']},
     {id:'fitness_craze',title:'今日头条 · “退卡需移民证明”全民办卡日',desc:'健身地推、公园喊山团与发廊信任危机高发，市民普遍学会了快步绕行。',
-      ebikeCap:4,ebikeReckless:.48,foodMult:1,catStunMult:1,quoteMult:1,boost:['street_treadmill_demo','time_morning_tree','street_barber_stall','street_massage_chair']},
+      foodMult:1,catStunMult:1,quoteMult:1,boost:['street_treadmill_demo','time_morning_tree','street_barber_stall','street_massage_chair']},
     {id:'chaos_overload',title:'今日头条 · 潮湾保险“不可抗鼠力”演练日',desc:'全城最多 8 处荒诞现场分散并存，所有附单报价统一加收 25% 调研费。',
-      ebikeCap:5,ebikeReckless:.55,foodMult:2,catStunMult:1.2,quoteMult:1.25,maxOutdoor:8,boost:['roving_armored_cash','street_window_rig','street_claw_machine','street_drone_show']}
+      foodMult:2,catStunMult:1.2,quoteMult:1.25,maxOutdoor:8,boost:['roving_armored_cash','street_window_rig','street_claw_machine','street_drone_show']}
   ];
   function rollTheme(forceId){
     const picked=forceId?CITY_THEMES.find(t=>t.id===forceId):CITY_THEMES[Math.floor(Math.random()*CITY_THEMES.length)];
@@ -62,14 +62,14 @@ const WorldEncounters=Encounters.register({
   }
   const activeTheme=()=>currentTheme||CITY_THEMES[0];
   function currentTimeOfDay(){
-    const h=DAY3.clock().hour;
+    const h=DAY3.hour;
     if(h>=5&&h<11)return 'morning';
     if(h>=11&&h<15)return 'noon';
     if(h>=15&&h<20)return 'dusk';
     return 'night';
   }
 
-  const makeModel=EncounterModels.modelFactory('全城奇遇 · ');
+  const makeModel=StreetModels.modelFactory('全城奇遇 · ');
   function attachRoot(){
     if(root)return;
     root=new THREE.Group();
@@ -77,14 +77,14 @@ const WorldEncounters=Encounters.register({
     if(R3.scene)R3.scene.add(root);
   }
   function clearRoot(){
-    for(const ev of outdoorEvts){ev._removed=true;if(typeof EventNPCs!=='undefined')EventNPCs.clear(ev);}
-    if(indoorEvt){indoorEvt._removed=true;if(typeof EventNPCs!=='undefined')EventNPCs.clear(indoorEvt);}
+    while(outdoorEvts.length)removeOutdoorAt(outdoorEvts.length-1);
+    despawnIndoor();
     if(root){
       while(root.children.length)root.remove(root.children[0]);
       if(R3.scene)R3.scene.remove(root);
       root=null;
     }
-    outdoorEvts=[];indoorEvt=null;lastIndoorKey='';
+    lastIndoorKey='';
   }
   function stunCat(c,dur=3.8,msg){
     if(!c||c.dead)return;
@@ -204,8 +204,7 @@ const WorldEncounters=Encounters.register({
         const change=ev.entry&&LaneChange.step(ev.entry,spd*dt);
         const front=change?change.front:spd*dt,side=change?change.side:0;
         const nx=ev.x+(fx*front+fz*side)*T,ny=ev.y+(fz*front-fx*side)*T;
-        const vehClear=(wx,wy)=>openSpot(wx,wy,18)&&
-          !(CONTACT3.ready&&CONTACT3.vehicleBlocked?.(wx,wy,22,1.65));
+        const vehClear=(wx,wy)=>openSpot(wx,wy,22,ev,1.65);
         if(vehClear(nx,ny)){
           ev.x=nx;ev.y=ny;ev._turnGoal=null;
           if(change){
@@ -232,7 +231,8 @@ const WorldEncounters=Encounters.register({
         }
         ev.baseY=groundAt(ev.x,ev.y);
         m.position.set(ev.x/T,ev.baseY,ev.y/T);
-        m.rotation.y=ev.yaw+(change?change.steer:0);
+        ev.heading=ev.yaw+(change?change.steer:0);
+        m.rotation.y=ev.heading;
       }
       return;
     }
@@ -240,6 +240,7 @@ const WorldEncounters=Encounters.register({
     if(!ev.runHitSet)ev.runHitSet=new WeakSet();
     ev.runLife=(ev.runLife||0)+dt;
     ev.yaw+=(ev.runDrift||.28)*dt;
+    ev.heading=ev.yaw;
     const runSpd=opts.runSpeed||9.2;
     const step=runSpd*dt*T;
     const nx=ev.x+Math.sin(ev.yaw)*step,ny=ev.y+Math.cos(ev.yaw)*step;
@@ -264,7 +265,7 @@ const WorldEncounters=Encounters.register({
     if(!hitCar&&Array.isArray(G.cars)){
       for(const c of G.cars){if(c&&!c.crashed&&!c.floor&&gap(c,{x:nx,y:ny})<2.4*T){hitCar=c;break;}}
     }
-    const hitWall=!openSpot(nx,ny,19);
+    const hitWall=!openSpot(nx,ny,19,ev);
     if(hitCar||hitWall||ev.runLife>=(opts.maxRun||2.4)){
       ev.crashed=true;ev.crashAt=t;ev.smokeT=t+.4;
       if(hitWall||hitCar){ev.x-=Math.sin(ev.yaw)*.35*T;ev.y-=Math.cos(ev.yaw)*.35*T;}
@@ -294,7 +295,7 @@ const WorldEncounters=Encounters.register({
   function makeWaterTruckMesh(){
     const g=new THREE.Group();
     g.name='全城奇遇 · 市政洒水车';
-    const truck=EncounterModels.vehicle('waterTruck','#2b88cc',{len:4.6,wid:1.68});
+    const truck=StreetModels.vehicle('waterTruck','#2b88cc',RoadFleet.variants.water);
     if(truck.userData.wheelMesh)truck.userData.wheelMesh.visible=false;
     const wheels=[];
     const wSpec=truck.userData.wheel;
@@ -375,7 +376,7 @@ const WorldEncounters=Encounters.register({
     const g=new THREE.Group();
     g.name='全城奇遇 · 敞篷婚车巡游车队';
     const lead=new THREE.Group();
-    const leadBase=EncounterModels.vehicle('z4','#fbf7f0',{len:3.65,wid:1.60});
+    const leadBase=StreetModels.vehicle('z4','#fbf7f0',RoadFleet.variants.wedding);
     const decor=makeModel('婚车玫瑰花饰',(box,cyl,sph)=>{
       // 车头心形玫瑰花束 + 两侧缎带（敞篷 Z4 车顶敞开，不遮挡珊瑚红内饰）
       sph(0xe83b62,0,.78,1.12,.36,.12,.30);
@@ -390,7 +391,7 @@ const WorldEncounters=Encounters.register({
     lead.add(leadBase,decor);
     function makeEscort(){
       const e=new THREE.Group();
-      e.add(EncounterModels.vehicle('sedan','#202630',{len:3.45,wid:1.54}));
+      e.add(StreetModels.vehicle('sedan','#202630',RoadFleet.variants.wedding.trailers[0]));
       e.add(makeModel('伴郎车缎带',(box,cyl,sph)=>{
         sph(0xff5c82,0,.86,1.12,.18,.1,.16);
         for(const s of [-1,1])box(0xff84a2,s*.28,.82,.88,.04,.02,.76,s*.34,0,0);
@@ -398,9 +399,9 @@ const WorldEncounters=Encounters.register({
       return e;
     }
     const car2=makeEscort();
-    car2.position.set(0,0,-4.4);
+    car2.position.set(0,0,-RoadFleet.variants.wedding.trailers[0].back);
     const car3=makeEscort();
-    car3.position.set(0,0,-8.5);
+    car3.position.set(0,0,-RoadFleet.variants.wedding.trailers[1].back);
     g.lead=lead;g.car2=car2;g.car3=car3;
     g.add(lead,car2,car3);
     return g;
@@ -622,19 +623,19 @@ const WorldEncounters=Encounters.register({
   // =========================================================
   const SPECS={
     roving_sprinkler:{
-      id:'roving_sprinkler',kind:'roving',name:'照常完成KPI的市政洒水车',
+      id:'roving_sprinkler',vehicle:RoadFleet.variants.water,kind:'roving',name:'照常完成KPI的市政洒水车',
       label:'拧歪洒水车喷嘴',
       announce:'哪怕天气再怪，市政洒水车仍放着《致爱丽丝》一丝不苟地完成今日洒水 KPI。',
       build:makeWaterTruckMesh,speed:4.4
     },
     roving_bots_deadlock:{
-      id:'roving_bots_deadlock',kind:'street',name:'无人配送小车礼貌死锁',
+      id:'roving_bots_deadlock',vehicle:RoadFleet.variants.botPair,kind:'street',name:'无人配送小车礼貌死锁',
       label:'糊住无人车激光雷达',
       announce:'两辆无人配送车在路口礼貌互让陷入无限死锁，反复播报“您先请，谢谢”。',
       build:makeBotsDeadlockMesh
     },
     roving_wedding_convoy:{
-      id:'roving_wedding_convoy',kind:'roving',name:'按分钟计费的租借婚车队',
+      id:'roving_wedding_convoy',vehicle:RoadFleet.variants.wedding,kind:'roving',name:'按分钟计费的租借婚车队',
       label:'挡路让租车超时计费',
       announce:'按分钟计费的豪车婚车队正焦急巡游，新郎频频看表担心超出一分钟扣押金。',
       build:makeWeddingConvoyMesh,speed:3.8,
@@ -757,7 +758,7 @@ const WorldEncounters=Encounters.register({
     return !outdoorEvts.some(o=>gap(o,spot)<18*T)&&(!district||gap(district,spot)>=16*T);
   }
   function pickStreetSpot(shape){
-    const rx=rat.x/T,rz=rat.y/T,test=EncounterSites.street(shape);
+    const rx=rat.x/T,rz=rat.y/T,test=SpawnSites.street(shape);
     for(let i=0;i<80;i++){
       const a=Math.random()*TAU2,d=18+Math.random()*20;
       const x=(rx+Math.cos(a)*d)*T,y=(rz+Math.sin(a)*d)*T;
@@ -787,12 +788,24 @@ const WorldEncounters=Encounters.register({
     return null;
   }
 
+  function hitBot(bot,fromRat){
+    if(!fromRat||bot.crashed)return false;
+    bot.hit=true;
+    return true;
+  }
+  function hitRoadVehicle(ev,fromRat){
+    return fromRat&&disrupt(ev,'impact');
+  }
   function removeOutdoorAt(idx){
     const ev=outdoorEvts[idx];
     if(!ev)return;
     ev._removed=true;
+    CONTACT3.vehicles.detach(ev);
     if(ev.towWreck){ev.towWreck.lost=true;ev.towWreck.towed=true;}
-    if(Array.isArray(ev.bots))for(const b of ev.bots)if(b.towWreck){b.towWreck.lost=true;b.towWreck.towed=true;}
+    if(ev.bots)for(const b of ev.bots){
+      CONTACT3.vehicles.detach(b);
+      if(b.towWreck){b.towWreck.lost=true;b.towWreck.towed=true;}
+    }
     if(typeof EventNPCs!=='undefined')EventNPCs.clear(ev);
     if(root&&ev.mesh)root.remove(ev.mesh);
     outdoorEvts.splice(idx,1);
@@ -811,12 +824,12 @@ const WorldEncounters=Encounters.register({
     if(!root)return null;
     const isIndoor=spec.kind==='indoor';
     const maxOut=activeTheme().maxOutdoor||MAX_OUTDOOR;
-    const traffic=spec.kind==='roving'&&spec.id!=='roving_dog_walker';
-    const placed=EncounterModels.assemble(spec,spec.npcs,spec.build,shape=>{
+    const traffic=spec.vehicle&&spec.kind==='roving';
+    const placed=StreetModels.assemble(spec,spec.npcs,spec.build,shape=>{
       if(overridePos)return overridePos;
-      if(isIndoor)return EncounterSites.interior(shape);
+      if(isIndoor)return SpawnSites.interior(shape);
       if(!traffic)return pickStreetSpot(shape);
-      const p=EncounterSites.pullout(shape);
+      const p=SpawnSites.pullout(shape);
       return p&&spacedFromEvents(p)?p:null;
     });
     if(!placed)return null;
@@ -837,6 +850,10 @@ const WorldEncounters=Encounters.register({
       born:now(),expire:now()+(isIndoor?90:62),
       disrupted:false,disruptAt:0,nextPulse:0,shoutCd:now()+2
     };
+    if(spec.vehicle){
+      mesh._noDynamicSolid=true;
+      CONTACT3.vehicles.attach(ev,spec.vehicle,hitRoadVehicle);
+    }
     if(isIndoor){
       indoorEvt=ev;
       if(G.inBuilding)lastIndoorKey=G.inBuilding.id+'/'+(G.inBuilding.level||0);
@@ -948,6 +965,8 @@ const WorldEncounters=Encounters.register({
         const bA=mkBot(ev.mesh?.botA,-.95,ev.yaw+.42,1);
         const bB=mkBot(ev.mesh?.botB,.95,ev.yaw+P+.42,-1);
         ev.bots=[bA,bB];
+        CONTACT3.vehicles.detach(ev);
+        for(const b of ev.bots)CONTACT3.vehicles.attach(b,RoadFleet.variants.deliveryBot,hitBot);
         ev.botCause=typeof Evidence!=='undefined'&&Evidence.begin
           ?Evidence.begin('impact','失控无人配送车',ev,{scope:'street',x:ev.x/T,z:ev.y/T}):null;
         for(const b of ev.bots){
@@ -1079,7 +1098,7 @@ const WorldEncounters=Encounters.register({
   function tickOne(ev,dt){
     if(!ev||!ev.mesh)return;
     const t=now(),m=ev.mesh;
-    EncounterModels.detail(m,gap(ev,rat)/T);
+    StreetModels.detail(m,gap(ev,rat)/T);
     if(ev.id==='roving_sprinkler'){
       if(m.beacon)m.beacon.rotation.y+=dt*10;
       tickRovingVehicle(ev,dt,{
@@ -1185,7 +1204,7 @@ const WorldEncounters=Encounters.register({
             continue;
           }
           // 真实检测撞墙 / 撞街面设施（绝不穿模！）
-          if(!openSpot(nx,ny,15)){
+          if(b.hit||!openSpot(nx,ny,15,b)){
             wreckBot(b,nx,ny,'wall',null,null);
             continue;
           }
@@ -1201,8 +1220,8 @@ const WorldEncounters=Encounters.register({
         tickRovingVehicle(ev,dt,{cruiseSpeed:ev.speed});
         if(m.groom)m.groom.position.y=Math.abs(Math.sin(t*5))*.12;
       }else{
-        if(m.car2)m.car2.position.z+=(-3.15-m.car2.position.z)*Math.min(1,dt*12);
-        if(m.car3)m.car3.position.z+=(-6.1-m.car3.position.z)*Math.min(1,dt*10);
+        if(m.car2)m.car2.position.z+=(-RoadFleet.variants.wedding.trailers[0].crash-m.car2.position.z)*Math.min(1,dt*12);
+        if(m.car3)m.car3.position.z+=(-RoadFleet.variants.wedding.trailers[1].crash-m.car3.position.z)*Math.min(1,dt*10);
         if(m.groom)m.groom.rotation.x+=(.65-m.groom.rotation.x)*Math.min(1,dt*10);
         syncEncounterTow(ev,m,0,0,ev);
       }
@@ -1411,9 +1430,9 @@ const WorldEncounters=Encounters.register({
     }
   }
   return {
-    root:()=>root,begin,allowed,clearRoot,hide,update,emit,offer,use,blocks,
+    root:()=>root,begin,allowed,clearRoot,hide,update,emit,offer,use,
     api:{
-      ids:()=>Object.keys(SPECS),
+      blocks,ids:()=>Object.keys(SPECS),
       themes:()=>CITY_THEMES.slice(),
       theme:activeTheme,
       setTheme:rollTheme,

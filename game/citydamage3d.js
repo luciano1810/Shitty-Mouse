@@ -441,11 +441,15 @@ const CITYDAMAGE=(()=>{
     return true;
   }
   // 按车身实际长度、宽度、转向、所在桥面反查，不把车辆简化成车心上的一个点。
-  function carsAt(p,r,fromRat,single=false,source=null,trafficOnly=false){
+  function carsAt(p,r,fromRat,single=false,{source=null,cars,blast,amount=99}={}){
     if(p.scope!=='street'||G.inBuilding || G.floor || G.pursuit && !fromRat)return 0;
     let n=0;
     const y=p.base??p.y;
-    if(!trafficOnly)for(const c of G.cars||[]){
+    if(cars!=='traffic'){
+      n=CONTACT3.vehicles.impact(p,r,fromRat,single,source,blast,amount);
+      if(single&&n)return n;
+    }
+    if(cars!=='traffic')for(const c of G.cars){
       if(c===source || c.dead || c.exploded || Math.abs((c.deckY||0)-y)>1.07)continue;
       if(!carOverPoint(c,p.x*TILE,p.z*TILE,r*TILE))continue;
       if(single){
@@ -710,8 +714,7 @@ const CITYDAMAGE=(()=>{
       }
     }
     if(street && opts.cars!==false){
-      n+=carsAt(at,r,fromRat,false,opts.source,opts.cars==='traffic');
-      if(opts.blast)n+=DistrictPlay.blastBikes(at,r,fromRat);
+      n+=carsAt(at,r,fromRat,false,opts);
     }
     if((street||G.inBuilding&&scope===WRECK3.layer())&&opts.facades)n+=CITYBREACH.impact(at,r,fromRat,opts.facades);
     if(opts.blast)n+=gridWalls(at,r,fromRat,opts.blast*4.5,10);
@@ -752,7 +755,7 @@ const CITYDAMAGE=(()=>{
       damage(contact.owner,amount,false,true,at);
       return true;
     }
-    if(scope==='street' && carsAt(at,.163,true,true))return true;
+    if(scope==='street' && carsAt(at,.163,true,true,{amount}))return true;
     if(hitParkedWreck(at,.22,true))return true;
     if(contact)return false;
     // 非实心物件（花丛、伞架、地毯）和站内局部空间，在鼻尖前方窄范围命中。
@@ -1649,6 +1652,6 @@ const CITYDAMAGE=(()=>{
     }
   }
   const roomDamage=()=>lost.size;
-  return {roomDamage,serviceWreck,releaseCart,damage,area,targets,fuel,heatWalls,carsAt,heatCars,douseVehicles,blastRoll,detonate,strike,canDamageVehicle,dirtyFloor:markDirtyFloor,roomPlan,roomWall,wallDust,chip,record,legacy,trafficFx,addElectricZone,addGeyser,addWetZone,addCementZone,addDustZone,addOilZone,addSprinklerZone,addFallenObstacle,removeFallenObstacle,addCrossFloorLeak,addFloorBreach,wetAt,electricRadius,seawallGapNear,parkedWrecks:()=>parkedWrecks,utilities:()=>({electricZones,geysers,wetZones,cementZones,fallenObstacles,seawallGaps,floorBreaches,dustZones,oilZones,sprinklerZones,crossFloorLeaks}),update,reset,
+  return {strength,roomDamage,serviceWreck,releaseCart,damage,area,targets,fuel,heatWalls,carsAt,heatCars,douseVehicles,blastRoll,detonate,strike,canDamageVehicle,dirtyFloor:markDirtyFloor,roomPlan,roomWall,wallDust,chip,record,legacy,trafficFx,addElectricZone,addGeyser,addWetZone,addCementZone,addDustZone,addOilZone,addSprinklerZone,addFallenObstacle,removeFallenObstacle,addCrossFloorLeak,addFloorBreach,wetAt,electricRadius,seawallGapNear,parkedWrecks:()=>parkedWrecks,utilities:()=>({electricZones,geysers,wetZones,cementZones,fallenObstacles,seawallGaps,floorBreaches,dustZones,oilZones,sprinklerZones,crossFloorLeaks}),update,reset,
     destroyed:key=>lost.has(key),stats:()=>({total,waiting:delayed.length+heatedDrums.size,parkedWrecks:parkedWrecks.length,roomDamage:roomDamage(),electricZones:electricZones.length,geysers:geysers.length,cementZones:cementZones.length,fallenObstacles:fallenObstacles.length,seawallGaps:seawallGaps.length,floorBreaches:floorBreaches.length,dustZones:dustZones.length,oilZones:oilZones.length,sprinklerZones:sprinklerZones.length,crossFloorLeaks:crossFloorLeaks.length,...CITYBREACH.stats()})};
 })();

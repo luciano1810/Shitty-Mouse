@@ -5,10 +5,11 @@ const CONTACT3 = (function(){
   'use strict';
   const unit=40, skin=.0025;
   // 主角的实测尺寸由 HERO3 管理，换角后地面、交通与车辆立即使用同一套数据。
-  const {shape,distanceSq,contact,ray}=ContactMath;
-  const {CAR_SAFE_SPEED,carUnderClearance,carBeltHeight,carCabinSpan,carSurfaceHeight,
-    carWheelSpec,carYaw,carHit,remember,carActor,carWheelHit}=
-    vehicleContacts(unit,()=>G.t,()=>rat,()=>HERO3.active.body);
+  const {shape,distanceSq,contact,ray,updateBox}=ContactMath;
+  const measurements=vehicleContacts(unit,()=>G.t,()=>rat,()=>HERO3.active.body);
+  const {CAR_SAFE_SPEED,carUnderClearance,carBeltHeight,carSurfaceHeight,
+    carWheelSpec,carYaw,carHit,remember,carActor,carWheelHit}=measurements;
+  const vehicles=roadBodies(unit,measurements,terrain,()=>rat);
   const {Grid,candidates,key,begin}=collisionGrid(active,updateHinge);
   const min=Math.min,max=Math.max,abs=Math.abs,clamp=(t,a,b)=>min(b,max(a,t));
   const passage=new Set(['hole','pipe','elevator','manhole','railEntrance']);
@@ -55,8 +56,7 @@ const CONTACT3 = (function(){
   }
   const point={x:0,z:0},hit={x:0,z:0,depth:0,shape:null};
   const bounds=new WeakMap();
-  const sliders=[], liftDoors=[], parked=[], serviceBoxes=[];
-  let carCount=0, serviceCount=0, ignoreService=false, ignoreCar=null;
+  const sliders=[], liftDoors=[];
   // 铰链的矩阵属于场景，索引只接收更新后的朝向和中心。
   function updateHinge(b){
     const p=b.hinge;
@@ -294,12 +294,6 @@ const CONTACT3 = (function(){
       f.layer.add(b);
     }
   }
-  function updateBox(list,i,x,z,w,d,yaw,low,high){
-    const b=list[i]||(list[i]={});
-    b.x=x;b.z=z;b.hw=w*.5;b.hd=d*.5;b.low=low;b.high=high;
-    b.c=Math.cos(yaw);b.s=Math.sin(yaw);
-    return b;
-  }
   let marinaLeaves=[];
   let lobby=null;
   const gates=new Set(),landings=new Set();
@@ -338,48 +332,6 @@ const CONTACT3 = (function(){
     }
     for(let j=0;j<i;j++)sliders[j].owner=j<frame?null:rig.leafOwner;
     sliders.length=i;
-  }
-  function car(car,mesh,yaw){
-    if(!car.effect?.crashed && car.speed>CAR_SAFE_SPEED)return;
-    if(abs(car.x-rat.x/unit)>36 || abs(car.z-rat.y/unit)>36)return;
-    const sc=car.scale||1,W=mesh.wid*sc,L=mesh.len*sc,roof=(mesh.roof||1.32)*sc;
-    const exploded=!!car.effect?.exploded;
-    if(exploded){
-      const b=updateBox(parked,carCount++,car.x,car.z,W,L,yaw,car.y+.05,car.y+max(.36,roof*.63));
-      b.carRef=car;
-      return;
-    }
-    const underY=carUnderClearance(mesh.wid,sc,false);
-    const beltY=carBeltHeight(car.type,mesh.wid,sc,false);
-    const c=Math.cos(yaw),s=Math.sin(yaw);
-    // 车底留出花枝鼠/金丝熊可钻行的净空，卡皮巴拉（身高 0.448m）会被底盘挡住。
-    const lowBody=updateBox(parked,carCount++,car.x,car.z,W,L,yaw,car.y+underY,car.y+min(roof,beltY));
-    lowBody.carRef=car;
-    if(car.type!=='bus' && roof>beltY+.05){
-      const sp=carCabinSpan(car.type,mesh.len,mesh.wid,sc);
-      if(sp.cargo){
-        const cLen=sp.cargoFront-sp.cargoBack,cMid=(sp.cargoFront+sp.cargoBack)*.5;
-        const cb=updateBox(parked,carCount++,car.x+s*cMid,car.z+c*cMid,W*.95,cLen,yaw,car.y+beltY,car.y+roof);
-        cb.carRef=car;
-        const fLen=sp.front-sp.back,fMid=(sp.front+sp.back)*.5;
-        const fb=updateBox(parked,carCount++,car.x+s*fMid,car.z+c*fMid,W*.9,fLen,yaw,car.y+beltY,car.y+min(roof,1.14*W));
-        fb.carRef=car;
-      }else{
-        const cLen=sp.front-sp.back,cMid=(sp.front+sp.back)*.5;
-        const cb=updateBox(parked,carCount++,car.x+s*cMid,car.z+c*cMid,W*.86,cLen,yaw,car.y+beltY,car.y+roof);
-        cb.carRef=car;
-      }
-    }
-    // 单独登记车轮：静止/低速车辆的车轮实心阻挡，轴间车底仍可穿行。
-    const ws=carWheelSpec(mesh.wid,mesh.len,mesh.wheel,sc);
-    for(const a of ws.axles){
-      const az=a*(ws.scale||1);
-      for(const side of [-1,1]){
-        const ax=side*ws.track;
-        const wb=updateBox(parked,carCount++,car.x+c*ax+s*az,car.z-s*ax+c*az,ws.tire,ws.R*2,yaw,car.y,car.y+ws.R*2);
-        wb.carRef=car;wb.wheel=true;
-      }
-    }
   }
   const wrecks=[],gear=[];
   let gearCount=0,gearList=null,cover=null;
@@ -509,7 +461,7 @@ const CONTACT3 = (function(){
     }
     return scenery;
   }
-  function near(x0,z0,x1,z1,low,high,floor=G.floor){
+  function near(x0,z0,x1,z1,low,high,floor=G.floor,ignoreCar=null,ignoreService=false){
     begin();
     if(window.TideDynamics && floor===G.floor)
       TideDynamics.colliders(candidates,x0,z0,x1,z1,low,high);
@@ -554,29 +506,7 @@ const CONTACT3 = (function(){
       }
       outdoorFixtures.collect(x0,z0,x1,z1,low,high);
       street?.collect(x0,z0,x1,z1,low,high);
-      for(let i=0;i<carCount;i++){
-        const b=parked[i];
-        if(ignoreCar && b.carRef===ignoreCar)continue;
-        if(b.high>low && b.low<high && b.x>=x0-b.hd && b.x<=x1+b.hd &&
-           b.z>=z0-b.hd && b.z<=z1+b.hd)candidates.push(b);
-      }
-      if(!ignoreService)for(let i=0;i<serviceCount;i++){
-        const b=serviceBoxes[i];
-        const r=b.hw+b.hd;
-        if(b.high>low && b.low<high && b.x>=x0-r && b.x<=x1+r &&
-           b.z>=z0-r && b.z<=z1+r)candidates.push(b);
-      }
-      for(const c of G.cars||[]){
-        if(ignoreCar && c===ignoreCar)continue;
-        if(!c._storyCar && ((!c.crashed && (c.speed>10||c.park&&c.park.arrived==null)) || c.launched?.z>.29))continue;
-        const x=c.x/unit,z=c.y/unit;
-        if(x<x0-3||x>x1+3||z<z0-3||z>z1+3)continue;
-        const y=terrain(x,z,0)+(c.launched?.z||0);
-        const b=updateBox(wrecks,n++,x,z,c.h/unit,c.w/unit,carYaw(c),y+.055,y+RoadFleet.carHeight(c.kind,c.h/unit));
-        b.owner=c._storyCar?{_carPose:true}:null;
-        b.carRef=c;
-        candidates.push(b);
-      }
+      vehicles.collect(candidates,G.cars,x0,z0,x1,z1,low,high,ignoreCar,ignoreService);
     }
     if(typeof CITYDAMAGE!=='undefined' && CITYDAMAGE.parkedWrecks && typeof WRECK3!=='undefined'){
       const list=CITYDAMAGE.parkedWrecks();
@@ -599,7 +529,7 @@ const CONTACT3 = (function(){
       if(dlist.length){
         const sc=typeof WRECK3!=='undefined'&&WRECK3.layer?WRECK3.layer():'street';
         for(const o of dlist){
-          if(!o || o.broken || !o.solid || !o.box || (o.scope||'street')!==sc)continue;
+          if(o.broken||!o.solid||o.scope!==sc)continue;
           if(o.group && (!o.group.visible || !o.group.parent))continue;
           const bb=o.box;
           if(bb.x1<x0 || bb.x0>x1 || bb.z1<z0 || bb.z0>z1)continue;
@@ -695,22 +625,14 @@ const CONTACT3 = (function(){
       if(b.low<high && b.high>effLow && !b.owner?.cameraOnly)contact(hit,b,x,z,r);
     }
   }
-  function serviceVehicle(x,z,y,wid,len,yaw,roof=2.3){
-    if(abs(x-rat.x/unit)>36 || abs(z-rat.y/unit)>36)return;
-    const b=updateBox(serviceBoxes,serviceCount++,x,z,wid,len,yaw,y+.18,y+roof);
-    b.serviceRef=true;
-  }
   function vehicleBlocked(px,py,r,height=1.8,selfCar=null){
-    ignoreService=true;
-    ignoreCar=selfCar;
-    try{ return blocked(px,py,r,0,height); }
-    finally{ ignoreService=false; ignoreCar=null; }
+    return blocked(px,py,r,0,height,selfCar,selfCar===null);
   }
-  function blocked(px,py,r,f=G.floor,height=.34){
+  function blocked(px,py,r,f=G.floor,height=.34,self=null,ignoreService=false){
     const x=px/unit,z=py/unit,radius=max(.0001,r/unit),y=terrain(x,z,f);
     const mouse=HERO3.active.body;
     const low=y+(height<=.34 || height===mouse.height ? mouse.step:.098);
-    near(x-radius,z-radius,x+radius,z+radius,low,y+height,f);
+    near(x-radius,z-radius,x+radius,z+radius,low,y+height,f,self,ignoreService);
     hit.depth=0;probe(x,z,radius,f,low,y+height);
     return hit.depth>0;
   }
@@ -1485,7 +1407,7 @@ const CONTACT3 = (function(){
     },
     resetParts(o){pieces.delete(o);},
     marinas(leaves){marinaLeaves=leaves;},
-    threshold,door,car,beginCars(){carCount=0;},serviceVehicle,beginService(){serviceCount=0;},vehicleBlocked,beginItems,item,inCover,hideIn(box){cover=box;},
+    threshold,door,vehicles,vehicleBlocked,beginItems,item,inCover,hideIn(box){cover=box;},
     heightAt(x,z){return terrain(x,z,G.floor);},
     bounds(o){return bounds.get(o);},
     sourceBox(o){
@@ -1498,7 +1420,7 @@ const CONTACT3 = (function(){
     keepShell(o){retained.add(o);},
     remove(o){retired.add(o);},
     clearLegacy(){
-      old=[null,null];visibleYaw=null;carCount=serviceCount=sliders.length=gearCount=gear.length=0;
+      old=[null,null];visibleYaw=null;vehicles.beginCars();vehicles.beginService();sliders.length=gearCount=gear.length=0;
       debris.clear();cover=gearList=null;setRoom(null);
     }
   };

@@ -2011,7 +2011,7 @@ let _npcDestBudget = 4, _npcShelterBudget = 3;
 function npcAssignment(n,dt,background){
   if(!NpcRoster.able(n))return false;
   if(n.ebikeCleaner || n.returnBike && n.state==='walk' && !(n.fear>.25) && !n.alarm){
-    if(DistrictPlay.moveEbikeNpc(n,dt,background))return true;
+    if(DeliveryCrew.move(n,dt,background))return true;
   }
   if(n.state==='poopFaint')return false;
   if(n.eventNpc && EventNPCs.move(n,dt,background))return true;
@@ -2064,7 +2064,7 @@ function updateNPCs(dt,background=false){
     if(background && (n.dead || n.launched || n.burning || !['walk','cross'].includes(n.state)))continue;
     /* ---- 死：躺一会儿，从人行道另一头再来 ---- */
     if (n.dead){
-      if (DeliveryRide.bike(n)) DistrictPlay.onRiderDisturbed(n);
+      if (DeliveryRide.bike(n)) DeliveryTraffic.onRiderDisturbed(n);
       if(n.deathKind==='engine')continue;
       /* 焦尸/炸尸躺得久一点；deadT 到了就重生，重生会清空燃烧痕迹 */
       if (n.burning) n.burning = 0;
@@ -2083,7 +2083,7 @@ function updateNPCs(dt,background=false){
 
     /* ---- 抛飞：CX 在时由 CX.update 积分，这里只同步状态、跳过状态机 ---- */
     if (n.launched){
-      if (DeliveryRide.bike(n)) DistrictPlay.onRiderDisturbed(n);
+      if (DeliveryRide.bike(n)) DeliveryTraffic.onRiderDisturbed(n);
       if (cxOn){
         n.state = 'launched';
         if (n.bubble){
@@ -2128,7 +2128,7 @@ function updateNPCs(dt,background=false){
     npcTickEmotion(n,dt);
     if(DeliveryRide.bike(n)){
       if(n.burning || n.onFire || n.state!=='walk'){
-        DistrictPlay.onRiderDisturbed(n);
+        DeliveryTraffic.onRiderDisturbed(n);
         stepPX = n.x; stepPY = n.y;
       }else{
         if(n.bubble){n.bubble.life-=dt;if(n.bubble.life<=0)n.bubble=null;}
@@ -2942,7 +2942,7 @@ function npcFlee(n,dt){
   const k=1-Math.exp(-dt*10);
   n.vx+=((u?u.x*speed:0)-n.vx)*k;n.vy+=((u?u.y*speed:0)-n.vy)*k;
 }
-function npcPassable(x,y,r=11){
+function npcPassable(x,y,r=11,self=null){
   if(typeof newBayRoads!=='undefined'){
     if(!G.inBuilding&&newBayRoads.ramp(x/TILE,y/TILE,.4))return false;
     if(G.inBuilding?.id==='xinwancheng'&&!newBayRoads.customers(G.inBuilding.level,x/TILE,y/TILE))return false;
@@ -2950,7 +2950,7 @@ function npcPassable(x,y,r=11){
   if(isRoadPoint(x,y))return false;
   if(!G.inBuilding && typeof CITY3D!=='undefined' && CITY3D.stationApproachAt(x/TILE,y/TILE))return false;
   return CONTACT3.ready?
-    !CONTACT3.blocked(x,y,r,0,1.42):!isBlockedAt(x,y,r);
+    !CONTACT3.blocked(x,y,r,0,1.42,self):!isBlockedAt(x,y,r);
 }
 function npcClearPath(a,b){
   const dx=b.x-a.x,dy=b.y-a.y,count=Math.ceil(Math.hypot(dx,dy)/10);

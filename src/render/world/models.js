@@ -1,12 +1,12 @@
 // 同一配方只测量一次。选址失败后重试时不装配场景，也不重复烘焙车队。
-const EncounterModels=(()=>{
+const StreetModels=(()=>{
   const sizes=new WeakMap(),levels=new WeakMap();
   let cube,paint;
   function assemble(spec,people,build,locate){
     let shape=sizes.get(spec),mesh;
     if(!shape){
       mesh=build();
-      shape=EncounterPlacement.footprint(EncounterView.measure(mesh),people);
+      shape=SpawnArea.footprint(SpawnView.measure(mesh),people);
       sizes.set(spec,shape);
     }
     const spot=locate(shape);

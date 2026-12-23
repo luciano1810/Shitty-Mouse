@@ -1,0 +1,123 @@
+// 道路载具的实心车身。普通车按底盘、车窗和车轮分件，受独立控制的车辆
+// 直接读取原对象的姿态。探路只排除同一辆车，模型合批、隐藏与切换精度不改变判定。
+function roadBodies(unit,measurements,terrain,player){
+  const {abs,min,max}=Math;
+  const {updateBox}=ContactMath;
+  const {CAR_SAFE_SPEED,carUnderClearance,carBeltHeight,carCabinSpan,carWheelSpec,carYaw,carHit}=measurements;
+  const parked=[],serviceBoxes=[],storyBoxes=[],controlled=new Map();
+  let carCount=0,serviceCount=0;
+  function far(x,z){
+    const p=player();
+    return abs(x-p.x/unit)>36||abs(z-p.y/unit)>36;
+  }
+  function car(car,mesh,yaw){
+    if(!car.effect?.crashed && car.speed>CAR_SAFE_SPEED)return;
+    if(far(car.x,car.z))return;
+    const sc=car.scale||1,W=mesh.wid*sc,L=mesh.len*sc,roof=(mesh.roof||1.32)*sc;
+    const exploded=!!car.effect?.exploded;
+    if(exploded){
+      const b=updateBox(parked,carCount++,car.x,car.z,W,L,yaw,car.y+.05,car.y+max(.36,roof*.63));
+      b.carRef=car;
+      return;
+    }
+    const underY=carUnderClearance(mesh.wid,sc,false);
+    const beltY=carBeltHeight(car.type,mesh.wid,sc,false);
+    const c=Math.cos(yaw),s=Math.sin(yaw);
+    // 车底留出花枝鼠/金丝熊可钻行的净空，卡皮巴拉（身高 0.448m）会被底盘挡住。
+    const lowBody=updateBox(parked,carCount++,car.x,car.z,W,L,yaw,car.y+underY,car.y+min(roof,beltY));
+    lowBody.carRef=car;
+    if(car.type!=='bus' && roof>beltY+.05){
+      const sp=carCabinSpan(car.type,mesh.len,mesh.wid,sc);
+      if(sp.cargo){
+        const cLen=sp.cargoFront-sp.cargoBack,cMid=(sp.cargoFront+sp.cargoBack)*.5;
+        const cb=updateBox(parked,carCount++,car.x+s*cMid,car.z+c*cMid,W*.95,cLen,yaw,car.y+beltY,car.y+roof);
+        cb.carRef=car;
+        const fLen=sp.front-sp.back,fMid=(sp.front+sp.back)*.5;
+        const fb=updateBox(parked,carCount++,car.x+s*fMid,car.z+c*fMid,W*.9,fLen,yaw,car.y+beltY,car.y+min(roof,1.14*W));
+        fb.carRef=car;
+      }else{
+        const cLen=sp.front-sp.back,cMid=(sp.front+sp.back)*.5;
+        const cb=updateBox(parked,carCount++,car.x+s*cMid,car.z+c*cMid,W*.86,cLen,yaw,car.y+beltY,car.y+roof);
+        cb.carRef=car;
+      }
+    }
+    // 单独登记车轮：静止/低速车辆的车轮实心阻挡，轴间车底仍可穿行。
+    const ws=carWheelSpec(mesh.wid,mesh.len,mesh.wheel,sc);
+    for(const a of ws.axles){
+      const az=a*(ws.scale||1);
+      for(const side of [-1,1]){
+        const ax=side*ws.track;
+        const wb=updateBox(parked,carCount++,car.x+c*ax+s*az,car.z-s*ax+c*az,ws.tire,ws.R*2,yaw,car.y,car.y+ws.R*2);
+        wb.carRef=car;wb.wheel=true;
+      }
+    }
+  }
+  function serviceVehicle(x,z,y,wid,len,yaw,roof=2.3){
+    if(far(x,z))return;
+    const b=updateBox(serviceBoxes,serviceCount++,x,z,wid,len,yaw,y+.18,y+roof);
+    b.serviceRef=true;
+  }
+
+  function attach(vehicle,profile,onHit){
+    controlled.set(vehicle,{profile,onHit,parts:[]});
+  }
+  function detach(vehicle){controlled.delete(vehicle);}
+  function pose(v,body){
+    const {profile,parts}=body;
+    const yaw=v.heading??v.yaw,dx=Math.sin(yaw),dz=Math.cos(yaw);
+    const fallen=v.crashed&&!v.righted&&profile.fallen;
+    const shape=fallen||profile;
+    const x=v.x/unit,z=v.y/unit,h=v.baseY;
+    const w=shape.wid,l=shape.len;
+    const b=updateBox(parts,0,x,z,w,l,yaw,h,h+shape.roof);
+    b.carRef=v;
+    if(profile.trailers){
+      for(let i=0;i<profile.trailers.length;i++){
+        const trailer=profile.trailers[i],d=v.crashed?trailer.crash:trailer.back;
+        const part=updateBox(parts,i+1,x-dx*d,z-dz*d,trailer.wid,trailer.len,yaw,h,h+trailer.roof);
+        part.carRef=v;
+      }
+    }
+    return parts;
+  }
+  function present(v){return !v.towWreck?.towed&&!(v.towWreck?.tow?.lift>.35);}
+  function collect(candidates,story,x0,z0,x1,z1,low,high,ignoreCar,ignoreService){
+    function include(b){
+      if(ignoreCar&&b.carRef===ignoreCar)return;
+      const r=b.hw+b.hd;
+      if(b.high>low&&b.low<high&&b.x>=x0-r&&b.x<=x1+r&&b.z>=z0-r&&b.z<=z1+r)candidates.push(b);
+    }
+    for(let i=0;i<carCount;i++)include(parked[i]);
+    if(!ignoreService)for(let i=0;i<serviceCount;i++)include(serviceBoxes[i]);
+    for(const [v,body] of controlled){
+      if(v===ignoreCar||!present(v))continue;
+      for(const b of pose(v,body))include(b);
+    }
+    let n=0;
+    for(const c of story){
+      if(!c._storyCar && ((!c.crashed && (c.speed>10||c.park&&c.park.arrived==null)) || c.launched?.z>.29))continue;
+      const x=c.x/unit,z=c.y/unit;
+      if(x<x0-3||x>x1+3||z<z0-3||z>z1+3)continue;
+      const y=terrain(x,z,0)+(c.launched?.z||0);
+      const b=updateBox(storyBoxes,n++,x,z,c.h/unit,c.w/unit,carYaw(c),y+.055,y+RoadFleet.carHeight(c.kind,c.h/unit));
+      b.owner=c._storyCar?{_carPose:true}:null;
+      b.carRef=c;
+      include(b);
+    }
+  }
+  function impact(at,r,fromRat,single,source,blast,amount){
+    let n=0;
+    for(const [v,body] of controlled){
+      if(v===source||!present(v)||abs(v.baseY-at.base)>1.25)continue;
+      for(const b of pose(v,body)){
+        if(!carHit(at.x-b.x,at.z-b.z,b.hd*2,b.hw*2,v.heading??v.yaw,r))continue;
+        if(body.onHit(v,fromRat,blast,amount))n++;
+        break;
+      }
+      if(single&&n)break;
+    }
+    return n;
+  }
+  return {attach,detach,impact,collect,car,serviceVehicle,
+    beginCars(){carCount=0;},beginService(){serviceCount=0;}};
+}
