@@ -108,15 +108,25 @@
   for(let i=0;i<360&&!interrupted.righted;i++)advance(1/30);
   assert.ok(interrupted.righted&&rider.returnBike===interrupted);
   const at={scope:'street',x:interrupted.x/TILE,z:interrupted.y/TILE,base:interrupted.baseY};
+  function tryReturn(){
+    // 排除惊恐和距离的影响，骑手在车旁、扶正的等待期已过。
+    const yaw=interrupted.heading;
+    Object.assign(rider,{state:'walk',fear:0,alarm:null,
+      x:interrupted.x+.88*TILE*Math.cos(yaw),y:interrupted.y-.88*TILE*Math.sin(yaw)});
+    assert.equal(npcAssignment(rider,dt,false),false,'危险仍在时，返回任务应把移动交还给 NPC');
+    assert.ok(!Passengers.riding(rider)&&rider.returnBike===interrupted);
+  }
   assert.ok(TideFire.light(at,30,true,0,true));
   advance(4);
   assert.ok(!Passengers.riding(rider)&&!interrupted.resumed,'清场后车旁起火，不能上车');
+  tryReturn();
   TideFire.douse(at.x,at.base,at.z,2,at.scope);
   RoadCuts.insert(RoadCuts.crater(at.x,at.base,at.z,2.4,.9));
   RoadCuts.settle(.52);
   assert.ok(safeSurface(at.x,at.z,at.base+6,'street'),'同一平面另一层仍可通行');
   assert.ok(!safeSurface(at.x,at.z,at.base-.9,'street'),'坑底和原路面均属于受损范围');
   advance(3);
+  tryReturn();
   assert.ok(!interrupted.resumed&&rider.returnBike===interrupted,'车辆陷在坑中不能复骑');
   CITYDAMAGE.area(at,.5,true,{blast:1});
   RoadDamage.reset();

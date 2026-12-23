@@ -11,10 +11,7 @@ const CatQueries={
   hit:catGetHit,onRoad:catOnRoad,crossing:chasingAcrossRoad,trafficImpact,playerSkid,
   contact:Stains.contact,slide:startSlide,chain:slideChain,slipTime:transitSlipTime,
   warning:c=>NpcSafety.warning(c,c.x,c.y,0,'cat'),
-  enteringDanger(c){
-    if(!RoadCuts.sites.length||G.floor||G.inBuilding)return false;
-    return !NpcSafety.canStand(c)&&NpcSafety.safePoint(c.safeX,c.safeY,CITYGAME.groundYAt(c.safeX,c.safeY),'street');
-  },
+  enteringDanger:c=>NpcSafety.enteringDanger(c,c.safeX,c.safeY),
   canEnter:(c,p)=>NpcSafety.canBoard(c,p.x,p.y,p.h,'metro'),
   special:(c,dt)=>Antics.catStep(c,dt),
   bump:(c,hard)=>Antics.hit(c,hard),turn:(c,x,y)=>Antics.turn(c,x,y),

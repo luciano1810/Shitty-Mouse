@@ -74,7 +74,8 @@ game/poop.js
 game/stains.js
 game/spray.js
 game/interact.js
-game/owner.js
+src/sim/npc/owner.js
+src/app/player/death.js
 game/cars.js
 src/sim/npc/roster.js
 src/sim/vehicles/passengers.js
@@ -83,6 +84,7 @@ src/sim/npc/stride.js
 src/sim/npc/schedule.js
 src/app/npc/dialogue.js
 src/app/npc/street.js
+src/app/npc/cleanup.js
 game/npc.js
 game/events.js
 src/sim/environment/weather.js
@@ -267,6 +269,7 @@ src/app/world/street.js
 src/app/encounters/director.js
 src/sim/vehicles/delivery.js
 src/render/vehicles/ebike.js
+src/app/npc/households.js
 src/app/npc/delivery.js
 src/app/vehicles/delivery.js
 src/app/encounters/rail.js

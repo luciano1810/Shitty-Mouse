@@ -881,7 +881,7 @@ function npcMakeCrowd(x, y, radius, cause, chance){
     // 清洁工 / 洁癖不围观拍视频：如果是踩屎滑倒，直接过去拖地
     if (p.persona.mop){
       if (cause === 'slip' && !p.post?.office){
-        const tgt = nearestPoopTo(x, y, 130, p.floor);
+        const tgt = nearestPoopTo(p,x,y,130);
         if (tgt){
           npcEndMeeting(p);
           p.state = 'mop'; p.mopTarget = tgt; p.t = 0; p.path = [];
@@ -1186,7 +1186,7 @@ function updateNPCs(dt,background=false){
         if(!background && npcAvoidFire(n,dt))break;
         // 洁癖：附近有屎就去拖（清理者不躲屎）
         if (!background && n.persona.mop && n.t > 1.2 && !n.post?.office){
-          const tgt = nearestPoopTo(n.x, n.y, 220, n.floor);
+          const tgt = nearestPoopTo(n,n.x,n.y,220);
           if (tgt){ n.state = 'mop'; n.mopTarget = tgt; n.t = 0; n.path = []; break; }
         }
         // 所有非清理 NPC 看到附近的屎立刻主动远离，优先于慢速发呆/撸鼠/回岗。
@@ -1523,7 +1523,7 @@ function updateNPCs(dt,background=false){
         if(!background && npcAvoidFire(n,dt)){ n.mopT = 0; break; }
         // 洁癖：走过去，把这一坨擦掉
         const tgt = n.mopTarget;
-        if (!tgt || tgt.expired || G.poops.indexOf(tgt) < 0 || (!G.inBuilding && isRoadPoint(tgt.x, tgt.y)) || n.t > 12){
+        if (!cleanable(n,tgt) || !G.poops.includes(tgt) || n.t > 12){
           n.mopTarget = null; n.mopT = 0; n.state = 'walk'; n.t = 0; n.path = []; break;
         }
         // 在污迹边缘停下伸手清扫，避免为了擦大摊污迹而走进中心。
@@ -1650,6 +1650,7 @@ function updateNPCs(dt,background=false){
     resolveTile(n, 11, n.x-n.vx*dt, n.y-n.vy*dt);
     n.x = clamp(n.x, minWorldX()+12, W-TILE-12);
     n.y = clamp(n.y, minWorldY()+12, H-TILE-12);
+    NpcSafety.finishStep(n,stepPX,stepPY);
     const mx=n.x-stepPX,my=n.y-stepPY;
     n.walkSpeed=dt>0?Math.hypot(mx,my)/dt:0;
     humanStride(n,n.state==='slip'||n.state==='downed'?0:Math.hypot(mx,my)/TILE,dt);
@@ -1883,19 +1884,13 @@ function npcFlee(n,dt){
     if(stalled)n.fleeStall=0;
     let best=-Infinity;
     n.escapeFree=0;
-    const fires=(typeof G!=='undefined' && G.fires && G.fires.length)?G.fires:null;
     for(const a of [0,.52,-.52,1.05,-1.05,1.57,-1.57,2.2,-2.2,Math.PI]){
       const angle=away+a,dx=Math.cos(angle),dy=Math.sin(angle);
       let room=0,firePen=0;
       for(let t=12;t<=144;t+=12){
         const x=n.x+dx*t,y=n.y+dy*t;
         if((onRoad||n.fleeGoal)?isBlockedAt(x,y,11):!npcPassable(x,y))break;
-        if(fires && !firePen){
-          for(const f of fires){
-            if(f.sceneryOnly || f.floor!==n.floor || (typeof TideFire!=='undefined' && !TideFire.local(f)))continue;
-            if(Math.hypot(x-f.x,y-f.y)<npcNum(f.r,18)+76){firePen=170;break;}
-          }
-        }
+        if(!firePen&&NpcSafety.fireNear(n,x,y,76))firePen=170;
         room=t;
       }
       if(!room)continue;
@@ -3116,17 +3111,6 @@ function npcCross(n,dt){
   if(remaining<10 || (!d.committed && n.crossWait>5) || n.t>14 || n.fear>1){
     n.state=n.fear>1?'flee':'walk';n.t=0;n.crossDir=null;n.lookBoth=0;n.path=[];n.pathT=0;
   }
-}
-
-function nearestPoopTo(x, y, r, floor=0){
-  let best = null, bd = r;
-  for (const p of G.poops){
-    if (p.floor !== floor || p.debris || p.expired || p.deckY!=null) continue;
-    if (floor === 0 && !G.inBuilding && isRoadPoint(p.x, p.y)) continue;
-    const d = dist(p.x, p.y, x, y);
-    if (d < bd){ bd = d; best = p; }
-  }
-  return best;
 }
 
 function npcFaceRat(n, dt){

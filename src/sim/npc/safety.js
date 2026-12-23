@@ -22,6 +22,16 @@ function npcSafety(unit,query){
   function canBoard(n,x,y,base,space,origin){
     return NpcRoster.mobile(n)&&canApproach(n,x,y,base,space,origin);
   }
+  // 碰撞滑移可能把角色推离路线。只撤销主动迈入危险区的一步，避险和受力位移仍能离开。
+  function enteringDanger(n,fromX,fromY){
+    if(!query.hazards()||canStand(n))return false;
+    return safePoint(fromX,fromY,floorAt(fromX,fromY,n.floor),spaceAt(n));
+  }
+  function finishStep(n,fromX,fromY){
+    if(!NpcRoster.mobile(n)||!enteringDanger(n,fromX,fromY))return;
+    n.x=fromX;n.y=fromY;n.vx=n.vy=0;
+    n.path=[];n.pathT=0;
+  }
   function warning(n,x,y,pad=0,role='person'){
     let closest=null,minD=Infinity,rx=0,ry=0;
     warningSources(n,x,y,role,(hx,hy,r,kind)=>{
@@ -34,5 +44,5 @@ function npcSafety(unit,query){
     });
     return closest&&{closest,minD,rx,ry};
   }
-  return {safePoint,canStand,canApproach,canWorkOn,canBoard,warning};
+  return {safePoint,canStand,canApproach,canWorkOn,canBoard,warning,enteringDanger,finishStep};
 }

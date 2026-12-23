@@ -1,6 +1,5 @@
 // 噪音按原顺序通知追捕、住户与步行者。站内人员不收听街面事件。
 const HEAR_GAIN = 6.0;     // 噪音 → 主人们听觉刺激的换算（一坨普通屎约 0.36）
-const HEAR_DECAY = 11;     // 每秒散掉多少（越大越"忘得快"）
 
 function addNoise(amount, x, y, silent){
   amount *= G.evt?.noise ?? 1;

@@ -16,13 +16,21 @@ const NpcSafety=(()=>{
     if(G.inBuilding)return WRECK3.layer();
     return n.floor?'attic':'street';
   }
+  function sameFire(f,base,space){
+    return !f.sceneryOnly&&TideFire.same(f,space,base);
+  }
+  function fireNear(n,x,y,margin){
+    if(!G.fires.length)return false;
+    const space=spaceAt(n),base=floorAt(x,y,n.floor);
+    return G.fires.some(f=>sameFire(f,base,space)&&Math.hypot(x-f.x,y-f.y)<(f.r??18)+margin);
+  }
   function warningSources(n,x,y,role,visit){
     const owner=role==='owner',cat=role==='cat';
     const floor=n.floor??0;
     const base=(n.x===x&&n.y===y?n.deckY:null)??floorAt(x,y,floor);
     const space=spaceAt(n);
     for(const f of G.fires){
-      if(f.sceneryOnly||!TideFire.same(f,space,base))continue;
+      if(!sameFire(f,base,space))continue;
       visit(f.x,f.y,cat?105+(f.r||18):(owner?135:155)+f.r,'fire');
     }
     if(cat)return;
@@ -57,5 +65,11 @@ const NpcSafety=(()=>{
     const space=spaceAt(n);
     return (x,y)=>!safeSurface(x,y,floorAt(x*TILE,y*TILE,floor),space);
   }
-  return {...safety,begin,burning,alerts,unsafeGoal,avoidCells};
+  function localFire(n,f){
+    return sameFire(f,n.deckY??floorAt(n.x,n.y,n.floor),spaceAt(n));
+  }
+  function route(n,x,y){
+    return findPath(n.x,n.y,x,y,n.floor,true,avoidCells(n,n.floor))||[];
+  }
+  return {...safety,begin,burning,alerts,unsafeGoal,avoidCells,localFire,fireNear,route};
 })();
