@@ -1,26 +1,5 @@
-/* =========================================================
-   citylife3d.js — 20× 城市动态生命：车流 + 行人
-   ---------------------------------------------------------
-   契约：
-     CL3.build(scene, city) -> THREE.Group
-     CL3.update(dt, camera, state)  state = { player:{x,z}, indoor, weather }
-     CL3.stats()
-
-   · 只消费 window.CITY3D / 传入 city，不生成第二套城市
-   · 36 街道车 + 12 高架车；按 road.class 分密度/速度，按 district 分车型：
-     downtown 出租/轿车、commercial 货车/面包、industrial 卡车/集装箱、
-     waterfront 小货车/皮卡、civic 公交
-   · 高架车 y 始终等于所在桥面高度（平桥 deckY / 纵坡桥面逐点 y）
-   · 58 行人：上班族 / 游客 / 工人 / 夜跑者 / 渔民 / 儿童+宠物 / 居民 / 购物者
-   · 场所锚点（只读 CITY3D.fillers）：市场与夜市摊位前人群、公园长椅坐姿、
-     公交站排队、工地/堆场门口工人、码头搬箱渔民；运行时从 100 格外沿人行道走进来
-   · 雨雪天统一复用程序化雨伞；手机屏为加色小面片；公交到站时站牌变色 + 光池脉冲
-   · 全部 InstancedMesh：车身 21 批、轮组共 1 批，人/宠物/雨伞/手机约 12 个，长椅/站牌 5 个
-   · 车头灯 / 尾灯是发光片 + 地面光池，没有逐车点光 / 不新增 PointLight
-   · 运行时生成点强制 >100 格且在相机视锥外；离开视野且远于 100 格才回收；首帧前仅做一次场景预置
-   · indoor=true 时整组 visible=false 并暂停，不写 G.npcs / G.cars
-   · 所有模型程序化，无外部图片 / 音频 / CDN
-   ========================================================= */
+// 城市道路车流和街道实例。远近人物共用动态人口与身份，远处只取姿态绘制。
+// 车流按道路权重及日程调节，入场前预热，运行时避开玩家和当前视野。
 const CL3 = (function(){
   'use strict';
 
@@ -32,11 +11,10 @@ const CL3 = (function(){
   // 全域统一车流：车辆在全城路网持续随机行驶，数量与分布随城市时段/早晚高峰变化。
   const STREET_CARS = 560;
   const HIGHWAY_CARS = 220;
-  const PEDS = 58;
   const MAX_CARS = STREET_CARS + HIGHWAY_CARS;
-  const MAX_PEDS = PEDS;
+  const WARM_PED_SLOTS = 58;
   // 远景复用同一套模型，额外槽位只绘制有独立模拟对象的市民。
-  const PED_CAPACITY = PEDS + 384;
+  const PED_CAPACITY = WARM_PED_SLOTS + 384;
   const MAX_PETS = 14;
   const MAX_BENCH = 48;
   const MAX_STOPS = 14;
@@ -75,11 +53,6 @@ const CL3 = (function(){
   const NEAR_R = 100;       // 近处统计半径
   const CLOSE_R = 80;       // “近处”统计半径
   const AIRPORT_SPAWN_CLEARANCE = 10;
-  const PED_DESPAWN = 100;
-  const PED_MIN_SPAWN = 101;
-  const PED_MAX_SPAWN = 122;
-  const SEED_R = 94;         // 只在首帧前预置，不参与运行时 pop 统计
-  const BUBBLE_R = 155;      // 场景锚点人群的硬上限，避免全图常驻
 
   const LANE_OFF = 0.75;
 
@@ -488,66 +461,8 @@ const CL3 = (function(){
 
   const CONTAINER_COLORS = [0x8a3a32, 0x2a6a72, 0xc07a3a, 0x3a5a7a, 0x6a7a5a, 0x9a8a6a, 0xb84a3a];
 
-  const DISTRICT_SPEED = {
-    downtown: 9.4, commercial: 8.6, residential: 6.2,
-    industrial: 7.0, waterfront: 7.8, civic: 7.3, oldtown: 5.8
-  };
-
   const SKIN_TONES = ['#d8ae8e', '#c8a184', '#b58a68', '#e0c0a4', '#9c7350', '#e6c8ac'];
   const HAIR_COLORS = ['#241d1a', '#3a2a22', '#5a4436', '#8a6a4a', '#1a1a1e', '#6a5a50'];
-
-  const IDENTITIES = {
-    office: {
-      shirts: ['#2f3b52', '#38445c', '#26303f', '#4a4050', '#3c4a42', '#1f2a3a'],
-      pants: ['#242832', '#2d313c', '#33343c'],
-      speed: 1.48, stride: 0.54, acc: 'briefcase', accChance: 0.90
-    },
-    tourist: {
-      shirts: ['#e8834a', '#3fb6a8', '#e8c14a', '#4a86e8', '#d95a8a', '#6ac86a'],
-      pants: ['#6a6470', '#8a8175', '#5a6a7a'],
-      speed: 0.96, stride: 0.42, acc: 'camera', accChance: 0.86
-    },
-    worker: {
-      shirts: ['#e89a2a', '#f0b43a', '#e86a2a', '#e8c04a'],
-      pants: ['#2c3038', '#3a3f48', '#4a4a42'],
-      speed: 1.22, stride: 0.52, acc: 'helmet', accChance: 0.95, band: 'vest'
-    },
-    runner: {
-      shirts: ['#5ff0c8', '#ff5f8a', '#c8f05f', '#5fb8ff', '#ff9a3a'],
-      pants: ['#20242c', '#262a34', '#1e222a'],
-      speed: 3.15, stride: 0.94, acc: 'headband', accChance: 0.9, band: 'waist'
-    },
-    fisher: {
-      shirts: ['#2a6a72', '#347a82', '#22545c', '#3a6a5a'],
-      pants: ['#1d383c', '#24464c', '#2a3e42'],
-      speed: 1.12, stride: 0.48, acc: 'sou', accChance: 0.82
-    },
-    child: {
-      shirts: ['#f06a4a', '#4ac8e8', '#f0c84a', '#7ae08a', '#e86ab8'],
-      pants: ['#3a4a6a', '#5a4a6a', '#2e4a52'],
-      speed: 1.72, stride: 0.44, acc: 'backpack', accChance: 0.72
-    },
-    resident: {
-      shirts: ['#6a7a5a', '#8a6a5a', '#5a6a8a', '#7a5a6a', '#8a8a6a'],
-      pants: ['#3a465a', '#333c48', '#4a443a'],
-      speed: 1.14, stride: 0.45, acc: 'beanie', accChance: 0.5
-    },
-    shopper: {
-      shirts: ['#d96a8a', '#6a9ad9', '#c8a04a', '#7ac8a8', '#a86ad9'],
-      pants: ['#4a4e58', '#5a5048', '#3a4a56'],
-      speed: 1.06, stride: 0.44, acc: 'bag', accChance: 0.72
-    }
-  };
-
-  const IDENTITY_WEIGHTS = {
-    downtown: [['office', 0.40], ['tourist', 0.20], ['shopper', 0.16], ['runner', 0.12], ['child', 0.06], ['fisher', 0.06]],
-    commercial: [['shopper', 0.34], ['tourist', 0.24], ['office', 0.10], ['child', 0.12], ['runner', 0.08], ['fisher', 0.12]],
-    residential: [['resident', 0.28], ['child', 0.22], ['runner', 0.18], ['shopper', 0.12], ['tourist', 0.10], ['office', 0.06], ['fisher', 0.04]],
-    civic: [['tourist', 0.28], ['child', 0.20], ['resident', 0.18], ['runner', 0.16], ['office', 0.12], ['fisher', 0.06]],
-    industrial: [['worker', 0.66], ['fisher', 0.08], ['office', 0.06], ['runner', 0.10], ['child', 0.06], ['tourist', 0.04]],
-    waterfront: [['fisher', 0.42], ['worker', 0.18], ['tourist', 0.14], ['office', 0.08], ['runner', 0.06], ['child', 0.12]],
-    oldtown: [['resident', 0.44], ['shopper', 0.24], ['tourist', 0.16], ['child', 0.10], ['runner', 0.06]]
-  };
 
   const IDENTITY_LABEL = {
     office: '上班族', tourist: '游客', worker: '工人', runner: '夜跑者',
@@ -1338,43 +1253,6 @@ const CL3 = (function(){
     return out;
   }
 
-  function buildWalkBlocks(city){
-    const out = [];
-    const blocks = (city && city.blocks) || [];
-    const rows = S.groundRows;
-    const cols = S.cols, rws = S.rows;
-    function ch(x, z){
-      if (x < 0 || x >= cols || z < 0 || z >= rws) return null;
-      const row = rows[z];
-      if (row == null) return null;
-      return typeof row === 'string' ? row.charAt(x) : row[x];
-    }
-    for (let i = 0; i < blocks.length; i++){
-      const b = blocks[i];
-      if (!b || b.w < 5 || b.d < 5 || b.area < 40) continue;
-      const x0 = b.x0, x1 = b.x1, y0 = b.y0, y1 = b.y1;
-      let ok = true;
-      for (let x = x0 - 1; x <= x1 + 1 && ok; x++){
-        if (ch(x, y0 - 1) !== 'y' || ch(x, y1 + 1) !== 'y') ok = false;
-      }
-      for (let z = y0 - 1; z <= y1 + 1 && ok; z++){
-        if (ch(x0 - 1, z) !== 'y' || ch(x1 + 1, z) !== 'y') ok = false;
-      }
-      if (!ok) continue;
-      const W = x0 - 0.5, E = x1 + 1.5, N = y0 - 0.5, S2 = y1 + 1.5;
-      const pts = [
-        { x: W, z: N }, { x: E, z: N }, { x: E, z: S2 }, { x: W, z: S2 }
-      ];
-      const path = makePath(pts);
-      out.push({
-        id: b.id, kind: b.kind || (b.zone || 'downtown'),
-        x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1,
-        W: W, E: E, N: N, S: S2, area: b.area, path: path
-      });
-    }
-    return out;
-  }
-
   function makePath(pts){
     const n = pts.length;
     const cum = [0];
@@ -1387,39 +1265,6 @@ const CL3 = (function(){
     return { pts: pts, cum: cum, total: total, n: n };
   }
 
-  function pathAt(path, s, out){
-    const total = path.total;
-    s = wrap(s, total);
-    let i = 0;
-    while (i < path.n - 1 && s >= path.cum[i + 1]) i++;
-    const a = path.pts[i], b = path.pts[(i + 1) % path.n];
-    const segLen = path.cum[i + 1] - path.cum[i] || 1;
-    const t = clamp((s - path.cum[i]) / segLen, 0, 1);
-    out = out || {};
-    out.x = lerp(a.x, b.x, t);
-    out.z = lerp(a.z, b.z, t);
-    if (a.y != null && b.y != null) out.y = lerp(a.y, b.y, t);
-    else if (a.y != null) out.y = a.y;
-    else if (b.y != null) out.y = b.y;
-    else out.y = 0;
-    let dx = b.x - a.x, dz = b.z - a.z;
-    const l = Math.hypot(dx, dz) || 1;
-    out.dx = dx / l; out.dz = dz / l;
-    out.yaw = Math.atan2(dx / l, dz / l);
-    out.seg = i;
-    return out;
-  }
-
-  function nextVertexAfter(path, s){
-    const total = path.total;
-    s = wrap(s, total);
-    for (let i = 0; i < path.n; i++){
-      const v = path.cum[i];
-      if (v > s + 0.012 && v < total - 0.001) return v;
-    }
-    return 0;
-  }
-
   function groundCharAt(x, z){
     const cols = S.cols, rws = S.rows;
     const tx = Math.floor(x), tz = Math.floor(z);
@@ -1430,35 +1275,6 @@ const CL3 = (function(){
     if (row == null) return null;
     return typeof row === 'string' ? row.charAt(tx) : row[tx];
   }
-  function walkableOpen(x, z){
-    if(S.city.site&&typeof newBayRoads!=='undefined'&&newBayRoads.noFoot(x,z))return false;
-    const ch = groundCharAt(x, z);
-    return ch === 'c' || ch === 'z' || ch === 'y';
-  }
-
-  function makeOpenLoop(cx, cz, rng){
-    for (let attempt = 0; attempt < 7; attempt++){
-      const r = 5.2 - attempt * 0.55;
-      if (r < 1.4) break;
-      const rot = rng() * TAU;
-      const pts = [];
-      for (let i = 0; i < 4; i++){
-        const a = rot + i * PI / 2;
-        pts.push({ x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r });
-      }
-      let ok = true;
-      for (let i = 0; i < 4 && ok; i++){
-        const a = pts[i], b = pts[(i + 1) % 4];
-        for (let k = 0; k <= 6; k++){
-          const t = k / 6;
-          if (!walkableOpen(lerp(a.x, b.x, t), lerp(a.z, b.z, t))){ ok = false; break; }
-        }
-      }
-      if (ok) return makePath(pts);
-    }
-    return null;
-  }
-
   /* =========================================================
      6. 高架闭环（两条车道 + 端部掉头，全部在 deckY 上）
      ========================================================= */
@@ -2142,51 +1958,6 @@ const CL3 = (function(){
     return best;
   }
 
-  function selectAnchors(player, budget, forSeed){
-    budget = budget || 30;
-    const by = {
-      market: [], night: [], fish: [], park: [], playground: [], dogpark: [],
-      bus: [], site: [], wharf: [], boardwalk: []
-    };
-    const all = (S.anchors || []).concat(busQueueAnchors());
-    for (let i = 0; i < all.length; i++){
-      const a = all[i];
-      if (!a || !by[a.type]) continue;
-      const d = dist(a.x, a.z, player.x, player.z);
-      if (d > 97 || (!forSeed && d < 6)) continue;
-      a._d = d;
-      by[a.type].push(a);
-    }
-    for (const k in by) by[k].sort(function(a, b){
-      const sa = a._d - (a.front ? 7 : 0);
-      const sb = b._d - (b.front ? 7 : 0);
-      return sa - sb;
-    });
-    const quota = {
-      market: 9, night: 4, fish: 3, park: 4, playground: 3, dogpark: 1,
-      bus: 4, site: 3, wharf: 2, boardwalk: 1
-    };
-    const out = [];
-    const order = ['market', 'night', 'fish', 'bus', 'site', 'wharf', 'park', 'playground', 'dogpark', 'boardwalk'];
-    for (let oi = 0; oi < order.length && out.length < budget; oi++){
-      const k = order[oi];
-      const list = by[k], lim = quota[k] || 0;
-      let used = 0;
-      const seenFiller = {};
-      for (let i = 0; i < list.length && used < lim && out.length < budget; i++){
-        const a = list[i];
-        const key = a.fillerId || a.id;
-        seenFiller[key] = seenFiller[key] || 0;
-        const cap = (k === 'market' || k === 'night' || k === 'fish') ? 9 : 3;
-        if (seenFiller[key] >= cap) continue;
-        seenFiller[key]++;
-        out.push(a);
-        used++;
-      }
-    }
-    return out;
-  }
-
   /* =========================================================
      7. 生成 / 回收
      ========================================================= */
@@ -2211,34 +1982,12 @@ const CL3 = (function(){
     return _frustum.intersectsSphere(_sphere);
   }
 
-  function canRecycle(a,d,dt){
-    const limit=PED_DESPAWN;
-    const approaching=(a.x-S.playerRef.x)*Math.sin(a.yaw)+(a.z-S.playerRef.z)*Math.cos(a.yaw)<0;
-    if(d<=limit || a.grace>0 || (approaching && d<limit+30) ||
-        inView(a.x,a.z,1.5,(a.y||0)+1)){
-      a.outOfSight=0;
-      return false;
-    }
-    a.outOfSight=(a.outOfSight||0)+dt;
-    return a.outOfSight>.65;
-  }
-
-  function recordSpawn(kind, x, z, player, fallback, y){
-    if (S.seeding) return;
-    const d = dist(x, z, player.x, player.z);
-    const av = S.audit;
-    if (!av) return;
-    if (kind === 'car'){
-      av.carSpawns++;
-      if (d < av.carMinDist) av.carMinDist = d;
-      if (S.viewValid && inView(x, z, 2.4, y)) av.carInView++;
-      if (fallback) av.carFallback++;
-    } else {
-      av.pedSpawns++;
-      if (d < av.pedMinDist) av.pedMinDist = d;
-      if (S.viewValid && inView(x, z, 1.2)) av.pedInView++;
-      if (fallback) av.pedFallback++;
-    }
+  function recordCar(x,z,player,y){
+    if(S.seeding)return;
+    const av=S.audit;
+    av.carSpawns++;
+    av.carMinDist=Math.min(av.carMinDist,dist(x,z,player.x,player.z));
+    if(S.viewValid&&inView(x,z,2.4,y))av.carInView++;
   }
 
   function pickCarType(dkind, cls){
@@ -2566,7 +2315,7 @@ const CL3 = (function(){
     car.fireJob = null;
     car.fireLeave = null;
     car.stuckT = 0;
-    recordSpawn('car', p.x, p.z, S.playerRef || p, false, car.y);
+    recordCar(p.x,p.z,S.playerRef||p,car.y);
     return true;
   }
   function spawnOnLine(car, b, player, initialSeed){
@@ -2920,7 +2669,7 @@ const CL3 = (function(){
     car.busHold = 0; car.busCooldown = 0; car.busStop = null;
     car.curbPassed = false;
     car.stuckT = 0;
-    recordSpawn('car', p.x, p.z, S.playerRef || p, false, car.y);
+    recordCar(p.x,p.z,S.playerRef||p,car.y);
     return true;
   }
 
@@ -2935,7 +2684,7 @@ const CL3 = (function(){
     if (k.indexOf('oldtown') === 0) return 'oldtown';
     if (k.indexOf('energy') === 0) return 'industrial';
     if (k.indexOf('sanctuary') === 0) return 'civic';
-    return IDENTITY_WEIGHTS[k] ? k : 'downtown';
+    return 'downtown';
   }
   function normDensityKind(k){
     k = String(k || '').toLowerCase();
@@ -2949,98 +2698,6 @@ const CL3 = (function(){
     if (k.indexOf('energy') === 0) return 'energy';
     if (k.indexOf('sanctuary') === 0) return 'sanctuary';
     return 'downtown';
-  }
-
-  function chooseIdentity(dkind){
-    dkind = normDistrict(dkind);
-    if(DAILY3.night())return S.rng()<.65?'resident':'worker';
-    if(DAILY3.rush() && S.rng()<.32)return 'office';
-    const table = IDENTITY_WEIGHTS[dkind] || IDENTITY_WEIGHTS.downtown;
-    let sum = 0;
-    for (let i = 0; i < table.length; i++) sum += table[i][1];
-    let r = S.rng() * sum;
-    for (let i = 0; i < table.length; i++){
-      r -= table[i][1];
-      if (r <= 0) return table[i][0];
-    }
-    return 'office';
-  }
-
-  function makeLook(kind){
-    const def = IDENTITIES[kind] || IDENTITIES.resident;
-    const rng = S.rng;
-    const shirt = pick(def.shirts, rng);
-    const pants = pick(def.pants, rng);
-    const skin = pick(SKIN_TONES, rng);
-    const hair = pick(HAIR_COLORS, rng);
-    let acc = null, accColor = 0x3a3430;
-    if (rng() < (def.accChance == null ? 0.6 : def.accChance)){
-      acc = def.acc;
-      if (acc === 'bag') accColor = pick(['#3a3028', '#2a2a30', '#5a4030', '#783a3a'], rng);
-      else if (acc === 'briefcase') accColor = pick(['#3a2a1e', '#241f1a', '#4a3424'], rng);
-      else if (acc === 'camera') accColor = pick(['#1a1c20', '#2a2c30', '#3a3430'], rng);
-      else if (acc === 'backpack') accColor = pick(def.shirts, rng);
-      else if (acc === 'cap') accColor = pick(def.shirts, rng);
-      else if (acc === 'helmet') accColor = pick(['#f2d04a', '#f0f0e8', '#e88a2a'], rng);
-      else if (acc === 'headband') accColor = pick(['#5ff0c8', '#ff5f8a', '#c8f05f'], rng);
-      else if (acc === 'beanie') accColor = pick(['#5a5a62', '#7a4a4a', '#4a5a6a'], rng);
-      else if (acc === 'sou') accColor = pick(['#e8c84a', '#e89a2a', '#4a8a6a'], rng);
-      else if (acc === 'crate') accColor = pick(['#8a6a3a', '#6a5a42', '#9a7a4a'], rng);
-    }
-    const band = def.band || null;
-    const bandColor = band === 'vest' ? '#f4eec8' : (band === 'waist' ? pick(['#5ff0c8', '#ff5f8a', '#c8f05f'], rng) : null);
-    return {
-      shirt: new THREE.Color(shirt),
-      pants: new THREE.Color(pants),
-      skin: new THREE.Color(skin),
-      hair: new THREE.Color(hair),
-      acc: acc,
-      accColor: new THREE.Color(accColor),
-      band: band,
-      bandColor: bandColor ? new THREE.Color(bandColor) : null,
-      speed: def.speed,
-      stride: def.stride,
-      pet: kind === 'child' && rng() < 0.72
-    };
-  }
-
-  function applyPedLook(ped, identity, forcePet){
-    const rng = S.rng;
-    identity = identity || 'resident';
-    ped.identity = identity;ped.dayMinute=-1;
-    const look = makeLook(identity);
-    ped.look = look;
-    ped.speed = look.speed * (0.90 + rng() * 0.22);
-    ped.stride = look.stride;
-    ped.scale = identity === 'child' ? (0.78 + rng() * 0.06) : (0.92 + rng() * 0.13);
-    if (identity === 'runner') ped.scale = 0.94 + rng() * 0.07;
-    ped.pet = !!forcePet || !!look.pet;
-    if (ped.pet){
-      if (ped.dogId < 0) ped.dogId = (S.petSeq++) % MAX_PETS;
-    } else ped.dogId = -1;
-    ped.phone = false;
-    ped.crate = false;
-    ped.pose = 'stand';
-    ped.phase = rng() * TAU;
-    ped.stepPhase=ped.phase;ped.stepLength=.54;ped.stepWeight=ped.runMix=0;
-    ped.swing = 0;
-    ped.headTurn = rng() * TAU;
-    ped.bob = 0;
-    ped.idleSeed = rng() * 10;
-    ped.waitKind = rng();
-    ped.outOfSight=0;ped.pace=0;ped.lateral=0;ped.survey=0;
-    ped.seatMix=0;ped.lying=false;ped.umbrella=null;ped.link=ped.crossEnd=null;
-    ped.yieldCd=0;ped.browse=null;ped.browseT=0;ped.gesture=false;
-  }
-
-  function releaseAnchor(ped){
-    if (ped.post && ped.post._use) ped.post._use = Math.max(0, ped.post._use - 1);
-    ped.post = null;
-    ped.anchorId = null;
-    ped.arrived = false;
-    ped.mode = 'street';
-    ped.pose = 'stand';
-    ped.stopS = null;
   }
 
   function benchKeyOf(b){ return 'bench:' + b.x.toFixed(3) + ':' + b.z.toFixed(3); }
@@ -3058,283 +2715,8 @@ const CL3 = (function(){
     return typeof CITYDAMAGE !== 'undefined' && !!CITYDAMAGE.destroyed?.(key);
   }
 
-  function addBench(b, y){
-    if (benchBroken(b)) return;
-    for (let i = 0; i < S.benches.length; i++){
-      const q = S.benches[i];
-      if (Math.abs(q.x - b.x) < 0.35 && Math.abs(q.z - b.z) < 0.35) return;
-    }
-    if (S.benches.length < MAX_BENCH) S.benches.push({ x: b.x, z: b.z, yaw: b.yaw || 0, y: y == null ? OPEN_Y : y });
-  }
-
-  function enterPost(ped){
-    const a = ped.post;
-    if (!a) return;
-    const benchGone = a.pose === 'sit' && a.bench && benchBroken(a.bench);
-    ped.arrived = true;
-    ped.mode = a.loop ? 'postloop' : 'post';
-    ped.pathKind = a.loop ? 'open' : 'post';
-    ped.path = a.loop || null;
-    ped.open = !!a.loop;
-    ped.pose = benchGone ? 'stand' : (a.pose || 'stand');
-    if (benchGone) ped.seatMix = 0;
-    ped.phone = !!a.phone;
-    ped.crate = !!a.crate;
-    if (a.pet) ped.pet = true;
-    ped.x = a.x; ped.z = a.z;
-    ped.y = a.y != null ? a.y : (a.loop ? OPEN_Y : WALK_Y);
-    ped.yaw = a.yaw || 0;
-    ped.targetYaw = ped.yaw;
-    ped.waitYaw = ped.yaw;
-    ped.wait = 0;
-    ped.gesture = false;
-    if (a.loop){
-      ped.pathS = 0;
-      ped.nextVertex = nextVertexAfter(a.loop, 0);
-      ped.nextStop = 0;
-      ped.speed = a.postType === 'play' ? 1.95 : (a.postType === 'carry' ? 0.82 : 0.92);
-      ped.stride = a.postType === 'play' ? 0.62 : 0.42;
-    } else {
-      ped.pathS = 0;
-      ped.nextVertex = 0;
-    }
-    if (a.bench) addBench(a.bench, ped.y);
-    if (ped.anchorId !== a.id){
-      a._use = (a._use || 0) + 1;
-      ped.anchorId = a.id;
-    }
-    ped.moving = !!a.loop;
-    ped.swing = 0;
-    ped.phase = S.rng() * TAU;
-  }
-
-  function seedPedAtPost(ped, a, player){
-    if(S.peds.some(o=>o.active && dist2(o.x,o.z,a.x,a.z)<1.18))return false;
-    releaseAnchor(ped);
-    ped.active = true;
-    ped.kind = a.district || districtKindAt(a.x, a.z);
-    ped.mode = 'post';
-    ped.post = a;
-    applyPedLook(ped, a.identity || chooseIdentity(ped.kind), a.pet);
-    ped.phone = !!a.phone;
-    ped.crate = !!a.crate;
-    enterPost(ped);
-    setPedColors(ped, ped.id);
-    S.audit.pedSeed++;
-    S.audit.pedAnchorSeed++;
-    return true;
-  }
-
-  // 在玩家附近抽取有效步道，避免地图扩大后反复在整座城市里盲抽，
-  // 同时过滤横道、门洞、站口及已有人站立的点。
-  function streetPedPoint(player,seed){
-    let cache=S.walkCache;
-    if(!cache || dist2(cache.x,cache.z,player.x,player.z)>9*9){
-      cache=S.walkCache={x:player.x,z:player.z,near:[],far:[]};
-      for(const path of S.walkPaths){
-        const origin=path.pts[0],reach=path.total+PED_MAX_SPAWN+14;
-        if(dist2(origin.x,origin.z,player.x,player.z)>reach*reach)continue;
-        const count=Math.ceil(path.total/8);
-        for(let k=0;k<count;k++){
-          const s=path.total*(k+.5)/count,p=polyAt(path.pts,path.cum,s);
-          const d=dist(p.x,p.z,player.x,player.z);
-          if(d<72)cache.near.push({path,s});
-          if(d>PED_MIN_SPAWN-14 && d<PED_MAX_SPAWN+14)cache.far.push({path,s});
-        }
-      }
-    }
-    const samples=seed?cache.near:cache.far;
-    if(!samples.length)return null;
-    for(let i=0;i<26;i++){
-      const spot=pick(samples,S.rng),path=spot.path;
-      const s=clamp(spot.s+S.rng()*7-3.5,.25,path.total-.25);
-      const p=polyAt(path.pts,path.cum,s),d=dist(p.x,p.z,player.x,player.z);
-      if(seed?(d<8 || d>58):(d<PED_MIN_SPAWN || d>PED_MAX_SPAWN || inView(p.x,p.z,2.2)))continue;
-      if(!openAt(p.x,p.z)||S.peds.some(o=>o.active&&dist2(o.x,o.z,p.x,p.z)<2.25))continue;
-      return {path,s,x:p.x,z:p.z,d};
-    }
-    return null;
-  }
-  function seedStreetPed(ped, player){
-    const rng = S.rng;
-    const chosen=streetPedPoint(player,true);
-    if (!chosen) return false;
-    releaseAnchor(ped);
-    ped.active = true;
-    ped.open = false;
-    ped.mode = 'street';
-    ped.arrived = false;
-    ped.post = null;
-    ped.kind = districtKindAt(chosen.x, chosen.z);
-    applyPedLook(ped, chooseIdentity(ped.kind));
-    ped.path = chosen.path;
-    ped.pathKind = 'walk';
-    ped.pathDir = rng() < 0.5 ? 1 : -1;
-    ped.pathS = chosen.s;
-    ped.stopS = null;
-    ped.nextStop = ped.pathDir > 0 ? chosen.path.total : 0;
-    ped.nextVertex = 0;
-    ped.wait = 0;
-    ped.x = chosen.x; ped.z = chosen.z; ped.y = WALK_Y;
-    const p = polyAt(chosen.path.pts, chosen.path.cum, chosen.s);
-    ped.yaw = Math.atan2(p.dx * ped.pathDir, p.dz * ped.pathDir);
-    ped.targetYaw = ped.yaw;
-    ped.waitYaw = ped.yaw;
-    ped.grace = 10;
-    ped.moving = true;
-    setPedColors(ped, ped.id);
-    S.audit.pedSeed++;
-    S.audit.pedStreetSeed++;
-    return true;
-  }
-
-  function seedPeds(player, budgetAnchors){
-    const anchors = selectAnchors(player, budgetAnchors || 30, true);
-    for (let i = 0; i < S.anchors.length; i++) S.anchors[i]._use = 0;
-    S.anchorUse = {};
-    let pi = 0;
-    for (let i = 0; i < anchors.length && pi < S.peds.length; i++){
-      const a = anchors[i];
-      if (!DAILY3.anchorOpen(a) || a._use && a._use >= 3) continue;
-      if (seedPedAtPost(S.peds[pi], a, player)) pi++;
-    }
-    for (; pi < S.peds.length; pi++){
-      if (!DAILY3.streetSlot(pi) || !seedStreetPed(S.peds[pi], player)) S.peds[pi].active = false;
-    }
-    return pi;
-  }
-
-  function spawnPedStreet(ped, player, camera){
-    const chosen=streetPedPoint(player,false);
-    if (!chosen) return false;
-    /* 朝玩家方向走，保证 100 外生成的人会走进视野 */
-    const a = polyAt(chosen.path.pts, chosen.path.cum, chosen.s + 14);
-    const b = polyAt(chosen.path.pts, chosen.path.cum, chosen.s - 14);
-    const dir = dist(a.x, a.z, player.x, player.z) < dist(b.x, b.z, player.x, player.z) ? 1 : -1;
-
-    releaseAnchor(ped);
-    ped.active = true;
-    ped.open = false;
-    ped.mode = 'street';
-    ped.arrived = false;
-    ped.kind = districtKindAt(chosen.x, chosen.z);
-    applyPedLook(ped, chooseIdentity(ped.kind));
-    ped.path = chosen.path;
-    ped.pathKind = 'walk';
-    ped.pathDir = dir;
-    ped.pathS = chosen.s;
-    ped.stopS = null;
-    ped.nextStop = dir > 0 ? chosen.path.total : 0;
-    ped.nextVertex = 0;
-    ped.wait = 0;
-    ped.x = chosen.x; ped.z = chosen.z; ped.y = WALK_Y;
-    const p = polyAt(chosen.path.pts, chosen.path.cum, chosen.s);
-    ped.yaw = Math.atan2(p.dx * dir, p.dz * dir);
-    ped.targetYaw = ped.yaw;
-    ped.waitYaw = ped.yaw;
-    ped.grace = 10;
-    ped.moving = true;
-    setPedColors(ped, ped.id);
-    recordSpawn('ped', chosen.x, chosen.z, player, false);
-    return true;
-  }
-
-  function spawnPedApproach(ped, a, player, camera){
-    if (a._walkApproach === undefined){
-      const wp = nearestWalkPathTo(a.x, a.z, 18);
-      const proj = wp?.path ? projectOnLine(wp.path, a.x, a.z) : null;
-      const end = proj ? polyAt(wp.path.pts, wp.path.cum, proj.t) : null;
-      a._walkApproach = (end && walkSegment(end, a)) ? { path: wp.path, target: proj.t } : null;
-    }
-    if (!a._walkApproach) return false;
-    const { path, target } = a._walkApproach;
-    const rng = S.rng;
-    let best = null;
-    for (let i = 0; i < 46; i++){
-      const s = path.total * (i + 0.5) / 46;
-      const p = polyAt(path.pts, path.cum, s);
-      const d = dist(p.x, p.z, player.x, player.z);
-      if (d < PED_MIN_SPAWN || d > 140) continue;
-      if (Math.abs(s - target) < 70) continue;
-      if (S.viewValid && inView(p.x, p.z, 2.4)) continue;
-      if (!best || d < best.d) best = { s: s, x: p.x, z: p.z, d: d };
-    }
-    if (!best) return false;
-    const dir = target >= best.s ? 1 : -1;
-
-    releaseAnchor(ped);
-    ped.active = true;
-    ped.open = false;
-    ped.mode = 'approach';
-    ped.arrived = false;
-    ped.post = a;
-    a._use = (a._use || 0) + 1;
-    ped.anchorId = a.id;
-    ped.kind = a.district || districtKindAt(a.x, a.z);
-    applyPedLook(ped, a.identity || chooseIdentity(ped.kind), a.pet);
-    ped.path = path;
-    ped.pathKind = 'walk';
-    ped.pathDir = dir;
-    ped.pathS = best.s;
-    ped.stopS = target;
-    ped.nextStop = target;
-    ped.nextVertex = 0;
-    ped.wait = 0;
-    ped.x = best.x; ped.z = best.z; ped.y = WALK_Y;
-    const p = polyAt(path.pts, path.cum, best.s);
-    ped.yaw = Math.atan2(p.dx * dir, p.dz * dir);
-    ped.targetYaw = ped.yaw;
-    ped.waitYaw = ped.yaw;
-    ped.grace = 10;
-    ped.moving = true;
-    setPedColors(ped, ped.id);
-    S.audit.pedApproach++;
-    recordSpawn('ped', best.x, best.z, player, false);
-    return true;
-  }
-
-  function runtimeAnchor(player){
-    const list = S.runtimeAnchors;
-    if (!list || !list.length) return null;
-    for (let attempt = 0; attempt < 10; attempt++){
-      const a = list[(S.rng() * list.length) | 0];
-      if (!DAILY3.anchorOpen(a) || (a._use || 0) >= 2) continue;
-      if (a.pose === 'sit' && a.bench && benchBroken(a.bench)) continue;
-      if (a.stop && stopBroken(a.stop)) continue;
-      if (dist(a.x, a.z, player.x, player.z) > 105) continue;
-      return a;
-    }
-    return null;
-  }
-
-  function spawnPed(ped, player, camera){
-    if(!DAILY3.streetSlot(ped.id))return false;
-    if (S.rng() < 0.55){
-      const a = runtimeAnchor(player);
-      if (a && spawnPedApproach(ped, a, player, camera)) return true;
-    }
-    return spawnPedStreet(ped, player, camera);
-  }
-
-  function recyclePed(ped, player, camera){
-    const d = dist(ped.x, ped.z, player.x, player.z);
-    S.audit.pedRecycle++;
-    if (d < S.audit.pedRecycleMin) S.audit.pedRecycleMin = d;
-    releaseAnchor(ped);
-    ped.active = false;
-    ped.pet = false;
-    ped.dogId = -1;
-    ped.phone = false;
-    ped.crate = false;
-    ped.path = null;
-    if (!S.seeding && (S._framePedSpawns || 0) < 1){
-      S._framePedSpawns = (S._framePedSpawns || 0) + 1;
-      spawnPed(ped, player, camera);
-    }
-  }
-
   function syncBenches(player){
-    if (!S || !S.anchors || !player) return;
+    S.benchOrigin={x:player.x,z:player.z};
     const cand = [];
     for (let i = 0; i < S.anchors.length; i++){
       const a = S.anchors[i];
@@ -3357,25 +2739,21 @@ const CL3 = (function(){
     }
   }
 
-  function refreshRuntimeAnchors(player){
-    const list = [];
-    const all = (S.anchors || []).concat(busQueueAnchors());
-    for (let i = 0; i < all.length; i++){
-      const a = all[i];
-      if (dist(a.x, a.z, player.x, player.z) <= 105) list.push(a);
-    }
-    S.runtimeAnchors = list;
-    S.runtimeAnchorsAt = { x: player.x, z: player.z };
-    syncBenches(player);
-  }
-
   const _crateCol = new THREE.Color(0x8a6a3a);
   const _umbCols = [new THREE.Color(0x2a4a6a), new THREE.Color(0x6a2a3a), new THREE.Color(0x2a5a4a), new THREE.Color(0x4a4a5a)];
-  function setPedColors(ped, i){
-    if (i < 0 || !S.meshes) return;
-    const m = S.meshes;
-    const look = ped.look;
-    if (!look) return;
+  // 预热常用实例的颜色属性。保留原居民的色板和抽取顺序，后续车辆沿用同一随机序列。
+  function primePedColors(rng){
+    const shirts=['#6a7a5a','#8a6a5a','#5a6a8a','#7a5a6a','#8a8a6a'];
+    const pants=['#3a465a','#333c48','#4a443a'];
+    const hats=['#5a5a62','#7a4a4a','#4a5a6a'];
+    const color=palette=>new THREE.Color(pick(palette,rng));
+    for(let i=0;i<WARM_PED_SLOTS;i++){
+      setPedColors({shirt:color(shirts),pants:color(pants),skin:color(SKIN_TONES),hair:color(HAIR_COLORS),
+        accColor:rng()<.5?color(hats):new THREE.Color(0x3a3430)},i);
+    }
+  }
+  function setPedColors(look,i){
+    const m=S.meshes;
     m.pedTorso.setColorAt(i, look.shirt);
     m.pedHead.setColorAt(i, look.skin);
     m.pedHair.setColorAt(i, look.hair);
@@ -5522,7 +4900,6 @@ const CL3 = (function(){
 
   const _gapGrid = new Map(), _gapUsed = [];
   const _userGrid = new Map(), _userUsed = [];
-  const _mergedUsers = [];
   function updateCars(dt, player, camera, warm){
     const cars = S.cars;
     if (!warm && !S.seeding){
@@ -5638,21 +5015,9 @@ const CL3 = (function(){
       }
     }
 
-    // 近景行人和远景人群都能让司机停车。绝不直接 push 污染 roadUsers() 的共享缓存数组。
-    const baseUsers = !warm && !S.seeding && typeof roadUsers === 'function' ? roadUsers() : null;
-    const users = _mergedUsers;
-    users.length = 0;
-    if (baseUsers && baseUsers.length){
-      for (let i = 0; i < baseUsers.length; i++) users.push(baseUsers[i]);
-    }
-    if (!warm && !S.seeding && typeof trafficGap === 'function'){
-      for (const p of S.peds){
-        if (!p.active || p.crossEnd == null && groundCharAt(p.x, p.z) !== '=') continue;
-        const v = p.moving ? (p.pace || p.speed) * 40 : 0;
-        users.push({ x: p.x * 40, y: p.z * 40, height: p.y, radius: 12, vx: Math.sin(p.yaw) * v, vy: Math.cos(p.yaw) * v });
-      }
-    }
-    const hasUsers = users.length > 0;
+    // 近景与远景从同一份动态人口查询过街者。预热车流时没有活动的行人。
+    const users=warm||S.seeding?null:roadUsers();
+    const hasUsers=users&&users.length>0;
     const USER_CELL = 24;
     if (hasUsers){
       for (let i = 0; i < _userUsed.length; i++) _userUsed[i].length = 0;
@@ -5786,286 +5151,6 @@ const CL3 = (function(){
   function highwaySpace(car,p,y){
     return !S.cars.some(c=>c!==car && c.active && Math.abs(c.y-y)<1.9 &&
       dist2(c.x,c.z,p.x,p.z)<90 && Math.abs((c.x-p.x)*p.dz-(c.z-p.z)*p.dx)<2.05);
-  }
-
-  /* =========================================================
-     9. 行人更新
-     ========================================================= */
-  // 到人行道尽头时，优先接到一条方向相近、可走过去的相邻小路。
-  // 若确实是死路，停下看一眼再转身。
-  function junction(ped){
-    const path=ped.path,dir=ped.pathDir;
-    const end=dir>0?'finish':'start';
-    if(!path[end]){
-      const links=path[end]=[];
-      const at=polyAt(path.pts,path.cum,dir>0?path.total:0);
-      for(const b of S.walkPaths){
-        if(b===path)continue;
-        const target=projectOnLine(b,at.x,at.z);
-        if(!target || target.dist>2.4 || !walkSegment(at,target))continue;
-        const q=polyAt(b.pts,b.cum,target.t);
-        for(const sign of [1,-1]){
-          const forward=dir*sign*(q.dx*at.dx+q.dz*at.dz);
-          if(forward<-.64 || (sign>0?b.total-target.t:target.t)<4)continue;
-          links.push({path:b,s:target.t,x:q.x,z:q.z,dir:sign,forward});
-        }
-      }
-    }
-    const options=path[end];
-    if(options.length){
-      let score=-Infinity;
-      for(const next of options){
-        const value=next.forward+S.rng()*1.5;
-        if(value>score){ped.link=next;score=value;}
-      }
-      return;
-    }
-    ped.wait=.85+S.rng()*1.8;ped.waitYaw=ped.yaw;ped.pathDir=-dir;
-    ped.pace=0;
-  }
-  function walkSegment(a,b){
-    const steps=Math.max(1,Math.ceil(dist(a.x,a.z,b.x,b.z)/.25));
-    for(let i=0;i<=steps;i++){
-      if(!workAt(lerp(a.x,b.x,i/steps),lerp(a.z,b.z,i/steps)))return false;
-    }
-    return true;
-  }
-  function approachPoint(ped,q,dt){
-    const dx=q.x-ped.x,dz=q.z-ped.z,d=Math.hypot(dx,dz);
-    const v=Math.min(ped.speed,Math.sqrt(5*d));
-    ped.pace=lerp(ped.pace,v,1-Math.exp(-dt*7));
-    const k=Math.min(1,dt*ped.pace/(d||1));
-    if(d>.01)ped.targetYaw=Math.atan2(dx,dz);
-    ped.x+=dx*k;ped.z+=dz*k;
-    return d<.018 || k>=1;
-  }
-  function curbClear(ped,dt){
-    const path=ped.path,dir=ped.pathDir;
-    if(ped.crossEnd!=null){
-      if((ped.crossEnd-ped.pathS)*dir>0)return true;
-      ped.crossEnd=null;
-    }
-    const at=t=>polyAt(path.pts,path.cum,clamp(ped.pathS+dir*t,0,path.total));
-    const next=at(.52);
-    if(groundCharAt(next.x,next.z)!=='=' || groundCharAt(ped.x,ped.z)==='='){
-      ped.survey=0;return true;
-    }
-    ped.survey+=dt;
-    if(ped.survey<.58)return false;
-    for(let t=.82;t<=20;t+=.32){
-      const far=at(t);
-      if(!walkableOpen(far.x,far.z))continue;
-      const busy=typeof npcCrossingBusy==='function' && typeof G!=='undefined' &&
-        npcCrossingBusy(ped.x*40,ped.z*40,far.x*40,far.z*40,Math.max(1.4,ped.speed)*40);
-      if(busy && ped.survey<6)return false;
-      if(busy)break;
-      ped.survey=0;ped.crossEnd=ped.pathS+dir*t;
-      return true;
-    }
-    if(!ped.post){ped.pathDir=-dir;ped.survey=0;ped.wait=.45;ped.waitYaw=ped.yaw;}
-    return false;
-  }
-  function stepWalkPedMovement(ped,dt){
-    const path=ped.path;
-    if(!path)return;
-    if(ped.wait>0){
-      ped.wait-=dt;ped.targetYaw=ped.waitYaw;ped.pace=0;return;
-    }
-    if(ped.mode==='entry'){
-      if(approachPoint(ped,ped.post,dt)){
-        const yaw=ped.yaw;
-        enterPost(ped);ped.yaw=yaw;
-      }
-      return;
-    }
-    if(ped.link){
-      const q=ped.link;
-      if(approachPoint(ped,q,dt)){
-        ped.path=q.path;ped.pathS=q.s;ped.pathDir=q.dir;ped.link=null;ped.lateral=0;
-      }
-      return;
-    }
-    const dir=ped.pathDir||1;
-    const goal=ped.stopS??(dir>0?path.total:0);
-    const rem=Math.abs(goal-ped.pathS);
-    const at=polyAt(path.pts,path.cum,ped.pathS);
-    const ux=at.dx*dir,uz=at.dz*dir;
-    ped.targetYaw=Math.atan2(ux,uz);
-    if(!S.seeding && !curbClear(ped,dt)){ped.pace=0;return;}
-    let pace=ped.speed*ped.routine.speed*(S.wf||1),side=0;
-    if(ped.crossEnd!=null)pace=Math.max(pace,1.4);
-    else if(!S.seeding){
-      for(const other of S.peds){
-        if(!other.active || other===ped || Math.abs(other.y-ped.y)>.65)continue;
-        const dx=other.x-ped.x,dz=other.z-ped.z;
-        const front=dx*ux+dz*uz,lat=dz*ux-dx*uz;
-        if(front<=0 || front>1.6 || Math.abs(lat)>.62)continue;
-        side+=(lat>.08?-1:1)*.42*(1-front/1.65);
-        pace=Math.min(pace,ped.speed*clamp(front+Math.abs(lat)-.32,.25,1));
-      }
-    }
-    const desired=clamp(side,-.39,.39)*clamp(rem,0,1);
-    ped.pace=lerp(ped.pace,Math.min(pace,Math.sqrt(5*rem)),1-Math.exp(-dt*6));
-    const step=Math.min(rem,dt*ped.pace);
-    ped.pathS+=dir*step;
-    const p=polyAt(path.pts,path.cum,ped.pathS);
-    ped.lateral=lerp(ped.lateral,desired,1-Math.exp(-dt*5));
-    const x=p.x-uz*ped.lateral,z=p.z+ux*ped.lateral;
-    if(walkableOpen(x,z)){ped.x=x;ped.z=z;}
-    else{ped.x=p.x;ped.z=p.z;ped.lateral=0;}
-    if(rem-step<.001){
-      ped.crossEnd=null;
-      if(ped.stopS!=null){ped.mode='entry';ped.stopS=null;}
-      else junction(ped);
-    }
-  }
-
-  function stepPostFixed(ped, dt){
-    const a = ped.post;
-    if (!a){ ped.moving = false; return; }
-    const t = S.simTime + ped.idleSeed;
-    if (ped.pose === 'sit'){
-      if (a.bench && benchBroken(a.bench)){
-        releaseAnchor(ped);
-        ped.seatMix = 0;
-        ped.moving = false;
-        ped.pathKind = 'walk';
-        ped.path = null;
-        return;
-      }
-      ped.x = a.x; ped.z = a.z;
-      ped.targetYaw = a.yaw || 0;
-      ped.moving = false;
-    } else if (a.postType === 'browse'){
-      if((ped.browseT-=dt)<=0){
-        const d=S.rng()*.96-.48,yaw=a.yaw||0;
-        const q={x:a.x+Math.cos(yaw)*d,z:a.z-Math.sin(yaw)*d};
-        ped.browse=walkSegment(a,q)?q:a;
-        ped.browseT=2.1+S.rng()*3.7;
-      }
-      if(ped.browse && approachPoint(ped,ped.browse,dt))ped.browse=null;
-      if(!ped.browse)ped.targetYaw=(a.yaw||0)+Math.sin(t*.35)*.36;
-      ped.gesture=!ped.browse && Math.sin(t*.9)>.6;
-    } else if (a.postType === 'queue' || a.postType === 'parent'){
-      if (a.stop && stopBroken(a.stop)){
-        releaseAnchor(ped);
-        ped.moving = false;
-        ped.pathKind = 'walk';
-        ped.path = null;
-        return;
-      }
-      ped.targetYaw=(a.yaw||0)+Math.sin(t*.30)*.22;
-      ped.phone=true;
-    } else if (a.postType === 'vendor'){
-      ped.x = a.x; ped.z = a.z;
-      ped.targetYaw = (a.yaw || 0) + Math.sin(t * 0.42) * 0.16;
-      ped.moving = false;
-      ped.gesture = true;
-    } else if (a.postType === 'work'){
-      ped.x = a.x; ped.z = a.z;
-      ped.targetYaw = a.yaw || 0;
-      ped.moving = false;
-      ped.gesture = true;
-    } else {
-      ped.moving = false;
-    }
-  }
-
-  function stepPed(ped, dt, player, camera, warm){
-    if (!ped.active) return;
-    ped.grace = Math.max(0, (ped.grace || 0) - dt);
-    const pd = dist(ped.x, ped.z, player.x, player.z);
-    // 夜间只在视野外减员，镜头里的行人继续走完当前路段。
-    const retiring=DAILY3.night() && (!DAILY3.streetSlot(ped.id) || ped.identity==='child' ||
-      ped.post && !DAILY3.anchorOpen(ped.post)) && pd>18 && !inView(ped.x,ped.z,1.5,ped.y+1);
-    if (!S.seeding && (retiring || canRecycle(ped,pd,dt,false))){
-      recyclePed(ped, player, camera);
-      return;
-    }
-    const routine=DAILY3.crowd(ped);
-    const px=ped.x,pz=ped.z;
-    ped.yieldCd=Math.max(0,ped.yieldCd-dt);
-    if(!warm && pd<1.35 && ped.moving && !ped.yieldCd && ped.pathKind!=='post' &&
-        ped.crossEnd==null && !(typeof BAYRAIL!=='undefined' && BAYRAIL.active()) &&
-        !(typeof rat!=='undefined' && rat.deck) && !(typeof G!=='undefined' && G.inBuilding) &&
-        (player.x-px)*Math.sin(ped.yaw)+(player.z-pz)*Math.cos(ped.yaw)>0){
-      ped.wait=.34+S.rng()*.35;ped.yieldCd=3.5;
-      ped.waitYaw=Math.atan2(player.x-px,player.z-pz);
-    }
-    const path = ped.path;
-    const resting=ped.arrived && ['break','standby','study','home','report','eat'].includes(routine.id);
-    if(resting){
-      ped.moving=false;ped.targetYaw=ped.post?.yaw??ped.yaw;
-    }else if (ped.mode === 'post' && ped.arrived){
-      stepPostFixed(ped, dt);
-    } else if (ped.pathKind === 'walk' && path){
-      stepWalkPedMovement(ped, dt);
-    } else if (ped.pathKind === 'post' && !path){
-      stepPostFixed(ped, dt);
-    } else if (ped.wait > 0 && path){
-      ped.wait -= dt;
-      ped.moving = false;
-      ped.targetYaw = ped.waitYaw == null ? ped.yaw : ped.waitYaw;
-      ped.swing += (0 - ped.swing) * Math.min(1, dt * 8);
-    } else if (!path){
-      ped.moving = false;
-    } else {
-      ped.moving = true;
-      const step = ped.speed * routine.speed * (S.wf || 1) * dt;
-      const prev = ped.pathS;
-      let s = ped.pathS + step;
-      let wrapped = false;
-      if (s >= path.total){ s -= path.total; wrapped = true; }
-
-      const nv = ped.nextVertex;
-      let crossed = false;
-      if (!wrapped) crossed = (nv > prev && nv <= s);
-      else crossed = (nv > prev) || (nv <= s);
-      if (crossed){
-        s = nv;
-        ped.pathS = s;
-        const p = pathAt(path, s);
-        ped.x = p.x; ped.z = p.z;
-        const pNext = pathAt(path, s + 0.35);
-        ped.waitYaw = pNext.yaw;
-        ped.targetYaw = pNext.yaw;
-        if (S.rng() < (ped.post?.postType==='play'?.08:.31)){
-          ped.wait = 0.9 + S.rng() * 1.0;
-          ped.waitKind = S.rng();
-        }
-        ped.nextVertex = nextVertexAfter(path, s);
-        ped.moving = false;
-        ped.swing += (0 - ped.swing) * Math.min(1, dt * 8);
-      } else {
-        ped.pathS = s;
-        const p = pathAt(path, s);
-        ped.x = p.x; ped.z = p.z;
-        ped.targetYaw = p.yaw;
-      }
-    }
-
-    const moved=Math.hypot(ped.x-px,ped.z-pz);
-    ped.moving=moved>dt*.10;
-    const busy=!ped.moving && (S.simTime+ped.idleSeed)%(routine.pause+2)<routine.pause;
-    ped.phone=busy && !ped.crate && (routine.action==='phoneCheck'||ped.post?.phone && !resting);
-    ped.gesture=busy && !ped.phone && !ped.crate && ['greet','wave','browse','meal'].includes(routine.action);
-    if (ped.pose === 'sit' && ped.post?.bench && benchBroken(ped.post.bench)){
-      releaseAnchor(ped);
-      ped.seatMix = 0;
-    }
-    if(!warm && !S.seeding && S.viewValid && !inView(ped.x,ped.z,4.0,(ped.y||0)+1.2)){
-      ped.yaw=ped.targetYaw;
-      ped.seatMix=ped.pose==='sit'?1:0;
-      ped.swing=0;ped.bob=0;
-      return;
-    }
-    humanStride(ped,moved,dt);
-    ped.phase=ped.stepPhase;
-    ped.yaw=angleLerp(ped.yaw,ped.targetYaw,1-Math.exp(-dt*9));
-    ped.seatMix=lerp(ped.seatMix,ped.pose==='sit'?1:0,1-Math.exp(-dt*6));
-    const weight=clamp(moved/Math.max(.001,dt*ped.speed),0,1);
-    ped.swing=Math.cos(ped.phase-.19)*ped.stride*ped.stepWeight;
-    ped.bob=ped.moving?Math.sin(ped.phase*2)*.018*weight:Math.sin(S.simTime*1.6+ped.idleSeed)*.003;
   }
 
   /* =========================================================
@@ -6378,7 +5463,7 @@ const CL3 = (function(){
       p.phone=n.activity==='phoneCheck';p.gesture=n.activity==='greet' || n.activity==='explain' || n.activity==='browse';
       p.lying=n.dead || n.state==='downed' || n.state==='slip' || n.state==='poopBuried' || n.state==='poopFaint';
       p.umbrella=n.umb>.35;
-      setPedColors(p,list.length);
+      setPedColors(p.look,list.length);
       list.push(p);
     }
     return list;
@@ -6398,7 +5483,7 @@ const CL3 = (function(){
     let tTorso = null, tHead = null, tHair = null, tThigh = null, tLegs = null, tArms = null;
     let tAcc = null, tShadow = null, tBand = null, tHat = null, tPhone = null, tDog = null, tUmb = null;
     if (_useNativeTrs){
-      const pCap = Math.max(peds.length, MAX_PEDS);
+      const pCap = Math.max(peds.length, WARM_PED_SLOTS);
       tTorso = trsBuf(m.pedTorso, pCap);
       tHead = trsBuf(m.pedHead, pCap);
       tHair = trsBuf(m.pedHair, pCap);
@@ -7225,24 +6310,15 @@ const CL3 = (function(){
       camera: null,
       viewValid: false,
       cars: [],
-      peds: [],
       highways: [],
       meshes: {},
       textures: [],
-      audit: {
-        carSpawns: 0, carInView: 0, carFallback: 0, carMinDist: 999,
-        pedSpawns: 0, pedInView: 0, pedFallback: 0, pedMinDist: 999,
-        pedSeed: 0, pedAnchorSeed: 0, pedStreetSeed: 0,
-        pedRecycle: 0, carRecycle: 0,
-        pedRecycleMin: 999, carRecycleMin: 999,
-        pedApproach: 0, pedInViewNow: 0
-      },
+      audit: newTrafficAudit(),
       seeding: false,
       anchors: [],
       busStops: [],
       benches: [],
-      hazards: [],
-      petSeq: 0
+      hazards: []
     };
 
     S.net = buildPolyNetwork(city);
@@ -7251,7 +6327,6 @@ const CL3 = (function(){
     }
     buildLineBuckets(city);
     S.walkPaths = buildWalkPaths(city, S.net.lines);
-    S.walkBlocks = buildWalkBlocks(city);
     S.highways = buildHighwayLoops(city);
     S.anchors = buildPlaceAnchors(city);
     S.busStops = buildBusStops(city);
@@ -7287,56 +6362,27 @@ const CL3 = (function(){
         loop: null, loopId: null, stuckT: 0
       });
     }
-    for (let i = 0; i < MAX_PEDS; i++){
-      S.peds.push({
-        id: i, active: false, open: false, identity: 'resident', look: null,
-        path: null, pathS: 0, nextVertex: 0, wait: 0, speed: 1, stride: 0.45,
-        scale: 1, phase: 0, swing: 0, headTurn: 0, bob: 0, x: 0, z: 0, y: WALK_Y,
-        yaw: 0, targetYaw: 0, idleSeed: 0, moving: true, waitKind: 0.5, waitYaw: null,
-        mode: 'street', arrived: false, post: null, pose: 'stand', stopS: null,
-        phone: false, pet: false, crate: false, dogId: -1,
-        pathKind: 'walk', kind: 'downtown', pathDir: 1, waitYaw: null, targetYaw: 0
-      });
-    }
-
-    S.proxies=new WeakMap();S.drawList=S.peds.slice();
-    /* 预先给所有实例颜色（InstandedMesh 的 instanceColor buffer 要先建立） */
-    for (let i = 0; i < S.peds.length; i++){
-      const p = S.peds[i];
-      p.look = makeLook('resident');
-      setPedColors(p, i);
-    }
+    S.proxies=new WeakMap();
+    S.drawList=[];
+    primePedColors(S.rng);
     S.ready = true;
     return group;
   }
 
-  function resetAudit(){
-    const a = S.audit;
-    a.carSpawns = 0; a.carInView = 0; a.carFallback = 0; a.carMinDist = 999;
-    a.pedSpawns = 0; a.pedInView = 0; a.pedFallback = 0; a.pedMinDist = 999;
-    a.pedSeed = 0; a.pedAnchorSeed = 0; a.pedStreetSeed = 0;
-    a.pedRecycle = 0; a.carRecycle = 0;
-    a.pedRecycleMin = 999; a.carRecycleMin = 999;
-    a.pedApproach = 0; a.pedInViewNow = 0;
+  function newTrafficAudit(){
+    return {carSpawns:0,carInView:0,carMinDist:999,carRecycle:0,carRecycleMin:999};
   }
 
   function respawnAll(player, camera){
     prepareView(camera);
-    resetAudit();
+    S.audit=newTrafficAudit();
     S.playerRef=player;
     S.seeding = true;
     S.benches = []; S._benchSig = ''; S._benchGen = (S._benchGen || 0) + 1;
     S.ambCalls = [];
     S.fireCalls = [];
-    S.petSeq = 0;
     clearHazards();
     for(const loop of S.highways)if(loop.gates)for(const g of loop.gates){g.node.clearing=null;g.node.clearingAt=null;g.node.clearingStallAt=null;}
-    for (let i = 0; i < S.peds.length; i++){
-      const p = S.peds[i];
-      releaseAnchor(p);
-      p.active = false;
-      p.pet = false; p.dogId = -1; p.phone = false; p.crate = false;
-    }
     for (let i = 0; i < S.cars.length; i++){
       S.cars[i].active = false;
       S.cars[i].effect = null;
@@ -7345,13 +6391,11 @@ const CL3 = (function(){
       S.cars[i].fireLeave = null;
     }
     initTraffic(player);
-    syncBenches(player);
     S.lastPlayer = { x: player.x, z: player.z };
     warmup(14, player, camera);
     S.planT = TRAFFIC_PLAN_INTERVAL;
     S.seeding = false;
-    refreshRuntimeAnchors(player);
-    for (let i = 0; i < S.peds.length; i++) S.peds[i]._zeroed = false;
+    syncBenches(player);
     writeCars();
     writePeds();
     writeStreetFurniture(true);
@@ -7369,7 +6413,6 @@ const CL3 = (function(){
         if (st.cooldown > 0) st.cooldown = Math.max(0, st.cooldown - dt);
       }
     }
-    for (let i = 0; i < S.peds.length; i++) S.peds[i]._zeroed = false;
     writeCars();
     writePeds();
     writeStreetFurniture(true);
@@ -7444,10 +6487,9 @@ const CL3 = (function(){
       if (st.arrival > 0) st.arrival = Math.max(0, st.arrival - dt);
       if (st.cooldown > 0) st.cooldown = Math.max(0, st.cooldown - dt);
     }
-    if (!S.runtimeAnchorsAt || dist(player.x, player.z, S.runtimeAnchorsAt.x, S.runtimeAnchorsAt.z) > 18){
-      refreshRuntimeAnchors(player);
+    if (!S.benchOrigin || dist(player.x, player.z, S.benchOrigin.x, S.benchOrigin.z) > 18){
+      syncBenches(player);
     }
-    S._framePedSpawns = 0;
     if (!S.seeding) planTraffic(dt, player, false);
     updateCars(dt, player, camera, false);
     writeCars(dt);
@@ -7501,10 +6543,9 @@ const CL3 = (function(){
       nodes: S && S.net ? S.net.nodes.length : 0,
       roadLines: S && S.net && S.net.lines ? S.net.lines.length : 0,
       intersections: S && S.net ? (S.net.intersections || 0) : 0,
-      walkBlocks: S ? S.walkBlocks.length : 0,
       walkPaths: S && S.walkPaths ? S.walkPaths.length : 0,
       highways: S ? S.highways.length : 0,
-      maxCars: MAX_CARS, maxPeds: MAX_PEDS,
+      maxCars: MAX_CARS, maxPeds: PED_CAPACITY,
       simTime: S ? +S.simTime.toFixed(2) : 0,
       spawn: null
     };
@@ -7594,15 +6635,9 @@ const CL3 = (function(){
       busSigns: S.meshes.busSignFace ? S.meshes.busSignFace.count : 0
     };
     out.spawn = {
-      carSpawns: S.audit.carSpawns, carInView: S.audit.carInView, carFallback: S.audit.carFallback,
+      carSpawns: S.audit.carSpawns, carInView: S.audit.carInView,
       carMinDist: +S.audit.carMinDist.toFixed(1),
       carRecycle: S.audit.carRecycle, carRecycleMin: +S.audit.carRecycleMin.toFixed(1),
-      pedSpawns: S.audit.pedSpawns, pedInView: S.audit.pedInView, pedFallback: S.audit.pedFallback,
-      pedMinDist: +S.audit.pedMinDist.toFixed(1),
-      pedSeed: S.audit.pedSeed, pedAnchorSeed: S.audit.pedAnchorSeed, pedStreetSeed: S.audit.pedStreetSeed,
-      pedApproach: S.audit.pedApproach,
-      pedRecycle: S.audit.pedRecycle, pedRecycleMin: +S.audit.pedRecycleMin.toFixed(1),
-      spawnMin: PED_MIN_SPAWN - 1, despawnR: PED_DESPAWN, rule: 'runtime spawn >=101 & outside frustum'
     };
     const lineCovered = new Set();
     let slowStreet = 0, movingStreet = 0, streetSpeedSum = 0, hwSpeedSum = 0, hwMoving = 0;
@@ -7683,7 +6718,7 @@ const CL3 = (function(){
     if (!S || !player) return;
     S.lastPlayer = { x: player.x, z: player.z };
     S.playerRef = player;
-    refreshRuntimeAnchors(player);
+    syncBenches(player);
   }
 
   return {
@@ -7771,7 +6806,7 @@ const CL3 = (function(){
     dispose: dispose,
     VERSION: VERSION,
     MAX_CARS: MAX_CARS,
-    MAX_PEDS: MAX_PEDS
+    MAX_PEDS: PED_CAPACITY
   };
 })();
 
