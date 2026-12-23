@@ -4,7 +4,7 @@
 
 function reset(){
   ROOFS3.reset();
-  if (typeof CITYPLAY!=='undefined') CITYPLAY.reset();
+  WorldManager.reset();
   resize();
   buildGround();
   buildAttic();

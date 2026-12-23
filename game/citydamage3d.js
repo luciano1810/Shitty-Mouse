@@ -490,9 +490,9 @@ const CITYDAMAGE=(()=>{
       if(!mesh || (single && n) || c.effect?.exploded || c.effect===source && source)return;
       if(!CONTACT3.carHit(p.x-c.x,p.z-c.z,mesh.len*c.scale,mesh.wid*c.scale,c.yaw+(c.effect?.skid||0),r))return;
       if(single){
-        if(CITYPLAY.nudgeTraffic(c,mesh,fromRat))n++;
+        if(TrafficContact.nudgeTraffic(c,mesh,fromRat))n++;
       }else{
-        if(CITYPLAY.crashTraffic(c,mesh,fromRat,'boom'))n++;
+        if(TrafficContact.crashTraffic(c,mesh,fromRat,'boom'))n++;
       }
     });
     return n;
@@ -535,12 +535,12 @@ const CITYDAMAGE=(()=>{
       if(!mesh || c.effect?.exploded)return;
       if(stalledOnly && !c.effect?.crashed && (c.speed||0)>2.2)return;
       if(!CONTACT3.carHit(p.x-c.x,p.z-c.z,mesh.len*c.scale,mesh.wid*c.scale,c.yaw+(c.effect?.skid||0),r))return;
-      const body=c.effect || (c.effect=CITYPLAY.vehicleBody(c,mesh));
+      const body=c.effect || (c.effect=TrafficContact.vehicleBody(c,mesh));
       if(body.burning>0 && body.crashed){body.burning=Math.max(.25,body.burning-heat*.15);return;}
       body.fireHeat=(body.fireHeat||0)+heat;
       const heatLimit = (c.type==='ambulance'||c.type==='fuelTruck') ? 1.8 : c.type==='fireTruck' ? 4.5 : 3.0;
       if(body.fireHeat>=heatLimit){
-        if(CITYPLAY.crashTraffic(c,mesh,fromRat,'fire'))n++;
+        if(TrafficContact.crashTraffic(c,mesh,fromRat,'fire'))n++;
       }else if(body.fireHeat>=heatLimit*.46){
         WRECK3.scatter({x:c.x,z:c.z,base:c.y,y:c.y+.48,scope:'street'},'fire',3,.7);
       }
@@ -899,11 +899,11 @@ const CITYDAMAGE=(()=>{
             n.state='slip';n.slipT=1.4;n.t=0;
           }
         }
-        if(typeof CL3!=='undefined' && CL3.impactCars && typeof CITYPLAY!=='undefined'){
+        if(typeof CL3!=='undefined' && CL3.impactCars){
           CL3.impactCars(tipX,ob.base,tipZ,rHit+1.2,(car,mesh)=>{
             if(car.effect?.crashed)return;
             if(Math.hypot(car.x-tipX,car.z-tipZ)<=rHit+.8){
-              Evidence.within(cause,heavy?CITYPLAY.crashTraffic:CITYPLAY.skidTraffic,car,mesh,fromRat,heavy?'impact':'被倒伏物砸中！');
+              Evidence.within(cause,heavy?TrafficContact.crashTraffic:TrafficContact.skidTraffic,car,mesh,fromRat,heavy?'impact':'被倒伏物砸中！');
             }
           });
         }
@@ -1127,11 +1127,11 @@ const CITYDAMAGE=(()=>{
         if(c.floor!==G.floor||c.dead||c.state==='slip')continue;
         if(Math.hypot(c.x-ox,c.y-ozPx)<rPx){c.state='slip';c.slipT=Math.max(c.slipT||0,1.1);}
       }
-      if(onStreet && typeof CL3!=='undefined' && CL3.impactCars && typeof CITYPLAY!=='undefined' && CITYPLAY.skidTraffic){
+      if(onStreet && typeof CL3!=='undefined' && CL3.impactCars){
         CL3.impactCars(oz.x,oz.base,oz.z,oz.r+.6,(car,mesh)=>{
           if(car.effect?.crashed || car.effect?.slipT>0 || (car.speed||0)<3.2)return;
           if(Math.hypot(car.x-oz.x,car.z-oz.z)<=oz.r){
-            Evidence.within(oz.cause,CITYPLAY.skidTraffic,car,mesh,oz.fromRat,'油污打滑！');
+            Evidence.within(oz.cause,TrafficContact.skidTraffic,car,mesh,oz.fromRat,'油污打滑！');
           }
         });
       }
@@ -1295,11 +1295,11 @@ const CITYDAMAGE=(()=>{
       ob.life-=dt;
       if(ob.life<=0){fallenObstacles.splice(i,1);continue;}
       if(!onStreet || Math.abs(ob.base)>.6)continue;
-      if(typeof CL3!=='undefined' && CL3.impactCars && typeof CITYPLAY!=='undefined'){
+      if(typeof CL3!=='undefined' && CL3.impactCars){
         CL3.impactCars(ob.x,ob.base,ob.z,ob.r+.8,(car,mesh)=>{
           if(car.effect?.crashed || car.effect?.slipT>0 || (car.speed||0)<3.6)return;
           if(Math.hypot(car.x-ob.x,car.z-ob.z)<=ob.r){
-            Evidence.within(ob.cause,ob.heavy&&(car.speed||0)>7.2?CITYPLAY.crashTraffic:CITYPLAY.skidTraffic,car,mesh,ob.fromRat,ob.heavy&&(car.speed||0)>7.2?'impact':'撞上倒伏路障！');
+            Evidence.within(ob.cause,ob.heavy&&(car.speed||0)>7.2?TrafficContact.crashTraffic:TrafficContact.skidTraffic,car,mesh,ob.fromRat,ob.heavy&&(car.speed||0)>7.2?'impact':'撞上倒伏路障！');
           }
         });
       }
@@ -1362,11 +1362,11 @@ const CITYDAMAGE=(()=>{
           if(c.state!=='slip'){c.state='slip';c.slipT=.9;}
         }
       }
-      if(onStreet && typeof CL3!=='undefined' && CL3.impactCars && typeof CITYPLAY!=='undefined' && CITYPLAY.skidTraffic){
+      if(onStreet && typeof CL3!=='undefined' && CL3.impactCars){
         CL3.impactCars(g.x,g.base,g.z,3.6,(car,mesh)=>{
           if(car.effect?.crashed || car.effect?.slipT>0 || (car.speed||0)<4.2)return;
           if(Math.hypot(car.x-g.x,car.z-g.z)<=3.4){
-            Evidence.within(g.cause,CITYPLAY.skidTraffic,car,mesh,g.fromRat,'水柱打滑！');
+            Evidence.within(g.cause,TrafficContact.skidTraffic,car,mesh,g.fromRat,'水柱打滑！');
           }
         });
       }
@@ -1488,8 +1488,8 @@ const CITYDAMAGE=(()=>{
             withPoop(()=>{
               body.ratCrash=!!(body.ratCrash||p.fromRat);
               Evidence.attach(body,Evidence.active);
-              if(!body.crashed && typeof CITYPLAY!=='undefined' && CITYPLAY.crashTraffic){
-                CITYPLAY.crashTraffic(c,mesh,!!p.fromRat,'fire');
+              if(!body.crashed){
+                TrafficContact.crashTraffic(c,mesh,!!p.fromRat,'fire');
               }else{
                 if(!body.crashed){ body.crashed=true; body.crashT=0; c.speed=0; }
                 igniteCar(body,'fire',rnd(2.0,3.0));

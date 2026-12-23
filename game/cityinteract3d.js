@@ -12,7 +12,7 @@
    底线：
      · classic script + window.CITYACT，无 import/export、无外部资源
      · 只读 window.CITY3D，不生成城市、不改 MAP / G.npcs / G.cars
-     · 交互冷却结束后的成功动作交由 CITYPLAY 处理
+     · 交互冷却结束后的成功动作交由 CityFixtures 处理
      · 不新增动态 PointLight：自发光 + 加色片 + 地面光池
    ========================================================= */
 
@@ -2097,8 +2097,8 @@ const CITYACT = (function(){
     const sysRes = (!auto.on && typeof TideWorldSystems !== 'undefined' && TideWorldSystems.onCityActUse)
       ? TideWorldSystems.onCityActUse(rec, { pts: pts, viaI3: viaI3 })
       : null;
-    if(pts && !auto.on && typeof CITYPLAY!=='undefined' && !(sysRes && sysRes.skipLegacyAct)){
-      CITYPLAY.act(rec);
+    if(pts && !auto.on && !(sysRes && sysRes.skipLegacyAct)){
+      CityFixtures.act(rec);
       questTick('cityact',1);
     } else if (pts && !auto.on && sysRes && sysRes.skipLegacyAct){
       questTick('cityact',1);

@@ -424,8 +424,8 @@ const Response3=(()=>{
       const ratY=ratG+(rat.jumpY||0);
       if(Math.abs(ratG-j.base)<.55 && ratY<j.base+spec.roof-.25 &&
          carHitPoint(rat.x/TILE,rat.y/TILE,c.x,c.z,spec.len,spec.wid,c.yaw,.18)){
-        if(rat.hero==='capybara' && typeof CITYPLAY!=='undefined' && CITYPLAY.launchCapybaraFromCar){
-          CITYPLAY.launchCapybaraFromCar(sk,wx,wy,c.yaw,spdMeters,lenPx,widPx);
+        if(rat.hero==='capybara'){
+          TrafficContact.launchCapybaraFromCar(sk,wx,wy,c.yaw,spdMeters,lenPx,widPx);
         }else if((rat.jumpY||0)<.14 && !(rat.jumpVy>.45)){
           const dx=rat.x/TILE-c.x,dz=rat.y/TILE-c.z;
           const sy=Math.sin(c.yaw),cy=Math.cos(c.yaw);
@@ -447,8 +447,8 @@ const Response3=(()=>{
     G.shake=Math.max(G.shake||0,hit?1.4:1.0);G.shakeT=Math.max(G.shakeT||0,.2);
     addNoise(hit?46:34,ep.x*TILE,ep.z*TILE);
     if(hit){
-      if(hit.traffic && typeof CITYPLAY!=='undefined' && CITYPLAY.crashTraffic){
-        Evidence.within(sk,()=>CITYPLAY.crashTraffic(hit.traffic,hit.mesh,!!sk.ratCrash,'car'));
+      if(hit.traffic){
+        Evidence.within(sk,()=>TrafficContact.crashTraffic(hit.traffic,hit.mesh,!!sk.ratCrash,'car'));
       }
       if(hit.legacy && typeof crashCar==='function'){
         Evidence.within(sk,()=>{hit.legacy.ratCrash=!!(sk.ratCrash||hit.legacy.ratCrash);crashCar(hit.legacy,'car');});

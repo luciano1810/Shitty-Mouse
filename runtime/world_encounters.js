@@ -119,13 +119,13 @@ const WorldEncounters=Encounters.register({
     const cause=ev.impactCause||(ev.impactCause=(typeof Evidence!=='undefined'&&Evidence.begin
       ?Evidence.begin('impact',opts.label||ev.name||'奇遇撞击',ev,{scope,x:at.x,z:at.z}):null));
     const apply=()=>{
-      if(opts.hitCar&&opts.hitMesh&&typeof CITYPLAY!=='undefined'&&CITYPLAY.crashTraffic){
-        try{CITYPLAY.crashTraffic(opts.hitCar,opts.hitMesh,true,'impact');}catch(_){}
+      if(opts.hitCar&&opts.hitMesh){
+        try{TrafficContact.crashTraffic(opts.hitCar,opts.hitMesh,true,'impact');}catch(_){}
       }
-      if(opts.crashCars&&scope==='street'&&typeof CL3!=='undefined'&&CL3.impactCars&&typeof CITYPLAY!=='undefined'&&CITYPLAY.crashTraffic){
+      if(opts.crashCars&&scope==='street'&&typeof CL3!=='undefined'&&CL3.impactCars){
         CL3.impactCars(at.x,baseY,at.z,r,(car,mesh)=>{
           if(car&&car.active&&!car.effect?.crashed){
-            try{CITYPLAY.crashTraffic(car,mesh,true,'impact');}catch(_){}
+            try{TrafficContact.crashTraffic(car,mesh,true,'impact');}catch(_){}
           }
         });
       }
@@ -1127,8 +1127,8 @@ const WorldEncounters=Encounters.register({
           }
           // 真实破坏撞到的建筑墙体/花坛/街面设施或触发真实汽车事故！
           const doDamage=()=>{
-            if(hitCar&&hitMesh&&typeof CITYPLAY!=='undefined'&&CITYPLAY.crashTraffic){
-              try{CITYPLAY.crashTraffic(hitCar,hitMesh,true,'impact');}catch(_){}
+            if(hitCar&&hitMesh){
+              try{TrafficContact.crashTraffic(hitCar,hitMesh,true,'impact');}catch(_){}
             }
             if(typeof CITYDAMAGE!=='undefined'&&CITYDAMAGE.area){
               try{CITYDAMAGE.area(at,2.25,true,{amount:12,cars:false,blast:true});}catch(_){}

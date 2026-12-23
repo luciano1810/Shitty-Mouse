@@ -105,14 +105,13 @@ function update(dt){
   if(G.pursuit&&dt>0)PursuitRegions.sync(G.pursuit);
   const _bp=typeof Tide!=='undefined'&&Tide.benchMode;
   let _bt=_bp?performance.now():0;
-  if (typeof CITYPLAY!=='undefined') CITYPLAY.update();
+  WorldManager.update();
   if(_bp){const _n=performance.now();Tide.prof.add('u.cityplay',_n-_bt);_bt=_n;}
 
   /* 街面使用道路模拟，建筑使用本层的角色、物件和碰撞网格。 */
   const inDrain = typeof TideSewer!=='undefined' && TideSewer.active();
   const offStreet = inDrain || aboard || typeof BAYRAIL !== 'undefined' && BAYRAIL.active();
-  const room = G.inBuilding && !G.inBuilding.riding &&
-    typeof CITYPLAY!=='undefined' && CITYPLAY.inside();
+  const room = G.inBuilding && !G.inBuilding.riding && WorldManager.inside();
   // 先结算主动冲撞，再计算行车伤害。建筑、桥面和车站各自查询这一层的物件。
   rat.smashCool = Math.max(0, (rat.smashCool||0) - dt);
   if(!runaway&&!inDrain&&!aboard&&!rat.deck?.roof&&!rat.stairway&&!G.inPipe&&!G.fall&&(!G.inBuilding || room))ratSmashCheck();
@@ -124,7 +123,7 @@ function update(dt){
     updateNPCs(dt,true);
   }else if(G.inBuilding){
     // 室内透过窗户或破墙仍能看见室外，后台继续推进街面行人（不穿入室内碰撞/交互）。
-    CITYPLAY.tickOutdoor(dt);
+    WorldManager.tickOutdoor(dt);
   }
   TideFire.tick(dt);
   if(_bp){const _n=performance.now();Tide.prof.add('u.cars_fire',_n-_bt);_bt=_n;}
@@ -265,12 +264,9 @@ function ratBaseGroundY(){
 }
 function queryCarSupport(curY, vy, x=rat.x, y=rat.y){
   if (rat.deck?.roof || typeof TideSewer!=='undefined' && TideSewer.active()) return null;
-  let sup = (typeof CITYPLAY !== 'undefined' && CITYPLAY.carSupportAt)
-    ? CITYPLAY.carSupportAt(x / TILE, y / TILE, ratBaseGroundY(), curY, vy, rat.rideCar)
-    : null;
-  const ecoSup = (typeof TideStreetEcology !== 'undefined' && TideStreetEcology.supportAt)
-    ? TideStreetEcology.supportAt(x / TILE, y / TILE, ratBaseGroundY(), curY, vy)
-    : null;
+  const ground=ratBaseGroundY();
+  let sup=TrafficContact.carSupportAt(x/TILE,y/TILE,ground,curY,vy,rat.rideCar);
+  const ecoSup=TideStreetEcology.supportAt(x/TILE,y/TILE,ground,curY,vy);
   if (ecoSup && (!sup || ecoSup.top > sup.top)) sup = ecoSup;
   return sup;
 }
@@ -542,7 +538,7 @@ function moveRat(dt){
     }
   }
   if (!sewerMove && !railMove) syncCarSupportAfterMove();
-  if (!sewerMove && !railMove && typeof CITYPLAY !== 'undefined' && CITYPLAY.underCar) CITYPLAY.underCar();
+  if (!sewerMove && !railMove) TrafficContact.underCar();
 
   // 世界边界（外墙已经是墙格，这里只是兜底）
   const shore=G.floor===0 && typeof CITY3D!=='undefined' && CITY3D.fringe;

@@ -68,7 +68,7 @@
       // 放在车轮正中，低速不应碾死
       rat.x=(baseX+sedanMesh.wheel.track)*TILE;
       rat.y=(baseZ+sedanMesh.wheel.axles[1])*TILE;
-      CITYPLAY.traffic(car,sedanMesh,1/60);
+      TrafficContact.traffic(car,sedanMesh,1/60);
       assert.equal(G.over,false,hero+' should survive low-speed car');
       assert.equal(G.deathBy,null,hero+' should not have deathBy on low-speed car');
     }
@@ -98,13 +98,13 @@
       const fastCar=makeTrafficCar(baseX,baseZ,8.5,0);
       activeTraffic=[{car:fastCar,mesh:sedanMesh}];
       rat.x=baseX*TILE; rat.y=baseZ*TILE; rat.jumpY=0;
-      CITYPLAY.traffic(fastCar,sedanMesh,1/60);
+      TrafficContact.traffic(fastCar,sedanMesh,1/60);
       assert.equal(G.over,false,hero+' centered between wheels should survive fast car');
 
       // 移到高速车辆前轮轨迹正中 -> 被轮子碾死！
       rat.x=(baseX+sedanMesh.wheel.track)*TILE;
       rat.y=(baseZ+sedanMesh.wheel.axles[1])*TILE;
-      CITYPLAY.traffic(fastCar,sedanMesh,1/60);
+      TrafficContact.traffic(fastCar,sedanMesh,1/60);
       assert.equal(G.deathBy,'car',hero+' under fast moving wheel should be crushed');
     }
 
@@ -116,40 +116,40 @@
       const car=makeTrafficCar(baseX,baseZ,0,0);
       activeTraffic=[{car,mesh:sedanMesh}];
       rat.x=baseX*TILE; rat.y=baseZ*TILE;
-      const offer1=CITYPLAY.underCarOffer();
+      const offer1=TrafficContact.underCarOffer();
       assert.ok(offer1 && offer1.kind==='carSabotage' && offer1.label.includes('刹车'),
         'rat under stopped traffic car should get brake-cut offer');
-      assert.equal(CITYPLAY.sabotageUnderCar(offer1.ref),true,'1st under-car sabotage succeeds');
+      assert.equal(TrafficContact.sabotageUnderCar(offer1.ref),true,'1st under-car sabotage succeeds');
       assert.ok(car.effect && car.effect.brakeCut && !car.effect.brakeFailed && !(car.effect.slipT>0),
         'cutting brake line on stopped car arms brakeCut without immediately skidding');
       // 车辆仍静止或低速蠕行时不应凭空冲出或打滑
       for(let i=0;i<45;i++){
         G.t+=1/60;
-        CITYPLAY.traffic(car,sedanMesh,1/60);
+        TrafficContact.traffic(car,sedanMesh,1/60);
       }
       assert.equal(car.speed,0,'stopped car with cut brake line stays stopped until it starts driving');
       assert.ok(!car.effect.brakeFailed && !(car.effect.slipT>0),
         'stopped car with cut brake line does not skid before accelerating');
       car.speed=1.8;
-      CITYPLAY.traffic(car,sedanMesh,1/60);
+      TrafficContact.traffic(car,sedanMesh,1/60);
       assert.ok(!car.effect.brakeFailed && !(car.effect.slipT>0),
         'slow creeping car (<3.2 m/s) with cut brake line does not skid yet');
       // 等车真正跑起来（加速到 >= 3.2 m/s）后，立刻刹车失灵打滑失控！
       car.speed=4.2;
-      CITYPLAY.traffic(car,sedanMesh,1/60);
+      TrafficContact.traffic(car,sedanMesh,1/60);
       assert.ok(car.effect.brakeFailed && car.effect.slipT>0,
         'once car with cut brake line gets moving, it immediately loses brakes and skids');
       // 正在跑的车被咬断刹车线则当场打滑
       const movingCutCar=makeTrafficCar(baseX,baseZ,5.5,0);
       activeTraffic=[{car:movingCutCar,mesh:sedanMesh}];
-      assert.equal(CITYPLAY.sabotageUnderCar(),true,'cutting brake line on already-moving car succeeds');
+      assert.equal(TrafficContact.sabotageUnderCar(),true,'cutting brake line on already-moving car succeeds');
       assert.ok(movingCutCar.effect.brakeFailed && movingCutCar.effect.slipT>0,
         'already-moving car skids immediately when brake line is cut');
       activeTraffic=[{car,mesh:sedanMesh}];
       // 二次破坏 -> 咬破油箱漏油（不直接自燃），拉辣椒屎后才引燃
       G.t+=0.6;
       car.speed=0;
-      assert.equal(CITYPLAY.sabotageUnderCar(),true,'2nd under-car sabotage punctures fuel tank');
+      assert.equal(TrafficContact.sabotageUnderCar(),true,'2nd under-car sabotage punctures fuel tank');
       assert.equal(car.effect.fuelLeaking,true,'2nd sabotage marks traffic car fuelLeaking');
       assert.equal(car.effect.burning||0,0,'2nd sabotage does not auto-ignite car without fire/chili poop');
 
@@ -170,13 +170,13 @@
       MAP[0].objs.push(parkedObj);
       try {
         rat.x=baseX*TILE; rat.y=baseZ*TILE;
-        const pOffer=CITYPLAY.underCarOffer();
+        const pOffer=TrafficContact.underCarOffer();
         assert.ok(pOffer && pOffer.kind==='carSabotage','hamster under parked car gets sabotage offer');
-        assert.equal(CITYPLAY.sabotageUnderCar(pOffer.ref),true,'1st parked-car sabotage succeeds');
+        assert.equal(TrafficContact.sabotageUnderCar(pOffer.ref),true,'1st parked-car sabotage succeeds');
         assert.equal(parkedObj._sabotageCount,1,'parked car 1st sabotage cuts wiring');
         assert.equal(parkedObj.broken,false,'1st sabotage does not blow up parked car');
         G.t+=0.6;
-        assert.equal(CITYPLAY.sabotageUnderCar(),true,'2nd parked-car sabotage punctures fuel tank');
+        assert.equal(TrafficContact.sabotageUnderCar(),true,'2nd parked-car sabotage punctures fuel tank');
         assert.equal(parkedObj._fuelPunctured,true,'2nd sabotage punctures parked car fuel tank');
         assert.equal(parkedObj.broken,false,'puncturing parked car tank does not auto-explode without chili poop/fire');
       } finally {
@@ -200,7 +200,7 @@
       for(let i=0;i<20;i++){
         G.t+=1/60;
         updateJump(1/60);
-        CITYPLAY.traffic(car,sedanMesh,1/60);
+        TrafficContact.traffic(car,sedanMesh,1/60);
       }
       assert.equal(G.over,false,hero+' jumping onto moving car must NOT die');
       assert.equal(rat.onCar,true,hero+' should land on car hood');
@@ -211,7 +211,7 @@
       const beforeX=rat.x,beforeY=rat.y;
       const oldX=car.x,oldZ=car.z,oldYaw=car.yaw;
       car.z+=1.2; car.yaw+=0.15;
-      CITYPLAY.carryRider(car,oldX,oldZ,oldYaw,sedanMesh);
+      TrafficContact.carryRider(car,oldX,oldZ,oldYaw,sedanMesh);
       assert.ok(rat.y>beforeY+30,hero+' should be carried forward with moving car');
 
       // 在车顶上方 clearance 必须为 Infinity（不能被车底净空误压低）
@@ -258,7 +258,7 @@
       for(let i=0;i<60;i++){ G.t+=1/60; updateJump(1/60); }
       assert.equal(rat.jumpY,0,hero+' falls cleanly back to ground after leaving car');
 
-      // 端到端测试：从地面主动跳上正在行驶的车（每帧同步执行 CITYPLAY.traffic，绝不能误判被碾死！）
+      // 端到端测试：从地面主动跳上正在行驶的车（每帧同步执行 TrafficContact.traffic，绝不能误判被碾死！）
       resetState(hero);
       const movingCar=makeTrafficCar(baseX,baseZ,6.5,0);
       activeTraffic=[{car:movingCar,mesh:sedanMesh}];
@@ -274,7 +274,7 @@
         rat.x+=rat.vx*(1/60); rat.y+=rat.vy*(1/60);
         resolveTile(rat,11,ox,oy);
         syncCarSupportAfterMove();
-        CITYPLAY.traffic(movingCar,sedanMesh,1/60);
+        TrafficContact.traffic(movingCar,sedanMesh,1/60);
         if(rat.onCar) break;
       }
       assert.equal(G.over,false,hero+' jumping onto moving car from ground must NOT be judged crushed');
@@ -293,9 +293,9 @@
       CONTACT3.car(stopped,sedanMesh,0);
       // 卡皮巴拉不能钻车底，也不能触发车底破坏
       rat.x=baseX*TILE; rat.y=baseZ*TILE;
-      assert.equal(CITYPLAY.underCar(),null,'capybara cannot underCar');
-      assert.equal(CITYPLAY.underCarOffer(),null,'capybara gets no under-car sabotage offer');
-      assert.equal(CITYPLAY.sabotageUnderCar(),false,'capybara cannot sabotageUnderCar');
+      assert.equal(TrafficContact.underCar(),null,'capybara cannot underCar');
+      assert.equal(TrafficContact.underCarOffer(),null,'capybara gets no under-car sabotage offer');
+      assert.equal(TrafficContact.sabotageUnderCar(),false,'capybara cannot sabotageUnderCar');
       // 尝试往停靠车底盘里走会被 CONTACT3.resolve 推出车外
       const outsideZ=(baseZ-sedanMesh.len*0.5-0.4)*TILE;
       rat.x=baseX*TILE; rat.y=baseZ*TILE;
@@ -311,14 +311,14 @@
         rat.x=ox; rat.y=oy+10;
         const car=makeTrafficCar(baseX,baseZ,speed,0);
         activeTraffic=[{car,mesh:sedanMesh}];
-        CITYPLAY.traffic(car,sedanMesh,1/60);
+        TrafficContact.traffic(car,sedanMesh,1/60);
         assert.equal(G.over,false,'capybara survives 1st hit at speed '+speed);
         assert.ok(rat.carFling && rat.jumpVy>0,'capybara is launched into air on 1st hit');
         assert.ok(rat.carBatteredUntil>G.t,'capybara enters battered window');
         const distSpec=rat.carFling.dist;
         // 同一辆车 0.1s 后不会因同一帧/同一次接触重复秒杀
         G.t+=0.1;
-        CITYPLAY.traffic(car,sedanMesh,1/60);
+        TrafficContact.traffic(car,sedanMesh,1/60);
         assert.equal(G.over,false,'same car debounce prevents instant double-hit kill');
         // 真实推进整个撞飞抛物线落地过程，测量实际飞行距离
         const sx=rat.x,sy=rat.y;
@@ -351,12 +351,12 @@
       const car2=makeTrafficCar(baseX,baseZ,7.0,0);
       activeTraffic=[{car:car1,mesh:sedanMesh},{car:car2,mesh:sedanMesh}];
       rat.x=baseX*TILE; rat.y=baseZ*TILE;
-      CITYPLAY.traffic(car1,sedanMesh,1/60);
+      TrafficContact.traffic(car1,sedanMesh,1/60);
       assert.equal(G.over,false,'capybara survives 1st hit from car1');
       // 0.3s 后被 car2 撞到（仍在 battered 窗口内）
       G.t+=0.3;
       rat.x=baseX*TILE; rat.y=baseZ*TILE; rat.jumpY=0; rat.jumpVy=0;
-      CITYPLAY.traffic(car2,sedanMesh,1/60);
+      TrafficContact.traffic(car2,sedanMesh,1/60);
       assert.equal(G.deathBy,'car','capybara hit again immediately must die');
 
       // 超过 battered 恢复时间后再次被撞 -> 重新判定为首撞（撞飞不死）
@@ -364,12 +364,12 @@
       const car3=makeTrafficCar(baseX,baseZ,6.5,0);
       activeTraffic=[{car:car3,mesh:sedanMesh}];
       rat.x=baseX*TILE; rat.y=baseZ*TILE;
-      CITYPLAY.traffic(car3,sedanMesh,1/60);
+      TrafficContact.traffic(car3,sedanMesh,1/60);
       assert.equal(G.over,false,'capybara survives initial hit');
       G.t=rat.carBatteredUntil+0.5;
       car3.speed=6.5;
       rat.x=baseX*TILE; rat.y=baseZ*TILE; rat.jumpY=0; rat.jumpVy=0;
-      CITYPLAY.traffic(car3,sedanMesh,1/60);
+      TrafficContact.traffic(car3,sedanMesh,1/60);
       assert.equal(G.over,false,'capybara recovers after battered window and survives new 1st hit');
     }
 
@@ -499,13 +499,13 @@
         };
         const c=makeTrafficCar(baseX,baseZ,6.5,0,vType);
         activeTraffic=[{car:c,mesh}];
-        assert.equal(CITYPLAY.crashTraffic(c,mesh,true,'wall'),true,vType+' crashTraffic succeeds');
+        assert.equal(TrafficContact.crashTraffic(c,mesh,true,'wall'),true,vType+' crashTraffic succeeds');
         assert.ok(c.effect && c.effect.crashed && c.effect.responding,vType+' should dispatch Response3');
         // 推进时间：若是起火车辆先消防灭火再板车拖走，无火车辆（如洒水车）直接板车拖走
         let sawLift=false;
         for(let i=0;i<48;i++){
           G.t+=1;
-          CITYPLAY.traffic(c,mesh,1);
+          TrafficContact.traffic(c,mesh,1);
           Response3.update(1);
           if(c.effect?.tow && c.effect.tow.lift>0.1) sawLift=true;
           if(!c.active) break;
@@ -523,7 +523,7 @@
         const mesh=A3.fleet[kind]||{len:5.15,wid:1.08};
         const car=makeTrafficCar(baseX,baseZ,6,0,kind);
         activeTraffic=[{car,mesh}];
-        CITYPLAY.crashTraffic(car,mesh,true,'boom');
+        TrafficContact.crashTraffic(car,mesh,true,'boom');
         const body=car.effect;
         explodeCar(body);
         WRECK3.update(1);
@@ -545,7 +545,7 @@
         for(let i=0;i<65 && car.active;i++){
           G.t++;
           Response3.update(1);
-          CITYPLAY.traffic(car,mesh,1);
+          TrafficContact.traffic(car,mesh,1);
           WRECK3.update(1);
           if(body.tow?.align===1 && !body.towed){
             shell.getMatrixAt(0,pose);

@@ -3014,7 +3014,7 @@ function npcInterest(n,radius){
   }
   if((n.seed+n.trip)%3===0)return null;
   if(n.kind==='tourist'||n.kind==='commuter'||n.kind==='courier'){
-    return typeof CITYPLAY!=='undefined'?CITYPLAY.landmark(n,radius*TILE):null;
+    return CityFixtures.landmark(n,radius*TILE);
   }
   if(!['staff','shopper','chef'].includes(n.kind))return null;
   return npcRetailStops(n,radius);

@@ -164,7 +164,11 @@ game/city3d.js
 game/interact3d.js
 game/cityinteract3d.js
 game/office3d.js
-game/cityplay3d.js
+src/sim/npc/districts.js
+src/app/items/fixtures.js
+src/app/npc/population.js
+src/app/vehicles/traffic.js
+src/app/world/session.js
 game/pursuit-art3d.js
 game/patrol-art3d.js
 src/app/hud.js

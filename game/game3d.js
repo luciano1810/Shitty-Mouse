@@ -2158,7 +2158,7 @@ const G3 = (function(){
       if (ratModel) ratModel.group.visible = true;
       return;
     }
-    if (G.inBuilding && (G.inBuilding.riding || !CITYPLAY.inside())){
+    if (G.inBuilding && (G.inBuilding.riding || !WorldManager.inside())){
       hideTrackedExceptRat();
       if(G.inBuilding.riding){
         syncList(CITYGAME.transitCats().concat(CITYGAME.arrivalCats()),tracked.cats,newCat,32,CITYGAME.landingCatY);
@@ -2175,7 +2175,7 @@ const G3 = (function(){
     // Keep nearby street actors on their full models while looking out
     // through New Bay's open doors. They still simulate on the outdoor map.
     const arcade=G.inBuilding?.building?.newBay&&G.inBuilding.level===G.inBuilding.building.streetLevel;
-    const outside=arcade?CITYPLAY.streetActors().npcs.filter(n=>
+    const outside=arcade?WorldManager.streetActors().npcs.filter(n=>
       Math.hypot(n.x-rat.x,n.y-rat.y)<=streetRange*TILE):[];
     const streetSet=outside.length?new Set(outside):null;
     syncList(streetSet?G.npcs.concat(outside):G.npcs,tracked.npcs,o=>newHuman(o.look,null,o),

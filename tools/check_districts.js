@@ -750,13 +750,13 @@
   outdoorNotice.x=(testBld.entrance.x-1.5)*TILE;outdoorNotice.y=(testBld.entrance.y+2.5)*TILE;
   outdoorNotice.state='notice';outdoorNotice.post=null;outdoorNotice.restT=0;
   G.npcs.push(outdoorWalker,outdoorNotice);
-  CITYPLAY.enter(testBld,0,{x0:testBld.x0,y0:testBld.y0,w:testBld.x1-testBld.x0,h:testBld.y1-testBld.y0,program:'shop',objs:[],free:[{x:testBld.x0+1,y:testBld.y0+1}],spawn:{x:(testBld.x0+1.5)*TILE,y:(testBld.y0+1.5)*TILE}});
+  WorldManager.enter(testBld,0,{x0:testBld.x0,y0:testBld.y0,w:testBld.x1-testBld.x0,h:testBld.y1-testBld.y0,program:'shop',objs:[],free:[{x:testBld.x0+1,y:testBld.y0+1}],spawn:{x:(testBld.x0+1.5)*TILE,y:(testBld.y0+1.5)*TILE}});
   G.inBuilding={id:testBld.id,level:0,building:testBld};
   const savedIndoorNpcs=G.npcs;
   const savedIndoorMap=MAP[0];
   const w0x=outdoorWalker.x,w0y=outdoorWalker.y,w0p=outdoorWalker.stepPhase||0;
   const n0x=outdoorNotice.x,n0y=outdoorNotice.y;
-  for(let i=0;i<45;i++){G.t+=1/30;CITYPLAY.tickOutdoor(1/30);}
+  for(let i=0;i<45;i++){G.t+=1/30;WorldManager.tickOutdoor(1/30);}
   assert.equal(G.npcs,savedIndoorNpcs,'tickOutdoor preserves indoor G.npcs reference');
   assert.equal(MAP[0],savedIndoorMap,'tickOutdoor preserves indoor MAP[0] reference');
   assert.equal(G.inBuilding.id,testBld.id,'tickOutdoor preserves G.inBuilding');
@@ -764,7 +764,7 @@
   assert.ok((outdoorWalker.stepPhase||0)!==w0p,'outdoor walker stride phase advances while player is indoors');
   assert.equal(outdoorNotice.state,'walk','outdoor notice NPC relaxes to walk instead of freezing');
   assert.ok(Math.hypot(outdoorNotice.x-n0x,outdoorNotice.y-n0y)>8,'relaxed outdoor NPC resumes moving while player is indoors');
-  CITYPLAY.leave();
+  WorldManager.leave();
   G.inBuilding=null;
   for(const rm of [outdoorWalker,outdoorNotice]){const ix=G.npcs.indexOf(rm);if(ix>=0)G.npcs.splice(ix,1);}
 

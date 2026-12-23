@@ -8,7 +8,7 @@ function createDelivery(api,scene){
     deliveryRoute(T,isRoad,openSpot,npcPassable);
   const ebikes=[],strayTempNpcs=[];
   let nextEbikeT=0,nextOrganicCrashT=0,ebikeSeq=0;
-  const streetNpcList=()=>CITYPLAY.streetActors().npcs;
+  const streetNpcList=()=>WorldManager.streetActors().npcs;
   function detachStreetNpc(n){
     const street=streetNpcList();
     NpcRoster.remove(street,n);
@@ -235,7 +235,7 @@ function createDelivery(api,scene){
       }
       if(hitCar.speed!=null)hitCar.speed=0;
       if('wait' in hitCar)hitCar.wait=Math.max(hitCar.wait||0,2.8);
-      if(eb.fromRat&&hitMesh)CITYPLAY.crashTraffic(hitCar,hitMesh,true,'impact');
+      if(eb.fromRat&&hitMesh)TrafficContact.crashTraffic(hitCar,hitMesh,true,'impact');
     }
     const spot={x:eb.x,y:eb.y,floor:0};
     if(eb.fromRat||nearPlayer){

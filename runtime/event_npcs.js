@@ -14,7 +14,7 @@ const EventNPCs=(()=>{
     return !isBlockedAt(x,y,r);
   };
   function streetList(){
-    return CITYPLAY.streetActors().npcs;
+    return WorldManager.streetActors().npcs;
   }
   function activeListFor(isIndoor,isRail){
     if(isRail)return BAYRAIL.actors().people;

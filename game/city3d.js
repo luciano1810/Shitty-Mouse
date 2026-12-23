@@ -593,12 +593,12 @@ const CITYGAME = (function(){
     if(!G.pursuit || G.floor)return [];
     // 一楼回望门外仍能看见街上的猫，不把它们加入本层的活动列表。
     if(G.inBuilding)return current&&current.level===(current.building.streetLevel||0) && !current.building.airport &&
-      !climb && ride?.phase!=='move' && CITYPLAY.inside() ? CITYPLAY.streetActors().cats : [];
+      !climb && ride?.phase!=='move' && WorldManager.inside() ? WorldManager.streetActors().cats : [];
     if(!preview)return [];
     const {building,plan}=preview;
     if(!preview.cats){
       if(!preview.grid)preview.grid=buildInteriorGrid(building,plan);
-      preview.cats=CITYPLAY.previewCats(building,plan.level,plan,()=>
+      preview.cats=WorldManager.previewCats(building,plan.level,plan,()=>
         CITYCATS.preview(building,plan.level,plan,preview.grid));
     }
     return preview.cats;
@@ -1188,7 +1188,7 @@ const CITYGAME = (function(){
         rat.ang=({N:Math.PI/2,S:-Math.PI/2,W:0,E:Math.PI})[building.entrance.dir] ?? rat.ang;
       rat.path=[];
     }
-    if(typeof CITYPLAY!=='undefined') CITYPLAY.enter(building,level,plan);
+    WorldManager.enter(building,level,plan);
 
     if (typeof C3 !== 'undefined'){
       try {
@@ -1446,7 +1446,7 @@ const CITYGAME = (function(){
       if(!walk&&!opts?.curb&&!opts?.collapse)rat.ang=saved.ang;
       G.floor = saved.floor || 0;
     }
-    if(typeof CITYPLAY!=='undefined') CITYPLAY.leave();
+    WorldManager.leave();
     G.inBuilding = null;
     window.CONTACT3?.setRoom(null);
     api.mode = 'outdoor';
@@ -1873,7 +1873,7 @@ const CITYGAME = (function(){
     TIDE_WRECKAGE.prepare(scene);
     CITYBREACH.build(scene);
     prewarmInterior();
-    if(typeof CITYPLAY!=='undefined') CITYPLAY.register();
+    CityFixtures.register();
 
     if (typeof CITYUI !== 'undefined' && CITYUI.mount){
       try {
@@ -2020,7 +2020,7 @@ const CITYGAME = (function(){
     for(const c of cats)c.entry.travel=0;
     const group=prepareFloor(climb).group;
     const b=current.building;
-    climb.residents=G.pursuit?CITYPLAY.previewCats(b,to,plan,()=>
+    climb.residents=G.pursuit?WorldManager.previewCats(b,to,plan,()=>
       CITYCATS.preview(b,to,plan,climb.grid)):[];
     // 楼梯门楣的导视在出发层和到达层可能恰好贴住镜头，离开梯段后再显示。
     for(const layer of [group,current.built?.group]){
@@ -2388,7 +2388,7 @@ const CITYGAME = (function(){
       transit.push(...TIDE_AIRPORT.nearby(null));
       const hall=TIDE_MARINA_FERRY.nearby();
       if(hall)transit.push(hall);
-      if(typeof CITYPLAY!=='undefined') transit.push(...CITYPLAY.nearby());
+      transit.push(...CityFixtures.nearby());
       if (typeof CITYACT !== 'undefined'){
         if (CITYACT.pushNearbyOutdoor){
           try { return CITYACT.pushNearbyOutdoor(p.x, p.y, 540, transit); } catch (e){}
@@ -2449,7 +2449,7 @@ const CITYGAME = (function(){
     if(t.kind==='street' && t.ref?.machine)return SITE3.operate(t.ref.machine);
     if(t.kind==='street' && t.ref?.column)return SITE3.smashColumn(t.ref.column);
     if(t.kind==='street' && t.ref?.plant)return TIDE_DISTRICT.use(t.ref);
-    if(t.kind==='street' && typeof CITYPLAY!=='undefined')return CITYPLAY.use(t);
+    if(t.kind==='street')return CityFixtures.use(t);
     if(t.kind==='station' && typeof BAYRAIL!=='undefined')return BAYRAIL.enter(t.ref);
     if (t.kind === 'cityact'){
       if (typeof CITYACT !== 'undefined' && CITYACT.use){

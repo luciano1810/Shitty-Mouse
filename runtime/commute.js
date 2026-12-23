@@ -216,7 +216,7 @@ const Commute=(()=>{
     if(G.t>=scan){
       scan=G.t+.48;
       if(!rack){
-        const candidate=CITYPLAY.nearby().find(t=>t.ref.type==='bikeRack');
+        const candidate=CityFixtures.nearby().find(t=>t.ref.type==='bikeRack');
         if(candidate)stand(candidate.ref);
       }
     }

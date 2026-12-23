@@ -134,10 +134,10 @@
   // 1g. 冲刺碰行驶中车辆：极低速急刹稳住 vs 常规速度急刹打滑
   const mockMesh={len:4.2,wid:1.9};
   const lowTraffic={active:true,x:50,y:0,z:50,yaw:0,speed:2.2,scale:1,type:'sedan',highway:false,effect:null};
-  CITYPLAY.nudgeTraffic(lowTraffic,mockMesh,true);
+  TrafficContact.nudgeTraffic(lowTraffic,mockMesh,true);
   assert.ok(lowTraffic.speed<1.2 && !lowTraffic.effect?.crashed && !(lowTraffic.effect?.slipT>0),'极低速车被冲撞应急刹稳住不直接出事故');
   const highTraffic={active:true,x:56,y:0,z:50,yaw:0,speed:9.6,scale:1,type:'sedan',highway:false,effect:null};
-  CITYPLAY.nudgeTraffic(highTraffic,mockMesh,true);
+  TrafficContact.nudgeTraffic(highTraffic,mockMesh,true);
   assert.ok(highTraffic.effect?.slipT>0,'高速车被冲撞应触发打滑失控');
 
   // 1h. 火焰烤车：约 2~3 秒（~3 次脉冲）引燃，不会一擦即爆
@@ -231,7 +231,7 @@
     const stalled={active:true,x:58,y:0,z:58,yaw:0,speed:0,scale:1,type:'sedan',highway:false,effect};
     for(let k=0;k<4;k++){
       if(k===2)effect.fuelLeaking=true;
-      CITYPLAY.nudgeTraffic(stalled,mockMesh,true);
+      TrafficContact.nudgeTraffic(stalled,mockMesh,true);
     }
     assert.equal(effect.bashHits,4,'冲击抵达原车');
     assert.equal(effect.burning,0,hero+' 的冲撞不产生火源');

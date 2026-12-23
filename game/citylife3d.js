@@ -3318,7 +3318,6 @@ const CL3 = (function(){
 
   function recyclePed(ped, player, camera){
     const d = dist(ped.x, ped.z, player.x, player.z);
-    if(ped.actor)CITYPLAY.detach(ped);
     S.audit.pedRecycle++;
     if (d < S.audit.pedRecycleMin) S.audit.pedRecycleMin = d;
     releaseAnchor(ped);
@@ -5648,7 +5647,7 @@ const CL3 = (function(){
     }
     if (!warm && !S.seeding && typeof trafficGap === 'function'){
       for (const p of S.peds){
-        if (!p.active || p.actor || p.crossEnd == null && groundCharAt(p.x, p.z) !== '=') continue;
+        if (!p.active || p.crossEnd == null && groundCharAt(p.x, p.z) !== '=') continue;
         const v = p.moving ? (p.pace || p.speed) * 40 : 0;
         users.push({ x: p.x * 40, y: p.z * 40, height: p.y, radius: 12, vx: Math.sin(p.yaw) * v, vy: Math.cos(p.yaw) * v });
       }
@@ -5712,9 +5711,9 @@ const CL3 = (function(){
       const ridingThis = !warm && !S.seeding && typeof rat !== 'undefined' && rat.rideCar === car;
       const oldRideX = ridingThis ? car.x : 0, oldRideZ = ridingThis ? car.z : 0;
       const oldRideYaw = ridingThis ? car.yaw + (car.effect?.skid || 0) : 0;
-      if (!warm && !S.seeding && (car._d2 < 24 * 24 || car.effect || ridingThis || car.fireJob || car.ambJob) && typeof CITYPLAY !== 'undefined' && carMesh &&
-          CITYPLAY.traffic(car, carMesh, stepDt)){
-        if (ridingThis && CITYPLAY.carryRider) CITYPLAY.carryRider(car, oldRideX, oldRideZ, oldRideYaw, carMesh);
+      if (!warm && !S.seeding && (car._d2 < 24 * 24 || car.effect || ridingThis || car.fireJob || car.ambJob) && carMesh &&
+          TrafficContact.traffic(car, carMesh, stepDt)){
+        if (ridingThis) TrafficContact.carryRider(car, oldRideX, oldRideZ, oldRideYaw, carMesh);
         continue;
       }
       if (!warm && !S.seeding && car._d2 < 32 * 32)
@@ -5722,8 +5721,8 @@ const CL3 = (function(){
       if (car.highway){
         stepHighwayCar(car, stepDt, car._near);
         car.grace = Math.max(0, (car.grace || 0) - stepDt);
-        if (ridingThis && typeof CITYPLAY !== 'undefined' && CITYPLAY.carryRider)
-          CITYPLAY.carryRider(car, oldRideX, oldRideZ, oldRideYaw, carMesh);
+        if (ridingThis)
+          TrafficContact.carryRider(car, oldRideX, oldRideZ, oldRideYaw, carMesh);
         continue;
       }
       if (S.net.mode === 'poly') stepStreetTraffic(car, stepDt, player);
@@ -5731,12 +5730,11 @@ const CL3 = (function(){
       const tunnelY=tunnelHeight(car,car.x,car.z);
       if(tunnelY!=null)car.y=tunnelY+.0015;
       car.grace = Math.max(0, (car.grace || 0) - stepDt);
-      if (ridingThis && typeof CITYPLAY !== 'undefined' && CITYPLAY.carryRider)
-        CITYPLAY.carryRider(car, oldRideX, oldRideZ, oldRideYaw, carMesh);
+      if (ridingThis)
+        TrafficContact.carryRider(car, oldRideX, oldRideZ, oldRideYaw, carMesh);
     }
     // 红绿灯失灵路口：检测交叉抢行车辆并触发连环碰撞
-    if (!warm && !S.seeding && S.brokenSignalNodes && S.brokenSignalNodes.length &&
-        typeof CITYPLAY !== 'undefined' && S.meshes && S.meshes.carGeo &&
+    if (!warm && !S.seeding && S.brokenSignalNodes && S.brokenSignalNodes.length && S.meshes && S.meshes.carGeo &&
         !(typeof G !== 'undefined' && (G.over || G.inBuilding || G.floor || G.inPipe))){
       for (let bi = 0; bi < S.brokenSignalNodes.length; bi++){
         const bn = S.brokenSignalNodes[bi];
@@ -5770,8 +5768,8 @@ const CL3 = (function(){
             const m1 = S.meshes.carGeo[c1.type] || S.meshes.carGeo.sedan;
             const m2 = S.meshes.carGeo[c2.type] || S.meshes.carGeo.sedan;
             const runCrash = () => {
-              CITYPLAY.crashTraffic(c1, m1, !!bn.signalFromRat, 'car');
-              CITYPLAY.crashTraffic(c2, m2, !!bn.signalFromRat, 'car');
+              TrafficContact.crashTraffic(c1, m1, !!bn.signalFromRat, 'car');
+              TrafficContact.crashTraffic(c2, m2, !!bn.signalFromRat, 'car');
             };
             if (typeof Evidence !== 'undefined') Evidence.within(bn.signalCause || (bn.signalFromRat && typeof rat !== 'undefined' ? rat : null), runCrash);
             else runCrash();
@@ -5976,8 +5974,6 @@ const CL3 = (function(){
   function stepPed(ped, dt, player, camera, warm){
     if (!ped.active) return;
     ped.grace = Math.max(0, (ped.grace || 0) - dt);
-    const actor=!warm && !S.seeding && typeof CITYPLAY!=='undefined' &&
-      CITYPLAY.pedestrian(ped,dist(ped.x,ped.z,player.x,player.z),dt);
     const pd = dist(ped.x, ped.z, player.x, player.z);
     // 夜间只在视野外减员，镜头里的行人继续走完当前路段。
     const retiring=DAILY3.night() && (!DAILY3.streetSlot(ped.id) || ped.identity==='child' ||
@@ -5986,7 +5982,6 @@ const CL3 = (function(){
       recyclePed(ped, player, camera);
       return;
     }
-    if(actor)return;
     const routine=DAILY3.crowd(ped);
     const px=ped.x,pz=ped.z;
     ped.yieldCd=Math.max(0,ped.yieldCd-dt);
@@ -6346,8 +6341,8 @@ const CL3 = (function(){
   function peopleToDraw(){
     const list=S.drawList;
     list.length=0;
-    if(!S.models || typeof CITYPLAY==='undefined')return list;
-    const actors=CITYPLAY.streetActors();
+    if(!S.models)return list;
+    const actors=WorldManager.streetActors();
     for(const kind of ['npcs','owners'])for(const n of actors[kind]){
       if(n.floor===1 || n.state==='sleep' || S.models[kind].get(n)?.group.visible)continue;
       const x=n.x/40,z=n.y/40;
@@ -6420,8 +6415,8 @@ const CL3 = (function(){
     }
 
     // 宠物狗跟随带狗的真实 G.npcs（近景骨骼与远景简模统一渲染）。
-    if (typeof CITYPLAY !== 'undefined'){
-      const actors = CITYPLAY.streetActors();
+    {
+      const actors = WorldManager.streetActors();
       for (const n of actors.npcs){
         if (dogCount >= MAX_PETS) break;
         if (!n.pet || n.dead || n.floor === 1) continue;
@@ -6479,7 +6474,7 @@ const CL3 = (function(){
         p.y=p._wHY;
       }
 
-      if (!vis || (p.actor && S.models?.npcs.get(p.actor)?.group.visible)){
+      if (!vis){
         if (p.active && p.pose === 'sit') sitting++;
         if (!p._zeroed){
           if (_useNativeTrs){
@@ -6521,7 +6516,7 @@ const CL3 = (function(){
       const _b0 = bandCount, _h0 = hatCount, _ph0 = phoneCount, _u0 = umbCount;
       const s = p.scale;
       const isSit = p.pose === 'sit';
-      const n=p.actor||p.source||p;
+      const n=p.source||p;
       const hip=RIGHUMAN.gaitPose(farLeft,farRight,p.phase,n.stepLength||.54,
         n.runMix||0,n.stepWeight||0,0,0);
       const baseY=p.y+lerp((hip-.832)*s+(p.moving?0:p.bob),.46-.86*s,p.seatMix||0);
@@ -7338,7 +7333,6 @@ const CL3 = (function(){
     for(const loop of S.highways)if(loop.gates)for(const g of loop.gates){g.node.clearing=null;g.node.clearingAt=null;g.node.clearingStallAt=null;}
     for (let i = 0; i < S.peds.length; i++){
       const p = S.peds[i];
-      if(p.actor)CITYPLAY.detach(p);
       releaseAnchor(p);
       p.active = false;
       p.pet = false; p.dogId = -1; p.phone = false; p.crate = false;
@@ -7559,7 +7553,7 @@ const CL3 = (function(){
     out.deck.minY = +out.deck.minY.toFixed(2);
     out.deck.maxY = +out.deck.maxY.toFixed(2);
 
-    const liveNpcs = typeof CITYPLAY !== 'undefined' ? (CITYPLAY.streetActors()?.npcs || []) : [];
+    const liveNpcs = WorldManager.streetActors().npcs;
     for (let i = 0; i < liveNpcs.length; i++){
       const n = liveNpcs[i];
       if (!n || n.dead || n.floor === 1) continue;
@@ -7669,7 +7663,7 @@ const CL3 = (function(){
         out.carAll.push({ id: c.id, x: +c.x.toFixed(2), y: +c.y.toFixed(2), z: +c.z.toFixed(2), deckY: c.deckY != null ? +c.deckY.toFixed(2) : (c.loop ? +c.loop.y.toFixed(2) : null), yaw: +c.yaw.toFixed(3), speed: +(c.speed || 0).toFixed(2), cruise: +(c.cruise || 0).toFixed(2), mode: c.mode || '', type: c.type, color: c.colorHex || 0, dkind: c.dkind || '', zone: c.edge ? c.edge._zone : (c.zone || null), lineId: c.edge ? c.edge.roadId : (c.lineId || null), homeDistrict: c.homeDistrict || null, cls: c.cls || '', nodeDist: +nd.toFixed(1), highway: !!c.highway, deck: c.loop ? c.loop.id : null, active: !!c.active, busHold: +(c.busHold || 0).toFixed(2) });
       }
       out.carDists.sort(function(a, b){ return a - b; });
-      const liveNpcs = typeof CITYPLAY !== 'undefined' ? (CITYPLAY.streetActors()?.npcs || []) : [];
+      const liveNpcs = WorldManager.streetActors().npcs;
       for (let i = 0; i < liveNpcs.length; i++){
         const n = liveNpcs[i];
         if (!n || n.dead || n.floor === 1) continue;

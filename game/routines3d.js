@@ -148,7 +148,7 @@ const DAILY3=(()=>{
     const t=n.routine;
     if(G.inBuilding)return furniture(n,t);
     if(t.outside.length){
-      const place=CITYPLAY.landmark(n,radius*TILE,t.outside,t.action);
+      const place=CityFixtures.landmark(n,radius*TILE,t.outside,t.action);
       if(place)return place;
     }
     const kinds=destinations[t.id];

@@ -27,9 +27,9 @@ const DistrictPlay=Encounters.register({
     const cause=typeof Evidence!=='undefined'&&Evidence.begin
       ?Evidence.begin('impact',opts.label||'区域机关撞击',ref,{scope,x:at.x,z:at.z}):null;
     const apply=()=>{
-      if(opts.crashCars&&scope==='street'&&typeof CL3!=='undefined'&&CL3.impactCars&&typeof CITYPLAY!=='undefined'&&CITYPLAY.crashTraffic){
+      if(opts.crashCars&&scope==='street'&&typeof CL3!=='undefined'&&CL3.impactCars){
         CL3.impactCars(at.x,baseY,at.z,r,(car,mesh)=>{
-          if(car&&car.active&&!car.effect?.crashed){try{CITYPLAY.crashTraffic(car,mesh,true,'impact');}catch(_){}}
+          if(car&&car.active&&!car.effect?.crashed){try{TrafficContact.crashTraffic(car,mesh,true,'impact');}catch(_){}}
         });
       }
       if(typeof CITYDAMAGE!=='undefined'&&CITYDAMAGE.area){

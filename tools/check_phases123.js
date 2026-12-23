@@ -95,9 +95,9 @@
     const legacyCar = { x: 178 * T, y: 82 * T, w: 4.2 * T, h: 1.9 * T, dir: 0, speed: 0, deckY: 0, crashed: true, burning: 0, exploded: false, dead: false };
     G.cars.push(legacyCar);
     setRat(178, 82);
-    const uOffer = CITYPLAY.underCarOffer();
+    const uOffer = TrafficContact.underCarOffer();
     assert.ok(uOffer && /漏油/.test(uOffer.label), '车底破坏提示为咬破油箱漏油');
-    CITYPLAY.sabotageUnderCar(uOffer.ref);
+    TrafficContact.sabotageUnderCar(uOffer.ref);
     assert.equal(legacyCar.fuelLeaking, true, '咬破油箱后标记漏油而非立刻起火爆炸');
     assert.equal(legacyCar.burning, 0, '咬破油箱当下不直接自燃');
     G.poops.push({ x: 178 * T, y: 82 * T, type: 'chili', floor: 0, fromRat: true, fresh: 1, r: 24, life: 0 });

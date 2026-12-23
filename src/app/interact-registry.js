@@ -123,14 +123,14 @@ const Interactions=(()=>{
     handlers.get(t.kind).use(t);
   }
   // Probed first for the under-car geometry, chosen after all story actions.
-  register(['carSabotage'],{scan:()=>CITYPLAY.underCarOffer(),priority:20,force:true,
-    use:t=>CITYPLAY.sabotageUnderCar(t.ref)});
+  register(['carSabotage'],{scan:()=>TrafficContact.underCarOffer(),priority:20,force:true,
+    use:t=>TrafficContact.sabotageUnderCar(t.ref)});
   register(['roofEntry'],{use:t=>ROOFS3.visit(t.ref)});
   register(['roofAction'],{use:t=>ROOFS3.use(t)});
   register(['hole'],{use:t=>Burrow.interact(t,G3.moveInput(0))});
   register(['pipe'],{use:t=>usePipe(t.ref)});
   register(['loose'],{use:t=>animated(t,'item',a=>TideDynamics.kick(a.ref))});
-  register(['npc'],{use:t=>t.talk?CITYPLAY.talk(t.ref):animated(t,t.kind,a=>npcPounce(a.ref))});
+  register(['npc'],{use:t=>t.talk?CityFixtures.talk(t.ref):animated(t,t.kind,a=>npcPounce(a.ref))});
   register(['source'],{use:t=>animated(t,t.kind,a=>searchSource(a.ref))});
   register(['item'],{use:t=>animated(t,t.kind,a=>useItem(a.ref))});
   const city=t=>CITYGAME.useTarget(t);

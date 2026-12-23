@@ -1265,8 +1265,8 @@ const CONTACT3 = (function(){
     const d=r*Math.SQRT2;
     let h=max(streetSupport(x,z,deck),streetSupport(x-d,z,deck),streetSupport(x+d,z,deck),
       streetSupport(x,z-d,deck),streetSupport(x,z+d,deck));
-    if(rat.onCar && rat.carTopY>0 && !deck && typeof CITYPLAY!=='undefined' && CITYPLAY.carSupportAt){
-      const sup=CITYPLAY.carSupportAt(x,z,h,rat.jumpY||0,0,rat.rideCar);
+    if(rat.onCar && rat.carTopY>0 && !deck){
+      const sup=TrafficContact.carSupportAt(x,z,h,rat.jumpY||0,0,rat.rideCar);
       if(sup && sup.absTop>h)h=sup.absTop;
     }
     return h+r;
@@ -1360,8 +1360,8 @@ const CONTACT3 = (function(){
   }
   // 冲刺只在身体前侧接触到相应实体时破坏，防止隔桌、隔墙打掉相邻物体。
   function smash(){
-    if(rat.hero!=='capybara' && typeof CITYPLAY!=='undefined' && CITYPLAY.underCar?.()){
-      if(CITYPLAY.sabotageUnderCar?.()){
+    if(rat.hero!=='capybara' && TrafficContact.underCar()){
+      if(TrafficContact.sabotageUnderCar()){
         rat.smashCool=.42;rat.dashT=0;
         return;
       }
