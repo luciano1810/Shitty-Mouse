@@ -48,7 +48,7 @@ const DistrictPlay=Encounters.register({
 
   let root=null, metroRoot=null, activeEvt=null, nextEvtT=0, lastDistrict=null, pendingEvent=null;
   let metroEvt=null, nextMetroT=0, metroModeKey='';
-  let props=[], sewerHoles=[], builtKey='', recentEvts=[], cinemaSpot=null;
+  let props=[], sewerHoles=[], builtKey='', recentEvts=[];
   let commercialChain=new WeakSet(), commercialChainCount=0;
 
   // ---- 轻量 3D 烘焙工具（与 Pranks 同构） ----
@@ -82,7 +82,7 @@ const DistrictPlay=Encounters.register({
       metroRoot=null;
     }
     activeEvt=null;metroEvt=null;metroModeKey='';
-    props=[];cinemaSpot=null;builtKey='';
+    props=[];builtKey='';
   }
   function registerCommercialHit(actors){
     if(!actors||!actors.length)return;
@@ -1128,25 +1128,11 @@ const DistrictPlay=Encounters.register({
       api.remove(p);
     }
     props=[];
-    cinemaSpot=null;
     const key=G.inBuilding?(G.inBuilding.id+'/'+(G.inBuilding.level||0)):('street/'+(G.floor||0));
     builtKey=key;
     if(!root)attachRoot();
-    // 室内：星光影城仅在真实放映厅楼层（F2/F3）且未被第 2 章主线影厅接管时才放彩蛋放映机，绝不在 1F 大堂凭空悬空摆银幕！
-    if(G.inBuilding){
-      const b=G.inBuilding.building,p=CITYGAME.current()?.plan;
-      const lv=G.inBuilding.level||0;
-      const ch2Owns=typeof Chapter2Arcade!=='undefined';
-      if(b&&(b.name==='星光影城'||b.use==='cinema')&&p&&lv>=1&&!ch2Owns){
-        const cx=(p.x0+p.w*.5)*T,cy=(p.y0+p.h*.42)*T;
-        cinemaSpot=addProp({
-          kind:'cinema',propType:null,district:b.district||'commercial',x:cx,y:cy,ang:0,
-          label:'钻进放映光束',cool:0,activeUntil:0,mesh:makeProjectorMesh()
-        });
-      }
-      return;
-    }
-    if(G.floor!==0)return;
+    // 放映厅由第二章持有。这里仅装配街面的露天银幕。
+    if(G.inBuilding||G.floor!==0)return;
 
     // ---- ① 老城区常驻机关 ----
     // 1. 钟楼前地 + 老城广场鸽群
@@ -1181,9 +1167,8 @@ const DistrictPlay=Encounters.register({
     // ---- ② 骑楼街市常驻机关 ----
     if(typeof CITY3D!=='undefined'){
       // 3. 露天影院巨幕皮影鼠
-      const cinemas=(CITY3D.fillers||[]).filter(f=>f.district==='commercial'&&f.kind==='opencinema').slice(0,4);
-      for(const f of cinemas){
-        const pt=px(f.x0+(f.w||8)*.5,f.y0+(f.h||8)*.35);
+      for(const screen of StoryRoutes.outdoor){
+        const pt=px(screen.x,screen.z);
         addProp({kind:'cinema',propType:null,district:'commercial',x:pt.x,y:pt.y,ang:0,label:'钻进露天放映光束',cool:0,activeUntil:0,mesh:makeProjectorMesh()});
       }
       // 4. 骑楼卷帘门关门打猫（沿骑楼商铺挑 6 处）
@@ -1559,7 +1544,7 @@ const DistrictPlay=Encounters.register({
         for(const n of nearbyPeople(p.x,p.y,6.5*T))knockPerson(n,p,'银幕上那是什么东西！！',2.6);
         emitNews('shadowCinema',spot);emitQuote('cinema');
         Casebook.event('commercialCinema');
-        if(typeof Chapter2Arcade!=='undefined'&&Chapter2Arcade.onIndoorCinema)Chapter2Arcade.onIndoorCinema();
+        Chapter2Arcade.onOutdoorCinema(p);
         return true;
       }
       case 'shutter':{
@@ -4221,9 +4206,6 @@ const DistrictPlay=Encounters.register({
       }
       if(activeEvt&&!activeEvt.disrupted&&gap(p,activeEvt)<3.2*T){
         disruptEvent(activeEvt,'poop');
-      }
-      if(cinemaSpot&&cinemaSpot.cool<=now()&&gap(p,cinemaSpot)<2.4*T){
-        triggerProp(cinemaSpot);
       }
       for(const pr of props){
         if(pr.kind==='pigeons'&&pr.cool<=now()&&p.runny>=.85&&gap(p,pr)<3.2*T)triggerProp(pr);

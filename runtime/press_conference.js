@@ -504,7 +504,7 @@ const PressConference=(()=>{
   }
 
   return {
-    reset,update,offer,use,site,active,tutorialPrompt,
+    cleanup,reset,update,offer,use,site,active,tutorialPrompt,
     get built(){return built;},
     get triggered(){return triggered;}
   };

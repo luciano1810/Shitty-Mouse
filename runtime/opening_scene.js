@@ -795,7 +795,7 @@ const OpeningScene=(()=>{
   }
 
   return {
-    reset,update,offer,use,onPlayerEvent,tutorialPrompt,activeMarker,BOOTH,EAST_PLAZA,FLEE_PATH,
+    cleanup,reset,update,offer,use,onPlayerEvent,tutorialPrompt,activeMarker,BOOTH,EAST_PLAZA,FLEE_PATH,
     get built(){return built;},
     get knocked(){return knocked;},
     get fleeActive(){return fleeActive;},

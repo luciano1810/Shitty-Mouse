@@ -52,6 +52,11 @@ const Chapter3CBD=(()=>{
     towerCopyDone=false;
   }
 
+  const stops={finance:SITES.finance,mall:SITES.mall,hotel:SITES.hotel};
+  function directTower(){
+    return (financeDone||StoryRoutes.canVisit(stops.finance))+
+      (mallDone||StoryRoutes.canVisit(stops.mall))+(hotelDone||StoryRoutes.canVisit(stops.hotel))<2;
+  }
   function indoorCount(){
     return (financeDone?1:0)+(mallDone?1:0)+(hotelDone?1:0);
   }
@@ -519,14 +524,14 @@ const Chapter3CBD=(()=>{
 
   function nextUnfinishedSite(){
     if(activeStage===1)return {x:PLAZA.x,z:PLAZA.z,y:3.6,label:'破坏：12米大屏剪彩台',destroy:true,site:null};
-    if(activeStage===3&&!towerDone)return {x:SITES.tower.entX,z:SITES.tower.entZ,y:2.9,label:SITES.tower.short,destroy:true,site:SITES.tower};
+    if((activeStage===3||activeStage===2&&directTower())&&!towerDone)return {x:SITES.tower.entX,z:SITES.tower.entZ,y:2.9,label:SITES.tower.short,destroy:true,site:SITES.tower};
     if(activeStage===2){
       const rx=typeof rat!=='undefined'?rat.x/T:PLAZA.x;
       const rz=typeof rat!=='undefined'?rat.y/T:PLAZA.z;
       const cands=[];
-      if(!financeDone)cands.push(SITES.finance);
-      if(!mallDone)cands.push(SITES.mall);
-      if(!hotelDone)cands.push(SITES.hotel);
+      if(!financeDone&&StoryRoutes.canVisit(SITES.finance))cands.push(SITES.finance);
+      if(!mallDone&&StoryRoutes.canVisit(SITES.mall))cands.push(SITES.mall);
+      if(!hotelDone&&StoryRoutes.canVisit(SITES.hotel))cands.push(SITES.hotel);
       if(cands.length){
         cands.sort((a,b)=>Math.hypot(a.entX-rx,a.entZ-rz)-Math.hypot(b.entX-rx,b.entZ-rz));
         const pick=cands[0];
@@ -588,7 +593,7 @@ const Chapter3CBD=(()=>{
     if(!G.running||G.over||G.inHole||G.inPipe||typeof rat==='undefined')return '';
     if(activeStage<=0||activeStage>=4)return '';
     if(BAYRAIL.active()){
-      if(activeStage===1)return '蓝线「中央线」行驶中 · 到海湾中央站下车出站，直奔北侧 12 米大屏八十万剪彩台！';
+      if(activeStage===1)return StoryRoutes.running('blue')?'蓝线「中央线」行驶中 · 到海湾中央站下车出站，直奔北侧 12 米大屏八十万剪彩台！':'蓝线本局停运，请从地面前往海湾中央站北侧大屏。';
       return '';
     }
     if(G.inBuilding&&roomStage.state){
@@ -625,13 +630,13 @@ const Chapter3CBD=(()=>{
           ?'12 米大屏下正办八十万剪彩礼 · 跟着红金准星按 E 冲断红绸或空投搅翻现场！'
           :`${dirTxt} ${distTxt} · 直奔【12米大屏剪彩台】，按 E 冲断红绸破坏剪彩！`;
       }
-      if(activeStage===2){
+      if(activeStage===2&&!directTower()){
         const rem=Math.max(1,2-indoorCount());
         const sn=t.site?`${t.site.name}${t.site.door}`:t.label;
         const ob=t.site?t.site.obj:'目标展台';
         return `CBD 破坏进度 ${indoorCount()}/2（还差 ${rem} 处）· ${dirTxt} ${distTxt} 进【${sn}】上二楼破坏${ob}！`;
       }
-      if(activeStage===3){
+      if(activeStage===3||activeStage===2){
         return `CBD 彻底炸锅！${dirTxt} ${distTxt} 进【中央广播塔东门】上二楼，劫持 12 米大屏导播总控台！`;
       }
     }
@@ -697,7 +702,7 @@ const Chapter3CBD=(()=>{
     if(G.inBuilding){
       const b=G.inBuilding.building,lv=G.inBuilding.level||0;
       const sk=siteKeyOfBuilding(b);
-      if(sk&&(activeStage>=2||(sk==='tower'&&activeStage>=3))){
+      if(sk&&activeStage>=2){
         const key=b.id+':'+lv;
         if(roomStage.key!==key){
           roomStage.clear();
@@ -749,8 +754,9 @@ const Chapter3CBD=(()=>{
   }
 
   return {
-    reset,update,offer,use,tutorialPrompt,activeMarker,currentSpot,
-    PLAZA,SITES,
+    cleanup,reset,update,offer,use,tutorialPrompt,activeMarker,currentSpot,
+    PLAZA,SITES,directTower,
+    owns:b=>activeStage>0&&activeStage<4&&!!siteKeyOfBuilding(b),
     get stage(){return activeStage;},
     get plazaBuilt(){return plazaBuilt;},
     get ribbonDone(){return ribbonDone;},

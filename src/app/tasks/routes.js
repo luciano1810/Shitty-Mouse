@@ -1,0 +1,49 @@
+// 可达性只引用本局的永久损毁记录。楼层缓存、临时关门和场景可见性均不代表目标已毁。
+const StoryRoutes=(()=>{
+  const canVisit=site=>!CITYBREACH.ruined(site.id);
+  const running=id=>!BAYTRACK.hold(CITY3D.stationIndex.lines.get(id));
+  const isCinema=b=>b.name==='星光影城'||b.use==='cinema';
+  const screens=CITY3D.allBuildings.filter(isCinema).map(b=>({
+    id:b.id,name:b.name,x:b.entrance.x,z:b.entrance.y-.5
+  }));
+  const starlight=screens.find(b=>b.name==='星光影城');
+  const outdoor=CITY3D.fillers.filter(f=>f.district==='commercial'&&f.kind==='opencinema').slice(0,4)
+    .map(f=>({name:'骑楼露天影院',outdoor:true,x:f.x0+(f.w||8)*.5,z:f.y0+(f.h||8)*.35}));
+  function cinema(){
+    return screens.find(canVisit)||outdoor[0];
+  }
+  function flightPossible(){
+    return TIDE_RUNAWAY.active()||!CITYBREACH.ruined(TIDE_SITE.terminal.id)&&
+      TIDE_T1.gates.some(g=>!TIDE_STRUCTURE.destroyed(g.id));
+  }
+  function reserved(b){
+    if(!b||TideStory.state.interrupted)return false;
+    return isCinema(b)||Chapter3CBD.owns(b)||Chapter45MirrorMetro.owns(b)||
+      Chapter78PortCape.owns(b)||Chapter910SailFinale.owns(b);
+  }
+  function possible(stage,sites){
+    let count=0;
+    for(const key in sites)if(stage[key+'Done']||canVisit(sites[key]))count++;
+    return count;
+  }
+  // 导播塔、火锅宴和董事会原本就能直接触发。只影响提示顺序的前置地点不设为硬门槛。
+  function blocked(){
+    const c2=Chapter2Arcade,c3=Chapter3CBD,c45=Chapter45MirrorMetro;
+    const c78=Chapter78PortCape,c9=Chapter910SailFinale;
+    if(c9.activeStage===1){
+      if(!c9.boardDone&&!canVisit(c9.sites.gate))return [9,'白帆之门董事会已毁'];
+    }else if(c78.activeStage===2){
+      if(!c78.hotpotDone&&!canVisit(c78.cape.hotpot))return [8,'灯塔酒店的对质宴会厅已毁'];
+    }else if(c78.activeStage===1){
+      if(possible(c78,c78.port)<2)return [7,'东埠港可完成的现场已不足两处'];
+    }else if(c45.stage===1){
+      if(possible(c45,c45.SITES)<2)return [4,'镜湖文化区可完成的现场已不足两处'];
+    }else if(c3.stage>0&&c3.stage<4){
+      if(!c3.towerDone&&!canVisit(c3.SITES.tower))return [3,'中央广播塔总控台已毁'];
+    }else if(c2.stage>0&&!c2.cinDone&&!cinema()){
+      return [2,'所有放映场地均已毁'];
+    }
+    return null;
+  }
+  return {blocked,reserved,flightPossible,possible,canVisit,running,isCinema,cinema,outdoor,starlight};
+})();

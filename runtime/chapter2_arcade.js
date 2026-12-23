@@ -10,7 +10,7 @@ const Chapter2Arcade=(()=>{
   const PI=Math.PI;
 
   const TEA={x:191.5,z:40.5};        // 山海茶铺南侧开阔广场（辟谣直播间）
-  const CINEMA={x:356.0,z:97.5};     // 星光影城正门北侧广场（露天首映）
+  const CINEMA=StoryRoutes.starlight;
 
   // 唯一一段进区引导路径（逐点验证 100% 无建筑阻挡的主干道走廊 → 山海茶铺南侧广场）
   const PATH_TO_TEA=[[86.2,22.5],[135.0,22.5],[179.5,22.5],[179.5,39.5],[189.5,40.5]];
@@ -85,22 +85,31 @@ const Chapter2Arcade=(()=>{
     cinLobbyKey='';cinHallKey='';cinHallPos=null;
   }
 
+  function clearEntrance(){
+    disposeGroup(cinEntryRoot);
+    clearOwner(cinNpcOwner);
+    releaseList([...cinEntryCrowd,...cinGuards]);
+    cinEntryRoot=cinNpcOwner=null;
+    cinEntryCrowd=[];cinGuards=[];
+    cinEntryBuilt=false;
+  }
   function cleanup(){
-    disposeGroup(dropGroup);disposeGroup(teaRoot);disposeGroup(vanRoot);disposeGroup(cinEntryRoot);
-    dropGroup=teaRoot=teaBoard=teaLed=vanRoot=vanBody=vanWheelMesh=vanWheelSpec=vanStrobe=vanWaveRing=cinEntryRoot=null;
+    clearEntrance();
+    disposeGroup(dropGroup);disposeGroup(teaRoot);disposeGroup(vanRoot);
+    dropGroup=teaRoot=teaBoard=teaLed=vanRoot=vanBody=vanWheelMesh=vanWheelSpec=vanStrobe=vanWaveRing=null;
     if(vanCar&&typeof G!=='undefined'&&Array.isArray(G.cars)){
       const ci=G.cars.indexOf(vanCar);
       if(ci>=0)G.cars.splice(ci,1);
     }
     vanCar=null;
     cleanupIndoorCinema();
-    clearOwner(teaNpcOwner);clearOwner(vanNpcOwner);clearOwner(cinNpcOwner);
-    teaNpcOwner=vanNpcOwner=cinNpcOwner=null;
-    releaseList([runner,prAgent,...teaCrowd,vanDriver,...cinEntryCrowd,...cinGuards]);
+    clearOwner(teaNpcOwner);clearOwner(vanNpcOwner);
+    teaNpcOwner=vanNpcOwner=null;
+    releaseList([runner,prAgent,...teaCrowd,vanDriver]);
     runner=prAgent=vanDriver=null;
-    teaCrowd=[];cinEntryCrowd=[];cinGuards=[];
+    teaCrowd=[];
     van=null;
-    teaBuilt=vanBuilt=cinEntryBuilt=false;
+    teaBuilt=vanBuilt=false;
   }
 
   function reset(){
@@ -971,7 +980,7 @@ const Chapter2Arcade=(()=>{
 
   function ensureCinemaEntryScene(){
     // 门外红毯与售票厅门口只布置写实入口氛围（绝不在雨里支露天白板！），引导玩家顺着红毯和爆米花人流真正走进星光影城室内！
-    if(cinEntryBuilt)return;
+    if(cinEntryBuilt||!StoryRoutes.canVisit(CINEMA))return;
     cinEntryBuilt=true;
     if(R3.scene){
       const g=new THREE.Group();
@@ -1023,9 +1032,8 @@ const Chapter2Arcade=(()=>{
     }
   }
 
-  function isInStarlightBuilding(){
-    const b=typeof G!=='undefined'?G.inBuilding?.building:null;
-    return !!(b&&(b.name==='星光影城'||b.use==='cinema'));
+  function inCinema(){
+    return G.inBuilding&&StoryRoutes.isCinema(G.inBuilding.building);
   }
 
   // 进入星光影城 F1 大堂：检票员 + 地上爆米花引导玩家上 F2 / F3 真放映厅！
@@ -1472,13 +1480,13 @@ const Chapter2Arcade=(()=>{
     ensureCinemaEntryScene();
   }
 
-  function triggerCinema(via='indoor'){
+  function triggerCinema(via='indoor',screen){
     if(cinDone)return false;
     cinDone=true;cinDoneAt=G.t||0;
     activeStage=5;
     cinMovieForce=true;
-    const tx=cinHallPos?cinHallPos.projX*T:CINEMA.x*T;
-    const ty=cinHallPos?cinHallPos.projZ*T:(CINEMA.z-2.2)*T;
+    const tx=screen?screen.x:cinHallPos.projX*T;
+    const ty=screen?screen.y:cinHallPos.projZ*T;
     renderCinemaMovie(G.t||0,null);
     if(typeof burst==='function')burst(tx,ty,26,'#fff0a4',185);
     if(typeof AU!=='undefined'&&AU.now){
@@ -1527,16 +1535,16 @@ const Chapter2Arcade=(()=>{
     return true;
   }
 
-  // 若玩家触发了 DistrictPlay 的室内放映厅光束，同样无缝同步完成第 2 章！
-  function onIndoorCinema(){
-    if(activeStage>=1&&!cinDone)triggerCinema('indoor');
+  // 露天影院的放映光束也能触发同一章结尾。
+  function onOutdoorCinema(screen){
+    if(activeStage>=1&&!cinDone&&!TideStory.state.interrupted)triggerCinema('outdoor',screen);
   }
 
   // [E] 交互提示：室外 2-2 茶铺直播台 / 2-3 贴车往车轮塞屎；室内 2-4 星光影城放映厅光束！
   function offer(){
     if(typeof G==='undefined'||G.over||G.inHole||G.inPipe||typeof rat==='undefined')return null;
     if(G.inBuilding){
-      if(isInStarlightBuilding()&&cinHallPos&&!cinDone){
+      if(inCinema()&&cinHallPos&&!cinDone){
         const x=cinHallPos.projX*T,y=cinHallPos.projZ*T,d=Math.hypot(rat.x-x,rat.y-y);
         if(d<=3.4*T){
           return {
@@ -1573,7 +1581,10 @@ const Chapter2Arcade=(()=>{
   function currentSpot(){
     if(activeStage===1||activeStage===2)return [TEA.x,TEA.z,'山海茶铺 · 辟谣直播'];
     if(activeStage===3&&van)return [+(van.x/T).toFixed(1),+(van.y/T).toFixed(1),'洗地宣传车（巡游中）'];
-    if(activeStage===4)return [CINEMA.x,CINEMA.z,'星光影城 · 二楼放映厅'];
+    if(activeStage===4){
+      const s=StoryRoutes.cinema();
+      return s?[s.x,s.z,s.name+(s.outdoor?'':' · 二楼放映厅')]:null;
+    }
     return null;
   }
 
@@ -1581,7 +1592,7 @@ const Chapter2Arcade=(()=>{
   function activeMarker(){
     if(!G.running||G.over||G.inHole||G.inPipe||typeof rat==='undefined')return null;
     if(G.inBuilding){
-      if(isInStarlightBuilding()&&!cinDone){
+      if(inCinema()&&!cinDone){
         if(cinHallPos)return {x:cinHallPos.projX,z:cinHallPos.projZ,y:2.1,label:'放映机光束'};
         const p=typeof CITYGAME!=='undefined'&&CITYGAME.current?CITYGAME.current()?.plan:null;
         if(p?.elevator)return {x:p.elevator.x+0.5,z:p.elevator.y+1.5,y:1.8,label:'二楼放映厅'};
@@ -1589,6 +1600,8 @@ const Chapter2Arcade=(()=>{
       return null;
     }
     if(activeStage<=0||activeStage>=5)return null;
+    const cinema=StoryRoutes.cinema();
+    if(!cinema)return null;
     const rx=rat.x/T,rz=rat.y/T;
     if(G.floor!==0)return null;
     if(activeStage===1&&runner&&!runner.dead){
@@ -1605,7 +1618,7 @@ const Chapter2Arcade=(()=>{
     if(activeStage===3&&van&&van.state==='patrol'){
       // 玩家视角真正看到宣传车后切到「星光影城（免费电影）」；未看到宣传车前给宣传车清晰标点（≤95m），方便顺着标点转头看到它！
       if(cinemaHeard){
-        return {x:CINEMA.x,z:CINEMA.z,y:2.8,label:'星光影城（免费电影）',maxDist:320};
+        return {x:cinema.x,z:cinema.z,y:2.8,label:cinema.name+'（免费电影）',maxDist:320};
       }
       if(Math.hypot(van.x/T-rx,van.y/T-rz)<=95){
         return {x:van.x/T,z:van.y/T,y:3.6,label:'破坏：洗地宣传车（大喇叭）',maxDist:95,destroy:true};
@@ -1613,8 +1626,8 @@ const Chapter2Arcade=(()=>{
       return null;
     }
     if(activeStage===4&&!cinDone){
-      if(cinemaHeard||Math.hypot(CINEMA.x-rx,CINEMA.z-rz)<=42){
-        return {x:CINEMA.x,z:CINEMA.z,y:2.8,label:'星光影城（免费电影）',maxDist:320};
+      if(cinemaHeard||Math.hypot(cinema.x-rx,cinema.z-rz)<=42){
+        return {x:cinema.x,z:cinema.z,y:2.8,label:cinema.name+'（免费电影）',maxDist:320};
       }
     }
     return null;
@@ -1624,16 +1637,18 @@ const Chapter2Arcade=(()=>{
   function tutorialPrompt(){
     if(!G.running||G.over||G.inHole||G.inPipe||typeof rat==='undefined')return '';
     if(G.inBuilding){
-      if(isInStarlightBuilding()){
+      if(inCinema()){
         if(cinDone){
           return '首映爆场！去骑楼站乘蓝线「中央线」两站到海湾中央站，砸掉 12 米大屏八十万剪彩！';
         }
         if(cinHallPos)return '放映厅 · 走进放映光束按空格跳起来（或空格+左键喷屎跳更高）！';
-        return '星光影城大堂 · 乘电梯或走楼梯上二楼放映厅！';
+        return G.inBuilding.building.name+'大堂 · 乘电梯或走楼梯上二楼放映厅！';
       }
       return '';
     }
     if(activeStage<=0||activeStage>=5)return '';
+    const cinema=StoryRoutes.cinema();
+    if(!cinema)return '';
     if(typeof TideStory!=='undefined'&&TideStory.chapter>=3)return '';
     if(G.floor!==0)return '';
     const rx=rat.x/T,rz=rat.y/T;
@@ -1647,14 +1662,14 @@ const Chapter2Arcade=(()=>{
     }
     if(activeStage===3){
       const nearVan=!!(van&&Math.hypot(van.x/T-rx,van.y/T-rz)<=42);
-      const nearCin=cinemaHeard&&Math.hypot(CINEMA.x-rx,CINEMA.z-rz)<=36;
+      const nearCin=cinemaHeard&&Math.hypot(cinema.x-rx,cinema.z-rz)<=36;
       if(!nearVan&&!nearCin)return '';
-      if(cinemaHeard)return '车道拉屎/空投可搞翻宣传车 · 或直接去星光影城二楼放映厅！';
+      if(cinemaHeard)return '车道拉屎/空投可搞翻宣传车 · 或直接去'+cinema.name+'钻进放映光束！';
       return '洗地宣传车正开过来！超到车前车道拉屎设陷阱，或空投砸挡风玻璃';
     }
     if(activeStage===4&&!cinDone){
-      if(Math.hypot(CINEMA.x-rx,CINEMA.z-rz)>38)return '';
-      return '甩开保安！走进星光影城上二楼放映厅大闹首映';
+      if(Math.hypot(cinema.x-rx,cinema.z-rz)>38)return '';
+      return '甩开保安！去'+cinema.name+'钻进放映光束';
     }
     return '';
   }
@@ -1715,9 +1730,10 @@ const Chapter2Arcade=(()=>{
   }
 
   function updateCinema(dt){
+    if(cinEntryBuilt&&!StoryRoutes.canVisit(CINEMA))clearEntrance();
     const now=G.t||0;
     // 动态接管星光影城真实室内楼层（F1 大堂 / F2 & F3 真实红绒放映厅）！
-    if(isInStarlightBuilding()){
+    if(inCinema()){
       const cur=typeof CITYGAME!=='undefined'&&CITYGAME.current?CITYGAME.current():null;
       const b=G.inBuilding.building,lv=G.inBuilding.level||0;
       const plan=cur?.plan||FloorPlans.generate(b,lv);
@@ -1820,11 +1836,14 @@ const Chapter2Arcade=(()=>{
       if(typeof rat!=='undefined'&&!G.inBuilding&&G.floor===0){
         const rx=rat.x/T,rz=rat.y/T;
         if(Math.hypot(rx-TEA.x,rz-TEA.z)<85){ensureTeaScene();activeStage=2;}
-        else if(Math.hypot(rx-CINEMA.x,rz-CINEMA.z)<75){ensureCinemaScene();activeStage=4;}
+        else{
+          const screen=StoryRoutes.cinema();
+          if(screen&&Math.hypot(rx-screen.x,rz-screen.z)<75){ensureCinemaScene();activeStage=4;}
+        }
       }
     }
     if(activeStage===0){
-      if(isInStarlightBuilding())updateCinema(dt);
+      if(inCinema())updateCinema(dt);
       else if(cinHallKey||cinLobbyKey)cleanupIndoorCinema();
       return;
     }
@@ -1855,7 +1874,7 @@ const Chapter2Arcade=(()=>{
   }
 
   return {
-    reset,update,offer,use,startFromEastPlaza,onIndoorCinema,tutorialPrompt,activeMarker,currentSpot,vanBubble,
+    cleanup,reset,update,offer,use,startFromEastPlaza,onOutdoorCinema,tutorialPrompt,activeMarker,currentSpot,vanBubble,
     TEA,CINEMA,VAN_LOOP,
     get stage(){return activeStage;},
     get teaBuilt(){return teaBuilt;},

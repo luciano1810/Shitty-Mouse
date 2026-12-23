@@ -81,6 +81,7 @@ const CITYUI=(()=>{
     waypoint={x,y,name:name||'目的地',building,level};
     if(terrace)waypoint.path=gardenPath(current.plan,x,y);
     if(next)waypoint.next=next;
+    return waypoint;
   }
   function showFloorPicker(building,level,cb){
     const floors=building.floors.map((f,i)=>[i,building.newBay?f.label:(i+1)+'F',f.theme||f.work?.theme||labels[f.program]||f.programLabel||'楼层',

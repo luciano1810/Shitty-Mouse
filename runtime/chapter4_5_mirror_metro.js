@@ -177,7 +177,7 @@ const Chapter45MirrorMetro=(()=>{
         if(TideStory.state.chapter<5)TideStory.state.chapter=5;
       }
       if(typeof UI3!=='undefined'&&UI3.toast){
-        UI3.toast('全城地面宣布封锁！快钻进东边「镜湖站」乘蓝线地铁突围回海湾中央站！','good',5.0);
+        UI3.toast(groundRoute()?groundHint:'全城地面宣布封锁！快钻进东边「镜湖站」乘蓝线地铁突围回海湾中央站！','good',5.0);
       }
     }
     return true;
@@ -223,10 +223,10 @@ const Chapter45MirrorMetro=(()=>{
 
   function nextCh4Target(){
     const rx=typeof rat!=='undefined'?rat.x/T:638,rz=typeof rat!=='undefined'?rat.y/T:567;
-    if(!museumDone)return {x:SITES.museum.entX,z:SITES.museum.entZ,y:2.9,label:SITES.museum.short};
+    if(!museumDone&&StoryRoutes.canVisit(SITES.museum))return {x:SITES.museum.entX,z:SITES.museum.entZ,y:2.9,label:SITES.museum.short};
     const rem=[];
-    if(!archiveDone)rem.push(SITES.archive);
-    if(!concertDone)rem.push(SITES.concert);
+    if(!archiveDone&&StoryRoutes.canVisit(SITES.archive))rem.push(SITES.archive);
+    if(!concertDone&&StoryRoutes.canVisit(SITES.concert))rem.push(SITES.concert);
     if(rem.length){
       rem.sort((a,b)=>Math.hypot(a.entX-rx,a.entZ-rz)-Math.hypot(b.entX-rx,b.entZ-rz));
       return {x:rem[0].entX,z:rem[0].entZ,y:2.9,label:rem[0].short};
@@ -234,8 +234,12 @@ const Chapter45MirrorMetro=(()=>{
     return null;
   }
 
+  const groundRoute=()=>!StoryRoutes.running('blue');
+  const groundHint='蓝线本局停运，请沿地面前往海湾中央站北侧大屏。';
+
   function currentSpot(){
     if(activeStage===1){const t=nextCh4Target();return t?[t.x,t.z,t.label]:null;}
+    if((activeStage===2||activeStage===3)&&groundRoute())return [CENTRAL_ST.x,CENTRAL_ST.z,'海湾中央站 · 地面路线'];
     if(activeStage===2)return [MIRROR_ST.x,MIRROR_ST.z,'镜湖站（乘蓝线突围）'];
     if(activeStage===3||activeStage===4)return [CENTRAL_ST.x,CENTRAL_ST.z,'海湾中央站 · 澄清发布会'];
     return null;
@@ -260,7 +264,9 @@ const Chapter45MirrorMetro=(()=>{
       if(!G.inBuilding&&G.floor===0&&t&&Math.hypot(t.x-rat.x/T,t.z-rat.y/T)<=maxR)return {...t,maxDist:maxR,destroy:true};
       return null;
     }
-    // 进了地铁立刻把标记从镜湖站入口切到终点海湾中央站澄清发布会！
+    if((activeStage===2||activeStage===3)&&groundRoute()){
+      return G.inBuilding||G.floor!==0?null:{x:CENTRAL_ST.x,z:CENTRAL_ST.z,y:2.9,label:'海湾中央站 · 地面路线',maxDist:9999};
+    }
     if(inRail){
       return {x:CENTRAL_ST.x,z:CENTRAL_ST.z,y:2.9,label:'海湾中央站 · 澄清发布会',maxDist:9999};
     }
@@ -289,7 +295,11 @@ const Chapter45MirrorMetro=(()=>{
       if(G.inBuilding||G.floor!==0)return '';
       const t=nextCh4Target();
       if(!t||Math.hypot(t.x-rat.x/T,t.z-rat.y/T)>45)return '';
-      return `镜湖文化区进度（${ch4Count()}/2）· 闯进自然博物馆 / 市政档案馆 / 城市音乐厅二楼！`;
+      return `镜湖文化区进度（${ch4Count()}/2）· 前往${t.label}！`;
+    }
+    if((activeStage===2||activeStage===3)&&groundRoute()){
+      if(inRail)return '蓝线本局停运，请就近出站，沿地面前往海湾中央站。';
+      return G.inBuilding||G.floor!==0?'':groundHint;
     }
     if(activeStage===2){
       if(G.inBuilding||G.floor!==0||Math.hypot(MIRROR_ST.x-rat.x/T,MIRROR_ST.z-rat.y/T)>45)return '';
@@ -367,14 +377,14 @@ const Chapter45MirrorMetro=(()=>{
     // 第 5 章：真实地铁突围（镜湖站上车 → 蓝线真大橘猫紧追但追不上 → 回到海湾中央站冲进第 6 章澄清发布会！）
     if(activeStage===2||activeStage===3||activeStage===4){
       const inRail=BAYRAIL.active();
-      if(activeStage===2&&(inRail||(typeof rat!=='undefined'&&Math.hypot(rat.x/T-MIRROR_ST.x,rat.y/T-MIRROR_ST.z)<14))){
+      if(activeStage===2&&!groundRoute()&&(inRail||(typeof rat!=='undefined'&&Math.hypot(rat.x/T-MIRROR_ST.x,rat.y/T-MIRROR_ST.z)<14))){
         activeStage=3;
         metroBoarded=true;
         if(typeof TideStory!=='undefined'&&TideStory.onAction){
           TideStory.onAction('metroBoard',rat.x,rat.y,0,{hubId:'mirror',hasCat:true,camera:true});
         }
       }
-      if(activeStage===3&&inRail&&typeof METRO_CATS!=='undefined'&&METRO_CATS.ensureStoryOrangeCat){
+      if(activeStage===3&&inRail&&!groundRoute()&&typeof METRO_CATS!=='undefined'&&METRO_CATS.ensureStoryOrangeCat){
         METRO_CATS.ensureStoryOrangeCat();
       }
       const nearCentral=!G.inBuilding&&!inRail&&typeof rat!=='undefined'&&Math.hypot(rat.x/T-CENTRAL_ST.x,rat.y/T-CENTRAL_ST.z)<95;
@@ -394,7 +404,9 @@ const Chapter45MirrorMetro=(()=>{
   }
 
   return {
-    reset,update,offer,use,tutorialPrompt,activeMarker,currentSpot,SITES,MIRROR_ST,CENTRAL_ST,
+    cleanup,reset,update,offer,use,tutorialPrompt,activeMarker,currentSpot,SITES,MIRROR_ST,CENTRAL_ST,
+    groundRoute,groundHint,
+    owns:b=>activeStage===1&&!!siteKeyOf(b),
     get stage(){return activeStage;},
     get museumDone(){return museumDone;},
     get archiveDone(){return archiveDone;},

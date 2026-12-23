@@ -5,7 +5,8 @@ const StoryKit = (()=>{
   const stages=[], prompts=[], markers=[];
 
   function register(stage,{kinds,priority,marker=true}){
-    Interactions.register(kinds,{scan:stage.offer,use:stage.use,priority:10,force:true});
+    Interactions.register(kinds,{scan:()=>TideStory.state.interrupted?null:stage.offer(),
+      use:stage.use,priority:10,force:true});
     stages.push(stage);
     prompts.push({stage,priority});
     prompts.sort((a,b)=>a.priority-b.priority);
@@ -16,10 +17,18 @@ const StoryKit = (()=>{
     for(const stage of stages)stage.reset();
   }
   function update(dt){
+    if(TideStory.state.interrupted)return;
     TideStory.update(dt);
     for(const stage of stages)stage.update(dt);
+    const stop=StoryRoutes.blocked();
+    if(stop){
+      TideStory.interrupt(...stop);
+      for(const stage of stages)stage.cleanup();
+      METRO_CATS.clearStoryOrangeCat();
+    }else TideStory.refreshPin();
   }
   function prompt(){
+    if(TideStory.state.interrupted)return '';
     for(const {stage} of prompts){
       const text=stage.tutorialPrompt();
       if(text)return text;

@@ -283,6 +283,7 @@ const Chapter910SailFinale=(()=>{
     const rx=rat.x/T,rz=rat.y/T;
     let best=FINALES[0],bd=1e9;
     for(const f of FINALES){
+      if(f.id==='airport'&&!StoryRoutes.flightPossible())continue;
       const d=Math.hypot(f.x-rx,f.z-rz);
       if(d<bd){bd=d;best=f;}
     }
@@ -319,10 +320,13 @@ const Chapter910SailFinale=(()=>{
     return false;
   }
 
+  // 正门前的坦克不依赖楼体。原有室内导播台也能独立完成这一段。
+  const tankReachable=()=>artDone||StoryRoutes.canVisit(CH9_SITES.starbank);
   function outdoorTarget(){
     if(activeStage===1){
-      if(!artDone)return {x:CH9_SITES.art.entX,z:CH9_SITES.art.entZ,y:2.6,label:CH9_SITES.art.short};
-      if(!tankDone)return {x:TANK_SPOT.x,z:TANK_SPOT.z,y:2.8,label:'星岸中心 · 退役防暴坦克'};
+      if(!artDone&&StoryRoutes.canVisit(CH9_SITES.art))return {x:CH9_SITES.art.entX,z:CH9_SITES.art.entZ,y:2.6,label:CH9_SITES.art.short};
+      if(!tankDone&&!artDone&&tankReachable())return {x:CH9_SITES.starbank.entX,z:CH9_SITES.starbank.entZ,y:2.8,label:'星岸中心导播室'};
+      if(!tankDone&&artDone)return {x:TANK_SPOT.x,z:TANK_SPOT.z,y:2.8,label:'星岸中心 · 退役防暴坦克'};
       if(!boardDone)return {x:CH9_SITES.gate.entX,z:CH9_SITES.gate.entZ,y:2.6,label:CH9_SITES.gate.short};
     }
     if(activeStage===2){
@@ -372,8 +376,11 @@ const Chapter910SailFinale=(()=>{
       if(G.inBuilding||G.floor!==0)return '';
       const t=outdoorTarget();
       if(!t||Math.hypot(t.x-rat.x/T,t.z-rat.y/T)>45)return '';
-      if(!artDone)return '进入海风美术馆 F2：按 E 或拉屎在 ¥500 万空白画布封神！';
-      if(!tankDone)return '在星岸中心防暴坦克履带前拉屎或按 E（也可闯 F2 导播室锁死直播）！';
+      if(!artDone&&StoryRoutes.canVisit(CH9_SITES.art))return '进入海风美术馆 F2：按 E 或拉屎在 ¥500 万空白画布封神！';
+      if(!tankDone&&tankReachable()){
+        if(!artDone)return '进入星岸中心 F2 导播室锁死直播！';
+        return '在星岸中心防暴坦克履带前拉屎或按 E'+(StoryRoutes.canVisit(CH9_SITES.starbank)?'（也可去 F2 导播室）':'')+'！';
+      }
       if(!boardDone)return '进入白帆之门 F2 最终董事会：按 E 或拉屎砸碎纯金零赔付巨印！';
     }
     if(activeStage===2){
@@ -463,8 +470,9 @@ const Chapter910SailFinale=(()=>{
   }
 
   return {
-    reset,update,offer,use,activeMarker,currentSpot,tutorialPrompt,FINALES,
-    STORY_BUILDING_IDS:[CH9_SITES.art.id,CH9_SITES.starbank.id,CH9_SITES.gate.id],
+    cleanup,reset,update,offer,use,activeMarker,currentSpot,tutorialPrompt,FINALES,
+    sites:CH9_SITES,tankReachable,
+    owns:b=>activeStage===1&&!!siteKeyOf(b),
     get activeStage(){return activeStage;},
     get artDone(){return artDone;},
     get tankDone(){return tankDone;},

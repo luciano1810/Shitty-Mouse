@@ -1348,16 +1348,7 @@ const WorldEncounters=Encounters.register({
         pendingIndoor=null;
         despawnIndoor();
         const bld=G.inBuilding?.building;
-        const isCinema=!!(bld&&(bld.name==='星光影城'||bld.use==='cinema'));
-        const isCh3Site=!!(bld&&typeof Chapter3CBD!=='undefined'&&Chapter3CBD.stage>=1&&Chapter3CBD.stage<4&&
-          ['bld-downtown-004','bld-downtown-016','bld-downtown-006','bld-downtown-010'].includes(bld.id));
-        const isCh4Site=!!(bld&&typeof Chapter45MirrorMetro!=='undefined'&&Chapter45MirrorMetro.stage===1&&
-          ['bld-civic-park-120','bld-civic-park-121','bld-civic-park-123'].includes(bld.id));
-        const isCh78Site=!!(bld&&typeof Chapter78PortCape!=='undefined'&&Chapter78PortCape.activeStage>=1&&Chapter78PortCape.activeStage<3&&
-          Chapter78PortCape.STORY_BUILDING_IDS.includes(bld.id));
-        const isCh9Site=!!(bld&&typeof Chapter910SailFinale!=='undefined'&&Chapter910SailFinale.activeStage===1&&
-          Chapter910SailFinale.STORY_BUILDING_IDS.includes(bld.id));
-        const rk=(isCinema||isCh3Site||isCh4Site||isCh78Site||isCh9Site)?null:indoorRoomKind(G.inBuilding);
+        const rk=StoryRoutes.reserved(bld)?null:indoorRoomKind(G.inBuilding);
         if(rk&&Math.random()<.72){
           const map={
             dining:['indoor_food_photo','indoor_cafe_latte_art'],

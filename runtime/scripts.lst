@@ -470,7 +470,8 @@ src/app/items/indoor.js
 runtime/comedy.js
 runtime/channel.js
 runtime/board.js
-src/app/story-kit.js
+src/app/tasks/routes.js
+src/app/tasks/story-kit.js
 runtime/story.js
 runtime/press_conference.js
 runtime/opening_scene.js

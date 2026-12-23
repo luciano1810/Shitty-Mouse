@@ -74,6 +74,9 @@ const TIDE_STRUCTURE=(()=>{
     CONTACT3.cityPart(x,z,r.half*2,.12,.02,4.31,theta,false,skin);
     return {jet,link:bridge};
   }
+  function destroyed(id){
+    return airframes.get(id)?.broken||bridges.get(id)?.broken;
+  }
   function available(id){
     const jet=airframes.get(id),link=bridges.get(id);
     return !!(jet&&link&&!jet.broken&&!jet._hidden&&!link.broken&&!link.travel&&!CITYBREACH.ruined(t.id));
@@ -155,6 +158,6 @@ const TIDE_STRUCTURE=(()=>{
     }
     return false;
   }
-  return {airframe:id=>airframes.get(id),amenity,pane,hole,hasPane,portal,threshold,aircraft,available,depart,retract,dock,breakBridge,
+  return {airframe:id=>airframes.get(id),amenity,pane,hole,hasPane,portal,threshold,aircraft,available,destroyed,depart,retract,dock,breakBridge,
     emptyStands:()=>missing(airframes),missingBridges:()=>missing(bridges),applyDepartures:plan=>TerminalEnvelope.applyDepartures(plan,available),collapse,strike};
 })();

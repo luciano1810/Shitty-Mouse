@@ -85,7 +85,7 @@ const TideStory=(()=>{
 
   function freshState(){
     return {
-      chapter:1,
+      chapter:1,interrupted:null,
       rumorChapter:0,
       mediaChapter:0,
       seenScore:0,
@@ -130,6 +130,18 @@ const TideStory=(()=>{
   function reset(){
     runOwner=G.pursuit;
     state=freshState();
+  }
+
+  function interrupt(chapter,reason){
+    const s=sync();
+    s.interrupted={chapter,reason};
+    s.pending.length=s.unseen.length=0;
+    s.pressOpen=s.pressScheduled=false;
+    s.cinema=null;s.flashAlpha=0;
+    unpin(s);
+    const arc=loadArchive();
+    if(chapter>arc.bestChapter){arc.bestChapter=chapter;saveArchive();}
+    UI3.toast('本局主线中断 · '+reason+'。可继续自由探索，下局重新挑战。','warn',6);
   }
 
   function style(){
@@ -443,6 +455,7 @@ const TideStory=(()=>{
   // 第 5 章地铁突围回到海湾中央站后合法直接开启第 6 章澄清发布会舞台
   function openPressNow(){
     const s=sync();
+    if(s.interrupted)return;
     if(s.revealed)return;
     s.pressScheduled=true;
     s.pressOpen=true;
@@ -812,6 +825,7 @@ const TideStory=(()=>{
   // 主事件入口：所有玩法事件上报于此，严格校验目击与事实账本
   function onAction(kind,x,y,floor=0,meta={}){
     const s=sync();
+    if(s.interrupted)return;
     if(typeof G==='undefined'||G.over)return;
     const px=Number.isFinite(x)?x:(typeof rat!=='undefined'?rat.x:0);
     const py=Number.isFinite(y)?y:(typeof rat!=='undefined'?rat.y:0);
@@ -904,6 +918,7 @@ const TideStory=(()=>{
   // 无人目击现场后来被路人/房东发现或踩中（暗影怪谈分支）
   function onDiscover(kind,x,y,actor,deedKeyOverride=null,majorOverride=false){
     const s=sync();
+    if(s.interrupted)return;
     if(typeof G==='undefined'||G.over)return;
     s.stealthScore+=2;
     s.verifiedCount++;
@@ -915,6 +930,7 @@ const TideStory=(()=>{
 
   function update(dt){
     const s=sync();
+    if(s.interrupted)return;
     if(!G.running||G.over)return;
     const now=G.t||0;
 
@@ -1052,6 +1068,7 @@ const TideStory=(()=>{
   // 人物 AI 随真实剧情状态演化（被 game/npc.js 调用）
   function guideNpc(n,dt){
     const s=sync();
+    if(s.interrupted)return false;
     if(!n||n.dead||n.floor!==0||G.inBuilding||n.fromCrowd||n.meeting||n.prankVisitor||n.pressActor)return false;
     if(n.state!=='walk'||n.fear>0.35||n.alarm)return false;
     const now=G.t||0;
@@ -1142,6 +1159,7 @@ const TideStory=(()=>{
 
   function cbdAdBroadcast(){
     const s=sync();
+    if(s.interrupted)return null;
     if(s.facts.cbdAdBought&&!s.ch3AdFlipped){
       const t=Math.max(0,(typeof G!=='undefined'?G.t:0)||0);
       return {tag:'形象广告',kind:'city',scene:'ins_trophy',
@@ -1180,11 +1198,13 @@ const TideStory=(()=>{
   // 极克制的地图小报实况：同样严格只描述本局真实发生过的局面！
   function mapNote(){
     const s=sync();
+    if(s.interrupted)return {chapter:s.interrupted.chapter,total:CHAPTERS.length,title:'本局主线中断',
+      area:'自由探索',note:s.interrupted.reason+'。下局可重新挑战。',style:style(),revealed:s.revealed,pressOpen:false,spot:null};
     const ch=CHAPTERS[Math.max(0,Math.min(CHAPTERS.length-1,s.chapter-1))];
     let note='老城一片平静，电视正播报潮湾保险连续七年零鼠患。';
     let spot=null;
     if(s.pressOpen&&!s.revealed){
-      note=`全城直播：潮湾保险因「${recentDeedText(2)||'近期丑闻'}」在中央站北侧大屏下召开澄清发布会（蓝线「中央线」→ 海湾中央站）`;
+      note=`全城直播：潮湾保险因「${recentDeedText(2)||'近期丑闻'}」在中央站北侧大屏下召开澄清发布会${StoryRoutes.running('blue')?'（蓝线「中央线」→ 海湾中央站）':'（请从地面前往）'}`;
       if(typeof PressConference!=='undefined'&&PressConference.site){
         const p=PressConference.site();
         if(p)spot=[+p.x.toFixed(1),+p.z.toFixed(1),'澄清发布会'];
@@ -1208,7 +1228,8 @@ const TideStory=(()=>{
     }else if(typeof Chapter45MirrorMetro!=='undefined'&&Chapter45MirrorMetro.stage>=1&&Chapter45MirrorMetro.stage<=4){
       note=Chapter45MirrorMetro.stage===1
         ?'专家鉴定会：从海湾中央站乘蓝线「中央线」1 站直达镜湖站，大闹自然博物馆、市政档案馆与城市音乐厅 F2！'
-        :'地面封锁突围：钻进镜湖站乘蓝线「中央线」甩猫直奔海湾中央站，杀进 12 米大屏下方最终澄清发布会！';
+        :Chapter45MirrorMetro.groundRoute()?Chapter45MirrorMetro.groundHint:'地面封锁突围：钻进镜湖站乘蓝线「中央线」甩猫直奔海湾中央站，杀进 12 米大屏下方最终澄清发布会！';
+      if(Chapter45MirrorMetro.stage===1&&Chapter45MirrorMetro.groundRoute())note='蓝线本局停运，请沿地面前往镜湖文化区。';
       spot=Chapter45MirrorMetro.currentSpot();
     }else if(s.protectedActive){
       note='生态反转：清岬湿地已将主角封为国家一级保护水鼠，保险公司与生态局正电视对骂';
@@ -1311,6 +1332,7 @@ const TideStory=(()=>{
 
   // 开局出门做主线引导期（第 1 章 / 第 2 章前半段，且追击 <= 2 级）：降低街猫追击概率，避免刚出门还没玩主线就被猫秒抓
   function isEarlyQuestGrace(){
+    if(sync().interrupted)return false;
     if(!G.running||G.over||G.inBuilding||G.floor!==0)return false;
     const lv=G.pursuit?G.pursuit.level:0;
     if(lv>2)return false;
@@ -1326,6 +1348,9 @@ const TideStory=(()=>{
   // 严格只返回玩家当前正在经历的章节故事与当前 1~3 个活跃目标，绝不剧透后续章节，也绝不把未做过的事标成已完成！
   function storyJournal(){
     const s=sync();
+    if(s.interrupted)return {chapter:s.interrupted.chapter,title:'第 '+s.interrupted.chapter+' 章 · 本局主线中断',
+      story:s.interrupted.reason+'，本局无法继续主线。你可以自由探索，完成其他任务，下局重新挑战。',
+      recap:'',quests:[],pinned:''};
     const os=typeof OpeningScene!=='undefined'?OpeningScene:null;
     const c2=typeof Chapter2Arcade!=='undefined'?Chapter2Arcade:null;
     const c3=typeof Chapter3CBD!=='undefined'?Chapter3CBD:null;
@@ -1417,9 +1442,12 @@ const TideStory=(()=>{
           add('ch2_van','搞翻游街「零鼠患」宣传车','沿真实马路一路开往星光影城，超前车道拉屎或贴车按 E 搞翻它',
             c2.van.x/T,c2.van.y/T,3.6,'洗地宣传车');
         }
-        if(c2.cinemaHeard||c2.stage===4){
-          add('ch2_cinema','闯入星光影城 F2 · 投出十米巨鼠','免费看《零鼠患公益大片》！走进星光影城乘电梯上二楼放映厅钻进放映光束',
-            c2.CINEMA.x,c2.CINEMA.z,2.8,'星光影城（免费电影）');
+        const screen=StoryRoutes.cinema();
+        if(screen&&(c2.cinemaHeard||c2.stage===4)){
+          if(screen!==c2.CINEMA)story='星光影城已毁，去'+screen.name+'也能完成放映。';
+          add('ch2_cinema','闯入'+screen.name+' · 投出十米巨鼠',
+            screen.outdoor?'接近露天银幕，钻进放映光束':'走进'+screen.name+'，乘电梯上二楼放映厅钻进放映光束',
+            screen.x,screen.z,2.8,screen.name+'（免费电影）');
         }
       }
     }else if(c3&&c3.stage>=1&&c3.stage<4){
@@ -1428,18 +1456,19 @@ const TideStory=(()=>{
       if(c3.stage===1){
         arcTitle='第 3 章 · 八十万大屏洗地';
         story=`${ch3Cause}！潮湾保险急忙砸下八十万包下海湾中央站北侧 12 米巨幕强行洗地，正在大屏下举办剪彩仪式。可从骑楼站乘蓝线「中央线」两站直达海湾中央站。`;
+        if(!StoryRoutes.running('blue'))story=ch3Cause+'！蓝线本局停运，请沿地面前往海湾中央站北侧 12 米大屏。';
         add('ch3_ribbon','破坏：12 米大屏八十万剪彩台','海湾中央站北侧大屏广场 → 按 E 冲断红绸或空中空投砸翻剪彩台',
           c3.PLAZA.x,c3.PLAZA.z,3.6,'破坏：12米大屏剪彩台',true);
-      }else if(c3.stage===2){
+      }else if(c3.stage===2&&!c3.directTower()){
         const rem=Math.max(1,2-c3.indoorCount);
         arcTitle='第 3 章 · 闹翻海湾新城 CBD';
         story=`12 米大屏剪彩台被你当众冲垮！副总裁仍在周边写字楼办着路演、黄金防鼠展与庆功婚宴——再破坏任意 ${rem} 处（当前 ${c3.indoorCount}/2）即可解锁东边中央广播塔总攻！点击下方任务可锁定 3D 方向标记。`;
-        if(!c3.financeDone)add('ch3_finance','铁港大厦 F2 · 破坏路演台与复印机','铁港大厦北门进大堂 → 乘电梯上二楼 → 按 E 或拉屎踩爆复印机/路演台',c3.SITES.finance.entX,c3.SITES.finance.entZ,2.8,'铁港大厦北门 · 破坏路演台',true);
-        if(!c3.mallDone)add('ch3_mall','都会广场 F2 · 破坏黄金防鼠盲盒展','都会广场西门进大堂 → 乘电梯上二楼 → 按 E 或拉屎掀翻 ¥9,999 黄金防鼠盒展台',c3.SITES.mall.entX,c3.SITES.mall.entZ,2.8,'都会广场西门 · 破坏黄金防鼠展',true);
-        if(!c3.hotelDone)add('ch3_hotel','南湾酒店 F2 · 破坏高管庆功婚宴','南湾酒店东门进大堂 → 乘电梯上二楼 → 按 E 或拉屎扑倒三层婚礼蛋糕香槟塔',c3.SITES.hotel.entX,c3.SITES.hotel.entZ,2.8,'南湾酒店东门 · 破坏婚宴蛋糕塔',true);
+        if(!c3.financeDone&&StoryRoutes.canVisit(c3.SITES.finance))add('ch3_finance','铁港大厦 F2 · 破坏路演台与复印机','铁港大厦北门进大堂 → 乘电梯上二楼 → 按 E 或拉屎踩爆复印机/路演台',c3.SITES.finance.entX,c3.SITES.finance.entZ,2.8,'铁港大厦北门 · 破坏路演台',true);
+        if(!c3.mallDone&&StoryRoutes.canVisit(c3.SITES.mall))add('ch3_mall','都会广场 F2 · 破坏黄金防鼠盲盒展','都会广场西门进大堂 → 乘电梯上二楼 → 按 E 或拉屎掀翻 ¥9,999 黄金防鼠盒展台',c3.SITES.mall.entX,c3.SITES.mall.entZ,2.8,'都会广场西门 · 破坏黄金防鼠展',true);
+        if(!c3.hotelDone&&StoryRoutes.canVisit(c3.SITES.hotel))add('ch3_hotel','南湾酒店 F2 · 破坏高管庆功婚宴','南湾酒店东门进大堂 → 乘电梯上二楼 → 按 E 或拉屎扑倒三层婚礼蛋糕香槟塔',c3.SITES.hotel.entX,c3.SITES.hotel.entZ,2.8,'南湾酒店东门 · 破坏婚宴蛋糕塔',true);
       }else{
         arcTitle='第 3 章 · 劫持 12 米全城大屏';
-        story='海湾新城接连出丑，潮湾保险却仍死霸着 12 米大屏滚动播放「绝对零鼠患」。东边中央广播塔东门进二楼新闻编辑部正是大屏的直播信号中枢！';
+        story=c3.directTower()?'已有多处会场被毁，中央广播塔总控台仍可直接进入。':'海湾新城接连出丑，潮湾保险却仍死霸着 12 米大屏滚动播放「绝对零鼠患」。东边中央广播塔东门进二楼新闻编辑部正是大屏的直播信号中枢！';
         add('ch3_tower','中央广播塔 F2 · 破坏 12 米大屏总控','中央广播塔东门进大堂 → 乘电梯上二楼 → 先踩复印机糊晕保安，再按 E 劫持导播台！',
           c3.SITES.tower.entX,c3.SITES.tower.entZ,2.9,'中央广播塔东门 · 劫持 12 米大屏',true);
       }
@@ -1448,21 +1477,29 @@ const TideStory=(()=>{
         ch=4;
         arcTitle='第 4 章 · 国际鼠害专家团反水';
         story=`八十万 12 米大屏已当众翻车，潮湾保险股价腰斩，首席拒赔官连夜高薪请来「国际专家团」赴镜湖文化区辟谣。从海湾中央站乘蓝线「中央线」1 站可达镜湖站（已完成 ${c45.ch4Count}/2 处）。`;
-        if(!c45.museumDone)add('ch4_museum','自然博物馆 F2 · 恐龙骨架鉴定会','蓝线至镜湖站 → 自然博物馆二楼，推倒恐龙骨架逼专家改口',c45.SITES.museum.entX,c45.SITES.museum.entZ,2.8,'自然博物馆 F2');
-        if(!c45.archiveDone)add('ch4_archive','市政档案馆 F2 · 曝光七年拒赔底档','市政档案馆二楼业务运营部，滑倒保安炸开绝密假档案柜',c45.SITES.archive.entX,c45.SITES.archive.entZ,2.8,'市政档案馆 F2');
-        if(!c45.concertDone)add('ch4_concert','城市音乐厅 F2 · 塞爆交响乐低音大号','城市音乐厅二楼，往巨型低音大号里塞屎搅翻定心音乐会',c45.SITES.concert.entX,c45.SITES.concert.entZ,2.8,'城市音乐厅 F2');
+        if(c45.groundRoute())story='蓝线本局停运。沿地面前往镜湖文化区，在下列现场完成两处（已完成 '+c45.ch4Count+'/2）。';
+        if(!c45.museumDone&&StoryRoutes.canVisit(c45.SITES.museum))add('ch4_museum','自然博物馆 F2 · 恐龙骨架鉴定会','自然博物馆二楼，推倒恐龙骨架逼专家改口',c45.SITES.museum.entX,c45.SITES.museum.entZ,2.8,'自然博物馆 F2');
+        if(!c45.archiveDone&&StoryRoutes.canVisit(c45.SITES.archive))add('ch4_archive','市政档案馆 F2 · 曝光七年拒赔底档','市政档案馆二楼业务运营部，滑倒保安炸开绝密假档案柜',c45.SITES.archive.entX,c45.SITES.archive.entZ,2.8,'市政档案馆 F2');
+        if(!c45.concertDone&&StoryRoutes.canVisit(c45.SITES.concert))add('ch4_concert','城市音乐厅 F2 · 塞爆交响乐低音大号','城市音乐厅二楼，往巨型低音大号里塞屎搅翻定心音乐会',c45.SITES.concert.entX,c45.SITES.concert.entZ,2.8,'城市音乐厅 F2');
       }else{
         ch=5;
-        arcTitle='第 5 章 · 蓝线地铁甩猫突围';
-        const toCentral=c45.stage>=3;
-        story=toCentral
-          ?'你已钻进蓝线「中央线」地铁！摆脱车厢里的追捕，坐 1 站就能回到海湾中央站地面。'
-          :'镜湖文化区的专家全线反水，潮湾保险联合物业封锁了地面路口！听说镜湖站蓝线「中央线」地铁照常通车，可直达海湾中央站。';
-        add('ch5_metro',
-          toCentral?'乘蓝线至海湾中央站冲出地面':'钻进镜湖站乘蓝线地铁突围',
-          toCentral?'蓝线「中央线」1 站直达海湾中央站，冲出闸机重返地面':'镜湖站入口（蓝线中央线）→ 坐 1 站回海湾中央站',
-          toCentral?c45.CENTRAL_ST.x:c45.MIRROR_ST.x,toCentral?c45.CENTRAL_ST.z:c45.MIRROR_ST.z,2.9,
-          toCentral?'海湾中央站':'镜湖站（蓝线）');
+        if(c45.groundRoute()){
+          arcTitle='第 5 章 · 地面突围';
+          story=c45.groundHint;
+          add('ch5_metro','沿地面前往海湾中央站','从地面接近海湾中央站，前往北侧大屏',
+            c45.CENTRAL_ST.x,c45.CENTRAL_ST.z,2.9,'海湾中央站 · 地面路线');
+        }else{
+          arcTitle='第 5 章 · 蓝线地铁甩猫突围';
+          const toCentral=c45.stage>=3;
+          story=toCentral
+            ?'你已钻进蓝线「中央线」地铁！摆脱车厢里的追捕，坐 1 站就能回到海湾中央站地面。'
+            :'镜湖文化区的专家全线反水，潮湾保险联合物业封锁了地面路口！听说镜湖站蓝线「中央线」地铁照常通车，可直达海湾中央站。';
+          add('ch5_metro',
+            toCentral?'乘蓝线至海湾中央站冲出地面':'钻进镜湖站乘蓝线地铁突围',
+            toCentral?'蓝线「中央线」1 站直达海湾中央站，冲出闸机重返地面':'镜湖站入口（蓝线中央线）→ 坐 1 站回海湾中央站',
+            toCentral?c45.CENTRAL_ST.x:c45.MIRROR_ST.x,toCentral?c45.CENTRAL_ST.z:c45.MIRROR_ST.z,2.9,
+            toCentral?'海湾中央站':'镜湖站（蓝线）');
+        }
       }
     }else if(s.pressOpen&&!s.revealed){
       ch=6;
@@ -1476,37 +1513,46 @@ const TideStory=(()=>{
       arcTitle='第 7 章 · 东埠港冷链与海鲜霸权';
       const cnt=(c78.crabDone?1:0)+(c78.cryoDone?1:0)+(c78.hotelDone?1:0);
       story=`你在澄清发布会上那句「I AM SHITTY MOUSE.」已传遍全城！潮湾保险急忙把重心转往东埠港靠海鲜与冷链保单回血。可乘红线「海湾线」直达东埠港站（已完成 ${cnt}/2 处）。`;
-      if(!c78.crabDone)add('ch7_crab','水产品冷库 F1 · 爆缸放生帝王蟹','红线「海湾线」→ 东埠港站，进水产品冷库一楼踹爆帝王蟹霸权水箱',970,554,2.4,'水产品冷库 F1');
-      if(!c78.cryoDone)add('ch7_cryo','冷链物流仓 F1 · 冰封全仓大漂移','东埠港冷链物流仓一楼，扳开零下 30℃ 主阀让保镖全员冰面漂移',1031,70,2.4,'冷链物流仓 F1');
-      if(!c78.hotelDone)add('ch7_hotel','东港大酒店 F2 · 万亿港务签约宴','进东港大酒店乘电梯上二楼，在万亿零鼠患合同上盖下鼠王大印',1045,63,2.4,'东港大酒店 F2');
+      if(!c78.crabDone&&StoryRoutes.canVisit(c78.port.crab))add('ch7_crab','水产品冷库 F1 · 爆缸放生帝王蟹','红线「海湾线」→ 东埠港站，进水产品冷库一楼踹爆帝王蟹霸权水箱',970,554,2.4,'水产品冷库 F1');
+      if(!c78.cryoDone&&StoryRoutes.canVisit(c78.port.cryo))add('ch7_cryo','冷链物流仓 F1 · 冰封全仓大漂移','东埠港冷链物流仓一楼，扳开零下 30℃ 主阀让保镖全员冰面漂移',1031,70,2.4,'冷链物流仓 F1');
+      if(!c78.hotelDone&&StoryRoutes.canVisit(c78.port.hotel))add('ch7_hotel','东港大酒店 F2 · 万亿港务签约宴','进东港大酒店乘电梯上二楼，在万亿零鼠患合同上盖下鼠王大印',1045,63,2.4,'东港大酒店 F2');
     }else if(c78&&c78.activeStage===2){
       ch=8;
       if(!c78.wetlandDone){
         arcTitle='第 8 章 · 清岬湿地生态普查';
         story='东埠港接连失守，港股大跌，西装理赔员正满城追捕 SHITTY MOUSE。听说清岬湿地公园有一群生态科考老法师架着长焦寻访绝迹的「黄金水鼠」——可乘蓝线或绿线至青岬站。';
         add('ch8_wetland','前往清岬湿地观测点认证国宝','蓝线/绿线 → 青岬站，在观鸟长焦镜头前按 E 或拉屎获封国家一级保护水鼠',746,800,2.3,'清岬湿地观测点');
-      }else if(!c78.theatreDone){
+      }else if(!c78.theatreDone&&StoryRoutes.canVisit(c78.cape.theatre)){
         arcTitle='第 8 章 · 国家一级保护水鼠授勋';
         story='神反转！生态局已正式盖章你是全球仅存一只国家一级保护「黄金水鼠」，还反手罚了潮湾保险两千万！望潮剧院二楼正举办荣誉市民授勋大会，保安也已改为仪仗护卫。';
         add('ch8_theatre','望潮剧院 F2 · 登台领取荣誉金牌','望潮剧院二楼放映厅，仪仗护卫列队敬礼，按 E 或拉屎上台受勋',979,745,2.4,'望潮剧院 F2');
       }else{
         arcTitle='第 8 章 · 生态局 VS 潮湾保险直播对质';
         story='望潮剧院授勋礼刚刚落幕，气急败坏的潮湾保险副总正和生态局局长在隔壁灯塔酒店二楼港湾火锅开直播对质，两方已经快吵翻天了。';
+        if(!c78.theatreDone)story='望潮剧院已毁。生态局与潮湾保险的对质宴仍在灯塔酒店二楼进行。';
         add('ch8_hotpot','灯塔酒店 F2 · 掀翻直播对质火锅宴','灯塔酒店二楼港湾火锅，按 E 或拉屎引爆生态局与保险副总直播互殴',1007,728,2.4,'灯塔酒店 F2');
       }
     }else if(c910&&c910.activeStage===1){
       ch=9;
-      if(!c910.artDone){
+      if(!c910.artDone&&StoryRoutes.canVisit(c910.sites.art)){
         arcTitle='第 9 章 · 白帆岛戒严与艺术馆';
         story='火锅宴直播互殴后，失控的潮湾保险副总自费雇来退役防暴坦克封锁白帆岛！可乘红线「海湾线」至白帆站，海风美术馆二楼正拍卖一幅 ¥500 万的纯白画布。';
         add('ch9_art','海风美术馆 F2 · 空白画布拍卖会','红线「海湾线」→ 白帆站，在海风美术馆二楼空白画布按 E 或拉屎留作',1266,316,2.6,'海风美术馆 F2');
-      }else if(!c910.tankDone){
+      }else if(!c910.tankDone&&c910.tankReachable()){
         arcTitle='第 9 章 · 星岸中心防暴坦克';
         story='你在海风美术馆留下的《零赔付的凝视》已当场拍出八百万天价！潮湾保险雇来的 40 吨退役防暴坦克正停在星岸中心门前耀武扬威。';
-        add('ch9_tank','星岸中心 · 让防暴坦克原地漂移','在星岸中心门前坦克履带前拉屎或按 E（也可进 F2 导播室锁死直播）',1197,327,2.8,'星岸中心坦克');
+        if(!c910.artDone){
+          story='海风美术馆已毁，星岸中心二楼的导播室仍可切断直播。';
+          const booth=c910.sites.starbank;
+          add('ch9_tank','星岸中心 · 锁死直播','进入二楼导播室锁死直播',booth.entX,booth.entZ,2.8,'星岸中心导播室');
+        }else{
+          const choice=StoryRoutes.canVisit(c910.sites.starbank)?'（也可进 F2 导播室锁死直播）':'';
+          add('ch9_tank','星岸中心 · 让防暴坦克原地漂移','在星岸中心门前坦克履带前拉屎或按 E'+choice,1197,327,2.8,'星岸中心坦克');
+        }
       }else{
         arcTitle='第 9 章 · 终极董事会清算';
         story='防暴坦克踩屎大漂移已登上全球热搜第一！潮湾保险董事长与法务总监正躲在白帆之门二楼召开最后保命董事会，仍死守着「纯金零赔付巨印」。';
+        if(!c910.tankDone)story='美术馆与导播室已毁，仍可直接进入白帆之门的董事会。';
         add('ch9_gate','白帆之门 F2 · 砸碎纯金零赔付巨印','进白帆之门乘电梯上二楼最终董事会，按 E 或拉屎砸碎巨印',1191,389,2.6,'白帆之门 F2');
       }
     }else if((c910&&c910.activeStage>=2)||s.chapter>=11){
@@ -1516,7 +1562,8 @@ const TideStory=(()=>{
         ?'白帆之门董事会崩盘，纯金零赔付巨印已被砸碎！法务总监慌乱中喊漏了嘴：全城只剩帆影码头潮声号、白帆机场 T1 与东北角核电站三处终极禁地还在死守。'
         :'全城已拉响最高级别戒严，市民纷纷议论帆影码头潮声号、白帆机场 T1 与东北角核电站已全面进入战备状态。';
       add('ch10_marina','禁地 A · 帆影码头潮声号客轮','红线「海湾线」→ 帆影码头站，登船撞翻货箱偏转船舵（真结局 A）',1289.5,636,3.2,'帆影码头潮声号');
-      add('ch10_airport','禁地 B · 白帆机场 T1 客机','红线「海湾线」→ 白帆机场站，收齐四张飞行笔记驾机冲天（真结局 B）',1370,574,3.2,'白帆机场 T1');
+      if(StoryRoutes.flightPossible())add('ch10_airport','禁地 B · 白帆机场 T1 客机','红线「海湾线」→ 白帆机场站，收齐四张飞行笔记驾机冲天（真结局 B）',1370,574,3.2,'白帆机场 T1');
+      if(!StoryRoutes.flightPossible())story='机场已无法起飞，仍可前往帆影码头或核电站。';
       add('ch10_plant','禁地 C · 东北角核电站红按钮','白帆北岛主路直冲东北角核电站，踩下红色终极按钮（真结局 C）',1472,143,3.2,'东北角核电站');
     }else{
       ch=Math.min(10,Math.max(1,s.chapter));
@@ -1524,10 +1571,6 @@ const TideStory=(()=>{
       story='潮湾市的街巷暗流涌动，看看电视新闻或打开大地图追踪最新热点事件！';
     }
 
-    // 若之前锁定的任务已不再属于当前阶段，自动解除锁定
-    if(s.pinnedQuestId&&!quests.some(q=>q.id===s.pinnedQuestId)){
-      s.pinnedQuestId='';
-    }
     return {chapter:ch,title:arcTitle,story,recap,quests,pinned:s.pinnedQuestId};
   }
 
@@ -1535,37 +1578,44 @@ const TideStory=(()=>{
     return storyJournal().quests;
   }
 
+  // 只撤销自己放置的目的地，途中玩家手动重标或改选短任务时保留新标记。
+  function unpin(s){
+    if(s.destination&&s.destination===CITYUI.getWaypoint())CITYUI.clearWaypoint();
+    s.pinnedQuestId='';s.destination=null;
+  }
+  function pointTo(s,q){
+    s.destination=CITYUI.setWaypoint(q.x,q.z,q.label);
+  }
   function pinQuest(id){
-    const s=sync();
-    if(!id||s.pinnedQuestId===id){
-      s.pinnedQuestId='';
-      if(typeof CITYUI!=='undefined'&&CITYUI.clearWaypoint)CITYUI.clearWaypoint();
-      return null;
-    }
-    const q=questList().find(item=>item.id===id&&!item.done);
-    if(!q){
-      s.pinnedQuestId='';
-      return null;
-    }
+    const s=sync(),same=s.pinnedQuestId===id;
+    unpin(s);
+    if(!id||same)return null;
+    const q=questList().find(item=>item.id===id);
+    if(!q)return null;
     s.pinnedQuestId=q.id;
-    if(typeof CITYUI!=='undefined'&&CITYUI.setWaypoint){
-      CITYUI.setWaypoint(q.x,q.z,q.label);
-    }
+    pointTo(s,q);
     return q;
+  }
+  function refreshPin(){
+    const s=sync();
+    if(!s.pinnedQuestId)return;
+    const q=questList().find(item=>item.id===s.pinnedQuestId);
+    if(!q){unpin(s);return;}
+    const p=s.destination;
+    if(p&&p===CITYUI.getWaypoint()&&q.label!==p.name)pointTo(s,q);
   }
 
   // 统一主线标点：若玩家在任务本锁定了某个主线任务，室外全城持续显示该锁定方向标记；未锁定时按近景感知距离自动显示/隐藏
   function activeMarker(){
     if(!G.running||G.over||G.inHole||G.inPipe)return null;
     const s=sync();
+    if(s.interrupted)return null;
     // 1. 室内优先给出当前所在剧情楼层的电梯/目标标点
     if(G.inBuilding)return StoryKit.activeMarker();
     // 2. 室外若玩家在「主线任务」面板手动锁定了某个任务，全城无视距离持续锁定方向标点（完成后自动解锁）！
     if(s.pinnedQuestId&&G.floor===0){
       const q=questList().find(item=>item.id===s.pinnedQuestId);
-      if(!q||q.done){
-        s.pinnedQuestId='';
-      }else{
+      if(q){
         return {x:q.x,z:q.z,y:q.y||2.6,label:q.label,maxDist:9999,pinned:true,destroy:!!q.destroy};
       }
     }
@@ -1592,7 +1642,7 @@ const TideStory=(()=>{
     reset,sync,update,onAction,onDiscover,guideNpc,
     cbdAdBroadcast,claimMultiplier,pressDialogues,dirPhrase,dirTo,
     startCinema,cinemaSnapshot,mapNote,resolveEnding,isEarlyQuestGrace,activeMarker,
-    storyJournal,questList,pinQuest,
+    storyJournal,questList,pinQuest,refreshPin,interrupt,
     openPressNow,pushNews,
     PRESS_MIN_LOSS,PRESS_MIN_SCANDALS,
     get state(){return sync();},

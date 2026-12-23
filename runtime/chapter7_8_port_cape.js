@@ -392,9 +392,9 @@ const Chapter78PortCape=(()=>{
   }
 
   function nextCh7Site(){
-    if(!crabDone)return CH7_SITES.crab;
-    if(!cryoDone)return CH7_SITES.cryo;
-    if(!hotelDone)return CH7_SITES.hotel;
+    if(!crabDone&&StoryRoutes.canVisit(CH7_SITES.crab))return CH7_SITES.crab;
+    if(!cryoDone&&StoryRoutes.canVisit(CH7_SITES.cryo))return CH7_SITES.cryo;
+    if(!hotelDone&&StoryRoutes.canVisit(CH7_SITES.hotel))return CH7_SITES.hotel;
     return null;
   }
 
@@ -405,7 +405,7 @@ const Chapter78PortCape=(()=>{
     }
     if(activeStage===2){
       if(!wetlandDone)return {x:WETLAND.x,z:WETLAND.z,y:2.3,label:'清岬湿地·国宝观测点'};
-      if(!theatreDone)return {x:CH8_SITES.theatre.entX,z:CH8_SITES.theatre.entZ,y:2.4,label:CH8_SITES.theatre.short};
+      if(!theatreDone&&StoryRoutes.canVisit(CH8_SITES.theatre))return {x:CH8_SITES.theatre.entX,z:CH8_SITES.theatre.entZ,y:2.4,label:CH8_SITES.theatre.short};
       if(!hotpotDone)return {x:CH8_SITES.hotpot.entX,z:CH8_SITES.hotpot.entZ,y:2.4,label:CH8_SITES.hotpot.short};
     }
     return null;
@@ -463,7 +463,7 @@ const Chapter78PortCape=(()=>{
       const t=outdoorTarget();
       if(!t||Math.hypot(t.x-rat.x/T,t.z-rat.y/T)>45)return '';
       if(!wetlandDone)return '清岬湿地公园观鸟镜头前按 E 或拉屎，认证国家一级保护水鼠！';
-      if(!theatreDone)return '已获评国宝「黄金水鼠」！仪仗保安护送：进望潮剧院 F2 按 E 或拉屎登台授勋！';
+      if(!theatreDone&&StoryRoutes.canVisit(CH8_SITES.theatre))return '已获评国宝「黄金水鼠」！仪仗保安护送：进望潮剧院 F2 按 E 或拉屎登台授勋！';
       if(!hotpotDone)return '进灯塔酒店 F2 港湾火锅：按 E 或拉屎掀翻生态局与潮湾保险的直播对质宴！';
     }
     return '';
@@ -551,11 +551,9 @@ const Chapter78PortCape=(()=>{
   }
 
   return {
-    reset,update,offer,use,activeMarker,currentSpot,tutorialPrompt,
-    STORY_BUILDING_IDS:[
-      CH7_SITES.crab.id,CH7_SITES.cryo.id,CH7_SITES.hotel.id,
-      CH8_SITES.theatre.id,CH8_SITES.hotpot.id
-    ],
+    cleanup,reset,update,offer,use,activeMarker,currentSpot,tutorialPrompt,
+    port:CH7_SITES,cape:CH8_SITES,
+    owns:b=>activeStage>0&&activeStage<3&&!!siteInfoOf(b),
     get activeStage(){return activeStage;},
     get crabDone(){return crabDone;},
     get cryoDone(){return cryoDone;},
