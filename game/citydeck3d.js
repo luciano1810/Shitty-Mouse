@@ -148,7 +148,7 @@ const CITYDECK = (function(){
   }
   function move(r,dt){
     if(r.deck?.roof)return ROOFS3.move(dt);
-    if(typeof rat!=='undefined' && r===rat && ROOFS3.approach(dt))return true;
+    if(r===rat && ROOFS3.approach(dt))return true;
     let x=r.x/tile,z=r.y/tile,p=r.deck;
     // 重生、切场景和调试定位都不能继承原桥面。
     if(p && Math.hypot(x-p.x,z-p.z)>.52)r.deck=p=null;

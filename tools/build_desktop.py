@@ -34,6 +34,7 @@ def streamline_files(args):
 
 
 def export(args):
+    subprocess.run(["node", ROOT / "tools/build/scripts.cjs"], check=True)
     dlls = streamline_files(args)
     name, lib, exe = TARGETS[args.target]
     cache = args.cache.expanduser().resolve()

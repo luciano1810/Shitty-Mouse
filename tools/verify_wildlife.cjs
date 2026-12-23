@@ -42,6 +42,7 @@ const args = process.argv.slice(2);
 if (args[0] === '--case' && args.length === 2 && cases.includes(args[1])) {
   runCase(args[1]);
 } else {
+  require('./build/scripts.cjs').check();
   const requested = new Set(args.length ? args : cases);
   for (const file of requested) {
     if (!cases.includes(file)) throw new Error('Unknown game check: ' + file);

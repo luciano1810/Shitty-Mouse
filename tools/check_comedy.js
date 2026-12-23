@@ -133,7 +133,7 @@
   look.y=.4;
   TideBoard.aim({...eye,z:205},look,.46);assert.equal(look.y,.4,'normal pitch outside plaza');
   TideBoard.aim(eye,look,.2);assert.ok(look.y>eye.y);
-  G.inBuilding={id:b.id};assert.equal(TideBoard.frame(),null);
+  G.inBuilding={id:b.id,building:CITY3D.getBuilding(b.id)};assert.equal(TideBoard.frame(),null);
 
   // 在路人脚下拉屎：落点进入脚边就立刻有反应，不靠滑倒抽签。人站在主角身后（落点贴脚）
   // 或正前方（主角吻部贴着鞋，落点在一个身长之外）都算。花枝鼠把人吓开，卡皮巴拉和

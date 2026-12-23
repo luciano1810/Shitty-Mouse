@@ -11,9 +11,8 @@ global.TIDE_MARINA_LAYOUT=require('../runtime/marina_layout.js');
 // Parsing the shipped sources first gives a filename and line number even
 // when construction of the native JavaScriptCore context cannot complete.
 const vm=require('node:vm');
-const manifest=fs.readFileSync(path.join(__dirname,'../runtime/scripts.lst'),'utf8').trim().split(/\r?\n/);
-for(const file of [...manifest,'runtime/diagnostics.js','runtime/rail_inspect.js']){
-  if(!file||file.startsWith('#'))continue;
+const manifest=require('./build/scripts.cjs').check();
+for(const {path:file} of [...manifest.scripts,...manifest.diagnostics]){
   new vm.Script(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),{filename:file});
 }
 const text=fs.readFileSync(path.join(__dirname,'../runtime/lots.js'),'utf8');
@@ -646,6 +645,7 @@ for(const [i,r] of ramps.entries()){
 // Drive the game's deck resolver along each access pair. Leave the exit
 // laterally onto the street, then enter from ground level on the other ramp.
 const deck=require('../game/citydeck3d.js');
+global.rat=null; // The probe is a road user, not the playable actor.
 global.RoadDamage={gap:()=>false};
 deck.build(c);
 function driveAccess(foot){
@@ -692,6 +692,7 @@ for(const ix of c.interchanges){
   for(const foot of ix.landings)driveAccess(foot);
 }
 delete global.RoadDamage;
+delete global.rat;
 const quays=[];
 function seam(id,k,other){
   const p=roads.get(id).points.at(k);

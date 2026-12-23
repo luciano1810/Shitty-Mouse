@@ -3,6 +3,7 @@
 # executable or Godot.app. MACOS_TEMPLATE is the matching macos.zip.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd -P)
+node "$root/tools/build/scripts.cjs"
 cache=${TIDE_BUILD_DIR:-/private/tmp/tide-godot-build}
 godot=${GODOT:-}
 template=${MACOS_TEMPLATE:-}

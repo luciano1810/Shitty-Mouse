@@ -15,6 +15,7 @@ def main():
     parser.add_argument('--film', action='store_true', help='record gameplay and 32 kHz mixer cues with --capture')
     args = parser.parse_args()
     src = Path(__file__).resolve().parents[1]
+    subprocess.run(["node", src / "tools/build/scripts.cjs"], check=True)
     engine = Path(os.environ.get('GODOT', '/Applications/Godot.app'))
     if engine.is_dir():
         engine = engine / 'Contents/MacOS/Godot'

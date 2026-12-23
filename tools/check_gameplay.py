@@ -19,6 +19,7 @@ def main():
     subset.add_argument("--newbay", action="store_true", help="Check New Bay City shops and both island transfers")
     args = cli.parse_args()
     src = Path(__file__).resolve().parents[1]
+    subprocess.run(["node", src / "tools/build/scripts.cjs"], check=True)
     engine = Path(os.environ.get("GODOT", "/Applications/Godot.app"))
     if engine.is_dir():
         engine = engine / "Contents/MacOS/Godot"

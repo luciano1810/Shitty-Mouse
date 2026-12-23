@@ -351,6 +351,10 @@ function tidePrepare(){
   return 'ready';
 }
 function tideBoot(){
+  // Validate the host boundary once, before starting the first round.
+  for(const [name,fn] of Object.entries({tideTick,tidePrepare,tideMap,'Tide.command':Tide.command,'Tide.resetRound':Tide.resetRound})){
+    if(typeof fn!=='function')throw new Error('runtime/session.js -> '+(name.startsWith('Tide.')?'runtime/controls.js -> ':'')+name+' missing');
+  }
   try{const s=JSON.parse(localStorage.getItem('sm3.cam'));if(s)C3.setSettings(s);}catch(_){}
   return tideSnapshot();
 }

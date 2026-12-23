@@ -1,0 +1,118 @@
+// manifest.json owns the order. Never topologically sort side-effectful scripts.
+// Edit path/alias/late in that file; --sync derives the other fields and list.
+// The fast check (default) needs only built-in Node modules, even in a clean tree.
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const {createHash} = require('node:crypto');
+const root = path.resolve(__dirname,'../..');
+const manifestPath = path.join(__dirname,'manifest.json');
+const listPath = path.join(root,'runtime/scripts.lst');
+const read = () => JSON.parse(fs.readFileSync(manifestPath,'utf8'));
+const requireOk = (condition, reason) => { if (!condition) throw new Error(reason); };
+const all = m => [...m.scripts,...m.diagnostics];
+const digest = src => createHash('sha256').update(src).digest('hex');
+
+function validate(m) {
+  const records = all(m);
+  const paths = new Set(), providers = new Map(), index = new Map();
+  requireOk(m.bootstrap === m.scripts[0]?.path, 'First script must be '+m.bootstrap+' before preference injection');
+  for (const [i,record] of records.entries()) {
+    const file = record.path;
+    requireOk(!paths.has(file),'Duplicate script '+file);
+    paths.add(file);
+    index.set(record,i);
+    for (const name of record.provides) {
+      requireOk(!providers.has(name),'Duplicate provider of '+name+': '+providers.get(name)?.path+' and '+file);
+      providers.set(name,record);
+    }
+  }
+  function provider(record,name,chain) {
+    const dep = providers.get(name);
+    const label = chain.map(d=>d.path).concat(name).join(' -> ');
+    requireOk(dep, 'Missing dependency '+label);
+    requireOk(index.get(record)>=m.scripts.length || index.get(dep)<m.scripts.length,
+      'Release depends on editor diagnostic '+label+' ('+dep.path+')');
+    return dep;
+  }
+  const visited = new Set(), stack = [];
+  function visit(record) {
+    if (visited.has(record)) return;
+    requireOk(!stack.includes(record),'Initialization cycle: '+stack.concat(record).map(d=>d.path).join(' -> '));
+    stack.push(record);
+    for (const name of record.deps) visit(provider(record,name,stack));
+    stack.pop();
+    visited.add(record);
+  }
+  records.forEach(visit);
+  for (const record of records) {
+    for (const name of record.deps) {
+      const dep = providers.get(name);
+      requireOk(index.get(dep)<index.get(record),'Initialization order: '+record.path+' -> '+name+' -> '+dep.path);
+    }
+    for (const name of record.runtime) provider(record,name,[record]);
+    for (const name of record.optional) {
+      requireOk(m.external.includes(name)||providers.has(name),'Unclassified capability: '+record.path+' -> '+name);
+    }
+  }
+  requireOk(providers.get('Tide')===m.scripts[0],'Bootstrap must provide Tide');
+  for (const name of ['tideBoot','tideTick','tideMap','tidePrepare']) {
+    requireOk(providers.has(name) && index.get(providers.get(name))<m.scripts.length,'Host -> missing '+name);
+  }
+  return paths;
+}
+
+function discover(dir) {
+  const base = path.join(root,dir);
+  if (!fs.existsSync(base)) return [];
+  return fs.readdirSync(base,{withFileTypes:true}).flatMap(item=>{
+    const file=dir+'/'+item.name;
+    return item.isDirectory() ? discover(file) : file.endsWith('.js') ? [file] : [];
+  });
+}
+function format(m) {
+  const rows = items => '[\n    '+items.map(o=>JSON.stringify(o)).join(',\n    ')+'\n  ]';
+  return '{\n  "bootstrap": '+JSON.stringify(m.bootstrap)+',\n  "external": '+JSON.stringify(m.external)+
+    ',\n  "scripts": '+rows(m.scripts)+',\n  "diagnostics": '+rows(m.diagnostics)+'\n}\n';
+}
+function check({sync=false,refresh=false}={}) {
+  const m=read();
+  const {inspect}=sync ? require('./analyze.cjs') : {};
+  for (const r of all(m)) {
+    const file=path.join(root,r.path);
+    requireOk(fs.existsSync(file),'Missing script '+r.path);
+    const source=fs.readFileSync(file,'utf8').replace(/\r\n/g,'\n');
+    const stamp=digest(source);
+    if (sync && (refresh || r.sha256!==stamp)) {
+      const {exports,uses}=inspect(r.path,source);
+      r.provides=[...new Set([...exports,...r.alias||[]])].sort();
+      r.deps=[];r.runtime=[];r.optional=[];
+      for (const [name,weight] of uses) {
+        if (r.provides.includes(name)) continue;
+        if (!weight || m.external.includes(name)) r.optional.push(name);
+        else if (weight===2&&!r.late?.[name]) r.deps.push(name);
+        else r.runtime.push(name);
+      }
+      r.sha256=stamp;
+    }
+    requireOk(stamp===r.sha256,'Stale declarations for '+r.path+'; run node tools/build/scripts.cjs --sync');
+  }
+  const declared=validate(m);
+  for (const file of ['game','runtime','src','vendor','tests/harness'].flatMap(discover)) {
+    requireOk(declared.has(file),'Unregistered script '+file);
+  }
+  const list=m.scripts.map(r=>r.path+'\n').join('');
+  if (sync) {
+    fs.writeFileSync(manifestPath,format(m));
+    fs.writeFileSync(listPath,list);
+  } else {
+    requireOk(fs.readFileSync(listPath,'utf8').replace(/\r\n/g,'\n')===list,'Stale runtime/scripts.lst');
+  }
+  return m;
+}
+if (require.main===module) {
+  const refresh=process.argv.includes('--refresh');
+  const m=check({sync:refresh||process.argv.includes('--sync'),refresh});
+  console.log(m.scripts.length+' scripts, '+m.diagnostics.length+' diagnostics. Bootstrap: '+m.bootstrap);
+}
+module.exports={root,read,check,validate};
