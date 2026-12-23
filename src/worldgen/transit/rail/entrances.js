@@ -147,7 +147,7 @@ function stationApproachesPlan({region, COLS, inLegacy, isNew, landforms, landGr
       for(var d=9.1;d<14.1;d+=.5)consider(t,d,side);
     // A wider boulevard may need a longer suspended passage before the stairs.
     // Its two ends still project to the same platform and street coordinates.
-    if(region && !hub.entrance){
+    if(!hub.entrance){
       spanLimit=24;
       for(const side of [hub.side,-hub.side])for(let t=-11;t<=5;t+=.5)
         for(let d=9.1;d<spanLimit;d+=.5)consider(t,d,side);
