@@ -25,7 +25,7 @@ const TideBoard=(()=>{
   // At the top of the player's normal look gesture, tip the line of sight
   // up towards the screen. The spring arm, yaw, input and collisions stay put.
   function aim(eye,look,pitch){
-    if(G3.catchState())return;
+    if(Capture.active())return;
     // Clear the north lintel before framing the opposite building. A deliberate
     // downward look or a turn away immediately releases the automatic framing.
     const plaza=clamp((204-eye.z)/2,0,1)*clamp((eye.z-193)/4,0,1)*

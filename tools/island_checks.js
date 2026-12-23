@@ -436,6 +436,6 @@
   };
   Tide.readback=()=>({errors:faults.splice(0),count:checks.length,samples,sea:measure(),
     live:G3.started&&G.pursuit&&G.floor===0&&TIDE_ISLES.hud()?[TIDE_ISLES.hud().kind]:[],
-    focus:G3.booted?G3.focusState()?.target?.label:null,
-    drops:G3.started?G.total:0,y:G3.started?G3.ratPose()?.y:0});
+    focus:G3.booted?Interactions.focus?.t?.label:null,
+    drops:G3.started?G.total:0,y:G3.started?ActorModels.ratPose()?.y:0});
 })();

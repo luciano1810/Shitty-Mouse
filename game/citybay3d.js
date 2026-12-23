@@ -210,7 +210,7 @@ const CBAY = (function () {
     const cw=house?200:512,ch=house?56:168,cols=house?10:4;
     if(!sheet || sheet.count===cols*Math.floor(2048/ch)){
       finishSheet();
-      const cv=document.createElement('canvas');cv.width=2048;cv.height=2048;
+      const cv=inkCanvas(2048,2048);
       sheet={cv,g:cv.getContext('2d'),count:0,bins:new Map()};
     }
     const {g,bins}=sheet;

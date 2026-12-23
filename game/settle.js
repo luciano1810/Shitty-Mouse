@@ -34,7 +34,7 @@ function gameOver(kind='unknown'){
     ? ['被猫拦住了', '猫按住了你的鼻尖。你们大眼瞪小眼，一直等到住户赶来。']
     : DEATH_TEXT[kind] || ['意外出局', '潮湾保险正在调查现场。'];
 
-  G3.closeClaim();
+  Capture.closeClaim();
   G.deathBy=kind;
   const report=REPORT3.compute({G});
   report.requests=Satire.attachment();
@@ -43,7 +43,6 @@ function gameOver(kind='unknown'){
   if(!entry.rate)entry.denial=Satire.denial(entry.d);
   const result=recordScore(entry);
   CITYUI.close();
-  document.exitPointerLock();
   Casebook.finish(entry);
   const story=TideStory.resolveEnding(kind);
   Tide.conclusion={title:t[0],reason:t[1],...claim,result,report,story};

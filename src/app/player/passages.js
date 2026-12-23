@@ -30,7 +30,7 @@ function pipeRoute(o){
 }
 function usePipe(o){
   const route=pipeRoute(o);
-  if(!route||G.over||G3.catchState())return false;
+  if(!route||G.over||Capture.active())return false;
   G.pipe=route;G.inPipe=true;rat.pushed=null;
   if(dist(route.x,route.y,rat.x,rat.y)>.1*TILE)rat.ang=Math.atan2(route.y-rat.y,route.x-rat.x);
   rat.vx=rat.vy=rat.dashT=rat.slipT=0;

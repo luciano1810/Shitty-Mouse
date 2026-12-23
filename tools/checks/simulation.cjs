@@ -46,7 +46,6 @@ function simulate(){
   };
   // Match the title's grace period. Replay the press, hold and release before
   // each simulation step so spending and cooldown must match the real input.
-  rat.inv=frames[0].state.player[9];
   for(const f of frames){
     if(f.i===4)rat.charging=true;
     if(f.i===6){

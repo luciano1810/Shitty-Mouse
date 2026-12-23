@@ -26,7 +26,7 @@ const Comedy=(()=>{
   }
   function empty(){
     sync();
-    if(!ground()||G.inHole||s.gas>G.t||G3.catchState())return;
+    if(!ground()||G.inHole||s.gas>G.t||Capture.state())return;
     s.gas=G.t+1.35;tiny();
     const a=rat.ang,point=rearPoint(rat.x,rat.y,a);
     FX3.spray(point.x/TILE,point.y/TILE,a,HERO3.active.body.height,'#efdca9');
@@ -362,7 +362,7 @@ const Comedy=(()=>{
   function pose(T,react,speed,force,act,action){
     sync();
     const now=G.t,calm=rat.hero==='capybara',ham=rat.hero==='hamster';
-    const grab=G3.catchState();
+    const grab=Capture.state();
     if(grab){T.startled=clamp(1-grab.t*.95,0,1);T.lid=0;return;}
     const full=clamp((rat.gut/CFG.gutMax-.73)*3.7,0,1);
     T.red=clamp(s.hot-now,0,1);

@@ -33,7 +33,7 @@ const C3 = (function(){
   api.settings = settings;
 
   /* ---------- 内部状态 ---------- */
-  let camera = null, dom = null;
+  let camera = null;
   let yaw = Math.PI * 0.18;
   let pitch = DEF.pitch;
   let baseY = 0;
@@ -41,7 +41,6 @@ const C3 = (function(){
 
   let dragging = false;
   let lastX = 0, lastY = 0;
-  let lockLook = false;
   let lastUserT = -99;
   let camTime = 0;
 
@@ -448,69 +447,32 @@ const C3 = (function(){
   /* =========================================================
      初始化
      ========================================================= */
-  api.init = function(cam, canvas){
-    camera = cam;
-    dom = canvas;
-    _ray.far = 40;
+  api.init = function(cam){
+    camera=cam;
+    _ray.far=40;
     loadSettings();
     applyFov();
     api.reset();
+  };
 
-    dom.addEventListener('contextmenu', e => e.preventDefault());
-
-    dom.addEventListener('pointerdown', e => {
-      if (e.button === 2 || e.button === 1){
-        dragging = true;
-        lastX = e.clientX; lastY = e.clientY;
-        api.touchDrag = e.pointerType === 'touch';
-        try { dom.setPointerCapture(e.pointerId); } catch (err) {}
-        e.preventDefault();
-      }
-    });
-
-    const endDrag = e => {
-      if (!dragging) return;
-      dragging = false;
-      try { dom.releasePointerCapture(e.pointerId); } catch (err) {}
-    };
-    dom.addEventListener('pointerup', endDrag);
-    dom.addEventListener('pointercancel', endDrag);
-
-    dom.addEventListener('pointermove', e => {
-      /* 指针锁定：视角 1:1 跟手，灵敏度由 settings.sens 缩放 */
-      if (lockLook && document.pointerLockElement === dom){
-        const mx = nv(e.movementX, 0), my = nv(e.movementY, 0);
-        if (mx || my){
-          const s = cl(nv(settings.sens, 1), LIM.sens[0], LIM.sens[1]);
-          yaw -= mx * 0.0036 * s;
-          pitch = cl(pitch + my * 0.0028 * s * (settings.invertY ? -1 : 1), VIEW_PITCH[0], VIEW_PITCH[1]);
-          lastUserT = camTime;
-        }
-        return;
-      }
-      if (!dragging) return;
-      const dx = e.clientX - lastX, dy = e.clientY - lastY;
-      lastX = e.clientX; lastY = e.clientY;
-      const s = cl(nv(settings.sens, 1), LIM.sens[0], LIM.sens[1]);
-      yaw -= dx * 0.0055 * s;
-      pitch = cl(pitch + dy * 0.0040 * s * (settings.invertY ? -1 : 1), VIEW_PITCH[0], VIEW_PITCH[1]);
-      lastUserT = camTime;
-    });
-
-    dom.addEventListener('wheel', e => {
-      const step = (e.deltaMode === 1 ? 0.12 : e.deltaMode === 2 ? 0.5 : 0.0022);
-      settings.dist = cl(settings.dist + e.deltaY * step, LIM.dist[0], LIM.dist[1]);
-      saveSettings();
-      e.preventDefault();
-    }, { passive: false });
-
-    document.addEventListener('pointerlockchange', () => {
-      lockLook = document.pointerLockElement === dom;
-      if (lockLook) lastUserT = camTime;
-    });
-
-    /* 注意：不再用双击切换 pointer lock。左键点击由 game3d 请求锁定，
-       Esc 由 game3d 暂停并释放；这里只负责右键拖拽。 */
+  api.resumeLook=()=>{if(!Tide.mobile)lastUserT=camTime;};
+  api.startDrag=(x,y)=>{dragging=true;lastX=x;lastY=y;};
+  api.endDrag=()=>{dragging=false;};
+  api.mouseLook=(x,y,dx,dy,locked)=>{
+    if(!locked){
+      if(!dragging)return;
+      dx=x-lastX;dy=y-lastY;
+      lastX=x;lastY=y;
+    }
+    if(!dx&&!dy)return;
+    const s=cl(settings.sens,LIM.sens[0],LIM.sens[1]);
+    yaw-=dx*(locked?.0036:.0055)*s;
+    pitch=cl(pitch+dy*(locked?.0028:.004)*s*(settings.invertY?-1:1),VIEW_PITCH[0],VIEW_PITCH[1]);
+    lastUserT=camTime;
+  };
+  api.wheel=delta=>{
+    settings.dist=cl(settings.dist+delta*.0022,LIM.dist[0],LIM.dist[1]);
+    saveSettings();
   };
 
   /* =========================================================

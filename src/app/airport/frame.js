@@ -5,7 +5,7 @@ const TIDE_FRAME = (() => {
     const a=TerminalFrame.transfer(r,inward);
     C3.yaw-=a;
     C3.reframe(inward?inv:fwd);
-    G3.turnFrame(a,inward?inv:fwd);
+    ActorModels.turnFrame(a,inward?inv:fwd);
   }
   function start(){
     const [x,z]=spawn();

@@ -110,7 +110,7 @@ const Mischief=(()=>{
     return root&&root===Evidence.of(a)&&root.scope===WRECK3.layer()&&local(a);
   }
   function slideCat(c,x0,y0){
-    if(!rolling(c)||G3.catchState())return;
+    if(!rolling(c)||Capture.active())return;
     const dx=c.x-x0,dy=c.y-y0,d2=dx*dx+dy*dy;
     const speed=Math.hypot(c.slideVX,c.slideVY);
     if(d2<.001||speed<70)return;

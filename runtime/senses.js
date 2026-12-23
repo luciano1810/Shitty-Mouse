@@ -21,7 +21,7 @@ const Senses=(()=>{
     if(signals.length>18)signals.shift();
   }
   function steps(sp){
-    if(G.inHole||rat.hidden>0||G3.catchState())return;
+    if(G.inHole||rat.hidden>0||Capture.active())return;
     const power=rat.sprinting||sp>CFG.ratSpeed*1.18?12:rat.hero==='rat'?1.25:rat.hero==='hamster'?3.2:5;
     noise(rat.x,rat.y,power*(G.evt?.noise??1)*(G.quietT>0?.45:1),'steps');
   }
@@ -149,7 +149,7 @@ const Senses=(()=>{
     return false;
   }
   function status(){
-    if(G.inPipe||rat.deck||BAYRAIL.active()||G.over||G3.catchState()||(typeof TideSewer!=='undefined'&&TideSewer.active()))return '';
+    if(G.inPipe||rat.deck||BAYRAIL.active()||G.over||Capture.active()||(typeof TideSewer!=='undefined'&&TideSewer.active()))return '';
     let search='',chase=0;
     for(const a of [...G.cats,...G.pursuit.units]){
       if(a.floor!==G.floor||a.dead||a.stun>0||a.slideT>0||dist(a.x,a.y,rat.x,rat.y)>10*TILE)continue;

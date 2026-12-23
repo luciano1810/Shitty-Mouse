@@ -1,7 +1,7 @@
 // node tools/verify_wildlife.cjs tools/check_channel.js
 (()=>{
   'use strict';
-  const saved={...G},alert=document.body.classList.contains('pursuit-alert');
+  const saved={...G};
   const {started,paused}=G3;
   const kinds=['city','food','air','rail','person','car','cat'];
   const slotSec=TideChannel.SLOT_SECONDS||10;
@@ -18,7 +18,6 @@
   }
   function step(seconds){G.t+=seconds;G.livedTime+=seconds;CITY_NEWS.update();}
   try{
-    document.body.classList.remove('pursuit-alert');
     Object.assign(G,{over:false,running:true,t:0,livedTime:0,inBuilding:null,news:[],killfeed:[],
       npcPanics:0,fires:[],floor:0});
     PURSUIT.reset();
@@ -128,6 +127,5 @@
   }finally{
     Object.assign(G3,{started,paused});
     Object.assign(G,saved);
-    if(alert)document.body.classList.add('pursuit-alert');
   }
 })();

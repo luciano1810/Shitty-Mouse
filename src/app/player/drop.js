@@ -1,8 +1,8 @@
 function doPoop(force){
-  if(G3.catchState()||G3.paused||!G3.started)return false;
+  if(Capture.active()||G3.paused||!G3.started)return false;
   const pile=releasePile(force);
   if(!pile)return false;
-  G3.feedDrop(pile);
+  ImpactFeedback.feedDrop(pile);
   if(!I3.busy())I3.play('poop',null,null);
   return true;
 }

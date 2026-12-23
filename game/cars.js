@@ -33,7 +33,7 @@ function playerSkid(c){
   return c && (c.ratIncidentUntil>G.t || c.slipT>0 && (!G.pursuit || c.ratIncidentUntil>0));
 }
 function trafficImpact(car,a){
-  if(G.pursuit && a.hunt && G3.catchState())return false;
+  if(G.pursuit && a.hunt && Capture.active())return false;
   return !car.crashed && !car.launched && car.speed>10 && !a.dead && !a.launched &&
     (playerSkid(car) || trafficRisk(a));
 }

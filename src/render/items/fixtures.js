@@ -92,8 +92,7 @@ function fixtureModels({capture,fixture,releaseFixture}){
   const poolMats = {};
   function poolTexture(){
     if (poolTex) return poolTex;
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = 64;
+    const cv = inkCanvas(64,64);
     const g = cv.getContext('2d');
     const grd = g.createRadialGradient(32, 32, 2, 32, 32, 30);
     grd.addColorStop(0, 'rgba(255,255,255,0.95)');

@@ -20,72 +20,28 @@ var localStorage={
   setItem(k,v){if(Tide.prefs[k]!==String(v)){Tide.prefs[k]=String(v);Tide.changed=true;}},
   removeItem(k){delete Tide.prefs[k];Tide.changed=true;}
 };
-function matchMedia(q){return {matches:Tide.mobile && /coarse|hover: none/.test(q),addEventListener(){},removeEventListener(){}};}
 const nativeTimers=new Map();
 let timerId=0;
 function setTimeout(f,ms=0,...args){nativeTimers.set(++timerId,[Tide.time+ms*.001,f,args]);return timerId;}
 function clearTimeout(i){nativeTimers.delete(i);}
-function requestAnimationFrame(f){return setTimeout(()=>f(performance.now()),12);}
-function cancelAnimationFrame(id){clearTimeout(id);}
 Tide.advanceTimers=dt=>{
   Tide.time+=dt;
   if(nativeTimers.size)for(const [k,t] of nativeTimers)if(t[0]<=Tide.time){
     nativeTimers.delete(k);t[1](...t[2]);
   }
 };
-class EventHub{
-  constructor(){this.handlers={};}
-  addEventListener(k,f){(this.handlers[k]??=[]).push(f);}
-  removeEventListener(k,f){if(this.handlers[k])this.handlers[k]=this.handlers[k].filter(g=>g!==f);}
-  send(type,o={}){
-    const e=Object.assign({type,isTrusted:true,target:this,currentTarget:this,preventDefault(){},
-      stopPropagation(){},stopImmediatePropagation(){this.abort=true;}},o);
-    for(const f of this.handlers[type]||[]){f(e);if(e.abort)break;}
-    return e;
-  }
+// 贴图绘制由桌面原生画布或 Mac 上的 CoreGraphics 处理。只为纹理分配句柄。
+function inkCanvas(width=300,height=150){
+  return typeof __canvas==='function'?__canvas(width,height):new InkCanvas(width,height);
 }
-const inputBus=new EventHub();
-var addEventListener=inputBus.addEventListener.bind(inputBus), removeEventListener=inputBus.removeEventListener.bind(inputBus);
-class UiSignal extends EventHub{
-  constructor(id){
-    super();this.id=id;this.textContent='';this.style={setProperty(k,v){this[k]=v;}};
-    this.dataset={};this.hidden=false;this.children=[];this.named={};
-    const tokens=new Set();
-    this.classList={add:(...k)=>k.forEach(x=>tokens.add(x)),remove:(...k)=>k.forEach(x=>tokens.delete(x)),
-      toggle:(k,on=!tokens.has(k))=>on?tokens.add(k):tokens.delete(k),contains:k=>tokens.has(k)};
-  }
-  get firstElementChild(){return this.children[0]||this.querySelector('first');}
-  get lastElementChild(){return this.children.at(-1)||this.querySelector('last');}
-  appendChild(c){this.children.push(c);c.parentNode=this;return c;}
-  append(...items){for(const i of items)this.appendChild(i);}
-  remove(){if(this.parentNode)this.parentNode.children=this.parentNode.children.filter(n=>n!==this);}
-  getBoundingClientRect(){return {x:0,y:0,width:innerWidth,height:innerHeight,left:0,top:0,right:innerWidth,bottom:innerHeight};}
-  get clientWidth(){return innerWidth;}get clientHeight(){return innerHeight;}
-  setAttribute(k,v){this[k]=v;}
-  getAttribute(k){return this[k];}
-  querySelector(k){return this.named[k]??=new UiSignal(k);}
-  querySelectorAll(){return [];}
-  blur(){}focus(){}setPointerCapture(){}releasePointerCapture(){}
-  requestPointerLock(){document.pointerLockElement=this;document.send('pointerlockchange');}
-}
-var document=Object.assign(new EventHub(),{
-  body:new UiSignal('body'),head:new UiSignal('head'),hidden:false,pointerLockElement:null,
-  elements:Object.create(null),
-  getElementById(k){return this.elements[k]??=k==='c'||k==='c3'?new InkCanvas(k):new UiSignal(k);},
-  createElement(tag){return tag==='canvas'?(typeof __canvas==='function'?__canvas(300,150):new InkCanvas('')):new UiSignal(tag);},
-  querySelector(k){return this.getElementById(k.replace(/^#/,''));},
-  querySelectorAll(){return [];},
-  exitPointerLock(){if(this.pointerLockElement){this.pointerLockElement=null;this.send('pointerlockchange');}}
-});
 let nextInk=0;
 const retiredCanvas=typeof FinalizationRegistry==='function'?new FinalizationRegistry(id=>__ink(-1,id)):null;
-class InkCanvas extends UiSignal{
-  constructor(id){super(id);this._w=300;this._h=150;this.ink=++nextInk;retiredCanvas?.register(this,this.ink);}
+class InkCanvas{
+  constructor(w,h){this._w=w;this._h=h;this.ink=++nextInk;retiredCanvas?.register(this,this.ink);}
   get width(){return this._w;}set width(v){this._w=Math.max(1,v|0);this.reset();}
   get height(){return this._h;}set height(v){this._h=Math.max(1,v|0);this.reset();}
   reset(){if(this.ctx)this.ctx.reset();}
   getContext(kind){return kind==='2d'?(this.ctx??=new InkPainter(this)):null;}
-  toDataURL(){return 'internal:'+this.ink;}
 }
 class InkGradient{
   constructor(p){this.p=p;this.stops=[];}
@@ -98,7 +54,7 @@ class InkPainter{
   constructor(canvas){this.canvas=canvas;this.id=canvas.ink;this.reset();}
   reset(){
     this.val={...inkDefaults};this.stack=[];
-    if(!this.canvas.id)__ink(0,this.id,this.canvas.width,this.canvas.height);
+    __ink(0,this.id,this.canvas.width,this.canvas.height);
   }
   fillRect(x,y,w,h){__ink(1,this.id,x,y,w,h);}
   strokeRect(x,y,w,h){__ink(2,this.id,x,y,w,h);}
@@ -122,7 +78,7 @@ class InkPainter{
   translate(x,y){__ink(20,this.id,x,y);}
   scale(x,y){__ink(21,this.id,x,y);}
   rotate(a){__ink(22,this.id,a);}
-  setTransform(...p){if(!this.canvas.id)__ink(23,this.id,...p);}
+  setTransform(...p){__ink(23,this.id,...p);}
   transform(...p){__ink(24,this.id,...p);}
   resetTransform(){this.setTransform(1,0,0,1,0,0);}
   setLineDash(arr){__ink(25,this.id,...arr);}

@@ -104,7 +104,7 @@
   }
   function pipeStart(pair){
     const o=MAP[G.floor].objs.find(o=>o.kind==='pipe'&&o.pair===pair);
-    clean();move(o.x+.5,o.y+.95);G3.clearInput();
+    clean();move(o.x+.5,o.y+.95);PlayInput.clear();
     rat.ang=-Math.PI/2;C3.yaw=0;C3.pitch=.36;C3.snap();
     check(!!pipeRoute(o),'open pipe '+pair,{floor:G.floor,x:o.x,y:o.y});
   }
@@ -139,7 +139,7 @@
     const hole=MAP.ground.objs.find(o=>o.kind==='hole');
     check(!!hole,'old town holes');
     if(hole){
-      move(hole.x+.5,hole.y+.5);G3.clearInput();clean();C3.snap();
+      move(hole.x+.5,hole.y+.5);PlayInput.clear();clean();C3.snap();
       check(Burrow.focus()?.ref===hole,'reachable mouse hole');
     }
   }
@@ -151,7 +151,7 @@
     check(Casebook.snapshot().history.stamps===before,'repeated challenge event is idempotent');
     rat.inv=0;
     check(!Senses.sees({x:rat.x+3,y:rat.y,floor:G.floor},3),'burrow breaks line of sight');
-    check(!G3.catchCat(null)&&!G3.catchState(),'cannot grab burrowed hero');
+    check(!Capture.catchCat(null)&&!Capture.state(),'cannot grab burrowed hero');
     clean();
   }
   function catalog(){
@@ -218,8 +218,8 @@
   }
   function caught(n){
     clean();rat.inv=0;rat.gut=n;rat.slack=.91;rat.leakCd=0;
-    G3.catchCat(null);check(!!G3.catchState(),'catch');
-    check(!!G3.catchState()&&Tide.struggle[1].includes('无法挣脱')===(rat.gut<=0),'catch eligibility');
+    Capture.catchCat(null);check(!!Capture.state(),'catch');
+    check(!!Capture.state()&&Tide.struggle[1].includes('无法挣脱')===(rat.gut<=0),'catch eligibility');
   }
   function mall(){
     clean();
@@ -550,7 +550,7 @@
     if(!tracked)return;
     const a=TIDE_RUNAWAY.state(),local=TIDE_FRAME.inside();
     const xy=local?TIDE_FRAME.at(rat.x/TILE,rat.y/TILE):[rat.x/TILE,rat.y/TILE];
-    const pos=new THREE.Vector3(xy[0],a?.y??G3.ratPose().y,xy[1]);
+    const pos=new THREE.Vector3(xy[0],a?.y??ActorModels.ratPose().y,xy[1]);
     const cam=local?TIDE_FRAME.camera(R3.camera.position):R3.camera.position.clone();
     if(tracked.last){
       tracked.step=Math.max(tracked.step,pos.distanceTo(tracked.last));
@@ -824,10 +824,10 @@
     const pursuit=G.pursuit,officer={role:'police',x:rat.x,y:rat.y,borderUntil:G.t+5};
     pursuit.map=MAP[0];pursuit.units.push(officer);
     rat.inv=0;
-    check(!PATROL3.sees(officer)&&!G3.catchPursuer(officer),'no street grab through tunnel ceiling');
+    check(!PATROL3.sees(officer)&&!Capture.catchPursuer(officer),'no street grab through tunnel ceiling');
     const loss=pursuit.loss;
     PURSUIT.update(1/60,true);
-    check(!pursuit.map&&!pursuit.units.length&&!G3.catchState()&&pursuit.loss===loss,'clear pending street attacks');
+    check(!pursuit.map&&!pursuit.units.length&&!Capture.state()&&pursuit.loss===loss,'clear pending street attacks');
     rat.inv=420;
     G.evtNext=0;updateEvents(.1);
     check(!G.evt&&!eventScene().walkers.length,'tunnel excludes random events');
@@ -1174,8 +1174,8 @@
     if(tracked)fly();
     const result={errors,count:seen.length,cart_id:cart?.id||0,hero:rat.hero,loss:G.pursuit?.loss||0,gut:rat.gut,
       drops:G.total,spray:!!rat.spray,cd:rat.cd,
-      quest:G.quest?.id||'',hide:G.inHole,entries:G.holeSaves,caught:!!G3.catchState(),escapes:G.pursuit?.escapes||0,work:Response3.stats(),
-      correct:!G.pursuit||correctLedger(),pouch:rat.pouch||0,pipe:!!G.inPipe,y:G3.ratPose()?.y||0,
+      quest:G.quest?.id||'',hide:G.inHole,entries:G.holeSaves,caught:!!Capture.state(),escapes:G.pursuit?.escapes||0,work:Response3.stats(),
+      correct:!G.pursuit||correctLedger(),pouch:rat.pouch||0,pipe:!!G.inPipe,y:ActorModels.ratPose()?.y||0,
       stage:TIDE_RUNAWAY.state()?.stage||'',airY:TIDE_RUNAWAY.state()?.pose?.height||0,
       crash:!!G.pursuit&&district('crash')};
     errors=[];return result;

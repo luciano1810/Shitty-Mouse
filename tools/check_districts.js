@@ -383,7 +383,7 @@
       // 连续跨过多个三帧缓存周期，验证真正交给 HUD 的屏幕坐标。
       const prevTarget=BAYRAIL.target;
       const cam=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.035,340);
-      C3.init(cam,document.createElement('canvas'));
+      C3.init(cam);
       try{
         BAYRAIL.target=DistrictPlay.metroOffer;
         for(let frame=0;frame<12;frame++){
@@ -393,14 +393,14 @@
           rat.x=mev.x;rat.y=mev.y;
           cam.position.set(mev.x/TILE,mev.baseY+.65,mev.y/TILE+3);
           cam.updateMatrixWorld(true);
-          G3.updatePointer(dt);
+          FocusView.update();
           const focus=Tide.focus;
           assert.equal(focus?.label,mev.label,'moving train retains trolley prompt');
           assert.ok(Math.abs(focus.screen.x-innerWidth*.5)<.01&&Math.abs(focus.screen.y-innerHeight*.5)<.01,
             'co-moving prompt stays centered on frame '+frame);
         }
         BAYRAIL.target=()=>null;
-        G3.updatePointer(dt);
+        FocusView.update();
         assert.equal(Tide.focus,null,'rail prompt clears on the first frame out of reach');
       }finally{
         BAYRAIL.target=prevTarget;

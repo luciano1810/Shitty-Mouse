@@ -411,9 +411,9 @@ const CITY_NEWS = (function(){
     fires=G.fires.length;
     // 轨道、桥面不运行街区的 CX.update，也要让旧快讯按时离开。
     while (G.news.length && G.t-G.news[0].t>=9.5) G.news.shift();
-    if (G.t<next || document.body.classList.contains('pursuit-alert')) return;
+    if (G.t<next) return;
     if(series&&series.index<updates.length){
-      if(!G3.catchState()&&G.t-(G.killfeed?.at(-1)?.t??-100)>=3.6)issuePart();
+      if(!Capture.active()&&G.t-(G.killfeed?.at(-1)?.t??-100)>=3.6)issuePart();
       return;
     }
     let best;

@@ -26,7 +26,7 @@ const {nearestThreatOwner,ownerAlertFromWitness,ownerPoopKO,ownerSeesRat,ownerSl
   slide:(o,x,y)=>Mischief.slideHuman(o,x,y),
   mopped:(o,p)=>Antics.mopped(o,p),
   special:(o,dt)=>Antics.step(o,dt),
-  capture:o=>G3.catchOwner(o),
+  capture:o=>Capture.catchOwner(o),
   lost(){questTick('escape',1);Casebook.event('lost');},
   footstep(o,speed){
     AU.emit('footstep',{x:o.x,y:o.y,surface:surfaceAt(o.x,o.y,o.floor),speed});

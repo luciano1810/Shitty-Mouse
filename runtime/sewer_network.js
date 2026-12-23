@@ -289,7 +289,7 @@ const TideSewer = (() => {
       return;
     }
     if (!R3.scene) return;
-    let player = G3.ratGroup?.();
+    let player = ActorModels.ratGroup?.();
     while (player?.parent && player.parent !== R3.scene) player = player.parent;
     for (const obj of R3.scene.children) {
       if (obj === root || obj === player || obj.isLight || obj.isCamera) continue;

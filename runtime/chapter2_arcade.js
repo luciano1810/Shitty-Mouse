@@ -42,7 +42,7 @@ const Chapter2Arcade=(()=>{
   let van=null; // {x,y,ang,wpIdx,state:'patrol'|'skid'|'wrecked',skidT,vx,vy,spin,nextBark,nextHorn,lastFlyer,wheelRoll,steer}
   let vanCar=null;
   let vanRoot=null,vanBody=null,vanWheelMesh=null,vanWheelSpec=null,vanStrobe=null,vanWaveRing=null,vanDriver=null;
-  let vanBuilt=false,vanDone=false,vanDoneAt=-99,vanOldPoops=new Set(),cinemaHeard=false;
+  let vanBuilt=false,vanDone=false,vanOldPoops=new Set(),cinemaHeard=false;
 
   // 2-4 星光影城：门外红毯爆米花车（绝不在雨里搭露天白板！）+ 真正进入星光影城室内 F1 大堂 → F2/F3 真放映厅巨幕首映！
   let cinEntryRoot=null,cinEntryBuilt=false;
@@ -109,7 +109,7 @@ const Chapter2Arcade=(()=>{
     activeStage=0;
     runnerIdx=0;runnerNextBark=0;lastDropPos=null;
     teaDone=vanDone=cinDone=cinMovieSeen=false;
-    teaDoneAt=vanDoneAt=cinDoneAt=-99;
+    teaDoneAt=cinDoneAt=-99;
     vanOldPoops=new Set();
     cinemaHeard=false;
     teaTableKicked=teaAirdropKO=false;
@@ -214,34 +214,28 @@ const Chapter2Arcade=(()=>{
       }
 
       // 背后高位自发光《● LIVE 紧急辟谣直播间》高清双面横幅（PlaneGeometry 保证文字绝对正立，1024×512 + sRGB + Mipmaps 清晰锐利，下沿抬高至 y=1.82 绝不遮挡主播！）
-      let signMat=new THREE.MeshBasicMaterial({color:0xfff4d6});
-      if(typeof document!=='undefined'&&document.createElement){
-        try{
-          const cv=document.createElement('canvas');
-          cv.width=1024;cv.height=512;
-          const ctx=cv.getContext('2d');
-          ctx.fillStyle='#102a3d';ctx.fillRect(0,0,1024,512);
-          ctx.fillStyle='#d42222';ctx.fillRect(0,0,1024,158);
-          ctx.fillStyle='#ffcf3d';ctx.fillRect(0,158,1024,16);
-          ctx.fillStyle='#ffffff';
-          ctx.beginPath();ctx.arc(108,79,24,0,PI*2);ctx.fill();
-          ctx.font='900 76px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
-          ctx.fillStyle='#5c0808';ctx.fillText('LIVE  紧急辟谣直播间',156,86);
-          ctx.fillStyle='#ffffff';ctx.fillText('LIVE  紧急辟谣直播间',152,82);
-          ctx.textAlign='center';
-          ctx.font='900 96px sans-serif';
-          ctx.fillStyle='#06141f';ctx.fillText('潮湾连续七年零鼠患',515,296);
-          ctx.fillStyle='#fffcf2';ctx.fillText('潮湾连续七年零鼠患',512,292);
-          ctx.font='800 54px sans-serif';
-          ctx.fillStyle='#06141f';ctx.fillText('现场免费试吃 · 绝无鼠患',514,424);
-          ctx.fillStyle='#ffdc5e';ctx.fillText('现场免费试吃 · 绝无鼠患',512,421);
-          const tex=new THREE.CanvasTexture(cv);
-          tex.encoding=THREE.sRGBEncoding;
-          tex.generateMipmaps=true;
-          tex._releaseCanvas=true;
-          signMat=new THREE.MeshBasicMaterial({map:tex});
-        }catch(_){}
-      }
+      const cv=inkCanvas(1024,512);
+      const ctx=cv.getContext('2d');
+      ctx.fillStyle='#102a3d';ctx.fillRect(0,0,1024,512);
+      ctx.fillStyle='#d42222';ctx.fillRect(0,0,1024,158);
+      ctx.fillStyle='#ffcf3d';ctx.fillRect(0,158,1024,16);
+      ctx.fillStyle='#ffffff';
+      ctx.beginPath();ctx.arc(108,79,24,0,PI*2);ctx.fill();
+      ctx.font='900 76px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
+      ctx.fillStyle='#5c0808';ctx.fillText('LIVE  紧急辟谣直播间',156,86);
+      ctx.fillStyle='#ffffff';ctx.fillText('LIVE  紧急辟谣直播间',152,82);
+      ctx.textAlign='center';
+      ctx.font='900 96px sans-serif';
+      ctx.fillStyle='#06141f';ctx.fillText('潮湾连续七年零鼠患',515,296);
+      ctx.fillStyle='#fffcf2';ctx.fillText('潮湾连续七年零鼠患',512,292);
+      ctx.font='800 54px sans-serif';
+      ctx.fillStyle='#06141f';ctx.fillText('现场免费试吃 · 绝无鼠患',514,424);
+      ctx.fillStyle='#ffdc5e';ctx.fillText('现场免费试吃 · 绝无鼠患',512,421);
+      const tex=new THREE.CanvasTexture(cv);
+      tex.encoding=THREE.sRGBEncoding;
+      tex.generateMipmaps=true;
+      tex._releaseCanvas=true;
+      const signMat=new THREE.MeshBasicMaterial({map:tex});
       // 黑色金属背板 + 前后双面正立 PlaneGeometry 高清画面（抬高到 y=2.48，绝不旋转90度发糊、也不遮挡主播！）
       const backPlate=new THREE.Mesh(RIG.boxG(0.10,1.38,2.98),new THREE.MeshLambertMaterial({color:0x1b232b}));
       backPlate.position.set(0.72,2.48,0);
@@ -449,8 +443,7 @@ const Chapter2Arcade=(()=>{
 
   // 两侧与尾门共用一张画布，文字始终朝外，追车时也能看到任务标识。
   function campaignPanelMaterial(){
-    const cv=document.createElement('canvas');
-    cv.width=768;cv.height=256;
+    const cv=inkCanvas(768,256);
     const ctx=cv.getContext('2d');
     ctx.fillStyle='#fff5d9';
     ctx.fillRect(0,0,768,256);
@@ -648,7 +641,7 @@ const Chapter2Arcade=(()=>{
 
   function wreckVan(mode){
     if(!van||van.state!=='patrol'||vanDone)return false;
-    vanDone=true;vanDoneAt=G.t||0;
+    vanDone=true;
     van.state='skid';
     van.skidT=1.15;
     const sp=260;
@@ -1401,18 +1394,12 @@ const Chapter2Arcade=(()=>{
       const maskMesh=RIG.meshOf(maskParts,RIG.matBody());
       g.add(maskMesh);
 
-      let screenMat=new THREE.MeshBasicMaterial({color:0x102a27});
-      if(typeof document!=='undefined'&&document.createElement){
-        try{
-          cinMovieCanvas=document.createElement('canvas');
-          cinMovieCanvas.width=1920;cinMovieCanvas.height=800;
-          cinMovieTex=new THREE.CanvasTexture(cinMovieCanvas);
-          cinMovieTex.encoding=THREE.sRGBEncoding;
-          cinMovieTex.generateMipmaps=true;
-          screenMat=new THREE.MeshBasicMaterial({map:cinMovieTex});
-          renderCinemaMovie(G.t||0,null);
-        }catch(_){}
-      }
+      cinMovieCanvas=inkCanvas(1920,800);
+      cinMovieTex=new THREE.CanvasTexture(cinMovieCanvas);
+      cinMovieTex.encoding=THREE.sRGBEncoding;
+      cinMovieTex.generateMipmaps=true;
+      const screenMat=new THREE.MeshBasicMaterial({map:cinMovieTex});
+      renderCinemaMovie(G.t||0,null);
       cinHallMovieScreen=new THREE.Mesh(new THREE.PlaneGeometry(movieW,movieH),screenMat);
       cinHallMovieScreen.rotation.y=PI; // 正面朝北 (-Z) 面向观众席与放映机，2.40:1 比例完全端正不拉伸！
       cinHallMovieScreen.position.set(screenX,1.38,screenZ-0.195);

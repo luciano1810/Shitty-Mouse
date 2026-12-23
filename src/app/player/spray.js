@@ -1,6 +1,6 @@
 const {sprayBlocked,beginSpray,sprayInput,advanceSpray}=sprayMotion({
   rail:()=>Tide.railState(),onRail:()=>BAYRAIL.active(),onPassage,rearPoint,
-  locked:()=>G3.catchState()||TIDE_RUNAWAY.active()||TIDE_ISLES.locked(),
+  locked:()=>Capture.active()||TIDE_RUNAWAY.active()||TIDE_ISLES.locked(),
   inLift:()=>CITYGAME.isRiding()||CITYUI.isPickerOpen(),
   dash:()=>sfx.dash(),
   land(t,point,rail,passage,angle){

@@ -162,11 +162,11 @@ const FINISH3={
       dur:Math.min(.64,Math.max(.38,.34+maxR*.015))};
   }
 };
-Tide.framebuffer=canvas=>({
-  domElement:canvas,shadowMap:{},capabilities:{maxTextureSize:8192},
+Tide.framebuffer=()=>({
+  width:innerWidth,height:innerHeight,shadowMap:{},capabilities:{maxTextureSize:8192},
   info:{render:{calls:0,triangles:0}},
   ratio:1,setPixelRatio(v){this.ratio=v;},getPixelRatio(){return this.ratio;},
-  setSize(w,h){this.domElement.width=w;this.domElement.height=h;},setClearColor(){}
+  setSize(w,h){this.width=w;this.height=h;},setClearColor(){}
 });
 (()=>{
   const view=new THREE.Frustum(),viewSphere=new THREE.Sphere(),clip=new THREE.Matrix4();

@@ -24,7 +24,7 @@
   assert.ok(doPoop(1));
   const first=G.poops[0];
   near(first.x,x-HERO3.active.body.back*TILE);near(first.y,y);
-  assert.equal(G3.feedLog().at(-1).name,'poopFull');
+  assert.equal(ImpactFeedback.log().at(-1).name,'poopFull');
   const height=FX3.hitDebug().rings.at(-1).y;
   assert.ok(Number.isFinite(height)&&Math.abs(height)<.2);
   for(const dt of [.024,.064,.039,.12,.10])travel(dt);
@@ -48,7 +48,7 @@
   for(let i=0;i<130;i++)updateGut(1/60,null);
   near(poopChargeInfo().cost,12);
   assert.ok(releaseCharge());near(rat.gut,0);
-  assert.equal(rat.spray,null);assert.equal(G3.feedLog().at(-1).name,'poopMid');
+  assert.equal(rat.spray,null);assert.equal(ImpactFeedback.log().at(-1).name,'poopMid');
   prepare('rat',poopCostFor(1));
   assert.ok(startCharge('space'));
   for(let i=0;i<92;i++)updateGut(1/60,null);

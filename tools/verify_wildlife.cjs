@@ -6,6 +6,7 @@ const path = require('node:path');
 const {spawnSync} = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 const cases = [
+  'tools/check_input.js',
   'tools/check_cats.js',
   'tools/check_airport.js',
   'tools/check_humans.js',

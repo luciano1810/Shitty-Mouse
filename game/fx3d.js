@@ -93,9 +93,7 @@ const FX3 = (function(){
      贴图
      ========================================================= */
   function canvas2(w, h){
-    const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.ceil(w));
-    c.height = Math.max(1, Math.ceil(h));
+    const c = inkCanvas(Math.max(1, Math.ceil(w)),Math.max(1, Math.ceil(h)));
     return c;
   }
 
@@ -3451,12 +3449,7 @@ const FX3 = (function(){
     updateFlash(dt);
 
     /* 软粒子的像素尺寸：按实际绘制缓冲高度算，兼容 DPR */
-    let bufRatio = Math.min(2, window.devicePixelRatio || 1);
-    try {
-      const cv = document.getElementById('c3') || document.querySelector('canvas');
-      if (cv && cv.clientHeight > 0) bufRatio = cv.height / cv.clientHeight;
-    } catch (e) {}
-    const uScale = (window.innerHeight * bufRatio) / (2 * Math.tan(camera.fov * Math.PI / 360));
+    const uScale = (R3.renderer?.height??innerHeight)/(2*Math.tan(camera.fov*Math.PI/360));
     for (const sys of [flameSys, sparkSys, smokeSys, simSys, splashSys, glowSys, hitGlowSys, hitSoftSys, blastGlowSys, chaosSmokeSys, burnFlameSys]){
       if (sys){
         sys.mat.uniforms.uScale.value = uScale;

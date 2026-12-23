@@ -152,25 +152,20 @@ const PressConference=(()=>{
     group.add(mesh);
 
     // 自发光高清新闻发布会大背板招牌（1024×512 + PlaneGeometry 正立 + sRGB + Mipmaps）
-    let backMat=new THREE.MeshBasicMaterial({color:0xf8eed4});
-    if(typeof document!=='undefined'&&document.createElement){
-      try{
-        const cv=document.createElement('canvas');cv.width=1024;cv.height=512;
-        const ctx=cv.getContext('2d');
-        ctx.fillStyle='#133652';ctx.fillRect(0,0,1024,512);
-        ctx.fillStyle='#cc2233';ctx.fillRect(0,0,1024,142);
-        ctx.fillStyle='#ffcb38';ctx.fillRect(0,142,1024,14);
-        ctx.fillStyle='#ffffff';ctx.font='900 58px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-        ctx.fillText('● LIVE 潮湾保险 · 最终澄清发布会',512,72);
-        ctx.fillStyle='#fff9eb';ctx.font='900 84px sans-serif';
-        ctx.fillText('绝无鼠患 · 坚持零赔付',512,286);
-        ctx.fillStyle='#ffd858';ctx.font='800 46px sans-serif';
-        ctx.fillText('全城百万在线直播 · 冲上演讲台抢话筒！',512,416);
-        const tex=new THREE.CanvasTexture(cv);
-        tex.encoding=THREE.sRGBEncoding;tex.generateMipmaps=true;tex._releaseCanvas=true;
-        backMat=new THREE.MeshBasicMaterial({map:tex});
-      }catch(_){}
-    }
+    const cv=inkCanvas(1024,512);
+    const ctx=cv.getContext('2d');
+    ctx.fillStyle='#133652';ctx.fillRect(0,0,1024,512);
+    ctx.fillStyle='#cc2233';ctx.fillRect(0,0,1024,142);
+    ctx.fillStyle='#ffcb38';ctx.fillRect(0,142,1024,14);
+    ctx.fillStyle='#ffffff';ctx.font='900 58px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText('● LIVE 潮湾保险 · 最终澄清发布会',512,72);
+    ctx.fillStyle='#fff9eb';ctx.font='900 84px sans-serif';
+    ctx.fillText('绝无鼠患 · 坚持零赔付',512,286);
+    ctx.fillStyle='#ffd858';ctx.font='800 46px sans-serif';
+    ctx.fillText('全城百万在线直播 · 冲上演讲台抢话筒！',512,416);
+    const tex=new THREE.CanvasTexture(cv);
+    tex.encoding=THREE.sRGBEncoding;tex.generateMipmaps=true;tex._releaseCanvas=true;
+    const backMat=new THREE.MeshBasicMaterial({map:tex});
     const backSign=new THREE.Mesh(new THREE.PlaneGeometry(4.26,1.92),backMat);
     backSign.position.set(0,1.44,-0.91);
     group.add(backSign);

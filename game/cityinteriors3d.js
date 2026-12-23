@@ -1465,15 +1465,13 @@ const CI3 = (function(){
      广告牌 / 楼层牌（canvas 程序化）
      ========================================================= */
   function makeCanvas(w, h){
-    const c = document.createElement('canvas');
-    c.width = w; c.height = h;
+    const c = inkCanvas(w,h);
     return c;
   }
 
   function buildSign(plan, owned){
     // 住宅只有外墙门牌。商铺楼上的住家也不展示租户和房间说明。
     if(plan.program==='apartment'||plan.kind==='house'||plan.kind==='apartment')return null;
-    if (typeof document === 'undefined') return null;
     const c = makeCanvas(512, 128);
     const g = c.getContext('2d');
     const pal = PROGRAMS[plan.program];

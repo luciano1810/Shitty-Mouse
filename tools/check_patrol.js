@@ -106,15 +106,15 @@
     assert.ok(u.attack?.hit,role);
     assert.ok(!warning.visible);
     if(role==='drone'){
-      assert.equal(G3.catchState(),null);
+      assert.equal(Capture.state(),null);
       assert.equal(p.markUntil,G.t+4);
       assert.match(HUD.fields.notice[0],/位置已暴露/);
       assert.ok(m.group.getObjectByName('patrol:searchlight').visible);
     }else{
-      assert.equal(G3.catchState()?.by,role);
+      assert.equal(Capture.state()?.by,role);
       tick();assert.ok(u.attack.hit);
       for(const hero of HERO3.roster)assert.ok(m.holdPoint(new THREE.Vector3(),hero.id).toArray().every(Number.isFinite));
-      assert.ok(G3.rebel() && !G3.catchState() && u.slipT>0);
+      assert.ok(Capture.rebel() && !Capture.state() && u.slipT>0);
     }
     m.dispose();
     rat.hidden=1;tick();assert.equal(p.markUntil,0);
@@ -155,9 +155,9 @@
     assert.ok(local.state==='patrol' && local.waypoint===1 && local.walkSpeed>0);
     rat.inv=0;
     poopLandedAtFeet(pile(local));
-    for(let k=0;k<100 && !G3.catchState();k++){tick();model.update(local,dt);}
-    assert.equal(G3.catchState()?.by,role);
-    assert.ok(G3.rebel());
+    for(let k=0;k<100 && !Capture.state();k++){tick();model.update(local,dt);}
+    assert.equal(Capture.state()?.by,role);
+    assert.ok(Capture.rebel());
     model.dispose();
   }
   PATROL_POSTS.near=near;

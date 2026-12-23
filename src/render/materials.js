@@ -35,8 +35,7 @@ const PAL3 = {
    画布纹理工具
    ========================================================= */
 function canvas3(w, h){
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
+  const c = inkCanvas(w,h);
   return c;
 }
 function grain3(g, w, h, n, alpha, size, tint){

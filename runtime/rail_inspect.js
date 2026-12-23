@@ -366,7 +366,7 @@ Tide.railExercise=function(mode){
     if(!stayOnPlatform)fromPlatform(to,stayInHall);
   }
   try{
-    G3.clearInput();
+    PlayInput.clear();
     BAYRAIL.reset(true);
     if(via==='northLift'||via==='northStairs'){
       const h=hub(origin),stairs=via==='northStairs';
@@ -456,7 +456,7 @@ Tide.railExercise=function(mode){
   }finally{
     if((BAYRAIL.active() || G.inBuilding) && origin)CITYGAME.goto(hub(origin).entrance.x,hub(origin).entrance.y);
     BAYRAIL.reset(true);
-    G3.clearInput();rat.vx=rat.vy=0;
+    PlayInput.clear();rat.vx=rat.vy=0;
     update(0);C3.snap();
   }
 };

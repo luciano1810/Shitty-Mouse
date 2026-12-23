@@ -68,7 +68,7 @@ const TIDE_DISTRICT=(()=>{
     guard.phase='notice';guard.age=0;guard.speed=0;
   }
   function nearby(){
-    if(!near()||G3.catchState()||phase==='wave'||phase==='done'||BAYRAIL.active())return [];
+    if(!near()||Capture.active()||phase==='wave'||phase==='done'||BAYRAIL.active())return [];
     const rx=rat.x/TILE,rz=rat.y/TILE,out=[];
     for(let i=0;i<valves.length;i++){
       if(valvesShut[i])continue;
@@ -88,7 +88,7 @@ const TIDE_DISTRICT=(()=>{
     return out;
   }
   function use(ref){
-    if(!ref?.plant||!near()||G3.catchState()||phase==='wave'||phase==='done'||BAYRAIL.active())return false;
+    if(!ref?.plant||!near()||Capture.active()||phase==='wave'||phase==='done'||BAYRAIL.active())return false;
     if(ref.action==='valve'){
       const i=ref.index;
       if(valvesShut[i])return false;
@@ -152,7 +152,7 @@ const TIDE_DISTRICT=(()=>{
     return false;
   }
   function drop(info={}){
-    if(info.escaping||!near()||G3.catchState()||phase==='wave'||phase==='done'||phase==='escape'||BAYRAIL.active())return null;
+    if(info.escaping||!near()||Capture.active()||phase==='wave'||phase==='done'||phase==='escape'||BAYRAIL.active())return null;
     const rx=rat.x/TILE,rz=rat.y/TILE;
     const px=info.poo?info.poo.x/TILE:rx,pz=info.poo?info.poo.y/TILE:rz;
     const reach=(u,v,r)=>Math.hypot(rx-u,rz-v)<=r||Math.hypot(px-u,pz-v)<=r;
@@ -215,7 +215,7 @@ const TIDE_DISTRICT=(()=>{
     }
     if(g.phase==='watch'){
       g.x=post[0];g.z=post[1];g.dist=0;g.speed=0;g.away=false;g.lookDown=.12;
-      if(near()&&!G3.catchState()){
+      if(near()&&!Capture.active()){
         const rx=rat.x/TILE,rz=rat.y/TILE;
         const dx=rx-g.x,dz=rz-g.z,d=Math.hypot(dx,dz);
         if(d<5.2)g.yaw=Math.atan2(dx,dz);
@@ -283,7 +283,7 @@ const TIDE_DISTRICT=(()=>{
     }
   }
   function exitGate(){
-    if(!near()||G3.catchState()){previous=null;return;}
+    if(!near()||Capture.active()){previous=null;return;}
     const x=rat.x/TILE,z=rat.y/TILE,prev=previous;
     previous=[x,z];
     if(!prev)return;

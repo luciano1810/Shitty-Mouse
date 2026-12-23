@@ -17,7 +17,7 @@ function moveOnSurface(dt,m){
 }
 
 function moveRat(dt){
-  const m = sprayInput(dt,G3.moveInput(dt));
+  const m = sprayInput(dt,PlayInput.movement(dt));
   if(Burrow.rest(m,dt)){stopSpray();recoverMouse(dt,0);return;}
   playerVelocity(m,dt,tryDash);
   const stepPX = rat.x, stepPY = rat.y;

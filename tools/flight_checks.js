@@ -66,7 +66,7 @@
     gate=TIDE_T1.gates[n];
     const lane=TIDE_T1.screening[n?2:0];
     const s=TIDE_AIRPORT.state();
-    G.evt=null;G.evtNext=9999;G.evtT=0;G3.clearInput();
+    G.evt=null;G.evtNext=9999;G.evtT=0;PlayInput.clear();
     stand(lane,18.47);rat.inv=0;rat.hidden=0;rat.ang=Math.PI/2;
     C3.yaw=Math.PI;C3.pitch=.211;C3.snap();
     const p=CITYGAME.current().plan;
@@ -236,7 +236,7 @@
       result.air={stage:a?.stage||'',time:a?.time||0,age:a?a.time-a.since:0,pages:s.pages.slice(),
         steer:!!a?.turn,go:a?.d||0,speed:a?.v||0,y:a?.pose?.height||0,pranks:a?.pranks||0,
         chosen:a?.chosen??-1,available:TIDE_STRUCTURE.available(gate.id),waiting:!!a?.waiting,
-        missing:!!TIDE_DECK.hud()?.missing,reading:TIDE_DECK.hud()?.note?.[0]??'',focus:G3.focusState()?.target?.label||''};
+        missing:!!TIDE_DECK.hud()?.missing,reading:TIDE_DECK.hud()?.note?.[0]??'',focus:Interactions.focus?.t?.label||''};
     }
     result.errors.push(...faults);faults=[];result.count+=passed;
     return result;

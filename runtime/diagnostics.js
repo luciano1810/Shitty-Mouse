@@ -10,7 +10,7 @@
     C3.yaw=-angle-Math.PI*.5;C3.pitch=pitch;C3.snap();
   }
   function place(u,v,ang=-Math.PI/2){
-    G3.clearInput();
+    PlayInput.clear();
     const [x,z]=TIDE_FRAME.inside()?[t.x0+u,t.y0+v]:TIDE_SITE.world(u,v);
     rat.x=x*TILE;rat.y=z*TILE;
     if(!TIDE_FRAME.inside())ang+=t.yaw;
@@ -20,7 +20,7 @@
     location=id;
     Tide.inspectionCamera=null;
     G.evtNext=999;rat.inv=999;
-    G3.clearInput();
+    PlayInput.clear();
     DAY3.configure({level:2,dynamic:false,cycle:0,scale:1});
     DAY3.setHour(id.startsWith('nightRain')?21:9);
     WX.set(id.startsWith('nightRain')||id==='oldstreet'?'rain':'clear',{instant:true});
@@ -279,7 +279,7 @@
   function marinaWalk(){
     const x=TIDE_SITE.marina.axis,[tx,tz]=TIDE_FERRY.place(0);
     const log=[],results={ok:true,log},dt=.016;
-    G3.clearInput();Tide.inspectionCamera=null;
+    PlayInput.clear();Tide.inspectionCamera=null;
     // Carry on from the R/A lift discharge, without teleporting to the street.
     const m=TIDE_MARINA_FORM;
     results.origin=[rat.x/TILE,rat.y/TILE];
@@ -524,7 +524,7 @@
     indicators.harbourArcade=report;
   }
   function marinaView(id){
-    observedCounter=null;Tide.inspectionCamera=null;G3.clearInput();
+    observedCounter=null;Tide.inspectionCamera=null;PlayInput.clear();
     const m=TIDE_SITE.marina;
     const views={
       harbour_air:[-1,1290,680,[1350,60,717],[1288,7,642],51],
@@ -688,7 +688,7 @@
     const b=CITY3D.getBuilding('arcade-001');
     const x=site.x0+site.w*.5,z=site.y0+site.h*.5;
     const cam=R3.camera.clone();
-    G3.clearInput();Tide.inspectionCamera=null;
+    PlayInput.clear();Tide.inspectionCamera=null;
     if(view==='counter'){
       const counters=CP3.interactables().filter(o=>o.owner?.marketStock&&!o.owner.broken);
       const ref=counters.sort((a,b)=>Math.hypot(a.cx-x,a.cz-z)-Math.hypot(b.cx-x,b.cz-z))[0];
@@ -836,7 +836,7 @@
   let roadView=null;
   function inspectStreet(id){
     const c=CITY3D;
-    G3.clearInput();Tide.inspectionCamera=null;observedCounter=null;
+    PlayInput.clear();Tide.inspectionCamera=null;observedCounter=null;
     if(G.inBuilding)CITYGAME.leaveBuilding();
     if(id==='road_curb')auditPavement();
     let point,deck=null,zoom=1;
@@ -975,7 +975,7 @@
   }
   function benchResetCommon(hour, weather){
     Tide.inspectionCamera=null;
-    G3.clearInput();
+    PlayInput.clear();
     if(G.inBuilding)CITYGAME.leaveBuilding();
     DAY3.configure({level:2,dynamic:false,cycle:0,scale:1});
     DAY3.setHour(hour);
@@ -1194,7 +1194,7 @@
     }else if(action==='step'){
       benchStep(a,b,c);
     }else if(action==='end'){
-      G3.clearInput();
+      PlayInput.clear();
       Tide.inspectionCamera=null;
     }
   }
@@ -1221,7 +1221,7 @@
     else if(mode==='forecourt')TIDE_FRAME.start();
     else if(mode==='enter')indicators.entry=CITYGAME.enterBuilding(v,b||0);
     else if(mode==='smash')TideDynamics.emit('glass',{x:22.5,y:.93,z:15.42,base:0,dx:.3,dz:.9},22,1);
-    else if(mode==='safe'){rat.inv=999;G.evtNext=999;G3.clearInput();DAY3.configure({level:2,dynamic:false,cycle:0,scale:1});DAY3.setHour(10);}
+    else if(mode==='safe'){rat.inv=999;G.evtNext=999;PlayInput.clear();DAY3.configure({level:2,dynamic:false,cycle:0,scale:1});DAY3.setHour(10);}
     else if(mode==='uiLedger'){
       for(const key of ['poops','carSlips','carCrashes','catSlips','wallsBroken','npcSlips','npcStartles'])PURSUIT.record(key);
       if(v==='large')for(let i=0;i<16;i++)PURSUIT.record('carCrashes');

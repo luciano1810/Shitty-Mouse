@@ -142,7 +142,7 @@ function npcSwat(n, d){
 
 // 踢击消耗体力、击退并短暂眩晕，保留单命制下的无敌窗口。
 function npcKickRat(n,cooldown=2.6){
-  if (rat.hidden>0 || rat.inv>0 || G.inPipe || G3.catchState()) return;
+  if (rat.hidden>0 || rat.inv>0 || G.inPipe || Capture.active()) return;
   if (n.kickCd > 0) return;
   n.kickCd = cooldown;
 

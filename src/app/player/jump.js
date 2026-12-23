@@ -1,7 +1,7 @@
 // 跳跃只从所在空间获取实际支撑面，音效与刚体冲击在这里交给相应系统。
 function canRatJump(){
   return G.running&&!G.over&&!G.inHole&&!G.inPipe&&!G.fall&&!rat.jetLift&&
-    !G3.catchState()&&!TIDE_RUNAWAY.active()&&!TIDE_ISLES.locked()&&
+    !Capture.active()&&!TIDE_RUNAWAY.active()&&!TIDE_ISLES.locked()&&
     !G.inBuilding?.riding&&!CITYUI.isPickerOpen();
 }
 function ratBaseGroundY(){

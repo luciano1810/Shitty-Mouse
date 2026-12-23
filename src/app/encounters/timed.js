@@ -45,7 +45,7 @@ function lureCats(s,x,y){
   ring(x,y,'#ff6655',5,42,.55);
 }
 
-const eventLocked=()=>TIDE_RUNAWAY.active()||G3.catchState();
+const eventLocked=()=>TIDE_RUNAWAY.active()||Capture.active();
 const EVENTS=timedEffects({
   locked:eventLocked,eventTransit,stunLocalCats,canFollowLaser,lureCats,
   addNoise,npcDropFood,npcMakeCrowd,npcPanic

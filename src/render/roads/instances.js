@@ -10,8 +10,7 @@ const StreetMesh = (() => {
   }
   /* ---------------- 程序化贴图 ---------------- */
   function busSignTexture(){
-    const c = document.createElement('canvas');
-    c.width = 256; c.height = 112;
+    const c = inkCanvas(256,112);
     const g = c.getContext('2d');
     g.fillStyle = '#122838'; g.fillRect(0, 0, 256, 112);
     g.strokeStyle = '#ffd68a'; g.lineWidth = 6; g.strokeRect(5, 5, 246, 102);
@@ -40,8 +39,7 @@ const StreetMesh = (() => {
   }
 
   function radialTex(size, center, edge){
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = size;
+    const cv = inkCanvas(size,size);
     const g = cv.getContext('2d');
     const grd = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
     grd.addColorStop(0, center);

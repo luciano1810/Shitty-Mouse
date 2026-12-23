@@ -6,7 +6,7 @@ function noPoopLeft(){
 
 function startCharge(src){
   if (!G.running || G.over || TIDE_RUNAWAY.active() || TIDE_ISLES.locked() ||
-      rat.cd>0 || rat.spray || rat.charging || G3.catchState())return false;
+      rat.cd>0 || rat.spray || rat.charging || Capture.active())return false;
   if (rat.gut<CFG.gutEmpty)return noPoopLeft();
   rat.charging=true;
   rat.charge=0;
@@ -25,11 +25,11 @@ function releaseCharge(){
 
 function updateGut(dt,event){
   chargeGut(dt,event);
-  G3.updateChargeInput(dt);
+  PlayInput.charge(dt);
 }
 
 function canDribble(){
   return rat.slack>CFG.leakThreshold && rat.gut>4 && !G.inHole && !G.inPipe &&
     !G.fall && !rat.stairway && !G.inBuilding?.riding && !BAYRAIL.active() &&
-    !rat.charging && !rat.spray && !G.over && !G3.catchState() && !TIDE_RUNAWAY.active() && !TIDE_ISLES.locked();
+    !rat.charging && !rat.spray && !G.over && !Capture.active() && !TIDE_RUNAWAY.active() && !TIDE_ISLES.locked();
 }

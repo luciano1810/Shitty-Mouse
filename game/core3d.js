@@ -26,10 +26,7 @@ const R3 = (function(){
   let mood = null, moodTarget = null;
 
   api.init = function(){
-    const canvas = document.getElementById('c3');
-    if (!canvas) throw new Error('缺少 #c3 canvas');
-
-    renderer = Tide.framebuffer(canvas);
+    renderer = Tide.framebuffer();
     pixelRatio = Math.min(manualCap, DAY3.ratio);
     renderer.setPixelRatio(pixelRatio);
     renderer.outputEncoding = THREE.sRGBEncoding;
@@ -78,31 +75,10 @@ const R3 = (function(){
     api.applyQuality();
     initMood();
 
-    window.addEventListener('resize', api.resize);
     api.resize();
     return api;
   };
 
-  function buildStars(){
-    const n = 900;
-    const pos = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++){
-      const a = Math.random() * Math.PI * 2;
-      const e = 0.08 + Math.random() * 0.9;
-      const r = 165;
-      pos[i * 3]     = Math.cos(a) * Math.cos(e) * r;
-      pos[i * 3 + 1] = Math.sin(e) * r;
-      pos[i * 3 + 2] = Math.sin(a) * Math.cos(e) * r;
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    stars = new THREE.Points(geo, new THREE.PointsMaterial({
-      color: 0xc6d8ff, size: 0.55, sizeAttenuation: true,
-      transparent: true, opacity: 0.75, fog: false, depthWrite: false
-    }));
-    stars.renderOrder = -9;
-    scene.add(stars);
-  }
 
   /* =========================================================
      天气氛围

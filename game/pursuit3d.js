@@ -75,7 +75,7 @@ const PURSUIT=(()=>{
     if (!p || G.over || !G.running || !dt) return;
     PursuitRegions.begin(p);
     updateUnits(p,dt,walkable);
-    if(G3.catchState()&&p.level>1)PursuitRegions.spot(p);
+    if(Capture.active()&&p.level>1)PursuitRegions.spot(p);
     PursuitRegions.advance(p,dt);
   }
   function updateUnits(p,dt,walkable){
@@ -89,11 +89,11 @@ const PURSUIT=(()=>{
     }
     const hidden=rat.bayTunnel || G.inPipe || G.inHole || rat.hidden>0 || TideSewer.active();
     if(hidden)p.response=null;
-    if(map && !hidden && !G3.catchState())p.spawnIn=Math.max(0,p.spawnIn-dt);
+    if(map && !hidden && !Capture.active())p.spawnIn=Math.max(0,p.spawnIn-dt);
     PATROL3.update(p,dt,!!map && !G.inBuilding && !G.floor,hidden);
-    if (!map || G.inPipe || G3.catchState() || TideSewer.active()){
+    if (!map || G.inPipe || Capture.active() || TideSewer.active()){
       for (const u of p.units){
-        if (u.slipT>0 || NpcRoster.incapacitated(u) || u.attack?.hit && G3.catchState()) continue;
+        if (u.slipT>0 || NpcRoster.incapacitated(u) || u.attack?.hit && Capture.active()) continue;
         stop(u); u.state='idle'; u.attack=null;
         if (!map || G.inPipe || TideSewer.active()) u.shell=null;
         u.routine=DAILY3.at('guard',u.seed);
@@ -141,7 +141,7 @@ const PURSUIT=(()=>{
       }
       if (u.attack){
         attack(u,def,dt);
-        if (G3.catchState()) return;
+        if (Capture.active()) return;
         continue;
       }
       const aimed=!isTank || PursuitTank.aimed(u);

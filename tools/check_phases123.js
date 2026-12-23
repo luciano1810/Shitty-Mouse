@@ -250,7 +250,7 @@
     const surfCat = { x: rat.x, y: rat.y, floor: 0, state: 'chase', dead: false, stun: 0, vx: 0, vy: 0, ang: 0, path: [], def: CATS.orange };
     G.cats.push(surfCat);
     assert.equal(Senses.sees(surfCat, 0), false, '地上猫在下水道中无法看到主角');
-    assert.equal(G3.catchCat(surfCat), false, '地上猫在下水道中无法抓到主角');
+    assert.equal(Capture.catchCat(surfCat), false, '地上猫在下水道中无法抓到主角');
     updateCat(surfCat, 1 / 60);
     assert.equal(surfCat.state, 'patrol', '地上猫失去地下目标并退出追逐');
     assert.equal(Senses.status(), '', '地下不显示地上追逐状态');

@@ -8,7 +8,7 @@ function visualSettings(){
   ];
   const cycles = [3,6,12,24,0];
   const key='sm3.visual.v1';
-  const cfg={level:matchMedia('(pointer:coarse)').matches?1:2, dynamic:true, cycle:12, start:9};
+  const cfg={level:Tide.mobile?1:2, dynamic:true, cycle:12, start:9};
   function settings(data){
     if(!data)return;
     if(Number.isInteger(data.level) && presets[data.level])cfg.level=data.level;
@@ -70,7 +70,7 @@ function visualSettings(){
   let last=0, total=0, count=0, debt=0, scale=1, hold=0;
   function resetRate(){last=total=count=debt=hold=0;scale=1;}
   function rate(now,playing){
-    if(!cfg.dynamic||!playing||document.hidden||time.elapsed<2.5){last=total=count=debt=0;return;}
+    if(!cfg.dynamic||!playing||time.elapsed<2.5){last=total=count=debt=0;return;}
     const ms=now-last;last=now;
     if(ms<=0 || ms>110 || hold>now)return;
     count++; total+=ms;

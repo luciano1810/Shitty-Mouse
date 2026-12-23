@@ -94,8 +94,7 @@ window.FILLKIT = (function () {
   api.tex = function (name) {
     if (texCache.has(name)) return texCache.get(name);
     const S = 128;
-    const c = document.createElement('canvas');
-    c.width = c.height = S;
+    const c = inkCanvas(S,S);
     const g = c.getContext('2d');
     const fill = (col) => { g.fillStyle = col; g.fillRect(0, 0, S, S); };
     if (name === 'asphalt') {
@@ -172,8 +171,7 @@ window.FILLKIT = (function () {
     const key = String(text) + '|' + (opts.bg || '') + '|' + (opts.fg || '') + '|' + (opts.w || '') + '|' + (opts.h || '');
     if (signCache.has(key)) return signCache.get(key);
     const w = opts.w || 256, h = opts.h || 64;
-    const c = document.createElement('canvas');
-    c.width = w; c.height = h;
+    const c = inkCanvas(w,h);
     const g = c.getContext('2d');
     g.fillStyle = opts.bg || '#14171c';
     g.fillRect(0, 0, w, h);

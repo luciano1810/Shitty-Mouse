@@ -35,7 +35,7 @@ function npcCanPet(n){
   return npcAdoresHero() && !n.dead && !n.rail && !(n.seatMix>0) && !n.post?.office && !n.airportStaff &&
     !n.role && !n.burning && !n.onFire && !n.launched && n.deckY==null && !(n.grudge>0) && !(n.culpritT>0) &&
     n.fear<.3 && n.floor===G.floor && rat.hidden<=0 && !G.inPipe && !G.inHole && !rat.deck && !rat.bayTunnel &&
-    !(rat.dashT>0) && !rat.charging && !rat.spray && !(G3.catchState());
+    !(rat.dashT>0) && !rat.charging && !rat.spray && !(Capture.active());
 }
 function npcStartPet(n){
   if(!npcCanPet(n) || n.petCd>G.t)return false;

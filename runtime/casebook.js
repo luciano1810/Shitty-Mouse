@@ -170,7 +170,7 @@ const Casebook=(()=>{
       if(!ride.cat||r?.mode==='track'||r?.st?.hubId===ride.from){run.ride=null;return;}
       const c=ride.cat;
       if(!r||r.mode==='platform')ride.off=true;
-      if(!ride.off||G3.catchState())return;
+      if(!ride.off||Capture.active())return;
       if(c.dead||rat.hidden>0||Math.hypot(c.x-rat.x,c.y-rat.y)>5*TILE||c.railCar&&!ride.train.open)complete('rail');
     }
   }

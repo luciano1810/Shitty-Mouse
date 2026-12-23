@@ -108,7 +108,7 @@ const Interactions=(()=>{
     // object invalidates the original command even if another object is close.
     const run=G.pursuit,room=G.inBuilding,floor=room?.level??G.floor;
     const commit=()=>{
-      if(!G.over&&!G3.catchState()&&run===G.pursuit&&room===G.inBuilding&&
+      if(!G.over&&!Capture.active()&&run===G.pursuit&&room===G.inBuilding&&
          floor===(room?.level??G.floor)&&valid(t))apply(t);
     };
     return I3.play(kind,t,commit);
@@ -118,7 +118,7 @@ const Interactions=(()=>{
     if(TIDE_RUNAWAY.active())return TIDE_RUNAWAY.interact();
     if(TIDE_ISLES.locked())return TIDE_FERRY.interact();
     if(BAYRAIL.active())return BAYRAIL.interact();
-    if(G3.catchState()||I3.busy())return;
+    if(Capture.active()||I3.busy())return;
     const hit=scan();
     if(!hit?.reach)return;
     const t=hit.t;
@@ -130,7 +130,7 @@ const Interactions=(()=>{
     use:t=>TrafficContact.sabotageUnderCar(t.ref)});
   register(['roofEntry'],{use:t=>ROOFS3.visit(t.ref)});
   register(['roofAction'],{use:t=>ROOFS3.use(t)});
-  register(['hole'],{use:t=>Burrow.interact(t,G3.moveInput(0))});
+  register(['hole'],{use:t=>Burrow.interact(t,PlayInput.movement(0))});
   register(['pipe'],{use:t=>usePipe(t.ref)});
   register(['loose'],{use:t=>animated(t,'item',a=>TideDynamics.kick(a.ref))});
   register(['npc'],{use:t=>t.talk?CityFixtures.talk(t.ref):animated(t,t.kind,a=>npcPounce(a.ref))});

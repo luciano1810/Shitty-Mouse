@@ -50,7 +50,6 @@ const sfx = {
   ownerWake(){ AU.emit('owner:wake', {}); },
   ownerSpot(){ AU.emit('owner:spot', {}); },
   ownerSlip(){ AU.emit('slip', { who:'owner' }); },
-  ownerCatch(){ AU.emit('caught', auXY()); },
   mop(){ AU.emit('mop', {}); },
 
   carSkid(){ AU.emit('skid', {}); },

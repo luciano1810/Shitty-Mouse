@@ -1,7 +1,7 @@
 // 角色始终保留同一份身份、追踪状态和反应。视野、车厢坐标和行动效果由运行场景提供。
 const CATPLACES=catPlaces(CITY3D,CR3.carriageAt,CITYDECK.below);
 const CatQueries={
-  capturing:()=>G3.catchState(),capture:c=>G3.catchCat(c),release:c=>G3.releaseCaptor(c),
+  capturing:()=>Capture.active(),capture:c=>Capture.catchCat(c),release:c=>Capture.releaseCaptor(c),
   range:c=>HERO3.catchRange(c,19),
   inSewer:()=>TideSewer.active(),inRail:()=>BAYRAIL.active(),
   room:()=>CITYGAME.current(),earlyGrace:()=>TideStory.isEarlyQuestGrace(),

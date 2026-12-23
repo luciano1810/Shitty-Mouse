@@ -106,8 +106,7 @@ const RIGCAT = (function(){
   let _glowTex = null;
   function glowTex(){
     if (_glowTex) return _glowTex;
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = 64;
+    const cv = inkCanvas(64,64);
     const g = cv.getContext('2d');
     const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     gr.addColorStop(0, 'rgba(255,255,255,1)');

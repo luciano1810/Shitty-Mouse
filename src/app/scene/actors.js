@@ -1,0 +1,410 @@
+// 世界切换时只换挂载列表。角色的状态、车辆座位和车厢局部坐标始终归模拟对象。
+const ActorModels=(()=>{
+  const api={};
+  const itemLift=new Map();
+  /* 角色模型转向：模拟层的 rat.ang 是瞬时值，模型按最短角自己追过去。
+     TURN_CAP 是角速度上限（rad/s），TURN_EASE 是追近的缓动强度。 */
+  const TURN_CAP = 16;      // 角速度上限（rad/s）：180° 掉头约 0.2s
+  const TURN_EASE = 60;     // 收尾缓动：只影响最后几度的落点，不拖慢整体
+  let ratVisYaw = 0;
+  const tracked = {
+    npcs: new Map(),
+    riders: new Map(),
+    railFoods: new Map(),
+    railPoops: new Map(),
+    cats: new Map(),
+    poops: new Map(),
+    items: new Map(),
+    owners: new Map(),
+    pursuers: new Map(),
+    foods: new Map()
+  };
+  let ratModel = null;
+  api.ratGroup = () => ratModel?.group || null;
+  /* 老鼠模型的视觉姿态：被抓演出验收用（不改模拟数据） */
+  api.ratPose = function(){
+    const g = ratModel && ratModel.group;
+    return g ? { y: +g.position.y.toFixed(3), rx: +g.rotation.x.toFixed(3), rz: +g.rotation.z.toFixed(3) } : null;
+  };
+  function replacePlayer(hero){
+    const next=A3.createPlayer(hero.id);
+    const previous=ratModel;
+    next.group.position.set(w3x(rat.x),G3.paused&&previous?previous.group.position.y:0,w3z(rat.y));
+    next.group.rotation.y=ratVisYaw;
+    next.update(rat,0);
+    R3.add(next.group);
+    ratModel=next;
+    rat.hero=hero.id;
+    previous?.dispose();
+  }
+  api.selectHero=function(id){
+    const hero=HERO3.get(id);
+    if(!hero || G.over || G3.started)return '只能在开局前选择主角';
+    if(hero===HERO3.active)return '';
+    replacePlayer(hero);
+    HeroChoice.save(hero.id);
+    C3.snap();
+    return '';
+  };
+  function newFood(f){
+    if(f.sandwich)return Antics.sandwich(f);
+    return RIG.makeModel(A3.createFood(f.type||f.kind));
+  }
+  function clearModels(){
+    for (const k in tracked){
+      const m = tracked[k];
+      for (const mdl of m.values()){
+        R3.remove(mdl.group);
+        mdl.dispose?.();
+      }
+      m.clear();
+    }
+    clearActorCache();
+  }
+  /* ---------- 实体同步 ---------- */
+  // 模型只属于一个跟踪列表。用轮次标记仍然存活的模型，免去每帧为
+  // 每一类实体创建集合，也不为尚未生成模型的远处对象分配条目。
+  // 跨门槛进出房间时，街面与室内列表互换：把刚离开视野的昂贵骨骼模型暂存到
+  // 轻量 LRU 缓存中，避免单帧全量销毁并重新构造，出门/回房时瞬间复用。
+  const actorCache = new Map();
+  const ACTOR_CACHE_MAX = 96;
+  const ACTOR_CACHE_TTL = 1800;
+  let syncPass = 0, syncFrame = 0, heavySpawnBudget = 0, heavySpawnMs = 0, nearSpawned = 0;
+  function clearActorCache(){
+    for (const [, entry] of actorCache){
+      R3.remove(entry.mdl.group);
+      entry.mdl.dispose?.();
+    }
+    actorCache.clear();
+  }
+  function stashActor(o, mdl, map){
+    const cacheable = map === tracked.npcs || map === tracked.owners || map === tracked.cats ||
+      map === tracked.pursuers || map === tracked.riders || map === tracked.items;
+    if (!cacheable) return false;
+    R3.remove(mdl.group);
+    mdl.group.visible = mdl.group.matrixWorldAutoUpdate = false;
+    const prev = actorCache.get(o);
+    if (prev && prev.mdl !== mdl && prev.mdl?.dispose){ prev.mdl.dispose(); }
+    actorCache.delete(o);
+    actorCache.set(o, { mdl, map, at: syncFrame });
+    while (actorCache.size > ACTOR_CACHE_MAX){
+      const oldest = actorCache.keys().next().value;
+      const entry = actorCache.get(oldest);
+      actorCache.delete(oldest);
+      entry.mdl.dispose?.();
+    }
+    return true;
+  }
+  function sweepActorCache(){
+    if (!actorCache.size || (syncFrame & 63) !== 0) return;
+    for (const [o, entry] of actorCache){
+      if (syncFrame - entry.at <= ACTOR_CACHE_TTL) break;
+      actorCache.delete(o);
+      entry.mdl.dispose?.();
+    }
+  }
+  function syncList(list, map, factory, maxDist, yBaseFor, shouldHide){
+    if (!list) return;
+    const pass = ++syncPass;
+    const isHeavy = map === tracked.npcs || map === tracked.riders || map === tracked.cats ||
+      map === tracked.owners || map === tracked.pursuers;
+    const noBudget = !!Tide.strictVerify;
+    const maxDistPx2 = maxDist === Infinity ? Infinity : (maxDist * TILE) * (maxDist * TILE);
+    const invTile = 1 / TILE;
+    const rx = rat.x, ry = rat.y;
+    for (let li = 0; li < list.length; li++){
+      const o = list[li];
+      let mdl = map.get(o);
+      const hidden = shouldHide && shouldHide(o);
+      let d = 0;
+      if (!hidden){
+        const ddx = o.x - rx, ddy = o.y - ry, d2 = ddx * ddx + ddy * ddy;
+        if (maxDistPx2 !== Infinity && d2 > maxDistPx2){
+          if (mdl){
+            mdl.syncPass = pass;
+            mdl.group.visible = mdl.group.matrixWorldAutoUpdate = false;
+          }
+          continue;
+        }
+        d = Math.sqrt(d2) * invTile;
+      } else {
+        if (mdl){
+          mdl.syncPass = pass;
+          mdl.group.visible = mdl.group.matrixWorldAutoUpdate = false;
+        }
+        continue;
+      }
+      if (!mdl){
+        const cached = actorCache.get(o);
+        if (cached && cached.map === map){
+          actorCache.delete(o);
+          mdl = cached.mdl;
+          map.set(o, mdl);
+          R3.add(mdl.group);
+        } else {
+          // Time-budget heavy SkinnedMesh creation so district traversal or transitions
+          // never stall 30-60ms in a single frame. Always allow at least 1 close actor per frame.
+          if (isHeavy && !noBudget){
+            if (d > 7 && !CL3.inView(w3x(o.x), w3z(o.y), (o.deckY || 0) + 1)) continue;
+            if (d > 6.5 && (heavySpawnBudget <= 0 || heavySpawnMs >= 1.2)) continue;
+            if (d <= 6.5 && nearSpawned >= 1 && heavySpawnMs >= 3.2) continue;
+          }
+          const t0 = isHeavy && !noBudget ? performance.now() : 0;
+          mdl = factory(o);
+          if (t0) heavySpawnMs += performance.now() - t0;
+          if (!mdl || !mdl.group) continue;
+          if (isHeavy){
+            if (d > 6.5) heavySpawnBudget--;
+            else nearSpawned++;
+          }
+          map.set(o, mdl);
+          if(map===tracked.riders)mdl.group.name='rider:'+o.railId;
+          if(map===tracked.cats)mdl.group.name='cat:'+o.idx;
+          if(map===tracked.railPoops)mdl.group.name='metro:poop';
+          if (isHeavy){
+            mdl.group.traverse(ch => { if (ch.isSkinnedMesh) ch._tidePoseSrc = mdl; });
+          }
+          R3.add(mdl.group);
+        }
+      }
+      mdl.syncPass = pass;
+      if (map === tracked.npcs && d > 10 && !noBudget && !CL3.inView(w3x(o.x), w3z(o.y), (o.deckY || 0) + 1)){
+        mdl.group.visible = mdl.group.matrixWorldAutoUpdate = false;
+        continue;
+      }
+      mdl.group.matrixWorldAutoUpdate = true;
+      // 床在本帧被移走时，作息可能还没更新。只有床垫和睡姿都在时才显示被子。
+      const sleeping=map===tracked.owners && o.state==='sleep';
+      const bed=sleeping && F3.restPlace(o);
+      let didUpdatePose = false;
+      if (mdl.update){
+        let stride = 1;
+        if (isHeavy && mdl._poseTick !== undefined && d > 4.0 &&
+            !(o.railFall || o.state === 'slip' || o.state === 'downed' || o.state === 'burn' || o.launched || o.onFire || o.burning || (o.hopUntil && o.hopUntil > G.t))){
+          const outOfView = !CL3.inView(w3x(o.x), w3z(o.y), (o.deckY || 0) + 1);
+          if (outOfView) stride = 16;
+          else if (d > 12) stride = 4;
+          else if (d > 7) stride = 2;
+        }
+        mdl._poseTick = (mdl._poseTick === undefined) ? ((o.seed || o.idx || 0) & 7) : (mdl._poseTick + 1);
+        if (stride > 1 && (mdl._poseTick % stride) !== 0){
+          mdl._accDt = (mdl._accDt || 0) + displayDt;
+        } else {
+          const stepDt = displayDt + (mdl._accDt || 0);
+          mdl._accDt = 0;
+          mdl.update(sleeping && !bed?{...o,state:'routine'}:o, stepDt);
+          mdl._poseVer = (mdl._poseVer || 0) + 1;
+          didUpdatePose = true;
+        }
+      }
+      /* 位置必须最后写：A3 的 update 可能改内部姿态，不能让根组回到原点 */
+      mdl.group.visible = true;
+      let y = 0;
+      if (yBaseFor){
+        const bike=DeliveryRide.bike(o);
+        if (bike){
+          // 骑手随车座升降，避免单独采样路沿高度或复用上一帧的地面高度。
+          y=bike.baseY+(o.prankLift||0);
+        } else if (yBaseFor === yOf && !o.launched && !o.rail && o.deckY === undefined && !G.inBuilding && G.floor === 0){
+          if (mdl._yVal !== undefined && Math.abs(o.x - mdl._yX) + Math.abs(o.y - mdl._yY) < 10){
+            y = mdl._yVal;
+          } else {
+            y = mdl._yVal = yBaseFor(o);
+            mdl._yX = o.x; mdl._yY = o.y;
+          }
+        } else {
+          y = yBaseFor(o);
+        }
+      }
+      const bounce=(map===tracked.foods||map===tracked.items)?Comedy.jiggle(o):0;
+      mdl.group.position.set(w3x(o.x), y+bounce, w3z(o.y));
+      if(map===tracked.items)CONTACT3.item(o,mdl.solids,y);
+      // 人和车辆经过镜头时照常由近裁面裁切，不能按脚底到相机的距离整组隐藏。
+      if ((map===tracked.items || map===tracked.poops || map===tracked.foods) &&
+          R3.camera && mdl.group.position.distanceTo(R3.camera.position)<.22)mdl.group.visible=false;
+      if (o.ang !== undefined && !mdl.ownRotation){
+        const yaw=Math.PI/2-(o.ang||0);
+        if(o.rail&&o.railCar&&o.aisle)VehicleFrame.face(mdl.group,o.railCar,yaw);
+        else if(o.rail)mdl.group.rotation.set(0,yaw,0);
+        else mdl.group.rotation.y=yaw;
+      }
+      if(map===tracked.cats && (didUpdatePose || d<6.5) && d<11 && o.floor===G.floor && !o.launched && !o.rail && !Capture.active() &&
+          G.cats.includes(o))mdl.fitTail?.();
+      if(bed){
+        // 床模型直接建在楼层基准上，不叠加床边地毯、门垫的高度。
+        mdl.group.position.set(bed.x,(o.floor===1?FLOOR1_Y:CITYGAME.floorBaseY())+bed.y,bed.z);
+        mdl.group.rotation.y=bed.yaw;
+      }
+      if (isHeavy && mdl.group.visible){
+        const cs = mdl.group._cullSphere || (mdl.group._cullSphere = new THREE.Sphere());
+        const gp = mdl.group.position;
+        cs.center.set(gp.x, gp.y + 0.95, gp.z);
+        cs.radius = 1.65;
+      }
+    }
+    for (const [o, mdl] of map){
+      if (mdl.syncPass === pass) continue;
+      if (!stashActor(o, mdl, map)){
+        R3.remove(mdl.group);
+        if (mdl.dispose){ mdl.dispose(); }
+      }
+      map.delete(o);
+    }
+  }
+
+  function yOf(o){
+    return baseYOf(o)+(o.prankLift||0);
+  }
+  function baseYOf(o){
+    if(o.jetLift)return o.jetLift;
+    if(o.deckY!=null)return o.deckY;
+    if (o && itemLift.has(o)) return itemLift.get(o);
+    const fl = o.floor || 0;
+    const bld = G.inBuilding ? G.inBuilding.id : '';
+    if (o._yOfB === bld && o._yOfF === fl && (syncFrame - (o._yOfAt || -99)) < 16 &&
+        Math.abs(o.x - o._yOfX) < 1.2 && Math.abs(o.y - o._yOfY) < 1.2){
+      return o._yOfV;
+    }
+    const lift=CONTACT3.footing(w3x(o.x),w3z(o.y),fl)||0;
+    let res;
+    if (fl === 1) res = FLOOR1_Y+lift;
+    else if (G.inBuilding) res = CITYGAME.floorBaseY()+lift;
+    else {
+      const ground=CITYGAME.groundYAt(o.x,o.y)||0;
+      res = lift ? Math.max(lift,ground):ground;
+    }
+    o._yOfX = o.x; o._yOfY = o.y; o._yOfF = fl; o._yOfB = bld; o._yOfAt = syncFrame; o._yOfV = res;
+    return res;
+  }
+
+  function hideTrackedExceptRat(){
+    for (const k in tracked){
+      const m = tracked[k];
+      for (const mdl of m.values()){
+        mdl.group.visible=mdl.group.matrixWorldAutoUpdate=false;
+      }
+    }
+  }
+  function hideUpstairs(o){
+    return o.dead && o.deathKind==='engine' || G.floor === 0 && o.floor === 1;
+  }
+
+  /* ---------- 角色模型转向 ----------
+     rat.ang 是模拟层算出来的“真朝向”，可能一帧内翻 180°（反向跑）。
+     模型按最短角追过去：指数缓动给手感，角速度上限保证不会瞬移；
+     只改 group.rotation.y，不往 rat.ang / rat.vx 写任何东西。 */
+  function wrapPi(a){
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+  }
+
+  api.turnFrame=(a,m)=>{
+    ratVisYaw=wrapPi(ratVisYaw-a);
+    if(ratModel&&m)ratModel.group.applyMatrix4(m);
+  };
+
+  function modelYawOf(o){
+    return Math.PI / 2 - (o.ang??0);
+  }
+
+  function smoothYaw(cur, target, dt){
+    if (!isFinite(target)) return cur;
+    const d = wrapPi(target - cur);
+    const step = d * (1 - Math.exp(-TURN_EASE * Math.max(0, dt)));
+    const cap = TURN_CAP * Math.max(0, dt);
+    return wrapPi(cur + clamp(step, -cap, cap));
+  }
+
+  api.syncWorld = function(){
+    syncFrame++;
+    heavySpawnBudget = 1;
+    heavySpawnMs = 0;
+    nearSpawned = 0;
+    sweepActorCache();
+    if (ratModel){
+      const gy=G.inBuilding?CITYGAME.floorBaseY():CITYGAME.groundYAt(rat.x,rat.y);
+      const lift=CONTACT3.footing(w3x(rat.x),w3z(rat.y),G.floor)||0;
+      // 轨道可能在地面以下，车厢和高架采用所在承载面的绝对高度。
+      const y = (TideSewer.active()) ? TideSewer.height() : TIDE_RUNAWAY.active() ? TIDE_RUNAWAY.state().y : G.pipe ? G.pipe.height : G.fall ? G.fall.height : rat.stairway ? rat.stairway.y : G.inBuilding ? gy+lift : G.floor===1 ? FLOOR1_Y+lift :
+        BAYRAIL.active() ? BAYRAIL.height() : TIDE_FERRY.riding() ? TIDE_FERRY.height() : rat.deck ? rat.deck.y : lift ? Math.max(gy,lift) : gy;
+      ratModel.group.position.set(w3x(rat.x),rat.jetLift||(y+(rat.prankLift||0)+(rat.jumpY||0)),w3z(rat.y));
+      if(TIDE_FRAME.inside())TIDE_AIRPORT.seatPose(ratModel.group.position);
+      ratModel.group.userData.held=Capture.active();
+      ratModel.update(rat,displayDt);
+      if (ratModel.group.rotation){
+        const heading=CITYGAME.stairHeading(ratModel.group.position,modelYawOf(rat),ratVisYaw);
+        ratVisYaw = smoothYaw(ratVisYaw,heading,displayDt);
+        CONTACT3.facing(ratVisYaw);
+        const root=ratModel.group;
+        root.rotation.set(0,ratVisYaw,0);
+        const slope=rat.stairway?OLDSTAIRS3.pitch(ratVisYaw):
+          CITYGAME.stairSlope(root.position.x,root.position.z)*Math.cos(ratVisYaw);
+        CITYGAME.fitStairTurn(root.position,ratVisYaw);
+        if(slope){
+          root.rotateX(-Math.atan(slope));
+          root.position.y+=Math.min(1,Math.abs(slope))*.094;
+        }
+      }
+    }
+
+    TRANSIT_CATS.sync();
+    // 站口、站厅、列车与街面在同一世界里。上车不清空窗外的人车。
+    CL3.setActorModels(tracked);
+    if (TideSewer.active()){
+      hideTrackedExceptRat();
+      if (ratModel) ratModel.group.visible = true;
+      return;
+    }
+    if (G.inBuilding && (G.inBuilding.riding || !WorldManager.inside())){
+      hideTrackedExceptRat();
+      if(G.inBuilding.riding){
+        syncList(CITYGAME.transitCats().concat(CITYGAME.arrivalCats()),tracked.cats,A3.createCat,32,CITYGAME.landingCatY);
+        syncList(CITYGAME.transitPiles(),tracked.poops,A3.createPoop,26,yOf);
+      }
+      return;
+    }
+
+    const transit=BAYRAIL.actors();
+    syncList(transit.people, tracked.riders, o=>A3.createHuman(o.look,null), Infinity, yOf);
+    syncList(transit.foods, tracked.railFoods, newFood, 24, yOf);
+    syncList(transit.poops, tracked.railPoops, A3.createPoop, 26, yOf);
+    const streetRange=(Tide.strictVerify)?26:(BAYRAIL.active()?14:18);
+    // Keep nearby street actors on their full models while looking out
+    // through New Bay's open doors. They still simulate on the outdoor map.
+    const arcade=G.inBuilding?.building?.newBay&&G.inBuilding.level===G.inBuilding.building.streetLevel;
+    const outside=arcade?WorldManager.streetActors().npcs.filter(n=>
+      Math.hypot(n.x-rat.x,n.y-rat.y)<=streetRange*TILE):[];
+    const streetSet=outside.length?new Set(outside):null;
+    syncList(streetSet?G.npcs.concat(outside):G.npcs,tracked.npcs,o=>A3.createHuman(o.look,null),
+      G.inBuilding?34:streetRange,streetSet?n=>streetSet.has(n)?
+        (n.deckY??CITYGAME.groundYAt(n.x,n.y))+(n.prankLift||0):yOf(n):yOf,hideUpstairs);
+    if(G.pursuit && !rat.stairway)CITYCATS.ensureArea();
+    let cats=rat.stairway?G.cats.concat(rat.stairway.cats):
+      G.pursuit && !G.floor && !G.inBuilding?G.cats.concat(METRO_CATS.visible()):G.cats;
+    const preview=CITYGAME.previewCats();
+    const previewSet=preview.length?new Set(preview):null;
+    if(preview.length)cats=cats.concat(preview);
+    // 门对面的猫不能取当前房间的地毯、街道或台阶高度。
+    syncList(cats,tracked.cats,A3.createCat,32,previewSet?c=>!previewSet.has(c)?yOf(c):
+      G.inBuilding?(c.deckY??CITY3D.walkHeightAt(c.x/TILE,c.y/TILE)??0):0:yOf,hideUpstairs);
+    // 车流已统一由 CL3 以 InstancedMesh 渲染，不再用 G.cars 逐车建模。
+    const stains=G.inBuilding || rat.stairway?G.poops.concat(CITYGAME.transitPiles()):G.poops;
+    syncList(stains, tracked.poops, A3.createPoop, 26, yOf, hideUpstairs);
+    CONTACT3.beginItems();
+    syncList(G.items, tracked.items, A3.createItem, 26, yOf, hideUpstairs);
+    if(ratModel)ratModel.group.visible=!TIDE_DISTRICT.fatal()&&!TIDE_CAPSIZE.fatal()&&!CONTACT3.inCover();
+    syncList(G.owners, tracked.owners, A3.createOwner, 34, yOf, hideUpstairs);
+    const p=G.pursuit;
+    syncList(PATROL3.visible(p), tracked.pursuers, PURSUIT_ART.create, 42, yOf, hideUpstairs);
+    syncList(G.foods, tracked.foods, newFood, 22, yOf, hideUpstairs);
+  };
+
+  api.preparePlayer=()=>{
+    ratVisYaw=modelYawOf(rat);
+    CONTACT3.facing(ratVisYaw);
+    replacePlayer(HERO3.active);
+  };
+  api.catAction=(c,action,duration)=>tracked.cats.get(c)?.playOnce?.(action,duration);
+  return {...api,get player(){return ratModel;},tracked,itemLift,clearModels,yOf};
+})();

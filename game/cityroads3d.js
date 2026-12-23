@@ -97,8 +97,7 @@ const stats = {
 
 /* ---------- canvas 程序化贴图 ---------- */
 function makeCanvas(w, h){
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
+  const c = inkCanvas(w,h);
   return c;
 }
 

@@ -3,7 +3,7 @@ const {ferry:TIDE_FERRY,incident:TIDE_CAPSIZE}=(()=>{
   const service=ferryService(TIDE_SITE,deck);
   const body=()=>HERO3.active.body;
   const incident=ferryAccident(service,deck,ferryCrew(deck),{
-    body,allowed:()=>!G3.paused&&!G3.catchState(),
+    body,allowed:()=>!G3.paused&&!Capture.active(),
     spill(){
       const now=AU.now();
       AU.noise(now,.28,1760,.112,'bandpass');
@@ -41,7 +41,7 @@ const {ferry:TIDE_FERRY,incident:TIDE_CAPSIZE}=(()=>{
     end:()=>gameOver('shipwreck')
   });
   const ferry=ferryMotion(TIDE_VESSEL,service,incident,{
-    body,occupied:()=>G3.catchState()||BAYRAIL.active(),
+    body,occupied:()=>Capture.active()||BAYRAIL.active(),
     shift(prev,next,turn,dy){
       C3.reframe(VehicleFrame.shift(prev,next,turn,dy));
       C3.yaw+=turn;

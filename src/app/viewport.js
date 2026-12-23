@@ -1,4 +1,9 @@
 function resizeListeningArea(){
-  CrowdArea.resize(window.innerWidth,window.innerHeight);
+  CrowdArea.resize(innerWidth,innerHeight);
 }
-window.addEventListener('resize',resizeListeningArea);
+function resizeViewport(width,height){
+  innerWidth=width;
+  innerHeight=height;
+  resizeListeningArea();
+  if(R3.renderer)R3.resize();
+}

@@ -361,7 +361,7 @@
   const camDist=cam.position.distanceTo(midCar.position);
   assert.ok(Number.isFinite(camDist)&&camDist>10&&camDist<32,'third-person scenic camera pulls smoothly outside train: '+camDist.toFixed(2));
   // 按 Esc 退出观赏视角
-  assert.ok(BAYRAIL.keydown({code:'Escape',repeat:false,preventDefault(){}}),'Escape exits scenic view');
+  assert.ok(BAYRAIL.keydown('Escape'),'Escape exits scenic view');
   assert.equal(BAYRAIL.state().scenic,false,'scenic cleared after Escape');
   // 再次进入后按移动退出
   assert.ok(BAYRAIL.interact(),'re-enter scenic view');

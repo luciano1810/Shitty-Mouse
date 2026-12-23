@@ -8,7 +8,7 @@ const StreetScene=(()=>{
   const visible=()=>!G.inBuilding?.riding&&!rat.stairway&&!rat.deck&&!BAYRAIL.active()&&
     !TIDE_FERRY.riding()&&!TIDE_RUNAWAY.active()&&!TIDE_SWARM.active();
   const playing=()=>G.running&&G3.started&&!G.over;
-  const available=()=>playing()&&!G3.paused&&!G.inPipe&&!G.inHole&&!G.fall&&visible()&&!G3.catchState();
+  const available=()=>playing()&&!G3.paused&&!G.inPipe&&!G.inHole&&!G.fall&&visible()&&!Capture.active();
   const groundAt=(x,y)=>G.inBuilding?CITYGAME.floorBaseY():G.floor?FLOOR1_Y:CITYGAME.groundYAt(x,y)||0;
   const isRoad=SpawnSites.road;
   function openSpot(x,y,r=10,vehicle=null,height=.55){

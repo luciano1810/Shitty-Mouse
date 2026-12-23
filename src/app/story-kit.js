@@ -86,8 +86,7 @@ const StoryKit = (()=>{
   }
   function signPainter({stripe=16,header=64,title=84,caption=46,ink='#fff9eb',accent='#ffd858',baseline=418}={}){
     return (bg,topBg,topTxt,mainTxt,subTxt)=>{
-      const cv=document.createElement('canvas');
-      cv.width=1024;cv.height=512;
+      const cv=inkCanvas(1024,512);
       const ctx=cv.getContext('2d');
       ctx.fillStyle=bg;ctx.fillRect(0,0,1024,512);
       ctx.fillStyle=topBg;ctx.fillRect(0,0,1024,148);

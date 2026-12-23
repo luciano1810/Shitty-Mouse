@@ -26,10 +26,14 @@ function reset(){
   G3.afterReset();
 }
 
-Tide.resetRound=()=>{
+function clearRound(){
   CITYUI.reset();UI3.reset();Tide.conclusion=null;Tide.struggle=null;
   G.paused=false;
   StoryKit.reset();
+}
+
+Tide.resetRound=()=>{
+  clearRound();
   const begun=performance.now();Tide.loading=!G3.booted;reset();
   CB3.prewarm(rat.x/TILE,rat.y/TILE,84);
   CITYACT.prewarm(rat.x,rat.y,24);
@@ -45,3 +49,34 @@ Tide.beginRun=origin=>{
   }
   Assignments.start(Tide.origin);
 };
+
+// 一次进入和分帧进入共用开局流程。分帧时把交互物、地标及显卡预热留到 start_ai。
+function warmScene(nearby){
+  if(Tide.gpuWarmed)return;
+  const x=rat.x/TILE,z=rat.y/TILE;
+  if(nearby){
+    CB3.prewarm(x,z,84);
+    CITYACT.prewarm(rat.x,rat.y,24);
+  }
+  Tide.prewarmGpu(R3.scene,x,z);
+  Tide.gpuWarmed=true;
+}
+
+function startWorld(origin,staged){
+  sfx.click();
+  G3.start();
+  Tide.beginRun(origin);
+  if(staged)CB3.prewarm(rat.x/TILE,rat.y/TILE,84);
+  else{
+    CITYGAME.warmLandmarks();
+    warmScene(true);
+  }
+  if(Tide.replacedBuildings?.length)applyReplacements();
+}
+
+function returnToMenu(){
+  if(CITYUI.isOpen())CITYUI.close();
+  clearRound();
+  musicBank.stop();
+  G3.returnToTitle();
+}

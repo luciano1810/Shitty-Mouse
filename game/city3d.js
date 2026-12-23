@@ -1272,7 +1272,7 @@ const CITYGAME = (function(){
     c.vx=dx/(dt||1);c.vy=dy/(dt||1);
     c.x=x;c.y=y;c.deckY=h;
     c.stun=Math.max(0,c.stun-dt);c.slideT=Math.max(0,c.slideT-dt);
-    if(c.stun || !dt || G3.catchState())return;
+    if(c.stun || !dt || Capture.active())return;
     for(const p of api.transitPiles()){
       if(p.grip<=0 || p.cool?.[c.idx]>G.t || Math.abs(p.deckY-h)>.31)continue;
       if(!Stains.contact(p,c,9,false))continue;
@@ -1280,7 +1280,7 @@ const CITYGAME = (function(){
     }
     c.state='chase';
     if(rat.inv<=0 && Math.abs((rat.stairway?.y??api.floorBaseY())-h)<.34 &&
-        Math.hypot(x-rat.x,y-rat.y)<HERO3.catchRange(c,19))G3.catchCat(c);
+        Math.hypot(x-rat.x,y-rat.y)<HERO3.catchRange(c,19))Capture.catchCat(c);
   }
   function disembark(t){
     for(const c of t.cats){
@@ -1392,7 +1392,7 @@ const CITYGAME = (function(){
     }
     if(!uiMounted || typeof CITYUI==='undefined')return false;
     const {building,level,plan}=current;
-    G3.clearInput(true);
+    PlayInput.clear(true);
     rat.vx=rat.vy=rat.dashT=0;
     return CITYUI.showFloorPicker(building,level,lv=>{
       if(current?.plan!==plan)return;
@@ -1409,7 +1409,7 @@ const CITYGAME = (function(){
     catch(e){warn('目标层 plan 失败',e);return false;}
     const e=plan?.elevator,g=current.plan.lift;
     if(!e || e.x!==g.x || e.y!==g.z || e.w!==current.plan.elevator.w || e.h!==current.plan.elevator.h)return false;
-    G3.clearInput(true);
+    PlayInput.clear(true);
     rat.vx=rat.vy=rat.dashT=0;
     // 不把厅外的猫吸进来。只有追到门线的猫才可能随行。
     const cats=boarding(2.5,c=>c.y/TILE<g.front+.045 && c.y/TILE>g.rear &&

@@ -19,9 +19,9 @@
   TIDE_STAFF.move(n,dt,false);
   assert.equal(n.x,n.duty.x,'先提醒，再起跑');
   G3.started=true;
-  for(let i=0;i<100 && !G3.catchState();i++)TIDE_STAFF.move(n,dt,false);
-  assert.equal(G3.catchState()?.by,'airportStaff','地勤应能在一级发起抓捕');
-  G3.releaseCaptor(n);
+  for(let i=0;i<100 && !Capture.state();i++)TIDE_STAFF.move(n,dt,false);
+  assert.equal(Capture.state()?.by,'airportStaff','地勤应能在一级发起抓捕');
+  Capture.releaseCaptor(n);
   rat.hidden=1;
   TIDE_STAFF.assign();
   assert.ok(!n.intercept,'躲藏时停止追击');

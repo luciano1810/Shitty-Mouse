@@ -3,7 +3,7 @@
 const BAYRAIL = (function(){
   'use strict';
   const TILE=40, clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-  const {headway,dwell,seconds,countdown}=RailService;
+  const {headway,dwell,countdown}=RailService;
   const {sideOf}=RailTrain, spacing=RailSection.profile.spacing;
   const {islandSpan,islandEdge,islandSeats,platformY,start,end,stairV,stringer,beamWidth}=RailSection.station;
   const {trackEdge,platformEdge,platformEnd}=RailSection.profile;
@@ -13,7 +13,7 @@ const BAYRAIL = (function(){
   const pendingPiers=new Map(), stationRestores=[];
   let root,cube,body,color;
   let city,previousView=null,marina=null,marinaPreview=false;
-  let time=0,active=null,reentry=0,hud=null,lastHud='',lastBoard=-1;
+  let time=0,active=null,reentry=0,lastBoard=-1;
   let announcement=0;
   function announce(){
     if(time<announcement)return;
@@ -22,7 +22,6 @@ const BAYRAIL = (function(){
     const t=AU.now();
     for(const [offset,note] of [[0,659.25],[.19,523.25]])AU.tone(t+offset,note,note,.55,'sine',.071);
   }
-  const amber='#f4c776';
   const number=side=>side>0?'1':'2';
   const service=(st,side)=>services.get(st.id+':'+side);
   const ink=(st,side)=>service(st,side)?.line.color||'#98a5ad';
@@ -192,7 +191,7 @@ const BAYRAIL = (function(){
 
   // 实体倒计时牌。与候车提示、进站制动、开关门共用下面的发车时刻。
   function board(st,dir,p,dx,dz,width,owner=null){
-    const cv=document.createElement('canvas');cv.width=640;cv.height=128;
+    const cv=inkCanvas(640,128);
     const texture=new THREE.CanvasTexture(cv);texture.encoding=THREE.sRGBEncoding;
     const mat=new THREE.MeshBasicMaterial({map:texture,toneMapped:false});
     const surface=new THREE.PlaneGeometry(width,width*.2);
@@ -538,9 +537,9 @@ const BAYRAIL = (function(){
       options.push({key,st,mode,badge,label});
     });
     if(!options.length)return;
-    G3.clearInput(true);stopMoving();
+    PlayInput.clear(true);stopMoving();
     s.bayOrigin=s.mode;s.mode='choose';s.options=options;s.index=0;
-    renderHUD();
+
   }
   function requestLift(s){
     const hub=hubOf(s.st),cab=cabins.get(hub.id);
@@ -559,15 +558,15 @@ const BAYRAIL = (function(){
     }
     if(s.level!==cab.ground)options.push({key:0,to:null,line:null,badge:hub.id==='marina'?'1F':'出',
       label:hub.id==='marina'?'1F 商场 · 轮渡':'街面出口'});
-    G3.clearInput(true);
+    PlayInput.clear(true);
     s.options=options;s.index=0;s.mode='choose';stopMoving();
     if(options.length===1)choose(options[0].key);
-    renderHUD();
+
   }
   function choose(key){
     const s=active;
     if(!s||s.mode!=='choose')return;
-    if(key===-1){s.mode=s.bayOrigin||'lobby';delete s.bayOrigin;renderHUD();return;}
+    if(key===-1){s.mode=s.bayOrigin||'lobby';delete s.bayOrigin;return;}
     if(s.bayOrigin){
       const dest=s.options.find(o=>o.key===key);
       if(!dest)return;
@@ -577,29 +576,28 @@ const BAYRAIL = (function(){
         s.mode='lift';stopMoving();sfx.click();
         UI3.toast('换乘直梯  ·  前往 '+dest.badge+' '+dest.label);
       }
-      renderHUD();return;
+      return;
     }
     const opt=s.options.find(o=>o.key===key);
     if(!opt)return;
     const hub=hubOf(s.st),cab=cabins.get(hub.id),goal=opt.to?hubFloor(hub,opt.to.id):cab.ground;
     if(!interior(s)||!cab.go(goal))return;
     s.mode='lift';s.to=opt.to;s.line=opt.line;
-    stopMoving();renderHUD();
+    stopMoving();
   }
-  function keydown(e){
+  function keydown(c){
     const s=active;
-    if(s?.scenic && !G3.paused && !CITYUI.isOpen() && !G.over && !e.repeat && e.code==='Escape'){
-      s.scenic=null;sfx.click();e.preventDefault();return true;
+    if(s?.scenic && !G3.paused && !CITYUI.isOpen() && !G.over && c==='Escape'){
+      s.scenic=null;sfx.click();return true;
     }
     if(!s || s.mode!=='choose' || G3.paused || CITYUI.isOpen()||G.over)return false;
-    const c=e.code;
     const up=c==='KeyW'||c==='ArrowUp';
     if(up||c==='KeyS'||c==='ArrowDown'){
       s.index=(s.index+(up?-1:1)+s.options.length)%s.options.length;
-      renderHUD();
-    }else if(!e.repeat && c==='Escape')choose(-1);
-    else if(!e.repeat && (c==='KeyE'||c==='Enter'))choose(s.options[s.index].key);
-    e.preventDefault();return true;
+
+    }else if(c==='Escape')choose(-1);
+    else if((c==='KeyE'||c==='Enter'))choose(s.options[s.index].key);
+    return true;
   }
   function reachLevel(s,i){
     const hub=hubOf(s.st),level=hub.accessLevels[i];
@@ -1369,7 +1367,7 @@ const BAYRAIL = (function(){
   function interact(fromCard=false){
     const s=active;
     if(!s)return false;
-    if(G3.catchState())return true;
+    if(Capture.active())return true;
     if(s.bayOrigin&&s.mode==='lift')return true;
     if(s.bench){leaveSeat(s);sfx.click();return true;}
     const at=islandSeat(s);
@@ -1894,22 +1892,6 @@ const BAYRAIL = (function(){
 
   // 多目的地电梯只在玩家操作时显示选层菜单。
   Object.assign(Tide,{selectRail:choose,railState:()=>active});
-  function renderHUD(){
-    if(!hud)return;
-    const s=active;
-    if(s?.mode!=='choose' || G.over || G3.paused || CITYUI.isOpen()){
-      hud.hidden=true;lastHud='';return;
-    }
-    const key=s.st.id+':'+s.level+':'+s.index;
-    if(lastHud===key)return;
-    lastHud=key;
-    hud.innerHTML='<div class="crl-title"><strong>'+s.st.name+'</strong><span>电梯选层</span></div>'+
-      s.options.map((v,i)=>'<button class="crl-eta'+(i===s.index?' crl-on':'')+'" data-key="'+v.key+
-        '" style="--rail:'+(v.line?.color||amber)+'"><b>'+(v.to?.marina?'3F':v.line?.code||v.badge||'出')+'</b><span>'+v.label+
-        '</span><strong>'+(i===s.index?'E 确认':'')+'</strong></button>').join('')+
-      '<div class="crl-hint">W / S 选择　·　Esc 返回</div>';
-    hud.hidden=false;
-  }
   function reset(newRun){
     if(typeof METRO_CATS!=='undefined')METRO_CATS.clear();
     previewMarina(false);
@@ -1929,8 +1911,6 @@ const BAYRAIL = (function(){
       for(const t of trains){t.clock=0;t.disabled=false;t.slide=null;t.justReset=true;}
     }
     farPeople.length=transit.people.length=0;nearPerson=null;if(commuters)commuters.group.visible=false;
-    if(hud)hud.hidden=true;
-    lastHud='';
   }
   function build(env){
     ({root,cube,body,color}=env);
@@ -1942,14 +1922,6 @@ const BAYRAIL = (function(){
     makeTrains(trainCarModel(env));
     buildStationPlatforms(env,{stationInterior:TIDE_MARINA_STATION.stationInterior,parts:CITYPARTS,buildTerminalLink:TIDE_STATION_LINK.build,marina,bayCab,board,pendingPiers,onStationBearingBroken,
       stationFault:BAYTRACK.stationFault,stairPoint,pos,ink,service,ready,number,routeTitle,lineNames,stationCode});
-    hud=document.createElement('section');hud.id='bayrail-hud';hud.hidden=true;
-    hud.className='crl-choose';hud.setAttribute('aria-label','电梯选层');
-    hud.addEventListener('pointerdown',e=>e.stopPropagation());
-    hud.addEventListener('click',e=>{
-      const button=e.target.closest('button');
-      if(button){e.stopPropagation();choose(+button.dataset.key);}
-    });
-    document.body.appendChild(hud);
     update(0,{player:{x:0,z:0},paused:true});
   }
   function update(dt,state){
@@ -1993,7 +1965,7 @@ const BAYRAIL = (function(){
     }
     updateCrowd(elapsed);
     if(elapsed && G.pursuit && !G.over){
-      const struck=(active?.mode==='track' || active?.mode==='trackSteps') && (rat.inv<=0 || G3.catchState()) &&
+      const struck=(active?.mode==='track' || active?.mode==='trackSteps') && (rat.inv<=0 || Capture.active()) &&
         BAYTRACK.trainAt(rat.x/TILE,rat.y/TILE,active.y,HERO3.active.body.waist);
       METRO_CATS.retreat(elapsed,catLiftExit);
       TRANSIT_CATS.hitTrain();
@@ -2006,7 +1978,7 @@ const BAYRAIL = (function(){
       (camPos.x-marina.x)**2+(camPos.z-marina.z)**2<228*228);
     marina?.sync(northHall,marinaNear);
     previewMarina(northHall && marinaBridgeOpen());
-    updateBoards();renderHUD();
+    updateBoards();
   }
   function state(){
     const s=active;

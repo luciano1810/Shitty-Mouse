@@ -282,8 +282,7 @@ const WX3 = (function(){
     return _rng.s / 4294967296;
   }
   function canvasTex(w, h, draw){
-    const c = document.createElement('canvas');
-    c.width = w; c.height = h;
+    const c = inkCanvas(w,h);
     const g = c.getContext('2d');
     draw(g, w, h);
     const t = new THREE.CanvasTexture(c);
@@ -1218,8 +1217,7 @@ const WX3 = (function(){
     nearRainMesh.visible = true;
     const dpr = (typeof R3 !== 'undefined' && R3 && R3.pixelRatio) ? R3.pixelRatio : 1;
     const fov = camera.fov * Math.PI / 180;
-    const pxScale = (R3.renderer && R3.renderer.domElement)
-      ? R3.renderer.domElement.height / (2 * Math.tan(fov / 2))
+    const pxScale = R3.renderer ? R3.renderer.height / (2 * Math.tan(fov / 2))
       : 800;
     nearRainMat.uniforms.uScale.value = pxScale;
     nearRainMat.uniforms.uMin.value = 4 * dpr;
@@ -1343,8 +1341,7 @@ const WX3 = (function(){
     snowMesh.visible = true;
     const dpr = (typeof R3 !== 'undefined' && R3 && R3.pixelRatio) ? R3.pixelRatio : 1;
     const fov = camera.fov * Math.PI / 180;
-    const pxScale = (R3.renderer && R3.renderer.domElement)
-      ? R3.renderer.domElement.height / (2 * Math.tan(fov / 2))
+    const pxScale = R3.renderer ? R3.renderer.height / (2 * Math.tan(fov / 2))
       : 800;
     snowMat.uniforms.uScale.value = pxScale;
     snowMat.uniforms.uMin.value = 2 * dpr;
@@ -1414,8 +1411,7 @@ const WX3 = (function(){
 
     const dpr = (typeof R3 !== 'undefined' && R3 && R3.pixelRatio) ? R3.pixelRatio : 1;
     const fov = camera.fov * Math.PI / 180;
-    const pxScale = (R3.renderer && R3.renderer.domElement)
-      ? R3.renderer.domElement.height / (2 * Math.tan(fov / 2))
+    const pxScale = R3.renderer ? R3.renderer.height / (2 * Math.tan(fov / 2))
       : 800;
     ashDarkMat.uniforms.uScale.value = pxScale;
     ashDarkMat.uniforms.uMin.value = 6 * dpr;

@@ -81,7 +81,7 @@
 
   // 4. 坦克瞄准开炮：隔离其他追兵，确保直视目标，待预警开始后立刻跑开，验证炮弹打偏并造成大量连带破坏与定损！
   p.units=[tank];
-  if(G3.catchState())G3.rebel();
+  if(Capture.state())Capture.rebel();
   rat.inv=0;rat.hidden=0;rat.dashT=0;
   tank.cooldown=0;tank.attack=null;tank.shell=null;
   // 找一个离玩家与建筑有清晰视线的位置摆放坦克（距离 7~10 格，确保开炮瞄准玩家但身后紧贴建筑）

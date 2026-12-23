@@ -221,9 +221,7 @@ const W3 = (function(){
   function drawGroundCanvas(grid){
     const cw = LW * GS, chh = LH * GS;
     if (!groundCanvas){
-      groundCanvas = document.createElement('canvas');
-      groundCanvas.width = cw;
-      groundCanvas.height = chh;
+      groundCanvas = inkCanvas(cw,chh);
       groundCtx = groundCanvas.getContext('2d');
     }
     const g = groundCtx;
@@ -329,8 +327,7 @@ const W3 = (function(){
   function wetNormalTexture(){
     /* 周期高度场 → 法线图：偏移时四边接得上，不会出现缝 */
     const N = 64;
-    const c = document.createElement('canvas');
-    c.width = c.height = N;
+    const c = inkCanvas(N,N);
     const g = c.getContext('2d');
     const img = g.createImageData(N, N);
     const hgt = (x, y) => {
@@ -359,8 +356,7 @@ const W3 = (function(){
     /* 一团不规则软边水洼：颜色比沥青更暗一点，形状靠 alpha 软掉。
        刻意不做成“圆形亮斑”——它是湿痕，不是地面光圈。 */
     const S = 128;
-    const c = document.createElement('canvas');
-    c.width = c.height = S;
+    const c = inkCanvas(S,S);
     const g = c.getContext('2d');
     g.clearRect(0, 0, S, S);
     const blobs = [
@@ -562,8 +558,7 @@ const W3 = (function(){
 
   /* ---------- 外立面窗户 ---------- */
   function makeWindowTex(){
-    const c = document.createElement('canvas');
-    c.width = 64; c.height = 96;
+    const c = inkCanvas(64,96);
     const g = c.getContext('2d');
     g.fillStyle = '#0a0a0e'; g.fillRect(0, 0, 64, 96);
     /* 室内暖光：上亮下暗，靠窗一侧有一盏灯 */
@@ -607,8 +602,7 @@ const W3 = (function(){
   }
 
   function makeSilhouetteTex(){
-    const c = document.createElement('canvas');
-    c.width = 64; c.height = 96;
+    const c = inkCanvas(64,96);
     const g = c.getContext('2d');
     g.clearRect(0, 0, 64, 96);
     /* 窗内人影：半身剪影，边缘用两道更淡的轮廓拉开层次 */
@@ -628,8 +622,7 @@ const W3 = (function(){
   }
 
   function makeShatterTex(){
-    const c = document.createElement('canvas');
-    c.width = 64; c.height = 96;
+    const c = inkCanvas(64,96);
     const g = c.getContext('2d');
     g.fillStyle = '#07070b'; g.fillRect(0, 0, 64, 96);
     /* 窗洞深处的一点冷光 */
@@ -1260,8 +1253,7 @@ const W3 = (function(){
   function buildSnow(tiles){
     /* 地面薄雪：只铺在露天格子，室内保持透明 */
     const SX = 2, SY = 2;
-    const c = document.createElement('canvas');
-    c.width = LW * SX; c.height = LH * SY;
+    const c = inkCanvas(LW * SX,LH * SY);
     const g = c.getContext('2d');
     g.clearRect(0, 0, c.width, c.height);
     const grid = MAP[0].grid;
@@ -1581,8 +1573,7 @@ const W3 = (function(){
   /* ---------- 阁楼 ---------- */
   function drawAtticCanvas(grid){
     const w = HOUSE.iw + 1, h = TERRACE.r1 + 1 - HOUSE.dy;
-    const c = document.createElement('canvas');
-    c.width = w * 32; c.height = h * 32;
+    const c = inkCanvas(w * 32,h * 32);
     const g = c.getContext('2d');
     for (let y = 0; y < h; y++){
       for (let x = 0; x < w; x++){

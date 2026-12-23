@@ -605,3 +605,23 @@ const CityPopulation=(()=>{
   }
   return {reset,isOld,populate,stockRoom};
 })();
+
+// 开局只补近处人行道空位，保留先检查车辆、再按距离尝试两人的顺序。
+function seedLocalLife(){
+  const roadTiles=[];
+  for(const {x,y} of MAP[0].free){
+    if(MAP[0].grid[y][x]!=='y'||isRoadCell(x,y)||isBlockedTileStatic(x,y))continue;
+    const wx=(x+.5)*TILE,wy=(y+.5)*TILE;
+    const d=Math.hypot(wx-rat.x,wy-rat.y)/TILE;
+    if(d<5||d>9.5||CL3.anyCarNear(x+.5,y+.5,2))continue;
+    roadTiles.push({x,y,wx,wy,d});
+  }
+  roadTiles.sort((a,b)=>a.d-b.d);
+  let added=0;
+  for(const t of roadTiles){
+    if(added>=2||G.npcs.length>=46)break;
+    if(G.npcs.some(n=>Math.hypot(n.x-t.wx,n.y-t.wy)<TILE*1.2))continue;
+    const n=spawnNPC(added%2?'shopper':'walker',t.x,t.y);
+    if(n){n.home={x:t.x,y:t.y};G.npcs.push(n);added++;}
+  }
+}

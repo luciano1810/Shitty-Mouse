@@ -131,8 +131,7 @@ var TILE_DEFS = [
 var _atlas = null;
 function buildAtlas() {
   if (_atlas) return _atlas;
-  var cv = document.createElement('canvas');
-  cv.width = TILE_COLS * TILE_W; cv.height = TILE_ROWS * TILE_H;
+  var cv = inkCanvas(TILE_COLS * TILE_W,TILE_ROWS * TILE_H);
   var g = cv.getContext('2d');
   g.fillStyle = '#0a0d12'; g.fillRect(0, 0, cv.width, cv.height);
   for (var i = 0; i < TILE_DEFS.length; i++) {
@@ -504,8 +503,7 @@ var _gtex = {};
 function groundTexture(theme, feather) {
   var key = theme + (feather ? '|f' : '|u');
   if (_gtex[key]) return _gtex[key];
-  var S = 128, cv = document.createElement('canvas');
-  cv.width = cv.height = S;
+  var S = 128, cv = inkCanvas(S,S);
   var g = cv.getContext('2d');
   var base = { asphalt: '#40464e', paving: '#565a5d', dirt: '#5a4734', gravel: '#55564e', grass: '#3f5f41' }[theme] || '#4a4d52';
   g.fillStyle = base; g.fillRect(0, 0, S, S);
@@ -613,7 +611,7 @@ function getMaterials() {
 }
 function makePoolTexture() {
   var S = 64;
-  var cv = document.createElement('canvas'); cv.width = cv.height = S;
+  var cv = inkCanvas(S,S);
   var g = cv.getContext('2d');
   var grd = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
   grd.addColorStop(0, 'rgba(255,255,255,.95)');
@@ -698,8 +696,7 @@ function addPool(cx, cz, r, color, kind, x0, z0, x1, z1) {
 var _adaTex = null;
 function adaTexture() {
   if (_adaTex) return _adaTex;
-  var S = 128, cv = document.createElement('canvas');
-  cv.width = cv.height = S;
+  var S = 128, cv = inkCanvas(S,S);
   var g = cv.getContext('2d');
   g.clearRect(0, 0, S, S);
   g.strokeStyle = '#ffffff'; g.fillStyle = '#ffffff'; g.lineWidth = 9; g.lineCap = 'round'; g.lineJoin = 'round';

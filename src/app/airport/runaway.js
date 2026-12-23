@@ -5,7 +5,7 @@ const TIDE_RUNAWAY=(()=>{
   const V=THREE.Vector3,base=TIDE_JET.floor,model=PilotView.model;
   const ease=CityMath.smooth01,floor=Runway.H,pre=1.58,cutoff=6.45;
   const motion=pilotMotion(Runway,t,{
-    input:()=>G3.flightInput(),
+    input:()=>PlayInput.flight(),
     occupied:(...args)=>TIDE_AIRFIELD.occupied(...args),
     returnPath:(...args)=>TIDE_AIRFIELD.returnPath(...args),
     airborne(a){
@@ -37,7 +37,7 @@ const TIDE_RUNAWAY=(()=>{
       d:0,s:plan.start,v:0,offset:0,chosen:0,lastKey:-1,press:-1,lights:0,source:{ratCrash:true},
       local:new V(rat.x/TILE-t.x0-g.axis,0,rat.y/TILE-t.y0-69),y:base};
     rat.charging=false;rat.charge=rat.dashT=rat.vx=rat.vy=0;rat.pushed=null;rat.sprinting=false;
-    G3.clearInput();
+    PlayInput.clear();
     return true;
   }
   function detach(a){
@@ -57,7 +57,7 @@ const TIDE_RUNAWAY=(()=>{
     const s=TIDE_AIRPORT.state();
     s.walkGate=s.inCabin=a.g.id;
     s.decks[a.g.id].open=true;
-    ride=null;G3.clearInput();
+    ride=null;PlayInput.clear();
     Casebook.event('airborne',null);
     if(CITYGAME.enterBuilding(t.id,1)){
       rat.x=(t.x0+a.g.axis+a.local.x)*TILE;rat.y=(t.y0+69+a.local.z)*TILE;
@@ -70,7 +70,7 @@ const TIDE_RUNAWAY=(()=>{
   function leave(){
     const a=ride;
     if(!a||!canLeave(a))return;
-    if(a.stage==='panel'){ride=null;G3.clearInput();return;}
+    if(a.stage==='panel'){ride=null;PlayInput.clear();return;}
     change(a,'docking');
   }
   function choose(delta){

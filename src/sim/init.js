@@ -73,7 +73,7 @@ function resetPlayer(){
   // 出生在客厅正对电视的位置，开局视线自然落在电视、茶几果盘与扫地机上
   rat.x = HX(20.0)*TILE; rat.y = HY(12.2)*TILE;
   rat.vx = rat.vy = 0; rat.ang = -Math.PI * 0.5;
-  rat.cd = 0; rat.inv = 1.4; rat.bob = rat.stepT = 0;
+  rat.cd = 0; rat.inv = 2.2; rat.bob = rat.stepT = 0;
   rat.gut = CFG.gutStart; rat.stamina = CFG.staminaMax;
   rat.sprinting = false;
   rat.dashT = 0; rat.dashCd = 0; rat.charging = false; rat.charge = 0;

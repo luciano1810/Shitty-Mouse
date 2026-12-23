@@ -7,7 +7,6 @@
     Object.assign(G,{running:true,over:false,t:0,livedTime:0,floor:0,inBuilding:null,inHole:false,inPipe:false,
       news:[],killfeed:[],fires:[],npcPanics:0,quest:null,npcs:[],cats:[],owners:[],poops:[]});
     Object.assign(rat,{x:12*TILE,y:13*TILE,hero:'rat',deck:null,stairway:null,jetLift:null});
-    document.body.classList.remove('pursuit-alert');
     PURSUIT.reset();Casebook.reset();
   };
   const advance=t=>{G.t+=t;G.livedTime+=t;};

@@ -39,7 +39,7 @@ const TIDE_SWARM=(()=>{
     rat.vx=rat.vy=rat.dashT=rat.charge=0;
     rat.charging=rat.sprinting=false;
     rat.ang=-Math.PI/2;
-    for(let j=0;j<pack.length;j+=5)G3.catAction(pack[j].c,'hiss',.56);
+    for(let j=0;j<pack.length;j+=5)ActorModels.catAction(pack[j].c,'hiss',.56);
     AU.sfx('a_cat_hiss',{x:rat.x,y:rat.y,gain:.88});
   }
   function tick(dt){
@@ -64,7 +64,7 @@ const TIDE_SWARM=(()=>{
       c.deckY=TIDE_SITE.hillY(x,z)+4*attack*(1-attack)*(i<9?.56:.26);
       if(attack>0&&!o.pouncing){
         o.pouncing=true;
-        G3.catAction(c,'bite',.82);
+        ActorModels.catAction(c,'bite',.82);
       }
       // Some cats start on the sand beside the landing. Only a pounce
       // that actually reaches the player can count towards the catch.

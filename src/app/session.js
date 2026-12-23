@@ -120,9 +120,9 @@ function tideOptions(){
     heroes:HERO3.roster.map(h=>[h.id,h.name,h.trait]),audio:{...Object.fromEntries(soundNames.map(k=>[k,AU.vol(k)])),muted:AU.muted}};
 }
 function tideSnapshot(presentMap=true){
-  const p=G.pursuit,playing=G3.started,paused=G3.paused,catcher=G3.catchState();
+  const p=G.pursuit,playing=G3.started,paused=G3.paused,catcher=Capture.state();
   const result={mode:G.over?'over':!playing?'title':paused?'pause':'play',time:G.t,hero:G3.hero,
-    booted:G3.booted,note:UI3.note(),locked:!!document.pointerLockElement,
+    booted:G3.booted,note:UI3.note(),locked:PlayInput.locked(),
     scale:DAY3.scale,quality:DAY3.level,clock:DAY3.clock(),phase:DAY3.phase(),weather:G.weather?.type||'clear',
     fps:Tide.fps??0,damageSerial:Tide.damageSerial};
   if(!playing||paused||Tide.settingsDirty){result.settings=tideOptions();Tide.settingsDirty=false;}

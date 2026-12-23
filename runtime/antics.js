@@ -96,7 +96,7 @@ const Antics=(()=>{
   }
   // 放开猫咪保龄球连环撞：最多可连续传递 4 只猫并计入定损。
   function bowling(c,x0,y0){
-    if(!G.pursuit||G3.catchState()||!live(c)||carton(c)||(c._catBowlCount||0)>=4)return;
+    if(!G.pursuit||Capture.active()||!live(c)||carton(c)||(c._catBowlCount||0)>=4)return;
     const vx=c.slideVX,vy=c.slideVY,speed=Math.hypot(vx,vy),dx=c.x-x0,dy=c.y-y0;
     if(speed<95||!(dx||dy))return;
     for(const b of G.cats){
@@ -141,7 +141,7 @@ const Antics=(()=>{
         }
       }else{c.hissAt=null;c.rival=null;c.hissed=false;}
     }
-    if(c.slideT>0||c.stun>0||c.chaos>0||G3.catchState())return false;
+    if(c.slideT>0||c.stun>0||c.chaos>0||Capture.active())return false;
     if(c.cleanPaw){c.cleanPaw=false;c.groomAt=G.t;}
     if(c.boxUntil>G.t)return false;
     if(c.robotSeat&&ride?.c===c){
@@ -204,7 +204,7 @@ const Antics=(()=>{
     if(ride){
       const {c}=ride;
       if(!bot||bot!==ride.bot||bot.ride!==c||!live(c)||!G.cats.includes(c)||G.t>=ride.until||
-         c.stun>0||c.slideT>0||G3.catchState()||!near(c,bot,1.02*TILE)||
+         c.stun>0||c.slideT>0||Capture.active()||!near(c,bot,1.02*TILE)||
          CITYCATS.forbidden(bot.x/TILE,bot.y/TILE)||!lineOfSight(c.x,c.y,bot.x,bot.y)){
         endRide();return;
       }
@@ -212,7 +212,7 @@ const Antics=(()=>{
       c.safeX=c.x;c.safeY=c.y;
       return;
     }
-    if(!bot||bot.ride||!bot.speed||bot.floor!==G.floor||bot.catAfter>G.t||G3.catchState())return;
+    if(!bot||bot.ride||!bot.speed||bot.floor!==G.floor||bot.catAfter>G.t||Capture.active())return;
     const c=G.cats.find(c=>live(c)&&!c.hunt&&['patrol','search','lured'].includes(c.state)&&c.stun<=0&&c.slideT<=0&&
       !(c.boxUntil>G.t)&&visible(c,bot,TILE*.78));
     if(!c)return;
@@ -376,7 +376,7 @@ const Antics=(()=>{
     }
   }
   function inspect(u,dt){
-    if(u.role!=='agent'||u.attack||u.slipT>0||u.jetLift||G3.catchState())return false;
+    if(u.role!=='agent'||u.attack||u.slipT>0||u.jetLift||Capture.active())return false;
     const until=u.inquest?.until;
     if(until<=G.t)u.inquest=null;
     if(u.reportAt!=null&&G.t>=u.reportAt){

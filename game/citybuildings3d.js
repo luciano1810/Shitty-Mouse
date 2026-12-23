@@ -1017,8 +1017,7 @@ const CB3 = (function(){
 
   function makeWindowAtlas(){
     const SIZE = 1024, CELLS = 8, CELL = SIZE / CELLS;
-    const c = document.createElement('canvas');
-    c.width = SIZE; c.height = SIZE;
+    const c = inkCanvas(SIZE,SIZE);
     const g = c.getContext('2d');
     g.clearRect(0, 0, SIZE, SIZE);
 
@@ -1329,8 +1328,7 @@ const CB3 = (function(){
     const VY = 1536, VW = 96, VH = 512, VCOLS = 21;      /* 下方 512px 留给竖招 */
     const atlases = [];
     function newAtlas(){
-      const canvas = document.createElement('canvas');
-      canvas.width = SIZE; canvas.height = SIZE;
+      const canvas = inkCanvas(SIZE,SIZE);
       const ctx = canvas.getContext('2d');
       ctx.clearRect(0, 0, SIZE, SIZE);
       const a = { canvas, ctx, hUsed: 0, vUsed: 0, index: atlases.length, tex: null };
@@ -1489,8 +1487,7 @@ const CB3 = (function(){
     const SIZE = 2048, CW = 512, CH = 256, COLS = 4, ROWS = 8;
     const atlases = [];
     function newAtlas(){
-      const canvas = document.createElement('canvas');
-      canvas.width = SIZE; canvas.height = SIZE;
+      const canvas = inkCanvas(SIZE,SIZE);
       const ctx = canvas.getContext('2d');
       ctx.clearRect(0, 0, SIZE, SIZE);
       const a = { canvas, ctx, used: 0, index: atlases.length, tex: null };
@@ -1596,11 +1593,9 @@ const CB3 = (function(){
 
   function makeFacadeTexture(type, variant){
     const W = 256, H = 512;
-    const canvas = document.createElement('canvas');
-    canvas.width = W; canvas.height = H;
+    const canvas = inkCanvas(W,H);
     const g = canvas.getContext('2d');
-    const em = document.createElement('canvas');
-    em.width = W; em.height = H;
+    const em = inkCanvas(W,H);
     const e = em.getContext('2d');
     e.fillStyle = '#000'; e.fillRect(0, 0, W, H);
 
@@ -3962,11 +3957,9 @@ const CB3 = (function(){
 
   function makeFarFacadeTexture(){
     const W = 512, H = 512, cols = 8, rows = 10;
-    const canvas = document.createElement('canvas');
-    canvas.width = W; canvas.height = H;
+    const canvas = inkCanvas(W,H);
     const g = canvas.getContext('2d');
-    const em = document.createElement('canvas');
-    em.width = W; em.height = H;
+    const em = inkCanvas(W,H);
     const e = em.getContext('2d');
     e.fillStyle = '#000'; e.fillRect(0, 0, W, H);
 

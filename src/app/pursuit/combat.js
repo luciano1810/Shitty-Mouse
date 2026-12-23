@@ -41,7 +41,7 @@ const PursuitCombat=(()=>{
       popText(rat.x,rat.y-24,sweep ? '扫飞！' : '砸晕！','#ff9873',20);
       sfx.npcHitRat();
     } else {
-      G3.catchPursuer(u);
+      Capture.catchPursuer(u);
     }
   }
 

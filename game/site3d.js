@@ -124,8 +124,7 @@ const SITE3=(()=>{
     return o;
   }
   function sign(parent,x,y,z,w,h,title,caption,color,angle=PI){
-    const canvas=document.createElement('canvas');
-    canvas.width=768;canvas.height=Math.round(768*h/w);
+    const canvas=inkCanvas(768,Math.round(768*h/w));
     const ctx=canvas.getContext('2d'),hh=canvas.height;
     ctx.fillStyle=color;ctx.fillRect(0,0,768,hh);
     ctx.strokeStyle='#ebeae1';ctx.lineWidth=4;ctx.strokeRect(9,9,750,hh-18);

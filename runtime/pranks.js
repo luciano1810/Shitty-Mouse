@@ -9,7 +9,7 @@ const Pranks=(()=>{
   const open=(a,r=10)=>CONTACT3.ready?!CONTACT3.blocked(a.x,a.y,r,G.floor,.55):!isBlockedAt(a.x,a.y,r);
   const local=o=>o&&o.floor===G.floor&&!o.rail&&o.deckY==null&&!o.dead&&!o.launched;
   const allowed=()=>G.running&&G3.started&&!G.over&&!G3.paused&&!G.inPipe&&!G.inHole&&!G.fall&&
-    !G.inBuilding?.riding&&!rat.stairway&&!rat.deck&&!BAYRAIL.active()&&!G3.catchState();
+    !G.inBuilding?.riding&&!rat.stairway&&!rat.deck&&!BAYRAIL.active()&&!Capture.active();
   const now=()=>G.t;
   const tell=(o,s)=>addText(o.x,o.y-32,s,'#ffe192',15);
   const sound=(o,id='click')=>AU.emit(id,{x:o.x,y:o.y,gain:.53});
@@ -383,7 +383,7 @@ const Pranks=(()=>{
     position(b.m,b,0,b.angle);
     const a=b.rider;
     if(!a)return;
-    if(!local(a)||gap(a,b)>1.56*T||a.slipT>0||a.slideT>0||now()>=b.until||G3.catchState()){
+    if(!local(a)||gap(a,b)>1.56*T||a.slipT>0||a.slideT>0||now()>=b.until||Capture.active()){
       b.rider=null;b.cool=now()+3.5;return;
     }
     const dest=step(b,b.angle+P/3,.61*T),d=gap(a,dest),f=Math.min(1,dt*T*7.5/Math.max(.001,d));
@@ -703,7 +703,7 @@ const Pranks=(()=>{
     if(age>=4||!m.parent){world.photo=null;return;}
     const appear=clamp(Math.min(age/.18,(4-age)/.27),0,1);
     const extent=.34*Math.tan(camera.fov*P/360);
-    m.visible=world.root.visible&&appear>.01&&!G3.catchState()&&!G.over;
+    m.visible=world.root.visible&&appear>.01&&!Capture.active()&&!G.over;
     m.scale.setScalar(Math.min(1.78,camera.aspect*1.25)*extent*(.7+.3*appear));
     m.position.set(extent*camera.aspect*(1.42-.75*appear),-.018,-.34);
     m.position.applyQuaternion(camera.quaternion).add(camera.position).sub(world.root.position);
