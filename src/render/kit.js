@@ -169,6 +169,27 @@ const MeshKit=(()=>{
     }
     return geometry({position:pos,normal:nor,color:col,uv:finishes,index});
   }
+  // r149 的 InstancedMesh 只在几何上提供边界。实例共享顶点，每一个实例还有自己的局部变换。
+  const piece=new THREE.Box3(),basis=new THREE.Matrix4(),instance=new THREE.Matrix4();
+  function bounds(root,out,space=null,includeHidden=false){
+    out.makeEmpty();
+    function visit(mesh){
+      if(!mesh.isMesh)return;
+      const g=mesh.geometry;
+      if(!g.boundingBox)g.computeBoundingBox();
+      if(space)basis.multiplyMatrices(space,mesh.matrixWorld);
+      else basis.copy(mesh.matrixWorld);
+      if(mesh.isInstancedMesh){
+        for(let i=0;i<mesh.count;i++){
+          mesh.getMatrixAt(i,instance);
+          out.union(piece.copy(g.boundingBox).applyMatrix4(instance.premultiply(basis)));
+        }
+      }else out.union(piece.copy(g.boundingBox).applyMatrix4(basis));
+    }
+    if(includeHidden)root.traverse(visit);
+    else root.traverseVisible(visit);
+    return out;
+  }
   function bindOwners(parts,mesh){
     const {position,color}=mesh.attributes;
     let start=0;
@@ -178,6 +199,6 @@ const MeshKit=(()=>{
       start=end;
     }
   }
-  return {geometry,indices,merge,append,models,bake,bindOwners};
+  return {geometry,indices,merge,append,models,bake,bounds,bindOwners};
 })();
 if(typeof module!=='undefined')module.exports=MeshKit;

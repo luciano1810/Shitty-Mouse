@@ -19,7 +19,8 @@ const SpawnView=(()=>{
     return current?.intersectsBox(box)||recent.some(s=>last-s.at<=1.6&&s.view.intersectsBox(box));
   }
   function measure(mesh){
-    const {min,max}=box.setFromObject(mesh);
+    mesh.updateWorldMatrix(true,true);
+    const {min,max}=MeshKit.bounds(mesh,box,null,true);
     return {left:Math.min(min.x,0),right:Math.max(max.x,0),back:Math.min(min.z,0),
       front:Math.max(max.z,0),top:Math.max(max.y,.5)};
   }

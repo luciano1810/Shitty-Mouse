@@ -36,21 +36,14 @@ const CITYPARTS = (() => {
 
   // 在模型自身的水平朝向下取边界，再变回世界坐标。只包含可见实体，
   // 避免细长摊位旋转后把相邻的可行走三角区也堵住。
-  const envelope=new THREE.Box3(),piece=new THREE.Box3(),toLocal=new THREE.Matrix4();
-  const transform=new THREE.Matrix4(),centre=new THREE.Vector3();
+  const envelope=new THREE.Box3(),toLocal=new THREE.Matrix4();
+  const centre=new THREE.Vector3();
   function groupShape(o){
     const {group}=o;
     const e=group.matrixWorld.elements;
     const yaw=Math.atan2(e[8],e[10]);
-    envelope.makeEmpty();
     toLocal.makeRotationY(-yaw);
-    group.traverseVisible(node=>{
-      if(!node.isMesh)return;
-      const target=node.isInstancedMesh?node:node.geometry;
-      if(!target.boundingBox)target.computeBoundingBox();
-      transform.multiplyMatrices(toLocal,node.matrixWorld);
-      envelope.union(piece.copy(target.boundingBox).applyMatrix4(transform));
-    });
+    MeshKit.bounds(group,envelope,toLocal);
     if(envelope.isEmpty())return null;
     const {min,max}=envelope;
     envelope.getCenter(centre).applyMatrix4(toLocal.transpose());
