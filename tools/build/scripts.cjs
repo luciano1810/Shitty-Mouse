@@ -35,6 +35,18 @@ function validate(m) {
       'Release depends on editor diagnostic '+label+' ('+dep.path+')');
     return dep;
   }
+  // The two layers already extracted from the scene have no legacy exceptions.
+  // Check deferred references as well as initializers, including typeof/window probes.
+  for (const r of records) {
+    const layer=r.path.split('/');
+    if (layer[0]!=='src' || !['core','sim'].includes(layer[1])) continue;
+    for (const name of [...r.deps,...r.runtime,...r.optional]) {
+      if (name==='module') continue;
+      const dep=providers.get(name)?.path;
+      requireOk(dep?.startsWith('src/core/') || layer[1]==='sim' && dep?.startsWith('src/sim/'),
+        'Forbidden layer dependency '+r.path+' -> '+name+' ('+(dep||'external')+')');
+    }
+  }
   const visited = new Set(), stack = [];
   function visit(record) {
     if (visited.has(record)) return;

@@ -45,9 +45,13 @@ function inspect(file, source) {
             calls.get(frame).push(arg);
           }
         });
-        if (fn) {
+        // The encounter director runs its content factory during registration.
+        const registration = node.callee.type==='MemberExpression' &&
+          node.callee.object.name==='Encounters' && node.callee.property.name==='register';
+        const init = registration ? node.arguments[1] : fn;
+        if (isFunction(init)) {
           if (!calls.has(frame)) calls.set(frame,[]);
-          calls.get(frame).push(fn);
+          calls.get(frame).push(init);
         }
       }
     }
