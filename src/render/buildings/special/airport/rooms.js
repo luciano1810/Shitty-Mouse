@@ -1,4 +1,5 @@
-const TIDE_LOBBY=(()=>{
+function terminalRooms(services){
+  const {contacts,available,request,shellWalls,deck,luggageRide,indexFloor,state}=services;
   const {Kit,branch,PI}=TIDE_KIT;
   const {signBoard}=TIDE_FITTINGS;
   const ivory=0xebe8de,slate=0x344f5d,ice=0xc6d4d0,ink=0x203542,limestone=0xb7bfbc,
@@ -93,7 +94,7 @@ const TIDE_LOBBY=(()=>{
       k.cyl(x,.053,z1,.304,.075,ink,'metal');
       k.cyl(x,ceiling-.49,z1,.346,.039,warm,'emit');
       k.cyl(x,ceiling-.55,z1,.28,.062,0xa68756,'metal');
-      CONTACT3.wall(p,p.x0+x,ceiling/2,p.y0+z1,.523,ceiling,.523,0,null);
+      contacts.wall(p,p.x0+x,ceiling/2,p.y0+z1,.523,ceiling,.523,0,null);
     }
     for(const shaft of [p.elevator,...shafts]){
       for(const s of [-1,1])
@@ -143,7 +144,7 @@ const TIDE_LOBBY=(()=>{
           for(const edge of [-1,1]){
             const u=x+edge*1.092;
             k.box(u,1.094,end,.12,2.19,.11,slate,'metal');
-            CONTACT3.wall(p,p.x0+u,1.094,p.y0+end,.12,2.19,.11,0,obj);
+            contacts.wall(p,p.x0+u,1.094,p.y0+end,.12,2.19,.11,0,obj);
             for(let j=0;j<3;j++)k.box(u,.28+j*.19,end,.126,.085,.117,amber,'metal');
           }
           // The rubber strips hang directly from the underside of the hood.
@@ -159,7 +160,7 @@ const TIDE_LOBBY=(()=>{
     k.box(x,2.383,mid,2.392,.135,d,slate,'metal');
     for(const side of [-1,1]){
       const u=x+1.122*side;
-      CONTACT3.wall(p,p.x0+u,1.18,p.y0+mid,.118,2.36,d,0,null);
+      contacts.wall(p,p.x0+u,1.18,p.y0+mid,.118,2.36,d,0,null);
       k.box(u,.44,mid,.118,.88,d,slate,'metal');
       k.box(u,1.59,mid,.068,1.444,d,sky,'glass');
       k.box(u-side*.073,.78,mid,.052,.092,d,amber,'metal');
@@ -272,8 +273,8 @@ const TIDE_LOBBY=(()=>{
       }
       k.box(x,.032,z-1.689,2.618,.006,.07,amber);
     }
-    const stop={outer:true,broken:false},closed={outer:true,broken:true};
-    CONTACT3.wall(p,x+p.x0,(y+sill)/2,z+p.y0,width,y-sill,.092,0,stop);
+    const {stop,closed,step}=boardingGate(gate,x,z,available,request);
+    contacts.wall(p,x+p.x0,(y+sill)/2,z+p.y0,width,y-sill,.092,0,stop);
     const shutter=branch(group,'机位关闭');
     if(boarding){
       const screen=new Kit(shutter,0);
@@ -281,15 +282,11 @@ const TIDE_LOBBY=(()=>{
       for(let i=0;i<12;i++)screen.box(0,.106+i*.19,0,width,.018,.137,ink);
       signBoard(screen,'通道关闭    CLOSED','',0,1.38,-.079,2.12,.48);
       screen.finish();
-      CONTACT3.wall(p,x+p.x0,y/2,z+p.y0,width,y,.124,0,closed);
+      contacts.wall(p,x+p.x0,y/2,z+p.y0,width,y,.124,0,closed);
     }
-    let open=0;
     tasks.push((t,s,dt)=>{
-      const usable=!boarding||TIDE_STRUCTURE.available(gate);
-      shutter.visible=!usable;closed.broken=usable;
-      const intended=usable&&TIDE_PASSENGERS.request(gate,x,z);
-      open=Math.min(1,Math.max(0,open+(intended?1:-1)*dt*3.3));
-      stop.broken=usable&&open>.82;
+      const open=step(dt);
+      shutter.visible=!closed.broken;
       go.visible=stop.broken;hold.visible=!stop.broken;
       for(let i=0;i<2;i++)halves[i].position.x=(2*i-1)*width*(.25+.254*open);
     });
@@ -298,7 +295,7 @@ const TIDE_LOBBY=(()=>{
   function build(group,p){
     const root=branch(group,'白帆机场 T1 / '+p.programLabel,p.x0,0,p.y0);
     const k=new Kit(root,24),tasks=[];
-    TIDE_TERMINAL.shellWalls(p);
+    shellWalls(p);
     floor(k,p);signage(k,p);
     if(p.level){
       // Direct, level route from A line into the public check-in aisle.
@@ -315,23 +312,23 @@ const TIDE_LOBBY=(()=>{
         k.sign(x-.071,3.469,18.5,4.01,.969,'A  机场快线  ↑','AIRPORT TRAIN   /   FANYING PIER',-PI/2,'#523466');
         k.sign(x+.071,3.469,18.5,4.01,.969,'出发  /  值机  ↑','DEPARTURES   /   CHECK-IN',PI/2);
       }
-      TIDE_DECK.papers(root,tasks);
+      deck.papers(root,tasks);
       for(const x of TIDE_T1.screening)barrier(k,root,p,tasks,x,22.5,2.93,null);
       for(const g of TIDE_T1.gates){
         barrier(k,root,p,tasks,g.x,41.415,2.549,g.id);
-        if(TIDE_STRUCTURE.available(g.id)){
-          TIDE_JET.cabin(k,p,g,CONTACT3.wall);
-          TIDE_DECK.build(root,p,g,tasks);
+        if(available(g.id)){
+          TIDE_JET.cabin(k,p,g,contacts.wall);
+          deck.build(root,p,g,tasks);
         }
       }
     }
-    if(!p.level)Luggage.arrivals(root,tasks);
-    TIDE_FITTINGS.fixtures(p,root,k,tasks,{contacts:CONTACT3,available:TIDE_STRUCTURE.available,luggageRide:Luggage});
+    if(!p.level)luggageRide.arrivals(root,tasks);
+    TIDE_FITTINGS.fixtures(p,root,k,tasks,services);
     if(!p.level)baggagePassage(k,p);
-    TerminalTreads.indexFloor(p,k);
-    const update=(dt=0)=>{for(const task of tasks)task(G.t,TIDE_AIRPORT.state(),dt);};
+    indexFloor(p,k);
+    const update=(dt=0)=>{for(const task of tasks)task(G.t,state(),dt);};
     update(.33);
     return update;
   }
   return {build};
-})();
+}

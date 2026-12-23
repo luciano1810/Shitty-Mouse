@@ -18,8 +18,7 @@ const TIDE_STRUCTURE=(()=>{
     return o;
   }
   function pane(k,lv,edge,x,width,draw){
-    const across=edge==='N'||edge==='S',u=across?x:edge==='W'?0:68,v=across?edge==='N'?0:42:x;
-    const i=Math.max(0,Math.min(67,Math.floor(u))),j=Math.max(0,Math.min(41,Math.floor(v)));
+    const {u,v,i,j,across}=TerminalEnvelope.pane(edge,x);
     const owner=CITYPARTS.asset('glass','curtain');
     Object.assign(owner,{tx:t.x0+i,tz:t.y0+j,level:lv});
     const slot=key(lv,i,j);
@@ -115,18 +114,6 @@ const TIDE_STRUCTURE=(()=>{
     for(const g of TIDE_T1.gates)if(parts.get(g.id)?.broken||parts.get(g.id)?._hidden||parts.get(g.id)?.travel)(axes??=[]).push(g.axis);
     return axes;
   }
-  // Only edit the current round's copy. The cabin fittings are built
-  // separately from the exterior and would otherwise float over the apron.
-  function applyDepartures(plan){
-    for(const g of TIDE_T1.gates){
-      if(available(g.id))continue;
-      const left=Math.floor(g.x)-TIDE_T1.ramp.offset-1,right=Math.floor(g.axis)+2;
-      const inside=(x,z)=>z>=TIDE_T1.hall && x>=left && x<right;
-      for(let z=TIDE_T1.hall;z<plan.h;z++)plan.grid[z].fill('#',left,right);
-      plan.objs=plan.objs.filter(o=>!inside(o.x-plan.x0,o.y-plan.y0));
-      plan.rooms=plan.rooms.filter(r=>!inside(r.x,r.y));
-    }
-  }
   function collapse(){
     // The outer shell spans 68 metres. Sample the actual nearby panes and
     // bridge supports instead of placing every shard at the terminal centre.
@@ -169,5 +156,5 @@ const TIDE_STRUCTURE=(()=>{
     return false;
   }
   return {airframe:id=>airframes.get(id),amenity,pane,hole,hasPane,portal,threshold,aircraft,available,depart,retract,dock,breakBridge,
-    emptyStands:()=>missing(airframes),missingBridges:()=>missing(bridges),applyDepartures,collapse,strike};
+    emptyStands:()=>missing(airframes),missingBridges:()=>missing(bridges),applyDepartures:plan=>TerminalEnvelope.applyDepartures(plan,available),collapse,strike};
 })();

@@ -173,11 +173,13 @@ src/app/airport/runaway.js
 src/worldgen/buildings/special/airport/terminal-frame.js
 src/render/buildings/special/airport/frame.js
 src/app/airport/frame.js
-runtime/terminal_structure.js
-runtime/terminal.js
+src/worldgen/buildings/special/airport/envelope.js
+src/app/airport/structure.js
+src/render/buildings/special/airport/exterior.js
 src/sim/npc/airport-passengers.js
 src/app/npc/airport-passengers.js
-runtime/terminal_rooms.js
+src/sim/transit/air/boarding-gate.js
+src/render/buildings/special/airport/rooms.js
 src/content/airport/ops.js
 src/sim/transit/air/timetable.js
 src/sim/transit/air/dispatch.js
@@ -323,6 +325,7 @@ src/app/encounters/director.js
 src/sim/vehicles/delivery.js
 src/render/vehicles/ebike.js
 src/app/npc/people.js
+src/app/airport/terminal.js
 src/app/npc/airport-staff.js
 src/app/npc/households.js
 src/app/npc/delivery.js

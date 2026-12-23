@@ -1,6 +1,6 @@
 // White Sail Terminal 1. The building spans [0,68] x [0,42] in this frame.
 // The lifts and the two flights of stairs use the city's standard simulation.
-const TIDE_TERMINAL=(()=>{
+function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onStairs,ruined}){
   const {Kit,branch,PI}=TIDE_KIT;
   const {signBoard}=TIDE_FITTINGS;
   const kWhite=0xe5e8e6,roof=0xc9d4d9,ink=0x163341,ash=0x5d7382,
@@ -10,16 +10,10 @@ const TIDE_TERMINAL=(()=>{
   const leaves=[],facilityOwners=new Map();
   function curtain(k){
     // Four-metre structural rhythm with intermediate aluminium transoms.
-    function side(span,south,west,north){
+    function side(span,edge){
       for(const level of [0,1]){
         const base=level*4.8,h=level?5.51:4.53;
-        const edge=west?'W':north?'N':south?'S':'E';
-        const breaks=west?[[18.88,22.12]]:north&&!level?[[25.62,27.38]]:edge==='E'&&level?[[16.98,20.02]]:
-          south&&!level?[[59,61.36]]:south&&level?TIDE_T1.gates.map(g=>[g.x-1.364,g.x+1.364]):[];
-        const pieces=[0,span];
-        for(let i=1;i<span;i++)pieces.push(i);
-        for(const r of breaks)pieces.push(...r);
-        pieces.sort((a,b)=>a-b);
+        const {breaks,pieces}=TerminalEnvelope.curtain(span,edge,level);
         for(let i=1;i<pieces.length;i++){
           const a=pieces[i-1],b=pieces[i],w=b-a,x=(a+b)/2;
           if(w<.001)continue;
@@ -33,7 +27,7 @@ const TIDE_TERMINAL=(()=>{
             }
           };
           if(cut)glazed();
-          else TIDE_STRUCTURE.pane(k,level,edge,x,w,glazed);
+          else structure.pane(k,level,edge,x,w,glazed);
           if(!(a%2)&&!breaks.some(r=>a>r[0]+.01&&a<r[1]-.01))
             k.box(a,base+h/2,0,a%4===0?.125:.069,h,.185,ink,'metal');
         }
@@ -46,10 +40,10 @@ const TIDE_TERMINAL=(()=>{
       }
       for(const y of [4.589,10.239])k.box(span/2,y,0,span,.412,.479,frame,'metal');
     }
-    side(68,false,false,true);
-    k.at(0,0,42,0,()=>side(68,true,false,false));
-    k.at(0,0,0,-PI/2,()=>side(42,false,true,false));
-    k.at(68,0,0,-PI/2,()=>side(42,false,false,false));
+    side(68,'N');
+    k.at(0,0,42,0,()=>side(68,'S'));
+    k.at(0,0,0,-PI/2,()=>side(42,'W'));
+    k.at(68,0,0,-PI/2,()=>side(42,'E'));
     // The outward curve of the canopy is modelled with a vaulted skin,
     // steel ribs, V-shaped struts and a glazed longitudinal roof light.
     const y=u=>10.55+1.48*Math.sin((u+5)*PI/26)**2+.41*Math.sin(u*.088);
@@ -96,7 +90,7 @@ const TIDE_TERMINAL=(()=>{
     for(const f of TIDE_SITE.terminal.facilities){
       const {u,v,w,d,h,service}=f,front=v+d/2;
       const color=service==='bus'?blue:service==='crew'?teal:amber;
-      const owner=TIDE_STRUCTURE.amenity(k,'kiosk',u,v,w,d,.03,h,()=>{
+      const owner=structure.amenity(k,'kiosk',u,v,w,d,.03,h,()=>{
         k.box(u,h/2,v,w,h,d,service==='crew'?0xb5cac9:0xe2ddce);
         k.box(u,.28,v,w+.06,.49,d+.06,ash);
         k.box(u,h-.18,v,w+.34,.37,d+.36,frame,'metal');
@@ -175,7 +169,7 @@ const TIDE_TERMINAL=(()=>{
       mark(f.u,plaza+.003,end,.8,.5,amber);
     }
     for(const x of [19,32]){
-      TIDE_STRUCTURE.amenity(k,'canopyPost',x,-6.317,.256,.256,.04,4.2,()=>{
+      structure.amenity(k,'canopyPost',x,-6.317,.256,.256,.04,4.2,()=>{
         k.cyl(x,2.084,-6.317,.127,4.12,ash);
         k.beam([x,3.094,-6.317],[x,4.173,-9.293],.097,ash);
       },true);
@@ -194,7 +188,7 @@ const TIDE_TERMINAL=(()=>{
       dl.box(0,1.188,0,.858,.101,.075,teal,'metal');
       dl.finish();leaves[2].push(leaf);
     }
-    TIDE_STRUCTURE.portal(2,leaves[2]);
+    structure.portal(2,leaves[2]);
     k.box(-3.433,departures-.118,20.005,6.876,.236,43.11,0x879ca2,'stone');
     // Cut the entire doorway out of the slab. A second sloping face on
     // top of an uncut slab would still clip the player at the low end.
@@ -212,7 +206,7 @@ const TIDE_TERMINAL=(()=>{
       for(const s of [-1,1])k.box(-5.22+3.4*s,8.052,j,.101,.047,1.824,warm,'emit');
     }
     for(const z of [1,9,16,25,33,41]){
-      TIDE_STRUCTURE.amenity(k,'canopyPost',-4.468,z,.514,.514,.042,8.19,()=>{
+      structure.amenity(k,'canopyPost',-4.468,z,.514,.514,.042,8.19,()=>{
         k.cyl(-4.468,4.126,z,.256,8.196,ash);
         for(const y of [4.246,7.939]){
           k.beam([-4.468,y-1.286,z],[-6.838,y,z],.119,kWhite);
@@ -236,7 +230,7 @@ const TIDE_TERMINAL=(()=>{
       for(let i=0;i<31;i++)mark(-6.573,top+.002,-1.5+(i+.5)*43/31,.206,43/31,i%2?amber:ink);
       for(let z=2;z<42;z+=2.6){
         if(Math.abs(z-20.5)<3.5)continue;
-        TIDE_STRUCTURE.amenity(k,'bollard',-6.018,z,.178,.178,top,.933,()=>{
+        structure.amenity(k,'bollard',-6.018,z,.178,.178,top,.933,()=>{
           k.cyl(-6.018,top+.4665,z,.084,.933,steelColor);
           k.cyl(-6.018,top+.8015,z,.089,.067,amber);
         },true);
@@ -252,7 +246,7 @@ const TIDE_TERMINAL=(()=>{
         dl.box(0,1.117,0,.096,.129,1.564,teal,'metal');
         dl.finish();panels.push(leaf);
       }
-      leaves[lv]=panels;TIDE_STRUCTURE.portal(lv,panels);
+      leaves[lv]=panels;structure.portal(lv,panels);
       signBoard(k,lv?'T1  主入口   ·   出发  2F':'T1  主入口   ·   到达  1F',lv?'DEPARTURES':'ARRIVALS',-.32,base+3.148,20.5,6.42,.961,-PI/2);
       signBoard(k,lv?'即停即走  →':'出租车   /   接机',lv?'DROP-OFF   ·   T1':'PICK-UP   ·   T1',-9.616,base+3.201,35.5,5.222,1.123,0);
     }
@@ -266,7 +260,7 @@ const TIDE_TERMINAL=(()=>{
   function build(parent,city){
     const b=city.getBuilding(id);
     const t=TIDE_SITE.terminal;
-    root=branch(parent,'白帆机场 · T1',t.origin[0],0,t.origin[1],TIDE_FRAME.theta);
+    root=branch(parent,'白帆机场 · T1',t.origin[0],0,t.origin[1],TerminalFrame.theta);
     outer=branch(root,'航站楼');
     envelope=branch(outer,'玻璃幕墙及大跨屋面');
     const k=new Kit(envelope,23);
@@ -296,60 +290,35 @@ const TIDE_TERMINAL=(()=>{
       // Keep the bridge on a separate pivot fixed to its terminal end.
       const parked=branch(planes,g.flight+' / 靠桥'),sleeve=branch(planes,g.id+' / 廊桥');
       const jets=new Kit(parked,18),bridge=new Kit(sleeve,18);
-      const {jet,link}=TIDE_STRUCTURE.aircraft(g,parked,sleeve);
+      const {jet,link}=structure.aircraft(g,parked,sleeve);
       jets.object(jet,()=>{
         jets.at(g.axis,TIDE_JET.floor,69,0,()=>TIDE_JET.airframe(jets,g.id==='01'?teal:blue,true));
         jets.ellipse(g.axis,.031,69,5.8,.002,31.5,0x182430,'shadow');
         jets.ellipse(g.axis,.0315,71.44,27.4,.002,5.14,0x182430,'shadow');
       });
       bridge.object(link,()=>bridge.at(0,b.floorHeight,0,0,()=>TIDE_JET.bridge(bridge,g)));
-      jets.finish();TerminalTreads.indexBridge(g,bridge,b.floorHeight);
+      jets.finish();indexBridge(g,bridge,b.floorHeight);
     }
-    TIDE_RUNAWAY.build(parent);
+    buildPilot(parent);
     outer.updateMatrixWorld(true);
     closeUp=false;root.visible=false;
     return root;
   }
-  function changeExterior(h){ TIDE_STRUCTURE.hole(h); }
   function update(eye,plan){
     if(!root)return;
     const [cx,cz]=TIDE_SITE.world(34,41);
     const near=Math.hypot(eye.x-cx,eye.z-cz);
     root.visible=near<329;
     if(!root.visible)return;
-    outer.visible=!CITYBREACH.ruined(id);
+    outer.visible=!ruined(id);
     for(let lv=0;lv<2;lv++)for(let j=0;j<2;j++)
-      leaves[lv][j].position.z=20.5+(2*j-1)*(.792+TIDE_AIRPORT.opening(lv)*1.545);
-    for(let j=0;j<2;j++)leaves[2][j].position.x=26.5+(2*j-1)*(.433+TIDE_AIRPORT.opening(2)*.91);
-    const visible=plan?.airport?plan:TIDE_AIRPORT.preview()?.plan||(CITYGAME.previewPlan()?.airport?CITYGAME.previewPlan():null);
-    const climbing=visible?.airport&&CITYGAME.onStairs();
+      leaves[lv][j].position.z=20.5+(2*j-1)*(.792+opening(lv)*1.545);
+    for(let j=0;j<2;j++)leaves[2][j].position.x=26.5+(2*j-1)*(.433+opening(2)*.91);
+    const visible=plan?.airport?plan:preview();
+    const climbing=visible?.airport&&onStairs();
     shades[0].visible=!climbing&&visible?.level!==0;shades[1].visible=!climbing&&visible?.level!==1;
     closeUp=near<116;
   }
-  function shellWalls(p){
-    function panel(x,z,gx,gz,w,d){
-      const tx=gx+p.x0,tz=gz+p.y0;
-      const item={outer:true,tx,tz,ranges:[],broken:CITYBREACH.open(id,p.level,tx,tz)};
-      p.panels.set(tx+','+tz,item);
-      CONTACT3.wall(p,p.x0+x,2.21,p.y0+z,w,4.42,d,0,item);
-    }
-    for(let i=0;i<p.w;i++){
-      if(p.level||i!==p.sideExit.gx)panel(i+.5,.041,i,0,1,.082);
-      if(p.level?!TIDE_T1.gates.some(g=>Math.abs(i+.5-g.x)<1.25):i<59||i>61)
-        panel(i+.5,42-.041,i,41,1,.082);
-    }
-    for(let j=0;j<42;j++){
-      if(j<19||j>21)panel(.041,j+.5,0,j,.082,1);
-      if(!p.level||j<17||j>19)panel(68-.041,j+.5,67,j,.082,1);
-    }
-    if(!p.level)CONTACT3.wall(p,p.x0+61.68,1.36,p.y0+41.96,.64,2.72,.08,0,null);
-    TIDE_STRUCTURE.threshold(p,p.level,.041,20.5,.082,3.11);
-    if(!p.level)TIDE_STRUCTURE.threshold(p,2,26.5,.041,1.76,.082);
-    else{
-      const stop={outer:true,get broken(){return BAYRAIL.terminalOpen(18.5);}};
-      CONTACT3.wall(p,p.x0+67.96,1.494,p.y0+18.5,.081,2.98,3.012,0,stop);
-    }
-  }
-  return {build,update,changeExterior,shellWalls,facility:service=>facilityOwners.get(service),
+  return {build,update,changeExterior:structure.hole,facility:service=>facilityOwners.get(service),
     nearby(){return closeUp&&root.visible?[envelope,planes]:[];}};
-})();
+}
