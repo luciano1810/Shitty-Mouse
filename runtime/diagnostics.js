@@ -68,7 +68,7 @@
     const targets=interactables().filter(a=>a.ref?.airport&&a.ref.service===kind&&(!gate||a.ref.gate===gate)&&withinReach(a));
     const nearest=targets.sort((a,b)=>Math.hypot(a.x-rat.x,a.y-rat.y)-Math.hypot(b.x-rat.x,b.y-rat.y))[0];
     const state=TIDE_AIRPORT.state(),calls=state.calls;
-    if(nearest)useThing(nearest);
+    if(nearest)CITYGAME.useTarget(nearest);
     indicators.action={kind,found:!!nearest,ok:state.calls===calls+1&&state.last===kind};
   }
   // Use the collision solver on every 4 cm advance, including the turn

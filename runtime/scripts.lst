@@ -148,6 +148,7 @@ game/patrol-posts3d.js
 game/citycats3d.js
 game/station-cats3d.js
 game/transit-cats3d.js
+src/app/interact-registry.js
 game/game3d.js
 runtime/physics.js
 runtime/controls.js
@@ -186,4 +187,5 @@ runtime/chapter3_cbd.js
 runtime/chapter4_5_mirror_metro.js
 runtime/chapter7_8_port_cape.js
 runtime/chapter9_10_sail_finale.js
+src/app/actions.js
 runtime/session.js

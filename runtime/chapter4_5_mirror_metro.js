@@ -411,4 +411,4 @@ const Chapter45MirrorMetro=(()=>{
     get indoorState(){return roomStage.state;}
   };
 })();
-StoryKit.register(Chapter45MirrorMetro,{priority:4});
+StoryKit.register(Chapter45MirrorMetro,{kinds:['ch4Museum', 'ch4Archive', 'ch4Concert'],priority:4});

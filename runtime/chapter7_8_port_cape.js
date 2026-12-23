@@ -569,4 +569,4 @@ const Chapter78PortCape=(()=>{
     get hotpotDone(){return hotpotDone;}
   };
 })();
-StoryKit.register(Chapter78PortCape,{priority:7});
+StoryKit.register(Chapter78PortCape,{kinds:['ch7Crab', 'ch7Cryo', 'ch7Contract', 'ch8Wetland', 'ch8Award', 'ch8Hotpot'],priority:7});

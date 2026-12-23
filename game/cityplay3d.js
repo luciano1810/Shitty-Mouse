@@ -431,7 +431,6 @@ const CITYPLAY = (function(){
   function clearTarget(){
     G.nearItem=G.nearStair=G.nearPipe=null;
     rat.hidden=0; rat.trail.length=0;
-    if(typeof useTarget!=='undefined') useTarget=null;
   }
   const hosts={
     lobby:['staff','前台','访客请先登记。'],

@@ -475,4 +475,4 @@ const Chapter910SailFinale=(()=>{
     get boardDone(){return boardDone;}
   };
 })();
-StoryKit.register(Chapter910SailFinale,{priority:9});
+StoryKit.register(Chapter910SailFinale,{kinds:['ch9Art', 'ch9Tank', 'ch9Broadcast', 'ch9Board'],priority:9});

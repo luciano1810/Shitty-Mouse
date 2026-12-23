@@ -1898,4 +1898,4 @@ const Chapter2Arcade=(()=>{
     get guards(){return cinGuards;}
   };
 })();
-StoryKit.register(Chapter2Arcade,{priority:2});
+StoryKit.register(Chapter2Arcade,{kinds:['ch2Tea', 'ch2Van', 'ch2Cinema'],priority:2});

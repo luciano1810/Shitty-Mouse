@@ -37,7 +37,6 @@ function switchFloor(to){
   if (to === G.floor) return;
   const from = G.floor;
   G.floor = to;
-  useTarget = null;
   auEmit('floor', { from, to });
 
   // 管道不会搬走原层的猫。楼梯仅带走跟到身后的追击猫。
@@ -70,7 +69,6 @@ function usePipe(o=nearestPipe()){
   if(dist(route.x,route.y,rat.x,rat.y)>.1*TILE)rat.ang=Math.atan2(route.y-rat.y,route.x-rat.x);
   rat.vx=rat.vy=rat.dashT=rat.slipT=0;
   rat.sprinting=false;
-  useTarget=null;
   sfx.pipeIn();
   return true;
 }
@@ -168,7 +166,6 @@ function useItem(it){
     case 'box': case 'box2':
       if(here&&Burrow.box(it)){
         it.cd=16;
-        useTarget=null;
         addText(it.x,it.y-30,'钻进去了','#c9bda6',13);
       }
       break;

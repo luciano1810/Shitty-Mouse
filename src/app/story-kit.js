@@ -4,7 +4,8 @@ const StoryKit = (()=>{
   'use strict';
   const stages=[], prompts=[], markers=[];
 
-  function register(stage,{priority,marker=true}){
+  function register(stage,{kinds,priority,marker=true}){
+    Interactions.register(kinds,{scan:stage.offer,use:stage.use,priority:10,force:true});
     stages.push(stage);
     prompts.push({stage,priority});
     prompts.sort((a,b)=>a.priority-b.priority);

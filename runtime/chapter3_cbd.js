@@ -774,4 +774,4 @@ const Chapter3CBD=(()=>{
     get indoorState(){return roomStage.state;}
   };
 })();
-StoryKit.register(Chapter3CBD,{priority:3});
+StoryKit.register(Chapter3CBD,{kinds:['ch3Ribbon', 'ch3Finance', 'ch3Mall', 'ch3Hotel', 'ch3TowerCopy', 'ch3Tower'],priority:3});

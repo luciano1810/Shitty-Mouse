@@ -10,7 +10,6 @@ const ptr = {
   down:false, downT:0, charging:false,
   lastClickT:-9, lastClickX:0, lastClickY:0
 };
-let useTarget = null;
 let hover = null;
 const clicks = [];
 
@@ -110,84 +109,16 @@ function interactables(){
   }
   /* 20× 城市：建筑入口 / 电梯 / 出口 / 楼梯是虚拟目标，
      由 city3d 提供，不依赖 MAP.objs。 */
-  try {
-    if (typeof CITYGAME !== 'undefined' && CITYGAME && CITYGAME.interactables){
-      const extra = CITYGAME.interactables() || [];
-      for (const t of extra) out.push(t);
-    }
-  } catch (e){}
+  for(const t of CITYGAME.interactables())out.push(t);
   return out;
 }
 
-/* 够得着：量到「使用位」，大件家具允许用中心距离兜底 */
-function withinReach(t){
-  if(t.kind==='carSabotage')return true;
-  if(t.kind==='prank')return t.rider||dist(rat.x,rat.y,t.x,t.y)<=(t.r??40);
-  if(t.kind==='hole')return Burrow.atDoor(t);
-  if(t.kind==='pipe')return !!pipeRoute(t.ref);
-  if(t.ref?.airport)return !t.ref.owner?.broken&&dist(rat.x,rat.y,t.x,t.y)<=t.r;
-  if(t.kind==='elevator')return t.ref?.plan===CITYGAME.liftTarget()?.ref.plan;
-  if(t.kind==='building' || t.kind==='exit'){
-    const door=CITYGAME.doorTarget();
-    return door?.kind===t.kind && door.ref.building===t.ref.building;
-  }
-  if(t.ref?.machine)return !t.ref.machine.broken && dist(rat.x,rat.y,t.x,t.y)<=t.r;
-  if(t.kind==='railAction' || t.ref?.rail)return BAYRAIL.target()?.ref===t.ref;
-  const spot = useSpotFor(t, 11);
-  const dSpot = dist(rat.x, rat.y, spot.x, spot.y);
-  if (dSpot < 26) return true;
-  if (dist(rat.x, rat.y, t.x, t.y) < 70) return true;
-  return false;
-}
-
-function useThing(t){
-  if (!t) return;
-  if(t.kind==='railAction'){if(withinReach(t))BAYRAIL.interact();return;}
-  /* 20× 城市入口 / 电梯 / 出口：不是模拟层的物件，直接交给 city3d。 */
-  try {
-    if (typeof CITYGAME !== 'undefined' && CITYGAME && CITYGAME.isVirtualTarget && CITYGAME.isVirtualTarget(t)){
-      if (withinReach(t)){
-        CITYGAME.useTarget(t);
-        useTarget = null;
-      } else {
-        useTarget = t;
-      }
-      return;
-    }
-  } catch (e){}
-  if (t.kind === 'npc'){
-    if(t.ref.rail){if(withinReach(t))BAYRAIL.interact(true);return;}
-    if(t.talk){if(withinReach(t))CITYPLAY.talk(t.ref);}
-    else npcPounce(t.ref);
-    useTarget = null;
-    return;
-  }
-  if (withinReach(t)){
-    if (t.kind === 'item')   useItem(t.ref);
-    if (t.kind === 'hole')   Burrow.interact(t,moveInput(0));
-    if (t.kind === 'pipe')   usePipe(t.ref);
-    if (t.kind === 'source') searchSource(t.ref);
-    useTarget = null;
-    return;
-  }
-  useTarget = t;
-}
+function withinReach(t){return Interactions.reachable(t);}
 
 /* 3D 里没有「鼠标世界坐标」，这两个函数保持空实现，
    由 game3d 用镜头射线/近距离判定代替。 */
 function syncPointer(){}
 function updateHover(){ hover = null; }
-
-/* 每帧：只处理「选中了远处物件，自动走过去用」的收尾 */
-function updatePointer(dt){
-  if (ptr.down) ptr.downT += dt;
-  if (!useTarget) return;
-  if (withinReach(useTarget)){
-    const t = useTarget; useTarget = null; useThing(t);
-  } else if (dist(rat.x, rat.y, useTarget.x, useTarget.y) > 520){
-    useTarget = null;
-  }
-}
 
 function endCharge(){
   if (ptr.down) ptr.down = false;

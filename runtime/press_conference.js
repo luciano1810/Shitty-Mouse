@@ -515,4 +515,4 @@ const PressConference=(()=>{
     get triggered(){return triggered;}
   };
 })();
-StoryKit.register(PressConference,{priority:5,marker:false});
+StoryKit.register(PressConference,{kinds:['pressConference'],priority:5,marker:false});

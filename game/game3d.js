@@ -27,23 +27,8 @@ const G3 = (function(){
   let promptText = '';
   let promptT = 0;
 
-  /* =========================================================
-     焦点：一份解析结果同时喂高亮、提示、E 执行与够得着判定
-     ---------------------------------------------------------
-     以前高亮读 anchorOf（模型包围盒中心）、E 读 withinReach（另一套
-     距离），两边半径还不一样（提示 260px / 执行 220px）。结果就是：
-       · 环画在柜子正中间，人站在另一侧也显示「可翻」；
-       · 260px 处提示已出现，按 E 却回「附近没有可操作的东西」。
-     现在只保留一份解析结果，谁都不许自己再算一遍。
-     ========================================================= */
-  let focusT = null;            // 当前焦点目标
-  let focusSpot = null;         // 可站交互位（像素坐标）
-  let focusReach = false;       // 站没站到交互位上
   const feedLog = [];           // 最近 24 条冲击，验收脚本读它
 
-  const FOCUS_RANGE = 260;      // 提示与 E 共用同一搜索半径（px）
-  const REACH_SPOT = 34;        // 离交互位多近算「站好了」
-  const REACH_CENTER = 70;      // 兜底：大件四周被占死时按中心算
   const FOCUS_TOAST_GAP = 0.45; // 同一句提示的最小间隔（秒）
 
   const keys = Object.create(null);
@@ -88,30 +73,9 @@ const G3 = (function(){
   let fpsAcc = 0, fpsN = 0, fpsT = 0, fpsShow = 0;
   let fallbackUI = null;
 
-  /* =========================================================
-     交互演出（I3）
-     ---------------------------------------------------------
-     模拟层的 useThing / doPoop / tryDash / eat 都是“立刻生效”。
-     这里保留原始函数，再包一层：按 E 时先播 0.3 秒动作，
-     命中帧才真正调用原函数。I3 缺席时全部退回原逻辑。
-     ========================================================= */
-  const baseUseThing = useThing;
   const baseDoPoop = doPoop;
   const baseTryDash = tryDash;
   const baseEat = eat;
-
-  function i3Busy(){
-    try { return (typeof I3 !== 'undefined' && I3.busy) ? I3.busy() : false; }
-    catch (e){ return false; }
-  }
-  function i3Play(kind, target, commit){
-    try {
-      return (typeof I3 !== 'undefined' && I3.play) ? I3.play(kind, target, commit) : false;
-    } catch (e){ console.warn('I3.play 失败', e); return false; }
-  }
-  function i3Cancel(){
-    try { if (typeof I3 !== 'undefined' && I3.cancel) I3.cancel(); } catch (e){}
-  }
 
   /* 找 source 对应的 MAP obj：SOURCES 只存了格子坐标与 key，
      家具门轴是按 MAP[floor].objs 的条目登记的，必须回到物件本身。 */
@@ -603,40 +567,6 @@ const G3 = (function(){
       : null;
   };
 
-  /* 命中帧：位置可能被玩家走动打断，不能再让 withinReach 判一次
-     否则交互会“按了没反应”。按玩家最初点的物件直接执行原动作。 */
-  function commitInteract(t){
-    if (!t || G.over || catchSeq) return;
-    /* 建筑入口 / 电梯 / 出口：没有模拟层动作，直接交给 city3d */
-    try {
-      if (typeof CITYGAME !== 'undefined' && CITYGAME.isVirtualTarget && CITYGAME.isVirtualTarget(t)){
-        CITYGAME.useTarget(t);
-        return;
-      }
-    } catch (e){}
-    try {
-      if (withinReach(t)){ baseUseThing(t); return; }
-    } catch (e){}
-    const r = t.ref;
-    try {
-      if (t.kind === 'npc' && typeof npcPounce === 'function') npcPounce(r);
-      else if (t.kind === 'item' && typeof useItem === 'function') useItem(r);
-      else if (t.kind === 'pipe') usePipe(r);
-      else if (t.kind === 'source' && typeof searchSource === 'function') searchSource(r);
-    } catch (e){}
-  }
-
-  /* 交互动静的冲击强度：翻/叼/扑各自一个档，不再各调用点手写 shake */
-  function feedForTarget(t){
-    if (!t) return;
-    const rx = (t.ref && isFinite(t.ref.x)) ? t.ref.x : t.x;
-    const ry = (t.ref && isFinite(t.ref.y)) ? t.ref.y : t.y;
-    if (t.kind === 'source') feedEvent('flip', { x: t.x, y: t.y });
-    else if (t.kind === 'item') feedEvent('pickup', { x: rx, y: ry });
-    else if (t.kind === 'npc') feedEvent('pounce', { x: rx, y: ry });
-    else if (t.kind === 'stairs') feedEvent('land', { x: t.x, y: t.y, power: 0.3 });
-  }
-
   // 释放当帧落地，后续动画不再改变落点或占用第二次冷却。
   function feedDrop(p,noStop=false){
     const name=p.runny>=1?'poopFull':p.runny>=.33?'poopMid':'poopLight';
@@ -647,7 +577,7 @@ const G3 = (function(){
     const pile=baseDoPoop(force);
     if (!pile)return false;
     feedDrop(pile);
-    if (!i3Busy())i3Play('poop',null,null);
+    if (!I3.busy())I3.play('poop',null,null);
     return true;
   };
 
@@ -655,10 +585,10 @@ const G3 = (function(){
   tryDash = function(direction){
     if (catchSeq) return;
     if (direction?.run){
-      if (baseTryDash(direction)) i3Play('dash', null, null);
+      if (baseTryDash(direction)) I3.play('dash', null, null);
       return;
     }
-    if (!api.started || api.paused || i3Busy() || !i3Play('dash', null, baseTryDash)){
+    if (!api.started || api.paused || I3.busy() || !I3.play('dash', null, baseTryDash)){
       baseTryDash();
     }
   };
@@ -666,7 +596,7 @@ const G3 = (function(){
   /* 吃：数值由原 eat 立刻结算，I3 只叠“三口啃”的表现 */
   eat = function(f, idx, foods){
     baseEat(f, idx, foods);
-    if (!i3Busy()) i3Play('eat', null, null);
+    if (!I3.busy()) I3.play('eat', null, null);
   };
 
   /* =========================================================
@@ -944,7 +874,7 @@ const G3 = (function(){
     api.returnToTitle = function(){
       if (!api.started && !G.over) return;
       clearKeys();
-      i3Cancel();
+      I3.cancel();
       if (highlightRing) highlightRing.visible = false;
       if (highlightBeam) highlightBeam.visible = false;
       lockWanted = false;
@@ -978,19 +908,6 @@ const G3 = (function(){
 
     /* 接管模拟层的移动与交互：只替换这几个入口，其余玩法不动 */
     moveInput = api.moveInput;
-    updatePointer = api.updatePointer;
-    /* 3D 里从最近的一侧用物件，而不是永远绕到「离容器中心最近」的那一侧 */
-    withinReach = function(t){
-      if (!t) return false;
-      if(t.kind==='hole')return Burrow.atDoor(t);
-      if(t.kind==='loose'||t.kind==='marinaService'||t.kind==='district'||t.ref?.airport||t.ref?.machine||t.ref?.column||t.ref?.isle)return dist(rat.x,rat.y,t.x,t.y)<=t.r;
-      /* 与高亮环同源：环画在哪，就量到哪 */
-      const sp = focusSpotFor(t);
-      if (dist(rat.x, rat.y, sp.x, sp.y) < REACH_SPOT) return true;
-      if (dist(rat.x, rat.y, t.x, t.y) < REACH_CENTER) return true;
-      return false;
-    };
-
     api.pauseGame=setPaused;
     bindInput();
 
@@ -1304,7 +1221,7 @@ const G3 = (function(){
 
   api.afterReset = function(){
     clearKeys();
-    i3Cancel();
+    Interactions.reset();
     /* 如果上一局在楼里/电梯里，先把城市状态复位到室外。 */
     try { if (typeof CITYGAME !== 'undefined' && CITYGAME.afterReset) CITYGAME.afterReset(); }
     catch (e){ console.warn('CITYGAME.afterReset 失败', e); }
@@ -1583,79 +1500,6 @@ const G3 = (function(){
     return null;
   }
 
-  /* 一次解析：焦点是谁、站哪儿、够不够得着。
-     先用「镜头里看得见」的候选；镜头被墙/家具挤到贴脸时（室内常见），
-     手边的东西会跑到画面外——这时补一次贴身兜底，
-     否则会出现「站在冰箱上却提示附近没东西」的反馈真空。 */
-  function resolveFocus(){
-    if(TIDE_RUNAWAY.active()||TIDE_ISLES.locked()){focusT=focusSpot=null;focusReach=false;return null;}
-    const roofEntry=ROOFS3.entry();
-    if(rat.deck?.roof||roofEntry){
-      const t=roofEntry||ROOFS3.offer();
-      focusT=t;focusReach=!!t;focusSpot=t?{x:t.x,y:t.y}:null;
-      return t&&{t,anchor:t.anchor,screen:projectAnchor(t.anchor),spot:focusSpot,reach:true};
-    }
-    // Underground, ignore furniture and NPCs at the same street coordinates.
-    if (typeof TideSewer !== 'undefined' && TideSewer.active()) {
-      const t = TideSewer.offer();
-      focusT = t;
-      focusReach = !!t;
-      focusSpot = t ? {x:t.x,y:t.y} : null;
-      return t && {t,anchor:t.anchor,screen:projectAnchor(t.anchor),spot:focusSpot,reach:true};
-    }
-    const rail=BAYRAIL.active();
-    let hit=null;
-    if (rail){
-      const t=BAYRAIL.target();
-      if (t){
-        const anchor=anchorOf(t);
-        hit={t,anchor,screen:projectAnchor(anchor)};
-      }
-    } else {
-      const t=G.inBuilding && CITYGAME.liftTarget();
-      if(t){
-        const anchor=anchorOf(t);
-        hit={t,anchor,screen:projectAnchor(anchor)};
-      }else if(!G.inBuilding || !CITYGAME.atLiftGate()){
-        const candList=interactables();
-        hit=nearestTarget(FOCUS_RANGE,true,candList) || nearestTarget(REACH_CENTER,false,candList);
-      }
-    }
-    // World actions at a doorway, stairs, food or lift keep priority.
-    if(!rail && !G.inPipe && !G.fall && !G.inBuilding?.riding && !rat.stairway && (!hit || !withinReach(hit.t) || hit.t.ref?.service==='cart')){
-      const loose=window.TideDynamics?.target();
-      if(loose && (!hit || !withinReach(hit.t) || loose.ref.airportCart &&
-        dist(rat.x,rat.y,loose.x,loose.y)<dist(rat.x,rat.y,hit.t.x,hit.t.y))){
-        const anchor=loose.anchor,screen=projectAnchor(anchor);
-        if(screen || loose.ref.airportCart)hit={t:loose,anchor,screen};
-      }
-    }
-    if(!rail && !G.inPipe && !G.fall && !G.inHole && !G.inBuilding?.riding && !rat.stairway){
-      const underCar=typeof CITYPLAY!=='undefined' && CITYPLAY.underCarOffer ? CITYPLAY.underCarOffer() : null;
-      const press=typeof PressConference!=='undefined' && PressConference.offer ? PressConference.offer() : null;
-      const opening=typeof OpeningScene!=='undefined' && OpeningScene.offer ? OpeningScene.offer() : null;
-      const ch2=typeof Chapter2Arcade!=='undefined' && Chapter2Arcade.offer ? Chapter2Arcade.offer() : null;
-      const ch3=typeof Chapter3CBD!=='undefined' && Chapter3CBD.offer ? Chapter3CBD.offer() : null;
-      const ch45=typeof Chapter45MirrorMetro!=='undefined' && Chapter45MirrorMetro.offer ? Chapter45MirrorMetro.offer() : null;
-      const ch78=typeof Chapter78PortCape!=='undefined' && Chapter78PortCape.offer ? Chapter78PortCape.offer() : null;
-      const ch910=typeof Chapter910SailFinale!=='undefined' && Chapter910SailFinale.offer ? Chapter910SailFinale.offer() : null;
-      const sewerOff=typeof TideSewer!=='undefined' && TideSewer.offer ? TideSewer.offer() : null;
-      const indoorSysOff=typeof TideIndoorSystems!=='undefined' && TideIndoorSystems.offer ? TideIndoorSystems.offer() : null;
-      const ecoOff=typeof TideStreetEcology!=='undefined' && TideStreetEcology.offer ? TideStreetEcology.offer() : null;
-      const offer=sewerOff || press || opening || ch2 || ch3 || ch45 || ch78 || ch910 || underCar || Pranks.offer() || indoorSysOff || ecoOff || (typeof DistrictPlay!=='undefined' && DistrictPlay.offer()) || (typeof WorldEncounters!=='undefined' && WorldEncounters.offer());
-      if(offer && withinReach(offer) && (offer.kind==='sewerExit' || offer.kind==='sewerEntry' || offer.kind==='indoorLandmark' || offer.kind==='indoorProgram' || offer.kind==='vignette' || offer.kind==='pressConference' || offer.kind==='openingBooth' || offer.kind==='openingPlaza' || offer.kind==='ch2Tea' || offer.kind==='ch2Van' || offer.kind==='ch2Cinema' || offer.kind==='ch3Ribbon' || offer.kind==='ch3Finance' || offer.kind==='ch3Mall' || offer.kind==='ch3Hotel' || offer.kind==='ch3TowerCopy' || offer.kind==='ch3Tower' || offer.kind==='ch4Museum' || offer.kind==='ch4Archive' || offer.kind==='ch4Concert' || offer.kind==='ch7Crab' || offer.kind==='ch7Cryo' || offer.kind==='ch7Contract' || offer.kind==='ch8Wetland' || offer.kind==='ch8Award' || offer.kind==='ch8Hotpot' || offer.kind==='ch9Art' || offer.kind==='ch9Tank' || offer.kind==='ch9Broadcast' || offer.kind==='ch9Board' || offer.kind==='carSabotage' || offer.rider || !hit || !withinReach(hit.t) ||
-         ['npc','loose','street'].includes(hit.t.kind) && !hit.t.ref?.machine && !hit.t.ref?.column)){
-        const anchor=anchorOf(offer);
-        hit={t:offer,anchor,screen:projectAnchor(anchor)};
-      }
-    }
-    const t=hit?.t || null;
-    focusT=t;
-    focusSpot=t ? (rail || t.kind==='elevator' ? {x:t.x,y:t.y} : focusSpotFor(t)) : null;
-    focusReach=!!t && (rail || withinReach(t));
-    return hit && {...hit,spot:focusSpot,reach:focusReach};
-  }
-
   function focusLabel(t){
     const name=String(t.label||'').split(' · ').pop().replace(/（\d+份）$/,'');
     switch(t.kind){
@@ -1672,11 +1516,11 @@ const G3 = (function(){
     }
   }
   function focusInfo(t,f){
-    const label=focusLabel(t),button=t.button||'E',st=typeof I3!=='undefined'?I3.state():null;
+    const label=focusLabel(t),button=t.button||'E',st=I3.state();
     const span=st ? (st.impact>0 ? st.impact : st.dur) : 0;
     return {
       text:button+' '+label,
-      focus:{label,button,screen:f.screen,reach:f.reach,busy:i3Busy(),
+      focus:{label,button,screen:f.screen,reach:f.reach,busy:I3.busy(),
         rail:BAYRAIL.active(),passenger:!!t.ref?.rail,progress:span>0?Math.min(1,st.t/span):0}
     };
   }
@@ -1691,58 +1535,8 @@ const G3 = (function(){
     try { UI3.toast(text, kind); } catch (e){}
   }
 
-  function tryInteract(){
-    if(!api.started || api.paused || G.over || CITYUI.isOpen() || G.inPipe || G.fall)return;
-    if(TIDE_RUNAWAY.active()){TIDE_RUNAWAY.interact();return;}
-    if(TIDE_ISLES.locked()){TIDE_FERRY.interact();return;}
-    if(typeof BAYRAIL!=='undefined' && BAYRAIL.active()){BAYRAIL.interact();return;}
-    /* 被抓演出中不接受任何交互 */
-    if (catchSeq) return;
-    /* 正在翻冰箱/钻管道：忽略重复按 E，避免动作叠加 */
-    if (i3Busy()) return;
-    /* 与提示、高亮读同一份解析结果：提示说能翻，按下去一定翻同一个 */
-    const f = resolveFocus();
-    const t = f && f.t;
-    if (!t || !f.reach) return;
-    {
-      if(t.kind==='roofEntry'){ROOFS3.visit(t.ref);return;}
-      if(t.kind==='roofAction'){ROOFS3.use(t);return;}
-      if(t.kind==='sewerAction'||t.kind==='sewerExit'||t.kind==='sewerEntry'){if(typeof TideSewer!=='undefined')TideSewer.use(t);return;}
-      if(t.kind==='indoorLandmark'||t.kind==='indoorProgram'){if(typeof TideIndoorSystems!=='undefined')TideIndoorSystems.use(t);return;}
-      if(t.kind==='vignette'){if(typeof TideStreetEcology!=='undefined')TideStreetEcology.use(t);return;}
-      if(t.kind==='pressConference'){if(typeof PressConference!=='undefined')PressConference.use();return;}
-      if(t.kind==='openingBooth'||t.kind==='openingPlaza'){if(typeof OpeningScene!=='undefined')OpeningScene.use(t);return;}
-      if(t.kind==='ch2Tea'||t.kind==='ch2Van'||t.kind==='ch2Cinema'){if(typeof Chapter2Arcade!=='undefined')Chapter2Arcade.use(t);return;}
-      if(t.kind==='ch3Ribbon'||t.kind==='ch3Finance'||t.kind==='ch3Mall'||t.kind==='ch3Hotel'||t.kind==='ch3TowerCopy'||t.kind==='ch3Tower'){if(typeof Chapter3CBD!=='undefined')Chapter3CBD.use(t);return;}
-      if(t.kind==='ch4Museum'||t.kind==='ch4Archive'||t.kind==='ch4Concert'){if(typeof Chapter45MirrorMetro!=='undefined')Chapter45MirrorMetro.use(t);return;}
-      if(t.kind==='ch7Crab'||t.kind==='ch7Cryo'||t.kind==='ch7Contract'||t.kind==='ch8Wetland'||t.kind==='ch8Award'||t.kind==='ch8Hotpot'){if(typeof Chapter78PortCape!=='undefined')Chapter78PortCape.use(t);return;}
-      if(t.kind==='ch9Art'||t.kind==='ch9Tank'||t.kind==='ch9Broadcast'||t.kind==='ch9Board'){if(typeof Chapter910SailFinale!=='undefined')Chapter910SailFinale.use(t);return;}
-      if(t.kind==='carSabotage'){CITYPLAY.sabotageUnderCar(t.ref);return;}
-      if(t.kind==='prank'){Pranks.use(t);return;}
-      if(t.kind==='district'){if(typeof DistrictPlay!=='undefined')DistrictPlay.use(t);return;}
-      if(t.kind==='worldEncounter'){if(typeof WorldEncounters!=='undefined')WorldEncounters.use(t);return;}
-      if(t.kind==='hole'){Burrow.interact(t,api.moveInput(0));return;}
-      if(t.kind==='pipe'){usePipe(t.ref);return;}
-      if(t.kind==='loose'){
-        if(!i3Play('item',t,()=>TideDynamics.kick(t.ref)))TideDynamics.kick(t.ref);
-        return;
-      }
-      if(t.talk){CITYPLAY.talk(t.ref);return;}
-      if(t.kind==='elevator' || t.kind==='station' || t.kind==='marinaService' || t.kind==='cityact' || t.kind==='building' || t.kind==='exit'){ CITYGAME.useTarget(t);return; }
-      if(t.kind==='street'){
-        if(t.ref.newBay || t.ref.machine || t.ref.column || t.ref.isle){CITYGAME.useTarget(t);return;}
-        if (!i3Play('item',t,()=>commitInteract(t))) commitInteract(t);
-        return;
-      }
-      /* 先演动作，命中帧再调 useThing —— 这就是“按一下不再瞬间完成” */
-      if (!i3Play(t.kind, t, function(){ commitInteract(t); })){
-        useThing(t);
-        feedForTarget(t);   // I3 缺席时自己补一次冲击，手感不会凭空消失
-      }
-    }
-  }
-
-  api.interact=tryInteract;
+  Interactions.connect({anchorOf,projectAnchor,focusSpotFor,nearestTarget});
+  api.interact=Interactions.use;
 
   function bindInput(){
     const canvas = R3.renderer.domElement;
@@ -1793,7 +1587,7 @@ const G3 = (function(){
       if (catchSeq) return;
       if(!e.repeat&&(c.startsWith('Arrow')||c==='Enter')&&TIDE_DECK.key(c))return;
       if (c === 'KeyE'){
-        if (!e.repeat) tryInteract();
+        if (!e.repeat) Interactions.use();
       } else if (c === 'Space'){
         e.preventDefault();
         if (!e.repeat && typeof tryJump === 'function') tryJump();
@@ -1915,7 +1709,7 @@ const G3 = (function(){
     if (api.paused){
       /* 暂停立刻收尾：commit 补上，动作不留在半途；键与摇杆一起清空 */
       clearKeys();
-      i3Cancel();
+      I3.cancel();
       if (highlightRing) highlightRing.visible = false;
       if (highlightBeam) highlightBeam.visible = false;
       /* Esc 暂停 = 释放鼠标；锁定退出由 pointerlockchange 静默处理 */
@@ -1976,27 +1770,15 @@ const G3 = (function(){
     const n = Math.hypot(mx, mz);
     if (n < (stick ? .001 : MOVE_DEAD)) return { x: 0, y: 0 };
     /* 玩家一移动就打断当前交互；cancel 会补 commit，交互不会丢 */
-    if (i3Busy()) i3Cancel();
+    if (I3.busy()) I3.cancel();
     const analog=stick?Math.min(n,1):1;
     return { x: mx / n * analog, y: mz / n * analog, analog,
       run: !!(keys.ShiftLeft || keys.ShiftRight || joy.run) };
   };
 
-  let _ptrTick = 0, _lastFocus = null;
-  api.updatePointer = function(dt){
+  api.updatePointer = function(){
     if (!api.started) return;
-    _ptrTick++;
-    let f;
-    // 车厢和镜头每帧一起移动。旧的世界坐标即使重新投影，也会让标记每三帧跳回目标。
-    if (BAYRAIL.active()){
-      _lastFocus = null;
-      f = resolveFocus();
-    } else if ((_ptrTick % 3) === 0 || !_lastFocus){
-      f = _lastFocus = resolveFocus();
-    } else {
-      f = _lastFocus;
-      if (f && f.anchor) f.screen = projectAnchor(f.anchor);
-    }
+    const f=Interactions.update();
     const t = f ? f.t : null;
     hover = t;
 
@@ -2457,9 +2239,7 @@ const G3 = (function(){
 
     /* 交互演出：必须放在 syncWorld 之后，根节点的位移/缩放才是叠加
        在“本帧正确位置”上的，而不是被 syncWorld 覆盖掉。 */
-    if (typeof I3 !== 'undefined' && I3.update){
-      try { I3.update(dt); } catch (e){}
-    }
+    I3.update(dt);
 
     /* 被抓演出：必须在 syncWorld / I3 之后，位移与姿态是叠在
        本帧正确位置上的，不会被同步逻辑覆盖掉 */
@@ -2489,7 +2269,7 @@ const G3 = (function(){
 
     if (api._i3Floor !== G.floor){
       api._i3Floor = G.floor;
-      if(i3Busy())i3Cancel();
+      if(I3.busy())I3.cancel();
     }
 
     /* 静态道具/家具的呼吸灯、霓虹闪烁 */
@@ -2580,7 +2360,7 @@ const G3 = (function(){
       if (api.booted) C3.update(lastDt);
       return;
     }
-    if (G.over){ if (i3Busy()) i3Cancel(); return; }
+    if (G.over){ if (I3.busy()) I3.cancel(); return; }
     DAY3.advance(dt);
     _update(dt);
     if(!G.over && G.running)Comedy.update(dt);
@@ -2589,7 +2369,7 @@ const G3 = (function(){
     if (typeof G !== 'undefined'){
       if (G.inHole && !api._wasInHole){
         api._wasInHole = true;
-        if (!i3Busy()) i3Play('hole', null, null);
+        if (!I3.busy()) I3.play('hole', null, null);
       } else if (!G.inHole){
         api._wasInHole = false;
       }
@@ -2665,6 +2445,7 @@ const G3 = (function(){
 
   /* 焦点与冲击的观察口：验收脚本拿它判断「环 / 提示 / E」是不是同一个人 */
   api.focusState = function(){
+    const {t:focusT,spot:focusSpot,reach:focusReach=false}=Interactions.focus||{};
     return {
       target: focusT ? { kind: focusT.kind, label: focusT.label, x: focusT.x, y: focusT.y } : null,
       spot: focusSpot ? { x: +(focusSpot.x / TILE).toFixed(3), z: +(focusSpot.y / TILE).toFixed(3) } : null,
@@ -2679,7 +2460,7 @@ const G3 = (function(){
         p: highlightBeam.position.toArray().map(v => +v.toFixed(3))
       } : null,
       prompt: promptText,
-      hintBusy: i3Busy(),
+      hintBusy: I3.busy(),
       feed: feedLog.slice(-6)
     };
   };
@@ -2719,7 +2500,7 @@ const G3 = (function(){
     return {
       started: api.started, paused: api.paused, hero:api.hero, fps: fpsShow,
       drawCalls: R3.renderer.info.render.calls,
-      interact: (typeof I3 !== 'undefined' && I3.state) ? I3.state() : null
+      interact: I3.state()
     };
   };
 

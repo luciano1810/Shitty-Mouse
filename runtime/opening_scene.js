@@ -814,4 +814,4 @@ const OpeningScene=(()=>{
     get tutDone(){return tutDone;}
   };
 })();
-StoryKit.register(OpeningScene,{priority:1,marker:false});
+StoryKit.register(OpeningScene,{kinds:['openingBooth', 'openingPlaza'],priority:1,marker:false});

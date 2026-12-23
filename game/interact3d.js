@@ -189,7 +189,6 @@ const I3 = (function(){
     if (kind === 'stairs'){
       const to = (target && target.ref) ? target.ref.to : null;
       if (typeof MAP === 'undefined' || to === null || to === undefined || !MAP[to]){
-        safeCommit(commit);
         return false;
       }
     }
@@ -509,6 +508,12 @@ const I3 = (function(){
     if (c.t >= c.dur){
       finish(false);
     }
+  };
+
+  // A movement cancel commits at the original target. A world reset must not.
+  api.discard = function(){
+    if(cur){cur.committed=true;finish(true);}
+    heldPipe=false;
   };
 
   api.cancel = function(){

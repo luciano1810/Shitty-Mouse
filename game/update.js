@@ -96,7 +96,6 @@ function update(dt){
     auEmit('weather', { rain: G.evtRain });
   }
   // 3D 在镜头和模型同步后再投影交互卡。俯视版仍在移动前处理鼠标。
-  if (typeof G3 === 'undefined') updatePointer(dt);
   let aboard=typeof TIDE_ISLES!=='undefined' && TIDE_ISLES.tick(dt);
   const runaway=TIDE_RUNAWAY.active();
   if(rat.poopTrail && (runaway || G.inPipe || G.fall || aboard))stopSpray();
