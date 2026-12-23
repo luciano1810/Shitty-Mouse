@@ -926,7 +926,7 @@ const SITE3=(()=>{
     lit=new THREE.MeshBasicMaterial({vertexColors:true,toneMapped:false});
     shadeMat=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.86,
       depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
-    paving=CR3.walkLayer();
+    paving=Treads.layer();
     batch(root,()=>{
       driveway();
       at(0,grade,0,0,()=>{yard();perimeter();});

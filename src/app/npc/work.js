@@ -29,8 +29,8 @@ function npcSeatBroken(n){
 function npcLoseSeat(n,background){
   const wasSeated=(n.seatMix||0)>.25;
   const j=n.post;
-  if(j?.seat?.occupied)j.seat.occupied=false;
-  if(n.tripT1?.seat){n.tripT1.seat.occupied=false;n.tripT1=null;}
+  if(n.tripT1)TIDE_PASSENGERS.leave(n);
+  else if(j?.seat?.occupied)j.seat.occupied=false;
   n.seatMix=0;
   n.activity=null;n.activityPhase=0;n.restT=0;n.path=[];n.pathT=0;
   if(j?.office && !j.seat?.marina){

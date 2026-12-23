@@ -5,7 +5,7 @@ global.TIDE_MARINA_FORM=require('../../runtime/marina_form.js');
 global.TIDE_SITE=require('../../runtime/geography.js');
 global.TIDE_DEEDS=require('../../runtime/deeds.js');
 global.TIDE_INTERCHANGE=require('../../runtime/airport_roads.js');
-global.TIDE_T1=require('../../runtime/airport_layout.js');
+global.TIDE_T1=require('../../src/worldgen/buildings/special/airport/layout.js');
 global.TIDE_MARINA_LAYOUT=require('../../runtime/marina_layout.js');
 const text=fs.readFileSync(path.join(__dirname,'../../runtime/lots.js'),'utf8');
 global.TIDE_PARCELS=JSON.parse(text.slice(text.indexOf('TIDE_PARCELS=')+13).trim().replace(/;$/,''));

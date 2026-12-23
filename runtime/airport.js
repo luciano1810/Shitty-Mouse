@@ -287,7 +287,7 @@ const TIDE_AIRPORT=(()=>{
            Math.hypot(o.x+.5-rat.x/TILE,o.y+.5-rat.y/TILE)>1.97)return false;
         s.seat=o.plate;
         s.rest=s.seated={self:o,progress:s.rest?.self===o?s.rest.progress:0,u:rat.x/TILE-t.x0,v:rat.y/TILE-t.y0,
-          x:o.x+.5-o.side*.194,y:TIDE_JET.floor+.481,z:o.y+.426};
+          x:TIDE_T1.aisleSeat(o),y:TIDE_JET.floor+.481,z:o.y+.426};
         rat.vx=rat.vy=0;rat.ang=-PI/2;
         rat.stamina=CFG.staminaMax;
         Casebook.event('seated');

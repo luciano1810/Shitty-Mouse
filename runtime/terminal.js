@@ -303,7 +303,7 @@ const TIDE_TERMINAL=(()=>{
         jets.ellipse(g.axis,.0315,71.44,27.4,.002,5.14,0x182430,'shadow');
       });
       bridge.object(link,()=>bridge.at(0,b.floorHeight,0,0,()=>TIDE_JET.bridge(bridge,g)));
-      jets.finish();TIDE_T1.indexBridge(g,bridge,b.floorHeight);
+      jets.finish();TerminalTreads.indexBridge(g,bridge,b.floorHeight);
     }
     TIDE_RUNAWAY.build(parent);
     outer.updateMatrixWorld(true);

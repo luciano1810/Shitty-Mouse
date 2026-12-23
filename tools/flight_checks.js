@@ -178,8 +178,9 @@
         u:+(n.x/TILE-t.x0).toFixed(2),v:+(n.y/TILE-t.y0).toFixed(2),state:n.state,wait:q.wait,stuck:q.stuck};
       trips.push(log);
       fail(log.doors?.security&&log.doors.reader,'both thresholds crossed on foot',log);
-      fail(q.gate===q.ticket&&q.events.join()==='ticket,screen,verified,cabin,sit'&&q.screened&&q.verified&&q.boarded&&
-        o?.occupied&&o.gate===q.gate&&n.seatMix>.98&&!seats.has(o),'NPC path and assigned seat',log);
+      fail(q.gate===q.ticket&&q.events.join()==='ticket,screen,verified,cabin,sit'&&q.screened&&q.verified&&
+        o?.occupied&&o.gate===q.gate&&n.seatMix>.98&&!seats.has(o)&&
+        Passengers.riding(n)===TIDE_STRUCTURE.airframe(q.gate)&&n.vehicleSeat.seat===o,'NPC path and assigned seat',log);
       seats.add(o);
     }
     for(const [i,g] of TIDE_T1.gates.entries()){

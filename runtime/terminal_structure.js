@@ -2,7 +2,7 @@
 // façades. The collision box and the corresponding batch use the same owner.
 const TIDE_STRUCTURE=(()=>{
   const {terminal:t,world}=TIDE_SITE;
-  const theta=TIDE_FRAME.theta;
+  const {theta}=TerminalFrame;
   const panels=new Map(),bridges=new Map(),airframes=new Map(),doors=[];
   const key=(lv,x,z)=>lv*10000+x*100+z;
   function footprint(o,u,v,w,d,low,h,disc=false){
@@ -168,6 +168,6 @@ const TIDE_STRUCTURE=(()=>{
     }
     return false;
   }
-  return {amenity,pane,hole,hasPane,portal,threshold,aircraft,available,depart,retract,dock,breakBridge,
+  return {airframe:id=>airframes.get(id),amenity,pane,hole,hasPane,portal,threshold,aircraft,available,depart,retract,dock,breakBridge,
     emptyStands:()=>missing(airframes),missingBridges:()=>missing(bridges),applyDepartures,collapse,strike};
 })();

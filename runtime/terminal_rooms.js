@@ -328,7 +328,7 @@ const TIDE_LOBBY=(()=>{
     if(!p.level)Luggage.arrivals(root,tasks);
     TIDE_FITTINGS.fixtures(p,root,k,tasks);
     if(!p.level)baggagePassage(k,p);
-    TIDE_T1.indexFloor(p,k);
+    TerminalTreads.indexFloor(p,k);
     const update=(dt=0)=>{for(const task of tasks)task(G.t,TIDE_AIRPORT.state(),dt);};
     update(.33);
     return update;

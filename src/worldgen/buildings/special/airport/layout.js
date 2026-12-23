@@ -42,43 +42,6 @@ const TIDE_T1=(()=>{
     return -drop*Math.min(1,Math.max(0,(z-hall)/(landing-1.6-hall)));
   }
   const pier={z:(hall+landing-1.6)/2,top:-drop*.5-.16,base:-4.55};
-  // Hall and cabin meshes are room-local. The sleeve is built in the
-  // terminal frame at full height, so remove the storey exactly once.
-  const paving=new WeakMap(),sleeves=new Map();
-  function indexFloor(p,k){
-    const layer=CR3.walkLayer(p.level?(u,v)=>deck(v,u):null);
-    k.finish(layer,-.028,.055);
-    // Flat lettering (separate rather than baked meshes) can be the
-    // highest surface underneath a paw, particularly the gate arrows.
-    for(const mesh of k.root.children){
-      if(!mesh.isMesh||mesh.matrixAutoUpdate||mesh._kitBaked||Math.abs(mesh.matrix.elements[13])>.055)continue;
-      const geo=mesh.geometry.clone().applyMatrix4(mesh.matrix);
-      if(geo.index&&geo.attributes.normal)layer.addTreads(geo,-.028,.055);
-      geo.dispose();
-    }
-    paving.set(p,layer);
-  }
-  function indexBridge(g,k,height){
-    const layer=CR3.walkLayer((u,v)=>height+deck(v,u));
-    k.finish(layer,-.029,.055);
-    sleeves.set(g.id,{layer,height});
-  }
-  function span(p,u,v){
-    if(!p.level||v<hall-.9)return null;
-    const id=u<32?'01':'02';
-    return sleeves.has(id)&&TIDE_STRUCTURE.available(id)?sleeves.get(id):null;
-  }
-  function tread(p,u,v){
-    const shape=p.level?deck(v,u):arrivalsFloor(u,v);
-    const spanMesh=span(p,u,v);
-    const deckY=spanMesh?.layer.at(u,v);
-    return Math.max(shape,paving.get(p)?.at(u,v)??-Infinity,
-      deckY==null?-Infinity:deckY-spanMesh.height);
-  }
-  function peak(p,u,v,r){
-    const q=span(p,u,v);
-    return Math.max(paving.get(p)?.peak(u,v,r)??-Infinity,q?q.layer.peak(u,v,r)-q.height:-Infinity);
-  }
   const screening=[18.5,26.5,34.5,42.5];
   function layout(p,b,roomPoint,fitRoom,entranceInfo){
     p.airport=true;p.storey=b.floorHeight;
@@ -233,7 +196,9 @@ const TIDE_T1=(()=>{
     }
     p.meta.roomCount=p.rooms.length;
   }
-  return {gates,hall,hallLights,length,landing,drop,screening,deck,layout,baggage,feeds,ramp,rampGate,apronRoute,arrivalsFloor,
-    pier,indexFloor,indexBridge,tread,peak};
+  // 座椅基座向舷窗偏移 .071，靠走道的坐垫向内 .265。
+  const aisleSeat=o=>o.x+.5-o.side*(.265-.071);
+  return {aisleSeat,gates,hall,hallLights,length,landing,drop,screening,deck,layout,baggage,feeds,ramp,rampGate,apronRoute,arrivalsFloor,
+    pier};
 })();
 if(typeof module!=='undefined')module.exports=TIDE_T1;

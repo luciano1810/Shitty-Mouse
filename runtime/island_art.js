@@ -108,8 +108,8 @@ const TIDE_ISLAND_ART=(()=>{
   }
   function build(){
     const root=new THREE.Group();root.name='潮湾 · 东部海岸';
-    const paving=CR3.walkLayer(),campus=CR3.walkLayer();
-    const docks=TIDE_SITE.ports.map((p,i)=>pier(root,p,i,paving)),ship=TIDE_FERRY_ART.build(root,TIDE_FERRY,TIDE_CAPSIZE,CL3.inView,CR3.walkLayer());
+    const paving=Treads.layer(),campus=Treads.layer();
+    const docks=TIDE_SITE.ports.map((p,i)=>pier(root,p,i,paving)),ship=TIDE_FERRY_ART.build(root,TIDE_FERRY,TIDE_CAPSIZE,CL3.inView,Treads.layer());
     const parts={Kit,branch,PI,ink,sea,teal,pale,cream,gold,red,steel,deep,light,fixture,ring,arch,road,campus};
     const station=TIDE_PLANT_ART(root,parts),island=TIDE_HILL_ART(root);
     function draw(eye){

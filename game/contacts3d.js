@@ -548,7 +548,7 @@ const CONTACT3 = (function(){
     let lift=G.inBuilding&&!G.inBuilding.riding ? activePlan?.surfaceY||0:0;
     if(G.inBuilding&&!G.inBuilding.riding&&activePlan?.airport){
       const u=x-activePlan.x0,v=z-activePlan.y0;
-      lift+=TIDE_T1.tread(activePlan,u,v);
+      lift+=TerminalTreads.tread(activePlan,u,v);
     }
     const g=G.inBuilding && activePlan?.lift;
     if(g && !CITYGAME.onStairs() && x>g.left && x<g.right && z>g.rear && z<g.front)
@@ -972,7 +972,7 @@ const CONTACT3 = (function(){
     }
     const radius=body.reach+extra;
     if(G.inBuilding)edge=max(edge,CITYGAME.floorBaseY()+
-      TIDE_T1.peak(activePlan,p.x-activePlan.x0,p.z-activePlan.y0,radius));
+      TerminalTreads.peak(activePlan,p.x-activePlan.x0,p.z-activePlan.y0,radius));
     else if(floating)edge=max(edge,TIDE_FERRY.ceiling(p.x,p.z,radius));
     else{
       edge=max(edge,window.CR3?.walkCeiling?.(p.x,p.z,radius,deck)??-Infinity);

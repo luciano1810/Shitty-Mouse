@@ -1,16 +1,16 @@
 // T1 passenger journeys. Boarding credentials live on individual travelers.
 // The mouse has none of these fields and never opens a passenger gate.
-const TIDE_PASSENGERS=(()=>{
-  'use strict';
-  const t=TIDE_SITE.terminal;
+function airportPassengers(t,layout,world){
+  const {available,airframe,inside,canApproach}=world;
+  const departures=()=>inside()&&G.inBuilding.level===1;
   function populate(p,person,random){
     for(const o of p.objs)if(o.service==='seat')o.occupied=false;
-    for(const [i,g] of TIDE_T1.gates.entries()){
-      if(!TIDE_STRUCTURE.available(g.id))continue;
+    for(const [i,g] of layout.gates.entries()){
+      if(!available(g.id))continue;
       const desk=p.objs.find(o=>o.terminal==='checkin'&&o.service==='checkin'&&o.x-p.x0===(i?40:5));
       const reader=p.objs.find(o=>o.gate===g.id&&o.terminal==='reader');
       if(!desk||!reader)continue;
-      const x=i?42.53:7.48,lane=TIDE_T1.screening[i?3:0];
+      const x=i?42.53:7.48,lane=layout.screening[i?3:0];
       let previous=null;
       for(let j=0;j<3;j++){
         const z=9.05+j*1.29;
@@ -27,15 +27,15 @@ const TIDE_PASSENGERS=(()=>{
         const path=[[x,8.84,'desk',2.64],[x,9.19],[lane,9.19],[lane,18.32],
           [lane,21.51,'screen',2.23],[lane,24.62],[lane,26.64],[g.x,26.64],
           [g.x,37.98],[g.x-.985,39.54,'reader',2.09],[g.x,40.16],[g.x,43.58],
-          [g.x,TIDE_T1.landing],[g.axis,TIDE_T1.landing,'cabin'],[g.axis,62.54+row,'sit']];
+          [g.x,layout.landing],[g.axis,layout.landing,'cabin'],[g.axis,62.54+row,'sit']];
         n.tripT1={gate:g.id,lane,previous,desk,reader,seat,path,index:0,wait:0,stuck:0,
-          ticket:'',screened:false,verified:false,boarded:false,events:[],speed:1.47-.042*j};
+          ticket:'',screened:false,verified:false,events:[],speed:1.47-.042*j};
         previous=n;
       }
     }
   }
   function request(gate,lane,z){
-    if(!TIDE_FRAME.inside()||G.inBuilding.level!==1)return false;
+    if(!departures())return false;
     return G.npcs.some(n=>{
       const q=n.tripT1;
       if(!q||n.dead||n.state!=='walk'||!q.ticket)return false;
@@ -58,79 +58,76 @@ const TIDE_PASSENGERS=(()=>{
       if(!q.ticket)return false;
       q.screened=true;change(n,'screen','安检旅客','安检通过了。');
     }else if(stage==='reader'){
-      if(!q.screened||q.ticket!==q.gate||q.reader.broken||q.reader._hidden||!TIDE_STRUCTURE.available(q.gate))return false;
+      if(!q.screened||q.ticket!==q.gate||q.reader.broken||q.reader._hidden||!available(q.gate))return false;
       q.verified=true;change(n,'verified','登机旅客','验票好了，走吧。');
     }else if(stage==='cabin'){
-      if(!q.verified||!TIDE_STRUCTURE.available(q.gate))return false;
-      q.boarded=true;change(n,'cabin','客舱旅客','我的座位在后面。');
+      if(!q.verified||!available(q.gate))return false;
+      Passengers.board(n,airframe(q.gate),null);
+      change(n,'cabin','客舱旅客','我的座位在后面。');
     }else if(stage==='sit'){
-      if(!q.boarded||!q.seat)return false;
-      const free=o=>o&&!o.broken&&!o._hidden&&!o.occupied&&TIDE_AIRPORT.state().seated?.self!==o;
+      if(Passengers.riding(n)!==airframe(q.gate)||!q.seat)return false;
+      const free=o=>o&&!o.broken&&!o._hidden&&!o.occupied&&world.playerSeat()!==o;
       if(!free(q.seat)){
-        const other=CITYGAME.current().plan.objs.find(o=>o.gate===q.gate&&o.service==='seat'&&o.row===q.seat.row&&free(o));
+        const other=world.fittings().find(o=>o.gate===q.gate&&o.service==='seat'&&o.row===q.seat.row&&free(o));
         if(!other)return false;
         q.seat=other;
       }
       const o=q.seat;
+      n.vehicleSeat.seat=o;
       n.post={type:'sit',x:n.x,y:n.y,ang:-Math.PI/2,seat:o};o.occupied=true;
       change(n,'sit','客舱旅客','我坐 '+o.plate+'。');
     }
     return true;
   }
+  function leave(n){
+    if(n.post?.seat)n.post.seat.occupied=false;
+    Passengers.leave(n);
+    n.tripT1=null;n.post=null;
+    return false;
+  }
+  // 正常行进和遇险退避均经过当前楼层的碰撞，不沿路径强制吸附。
+  function walk(n,dt,goal){
+    const px=n.x,py=n.y;
+    if((n.seatMix||0)<=.38)world.move(n,n.vx*dt,n.vy*dt,11);
+    const walked=Math.hypot(n.x-px,n.y-py);
+    if(goal) n.tripT1.stuck=walked<goal*.16?n.tripT1.stuck+dt:0;
+    n.walkSpeed=walked/dt;
+    if(walked>.002)n.ang=Math.atan2(n.y-py,n.x-px);
+    humanStride(n,walked/TILE,dt);
+    world.slip(n,dt);
+    return true;
+  }
   function move(n,dt,background){
-    if(background||!TIDE_FRAME.inside()||G.inBuilding.level!==1)return false;
+    if(background||!departures())return false;
     if(dt<=0)return true;
     const q=n.tripT1,prior=q.previous;
     const inspecting=q.path[q.index]?.[2];
     const showing=q.wait>0&&(inspecting==='screen'||inspecting==='reader');
     q.present=clamp((q.present||0)+(showing?dt:-dt)*3.26,0,1);
     const wait=()=>{
-      n.walkSpeed=n.vx=n.vy=0;humanStride(n,0,dt);npcSlipCheck(n,dt);return true;
+      n.walkSpeed=n.vx=n.vy=0;humanStride(n,0,dt);world.slip(n,dt);return true;
     };
-    // 航站楼内遇到明火或屎时，排队/候机/客舱旅客立刻起身退避，不再呆站或坐着不动。
-    const nearFire=npcAvoidFire(n,dt);
-    const nearPoop=!nearFire && typeof npcAvoidPoop==='function' && npcAvoidPoop(n,dt);
-    if(nearFire || nearPoop){
-      // 坐姿旅客被火或屎吓离座位后，释放座位占用避免随后穿椅排强拉回去抖动。
-      if(q.index===q.path.length && q.seat){
-        q.seat.occupied=false;
-        q.seat=null;
-        n.post=null;
-        n.tripT1=null;
-        n.seatMix=0;
-        return false;
-      }
-      const px0=n.x,py0=n.y;
+    if(world.avoid(n,dt)){
+      if(q.index===q.path.length)return leave(n);
       if(n.seatMix>0)n.seatMix=Math.max(0,n.seatMix-6.5*dt);
-      if(n.seatMix<=.38)CONTACT3.move(n,n.vx*dt,n.vy*dt,11);
-      const walked=Math.hypot(n.x-px0,n.y-py0);
-      n.walkSpeed=walked/Math.max(.001,dt);
-      if(walked>.002)n.ang=Math.atan2(n.y-py0,n.x-px0);
-      humanStride(n,walked/TILE,dt);npcSlipCheck(n,dt);
-      return true;
+      return walk(n,dt);
     }
     if(q.index===q.path.length){
       const o=q.seat;
-      if(!o||o.broken||o._hidden){
-        if(o)o.occupied=false;
-        n.tripT1=null;n.post=null;n.seatMix=0;return false;
-      }
-      const sx=TILE*(o.x+.5-o.side*.128), sy=TILE*(o.y+.499);
-      if(Math.hypot(sx-n.x,sy-n.y)>1.4*TILE){
-        // 被外力推离太远时走碰撞寻路回来，不再穿椅排磁吸瞬移
-        o.occupied=false;n.tripT1=null;n.post=null;n.seatMix=0;return false;
-      }
+      if(!o||o.broken||o._hidden)return leave(n);
+      const sx=TILE*layout.aisleSeat(o),sy=TILE*(o.y+.499);
+      if(Math.hypot(sx-n.x,sy-n.y)>1.4*TILE)return leave(n);
       const f=Math.min(1,(n.seatMix||0)+dt*1.61);
       n.seatMix=f;n.ang=-Math.PI/2;
       const cycle=(G.t+q.seat.row*2.72)%17;
       n.activity=cycle<5.4?'phoneCheck':cycle>11?'doze':null;
       n.activityPhase=cycle<5.4?cycle/5.4:(cycle-11)/6;
-      n.x+=(sx-n.x)*Math.min(1,dt*7);
-      n.y+=(sy-n.y)*Math.min(1,dt*7);
+      const ease=Math.min(1,dt*7);
+      world.move(n,(sx-n.x)*ease,(sy-n.y)*ease,11);
       return wait();
     }
     const [u,v,stage,seconds=0]=q.path[q.index];
-    if(!NpcSafety.canApproach(n,(u+t.x0)*TILE,(v+t.y0)*TILE))return wait();
+    if(!canApproach(n,(u+t.x0)*TILE,(v+t.y0)*TILE))return wait();
     const dx=u+t.x0-n.x/TILE,dz=v+t.y0-n.y/TILE,d=Math.hypot(dx,dz);
     if(d<.16){
       if(stage)n.ang=stage==='desk'?-Math.PI/2:stage==='reader'?Math.PI:Math.PI/2;
@@ -144,39 +141,34 @@ const TIDE_PASSENGERS=(()=>{
       return wait();
     }
     if(prior?.tripT1&&!prior.dead&&prior.tripT1.index>=q.index&&Math.hypot(n.x-prior.x,n.y-prior.y)<1.105*TILE && (prior.tripT1.wait||0)<8)return wait();
-    if(q.index>8&&!TIDE_STRUCTURE.available(q.gate)){
+    if(q.index>8&&!available(q.gate)){
       if((q.frownCd||0)<G.t){
         q.frownCd=G.t+7;
         n.bubble={txt:'航班怎么取消了？！',life:2.2,max:2.2};
       }
       return wait();
     }
-    const px=n.x,py=n.y,dist=Math.min(d,q.speed*dt)*TILE;
+    const dist=Math.min(d,q.speed*dt)*TILE;
     if(q.stuck>.62){
       if(!n.path?.length||n.pathT<=0){
-        n.path=findPath(px,py,(u+t.x0)*TILE,(v+t.y0)*TILE,0,false)||[];n.pathT=.61;
+        n.path=world.route(n,(u+t.x0)*TILE,(v+t.y0)*TILE);n.pathT=.61;
       }
       n.pathT-=dt;
-      if(n.path.length)npcFollowPath(n,dt,q.speed*TILE);
+      if(n.path.length)world.follow(n,dt,q.speed*TILE);
       else{
-        if(q.stuck>3.5){n.tripT1=null;n.post=null;return false;}
+        q.stuck+=dt;
+        if(q.stuck>3.5)return leave(n);
         return wait();
       }
     }else{
       n.vx=dx*dist/(d*dt);n.vy=dz*dist/(d*dt);
     }
-    CONTACT3.move(n,n.vx*dt,n.vy*dt,11);
-    const walked=Math.hypot(n.x-px,n.y-py);
-    q.stuck=walked<dist*.16?q.stuck+dt:0;
-    n.walkSpeed=walked/Math.max(.001,dt);
-    if(walked>.002)n.ang=Math.atan2(n.y-py,n.x-px);
-    humanStride(n,walked/TILE,dt);npcSlipCheck(n,dt);
-    return true;
+    return walk(n,dt,dist);
   }
   function scanning(lane){
-    if(!TIDE_FRAME.inside()||G.inBuilding.level!==1)return false;
+    if(!departures())return false;
     return G.npcs.some(n=>n.tripT1?.lane===lane&&n.tripT1.ticket&&!n.dead&&n.state==='walk'&&
       n.tripT1.path[n.tripT1.index]?.[2]==='screen'&&n.tripT1.wait>0);
   }
-  return {populate,request,move,scanning};
-})();
+  return {populate,request,move,scanning,leave};
+}

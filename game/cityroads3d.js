@@ -64,12 +64,9 @@ const GLOW = [1.0, 0.62, 0.28];
 let root = null;
 let city = null,plan=null;
 const topRanges=[];
-function triangles(geo){
-  return {p:geo.attributes.position.array,n:geo.attributes.normal.array,idx:geo.index.array};
-}
 function indexTops(geo,surface,first,end,road){
   topRanges.push({geo,surface,first,end,id:road?.id??null});
-  RoadSurface.indexTriangles(triangles(geo),first,end,road);
+  RoadSurface.indexTriangles(Treads.triangles(geo),first,end,road);
 }
 let mats = null;
 let tex = null;
@@ -2177,12 +2174,6 @@ api.overheadBlocked=(x,z,y,rise,radius)=>!!plan&&plan.overheadBlocked(x,z,y,rise
 api.pavingReady=()=>!!(city&&streetFaces.size);
 api.bridgeJoint=b=>streetFaces.size?bridgeJoint(b):0;
 api.deckYAt=(h,x,z)=>topAt(deckTops.get(typeof h==='string'?h:h?.id),x,z);
-api.walkLayer=grade=>{
-  const {addTreads,at,peak}=RoadSurface.walkLayer(grade);
-  return {at,peak,addTreads(geo,low,high,end=geo.index.count){
-    addTreads(triangles(geo),low,high,end);
-  }};
-};
 api.beginLocalHeight=beginLocalHeight;
 api.invalidateLocalHeight=invalidateLocalHeight;
 api.walkCeiling=(x,z,r,deck)=>nearTop(deck?deckTops.get(deck.h?.id):streetTops,x,z,r,TOP_SIZE);
