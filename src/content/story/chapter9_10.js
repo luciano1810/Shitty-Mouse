@@ -1,8 +1,6 @@
-// 第 9 章：《白帆岛艺术封神与坦克戒严》（sail-city 海风美术馆 + 星岸中心外防暴坦克/编辑部 + 白帆之门终极董事会）
-// 第 10 章：《三大终极禁地自由总攻》（帆影码头潮声号 / 白帆机场 T1 / 东北角核电站）
-// 100% 真实可进建筑 + 100% 统一 EventNPCs + 零空气墙 + 自发光高清中文招牌 + 真实地铁播报
-const Chapter910SailFinale=(()=>{
+function createChapter910SailFinale(services){
   'use strict';
+  const {BAYRAIL,C3,CITYGAME,Chapter78PortCape,PURSUIT,R3,RIG,StoryKit,StoryRoutes,TideStory,UI3}=services;
   const {spawnUnified,disposeGroup,clearOwner,pickCenter,hasPoopNear}=StoryKit;
   const makeSignMat=StoryKit.signPainter();
   const roomStage=StoryKit.indoor();
@@ -21,7 +19,6 @@ const Chapter910SailFinale=(()=>{
     {id:'plant',   x:1472,  z:143,name:'东北角核电站红按钮（白帆北岛主路）',       short:'禁地C · 核电站红按钮'}
   ];
 
-  let runOwner=null;
   // 0=未开启, 1=第9章白帆岛(海风美术馆→星岸中心坦克/编辑部→白帆之门董事会), 2=第10章三大终极禁地自由总攻
   let activeStage=0;
   let artDone=false,tankDone=false,boardDone=false;
@@ -39,7 +36,6 @@ const Chapter910SailFinale=(()=>{
   }
   function reset(){
     cleanup();
-    runOwner=G.pursuit;
     activeStage=0;
     artDone=tankDone=boardDone=false;
     tankSpinAt=-99;
@@ -54,7 +50,7 @@ const Chapter910SailFinale=(()=>{
   // ===== 室外：星岸中心门前退役防暴装甲车/坦克 =====
   function ensureTank(){
     if(tankBuilt)return;
-    const gy=typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(TANK_SPOT.x*T,TANK_SPOT.z*T)||0):0;
+    const gy=(CITYGAME.groundYAt(TANK_SPOT.x*T,TANK_SPOT.z*T)||0);
     if(R3.scene){
       const g=new THREE.Group();
       g.name='story:ch9_riot_tank';
@@ -100,8 +96,8 @@ const Chapter910SailFinale=(()=>{
     tankSpinAt=G.t||0;
     const mx=source==='indoor'&&roomStage.state?roomStage.state.mainX:TANK_SPOT.x;
     const mz=source==='indoor'&&roomStage.state?roomStage.state.mainZ:TANK_SPOT.z;
-    if(typeof burst==='function')burst(mx*T,mz*T,28,'#ffdd44',190);
-    if(typeof C3!=='undefined'&&C3.kick)C3.kick(0.28,0.22);
+    burst(mx*T,mz*T,28,'#ffdd44',190);
+    C3.kick(0.28,0.22);
     for(const a of tankActors){
       if(!a||a.dead)continue;
       if(a.eventNpc)a.eventNpc.ai='native';
@@ -113,14 +109,12 @@ const Chapter910SailFinale=(()=>{
       a.state='slip';a.slipT=2.4;
       a.bubble={txt:'卫星直播信号锁死了！全球十亿人都在看坦克踩屎漂移！！',life:4.5,max:4.5};
     }
-    if(typeof PURSUIT!=='undefined'&&PURSUIT.record){
-      PURSUIT.record('satire','liveHijack',{at:{x:mx,z:mz},asset:{quote:[50000,'退役防暴坦克踩屎原地漂移全球直播']}});
-    }
-    if(typeof TideStory!=='undefined'){
+    PURSUIT.record('satire','liveHijack',{at:{x:mx,z:mz},asset:{quote:[50000,'退役防暴坦克踩屎原地漂移全球直播']}});
+    {
       TideStory.onAction('liveHijack',mx*T,mz*T,0,{camera:true});
-      if(TideStory.pushNews)TideStory.pushNews('全球奇观：潮湾保险特雇防暴坦克踩屎原地漂移！','潮湾保险董事长与法务总监正躲在【白帆之门 F2】召开最终绝密董事会！',7.2);
+      TideStory.pushNews('全球奇观：潮湾保险特雇防暴坦克踩屎原地漂移！','潮湾保险董事长与法务总监正躲在【白帆之门 F2】召开最终绝密董事会！',7.2);
     }
-    if(typeof FX!=='undefined'&&FX.say)FX.say('防暴坦克踩屎原地大漂移！快闯白帆之门 F2 砸掉最终董事会！',4.8);
+    UI3.toast('防暴坦克踩屎原地大漂移！快闯白帆之门 F2 砸掉最终董事会！','good',4.8);
     return true;
   }
 
@@ -225,21 +219,19 @@ const Chapter910SailFinale=(()=>{
     roomStage.fxAt=G.t||0;
     const mx=roomStage.state?roomStage.state.mainX:CH9_SITES.art.entX;
     const mz=roomStage.state?roomStage.state.mainZ:CH9_SITES.art.entZ;
-    if(typeof burst==='function')burst(mx*T,mz*T,26,'#ffd84a',180);
-    if(typeof C3!=='undefined'&&C3.kick)C3.kick(0.24,0.18);
+    burst(mx*T,mz*T,26,'#ffd84a',180);
+    C3.kick(0.24,0.18);
     for(const a of roomStage.actors){
       if(!a||a.dead)continue;
       a.bubble={txt:a.name==='策展大师'?'神作！！《零赔付的凝视》！当场拍出八百万天价！！':'我出八百万买下这坨艺术史奇迹！！',life:4.8,max:4.8};
     }
-    if(typeof PURSUIT!=='undefined'&&PURSUIT.record){
-      PURSUIT.record('satire','artSwap',{at:{x:mx,z:mz},asset:{quote:[45000,'海风美术馆空白画布变《零赔付的凝视》拍出八百万']}});
-    }
-    if(typeof TideStory!=='undefined'){
+    PURSUIT.record('satire','artSwap',{at:{x:mx,z:mz},asset:{quote:[45000,'海风美术馆空白画布变《零赔付的凝视》拍出八百万']}});
+    {
       TideStory.onAction('artSwap',mx*T,mz*T,0,{camera:true});
       TideStory.onAction('modernArt',mx*T,mz*T,0,{camera:true});
-      if(TideStory.pushNews)TideStory.pushNews('艺术界封神！SHITTY MOUSE 画布作品《零赔付的凝视》拍出 ¥800 万！','潮湾保险雇来的退役防暴坦克已开到【星岸中心】门前，快去让坦克履带踩屎漂移！',7.0);
+      TideStory.pushNews('艺术界封神！SHITTY MOUSE 画布作品《零赔付的凝视》拍出 ¥800 万！','潮湾保险雇来的退役防暴坦克已开到【星岸中心】门前，快去让坦克履带踩屎漂移！',7.0);
     }
-    if(typeof FX!=='undefined'&&FX.say)FX.say('作品《零赔付的凝视》拍出 ¥800 万！下一站：星岸中心门前戏耍防暴坦克！',4.8);
+    UI3.toast('作品《零赔付的凝视》拍出 ¥800 万！下一站：星岸中心门前戏耍防暴坦克！','good',4.8);
     return true;
   }
 
@@ -250,8 +242,8 @@ const Chapter910SailFinale=(()=>{
     roomStage.fxAt=G.t||0;
     const mx=roomStage.state?roomStage.state.mainX:CH9_SITES.gate.entX;
     const mz=roomStage.state?roomStage.state.mainZ:CH9_SITES.gate.entZ;
-    if(typeof burst==='function')burst(mx*T,mz*T,32,'#ffaa22',210);
-    if(typeof C3!=='undefined'&&C3.kick)C3.kick(0.30,0.24);
+    burst(mx*T,mz*T,32,'#ffaa22',210);
+    C3.kick(0.30,0.24);
     for(const g of roomStage.guards){
       if(!g||g.dead)continue;
       if(g.eventNpc)g.eventNpc.ai='native';
@@ -263,23 +255,19 @@ const Chapter910SailFinale=(()=>{
       a.state='slip';a.slipT=3.0;
       a.bubble={txt:a.name==='法务总监'?'完了！！快锁死帆影码头潮声号、白帆机场 T1 和东北角核电站红按钮！！':'绝不能让它碰到那三座终极禁地！！',life:5.2,max:5.2};
     }
-    if(typeof PURSUIT!=='undefined'&&PURSUIT.record){
-      PURSUIT.record('satire','buildingCollapse',{at:{x:mx,z:mz},asset:{quote:[60000,'白帆之门最终董事会崩盘 · 纯金零赔付巨印粉碎']}});
-    }
-    if(typeof TideStory!=='undefined'){
-      if(TideStory.state){
-        TideStory.state.martialActive=true;
-        TideStory.state.chapter=11;
-      }
+    PURSUIT.record('satire','buildingCollapse',{at:{x:mx,z:mz},asset:{quote:[60000,'白帆之门最终董事会崩盘 · 纯金零赔付巨印粉碎']}});
+    {
+      TideStory.state.martialActive=true;
+      TideStory.state.chapter=11;
       TideStory.onAction('buildingCollapse',mx*T,mz*T,0,{camera:true});
-      if(TideStory.pushNews)TideStory.pushNews('第 10 章 · 最终总攻：三大终极禁地全面拉响警报！','法务总监漏嘴自曝三大目标：【帆影码头潮声号】(红线→帆影码头站)、【白帆机场 T1】(红线→白帆机场站)、【东北角核电站红按钮】！任选其一终结这笔五十块理赔案！',9.0);
+      TideStory.pushNews('第 10 章 · 最终总攻：三大终极禁地全面拉响警报！','法务总监漏嘴自曝三大目标：【帆影码头潮声号】(红线→帆影码头站)、【白帆机场 T1】(红线→白帆机场站)、【东北角核电站红按钮】！任选其一终结这笔五十块理赔案！',9.0);
     }
-    if(typeof FX!=='undefined'&&FX.say)FX.say('最终章开启！任选三大禁地总攻：帆影码头 / 白帆机场 T1 / 东北角核电站！',5.5);
+    UI3.toast('最终章开启！任选三大禁地总攻：帆影码头 / 白帆机场 T1 / 东北角核电站！','good',5.5);
     return true;
   }
 
   function nearestFinale(){
-    if(typeof rat==='undefined')return FINALES[0];
+
     const rx=rat.x/T,rz=rat.y/T;
     let best=FINALES[0],bd=1e9;
     for(const f of FINALES){
@@ -291,7 +279,7 @@ const Chapter910SailFinale=(()=>{
   }
 
   function offer(){
-    if(activeStage<1||typeof G==='undefined'||G.over||G.inHole||G.inPipe||typeof rat==='undefined')return null;
+    if((activeStage<1||G.over||G.inHole||G.inPipe))return null;
     if(activeStage===1&&artDone&&!tankDone&&!G.inBuilding&&G.floor===0&&tankBuilt){
       const d=Math.hypot(rat.x-TANK_SPOT.x*T,rat.y-TANK_SPOT.z*T);
       if(d<=4.2*T){
@@ -393,11 +381,8 @@ const Chapter910SailFinale=(()=>{
   }
 
   function update(dt){
-    if(!G.running||G.over)return;
-    if(runOwner!==G.pursuit){reset();return;}
-
     // 严格因果门禁：只有在完成第 8 章（或进入第 10 章自由高危态）后才激活！
-    const ch8Done=typeof Chapter78PortCape!=='undefined'&&Chapter78PortCape.activeStage>=3;
+    const ch8Done=Chapter78PortCape.activeStage>=3;
     if(activeStage===0&&(ch8Done||TideStory.chapter>=10)){
       activeStage=TideStory.chapter>=11&&boardDone?2:1;
     }
@@ -407,7 +392,7 @@ const Chapter910SailFinale=(()=>{
     }
 
     // 室外防暴坦克管理
-    if(activeStage===1&&!G.inBuilding&&G.floor===0&&typeof rat!=='undefined'){
+    if((activeStage===1&&!G.inBuilding&&G.floor===0)){
       const dtank=Math.hypot(rat.x/T-TANK_SPOT.x,rat.y/T-TANK_SPOT.z);
       if(dtank<120&&!tankBuilt)ensureTank();
       if(tankBuilt&&tankGroup){
@@ -434,7 +419,7 @@ const Chapter910SailFinale=(()=>{
       const key=sk+':'+lvl;
       if(roomStage.key!==key){
         roomStage.clear();
-        const cur=typeof CITYGAME!=='undefined'&&CITYGAME.current?CITYGAME.current():null;
+        const cur=CITYGAME.current();
         const plan=cur?.plan||FloorPlans.generate(bObj,lvl);
         if(plan){
           roomStage.key=key;
@@ -478,5 +463,4 @@ const Chapter910SailFinale=(()=>{
     get tankDone(){return tankDone;},
     get boardDone(){return boardDone;}
   };
-})();
-StoryKit.register(Chapter910SailFinale,{kinds:['ch9Art', 'ch9Tank', 'ch9Broadcast', 'ch9Board'],priority:9});
+}

@@ -36,8 +36,15 @@ function inkCanvas(width=300,height=150){
 }
 let nextInk=0;
 const retiredCanvas=typeof FinalizationRegistry==='function'?new FinalizationRegistry(id=>__ink(-1,id)):null;
+function releaseInk(canvas){
+  if(!canvas.ink)return false;
+  retiredCanvas?.unregister(canvas);
+  __ink(-1,canvas.ink);
+  canvas.ink=0;
+  return true;
+}
 class InkCanvas{
-  constructor(w,h){this._w=w;this._h=h;this.ink=++nextInk;retiredCanvas?.register(this,this.ink);}
+  constructor(w,h){this._w=w;this._h=h;this.ink=++nextInk;retiredCanvas?.register(this,this.ink,this);}
   get width(){return this._w;}set width(v){this._w=Math.max(1,v|0);this.reset();}
   get height(){return this._h;}set height(v){this._h=Math.max(1,v|0);this.reset();}
   reset(){if(this.ctx)this.ctx.reset();}

@@ -194,11 +194,7 @@ Tide.framebuffer=()=>({
       if(!data)return 0;
       __bridge(3,a.id,img.width,img.height,data,+t.flipY,+(t.encoding===THREE.sRGBEncoding),canvas||(t.isDataTexture||t.isCanvasTexture)&&t.generateMipmaps?1:0);
       a.version=t.version;
-      if(t._releaseCanvas && img.ink && typeof __ink==='function'){
-        __ink(-1,img.ink);
-        img.ink=0;
-        t._released=true;
-      }
+      if(t._releaseCanvas&&releaseInk(img))t._released=true;
       if(t0)coldUploadMs+=performance.now()-t0;
     }
     a.last=frame;return a.id;

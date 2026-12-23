@@ -1,7 +1,6 @@
-// 第 1 章开局场景引导：老宅南门外正对面马路边的「潮湾保险 · 七年零鼠患」地推小摊 + 早点蒸笼摊
-// 100% 接入正常 G.npcs 系统（真实行人、真实滑倒/惊慌/围观/拍照/避火/保龄球），零假人、零UI任务框。
-const OpeningScene=(()=>{
+function createOpeningScene(services){
   'use strict';
+  const {C3,CITYGAME,PURSUIT,R3,RIG,StoryKit,TideStory,UI3,WorldManager,npcMakeCrowd,startArcade}=services;
   const {spawnStreet:spawnUnified,disposeGroup,clearOwner}=StoryKit;
   const T=TILE;
   const PI=Math.PI;
@@ -35,7 +34,6 @@ const OpeningScene=(()=>{
     '刚买完防鼠险就拿滴管拒赔？你们这立牌可真敢摆！'
   ];
 
-  let runOwner=null;
   let root=null;
   let boardMesh=null;
   let flyersGroup=null;
@@ -92,7 +90,6 @@ const OpeningScene=(()=>{
 
   function reset(){
     cleanup();
-    runOwner=G.pursuit;
     knocked=false;
     knockedAt=-99;
     fleeActive=false;
@@ -112,7 +109,7 @@ const OpeningScene=(()=>{
   }
 
   function onPlayerEvent(kind){
-    const now=(typeof G!=='undefined'?G.t:0)||0;
+    const now=(G.t)||0;
     if(kind==='drop'||kind==='poop'){
       tutDone.poop=true;
       if(houseActionAt<0&&inOldHouseNow())houseActionAt=now;
@@ -126,7 +123,7 @@ const OpeningScene=(()=>{
   }
 
   function inOldHouseNow(){
-    if(typeof G==='undefined'||G.inBuilding||G.floor!==0||typeof rat==='undefined'||typeof HX!=='function'||typeof HY!=='function')return false;
+    if((G.inBuilding||G.floor!==0))return false;
     const rx=rat.x/T,rz=rat.y/T;
     return rx>=HX(0)&&rx<=HX(HOUSE.iw)&&rz>=HY(0)&&rz<=HY(HOUSE.ih);
   }
@@ -134,8 +131,8 @@ const OpeningScene=(()=>{
   // 接入现有下方 HUD 提示（result.hud.prompt）：随第 1 章 6 幕剧情自然弹出，做完即切换/消失，绝不锁操作！
   function tutorialPrompt(){
     if(!G.running||G.over||G.inPipe||G.inHole||G.inBuilding||G.floor!==0)return '';
-    if(typeof rat==='undefined'||tutDone.plaza)return '';
-    if(typeof TideStory!=='undefined'&&TideStory.chapter>=2)return '';
+    if(tutDone.plaza)return '';
+    if(TideStory.chapter>=2)return '';
     const now=G.t||0;
     if(now<1.0)return '';
 
@@ -146,7 +143,7 @@ const OpeningScene=(()=>{
     const homeOwner=Array.isArray(G.owners)?G.owners.find(o=>o&&o.houseLabel==='你自己的窝'):null;
     // 严格同步真实房东位置：只有房东真的踏进客厅或进入 chase 追击状态，才显示“房东抄起扫把冲出来了！”
     if(homeOwner&&!homeOwner.dead){
-      const inLiving=typeof HX==='function'&&homeOwner.x>=HX(12.2)*T&&homeOwner.y>=HY(8.0)*T;
+      const inLiving=homeOwner.x>=HX(12.2)*T&&homeOwner.y>=HY(8.0)*T;
       if(homeOwner.state==='chase'||(tutDone.ownerStormed&&inLiving)){
         tutDone.ownerInRoom=true;
       }
@@ -193,7 +190,7 @@ const OpeningScene=(()=>{
   }
 
   function activeMarker(){
-    if(!G.running||G.over||G.inBuilding||G.floor!==0||G.inHole||G.inPipe||typeof rat==='undefined')return null;
+    if((!G.running||G.over||G.inBuilding||G.floor!==0||G.inHole||G.inPipe))return null;
     if(tutDone.plaza)return null;
     if(inOldHouseNow())return null; // 屋内极近，全靠电视/果盘/房东自然引导，不需要浮标
     const rx=rat.x/T,rz=rat.y/T;
@@ -215,10 +212,10 @@ const OpeningScene=(()=>{
   }
 
   function buildMesh(){
-    if(typeof THREE==='undefined'||typeof R3==='undefined'||!R3.scene||typeof RIG==='undefined')return null;
+    if(!R3.scene)return null;
     const g=new THREE.Group();
     g.name='story:opening_booth';
-    const gy=typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(BOOTH.x*T,BOOTH.z*T)||0):0;
+    const gy=(CITYGAME.groundYAt(BOOTH.x*T,BOOTH.z*T)||0);
     g.position.set(BOOTH.x,gy,BOOTH.z);
 
     const parts=[];
@@ -262,11 +259,9 @@ const OpeningScene=(()=>{
     steamerMesh.position.set(fx,0,fz);
     steamerMesh.castShadow=true;steamerMesh.receiveShadow=true;
     g.add(steamerMesh);
-    if(typeof CITYPARTS!=='undefined'&&CITYPARTS.registerGroup){
-      g.updateMatrixWorld?.(true);
-      CITYPARTS.registerGroup(baseMesh,{type:'booth',scope:'street',beforeBreak:()=>{if(!knocked)use({kind:'openingBooth'});}});
-      CITYPARTS.registerGroup(steamerMesh,{type:'foodStall',scope:'street'});
-    }
+    g.updateMatrixWorld?.(true);
+    CITYPARTS.registerGroup(baseMesh,{type:'booth',scope:'street',beforeBreak:()=>{if(!knocked)use({kind:'openingBooth'});}});
+    CITYPARTS.registerGroup(steamerMesh,{type:'foodStall',scope:'street'});
 
     // 3. 独立可扑倒的「七年零鼠患」A字立牌（被扑翻时会真的向前拍倒在地上！）
     const bParts=[];
@@ -354,14 +349,14 @@ const OpeningScene=(()=>{
 
   // 推销员一路逃窜时在人行道掉落白色传单面包屑（写实物理线索，哪怕玩家稍落后也能一眼认出他往东逃了）
   function dropTrailFlyer(x,y){
-    if(typeof THREE==='undefined'||typeof R3==='undefined'||!R3.scene||typeof RIG==='undefined')return;
+    if(!R3.scene)return;
     if(!trailGroup){
       trailGroup=new THREE.Group();
       trailGroup.name='story:promoter_flyer_trail';
       R3.add(trailGroup);
     }
     if(trailGroup.children.length>=16)return;
-    const gy=typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(x,y)||0):0;
+    const gy=(CITYGAME.groundYAt(x,y)||0);
     const sheet=new THREE.Mesh(
       RIG.boxG(0.24,0.005,0.17),
       new THREE.MeshLambertMaterial({color:0xfff6dc})
@@ -378,7 +373,7 @@ const OpeningScene=(()=>{
     if(R3.scene){
       const g=new THREE.Group();
       g.name='story:east_plaza_station';
-      const gy=typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(EAST_PLAZA.x*T,EAST_PLAZA.z*T)||0):0;
+      const gy=(CITYGAME.groundYAt(EAST_PLAZA.x*T,EAST_PLAZA.z*T)||0);
       g.position.set(EAST_PLAZA.x,gy,EAST_PLAZA.z);
       const parts=[];
       const box=(c,x,y,z,w,h,d,rx=0,ry=0)=>RIG.addPart(parts,RIG.boxG(w,h,d),c,x,y,z,rx,ry,0);
@@ -404,10 +399,8 @@ const OpeningScene=(()=>{
       g.add(plazaCaseMesh);
       R3.add(g);
       plazaRoot=g;
-      if(typeof CITYPARTS!=='undefined'&&CITYPARTS.registerGroup){
-        g.updateMatrixWorld?.(true);
-        CITYPARTS.registerGroup(g,{type:'booth',scope:'street',beforeBreak:()=>{if(!plazaKnocked)useEastPlaza();}});
-      }
+      g.updateMatrixWorld?.(true);
+      CITYPARTS.registerGroup(g,{type:'booth',scope:'street',beforeBreak:()=>{if(!plazaKnocked)useEastPlaza();}});
     }
 
     plazaNpcOwner={x:EAST_PLAZA.x*T,y:EAST_PLAZA.z*T};
@@ -446,8 +439,8 @@ const OpeningScene=(()=>{
 
   // [E] 扑翻老宅门外「零鼠患」地推摊，或到老城东广场后踢翻查勘箱与拒赔档案！
   function offer(){
-    if(typeof G==='undefined'||G.inBuilding||G.floor!==0||G.over||G.inHole||G.inPipe)return null;
-    if(typeof rat==='undefined')return null;
+    if(G.inBuilding||G.floor!==0||G.over||G.inHole||G.inPipe)return null;
+
     if(built&&!knocked){
       const bx=BOOTH.x*T,bz=(BOOTH.z-0.15)*T;
       const d=Math.hypot(rat.x-bx,rat.y-bz);
@@ -489,20 +482,20 @@ const OpeningScene=(()=>{
     const bx=BOOTH.x*T,bz=BOOTH.z*T;
 
     // 1. 音效、粒子与轻微镜头反馈
-    if(typeof burst==='function'){
+    {
       burst(bx,bz,16,'#fff6dc',150);
       burst((BOOTH.x+0.4)*T,bz,10,'#ffd252',130); // 赠品鸡蛋全碎了！
     }
-    if(typeof AU!=='undefined'&&AU.now){
+    {
       const t0=AU.now();
       AU.noise(t0,0.18,1400,0.12,'lowpass');
       AU.tone(t0+0.03,240,95,0.22,'triangle',0.08);
     }
-    if(typeof C3!=='undefined'&&C3.kick)C3.kick(0.18,0.14);
+    C3.kick(0.18,0.14);
 
     // 2. 释放岗位，推销员短暂摔倒后立刻开启「往东广场逃窜」引导，街坊正常围观拍糊图！
     releaseNpcPosts();
-    if(typeof npcMakeCrowd==='function'){
+    {
       npcMakeCrowd(bx,bz-0.5*T,12*T,'booth',0.85);
     }
     if(promoter&&!promoter.dead){
@@ -526,12 +519,8 @@ const OpeningScene=(()=>{
 
     // 3. 掉落赠品零食 + 正式记账 + 上报真实目击到主线因果引擎！
     ItemStore.gift('cheese',(BOOTH.x+0.6)*T,(BOOTH.z-0.45)*T,0);
-    if(typeof PURSUIT!=='undefined'&&PURSUIT.record){
-      PURSUIT.record('satire','openingBooth',{at:{x:BOOTH.x,z:BOOTH.z},asset:{quote:[3200,'老街「零鼠患」地推摊遭掀翻']}});
-    }
-    if(typeof TideStory!=='undefined'&&TideStory.onAction){
-      TideStory.onAction('openingBooth',bx,bz,0,{forcedWitness:true,camera:true});
-    }
+    PURSUIT.record('satire','openingBooth',{at:{x:BOOTH.x,z:BOOTH.z},asset:{quote:[3200,'老街「零鼠患」地推摊遭掀翻']}});
+    TideStory.onAction('openingBooth',bx,bz,0,{forcedWitness:true,camera:true});
     tutDone.booth=true;
     return true;
   }
@@ -542,20 +531,20 @@ const OpeningScene=(()=>{
     plazaKnockedAt=G.t||0;
     tutDone.plaza=true;
     const px=EAST_PLAZA.x*T,pz=EAST_PLAZA.z*T;
-    if(typeof burst==='function')burst(px,pz,18,'#fff6dc',165);
-    if(typeof AU!=='undefined'&&AU.now){
+    burst(px,pz,18,'#fff6dc',165);
+    {
       const t0=AU.now();
       AU.noise(t0,0.2,1200,0.13,'lowpass');
       AU.tone(t0+0.02,210,82,0.24,'triangle',0.09);
     }
-    if(typeof C3!=='undefined'&&C3.kick)C3.kick(0.2,0.15);
+    C3.kick(0.2,0.15);
 
     for(const a of [adjuster,...plazaCrowd]){
       if(!a||a.dead)continue;
       a._openingBooth=false;
       if(a.post&&a.post._opening)a.post=null;
     }
-    if(typeof npcMakeCrowd==='function')npcMakeCrowd(px,pz,14*T,'plaza',0.85);
+    npcMakeCrowd(px,pz,14*T,'plaza',0.85);
     if(adjuster&&!adjuster.dead){
       adjuster.state='slip';
       adjuster.slipT=1.05;
@@ -567,34 +556,23 @@ const OpeningScene=(()=>{
       n.cameraman=true;n.flash=1;
       n.bubble={txt:'全拍下来了！！东边骑楼和中央站 12 米大屏马上要炸锅了！！',life:4.0,max:4.0};
     }
-    if(typeof PURSUIT!=='undefined'&&PURSUIT.record){
-      PURSUIT.record('satire','eastPlaza',{at:{x:EAST_PLAZA.x,z:EAST_PLAZA.z},asset:{quote:[12800,'老城查勘点档案箱遭当众踢翻']}});
-    }
-    if(typeof TideStory!=='undefined'&&TideStory.onAction){
-      TideStory.onAction('eastPlaza',px,pz,0,{forcedWitness:true,camera:true});
-    }
-    if(typeof Chapter2Arcade!=='undefined'&&Chapter2Arcade.startFromEastPlaza){
-      Chapter2Arcade.startFromEastPlaza(adjuster);
-    }
-    if(typeof UI3!=='undefined'&&UI3.toast){
-      UI3.toast('老城防线彻底崩溃！追着逃跑的查勘组长杀进东边骑楼街市！','good',4.2);
-    }
+    PURSUIT.record('satire','eastPlaza',{at:{x:EAST_PLAZA.x,z:EAST_PLAZA.z},asset:{quote:[12800,'老城查勘点档案箱遭当众踢翻']}});
+    TideStory.onAction('eastPlaza',px,pz,0,{forcedWitness:true,camera:true});
+    startArcade(adjuster);
+    UI3.toast('老城防线彻底崩溃！追着逃跑的查勘组长杀进东边骑楼街市！','good',4.2);
     return true;
   }
 
-  function update(dt){
-    if(!G.running||G.over)return;
-    if(runOwner!==G.pursuit){
-      reset();
-      // 早餐随本局街面一起登记。机场开局也应留在老街，人物和摊位按距离激活。
-      ItemStore.dropFood({type:'cheese',x:BOOTH.foodX*T,y:(BOOTH.foodZ-.45)*T,floor:0},
-        WorldManager.streetActors().foods);
-      return;
-    }
+  function start(){
+    // 早餐随本局街面一起登记。机场开局也应留在老街，人物和摊位按距离激活。
+    ItemStore.dropFood({type:'cheese',x:BOOTH.foodX*T,y:(BOOTH.foodZ-.45)*T,floor:0},
+      WorldManager.streetActors().foods);
+  }
 
+  function update(dt){
     // 玩家在老城区附近（95格内）即保持老街地推摊存在
-    const rx=typeof rat!=='undefined'?rat.x/T:BOOTH.x;
-    const rz=typeof rat!=='undefined'?rat.y/T:BOOTH.z;
+    const rx=(rat.x/T);
+    const rz=(rat.y/T);
     const dBooth=Math.hypot(rx-BOOTH.x,rz-BOOTH.z);
     if(dBooth<95&&!built)ensureBuilt();
     if(!built)return;
@@ -616,10 +594,10 @@ const OpeningScene=(()=>{
     // 第 1 章 1-1 / 1-2 轻度反馈提示（绝不刷屏）
     if(tutToastStage===0&&tutDone.poop&&inOldHouseNow()){
       tutToastStage=1;
-      if(typeof UI3!=='undefined'&&UI3.toast)UI3.toast('干得漂亮！第一坨留在地毯上了','good',2.2);
+      UI3.toast('干得漂亮！第一坨留在地毯上了','good',2.2);
     }else if(tutToastStage===1&&tutDone.eat&&inOldHouseNow()){
       tutToastStage=2;
-      if(typeof UI3!=='undefined'&&UI3.toast)UI3.toast('吃饱补料了！味道正飘进卧室…','good',2.4);
+      UI3.toast('吃饱补料了！味道正飘进卧室…','good',2.4);
     }
     // 玩家在客厅拉了屎并吃料/惹了扫地机后，真正驱动老宅房东从卧室/厨房抄起扫把冲进客厅查看并追击！
     const roomMessy=tutDone.poop&&(tutDone.eat||(G.pursuit&&G.pursuit.loss>=1000)||(houseActionAt>=0&&now-houseActionAt>=4.0));
@@ -635,22 +613,20 @@ const OpeningScene=(()=>{
         homeOwner.torch=1;
         homeOwner.scriptGoal={x:HX(18.5)*T,y:HY(11.5)*T};
         homeOwner.bubble={txt:'客厅什么味道这么冲？！谁把我家地毯弄脏了？！',life:3.8,max:3.8};
-        if(typeof sfx!=='undefined'&&sfx.ownerWake)sfx.ownerWake();
-        if(typeof TideStory!=='undefined'&&TideStory.onAction){
-          TideStory.onAction('ownerWake',homeOwner.x,homeOwner.y,0,{wokeOwner:true});
-        }
+        if(sfx.ownerWake)sfx.ownerWake();
+        TideStory.onAction('ownerWake',homeOwner.x,homeOwner.y,0,{wokeOwner:true});
       }
     }
 
     // 若玩家还在老宅客厅里迟迟没出门（>=7.5s 或刚碰过屋里东西），门外地推员自然隔空吆喝一声，把视线温柔引向南门
-    const inHouse=typeof HX==='function'&&typeof HY==='function'&&!G.inBuilding&&G.floor===0&&
+    const inHouse=!G.inBuilding&&G.floor===0&&
       rx>=HX(0)&&rx<=HX(HOUSE.iw)&&rz>=HY(0)&&rz<=HY(HOUSE.ih);
     if(!knocked&&inHouse&&!outsideCuePlayed&&now>=nextHorn){
       outsideCuePlayed=true;
       if(promoter&&!promoter.dead){
         promoter.bubble={txt:'潮湾保险！老城七年零鼠患，出门办单送土鸡蛋啦！',life:4.2,max:4.2};
       }
-      if(typeof AU!=='undefined'&&AU.now){
+      {
         const t0=AU.now();
         AU.tone(t0,520,640,0.11,'triangle',0.032);
         AU.tone(t0+0.13,640,580,0.14,'triangle',0.028);
@@ -705,8 +681,8 @@ const OpeningScene=(()=>{
           promoter.state='flee';
           promoter.fear=Math.max(promoter.fear||0,1.15);
           promoter.t=Math.min(promoter.t||0,1.5); // 防止在抵达广场前自动退出逃跑状态
-          const dRat=typeof rat!=='undefined'?Math.hypot(promoter.x-rat.x,promoter.y-rat.y):0;
-          const lostSight=dRat>5.0*T&&typeof lineOfSight==='function'&&typeof rat!=='undefined'&&!lineOfSight(rat.x,rat.y,promoter.x,promoter.y);
+          const dRat=Math.hypot(promoter.x-rat.x,promoter.y-rat.y);
+          const lostSight=dRat>5.0*T&&!lineOfSight(rat.x,rat.y,promoter.x,promoter.y);
           // 橡胶筋伴跑 + 拐角视线等待：若玩家落后超过 10.5 格或脱离视线，推销员原地喘气回头喊话等玩家追近，绝不跑丢！
           if(dRat>10.5*T||lostSight){
             promoter.fleeWait=true;
@@ -755,7 +731,7 @@ const OpeningScene=(()=>{
     // 摊位正常营业期间，地推员与两位街坊自然一唱一和（会根据玩家是否真弄脏老宅切换台词！）
     if(!knocked&&dBooth<30&&now>=nextTalk){
       nextTalk=now+4.0;
-      const messed=typeof TideStory!=='undefined'&&!!TideStory.state?.facts?.homeMess;
+      const messed=!!TideStory.state.facts.homeMess;
       const step=talkStep++;
       if(step%2===0&&promoter&&!promoter.dead&&promoter.state==='walk'){
         const pool=messed?PROMO_HOME_MESS:PROMO_CALM;
@@ -795,7 +771,7 @@ const OpeningScene=(()=>{
   }
 
   return {
-    cleanup,reset,update,offer,use,onPlayerEvent,tutorialPrompt,activeMarker,BOOTH,EAST_PLAZA,FLEE_PATH,
+    start,cleanup,reset,update,offer,use,onPlayerEvent,tutorialPrompt,activeMarker,BOOTH,EAST_PLAZA,FLEE_PATH,
     get built(){return built;},
     get knocked(){return knocked;},
     get fleeActive(){return fleeActive;},
@@ -807,5 +783,4 @@ const OpeningScene=(()=>{
     get neighbors(){return neighbors;},
     get tutDone(){return tutDone;}
   };
-})();
-StoryKit.register(OpeningScene,{kinds:['openingBooth', 'openingPlaza'],priority:1,marker:false});
+}

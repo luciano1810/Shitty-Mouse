@@ -1,10 +1,6 @@
-// 第 2 章：《骑楼巨幕与糊图时代》—— 1 次进区引导 + 3 种完全不同玩法的事件
-// 2-1 进区引子：老城东广场(86,28) ─[唯一一次跟人跑]→ 山海茶铺(181.8,29.5)
-// 2-2 特效屎闹直播间：偷吃免费香蕉/榴莲/汽水，在围观长龙制造 ≥3 人社死多米诺（或直接空投砸翻主播）
-// 2-3 街头伏击洗地宣传车：大喇叭宣传车沿骑楼主干道巡游，跑到车道拉屎设陷阱 / 跳起空投砸挡风玻璃让它当街翻车！
-// 2-4 甩开捕鼠保安冲影城：翻车刷出增援保安追捕，甩开/滑倒保安冲进星光影城(356,97.5)投出十米巨鼠剪影 → 逼出第3章 80万大屏！
-const Chapter2Arcade=(()=>{
+function createChapter2Arcade(services){
   'use strict';
+  const {A3,C3,CITYGAME,CL3,CONTACT3,Casebook,EventNPCs,PURSUIT,R3,RIG,StoryKit,StoryRoutes,TideStory,TideWorldSystems,UI3,WRECK3,npcMakeCrowd}=services;
   const {spawnStreet:spawnUnified,disposeGroup,clearOwner}=StoryKit;
   const T=TILE;
   const PI=Math.PI;
@@ -21,7 +17,6 @@ const Chapter2Arcade=(()=>{
     [213.5,56.5],[216.0,60.0],[216.0,76.5],[327.0,76.5],[327.0,95.5],[356.0,95.5]
   ];
 
-  let runOwner=null;
   // 0=未开启, 1=组长进区引子, 2=山海茶铺直播间(特效屎多米诺), 3=街头伏击洗地宣传车, 4=甩保安冲星光影城首映, 5=第2章完结
   let activeStage=0;
 
@@ -65,19 +60,18 @@ const Chapter2Arcade=(()=>{
     }
   }
 
-  function cleanupIndoorCinema(){
-    if(cinHallProjGroup&&typeof CITYPARTS!=='undefined'&&CITYPARTS.unregisterGroup){
-      try{CITYPARTS.unregisterGroup(cinHallProjGroup);}catch(_){}
-    }
+  function clearProjector(){
+    if(cinMovieCanvas)releaseInk(cinMovieCanvas);
     disposeGroup(cinHallProjGroup);
     disposeGroup(cinHallRoot);
-    if(cinMovieCanvas&&cinMovieCanvas.ink&&typeof __ink==='function'){
-      try{__ink(-1,cinMovieCanvas.ink);cinMovieCanvas.ink=0;}catch(_){}
-    }
-    if(cinMovieTex){try{cinMovieTex.dispose();}catch(_){}}
+    cinMovieTex?.dispose();
     cinHallRoot=cinHallProjGroup=cinHallMovieScreen=cinHallBeam=cinHallPopcorn=null;
     cinMovieCanvas=cinMovieTex=null;
     cinMovieLastT=-99;cinMovieForce=true;cinHallBeamDwell=0;
+  }
+
+  function cleanupIndoorCinema(){
+    clearProjector();
     clearOwner(cinLobbyOwner);clearOwner(cinHallOwner);
     cinLobbyOwner=cinHallOwner=null;
     releaseList([...cinLobbyActors,...cinHallCrowd]);
@@ -97,7 +91,7 @@ const Chapter2Arcade=(()=>{
     clearEntrance();
     disposeGroup(dropGroup);disposeGroup(teaRoot);disposeGroup(vanRoot);
     dropGroup=teaRoot=teaBoard=teaLed=vanRoot=vanBody=vanWheelMesh=vanWheelSpec=vanStrobe=vanWaveRing=null;
-    if(vanCar&&typeof G!=='undefined'&&Array.isArray(G.cars)){
+    if(vanCar&&Array.isArray(G.cars)){
       const ci=G.cars.indexOf(vanCar);
       if(ci>=0)G.cars.splice(ci,1);
     }
@@ -114,7 +108,6 @@ const Chapter2Arcade=(()=>{
 
   function reset(){
     cleanup();
-    runOwner=G.pursuit;
     activeStage=0;
     runnerIdx=0;runnerNextBark=0;lastDropPos=null;
     teaDone=vanDone=cinDone=cinMovieSeen=false;
@@ -128,14 +121,14 @@ const Chapter2Arcade=(()=>{
 
   // 沿途掉落红章拒赔单 / 宣传车洗地传单作为物理面包屑
   function dropBreadcrumb(x,y,color=0xffd2cc){
-    if(typeof THREE==='undefined'||typeof R3==='undefined'||!R3.scene||typeof RIG==='undefined')return;
+    if(!R3.scene)return;
     if(!dropGroup){
       dropGroup=new THREE.Group();
       dropGroup.name='story:ch2_breadcrumbs';
       R3.add(dropGroup);
     }
     if(dropGroup.children.length>=72)return;
-    const gy=typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(x,y)||0):0;
+    const gy=(CITYGAME.groundYAt(x,y)||0);
     const m=new THREE.Mesh(RIG.boxG(0.26,0.005,0.18),new THREE.MeshLambertMaterial({color}));
     m.position.set(x/T+(Math.random()-0.5)*0.45,gy+0.016,y/T+(Math.random()-0.5)*0.45);
     m.rotation.y=Math.random()*PI;
@@ -179,7 +172,7 @@ const Chapter2Arcade=(()=>{
     if(R3.scene){
       const g=new THREE.Group();
       g.name='story:ch2_tea_booth';
-      const gy=typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(TEA.x*T,TEA.z*T)||0):0;
+      const gy=(CITYGAME.groundYAt(TEA.x*T,TEA.z*T)||0);
       g.position.set(TEA.x,gy,TEA.z);
       const parts=[];
       const box=(c,x,y,z,w,h,d,rx=0,ry=0)=>RIG.addPart(parts,RIG.boxG(w,h,d),c,x,y,z,rx,ry,0);
@@ -275,18 +268,16 @@ const Chapter2Arcade=(()=>{
 
       R3.add(g);
       teaRoot=g;
-      if(typeof CITYPARTS!=='undefined'&&CITYPARTS.registerGroup){
-        g.updateMatrixWorld?.(true);
-        CITYPARTS.registerGroup(g,{type:'booth',scope:'street',beforeBreak:()=>{
-          if(typeof TideWorldSystems!=='undefined'){
-            TideWorldSystems.dropRealFood(TEA.x*T,TEA.z*T,'banana',1);
-            TideWorldSystems.dropRealFood(TEA.x*T,TEA.z*T,'durian',1);
-            TideWorldSystems.dropRealFood(TEA.x*T,TEA.z*T,'soda',1);
-            TideWorldSystems.spawnLoose('can',TEA.x,gy,TEA.z,'street',2,3.2);
-          }
-          if(!teaTableKicked&&!teaDone)kickTeaTable();
-        }});
-      }
+      g.updateMatrixWorld?.(true);
+      CITYPARTS.registerGroup(g,{type:'booth',scope:'street',beforeBreak:()=>{
+        {
+          TideWorldSystems.dropRealFood(TEA.x*T,TEA.z*T,'banana',1);
+          TideWorldSystems.dropRealFood(TEA.x*T,TEA.z*T,'durian',1);
+          TideWorldSystems.dropRealFood(TEA.x*T,TEA.z*T,'soda',1);
+          TideWorldSystems.spawnLoose('can',TEA.x,gy,TEA.z,'street',2,3.2);
+        }
+        if(!teaTableKicked&&!teaDone)kickTeaTable();
+      }});
     }
 
     teaNpcOwner={x:TEA.x*T,y:TEA.z*T};
@@ -319,12 +310,10 @@ const Chapter2Arcade=(()=>{
     if(!teaBuilt||teaDone)return false;
     const x=TEA.x*T,y=TEA.z*T;
     teaTableKicked=true;
-    if(typeof burst==='function')burst(x,y,14,'#fff5d8',145);
-    if(typeof AU!=='undefined'&&AU.now){
-      AU.noise(AU.now(),0.16,1350,0.11,'lowpass');
-      AU.tone(AU.now()+0.02,250,96,0.20,'triangle',0.07);
-    }
-    if(typeof C3!=='undefined'&&C3.kick)C3.kick(0.14,0.11);
+    burst(x,y,14,'#fff5d8',145);
+    AU.noise(AU.now(),0.16,1350,0.11,'lowpass');
+    AU.tone(AU.now()+0.02,250,96,0.20,'triangle',0.07);
+    C3.kick(0.14,0.11);
     if(prAgent&&!prAgent.dead){
       if(prAgent.post&&prAgent.post._ch2)prAgent.post=null;
       prAgent.state='slip';prAgent.slipT=1.6;prAgent.slipVx=-45;prAgent.slipVy=15;
@@ -334,7 +323,7 @@ const Chapter2Arcade=(()=>{
     spawnTeaFreeFoods();
     if(teaVictims.size>=3||teaPoopCount>=1){
       completeTeaLivestream('booth');
-    }else if(typeof UI3!=='undefined'&&UI3.toast){
+    }else {
       UI3.toast('掀翻了直播台！顺手吃口榴莲/香蕉往人群里拉一坨，彻底搞崩直播间！','good',3.4);
     }
     return true;
@@ -345,14 +334,12 @@ const Chapter2Arcade=(()=>{
     teaDone=true;teaDoneAt=G.t||0;
     teaTableKicked=true;
     const x=TEA.x*T,y=TEA.z*T;
-    if(typeof burst==='function')burst(x,y,22,'#ffe98a',175);
-    if(typeof AU!=='undefined'&&AU.now){
-      AU.noise(AU.now(),0.22,1250,0.12,'lowpass');
-      AU.tone(AU.now()+0.02,280,84,0.28,'triangle',0.09);
-    }
-    if(typeof C3!=='undefined'&&C3.kick)C3.kick(0.20,0.15);
+    burst(x,y,22,'#ffe98a',175);
+    AU.noise(AU.now(),0.22,1250,0.12,'lowpass');
+    AU.tone(AU.now()+0.02,280,84,0.28,'triangle',0.09);
+    C3.kick(0.20,0.15);
     releaseList([prAgent,...teaCrowd]);
-    if(typeof npcMakeCrowd==='function')npcMakeCrowd(x,y,14*T,'tea',0.85);
+    npcMakeCrowd(x,y,14*T,'tea',0.85);
     if(prAgent&&!prAgent.dead){
       prAgent.state='slip';prAgent.slipT=2.2;
       prAgent.bubble={txt:mode==='airdrop'
@@ -364,21 +351,15 @@ const Chapter2Arcade=(()=>{
       n.cameraman=true;n.flash=1;
       n.bubble={txt:'哈哈哈哈辟谣主播当场踩屎！听说保险公司派出大喇叭宣传车来洗地了！',life:4.0,max:4.0};
     }
-    if(typeof PURSUIT!=='undefined'&&PURSUIT.record){
-      PURSUIT.record('satire','ch2Tea',{
-        at:{x:TEA.x,z:TEA.z},
-        asset:{quote:[6800,mode==='airdrop'?'骑楼辟谣直播遭天降空投一坨封神':'骑楼「紧急辟谣」直播间遭特种屎团灭']}
-      });
-    }
-    if(typeof TideStory!=='undefined'&&TideStory.onAction){
-      TideStory.onAction(mode==='airdrop'?'airdropHit':'streetChaos',x,y,0,{forcedWitness:true,camera:true});
-    }
+    PURSUIT.record('satire','ch2Tea',{
+      at:{x:TEA.x,z:TEA.z},
+      asset:{quote:[6800,mode==='airdrop'?'骑楼辟谣直播遭天降空投一坨封神':'骑楼「紧急辟谣」直播间遭特种屎团灭']}
+    });
+    TideStory.onAction(mode==='airdrop'?'airdropHit':'streetChaos',x,y,0,{forcedWitness:true,camera:true});
     // 不再追逃跑者！立刻派出 2-3「洗地宣传车」沿骑楼大道大喇叭巡游！
     ensurePropagandaVan();
     activeStage=3;
-    if(typeof UI3!=='undefined'&&UI3.toast){
-      UI3.toast('辟谣直播全网社死！潮湾保险气急败坏派出了「零鼠患」大喇叭宣传车！','good',4.4);
-    }
+    UI3.toast('辟谣直播全网社死！潮湾保险气急败坏派出了「零鼠患」大喇叭宣传车！','good',4.4);
   }
 
   function updateTeaLivestream(dt){
@@ -396,7 +377,7 @@ const Chapter2Arcade=(()=>{
     // 主播每隔几秒举喇叭吹牛，自带听觉与对话吸引
     if(prAgent&&!prAgent.dead&&prAgent.state!=='slip'&&now>=teaNextBark){
       teaNextBark=now+4.4;
-      const dRat=typeof rat!=='undefined'?Math.hypot(rat.x-prAgent.x,rat.y-prAgent.y):9999;
+      const dRat=Math.hypot(rat.x-prAgent.x,rat.y-prAgent.y);
       if(dRat<24*T){
         const lines=[
           '家人们看好了！老城全是P图！潮湾连续七年零鼠患！',
@@ -573,22 +554,19 @@ const Chapter2Arcade=(()=>{
       nextBark:0,nextHorn:0,lastFlyer:{x:148.0*T,y:21.5*T}
     };
     // 1. 接入真实 G.cars 车辆系统（真实大灯照明、真实引擎空间声、真实车身碰撞、真实车顶可跳、真实路人避让！）
-    if(typeof G!=='undefined'&&Array.isArray(G.cars)){
-      const def=(typeof CARS!=='undefined'&&(CARS.pickup||CARS.van))||{w:166,h:66,speed:[160,210],colors:['#e8b328']};
-      vanCar={
-        _storyCar:true,
-        kind:'pickup',def,dir:0,turnYaw:PI/2,
-        x:van.x,y:van.y,w:4.15*T,h:1.66*T,
-        speed:0,baseSpeed:195,brake:0,
-        color:'#e8b328',
-        slipT:0,slipA:0,slipSpin:0,
-        crashed:false,crashT:0,burning:0,exploded:false,
-        honkT:99,bob:0,roadRow:null,roadCol:null,turnCool:0
-      };
-      G.cars.push(vanCar);
-    }
+    vanCar={
+      _storyCar:true,
+      kind:'pickup',def:CARS.van,dir:0,turnYaw:PI/2,
+      x:van.x,y:van.y,w:4.15*T,h:1.66*T,
+      speed:0,baseSpeed:195,brake:0,
+      color:'#e8b328',
+      slipT:0,slipA:0,slipSpin:0,
+      crashed:false,crashT:0,burning:0,exploded:false,
+      honkT:99,bob:0,roadRow:null,roadCol:null,turnCool:0
+    };
+    G.cars.push(vanCar);
     // 远处先响起一阵渐近的大喇叭号角，告诉玩家宣传车正从街角开过来
-    if(typeof AU!=='undefined'&&AU.now){
+    {
       const t0=AU.now();
       AU.tone(t0,392,523,0.16,'triangle',0.045);
       AU.tone(t0+0.18,523,659,0.20,'triangle',0.045);
@@ -599,7 +577,7 @@ const Chapter2Arcade=(()=>{
       root.name='story:ch2_propaganda_van';
       const body=new THREE.Group();
 
-      if(typeof A3!=='undefined'&&A3.vehicleMesh){
+      {
         const base=A3.vehicleMesh('pickup','#e8b328',{len:4.15,wid:1.66});
         body.add(base);
         vanWheelMesh=base.userData.wheelMesh||null;
@@ -608,7 +586,7 @@ const Chapter2Arcade=(()=>{
       }
 
       root.add(body);
-      const gy=typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(van.x,van.y)||0):0;
+      const gy=(CITYGAME.groundYAt(van.x,van.y)||0);
       root.position.set(van.x/T,gy,van.y/T);
       R3.add(root);
       vanRoot=root;
@@ -616,7 +594,7 @@ const Chapter2Arcade=(()=>{
     }
 
     // 真实 EventNPCs 宣传车广播员：站在真实皮卡敞篷货斗内，持大喇叭持续发出高清 2D 气泡播报电影首映信息！
-    const gy0=typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(van.x,van.y)||0):0;
+    const gy0=(CITYGAME.groundYAt(van.x,van.y)||0);
     vanNpcOwner={x:van.x,y:van.y,yaw:PI/2-van.ang,groundY:gy0};
     vanDriver=spawnUnified(vanNpcOwner,{
       baseKind:'commuter',look:'sales',name:'洗地宣传车广播员',
@@ -639,12 +617,12 @@ const Chapter2Arcade=(()=>{
 
   function vanBubble(){
     if(activeStage!==3||!vanBuilt||!van||van.state!=='patrol'||vanDone)return null;
-    if(typeof G==='undefined'||G.inBuilding||G.floor!==0)return null;
+    if(G.inBuilding||G.floor!==0)return null;
     const now=G.t||0;
     const txt=van.arrivedCinema
       ?'📢【已抵达星光影城！】快进门上二楼放映厅免费看《零鼠患公益大片》！'
       :VAN_MOVIE_LINES[Math.floor(now*0.28)%VAN_MOVIE_LINES.length];
-    const gy=typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(van.x,van.y)||0):0;
+    const gy=(CITYGAME.groundYAt(van.x,van.y)||0);
     return {x:van.x/T,y:gy+2.55,z:van.y/T,txt,loud:true,maxR:52};
   }
 
@@ -665,17 +643,17 @@ const Chapter2Arcade=(()=>{
       G.poops.push({x:van.x,y:van.y,size:20,type:'banana',slipLife:18,fresh:1,fromRat:true,floor:0,seed:Math.random()*6.28});
     }
 
-    if(typeof burst==='function'){
+    {
       burst(van.x,van.y,26,'#fff5d8',190);
       burst(van.x,van.y,14,'#ffb44c',150);
     }
-    if(typeof AU!=='undefined'&&AU.now){
+    {
       const t0=AU.now();
       AU.tone(t0,820,260,0.42,'sawtooth',0.08);       // 急刹轮胎尖叫
       AU.noise(t0+0.25,0.34,950,0.14,'lowpass');      // 翻车轰隆巨响
       AU.tone(t0+0.28,150,52,0.38,'triangle',0.11);
     }
-    if(typeof C3!=='undefined'&&C3.kick)C3.kick(0.28,0.22);
+    C3.kick(0.28,0.22);
 
     // 漫天飞散洗地传单 + 车厢里滚出补给零食
     for(let i=0;i<10;i++){
@@ -686,7 +664,7 @@ const Chapter2Arcade=(()=>{
     ItemStore.gift('cheese',van.x,van.y-1.4*T,0);
 
     // 广播员通过统一 EventNPCs.disrupt 解除载具绑定并甩落地面翻滚喊救命！
-    if(vanNpcOwner&&typeof EventNPCs!=='undefined')EventNPCs.disrupt(vanNpcOwner,'wreck');
+    if(vanNpcOwner)EventNPCs.disrupt(vanNpcOwner,'wreck');
     if(vanDriver&&!vanDriver.dead){
       if(vanDriver.eventNpc)vanDriver.eventNpc.ai='native';
       vanDriver.deckY=null;
@@ -700,18 +678,14 @@ const Chapter2Arcade=(()=>{
         ?'挡风玻璃糊屎了！！看不见路啦——保安快护住星光影城首映！！'
         :'谁在车道拉的屎！！方向盘失控啦——保安快拦住那只大老鼠！！',life:4.4,max:4.4};
     }
-    if(typeof npcMakeCrowd==='function')npcMakeCrowd(van.x,van.y,15*T,'van',0.85);
-    if(typeof G!=='undefined')G.carSlips=(G.carSlips||0)+1;
+    npcMakeCrowd(van.x,van.y,15*T,'van',0.85);
+    G.carSlips=(G.carSlips||0)+1;
 
-    if(typeof PURSUIT!=='undefined'&&PURSUIT.record){
-      PURSUIT.record('satire','ch2Van',{
-        at:{x:van.x/T,z:van.y/T},
-        asset:{quote:[11800,mode==='airdrop'?'洗地宣传车遭空投糊窗当街翻车':'潮湾保险「零鼠患」洗地宣传车踩屎翻车']}
-      });
-    }
-    if(typeof TideStory!=='undefined'&&TideStory.onAction){
-      TideStory.onAction('carExplode',van.x,van.y,0,{forcedWitness:true,camera:true});
-    }
+    PURSUIT.record('satire','ch2Van',{
+      at:{x:van.x/T,z:van.y/T},
+      asset:{quote:[11800,mode==='airdrop'?'洗地宣传车遭空投糊窗当街翻车':'潮湾保险「零鼠患」洗地宣传车踩屎翻车']}
+    });
+    TideStory.onAction('carExplode',van.x,van.y,0,{forcedWitness:true,camera:true});
 
     // 立刻进入 Event 2-4：只靠世界内声画与线索间接引导（宣传车播音+地上传单+红毯爆米花人流），不再弹命令式提示！
     cinemaHeard=true;
@@ -744,8 +718,8 @@ const Chapter2Arcade=(()=>{
           if(van.entryIdx>=VAN_ENTRY.length&&!van.greeted){
             van.greeted=true;
             van.holdT=3.2;
-            if(vanDriver&&!vanDriver.dead&&typeof TideSpeech!=='undefined'&&TideSpeech.npc){
-              try{TideSpeech.npc(vanDriver,'免费看电影！东南边星光影城二楼免费放映零鼠患公益大片！','chat');}catch(_){}
+            if((vanDriver&&!vanDriver.dead)){
+              TideSpeech.npc(vanDriver,'免费看电影！东南边星光影城二楼免费放映零鼠患公益大片！','chat');
             }
             for(let i=0;i<5;i++)dropBreadcrumb(van.x+(Math.random()-0.5)*2.6*T,van.y+(Math.random()-0.5)*2.6*T,0xfff6dc);
           }
@@ -767,17 +741,15 @@ const Chapter2Arcade=(()=>{
         van.steer=Math.max(-0.42,Math.min(0.42,-diff*0.85));
         // 礼让同层前方及侧方真实 CL3 城市车流与行人，绝不车穿车、不穿人！
         let yieldFactor=1.0;
-        const gyNow=typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(van.x,van.y)||0):0;
+        const gyNow=(CITYGAME.groundYAt(van.x,van.y)||0);
         const fx=Math.cos(van.ang),fy=Math.sin(van.ang);
-        if(typeof CL3!=='undefined'&&CL3.nearCars){
-          CL3.nearCars(van.x/T+fx*3.0,van.y/T+fy*3.0,4.2,(c)=>{
-            if(!c || Math.abs((c.y||0)-gyNow)>1.5)return;
-            const ddx=c.x-van.x/T,ddz=c.z-van.y/T;
-            const ahead=ddx*fx+ddz*fy;
-            const side=Math.abs(ddx*fy-ddz*fx);
-            if(ahead>-0.5&&ahead<7.2&&side<2.15)yieldFactor=Math.min(yieldFactor,ahead<4.2?0.0:0.35);
-          });
-        }
+        CL3.nearCars(van.x/T+fx*3.0,van.y/T+fy*3.0,4.2,(c)=>{
+          if(!c || Math.abs((c.y||0)-gyNow)>1.5)return;
+          const ddx=c.x-van.x/T,ddz=c.z-van.y/T;
+          const ahead=ddx*fx+ddz*fy;
+          const side=Math.abs(ddx*fy-ddz*fx);
+          if(ahead>-0.5&&ahead<7.2&&side<2.15)yieldFactor=Math.min(yieldFactor,ahead<4.2?0.0:0.35);
+        });
         for(const grp of [G.npcs,G.cats,G.owners]){
           if(!grp)continue;
           for(const a of grp){
@@ -801,10 +773,10 @@ const Chapter2Arcade=(()=>{
         vanCar.brake=van.speed<40?1:0;
       }
       // 必须玩家视角真正看到宣传车（镜头视野内且无建筑遮挡，或近到贴身 <5.5m）才触发「看到宣传车后」切换影城引导！
-      if(!cinemaHeard&&typeof rat!=='undefined'){
+      if(!cinemaHeard){
         const dVan=Math.hypot(van.x-rat.x,van.y-rat.y);
         let seenVan=dVan<5.5*T;
-        if(!seenVan&&dVan<52*T&&typeof C3!=='undefined'&&C3.camera&&typeof THREE!=='undefined'){
+        if(((!seenVan&&dVan<52*T)&&C3.camera)){
           const v=new THREE.Vector3(van.x/T,1.45,van.y/T).applyMatrix4(C3.camera.matrixWorldInverse);
           if(v.z<-0.5){
             v.applyMatrix4(C3.camera.projectionMatrix);
@@ -812,7 +784,7 @@ const Chapter2Arcade=(()=>{
               // 射线终点停在宣传车外表面（提前 2.6m 收束），避免被宣传车自身的实心碰撞盒挡住视线！
               const frac=Math.max(0.1,(dVan-2.6*T)/Math.max(1,dVan));
               const tx=rat.x+(van.x-rat.x)*frac,ty=rat.y+(van.y-rat.y)*frac;
-              const losOk=typeof lineOfSight!=='function'||lineOfSight(rat.x,rat.y,tx,ty);
+              const losOk=lineOfSight(rat.x,rat.y,tx,ty);
               if(losOk)seenVan=true;
             }
           }
@@ -823,19 +795,17 @@ const Chapter2Arcade=(()=>{
         }
       }
       // 同步 vanNpcOwner 供 EventNPCs.move 统一驱动车斗上的广播员（不抢 updateNPCs 控制权！）
-      const gyVan=typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(van.x,van.y)||0):0;
+      const gyVan=(CITYGAME.groundYAt(van.x,van.y)||0);
       if(vanNpcOwner){vanNpcOwner.x=van.x;vanNpcOwner.y=van.y;vanNpcOwner.yaw=PI/2-van.ang;vanNpcOwner.groundY=gyVan;}
       // 车顶大喇叭直接通过 Chapter2Arcade.vanBubble() 持续吐出高清 2D 免费电影广播气泡，这里同步语音播报
       if(vanDriver&&!vanDriver.dead&&now>=van.nextBark){
         van.nextBark=now+4.5;
-        if(typeof TideSpeech!=='undefined'&&TideSpeech.npc){
-          try{TideSpeech.npc(vanDriver,'免费看电影！快去东南边星光影城二楼免费看零鼠患公益大片！','chat');}catch(_){}
-        }
+        TideSpeech.npc(vanDriver,'免费看电影！快去东南边星光影城二楼免费看零鼠患公益大片！','chat');
       }
       // 距离 65 格内响起大喇叭提示音，离得稍远也能靠广播喇叭声听出方位
-      if(now>=van.nextHorn&&typeof rat!=='undefined'&&Math.hypot(van.x-rat.x,van.y-rat.y)<65*T){
+      if(now>=van.nextHorn&&Math.hypot(van.x-rat.x,van.y-rat.y)<65*T){
         van.nextHorn=now+4.4;
-        if(typeof AU!=='undefined'&&AU.now){
+        {
           const t0=AU.now();
           AU.tone(t0,440,520,0.14,'triangle',0.055);
           AU.tone(t0+0.16,520,660,0.18,'triangle',0.05);
@@ -861,7 +831,7 @@ const Chapter2Arcade=(()=>{
           }
         }
       }
-      if(vanWheelMesh&&vanWheelSpec&&typeof A3!=='undefined'&&A3.writeWheels){
+      if((vanWheelMesh&&vanWheelSpec)&&A3.writeWheels){
         A3.writeWheels(vanWheelMesh,vanWheelSpec,0,van.wheelRoll||0,null,van.steer||0);
         vanWheelMesh.instanceMatrix.needsUpdate=true;
       }
@@ -883,7 +853,7 @@ const Chapter2Arcade=(()=>{
       const ny=van.y+van.vy*damp*dt;
       const hitWall=(CONTACT3.ready&&CONTACT3.vehicleBlocked)
         ? CONTACT3.vehicleBlocked(nx,ny,1.05*T,1.8,vanCar)
-        : (typeof isBlockedAt==='function'&&isBlockedAt(nx,ny,18));
+        : (isBlockedAt(nx,ny,18));
       if(!hitWall){
         van.x=nx;van.y=ny;
       }else{
@@ -918,11 +888,11 @@ const Chapter2Arcade=(()=>{
         else pz=(localZ>=0?1:-1)*hl;
         const wx=(van.x/T+pz*sy+px*cy)*T;
         const wz=(van.y/T+pz*cy-px*sy)*T;
-        if(typeof isBlockedAt!=='function'||!isBlockedAt(wx,wz,10)){
+        if(!isBlockedAt(wx,wz,10)){
           actor.x=wx;actor.y=wz;
         }
       };
-      if(typeof rat!=='undefined'&&(rat.jumpY||0)<0.95&&!rat.deck)pushOut(rat,0);
+      if((rat.jumpY||0)<0.95&&!rat.deck)pushOut(rat,0);
       for(const grp of [G.npcs,G.cats,G.owners]){
         if(!grp)continue;
         for(const a of grp){
@@ -933,7 +903,7 @@ const Chapter2Arcade=(()=>{
     }
 
     if(vanRoot){
-      const gy=typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(van.x,van.y)||0):0;
+      const gy=(CITYGAME.groundYAt(van.x,van.y)||0);
       vanRoot.position.set(van.x/T,gy,van.y/T);
       // vanBody 朝 +Z，2D 世界角 ang=0 朝 +X、ang=PI/2 朝 +Z → rotation.y = PI/2 - ang
       vanRoot.rotation.y=PI/2-van.ang;
@@ -942,7 +912,7 @@ const Chapter2Arcade=(()=>{
 
   // ==================== Event 2-4: 甩开增援保安 · 冲进星光影城「十米巨鼠首映」 ====================
   function openRoadSpot(tx,tz,fx,fz){
-    if(typeof isBlockedAt!=='function'||!isBlockedAt(tx*T,tz*T,14))return [tx,tz];
+    if(!isBlockedAt(tx*T,tz*T,14))return [tx,tz];
     return [fx,fz];
   }
 
@@ -985,7 +955,7 @@ const Chapter2Arcade=(()=>{
     if(R3.scene){
       const g=new THREE.Group();
       g.name='story:ch2_starlight_entry';
-      const gy=typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(CINEMA.x*T,CINEMA.z*T)||0):0;
+      const gy=(CITYGAME.groundYAt(CINEMA.x*T,CINEMA.z*T)||0);
       g.position.set(CINEMA.x,gy,CINEMA.z);
       const parts=[];
       const box=(c,x,y,z,w,h,d,rx=0,ry=0)=>RIG.addPart(parts,RIG.boxG(w,h,d),c,x,y,z,rx,ry,0);
@@ -1045,7 +1015,7 @@ const Chapter2Arcade=(()=>{
     cinLobbyKey=key;
     const cx=(plan.x0+plan.w*0.5)*T,cy=(plan.y0+4.2)*T;
     cinLobbyOwner={x:cx,y:cy};
-    if(typeof EventNPCs!=='undefined'&&EventNPCs.spawn){
+    {
       const usher=EventNPCs.spawn(cinLobbyOwner,{
         indoor:true,floor:0,baseKind:'commuter',look:'worker',name:'影城检票员',
         ai:'pitchman',x:cx,y:cy,ang:-PI/2,seed:2350,
@@ -1320,18 +1290,7 @@ const Chapter2Arcade=(()=>{
   function syncIndoorCinemaHall(b,plan,lv){
     const key=b.id+':hall:'+lv;
     if(cinHallKey===key)return;
-    if(cinHallProjGroup&&typeof CITYPARTS!=='undefined'&&CITYPARTS.unregisterGroup){
-      try{CITYPARTS.unregisterGroup(cinHallProjGroup);}catch(_){}
-    }
-    disposeGroup(cinHallProjGroup);
-    disposeGroup(cinHallRoot);
-    if(cinMovieCanvas&&cinMovieCanvas.ink&&typeof __ink==='function'){
-      try{__ink(-1,cinMovieCanvas.ink);cinMovieCanvas.ink=0;}catch(_){}
-    }
-    if(cinMovieTex){try{cinMovieTex.dispose();}catch(_){}}
-    cinHallRoot=cinHallProjGroup=cinHallMovieScreen=cinHallBeam=cinHallPopcorn=null;
-    cinMovieCanvas=cinMovieTex=null;
-    cinMovieLastT=-99;cinMovieForce=true;cinHallBeamDwell=0;
+    clearProjector();
     clearOwner(cinHallOwner);
     cinHallCrowd=[];
     cinHallKey=key;
@@ -1346,7 +1305,7 @@ const Chapter2Arcade=(()=>{
     const projX=screenX;
     const projZ=Math.max(plan.y0+12.2,screenZ-8.0);
     const baseY=CITYGAME.floorBaseY();
-    const scope=typeof WRECK3!=='undefined'&&WRECK3.layer?WRECK3.layer():(b.id+':'+lv);
+    const scope=WRECK3.layer();
     cinHallPos={projX,projZ,screenX,screenZ,screenW,baseY,level:lv,scope};
     cinMovieSeen=true;
 
@@ -1374,13 +1333,11 @@ const Chapter2Arcade=(()=>{
       R3.add(pg);
       pg.updateMatrixWorld?.(true);
       cinHallProjGroup=pg;
-      if(typeof CITYPARTS!=='undefined'&&CITYPARTS.registerGroup){
-        CITYPARTS.registerGroup(pg,{
-          type:'kiosk',
-          scope,
-          beforeBreak:()=>{if(!cinDone)triggerCinema('indoor');}
-        });
-      }
+      CITYPARTS.registerGroup(pg,{
+        type:'kiosk',
+        scope,
+        beforeBreak:()=>{if(!cinDone)triggerCinema('indoor');}
+      });
 
       // 2) 非碰撞视觉组（光束 + 正在播映的 10 米动态电影画面 + 爆米花特效，保证放映机与银幕之间 0 空气墙！）
       const g=new THREE.Group();
@@ -1437,7 +1394,7 @@ const Chapter2Arcade=(()=>{
 
     // 在真实红绒座椅上入座 6 位观影市民（闲聊 + 爆场对白全程自然引导玩家坐蓝线去大闹海湾新城 CBD！）
     cinHallOwner={x:projX*T,y:projZ*T};
-    if(typeof EventNPCs!=='undefined'&&EventNPCs.spawn){
+    {
       const seats=[];
       for(const bk of banks.slice(0,6)){
         seats.push({x:bk.x+(bk.w||5)*0.5,z:bk.y+0.45,tier:bk.tier||0});
@@ -1488,13 +1445,11 @@ const Chapter2Arcade=(()=>{
     const tx=screen?screen.x:cinHallPos.projX*T;
     const ty=screen?screen.y:cinHallPos.projZ*T;
     renderCinemaMovie(G.t||0,null);
-    if(typeof burst==='function')burst(tx,ty,26,'#fff0a4',185);
-    if(typeof AU!=='undefined'&&AU.now){
-      AU.tone(AU.now(),110,55,0.45,'triangle',0.11);
-      AU.noise(AU.now()+0.05,0.25,1800,0.10,'bandpass');
-    }
-    if(typeof C3!=='undefined'&&C3.kick)C3.kick(0.24,0.18);
-    if(cinHallOwner&&typeof EventNPCs!=='undefined')EventNPCs.disrupt(cinHallOwner,'cinema');
+    burst(tx,ty,26,'#fff0a4',185);
+    AU.tone(AU.now(),110,55,0.45,'triangle',0.11);
+    AU.noise(AU.now()+0.05,0.25,1800,0.10,'bandpass');
+    C3.kick(0.24,0.18);
+    if(cinHallOwner)EventNPCs.disrupt(cinHallOwner,'cinema');
     const cbdBarks=[
       '月亮上那是十米巨鼠！！快去海湾中央站北侧 12 米大屏看八十万剪彩炸锅！！',
       '从骑楼站坐蓝线「中央线」两站就到海湾中央站，潮湾保险副总正剪彩呢！！',
@@ -1515,23 +1470,19 @@ const Chapter2Arcade=(()=>{
       u.bubble={txt:line,life:5.5,max:5.5};
     }
     releaseList([...cinEntryCrowd,...cinGuards]);
-    if(typeof npcMakeCrowd==='function')npcMakeCrowd(tx,ty,16*T,'cinema',0.9);
+    npcMakeCrowd(tx,ty,16*T,'cinema',0.9);
     for(const gd of cinGuards){
       if(!gd||gd.dead)continue;
       if(gd.eventNpc)gd.eventNpc.ai='native';
       gd.grudge=0;gd.state='slip';gd.slipT=2.0;
       gd.bubble={txt:'完了完了影厅里全拍下来了，我奖金没了！！',life:3.8,max:3.8};
     }
-    if(typeof PURSUIT!=='undefined'&&PURSUIT.record){
-      PURSUIT.record('satire','ch2Cinema',{
-        at:{x:tx/T,z:ty/T},
-        asset:{quote:[18500,via==='poop'?'星光影城放映厅镜头遭拉屎投出十米巨鼠':'星光影城放映厅《零鼠患》首映惊现十米巨鼠剪影']}
-      });
-    }
-    if(typeof TideStory!=='undefined'&&TideStory.onAction){
-      TideStory.onAction('shadowCinema',tx,ty,0,{forcedWitness:true,camera:true});
-    }
-    if(typeof Casebook!=='undefined'&&Casebook.event)Casebook.event('commercialCinema');
+    PURSUIT.record('satire','ch2Cinema',{
+      at:{x:tx/T,z:ty/T},
+      asset:{quote:[18500,via==='poop'?'星光影城放映厅镜头遭拉屎投出十米巨鼠':'星光影城放映厅《零鼠患》首映惊现十米巨鼠剪影']}
+    });
+    TideStory.onAction('shadowCinema',tx,ty,0,{forcedWitness:true,camera:true});
+    Casebook.event('commercialCinema');
     return true;
   }
 
@@ -1542,7 +1493,7 @@ const Chapter2Arcade=(()=>{
 
   // [E] 交互提示：室外 2-2 茶铺直播台 / 2-3 贴车往车轮塞屎；室内 2-4 星光影城放映厅光束！
   function offer(){
-    if(typeof G==='undefined'||G.over||G.inHole||G.inPipe||typeof rat==='undefined')return null;
+    if((G.over||G.inHole||G.inPipe))return null;
     if(G.inBuilding){
       if(inCinema()&&cinHallPos&&!cinDone){
         const x=cinHallPos.projX*T,y=cinHallPos.projZ*T,d=Math.hypot(rat.x-x,rat.y-y);
@@ -1590,11 +1541,11 @@ const Chapter2Arcade=(()=>{
 
   // 间接引导原则：只在玩家感知范围内（正在眼前逃跑的组长 / 附近响着大喇叭的宣传车 / 已走进星光影城后的放映厅）给出克制近景标点，绝不跨全城强塞 GPS 任务点！
   function activeMarker(){
-    if(!G.running||G.over||G.inHole||G.inPipe||typeof rat==='undefined')return null;
+    if((!G.running||G.over||G.inHole||G.inPipe))return null;
     if(G.inBuilding){
       if(inCinema()&&!cinDone){
         if(cinHallPos)return {x:cinHallPos.projX,z:cinHallPos.projZ,y:2.1,label:'放映机光束'};
-        const p=typeof CITYGAME!=='undefined'&&CITYGAME.current?CITYGAME.current()?.plan:null;
+        const p=(CITYGAME.current()?.plan);
         if(p?.elevator)return {x:p.elevator.x+0.5,z:p.elevator.y+1.5,y:1.8,label:'二楼放映厅'};
       }
       return null;
@@ -1635,7 +1586,7 @@ const Chapter2Arcade=(()=>{
 
   // 情境化玩法提示：离目标远了自动消失，靠近目标时显示当前场景玩法与实时进度
   function tutorialPrompt(){
-    if(!G.running||G.over||G.inHole||G.inPipe||typeof rat==='undefined')return '';
+    if((!G.running||G.over||G.inHole||G.inPipe))return '';
     if(G.inBuilding){
       if(inCinema()){
         if(cinDone){
@@ -1649,7 +1600,7 @@ const Chapter2Arcade=(()=>{
     if(activeStage<=0||activeStage>=5)return '';
     const cinema=StoryRoutes.cinema();
     if(!cinema)return '';
-    if(typeof TideStory!=='undefined'&&TideStory.chapter>=3)return '';
+    if(TideStory.chapter>=3)return '';
     if(G.floor!==0)return '';
     const rx=rat.x/T,rz=rat.y/T;
     if(activeStage===1){
@@ -1712,8 +1663,8 @@ const Chapter2Arcade=(()=>{
     runner.fear=Math.max(runner.fear||0,1.15);
     runner.t=Math.min(runner.t||0,1.5);
 
-    const dRat=typeof rat!=='undefined'?Math.hypot(runner.x-rat.x,runner.y-rat.y):0;
-    const lostSight=dRat>5.0*T&&typeof lineOfSight==='function'&&typeof rat!=='undefined'&&!lineOfSight(rat.x,rat.y,runner.x,runner.y);
+    const dRat=Math.hypot(runner.x-rat.x,runner.y-rat.y);
+    const lostSight=dRat>5.0*T&&!lineOfSight(rat.x,rat.y,runner.x,runner.y);
     if(dRat>10.5*T||lostSight){
       runner.fleeWait=true;
       if(now>=runnerNextBark){
@@ -1734,7 +1685,7 @@ const Chapter2Arcade=(()=>{
     const now=G.t||0;
     // 动态接管星光影城真实室内楼层（F1 大堂 / F2 & F3 真实红绒放映厅）！
     if(inCinema()){
-      const cur=typeof CITYGAME!=='undefined'&&CITYGAME.current?CITYGAME.current():null;
+      const cur=CITYGAME.current();
       const b=G.inBuilding.building,lv=G.inBuilding.level||0;
       const plan=cur?.plan||FloorPlans.generate(b,lv);
       if(plan){
@@ -1750,7 +1701,7 @@ const Chapter2Arcade=(()=>{
       }
       // 实时光学计算：只有老鼠「跳起来」穿过高处放映光束，大银幕上才会映出实时跃起黑鼠剪影（地上走绝不出影子！）
       let liveProj=null;
-      if(cinHallPos&&typeof rat!=='undefined'&&(G.inBuilding.level||0)>=1){
+      if(cinHallPos&&(G.inBuilding.level||0)>=1){
         const rx=rat.x/T,rz=rat.y/T;
         const lensZ=cinHallPos.projZ+0.44;
         const scrZ=cinHallPos.screenZ-0.185;
@@ -1825,15 +1776,9 @@ const Chapter2Arcade=(()=>{
   }
 
   function update(dt){
-    if(!G.running||G.over)return;
-    if(runOwner!==G.pursuit){
-      reset();
-      return;
-    }
-
     // 自由沙盒直接打进第 2 章但没走东广场，靠近骑楼时同样自动开启三大事件！
-    if(activeStage===0&&typeof TideStory!=='undefined'&&TideStory.chapter>=2){
-      if(typeof rat!=='undefined'&&!G.inBuilding&&G.floor===0){
+    if(activeStage===0&&TideStory.chapter>=2){
+      if(!G.inBuilding&&G.floor===0){
         const rx=rat.x/T,rz=rat.y/T;
         if(Math.hypot(rx-TEA.x,rz-TEA.z)<85){ensureTeaScene();activeStage=2;}
         else{
@@ -1849,7 +1794,7 @@ const Chapter2Arcade=(()=>{
     }
 
     // 仅当玩家大幅绕路提前独自冲进山海茶铺（组长不在场或远远落后）时，才提前切入 2-2，避免抢在组长进站对白前一帧切阶段
-    if(typeof rat!=='undefined'&&!G.inBuilding&&G.floor===0){
+    if(!G.inBuilding&&G.floor===0){
       const rx=rat.x/T,rz=rat.y/T;
       const runnerFar=!runner||runner.dead||Math.hypot(runner.x-TEA.x*T,runner.y-TEA.z*T)>16*T;
       if(activeStage===1&&runnerFar&&Math.hypot(rx-TEA.x,rz-TEA.z)<7.5)activeStage=2;
@@ -1892,5 +1837,4 @@ const Chapter2Arcade=(()=>{
     get prAgent(){return prAgent;},
     get guards(){return cinGuards;}
   };
-})();
-StoryKit.register(Chapter2Arcade,{kinds:['ch2Tea', 'ch2Van', 'ch2Cinema'],priority:2});
+}

@@ -1,12 +1,10 @@
-// 第 6 章写实 3D《潮湾保险澄清新闻发布会》实景舞台与「I AM SHITTY MOUSE.」首次公开亮相演出
-// 位于海湾中央站北侧 12 米潮湾新闻大屏正下方广场：零夸张光柱，纯写实舞台、人群与交互演出。
-const PressConference=(()=>{
+function createPressConference(services){
   'use strict';
+  const {C3,CITYGAME,PURSUIT,R3,RIG,StoryKit,TideBoard,TideStory}=services;
   const {spawnStreet:spawnUnified,disposeGroup,clearOwner}=StoryKit;
   const T=TILE;
   const PI=Math.PI;
 
-  let runOwner=null;
   let stageGroup=null;
   let paperBits=null;
   let actors=[];
@@ -24,21 +22,9 @@ const PressConference=(()=>{
   let flashWaves=0;
   let pressNpcOwner=null;
 
-  function dialogues(){
-    if(typeof TideStory!=='undefined'&&TideStory.pressDialogues)return TideStory.pressDialogues();
-    return {
-      denier:['经我司权威认证，近期乱象纯属市民集体幻觉，坚持零赔付！'],
-      reporters:['请问拒赔官，现场监控都拍到了，贵司真的不赔吗？'],
-      hasLandlord:false,
-      protesterName:'倒霉车主',
-      protesterLines:['赔我修车费！！'],
-      protesterRevealLine:'就是它！！赔钱！！'
-    };
-  }
-
   function site(){
     if(loc)return loc;
-    if(typeof TideBoard==='undefined'||!TideBoard.site)return null;
+
     const b=TideBoard.site();
     if(!b)return null;
     // 紧贴 12 米大屏正下方广场，面向南侧(+Z)海湾中央站方向，方便玩家路过一眼看见
@@ -49,7 +35,7 @@ const PressConference=(()=>{
       z:sz,
       podiumX:sx,
       podiumZ:sz+0.35,
-      groundY:typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(sx*T,sz*T)||0):0
+      groundY:(CITYGAME.groundYAt(sx*T,sz*T)||0)
     };
     return loc;
   }
@@ -68,7 +54,6 @@ const PressConference=(()=>{
 
   function reset(){
     cleanup();
-    runOwner=G.pursuit;
     loc=null;
     triggered=false;
     triggerAt=-99;
@@ -81,7 +66,7 @@ const PressConference=(()=>{
   }
 
   function buildStageMesh(p){
-    if(typeof THREE==='undefined'||typeof R3==='undefined'||!R3.scene||typeof RIG==='undefined')return null;
+    if(!R3.scene)return null;
     const group=new THREE.Group();
     group.name='story:press_conference';
     group.position.set(p.x,p.groundY,p.z);
@@ -229,7 +214,7 @@ const PressConference=(()=>{
     }
 
     // 3. 角落维权苦主（统一 EventNPCs：老宅房东或倒霉车主）
-    const dlg=dialogues();
+    const dlg=TideStory.pressDialogues();
     const protAng=Math.atan2(-2.2,3.1);
     protester=spawnUnified(pressNpcOwner,{
       baseKind:'walker',look:dlg.hasLandlord?'elder':'worker',name:dlg.protesterName,
@@ -270,12 +255,12 @@ const PressConference=(()=>{
   }
 
   function active(){
-    if(typeof TideStory==='undefined')return false;
+
     return !!TideStory.pressOpen&&!TideStory.revealed&&!triggered;
   }
 
   function playShutterStorm(){
-    if(typeof AU==='undefined'||!AU.now)return;
+
     const t=AU.now();
     // 电影级低频重音定格
     AU.tone(t,82,44,0.65,'triangle',0.12);
@@ -290,8 +275,8 @@ const PressConference=(()=>{
 
   // 供 game/game3d.js 拾取的 [E] 交互提示：走到演讲台话筒前即弹出
   function offer(){
-    if(!active()||!built||typeof G==='undefined'||G.inBuilding||G.floor!==0||G.over||G.inHole||G.inPipe)return null;
-    if(typeof rat==='undefined')return null;
+    if((!active()||!built)||G.inBuilding||G.floor!==0||G.over||G.inHole||G.inPipe)return null;
+
     const p=site();
     if(!p)return null;
     const dx=rat.x-p.podiumX*T,dy=rat.y-p.podiumZ*T;
@@ -319,7 +304,7 @@ const PressConference=(()=>{
     flashWaves=10;
 
     // 1. 主角站上讲台正中话筒后，面朝南侧(+Z)镜头与记者群
-    if(typeof rat!=='undefined'){
+    {
       rat.x=p.podiumX*T;
       rat.y=(p.podiumZ-0.06)*T;
       rat.vx=0;rat.vy=0;
@@ -330,12 +315,12 @@ const PressConference=(()=>{
 
     // 2. 戏剧慢镜定格 + 演讲稿纸片漫天飞散 + 快门连拍音效
     G.hitStop=Math.max(G.hitStop||0,0.28);
-    if(typeof burst==='function')burst(p.podiumX*T,p.podiumZ*T,18,'#fff6dc',145);
-    if(typeof C3!=='undefined'&&C3.kick)C3.kick(0.22,0.16);
+    burst(p.podiumX*T,p.podiumZ*T,18,'#fff6dc',145);
+    C3.kick(0.22,0.16);
     playShutterStorm();
 
     // 3. 弹出致敬钢铁侠的电影宽银幕大字幕！
-    if(typeof TideStory!=='undefined'){
+    {
       TideStory.startCinema('I AM SHITTY MOUSE.','—— 潮湾全城同步高清直播 · 实时在线 1,280,000 人 ——',4.8);
       TideStory.onAction('pressReveal',p.podiumX*T,p.podiumZ*T,0,{camera:true});
     }
@@ -350,7 +335,7 @@ const PressConference=(()=>{
       denier.slipVy=-95;
       denier.bubble={txt:'切画面！！快把直播信号掐了！！',life:4.2,max:4.2};
     }
-    const dlg=dialogues();
+    const dlg=TideStory.pressDialogues();
     if(protester&&!protester.dead){
       protester.pressActor=false;
       protester.post=null;
@@ -383,19 +368,11 @@ const PressConference=(()=>{
     }
 
     // 5. 正式记一笔高光定损（符合潮湾荒诞黑色幽默）
-    if(typeof PURSUIT!=='undefined'&&PURSUIT.record){
-      PURSUIT.record('satire','pressReveal',{at:{x:p.podiumX,z:p.podiumZ},asset:{quote:[28000,'澄清发布会遭 SHITTY MOUSE 抢占话筒']}});
-    }
+    PURSUIT.record('satire','pressReveal',{at:{x:p.podiumX,z:p.podiumZ},asset:{quote:[28000,'澄清发布会遭 SHITTY MOUSE 抢占话筒']}});
     return true;
   }
 
   function update(dt){
-    if(!G.running||G.over)return;
-    if(runOwner!==G.pursuit){
-      reset();
-      return;
-    }
-
     // 严格因果门禁：只有前置破坏足够逼出澄清发布会（TideStory.pressOpen===true）才会搭起实景舞台！
     const shouldExist=(!!TideStory.pressOpen&&!TideStory.revealed)||(triggered&&G.t-triggerAt<18);
     if(!shouldExist){
@@ -406,7 +383,7 @@ const PressConference=(()=>{
     const p=site();
     if(!p)return;
     // 玩家在主城室外 130 格范围内即加载舞台，远处不占开销
-    if(typeof rat!=='undefined'&&!G.inBuilding&&G.floor===0){
+    if(!G.inBuilding&&G.floor===0){
       const d=Math.hypot(rat.x/T-p.x,rat.y/T-p.z);
       if(d<130&&!built)ensureBuilt();
     }
@@ -417,12 +394,12 @@ const PressConference=(()=>{
 
     // 亮相前：首席拒赔官、记者与苦主轮流围绕玩家「本局真实破坏记录」对峙，绝不编造未发生的事件
     const now=G.t||0;
-    if(!triggered&&typeof rat!=='undefined'&&!G.inBuilding&&G.floor===0){
+    if(!triggered&&!G.inBuilding&&G.floor===0){
       const dStage=Math.hypot(rat.x/T-p.podiumX,rat.y/T-p.podiumZ);
       // 1. 42 格内传来极克制的话筒轻敲/演讲微声，自然吸引附近玩家听声寻来
       if(dStage<42&&now>=nextMicCue){
         nextMicCue=now+5.5;
-        if(typeof AU!=='undefined'&&AU.now){
+        {
           const g=Math.max(0.012,(1-dStage/42)*0.045);
           const t0=AU.now();
           AU.tone(t0,1920,1860,0.06,'sine',g*0.55);
@@ -443,7 +420,7 @@ const PressConference=(()=>{
     if(!triggered&&now>=nextTalk){
       nextTalk=now+3.4;
       const step=lineIdx++;
-      const dlg=dialogues();
+      const dlg=TideStory.pressDialogues();
       if(step%3===0&&denier&&!denier.dead){
         const txt=dlg.denier[Math.floor(step/3)%dlg.denier.length];
         denier.bubble={txt,life:3.2,max:3.2};
@@ -470,9 +447,7 @@ const PressConference=(()=>{
           for(const a of actors){
             if(a&&!a.dead&&a.pressRole==='reporter'&&Math.random()<0.65)a.flash=1;
           }
-          if(typeof TideStory!=='undefined'&&TideStory.state){
-            TideStory.state.flashAlpha=Math.max(TideStory.state.flashAlpha,0.34);
-          }
+          TideStory.state.flashAlpha=Math.max(TideStory.state.flashAlpha,0.34);
         }
       }
       if(paperBits){
@@ -495,7 +470,7 @@ const PressConference=(()=>{
     if(!active())return '';
     const p=site();
     if(!p)return '';
-    if(typeof rat!=='undefined'&&!G.inBuilding&&G.floor===0){
+    if(!G.inBuilding&&G.floor===0){
       const d=Math.hypot(rat.x/T-p.podiumX,rat.y/T-p.podiumZ);
       if(d<3.8)return '按 E 抢占发布会话筒！';
       if(d<=45)return '绕过红毯保镖（或拉屎放倒）冲上大屏下方演讲台按 E 抢麦！';
@@ -508,5 +483,4 @@ const PressConference=(()=>{
     get built(){return built;},
     get triggered(){return triggered;}
   };
-})();
-StoryKit.register(PressConference,{kinds:['pressConference'],priority:5,marker:false});
+}

@@ -45,5 +45,5 @@ const StoryRoutes=(()=>{
     }
     return null;
   }
-  return {blocked,reserved,flightPossible,possible,canVisit,running,isCinema,cinema,outdoor,starlight};
+  return {blocked,reserved,flightPossible,canVisit,running,isCinema,cinema,outdoor,starlight};
 })();

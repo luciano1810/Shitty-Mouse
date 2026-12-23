@@ -1,8 +1,6 @@
-// 第 7 章：《东埠港冷链与海鲜霸权》（waterfront 三栋真实建筑）
-// 第 8 章：《清岬岛 · 国家一级保护水鼠》（cape-park 湿地观测点 + cape-strand 望潮剧院/灯塔酒店）
-// 100% 真实建筑 + 100% 统一 EventNPCs + 零空气墙 + 自发光高清中文招牌 + 真实地铁播报
-const Chapter78PortCape=(()=>{
+function createChapter78PortCape(services){
   'use strict';
+  const {BAYRAIL,C3,CITYGAME,PURSUIT,R3,RIG,StoryKit,StoryRoutes,TideStory,UI3}=services;
   const {spawnUnified,disposeGroup,clearOwner,pickCenter,hasPoopNear}=StoryKit;
   const makeSignMat=StoryKit.signPainter();
   const roomStage=StoryKit.indoor();
@@ -20,7 +18,6 @@ const Chapter78PortCape=(()=>{
     hotpot: {id:'bld-cape-strand-258',name:'灯塔酒店',short:'灯塔酒店 F2 对质火锅宴',entX:1007,entZ:728,targetLevel:1}
   };
 
-  let runOwner=null;
   // 0=未开启, 1=第7章东埠港(完成>=2处即开第8章), 2=第8章清岬岛(湿地→望潮剧院→灯塔酒店), 3=完结(开第9章)
   let activeStage=0;
   let crabDone=false,cryoDone=false,hotelDone=false;
@@ -39,7 +36,6 @@ const Chapter78PortCape=(()=>{
   }
   function reset(){
     cleanup();
-    runOwner=G.pursuit;
     activeStage=0;
     crabDone=cryoDone=hotelDone=false;
     wetlandDone=theatreDone=hotpotDone=false;
@@ -57,7 +53,7 @@ const Chapter78PortCape=(()=>{
   // ===== 第 8 章 8-1：室外清岬湿地公园观鸟观测点 =====
   function ensureWetland(){
     if(wetlandBuilt)return;
-    const gy=typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(WETLAND.x*T,WETLAND.z*T)||0):0;
+    const gy=(CITYGAME.groundYAt(WETLAND.x*T,WETLAND.z*T)||0);
     if(R3.scene){
       const g=new THREE.Group();
       g.name='story:ch8_wetland';
@@ -100,23 +96,21 @@ const Chapter78PortCape=(()=>{
   function triggerWetland(){
     if(wetlandDone)return false;
     wetlandDone=true;
-    if(typeof burst==='function')burst(WETLAND.x*T,WETLAND.z*T,24,'#ffd84a',170);
-    if(typeof C3!=='undefined'&&C3.kick)C3.kick(0.24,0.18);
+    burst(WETLAND.x*T,WETLAND.z*T,24,'#ffd84a',170);
+    C3.kick(0.24,0.18);
     for(let i=0;i<wetlandActors.length;i++){
       const a=wetlandActors[i];
       if(!a||a.dead)continue;
       a.flash=1;
       a.bubble={txt:i===0?'天呐！！真是国家一级保护「黄金水鼠」！！立刻护送它去望潮剧院授勋！！':'拍到了！！谁敢动这只国宝鼠就是违法！！',life:4.8,max:4.8};
     }
-    if(typeof PURSUIT!=='undefined'&&PURSUIT.record){
-      PURSUIT.record('satire','protectedRat',{at:{x:WETLAND.x,z:WETLAND.z},asset:{quote:[24000,'冒充国家一级保护「黄金水鼠」通过生态鉴定']}});
-    }
-    if(typeof TideStory!=='undefined'){
-      if(TideStory.state)TideStory.state.protectedActive=true;
+    PURSUIT.record('satire','protectedRat',{at:{x:WETLAND.x,z:WETLAND.z},asset:{quote:[24000,'冒充国家一级保护「黄金水鼠」通过生态鉴定']}});
+    {
+      TideStory.state.protectedActive=true;
       TideStory.onAction('protectedRat',WETLAND.x*T,WETLAND.z*T,0,{camera:true});
-      if(TideStory.pushNews)TideStory.pushNews('生态局特讯：全城通缉鼠获评国家一级保护「黄金水鼠」！','请市民立即礼让！望潮剧院二楼紧急举办荣誉市民授勋表彰大会，保安已改为仪仗护卫！',6.8);
+      TideStory.pushNews('生态局特讯：全城通缉鼠获评国家一级保护「黄金水鼠」！','请市民立即礼让！望潮剧院二楼紧急举办荣誉市民授勋表彰大会，保安已改为仪仗护卫！',6.8);
     }
-    if(typeof FX!=='undefined'&&FX.say)FX.say('你现在是国家一级保护「黄金水鼠」了！快去望潮剧院二楼领奖！',4.8);
+    UI3.toast(StoryRoutes.canVisit(CH8_SITES.theatre)?'你现在是国家一级保护「黄金水鼠」了！快去望潮剧院二楼领奖！':'你已获保护，前往灯塔酒店二楼。','good',4.8);
     return true;
   }
 
@@ -282,26 +276,26 @@ const Chapter78PortCape=(()=>{
     const mx=roomStage.state?roomStage.state.mainX:CH7_SITES[key].entX;
     const mz=roomStage.state?roomStage.state.mainZ:CH7_SITES[key].entZ;
     roomStage.fxAt=G.t||0;
-    if(typeof burst==='function')burst(mx*T,mz*T,24,key==='cryo'?'#99eeff':'#ffaa33',170);
-    if(typeof C3!=='undefined'&&C3.kick)C3.kick(0.24,0.18);
+    burst(mx*T,mz*T,24,key==='cryo'?'#99eeff':'#ffaa33',170);
+    C3.kick(0.24,0.18);
     if(key==='crab'){
       crabDone=true;
       releaseGuards('帝王蟹全跑出来夹我裤腿了！！救命！！');
-      if(typeof PURSUIT!=='undefined'&&PURSUIT.record)PURSUIT.record('satire','fishTankBreak',{at:{x:mx,z:mz},asset:{quote:[26000,'东埠港帝王蟹霸权水箱连环爆缸']}});
-      if(typeof TideStory!=='undefined')TideStory.onAction('fishTankBreak',mx*T,mz*T,0,{});
-      if(typeof FX!=='undefined'&&FX.say)FX.say('帝王蟹水箱爆缸！几十只八千元帝王蟹满地横行！',4.0);
+      PURSUIT.record('satire','fishTankBreak',{at:{x:mx,z:mz},asset:{quote:[26000,'东埠港帝王蟹霸权水箱连环爆缸']}});
+      TideStory.onAction('fishTankBreak',mx*T,mz*T,0,{});
+      UI3.toast('帝王蟹水箱爆缸！几十只八千元帝王蟹满地横行！','good',4.0);
     }else if(key==='cryo'){
       cryoDone=true;
       releaseGuards('零下30度结冰了！站不住脚全漂移了！！');
-      if(typeof PURSUIT!=='undefined'&&PURSUIT.record)PURSUIT.record('satire','cryoFreeze',{at:{x:mx,z:mz},asset:{quote:[28000,'东埠港冷链主阀泄压全仓冰面漂移']}});
-      if(typeof TideStory!=='undefined')TideStory.onAction('cryoFreeze',mx*T,mz*T,0,{});
-      if(typeof FX!=='undefined'&&FX.say)FX.say('冷链主阀泄压！整个仓库结成溜冰场！',4.0);
+      PURSUIT.record('satire','cryoFreeze',{at:{x:mx,z:mz},asset:{quote:[28000,'东埠港冷链主阀泄压全仓冰面漂移']}});
+      TideStory.onAction('cryoFreeze',mx*T,mz*T,0,{});
+      UI3.toast('冷链主阀泄压！整个仓库结成溜冰场！','good',4.0);
     }else if(key==='hotel'){
       hotelDone=true;
       releaseGuards('万亿港务合同被盖了鼠王大印！！完了！！');
-      if(typeof PURSUIT!=='undefined'&&PURSUIT.record)PURSUIT.record('satire','crabAuction',{at:{x:mx,z:mz},asset:{quote:[32000,'东港大酒店万亿港务合同遭鼠王签字作废']}});
-      if(typeof TideStory!=='undefined')TideStory.onAction('crabAuction',mx*T,mz*T,0,{});
-      if(typeof FX!=='undefined'&&FX.say)FX.say('万亿港务签约合同被盖上鼠王大印，全场沸腾！',4.2);
+      PURSUIT.record('satire','crabAuction',{at:{x:mx,z:mz},asset:{quote:[32000,'东港大酒店万亿港务合同遭鼠王签字作废']}});
+      TideStory.onAction('crabAuction',mx*T,mz*T,0,{});
+      UI3.toast('万亿港务签约合同被盖上鼠王大印，全场沸腾！','good',4.2);
     }
     for(const a of roomStage.actors){
       if(!a||a.dead||roomStage.guards.includes(a))continue;
@@ -310,10 +304,8 @@ const Chapter78PortCape=(()=>{
     }
     if(ch7Count()>=2&&activeStage<2){
       activeStage=2;
-      if(typeof TideStory!=='undefined'&&TideStory.state){
-        TideStory.state.chapter=Math.max(TideStory.state.chapter,8);
-        if(TideStory.pushNews)TideStory.pushNews('第 8 章 · 清岬湿地惊现绝迹「黄金水鼠」？','乘蓝线「中央线」或绿线「南北线」至【青岬站】，前往清岬湿地公园观鸟观测点，借生态认证摇身变国宝！',7.4);
-      }
+      TideStory.state.chapter=Math.max(TideStory.state.chapter,8);
+      TideStory.pushNews('第 8 章 · 清岬湿地惊现绝迹「黄金水鼠」？','乘蓝线「中央线」或绿线「南北线」至【青岬站】，前往清岬湿地公园观鸟观测点，借生态认证摇身变国宝！',7.4);
     }
     return true;
   }
@@ -322,38 +314,38 @@ const Chapter78PortCape=(()=>{
     const mx=roomStage.state?roomStage.state.mainX:CH8_SITES[key].entX;
     const mz=roomStage.state?roomStage.state.mainZ:CH8_SITES[key].entZ;
     roomStage.fxAt=G.t||0;
-    if(typeof burst==='function')burst(mx*T,mz*T,24,key==='theatre'?'#ffd84a':'#ff4422',175);
-    if(typeof C3!=='undefined'&&C3.kick)C3.kick(0.24,0.18);
+    burst(mx*T,mz*T,24,key==='theatre'?'#ffd84a':'#ff4422',175);
+    C3.kick(0.24,0.18);
     if(key==='theatre'){
       theatreDone=true;
-      if(typeof PURSUIT!=='undefined'&&PURSUIT.record)PURSUIT.record('satire','birdMasters',{at:{x:mx,z:mz},asset:{quote:[30000,'望潮剧院国宝「黄金水鼠」授勋礼现场拉屎留念']}});
-      if(typeof TideStory!=='undefined')TideStory.onAction('birdMasters',mx*T,mz*T,0,{});
+      PURSUIT.record('satire','birdMasters',{at:{x:mx,z:mz},asset:{quote:[30000,'望潮剧院国宝「黄金水鼠」授勋礼现场拉屎留念']}});
+      TideStory.onAction('birdMasters',mx*T,mz*T,0,{});
       for(const a of roomStage.actors){
         if(!a||a.dead)continue;
         a.bubble={txt:'快鼓掌！国宝鼠在金牌上留下了神圣印记！！快去灯塔酒店对质宴！',life:4.2,max:4.2};
       }
-      if(typeof FX!=='undefined'&&FX.say)FX.say('授勋礼圆满封神！生态局和潮湾保险正在隔壁灯塔酒店 F2 直播对质！',4.5);
+      UI3.toast('授勋礼圆满封神！生态局和潮湾保险正在隔壁灯塔酒店 F2 直播对质！','good',4.5);
     }else if(key==='hotpot'){
       hotpotDone=true;
       activeStage=3;
-      if(typeof PURSUIT!=='undefined'&&PURSUIT.record)PURSUIT.record('satire','hotpotSpill',{at:{x:mx,z:mz},asset:{quote:[34000,'灯塔酒店生态局与潮湾保险直播对质火锅宴互殴']}});
-      if(typeof TideStory!=='undefined'){
+      PURSUIT.record('satire','hotpotSpill',{at:{x:mx,z:mz},asset:{quote:[34000,'灯塔酒店生态局与潮湾保险直播对质火锅宴互殴']}});
+      {
         TideStory.onAction('hotpotSpill',mx*T,mz*T,0,{});
-        if(TideStory.state)TideStory.state.chapter=Math.max(TideStory.state.chapter,9);
-        if(TideStory.pushNews)TideStory.pushNews('第 9 章 · 潮湾保险雇退役防暴坦克封锁白帆岛！','请乘红线「海湾线」至【白帆站】，先闯海风美术馆 F2 在五百万空白画布上艺术封神，再让防暴坦克踩屎漂移！',7.8);
+        TideStory.state.chapter=Math.max(TideStory.state.chapter,9);
+        TideStory.pushNews('第 9 章 · 潮湾保险雇退役防暴坦克封锁白帆岛！','请乘红线「海湾线」至【白帆站】，先闯海风美术馆 F2 在五百万空白画布上艺术封神，再让防暴坦克踩屎漂移！',7.8);
       }
       for(const a of roomStage.actors){
         if(!a||a.dead)continue;
         a.state='slip';a.slipT=2.4;
         a.bubble={txt:a.name==='潮湾保险副总'?'忍无可忍！我自费雇退役防暴坦克去白帆岛清场！！':'直播全拍下来了！保险副总把火锅扣局长头上了！！',life:4.6,max:4.6};
       }
-      if(typeof FX!=='undefined'&&FX.say)FX.say('直播互殴引爆全城！保险公司雇退役坦克奔赴白帆岛！乘红线去白帆站！',5.0);
+      UI3.toast('直播互殴引爆全城！保险公司雇退役坦克奔赴白帆岛！乘红线去白帆站！','good',5.0);
     }
     return true;
   }
 
   function offer(){
-    if(activeStage<1||activeStage>=3||typeof G==='undefined'||G.over||G.inHole||G.inPipe||typeof rat==='undefined')return null;
+    if(((activeStage<1||activeStage>=3)||G.over||G.inHole||G.inPipe))return null;
     // 室外湿地公园观测点（8-1）
     if(activeStage===2&&!wetlandDone&&!G.inBuilding&&G.floor===0&&wetlandBuilt){
       const d=Math.hypot(rat.x-WETLAND.x*T,rat.y-WETLAND.z*T);
@@ -470,13 +462,10 @@ const Chapter78PortCape=(()=>{
   }
 
   function update(dt){
-    if(!G.running||G.over)return;
-    if(runOwner!==G.pursuit){reset();return;}
-
     // 严格因果门禁：只有在第 6 章喊出「I AM SHITTY MOUSE.」（TideStory.revealed === true）后才激活第 7 章！
     if(activeStage===0&&TideStory.revealed){
       activeStage=1;
-      if(TideStory.state&&TideStory.state.chapter<7)TideStory.state.chapter=7;
+      if(TideStory.state.chapter<7)TideStory.state.chapter=7;
     }
     if(activeStage<1||activeStage>=3){
       if(roomStage.root||wetlandBuilt)cleanup();
@@ -484,7 +473,7 @@ const Chapter78PortCape=(()=>{
     }
 
     // 第 8 章室外湿地公园观测点管理
-    if(activeStage===2&&!G.inBuilding&&G.floor===0&&typeof rat!=='undefined'){
+    if((activeStage===2&&!G.inBuilding&&G.floor===0)){
       const dw=Math.hypot(rat.x/T-WETLAND.x,rat.y/T-WETLAND.z);
       if(dw<120&&!wetlandBuilt)ensureWetland();
       if(wetlandBuilt){
@@ -515,7 +504,7 @@ const Chapter78PortCape=(()=>{
     const key=info.key+':'+lvl;
     if(roomStage.key!==key){
       roomStage.clear();
-      const cur=typeof CITYGAME!=='undefined'&&CITYGAME.current?CITYGAME.current():null;
+      const cur=CITYGAME.current();
       const plan=cur?.plan||FloorPlans.generate(bObj,lvl);
       if(plan){
         roomStage.key=key;
@@ -562,5 +551,4 @@ const Chapter78PortCape=(()=>{
     get theatreDone(){return theatreDone;},
     get hotpotDone(){return hotpotDone;}
   };
-})();
-StoryKit.register(Chapter78PortCape,{kinds:['ch7Crab', 'ch7Cryo', 'ch7Contract', 'ch8Wetland', 'ch8Award', 'ch8Hotpot'],priority:7});
+}

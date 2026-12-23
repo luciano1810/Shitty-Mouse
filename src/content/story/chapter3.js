@@ -1,12 +1,6 @@
-// 第 3 章：《八十万大屏与大闹 CBD》（海湾新城 downtown）—— 厚实 5 幕实景 + 地铁跨区 + 4 栋真实可进大楼 + 100% 统一 EventNPCs
-// 动线：骑楼站乘蓝线「中央线」直达海湾中央站 → 3-1 12米大屏广场八十万剪彩礼(621.5,198.5) →
-//       自由破坏 CBD 三大室内据点（≥2 处即开启总攻，全做完奖励拉满）：
-//         3-2 铁港大厦 F2 投资研究部（零鼠患投资者路演会 · 踩复印机狂印鼠臀 K 线图）
-//         3-3 都会广场 F2 时装与配饰（¥9,999 防鼠黄金盒快闪展 · 躲保安掀奢华展台/特种屎群控）
-//         3-4 南湾酒店 F2 铁板工坊（高管零鼠患庆功婚宴 · 辣椒/榴莲轰炸三层蛋糕香槟塔）
-//       → 3-5 终章高潮：中央广播塔 F2 新闻编辑部（两步法：先搅乱编辑部/滑倒保安 → 劫持 12 米大屏总控台，让 80 万大屏当场翻车！）
-const Chapter3CBD=(()=>{
+function createChapter3CBD(services){
   'use strict';
+  const {BAYRAIL,C3,CITYGAME,Chapter2Arcade,EventNPCs,PURSUIT,R3,RIG,StoryKit,StoryRoutes,TideBoard,TideStory,UI3,npcMakeCrowd}=services;
   const {spawnUnified,disposeGroup,clearOwner}=StoryKit;
   const makeSignMat=StoryKit.signPainter({stripe:18,header:62,ink:'#fff9e8',accent:'#ffd65a',baseline:416});
   const roomStage=StoryKit.indoor();
@@ -23,7 +17,6 @@ const Chapter3CBD=(()=>{
     tower:  {id:'bld-downtown-010',name:'中央广播塔',door:'东门',short:'中央广播塔东门 · 劫持 12 米大屏',obj:'12米大屏导播总控台',entX:737,entZ:195}
   };
 
-  let runOwner=null;
   // 0=未开启, 1=前往/正在大屏广场剪彩, 2=三大室内据点自由大闹(完成>=2处解锁广播塔), 3=中央广播塔劫持12米大屏, 4=第3章完结
   let activeStage=0;
   let ribbonDone=false,ribbonDoneAt=-99,metroEntered=false;
@@ -45,7 +38,6 @@ const Chapter3CBD=(()=>{
 
   function reset(){
     cleanup();
-    runOwner=G.pursuit;
     activeStage=0;
     ribbonDone=false;ribbonDoneAt=-99;metroEntered=false;
     financeDone=mallDone=hotelDone=towerDone=false;
@@ -73,7 +65,7 @@ const Chapter3CBD=(()=>{
   function ensurePlazaScene(){
     if(plazaBuilt)return;
     plazaBuilt=true;
-    const site=typeof TideBoard!=='undefined'&&TideBoard.site?TideBoard.site():null;
+    const site=TideBoard.site();
     const px=site?site.watchX:PLAZA.x;
     const pz=site?site.watchZ:PLAZA.z;
     PLAZA.x=px;PLAZA.z=pz;
@@ -81,7 +73,7 @@ const Chapter3CBD=(()=>{
     if(R3.scene){
       const g=new THREE.Group();
       g.name='story:ch3_jumbotron_ceremony';
-      const gy=typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(px*T,pz*T)||0):0;
+      const gy=(CITYGAME.groundYAt(px*T,pz*T)||0);
       g.position.set(px,gy,pz);
       const parts=[];
       const box=(c,x,y,z,w,h,d,rx=0,ry=0)=>RIG.addPart(parts,RIG.boxG(w,h,d),c,x,y,z,rx,ry,0);
@@ -166,20 +158,18 @@ const Chapter3CBD=(()=>{
     ribbonDone=true;ribbonDoneAt=G.t||0;
     if(activeStage<2)activeStage=2;
     const x=PLAZA.x*T,y=PLAZA.z*T;
-    if(typeof burst==='function'){
+    {
       burst(x,y,24,'#ffcb38',190);
       burst(x,y,16,'#ff4444',165);
     }
-    if(typeof AU!=='undefined'&&AU.now){
-      AU.noise(AU.now(),0.20,1450,0.13,'lowpass');
-      AU.tone(AU.now()+0.02,320,90,0.28,'triangle',0.09);
-    }
-    if(typeof C3!=='undefined'&&C3.kick)C3.kick(0.22,0.16);
+    AU.noise(AU.now(),0.20,1450,0.13,'lowpass');
+    AU.tone(AU.now()+0.02,320,90,0.28,'triangle',0.09);
+    C3.kick(0.22,0.16);
     for(const a of plazaActors){
       if(!a||a.dead)continue;
       if(a.post&&a.post._ch3)a.post=null;
     }
-    if(typeof npcMakeCrowd==='function')npcMakeCrowd(x,y,15*T,'cbdRibbon',0.9);
+    npcMakeCrowd(x,y,15*T,'cbdRibbon',0.9);
     if(plazaActors[0]&&!plazaActors[0].dead){
       const vp=plazaActors[0];
       vp.state='slip';vp.slipT=2.2;
@@ -191,15 +181,9 @@ const Chapter3CBD=(()=>{
       n.cameraman=true;n.flash=1;
       n.bubble={txt:i%2?'八十万大屏剪彩当场翻车！！快拍下来！！':'听副总裁喊，铁港大厦、都会广场和南湾酒店二楼全有活动！',life:4.2,max:4.2};
     }
-    if(typeof PURSUIT!=='undefined'&&PURSUIT.record){
-      PURSUIT.record('satire','ch3Ribbon',{at:{x:PLAZA.x,z:PLAZA.z},asset:{quote:[14200,'八十万 12 米大屏剪彩红绸遭当众冲断']}});
-    }
-    if(typeof TideStory!=='undefined'&&TideStory.onAction){
-      TideStory.onAction('streetChaos',x,y,0,{forcedWitness:true,camera:true});
-    }
-    if(typeof UI3!=='undefined'&&UI3.toast){
-      UI3.toast('剪彩礼炸锅！去铁港大厦、都会广场或南湾酒店二楼继续搅局，再端中央广播塔！','good',4.6);
-    }
+    PURSUIT.record('satire','ch3Ribbon',{at:{x:PLAZA.x,z:PLAZA.z},asset:{quote:[14200,'八十万 12 米大屏剪彩红绸遭当众冲断']}});
+    TideStory.onAction('streetChaos',x,y,0,{forcedWitness:true,camera:true});
+    UI3.toast('剪彩礼炸锅！去铁港大厦、都会广场或南湾酒店二楼继续搅局，再端中央广播塔！','good',4.6);
     return true;
   }
 
@@ -395,13 +379,11 @@ const Chapter3CBD=(()=>{
     if(!roomStage.state)return false;
     const x=roomStage.state.mainX*T,y=roomStage.state.mainZ*T;
     roomStage.fxAt=G.t||0;
-    if(typeof burst==='function')burst(x,y,26,'#ffe46b',190);
-    if(typeof AU!=='undefined'&&AU.now){
-      AU.noise(AU.now(),0.24,1350,0.13,'lowpass');
-      AU.tone(AU.now()+0.02,240,76,0.32,'triangle',0.10);
-    }
-    if(typeof C3!=='undefined'&&C3.kick)C3.kick(0.24,0.18);
-    if(roomStage.owner&&typeof EventNPCs!=='undefined')EventNPCs.disrupt(roomStage.owner,via);
+    burst(x,y,26,'#ffe46b',190);
+    AU.noise(AU.now(),0.24,1350,0.13,'lowpass');
+    AU.tone(AU.now()+0.02,240,76,0.32,'triangle',0.10);
+    C3.kick(0.24,0.18);
+    if(roomStage.owner)EventNPCs.disrupt(roomStage.owner,via);
     for(const n of roomStage.actors){
       if(!n||n.dead)continue;
       n.seatMix=0;n.cameraman=true;n.flash=1;
@@ -414,43 +396,29 @@ const Chapter3CBD=(()=>{
 
     if(siteKey==='finance'&&!financeDone){
       financeDone=true;
-      if(typeof PURSUIT!=='undefined'&&PURSUIT.record){
-        PURSUIT.record('satire','ch3Finance',{at:{x:x/T,z:y/T},asset:{quote:[16800,'铁港大厦路演会遭复印机狂印百份鼠臀 K 线图']}});
-      }
+      PURSUIT.record('satire','ch3Finance',{at:{x:x/T,z:y/T},asset:{quote:[16800,'铁港大厦路演会遭复印机狂印百份鼠臀 K 线图']}});
       TideStory.onAction('copy',x,y,0,{forcedWitness:true,camera:true});
     }else if(siteKey==='mall'&&!mallDone){
       mallDone=true;
-      if(typeof PURSUIT!=='undefined'&&PURSUIT.record){
-        PURSUIT.record('satire','ch3Mall',{at:{x:x/T,z:y/T},asset:{quote:[15400,'都会广场 ¥9,999 防鼠黄金盒快闪展当众翻车']}});
-      }
+      PURSUIT.record('satire','ch3Mall',{at:{x:x/T,z:y/T},asset:{quote:[15400,'都会广场 ¥9,999 防鼠黄金盒快闪展当众翻车']}});
       TideStory.onAction('shopping',x,y,0,{forcedWitness:true,camera:true});
     }else if(siteKey==='hotel'&&!hotelDone){
       hotelDone=true;
-      if(typeof PURSUIT!=='undefined'&&PURSUIT.record){
-        PURSUIT.record('satire','ch3Hotel',{at:{x:x/T,z:y/T},asset:{quote:[21000,'南湾酒店高管零鼠患庆功婚宴蛋糕塔当众崩塌']}});
-      }
+      PURSUIT.record('satire','ch3Hotel',{at:{x:x/T,z:y/T},asset:{quote:[21000,'南湾酒店高管零鼠患庆功婚宴蛋糕塔当众崩塌']}});
       TideStory.onAction('wedding',x,y,0,{forcedWitness:true,camera:true});
     }else if(siteKey==='tower'&&!towerDone){
       towerDone=true;
       activeStage=4;
-      if(typeof PURSUIT!=='undefined'&&PURSUIT.record){
-        PURSUIT.record('satire','ch3Tower',{at:{x:x/T,z:y/T},asset:{quote:[28000,'中央广播塔 12 米大屏总控台遭劫持 · 八十万洗地广告秒变鼠臀特写']}});
-      }
-      if(typeof TideStory!=='undefined'&&TideStory.onAction){
-        TideStory.onAction('liveHijack',x,y,0,{forcedWitness:true,camera:true});
-        TideStory.onAction('insSignFlip',x,y,0,{forcedWitness:true,camera:true});
-      }
-      if(typeof UI3!=='undefined'&&UI3.toast){
-        UI3.toast('八十万 12 米大屏全城翻车！！潮湾保险股价腰斩，已急聘专家团赶赴南边镜湖博物馆！','good',5.0);
-      }
+      PURSUIT.record('satire','ch3Tower',{at:{x:x/T,z:y/T},asset:{quote:[28000,'中央广播塔 12 米大屏总控台遭劫持 · 八十万洗地广告秒变鼠臀特写']}});
+      TideStory.onAction('liveHijack',x,y,0,{forcedWitness:true,camera:true});
+      TideStory.onAction('insSignFlip',x,y,0,{forcedWitness:true,camera:true});
+      UI3.toast('八十万 12 米大屏全城翻车！！潮湾保险股价腰斩，已急聘专家团赶赴南边镜湖博物馆！','good',5.0);
       return true;
     }
 
     if(activeStage<3&&indoorCount()>=2){
       activeStage=3;
-      if(typeof UI3!=='undefined'&&UI3.toast){
-        UI3.toast('CBD 彻底炸锅！现在去东边中央广播塔二楼劫持 12 米大屏导播总控台！','good',4.6);
-      }
+      UI3.toast('CBD 彻底炸锅！现在去东边中央广播塔二楼劫持 12 米大屏导播总控台！','good',4.6);
     }
     return true;
   }
@@ -459,22 +427,20 @@ const Chapter3CBD=(()=>{
     if(towerCopyDone||!roomStage.state||roomStage.state.siteKey!=='tower')return false;
     towerCopyDone=true;
     const x=roomStage.state.subX*T,y=roomStage.state.subZ*T;
-    if(typeof burst==='function')burst(x,y,20,'#fff6dc',175);
-    if(typeof AU!=='undefined'&&AU.now)AU.noise(AU.now(),0.18,1600,0.11,'bandpass');
+    burst(x,y,20,'#fff6dc',175);
+    AU.noise(AU.now(),0.18,1600,0.11,'bandpass');
     for(const gd of roomStage.guards){
       if(!gd||gd.dead)continue;
       gd.state='slip';gd.slipT=2.4;
       gd.bubble={txt:'哎哟满天飞的鼠臀头条糊眼睛了！！',life:3.2,max:3.2};
     }
-    if(typeof UI3!=='undefined'&&UI3.toast){
-      UI3.toast('复印机喷出满屋鼠臀头条糊晕了保安！趁现在冲上 12 米大屏导播总控台！','good',3.8);
-    }
+    UI3.toast('复印机喷出满屋鼠臀头条糊晕了保安！趁现在冲上 12 米大屏导播总控台！','good',3.8);
     return true;
   }
 
   // ==================== [E] 交互分发 ====================
   function offer(){
-    if(typeof G==='undefined'||G.over||G.inHole||G.inPipe||typeof rat==='undefined')return null;
+    if((G.over||G.inHole||G.inPipe))return null;
     if(activeStage<=0||activeStage>=4)return null;
 
     if(G.inBuilding&&roomStage.state&&roomStage.state.level>=1){
@@ -526,8 +492,8 @@ const Chapter3CBD=(()=>{
     if(activeStage===1)return {x:PLAZA.x,z:PLAZA.z,y:3.6,label:'破坏：12米大屏剪彩台',destroy:true,site:null};
     if((activeStage===3||activeStage===2&&directTower())&&!towerDone)return {x:SITES.tower.entX,z:SITES.tower.entZ,y:2.9,label:SITES.tower.short,destroy:true,site:SITES.tower};
     if(activeStage===2){
-      const rx=typeof rat!=='undefined'?rat.x/T:PLAZA.x;
-      const rz=typeof rat!=='undefined'?rat.y/T:PLAZA.z;
+      const rx=(rat.x/T);
+      const rz=(rat.y/T);
       const cands=[];
       if(!financeDone&&StoryRoutes.canVisit(SITES.finance))cands.push(SITES.finance);
       if(!mallDone&&StoryRoutes.canVisit(SITES.mall))cands.push(SITES.mall);
@@ -549,7 +515,7 @@ const Chapter3CBD=(()=>{
   }
 
   function activeMarker(){
-    if(!G.running||G.over||G.inHole||G.inPipe||typeof rat==='undefined')return null;
+    if((!G.running||G.over||G.inHole||G.inPipe))return null;
     if(activeStage<=0||activeStage>=4)return null;
     if(G.inBuilding&&roomStage.state){
       const k=roomStage.state.siteKey;
@@ -582,7 +548,7 @@ const Chapter3CBD=(()=>{
     const maxR=185;
     if(t&&Math.hypot(t.x-rx,t.z-rz)<=maxR)return {...t,maxDist:maxR};
     // 还没进地铁前，在骑楼片区给出「骑楼站（蓝线 → 海湾中央站）」入口标点；进过地铁后改指 CBD 目标建筑
-    const postCinema=typeof Chapter2Arcade!=='undefined'&&(Chapter2Arcade.cinDone||Chapter2Arcade.movieSeen);
+    const postCinema=(Chapter2Arcade.cinDone||Chapter2Arcade.movieSeen);
     if(activeStage===1&&postCinema&&!metroEntered&&Math.hypot(ARCADE_ST.x-rx,ARCADE_ST.z-rz)<=185){
       return {x:ARCADE_ST.x,z:ARCADE_ST.z,y:2.9,label:'骑楼站（蓝线 → 海湾中央站）',maxDist:185};
     }
@@ -590,7 +556,7 @@ const Chapter3CBD=(()=>{
   }
 
   function tutorialPrompt(){
-    if(!G.running||G.over||G.inHole||G.inPipe||typeof rat==='undefined')return '';
+    if((!G.running||G.over||G.inHole||G.inPipe))return '';
     if(activeStage<=0||activeStage>=4)return '';
     if(BAYRAIL.active()){
       if(activeStage===1)return StoryRoutes.running('blue')?'蓝线「中央线」行驶中 · 到海湾中央站下车出站，直奔北侧 12 米大屏八十万剪彩台！':'蓝线本局停运，请从地面前往海湾中央站北侧大屏。';
@@ -623,7 +589,7 @@ const Chapter3CBD=(()=>{
     const t=nextUnfinishedSite();
     const dTarget=t?Math.hypot(t.x-rx,t.z-rz):9999;
     if(t&&dTarget<=185){
-      const dirTxt=typeof TideStory!=='undefined'&&TideStory.dirPhrase?TideStory.dirPhrase(t.x,t.z):'前方';
+      const dirTxt=TideStory.dirPhrase(t.x,t.z);
       const distTxt=Math.max(1,Math.round(dTarget))+'m';
       if(activeStage===1){
         return dTarget<=35
@@ -641,7 +607,7 @@ const Chapter3CBD=(()=>{
       }
     }
     // 刚在星光影城看完电影/投出巨鼠剪影出门后，立刻在 HUD 提示接下来的 CBD 任务与蓝线乘车路线！
-    const postCinema=typeof Chapter2Arcade!=='undefined'&&(Chapter2Arcade.cinDone||Chapter2Arcade.movieSeen);
+    const postCinema=(Chapter2Arcade.cinDone||Chapter2Arcade.movieSeen);
     if(activeStage===1&&postCinema){
       const dSt=Math.hypot(ARCADE_ST.x-rx,ARCADE_ST.z-rz);
       const dCin=Math.hypot(CINEMA_OUT.x-rx,CINEMA_OUT.z-rz);
@@ -661,17 +627,11 @@ const Chapter3CBD=(()=>{
   }
 
   function update(dt){
-    if(!G.running||G.over)return;
-    if(runOwner!==G.pursuit){
-      reset();
-      return;
-    }
-
     // 严格因果解锁：完成星光影城首映或进入第 3 章后立刻无延迟启动 CBD 5 幕主线（绝不出现 11 秒 HUD 空白！）
     if(activeStage===0){
-      const ch2Done=typeof Chapter2Arcade!=='undefined'&&Chapter2Arcade.cinDone;
-      const ch3Ready=ch2Done||(typeof TideStory!=='undefined'&&(TideStory.chapter>=3||TideStory.state?.facts?.cbdAdBought));
-      if(ch3Ready&&!(typeof TideStory!=='undefined'&&TideStory.state?.ch3AdFlipped)){
+      const ch2Done=Chapter2Arcade.cinDone;
+      const ch3Ready=ch2Done||((TideStory.chapter>=3||TideStory.state.facts.cbdAdBought));
+      if(ch3Ready&&!(TideStory.state.ch3AdFlipped)){
         activeStage=1;
       }else{
         return;
@@ -681,7 +641,7 @@ const Chapter3CBD=(()=>{
 
     const now=G.t||0;
     // 1. 室外 12 米大屏剪彩舞台（靠近 120 格即构建）
-    if(!G.inBuilding&&G.floor===0&&typeof rat!=='undefined'){
+    if((!G.inBuilding&&G.floor===0)){
       if(!plazaBuilt&&Math.hypot(rat.x/T-PLAZA.x,rat.y/T-PLAZA.z)<125)ensurePlazaScene();
       if(plazaRoot)plazaRoot.visible=true;
       if(plazaLed)plazaLed.visible=Math.sin(now*8)>0;
@@ -706,7 +666,7 @@ const Chapter3CBD=(()=>{
         const key=b.id+':'+lv;
         if(roomStage.key!==key){
           roomStage.clear();
-          const cur=typeof CITYGAME!=='undefined'&&CITYGAME.current?CITYGAME.current():null;
+          const cur=CITYGAME.current();
           const plan=cur?.plan||FloorPlans.generate(b,lv);
           if(plan){
             roomStage.key=key;
@@ -767,5 +727,4 @@ const Chapter3CBD=(()=>{
     get indoorCount(){return indoorCount();},
     get indoorState(){return roomStage.state;}
   };
-})();
-StoryKit.register(Chapter3CBD,{kinds:['ch3Ribbon', 'ch3Finance', 'ch3Mall', 'ch3Hotel', 'ch3TowerCopy', 'ch3Tower'],priority:3});
+}

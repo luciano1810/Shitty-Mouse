@@ -3,6 +3,7 @@
 const StoryKit = (()=>{
   'use strict';
   const stages=[], prompts=[], markers=[];
+  let starting=true;
 
   function register(stage,{kinds,priority,marker=true}){
     Interactions.register(kinds,{scan:()=>TideStory.state.interrupted?null:stage.offer(),
@@ -13,12 +14,13 @@ const StoryKit = (()=>{
     if(marker)markers.push(stage);
   }
   function reset(){
-    TideStory.reset();
+    TideStory.reset();starting=true;
     for(const stage of stages)stage.reset();
   }
   function update(dt){
-    if(TideStory.state.interrupted)return;
+    if(!G.running||G.over||TideStory.state.interrupted)return;
     TideStory.update(dt);
+    if(starting){starting=false;OpeningScene.start();return;}
     for(const stage of stages)stage.update(dt);
     const stop=StoryRoutes.blocked();
     if(stop){
@@ -54,7 +56,9 @@ const StoryKit = (()=>{
     EventNPCs.clear(owner);
   }
   function disposeGroup(group){
-    if(group)RIG.disposeModel(group);
+    if(!group)return;
+    group.traverse(child=>CITYPARTS.unregisterGroup(child));
+    RIG.disposeModel(group);
   }
   function indoor(){
     const room={fxAt:-99,clear};
