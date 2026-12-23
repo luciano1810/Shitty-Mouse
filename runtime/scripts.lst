@@ -120,6 +120,7 @@ runtime/airport.js
 runtime/airport_staff.js
 runtime/jet_hazard.js
 runtime/ferry_plan.js
+src/sim/transit/ferry.js
 runtime/ferry.js
 runtime/marina_ferry.js
 runtime/marina_skin.js
@@ -154,6 +155,8 @@ game/platform-slip3d.js
 game/citycommuters3d.js
 runtime/station_link.js
 runtime/marina_station.js
+src/sim/transit/rail.js
+src/sim/vehicles/train.js
 game/cityrail3d.js
 game/citybay3d.js
 game/camera3d.js

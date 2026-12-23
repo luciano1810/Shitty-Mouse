@@ -74,15 +74,14 @@ const BAYCOMMUTERS = (function(){
     function lineHalted(st,side){
       if(!st)return false;
       if(st._ruined)return true;
-      const leg=service?service(st,side):null;
-      return !leg || (typeof BAYTRACK!=='undefined' && BAYTRACK.hold(leg.line));
+      const leg=service(st,side);
+      return !leg || (BAYTRACK.hold(leg.line));
     }
     function stationHalted(st){
       if(!st)return false;
       if(st._ruined)return true;
-      if(!service)return false;
       const legs=[service(st,1),service(st,-1)].filter(Boolean);
-      return !legs.length || legs.every(l=>typeof BAYTRACK!=='undefined' && BAYTRACK.hold(l.line));
+      return !legs.length || legs.every(l=>BAYTRACK.hold(l.line));
     }
     function syncCarSpill(car){
       if(!poops.length)return;
@@ -138,7 +137,7 @@ const BAYCOMMUTERS = (function(){
     function person(bag){
       const id=people.length;
       const p={id,bag:bag || (id%4===2?'rail:'+id:null),phase:id*2.399,swing:0,walk:0,sit:0,
-        stage:'waiting',car:null,yaw:0};
+        stage:'waiting',get car(){return Passengers.riding(this.actor);},yaw:0};
       people.push(p);
       return p;
     }
@@ -298,7 +297,8 @@ const BAYCOMMUTERS = (function(){
     function join(f,p,d,leaving=false){
       p.departing=p.car;
       p.retreatMix=p.actor.brakeLean=p.actor.sideEye=0;
-      p.car=null;p.st=stationAt(f,d);p.flow=f;p.d=d;p.seg=1;p.sit=0;p.boardAt=null;
+      Passengers.leave(p.actor);
+      p.st=stationAt(f,d);p.flow=f;p.d=d;p.seg=1;p.sit=0;p.boardAt=null;
       p.from=p.placed?{x:p.x,y:p.y,z:p.z}:null;
       p.sidestep=0;p.latAvoid=0;p.switchFrom=null;p.switchMix=0;
       p.gone=false;p.leaving=leaving;p.bailout=false;p.bailoutWait=0;
@@ -308,7 +308,7 @@ const BAYCOMMUTERS = (function(){
     function reset(){
       people.forEach(p=>{
         p.placed=false;p.phase=p.id*2.399;p.walk=p.swing=p.pace=0;
-        p.boardAt=p.from=p.car=p.departing=null;p.localX=p.localZ=0;
+        p.boardAt=p.from=p.departing=null;p.localX=p.localZ=0;
         p.actor=identity(p);p.detail=p.visible=p.atMachine=false;p.stage='waiting';p.sit=0;
         p.flow=null;p.sidestep=p.latAvoid=p.retreat=p.threshold=p.retreatMix=0;
         p.switchFrom=null;p.switchMix=0;p.bailout=false;p.bailoutWait=0;
@@ -682,13 +682,14 @@ const BAYCOMMUTERS = (function(){
       if(moving && speed>.18 && (!bench || f<.68 || shift))bearing=Math.atan2(dx,dz);
       else if(shift&&shift.stand>.9)bearing=-p.away*pi/2;
       if(p.car!==car){
+        Passengers.board(a,car,k);
         p.from=p.placed?{x:p.x,y:p.y,z:p.z}:null;
         if(p.from){
           local.set(1.14*t.leg.st.orient,.586,sideOf(t)*1.83).applyQuaternion(car.quaternion).add(car.position);
           p.from.x-=local.x;p.from.y-=local.y;p.from.z-=local.z;
         }
       }
-      p.car=car;p.st=entering && Math.abs(z)>1.08?t.stop:null;p.flow=null;p.localX=x;p.localZ=z;
+      p.st=entering && Math.abs(z)>1.08?t.stop:null;p.flow=null;p.localX=x;p.localZ=z;
       p.sit=bench && !car.fittings['seat:'+sign+':'+sign]?.broken?smooth((f-.79)/.21):0;
       // 起步和制动时重心反向移动。站在扶杆旁的人只有在扶杆完好时才会伸手。
       p.surge+=(c.acceleration-p.surge)*(1-Math.exp(-dt*5.8));

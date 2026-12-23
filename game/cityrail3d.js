@@ -3,7 +3,8 @@
 const BAYRAIL = (function(){
   'use strict';
   const TILE=40, clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-  const headway=30, dwell=10, accel=3.55, spacing=BAYTRACK.profile.spacing;
+  const {headway,dwell,seconds,countdown}=RailService;
+  const {sideOf}=RailTrain, spacing=BAYTRACK.profile.spacing;
   const islandSeats=[-3.7,4.4];
   const platformY=BAYTRACK.profile.platform, start=6, end=15.7, stairV=6.08;
   const {trackEdge,platformEdge,platformEnd}=BAYTRACK.profile;
@@ -1161,20 +1162,8 @@ const BAYRAIL = (function(){
   // 同一时刻表驱动列车、电子屏、站台乘降与驾驶室窗口。
   function makeTrains(){
     for(const line of lines.values()){
-      const chain=line.stations,n=chain.length,legs=[];
-      const runLength=2*(chain[n-1].s-chain[0].s);
-      const count=Math.ceil((runLength/17.5+2*(n-1)*(dwell+accel))/headway);
-      const period=count*headway,running=period-2*(n-1)*(dwell+accel);
-      let cursor=0;
-      for(let i=0;i<2*n-2;i++){
-        const dir=i<n-1?1:-1,j=dir===1?i:2*n-2-i;
-        const st=chain[j],dest=chain[j+dir],platform=physical(st);
-        const turn=j===0||j===n-1,side=(turn?-dir:dir)*st.orient;
-        const distance=Math.abs(dest.s-st.s),seconds=distance/runLength*running+accel;
-        const leg={st,dest,turn,platform,line,side,dir,distance,start:cursor,seconds,terminal:chain[dir===1?n-1:0]};
-        legs.push(leg);services.set(platform.id+':'+side,leg);
-        cursor+=dwell+seconds;
-      }
+      const {count,period,legs}=RailService.schedule(line,physical);
+      for(const leg of legs)services.set(leg.platform.id+':'+leg.side,leg);
       for(let i=0;i<count;i++){
         const cars=[];
         for(let k=0;k<3;k++){
@@ -1189,28 +1178,7 @@ const BAYRAIL = (function(){
   function onTrack(t,s){
     return t.line.at(s,BAYTRACK.pathOffset(t,s));
   }
-  function advance(t,player){
-    const now=(t.clock+t.phase)%t.period;
-    t.cycle=Math.floor((t.clock+t.phase)/t.period);
-    let leg=t.legs[0];
-    for(const l of t.legs)if(now>=l.start)leg=l;
-    const elapsed=now-leg.start;
-    const f=clamp((elapsed-dwell)/leg.seconds,0,1), a=Math.min(.42,accel/leg.seconds);
-    const progress=(f<a?f*f/(2*a):f>1-a?1-a-(1-f)*(1-f)/(2*a):f-a/2)/(1-a);
-    t.leg=leg;t.dir=leg.dir;
-    t.s=leg.st.s+progress*leg.distance*t.dir;
-    t.speed=leg.distance/leg.seconds*Math.min(1,f/a,(1-f)/a)/(1-a);
-    t.stop=elapsed<dwell?leg.platform:null;
-    t.next=physical(leg.dest);
-    t.left=dwell-elapsed;
-    t.eta=dwell+leg.seconds-elapsed;
-    t.door=clamp(Math.min(elapsed-.32,dwell-.32-elapsed)/.55,0,1);
-    const fault=BAYTRACK.fault(t.line);
-    if(fault || t.slide)t.door=0;
-    t.open=t.door>.999;
-    // 停运时不再接受上车。已在别的列车中的玩家等车停稳后能从原车门疏散。
-    const evacuate=fault && active?.train===t;
-    if(evacuate)t.door=clamp((time-fault.at-1.18)/.56,0,1);
+  function placeTrain(t,player){
     const doorSide=sideOf(t);
     const doorVal=doorSide*t.door;
     const isActiveTrain=active?.train===t;
@@ -1241,24 +1209,7 @@ const BAYRAIL = (function(){
     }
   }
   function arrival(st,side){
-    const leg=service(st,side);
-    if(!leg)return {eta:Infinity,train:null,open:false,remaining:0};
-    if(BAYTRACK.hold(leg.line))return {eta:Infinity,train:null,open:false,remaining:0,blocked:true};
-    let eta=Infinity,train=null;
-    for(const t of trains){
-      if(t.line!==leg.line)continue;
-      if(t.leg===leg && t.stop)return {eta:0,train:t,open:t.open,remaining:t.left};
-      const d=(leg.start-(t.clock+t.phase)%t.period+t.period)%t.period;
-      if(d<eta){train=t;eta=d;}
-    }
-    return {eta,train,open:false,remaining:0};
-  }
-  function seconds(n){return String(Math.max(0,Math.ceil(n))).padStart(2,'0')+' 秒';}
-  function countdown(info){
-    if(info.blocked)return '本局停运';
-    if(!info.train)return '不载客';
-    return info.eta>0 ? seconds(info.eta) : info.open ? '开门 '+seconds(info.remaining-.87) :
-      info.remaining<2 ? '关门中' : '到站';
+    return RailService.arrival(service(st,side),trains,BAYTRACK.hold);
   }
 
   // Use the actual boarding side, including a terminal's turnback. Map
@@ -1697,7 +1648,6 @@ const BAYRAIL = (function(){
   }
 
   const nearestGate=u=>spacing*clamp(Math.round(u/spacing),-1,1);
-  const sideOf=t=>(t.stop?.island?-1:1)*(t.leg.turn?-t.dir:t.dir);
   const exitOnly=t=>!t.disabled && t.door>.999 && BAYTRACK.hold(t.line);
   const atDoor=s=>Math.abs(s.u-nearestGate(s.u))<1.16 && (s.st.island?Math.abs(s.v)>2:Math.abs(s.v)<4.87);
   const walkTo=(x,y,step)=>x+clamp(y-x,-step,step);
@@ -2939,8 +2889,8 @@ const BAYRAIL = (function(){
       t.prevS=t.leg && !t.justReset?t.s:NaN;
       t.justReset=false;
       const run=BAYTRACK.runningTime(t,elapsed);
-      t.clock+=run;
-      advance(t,state.player);
+      RailTrain.advance(t,run,time,BAYTRACK.fault(t.line),active?.train===t,physical);
+      placeTrain(t,state.player);
       if(elapsed)t.speed*=run/elapsed;
     }
     BAYTRACK.update(time,active,trains,elapsed);
