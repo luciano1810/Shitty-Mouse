@@ -1,11 +1,11 @@
 // 帆影汇 · 四楼列车花园。玻璃顶的长边借用机场快线站台的钢架，
 // 东侧落在三楼商业翼的圆角外沿，南边从写字楼北门穿过有顶步道进入。
 // 世界坐标，以米为单位。摆设、破坏和近身接触都取自同一份构件清单。
-const TIDE_MARINA_GLASSHOUSE=(()=>{
+function railGarden(assets,wallContact){
   'use strict';
   const {Kit,branch,PI}=TIDE_KIT,F=TIDE_MARINA_FORM;
   const deck=F.storey*3+.012,up=[0,1,0],f=F.facing,shape=F.garden;
-  const white=0xf5edd8,porcelain=0xe8dfc6,paver=0xdaceb8,wood=0xa76e43,dark=0x123747,
+  const white=0xf5edd8,paver=0xdaceb8,wood=0xa76e43,dark=0x123747,
     brass=0xc68e4b,orange=0xbf543b,sun=0xe6a23a,teal=0x247773,light=0xffe1a8,glass=0x84bec6;
   const leaves=[0x26544b,0x377352,0x65954f,0x90a844,0x508854],flower=[0xffc160,0xd46646,0xf9d5a2];
   const {cos,sin,hypot}=Math;
@@ -109,10 +109,10 @@ const TIDE_MARINA_GLASSHOUSE=(()=>{
     room=branch(shell,'4F 列车花园 · 帆影汇与机场快线共享玻璃顶',-F.x0,0,-F.y0);
     const k=new Kit(room,0);
     function piece(type,x,z,w,d,yaw,h,draw,solid=true){
-      const a=CITYPARTS.asset(type,'city');
+      const a=assets.asset(type,'city');
       a.bypassTile=true;
       const u=Math.abs(cos(yaw)),v=Math.abs(sin(yaw));
-      CITYPARTS.bounds(a,x,deck,z,w*u+d*v,h,w*v+d*u);
+      assets.bounds(a,x,deck,z,w*u+d*v,h,w*v+d*u);
       owners.push(a);
       if(solid){
         zone.push({x,z,w,d,yaw,h,owner:a});
@@ -262,34 +262,7 @@ const TIDE_MARINA_GLASSHOUSE=(()=>{
     k.finish();
   }
   function contacts(plan){
-    for(const r of zone)CONTACT3.wall(plan,r.x,r.h*.5,r.z,r.w,r.h,r.d,r.yaw,r.owner);
+    for(const r of zone)wallContact(plan,r.x,r.h*.5,r.z,r.w,r.h,r.d,r.yaw,r.owner);
   }
-  let live=null;
-  function watch(ref){
-    if(live?.ref===ref){live=null;return '已回到列车花园。';}
-    if(!ref.line||ref.owner.broken)return '';
-    const stop=ref.line.stations.find(s=>s.hubId==='marina');
-    const trip=BAYRAIL.departure(stop,ref.owner.railDir);
-    if(!trip)return '该方向暂不提供站台实况。';
-    live={x:rat.x,y:rat.y,player:rat,start:G.t,ref,stop,side:trip.side};
-    return trip.label+'。移动或再次操作退出实况。';
-  }
-  function camera(cam){
-    if(!live)return;
-    const {player,start,x,y,ref,stop}=live;
-    const dt=G.t-start;
-    if(dt>10||dt<0||rat!==player||Math.hypot(rat.x-x,rat.y-y)>.078*TILE||
-       G.inBuilding?.id!==F.id||G.inBuilding.level!==3||G.over||G.floor||rat.deck||
-       ref.owner.broken||ref.owner._hidden||G.inBuilding.riding||!TIDE_MARINA.open()){
-      live=null;
-      return;
-    }
-    // A real view along the waiting track. Exit immediately on movement.
-    const eye=ref.line.at(stop.s-15.66,live.side*4.62),look=ref.line.at(stop.s-1.38,live.side*3.77);
-    cam.position.set(eye.x,eye.y+2.18,eye.z);
-    cam.lookAt(look.x,look.y+2.02,look.z);
-    cam.updateMatrixWorld(true);
-  }
-  return {build,contacts,fixtures:()=>fixtures,services:()=>facilities,watch,camera,watching:()=>live?.ref?.line?.code||''};
-})();
-
+  return {build,contacts,fixtures:()=>fixtures,services:()=>facilities};
+}

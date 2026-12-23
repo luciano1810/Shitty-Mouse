@@ -10,9 +10,9 @@ const TIDE_MARINA_HALL=(()=>{
   // Only four pivot transforms change. No canvas textures in the frame loop.
   const hands=[],fixtures=[];
   let minute=-1;
-  function update(){
+  function update(hour){
     if(!hands.length)return;
-    const n=Math.floor(DAY3.hour*60);
+    const n=Math.floor(hour*60);
     if(n===minute)return;
     minute=n;
     for(const h of hands)h.node.rotation.z=-2*PI*(n%h.period)/h.period;
@@ -88,16 +88,16 @@ const TIDE_MARINA_HALL=(()=>{
     for(let i=0;i<poly.length;i++)k.beam(world(poly[i],8.93),world(poly[(i+1)%poly.length],8.93),
       .053,bronze,'metal',true);
   }
-  function build(parent,owners){
+  function build(parent,owners,{assets,contacts,arcade}){
     const hall=branch(parent,'帆影汇  ·  轨道及客运大堂');
     const k=new Kit(hall,0);
     function item(type,x,z,w,d,low,h,angle,draw){
-      const o=CITYPARTS.asset(type,'city');
+      const o=assets.asset(type,'city');
       const u=Math.abs(Math.cos(angle)),v=Math.abs(Math.sin(angle));
-      CITYPARTS.bounds(o,x,low,z,w*u+d*v,h,w*v+d*u);
+      assets.bounds(o,x,low,z,w*u+d*v,h,w*v+d*u);
       o.bypassTile=true;
       k.object(o,()=>k.at(x,low,z,angle,()=>draw(o)));
-      CONTACT3.cityPart(x,z,w,d,low,h,angle,false,o);
+      contacts.cityPart(x,z,w,d,low,h,angle,false,o);
       owners.push(o);
       return o;
     }
@@ -230,7 +230,7 @@ const TIDE_MARINA_HALL=(()=>{
       });
       fixtures.push({x,z,w:1.18,d:4.43,owner,tag:'shop',label:names[j].replace(/ /g,'')});
     }
-    TIDE_MARINA_ARCADE.build(k,item,fixtures);
+    arcade.build(k,item,fixtures);
     // Timber seating winds around a pair of trees above the metro hall.
     for(const x of [1280.54,1299.75])for(const z of [625.22,632.12]){
       const owner=item('planter',x,z,2.7,2.7,y,4.051,0,()=>{

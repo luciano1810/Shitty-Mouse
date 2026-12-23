@@ -24,14 +24,14 @@ const TIDE_MARINA_GATEWAY=(()=>{
   function root(parent,title){
     return branch(parent,title,origin.x-F.x0,0,origin.z-F.y0,transform);
   }
-  function build(parent,owners){
+  function build(parent,owners,assets){
     ribbon=root(parent,'双线列车门廊  ·  帆影汇北立面');
     night=root(parent,'灯光  ·  帆影汇北立面');
     const k=new Kit(ribbon,0),l=new Kit(night,0);
     const structural=(type,a,b,w,d,y,h,draw)=>{
       const [x,z]=F.trackWorld(a,b);
-      const o=CITYPARTS.asset(type,'station');
-      CITYPARTS.bounds(o,x,y,z,f.x*w+f.z*d,h,f.z*w+f.x*d);
+      const o=assets.asset(type,'station');
+      assets.bounds(o,x,y,z,f.x*w+f.z*d,h,f.z*w+f.x*d);
       owners.push(o);k.object(o,()=>{l.object(o,draw);});
     };
     // The high street is sheltered by a real cantilever supported by the
@@ -311,8 +311,8 @@ const TIDE_MARINA_GATEWAY=(()=>{
     }
     k.finish();l.finish();
   }
-  function update(level,x,z){
-    if(night)night.visible=(typeof DAY3!=='undefined'&&DAY3.view?.lamps>.16);
+  function update(lamps){
+    if(night)night.visible=lamps>.16;
   }
   return {build,update};
 })();

@@ -1,10 +1,10 @@
 // 帆影汇一楼北厅。两排设施顺着旅客流向布置，所有柜台的正面、
 // 室内图足迹、拆除对象和交互范围使用同一份尺寸，不占六米宽的换乘主轴。
-const TIDE_MARINA_ARCADE=(()=>{
+function marinaArcade(eatIngredient){
   'use strict';
   const pi=Math.PI,sin=Math.sin,cos=Math.cos;
   const ink=0x153341,cream=0xf3ead5,walnut=0x895633,honey=0xc59150,oak=0xb47142,
-    aqua=0x286761,teal=0x246e78,terra=0xad5036,gold=0xdcb670,lit=0xffe7b7;
+    teal=0x246e78,terra=0xad5036,lit=0xffe7b7;
   const paper=[0xddd3b8,0xba6339,0x234c6b,0xc69548,0x548064,0x982f3e];
   const services=[],y=.065;
   let vendor=null,served=-100;
@@ -167,4 +167,4 @@ const TIDE_MARINA_ARCADE=(()=>{
     return '拿到刚出炉的奶酪饼。';
   }
   return {build,food,services:()=>services};
-})();
+}

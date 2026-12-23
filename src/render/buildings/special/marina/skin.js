@@ -6,39 +6,10 @@ const TIDE_MARINA_SKIN=(()=>{
   const porcelain=0xf4edda,stone=0xd9d1b9,brass=0xc2874e,champagne=0xe8ba7e,
     spruce=0x183948,deep=0x0c2b39,cyan=0x82ced5,light=0xffe7b5,white=0xfffdf2,cedar=0x985933;
   const up=[0,1,0],down=[0,-1,0],sin=Math.sin,cos=Math.cos;
-  function edges(level,each){
-    const contour=m.contour(level);
-    for(let i=0;i<contour.length;i++){
-      const [ax,az]=contour[i],[bx,bz]=contour[(i+1)%contour.length];
-      const len=Math.hypot(bx-ax,bz-az),dx=(bx-ax)/len,dz=(bz-az)/len;
-      const yaw=Math.atan2(-dz,dx),nx=dz,nz=-dx;
-      each({ax,az,bx,bz,len,dx,dz,nx,nz,yaw});
-    }
-  }
-  // Divide the straight portions at the exact sides of the entrance jambs.
-  function spans(level,each){
-    let n=0;
-    edges(level,e=>{
-      const {ax,az,dx,dz,nx,nz,yaw,len}=e;
-      const cuts=[0,len];
-      for(const g of m.gates){
-        if(g.level!==level)continue;
-        const u=g.x-ax,v=g.z-az,t=u*dx+v*dz;
-        if(Math.abs(u*nx+v*nz)<.001&&t>0&&t<len)cuts.push(t-g.width/2,t+g.width/2);
-      }
-      cuts.sort((a,b)=>a-b);
-      for(let i=1;i<cuts.length;i+=2){
-        const length=cuts[i]-cuts[i-1],count=Math.max(1,Math.round(length/(level<3?1.8:1.54)));
-        for(let j=0;j<count;j++){
-          const width=length/count,t=cuts[i-1]+width*(j+.5);
-          each({x:ax+t*dx,z:az+t*dz,nx,nz,dx,dz,width,yaw,level,n:n++});
-        }
-      }
-    });
-  }
+  const {edges,spans}=MarinaFacade;
   const litFloors=[];
-  function update(){
-    const on=(DAY3.view?.lamps||0)>.14;
+  function update(lamps){
+    const on=lamps>.14;
     for(const g of litFloors)g.visible=on;
   }
   function storey(parent,level,addPane){

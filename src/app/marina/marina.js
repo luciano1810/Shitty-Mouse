@@ -1,36 +1,12 @@
 // 帆影汇。沿同层楼板切换轨道、商场和客运服务，不改变行走坐标、朝向和速度。
 const TIDE_MARINA=(()=>{
   'use strict';
-  const m=TIDE_MARINA_FORM,X=m.x0,Z=m.y0,{Kit,branch,PI}=TIDE_KIT;
+  const m=TIDE_MARINA_FORM,X=m.x0,Z=m.y0,{Kit,branch}=TIDE_KIT;
   const panes=Array.from({length:m.floors},()=>[]),doors=[],rails=[],opening=[],abutments=[],hallParts=[];
-  const ink=0x19394a,brass=0xb88346,milk=0xf6edd7,lit=0xffe3a9;
   let root,shell,lining,plaza,loaded=null,bridge=false,block=false;
   const open=()=>!!root&&!block&&!CITYBREACH.ruined(m.id);
-  const inside=()=>G.inBuilding?.id===m.id;
-  // Street crowds can be in the north lobby while the player is on a
-  // train or outside. Their rain cover must be local to each pedestrian.
-  const inHall=(x,z)=>m.inWing(x,z)&&open();
-  const extent=(x,z)=>x>X-10&&x<X+m.w+10&&z>m.streetZ-6&&z<Z+m.d+13;
-
-  // The north wing has no street tile transition until the player reaches
-  // the shops. Use the footprint for sound, light and precipitation there.
-  // null leaves all other buildings, stations and streets to their own rules.
-  function shelter(x,z){
-    if(x<X-7||x>X+m.w+1||z<583||z>Z+m.d+.04||!open())return null;
-    if(inside()){
-      if(G.inBuilding.level!==3)return true;
-      if(m.inGarden(x,z)||m.inside(3,x-X,z-Z))return true;
-      return x>=1285.13&&x<=1312.85&&z>=Z&&z<=Z+5.01;
-    }
-    if(G.inBuilding||G.floor||rat.deck)return null;
-    if(m.inWing(x,z))return true;
-    if(typeof BAYRAIL!=='undefined'&&BAYRAIL.active()){
-      const dx=x-m.shaft.x,dz=z-m.shaft.z,f=m.facing;
-      const a=dx*f.x+dz*f.z,b=dz*f.x-dx*f.z;
-      if(a>=-19.284&&a<=19.48&&Math.abs(b)<=19.31)return true;
-    }
-    return null;
-  }
+  const {inside,inHall,shelter,extent,aperture}=marinaAccess(open,opening,
+    ()=>BAYRAIL.active(),()=>BAYRAIL.marinaBridgeOpen());
   function register(p){
     const {level,width:w,nx,nz,dx,dz,yaw}=p,x=X+p.x,z=Z+p.z;
     const a=CITYPARTS.asset('glass','marina'),base=level*m.storey;
@@ -42,10 +18,7 @@ const TIDE_MARINA=(()=>{
     panes[level].push(a);
     return a;
   }
-  function panelDistance(h,x,z){
-    const u=x-h.cx,v=z-h.cz;
-    return Math.hypot(u*h.nx+v*h.nz,Math.max(0,Math.abs(u*h.dx+v*h.dz)-h.w/2));
-  }
+  const {panelDistance}=MarinaFacade;
   function panels(level,x,z,r){
     const hits=[];
     for(const o of panes[level]||[]){
@@ -89,22 +62,6 @@ const TIDE_MARINA=(()=>{
     if(level===2)CONTACT3.wall(plan,m.axis,1.47,Z,6,2.93,.11,0,
       {bypassTile:true,get _hidden(){return BAYRAIL.marinaBridgeOpen();}});
   }
-  function aperture(x,z,level){
-    if(level===3&&z<Z&&m.inGarden(x+.5,z+.5,-.63))return true;
-    if(x<X-2||x>X+m.w+1||z<Z-2||z>Z+m.d+1)return false;
-    const n=z===Z-1,s=z===Z+m.d;
-    const offset=Math.abs(x+.5-m.axis);
-    if(n&&offset<3.1&&(!level||level===2&&BAYRAIL.marinaBridgeOpen()))return true;
-    if(!level&&s&&offset<2.15)return true;
-    if(!level)for(const h of opening)if(panelDistance(h,x+.5,z+.5)<1.03)return true;
-    if(level===3){
-      // Interior planning uses a one-cell wall around the workspaces for
-      // pathfinding. At player scale the oriented glass is the real wall.
-      const u=x+.5-X,v=z+.5-Z;
-      if(m.inside(3,u,v)&&!m.inside(3,u,v,1.01))return true;
-    }
-    return false;
-  }
   function collapse(){
     clearPreview();block=true;
     if(shell)shell.visible=false;
@@ -115,124 +72,24 @@ const TIDE_MARINA=(()=>{
     block=false;bridge=false;opening.length=0;clearPreview();
     for(const o of [...panes.flat(),...abutments,...hallParts,...doors.map(d=>d.owner)])o._hidden=false;
     if(shell)shell.visible=true;
-    for(const d of doors){d.k=0;d.clock=0;}
+    for(const d of doors){d.k=0;d.clock=0;d.offset=d.g.width/4;}
+    MarinaExterior.syncDoors(doors);
     CONTACT3.marinas([]);
   }
-
-  function addGate(g,k){
-    const {level,width:w,role,x,z}=g,y=m.storey*level,vertical=g.side==='E'||g.side==='W';
-    const yaw=({N:PI,S:0,E:PI/2,W:-PI/2})[g.side],half=w/2;
-    const mount=branch(shell,'自动门 · '+role,x,y,z,yaw);
-    const owner=CITYPARTS.asset('glassDoor','marinaDoor');
-    owner.group=branch(mount,'滑门');owner.bypassTile=true;
-    CITYPARTS.bounds(owner,X+x,y,Z+z,vertical?.15:w,2.52,vertical?w:.15);
-    const leaves=[];
-    k.at(x,y,z,yaw,()=>{
-      k.box(0,2.873,0,w+.29,.645,.181,ink,'metal');
-      for(const s of [-1,1]){
-        k.box(s*(half+.035),1.408,0,.098,2.81,.175,brass,'metal');
-        k.box(s*(half+.037),1.37,.094,.021,2.634,.016,lit,'emit');
-        const leaf=branch(owner.group,'滑动玻璃',s*w/4,0,.093);
-        const a=new Kit(leaf,0);
-        a.box(0,1.283,0,half-.035,2.482,.032,0x7bc4d7,'glass');
-        a.box(-s*(half/2-.021),1.29,0,.043,2.544,.068,brass,'metal');
-        a.box(0,.142,0,half,.141,.054,ink,'metal');
-        a.box(0,1.015,0,half-.01,.07,.043,milk,'metal');
-        for(let i=0;i<5;i++)a.box((i-2)*half/5,1.128,0,half*.149,.046,.044,brass,'metal');
-        a.finish();leaves.push({leaf,s});
-      }
-      const [front,back]=role==='street'?['帆影汇  ·  R  A  F','环岛路  ·  北门出口 ↑']:
-        role==='pier'?['帆影汇  ·  轨道换乘 ↑','帆影码头  ·  外海客轮 ↑']:
-        ['航务中心',g.side==='N'?'列车花园   ↗':'观海露台'];
-      k.sign(0,2.855,.104,w-.075,.528,front,role==='terrace'?'OFFICES':'FAN YING  ·  '+(level+1)+'F',0);
-      k.sign(0,2.855,-.104,w-.075,.528,back,role==='terrace'?(g.side==='N'?'SKY GARDEN':'TERRACE'):'TRANSFER',PI);
-      k.box(0,2.546,0,w,.028,.201,lit,'emit');
-    });
-    doors.push({g,owner,leaves,x:X+x,z:Z+z,vertical,yaw,k:0,clock:0});
-  }
-  function animateDoors(x,z,dt,l){
-    const panels=[];
-    for(const d of doors){
-      const {g,vertical,owner}=d,h=g.width/2;
-      const lateral=Math.abs(vertical?z-d.z:x-d.x),normal=Math.abs(vertical?x-d.x:z-d.z);
-      const active=l===g.level&&lateral<h+1.1&&normal<3.72;
-      if(owner.broken){owner.group.visible=false;continue;}
-      owner.group.visible=true;
-      d.clock=active?.84:Math.max(0,d.clock-dt);
-      d.k=Math.min(1,Math.max(0,d.k+(d.clock>0?3.95:-1.57)*dt));
-      const f=d.k*d.k*(3-2*d.k);
-      for(const {leaf,s} of d.leaves){
-        leaf.position.x=s*(h*.5+(h+.055)*f);
-        if(l!==g.level||normal>5||lateral>g.width+1)continue;
-        const a=leaf.position.x,b=leaf.position.z,u=Math.cos(d.yaw),v=Math.sin(d.yaw);
-        panels.push({owner,x:d.x+a*u+b*v,z:d.z-a*v+b*u,hw:h*.5,hd:.031,
-          c:u,s:v,low:0,high:2.525});
-      }
-    }
-    CONTACT3.marinas(panels);
-  }
-
-  // Exterior paving is separate from the terrain. Its only overlaps are
-  // tucked below the real curbs. Thresholds finish at the indoor floor.
-  function quay(parent){
-    const k=new Kit(parent,32),tile=0xb8b4a4,edge=0x63777b,grey=0xa3a7a1;
-    const line=(x,z,w,d,y=.065,c=edge)=>k.box(x,y+.001,z,w,.002,d,c,'stone');
-    for(const p of m.paving){
-      k.panel(p.corners.map(([x,y,z])=>[x,y-.017,z]),[0,1,0],.034,p.shade?grey:tile,'stone');
-    }
-    for(const offset of [-9,9]){
-      for(const u of [-1.6,0,1.6])line(1289+offset+u,680.75,.017,8.5,.16);
-      for(const z of [677.3,679,680.7,682.4,684.1])line(1289+offset,z,5.99,.016,.16);
-    }
-    for(const [x,z0] of [[1248,610],[1331,631]]){
-      for(const s of [-1,1])line(x+1.654*s,(z0+681.5)*.5,.064,681.5-z0);
-      for(let z=z0+1;z<681;z+=2)line(x,z,3.3,.022);
-    }
-    for(const [x0,x1,z] of [[1250,1275,679.5],[1303,1329,679.5],[1315,1329,632.8]]){
-      for(const s of [-1,1])line((x0+x1)/2,z+s*1.654,x1-x0,.065);
-      for(let x=x0+1;x<x1;x+=2)line(x,z,.021,3.27);
-    }
-    // Waterside lighting and planters leave both alternative routes clear.
-    for(const x of [1251,1259,1267,1275,1304,1312,1320,1328]){
-      const z=683.28,o=CITYPARTS.asset('planter','city');
-      k.object(o,()=>{
-        k.box(x,.286,z,4.2,.511,1.11,0xcdbda6,'stone');
-        k.box(x,.545,z,4.29,.105,1.16,0xa5754c,'wood');
-        for(let i=0;i<9;i++){
-          const a=x+(i-4)*.458,b=z+.12*Math.cos(i);
-          k.ellipse(a,.674,b,.749,.571+.21*Math.sin(i+x),.897,[0x527852,0x699052,0x366d54][i%3],'matte');
-        }
-        k.cyl(x,1.867,z,.053,2.669,ink);
-        k.cyl(x,3.24,z,.194,.545,lit,'emit');
-        k.cyl(x,3.554,z,.294,.117,ink,'metal');
-      });
-      CITYPARTS.bounds(o,x,.016,z,4.21,3.601,1.15);
-      CONTACT3.cityPart(x,z,4.21,1.14,.016,.751,0,false,o);
-      CONTACT3.cityPart(x,z,.16,.16,.674,2.94,0,true,o);
-    }
-    for(const [x,z,yaw] of [[1248,642,0],[1331,646,0],[1321,632.8,PI/2],[1262,679.5,-PI/2],[1316,679.5,PI/2]]){
-      k.at(x,.067,z,yaw,()=>{
-        for(const s of [-1,1]){
-          k.box(s*.456,.0005,0,.073,.003,2.85,s<0?0x3e7869:brass,'metal');
-          for(const t of [-1,1])k.box(s*.456+t*.116,.0007,s*1.345,.369,.003,.065,ink,'metal',s*t*.87);
-        }
-      });
-    }
-    k.finish();
-  }
-  function build(scene,city){
+  function build(scene){
     if(root)return root;
     root=branch(scene,'帆影码头 · 城市换乘枢纽');
-    plaza=branch(root,'滨海广场');quay(plaza);
+    plaza=branch(root,'滨海广场');MarinaExterior.quay(plaza,CITYPARTS);
     shell=branch(root,m.name,X,0,Z);
     lining=TIDE_MARINA_SKIN.build(shell,register,(x,z,width,yaw)=>rails.push({x,z,width,yaw}));
     const kit=new Kit(shell,0);
-    for(const gate of m.gates)if(!gate.inside)addGate(gate,kit);
-    addGate({x:m.streetX-X,z:m.streetZ-Z,role:'street',width:6,side:'N',level:0},kit);
+    const addGate=g=>doors.push(MarinaExterior.addGate(g,kit,shell,CITYPARTS));
+    for(const gate of m.gates)if(!gate.inside)addGate(gate);
+    addGate({x:m.streetX-X,z:m.streetZ-Z,role:'street',width:6,side:'N',level:0});
     TIDE_MARINA_GARDEN.build(shell);
-    TIDE_MARINA_GATEWAY.build(shell,hallParts);
+    TIDE_MARINA_GATEWAY.build(shell,hallParts,CITYPARTS);
     TIDE_MARINA_GLASSHOUSE.build(shell,hallParts);
-    const hall=TIDE_MARINA_HALL.build(root,hallParts);
+    const hall=TIDE_MARINA_HALL.build(root,hallParts,{assets:CITYPARTS,contacts:CONTACT3,arcade:TIDE_MARINA_ARCADE});
     TIDE_MARINA_VISITORS.build(shell);
     // The wing uses world coordinates to align with the tracks. Reparent
     // with the inverse offset so a damaged complex hides as one building.
@@ -261,7 +118,7 @@ const TIDE_MARINA=(()=>{
       if(loaded.built){
         R3.scene.add(loaded.built.group);
         loaded.built.group.visible=true;
-        if(!finish && typeof Tide!=='undefined' && Tide.createPrewarmer){
+        if(!finish){
           loaded.prewarm=Tide.createPrewarmer(loaded.built.group);
         }
       }
@@ -313,7 +170,8 @@ const TIDE_MARINA=(()=>{
       CONTACT3.marinas([]);
       return;
     }
-    animateDoors(x,z,dt,l);
+    CONTACT3.marinas(slidingDoorPanels(doors,x,z,dt,l));
+    MarinaExterior.syncDoors(doors);
     if(here&&(G.inBuilding.riding||CITYGAME.onStairs()))return;
     if(!here&&bridge){
       if(BAYRAIL.active()){stage(2,z>Z-2).built?.update(dt);return;}
@@ -329,7 +187,7 @@ const TIDE_MARINA=(()=>{
     const breach=opening.find(h=>panelDistance(h,x,z)<1.25);
     if(!here){
       if(near<12||breach||m.inWing(x,z)||z>m.streetZ-3&&z<m.streetZ&&Math.abs(x-m.streetX)<4){
-        const syncFinish=!!(typeof Tide!=='undefined'&&Tide.strictVerify)&&(near<3.65||!!breach);
+        const syncFinish=Tide.strictVerify&&(near<3.65||!!breach);
         stage(0,syncFinish||near<1.25).built?.update(dt);
       }
       else if(loaded)clearPreview();
@@ -350,11 +208,12 @@ const TIDE_MARINA=(()=>{
     root.visible=Math.hypot(x-m.axis,z-640)<430||inside();
     if(!root.visible)return;
     const live=inside()?G.inBuilding.level:loaded?.built?loaded.plan.level:-1;
-    TIDE_MARINA_SKIN.update();
-    TIDE_MARINA_HALL.update();
+    const lamps=DAY3.view?.lamps||0;
+    TIDE_MARINA_SKIN.update(lamps);
+    TIDE_MARINA_HALL.update(DAY3.hour);
     TIDE_MARINA_VISITORS.update(live,x,z);
     TIDE_MARINA_GARDEN.update(live);
-    TIDE_MARINA_GATEWAY.update(live,x,z);
+    TIDE_MARINA_GATEWAY.update(lamps);
     const climbLv=inside()?CITYGAME.stairPlan()?.level??-1:-1;
     for(let i=0;i<lining.length;i++)
       lining[i].visible=live!==i&&climbLv!==i&&!(i===1&&(live===0||climbLv===0));
