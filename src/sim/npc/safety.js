@@ -5,19 +5,22 @@ function npcSafety(unit,query){
   function safePoint(x,y,base,space){
     return clear(x/unit,y/unit,base,space);
   }
-  function canStand(n){
+  // 班次的路线坐标以米计，在屏幕外也持续推进。其他角色直接使用当前脚下的像素坐标。
+  function canStand(n,origin){
     if(!query.hazards())return true;
-    return safePoint(n.x,n.y,n.deckY??floorAt(n.x,n.y,n.floor),spaceAt(n));
+    const space=spaceAt(n);
+    if(origin)return clear(origin.x,origin.z,origin.y,space);
+    return safePoint(n.x,n.y,n.deckY??floorAt(n.x,n.y,n.floor),space);
   }
-  function canApproach(n,x,y,base,space=spaceAt(n)){
+  function canApproach(n,x,y,base,space=spaceAt(n),origin){
     if(!query.hazards())return true;
-    return canStand(n)&&safePoint(x,y,base??floorAt(x,y,n.floor),space);
+    return canStand(n,origin)&&safePoint(x,y,base??floorAt(x,y,n.floor),space);
   }
   function canWorkOn(n,vehicle){
     return canStand(n)&&query.supported(vehicle,clear);
   }
-  function canBoard(n,x,y,base,space){
-    return NpcRoster.canBoard(n)&&canApproach(n,x,y,base,space);
+  function canBoard(n,x,y,base,space,origin){
+    return NpcRoster.mobile(n)&&canApproach(n,x,y,base,space,origin);
   }
   function warning(n,x,y,pad=0,owner=false){
     let closest=null,minD=Infinity,rx=0,ry=0;

@@ -25,7 +25,7 @@ function ownerChaseSpeed(o){
 /* 主人是否看得见老鼠：取决于他朝向的扇形 + 手电 + 视线 */
 function ownerSeesRat(o){
   o = o || G.owner;
-  if (!peopleCanHunt() || o.floor !== G.floor) return false;
+  if (o.floor !== G.floor) return false;
   if (G.inHole || G.inPipe || rat.hidden > 0) return false;
 
   const d = dist(o.x, o.y, rat.x, rat.y);
@@ -108,7 +108,6 @@ function ownerWakeTest(o){
 }
 
 function wakeOwner(o, reason){
-  if (!peopleCanHunt()) return;
   o = o || G.owner;
   if (o.state === 'wake' || o.state === 'patrol' || o.state === 'chase') return;
   // 他在二楼睡，一楼的响动也能把他吵下来
@@ -721,7 +720,7 @@ function moveToward(o, gx, gy, speed, dt, acc){
 /* 抓到老鼠 */
 function ownerCatchTest(o){
   o = o || G.owner;
-  if (!peopleCanHunt() || o.caughtCd > 0) return;
+  if (o.caughtCd > 0) return;
   if (G.over || G.inHole || rat.hidden > 0 || rat.inv > 0) return;
   if (o.floor !== G.floor) return;
   const reach=typeof HERO3==='undefined'?CFG.owner.catchR:HERO3.catchRange(o,CFG.owner.catchR);

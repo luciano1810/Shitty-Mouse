@@ -1,785 +1,14 @@
 /* =========================================================
-   npc —— 街上的人
-   ---------------------------------------------------------
-   每个人都是有性格的，不是背景板。
-
-   十二种身份：
-     顾客 / 路人 / 店员 / 大爷 / 小孩 / 快递员 /
-     夜跑者 / 上班族 / 厨师 / 保安 / 游客 / 醉汉
-   十一种性格：
-     胆小 / 暴躁 / 好奇 / 冷漠 / 洁癖 / 手机党 / 八卦 / 遛弯 / 懒散 / 好动 / 醉醺醺
-
-   每个身份有独立的速度、体型区间、服装色板、道具池、性格池和台词。
-   外观全部由确定性 hash 生成：同一个 (身份, 格子, 序号) 每局长得一样。
-   身高 0.78–1.22、胖瘦、8 种肤色、12 种发型、帽子/眼镜/口罩/胡子、
-   12 类上衣、条纹/格子/圆点/花色、包/公文包/购物袋/相机/耳机/雨伞。
-
-   性格决定：
-     · 多近才发现你（reactR）
-     · 发现之后是跑、是追、是蹲下来看、还是根本不理
-     · 说的话
-     · 会不会记仇（grudge）：被你搞过一次之后，再见你就直接发作
-
-   和老鼠的互动：
-     · 走近           → 注意到你（看性格）
-     · 冲过去撞       → 撞倒，手里东西掉出来，能抢
-     · 在他旁边拉     → 捂鼻子骂人、绕路、洁癖会去拖
-     · 拉在他脚下     → 踩上去滑倒，人肉保龄球
-     · 点他           → 老鼠扑过去抢东西
-     · 有人被撞/爆炸  → 周围的人围过来拍视频（不看路，可能被下一辆车撞）
-
-   天气（读 G.weather，别人写，这里只读）：
-     · 雨       → 有伞的撑伞（3D 里是真正的伞开合），没伞的跑向屋檐
-     · 雷暴     → 抱头跑向屋檐，蹲在墙根发抖
-     · 雪       → 缩脖子搓手，肩上积雪
-     · 灰烬     → 捂口鼻
-     · 雾       → 眯眼
-     · 湿透     → 衣服变深（3D 里是材质乘色）
-
-   火 / 爆炸：
-     · onFire  → state='burn'：尖叫乱跑、掉道具、伞着火、碰到别人有概率点燃
-     · 烧够 2.4–4.5s → 焦尸（CX.killEnt 收尾；CX 缺席时本地兜底）
-     · launched → 空中翻滚、落地弹一下、爬起或死亡
-     · deathKind='fire' | 'blast' 有各自的倒地姿态
-
-   人被车撞：是他自己走到路上的，扣分；
-             是你逼过去的（惊恐乱跑 / 围观 / 滑倒摔上马路），给大分。
-   ========================================================= */
-
-/* ---------- 身份 ----------
-   speed  正常步速 px/s          tops   上衣类型池（见 TOP_TYPES）
-   props  道具池                 scale  身高倍率区间（全局 0.78–1.22）
-   girth  胖瘦区间               reach  贴脸动手的距离
-   hat    固定帽子               apron  固定围裙
-   gait   步态：normal/old/run/bouncy/drunk
-   carry  手里拎的食物池
-*/
-const NPC_KINDS = {
-  shopper: { name:'顾客', speed: 56, shirt:['#5a7a9a','#8a6a8a','#7a8a5a','#a86a6a','#c8b090'],
-    tops:['coat','sweater','shirt','raincoat'], props:['shopping','bag','umbrella','none'],
-    scale:[0.90,1.10], girth:[0.92,1.26], reach:31, gait:'normal' },
-  walker:  { name:'路人', speed: 74, shirt:['#6a6a7a','#8a5a5a','#5a6a5a','#7a6a4a','#4a5a72'],
-    tops:['tee','hoodie','shirt','coat'], props:['bag','headphones','umbrella','none','none'],
-    scale:[0.92,1.16], girth:[0.86,1.20], reach:34, gait:'normal' },
-  staff:   { name:'店员', speed: 46, shirt:['#c8c0b0','#b8b0a0','#7a8a72'],
-    tops:['apron','shirt','uniform'], props:['none'], apron:true,
-    scale:[0.92,1.06], girth:[0.94,1.20], reach:28, gait:'normal', pants:'#4a4038' },
-  elder:   { name:'大爷', speed: 44, shirt:['#8a8a78','#7a7a6a','#9a8a7a','#6a7060'],
-    tops:['sweater','coat','shirt'], props:['cane','bag','none','none'],
-    scale:[0.84,1.00], girth:[0.96,1.26], reach:30, gait:'old' },
-  kid:     { name:'小孩', speed: 104, shirt:['#d88a5a','#5a9ad8','#8ad85a','#e0c05a','#c85a9a'],
-    tops:['tee','hoodie','jersey'], props:['bag','none','none'],
-    scale:[0.78,0.90], girth:[0.80,1.06], reach:26, gait:'bouncy', hat:[0.0,0.0] },
-  courier: { name:'快递员', speed: 132, shirt:['#e0b032','#3a6ea8','#d86a3a','#2f8a6a'],
-    tops:['vest','raincoat','uniform'], props:['deliverybox'],
-    scale:[0.94,1.14], girth:[0.88,1.14], reach:32, gait:'run', hat:'helmet', pants:'#2f3038' },
-  jogger:  { name:'夜跑者', speed: 118, shirt:['#4a7ab0','#c85a6a','#58a89a','#8a8a5a'],
-    tops:['jersey','tee'], props:['headphones','headphones','none'],
-    scale:[0.90,1.08], girth:[0.78,0.96], reach:33, gait:'run' },
-  commuter:{ name:'上班族', speed: 88, shirt:['#3f4a68','#4a3f52','#40503f','#5a4a3a','#2f3a4a'],
-    tops:['suit','shirt','coat'], props:['briefcase','umbrella','none'],
-    scale:[0.96,1.18], girth:[0.88,1.12], reach:32, gait:'normal', pants:'#2f3340' },
-  chef:    { name:'厨师', speed: 62, shirt:['#f0ece0','#e8e2d4'],
-    tops:['apron','uniform'], props:['none'], apron:true, hat:'toque',
-    scale:[0.94,1.12], girth:[1.00,1.30], reach:30, gait:'normal', pants:'#3a3630' },
-  guard:   { name:'保安', speed: 52, shirt:['#2f3a52','#3a4258','#26303f'],
-    tops:['uniform','vest'], props:['none'], hat:'guardcap',
-    scale:[0.96,1.16], girth:[0.94,1.20], reach:34, gait:'normal', pants:'#232a3a' },
-  tourist: { name:'游客', speed: 40, shirt:['#e07a5a','#f0c05a','#58a8c8','#c86a8a'],
-    tops:['floral','tee','shirt'], props:['camera','umbrella','bag'], hat:[0.55,0.55],
-    scale:[0.88,1.06], girth:[0.90,1.22], reach:30, gait:'normal' },
-  drunk:   { name:'醉汉', speed: 34, shirt:['#7a6a5a','#8a5a4a','#5a6a7a'],
-    tops:['shirt','coat','tee'], props:['bottle','bottle','none'],
-    scale:[0.90,1.12], girth:[1.02,1.30], reach:30, gait:'drunk' }
-};
-
-/* ---------- 性格 ----------
-   reactR  发现距离
-   flee    逃跑倾向 0..1.5
-   chase   会不会追着打
-   watch   会不会蹲下来研究你
-   mop     会不会去收拾地上的东西
-   spread  惊慌传染系数
-   oblivious 走神，反应极慢
-   speedK  移动速度系数
-   stagger 走路发飘（醉汉）
-*/
-const NPC_PERSONAS = {
-  timid:   { key:'timid',   label:'胆小',  reactR:150, flee:1.5, chase:0, watch:0, mop:0, spread:1.0, color:'#9ec8e8' },
-  hothead: { key:'hothead', label:'暴躁',  reactR:112, flee:0.4, chase:1, watch:0, mop:0, spread:0.7, color:'#f08a6a' },
-  curious: { key:'curious', label:'好奇',  reactR:172, flee:0.0, chase:0, watch:1, mop:0, spread:1.2, color:'#e8d08a' },
-  cold:    { key:'cold',    label:'冷漠',  reactR:54,  flee:0.2, chase:0, watch:0, mop:0, spread:0.2, color:'#a8a8b0' },
-  clean:   { key:'clean',   label:'洁癖',  reactR:178, flee:1.2, chase:0, watch:0, mop:1, spread:1.3, color:'#9ee0c0' },
-  phone:   { key:'phone',   label:'手机党',reactR:34,  flee:0.3, chase:0, watch:0, mop:0, spread:0.3, oblivious:1, color:'#b8a8d8' },
-  gossip:  { key:'gossip',  label:'八卦',  reactR:158, flee:1.0, chase:0, watch:0, mop:0, spread:1.6, color:'#f0b0c8' },
-  elder:   { key:'elder',   label:'遛弯',  reactR:118, flee:0.4, chase:0, watch:1, mop:0, spread:0.6, speedK:0.66, color:'#c8c0a0' },
-  lazy:    { key:'lazy',    label:'懒散',  reactR:86,  flee:0.35,chase:0, watch:0, mop:0, spread:0.3, speedK:0.82, color:'#c8c8a8' },
-  athlete: { key:'athlete', label:'好动',  reactR:140, flee:1.1, chase:0, watch:0, mop:0, spread:1.0, speedK:1.2,  color:'#8ad8c0' },
-  drunk:   { key:'drunk',   label:'醉醺醺',reactR:70,  flee:0.3, chase:0, watch:1, mop:0, spread:0.4, speedK:0.7, stagger:1, color:'#d8a878' }
-};
-
-/* 身份 → 容易成为哪种性格（权重表，重复就是权重） */
-const PERSONA_POOL = {
-  shopper: ['timid','timid','cold','phone','gossip','curious','lazy'],
-  walker:  ['timid','timid','hothead','cold','phone','gossip','clean','curious'],
-  staff:   ['cold','clean','gossip','phone','lazy'],
-  elder:   ['elder','elder','clean','gossip','cold'],
-  kid:     ['curious','curious','timid','hothead'],
-  courier: ['hothead','lazy','curious','cold','athlete'],
-  jogger:  ['athlete','athlete','cold','phone'],
-  commuter:['cold','phone','lazy','gossip','hothead'],
-  chef:    ['hothead','clean','lazy','gossip'],
-  guard:   ['cold','cold','hothead','lazy'],
-  tourist: ['curious','gossip','phone','timid'],
-  drunk:   ['drunk','drunk','gossip','hothead','curious']
-};
-
-/* ---------- 台词 ----------
-   每个事件按性格给几句。没写的性格用 any 兜底。
-   身份台词（NPC_ID_LINES）有 55% 的概率优先于性格台词。 */
-const NPC_LINES = {
-  chat: {
-    timid:   ['总觉得脚边有动静……','今天路上有点滑，慢点走','天阴阴的，早点回家吧'],
-    hothead: ['这破路怎么老堵车！','刚擦的皮鞋可别弄脏了','谁把纸箱丢路中间的'],
-    curious: ['听说老城那只老鼠又上新闻了','前面好像挺热闹的','咦，这附近新开了家店？'],
-    cold:    ['下班还得改方案','今天风不小','随便吃点什么算了'],
-    clean:   ['街上灰真大，赶紧走','路边那滩东西看着不对劲','回家先换鞋'],
-    phone:   ['哈哈哈哈这条热搜太离谱了','马上到马上到，拐弯就到','潮湾新闻又出新段子了'],
-    gossip:  ['你听说了吗，刚才有人连环滑倒','听说保险公司今天电话被打爆了','前面路口刚刚好多人围观'],
-    elder:   ['哎呀，遛个弯活动活动筋骨','现在的年轻人走路都不看脚下','天凉了，待会买点热乎的'],
-    lazy:    ['走不动了，找张长椅歇会儿','今天好困啊……','待会去喝杯冰美式'],
-    athlete: ['配速稳住，再来两公里！','今天空气不错，适合慢跑','注意脚下节奏！'],
-    drunk:   ['嗝——刚才那条路怎么在晃','我还能再喝两杯！','咦，家门朝哪边来着'],
-    any:     ['今天潮湾的风挺舒服','待会去前面买点吃的','路上注意看脚下']
-  },
-  notice: {
-    timid:  ['哎？','什么东西','……谁'],
-    hothead:['谁在那儿','干什么的','站住'],
-    curious:['哦？','有点意思','这是啥'],
-    cold:   ['……','啧'],
-    clean:  ['别过来','脏'],
-    phone:  ['……','嗯？'],
-    gossip: ['哎哟','你看那个'],
-    elder:  ['什么东西','谁家的'],
-    lazy:   ['……干嘛','嗯……'],
-    athlete:['哟','跑得挺快'],
-    drunk:  ['嗝','谁啊','……嗯？'],
-    any:    ['？']
-  },
-  panic: {
-    timid:  ['老鼠！！','妈呀！','别过来别过来','啊啊啊'],
-    hothead:['我打死你','站住！','你给我出来'],
-    curious:['哇它好大','这是宠物吗','别跑啊'],
-    cold:   ['……有老鼠','啧'],
-    clean:  ['脏死了！','这谁扫啊','恶心'],
-    phone:  ['等下等下我在拍','啊？','（没抬头）'],
-    gossip: ['有老鼠啊——','快看快看','真的假的'],
-    elder:  ['哎哟喂','这什么世道'],
-    lazy:   ['……别过来','懒得动'],
-    athlete:['嚯','还挺快'],
-    drunk:  ['嗝——老鼠','两只老鼠','我没醉'],
-    any:    ['啊！']
-  },
-  flee: {
-    timid:  ['别过来！','我不吃了','救命'],
-    gossip: ['叫大家一起看','这边这边'],
-    clean:  ['我的鞋！','这地谁拖'],
-    elder:  ['慢点慢点','腰、腰'],
-    any:    ['哎哎哎']
-  },
-  rage: {
-    hothead:['我踩死你','别跑','看我不打死你','今天不走了'],
-    any:     ['站住']
-  },
-  slip: {
-    timid:  ['啪——','哎哟我的腰'],
-    hothead:['谁他妈拉的','我操'],
-    clean:  ['啊啊啊我的裤子','这地我不拖了'],
-    gossip: ['快拍快拍','我摔了'],
-    elder:  ['哎哟喂','扶我一把'],
-    phone:  ['我手机！','屏幕碎了'],
-    any:     ['哎哟']
-  },
-  watch: {
-    curious:['它在干嘛','让我看看','它不怕人？'],
-    gossip:  ['拍下来了','这个能上热门'],
-    elder:   ['现在的老鼠','稀奇'],
-    phone:   ['先拍','哦哦哦'],
-    any:     ['……']
-  },
-  photo: {
-    gossip:  ['咔嚓','这条能火'],
-    curious: ['拍一张','发群里'],
-    phone:   ['等一下','（举起手机）'],
-    any:     ['咔嚓']
-  },
-  smug: {
-    hothead:['再拉一个试试','还敢来'],
-    any:     ['哼']
-  },
-  gross: {
-    timid:  ['噫！','别过来！','我的鞋……'],
-    hothead:['谁这么缺德！','长眼睛了吗','敢往我脚上拉'],
-    curious:['哟，什么味','这谁拉的','有点意思……才怪'],
-    cold:   ['……脏','啧'],
-    clean:  ['啊啊我的鞋！','离我远点！','这地谁拖'],
-    phone:  ['……我鞋上有东西','等下，这什么'],
-    gossip: ['快看快看！','我踩到雷了','拍照拍照'],
-    elder:  ['哎哟喂','谁家没教好啊'],
-    lazy:   ['……好臭','动了动了'],
-    athlete:['嚯！','刚起跑就踩雷'],
-    drunk:  ['我踩到啥了','嗝——谁把巧克力掉地上'],
-    any:    ['什么东西！','脏死了！','谁拉的！']
-  },
-  again: {
-    timid:  ['又是你！','怎么还是这只'],
-    hothead:['你还敢回来','上次没打够'],
-    clean:  ['你上次弄的还没干'],
-    gossip: ['就是它就是它','上次那只'],
-    any:     ['又是你']
-  },
-  /* 着火：这是新加的一组，身份台词也各有一份 */
-  burn: {
-    timid:  ['烫烫烫！','救我！','啊啊啊——'],
-    hothead:['谁点的火！','我烧起来了','操'],
-    curious:['怎么着火了','哦不'],
-    cold:   ['……着火了'],
-    clean:  ['我的衣服！','别烧了'],
-    phone:  ['我手机在烧','先拍……不对'],
-    gossip: ['着火了着火了——','快看那个人'],
-    elder:  ['哎哟喂','救命啊'],
-    lazy:   ['……烫'],
-    athlete:['跑！跑！'],
-    drunk:  ['我着了吗','嗝，好热'],
-    any:    ['啊啊啊——','烫！！','救我']
-  }
-};
-
-/* ---------- 身份台词 ---------
-   每种身份在每个事件里都有一两句自己的话，先于性格台词被抽到。 */
-const NPC_ID_LINES = {
-  shopper: {
-    notice:['这个打折吗','我就看看'],
-    panic: ['我的购物袋！','别撞我'],
-    burn:  ['我的东西还在里面！','刚买的面包——']
-  },
-  walker: {
-    notice:['借过','走路看着点'],
-    panic: ['这街上怎么有老鼠','我绕一下'],
-    burn:  ['我先走了','别追我']
-  },
-  staff: {
-    notice:['欢迎光临','需要什么'],
-    panic: ['别在店里跑','我要叫经理了'],
-    burn:  ['店要烧了！','灭火器呢']
-  },
-  elder: {
-    notice:['小伙子','现在几点了'],
-    panic: ['现在的年轻人','哎哟腰'],
-    burn:  ['我这把老骨头','扶我一下']
-  },
-  kid: {
-    notice:['哇','可以摸吗'],
-    panic: ['妈妈！','好大的老鼠'],
-    burn:  ['好烫！','我错了']
-  },
-  courier: {
-    notice:['有快递','签一下'],
-    panic: ['我车还没锁！','超时了超时了'],
-    burn:  ['我的件！','这一单赔不起']
-  },
-  jogger: {
-    notice:['夜跑第二圈','让一下'],
-    panic: ['心率飙了','我鞋带开了'],
-    burn:  ['我的配速','不跑了不跑了']
-  },
-  commuter: {
-    notice:['赶时间','地铁要没了'],
-    panic: ['我九点开会','别挡路'],
-    burn:  ['我的电脑！','报销怎么办']
-  },
-  chef: {
-    notice:['后厨忙着呢','尝尝？'],
-    panic: ['锅还在火上！','别进厨房'],
-    burn:  ['油锅！','我的帽子着了']
-  },
-  guard: {
-    notice:['这里不能进','登记一下'],
-    panic: ['站住！','我喊人了'],
-    burn:  ['灭火器！','疏散！']
-  },
-  tourist: {
-    notice:['这个角度好','能拍一张吗'],
-    panic: ['我相机！','这是景点吗'],
-    burn:  ['照片还没备份','我的护照']
-  },
-  drunk: {
-    notice:['嗝','再来一杯'],
-    panic: ['我没醉','这老鼠挺大'],
-    burn:  ['怎么这么热','我是不是喝多了']
-  }
-};
-
-const NPC_SURNAME = [
-  '王','李','张','刘','陈','杨','赵','周','吴','徐',
-  '孙','马','朱','胡','郭','何','高','林','罗','郑',
-  '梁','谢','宋','唐','许','韩','冯','邓','曹','彭',
-  '曾','肖','田','董','潘','袁','蔡','蒋','余','杜',
-  '叶','程','苏','魏','吕','丁','沈','姚','卢','傅'
-];
-const NPC_GIVEN_M = [
-  '浩然','宇轩','明哲','志强','俊杰','文博','思远','嘉豪','子涵','天宇',
-  '海涛','振华','建明','晓东','鹏飞','成龙','俊熙','泽宇','宇航','博涛',
-  '明辉','家乐','一鸣','宏伟','志远','瑞霖','凯旋','峻熙','锦程','致远',
-  '浩','磊','涛','杰','伟','勇','超','峰','强','军','辉','斌','翔','洋'
-];
-const NPC_GIVEN_F = [
-  '雨晴','诗涵','梦琪','晓彤','佳怡','欣怡','婉清','若汐','婧琪','雅静',
-  '思琪','语嫣','紫涵','可欣','梦瑶','雪怡','美琳','晨曦','嘉欣','心怡',
-  '文静','怡然','淑芬','海燕','小梅','佩珊','明月','依诺','安琪','子萱',
-  '敏','静','婷','娜','芳','燕','琳','雪','颖','洁','霞','丹','倩','蕾'
-];
-const NPC_GIVEN_ELDER = [
-  '建国','建军','国强','卫国','德华','福海','永福','振邦','明德','长青',
-  '秀兰','桂芳','淑珍','玉梅','桂英','秀英','兰英','翠花','凤兰','素芬',
-  '金莲','春花','宝珍','月娥','富贵','有才','万福','保国','顺发','文海'
-];
-const NPC_GIVEN_KID = [
-  '乐乐','豆豆','轩轩','朵朵','辰辰','果果','糖糖','阳阳','可可','天天',
-  '小宇','小涵','安安','宁宁','佳佳','萌萌','浩浩','彤彤','悠悠','糯米'
-];
-function pickNpcRealName(kind, look, pk, rng){
-  const surname = pk(NPC_SURNAME);
-  if (kind === 'elder') return surname + pk(NPC_GIVEN_ELDER);
-  if (kind === 'kid') return surname + pk(NPC_GIVEN_KID);
-  const femaleHint = !look.beard && (
-    ['long','bun','ponytail','bob'].includes(look.hairStyle) ||
-    (!['buzz','bald','mohawk'].includes(look.hairStyle) && rng() < 0.48)
-  );
-  return surname + pk(femaleHint ? NPC_GIVEN_F : NPC_GIVEN_M);
-}
-
-/* 8 种肤色 / 6 种发色 / 12 种发型 / 12 类上衣 */
-const SKIN_TONES = ['#f0d0b4','#d8ae8e','#c8a184','#b58a68','#e0c0a4','#9c7350','#7a5638','#e8c8a8'];
-const HAIR_TONES = ['#2b2320','#3a2c22','#1e1c22','#5a4636','#8a7a62','#b8b0a0'];
-const PANTS_TONES = ['#3a3540','#4a4038','#2f3a4a','#5a4a3a','#2a2a30',
-                     '#4a4a52','#6a5a48','#33404a','#584a56','#3e4a3a'];
-const HAIR_STYLES = ['short','buzz','bowl','bob','long','bun',
-                     'ponytail','topknot','curly','mohawk','bald','wild'];
-const TOP_TYPES = {
-  tee:      { label:'短袖',     pattern:'solid' },
-  shirt:    { label:'衬衫',     pattern:'stripe' },
-  suit:     { label:'西装',     pattern:'solid' },
-  hoodie:   { label:'卫衣',     pattern:'solid' },
-  raincoat: { label:'雨衣',     pattern:'solid' },
-  apron:    { label:'围裙',     pattern:'solid' },
-  vest:     { label:'反光背心', pattern:'reflect' },
-  floral:   { label:'花衬衫',   pattern:'floral' },
-  coat:     { label:'外套',     pattern:'solid' },
-  sweater:  { label:'毛衣',     pattern:'stripe' },
-  uniform:  { label:'制服',     pattern:'solid' },
-  jersey:   { label:'运动服',   pattern:'number' }
-};
-const HAT_KINDS = ['cap','beanie','sunhat','helmet','toque','guardcap'];
-const HAT_TONES = ['#8a4a3a','#3a4a6a','#4a4a4a','#6a5a3a','#2f5a48','#8a2f3a','#c8b070'];
-const UMB_TONES = ['#2f3a52','#8a3a42','#3a5a48','#6a5a3a','#4a4a5a','#8a6a2f','#b8b0a0'];
-const PROP_TYPES = ['none','bag','briefcase','shopping','camera','headphones','umbrella',
-                    'cane','bottle','deliverybox'];
-
-/* =========================================================
-   确定性随机：同一个 (身份, 格子, 序号) 永远长成同一个人
-   ========================================================= */
-let NPC_SEQ = 0;
-
-function npcHash32(str){
-  let h = 2166136261 >>> 0;
-  const s = String(str);
-  for (let i = 0; i < s.length; i++){
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  h ^= h >>> 15; h = Math.imul(h, 2246822507) >>> 0;
-  h ^= h >>> 13; h = Math.imul(h, 3266489909) >>> 0;
-  return (h ^ (h >>> 16)) >>> 0;
-}
-
-function npcRng(seed){
-  let s = (seed >>> 0) || 0x9e3779b9;
-  return function(){
-    s ^= s << 13; s >>>= 0;
-    s ^= s >>> 17;
-    s ^= s << 5;  s >>>= 0;
-    return s / 4294967296;
-  };
-}
-
-/* 外观签名：验收用。同一套字段 → 同一个字符串。 */
-function npcLookKey(n){
-  const L = (n && n.look) || n || {};
-  return [L.top || 'shirt', L.pattern || 'solid',
-          L.skinIdx === undefined ? L.skin : ('s' + L.skinIdx),
-          L.hairStyle || 'short',
-          L.hatKind || (L.hat ? 'cap' : '-'),
-          L.prop || '-', L.beard || '-', L.mask ? 'mask' : '-',
-          L.glasses ? 'g' : '-',
-          Math.round((L.scale || 1) * 100)].join('|');
-}
-
-function npcScaleOf(look){
-  return clamp((look && look.scale) || 1, 0.78, 1.22);
-}
-
-/* =========================================================
-   生成
-   ========================================================= */
-
-function spawnNPC(kind, tx, ty, opts){
-  opts = opts || {};
-  const def = NPC_KINDS[kind] || NPC_KINDS.walker;
-  const seed = (opts.seed !== undefined && opts.seed !== null)
-    ? (opts.seed >>> 0)
-    : npcHash32(kind + '|' + tx + ',' + ty + '|' + (NPC_SEQ++));
-  const rng = npcRng(seed);
-  const rr = (a, b) => a + (b - a) * rng();
-  const pk = arr => arr[(rng() * arr.length) | 0] || arr[0];
-
-  const pkey = pk(PERSONA_POOL[kind] || PERSONA_POOL.walker);
-  const persona = NPC_PERSONAS[pkey] || NPC_PERSONAS.timid;
-
-  const top = pk(def.tops || ['shirt']);
-  const topDef = TOP_TYPES[top] || TOP_TYPES.shirt;
-  const skinIdx = (rng() * SKIN_TONES.length) | 0;
-  const hairIdx = (rng() * HAIR_STYLES.length) | 0;
-  const hairStyle = HAIR_STYLES[hairIdx];
-
-  /* 帽子：身份固定帽 > 身份概率帽 > 随机（部分发型自带帽） */
-  let hatKind = null;
-  if (typeof def.hat === 'string') hatKind = def.hat;
-  else if (Array.isArray(def.hat) && rng() < def.hat[0]) hatKind = pk(HAT_KINDS);
-  else if (rng() < 0.16) hatKind = pk(['cap','beanie','sunhat','cap']);
-  const hatColor = pk(HAT_TONES);
-
-  /* 胖瘦：身份区间 + 个体抖动；小孩/夜跑者偏瘦，厨师/醉汉偏胖 */
-  const girth = clamp(rr(def.girth[0], def.girth[1]) * (0.94 + rng() * 0.12), 0.76, 1.36);
-
-  /* 身高：身份区间；最后硬夹到 0.78–1.22 */
-  const scale = clamp(rr(def.scale[0], def.scale[1]), 0.78, 1.22);
-
-  /* 上衣图案：基础由类型决定，衬衫/毛衣/外套再随机换成条纹或格子 */
-  let pattern = topDef.pattern;
-  if (pattern === 'solid' && rng() < 0.30){
-    pattern = pk(['stripe','plaid','dots']);
-  } else if ((top === 'shirt' || top === 'sweater') && rng() < 0.35){
-    pattern = 'plaid';
-  }
-  const patternColor = pattern === 'solid' ? null : pk(['#e8e0d0','#2f3a52','#8a3a42',
-    '#d8b070','#4a6a58','#c8b8a8','#553a4a']);
-
-  /* 道具：身份池；雨伞另外有 20% 的“备一把”概率 */
-  let prop = pk(def.props || ['none']);
-  const hasUmb = prop === 'umbrella' || rng() < 0.20;
-  const umbColor = pk(UMB_TONES);
-
-  /* 胡子 / 口罩 / 眼镜 / 手机 */
-  let beard = null;
-  const beardK = rng();
-  if (beardK < 0.30) beard = 'stubble';
-  else if (beardK < 0.44) beard = 'goatee';
-  else if (beardK < 0.52) beard = 'full';
-  if (kind === 'kid') beard = null;
-  const mask = rng() < (kind === 'courier' ? 0.35 : 0.13);
-  const glasses = rng() < (kind === 'commuter' ? 0.46 : (kind === 'elder' ? 0.52 : 0.24));
-  const glassesKind = pk(['square','round','sun']);
-  const phone = persona.key === 'phone' || rng() < 0.18;
-
-  const look = {
-    /* ---- 旧字段（2D 版与旧 rig 都读这些，一个都不能少） ---- */
-    skin: SKIN_TONES[skinIdx],
-    shirt: pk(def.shirt || ['#6a6a7a']),
-    pants: def.pants || pk(PANTS_TONES),
-    hair: pk(HAIR_TONES),
-    hairStyle: hatKind ? (hairStyle === 'bald' ? 'bald' : hairStyle) : hairStyle,
-    hat: hatKind ? hatColor : null,
-    hatColor,
-    glasses,
-    bag: prop === 'bag',
-    phone,
-    apron: !!def.apron || top === 'apron',
-    scale,
-    /* ---- 新字段 ---- */
-    seed,
-    skinIdx,
-    hairIdx,
-    top,
-    topLabel: topDef.label,
-    pattern,
-    patternColor,
-    girth,
-    hatKind,
-    glassesKind,
-    mask,
-    maskColor: pk(['#f0ece4','#cfe0ee','#2f3a48']),
-    beard,
-    prop,
-    hasUmb,
-    umbColor,
-    gait: def.gait || 'normal',
-    shoe: pk(['#2a2622','#3a3028','#4a3a30','#20242a']),
-    bagColor: pk(['#5a4232','#6a4c38','#3a4a5a','#7a5a42','#2f3a34']),
-    accent: pk(['#d8d0c0','#c84a3a','#4a7ab0','#e0b032','#58a87a']),
-    hand: rng() < 0.5 ? 'left' : 'right',       // 拎东西的手
-    stride: 0.82 + rng() * 0.4,                  // 步幅
-    hunch: kind === 'elder' || kind === 'drunk' ? 0.10 + rng() * 0.08 : rng() * 0.04,
-    sig: ''
-  };
-  look.takeaway=kind==='commuter'&&!phone&&!hasUmb&&(prop==='none'||prop==='briefcase'&&look.hand==='left');
-  look.sig = npcLookKey(look);
-
-  return {
-    kind, kindName: def.name, def, persona, look, floor: 0,
-    seed,
-    name: pickNpcRealName(kind, look, pk, rng),
-    x: tx*TILE + TILE/2, y: ty*TILE + TILE/2,
-    vx:0, vy:0, ang: rnd(0, TAU),
-    state: 'walk', t: 0,
-    fear: 0,                 // 0..1，越怕越乱
-    mood: 0,                 // 0 平静 / 1 注意 / 2 慌 / 3 崩
-    grudge: 0,               // 0..3 记仇
-    bubble: null,
-    path: [], pathT: 0,
-    // 视线、短时记忆和动作提示随本人保留，远近模型切换不能重置这些值。
-    attention:0, lookAngle:0, lookDown:0, evidence:0, seenT:0, seesRat:false,
-    socialCd:1+(seed%47)*.074, meeting:null, activity:null,
-    yieldSide:0, yieldT:0, shoulder:0, turnAhead:0, travel:0,
-    bob: rnd(0, TAU),
-    carry: pick(['cheese','milk','chili','chili','banana','banana','soda','soda','durian','durian','glow','coffee','rice','fish','rainbow','ice']),
-    carries: true, dropped: false,
-    reactCd: 0, stolen: 0,
-    slipVx:0, slipVy:0, slipT: 0,
-    dead: false, deadT: 0, deathAng: 0, deathKind: '',
-    culpritT: 0,             // 这期间被撞算玩家的
-    watchPt: null, watchT: 0, photoT: 0, flash: 0,
-    crossT: 0, crossDir: null, crossCd: rnd(3, 12), crossWait: 0, lookBoth: 0,
-    mopTarget: null, mopT: 0,
-    kickCd: 0,
-    sayCd: 0,
-    home: { x: tx, y: ty },
-
-    /* ---- 天气反应（rig 读这些字段摆姿态） ---- */
-    wet: 0,                  // 0..1 衣服湿透程度
-    snow: 0,                 // 0..1 肩上积雪
-    umb: 0,                  // 0..1 伞张开程度
-    umbBurned: false,        // 伞被烧了
-    umbFlipped: 0,           // 伞被风吹翻
-    shiver: 0,               // 0..1 缩脖搓手
-    cover: 0,                // 0..1 捂口鼻
-    squint: 0,               // 0..1 眯眼
-    wxType: 'clear',
-    shelter: null, shelterT: 0, shelterCd: rnd(2, 8),
-    windLean: 0,
-
-    /* ---- 火 / 爆炸（CX 与 rig 都读这些字段） ---- */
-    onFire: null,            // {t,dur,src} —— CX.ignite 写
-    burning: 0,              // 本地闩锁：一旦着了就烧到底
-    burnT: 0,
-    burnDur: 0,
-    burnedOut: false,
-    charred: false,
-    scorch: 0,
-    launched: null,          // {vx,vy,vz,z,spin,rot,...}
-    bounceT: 0,
-    igniteCd: 0,
-    burnSayCd: 0,
-    fireCd: 0
-  };
-}
-
-/* 生成：超市里有顾客/店员/厨师/保安，人行道上有路人/上班族/快递员/夜跑者/游客/醉汉，
-   住宅门口有人，公园有大爷、小孩、夜跑者和醉汉。
-   位置与身份都用固定种子：每局同一条街、同一批人，验收可复现。 */
-function buildNPCs(){
-  G.npcs = [];
-  NPC_SEQ = 0;
-
-  const rng = npcRng(0x51f0cafe);
-  const RI = n => (rng() * n) | 0;
-  const pr = arr => arr[RI(arr.length)] || arr[0];
-
-  const pool = [];                 // { kind, tx, ty }
-  const used = new Set();          // 同一格不站两个人
-  const key = (x, y) => x + ',' + y;
-
-  const oldW = typeof CITY3D !== 'undefined' && CITY3D.LEGACY ? CITY3D.LEGACY.w : COLS;
-  const oldH = typeof CITY3D !== 'undefined' && CITY3D.LEGACY ? CITY3D.LEGACY.h : ROWS;
-  const oldBox = { x0: 2, y0: 2, x1: oldW - 3, y1: oldH - 3 };
-
-  const put = (kind, tx, ty) => {
-    if (tx < oldBox.x0 || ty < oldBox.y0 || tx > oldBox.x1 || ty > oldBox.y1) return false;
-    if (isRoadCell(tx,ty) || isBlockedTileStatic(tx, ty)) return false;
-    if (!npcPassable((tx + 0.5) * TILE, (ty + 0.5) * TILE, 11)) return false;
-    if (used.has(key(tx, ty))) return false;
-    used.add(key(tx, ty));
-    pool.push({ kind, tx, ty });
-    return true;
-  };
-
-  const tilesOf = (ch, box) => {
-    const out = [];
-    const x0 = box ? Math.max(oldBox.x0, box.x0) : oldBox.x0;
-    const x1 = box ? Math.min(oldBox.x1, box.x1) : oldBox.x1;
-    const y0 = box ? Math.max(oldBox.y0, box.y0) : oldBox.y0;
-    const y1 = box ? Math.min(oldBox.y1, box.y1) : oldBox.y1;
-    for (let ty = y0; ty <= y1; ty++){
-      for (let tx = x0; tx <= x1; tx++){
-        if (tileFloorKindStatic(tx, ty) !== ch) continue;
-        if (isBlockedTileStatic(tx, ty)) continue;
-        out.push({ x: tx, y: ty });
-      }
-    }
-    return out;
-  };
-
-  /* ---- 超市：卖场里的顾客 + 收银台边的店员 + 后厨的厨师 + 门口保安 ---- */
-  for (const m of SUPERMARKETS){
-    const spots = tilesOf('c2', { x0: m.bx0+1, x1: m.bx1-1, y0: m.by0+1, y1: m.by1-1 });
-    if (!spots.length) continue;
-    const take = () => spots.length ? spots.splice(RI(spots.length), 1)[0] : null;
-
-    const nShopper = Math.min(10, 6 + (m.id % 4));
-    for (let i = 0; i < nShopper; i++){
-      const sp = take(); if (!sp) break;
-      put('shopper', sp.x, sp.y);
-    }
-    /* 店员只放在收银台那一带（卖场南边） */
-    const cashRow = spots.filter(sp => sp.y >= m.by1 - 4);
-    for (let i = 0; i < 3 && cashRow.length; i++){
-      const k = RI(cashRow.length);
-      const sp = cashRow.splice(k, 1)[0];
-      put('staff', sp.x, sp.y);
-    }
-    /* 厨师 / 保安：各一个，随机落在卖场里 */
-    const chefSp = take(); if (chefSp) put('chef', chefSp.x, chefSp.y);
-    const guardSp = take(); if (guardSp) put('guard', guardSp.x, guardSp.y);
-    const shopper2 = take(); if (shopper2) put('shopper', shopper2.x, shopper2.y);
-  }
-
-  /* ---- 人行道：六种街头身份轮流撒（限定在老城区内） ---- */
-  const walkTiles = tilesOf('y');
-  const streetKinds = ['walker','walker','commuter','courier','jogger','tourist','drunk','walker','commuter','courier'];
-  for (let i = 0; i < 44 && walkTiles.length; i++){
-    const sp = walkTiles.splice(RI(walkTiles.length), 1)[0];
-    put(streetKinds[i % streetKinds.length], sp.x, sp.y);
-  }
-
-  /* ---- 住宅门口：收快递的、下班的、喝多了找不着门的 ---- */
-  for (const r of RESIDENCES){
-    if (rng() < 0.62){
-      const kind = pr(['walker','walker','courier','commuter','drunk','tourist']);
-      put(kind, r.bx0 + 1, r.by1 + 1);
-    }
-  }
-
-  /* ---- 公园：大爷、小孩、夜跑者、游客、醉汉 ---- */
-  const parkTiles = tilesOf('z');
-  const parkKinds = ['elder','kid','jogger','elder','kid','tourist','drunk','kid','elder'];
-  for (let i = 0; i < 24 && parkTiles.length; i++){
-    const sp = parkTiles.splice(RI(parkTiles.length), 1)[0];
-    put(parkKinds[i % parkKinds.length], sp.x, sp.y);
-  }
-
-  /* ---- 兜底：每种身份至少 3 个，保证抽样一定看得全 ---- */
-  const count = Object.create(null);
-  for (const p of pool) count[p.kind] = (count[p.kind] || 0) + 1;
-  const freeTiles = MAP[0].free.filter(f =>
-    f.x >= oldBox.x0 && f.y >= oldBox.y0 && f.x <= oldBox.x1 && f.y <= oldBox.y1 &&
-    !isRoadCell(f.x, f.y) && !used.has(key(f.x, f.y)));
-  const need = [];
-  for (const k in NPC_KINDS){
-    const c = count[k] || 0;
-    for (let i = c; i < 3; i++) need.push(k);
-  }
-  for (const k of need){
-    if (!freeTiles.length) break;
-    const sp = freeTiles.splice(RI(freeTiles.length), 1)[0];
-    put(k, sp.x, sp.y);
-  }
-
-  /* ---- 按身份轮转排顺序：G.npcs 前 40 个一定覆盖全部 12 种 ---- */
-  const groups = Object.create(null);
-  for (const p of pool){
-    (groups[p.kind] || (groups[p.kind] = [])).push(p);
-  }
-  const order = [];
-  const kinds = Object.keys(NPC_KINDS).filter(k => groups[k] && groups[k].length);
-  let left = pool.length;
-  while (left > 0){
-    for (const k of kinds){
-      const g = groups[k];
-      if (!g || !g.length) continue;
-      order.push(g.shift());
-      left--;
-      if (order.length >= 76) break;
-    }
-    if (order.length >= 76) break;
-  }
-
-  for (const p of order) G.npcs.push(spawnNPC(p.kind, p.tx, p.ty));
-
-  /* 身高区间用满：最矮的小孩 0.78、最高的上班族 1.22。
-     只改 look，不动位置；模型在 build 之后才创建，所以比例会跟着更新。 */
-  let shortest = null, tallest = null;
-  for (const n of G.npcs){
-    if (n.kind === 'kid' && (!shortest || n.look.scale < shortest.look.scale)) shortest = n;
-    if (!tallest || n.look.scale > tallest.look.scale) tallest = n;
-  }
-  if (shortest){ shortest.look.scale = 0.78; shortest.look.sig = npcLookKey(shortest.look); }
-  if (tallest){ tallest.look.scale = 1.22; tallest.look.sig = npcLookKey(tallest.look); }
-}
-
-/* =========================================================
-   说话
-   ========================================================= */
-function npcSay(n, key, force){
-  if (!n) return;
-  if (!force && n.bubble && n.bubble.life > 0.5) return;
-  /* 记仇的人再见到你，说的是"又是你"那一套。
-     注意 pick() 只接受数组，别把整张表传进去（会得到 undefined）。 */
-  let tbl = NPC_LINES[key];
-  if (key === 'panic' && n.grudge >= 2 && NPC_LINES.again) tbl = NPC_LINES.again;
-  if (!tbl) return;
-  let pool = tbl[n.persona.key];
-  if (!pool || !pool.length) pool = tbl.any;
-
-  /* 身份台词：55% 概率优先，让快递员说快递员的话、厨师说后厨的话 */
-  const idTbl = NPC_ID_LINES[n.kind];
-  if (idTbl && idTbl[key] && idTbl[key].length && Math.random() < 0.55){
-    pool = idTbl[key];
-  }
-  if (!pool || !pool.length) return;
-  const txt = pick(pool);
-  if (typeof txt !== 'string') return;
-  n.bubble = { txt, life: 2.0, max: 2.0 };
-  if (typeof TideSpeech !== 'undefined') TideSpeech.npc(n, txt, key);
-}
-
-/* =========================================================
    火 / 爆炸 / 天气 / 屋檐
    ---------------------------------------------------------
    这里只写模拟层字段，姿态交给 game/rig-human.js：
      · onFire / burning / burnT / burnDur / charred / burnedOut
      · launched = { vx, vy, vz, z, spin, rot, bounces, power, fatal }
      · wet / snow / umb / umbFlipped / shiver / cover / squint / windLean
-   CX 在的时候由 CX 收尾（killEnt / killfeed），CX 缺席也能自己跑完。
+   CX 负责火势、抛飞和伤亡。行人和巡警在此同步动作和行为。
    ========================================================= */
 
 function npcNum(v, d){ return (typeof v === 'number' && isFinite(v)) ? v : d; }
-
-/* chaos.js 在的时候，燃烧计时、判死、传火、抛飞积分都由 CX.update 管；
-   这里只补表现（尖叫 / 掉东西 / 烧伞 / 姿态）。2D 版没有 CX，走本地完整逻辑。 */
-function npcHasCX(){
-  return (typeof CX !== 'undefined') && CX &&
-         typeof CX.ignite === 'function' && typeof CX.update === 'function';
-}
 
 function npcDamp(cur, target, rate, dt){
   return cur + (target - cur) * (1 - Math.exp(-rate * Math.max(0, dt)));
@@ -830,45 +59,6 @@ function npcStartBurn(n, dur, src){
   n.fireCd = 0.3;
   npcSay(n, 'burn', true);
   return true;
-}
-
-/* 点燃：CX 在就交给 CX（它写 onFire），不在就自己写 */
-function npcIgnite(n, opts){
-  if (!n || n.dead || n.charred || n.launched) return false;
-  if (n.onFire || n.burning) return false;
-  opts = opts || {};
-  const dur = clamp(npcNum(opts.dur, rnd(2.4, 4.5)), 1.2, 9);
-  const src = opts.src || 'fire';
-  if (typeof CX !== 'undefined' && CX && typeof CX.ignite === 'function'){
-    let ok = true;
-    try { ok = CX.ignite(n, { dur, src, power: opts.power }); }
-    catch (e){ ok = true; }
-    if (ok === false) return false;
-  }
-  const od = n.onFire && npcNum(n.onFire.dur, dur) || dur;
-  if (!n.onFire) n.onFire = { t: 0, dur, src };
-  npcStartBurn(n, od, src);
-  G.npcBurns = (G.npcBurns || 0) + 1;
-  if (typeof addText === 'function'){
-    addText(n.x, n.y - 46, n.name + ' 着火了！', '#ff9a5a', 12);
-  }
-  return true;
-}
-
-/* 烧完：charred + deathKind='fire'；CX 负责判死/记分，缺席时本地兜底 */
-function npcBurnOut(n){
-  if (!n || n.burnedOut || n.dead) return;
-  n.burnedOut = true;
-  n.charred = true;
-  n.deathKind = 'fire';
-  n.scorch = 1;
-  n.burning = 0;
-  n.onFire = null;
-  n.launched = null;
-  if (typeof CX !== 'undefined' && CX && typeof CX.killEnt === 'function'){
-    try { CX.killEnt(n, 'fire', { respawn: 9 }); } catch (e){}
-  }
-  if (!n.dead) npcDie(n, 'fire', { deadT: 9 });
 }
 
 /* 统一的倒地入口：deathKind 决定 rig 的姿态与颜色 */
@@ -928,67 +118,6 @@ function npcLaunch(n, opts){
   n._fatalLaunch = opts.fatal ? 1 : 0;
   npcSay(n, 'panic', true);
   return true;
-}
-
-/* 抛飞物理：抛物线 + 落地弹一下 + 爬起/死亡。由 updateNPCs 每帧调用。 */
-function npcLaunchStep(n, dt){
-  if (!n.launched) return false;
-  const L = n.launched;
-  n.state = 'launched';
-  n.fear = 1.5;
-  /* CX 可能只写 vx/vy/vz，没写 spin/rot：补一个翻滚，别像一根棍子平移 */
-  if (!L.spin) L.spin = (npcNum(L.vx, 0) + 1) >= 0 ? 6.5 : -6.5;
-  L.rot = npcNum(L.rot, 0);
-  L.t = npcNum(L.t, 0);
-  L.z = Math.max(0.02, npcNum(L.z, 0.10));
-
-  L.z = npcNum(L.z, 0.02) + npcNum(L.vz, 0) * dt;
-  L.vz = npcNum(L.vz, 0) - 26 * dt;          // 略夸张的重力，落地更干脆
-  L.rot = npcNum(L.rot, 0) + npcNum(L.spin, 0) * dt;
-  const prevX = n.x, prevY = n.y;
-  n.x += npcNum(L.vx, 0) * dt;
-  n.y += npcNum(L.vy, 0) * dt;
-  if (typeof resolveTile === 'function'){
-    resolveTile(n, 11, prevX, prevY);
-    if (Math.hypot(n.x - (prevX + npcNum(L.vx, 0) * dt), n.y - (prevY + npcNum(L.vy, 0) * dt)) > 2){
-      L.vx *= -0.35; L.vy *= -0.35;
-    }
-  }
-  n.x = clamp(n.x, minWorldX()+12, W - TILE - 12);
-  n.y = clamp(n.y, minWorldY()+12, H - TILE - 12);
-
-  if (L.z > 0) return true;
-
-  /* 落地 */
-  L.z = 0;
-  const impact = Math.abs(npcNum(L.vz, 0));
-  if (impact > 4.0 && npcNum(L.bounces, 0) < 1){
-    L.vz = impact * 0.34;                    // 弹一下，但弹不高
-    L.bounces = 1;
-    L.spin *= 0.55;
-    L.vx *= 0.62; L.vy *= 0.62;
-    n.bounceT = 0.24;
-    if (typeof burst === 'function') burst(n.x, n.y, 5, '#c8b8a0', 110);
-    return true;
-  }
-
-  /* 停稳：重的摔死，轻的爬起来继续跑 */
-  const fatal = !!L.fatal || npcNum(L.power, 1) >= 1.6 || impact > 7.2;
-  n.launched = null;
-  n.bounceT = 0.35;
-  if (fatal){
-    npcDie(n, 'blast', { deadT: 8, ang: n.ang + Math.PI * 0.5 });
-  } else {
-    n.state = 'flee';
-    n.t = 0;
-    n.slipT = 0;
-    n.fear = 1.5;
-    n.grudge = Math.min(3, n.grudge + 1);
-    n.culpritT = Math.max(n.culpritT, 9);
-    npcSay(n, 'panic', true);
-    if (typeof addText === 'function') addText(n.x, n.y - 30, n.name + ' 爬起来了', '#d8c8a8', 11);
-  }
-  return false;
 }
 
 /* 找一处屋檐：贴着墙 / 承重墙 / 物件的空地，跑过去躲雨 */
@@ -1148,7 +277,7 @@ function npcRespawn(n){
   n.slipT = 0;
 }
 
-/* CX 接管时的燃烧表现：不计时、不传火、不加火、不判死 */
+// 保留原有燃烧反应和尖叫时机，生命周期由 CX 更新。
 function npcFirePresentation(n, dt){
   if (n.onFire && !n.burning) npcStartBurn(n, n.onFire.dur, n.onFire.src);
   if (n.burning && !n.onFire){
@@ -1168,66 +297,6 @@ function npcFirePresentation(n, dt){
     }
   }
 }
-
-/* 每帧的火处理：已烧的继续烧（并且会点燃别人），没烧的靠近火会被点 */
-function npcReactFire(n, dt){
-  if (!n || n.dead) return false;
-
-  if (n.onFire && !n.burning) npcStartBurn(n, n.onFire.dur, n.onFire.src);
-
-  if (n.burning){
-    n.burnT += dt;
-    n.fear = 1.5;
-    n.mood = 3;
-    if (!n.launched){
-      n.state = 'burn';
-      n.burnSayCd -= dt;
-      if (n.burnSayCd <= 0){
-        n.burnSayCd = rnd(1.1, 1.9);
-        npcSay(n, 'burn', true);
-      }
-      /* 碰到别人有概率点着 */
-      n.igniteCd -= dt;
-      if (n.igniteCd <= 0){
-        n.igniteCd = 0.42;
-        for (const o of G.npcs){
-          if (o === n || o.dead || o.launched || o.burning || o.onFire) continue;
-          if (dist(o.x, o.y, n.x, n.y) > 32) continue;
-          if (Math.random() < 0.30 * (1 - (o.wet || 0) * 0.7)){
-            npcIgnite(o, { src: 'npc', dur: rnd(2.4, 4.5), power: 0.8 });
-          }
-        }
-      }
-      /* 脚下留一点火，烧过的地会焦 */
-      n.fireCd -= dt;
-      if (n.fireCd <= 0 && typeof addFire === 'function'){
-        n.fireCd = rnd(0.55, 0.95);
-        addFire(n.x + rnd(-7, 7), n.y + rnd(-5, 5), 0, rnd(8, 14));
-        n.scorch = Math.max(n.scorch || 0, 0.7);
-      }
-    }
-    if (n.burnT >= n.burnDur) npcBurnOut(n);
-    return true;
-  }
-
-  /* 靠近明火 */
-  if (n.launched) return false;
-  const fires = (typeof G !== 'undefined' && G.fires) ? G.fires : null;
-  if (fires && fires.length){
-    for (const f of fires){
-      if (f.sceneryOnly || f.floor !== 0 || !TideFire.local(f)) continue;
-      const r = 24 + npcNum(f.r, 18);
-      if (dist(n.x, n.y, f.x, f.y) > r) continue;
-      if (Math.random() < dt * 1.5 * (1 - n.wet * 0.85)){
-        npcIgnite(n, { src: 'fire', dur: rnd(2.4, 4.5), power: 1 });
-        return true;
-      }
-      break;
-    }
-  }
-  return false;
-}
-
 
 // 视线先于身体转动。记住的是刚才看见的位置，离开视野后不会继续跟踪。
 function npcLook(n,x,y,down,time){
@@ -1283,7 +352,7 @@ function npcReactToRat(n,d,dt){
     npcAlertAuthorities(n,rat.x,rat.y);
   }
   // 卡皮巴拉和金丝熊没惹事时不挨打，贴上来只会被摸。
-  if(peopleCanHunt() && (!npcAdoresHero() || n.grudge>0) && d<NPC_REACH[n.kind] && n.kickCd<=0 && rat.inv<=0 && Math.random()<dt*3.2){
+  if((!npcAdoresHero() || n.grudge>0) && d<NPC_REACH[n.kind] && n.kickCd<=0 && rat.inv<=0 && Math.random()<dt*3.2){
     npcSwat(n,d);return true;
   }
   if(n.reactCd<=0 && !n.noticeCd && (!n.familiar || n.grudge>0)){
@@ -1294,7 +363,7 @@ function npcReactToRat(n,d,dt){
 }
 function npcAfterNotice(n){
   const p=n.persona;
-  if(peopleCanHunt() && (p.chase || n.grudge>=2) && n.grudge>=1){n.state='rage';npcSay(n,'rage',true);}
+  if((p.chase || n.grudge>=2) && n.grudge>=1){n.state='rage';npcSay(n,'rage',true);}
   else if(npcAdoresHero() && !n.grudge){
     // 卡皮巴拉和金丝熊不吓人：想摸的走过来，其余的人看两眼或照常走。
     if(npcStartPet(n))return;
@@ -1498,10 +567,7 @@ function npcTickEmotion(n,dt){
     n.poopCoat = Math.max(0, n.poopCoat - washRate * dt);
     if (n.poopCoat <= 0.01){ n.poopCoat = 0; n.poopHits = 0; n.poopShameUntil = 0; }
   }
-  if (n.bubble){
-    if (!Number.isFinite(n.bubble.life)) n.bubble = null;
-    else { n.bubble.life -= dt; if (n.bubble.life <= 0) n.bubble = null; }
-  }
+  tickNpcBubble(n,dt);
 }
 
 function npcNotice(n){
@@ -1534,7 +600,7 @@ function npcPanic(n, level, fromRat,source){
     n.culpritT = Math.max(n.culpritT, 9);
   }
 
-  if (peopleCanHunt() && (n.persona.chase || n.grudge >= 2) && n.grudge >= 1 && level >= 1){
+  if ((n.persona.chase || n.grudge >= 2) && n.grudge >= 1 && level >= 1){
     if (n.state !== 'rage'){
       n.state = 'rage';
       n.t = 0;
@@ -1580,7 +646,7 @@ function npcStartle(n, power){
   addNoise(14, n.x, n.y, n.rail);
   questTick('npcscream', 1);
 
-  if (peopleCanHunt() && (n.persona.chase || n.persona.key !== 'timid') && n.grudge >= 2){
+  if ((n.persona.chase || n.persona.key !== 'timid') && n.grudge >= 2){
     n.state = 'rage'; n.t = 0;
     npcSay(n, 'rage', true);
     return;
@@ -1600,7 +666,7 @@ function ratHitNPCs(){
     if (n.dead || n.rail || (n.floor || 0) !== (G.floor || 0)) continue;
     if (n.state === 'slip' || n.state === 'downed' || n.state === 'poopBuried' || n.state === 'poopFaint' || n.launched || n.burning) continue;
     if (dist(n.x, n.y, rat.x, rat.y) > 23) continue;
-    if(CONTACT3.ready && !CONTACT3.sight(rat.x,rat.y,n.x,n.y))continue;
+    if(contactWorld.ready && !contactWorld.sight(rat.x,rat.y,n.x,n.y))continue;
     rat.smashCool = 0.4;
     rat.dashT = 0;
     npcKnockDown(n, Math.atan2(n.y - rat.y, n.x - rat.x));
@@ -1700,7 +766,7 @@ const NPC_REACH = { shopper: 30, walker: 34, staff: 28, elder: 30, kid: 26,
                     guard: 34, tourist: 30, drunk: 28 };
 
 function npcSwat(n, d){
-  if (!peopleCanHunt() || rat.hidden>0 || rat.inv>0 || G.inPipe) return;
+  if (rat.hidden>0 || rat.inv>0 || G.inPipe) return;
   const cooldown = n.persona.key === 'hothead' ? 1.5 : 2.4;
   n.grudge = Math.min(3, n.grudge + 1);
   n.culpritT = Math.max(n.culpritT, 6);
@@ -1936,7 +1002,7 @@ function npcGetHitByCar(n, car){
      · G.lives <= 1 时只打晕、不致死（必须留一条命给别的东西）
    --------------------------------------------------------- */
 function npcKickRat(n,cooldown=2.6){
-  if (!peopleCanHunt() || rat.hidden>0 || rat.inv>0 || G.inPipe || G3.catchState()) return;
+  if (rat.hidden>0 || rat.inv>0 || G.inPipe || G3.catchState()) return;
   if (n.kickCd > 0) return;
   n.kickCd = cooldown;
 
@@ -1994,7 +1060,7 @@ function npcFindPath(n, gx, gy, floor, retryDelay = 0.6){
 let _npcDestBudget = 4, _npcShelterBudget = 3;
 // 同帧只允许一个专属任务接管移动。反应中的角色仍交给原有的通用行为。
 function npcAssignment(n,dt,background){
-  if(!NpcRoster.able(n)||n.state==='poopFaint'){
+  if(!NpcRoster.mobile(n)){
     if(n._wsTask)TideWorldSystems.releaseTask(n);
     return false;
   }
@@ -2018,36 +1084,12 @@ function updateNPCs(dt,background=false){
   const spreadNow = G.npcSpreadT <= 0;
   if (spreadNow) G.npcSpreadT = 0.22;
 
-  const cxOn = npcHasCX();
   const baseDt = dt;
   G._npcTick = ((G._npcTick || 0) + 1) & 1023;
 
   for (const n of G.npcs){
-    dt = baseDt;
-    /* 20× 城市：只跑玩家附近的 NPC 状态机。远处的人不需要每帧寻路；
-       玩家走近时他们会从冻结状态继续。 */
-    if (n.jetLift) continue;
-    const ndx = n.x - rat.x, ndy = n.y - rat.y, nd2 = ndx * ndx + ndy * ndy;
-    if (nd2 > (180 * TILE) * (180 * TILE)){ n._bgDt = 0; continue; }
-    const isPlainWalk = !n.dead && !n.launched && !n.burning &&
-        n.state === 'walk' && !n.alarm && !n.seesRat && !n.evidence;
-    if (isPlainWalk && nd2 > (130 * TILE) * (130 * TILE)){ n._bgDt = 0; continue; }
-    if (isPlainWalk && nd2 > (20 * TILE) * (20 * TILE) &&
-        (typeof CL3 === 'undefined' || !CL3.inView(n.x / TILE, n.y / TILE, 0))){
-      n._bgDt = (n._bgDt || 0) + baseDt;
-      if ((((n.seed | 0) & 255) + G._npcTick) % 6 !== 0) continue;
-      dt = Math.min(0.16, n._bgDt); n._bgDt = 0;
-    } else if (isPlainWalk && nd2 > (60 * TILE) * (60 * TILE)){
-      n._bgDt = (n._bgDt || 0) + baseDt;
-      if ((((n.seed | 0) & 255) + G._npcTick) % 6 !== 0) continue;
-      dt = Math.min(0.16, n._bgDt); n._bgDt = 0;
-    } else if (isPlainWalk && nd2 > (32 * TILE) * (32 * TILE)){
-      n._bgDt = (n._bgDt || 0) + baseDt;
-      if ((((n.seed | 0) & 255) + G._npcTick) % 3 !== 0) continue;
-      dt = Math.min(0.16, n._bgDt); n._bgDt = 0;
-    } else if (n._bgDt) {
-      dt = Math.min(0.16, baseDt + n._bgDt); n._bgDt = 0;
-    }
+    dt=pedestrianStep(n,baseDt,G._npcTick,CL3.inView);
+    if(dt===null)continue;
     if(background && (n.dead || n.launched || n.burning || !['walk','cross'].includes(n.state)))continue;
     /* ---- 死：躺一会儿，从人行道另一头再来 ---- */
     if (n.dead){
@@ -2056,9 +1098,7 @@ function updateNPCs(dt,background=false){
       /* 焦尸/炸尸躺得久一点；deadT 到了就重生，重生会清空燃烧痕迹 */
       if (n.burning) n.burning = 0;
       if (n.onFire) n.onFire = null;
-      if (!isFinite(n.deadT)) n.deadT = 1;      // 外部写坏的计时器兜底
-      /* NPC 的尸体最多躺 9 秒就重生（CX 给 13 秒，统一压到 9；
-         若哪天 CX 再误判成 owner 写成 999，这条也兜得住）。 */
+      // 行人最多等待 9 秒，重生点仍须避开玩家视野。
       if (n.deadT > 9) n.deadT = 9;
       n.deadT -= dt;
       if (n.deadT <= 0) npcRespawn(n);
@@ -2068,26 +1108,12 @@ function updateNPCs(dt,background=false){
     /* ---- 天气通道：湿衣 / 积雪 / 伞 / 缩脖 / 捂口鼻 / 眯眼 ---- */
     npcWeather(n, dt);
 
-    /* ---- 抛飞：CX 在时由 CX.update 积分，这里只同步状态、跳过状态机 ---- */
-    if (n.launched){
-      if (DeliveryRide.bike(n)) DeliveryTraffic.onRiderDisturbed(n);
-      if (cxOn){
-        n.state = 'launched';
-        if (n.bubble){
-    if (!Number.isFinite(n.bubble.life)) n.bubble = null;
-    else { n.bubble.life -= dt; if (n.bubble.life <= 0) n.bubble = null; }
-  }
-        continue;
-      }
-      npcLaunchStep(n, dt);
-      if (n.dead) continue;
-      if (n.launched){
-        if (n.bubble){
-    if (!Number.isFinite(n.bubble.life)) n.bubble = null;
-    else { n.bubble.life -= dt; if (n.bubble.life <= 0) n.bubble = null; }
-  }
-        continue;                       // 空中不跑状态机、不踩屎、不撞车
-      }
+    // CX 统一计算抛飞，空中不推进步行或专属路线。
+    if(n.launched){
+      if(DeliveryRide.bike(n))DeliveryTraffic.onRiderDisturbed(n);
+      n.state='launched';
+      tickNpcBubble(n,dt);
+      continue;
     }
 
     /* CX 落地后会把 state 设成 'downed'；如果它只清了 launched，
@@ -2103,11 +1129,7 @@ function updateNPCs(dt,background=false){
       n.t = 0;
     }
 
-    /* ---- 火：CX 管计时/判死/传火，本地只管表现；2D 无 CX 时走完整逻辑 ---- */
-    if (!background){
-      if (cxOn) npcFirePresentation(n, dt);
-      else npcReactFire(n, dt);
-    }
+    if(!background)npcFirePresentation(n,dt);
     if (n.dead) continue;
 
     n.bob += dt * (2 + Math.hypot(n.vx,n.vy)*0.045);
@@ -2118,7 +1140,7 @@ function updateNPCs(dt,background=false){
         DeliveryTraffic.onRiderDisturbed(n);
         stepPX = n.x; stepPY = n.y;
       }else{
-        if(n.bubble){n.bubble.life-=dt;if(n.bubble.life<=0)n.bubble=null;}
+        tickNpcBubble(n,dt);
         continue;
       }
     }
@@ -2139,7 +1161,7 @@ function updateNPCs(dt,background=false){
     if(postGoneKind)npcLosePost(n,postGoneKind,background);
     if(n.tripT1&&n.state==='walk'&&!n.burning&&!n.onFire&&!n.launched&&!n.stun&&
        TIDE_PASSENGERS.move(n,dt,background))continue;
-    if(n.airportStaff && NpcRoster.able(n) && n.state!=='poopFaint'){
+    if(n.airportStaff && NpcRoster.mobile(n)){
       TIDE_STAFF.move(n,dt,background);
       continue;
     }
@@ -2269,7 +1291,7 @@ function updateNPCs(dt,background=false){
         /* 跑归跑，贴上来还是会抬手打一下 ——
            "有攻击性但不主动追"就是这种感觉：他不敢追你，
            但你敢凑上去，他会踹。 */
-        if (!n.fleeGoal && n.seesRat && peopleCanHunt() && d < NPC_REACH[n.kind] && n.kickCd <= 0 &&
+        if (!n.fleeGoal && n.seesRat && d < NPC_REACH[n.kind] && n.kickCd <= 0 &&
             G.floor === 0 && !G.inHole && Math.random() < dt * 2.2){
           npcSwat(n, d);
           break;
@@ -2288,7 +1310,7 @@ function updateNPCs(dt,background=false){
         if(!background && npcAvoidPursuit(n,dt))break;
         const d=n.seenT?Math.hypot(n.lastX-n.x,n.lastY-n.y):Infinity;
         // 暴躁也只在自家/脚边这一段发作，跑出这个范围就骂两句收手
-        if (!peopleCanHunt() || d > 190 || n.t > 7 || G.inHole || rat.hidden>0){
+        if (d > 190 || n.t > 7 || G.inHole || rat.hidden>0){
           n.state = 'walk'; n.t = 0; n.pathT = 0;
           n.grudge = Math.max(0, n.grudge - 1);
           break;
@@ -2409,7 +1431,7 @@ function updateNPCs(dt,background=false){
           n.grudge = Math.min(3, n.grudge + 1);
           npcSay(n, 'panic');
           Antics.hop(n);
-          if (peopleCanHunt() && n.persona.chase){ n.state = 'rage'; n.t = 0; }
+          if (n.persona.chase){ n.state = 'rage'; n.t = 0; }
         }
         break;
       }
@@ -2470,7 +1492,7 @@ function updateNPCs(dt,background=false){
           n.poopCoat = 1;
           n.poopHits = 0;
           n.t = 0; n.path = []; n.pathT = 0;
-          if (peopleCanHunt() && (n.persona?.chase || n.persona?.key === 'hothead')){
+          if ((n.persona?.chase || n.persona?.key === 'hothead')){
             n.state = 'rage'; n.lastX = rat.x; n.lastY = rat.y; n.seenT = 4;
             n.bubble = { txt: '你完蛋了！！站住！！', life: 2.2, max: 2.2 };
           } else {
@@ -2703,27 +1725,6 @@ function npcNearestSidewalk(n){
    决定停留多久；遇到家具、围栏时不从弯道的内侧抄近路。 */
 const npcNeighbours=new Map();
 const npcBySeed=new Map();
-// 每半周期落一只脚。以实际路程（米）驱动，人物缩放、坡度、步幅和步声共用同一拍。
-// 相位留在演员身上，换远景模型、重新入镜、换车都不会强制迈出同一只脚。
-function humanStride(n,metres,dt,grade=0){
-  if(!(dt>0))return;
-  const look=n.look||n,scale=look.scale||n.scale||1;
-  const speed=metres/(dt*scale);
-  const run=clamp((speed-1.95)/1.28,0,1);
-  const style=look.gait==='old'?.86:look.gait==='drunk'?.92:look.gait==='bouncy'?.95:1;
-  const stride=clamp(.5+.5*(look.stride||1),.87,1.13)*style;
-  const target=clamp((.31+.21*speed)*stride,.315,.68+.46*run)*(1-.67*Math.abs(grade));
-  const k=1-Math.exp(-dt*8);
-  const length=n.stepLength??target;
-  n.stepLength=length+(target-length)*k;
-  n.runMix=(n.runMix||0)*(1-k)+run*k;
-  n.stepWeight=(n.stepWeight||0)*(1-k)+clamp(speed/.65,0,1)*k;
-  const phase=n.stepPhase??((n.seed??n.id??0)%97)/97*TAU;
-  const next=phase+Math.min(Math.PI*.92,Math.PI*metres/(scale*n.stepLength));
-  n.footfall=Math.floor(next/Math.PI)!==Math.floor(phase/Math.PI);
-  n.stepPhase=next%TAU;
-  n.travel=(n.travel||0)+metres;
-}
 const _npcBucketPool = [];
 const _stinkyNpcs = [];
 let _npcIndexTick = -1, _npcIndexLen = -1;
@@ -2926,8 +1927,8 @@ function npcPassable(x,y,r=11,self=null){
   }
   if(isRoadPoint(x,y))return false;
   if(!G.inBuilding && typeof CITY3D!=='undefined' && CITY3D.stationApproachAt(x/TILE,y/TILE))return false;
-  return CONTACT3.ready?
-    !CONTACT3.blocked(x,y,r,0,1.42,self):!isBlockedAt(x,y,r);
+  return contactWorld.ready?
+    !contactWorld.blocked(x,y,r,0,1.42,self):!isBlockedAt(x,y,r);
 }
 function npcClearPath(a,b){
   const dx=b.x-a.x,dy=b.y-a.y,count=Math.ceil(Math.hypot(dx,dy)/10);
@@ -3016,7 +2017,7 @@ function npcDestination(n){
       seen.add(key);
       const ch=tileFloorKindStatic(a,b);
       if(BLOCK.has(ch) || ch==='pit' || ch==='w2' || isRoadCell(a,b) ||
-          (CONTACT3.ready && CONTACT3.aiBlocked(a,b,0)))continue;
+          (contactWorld.ready && contactWorld.aiBlocked(a,b,0)))continue;
       const q={x:a,y:b,d:from.d+1,from};
       queue.push(q);
       const forward=(a-x)*facingX+(b-y)*facingY;
@@ -3179,36 +2180,26 @@ function npcBlastShock(x,y,floor,R,power){
 function npcStepPolice(u, dt){
   if(!u)return false;
   if(u.jetLift)return true;
-  const cxOn=npcHasCX();
 
   if(u.dead){
-    if(typeof PATROL3!=='undefined' && PATROL3.disengage)PATROL3.disengage(u);
+    PATROL3.disengage(u);
     if(u.burning)u.burning=0;
     if(u.onFire)u.onFire=null;
     u.launched=null;u.vx=u.vy=u.walkSpeed=0;
     if(u.deathKind==='engine')return true;
-    if(!isFinite(u.deadT))u.deadT=1;
     if(u.deadT>11)u.deadT=11;
     u.deadT-=dt;
-    if(u.deadT<=0 && typeof PATROL3!=='undefined' && PATROL3.respawn)PATROL3.respawn(u);
+    if(u.deadT<=0)PATROL3.respawn(u);
     return true;
   }
 
   npcWeather(u, dt);
 
   if(u.launched){
-    if(typeof PATROL3!=='undefined' && PATROL3.disengage)PATROL3.disengage(u);
-    if(cxOn){
-      u.state='launched';
-      if(u.bubble){u.bubble.life-=dt;if(u.bubble.life<=0)u.bubble=null;}
-      return true;
-    }
-    npcLaunchStep(u, dt);
-    if(u.dead)return true;
-    if(u.launched){
-      if(u.bubble){u.bubble.life-=dt;if(u.bubble.life<=0)u.bubble=null;}
-      return true;
-    }
+    PATROL3.disengage(u);
+    u.state='launched';
+    tickNpcBubble(u,dt);
+    return true;
   }
 
   if(u.state==='launched' && !u.launched){
@@ -3222,14 +2213,13 @@ function npcStepPolice(u, dt){
     u.t=0;
   }
 
-  if(cxOn)npcFirePresentation(u, dt);
-  else npcReactFire(u, dt);
+  npcFirePresentation(u,dt);
   if(u.dead)return true;
 
   npcTickEmotion(u, dt);
 
   if(u.burning || u.onFire || u.state==='burn'){
-    if(typeof PATROL3!=='undefined' && PATROL3.disengage)PATROL3.disengage(u);
+    PATROL3.disengage(u);
     if(u.t>(u.runT||0)){
       u.runT=u.t+rnd(0.22,0.55);
       u.runAng=(u.ang||0)+rnd(-2.4,2.4);
@@ -3256,7 +2246,7 @@ function npcStepPolice(u, dt){
   }
 
   if(u.state==='downed'){
-    if(typeof PATROL3!=='undefined' && PATROL3.disengage)PATROL3.disengage(u);
+    PATROL3.disengage(u);
     if(u._fatalLaunch){
       u._fatalLaunch=0;
       npcDie(u,'blast',{deadT:9});
@@ -3274,7 +2264,7 @@ function npcStepPolice(u, dt){
   }
 
   if(u.state==='poopBuried'){
-    if(typeof PATROL3!=='undefined' && PATROL3.disengage)PATROL3.disengage(u);
+    PATROL3.disengage(u);
     u.vx*=Math.exp(-14*dt);u.vy*=Math.exp(-14*dt);u.walkSpeed=0;
     u.poopBuriedT=(u.poopBuriedT||0)+dt;
     u.stinkUntil=Math.max(u.stinkUntil||0,G.t+2.5);
@@ -3315,7 +2305,7 @@ function npcStepPolice(u, dt){
   }
 
   if(u.state==='poopFaint'){
-    if(typeof PATROL3!=='undefined' && PATROL3.disengage)PATROL3.disengage(u);
+    PATROL3.disengage(u);
     u.vx*=Math.exp(-16*dt);u.vy*=Math.exp(-16*dt);u.walkSpeed=0;
     u.poopFaintT=(u.poopFaintT||0)+dt;
     u.stinkUntil=Math.max(u.stinkUntil||0,G.t+2.5);
@@ -3458,7 +2448,7 @@ function npcRecoverFood(n,dt){
       if(typeof TideSpeech!=='undefined')TideSpeech.npc(n,txt,'rage');
       n.grudge=Math.min(3,(n.grudge||0)+1);
       n.culpritT=Math.max(n.culpritT||0,8);
-      if(peopleCanHunt() && n.persona?.chase && dist(n.x,n.y,rat.x,rat.y)<150){
+      if(n.persona?.chase && dist(n.x,n.y,rat.x,rat.y)<150){
         n.state='rage';n.t=0;n.path=[];
         npcRemember(n,rat.x,rat.y);
         return true;
@@ -3522,7 +2512,7 @@ function npcTriggerPoopBuried(n, p){
   n.state='poopBuried';n.t=0;n.poopBuriedT=0;n.poopBuriedPhase=0;
   if(n.role==='police'){
     n.slipT=0;
-    if(typeof PATROL3!=='undefined' && PATROL3.disengage)PATROL3.disengage(n);
+    PATROL3.disengage(n);
   }
   n._buriedExtraDone=false;n._buriedFlingDone=false;n._buriedGagDone=false;
   n.vx=n.vy=n.slipVx=n.slipVy=0;

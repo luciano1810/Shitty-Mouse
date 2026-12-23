@@ -16,11 +16,13 @@ const NpcRoster=(()=>{
     }
     return result;
   }
-  function able(n){
-    return !n.burning&&!n.onFire&&n.state!=='slip'&&n.state!=='downed'&&n.state!=='poopBuried';
+  // 打滑的角色仍可按角色自身规则恢复。行动、维修和登乘要等滑行结束。
+  function incapacitated(n){
+    return !!(n.dead||n.launched||n.railFall||n.burning||n.onFire||
+      n.state==='downed'||n.state==='burn'||n.state==='poopBuried'||n.state==='poopFaint');
   }
-  function canBoard(n){
-    return !n.dead&&!n.launched&&!n.railFall&&able(n)&&n.state!=='poopFaint'&&n.state!=='burn';
+  function mobile(n){
+    return !incapacitated(n)&&n.state!=='slip';
   }
-  return {join,remove,nearby,able,canBoard};
+  return {join,remove,nearby,incapacitated,mobile};
 })();

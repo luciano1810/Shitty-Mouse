@@ -93,7 +93,7 @@ const PURSUIT=(()=>{
     PATROL3.update(p,dt,!!map && !G.inBuilding && !G.floor,hidden);
     if (!map || G.inPipe || G3.catchState() || TideSewer.active()){
       for (const u of p.units){
-        if (u.slipT>0 || u.dead || PATROL3.isIncapacitated(u) || u.attack?.hit && G3.catchState()) continue;
+        if (u.slipT>0 || NpcRoster.incapacitated(u) || u.attack?.hit && G3.catchState()) continue;
         stop(u); u.state='idle'; u.attack=null;
         if (!map || G.inPipe || TideSewer.active()) u.shell=null;
         u.routine=DAILY3.at('guard',u.seed);
@@ -107,7 +107,7 @@ const PURSUIT=(()=>{
     for (let i=p.units.length-1;i>=0;i--){
       const u=p.units[i], def=speed[u.role], d=dist(u.x,u.y,rat.x,rat.y);
       if(u.jetLift)continue;
-      if(u.dead || (u.role==='police' && PATROL3.isIncapacitated(u))){
+      if(u.dead || (u.role==='police' && NpcRoster.incapacitated(u))){
         u.attack=null;u.engaged=false;
         p.units.splice(i,1);
         continue;

@@ -322,7 +322,7 @@ const CityPopulation=(()=>{
     }
     if(plan.level){
       TIDE_PASSENGERS.populate(plan,person,random);
-      for(const [index,g] of gates.entries()){
+      for(const g of gates){
         const u=Math.floor(g.x);
         place(u-4,33,Math.PI,'候机旅客',['我坐 '+g.flight+'，这里离 '+g.id+' 号口很近。']);
         place(u-6,33,0,'同行旅客',['廊桥那边就是去'+g.to+'的飞机。']);

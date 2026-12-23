@@ -77,6 +77,11 @@ game/owner.js
 game/cars.js
 src/sim/npc/roster.js
 src/sim/vehicles/passengers.js
+src/sim/npc/identity.js
+src/sim/npc/stride.js
+src/sim/npc/schedule.js
+src/app/npc/dialogue.js
+src/app/npc/street.js
 game/npc.js
 game/events.js
 src/sim/environment/weather.js
@@ -194,7 +199,9 @@ src/sim/transit/rail.js
 src/worldgen/transit/rail/section.js
 game/citytrack3d.js
 game/platform-slip3d.js
-game/citycommuters3d.js
+src/render/vehicles/frame.js
+src/sim/npc/passengers.js
+src/app/npc/passengers.js
 runtime/station_link.js
 runtime/marina_station.js
 src/sim/vehicles/train.js

@@ -6,14 +6,8 @@ const PATROL3=(()=>{
   const capacity=p=>PursuitRules.capacity(p,G.t);
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const ground=(x,y)=>PATROL_POSTS.walkable(x/TILE,y/TILE);
-  function isIncapacitated(u){
-    return !!(u && (u.dead || u.launched || u.burning || u.onFire ||
-      u.state==='downed' || u.state==='burn' || u.state==='poopBuried' || u.state==='poopFaint'));
-  }
   function initPoliceFields(u){
-    const def=typeof NPC_KINDS!=='undefined' && NPC_KINDS.guard ? NPC_KINDS.guard : {speed:105,name:'巡逻警察'};
-    const persona=typeof NPC_PERSONAS!=='undefined' && NPC_PERSONAS.hothead
-      ? NPC_PERSONAS.hothead : {key:'hothead',chase:true,reactR:160};
+    const def=NPC_KINDS.guard,persona=NPC_PERSONAS.hothead;
     return Object.assign(u,{
       kind:'guard',kindName:roles.police.name,def,persona,
       dead:false,deadT:0,deathKind:'',deathAng:0,
@@ -76,7 +70,7 @@ const PATROL3=(()=>{
     u.waypoint=0;u.direction=1;
     u.provokedUntil=u.recoilUntil=u.stinkUntil=0;
     u.engaged=false;u.attack=u.memory=null;u.stuck=0;
-    if(!isIncapacitated(u))u.state=u.slipT>0?'slip':'idle';
+    if(!NpcRoster.incapacitated(u))u.state=u.slipT>0?'slip':'idle';
     u.restUntil=G.t+1.8;
     u.cooldown=Math.max(u.cooldown,.8);
   }
@@ -241,7 +235,7 @@ const PATROL3=(()=>{
     const p=G.pursuit;
     if(!p?.watch || G.inPipe || G.inHole || rat.hidden>0 || rat.deck || rat.siteY!=null || (typeof TideSewer!=='undefined' && TideSewer.active()) || G3.catchState())return;
     for(const u of p.watch.local){
-      if(u.altitude || u.dead || isIncapacitated(u) || u.jetLift || u.slipT>0 || !atFeet(u) || !sees(u))continue;
+      if(u.altitude || NpcRoster.incapacitated(u) || u.jetLift || u.slipT>0 || !atFeet(u) || !sees(u))continue;
       u.provokedUntil=G.t+7;
       if(u.attack || u.grossCd>G.t)continue;
       u.grossCd=G.t+2;
@@ -336,14 +330,14 @@ const PATROL3=(()=>{
       if(u.role==='police' && npcStepPolice(u,dt))continue;
       if(u.engaged)continue;
       if(!exposed)u.provokedUntil=u.recoilUntil=0;
-      if(u.provokedUntil>G.t && !u.slipT && !isIncapacitated(u) && !p.units.some(v=>v.role===u.role)){
+      if(u.provokedUntil>G.t && !u.slipT && !NpcRoster.incapacitated(u) && !p.units.some(v=>v.role===u.role)){
         u.localResponse=p.units.length>=capacity(p);
         engage(u,p);
       }else offDuty(u,dt);
     }
     if(exposed&&p.level===1&&p.region?.memory>G.t&&G.t>=w.scanAt){
       w.scanAt=G.t+.22;
-      if(w.local.some(u=>!u.dead&&!isIncapacitated(u)&&!u.slipT&&!u.altitude&&distance(u,rat)<roles[u.role].sight*TILE&&sees(u)))
+      if(w.local.some(u=>!NpcRoster.incapacitated(u)&&!u.slipT&&!u.altitude&&distance(u,rat)<roles[u.role].sight*TILE&&sees(u)))
         PursuitRegions.spot(p);
     }
     if(!exposed || p.level<2 || G.t<w.scanAt || p.spawnIn>0 || p.units.length>=capacity(p))return;
@@ -351,7 +345,7 @@ const PATROL3=(()=>{
     const occupied=new Set(p.units.map(u=>u.role));
     let best=null,score=Infinity;
     for(const u of w.local){
-      if(u.engaged || isIncapacitated(u) || u.slipT>0 || u.restUntil>G.t || occupied.has(u.role) || !PURSUIT.unlocked(u.role))continue;
+      if(u.engaged || NpcRoster.incapacitated(u) || u.slipT>0 || u.restUntil>G.t || occupied.has(u.role) || !PURSUIT.unlocked(u.role))continue;
       const d=distance(u,rat);
       if(d>=score || distance(u.home,rat)>23*TILE || !detect(u,p,d))continue;
       best=u;score=d;
@@ -369,7 +363,7 @@ const PATROL3=(()=>{
   function investigate(p,target){
     const w=p.watch;
     if(!w||!PURSUIT.unlocked('police')||p.units.some(u=>u.role==='police'&&!u.borderUntil))return;
-    let officer=w.local.filter(u=>u.role==='police'&&!u.engaged&&!isIncapacitated(u)&&!u.slipT&&
+    let officer=w.local.filter(u=>u.role==='police'&&!u.engaged&&!NpcRoster.incapacitated(u)&&!u.slipT&&
       !(u.restUntil>G.t)&&distance(u,target)<21*TILE).sort((a,b)=>distance(a,target)-distance(b,target))[0];
     if(!officer){
       // 站口等没有近岗的位置，从可行走的街道进入，调查固定报案点。
@@ -456,7 +450,7 @@ const PATROL3=(()=>{
     if(!p?.watch || rat.bayTunnel || G.inBuilding || G.floor!==0 || G.inHole || G.inPipe || rat.hidden>0 || G3.catchState())return false;
     let best=null,bd=16*TILE;
     for(const u of p.watch.local){
-      if(u.altitude || isIncapacitated(u) || u.jetLift || u.slipT>0)continue;
+      if(u.altitude || NpcRoster.incapacitated(u) || u.jetLift || u.slipT>0)continue;
       const d=teller?distance(u,teller):distance(u,{x,y});
       if(d<bd){bd=d;best=u;}
     }
@@ -472,5 +466,5 @@ const PATROL3=(()=>{
     }
     return true;
   }
-  return {roles,investigate,provoke,recoil,update,visible,recall,release,disengage,respawn,policeList,isIncapacitated,capacity,sees,chase,pounce,witnessTip};
+  return {roles,investigate,provoke,recoil,update,visible,recall,release,disengage,respawn,policeList,capacity,sees,chase,pounce,witnessTip};
 })();

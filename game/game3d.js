@@ -543,7 +543,7 @@ const G3 = (function(){
     if(catchSeq?.ref===c && !catchSeq.failed)endCatch(catchSeq);
   };
   api.catchStaff = n => n.airportStaff && !n.dead && beginCatch('airportStaff',n);
-  api.catchOwner = o => peopleCanHunt() && beginCatch('owner',o);
+  api.catchOwner = o => beginCatch('owner',o);
   api.catchPursuer = u => PURSUIT.eligible(u) && G.pursuit.units.includes(u) && beginCatch(u.role,u);
   api.closeClaim = function(){
     lockWanted = false;

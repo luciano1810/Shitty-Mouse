@@ -1,0 +1,29 @@
+// 返回本帧实际推进的步长。null 代表休眠，保留零步长帧触发的状态切换。
+function pedestrianStep(n,dt,tick,inView){
+  if(n.jetLift)return null;
+  const d2=(n.x-rat.x)**2+(n.y-rat.y)**2;
+  const walking=!n.dead&&!n.launched&&!n.burning&&n.state==='walk'&&!n.alarm&&!n.seesRat&&!n.evidence;
+  if(d2>((walking?130:180)*TILE)**2){
+    n._bgDt=0;
+    return null;
+  }
+  if(walking && d2>(20*TILE)**2){
+    const interval=!inView(n.x/TILE,n.y/TILE,0)||d2>(60*TILE)**2 ? 6 : d2>(32*TILE)**2 ? 3 : 1;
+    if(interval>1){
+      n._bgDt=(n._bgDt||0)+dt;
+      if((((n.seed|0)&255)+tick)%interval)return null;
+      dt=Math.min(.16,n._bgDt);
+      n._bgDt=0;
+      return dt;
+    }
+  }
+  if(n._bgDt){
+    dt=Math.min(.16,dt+n._bgDt);
+    n._bgDt=0;
+  }
+  return dt;
+}
+
+function tickNpcBubble(n,dt){
+  if(n.bubble&&(n.bubble.life-=dt)<=0)n.bubble=null;
+}

@@ -75,9 +75,7 @@ const DeliveryCrew = (() => {
     return false;
   }
   function isRiderBusy(n){
-    return !!(n.dead||n.burning||n.onFire||n.launched||
-      n.state==='slip'||n.state==='downed'||n.state==='poopBuried'||
-      n.state==='poopFaint'||n.state==='burn'||n.state==='flee'||n.state==='rage');
+    return !NpcRoster.mobile(n)||n.state==='flee'||n.state==='rage';
   }
   function releaseTempNpc(n,force=false){
     if(Passengers.riding(n))Passengers.leave(n);
@@ -106,7 +104,7 @@ const DeliveryCrew = (() => {
       }
       return false;
     }
-    if(n.bubble){n.bubble.life-=dt;if(n.bubble.life<=0)n.bubble=null;}
+    tickNpcBubble(n,dt);
     if(n.ebikeCleaner){
       const eb=n.ebikeCleaner;
       const offset=eb.cleanerSide*1.35*T;

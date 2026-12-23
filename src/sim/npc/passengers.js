@@ -1,7 +1,8 @@
 /* 每个旅客同时只属于一条步行路线或一节车厢。列车进出视野、玩家换层
    都不改变这个归属。步行路线从下车的门延伸到下次候车的位置。 */
-const BAYCOMMUTERS = (function(){
+function railPassengers(queries){
   'use strict';
+  const {entry,world,held,routine,say,canTransfer}=queries;
   const pi=Math.PI, clamp=x=>Math.max(0,Math.min(1,x));
   const smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
   const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
@@ -26,7 +27,7 @@ const BAYCOMMUTERS = (function(){
       p.actor.stinkUntil=Math.max(p.actor.stinkUntil||0,G.t+.55);
       if(p.visible&&(!p.grossAt||G.t-p.grossAt>7)){
         p.grossAt=G.t;
-        if(typeof npcSay==='function')npcSay(p.actor,'gross',true);
+        say(p.actor,'gross',true);
       }
     }
     const stand=smooth(u/.23),walk=smooth((u-.23)/.77);
@@ -69,19 +70,18 @@ const BAYCOMMUTERS = (function(){
     const {city,stops,trains,service,sideOf,pos,stairPoint,spacing,platformY,stairV,start,end,dwell,headway}=env;
     const poops=env.poops||[];
     const people=[],flows=[],waiting=new Map(),cars=[],visits=[],concourse=new Map();
-    const local=new THREE.Vector3();
     let initial=true;
     function lineHalted(st,side){
       if(!st)return false;
       if(st._ruined)return true;
       const leg=service(st,side);
-      return !leg || (BAYTRACK.hold(leg.line));
+      return !leg || (held(leg.line));
     }
     function stationHalted(st){
       if(!st)return false;
       if(st._ruined)return true;
       const legs=[service(st,1),service(st,-1)].filter(Boolean);
-      return !legs.length || legs.every(l=>BAYTRACK.hold(l.line));
+      return !legs.length || legs.every(l=>held(l.line));
     }
     function syncCarSpill(car){
       if(!poops.length)return;
@@ -144,7 +144,7 @@ const BAYCOMMUTERS = (function(){
     function identity(p){
       const kinds=['commuter','walker','shopper','elder','tourist','commuter','courier','walker','kid','commuter'];
       const n=spawnNPC(kinds[p.id%kinds.length],0,0,{seed:npcHash32('metro/'+p.id)});
-      n.rail=true;DAILY3.rail(n);
+      n.rail=true;routine(n);
       n.look.scale=Math.min(1.11,n.look.scale);
       n.railId=p.id;
       const stride=n.kind==='elder'?.86:n.kind==='courier'?1.13:n.kind==='commuter'?1.06:1;
@@ -172,14 +172,14 @@ const BAYCOMMUTERS = (function(){
       const conc=(s,u,v)=>({...pos(s,u,v,0),y:s.hallHeight});
       const land=(a,b,y)=>({...city.entryPoint(hub,a,b),y});
       const lobby=(s,v)=>{
-        const {face,axial}=StationEntry.layout(city,s),y=s.hallHeight;
+        const {face,axial}=entry.layout(city,s),y=s.hallHeight;
         const corner=axial?[land(face*2.14,0,y)]:[land(0,-2.14,y),land(-2.14,-2.14,y)];
         return [conc(s,0,v),conc(s,0,s.side*6.03),conc(s,s.exitOffset,s.side*6.03),
           conc(s,s.exitOffset,s.side*6.74),...corner,land(face*2.14,2.24,y)];
       };
       pts.push(...lobby(st,up));
       const first=floor(st),last=floor(dest),dir=Math.sign(last-first);
-      const {bottom,turn}=StationEntry;
+      const {bottom,turn}=entry;
       let mid;
       for(let i=first;i!==last;i+=dir){
         const y=hub.accessLevels[i].y,Y=hub.accessLevels[i+dir].y,half=(y+Y)*.5;
@@ -454,12 +454,11 @@ const BAYCOMMUTERS = (function(){
         n.stinkFrom={x:nearPoop.x,y:nearPoop.y};
         p.wait=0;
       }
-      const isIncap=a=>!a||a.dead||!!a.launched||!!a.burning||a.state==='slip'||a.state==='downed'||a.state==='poopBuried'||a.state==='poopFaint'||a.state==='burn';
-      const stopped=isIncap(n);
+      const stopped=!NpcRoster.mobile(n);
       const fleeing=n.state==='flee' || p.leaving || !!nearPoop;
       if(fleeing || (bench && bench.broken) || (!bench && p.bag && v.st.vending?.broken))p.wait=0;
       else if(n.state==='walk'){
-        const t=DAILY3.rail(n);
+        const t=routine(n);
         p.wait=Math.max(0,p.wait-dt*(t.id==='rush'?1.65:t.id==='late'?.7:1));
       }
       // 先站起来再迈步，回到长椅前先转身。受惊、摔倒、停运或附近有屎都会立刻中断等待。
@@ -501,7 +500,6 @@ const BAYCOMMUTERS = (function(){
     function walk(f,dt,fast=false){
       const path=f.path;
       const halted=lineHalted(f.st,f.side);
-      const isIncap=a=>!a||a.dead||!!a.launched||!!a.burning||a.state==='slip'||a.state==='downed'||a.state==='poopBuried'||a.state==='poopFaint'||a.state==='burn';
       if(halted){
         const exitD=f.hallD ?? f.length*.5;
         for(const p of f.list){
@@ -512,7 +510,7 @@ const BAYCOMMUTERS = (function(){
               p.actor.bubble={txt:'本线停运了，白等了……',life:2.6,max:2.6};
             }
           }
-          const stopped=isIncap(p.actor);
+          const stopped=!NpcRoster.mobile(p.actor);
           const diff=exitD-p.d,distLeft=Math.abs(diff),dir=Math.sign(diff)||1;
           const speed=stopped?0:Math.min(p.pace+dt*3.2,Math.max(p.pace-dt*4.5,Math.min(p.speed*1.2,Math.sqrt(5*distLeft))));
           const step=Math.min(distLeft,speed*dt);
@@ -543,7 +541,7 @@ const BAYCOMMUTERS = (function(){
             if(p.bailoutWait<=0){p.bailout=false;p.gone=false;p.d=exitD;p.refused=false;}
             continue;
           }
-          const stopped=isIncap(p.actor);
+          const stopped=!NpcRoster.mobile(p.actor);
           const diff=exitD-p.d,distLeft=Math.abs(diff),dir=Math.sign(diff)||1;
           const speed=stopped?0:Math.min(p.pace+dt*3.2,Math.max(p.pace-dt*4.5,Math.min(p.speed*1.2,Math.sqrt(5*distLeft))));
           const step=Math.min(distLeft,speed*dt);
@@ -567,8 +565,8 @@ const BAYCOMMUTERS = (function(){
           continue;
         }
         const state=p.actor.state;
-        const hurry=state==='flee'?1.42:state==='notice'?.24:state==='curious'?.62:DAILY3.rail(p.actor).speed;
-        const stopped=isIncap(p.actor);
+        const hurry=state==='flee'?1.42:state==='notice'?.24:state==='curious'?.62:routine(p.actor).speed;
+        const stopped=!NpcRoster.mobile(p.actor);
         const climb=p.grade>0?1-.56*p.grade:1+.32*p.grade;
         const raw=Math.min(p.speed*hurry*climb,Math.sqrt(4.6*left));
         const target=fast?raw:paceLimit(p,f,raw);
@@ -645,9 +643,9 @@ const BAYCOMMUTERS = (function(){
     function cabin(c,p,k,dt,fast=false){
       const {car,t}=c;
       const a=p.actor;
-      const incap=!NpcRoster.canBoard(a);
+      const incap=!NpcRoster.mobile(a);
       if(incap && p.car===car){
-        local.set(p.localX,.586,p.localZ).applyQuaternion(car.quaternion).add(car.position);
+        const local=world(car,p.localX,.586,p.localZ);
         locate(p,local.x,local.y,local.z,car.rotation.y,0,dt,fast);
         return;
       }
@@ -685,7 +683,7 @@ const BAYCOMMUTERS = (function(){
         Passengers.board(a,car,k);
         p.from=p.placed?{x:p.x,y:p.y,z:p.z}:null;
         if(p.from){
-          local.set(1.14*t.leg.st.orient,.586,sideOf(t)*1.83).applyQuaternion(car.quaternion).add(car.position);
+          const local=world(car,1.14*t.leg.st.orient,.586,sideOf(t)*1.83);
           p.from.x-=local.x;p.from.y-=local.y;p.from.z-=local.z;
         }
       }
@@ -697,7 +695,7 @@ const BAYCOMMUTERS = (function(){
       if(shift){p.sit*=1-shift.stand;p.brace*=1-shift.stand;}
       p.threshold=since<2.06?Math.abs(z):0;
       p.stage=entering && f<1?'boarding':atDoor || (outbound && f<1)?'exiting':'riding';
-      local.set(x,.586,z).applyQuaternion(car.quaternion).add(car.position);
+      const local=world(car,x,.586,z);
       if(p.from && since<1){
         const delta=1-smooth(since);
         local.x+=delta*p.from.x;local.y+=delta*p.from.y;local.z+=delta*p.from.z;
@@ -710,14 +708,14 @@ const BAYCOMMUTERS = (function(){
       const turn=++stepSerial;
       for(let ci=0;ci<cars.length;ci++){
         const c=cars[ci],{t,i,slots}=c;
-        c.lean=brake(c,!!(t.slide||BAYTRACK.hold(t.line)),dt);
+        c.lean=brake(c,!!(t.slide||held(t.line)),dt);
         syncCarSpill(c.car);
         if(c.car.spill&&(c.car.spill.p.expired||G.t>=c.car.spill.until))c.car.spill=null;
         const speed=t.speed*t.dir;
         c.acceleration=c.speed==null || !dt?0:Math.max(-1,Math.min(1,(speed-c.speed)/(dt*5.8)));
         c.speed=speed;
         let transferred=false;
-        const trainHalted=!!(t.disabled || BAYTRACK.hold(t.line));
+        const trainHalted=!!(t.disabled || held(t.line));
         if(t.stop && !t.disabled){
           const f=waiting.get(t.leg)?.[i],k=exchange(t,i),age=dwell-t.left;
           if(f){
@@ -728,11 +726,9 @@ const BAYCOMMUTERS = (function(){
               if(slots[k]){join(f.exit,slots[k],initial?(age-.87)*slots[k].speed:0,trainHalted);transferred=true;}
               slots[k]=null;c.served=t.leg;
             }
-            const canBoard=q=>NpcRoster.canBoard(q.actor)&&
-              safeSurface(q.x,q.z,q.y,'metro')&&
-              safeSurface(c.car.position.x,c.car.position.z,c.car.position.y+.586,'metro');
             const first=f.list.find(q=>!q.gone && !q.leaving && !q.bailout),board=3.55+((i+2*t.leg.index)%3)*.31;
-            if(open && !trainHalted && !slots[k] && first && canBoard(first) && f.length-first.d<.01 && age>=board && (initial || t.left>4.75)){
+            if(open && !trainHalted && !slots[k] && first && f.length-first.d<.01 && age>=board && (initial || t.left>4.75) &&
+               canTransfer(first.actor,first,world(c.car,1.14*t.leg.st.orient,.586,sideOf(t)*1.83),'metro')){
               let refused=false;
               if(!initial && carHasPoop(c.car,t.stop,f) && !first.actor.persona?.mop){
                 const rkey=t.cycle+':'+t.leg.index+':'+c.i;
@@ -788,8 +784,7 @@ const BAYCOMMUTERS = (function(){
                 refused=!!first.refused || first.flow!==f || !!first.bailout;
               }
               if(!refused){
-                const idx=f.list.indexOf(first);
-                if(idx>=0)f.list.splice(idx,1);
+                NpcRoster.remove(f.list,first);
                 slots[k]=first;
                 slots[k].boardAt=initial?board:age;
                 slots[k].refused=false;
@@ -860,5 +855,13 @@ const BAYCOMMUTERS = (function(){
     }
     return {people,reset,update};
   }
-  return {create};
-})();
+  // 迈过门槛后才改变交互空间。车厢负责整体移动，旅客只保留车内相对动作。
+  function locateActor(p){
+    const n=p.actor;
+    n.railCar=p.st?p.departing:p.car;
+    n.railStation=n.railCar?null:p.st;
+    n.deckY=p.y;n.x=p.x*TILE;n.y=p.z*TILE;
+    n.seatMix=p.sit;
+  }
+  return {create,locateActor};
+}

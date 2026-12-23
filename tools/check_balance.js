@@ -15,7 +15,7 @@
   assert.deepEqual(tiers.map(t=>t.min),limits);
   assert.deepEqual(tiers.map(t=>t.role),roles);
   assert.equal(start().level,1);
-  assert.ok(PURSUIT.unlocked('cat') && peopleCanHunt());
+  assert.ok(PURSUIT.unlocked('cat'));
   for(const [i,min] of [15000,70000,150000].entries()){
     assert.equal(CITYCATS.pressure({level:1,loss:min-1}),i);
     assert.equal(CITYCATS.pressure({level:1,loss:min}),i+1);
@@ -88,7 +88,6 @@
   const mealFee=Satire.priceOf('meal')[0];
   assert.equal(derail.loss,250000+mealFee);
   assert.equal(derail.level,3,'单次出轨达到保洁追捕级别');
-  assert.equal(peopleCanHunt(),true);
 
   // 用同一组定损模拟大连爆，隔离场景布局、车流和天气的随机性。
   const bursts=start();

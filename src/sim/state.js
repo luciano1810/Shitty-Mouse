@@ -37,10 +37,6 @@ const G = {
   livedTime:0, deathBy:''
 };
 
-function peopleCanHunt(){
-  return true;
-}
-
 const rat = {
   x:0, y:0, vx:0, vy:0, ang:0, cd:0, inv:0, bob:0,
   gut:CFG.gutStart, stamina:CFG.staminaMax,

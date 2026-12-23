@@ -333,7 +333,7 @@ const DAILY3=(()=>{
   function ownerStep(o,dt){
     const t=o.routine;
     if(ownerSeesRat(o)){setOwnerState(o,'chase');sfx.ownerSpot();return;}
-    if(o.heard>=1 && peopleCanHunt()){setOwnerState(o,'patrol');return;}
+    if(o.heard>=1){setOwnerState(o,'patrol');return;}
     if(o.roomNoise>.5 && G.poops.length){setOwnerState(o,'mop');return;}
     if(o.goal?.ref&&(o.goal.ref.broken||o.goal.ref.thrown||o.goal.ref._hidden||o.goal.ref.destroyed)){o.goal=null;o.path=[];}
     if(!o.goal){

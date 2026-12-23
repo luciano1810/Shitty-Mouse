@@ -837,7 +837,7 @@ const BAYRAIL = (function(){
     if(s?.mode!=='train'||s.entering)return false;
     const car=currentCar(s);
     if(!car)return false;
-    const tip=localPoint.set(at.x,at.y,at.z).sub(car.position).applyQuaternion(car.quaternion.clone().invert());
+    const tip=VehicleFrame.local(car,at.x,at.y,at.z,localPoint);
     const k=Math.sign(tip.x),side=Math.sign(tip.z);
     for(const type of ['pole','seat']){
       const o=car.fittings[type+':'+k+':'+side];
@@ -871,8 +871,7 @@ const BAYRAIL = (function(){
   function attach(item,car,st,y){
     item.railCar=car;item.railStation=st;item.deckY=y;
     if(car){
-      const local=localPoint.set(item.x/TILE,y,item.y/TILE).sub(car.position)
-        .applyQuaternion(car.quaternion.clone().invert());
+      const local=VehicleFrame.local(car,item.x/TILE,y,item.y/TILE,localPoint);
       item.localX=clamp(local.x,-3.4,3.4);
       item.localZ=clamp(local.z,-.4,.4);
     }
@@ -930,7 +929,7 @@ const BAYRAIL = (function(){
     }
   }
   function carFloorPoint(car,x,z,out){
-    return out.set(x,carFloor,z).applyQuaternion(car.quaternion).add(car.position);
+    return VehicleFrame.world(car,x,carFloor,z,out);
   }
   function moveBelongings(dt){
     for(const list of [transit.poops,transit.foods]){
@@ -1048,11 +1047,8 @@ const BAYRAIL = (function(){
   function tickPassenger(p,dt,visible){
     const n=p.actor;
     if(BAYFALL.update(p,dt))return;
-    // 上下车的交互都以脚迈过门槛为界，走出过道时仍属于原车厢。
-    n.railCar=p.st?p.departing:p.car;n.railStation=n.railCar?null:p.st;n.deckY=p.y;
-    n.x=p.x*TILE;n.y=p.z*TILE;
+    BAYCOMMUTERS.locateActor(p);
     n.railCanSee=visible && reachable(active,n);
-    n.seatMix=p.sit;
     const seat=active?.priority;
     n.sideEye=seat&&p.car===seat.car&&p.sit>.5&&Math.abs(p.localX-seat.x)<1.27?
       Math.max(0,seat.until-time):0;
@@ -1208,8 +1204,8 @@ const BAYRAIL = (function(){
       const n=p.actor;
       if(!p.visible && !n.railFall && n.state==='walk' && !n.meeting && !n.bubble &&
          !n.alarm && !n.seesRat && !n.evidence && !(n.fear>0) && !n.attention && !n.noticeCd && !n.reactCd){
-        n.railCar=p.st?p.departing:p.car;n.railStation=n.railCar?null:p.st;
-        n.deckY=p.y;n.x=p.x*TILE;n.y=p.z*TILE;n.railCanSee=false;n.seatMix=p.sit;
+        BAYCOMMUTERS.locateActor(p);
+        n.railCanSee=false;
         p.detail=false;
         continue;
       }
@@ -1317,12 +1313,12 @@ const BAYRAIL = (function(){
     if(bay)return action(bay.label,bay.p,.72,2.42);
     const scenic=scenicFront(s);
     if(scenic){
-      const anchor=localPoint.set(scenic.front*3.32,1.48,0).applyQuaternion(scenic.car.quaternion).add(scenic.car.position);
+      const anchor=VehicleFrame.world(scenic.car,scenic.front*3.32,1.48,0,localPoint);
       return action(scenic.active?'退出看风景':'看看风景',anchor,.45,.45);
     }
     const seat=prioritySeat(s);
     if(seat){
-      const anchor=localPoint.set(seat.x,1.09,seat.z).applyQuaternion(seat.car.quaternion).add(seat.car.position);
+      const anchor=VehicleFrame.world(seat.car,seat.x,1.09,seat.z,localPoint);
       return action(s.priority?'离开爱心专座':'坐上爱心专座',anchor,.35,.27);
     }
     const mEvt=typeof DistrictPlay!=='undefined'&&DistrictPlay.metroOffer&&DistrictPlay.metroOffer();
