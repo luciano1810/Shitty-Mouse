@@ -105,8 +105,6 @@ function reset(){
   rat.pouch=0;rat.usedPouchUntil=-1;
   rat.trail = [];
 
-  if (!G.pursuit) buildCats();
-
   buildSources();
   buildItems();
   buildNPCs();
@@ -120,119 +118,6 @@ function reset(){
   if (hintEl) hintEl.style.opacity = '1';
   lastHud = '';
   hud();
-}
-
-function makeCat(id, tx, ty, floor){
-  const def = CATS[id];
-  const c = {
-    id, def, floor,
-    x: tx*TILE, y: ty*TILE, vx:0, vy:0, ang:0,
-    state:'patrol', stun:0, chaos:0, lost:0, alert:0,
-    path:[], pathT:0, tx:tx, ty:ty, bob:Math.random()*TAU,
-    stuck:0, sit:0, idx:G.pursuit ? ++G.pursuit.catSerial : id,
-    slideT:0, slideVX:0, slideVY:0, slideHits:0,
-    /* 猫有自己的地盘：它只在这一片转，不追到天边 */
-    home: { x: tx*TILE, y: ty*TILE },
-    roamR: rnd(260, 460)
-  };
-  return c;
-}
-
-function spawnCat(id, tx, ty, floor){
-  const c=makeCat(id,tx,ty,floor);
-  unstick(c, 13);
-  G.cats.push(c);
-  return c;
-}
-
-/* =========================================================
-   放猫
-   ---------------------------------------------------------
-   以前全城只有三只：一只在起点屋子里、两只在阁楼。
-   玩家在街区里跑半小时也撞不上一只，完全没压力。
-
-   现在的分布：
-     · 每户住宅里一只（贴着人家的床/沙发，进院子就有风险）
-     · 自己家里两只（一只客厅、一只楼上）
-     · 街上 5 只，撒在人行道和公园
-     · 某个街区如果特别"空"，补一只过去
-   ========================================================= */
-function buildCats(){
-  G.cats.length = 0;
-  const kinds = Object.keys(CATS);
-  let k = 0;
-  const nextKind = () => kinds[(k++) % kinds.length];
-
-  /* ---- 自己家：楼下两只、楼上两只 ---- */
-  spawnCat('orange', HX(24.5), HY(10.5), 0);
-  spawnCat('kitten', HX(20.5), HY(13.5), 0);
-  spawnCat('black',  HX(22.5), HY(12.5), 1);
-  spawnCat('tabby',  HX(6.5),  HY(3.5),  1);
-
-  /* ---- 每户住宅放一只，位置在客厅/床边附近 ---- */
-  for (const r of RESIDENCES){
-    if (G.cats.length >= CAT_POP.maxTotal) break;
-    // 在房子内部找一个能站人的格子
-    let spot = null;
-    for (let tries=0; tries<40 && !spot; tries++){
-      const tx = r.bx0 + 1 + Math.floor(Math.random() * Math.max(1, r.bx1 - r.bx0 - 1));
-      const ty = r.by0 + 1 + Math.floor(Math.random() * Math.max(1, r.by1 - r.by0 - 1));
-      if (tileFloorKindStatic(tx, ty) === '#') continue;
-      if (isBlockedTileStatic(tx, ty)) continue;
-      spot = { x: tx + 0.5, y: ty + 0.5 };
-    }
-    if (!spot) continue;
-    spawnCat(nextKind(), spot.x, spot.y, 0);
-  }
-
-  /* ---- 街上：流浪猫。撒在人行道和公园，而且会一直换地盘 ---- */
-  let placed = 0;
-  for (let i=0; i<1200 && placed < CAT_POP.street; i++){
-    if (G.cats.length >= CAT_POP.maxTotal) break;
-    const rx = 2 + Math.floor(Math.random() * (COLS-4));
-    const ry = 2 + Math.floor(Math.random() * (ROWS-4));
-    const ch = tileFloorKindStatic(rx, ry);
-    if (ch !== 'y' && ch !== 'z' && ch !== 'o') continue;
-    if (isBlockedTileStatic(rx, ry)) continue;
-    // 别放在出生点旁边（开局就给玩家一只猫贴脸）
-    if (dist(rx*TILE, ry*TILE, HX(18)*TILE, HY(12)*TILE) < 300) continue;
-    const c = spawnCat(nextKind(), rx, ry, 0);
-    if (c){
-      c.stray = true;              // 流浪猫：不受任何一户的地盘限制
-      c.roamR = 1e9;
-      c.wanderT = rnd(6, 16);
-    }
-    placed++;
-  }
-}
-
-/* 流浪猫换地盘：隔一段时间挑一个新的目的地，横穿街区 */
-function strayRoam(c, dt){
-  if (!c.stray) return false;
-  if (c.state === 'chase' || c.state === 'lured') return false;
-
-  c.wanderT = (c.wanderT || 0) - dt;
-  if (c.wanderT > 0 && c.path && c.path.length) return false;
-
-  c.wanderT = rnd(8, 20);
-  // 往玩家大致方向偏一点：让玩家真的会撞上它
-  const toward = Math.random() < 0.45;
-  let gx, gy;
-  if (toward){
-    const a = rnd(0, TAU), d = rnd(120, 420);
-    gx = rat.x + Math.cos(a)*d;
-    gy = rat.y + Math.sin(a)*d;
-  } else {
-    const f = pick(MAP[0].free);
-    if (!f) return false;
-    gx = f.x*TILE + TILE/2;
-    gy = f.y*TILE + TILE/2;
-  }
-  c.home = { x: clamp(gx, 120, W-120), y: clamp(gy, 120, H-120) };
-  c.roamR = 1e9;
-  c.path = findPath(c.x, c.y, c.home.x, c.home.y, c.floor, true) || [];
-  c.pathT = 0;
-  return true;
 }
 
 /* 食物来源：坐标跟着新地图走 */

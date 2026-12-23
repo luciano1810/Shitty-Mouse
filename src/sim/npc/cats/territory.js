@@ -1,6 +1,6 @@
 /* 一局只给每个街区、楼层分配一次住猫。活动列表和休眠表移交同一个对象，
    不按玩家位置、视野或损失补猫。老宅和其他建筑沿用各层自己的角色数组。 */
-const CITYCATS = (function(){
+function catTerritories(places,site,query){
   'use strict';
   const breeds=Object.keys(CATS), side=18;
   const offsets=[[1,0],[0,1],[-1,0],[0,-1]];
@@ -23,7 +23,7 @@ const CITYCATS = (function(){
 
   // 坐标用米。追逐、道具诱导和外力只受实体和水域限制。
   function forbidden(x,y){
-    return !G.inBuilding && !G.floor && CATPLACES.hard(x,y);
+    return !G.inBuilding && !G.floor && places.hard(x,y);
   }
   function clearOfEntries(entries,x,y,extra=0){
     return entries.every(p=>{
@@ -34,7 +34,7 @@ const CITYCATS = (function(){
   function canPatrol(c,x,y){
     if(c.visit)return false;
     if(G.inBuilding || G.floor)return !!c.entries && clearOfEntries(c.entries,x,y);
-    return CATPLACES.outdoor(x,y)>=0;
+    return places.outdoor(x,y)>=0;
   }
   function direct(c,x,y,patrol=false){
     if(!lineOfSight(c.x,c.y,x,y))return false;
@@ -65,16 +65,16 @@ const CITYCATS = (function(){
     for(const p of spots){
       const {x,y}=p;
       if(id && Math.hypot(x-22,y-16)<6)continue;
-      const value=CATPLACES.outdoor(x+.5,y+.5);
+      const value=places.outdoor(x+.5,y+.5);
       if(value<0)continue;
       const rank=random()+value-Math.hypot(x-prefer.x,y-prefer.y)*.11;
-      if(rank<=score || CONTACT3.aiBlocked(x,y,0) || isBlockedAt(center(x),center(y),15))continue;
+      if(rank<=score || contactWorld.aiBlocked(x,y,0) || isBlockedAt(center(x),center(y),15))continue;
       best=p;score=rank;
     }
     if(!best)return;
     const patrol=rectangle(best.x-5,best.y-5,11,11).filter(({x,y})=>
-      Math.abs(x-best.x)+Math.abs(y-best.y)<=5 && CATPLACES.outdoor(x+.5,y+.5)>=0 &&
-      !CONTACT3.aiBlocked(x,y,0) && !isBlockedAt(center(x),center(y),10));
+      Math.abs(x-best.x)+Math.abs(y-best.y)<=5 && places.outdoor(x+.5,y+.5)>=0 &&
+      !contactWorld.aiBlocked(x,y,0) && !isBlockedAt(center(x),center(y),10));
     settle(G.cats,area,'street',best,patrol,null,id);
   }
   // 住宅楼按地址固定挑选至多一个养猫家庭。门户、楼梯和电梯前要留出通道。
@@ -97,8 +97,8 @@ const CITYCATS = (function(){
       for(const p of plan.doors)entries.push({x:p.x,y:p.y,gap:.85});
     }else entries.push({x:HX(3)+.5,y:HY(13),gap:2});
     const free=map.free.filter(({x,y})=>clearOfEntries(entries,x+.5,y+.5) &&
-      (plan ? !CONTACT3.roomBlocked(plan,x+.5,y+.5,.32) :
-        !CONTACT3.aiBlocked(x,y,1) && !isBlockedAt(center(x),center(y),13)));
+      (plan ? !contactWorld.roomBlocked(plan,x+.5,y+.5,.32) :
+        !contactWorld.aiBlocked(x,y,1) && !isBlockedAt(center(x),center(y),13)));
     const spots=free.filter(p=>clearOfEntries(entries,p.x+.5,p.y+.5,.55));
     if(spots.length)settle(list,area,area,spots[npcHash32(area)%spots.length],free,entries);
     return list;
@@ -106,7 +106,7 @@ const CITYCATS = (function(){
   function rectangle(x0,y0,w,h,skipOld=false){
     const spots=[];
     for(let y=y0;y<y0+h;y++)for(let x=x0;x<x0+w;x++){
-      if(skipOld && x>=0 && y>=0 && x<CITY3D.LEGACY.w && y<CITY3D.LEGACY.h)continue;
+      if(skipOld && x>=0 && y>=0 && x<legacyEdge.w && y<legacyEdge.h)continue;
       spots.push({x,y});
     }
     return spots;
@@ -124,7 +124,7 @@ const CITYCATS = (function(){
     return true;
   }
   function cityIsland(i,j){
-    return [i*side,(i+1)*side-1].some(x=>[j*side,(j+1)*side-1].some(z=>CITY3D.site?.sanctuary(x,z)));
+    return [i*side,(i+1)*side-1].some(x=>[j*side,(j+1)*side-1].some(z=>site.sanctuary(x,z)));
   }
   function streets(){
     if(streetOrigin && range(streetOrigin,rat)<4)return;
@@ -146,7 +146,7 @@ const CITYCATS = (function(){
         // Smaller, fixed territories on Cat Island. The same resident
         // objects sleep and wake with the normal 18 m street buckets.
         if(cityIsland(i,j)){
-          const size=j*side>=CITY3D.site.offshore.land-30&&Math.abs((i+.5)*side-CITY3D.site.offshore.x)<24?3:6;
+          const size=j*side>=site.offshore.land-30&&Math.abs((i+.5)*side-site.offshore.x)<24?3:6;
           for(let u=0;u<side;u+=size)for(let v=0;v<side;v+=size){
             const left=i*side+u,top=j*side+v;
             resident(area+':'+u+','+v,rectangle(left,top,size,size,true),{x:left+size/2,y:top+size/2});
@@ -180,7 +180,7 @@ const CITYCATS = (function(){
     ensureRun();
     if(!G.inBuilding && G.floor===0){streets();return;}
     if(rooms.has(G.cats))return;
-    const b=G.inBuilding && CITYGAME.current();
+    const b=G.inBuilding && query.room();
     if(G.inBuilding && !b)return;
     household(G.cats,b?.building,b?.level,b?.plan,MAP[G.floor]);
   }
@@ -224,7 +224,7 @@ const CITYCATS = (function(){
       if(a.steps>=maxSteps)continue;
       for(const [dx,dy] of offsets){
         const x=a.x+dx,y=a.y+dy,k=key(x,y);
-        if(paths.has(k) || isBlockedTile(x,y) || CONTACT3.aiBlocked(x,y,G.floor))continue;
+        if(paths.has(k) || isBlockedTile(x,y) || contactWorld.aiBlocked(x,y,G.floor))continue;
         if(cats && forbidden(x+.5,y+.5)){unitRoutes=null;continue;}
         const cell={x,y,steps:a.steps+1,prev:a};
         paths.set(k,cell);q.push(cell);
@@ -243,7 +243,7 @@ const CITYCATS = (function(){
   }
   function assign(){
     unitRoutes=null;
-    const earlyGrace=typeof TideStory!=='undefined'&&TideStory.isEarlyQuestGrace&&TideStory.isEarlyQuestGrace();
+    const earlyGrace=query.earlyGrace();
     const ready=[],reach=earlyGrace?6.5:(13+wave+(G.noise>35?2:0));
     const maxHome=earlyGrace?10:(21+wave);
     let anyCandidate=false;
@@ -258,7 +258,7 @@ const CITYCATS = (function(){
     for(const c of G.cats){
       const d=routes?.get(location(c))?.steps;
       if(available(c) && d<=reach && range(c.visit||c.home,rat)<=maxHome){
-        ready.push({c,steps:d-(c.hunt?2:0)-(earlyGrace?0:(Senses.sees(c,range(c,rat)*TILE)?6:0))});
+        ready.push({c,steps:d-(c.hunt?2:0)-(earlyGrace?0:(query.sees(c,range(c,rat)*TILE)?6:0))});
       }
       c.hunt=false;
     }
@@ -291,7 +291,8 @@ const CITYCATS = (function(){
       const wild=c.chaos>0 && !c.spicy;
       const driven=forced || !wild && (c.state==='chase' || c.state==='lured' && !c.laser);
       const routine=!driven && (wild || !c.returning || !c.displaced);
-      if(forbidden(c.x/TILE,c.y/TILE) || routine && !canPatrol(c,c.x/TILE,c.y/TILE)){
+      if(forbidden(c.x/TILE,c.y/TILE) || routine && !canPatrol(c,c.x/TILE,c.y/TILE) ||
+         !forced && query.enteringDanger(c)){
         c.x=c.safeX;c.y=c.safeY;c.vx=c.vy=c.slideT=0;c.path=[];c.pathT=0;
         if(wild)c.ang+=Math.PI*.8;
         if(c.launched)c.launched.vx=c.launched.vy=0;
@@ -302,9 +303,9 @@ const CITYCATS = (function(){
   function update(){
     ensureArea();
     const next=pressure(run);
-    const inSewer = typeof TideSewer!=='undefined' && TideSewer.active();
+    const inSewer = query.inSewer();
     if(inSewer && routes){ routes=null; }
-    if(!inSewer && !G.inPipe && !G.inHole && !G3.catchState() && rat.hidden<=0 &&
+    if(!inSewer && !G.inPipe && !G.inHole && !query.capturing() && rat.hidden<=0 &&
         (grid!==MAP[G.floor].grid || next!==wave || G.t>=refresh || range(rat,origin)>4 ||
          forbidden(rat.x/TILE,rat.y/TILE)!==lastForbidden)){
       origin={x:rat.x,y:rat.y};
@@ -315,4 +316,4 @@ const CITYCATS = (function(){
     for(const c of G.cats)if(!c.dead && c.floor===G.floor && range(c,rat)<=16)run.nearCats++;
   }
   return {update,ensureArea,preview,finishMoves,needsReturn,homePath,route,humanRoute,direct,forbidden,pressure,huntLimit,chasing,take,arrive,changeFloor};
-})();
+}

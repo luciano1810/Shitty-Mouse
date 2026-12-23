@@ -1,18 +1,18 @@
 /* 只有追到坡脚的街猫能上桥。每段保留实际进出点，猫跑到接缝才切换里程。
    u、v 用米，x、y 用像素，deckY 是脚下的世界高度。 */
-const TRANSIT_CATS=(function(){
+function bridgeCats(territory,station,query,models){
   'use strict';
   const cats=[];
   let last=null,run=null,elapsed=0;
 
   function leave(i,street=false){
-    const [c]=cats.splice(i,1),m=c.transitModel;
-    if(m){R3.remove(m.group);m.dispose?.();delete c.transitModel;}
+    const [c]=cats.splice(i,1);
+    models.release(c);
     delete c.bridgeRoute;delete c.bridgeBack;
     delete c.deck;
     c.deckY=undefined;
     if(run!==G.pursuit)return;
-    if(street && !c.dead)CITYCATS.arrive(c);
+    if(street && !c.dead)territory.arrive(c);
   }
   function clear(){
     while(cats.length)leave(cats.length-1);
@@ -24,10 +24,10 @@ const TRANSIT_CATS=(function(){
   const low=p=>p.y<.35 && (p.h.access || p.h.landing);
   function board(p){
     if(!low(p))return;
-    for(const c of CITYCATS.take(6,c=>Math.abs((CITY3D.walkHeightAt(c.x/TILE,c.y/TILE)||0)-p.y)<.35 &&
+    for(const c of territory.take(6,c=>Math.abs((query.ground(c.x/TILE,c.y/TILE)||0)-p.y)<.35 &&
         lineOfSight(c.x,c.y,p.x*TILE,p.z*TILE))){
       c.bridgeRoute=[{from:p,to:p}];
-      c.deckY=CITY3D.walkHeightAt(c.x/TILE,c.y/TILE)||0;
+      c.deckY=query.ground(c.x/TILE,c.y/TILE)||0;
       c.detour=0;c.path=[];c.bridgeBack=[];remember(c);
       cats.push(c);
     }
@@ -81,17 +81,17 @@ const TRANSIT_CATS=(function(){
   function slip(c,z){
     for(const p of G.poops){
       if(p.deckY==null || Math.abs(c.deckY-p.deckY)>.35 || p.debris || p.grip<=0)continue;
-      if(!Stains.contact(p,c,9,false))continue;
+      if(!query.contact(p,c,9,false))continue;
       if(p.cool?.[c.idx]>G.t)continue;
-      startSlide(c,p,c.ang);
+      query.slide(c,p,c.ang);
       const d=Math.hypot(z.u-c.u,z.v-c.v)||1;
       c.slideU=(z.u-c.u)/d;c.slideV=(z.v-c.v)/d;
-      c.stun=transitSlipTime(p);
+      c.stun=query.slipTime(p);
       break;
     }
   }
   function update(dt){
-    const rail=BAYRAIL.active();
+    const rail=query.inRail();
     if(run!==G.pursuit){clear();run=G.pursuit;}
     if(rat.deck?.roof){
       last=null;
@@ -110,9 +110,9 @@ const TRANSIT_CATS=(function(){
       // 街景暂停时保留猫的世界位置。再回街面后从这里继续走下坡。
       last=null;
       for(const c of cats)c.bridgeRoute.length=0;
-      if(rail && run)return METRO_CATS.update(dt);
+      if(rail && run)return station.update(dt);
     }
-    METRO_CATS.leave();
+    station.leave();
     if(!run || G.inBuilding || G.floor)return 0;
     if(!rat.deck && !cats.length){last=null;return 0;}
     if(rat.deck && !last)board(rat.deck);
@@ -120,7 +120,7 @@ const TRANSIT_CATS=(function(){
     const continuous=p && (rat.deck || low(p)) && (!last || Math.hypot(p.x-last.x,p.z-last.z,p.y-last.y)<2);
     last=p;
     elapsed+=dt;
-    let near=0,held=!!G3.catchState();
+    let near=0,held=!!query.capturing();
     for(let i=cats.length-1;i>=0;i--){
       const c=cats[i],route=c.bridgeRoute,tail=route.at(-1);
       if(c.dead){leave(i);continue;}
@@ -138,16 +138,16 @@ const TRANSIT_CATS=(function(){
         }
         continue;
       }
-      if(!rat.deck && c.deckY<.35 && !CITYCATS.forbidden(c.x/TILE,c.y/TILE)){
+      if(!rat.deck && c.deckY<.35 && !territory.forbidden(c.x/TILE,c.y/TILE)){
         leave(i,true);continue;
       }
       remember(c);
       if(tail.to.h===p.h)tail.to=p;
       else route.push({from:p,to:p});
       if(distance<=16)near++;
-      CONTACT3.remember(c,c.x,c.y);
+      contactWorld.remember(c,c.x,c.y);
       if(!dt || held || rat.hidden>0)continue;
-      const leg=route[0],z=CITYDECK.catZone(leg.to);
+      const leg=route[0],z=query.deckZone(leg.to);
       if(c.slideT>0){
         if(c.deck===leg.to.h){
           const step=dt*c.slideT*11,u=c.u+c.slideU*step,v=c.v+c.slideV*step,q=z.point(u,v);
@@ -168,8 +168,8 @@ const TRANSIT_CATS=(function(){
         if(Math.hypot(c.u-z.u,c.v-z.v)<.15)route.shift();
         continue;
       }
-      if(rat.deck && rat.dashT<=0 && (rat.jumpY||0)<=.48 && Math.abs(c.deckY-p.y)<.35 && Math.hypot(c.x-rat.x,c.y-rat.y)<HERO3.catchRange(c,19)){
-        held=G3.catchCat(c);
+      if(rat.deck && rat.dashT<=0 && (rat.jumpY||0)<=.48 && Math.abs(c.deckY-p.y)<.35 && Math.hypot(c.x-rat.x,c.y-rat.y)<query.range(c)){
+        held=query.capture(c);
       }
     }
     if(!rat.deck && !cats.some(c=>c.bridgeRoute.length))last=null;
@@ -180,24 +180,15 @@ const TRANSIT_CATS=(function(){
     if((!rat.deck && !cats.length) || run!==G.pursuit)return;
     for(const c of cats){
       if(c.dead || !c.deck || c.inv>0 || !hit(c,8))continue;
-      if(!trafficImpact(body,c) && !playerSkid(body) && c.bridgeBack.length===0)continue;
-      catGetHit(c,body);
+      if(!query.trafficImpact(body,c) && !query.playerSkid(body) && c.bridgeBack.length===0)continue;
+      query.hit(c,body);
       break;
     }
   }
   function sync(){
     if(run!==G.pursuit){clear();return;}
-    for(const c of cats){
-      if(c.dead || G.inBuilding || G.floor){if(c.transitModel)c.transitModel.group.visible=false;continue;}
-      if(!c.transitModel){
-        c.transitModel=A3.createCat(c);
-        R3.add(c.transitModel.group);
-      }
-      const m=c.transitModel,g=m.group;
-      m.update(c,elapsed);
-      g.visible=true;g.position.set(c.x/TILE,c.deckY,c.y/TILE);g.rotation.y=Math.PI/2-c.ang;
-    }
+    models.sync(cats,elapsed);
     elapsed=0;
   }
-  return {update,sync,hitCar,hitTrain:()=>METRO_CATS.hitTrain()};
-})();
+  return {update,sync,hitCar,hitTrain:()=>station.hitTrain()};
+}

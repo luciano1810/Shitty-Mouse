@@ -16,14 +16,16 @@ const NpcSafety=(()=>{
     if(G.inBuilding)return WRECK3.layer();
     return n.floor?'attic':'street';
   }
-  function warningSources(n,x,y,owner,visit){
+  function warningSources(n,x,y,role,visit){
+    const owner=role==='owner',cat=role==='cat';
     const floor=n.floor??0;
     const base=(n.x===x&&n.y===y?n.deckY:null)??floorAt(x,y,floor);
     const space=spaceAt(n);
     for(const f of G.fires){
       if(f.sceneryOnly||!TideFire.same(f,space,base))continue;
-      visit(f.x,f.y,(owner?135:155)+f.r,'fire');
+      visit(f.x,f.y,cat?105+(f.r||18):(owner?135:155)+f.r,'fire');
     }
+    if(cat)return;
     for(const o of owner?G.npcs:burning){
       if(o===n||o.dead||o.floor!==floor||(!o.burning&&!o.onFire))continue;
       if(Math.abs((o.deckY??floorAt(o.x,o.y,o.floor))-base)>1.25)continue;

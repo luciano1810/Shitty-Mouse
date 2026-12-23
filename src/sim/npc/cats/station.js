@@ -1,31 +1,38 @@
 /* 站内追击沿实际脚印穿越转角、扶手和轿门。静止面使用世界坐标，
    列车和直梯保存相对位置，关门时仍在外面的猫只能留在原地。 */
-const METRO_CATS=(function(){
+function stationCats(territory,rail,frame,query){
   'use strict';
   const cats=new Set();
-  const local=new THREE.Vector3(),inverse=new THREE.Quaternion();
   let run=null,last=null;
+  function remove(c){
+    if(c.railCar)Passengers.leave(c);
+    cats.delete(c);
+  }
+  function changeRun(next){
+    for(const c of cats)remove(c);
+    run=next;last=null;
+  }
   function rest(c){
     c.hunt=c.waiting=false;c.state='patrol';c.path=[];c.vx=c.vy=0;
   }
   function clear(){
     // 出站或切场只终止追踪。留在站内、轿厢和列车上的猫都保留最后的落脚点。
     last=null;rat.windowCat=null;
-    if(run!==G.pursuit){cats.clear();run=null;return;}
+    if(run!==G.pursuit){changeRun(null);return;}
     for(const c of cats)if(c.hunt)rest(c);
   }
   function mark(z,x=rat.x,y=rat.y,h=z.y){
     const p={x,y,h,mode:z.mode,key:z.key,u:z.u,v:z.v,
       car:z.car||null,train:z.train||null,lift:z.lift||null,onTrack:z.onTrack};
     if(p.car){
-      local.set(x/TILE,h,y/TILE).sub(p.car.position).applyQuaternion(inverse.copy(p.car.quaternion).invert());
-      p.local=local.clone();
+      const offset=frame.local(p.car,x/TILE,h,y/TILE);
+      p.local={x:offset.x,y:offset.y,z:offset.z};
     }
     return p;
   }
   function world(p){
     if(p.car){
-      local.copy(p.local).applyQuaternion(p.car.quaternion).add(p.car.position);
+      const local=frame.world(p.car,p.local.x,p.local.y,p.local.z);
       p.x=local.x*TILE;p.y=local.z*TILE;p.h=local.y;
     }else if(p.lift)p.h=p.lift.y;
     return p;
@@ -39,7 +46,11 @@ const METRO_CATS=(function(){
       else if(c.railBack && distance(c.railBack.at(-1),prev)>.35*TILE)c.railBack.push(prev);
     }
     c.stepOn=world(p);c.x=p.x;c.y=p.y;c.deckY=p.h;
-    c.railCar=p.car;c.railLift=p.lift;c.onTrack=p.onTrack;
+    if(p.car!==c.railCar){
+      if(p.car)Passengers.board(c,p.car,null);
+      else Passengers.leave(c);
+    }
+    c.railLift=p.lift;c.onTrack=p.onTrack;
   }
   function distance(a,b){
     return Math.hypot(a.x-b.x,a.y-b.y,(a.h-b.h)*TILE);
@@ -63,7 +74,7 @@ const METRO_CATS=(function(){
     if(!(c.windowAfter>G.t)){
       c.windowAt=G.t;c.windowAfter=G.t+5;
       rat.windowCat={x:c.x,y:c.y,until:G.t+1.4};
-      sfx.catHit();
+      query.missedDoor();
     }
     c.ang=Math.atan2(target.y-c.y,target.x-c.x);
   }
@@ -94,6 +105,7 @@ const METRO_CATS=(function(){
     let left=(c._storyChaser?Math.min(c.def.speed,132):c.def.speed)*dt;
     while(left>0){
       const a=world(c.stepOn),b=world(c.path[0]||target);
+      if(a.car!==b.car && b.car && !query.canEnter(c,b)){c.waiting=true;break;}
       if(!canPass(a,b)){c.waiting=true;missDoor(c,a,b,target);break;}
       c.waiting=false;
       const d=distance(a,b);
@@ -115,23 +127,23 @@ const METRO_CATS=(function(){
     if(!c.waiting&&Math.hypot(c.vx,c.vy)>1)c.ang=Math.atan2(c.vy,c.vx);
   }
   function slip(c){
-    for(const p of BAYRAIL.actors().poops){
+    for(const p of rail.actors().poops){
       if(p.expired || !p.grip || p.cool?.[c.idx]>G.t || c.railCar!==(p.railCar||null) ||
           c.railLift!==(p.railLift||null) || Math.abs(c.deckY-p.deckY)>.35)continue;
-      if(!Stains.contact(p,c,9,false))continue;
+      if(!query.contact(p,c,9,false))continue;
       const route=c.path;
-      startSlide(c,p,c.ang);
-      c.path=route;c.stun=transitSlipTime(p);
+      query.slide(c,p,c.ang);
+      c.path=route;c.stun=query.slipTime(p);
       return;
     }
   }
   function update(dt){
-    const z=BAYRAIL.catZone(),target=mark(z);
-    if(run!==G.pursuit){cats.clear();run=G.pursuit;last=null;}
+    const z=rail.catZone(),target=mark(z);
+    if(run!==G.pursuit)changeRun(G.pursuit);
     // 站内没有常住猫。只有追到街面入口的同一只猫能跟进来，包括首帧已踏上楼梯的情况。
     if(!last && !z.lift && (z.mode==='lobby' || z.mode==='flight') && Math.abs(z.y-.13)<.35){
-      const ground=c=>CITY3D.walkHeightAt(c.x/TILE,c.y/TILE)||0;
-      for(const c of CITYCATS.take(9,c=>Math.abs(ground(c)-.13)<.35 && lineOfSight(c.x,c.y,target.x,target.y))){
+      const ground=c=>query.ground(c.x/TILE,c.y/TILE)||0;
+      for(const c of territory.take(9,c=>Math.abs(ground(c)-.13)<.35 && lineOfSight(c.x,c.y,target.x,target.y))){
         c.rail=true;c.hunt=true;c.path=[target];c.pathT=0;
         place(c,mark({mode:'street',key:z.key},c.x,c.y,ground(c)));cats.add(c);
       }
@@ -144,7 +156,7 @@ const METRO_CATS=(function(){
     let near=0,hunters=0;
     const ready=[];
     for(const c of cats){
-      if(c.dead){cats.delete(c);continue;}
+      if(c.dead){remove(c);continue;}
       if(c.railCar || c.railLift)place(c,c.stepOn);
       if(!c.hunt && (Math.abs(c.x-target.x)>16*TILE || Math.abs(c.y-target.y)>16*TILE))continue;
       const distanceToRat=distance(c.stepOn,target)/TILE;
@@ -161,7 +173,7 @@ const METRO_CATS=(function(){
       }
       hunters++;
       if(moved)c.path.push(target);
-      if(!dt || G3.catchState() || rat.hidden>0)continue;
+      if(!dt || query.capturing() || rat.hidden>0)continue;
       if(c.slideT>0 && !c.waiting){
         const sx=c.x+(c.slideVX||0)*dt, sy=c.y+(c.slideVY||0)*dt;
         const d=Math.exp(-3.2*dt);
@@ -175,11 +187,11 @@ const METRO_CATS=(function(){
       slip(c);
       if(!c._storyChaser && !c.stun && !z.crossing && !c.waiting && rat.inv<=0 && rat.dashT<=0 && (rat.jumpY||0)<=.48 &&
           sameRide(c.stepOn,target) && Math.abs(c.deckY-z.y)<.31 &&
-          Math.hypot(c.x-rat.x,c.y-rat.y)<HERO3.catchRange(c,19))G3.catchCat(c);
+          Math.hypot(c.x-rat.x,c.y-rat.y)<query.range(c))query.capture(c);
     }
-    if(!z.trailBlocked && !z.crossing && !G3.catchState() && rat.hidden<=0){
+    if(!z.trailBlocked && !z.crossing && !query.capturing() && rat.hidden<=0){
       for(const c of ready){
-        if(hunters>=CITYCATS.huntLimit(run))break;
+        if(hunters>=territory.huntLimit(run))break;
         if(notice(c,z,target))hunters++;
       }
     }
@@ -207,7 +219,7 @@ const METRO_CATS=(function(){
         // 追丢后留在车厢里的猫在列车下次开门停站时下车离开，避免永久困在车厢中。
         const t=c.railCar.train;
         if(t && t.stop && t.open){
-          cats.delete(c);
+          remove(c);
           continue;
         }
       }
@@ -217,8 +229,8 @@ const METRO_CATS=(function(){
   function hitTrain(){
     if(run!==G.pursuit)return;
     for(const c of cats){
-      if(c.dead || !c.onTrack || !BAYTRACK.trainAt(c.x/TILE,c.y/TILE,c.deckY,.19))continue;
-      catGetHit(c,null,true);G3.releaseCaptor(c);cats.delete(c);
+      if(c.dead || !c.onTrack || !query.trainAt(c.x/TILE,c.y/TILE,c.deckY,.19))continue;
+      query.hit(c,null,true);query.release(c);remove(c);
     }
   }
   function visible(){
@@ -236,24 +248,24 @@ const METRO_CATS=(function(){
     if(run===G.pursuit && last.mode==='lobby' && !G.inBuilding && !G.floor && !rat.deck){
       for(const c of cats){
         if(!c.hunt || c.stepOn.key!==last.key || c.railLift || Math.abs(c.deckY-.13)>.33 ||
-           Math.hypot(c.x-rat.x,c.y-rat.y)>9*TILE || CITYCATS.forbidden(c.x/TILE,c.y/TILE) || isBlockedAt(c.x,c.y,6))continue;
-        cats.delete(c);c.rail=false;c.stepOn=null;c.waiting=false;
-        CITYCATS.arrive(c);
+           Math.hypot(c.x-rat.x,c.y-rat.y)>9*TILE || territory.forbidden(c.x/TILE,c.y/TILE) || isBlockedAt(c.x,c.y,6))continue;
+        remove(c);c.rail=false;c.stepOn=null;c.waiting=false;
+        territory.arrive(c);
       }
     }
     clear();
   }
   // 第 5 章蓝线地铁突围专属：刷出一只真的在站台/车厢紧追不舍的大橘猫（可被香蕉屎滑倒，但永远差一步追不上！）
   function ensureStoryOrangeCat(){
-    if(typeof BAYRAIL==='undefined'||!BAYRAIL.active||!BAYRAIL.active()||typeof makeCat!=='function'||typeof rat==='undefined')return null;
-    if(run!==G.pursuit){cats.clear();run=G.pursuit;last=null;}
-    const z=BAYRAIL.catZone();
+    if(!rail.active())return null;
+    if(run!==G.pursuit)changeRun(G.pursuit);
+    const z=rail.catZone();
     if(!z||z.lift)return null;
     const target=mark(z);
     for(const c of cats){
       if(!c._storyChaser||c.dead)continue;
       if(c.hunt&&sameRide(c.stepOn,target)&&distance(c.stepOn,target)<18*TILE)return c;
-      cats.delete(c);
+      remove(c);
     }
     let sx=target.x, sy=target.y, sh=target.h, su=z.u, sv=z.v, placed=false;
     if(z.point&&z.u!=null&&z.v!=null){
@@ -267,7 +279,7 @@ const METRO_CATS=(function(){
       if(!isBlockedAt(cx,cy,10)){sx=cx;sy=cy;}
     }
     const c=makeCat('orange',sx/TILE,sy/TILE,0);
-    c.def={...(c.def||{}),speed:Math.min((c.def?.speed||155),132)};
+    c.def={...c.def,speed:Math.min(c.def.speed,132)};
     c._storyChaser=true;
     c.rail=true;c.hunt=true;c.state='chase';c.path=[target];c.pathT=0;
     place(c,mark({...z,u:su,v:sv},sx,sy,sh));
@@ -275,7 +287,7 @@ const METRO_CATS=(function(){
     return c;
   }
   function clearStoryOrangeCat(){
-    for(const c of [...cats])if(c._storyChaser)cats.delete(c);
+    for(const c of [...cats])if(c._storyChaser)remove(c);
   }
   return {update,visible,leave,clear,hitTrain,retreat,ensureStoryOrangeCat,clearStoryOrangeCat};
-})();
+}

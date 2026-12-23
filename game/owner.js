@@ -788,7 +788,7 @@ function ownerHouseSmashed(o){
   return false;
 }
 function ownerAvoidFire(o, dt){
-  const threat=NpcSafety.warning(o,o.x,o.y,0,true);
+  const threat=NpcSafety.warning(o,o.x,o.y,0,'owner');
   if(!threat)return false;
   const {rx,ry,closest}=threat;
   if (o.state === 'mop' || o.state === 'routine') setOwnerState(o, 'patrol');

@@ -22,12 +22,12 @@ function npcSafety(unit,query){
   function canBoard(n,x,y,base,space,origin){
     return NpcRoster.mobile(n)&&canApproach(n,x,y,base,space,origin);
   }
-  function warning(n,x,y,pad=0,owner=false){
+  function warning(n,x,y,pad=0,role='person'){
     let closest=null,minD=Infinity,rx=0,ry=0;
-    warningSources(n,x,y,owner,(hx,hy,r,kind)=>{
+    warningSources(n,x,y,role,(hx,hy,r,kind)=>{
       const dx=x-hx,dy=y-hy,d=Math.hypot(dx,dy);
       if(d>=r+pad)return;
-      const w=1/Math.max(18,d);
+      const w=1/Math.max(role==='cat'?16:18,d);
       if(d>1){rx+=dx/d*w;ry+=dy/d*w;}
       else{rx-=Math.cos(n.ang)*w;ry-=Math.sin(n.ang)*w;}
       if(d<minD){minD=d;closest={x:hx,y:hy,r:r+pad,kind};}

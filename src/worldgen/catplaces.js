@@ -1,8 +1,8 @@
 /* 街面坐标以米计，含旧城一楼和北岸负坐标。只管地形与用途，
    角色碰撞、门扇和家具仍由移动与选窝时的实体检查处理。 */
-const CATPLACES = (function(){
+function catPlaces(city,carriageAt,belowDeck){
   'use strict';
-  const city=CITY3D, old=city.LEGACY;
+  const old=city.LEGACY;
   const noHome=new Set([
     'pool','fountain','construction','loading','busterminal','wastetransfer',
     'substation','walled','openstorage','containeryard','railsiding','compost',
@@ -87,7 +87,7 @@ const CATPLACES = (function(){
     if(STREET_SPACE.clearway(x,z) || stairwells.has(j*stride+i))return -1;
     if(city.bridgeAt(x,z) || city.pierAt(x,z) || city.railMarginAt(x,z) || city.railBedAt(x,z) ||
        city.worksite.contains(x,z,1) || city.worksite.access(x,z))return -1;
-    if(city.isTrafficIsland(x,z) || CR3.carriageAt(x,z,-2,.16) || CITYDECK.below(x,z,2.85))return -1;
+    if(city.isTrafficIsland(x,z) || carriageAt(x,z,-2,.16) || belowDeck(x,z,2.85))return -1;
     if(i>=0 && j>=0 && i<old.w && j<old.h){
       if(isRoadCell(i,j))return -1;
       if(indexed!==MAP.ground.grid)indexLegacy(MAP.ground.grid);
@@ -113,4 +113,4 @@ const CATPLACES = (function(){
     }
   }
   return {outdoor,hard};
-})();
+}
