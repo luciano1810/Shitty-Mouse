@@ -1105,8 +1105,7 @@ function npcRespawn(n){
     (Math.hypot(x-rat.x,y-rat.y)<12*TILE || CL3.inView(x/TILE,y/TILE));
   if(inSight(n.x,n.y)){n.deadT=.8;return;}
   if (n.ebikeTemp || n.eventTemp){
-    const idx = G.npcs ? G.npcs.indexOf(n) : -1;
-    if (idx >= 0) G.npcs.splice(idx, 1);
+    NpcRoster.remove(G.npcs,n);
     return;
   }
   const spots=n.cityHome?[n.cityHome]:(!G.inBuilding?legacyRespawnSpots():MAP[0].free);
@@ -2008,6 +2007,17 @@ function npcFindPath(n, gx, gy, floor, retryDelay = 0.6){
   return n.path || [];
 }
 let _npcDestBudget = 4, _npcShelterBudget = 3;
+// 同帧只允许一个专属任务接管移动。反应中的角色仍交给原有的通用行为。
+function npcAssignment(n,dt,background){
+  if(!NpcRoster.able(n))return false;
+  if(n.ebikeCleaner || n.returnBike && n.state==='walk' && !(n.fear>.25) && !n.alarm){
+    if(DistrictPlay.moveEbikeNpc(n,dt,background))return true;
+  }
+  if(n.state==='poopFaint')return false;
+  if(n.eventNpc && EventNPCs.move(n,dt,background))return true;
+  return TideWorldSystems.moveNpc(n,dt,background);
+}
+
 function updateNPCs(dt,background=false){
   if (!G.npcs) return;
   _npcPathBudget = 2;
@@ -2054,7 +2064,7 @@ function updateNPCs(dt,background=false){
     if(background && (n.dead || n.launched || n.burning || !['walk','cross'].includes(n.state)))continue;
     /* ---- 死：躺一会儿，从人行道另一头再来 ---- */
     if (n.dead){
-      if (n.ebikeRiding && typeof DistrictPlay !== 'undefined' && DistrictPlay.onRiderDisturbed) DistrictPlay.onRiderDisturbed(n);
+      if (Passengers.riding(n)) DistrictPlay.onRiderDisturbed(n);
       if(n.deathKind==='engine')continue;
       /* 焦尸/炸尸躺得久一点；deadT 到了就重生，重生会清空燃烧痕迹 */
       if (n.burning) n.burning = 0;
@@ -2073,7 +2083,7 @@ function updateNPCs(dt,background=false){
 
     /* ---- 抛飞：CX 在时由 CX.update 积分，这里只同步状态、跳过状态机 ---- */
     if (n.launched){
-      if (n.ebikeRiding && typeof DistrictPlay !== 'undefined' && DistrictPlay.onRiderDisturbed) DistrictPlay.onRiderDisturbed(n);
+      if (Passengers.riding(n)) DistrictPlay.onRiderDisturbed(n);
       if (cxOn){
         n.state = 'launched';
         if (n.bubble){
@@ -2116,43 +2126,23 @@ function updateNPCs(dt,background=false){
     n.bob += dt * (2 + Math.hypot(n.vx,n.vy)*0.045);
     let stepPX = n.x, stepPY = n.y;
     npcTickEmotion(n,dt);
-    if(n.ebikeRiding){
+    if(Passengers.riding(n)){
       if(n.burning || n.onFire || n.state!=='walk'){
-        if(typeof DistrictPlay!=='undefined'&&DistrictPlay.onRiderDisturbed)DistrictPlay.onRiderDisturbed(n);
+        DistrictPlay.onRiderDisturbed(n);
         stepPX = n.x; stepPY = n.y;
       }else{
         if(n.bubble){n.bubble.life-=dt;if(n.bubble.life<=0)n.bubble=null;}
         continue;
       }
     }
-    if(n.ebikeCleaner && !n.burning && !n.onFire && n.state!=='slip' && n.state!=='downed' && n.state!=='poopBuried'){
-      if(typeof DistrictPlay!=='undefined'&&DistrictPlay.moveEbikeNpc&&DistrictPlay.moveEbikeNpc(n,dt,background)){
-        if(!background)npcSlipCheck(n,dt);
-        continue;
-      }
+    if(npcAssignment(n,dt,background)){
+      if(!background)npcSlipCheck(n,dt);
+      continue;
     }
-    if(n.ebikePostCrash && n.state==='walk' && !n.burning && !n.onFire && !(n.fear>.25) && !n.alarm){
-      if(typeof DistrictPlay!=='undefined'&&DistrictPlay.moveEbikeNpc&&DistrictPlay.moveEbikeNpc(n,dt,background)){
-        if(!background)npcSlipCheck(n,dt);
-        continue;
-      }
-    }
-    if(n.eventNpc && !n.burning && !n.onFire && n.state!=='slip' && n.state!=='downed' && n.state!=='poopBuried' && n.state!=='poopFaint'){
-      if(typeof EventNPCs!=='undefined'&&EventNPCs.move&&EventNPCs.move(n,dt,background)){
-        if(!background)npcSlipCheck(n,dt);
-        continue;
-      }
-    }
-    if(!n.burning && !n.onFire && n.state!=='slip' && n.state!=='downed' && n.state!=='poopBuried' && n.state!=='poopFaint'){
-      if(typeof TideWorldSystems!=='undefined'&&TideWorldSystems.moveNpc&&TideWorldSystems.moveNpc(n,dt,background)){
-        if(!background)npcSlipCheck(n,dt);
-        continue;
-      }
-    }
-    if(n.post?.type==='sit' || n.tripT1?.seat || (n.seatMix>0 && !n.rail && !n.ebikeRiding && !n.eventNpc)){
+    if(n.post?.type==='sit' || n.tripT1?.seat || (n.seatMix>0 && !n.rail && !Passengers.riding(n) && !n.eventNpc)){
       if(npcSeatBroken(n)){
         npcLoseSeat(n,background);
-      }else if(n.seatMix>0 && !n.rail && !n.ebikeRiding && !n.eventNpc &&
+      }else if(n.seatMix>0 && !n.rail && !Passengers.riding(n) && !n.eventNpc &&
                n.post?.type!=='sit' && !n.tripT1?.seat &&
                !(typeof Pranks!=='undefined' && Pranks.chairNpc?.()===n)){
         n.seatMix=Math.max(0,n.seatMix-6*dt);
@@ -2162,7 +2152,7 @@ function updateNPCs(dt,background=false){
     if(postGoneKind)npcLosePost(n,postGoneKind,background);
     if(n.tripT1&&n.state==='walk'&&!n.burning&&!n.onFire&&!n.launched&&!n.stun&&
        TIDE_PASSENGERS.move(n,dt,background))continue;
-    if(n.airportStaff && !n.burning && !n.onFire && n.state!=='slip' && n.state!=='downed' && n.state!=='poopBuried' && n.state!=='poopFaint'){
+    if(n.airportStaff && NpcRoster.able(n) && n.state!=='poopFaint'){
       TIDE_STAFF.move(n,dt,background);
       continue;
     }

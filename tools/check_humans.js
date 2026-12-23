@@ -117,9 +117,9 @@
     const pax=spawnNPC('tourist',48,25,{seed:703});
     Object.assign(pax,{x:x+2*TILE,y,floor:0,state:'curious',t:0,seatMix:1,
       post:{type:'sit',x:x+2*TILE,y,ang:0,clock:0,duration:6,seat:tSeat}});
-    // 4. 外卖骑手（ebikeRiding）不应被误起身
+    // 4. 外卖骑手（在车上）不应被误起身
     const rider=spawnNPC('commuter',49,25,{seed:704});
-    Object.assign(rider,{x:x+3*TILE,y,floor:0,state:'walk',t:0,seatMix:1,ebikeRiding:true,post:null});
+    Object.assign(rider,{x:x+3*TILE,y,floor:0,state:'walk',t:0,seatMix:1,vehicleSeat:{vehicle:{type:'ebike'},seat:'saddle'},post:null});
     // 5. 无效座椅残留 seatMix（post 已清空）应自动起身
     const orphan=spawnNPC('walker',50,25,{seed:705});
     Object.assign(orphan,{x:x+4*TILE,y,floor:0,state:'walk',t:0,seatMix:1,post:null});

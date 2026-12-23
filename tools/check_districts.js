@@ -426,7 +426,7 @@
   // Normal rider should be a real G.npcs entry and brake politely instead of crashing constantly
   const ebSafe=DistrictPlay.debugEbike({x:52*TILE,y:50*TILE,yaw:0,reckless:false,brand:'blue'});
   assert.ok(ebSafe&&ebSafe.mesh&&ebSafe.rider&&G.npcs.includes(ebSafe.rider),'spawned e-bike with real G.npcs rider');
-  assert.equal(ebSafe.rider.ebikeRiding,true,'rider flagged ebikeRiding');
+  assert.equal(Passengers.riding(ebSafe.rider),ebSafe,'原车负责骑手位移');
   assert.equal(ebSafe.rider.seatMix,1,'rider seated on e-bike');
   const wheel0=ebSafe.mesh.frontWheel.rotation.x;
   for(let i=0;i<5;i++){G.t+=1/30;DistrictPlay.update(1/30);updateNPCs(1/30);}
@@ -438,10 +438,11 @@
   // Reckless rider after organic crash cooldown collides with car; rider & cleaner run through updateNPCs
   G.t+=60;
   const eb1=DistrictPlay.debugEbike({x:52*TILE,y:50*TILE,yaw:0,reckless:true,brand:'yellow'});
+  const courier=eb1.rider;
   G.cars=[{x:eb1.x,y:eb1.y+1.2*TILE,floor:0,crashed:false,speed:5,wait:0}];
   for(let i=0;i<12;i++){G.t+=1/30;DistrictPlay.update(1/30);updateNPCs(1/30);}
   assert.ok(eb1.crashed,'reckless e-bike collided with car after cooldown');
-  assert.equal(eb1.rider.ebikeRiding,false,'rider dismounted into normal G.npcs slip physics');
+  assert.ok(!Passengers.riding(eb1.rider),'rider dismounted into normal G.npcs slip physics');
   assert.equal(eb1.rider.state,'slip','rider enters real npc.js slip state on crash');
   assert.ok(eb1.cleaner&&G.npcs.includes(eb1.cleaner),'sanitation cleaner spawned as real G.npcs entry');
   assert.ok(G.foods.length>=3,'e-bike crash spilled takeaway food onto street');
@@ -455,6 +456,16 @@
   assert.ok(eb1.cleanedFood,'cleaner swept up spilled takeaway food');
   assert.ok(eb1.righted,'scooter righted after cleanup');
   finite(eb1.mesh);
+  // 原车扶正后必须由同一人骑走，不能另刷骑手或让步行逻辑再推一次。
+  G.cars.length=0;
+  for(let i=0;i<300&&!eb1.resumed;i++){
+    G.t+=1/30;DistrictPlay.update(1/30);updateNPCs(1/30);
+  }
+  assert.equal(Passengers.riding(courier),eb1,'保洁完成后原骑手重新上车');
+  const wheel=eb1.mesh.frontWheel.rotation.x;
+  G.t+=1/30;DistrictPlay.update(1/30);updateNPCs(1/30);
+  assert.ok(eb1.mesh.frontWheel.rotation.x>wheel&&Math.abs(Math.hypot(courier.x-eb1.x,courier.y-eb1.y)-.12*TILE)<1e-6,
+    '复骑后车轮转动，骑手保持座位偏移');
   // Second e-bike triggered directly by player E ('吓翻外卖电动车') always works immediately
   const eb2=DistrictPlay.debugEbike({x:50*TILE,y:50*TILE,yaw:Math.PI/2,reckless:false,brand:'blue'});
   rat.x=eb2.x;rat.y=eb2.y;
@@ -462,6 +473,13 @@
   assert.ok(ebOffer&&ebOffer.isEbike,'offer detects nearby e-bike');
   assert.ok(DistrictPlay.use(ebOffer),'player E crashes e-bike immediately');
   assert.ok(eb2.crashed&&eb2.fromRat&&eb2.cleaner&&G.npcs.includes(eb2.cleaner),'player-caused crash flagged fromRat and summons G.npcs cleaner');
+  const returning=eb2.rider;
+  assert.equal(returning.returnBike,eb2);
+  const blast={x:eb2.x/TILE,z:eb2.y/TILE,base:eb2.baseY,scope:'street'};
+  CITYDAMAGE.area({...blast,base:blast.base+6},.3,true,{blast:1});
+  assert.ok(!eb2.destroyed,'另一层的爆炸不损毁街面电动车');
+  CITYDAMAGE.area(blast,.3,true,{blast:1});
+  assert.ok(eb2.destroyed&&!returning.returnBike&&G.npcs.includes(returning),'原车损毁，解除返回任务并保留附近骑手');
   // Pouncing/knocking down a delivery rider must never make them vanish while visible/near the player
   const eb3=DistrictPlay.debugEbike({x:54*TILE,y:50*TILE,yaw:0,reckless:false,brand:'yellow'});
   const r3=eb3.rider;
@@ -479,7 +497,7 @@
   eb3.x=rat.x+80*TILE;eb3.y=rat.y;
   r3.x=rat.x+TILE;r3.y=rat.y;
   G.t+=1/30;DistrictPlay.update(1/30);updateNPCs(1/30);
-  assert.ok(G.npcs.includes(r3),'delivery rider near player is preserved even when distant scooter despawns');
+  assert.ok(eb3.retired&&!r3.returnBike&&G.npcs.includes(r3),'回收远车，附近骑手继续独立活动');
   // Once rider is far out of sight and calm, orphan cleanup detaches them
   r3.state='walk';r3.fear=0;r3.dead=false;r3.x=rat.x+75*TILE;r3.y=rat.y;
   G.t+=1/30;DistrictPlay.update(1/30);

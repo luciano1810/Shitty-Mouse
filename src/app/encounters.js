@@ -15,16 +15,9 @@ const Encounters=(()=>{
   const isRoad=(x,y)=>isRoadCell(Math.floor(x),Math.floor(y));
   const openSpot=(x,y,r=10)=>CONTACT3.ready?!CONTACT3.blocked(x,y,r,G.floor,.55):!isBlockedAt(x,y,r);
 
-  function nearby(x,y,r,...groups){
-    const result=[];
-    for(const group of groups)for(const actor of group||[]){
-      if(local(actor)&&Math.hypot(actor.x-x,actor.y-y)<=r)result.push(actor);
-    }
-    return result;
-  }
-  const nearbyPeople=(x,y,r)=>nearby(x,y,r,G.npcs,G.owners);
-  const nearbyCats=(x,y,r)=>nearby(x,y,r,G.cats);
-  const nearbyPursuers=(x,y,r)=>nearby(x,y,r,G.pursuit?.units);
+  const nearbyPeople=(x,y,r)=>NpcRoster.nearby(x,y,r,local,G.npcs,G.owners);
+  const nearbyCats=(x,y,r)=>NpcRoster.nearby(x,y,r,local,G.cats);
+  const nearbyPursuers=(x,y,r)=>NpcRoster.nearby(x,y,r,local,G.pursuit.units);
 
   function register({gain,foodLimit,scatter,slip,push,fxLimit},registerContent){
     const effects=[];

@@ -709,7 +709,10 @@ const CITYDAMAGE=(()=>{
         if(Math.hypot(w.x-at.x,w.z-at.z)<=r+1.2)igniteParkedWreck(w,fromRat,'boom');
       }
     }
-    if(street && opts.cars!==false)n+=carsAt(at,r,fromRat,false,opts.source,opts.cars==='traffic');
+    if(street && opts.cars!==false){
+      n+=carsAt(at,r,fromRat,false,opts.source,opts.cars==='traffic');
+      if(opts.blast)n+=DistrictPlay.blastBikes(at,r,fromRat);
+    }
     if((street||G.inBuilding&&scope===WRECK3.layer())&&opts.facades)n+=CITYBREACH.impact(at,r,fromRat,opts.facades);
     if(opts.blast)n+=gridWalls(at,r,fromRat,opts.blast*4.5,10);
     if(street && opts.guards)n+=CITYIMPACT.guard(p.x,y,p.z,r,fromRat);

@@ -187,7 +187,7 @@ const CITYCATS = (function(){
   function take(radius,filter){
     const list=G.cats.filter(c=>c.floor===G.floor && chasing(c) && range(c,rat)<=radius && (!filter || filter(c)) &&
       direct(c,rat.x,rat.y)).sort((a,b)=>range(a,rat)-range(b,rat)).slice(0,huntLimit(G.pursuit));
-    for(const c of list)G.cats.splice(G.cats.indexOf(c),1);
+    for(const c of list)NpcRoster.remove(G.cats,c);
     return list;
   }
   function arrive(c){
@@ -199,7 +199,7 @@ const CITYCATS = (function(){
     c.path=[];c.pathT=0;c.stuck=0;
     c.deckY=undefined;c.hunt=c.hunt && available(c);c.state=c.hunt?'chase':'patrol';
     c.vx=c.vy=0;
-    if(!G.cats.includes(c))G.cats.push(c);
+    NpcRoster.join(G.cats,c);
     refresh=0;
   }
   const floors=new WeakMap();

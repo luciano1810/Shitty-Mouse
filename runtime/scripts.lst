@@ -59,6 +59,8 @@ game/spray.js
 game/interact.js
 game/owner.js
 game/cars.js
+src/sim/npc/roster.js
+src/sim/vehicles/passengers.js
 game/npc.js
 game/events.js
 src/sim/environment/weather.js
@@ -189,6 +191,9 @@ runtime/luggage.js
 runtime/commute.js
 runtime/event_npcs.js
 src/app/encounters.js
+src/sim/vehicles/delivery.js
+src/render/vehicles/ebike.js
+src/app/vehicles/delivery.js
 runtime/district_events.js
 runtime/world_encounters_extra.js
 runtime/world_encounters_more.js

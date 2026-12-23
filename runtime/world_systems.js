@@ -868,7 +868,7 @@ const TideWorldSystems = (() => {
 
   // NPC 真实响应式 AI 钩子：在 game/npc.js updateNPCs 顶部调用
   function moveNpc(n, dt, background) {
-    if (background || !n || n.dead || n.rail || n.airportStaff || n.eventNpc || n.ebikeRiding || n.state === 'mop') return false;
+    if (background || !n || n.dead || n.rail || n.airportStaff || n.eventNpc || Passengers.riding(n) || n.state === 'mop') return false;
     if (n.burning || n.onFire || n.launched || n.state === 'slip' || n.state === 'downed' || n.state === 'poopBuried' || n.state === 'poopFaint') {
       // 被滑倒/击倒时释放手头维修任务
       if (n._wsTask && n._wsTask.claimer === n) n._wsTask.claimer = null;
