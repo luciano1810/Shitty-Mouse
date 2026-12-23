@@ -18,7 +18,18 @@ for(const file of [...manifest,'runtime/diagnostics.js','runtime/rail_inspect.js
 }
 const text=fs.readFileSync(path.join(__dirname,'../runtime/lots.js'),'utf8');
 global.TIDE_PARCELS=JSON.parse(text.slice(text.indexOf('TIDE_PARCELS=')+13).trim().replace(/;$/,''));
+// New Bay's plan uses its own shop mask, station landing and curved shell.
+// Evaluate the *shipped* definitions in one scope, just as the two hosts do.
+const bay=vm.createContext({TIDE_SITE});
+function share(files,names){
+  for(const file of files)vm.runInContext(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),bay,{filename:file});
+  Object.assign(global,vm.runInContext('({'+names+'})',bay));
+}
+share(['runtime/newbay_roads.js'],'newBayRoads');
 const c=require('../game/cityplan3d.js');
+bay.CITY3D=c;
+share(['game/cityentry3d.js','runtime/newbay_model.js','runtime/newbay_interiors.js'],
+  'newBayEntry,newBayTree,newBayMarketSteps,newBayOffice,newBayAtrium,newBayGallery,newBayShell,BAY_INTERIORS');
 global.window=global;
 global.THREE=require('../game/three.min.js');
 require('../game/cityinteriors3d.js');
@@ -194,7 +205,15 @@ for(const b of c.allBuildings){
     let p;
     try{p=CI3.plan(b,lv);}catch(err){check(false,'plan',name,err.stack);continue;}
     city.floors++;
-    if(!b.airport&&!b.marina){
+    if(b.newBay){
+      const points=p.bayPoints;
+      check(lv<7&&points.length===(lv===0||lv===6?3:4),'new bay services',name);
+      check(new Set(points.map(d=>d.key)).size===points.length,'new bay duplicate service',name);
+      const shops=p.shopDevices||[];
+      check(shops.length===(lv>=2&&lv<=4?6:0),'new bay shops',name,shops.length);
+      city.newBay??={floors:0,services:0,shops:0};
+      city.newBay.floors++;city.newBay.services+=points.length;city.newBay.shops+=shops.length;
+    }else if(!b.airport&&!b.marina){
       const additions=p.activities||[];
       const grid=p.grid.map(row=>[...row]);
       const items=[...(p.shopDevices||[]),...additions];
@@ -243,7 +262,11 @@ for(const b of c.allBuildings){
     }
     const a=walk(p);
     city.reachable+=a.count;city.usable+=a.total;
-    const plate=rooms.inspect(b,lv,p,a);
+    // The frozen ordinary-room survey predates this purpose-built complex.
+    if(b.newBay)for(const point of p.bayPoints){
+      check(point.object&&a.touches(point.object),'unreachable new bay service',name,point.key);
+    }
+    const plate=b.newBay?null:rooms.inspect(b,lv,p,a);
     const mode=p.airport?'airport':p.program;
     const stats=city.newAreas[mode]??={levels:0,floorArea:0,furniture:0,free:0};
     stats.levels++;stats.floorArea+=plate?.footprint??p.w*p.h;
@@ -262,7 +285,7 @@ for(const b of c.allBuildings){
     city.decor+=area;
     if(a.count<a.total*.945)access.push([name,a.count,a.total,mode,p.w,p.h]);
     check(a.has(p.spawn.gx,p.spawn.gy),'spawn',name,p.spawn);
-    if(!lv)check(p.exit&&a.has(p.exit.gx,p.exit.gy),'exit',name,p.exit);
+    if(lv===(b.streetLevel||0))check(p.exit&&a.has(p.exit.gx,p.exit.gy),'exit',name,p.exit);
     if(b.floorCount>1){
       for(const q of ['stairs','elevator']){
         city.landings++;
@@ -403,8 +426,9 @@ for(const f of marketLots.filter(f=>f.marketCourt)){
 }
 check(exchange.floors.length===5&&exchange.officeLevels===2&&exchange.shops===27&&exchange.gates.length===7,
   'marina programme',exchange.floors.length,exchange.shops,exchange.gates.length);
-check(city.buildings===TIDE_DEEDS.length+TIDE_DEEDS.fringe.length+2+marketShops.length,'lost buildings',city.buildings,TIDE_DEEDS.length);
-check(city.floors===3658+city.market.levels+5,'lost levels',city.floors);
+check(city.newBay?.floors===7&&city.newBay.services===26&&city.newBay.shops===18,'new bay programme',city.newBay);
+check(city.buildings===TIDE_DEEDS.length+TIDE_DEEDS.fringe.length+3+marketShops.length,'lost buildings',city.buildings,TIDE_DEEDS.length);
+check(city.floors===3658+city.market.levels+5+7,'lost levels',city.floors);
 for(const h of c.stations){
   const e=h.entrance;
   const ch=e&&(e.x<0||e.y<0?c.fringe.cell(e.x,e.y):c._ground[e.y]?.[e.x]);
@@ -794,7 +818,7 @@ for(const route of c.highwayRoutes){
 check(sizes.length===2,'missing loops',sizes.length);
 city.activities={buildings:equipped.size,floors:activityFloors,devices:activityCount,themes};
 console.log('Activity coverage',JSON.stringify(city.activities));
-check(equipped.size===c.allBuildings.filter(b=>!b.airport&&!b.marina).length,'building activity coverage',equipped.size);
+check(equipped.size===c.allBuildings.filter(b=>!b.airport&&!b.marina&&!b.newBay).length,'building activity coverage',equipped.size);
 city.fitted=shaft.size;city.percentage=+(100*city.reachable/city.usable).toFixed(4);
 fs.mkdirSync(path.dirname(reportPath),{recursive:true});
 city.rooms=rooms.finish(path.dirname(reportPath));

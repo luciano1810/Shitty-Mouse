@@ -1637,7 +1637,7 @@ function onFace(f,x,z,pad=0){
   return true;
 }
 function carriageAt(x,z,self=-2,pad=0){
-  if(city.site&&typeof newBayRoads!=='undefined'&&newBayRoads.paving(x,z))return false;
+  if(city?.site&&typeof newBayRoads!=='undefined'&&newBayRoads.paving(x,z))return false;
   const list=streetFaces.get(faceKey(x,z));
   if(list)for(const f of list)if(f.kind===CAR&&f.owner!==self&&onFace(f,x,z,pad))return true;
   return false;

@@ -261,18 +261,20 @@
   const {trackEdge,platformEdge}=BAYTRACK.profile;
   for(const track of CITY3D.railways)for(const stop of track.stations)for(const side of [-1,1]){
     const mileage=stop.s-4,p=track.at(mileage);
-    Object.assign(rs,{mode:'track',track,mileage,offset:side*trackEdge});
-    rat.vx=-p.dz*side*40;rat.vy=p.dx*side*40;
+    // Side platforms face out. At Central, the two tracks flare around an island.
+    const island=stop.island,edge=island?3.79:trackEdge,direction=island?-side:side;
+    Object.assign(rs,{mode:'track',track,mileage,offset:side*edge});
+    rat.vx=-p.dz*direction*40;rat.vy=p.dx*direction*40;
     for(const h of [0,.3,.8]){
       rat.jumpY=h;
       BAYRAIL.move(rat,.016);
       assert.equal(rs.mode,h===.8?'platform':'track',stop.id+' side '+side+' jump '+h);
     }
-    const feet=p.y+BAYTRACK.footing(trackEdge)+.8;
+    const feet=p.y+BAYTRACK.footing(edge,BAYTRACK.spread(track,mileage))+.8;
     assert.ok(Math.abs(rs.y+rat.jumpY-feet)<.001,stop.id+' jump height');
-    assert.equal(rs.v,side*stop.orient*platformEdge);
+    assert.equal(rs.v,side*stop.orient*(island?3.34:platformEdge));
     rat.vx*=-1;rat.vy*=-1;
-    BAYRAIL.move(rat,.016);
+    BAYRAIL.move(rat,island?.04:.016);
     assert.equal(rs.mode,'track');
     assert.ok(Math.abs(rs.y+rat.jumpY-feet)<.001,stop.id+' return height');
   }

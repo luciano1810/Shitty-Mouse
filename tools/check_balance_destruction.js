@@ -87,7 +87,7 @@
   assert.equal(fastCar.crashed,true);
   assert.ok(fastCar.burning>=2.3 && fastCar.burning<=3.6,'常规主干道速度撞墙应直接起火: '+fastCar.burning);
 
-  // 1e. 停放车辆：耐久适中(9) + 花枝鼠/金丝熊/卡皮巴拉都能漏油起火炸车
+  // 1e. 停放车辆：耐久为 9。直接撞击只致报废，二次爆炸可引燃。
   const makeParkedCar=(x,z,type='sedan')=>{
     const o=CITYPARTS.asset(type,'works');
     o.scope='street';
@@ -99,20 +99,26 @@
   rat.hero='rat';
   assert.equal(CITYDAMAGE.damage(pRat,4,false,true),false,'停放轿车耐久为 9，4 点伤害不应摧毁');
   assert.equal(CITYDAMAGE.damage(pRat,6,false,true),true,'累计 10 点伤害应撞毁停放轿车');
-  assert.equal(CITYDAMAGE.stats().waiting,1,'老鼠撞毁停放车应漏油起火排入爆炸队列');
+  assert.equal(CITYDAMAGE.stats().waiting,0,'直接撞击不自动引爆');
 
   const pHamster=makeParkedCar(136,130,'sedan');
   rat.hero='hamster';
   assert.equal(CITYDAMAGE.damage(pHamster,15,false,true),true);
-  assert.equal(CITYDAMAGE.stats().waiting,2,'金丝熊撞毁停放车也应漏油起火排入爆炸队列');
+  assert.equal(CITYDAMAGE.stats().waiting,0,'直接撞击不自动引爆');
 
   const pCapy=makeParkedCar(142,130,'sedan');
   rat.hero='capybara';
   assert.equal(CITYDAMAGE.damage(pCapy,15,false,true),true);
-  assert.equal(CITYDAMAGE.stats().waiting,3,'卡皮巴拉撞毁停放车应起火并排入爆炸队列');
+  assert.equal(CITYDAMAGE.stats().waiting,0,'直接撞击不自动引爆');
 
+  assert.ok([pRat,pHamster,pCapy].every(o=>o.broken));
+  for(const x of [130,136,142]) {
+    const hit=makeParkedCar(x,135);
+    assert.ok(CITYDAMAGE.damage(hit,15,true,true));
+  }
+  assert.equal(CITYDAMAGE.stats().waiting,3,'二次爆炸引燃三辆车');
   // 大雨或泼水也能浇灭排队的停放车起火
-  const dousedDelayed=TideFire.douse(136,0,130,10,'street');
+  const dousedDelayed=TideFire.douse(136,0,135,10,'street');
   assert.ok(dousedDelayed>=3,'泼水应取消正在预警的停放车起火');
   assert.equal(CITYDAMAGE.stats().waiting,0,'灭火后爆炸队列应清空');
 

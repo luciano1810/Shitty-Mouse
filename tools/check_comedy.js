@@ -128,7 +128,10 @@
   rat.x=b.watchX*T;rat.y=b.watchZ*T;
   assert.ok(TideBoard.frame().story.headline);
   const eye={x:b.watchX,y:1,z:b.watchZ+2},look={x:b.watchX,y:.4,z:b.watchZ};
-  TideBoard.aim(eye,look,.46);assert.equal(look.y,.4);
+  TideBoard.aim(eye,look,.58);assert.equal(look.y,.4);
+  TideBoard.aim(eye,look,.46);assert.ok(look.y>eye.y,'plaza framing clears the lintel');
+  look.y=.4;
+  TideBoard.aim({...eye,z:205},look,.46);assert.equal(look.y,.4,'normal pitch outside plaza');
   TideBoard.aim(eye,look,.2);assert.ok(look.y>eye.y);
   G.inBuilding={id:b.id};assert.equal(TideBoard.frame(),null);
 
