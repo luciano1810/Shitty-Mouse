@@ -25,7 +25,13 @@ src/sim/vehicles/contact.js
 src/sim/physics/grid.js
 src/sim/vehicles/bodies.js
 src/sim/physics/local-space.js
-game/contacts3d.js
+src/sim/physics/surfaces.js
+src/sim/physics/movable.js
+src/render/physics/fixtures.js
+src/sim/physics/actors.js
+src/sim/physics/rays.js
+src/render/player/ground.js
+src/app/physics/contact.js
 game/surfaces3d.js
 game/rigkit.js
 game/rig-pets.js

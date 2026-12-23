@@ -1,0 +1,148 @@
+function actorContacts(world){
+  const {min,max,abs}=Math;
+  const {skin,probeBody,updateBox}=ContactMath;
+  const unit=TILE;
+  const {hit,probe,near,candidates,terrain,restrictedFootway,inCover}=world;
+  let visibleYaw=null;
+  function facing(yaw){visibleYaw=Number.isFinite(yaw)?Math.PI/2-yaw:null;}
+  function body(x,z,dx,dz,f,low,high,mouse=world.body(),mantle=0){
+    probeBody(mouse,x,z,dx,dz,probe,f,low,high,mantle);
+  }
+  // 只对实际在场的角色做接触。行人按双脚站距留出空间，躲藏和扑抓演出除外。
+  const actors=[];
+  function tank(o,index,x,z,f){
+    const base=terrain(x,z,f);
+    const b=updateBox(actors,index,x,z,3.3,4.9,Math.PI/2-(o.ang||0),base,base+2.25);
+    b.disc=false;b.owner=o;candidates.push(b);
+  }
+  function actorBodies(x,z,dx,dz,f){
+    if(rat.hidden>0 || G.inPipe || G.inHole || rat.deck)return;
+    const x0=x+min(dx,0)-1,x1=x+max(dx,0)+1,z0=z+min(dz,0)-1,z1=z+max(dz,0)+1;
+    let n=0;
+    for(const list of [G.npcs,G.owners,G.cats,G.pursuit?.units]){
+      if(!list || (list===G.cats && rat.dashT>0 && G.pursuit))continue;
+      if(list===G.pursuit?.units && G.pursuit.map!==MAP[f])continue;
+      for(const o of list){
+        if(o.altitude || (o.engaged && o.duty && (rat.inv>0 || rat.dashT>0)))continue;
+        if(o.dead||o.launched||o.rail||o.deckY!=null||o.state==='sleep'||o.state==='downed'||
+          o.state==='slip'||(o.floor||0)!==f)continue;
+        const u=o.x/unit,v=o.y/unit;
+        if(o.role==='tank'){
+          if(u<x0-3.5||u>x1+3.5||v<z0-3.5||v>z1+3.5)continue;
+          tank(o,n++,u,v,f);
+          continue;
+        }
+        if(u<x0||u>x1||v<z0||v>z1)continue;
+        const cat=list===G.cats;
+        // 只有正在追击的猫会拦路，巡逻、打滑和眩晕的猫都让玩家通过。
+        if(cat && G.pursuit && (rat.inv>0 || !world.chasing(o)))continue;
+        const r=cat?.116:clamp(.19*(o.look?.scale||1),.14,.215);
+        const base=terrain(u,v,f);
+        const b=updateBox(actors,n++,u,v,2*r,2*r,0,base,base+(cat?.38:o.role==='dog'?.66:1.64));
+        b.disc=true;b.owner=o;
+        candidates.push(b);
+      }
+    }
+  }
+  // 暂停时只探测候选轮廓。即使换角失败也不移动角色、不挤开路人或门扇。
+  function canFit(mouse){
+    if(G.inPipe || G.inHole || G.inBuilding?.riding || rat.stairway || inCover())return false;
+    const a=rat.ang||0;
+    if(world.railActive()){
+      const frame=world.railFrame();
+      if(!frame)return false;
+      const {space,u,v,c,s}=frame;
+      const bearing=Math.atan2(s,c);
+      return space.fits(u,v,a-bearing,mouse) &&
+        (visibleYaw==null || space.fits(u,v,visibleYaw-bearing,mouse));
+    }
+    // CITYDECK 在道路两边各留了 .56 格护栏净距，足够放下三只角色。
+    if(rat.deck)return mouse.reach<=world.deckMargin();
+    const x=rat.x/unit,z=rat.y/unit,f=G.inBuilding?0:G.floor;
+    const y=terrain(x,z,f),low=y+mouse.step,high=y+mouse.height,r=mouse.reach+.015;
+    near(x-r,z-r,x+r,z+r,low,high,f);
+    actorBodies(x,z,0,0,f);
+    hit.depth=0;
+    body(x,z,Math.cos(a),Math.sin(a),f,low,high,mouse);
+    if(visibleYaw!=null)body(x,z,Math.cos(visibleYaw),Math.sin(visibleYaw),f,low,high,mouse);
+    return hit.depth===0;
+  }
+  function resolve(o,r,fromX=o.x,fromZ=o.y,entering=null){
+    const player=o===rat,mouse=world.body();
+    const f=G.inBuilding?0:(player?G.floor:(o.floor===1?1:0));
+    const dx=(o.x-fromX)/unit,dz=(o.y-fromZ)/unit;
+    let x=fromX/unit,z=fromZ/unit;
+    if(player&&!f&&!G.inBuilding&&!o.deck&&!G.inPipe&&!world.railActive()&&
+       world.driveway(o,x,z,dx,dz))return;
+    if(!player&&restrictedFootway(x+dx,z+dz,f)&&!restrictedFootway(x,z,f)){
+      o.x=fromX;o.y=fromZ;o.vx=o.vy=0;
+      if(o.path)o.path.length=0;
+      return;
+    }
+    const scale=player?1:clamp(o.look?.scale||1,.7,1.25);
+    const cat=!player && (o.role==='dog' || o.def?.eye!=null || o.stray!=null);
+    const catSize=o.role==='dog'?1.46:(o.id||o.idx)==='fat'?1.14:(o.id||o.idx)==='kitten'?.82:1;
+    const radius=player ? mouse.waist : cat ? .153*catSize : Math.max(.256,r/unit)*scale;
+    const height=player ? mouse.height : cat ? .441*catSize : 1.69*scale;
+    const trackVelocity=player ? Math.hypot(o.vx,o.vy)>18 :
+      cat && !o.slideT && !o.stun && Math.hypot(o.vx,o.vy)>14;
+    const a=trackVelocity?Math.atan2(o.vy,o.vx):(o.ang||0);
+    const ux=Math.cos(a),uz=Math.sin(a);
+    const vis=player && visibleYaw!=null && Math.cos(a-visibleYaw)<.99;
+    const vx=vis?Math.cos(visibleYaw):0,vz=vis?Math.sin(visibleYaw):0;
+    // 最大步长小于最小圆半径。每一步只沿法向退出，保留切向位移。
+    const steps=max(1,Math.ceil(Math.hypot(dx,dz)/(player ? min(.078,mouse.snout*.87):radius*.62)));
+    const pad=max(.56,player?mouse.reach+.13:radius+.22);
+    const maxY=player?max(12,(o.siteY||0)+(o.jumpY||0)+2):12;
+    near(x+min(dx,0)-pad,z+min(dz,0)-pad,x+max(dx,0)+pad,z+max(dz,0)+pad,-1,maxY,f);
+    if(player)actorBodies(x,z,dx,dz,f);
+    else if(!f && !G.inBuilding && G.pursuit?.units?.length && o.role!=='tank'){
+      let tn=0;
+      for(const u of G.pursuit.units){
+        if(u.role!=='tank' || u.dead)continue;
+        const ux=u.x/unit,uz=u.y/unit;
+        if(abs(ux-x)>5 || abs(uz-z)>5)continue;
+        tank(u,tn++,ux,uz,0);
+      }
+    }
+    if(entering)for(let i=candidates.length-1;i>=0;i--){
+      if(candidates[i].owner===entering)candidates.splice(i,1);
+    }
+    // 坐下和起身时只有本人能进入自己的座椅，其他人和玩家仍碰撞。
+    const seat=o.post?.seat;
+    if(seat && G.inBuilding){
+      for(let i=candidates.length-1;i>=0;i--){
+        const owner=candidates[i].owner;
+        if(owner&&owner.seed===seat.seed&&(owner.kind==='chair'||seat.marina&&(owner.marinaService==='wait'||owner.kind==='diningtable')))candidates.splice(i,1);
+      }
+    }
+    for(let i=0;i<steps;i++){
+      const prevX=x,prevZ=z;
+      x+=dx/steps;z+=dz/steps;
+      const base=(player ? o.siteY : null)??terrain(x,z,f);
+      const y=base+(player?(o.jumpY||0):0),low=y+(player?mouse.step:.098),high=y+height;
+      const mantle=(player && (o.jumpY||0)>.14) ? .14 : 0;
+      for(let pass=0;pass<8;pass++){
+        hit.depth=0;
+        if(player){
+          body(x,z,ux,uz,f,low,high,mouse,mantle);
+          if(vis)body(x,z,vx,vz,f,low,high,mouse,mantle);
+        }else if(cat){
+          probe(x+ux*.27*catSize,z+uz*.27*catSize,radius*.88,f,low,high);
+          probe(x+ux*.13*catSize,z+uz*.13*catSize,radius,f,low,high);
+          probe(x,z,radius,f,low,high);
+          probe(x-ux*.16*catSize,z-uz*.16*catSize,radius,f,low,high);
+        }else probe(x,z,radius,f,low,high);
+        if(!hit.depth)break;
+        if(pass===7){x=prevX;z=prevZ;break;}
+        x+=hit.x*(hit.depth+skin);z+=hit.z*(hit.depth+skin);
+      }
+    }
+    if(!f&&!G.inBuilding&&!o.deck&&world.bridgeGap(x,z)){x=fromX/unit;z=fromZ/unit;}
+    o.x=x*unit;o.y=z*unit;
+  }
+  function move(o,dx,dz,r,entering){
+    const x=o.x,z=o.y;o.x+=dx;o.y+=dz;resolve(o,r,x,z,entering);
+  }
+  return {body, canFit, resolve, move, facing};
+}

@@ -1,0 +1,473 @@
+/* 地面接触。渲染前记录零件的变换，合批、LOD 和镜头隐藏不改变碰撞。
+   世界单位为格，只有与模拟层相接的函数使用像素。每个楼层独立索引。
+   门洞、浅水、楼梯、电梯及切换楼层仍由原地图与交通模块定义。 */
+const CONTACT3 = (function(){
+  'use strict';
+  const unit=TILE;
+  const {shape,distanceSq,contact,updateBox}=ContactMath;
+  const measurements=vehicleContacts(unit,()=>G.t,()=>rat,()=>HERO3.active.body);
+  const {CAR_SAFE_SPEED,carUnderClearance,carBeltHeight,carSurfaceHeight,
+    carWheelSpec,carYaw,carHit,remember,carActor,carWheelHit}=measurements;
+  const vehicles=roadBodies(unit,measurements,terrain,()=>rat);
+  const {min,max,abs}=Math;
+  const grid=collisionGrid(active,updateHinge);
+  const {Layer,key,begin,candidates,passage,pieces,rooms,retained,bounds,partition,wallFace,atTile,room,record,wall}
+    =contactSurfaces(grid,()=>activeRoom);
+  let activeRoom=null,activePlan=null,old=[null,null];
+  const hit={x:0,z:0,depth:0,shape:null};
+  const sliders=[], liftDoors=[];
+  // 铰链的矩阵属于场景，索引只接收更新后的朝向和中心。
+  function updateHinge(b){
+    const p=b.hinge;
+    const yaw=p.yawAt();
+    b.c=Math.cos(yaw);b.s=Math.sin(yaw);
+    b.x=b.ax+b.c*p.du+b.s*p.dv;b.z=b.az-b.s*p.du+b.c*p.dv;
+  }
+  const city=new Layer(true), retired=new WeakSet();
+  function active(o){
+    return !(retired.has(o) || o._hidden || o.pivot?.visible===false || (o.toppled&&!fixtures.has(o)) ||
+      ((o.broken || o.thrown) && !retained.has(o)));
+  }
+  // 远处人群重新布置时长椅也会重建。只替换这些实例，不重建城区。
+  let street=null,benchesRef=null,stopRef=null,benchCount=0;
+  function streetFurniture(benches,parts,stops,maxBenches,maxStops,ground){
+    if(benchesRef===benches && benchCount===benches.length && stopRef===stops)return;
+    benchesRef=benches;benchCount=benches.length;stopRef=stops;street=new Layer(true);
+    function tag(o,type){
+      o.family='life';o.type=type;
+      o.wreckKey=type+':'+o.x.toFixed(3)+':'+o.z.toFixed(3);
+      o.broken=CITYDAMAGE.destroyed(o.wreckKey);
+    }
+    for(let i=0;i<Math.min(benches.length,maxBenches);i++){
+      const a=benches[i],yaw=a.yaw||0,c=Math.cos(yaw),s=Math.sin(yaw);
+      tag(a,'bench');
+      for(const p of parts){
+        if(p.h<.023)continue;
+        const y=(a.y??.15)+p.y;
+        street.add(shape(a,a.x+c*p.x+s*p.z,a.z-s*p.x+c*p.z,p.w,p.d,
+          y-p.h/2,y+p.h/2,yaw,false));
+      }
+    }
+    for(let i=0;i<Math.min(stops.length,maxStops);i++){
+      const p=stops[i],y=p.y||ground;
+      tag(p,'busstop');
+      street.add(shape(p,p.x,p.z,.124,.124,y,y+.173,0,true));
+      street.add(shape(p,p.x,p.z,.084,.084,y+.173,y+2.55,0,true));
+      street.add(shape(p,p.x,p.z,.62,.062,y+2.15,y+2.53,p.yaw,false));
+    }
+  }
+  function local(floor){return G.inBuilding?activeRoom:old[floor];}
+  function bindLegacy(){
+    old=[new Layer(),new Layer()];
+    for(let f=0;f<2;f++){
+      for(const o of MAP[f].objs){
+        if(o.kind==='tree'||o.kind==='lamp'){
+          const tree=o.kind==='tree',s=tree ? .86+hash((o.x|0)+3,(o.y|0)+9)*.30:1;
+          const x=o.x+(o.w||1)/2,z=o.y+(o.h||1)/2;
+          record(o,x,z,(tree?.302:.34)*s,0,0,(tree?.19:.221)*s,0,true);
+          record(o,x,z,(tree?.219:.13)*s,0,(tree?.19:.221)*s,(tree?3.46:4.2)*s,0,true);
+        }
+        old[f].object(o);
+      }
+    }
+  }
+  function setRoom(plan){
+    activePlan=plan;
+    activeRoom=plan?room(plan):null;
+  }
+  const contactParts=new WeakMap(),tools=[];
+  // 机械臂工具头的位置每帧改变，不写入静态导航格。
+  function trackingPart(owner,w,d,h){
+    const b=shape(owner,0,0,w,d,0,h,0,false);
+    tools.push(b);
+    const list=contactParts.get(owner)||[];
+    list.push(b);contactParts.set(owner,list);
+    return (p,angle)=>{
+      b.x=p.x;b.z=p.z;b.c=Math.cos(angle);b.s=Math.sin(angle);
+      b.low=p.y-h*.5;b.high=p.y+h*.5;
+    };
+  }
+  function cityPart(x,z,w,d,low,h,yaw=0,disc=false,owner=null){
+    // 与可走的铺面、马路标线、雨棚及纯装饰分离。远景中不登记小五金。
+    if((low>1.98 && !['site','curtain','terminal'].includes(owner?.family)) || low+h<.155 || h<.026 || min(w,d)<.022 || (h<.19 && min(w,d)>1.25) ||
+      (h<.115 && max(w,d)<.15) || max(w,d)>55)return;
+    owner=owner||CITYPARTS.current();
+    const part=shape(owner,x,z,w,d,low,low+h,yaw,disc);
+    if(owner){
+      let list=contactParts.get(owner);
+      if(!list)contactParts.set(owner,list=[]);
+      list.push(part);
+    }
+    city.add(part);
+  }
+  // 街头摊位靠近后才实例化，室内附属物可独立于房间重建。按记录解绑，
+  // 让同一街坊反复进入、房间切换和调试预览都不会遗留上一批碰撞。
+  const outdoorFixtures=new Layer(), indoorFixtures=new WeakMap(), fixtures=new WeakMap();
+  function releaseFixture(rec){
+    const existing=fixtures.get(rec);
+    if(!existing)return;
+    for(const b of existing.shapes)existing.layer.release(b);
+    fixtures.delete(rec);
+  }
+  function fixture(rec,parts,plan){
+    releaseFixture(rec);
+    if(passage.has(rec.type)||rec.type==='stairs'||rec.type==='doorButton'||rec.type==='elevatorButton')return;
+    if(rec.indoor&&!plan)return;
+    if(rec.indoor&&!indoorFixtures.has(plan))indoorFixtures.set(plan,new Layer());
+    const layer=rec.indoor ? indoorFixtures.get(plan):outdoorFixtures;
+    const shapes=[],partsLocal=[],c=Math.cos(rec.rot),s=Math.sin(rec.rot),base=rec.indoor?0:rec.baseY;
+    for(const kit of parts){
+      for(const p of pieces.get(kit)||[]){
+        const b=shape(rec,rec.px/unit+c*p.x+s*p.z,rec.py/unit-s*p.x+c*p.z,
+          p.w,p.d,p.low+base,p.high+base,p.yaw+rec.rot,p.disc);
+        layer.add(b);shapes.push(b);partsLocal.push(p);
+      }
+    }
+    if(shapes.length)fixtures.set(rec,{layer,shapes,partsLocal,base,moving:false});
+  }
+  let marinaLeaves=[];
+  let lobby=null;
+  const gates=new Set(),landings=new Set();
+  // 不篡改源地图的墙格。只有当前正在使用的门、破口、其门外一格可穿越。
+  function threshold(plan,openings){
+    lobby=plan?room(plan):null;
+    gates.clear();landings.clear();
+    for(const h of openings||[]){
+      gates.add(key(h.x,h.z));
+      landings.add(key(h.x+h.nx,h.z+h.nz));
+    }
+  }
+  const wrecks=[],gear=[];
+  let gearCount=0,gearList=null,cover=null;
+  function beginItems(){
+    gearCount=0;gearList=G.items;
+    if(cover && (!rat.hidden||!gearList.includes(cover)||!Burrow.enteringBox(cover)&&Math.hypot(rat.x-cover.x,rat.y-cover.y)>.64*unit))cover=null;
+  }
+  function item(o,solids,base){
+    if(!solids?.length)return;
+    const x=o.x/unit,z=o.y/unit,y=G.inBuilding?0:o.floor===1?base-FLOOR1_Y:base;
+    const yaw=o.ang==null?0:Math.PI/2-o.ang,c=Math.cos(yaw),s=Math.sin(yaw);
+    for(const p of solids){
+      const b=updateBox(gear,gearCount++,x+p.x*c+p.z*s,z-p.x*s+p.z*c,p.w,p.d,
+        yaw+p.yaw,p.low+y,p.high+y);
+      b.owner=o;b.disc=p.disc;
+    }
+  }
+  // 主动钻箱是特例。身体完全离开后马上恢复箱子的碰撞。
+  function inCover(){
+    return !!(cover && rat.hidden>0 && cover.floor===G.floor && gearList===G.items &&
+      Math.hypot(rat.x-cover.x,rat.y-cover.y)<.34*unit);
+  }
+
+  const world={
+    hit,terrain,probe,near,candidates,restrictedFootway,inCover,
+    atTile,cell,solidTile,pieces,
+    ready:()=>!!old[0],plan:()=>activePlan,body:()=>HERO3.active.body,
+    floorY:()=>CITYGAME.floorBaseY(),stairs:()=>CITYGAME.onStairs(),
+    stairPlan:()=>CITYGAME.stairPlan(),wallHeight:()=>W3.wallHeight,slabs:()=>W3.slabs,
+    railActive:()=>BAYRAIL.active(),railFrame:p=>BAYRAIL.contactFrame(p),
+    chasing:o=>CITYCATS.chasing(o),driveway:(...args)=>NewBayDrive.move(...args),
+    deckMargin:()=>CITYDECK.margin,tunnel:(x,z)=>newBayRoads.project(x,z),
+    bridgeGap(x,z){
+      if(!RoadDamage.count)return false;
+      const b=CITY3D.bridgeAt(x,z);
+      return b&&RoadDamage.gap(x,z,b.height(b.along(x,z)));
+    },
+    sewer:()=>TideSewer.active(),capsizing:()=>TIDE_CAPSIZE.active(),
+    riding:()=>TIDE_FERRY.riding(),shipFloor:(x,z)=>TIDE_FERRY.supportAt(x,z),
+    shipCeiling:(x,z,r)=>TIDE_FERRY.ceiling(x,z,r),
+    deckY:(h,x,z)=>CR3.deckYAt(h,x,z),bankLimit:()=>CITYDECK.bankLimit,
+    siteRaised:()=>SITE3.elevated(),sitePeak:(x,z,r)=>SITE3.pavingPeak(x,z,r),
+    islandPeak:(x,z,r)=>TIDE_ISLES.peak(x,z,r),
+    beginHeight:(x,z,r)=>CR3.beginLocalHeight(x,z,r),
+    walkCeiling:(x,z,r,d)=>CR3.walkCeiling(x,z,r,d),
+    carTop:(...args)=>TrafficContact.carSupportAt(...args),
+    stairTail:(p,r)=>OLDSTAIRS3.tail(p,r),roomTail:(p,r)=>CITYGAME.stairTail(p,r)
+  };
+  const {debris,project,movable,physicalScene}=projectedBodies(world);
+  const {capture,hinge,syncFixture,door}=fixtureTransforms({pieces,record,fixtures,sliders,project});
+  const {body,canFit,resolve,move,facing}=actorContacts(world);
+  const {overheadClear,sight,clearance,airClear,cameraFraction}=contactRays(world);
+  const {fitPose,fitStreet,fitTail}=playerGroundContact(world,body);
+
+  function near(x0,z0,x1,z1,low,high,floor=G.floor,ignoreCar=null,ignoreService=false){
+    begin();
+    if(floor===G.floor)
+      TideDynamics.colliders(candidates,x0,z0,x1,z1,low,high);
+    local(floor)?.collect(x0,z0,x1,z1,low,high);
+    if(!floor&&(!G.inBuilding||activePlan?.marina))for(const b of marinaLeaves){
+      if(active(b.owner)&&b.high>low&&b.low<high&&b.x>=x0-1.22&&b.x<=x1+1.22&&
+         b.z>=z0-1.22&&b.z<=z1+1.22)candidates.push(b);
+    }
+    if(!floor && !G.inBuilding?.level){
+      for(const b of sliders)if(abs(b.x-x0)<x1-x0+1 && abs(b.z-z0)<z1-z0+1)candidates.push(b);
+      if(!G.inBuilding && lobby)lobby.collect(x0,z0,x1,z1,low,high);
+    }
+    if(G.inBuilding){
+      indoorFixtures.get(activePlan)?.collect(x0,z0,x1,z1,low,high);
+      const g=activePlan?.lift;
+      if(g && activePlan.aperture<1 && low<2.26 && high>0 &&
+         x0<g.x+g.gap && x1>g.x-g.gap && z0<g.door+.022 && z1>g.door-.022){
+        const {center,width}=LANDING3.panels(g,activePlan.aperture);
+        for(let i=0;i<2;i++)candidates.push(updateBox(liftDoors,i,g.x+(2*i-1)*center,
+          g.door,width,.044,0,0,2.26));
+      }
+    }
+    if(gearList===G.items)for(let i=0;i<gearCount;i++){
+      const b=gear[i];
+      if(b.owner.broken || b.owner.floor!==floor || b.high<=low || b.low>=high ||
+        b.x<x0-.46 || b.x>x1+.46 || b.z<z0-.46 || b.z>z1+.46)continue;
+      if(cover===b.owner && rat.hidden>0)continue;
+      candidates.push(b);
+    }
+    if(!G.inBuilding)for(const b of debris.values()){
+      if(b.floor!==floor || b.high<=low || b.low>=high || b.x0>x1 || b.x1<x0 || b.z0>z1 || b.z1<z0)continue;
+      if(!b.parts.length)candidates.push(b);
+      else for(const p of b.parts)if(p.high>low && p.low<high)candidates.push(p);
+    }
+    let n=0;
+    if(!G.inBuilding && !floor){
+      city.collect(x0,z0,x1,z1,low,high);
+      for(const b of tools){
+        const r=b.hw+b.hd;
+        if(b.high>low && b.low<high && b.x>=x0-r && b.x<=x1+r && b.z>=z0-r && b.z<=z1+r &&
+          active(b.owner))candidates.push(b);
+      }
+      outdoorFixtures.collect(x0,z0,x1,z1,low,high);
+      street?.collect(x0,z0,x1,z1,low,high);
+      vehicles.collect(candidates,G.cars,x0,z0,x1,z1,low,high,ignoreCar,ignoreService);
+    }
+    const scope=WRECK3.layer(),list=CITYDAMAGE.parkedWrecks();
+    if(list.length){
+      for(const w of list){
+        if(w.towed || (w.tow && w.tow.lift>.35) || w.scope!==scope)continue;
+        if(w.x<x0-3||w.x>x1+3||w.z<z0-3||w.z>z1+3)continue;
+        const y=w.base??0,h=w.wid*(w.exploded?.58:.82);
+        if(y+h<=low || y>=high)continue;
+        const b=updateBox(wrecks,n++,w.x,w.z,w.wid,w.len,w.yaw,y+.05,y+h);
+        b.owner=w;
+        candidates.push(b);
+      }
+    }
+    // 动态物品保留自身朝向。破坏查询和碰撞使用同一个实体与高度。
+    for(const o of CITYPARTS.dynamicSolids()){
+      if(o.broken||o._hidden||!o.solid||o.scope!==scope||!o.group.visible||!o.group.parent)continue;
+      const b=o.solidShape;
+      if(b.x1<x0||b.x0>x1||b.z1<z0||b.z0>z1||b.high<=low||b.low>=high)continue;
+      candidates.push(b);
+    }
+  }
+  function footing(x,z,f){
+    if(!G.inBuilding&&rat.bayTunnel)return 0;
+    const bin=local(f)?.covers.get(key(Math.floor(x),Math.floor(z)));
+    let lift=G.inBuilding&&!G.inBuilding.riding ? activePlan?.surfaceY||0:0;
+    if(G.inBuilding&&!G.inBuilding.riding&&activePlan?.airport){
+      const u=x-activePlan.x0,v=z-activePlan.y0;
+      lift+=TerminalTreads.tread(activePlan,u,v);
+    }
+    const g=G.inBuilding && activePlan?.lift;
+    if(g && !CITYGAME.onStairs() && x>g.left && x<g.right && z>g.rear && z<g.front)
+      lift=Math.max(lift,.020);
+    const mat=G.inBuilding && !activePlan?.airport && activePlan?.exit;
+    if(mat && !G.inBuilding.riding && abs(x-mat.x)<.625 && abs(z-mat.y)<.39)
+      lift=max(lift,abs(x-mat.x)<.525 && abs(z-mat.y)<.30 ? .03:.028);
+    if(bin)for(const b of bin){
+      if(active(b.owner) && b.high>lift && !distanceSq(b,x,z))lift=b.high;
+    }
+    return lift;
+  }
+  function touches(o,x,y,z,r,up){
+    // 屋檐、树冠和灯臂不能把远下方的整块地面都变成冲撞目标。
+    const list=contactParts.get(o);
+    if(list?.length)return list.some(b=>b.low<y+up && b.high>y-.08 && distanceSq(b,x,z)<=r*r);
+    if(o.feet?.length)return o.feet.some(b=>Math.hypot(x-b.x,z-b.z)<=r+b.r);
+    return true;
+  }
+  function nearOwners(x,y,z,r,up,f=G.floor){
+    near(x-r,z-r,x+r,z+r,y,y+up,f);
+    const out=new Set();
+    for(const b of candidates)if(b.owner && active(b.owner) && distanceSq(b,x,z)<=r*r)out.add(b.owner);
+    return out;
+  }
+  function terrain(x,z,f){
+    const cover=footing(x,z,f);
+    if(f||G.inBuilding)return cover;
+    const ground=CITYGAME.groundYAt(x*unit,z*unit);
+    return cover ? max(cover,ground):ground;
+  }
+  function cell(x,z,f){
+    if(!G.inBuilding && (x<0||z<0))return (!f && CITY3D.fringe)?CITY3D.fringe.cell(x,z):'#';
+    return MAP[f].grid[z]?.[x]??'#';
+  }
+  function solidTile(x,z,f){
+    if(!f&&activePlan?.newBay&&activePlan.level===1&&x===612&&z>=239&&z<=242)return false;
+    if(!f&&G.inBuilding&&activePlan?.marina&&TIDE_MARINA.aperture(x,z,activePlan.level))return false;
+    if(!f&&G.inBuilding&&activePlan?.airport){
+      const u=x-activePlan.x0,v=z-activePlan.y0;
+      if((u===-1&&v>=19&&v<=21)||(v===-1&&u===26&&!activePlan.level))return false;
+      if(activePlan.level&&v===TIDE_T1.ramp.toe-1&&TIDE_T1.rampGate(u+.5))return false;
+      if(u===68&&activePlan.level&&v>=17&&v<=19)return !BAYRAIL.terminalOpen(v+.5);
+      if((u===-1||u===68||v===-1||v===42)&&TIDE_AIRPORT.aperture(u+.5,v+.5,activePlan.level))return false;
+    }
+    if(!f && lobby && (gates.has(key(x,z)) || G.inBuilding && landings.has(key(x,z))))return false;
+    const ch=cell(x,z,f);
+    if(!BLOCK.has(ch))return false;
+    // The T1 perimeter is made of oriented, removable panes. Square map
+    // cells reserve it for traffic but must never form a second solid wall.
+    if(!f&&!G.inBuilding&&ch==='#'){
+      const b=CITY3D.buildingAt(x,z);
+      if(b?.airport||b?.marina)return false;
+    }
+    // 地面站引道的 V 用于阻止街上行人出生在轨道内。贴墙、梁下和镜头查真实构件。
+    if(ch==='V' && !f && !G.inBuilding && CITY3D.railBedAt(x,z))return false;
+    const layer=local(f);
+    const obj=layer?.cells.get(key(x,z));
+    if(ch==='X' && obj)return false;
+    if(ch==='#' && (obj===true||obj?.ranges))return false;
+    return true;
+  }
+  function probe(x,z,r,f,low,high,mantle=0){
+    for(let j=Math.floor(z-r);j<=Math.floor(z+r);j++)for(let i=Math.floor(x-r);i<=Math.floor(x+r);i++){
+      if(!solidTile(i,j,f))continue;
+      // 薄墙天台的矮墙正好在地图边界，跳过墙顶后鼻尖可以先探出地图。
+      if(mantle && activePlan?.program==='roof' && activePlan.meta.thinWalls &&
+         (i<activePlan.x0 || i>activePlan.x1 || j<activePlan.y0 || j>activePlan.y1))continue;
+      contact(hit,atTile(i,j,f),x,z,r);
+    }
+    for(let i=0;i<candidates.length;i++){
+      const b=candidates[i];
+      const effLow=(mantle && (b.owner?.parapet || b.carRef || b.owner?._carPose || b.owner?.vehiclePose || b.owner?.parkedWreck)) ? low+mantle : low;
+      if(b.low<high && b.high>effLow && !b.owner?.cameraOnly)contact(hit,b,x,z,r);
+    }
+  }
+  function vehicleBlocked(px,py,r,height=1.8,selfCar=null){
+    return blocked(px,py,r,0,height,selfCar,selfCar===null);
+  }
+  function blocked(px,py,r,f=G.floor,height=.34,self=null,ignoreService=false){
+    const x=px/unit,z=py/unit,radius=max(.0001,r/unit),y=terrain(x,z,f);
+    const mouse=HERO3.active.body;
+    const low=y+(height<=.34 || height===mouse.height ? mouse.step:.098);
+    near(x-radius,z-radius,x+radius,z+radius,low,y+height,f,self,ignoreService);
+    hit.depth=0;probe(x,z,radius,f,low,y+height);
+    return hit.depth>0;
+  }
+  function restrictedFootway(x,z,f){
+    if(f||x<543||x>676||z<141||z>270)return false;
+    if(G.inBuilding)return activePlan?.newBay&&!newBayRoads.customers(activePlan.level,x,z);
+    return newBayRoads.ramp(x,z,.4);
+  }
+  function aiBlocked(x,z,f){
+    if(restrictedFootway(x+.5,z+.5,f))return true;
+    const id=key(x,z);
+    return local(f)?.nav.has(id)||(!G.inBuilding&&!f&&
+      (city.obstructed(id)||street?.obstructed(id)||CITY3D.stationApproachAt(x,z)));
+  }
+  // 从门外布置首层时仍在街道碰撞层，只查指定房间的实物。
+  function roomBlocked(plan,x,z,r){
+    begin();
+    room(plan).collect(x-r,z-r,x+r,z+r,.07,.34);
+    return candidates.some(b=>!b.owner?.cameraOnly && distanceSq(b,x,z)<r*r);
+  }
+  // 车站和车厢以沿线里程为局部 X，本地 Z 是线路法向；与桥下街面互不干扰。
+  // 共用地面接触算法，不在世界分桶中反复挪动列车几何。
+  function localSpace(){
+    return localContactSpace(CITYPARTS.current,()=>HERO3.active.body);
+  }
+  function floorKind(x,z,ch){
+    if(ch!=='X')return ch;
+    return local(G.floor)?.cells.get(key(x,z))?.floorCh||ch;
+  }
+  // 冲刺只在身体前侧接触到相应实体时破坏，防止隔桌、隔墙打掉相邻物体。
+  function smash(){
+    if(rat.hero!=='capybara' && TrafficContact.underCar()){
+      if(TrafficContact.sabotageUnderCar()){
+        rat.smashCool=.42;rat.dashT=0;
+        return;
+      }
+    }
+    const x=rat.x/unit,z=rat.y/unit,a=Math.hypot(rat.vx,rat.vy)>20?Math.atan2(rat.vy,rat.vx):rat.ang;
+    const dx=Math.cos(a),dz=Math.sin(a);
+    let contact=null;
+    if(!rat.deck && !BAYRAIL.active()){
+      const y=terrain(x,z,G.floor),mouse=HERO3.active.body,r=mouse.reach+.062;
+      near(x-r,z-r,x+r,z+r,y+mouse.step,y+mouse.height);
+      hit.depth=0;
+      body(x+dx*.052,z+dz*.052,dx,dz,G.floor,y+mouse.step,y+mouse.height);
+      if(hit.depth && hit.x*dx+hit.z*dz<-.06)
+        contact={tile:hit.shape.tile,tx:hit.tx,tz:hit.tz,owner:hit.shape.owner};
+    }
+    if(contact?.owner?.family==='loose'){
+      TideDynamics.kick(contact.owner);rat.smashCool=.35;rat.dashT=0;
+      return;
+    }
+    if(!CITYDAMAGE.strike(x,z,dx,dz,contact))return;
+    rat.smashCool=.35;
+    rat.dashT=0;rat.vx*=-.45;rat.vy*=-.45;
+  }
+  function breach(i,j){
+    if(!G.inBuilding){
+      W3.invalidateWalls();
+      return;
+    }
+    const panel=activeRoom?.cells.get(key(i,j));
+    if(!panel?.ranges)return;
+    panel.broken=true;
+    for(const {positions,start,end} of panel.ranges){
+      // 只把对应三角形退化为同一个点，保持周围的位置和索引完整。
+      positions.array.fill(0,start,end);
+      positions.needsUpdate=true;
+    }
+  }
+  function stats(){
+    return {city:city.count,street:street?.count||0,ground:old[0]?.count||0,attic:old[1]?.count||0,
+      fixtures:outdoorFixtures.count,indoorFixtures:indoorFixtures.get(activePlan)?.count||0,
+      room:activeRoom?.count||0,movable:debris.size,layer:activePlan?.level??null};
+  }
+  return {physicalScene,get mouse(){return HERO3.active.body;},canFit,nearOwners,touches,cityPart,trackingPart,streetFurniture,record,capture,fixture,releaseFixture,syncFixture,hinge,bindLegacy,room,setRoom,blocked,resolve,move,aiBlocked,
+    active,partition,wallFace,fitPose,fitStreet,clearance,cameraFraction,carYaw,carHit,carWheelHit,carSurfaceHeight,carUnderClearance,carBeltHeight,carWheelSpec,CAR_SAFE_SPEED,remember,carActor,fitTail,floorKind,stats,smash,sight,airClear,overheadClear,wall,breach,roomBlocked,
+    bayFixture(plan,x,z,w,d,low,high,yaw,disc,owner=null){
+      room(plan).add(shape(owner,x,z,w,d,low,high,yaw,disc));
+    },
+    beginRoom(plan){
+      rooms.delete(plan);
+      const next=room(plan);
+      // 井道占位格仍保留给寻路和布置家具。实走按门扇、门框和扶手的形状碰撞。
+      for(const core of [plan.elevator,plan.stairs,plan.arrivalStairs]){
+        if(!core)continue;
+        for(let i=0;i<core.w;i++)for(let j=0;j<core.h;j++)
+          next.cells.set(key(plan.x0+core.gx+i,plan.y0+core.gy+j),true);
+      }
+      // Furniture occupies tiles for routing, but the player touches the
+      // actual seat edge and shelving, including the gap above the cushions.
+      if(plan.newBay)for(const b of newBayShops.bays)if(b.level===plan.level){
+        const j=Math.floor(b.z-.8);
+        for(let i=Math.floor(b.x-2.45);i<=b.x+2.45;i++)
+          if(newBayShops.bayCell(plan.level,i+.5,j+.5))next.cells.set(key(i,j),true);
+      }
+      // The metre grid is for planning. The gallery has its own curved
+      // lining, shop fittings and balustrades at their actual coordinates.
+      if(plan.bayReserved)for(const [x,z] of plan.bayReserved)next.cells.set(key(x,z),true);
+      if(plan===activePlan)activeRoom=next;
+      return next;
+    },
+    resetParts(o){pieces.delete(o);},
+    marinas(leaves){marinaLeaves=leaves;},
+    threshold,door,vehicles,vehicleBlocked,beginItems,item,inCover,hideIn(box){cover=box;},
+    heightAt(x,z){return terrain(x,z,G.floor);},
+    bounds(o){return bounds.get(o);},
+    sourceBox(o){
+      const b=bounds.get(o);
+      return b?{x0:b.x0*unit,y0:b.z0*unit,x1:b.x1*unit,y1:b.z1*unit}:null;
+    },
+    get ready(){return !!old[0];},
+    facing,
+    localSpace,footing,movable(it,m){movable(it,m.elements);},removeMovable(it){debris.delete(it);},
+    keepShell(o){retained.add(o);},
+    remove(o){retired.add(o);},
+    clearLegacy(){
+      old=[null,null];facing(null);vehicles.beginCars();vehicles.beginService();sliders.length=gearCount=gear.length=0;
+      debris.clear();cover=gearList=null;setRoom(null);
+    }
+  };
+})();
+window.CONTACT3=CONTACT3;

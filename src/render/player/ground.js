@@ -1,0 +1,343 @@
+function playerGroundContact(world,body){
+  const unit=TILE,{skin}=ContactMath;
+  const {min,max,abs}=Math;
+  const {hit,terrain,probe,near,inCover}=world;
+  const point={x:0,z:0};
+  // 把交互动作叠加的探身、起跳、转头限制在当前可用空间里。
+  // 只修正模型根节点，不把演出时的偏移写回游戏坐标。
+  function fitPose(root){
+    if(!world.ready() || G.inPipe || G.inHole || G.inBuilding?.riding || rat.stairway || rat.deck ||
+       inCover() || world.railActive() ||
+       world.sewer())return;
+    const mouse=world.body();
+    const p=root.position,ox=rat.x/unit,oz=rat.y/unit;
+    const dx=p.x-ox,dz=p.z-oz,len=Math.hypot(dx,dz);
+    if(len>1.25)return;
+    const pitch=root.rotation.x;
+    if(len<1e-5 && abs(pitch)<=.07)return;
+    const f=G.floor,base=G.inBuilding?world.floorY():f===1?FLOOR1_Y:0;
+    const lift=terrain(ox,oz,f);
+    p.y=max(p.y,base+lift+max(0,abs(pitch)-.07)*mouse.reach*.46);
+    const y=p.y-base,low=y+mouse.step,high=y+mouse.height;
+    near(min(ox,p.x)-.53,min(oz,p.z)-.53,max(ox,p.x)+.53,max(oz,p.z)+.53,low,high,f);
+    const a=root.rotation.y,ux=Math.sin(a),uz=Math.cos(a),n=max(1,Math.ceil(len/min(.075,mouse.snout*.87)));
+    let x=ox,z=oz;
+    for(let i=0;i<n;i++){
+      const px=x,pz=z;
+      x+=dx/n;z+=dz/n;
+      for(let j=0;j<5;j++){
+        hit.depth=0;body(x,z,ux,uz,f,low,high);
+        if(!hit.depth)break;
+        if(hit.depth>.18 || j===4){x=px;z=pz;break;}
+        x+=hit.x*(hit.depth+skin);z+=hit.z*(hit.depth+skin);
+      }
+    }
+    p.x=x;p.z=z;
+  }
+
+  // 只沿角色正在走的那一层取高。高架跨越地面道路时不允许两层互吸。
+  function streetSupport(x,z,deck){
+    if(G.inBuilding)return world.floorY()+terrain(x,z,0);
+    if(!deck){
+      const y=world.shipFloor(x,z);
+      if(y!=null)return y;
+    }
+    if(!deck)return terrain(x,z,0);
+    if(deck.roof)return deck.y;
+    const top=world.deckY(deck.h,x,z);
+    if(top!=null)return top;
+    if(deck.y<=world.bankLimit())return terrain(x,z,0);
+    return deck.y;
+  }
+  // 从脚掌网格取最低点、趾尖、足跟及两侧的支撑点。缓存局部空间的顶点，
+  // 动画、角色切换、缩放与转向后再投影到世界，抬起的爪子不被拉回地面。
+  const solesCache=new WeakMap(),sample=new THREE.Vector3();
+  function solePoints(mesh){
+    let points=solesCache.get(mesh);
+    if(points)return points;
+    const vertices=mesh.geometry.attributes.position.array,ids=new Set();
+    for(let j=-1;j<8;j++){
+      const u=j<0?0:Math.cos(j*Math.PI/4),v=j<0?0:Math.sin(j*Math.PI/4);
+      let low=Infinity,index=0;
+      for(let i=0;i<vertices.length;i+=3){
+        const d=vertices[i+1]-u*vertices[i]-v*vertices[i+2];
+        if(d<low){low=d;index=i;}
+      }
+      ids.add(index);
+    }
+    points=Array.from(ids,i=>new THREE.Vector3().fromArray(vertices,i));
+    solesCache.set(mesh,points);
+    return points;
+  }
+  // 同一套约束处理侧身、抬头、俯冲和站立。先按世界 Y 剔除足够高的顶点，
+  // 对台阶旁的趾尖、腹部与吻部再用其实际 XZ 查高。翻身时不能只取局部底面。
+  // Per-call 4mm height cache on gently cambered roads (disabled on soles and
+  // ramps/curbs where edge-low>=1.2cm so steep ramp clearance stays exact).
+  const liftHeightCache=new Map();
+  function cachedSupport(x,z,deck){
+    const key=(Math.round(x*250)+524288)*1048576+(Math.round(z*250)+524288);
+    let h=liftHeightCache.get(key);
+    if(h===undefined){h=streetSupport(x,z,deck);liftHeightCache.set(key,h);}
+    return h;
+  }
+  function requiredLift(mesh,center,deck,ceiling,pad,minimum,flat,useCache){
+    mesh.updateWorldMatrix(true,false);
+    const e=mesh.matrixWorld.elements,g=mesh.geometry;
+    if(!g.boundingBox)g.computeBoundingBox();
+    const box=g.boundingBox;
+    if(box){
+      const cx=(box.min.x+box.max.x)*.5,cy=(box.min.y+box.max.y)*.5,cz=(box.min.z+box.max.z)*.5;
+      const hx=(box.max.x-box.min.x)*.5,hy=(box.max.y-box.min.y)*.5,hz=(box.max.z-box.min.z)*.5;
+      const minY=e[1]*cx+e[5]*cy+e[9]*cz+e[13]-(abs(e[1])*hx+abs(e[5])*hy+abs(e[9])*hz);
+      if(minY+minimum>=ceiling+pad)return minimum;
+    }
+    const a=g.attributes.position.array;
+    let lift=minimum;
+    if(flat){
+      const limit=center+pad;
+      for(let i=0;i<a.length;i+=3){
+        const y=e[1]*a[i]+e[5]*a[i+1]+e[9]*a[i+2]+e[13];
+        if(y+lift<limit)lift=limit-y;
+      }
+      return lift;
+    }
+    for(let i=0;i<a.length;i+=3){
+      const u=a[i],v=a[i+1],w=a[i+2];
+      const y=e[1]*u+e[5]*v+e[9]*w+e[13];
+      if(y+lift>=ceiling+pad)continue;
+      const x=e[0]*u+e[4]*v+e[8]*w+e[12];
+      const z=e[2]*u+e[6]*v+e[10]*w+e[14];
+      const h=useCache?cachedSupport(x,z,deck):streetSupport(x,z,deck);
+      if(abs(h-center)<=.4)lift=max(lift,h+pad-y);
+    }
+    return lift;
+  }
+  const footRest=new Float64Array(4),correction=new Float64Array(4);
+  const footInverse=new THREE.Matrix4();
+  const supportFeet=Array.from({length:4},()=>new THREE.Vector3());
+  function aboveYard(){
+    return rat.siteY!=null&&world.siteRaised();
+  }
+  function fitStreet(root,feet){
+    const activePlan=world.plan();
+    const floating=world.riding();
+    if(!world.ready() || !feet || (G.inBuilding&&(!activePlan?.airport||G.inBuilding.riding||world.stairs())) ||
+       G.floor || G.inPipe || G.inHole || G.pipe ||
+       G.fall || rat.stairway || rat.jetLift || aboveYard() || rat.hidden>0 || inCover() ||
+       (floating&&world.capsizing()) || world.railActive() ||
+       world.sewer())return;
+    const p=root.position,deck=rat.deck,body=world.body();
+    const {soles,anchors,shell}=feet;
+    if(!deck&&!G.inBuilding&&!floating)world.beginHeight(p.x,p.z,1.35);
+    const center=streetSupport(p.x,p.z,deck);
+    if(abs(center-p.y)>.4)return;
+    root.updateMatrix();
+    const m=root.matrix.elements,yaw=Math.atan2(m[8],m[10]),sx=Math.sin(yaw),cz=Math.cos(yaw);
+    let low=center,high=center;
+    // 足底接触面高度由整只脚最高的实铺点决定，而非角色中心所在的一米格。
+    for(let i=0;i<4;i++){
+      const mesh=soles[i],points=solePoints(mesh);
+      mesh.updateWorldMatrix(true,false);
+      let y=-Infinity,u=0,v=0;
+      footRest[i]=Infinity;
+      for(const q of points){
+        sample.copy(q).applyMatrix4(mesh.matrixWorld);
+        footRest[i]=min(footRest[i],sample.y-p.y);
+        const x=sample.x-p.x,z=sample.z-p.z;
+        u+=x*cz-z*sx;v+=x*sx+z*cz;
+        const h=streetSupport(sample.x,sample.z,deck);
+        if(abs(h-center)>.4)continue;
+        low=min(low,h);high=max(high,h);y=max(y,h);
+      }
+      supportFeet[i].set(u/points.length,Number.isFinite(y)?y:center,v/points.length);
+    }
+    const front=body.front*.92,back=body.back*.86;
+    const nose=streetSupport(p.x+front*sx,p.z+front*cz,deck);
+    const rump=streetSupport(p.x-back*sx,p.z-back*cz,deck);
+    const side=body.waist*.84;
+    const left=streetSupport(p.x-side*cz,p.z+side*sx,deck);
+    const right=streetSupport(p.x+side*cz,p.z-side*sx,deck);
+    let edge=max(nose,rump,left,right,high);
+    // 跑动时头、臀可能越出静态轮廓。额外探查外圈，只用于决定是否精查，
+    // 不用外圈高度直接抬高身体，避免还没靠近台阶就悬空。
+    const pose=anchors[0].parent;
+    const action=abs(pose.rotation.x)>.10||abs(pose.rotation.z)>.10||
+      abs(root.rotation.z)>.10||abs(root.rotation.x)>.10;
+    const extra=action?.115:.067;
+    for(let i=-1;i<=1;i++){
+      const u=i*(body.waist+extra);
+      for(let j=-1;j<=1;j++){
+        if(!i&&!j)continue;
+        const v=j<0?-body.back-extra:j>0?body.front+extra:0;
+        const h=streetSupport(p.x+u*cz+v*sx,p.z-u*sx+v*cz,deck);
+        if(abs(h-center)<=.4)edge=max(edge,h);
+      }
+    }
+    const radius=body.reach+extra;
+    if(G.inBuilding)edge=max(edge,world.floorY()+
+      TerminalTreads.peak(activePlan,p.x-activePlan.x0,p.z-activePlan.y0,radius));
+    else if(floating)edge=max(edge,world.shipCeiling(p.x,p.z,radius));
+    else{
+      edge=max(edge,world.walkCeiling(p.x,p.z,radius,deck)??-Infinity);
+      if(!deck){
+        edge=max(edge,world.sitePeak(p.x,p.z,radius));
+        edge=max(edge,world.islandPeak(p.x,p.z,radius));
+      }
+    }
+    const flat=high-low<.0005&&edge<center+.0005&&low>center-.0005;
+    if(flat&&!action&&min(...footRest)+p.y>=center+.001)return;
+    if(!flat){
+      const [fl,fr,bl,br]=supportFeet;
+      const along=max(.14*body.scale,fl.z+fr.z-bl.z-br.z);
+      const across=max(.1*body.scale,fr.x+br.x-fl.x-bl.x);
+      let rise=(fl.y+fr.y-bl.y-br.y)/along;
+      if(nose>center+body.step*.7 && nose-center<.4)rise=max(rise,(nose-center-body.step*.7)/front);
+      if(rump>center+body.step*.45 && rump-center<.4)rise=min(rise,-(rump-center-body.step*.45)/back);
+      const pitch=-Math.atan(clamp(rise,-.56,.56));
+      let cross=(fr.y+br.y-fl.y-bl.y)/across;
+      if(left>center+body.step*.45 && left-center<.4)cross=min(cross,-(left-center-body.step*.45)/side);
+      if(right>center+body.step*.45 && right-center<.4)cross=max(cross,(right-center-body.step*.45)/side);
+      const roll=Math.atan(clamp(cross,-.36,.36));
+      root.rotateX(pitch);root.rotateZ(roll);
+    }
+    // 旋转会移动脚掌在坡道上的投影。再取一次高度，只补实际不足的间隙。
+    const useCache=!flat && (edge-low)<.012;
+    if(useCache)liftHeightCache.clear();
+    const planted=!action&&abs(p.y-center)<.004;
+    let lift=planted?-body.step*.28:0;
+    const ceiling=max(high,edge)+.006;
+    for(let i=0;i<4;i++){
+      correction[i]=requiredLift(soles[i],center,deck,ceiling,.0015,-.055,flat,useCache);
+      lift=max(lift,correction[i]);
+    }
+    for(const part of shell){
+      const clearance=max(.003,(part.userData.furLength||0)*1.08);
+      lift=requiredLift(part,center,deck,ceiling,clearance,lift,flat,useCache);
+    }
+    p.y+=lift;
+    if(!planted)return;
+    // 肩和髋可在毛皮内小幅滑动。沿世界竖直方向伸腿，让低侧的着地爪也能
+    // 落在真实踏面上。保留奔跑、进食等动作中原本抬起的脚掌。
+    footInverse.copy(anchors[0].parent.matrixWorld).invert();
+    const e=footInverse.elements;
+    for(let i=0;i<4;i++){
+      if(footRest[i]>.018||!Number.isFinite(correction[i]))continue;
+      const reach=clamp(lift-correction[i]-max(0,footRest[i]-.0015),0,body.step*.44);
+      anchors[i].position.addScaledVector(sample.set(e[4],e[5],e[6]),-reach);
+    }
+  }
+  // 尾巴在碰墙和桌腿时沿表面弯折。一次查询给整条尾巴复用。
+  function tailSpace(x,z){
+    if(!world.ready()||rat.deck||world.railActive())return false;
+    const base=terrain(x,z,G.floor);
+    near(x-1,z-1,x+1,z+1,base+.01,base+.66);
+    return true;
+  }
+  function bend(x,z,r,y){
+    hit.depth=0;probe(x,z,r,G.floor,y-r,y+r);
+    point.x=x+hit.x*hit.depth;point.z=z+hit.z*hit.depth;
+    return point;
+  }
+  // 同一个尾链约束用于鼠、猫。先把关节转换到世界坐标，约束长度，
+  // 再将余量转给表面切线。求解完回写局部坐标，绝不拉动躯干。
+  const step=new THREE.Vector3(),origin=new THREE.Vector3(),last=new THREE.Vector3(),inverse=new THREE.Matrix4();
+  // 沿尾链预读路缘，最后几节先抬起，避免台阶的高度差全压到一段尾骨上。
+  // 路缘可以斜穿格子，也可能正好落在格子中部。
+  const tailSupport=new Float32Array(64);
+  function tailFloor(x,z,r,deck){
+    // 相邻关节的间隙、斜穿尾管的路缘都要覆盖。四个偏移点的凸包包含尾管截面。
+    const d=r*Math.SQRT2;
+    let h=max(streetSupport(x,z,deck),streetSupport(x-d,z,deck),streetSupport(x+d,z,deck),
+      streetSupport(x,z-d,deck),streetSupport(x,z+d,deck));
+    if(rat.onCar && rat.carTopY>0 && !deck){
+      const sup=world.carTop(x,z,h,rat.jumpY||0,0,rat.rideCar);
+      if(sup && sup.absTop>h)h=sup.absTop;
+    }
+    return h+r;
+  }
+  function supportChain(nodes,matrix,radii,size,thickness,spacing,deck){
+    let above=-Infinity;
+    for(let i=nodes.length-1;i>=0;i--){
+      sample.copy(nodes[i]).applyMatrix4(matrix);
+      const x=sample.x,z=sample.z,r=radii[i]*thickness*size+.004;
+      above=tailSupport[i]=max(tailFloor(x,z,r,deck),above-spacing*.73);
+    }
+  }
+  function fitTail(root,parent,nodes,radii,skin,thickness,spacing){
+    const activePlan=world.plan();
+    const frame=world.railFrame(root.position);
+    const stairs=(rat.stairway || G.inBuilding && world.stairs()) &&
+      Math.hypot(root.position.x-rat.x/unit,root.position.z-rat.y/unit)<.24;
+    const hero=!!root.userData.hero,deck=hero&&rat.deck;
+    const floating=hero&&world.riding();
+    if(floating&&world.capsizing())return;
+    if(!stairs&&!frame&&!deck&&!floating&&!tailSpace(root.position.x,root.position.z))return;
+    const outdoor=hero&&!frame&&!stairs&&(!G.inBuilding||activePlan?.airport&&!G.inBuilding.riding)&&!G.floor&&!G.pipe&&!G.fall&&!rat.jetLift&&!aboveYard()&&
+      !G.inHole&&!G.inPipe&&nodes.length<=tailSupport.length;
+    parent.updateWorldMatrix(true,false);
+    inverse.copy(parent.matrixWorld).invert();
+    const base=G.inBuilding?world.floorY():G.floor===1?FLOOR1_Y:0;
+    const size=root.scale.x,maxStep=spacing*size;
+    if(outdoor){
+      if(!deck&&!G.inBuilding&&!floating)world.beginHeight(root.position.x,root.position.z,1.35);
+      supportChain(nodes,parent.matrixWorld,radii,size,thickness,maxStep,deck);
+    }
+    let changed=false;
+    for(let i=0;i<nodes.length;i++){
+      origin.copy(nodes[i]).applyMatrix4(parent.matrixWorld);
+      const rawX=origin.x,rawZ=origin.z;
+      if(i){
+        step.subVectors(origin,last);
+        const d=step.length();
+        if(d>maxStep){
+          origin.copy(last).addScaledVector(step,maxStep/d);changed=true;
+        }
+      }
+      const r=radii[i]*thickness*size+.002;
+      // 尾尖比关节间距细，先从上一节做短步扫掠，以免落到薄栏另一侧。
+      const dist=i ? Math.hypot(origin.x-last.x,origin.z-last.z) : 0;
+      const n=max(1,Math.ceil(dist/max(.009,r+.004)));
+      if(n>1){step.subVectors(origin,last).multiplyScalar(1/n);origin.copy(last);}
+      for(let k1=1;k1<=n;k1++){
+        if(n>1)origin.add(step);
+        if(stairs){
+          if(rat.stairway)world.stairTail(origin,r);
+          else world.roomTail(origin,r);
+          changed=true;
+          continue;
+        }
+        let floor=frame?frame.y+.003+r:outdoor?tailSupport[i]:base+terrain(origin.x,origin.z,G.floor)+r+.002;
+        if(outdoor&&(abs(origin.x-rawX)+abs(origin.z-rawZ)>.001))
+          floor=max(floor,tailFloor(origin.x,origin.z,r+.002,deck));
+        if(origin.y<floor){origin.y=floor;changed=true;}
+        if(deck||floating)continue;
+        const bx=origin.x,bz=origin.z;
+        for(let pass=0;pass<3;pass++){
+          let dx,dz;
+          if(frame){
+            const {u,v,c,s,space}=frame;
+            const a=origin.x-root.position.x,b=origin.z-root.position.z;
+            const x=u+a*c+b*s,z=v+b*c-a*s;
+            const q=space.bend(x,z,r,origin.y-frame.y+(frame.lift||0));
+            dx=(q.x-x)*c-(q.z-z)*s;dz=(q.x-x)*s+(q.z-z)*c;
+          }else{
+            const q=bend(origin.x,origin.z,r,origin.y-base);
+            dx=q.x-origin.x;dz=q.z-origin.z;
+          }
+          if(!dx && !dz)break;
+          origin.x+=dx;origin.z+=dz;
+          if(!pass && i && k1===n && last.distanceToSquared(origin)<maxStep*maxStep*.28){
+            const k=.68*maxStep/max(.00001,Math.hypot(dx,dz));
+            origin.x+=dz*k;origin.z-=dx*k;
+          }
+          changed=true;
+        }
+        if(outdoor&&(abs(origin.x-bx)+abs(origin.z-bz)>.001))
+          origin.y=max(origin.y,tailFloor(origin.x,origin.z,r+.002,deck));
+      }
+      last.copy(origin);nodes[i].copy(origin).applyMatrix4(inverse);
+    }
+    if(changed)skin.reshape(nodes,thickness);
+  }
+  return {fitPose, fitStreet, fitTail};
+}
