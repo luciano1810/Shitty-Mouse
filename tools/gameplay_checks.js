@@ -151,7 +151,7 @@
     check(Casebook.snapshot().history.stamps===before,'repeated challenge event is idempotent');
     rat.inv=0;
     check(!Senses.sees({x:rat.x+3,y:rat.y,floor:G.floor},3),'burrow breaks line of sight');
-    check(!Capture.catchCat(null)&&!Capture.state(),'cannot grab burrowed hero');
+    check(!Capture.catchCat(makeCat('orange',rat.x/TILE+.18,rat.y/TILE,G.floor))&&!Capture.state(),'cannot grab burrowed hero');
     clean();
   }
   function catalog(){
@@ -218,7 +218,7 @@
   }
   function caught(n){
     clean();rat.inv=0;rat.gut=n;rat.slack=.91;rat.leakCd=0;
-    Capture.catchCat(null);check(!!Capture.state(),'catch');
+    Capture.catchCat(makeCat('orange',rat.x/TILE+.18,rat.y/TILE,G.floor));check(!!Capture.state(),'catch');
     check(!!Capture.state()&&Tide.struggle[1].includes('无法挣脱')===(rat.gut<=0),'catch eligibility');
   }
   function mall(){

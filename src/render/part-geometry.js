@@ -103,12 +103,14 @@ const CITYPARTS = (() => {
     }
   }
   function remember(o,undo){
-    if(o.family!=='props'&&!o.group){restore.push(undo);return;}
+    // 飞机和廊桥也持有场景组。仅临时注册的街景随组退场，固定资产按局恢复。
+    const dynamic=o.family==='dynamic';
+    if(o.family!=='props'&&!dynamic){restore.push(undo);return;}
     let bag=repairs.get(o);
     if(!bag){
       bag=[];
       repairs.set(o,bag);
-      if(!o.group)restore.push(()=>{repair(o);o.core=false;});
+      if(!dynamic)restore.push(()=>{repair(o);o.core=false;});
     }
     bag.push(undo);
   }

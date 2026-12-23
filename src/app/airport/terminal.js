@@ -1,9 +1,9 @@
 const TIDE_DECK=flightDeck({
-  session:AirportSession,game:G3,inside:TerminalFrame.inside,flight:TIDE_RUNAWAY,
+  session:AirportSession,game:G3,captured:Capture.active,inside:TerminalFrame.inside,flight:TIDE_RUNAWAY,
   available:TIDE_STRUCTURE.available,isOpen:CITYUI.isOpen,toast:UI3.toast,wall:CONTACT3.wall
 });
 const Luggage=terminalLuggage({
-  session:AirportSession,game:G3,inside:TerminalFrame.inside,contacts:CONTACT3,
+  session:AirportSession,game:G3,captured:Capture.active,inside:TerminalFrame.inside,contacts:CONTACT3,
   special:CITY_NEWS.special,world:CITYGAME,scanning:TIDE_PASSENGERS.scanning,toast:UI3.toast
 });
 

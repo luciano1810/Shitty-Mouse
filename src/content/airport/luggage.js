@@ -1,6 +1,6 @@
 // T1 uses unrotated floor coordinates. A transfer case moves along the clear
 // east aisle between the two carousels. It never calls the floor/teleport APIs.
-function terminalLuggage({game,inside,session,contacts,special,world,scanning,toast}){
+function terminalLuggage({game,captured,inside,session,contacts,special,world,scanning,toast}){
   const t=TIDE_SITE.terminal,x=TIDE_T1.baggage,ends=TIDE_T1.feeds;
   const atFloor=lv=>inside()&&G.inBuilding.level===lv&&!G.inBuilding.riding&&!rat.stairway;
   const vip=(u,v)=>u>=55&&u<67&&v>=30&&v<40;
@@ -19,7 +19,7 @@ function terminalLuggage({game,inside,session,contacts,special,world,scanning,to
   }
   function use(exit){
     const a=state(),[u,v]=here();
-    if(!atFloor(0)||game.catchState()||Math.hypot(u-x,v-a.z)>1.55)return false;
+    if(!atFloor(0)||captured()||Math.hypot(u-x,v-a.z)>1.55)return false;
     if(exit||a.ride){stop(a,'已从箱子溜走');return true;}
     a.ride=true;a.start=G.t;a.boarding=true;a.stuck=0;
     rat.vx=rat.vy=0;
@@ -28,7 +28,7 @@ function terminalLuggage({game,inside,session,contacts,special,world,scanning,to
     return true;
   }
   function advance(a,dt){
-    if(Math.hypot(rat.vx,rat.vy)>7||rat.dashT>0||rat.spray||rat.charging||game.catchState()||G.t-a.start>7){
+    if(Math.hypot(rat.vx,rat.vy)>7||rat.dashT>0||rat.spray||rat.charging||captured()||G.t-a.start>7){
       stop(a);return;
     }
     const [u,v]=here(),dest=a.boarding?a.z:ends[a.to],dx=x-u,dz=dest-v;

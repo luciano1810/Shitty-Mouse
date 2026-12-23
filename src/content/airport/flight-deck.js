@@ -21,7 +21,7 @@ const FlightNotes = (() => {
   return {keys, notes, spots};
 })();
 
-function flightDeck({session,game,inside,flight,available,isOpen,toast,wall}){
+function flightDeck({session,game,captured,inside,flight,available,isOpen,toast,wall}){
   const {keys,notes,spots}=FlightNotes;
   const t=TIDE_SITE.terminal,base=-TIDE_T1.drop;
   function state(id){
@@ -30,7 +30,7 @@ function flightDeck({session,game,inside,flight,available,isOpen,toast,wall}){
   }
   function inHall(){
     return game.started&&inside()&&G.inBuilding.level===1&&!G.inBuilding.riding&&
-      !G.over&&!flight.active()&&!game.catchState();
+      !G.over&&!flight.active()&&!captured();
   }
   function eligible(g){
     const s=session.state();
@@ -96,7 +96,7 @@ function flightDeck({session,game,inside,flight,available,isOpen,toast,wall}){
     return flight.start(g);
   }
   function key(c){
-    if(!game.started||G.over||game.paused||isOpen()||game.catchState())return false;
+    if(!game.started||G.over||game.paused||isOpen()||captured())return false;
     const active=flight.active();
     if(!active&&!inHall())return false;
     const s=session.state();
