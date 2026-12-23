@@ -20,7 +20,7 @@ function load(file,name){
   const source=fs.readFileSync(path.join(__dirname,'../..',file),'utf8');
   global[name]=vm.runInContext(source+'\n'+name,files,{filename:file});
 }
-load('runtime/newbay_roads.js','newBayRoads');
+load('src/worldgen/roads/newbay.js','newBayRoads');
 const c=require('../../game/cityplan3d.js');
 files.CITY3D=c;
 global.StationEntry=require('../../src/worldgen/buildings/shared/station-entry.js');

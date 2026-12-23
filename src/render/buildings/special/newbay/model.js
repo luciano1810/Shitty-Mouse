@@ -189,8 +189,8 @@ function newBayParts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX
  }
  function envelope(){
  layer('陶板外墙与北门廊',35,null,7)
- const light='65f9ed',warm='ffd28c',bronze='bc754d',pane='245462',sand='e4d3bc'
- const porcelain='ede6d9',umber='985535',recess='26434a'
+ const light='65f9ed',warm='ffd28c',bronze='bc754d',sand='e4d3bc'
+ const porcelain='ede6d9',umber='985535'
  // Solid spandrels flank recessed windows. Return piers form deep reveals.
  function wall(x,z,w,h,y,angle=0){
   box(porcelain,x,y+h/2,z,w,h,.64,angle)

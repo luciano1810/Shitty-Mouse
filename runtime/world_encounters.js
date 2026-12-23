@@ -8,7 +8,7 @@ const WorldEncounters=Encounters.register({
     addFX,updateFX,dropFood,nearbyPeople,nearbyCats,nearbyPursuers,knockPerson}=api;
   const P=Math.PI, TAU2=Math.PI*2, T=TILE;
   const emitQuote=(key,at)=>Comedy.emit('quote',{key,at});
-  const driveway=()=>newBayRoads.inDriveway();
+  const driveway=()=>NewBayDrive.inDriveway();
   const allowed=()=>!driveway()&&available();
   let root=null, outdoorEvts=[], indoorEvt=null;
   let nextOutT=0, lastIndoorKey='', recentOut=[], currentTheme=null;

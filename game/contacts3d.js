@@ -723,7 +723,7 @@ const CONTACT3 = (function(){
     const dx=(o.x-fromX)/unit,dz=(o.y-fromZ)/unit;
     let x=fromX/unit,z=fromZ/unit;
     if(player&&!f&&!G.inBuilding&&!o.deck&&!G.inPipe&&!BAYRAIL.active()&&
-       newBayRoads.move(o,x,z,dx,dz))return;
+       NewBayDrive.move(o,x,z,dx,dz))return;
     if(!player&&restrictedFootway(x+dx,z+dz,f)&&!restrictedFootway(x,z,f)){
       o.x=fromX;o.y=fromZ;o.vx=o.vy=0;
       if(o.path)o.path.length=0;

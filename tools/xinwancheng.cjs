@@ -5,7 +5,7 @@ module.exports=({T,layer,mesh,box,cyl,sign,paneAt,tracks,white,metal,red,blue,cl
  // B local track geometry is rotated by the exporter, then translated to its stop.
  const coreZ=14.6,directX=-9.685263,directZ=4.5
  // Station-box concept. Approach transitions beyond the model are not simulated.
- const {cos,sin,PI,tau,shell,ink,aqua,copper,lime,wood,fern,pale,band,ring,beam,tree,chair,table,polygon,passageCut,plate,deck,landscape,envelope,galleries,annex}=require('../runtime/newbay_model.js').parts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX,directZ,roof:require('../runtime/newbay_skin.js')})
+ const {cos,sin,PI,tau,shell,ink,aqua,copper,lime,wood,fern,pale,band,ring,beam,tree,chair,table,polygon,passageCut,plate,deck,landscape,envelope,galleries,annex}=require('../src/render/buildings/special/newbay/model.js').parts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX,directZ,roof:require('../src/render/buildings/special/newbay/roof.js')})
  const track=4.96,halfIsland=3.6
  function platforms(isB){
   const y=isB?-16.5:10.7,c=isB?blue:red,h=y+.655

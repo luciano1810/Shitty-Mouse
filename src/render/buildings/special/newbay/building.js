@@ -1,9 +1,9 @@
-// 新湾城 — the public concourse and the paid rail area have separate lifts.
-const NEWBAY=(()=>{
+// 从开局到重开保留同一个内衬表。破洞同时移除内衬接触与对应三角形。
+function newBayBuilding({layout,cityPart,actions,jobs}){
   const id='xinwancheng',ink=0x143f47,stone=0xede6d9,gold=0xb68253;
   const {Kit}=TIDE_KIT,pi=Math.PI;
   let facade;
-  const fixtures=new Map(),lining=[];
+  const {lining}=layout;
   function enclosure(k,skin){
     lining.length=0;
     const liner=new THREE.BoxGeometry().toNonIndexed();
@@ -23,65 +23,6 @@ const NEWBAY=(()=>{
     for(const sign of [-1,1]){
       k.box(629.15+sign*1.34,1.4,216.5,.10,17.4,2.78,stone);
       k.box(629.15,1.4,216.5+sign*1.34,2.61,17.4,.10,stone);
-    }
-  }
-  function contacts(p){
-    for(const args of fixtures.get(p.level)||[])CONTACT3.bayFixture(p,...args);
-    // The preview lobby participates in street contacts too. Keep the jambs
-    // solid on both approaches without closing the outermost metre of floor.
-    for(const b of newBayShops.bays)if(b.level===p.level){
-      CONTACT3.bayFixture(p,b.x,b.z-.245,4.8,.49,0,2.45,0,false);
-      CONTACT3.bayFixture(p,b.x,b.z-.65,2.79,.39,0,.5,0,false);
-      for(const s of [-1,1])CONTACT3.bayFixture(p,b.x+s*1.878,b.z-.52,1.04,.22,0,2.42,0,false);
-    }
-    if(p.level===2)for(const {cx,nz,piers} of newBayArcades){
-      for(const [u,v,w,h,d] of piers)CONTACT3.bayFixture(p,cx-u,221+nz*v,w,d,0,h,0,false);
-    }
-    if(p.level===6)for(const [x,z,w,d,h] of lobbyFurniture)
-      CONTACT3.bayFixture(p,newBayTree.x+x,224.2+z,w,d,0,h,0,false);
-    if(p.level>=2&&p.level<=4){
-      for(const e of lining)if(e.level===p.level)
-        CONTACT3.bayFixture(p,e.x,e.z,e.w,.21,0,3.6,e.yaw,false,e);
-      const {offset,half,toe,top}=newBayGallery;
-      for(const side of [-1,1]){
-        const x=newBayTree.x+side*offset;
-        for(const d of [-1,1])CONTACT3.bayFixture(p,x+d*half,221,.1,top-toe,0,1.15,0,false);
-        // Keep side entries out of the stair void. The two mouths are
-        // traversed by galleryFlight before ordinary room collision.
-        CONTACT3.bayFixture(p,x,221,half*2,top-toe-.96,0,3.3,0,false);
-        if(p.level===4)CONTACT3.bayFixture(p,x,toe,half*2,.1,0,1.1,0,false);
-      }
-      if(p.level>2){
-        const {x,z,w,d}=newBayEntry();
-        CONTACT3.bayFixture(p,x,z,w+.14,d+.14,0,3.4,0,false);
-        const rx=newBayAtrium.rx+.05,rz=newBayAtrium.rz+.05;
-        for(let i=0;i<72;i++){
-          const a=(i+.5)*pi/36,u=rx*Math.sin(a),v=rz*Math.cos(a);
-          CONTACT3.bayFixture(p,newBayTree.x+rx*Math.cos(a),221+rz*Math.sin(a),
-            Math.hypot(u,v)*pi/36+.03,.15,0,newBayAtrium.top,Math.atan2(-v,-u),false,{parapet:true});
-        }
-      }
-    }
-    if(p.level===2){
-      const {hub,x,z,w}=newBayEntry();
-      // The street walls stop at the actual face of the entrance, not at
-      // the next metre of the indoor grid. Leave the turning apron open.
-      CONTACT3.bayFixture(p,x,z,w,3.03,0,3.08,0,false);
-      for(const b of [-1.86,3.48]){
-        const q=CITY3D.entryPoint(hub,4.18,b);
-        CONTACT3.bayFixture(p,q.x,q.z,.19,.19,0,3.23,0,true);
-      }
-    }
-    if(p.level===0){
-      for(const x of [600,606,612,618,629,635,641])CONTACT3.bayFixture(p,x,237.49,4.7,1,0,1.09,0,false);
-      const {x,half,top,run}=newBayMarketSteps;
-      for(const s of [-1,1])CONTACT3.bayFixture(p,x+s*half,top-run/2-.3,.17,run+.75,0,1.12,0,false);
-      CONTACT3.bayFixture(p,x,top-run-.34,2*half,.23,0,1.12,0,false);
-    }
-    if(p.level<=4)CONTACT3.bayFixture(p,629.15,216.5,2.78,2.78,0,3.4,0,false);
-    if(p.level===1)for(const [x,z,kind] of newBayRoads.parked){
-      const spec=A3.fleet[kind];
-      CONTACT3.bayFixture(p,x,z,spec.wid*1.16,spec.len*1.16,0,1.42,0,false);
     }
   }
   function breach(h){
@@ -104,14 +45,6 @@ const NEWBAY=(()=>{
     }
     return ()=>{for(const e of removed)e.broken=false;for(const [attr,j,tri] of changes){attr.array.set(tri,j);attr.needsUpdate=true;}};
   }
-  // The display model is cut away below grade. In play the two basements
-  // have retaining walls, an enclosed transfer shaft and a full lift lobby.
-  // Local north-facing view. Keep the entire 3.4 m doorway unobstructed.
-  const lobbyFurniture=[
-    [-3.61,.16,3.6,.29,2.88],[3.61,.16,3.6,.29,2.88],
-    [-3.14,.64,2.35,.64,.46],[3.02,.59,1.51,.59,1.67],
-    [-4.88,.62,1,.69,.71],[4.88,.62,1,.69,.71]
-  ];
   function stationLobby(k){
     const oak=0xba804a,edge=0xebbe83,light=0xffebba,frame=0x18373b;
     k.at(newBayTree.x,16.25,224.2,0,()=>{
@@ -278,18 +211,18 @@ const NEWBAY=(()=>{
     const street=(x,z,w,d,h,c,round=false)=>{
       if(round)k.cyl(x,.038+h/2,z,w/2,h,c,'stone');
       else k.box(x,.038+h/2,z,w,h,d,c);
-      CONTACT3.cityPart(x,z,w,d,.038,h,0,round);
+      cityPart(x,z,w,d,.038,h,0,round);
     };
     // Follow the root balls and seat plinths of the shared design at street level.
     for(const s of [-1,1]){
       for(let i=0;i<4;i++){
         const bed=newBayPlanter(s,i);
-        CONTACT3.cityPart(ox-bed.x,oz-bed.z,2*bed.r,2*bed.r,0,.29,0,true);
-        CONTACT3.cityPart(ox-s*8,oz-22-2.6*i,1.5,.68,0,.48);
+        cityPart(ox-bed.x,oz-bed.z,2*bed.r,2*bed.r,0,.29,0,true);
+        cityPart(ox-s*8,oz-22-2.6*i,1.5,.68,0,.48);
       }
       for(const u of [12,20,28]){
-        CONTACT3.cityPart(ox-u*s,244,6.4,3.25,0,.64);
-        CONTACT3.cityPart(ox-u*s,241.86,4.8,.72,0,.64);
+        cityPart(ox-u*s,244,6.4,3.25,0,.64);
+        cityPart(ox-u*s,241.86,4.8,.72,0,.64);
       }
     }
     // Paving inlays continue the two entrances. Leave the board sightline
@@ -334,21 +267,13 @@ const NEWBAY=(()=>{
     const {x:ox,z:oz}=newBayFrame;
     const transform=new T.Matrix4().makeRotationY(pi).setPosition(ox,0,oz);
     const {shape,paneAt,label}=newBayGeometry(T,mesh);
-    fixtures.clear();
+    layout.clear();
     const {floors}=CITY3D.getBuilding(id);
     let group=2,level=null;
+    const solid=layout.solid.bind(null,floors);
     function layer(name,offset,floor,part){
       group=part;
       level=floor;
-    }
-    // Collect solids from the same modelling calls as the rendered shops.
-    function solid(level,x,y,z,w,h,d,yaw=0,disc=false){
-      if(level==null||h<.025||w===2.4&&d<.43)return;
-      const base=floors[level].y,lo=y-base-h/2;
-      if(lo>2.45||lo+h<.11)return;
-      if(!fixtures.has(level))fixtures.set(level,[]);
-      const [wx,wz]=newBayFrame.point(x,z);
-      fixtures.get(level).push([wx,wz,w,d,lo,lo+h,yaw,disc]);
     }
     function mesh(geo,c,x=0,y=0,z=0,r=0,rz=0){
       geo.rotateZ(rz).rotateY(r).translate(x,y,z);
@@ -414,7 +339,7 @@ const NEWBAY=(()=>{
     k.sign(619.5,2.98,239.2,4.35,.65,'南门    SOUTH','',0);
     forecourts(k,ox,oz);
     const road=new Kit(root,0);
-    road.readableBack=true;newBayRoads.build(road);road.finish();skin.finish();
+    road.readableBack=true;buildNewBayRoads(road,cityPart);road.finish();skin.finish();
     k.finish();
     for(const m of [...mall.children,...facade.children])if(m._kitBaked){
       const base=m.material;
@@ -504,15 +429,6 @@ const NEWBAY=(()=>{
       }
     }
   }
-  const actions={
-    cold:'领取冰鲜虾',weigh:'称配菜',spice:'取海苔碎',
-    map:'查找旧版地图',ticket:'查看寄存凭条',bind:'装订旅行手册',bag:'开启寄存柜',
-    lost:'领取寻物委托',water:'给花盆浇水',departures:'查两线到站时间',guide:'查询委托进度',
-    sound:'录制钟声',listen:'试听海浪',sample:'切换音色并试听',mix:'合成进站曲',
-    prep:'清洗食材',cook:'烤制焗饭',snack:'尝一块奶酪',meal:'领取焗饭',
-    brew:'喝手冲咖啡',draft:'绘制疏导图',pause:'歇脚恢复体力',print:'打印校样',
-    sync:'同步客流数据',dispatch:'发布疏导图',review:'校对站台方向'
-  };
   function decorate(group,p){
     const k=new Kit(group,0),x=p.x0,z=p.y0;
     k.readableBack=true;
@@ -555,111 +471,5 @@ const NEWBAY=(()=>{
     };
     refresh();return refresh;
   }
-  function nearby(p){
-    if(G.floor||G.inPipe||rat.deck||CITYBREACH.ruined(id)||CITYGAME.onStairs())return [];
-    const out=[];
-    function add(key,label,x,z,r){
-      const dist=Math.hypot(rat.x-40*x,rat.y-40*z);
-      if(dist<=r*40)out.push({kind:'street',ref:{newBay:key},label,verb:label,x:x*40,y:z*40,r:r*40,dist,
-        anchor:{x,z,base:p?.floorY||0,h:1.55,hx:.42,hz:.35}});
-    }
-    if(p)for(const b of newBayShops.bays)if(b.level===p.level){
-      if(b.pages)add(b.key,'翻阅《'+b.title+'》',b.x,b.z-.92,1.34);
-      else add('pause','歇脚恢复体力',b.x,b.z-.92,1.34);
-    }
-    if(p?.level>=2&&p.level<=4)for(const i of [0,2,3,5]){
-      const {x,z,s}=newBayShops.store(p.level-2,i);
-      if((rat.x/TILE-x)*s> -5.24)continue;
-      const l=p.level-2;
-      add(['pickup','audition','tray'][l],['查看自提单','试听进站曲','敲响餐盘'][l],x-s*5.43,z,1.74);
-    }
-    if(p?.level===6&&rat.y/TILE>225.03){
-      add('departures',actions.departures,newBayTree.x+3.02,225.19,1.18);
-      add('pause','候车区歇脚',newBayTree.x-3.14,225.27,1.1);
-    }
-    if(p)for(const a of p.bayPoints){
-      const x=p.x0+a.gx,z=p.y0+a.gz;
-      if(!a.key||a.object?.broken||(rat.y/40-z)*a.front<.3)continue;
-      const label=a.key==='dispatch'&&G.newBay?.steps?.[3]===5?'查两线到站时间':
-        a.key==='mix'&&G.newBay?.steps?.[2]===3?'回放进站曲':actions[a.key];
-      add(a.key,label||a.label,x,z+a.front*.68,1.18);
-    }
-    return out;
-  }
-  // Each errand has its own cursor so a transfer or a second errand never
-  // overwrites a delivery. Rewards are once per run, including after re-entry.
-  const jobs=[
-    [['cold','B2 冷链取货','领到一盒冰鲜虾'],['weigh','B2 蔬果称重','配好两份蔬菜'],['prep','3F 备餐台','洗净食材'],['cook','3F 焗饭厨房','焗饭出炉'],['meal','3F 取餐窗口','分到一份芝士焗饭']],
-    [['lost','1F 失物招领','接到寻找旅行手册的委托'],['bag','B1 行李寄存','凭寄存条取回散页'],['map','B1 旧版地图','找到缺失的海湾折页'],['bind','B1 装帧工作室','修好手册，已送回招领处']],
-    [['sound','2F 录音间','录下到站钟声'],['listen','2F 唱片试听','选好海浪底音'],['mix','2F 混音台','完成新湾城进站曲']],
-    [['draft','4F 共享工位','绘好换乘疏导图'],['print','4F 图纸室','取到校样'],['review','5F 评审室','通过双线换乘评审'],['sync','5F 设备间','同步两线数据'],['dispatch','5F 调度席','疏导图已发布']]
-  ];
-  function use(key){
-    const state=G.newBay||(G.newBay={steps:[0,0,0,0]});
-    const tell=t=>{UI3.toast(t,'info',4);return true;};
-    const preview=()=>{
-      const notes=state.chime?[392,494,587,784]:[523,659,784];
-      notes.forEach((hz,i)=>AU.tone(AU.now()+i*.18,hz,hz,.31,'sine',.06));
-    };
-    if(key?.startsWith('read')){
-      const book=newBayShops.bays.find(b=>b.key===key);
-      if(!book)return false;
-      const page=state[key]||0;
-      state[key]=(page+1)%book.pages.length;
-      return tell('《'+book.title+'》 '+(page+1)+'/'+book.pages.length+'  '+book.pages[page]);
-    }
-    if(key==='pickup')return tell(state.steps[1]>=4?'旅行手册已送回招领处。':'07 号柜 · 取件凭条请到 1F 失物招领处领取。');
-    if(key==='audition'){preview();return tell(state.chime?'试听四音和弦':'试听三音钟声');}
-    if(key==='tray'){
-      if(state.tray>G.t)return true;
-      state.tray=G.t+2;
-      AU.tone(AU.now(),1270,690,.24,'triangle',.11);
-      addNoise(15,rat.x,rat.y);return tell('餐盘叮当作响');
-    }
-    if(key==='departures')return tell(BAYRAIL.newBayTimes());
-    if(key==='ticket')return tell(['先到 1F 失物招领取凭条','凭条 07  ·  去本层东侧行李寄存柜','已取散页  ·  西侧书架找旧版地图','去本层装帧工作室合订','旅行手册已送回 1F'][state.steps[1]]);
-    if(key==='spice'){
-      if(state.steps[0]>=4)return tell('本次焗饭已出炉');
-      if(state.seaweed)return tell('已装好一包海苔碎');
-      state.seaweed=true;sfx.click();return tell('带上了海苔碎，3F 焗饭可以加料');
-    }
-    if(key==='sample'){
-      state.chime=!state.chime;preview();
-      return tell(state.chime?'已切换为四音和弦  ·  可在混音台回放':'已切换为三音钟声  ·  可在混音台回放');
-    }
-    if(key==='mix'&&state.steps[2]===3){preview();return tell('回放新湾城进站曲');}
-    if(key==='snack'||key==='pause'){
-      if(state[key]>G.t)return tell('稍后再来 · '+Math.ceil(state[key]-G.t)+' 秒');
-      state[key]=G.t+60;
-      if(key==='snack'){eatIngredient('cheese',CFG.eatGain*.4);sfx.eat();return tell('试吃了一小块奶酪');}
-      rat.stamina=Math.min(CFG.staminaMax,rat.stamina+CFG.staminaMax*.42);
-      rat.tired=Math.max(0,rat.tired-.3);
-      return tell(G.inBuilding?.level===6?'候车区歇脚 · 疲劳减轻':'休息了一会儿，疲劳减轻');
-    }
-    if(key==='guide')return tell(jobs.map((j,i)=>j[state.steps[i]]?.[1]||'已办结').join('  ·  '));
-    if(key==='brew'||key==='water'){
-      if(state[key]>G.t)return tell('稍后再来 · '+Math.ceil(state[key]-G.t)+' 秒');
-      state[key]=G.t+45;
-      if(key==='brew'){rat.stamina=CFG.staminaMax;return tell('手冲咖啡 · 体力已恢复');}
-      rat.tired=Math.max(0,rat.tired-.55);return tell('浇灌花园 · 疲劳降低');
-    }
-    const i=jobs.findIndex(j=>j.some(a=>a[0]===key));
-    if(i<0)return false;
-    const j=jobs[i],n=state.steps[i],step=j[n];
-    if(!step)return tell(key==='dispatch'?BAYRAIL.newBayTimes():'这项委托已经完成');
-    if(step[0]!==key)return tell('下一站 · '+step[1]);
-    state.steps[i]++;
-    if(key==='mix')preview();
-    else if(key==='sound')AU.tone(AU.now(),880,880,.53,'sine',.055);
-    else if(key==='listen')for(const dt of [0,.34,.72])AU.tone(AU.now()+dt,350,110,.62,'sine',.033);
-    else sfx.click();
-    if(j[n+1])return tell(step[2]+'  →  '+j[n+1][1]);
-    if(key==='meal'){
-      eatIngredient('cheese',CFG.eatGain*(state.seaweed?1.35:1));sfx.eat();
-      if(state.seaweed)rat.tired=Math.max(0,rat.tired-.4);
-    }
-    rat.stamina=CFG.staminaMax;
-    return tell((key==='meal'&&state.seaweed?'海苔鲜虾焗饭 · 加料恢复':step[2])+(G.pursuit?' · 体力已恢复':' · +100 分'));
-  }
-  return {build,decorate,nearby,use,breach,contacts,workbench};
-})();
+  return {build,decorate,breach,workbench};
+}

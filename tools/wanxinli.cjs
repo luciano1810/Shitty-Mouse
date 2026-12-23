@@ -9,7 +9,7 @@ const groups=[],batches=new Map(),labels=[]
 let g
 function layer(name,offset){g=groups.push({name,offset})-1}
 const cream='f9eed8',white='fffdf1',metal='213e49',glass='50858b',gold='d58c49',red='e64e37',blue='3184db',clear='90ced6',stone='dbcdb8'
-const {paneAt,shape,label}=require('../runtime/newbay_model.js').geometry(T,mesh)
+const {paneAt,shape,label}=require('../src/render/buildings/special/newbay/model.js').geometry(T,mesh)
 function mesh(geo,c,x,y,z,r=0,rz=0){
  let key=g+c
  if(!batches.has(key))batches.set(key,{g,c,p:[],n:[],i:[]})

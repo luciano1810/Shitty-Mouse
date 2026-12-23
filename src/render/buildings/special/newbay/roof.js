@@ -35,7 +35,6 @@ function newBayRoofSections(){
  return {roofPlan,shoulder,skylight}
 }
 function newBayRoof({T,mesh,paneAt,shell,porcelain,umber,fern,clear,lod=1}){
- const {sin,cos,PI}=Math
  const {roofPlan,shoulder,skylight}=newBayRoofSections()
  function patch(c,nu,nv,point,reverse=false){
   nu=Math.max(1,Math.ceil(nu/lod));nv=Math.max(1,Math.ceil(nv/lod))

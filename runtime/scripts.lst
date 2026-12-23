@@ -36,7 +36,9 @@ src/worldgen/geography.js
 src/worldgen/roads/airport.js
 runtime/deeds.js
 runtime/lots.js
-runtime/newbay_roads.js
+src/worldgen/roads/newbay.js
+src/sim/roads/driveway.js
+src/render/roads/newbay.js
 src/worldgen/buildings/catalog.js
 src/worldgen/buildings/special/newbay/form.js
 src/worldgen/buildings/special/newbay/shops.js
@@ -221,10 +223,12 @@ src/sim/buildings/sliding-doors.js
 src/render/buildings/special/marina/exterior.js
 src/content/marina/marina.js
 src/app/marina/marina.js
-runtime/newbay_skin.js
-runtime/newbay_model.js
-runtime/newbay_interiors.js
-runtime/newbay.js
+src/render/buildings/special/newbay/roof.js
+src/render/buildings/special/newbay/model.js
+src/render/buildings/special/newbay/interiors.js
+src/worldgen/buildings/special/newbay/fixtures.js
+src/render/buildings/special/newbay/building.js
+src/content/newbay/activities.js
 src/render/vehicles/capsize.js
 runtime/district.js
 src/render/vehicles/ferry.js
@@ -341,6 +345,7 @@ src/app/world/street.js
 src/app/encounters/director.js
 src/sim/vehicles/delivery.js
 src/render/vehicles/ebike.js
+src/app/newbay/building.js
 src/app/marina/interior.js
 src/app/npc/people.js
 src/app/airport/jet-hazard.js
