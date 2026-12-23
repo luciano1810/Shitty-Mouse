@@ -11,8 +11,7 @@ for(const {path:file} of [...manifest.scripts,...manifest.diagnostics]){
 }
 const c=require('./checks/plans.cjs');
 const deeds=require('../src/content/data/deeds.js');
-require('../game/cityinteract3d.js');
-const actions=new Set(CITYACT.catalog().find(d=>d.type==='activity').variants.map(v=>v.key));
+const actions=new Set(Object.keys(require('../src/content/street-interactables.js').activities));
 const themes={},equipped=new Set();
 let activityCount=0,activityFloors=0;
 const city={columns:c.COLS,rows:c.ROWS,roads:c.roads.length,highways:c.highways.length,

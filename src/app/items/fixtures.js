@@ -22,22 +22,18 @@ const CityFixtures=(()=>{
   }
   function register(){
     anchors.clear(); reserved.clear();
-    if(typeof CP3!=='undefined'){
-      for(const it of CP3._debug.items){
-        reserve(it.x,it.z);
-        for(const cell of (it.cells||[])) reserve(cell%CITY3D.COLS,Math.floor(cell/CITY3D.COLS));
-      }
-      for(const a of CP3.interactables()){
-        const def=services[a.type];
-        if(!def) continue;
-        const key=Math.floor(a.x/10)+','+Math.floor(a.z/10);
-        if(!anchors.has(key)) anchors.set(key,[]);
-        anchors.get(key).push({kind:'street',ref:a,label:def[0],hint:def[1],x:a.wx,y:a.wz,r:a.radius*TILE});
-      }
+    for(const it of CP3._debug.items){
+      reserve(it.x,it.z);
+      for(const cell of (it.cells||[])) reserve(cell%CITY3D.COLS,Math.floor(cell/CITY3D.COLS));
     }
-    if(typeof CITYACT!=='undefined'){
-      for(const t of CITYACT.listOutdoor()) reserve(t.x/TILE,t.y/TILE);
+    for(const a of CP3.interactables()){
+      const def=services[a.type];
+      if(!def) continue;
+      const key=Math.floor(a.x/10)+','+Math.floor(a.z/10);
+      if(!anchors.has(key)) anchors.set(key,[]);
+      anchors.get(key).push({kind:'street',ref:a,label:def[0],hint:def[1],x:a.wx,y:a.wz,r:a.radius*TILE});
     }
+    for(const t of CITYACT.listOutdoor())reserve(t.x/TILE,t.y/TILE);
   }
   function nearby(){
     const x=Math.floor(rat.x/TILE/10), z=Math.floor(rat.y/TILE/10), out=[];
@@ -102,16 +98,16 @@ const CityFixtures=(()=>{
       msg='消防栓爆喷！路面水滑且冲飞追兵！';
     }else if(kind==='phone'){
       if(typeof TideWorldSystems!=='undefined')TideWorldSystems.addAttract(a.wx/TILE,a.wz/TILE,'street','phone',18,12,'电话亭铃声大作');
-      act({type:kind,px:a.wx,py:a.wz});
+      signal(kind,a.wx,a.wz);
       msg='叮铃铃——吸引附近路人与猫走来！';
     }else if(kind==='cone' || kind==='bike'){
       const pt={x:a.wx/TILE,z:a.wz/TILE,base:0,scope:'street'};
       if(typeof CITYDAMAGE!=='undefined')CITYDAMAGE.addFallenObstacle(pt,true,{r:kind==='bike'?1.55:1.15,heavy:false,life:120});
       if(typeof TideWorldSystems!=='undefined')TideWorldSystems.spawnLoose(kind==='bike'?'can':'cone',pt.x,0,pt.z,'street',1,3.2);
-      act({type:kind,px:a.wx,py:a.wz});
+      signal(kind,a.wx,a.wz);
       msg=kind==='bike'?'整排单车哗啦倒下挡住通道！':'路锥踢飞挡在路边！';
     }else{
-      act({type:kind,px:a.wx,py:a.wz});
+      signal(kind,a.wx,a.wz);
 
     }
     if(msg)addText(a.wx,a.wz-22,msg,'#9ee3d5',13);
@@ -153,71 +149,21 @@ const CityFixtures=(()=>{
     UI3.toast((plan.level+1)+'F '+role+'「'+line+'」','info');
     return true;
   }
-  // Animate the prop and apply the corresponding game action on the same use.
-  const treats = {vending:'milk',foodStall:'chili',trash:'cheese',parcel:'cheese',
-    coffeeCounter:'glow',drawerUnit:'cheese',vendingIndoor:'milk',newsstand:'glow'};
-  function act(rec){
-    const type=rec.type, x=rec.px, y=rec.py;
-    const choice=rec.variant?.key;
-    const effect=rec.variant?.effect;
-    if(effect){
-      // 声响吸引猫，飞溅和散落物惊动视线内的近邻。仍用原有的追逐、噪声和食物系统。
-      const loud=['noise','music','ding'].includes(effect);
-      const radius=loud?174:115;
-      for(const n of G.npcs){
-        if(!n.dead&&dist(n.x,n.y,x,y)<radius&&lineOfSight(x,y,n.x,n.y))npcStartle(n,1);
-      }
-      if(loud){
-        for(const c of G.cats){
-          if(c.dead||c.floor!==0||c.stun>0||dist(c.x,c.y,x,y)>=520)continue;
-          lureCat(c,x,y,4);
-        }
-      }
-      if(!['fish','milk','cheese','glow','rice','coffee','chili'].includes(effect)){
-        addNoise(loud?27:effect==='dust'?19:14,x,y);
-        return;
-      }
-    }
-    if (['cone','barrier','trash','plantPot'].includes(type)) PURSUIT.record('cleanup');
-    if(choice==='umbrella'){
-      rat.hidden=Math.max(rat.hidden,4.5);
-      G.quietT=Math.max(G.quietT,8);
-    }else if(treats[type]||effect){
-      const meal=effect||{soda:'milk',snack:'cheese',coffee:'glow',pancake:'cheese',seafood:'milk'}[choice]||treats[type];
-      const a=Math.atan2(rat.y-y,rat.x-x);
-      let px=rat.x,py=rat.y;
-      for(const angle of [a,a+.8,a-.8,a+1.6,a-1.6]){
-        const u=x+Math.cos(angle)*33,v=y+Math.sin(angle)*33;
-        if(!isBlockedAt(u,v,11) && lineOfSight(rat.x,rat.y,u,v) && dist(u,v,rat.x,rat.y)>20){
-          px=u;py=v;break;
-        }
-      }
-      ItemStore.dropFood({x:px,y:py,type:meal,floor:0,seed:Math.random()*TAU});
-      addNoise(type==='trash'?16:7,x,y);
-    } else if(['hydrant','fireCabinet','waterDispenser'].includes(type)){
-      G.washT=Math.max(G.washT,7);
-      for(let i=G.poops.length-1;i>=0;i--){
-        const p=G.poops[i];
-        if(p.floor===0 && dist(p.x,p.y,x,y)<150) G.poops.splice(i,1);
-      }
-    } else if(['piano','phone','deskBell','doorButton','bike','elevatorButton'].includes(type)){
+  function signal(type,x,y){
+    if(type==='phone'||type==='bike'||type==='doorButton'||type==='elevatorButton'){
       for(const c of G.cats){
-        if(c.floor!==0 || c.stun>0 || dist(c.x,c.y,x,y)>520) continue;
-        if(!c.dead)lureCat(c,x,y,4);
+        if(c.floor!==0||c.stun>0||c.dead||dist(c.x,c.y,x,y)>520)continue;
+        lureCat(c,x,y,4);
       }
-      addNoise(type==='piano'?28:15,x,y);
-    } else if(['cone','barrier','manhole','plantPot','mailbox'].includes(type)){
-      addNoise(22,x,y);
-      for(const n of G.npcs){
-        if(!n.dead && dist(n.x,n.y,x,y)<135 && lineOfSight(x,y,n.x,n.y)) npcStartle(n,1);
-      }
-    } else if(type==='powerBank'){
-      rat.dashCd=0;
-      rat.stamina=CFG.staminaMax;
-    } else {
-      G.quietT=Math.max(G.quietT,5);
+      addNoise(15,x,y);
+      return;
+    }
+    if(type==='cone')PURSUIT.record('cleanup');
+    addNoise(22,x,y);
+    for(const n of G.npcs){
+      if(!n.dead&&dist(n.x,n.y,x,y)<135&&lineOfSight(x,y,n.x,n.y))npcStartle(n,1);
     }
   }
-  return {register,nearby,landmark,use,act,talk,occupied:(x,z)=>reserved.has(x+','+z),
+  return {register,nearby,landmark,use,signal,talk,occupied:(x,z)=>reserved.has(x+','+z),
     reset:()=>cooldown.clear()};
 })();

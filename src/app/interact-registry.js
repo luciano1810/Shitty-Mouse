@@ -77,6 +77,7 @@ const Interactions=(()=>{
   function valid(t){
     const r=t.ref;
     if(r?.broken||r?.gone||r?._removed||r?.dead||r?.owner?.broken)return false;
+    if(t.kind==='cityact')return !r._hidden;
     if(t.kind==='ebike')return !r.retired&&!r.crashed;
     if(t.kind==='item')return ItemStore.usable(r)&&G.items.includes(r);
     if(t.kind==='source')return ItemStore.searchable(r);
@@ -110,7 +111,7 @@ const Interactions=(()=>{
       if(!G.over&&!G3.catchState()&&run===G.pursuit&&room===G.inBuilding&&
          floor===(room?.level??G.floor)&&valid(t))apply(t);
     };
-    if(!I3.play(kind,t,commit))commit();
+    return I3.play(kind,t,commit);
   }
   function use(){
     if(!G3.started||G3.paused||G.over||CITYUI.isOpen()||G.inPipe||G.fall)return;
@@ -137,6 +138,7 @@ const Interactions=(()=>{
   register(['item'],{use:t=>animated(t,t.kind,a=>useItem(a.ref))});
   const city=t=>CITYGAME.useTarget(t);
   register(['street'],{use:t=>t.ref.newBay||t.ref.machine||t.ref.column||t.ref.isle?city(t):animated(t,'item',city)});
-  register(['elevator','station','marinaService','cityact','building','exit'],{use:city});
-  return {register,probe,scan,update,reset,use,reachable,connect(v){view=v;},get focus(){return focus;}};
+  register(['cityact'],{use:t=>CITYACT.use(t)});
+  register(['elevator','station','marinaService','building','exit'],{use:city});
+  return {register,probe,scan,update,reset,use,animated,reachable,connect(v){view=v;},get focus(){return focus;}};
 })();

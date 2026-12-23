@@ -1589,9 +1589,7 @@ const CITYGAME = (function(){
     addGroup('quay',TIDE_MARINA_FERRY.build);
     if(Tide.loading)__bridge(8,78);
     addGroup('life', (s, c) => (typeof CL3 !== 'undefined' && CL3.build) ? CL3.build(s, c) : null);
-    if (typeof CITYACT !== 'undefined' && CITYACT.init){
-      try { CITYACT.init(scene, city); } catch (e){ warn('CITYACT 初始化失败', e); }
-    }
+    CITYACT.init(scene,city);
     // 远处桥面和侧壁由 CR3 的常驻网格补全，栏杆和标线随近景分块加载。
     if (typeof CR3 !== 'undefined' && CR3.setViewDistance){
       try { CR3.setViewDistance(66); } catch (e){}
@@ -2029,9 +2027,7 @@ const CITYGAME = (function(){
       if (groups.works && typeof CW3 !== 'undefined' && CW3.update){
         try { CW3.update(dt, camera, state); } catch (e){}
       }
-      if (typeof CITYACT !== 'undefined' && CITYACT.update){
-        try { CITYACT.update(dt, { player: { x: p.x, y: p.y }, indoor: false, mode: api.mode, level: null }); } catch (e){}
-      }
+      CITYACT.update(dt,{player:p,indoor:false});
       if (groups.buildings && typeof CB3 !== 'undefined' && CB3.occludersNear && typeof C3 !== 'undefined'){
         const now = (typeof G !== 'undefined') ? G.t : 0;
         if (now < lastOccluderT || now - lastOccluderT > 0.36){
@@ -2081,9 +2077,7 @@ const CITYGAME = (function(){
       if (groups.works && typeof CW3 !== 'undefined' && CW3.update){
         try { CW3.update(dt, camera, outState); } catch (e){}
       }
-      if (typeof CITYACT !== 'undefined' && CITYACT.update){
-        try { CITYACT.update(dt, { player: { x: p.x, y: p.y }, indoor: true, mode: api.mode, level: current ? current.level : null }); } catch (e){}
-      }
+      CITYACT.update(dt,{player:p,indoor:true});
     }
 
     if (uiMounted && typeof CITYUI !== 'undefined' && CITYUI.update){
@@ -2125,14 +2119,7 @@ const CITYGAME = (function(){
       const hall=TIDE_MARINA_FERRY.nearby();
       if(hall)transit.push(hall);
       transit.push(...CityFixtures.nearby());
-      if (typeof CITYACT !== 'undefined'){
-        if (CITYACT.pushNearbyOutdoor){
-          try { return CITYACT.pushNearbyOutdoor(p.x, p.y, 540, transit); } catch (e){}
-        } else if (CITYACT.listOutdoor){
-          try { return transit.concat(CITYACT.listOutdoor().filter(t=>Math.abs(t.x-p.x)<540 && Math.abs(t.y-p.y)<540)); } catch (e){}
-        }
-      }
-      return transit;
+      return CITYACT.pushNearbyOutdoor(p.x,p.y,540,transit);
     }
     if (!current) return [];
     const plan = current.plan;
@@ -2152,12 +2139,7 @@ const CITYGAME = (function(){
       out.push({kind:'source',ref:src,x:src.x,y:src.y,r:34,label:src.label});
     }
     /* 室内可交互物（咖啡柜台 / 报刊架 / 充电宝 / 前台铃……） */
-    if (typeof CITYACT !== 'undefined' && CITYACT.listIndoor){
-      try {
-        const extra = CITYACT.listIndoor(plan) || [];
-        for (let i = 0; i < extra.length; i++) out.push(extra[i]);
-      } catch (e){}
-    }
+    out.push(...CITYACT.listIndoor(plan));
     return out;
   };
 
@@ -2180,12 +2162,6 @@ const CITYGAME = (function(){
     if(t.kind==='street' && t.ref?.plant)return TIDE_DISTRICT.use(t.ref);
     if(t.kind==='street')return CityFixtures.use(t);
     if(t.kind==='station' && typeof BAYRAIL!=='undefined')return BAYRAIL.enter(t.ref);
-    if (t.kind === 'cityact'){
-      if (typeof CITYACT !== 'undefined' && CITYACT.use){
-        try { return !!CITYACT.use(t); } catch (e){ return false; }
-      }
-      return false;
-    }
     if(t.kind==='building' || t.kind==='exit')return toggleDoor(t);
     if(!G.inBuilding)return false;
     if(t.kind==='elevator' && t.ref?.plan===current?.plan)return api.useLift();
@@ -2224,7 +2200,7 @@ const CITYGAME = (function(){
       CITYUI.setIndoor(null);
       if (CITYUI.getWaypoint()) CITYUI.clearWaypoint();
     }
-    if(typeof CITYACT!=='undefined') CITYACT.reset();
+    CITYACT.reset();
     showCarOnly(null);
     if (typeof BAYRAIL!=='undefined') BAYRAIL.reset(true);
     passagePiles.clear();

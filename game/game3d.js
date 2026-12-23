@@ -832,26 +832,11 @@ const G3 = (function(){
       UI3.showStart();
     };
 
-    /* 交互演出层：只给它“怎么碰模型/门/特效”，不改玩法 */
-    if (typeof I3 !== 'undefined' && I3.init){
-      I3.init({
-        rat: function(){ return ratModel; },
-        sfx: i3Sfx,
-        door: doorFor,
-        itemFx: itemFx,
-        shake: function(v){
-          if (typeof G === 'undefined') return;
-          G.shake = Math.max(num(G.shake, 0), v);
-          G.shakeT = 0.1;
-        },
-        burst: function(px, py, color, count, power){
-          if (typeof FX3 !== 'undefined' && FX3.burst) FX3.burst(w3x(px), w3z(py), color, count, power);
-        },
-        ring: function(px, py, color, r0, r1, dur){
-          if (typeof FX3 !== 'undefined' && FX3.ring) FX3.ring(w3x(px), w3z(py), color, r0, r1, dur);
-        }
-      });
-    }
+    I3.init({
+      rat:()=>ratModel,sfx:i3Sfx,door:doorFor,itemFx,feed:feedEvent,
+      shake(v){G.shake=Math.max(G.shake,v);G.shakeT=.1;},
+      burst(px,py,color,count,power){FX3.burst(w3x(px),w3z(py),color,count,power);}
+    });
 
     api.pauseGame=setPaused;
     bindInput();

@@ -373,11 +373,11 @@ const TideWorldSystems = (() => {
     // 已经坏掉且正在等 NPC 修理的战术设备：按真实逻辑不再凭空生效！
     if (rec.shorted) {
       tell(rec.px, rec.py, '已经短路烧坏了，等市政/维修员来修', '#9bc7e6', 13);
-      return { skipLegacyAct: true, msg: '已短路损坏 · 等待维修' };
+      return { msg: '已短路损坏 · 等待维修' };
     }
     if (rec.sprinklered && rec.type === 'fireCabinet') {
       tell(rec.px, rec.py, '喷淋已经全开了，正满层下雨呢！', '#88ddff', 13);
-      return { skipLegacyAct: true, msg: '喷淋运行中' };
+      return { msg: '喷淋运行中' };
     }
 
     // 1) 57 种商店/室内活动台
@@ -398,7 +398,7 @@ const TideWorldSystems = (() => {
         bookClaim('broken', prof.label, rec, wx, baseY, wz, scope);
         queueRepair(rec, 'cleanup', '拖干积水', 3.4);
         tell(rec.px, rec.py, prof.label, '#84dbff', 14);
-        return { skipLegacyAct: true, msg: prof.label };
+        return { msg: prof.label };
       }
 
       if (prof.proto === 'dust') {
@@ -409,7 +409,7 @@ const TideWorldSystems = (() => {
         bookClaim('broken', prof.label, rec, wx, baseY, wz, scope);
         queueRepair(rec, 'cleanup', '清扫粉尘', 3.6);
         tell(rec.px, rec.py, prof.label, '#fff0c8', 14);
-        return { skipLegacyAct: true, msg: prof.label };
+        return { msg: prof.label };
       }
 
       if (prof.proto === 'oil') {
@@ -420,24 +420,24 @@ const TideWorldSystems = (() => {
         bookClaim('broken', prof.label, rec, wx, baseY, wz, scope);
         queueRepair(rec, 'cleanup', '清理油污', 4.0);
         tell(rec.px, rec.py, prof.label, '#ffbe6b', 14);
-        return { skipLegacyAct: true, msg: prof.label };
+        return { msg: prof.label };
       }
 
       if (prof.proto === 'cash') {
         if (rec.cashDrained) {
           tell(rec.px, rec.py, '点钞机已经吐空了', '#a8d6b4', 13);
-          return { skipLegacyAct: true, msg: '钞票已吐空' };
+          return { msg: '钞票已吐空' };
         }
         rec.cashDrained = true;
         spawnCashRush(wx, baseY, wz, scope, rec, 16);
         queueRepair(rec, 'cleanup', '收拾散落钞票', 4.5);
-        return { skipLegacyAct: true, msg: prof.label };
+        return { msg: prof.label };
       }
 
       if (prof.proto === 'electric' || prof.proto === 'paper_elec') {
         if (mode === 'dash' || wetHere > 0.35 || rec.bashed) {
           triggerElectricShort(rec, wx, baseY, wz, scope, rec.name + '短路冒火花！');
-          return { skipLegacyAct: true, msg: rec.name + '短路漏电！' };
+          return { msg: rec.name + '短路漏电！' };
         }
         rec.bashed = true; // 下次再撞或泼水直接短路
         if (prof.proto === 'paper_elec') {
@@ -451,12 +451,12 @@ const TideWorldSystems = (() => {
           triggerElectricShort(rec, wx, baseY, wz, scope, prof.label);
         }
         tell(rec.px, rec.py, prof.label, '#9ad8ff', 14);
-        return { skipLegacyAct: true, msg: prof.label };
+        return { msg: prof.label };
       }
 
       if (prof.proto === 'gust') {
         triggerGust(wx, baseY, wz, scope, rec);
-        return { skipLegacyAct: true, msg: prof.label };
+        return { msg: prof.label };
       }
 
       if (prof.proto === 'crowd' || prof.proto === 'alarm') {
@@ -474,7 +474,7 @@ const TideWorldSystems = (() => {
         }
         bookClaim('broken', prof.label, rec, wx, baseY, wz, scope);
         tell(rec.px, rec.py, prof.label, '#ffd978', 15);
-        return { skipLegacyAct: true, msg: prof.label };
+        return { msg: prof.label };
       }
 
       if (prof.proto === 'food') {
@@ -488,7 +488,7 @@ const TideWorldSystems = (() => {
           bookClaim('broken', prof.label, rec, wx, baseY, wz, scope);
         }
         tell(rec.px, rec.py, prof.label, '#ffdf85', 14);
-        return { skipLegacyAct: true, msg: prof.label };
+        return { msg: prof.label };
       }
 
       // knock（物理推倒 + 真刚体 + 计入理赔 + NPC收拾）
@@ -500,7 +500,7 @@ const TideWorldSystems = (() => {
       bookClaim('broken', prof.label, rec, wx, baseY, wz, scope);
       queueRepair(rec, 'cleanup', '扶起并整理' + rec.name, 3.5);
       tell(rec.px, rec.py, prof.label, '#ffd48a', 14);
-      return { skipLegacyAct: true, msg: prof.label };
+      return { msg: prof.label };
     }
 
     // 2) 室外 / 室内高频标准设施
@@ -508,7 +508,7 @@ const TideWorldSystems = (() => {
       case 'hydrant': {
         if (rec.flooding) {
           tell(rec.px, rec.py, '消防栓还在狂喷！水洼已经漫到路上了', '#84dbff', 13);
-          return { skipLegacyAct: true, msg: '消防栓持续喷涌中' };
+          return { msg: '消防栓持续喷涌中' };
         }
         rec.flooding = true;
         if (typeof CITYDAMAGE !== 'undefined') {
@@ -520,7 +520,7 @@ const TideWorldSystems = (() => {
         const fee = bookClaim('hydrantFlood', '拧爆街头消防栓', rec, wx, baseY, wz, scope);
         queueRepair(rec, 'hydrant', '关闭消防栓阀门', 4.6);
         tell(rec.px, rec.py, '消防栓爆喷！路面水滑且冲飞追兵！' + (fee ? ' ' + fee : ''), '#7ee8ff', 16);
-        return { skipLegacyAct: true, msg: '消防栓爆喷 · 路面水滑' };
+        return { msg: '消防栓爆喷 · 路面水滑' };
       }
 
       case 'waterDispenser': {
@@ -539,28 +539,28 @@ const TideWorldSystems = (() => {
           bookClaim('broken', '撞翻饮水机水桶溢水', rec, wx, baseY, wz, scope);
           queueRepair(rec, 'cleanup', '扶起饮水机并拖地', 3.8);
           tell(rec.px, rec.py, '饮水机撞翻！满地积水！', '#84dbff', 15);
-          return { skipLegacyAct: true, msg: '饮水机打翻积水' };
+          return { msg: '饮水机打翻积水' };
         }
         rec.bashed = true;
         if (typeof CITYDAMAGE !== 'undefined') CITYDAMAGE.addWetZone(pt, 2.0, 10);
         tell(rec.px, rec.py, '咕嘟咕嘟喝水回体力 · 水撒了一滩', '#84dbff', 13);
-        return { skipLegacyAct: true, msg: '回体力并洒出水洼' };
+        return { msg: '回体力并洒出水洼' };
       }
 
       case 'atm': {
         if (mode === 'dash' || (typeof CITYDAMAGE !== 'undefined' && CITYDAMAGE.wetAt(wx, wz, baseY, scope) > 0.35)) {
           triggerElectricShort(rec, wx, baseY, wz, scope, 'ATM 受潮撞击短路漏电！');
           if (!rec.cashDrained) { rec.cashDrained = true; spawnCashRush(wx, baseY, wz, scope, rec, 20); }
-          return { skipLegacyAct: true, msg: 'ATM 短路并狂吐钞票！' };
+          return { msg: 'ATM 短路并狂吐钞票！' };
         }
         if (rec.cashDrained) {
           tell(rec.px, rec.py, 'ATM 钞箱空了，等运钞/维修员来补', '#9bc7e6', 13);
-          return { skipLegacyAct: true, msg: 'ATM 钞箱已空' };
+          return { msg: 'ATM 钞箱已空' };
         }
         rec.cashDrained = true;
         spawnCashRush(wx, baseY, wz, scope, rec, 18);
         queueRepair(rec, 'electric', '检修ATM并回收散落钞票', 5.4);
-        return { skipLegacyAct: true, msg: 'ATM 疯吐钞票引发路人疯抢！' };
+        return { msg: 'ATM 疯吐钞票引发路人疯抢！' };
       }
 
       case 'fireCabinet': {
@@ -576,19 +576,19 @@ const TideWorldSystems = (() => {
           const fee = bookClaim('fireSprinkler', '拉响楼层火警触发全层喷淋', rec, wx, baseY, wz, scope);
           queueRepair(rec, 'hydrant', '复位消防报警与关闭喷淋', 5.5);
           tell(rec.px, rec.py, '火警拉响！全层喷淋开启 + 人群疏散！' + (fee ? ' ' + fee : ''), '#ff7b54', 16);
-          return { skipLegacyAct: true, msg: '全层消防喷淋开启！' };
+          return { msg: '全层消防喷淋开启！' };
         }
         spawnLoose('can', wx, baseY, wz, scope, 2, 2.5);
         bookClaim('broken', '破坏室外消防箱', rec, wx, baseY, wz, scope);
         queueRepair(rec, 'cleanup', '整理消防箱', 3.5);
-        return { skipLegacyAct: true, msg: '消防箱弹开' };
+        return { msg: '消防箱弹开' };
       }
 
       case 'trash':
       case 'plantPot': {
         if (rec.toppled) {
           tell(rec.px, rec.py, '已经翻倒了，正等保洁来收拾', '#c9bda6', 12);
-          return { skipLegacyAct: true, msg: '已翻倒 · 等待保洁' };
+          return { msg: '已翻倒 · 等待保洁' };
         }
         rec.needsNpcRepair = true;
         const looseKind = rec.type === 'trash' ? 'can' : 'bucket';
@@ -611,12 +611,12 @@ const TideWorldSystems = (() => {
             npcStartle(n, 0.9);
           }
         }
-        return { skipLegacyAct: true, msg: rec.name + '翻倒一地狼藉！' };
+        return { msg: rec.name + '翻倒一地狼藉！' };
       }
 
       case 'cone':
       case 'barrier': {
-        if (rec.toppled) return { skipLegacyAct: true, msg: '路障已移位' };
+        if (rec.toppled) return { msg: '路障已移位' };
         rec.needsNpcRepair = true;
         spawnLoose(rec.type === 'cone' ? 'cone' : 'crate', wx, baseY, wz, scope, rec.type === 'barrier' ? 2 : 1, 3.6);
         if (!rec.indoor && typeof CITYDAMAGE !== 'undefined') {
@@ -626,7 +626,7 @@ const TideWorldSystems = (() => {
         bookClaim('broken', '踢飞' + rec.name + '阻挡通道', rec, wx, baseY, wz, scope);
         queueRepair(rec, 'cleanup', '重新摆好' + rec.name, 3.2);
         tell(rec.px, rec.py, rec.type === 'barrier' ? '路障被撞上车道！来车要急刹打滑！' : '路锥滚出去了！', '#ffaa55', 14);
-        return { skipLegacyAct: true, msg: '已滚出挡路' };
+        return { msg: '已滚出挡路' };
       }
 
       case 'bike': {
@@ -641,7 +641,7 @@ const TideWorldSystems = (() => {
         }
         bookClaim('broken', '撞倒路边共享单车', rec, wx, baseY, wz, scope);
         queueRepair(rec, 'cleanup', '扶起共享单车', 3.0);
-        return { skipLegacyAct: true, msg: '车铃狂响 · 单车倒地挡路' };
+        return { msg: '车铃狂响 · 单车倒地挡路' };
       }
 
       case 'vending':
@@ -651,14 +651,14 @@ const TideWorldSystems = (() => {
         const wetHere = typeof CITYDAMAGE !== 'undefined' ? CITYDAMAGE.wetAt(wx, wz, baseY, scope) : 0;
         if (wetHere > 0.35 && rec.type !== 'foodStall') {
           triggerElectricShort(rec, wx, baseY, wz, scope, rec.name + '进水短路漏电！');
-          return { skipLegacyAct: true, msg: rec.name + '进水短路！' };
+          return { msg: rec.name + '进水短路！' };
         }
         const f = foodForCityAct(rec);
         if (rec.variant?.key === 'umbrella') {
           rat.hidden = Math.max(rat.hidden || 0, 5.0);
           G.quietT = Math.max(G.quietT || 0, 8.0);
           tell(rec.px, rec.py, '撑起应急伞 · 潜行隐蔽！', '#d3b8ff', 14);
-          return { skipLegacyAct: true, msg: '应急伞隐蔽' };
+          return { msg: '应急伞隐蔽' };
         }
         const count = mode === 'dash' ? 3 : 1;
         if (f) dropRealFood(rec.px, rec.py, f, count);
@@ -679,7 +679,7 @@ const TideWorldSystems = (() => {
         } else {
           tell(rec.px, rec.py, '顺走了一份' + (FOOD[f]?.name || '补给') + '！', '#ffe694', 13);
         }
-        return { skipLegacyAct: true, msg: '掉出真实食材' };
+        return { msg: '掉出真实食材' };
       }
 
       case 'phone': {
@@ -689,7 +689,7 @@ const TideWorldSystems = (() => {
           if (!c.dead && c.floor === G.floor && Math.hypot(c.x - rec.px, c.y - rec.py) < 13 * T) lureCat(c, rec.px, rec.py, 4.5);
         }
         tell(rec.px, rec.py, '叮铃铃——附近路人和猫正循声走来接电话！', '#ffe08a', 14);
-        return { skipLegacyAct: true, msg: '铃声引来路人与猫' };
+        return { msg: '铃声引来路人与猫' };
       }
 
       case 'piano': {
@@ -699,20 +699,20 @@ const TideWorldSystems = (() => {
           if (!c.dead && c.floor === G.floor && Math.hypot(c.x - rec.px, c.y - rec.py) < 15 * T) lureCat(c, rec.px, rec.py, 5.5);
         }
         tell(rec.px, rec.py, '叮咚乱弹一曲！路人停步围观，猫也凑过来了！', '#ffe8a8', 14);
-        return { skipLegacyAct: true, msg: '吸引人群围观与猫' };
+        return { msg: '吸引人群围观与猫' };
       }
 
       case 'powerBank': {
         const wetHere = typeof CITYDAMAGE !== 'undefined' ? CITYDAMAGE.wetAt(wx, wz, baseY, scope) : 0;
         if (mode === 'dash' || wetHere > 0.35 || rec.bashed) {
           triggerElectricShort(rec, wx, baseY, wz, scope, '充电宝机柜过载短路漏电！');
-          return { skipLegacyAct: true, msg: '充电宝机柜短路！' };
+          return { msg: '充电宝机柜短路！' };
         }
         rec.bashed = true;
         rat.dashCd = 0;
         rat.stamina = CFG.staminaMax;
         tell(rec.px, rec.py, '满电蓄能！体力回满、冲刺立刻就绪！', '#8cffb5', 14);
-        return { skipLegacyAct: true, msg: '满电回满体力' };
+        return { msg: '满电回满体力' };
       }
 
       case 'parcel':
@@ -727,16 +727,24 @@ const TideWorldSystems = (() => {
           bookClaim('broken', '弄乱' + rec.name, rec, wx, baseY, wz, scope);
           queueRepair(rec, 'cleanup', '整理' + rec.name, 3.2);
         }
-        return { skipLegacyAct: true, msg: f ? '翻出' + FOOD[f].name + '与包裹！' : '散落一地' };
+        return { msg: f ? '翻出' + FOOD[f].name + '与包裹！' : '散落一地' };
       }
 
+      case 'busStop':
+        if(opts.earned)G.quietT=Math.max(G.quietT,5);
+        break;
+      case 'manhole':
+      case 'doorButton':
+      case 'elevatorButton':
+        if(opts.earned)CityFixtures.signal(rec.type,rec.px,rec.py);
+        break;
       case 'deskBell': {
         addAttract(wx, wz, scope, 'bell', 14, 9, '前台狂按铃');
         addNoise(22, rec.px, rec.py);
         for (const c of G.cats || []) {
           if (!c.dead && c.floor === G.floor && Math.hypot(c.x - rec.px, c.y - rec.py) < 13 * T) lureCat(c, rec.px, rec.py, 4.5);
         }
-        return { skipLegacyAct: true, msg: '铃声引来值班员和猫' };
+        return { msg: '铃声引来值班员和猫' };
       }
     }
     return null;
