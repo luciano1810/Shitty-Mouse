@@ -156,6 +156,7 @@ runtime/marina_garden.js
 runtime/marina_market.js
 runtime/marina_layout.js
 runtime/airport_objects.js
+src/worldgen/transit/air/runway.js
 runtime/aircraft.js
 runtime/impact_site.js
 runtime/broken_airframe.js
@@ -170,8 +171,14 @@ runtime/terminal.js
 src/sim/npc/airport-passengers.js
 src/app/npc/airport-passengers.js
 runtime/terminal_rooms.js
-runtime/airfield_ops.js
-runtime/airfield.js
+src/content/airport/ops.js
+src/sim/transit/air/timetable.js
+src/sim/transit/air/dispatch.js
+src/sim/vehicles/aircraft.js
+src/sim/vehicles/baggage-tug.js
+src/render/vehicles/aircraft.js
+src/content/airport/airfield.js
+src/app/airport/airfield.js
 runtime/airport.js
 runtime/airport_staff.js
 runtime/jet_hazard.js

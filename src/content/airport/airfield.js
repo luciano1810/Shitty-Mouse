@@ -1,24 +1,15 @@
-// White Sail Airport. Distances in metres. s follows the runway south-west;
-// t increases inland. The apron and stands use the terminal's rigid frame,
-// while the runway and taxiways use surveyed chainage. Both are in metres.
-const TIDE_AIRFIELD=(()=>{
-  'use strict';
+// 跑道、机坪、地勤设备及分区显示。中心线与飞机、行李车的行驶路径共用。
+function buildAirfield(root,{parts,contacts,collapse,available,heat}){
   const {Kit,branch,PI}=TIDE_KIT;
-  const {axis,survey,world,runway:rw,terminal}=TIDE_SITE;
-  const L=rw.length,angle=Math.atan2(-rw.uz,rw.ux),H=.03,TAU=2*PI;
-  const [north,south]=rw.links;
-  const width=rw.width,edge=width*.5,turn=16;
-  const offset=survey(...rw.parallel[0]).t,apron=survey(...rw.apron[0]).t;
-  const [taxiStart,taxiEnd]=rw.apron.map(p=>survey(...p).s);
-  const apronV=TIDE_SITE.local(...rw.apron[0])[1];
-  const quarter=PI*.5,clamp=(v,l=0,h=1)=>Math.max(l,Math.min(h,v));
+  const {axis,world,rw,L,H,north,south,turn,offset,apron,taxiStart,taxiEnd,apronV,arc,
+    eastLoop,westLoop,toApron,atApron,offApron,toThreshold,servicePath}=Runway;
+  const {terminal}=TIDE_SITE,angle=Math.atan2(-rw.uz,rw.ux),TAU=2*PI;
+  const width=rw.width,edge=width*.5,quarter=PI*.5;
   const ink=0x283640,rubber=0x222a2d,steel=0x8998a0,pale=0xd3d8d6,
     paint=0xe6e1d0,amber=0xd9a63a,vermilion=0xda583d,blue=0x34617b,
     turquoise=0x178087,slate=0x586469,fluor=0xffefca;
   const plane=new THREE.PlaneGeometry(1,1).rotateX(-quarter);
-  let root,elapsed=0,ready=false,ops,tow;
   const areas=[],operations=[],lamps=[];
-  const clampDelta=d=>Number.isFinite(d)?clamp(d,0,.125):0;
   const dist2=(x,z,p)=>(x-p.x)**2+(z-p.z)**2;
 
   // Preserve the drawing order of turf, paving, joints, paint and signs,
@@ -33,14 +24,6 @@ const TIDE_AIRFIELD=(()=>{
   function bar(k,a,b,width,y,color,kind){
     const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
     if(len>.001)patch(k,(a[0]+b[0])/2,(a[1]+b[1])/2,len,width,y,color,kind,Math.atan2(dz,dx));
-  }
-  function arc(s,t,r,start,sweep,n=16){
-    const pts=[];
-    for(let i=0;i<=n;i++){
-      const a=start+sweep*i/n;
-      pts.push([s+Math.cos(a)*r,t+Math.sin(a)*r]);
-    }
-    return pts;
   }
   // Share both endpoints across consecutive curved tiles. This avoids
   // pinholes even from a near-horizontal camera at mouse height.
@@ -72,12 +55,12 @@ const TIDE_AIRFIELD=(()=>{
     return group;
   }
   function piece(k,type,x,z,w,d,height,draw,base=H,yaw=0,disc=false){
-    const o=CITYPARTS.asset(type,'airfield');
+    const o=parts.asset(type,'airfield');
     k.object(o,()=>k.at(x,base,z,yaw,()=>draw(k,o)));
     const m=new THREE.Matrix4().makeRotationY(yaw).setPosition(x,base,z).premultiply(k.matrix).elements;
     const a=Math.atan2(-m[2],m[0]),c=Math.abs(m[0]),s=Math.abs(m[2]);
-    CONTACT3.cityPart(m[12],m[14],w,d,m[13],height,a,disc,o);
-    CITYPARTS.bounds(o,m[12],m[13],m[14],disc?w:w*c+d*s,height,disc?d:d*c+w*s);
+    contacts.cityPart(m[12],m[14],w,d,m[13],height,a,disc,o);
+    parts.bounds(o,m[12],m[13],m[14],disc?w:w*c+d*s,height,disc?d:d*c+w*s);
     return o;
   }
   function pointLight(parent,u,y,v,color,energy,distance,owner){
@@ -107,13 +90,6 @@ const TIDE_AIRFIELD=(()=>{
       }
     });
   }
-  // The L-turns are also the actual tug/aircraft centrelines.
-  const eastLoop=arc(L-22,15,15,-quarter,PI,30);
-  const westLoop=arc(22,15,15,quarter,PI,30);
-  const toApron=arc(south+turn,offset+turn,turn,-quarter,-quarter);
-  const atApron=arc(south-turn,apron-turn,turn,0,quarter);
-  const offApron=arc(north+turn,apron-turn,turn,quarter,quarter);
-  const toThreshold=arc(north-turn,offset+turn,turn,0,-quarter);
   // Keep the whole pattern visible at distance. Only nearby lenses need
   // spill on wheels and pavement. k.matrix includes the reversed threshold.
   const markers=[],markerPool=[];
@@ -268,20 +244,10 @@ const TIDE_AIRFIELD=(()=>{
       for(let t=start+3;t<end;t+=7.65)inset(k,s+side*6.84,t,0x5ac4ff,.11);
     }
   }
-
-  // Service lanes pass under the boarding galleries and behind both tails.
-  // The first and last points coincide but there are no zero-length segments.
-  const servicePath=[
-    ...arc(7.95,52.35,5.9,PI,quarter,12),
-    ...arc(60.6,52.35,5.9,-quarter,quarter,12),
-    ...arc(60.6,84.6,5.9,0,quarter,12),
-    ...arc(7.95,84.6,5.9,quarter,quarter,12),
-    [2.05,52.35]
-  ];
   // Baggage exit, marked crossing and ground-level fork. Both ramps and
   // the taxiway are reachable in the same apron frame as the tow vehicles.
   function baggageWalk(k){
-    const path=TIDE_T1.apronRoute(),[door,fork,bend,,,turnoff,join]=path;
+    const path=TIDE_T1.apronRoute(),[door,fork,,,,turnoff,join]=path;
     const ramp=TIDE_T1.ramp,west=TIDE_T1.gates[0].x-ramp.offset;
     function guide(points){
       strip(k,points,1.24,.0364,0x376d6c);
@@ -500,7 +466,7 @@ const TIDE_AIRFIELD=(()=>{
       m.finish();
       operations.push({x:wx,z:wz,range:316,run:t=>{if(!o.broken)radar.rotation.y=t*1.318;}});
     },H,0,true);
-    tower.beforeBreak=()=>{window.TideDynamics?.collapse({x0:wx-4,x1:wx+4,y0:wz-4,y1:wz+4,w:8,height:26});};
+    tower.beforeBreak=()=>{collapse({x0:wx-4,x1:wx+4,y0:wz-4,y1:wz+4,w:8,height:26});};
     pointLight(group,x,24.198,z,0xffd9ac,1.6,8,tower);
   }
   const whiteMetal=0xb8c4c9,teal=turquoise;
@@ -510,16 +476,16 @@ const TIDE_AIRFIELD=(()=>{
     const spanX=Math.abs(rw.ux)*w+Math.abs(rw.uz)*d;
     const spanZ=Math.abs(rw.uz)*w+Math.abs(rw.ux)*d;
     const silver=0xc9d1cd,lap=0x829398;
-    const structure=CITYPARTS.asset('hangarRoof','airfield'),walls=[];
-    CITYPARTS.bounds(structure,wx,h-1.4,wz,spanX,2.71,spanZ);
+    const structure=parts.asset('hangarRoof','airfield'),walls=[];
+    parts.bounds(structure,wx,h-1.4,wz,spanX,2.71,spanZ);
     structure.beforeBreak=()=>{
-      window.TideDynamics?.collapse({x0:wx-spanX/2,x1:wx+spanX/2,y0:wz-spanZ/2,
+      collapse({x0:wx-spanX/2,x1:wx+spanX/2,y0:wz-spanZ/2,
         y1:wz+spanZ/2,w:spanX,height:h});
     };
     function transfer(wall){
       walls.push(wall);
       wall.beforeBreak=()=>{
-        if(!structure.broken&&walls.filter(o=>o.broken).length>=2)CITYPARTS.remove(structure);
+        if(!structure.broken&&walls.filter(o=>o.broken).length>=2)parts.remove(structure);
       };
     }
     patch(k,x,z,w,d,.028,0x787e81,'asphalt');
@@ -582,10 +548,10 @@ const TIDE_AIRFIELD=(()=>{
       'cloth',quarter,0,(.268-i*.041)/(.309-i*.041));
     m.finish();
     operations.push({x:wx,z:wz,range:243,run:t=>{
-      const wind=typeof G!=='undefined'?G.weather?.wind:null;
+      const wind=G.weather.wind;
       const side=wind?.x||0,forward=wind?.y||0;
       pole.rotation.y=Math.atan2(side,forward||.018)+Math.sin(.89*t)*.165;
-      sock.rotation.x=.72-.57*clamp(Math.hypot(side,forward))+.07*Math.sin(t*3.67);
+      sock.rotation.x=.72-.57*clamp(Math.hypot(side,forward),0,1)+.07*Math.sin(t*3.67);
     }});
   }
 
@@ -729,343 +695,46 @@ const TIDE_AIRFIELD=(()=>{
     patch(k,107.62,35.721,.126,5.33,.035,paint);
     for(let j=0;j<5;j++)patch(k,124.57,52.26+j*.824,5.173,.142,.033,amber,'stone',-.229);
   }
-  // Wheel locations are resolved by arc length, so the carts track one
-  // another around bends without extending or collapsing their drawbars.
   function towing(parent){
-    const route=servicePath.map(([u,v])=>world(u,v));
-    const lengths=[0],vehicles=[],end=route.length-1;
-    for(let i=1;i<=end;i++){
-      const p=route[i-1],q=route[i];
-      lengths.push(lengths[i-1]+Math.hypot(p[0]-q[0],p[1]-q[1]));
-    }
-    const total=lengths[end];
-    function at(s){
-      s=(s%total+total)%total;
-      let i=1;
-      while(i<end&&lengths[i]<s)i++;
-      const a=route[i-1],b=route[i],f=(s-lengths[i-1])/(lengths[i]-lengths[i-1]);
-      return [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];
-    }
+    const vehicles=[];
     for(let i=0;i<3;i++){
       const g=branch(parent,i?'行李挂车':'白帆地勤牵引车'),k=new Kit(g,0);
       if(i===0)tug(k,true);else dolly(k,i===1?3:0);
       k.finish();
-      const o=CITYPARTS.asset(i?'cart':'trolley','life');
+      const o=parts.asset(i?'cart':'trolley','life');
       o.group=g;
-      const follow=CONTACT3.trackingPart(o,i?1.328:1.489,i?2.261:2.822,i?1.477:1.837);
+      const follow=contacts.trackingPart(o,i?1.328:1.489,i?2.261:2.822,i?1.477:1.837);
       vehicles.push({o,g,follow,d:i===0?0:i===1?3.178:6.037});
     }
     const beacon=branch(vehicles[0].g,'牵引车闪灯',0,1.976,0),kit=new Kit(beacon,0);
     kit.cyl(0,0,0,.137,.276,0xffb52a,'emit');kit.finish();
-    // All stops are measured on the straight service lane behind T1. Align
-    // the first trailer (not the tractor nose) with the baggage carousel.
-    const stops=ops.docks.map(d=>lengths[12]+d.u-servicePath[12][0]+vehicles[1].d);
-    const state=tow={vehicles,loaded:true,dock:-1,progress:0};
-    const dwell=5.4;
-    let station,speed,next,timer;
-    const reset=()=>{
-      station=38;speed=timer=0;
-      next=stops.findIndex(s=>s>station);
-      if(next<0)next=0;
-      state.dock=-1;state.loaded=next===1;state.progress=0;
-    };
-    reset();
+    const tugMotion=baggageTug(Runway,vehicles,ops.docks,({g,follow,d},x,z,yaw)=>{
+      g.position.set(x,H,z);g.rotation.y=yaw;
+      follow({x,y:H+(d===0?.973:.79),z},yaw);
+    });
     const run=(t,dt)=>{
-      const [ax,az]=at(station+2.243),[bx,bz]=at(station+3.715);
-      let blocked=vehicles.some(v=>v.o.broken);
-      if(!blocked&&typeof rat!=='undefined'&&rat&&!G.inBuilding&&!G.floor&&!rat.deck){
-        const x=rat.x/TILE,z=rat.y/TILE;
-        blocked=Math.hypot(x-ax,z-az)<1.72||Math.hypot(x-bx,z-bz)<1.31;
-      }
-      if(timer>0){
-        timer=Math.max(0,timer-dt);
-        state.progress=1-timer/dwell;
-        if(!timer || ops.docks[next].owner.broken || vehicles[1].o.broken){
-          if(state.progress>.52)state.loaded=next===0;
-          timer=0;state.dock=-1;next=(next+1)%stops.length;
-        }
-      }else{
-        const remaining=(stops[next]-station+total)%total;
-        const goal=blocked?0:Math.min(2.623,Math.sqrt(2*1.51*remaining));
-        speed+=clamp(goal-speed,-dt*3.703,dt*1.257);
-        if(remaining<=speed*dt+.0001){
-          station=stops[next];speed=0;
-          if(!ops.docks[next].owner.broken && state.loaded===(next===1)){
-            timer=dwell;state.dock=next;state.progress=0;
-          }else next=(next+1)%stops.length;
-        }else station=(station+dt*speed)%total;
-      }
-      for(const {o,g,follow,d} of vehicles){
-        // Once a coupling is lost the following trailers stay where they were.
-        if(o.broken)break;
-        const s=station-d,[x,z]=at(s),front=at(s+1),back=at(s-1);
-        const yaw=Math.atan2(back[0]-front[0],back[1]-front[1]);
-        g.position.set(x,H,z);g.rotation.y=yaw;
-        o.x=x;o.z=z;
-        follow({x,y:H+(d===0?.973:.79),z},yaw);
-      }
+      tugMotion.advance(dt);
       beacon.visible=Math.sin(t*8.42)>.18;
     };
     run(0,0);
     const [x,z]=world(34,69);
-    operations.push({x,z,range:237,run,reset});
+    operations.push({x,z,range:237,run,reset:tugMotion.reset});
+    return tugMotion.state;
   }
 
-  // Constant-acceleration interpolation between surveyed control points.
-  // The complete circuit returns offshore, outside the reclaimed strip, so
-  // neither end of a flight needs a disappearing model or a teleport.
-  function timetable(){
-    const samples=[];
-    const taxiSpeed=6.2,rotation=221,flare=47,far=760,returnAt=-360;
-    const rise=(v,blend,slope)=>slope*Math.max(0,v>blend?v-blend/2:v>0?v*v/(2*blend):0);
-    const smooth=v=>{v=clamp(v);return v*v*(3-2*v);};
-    function add(s,t,speed,phase,height=0,pitch=0,roll=0){
-      const [x,z]=axis(s,t),prev=samples.at(-1);
-      const length=prev?Math.hypot(x-prev.x,z-prev.z,height-prev.height):0;
-      if(prev&&length<.0001)return;
-      const time=prev?prev.time+2*length/(speed+prev.speed):0;
-      samples.push({x,z,s,t,speed,time,height,pitch,roll,phase});
-    }
-    function curve(pts,phase='滑行'){
-      for(const [s,t] of pts)add(s,t,taxiSpeed,phase);
-    }
-    function series(from,to,spacing,fn){
-      const n=Math.max(1,Math.ceil(Math.abs(from-to)/spacing));
-      for(let i=0;i<=n;i++)fn(from+(to-from)*i/n,i/n);
-    }
-    function approach(s){
-      const height=rise(flare-s,74,.173);
-      const pitch=.073*smooth((s+61)/84)*smooth((97-s)/50)-.046*smooth((-s-32)/114);
-      const speed=taxiSpeed+(48-taxiSpeed)*Math.sqrt(clamp((L-43-s)/275))+10*smooth(-s/285);
-      add(s,0,speed,s<flare?'进近':'落地减速',height,pitch);
-    }
-    series(returnAt,flare,3.3,approach);
-    const touchdown=samples.at(-1);
-    series(flare,L-22,3.3,approach);
-    curve(eastLoop);
-    const vacated=samples.at(-1).time;
-    series(L-22,south+turn,6.61,(s,q)=>add(s,offset,taxiSpeed+5*Math.sin(PI*q),'平行滑行道'));
-    curve(toApron);
-    series(offset+turn,apron-turn,4.6,t=>add(south,t,taxiSpeed,'南联络滑行道'));
-    curve(atApron);
-    series(south-turn,north+turn,4.8,(s,q)=>add(s,apron,taxiSpeed+2.3*Math.sin(PI*q),'通过机坪'));
-    curve(offApron);
-    // Keep the nose 1.1 m behind the illuminated stop bar at the bend.
-    // Decelerate from the straight's tangent, wait, and power out again.
-    const stopT=offset+turn+15.8;
-    add(north,stopT,0,'等候放行');
-    const queued=samples.length-1;
-    add(north,offset+turn,taxiSpeed,'北联络滑行道');
-    curve(toThreshold);
-    add(22,offset,taxiSpeed,'滑行');
-    const lineUp=samples.at(-1).time;
-    curve(westLoop);
-    series(22,far,3.44,s=>{
-      const u=s-rotation;
-      const height=rise(u,99,.226);
-      const speed=Math.sqrt(taxiSpeed**2+10.73*Math.min(s-22,373))+9*smooth(u/345);
-      const pitch=.183*smooth((u+27)/82)-.117*smooth((u-262)/230);
-      add(s,0,speed,u<=0?'滑跑':'爬升',height,pitch);
-    });
-    const high=rise(far-rotation,99,.226);
-    const low=rise(flare-returnAt,74,.173);
-    const radius=235;
-    series(quarter,-quarter,.064,(a,q)=>{
-      add(far+Math.cos(a)*radius,radius*(Math.sin(a)-1),72,'外海转弯',high+7*smooth(q),
-        .066-.044*smooth(q),.365*Math.sin(q*PI));
-    });
-    series(far,returnAt,22,(s,q)=>add(s,-2*radius,72,'外海巡航',high+7-(high-87)*smooth(q),.022-.064*smooth(q)));
-    series(-quarter,-3*quarter,.064,(a,q)=>{
-      add(returnAt+Math.cos(a)*radius,radius*(Math.sin(a)-1),72-14*smooth(q),'进近转弯',
-        94-(94-low)*smooth(q),-.042-.004*smooth(q),.344*Math.sin(q*PI));
-    });
-    // The other service is half a circuit ahead. Holding for h seconds
-    // shifts runway entry by only h/2 relative to its predecessor.
-    const wait=Math.max(6,2*(vacated+2.2-lineUp)+samples.at(-1).time);
-    samples.splice(queued+1,0,{...samples[queued],phase:'获准滑行'});
-    for(let i=queued+1;i<samples.length;i++)samples[i].time+=wait;
-    const end=samples.length-1,duration=samples[end].time;
-    for(let i=0;i<=end;i++){
-      const prev=samples[i===0?end-1:i-1],next=samples[i===end?1:i+1],o=samples[i];
-      o.yaw=Math.atan2(prev.x-next.x,prev.z-next.z);
-    }
-    function place(seconds){
-      let lo=0,hi=end;
-      seconds=(seconds%duration+duration)%duration;
-      while(hi>lo+1){
-        const mid=(lo+hi)>>1;
-        if(samples[mid].time<seconds)lo=mid;else hi=mid;
-      }
-      const a=samples[lo],b=samples[hi],f=(seconds-a.time)/(b.time-a.time);
-      const u=a.speed+b.speed>0?f*(2*a.speed+f*(b.speed-a.speed))/(a.speed+b.speed):0;
-      const lerp=key=>a[key]+(b[key]-a[key])*u;
-      const dyaw=b.yaw-a.yaw;
-      return {x:lerp('x'),z:lerp('z'),s:lerp('s'),t:lerp('t'),
-        yaw:a.yaw+Math.atan2(Math.sin(dyaw),Math.cos(dyaw))*u,phase:a.phase,
-        sinceTouch:seconds-touchdown.time,holding:lo===queued,
-        speed:a.speed+(b.speed-a.speed)*f,height:lerp('height'),roll:lerp('roll'),pitch:lerp('pitch')};
-    }
-    const apronTime=samples.find(o=>o.phase==='通过机坪'&&o.s<south-turn-8).time;
-    const exitTime=samples.find(a=>a.phase==='落地减速'&&a.s>=L-22-.05).time;
-    const release=samples[queued+1].time;
-    const rejoin=samples.find(a=>a.phase==='爬升'&&a.s>=490);
-    return {duration,place,apronTime,exitTime,release,rejoin,wait,clearance:lineUp+wait-duration*.5-vacated,
-      touchS:touchdown.s-2.029*Math.cos(touchdown.pitch)+(TIDE_JET.floor-.449)*Math.sin(touchdown.pitch)};
-  }
-  let flights=null;
-  const airTraffic=[];
-  function movingJet(parent,index,airframe){
-    const vehicle=branch(parent,'白帆航空 / '+(index===0?'CW 321':'CW 610'));
-    // The two flights share geometry. Damage belongs to this flight alone.
-    const owner=CITYPARTS.asset('aircraft','airfield');
-    if(airframe)vehicle.add(airframe.clone(true));
-    else{
-      const m=new Kit(branch(vehicle,'支线客机'),0);
-      TIDE_JET.airframe(m,0x224c6e,false,true);m.finish();
-    }
-    const blink=branch(vehicle,'航行灯'),lightKit=new Kit(blink,0);
-    lightKit.ellipse(0,2.44,-.24,.246,.203,.257,0xff3034,'emit');
-    for(const s of [-1,1])lightKit.ellipse(s*14.378,.919,6.136,.188,.171,.198,0xe8fbff,'emit');
-    lightKit.finish();
-    const beam=new THREE.SpotLight(0xffedca,0,23,.377,.51,2);
-    parent.add(beam);
-    const wheels=[[0,-9.572,.563,.304],[2.91,2.029,.798,.449],[-2.91,2.029,.798,.449]]
-      .map(([x,z,w,r])=>{
-        const o={core:true,type:'landingGear',_hidden:true};
-        return {x,z,r,o,follow:CONTACT3.trackingPart(o,w,r*2,r*2)};
-      });
-    const hide=()=>{vehicle.visible=false;for(const w of wheels)w.o._hidden=true;beam.intensity=0;};
-    owner.beforeBreak=hide;
-    // Simulation queries the same pose before the render pass advances time.
-    let poseTime,pose,shift=0,divert=null;
-    const epoch=flights.apronTime+index*flights.duration*.5;
-    function reset(){hide();shift=0;poseTime=undefined;divert=null;}
-    // A player may wait or brake indefinitely. Reserve a moving gap,
-    // never a fixed number of seconds from the first cockpit interaction.
-    function yieldToPilot(t,dt){
-      const pilot=TIDE_RUNAWAY.state(),now=t+epoch+shift;
-      // Wheel contact may have sampled this frame before queue priority
-      // changed. Physics, rendering and the next movement all use one pose.
-      if(pilot||divert)poseTime=undefined;
-      if(divert){
-        if(t>=divert.until){
-          shift=flights.rejoin.time-t-epoch;
-          divert=null;
-        }
-        return;
-      }
-      if(!pilot||owner.broken)return;
-      const a=flights.place(now);
-      // New inbound flights fly over an occupied strip. Airframes already
-      // taxiing finish their turn and defer to a player ahead of them.
-      if(a.phase==='进近'&&a.s< -64){
-        const end=flights.rejoin;
-        divert={from:a,start:t,until:t+(end.s-a.s)/55};
-      }else if(a.holding){
-        // Keep the queue outside the bend for the entire roll, including a
-        // stop and second attempt. It can clear as the player taxis home.
-        if(pilot.d>=pilot.plan.two-26&&!pilot.landed)shift-=dt;
-        else shift+=flights.release-((now%flights.duration)+flights.duration)%flights.duration;
-      }else if(pilot.pose&&!pilot.hit&&a.height<1&&pilot.pose.height<7){
-        const dx=pilot.pose.x-a.x,dz=pilot.pose.z-a.z;
-        const ahead=-Math.sin(a.yaw)*dx-Math.cos(a.yaw)*dz;
-        const sideways=Math.abs(Math.cos(a.yaw)*dx-Math.sin(a.yaw)*dz);
-        if(ahead>0&&ahead<36&&sideways<12&&pilot.d>=pilot.plan.back-1&&!pilot.waiting)shift-=dt;
-      }
-    }
-    const sample=t=>{
-      if(t===poseTime)return pose;
-      let a=flights.place(t+epoch+shift);
-      if(divert){
-        const {from,start,until}=divert,end=flights.rejoin;
-        let q=clamp((t-start)/(until-start));
-        const s=from.s+q*(end.s-from.s),[x,z]=axis(s,0);
-        q=q*q*(3-2*q);
-        a={...from,x,z,s,speed:55,height:from.height+q*(end.height-from.height),phase:'复飞',
-          pitch:from.pitch+q*(end.pitch-from.pitch)};
-      }
-      // Pitch about the main axle, so the front contact rises with rotation.
-      a.floor=H+a.height+.449+(TIDE_JET.floor-.449)*Math.cos(a.pitch)+2.029*Math.sin(a.pitch);
-      poseTime=t;pose=a;
-      return a;
-    };
-    const run=(t,eye,lampsOn)=>{
-      hide();
-      if(owner.broken)return;
-      const a=sample(t);
-      const close=dist2(a.x,a.z,eye);
-      airTraffic.push(a);
-      if(close>=479*479)return;
-      vehicle.visible=true;
-      const sn=Math.sin(a.yaw),cs=Math.cos(a.yaw);
-      const sp=Math.sin(a.pitch),cp=Math.cos(a.pitch);
-      const floor=a.floor;
-      vehicle.position.set(a.x,floor,a.z);
-      vehicle.rotation.set(a.pitch,a.yaw,a.roll,'YXZ');
-      const tick=(t*1.17+index*.271)%1;
-      blink.visible=tick<.065||tick>.157&&tick<.201;
-      if(a.height<8&&lampsOn>.16&&close<129*129){
-        beam.intensity=1.78*lampsOn;
-        // Apply the same pitch and roll as the nose mesh on rotation and flare.
-        beam.position.set(0,.05,-13.828).applyQuaternion(vehicle.quaternion).add(vehicle.position);
-        beam.target.position.set(a.x-sn*25.34,H,a.z-cs*25.34);
-      }
-      if(close<123*123 && a.height<2){
-        for(const w of wheels){
-          const dz=(w.r-TIDE_JET.floor)*sp+w.z*cp;
-          w.wx=a.x+cs*w.x+sn*dz;w.wz=a.z-sn*w.x+cs*dz;
-          w.y=floor+(w.r-TIDE_JET.floor)*cp-w.z*sp;
-          w.o._hidden=close>58*58 || w.y-w.r>1.6;
-          if(!w.o._hidden)w.follow({x:w.wx,y:w.y,z:w.wz},a.yaw);
-        }
-        a.wheels=wheels;
-      }
-    };
-    return {owner,run,reset,yieldToPilot,model:vehicle.children[0],sample,frame:new THREE.Matrix4(),hide};
-  }
-  const jets=[];
-  function initialise(){
-    if(ready)return;
-    ready=true;
-    ops=TIDE_AIRFIELD_OPS.create(root,{H,turn,offset,patch,bar,piece,stencil});
-    const [rx,rz]=axis(L/2,10);
-    area('21 / 03  白帆机场跑道',rx,rz,L/2+50,372,runway,true);
-    area('机坪与停机线',...world(54,58),114,318,apronFloor);
-    area('A  联络滑行道',...axis((taxiStart+taxiEnd)/2,(offset+apron)/2),121,351,apronGuide,true);
-    area('塔台和机务中心',...world(129,38),52,386,(k,g)=>{
-      controlTower(k,g,113,21);
-      hangar(k,g,134,28);
-      windsock(k,g,149,75);
-    });
-    area('站坪设备',...world(75,48),79,189,equipment);
-    towing(root);
-    flights=timetable();
-    jets.push(movingJet(root,0));
-    jets.push(movingJet(root,1,jets[0].model));
-    CITYPARTS.commit();
-  }
-  function build(parent,city){
-    if(root)return root;
-    root=branch(parent,'白帆机场 / 飞行区');
-    initialise();
-    root.visible=false;
-    return root;
-  }
-  function update(dt,eye,indoor){
-    if(!root||!eye)return;
-    const step=clampDelta(dt);
-    elapsed+=step;
-    // The north-west house never incurs any mesh construction or simulation
-    // traversal for this site. Once active, ordinary Godot frustum culling
-    // operates on the 55-metre surface batches within each distance group.
-    const inRange=dist2(fieldX,fieldZ,eye)<(L*.5+481)**2;
-    if(!inRange){
-      if(root.visible)for(const j of jets)j.hide();
-      root.visible=false;return;
-    }
-    if(!ready)initialise();
-    root.visible=true;
-    const on=globalThis.DAY3?.view?.lamps||0;
+  const ops=TIDE_AIRFIELD_OPS.create(root,{H,turn,offset,patch,bar,piece,stencil,available,heat});
+  const [rx,rz]=axis(L/2,10);
+  area('21 / 03  白帆机场跑道',rx,rz,L/2+50,372,runway,true);
+  area('机坪与停机线',...world(54,58),114,318,apronFloor);
+  area('A  联络滑行道',...axis((taxiStart+taxiEnd)/2,(offset+apron)/2),121,351,apronGuide,true);
+  area('塔台和机务中心',...world(129,38),52,386,(k,g)=>{
+    controlTower(k,g,113,21);
+    hangar(k,g,134,28);
+    windsock(k,g,149,75);
+  });
+  area('站坪设备',...world(75,48),79,189,equipment);
+  const tow=towing(root);
+  function draw(eye,elapsed,step,on){
     for(const {group,x,z,r2} of areas)group.visible=dist2(x,z,eye)<r2;
     for(const {x,z,range,run} of operations)if(dist2(x,z,eye)<range*range)run(elapsed,step);
     runwayLights(eye,on);
@@ -1075,73 +744,10 @@ const TIDE_AIRFIELD=(()=>{
       const fade=1-THREE.MathUtils.smoothstep(d2,40**2,49**2);
       lamp.intensity=owner?.broken?0:energy*on*fade;
     }
-    airTraffic.length=0;
-    for(const j of jets){j.yieldToPilot(elapsed,step);j.run(elapsed,eye,on);}
-    ops.update(elapsed,eye,indoor,airTraffic,flights,tow);
   }
   function reset(){
-    elapsed=0;
     for(const op of operations)op.reset?.();
-    for(const j of jets)j.reset();
-    ops?.reset();
-    if(root)root.visible=false;
-    airTraffic.length=0;
+    ops.reset();
   }
-  function state(){
-    return {ready,visible:!!root?.visible,runway:L,bridges:rw.bridges.length,links:rw.links.length,
-      aircraft:airTraffic.map(({x,z,s,t,phase,height,speed,yaw})=>({x,z,s,t,phase,height,speed,yaw})),
-      cycle:flights?.duration||0,hold:flights?.wait||0,clearance:flights?.clearance||0,
-      ramp:ops?.state()||null};
-  }
-  // Reuse the poses computed for this frame. Do not wake an unloaded airport
-  // or serialise the full diagnostic state for a 42 m mini-map.
-  function mapAircraft(full,x,z){
-    if(!ready)return;
-    const points=TIDE_RUNAWAY.markers().filter(([u,v])=>full||Math.hypot(u-x,v-z)<44);
-    if(!root?.visible)return points.length?points:undefined;
-    for(const a of airTraffic){
-      if(!a||(!full&&dist2(x,z,a)>44*44))continue;
-      points.push([a.x,a.z,a.yaw,a.height]);
-    }
-    return points.length?points:undefined;
-  }
-  function occupied(before,p,entering=false){
-    if(!before)return false;
-    if(entering){
-      const {s,t}=survey(p.x,p.z);
-      // A crossing jet may be moving away from this point yet still be
-      // ahead on the shared strip. Wait until its whole route is clear.
-      if(t<41&&s<=north+turn+4&&airTraffic.some(o=>o.height<10&&
-          o.phase!=='复飞'&&o.t<offset+3&&o.t>=-6&&o.s>=-64&&o.s<292))return true;
-    }
-    return airTraffic.some(other=>other.height<9&&dist2(p.x,p.z,other)<34*34&&
-      dist2(before.x,before.z,other)>dist2(p.x,p.z,other));
-  }
-  function returnPath(after,stopS){
-    if(!flights)return null;
-    const p=flights.place(flights.exitTime+after);
-    if(p.phase==='通过机坪'&&p.s<=stopS)return null;
-    return p;
-  }
-  function forecast(duration,interval){
-    const points=[];
-    for(let after=0;after<duration;after+=interval)for(const jet of jets){
-      const {x,z,height}=jet.sample(elapsed+after);
-      if(height<30)points.push({x,z,height,after});
-    }
-    return points;
-  }
-  const attitude=new THREE.Euler();
-  function groundJets(visit,dt=0){
-    if(!root?.visible)return;
-    for(const jet of jets){
-      if(jet.owner.broken)continue;
-      const a=jet.sample(elapsed+clampDelta(dt));
-      if(a.height>=.85)continue;
-      jet.frame.makeRotationFromEuler(attitude.set(a.pitch,a.yaw,a.roll,'YXZ')).setPosition(a.x,a.floor,a.z);
-      visit(jet.frame,a.speed,jet.owner);
-    }
-  }
-  const [fieldX,fieldZ]=axis(L*.5,64);
-  return {build,update,reset,state,stats:state,mapAircraft,groundJets,forecast,occupied,returnPath};
-})();
+  return {draw,ops,tow,reset};
+}

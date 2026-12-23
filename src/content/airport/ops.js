@@ -17,7 +17,7 @@ const TIDE_AIRFIELD_OPS=(()=>{
   const slope=Math.atan2(top-bottom,heel-head),rise=Math.tan(slope);
   const halfPI=PI/2;
 
-  function create(root,{H,turn,offset,patch,bar,piece,stencil}){
+  function create(root,{H,turn,offset,patch,bar,piece,stencil,available,heat:hasHeat}){
     const docks=[],loaders=[],signals=[];
     const stopLine=offset+turn;
     const stand=branch(root,'T1 · 行李作业',terminal.origin[0],0,terminal.origin[1],-terminal.yaw);
@@ -218,7 +218,7 @@ const TIDE_AIRFIELD_OPS=(()=>{
         if(!cart.broken)shadow(...wheels,2.611,1.491,-terminal.yaw);
         // The aircraft mesh owns the skin behind the cargo hatch. Its trim
         // and the animated luggage must not remain suspended after damage.
-        if(!TIDE_STRUCTURE.available(g.id))continue;
+        if(!available(g.id))continue;
         const x=g.axis;
         insert(loads,x+1.614,3.269,cartV,.066,1.161,1.389,black,0,-.37);
         insert(loads,x+2.138,3.984,cartV,.827,.069,1.469,trim,0,.265);
@@ -343,7 +343,7 @@ const TIDE_AIRFIELD_OPS=(()=>{
           }
         }
       }
-      if(indoor||Tide.heat||!near(eye,a.x,a.z,63))return;
+      if(indoor||hasHeat()||!near(eye,a.x,a.z,63))return;
       const e=Math.sign((eye.x-a.x)*c-(eye.z-a.z)*s)*4.745;
       const heat=clamp((a.speed-16)/27)*(1-.55*wet);
       FINISH3.shimmer(a.x+c*e+s*5.81,a.floor-1.349,a.z-s*e+c*5.81,1.26,.315*heat);
