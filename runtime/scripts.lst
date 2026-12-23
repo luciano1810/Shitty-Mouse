@@ -39,6 +39,7 @@ src/worldgen/buildings/catalog.js
 src/worldgen/buildings/special/newbay/form.js
 src/worldgen/buildings/special/newbay/shops.js
 src/worldgen/transit/rail/stations.js
+src/core/math.js
 game/cityplan3d.js
 game/core.js
 runtime/audio.js
@@ -153,6 +154,8 @@ game/citygreen3d.js
 game/site3d.js
 game/cityworks3d.js
 game/citywater3d.js
+src/sim/roads/signals.js
+src/worldgen/roads/lanes.js
 game/citylife3d.js
 src/worldgen/roads/decks.js
 src/sim/roads/deck-motion.js

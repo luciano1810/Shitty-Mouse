@@ -9,6 +9,7 @@ global.TIDE_T1=require('../../runtime/airport_layout.js');
 global.TIDE_MARINA_LAYOUT=require('../../runtime/marina_layout.js');
 const text=fs.readFileSync(path.join(__dirname,'../../runtime/lots.js'),'utf8');
 global.TIDE_PARCELS=JSON.parse(text.slice(text.indexOf('TIDE_PARCELS=')+13).trim().replace(/;$/,''));
+global.CityMath=require('../../src/core/math.js');
 global.stationSites=require('../../src/worldgen/transit/rail/stations.js');
 global.BuildingCatalog=require('../../src/worldgen/buildings/catalog.js');
 Object.assign(global,require('../../src/worldgen/buildings/special/newbay/form.js'));

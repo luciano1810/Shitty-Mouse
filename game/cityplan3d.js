@@ -28,19 +28,7 @@
     access:function(x,z){return x>=103.5 && x<=110.5 && z>=379+shift && z<395+shift;}};
   var WORLD_SEED = 0x5a17c17;
 
-  function hashStr(s) {
-    var h = 2166136261 >>> 0;
-    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
-    return h >>> 0;
-  }
-  function mulberry32(a) {
-    return function () {
-      a |= 0; a = (a + 0x6D2B79F5) | 0;
-      var t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
+  const {hashStr, mulberry32, clamp} = CityMath;
   function shuffle(arr, rng) {
     for (var i = arr.length - 1; i > 0; i--) {
       var j = (rng() * (i + 1)) | 0;
@@ -48,7 +36,6 @@
     }
     return arr;
   }
-  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function inLegacy(x, y) { return x >= LEGACY.x0 && x <= LEGACY.x1 && y >= LEGACY.y0 && y <= LEGACY.y1; }
   function isNew(x, y) { return x >= 0 && x < COLS && y >= 0 && y < ROWS && !inLegacy(x, y); }
 

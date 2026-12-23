@@ -1,6 +1,7 @@
 // The original numbered deeds are a compatibility boundary. Keep tenant,
 // style and seed identities stable when moving the parcel to a new block.
 const fs=require('node:fs'),path=require('node:path');
+global.CityMath=require('../src/core/math.js');
 global.stationSites=require('../src/worldgen/transit/rail/stations.js');
 global.BuildingCatalog=require('../src/worldgen/buildings/catalog.js');
 const C=require('../game/cityplan3d.js');

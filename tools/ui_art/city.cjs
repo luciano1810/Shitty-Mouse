@@ -3,7 +3,7 @@
 'use strict'
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path')
 const read=(p)=>fs.readFileSync(path.resolve(__dirname,'../..',p),'utf8')
-const pieces=['runtime/marina_form','runtime/geography','runtime/airport_roads','runtime/deeds','runtime/lots','game/cityplan3d']
+const pieces=['src/core/math','src/worldgen/transit/rail/stations','src/worldgen/buildings/catalog','runtime/marina_form','runtime/geography','runtime/airport_roads','runtime/deeds','runtime/lots','game/cityplan3d']
 const city=vm.runInNewContext(pieces.map(p=>read(p+'.js')).join('\n;\n')+'\n;CITY3D',{console})
 // Glyph indices are stable even when a route changes station order. Follow
 // the renderer's grid, then check it against the currently generated city.

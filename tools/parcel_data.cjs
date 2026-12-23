@@ -11,6 +11,7 @@ global.TidePlanning=terrain=>{
   for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++)vacant[y*COLS+x]=+rectFree(x,y,x,y);
   layer={...terrain,vacant,reserved:terrain.reserved.slice(),structureMask:terrain.structureMask.slice()};
 };
+global.CityMath=require('../src/core/math.js');
 global.stationSites=require('../src/worldgen/transit/rail/stations.js');
 global.BuildingCatalog=require('../src/worldgen/buildings/catalog.js');
 const plan=require(path.resolve(__dirname,'../game/cityplan3d.js'));
