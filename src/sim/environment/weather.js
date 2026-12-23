@@ -1,39 +1,8 @@
-/* =========================================================
-   weather2 —— 七种天气的状态机 / 玩法参数 / 雷暴调度
-   ---------------------------------------------------------
-   天气不是背景板：这里维护的 G.weather 会被 fire.js、update.js、
-   cars.js、chaos.js 直接读取。
-
-   对外接口（验收用）：
-     WX.update(dt)                每帧推进
-     WX.set(type,{instant,seed})  切换；instant 跳过 5 秒过渡
-     WX.next()                    按权重换到下一种
-     WX.state()                   返回 G.weather（共享对象）
-     WX.stats()                   计数 / 强度 / 闪电次数
-     WX.label()                   当前天气中文名
-     WX.allowIgnite(x,y,floor)    给 fire.js 的湿天点火闸门（可选）
-
-   共享字段：
-     type ∈ clear|rain|storm|fog|snow|ash|gale
-     prev / blend / intensity / temp
-     wind {x,y}  —— 格/秒的世界向量（x=东，y=南）
-     windSpeed / windDir {x,y}
-     wetness / snow / rain / ash / fogDensity / sky / fogColor
-     fireSpread / ignite / extinguish / grip
-     warning / bolts / strikeCount / snowCover
-
-   雷暴：每 6–12 秒在玩家 8–18 格外选一个露天点，先亮 0.35 秒
-   地面预警，再调用 CX.lightning(x,y,floor)（像素坐标）。
-   若 chaos 尚未就绪才退回 addFire，正常情况绝不双路径灭火。
-   ========================================================= */
-
-const WX = (function(){
+// 每局天气时钟、过渡、积雪和落雷。查询和命中回调由场景装配层提供。
+// 只写入本局天气、降雨事件、闪光和玩家打滑时间。
+function createWeather(G, rat, {TILE, ROWS, COLS, outdoorAt, inYard, isRoadPoint, forward, lightning}){
   const api = {};
-
-  const TYPES = ['clear', 'rain', 'storm', 'fog', 'snow', 'ash', 'gale'];
-  const TYPE_SET = {};
-  for (const t of TYPES) TYPE_SET[t] = 1;
-
+  const TYPES = Object.keys(WeatherProfiles);
   const LABELS = {
     clear: '晴天',
     rain:  '下雨',
@@ -42,76 +11,6 @@ const WX = (function(){
     snow:  '落雪',
     ash:   '灰烬',
     gale:  '大风'
-  };
-
-  /* 露天格：和 CX.wet / FX3 的判定保持一致 */
-  const OUT = {
-    '=': 1, 'y': 1, 'c': 1, 'a': 1, 'z': 1,
-    'g': 1, 'o': 1, 't': 1, 'w2': 1, 'pit': 1
-  };
-
-  /* ---------------------------------------------------------
-     每种天气的一整套参数
-     windAng：风吹向的方向（弧度，世界 x/z；z 对应模拟层 y）
-     extinguish 与 ignite 是给 fire.js / CX 的玩法倍率
-     --------------------------------------------------------- */
-  const DEF = {
-    clear: {
-      intensity: 0.12, temp: 18,
-      windSpeed: 2.2, windAng: 0.45,
-      wetness: 0.04, snow: 0, rain: 0, ash: 0,
-      fogDensity: 0.009, sky: 0x9fb0cc, fogColor: 0x0b101c,
-      fireSpread: 1.00, ignite: 1.00, extinguish: 0.00, grip: 1.00,
-      cloud: 0.08, lightning: false
-    },
-    rain: {
-      intensity: 0.72, temp: 12,
-      windSpeed: 7.0, windAng: 2.20,
-      wetness: 0.78, snow: 0, rain: 0.80, ash: 0,
-      fogDensity: 0.022, sky: 0x101724, fogColor: 0x11161f,
-      fireSpread: 0.35, ignite: 0.32, extinguish: 0.12, grip: 0.90,
-      cloud: 0.58, lightning: false
-    },
-    storm: {
-      intensity: 1.00, temp: 9,
-      windSpeed: 15.0, windAng: 2.50,
-      wetness: 1.00, snow: 0, rain: 1.00, ash: 0,
-      fogDensity: 0.032, sky: 0x070b13, fogColor: 0x0a0e16,
-      fireSpread: 0.22, ignite: 0.18, extinguish: 0.24, grip: 0.86,
-      cloud: 1.00, lightning: true
-    },
-    fog: {
-      intensity: 0.85, temp: 7,
-      windSpeed: 1.2, windAng: 0.10,
-      wetness: 0.62, snow: 0, rain: 0, ash: 0,
-      fogDensity: 0.065, sky: 0x4a5058, fogColor: 0x424a54,
-      fireSpread: 0.65, ignite: 0.78, extinguish: 0.03, grip: 0.95,
-      cloud: 0.45, lightning: false
-    },
-    snow: {
-      intensity: 0.92, temp: -3,
-      windSpeed: 4.5, windAng: 3.60,
-      wetness: 0.72, snow: 1, rain: 0, ash: 0,
-      fogDensity: 0.0135, sky: 0x2e3a4a, fogColor: 0x2a3442,
-      fireSpread: 0.12, ignite: 0.08, extinguish: 0.34, grip: 0.30,
-      cloud: 0.82, lightning: false
-    },
-    ash: {
-      intensity: 0.95, temp: 29,
-      windSpeed: 17.0, windAng: 2.95,
-      wetness: 0.02, snow: 0, rain: 0, ash: 1,
-      fogDensity: 0.060, sky: 0x7a3a24, fogColor: 0x3a2418,
-      fireSpread: 1.90, ignite: 1.25, extinguish: 0.00, grip: 0.92,
-      cloud: 0.90, lightning: false
-    },
-    gale: {
-      intensity: 0.90, temp: 15,
-      windSpeed: 22.0, windAng: 0.35,
-      wetness: 0.06, snow: 0, rain: 0, ash: 0,
-      fogDensity: 0.016, sky: 0x131b28, fogColor: 0x10151d,
-      fireSpread: 1.75, ignite: 1.08, extinguish: 0.00, grip: 0.85,
-      cloud: 0.70, lightning: false
-    }
   };
 
   /* 自然切换的权重：不原地打转，每种天气都有出口 */
@@ -128,7 +27,6 @@ const WX = (function(){
   const TRANSITION = 5.0;      // 秒
   const WARN_TIME = 0.35;      // 雷击地面预警
 
-  let ready = false;
   let seed = Math.floor(Math.random()*4294967296);
   let rand = mulberry32(seed);
 
@@ -187,26 +85,7 @@ const WX = (function(){
     rand = mulberry32(seed);
   }
 
-  function tileChar(x, y, floor){
-    try{
-      const m = MAP[floor || 0];
-      if (!m || !m.grid) return '#';
-      const cx = Math.floor(x / TILE), cy = Math.floor(y / TILE);
-      if (cy < 0 || cy >= m.grid.length) return '#';
-      const row = m.grid[cy];
-      if (!row || cx < 0 || cx >= row.length) return '#';
-      return row[cx];
-    }catch(e){ return '#'; }
-  }
-  function outdoorAt(x, y, floor){
-    if(!floor&&typeof TIDE_MARINA!=='undefined'&&typeof G!=='undefined'&&typeof rat!=='undefined'){
-      const cover=TIDE_MARINA.shelter(x/TILE,y/TILE);
-      if(cover!==null)return !cover;
-    }
-    return !!OUT[tileChar(x, y, floor)];
-  }
   function indoorAtRat(){
-    if (typeof G === 'undefined' || typeof rat === 'undefined') return false;
     if (G.floor === 1) return true;
     return !outdoorAt(rat.x, rat.y, 0);
   }
@@ -215,7 +94,7 @@ const WX = (function(){
      参数快照 / 插值
      ========================================================= */
   function makeProfile(t, vary){
-    const d = DEF[t] || DEF.clear;
+    const d = WeatherProfiles[t];
     const ang = d.windAng + (vary ? (rand() - 0.5) * 0.55 : 0);
     const spd = d.windSpeed * (vary ? (0.88 + rand() * 0.28) : 1);
     const dx = Math.cos(ang), dy = Math.sin(ang);
@@ -227,6 +106,7 @@ const WX = (function(){
       rain: d.rain,
       ash: d.ash,
       fogDensity: d.fogDensity,
+      fogAmt: d.fogAmt,
       sky: d.sky,
       fogColor: d.fogColor,
       fireSpread: d.fireSpread,
@@ -241,11 +121,6 @@ const WX = (function(){
       windX: dx * spd,
       windY: dy * spd
     };
-  }
-  function clone(v){
-    const o = {};
-    for (const k in v) o[k] = v[k];
-    return o;
   }
   function blendProfiles(a, b, t){
     return {
@@ -276,17 +151,11 @@ const WX = (function(){
      雷暴调度
      ========================================================= */
   function pickStrikePoint(){
-    const px = (typeof rat !== 'undefined') ? rat.x : (COLS * TILE) / 2;
-    const py = (typeof rat !== 'undefined') ? rat.y : (ROWS * TILE) / 2;
-
-    /* 优先镜头正前方，保证落雷大概率出现在画面里 */
-    let baseAng = rand() * Math.PI * 2;
-    try{
-      if (typeof C3 !== 'undefined' && C3 && typeof C3.forward === 'function'){
-        const f = C3.forward();
-        if (f && isFinite(f.x) && isFinite(f.z)) baseAng = Math.atan2(f.z, f.x);
-      }
-    }catch(e){}
+    const {x:px,y:py} = rat;
+    // 保留原有随机序列。相机有朝向时，前 14 次优先选视野内的点。
+    const angle = rand() * Math.PI * 2;
+    const f = forward();
+    const baseAng = f ? Math.atan2(f.z, f.x) : angle;
 
     let best = null;
     for (let i = 0; i < 28; i++){
@@ -297,9 +166,9 @@ const WX = (function(){
       const x = px + Math.cos(ang) * dTiles * TILE;
       const y = py + Math.sin(ang) * dTiles * TILE;
       const tx = x / TILE, ty = y / TILE;
-      const inYard = typeof CITY3D !== 'undefined' && CITY3D.worksite?.contains(tx, ty, 3);
-      if (!inYard && (tx < 2.5 || tx > COLS - 2.5 || ty < 2.5 || ty > ROWS - 2.5)) continue;
-      if (!inYard && (!outdoorAt(x, y, 0) || (typeof isRoadPoint==='function' && isRoadPoint(x,y)))) continue;
+      const yard = inYard(tx, ty, 3);
+      if (!yard && (tx < 2.5 || tx > COLS - 2.5 || ty < 2.5 || ty > ROWS - 2.5)) continue;
+      if (!yard && (!outdoorAt(x, y, 0) || isRoadPoint(x,y))) continue;
       best = { x: x, y: y, dist: dTiles };
       /* 再抽一次，避免每次都落在同一个方向 */
       if (rand() < 0.55) break;
@@ -308,7 +177,7 @@ const WX = (function(){
     if (!best){
       const ang = rand() * Math.PI * 2;
       const dTiles = 8 + rand() * 10;
-      const minX = (typeof CITY3D !== 'undefined' && CITY3D.worksite?.contains(px / TILE, py / TILE, 8)) ? -100 * TILE : 2.5 * TILE;
+      const minX = inYard(px / TILE, py / TILE, 8) ? -100 * TILE : 2.5 * TILE;
       const x = Math.max(minX, Math.min((COLS - 2.5) * TILE,
                     px + Math.cos(ang) * dTiles * TILE));
       const y = Math.max(2.5 * TILE, Math.min((ROWS - 2.5) * TILE,
@@ -334,7 +203,6 @@ const WX = (function(){
   function doStrike(){
     const p = pending;
     pending = null;
-    if (!p) return;
 
     const px = p.x, py = p.y, fl = p.floor || 0;
     lightningCount++;
@@ -351,43 +219,13 @@ const WX = (function(){
     });
     while (bolts.length > 6) bolts.shift();
 
-    let handled = false;
-    try{
-      if (typeof CX !== 'undefined' && CX && typeof CX.lightning === 'function'){
-        CX.lightning(px, py, fl);      // 自己会补火、焦痕、焦尸、闪光
-        handled = true;
-      }
-    }catch(e){}
-
-    if (!handled){
-      /* chaos 还没接上时的最小兜底：至少让落点有火 */
-      try{
-        if (typeof G !== 'undefined'){
-          G.flash = Math.max(G.flash || 0, 1);
-          G.shake = Math.max(G.shake || 0, 2.0);
-          G.shakeT = Math.max(G.shakeT || 0, 0.2);
-        }
-      }catch(e){}
-      try{
-        if (typeof addFire === 'function'){
-          addFire(px + (Math.random() - 0.5) * 16, py + (Math.random() - 0.5) * 16, fl, 24);
-          addFire(px + (Math.random() - 0.5) * 22, py + (Math.random() - 0.5) * 22, fl, 20);
-        }
-      }catch(e){}
-      try{
-        if (typeof ring === 'function') ring(px, py, '#cfe8ff', 4, 130, 0.55);
-        if (typeof burst === 'function') burst(px, py, 26, '#cfe8ff', 380);
-      }catch(e){}
-    }
-
-    /* CX.lightning 自己会发 thunder / lightning 事件，这里不再重复发 */
+    lightning(px, py, fl);
   }
 
   /* =========================================================
      发布共享状态
      ========================================================= */
   function publish(){
-    if (typeof G === 'undefined') return;
     let g = G.weather;
     if (!g) g = G.weather = {};
     if (!g.wind) g.wind = { x: 0, y: 0 };
@@ -410,7 +248,8 @@ const WX = (function(){
     g.rain = +cur.rain.toFixed(3);
     g.ash = +cur.ash.toFixed(3);
     g.fogDensity = +cur.fogDensity.toFixed(4);
-    g.fog = g.fogDensity;
+    // WX3 自行平滑粒子。切换时立刻发布目标，否则会重复插值。
+    g.fogAmt = to.fogAmt;
     g.sky = cur.sky;
     g.fogColor = cur.fogColor;
 
@@ -445,22 +284,19 @@ const WX = (function(){
       g.warning = null;
     }
 
-    /* 兼容旧字段：2D / 音频只认 0..1 的雨量和风力 */
+    // 保持音频事件的连续强度。
     G.evtRain = cur.rain;
-    G.evtWind = clamp01(cur.windSpeed / 22);
   }
 
   /* =========================================================
      切换
      ========================================================= */
   function begin(t, instant){
-    if (!TYPE_SET[t]) return false;
-    ensure();
     if (t === type){
       if (instant){
         from = makeProfile(t, false);
         to = from;
-        cur = clone(to);
+        cur = {...to};
         blend = 1;
         switchAge = 0;
         if (t === 'storm'){
@@ -478,11 +314,11 @@ const WX = (function(){
     type = t;
     switchAge = 0;
     transitions++;
-    from = clone(cur);
+    from = {...cur};
     to = makeProfile(t, !instant);
     blend = instant ? 1 : 0;
     if (instant){
-      cur = clone(to);
+      cur = {...to};
       snowCover = (t === 'snow') ? Math.max(snowCover, 0.55) : 0;
     }
     pending = null;
@@ -513,8 +349,6 @@ const WX = (function(){
      每帧
      ========================================================= */
   function update(dt){
-    ensure();
-    if (typeof G === 'undefined') return;
     if (!isFinite(dt) || dt <= 0) dt = 1 / 60;
     dt = Math.min(0.05, dt);
     elapsed += dt;
@@ -525,7 +359,7 @@ const WX = (function(){
       blend = Math.min(1, blend + dt / TRANSITION);
       if (blend >= 1){
         from = to;
-        cur = clone(to);
+        cur = {...to};
       } else {
         const e = blend * blend * (3 - 2 * blend);
         cur = blendProfiles(from, to, e);
@@ -555,7 +389,7 @@ const WX = (function(){
       stormClock = 0;
     }
 
-    /* 闪光保持：保证验收能在雷击后 0.4 秒内读到 G.flash > 0.5 */
+    /* 雷击后保持短暂的闪光 */
     if (flashHold > 0){
       flashHold -= dt;
       if (typeof G.flash === 'number') G.flash = Math.max(G.flash, 0.72);
@@ -580,7 +414,7 @@ const WX = (function(){
        这里只在雪很厚时以约 0.05 次/秒的节奏点一下，避免连滚。 */
     slipCd -= dt;
     if (type === 'snow' && blend > 0.55 && snowCover > 0.16 && slipCd <= 0 &&
-        typeof rat !== 'undefined' && G.floor === 0 && outdoorAt(rat.x, rat.y, 0)){
+        G.floor === 0 && outdoorAt(rat.x, rat.y, 0)){
       const sp = Math.hypot(rat.vx || 0, rat.vy || 0);
       if (sp > 46 && Math.random() < 0.0008){
         rat.slipT = Math.max(rat.slipT || 0, 0.12);
@@ -595,15 +429,12 @@ const WX = (function(){
   /* =========================================================
      初始化 / 接口
      ========================================================= */
-  function ensure(){
-    if (typeof G === 'undefined'){ ready = false; return; }
-    if (ready && cur) return;
-    ready = true;
+  function initialize(){
     type = 'clear';
     prev = type;
     from = makeProfile(type, false);
     to = from;
-    cur = clone(to);
+    cur = {...to};
     blend = 1;
     switchAge = 10;
     naturalT = 50 + rand() * 35;
@@ -615,38 +446,32 @@ const WX = (function(){
 
   // 新一局独立计时，清掉上一局尚未落下的雷、薄雪与湿滑状态。
   api.reset = function(){
-    ready=false;
     elapsed=stormClock=flashHold=snowCover=slipCd=0;
     lightningCount=warningCount=transitions=slipEvents=0;
     bolts.length=0;pending=warningView=lastStrike=null;
-    ensure();
+    initialize();
   };
 
-  api.update = function(dt){
-    update(dt);
-  };
+  api.update = update;
 
   api.set = function(t, opts){
     opts = opts || {};
     t = String(t || '').toLowerCase();
-    if (!TYPE_SET[t]) return api.state();
+    if (!Object.hasOwn(WeatherProfiles,t)) return api.state();
     if (opts.seed !== undefined && opts.seed !== null) setSeed(opts.seed);
-    ensure();
     begin(t, !!opts.instant);
     return api.state();
   };
 
   api.next = function(){
-    ensure();
     const t = chooseNext();
     begin(t, false);
     return t;
   };
 
   api.state = function(){
-    ensure();
     publish();
-    return (typeof G !== 'undefined') ? G.weather : null;
+    return G.weather;
   };
 
   api.label = function(){
@@ -654,7 +479,6 @@ const WX = (function(){
   };
 
   api.stats = function(){
-    ensure();
     return {
       type: type,
       prev: prev,
@@ -670,6 +494,7 @@ const WX = (function(){
       rain: +cur.rain.toFixed(3),
       ash: +cur.ash.toFixed(3),
       fogDensity: +cur.fogDensity.toFixed(4),
+      fogAmt: to.fogAmt,
       fireSpread: +cur.fireSpread.toFixed(3),
       ignite: +cur.ignite.toFixed(3),
       extinguish: +cur.extinguish.toFixed(3),
@@ -680,7 +505,7 @@ const WX = (function(){
       pending: pending ? 1 : 0,
       warning: pending ? 1 : 0,
       bolts: bolts.length,
-      flash: (typeof G !== 'undefined' && isFinite(G.flash)) ? +G.flash.toFixed(2) : 0,
+      flash: (isFinite(G.flash)) ? +G.flash.toFixed(2) : 0,
       lastStrike: lastStrike ? {
         x: +lastStrike.x.toFixed(1), y: +lastStrike.y.toFixed(1),
         floor: lastStrike.floor, dist: +lastStrike.dist.toFixed(2),
@@ -698,8 +523,7 @@ const WX = (function(){
   /* 供 fire.js 使用：湿天/雪天的新火点按概率点不着。
      不猴补 addFire，避免和 chaos 的灭火/引燃路径打架。 */
   api.allowIgnite = function(x, y, floor){
-    ensure();
-    if (floor === undefined && typeof G !== 'undefined') floor = G.floor;
+    if (floor === undefined) floor = G.floor;
     if (x === undefined || y === undefined){
       if (indoorAtRat()) return true;    // 室内火不受天气影响
     } else if (!outdoorAt(x, y, floor || 0)){
@@ -708,18 +532,13 @@ const WX = (function(){
     return Math.random() < clamp01(cur.ignite);
   };
 
-  /* 兼容：有些验收脚本会按天气名直接取参数 */
   api.profile = function(t){
     t = String(t || '').toLowerCase();
-    if (!TYPE_SET[t]) return null;
+    if (!Object.hasOwn(WeatherProfiles,t)) return null;
     return makeProfile(t, false);
   };
   api.types = function(){ return TYPES.slice(); };
 
-  /* 脚本加载时就把默认晴天发布出去；G 还没定义则等第一帧 */
-  ensure();
-
+  initialize();
   return api;
-})();
-
-if (typeof window !== 'undefined') window.WX = WX;
+}

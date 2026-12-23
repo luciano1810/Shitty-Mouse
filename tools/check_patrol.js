@@ -94,7 +94,7 @@
     for(let i=0;i<70 && !u.attack;i++)tick();
     assert.equal(p.units[0],u);
     assert.equal(u.attack?.phase,'windup');
-    assert.equal(el('pursuitNotice').firstElementChild.textContent,def.warning);
+    assert.equal(HUD.fields.notice[0],def.warning);
     m.update(u,dt);
     assert.ok(warning.visible);
     assert.equal(warning.scale.x,(def.radius||def.range)/TILE);
@@ -108,7 +108,7 @@
     if(role==='drone'){
       assert.equal(G3.catchState(),null);
       assert.equal(p.markUntil,G.t+4);
-      assert.match(el('pursuitNotice').firstElementChild.textContent,/位置已暴露/);
+      assert.match(HUD.fields.notice[0],/位置已暴露/);
       assert.ok(m.group.getObjectByName('patrol:searchlight').visible);
     }else{
       assert.equal(G3.catchState()?.by,role);

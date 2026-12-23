@@ -1,6 +1,5 @@
 // UI state is presentation-only. E, pointer gestures, dash and struggle all
 // use the same input path, including charge cancellation when focus is lost.
-function hud(){if(G.pursuit)PURSUIT_UI.update(G.pursuit);}
 const UI3=(()=>{
   const taught=new Set();
   let notice=null;
@@ -506,7 +505,7 @@ Tide.command=cmd=>{
     case 'photo':Tide.photo=a;break;
     case 'jolt':if(G3.started&&!G3.paused&&!G.over)TideDynamics.receive(a,b,c);break;
     case 'inspect':if(Tide.inspect)Tide.inspect(a,b,c,d,e);break;
-    case 'weather':if(typeof WX!=='undefined'&&WX.set){WX.set(a,{instant:true});Tide.redraw=true;}break;
+    case 'weather':WX.set(a,{instant:true});Tide.redraw=true;break;
     case 'replace_buildings':{
       Tide.replacedBuildings=Array.isArray(a)?a.map(String):[];
       if(typeof CB3!=='undefined'&&CB3.setReplaced)CB3.setReplaced(Tide.replacedBuildings);

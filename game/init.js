@@ -37,7 +37,7 @@ function reset(){
   G.killfeed.length = 0; G.news.length = 0; G.debris.length = 0;
   G.scorch.length = 0; G.blasts.length = 0;
   G.chaosKills = 0; G.chaosLevel = 0; G.chaosLevelF = 0;
-  try{ if (typeof WX !== 'undefined' && WX && WX.reset) WX.reset(); }catch(e){}
+  WX.reset();
   G.npcs = [];
   G.npcHits = 0;
   G.carSlips = 0; G.carCrashes = 0;

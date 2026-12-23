@@ -41,7 +41,7 @@ const Senses=(()=>{
   }
   function sees(a,d,human=false){
     if(G.inHole||G.inPipe||rat.hidden>0||rat.inv>0||a.floor!==G.floor||(typeof TideSewer!=='undefined'&&TideSewer.active()))return false;
-    const chase=a.state==='chase'||!!a.attack,light=G.lampGlow>.35||G.tvT>0||G.lampBoost>0||G.evtMoon>0;
+    const chase=a.state==='chase'||!!a.attack,light=G.lampGlow>.35||G.tvT>0||G.lampBoost>0;
     const earlyCat=!human&&typeof TideStory!=='undefined'&&TideStory.isEarlyQuestGrace&&TideStory.isEarlyQuestGrace();
     const radius=(human?humanSight(a):a.def.sight*1.44)*(chase?1.35:1)*(G.evt?.mist ? .66 : 1)*
       (light?1.22:1)*(rat.still>1.1&&!light ? .85 : 1)*(rat.hero==='rat'&&!rat.sprinting&&!chase ? .91 : 1)*(earlyCat?.50:1);

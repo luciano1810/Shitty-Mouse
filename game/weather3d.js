@@ -39,7 +39,6 @@ const WX3 = (function(){
   /* 每种天气的灯光/雾/天空基调；WX2 的 fogColor/fogDensity/sky 优先 */
   const MOODS = {
     clear: {
-      fogColor: 0x0b101c, fogDensity: 0.009,
       hemiSky: 0x3f4f78, hemiGround: 0x0b0b12, hemiIntensity: 0.30,
       ambientColor: 0x22304e, ambientIntensity: 0.18,
       moonColor: 0xb4c8f0, moonIntensity: 0.45,
@@ -48,7 +47,6 @@ const WX3 = (function(){
       cloudColor: 0x2a3346
     },
     rain: {
-      fogColor: 0x11161f, fogDensity: 0.022,
       hemiSky: 0x46547a, hemiGround: 0x0c0c10, hemiIntensity: 0.72,
       ambientColor: 0x28324a, ambientIntensity: 0.50,
       moonColor: 0x9fb4e0, moonIntensity: 0.80,
@@ -57,7 +55,6 @@ const WX3 = (function(){
       cloudColor: 0x38404e
     },
     storm: {
-      fogColor: 0x0a0e16, fogDensity: 0.032,
       hemiSky: 0x2c3550, hemiGround: 0x08080d, hemiIntensity: 0.48,
       ambientColor: 0x1a2338, ambientIntensity: 0.35,
       moonColor: 0x7f95c8, moonIntensity: 0.42,
@@ -66,7 +63,6 @@ const WX3 = (function(){
       cloudColor: 0x2a3040
     },
     fog: {
-      fogColor: 0x424a54, fogDensity: 0.065,
       hemiSky: 0x6a7286, hemiGround: 0x22262e, hemiIntensity: 0.86,
       ambientColor: 0x465066, ambientIntensity: 0.76,
       moonColor: 0xaebbd0, moonIntensity: 0.30,
@@ -75,7 +71,6 @@ const WX3 = (function(){
       cloudColor: 0x4a525e
     },
     snow: {
-      fogColor: 0x2a3442, fogDensity: 0.0135,
       hemiSky: 0x5a6a8a, hemiGround: 0x101218, hemiIntensity: 0.85,
       ambientColor: 0x323e56, ambientIntensity: 0.66,
       moonColor: 0xc8d8ff, moonIntensity: 0.88,
@@ -84,7 +79,6 @@ const WX3 = (function(){
       cloudColor: 0x5a6478
     },
     ash: {
-      fogColor: 0x3a2418, fogDensity: 0.060,
       hemiSky: 0x5a3a2a, hemiGround: 0x160b06, hemiIntensity: 0.78,
       ambientColor: 0x4a2a1e, ambientIntensity: 0.68,
       moonColor: 0xd08a5a, moonIntensity: 0.60,
@@ -93,7 +87,6 @@ const WX3 = (function(){
       cloudColor: 0x5a3020
     },
     gale: {
-      fogColor: 0x10151d, fogDensity: 0.016,
       hemiSky: 0x3c4a68, hemiGround: 0x0b0b10, hemiIntensity: 0.66,
       ambientColor: 0x242e44, ambientIntensity: 0.46,
       moonColor: 0xa8bce8, moonIntensity: 0.90,
@@ -101,16 +94,6 @@ const WX3 = (function(){
       stars: 0.50, moonOpacity: 0.75, moonHaloOpacity: 0.18,
       cloudColor: 0x343c4a
     }
-  };
-
-  const TYPE_FALLBACK = {
-    clear:  { rain: 0, snow: 0, ash: 0, fog: 0.03, cloud: 0.08, intensity: 0.12 },
-    rain:   { rain: 0.80, snow: 0, ash: 0, fog: 0.22, cloud: 0.58, intensity: 0.72 },
-    storm:  { rain: 1.00, snow: 0, ash: 0, fog: 0.35, cloud: 1.00, intensity: 1.00 },
-    fog:    { rain: 0, snow: 0, ash: 0, fog: 1.00, cloud: 0.45, intensity: 0.85 },
-    snow:   { rain: 0, snow: 1, ash: 0, fog: 0.38, cloud: 0.82, intensity: 0.92 },
-    ash:    { rain: 0, snow: 0, ash: 1, fog: 0.48, cloud: 0.90, intensity: 0.95 },
-    gale:   { rain: 0, snow: 0, ash: 0, fog: 0.30, cloud: 0.70, intensity: 0.90 }
   };
 
   let scene = null, camera = null;
@@ -1093,12 +1076,12 @@ const WX3 = (function(){
       ? raw.weather
       : (raw.type ? raw : ((typeof G !== 'undefined' && G.weather) ? G.weather : {}));
     curType = (typeof st.type === 'string' && MOODS[st.type]) ? st.type : 'clear';
-    const fb = TYPE_FALLBACK[curType] || TYPE_FALLBACK.clear;
+    const fb = WeatherProfiles[curType];
 
     const targetRain = clamp01(num(st.rain, fb.rain));
     const targetSnow = clamp01(num(st.snow, fb.snow));
     const targetAsh = clamp01(num(st.ash, fb.ash));
-    const targetFog = clamp01(num(st.fogAmt, fb.fog));
+    const targetFog = clamp01(num(st.fogAmt, fb.fogAmt));
     const targetCloud = clamp01(num(st.cloud, fb.cloud));
 
     const typeChanged = curType !== lastType;
@@ -1867,7 +1850,7 @@ const WX3 = (function(){
     cloud2.visible = show;
     if (!show || !camera) return;
 
-    const mood = MOODS[curType] || MOODS.clear;
+    const mood = MOODS[curType];
     cloudTargetColor.setHex(mood.cloudColor);
     if(window.DAY3)cloudTargetColor.lerp(DAY3.horizon,DAY3.view.day*.86);
     cloudColor.lerp(cloudTargetColor, Math.min(1, dt * 1.6));
@@ -2140,11 +2123,11 @@ const WX3 = (function(){
      ========================================================= */
   function applyMood(st, dt, snap){
     if (typeof R3 === 'undefined' || !R3 || typeof R3.setMood !== 'function') return;
-    const m = MOODS[curType] || MOODS.clear;
-    const fogColor = (st.fogColor !== undefined) ? st.fogColor : m.fogColor;
+    const m = MOODS[curType], profile = WeatherProfiles[curType];
+    const fogColor = (st.fogColor !== undefined) ? st.fogColor : profile.fogColor;
     const fogDensity = (st.fogDensity !== undefined)
       ? Math.max(0.003, st.fogDensity * (indoor ? 0.42 : 1))
-      : m.fogDensity * (indoor ? 0.42 : 1);
+      : profile.fogDensity * (indoor ? 0.42 : 1);
     const skyTint = (st.sky !== undefined) ? st.sky : m.skyTint;
     R3.setMood({
       fogColor: fogColor,

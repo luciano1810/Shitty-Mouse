@@ -20,7 +20,7 @@ function eventScene(){
   const units=transit ? [] : (G.pursuit?.units || []).filter(u=>local(u,12));
   const fires=G.fires.filter(f=>local(f,9)&&TideFire.local(f));
   const traffic=!transit && !G.inBuilding && !G.floor && typeof CL3!=='undefined' && !!CL3.anyCarNear && CL3.anyCarNear(rat.x/TILE, rat.y/TILE, 14);
-  const weather=!transit && !G.inBuilding && !G.floor && weatherOwnsEvents() ? G.weather.type : '';
+  const weather=!transit && !G.inBuilding && !G.floor ? G.weather.type : '';
   const rain=weather==='rain' || weather==='storm';
   const spots=[];
   if (!transit && G.foods.length<80){
@@ -229,18 +229,8 @@ const EVENTS = [
     apply(s){ for (const p of s.piles) p.grip=0; }}
 ];
 
-// 俯视版没有独立天气，保留风雨和月光。3D 的天气始终由 WX 管理。
-const SKY_EVENTS = [
-  {id:'wind', group:'sky', label:'穿堂风 · 灰尘四起', dur:10, apply(){ G.evtWind=1; }},
-  {id:'rain', group:'sky', label:'阵雨过境 · 街面降温', dur:12, apply(){ G.evtRain=1; }},
-  {id:'moon', group:'sky', label:'云开月明 · 猫看得更远', dur:11, apply(){ G.evtMoon=1; }}
-];
-function weatherOwnsEvents(){
-  return typeof WX !== 'undefined' && !!WX?.update;
-}
 function activeEvents(scene=eventScene()){
-  const pool = weatherOwnsEvents() ? EVENTS : EVENTS.concat(SKY_EVENTS);
-  return pool.filter(e=>{
+  return EVENTS.filter(e=>{
     if (rat.gut<CFG.gutEmpty && (e.group==='trap' || e.onDrop || e.charge || e.cooldown || e.freeMove || e.cost)) return false;
     return !e.when || e.when(scene);
   });
@@ -282,11 +272,8 @@ function updateEvents(dt){
   const e = chooseEvent(scene);
   G.evt=e; G.evtT=e.dur; G.evtNext=rnd(11,18);
   e.apply?.(scene);
-  // 效果开始时交代一次，避免持续占用快讯栏。
-  if (!weatherOwnsEvents()) addText(rat.x,rat.y-52,e.label,'#b8c8d8',12);
 }
 
 function clearEventState(){
-  if (!weatherOwnsEvents()) G.evtWind=G.evtRain=0;
-  G.evtMoon=G.evtQuiet=0;
+  G.evtQuiet=0;
 }

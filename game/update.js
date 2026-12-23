@@ -62,7 +62,7 @@ function update(dt){
     }
   }
 
-  if (weatherOwnsEvents()) WX.update(dt);
+  WX.update(dt);
   updateEvents(dt);
   const event = G.evt;
   rat.cd = Math.max(0, rat.cd - rawDt*(event?.cooldown || 1));
@@ -1265,7 +1265,7 @@ function slideChain(c){
 function canCatSee(c, d){
   if (G.inHole) return false;
 
-  const seeingLight = G.lampGlow > 0.35 || G.tvT > 0 || G.lampBoost > 0 || G.evtMoon > 0;
+  const seeingLight = G.lampGlow > 0.35 || G.tvT > 0 || G.lampBoost > 0;
   const messK = 1 + G.mess/100 * 0.26;           // 屋子越脏，猫越兴奋
   const huntK = 1 + (c.huntLv || 0) * 0.18;      // 被耍过就更警觉
 

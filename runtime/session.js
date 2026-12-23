@@ -150,7 +150,6 @@ function tideSnapshot(presentMap=true){
     if(ui.map)ui.hotspots=PursuitRegions.hotspots(p);
     result.city=ui;
     if(!G.over&&!paused)result.physics=TideDynamics.snapshot();
-    const info=el('pursuitNotice'),notice=info.hidden?null:[info.firstElementChild.textContent,info.lastElementChild.textContent];
     const item=G.news.at(-1), urgent=G.killfeed?.at(-1);
     const news=item&&G.t-item.t<9.5?[item.text,item.sub,item.kind,item.topic||'',G.t-item.t,!!(item.follow&&(!item.canFollow||item.canFollow()))]:null;
     const rail=Tide.railState();
@@ -316,9 +315,9 @@ function tideSnapshot(presentMap=true){
       minGut:CFG.gutEmpty/CFG.gutMax,leakAt:CFG.leakThreshold,charge:charge?.force??-1,
       budget:charge&&{limit:charge.limit,over:charge.over,cost:charge.cost/CFG.gutMax,blocked:!!sprayBlocked(),
         reload:spare>0,remaining:(spare+(charge.remaining<1e-8?0:charge.remaining))/CFG.gutMax},
-      slackLabel:el('slackStat').querySelector('b').textContent,noise:el('noiseStat').hidden?'':el('noiseV').textContent,
+      ...HUD.fields,
       flash:urgent&&G.t-urgent.t<3.6?[urgent.text,urgent.sub]:null,
-      type:el('poopType').hidden?'':el('pTxt').textContent,notice,news,focus:Tide.focus,
+      news,focus:Tide.focus,
       prompt:inSewer ? '' : (Tide.prompt || StoryKit.prompt()),
       catch:catcher,struggle:catcher?Tide.struggle:null,pulse:Tide.pulse?.until>Tide.time?Tide.pulse.kind:'',
       player:[rat.x/TILE,rat.y/TILE,rat.ang,C3.yaw],floor:G.floor,

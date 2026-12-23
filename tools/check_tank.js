@@ -100,7 +100,7 @@
     tick(1);model.update(tank,dt);
   }
   assert.ok(tank.attack && tank.attack.phase==='windup','坦克应进入炮击瞄准预警');
-  assert.equal(el('pursuitNotice').firstElementChild.textContent,'坦克正在瞄准！快跑！');
+  assert.equal(HUD.fields.notice[0],'坦克正在瞄准！快跑！');
 
   // 模拟蓄力中段：预警圈与激光线应可见
   tick(20);model.update(tank,dt);
