@@ -1,14 +1,13 @@
 // 区域随机奇遇导演 + 分区常驻幽默玩法（一期：老城区 / 骑楼街市 / 西关里）
 // 纯模拟+表现层：复用 RIG / R3 / Comedy / Satire / Casebook / Burrow，绝不破坏原有建筑碰撞。
-const DistrictPlay=(()=>{
+const DistrictPlay=Encounters.register({
+  gain:.58,foodLimit:90,scatter:70,slip:2.4,push:155,fxLimit:96
+},function register(api){
   'use strict';
+  const {gap,now,tell,sound,emitNews,available,visible,groundAt,openSpot,isRoad,sync,
+    addFX,updateFX,dropFood,nearbyPeople,nearbyCats,nearbyPursuers,knockPerson}=api;
   const P=Math.PI, TAU2=Math.PI*2, T=TILE;
   const px=(x,z)=>({x:x*T,y:z*T});
-  const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-  const now=()=>G.t||0;
-  const tell=(o,s,c='#ffe192',sz=15)=>typeof addText==='function'&&addText(o.x,o.y-34,s,c,sz);
-  const sound=(o,id='click')=>typeof AU!=='undefined'&&AU.playEvent&&AU.playEvent(id,{x:o.x,y:o.y,gain:.58});
-  const emitNews=(topic,at)=>Comedy.emit(topic,{at});
   const emitQuote=key=>Comedy.emit('quote',{key});
   function districtImpact(ref,wx,wy,opts={}){
     const r=opts.r??2.0,amount=opts.amount??10,blast=!!opts.blast;
@@ -40,28 +39,16 @@ const DistrictPlay=(()=>{
     if(cause&&typeof Evidence!=='undefined'&&Evidence.within)Evidence.within(cause,apply);
     else apply();
   }
-  const local=o=>o&&o.floor===G.floor&&!o.rail&&o.deckY==null&&!o.dead&&!o.launched;
-  const allowed=()=>G.running&&G3.started&&!G.over&&!G3.paused&&!G.inPipe&&!G.inHole&&!G.fall&&
-    !G.inBuilding?.riding&&!rat.stairway&&!rat.deck&&!BAYRAIL.active()&&!G3.catchState();
-  const groundAt=(x,y)=>{
-    if(G.inBuilding)return CITYGAME.floorBaseY();
-    if(G.floor)return FLOOR1_Y;
-    return typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?CITYGAME.groundYAt(x,y)||0:0;
-  };
-  const openSpot=(x,y,r=10)=>{
-    if(typeof CONTACT3!=='undefined'&&CONTACT3.ready)return !CONTACT3.blocked(x,y,r,G.floor,.55);
-    return typeof isBlockedAt==='function'?!isBlockedAt(x,y,r):true;
-  };
+  const allowed=available;
   // 厂区只单选设施事件，地面追击与白帆北共用。
   const eventAreaAt=(tx,tz)=>{
     if(TIDE_SITE.plantZone(tx,tz))return 'sail-energy';
     return typeof CITY3D!=='undefined'&&CITY3D.districtAt?CITY3D.districtAt(tx,tz)?.id||null:null;
   };
-  const isRoad=(tx,tz)=>typeof isRoadCell==='function'?isRoadCell(Math.floor(tx),Math.floor(tz)):false;
 
-  let run=null, root=null, metroRoot=null, activeEvt=null, nextEvtT=0, lastDistrict=null;
+  let root=null, metroRoot=null, activeEvt=null, nextEvtT=0, lastDistrict=null;
   let metroEvt=null, nextMetroT=0, metroModeKey='', ebikes=[], strayTempNpcs=[], nextEbikeT=0, nextOrganicCrashT=0, ebikeSeq=0;
-  let props=[], fxList=[], sewerHoles=[], builtKey='', recentEvts=[], cinemaSpot=null;
+  let props=[], sewerHoles=[], builtKey='', recentEvts=[], cinemaSpot=null;
   let commercialChain=new WeakSet(), commercialChainCount=0;
   const cache=new Map();
 
@@ -126,46 +113,7 @@ const DistrictPlay=(()=>{
       metroRoot=null;
     }
     activeEvt=null;metroEvt=null;metroModeKey='';ebikes=[];
-    props=[];fxList=[];cinemaSpot=null;builtKey='';
-  }
-  function addFX(mesh,life,tick){
-    if(!root||!mesh)return;
-    if(fxList.length>=96){const old=fxList.shift();root.remove(old.m);}
-    root.add(mesh);
-    fxList.push({m:mesh,start:now(),life,tick});
-  }
-  function updateFX(){
-    const t=now();
-    for(let i=fxList.length-1;i>=0;i--){
-      const f=fxList[i],u=(t-f.start)/f.life;
-      if(u>=1){if(root)root.remove(f.m);fxList.splice(i,1);}
-      else if(f.tick)f.tick(f.m,u);
-    }
-  }
-  function dropFood(x,y,kind){
-    if(!Array.isArray(G.foods)||G.foods.length>=90)return null;
-    const f={x,y,type:kind,floor:G.floor,fresh:1,t:0,vx:(Math.random()-.5)*70,vy:(Math.random()-.5)*70};
-    G.foods.push(f);
-    return f;
-  }
-  function nearbyPeople(x,y,r){
-    const out=[];
-    for(const list of [G.npcs,G.owners]){
-      if(!Array.isArray(list))continue;
-      for(const n of list)if(local(n)&&gap(n,{x,y})<=r)out.push(n);
-    }
-    return out;
-  }
-  function nearbyCats(x,y,r){
-    const out=[];
-    if(Array.isArray(G.cats))for(const c of G.cats)if(local(c)&&gap(c,{x,y})<=r)out.push(c);
-    return out;
-  }
-  function nearbyPursuers(x,y,r){
-    const out=[];
-    const units=G.pursuit?.units;
-    if(Array.isArray(units))for(const u of units)if(local(u)&&gap(u,{x,y})<=r)out.push(u);
-    return out;
+    props=[];cinemaSpot=null;builtKey='';
   }
   function registerCommercialHit(actors){
     if(!actors||!actors.length)return;
@@ -176,20 +124,11 @@ const DistrictPlay=(()=>{
     }
     if(commercialChainCount>=3)Casebook.event('commercialChain',commercialChainCount);
   }
-  function knockPerson(n,src,msg,dur=2.4){
-    if(!n||n.dead)return;
-    const a=Math.atan2(n.y-src.y,n.x-src.x);
-    if(n.state!==undefined){n.state='slip';n.slipT=Math.max(n.slipT||0,dur);}
-    if(Number.isFinite(n.slipVx))n.slipVx=Math.cos(a)*155;
-    if(Number.isFinite(n.slipVy))n.slipVy=Math.sin(a)*155;
-    if(typeof npcPanic==='function'&&!n.role)try{npcPanic(n,1,false);}catch(_){}
-    if(msg)tell(n,msg,'#ffd582',14);
-  }
   function stunCat(c,dur=3.2,msg){
     if(!c||c.dead)return;
     c.stun=Math.max(c.stun||0,dur);
     c.state='patrol';c.hunt=false;
-    if(typeof Antics!=='undefined'&&Antics.hit)try{Antics.hit(c,false);}catch(_){}
+    Antics.hit(c,false);
     if(msg)tell(c,msg,'#a9e8ff',14);
   }
   function slowPursuer(u,dur=3.2,msg){
@@ -5099,13 +5038,7 @@ const DistrictPlay=(()=>{
   }
 
   // ---- 交互与事件监听接口 ----
-  function sync(){
-    if(run===G.pursuit&&root)return;
-    reset();
-  }
-  function reset(){
-    clearRoot();
-    run=G.pursuit;
+  function begin(){
     lastDistrict=null;
     nextEvtT=now()+16+Math.random()*10;
     nextMetroT=now()+8;
@@ -5119,9 +5052,6 @@ const DistrictPlay=(()=>{
     buildPermanentProps();
   }
   function emit(kind,data={}){
-    if(kind==='reset'){reset();return;}
-    if(!G.pursuit||!G3.started||G.over||!G.running)return;
-    sync();
     if(kind==='drop'&&data.p&&data.p.fromRat&&!data.p.trail){
       const p=data.p;
       if(metroEvt&&!metroEvt.disrupted&&gap(p,metroEvt)<3.2*T){
@@ -5150,8 +5080,6 @@ const DistrictPlay=(()=>{
     }
   }
   function offer(){
-    if(!G3.started||G.over||!G.running||!allowed())return null;
-    sync();
     let best=null,d=1.85*T;
     if(activeEvt&&!activeEvt.disrupted&&activeEvt.label){
       const dist=gap(rat,activeEvt);
@@ -5182,19 +5110,15 @@ const DistrictPlay=(()=>{
     return best;
   }
   function use(t){
-    if(!t?.ref||!allowed())return false;
-    sync();
     if(t.isEbike)return crashEbike(t.ref,'use',null,null,true);
     if(t.isEvent)return disruptEvent(t.ref,'use');
     return triggerProp(t.ref);
   }
+  function hide(){
+    if(root)root.visible=false;
+    if(metroRoot)metroRoot.visible=false;
+  }
   function update(dt){
-    if(!G3.started||G.over||!G.running){
-      if(root)root.visible=false;
-      if(metroRoot)metroRoot.visible=false;
-      return;
-    }
-    if(run!==G.pursuit)reset();
     if(!G3.paused&&dt>0)tickMetro(dt);
     const key=G.inBuilding?(G.inBuilding.id+'/'+(G.inBuilding.level||0)):('street/'+(G.floor||0));
     if(key!==builtKey){
@@ -5203,7 +5127,7 @@ const DistrictPlay=(()=>{
       }
       buildPermanentProps();
     }
-    if(root)root.visible=!G.inBuilding?.riding&&!rat.stairway&&!rat.deck&&!BAYRAIL.active();
+    if(root)root.visible=visible();
     if(G3.paused||!(dt>0)||(root&&!root.visible))return;
     tickProps(dt);
     tickEvent(dt);
@@ -5285,18 +5209,21 @@ const DistrictPlay=(()=>{
     }
   }
   return {
-    update,emit,offer,use,reset,target,blocks,
-    metroOffer,metroUse,syncMetroCar,
-    holes:()=>{if(!sewerHoles.length)initSewerHoles();return sewerHoles;},
-    props:()=>props,
-    activeEvent:()=>activeEvt,
-    metroEvent:()=>metroEvt,
-    ebikes:()=>ebikes,
-    crashEbike,
-    moveEbikeNpc,
-    onRiderDisturbed,
-    debugSpawn:(distId,evId,pos)=>{if(run!==G.pursuit)reset();return spawnEvent(distId,evId,pos);},
-    debugMetro:(evId,pos)=>{if(run!==G.pursuit)reset();return spawnMetroEvent(evId,pos);},
-    debugEbike:(opts)=>{if(run!==G.pursuit)reset();return spawnEbike(opts);}
+    root:()=>root,begin,allowed,clearRoot,hide,update,emit,offer,use,blocks,
+    api:{
+      target,
+      metroOffer,metroUse,syncMetroCar,
+      holes:()=>{if(!sewerHoles.length)initSewerHoles();return sewerHoles;},
+      props:()=>props,
+      activeEvent:()=>activeEvt,
+      metroEvent:()=>metroEvt,
+      ebikes:()=>ebikes,
+      crashEbike,
+      moveEbikeNpc,
+      onRiderDisturbed,
+      debugSpawn:(distId,evId,pos)=>{sync();return spawnEvent(distId,evId,pos);},
+      debugMetro:(evId,pos)=>{sync();return spawnMetroEvent(evId,pos);},
+      debugEbike:(opts)=>{sync();return spawnEbike(opts);}
+    }
   };
-})();
+});

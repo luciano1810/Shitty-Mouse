@@ -750,7 +750,7 @@ const WorldEncountersMore=(()=>{
       return true;
     }
 
-    return {specs:MORE_SPECS,disruptMore,tickMore};
+    return {specs:MORE_SPECS,disrupt:disruptMore,tick:tickMore};
   }
 
   return {register};

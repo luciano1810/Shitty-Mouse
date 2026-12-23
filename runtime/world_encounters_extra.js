@@ -741,7 +741,7 @@ const WorldEncountersExtra=(()=>{
       return false;
     }
 
-    return {specs:EXTRA_SPECS,disruptExtra,tickExtra};
+    return {specs:EXTRA_SPECS,disrupt:disruptExtra,tick:tickExtra};
   }
 
   return {register};

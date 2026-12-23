@@ -1,31 +1,17 @@
 // 全城流动奇遇 + 天气专属奇遇 + 室内偶遇 + 反派幽默彩蛋（12 个新增随机事件）
 // 纯模拟+表现层：复用 RIG / R3 / Comedy / Satire / CL3，绝不破坏原有建筑碰撞。
-const WorldEncounters=(()=>{
+const WorldEncounters=Encounters.register({
+  gain:.6,foodLimit:95,scatter:65,slip:2.5,push:150,fxLimit:64
+},function register(api){
   'use strict';
+  const {gap,now,tell,sound,emitNews,available,visible,groundAt,openSpot,isRoad,sync,
+    addFX,updateFX,dropFood,nearbyPeople,nearbyCats,nearbyPursuers,knockPerson}=api;
   const P=Math.PI, TAU2=Math.PI*2, T=TILE;
-  const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-  const now=()=>G.t||0;
-  const tell=(o,s,c='#ffe192',sz=15)=>typeof addText==='function'&&addText(o.x,o.y-34,s,c,sz);
-  const sound=(o,id='click')=>typeof AU!=='undefined'&&AU.playEvent&&AU.playEvent(id,{x:o.x,y:o.y,gain:.6});
-  const emitNews=(topic,at)=>Comedy.emit(topic,{at});
   const emitQuote=(key,at)=>Comedy.emit('quote',{key,at});
-  const local=o=>o&&o.floor===G.floor&&!o.rail&&o.deckY==null&&!o.dead&&!o.launched;
-  const driveway=()=>typeof newBayRoads!=='undefined'&&newBayRoads.inDriveway();
-  const allowed=()=>!driveway()&&G.running&&G3.started&&!G.over&&!G3.paused&&!G.inPipe&&!G.inHole&&!G.fall&&
-    !G.inBuilding?.riding&&!rat.stairway&&!rat.deck&&!BAYRAIL.active()&&!G3.catchState();
-  const groundAt=(x,y)=>{
-    if(G.inBuilding)return typeof CITYGAME!=='undefined'&&CITYGAME.floorBaseY?CITYGAME.floorBaseY():0;
-    if(G.floor)return FLOOR1_Y;
-    return typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?CITYGAME.groundYAt(x,y)||0:0;
-  };
-  const openSpot=(x,y,r=10)=>{
-    if(typeof CONTACT3!=='undefined'&&CONTACT3.ready)return !CONTACT3.blocked(x,y,r,G.floor,.55);
-    return typeof isBlockedAt==='function'?!isBlockedAt(x,y,r):true;
-  };
-  const isRoad=(tx,tz)=>typeof isRoadCell==='function'?isRoadCell(Math.floor(tx),Math.floor(tz)):false;
-
-  let run=null, root=null, outdoorEvts=[], indoorEvt=null;
-  let nextOutT=0, lastIndoorKey='', recentOut=[], fxList=[], currentTheme=null;
+  const driveway=()=>newBayRoads.inDriveway();
+  const allowed=()=>!driveway()&&available();
+  let root=null, outdoorEvts=[], indoorEvt=null;
+  let nextOutT=0, lastIndoorKey='', recentOut=[], currentTheme=null;
   const MAX_OUTDOOR=7;
   const cache=new Map();
 
@@ -110,55 +96,7 @@ const WorldEncounters=(()=>{
       if(R3.scene)R3.scene.remove(root);
       root=null;
     }
-    outdoorEvts=[];indoorEvt=null;fxList=[];lastIndoorKey='';
-  }
-  function addFX(mesh,life,tick){
-    if(!root||!mesh)return;
-    if(fxList.length>=64){const old=fxList.shift();root.remove(old.m);}
-    root.add(mesh);
-    fxList.push({m:mesh,start:now(),life,tick});
-  }
-  function updateFX(){
-    const t=now();
-    for(let i=fxList.length-1;i>=0;i--){
-      const f=fxList[i],u=(t-f.start)/f.life;
-      if(u>=1){if(root)root.remove(f.m);fxList.splice(i,1);}
-      else if(f.tick)f.tick(f.m,u);
-    }
-  }
-  function dropFood(x,y,kind){
-    if(!Array.isArray(G.foods)||G.foods.length>=95)return null;
-    const f={x,y,type:kind,floor:G.floor,fresh:1,t:0,vx:(Math.random()-.5)*65,vy:(Math.random()-.5)*65};
-    G.foods.push(f);
-    return f;
-  }
-  function nearbyPeople(x,y,r){
-    const out=[];
-    for(const list of [G.npcs,G.owners]){
-      if(!Array.isArray(list))continue;
-      for(const n of list)if(local(n)&&gap(n,{x,y})<=r)out.push(n);
-    }
-    return out;
-  }
-  function nearbyCats(x,y,r){
-    const out=[];
-    if(Array.isArray(G.cats))for(const c of G.cats)if(local(c)&&gap(c,{x,y})<=r)out.push(c);
-    return out;
-  }
-  function nearbyPursuers(x,y,r){
-    const out=[];
-    const units=G.pursuit?.units;
-    if(Array.isArray(units))for(const u of units)if(local(u)&&gap(u,{x,y})<=r)out.push(u);
-    return out;
-  }
-  function knockPerson(n,src,msg,dur=2.5){
-    if(!n||n.dead)return;
-    const a=Math.atan2(n.y-src.y,n.x-src.x);
-    if(n.state!==undefined){n.state='slip';n.slipT=Math.max(n.slipT||0,dur);}
-    if(Number.isFinite(n.slipVx))n.slipVx=Math.cos(a)*150;
-    if(Number.isFinite(n.slipVy))n.slipVy=Math.sin(a)*150;
-    if(typeof npcPanic==='function'&&!n.role)try{npcPanic(n,1,false);}catch(_){}
-    if(msg)tell(n,msg,'#ffd582',14);
+    outdoorEvts=[];indoorEvt=null;lastIndoorKey='';
   }
   function stunCat(c,dur=3.8,msg){
     if(!c||c.dead)return;
@@ -804,21 +742,14 @@ const WorldEncounters=(()=>{
         idleLines:['刚花两千八吹的造型！'],disruptLines:['我的两千八美容费和它的尊严啊！！']}]
     }
   };
-  let extraBundle=null, moreBundle=null;
   const sharedApi={
     makeModel,addFX,dropFood,tell,sound,emitNews,emitQuote,
     knockPerson,stunCat,slowPursuer,nearbyPeople,nearbyCats,nearbyPursuers,
     triggerImpact,tickRovingVehicle,
     openSpot,groundAt,now,gap,T
   };
-  if(typeof WorldEncountersExtra!=='undefined'&&WorldEncountersExtra.register){
-    extraBundle=WorldEncountersExtra.register(sharedApi);
-    Object.assign(SPECS,extraBundle.specs);
-  }
-  if(typeof WorldEncountersMore!=='undefined'&&WorldEncountersMore.register){
-    moreBundle=WorldEncountersMore.register(sharedApi);
-    Object.assign(SPECS,moreBundle.specs);
-  }
+  const bundles=[WorldEncountersExtra,WorldEncountersMore].map(plugin=>plugin.register(sharedApi));
+  for(const bundle of bundles)Object.assign(SPECS,bundle.specs);
 
   // =========================================================
   // 寻址与生成逻辑（道路 / 街角 / 室内）
@@ -1027,8 +958,7 @@ const WorldEncounters=(()=>{
     const pur=nearbyPursuers(ev.x,ev.y,6.5*T);
     const th=activeTheme();
     const dctx={spot,people,cats,pur,foodMult:th.foodMult||1,catStunMult:th.catStunMult||1};
-    if(extraBundle&&extraBundle.disruptExtra(ev,dctx))return true;
-    if(moreBundle&&moreBundle.disruptMore(ev,dctx))return true;
+    for(const bundle of bundles)if(bundle.disrupt(ev,dctx))return true;
 
     switch(ev.id){
       case 'roving_sprinkler':{
@@ -1386,8 +1316,8 @@ const WorldEncounters=(()=>{
         m.poodle.rotation.z=Math.sin(t*28)*.32; // 疯狂甩泥
         if(m.owner)m.owner.rotation.x+=(1.42-m.owner.rotation.x)*Math.min(1,dt*9);
       }
-    }else if(!(extraBundle&&extraBundle.tickExtra(ev,dt))&&moreBundle){
-      moreBundle.tickMore(ev,dt);
+    }else{
+      for(const bundle of bundles)if(bundle.tick(ev,dt))break;
     }
     if(!ev.disrupted&&rat.dashT>0&&allowed()&&gap(rat,ev)<2.1*T){
       disrupt(ev,'dash');
@@ -1397,22 +1327,13 @@ const WorldEncounters=(()=>{
   // =========================================================
   // 生命周期与外部钩子
   // =========================================================
-  function sync(){
-    if(run===G.pursuit&&root)return;
-    reset();
-  }
-  function reset(){
-    clearRoot();
-    run=G.pursuit;
+  function begin(){
     nextOutT=now()+4+Math.random()*4;
     recentOut=[];
     attachRoot();
     rollTheme();
   }
   function emit(kind,data={}){
-    if(kind==='reset'){reset();return;}
-    if(!G.pursuit||!G3.started||G.over||!G.running)return;
-    sync();
     if(kind==='drop'&&data.p&&data.p.fromRat&&!data.p.trail){
       const p=data.p;
       if(G.inBuilding){
@@ -1425,8 +1346,6 @@ const WorldEncounters=(()=>{
     }
   }
   function offer(){
-    if(!G3.started||G.over||!G.running||!allowed())return null;
-    sync();
     const list=G.inBuilding?(indoorEvt?[indoorEvt]:[]):outdoorEvts;
     let best=null,bestD=2.35*T;
     for(const cur of list){
@@ -1443,15 +1362,14 @@ const WorldEncounters=(()=>{
     return best;
   }
   function use(t){
-    if(!t?.ref||!allowed())return false;
-    sync();
     return disrupt(t.ref,'use');
   }
+  function hide(){
+    if(root)root.visible=false;
+  }
   function update(dt){
-    if(!G3.started||G.over||!G.running){if(root)root.visible=false;return;}
-    if(run!==G.pursuit)reset();
     if(driveway()){if(root)root.visible=false;return;}
-    if(root)root.visible=!G.inBuilding?.riding&&!rat.stairway&&!rat.deck&&!BAYRAIL.active();
+    if(root)root.visible=visible();
     if(G3.paused||!(dt>0)||(root&&!root.visible))return;
     const t=now();
     // 室内奇遇调度（覆盖 7 大类室内建筑）
@@ -1527,13 +1445,15 @@ const WorldEncounters=(()=>{
     }
   }
   return {
-    update,emit,offer,use,reset,blocks,
-    ids:()=>Object.keys(SPECS),
-    themes:()=>CITY_THEMES.slice(),
-    theme:activeTheme,
-    setTheme:rollTheme,
-    active:()=>G.inBuilding?indoorEvt:(outdoorEvts[0]||null),
-    activeList:()=>G.inBuilding?(indoorEvt?[indoorEvt]:[]):outdoorEvts.slice(),
-    debugSpawn:(evId,pos)=>{if(run!==G.pursuit)reset();return spawnEncounter(evId,pos);}
+    root:()=>root,begin,allowed,clearRoot,hide,update,emit,offer,use,blocks,
+    api:{
+      ids:()=>Object.keys(SPECS),
+      themes:()=>CITY_THEMES.slice(),
+      theme:activeTheme,
+      setTheme:rollTheme,
+      active:()=>G.inBuilding?indoorEvt:(outdoorEvts[0]||null),
+      activeList:()=>G.inBuilding?(indoorEvt?[indoorEvt]:[]):outdoorEvts.slice(),
+      debugSpawn:(evId,pos)=>{sync();return spawnEncounter(evId,pos);}
+    }
   };
-})();
+});

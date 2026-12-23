@@ -257,8 +257,7 @@ function roadUsers(){
     }
   }
   Response3.blocks(list);
-  if(typeof WorldEncounters!=='undefined' && WorldEncounters.blocks)WorldEncounters.blocks(list);
-  if(typeof DistrictPlay!=='undefined' && DistrictPlay.blocks)DistrictPlay.blocks(list);
+  Encounters.blocks(list);
   return list;
 }
 
