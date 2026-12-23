@@ -63,6 +63,8 @@ const StreetModels=(()=>{
     const key=[kind,color,dimensions.len,dimensions.wid].join('/');
     if(!cars.has(key))cars.set(key,A3.vehicleMesh(kind,color,dimensions));
     const original=cars.get(key),group=new THREE.Group();
+    const {wheel,roof,len,wid}=original.userData;
+    group.userData={wheel,roof,len,wid};
     for(const child of original.children){
       const part=child.clone();
       group.add(part);

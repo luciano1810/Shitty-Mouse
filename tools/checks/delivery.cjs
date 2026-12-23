@@ -45,9 +45,9 @@ for (const ride of rides) {
     'metres',ride.distance.toFixed(2),'frames on road',ride.road,'longest stop',(ride.longest*.033).toFixed(2));
 }
 assert.deepEqual(diagnostics,[]);
-assert.ok(rides.length,'no natural delivery traffic');
-for (const ride of rides) {
-  if (ride.last-ride.born<5) continue;
+const observed = rides.filter(ride => ride.last - ride.born >= 5);
+assert.ok(observed.length,'no sustained natural delivery traffic');
+for (const ride of observed) {
   assert.ok(ride.body, 'vehicle is solid for others only');
   assert.ok(ride.road && ride.distance>8, 'failed to enter traffic');
 }

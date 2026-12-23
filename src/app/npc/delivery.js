@@ -37,18 +37,20 @@ const DeliveryCrew = (() => {
   function spawnCleanerFor(eb){
     if(eb.cleaner)return null;
     const test=SpawnSites.pedestrian();
-    const tx=eb.x+Math.cos(eb.yaw)*1.35*T,ty=eb.y-Math.sin(eb.yaw)*1.35*T;
+    const ox=Math.cos(eb.yaw)*1.35*T,oy=-Math.sin(eb.yaw)*1.35*T;
     let sx,sy;
     // 从车旁人行道赶来，保留可以直接走到清扫位置的方向。
     for(let i=0;i<48;i++){
       const a=eb.yaw+P/2+i*(TAU2/16),d=(7.2+Math.floor(i/16)*2.4)*T;
       const x=eb.x+Math.cos(a)*d,y=eb.y+Math.sin(a)*d;
       if(!test(x,y))continue;
+      const side=(x-eb.x)*ox+(y-eb.y)*oy<0?-1:1;
+      const tx=eb.x+ox*side,ty=eb.y+oy*side;
       let clear=true;
-      for(let j=1;j<16;j++){
+      for(let j=1;j<=16;j++){
         if(!openSpot(x+(tx-x)*j/16,y+(ty-y)*j/16,10)){clear=false;break;}
       }
-      if(clear){sx=x;sy=y;break;}
+      if(clear){sx=x;sy=y;eb.cleanerSide=side;break;}
     }
     if(sx==null){eb.nextCleaner=now()+2;return null;}
     eb.nextCleaner=0;
@@ -95,7 +97,8 @@ const DeliveryCrew = (() => {
     if(n.bubble){n.bubble.life-=dt;if(n.bubble.life<=0)n.bubble=null;}
     if(n.ebikeCleaner){
       const eb=n.ebikeCleaner;
-      const aimX=eb.x+Math.cos(eb.yaw)*1.35*T, aimY=eb.y-Math.sin(eb.yaw)*1.35*T;
+      const offset=eb.cleanerSide*1.35*T;
+      const aimX=eb.x+Math.cos(eb.yaw)*offset,aimY=eb.y-Math.sin(eb.yaw)*offset;
       if(eb.cleanerPhase==='approach'){
         const dx=aimX-n.x,dy=aimY-n.y,d=Math.hypot(dx,dy);
         if(d>18){
@@ -140,9 +143,9 @@ const DeliveryCrew = (() => {
         n.ang=Math.atan2(dy,dx);
         n.stepPhase=(n.stepPhase||0)+dt*6.5;
         n.state='walk';n.activity=null;
-        if(gap(n,eb)>10*T&&!isVisibleToPlayer(n)){
+        if(d<12||gap(n,eb)>10*T&&!isVisibleToPlayer(n)){
           eb.cleaner=null;
-          releaseTempNpc(n,true);
+          releaseTempNpc(n);
         }
       }
       return true;
@@ -172,7 +175,8 @@ const DeliveryCrew = (() => {
           n.ang=Math.atan2(dy,dx);
           n.stepPhase=(n.stepPhase||0)+dt*6;
           n.activity=null;
-        }else if(t-eb.rightedAt>=2.2&&DeliveryRide.resume(eb,n,t,T)){
+        }else if(t-eb.rightedAt>=2.2&&openSpot(n.x+dx*.5,n.y+dy*.5,10,eb)&&
+                 DeliveryRide.resume(eb,n,t,T)){
           if(!background&&gap(eb,rat)<36*T)npcSpeak(n,'还好车没坏，赶紧送下一单！',2.4);
         }else{
           n.vx=0;n.vy=0;n.walkSpeed=0;

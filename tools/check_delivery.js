@@ -16,10 +16,11 @@
   PURSUIT.reset();Casebook.reset();Burrow.reset();
 
   DeliveryTraffic.reset();
-  rat.x=50*TILE;rat.y=50*TILE;
+  // 老城 57–59 列是车行道。原夹具 (52,50) 落在住宅室内，环卫员不能穿墙。
+  rat.x=56.5*TILE;rat.y=52.5*TILE;
   G.foods=[];
   // Normal rider should be a real G.npcs entry and brake politely instead of crashing constantly
-  const ebSafe=DeliveryTraffic.spawn({x:52*TILE,y:50*TILE,yaw:0,reckless:false,brand:'blue'});
+  const ebSafe=DeliveryTraffic.spawn({x:58.5*TILE,y:53.5*TILE,yaw:0,reckless:false,brand:'blue'});
   assert.ok(ebSafe&&ebSafe.mesh&&ebSafe.rider&&G.npcs.includes(ebSafe.rider),'spawned e-bike with real G.npcs rider');
   assert.equal(Passengers.riding(ebSafe.rider),ebSafe,'原车负责骑手位移');
   assert.equal(ebSafe.rider.seatMix,1,'rider seated on e-bike');
@@ -32,7 +33,7 @@
   finite(ebSafe.mesh);
   // Reckless rider after organic crash cooldown collides with car; rider & cleaner run through updateNPCs
   G.t+=60;
-  const eb1=DeliveryTraffic.spawn({x:52*TILE,y:50*TILE,yaw:0,reckless:true,brand:'yellow'});
+  const eb1=DeliveryTraffic.spawn({x:58.5*TILE,y:53.5*TILE,yaw:0,reckless:true,brand:'yellow'});
   const courier=eb1.rider;
   G.cars=[{x:eb1.x,y:eb1.y+1.2*TILE,floor:0,crashed:false,speed:5,wait:0}];
   for(let i=0;i<12;i++){G.t+=1/30;DeliveryTraffic.update(1/30);updateNPCs(1/30);}
@@ -41,11 +42,13 @@
   assert.equal(eb1.rider.state,'slip','rider enters real npc.js slip state on crash');
   assert.ok(eb1.cleaner&&G.npcs.includes(eb1.cleaner),'sanitation cleaner spawned as real G.npcs entry');
   assert.ok(G.foods.length>=3,'e-bike crash spilled takeaway food onto street');
-  // Advance ~9s with both DeliveryTraffic.update and updateNPCs: rider gets up, cleaner walks over & mops & clears food
+  // Follow the cleaner from a legal sidewalk location until the bike is upright.
+  const cleaner=eb1.cleaner;
+  assert.ok(!onRoad(cleaner.x,cleaner.y),'清场员从人行区域赶来');
   let sawMop=false;
-  for(let i=0;i<270;i++){
+  for(let i=0;i<360&&!eb1.righted;i++){
     G.t+=1/30;DeliveryTraffic.update(1/30);updateNPCs(1/30);
-    if(eb1.cleaner.state==='mop')sawMop=true;
+    if(cleaner.state==='mop')sawMop=true;
   }
   assert.ok(sawMop,'cleaner ran real npc.js mop state at crash site');
   assert.ok(eb1.cleanedFood,'cleaner swept up spilled takeaway food');
@@ -53,7 +56,10 @@
   finite(eb1.mesh);
   // 原车扶正后必须由同一人骑走，不能另刷骑手或让步行逻辑再推一次。
   G.cars.length=0;
-  for(let i=0;i<300&&!eb1.resumed;i++){
+  npcKnockDown(courier,0);
+  for(let i=0;i<6;i++){G.t+=1/30;DeliveryTraffic.update(1/30);updateNPCs(1/30);}
+  assert.ok(!Passengers.riding(courier)&&courier.returnBike===eb1,'返回途中再次受扰时保留原车且不能立刻上车');
+  for(let i=0;i<450&&!eb1.resumed;i++){
     G.t+=1/30;DeliveryTraffic.update(1/30);updateNPCs(1/30);
   }
   assert.equal(Passengers.riding(courier),eb1,'保洁完成后原骑手重新上车');
@@ -67,13 +73,16 @@
       '复骑后转向和前进全程保持车座偏移');
   }
   assert.ok(distance>=TILE&&eb1.mesh.frontWheel.rotation.x>wheel,'原人原车复骑后继续行驶');
+  DeliveryTraffic.reset();
   // Second e-bike triggered directly by player E ('吓翻外卖电动车') always works immediately
-  const eb2=DeliveryTraffic.spawn({x:50*TILE,y:50*TILE,yaw:Math.PI/2,reckless:false,brand:'blue'});
+  const eb2=DeliveryTraffic.spawn({x:62.5*TILE,y:57.5*TILE,yaw:Math.PI/2,reckless:false,brand:'blue'});
   rat.x=eb2.x;rat.y=eb2.y;
   const ebOffer=DeliveryTraffic.offer();
   assert.ok(ebOffer&&ebOffer.kind==='ebike','offer detects nearby e-bike');
   assert.ok(DeliveryTraffic.use(ebOffer),'player E crashes e-bike immediately');
   assert.ok(eb2.crashed&&eb2.fromRat&&eb2.cleaner&&G.npcs.includes(eb2.cleaner),'player-caused crash flagged fromRat and summons G.npcs cleaner');
+  assert.equal(Satire.attachment().filter(([title])=>title==='外卖超时好评补偿费').length,1,
+    '玩家造成翻车保留原有补偿费');
   const returning=eb2.rider;
   assert.equal(returning.returnBike,eb2);
   const blast={x:eb2.x/TILE,z:eb2.y/TILE,base:eb2.baseY,scope:'street'};
@@ -82,7 +91,7 @@
   CITYDAMAGE.area(blast,.3,true,{blast:1});
   assert.ok(eb2.destroyed&&!returning.returnBike&&G.npcs.includes(returning),'原车损毁，解除返回任务并保留附近骑手');
   // Pouncing/knocking down a delivery rider must never make them vanish while visible/near the player
-  const eb3=DeliveryTraffic.spawn({x:54*TILE,y:50*TILE,yaw:0,reckless:false,brand:'yellow'});
+  const eb3=DeliveryTraffic.spawn({x:58.5*TILE,y:50.5*TILE,yaw:0,reckless:false,brand:'yellow'});
   const r3=eb3.rider;
   rat.x=r3.x;rat.y=r3.y-12;
   npcKnockDown(r3,Math.PI/2);
@@ -105,6 +114,7 @@
   assert.equal(G.npcs.includes(r3),false,'detached delivery rider cleans up once far out of sight');
   G.cars=[];
 
+  DeliveryTraffic.reset();
   // A boxed-in rider waits, then makes one continuous turn when the way back opens.
   {
     const blocked=isBlockedAt,poops=G.poops;
