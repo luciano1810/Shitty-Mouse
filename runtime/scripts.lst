@@ -162,7 +162,10 @@ runtime/impact_site.js
 runtime/broken_airframe.js
 runtime/aircraft_wreck.js
 runtime/flight_deck.js
-runtime/runaway.js
+src/sim/vehicles/pilot.js
+src/render/vehicles/pilot.js
+src/content/airport/runaway.js
+src/app/airport/runaway.js
 src/worldgen/buildings/special/airport/terminal-frame.js
 src/render/buildings/special/airport/frame.js
 src/app/airport/frame.js
