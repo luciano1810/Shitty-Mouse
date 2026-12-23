@@ -7,65 +7,25 @@ const EventNPCs=(()=>{
   const now=()=>G.t||0;
   const openSpot=(x,y,r=11)=>{
     if(!G.inBuilding && !G.floor){
-      if(typeof isRoadPoint==='function' && isRoadPoint(x,y))return false;
-      if(typeof CITY3D!=='undefined' && CITY3D.isSea?.(x/T,y/T))return false;
+      if(isRoadPoint(x,y)||CR3.carriageAt(x/T,y/T))return false;
+      if(CITY3D.isSea(x/T,y/T))return false;
     }
     if(CONTACT3.ready)return !CONTACT3.blocked(x,y,r,G.floor,1.65);
-    return typeof isBlockedAt==='function'?!isBlockedAt(x,y,r):true;
+    return !isBlockedAt(x,y,r);
   };
-  // 两套室外奇遇共用。模型尚未挂入场景，先算局部包围盒，再按候选朝向投影到地图格。
-  const streetGround=new Set(['y','c','a','z','g','o','t']);
-  function streetFootprint(mesh,defs=[]){
-    const bounds=new THREE.Box3().setFromObject(mesh);
-    const rotated=new THREE.Box3(),rotation=new THREE.Matrix4();
-    return (x,y,yaw=0)=>{
-      const tx=x/T,tz=y/T;
-      if(isRoadCell(Math.floor(tx),Math.floor(tz)))return false;
-      rotated.copy(bounds).applyMatrix4(rotation.makeRotationY(yaw));
-      const c=Math.cos(yaw),s=Math.sin(yaw);
-      const points=[];
-      for(const sp of defs){
-        const dx=sp.dx||0,dz=sp.dz||0;
-        const u=c*dx+s*dz,v=c*dz-s*dx;
-        points.push([u,v]);
-        rotated.min.x=Math.min(rotated.min.x,u-.2);
-        rotated.max.x=Math.max(rotated.max.x,u+.2);
-        rotated.min.z=Math.min(rotated.min.z,v-.2);
-        rotated.max.z=Math.max(rotated.max.z,v+.2);
-      }
-      const x0=Math.floor(tx+Math.min(0,rotated.min.x)-.2),x1=Math.floor(tx+Math.max(0,rotated.max.x)+.2);
-      const z0=Math.floor(tz+Math.min(0,rotated.min.z)-.2),z1=Math.floor(tz+Math.max(0,rotated.max.z)+.2);
-      for(let z=z0;z<=z1;z++)for(let i=x0;i<=x1;i++){
-        if(!streetGround.has(tileFloorKind(i,z))||isRoadCell(i,z)||CR3.carriageAt(i+.5,z+.5))return false;
-      }
-      return openSpot(x,y,14)&&points.every(([u,v])=>openSpot(x+u*T,y+v*T,12));
-    };
-  }
   function streetList(){
-    return (typeof CITYPLAY!=='undefined'&&CITYPLAY.streetActors)?CITYPLAY.streetActors().npcs:G.npcs;
+    return CITYPLAY.streetActors().npcs;
   }
   function activeListFor(isIndoor,isRail){
-    if(isRail){
-      const rp=typeof BAYRAIL!=='undefined'&&BAYRAIL.actors?BAYRAIL.actors()?.people:null;
-      return Array.isArray(rp)?rp:G.npcs;
-    }
+    if(isRail)return BAYRAIL.actors().people;
     return isIndoor?G.npcs:streetList();
   }
   function detachNpc(n){
-    if(!n)return;
+    // 换层时 G.npcs 已指向下一层，清理时仍须从原列表移除。
+    const {roster}=n.eventNpc;
+    NpcRoster.remove(roster,n);
+    NpcRoster.remove(railList,n);
     n.eventNpc=null;
-    const lists=[G.npcs,streetList()];
-    if(typeof BAYRAIL!=='undefined'&&BAYRAIL.actors){
-      const rp=BAYRAIL.actors()?.people;
-      if(Array.isArray(rp))lists.push(rp);
-    }
-    const idxR=railList.indexOf(n);
-    if(idxR>=0)railList.splice(idxR,1);
-    for(const list of lists){
-      if(!Array.isArray(list))continue;
-      const idx=list.indexOf(n);
-      if(idx>=0)list.splice(idx,1);
-    }
   }
   function speak(n,txt,dur=2.6,kind='chat'){
     if(!n||!txt||n.dead)return;
@@ -152,7 +112,6 @@ const EventNPCs=(()=>{
   const railList=[];
 
   function spawn(owner,opts={}){
-    if(typeof spawnNPC!=='function'||!owner)return null;
     const isIndoor=!!(opts.indoor!=null?opts.indoor:G.inBuilding);
     const isRail=!!opts.rail;
     const wx=opts.x!=null?opts.x:owner.x, wy=opts.y!=null?opts.y:owner.y;
@@ -175,7 +134,7 @@ const EventNPCs=(()=>{
     Object.assign(n.look,preset,opts.lookOverrides||{});
     if(opts.shirt)n.look.shirt=opts.shirt;
     if(opts.hasUmb!=null)n.look.hasUmb=!!opts.hasUmb;
-    if(typeof npcLookKey==='function')n.look.sig=npcLookKey(n.look);
+    n.look.sig=npcLookKey(n.look);
 
     const rec={
       id:seq,owner,npc:n,
@@ -199,12 +158,9 @@ const EventNPCs=(()=>{
     if(rec.idleActivity)n.activity=rec.idleActivity;
     n.eventNpc=rec;
 
-    if(isRail){
-      if(!railList.includes(n))railList.push(n);
-    }
-    const list=activeListFor(isIndoor,isRail);
-    if(Array.isArray(list)&&!list.includes(n))list.push(n);
-
+    if(isRail)railList.push(n);
+    rec.roster=activeListFor(isIndoor,isRail);
+    rec.roster.push(n);
     let arr=byOwner.get(owner);
     if(!arr){arr=[];byOwner.set(owner,arr);}
     arr.push(n);
@@ -214,8 +170,7 @@ const EventNPCs=(()=>{
   function spawnGroup(owner,specs){
     const out=[];
     for(const sp of specs){
-      const n=spawn(owner,sp);
-      if(n)out.push(n);
+      out.push(spawn(owner,sp));
     }
     // 自动建立组内关系：protester 自动盯上同组 fleeing_scammer；medical_chase 护士盯上壮汉
     const scammers=out.filter(n=>n.eventNpc?.ai==='fleeing_scammer');
@@ -272,7 +227,7 @@ const EventNPCs=(()=>{
     const r=n?.eventNpc;
     if(!r)return false;
     const ev=r.owner;
-    if(!ev||ev._removed){detachNpc(n);return false;}
+    if(ev._removed){clear(ev);return false;}
     const t=now();
     // 原生状态移交：当故事角色处于原生逃窜/追击/站岗模式（native/flee/rage/fleeGoal）时交还给 game/npc.js 统一状态机驱动！
     if(r.ai==='native'||n.fleeGoal||n.state==='flee'||n.state==='rage')return false;
@@ -643,7 +598,7 @@ const EventNPCs=(()=>{
   }
 
   return {
-    streetFootprint,spawn,spawnGroup,list,disrupt,clear,clearAll,move,speak,syncRail,
+    spawn,spawnGroup,list,disrupt,clear,clearAll,move,speak,syncRail,
     aiModes:()=>['pitchman','photographer','boss_lecture','slacker_worker','queue_mob',
       'protester','fleeing_scammer','cat_blocker','sweeper_rival','performer',
       'seated_victim','mover_slacker','chaser_guard','elder_echo','medical_chase','rider_passenger','story_guard','native']

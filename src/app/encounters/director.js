@@ -3,8 +3,10 @@
 const Encounters=(()=>{
   'use strict';
   const directors=[];
+  let streetAt=Infinity,prevX,prevY;
   const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-  const now=()=>G.t||0;
+  const now=()=>G.t;
+  const streetReady=()=>now()>=streetAt;
   const tell=(o,s,c='#ffe192',sz=15)=>addText(o.x,o.y-34,s,c,sz);
   const emitNews=(topic,at)=>Comedy.emit(topic,{at});
   const local=o=>o&&o.floor===G.floor&&!o.rail&&o.deckY==null&&!o.dead&&!o.launched;
@@ -62,7 +64,7 @@ const Encounters=(()=>{
     function sync(){
       if(run!==G.pursuit||!content.root())reset();
     }
-    const content=registerContent({gap,now,tell,sound,emitNews,available,visible,groundAt,openSpot,
+    const content=registerContent({gap,now,tell,sound,emitNews,available,visible,groundAt,openSpot,streetReady,
       isRoad,addFX,updateFX,dropFood,nearbyPeople,nearbyCats,nearbyPursuers,knockPerson,sync});
     const director={
       ...content.api,reset,blocks:content.blocks,
@@ -91,8 +93,19 @@ const Encounters=(()=>{
     directors.push(director);
     return director;
   }
-  function emit(kind,data){for(const d of directors)d.emit(kind,data);}
-  function update(dt){for(const d of directors)d.update(dt);}
+  function emit(kind,data){
+    if(kind==='reset'){EncounterView.reset();streetAt=Infinity;}
+    for(const d of directors)d.emit(kind,data);
+  }
+  function update(dt){
+    // 进门、出站和远距离传送后留出观察时间。原有现场照常推进。
+    if(G.inBuilding||G.floor||G.inPipe||G.inHole||!visible())streetAt=Infinity;
+    else{
+      if(streetAt===Infinity||Math.hypot(rat.x-prevX,rat.y-prevY)>16*TILE)streetAt=now()+4;
+      prevX=rat.x;prevY=rat.y;
+    }
+    for(const d of directors)d.update(dt);
+  }
   function blocks(users){for(let i=directors.length-1;i>=0;i--)directors[i].blocks(users);}
   return {register,emit,update,blocks};
 })();

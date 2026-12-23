@@ -4,7 +4,7 @@ const WorldEncounters=Encounters.register({
   gain:.6,foodLimit:95,scatter:65,slip:2.5,push:150,fxLimit:64
 },function register(api){
   'use strict';
-  const {gap,now,tell,sound,emitNews,available,visible,groundAt,openSpot,isRoad,sync,
+  const {gap,now,tell,sound,emitNews,available,visible,groundAt,openSpot,sync,
     addFX,updateFX,dropFood,nearbyPeople,nearbyCats,nearbyPursuers,knockPerson}=api;
   const P=Math.PI, TAU2=Math.PI*2, T=TILE;
   const emitQuote=(key,at)=>Comedy.emit('quote',{key,at});
@@ -12,6 +12,7 @@ const WorldEncounters=Encounters.register({
   const allowed=()=>!driveway()&&available();
   let root=null, outdoorEvts=[], indoorEvt=null;
   let nextOutT=0, lastIndoorKey='', recentOut=[], currentTheme=null;
+  let pendingIndoor=null,pendingStreet=null,nextIndoorT=0;
   const MAX_OUTDOOR=7;
 
   // ---- 开局随机《今日潮湾头条》系统（16 种《潮湾保险》风格讽刺城市词条） ----
@@ -61,14 +62,14 @@ const WorldEncounters=Encounters.register({
   }
   const activeTheme=()=>currentTheme||CITY_THEMES[0];
   function currentTimeOfDay(){
-    const h=typeof DAY3!=='undefined'&&DAY3.clock?DAY3.clock().hour:12;
+    const h=DAY3.clock().hour;
     if(h>=5&&h<11)return 'morning';
     if(h>=11&&h<15)return 'noon';
     if(h>=15&&h<20)return 'dusk';
     return 'night';
   }
 
-  const makeModel=MeshKit.models('全城奇遇 · ');
+  const makeModel=EncounterModels.modelFactory('全城奇遇 · ');
   function attachRoot(){
     if(root)return;
     root=new THREE.Group();
@@ -200,12 +201,19 @@ const WorldEncounters=Encounters.register({
       }
       if(!blockedAhead){
         const spd=opts.cruiseSpeed!=null?opts.cruiseSpeed:ev.speed;
-        const nx=ev.x+fx*spd*dt*T,ny=ev.y+fz*spd*dt*T;
+        const change=ev.entry&&LaneChange.step(ev.entry,spd*dt);
+        const front=change?change.front:spd*dt,side=change?change.side:0;
+        const nx=ev.x+(fx*front+fz*side)*T,ny=ev.y+(fz*front-fx*side)*T;
         const vehClear=(wx,wy)=>openSpot(wx,wy,18)&&
           !(CONTACT3.ready&&CONTACT3.vehicleBlocked?.(wx,wy,22,1.65));
         if(vehClear(nx,ny)){
           ev.x=nx;ev.y=ny;ev._turnGoal=null;
+          if(change){
+            ev.entry.progress=change.next;
+            if(change.next>=ev.entry.length)ev.entry=null;
+          }
         }else{
+          if(change)return;
           // 平滑寻找畅通航向转向，不再原地瞬间 90° 甩头穿楼
           if(ev._turnGoal==null){
             let pickYaw=ev.yaw+P;
@@ -224,7 +232,7 @@ const WorldEncounters=Encounters.register({
         }
         ev.baseY=groundAt(ev.x,ev.y);
         m.position.set(ev.x/T,ev.baseY,ev.y/T);
-        m.rotation.y=ev.yaw;
+        m.rotation.y=ev.yaw+(change?change.steer:0);
       }
       return;
     }
@@ -286,7 +294,7 @@ const WorldEncounters=Encounters.register({
   function makeWaterTruckMesh(){
     const g=new THREE.Group();
     g.name='全城奇遇 · 市政洒水车';
-    const truck=A3.vehicleMesh('waterTruck','#2b88cc',{len:4.6,wid:1.68});
+    const truck=EncounterModels.vehicle('waterTruck','#2b88cc',{len:4.6,wid:1.68});
     if(truck.userData.wheelMesh)truck.userData.wheelMesh.visible=false;
     const wheels=[];
     const wSpec=truck.userData.wheel;
@@ -367,7 +375,7 @@ const WorldEncounters=Encounters.register({
     const g=new THREE.Group();
     g.name='全城奇遇 · 敞篷婚车巡游车队';
     const lead=new THREE.Group();
-    const leadBase=A3.vehicleMesh('z4','#fbf7f0',{len:3.65,wid:1.60});
+    const leadBase=EncounterModels.vehicle('z4','#fbf7f0',{len:3.65,wid:1.60});
     const decor=makeModel('婚车玫瑰花饰',(box,cyl,sph)=>{
       // 车头心形玫瑰花束 + 两侧缎带（敞篷 Z4 车顶敞开，不遮挡珊瑚红内饰）
       sph(0xe83b62,0,.78,1.12,.36,.12,.30);
@@ -382,7 +390,7 @@ const WorldEncounters=Encounters.register({
     lead.add(leadBase,decor);
     function makeEscort(){
       const e=new THREE.Group();
-      e.add(A3.vehicleMesh('sedan','#202630',{len:3.45,wid:1.54}));
+      e.add(EncounterModels.vehicle('sedan','#202630',{len:3.45,wid:1.54}));
       e.add(makeModel('伴郎车缎带',(box,cyl,sph)=>{
         sph(0xff5c82,0,.86,1.12,.18,.1,.16);
         for(const s of [-1,1])box(0xff84a2,s*.28,.82,.88,.04,.02,.76,s*.34,0,0);
@@ -743,63 +751,20 @@ const WorldEncounters=Encounters.register({
   // =========================================================
   // Keep random stalls and their crowds off the station forecourts and
   // portal approaches. The complex has its own floor-specific encounters.
-  const stationSite=(x,z)=>typeof newBayRoads!=='undefined'&&newBayRoads.site(x,z);
-  function pickRoadLane(){
-    const rx=rat.x/T,rz=rat.y/T,ry=groundAt(rat.x,rat.y);
-    const cands=[];
-    if(typeof CL3!=='undefined'&&CL3.impactCars){
-      CL3.impactCars(rx,ry,rz,54,(car)=>{
-        if(!car||!car.active||car.highway||Math.abs(car.y-ry)>1.25)return;
-        const d=Math.hypot(car.x-rx,car.z-rz);
-        if(d>=22&&d<=46)cands.push(car);
-      });
-    }
-    if(cands.length){
-      const c=cands[Math.floor(Math.random()*cands.length)];
-      const tx=c.x-Math.sin(c.yaw)*9,tz=c.z-Math.cos(c.yaw)*9;
-      if(!stationSite(tx,tz)&&isRoad(tx,tz)&&openSpot(tx*T,tz*T,14))return {x:tx*T,y:tz*T,yaw:c.yaw};
-    }
-    for(let i=0;i<24;i++){
-      const a=Math.random()*TAU2,d=20+Math.random()*20;
-      const tx=rx+Math.cos(a)*d,tz=rz+Math.sin(a)*d;
-      if(stationSite(tx,tz)||!isRoad(tx,tz)||!openSpot(tx*T,tz*T,14))continue;
-      let yaw=0;
-      for(const y of [0,P/2,P,-P/2])if(isRoad(tx+Math.sin(y)*4,tz+Math.cos(y)*4)){yaw=y;break;}
-      return {x:tx*T,y:tz*T,yaw};
-    }
-    return null;
-  }
+  const stationSite=(x,z)=>newBayRoads.site(x,z);
   function spacedFromEvents(spot){
-    const district=typeof DistrictPlay!=='undefined'?DistrictPlay.activeEvent():null;
+    const district=DistrictPlay.activeEvent();
     return !outdoorEvts.some(o=>gap(o,spot)<18*T)&&(!district||gap(district,spot)>=16*T);
   }
-  function pickStreetSpot(mesh,spec){
-    const rx=rat.x/T,rz=rat.y/T;
-    const dynamic=typeof spec.npcs==='function';
-    const fits=dynamic?null:EventNPCs.streetFootprint(mesh,spec.npcs);
-    let fallback=null;
+  function pickStreetSpot(shape){
+    const rx=rat.x/T,rz=rat.y/T,test=EncounterSites.street(shape);
     for(let i=0;i<80;i++){
       const a=Math.random()*TAU2,d=18+Math.random()*20;
-      const tx=rx+Math.cos(a)*d,tz=rz+Math.sin(a)*d;
-      const spot={x:tx*T,y:tz*T,yaw:Math.floor(Math.random()*4)*P/2};
-      if(stationSite(tx,tz)||!spacedFromEvents(spot))continue;
-      if(dynamic)spot.npcDefs=spec.npcs({...spot,id:spec.id,kind:spec.kind,mesh});
-      const check=fits||EventNPCs.streetFootprint(mesh,spot.npcDefs);
-      if(!check(spot.x,spot.y,spot.yaw))continue;
-      const cell=tileFloorKind(Math.floor(tx),Math.floor(tz));
-      if(cell==='y'||cell==='c'||cell==='z'||i>=24)return spot;
-      fallback=spot;
+      const x=(rx+Math.cos(a)*d)*T,y=(rz+Math.sin(a)*d)*T;
+      const spot={x,y,yaw:Math.floor(Math.random()*4)*P/2};
+      if(spacedFromEvents(spot)&&test(x,y,spot.yaw))return spot;
     }
-    return fallback;
-  }
-  function pickIndoorSpot(){
-    const rx=rat.x/T,rz=rat.y/T;
-    for(let i=0;i<24;i++){
-      const a=Math.random()*TAU2,d=2.4+Math.random()*4.2;
-      const wx=(rx+Math.cos(a)*d)*T,wy=(rz+Math.sin(a)*d)*T;
-      if(openSpot(wx,wy,12))return {x:wx,y:wy,yaw:Math.random()*TAU2};
-    }
-    return {x:rat.x+64,y:rat.y,yaw:0};
+    return null;
   }
   function indoorRoomKind(here){
     const b=here?.building;
@@ -846,20 +811,20 @@ const WorldEncounters=Encounters.register({
     if(!root)return null;
     const isIndoor=spec.kind==='indoor';
     const maxOut=activeTheme().maxOutdoor||MAX_OUTDOOR;
+    const traffic=spec.kind==='roving'&&spec.id!=='roving_dog_walker';
+    const placed=EncounterModels.assemble(spec,spec.npcs,spec.build,shape=>{
+      if(overridePos)return overridePos;
+      if(isIndoor)return EncounterSites.interior(shape);
+      if(!traffic)return pickStreetSpot(shape);
+      const p=EncounterSites.pullout(shape);
+      return p&&spacedFromEvents(p)?p:null;
+    });
+    if(!placed)return null;
+    const {spot,mesh}=placed;
+    if(!isIndoor&&stationSite(spot.x/T,spot.y/T))return null;
+
     if(isIndoor)despawnIndoor();
-    const traffic=spec.kind==='roving'||spec.id==='roving_bots_deadlock';
-    const mesh=spec.build();
-
-    let spot=overridePos;
-    if(!spot){
-      if(isIndoor)spot=pickIndoorSpot();
-      else if(traffic)spot=pickRoadLane();
-      else spot=pickStreetSpot(mesh,spec);
-      if(traffic&&spot&&!spacedFromEvents(spot))return null;
-    }
-    if(!spot||!isIndoor&&stationSite(spot.x/T,spot.y/T))return null;
-
-    if(!isIndoor)while(outdoorEvts.length>=maxOut)removeOutdoorAt(0);
+    else while(outdoorEvts.length>=maxOut)removeOutdoorAt(0);
     const baseY=spot.baseY!=null?spot.baseY:groundAt(spot.x,spot.y);
     mesh.position.set(spot.x/T,baseY,spot.y/T);
     mesh.rotation.y=spot.yaw||0;
@@ -868,7 +833,7 @@ const WorldEncounters=Encounters.register({
     const ev={
       id:spec.id,kind:spec.kind,name:spec.name,label:spec.label,
       x:spot.x,y:spot.y,baseY,yaw:spot.yaw||0,
-      speed:spec.speed||0,mesh,
+      speed:spec.speed||0,mesh,entry:spot.entry,
       born:now(),expire:now()+(isIndoor?90:62),
       disrupted:false,disruptAt:0,nextPulse:0,shoutCd:now()+2
     };
@@ -877,9 +842,9 @@ const WorldEncounters=Encounters.register({
       if(G.inBuilding)lastIndoorKey=G.inBuilding.id+'/'+(G.inBuilding.level||0);
     }else outdoorEvts.push(ev);
     // 自动将事件人物作为真实 G.npcs（带专属 AI）接入游戏 NPC 系统
-    if(spec.npcs&&typeof EventNPCs!=='undefined'){
+    if(spec.npcs){
       const sy=Math.sin(ev.yaw),cy=Math.cos(ev.yaw);
-      const specs=(spot.npcDefs||(typeof spec.npcs==='function'?spec.npcs(ev):spec.npcs)).map(sp=>({
+      const specs=spec.npcs.map(sp=>({
         ...sp,
         indoor:isIndoor,
         x:ev.x+(cy*(sp.dx||0)+sy*(sp.dz||0))*T,
@@ -1114,6 +1079,7 @@ const WorldEncounters=Encounters.register({
   function tickOne(ev,dt){
     if(!ev||!ev.mesh)return;
     const t=now(),m=ev.mesh;
+    EncounterModels.detail(m,gap(ev,rat)/T);
     if(ev.id==='roving_sprinkler'){
       if(m.beacon)m.beacon.rotation.y+=dt*10;
       tickRovingVehicle(ev,dt,{
@@ -1315,6 +1281,7 @@ const WorldEncounters=Encounters.register({
   // 生命周期与外部钩子
   // =========================================================
   function begin(){
+    pendingIndoor=pendingStreet=null;
     nextOutT=now()+4+Math.random()*4;
     recentOut=[];
     attachRoot();
@@ -1365,6 +1332,7 @@ const WorldEncounters=Encounters.register({
       const ikey=G.inBuilding.id+'/'+(G.inBuilding.level||0);
       if(ikey!==lastIndoorKey){
         lastIndoorKey=ikey;
+        pendingIndoor=null;
         despawnIndoor();
         const bld=G.inBuilding?.building;
         const isCinema=!!(bld&&(bld.name==='星光影城'||bld.use==='cinema'));
@@ -1388,21 +1356,32 @@ const WorldEncounters=Encounters.register({
             residential:['indoor_apt_cabbage','indoor_apt_mahjong']
           };
           const choices=map[rk];
-          if(choices&&choices.length)spawnEncounter(choices[Math.floor(Math.random()*choices.length)]);
+          pendingIndoor=choices[Math.floor(Math.random()*choices.length)];
+          nextIndoorT=t+6;
         }
+      }
+      if(pendingIndoor&&t>=nextIndoorT&&allowed()){
+        if(spawnEncounter(pendingIndoor))pendingIndoor=null;
+        else nextIndoorT=t+4;
       }
       if(indoorEvt){
         if(t>=indoorEvt.expire)despawnIndoor();
         else tickOne(indoorEvt,dt);
       }
     }else{
-      if(indoorEvt){despawnIndoor();lastIndoorKey='';}
+      if(lastIndoorKey){
+        despawnIndoor();lastIndoorKey='';pendingIndoor=null;
+        nextOutT=Math.max(nextOutT,t+6);
+      }
       for(const o of outdoorEvts)if(o.mesh)o.mesh.visible=!G.floor;
       if(!G.floor&&allowed()){
         const maxOut=activeTheme().maxOutdoor||MAX_OUTDOOR;
-        if(outdoorEvts.length<maxOut&&t>=nextOutT){
-          if(spawnEncounter(pickOutdoorId()))nextOutT=t+9+Math.random()*8;
-          else nextOutT=t+4;
+        if(outdoorEvts.length<maxOut&&t>=nextOutT&&api.streetReady()){
+          const key=currentTimeOfDay()+'/'+G.weather?.type+'/'+activeTheme().id;
+          if(pendingStreet?.key!==key)pendingStreet={key,id:pickOutdoorId()};
+          if(spawnEncounter(pendingStreet.id)){
+            pendingStreet=null;nextOutT=t+9+Math.random()*8;
+          }else nextOutT=t+4;
         }
         for(let i=outdoorEvts.length-1;i>=0;i--){
           const ev=outdoorEvts[i];

@@ -4,7 +4,7 @@ function createDelivery(api,scene){
   const {makeModel,emitQuote}=scene;
   const T=TILE,P=Math.PI,TAU2=P*2;
   const makeEbikeMesh=deliveryModel(makeModel);
-  const {pickEbikeTurn,ebikePathClear,yieldEbike,laneOffset,rideClear,chooseRide}=
+  const {pickEbikeTurn,ebikePathClear,yieldEbike,rideClear,chooseRide}=
     deliveryRoute(T,isRoad,openSpot,npcPassable);
   const ebikes=[],strayTempNpcs=[];
   let nextEbikeT=0,nextOrganicCrashT=0,ebikeSeq=0;
@@ -49,50 +49,11 @@ function createDelivery(api,scene){
     streetNpcList().push(n);
     return n;
   }
-  function pickEbikeSpawn(){
-    const rx=rat.x/T,rz=rat.y/T,ry=groundAt(rat.x,rat.y);
-    // 同向顺行生成在右侧非机动道旁，不再迎头刷在汽车车头上
-    const candidates=[];
-    CL3.impactCars(rx,ry,rz,48,(car)=>{
-      if(!car||!car.active||car.highway||Math.abs(car.y-ry)>1.25)return;
-      const d=Math.hypot(car.x-rx,car.z-rz);
-      if(d>=16&&d<=44)candidates.push(car);
-    });
-    if(candidates.length){
-      const c=candidates[Math.floor(Math.random()*candidates.length)];
-      const recklessRate=Math.min(.65,WorldEncounters.theme().ebikeReckless*.6);
-      const reckless=Math.random()<recklessRate;
-      const fx=Math.sin(c.yaw),fz=Math.cos(c.yaw);
-      const sx=-fz,sz=fx; // 与城市车道 offsetLine 的右侧法向一致
-      const behind=-(10+Math.random()*10);
-      for(const lateral of [1.65,.85,.35]){
-        const tx=c.x+fx*behind+sx*lateral,tz=c.z+fz*behind+sz*lateral;
-        if(isRoad(tx,tz)&&isRoad(tx+fx*3,tz+fz*3)&&openSpot(tx*T,tz*T,11)){
-          return {x:tx*T,y:tz*T,yaw:c.yaw,reckless};
-        }
-      }
-    }
-    for(let tries=0;tries<28;tries++){
-      const a=Math.random()*TAU2,dist=15+Math.random()*22;
-      const tx=rx+Math.cos(a)*dist,tz=rz+Math.sin(a)*dist;
-      if(!isRoad(tx,tz))continue;
-      if(!openSpot(tx*T,tz*T,11))continue;
-      let bestYaw=null,bestScore=-1;
-      for(const yaw of [0,P/2,P,-P/2]){
-        const fx=Math.sin(yaw),fz=Math.cos(yaw);
-        if(!isRoad(tx+fx*5,tz+fz*5)||!isRoad(tx+fx*2,tz+fz*2))continue;
-        // 优先让近侧路沿位于骑手右手边，十字路口随机打破平局。
-        const score=Math.random()+Number(!isRoad(tx-fz*1.5,tz+fx*1.5));
-        if(score>bestScore){bestScore=score;bestYaw=yaw;}
-      }
-      if(bestYaw===null)continue;
-      return {x:tx*T,y:tz*T,yaw:bestYaw,reckless:Math.random()<.22};
-    }
-    return null;
-  }
+  // 先在人行道一侧起步，抵达外侧车道后接续原有的骑行状态机。
+  const bikeSpace={left:-.51,right:.51,back:-1.05,front:1.05,top:1.95};
   function spawnEbike(opts){
     const root=scene.root();
-    const spot=opts&&Number.isFinite(opts.x)?opts:pickEbikeSpawn();
+    const spot=opts||EncounterSites.pullout(bikeSpace);
     if(!spot)return null;
     const brand=opts?.brand||(Math.random()<.5?'yellow':'blue');
     const id=++ebikeSeq;
@@ -110,7 +71,7 @@ function createDelivery(api,scene){
       x:spot.x,y:spot.y,baseY,
       yaw:spot.yaw||0,
       speed:baseSpeed,curSpeed:baseSpeed,turnYaw:null,retryAt:0,pass:null,blockedTime:0,
-      route:null,nextRoute:now()+.35,junction:false,mergeAt:0,
+      route:spot.entry||null,nextRoute:now()+.35,junction:false,mergeAt:0,
       mesh,rider,cleaner:null,
       born:now(),expire:now()+75,
       crashed:false,crashAt:0,skidT:0,skidDir:1,fromRat:false,
@@ -126,12 +87,22 @@ function createDelivery(api,scene){
   }
   function spawnCleanerFor(eb){
     if(eb.cleaner)return null;
-    let sx=eb.x+Math.cos(eb.yaw+P/2)*8*T, sy=eb.y+Math.sin(eb.yaw+P/2)*8*T;
-    for(let i=0;i<16;i++){
-      const a=eb.yaw+P/2+i*(TAU2/16), d=(7.2+(i%3)*1.2)*T;
-      const cx=eb.x+Math.cos(a)*d, cy=eb.y+Math.sin(a)*d;
-      if(openSpot(cx,cy,10)){sx=cx;sy=cy;break;}
+    const test=EncounterSites.pedestrian();
+    const tx=eb.x+Math.cos(eb.yaw)*1.35*T,ty=eb.y-Math.sin(eb.yaw)*1.35*T;
+    let sx,sy;
+    // 从车旁人行道赶来，保留可以直接走到清扫位置的方向。
+    for(let i=0;i<48;i++){
+      const a=eb.yaw+P/2+i*(TAU2/16),d=(7.2+Math.floor(i/16)*2.4)*T;
+      const x=eb.x+Math.cos(a)*d,y=eb.y+Math.sin(a)*d;
+      if(!test(x,y))continue;
+      let clear=true;
+      for(let j=1;j<16;j++){
+        if(!openSpot(x+(tx-x)*j/16,y+(ty-y)*j/16,10)){clear=false;break;}
+      }
+      if(clear){sx=x;sy=y;break;}
     }
+    if(sx==null){eb.nextCleaner=now()+2;return null;}
+    eb.nextCleaner=0;
     const cl=spawnDeliveryNpc('cleaner',eb.brand,sx,sy,99000+eb.id*131);
     cl.ebikeCleaner=eb;
     cl.ang=Math.atan2(eb.y-sy,eb.x-sx);
@@ -239,7 +210,7 @@ function createDelivery(api,scene){
     const foods=['rice','cheese','coffee','banana','chili'];
     for(let i=0;i<3;i++){
       dropFood(eb.x+(Math.random()-.5)*110,eb.y+(Math.random()-.5)*110,foods[(eb.id+i)%foods.length]);
-      const boxFx=makeModel('飞出外卖盒',(box)=>{
+      const boxFx=makeModel('飞出外卖盒_'+eb.brand,(box)=>{
         box(0xf4f4f0,0,0,0,.28,.16,.22);
         box(eb.brand==='yellow'?0xffc61a:0x1e96ff,0,.09,0,.3,.04,.24);
       });
@@ -381,12 +352,13 @@ function createDelivery(api,scene){
       }
     }
     const cap=Math.max(2,Math.min(4,WorldEncounters.theme().ebikeCap-3));
-    if(ebikes.length<cap&&t>=nextEbikeT){
+    if(ebikes.length<cap&&t>=nextEbikeT&&api.streetReady()){
       spawnEbike();
       nextEbikeT=t+(cap>2?7:11)+Math.random()*6;
     }
     for(let i=ebikes.length-1;i>=0;i--){
       const eb=ebikes[i];
+      EncounterModels.detail(eb.mesh,gap(eb,rat)/T);
       if(eb.crashed&&eb.rider&&isRiderBusy(eb.rider)){
         eb.expire=Math.max(eb.expire,t+8);
       }
@@ -398,6 +370,7 @@ function createDelivery(api,scene){
       }
       if(t>=eb.expire)eb.expire=t+4;
       if(eb.crashed){
+        if(eb.nextCleaner&&t>=eb.nextCleaner)spawnCleanerFor(eb);
         const elapsed=t-eb.crashAt;
         const u=Math.min(1,elapsed/1.05);
         const nx=eb.x+eb.slideVx*dt*(1-u),ny=eb.y+eb.slideVy*dt*(1-u);
@@ -509,17 +482,16 @@ function createDelivery(api,scene){
           eb.turnYaw=eb.pass.yaw;eb.pass=null;eb.curSpeed=0;
         }
       }else if(eb.route){
-        const r=eb.route,next=Math.min(r.length,r.progress+step/T),u=next/r.length;
-        const side=laneOffset(r.side,u)-laneOffset(r.side,r.progress/r.length);
-        const front=next-r.progress;
-        if(rideClear(eb,cars,side,front,dt,r.shoulder)){
+        const r=eb.route,delta=LaneChange.step(r,step/T);
+        const {side,front,next}=delta;
+        if(rideClear(eb,cars,side,front,dt,r.shoulder,r.fromCurb)){
           eb.x+=(fx*front+fz*side)*T;eb.y+=(fz*front-fx*side)*T;
           r.progress=next;
-          steer=Math.atan(6*r.side*u*(1-u)/r.length);
+          steer=delta.steer;
         }else{
           eb.curSpeed=0;eb.route=null;eb.mergeAt=t+.4;
         }
-        if(!eb.route||u>=1){
+        if(!eb.route||next>=r.length){
           eb.route=null;eb.nextRoute=t+(eb.mergeAt?.15:eb.reckless?.55:1.2);
         }
       }else if(step>0){

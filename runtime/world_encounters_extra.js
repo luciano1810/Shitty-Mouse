@@ -144,7 +144,7 @@ const WorldEncountersExtra=(()=>{
       const g=new THREE.Group();
       g.name='街头奇遇 · 驾校科目二教练车';
       const car=new THREE.Group();
-      car.add(A3.vehicleMesh('sedan','#f3f6fa',{len:3.65,wid:1.58}));
+      car.add(EncounterModels.vehicle('sedan','#f3f6fa',{len:3.65,wid:1.58}));
       const kit=[],glow=[];
       for(const s of [-1,1]){
         RIG.addPart(kit,RIG.boxG(.03,.11,2.85),'#d93838',s*.79,.66,-.04); // 教练车红腰线

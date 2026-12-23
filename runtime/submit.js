@@ -1153,7 +1153,10 @@ Tide.framebuffer=canvas=>({
     Tide.triSample=(Tide.benchMode&&(frame%45===15))?{}:null;
     cam.updateMatrixWorld();
     view.setFromProjectionMatrix(clip.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
-    if(scene===R3.scene)scene.onBeforeRender(R3.renderer,scene,cam);
+    if(scene===R3.scene){
+      EncounterView.remember(view,G.t);
+      scene.onBeforeRender(R3.renderer,scene,cam);
+    }
     const s=DAY3.view,v=cam.matrixWorld.elements;
     for(let i=0;i<6;i++){
       view.planes[i].normal.toArray(frustum,i*4);

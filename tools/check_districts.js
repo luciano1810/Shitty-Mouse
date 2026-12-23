@@ -352,8 +352,8 @@
   Tide.railState=()=>({mode:curRailMode,y:4,st:{id:'st-test'},train:{line:{id:'L1'},cars:[fakeCar]}});
   for(const [mId,mode] of [['metro_busker','platform'],['metro_rush_door','platform'],['metro_cabin_swing','train']]){
     curRailMode=mode;
-    rat.x=100*TILE;rat.y=100*TILE;
-    const mev=DistrictPlay.debugMetro(mId);
+    rat.x=(mode==='train'?105:100)*TILE;rat.y=100*TILE;
+    const mev=DistrictPlay.debugMetro(mId,mode==='train'?null:{x:rat.x+2*TILE,y:rat.y,baseY:4});
     assert.ok(mev&&mev.mesh,'spawned metro event '+mId);
     assert.ok(Array.isArray(mev.npcs)&&mev.npcs.length>=3,'metro event spawned real EventNPCs: '+mId);
     const railBuf=[];EventNPCs.syncRail(1/30,railBuf);
@@ -800,6 +800,7 @@
 
   // Exercise real placement without forced coordinates. Check world-space bounds independently.
   const checkStreet=ev=>{
+    assert.ok(Math.hypot(ev.x-rat.x,ev.y-rat.y)>=14*TILE,ev.id+' 靠近玩家生成');
     assert.ok(!onRoad(ev.x,ev.y),ev.id+' anchor on road');
     const box=new THREE.Box3().setFromObject(ev.mesh);
     for(let x=Math.floor(box.min.x);x<=Math.floor(box.max.x);x++){
@@ -816,6 +817,21 @@
     Object.assign(G,{floor:0,inBuilding:null});
     Object.assign(rat,{x:49.5*TILE,y:62.5*TILE,ang:0});
     DistrictPlay.reset();
+    // 已到刷新时间也不能在切区当帧出场。六个相机平面覆盖采样区时不应强塞候选。
+    Encounters.emit('reset');
+    const all=new THREE.Frustum().setFromProjectionMatrix(
+      new THREE.Matrix4().makeOrthographic(-180,180,180,-180,-180,180));
+    G.t+=90;
+    Encounters.update(dt);
+    assert.equal(WorldEncounters.active(),null,'抵达当帧不新增街头事件');
+    assert.equal(DistrictPlay.activeEvent(),null,'跨区时不贴脸补刷');
+    EncounterView.remember(all,G.t);
+    assert.equal(WorldEncounters.debugSpawn('street_claw_machine'),null,'当前可见区留空');
+    const away=new THREE.Frustum().setFromProjectionMatrix(
+      new THREE.Matrix4().makeOrthographic(400,500,180,-180,-180,180));
+    EncounterView.remember(away,G.t+.5);
+    assert.equal(WorldEncounters.debugSpawn('roving_wedding_convoy'),null,'刚离开镜头的整支车队也不能突然出现');
+    EncounterView.remember(away,G.t+3);
     let streetCount=0,trafficCount=0;
     for(const id of weIds){
       if(id.startsWith('indoor_'))continue;
@@ -823,23 +839,31 @@
       let ev;
       for(let i=0;i<8&&!ev;i++)ev=WorldEncounters.debugSpawn(id);
       assert.ok(ev,'could not place '+id);
-      if(ev.kind==='roving'||id==='roving_bots_deadlock'){
-        assert.ok(onRoad(ev.x,ev.y),id+' missing traffic lane');
+      checkStreet(ev);
+      if(ev.entry){
+        const {length,side}=ev.entry,fx=Math.sin(ev.yaw),fz=Math.cos(ev.yaw);
+        assert.ok(onRoad(ev.x+(fx*length+fz*side)*TILE,ev.y+(fz*length-fx*side)*TILE),id+' 无法并入车道');
         trafficCount++;
-      }else{
-        checkStreet(ev);
-        streetCount++;
-      }
+      }else streetCount++;
     }
-    assert.equal(streetCount,38);
-    assert.equal(trafficCount,9);
+    assert.equal(streetCount,40,'包括遛狗和路侧配送机器人');
+    assert.equal(trafficCount,7,'机动车均从路侧起步');
     const award=DistrictPlay.debugSpawn('oldtown','hygiene_award');
     assert.ok(award,'district random placement');
     checkStreet(award);
+    const detail=award.mesh.cart.geometry;
+    EncounterModels.detail(award.mesh,40);
+    assert.ok(award.mesh.cart.geometry.index.count<detail.index.count,'远处推车降低几何细分');
+    EncounterModels.detail(award.mesh,10);
+    assert.equal(award.mesh.cart.geometry,detail,'近景恢复原车模型');
+    const next=DistrictPlay.debugSpawn('oldtown','hygiene_award',{x:award.x,y:award.y});
+    assert.ok(next.mesh.cart.geometry===detail&&next.mesh.cart!==award.mesh.cart,'共用几何，动画状态独立');
+    assert.ok(!award.mesh.parent&&award.npcs.every(n=>!G.npcs.includes(n)),'退场释放模型挂载和原名单中的角色');
     // Move the sampling area entirely outside the map. No fallback to invalid terrain.
     rat.x=rat.y=1e6*TILE;
     assert.equal(WorldEncounters.debugSpawn('street_claw_machine'),null);
   }finally{
+    EncounterView.reset();
     Math.random=random;
     Object.assign(rat,savedRat);
     WorldEncounters.reset();

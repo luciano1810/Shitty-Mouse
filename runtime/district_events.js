@@ -46,7 +46,7 @@ const DistrictPlay=Encounters.register({
     return typeof CITY3D!=='undefined'&&CITY3D.districtAt?CITY3D.districtAt(tx,tz)?.id||null:null;
   };
 
-  let root=null, metroRoot=null, activeEvt=null, nextEvtT=0, lastDistrict=null;
+  let root=null, metroRoot=null, activeEvt=null, nextEvtT=0, lastDistrict=null, pendingEvent=null;
   let metroEvt=null, nextMetroT=0, metroModeKey='';
   let props=[], sewerHoles=[], builtKey='', recentEvts=[], cinemaSpot=null;
   let commercialChain=new WeakSet(), commercialChainCount=0;
@@ -126,8 +126,8 @@ const DistrictPlay=Encounters.register({
       return {x:cands[pickIdx].x,y:cands[pickIdx].y};
     }
     for(let k=0;k<64;k++){
-      const ang=rat.ang+(Math.random()-.5)*2.4;
-      const d=13+Math.random()*16;
+      const ang=Math.random()*TAU2;
+      const d=16+Math.random()*20;
       const tx=rx+Math.cos(ang)*d,tz=rz+Math.sin(ang)*d;
       if(eventAreaAt(tx,tz)!==distId)continue;
       const pt=px(tx,tz);
@@ -1127,8 +1127,10 @@ const DistrictPlay=Encounters.register({
   }
 
   function buildPermanentProps(){
-    if(typeof EventNPCs!=='undefined'){
-      for(const p of props){p._removed=true;EventNPCs.clear(p);}
+    for(const p of props){
+      p._removed=true;
+      EventNPCs.clear(p);
+      p.mesh?.removeFromParent();
     }
     props=[];
     cinemaSpot=null;
@@ -2179,7 +2181,9 @@ const DistrictPlay=Encounters.register({
   }
 
   // ---- 区域随机事件建造器（9 个事件：老城 3 / 骑楼 3 / 西关里 3） ----
+  const eventModel=EncounterModels.modelFactory('城区奇遇 · ');
   function buildEventMesh(id){
+    const makeModel=eventModel;
     const g=new THREE.Group();
     g.name='随机奇遇 · '+id;
     switch(id){
@@ -2968,10 +2972,12 @@ const DistrictPlay=Encounters.register({
       const list=fresh.length?fresh:pool;
       spec=list[Math.floor(Math.random()*list.length)];
     }
-    const mesh=buildEventMesh(spec.id);
     const npcDefs=DISTRICT_EVENT_NPCS[spec.id];
-    const pos=forcedPos||findAnchor(distId,spec.kinds,EventNPCs.streetFootprint(mesh,npcDefs));
-    if(!pos)return null;
+    const placed=EncounterModels.assemble(spec,npcDefs,()=>buildEventMesh(spec.id),shape=>
+      forcedPos||findAnchor(distId,spec.kinds,EncounterSites.street(shape)));
+    if(!placed){pendingEvent=spec.id;return null;}
+    const {spot:pos,mesh}=placed;
+    pendingEvent=null;
     despawnEvent();
     if(!root)attachRoot();
     const y=groundAt(pos.x,pos.y);
@@ -2984,7 +2990,7 @@ const DistrictPlay=Encounters.register({
       x:pos.x,y:pos.y,baseY:y,mesh,
       born:now(),expire:now()+65,disrupted:false,disruptAt:0,mode:'',npcs:[]
     };
-    if(npcDefs&&typeof EventNPCs!=='undefined'){
+    if(npcDefs){
       activeEvt.npcs=EventNPCs.spawnGroup(activeEvt,npcDefs.map(sp=>({
         ...sp,
         indoor:false,
@@ -3709,11 +3715,12 @@ const DistrictPlay=Encounters.register({
     if(!G.inBuilding&&!G.floor&&!rat.deck&&!BAYRAIL.active()&&allowed()){
       const distId=eventAreaAt(rat.x/T,rat.y/T);
       if(distId!==lastDistrict){
-        lastDistrict=distId;
+        lastDistrict=distId;pendingEvent=null;
+        nextEvtT=Math.max(nextEvtT,t+6);
         if(!activeEvt&&EVENT_POOL[distId]&&nextEvtT>t+18)nextEvtT=t+12+Math.random()*8;
       }
-      if(!activeEvt&&t>=nextEvtT&&EVENT_POOL[distId]){
-        if(spawnEvent(distId))nextEvtT=t+44+Math.random()*24;
+      if(!activeEvt&&t>=nextEvtT&&EVENT_POOL[distId]&&api.streetReady()){
+        if(spawnEvent(distId,pendingEvent))nextEvtT=t+44+Math.random()*24;
         else nextEvtT=t+14;
       }
     }
@@ -3725,7 +3732,9 @@ const DistrictPlay=Encounters.register({
       return;
     }
     const m=ev.mesh;
-    if(!m)return;
+    m.visible=!G.inBuilding&&!G.floor;
+    if(!m.visible)return;
+    EncounterModels.detail(m,gap(ev,rat)/T);
     // 动态演出
     if(ev.id==='hygiene_award'){
       if(!ev.disrupted){
@@ -4050,20 +4059,8 @@ const DistrictPlay=Encounters.register({
     if(metroRoot&&metroEvt.mesh)metroRoot.remove(metroEvt.mesh);
     metroEvt=null;
   }
-  function metroCurrentCar(s){
-    const cars=s?.train?.cars;
-    if(!Array.isArray(cars)||!cars.length)return null;
-    let best=cars[0],bestD=Infinity;
-    const rx=rat.x/T,rz=rat.y/T;
-    for(const c of cars){
-      if(!c?.position)continue;
-      const d=Math.hypot(c.position.x-rx,c.position.z-rz);
-      if(d<bestD){bestD=d;best=c;}
-    }
-    return best;
-  }
   function spawnMetroEvent(evId,overridePos){
-    const s=typeof Tide!=='undefined'&&Tide.railState?Tide.railState():null;
+    const s=Tide.railState();
     const mode=s?.mode||'platform';
     let spec=evId?METRO_EVENTS[evId]:null;
     if(!spec){
@@ -4071,61 +4068,23 @@ const DistrictPlay=Encounters.register({
       if(!list.length)return null;
       spec=list[Math.floor(Math.random()*list.length)];
     }
+    const placed=EncounterModels.assemble(spec,spec.npcs,spec.build,shape=>
+      overridePos||metroEncounterSite(spec,s,shape,_metroV));
+    if(!placed)return null;
     despawnMetroEvent();
     attachRoot();
-    const mesh=spec.build();
-    let wx=rat.x,wy=rat.y,baseY=s?.y||0,car=null,localX=0,localZ=0;
-    if(overridePos){
-      wx=overridePos.x;wy=overridePos.y;baseY=overridePos.baseY??baseY;
-    }else if(spec.id==='metro_cabin_swing'&&(car=metroCurrentCar(s))){
-      localX=Math.max(-2.1,Math.min(2.1,(Math.random()-.5)*2.4));
-      localZ=0;
-      BAYRAIL.carFloorPoint(car,localX,localZ,_metroV);
-      wx=_metroV.x*T;wy=_metroV.z*T;baseY=_metroV.y;
-      mesh.position.copy(_metroV);
-      mesh.quaternion.copy(car.quaternion);
-    }else if(s?.mode==='platform'||s?.mode==='hall'){
-      const dir=s.dir||1;
-      let u=Number.isFinite(s.u)?s.u:0;
-      let v=s.mode==='platform'?(dir*(spec.id==='metro_rush_door'?3.18:4.55)):Math.max(-4.2,Math.min(4.2,Number.isFinite(s.v)?s.v:0));
-      if(s.mode==='platform'){
-        if(spec.id==='metro_rush_door'){
-          const gates=[-10.5,-3.5,3.5,10.5];
-          u=gates.reduce((a,b)=>Math.abs(b-u)<Math.abs(a-u)?b:a,gates[0]);
-        }else{
-          u=Math.max(-13.5,Math.min(13.5,u+(u>8?-3.4:3.4)));
-        }
-      }else{
-        u=Math.max((s.st?.hallLeft||-6)+1.8,Math.min(-1.6,u));
-      }
-      const sp=typeof BAYRAIL!=='undefined'&&BAYRAIL.stationSpot?BAYRAIL.stationSpot(u,v):null;
-      if(sp&&Number.isFinite(sp.x+sp.z+sp.y)){
-        wx=sp.x*T;wy=sp.z*T;baseY=sp.y;
-        mesh.position.set(sp.x,sp.y,sp.z);
-        const trackYaw=Math.atan2(sp.dx||1,sp.dz||0);
-        mesh.rotation.y=trackYaw+(spec.id==='metro_rush_door'?(dir>0?-P/2:P/2):(dir>0?P/2:-P/2));
-      }else{
-        const ang=Number.isFinite(rat.ang)?rat.ang:0;
-        wx=rat.x+Math.cos(ang)*2.35*T;
-        wy=rat.y+Math.sin(ang)*2.35*T;
-        mesh.position.set(wx/T,baseY,wy/T);
-        mesh.rotation.y=Math.PI/2-ang+P;
-      }
-    }else{
-      const ang=Number.isFinite(rat.ang)?rat.ang:0;
-      wx=rat.x+Math.cos(ang)*2.35*T;
-      wy=rat.y+Math.sin(ang)*2.35*T;
-      mesh.position.set(wx/T,baseY,wy/T);
-      mesh.rotation.y=Math.PI/2-ang+P;
-    }
-    if(!car)mesh.position.set(wx/T,baseY,wy/T);
+    const {mesh,spot}=placed;
+    const {x:wx,y:wy,baseY,car}=spot;
+    mesh.position.set(wx/T,baseY,wy/T);
+    if(car)mesh.quaternion.copy(car.quaternion);
+    else mesh.rotation.y=spot.yaw||0;
     metroRoot.add(mesh);
     metroEvt={
-      id:spec.id,name:spec.name,label:spec.label,mode:spec.modes[0],
-      x:wx,y:wy,baseY,car,st:s?.st||null,railRef:s||null,localX,localZ,
+      id:spec.id,name:spec.name,label:spec.label,mode,
+      x:wx,y:wy,baseY,car,st:s.st,railRef:s,localX:0,localZ:0,
       mesh,born:now(),expire:now()+55,disrupted:false,disruptAt:0,npcs:[]
     };
-    if(spec.npcs&&typeof EventNPCs!=='undefined'){
+    if(spec.npcs){
       const yaw=mesh.rotation.y||0,sy=Math.sin(yaw),cy=Math.cos(yaw);
       metroEvt.npcs=EventNPCs.spawnGroup(metroEvt,spec.npcs.map(sp=>{
         let nx=wx+(cy*(sp.dx||0)+sy*(sp.dz||0))*T;
@@ -4133,7 +4092,7 @@ const DistrictPlay=Encounters.register({
         let deckY=baseY;
         let followOffset=null;
         if(car&&sp.carOffset){
-          const cx=localX+sp.carOffset.dx,cz=localZ+sp.carOffset.dz;
+          const {dx:cx,dz:cz}=sp.carOffset;
           followOffset={dx:cx,dz:cz};
           if(car.position&&car.quaternion){
             BAYRAIL.carFloorPoint(car,cx,cz,_metroV);
@@ -4187,27 +4146,26 @@ const DistrictPlay=Encounters.register({
     ev.x=pos.x*T;ev.y=pos.z*T;ev.baseY=pos.y;
   }
   function tickMetro(dt){
-    const railOn=typeof BAYRAIL!=='undefined'&&BAYRAIL.active&&BAYRAIL.active();
+    const railOn=BAYRAIL.active();
     if(metroRoot)metroRoot.visible=!!railOn;
     if(!railOn){
       if(metroEvt)despawnMetroEvent();
       metroModeKey='';
       return;
     }
-    const s=typeof Tide!=='undefined'&&Tide.railState?Tide.railState():null;
+    const s=Tide.railState();
     const mode=s?.mode||'';
-    const key=mode+':'+(s?.st?.id||s?.train?.line?.id||'');
+    const key=mode==='train'?s.train:mode+':'+(s.st?.id||'');
     const t=now();
     if(key!==metroModeKey){
       metroModeKey=key;
-      if(metroEvt&&!METRO_EVENTS[metroEvt.id].modes.includes(mode))despawnMetroEvent();
+      if(metroEvt)despawnMetroEvent();
       if(['platform','hall','train'].includes(mode)){
-        nextMetroT=Math.min(nextMetroT||t+8,t+7+Math.random()*5);
+        nextMetroT=Math.max(t+6,Math.min(nextMetroT,t+7+Math.random()*5));
       }
     }
     if(!metroEvt&&['platform','hall','train'].includes(mode)&&t>=nextMetroT){
-      spawnMetroEvent();
-      nextMetroT=t+38+Math.random()*18;
+      nextMetroT=spawnMetroEvent()?t+38+Math.random()*18:t+4;
     }
     if(!metroEvt)return;
     const ev=metroEvt,m=ev.mesh;
@@ -4252,12 +4210,12 @@ const DistrictPlay=Encounters.register({
   }
 
   // ---- 骑电动车送外卖的 NPC（完全接入统一 G.npcs 渲染/状态机/滑倒/气泡逻辑 + 摔车后环卫清场） ----
-  const delivery=createDelivery(api,{makeModel,emitQuote,root(){attachRoot();return root;}});
+  const delivery=createDelivery(api,{makeModel:eventModel,emitQuote,root(){attachRoot();return root;}});
   const {ebikes,spawnEbike,crashEbike,moveEbikeNpc,onRiderDisturbed,tickEbikes,blocks}=delivery;
 
   // ---- 交互与事件监听接口 ----
   function begin(){
-    lastDistrict=null;
+    lastDistrict=pendingEvent=null;
     nextEvtT=now()+16+Math.random()*10;
     nextMetroT=now()+8;
     delivery.begin();
@@ -4338,12 +4296,7 @@ const DistrictPlay=Encounters.register({
   function update(dt){
     if(!G3.paused&&dt>0)tickMetro(dt);
     const key=G.inBuilding?(G.inBuilding.id+'/'+(G.inBuilding.level||0)):('street/'+(G.floor||0));
-    if(key!==builtKey){
-      if(root){
-        for(const p of props)if(p.mesh)root.remove(p.mesh);
-      }
-      buildPermanentProps();
-    }
+    if(key!==builtKey)buildPermanentProps();
     if(root)root.visible=visible();
     if(G3.paused||!(dt>0)||(root&&!root.visible))return;
     tickProps(dt);

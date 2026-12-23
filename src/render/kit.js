@@ -77,7 +77,7 @@ const MeshKit=(()=>{
   }
 
   // Every caller has a separate cache, even when two domains use the same key.
-  function models(prefix,{sides=12,width=9,height=6,mount}={}){
+  function models(prefix,{sides=12,width=9,height=6,mount,baked,material}={}){
     const cache=new Map();
     return (key,build)=>{
       if(!cache.has(key)){
@@ -86,7 +86,9 @@ const MeshKit=(()=>{
         const cyl=(c,x,y,z,r,h,ry=0,rz=0,rx=0)=>RIG.addPart(parts,RIG.cylG(r,r,h,sides),c,x,y,z,rx,ry,rz);
         const sph=(c,x,y,z,rx,ry,rz)=>RIG.addPart(parts,RIG.sphG(1,width,height),c,x,y,z,0,0,0,rx,ry,rz);
         build(box,cyl,sph);
-        cache.set(key,new THREE.Mesh(RIG.bake(parts),new THREE.MeshLambertMaterial({vertexColors:true})));
+        const geometry=RIG.bake(parts);
+        if(baked)baked(geometry,parts);
+        cache.set(key,new THREE.Mesh(geometry,material?material():new THREE.MeshLambertMaterial({vertexColors:true})));
       }
       const mesh=cache.get(key).clone();
       mesh.name=prefix+key;

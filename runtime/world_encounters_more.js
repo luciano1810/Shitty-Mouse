@@ -16,7 +16,7 @@ const WorldEncountersMore=(()=>{
       const g=new THREE.Group();
       g.name='全城奇遇 · 反诈宣传车与贷款小广告';
       const van=new THREE.Group();
-      van.add(A3.vehicleMesh('van','#285894',{len:3.75,wid:1.62}));
+      van.add(EncounterModels.vehicle('van','#285894',{len:3.75,wid:1.62}));
       const kit=[],glow=[];
       for(const s of [-1,1]){
         RIG.addPart(kit,RIG.boxG(.03,.24,3.2),'#f4f7fa',s*.81,.78,-.04); // 白色宣传腰带
@@ -40,7 +40,7 @@ const WorldEncountersMore=(()=>{
       const g=new THREE.Group();
       g.name='全城奇遇 · 潮湾保险百万支票花车';
       const van=new THREE.Group();
-      van.add(A3.vehicleMesh('pickup','#1e3758',{len:4.05,wid:1.66}));
+      van.add(EncounterModels.vehicle('pickup','#1e3758',{len:4.05,wid:1.66}));
       const trim=[];
       for(const s of [-1,1])RIG.addPart(trim,RIG.boxG(.03,.10,3.6),'#e0ae38',s*.83,.72,-.04);
       van.add(new THREE.Mesh(A3.bakeTrim(trim),A3.vehicleFinish()));
@@ -117,7 +117,7 @@ const WorldEncountersMore=(()=>{
     function makeOrganicLabelTruckMesh(){
       const g=new THREE.Group();
       g.name='全城奇遇 · 高山有机贴标货车';
-      const truck=A3.vehicleMesh('pickup','#3475c2',{len:4.0,wid:1.64});
+      const truck=EncounterModels.vehicle('pickup','#3475c2',{len:4.0,wid:1.64});
       const crates=makeModel('塑料筐与金标贴纸卷',(box,cyl)=>{
         box(0x2e8b3c,-.36,1.06,-.92,.64,.36,.74);
         box(0xd93838,.36,1.06,-.92,.64,.36,.74);

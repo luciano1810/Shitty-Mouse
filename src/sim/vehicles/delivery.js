@@ -104,12 +104,10 @@ function deliveryRoute(T,isRoad,openSpot,npcPassable){
       eb.retryAt=t+.35;
     }
   }
-  // 局部坐标中正侧向为左。沿平滑曲线换道，车头在两端与道路平行。
-  function laneOffset(side,u){return side*u*u*(3-2*u);}
-  function rideClear(eb,cars,side,front,seconds,shoulder){
+  function rideClear(eb,cars,side,front,seconds,shoulder,fromCurb=false){
     const fx=Math.sin(eb.yaw),fz=Math.cos(eb.yaw);
     const x=eb.x/T+side*fz+front*fx,z=eb.y/T-side*fx+front*fz;
-    if(!isRoad(x,z)){
+    if(!fromCurb&&!isRoad(x,z)){
       if(!shoulder||(!isRoad(x+fz,z-fx)&&!isRoad(x-fz,z+fx))||!npcPassable(x*T,z*T,12))return false;
     }else if(!openSpot(x*T,z*T,12))return false;
     for(const c of cars){
@@ -153,7 +151,7 @@ function deliveryRoute(T,isRoad,openSpot,npcPassable){
         if(overtake&&Math.abs(side-blocker.side)<blocker.width)continue;
         let clear=true;
         for(let i=1;i<=20;i++){
-          const front=length*i/16,offset=laneOffset(side,Math.min(1,i/16));
+          const front=length*i/16,offset=LaneChange.offset(side,Math.min(1,i/16));
           if(!rideClear(eb,cars,offset,front,front/eb.speed,shoulder)){clear=false;break;}
         }
         if(!clear)continue;
@@ -165,5 +163,5 @@ function deliveryRoute(T,isRoad,openSpot,npcPassable){
     }
     if(merge&&road(0,0)&&!road(-.75,0))eb.mergeAt=0;
   }
-  return {pickEbikeTurn,ebikePathClear,yieldEbike,laneOffset,rideClear,chooseRide};
+  return {pickEbikeTurn,ebikePathClear,yieldEbike,rideClear,chooseRide};
 }
