@@ -2,7 +2,6 @@
    各自的体长与抬头高度也用来确定镜头、尾部和抓取点。 */
 const HERO3 = (function(){
   'use strict';
-  const key='shittyMouse.hero.v1';
   function hero(id,name,trait,stepRate,eye,shape){
     const {scale}=shape;
     const body={scale};
@@ -37,17 +36,8 @@ const HERO3 = (function(){
     const span=b=>Math.max(b.snout+k*b.head,b.shoulder+k*b.neck,b.waist,b.rump-k*b.hip);
     return original+(span(hero.body)-span(roster[0].body))*TILE;
   }
-  function load(){
-    try{return byId.get(localStorage.getItem(key))||roster[0];}
-    catch(e){return roster[0];}
-  }
-  function save(id){
-    if(!byId.has(id))return;
-    try{localStorage.setItem(key,id);}catch(e){/* 本地存储不可用时仍可在本页换角。 */}
-  }
   return Object.freeze({
-    roster,load,save,catchRange,get:id=>byId.get(id),
+    roster,catchRange,get:id=>byId.get(id),
     get active(){return byId.get(rat.hero)||roster[0];}
   });
 })();
-

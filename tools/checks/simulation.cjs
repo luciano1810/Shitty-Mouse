@@ -17,7 +17,7 @@ for(const {path:file} of manifest.scripts){
 function simulate(){
   Math.random=rng3(73591);
   const weather=createWeather(G,rat,{TILE,COLS:99,ROWS:94,outdoorAt:()=>false});
-  const burrow={reset(){G.inHole=false;}};
+  const burrow=burrowMotion({entrances:()=>[]});
   const clock=createCityClock({start:13.75,cycle:24});
   const service=RailService.interruptions();
   const line={id:'A',stations:[{s:0,orient:1},{s:125,orient:1}]},platform=s=>s;
@@ -26,6 +26,7 @@ function simulate(){
     resetSimulation(burrow,weather);
     placeHouseholds();
     resetPlayer();
+    rat.hero='hamster';
     buildSources();
     Equipment.reset();
     clock.reset();
@@ -33,8 +34,8 @@ function simulate(){
     return {...scheduled,line,phase:2,clock:0};
   }
   const train=start();
-  let gutTime=0;
-  const systems={fatal:()=>false,weather:weather.update,events(){},record(){},gut(dt){gutTime+=dt;}};
+  let chargingAt;
+  const systems={fatal:()=>false,weather:weather.update,events(){},record(){},gut:chargeGut};
   const step=dt=>{
     const startTime=clock.elapsed;
     clock.advance(dt);
@@ -43,20 +44,31 @@ function simulate(){
     ItemStore.tickItems(scaled);
     ageTrails(scaled);
   };
-  // The same pause, long frame and hit-stop as the real startup. Hand the two
-  // cooldowns back at the frame when the input controller actually started them.
+  // Match the title's grace period. Replay the press, hold and release before
+  // each simulation step so spending and cooldown must match the real input.
   rat.inv=frames[0].state.player[9];
   for(const f of frames){
-    if(f.i===13)G.hitStop=.075;
+    if(f.i===4)rat.charging=true;
+    if(f.i===6){
+      const {force}=poopChargeInfo();
+      rat.charging=false;rat.charge=0;
+      createDrop(force,false,false,false,null,rat);
+    }
+    if(f.i===13){
+      G.hitStop=.075;
+      rat.charging=true;
+      chargingAt=clock.elapsed;
+    }
     if(f.mode==='play')step(Math.min(.033,f.dt));
     assert.equal(G.t,f.time,'simulation time at frame '+f.i);
     assert.equal(G.hitStop,f.state.hitStop,'hit stop at frame '+f.i);
     assert.equal(rat.inv,f.state.player[9],'invulnerability at frame '+f.i);
-    if(f.i===6)rat.cd=f.state.player[7];
-    else if(f.i>6)assert.equal(rat.cd,f.state.player[7],'drop cooldown at frame '+f.i);
+    assert.equal(rat.gut,f.state.player[5],'digestion at frame '+f.i);
+    assert.equal(rat.stamina,f.state.player[6],'stamina at frame '+f.i);
+    assert.equal(rat.cd,f.state.player[7],'drop cooldown at frame '+f.i);
   }
-  assert.equal(gutTime,clock.elapsed);
-  assert.ok(gutTime>G.livedTime);
+  assert.ok(Math.abs(rat.charge-(clock.elapsed-chargingAt))<1e-9);
+  assert.ok(clock.elapsed>G.livedTime);
   // A fault closes boarding immediately. The evacuation door can open at the
   // stopped train without reopening the route, until the next round.
   assert.ok(train.open);

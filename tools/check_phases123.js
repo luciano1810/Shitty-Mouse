@@ -194,6 +194,17 @@
       assert.equal(rat.underCover, true, '钻到摊位桌底自动进入隐蔽状态');
     }
 
+    setRat(awningPl.x,awningPl.z);
+    rat.jumpY=sup.top;
+    playerSupport(sup);
+    dribble();
+    const stain=G.poops.at(-1);
+    assert.ok(stain.onSupport&&Math.abs(stain.deckY-awningPl.top-awningPl.base)<.01,'污迹应落在雨棚上');
+    CITYDAMAGE.damage(firstVig.partRef,100,false,true);
+    ageStain(stain,1/60);
+    assert.ok(firstVig.broken&&stain.deckY==null&&!stain.onSupport,'拆掉摊位后污迹应随食物落地');
+    playerSupport();
+
     // =========================================================================
     // 阶段三A验证：全城地下水道管网、斜向移动、井盖与建筑地漏
     // =========================================================================

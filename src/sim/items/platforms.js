@@ -22,7 +22,7 @@ const ItemPlatforms=(()=>{
         const top=pl.top+pl.base-baseY;
         if(top<=.1||best&&top<=best.top)continue;
         if(supports(wx,wz,curJumpY,jumpVy,pl.x,pl.z,pl.hw,pl.hd,top)){
-          best={top,moving:false,car:null,platform:pl,vig};
+          best={top,moving:false,car:null,platform:pl,stallKey:vig.key};
         }
       }
     }

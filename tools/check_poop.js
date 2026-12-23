@@ -194,32 +194,42 @@
   dripModel.dispose();
   // 高台不是腾空。窄台边缘收回脚下，离开后污迹仍留在台面。
   prepare();
-  const originalQuery=queryCarSupport,table={broken:false};
+  const support=TideStreetEcology.supportAt,nearCars=CL3.nearCars;
+  const table={broken:false};
   try{
     Object.assign(rat,{onCar:true,onPlatform:true,jumpY:1.4,jumpVy:0,deck:{y:2}});
-    queryCarSupport=(height,vy,u=x)=>u===x?{top:1.4,platform:table}:null;
+    TideStreetEcology.supportAt=u=>u===x/TILE?{top:1.4,platform:table}:null;
     assert.ok(doPoop(0));
     const raised=G.poops[0];
     near(raised.deckY,3.4);near(raised.x,x);
-    assert.ok(!raised.airdrop && !raised.onRoad && samePoopSurface(raised));
+    assert.ok(!raised.airdrop&&!raised.onRoad&&samePoopSurface(raised));
     near(rat.jumpVy,0);
-    rat.onCar=false;rat.jumpY=0;
+    playerSupport();rat.jumpY=0;
     ageStain(raised,.016);
     near(raised.deckY,3.4);assert.ok(!samePoopSurface(raised));
     table.broken=true;
     ageStain(raised,.016);
     assert.equal(raised.deckY,undefined);
-    const car={active:true,x:15,z:23.5,y:2,yaw:0};
-    queryCarSupport=()=>({top:1.4,moving:true,mesh:{},car,cy:2,lx:0,lz:0});
-    rat.onCar=true;rat.jumpY=1.4;
-    leakPoop();
-    const roof=G.poops.at(-1);
-    car.x++;car.y+=.5;
+
+    TideStreetEcology.supportAt=support;
+    const car={active:true,x:15,z:23.5,y:2,yaw:0,type:'sedan'};
+    CL3.nearCars=(wx,wz,r,visit)=>visit(car,{len:4.2,wid:1.8,roof:1.4});
+    rat.jumpY=1.4;
+    playerSupport(queryCarSupport(1.4,0));
+    assert.equal(rat.rideCar,car);
+    dribble();
+    const roof=G.poops.at(-1),offset=roof.x-x;
+    assert.ok(offset<0,'滴漏在尾端，随车转向时保留偏移量');
+    car.x++;car.y+=.5;car.yaw=Math.PI/2;
     ageStain(roof,.016);
-    near(roof.x,16*TILE);near(roof.deckY,3.9);
+    near(roof.x,16*TILE);near(roof.y,y-offset);near(roof.deckY,3.9);
+    car.effect={exploded:true};
+    ageStain(roof,.016);
+    assert.ok(!roof.onSupport&&roof.deckY==null);
   }finally{
-    queryCarSupport=originalQuery;
-    Object.assign(rat,{onCar:false,onPlatform:false,jumpY:0,deck:null});
+    TideStreetEcology.supportAt=support;
+    CL3.nearCars=nearCars;
+    playerSupport();rat.jumpY=0;rat.deck=null;
   }
   // 轨道积污按线路时钟清除。
   BAYTRACK.build({root:new THREE.Group(),cube:new THREE.BoxGeometry(),body:new THREE.MeshBasicMaterial(),

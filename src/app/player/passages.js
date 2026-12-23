@@ -38,3 +38,37 @@ function usePipe(o){
   sfx.pipeIn();
   return true;
 }
+
+/* ---------- 管道 ---------- */
+function updatePipe(dt){
+  const p=G.pipe;
+  if(!p)return;
+  const smooth=u=>{u=clamp(u,0,1);return u*u*(3-2*u);};
+  p.elapsed+=dt;
+  const align=smooth(p.elapsed/p.align);
+  const progress=smooth((p.elapsed-p.align)/1.26);
+  p.open=Math.min(align,smooth((p.align+1.46-p.elapsed)/.2));
+  rat.x=p.initialX+(p.x-p.initialX)*align;
+  rat.y=p.initialY+(p.y-p.initialY)*align;
+  rat.vx=rat.vy=0;
+  p.height=FLOOR1_Y*(p.from+(p.to-p.from)*progress);
+  if(progress>=1&&G.floor!==p.to)switchFloor(p.to);
+  if(p.elapsed<p.align+1.46)return;
+  G.inPipe=false;G.pipe=null;
+  rat.inv=Math.max(rat.inv,.7);
+  sfx.pipeOut();
+}
+
+// 支撑物坍塌时保留脚下的世界坐标，直到落在同一位置的地面。
+function updateFall(dt){
+  const f=G.fall;
+  const y=CITYGAME.groundYAt(rat.x,rat.y)||0;
+  const previous=f.height;
+  f.speed=Math.min(23,f.speed+18*dt);
+  f.height=Math.max(y,f.height-f.speed*dt);
+  rat.vx=rat.vy=0;
+  if(ROOFS3.land(rat.x/TILE,rat.y/TILE,previous,f.height))return;
+  if(f.height>y)return;
+  G.fall=null;
+  C3.kick(.38,.16);
+}

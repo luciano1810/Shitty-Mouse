@@ -384,7 +384,7 @@ Tide.command=cmd=>{
     case 'hero':{
       if(G3.started)break;
       let reason='';
-      if(!G3.booted&&HERO3.get(a)){rat.hero=a;HERO3.save(a);}
+      if(!G3.booted&&HERO3.get(a)){rat.hero=a;HeroChoice.save(a);}
       else reason=G3.selectHero(a);
       if(reason)UI3.toast(reason,'warn');else sfx.click();
       break;

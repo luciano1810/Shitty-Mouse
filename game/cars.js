@@ -1,18 +1,4 @@
 // CL3 负责行车。这里保留任务车辆、交通参与者、打滑和事故的共享规则。
-/* 3D 中 3 格和 5 格宽的路都将两向车流分配到各自的半幅。
-   路网从正 X 朝东、正 Y 朝南，和曲线路网一样靠右通行。 */
-function gridLaneCenter(bands,start,positive){
-  const band=bands.find(b=>b[0]===start);
-  const width=band?band[1]-band[0]+1:3;
-  return (start+width*(positive?.75:.25))*TILE;
-}
-function laneY(ry0, dir){
-  return gridLaneCenter(CITY.roadsY,ry0,dir>0);
-}
-function laneX(rx0, dir){
-  return gridLaneCenter(CITY.roadsX,rx0,dir<0);
-}
-
 /* 补车点是否在镜头画面里。是的话换一条路，
    避免车在玩家眼前“凭空出现”。 */
 function carSpawnVisible(x, y){
@@ -127,23 +113,6 @@ function trafficGap(users,x,y,height,fx,fy,length,width,speed){
 /* =========================================================
    压到屎
    ========================================================= */
-const SLIP_DECAY = 0.62;
-const SLIP_FLOOR = 0.03;
-
-function initialCarSlipChance(p){
-  const base = (G.pursuit ? 0.40 : 0.35) + (p.runny || 0) * 0.25 + (p.smear || 0) * 0.05;
-  if (p.type === 'banana') return clamp(base + 0.15, 0.55, 0.85);
-  return clamp(base, 0.40, 0.70);
-}
-
-// 车身可能同时跨过同一条喷迹上的多个点。按车辆和本局排便序号去重，
-// 失效的旧迹也不能挡住车轮接触下一摊。
-function canSkidOn(vehicle,p){
-  if(p.debris||p.expired||p.flat||p.leak||p.grip<=0||p.carCool>G.t||p.slipChance<SLIP_FLOOR)return false;
-  if(G.pursuit && !p.fromRat)return false;
-  return !((G.pursuit||G).skidTrails?.get(vehicle)?.get(p.trailGroup)>G.t);
-}
-
 function isVolatileServiceCar(c){
   const k = c?.kind || c?.type || '';
   return k === 'ambulance' || k === 'fireTruck' || k === 'flatbed';

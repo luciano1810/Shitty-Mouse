@@ -833,7 +833,7 @@ const TideSewer = (() => {
     rat.y = (originZ+entryNode.z)*T;
     rat.vx = rat.vy = rat.dashT = rat.slipT = 0;
     rat.jumpY = rat.jumpVy = 0;
-    rat.onCar = false; rat.onPlatform = false; rat.rideCar = null;
+    playerSupport();
 
     // 立刻洗掉警犬气味并彻底清掉地面猫/住户追击！
     G.washT = Math.max(G.washT || 0, 18);

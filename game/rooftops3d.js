@@ -101,7 +101,7 @@ const ROOFS3=(()=>{
   function stand(r,x,z,y){
     rat.deck={roof:r,x,z,y};
     rat.x=x*TILE;rat.y=z*TILE;
-    rat.onCar=rat.onPlatform=false;rat.rideCar=null;rat.siteY=null;
+    playerSupport();rat.siteY=null;
   }
   function visit(b){
     const r=roof(b);

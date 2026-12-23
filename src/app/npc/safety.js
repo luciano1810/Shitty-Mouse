@@ -80,11 +80,14 @@ const NpcSafety=(()=>{
     const space=spaceAt(n);
     return (x,y)=>!safeSurface(x,y,floorAt(x*TILE,y*TILE,floor),space);
   }
+  function sameLevel(n,point){
+    return TideFire.same(point,spaceAt(n),n.deckY??floorAt(n.x,n.y,n.floor));
+  }
   function localFire(n,f){
-    return sameFire(f,n.deckY??floorAt(n.x,n.y,n.floor),spaceAt(n));
+    return f.life>0&&!f.sceneryOnly&&sameLevel(n,f);
   }
   function route(n,x,y,floor=n.floor){
     return findPath(n.x,n.y,x,y,floor,true,avoidCells(n,floor))||[];
   }
-  return {...safety,begin,burning,passable,unsafeGoal,avoidCells,localFire,fireNear,route};
+  return {...safety,begin,burning,passable,unsafeGoal,avoidCells,sameLevel,localFire,fireNear,route};
 })();

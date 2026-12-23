@@ -1,28 +1,10 @@
-function usePouch(){
-  if(rat.hero!=='hamster'||!rat.pouch||rat.gut>=CFG.gutEmpty)return;
-  feedGut(rat.pouch);rat.pouch=0;rat.usedPouchUntil=G.t+4;
-  addText(rat.x,rat.y-35,'取出存粮','#f1d997',14);
-}
 function eatIngredient(type,gain){
-  if(rat.hero==='hamster'&&!rat.pouch&&rat.gut>=CFG.gutMax*.6){
-    rat.pouch=Math.min(gain,CFG.eatGain);
-    feedGut(gain-rat.pouch);
-    addText(rat.x,rat.y-42,'存粮 +1','#f1d997',14);
-  }else feedGut(gain);
-  mixFood(type);
-  if(FOOD[type]?.energy){
-    refill(FOOD[type].energy);
-    rat.tired=Math.max(0,rat.tired-.25);
-  }
+  digest(type,gain);
   Casebook.event('taste',type);
   Comedy.emit('eat',{kind:type});
   G.evt?.onEat?.(gain);
   questTick('eat');
   if(BLENDS.includes(pooType()))questTick('recipe');
-}
-function mixFood(type){
-  rat.gutTypes.push(type);
-  if (rat.gutTypes.length>2) rat.gutTypes.shift();
 }
 
 function eat(f, idx, foods=G.foods){

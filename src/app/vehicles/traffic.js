@@ -455,7 +455,7 @@ const TrafficContact=(()=>{
     const upVy=clamp(2.8+spd*.36,3.4,7.6);
     const flightT=Math.max(.36,2*upVy/16.2);
     const horizSpeed=(flyDistTiles*TILE)/flightT;
-    rat.rideCar=null; rat.onCar=false; rat.carTopY=0;
+    playerSupport();
     rat.dashT=0; rat.charging=false; rat.charge=0; rat.pushed=null;
     rat.jumpY=Math.max(rat.jumpY||0,.14);
     rat.jumpVy=upVy;
@@ -484,10 +484,9 @@ const TrafficContact=(()=>{
   // 查询玩家脚下可落脚/可乘骑的车辆顶面（含 CL3 行驶/停靠车、路边停放车、停车场车、残骸、旧版 G.cars）。
   function carSupportAt(wx,wz,baseY,curJumpY=0,jumpVy=0,currentRide=null){
     if(G.inBuilding || G.floor!==0 || G.inHole || G.inPipe || G.fall ||
-       (typeof BAYRAIL!=='undefined' && BAYRAIL.active())) return null;
-    const surfFn=window.CONTACT3?.carSurfaceHeight;
+       BAYRAIL.active()) return null;
     let best=null;
-    function consider(carRef,kind,cx,cy,cz,len,wid,roof,scale,yaw,exploded,moving,mesh){
+    function consider(carRef,kind,cx,cy,cz,len,wid,roof,scale,yaw,exploded,moving,worldSpace=false){
       if(currentRide!==carRef && Math.abs(cy-baseY)>1.35) return;
       const sc=scale||1,L=len*sc,W=wid*sc;
       const dx=wx-cx,dz=wz-cz;
@@ -495,7 +494,7 @@ const TrafficContact=(()=>{
       const lz=dx*sy+dz*cyw,lx=dx*cyw-dz*sy;
       const pad=currentRide===carRef ? .14 : .08;
       if(Math.abs(lz)>L*.5+pad || Math.abs(lx)>W*.5+pad) return;
-      const localTop=surfFn ? surfFn(kind,len,wid,roof,sc,lx,lz,exploded) : (roof||wid*.82)*sc;
+      const localTop=CONTACT3.carSurfaceHeight(kind,len,wid,roof,sc,lx,lz,exploded);
       const absTop=cy+localTop;
       const relTop=Math.max(0,absTop-baseY);
       if(currentRide===carRef){
@@ -507,20 +506,18 @@ const TrafficContact=(()=>{
         if(curJumpY<relTop-margin) return;
       }
       if(!best || relTop>best.top){
-        best={top:relTop,absTop,car:carRef,mesh,kind,cx,cy,cz,yaw,len,wid,roof,scale:sc,lx,lz,moving,exploded};
+        best={top:relTop,absTop,car:carRef,worldSpace,kind,cx,cy,cz,yaw,len,wid,roof,scale:sc,lx,lz,moving,exploded};
       }
     }
-    if(typeof CL3!=='undefined' && CL3.nearCars){
-      CL3.nearCars(wx,wz,7.5,(c,mesh)=>{
-        if(!c.active || !mesh || c.drop>0) return;
-        consider(c,c.type,c.x,c.y,c.z,mesh.len,mesh.wid,mesh.roof,c.scale||1,
-          c.yaw+(c.effect?.skid||0),!!c.effect?.exploded,true,mesh);
-      });
-    }
-    for(const c of G.cars||[]){
+    CL3.nearCars(wx,wz,7.5,(c,mesh)=>{
+      if(!c.active || !mesh || c.drop>0) return;
+      consider(c,c.type,c.x,c.y,c.z,mesh.len,mesh.wid,mesh.roof,c.scale||1,
+        c.yaw+(c.effect?.skid||0),!!c.effect?.exploded,true,true);
+    });
+    for(const c of G.cars){
       if(c.dead) continue;
-      const yaw=window.CONTACT3?.carYaw ? CONTACT3.carYaw(c) : (Math.PI/2-(c.dir||0)*Math.PI/2);
-      consider(c,c.kind||'sedan',c.x/TILE,c.deckY||0,c.y/TILE,c.w/TILE,c.h/TILE,null,1,yaw,!!c.exploded,true,null);
+      const yaw=CONTACT3.carYaw(c);
+      consider(c,c.kind||'sedan',c.x/TILE,c.deckY||0,c.y/TILE,c.w/TILE,c.h/TILE,null,1,yaw,!!c.exploded,true);
     }
     const objs=MAP[0]?.objs;
     if(objs){
@@ -528,22 +525,18 @@ const TrafficContact=(()=>{
         if(o.broken || !o._carPose) continue;
         const p=o._carPose;
         if(Math.abs(p.x-wx)>6 || Math.abs(p.z-wz)>6) continue;
-        consider(o,p.kind||'sedan',p.x,p.y||0,p.z,p.len,p.wid,null,1,p.yaw||0,false,false,null);
+        consider(o,p.kind||'sedan',p.x,p.y||0,p.z,p.len,p.wid,null,1,p.yaw||0,false,false);
       }
     }
-    if(typeof CITYPARTS!=='undefined' && CITYPARTS.query){
-      for(const o of CITYPARTS.query(wx,baseY-.2,wz,5.5,2.5,'street')){
-        if(!o || o.destroyed || !o.vehiclePose) continue;
-        const p=o.vehiclePose;
-        consider(o,p.kind||'sedan',p.x,p.y||0,p.z,p.len,p.wid,null,1,p.yaw||0,false,false,null);
-      }
+    for(const o of CITYPARTS.query(wx,baseY-.2,wz,5.5,2.5,'street')){
+      if(!o || o.destroyed || !o.vehiclePose) continue;
+      const p=o.vehiclePose;
+      consider(o,p.kind||'sedan',p.x,p.y||0,p.z,p.len,p.wid,null,1,p.yaw||0,false,false);
     }
-    if(typeof CITYDAMAGE!=='undefined' && CITYDAMAGE.parkedWrecks){
-      for(const w of CITYDAMAGE.parkedWrecks()){
-        if(w.towed || w.scope!=='street' || (w.tow && w.tow.lift>.35)) continue;
-        if(Math.abs(w.x-wx)>6 || Math.abs(w.z-wz)>6) continue;
-        consider(w,w.kind||'sedan',w.x,w.base??0,w.z,w.len,w.wid,null,1,w.yaw||0,!!w.exploded,false,null);
-      }
+    for(const w of CITYDAMAGE.parkedWrecks()){
+      if(w.towed || w.scope!=='street' || (w.tow && w.tow.lift>.35)) continue;
+      if(Math.abs(w.x-wx)>6 || Math.abs(w.z-wz)>6) continue;
+      consider(w,w.kind||'sedan',w.x,w.base??0,w.z,w.len,w.wid,null,1,w.yaw||0,!!w.exploded,false);
     }
     return best;
   }
@@ -553,7 +546,7 @@ const TrafficContact=(()=>{
     if(rat.rideCar!==car) return;
     if(!car || !car.active || car.drop>0 || car.effect?.exploded || G.over || G.inHole || G.inPipe || G.inBuilding){
       const pop=!!(car?.effect?.exploded || car?.effect?.crashed);
-      rat.rideCar=null; rat.onCar=false; rat.carTopY=0;
+      playerSupport();
       if(pop) rat.jumpVy=Math.max(rat.jumpVy||0,3.2);
       return;
     }

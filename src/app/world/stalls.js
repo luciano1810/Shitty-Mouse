@@ -309,7 +309,7 @@ const TideStreetEcology=(()=>{
 
   return {
     update, reset, offer, use, supportAt, setBudget, stats,
-    activeVignettes: () => activeVignettes
+    destroyed:key=>destroyed.has(key),activeVignettes: () => activeVignettes
   };
 })();
 window.TideStreetEcology=TideStreetEcology;

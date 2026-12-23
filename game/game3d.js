@@ -14,7 +14,7 @@ const G3 = (function(){
     ready: false,
     get hero(){return HERO3.active.id;}
   };
-  rat.hero=HERO3.load().id;
+  rat.hero=HeroChoice.load().id;
 
   /* 模拟字段可能 undefined：统一走这个读取器 */
   const num = (v, d) => (typeof v === 'number' && isFinite(v)) ? v : d;
@@ -71,8 +71,6 @@ const G3 = (function(){
   let fpsAcc = 0, fpsN = 0, fpsT = 0, fpsShow = 0;
   let fallbackUI = null;
 
-  const baseDoPoop = doPoop;
-  const baseTryDash = tryDash;
 
   function doorFor(t){
     const o=t?.kind==='source'&&t.ref.obj;
@@ -341,7 +339,7 @@ const G3 = (function(){
     if (api.paused || !s || s.failed) return false;
     showEscapePrompt(s);
     if (s.empty) return false;
-    const pile=baseDoPoop(0.55,true);
+    const pile=releasePile(0.55,true);
     if (!pile) return false;
     G.pursuit.escapes++;
     Casebook.event('rebel');
@@ -519,31 +517,11 @@ const G3 = (function(){
   };
 
   // 释放当帧落地，后续动画不再改变落点或占用第二次冷却。
+  api.feedDrop=feedDrop;
   function feedDrop(p,noStop=false){
     const name=p.runny>=1?'poopFull':p.runny>=.33?'poopMid':'poopLight';
     feedEvent(name,{x:p.x,y:p.y,floor:p.floor,deckY:yOf(p),surface:p.stainSurface,noStop});
   }
-  doPoop = function(force){
-    if (catchSeq || G.over || api.paused || !api.started || TIDE_RUNAWAY.active()) return false;
-    const pile=baseDoPoop(force);
-    if (!pile)return false;
-    feedDrop(pile);
-    if (!I3.busy())I3.play('poop',null,null);
-    return true;
-  };
-
-  /* 键盘起跑已经有当帧的方向，直接使用它，避免延迟动作在松键后才发动。 */
-  tryDash = function(direction){
-    if (catchSeq) return;
-    if (direction?.run){
-      if (baseTryDash(direction)) I3.play('dash', null, null);
-      return;
-    }
-    if (!api.started || api.paused || I3.busy() || !I3.play('dash', null, baseTryDash)){
-      baseTryDash();
-    }
-  };
-
   /* =========================================================
      兜底模型：worker 模块缺席时也能跑
      ========================================================= */
@@ -681,7 +659,7 @@ const G3 = (function(){
     if(!hero || G.over || api.started)return '只能在开局前选择主角';
     if(hero===HERO3.active)return '';
     replacePlayer(hero);
-    HERO3.save(hero.id);
+    HeroChoice.save(hero.id);
     C3.snap();
     return '';
   };
@@ -2190,7 +2168,9 @@ const G3 = (function(){
         ratModel.group.position.y+=releaseLift;
       }
       ratModel.fitTail?.();
-      Burrow.pose(ratModel.group);
+      const depth=Burrow.depth();
+      ratModel.group.position.y-=depth*(HERO3.active.body.height+.085);
+      if(depth>=.999)ratModel.group.visible=false;
     }
 
     if (api._i3Floor !== G.floor){

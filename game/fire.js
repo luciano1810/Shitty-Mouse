@@ -244,7 +244,7 @@ const TideFire=(()=>{
     }
     return near.sort((a,b)=>a.d-b.d).slice(0,24).map(a=>a.row);
   }
-  return {local,same,hotAt,light,burstAt,spillFuel,igniteFuelAt,fuelCount:()=>fuelPools.length,fuelPools:()=>fuelPools,nearby,tick,douse,reset(){
+  return {local,same,hotAt,clearPath,light,burstAt,spillFuel,igniteFuelAt,fuelCount:()=>fuelPools.length,fuelPools:()=>fuelPools,nearby,tick,douse,reset(){
     wetSpots.length=fuelPools.length=cursor=nextSweep=0;burnt.clear();
   }};
 })();

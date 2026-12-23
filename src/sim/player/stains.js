@@ -1,6 +1,18 @@
+const POOP_MAX = 190;   // 地上同时存在的屎的上限
+// 触顶时批量清理，优先留下正在起作用的污迹。
+function prunePoops(){
+  if(G.poops.length<=POOP_MAX)return;
+  const inactive=p=>Number(!!(p.debris || p.flat || p.expired || p.grip<=0));
+  const ranked=G.poops.slice().sort((a,b)=>inactive(b)-inactive(a) || b.life-a.life);
+  const remove=new Set(ranked.slice(0,G.poops.length-POOP_MAX+12));
+  let write=0;
+  for(const p of G.poops)if(!remove.has(p))G.poops[write++]=p;
+  G.poops.length=write;
+}
+
 // 模型、鞋底、猫爪共用同一个外沿。车厢、桥面与楼梯有各自的空间判定，
 // 不查询投影位置下方的街道墙体。
-const Stains=(()=>{
+function createStains({puddleAt,grade,daylight}){
   const exposedCells=new Set(['=','y','c','a','z','g','o','t','w2','pit','x']);
   const rugs=new WeakMap();
   const trailWidth=.62;
@@ -40,8 +52,7 @@ const Stains=(()=>{
     if(override)return override;
     if(p.deckY!=null)return 'asphalt';
     if(onRug(map,x,z))return 'carpet';
-    if(p.exposed&&!p.floor && (W3.puddleAt(x,z) ||
-      CITYACT.nearFixtures(x,z,.47).some(o=>o.parts?.puddle?.visible)))return 'puddle';
+    if(p.exposed&&!p.floor && puddleAt(x,z))return 'puddle';
     return surfaceAt(p.x,p.y,p.floor);
   }
   function prepare(p,override){
@@ -66,13 +77,27 @@ const Stains=(()=>{
     p.bonusGrip=p.grip-baseGrip;
     return p;
   }
+  /* 车道上的屎单独记一层标识：车只认落在路上的 */
+  function markRoadPoop(p){
+    if(p.onSupport){p.onRoad=false;return p;}
+    if(rat.deck && Math.hypot(rat.x-p.x,rat.y-p.y)<TILE)p.deckY=rat.deck.y;
+    if(rat.bayTunnel&&p.fromRat&&p.deckY==null)p.deckY=grade(p.x/TILE,p.y/TILE);
+    p.onRoad = !rat.deck?.roof && (p.floor === 0) && (p.deckY!=null || isRoadPoint(p.x, p.y));
+    if(rat.siteY>.31 && Math.hypot(rat.x-p.x,rat.y-p.y)<TILE)p.deckY=rat.siteY;
+    // 落在路上：给它一个初始打滑概率（越稀越滑）
+    if (p.onRoad && p.slipChance === undefined && !p.debris){
+      p.slipChance = initialCarSlipChance(p);
+    }
+    return p;
+  }
+
   function add(p){
     if(!p.debris){
       markRoadPoop(p);
       prepare(p);
     }
     G.poops.push(p);
-    if(G.poops.length>POOP_MAX)prunePoops();
+    prunePoops();
     return p;
   }
 
@@ -81,10 +106,10 @@ const Stains=(()=>{
     if(p.debris)return;
     // Direct sunlight softens a sundae. Keep its original footprint as the
     // baseline so a second visit or a change of frame rate cannot compound it.
-    if(p.type==='ice' && p.exposed && DAY3.view.day>.6 && !G.weather?.rain &&
+    if(p.type==='ice' && p.exposed && daylight()>.6 && !G.weather?.rain &&
        G.weather?.type!=='snow' && p.grip>0){
       p.frozenR??=p.r;
-      p.thaw=Math.min(1,(p.thaw||0)+dt*DAY3.view.day/6);
+      p.thaw=Math.min(1,(p.thaw||0)+dt*daylight()/6);
       p.r=p.frozenR*(1+p.thaw*.85);
       p.smear=Math.max(p.smear||0,p.thaw*.85);
     }
@@ -113,4 +138,16 @@ const Stains=(()=>{
   }
   function reset(){away.clear();gripRemainder=0;}
   return {prepare,add,contact,trailWidth,age,park,resume,tick,reset,duration};
-})();
+}
+
+function updateMess(dt){
+  // 按实际铺开的面积算，稀的占得更大
+  let area = 0;
+  for (const p of G.poops){
+    const sp = p.r*(0.85 + (p.runny||0)*0.55) * (1 + clamp(p.smear||0,0,1)*0.5);
+    area += sp*sp / 1400;
+  }
+  // 两层都算：整栋房子一起脏
+  G.mess = Math.min(100, area*0.55 + G.poops.length*0.30);
+}
+function transitSlipTime(p){return POO[p.type]?.sticky?2.65:1.65;}

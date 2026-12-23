@@ -34,7 +34,8 @@ function resetSimulation(burrow,weather){
   G.ownerCatches = 0; G.ownerSlips = 0;
   G.catHits = 0; G.ownerHits = 0; G.npcStartles = 0;
   G.npcSlips = 0; G.npcSteals = 0; G.npcHitsMine = 0; G.crowdPeak = 0; G.npcPanics = 0; G.npcMops = 0;
-  G._npcTick = G.npcSpreadT = 0;
+  G._npcTick = G.npcSpreadT = G._ownerTick = 0;
+  G.wokeHouse = null;
   G.livedTime = 0; G.deathBy = '';
   G.quest=null;
 }
@@ -72,7 +73,7 @@ function resetPlayer(){
   // 出生在客厅正对电视的位置，开局视线自然落在电视、茶几果盘与扫地机上
   rat.x = HX(20.0)*TILE; rat.y = HY(12.2)*TILE;
   rat.vx = rat.vy = 0; rat.ang = -Math.PI * 0.5;
-  rat.cd = 0; rat.inv = 1.4; rat.bob = 0;
+  rat.cd = 0; rat.inv = 1.4; rat.bob = rat.stepT = 0;
   rat.gut = CFG.gutStart; rat.stamina = CFG.staminaMax;
   rat.sprinting = false;
   rat.dashT = 0; rat.dashCd = 0; rat.charging = false; rat.charge = 0;
@@ -82,7 +83,7 @@ function resetPlayer(){
   rat.slack = 0; rat.tired = 0; rat.dazed = 0;
   rat.prankLift=0; rat.windowCat=null;
   rat.jumpY=0; rat.jumpVy=0; rat.jumpBuf=0; rat.coyoteT=0; rat.glideT=0; rat.landSquash=0; rat.airPoops=0;
-  rat.onCar=false; rat.rideCar=null; rat.carTopY=0; rat.underCar=null;
+  playerSupport(); rat.underCar=null;
   rat.carFling=null; rat.carBatteredUntil=0; rat.carHitGraceUntil=0; rat.carHitBy=null;
   rat.gutTypes = ['cheese'];
   rat.pouch=0;rat.usedPouchUntil=-1;

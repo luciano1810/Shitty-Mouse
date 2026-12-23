@@ -37,8 +37,8 @@ const G = {
 };
 
 const rat = {
-  x:0, y:0, vx:0, vy:0, ang:0, cd:0, inv:0, bob:0,
-  gut:CFG.gutStart, stamina:CFG.staminaMax,
+  x:0, y:0, vx:0, vy:0, ang:0, cd:0, inv:0, bob:0, stepT:0,
+  gut:CFG.gutStart, gutTypes:['cheese'], stamina:CFG.staminaMax,
   sprinting:false, dashT:0, dashCd:0, dashVx:0, dashVy:0,
   charging:false, charge:0, chargeSrc:null, spray:null, poopTrail:null,
   leakCd:0,
