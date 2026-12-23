@@ -1,7 +1,7 @@
 // 可达性只引用本局的永久损毁记录。楼层缓存、临时关门和场景可见性均不代表目标已毁。
 const StoryRoutes=(()=>{
   const canVisit=site=>!CITYBREACH.ruined(site.id);
-  const running=id=>!BAYTRACK.hold(CITY3D.stationIndex.lines.get(id));
+  const {running}=BAYTRACK;
   const isCinema=b=>b.name==='星光影城'||b.use==='cinema';
   const screens=CITY3D.allBuildings.filter(isCinema).map(b=>({
     id:b.id,name:b.name,x:b.entrance.x,z:b.entrance.y-.5

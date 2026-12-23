@@ -35,7 +35,7 @@ function npcGetHitByCar(n, car){
     G.flash = Math.max(G.flash, 0.2);
     G.shake = 1.4; G.shakeT = 0.2;
     G.hitStop = 0.06;
-    questTick('npcroad', 1);
+    Assignments.tick('npcroad', 1);
   } else {
     popText(n.x, n.y - 36, '出车祸了', '#c8b8a0', 22);
   }

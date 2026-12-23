@@ -161,12 +161,12 @@
       task(id);
       for(const [event,needed] of stages){
         const stage=G.quest.stage;
-        questTick('not-a-goal');
+        Assignments.tick('not-a-goal');
         check(G.quest.progress===0&&G.quest.stage===stage,'filter '+id);
-        questTick(event,needed);
+        Assignments.tick(event,needed);
       }
       check(G.quest.done,'completion '+id);
-      questTick(stages.at(-1)[0],20);
+      Assignments.tick(stages.at(-1)[0],20);
     }
     check(G.questsDone===n+QUESTS.length&&before===G.pursuit.loss,'one reward per task, no extra loss');
     const id=G.quest.id;
@@ -179,7 +179,7 @@
     check(!badge('link.crash').unlocked&&badge('link.crash').value===1,'check-in task alone cannot award crash link');
     check(b.newBadges.length===new Set(b.newBadges).size&&b.newBadges.filter(name=>name===badge('first').name).length===1,
       'repeat tasks do not duplicate awards');
-    const rules=createAchievements(QUESTS,b.challenges);
+    const rules=createAchievements(QUESTS,b.challenges,CITY3D.railways.length,Object.keys(CATS).length);
     const prior={tasks:QUESTS.length,known:QUESTS.map(r=>r[0]),districts:b.challenges.map(c=>c[0]),unlocked:[]};
     rules.collect(prior,null);
     check(prior.unlocked.includes('districts')&&!prior.unlocked.includes('sprint')&&!prior.unlocked.includes('tour'),
@@ -293,7 +293,7 @@
     for(let i=0;i<210;i++)SITE3.update(1/60,{x:o.x0,z:o.z0});
     check(root?.count>=2&&district('site'),'load strikes two assets',root);
     check(badge('link.site').value===1&&badge('link.site').pair.challengeDone,'previous run task cannot count');
-    task('machines');questTick('machine');questTick('machine');
+    task('machines');Assignments.tick('machine');Assignments.tick('machine');
     check(badge('link.site').fresh,'challenge before assignment also awards link');
     check(correctLedger(),'worksite balance');
   }

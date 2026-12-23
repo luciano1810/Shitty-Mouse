@@ -62,7 +62,7 @@ function npcMakeCrowd(x, y, radius, cause, chance){
     const nowWatching=npcCrowdCount(x,y,240);
     G.crowdPeak = Math.max(G.crowdPeak || 0, nowWatching);
     addText(x, y - 58, n + ' 个人围过来了', '#c8d8ff', 12);
-    if (nowWatching >= 3) questTick('crowd', 1);
+    if (nowWatching >= 3) Assignments.tick('crowd', 1);
   }
 }
 

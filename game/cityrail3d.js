@@ -762,7 +762,7 @@ const BAYRAIL = (function(){
     const t=s.train;
     if(t && exitOnly(t) && !t.stop){leaveOnTrack(s);return;}
     if(!t?.stop || !t.open && !exitOnly(t))return;
-    if(t.stop.hubId!==s.st.hubId && typeof questTick==='function')questTick('citytrip',1);
+    if(t.stop.hubId!==s.st.hubId)Assignments.tick('citytrip',1);
     s.st=t.stop;s.line=t.line;s.preferred=t.line.id;
     s.level=hubFloor(hubOf(s.st),s.st.id);
     s.mode='platform';s.dir=t.leg.side;s.tangent=null;

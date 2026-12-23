@@ -172,7 +172,7 @@ function carSlip(c, p){
     c.chiliUntil=G.t+c.slipT+1.2;
   }
   G.carSlips++;
-  questTick('carslip', 1);
+  Assignments.tick('carslip', 1);
   Evidence.attach(c,p);
   const fee=bookIncident('carSlips',null,{asset:c,source:p,at:{x:c.x/TILE,z:c.y/TILE,scope:'street'}});
   const slipLabel = (c.kind==='ambulance'||c.type==='ambulance') ? '救护车打滑 '
@@ -271,7 +271,7 @@ function crashImpact(c,cause,other,fromRat){
     c.burnMax = c.burning;
   }
   G.carCrashes++;
-  questTick('carcrash', 1);
+  Assignments.tick('carcrash', 1);
 
   const big = cause === 'car';
   c.ratCrash = fromRat;
@@ -334,7 +334,7 @@ function explodeImpact(c){
 
   const fee = bookIncident(c.ratCrash && 'carExplodes', null, { at: { x: c.x / TILE, z: c.y / TILE, base: c.deckY || 0 } });
   G.carExplodes = (G.carExplodes || 0) + 1;
-  questTick('carexplode', 1);
+  Assignments.tick('carexplode', 1);
 
   popText(c.x, c.y - 52, fee ? '车辆爆炸 ' + fee : '车辆爆炸', '#ff7a4a', 34);
 
@@ -451,7 +451,7 @@ function catGetHit(c, car, train=false){
 
   const fee=bookIncident(mine && 'catHits',train?'train':undefined,{source});
   G.catHits = (G.catHits || 0) + 1;
-  if(mine&&!train)questTick('catcar', 1);
+  if(mine&&!train)Assignments.tick('catcar', 1);
 
   popText(c.x, c.y - 34, '猫被撞了 ' + fee, '#ffd76a', 30);
   burst(c.x, c.y, 20, c.def.body, 300);
@@ -482,7 +482,7 @@ function ownerGetHit(o, car){
 
   const fee=bookIncident(mine && 'ownerHits',null,{source:Evidence.actorHit(o,car)});
   G.ownerHits = (G.ownerHits || 0) + 1;
-  if(mine)questTick('ownercar', 1);
+  if(mine)Assignments.tick('ownercar', 1);
 
   popText(o.x, o.y - 40, '住户被撞 ' + fee, '#ff9a5a', 34);
   addText(o.x, o.y - 64, '车主正在打电话', '#ffc9a0', 13);

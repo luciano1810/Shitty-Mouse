@@ -177,7 +177,7 @@ const CITYACT=(()=>{
     }
 
     const sysRes=preview?null:TideWorldSystems.onCityActUse(rec,{earned:!!pts});
-    if(pts&&!preview)questTick('cityact',1);
+    if(pts&&!preview)Assignments.tick('cityact',1);
     const v = rec.variant.tint;
     if(rec.variant.effect)prank(rec);
     else switch (rec.type){

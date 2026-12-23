@@ -321,7 +321,7 @@ const CX = (function(){
     G.chaosKills = (G.chaosKills || 0) + 1;
     if (wasCat){
       G.catHits = (G.catHits || 0) + 1;
-      try{ if (typeof questTick === 'function') questTick('cathit', 1); }catch(e){}
+      Assignments.tick('cathit', 1);
     }
     try{ if (typeof hud === 'function') hud(); }catch(e){}
     return true;

@@ -15,10 +15,21 @@ for(const level of ['log','debug','info','warn','error']){
   };
 }
 console.assert=(ok,...args)=>{if(!ok)console.warn(...args);};
-var localStorage={
-  getItem(k){return Object.prototype.hasOwnProperty.call(Tide.prefs,k)?String(Tide.prefs[k]):null;},
-  setItem(k,v){if(Tide.prefs[k]!==String(v)){Tide.prefs[k]=String(v);Tide.changed=true;}},
-  removeItem(k){delete Tide.prefs[k];Tide.changed=true;}
+// 宿主注入原有的字符串键值。只在值变化时请求 Godot 原子写入。
+const Preferences={
+  get(key){return Object.hasOwn(Tide.prefs,key)?String(Tide.prefs[key]):null;},
+  set(key,value){
+    const next=String(value);
+    if(Tide.prefs[key]===next)return;
+    Tide.prefs[key]=next;
+    Tide.changed=true;
+  },
+  json(key){
+    const raw=this.get(key);
+    if(raw===null)return null;
+    try{return JSON.parse(raw);}catch{return null;}
+  },
+  save(key,value){this.set(key,JSON.stringify(value));}
 };
 const nativeTimers=new Map();
 let timerId=0;

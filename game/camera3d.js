@@ -160,48 +160,13 @@ const C3 = (function(){
     return (Math.abs(d - 3.10) < 0.02 || Math.abs(d - 2.25) < 0.02 || Math.abs(d - 1.65) < 0.02 || d >= 4.5) ? DEF.dist : d;
   }
 
-  function sanitize(src){
-    src = src || {};
-    return {
-      dist: cl(nv(migrateDist(src), DEF.dist), LIM.dist[0], LIM.dist[1]),
-      pitch: cl(nv(src.pitch, DEF.pitch), LIM.pitch[0], LIM.pitch[1]),
-      fov: cl(nv(src.fov, DEF.fov), LIM.fov[0], LIM.fov[1]),
-      sens: cl(nv(src.sens, DEF.sens), LIM.sens[0], LIM.sens[1]),
-      invertY: !!src.invertY,
-      autoCenter: !!src.autoCenter
-    };
-  }
-
-  function loadSettings(){
-    let raw = null;
-    try { raw = localStorage.getItem(CAM_KEY); } catch (e) {}
-    if (!raw) return;
-    try {
-      const o = JSON.parse(raw);
-      const s = sanitize(o);
-      settings.dist = s.dist;
-      settings.pitch = s.pitch;
-      settings.fov = s.fov;
-      settings.sens = s.sens;
-      settings.invertY = s.invertY;
-      settings.autoCenter = s.autoCenter;
-      pitch = s.pitch;
-      if (!o.v || o.v < 4) saveSettings();
-    } catch (e) {}
-  }
+  api.loadSettings = function(){
+    const saved=Preferences.json(CAM_KEY);
+    if(saved && typeof saved==='object')api.setSettings(saved);
+  };
 
   function saveSettings(){
-    try {
-      localStorage.setItem(CAM_KEY, JSON.stringify({
-        v: 4,
-        dist: settings.dist,
-        pitch: settings.pitch,
-        fov: settings.fov,
-        sens: settings.sens,
-        invertY: settings.invertY,
-        autoCenter: settings.autoCenter
-      }));
-    } catch (e) {}
+    Preferences.save(CAM_KEY,{v:4,...api.getSettings()});
   }
 
   function applyFov(offset){
@@ -450,7 +415,6 @@ const C3 = (function(){
   api.init = function(cam){
     camera=cam;
     _ray.far=40;
-    loadSettings();
     applyFov();
     api.reset();
   };

@@ -102,7 +102,7 @@ const TideDynamics=(()=>{
     const dx=o.x-rat.x/TILE,dz=o.z-rat.y/TILE;
     const a=Math.hypot(dx,dz)>.03?Math.atan2(dz,dx):rat.ang;
     if(G.t-(o.pushed??-10)<.28)return;
-    o.pushed=G.t;startPush(o);questTick('kick');
+    o.pushed=G.t;startPush(o);Assignments.tick('kick');
     const power=(({rat:1,capybara:o.mass>1?1.52:1.22,hamster:.87})[rat.hero]||1)*(dash?1.43:1);
     const cart=wheeled(o),drum=o.kind==='drum';
     const speed=power*(cart?4.7:drum?3.18:o.mass>.6?3.64:5.2);
@@ -289,7 +289,7 @@ const TideDynamics=(()=>{
       }
       if(!TIDE_RUNAWAY.active()&&!G.inHole&&!G.inPipe&&!G.fall&&distance<h.front+Math.min(.23,o.size[0]*.55)+.09&&Math.hypot(rat.vx,rat.vy)>14&&o.y<base+h.height+.11){
         if(rat.dashT>0)kick(o,true);
-        if(!(o.charged>G.t)){startPush(o);questTick('kick');o.charged=G.t+1.2;o.secondary=false;}
+        if(!(o.charged>G.t)){startPush(o);Assignments.tick('kick');o.charged=G.t+1.2;o.secondary=false;}
       }
     });
     const msg={serial,scope,base,burrow:!!(G.inHole||G.inPipe||G.fall||TIDE_RUNAWAY.active()||CONTACT3.inCover()),player:[x,z,rat.ang,h.height,h.waist,h.head,h.hip],dynamic,

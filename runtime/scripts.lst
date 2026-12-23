@@ -175,7 +175,9 @@ src/sim/world/surface.js
 src/sim/player/energy.js
 src/sim/frame.js
 src/sim/npc/households.js
-game/quest.js
+src/content/quests.js
+src/sim/tasks/assignments.js
+src/app/tasks/assignments.js
 game/news3d.js
 game/valuation3d.js
 src/sim/pursuit/rules.js
@@ -192,8 +194,9 @@ src/app/pursuit/dispatch.js
 src/app/pursuit/combat.js
 game/pursuit3d.js
 src/sim/settlement/close.js
-game/scores.js
-game/settle.js
+src/app/records/claims.js
+src/content/endings.js
+src/app/settlement/end.js
 game/report3d.js
 src/sim/environment/clock.js
 src/render/environment/daylight.js
@@ -403,8 +406,12 @@ src/app/world/preview.js
 src/app/controls.js
 src/app/world/round.js
 runtime/evidence.js
-runtime/achievements.js
-runtime/casebook.js
+src/content/achievements.js
+src/content/challenges.js
+src/sim/tasks/challenges.js
+src/app/records/casebook.js
+src/app/tasks/markers.js
+src/app/tasks/casebook.js
 runtime/senses.js
 src/sim/player/burrow.js
 src/app/player/burrow.js

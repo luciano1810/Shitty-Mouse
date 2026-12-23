@@ -79,7 +79,7 @@ const Senses=(()=>{
     if(a.state!=='chase'){a.path=[];a.pathT=0;}
   }
   function decoy(c){
-    if(CITYCATS.chasing(c))questTick('lure');
+    if(CITYCATS.chasing(c))Assignments.tick('lure');
     memory.delete(c);
     Evidence.attach(c,null);
   }

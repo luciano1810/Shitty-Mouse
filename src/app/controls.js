@@ -46,7 +46,7 @@ Tide.command=cmd=>{
     case 'story_pin':TideStory.pinQuest(a);break;
     case 'badge_task':Casebook.take(a);break;
     case 'clearScores':
-      if(G.over){saveScores([]);Tide.conclusion.result={rank:0,isBest:false,list:[]};}break;
+      if(G.over){saveClaims([]);Tide.conclusion.result={rank:0,isBest:false,list:[]};}break;
     case 'pause':
       if(!G3.started||G.over)return;
       if(a){if(CITYUI.isOpen())CITYUI.close();G3.pauseGame(true);}

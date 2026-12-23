@@ -26,12 +26,12 @@ function startSlide(c, p, dir){
 
   if (def.chaos){
     c.spicy=!!p.fromRat;
-    questTick('chaos');
+    Assignments.tick('chaos');
     c.chaos = Math.max(c.chaos, p.type==='chilmilk'?2.35:1.6);
     addText(p.x, p.y-40, '辣椒上头!', '#ff7a4a', 16);
     sfx.chaos();
   }
-  questTick('slip', 1);
+  Assignments.tick('slip', 1);
   addNoise(4, p.x, p.y);
 }
 
@@ -45,7 +45,7 @@ function slideChain(c){
   popText(p.x, p.y - 26, fee, '#ffe0a8', 20 + Math.min(10, G.chainBonus*2));
   ring(p.x, p.y, def.light, 6, 66 + G.chainBonus*12, 0.42);
   burst(p.x, p.y, 8 + G.chainBonus*3, def.light, 240);
-  if (def.chaos){c.spicy=!!p.fromRat;c.chaos = Math.max(c.chaos, 1.5);questTick('chaos');}
+  if (def.chaos){c.spicy=!!p.fromRat;c.chaos = Math.max(c.chaos, 1.5);Assignments.tick('chaos');}
   sfx.chain(Math.min(8, G.chainBonus + 2));
   G.hitStop = Math.max(G.hitStop || 0, 0.030);
   G.flash = Math.max(G.flash, 0.04 + Math.min(0.08, G.chainBonus*0.02));
@@ -65,7 +65,7 @@ function checkCatChain(poo){
       c.stun = Math.min(2.6, c.stun + 0.7);
       addText(c.x, c.y-26, '补刀 x'+G.chain+' '+chainFee, '#8fe8bf', 15);
       ring(c.x, c.y, '#8fe8bf', 6, 60, 0.4);
-      questTick('chain', 1);
+      Assignments.tick('chain', 1);
       break;
     }
   }

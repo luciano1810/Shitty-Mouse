@@ -297,7 +297,7 @@
       const p=G.pursuit,rec=Evidence.report();
       check(G.over&&G.lives===0&&G.deathBy==='nuclear'&&Tide.conclusion.entry.k==='nuclear','separate nuclear claim');
       check(Tide.conclusion.entry.t===Math.round(samples.survived)&&Tide.conclusion.entry.s===p.loss,'no survival credit for the rest of the sequence');
-      check(loadScores().filter(entry=>entry.k==='nuclear').length===1,'one nuclear entry in history');
+      check(loadClaims().filter(entry=>entry.k==='nuclear').length===1,'one nuclear entry in history');
       check(p.loss===rec.accounted&&p.loss===Object.values(p.ledger).reduce((a,b)=>a+b.amount,0),'claims and casebook reconcile',[p.loss,rec.accounted]);
       check(rec.chains.some(q=>q.kind==='cityWave'&&q.count>=a.count),'one citywide incident',rec.best?.count);
       samples.ruins=a.count;samples.zones=a.completed;samples.ledger=p.loss;
@@ -382,7 +382,7 @@
     finishLens('aisleLens',200);
     const entry=Casebook.snapshot().challenges.find(q=>q[0]==='shipwreck');
     check(TIDE_CAPSIZE.complete()&&TIDE_CAPSIZE.fatal()&&G.over&&G.lives===0&&G.deathBy==='shipwreck','fatal submersion');
-    check(entry[3]&&entry[4]&&loadScores().filter(q=>q.k==='shipwreck').length===1,'one maritime claim',entry);
+    check(entry[3]&&entry[4]&&loadClaims().filter(q=>q.k==='shipwreck').length===1,'one maritime claim',entry);
     const book=Evidence.report();
     // 本次事故越过 15 万门槛，附加餐费和船损属于同一事件的两笔明细。
     const {broken,satire}=G.pursuit.ledger,ship=broken.lines['潮声号客轮沉没'];

@@ -30,12 +30,12 @@ function releasePile(force, escaping=false){
   if (overEdge){
     addText(dropAt.x, dropAt.y - 20, '越过栏杆，掉到马路上', '#c8d8ff', 12);
     ring(dropAt.x, dropAt.y, '#c8d8ff', 6, 46, 0.4);
-    questTick('terrace', 1);
-    questTick('carover', 1);
+    Assignments.tick('terrace', 1);
+    Assignments.tick('carover', 1);
   } else if (rat.deck?.roof){
-    questTick('terrace',1);
+    Assignments.tick('terrace',1);
   } else if (!onRail && !G.floor && !G.inBuilding && !G.inPipe && (rat.deck || onRoad(dropAt.x, dropAt.y))){
-    questTick('carover', 1);
+    Assignments.tick('carover', 1);
   }
   G.total++;
   Casebook.event('drop',kind,{poo,escaping});
@@ -43,8 +43,8 @@ function releasePile(force, escaping=false){
 
   // 连拉
   const liquid=runny>=CFG.runnyThreshold;
-  if (liquid) questTick('runny', 1);
-  questTick('poop', 1);
+  if (liquid) Assignments.tick('runny', 1);
+  Assignments.tick('poop', 1);
 
   G.combo = G.comboT > 0 ? G.combo + 1 : 1;
   G.comboT = 2.4;

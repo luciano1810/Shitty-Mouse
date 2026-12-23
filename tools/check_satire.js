@@ -87,8 +87,8 @@
     assert.equal(report.items.reduce((s,r)=>s+r.amount,0),actual);
     assert.equal(report.requests.length,10);
     assert.equal(entry.rate,0);assert.equal(entry.payout,0);assert.ok(entry.denial);
-    assert.equal(loadScores().find(r=>r.d===entry.d&&r.s===actual).denial,entry.denial);
-    const archive=JSON.parse(localStorage.getItem('tide.casebook.v1'));
+    assert.equal(loadClaims().find(r=>r.d===entry.d&&r.s===actual).denial,entry.denial);
+    const archive=Preferences.json('tide.casebook.v1');
     assert.equal(archive.lines.length,4);assert.equal(archive.breeds.length,Object.keys(CATS).length);
     assert.equal(new Set(archive.unlocked).size,archive.unlocked.length);
     start();

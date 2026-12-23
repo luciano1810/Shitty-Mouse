@@ -4,18 +4,14 @@ const AU_VOL_KEY = { master:'sm.audio.master', music:'sm.audio.music', sfx:'sm.a
                      amb:'sm.audio.amb', ui:'sm.audio.ui', muted:'sm.audio.muted' };
 
 function auVolGet(kind){
-  try{
-    const v = localStorage.getItem(AU_VOL_KEY[kind]);
-    if (v == null) return AU_VOL_DEF[kind];
-    const n = parseFloat(v);
-    return isFinite(n) ? clamp(n, 0, 1) : AU_VOL_DEF[kind];
-  }catch(e){ return AU_VOL_DEF[kind]; }
+  const value=parseFloat(Preferences.get(AU_VOL_KEY[kind]));
+  return Number.isFinite(value)?clamp(value,0,1):AU_VOL_DEF[kind];
 }
-function auVolSet(kind, v){
-  try{ localStorage.setItem(AU_VOL_KEY[kind], String(v)); }catch(e){}
+function auVolSet(kind,v){
+  Preferences.set(AU_VOL_KEY[kind],v);
 }
 function auMuteGet(){
-  try{ return localStorage.getItem(AU_VOL_KEY.muted) === '1'; }catch(e){ return false; }
+  return Preferences.get(AU_VOL_KEY.muted)==='1';
 }
 
 const AU = {

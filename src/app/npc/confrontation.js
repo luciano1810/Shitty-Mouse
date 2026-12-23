@@ -26,7 +26,7 @@ function npcKnockDown(n, ang){
   n.state='downed';n.t=0;n.downT=1.05;n.fear=1.18;n.path=[];
   npcDropFood(n,9);npcSay(n,'panic',true);
   G.npcStartles=(G.npcStartles||0)+1;
-  questTick('npcscream',1);
+  Assignments.tick('npcscream',1);
   Evidence.attach(n,rat);
   const fee = bookIncident('npcStartles',null,{source:n});
   n.ratIncidentUntil=G.t+n.downT;
@@ -54,7 +54,7 @@ function npcSteal(n){
     addText(n.x, n.y - 56, n.name + '：哎！那是我的！', '#e8cf9a', 11);
     ring(n.x, n.y, FOOD[type].hex, 5, 34, 0.35);
     sfx.npcSteal();
-    questTick('npcsteal', 1);
+    Assignments.tick('npcsteal', 1);
     npcPanic(n, 2, true);
     return true;
   }

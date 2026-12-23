@@ -353,7 +353,7 @@ function tideBoot(){
   ]){
     if(typeof fn!=='function')throw new Error('src/app/'+file+'.js -> '+name+' missing');
   }
-  try{const s=JSON.parse(localStorage.getItem('sm3.cam'));if(s)C3.setSettings(s);}catch(_){}
+  C3.loadSettings();
   return tideSnapshot();
 }
 function tideTick(seconds,commands){

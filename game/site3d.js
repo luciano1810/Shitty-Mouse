@@ -1103,7 +1103,7 @@ const SITE3=(()=>{
        Math.hypot(a.x-rat.x,a.y-rat.y)<=a.r))return false;
     o.run=3.5;
     Evidence.begin('machine',o.name+' · '+actions[o.type],o,{x:o.x0,z:o.z0});
-    questTick('machine');
+    Assignments.tick('machine');
     UI3.toast(o.name+' · '+actions[o.type],'info');
     sfx.click();addNoise(11,o.x0*TILE,o.z0*TILE);
     return true;

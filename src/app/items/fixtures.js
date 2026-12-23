@@ -111,7 +111,7 @@ const CityFixtures=(()=>{
     if(msg)addText(a.wx,a.wz-22,msg,'#9ee3d5',13);
     ring(a.wx,a.wz,kind==='hydrant'?'#8cdcff':'#ffda87',8,kind==='hydrant'?145:52,.5);
     sfx.click();
-    questTick('cityact',1);
+    Assignments.tick('cityact',1);
     return true;
   }
   function talk(n){

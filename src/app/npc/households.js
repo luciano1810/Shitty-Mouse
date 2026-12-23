@@ -8,7 +8,7 @@ const {nearestThreatOwner,ownerAlertFromWitness,ownerPoopKO,ownerSeesRat,ownerSl
 },{
   popText,sfx,
   wake(o){
-    questTick('wake',1);
+    Assignments.tick('wake',1);
     TideStory.onAction('ownerWake',o.x,o.y,o.floor||0,{wokeOwner:true});
     if(o.houseLabel==='你自己的窝')OpeningScene.onPlayerEvent('ownerWake');
     sfx.ownerWake();
@@ -16,7 +16,7 @@ const {nearestThreatOwner,ownerAlertFromWitness,ownerPoopKO,ownerSeesRat,ownerSl
   beginSlip:(o,p)=>Antics.humanSlip(o,p),
   slip:(o,p)=>Comedy.slip(o,p),
   slipped(o,p){
-    questTick('ownerslip',1);
+    Assignments.tick('ownerslip',1);
     Evidence.attach(o,p);
     Mischief.beginSlide(o,p);
     return this.claim(p);
@@ -27,7 +27,7 @@ const {nearestThreatOwner,ownerAlertFromWitness,ownerPoopKO,ownerSeesRat,ownerSl
   mopped:(o,p)=>Antics.mopped(o,p),
   special:(o,dt)=>Antics.step(o,dt),
   capture:o=>Capture.catchOwner(o),
-  lost(){questTick('escape',1);Casebook.event('lost');},
+  lost(){Assignments.tick('escape',1);Casebook.event('lost');},
   footstep(o,speed){
     AU.emit('footstep',{x:o.x,y:o.y,surface:surfaceAt(o.x,o.y,o.floor),speed});
   }

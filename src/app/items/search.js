@@ -34,7 +34,7 @@ function finishSearch(src){
   Casebook.event('find',src);
   if(src.obj?.kind==='coffee'&&!src.city)TideDynamics.fruit();
   const type = src.loot.length ? src.loot.shift() : pick(src.per?.length?src.per:DEFAULT_LOOT);
-  if (src.city) questTick('citysearch',1);
+  if (src.city) Assignments.tick('citysearch',1);
 
   const food=ItemStore.dropFood({x:bx,y:by,type,floor:src.floor,source:src.key,seed:Math.random()*TAU});
   G.evt?.onSearch?.(food,src);

@@ -51,7 +51,7 @@ function npcSlipCheck(n, dt, piles=G.poops){
 
   if(!n.flop?.cup||n.carry!=='coffee')npcDropFood(n,24);
   if(n.rail)BAYRAIL.witness(n);else npcMakeCrowd(n.x,n.y,230,'slip',.5);
-  questTick('npcslip', 1);
+  Assignments.tick('npcslip', 1);
 }
 
 // 触发倒地 NPC「彻底埋了」崩溃演出：记分、炸场围观、进入三阶段动画。

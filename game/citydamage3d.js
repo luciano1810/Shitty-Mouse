@@ -328,7 +328,7 @@ const CITYDAMAGE=(()=>{
     else if(vehicle||explosive(t)||craft==='aircraft'){
       WRECK3.scatter(center,'glass',14,1.46);
       if(vehicle){
-        G.carCrashes=(G.carCrashes||0)+1;questTick('carcrash',1);
+        G.carCrashes=(G.carCrashes||0)+1;Assignments.tick('carcrash',1);
       }
       // 停放车辆纯靠冲撞绝不自动爆炸：撞毁仅变报废残骸并漏油；只有咬破油箱后引火/辣椒屎，或被爆炸/大火波及才起火爆炸！
       if(vehicle && !craft && (o._fuelPunctured || indirect) && typeof TideFire!=='undefined' && TideFire.spillFuel){
@@ -815,7 +815,7 @@ const CITYDAMAGE=(()=>{
     const {vehicle,fromRat,large}=e,p={...e.p,fromRat};
     const roll=large?blastRoll(6.5,1.98,1.88,2.22):vehicle?blastRoll(5.5,1.68,1.54,1.82):blastRoll(4.35,1.42,1.32,1.49);
     if(vehicle){
-      G.carExplodes=(G.carExplodes||0)+1;questTick('carexplode',1);
+      G.carExplodes=(G.carExplodes||0)+1;Assignments.tick('carexplode',1);
     }
     if(e.wreck){
       e.wreck.exploded=true;e.wreck.burning=0;e.wreck.delayEntry=null;

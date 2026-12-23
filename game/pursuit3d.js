@@ -44,7 +44,7 @@ const PURSUIT=(()=>{
     Comedy.slip(u,poo);
     G.ownerSlips++;
     Claims.record('ownerSlips',null,{source:poo});
-    questTick('ownerslip',1);
+    Assignments.tick('ownerslip',1);
     sfx.slip();
     popText(u.x,u.y-22,'滑倒！','#ffe69a',18);
     return true;

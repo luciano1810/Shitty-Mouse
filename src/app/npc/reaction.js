@@ -127,7 +127,7 @@ function npcStartle(n, power){
   burst(n.x, n.y, 8, '#c8b8a0', 170);
   sfx.startle();
   addNoise(14, n.x, n.y, n.rail);
-  questTick('npcscream', 1);
+  Assignments.tick('npcscream', 1);
 
   if ((n.persona.chase || n.persona.key !== 'timid') && n.grudge >= 2){
     n.state = 'rage'; n.t = 0;

@@ -3,8 +3,8 @@ function eatIngredient(type,gain){
   Casebook.event('taste',type);
   Comedy.emit('eat',{kind:type});
   G.evt?.onEat?.(gain);
-  questTick('eat');
-  if(BLENDS.includes(pooType()))questTick('recipe');
+  Assignments.tick('eat');
+  if(BLENDS.includes(pooType()))Assignments.tick('recipe');
 }
 
 function eat(f, idx, foods=G.foods){

@@ -10,6 +10,8 @@ const BAYTRACK=(function(){
   let city,clock=0,root,assets,score=newStats(),liveTrains=[];
   const service=RailService.interruptions();
   const {fault,hold}=service;
+  const running=id=>!hold(CITY3D.stationIndex.lines.get(id));
+  const served=st=>CITY3D.stationIndex.hubOf(st).lines.some(running);
   const stock=[];
   let lastPosition=new WeakMap();
   const {profile,spread,pathOffset,footing,stairY,serviceU,recesses}=RailSection;
@@ -864,5 +866,5 @@ const BAYTRACK=(function(){
   }
   return {build,record,recordStructure,hideItem,breachEdge,collapseSpan,collapsePier,collapseStationTrack,addStationRuin,blastAt,gapAt,
     get clock(){return clock;},stair,walk,drop,
-    update,trainAt,hold,fault,stationFault,reset,stats,trackInfo,status};
+    update,trainAt,hold,fault,running,served,stationFault,reset,stats,trackInfo,status};
 })();

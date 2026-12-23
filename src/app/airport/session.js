@@ -120,9 +120,9 @@ const AirportSession=(()=>{
     const g=inside&&lv&&!G.inBuilding.riding&&z>42&&gates.find(q=>
       x>=q.x-1.51&&x<=q.axis+1.65&&TIDE_STRUCTURE.available(q.id));
     const walked=g?.id||'',cabin=g&&z>55.9&&Math.abs(x-g.axis)<=1.65?g.id:'';
-    if(walked&&walked!==s.walkGate)questTick('jetway');
+    if(walked&&walked!==s.walkGate)Assignments.tick('jetway');
     if(cabin&&cabin!==s.inCabin){
-      questTick('board');
+      Assignments.tick('board');
       if(!visited.has(cabin)){s.flyers++;visited.add(cabin);Luggage.call();}
     }
     s.walkGate=walked;s.inCabin=cabin;

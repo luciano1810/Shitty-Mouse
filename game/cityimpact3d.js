@@ -314,7 +314,7 @@ const CITYIMPACT=(function(){
     return {y:h,wet};
   }
   function wreckCar(fromRat,asset,at,indirect=false){
-    G.carCrashes++;questTick('carcrash',1);
+    G.carCrashes++;Assignments.tick('carcrash',1);
     if(fromRat)PURSUIT.record('carCrashes',null,{indirect,asset,at});
   }
   function registerWreck(p,yaw,kind,len,wid){
@@ -368,7 +368,7 @@ const CITYIMPACT=(function(){
     stats.landings++;
     if(!b.train){
       G.carExplodes=(G.carExplodes||0)+1;
-      questTick('carexplode',1);
+      Assignments.tick('carexplode',1);
     }
     const r=b.train?3.15:1.47;
     blast({...p,base:p.y,fromRat:b.fromRat},b.train);

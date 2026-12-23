@@ -1,6 +1,6 @@
 // Stable IDs are the only part saved. Lifetime milestones can be reconstructed from an
 // older casebook. The two halves of a paired achievement must come from the same run.
-function createAchievements(quests,challenges){
+function createAchievements(quests,challenges,lineCount,breedCount){
   const list=[],byId=new Map();
   function add(group,id,name,hint,goal=1,read=null){
     const item={group,id,name,hint,goal,read};
@@ -65,10 +65,10 @@ function createAchievements(quests,challenges){
   anecdote('recursive','禁止套娃','保洁员在自己正清理的污迹上滑倒');
   anecdote('late','让子弹飞一会儿','一坨落地 15 秒后仍能引发事故');
   anecdote('parcel','物流奇迹','让装着猫的纸箱跨越两个房间');
-  anecdote('civil','文明乘车','每条线车厢里各留一坨，可跨局',CITY3D.railways.length,b=>b.lines?.length||0);
+  anecdote('civil','文明乘车','每条线车厢里各留一坨，可跨局',lineCount,b=>b.lines?.length||0);
   anecdote('review','五星好评','同一地标酒店弄脏床、沙发和马桶',3);
   anecdote('salary','带薪拉屎','一局在同一办公楼定损 10 万元');
-  anecdote('equal','一视同仁','让每个品种的猫都滑倒过，可跨局',Object.keys(CATS).length,b=>b.breeds?.length||0);
+  anecdote('equal','一视同仁','让每个品种的猫都滑倒过，可跨局',breedCount,b=>b.breeds?.length||0);
   anecdote('whale','金融巨鳄','单独一坨的累计定损超过 100 万元');
   anecdote('calm','情绪稳定','卡皮巴拉在大事故旁 6 秒内进食');
   anecdote('witness','目击证鼠','近看自己引发的大事故，余波后再看 4 秒');

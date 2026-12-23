@@ -73,7 +73,7 @@ function dribble(){
     if (G.pursuit) PURSUIT.record('drips');
   }
   G.drips = (G.drips||0) + 1;
-  questTick('drip', 1);
+  Assignments.tick('drip', 1);
 
   // 滴的量小，但确实在耗料
   rat.gut = Math.max(0, rat.gut - CFG.dripCost);

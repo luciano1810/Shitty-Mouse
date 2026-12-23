@@ -16,7 +16,7 @@ function visualSettings(){
     if(cycles.includes(data.cycle))cfg.cycle=data.cycle;
     if(Number.isFinite(data.start) && data.start>=0 && data.start<24)cfg.start=data.start;
   }
-  try{ settings(JSON.parse(localStorage.getItem(key))); }catch(e){}
+  settings(Preferences.json(key));
   const time=createCityClock(cfg);
   const light=daylight(time,{
     district:()=>CITY3D.districtAt(rat.x/TILE,rat.y/TILE),
@@ -64,7 +64,7 @@ function visualSettings(){
       resetRate();
       if(R3.renderer)R3.applyQuality();
     }
-    localStorage.setItem(key,JSON.stringify(cfg));
+    Preferences.save(key,cfg);
   }
   // 改动分辨率会重建帧缓冲。按多个采样窗口降档，回升更慢，避免来回跳档。
   let last=0, total=0, count=0, debt=0, scale=1, hold=0;
