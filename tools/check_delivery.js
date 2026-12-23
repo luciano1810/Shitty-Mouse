@@ -39,7 +39,7 @@
   for(let i=0;i<12;i++){G.t+=1/30;DeliveryTraffic.update(1/30);updateNPCs(1/30);}
   assert.ok(eb1.crashed,'reckless e-bike collided with car after cooldown');
   assert.ok(!Passengers.riding(eb1.rider),'rider dismounted into normal G.npcs slip physics');
-  assert.equal(eb1.rider.state,'slip','rider enters real npc.js slip state on crash');
+  assert.equal(eb1.rider.state,'slip','rider enters NPC slip state on crash');
   assert.ok(eb1.cleaner&&G.npcs.includes(eb1.cleaner),'sanitation cleaner spawned as real G.npcs entry');
   assert.ok(G.foods.length>=3,'e-bike crash spilled takeaway food onto street');
   // Follow the cleaner from a legal sidewalk location until the bike is upright.
@@ -50,7 +50,7 @@
     G.t+=1/30;DeliveryTraffic.update(1/30);updateNPCs(1/30);
     if(cleaner.state==='mop')sawMop=true;
   }
-  assert.ok(sawMop,'cleaner ran real npc.js mop state at crash site');
+  assert.ok(sawMop,'cleaner ran NPC mop state at crash site');
   assert.ok(eb1.cleanedFood,'cleaner swept up spilled takeaway food');
   assert.ok(eb1.righted,'scooter righted after cleanup');
   finite(eb1.mesh);

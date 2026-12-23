@@ -5,7 +5,7 @@ const PURSUIT=(()=>{
   const {attack,windup}=PursuitCombat;
   const {dispatch}=Reinforcements;
   const unlocked=role=>PursuitRules.unlocked(G.pursuit,role);
-  const chase=createPursuitWalk({TILE,rat,G,dist,npcClearPath,resolveTile,humanStride,
+  const chase=createPursuitWalk({TILE,rat,G,dist,npcClearPath:(a,b)=>npcClearPath(a,b),resolveTile,humanStride,
     route:u=>CITYCATS.humanRoute(u),
     forbidden:(x,z)=>CITY3D.isSea(x,z)||CITY3D.railBedAt(x,z)
   });

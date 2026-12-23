@@ -167,7 +167,7 @@ function poopLandedAtFeet(p, skip){
       n.restT=0;n.activity=null;n.path=[];n.pathT=0;
       if(!n.seatMix && d>1 && n.state==='walk'){
         const ux=(n.x-p.x)/d,uy=(n.y-p.y)/d;
-        if(typeof npcPassable==='function' && npcPassable(n.x+ux*20,n.y+uy*20,11)){
+        if(npcPassable(n.x+ux*20,n.y+uy*20,11)){
           n.vx=ux*120;n.vy=uy*120;n.avoidingPoop=true;
         }
       }

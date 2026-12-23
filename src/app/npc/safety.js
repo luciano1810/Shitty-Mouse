@@ -82,8 +82,8 @@ const NpcSafety=(()=>{
   function localFire(n,f){
     return sameFire(f,n.deckY??floorAt(n.x,n.y,n.floor),spaceAt(n));
   }
-  function route(n,x,y){
-    return findPath(n.x,n.y,x,y,n.floor,true,avoidCells(n,n.floor))||[];
+  function route(n,x,y,floor=n.floor){
+    return findPath(n.x,n.y,x,y,floor,true,avoidCells(n,floor))||[];
   }
   return {...safety,begin,burning,passable,unsafeGoal,avoidCells,localFire,fireNear,route};
 })();

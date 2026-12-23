@@ -10,7 +10,7 @@
 const NPC_KINDS = {
   shopper: { name:'顾客', speed: 56, shirt:['#5a7a9a','#8a6a8a','#7a8a5a','#a86a6a','#c8b090'],
     tops:['coat','sweater','shirt','raincoat'], props:['shopping','bag','umbrella','none'],
-    scale:[0.90,1.10], girth:[0.92,1.26], reach:31, gait:'normal' },
+    scale:[0.90,1.10], girth:[0.92,1.26], reach:30, gait:'normal' },
   walker:  { name:'路人', speed: 74, shirt:['#6a6a7a','#8a5a5a','#5a6a5a','#7a6a4a','#4a5a72'],
     tops:['tee','hoodie','shirt','coat'], props:['bag','headphones','umbrella','none','none'],
     scale:[0.92,1.16], girth:[0.86,1.20], reach:34, gait:'normal' },
@@ -43,7 +43,7 @@ const NPC_KINDS = {
     scale:[0.88,1.06], girth:[0.90,1.22], reach:30, gait:'normal' },
   drunk:   { name:'醉汉', speed: 34, shirt:['#7a6a5a','#8a5a4a','#5a6a7a'],
     tops:['shirt','coat','tee'], props:['bottle','bottle','none'],
-    scale:[0.90,1.12], girth:[1.02,1.30], reach:30, gait:'drunk' }
+    scale:[0.90,1.12], girth:[1.02,1.30], reach:28, gait:'drunk' }
 };
 
 /* ---------- 性格 ----------
