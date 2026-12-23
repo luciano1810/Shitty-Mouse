@@ -149,7 +149,7 @@
   assert.ok(heatCar.crashed && heatCar.burning>0,'持续火烤累积达标(>=3.0)后引燃车辆');
   G.cars.length=0;
 
-  // 1i. 街面易爆与起火源拓展：小吃摊/配电柜可引爆，售货机/霓虹灯破坏短路起火
+  // 1i. 物件的实际类型决定是否引爆、漏电、短路或只产生碎片。
   cleanRun();
   G.t=25;
   const makeProp=(x,z,type)=>{
@@ -159,24 +159,29 @@
     CITYPARTS.commit();
     return o;
   };
-  const stall=makeProp(125,125,'foodStall');
-  Evidence.within(Evidence.begin('dash','撞翻小吃摊',stall,{x:125,z:125}),()=>{
-    assert.equal(CITYDAMAGE.damage(stall,6,false,true),true,'小吃摊应可被破坏');
-  });
-  assert.equal(CITYDAMAGE.stats().waiting,1,'小吃摊煤气罐破坏后应进入起火引爆队列');
-
-  const cab=makeProp(135,125,'utilityCabinet');
-  Evidence.within(Evidence.begin('dash','撞毁配电柜',cab,{x:135,z:125}),()=>{
-    assert.equal(CITYDAMAGE.damage(cab,6,false,true),true,'配电柜应可被破坏');
-  });
-  assert.equal(CITYDAMAGE.stats().waiting,2,'配电柜破坏后应同时触发短路起火爆炸队列');
-
-  const firesBefore=G.fires.length;
-  const vend=makeProp(145,125,'vendingMachine');
-  Evidence.within(Evidence.begin('dash','撞毁售货机',vend,{x:145,z:125}),()=>{
-    assert.equal(CITYDAMAGE.damage(vend,6,false,true),true,'售货机应可被破坏');
-  });
-  assert.ok(G.fires.length>firesBefore,'售货机/电器破坏后应产生短路明火');
+  function smash(x,type){
+    const prop=makeProp(x,125,type);
+    Evidence.within(Evidence.begin('dash','撞毁设施',prop,{x,z:125}),()=>{
+      assert.ok(CITYDAMAGE.damage(prop,6,false,true),type+' 应可被破坏');
+    });
+  }
+  smash(125,'foodStall');
+  smash(145,'vendingMachine');
+  assert.equal(CITYDAMAGE.stats().waiting,0,'摊位本身没有独立气罐');
+  assert.equal(G.fires.length,0,'普通售货机破碎不自燃');
+  const random=Math.random;
+  try{
+    Math.random=()=>.20;
+    smash(135,'utilityCabinet');
+    assert.equal(CITYDAMAGE.stats().electricZones,1,'配电柜漏电');
+    assert.equal(G.fires.length,0,'短路不一定起火');
+    Math.random=()=>.19;
+    smash(155,'utilityCabinet');
+    assert.equal(G.fires.length,1,'短路点燃局部小火');
+  }finally{Math.random=random;}
+  assert.equal(CITYDAMAGE.stats().waiting,0,'配电柜不进入爆炸队列');
+  smash(165,'gasTank');
+  assert.equal(CITYDAMAGE.stats().waiting,1,'独立气罐破坏后应引爆');
   assertBalanced('after street explosive and spark-fire props');
 
   // 1j. 辣椒屎打滑撞毁直接起火 + 辣椒屎贴着抛锚车烤燃 + 汽水气泡屎爆开引爆油桶与抛锚车

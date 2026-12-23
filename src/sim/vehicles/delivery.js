@@ -1,5 +1,9 @@
 // 电动车的车主在翻车时保留。只有报废、回收或人员退场才解除归属。
 const DeliveryRide=(()=>{
+  function bike(rider){
+    const vehicle=Passengers.riding(rider);
+    return vehicle?.type==='ebike'?vehicle:null;
+  }
   function sync(eb,unit){
     const r=eb.rider,yaw=eb.heading;
     r.x=eb.x-Math.sin(yaw)*.12*unit;
@@ -32,7 +36,7 @@ const DeliveryRide=(()=>{
     board(eb,n,unit);
     return true;
   }
-  return {sync,board,fall,usable,resume};
+  return {bike,sync,board,fall,usable,resume};
 })();
 
 // 让行、侧移与路口决策只读当前路况。模拟坐标为像素，路网坐标为米。

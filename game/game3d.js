@@ -1968,9 +1968,10 @@ const G3 = (function(){
       mdl.group.visible = true;
       let y = 0;
       if (yBaseFor){
-        if (Passengers.riding(o)){
+        const bike=DeliveryRide.bike(o);
+        if (bike){
           // 骑手随车座升降，避免单独采样路沿高度或复用上一帧的地面高度。
-          y=Passengers.riding(o).baseY+(o.prankLift||0);
+          y=bike.baseY+(o.prankLift||0);
         } else if (yBaseFor === yOf && !o.launched && !o.rail && o.deckY === undefined && !G.inBuilding && G.floor === 0){
           if (mdl._yVal !== undefined && Math.abs(o.x - mdl._yX) + Math.abs(o.y - mdl._yY) < 10){
             y = mdl._yVal;

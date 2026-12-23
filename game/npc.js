@@ -2064,7 +2064,7 @@ function updateNPCs(dt,background=false){
     if(background && (n.dead || n.launched || n.burning || !['walk','cross'].includes(n.state)))continue;
     /* ---- 死：躺一会儿，从人行道另一头再来 ---- */
     if (n.dead){
-      if (Passengers.riding(n)) DistrictPlay.onRiderDisturbed(n);
+      if (DeliveryRide.bike(n)) DistrictPlay.onRiderDisturbed(n);
       if(n.deathKind==='engine')continue;
       /* 焦尸/炸尸躺得久一点；deadT 到了就重生，重生会清空燃烧痕迹 */
       if (n.burning) n.burning = 0;
@@ -2083,7 +2083,7 @@ function updateNPCs(dt,background=false){
 
     /* ---- 抛飞：CX 在时由 CX.update 积分，这里只同步状态、跳过状态机 ---- */
     if (n.launched){
-      if (Passengers.riding(n)) DistrictPlay.onRiderDisturbed(n);
+      if (DeliveryRide.bike(n)) DistrictPlay.onRiderDisturbed(n);
       if (cxOn){
         n.state = 'launched';
         if (n.bubble){
@@ -2126,7 +2126,7 @@ function updateNPCs(dt,background=false){
     n.bob += dt * (2 + Math.hypot(n.vx,n.vy)*0.045);
     let stepPX = n.x, stepPY = n.y;
     npcTickEmotion(n,dt);
-    if(Passengers.riding(n)){
+    if(DeliveryRide.bike(n)){
       if(n.burning || n.onFire || n.state!=='walk'){
         DistrictPlay.onRiderDisturbed(n);
         stepPX = n.x; stepPY = n.y;
