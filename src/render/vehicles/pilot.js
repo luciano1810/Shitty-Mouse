@@ -34,7 +34,9 @@ const PilotView=(()=>{
   // all following positions come from the actual moving frame.
   function camera(cam,a,pre,reducedMotion){
     if(!a||a.stage==='panel')return;
-    const dt=a.time-a.since,age=a.touch==null?-2:a.time-a.touch;
+    const dt=a.time-a.since;
+    // 撞地前 0.8 秒开始横移，接地后换用实际触地时间，镜头沿同一条弧线继续。
+    const age=a.touch!=null?a.time-a.touch:a.falling?dt-a.dropout:-2;
     const enter=a.stage==='pull'?ease((dt-.07)/.65):1;
     if(a.stage==='pull'){
       const k=ease((dt-.53)/(pre-.53));

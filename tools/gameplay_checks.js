@@ -518,7 +518,7 @@
     if(!tracked)return;
     const a=TIDE_RUNAWAY.state(),local=TIDE_FRAME.inside();
     const xy=local?TIDE_FRAME.at(rat.x/TILE,rat.y/TILE):[rat.x/TILE,rat.y/TILE];
-    const pos=new THREE.Vector3(xy[0],a?.y||0,xy[1]);
+    const pos=new THREE.Vector3(xy[0],a?.y??G3.ratPose().y,xy[1]);
     const cam=local?TIDE_FRAME.camera(R3.camera.position):R3.camera.position.clone();
     if(tracked.last){
       tracked.step=Math.max(tracked.step,pos.distanceTo(tracked.last));
