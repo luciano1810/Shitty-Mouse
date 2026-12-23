@@ -59,7 +59,8 @@ const NpcSafety=(()=>{
     }
     if(role==='cat')return !CITYCATS.forbidden(x/TILE,y/TILE)&&!isBlockedAt(x,y,8);
     if(role==='visitor')return !contactWorld.ready||!contactWorld.blocked(x,y,11,0,1.65);
-    if(role!=='owner')return npcPassable(x,y,11);
+    // 送货、碰撞和过街会让人置身车道。允许在原车道内撤离，路边的人仍按人行道选路。
+    if(role!=='owner')return isRoadPoint(n.x,n.y)?npcGroundClear(x,y,11):npcPassable(x,y,11);
     const b=n.box;
     if(onRoad(x,y)||b&&!G.inBuilding&&(x<b.x0*TILE-40||x>(b.x1+1)*TILE+40||
         y<b.y0*TILE-40||y>(b.y1+1)*TILE+40))return false;

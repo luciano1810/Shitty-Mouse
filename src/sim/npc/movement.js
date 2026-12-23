@@ -16,7 +16,10 @@ function pedestrianMotion(query){
   }
 
   function npcPassable(x,y,r=11,self=null){
-    if(isRoadPoint(x,y)||!query.allowed(x/TILE,y/TILE))return false;
+    return !isRoadPoint(x,y)&&npcGroundClear(x,y,r,self);
+  }
+  function npcGroundClear(x,y,r,self=null){
+    if(!query.allowed(x/TILE,y/TILE))return false;
     return contactWorld.ready?
       !contactWorld.blocked(x,y,r,0,1.42,self):!isBlockedAt(x,y,r);
   }
@@ -246,7 +249,7 @@ function pedestrianMotion(query){
        注意：这里以前用 nearestFreeSpot，而它可能返回路面本身，
        于是人被"顶"在原地不动，看起来就是一道空气墙。 */
     const onRoadNow = isRoadPoint(n.x, n.y);
-    const allowRoad = (n.state === 'cross' || n.fear >= 1.0 ||
+    const allowRoad = (onRoadNow&&n.avoidingHazard || n.state === 'cross' || n.fear >= 1.0 ||
                        (n.state === 'flee' && n.fear >= 0.5) ||
                        n.state === 'slip' || n.state === 'rage' ||
                        n.state === 'burn' || n.state === 'shelter' ||
@@ -303,5 +306,5 @@ function pedestrianMotion(query){
     else if(n.walkSpeed>8 && !['slip','notice','curious'].includes(n.state))facing=Math.atan2(my,mx);
     n.ang+=Math.atan2(Math.sin(facing-n.ang),Math.cos(facing-n.ang))*(1-Math.exp(-dt*9));
   }
-  return {integrateWalk,npcClearPath,npcCross,npcCrossDir,npcFollowPath,npcMakeRoom,npcNearestSidewalk,npcPassable};
+  return {integrateWalk,npcClearPath,npcCross,npcCrossDir,npcFollowPath,npcMakeRoom,npcNearestSidewalk,npcGroundClear,npcPassable};
 }

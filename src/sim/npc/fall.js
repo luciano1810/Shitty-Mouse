@@ -2,7 +2,9 @@
 const FallBody=(()=>{
   function size(n){
     const s=n.look.scale;
-    return {length:.69*s,reach:0,radius:.37*s,tilt:0};
+    // 失衡时的肘、手在躯干前方。握手机和杯子的手也要计入躺平前的净空。
+    const arms=.32*s;
+    return {length:.69*s,arms,reach:arms,radius:.37*s,tilt:0};
   }
   function clear(space,body,x,z,c=1,s=0,reach=body.reach){
     for(let i=-3;i<=3;i++){
@@ -18,7 +20,7 @@ const FallBody=(()=>{
   }
   function pose(body,time,left){
     body.tilt=tilt(time,left);
-    body.reach=body.length*Math.sin(body.tilt*Math.PI*.5);
+    body.reach=body.arms+(body.length-body.arms)*Math.sin(body.tilt*Math.PI*.5);
   }
   return {size,clear,pose};
 })();

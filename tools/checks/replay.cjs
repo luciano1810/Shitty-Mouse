@@ -27,7 +27,8 @@ function open(root, seed = 73591, prefs = {}, trace = false) {
   for (const [index, file] of files.entries()) {
     let code = read(file);
     if (trace && !file.endsWith('three.min.js')) {
-      code = code.replace(/^(function (?:update|draw|updateNPCs|updateOwner|moveRat|updateFall|updatePipe|ratSmashCheck|updateCat|updateGut|updateEvents|checkCatch|updatePoops|hud)\([^)]*\)\s*\{)/gm,
+      // 主循环的 update/draw/hud 与各模块内部的同名方法分开。角色更新可在工厂内声明。
+      code = code.replace(/^(?:function (?:update|draw|hud)|[ \t]*function (?:updateNPCs|updateOwner|moveRat|updateFall|updatePipe|ratSmashCheck|updateCat|updateGut|updateEvents|checkCatch|updatePoops))\([^)]*\)\s*\{/gm,
         (m) => m+'__trace("'+m.match(/function (\w+)/)[1]+'",arguments[0]);');
     }
     run(code, file);

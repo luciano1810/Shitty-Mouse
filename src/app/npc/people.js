@@ -1,6 +1,6 @@
 // 核心步行和社交使用同一套路面、车流、可通行区与语音查询。
 const {integrateWalk,npcClearPath,npcCross,npcCrossDir,npcFollowPath,npcMakeRoom,
-    npcNearestSidewalk,npcPassable}=pedestrianMotion({
+    npcNearestSidewalk,npcGroundClear,npcPassable}=pedestrianMotion({
   allowed(x,z){
     if(!G.inBuilding)return !newBayRoads.ramp(x,z,.4)&&!CITY3D.stationApproachAt(x,z);
     return G.inBuilding.id!=='xinwancheng'||newBayRoads.customers(G.inBuilding.level,x,z);
