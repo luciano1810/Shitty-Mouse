@@ -409,7 +409,10 @@ runtime/world_encounters_extra.js
 runtime/world_encounters_more.js
 runtime/world_encounters.js
 runtime/world_systems.js
-runtime/street_ecology.js
+src/sim/items/platforms.js
+src/render/items/stalls.js
+src/content/systems/street.js
+src/app/world/stalls.js
 runtime/sewer_network.js
 runtime/indoor_systems.js
 runtime/comedy.js

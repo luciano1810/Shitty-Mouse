@@ -136,12 +136,9 @@ const TideIndoorSystems = (() => {
       if (o.broken) continue;
       const topY = FURNITURE_TOP[o.kind];
       if (!topY) continue;
-      const x0 = o.x, z0 = o.y, x1 = o.x + (o.w || 1), z1 = o.y + (o.h || 1);
-      if (wx < x0 - 0.14 || wx > x1 + 0.14 || wz < z0 - 0.14 || wz > z1 + 0.14) continue;
-      if (curJumpY >= topY - 0.18 && (jumpVy <= 0.6 || curJumpY >= topY - 0.06)) {
-        if (!best || topY > best.top) {
-          best = { top: topY, moving: false, car: null, platform: o };
-        }
+      const hw=(o.w||1)/2,hd=(o.h||1)/2;
+      if((!best||topY>best.top)&&ItemPlatforms.supports(wx,wz,curJumpY,jumpVy,o.x+hw,o.y+hd,hw,hd,topY)){
+        best={top:topY,moving:false,car:null,platform:o};
       }
     }
     return best;

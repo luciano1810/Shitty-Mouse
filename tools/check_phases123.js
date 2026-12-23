@@ -112,7 +112,7 @@
       def: { name: '大排档夜宵摊', label: '掀翻', food: 'chili', effect: 'oil', claim: 680, loose: [], platforms: [] },
       tx: 186, tz: 82, wx: 186.5, wz: 82.5, x: 186.5 * T, y: 82.5 * T, baseY: 0, yaw: 0,
       group: new THREE.Group(), gasMesh: new THREE.Group(), hasGasCylinder: true, gasExploded: false,
-      platforms: [], disturbed: false, broken: false, looseSpawned: true, highFoodSpawned: true
+      platforms: [], disturbed: false, broken: false, looseSpawned: true
     };
     vigMap.set('test-night', fakeNight);
     setRat(186.5, 82.5);
@@ -163,6 +163,24 @@
     const awningPl = firstVig.platforms[firstVig.platforms.length - 1];
     const sup = TideStreetEcology.supportAt(awningPl.x, awningPl.z, firstVig.baseY, awningPl.top + 0.05, -0.5);
     assert.ok(sup && Math.abs(sup.top - awningPl.top) < 0.05, '支持鼠视角跳上摊位台面/雨棚平台');
+    const topFood=firstVig.food||ItemStore.dropFood({x:awningPl.x*T,y:awningPl.z*T,floor:0,
+      deckY:awningPl.base+awningPl.top,type:'cheese'});
+    setRat(awningPl.x,awningPl.z);
+    updateFoods(1/60);
+    assert.ok(G.foods.includes(topFood),'站在雨棚下不能隔着平台吃到高处的食物');
+    rat.jumpY=sup.top;updateFoods(1/60);
+    assert.ok(!G.foods.includes(topFood),'跳到同一平台后可以进食');
+    assert.equal(eat(topFood,G.foods.indexOf(topFood)),false,'失效的拾取不能再次进食');
+    rat.jumpY=0;
+
+    const bucket=TideDynamics.spawn('eco/bucket','bucket',firstVig.wx,firstVig.baseY,firstVig.wz,'street');
+    TideDynamics.release(bucket);
+    assert.ok(!bucket.broken&&!bucket.poured,'卸载摊位不会打碎水桶或洒水');
+    const restored=TideDynamics.spawn('eco/bucket','bucket',firstVig.wx,firstVig.baseY,firstVig.wz,'street');
+    TideDynamics.destroy(restored);
+    assert.ok(restored.broken&&restored.poured,'重新加载后打碎水桶才洒水');
+    assert.ok(!TideDynamics.spawn('eco/bucket','bucket',firstVig.wx,firstVig.baseY,firstVig.wz,'street'),
+      '已毁的散件不能通过离开再回来刷新');
     // 验证桌底隐蔽
     const coverPl = firstVig.platforms.find(p => p.coverUnder);
     if (coverPl) {
