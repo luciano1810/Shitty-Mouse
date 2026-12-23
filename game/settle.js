@@ -47,5 +47,5 @@ function gameOver(kind='unknown'){
   Casebook.finish(entry);
   const story=TideStory.resolveEnding(kind);
   Tide.conclusion={title:t[0],reason:t[1],...claim,result,report,story};
-  sfx.gameOver();
+  musicBank.stop();
 }

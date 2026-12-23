@@ -10,6 +10,7 @@ for(const {path:file} of [...manifest.scripts,...manifest.diagnostics]){
   new vm.Script(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),{filename:file});
 }
 const c=require('./checks/plans.cjs');
+const deeds=require('../src/content/data/deeds.js');
 require('../game/cityinteract3d.js');
 const actions=new Set(CITYACT.catalog().find(d=>d.type==='activity').variants.map(v=>v.key));
 const themes={},equipped=new Set();
@@ -414,7 +415,7 @@ for(const f of marketLots.filter(f=>f.marketCourt)){
 check(exchange.floors.length===5&&exchange.officeLevels===2&&exchange.shops===27&&exchange.gates.length===7,
   'marina programme',exchange.floors.length,exchange.shops,exchange.gates.length);
 check(city.newBay?.floors===7&&city.newBay.services===26&&city.newBay.shops===18,'new bay programme',city.newBay);
-check(city.buildings===TIDE_DEEDS.length+TIDE_DEEDS.fringe.length+3+marketShops.length,'lost buildings',city.buildings,TIDE_DEEDS.length);
+check(city.buildings===deeds.length+deeds.fringe.length+3+marketShops.length,'lost buildings',city.buildings,deeds.length);
 check(city.floors===3658+city.market.levels+5+7,'lost levels',city.floors);
 for(const h of c.stations){
   const building=c.getBuilding(h.buildingId);
