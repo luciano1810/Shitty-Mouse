@@ -35,8 +35,8 @@ const TIDE_KIT=(()=>{
   function signMaterial(title,sub,bg,fg,ratio,accent){
     const key=[title,sub,bg,fg,ratio,accent].join('|');
     if(labels.has(key))return labels.get(key);
-    const canvas=inkCanvas(Math.max(128,Math.min(1024,Math.round(ratio*164))),Math.round(canvas.width/ratio));
-    const w=canvas.width,h=canvas.height,c=canvas.getContext('2d');
+    const w=clamp(Math.round(ratio*164),128,1024),h=Math.round(w/ratio);
+    const canvas=inkCanvas(w,h),c=canvas.getContext('2d');
     c.fillStyle=bg;c.fillRect(0,0,w,h);
     if(accent){c.fillStyle=accent;c.fillRect(0,0,w,h*.047);}
     c.textAlign='center';c.textBaseline='middle';
