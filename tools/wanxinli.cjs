@@ -1,4 +1,5 @@
 // Concept massing in metres. +Z faces the plaza. Run with node tools/wanxinli.cjs
+Object.assign(global,require('../src/worldgen/buildings/special/newbay/form.js'))
 const T=require('../game/three.min.js'), fs=require('fs'),path=require('path')
 for(const central of (process.argv.includes('--central')?[true]:[false,true])){
 const slug=central?'xinwancheng':'wanxinli'

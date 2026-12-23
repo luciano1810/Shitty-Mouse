@@ -1252,7 +1252,7 @@
       const next=CITYDAMAGE.damage(target,1,false,true);
       const before=target.hp;
       CITYDAMAGE.damage(target,20,false,true);
-      const copy=CITYDAMAGE.roomPlan(CI3.plan(CITY3D.getBuilding(t.id),p.level));
+      const copy=CITYDAMAGE.roomPlan(FloorPlans.generate(CITY3D.getBuilding(t.id),p.level));
       indicators.damage={ok:!next&&before>0&&target.broken&&G.pursuit.loss>score&&
         !!copy.objs.find(o=>o.wreckKey===target.wreckKey&&o.broken),lost:target.wreckKey,points:G.pursuit.loss-score};
     }else if(mode==='terminalDamage'){

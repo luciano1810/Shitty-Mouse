@@ -135,7 +135,7 @@
       ['环贸中心',1,['copy']],['南湾酒店',0,['wedding']],['南湾酒店',1,['buffet']],
       ['南湾酒店',2,['gym']],['中城购物中心',0,['belt','cart','door']],['中城购物中心',1,['cart']]
     ]){
-      const building=CITY3D.allBuildings.find(o=>o.name===name),plan=CI3.plan(building,level);
+      const building=CITY3D.allBuildings.find(o=>o.name===name),plan=FloorPlans.generate(building,level);
       const grid=[],free=[];
       plan.grid.forEach((row,j)=>{
         const y=j+plan.y0;

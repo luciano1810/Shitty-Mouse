@@ -1472,10 +1472,10 @@ const CONTACT3 = (function(){
       }
       // Furniture occupies tiles for routing, but the player touches the
       // actual seat edge and shelving, including the gap above the cushions.
-      if(plan.newBay)for(const b of BAY_INTERIORS.bays)if(b.level===plan.level){
+      if(plan.newBay)for(const b of newBayShops.bays)if(b.level===plan.level){
         const j=Math.floor(b.z-.8);
         for(let i=Math.floor(b.x-2.45);i<=b.x+2.45;i++)
-          if(BAY_INTERIORS.bayCell(plan.level,i+.5,j+.5))next.cells.set(key(i,j),true);
+          if(newBayShops.bayCell(plan.level,i+.5,j+.5))next.cells.set(key(i,j),true);
       }
       // The metre grid is for planning. The gallery has its own curved
       // lining, shop fittings and balustrades at their actual coordinates.

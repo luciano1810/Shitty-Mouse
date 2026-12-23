@@ -1744,7 +1744,7 @@ const Chapter2Arcade=(()=>{
     if(isInStarlightBuilding()){
       const cur=typeof CITYGAME!=='undefined'&&CITYGAME.current?CITYGAME.current():null;
       const b=G.inBuilding.building,lv=G.inBuilding.level||0;
-      const plan=cur?.plan||(typeof CI3!=='undefined'&&CI3.plan?CI3.plan(b,lv):null);
+      const plan=cur?.plan||FloorPlans.generate(b,lv);
       if(plan){
         if(lv===0){
           syncIndoorCinemaLobby(b,plan);

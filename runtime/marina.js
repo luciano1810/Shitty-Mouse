@@ -252,7 +252,7 @@ const TIDE_MARINA=(()=>{
   function stage(level,finish){
     if(loaded?.plan.level!==level){
       clearPreview();
-      const b=CITY3D.getBuilding(m.id),plan=CITYDAMAGE.roomPlan(CI3.plan(b,level));
+      const b=CITY3D.getBuilding(m.id),plan=CITYDAMAGE.roomPlan(FloorPlans.generate(b,level));
       loaded={plan,built:null,advance:CI3.prepare(b,level,plan),prewarm:null};
       if(!finish)return loaded;
     }

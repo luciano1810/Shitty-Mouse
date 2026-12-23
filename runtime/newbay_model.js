@@ -1,21 +1,6 @@
 // Metres, local +X west and +Z north. Both the model viewer and city use these surfaces.
 function newBayGeometry(T,mesh){
-// Sweep the street envelope around fixed transit clearances. X points west.
-function sweep(x,y,z){
- const {sin,cos,abs,max,min}=Math
- const ease=t=>{t=min(1,max(0,t));return t*t*(3-2*t)}
- const side=ease((abs(x)-8)/24)
- const upper=ease((y-9)/11)
- const reach=ease((abs(z)-8)/10)
- const wing=ease((abs(x)-8)/9)
- const arc=sin((abs(x)-8)*.151)
- const bend=wing*(3.25*arc-1.45*side)
- const dz=z>0?bend+(x<0?.7:-.6)*wing:-(bend*.76+wing*.6)
- const dx=side*(2.95*sin(z*.147-.32)+Math.sign(x)*(1.7*cos(z*.147)-.85))
- const roof=ease((y-16.25)/4)
- const rise=roof*(1.28*sin(x*.139+.48+z*.054)+.73*cos(z*.165-.43))
- return [x+dx+upper*1.35*sin(z*.117)*wing,y+rise,z+reach*dz]
-}
+const sweep=newBaySweep
 // Tessellate long edges before bending a panel so its trim and glass stay aligned.
 function curvedPanel(geo,vertical=false){
  const pos=geo.attributes.position,idx=geo.index?.array,out=[],faces=[]
@@ -125,79 +110,6 @@ function label(g,x,y,z,angle){
 }
 return {paneAt,shape,label,sweep}
 }
-// The east row tapers before the neighbouring building at X = 658.
-// Shared world-space openings and finished boundaries. The blue concourse is
-// one storey below the market. The red concourse shares the office floor.
-const newBayCore=[[622,228,625,230],[627,226,630,230]]
-const newBayMarketSteps={x:634.5,half:1.56,top:228.1,run:7,steps:22}
-const newBayOffice=[
- [[597,224.2],[597,235.8],[606,236.45],[631,236.45],[642,235.8],[642,224.2]],
- [[597,224.2],[597,226.4],[601,230.9],[606,233.8],[611,234.75],[625,234.75],[639,233.7],[642,233],[642,224.2]]
-]
-const newBayTree={x:619.464737,z:221,seat:5.16,seatTop:.53,soil:3.1,soilTop:.7}
-const newBayAtrium={
- rx:9.3,rz:5.35,top:1.0,
- contains(x,z){return ((x-newBayTree.x)/this.rx)**2+((z-newBayTree.z)/this.rz)**2<1}
-}
-const newBayGallery={offset:12.18,half:1.25,toe:217,top:225,steps:20,rail:1.16}
-// Shared seam for the floor, ceiling and curved wall contacts.
-const newBayShell=(()=>{
- const {sweep}=newBayGeometry(),points=[]
- function add(x,z){
-  const [a,,b]=sweep(x,0,z)
-  points.push([Math.max(-33.7,Math.min(33.7,a)),z>15&&x>=-8&&x<=17?17.38:Math.max(-17.7,Math.min(17.7,b))])
- }
- for(const side of [1,-1]){
-  for(let i=-28;i<=28;i++)add(side*i,side*16.68)
-  for(let j=1;j<9;j++){
-   const t=j*Math.PI/18
-   add(side*(28+4.65*Math.sin(t)),side*(12+4.68*Math.cos(t)))
-  }
-  for(let j=12;j>=-12;j--)add(side*32.65,side*j)
-  for(let j=1;j<9;j++){
-   const t=j*Math.PI/18
-   add(side*(28+4.65*Math.cos(t)),-side*(12+4.68*Math.sin(t)))
-  }
- }
- const edges=points.map(([x,z],i)=>{
-  const [a,b]=points[(i+1)%points.length]
-  return {x:newBayTree.x-(a+x)/2,z:221-(b+z)/2,w:Math.hypot(a-x,b-z)+.09,yaw:Math.atan2(z-b,a-x)}
- })
- function inside(x,z){
-  const u=newBayTree.x-x,v=221-z
-  let odd=false
-  for(let i=0,j=points.length-1;i<points.length;j=i++){
-   const [a,b]=points[i],[c,d]=points[j]
-   if((b>v)!==(d>v)&&u<a+(v-b)*(c-a)/(d-b))odd=!odd
-  }
-  return odd
- }
- return {points,edges,inside}
-})()
-function newBayEntry(){
- const hub=CITY3D.stations.find(h=>h.id==='central')
- const q=CITY3D.entryPoint(hub,0,(BAYENTRY.outer-1.46)/2)
- return {hub,x:q.x,z:q.z,w:BAYENTRY.outer+1.46,d:3.26}
-}
-function newBayPlanter(s,i){
- const east=s<0
- return {x:s*(13+i*(east?7.05:8)),z:27.5-i*i*.46,r:east?3.38:3.7}
-}
-// Model and gameplay share the two open porches and their actual pier widths.
-// The metro access in the north porch is set back from the threshold.
-const newBayArcades=[-1,1].map(nz=>{
- const w=nz<0?18:14,cx=619.464737,cz=221+nz*18
- const piers=[]
- for(const side of [-1,1]){
-  const u=side*(w/2-.85)
-  piers.push([u,17.9,1.62,4.32,3.3],[u,19.6,1.64,4.3,.28])
- }
- const openings=[]
- for(let x=Math.floor(cx-w/2+1.67);x<cx+w/2-1.67;x++){
-  openings.push({x,z:cz-(nz>0?1:0),cx:x+.5,cz,nx:0,nz})
- }
- return {w,cx,cz,nz,piers,openings}
-})
 function newBayParts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX,directZ,roof,indoor=false,stockShelf,shop,counter}){
  const {cos,sin,PI}=Math,tau=2*PI
  const shell='f5f5ed',ink='133340',aqua='158c95',copper='cd663f',lime='badd56',wood='d89e67',fern='347e60',pale='c9e4df'
@@ -243,7 +155,7 @@ function newBayParts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX
   for(const [l,t,r,b] of newBayCore){
    const hole=new T.Path()
    for(const [x,z] of [[l,t],[r,t],[r,b],[l,b]]){
-    const a=newBayTree.x-x,d=newBayTree.z-z
+    const [a,d]=newBayFrame.point(x,z)
     hole[x===l&&z===t?'moveTo':'lineTo'](a*cos(angle)-d*sin(angle),-a*sin(angle)-d*cos(angle))
    }
    hole.closePath();slab.holes.push(hole)
@@ -276,7 +188,7 @@ function newBayParts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX
  }
  }
  function envelope(){
- layer('陶板外墙与北门廊',35)
+ layer('陶板外墙与北门廊',35,null,7)
  const light='65f9ed',warm='ffd28c',bronze='bc754d',pane='245462',sand='e4d3bc'
  const porcelain='ede6d9',umber='985535',recess='26434a'
  // Solid spandrels flank recessed windows. Return piers form deep reveals.
@@ -373,7 +285,7 @@ function newBayParts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX
  }
  box(ink,0,5.3,indoor?18.35:17.42,14.9,1.93,.45)
  sign('新 湾 城    NEW BAY CITY',0,5.3,indoor?18.61:17.68,14.1,1.68)
- layer('斜墙与双翼绿化屋面',35)
+ layer('斜墙与双翼绿化屋面',35,null,8)
  wall(0,15.36,18,5.36,10.35)
  // The line passes through two unobstructed end portals at Z=4.5.
  wall(0,-16,55,5.35,10.35)
@@ -426,7 +338,7 @@ function newBayParts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX
  // Keep the outer setback on a consistent bearing while curling the two
  // inner eaves around the skylight. The entire assembly shares one mapping.
  roof({T,mesh,paneAt,shell,porcelain,umber,fern,clear})
- layer('曲线花园与户外露台',35)
+ layer('曲线花园与户外露台',35,null,9)
  function planter(x,y,z,w,d){
   box(sand,x,y+.21,z,w,.42,d)
   box(fern,x,y+.49,z,w-.14,.26,d-.14)
@@ -460,8 +372,8 @@ function newBayParts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX
  function galleries(){
  const shops=[['鲜花','咖啡','书报','烘焙','便利','药房'],['直播间','影音','数码','设计店','快闪','展廊'],['甜品','茶室','西餐','面馆','小厨','果汁']]
  for(let l=0;l<3;l++){
-  layer(['01 到达花园','02 创意环廊','03 空中食集'][l],l*9)
-  let y=l*3.6
+  layer(['01 到达花园','02 创意环廊','03 空中食集'][l],l*9,l+2,l+3)
+  let y=newBayFrame.heights[l+2]
   const slab=polygon(indoor?newBayShell.points:[[-34,-10+l],[-28,-18],[-10,-18],[0,-15.4-l*.6],[14,-18],[26+l,-18],[34,-11],[34,8+l],[29,17],[17,18.5],[8,16.85],[-9,16.85],[-18-l,18.5],[-28,17],[-34,11-l]])
   passageCut(slab)
   const galleryVoids=[]
@@ -502,7 +414,7 @@ function newBayParts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX
   if(indoor&&l){
    const {x,z,w,d}=newBayEntry()
    // Line only the actual station stairwell. Keep the concourse open beside it.
-   const u=newBayTree.x-x,v=221-z,h=l===1?3.6:2.84
+   const [u,v]=newBayFrame.point(x,z),h=l===1?3.6:2.84
    for(const side of [-1,1]){
     box(shell,u+side*w/2,y+h/2,v,.14,h,d+.14)
     box(shell,u,y+h/2,v+side*d/2,w,h,.14)
@@ -603,10 +515,10 @@ function newBayParts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX
  function annex(){
  // An independent public gallery on the south side of the elevated tracks.
  for(let i=0;i<2;i++){
-  layer(i?'5F · 高架站厅外廊':'4F · 观车咖啡',i?27:19)
-  let y=i?16.25:11.355
+  layer(i?'5F · 高架站厅外廊':'4F · 观车咖啡',i?27:19,i+5,i+12)
+  let y=newBayFrame.heights[i+5]
   if(indoor){
-   const outline=newBayOffice[i],local=outline.map(([x,z])=>[newBayTree.x-x,221-z])
+   const outline=newBayOffice[i],local=outline.map(([x,z])=>newBayFrame.point(x,z))
    const slab=polygon(local)
    coreCuts(slab)
    plate(shell,slab,y-.3,.3)
@@ -646,8 +558,8 @@ function newBayParts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX
   if(!indoor)sign(i?'5F  商业侧入口':'4F  观车咖啡',10,y+3,-11,11,2)
  }
  for(let i=0;i<2;i++){
-  layer(i?'B2 · 食集与超市':'B1 · 地下商业街',i?-10:-5)
-  let y=i?-7.2:-3.6
+  layer(i?'B2 · 食集与超市':'B1 · 地下商业街',i?-10:-5,1-i,i+14)
+  let y=newBayFrame.heights[1-i]
   const basement=polygon([[-26,6],[-22,9],[0,9],[19+i*2,9],[26,4],[26,-9],[18,-13-i],[-4,-11.5],[-21,-13],[-26,-7]])
   if(!indoor){passageCut(basement);plate(pale,basement,y-.32,.32)}
   for(let s of [-1,1]){

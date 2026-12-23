@@ -1,4 +1,5 @@
 // Elliptical galleries around an open vertical garden. Local +Z is north.
+Object.assign(global,require('../src/worldgen/buildings/special/newbay/form.js'))
 module.exports=({T,layer,mesh,box,cyl,sign,paneAt,tracks,white,metal,red,blue,clear})=>{
  // Local survey: X points west, Z north. World (619.464737-X, 221-Z).
  // B local track geometry is rotated by the exporter, then translated to its stop.

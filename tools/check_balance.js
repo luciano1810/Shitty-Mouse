@@ -76,7 +76,7 @@
   }
   for(const map of [MAP.ground,MAP.attic])for(const o of map.objs)if(o.breakable)priced(o);
   const airport=CITY3D.getBuilding(TIDE_SITE.terminal.id);
-  for(const lv of [0,1])for(const o of CI3.plan(airport,lv).objs)if(!o.core)priced(o);
+  for(const lv of [0,1])for(const o of FloorPlans.generate(airport,lv).objs)if(!o.core)priced(o);
 
   const street=start();
   record('carCrashes','sedan');

@@ -37,7 +37,7 @@ function interiorCache(disposeBuilt){
     for(const [id,level] of targets){
       if(cache.has(key(id,level))||CITYBREACH.ruined(id))continue;
       const b=findBuilding(id);
-      const plan=CITYDAMAGE.roomPlan(CI3.plan(b,level));
+      const plan=CITYDAMAGE.roomPlan(FloorPlans.generate(b,level));
       const grid=interiorGrid(plan);
       const built=CI3.build(scene,b,level,plan);
       Tide.prewarmGpu(built.group);

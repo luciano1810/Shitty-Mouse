@@ -2177,7 +2177,7 @@
   var buildingOcc = new Int16Array(COLS * ROWS);
   buildingOcc.fill(-1);
   var buildings = [];
-  var buildingById = {};
+  const catalog=new BuildingCatalog();
   var usedNames = new Set();
   var usedLayouts = new Set();
   var usedStyleSeeds = new Set();
@@ -2420,7 +2420,8 @@
   }
   var kindCounter = 0;
   // 建筑是否单独绘制与能否进入互不依赖。各层共用楼梯井、门牌和入口。
-  function registerFloors(b){
+  function registerFloors(b,production,design){
+    catalog.register(b,production,design);
     b.enterable=true;
     b.complex=b.kind==='mall' && (b.marina || b.district==='downtown' ||
       b.district==='sail-city' && b.use==='mall' && b.floorCount>=5);
@@ -2444,7 +2445,6 @@
     var e=b.entrance;
     e.wx=(e.x+.5)*TILE;e.wz=(e.y+.5)*TILE;
     entranceSet.add(e.x+','+e.y);
-    buildingById[b.id]=b;
   }
   function createBuilding(spec) {
     var x0 = spec.x0, y0 = spec.y0, x1 = spec.x1, y1 = spec.y1;
@@ -2461,7 +2461,7 @@
       landmark: !!spec.landmark, floors: [], entrance: spec.entrance, style: null, core: null, elevator: null
     };
     b.style = makeStyle(b, spec.kind, district.id, spec.seed || 1);
-    registerFloors(b);
+    registerFloors(b,'standard');
     for (var y = y0; y <= y1; y++) for (var x = x0; x <= x1; x++) {
       ground[y][x] = '#';
       buildingOcc[maskIndex(x, y)] = buildings.length;
@@ -2826,7 +2826,7 @@
     for(var y=c.y0;y<=c.y1;y++) for(var x=c.x0;x<=c.x1;x++){
       ground[y][x]='#'; infillOcc[y*COLS+x]=infill.length;
     }
-    registerFloors(b);
+    registerFloors(b,'standard');
     infill.push(b);
     frontageCount[c.district]=(frontageCount[c.district]||0)+1;
     return true;
@@ -2870,7 +2870,7 @@
       entrance:{x:Math.round(east(ex)),y:Math.round(south(ey)),dir},dir,landmark,
       infill:rowHouse,style:{...style}};
     usedNames.add(name);usedStyleSeeds.add(style.seed);
-    registerFloors(b);
+    registerFloors(b,'standard');
     (rowHouse?infill:buildings).push(b);
   }
   // 旧城原有房间保留自己的一套室内系统。外围街屋的门则记在同一份城市索引里。
@@ -2884,7 +2884,7 @@
     var ey=ns?(b.dir==='S'?b.y1+1:b.y0-1):Math.floor(b.cy+.5);
     b.entrance={x:ex,y:ey,dir:b.dir};
     b.style=makeStyle(b,b.kind,b.district,i);
-    registerFloors(b);
+    registerFloors(b,'standard');
   });
   var allBuildings=buildings.concat(infill,fringe.lots);
   if(globalThis.TidePlanning)globalThis.TidePlanning({COLS,ROWS,buildings,infill,allBuildings,virgin,fringe,
@@ -2900,7 +2900,7 @@
       x0:t.x0,y0:t.y0,w:t.w,d:t.d,x1:t.x0+t.w-1,y1:t.y0+t.d-1,
       landmark:true,entrance:{x:t.x0-1,y:t.y0+Math.floor(t.entranceV),dir:'W'}};
     b.style=makeStyle(b,b.kind,b.district,1204);
-    registerFloors(b);
+    registerFloors(b,'special','terminal');
     b.floors.forEach((f,i)=>{
       f.theme=i?'出发大厅 · 安检 · 候机':'到达大厅 · 行李提取';
       f.tenant=i?'出发  DEPARTURES':'到达  ARRIVALS';
@@ -2918,7 +2918,7 @@
         baseY:0,floorHeight:FLOOR_H,landmark:false,entrance:{x:ex,y:ey,dir},path};
       shop.style=makeStyle(shop,shop.kind,district,hashStr(id));
       shop.style.signText=name;
-      registerFloors(shop);
+      registerFloors(shop,'standard');
       for(const f of shop.floors){
         // The upper storey can be the owner's flat. On three-storey lots
         // the middle level stays open to customers as a shop or tea room.
@@ -2943,7 +2943,7 @@
       floorCount:m.floors,floorHeight:m.storey,height:m.floors*m.storey,baseY:0,
       landmark:true,entrance:{x:Math.floor(m.axis),y:m.y0-1,dir:'N'}};
     centre.style={...makeStyle(centre,centre.kind,centre.district,709),roof:'setback',facade:'glass'};
-    registerFloors(centre);
+    registerFloors(centre,'special','marina');
     const uses=['retail','retail','restaurant','office','office'];
     const levels=['轨道大堂 · 客运码头','潮集百货 · 中庭','换乘站厅 · 海景餐厅','航务办公 · 空中花园','湾区航运 · 会议中心'];
     centre.floors.forEach((f,i)=>{
@@ -2958,7 +2958,7 @@
       x0:585,y0:203,x1:653,y1:238,w:69,d:36,streetLevel:2,floorCount:7,
       floorHeight:FLOOR_H,height:5*FLOOR_H,baseY:0,landmark:true,entrance:{x:624,y:202,dir:'N'}};
     bay.style={...makeStyle(bay,bay.kind,bay.district,710),facade:'stone'};
-    registerFloors(bay);
+    registerFloors(bay,'special','newBay');
     const tenants=[
       ['B2','retail','海风超市'],
       ['B1','retail','湾巷书市'],
@@ -2970,7 +2970,7 @@
     ];
     bay.floors.forEach((f,i)=>{
       const [label,program,theme]=tenants[i];
-      Object.assign(f,{label,program,theme,tenant:theme,y:[-7.2,-3.6,0,3.6,7.2,11.355,16.25][i],shops:undefined,
+      Object.assign(f,{label,program,theme,tenant:theme,y:newBayFrame.heights[i],shops:undefined,
         work:i<5?undefined:{type:i===5?'desks':'meeting',sector:'tech',program,theme,tenant:theme}});
     });
     buildings.push(bay);allBuildings.push(bay);
@@ -3004,7 +3004,7 @@
       'infill-0419':[562,173,13,13,575,179,'E',2,'downtown']
     };
     for(const b of allBuildings){
-      const r=b.airport||b.marina||b.newBay?[b.x0,b.y0,b.w,b.d,b.entrance.x,b.entrance.y,
+      const r=b.production==='special'?[b.x0,b.y0,b.w,b.d,b.entrance.x,b.entrance.y,
         b.entrance.dir,b.marina?27:b.newBay?3:7,b.district]:setback[b.id]||records?.[b.id];
       if(!r)throw Error('Missing building parcel '+b.id);
       const [x0,y0,w,d,ex,ey,dir,span,district]=r,x1=x0+w-1,y1=y0+d-1;
@@ -4247,7 +4247,7 @@
     return j >= 0 ? infill[j] : null;
   }
   function getBuilding(id) {
-    return buildingById[id] || null;
+    return catalog.byId.get(id) || null;
   }
   function entrancesNear(px, py, rPx) {
     var r = rPx == null ? 240 : rPx, out = [];
@@ -4515,7 +4515,7 @@
     roadSpansX: roadSpansX, roadSpansY: roadSpansY, roadSpanInfo: roadSpanInfo,
     blocks: blocks, waterRects: waterRects, fillers: fillers, worksite: worksite,
     fillAt: fillAt, fillKinds: fillKinds, vacancy: vacancy,
-    buildingAt: buildingAt, districtAt: districtAt, getBuilding: getBuilding, entrancesNear: entrancesNear,
+    catalog, buildingAt: buildingAt, districtAt: districtAt, getBuilding: getBuilding, entrancesNear: entrancesNear,
     roadAt: roadAt, distanceToRoad: distanceToRoad,
     paintGround: paintGround, stats: stats, minimapData: minimapData,
     _ground: ground, _entranceList: entranceList, _failures: failures, _publicBuildingCount: buildingCount

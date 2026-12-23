@@ -2,12 +2,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
 const reportPath=path.join(__dirname,'../verification/plans.json');
-global.TIDE_MARINA_FORM=require('../runtime/marina_form.js');
-global.TIDE_SITE=require('../runtime/geography.js');
-global.TIDE_DEEDS=require('../runtime/deeds.js');
-global.TIDE_INTERCHANGE=require('../runtime/airport_roads.js');
-global.TIDE_T1=require('../runtime/airport_layout.js');
-global.TIDE_MARINA_LAYOUT=require('../runtime/marina_layout.js');
 // Parsing the shipped sources first gives a filename and line number even
 // when construction of the native JavaScriptCore context cannot complete.
 const vm=require('node:vm');
@@ -15,24 +9,7 @@ const manifest=require('./build/scripts.cjs').check();
 for(const {path:file} of [...manifest.scripts,...manifest.diagnostics]){
   new vm.Script(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),{filename:file});
 }
-const text=fs.readFileSync(path.join(__dirname,'../runtime/lots.js'),'utf8');
-global.TIDE_PARCELS=JSON.parse(text.slice(text.indexOf('TIDE_PARCELS=')+13).trim().replace(/;$/,''));
-// New Bay's plan uses its own shop mask, station landing and curved shell.
-// Evaluate the *shipped* definitions in one scope, just as the two hosts do.
-const bay=vm.createContext({TIDE_SITE});
-function share(files,names){
-  for(const file of files)vm.runInContext(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),bay,{filename:file});
-  Object.assign(global,vm.runInContext('({'+names+'})',bay));
-}
-share(['runtime/newbay_roads.js'],'newBayRoads');
-const c=require('../game/cityplan3d.js');
-bay.CITY3D=c;
-share(['game/cityentry3d.js','runtime/newbay_model.js','runtime/newbay_interiors.js'],
-  'newBayEntry,newBayTree,newBayMarketSteps,newBayOffice,newBayAtrium,newBayGallery,newBayShell,BAY_INTERIORS');
-global.window=global;
-global.THREE=require('../game/three.min.js');
-global.MeshKit=require('../src/render/kit.js');
-require('../game/cityinteriors3d.js');
+const c=require('./checks/plans.cjs');
 require('../game/cityinteract3d.js');
 const actions=new Set(CITYACT.catalog().find(d=>d.type==='activity').variants.map(v=>v.key));
 const themes={},equipped=new Set();
@@ -157,9 +134,19 @@ function inspectMarina(b,lv,p,a){
   exchange.floors.push({level:lv,program:p.program,area:+area.toFixed(2),...services,
     terrace:lv===3?+(marina.area(0)-area).toFixed(2):0,reachable:a.count,fixtures:p.objs.length});
 }
+// 将同一座换乘综合体重复接入，或漏装专属入口，都不能偷偷用普通商场替代。
+const centralMall=c.getBuilding('xinwancheng');
+const assert=require('node:assert/strict');
+assert.throws(()=>c.catalog.register({...centralMall},'standard'),/重复建筑 xinwancheng/);
+assert.throws(()=>c.catalog.generators([centralMall],FloorPlans.generate,{}),/xinwancheng.*newBay/);
+const production={standard:0,special:0};
 const used=new Set(),paths=new Map(),addresses=new Set();
 for(const b of c.allBuildings){
   const {id}=b, key=(x,y)=>x+4096*y;
+  const design=b.airport?'terminal':b.newBay?'newBay':b.marina?'marina':undefined;
+  check(c.getBuilding(id)===b&&b.production===(design?'special':'standard')&&b.design===design,
+    'building production',id,b.production,b.design);
+  production[b.production]++;
   const e=b.entrance;
   if(b.kind==='house'||b.kind==='apartment'){
     check(/^.+\d+号$/.test(b.address)&&!/[·#]|街屋|住户/.test(b.address),'address only',id,b.address);
@@ -203,7 +190,7 @@ for(const b of c.allBuildings){
   for(let lv=0;lv<b.floorCount;lv++){
     const name=id+'/'+lv;
     let p;
-    try{p=CI3.plan(b,lv);}catch(err){check(false,'plan',name,err.stack);continue;}
+    try{p=FloorPlans.generate(b,lv);}catch(err){check(false,'plan',name,err.stack);continue;}
     city.floors++;
     if(b.newBay){
       const points=p.bayPoints;
@@ -368,7 +355,7 @@ for(const f of northPlots){
 // Keep both cross streets accessible from the Haijiao station forecourt.
 const haijiao=c.stations.find(s=>s.id==='old').entrance;
 const quayShops=marketShops.filter(b=>b.fringe);
-const eastTea=CI3.plan(c.allBuildings.find(b=>b.id==='bld-cape-strand-264'),0);
+const eastTea=FloorPlans.generate(c.allBuildings.find(b=>b.id==='bld-cape-strand-264'),0);
 check(eastTea.shopSuite?.guest.label==='茶室'&&eastTea.shopSuite?.service.label==='备餐间'&&
   eastTea.objs.filter(o=>!o.core).length>=18&&eastTea.activities.length+eastTea.shopDevices.length>=5,
   'east entrance tea shop');
@@ -383,7 +370,7 @@ const quayActions={
 };
 for(const b of quayShops){
   for(let lv=0;lv<b.floorCount;lv++){
-    const p=CI3.plan(b,lv),devices=p.shopDevices||[];
+    const p=FloorPlans.generate(b,lv),devices=p.shopDevices||[];
     if(quayActions[b.id]){
       check(p.activities.length===(p.program==='apartment'?2:4),'quay activity count',b.id,lv,p.activities);
       const actual=devices.map(d=>d.theme||d.type).sort();
@@ -820,7 +807,9 @@ for(const route of c.highwayRoutes){
 check(sizes.length===2,'missing loops',sizes.length);
 city.activities={buildings:equipped.size,floors:activityFloors,devices:activityCount,themes};
 console.log('Activity coverage',JSON.stringify(city.activities));
-check(equipped.size===c.allBuildings.filter(b=>!b.airport&&!b.marina&&!b.newBay).length,'building activity coverage',equipped.size);
+city.production=production;
+check(production.special===3&&production.standard===1104,'building inventory',production);
+check(equipped.size===production.standard,'building activity coverage',equipped.size);
 city.fitted=shaft.size;city.percentage=+(100*city.reachable/city.usable).toFixed(4);
 fs.mkdirSync(path.dirname(reportPath),{recursive:true});
 city.rooms=rooms.finish(path.dirname(reportPath));

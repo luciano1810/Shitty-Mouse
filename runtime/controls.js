@@ -177,7 +177,7 @@ const CITYUI=(()=>{
     }
     if(level===(north?.level??-1))return;
     const building=level<0?null:CITY3D.getBuilding(m.id);
-    north=building?{building,level,plan:CITYDAMAGE.roomPlan(CI3.plan(building,level))}:null;
+    north=building?{building,level,plan:CITYDAMAGE.roomPlan(FloorPlans.generate(building,level))}:null;
     dirty++;
   }
   // While aboard, the current stop and destination come from the running

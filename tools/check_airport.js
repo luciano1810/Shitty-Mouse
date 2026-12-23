@@ -44,7 +44,7 @@
   const [bridge,otherBridge]=TIDE_T1.gates.map(support);
   assert.ok(bridge && otherBridge && bridge!==otherBridge && hasBody(bridge) && hasBody(otherBridge));
   const terminal=CITY3D.getBuilding(TIDE_SITE.terminal.id);
-  const template=CI3.plan(terminal,1);
+  const template=FloorPlans.generate(terminal,1);
   assert.ok(hasBody(owner) && hasBody(other));
   const at=(o,d,lateral=-4.745)=>{
     const [u,v]=TIDE_SITE.world(g.axis+lateral,67.035-d);

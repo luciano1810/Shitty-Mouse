@@ -108,7 +108,7 @@
   const roofs=CITY3D.allBuildings.filter(b=>b.enterable!==false && b.floors?.at(-1)?.program==='roof' && !b.airport && !b.marina);
   const checked=new Set();
   for(const b of roofs){
-    const lv=b.floors.length-1,thin=!!CI3.plan(b,lv).meta.thinWalls;
+    const lv=b.floors.length-1,thin=!!FloorPlans.generate(b,lv).meta.thinWalls;
     if(checked.has(thin))continue;
     assert.ok(CITYGAME.enterBuilding(b.id,lv));
     const p=CITYGAME.current().plan;
@@ -143,5 +143,5 @@
     if(checked.size===2)break;
   }
   assert.ok(checked.size,'no accessible roof tested');
-  for(const b of roofs)assert.ok(checked.has(!!CI3.plan(b,b.floors.length-1).meta.thinWalls),'each roof layout');
+  for(const b of roofs)assert.ok(checked.has(!!FloorPlans.generate(b,b.floors.length-1).meta.thinWalls),'each roof layout');
 })();

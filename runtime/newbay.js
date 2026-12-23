@@ -29,7 +29,7 @@ const NEWBAY=(()=>{
     for(const args of fixtures.get(p.level)||[])CONTACT3.bayFixture(p,...args);
     // The preview lobby participates in street contacts too. Keep the jambs
     // solid on both approaches without closing the outermost metre of floor.
-    for(const b of BAY_INTERIORS.bays)if(b.level===p.level){
+    for(const b of newBayShops.bays)if(b.level===p.level){
       CONTACT3.bayFixture(p,b.x,b.z-.245,4.8,.49,0,2.45,0,false);
       CONTACT3.bayFixture(p,b.x,b.z-.65,2.79,.39,0,.5,0,false);
       for(const s of [-1,1])CONTACT3.bayFixture(p,b.x+s*1.878,b.z-.52,1.04,.22,0,2.42,0,false);
@@ -332,19 +332,24 @@ const NEWBAY=(()=>{
     const skin=new Kit(facade,0);
     k.readableBack=true;
     root.name='海湾中央站 · 新湾城';
-    const {x:ox,z:oz}=newBayTree;
+    const {x:ox,z:oz}=newBayFrame;
     const transform=new T.Matrix4().makeRotationY(pi).setPosition(ox,0,oz);
     const {shape,paneAt,label}=newBayGeometry(T,mesh);
     fixtures.clear();
-    let group=2;
+    const {floors}=CITY3D.getBuilding(id);
+    let group=2,level=null;
+    function layer(name,offset,floor,part){
+      group=part;
+      level=floor;
+    }
     // Collect solids from the same modelling calls as the rendered shops.
-    function solid(x,y,z,w,h,d,yaw=0,disc=false){
-      const level=({3:2,4:3,5:4,12:5,13:6,14:1,15:0})[group];
+    function solid(level,x,y,z,w,h,d,yaw=0,disc=false){
       if(level==null||h<.025||w===2.4&&d<.43)return;
-      const base=CITY3D.getBuilding(id).floors[level].y,lo=y-base-h/2;
+      const base=floors[level].y,lo=y-base-h/2;
       if(lo>2.45||lo+h<.11)return;
       if(!fixtures.has(level))fixtures.set(level,[]);
-      fixtures.get(level).push([ox-x,oz-z,w,d,lo,lo+h,yaw,disc]);
+      const [wx,wz]=newBayFrame.point(x,z);
+      fixtures.get(level).push([wx,wz,w,d,lo,lo+h,yaw,disc]);
     }
     function mesh(geo,c,x=0,y=0,z=0,r=0,rz=0){
       geo.rotateZ(rz).rotateY(r).translate(x,y,z);
@@ -353,8 +358,8 @@ const NEWBAY=(()=>{
       if(wall&&geo.index)geo=geo.toNonIndexed();
       (wall?skin:k).piece(geo,transform.clone(),parseInt(c,16),c==='90ced6'?'glass':'stone');
     }
-    function box(c,x,y,z,w,h,d,r,rz){solid(x,y,z,w,h,d,r);mesh(new T.BoxGeometry(w,h,d),c,x,y,z,r,rz);}
-    function cyl(c,x,y,z,r,h,t=r){solid(x,y,z,2*r,h,2*r,0,true);mesh(new T.CylinderGeometry(t,r,h,24),c,x,y,z);}
+    function box(c,x,y,z,w,h,d,r,rz){solid(level,x,y,z,w,h,d,r);mesh(new T.BoxGeometry(w,h,d),c,x,y,z,r,rz);}
+    function cyl(c,x,y,z,r,h,t=r){solid(level,x,y,z,2*r,h,2*r,0,true);mesh(new T.CylinderGeometry(t,r,h,24),c,x,y,z);}
     function sign(text,x,y,z,w,h,hanging=false,yaw=0){
       const [a,b,angle]=label(group,x,y,z,yaw);
       // Model labels are annotations. Hang store names above the open shopfront.
@@ -368,7 +373,7 @@ const NEWBAY=(()=>{
     }
     // A whole stocked island shares one solid, including the recessed toe kick.
     function stockShelf(x,y,z,produce){
-      solid(x,y+.63,z,3.5,1.26,1.12);
+      solid(level,x,y+.63,z,3.5,1.26,1.12);
       const timber=0xb77943,frame=produce?0x235952:0x543f36;
       const colors=produce?[0xa3bc52,0xe69a36,0xc55235,0x76a25a,0xf0c054]:
         [0x3b7278,0xbc653c,0xd5ad60,0xf8e6c6,0x42506a,0x813f46];
@@ -393,18 +398,16 @@ const NEWBAY=(()=>{
         }
       }
     }
-    const shop=(l,i)=>BAY_INTERIORS.shop(k,l,i,solid);
-    const counter=(x,y,label,i,j)=>BAY_INTERIORS.counter(k,x,y,label,i,j,solid);
-    const parts=newBayParts({T,stockShelf,shop,counter,white:'fffdf1',mesh,box,cyl,sign,paneAt,layer:()=>group++,metal:'213e49',
+    const shop=(l,i)=>BAY_INTERIORS.shop(k,l,i,solid.bind(null,l+2));
+    const counter=(x,y,label,i,j)=>BAY_INTERIORS.counter(k,x,y,label,i,j,solid.bind(null,1-i));
+    const parts=newBayParts({T,stockShelf,shop,counter,white:'fffdf1',mesh,box,cyl,sign,paneAt,layer,metal:'213e49',
       clear:'90ced6',directX:-9.685263,directZ:4.5,roof:newBayRoof,indoor:true});
     parts.landscape();
     parts.galleries();
     enclosure(k,skin);
-    group=11;
     parts.annex();
     underground(k);
     BAY_INTERIORS.common(k);
-    group=6;
     parts.envelope();
     slabPanels3(ox-11.4,221,ox+11.4,238,newBayCore,(l,t,r,b)=>
       k.box((l+r)/2,10.32,(t+b)/2,r-l,.44,b-t,0xf5f5ed));
@@ -561,12 +564,12 @@ const NEWBAY=(()=>{
       if(dist<=r*40)out.push({kind:'street',ref:{newBay:key},label,verb:label,x:x*40,y:z*40,r:r*40,dist,
         anchor:{x,z,base:p?.floorY||0,h:1.55,hx:.42,hz:.35}});
     }
-    if(p)for(const b of BAY_INTERIORS.bays)if(b.level===p.level){
+    if(p)for(const b of newBayShops.bays)if(b.level===p.level){
       if(b.pages)add(b.key,'翻阅《'+b.title+'》',b.x,b.z-.92,1.34);
       else add('pause','歇脚恢复体力',b.x,b.z-.92,1.34);
     }
     if(p?.level>=2&&p.level<=4)for(const i of [0,2,3,5]){
-      const {x,z,s}=BAY_INTERIORS.store(p.level-2,i);
+      const {x,z,s}=newBayShops.store(p.level-2,i);
       if((rat.x/TILE-x)*s> -5.24)continue;
       const l=p.level-2;
       add(['pickup','audition','tray'][l],['查看自提单','试听进站曲','敲响餐盘'][l],x-s*5.43,z,1.74);
@@ -600,7 +603,7 @@ const NEWBAY=(()=>{
       notes.forEach((hz,i)=>AU.tone(AU.now()+i*.18,hz,hz,.31,'sine',.06));
     };
     if(key?.startsWith('read')){
-      const book=BAY_INTERIORS.bays.find(b=>b.key===key);
+      const book=newBayShops.bays.find(b=>b.key===key);
       if(!book)return false;
       const page=state[key]||0;
       state[key]=(page+1)%book.pages.length;

@@ -870,7 +870,7 @@
           const gap=newBayShell.edges.find(e=>!CONTACT3.roomBlocked(p,e.x,e.z,.035));
           check(!gap,'continuous gallery wall '+p.label,gap);
         }
-        const rear=BAY_INTERIORS.store(lv-2,2);
+        const rear=newBayShops.store(lv-2,2);
         move(rear.x-rear.s*6.14,rear.z);
         rat.ang=Math.PI;
         use(['pickup','audition','tray'][lv-2]);
@@ -887,7 +887,7 @@
         for(let i=0;i<105;i++)CONTACT3.move(rat,0,-4,11);
         check(rat.y/TILE<230.85&&CITYGAME.useLift(),'parking aisle to lift',rat.y/TILE);
       }
-      for(const bay of BAY_INTERIORS.bays)if(bay.level===lv){
+      for(const bay of newBayShops.bays)if(bay.level===lv){
         move(bay.x,bay.z-1.55);rat.ang=Math.PI/2;
         if(bay.pages){
           for(const page of [1,0]){

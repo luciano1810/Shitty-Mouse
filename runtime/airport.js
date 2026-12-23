@@ -32,7 +32,7 @@ const TIDE_AIRPORT=(()=>{
     if(preview?.plan.level===level)return;
     clearPreview();
     const building=CITY3D.getBuilding(t.id);
-    const plan=CITYDAMAGE.roomPlan(CI3.plan(building,level));
+    const plan=CITYDAMAGE.roomPlan(FloorPlans.generate(building,level));
     const built=CI3.build(R3.scene,building,level,plan);
     const wrap=TIDE_FRAME.stage(R3.scene,built.group);
     preview={plan,built,wrap};

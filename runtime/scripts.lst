@@ -35,6 +35,9 @@ runtime/airport_roads.js
 runtime/deeds.js
 runtime/lots.js
 runtime/newbay_roads.js
+src/worldgen/buildings/catalog.js
+src/worldgen/buildings/special/newbay/form.js
+src/worldgen/buildings/special/newbay/shops.js
 game/cityplan3d.js
 game/core.js
 runtime/audio.js
@@ -140,6 +143,8 @@ runtime/ferry_art.js
 runtime/island_art.js
 runtime/swarm.js
 runtime/islands.js
+src/worldgen/buildings/special/newbay/layout.js
+src/worldgen/buildings/standard/interiors.js
 game/cityinteriors3d.js
 game/cityprops3d.js
 game/citygreen3d.js

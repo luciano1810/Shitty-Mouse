@@ -575,7 +575,7 @@ const CITYGAME = (function(){
       if(cached){
         staged={building:b,plan:cached.plan,grid:cached.grid,advance:null,built:cached.built,warm:null,warmed:true};
       }else{
-        const plan=CITYDAMAGE.roomPlan(CI3.plan(b,b.streetLevel||0));
+        const plan=CITYDAMAGE.roomPlan(FloorPlans.generate(b,b.streetLevel||0));
         staged={building:b,plan,grid:null,advance:CI3.prepare(b,plan.level,plan),built:null,warm:null,warmed:false};
       }
     }
@@ -1027,7 +1027,7 @@ const CITYGAME = (function(){
       try { elevatorRig.dispose(); } catch (e){}
       elevatorRig = null;
     }
-    if (!plan?.elevator || typeof CI3 === 'undefined' || !CI3.buildElevatorRig) return;
+    if (!plan.elevator) return;
     try {
       const rig = CI3.buildElevatorRig(scene, building, plan);
       if (rig && rig.group){
@@ -1167,13 +1167,9 @@ const CITYGAME = (function(){
     if(!walk)forgetDoor();
     let lv = (level === undefined) ? (b.streetLevel||0) : (level | 0);
     lv = clamp(lv, 0, b.floors.length - 1);
-    if (typeof CI3 === 'undefined' || !CI3.plan){
-      warn('CI3 未就绪，无法进入建筑');
-      return false;
-    }
     const cached=(!opts?.curb && !walk)?rooms.take(b,lv):null;
     let plan = null;
-    try { plan = opts?.curb?.plan || (walk?preview.plan:cached?cached.plan:CITYDAMAGE.roomPlan(CI3.plan(b, lv))); } catch (e){ warn('plan 失败', e); }
+    try { plan = opts?.curb?.plan || (walk?preview.plan:cached?cached.plan:CITYDAMAGE.roomPlan(FloorPlans.generate(b, lv))); } catch (e){ warn('plan 失败', e); }
     if (!plan){
       if(cached?.built)disposeBuilt(cached.built);
       return false;
@@ -1232,7 +1228,7 @@ const CITYGAME = (function(){
     const b = current.building, to = current.level - 1;
     if (!b?.floors?.[to]) return false;
     let plan = null;
-    try { plan = CITYDAMAGE.roomPlan(CI3.plan(b, to)); } catch (e){ return false; }
+    try { plan = CITYDAMAGE.roomPlan(FloorPlans.generate(b, to)); } catch (e){ return false; }
     if (!plan) return false;
     const grid = interiorGrid(plan);
     showInterior(b, to, plan, grid, { riding: false });
@@ -1265,7 +1261,7 @@ const CITYGAME = (function(){
     const b=current.building,to=current.level-1,height=currentFloorY()+(rat.jumpY||0);
     const cached=rooms.take(b,to);
     // The collision layer is keyed by the exact plan used by CI3.build.
-    const plan=cached?.plan||CITYDAMAGE.roomPlan(CI3.plan(b,to));
+    const plan=cached?.plan||CITYDAMAGE.roomPlan(FloorPlans.generate(b,to));
     if(cached)CITYBREACH.applyRoom(plan);
     const grid=cached?.grid||interiorGrid(plan),built=cached?.built||CI3.build(scene,b,to,plan);
     addInteriorGroup(b,to,plan,built);
@@ -1563,7 +1559,7 @@ const CITYGAME = (function(){
     if(to===current.level)return true;
     const {building,level}=current;
     let plan;
-    try{plan=CITYDAMAGE.roomPlan(CI3.plan(building,to));}
+    try{plan=CITYDAMAGE.roomPlan(FloorPlans.generate(building,to));}
     catch(e){warn('目标层 plan 失败',e);return false;}
     const e=plan?.elevator,g=current.plan.lift;
     if(!e || e.x!==g.x || e.y!==g.z || e.w!==current.plan.elevator.w || e.h!==current.plan.elevator.h)return false;
@@ -1635,13 +1631,7 @@ const CITYGAME = (function(){
     if (!city || !city.buildings) return null;
     if (typeof id === 'object' && id) return id;
     if (typeof id === 'number') return city.buildings[id] || null;
-    const s = String(id);
-    const byId=city.getBuilding?.(s);
-    if(byId)return byId;
-    for (const b of city.allBuildings||city.buildings){
-      if (b.id === s || b.name === s) return b;
-    }
-    return null;
+    return city.getBuilding(id)||city.allBuildings.find(b=>b.name===id)||null;
   }
 
   function addGroup(name, fn){
@@ -1691,7 +1681,7 @@ const CITYGAME = (function(){
       if(!b)continue;
       let built;
       try{
-        const plan=CITYDAMAGE.roomPlan(CI3.plan(b,level));
+        const plan=CITYDAMAGE.roomPlan(FloorPlans.generate(b,level));
         built=CI3.build(scene,b,level,plan);
         built.group.traverse(collect);
       }catch(e){warn('室内预热失败',e);}
@@ -1738,11 +1728,18 @@ const CITYGAME = (function(){
     addGroup('works', (s, c) => (typeof CW3 !== 'undefined' && CW3.build) ? CW3.build(s, c) : null);
     if(Tide.loading)__bridge(8,68);
     addGroup('bay', (s, c) => typeof CBAY !== 'undefined' ? CBAY.build(s,c) : null);
-    addGroup('terminal',TIDE_TERMINAL.build);
-    addGroup('airfield',TIDE_AIRFIELD.build);
-    addGroup('islands',TIDE_ISLES.build);
-    addGroup('marina',TIDE_MARINA.build);
-    addGroup('newBay',NEWBAY.build);
+    const landmarks=city.allBuildings.filter(b=>b.production==='special');
+    const shells=city.catalog.generators(landmarks,null,{
+      terminal:TIDE_TERMINAL.build,marina:TIDE_MARINA.build,newBay:NEWBAY.build
+    });
+    // 延续机场、岛屿和两座商场的装配顺序，保证同一种子下的陈设和人流不变。
+    for(const building of landmarks){
+      addGroup(building.design,shells.get(building.id));
+      if(building.airport){
+        addGroup('airfield',TIDE_AIRFIELD.build);
+        addGroup('islands',TIDE_ISLES.build);
+      }
+    }
     addGroup('quay',TIDE_MARINA_FERRY.build);
     if(Tide.loading)__bridge(8,78);
     addGroup('life', (s, c) => (typeof CL3 !== 'undefined' && CL3.build) ? CL3.build(s, c) : null);
@@ -1902,7 +1899,7 @@ const CITYGAME = (function(){
     if(!s || rat.vy>=0 || rat.y/TILE>s.front || rat.y/TILE<s.front-.061 ||
        to-from!==LANDING3.laneAt(s,rat.x/TILE,HERO3.active.body) || to===from)return false;
     let plan;
-    try{plan=CITYDAMAGE.roomPlan(CI3.plan(current.building,to));}
+    try{plan=CITYDAMAGE.roomPlan(FloorPlans.generate(current.building,to));}
     catch(e){warn('楼梯目标层 plan 失败',e);return false;}
     const shaft=s.arrivals?'arrivalStairs':'stairs';
     if(!plan?.[shaft] || plan[shaft].x!==s.x || plan[shaft].y!==current.plan[shaft].y)return false;
@@ -1976,7 +1973,7 @@ const CITYGAME = (function(){
       const up=z>=toe-.38&&z<=toe+.49&&input.y>0&&l<4;
       const down=z<=top+.38&&z>=top-.49&&input.y<0&&l>2;
       if(!up&&!down)return false;
-      const to=l+(up?1:-1),b=current.building,plan=CITYDAMAGE.roomPlan(CI3.plan(b,to));
+      const to=l+(up?1:-1),b=current.building,plan=CITYDAMAGE.roomPlan(FloorPlans.generate(b,to));
       const lower=Math.min(l,to),base=floorAt(lower)+(lower===2?.038:0);
       climb={gallery:true,residents:[],proxies:[],s:null,from:l,to,axis,plan,grid:interiorGrid(plan),
         cats:[],k:0,base,rise:floorAt(lower+1)-base};

@@ -105,7 +105,7 @@
   const current=CITYGAME.current,move=CONTACT3.move;
   try{
     start();
-    const b=CITY3D.getBuilding(TIDE_SITE.terminal.id),p=CI3.plan(b,0),depart=CI3.plan(b,1);
+    const b=CITY3D.getBuilding(TIDE_SITE.terminal.id),p=FloorPlans.generate(b,0),depart=FloorPlans.generate(b,1);
     TIDE_AIRPORT.reset();
     G.inBuilding={id:b.id,building:b,level:0};
     Object.assign(rat,{x:(b.x0+TIDE_T1.baggage)*TILE,y:(b.y0+TIDE_T1.feeds[0])*TILE,stairway:null,

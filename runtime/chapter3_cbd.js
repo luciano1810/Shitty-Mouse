@@ -714,7 +714,7 @@ const Chapter3CBD=(()=>{
         if(roomStage.key!==key){
           roomStage.clear();
           const cur=typeof CITYGAME!=='undefined'&&CITYGAME.current?CITYGAME.current():null;
-          const plan=cur?.plan||(typeof CI3!=='undefined'&&CI3.plan?CI3.plan(b,lv):null);
+          const plan=cur?.plan||FloorPlans.generate(b,lv);
           if(plan){
             roomStage.key=key;
             if(lv===0)buildIndoorLobby(sk,plan);

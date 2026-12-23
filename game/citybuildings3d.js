@@ -1002,23 +1002,9 @@ const CB3 = (function(){
   }
 
   function normalizeCity(city){
-    let list = [];
-    if (Array.isArray(city.buildings)) list = city.buildings.slice();
-    else if (city.buildings && typeof city.buildings === 'object') list = Object.keys(city.buildings).map(k => city.buildings[k]);
-    const out = [];
-    const seen = new Set();
-    for (let i = 0; i < list.length; i++){
-      const raw = list[i];
-      if (!raw || raw.airport || raw.marina || raw.newBay) continue;
-      const id = String(raw.id != null ? raw.id : ('bld-cb3-' + i));
-      if (seen.has(id)) continue;
-      seen.add(id);
-      try {
-        const b = normalizeBuilding(raw, out.length, city);
-        if (b.floorCount > 0 && b.w > 0 && b.d > 0) out.push(b);
-      } catch (e){
-        state.warnings.push('building ' + id + ': ' + (e && e.message));
-      }
+    const out=[];
+    for(const b of city.buildings){
+      if(b.production==='standard')out.push(normalizeBuilding(b,out.length,city));
     }
     out.sort((a, b) => a.id < b.id ? -1 : (a.id > b.id ? 1 : 0));
     out.forEach((b, i) => { b.farIndex = i; });
@@ -4823,7 +4809,7 @@ const CB3 = (function(){
         wx: (Math.round(cx) + 0.5) * 40, wz: (z1 + 1.5) * 40
       };
       const b = {
-        id, name, kind, use: use || kind, district,
+        id, name, kind, use: use || kind, district, production:'standard',
         x0, y0: z0, x1, y1: z1, w, d, cx, cy: cz,
         footprint: [
           { x: x0, z: z0 }, { x: x0 + w, z: z0 },

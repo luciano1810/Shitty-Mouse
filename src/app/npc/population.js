@@ -396,7 +396,7 @@ const CityPopulation=(()=>{
       // Place people from the same local frame as each shop. Narrow
       // counter aisles use precise body clearance, not rounded grid centres.
       if(l>=2)for(let i=0;i<6;i++){
-        const {s,x,z,style:[name,,color]}=BAY_INTERIORS.store(l-2,i);
+        const {s,x,z,style:[name,,color]}=newBayShops.store(l-2,i);
         const chef=l===4&&i>=2&&i<=4,kind=chef?'chef':'staff';
         const title=[['花艺师','咖啡师','书报店员','烘焙师','便利店员','药师'],
           ['录音师','唱片店员','数码顾问','设计师','放映员','讲解员'],

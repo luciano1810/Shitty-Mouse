@@ -1,18 +1,6 @@
 // Read-only floor survey. Run with node tools/light_survey.cjs.
 'use strict';
-const fs=require('node:fs'),path=require('node:path');
-global.TIDE_MARINA_FORM=require('../runtime/marina_form.js');
-global.TIDE_SITE=require('../runtime/geography.js');
-global.TIDE_DEEDS=require('../runtime/deeds.js');
-global.TIDE_INTERCHANGE=require('../runtime/airport_roads.js');
-global.TIDE_T1=require('../runtime/airport_layout.js');
-global.TIDE_MARINA_LAYOUT=require('../runtime/marina_layout.js');
-const text=fs.readFileSync(path.join(__dirname,'../runtime/lots.js'),'utf8');
-global.TIDE_PARCELS=JSON.parse(text.slice(text.indexOf('TIDE_PARCELS=')+13).trim().replace(/;$/,''));
-const c=require('../game/cityplan3d.js');
-global.window=global;
-global.THREE=require('../game/three.min.js');
-global.MeshKit=require('../src/render/kit.js');
+const c=require('./checks/plans.cjs');
 require('../game/cityinteriors3d.js');
 
 const results=new Map();
@@ -38,7 +26,7 @@ function survey(name,p,lamps,depth=p.h){
   }
 }
 for(const b of c.allBuildings)for(let level=0;level<b.floorCount;level++){
-  const p=CI3.plan(b,level);
+  const p=FloorPlans.generate(b,level);
   const lamps=CI3.lightLayout(p);
   for(const l of lamps){
     if(![l.x,l.z,l.height,l.range,l.power].every(Number.isFinite)||l.range<=0||l.power<=0)
