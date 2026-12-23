@@ -6,7 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 
-function open(root, seed = 73591, prefs = {}, trace = false) {
+function open(root, seed = 73591, prefs = {}, trace = false, isolateGraphics = false) {
   const read = file => fs.readFileSync(path.join(root, file), 'utf8');
   const files = read('runtime/scripts.lst').trim().split(/\r?\n/);
   let calls = [], draws = 0;
@@ -24,8 +24,14 @@ function open(root, seed = 73591, prefs = {}, trace = false) {
   const run = (src, filename = 'replay') => vm.runInContext(src, ctx, {filename});
   run(`var __seed=${seed>>>0}; Math.random=()=>((__seed=(Math.imul(1664525,__seed)+1013904223)>>>0)/4294967296);
        Date.now=()=>1798032000000;`);
+  // THREE 的 UUID 与粒子池的大小取决于模型结构。美术改动前后分别在两份
+  // 原始代码中给它们单独的可复现序列，继续逐帧比较完整的玩法随机状态。
+  if (isolateGraphics) run(`let __artSeed=${seed>>>0};
+    const __artRandom=()=>((__artSeed=(Math.imul(1664525,__artSeed)+1013904223)>>>0)/4294967296);`);
   for (const [index, file] of files.entries()) {
     let code = read(file);
+    if (isolateGraphics && /\/(three\.min|fx3d)\.js$/.test(file))
+      code = code.replace(/\bMath\.random\b/g,'__artRandom');
     if (trace && !file.endsWith('three.min.js')) {
       // 主循环的 update/draw/hud 与各模块内部的同名方法分开。角色更新可在工厂内声明。
       code = code.replace(/^(?:function (?:update|draw|hud)|[ \t]*function (?:updateNPCs|updateOwner|moveRat|updateFall|updatePipe|ratSmashCheck|updateCat|updateGut|updateEvents|checkCatch|updatePoops))\([^)]*\)\s*\{/gm,
@@ -54,10 +60,10 @@ function inventory({run}) {
   })`);
 }
 
-function replay(root, out) {
+function replay(root, out, isolateGraphics = false) {
   fs.mkdirSync(out, {recursive:true});
   const prefs = {'shittyMouse.hero.v1':'hamster','sm3.cam':'{"sens":1.5}', 'sm.audio.music':'0.3','sm3.visual.v1':'{"level":0,"start":13.75,"cycle":24}'};
-  const host = open(root, 73591, prefs, true);
+  const host = open(root, 73591, prefs, true, isolateGraphics);
   const {run,ctx} = host;
   const boot = JSON.parse(run('tideBoot()'));
   assert.equal(boot.hero,'hamster');
@@ -81,7 +87,7 @@ function replay(root, out) {
       money:G.pursuit.loss,level:G.pursuit.level,hitStop:G.hitStop,chapter:TideStory.state?.chapter})`);
     log.push({i,dt,commands,mode,hero,clock,time,weather,focus:hud?.focus,prompt:hud?.prompt,notice:hud?.notice,
       slackLabel:hud?.slackLabel,noise:hud?.noise,type:hud?.type,map:city?.map,down:city?.down,state,...host.snapshot()});
-    fs.writeFileSync(path.join(out,'trace.json'),JSON.stringify(log,null,2));
+    fs.writeFileSync(path.join(out,isolateGraphics?'trace-game.json':'trace.json'),JSON.stringify(log,null,2));
   }
   assert.deepEqual(log.slice(9,12).map(f=>f.mode),['pause','pause','play']);
   assert.ok(log.some(f=>f.calls.some(c=>c[0]==='update')));
@@ -96,6 +102,6 @@ function replay(root, out) {
 
 if (require.main === module) {
   const root=path.resolve(process.argv[2] || path.join(__dirname,'../..'));
-  replay(root, path.resolve(process.argv[3] || path.join(root,'verification/replay')));
+  replay(root, path.resolve(process.argv[3] || path.join(root,'verification/replay')), process.argv.includes('--game-rng'));
 }
 module.exports={open,inventory,replay};
