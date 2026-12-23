@@ -44,7 +44,7 @@ const TIDE_STATION_LINK=(()=>{
     k.at(axis.x,base,axis.z,angle,()=>{
       // A flush guide strip from all three door positions. Leave the
       // platform-edge warning strip and both stair stringers clear.
-      const reach=BAYTRACK.profile.spacing;
+      const reach=RailSection.profile.spacing;
       for(const s of [-1,1]){
         k.box(s*(reach+.3)/2,.001,4.39,reach-.30,.002,.076,gold);
         for(let a=1.29;a<reach;a+=2.17)for(const b of [-1,1])

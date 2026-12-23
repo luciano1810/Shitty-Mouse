@@ -8,7 +8,7 @@ const TideSewer = (() => {
   const track=CITY3D.railways.find(line=>line.id===stop.lineId);
   const railDoor={station:stop.id,line:track.id,s:stop.s+23.7,half:.50,edge:2.43,x:-38.6};
   const mouth=track.at(railDoor.s,-railDoor.edge);
-  const SEWER_Y=mouth.y+BAYTRACK.footing(railDoor.edge);
+  const SEWER_Y=mouth.y+RailSection.footing(railDoor.edge);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const now = () => (typeof G !== 'undefined' && G ? G.t || 0 : 0);
 

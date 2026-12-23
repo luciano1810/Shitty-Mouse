@@ -665,7 +665,7 @@ const TIDE_MARINA_STATION=(()=>{
   // 正 u 为里程增加方向，v 是横向偏距，标高取轨道结构基准。
   // R、A 里程相反。所有内装都沿各自线路旋转，站台和站厅自然落在各自楼层。
   function stationInterior(root,st,rail){
-    const p=rail.at(st.s),H=st.hallHeight-p.y,P=BAYTRACK.profile.platform;
+    const p=rail.at(st.s),H=st.hallHeight-p.y,P=RailSection.profile.platform;
     const express=st.id==='marina-a',accent=express?'#8d72c7':'#bf533a';
     const cedar='#ae794e',cream='#eee6d4',slate='#224653',dark='#122e3a';
     const branch=TIDE_KIT.branch(root,'帆影汇 · '+rail.name+'候车厅');

@@ -1025,11 +1025,11 @@ const CBAY = (function () {
     }
   }
   function railbed(rail){
-    const at=rail.at, L=rail.drawEnd,profile=BAYTRACK.profile;
+    const at=rail.at, L=rail.drawEnd,profile=RailSection.profile;
     const {half,retainingHeight}=city.railSection;
     const groundStops=rail.stations.filter(st=>st.atGrade);
     const v=(s,o,h)=>{const p=at(s,o);p.y+=h;return p;};
-    const flare=s=>BAYTRACK.spread(rail,s);
+    const flare=s=>RailSection.spread(rail,s);
     const track=(s,o,h)=>v(s,o+Math.sign(o)*flare(s),h);
     const n=Math.ceil(L/1.25);
     const onPlatform=s=>rail.stations.some(st=>Math.abs(st.s-s)<20.5);
@@ -1114,7 +1114,7 @@ const CBAY = (function () {
         const h=market?(southEnd?4.54:8.91):wide?10.4:4.49;
         // 地下梯井穿过隧道侧墙和顶板。按整段（含搭接）投影，不能只在
         // 站厅门中心挖一格，否则转角、第二跑与休息平台仍会被上层封住。
-        const link=wide && BAYENTRY.layout(city,st),origin=st?.s??0,u=a-.055-origin,vEnd=b+.055-origin;
+        const link=wide && StationEntry.layout(city,st),origin=st?.s??0,u=a-.055-origin,vEnd=b+.055-origin;
         const roof=wide?Math.min(w+.23,link.edge(u,vEnd)):w+.23;
         const side=st?.side||1;
         const wall=(o,y,width,high,c,glow=false)=>{

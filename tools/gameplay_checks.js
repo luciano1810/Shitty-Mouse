@@ -927,7 +927,7 @@
           });
           if(u==null)continue; // An occupied track is meant to remain blocked.
           const p=line.at(s.st.s+u,side*3.36);
-          Object.assign(s,{mode:'platform',u,v:side*3.36,dir:side,y:p.y+BAYTRACK.profile.platform,grace:Infinity});
+          Object.assign(s,{mode:'platform',u,v:side*3.36,dir:side,y:p.y+RailSection.profile.platform,grace:Infinity});
           move(p.x,p.z);rat.jumpY=0;
           rat.vx=-p.dz*side*2*TILE;rat.vy=p.dx*side*2*TILE;
           BAYRAIL.move(rat,.04);
@@ -937,7 +937,7 @@
             checkPoint(b,s);
           }
           function checkPoint(b,s){
-            if(!Number.isFinite(b.y)||Math.abs(s.offset)>BAYTRACK.spread(line,s.mileage)+BAYTRACK.profile.trackEdge+.001)
+            if(!Number.isFinite(b.y)||Math.abs(s.offset)>RailSection.spread(line,s.mileage)+RailSection.profile.trackEdge+.001)
               throw Error('track approach discontinuity');
           }
           Object.assign(s,saved);move(X/TILE,Z/TILE);rat.jumpY=0;
@@ -1016,7 +1016,7 @@
     s.v=view==='platform'?2.24:0;
     if(view==='platform')s.mode='platform';
     const line=CITY3D.railways.find(l=>l.id===s.st.lineId),p=line.at(s.st.s+s.u,s.v);
-    if(view==='platform')s.y=p.y+BAYTRACK.profile.platform;
+    if(view==='platform')s.y=p.y+RailSection.profile.platform;
     move(p.x,p.z);rat.ang=view?0:Math.PI;C3.yaw=view?-Math.PI/2:Math.PI/2;C3.pitch=.22;C3.snap();
   }
   function bayOverview(view){
@@ -1037,7 +1037,7 @@
       const low=view.includes('Blue'),dir=view.endsWith('Out')?1:-1;
       const line=CITY3D.railways.find(l=>l.stations.some(s=>s.id===(low?'central-b':'central')));
       const stop=line.stations.find(s=>s.hubId==='central');
-      const point=d=>line.at(stop.s+d*dir,dir*(1.36+BAYTRACK.spread(line,stop.s+d*dir)));
+      const point=d=>line.at(stop.s+d*dir,dir*(1.36+RailSection.spread(line,stop.s+d*dir)));
       const a=point(view==='railRedIn'?27:13),b=point(view==='railRedIn'?50:34),cam=new THREE.PerspectiveCamera(69,1.6,.045,1600);
       cam.position.set(a.x,a.y+1.42,a.z);cam.lookAt(new THREE.Vector3(b.x,b.y+.46,b.z));cam.updateMatrixWorld(true);
       Tide.inspectionCamera=cam;Tide.editorPreview=true;return;

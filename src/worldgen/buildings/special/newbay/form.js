@@ -70,9 +70,9 @@ const newBayShell=(()=>{
  return {points,edges,inside}
 })()
 function newBayEntry(){
- const hub=CITY3D.stations.find(h=>h.id==='central')
- const q=CITY3D.entryPoint(hub,0,(BAYENTRY.outer-1.46)/2)
- return {hub,x:q.x,z:q.z,w:BAYENTRY.outer+1.46,d:3.26}
+ const hub=CITY3D.stationIndex.hubs.get('central')
+ const q=CITY3D.entryPoint(hub,0,(StationEntry.outer-1.46)/2)
+ return {hub,x:q.x,z:q.z,w:StationEntry.outer+1.46,d:3.26}
 }
 function newBayPlanter(s,i){
  const east=s<0

@@ -1,68 +1,10 @@
-/* 车站垂直交通。a 指向街道，b 指向楼梯。轿厢、楼板开洞、踏步和
-   角色脚下高度都使用城市规划里的同一组平台坐标。 */
-const BAYENTRY=(function(){
-  'use strict';
-  const bottom=3.04,turn=6.53,outer=8.19,street=.13;
+// 与站厅、换乘通道共用 StationEntry 的开口、踏步和梯井。
+const StationEntryModel=(()=>{
+  const {bottom,turn,outer,street,passage,layout,steps}=StationEntry;
   const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   const ivory='#f4eee0',stone='#cfc8bb',steel='#9c9c98',wood='#a27550';
   const brass='#edbd6e',graphite='#413e3b',glow='#fff4d7';
-  // 以真实连廊的中心线投影到站厅边缘。换乘层从侧面接入，长连桥只在
-  // 桥头留口。近站的转角紧贴站厅，护栏需一直退到转角平台的外缘。
-  const layouts=new WeakMap();
-  const passage={center:2.29,edge:3.23,half:1.25};
-  function layout(city,st){
-    // 共站的反向里程没有独立梯井，沿用实体站厅的开口。
-    if(st.shared)st=city.railStops.find(s=>s.id===st.hubId);
-    let q=layouts.get(st);
-    if(q)return q;
-    const hub=city.stations.find(h=>h.id===st.hubId);
-    const rail=city.railways.find(l=>l.id===st.lineId);
-    // 并排的两座站台共用中间梯井。若另一条线从正面接入，整座
-    // 转角平台（含电梯开门方向）沿 a 轴镜像，不能用侧向连廊近似。
-    const door=st.door,length=Math.hypot(door.a,door.b);
-    const axial=Math.abs(door.a)>=Math.abs(door.b),face=axial && door.a>0?1:-1;
-    const da=door.a/length,db=door.b/length;
-    const toward=axial?'a':'b',along=axial?'b':'a';
-    const local=(u,v)=>{
-      const p=rail.at(st.s+u,v*st.side);
-      return city.entryLocal(hub,p.x,p.z);
-    };
-    const center=st.exitOffset||0;
-    const sense=Math.sign(local(center+.5,st.exitDistance)[along])*(axial?1:-1);
-    const connected=st.exitDistance-7.69<passage.edge+.25;
-    const span=(lo,hi)=>sense>0?[center+lo,center+hi]:[center-hi,center-lo];
-    const [lo,hi]=connected?span(-1.39,passage.edge+.04):span(-passage.half,passage.half);
-    const [wellL,wellR]=span(-1.69,axial?outer+.18:1.69);
-    const atWell=(a,b)=>a<wellR && b>wellL;
-    // 弯道前后断面各量一次，雨棚和地下顶板均收到井壁外侧。
-    function clearance(u){
-      const p=local(u,st.exitDistance),n=local(u,st.exitDistance-1);
-      return st.exitDistance-(p[toward]-face*1.65)/(p[toward]-n[toward]);
-    }
-    const edge=(a,b)=>atWell(a,b)?Math.min(clearance(a),clearance(b)):Infinity;
-    // 连在一起的两块楼板可以斜着穿过。门口宽度不延伸到站台楼梯的洞口。
-    const limit=sense>0?6-center:Infinity;
-    const enter=t=>t>(connected?-1.06:-1.02) &&
-      t<(connected?Math.min(st.id==='central-b'?2.99:2.79,limit-.24):1.02) && center+sense*t<5.80;
-    // 两线斜交时，连廊会偏离梯井的局部轴。门槛和通行宽度按连廊
-    // 自己的纵横向测量，长连桥远端仍能与站厅开口对齐。
-    const bridge=(a,b,atDoor=false)=>{
-      const depth=a*da+b*db;
-      return depth>=(atDoor?length:axial?2.49:2.05) && depth<=length+.45 &&
-        enter(face*(b*da-a*db));
-    };
-    q={lo,hi,connected,axial,face,edge,limit,enter,bridge,fromHall:u=>enter(sense*(u-center)),cut:(a,b)=>a<hi && b>lo};
-    layouts.set(st,q);
-    return q;
-  }
-  // 单跑的踏步数由楼高决定。脚落在踏面上，只有跨过踏步前缘时抬脚。
-  const steps=rise=>Math.ceil(Math.abs(rise)/.366);
-  function footY(from,to,b){
-    const n=steps(to-from),t=clamp((b-bottom)/(turn-bottom),0,1)*n;
-    const j=Math.round(t),k=clamp(.5+(t-j)/.68,0,1);
-    return from+(to-from)*.5*(j-.5+k*k*(3-2*k))/n;
-  }
-  function build(hub,env){
+  function build(hub,env,onBearingBroken){
     const {city,root,cube,body,luminous,segment,post,panel,solid,color,captureStation}=env;
     const levels=hub.accessLevels,ground=levels.findIndex(q=>q.id==='street');
     const {facing:f,stairSide:k}=hub;
@@ -71,16 +13,15 @@ const BAYENTRY=(function(){
     const across=(a,b,c,y,w,h,mat,lit=false)=>segment(at(a,c,y),at(b,c,y),w,h,mat,lit);
     const pier=(a,b,l,h,d,c)=>post(at(a,b,0),l,h,d,c);
     const low=levels[0].y,high=levels.at(-1).y+3.08;
-    const lines=hub.lines.map(id=>city.railways.find(l=>l.id===id));
+    const lines=hub.lines.map(id=>city.stationIndex.lines.get(id));
     const accent=lines[0].color;
-    const stop=i=>city.railStops.find(st=>st.id===levels[i].id);
+    const stop=i=>city.stationIndex.levels.get(levels[i].id);
     const faces=levels.map(({id,marina},i)=>!id?0:i===ground||marina?1:layout(city,stop(i)).face);
     const floorLabel=i=>{
       if(levels[i].marina)return '帆影汇 3F · 餐饮商场';
       const st=stop(i);
       if(st?.id===TIDE_SITE.terminal.station)return 'A 机场快线 · 经 1 站台往 T1 出发厅';
-      return !st?(hub.id==='marina'?'1F 商场 · 轮渡':'街面出口'):st.platforms.map(id=>city.railways.find(l=>
-        l.stations.some(x=>x.id===id)).name).join(' / ')+'  站厅';
+      return !st?(hub.id==='marina'?'1F 商场 · 轮渡':'街面出口'):st.platforms.map(id=>city.stationIndex.lineOf(city.stationIndex.levels.get(id)).name).join(' / ')+'  站厅';
     };
     const destination=(i,dir)=>{
       for(let j=i+dir;levels[j];j+=dir)if(levels[j].id)return j;
@@ -117,7 +58,7 @@ const BAYENTRY=(function(){
       hub._entryParts.push(o);
       if(bearing){
         hub._entryBearings.push(o);
-        o.beforeBreak=()=>BAYRAIL.onEntryBearingBroken(hub,o,pos||at(2,0,1.5));
+        o.beforeBreak=()=>onBearingBroken(hub,o,pos||at(2,0,1.5));
       }
       return o;
     };
@@ -419,5 +360,5 @@ const BAYENTRY=(function(){
     };
     render();return cab;
   }
-  return {bottom,turn,outer,passage,layout,footY,build,cabin};
+  return {build,cabin};
 })();

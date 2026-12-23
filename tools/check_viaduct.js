@@ -283,7 +283,7 @@
   const rs=Tide.railState();
   // 两侧站台及共站反向里程。跨边前后保持同一脚底高度，平走和低跳仍被挡住。
   const savedRail={...rs};
-  const {trackEdge,platformEdge}=BAYTRACK.profile;
+  const {trackEdge,platformEdge}=RailSection.profile;
   for(const track of CITY3D.railways)for(const stop of track.stations)for(const side of [-1,1]){
     const mileage=stop.s-4,p=track.at(mileage);
     // Side platforms face out. At Central, the two tracks flare around an island.
@@ -295,7 +295,7 @@
       BAYRAIL.move(rat,.016);
       assert.equal(rs.mode,h===.8?'platform':'track',stop.id+' side '+side+' jump '+h);
     }
-    const feet=p.y+BAYTRACK.footing(edge,BAYTRACK.spread(track,mileage))+.8;
+    const feet=p.y+RailSection.footing(edge,RailSection.spread(track,mileage))+.8;
     assert.ok(Math.abs(rs.y+rat.jumpY-feet)<.001,stop.id+' jump height');
     assert.equal(rs.v,side*stop.orient*(island?3.34:platformEdge));
     rat.vx*=-1;rat.vy*=-1;

@@ -2,7 +2,7 @@
    指向本人所在的站台，均以米计。落地后沿地面走回队伍，保留同一个人。 */
 const BAYFALL=(function(){
   'use strict';
-  const edge=2.585, height=BAYTRACK.profile.platform, gravity=10.5;
+  const edge=2.585, height=RailSection.profile.platform, gravity=10.5;
   const bound=(v,l,r)=>Math.max(l,Math.min(r,v));
   function begin(p,line){
     const n=p.actor,st=p.st;
@@ -71,7 +71,7 @@ const BAYFALL=(function(){
       f.w=bound(f.w+f.dw*dt,1.16,2.27);
       f.u=bound(f.u+f.du*dt,-18.6,18.6);
       f.du*=drag;f.dw*=drag;
-      f.base=Math.max(BAYTRACK.footing(f.w),height-5.7*f.time*f.time);
+      f.base=Math.max(RailSection.footing(f.w),height-5.7*f.time*f.time);
       const q=at(),car=BAYTRACK.trainAt(q.x,q.z,q.y+Math.min(.41,f.base),.24);
       if(car)toss(n,f,car,q);
       else if(f.time>3.4){

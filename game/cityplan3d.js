@@ -1481,7 +1481,7 @@
 
   /* 环湾三线与机场快线独立双向运营。站序按真实里程排列，折返时不穿越城市首尾。
      望潮街上层两端分别接红绿线，下层中央线继续往青岬。 */
-  var railways=[],stations=[],railStops=[],railById={},stationById={};
+  var railways=[],stations=[],railStops=[],railById=new Map(),stationById=new Map();
   var railCut={x0:32,x1:57,z0:105,z1:113};
   // 地面站的端面、外墙和引道与渲染共用尺寸。楼梯、站台内侧另用站内坐标。
   var railSection=Object.freeze({half:region?region.terminal.stationHalf:19,lip:.024,wall:7.77,wallWidth:.24,bedWidth:5.85,retainingHeight:3});
@@ -1521,7 +1521,7 @@
           y:p.y+(q.y-p.y)*t,dx:dx,dz:dz,grade:(q.y-p.y)/d};
       }
       var line={id:id,number:railways.length+1,name:name,code:code,color:color,points:pts,stations:[],piers:[],length:length,drawEnd:length,at:at};
-      railways.push(line);railById[id]=line;
+      railways.push(line);railById.set(id,line);
       return line;
     }
     function station(line,id,name,x,z,side,hubId,shared){
@@ -1537,8 +1537,8 @@
       var st={id:id,hubId:hubId||id,name:name,x:p.x,z:p.z,y:p.y,s:p.s,side:side,lineId:line.id,
         code:line.code+String(line.stations.length+1).padStart(2,'0'),orient:shared?-1:1,shared:!!shared,
         underground:p.y<0,lines:[],platforms:[]};
-      if(!hubId){stations.push(st);stationById[id]=st;}
-      var hub=stationById[st.hubId];
+      if(!hubId){stations.push(st);stationById.set(id,st);}
+      var hub=stationById.get(st.hubId);
       hub.lines.push(line.id);
       if(shared)hub.platforms.push(id);
       else{railStops.push(st);st.platforms.push(id);}
@@ -1629,7 +1629,7 @@
     if(region){
       station(blue,'tide-b','望潮街站',405,448,-1,'tide');
       station(blue,'cape','青岬站',395.5,520,-1);
-      region.airportLine(red,stationById.marina,alignment,route,station);
+      region.airportLine(red,stationById.get('marina'),alignment,route,station);
     }else{
       station(blue,'tide','望潮街站',407,438,-1);
       station(blue,'cape-b','青岬站',395.5,520,-1,'cape');
@@ -1741,7 +1741,7 @@
   });
   railStops.forEach(function(stop){
     if(stop.underground)return;
-    var loop=[],line=railById[stop.lineId],axis=line.at(stop.s),half=railSection.half;
+    var loop=[],line=railById.get(stop.lineId),axis=line.at(stop.s),half=railSection.half;
     for(var t=-half;t<=half;t+=1)loop.push(line.at(stop.s+t));
     // 两端的圆形缓冲区只用于避免生成建筑和摊位，不能封住站外的空地。
     // 地面站都是直线站台。只把四角都落在实体内的砖格标为整格墙。
@@ -1821,7 +1821,7 @@
   /* 换乘站只占一个街口。沿各自轨道把共用梯井投影到站厅边缘，
      每一层的楼梯、候车区和换乘通道仍保持独立的方向。 */
   function projectStop(st,p){
-    var l=railById[st.lineId],u=0;
+    var l=railById.get(st.lineId),u=0;
     for(var k=0;k<3;k++){
       var q=l.at(st.s+u);u+=(p.x-q.x)*q.dx+(p.z-q.z)*q.dz;
     }
@@ -1850,7 +1850,7 @@
     var e=hub.entrance;
     var floors=levels.map(function(st){
       st.hallHeight=st.y+5.55;
-      var l=railById[st.lineId],q=l.at(st.s+st.exitOffset,st.side*6.74);
+      var l=railById.get(st.lineId),q=l.at(st.s+st.exitOffset,st.side*6.74);
       st.door=entryLocal(hub,q.x,q.z);
       st.rearDoor=st.door.a< -1.4;
       return {id:st.id,y:st.hallHeight};
@@ -1893,7 +1893,7 @@
   }
   stations.forEach(function(hub){
     var levels=railStops.filter(function(v){return v.hubId===hub.id;});
-    var line=railById[hub.lineId],best=Infinity;
+    var line=railById.get(hub.lineId),best=Infinity;
     let spanLimit=14.25;
     function consider(t,d,side){
       if(hub.id==='airport' && side>0)return; // The near platform goes directly into T1.
@@ -1928,7 +1928,7 @@
       for(var k of [-1,1]){
         var cost=score;
         for(var st of levels){
-          var pr=projectStop(st,shaft),to=railById[st.lineId].at(st.s+pr.u,Math.sign(pr.v)*6.74);
+          var pr=projectStop(st,shaft),to=railById.get(st.lineId).at(st.s+pr.u,Math.sign(pr.v)*6.74);
           var sideDist=((to.z-shaft.z)*f.x-(to.x-shaft.x)*f.z)*k;
           if(sideDist>1.3)cost+=200;
         }
@@ -1979,7 +1979,7 @@
   });
   railways.forEach(function(l){
     l.stations.forEach(function(st){
-      var h=stationById[st.hubId];
+      var h=stationById.get(st.hubId);
       if(st.shared){st.entrance=h.entrance;st.shaft=h.shaft;st.facing=h.facing;}
     });
   });
@@ -4498,7 +4498,9 @@
   }
   if(region)alignDistrictsToStreets();
 
+  const stationIndex=stationSites(catalog,region,railById,stationById,railStops);
   var CITY3D = {
+    stationIndex,
     COLS: COLS, ROWS: ROWS, TILE: TILE, FLOOR_H: FLOOR_H, LEGACY: LEGACY, bounds: BOUNDS,
     drivingRoads:region&&typeof newBayRoads!=='undefined'?newBayRoads.network(roads):roads,
     site:region,shoreRoutes,shorePathAt:(x,z)=>shoreClearance.has(indexAt(x,z)),

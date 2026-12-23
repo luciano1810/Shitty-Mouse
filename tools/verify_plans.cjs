@@ -417,6 +417,16 @@ check(city.newBay?.floors===7&&city.newBay.services===26&&city.newBay.shops===18
 check(city.buildings===TIDE_DEEDS.length+TIDE_DEEDS.fringe.length+3+marketShops.length,'lost buildings',city.buildings,TIDE_DEEDS.length);
 check(city.floors===3658+city.market.levels+5+7,'lost levels',city.floors);
 for(const h of c.stations){
+  const building=c.getBuilding(h.buildingId);
+  const owner=({central:'xinwancheng',marina:'marina-tod',airport:TIDE_SITE.terminal.id})[h.id];
+  check(building.stationId===h.id&&building.id===(owner||'station-'+h.id)&&
+    building.production===(owner?'special':'standard'),'station building',h.id,building.id);
+  for(const id of h.lines){
+    const st=c.stationIndex.lines.get(id).stations.find(s=>s.hubId===h.id);
+    const platform=c.stationIndex.levelFor(h,id);
+    check(st.buildingId===building.id&&platform.id===st.platformId&&
+      c.railStops.includes(platform)&&platform.platforms.includes(st.id),'platform mapping',h.id,id);
+  }
   const e=h.entrance;
   const ch=e&&(e.x<0||e.y<0?c.fringe.cell(e.x,e.y):c._ground[e.y]?.[e.x]);
   const ok=e&&ch&&!['#','W','V','~'].includes(ch);

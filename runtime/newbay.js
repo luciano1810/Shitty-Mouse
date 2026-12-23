@@ -63,11 +63,10 @@ const NEWBAY=(()=>{
       }
     }
     if(p.level===2){
-      const {hub}=newBayEntry();
+      const {hub,x,z,w}=newBayEntry();
       // The street walls stop at the actual face of the entrance, not at
       // the next metre of the indoor grid. Leave the turning apron open.
-      const q=CITY3D.entryPoint(hub,0,(BAYENTRY.outer-1.46)/2);
-      CONTACT3.bayFixture(p,q.x,q.z,BAYENTRY.outer+1.46,3.03,0,3.08,0,false);
+      CONTACT3.bayFixture(p,x,z,w,3.03,0,3.08,0,false);
       for(const b of [-1.86,3.48]){
         const q=CITY3D.entryPoint(hub,4.18,b);
         CONTACT3.bayFixture(p,q.x,q.z,.19,.19,0,3.23,0,true);
@@ -181,7 +180,7 @@ const NEWBAY=(()=>{
     const core=newBayCore;
     const {x,half,top,run,steps}=newBayMarketSteps;
     const toe=top-run;
-    const blue=CITY3D.railways.find(l=>l.id==='blue').stations.find(s=>s.id==='central-b');
+    const blue=CITY3D.stationIndex.levels.get('central-b');
     const base=blue.hallHeight,dy=(-7.2-base)/steps,dz=run/steps;
     const start=blue.z+14;
     // The stair belongs to the permanent shell so neither landing vanishes

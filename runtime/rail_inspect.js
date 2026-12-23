@@ -90,7 +90,7 @@ Tide.railExercise=function(mode){
     return {mode,ok:false,detail:'start an unpaused round first'};
   const city=CITY3D,dt=.15,tile=40;
   const stop=id=>city.railStops.find(s=>s.id===id);
-  const hub=s=>city.stations.find(h=>h.id===s.hubId);
+  const hub=city.stationIndex.hubOf;
   const line=s=>city.railways.find(l=>l.id===s.lineId);
   const state=()=>Tide.railState();
   const [start,arrive,depart,end,via,side,initialSide=1]=plans[mode];
@@ -175,7 +175,7 @@ Tide.railExercise=function(mode){
     stage='lift '+h.id+' → '+id;
     const goal=h.accessLevels.findIndex(v=>v.id===id);
     const ground=h.accessLevels[s.level].id==='street';
-    const face=ground || h.accessLevels[s.level].marina?1:BAYENTRY.layout(city,s.st).face;
+    const face=ground || h.accessLevels[s.level].marina?1:StationEntry.layout(city,s.st).face;
     vestibule(face*1.91,0);
     wait(()=>{
       const v=BAYRAIL.state().lift;
@@ -207,7 +207,7 @@ Tide.railExercise=function(mode){
     stage='transfer stairs';
     const h=hub(to),goal=h.accessLevels.findIndex(q=>q.id===to.id);
     const landing=h.accessLevels[state().level];
-    const face=landing.marina||landing.id==='street'?1:BAYENTRY.layout(city,state().st).face;
+    const face=landing.marina||landing.id==='street'?1:StationEntry.layout(city,state().st).face;
     vestibule(face*1.96,0);
     vestibule(face*1.96,2.23);
     let count=0;
@@ -215,13 +215,13 @@ Tide.railExercise=function(mode){
       check(++count<=h.accessLevels.length,'wrong stair direction');
       const i=state().level,d=Math.sign(goal-i),a=d*.77;
       vestibule(a,2.23);
-      vestibule(a,BAYENTRY.turn+.76);
+      vestibule(a,StationEntry.turn+.76);
       check(state().mode==='flight','missing first flight');
-      vestibule(-a,BAYENTRY.turn+.76);
+      vestibule(-a,StationEntry.turn+.76);
       vestibule(-a,2.23);
       check(state().mode==='lobby' && state().level===i+d,'missing second flight');
     }
-    const next=BAYENTRY.layout(city,to).face;
+    const next=StationEntry.layout(city,to).face;
     vestibule(next*1.96,2.23);
     vestibule(next*1.96,0);
     check(count && state().st===to,'wrong transfer landing');
@@ -239,7 +239,7 @@ Tide.railExercise=function(mode){
       return;
     }
     if(state().mode!=='hall'){
-      const link=BAYENTRY.layout(city,st);
+      const link=StationEntry.layout(city,st);
       if(!link.axial){
         vestibule(-1.96,0);
         vestibule(-1.96,-1.94);
@@ -286,7 +286,7 @@ Tide.railExercise=function(mode){
     station(st.exitOffset,st.side*6.03);
     station(st.exitOffset,st.side*7.10,'lobby');
     check(state().st===st && hub(st).accessLevels[state().level].id===st.id,'wrong arrival level');
-    if(!BAYENTRY.layout(city,st).axial){
+    if(!StationEntry.layout(city,st).axial){
       vestibule(0,-1.94);
       vestibule(-1.96,-1.94);
       vestibule(-1.96,0);
@@ -310,8 +310,8 @@ Tide.railExercise=function(mode){
     for(const w of [4.1,6.08,link.readerV,link.end-.11])
       check(!st.platformSpace.blocked(0,w,.25,.6),'blocked path from car door to T1');
     // Use the normal walking solver to approach the exit from either end car.
-    station(-BAYTRACK.profile.spacing,4.10);
-    station(BAYTRACK.profile.spacing,4.10);
+    station(-RailSection.profile.spacing,4.10);
+    station(RailSection.profile.spacing,4.10);
     station(0,4.10);
     station(0,link.end-.6);
     const [u,v]=TIDE_SITE.local(rat.x/tile,rat.y/tile);
@@ -350,7 +350,7 @@ Tide.railExercise=function(mode){
     wait(()=>state()?.mode==='train' && !state().entering,4,'boarding');
     const t=state().train,direction=t.dir,leg=t.leg;
     check(t.stop===from && t.next===to && t.line===line(to),'wrong service');
-    check(Math.sign(BAYTRACK.pathOffset(t,t.s))*leg.st.orient===side,'boarding side misaligned');
+    check(Math.sign(RailSection.pathOffset(t,t.s))*leg.st.orient===side,'boarding side misaligned');
     if(from.platforms.length>1)check(leg.st.shared && leg.st.orient===-1,'wrong shared platform');
     stage='riding '+from.id+' → '+to.id;
     wait(()=>!t.stop && t.speed>1,14,'departure motion');

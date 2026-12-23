@@ -61,7 +61,7 @@ const PursuitRegions=(()=>{
       const s=Tide.railState();
       if(s.mode==='train')return {kind:'train',d:{id:'train:'+s.train.line.id+':'+s.train.phase,name:'列车',train:s.train}};
       if(s.st.id===TIDE_SITE.terminal.station)return {kind:'station',d:airport};
-      const h=CITY3D.stations.find(a=>a.id===s.st.hubId);
+      const h=CITY3D.stationIndex.hubOf(s.st);
       return {kind:'station',d:h?district(h.x,h.z):district(x,z)};
     }
     if(TIDE_FERRY.riding())return {kind:'boat',d:{id:'boat',name:'客轮'}};

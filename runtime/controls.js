@@ -184,7 +184,7 @@ const CITYUI=(()=>{
   // service. The avatar retains its boarding platform until it steps off.
   function carriageSign(train,boarding){
     const {line,stop,next,leg}=train;
-    const here=stop||next,hub=CITY3D.stations.find(st=>st.id===here.hubId);
+    const here=stop||next,hub=CITY3D.stationIndex.hubOf(here);
     const connections=CITY3D.railways.filter(l=>l!==line && hub?.lines.includes(l.id) && !BAYTRACK.hold(l)).map(l=>l.code);
     const parts=[line.code+' '+line.name];
     if(BAYTRACK.hold(line))return parts[0]+'  ·  本线停运，请等车门打开后走下车';

@@ -9,6 +9,7 @@ global.TIDE_T1=require('../../runtime/airport_layout.js');
 global.TIDE_MARINA_LAYOUT=require('../../runtime/marina_layout.js');
 const text=fs.readFileSync(path.join(__dirname,'../../runtime/lots.js'),'utf8');
 global.TIDE_PARCELS=JSON.parse(text.slice(text.indexOf('TIDE_PARCELS=')+13).trim().replace(/;$/,''));
+global.stationSites=require('../../src/worldgen/transit/rail/stations.js');
 global.BuildingCatalog=require('../../src/worldgen/buildings/catalog.js');
 Object.assign(global,require('../../src/worldgen/buildings/special/newbay/form.js'));
 global.newBayShops=require('../../src/worldgen/buildings/special/newbay/shops.js');
@@ -20,7 +21,7 @@ function load(file,name){
 load('runtime/newbay_roads.js','newBayRoads');
 const c=require('../../game/cityplan3d.js');
 files.CITY3D=c;
-load('game/cityentry3d.js','BAYENTRY');
+global.StationEntry=require('../../src/worldgen/buildings/shared/station-entry.js');
 global.newBayLayout=require('../../src/worldgen/buildings/special/newbay/layout.js');
 global.FloorPlans=require('../../src/worldgen/buildings/standard/interiors.js');
 global.window=global;

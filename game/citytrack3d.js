@@ -3,7 +3,7 @@
 const BAYTRACK=(function(){
   'use strict';
   const newStats=()=>({broken:0,trains:0,slips:0,recovered:0,viaductSpans:0,edgeBreaches:0,gapPlunges:0,stationsCollapsed:0});
-  const limit=4,radius=4.8,lanes=[-1,1],recesses=[-12,17];
+  const limit=4,radius=4.8,lanes=[-1,1];
   const pieces=new Map(),structures=new Map(),stains=[],faults=[],bursts=[],slides=[];
   const viaductGaps=[],edgeBreaches=[],fallingSpans=[],arcs=[],restores=[],stationRuins=[];
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
@@ -12,10 +12,9 @@ const BAYTRACK=(function(){
   const {fault,hold}=service;
   const stock=[];
   let lastPosition=new WeakMap();
-  const serviceU=u=>recesses.find(g=>Math.abs(g-u)<.72);
+  const {profile,spread,pathOffset,footing,stairY,serviceU,recesses}=RailSection;
   const key=(l,side)=>l.id+':'+side;
-  const line=id=>city?.railways?.find(l=>l.id===id);
-  const hub=st=>city?.stations?.find(h=>h.id===st.hubId);
+  const line=id=>city.stationIndex.lines.get(id);
   const nearest=(l,d)=>l.stations.reduce((a,b)=>Math.abs(a.s-d)<Math.abs(b.s-d)?a:b);
   const lane=v=>v<0?-1:1;
   const onPlatform=(l,s)=>l.stations?.some(st=>Math.abs(st.s-s)<21.2);
@@ -97,25 +96,10 @@ const BAYTRACK=(function(){
     score=newStats();
     if(assets)for(const m of [assets.smoke,assets.debris,assets.flash])m.visible=false;
   }
-  // 轨头、轮对、检修梯和角色脚底共用同一纵向基准。
-  const profile=Object.freeze({railTop:.13,railWidth:.117,railHeight:.042,
-    sleeperTop:.0245,halfGauge:.6,platform:.655,trackEdge:2.43,platformEdge:2.71,platformEnd:18.57,steps:5,
-    spacing:7.24,bogie:2.16,axle:.432});
-  function footing(offset,flare=0){
-    const d=Math.abs(Math.abs(Math.abs(offset)-flare-1.36)-profile.halfGauge);
-    const t=clamp((.23-d)/.116,0,1);
-    return profile.sleeperTop+.002+(profile.railTop-profile.sleeperTop)*t*t*(3-2*t);
-  }
   function position(s){
     const p=s.track.at(s.mileage,s.offset);
     p.y+=footing(s.offset,spread(s.track,s.mileage));
     return p;
-  }
-  const stepTop=i=>profile.sleeperTop+(profile.platform-profile.sleeperTop)*i/profile.steps;
-  function stairY(w){
-    const u=clamp((w-2.51)*profile.steps/1.36+.44,0,profile.steps);
-    const i=Math.floor(u),t=clamp((u-i)/.44,0,1);
-    return stepTop(i)+.002+(stepTop(Math.min(i+1,profile.steps))-stepTop(i))*t;
   }
   function stair(s,du,dv){
     const st=s.st,g=serviceU(s.u),l=line(st.lineId);
@@ -147,7 +131,7 @@ const BAYTRACK=(function(){
       d=s.track.drawEnd-(d-l.drawEnd);off=-off;
     }
     s.mileage=clamp(d,2,s.track.drawEnd-(sharedEnd(s.track)?0:2));
-    const near=nearest(s.track,s.mileage),st=near.shared?hub(near):near;
+    const near=nearest(s.track,s.mileage),st=city.stationIndex.physical(near);
     s.st=st;s.line=s.track;s.dir=lane(off)*near.orient;
     s.u=(s.mileage-near.s)*near.orient;
     const {trackEdge}=profile;
@@ -179,22 +163,6 @@ const BAYTRACK=(function(){
       return {line:other,lane:1,off:-s.offset,d:other.drawEnd+near.s-d};
     }
     return {line:s.track,lane:lane(s.offset),off:s.offset,d};
-  }
-  // 转向架的横向位置和实际渲染使用同一条渡线，不能只看时刻表中的行车方向。
-  // Fan the two tracks out over a smooth approach. Rails, bogies, overhead
-  // wire and the car bodies use the same centreline through the island.
-  const bayStops=new WeakMap();
-  function spread(line,d){
-    if(!bayStops.has(line))bayStops.set(line,line.stations.find(s=>s.hubId==='central')||null);
-    const st=bayStops.get(line);
-    if(!st)return 0;
-    const k=clamp((55-Math.abs(d-st.s))/34,0,1);
-    return 3.6*k*k*(3-2*k);
-  }
-  function pathOffset(t,d){
-    if(!t.leg.turn)return t.dir*(1.36+spread(t.line,d));
-    const k=clamp(((d-t.leg.st.s)*t.dir-17)/22,0,1);
-    return 1.36*t.dir*(2*k*k*(3-2*k)-1);
   }
   function local(a,b){return a.line===b.line && a.lane===b.lane && Math.abs(a.d-b.d)<radius;}
   function closeDoors(t){
@@ -905,6 +873,6 @@ const BAYTRACK=(function(){
       structures:[...structures.values()].reduce((n,p)=>n+p.length,0)};
   }
   return {build,record,recordStructure,hideItem,breachEdge,collapseSpan,collapsePier,collapseStationTrack,addStationRuin,blastAt,gapAt,
-    profile,spread,pathOffset,footing,stepTop,runningTime,serviceU,recesses,stair,walk,drop,
+    runningTime,stair,walk,drop,
     update,trainAt,hold,fault,stationFault,reset,stats,trackInfo,status};
 })();

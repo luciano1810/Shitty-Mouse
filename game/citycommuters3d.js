@@ -167,19 +167,19 @@ const BAYCOMMUTERS = (function(){
     // 帆影码头和望潮街的跨层客流共享玩家能够走的双跑楼梯。
     // 同一层的闸机从中间净空穿过，过转角平台后才切换所属车站。
     function interchange(pts,st,dest,up,down){
-      const hub=city.stations.find(h=>h.id===st.hubId);
+      const hub=city.stationIndex.hubOf(st);
       const floor=s=>hub.accessLevels.findIndex(l=>l.id===s.id);
       const conc=(s,u,v)=>({...pos(s,u,v,0),y:s.hallHeight});
       const land=(a,b,y)=>({...city.entryPoint(hub,a,b),y});
       const lobby=(s,v)=>{
-        const {face,axial}=BAYENTRY.layout(city,s),y=s.hallHeight;
+        const {face,axial}=StationEntry.layout(city,s),y=s.hallHeight;
         const corner=axial?[land(face*2.14,0,y)]:[land(0,-2.14,y),land(-2.14,-2.14,y)];
         return [conc(s,0,v),conc(s,0,s.side*6.03),conc(s,s.exitOffset,s.side*6.03),
           conc(s,s.exitOffset,s.side*6.74),...corner,land(face*2.14,2.24,y)];
       };
       pts.push(...lobby(st,up));
       const first=floor(st),last=floor(dest),dir=Math.sign(last-first);
-      const {bottom,turn}=BAYENTRY;
+      const {bottom,turn}=StationEntry;
       let mid;
       for(let i=first;i!==last;i+=dir){
         const y=hub.accessLevels[i].y,Y=hub.accessLevels[i+dir].y,half=(y+Y)*.5;
