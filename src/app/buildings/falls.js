@@ -16,8 +16,8 @@ const StructuralFalls=(()=>{
       if(!arriving.has(next))arriving.set(next,[]);
       const height=n.deckY??CITYGAME.floorBaseY()+CONTACT3.footing(x,z,0);
       arriving.get(next).push({n,key,height,at:G.t});
-      if(n.post?.seat)n.post.seat.occupied=false;
-      n.post=null;n.path=[];n.pathT=0;n.deckY=undefined;n._yOfAt=0;
+      if(key==='npcs')npcLeaveRoom(n);
+      n.path=[];n.pathT=0;n.deckY=undefined;n._yOfAt=0;
       WRECK3.plume({x,z,base:height,y:height+.2,scope:WRECK3.layer()},'dust',1.1,1.2);
     }
   }

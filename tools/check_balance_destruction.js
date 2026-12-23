@@ -68,7 +68,7 @@
   const chainStall={kind:'sedan',x:40*TILE,y:40*TILE,w:96,h:48,deckY:0,dir:0,speed:4*TILE,ratCrash:true};
   crashCar(chainStall,'npc');
   crashCar(chainStall,'car');
-  assert.ok(chainStall.burning>=2.3 && chainStall.burning<=3.6,'连环撞击应引燃并具备合理预警时间(2.4~3.5s): '+chainStall.burning);
+  assert.ok(chainStall.burning>=2.2 && chainStall.burning<=3.2,'抛锚后的连环撞击使用二次引燃时间(2.2~3.2s): '+chainStall.burning);
   Response3.update(.016);
   assert.equal(Response3.stats().fireJobs,1,'二次起火事故应升级派出消防车灭火');
 
@@ -85,7 +85,7 @@
   const fastCar={kind:'sedan',x:42*TILE,y:40*TILE,w:96,h:48,deckY:0,dir:0,speed:6.6*TILE,ratCrash:true};
   crashCar(fastCar,'wall');
   assert.equal(fastCar.crashed,true);
-  assert.ok(fastCar.burning>=2.3 && fastCar.burning<=3.6,'常规主干道速度撞墙应直接起火: '+fastCar.burning);
+  assert.ok(fastCar.burning>=2.4 && fastCar.burning<=3.5,'常规主干道速度撞墙应直接起火: '+fastCar.burning);
 
   // 1e. 停放车辆：耐久为 9。直接撞击只致报废，二次爆炸可引燃。
   const makeParkedCar=(x,z,type='sedan')=>{

@@ -55,8 +55,7 @@ const WorldManager=(()=>{
       Object.assign(G,{owner:null,wokeHouse:null,lampGlow:0,lampOn:false,fireGlow:0,wallHp:{}});
       CityPopulation.stockRoom(b,level,plan,currentFloor);
     }
-    if(plan.work)OFFICE3.sync(0,true);
-    else DAILY3.syncRoom(true);
+    RoomShifts.update(0,true);
     if(fromStreet&&b.complex&&!level)Pranks.enterMall(plan,outdoor);
     rat.inv=Math.max(rat.inv,1);
   }

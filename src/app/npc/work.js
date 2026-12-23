@@ -173,3 +173,12 @@ function npcAtPost(n,dt,job=n.post){
   n.activityPhase=n.activity==='survey'?(u-job.duration+2.2)/2.2:
     u/(n.activity==='browse'?3.5:n.activity==='phoneCheck'?3.7:n.activity==='explain'?2.8:2);
 }
+
+function npcLeaveRoom(n){
+  RoomShifts.release(n);
+  if(n.tripT1)TIDE_PASSENGERS.leave(n);
+  else if(n.post?.seat)n.post.seat.occupied=false;
+  if(n.meeting)npcEndMeeting(n);
+  n.post=n.shiftExit=n.cityHome=n.interest=n.activity=n.routine=null;
+  n.seatMix=n.restT=0;
+}

@@ -27,3 +27,23 @@ function pedestrianStep(n,dt,tick,inView){
 function tickNpcBubble(n,dt){
   if(n.bubble&&(n.bubble.life-=dt)<=0)n.bubble=null;
 }
+
+// 排班包括未到岗者，实到人员仍由楼层持有。跨楼层离岗时解除排班，换班不会再把同一人召回。
+const RoomShifts=(()=>{
+  const shifts=new WeakMap();
+  function register(team,sync){
+    const shift={minute:-1,...team,sync};
+    shifts.set(G.npcs,shift);
+    return shift;
+  }
+  const current=()=>shifts.get(G.npcs);
+  function update(dt,enter=false){
+    const shift=current();
+    if(shift)shift.sync(shift,dt,enter);
+  }
+  function release(n){
+    const shift=current();
+    if(shift)NpcRoster.remove(shift.members,n);
+  }
+  return {register,current,update,release};
+})();

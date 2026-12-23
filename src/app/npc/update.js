@@ -31,7 +31,7 @@ function npcIndexPeople(){
 
 function updateNPCs(dt,background=false){
   resetWalkBudget();
-  if(G.inBuilding){OFFICE3.sync(dt);DAILY3.syncRoom();}
+  if(G.inBuilding)RoomShifts.update(dt);
   npcIndexPeople();
   if(!background)TIDE_STAFF.assign();
   G.npcSpreadT = (G.npcSpreadT || 0) - dt;

@@ -179,7 +179,6 @@ const DAILY3=(()=>{
   }
 
   // 每层自己的名单。下班先走到电梯或门口；在别处过了换班时间，重进时直接恢复当班名单。
-  const rooms=new WeakMap();
   const ownerRoles={apartment:'resident',hotel:'guest',school:'teacher',medical:'medic',
     restaurant:'chef',retail:'staff',lobby:'host',industrial:'technician',mechanical:'technician',
     parking:'guard',gym:'host',club:'host',data:'technician',office:'host'};
@@ -224,7 +223,7 @@ const DAILY3=(()=>{
       if(n.post && n.floorRole && area!=='lobby')n.post=null;
       if(n.kind==='guard')n.dailyRole='guard';
     }
-    rooms.set(G.npcs,{members,area,door:{x:door.x,y:door.y},minute:-1});
+    RoomShifts.register({members,area,door:{x:door.x,y:door.y}},syncRoom);
   }
   function offShift(n,area,m){
     const id=n.routine.id;
@@ -236,9 +235,7 @@ const DAILY3=(()=>{
     if(area==='roof')return m<360||m>=1320;
     return id==='home'||id==='sleep';
   }
-  function syncRoom(enter=false){
-    const group=rooms.get(G.npcs);
-    if(!group)return;
+  function syncRoom(group,dt,enter){
     if(enter){
       for(const o of G.owners){
         o.goal=null;
@@ -366,5 +363,5 @@ const DAILY3=(()=>{
     ownerSlipCheck(o);
   }
   return {at,minute,rush,night,assign,goal,atPost,crowd,streetSlot,anchorOpen,rail,
-    roomKind,register,syncRoom,ownerTime,ownerStep,identities};
+    roomKind,register,ownerTime,ownerStep,identities};
 })();

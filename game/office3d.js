@@ -2,7 +2,6 @@
 // 名册随楼层的 NPC 数组休眠，不保存会被卸载的室内模型或碰撞体。
 const OFFICE3=(()=>{
   'use strict';
-  const rosters=new WeakMap();
   const guard=['guard','值班保安','这层我已经巡过了。'];
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const angle=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
@@ -11,8 +10,7 @@ const OFFICE3=(()=>{
   const onBreak=m=>(m>=615 && m<655)||(m>=900 && m<945);
   function stock(plan,b,places,role,dress){
     const {type}=plan.work,level=plan.level;
-    const team={members:[],minute:-1,time:0};
-    rosters.set(G.npcs,team);
+    const team=RoomShifts.register({members:[],time:0},sync);
     const lift=plan.elevator?.approach||plan.spawn;
     const door={x:lift.x,y:lift.y,ang:-Math.PI/2};
     const objects=plan.objs,device=plan.workDevice;
@@ -163,9 +161,7 @@ const OFFICE3=(()=>{
       n.x=at.x;n.y=at.y;n.ang=j.ang;n.vx=n.vy=0;
     }
   }
-  function sync(dt,enter=false){
-    const team=rosters.get(G.npcs);
-    if(!team)return;
+  function sync(team,dt,enter){
     team.time+=dt;
     const m=Math.floor(DAY3.hour*60+1e-7);
     for(const n of team.members){
@@ -266,7 +262,7 @@ const OFFICE3=(()=>{
       else if(u<9.5){n.activity=dining?(j.ang>0?'listen':'explain'):'survey';n.activityPhase=(u-5.5)/4;}
       return;
     }
-    if(t==='briefing'||t==='review'){discussion(n,rosters.get(G.npcs));return;}
+    if(t==='briefing'||t==='review'){discussion(n,RoomShifts.current());return;}
     if(t==='coffee'||t==='lunch'){coffeeBreak(n,dt);return;}
     if(j.seat && j.type==='sit' && t!=='rest'){
       const u=j.clock%9;
@@ -297,5 +293,5 @@ const OFFICE3=(()=>{
     else if(t==='deliver')loop('explain',5,2.7);
     else loop('browse',6,3.6);
   }
-  return {stock,sync,dock,arrive};
+  return {stock,dock,arrive};
 })();
