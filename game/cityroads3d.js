@@ -179,8 +179,6 @@ const stats = {
   citySource: 'none', warnings: []
 };
 
-let scenicList = [], scenicRamps = [];
-let scenicObstacleMask = null, scenicDist = null;
 
 function warn(msg){
   if (stats.warnings.length < 24) stats.warnings.push(msg);
@@ -491,7 +489,7 @@ let COLS = COLS_DEF, ROWS = ROWS_DEF;
 let roadMask = null, walkMask = null, buildingMask = null, districtGrid = null;
 let districtList = [];
 let roadParts = [], rawRoadCount = 0, highwayList = [], interchangeList = [];
-let polyRoads = [], polyOwner = null, nearSamples = new Map(), polyRoadMask = null, polyWalkMask = null, gridRoadMask = null, polyIxList = [];
+let polyRoads = [], polyRoadMask = null, polyWalkMask = null, gridRoadMask = null, polyIxList = [];
 
 function isNewCell(x, z){ return x >= NEW_X || z >= NEW_Y; }
 
@@ -572,14 +570,18 @@ function rawPolyPoints(r){
 function smoothPolyline(raw, yDefault, closedHint){
   if (raw.length < 2) return null;
   const closed = !!closedHint || Math.hypot(raw[0].x - raw[raw.length - 1].x, raw[0].z - raw[raw.length - 1].z) < 0.6;
-  const pts = raw.map(p => new THREE.Vector3(p.x, isFinite(p.y) ? p.y : yDefault, p.z));
-  if (closed && pts.length > 2 && pts[0].distanceTo(pts[pts.length - 1]) > 0.01) pts.push(pts[0].clone());
+  const pts = raw.map(p => ({x:p.x, y:isFinite(p.y) ? p.y : yDefault, z:p.z}));
+  const distance = (a,b) => {
+    const x=a.x-b.x, y=a.y-b.y, z=a.z-b.z;
+    return Math.sqrt(x*x+y*y+z*z);
+  };
+  if (closed && pts.length > 2 && distance(pts[0],pts[pts.length - 1]) > 0.01) pts.push(pts[0]);
   const sp = [pts[0]];
   for(let i=1;i<pts.length;i++){
-    const a=pts[i-1], b=pts[i], len=a.distanceTo(b);
+    const a=pts[i-1], b=pts[i], len=distance(a,b);
     if(len<0.001) continue;
     const n=Math.ceil(len/1.5);
-    for(let j=1;j<=n;j++) sp.push(a.clone().lerp(b,j/n));
+    for(let j=1;j<=n;j++) sp.push({x:lerp(a.x,b.x,j/n),y:lerp(a.y,b.y,j/n),z:lerp(a.z,b.z,j/n)});
   }
   if(sp.length<2)return null;
   const samples = [];
@@ -673,62 +675,29 @@ function junctionApproaches(roads,x,z){
 }
 function buildPolyIntersections(){
   polyIxList = [];
-  if(city.landforms && city.intersections){
-    const byId = new Map(polyRoads.map(r=>[r.id,r]));
-    for(const it of city.intersections){
-      const roads=it.roads.map(id=>byId.get(id)).filter(r=>r&&!r.elevated);
-      if(roads.length<2)continue;
-      const arms=junctionApproaches(roads,it.x,it.z);
-      polyIxList.push({x:it.x,z:it.z,arms});
-      for(const arm of arms)arm.road.junctions.push(arm);
-    }
-    return;
-  }
-  const seen = new Set();
-  for (let i = 0; i < polyRoads.length; i++){
-    const A = polyRoads[i];
-    for (let j = i + 1; j < polyRoads.length; j++){
-      const B = polyRoads[j];
-      let hit = null;
-      for (let ai = 0; ai < A.samples.length - 1 && !hit; ai++){
-        for (let bi = 0; bi < B.samples.length - 1 && !hit; bi++){
-          hit = segHit(A.samples[ai], A.samples[ai + 1], B.samples[bi], B.samples[bi + 1]);
-        }
-      }
-      if (!hit) continue;
-      const key = Math.round(hit.x / 7) + ',' + Math.round(hit.z / 7);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      polyIxList.push({
-        x: hit.x, z: hit.z, a: i, b: j, ra: A, rb: B,
-        clearR: Math.max(A.width, B.width) / 2 + 2.4
-      });
-      if (polyIxList.length >= 60) return;
-    }
+  const byId = new Map(polyRoads.map(r=>[r.id,r]));
+  for(const it of city.intersections){
+    const roads=it.roads.map(id=>byId.get(id)).filter(r=>r&&!r.elevated);
+    if(roads.length<2)continue;
+    const arms=junctionApproaches(roads,it.x,it.z);
+    polyIxList.push({x:it.x,z:it.z,arms});
+    for(const arm of arms)arm.road.junctions.push(arm);
   }
 }
 
 function buildPolyRoadMasks(){
   /* 共用一个带所属路段编号的掩码。-1 表示交叉处，0 表示非路面。 */
   streetFaces.clear();
-  polyOwner=new Int16Array(COLS*ROWS);
-  nearSamples.clear();
   polyRoadMask = new Uint8Array(COLS * ROWS);
   polyWalkMask = new Uint8Array(COLS * ROWS);
   for (let ri = 0; ri < polyRoads.length; ri++){
     const road = polyRoads[ri];
     if(road.elevated)continue;
     const half = road.width / 2;
-    const outR = half + (road.elevated ? 0.35 : .2 + road.walk + road.verge);
+    const outR = half + (.2 + road.walk + road.verge);
     for (let si = 0; si < road.samples.length; si += 1){
       const p = road.samples[si];
       const rr = Math.ceil(outR + 0.5);
-      if(!city.landforms)for(let bz=Math.floor((p.z-rr)/8);bz<=Math.floor((p.z+rr)/8);bz++)
-        for(let bx=Math.floor((p.x-rr)/8);bx<=Math.floor((p.x+rr)/8);bx++){
-          const key=bz*256+bx;
-          if(!nearSamples.has(key))nearSamples.set(key,[]);
-          nearSamples.get(key).push({p,ri,half});
-        }
       const ix0 = clamp(Math.floor(p.x - rr), 0, COLS - 1), ix1 = clamp(Math.ceil(p.x + rr), 0, COLS - 1);
       const iz0 = clamp(Math.floor(p.z - rr), 0, ROWS - 1), iz1 = clamp(Math.ceil(p.z + rr), 0, ROWS - 1);
       for (let z = iz0; z <= iz1; z++) for (let x = ix0; x <= ix1; x++){
@@ -737,8 +706,6 @@ function buildPolyRoadMasks(){
         const d2 = dx * dx + dz * dz;
         const idx = z * COLS + x;
         if (d2 <= half * half) {
-          const prev=polyOwner[idx];
-          polyOwner[idx]=(!prev || prev===ri+1)?ri+1:-1;
           polyRoadMask[idx]=1;
         }
         if (d2 <= outR * outR) polyWalkMask[idx] = 1;
@@ -747,40 +714,12 @@ function buildPolyRoadMasks(){
   }
   let rc = 0, wc = 0;
   for (let i = 0; i < polyRoadMask.length; i++){ if (polyRoadMask[i]) rc++; else if (polyWalkMask[i]) wc++; }
-  // 把辅道落地点作为横街的实际路口，切掉横穿匝道口的路缘和标线。
-  if(!city.landforms)for(const h of city.highways||[]){
-    if(!h.access)continue;
-    const pts=h.access.exit?h.points.slice().reverse():h.points;
-    for(const p of pts){
-      if(p.y>.45)break;
-      for(let z=Math.floor((p.z-4)/8);z<=Math.floor((p.z+4)/8);z++)
-        for(let x=Math.floor((p.x-4)/8);x<=Math.floor((p.x+4)/8);x++){
-          const key=z*256+x;
-          if(!nearSamples.has(key))nearSamples.set(key,[]);
-          nearSamples.get(key).push({p,ri:-1,half:p.w/2});
-        }
-    }
-  }
   stats.polyRoadCells = rc; stats.polyWalkCells = wc;
   stats.roadCells += rc; stats.sidewalkCells += wc;
 }
 
-function inOtherPoly(self, x, z){
-  const ix = Math.floor(x), iz = Math.floor(z);
-  if (ix < 0 || iz < 0 || ix >= COLS || iz >= ROWS) return false;
-  const i = iz * COLS + ix;
-  return polyOwner[i]!==0 && polyOwner[i]!==self+1;
-}
 function nearOtherRoad(self,x,z,pad){
-  if(city.landforms)return carriageAt(x,z,self,pad);
-  const list=nearSamples.get(Math.floor(z/8)*256+Math.floor(x/8));
-  if(!list)return false;
-  for(const {p,ri,half} of list){
-    if(ri===self)continue;
-    const radius=half+(pad||.25), dx=p.x-x,dz=p.z-z;
-    if(dx*dx+dz*dz<=radius*radius)return true;
-  }
-  return false;
+  return carriageAt(x,z,self,pad);
 }
 
 function inOldCity(x, z){ return x >= 0 && z >= 0 && x < NEW_X && z < NEW_Y; }
@@ -818,7 +757,7 @@ function normalizeCity(c){
   polyRoads = [];
   for (let i = 0; i < rs.length; i++){
     if (rs[i] && !rs[i].legacy && rawPolyPoints(rs[i]).length >= 2){
-      if (c.landforms && rs[i].elevated) continue;
+      if (rs[i].elevated) continue;
       const pr = normalizePolyRoad(rs[i], i);
       if (pr){ pr.polyIndex = polyRoads.length; polyRoads.push(pr); }
     }
@@ -902,7 +841,6 @@ function normalizeCity(c){
   buildMasks();
   gridRoadMask = roadMask;
   buildPolyRoadMasks();
-  if(!c.landforms)buildScenicObstacles();
 }
 
 function districtIdxAt(x, z){
@@ -1049,22 +987,6 @@ function crossings(a, b){
   return out;
 }
 
-/* 高架在立交处下压：上层保持 6，下层压到 4.8，桥下净空仍 >= 4.0 */
-function highwayBaseY(h, x, z){
-  let y = 6;
-  // 段落自身高度：在这里按采样后的插值结果覆盖
-  return y;
-}
-function highwayDip(h, x, z){
-  if (!h.isLower || !h.inter.length) return 0;
-  let dip = 0;
-  for (const ix of h.inter){
-    const d = Math.hypot(x - ix.x, z - ix.z);
-    if (d < 34) dip = Math.max(dip, 1.2 * (1 - smoothstep(d / 34)));
-  }
-  return dip;
-}
-
 /* ---------- 掩码与地面 ---------- */
 function maskIndex(x, z){ return z * COLS + x; }
 function markMaskRect(mask, x0, z0, x1, z1, value){
@@ -1106,192 +1028,6 @@ function buildMasks(){
   let rc = 0, wc = 0;
   for (let i = 0; i < roadMask.length; i++){ if (roadMask[i]) rc++; if (walkMask[i]) wc++; }
   stats.roadCells = rc; stats.sidewalkCells = wc;
-}
-
-
-/* ---------- 景观弯道：从 CITY3D 建筑/水面/桥墩障碍中找连续走廊 ---------- */
-function markObstacleAt(mask, cx, cz, r){
-  const x0 = clamp(Math.floor(cx - r), 0, COLS - 1), x1 = clamp(Math.ceil(cx + r), 0, COLS - 1);
-  const z0 = clamp(Math.floor(cz - r), 0, ROWS - 1), z1 = clamp(Math.ceil(cz + r), 0, ROWS - 1);
-  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++){
-    const dx = x + 0.5 - cx, dz = z + 0.5 - cz;
-    if (dx * dx + dz * dz <= r * r) mask[z * COLS + x] = 1;
-  }
-}
-
-function buildScenicObstacles(){
-  scenicObstacleMask = buildingMask ? buildingMask.slice() : new Uint8Array(COLS * ROWS);
-  // 水面允许低桥/栈道跨越：不把 waterRects 当障碍，保留滨水弯道的连续走廊
-  // 高架桥墩 / 低匝道占地：弯道可以从桥下穿过，但不能撞桥墩
-  for (const h of highwayList){
-    const pts = h.points;
-    if (!pts || pts.length < 2) continue;
-    let carry = 0;
-    for (let i = 0; i < pts.length - 1; i++){
-      const a = pts[i], b = pts[i + 1];
-      const len = Math.hypot(b.x - a.x, b.z - a.z);
-      if (len < 0.001) continue;
-      const tx = (b.x - a.x) / len, tz = (b.z - a.z) / len;
-      const nx = -tz, nz = tx;
-      const step = 14;
-      for (let d = carry; d < len; d += step){
-        const x = a.x + tx * d, z = a.z + tz * d;
-        const y = a.y + (b.y - a.y) * (d / len);
-        if (h.kind === 'ramp'){
-          if (y < 4.2) markObstacleAt(scenicObstacleMask, x, z, 1.5);
-        } else {
-          const full = fullWidth(h, a.w + (b.w - a.w) * (d / len));
-          const off = Math.max(1.5, full / 2 - 0.82);
-          markObstacleAt(scenicObstacleMask, x + nx * off, z + nz * off, 0.7);
-          markObstacleAt(scenicObstacleMask, x - nx * off, z - nz * off, 0.7);
-        }
-      }
-      carry = (carry - len) % step;
-      if (carry < 0) carry += step;
-    }
-  }
-  // 距离变换：到最近建筑/水面/桥墩的切比雪夫距离
-  scenicDist = new Int16Array(COLS * ROWS);
-  scenicDist.fill(9999);
-  const q = [];
-  for (let i = 0; i < scenicObstacleMask.length; i++){
-    if (scenicObstacleMask[i]){ scenicDist[i] = 0; q.push(i); }
-  }
-  for (let h = 0; h < q.length; h++){
-    const i = q[h], x = i % COLS, z = (i / COLS) | 0, d = scenicDist[i] + 1;
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++){
-      if (!dx && !dz) continue;
-      const nx = x + dx, nz = z + dz;
-      if (nx < 0 || nz < 0 || nx >= COLS || nz >= ROWS) continue;
-      const j = nz * COLS + nx;
-      if (scenicDist[j] > d){ scenicDist[j] = d; q.push(j); }
-    }
-  }
-}
-
-function snapScenicCell(x, z, box, half){
-  const [x0, x1, z0, z1] = box;
-  const ok = (ix, iz) => ix >= x0 && ix <= x1 && iz >= z0 && iz <= z1 &&
-    scenicDist[iz * COLS + ix] > half + 0.2;
-  let sx = clamp(Math.round(x), x0, x1), sz = clamp(Math.round(z), z0, z1);
-  if (ok(sx, sz)) return [sx, sz];
-  for (let r = 1; r <= 12; r++){
-    for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++){
-      if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
-      const nx = sx + dx, nz = sz + dz;
-      if (ok(nx, nz)) return [nx, nz];
-    }
-  }
-  return null;
-}
-
-function findScenicPath(sx, sz, tx, tz, box, half, edgeAxis, desired){
-  if (!scenicDist) return null;
-  const [x0, x1, z0, z1] = box;
-  const a = snapScenicCell(sx, sz, box, half), b = snapScenicCell(tx, tz, box, half);
-  if (!a || !b) return null;
-  const si = a[1] * COLS + a[0], ti = b[1] * COLS + b[0];
-  const N = COLS * ROWS;
-  const g = new Float32Array(N); g.fill(1e9);
-  const prev = new Int32Array(N); prev.fill(-1);
-  const closed = new Uint8Array(N);
-  const heap = [];
-  function push(i, f){
-    heap.push([f, i]);
-    let k = heap.length - 1;
-    while (k > 0){
-      const p = (k - 1) >> 1;
-      if (heap[p][0] <= heap[k][0]) break;
-      const t = heap[p]; heap[p] = heap[k]; heap[k] = t; k = p;
-    }
-  }
-  function pop(){
-    const top = heap[0], last = heap.pop();
-    if (heap.length){
-      heap[0] = last;
-      let k = 0;
-      for (;;){
-        let l = k * 2 + 1, r = l + 1, m = k;
-        if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
-        if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
-        if (m === k) break;
-        const t = heap[m]; heap[m] = heap[k]; heap[k] = t; k = m;
-      }
-    }
-    return top;
-  }
-  const free = (x, z) => x >= x0 && x <= x1 && z >= z0 && z <= z1 &&
-    scenicDist[z * COLS + x] > half + 0.2;
-  g[si] = 0; push(si, 0);
-  while (heap.length){
-    const cur = pop();
-    const i = cur[1];
-    if (closed[i]) continue;
-    closed[i] = 1;
-    if (i === ti) break;
-    const x = i % COLS, z = (i / COLS) | 0;
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++){
-      if (!dx && !dz) continue;
-      const nx = x + dx, nz = z + dz;
-      if (!free(nx, nz)) continue;
-      const j = nz * COLS + nx;
-      if (closed[j]) continue;
-      const coord = edgeAxis === 'x' ? nx : nz;
-      const cost = Math.hypot(dx, dz) + 0.10 * Math.abs(coord - desired);
-      const ng = g[i] + cost;
-      if (ng < g[j]){
-        g[j] = ng; prev[j] = i;
-        push(j, ng + Math.hypot(b[0] - nx, b[1] - nz) * 1.02);
-      }
-    }
-  }
-  if (prev[ti] < 0) return null;
-  const path = [];
-  let i = ti;
-  while (i >= 0){
-    path.push([(i % COLS) + 0.5, ((i / COLS) | 0) + 0.5]);
-    if (i === si) break;
-    i = prev[i];
-  }
-  path.reverse();
-  return path;
-}
-
-function chaikinPath(path, iters){
-  let p = path;
-  for (let k = 0; k < iters; k++){
-    if (p.length < 3) break;
-    const out = [p[0]];
-    for (let i = 0; i < p.length - 1; i++){
-      const a = p[i], b = p[i + 1];
-      out.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25]);
-      out.push([a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
-    }
-    out.push(p[p.length - 1]);
-    p = out;
-  }
-  return p;
-}
-
-function resamplePath(path, step){
-  if (path.length < 2) return path.slice();
-  const out = [path[0]];
-  let carry = 0;
-  for (let i = 0; i < path.length - 1; i++){
-    const a = path[i], b = path[i + 1];
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (len < 1e-6) continue;
-    let d = step - carry;
-    while (d <= len){
-      const t = d / len;
-      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
-      d += step;
-    }
-    carry = len - (d - step);
-  }
-  const last = path[path.length - 1];
-  if (Math.hypot(out[out.length - 1][0] - last[0], out[out.length - 1][1] - last[1]) > 0.4) out.push(last);
-  return out;
 }
 
 function eachMaskRect(mask, cb){
@@ -2253,84 +1989,63 @@ function zebraZ(z0, z1, x0, x1, y, col){
 }
 
 /* ---------- 地面基底 / 远景合并层 ---------- */
-function groundPlane(w, h, cx, cz, y, material){
-  const geo = new THREE.PlaneGeometry(w, h);
-  const pos = geo.attributes.position, uv = geo.attributes.uv;
-  for (let i = 0; i < pos.count; i++){
-    const px = pos.getX(i), py = pos.getY(i);
-    uv.setXY(i, (px + w / 2) / 12, (py + h / 2) / 12);
-  }
-  const mesh = new THREE.Mesh(geo, material);
-  mesh.rotation.x = -Math.PI / 2;
-  mesh.position.set(cx, y, cz);
-  mesh.receiveShadow = true;
-  return mesh;
-}
-
 function buildBase(){
   baseGroup = new THREE.Group();
   baseGroup.name = 'cityroads:base';
-  if(city.landforms){
-    const points=path=>path.map(p=>new THREE.Vector2(p[0],-p[1]));
-    function land(path,lagoon,cut,island){
-      const shape=new THREE.Shape(points(path));
-      for(const hole of city.stationCuts || [])if(hole.island===island)
-        shape.holes.push(new THREE.Path(points(hole.points)));
-      if(lagoon)shape.holes.push(new THREE.Path(points(lagoon.points)));
-      if(cut){
-        const {x0,x1,z0,z1}=cut;
-        shape.holes.push(new THREE.Path(points([[x0,z0],[x0,z1],[x1,z1],[x1,z0]])));
-      }
-      const geo=new THREE.ShapeGeometry(shape);
-      const uv=geo.attributes.uv,pos=geo.attributes.position;
-      for(let i=0;i<pos.count;i++) uv.setXY(i,pos.getX(i)/12,pos.getY(i)/12);
-      const mesh=new THREE.Mesh(geo,mats.base);
-      mesh.rotation.x=-Math.PI/2; mesh.position.y=Y_BASE;mesh.receiveShadow=true;
-      baseGroup.add(mesh);
+  const points=path=>path.map(p=>new THREE.Vector2(p[0],-p[1]));
+  function land(path,lagoon,cut,island){
+    const shape=new THREE.Shape(points(path));
+    for(const hole of city.stationCuts || [])if(hole.island===island)
+      shape.holes.push(new THREE.Path(points(hole.points)));
+    if(lagoon)shape.holes.push(new THREE.Path(points(lagoon.points)));
+    if(cut){
+      const {x0,x1,z0,z1}=cut;
+      shape.holes.push(new THREE.Path(points([[x0,z0],[x0,z1],[x1,z1],[x1,z0]])));
     }
-    city.landforms.forEach((l,i)=>{
-      const p=i?l.points:[[0,NEW_Y],[NEW_X,NEW_Y],[NEW_X,0]].concat(l.points.slice(1));
-      land(p,city.lagoons[i],i===0?city.railCut:null,i);
-    });
-    if(city.site&&typeof newBayRoads!=='undefined'){
-      // Keep the plaza at its pedestrian height, with the same concrete and
-      // world-space texture coordinates as the neighbouring city ground.
-      const plaza=new Bucket();
-      function patch(l,t,r,b,y){
-        const quad=[[l,y,t],[l,y,b],[r,y,b],[r,y,t]];
-        plaza.quad(...quad,[0,1,0],quad.flatMap(([x,,z])=>[x/12,-z/12]),[1,1,1]);
-      }
-      for(const [l,t,r,b] of newBayRoads.pavingAreas)patch(l,t,r,b,.038);
-      // The recessed sills sit just below the inner gallery floor.
-      for(const {w,cx,cz,nz} of newBayArcades){
-        const half=(w-3.26)/2,z=cz-nz*1.43;
-        patch(cx-half,z-1.43,cx+half,z+1.43,.035);
-      }
-      const mesh=new THREE.Mesh(plaza.geometry(),mats.base);
-      mesh.receiveShadow=true;
-      baseGroup.add(mesh);
-    }
-    if(city.fringe){
-      land(city.fringe.ring,null,null,-1);
-      // 最外一格接到环城街的路边。沿用外围地面的世界 UV，四角共用斜边。
-      const rim=new Bucket();
-      const corners=d=>[[d,d],[d,NEW_Y-d],[NEW_X-d,NEW_Y-d],[NEW_X-d,d]]
-        .map(([x,z])=>[x,d?0:Y_BASE,z]);
-      const outer=corners(0),inner=corners(1);
-      for(let i=0;i<4;i++){
-        const j=(i+1)%4,face=[outer[i],outer[j],inner[j],inner[i]];
-        rim.quad(...face,[0,1,0],face.flatMap(([x,,z])=>[x/12,-z/12]),[1,1,1]);
-      }
-      const mesh=new THREE.Mesh(rim.geometry(),mats.base);
-      mesh.receiveShadow=true;
-      baseGroup.add(mesh);
-    }
-    return;
+    const geo=new THREE.ShapeGeometry(shape);
+    const uv=geo.attributes.uv,pos=geo.attributes.position;
+    for(let i=0;i<pos.count;i++) uv.setXY(i,pos.getX(i)/12,pos.getY(i)/12);
+    const mesh=new THREE.Mesh(geo,mats.base);
+    mesh.rotation.x=-Math.PI/2; mesh.position.y=Y_BASE;mesh.receiveShadow=true;
+    baseGroup.add(mesh);
   }
-  // 右侧长条 x=99..COLS
-  baseGroup.add(groundPlane(COLS - NEW_X, ROWS, (COLS + NEW_X) / 2, ROWS / 2, Y_BASE, mats.base));
-  // 下侧长条 x=0..99, z=94..ROWS
-  baseGroup.add(groundPlane(NEW_X, ROWS - NEW_Y, NEW_X / 2, (ROWS + NEW_Y) / 2, Y_BASE, mats.base));
+  city.landforms.forEach((l,i)=>{
+    const p=i?l.points:[[0,NEW_Y],[NEW_X,NEW_Y],[NEW_X,0]].concat(l.points.slice(1));
+    land(p,city.lagoons[i],i===0?city.railCut:null,i);
+  });
+  if(city.site&&typeof newBayRoads!=='undefined'){
+    // Keep the plaza at its pedestrian height, with the same concrete and
+    // world-space texture coordinates as the neighbouring city ground.
+    const plaza=new Bucket();
+    function patch(l,t,r,b,y){
+      const quad=[[l,y,t],[l,y,b],[r,y,b],[r,y,t]];
+      plaza.quad(...quad,[0,1,0],quad.flatMap(([x,,z])=>[x/12,-z/12]),[1,1,1]);
+    }
+    for(const [l,t,r,b] of newBayRoads.pavingAreas)patch(l,t,r,b,.038);
+    // The recessed sills sit just below the inner gallery floor.
+    for(const {w,cx,cz,nz} of newBayArcades){
+      const half=(w-3.26)/2,z=cz-nz*1.43;
+      patch(cx-half,z-1.43,cx+half,z+1.43,.035);
+    }
+    const mesh=new THREE.Mesh(plaza.geometry(),mats.base);
+    mesh.receiveShadow=true;
+    baseGroup.add(mesh);
+  }
+  if(city.fringe){
+    land(city.fringe.ring,null,null,-1);
+    // 最外一格接到环城街的路边。沿用外围地面的世界 UV，四角共用斜边。
+    const rim=new Bucket();
+    const corners=d=>[[d,d],[d,NEW_Y-d],[NEW_X-d,NEW_Y-d],[NEW_X-d,d]]
+      .map(([x,z])=>[x,d?0:Y_BASE,z]);
+    const outer=corners(0),inner=corners(1);
+    for(let i=0;i<4;i++){
+      const j=(i+1)%4,face=[outer[i],outer[j],inner[j],inner[i]];
+      rim.quad(...face,[0,1,0],face.flatMap(([x,,z])=>[x/12,-z/12]),[1,1,1]);
+    }
+    const mesh=new THREE.Mesh(rim.geometry(),mats.base);
+    mesh.receiveShadow=true;
+    baseGroup.add(mesh);
+  }
 }
 
 function recomputeClearance(){
@@ -2338,7 +2053,7 @@ function recomputeClearance(){
   for (const h of highwayList){
     if (!h.samples || h.kind !== 'deck') continue;
     for (const s of h.samples){
-      if(s.y<4 && city.landforms)continue;
+      if(s.y<4)continue;
       const c = s.y - DECK_T;
       if (mc === null || c < mc) mc = c;
     }
@@ -2351,7 +2066,7 @@ function recomputeClearance(){
 
 function buildCoarse(){
   // 岛城的铺面和标线均有实景网格。远景底色每格一像素，避免上传四份同值像素。
-  const S = city.landforms?1:2;
+  const S = 1;
   const cw = COLS * S, chh = ROWS * S;
   const c = makeCanvas(cw, chh), g = c.getContext('2d');
   const img = g.createImageData(cw, chh), d = img.data;
@@ -2368,77 +2083,16 @@ function buildCoarse(){
   for (let z = 0; z < ROWS; z++){
     for (let x = 0; x < COLS; x++){
       const i = z * COLS + x;
-      if(city.landforms){
-        const ch=city._ground[z][x];
-        if(!ch || ch==='w2' || !city.landAt(x,z))continue;
-        if(city.site?.airfield(x+.5,z+.5))continue;
-        if(ch==='z')pix(x,z,43,74,54,162);
-        else if(ch==='g')pix(x,z,96,84,67,96);
-        else if(ch==='y' && !polyWalkMask[i])pix(x,z,130,132,124,44);
-        else if(ch==='c')pix(x,z,96,95,87,84);
-        continue;
-      }
-      if (roadMask[i]) pix(x, z, 48, 52, 59, 255);
-      else if (walkMask[i]) pix(x, z, 112, 114, 116, 255);
+      const ch=city._ground[z][x];
+      if(!ch || ch==='w2' || !city.landAt(x,z))continue;
+      if(city.site?.airfield(x+.5,z+.5))continue;
+      if(ch==='z')pix(x,z,43,74,54,162);
+      else if(ch==='g')pix(x,z,96,84,67,96);
+      else if(ch==='y' && !polyWalkMask[i])pix(x,z,130,132,124,44);
+      else if(ch==='c')pix(x,z,96,95,87,84);
     }
   }
   g.putImageData(img, 0, 0);
-  // 高架粗模
-  g.lineCap = 'round'; g.lineJoin = 'round';
-  if(!city.landforms)for (const h of highwayList){
-    g.strokeStyle = '#343941';
-    g.lineWidth = Math.max(8, (h.kind === 'ramp' ? 5.5 : DECK_W) * S);
-    g.beginPath();
-    for (let i = 0; i < h.points.length; i++){
-      const p = h.points[i];
-      if (i === 0) g.moveTo(p.x * S, p.z * S); else g.lineTo(p.x * S, p.z * S);
-    }
-    g.stroke();
-    g.strokeStyle = 'rgba(180,160,90,.55)';
-    g.lineWidth = 1.6;
-    g.stroke();
-  }
-  // 景观弯道 / 弯曲匝道粗模
-  for (const road of scenicList){
-    if (!road.path.length) continue;
-    g.strokeStyle = '#383c43';
-    g.lineWidth = Math.max(4, road.width * S);
-    g.beginPath();
-    for (let i = 0; i < road.path.length; i += 2){
-      const p = road.path[i];
-      if (i === 0) g.moveTo(p.x * S, p.z * S); else g.lineTo(p.x * S, p.z * S);
-    }
-    g.stroke();
-    g.strokeStyle = 'rgba(190,170,95,.5)';
-    g.lineWidth = 1.2;
-    g.stroke();
-  }
-  for (const r of scenicRamps){
-    g.strokeStyle = '#3e434b';
-    g.lineWidth = Math.max(5, 5 * S);
-    g.beginPath();
-    for (let i = 0; i < r.pts.length; i++){
-      if (i === 0) g.moveTo(r.pts[i][0] * S, r.pts[i][1] * S);
-      else g.lineTo(r.pts[i][0] * S, r.pts[i][1] * S);
-    }
-    g.stroke();
-  }
-  // 海湾城的地面街道已经是常驻网格，不叠加一条低清黄线。
-  if(!city.landforms)for (const road of polyRoads){
-    if (road.crossing || !road.samples || road.samples.length < 2) continue;
-    const cs = classStyle(road.class);
-    g.strokeStyle = road.elevated ? '#3a4048' : '#343941';
-    g.lineWidth = Math.max(3, road.width * S * 0.9);
-    g.beginPath();
-    for (let i = 0; i < road.samples.length; i += 2){
-      const p = road.samples[i];
-      if (i === 0) g.moveTo(p.x * S, p.z * S); else g.lineTo(p.x * S, p.z * S);
-    }
-    g.stroke();
-    g.strokeStyle = road.class === 'highway' || road.class === 'expressway' ? 'rgba(210,180,90,.5)' : 'rgba(190,170,95,.35)';
-    g.lineWidth = 1.1;
-    g.stroke();
-  }
   if(city.railCut){
     const {x0,x1,z0,z1}=city.railCut;
     g.clearRect(x0*S,z0*S,(x1-x0)*S,(z1-z0)*S);
@@ -2463,226 +2117,12 @@ function buildCoarse(){
   coarseMesh.name = 'cityroads:coarse';
 }
 
-
-/* ---------- 地面景观弯道（滨水 / 林荫） ---------- */
-const SCENIC_W = 4.0;          // 路面宽（2 车道）
-const SCENIC_OUT = 0.70;       // 外侧绿化带
-const SCENIC_IN = 0.35;        // 内侧人行道
-const SCENIC_CURB = 0.20;
-const Y_SCENIC = 0.026;
-const Y_SCENIC_WALK = 0.15;
-const Y_SCENIC_MARK = 0.036;
-
 function inGridRoad(x, z){
   const ix = Math.floor(x), iz = Math.floor(z);
   if (ix < 0 || iz < 0 || ix >= COLS || iz >= ROWS) return false;
   const m = gridRoadMask || roadMask;
   return !!(m && m[iz * COLS + ix]);
 }
-
-function buildScenicRoads(){
-  if (polyRoads.length) return;
-  const defs = [
-    {
-      id: 'scenic-east', name: '东岸滨水弯道',
-      start: [490, 4], end: [490, 371], box: [455, 494, 2, 374],
-      edgeAxis: 'x', desired: 490, half: 3.6, district: 'waterfront',
-      width: 3.2, verge: 0.55, walk: 0.15, curb: 0.16
-    },
-    {
-      id: 'scenic-south', name: '南岸林荫弯道',
-      start: [4, 371], end: [492, 371], box: [2, 494, 330, 375],
-      edgeAxis: 'z', desired: 371, half: 3.2, district: 'industrial',
-      width: 4.2, verge: 0.65, walk: 0.20, curb: 0.18
-    }
-  ];
-  for (const def of defs){
-    let raw = null, usedHalf = def.half;
-    for (const h of [def.half, def.half - 0.4, def.half - 0.8, def.half - 1.2]){
-      raw = findScenicPath(def.start[0], def.start[1], def.end[0], def.end[1], def.box, h, def.edgeAxis, def.desired);
-      if (raw){ usedHalf = h; break; }
-    }
-    if (!raw || raw.length < 12){
-      warn('景观弯道无可用走廊: ' + def.id);
-      continue;
-    }
-    const path = resamplePath(chaikinPath(raw, 2), 1.8);
-    if (path.length < 4) continue;
-    const samples = [];
-    let length = 0;
-    for (let i = 0; i < path.length; i++){
-      const p = path[i];
-      const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)];
-      let tx = b[0] - a[0], tz = b[1] - a[1];
-      let tl = Math.hypot(tx, tz);
-      if (tl < 1e-5){ tx = 1; tz = 0; tl = 1; }
-      tx /= tl; tz /= tl;
-      if (i > 0) length += Math.hypot(p[0] - path[i - 1][0], p[1] - path[i - 1][1]);
-      samples.push({ x: p[0], z: p[1], tx, tz, nx: -tz, nz: tx, d: length });
-    }
-    const mid = samples[Math.floor(samples.length / 2)];
-    const e1 = def.edgeAxis === 'x' ? (COLS - (mid.x + mid.nx * 4)) : (ROWS - (mid.z + mid.nz * 4));
-    const e2 = def.edgeAxis === 'x' ? (COLS - (mid.x - mid.nx * 4)) : (ROWS - (mid.z - mid.nz * 4));
-    const road = {
-      id: def.id, name: def.name, edgeAxis: def.edgeAxis,
-      path: samples, length, width: def.width, verge: def.verge, walk: def.walk, curb: def.curb,
-      surfaceY: def.id === 'scenic-south' ? 0.028 : 0.026,
-      outerSign: e1 < e2 ? 1 : -1,
-      corridorHalf: usedHalf, treeAcc: 0
-    };
-    road.district = districtKindAt(mid.x, mid.z);
-    // 真实建筑净距（欧氏）+ 障碍格净距（切比雪夫，保守）
-    let minB = 999, minObs = 999;
-    const bs = (city && Array.isArray(city.buildings)) ? city.buildings : [];
-    for (let si = 0; si < samples.length; si += 2){
-      const p = samples[si];
-      for (const b of bs){
-        const dx = Math.max(b.x0 - p.x, 0, p.x - b.x1);
-        const dz = Math.max(b.y0 - p.z, 0, p.z - b.y1);
-        const dd = Math.hypot(dx, dz);
-        if (dd < minB) minB = dd;
-      }
-      const ix = Math.floor(p.x), iz = Math.floor(p.z);
-      if (ix >= 0 && iz >= 0 && ix < COLS && iz < ROWS) minObs = Math.min(minObs, scenicDist[iz * COLS + ix]);
-    }
-    road.minBuildingDist = +minB.toFixed(2);
-    road.minObstacleDist = minObs;
-    if (stats.scenicMinClearance == null || minB < stats.scenicMinClearance) stats.scenicMinClearance = +minB.toFixed(2);
-    buildScenicGeometry(road);
-    scenicList.push(road);
-    stats.scenicRoads++;
-    stats.scenicLength += length;
-  }
-}
-
-function addScenicLine(road, a, b, off, width, col, y){
-  const al = { x: a.x + a.nx * (off + width / 2), z: a.z + a.nz * (off + width / 2) };
-  const ar = { x: a.x + a.nx * (off - width / 2), z: a.z + a.nz * (off - width / 2) };
-  const bl = { x: b.x + b.nx * (off + width / 2), z: b.z + b.nz * (off + width / 2) };
-  const br = { x: b.x + b.nx * (off - width / 2), z: b.z + b.nz * (off - width / 2) };
-  const midX = (a.x + b.x) / 2, midZ = (a.z + b.z) / 2;
-  addChunkQuad('mark',
-    [ar.x, y, ar.z], [al.x, y, al.z], [bl.x, y, bl.z], [br.x, y, br.z],
-    [0, 1, 0], [0, 0, 1, 0, 1, 1, 0, 1], col, midX, midZ);
-}
-
-const ICO_V = (() => {
-  const t = (1 + Math.sqrt(5)) / 2;
-  const v = [
-    [-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0],
-    [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t],
-    [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]
-  ];
-  return v.map(p => {
-    const l = Math.hypot(p[0], p[1], p[2]);
-    return [p[0] / l, p[1] / l, p[2] / l];
-  });
-})();
-const ICO_F = [
-  [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11],
-  [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
-  [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
-  [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]
-];
-
-function addIcoCanopy(cx, cz, cy, rx, ry, rz, col, seed){
-  const jitter = 0.92 + hash(seed * 4.1) * 0.18;
-  for (const f of ICO_F){
-    const pts = f.map(i => {
-      const v = ICO_V[i];
-      return [cx + v[0] * rx * jitter, cy + v[1] * ry, cz + v[2] * rz * jitter];
-    });
-    const ux = pts[1][0] - pts[0][0], uy = pts[1][1] - pts[0][1], uz = pts[1][2] - pts[0][2];
-    const vx = pts[2][0] - pts[0][0], vy = pts[2][1] - pts[0][1], vz = pts[2][2] - pts[0][2];
-    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    const nl = Math.hypot(nx, ny, nz) || 1;
-    nx /= nl; ny /= nl; nz /= nl;
-    const ox = pts[0][0] - cx, oy = pts[0][1] - cy, oz = pts[0][2] - cz;
-    if (nx * ox + ny * oy + nz * oz < 0){
-      const tmp = pts[1]; pts[1] = pts[2]; pts[2] = tmp;
-      nx = -nx; ny = -ny; nz = -nz;
-    }
-    const cxChunk = clamp(Math.floor(cx / CHUNK), 0, CHUNKS_X - 1);
-    const czChunk = clamp(Math.floor(cz / CHUNK), 0, CHUNKS_Y - 1);
-    bucketOf(cxChunk, czChunk, 'leaf').tri(pts[0], pts[1], pts[2], [nx, ny, nz], col);
-  }
-}
-
-function addScenicTree(x, z, angle, seed){
-  const g1 = [0.06 + hash(seed * 1.7) * 0.04, 0.13 + hash(seed * 2.3) * 0.06, 0.06 + hash(seed * 3.1) * 0.03];
-  const g2 = [g1[0] * 1.15, g1[1] * 1.12, g1[2] * 1.05];
-  addOrientedRect('paint', x, z, 0.58, 0.58, Y_SCENIC_WALK, Y_SCENIC_WALK + 0.14, angle, [0.18, 0.18, 0.19], 2);
-  addOrientedRect('paint', x, z, 0.16, 0.16, Y_SCENIC_WALK, Y_SCENIC_WALK + 1.9, angle, [0.18, 0.12, 0.07], 2);
-  addIcoCanopy(x, z, Y_SCENIC_WALK + 2.15, 1.02, 0.92, 1.02, g1, seed);
-  addIcoCanopy(x, z, Y_SCENIC_WALK + 2.85, 0.72, 0.66, 0.72, g2, seed + 1.7);
-  stats.trees++;
-}
-
-function buildScenicGeometry(road){
-  const W = road.width, OUTC = road.verge, INC = road.walk, CURBC = road.curb;
-  const SY = road.surfaceY || Y_SCENIC, MY = SY + 0.010;
-  const half = W / 2;
-  const st = KIND_STYLE[road.district] || KIND_STYLE.waterfront;
-  const asphaltCol = hexRGB(st.asphalt);
-  const walkCol = hexRGB(st.walk);
-  const curbCol = hexRGB(st.curb);
-  const grassCol = [0.028, 0.050, 0.028];
-  const outSign = road.outerSign;
-  const inSign = -outSign;
-  for (let i = 0; i < road.path.length - 1; i++){
-    const a = road.path[i], b = road.path[i + 1];
-    const midX = (a.x + b.x) / 2, midZ = (a.z + b.z) / 2;
-    const len = Math.max(0.01, Math.hypot(b.x - a.x, b.z - a.z));
-    const angle = Math.atan2(b.z - a.z, b.x - a.x);
-    const cross = inGridRoad(a.x, a.z) || inGridRoad(b.x, b.z) || inGridRoad(midX, midZ);
-
-    const La = { x: a.x + a.nx * half, z: a.z + a.nz * half };
-    const Ra = { x: a.x - a.nx * half, z: a.z - a.nz * half };
-    const Lb = { x: b.x + b.nx * half, z: b.z + b.nz * half };
-    const Rb = { x: b.x - b.nx * half, z: b.z - b.nz * half };
-    addChunkQuad('asphalt',
-      [Ra.x, SY, Ra.z], [La.x, SY, La.z], [Lb.x, SY, Lb.z], [Rb.x, SY, Rb.z],
-      [0, 1, 0],
-      [0, 0, W / 6, 0, W / 6, len / 6, 0, len / 6],
-      asphaltCol, midX, midZ);
-
-    if (!cross){
-      // 中心双黄 + 两侧白边线
-      addScenicLine(road, a, b, 0.13, 0.10, YELLOW, MY);
-      addScenicLine(road, a, b, -0.13, 0.10, YELLOW, MY);
-      addScenicLine(road, a, b, half - 0.24, 0.10, WHITE, MY);
-      addScenicLine(road, a, b, -(half - 0.24), 0.10, WHITE, MY);
-
-      const ox = midX + a.nx * outSign * (half + OUTC / 2);
-      const oz = midZ + a.nz * outSign * (half + OUTC / 2);
-      addOrientedRect('leaf', ox, oz, len + 0.05, OUTC, 0, Y_SCENIC_WALK, angle, grassCol, 2);
-      const ix = midX + a.nx * inSign * (half + INC / 2);
-      const iz = midZ + a.nz * inSign * (half + INC / 2);
-      addOrientedRect('walk', ix, iz, len + 0.05, INC, 0, Y_SCENIC_WALK, angle, walkCol, 2);
-      addOrientedRect('paint', midX + a.nx * outSign * (half + CURBC / 2),
-        midZ + a.nz * outSign * (half + CURBC / 2),
-        len + 0.05, CURBC, 0, Y_SCENIC_WALK - 0.02, angle, curbCol, 2);
-      addOrientedRect('paint', midX + a.nx * inSign * (half + CURBC / 2),
-        midZ + a.nz * inSign * (half + CURBC / 2),
-        len + 0.05, CURBC, 0, Y_SCENIC_WALK - 0.02, angle, curbCol, 2);
-
-      // 外侧绿化带行道树
-      road.treeAcc += len;
-      while (road.treeAcc >= 8.0){
-        road.treeAcc -= 8.0;
-        const tx = midX + a.nx * outSign * (half + OUTC * 0.5);
-        const tz = midZ + a.nz * outSign * (half + OUTC * 0.5);
-        if (tx > 1 && tz > 1 && tx < COLS - 1 && tz < ROWS - 1 && !inGridRoad(tx, tz)){
-          const ix2 = Math.floor(tx), iz2 = Math.floor(tz);
-          if (scenicDist[iz2 * COLS + ix2] > 1.2){
-            addScenicTree(tx, tz, angle, road.path.length + i);
-          }
-        }
-      }
-    }
-  }
-}
-
 
 /* ---------- class + points 路网：地面道路 / 高架 / 街道家具 ---------- */
 function addPolyLine(road, a, b, off, width, col, y){
@@ -2871,17 +2311,9 @@ function buildPolyGround(road){
     const paving=road.seam || oldDist<19 ? baseCol.map(v=>v*(.35+.65*ease)) : baseCol;
     const along=(a.d+b.d)*.5;
     let nearIx = false;
-    for (const ix of (city.landforms?road.junctions:polyIxList)){
-      if(city.landforms){
-        const gap=Math.abs(along-ix.d),d=road.closed?Math.min(gap,road.length-gap):gap;
-        if(d<ix.clearR+len*.5){nearIx=true;break;}
-        continue;
-      }
-      if (ix.a !== pid && ix.b !== pid) continue;
-      const d = Math.hypot(midX - ix.x, midZ - ix.z);
-      const other=ix.a===pid?ix.rb:ix.ra;
-      const inset=other && Math.max(other.width,road.width)>=5 && other.class!=='local'?2.99:.42;
-      if (d < (other?other.width*.5:ix.clearR)+inset){ nearIx = true; break; }
+    for (const ix of road.junctions){
+      const gap=Math.abs(along-ix.d),d=road.closed?Math.min(gap,road.length-gap):gap;
+      if(d<ix.clearR+len*.5){nearIx=true;break;}
     }
     const onZebra=road.zebras?.some(u=>{
       const d=Math.abs(along-u);
@@ -2891,8 +2323,7 @@ function buildPolyGround(road){
     const forecourt=curb&&Math.abs(curb[0]-TIDE_INTERCHANGE.berth.lane)<4&&
       curb[1]>-3&&curb[1]<TIDE_INTERCHANGE.berth.start;
     const quayEnd=road.quay&&road.length-b.d<road.quay.room;
-    const cross = nearIx || onZebra || forecourt || quayEnd || inGridRoad(midX, midZ) || nearOtherRoad(pid,midX,midZ,.15) ||
-      (!city.landforms&&(inOtherPoly(pid,midX,midZ)||inOtherPoly(pid,a.x,a.z)||inOtherPoly(pid,b.x,b.z)));
+    const cross = nearIx || onZebra || forecourt || quayEnd || inGridRoad(midX, midZ) || nearOtherRoad(pid,midX,midZ,.15);
 
     const La=a.left||edgePoint(a,half),Ra=a.right||edgePoint(a,-half);
     const Lb=b.left||edgePoint(b,half),Rb=b.right||edgePoint(b,-half);
@@ -3049,17 +2480,6 @@ function buildPolyElevated(road){
 }
 
 /* ---------- 多层路网交叉口：斑马线 / 停止线 ---------- */
-function segHit(a, b, c, d){
-  const rx = b.x - a.x, rz = b.z - a.z;
-  const sx = d.x - c.x, sz = d.z - c.z;
-  const den = rx * sz - rz * sx;
-  if (Math.abs(den) < 1e-7) return null;
-  const t = ((c.x - a.x) * sz - (c.z - a.z) * sx) / den;
-  const u = ((c.x - a.x) * rz - (c.z - a.z) * rx) / den;
-  if (t <= 0.02 || t >= 0.98 || u <= 0.02 || u >= 0.98) return null;
-  return { x: a.x + rx * t, z: a.z + rz * t };
-}
-
 function streetSample(road,d){
   const pts=road.samples;
   d=road.closed?(d%road.length+road.length)%road.length:clamp(d,0,road.length);
@@ -3204,50 +2624,20 @@ function joinOldStreet(road,asphalt,walk){
 
 /* 老街路口的横道只在外街绘制一次。 */
 function buildSeamAprons(){
-  if(city.landforms){
-    for(const road of polyRoads){
-      if(road.seamStart==null)continue;
-      const c=road.seamStart===0 ? .77 : road.length-.77;
-      const a=streetSample(road,c-.46),b=streetSample(road,c+.46),p=streetSample(road,c);
-      const blocked=[-1,1].some(sign=>{
-        const q=shorePoint(p,sign*(road.width/2+.36));
-        return city.isSea(q.x,q.z)||city.buildingAt(q.x,q.z)||carriageAt(q.x,q.z,road.polyIndex);
-      });
-      if(!blocked)for(let i=-3;i<=3;i++){
-        const v=i*(road.width-.31)/7,y=road.surfaceY+PAINT_LIFT;
-        addPolyStrip('mark',a,b,v-.086,v+.086,y,[.42,.415,.376],1);
-      }
-      stats.seamAprons++;
-    }
-    return;
-  }
-  const H=[2.5,23.5,40.5,57.5,74.5,91.5],V=[2.5,39.5,58.5,77.5,96.5];
-  function apron(x,z,dx,dz){
-    const angle=Math.atan2(dz,dx),half=dx<0||dz<0?1.35:1.5;
-    const pt=(u,v)=>[x+u*dx-v*dz,z+u*dz+v*dx];
-    for(const side of [-1,1]){
-      // 从原路口的无障碍缘石平滑接上两侧人行道，交叉街面留空。
-      for(let i=0;i<8;i++){
-        const u=.25+i*.5,v=side*(half+.47),[px,pz]=pt(u,v);
-        const cell=px<0||pz<0?city.fringe?.cell(px,pz):city._ground[Math.floor(pz)]?.[Math.floor(px)];
-        if(['#','V','=','~','w2'].includes(cell))continue;
-        const y=.048+.088*clamp((u-.72)/2,0,1);
-        addOrientedRect('walk',px,pz,.501,.94,0,y,angle,[.23,.25,.27],3);
-        if(u>1.24){
-          const [cx,cz]=pt(u,side*(half+.069));
-          addOrientedRect('paint',cx,cz,.502,.14,0,y+.007,angle,[.27,.28,.29],1);
-        }
-      }
-    }
-    const [a,b]=pt(.68,0);
-    for(let i=-3;i<=3;i++){
-      const v=i*.385;
-      addOrientedRect('paint',a-dz*v,b+dx*v,.9,.175,.036,.048,angle,[.35,.35,.31],2);
+  for(const road of polyRoads){
+    if(road.seamStart==null)continue;
+    const c=road.seamStart===0 ? .77 : road.length-.77;
+    const a=streetSample(road,c-.46),b=streetSample(road,c+.46),p=streetSample(road,c);
+    const blocked=[-1,1].some(sign=>{
+      const q=shorePoint(p,sign*(road.width/2+.36));
+      return city.isSea(q.x,q.z)||city.buildingAt(q.x,q.z)||carriageAt(q.x,q.z,road.polyIndex);
+    });
+    if(!blocked)for(let i=-3;i<=3;i++){
+      const v=i*(road.width-.31)/7,y=road.surfaceY+PAINT_LIFT;
+      addPolyStrip('mark',a,b,v-.086,v+.086,y,[.42,.415,.376],1);
     }
     stats.seamAprons++;
   }
-  for(const z of H){apron(NEW_X,z,1,0);if(city.fringe)apron(0,z,-1,0);}
-  for(const x of V){apron(x,NEW_Y,0,1);if(city.fringe)apron(x,0,0,-1);}
 }
 
 // 桥两端各六个落地节间，由路网批次裁出人行道和横街开口。
@@ -3397,17 +2787,11 @@ function buildHighwaySamples(h){
     if (tl < 1e-5){ tx = 1; tz = 0; tl = 1; }
     tx /= tl; tz /= tl;
     let y = p.y;
-    if (!city.landforms && h.kind === 'deck') y -= highwayDip(h, p.x, p.z);
     out.push({
-      x: p.x, z: p.z, y: Math.max(city.landforms?deckMinimum(h):0.35, y), w: p.w,
+      x: p.x, z: p.z, y: Math.max(deckMinimum(h), y), w: p.w,
       tx, tz, nx: -tz, nz: tx,
       full: fullWidth(h, p.w)
     });
-  }
-  // 匝道端点贴地，避免出现一堵突然的端墙
-  if (!city.landforms && h.kind === 'ramp' && out.length > 1){
-    if (out[0].y < 3) out[0].y = 0.12;
-    if (out[out.length - 1].y < 3) out[out.length - 1].y = 0.12;
   }
   h.samples = out;
   sampleDistance(h);
@@ -3465,7 +2849,7 @@ function buildBridgeRibbon(h){
     // 分流渐变区的两幅沥青共线，抬高匝道面层几毫米避免远景闪烁。
     // 转接 T1 的三段共用实测标高，侧面不作高度修正。
     const yA=a.topY,yB=b.topY;
-    const bank=city.landforms && Math.min(yA,yB)<2.85;
+    const bank=Math.min(yA,yB)<2.85;
     const baseA=bank ? -.05 : yA-DECK_T,baseB=bank ? -.05 : yB-DECK_T;
     if(bank && Math.max(yA,yB)>=2.85){
       // 路堤末端整幅桥台，封住横断面，朝向第一跨。
@@ -3510,7 +2894,7 @@ function inMerge(h,x,y,z){
     // open, while the outside rail continues around the bend on the left.
     if(u>b.walkU&&v>=b.walkMin-.27&&v<=b.walkMax+.27)return true;
   }
-  return city.landforms && typeof CITYDECK!=='undefined' && CITYDECK.inMerge(h,x,y,z);
+  return typeof CITYDECK!=='undefined' && CITYDECK.inMerge(h,x,y,z);
 }
 
 function addBridgeLine(h, off, width, col, dashOn, dashOff, lane, edge=false){
@@ -3790,7 +3174,7 @@ function buildHighways(){
     buildPiers(h);
     buildHighwayLamps(h);
     buildInterchangeDetails(h);
-    if(city.landforms && h.kind==='ramp')continue;
+    if(h.kind==='ramp')continue;
     if (h.kind === 'deck'){
       const n = signTexts.findIndex(t => t === h.name);
       const idx = n >= 0 ? n : 0;
@@ -3813,169 +3197,6 @@ function buildHighways(){
 
 /* ---------- 组装 ---------- */
 let farGroup = null;
-
-
-/* ---------- 立交弯曲匝道 / 环形引道 / 跨线桥 ---------- */
-function buildCurvedRamp(spec){
-  const pts = spec.pts.map((p, i) => new THREE.Vector3(p[0], Math.max(0.12, spec.ys[i]), p[1]));
-  const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5);
-  const length = curve.getLength();
-  const n = Math.max(10, Math.ceil(length / 2.4));
-  const raw = curve.getSpacedPoints(n);
-  const samples = [], cumArr = [];
-  let cum = 0;
-  for (let i = 0; i <= n; i++){
-    const p = raw[Math.min(i, raw.length - 1)];
-    const a = raw[Math.max(0, i - 1)], b = raw[Math.min(n, i + 1)];
-    let tx = b.x - a.x, tz = b.z - a.z;
-    let tl = Math.hypot(tx, tz);
-    if (tl < 1e-5){ tx = 1; tz = 0; tl = 1; }
-    tx /= tl; tz /= tl;
-    if (i > 0) cum += p.distanceTo(raw[i - 1]);
-    cumArr.push(cum);
-    const t = i / n;
-    const full = spec.w0 + (spec.w1 - spec.w0) * t;
-    samples.push({
-      x: p.x, z: p.z, y: Math.max(0.12, p.y), w: full / 2, full,
-      tx, tz, nx: -tz, nz: tx
-    });
-  }
-  const h = {
-    id: spec.id, name: spec.name, kind: 'ramp',
-    samples, cum: cumArr, length: cum, inter: spec.inter || [], isLower: false
-  };
-  buildBridgeRibbon(h);
-  buildBridgeMarkings(h);
-  buildGuardrails(h);
-  buildPiers(h);
-  if (spec.lamps) buildHighwayLamps(h);
-  scenicRamps.push({
-    id: spec.id, name: spec.name, kind: spec.kind,
-    pts: spec.pts, ys: spec.ys, width0: spec.w0, width1: spec.w1,
-    length: +cum.toFixed(1)
-  });
-  stats.curvedRamps++;
-  if (spec.kind === 'loop') stats.loopRamps++;
-  if (spec.kind === 'flyover') stats.flyovers++;
-  if (spec.kind === 'slip') stats.slipRamps++;
-}
-
-
-function deckById(id){
-  return highwayList.find(h => h.id === id) || polyRoads.find(r => r.id === id) || null;
-}
-
-function genericInterchangeSpecs(ix, n){
-  const upper = deckById(ix.upper) || deckById((ix.highways || [])[0]);
-  const base = Math.max(num(ix.deckY, 6), upper ? num(upper.maxY, num(upper.deckY, 6)) : 6);
-  const sx = ix.x > COLS * 0.55 ? -1 : 1;
-  const sz = ix.z > ROWS * 0.55 ? -1 : 1;
-  const y0 = base + 0.04;
-  const loop = [
-    [ix.x + sx * 5, ix.z],
-    [ix.x + sx * 5, ix.z + sz * 14],
-    [ix.x + sx * 12, ix.z + sz * 22],
-    [ix.x + sx * 22, ix.z + sz * 22],
-    [ix.x + sx * 29, ix.z + sz * 14],
-    [ix.x + sx * 29, ix.z]
-  ];
-  const loopPts = loop.map(p => [clamp(p[0], 4, COLS - 4), clamp(p[1], 4, ROWS - 4)]);
-  const fly = [
-    [ix.x, ix.z + sz * 20],
-    [ix.x + sx * 4, ix.z + sz * 12],
-    [ix.x + sx * 10, ix.z + sz * 6],
-    [ix.x + sx * 18, ix.z + sz * 2],
-    [ix.x + sx * 26, ix.z]
-  ].map(p => [clamp(p[0], 4, COLS - 4), clamp(p[1], 4, ROWS - 4)]);
-  const slip = [
-    [ix.x + sx * 7, ix.z],
-    [ix.x + sx * 12, ix.z + sz * 7],
-    [ix.x + sx * 18, ix.z + sz * 13],
-    [ix.x + sx * 24, ix.z + sz * 18]
-  ].map(p => [clamp(p[0], 4, COLS - 4), clamp(p[1], 4, ROWS - 4)]);
-  const pfx = 'ix' + n;
-  return [
-    {
-      id: 'loop-' + pfx, name: '立交环形引道 ' + (n + 1), kind: 'loop', loop: true,
-      pts: loopPts, ys: loopPts.map((p, i) => y0 + Math.sin(i / (loopPts.length - 1) * Math.PI) * 0.45),
-      w0: 5.2, w1: 5.2, inter: [{ x: ix.x, z: ix.z }], lamps: false
-    },
-    {
-      id: 'fly-' + pfx, name: '立交跨线匝道 ' + (n + 1), kind: 'flyover',
-      pts: fly,
-      ys: [y0, base + 1.0, base + 2.3, base + 1.3, y0],
-      w0: 5.2, w1: 5.2, inter: [{ x: ix.x, z: ix.z }], lamps: true
-    },
-    {
-      id: 'slip-' + pfx, name: '立交定向匝道 ' + (n + 1), kind: 'slip',
-      pts: slip,
-      ys: [y0, base * 0.68, base * 0.3, 0.12],
-      w0: 6.0, w1: 4.2, inter: [{ x: ix.x, z: ix.z }], lamps: false
-    }
-  ];
-}
-
-function buildCurvedRamps(){
-  const legacySpecs = [
-    {
-      id: 'loop-ix-east', name: '东立交环形引道', kind: 'loop', loop: true,
-      pts: [[475, 190], [475, 176], [468, 164], [460, 164], [457, 176], [457, 190]],
-      ys: [6.04, 6.18, 6.35, 6.35, 6.18, 6.04],
-      w0: 5.0, w1: 5.0, inter: [{ x: 480, z: 190 }], lamps: false
-    },
-    {
-      id: 'fly-ix-east', name: '东立交跨线匝道', kind: 'flyover',
-      pts: [[480, 210], [478, 201], [474, 194], [468, 191], [462, 190], [458, 190]],
-      ys: [6.04, 6.8, 8.2, 8.2, 7.0, 6.04],
-      w0: 5.0, w1: 5.0, inter: [{ x: 480, z: 190 }], lamps: true
-    },
-    {
-      id: 'slip-ix-east', name: '东立交西南匝道', kind: 'slip',
-      pts: [[470, 190], [466, 198], [460, 206], [455, 212]],
-      ys: [6.04, 4.2, 1.8, 0.12],
-      w0: 6.0, w1: 4.2, inter: [{ x: 480, z: 190 }], lamps: false
-    },
-    {
-      id: 'loop-ix-south', name: '南立交环形引道', kind: 'loop', loop: true,
-      pts: [[475, 361], [475, 347], [468, 335], [460, 335], [457, 347], [457, 361]],
-      ys: [6.04, 6.18, 6.35, 6.35, 6.18, 6.04],
-      w0: 5.0, w1: 5.0, inter: [{ x: 480, z: 361 }], lamps: false
-    },
-    {
-      id: 'fly-ix-south', name: '南立交跨线匝道', kind: 'flyover',
-      pts: [[480, 346], [478, 353], [474, 358], [468, 361], [462, 361], [458, 361]],
-      ys: [6.04, 6.8, 8.2, 8.2, 7.0, 6.04],
-      w0: 5.0, w1: 5.0, inter: [{ x: 480, z: 361 }], lamps: true
-    },
-    {
-      id: 'slip-ix-south', name: '南立交西北匝道', kind: 'slip',
-      pts: [[470, 361], [466, 353], [460, 347], [455, 343]],
-      ys: [6.04, 4.2, 1.8, 0.12],
-      w0: 6.0, w1: 4.2, inter: [{ x: 480, z: 361 }], lamps: false
-    }
-  ];
-  const specs = [];
-  const used = new Set();
-  const legacyCenters = [[480, 190], [480, 361]];
-  for (let i = 0; i < interchangeList.length; i++){
-    const ix = interchangeList[i];
-    let legacy = null;
-    for (const c of legacyCenters){
-      if (Math.hypot(ix.x - c[0], ix.z - c[1]) < 6) legacy = c;
-    }
-    if (legacy && !used.has(legacy.join(','))){
-      used.add(legacy.join(','));
-      const near = legacy[1] === 190 ? legacySpecs.slice(0, 3) : legacySpecs.slice(3, 6);
-      for (const spec of near) specs.push(spec);
-    } else {
-      for (const spec of genericInterchangeSpecs(ix, i)) specs.push(spec);
-    }
-  }
-  if (!interchangeList.length && highwayList.length >= 2){
-    for (const spec of legacySpecs) specs.push(spec);
-  }
-  for (const spec of specs) buildCurvedRamp(spec);
-}
 
 function finalizeChunks(){
   const defs = [['asphalt', mats.asphalt], ['deck', mats.deck], ['walk', mats.walk], ['paint', mats.paint], ['mark', mats.mark], ['leaf', mats.leaf], ['sign', mats.sign]];
@@ -4039,7 +3260,6 @@ function buildFarMeshes(){
 
 addGroundLamp=CITYPARTS.wrap('road','lamp',addGroundLamp);
 addGantrySign=CITYPARTS.wrap('road','gantry',addGantrySign);
-addScenicTree=CITYPARTS.wrap('road','tree',addScenicTree);
 function buildSignsAndGlow(){
   if (signBucket && signBucket.count()){
     signMesh = new THREE.Mesh(signBucket.geometry(), mats.sign);
@@ -4092,8 +3312,7 @@ function disposeRoot(){
   signAtlas = null; signTexts = []; signRegions = [];
   barriers.length=0;guard=null;
   intersectionList = []; highwayList = []; interchangeList = []; roadParts = [];
-  polyRoads = []; polyOwner=null; nearSamples.clear(); polyRoadMask = null; polyWalkMask = null; gridRoadMask = null; polyIxList = [];
-  scenicList = []; scenicRamps = []; scenicObstacleMask = null; scenicDist = null;
+  polyRoads = []; polyRoadMask = null; polyWalkMask = null; gridRoadMask = null; polyIxList = [];
   roadMask = null; walkMask = null; buildingMask = null; districtGrid = null;
   disposed = true;
 }
@@ -4133,7 +3352,7 @@ api.build = function(scene, inputCity){
     buildIntersectionDrains();
     buildMarkings();
     buildSignAtlas(c);
-    streetSurfaces=city.landforms?new Map():null;
+    streetSurfaces=new Map();
     indexOverhead();
     buildHighways();
     if(streetSurfaces)indexStreetFaces();
@@ -4145,7 +3364,6 @@ api.build = function(scene, inputCity){
     }
     buildSeamAprons();
     finishStreetSurfaces();
-    if(!city.landforms){buildCurvedRamps();buildScenicRoads();}
     buildCoarse();
     recomputeClearance();
 
@@ -4242,9 +3460,9 @@ api.setBridgeDistance = function(v){
   updateVisibility(lastCamX, lastCamZ, true);
 };
 // 无铺面时返回 null。精细路网绝不再把规划图里的整格门前净空当成台阶。
-api.carriageAt=(x,z)=>carriageAt(x,z);
+api.carriageAt=carriageAt;
 api.overheadBlocked=overheadBlocked;
-api.pavingReady=()=>!!(city?.landforms&&streetFaces.size);
+api.pavingReady=()=>!!(city&&streetFaces.size);
 api.bridgeJoint=b=>streetFaces.size?bridgeJoint(b):0;
 api.deckYAt=(h,x,z)=>topAt(deckTops.get(typeof h==='string'?h:h?.id),x,z);
 api.walkLayer=walkLayer;
@@ -4265,27 +3483,11 @@ api.rawPaving=function(x,z){
   if(!walkMask||!roadMask||x>=COLS||z>=ROWS)return null;
   if(inOldCity(x,z)){
     const inset=Math.min(x,z,NEW_X-x,NEW_Y-z);
-    if(!city?.landforms||!city.fringe||inset>=1)return null;
+    if(!city.fringe||inset>=1)return null;
     return streetHeight(x,z)??Y_BASE*(1-inset);
   }
-  if(city?.landforms)return streetHeight(x,z);
-  if(x<0||z<0)return null;
-  const i=maskIndex(Math.floor(x),Math.floor(z));
-  if(walkMask[i])return walkMask[i]===2?ENTRY_Y:Y_WALK;
-  if(roadMask[i])return Y_ROAD;
-  let y=null,roadY=null;
-  const list=nearSamples.get(Math.floor(z/8)*256+Math.floor(x/8));
-  if(list)for(const {p,ri,half} of list){
-    if(ri<0||p.walkY==null)continue;
-    const dx=x-p.x,dz=z-p.z;
-    if(Math.abs(dx*p.tx+dz*p.tz)>.78)continue;
-    const side=Math.abs(dx*p.nx+dz*p.nz);
-    if(side<half)roadY=Math.max(roadY||0,polyRoads[ri].surfaceY);
-    else if(side<half+.2+polyRoads[ri].walk)y=Math.max(y||0,p.walkY);
-  }
-  return roadY??y;
+  return streetHeight(x,z);
 };
-api.setPaused = function(p){};
 
 api.stats = function(){
   const out = {};
@@ -4321,24 +3523,7 @@ api.debug = function(){
     highways: highwayList.map(h => ({ id: h.id, name: h.name, kind: h.kind, length: h.length, lower: h.isLower })),
     interchanges: interchangeList.map(i => ({ id: i.id, x: i.x, z: i.z, upper: i.upper, lower: i.lower })),
     signTexts: signTexts.slice(),
-    scenic: api.scenic(),
     poly: polyRoads.map(r => ({ id: r.id, name: r.name, class: r.class, width: r.width, elevated: r.elevated, length: +r.length.toFixed(1), minY: +r.minY.toFixed(2), maxY: +r.maxY.toFixed(2), sampleY: r.samples.filter((_,i)=>i%20===0).map(s=>+s.y.toFixed(1)), points: r.points.length, ix: (r.inter || []).length }))
-  };
-};
-
-api.scenic = function(){
-  return {
-    roads: scenicList.map(r => ({
-      id: r.id, name: r.name, length: +r.length.toFixed(1), width: r.width,
-      verge: r.verge, walk: r.walk, surfaceY: r.surfaceY,
-      outerSign: r.outerSign, corridorHalf: r.corridorHalf,
-      minBuildingDist: r.minBuildingDist, minObstacleDist: r.minObstacleDist,
-      points: r.path.filter((_, i) => i % 18 === 0).map(p => ({ x: +p.x.toFixed(1), z: +p.z.toFixed(1) }))
-    })),
-    ramps: scenicRamps.map(r => ({
-      id: r.id, name: r.name, kind: r.kind, length: r.length,
-      pts: r.pts, ys: r.ys, width0: r.width0, width1: r.width1
-    }))
   };
 };
 
