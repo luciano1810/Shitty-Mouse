@@ -59,7 +59,8 @@ function ownerLocalMess(o){
   const x0 = o.box.x0*TILE - 60, x1 = (o.box.x1+1)*TILE + 60;
   const y0 = o.box.y0*TILE - 60, y1 = (o.box.y1+1)*TILE + 60;
   for (const p of G.poops){
-    if (p.floor !== 0) continue;
+    if (p.floor !== (o.floor || 0) || p.debris || p.expired || p.deckY != null) continue;
+    if (!G.inBuilding && isRoadPoint(p.x, p.y)) continue;
     if (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) continue;
     const sp = p.r*(0.85 + (p.runny||0)*0.55);
     area += sp*sp / 1400;
@@ -87,6 +88,13 @@ function updateOwnerHearing(o, dt){
   if (o.mutter){
     o.mutter.life -= dt;
     if (o.mutter.life <= 0) o.mutter = null;
+  }
+  if (o.bubble){
+    if (!Number.isFinite(o.bubble.life)) o.bubble = null;
+    else {
+      o.bubble.life -= dt;
+      if (o.bubble.life <= 0) o.bubble = null;
+    }
   }
 }
 
@@ -124,9 +132,11 @@ function wakeOwner(o, reason){
   addText(o.x, o.y - 46,
     o.roomNoise > 0.4 ? o.name + ' 被这屋的味道熏醒了' : o.name + ' 被吵醒了',
     '#e2c98f', 12);
-  // 他醒了，整条街都该知道是哪一家
+  // 他醒了，只惊动附近同层的猫，不惊动整座 20× 城市
   G.wokeHouse = { x:o.home.x, y:o.home.y, t:2.4 }
-  for (const c of G.cats){ c.alert = 1; }
+  for (const c of G.cats){
+    if (c.floor === o.floor && dist(c.x, c.y, o.x, o.y) < 16 * TILE) c.alert = 1;
+  }
 }
 
 /* 主人踩到屎：滑倒 */
@@ -179,17 +189,26 @@ function updateOwner(dt, o){
   }
   /* 着火：手电丢掉，趴在地上烧；火灭/烧死由 CX 判 */
   if (o.onFire){
-    o.torch *= 0.9;
-    o.vx *= 0.9; o.vy *= 0.9;
+    const damp = Math.exp(-6 * dt);
+    o.torch *= damp;
+    o.vx *= damp; o.vy *= damp;
     if (o.state !== 'downed'){
       o.state = 'downed'; o.t = 0; o.downT = 99; o.path = [];
     }
+  } else if (o.state === 'downed' && o.downT > 20){
+    // 火被雨淋灭后不再永久瘫倒 99 秒
+    o.downT = Math.min(o.downT, o.t + 1.4);
   }
   const stepPX = o.x, stepPY = o.y;
   o.scan=0;
   o.bob += dt * (o.state === 'chase' ? 11 : 5);
   o.caughtCd = Math.max(0, o.caughtCd - dt);
   updateOwnerHearing(o, dt);
+  if (o.state === 'sleep' && typeof F3 !== 'undefined' && F3.restPlace && !F3.restPlace(o)){
+    o.anger = clamp((o.anger || 0) + 0.65, 0, 1);
+    wakeOwner(o, 'noise');
+    if (o.state !== 'sleep') popText(o.x, o.y - 36, '我的床呢？！', '#ff9a6a', 22);
+  }
   if(typeof DAILY3!=='undefined')DAILY3.ownerTime(o);
 
   // 手电亮度的平滑
@@ -200,8 +219,8 @@ function updateOwner(dt, o){
      全局的 G.lampGlow 只用来给整张地图加一点点环境亮度，
      等于"这条街上亮着的窗户有多少"，不再代表某一户。 */
 
-  // 醒着太久会累：气消一点，回去睡
-  if (o.state !== 'sleep' && o.state!=='routine' && o.state!=='slip' && o.state!=='poopBuried' && o.state!=='poopFaint'){
+  // 醒着太久会累：气消一点，回去睡（倒地/着火期间不强切）
+  if (o.state !== 'sleep' && o.state!=='routine' && o.state!=='slip' && o.state!=='downed' && o.state!=='poopBuried' && o.state!=='poopFaint'){
     o.awakeT += dt;
     if (o.awakeT > CFG.owner.awakeMax && o.state !== 'chase'){
       o.anger = Math.max(0, o.anger - 0.3);
@@ -209,7 +228,9 @@ function updateOwner(dt, o){
     }
   }
   if (o.poopCoat > 0 && o.state !== 'poopBuried' && o.state !== 'poopFaint' && o.state !== 'slip' && o.state !== 'downed'){
-    const washRate = ((G.weather?.type === 'rain' || G.weather?.type === 'storm') && !G.inBuilding) ? 0.28 : 0.062;
+    const oldCh = !G.inBuilding && !o.floor ? tileFloorKindStatic(Math.floor(o.x/TILE), Math.floor(o.y/TILE)) : null;
+    const inHouse = G.inBuilding || o.floor > 0 || (oldCh && '.wbh2k2rb2c2'.includes(oldCh));
+    const washRate = (!inHouse && (G.weather?.type === 'rain' || G.weather?.type === 'storm')) ? 0.28 : 0.062;
     o.poopCoat = Math.max(0, o.poopCoat - washRate * dt);
     if (o.poopCoat <= 0.01){ o.poopCoat = 0; o.poopHits = 0; o.poopShameUntil = 0; }
   }
@@ -398,11 +419,15 @@ function updateOwner(dt, o){
           break;
         }
       }
-      if (!lineOfSight(o.x,o.y,gx,gy)){
+      o._chaseStuck = o.walkSpeed < 10 ? (o._chaseStuck || 0) + dt : 0;
+      const directClear = o._chaseStuck < 0.28 && lineOfSight(o.x, o.y, gx, gy) &&
+        !(typeof npcClearPath === 'function' && !npcClearPath(o, { x: gx, y: gy }));
+      if (!directClear){
         o.pathT -= dt;
-        if (o.pathT <= 0){
+        if (o.pathT <= 0 || !o.path.length){
           o.pathT = 0.5;
           o.path = findPath(o.x, o.y, gx, gy, o.floor, true) || [];
+          if (o.path.length) o._chaseStuck = 0;
         }
         if (o.path.length){
           const p = o.path[0];
@@ -413,7 +438,11 @@ function updateOwner(dt, o){
         o.path = [];
       }
       const sp = sees?ownerChaseSpeed(o):Math.min(ownerChaseSpeed(o)*.76,Math.sqrt(620*dist(gx,gy,o.x,o.y)));
-      moveToward(o, gx, gy, sp, dt, 10);
+      if (o.floor === 0 && !G.inBuilding && !onRoad(o.x, o.y) && onRoad(gx, gy)){
+        o.vx *= Math.exp(-10 * dt); o.vy *= Math.exp(-10 * dt);
+      } else {
+        moveToward(o, gx, gy, sp, dt, 10);
+      }
       ownerSlipCheck(o);
       if(sees && o.state!=='slip')ownerCatchTest(o);
       // 他在马路上也会被你害（见 cars.js 的 carHitActors）
@@ -482,6 +511,7 @@ function updateOwner(dt, o){
       if (o.poopFaintT >= (o.poopFaintDur || 9.0)){
         o.poopShameUntil = G.t + 15; o.poopCoat = 1;
         o.poopHits = 0; o.headPoopHits = 0; o.headBuried = false; o.poopWillFaint = false;
+        o._poopKODone = false;
         o.anger = 1; o.torch = 1;
         setOwnerState(o, 'patrol');
         o.bubble = { txt: '咳咳……死老鼠……我刚才晕过去了？！', life: 2.6, max: 2.6 };
@@ -492,12 +522,15 @@ function updateOwner(dt, o){
     case 'mop': {
       o.t += dt;
       o.mopScan -= dt;
-      // 找最近的一坨去拖
-      if (!o.mopTarget || o.mopTarget.gone){
+      if (ownerSeesRat(o)){ setOwnerState(o, 'chase'); sfx.ownerSpot(); break; }
+      if (o.t > 14){ o.mopTarget = null; setOwnerState(o, 'return'); break; }
+      // 找最近的一坨去拖（实时检查 G.poops 是否还存在，避免对着空气空拖）
+      if (!o.mopTarget || o.mopTarget.expired || G.poops.indexOf(o.mopTarget) < 0 || (!G.inBuilding && isRoadPoint(o.mopTarget.x, o.mopTarget.y))){
         o.mopTarget = null;
         let best = null, bd = o.box ? 560 : 1e9;
         for (const p of G.poops){
-          if (p.floor !== o.floor || p.debris || p.deckY!=null) continue;
+          if (p.floor !== o.floor || p.debris || p.expired || p.deckY!=null) continue;
+          if (!G.inBuilding && isRoadPoint(p.x, p.y)) continue;
           // 别人的屎他不管，只管自己家这一片
           if (o.box){
             if (p.x < o.box.x0*TILE - 60 || p.x > (o.box.x1+1)*TILE + 60) continue;
@@ -514,6 +547,7 @@ function updateOwner(dt, o){
         if (!o.path.length || o.mopScan <= 0){
           o.mopScan = 0.8;
           o.path = findPath(o.x, o.y, tgt.x, tgt.y, o.floor, true) || [];
+          if (!o.path.length){ o.mopTarget = null; setOwnerState(o, 'return'); break; }
         }
         ownerWalkAlongPath(o, dt, CFG.owner.returnSpeed);
       } else {
@@ -558,23 +592,30 @@ function updateOwner(dt, o){
       o.t += dt;
       const d = dist(o.x, o.y, o.home.x, o.home.y);
       if (d < 26 || o.t > 18){
-        setOwnerState(o, 'sleep');
+        const hasBed = d < 26 && (typeof F3 === 'undefined' || !F3.restPlace || !!F3.restPlace(o));
         o.anger = Math.max(0, o.anger - 0.5);
         o.awakeT = 0;
         o.torch = 0;
         o.mopCount = 0;
-        popText(o.x, o.y - 30, 'zzz', '#9aa8c0', 16);
+        if (hasBed){
+          setOwnerState(o, 'sleep');
+          popText(o.x, o.y - 30, 'zzz', '#9aa8c0', 16);
+        } else {
+          setOwnerState(o, 'routine');
+        }
         break;
       }
       if (!o.path.length || Math.random() < dt*1.4){
         o.path = findPath(o.x, o.y, o.home.x, o.home.y, o.floor, true) || [];
       }
-      // 回床路上也躲车
+      // 回床路上若误入马路，向最近人行道靠边撤离且走碰撞解析
       if (onRoad(o.x, o.y)){
-        const sp2 = nearestFreeSpot(o.x, o.y, o.floor);
+        const sp2 = typeof npcNearestSidewalk === 'function' ? npcNearestSidewalk(o) : nearestFreeSpot(o.x, o.y, o.floor);
         if (sp2 && !onRoad(sp2.x, sp2.y)){
+          const ox = o.x, oy = o.y;
           o.x += (sp2.x - o.x) * Math.min(1, 3*dt);
           o.y += (sp2.y - o.y) * Math.min(1, 3*dt);
+          resolveTile(o, 13, ox, oy);
         }
       }
       ownerWalkAlongPath(o, dt, CFG.owner.returnSpeed);
@@ -642,19 +683,21 @@ function ownerWalkAlongPath(o, dt, speed){
     const ddx=gx-o.x, ddy=gy-o.y, dn=Math.hypot(ddx,ddy)||1;
     const ux=ddx/dn, uy=ddy/dn;
     for (const stain of G.poops){
-      if (stain.floor!==o.floor || stain.debris || stain.expired || stain.rail) continue;
+      if (stain.floor!==o.floor || stain.debris || stain.expired || stain.rail || stain.deckY!=null) continue;
       const sx=stain.x-o.x, sy=stain.y-o.y, d=Math.hypot(sx,sy);
       if (d>96 || !lineOfSight(o.x,o.y,stain.x,stain.y)) continue;
       o.stinkUntil=Math.max(o.stinkUntil||0,G.t+.8);
       o.stinkFrom={x:stain.x,y:stain.y};
       const front=sx*ux+sy*uy, lat=sy*ux-sx*uy;
+      let cx=gx, cy=gy;
       if (d<54){
         const away=d>1?Math.atan2(-sy,-sx):o.ang+Math.PI;
-        gx=o.x+Math.cos(away)*52; gy=o.y+Math.sin(away)*52;
+        cx=o.x+Math.cos(away)*52; cy=o.y+Math.sin(away)*52;
       } else if (front>0 && Math.abs(lat)<44){
         const side=lat>0?-1:1;
-        gx=o.x+(ux*.65-uy*side*.9)*52; gy=o.y+(uy*.65+ux*side*.9)*52;
+        cx=o.x+(ux*.65-uy*side*.9)*52; cy=o.y+(uy*.65+ux*side*.9)*52;
       }
+      if (!isBlockedAt(cx, cy, 13) && !onRoad(cx, cy)){ gx=cx; gy=cy; }
       break;
     }
   }
@@ -781,20 +824,32 @@ function ownerAvoidFire(o, dt){
     addText(o.x, o.y - 34, txt, '#ff9a6a', 12);
   }
   const baseAng = Math.hypot(rx, ry) > 1e-4 ? Math.atan2(ry, rx) : (o.ang + Math.PI);
-  let bestAng = baseAng, bestScore = -1e9;
-  for (const off of [0, .5, -.5, 1.0, -1.0, 1.5, -1.5]){
+  let bestAng = null, bestScore = -1e9;
+  for (const off of [0, .5, -.5, 1.0, -1.0, 1.5, -1.5, 2.2, -2.2, Math.PI]){
     const a = baseAng + off, tx = o.x + Math.cos(a) * 28, ty = o.y + Math.sin(a) * 28;
-    if (isBlockedAt(tx, ty, 13) || onRoad(tx, ty)) continue;
+    const blocked = (typeof CONTACT3 !== 'undefined' && CONTACT3.ready)
+      ? CONTACT3.blocked(tx, ty, 13, o.floor || 0, 1.42) : isBlockedAt(tx, ty, 13);
+    if (blocked || onRoad(tx, ty)) continue;
+    if (o.box && !G.inBuilding && (tx < o.box.x0*TILE - 40 || tx > (o.box.x1+1)*TILE + 40 ||
+        ty < o.box.y0*TILE - 40 || ty > (o.box.y1+1)*TILE + 40)) continue;
     const sc = Math.hypot(tx - closest.x, ty - closest.y) - Math.abs(off) * 14;
     if (sc > bestScore){ bestScore = sc; bestAng = a; }
   }
-  const gx = o.x + Math.cos(bestAng) * 56, gy = o.y + Math.sin(bestAng) * 56;
-  moveToward(o, gx, gy, CFG.owner.patrolSpeed * 1.45, dt, 12);
+  if (bestAng != null){
+    const gx = o.x + Math.cos(bestAng) * 56, gy = o.y + Math.sin(bestAng) * 56;
+    moveToward(o, gx, gy, CFG.owner.patrolSpeed * 1.45, dt, 12);
+  }
+  ownerSlipCheck(o);
   return true;
 }
 function ownerAlertFromWitness(o, x, y){
-  if (!o || o.dead) return false;
-  o.sound = { x, y, t: G.t };
+  if (!o || o.dead || o.onFire || ['downed','slip','poopBuried','poopFaint'].includes(o.state)) return false;
+  let tx = x, ty = y;
+  if (o.box && !G.inBuilding){
+    tx = clamp(tx, o.box.x0*TILE + 20, (o.box.x1+1)*TILE - 20);
+    ty = clamp(ty, o.box.y0*TILE + 20, (o.box.y1+1)*TILE - 20);
+  }
+  o.sound = { x: tx, y: ty, t: G.t };
   o.anger = clamp((o.anger || 0) + 0.25, 0, 1);
   if (o.state === 'sleep'){
     o.heardRaw = Math.max(o.heardRaw || 0, CFG.owner.wakeNeed);
@@ -803,7 +858,7 @@ function ownerAlertFromWitness(o, x, y){
     setOwnerState(o, 'patrol');
   }
   if (o.state === 'patrol'){
-    o.path = findPath(o.x, o.y, x, y, o.floor, true) || [];
+    o.path = findPath(o.x, o.y, tx, ty, o.floor, true) || [];
     o.checkedAt = G.t;
   }
   return true;

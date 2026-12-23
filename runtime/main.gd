@@ -7,6 +7,8 @@ var stage
 var overlay
 var interface
 var sound_player: AudioStreamPlayer
+var menu_player: AudioStreamPlayer
+var menu_fade := 0.0
 var sound_reverb: AudioEffectReverb
 var sound_room_blend: float = -1.0
 var tv_player: AudioStreamPlayer
@@ -86,6 +88,9 @@ var reported_warnings: Array = []
 func _ready() -> void:
 	cold_start = Time.get_ticks_msec()
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	Input.use_accumulated_input = false
+	if DisplayServer.has_feature(DisplayServer.FEATURE_IME):
+		DisplayServer.window_set_ime_active(false)
 	var args = OS.get_cmdline_user_args()
 	editor_session = OS.has_feature("editor")
 	inspect_mode = args.has("--boot-inspect") and editor_session
@@ -155,6 +160,8 @@ func _boot() -> void:
 	if snapshot.has("prefs") and not no_pointer:
 		_persist(snapshot.prefs)
 	print("[Tide] 运行环境已加载  ",Time.get_ticks_msec()-cold_start," ms")
+	if not no_pointer and runtime.has_method(&"set_game_input"):
+		runtime.set_game_input(true)
 	if not no_pointer or verify_mode or benchmark:
 		_setup_sound()
 	if portrait_mode:
@@ -225,12 +232,31 @@ func _setup_sound() -> void:
 	sound_player.bus = &"TideMix"
 	var stream = AudioStreamGenerator.new()
 	stream.mix_rate = 32000.0
-	stream.buffer_length = .105
+	stream.buffer_length = .036
 	sound_player.stream = stream
 	add_child(sound_player)
 	sound_player.play()
 	playback = sound_player.get_stream_playback()
+	if not no_pointer and DisplayServer.get_name() != "headless":
+		menu_player = AudioStreamPlayer.new()
+		menu_player.stream = preload("res://runtime/menu.ogg")
+		add_child(menu_player)
 	_setup_tv_audio()
+
+# The title can sit idle without any simulation ticks, including during world prep.
+func _update_menu_music(dt: float) -> void:
+	var active: bool = splash == null and launch_stage == LaunchStage.IDLE and snapshot.mode == "title"
+	if not active and not menu_player.playing:
+		return
+	menu_fade = move_toward(menu_fade, 1.0 if active else 0.0, dt / (0.6 if active else 0.35))
+	if menu_fade <= 0.0:
+		menu_player.stop()
+		return
+	var levels: Dictionary = interface.options.audio
+	var gain := 0.0 if levels.muted else float(levels.master) * float(levels.music)
+	menu_player.volume_linear = 0.55 * gain * smoothstep(0.0, 1.0, menu_fade)
+	if not menu_player.playing:
+		menu_player.play()
 
 func _setup_tv_audio() -> void:
 	if no_pointer or DisplayServer.get_name() == "headless":
@@ -568,11 +594,15 @@ func _process(dt: float) -> void:
 		return
 	if launch_stage != LaunchStage.IDLE:
 		_advance_launch_ui(dt)
+	if menu_player:
+		_update_menu_music(dt)
 	if _rt_loading():
 		if launch_stage == LaunchStage.WARM_WORLD:
 			launch_label = "正在准备光追场景与降噪管线…"
 			launch_target = 96.0
 		return
+	if not no_pointer:
+		Input.flush_buffered_events()
 	if interface:
 		interface.flush_input()
 	# Staged interactive launch: present each status label on screen BEFORE running heavy sync work.
@@ -852,7 +882,14 @@ func _persist(state: Dictionary) -> void:
 		last_prefs = content
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN and not no_pointer and not loading and not halted:
+		if DisplayServer.has_feature(DisplayServer.FEATURE_IME):
+			DisplayServer.window_set_ime_active(false)
+		if is_instance_valid(runtime) and runtime.has_method(&"set_game_input"):
+			runtime.set_game_input(true)
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and not no_pointer and not loading and not halted:
+		if is_instance_valid(runtime) and runtime.has_method(&"set_game_input"):
+			runtime.set_game_input(false)
 		enqueue(["blur"])
 		active_fingers.clear()
 		if interface:
@@ -861,6 +898,8 @@ func _notification(what: int) -> void:
 		get_tree().quit()
 
 func _exit_tree() -> void:
+	if not no_pointer and is_instance_valid(runtime) and runtime.has_method(&"set_game_input"):
+		runtime.set_game_input(false)
 	if tv_player:
 		tv_player.stop()
 	if tv_thread and tv_thread.is_started():

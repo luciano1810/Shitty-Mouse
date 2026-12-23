@@ -19,10 +19,10 @@ const Casebook=(()=>{
     ['industrial','南港 · 质检合格','用传送带或电磁吸盘整蛊追兵/猫、拧爆 1 次冷库急冻阀，并搅乱 1 场工业区奇遇'],
     ['waterfront','东埠 · 鲜味风暴','解放 1 次活鱼缸、拉响远洋雾笛或香槟救生圈整蛊追兵/猫，并搅乱 1 场东埠奇遇'],
     ['village','鹭湾 · 渔村霸主','敲响鹭湾戏台大锣、用大渔网或盐山雪崩整蛊追兵/猫，并搅乱 1 场渔村奇遇'],
-    ['cape','青岬 · 珍稀物种','完成观鸟站一级保护水鼠伪装、启动海洋研究院十级造浪池，并搅乱 1 场湿地奇遇'],
+    ['cape','清岬 · 珍稀物种','完成观鸟站一级保护水鼠伪装、启动海洋研究院十级造浪池，并搅乱 1 场湿地奇遇'],
     ['strand','望潮 · 荒诞假期','用灯塔发报机发假 SOS、用黑胶大转盘甩飞追兵/猫，并搅乱 1 场望潮奇遇'],
-    ['sailNorth','北岸 · 实习船长','放飞北角灯塔探空气球、启动救生艇滑坡或踢翻钓鱼佬鱼桶，并搅乱 1 场北岸奇遇'],
-    ['sailCity','白帆 · 阳春白雪','启动帆船会馆 12 级测风风机、用布谷鸟花钟或指挥台整蛊追兵/猫，并搅乱 1 场白帆奇遇']
+    ['sailNorth','白帆北 · 实习船长','放飞北角灯塔探空气球、启动救生艇滑坡或踢翻钓鱼佬鱼桶，并搅乱 1 场白帆北奇遇'],
+    ['sailCity','白帆中心 · 阳春白雪','启动帆船会馆 12 级测风风机、用布谷鸟花钟或指挥台整蛊追兵/猫，并搅乱 1 场白帆中心奇遇']
   ];
   const isMall=b=>!!(b&&(b.complex||(b.kind==='mall'&&(b.district==='commercial'||b.district==='cape-strand')&&b.floorCount>=4)));
   const achievements=createAchievements(QUESTS,challenges);
@@ -186,7 +186,7 @@ const Casebook=(()=>{
     if(k==='broken'||k==='wallsBroken'){
       if(root.kind==='machine'&&root.count>=2)complete('site');
     }
-    if(G.pursuit.level===6)award('max');
+    if(G.pursuit.peak===6)award('max');
   }
   function collision(root){
     if(root.kind!=='cart'&&root.kind!=='kick')return;
@@ -384,21 +384,21 @@ const Casebook=(()=>{
         if(!run.capeBird){
           run.capeBird=true;
           if(run.capeWave&&run.capeEvent)complete('cape');
-          else tell('青岬 · 珍稀物种',run.capeWave?'再去搅乱 1 场湿地奇遇':'去海洋研究院启动十级造浪池');
+          else tell('清岬 · 珍稀物种',run.capeWave?'再去搅乱 1 场湿地奇遇':'去海洋研究院启动十级造浪池');
         }
         break;
       case 'capeWave':
         if(!run.capeWave){
           run.capeWave=true;
           if(run.capeBird&&run.capeEvent)complete('cape');
-          else tell('青岬 · 珍稀物种',run.capeBird?'再去搅乱 1 场湿地奇遇':'去观鸟站伪装保护水鼠');
+          else tell('清岬 · 珍稀物种',run.capeBird?'再去搅乱 1 场湿地奇遇':'去观鸟站伪装保护水鼠');
         }
         break;
       case 'capeEvent':
         if(!run.capeEvent){
           run.capeEvent=true;
           if(run.capeBird&&run.capeWave)complete('cape');
-          else tell('青岬 · 珍稀物种',run.capeBird?'去海洋研究院启动十级造浪池':'去观鸟站伪装保护水鼠');
+          else tell('清岬 · 珍稀物种',run.capeBird?'去海洋研究院启动十级造浪池':'去观鸟站伪装保护水鼠');
         }
         break;
       case 'strandMorse':
@@ -426,42 +426,42 @@ const Casebook=(()=>{
         if(!run.sailNorthBalloon){
           run.sailNorthBalloon=true;
           if(run.sailNorthTrick&&run.sailNorthEvent)complete('sailNorth');
-          else tell('北岸 · 实习船长',run.sailNorthTrick?'再去搅乱 1 场北岸奇遇':'去船长之家放救生艇或踢翻钓鱼桶');
+          else tell('白帆北 · 实习船长',run.sailNorthTrick?'再去搅乱 1 场白帆北奇遇':'去船长之家放救生艇或踢翻钓鱼桶');
         }
         break;
       case 'sailNorthTrick':
         if(!run.sailNorthTrick){
           run.sailNorthTrick=true;
           if(run.sailNorthBalloon&&run.sailNorthEvent)complete('sailNorth');
-          else tell('北岸 · 实习船长',run.sailNorthBalloon?'再去搅乱 1 场北岸奇遇':'去北角灯塔放飞气象气球');
+          else tell('白帆北 · 实习船长',run.sailNorthBalloon?'再去搅乱 1 场白帆北奇遇':'去北角灯塔放飞气象气球');
         }
         break;
       case 'sailNorthEvent':
         if(!run.sailNorthEvent){
           run.sailNorthEvent=true;
           if(run.sailNorthBalloon&&run.sailNorthTrick)complete('sailNorth');
-          else tell('北岸 · 实习船长',run.sailNorthBalloon?'去船长之家放救生艇或踢翻钓鱼桶':'去北角灯塔放飞气象气球');
+          else tell('白帆北 · 实习船长',run.sailNorthBalloon?'去船长之家放救生艇或踢翻钓鱼桶':'去北角灯塔放飞气象气球');
         }
         break;
       case 'sailCityWind':
         if(!run.sailCityWind){
           run.sailCityWind=true;
           if(run.sailCityTrick&&run.sailCityEvent)complete('sailCity');
-          else tell('白帆 · 阳春白雪',run.sailCityTrick?'再去搅乱 1 场白帆奇遇':'用布谷鸟花钟或交响指挥台整蛊追兵/猫');
+          else tell('白帆中心 · 阳春白雪',run.sailCityTrick?'再去搅乱 1 场白帆中心奇遇':'用布谷鸟花钟或交响指挥台整蛊追兵/猫');
         }
         break;
       case 'sailCityTrick':
         if(!run.sailCityTrick){
           run.sailCityTrick=true;
           if(run.sailCityWind&&run.sailCityEvent)complete('sailCity');
-          else tell('白帆 · 阳春白雪',run.sailCityWind?'再去搅乱 1 场白帆奇遇':'去帆船会馆启动 12 级测风风机');
+          else tell('白帆中心 · 阳春白雪',run.sailCityWind?'再去搅乱 1 场白帆中心奇遇':'去帆船会馆启动 12 级测风风机');
         }
         break;
       case 'sailCityEvent':
         if(!run.sailCityEvent){
           run.sailCityEvent=true;
           if(run.sailCityWind&&run.sailCityTrick)complete('sailCity');
-          else tell('白帆 · 阳春白雪',run.sailCityWind?'用布谷鸟花钟或交响指挥台整蛊追兵/猫':'去帆船会馆启动 12 级测风风机');
+          else tell('白帆中心 · 阳春白雪',run.sailCityWind?'用布谷鸟花钟或交响指挥台整蛊追兵/猫':'去帆船会馆启动 12 级测风风机');
         }
         break;
       case 'rebel':
@@ -610,6 +610,10 @@ const Casebook=(()=>{
       region:run?.region||'',newBadges:current?.newBadges.map(id=>achievements.byId.get(id).name)||[],newBest:current?.newBest||[],
       challenges:challenges.map(([id,name,hint])=>[id,name,hint,run?.done.has(id)||false,b.districts.includes(id),status[id]]),
       badges:achievements.rows(b,current,Assignments.offers()),
+      storyJournal:typeof TideStory!=='undefined'&&TideStory.storyJournal?TideStory.storyJournal():null,
+      story:typeof TideStory!=='undefined'&&TideStory.questList?TideStory.questList():[],
+      pinnedStory:typeof TideStory!=='undefined'?(TideStory.state?.pinnedQuestId||''):'',
+      storyChapter:typeof TideStory!=='undefined'?(TideStory.chapter||1):1,
       completed:run?.done.size||0,report:Evidence.report()};
   }
   return {reset,finish,stamp,mark,take,medal,bill,collision,catSlip,outside,event,update,snapshot,anecdote,known:id=>book().known.includes(id),

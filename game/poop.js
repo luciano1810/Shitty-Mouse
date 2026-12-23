@@ -57,6 +57,9 @@ function poopCoverDowned(p, isSpray){
   const targets=[];
   for(const n of G.npcs||[])targets.push({a:n,owner:false});
   for(const o of G.owners||[])targets.push({a:o,owner:true});
+  if(typeof PATROL3!=='undefined' && PATROL3.policeList){
+    for(const u of PATROL3.policeList())targets.push({a:u,owner:false});
+  }
   for(const {a,owner} of targets){
     if(!a || a.dead || a.burning || a.onFire || a.launched || a.jetLift || a.rail)continue;
     if(a.floor!==p.floor)continue;
@@ -124,7 +127,7 @@ function poopCoverDowned(p, isSpray){
 }
 
 function poopLandedAtFeet(p, skip){
-  if(!p || p.debris || p.trail || p.drip || p.expired || (p.grip ?? 2)<1) return;
+  if(!p || p.deckY<-.35 || p.debris || p.trail || p.drip || p.expired || (p.grip ?? 2)<1) return;
   poopCoverDowned(p,false);
 
   const reach=humanSlipRadius(p)+14;
@@ -241,6 +244,12 @@ function startCharge(src){
   rat.charging=true;
   rat.charge=0;
   rat.chargeSrc=src||'ptr';
+  try{
+    if(typeof AU!=='undefined'&&AU.tone){
+      const baseHz=rat.hero==='capybara'?125:rat.hero==='hamster'?245:175;
+      AU.tone(AU.now(),baseHz,baseHz*1.32,0.055,'triangle',0.052);
+    }
+  }catch(_){}
   return true;
 }
 
@@ -277,6 +286,7 @@ function onPassage(){
 // 跳上物体后 jumpY 是相对脚下地面的高度，deckY 则是渲染用的世界高度。
 const pileSupports=new WeakMap();
 function samePoopSurface(p){
+  if(rat.bayTunnel&&!rat.onCar)return p.deckY!=null&&Math.abs(p.deckY-ratBaseGroundY())<=.35;
   if(rat.onCar)return !!p.onSupport && Math.abs(p.deckY-ratBaseGroundY()-rat.jumpY)<=.35;
   return !p.onSupport && Math.abs((p.deckY??0)-(rat.deck?.y??rat.siteY??0))<=.35;
 }
@@ -396,6 +406,8 @@ function doPoop(force, escaping=false){
     ring(dropAt.x, dropAt.y, '#c8d8ff', 6, 46, 0.4);
     questTick('terrace', 1);
     questTick('carover', 1);
+  } else if (rat.deck?.roof){
+    questTick('terrace',1);
   } else if (!onRail && !G.floor && !G.inBuilding && !G.inPipe && (rat.deck || onRoad(dropAt.x, dropAt.y))){
     questTick('carover', 1);
   }
@@ -432,11 +444,11 @@ function doPoop(force, escaping=false){
         FX3.spray(rat.x / TILE, rat.y / TILE, rat.ang, (rat.jumpY || 0) + 0.16, base.light);
       }
     } catch (e){}
-    const airFee = bookIncident('airdropPoop', 150, null, { source: poo, at: { x: dropAt.x / TILE, z: dropAt.y / TILE } });
-    // 检测下方是否精准砸中路人/住户/追兵/猫
+    // 检测下方是否精准砸中路人/住户/追兵/猫（未命中任何目标时不额外计空投赔偿）
     let airHits = 0;
     const splashR = TILE * 2.4;
-    const targets = [...(G.npcs || []), ...(G.owners || []), ...(G.pursuit?.map === MAP[G.floor] ? (G.pursuit.units || []) : [])];
+    const extraPolice=typeof PATROL3!=='undefined' && PATROL3.policeList ? PATROL3.policeList() : [];
+    const targets = [...new Set([...(G.npcs || []), ...(G.owners || []), ...(G.pursuit?.map === MAP[G.floor] ? (G.pursuit.units || []) : []), ...extraPolice])];
     for (const n of targets){
       if (!n || n.dead || n.floor !== G.floor || n.rail || n.altitude || n.role === 'tank') continue;
       if (dist(n.x, n.y, dropAt.x, dropAt.y) > splashR) continue;
@@ -468,7 +480,7 @@ function doPoop(force, escaping=false){
       G.shake = Math.max(G.shake || 0, 0.85); G.shakeT = 0.18;
       if (typeof sfx !== 'undefined' && sfx.chain) sfx.chain(4);
     } else {
-      addText(rat.x, rat.y - 26, (rising ? '喷射推进跳更高！' : '噗噗反推缓降！') + ' ' + airFee, rising ? '#ffba52' : '#8ef0c8', 16);
+      addText(rat.x, rat.y - 26, rising ? '喷射推进跳更高！' : '噗噗反推缓降！', rising ? '#ffba52' : '#8ef0c8', 16);
     }
   } else {
     addText(rat.x,rat.y-14,'清洁费 '+fee+(liquid?' 稀':''),liquid?'#7fd7a8':'#f2d9a0');

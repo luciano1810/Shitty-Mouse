@@ -14,7 +14,7 @@ const Stains=(()=>{
   }
   function contact(p,actor,extraPx,sameFloorGeometry=true){
     const dx=actor.x-p.x,dy=actor.y-p.y,r=w3px(poopRadius3(p));
-    if(dx*dx+dy*dy>(r+extraPx)**2)return false;
+    if(!(dx*dx+dy*dy<=(r+extraPx)**2))return false;
     if(p.trail&&!p.pellet){
       const angle=p.trailAngle||0,c=Math.cos(angle),s=Math.sin(angle);
       if(((dx*c+dy*s)/(r+extraPx))**2+((dy*c-dx*s)/(r*trailWidth+extraPx))**2>1)return false;

@@ -39,7 +39,8 @@
   const p=G.pursuit;
   assert.ok(!PURSUIT.unlocked('tank'),'1 级不应解锁坦克');
   const tier6=PURSUIT.tiers[5];
-  Object.assign(p,{tier:tier6,level:6,loss:tier6.min,next:null});
+  PursuitRegions.record(p,tier6.min,null,false,'broken');
+  p.loss=tier6.min;
   assert.ok(PURSUIT.unlocked('tank'),'6 级应解锁围捕坦克');
   assert.equal(PURSUIT.label(tier6),'军队围捕·坦克');
 

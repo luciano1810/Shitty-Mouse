@@ -1,6 +1,6 @@
 # 鼠害理赔案 · Shitty Mouse
 
-在潮湾市扮演花枝鼠、卡皮巴拉或金丝熊。翻冰箱找食物，在商场穿楼换乘，搭客轮去外海，或沿廊桥溜进客舱。惹出的麻烦会记在同一张理赔单上。累计定损决定追捕强度和称号，赔款另算。
+在潮湾市扮演花枝鼠、卡皮巴拉或金丝熊。翻冰箱找食物，在商场穿楼换乘，搭客轮去外海，或沿廊桥溜进客舱。惹出的麻烦会记在同一张理赔单上。每个城区独立追捕，甩开追兵就能逐级降警；累计定损决定称号，赔款另算。可以跟着 11 章主线走遍镜湖、东埠港、清岬岛与白帆岛，也可以爬上街区和普通建筑的屋顶。
 
 ## 开始游戏
 
@@ -10,14 +10,14 @@
 
 想看海，可在选角页按 **Tab** 选白帆机场 T1，乘 A 机场快线到帆影码头站。坐共用电梯到一楼，沿绿色地线穿过商场，从南门走向栈桥。近岸的浪会放缓，船开动后可以看到船侧分开的浪和双体船尾的泡沫。
 
-[游玩指南](docs/PLAY.md) · [连锁破坏](docs/DESTRUCTION.md) · [喜剧与食谱](docs/COMEDY.md) · [角色和地铁](docs/ANTICS.md) · [恶作剧](docs/PRANKS.md) · [隐藏成就](docs/SATIRE.md) · [功能记录](docs/REQUIREMENTS.md)
+[游玩指南](docs/PLAY.md) · [海湾中央站与新湾城](docs/central-tod.md) · [连锁破坏](docs/DESTRUCTION.md) · [喜剧与食谱](docs/COMEDY.md) · [角色和地铁](docs/ANTICS.md) · [恶作剧](docs/PRANKS.md) · [隐藏成就](docs/SATIRE.md) · [功能记录](docs/REQUIREMENTS.md)
 
 ## 工程结构
 
 | 路径 | 内容 |
 | --- | --- |
-| [game/](game/) | 城市与建筑生成、角色、交通、天气和游戏规则 |
-| [runtime/](runtime/) | Godot 场景、物理、输入、任务、机场与船舶。脚本加载顺序以 [scripts.lst](runtime/scripts.lst) 为准 |
+| [game/](game/) | 城市与建筑生成、角色、交通、天气、屋顶、分区追捕和游戏规则 |
+| [runtime/](runtime/) | Godot 场景、物理、输入、任务、主线章节、新湾城、机场与船舶。脚本加载顺序以 [scripts.lst](runtime/scripts.lst) 为准 |
 | [shaders/](shaders/) | 天空、海面、场景材质及特效 |
 | [ui/](ui/) | Godot 菜单、地图、结案单与图形资源 |
 | [native/](native/) 和 [bin/](bin/) | TideRuntime 的 GDExtension 源码、平台库与注册文件 |
@@ -30,15 +30,19 @@
 
 ## 按需检查
 
-从根目录执行所需的单项检查。前两条使用 Node.js，第三条还需要 Python 3 和可用的 Godot 4.8 图形环境。
+从根目录执行所需的单项检查。前三条使用 Node.js，后两条还需要 Python 3 和可用的 Godot 4.8 图形环境。
 
 ```sh
 node tools/verify_plans.cjs
 node tools/verify_wildlife.cjs tools/check_airport.js tools/check_channel.js
+node tools/verify_wildlife.cjs tools/check_pursuit_regions.js tools/check_roofs.js
 python3 tools/check_islands.py --parts ocean --capture verification/ocean
+python3 tools/check_gameplay.py --newbay
 ```
 
 海面检查会在临时工程中采集码头、低机位、晴雨、昼夜和往返尾流。加入 `--film` 可把连续帧和混音事件写到同一目录。取 `--parts coast` 检查航行，`--parts soles` 检查人物接地。用 `--parts boarding --capture verification/boarding` 记录旅客进舱后，可执行 `node tools/check_doors.cjs verification/boarding/report.json` 复查两道门的通行条件。设定环境变量 `GODOT` 可指定编辑器路径。
+
+分区追捕和室外屋顶检查经 `verify_wildlife.cjs` 加载。`check_gameplay.py --newbay` 在临时工程和独立存档环境中检查新湾城的商铺与两座岛式站台换乘，其他子集如 `--response`、`--screen`、`--spray` 同样可用。概念模型用 `node tools/xinwancheng.cjs` 或 `node tools/wanxinli.cjs` 生成到 `docs/xinwancheng/` 与 `docs/wanxinli/`，输出 3D 网页和 GLB。
 
 [界面素材工具](tools/ui_art/)使用 Node.js、Python Playwright 和本地 Chrome。素材已经包含在 [ui/art/](ui/art/) 中。仅在改稿时执行 `python3 tools/ui_art/export_art.py` 或 `python3 tools/ui_art/export_loading.py`，前者可加 `--map` 单独更新地图字图。角色图取自当前项目，站名和底图取自城市数据。
 

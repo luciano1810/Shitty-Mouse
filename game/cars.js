@@ -237,7 +237,28 @@ function roadUsers(){
     }
   }
   add(G.npcs,12);add(G.cats,17);add(G.owners,13);
+  if(typeof PATROL3!=='undefined' && PATROL3.policeList)add(PATROL3.policeList(),12);
+  if(G.pursuit?.units?.length){
+    for(const u of G.pursuit.units){
+      if(!u || u.dead || u.launched || u.altitude || (u.floor||0)>0)continue;
+      const dx=u.x-rx,dy=u.y-ry;
+      if(dx*dx+dy*dy>maxD2)continue;
+      const height=u.deckY ?? (typeof CITY3D!=='undefined' && CITY3D.walkHeightAt?.(u.x/TILE,u.y/TILE) || 0);
+      if(u.role==='tank'){
+        const ca=Math.cos(u.ang||0),sa=Math.sin(u.ang||0);
+        const vx=u.vx||0,vy=u.vy||0;
+        list.push({x:u.x+ca*1.2*TILE,y:u.y+sa*1.2*TILE,vx,vy,radius:1.7*TILE,height});
+        list.push({x:u.x-ca*1.2*TILE,y:u.y-sa*1.2*TILE,vx,vy,radius:1.7*TILE,height});
+        continue;
+      }
+      const vx=u.vx||0,vy=u.vy||0;
+      if(!isRoadPoint(u.x,u.y) && !isRoadPoint(u.x+vx*.32,u.y+vy*.32))continue;
+      list.push({x:u.x,y:u.y,vx,vy,radius:u.role==='dog'?15:13,height});
+    }
+  }
   Response3.blocks(list);
+  if(typeof WorldEncounters!=='undefined' && WorldEncounters.blocks)WorldEncounters.blocks(list);
+  if(typeof DistrictPlay!=='undefined' && DistrictPlay.blocks)DistrictPlay.blocks(list);
   return list;
 }
 
@@ -275,6 +296,7 @@ function legacyUpdateCars(dt, background=false){
   for (let i=G.cars.length-1;i>=0;i--){
     const c = G.cars[i];
     if(typeof CONTACT3!=='undefined' && CONTACT3.ready)CONTACT3.remember(c,c.x,c.y,CONTACT3.carYaw(c));
+    if(c._storyCar)continue;
 
     if(background && (c.crashed || c.slipT>0))continue;
     // 仅在远处且已经离开镜头时换车。路段尽头和屏幕边缘都不是出口。
@@ -301,7 +323,7 @@ function legacyUpdateCars(dt, background=false){
           if (c.burning <= 0) explodeCar(c);
         }
       }
-      if (c.towed || !c.responding && !(c.burning > 0) && c.crashT > 14 && !carSpawnVisible(c.x,c.y)) G.cars.splice(i,1);
+      if (c.towed) G.cars.splice(i,1);
       continue;
     }
 
@@ -582,9 +604,13 @@ function carSlip(c, p){
   const repeatK = Math.pow(0.55, c.slipCount - 1);
   const gain = Math.round(CFG.car.slipScore * runnyK * repeatK);
   Evidence.attach(c,p);
-  const fee=bookIncident('carSlips',gain,null,{asset:c,source:p});
-  const slipLabel = (c.kind==='ambulance'||c.type==='ambulance') ? '救护车打滑 ' : '打滑 ';
+  const fee=bookIncident('carSlips',gain,null,{asset:c,source:p,at:{x:c.x/TILE,z:c.y/TILE,scope:'street'}});
+  const slipLabel = (c.kind==='ambulance'||c.type==='ambulance') ? '救护车打滑 '
+    : (c.kind==='fireTruck'||c.type==='fireTruck') ? '消防车打滑 ' : '打滑 ';
   popText(c.x, c.y - 44, slipLabel + fee, '#ffe08a', 26);
+  if (c.kind==='fireTruck'||c.type==='fireTruck'){
+    addText(c.x, c.y - 72, c.chiliSlip ? '消防车踩辣屎甩尾！没法灭火了！' : '消防车打滑甩尾！没法灭火了！', '#ffcf7a', 16);
+  }
   ring(p.x, p.y, '#ffe0a0', 8, 110, 0.5);
   burst(p.x, p.y, 12, '#e8d0a0', 240);
   sfx.carSkid();
@@ -614,6 +640,7 @@ function igniteCar(c, cause, delay){
   c.extinguished = false;
   if (typeof CITYDAMAGE !== 'undefined') CITYDAMAGE.trafficFx(c, false, true);
   if (typeof TideFire !== 'undefined') TideFire.light({x:c.x/TILE, z:c.y/TILE, base:c.deckY||0, scope:'street'}, 18, !!c.ratCrash);
+  if (typeof Response3 !== 'undefined' && Response3.crash) Response3.crash(c);
   if (cause !== 'boom') addText(c.x, c.y - 54, '起火了！要炸了！', '#ff9a42', 15);
   return true;
 }
@@ -682,7 +709,7 @@ function crashImpact(c,cause,other,fromRat){
   Response3.crash(c);
   if (c.ratCrash && other) other.ratCrash=true;
   const indirect=cause==='boom' || (big && !other);
-  const fee=bookIncident(c.ratCrash && 'carCrashes',gain,null,{indirect,asset:c});
+  const fee=bookIncident(c.ratCrash && 'carCrashes',gain,null,{indirect,asset:c,at:{x:c.x/TILE,z:c.y/TILE,scope:'street'}});
   if (fee) popText(c.x, c.y - 40, (big ? '连环撞 ' : shouldIgnite ? '高速撞毁 ' : '撞毁抛锚 ') + fee, shouldIgnite ? '#ff9a6a' : '#ffd28e', 30);
   burst(c.x, c.y, 22, '#ffb070', 300);
   if (shouldIgnite) burst(c.x, c.y, 10, '#ff6a3a', 220);
@@ -721,7 +748,7 @@ function crashImpact(c,cause,other,fromRat){
   }
   if (shouldIgnite){
     TideFire.light({x:wx,z:wz,base:wy,scope:'street'},18,c.ratCrash);
-    if (cause !== 'boom' && !isFuelTruck) addText(c.x, c.y - 62, kind === 'ambulance' ? '救护车氧气瓶起火！要炸了！' : hotSkid ? '辣油打滑起火！要炸了！' : '起火了！要炸了！', '#ff9a42', 15);
+    if (cause !== 'boom' && !isFuelTruck) addText(c.x, c.y - 62, kind === 'ambulance' ? '救护车氧气瓶起火！要炸了！' : kind === 'fireTruck' ? '消防车撞毁起火！要炸了！' : hotSkid ? '辣油打滑起火！要炸了！' : '起火了！要炸了！', '#ff9a42', 15);
   }
 
   if (big && other) crashCar(other, 'car');
@@ -732,8 +759,9 @@ function explodeCar(c){return Evidence.within(c,explodeImpact,c);}
 function explodeImpact(c){
   if(c.exploded)return;
   c.exploded = true;
-  c.blastTime=c.crashT;
   c.burning = 0;
+  WRECK3.trafficWreck(c);
+  Response3.crash(c);
 
   const gain = CFG.car.explodeScore || 2200;
   const fee = bookIncident(c.ratCrash && 'carExplodes', gain, null, { at: { x: c.x / TILE, z: c.y / TILE, base: c.deckY || 0 } });
@@ -973,7 +1001,7 @@ function carHitRat(){
       continue;
     }
     const wheelR = widM * 0.171;
-    if (ratWorldY < carY + Math.max(0.14, wheelR * 0.75)){
+    if (Math.abs(carY - ratGroundY) < 0.48 && ratWorldY < carY + Math.max(0.14, wheelR * 0.75)){
       const wheeled = (typeof CONTACT3 !== 'undefined' && CONTACT3.carWheelHit)
         ? CONTACT3.carWheelHit(c, rat, c.x, c.y, c.w, c.h, yaw, null, 1)
         : carOverPoint(c, rat.x, rat.y, CFG.car.hitR, rat);

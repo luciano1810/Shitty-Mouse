@@ -123,6 +123,14 @@ const TideIndoorSystems = (() => {
   function supportAt(wx, wz, baseY, curJumpY, jumpVy) {
     const ctx = currentCtx();
     if (!ctx || !ctx.plan.objs) return null;
+    if(ctx.plan.newBay&&ctx.level===2&&!G.inBuilding.riding&&!CITYGAME.onStairs()){
+      const {x,z,seat,seatTop,soil,soilTop}=newBayTree;
+      const radius=Math.hypot(wx-x,wz-z);
+      if(radius<=seat+.08){
+        const top=(radius<=soil+.04?soilTop:seatTop)-ctx.plan.surfaceY;
+        if(curJumpY>=top-.075&&jumpVy<=.8)return {top,moving:false,platform:true};
+      }
+    }
     let best = null;
     for (const o of ctx.plan.objs) {
       if (o.broken) continue;

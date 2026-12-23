@@ -451,6 +451,23 @@ const TIDE_MARINA_LAYOUT=(()=>{
       vertex(poly[0]);vertex(poly[up?i:i-1]);vertex(poly[up?i-1:i]);
     }
   }
+  function sideFaces(p,dst,poly,low,high,color,surface){
+    const col=new THREE.Color(color).convertSRGBToLinear();
+    for(let i=0;i<poly.length;i++){
+      const a=poly[i],b=poly[(i+1)%poly.length];
+      const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+      if(len<1e-6)continue;
+      const nx=dz/len,nz=-dx/len;
+      function vertex(pt,y){
+        dst.pos.push(p.x0+pt[0],y,p.y0+pt[1]);
+        dst.nor.push(nx,0,nz);
+        dst.col.push(col.r,col.g,col.b);
+        dst.uv.push(surface||0,0);
+      }
+      vertex(a,low);vertex(a,high);vertex(b,low);
+      vertex(b,low);vertex(a,high);vertex(b,high);
+    }
+  }
   function trimTile(p,b,x,z,color){
     const cut=clipRect(edges(form(p.level),setback(p.level)),x,z,x+1,z+1);
     if(!cut)return false;
@@ -612,23 +629,13 @@ const TIDE_MARINA_LAYOUT=(()=>{
       const surface=SURFACE3.codes.plaster;
       face(p,batch.b.rough,poly,low,tone,false,surface);
       face(p,batch.b.rough,poly,high,tone,true,surface);
-      batch.tris+=2*(poly.length-2);
+      sideFaces(p,batch.b.rough,poly,low,high,tone,surface);
+      batch.tris+=2*(poly.length-2)+2*poly.length;
       if(active)for(let a=t;a<b;a+=1){
         const end=Math.min(a+1,b),u=span(bounds,false,(a+end)/2,l,r);
         if(u)p.slabs.push(slabBox3(x0+u[0],y0+a,x0+u[1],y0+end,p.floorY+low,p.floorY+high));
       }
     });
-  }
-  function trimLift(p,b){
-    const g=p.lift;
-    if(!g)return;
-    const top=p.storey-.23,y=(2.44+top)/2,d=top-2.44;
-    for(const x of [g.left,g.right])b.box(metal,.045,d,2*g.deep,x,y,g.z,'metal');
-    for(const z of [g.rear,g.door])b.box(metal,2*g.half,d,.045,g.x,y,z,'metal');
-    for(const x of [g.left+.093,g.right-.093]){
-      b.box(timber,.176,top,.11,x,top*.5,g.front+.075,'wood');
-      b.box(warm,.025,top-.12,.025,x,top*.5,g.front+.138,'emit');
-    }
   }
   function shopTrims(p,b,l,y,distant){
     const box=local(p,b);
@@ -696,21 +703,26 @@ const TIDE_MARINA_LAYOUT=(()=>{
     }
   }
   function* atrium(p,group,owned,{Batch,finishBatch,mallFountain,verticalOpenings}){
-    const g=new THREE.Group(),layers=[];
+    const g=new THREE.Group(),layers=[],slabs=[];
     g.name='ci3:marina-gallery';
     group.add(g);
-    group.userData.gallery={group:g,levels:layers};
+    group.userData.gallery={group:g,levels:layers,slabs:slabs};
     for(let l=0;l<=levels;l++){
       if(l===p.level)continue;
-      const b=new Batch(),y=(l-p.level)*p.storey;
-      slab(p,b,l,verticalOpenings);
+      if(l!==p.level+1){
+        const sb=new Batch();
+        slab(p,sb,l,verticalOpenings);
+        slabs[l]=finishBatch(sb,'ci3:marina-slab-'+l,owned);
+        g.add(slabs[l]);
+      }
       if(l<levels){
+        const b=new Batch(),y=(l-p.level)*p.storey;
         shopTrims(p,b,l,y,true);
         if(l)rail(p,b,hearth,y);
         if(l===1)rail(p,b,entryWell,y);
+        layers[l]=finishBatch(b,'ci3:marina-near-'+l,owned);
+        g.add(layers[l]);
       }
-      layers[l]=finishBatch(b,'ci3:marina-near-'+l,owned);
-      g.add(layers[l]);
       yield;
     }
     const b=new Batch();
@@ -943,12 +955,13 @@ const TIDE_MARINA_LAYOUT=(()=>{
   }
 
   function* fitOut(p,group,batch,owned,helpers){
+    // 本层天花板统一并入本层主体网格，爬梯切换目标层简模时不会透视消失。
+    slab(p,batch,p.level+1,helpers.verticalOpenings);
     if(p.atrium){
       yield* atrium(p,group,owned,helpers);
       shopTrims(p,batch,p.level,0,false);
       yield;
-    }else slab(p,batch,p.level+1,helpers.verticalOpenings);
-    trimLift(p,batch);
+    }
     ceiling(p,batch);
     paving(p,batch);
     if(p.level===0||p.level===2){

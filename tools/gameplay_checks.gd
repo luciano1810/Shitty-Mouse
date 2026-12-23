@@ -1,6 +1,7 @@
 extends SceneTree
 # A narrow editor harness using the real native bridge, Jolt and the regular UI.
 const UI=preload("res://ui/game_ui.gd")
+const BayPlan=preload("res://ui/new_bay_map.gd")
 const World=preload("res://runtime/physics.gd")
 const Stage=preload("res://runtime/stage.gd")
 var runtime
@@ -8,6 +9,8 @@ var ui
 var stage
 var world
 var no_pointer=true
+var rt_waiting=false
+var rt_notice_until=0
 var verify_mode=true
 var active_fingers={}
 var halted=false
@@ -287,6 +290,47 @@ func run_checks():
 	ui.set_process_input(false)
 	boot({})
 	if halted:
+		return
+	if args.has("--newbay"):
+		tick([["start","home"]],5)
+		tick([["inspect","newBay"]])
+		await sample("newbay")
+		tick([["map"]])
+		ui.atlas.zoom=11.
+		ui.atlas.focus=Vector2(617,219)
+		await sample("newbay_map")
+		ui.atlas.zoom=18.
+		await sample("newbay_detail")
+		var atlas=ui.atlas
+		expect(atlas._new_bay_target(Vector2(593,205)).is_empty(),"bare northwest corner stays outside mall")
+		for door in [[BayPlan.NORTH,"北门"],[BayPlan.SOUTH,"南门"]]:
+			var dest=atlas._new_bay_target(atlas.bay_frame*door[0])
+			expect(not dest.is_empty() and dest[1]=="新湾城 · "+door[1],"map entry "+door[1])
+		if capture:
+			expect(atlas.bay_station_hit.has_area(),"station name visible on detailed map")
+			atlas.choose(atlas.bay_station_hit.get_center())
+			tick()
+			expect(info.city.waypoint and info.city.waypoint.name=="海湾中央站","station label routes to rail entrance")
+			tick([["waypoint",null]])
+		ui.atlas.zoom=11.
+		tick()
+		ui.atlas.choose(ui.atlas.project(Vector2(641,227)))
+		tick()
+		expect(info.city.waypoint and info.city.waypoint.name=="新湾城 · 南门","map routes to south arcade")
+		tick([["waypoint",null],["map"]])
+		if capture:
+			tick([["inspect","bayHallView"]],18)
+			await sample("newbay_hall")
+			for view in ["lift","platform"]:
+				tick([["inspect","bayHallView",view]],18)
+				await sample("newbay_"+view)
+			overlay.visible=false
+			for view in ["insideNorth","rear","atriumSteps","southWall","marketLobby","marketSteps","stairsDown","stairsUp","centralTurn","upperDoor","officeStair","officeEdge","lounge","reading","lineBoard","bench","produce","books","lobby","shops","gallery","studio","dining","kitchen","office","dispatch","aerial","forecourt","entryNorth","entrySouth","market","basementSide","front","angle","atrium","parking","liftLobby","basement","north","exterior","city","south","westRamp","eastRamp","northRamp","southRamp","tunnel","bend","exit","railRedOut","railRedIn","railBlueOut","railBlueIn","board"]:
+				tick([["inspect","bayOverview",view]],12)
+				await sample("newbay_"+view)
+		tick([["inspect","bayDamage"]],65)
+		tick([["inspect","bayDamage",true]])
+		await finish_checks(info.check.count)
 		return
 	if args.has("--screen"):
 		await check_screen()

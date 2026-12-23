@@ -10,10 +10,16 @@ Tide.prof={sum:{},max:{},n:0,reset(){this.sum={};this.max={};this.n=0;},
   add(k,ms){this.sum[k]=(this.sum[k]||0)+ms;if(ms>(this.max[k]||0))this.max[k]=ms;},
   report(){const out={};for(const k in this.sum)out[k]=[+(this.sum[k]/Math.max(1,this.n)).toFixed(2),+(this.max[k]||0).toFixed(1)];return out;}
 };
+// A neighbourhood-scale plan, aligned with the rail axes and entrance plazas.
+function bayLandmark(b,path){
+  return {id:b.id,name:b.name,center:[618,219],width:51,
+    north:[b.entrance.x+.5,b.entrance.y+.5],south:[newBayTree.x,239.5],
+    parking:path(newBayRoads.routes['bay-park'])};
+}
 function tideMap(){
   const c=CITY3D,round=n=>Math.round(n*100)/100;
   function path(points){return points.map(p=>[round(p.x??p[0]),round(p.z??p.y??p[1])]);}
-  const footprints=c.allBuildings.filter(b=>!b.airport&&!b.marina).map(b=>[b.x0,b.y0,b.w??b.x1-b.x0+1,b.d??b.y1-b.y0+1,
+  const footprints=c.allBuildings.filter(b=>!b.airport&&!b.marina&&!b.newBay).map(b=>[b.x0,b.y0,b.w??b.x1-b.x0+1,b.d??b.y1-b.y0+1,
     b.complex?3:b.landmark?2:b.infill?0:1,b.name,b.entrance?.x+.5,b.entrance?.y+.5,b.id,b.kind,
     (b.district==='commercial'&&b.infill||b.fringe&&b.marketShop)?b.entrance?.dir:null]);
   // The same plots are used by the map, the stall inventory and the 3D
@@ -39,7 +45,15 @@ function tideMap(){
   // remains selectable, including the combined R/G deck over the B tunnel.
   const services=new Map();
   for(const line of c.railways)for(const s of line.stations)services.set(s.id,line.id);
-  const sites=h=>c.railStops.filter(s=>s.hubId===h.id).map(s=>[s.x,s.z,s.platforms.map(id=>services.get(id))]);
+  // Follow the same curved station edges as BAYRAIL, including both end walls.
+  const {half,wall}=c.railSection;
+  const sites=h=>c.railStops.filter(s=>s.hubId===h.id).map(s=>{
+    const line=c.railways.find(l=>l.id===s.lineId),outline=[];
+    for(const side of [-1,1]){
+      for(let u=-half;u<=half;u++)outline.push(line.at(s.s-side*u,side*wall));
+    }
+    return [s.x,s.z,s.platforms.map(id=>services.get(id)),path(outline)];
+  });
   // The mall and station share one footprint. Only the ring-road door and
   // the pier exit are exterior destinations. The join at y0 is indoors.
   const m=c.site.marina,quay=c.site.ports[0];
@@ -60,8 +74,10 @@ function tideMap(){
       [quay.x,quay.land+5],[quay.x,quay.z-1.7]],
     walks:[[[m.streetX,598],[m.streetX,m.streetZ]],
       [[1248,610],[1248,679.5],[1331,679.5],[1331,632.8],[1318,632.8],[1318,610]]]};
-  return JSON.stringify({cols:c.COLS,rows:c.ROWS,plots,marketGates,marina,screen:TideBoard.site(),
-    mapLabels:[[244,183,'主城'],[618,185,'白帆岛'],[312,501,'青岬岛']].map(([u,v,n])=>[c.site.x(u),c.site.z(v),n]),
+  return JSON.stringify({cols:c.COLS,rows:c.ROWS,plots,marketGates,marina,newBay:bayLandmark(c.getBuilding('xinwancheng'),path),screen:TideBoard.site(),
+    // 全图只标三块主要陆地，放大后再读下方的行政区名。
+    mapLabels:[['mainland',244,183],['sail',618,185],['cape',312,501]].map(([id,u,v])=>
+      [c.site.x(u),c.site.z(v),c.landforms.find(land=>land.id===id).name]),
     bayLabel:c.site.quay(775,750),
     isles:TIDE_ISLES.map(),
     airport:{...c.site.runway,building:{...c.site.terminal,gates:TIDE_T1.gates.map(g=>[g.x,g.axis]),
@@ -70,8 +86,9 @@ function tideMap(){
     shorePaths:c.shoreRoutes.map(r=>[r.w,path(r.points)]),
     piers:c.piers.map(p=>[p.x0,p.y0,p.x1+1-p.x0,p.y1+1-p.y0,p.name]),
     lights:c.beacons.map(b=>[b.x,b.z,b.name,b.color,b.id==='cape-light'?-3:3]),
+    pursuitAreas:PursuitRegions.mapAreas(),
     districts:c.districts.map(d=>[d.labelX??(d.x0+d.x1)/2,d.labelY??(d.y0+d.y1)/2,d.name,d.kind]),
-    road:c.roads.concat(c.fringe.roads).filter(r=>!r.elevated&&r.points?.length>1).map(r=>[r.width,r.class||r.kind,path(r.points),r.name]),
+    road:(c.drivingRoads||c.roads).concat(c.fringe.roads).filter(r=>!r.elevated&&r.id!=='bay-park'&&r.points?.length>1).map(r=>[r.width,r.class||r.kind,path(r.points),r.name]),
     deck:c.highways.map(r=>[r.width,r.kind,path(r.points),r.name]),
     junctions:c.interchanges.map(t=>[t.x,t.z,t.name,t.number]),buildings:footprints,
     old:oldGrid.slice(0,94).map(r=>Array.from(r).slice(0,99).map(k=>k==='#'?'#':k==='='?'=':'.').join('')),
@@ -99,7 +116,7 @@ function tideOptions(){
   return {visual:DAY3.config,clock:DAY3.hour,phase:DAY3.phase(),camera:C3.getSettings(),
     heroes:HERO3.roster.map(h=>[h.id,h.name,h.trait]),audio:{...Object.fromEntries(soundNames.map(k=>[k,AU.vol(k)])),muted:AU.muted}};
 }
-function tideSnapshot(){
+function tideSnapshot(presentMap=true){
   const p=G.pursuit,playing=G3.started,paused=G3.paused,catcher=G3.catchState();
   const result={mode:G.over?'over':!playing?'title':paused?'pause':'play',time:G.t,hero:G3.hero,
     booted:G3.booted,note:UI3.note(),locked:!!document.pointerLockElement,
@@ -122,14 +139,15 @@ function tideSnapshot(){
     const ui=CITYUI.state();
     ui.emptyStands=TIDE_STRUCTURE.emptyStands();
     ui.missingBridges=TIDE_STRUCTURE.missingBridges();
-    if(Tide.roomSerial!==ui.dirty){ui.room=CITYUI.room();Tide.roomSerial=ui.dirty;}
-    if(Tide.sentDamage!==Tide.damageSerial){
+    if(presentMap&&Tide.roomSerial!==ui.dirty){ui.room=CITYUI.room();Tide.roomSerial=ui.dirty;}
+    if(presentMap&&Tide.sentDamage!==Tide.damageSerial){
       ui.ruins=CITY3D.allBuildings.filter(b=>CITYBREACH.ruined(b.id)).map(b=>b.id);
       Tide.sentDamage=Tide.damageSerial;
     }
     ui.down=CITY3D.railways.filter(l=>BAYTRACK.fault(l)).map(l=>l.id);
     if(Tide.strictVerify)ui.ferry=TIDE_FERRY.status();
     ui.challenge=TIDE_DISTRICT.status();
+    if(ui.map)ui.hotspots=PursuitRegions.hotspots(p);
     result.city=ui;
     if(!G.over&&!paused)result.physics=TideDynamics.snapshot();
     const info=el('pursuitNotice'),notice=info.hidden?null:[info.firstElementChild.textContent,info.lastElementChild.textContent];
@@ -192,37 +210,107 @@ function tideSnapshot(){
       const m=TideStory.activeMarker();
       if(m&&Number.isFinite(m.x+m.z)){
         const dist=Math.hypot(m.x-rat.x/TILE,m.z-rat.y/TILE);
-        const gy=G.inBuilding?(typeof CITYGAME!=='undefined'&&CITYGAME.floorBaseY?CITYGAME.floorBaseY():0):(typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(m.x*TILE,m.z*TILE)||0):0);
-        const wy=gy+(m.y||1.8);
-        let sx=null,sy=null,behind=false;
-        const cam=typeof C3!=='undefined'?C3.camera:null;
-        if(cam&&typeof THREE!=='undefined'&&typeof innerWidth!=='undefined'){
-          const v=new THREE.Vector3(m.x,wy,m.z).applyMatrix4(cam.matrixWorldInverse);
-          behind=v.z>-0.15;
-          if(behind){
-            const len=Math.hypot(v.x,-v.y);
-            const dx=len>0.001?v.x/len:0,dy=len>0.001?(-v.y)/len:1;
-            sx=+(innerWidth*.5+dx*2400).toFixed(1);
-            sy=+(innerHeight*.5+dy*2400).toFixed(1);
-          }else{
-            v.applyMatrix4(cam.projectionMatrix);
-            sx=+((1+v.x)*innerWidth*.5).toFixed(1);
-            sy=+((1-v.y)*innerHeight*.5).toFixed(1);
+        const maxD=G.inBuilding?999:(m.maxDist||45);
+        if(dist<=maxD){
+          const alpha=G.inBuilding?1:Math.max(0,Math.min(1,(maxD-dist)/6));
+          if(alpha>0.04){
+            const gy=G.inBuilding?(typeof CITYGAME!=='undefined'&&CITYGAME.floorBaseY?CITYGAME.floorBaseY():0):(typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(m.x*TILE,m.z*TILE)||0):0);
+            const wy=gy+(m.y||1.8);
+            let sx=null,sy=null,behind=false;
+            const cam=typeof C3!=='undefined'?C3.camera:null;
+            if(cam&&typeof THREE!=='undefined'&&typeof innerWidth!=='undefined'){
+              const v=new THREE.Vector3(m.x,wy,m.z).applyMatrix4(cam.matrixWorldInverse);
+              behind=v.z>-0.15;
+              if(behind){
+                const len=Math.hypot(v.x,-v.y);
+                const dx=len>0.001?v.x/len:0,dy=len>0.001?(-v.y)/len:1;
+                sx=+(innerWidth*.5+dx*2400).toFixed(1);
+                sy=+(innerHeight*.5+dy*2400).toFixed(1);
+              }else{
+                v.applyMatrix4(cam.projectionMatrix);
+                sx=+((1+v.x)*innerWidth*.5).toFixed(1);
+                sy=+((1-v.y)*innerHeight*.5).toFixed(1);
+              }
+            }
+            storyMarker={x:+m.x.toFixed(2),z:+m.z.toFixed(2),label:m.label||'目标',dist:Math.max(1,Math.round(dist)),alpha:+alpha.toFixed(2),pinned:!!m.pinned,destroy:!!m.destroy,sx,sy,behind};
           }
         }
-        storyMarker={x:+m.x.toFixed(2),z:+m.z.toFixed(2),label:m.label||'目标',dist:Math.max(1,Math.round(dist)),sx,sy,behind};
       }
+    }
+    const speechBubbles=[];
+    if(typeof C3!=='undefined'&&C3.camera&&typeof THREE!=='undefined'&&typeof innerWidth!=='undefined'&&!G.over&&!G.inPipe&&!catcher&&!(typeof TideSewer!=='undefined'&&TideSewer.active())){
+      const cam=C3.camera;
+      const cx=cam.position.x,cz=cam.position.z;
+      const baseFloorY=G.inBuilding?(typeof CITYGAME!=='undefined'&&CITYGAME.floorBaseY?CITYGAME.floorBaseY():0):(G.floor&&typeof FLOOR1_Y!=='undefined'?FLOOR1_Y:0);
+      const speakers=[];
+      if(Array.isArray(G.npcs))for(const n of G.npcs)speakers.push(n);
+      if(Array.isArray(G.owners))for(const o of G.owners)speakers.push(o);
+      if(typeof BAYRAIL!=='undefined'&&BAYRAIL.active&&BAYRAIL.active()&&Array.isArray(BAYRAIL.riders?.())){
+        for(const r of BAYRAIL.riders())speakers.push(r);
+      }
+      for(let i=0;i<speakers.length;i++){
+        const n=speakers[i];
+        if(!n||n.dead||!n.bubble||n._vanBubbleSuppressed||n.state==='dead'||(n.rail&&!n.railCanSee))continue;
+        if(typeof n.floor==='number'&&n.floor!==G.floor)continue;
+        const life=Number(n.bubble.life);
+        const txt=String(n.bubble.txt||n.bubble.text||'').trim();
+        if(!Number.isFinite(life)||life<=0.02||!txt)continue;
+        if(!Number.isFinite(n.x)||!Number.isFinite(n.y))continue;
+        const wx=n.x/TILE,wz=n.y/TILE;
+        const dist=Math.hypot(wx-cx,wz-cz);
+        const maxR=n._megaphone?46:26;
+        if(!Number.isFinite(dist)||dist>maxR)continue;
+        if(!n._megaphone&&dist>9&&typeof rat!=='undefined'&&typeof lineOfSight==='function'&&!lineOfSight(rat.x,rat.y,n.x,n.y))continue;
+        const gy=n.deckY!=null?n.deckY:(G.inBuilding||G.floor?baseFloorY:(typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(n.x,n.y)||0):0));
+        const sc=(n.look&&n.look.scale)||1;
+        const wy=gy+1.88*sc-(n.seatMix||0)*0.34+0.18;
+        if(!Number.isFinite(wy))continue;
+        const v=new THREE.Vector3(wx,wy,wz).applyMatrix4(cam.matrixWorldInverse);
+        if(!Number.isFinite(v.z)||v.z>-0.25)continue;
+        v.applyMatrix4(cam.projectionMatrix);
+        if(!Number.isFinite(v.x)||!Number.isFinite(v.y)||Math.abs(v.x)>1.08||Math.abs(v.y)>1.08)continue;
+        const sx=+((1+v.x)*innerWidth*.5).toFixed(1);
+        const sy=+((1-v.y)*innerHeight*.5).toFixed(1);
+        const alpha=Math.min(1,life/0.38)*Math.max(0,Math.min(1,(maxR-dist)/6));
+        if(!Number.isFinite(sx)||!Number.isFinite(sy)||!Number.isFinite(alpha)||alpha<=0.04)continue;
+        speechBubbles.push({txt,sx,sy,dist:+dist.toFixed(1),alpha:+alpha.toFixed(2),loud:!!n._megaphone});
+      }
+      // 宣传车自身大喇叭直出电影免费看广播气泡（最高优先级，绝不被周围路人气泡挤掉！）
+      if(typeof Chapter2Arcade!=='undefined'&&Chapter2Arcade.vanBubble){
+        const vb=Chapter2Arcade.vanBubble();
+        if(vb&&Number.isFinite(vb.x)&&Number.isFinite(vb.y)&&Number.isFinite(vb.z)){
+          const dist=Math.hypot(vb.x-cx,vb.z-cz);
+          const maxR=vb.maxR||52;
+          if(Number.isFinite(dist)&&dist<=maxR){
+            const v=new THREE.Vector3(vb.x,vb.y,vb.z).applyMatrix4(cam.matrixWorldInverse);
+            if(Number.isFinite(v.z)&&v.z<-0.25){
+              v.applyMatrix4(cam.projectionMatrix);
+              if(Number.isFinite(v.x)&&Number.isFinite(v.y)&&Math.abs(v.x)<=1.15&&Math.abs(v.y)<=1.15){
+                const sx=+((1+v.x)*innerWidth*.5).toFixed(1);
+                const sy=+((1-v.y)*innerHeight*.5).toFixed(1);
+                const alpha=Math.max(0,Math.min(1,(maxR-dist)/6));
+                if(Number.isFinite(sx)&&Number.isFinite(sy)&&Number.isFinite(alpha)&&alpha>0.04)speechBubbles.push({txt:vb.txt,sx,sy,dist:+dist.toFixed(1),alpha:+alpha.toFixed(2),loud:true});
+              }
+            }
+          }
+        }
+      }
+      if(speechBubbles.length>8){
+        speechBubbles.sort((a,b)=>(b.loud?1:0)-(a.loud?1:0)||(a.dist-b.dist));
+        speechBubbles.length=8;
+      }
+      speechBubbles.sort((a,b)=>(a.loud?1:0)-(b.loud?1:0)||(b.dist-a.dist));
     }
     const inSewer=typeof TideSewer!=='undefined' && TideSewer.active();
     if(inSewer && result.note?.[1]==='teach')result.note=null;
     result.hud={task:Assignments.card(),banner:Casebook.banner(),medal:Casebook.medal(),chain:Evidence.live(),
-      recent:recentFeed,threats,storyMarker,
+      recent:recentFeed,threats,storyMarker,bubbles:speechBubbles,
       cinema:typeof TideStory!=='undefined'&&TideStory.cinemaSnapshot?TideStory.cinemaSnapshot():null,
       sewer:typeof TideSewer!=='undefined'?TideSewer.mapData():null,
       sewerFade:typeof TideSewer!=='undefined'&&TideSewer.fadeAlpha?+TideSewer.fadeAlpha().toFixed(3):0,
       storyMap:typeof TideStory!=='undefined'&&TideStory.mapNote?TideStory.mapNote():null,
       effect:eventHint(),pouch:rat.pouch||0,senses:Senses.status(),
-      flightDeck:TIDE_DECK.hud(),isles:TIDE_ISLES.hud(),jet:TIDE_JET_HAZARD.warning(),loss:p.loss,level:p.level,lives:G.lives,stamina:rat.stamina/CFG.staminaMax,
+      flightDeck:TIDE_DECK.hud(),isles:TIDE_ISLES.hud(),jet:TIDE_JET_HAZARD.warning(),loss:p.loss,level:p.level,district:p.region?.name||ui.zone,lives:G.lives,stamina:rat.stamina/CFG.staminaMax,
       aircraft:!paused&&!G.over&&(ui.map||!G.inBuilding)?TIDE_AIRFIELD.mapAircraft(ui.map,rat.x/TILE,rat.y/TILE):undefined,
       gut:rat.gut/CFG.gutMax,slack:rat.slack||0,empty:rat.gut<=0,
       minGut:CFG.gutEmpty/CFG.gutMax,leakAt:CFG.leakThreshold,charge:charge?.force??-1,
@@ -234,7 +322,11 @@ function tideSnapshot(){
       prompt:inSewer ? '' : (Tide.prompt
         || (typeof OpeningScene!=='undefined'&&OpeningScene.tutorialPrompt?OpeningScene.tutorialPrompt():'')
         ||(typeof Chapter2Arcade!=='undefined'&&Chapter2Arcade.tutorialPrompt?Chapter2Arcade.tutorialPrompt():'')
-        ||(typeof Chapter3CBD!=='undefined'&&Chapter3CBD.tutorialPrompt?Chapter3CBD.tutorialPrompt():'')),
+        ||(typeof Chapter3CBD!=='undefined'&&Chapter3CBD.tutorialPrompt?Chapter3CBD.tutorialPrompt():'')
+        ||(typeof Chapter45MirrorMetro!=='undefined'&&Chapter45MirrorMetro.tutorialPrompt?Chapter45MirrorMetro.tutorialPrompt():'')
+        ||(typeof PressConference!=='undefined'&&PressConference.tutorialPrompt?PressConference.tutorialPrompt():'')
+        ||(typeof Chapter78PortCape!=='undefined'&&Chapter78PortCape.tutorialPrompt?Chapter78PortCape.tutorialPrompt():'')
+        ||(typeof Chapter910SailFinale!=='undefined'&&Chapter910SailFinale.tutorialPrompt?Chapter910SailFinale.tutorialPrompt():'')),
       catch:catcher,struggle:catcher?Tide.struggle:null,pulse:Tide.pulse?.until>Tide.time?Tide.pulse.kind:'',
       player:[rat.x/TILE,rat.y/TILE,rat.ang,C3.yaw],floor:G.floor,
       rail:rail?.mode||'',deck:!!rat.deck,inv:rat.inv,run:!!rat.sprinting};
@@ -265,9 +357,15 @@ function tideBoot(){
 function tideTick(seconds,commands){
   const dt=Math.max(0,Math.min(.033,seconds));
   Tide.advanceTimers(Math.min(.1,seconds));
+  let presentMap=true;
   if(commands&&commands!=='[]'){
     const actions=JSON.parse(commands);
-    for(const cmd of actions)Tide.command(cmd);
+    // main.gd skips interface.present during staged loading. Keep map
+    // changes pending until the first frame that reaches the atlas.
+    for(const cmd of actions){
+      if(cmd[0]==='start_world'||cmd[0]==='start_ai')presentMap=false;
+      Tide.command(cmd);
+    }
   }
   if(Tide.photo>=0){
     if(Tide.currentPhoto!==Tide.photo){
@@ -288,5 +386,5 @@ function tideTick(seconds,commands){
     Tide.redraw=false;
   }
   Tide.audioTick(dt);
-  return tideSnapshot();
+  return tideSnapshot(presentMap);
 }

@@ -95,6 +95,7 @@ const PressConference=(()=>{
     if(typeof THREE==='undefined'||typeof R3==='undefined'||!R3.scene||typeof RIG==='undefined')return null;
     const group=new THREE.Group();
     group.name='story:press_conference';
+    group._noDynamicSolid=true;
     group.position.set(p.x,p.groundY,p.z);
 
     const parts=[];
@@ -161,6 +162,30 @@ const PressConference=(()=>{
     mesh.castShadow=true;
     mesh.receiveShadow=true;
     group.add(mesh);
+
+    // 自发光高清新闻发布会大背板招牌（1024×512 + PlaneGeometry 正立 + sRGB + Mipmaps）
+    let backMat=new THREE.MeshBasicMaterial({color:0xf8eed4});
+    if(typeof document!=='undefined'&&document.createElement){
+      try{
+        const cv=document.createElement('canvas');cv.width=1024;cv.height=512;
+        const ctx=cv.getContext('2d');
+        ctx.fillStyle='#133652';ctx.fillRect(0,0,1024,512);
+        ctx.fillStyle='#cc2233';ctx.fillRect(0,0,1024,142);
+        ctx.fillStyle='#ffcb38';ctx.fillRect(0,142,1024,14);
+        ctx.fillStyle='#ffffff';ctx.font='900 58px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+        ctx.fillText('● LIVE 潮湾保险 · 最终澄清发布会',512,72);
+        ctx.fillStyle='#fff9eb';ctx.font='900 84px sans-serif';
+        ctx.fillText('绝无鼠患 · 坚持零赔付',512,286);
+        ctx.fillStyle='#ffd858';ctx.font='800 46px sans-serif';
+        ctx.fillText('全城百万在线直播 · 冲上演讲台抢话筒！',512,416);
+        const tex=new THREE.CanvasTexture(cv);
+        tex.encoding=THREE.sRGBEncoding;tex.generateMipmaps=true;tex._releaseCanvas=true;
+        backMat=new THREE.MeshBasicMaterial({map:tex});
+      }catch(_){}
+    }
+    const backSign=new THREE.Mesh(new THREE.PlaneGeometry(4.26,1.92),backMat);
+    backSign.position.set(0,1.44,-0.91);
+    group.add(backSign);
 
     // 5. 抢话筒时漫天飞散的澄清演讲稿纸片（初始隐藏）
     const papers=new THREE.Group();
@@ -246,6 +271,18 @@ const PressConference=(()=>{
       protester.watchLook=protAng;
       protester.watchPt={x:(p.x-3.1)*T,y:(p.z+2.2)*T};
       actors.push(protester);
+    }
+
+    // 4. 红毯外围 2 名潮湾保险护卫（统一 EventNPCs + story_guard，绕开或一坨屎放倒即可冲上讲台）
+    for(let i=0;i<2;i++){
+      const gx=(p.x+(i===0?-2.55:2.55))*T,gz=(p.z+2.75)*T;
+      const g=spawnUnified(pressNpcOwner,{
+        baseKind:'commuter',look:'guard',name:'发布会保镖',ai:'story_guard',
+        x:gx,y:gz,ang:PI/2,seed:6080+i,
+        guardReach:9.0*T,guardChaseSpeed:2.35*T,guardAlertLine:'不许那只肥鼠冲上演讲台抢麦！！',
+        idleLines:['全员封锁红毯！绝不能让那只老鼠上镜！','首席拒赔官正在做最终零赔付宣言！']
+      });
+      if(g){g.pressActor=true;g.pressRole='guard';actors.push(g);}
     }
   }
 
@@ -356,7 +393,15 @@ const PressConference=(()=>{
     ];
     let ci=0;
     for(const a of actors){
-      if(!a||a.dead||a.pressRole!=='reporter')continue;
+      if(!a||a.dead)continue;
+      if(a.pressRole==='guard'){
+        a.pressActor=false;
+        if(a.eventNpc)a.eventNpc.ai='native';
+        a.state='slip';a.slipT=2.4;
+        a.bubble={txt:'完了！它已经抢到麦宣布名字了！！',life:3.6,max:3.6};
+        continue;
+      }
+      if(a.pressRole!=='reporter')continue;
       a.pressActor=false;
       a.watchT=7;
       a.t=0;
@@ -474,8 +519,20 @@ const PressConference=(()=>{
     }
   }
 
+  function tutorialPrompt(){
+    if(!active())return '';
+    const p=site();
+    if(!p)return '';
+    if(typeof rat!=='undefined'&&!G.inBuilding&&G.floor===0){
+      const d=Math.hypot(rat.x/T-p.podiumX,rat.y/T-p.podiumZ);
+      if(d<3.8)return '按 E 抢占发布会话筒！';
+      if(d<=45)return '绕过红毯保镖（或拉屎放倒）冲上大屏下方演讲台按 E 抢麦！';
+    }
+    return '';
+  }
+
   return {
-    reset,update,offer,use,site,active,
+    reset,update,offer,use,site,active,tutorialPrompt,
     get built(){return built;},
     get triggered(){return triggered;}
   };

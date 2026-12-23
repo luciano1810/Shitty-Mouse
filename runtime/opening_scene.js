@@ -169,33 +169,37 @@ const OpeningScene=(()=>{
     if(inHouse&&!tutDone.poop){
       return '左键拉屎 · 长按蓄力拉大坨';
     }
-    // 1-2：拉完第一坨后，引导靠近茶几果盘按 E 偷吃补料 / 惹扫地机
+    // 1-2：拉完第一坨后，引导靠近茶几果盘按 E 找吃的
     if(inHouse&&!tutDone.eat&&!tutDone.ownerInRoom&&!(G.pursuit&&G.pursuit.loss>=1000)){
-      return '靠近茶几果盘按 E 补料，或惹扫地机';
+      return '去茶几果盘按 E 找点吃的，吃多拉多';
     }
-    // 1-3：房东真的冲进客厅追击时提示冲刺跳跃逃出南门；房东还在走来途中则提示脚步声逼近！
+    // 1-3：房东真的冲进客厅追击时提示冲刺跳跃逃出门口；房东还在走来途中则提示从门口溜出去！
     if(inHouse){
       if(tutDone.ownerInRoom){
-        return '房东冲出来了！Shift 冲刺 · 空格跳出南门';
+        return '房东闻着味冲出来了！Shift 冲刺 · 空格跳出门口';
       }
       if(tutDone.ownerStormed){
-        return '房东闻味走来了 · 往南门溜出去';
+        return '房东闻着味冲出来了！ · 从门口溜出去';
       }
-      return '往南门出去看看街对面的地推摊';
+      return '出去看看街对面的地推摊';
     }
-    // 1-4：出门第一眼正对「七年零鼠患」地推摊，引导按 E 扑翻或尝试空格+左键空中空投！
+    const rx=rat.x/T,rz=rat.y/T;
+    // 1-4：出门第一眼正对「七年零鼠患」地推摊，离远了(>24m)自动隐藏提示
     if(!knocked&&!fleeActive){
-      return '按 E 扑翻「零鼠患」地推摊 · 或空格+左键空中空投';
+      if(Math.hypot(BOOTH.x-rx,BOOTH.z-rz)>24)return '';
+      return '按 E 扑翻「零鼠患」地推摊 · 或按 空格 + 左键 跳起来卡空投';
     }
-    // 1-5：推销员掉着传单往东逃窜，同步引导马路拉屎滑车！
+    // 1-5：推销员掉着传单往东逃窜，离推销员远了(>36m)自动隐藏提示
     if(fleeActive&&!fleeArrived){
+      if(!promoter||promoter.dead||Math.hypot(promoter.x/T-rx,promoter.y/T-rz)>36)return '';
       if(!tutDone.car){
-        return '追上推销员！顺脚在车道拉屎看汽车打滑连环撞';
+        return '追上推销员！';
       }
       return '顺着白色传单继续往东追进老城东广场';
     }
-    // 1-6：抵达老城东广场查勘点，提示踢翻查勘箱！
+    // 1-6：抵达老城东广场查勘点，离远了(>32m)自动隐藏提示
     if(plazaBuilt&&!plazaKnocked){
+      if(Math.hypot(EAST_PLAZA.x-rx,EAST_PLAZA.z-rz)>32)return '';
       return '老城东广场查勘点 · 按 E 踢翻查勘箱，闹翻老城！';
     }
     return '';
@@ -207,18 +211,18 @@ const OpeningScene=(()=>{
     if(inOldHouseNow())return null; // 屋内极近，全靠电视/果盘/房东自然引导，不需要浮标
     const rx=rat.x/T,rz=rat.y/T;
     if(!knocked&&!fleeActive){
-      if(Math.hypot(BOOTH.x-rx,BOOTH.z-rz)<24)return {x:BOOTH.x,z:BOOTH.z,y:1.95,label:'零鼠患地推摊'};
+      if(Math.hypot(BOOTH.x-rx,BOOTH.z-rz)<=24)return {x:BOOTH.x,z:BOOTH.z,y:1.95,label:'零鼠患地推摊',maxDist:24};
       return null;
     }
     if(fleeActive&&!fleeArrived){
-      if(promoter&&!promoter.dead&&Math.hypot(promoter.x/T-rx,promoter.y/T-rz)<44){
+      if(promoter&&!promoter.dead&&Math.hypot(promoter.x/T-rx,promoter.y/T-rz)<=36){
         const hasBub=!!(promoter.bubble&&promoter.bubble.life>0.05);
-        return {x:promoter.x/T,z:promoter.y/T,y:hasBub?3.45:2.55,label:'逃跑推销员'};
+        return {x:promoter.x/T,z:promoter.y/T,y:hasBub?3.45:2.55,label:'逃跑推销员',maxDist:36};
       }
       return null;
     }
-    if(plazaBuilt&&!plazaKnocked&&Math.hypot(EAST_PLAZA.x-rx,EAST_PLAZA.z-rz)<30){
-      return {x:EAST_PLAZA.x,z:EAST_PLAZA.z,y:2.85,label:'东广场查勘箱'};
+    if(plazaBuilt&&!plazaKnocked&&Math.hypot(EAST_PLAZA.x-rx,EAST_PLAZA.z-rz)<=32){
+      return {x:EAST_PLAZA.x,z:EAST_PLAZA.z,y:2.85,label:'东广场查勘箱',maxDist:32};
     }
     return null;
   }

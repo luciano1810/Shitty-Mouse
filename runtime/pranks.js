@@ -596,7 +596,7 @@ const Pranks=(()=>{
     const b=world.chair;
     if(!b)return;
     const {n,a,o}=b;
-    if(n.state!=='walk'||!local(n)||b.speed<.9){endChair();return;}
+    if(o.broken || o._hidden || o.destroyed || n.state!=='walk'||!local(n)||b.speed<.9){endChair();return;}
     const x=n.x,y=n.y,d=b.speed*dt*T;
     n.vx=n.vy=0;n.seatMix=1;
     CONTACT3.move(n,Math.cos(a)*d,Math.sin(a)*d,11,o);
@@ -755,7 +755,7 @@ const Pranks=(()=>{
       if(people.length===(wedding?3:4))break;
       const i=people.length,n=spawnNPC(i===0?'commuter':'tourist',v.x/T-.5,v.y/T-.5,{seed:npcHash32(world.key+id+i)});
       n.carries=false;n.party=id;n.ang=wedding?(b.a||0)+P/2:Math.atan2(b.y-n.y,b.x-n.x);
-      n.post={...v,ang:n.ang,type:wedding?'queue':'sit',clock:0,duration:6};
+      n.post={...v,ang:n.ang,type:wedding?'queue':'sit',clock:0,duration:6,table:wedding?null:b.table};
       n.kindName=wedding?['新郎','新娘','伴郎'][i]:'住店食客';
       if(wedding){
         Object.assign(n.look,{shirt:i===1?'#fff8e4':i===0?'#213250':'#953e4e',pants:i===1?'#fffaf1':'#242437',
@@ -857,7 +857,9 @@ const Pranks=(()=>{
       const equipment=p.objs.find(o=>!o.broken&&o.kind==='treadmill');
       world.gym=walkway(lane(2,equipment?place(equipment):center)||lane(1.3,center),true);
     }
-    if(!isMallHub(b))return;
+    // New Bay already has real stairs and a service lift. Never generate a
+    // second revolving door, moving walkway or cart at their landings.
+    if(p.newBay||!isMallHub(b))return;
     world.belt=walkway(lane(3.6,preference(.45,.19)),false);
     if(!p.level){
       world.door=revolving(lane(0,p.spawn,.89));
@@ -984,7 +986,12 @@ const Pranks=(()=>{
       }
       w.copy.foot=close;
     }
-    if(w.buffet?.table?.broken){w.buffet.m.visible=false;w.buffet.label=null;}
+    if(w.buffet?.table?.broken){
+      w.buffet.m.visible=false;w.buffet.label=null;
+      for(const n of w.buffet.people||[]){
+        if(n && !n.dead && (n.seatMix>0 || n.post?.type==='sit'))npcLoseSeat?.(n,false);
+      }
+    }
     const b=w.wedding;
     if(b&&gap(rat,b)<.93*T&&(!b.next||b.next<now())&&b.people.some(n=>local(n)&&gap(n,b)<3.3*T)){
       photos(b,true);b.next=now()+12;b.coolUse=now()+5;
@@ -1005,5 +1012,6 @@ const Pranks=(()=>{
     if(!sameFloor()||G.inBuilding||G.floor||!world.root.visible)return null;
     return world.robot?.body.visible?world.robot:null;
   }
-  return {update,emit,offer,use,robot,enterMall,exitMall,reset,frame};
+  function chairNpc(){return world?.chair?.n||null;}
+  return {update,emit,offer,use,robot,chairNpc,enterMall,exitMall,reset,frame};
 })();

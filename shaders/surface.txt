@@ -234,22 +234,49 @@ void fragment() {
 #endif
     if(!FRONT_FACING)NORMAL=-NORMAL;
 #endif
+    bool far_facade = warning.z > .5 && SURFACE_CODE < 14.5 && warning.w > -.5;
+    vec3 far_n = far_facade ? normalize(wnormal) : vec3(0., 1., 0.);
+    bool far_roof = far_facade && abs(far_n.y) > .65;
     vec2 st=UV*tiling.xy+tiling.zw;
+    if(far_facade && !far_roof){
+        float wall_u = abs(far_n.x) > abs(far_n.z) ? wpos.z : wpos.x;
+        st = vec2(wall_u, wpos.y) * tiling.xy + tiling.zw;
+    }
     if(effects.y<.5)st=clamp(st,vec2(.0004),vec2(.9996));
     vec4 base=pigment;
     if(options.y>.5)base*=COLOR;
     // Untextured ground overlays pack their feather in the spare UV channel.
     if(warning.y>.5 && SURFACE_CODE!=15. && SURFACE_CODE!=19.)base.a*=UV.y;
-    if(maps.x>.5 && SURFACE_CODE!=19.){
+    float far_frame = 0.;
+    if(far_roof){
+        vec2 r_edge = min(UV, 1. - UV);
+        float parapet = 1. - smoothstep(.03, .08, min(r_edge.x, r_edge.y));
+        base.rgb *= mix(vec3(.36, .39, .43), vec3(.58, .61, .65), parapet);
+    }else if(maps.x>.5 && SURFACE_CODE!=19.){
+#ifdef TIDE_UNLIT
+        vec4 texel=texture(paint_map,st,-0.65);
+#else
         vec4 texel=texture(paint_map,st);
+#endif
         if(options.z>.5)texel.rgb=linearize(texel.rgb);
+        if(far_facade){
+            float edge_x = 1. - smoothstep(.016, .038, min(UV.x, 1. - UV.x));
+            float parapet_y = smoothstep(.955, .982, UV.y);
+            far_frame = max(edge_x, parapet_y);
+            vec3 wall_trim = mix(vec3(.30, .31, .32), vec3(.44, .45, .46), parapet_y);
+            texel.rgb = mix(texel.rgb, wall_trim, far_frame);
+        }
         base*=texel;
     }
 #ifdef TIDE_DISCARD
     if(base.a<finish.z)discard;
 #endif
     vec3 radiance=glow_tint.rgb*glow_tint.w;
-    if(maps.y>.5 && warning.x<.5 && SURFACE_CODE!=19.)radiance*=texture(light_map,st).rgb;
+    if(far_roof){
+        radiance=vec3(0.);
+    }else if(maps.y>.5 && warning.x<.5 && SURFACE_CODE!=19.){
+        radiance*=texture(light_map,st).rgb*(1.-far_frame);
+    }
     float rough=finish.x;
     float metal=finish.y;
     int family=int(SURFACE_CODE+.5);
@@ -664,11 +691,21 @@ void fragment() {
     }else if(family==14){
         if(tide_tv_ready>.5){
             vec2 tv_uv=vec2(UV.x,1.-UV.y);
-            vec3 feed_col=texture(tide_tv_feed,tv_uv).rgb;
-            float scan=0.965+0.035*sin(UV.y*360.+TIME*8.);
+            // 4-tap rotated-grid supersampling (RGSS) over the exact pixel footprint:
+            // eliminates SubViewport downscale shimmer/blur on small indoor TV screens.
+            vec2 duv=max(fwidth(tv_uv),vec2(1./2560.,1./1440.));
+            vec2 o1=duv*vec2(0.375,0.125);
+            vec2 o2=duv*vec2(-0.125,0.375);
+            vec3 feed_col=0.25*(
+                texture(tide_tv_feed,clamp(tv_uv+o1,vec2(0.001),vec2(0.999))).rgb+
+                texture(tide_tv_feed,clamp(tv_uv-o1,vec2(0.001),vec2(0.999))).rgb+
+                texture(tide_tv_feed,clamp(tv_uv+o2,vec2(0.001),vec2(0.999))).rgb+
+                texture(tide_tv_feed,clamp(tv_uv-o2,vec2(0.001),vec2(0.999))).rgb
+            );
             vec2 vig=UV*2.-1.;
-            float edge_dim=1.-0.10*dot(vig*vig,vec2(0.55,0.55));
-            base.rgb=feed_col*scan*edge_dim*1.12;
+            float edge_dim=1.-0.05*dot(vig*vig,vec2(0.55,0.55));
+            // Keep below glow_hdr_threshold (1.18) so HDR bloom never smears a halo over Chinese text.
+            base.rgb=feed_col*edge_dim*1.02;
         }else{
             vec2 q=UV*2.-1.;
             float zoom=fract(TIME*.16);
@@ -809,7 +846,8 @@ void fragment() {
 #ifndef TIDE_UNLIT
     if(tide_bar_count>0. && options.x<.5 && family!=19){
         float energy=0.;
-        for(int i=0;i<int(tide_bar_count);i++)energy+=bar_light(wpos,wn,i);
+        int bar_n=int(tide_bar_count);
+        for(int i=0;i<bar_n;i++)energy+=bar_light(wpos,wn,i);
         radiance+=base.rgb*ao*vec3(1.,.83,.62)*energy;
     }
     if(tide_strip_origin.w>0. && options.x<.5 && family!=19){
@@ -867,7 +905,7 @@ void fragment() {
 #endif
 #ifndef TIDE_SKIP_TOON
 void light() {
-    if (options.x <= 0.5 && abs(SURFACE_CODE - 19.0) > 0.25) {
+    if (options.x <= 0.5 && abs(SURFACE_CODE - 19.0) > 0.25 && (LIGHT_IS_DIRECTIONAL || ATTENUATION > 0.001)) {
         int lfam = int(SURFACE_CODE + 0.5);
         if (lfam == 24) {
             lfam = int(UV.x + 0.5);

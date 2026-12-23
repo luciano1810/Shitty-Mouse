@@ -380,8 +380,8 @@ func _populate_bookmarks() -> void:
 		for item in data.mapLabels:
 			if item is Array and item.size() >= 3:
 				var label := str(item[2])
-				if label == "青岬岛":
-					_move_bookmark(holder, "青岬岛", Vector3(float(item[0]), 8.0, float(item[1])))
+				if label == "清岬岛":
+					_move_bookmark(holder, "清岬岛", Vector3(float(item[0]), 8.0, float(item[1])))
 				elif label == "主城":
 					_move_bookmark(holder, "市中心", Vector3(float(item[0]), 12.0, float(item[1])))
 

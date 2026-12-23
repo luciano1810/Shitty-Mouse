@@ -114,7 +114,7 @@ function portrait(i){
  return photo+art+stamp
 }
 const lineColors=['#B73726','#127A49','#245799','#72439A']
-const mapNames=['主城','白帆岛','青岬岛']
+const mapNames=['主城','白帆岛','清岬岛']
 const stopName=(x,y,n,anchor='middle')=>tx(x,y,n,26,ink,700,anchor,CN,0,`stroke="${pale}" stroke-width="8" paint-order="stroke"`)
 const mapHeading=()=>fat(0,48,'潮湾市',44)+num(181,43,'TIDE BAY',21,muted)
 const routeLegend=()=>rect(0,0,590,51,pale,3,ink,2)+CITY.rails.map(([code,n],i)=>at(13+i*142,10,circ(15,15,16,lineColors[i])+num(15,22,code,18,pale,'middle')+tx(43,22,n,20))).join('')

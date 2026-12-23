@@ -1,5 +1,5 @@
 /* =========================================================
-   cityplan3d.js — 潮湾市唯一数据源 CITY3D。主城、白帆岛、青岬岛与猫岛。
+   cityplan3d.js — 潮湾市唯一数据源 CITY3D。主城、白帆岛、清岬岛与猫岛。
    旧城 x=0..98, y=0..93 完整保留；新城只填 x>=99 || y>=94。
    1 格 = 1 世界单位；模拟层 40px/格。
    classic script：IIFE + window.CITY3D；node require 同样可用。
@@ -78,7 +78,7 @@
       [668,345],[645,361],[615,364],[596,358],[576,342],[571,318],[576,301],
       [590,275],[589,257],[574,240],[558,228],[550,205],[552,185],[561,173]
     ] },
-    { id: 'cape', name: '青岬岛', points: [
+    { id: 'cape', name: '清岬岛', points: [
       [92,472],[99,453],[113,445],[128,447],[148,437],[160,423],[189,418],
       [204,407],[235,403],[259,408],[285,420],[307,421],[331,412],[347,392],
       [372,381],[393,382],[408,393],[433,396],[455,390],[478,392],[501,404],
@@ -152,17 +152,16 @@
   var shops = zone('commercial', '骑楼街市', 'commercial', '#e48470', 152, 80);
   var core = zone('downtown', '海湾新城', 'downtown', '#7cabe0', 295, 104);
   var homes = zone('residential-mid', '榕荫里', 'residential', '#8fc39d', 196, 220);
-  var park = zone('civic-park', '镜湖公园', 'civic', '#56b8a0', 335, 255);
+  var park = zone('civic-park', '镜湖', 'civic', '#56b8a0', 335, 255);
   var port = zone('industrial', '南港工业区', 'industrial', '#c69867', 115, 306);
   var quay = zone('waterfront', '东埠港', 'waterfront', '#7fbbcc', 429, 183);
-  var sailN = zone('sail-north', '白帆北岸', 'residential', '#97baa0', 638, 92, 'sail');
-  var sailC = zone('sail-city', '白帆岛', 'downtown', '#9c9fdf', 639, 203, 'sail');
+  var sailN = zone('sail-north', '白帆北', 'residential', '#97baa0', 638, 92, 'sail');
+  var sailC = zone('sail-city', '白帆中心', 'downtown', '#9c9fdf', 639, 203, 'sail');
   var sailS = zone('sail-quay', '帆影码头', 'waterfront', '#78bbc4', 641, 307, 'sail');
   var village = zone('cape-village', '鹭湾渔村', 'residential', '#e2aa7a', 185, 481, 'cape');
-  var cape = zone('cape-park', '青岬岛', 'civic', '#73b283', 345, 477, 'cape');
+  var cape = zone('cape-park', '清岬', 'civic', '#73b283', 345, 477, 'cape');
   var strand = zone('cape-strand', '望潮街', 'commercial', '#df91a2', 454, 459, 'cape');
   var cats = region && zone('cat-island','外海','sanctuary','#dfac69',oldX(region.offshore.x),oldZ(region.offshore.z),'cat-island');
-  var energy = region && zone('sail-energy',region.plant.name,'energy','#6bbfb8',oldX(region.plant.gate[0]+12),oldZ(116),'sail');
 
   var landGrid = new Uint8Array(COLS * ROWS);
   var districtGrid = new Uint8Array(COLS * ROWS);
@@ -188,10 +187,9 @@
   landforms.forEach(function(l,i){ scanPolygon(l.points,i+1); });
   lagoons.forEach(function(l){ scanPolygon(l.points,0); });
 
-  /* 分区沿主干道、海岸和绿带划分。外接矩形只是索引范围，不能拿来填色。 */
+  /* 建城用的地块规划分区。生成完路网后，地面辖区由 alignDistrictsToStreets 划定。 */
   function zoneAt(x,y,land) {
     if(land===4)return cats;
-    if(region&&land===2&&region.plantZone(x,y))return energy;
     x=oldX(x);y=oldZ(y);
     if (land === 2) return y < 155 + (655-x)*0.18 ? sailN : y > (region ? 217.5 : 261 - (x-640)*0.30) ? sailS : sailC;
     if (land === 3) return x < (region ? 286 : 267) + (y-472)*0.25 ? village : x > 409 - (y-464)*0.17 ? strand : cape;
@@ -217,8 +215,13 @@
   function indexAt(x,y) {
     return x>=0 && y>=0 && x<COLS && y<ROWS ? Math.floor(y)*COLS + Math.floor(x) : -1;
   }
+  let fringeDistrict=null;
   function districtAt(tx, ty) {
-    if(tx<0 || ty<0) return fringe.cell(tx,ty)==='~'?null:districts[(ty>=worksite.y0-10?port:old)-1];
+    if(tx<0 || ty<0){
+      if(fringe.cell(tx,ty)==='~')return null;
+      const id=fringeDistrict?fringeDistrict(Math.floor(tx),Math.floor(ty)):ty>=worksite.y0-10?port:old;
+      return districts[id-1];
+    }
     return districts[districtGrid[indexAt(tx,ty)]-1] || null; }
   function landAt(tx,ty) { if(tx<0||ty<0)return fringe.cell(tx,ty)==='~'?null:landforms[0];return landforms[landGrid[indexAt(tx,ty)]-1] || null; }
   function bridgeAt(tx,ty) { return bridges[bridgeGrid[indexAt(tx,ty)]-1] || null; }
@@ -768,7 +771,7 @@
     ['sail-l6','海角巷','local',region?[[633,312],[633,300],[634,285]]:[[633,312],[634,285],[649,291],[656,317]]],
     ['sail-l7','船排巷','local',[[608,328],[612,346],[636,338]]],
 
-    /* 青岬岛：北段与东段环海公路分别在青岬大桥及双岛大桥的接地平段相交，
+    /* 清岬岛：北段与东段环海公路分别在青岬大桥及双岛大桥的接地平段相交，
        西边渔村小路沿港转折，中部绿地少穿路，东侧旅馆临湾。 */
     ['cape-main','青岬大道','arterial',[[120,476],[157,459],[193,444],[213,439],[229,439],[243,439],[272,451],[315,448],[370,430],[411,428],[452,440],[469,432],[485,455]]],
     ['cape-coast','环海公路','street',[[120,476],[118,461],[148,447],[172,433],[201,424],[212,425],[224,430.5],[231,431.5],[251,423],[278,438],[311,436],[340,424],[365,401],[390,397],[419,408],[450,409],[479,408],[497,421],[491,438],[491,455],[509,465],[506,480],[481,477],[456,482],[439,486],[411,487],[383,482],[363,490],[329,502],[289,502],[256,497],[232,509],[208,523],[192,514],[180,497],[155,492],[136,506],[122,496]],{closed:true}],
@@ -1429,6 +1432,12 @@
     ['hw-west',1,[173,133]],['hw-east',1,null,[393.5,110.5]],['ramp-nw',1],
     ['hw-cross',-1,[322.5,176.5],[239,176.5]],['market-en',1]
   ]);
+  // 港城高架东行主线环路（补齐西环立交东行与东埠南向匝道，让港城高架双向均有连续车流）
+  throughRoute('inland-south',[
+    ['hw-west',1,[170.5,240],[170.5,208]],['market-se',1],
+    ['hw-cross',1,[195,176.5],[360,176.5]],['ramp-sw',1],
+    ['hw-east',1,[393.5,205]],['hw-south',1,null,[237,282.5]],['port-en',1]
+  ]);
   throughRoute('bay-west',[
     ['hw-west',-1],['hw-gate',-1]
   ].concat(islandSpine.slice().reverse().map(function(h){return [h.id,-1];}),[
@@ -1822,6 +1831,8 @@
   // 站口与整座城市共用同一套坐标。a 朝街，b 朝楼梯，0,0 在电梯中心。
   // 街面、换乘层和各站厅使用一部贯通直梯及一座双跑楼梯。
   var stationCuts=[];
+  if(region&&typeof newBayRoads!=='undefined')for(const [l,t,r,b] of newBayRoads.portals)
+    stationCuts.push({hub:'xinwancheng',island:landforms.indexOf(landAt(l,t)),points:t===247?[[l,t],[r-.8,t],[r,b],[l+.8,b]]:[[l,t],[r,t],[r,b],[l,b]]});
   function entryPoint(hub,a,b){
     var f=hub.facing,k=b*hub.stairSide;
     return {x:hub.shaft.x+a*f.x-k*f.z,z:hub.shaft.z+a*f.z+k*f.x};
@@ -2032,6 +2043,10 @@
   });
   function pierAt(x,y) { return piers[pierGrid[indexAt(x,y)]-1] || null; }
   function walkHeightAt(x,y) {
+    if(region&&typeof newBayRoads!=='undefined'&&x>544&&x<675&&y>142&&y<269){
+      if(newBayRoads.ramp(x,y))return newBayRoads.grade(x,y)??.013;
+      if(newBayRoads.paving(x,y))return .038;
+    }
     if(region){
       for(const p of region.ports)if(Math.abs(x-p.x)<=p.half&&y>=p.land&&y<=p.z)
         return p.id==='marina'&&y<p.land+1.5?region.marina.surface(x,y):.16;
@@ -2938,6 +2953,27 @@
         theme:f.theme,tenant:f.tenant};
     });
     buildings.push(centre);allBuildings.push(centre);
+    // Keep the north station shaft, ceremonial plaza and the road under R03 clear.
+    const bay={id:'xinwancheng',name:'新湾城',kind:'mall',use:'mall',newBay:true,district:'downtown',
+      x0:585,y0:203,x1:653,y1:238,w:69,d:36,streetLevel:2,floorCount:7,
+      floorHeight:FLOOR_H,height:5*FLOOR_H,baseY:0,landmark:true,entrance:{x:624,y:202,dir:'N'}};
+    bay.style={...makeStyle(bay,bay.kind,bay.district,710),facade:'stone'};
+    registerFloors(bay);
+    const tenants=[
+      ['B2','retail','海风超市'],
+      ['B1','retail','湾巷书市'],
+      ['1F','lobby','到达花园'],
+      ['2F','retail','声光工坊'],
+      ['3F','restaurant','夜航食集'],
+      ['4F','office','共享办公'],
+      ['5F','office','运行中心']
+    ];
+    bay.floors.forEach((f,i)=>{
+      const [label,program,theme]=tenants[i];
+      Object.assign(f,{label,program,theme,tenant:theme,y:[-7.2,-3.6,0,3.6,7.2,11.355,16.25][i],shops:undefined,
+        work:i<5?undefined:{type:i===5?'desks':'meeting',sector:'tech',program,theme,tenant:theme}});
+    });
+    buildings.push(bay);allBuildings.push(bay);
     applyParcels(lotsSource);
   }
   // 地块调整完成后，优先沿用原地址。只有楼名的公寓沿用原外墙编号，配最近的地面道路。
@@ -2960,9 +2996,16 @@
   }
   function applyParcels(records){
     entranceSet.clear();
+    // Keep the original addresses, relocating four small infill lots west of the plazas.
+    const setback={
+      'infill-0704':[563,190,13,14,576,196,'E',3,'downtown'],
+      'infill-0650':[562,222,15,13,577,228,'E',3,'downtown'],
+      'infill-0642':[563,237,13,13,576,243,'E',3,'downtown'],
+      'infill-0419':[562,173,13,13,575,179,'E',2,'downtown']
+    };
     for(const b of allBuildings){
-      const r=b.airport||b.marina?[b.x0,b.y0,b.w,b.d,b.entrance.x,b.entrance.y,
-        b.entrance.dir,b.marina?27:7,b.district]:records?.[b.id];
+      const r=b.airport||b.marina||b.newBay?[b.x0,b.y0,b.w,b.d,b.entrance.x,b.entrance.y,
+        b.entrance.dir,b.marina?27:b.newBay?3:7,b.district]:setback[b.id]||records?.[b.id];
       if(!r)throw Error('Missing building parcel '+b.id);
       const [x0,y0,w,d,ex,ey,dir,span,district]=r,x1=x0+w-1,y1=y0+d-1;
       b.originalDistrict=b.district;
@@ -2982,7 +3025,8 @@
         const x=x0+gx+width/2,y=y0+gy+depth/2;
         return {x,y,wx:x*TILE,wz:y*TILE,w:width,h:depth,gx,gy};
       }
-      b.core=b.marina?{elevator:shaft(22,10,3,3),stairs:shaft(28,8,3,5)}:
+      b.core=b.newBay?{elevator:shaft(37,25,3,2),stairs:shaft(42,23,3,4)}:
+        b.marina?{elevator:shaft(22,10,3,3),stairs:shaft(28,8,3,5)}:
         b.airport?{elevator:shaft(20,9,3,3),stairs:shaft(30,7,3,5)}:
         b.floorCount>1?{elevator:shaft(ex0,sy,2,2),stairs:shaft(sx,sy,2,Math.min(4,d-2))}:null;
       b.elevator=b.core?.elevator||null;
@@ -3035,6 +3079,10 @@
         }
       }
       for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+        if(b.newBay){
+          if(x>=617&&x<=622&&y<=210)continue;
+          if((x<591||x>647)&&(y<208||y>233))continue;
+        }
         if(b.marina){
           if(!region.marina.inside(0,x+.5-x0,y+.5-y0))continue;
           b.groundCells.push([x,y]);
@@ -3114,6 +3162,25 @@
       ground[pz][px]='y';
   }
 
+  // Reserve the final concourse AFTER parcel placement, before bridge
+  // supports, street stalls and automatic parking lots are allocated.
+  if(region&&typeof newBayRoads!=='undefined'){
+    for(let z=141;z<=269;z++)for(let x=543;x<=675;x++){
+      const a=x+.5,b=z+.5;
+      if(!newBayRoads.site(a,b))continue;
+      const i=z*COLS+x;
+      reserved[i]=1;
+      if(ground[z][x]==='#'||ground[z][x]==='V')continue;
+      ground[z][x]=newBayRoads.ramp(a,b)?'=':'y';
+      roadMask[i]=+(ground[z][x]==='=');
+      sideMask[i]=1-roadMask[i];
+    }
+    for(let j=intersections.length-1;j>=0;j--){
+      const q=intersections[j];
+      if(q.roads.includes('st-n7')&&q.roads.includes('st-n9'))intersections.splice(j,1);
+    }
+  }
+
   /* 立柱按里程排布，遇到地面道路或下层高架时跨过整个交叉口。
      这些支点也直接传给 3D 绘制，避免碰到一根看不见的柱子。 */
   (function placePiers(){
@@ -3123,6 +3190,7 @@
       // The interchange is carried by its own perimeter and shared stair core.
       // Keep generic bridge and rail supports out of the public floors.
       if(region?.marina.passage(x,z))return false;
+      if(region&&typeof newBayRoads!=='undefined'&&newBayRoads.ramp(x,z,1.02))return false;
       if(region&&reserved[i]){
         if(parcelApproach[i]||stationApproachAt(x,z)||worksite.contains(x,z,9))return false;
         if(h){
@@ -3185,7 +3253,8 @@
           line.piers.push({s:p.s,offset:0,marine:true});
           next=p.s+17;return;
         }
-        for(var side of [0,1.9,-1.9,2.85,-2.85]){
+        const baySpan=region&&typeof newBayRoads!=='undefined'&&newBayRoads.site(p.x,p.z);
+        for(var side of baySpan?[-4.32,4.32,0,2.85,-2.85]:[0,1.9,-1.9,2.85,-2.85]){
           var q=line.at(p.s,side);
           if(!support(q.x,q.z,p.y,null))continue;
           line.piers.push({s:p.s,offset:side});
@@ -4339,8 +4408,99 @@
     r.lamps=0;
   }
 
+  // 地块和楼型仍用建城时的规划分区，避免重排地籍、任务建筑和道路。
+  // 路网定型后才按道路中心线生成地面辖区；地图、追击和地名共用此网格。
+  function alignDistrictsToStreets(){
+    const paths=new Map(roads.map(r=>[r.id,r.points]));
+    // 对单调路段逐行（或逐列）采样。道路两端以相同横坐标或纵坐标延至海岸。
+    function trace(axis,...segments){
+      const cross=axis==='x'?'z':'x';
+      const points=segments.flatMap(s=>typeof s==='string'?paths.get(s):s);
+      if(points[0][axis]>points.at(-1)[axis])points.reverse();
+      const low=axis==='x'?fringe.left:fringe.top;
+      const high=axis==='x'?COLS:ROWS;
+      const values=new Float32Array(high-low);
+      let i=1;
+      for(let k=low;k<high;k++){
+        const at=k+.5;
+        while(i<points.length-1&&points[i][axis]<at)i++;
+        const a=points[i-1],b=points[i],span=b[axis]-a[axis];
+        const t=span>0?clamp((at-a[axis])/span,0,1):0;
+        values[k-low]=a[cross]+(b[cross]-a[cross])*t;
+      }
+      return k=>values[k-low];
+    }
+    const middle=trace('z','market-square','st-west-ns'); // 中街，沿北段绕广场
+    const banyan=trace('x','st-north-ew');
+    const central=trace('x','art-central');
+    const southBay=trace('x','art-south-ew');
+    const river=trace('z','art-river');
+    const portRoad=trace('z','st-i6');
+    // 东埠大道南端转南港大道，接环湖东路南段。取两条路在交点以南更靠东的一条。
+    const portTurn=paths.get('art-port').filter(p=>p.x>=east(330)).reverse();
+    const wharf=trace('z','art-core-ns',portTurn);
+    const lake=trace('z','st-m6');
+    const sailAvenue=trace('x','bridge-sail','sail-main');
+    const theatre=trace('x','sail-05');
+    const villageRoad=trace('z','cape-04'),stationRoad=trace('z','cape-12');
+    function mainland(x,z){
+      if(x+.5>=Math.max(wharf(z),lake(z)))return quay;
+      if(x+.5>=river(z))return z+.5<central(x)?core:park;
+      if(z+.5>=southBay(x))return x+.5<portRoad(z)?port:homes;
+      if(x+.5<middle(z))return z+.5<banyan(x)?old:west;
+      return z+.5<central(x)?shops:homes;
+    }
+    function territory(x,z,land){
+      if(land===1)return mainland(x,z);
+      if(land===2)return z+.5<sailAvenue(x)?sailN:z+.5<theatre(x)?sailC:sailS;
+      if(land===3)return x+.5<villageRoad(z)?village:x+.5<stationRoad(z)?cape:strand;
+      return cats;
+    }
+    const labels={
+      oldtown:[70,44],'residential-west':[108,298],commercial:[334,139],downtown:[663,151],
+      'residential-mid':[363,444],'civic-park':[663,421],industrial:[174,595],waterfront:[959,292],
+      'sail-north':[1270,130],'sail-city':[1315,349],'sail-quay':[1243,546],
+      'cape-village':[337,816],'cape-park':[697,766],'cape-strand':[981,803]
+    };
+    for(const d of districts){
+      const point=labels[d.id];
+      if(point){
+        [d.labelX,d.labelY]=point;
+        d.label={x:d.labelX,y:d.labelY};
+      }
+      Object.assign(d,{area:0,x0:COLS,x1:-1,y0:ROWS,y1:-1});
+    }
+    fringeDistrict=mainland;
+    for(let z=fringe.top;z<ROWS;z++)for(let x=fringe.left;x<COLS;x++){
+      let id;
+      if(x<0||z<0){
+        if(fringe.cell(x,z)==='~')continue;
+        id=mainland(x,z);
+      }else{
+        const k=z*COLS+x;
+        if(!districtGrid[k])continue;
+        const land=landGrid[k];
+        if(land)id=territory(x,z,land);
+        else if(bridgeGrid[k]){
+          const bridge=bridges[bridgeGrid[k]-1];
+          const first=bridge.along(x+.5,z+.5)<bridge.length/2;
+          const end=bridge.point(first?0:bridge.length,0);
+          const a=Math.floor(end.x),b=Math.floor(end.z);
+          id=territory(a,b,landGrid[b*COLS+a]);
+        }else id=districtGrid[k]; // 独立栈桥
+        districtGrid[k]=id;
+      }
+      const d=districts[id-1];
+      d.area++;
+      d.x0=Math.min(d.x0,x);d.x1=Math.max(d.x1,x);
+      d.y0=Math.min(d.y0,z);d.y1=Math.max(d.y1,z);
+    }
+  }
+  if(region)alignDistrictsToStreets();
+
   var CITY3D = {
     COLS: COLS, ROWS: ROWS, TILE: TILE, FLOOR_H: FLOOR_H, LEGACY: LEGACY, bounds: BOUNDS,
+    drivingRoads:region&&typeof newBayRoads!=='undefined'?newBayRoads.network(roads):roads,
     site:region,shoreRoutes,shorePathAt:(x,z)=>shoreClearance.has(indexAt(x,z)),
     landforms:landforms, lagoons:lagoons, bridges:bridges, beacons:beacons, piers:piers, railway:railway, railways:railways, railStops:railStops, stations:stations, railCut:railCut,
     fringe:fringe, approaches:approaches, highwayRoutes:highwayRoutes,

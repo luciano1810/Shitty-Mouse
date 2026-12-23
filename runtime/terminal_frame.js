@@ -16,6 +16,9 @@ const TIDE_FRAME=(()=>{
   function map(o,m){
     m.decompose(o.position,o.quaternion,o.scale);
     o.updateMatrix();o.updateMatrixWorld(true);
+    // Keep world transforms fresh for same-frame queries, and flag submit.js
+    // to bump _mwVer across descendants so cached culling bounds refresh.
+    o.matrixWorldNeedsUpdate=true;
   }
   function stage(scene,g){
     const frame=new THREE.Group();

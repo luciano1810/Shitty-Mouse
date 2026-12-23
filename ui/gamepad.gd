@@ -4,8 +4,8 @@ extends RefCounted
 
 const MOVE_DEAD = .165
 const LOOK_DEAD = .19
-const TRIGGER_ON = .52
-const TRIGGER_OFF = .34
+const TRIGGER_ON = .20
+const TRIGGER_OFF = .12
 const REPEAT_DELAY = .30
 const REPEAT_RATE = .11
 const REPEAT_FAST = .045
@@ -111,10 +111,10 @@ func label(key: String) -> String:
 func hint(text: String) -> String:
 	if not active:
 		return text
-	if text.begins_with("左键锁定鼠标") or text.begins_with("左键 / 空格") or text.begins_with("左半屏移动"):
-		return "左摇杆移动 · 右摇杆视角 · %s 蓄满松开喷射 · %s 地图 · %s 暂停"%[label("A"),label("Y"),label("Start")]
-	var s=text.replace("空格 / 左键",label("A")).replace("轻点屏幕挣脱",label("A")+" 挣脱")
-	s=s.replace("空格键",label("A")).replace("空格",label("A")).replace("Shift",label("RT"))
+	if text.begins_with("左键锁定鼠标") or text.begins_with("左键 / 空格") or text.begins_with("空格跳跃") or text.begins_with("左半屏移动"):
+		return "左摇杆移动 · %s 跳跃 · %s 拉屎/蓄满喷射 · %s 冲刺 · %s 任务 · %s 地图"%[label("A"),label("RT"),label("LT"),label("Y"),label("Back")]
+	var s=text.replace("空格 / 左键",label("A")+" / "+label("RT")).replace("轻点屏幕挣脱",label("RT")+" 挣脱")
+	s=s.replace("左键",label("RT")).replace("空格键",label("A")).replace("空格",label("A")).replace("Shift",label("LT"))
 	s=s.replace("点按跟随","L3 跟随").replace("点按返回","L3 返回")
 	s=s.replace("WASD","左摇杆").replace("W / S","↑ / ↓").replace("Esc",label("Start"))
 	if s.begins_with("E "):
@@ -252,6 +252,12 @@ func axis(id: int,index: int,value: float) -> void:
 		right_trigger=down
 		if not down:
 			drag={}
+			if charge_held:
+				charge_held=false
+				ui.game.enqueue(["pad_poop",false])
+		elif ui.modal=="play" and ui.panel.is_empty() and ui.dialog.is_empty():
+			charge_held=true
+			ui.game.enqueue(["pad_poop",true])
 		elif _can_switch_display_tab(1):
 			ui._dispatch(["display_tab",1])
 			focused=ui.settings_first_focus()
@@ -271,8 +277,7 @@ func button(id: int,key: int,on: bool) -> void:
 		suppressed.erase(key)
 		if key==JOY_BUTTON_A:
 			drag={}
-			if charge_held:
-				charge_held=false
+			if ui.modal=="play":
 				ui.game.enqueue(["key","Space",false,"pad"])
 		if key in DIRECTIONS:
 			repeat_dir=Vector2.ZERO
@@ -315,13 +320,15 @@ func _play_button(key: int) -> void:
 			return
 	match key:
 		JOY_BUTTON_A:
-			charge_held=true
 			ui.game.enqueue(["key","Space",true,"pad"])
 		JOY_BUTTON_X:
 			_tap("KeyE")
 		JOY_BUTTON_START:
 			ui._dispatch(["pause",true])
-		JOY_BUTTON_BACK,JOY_BUTTON_Y:
+		JOY_BUTTON_Y:
+			ui.flush_input()
+			ui._dispatch(["panel","journal"])
+		JOY_BUTTON_BACK:
 			ui._dispatch(["map"])
 		JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER:
 			ui.game.enqueue(["wheel",ZOOM[key]*85.])
@@ -336,10 +343,7 @@ func _play_button(key: int) -> void:
 func _play_step(left: Vector2,right: Vector2,dt: float) -> void:
 	if left==Vector2.ZERO and not ui.data.get("hud",{}).get("flightDeck"):
 		left=_dpad()
-	if left_trigger:
-		right*=.33
-		left*=.5
-	run_held=right_trigger or _held(JOY_BUTTON_B)
+	run_held=left_trigger or _held(JOY_BUTTON_B)
 	var moving=left!=Vector2.ZERO or right!=Vector2.ZERO or run_held
 	if moving or sent_motion:
 		ui.game.enqueue(["pad",left.x,left.y,right.x,right.y,dt,run_held])
@@ -462,8 +466,12 @@ func _menu_button(key: int) -> void:
 		ui._dispatch(["badge_scroll",step])
 		focused=["badge_group",ui.badge_sheets[ui.badge_page].first]
 		return
-	if ui.panel=="journal" and key in [JOY_BUTTON_X,JOY_BUTTON_Y]:
-		ui._dispatch(["book_scroll",-1 if key==JOY_BUTTON_X else 1])
+	if ui.panel=="journal" and key==JOY_BUTTON_Y:
+		ui._dispatch(["panel",""])
+		focused=[]
+		return
+	if ui.panel=="journal" and key==JOY_BUTTON_X:
+		ui._dispatch(["book_scroll",1])
 		return
 	if key==JOY_BUTTON_START:
 		ui._dispatch(_default_action())

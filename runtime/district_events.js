@@ -52,8 +52,9 @@ const DistrictPlay=(()=>{
     if(typeof CONTACT3!=='undefined'&&CONTACT3.ready)return !CONTACT3.blocked(x,y,r,G.floor,.55);
     return typeof isBlockedAt==='function'?!isBlockedAt(x,y,r):true;
   };
-  const districtAt=(tx,tz)=>{
-    if(tx>=0&&tz>=0&&tx<99&&tz<94)return 'oldtown';
+  // 厂区只单选设施事件，地面追击与白帆北共用。
+  const eventAreaAt=(tx,tz)=>{
+    if(TIDE_SITE.plantZone(tx,tz))return 'sail-energy';
     return typeof CITY3D!=='undefined'&&CITY3D.districtAt?CITY3D.districtAt(tx,tz)?.id||null:null;
   };
   const isRoad=(tx,tz)=>typeof isRoadCell==='function'?isRoadCell(Math.floor(tx),Math.floor(tz)):false;
@@ -197,15 +198,15 @@ const DistrictPlay=(()=>{
     u.cooldown=Math.max(u.cooldown||0,dur+1);
     if(msg)tell(u,msg,'#ffb699',14);
   }
-  function findAnchor(distId,preferredKinds,nearRat){
+  function findAnchor(distId,preferredKinds,fits){
     const rx=rat.x/T,rz=rat.y/T;
     const cands=[];
     if(typeof CITY3D!=='undefined'&&Array.isArray(CITY3D.fillers)&&preferredKinds?.length){
       for(const f of CITY3D.fillers){
-        if(f.district!==distId||!preferredKinds.includes(f.kind))continue;
+        if(!preferredKinds.includes(f.kind))continue;
         const cx=f.x0+(f.w||4)*.5,cz=f.y0+(f.h||4)*.5;
         const d=Math.hypot(cx-rx,cz-rz);
-        if(nearRat&&(d<10||d>38))continue;
+        if(d<10||d>38||eventAreaAt(cx,cz)!==distId||!fits(cx*T,cz*T))continue;
         cands.push({x:cx*T,y:cz*T,d});
       }
     }
@@ -214,19 +215,18 @@ const DistrictPlay=(()=>{
       const pickIdx=Math.floor(Math.random()*Math.min(3,cands.length));
       return {x:cands[pickIdx].x,y:cands[pickIdx].y};
     }
-    for(let k=0;k<22;k++){
+    for(let k=0;k<64;k++){
       const ang=rat.ang+(Math.random()-.5)*2.4;
       const d=13+Math.random()*16;
       const tx=rx+Math.cos(ang)*d,tz=rz+Math.sin(ang)*d;
-      if(districtAt(tx,tz)!==distId)continue;
-      if(isRoad(tx,tz))continue;
+      if(eventAreaAt(tx,tz)!==distId)continue;
       const pt=px(tx,tz);
-      if(openSpot(pt.x,pt.y,14))return pt;
+      if(fits(pt.x,pt.y))return pt;
     }
     return null;
   }
 
-  // ---- 西关里(3) + 白帆北岸(2) 下水道鼠洞 ----
+  // ---- 西关里(3) + 白帆北(2) 下水道鼠洞 ----
   function initSewerHoles(){
     sewerHoles=[];
     if(typeof CITY3D==='undefined')return;
@@ -234,15 +234,15 @@ const DistrictPlay=(()=>{
       {name:'西关下水道口 · 菜园巷',district:'residential-west',x:176,z:236},
       {name:'西关下水道口 · 遛狗径',district:'residential-west',x:114,z:168},
       {name:'西关下水道口 · 榕荫南',district:'residential-west',x:196,z:356},
-      {name:'北岸下水道口 · 风帆湾',district:'sail-north',x:1284,z:150},
-      {name:'北岸下水道口 · 风铃巷',district:'sail-north',x:1360,z:130}
+      {name:'白帆北下水道口 · 风帆湾',district:'sail-north',x:1284,z:150},
+      {name:'白帆北下水道口 · 风铃巷',district:'sail-north',x:1360,z:130}
     ];
     for(const d of desired){
       let best=null;
       for(let r=0;r<=12&&!best;r+=2){
         for(let a=0;a<8&&!best;a++){
           const tx=d.x+Math.cos(a*P/4)*r,tz=d.z+Math.sin(a*P/4)*r;
-          if(districtAt(tx,tz)!==d.district||isRoad(tx,tz))continue;
+          if(eventAreaAt(tx,tz)!==d.district||isRoad(tx,tz))continue;
           const pt=px(tx,tz);
           if(openSpot(pt.x,pt.y,12))best={x:tx,y:tz,px:pt.x,py:pt.y,name:d.name};
         }
@@ -272,6 +272,10 @@ const DistrictPlay=(()=>{
       def.mesh.position.set(def.x/T,y,def.y/T);
       if(def.ang)def.mesh.rotation.y=-def.ang;
       root.add(def.mesh);
+      if(def.kind==='newsVan'&&def.mesh.vanBody&&typeof CITYPARTS!=='undefined'&&CITYPARTS.registerGroup){
+        def.mesh.updateMatrixWorld?.(true);
+        CITYPARTS.registerGroup(def.mesh.vanBody,{type:'kiosk',scope:'street'});
+      }
     }
     if(typeof EventNPCs!=='undefined'&&!G.inBuilding&&G.floor===0){
       const ca=Math.cos(def.ang||0),sa=Math.sin(def.ang||0);
@@ -408,13 +412,21 @@ const DistrictPlay=(()=>{
   function makePigeonFlockMesh(){
     const g=new THREE.Group();
     g.name='区域奇遇 · 广场鸽群';
+    g.birds=[];
     for(let i=0;i<7;i++){
       const p=makeArticulatedBird('pigeon');
       const a=i/7*TAU2,rad=.45+(i%3)*.32;
       p.position.set(Math.cos(a)*rad,0,Math.sin(a)*rad);
-      p.rotation.y=a+1.2;
+      p.rotation.y=P/2-a;
+      g.birds.push(p);
       g.add(p);
     }
+    g.drop=makeModel('鸽群空投',(box,cyl,sph)=>{
+      sph(0xf6f6f0,0,0,0,.23,.32,.23);
+      sph(0x77664e,0,-.14,0,.26,.2,.26);
+    });
+    g.drop.visible=false;
+    g.add(g.drop);
     return g;
   }
 
@@ -590,7 +602,9 @@ const DistrictPlay=(()=>{
   function makeNewsVanMesh(){
     const g=new THREE.Group();
     g.name='区域奇遇 · 潮湾直播车';
+    g._noDynamicSolid=true; // 仅对车身 van 注册实心碰撞，避免车与摄像机三脚架间产生空气墙，同时杜绝穿车模！
     const van=new THREE.Group();
+    van.name='潮湾直播车车身';
     const base=A3.vehicleMesh('van','#f2f6fa',{len:4.05,wid:1.72});
     base.position.z=-.72;
     van.add(base);
@@ -612,6 +626,7 @@ const DistrictPlay=(()=>{
     cam.position.set(-.45,0,2.05);
     cam.rotation.y=-.5;
     g.cam=cam;
+    g.vanBody=van;
     g.add(van,cam);
     return g;
   }
@@ -946,7 +961,7 @@ const DistrictPlay=(()=>{
     return g;
   }
 
-  // ---- ⑩ 青岬岛湿地常驻模型（含精细可动白鹭群） ----
+  // ---- ⑩ 清岬湿地常驻模型（含精细可动白鹭群） ----
   function makeBirdStationMesh(){
     const g=new THREE.Group();
     g.name='区域奇遇 · 观鸟站保护动物木桩';
@@ -1068,7 +1083,7 @@ const DistrictPlay=(()=>{
     return g;
   }
 
-  // ---- ⑫ 白帆北岸常驻模型 ----
+  // ---- ⑫ 白帆北常驻模型 ----
   function makeLifeboatSledMesh(){
     const g=new THREE.Group();
     g.name='区域奇遇 · 教学救生艇';
@@ -1118,7 +1133,7 @@ const DistrictPlay=(()=>{
     return g;
   }
 
-  // ---- ⑬ 白帆岛常驻模型 ----
+  // ---- ⑬ 白帆中心常驻模型 ----
   function makeWindTunnelMesh(){
     const g=new THREE.Group();
     g.name='区域奇遇 · 12级测风鼓风机';
@@ -1214,7 +1229,7 @@ const DistrictPlay=(()=>{
     if(G.inBuilding){
       const b=G.inBuilding.building,p=CITYGAME.current()?.plan;
       const lv=G.inBuilding.level||0;
-      const ch2Owns=typeof Chapter2Arcade!=='undefined'&&Chapter2Arcade.stage>=1;
+      const ch2Owns=typeof Chapter2Arcade!=='undefined';
       if(b&&(b.name==='星光影城'||b.use==='cinema')&&p&&lv>=1&&!ch2Owns){
         const cx=(p.x0+p.w*.5)*T,cy=(p.y0+p.h*.42)*T;
         cinemaSpot=addProp({
@@ -1228,15 +1243,18 @@ const DistrictPlay=(()=>{
 
     // ---- ① 老城区常驻机关 ----
     // 1. 钟楼前地 + 老城广场鸽群
-    const pigeonSpots=[];
-    if(typeof CITY3D!=='undefined'&&Array.isArray(CITY3D.seamPlazas)){
-      const east=CITY3D.seamPlazas.find(s=>s.id==='seam-plaza-east');
-      if(east)pigeonSpots.push(px((east.x0+east.x1)*.5,(east.y0+east.y1)*.5));
-      const south=CITY3D.seamPlazas.find(s=>s.id==='seam-plaza-south');
-      if(south)pigeonSpots.push(px((south.x0+south.x1)*.5,(south.y0+south.y1)*.5));
-    }
-    pigeonSpots.push(px(49,47)); // 老城中心广场
-    for(const pt of pigeonSpots){
+    // 老城喷泉北侧。接缝广场的中心是车道，向两侧寻找能容下整群的空地。
+    const plazas=[{x0:41,x1:56,y0:59,y1:72,cx:49.5,cz:62.5},
+      ...CITY3D.seamPlazas.filter(s=>s.id==='seam-plaza-east'||s.id==='seam-plaza-south')];
+    for(const plaza of plazas){
+      const cx=plaza.cx??(plaza.x0+plaza.x1)/2,cz=plaza.cz??(plaza.y0+plaza.y1)/2;
+      let pt=null,best=Infinity;
+      for(let x=plaza.x0+1.5;x<plaza.x1;x++)for(let z=plaza.y0+1.5;z<plaza.y1;z++){
+        const d=(x-cx)**2+(z-cz)**2;
+        if(d>=best||isRoad(x,z)||!openSpot(x*T,z*T,1.4*T))continue;
+        pt=px(x,z);best=d;
+      }
+      if(!pt)continue;
       addProp({kind:'pigeons',district:'oldtown',x:pt.x,y:pt.y,label:'惊飞广场鸽群',cool:0,flyUntil:0,mesh:makePigeonFlockMesh()});
     }
     // 2. 西北海角里：海风茶楼功夫茶壶 & 小满花铺花粉花架
@@ -1304,15 +1322,14 @@ const DistrictPlay=(()=>{
         const pt=px(f.x0+1.8,f.y0+1.8);
         addProp({kind:'trashStation',district:'residential-west',x:pt.x,y:pt.y,label:'推翻四色垃圾桶',cool:0,tippedUntil:0,mesh:makeTrashStationMesh()});
       }
-      // 9. 下水道鼠洞模型（西关里 + 白帆北岸）
+      // 9. 下水道鼠洞模型（西关里 + 白帆北）
       for(const h of sewerHoles){
         addProp({kind:'sewerVisual',district:h.district||'residential-west',x:h.x,y:h.y,label:null,mesh:makeSewerGrateMesh()});
       }
 
       // ---- ④ 海湾新城常驻机关 ----
-      // 10. 潮湾电视台街头直播抢镜车（环球金融大厦 12 米大屏正下方广场）
-      const newsBld=(CITY3D.allBuildings||[]).find(b=>b.id==='bld-downtown-038'||b.name==='环球金融大厦');
-      const vanPt=newsBld?px(newsBld.x0+newsBld.w*.45,newsBld.y0+newsBld.d+4.5):px(622,188);
+      // 10. 潮湾电视台街头直播抢镜车（放在大屏广场西侧开阔地，彻底错开发布会舞台 621.5,187.8 与剪彩台 621.5,198.5，绝不重叠穿模！）
+      const vanPt=px(612.5,191.5);
       addProp({kind:'newsVan',district:'downtown',x:vanPt.x,y:vanPt.y,label:'冲进直播镜头抢镜',cool:0,panicUntil:0,mesh:makeNewsVanMesh()});
 
       // 11. CBD 抽象雕塑 · 当代行为艺术展台（6 处核心广场）
@@ -1483,7 +1500,7 @@ const DistrictPlay=(()=>{
         addProp({kind:'fishNetTrap',district:'cape-village',x:pt.x,y:pt.y,label:'拉绳用大渔网兜住追兵',cool:0,trapUntil:0,mesh:makeFishNetTrapMesh()});
       }
 
-      // ---- ⑩ 青岬岛湿地常驻机关 ----
+      // ---- ⑩ 清岬湿地常驻机关 ----
       // 30. 观鸟站 · 国家一级保护水鼠伪装台 + 可动白鹭群
       const birdBld=(CITY3D.allBuildings||[]).find(b=>b.district==='cape-park'&&(b.name==='观鸟站'||b.name==='湿地教育馆')&&b.entrance);
       if(birdBld){
@@ -1528,7 +1545,7 @@ const DistrictPlay=(()=>{
         addProp({kind:'sailWindmill',district:'cape-strand',x:pt.x,y:pt.y,label:'咬断帆缆兜风滑翔 12 米',cool:0,spinUntil:0,mesh:makeSailWindmillMesh()});
       }
 
-      // ---- ⑫ 白帆北岸常驻机关 ----
+      // ---- ⑫ 白帆北常驻机关 ----
       // 36. 船长之家 & 航海学堂 · 教学救生艇斜坡雪橇
       const capBlds=(CITY3D.allBuildings||[]).filter(b=>b.district==='sail-north'&&(b.name==='船长之家'||b.name==='航海学堂')&&b.entrance);
       for(const b of capBlds){
@@ -1544,7 +1561,7 @@ const DistrictPlay=(()=>{
       const fishPt=px(1287,148);
       addProp({kind:'anglerBucket',district:'sail-north',x:fishPt.x,y:fishPt.y,label:'踢翻钓鱼佬坐六小时钓的唯一小鱼',cool:0,tippedUntil:0,mesh:makeAnglerBucketMesh()});
 
-      // ---- ⑬ 白帆岛常驻机关 ----
+      // ---- ⑬ 白帆中心常驻机关 ----
       // 39. 国际帆船会馆 · 12 级飓风测风鼓风机
       const clubBld=(CITY3D.allBuildings||[]).find(b=>b.district==='sail-city'&&(b.name==='国际帆船会馆'||b.name==='航海中心')&&b.entrance);
       if(clubBld){
@@ -1584,20 +1601,9 @@ const DistrictPlay=(()=>{
     const spot={x:p.x,y:p.y,floor:G.floor};
     switch(p.kind){
       case 'pigeons':{
-        p.cool=t+18;p.flyUntil=t+3.2;
+        p.cool=t+18;p.flyUntil=t+17;p.dropPending=true;
         sound(p,'whoosh');addNoise(22,p.x,p.y);
         tell(p,'鸽群报复性空投！','#ffffff',16);
-        const people=nearbyPeople(p.x,p.y,5.6*T);
-        const cats=nearbyCats(p.x,p.y,5.6*T);
-        const pur=nearbyPursuers(p.x,p.y,6.2*T);
-        for(const n of people)knockPerson(n,p,'天降正义！！',2.1);
-        for(const c of cats)stunCat(c,2.8,'满头鸽屎！');
-        for(const u of pur)slowPursuer(u,3.2,'视线被糊住了！');
-        for(let i=0;i<10;i++){
-          const drop=makeModel('鸽群空投',(box,cyl,sph)=>{sph(0xf6f6f0,0,0,0,.09,.06,.09);});
-          const ox=(Math.random()-.5)*7,oz=(Math.random()-.5)*7;
-          addFX(drop,1.35,(m,u)=>{m.position.set(p.x/T+ox,(p.baseY||0)+Math.max(.04,5.5*(1-u*u)),p.y/T+oz);});
-        }
         emitNews('pigeonStrike',spot);emitQuote('pigeon');
         return true;
       }
@@ -3052,11 +3058,12 @@ const DistrictPlay=(()=>{
       const list=fresh.length?fresh:pool;
       spec=list[Math.floor(Math.random()*list.length)];
     }
-    const pos=forcedPos||findAnchor(distId,spec.kinds,true);
+    const mesh=buildEventMesh(spec.id);
+    const npcDefs=DISTRICT_EVENT_NPCS[spec.id];
+    const pos=forcedPos||findAnchor(distId,spec.kinds,EventNPCs.streetFootprint(mesh,npcDefs));
     if(!pos)return null;
     despawnEvent();
     if(!root)attachRoot();
-    const mesh=buildEventMesh(spec.id);
     const y=groundAt(pos.x,pos.y);
     if(root&&mesh){
       mesh.position.set(pos.x/T,y,pos.y/T);
@@ -3067,7 +3074,6 @@ const DistrictPlay=(()=>{
       x:pos.x,y:pos.y,baseY:y,mesh,
       born:now(),expire:now()+65,disrupted:false,disruptAt:0,mode:'',npcs:[]
     };
-    const npcDefs=DISTRICT_EVENT_NPCS[spec.id];
     if(npcDefs&&typeof EventNPCs!=='undefined'){
       activeEvt.npcs=EventNPCs.spawnGroup(activeEvt,npcDefs.map(sp=>({
         ...sp,
@@ -3598,24 +3604,53 @@ const DistrictPlay=(()=>{
   const pY=ev=>ev.baseY||0;
 
   // ---- 每帧动画与状态更新 ----
+  function landPigeonDrop(p){
+    p.dropPending=false;
+    Stains.add({x:p.x,y:p.y,floor:0,type:'normal',pigeon:true,giant:true,r:64,
+      life:0,seed:now(),slipLife:18,grip:5,runny:.32,smear:0,fresh:1,washed:0,hot:1});
+    sound(p,'splash');
+    ring(p.x,p.y,'#fff9e1',12,64,.32);
+    const people=nearbyPeople(p.x,p.y,5.6*T);
+    const cats=nearbyCats(p.x,p.y,5.6*T);
+    const pur=nearbyPursuers(p.x,p.y,6.2*T);
+    for(const n of people)knockPerson(n,p,'天降正义！！',2.1);
+    for(const c of cats)stunCat(c,2.8,'满头鸽屎！');
+    for(const u of pur)slowPursuer(u,3.2,'视线被糊住了！');
+  }
+
+  function tickPigeons(p,t){
+    const elapsed=t-(p.flyUntil-17);
+    p.mesh.birds.forEach((bird,i)=>{
+      const age=elapsed-i*.055,left=p.flyUntil-t-i*.055;
+      const a=i/7*TAU2,rad=.45+(i%3)*.32;
+      const flight=Math.max(0,Math.min(age,left,3));
+      const flying=flight>0;
+      bird.visible=flight<3;
+      if(!bird.visible)return;
+      animateBird(bird,t,i*.9,flying);
+      const r=rad+flight*(2.8+i*.16);
+      const rise=flight*(2.35+i*.14)+Math.sin(flight*7+i)*Math.min(.1,flight*.35);
+      bird.position.set(Math.cos(a)*r,rise+Math.max(0,Math.sin(t*6+i*1.7))*.04,Math.sin(a)*r);
+      bird.rotation.y=P/2-a+(left<age?P*Math.min(1,flight*2):0)+Math.sin(t*2+i)*.35*Math.max(0,1-flight*4);
+      bird.rotation.x=(left<age?1:-1)*Math.min(.48,flight*2);
+      bird.scale.setScalar(Math.min(1,(3-flight)*2));
+    });
+    const drop=p.mesh.drop;
+    drop.visible=p.dropPending&&elapsed>=.46&&elapsed<1.05;
+    if(drop.visible){
+      const u=(elapsed-.46)/.59;
+      drop.position.set(1.74*(1-u),.2+1.04*(1-u*u),0);
+      drop.scale.setScalar(.35+u*1.25);
+    }
+    if(p.dropPending&&elapsed>=1.05)landPigeonDrop(p);
+  }
+
   function tickProps(dt){
     const t=now();
     for(const p of props){
       if(!p.mesh)continue;
       if(p.kind==='pigeons'){
-        const flying=t<p.flyUntil;
-        p.mesh.children.forEach((bird,i)=>{
-          animateBird(bird,t,i*.9,flying,false);
-          if(flying){
-            const a=t*5+i*.9,r=1.8+Math.sin(t*3+i)*.9;
-            bird.position.set(Math.cos(a)*r,2.4+Math.sin(t*7+i)*.55,Math.sin(a)*r);
-            bird.rotation.y=-a+P/2;
-          }else{
-            const a=i/7*TAU2,rad=.45+(i%3)*.32;
-            bird.position.set(Math.cos(a)*rad,Math.max(0,Math.sin(t*6+i*1.7))*.04,Math.sin(a)*rad);
-            bird.rotation.y=a+Math.sin(t*2+i)*.35;
-          }
-        });
+        tickPigeons(p,t);
       }else if(p.kind==='cinema'){
         const active=t<p.activeUntil;
         if(p.mesh.shadowRat){
@@ -3706,15 +3741,12 @@ const DistrictPlay=(()=>{
         if(p.mesh.badge)p.mesh.badge.visible=flying;
         p.mesh.birds.forEach((egret,i)=>{
           animateBird(egret,t,i*2.1,flying,!flying);
-          if(flying){
-            const a=t*2.6+i*2.1,r=2.8+Math.sin(t*2+i)*.5;
-            egret.position.set(Math.cos(a)*r,2.7+Math.sin(t*4+i)*.45,Math.sin(a)*r);
-            egret.rotation.y=-a+P/2;
-          }else{
-            const a=t*.35+i*2.1,r=1.9+Math.sin(t*.8+i)*.25;
-            egret.position.set(Math.cos(a)*r,0,Math.sin(a)*r);
-            egret.rotation.y=-a+P/2;
-          }
+          const age=t-(p.activeUntil-5.5);
+          const lift=Math.max(0,Math.min(1,age/.32,(p.activeUntil-t)/.65));
+          const a=t*.35+i*2.1+Math.max(0,Math.min(1,age/5.5))*TAU2*2;
+          const r=1.9+Math.sin(t*.8+i)*.25+lift*.9;
+          egret.position.set(Math.cos(a)*r,lift*(2.7+Math.sin(t*4+i)*.45),Math.sin(a)*r);
+          egret.rotation.y=-a+P/2;
         });
       }else if(p.kind==='waveTank'&&p.mesh.wave){
         const on=t<p.waveUntil;
@@ -3731,8 +3763,10 @@ const DistrictPlay=(()=>{
       }else if(p.kind==='sailWindmill'&&p.mesh.rotor){
         p.mesh.rotor.rotation.z-=dt*(t<p.spinUntil?18:2.8);
       }else if(p.kind==='weatherBalloon'&&p.mesh.sphere){
-        if(t<p.flyUntil){p.mesh.sphere.position.y+=dt*2.4;p.mesh.sphere.rotation.y+=dt*1.5;}
-        else p.mesh.sphere.position.y=Math.sin(t*2.4)*.22;
+        const age=t-(p.flyUntil-6.5);
+        const lift=Math.max(0,Math.min(age,p.flyUntil-t));
+        p.mesh.sphere.position.y=Math.sin(t*2.4)*.22+lift*2.4;
+        if(lift>0)p.mesh.sphere.rotation.y+=dt*1.5;
       }else if(p.kind==='anglerBucket'&&p.mesh.bucket){
         const tipped=t<p.tippedUntil;
         p.mesh.bucket.rotation.z+=((tipped?1.45:0)-p.mesh.bucket.rotation.z)*Math.min(1,dt*10);
@@ -3763,7 +3797,7 @@ const DistrictPlay=(()=>{
   function tickEvent(dt){
     const t=now();
     if(!G.inBuilding&&!G.floor&&!rat.deck&&!BAYRAIL.active()&&allowed()){
-      const distId=districtAt(rat.x/T,rat.y/T);
+      const distId=eventAreaAt(rat.x/T,rat.y/T);
       if(distId!==lastDistrict){
         lastDistrict=distId;
         if(!activeEvt&&EVENT_POOL[distId]&&nextEvtT>t+18)nextEvtT=t+12+Math.random()*8;
@@ -4136,7 +4170,7 @@ const DistrictPlay=(()=>{
     }else if(spec.id==='metro_cabin_swing'&&(car=metroCurrentCar(s))){
       localX=Math.max(-2.1,Math.min(2.1,(Math.random()-.5)*2.4));
       localZ=0;
-      _metroV.set(localX,.04,localZ).applyQuaternion(car.quaternion).add(car.position);
+      BAYRAIL.carFloorPoint(car,localX,localZ,_metroV);
       wx=_metroV.x*T;wy=_metroV.z*T;baseY=_metroV.y;
       mesh.position.copy(_metroV);
       mesh.quaternion.copy(car.quaternion);
@@ -4192,7 +4226,7 @@ const DistrictPlay=(()=>{
           const cx=localX+sp.carOffset.dx,cz=localZ+sp.carOffset.dz;
           followOffset={dx:cx,dz:cz};
           if(car.position&&car.quaternion){
-            _metroV.set(cx,.04,cz).applyQuaternion(car.quaternion).add(car.position);
+            BAYRAIL.carFloorPoint(car,cx,cz,_metroV);
             nx=_metroV.x*T;ny=_metroV.z*T;deckY=_metroV.y;
           }
         }
@@ -4235,6 +4269,13 @@ const DistrictPlay=(()=>{
     }
     return true;
   }
+  function syncMetroCar(){
+    const ev=metroEvt;
+    if(!ev?.car)return;
+    const pos=BAYRAIL.carFloorPoint(ev.car,ev.localX,ev.localZ,ev.mesh.position);
+    ev.mesh.quaternion.copy(ev.car.quaternion);
+    ev.x=pos.x*T;ev.y=pos.z*T;ev.baseY=pos.y;
+  }
   function tickMetro(dt){
     const railOn=typeof BAYRAIL!=='undefined'&&BAYRAIL.active&&BAYRAIL.active();
     if(metroRoot)metroRoot.visible=!!railOn;
@@ -4262,12 +4303,6 @@ const DistrictPlay=(()=>{
     const ev=metroEvt,m=ev.mesh;
     if(t>=ev.expire){despawnMetroEvent();nextMetroT=t+28;return;}
     if(!m)return;
-    if(ev.id==='metro_cabin_swing'&&ev.car?.position&&ev.car?.quaternion){
-      _metroV.set(ev.localX,.04,ev.localZ).applyQuaternion(ev.car.quaternion).add(ev.car.position);
-      m.position.copy(_metroV);
-      m.quaternion.copy(ev.car.quaternion);
-      ev.x=_metroV.x*T;ev.y=_metroV.z*T;ev.baseY=_metroV.y;
-    }
     if(ev.id==='metro_busker'){
       if(m.busker)m.busker.rotation.z=ev.disrupted?Math.sin(t*18)*.25:Math.sin(t*3.2)*.07;
       if(m.actors)m.actors.forEach((a,i)=>{a.position.y=Math.abs(Math.sin(t*(ev.disrupted?15:4)+i))*(ev.disrupted?.34:.08);});
@@ -4393,12 +4428,13 @@ const DistrictPlay=(()=>{
       const recklessRate=typeof WorldEncounters!=='undefined'&&WorldEncounters.theme?Math.min(.65,WorldEncounters.theme().ebikeReckless*.6):.22;
       const reckless=Math.random()<recklessRate;
       const fx=Math.sin(c.yaw),fz=Math.cos(c.yaw);
-      const sx=fz,sz=-fx; // 右侧法向
+      const sx=-fz,sz=fx; // 与城市车道 offsetLine 的右侧法向一致
       const behind=-(10+Math.random()*10);
-      const lateral=1.55+Math.random()*.45;
-      const tx=c.x+fx*behind+sx*lateral,tz=c.z+fz*behind+sz*lateral;
-      if(openSpot(tx*T,tz*T,11)){
-        return {x:tx*T,y:tz*T,yaw:c.yaw,reckless};
+      for(const lateral of [1.65,.85,.35]){
+        const tx=c.x+fx*behind+sx*lateral,tz=c.z+fz*behind+sz*lateral;
+        if(isRoad(tx,tz)&&isRoad(tx+fx*3,tz+fz*3)&&openSpot(tx*T,tz*T,11)){
+          return {x:tx*T,y:tz*T,yaw:c.yaw,reckless};
+        }
       }
     }
     for(let tries=0;tries<28;tries++){
@@ -4406,10 +4442,15 @@ const DistrictPlay=(()=>{
       const tx=rx+Math.cos(a)*dist,tz=rz+Math.sin(a)*dist;
       if(!isRoad(tx,tz))continue;
       if(!openSpot(tx*T,tz*T,11))continue;
-      let bestYaw=0;
+      let bestYaw=null,bestScore=-1;
       for(const yaw of [0,P/2,P,-P/2]){
-        if(isRoad(tx+Math.sin(yaw)*5,tz+Math.cos(yaw)*5)){bestYaw=yaw;break;}
+        const fx=Math.sin(yaw),fz=Math.cos(yaw);
+        if(!isRoad(tx+fx*5,tz+fz*5)||!isRoad(tx+fx*2,tz+fz*2))continue;
+        // 优先让近侧路沿位于骑手右手边，十字路口随机打破平局。
+        const score=Math.random()+Number(!isRoad(tx-fz*1.5,tz+fx*1.5));
+        if(score>bestScore){bestScore=score;bestYaw=yaw;}
       }
+      if(bestYaw===null)continue;
       return {x:tx*T,y:tz*T,yaw:bestYaw,reckless:Math.random()<.22};
     }
     return null;
@@ -4417,10 +4458,11 @@ const DistrictPlay=(()=>{
   function syncRiderOnBike(eb){
     const r=eb.rider;
     if(!r||!r.ebikeRiding)return;
-    const fx=Math.sin(eb.yaw),fz=Math.cos(eb.yaw);
+    const yaw=eb.mesh.rotation.y;
+    const fx=Math.sin(yaw),fz=Math.cos(yaw);
     r.x=eb.x-fx*.12*T;
     r.y=eb.y-fz*.12*T;
-    r.ang=P/2-eb.yaw;
+    r.ang=P/2-yaw;
     r.vx=0;r.vy=0;r.walkSpeed=0;
     r.seatMix=1;
     r.prankLift=.24;
@@ -4439,14 +4481,16 @@ const DistrictPlay=(()=>{
     mesh.position.set(spot.x/T,baseY,spot.y/T);
     mesh.rotation.y=spot.yaw||0;
     root.add(mesh);
-    const reckless=opts?.reckless!=null?!!opts.reckless:!!spot.reckless;
+    // 正常刷出的外卖骑手一律遵守礼让，绝不无故自撞汽车；仅玩家干预或调试测试显式指定 reckless 时允许冲撞
+    const reckless=opts?.reckless===true;
     const baseSpeed=opts?.speed||(reckless?(7.8+Math.random()*1.6):(5.8+Math.random()*1.4));
     const rider=spawnDeliveryNpc('rider',brand,spot.x,spot.y,88000+id*97);
     const eb={
       id,brand,reckless,
       x:spot.x,y:spot.y,baseY,
       yaw:spot.yaw||0,
-      speed:baseSpeed,curSpeed:baseSpeed,
+      speed:baseSpeed,curSpeed:baseSpeed,turnYaw:null,retryAt:0,pass:null,blockedTime:0,
+      route:null,nextRoute:now()+.35,junction:false,mergeAt:0,
       mesh,rider,cleaner:null,
       born:now(),expire:now()+75,
       crashed:false,crashAt:0,skidT:0,skidDir:1,fromRat:false,
@@ -4534,6 +4578,7 @@ const DistrictPlay=(()=>{
       if(eb.cleaner){releaseTempNpc(eb.cleaner,false);eb.cleaner=null;}
     }
     eb.crashed=true;
+    eb.turnYaw=null;eb.retryAt=0;eb.pass=null;eb.blockedTime=0;eb.route=null;eb.mergeAt=0;eb.skidT=0;
     eb.crashAt=now();
     eb.expire=now()+24;
     eb.fromRat=!!(fromRat||eb.fromRat);
@@ -4564,7 +4609,7 @@ const DistrictPlay=(()=>{
       }
       if(!placed){r.x=prevX;r.y=prevY;}
       if(typeof resolveTile==='function')resolveTile(r,11,prevX,prevY);
-      r.ang=P/2-eb.yaw;
+      r.ang=P/2-eb.mesh.rotation.y;
       r.vx=0;r.vy=0;
       if(!r.dead&&!r.launched){
         r.state='slip';
@@ -4726,6 +4771,129 @@ const DistrictPlay=(()=>{
     }
     return false;
   }
+  function pickEbikeTurn(eb,step){
+    // 近处和沿途都要能通过，避免隔着路障选中另一侧的空地。
+    const near=Math.min(step/T,.2);
+    for(const off of [.45,-.45,P/2,-P/2,P]){
+      const yaw=eb.yaw+off,dx=Math.sin(yaw)*T,dy=Math.cos(yaw)*T;
+      if(off!==P&&!isRoad((eb.x+dx*2.4)/T,(eb.y+dy*2.4)/T))continue;
+      if(!openSpot(eb.x+near*dx,eb.y+near*dy,12))continue;
+      let clear=true;
+      for(let i=1;i<=8;i++){
+        if(!openSpot(eb.x+dx*i*.3,eb.y+dy*i*.3,12)){clear=false;break;}
+      }
+      if(clear)return yaw;
+    }
+    return null;
+  }
+  // 以原行驶方向为基准检查侧移和回正后的路段。贴住车头时允许向外脱离。
+  function ebikePathClear(eb,cars,side,forward,road,startSide=0){
+    const fx=Math.sin(eb.yaw),fz=Math.cos(eb.yaw);
+    const count=Math.ceil(Math.hypot(side,forward)/.25);
+    for(let i=1;i<=count;i++){
+      const x=startSide+side*i/count,z=forward*i/count;
+      const tx=eb.x/T+x*fz+z*fx,tz=eb.y/T-x*fx+z*fz;
+      if((road&&!isRoad(tx,tz))||!openSpot(tx*T,tz*T,12))return false;
+      for(const c of cars){
+        if(Math.abs(c.side-x)>=c.width||Math.abs(c.front-z)>=c.length)continue;
+        if((c.side-startSide)*side+c.front*forward>1e-6)return false;
+      }
+    }
+    return true;
+  }
+  function yieldEbike(eb,cars,blocker,t){
+    eb.mergeAt=0;eb.nextRoute=t+1.8;
+    const away=blocker.side>.01?-1:1;
+    // 1. 优先在路面绕行避让
+    for(const sign of [away,-away]){
+      const side=blocker.side+sign*(blocker.width+.35);
+      if(!ebikePathClear(eb,cars,side,0,true)||!ebikePathClear(eb,cars,0,2,true,side))continue;
+      eb.pass={yaw:eb.yaw,left:Math.abs(side),road:true};
+      eb.turnYaw=eb.yaw+sign*P/2;
+      return;
+    }
+    // 2. 窄路两侧无路面余量时，借路肩/人行道侧让，避免被前后汽车夹在路中央僵死
+    for(const sign of [away,-away]){
+      const side=blocker.side+sign*(blocker.width+.35);
+      if(!ebikePathClear(eb,cars,side,0,false)||!ebikePathClear(eb,cars,0,2,false,side))continue;
+      eb.pass={yaw:eb.yaw,left:Math.abs(side),road:false};
+      eb.turnYaw=eb.yaw+sign*P/2;
+      return;
+    }
+    if(ebikePathClear(eb,cars,0,-2.4,false))eb.turnYaw=eb.yaw+P;
+    else{
+      // 3. 后方也被跟车堵住无法掉头时，直接找侧向可通行空位退出车道
+      for(const sign of [away,-away]){
+        if(ebikePathClear(eb,cars,sign*2.0,0,false)){
+          eb.pass={yaw:eb.yaw,left:2.0,road:false};
+          eb.turnYaw=eb.yaw+sign*P/2;
+          return;
+        }
+      }
+      eb.retryAt=t+.35;
+    }
+  }
+  // 局部坐标中正侧向为左。沿平滑曲线换道，车头在两端与道路平行。
+  function laneOffset(side,u){return side*u*u*(3-2*u);}
+  function rideClear(eb,cars,side,front,seconds,shoulder){
+    const fx=Math.sin(eb.yaw),fz=Math.cos(eb.yaw);
+    const x=eb.x/T+side*fz+front*fx,z=eb.y/T-side*fx+front*fz;
+    if(!isRoad(x,z)){
+      if(!shoulder||(!isRoad(x+fz,z-fx)&&!isRoad(x-fz,z+fx))||!npcPassable(x*T,z*T,12))return false;
+    }else if(!openSpot(x*T,z*T,12))return false;
+    for(const c of cars){
+      if(Math.abs(c.side+c.vSide*seconds-side)<c.width&&
+         Math.abs(c.front+c.vFront*seconds-front)<c.length)return false;
+    }
+    return true;
+  }
+  function chooseRide(eb,cars,blocker,t){
+    const fx=Math.sin(eb.yaw),fz=Math.cos(eb.yaw);
+    const road=(side,front)=>isRoad(eb.x/T+side*fz+front*fx,eb.y/T-side*fx+front*fz);
+    const offRoad=!road(0,0);
+    if(offRoad&&!eb.mergeAt){eb.nextRoute=t+.25;return;}
+    const left=road(4,0)&&road(2,0)&&!road(4,-4);
+    const right=road(-4,0)&&road(-2,0)&&!road(-4,-4);
+    const junction=!offRoad&&(left||right),entering=junction&&!eb.junction;
+    eb.junction=junction;
+    eb.nextRoute=t+.12;
+    const end=!road(0,2);
+    if(junction&&(end||entering&&Math.random()<(eb.reckless?.68:.42))){
+      const first=Math.random()<.5?1:-1;
+      for(const sign of [first,-first]){
+        if(!(sign>0?left:right)||!ebikePathClear(eb,cars,sign*4,0,true))continue;
+        eb.turnYaw=eb.yaw+sign*P/2;
+        eb.mergeAt=0;eb.nextRoute=t+1.15;
+        return;
+      }
+    }
+    if(junction||end&&!offRoad)return;
+    const merge=offRoad||eb.mergeAt>0;
+    if(merge&&t<eb.mergeAt)return;
+    const overtake=blocker&&blocker.along>.7&&blocker.vFront>.4&&blocker.vFront<eb.speed*.85;
+    if(!merge&&!overtake&&Math.random()>(eb.reckless?.14:.055))return;
+    const first=merge?(offRoad&&road(1,0)?1:-1):overtake?(blocker.side>0?-1:1):Math.random()<.5?1:-1;
+    const shoulder=offRoad||!merge&&eb.reckless&&Math.random()<.35;
+    const length=eb.reckless?3:4;
+    for(const sign of merge?[first]:[first,-first]){
+      for(const width of [2.4,1.8,1.2,.75]){
+        const side=sign*width;
+        if(merge&&!road(side,length))continue;
+        if(overtake&&Math.abs(side-blocker.side)<blocker.width)continue;
+        let clear=true;
+        for(let i=1;i<=20;i++){
+          const front=length*i/16,offset=laneOffset(side,Math.min(1,i/16));
+          if(!rideClear(eb,cars,offset,front,front/eb.speed,shoulder)){clear=false;break;}
+        }
+        if(!clear)continue;
+        eb.route={side,length,progress:0,shoulder};
+        const needsMerge=(!merge&&sign>0)||!road(side,length);
+        eb.mergeAt=needsMerge?t+length/eb.speed+.65:0;
+        return;
+      }
+    }
+    if(merge&&road(0,0)&&!road(-.75,0))eb.mergeAt=0;
+  }
   function tickEbikes(dt){
     if(G.inBuilding||G.floor||rat.deck||BAYRAIL.active())return;
     const t=now();
@@ -4783,65 +4951,128 @@ const DistrictPlay=(()=>{
       if(eb.mesh.frame.position.y)eb.mesh.frame.position.y+=(0-eb.mesh.frame.position.y)*Math.min(1,dt*8);
       if(eb.mesh.lid&&eb.mesh.lid.rotation.x)eb.mesh.lid.rotation.x+=(0-eb.mesh.lid.rotation.x)*Math.min(1,dt*8);
       if(eb.skidT>0){
+        eb.turnYaw=null;eb.retryAt=0;eb.pass=null;eb.blockedTime=0;eb.route=null;eb.mergeAt=0;
         eb.skidT-=dt;
         eb.yaw+=eb.skidDir*dt*4.8;
         eb.mesh.frame.rotation.z=Math.sin(t*24)*.42;
         if(eb.skidT<=0){crashEbike(eb,'poop',null,null,true);continue;}
       }else{
-        eb.mesh.frame.rotation.z=Math.sin(t*2.2+eb.phase)*.05;
+        eb.mesh.frame.rotation.z=Math.sin(t*2.2+eb.phase)*.05*Math.min(1,eb.curSpeed/3);
       }
 
       // 主动检测前方车辆：正常骑手会刹车避让，只有极少赶单失误（且满足冷却）才会撞车
-      let hitCar=null,hitMesh=null,carAhead=false,aheadSpd=eb.speed;
-      const fx=Math.sin(eb.yaw),fz=Math.cos(eb.yaw);
+      let hitCar=null,hitMesh=null,blocker=null,aheadSpd=eb.speed;
+      const fx=Math.sin(eb.yaw),fz=Math.cos(eb.yaw),cars=[];
       const organicAllowed=eb.reckless&&t>=nextOrganicCrashT;
-      if(typeof CL3!=='undefined'&&CL3.impactCars){
-        CL3.impactCars(eb.x/T,eb.baseY,eb.y/T,5.2,(car,mesh)=>{
-          if(!car?.active||car.effect?.exploded)return;
-          const dx=car.x-eb.x/T,dz=car.z-eb.y/T,d=Math.hypot(dx,dz);
-          const fwd=dx*fx+dz*fz,lat=Math.abs(dx*fz-dz*fx);
-          if(fwd>0&&fwd<5.2&&lat<1.65){
-            carAhead=true;
-            aheadSpd=Math.min(aheadSpd,Math.max(0,(car.speed||0)*.85));
-          }
-          if(!hitCar&&d<1.65&&(organicAllowed||eb.fromRat||eb.skidT>0)){
+      function inspect(car,mesh,dx,dz,ux,uz,speed,length,width,hitRadius){
+        const front=dx*fx+dz*fz,side=dx*fz-dz*fx;
+        const along=ux*fx+uz*fz,cross=Math.abs(ux*fz-uz*fx);
+        const c={front,side,along,vFront:speed*along,vSide:speed*(ux*fz-uz*fx),
+          width:Math.max(1.65,(width*Math.abs(along)+length*cross)/2+.5),
+          length:(length*Math.abs(along)+width*cross)/2+.65};
+        cars.push(c);
+        if(front>0&&front<5.2&&Math.abs(side)<c.width){
+          if(!blocker||front<blocker.front)blocker=c;
+          aheadSpd=Math.min(aheadSpd,Math.max(0,speed*along*.85));
+        }
+        const carDist=Math.hypot(dx,dz);
+        if(!hitCar&&carDist<hitRadius){
+          if(organicAllowed||eb.fromRat||eb.skidT>0){
             hitCar=car;hitMesh=mesh;
+          }else if(front>-0.35&&!eb.pass&&!eb.route&&eb.turnYaw===null){
+            // 仅对前方/侧前方逼近的汽车刹停（绝不因后方跟车停死）；仅在真正侵入车身内部时才侧向推出
+            aheadSpd=0;
+            if(carDist<1.25){
+              eb.curSpeed=0;
+              const pushSide=side>=0?-1:1;
+              const px=eb.x+fz*pushSide*12, py=eb.y-fx*pushSide*12;
+              if(typeof isBlockedAt!=='function'||!isBlockedAt(px,py,12)){eb.x=px;eb.y=py;}
+            }
           }
+        }
+      }
+      if(typeof CL3!=='undefined'&&CL3.impactCars){
+        CL3.impactCars(eb.x/T,eb.baseY,eb.y/T,7,(car,mesh)=>{
+          if(!car?.active||car.effect?.exploded)return;
+          inspect(car,mesh,car.x-eb.x/T,car.z-eb.y/T,Math.sin(car.yaw),Math.cos(car.yaw),
+            car.speed||0,car.length3||3.8,car.width3||1.8,1.65);
         });
       }
       if(!hitCar&&Array.isArray(G.cars)){
         for(const c of G.cars){
-          if(!c||c.crashed||c.floor)continue;
-          const dx=(c.x-eb.x)/T,dz=(c.y-eb.y)/T,d=Math.hypot(dx,dz);
-          const fwd=dx*fx+dz*fz,lat=Math.abs(dx*fz-dz*fx);
-          if(fwd>0&&fwd<5.2&&lat<1.65){carAhead=true;aheadSpd=0;}
-          if(d<2.0&&(organicAllowed||eb.fromRat||eb.skidT>0)){hitCar=c;break;}
+          if(!c||c.crashed||c.floor||Math.abs((c.deckY||0)-eb.baseY)>1.12)continue;
+          const dx=(c.x-eb.x)/T,dz=(c.y-eb.y)/T;
+          if(dx*dx+dz*dz>49)continue;
+          const dir=carFwd(c);
+          inspect(c,null,dx,dz,dir?.[0]??fx,dir?.[1]??fz,dir?(c.speed||0)/T:0,
+            c.w/T||3.8,c.h/T||1.8,2);
         }
       }
       if(hitCar){
         crashEbike(eb,'car',hitCar,hitMesh,eb.fromRat);
         continue;
       }
-      const targetSpd=(carAhead&&!organicAllowed&&!eb.skidT)?aheadSpd:eb.speed;
+      const yielding=blocker&&!organicAllowed&&!eb.skidT;
+      if(!eb.skidT&&!eb.pass&&!eb.route&&eb.turnYaw===null&&t>=eb.retryAt&&t>=eb.nextRoute&&
+         (!blocker||aheadSpd>=.4))chooseRide(eb,cars,blocker,t);
+      const stopped=yielding&&!eb.route&&aheadSpd<.4&&!eb.pass&&eb.turnYaw===null;
+      eb.blockedTime=stopped?eb.blockedTime+dt:0;
+      if(stopped&&t>=eb.retryAt&&(blocker.along<-.5||eb.blockedTime>=1.2)){
+        yieldEbike(eb,cars,blocker,t);
+        eb.curSpeed=0;
+      }
+      const targetSpd=eb.route?eb.speed:eb.pass?Math.min(4,eb.speed):yielding?aheadSpd:eb.speed;
       eb.curSpeed+=(targetSpd-eb.curSpeed)*Math.min(1,dt*6);
 
-      const step=eb.curSpeed*dt*T;
-      const nx=eb.x+fx*step,ny=eb.y+fz*step;
-      if(!openSpot(nx,ny,12)){
-        if(eb.skidT>0){crashEbike(eb,'wall',null,null,eb.fromRat);continue;}
-        let turned=false;
-        for(const off of [.45,-.45,P/2,-P/2,P]){
-          const cyaw=eb.yaw+off;
-          const tx=eb.x+Math.sin(cyaw)*2.4*T,ty=eb.y+Math.cos(cyaw)*2.4*T;
-          if(openSpot(tx,ty,12)&&(isRoad(tx/T,ty/T)||off===P)){eb.yaw=cyaw;turned=true;break;}
+      const step=Math.min(eb.curSpeed*dt,eb.pass?.left??Infinity)*T;
+      let steer=0;
+      if(eb.turnYaw!==null){
+        // 一次只执行一个转向，车身和骑手共用同一朝向。
+        const delta=eb.turnYaw-eb.yaw,limit=4.2*dt;
+        if(Math.abs(delta)<=limit){eb.yaw=eb.turnYaw;eb.turnYaw=null;}
+        else eb.yaw+=Math.sign(delta)*limit;
+        eb.curSpeed=0;
+      }else if(t<eb.retryAt){
+        eb.curSpeed=0;
+      }else if(eb.pass){
+        // 侧移期间仍检查新驶入的车辆，不能沿用转向前的空隙。
+        if(ebikePathClear(eb,cars,0,step/T,eb.pass.road!==false)){
+          eb.x+=fx*step;eb.y+=fz*step;
+          eb.pass.left-=step/T;
+        }else eb.pass.left=0;
+        if(eb.pass.left<1e-6){
+          if(eb.yaw>eb.pass.yaw)eb.mergeAt=t+1.6;
+          eb.turnYaw=eb.pass.yaw;eb.pass=null;eb.curSpeed=0;
         }
-        if(!turned)eb.yaw+=P*.5;
-      }else{
-        eb.x=nx;eb.y=ny;
+      }else if(eb.route){
+        const r=eb.route,next=Math.min(r.length,r.progress+step/T),u=next/r.length;
+        const side=laneOffset(r.side,u)-laneOffset(r.side,r.progress/r.length);
+        const front=next-r.progress;
+        if(rideClear(eb,cars,side,front,dt,r.shoulder)){
+          eb.x+=(fx*front+fz*side)*T;eb.y+=(fz*front-fx*side)*T;
+          r.progress=next;
+          steer=Math.atan(6*r.side*u*(1-u)/r.length);
+        }else{
+          eb.curSpeed=0;eb.route=null;eb.mergeAt=t+.4;
+        }
+        if(!eb.route||u>=1){
+          eb.route=null;eb.nextRoute=t+(eb.mergeAt?.15:eb.reckless?.55:1.2);
+        }
+      }else if(step>0){
+        const nx=eb.x+fx*step,ny=eb.y+fz*step;
+        if(openSpot(nx,ny,12)){
+          eb.x=nx;eb.y=ny;
+        }else{
+          if(eb.skidT>0){crashEbike(eb,'wall',null,null,eb.fromRat);continue;}
+          eb.mergeAt=0;eb.junction=false;
+          eb.turnYaw=pickEbikeTurn(eb,step);
+          if(eb.turnYaw===null)eb.retryAt=t+.35;
+          eb.curSpeed=0;
+        }
       }
       eb.baseY=groundAt(eb.x,eb.y);
       eb.mesh.position.set(eb.x/T,eb.baseY,eb.y/T);
-      eb.mesh.rotation.y=eb.yaw;
+      eb.mesh.rotation.y=eb.yaw+steer;
       eb.mesh.frontWheel.rotation.x+=dt*eb.curSpeed*4.2;
       eb.mesh.rearWheel.rotation.x+=dt*eb.curSpeed*4.2;
       syncRiderOnBike(eb);
@@ -4854,6 +5085,7 @@ const DistrictPlay=(()=>{
         if(rat.dashT>0&&gap(rat,eb)<1.85*T){
           crashEbike(eb,'dash',null,null,true);continue;
         }
+        if(eb.skidT>0)continue;
         for(const poo of G.poops){
           if(poo&&poo.floor===0&&!poo.trail&&gap(poo,eb)<1.25*T){
             eb.skidT=.55;eb.skidDir=Math.random()<.5?1:-1;eb.fromRat=!!poo.fromRat;
@@ -5022,8 +5254,8 @@ const DistrictPlay=(()=>{
     }
     if(id==='cape'){
       const b=CITY3D.allBuildings.find(x=>x.district==='cape-park'&&x.name==='观鸟站'&&x.entrance);
-      if(b)return [b.entrance.x+.5,b.entrance.y+.5,'青岬观鸟站'];
-      return [755,828,'青岬岛湿地'];
+      if(b)return [b.entrance.x+.5,b.entrance.y+.5,'清岬观鸟站'];
+      return [755,828,'清岬湿地'];
     }
     if(id==='strand'){
       const lh=(CITY3D.beacons||[]).find(x=>x.id==='cape-light')||{x:970,z:915};
@@ -5036,13 +5268,25 @@ const DistrictPlay=(()=>{
     if(id==='sailCity'){
       const c=CITY3D.allBuildings.find(b=>b.district==='sail-city'&&b.name==='国际帆船会馆'&&b.entrance);
       if(c)return [c.entrance.x+.5,c.entrance.y+.5,'国际帆船会馆测风风机'];
-      return [1297,417,'白帆岛'];
+      const zone=CITY3D.districts.find(d=>d.id==='sail-city');
+      return [zone.labelX,zone.labelY,zone.name];
     }
     return null;
   }
+  function blocks(users){
+    if(G.inBuilding||G.floor)return;
+    for(const eb of ebikes){
+      if(!eb||eb.crashed)continue;
+      // 仅仍在车行道内且未长时间卡死的外卖车需要后车礼让；已靠边/上人行道或卡住超 2.5s 的不堵死整条车道
+      if(!isRoad(eb.x/T,eb.y/T)||(eb.blockedTime||0)>=2.5)continue;
+      const fx=Math.sin(eb.yaw||0),fz=Math.cos(eb.yaw||0);
+      const v=(eb.curSpeed||0)*T;
+      users.push({x:eb.x,y:eb.y,vx:fx*v,vy:fz*v,radius:0.45*T,height:eb.baseY||0});
+    }
+  }
   return {
-    update,emit,offer,use,reset,target,
-    metroOffer,metroUse,
+    update,emit,offer,use,reset,target,blocks,
+    metroOffer,metroUse,syncMetroCar,
     holes:()=>{if(!sewerHoles.length)initSewerHoles();return sewerHoles;},
     props:()=>props,
     activeEvent:()=>activeEvt,

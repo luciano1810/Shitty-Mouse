@@ -1656,7 +1656,7 @@ const RIGHUMAN = (function(){
     }
 
     let t = 0, phase = 0, lie = 0, lidNow = 0;
-    let moveBlend=0,hipShift=0,torsoTurn=0,carrySwing=0,carrySpeed=0;
+    let moveBlend=0,hipShift=0,torsoTurn=0,carrySwing=0,carrySpeed=0,wasCarrying=false;
     let dbgAirZ = 0, dbgAirRot = 0, dbgChar = 0, dbgWet = 0, dbgUmb = 0, dbgShiver = 0;
     let curAct = null;          // 当前动作 id（poseId 用）
     let lastState = 'idle';
@@ -1848,6 +1848,18 @@ const RIGHUMAN = (function(){
       stinkGlow.position.set(0, 0.68, 0.02);
       stinkGlow.visible = false;
       upper.add(stinkGlow);
+    }
+
+    function alignGear(swing){
+      const arm=arms[handIndex].pivot;
+      handGear.quaternion
+        .copy(pose.quaternion)
+        .multiply(upper.quaternion)
+        .multiply(arm.quaternion)
+        .multiply(gearHand.quaternion)
+        .invert();
+      if(upper.rotation.y)handGear.rotateY(upper.rotation.y);
+      if(swing)handGear.rotateX(swing);
     }
 
     /* ---------- 每帧摆姿态 ---------- */
@@ -2646,7 +2658,9 @@ const RIGHUMAN = (function(){
           gripAt(i,arms[i].s*(.17+.08*k),.84+(.332+k*(.2+.06*Math.sin(t*6)))/S,.447/S,seated,true);
         }
       }
-      if(cue==='meal' && ordinary && !crate){
+      /* 倒地或起身尚未直立时隐藏常规手持/肩背道具，避免起身第一帧水平穿地并大角度甩起 */
+      const upright=lie<.25 && Math.abs(pose.rotation.x)<.45;
+      if(cue==='meal' && ordinary && !crate && upright){
         if(!snack){
           const parts=[];
           addPart(parts,boxG(.117,.028,.10),'#dfa555',0,-.023,0);
@@ -2662,7 +2676,7 @@ const RIGHUMAN = (function(){
       }else if(snack)snack.visible=false;
       if(cup){
         cup.visible=!!holdCup||(a.cup||look.takeaway&&a.carries&&!a.dropped)&&ordinary&&
-          state==='walk'&&!snack?.visible&&!P.phone&&P.umb<.1;
+          state==='walk'&&upright&&!snack?.visible&&!P.phone&&P.umb<.1;
         if(cup.visible){
           const x=holdCup?.27:.21-.195*sip,y=holdCup?.44:.24+.358*sip,z=holdCup?.485:.31-.145*sip;
           cup.position.set(x,y,z);
@@ -2691,7 +2705,7 @@ const RIGHUMAN = (function(){
           gripAt(i,arms[i].s*.044,.562+.027*i,.344,P.phone,false);
       }
       if(crate){
-        crate.visible=!a.dropped && !lying && !air && !burning;
+        crate.visible=!a.dropped && !lying && !air && !burning && upright;
         const resting=state==='walk' && !moving && ['break','standby','report'].includes(a.routine?.id);
         if(resting && crate.parent!==pose)pose.add(crate);
         if(!resting && crate.parent!==upper)upper.add(crate);
@@ -2705,12 +2719,12 @@ const RIGHUMAN = (function(){
         gripAt(1,num(a.poleX,.385)/S,1.51,num(a.poleZ,.02)/S,a.brace,true);
       if(highPhone)gripAt(1,.17,.529,.533,1,false);
       if(filming)gripAt(1,.08,.536,.393,1,false);
-      phoneMesh.visible=!!highPhone||P.phone>.5 && !shooting && !lying && !(ordinary && carrying && handIndex===1);
+      phoneMesh.visible=!!highPhone||(P.phone>.5 && !shooting && !lying && upright && !(ordinary && carrying && handIndex===1));
       if(phoneMesh.visible){
         phoneMesh.quaternion.copy(arms[1].pivot.quaternion).multiply(arms[1].elbow.quaternion).invert();
         phoneMesh.rotateX(highPhone?-.23:curAct==='photo'?-.14:-.36);
       }
-      const mopVis = P.mop > 0.5;
+      const mopVis = P.mop > 0.5 && !lying && upright;
       if (mopVis) ensureMop();
       if (mop){
         mop.visible = mopVis;
@@ -2723,24 +2737,51 @@ const RIGHUMAN = (function(){
           }
         }
       }
-      /* 着火/焦尸时手里的东西掉了 */
-      handGear.visible=!!carrying && !charred;
-      if(carrying && prop==='cane' && ordinary && !panic){
-        // 拐杖与对侧脚一起前移，支撑时杖尖落地。消除肩、肘旋转对杖身的影响。
+      /* 着火/焦尸/倒地及起身未稳时隐藏手提物并清零摆速，避免起身瞬间乱摆或穿地 */
+      const gearVisible=!!carrying && !charred && upright;
+      handGear.visible=gearVisible;
+      if(!gearVisible){
+        carrySwing=0;
+        carrySpeed=0;
+        wasCarrying=false;
+      }else if(prop==='cane' && ordinary && !panic){
+        // 拐杖与对侧脚一起前移，支撑时杖尖落地。消除身体、肩、肘旋转对杖身的影响。
         const foot=legs[1-handIndex].step,arm=arms[handIndex];
         const lift=Math.min(.074,Math.max(0,foot.y-.085))*(1-seated);
         gripAt(handIndex,arm.s*.318,.821+lift,.141+.63*foot.z,1,true);
-        handGear.quaternion.copy(upper.quaternion).multiply(arm.pivot.quaternion).multiply(gearHand.quaternion).invert();
-      }else if(carrying){
-        // 手提物由重力回正，步伐和制动带来少量滞后的摆幅。
+        carrySwing=0;carrySpeed=0;
+        alignGear(0);
+        wasCarrying=true;
+      }else{
+        // 手提物由重力回正，步伐和制动带来少量滞后的摆幅；用整条父链四元数反解避免倒地/转身残留扭转。
         const arm=arms[handIndex].pivot;
-        const target=(arm.rotation.x+.12)*.54+clamp((ax*Math.cos(a.ang||0)+ay*Math.sin(a.ang||0))*.0002,-.19,.19);
-        carrySpeed+=dt*(42*(target-carrySwing)-8.7*carrySpeed);
-        carrySwing=clamp(carrySwing+dt*carrySpeed,-.38,.38);
-        handGear.rotation.x=carrySwing-upper.rotation.x-arm.rotation.x-gearHand.rotation.x;
-        handGear.rotation.z=-arm.rotation.z-upper.rotation.z;
+        fore.copy(down).applyQuaternion(arm.quaternion);
+        const armPitch=-Math.asin(clamp(fore.z,-1,1));
+        const accel=wasCarrying?clamp((ax*Math.cos(a.ang||0)+ay*Math.sin(a.ang||0))*.0002,-.19,.19):0;
+        const target=clamp((armPitch+.12)*.54,-.22,.22)+accel;
+        if(!wasCarrying){
+          carrySwing=0;
+          carrySpeed=0;
+        }else{
+          carrySpeed+=dt*(42*(target-carrySwing)-8.7*carrySpeed);
+          const next=carrySwing+dt*carrySpeed;
+          if(next>.38){carrySwing=.38;if(carrySpeed>0)carrySpeed=0;}
+          else if(next<-.38){carrySwing=-.38;if(carrySpeed<0)carrySpeed=0;}
+          else carrySwing=next;
+        }
+        alignGear(carrySwing);
+        wasCarrying=true;
       }
-      if(torch)torch.rotation.x=.27-upper.rotation.x-arms[1].pivot.rotation.x-arms[1].elbow.rotation.x;
+      if(torch && owner && P.torch>0.5 && !lying && upright){
+        torch.quaternion
+          .copy(pose.quaternion)
+          .multiply(upper.quaternion)
+          .multiply(arms[1].pivot.quaternion)
+          .multiply(arms[1].elbow.quaternion)
+          .invert();
+        if(upper.rotation.y)torch.rotateY(upper.rotation.y);
+        torch.rotateX(.27);
+      }
 
       // 天气动作只使用空着的手。按各自的节奏搓手、掩口，不占用跑步和握物的动作。
       const weatherHands=ordinary && !panic && !rage && !mopState && !a.role && !a.brace &&
@@ -2755,12 +2796,12 @@ const RIGHUMAN = (function(){
           gripAt(i,arms[i].s*.032,.244+arms[i].s*.018*Math.sin(t*16),.238,k*P.shiver,false);
       }
 
-      if(ordinary&&a.tripT1?.ticket&&!a.tripT1.verified&&!panic)presentPass(a.tripT1);
+      if(ordinary&&upright&&a.tripT1?.ticket&&!a.tripT1.verified&&!panic)presentPass(a.tripT1);
       else if(boardingPass)boardingPass.visible=false;
 
       /* ---- 雨伞：撑开/收拢、被风吹翻、烧掉 ---- */
       const umbShown = P.umb > 0.04 || (umbBurned && !dead);   // 晴天不举着收起的伞，免得像根旗杆
-      const umbVis = umbShown && !lying && !charred && !dead && !airL;
+      const umbVis = umbShown && !lying && upright && !charred && !dead && !airL;
       if (umbVis) ensureUmb();
       if (umbGrp) umbGrp.visible = umbVis;
       if (umbVis){
@@ -2833,7 +2874,7 @@ const RIGHUMAN = (function(){
       }
 
       if (owner){
-        if (torch) torch.visible = P.torch > 0.5 && !lying;
+        if (torch) torch.visible = P.torch > 0.5 && !lying && upright;
         if (torchGlow) torchGlow.material.opacity = .35 + .40 * (P.torch > 0.5 ? 1 : clamp(num(a.torch, 0), 0, 1));
         if (eyeGlow) eyeGlow.visible = state === 'chase';
       }
@@ -2930,7 +2971,8 @@ const RIGHUMAN = (function(){
         preview, playOnce, playing, poseId, actionIds, reactInfo, info, isOwner: owner,
         // 追兵的道具和动作直连骨架，不依赖 children 的排列顺序。
         joints: { upper, head: headPivot, left: arms[0].pivot, right: arms[1].pivot,
-          leftElbow:arms[0].elbow,rightElbow:arms[1].elbow,legs,gear:handGear,gripAt }
+          leftElbow:arms[0].elbow,rightElbow:arms[1].elbow,legs,gear:handGear,gripAt,
+          syncGear(){ if(handGear.visible)alignGear(prop==='cane'?0:carrySwing); } }
       }
     };
   }

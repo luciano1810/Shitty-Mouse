@@ -6,9 +6,41 @@ const EventNPCs=(()=>{
   const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const now=()=>G.t||0;
   const openSpot=(x,y,r=11)=>{
-    if(typeof CONTACT3!=='undefined'&&CONTACT3.ready)return !CONTACT3.blocked(x,y,r,G.floor,.55);
+    if(!G.inBuilding && !G.floor){
+      if(typeof isRoadPoint==='function' && isRoadPoint(x,y))return false;
+      if(typeof CITY3D!=='undefined' && CITY3D.isSea?.(x/T,y/T))return false;
+    }
+    if(typeof CONTACT3!=='undefined'&&CONTACT3.ready)return !CONTACT3.blocked(x,y,r,G.floor,1.65);
     return typeof isBlockedAt==='function'?!isBlockedAt(x,y,r):true;
   };
+  // 两套室外奇遇共用。模型尚未挂入场景，先算局部包围盒，再按候选朝向投影到地图格。
+  const streetGround=new Set(['y','c','a','z','g','o','t']);
+  function streetFootprint(mesh,defs=[]){
+    const bounds=new THREE.Box3().setFromObject(mesh);
+    const rotated=new THREE.Box3(),rotation=new THREE.Matrix4();
+    return (x,y,yaw=0)=>{
+      const tx=x/T,tz=y/T;
+      if(isRoadCell(Math.floor(tx),Math.floor(tz)))return false;
+      rotated.copy(bounds).applyMatrix4(rotation.makeRotationY(yaw));
+      const c=Math.cos(yaw),s=Math.sin(yaw);
+      const points=[];
+      for(const sp of defs){
+        const dx=sp.dx||0,dz=sp.dz||0;
+        const u=c*dx+s*dz,v=c*dz-s*dx;
+        points.push([u,v]);
+        rotated.min.x=Math.min(rotated.min.x,u-.2);
+        rotated.max.x=Math.max(rotated.max.x,u+.2);
+        rotated.min.z=Math.min(rotated.min.z,v-.2);
+        rotated.max.z=Math.max(rotated.max.z,v+.2);
+      }
+      const x0=Math.floor(tx+Math.min(0,rotated.min.x)-.2),x1=Math.floor(tx+Math.max(0,rotated.max.x)+.2);
+      const z0=Math.floor(tz+Math.min(0,rotated.min.z)-.2),z1=Math.floor(tz+Math.max(0,rotated.max.z)+.2);
+      for(let z=z0;z<=z1;z++)for(let i=x0;i<=x1;i++){
+        if(!streetGround.has(tileFloorKind(i,z))||isRoadCell(i,z)||CR3.carriageAt(i+.5,z+.5))return false;
+      }
+      return openSpot(x,y,14)&&points.every(([u,v])=>openSpot(x+u*T,y+v*T,12));
+    };
+  }
   function streetList(){
     return (typeof CITYPLAY!=='undefined'&&CITYPLAY.streetActors)?CITYPLAY.streetActors().npcs:G.npcs;
   }
@@ -47,7 +79,7 @@ const EventNPCs=(()=>{
     if(Array.isArray(G.cats))for(const c of G.cats){
       if(!c||c.dead||c.floor!==G.floor)continue;
       const d=Math.hypot(c.x-x,c.y-y);
-      if(d<bd){bd=d;best=c;}
+      if(d<bd && (typeof lineOfSight!=='function' || lineOfSight(x,y,c.x,c.y))){bd=d;best=c;}
     }
     return best;
   }
@@ -82,8 +114,9 @@ const EventNPCs=(()=>{
     }
     return false;
   }
-  function walkAway(n,fx,fy,speed,dt){
+  function walkAway(n,fx,fy,speed,dt,maxDist=16*T){
     const dx=n.x-fx,dy=n.y-fy,d=Math.hypot(dx,dy)||1;
+    if(d>=maxDist){n.vx=0;n.vy=0;n.walkSpeed=0;return true;}
     return walkToward(n,n.x+dx/d*5*T,n.y+dy/d*5*T,speed,dt);
   }
 
@@ -209,7 +242,7 @@ const EventNPCs=(()=>{
       if(!r||n.dead)continue;
       r.disrupted=true;
       r.disruptAt=t;
-      if(r.followOffset)n.deckY=null;
+      if(r.followOffset&&!owner.car)n.deckY=null;
       if(r.seated&&r.ai!=='mover_slacker'){n.seatMix=0;}
       if(r.disruptLines.length){
         speak(n,r.disruptLines[i%r.disruptLines.length],3.0,'panic');
@@ -246,7 +279,7 @@ const EventNPCs=(()=>{
     if(n.bubble){n.bubble.life-=dt;if(n.bubble.life<=0)n.bubble=null;}
     if(n.stun>0){n.stun=Math.max(0,n.stun-dt);n.vx=0;n.vy=0;n.walkSpeed=0;return true;}
 
-    // 若绑定到流动载具（如婚车新郎、洒水车/宣传车广播员）且未扰乱，跟随载具（地铁车厢由 rider_passenger 单独做四元数同步）
+    // 若绑定到流动载具（如婚车新郎、洒水车/宣传车广播员）且未扰乱，跟随载具（地铁车厢由 syncRail 同步）
     if(r.followOffset&&!r.disrupted&&!ev.car){
       const sy=Math.sin(ev.yaw||0),cy=Math.cos(ev.yaw||0);
       n.x=ev.x+(cy*r.followOffset.dx+sy*r.followOffset.dz)*T;
@@ -256,6 +289,23 @@ const EventNPCs=(()=>{
       n.vx=0;n.vy=0;n.walkSpeed=0;
       if(r.seated)n.seatMix=1;
       if(r.idleActivity){n.activity=r.idleActivity;n.activityPhase=(t*.65)%1;}
+      return true;
+    }
+    if(r.followOffset && r.disrupted && !r._unstuckAfterDrop){
+      r._unstuckAfterDrop=true;
+      n.deckY=null;
+      if(typeof unstick==='function')unstick(n,11);
+    }
+    // 室外事件 NPC 遇明火或坦克追捕时主动退避，绝不站在火海或坦克里
+    if(!background && !ev.car && ((typeof npcAvoidFire==='function' && npcAvoidFire(n,dt)) ||
+        (typeof npcAvoidPursuit==='function' && npcAvoidPursuit(n,dt)))){
+      const ox=n.x,oy=n.y;
+      n.x+=n.vx*dt;n.y+=n.vy*dt;
+      if(typeof resolveTile==='function')resolveTile(n,11,ox,oy);
+      const moved=Math.hypot(n.x-ox,n.y-oy);
+      n.walkSpeed=dt?moved/dt:0;
+      if(moved>.1)n.ang=Math.atan2(n.y-oy,n.x-ox);
+      humanStride(n,moved/T,dt);
       return true;
     }
 
@@ -443,14 +493,16 @@ const EventNPCs=(()=>{
       return true;
     }
 
-    // 11. 就座受害者（按摩椅/理发椅/麻将桌/钓鱼佬/拍菜同伴）：平时坐姿，扰乱后弹起逃离或气急踱步
+    // 11. 就座受害者（按摩椅/理发椅/麻将桌/钓鱼佬/拍菜同伴）：平时坐姿，扰乱或座椅损毁后弹起逃离或气急踱步
     if(ai==='seated_victim'){
+      const seatGone=!!(ev.broken||ev.destroyed||ev._removed||ev.mesh?.chair?.visible===false);
+      if(seatGone)r.disrupted=true;
       if(!r.disrupted){
         n.seatMix=1;n.vx=0;n.vy=0;n.walkSpeed=0;n.ang=r.homeAng;
         n.activity=r.idleActivity||null;
       }else{
         n.seatMix=0;
-        if(r.tag==='flee')walkAway(n,ev.x,ev.y,3.8,dt);
+        if(r.tag==='flee'||seatGone)walkAway(n,ev.x,ev.y,3.8,dt);
         else{
           const px=r.homeX+Math.cos(t*3+r.phase)*1.6*T, py=r.homeY+Math.sin(t*3+r.phase)*1.6*T;
           walkToward(n,px,py,2.2,dt);
@@ -460,16 +512,18 @@ const EventNPCs=(()=>{
       return true;
     }
 
-    // 12. 搬家摆烂师傅：扰乱后一人直接坐沙发躺平，另一人掏手机溜达
+    // 12. 搬家摆烂师傅：扰乱后一人直接坐沙发躺平，另一人掏手机溜达；沙发损毁则起身离开
     if(ai==='mover_slacker'){
+      const sofaGone=!!(ev.broken||ev.destroyed||ev._removed||ev.mesh?.sofa?.visible===false);
       if(!r.disrupted){
         n.vx=0;n.vy=0;n.walkSpeed=0;n.ang=r.homeAng;
-      }else if(r.tag==='sitter'){
-        if(walkToward(n,ev.x,ev.y,2.4,dt)){
+      }else if(r.tag==='sitter'&&!sofaGone){
+        if(gap(n,ev)<1.35*T || walkToward(n,ev.x,ev.y,2.4,dt)){
           n.seatMix=1;n.vx=0;n.vy=0;n.walkSpeed=0;
           n.activity='phoneCheck';n.activityPhase=(t*.4)%1;
         }
       }else{
+        n.seatMix=0;
         walkAway(n,ev.x,ev.y,1.6,dt);
         n.activity='phoneCheck';n.activityPhase=(t*.5)%1;
       }
@@ -529,10 +583,6 @@ const EventNPCs=(()=>{
     // 16. 地铁站台/车厢奇遇乘客：随站台/车厢同步，扰乱后惊呼/鼓掌
     if(ai==='rider_passenger'){
       n.vx=0;n.vy=0;n.walkSpeed=0;
-      if(ev.car?.position&&ev.car?.quaternion&&r.followOffset){
-        const v=new THREE.Vector3(r.followOffset.dx,.04,r.followOffset.dz).applyQuaternion(ev.car.quaternion).add(ev.car.position);
-        n.x=v.x*T;n.y=v.z*T;n.deckY=v.y;
-      }
       n.activity=r.disrupted?'greet':(r.idleActivity||'survey');
       n.activityPhase=(t*(r.disrupted?1.1:.5)+r.phase)%1;
       return true;
@@ -545,7 +595,8 @@ const EventNPCs=(()=>{
         n.activity='coverMouth';n.activityPhase=(t*.8)%1;
         return true;
       }
-      const canSee=!G.inHole&&!G.inBuilding&&G.floor===n.floor&&!(rat.hidden>0);
+      const canSee=!G.inHole&&!G.inBuilding&&G.floor===n.floor&&!(rat.hidden>0)&&
+        (typeof lineOfSight!=='function'||lineOfSight(n.x,n.y,rat.x,rat.y));
       const dRat=canSee?gap(n,rat):Infinity;
       if(canSee&&(r.disrupted||dRat<(r.aggroR||14*T))){
         if(!r.disrupted){
@@ -555,7 +606,9 @@ const EventNPCs=(()=>{
         if(dRat<28*T||r.persistentChase){
           walkToward(n,rat.x,rat.y,5.4,dt);
           n.activity=null;
-          if(dRat<22&&rat.inv<=0&&typeof npcKickRat==='function')npcKickRat(n);
+          if(dRat<22&&rat.inv<=0&&!rat.rideCar&&(rat.jumpY||0)<=.48&&
+             (typeof lineOfSight!=='function'||lineOfSight(n.x,n.y,rat.x,rat.y))&&
+             typeof npcKickRat==='function')npcKickRat(n);
           return true;
         }
       }
@@ -572,6 +625,7 @@ const EventNPCs=(()=>{
     return true;
   }
 
+  const railPoint=new THREE.Vector3();
   function syncRail(dt,targetPeople){
     if(!railList.length)return;
     for(let i=railList.length-1;i>=0;i--){
@@ -579,12 +633,17 @@ const EventNPCs=(()=>{
       const r=n?.eventNpc;
       if(!r||!r.owner||r.owner._removed){railList.splice(i,1);continue;}
       if(dt>0)move(n,dt,false);
+      // 即使眩晕或暂停，脚下位置也随车厢更新。
+      if(r.owner.car&&r.followOffset){
+        const v=BAYRAIL.carFloorPoint(r.owner.car,r.followOffset.dx,r.followOffset.dz,railPoint);
+        n.x=v.x*T;n.y=v.z*T;n.deckY=v.y;
+      }
       if(Array.isArray(targetPeople)&&!targetPeople.includes(n))targetPeople.push(n);
     }
   }
 
   return {
-    spawn,spawnGroup,list,disrupt,clear,clearAll,move,speak,syncRail,
+    streetFootprint,spawn,spawnGroup,list,disrupt,clear,clearAll,move,speak,syncRail,
     aiModes:()=>['pitchman','photographer','boss_lecture','slacker_worker','queue_mob',
       'protester','fleeing_scammer','cat_blocker','sweeper_rival','performer',
       'seated_victim','mover_slacker','chaser_guard','elder_echo','medical_chase','rider_passenger','story_guard','native']

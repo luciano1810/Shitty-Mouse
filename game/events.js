@@ -1,6 +1,6 @@
 // 只在抽取时收集现场，桥面、轨交和室内不能借用街道上的目标。
 function eventTransit(){
-  return !!rat.deck || (typeof BAYRAIL!=='undefined' && BAYRAIL.active());
+  return !!rat.deck || (typeof newBayRoads!=='undefined'&&newBayRoads.inDriveway()) || (typeof BAYRAIL!=='undefined' && BAYRAIL.active());
 }
 function eventScene(){
   const transit=eventTransit();
@@ -264,6 +264,11 @@ function chooseEvent(scene){
 }
 
 function updateEvents(dt){
+  // The surface crowd and the traffic below share map coordinates only.
+  if(typeof newBayRoads!=='undefined'&&newBayRoads.inDriveway()){
+    if(G.evt){G.evt=null;G.evtT=0;clearEventState();}
+    return;
+  }
   if (G.evt){
     G.evtT = Math.max(0,G.evtT-dt);
     if (G.evtT>0) G.evt.tick?.(dt);

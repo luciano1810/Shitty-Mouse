@@ -119,8 +119,10 @@ const CITYUI=(()=>{
     if(next)waypoint.next=next;
   }
   function showFloorPicker(building,level,cb){
-    const floors=building.floors.map((f,i)=>[i,(i+1)+'F',f.theme||f.work?.theme||labels[f.program]||f.programLabel||'楼层',
-      f.tenant||building.name||'',f.enterable!==false]).reverse();
+    const floors=building.floors.map((f,i)=>[i,building.newBay?f.label:(i+1)+'F',f.theme||f.work?.theme||labels[f.program]||f.programLabel||'楼层',
+      building.newBay?({B2:'换乘 B 中央线','1F':'地铁 R / B','5F':'换乘 R 海湾线'}[f.label]||''):f.tenant||building.name||'',f.enterable!==false]).reverse();
+    if(ROOFS3.available(building)&&ROOFS3.roof(building)?.items.some(o=>o.kind==='hatch'))
+      floors.unshift([building.floors.length,'R','室外屋顶','检修平台',true]);
     picker={name:building.name,level,floors,index:Math.max(0,floors.findIndex(r=>r[0]===level)),cb};
     map=false;clear();return true;
   }
@@ -147,7 +149,7 @@ const CITYUI=(()=>{
     if(picker)return {name:picker.name,level:picker.level,floors:picker.floors,index:picker.index};
     const s=Tide.railState();
     if(s?.mode!=='choose')return null;
-    return {name:s.st.name,level:-1,index:s.index,rail:true,
+    return {name:s.bayOrigin?'海湾中央站 · 换乘直梯':s.st.name,level:-1,index:s.index,rail:true,
       floors:s.options.map((v,i)=>[i,v.to?.marina?'3F':v.line?.code||v.badge||'出',v.label,'',true])};
   }
   function setIndoor(v){
@@ -214,7 +216,7 @@ const CITYUI=(()=>{
     }
     const train=r?.mode==='train'?r.train:null;
     const name=north?north.building.name+' · '+(north.level+1)+'F 北翼站厅':
-      inside?inside.building.name+' · '+(inside.level+1)+'F'+(section?' · '+section:''):
+      inside?inside.building.name+' · '+(inside.plan.newBay?inside.plan.floorLabel:(inside.level+1)+'F')+(section?' · '+section:''):
       TIDE_FERRY.riding()?'潮声号':train?carriageZone(train):
       r?.st?r.st.name:CITY3D.bridgeAt(x,z)?.name||TIDE_SITE.airportZone(x,z)||d?.name||'潮湾市';
     if(train){
@@ -292,7 +294,7 @@ const CITYUI=(()=>{
         x:o.x+o.w*.5,z:o.y+o.h*.5,w:o.w,front:o.front||1,kind:o.marinaService,
         label:o.stationKiosk?o.railCode+' · '+(o.railCode==='A'?'机场':o.railDir===-1?'海角':'望潮街'):
           {ticket:'01 售票',check:'02 检票',rail:'旅客服务',wait:'候船座席'}[o.marinaService]}))}:null;
-    return {id:p.buildingId,airport:!!p.airport,marina,name:current.building.name,level,tenant:p.tenant||'',program:p.programLabel||labels[p.program]||'',
+    return {id:p.buildingId,displayFloor:p.newBay?p.label:(level+1)+'F',airport:!!p.airport,marina,name:current.building.name,level,tenant:p.tenant||'',program:p.programLabel||labels[p.program]||'',
       w:p.w,h:p.h,x:p.x0,z:p.y0,grid:p.grid.map((row,j)=>Array.from(row).map((k,i)=>{
         if(p.marina&&!TIDE_MARINA_FORM.inside(hull,i+.5,j+.5,.18))return '_';
         return p.airport&&j>=42&&k==='#'?'_':k==='#'||k==='V'?'#':k==='~'||k==='X'?'~':k==='='?'=':'.';
@@ -340,6 +342,9 @@ Tide.resetRound=()=>{
   if(typeof OpeningScene!=='undefined')OpeningScene.reset();
   if(typeof Chapter2Arcade!=='undefined')Chapter2Arcade.reset();
   if(typeof Chapter3CBD!=='undefined')Chapter3CBD.reset();
+  if(typeof Chapter45MirrorMetro!=='undefined')Chapter45MirrorMetro.reset();
+  if(typeof Chapter78PortCape!=='undefined')Chapter78PortCape.reset();
+  if(typeof Chapter910SailFinale!=='undefined')Chapter910SailFinale.reset();
   const begun=performance.now();Tide.loading=!G3.booted;reset();
   if(typeof rat!=='undefined'){
     if(typeof CB3!=='undefined'&&CB3.prewarm)CB3.prewarm(rat.x/TILE,rat.y/TILE,84);
@@ -350,6 +355,7 @@ Tide.resetRound=()=>{
   console.log('场景准备',Math.round(performance.now()-begun),'ms');
 };
 Tide.beginRun=origin=>{
+  Tide.roomSerial=Tide.sentDamage=undefined;
   Tide.origin=origin==='airport'?'airport':'home';
   if(Tide.origin==='airport'){
     TIDE_FRAME.start();
@@ -386,6 +392,7 @@ Tide.command=cmd=>{
       }break;
     case 'start_ai':
       if(typeof rat!=='undefined'&&typeof CITYACT!=='undefined'&&CITYACT.prewarm)CITYACT.prewarm(rat.x,rat.y,24);
+      if(typeof CITYGAME!=='undefined'&&CITYGAME.warmLandmarks)CITYGAME.warmLandmarks();
       if(!Tide.gpuWarmed&&typeof R3!=='undefined'&&R3.scene){
         const rx=typeof rat!=='undefined'?rat.x/TILE:0,rz=typeof rat!=='undefined'?rat.y/TILE:0;
         Tide.prewarmGpu?.(R3.scene,rx,rz);
@@ -397,6 +404,7 @@ Tide.command=cmd=>{
       if(!G3.started){
         sfx.click();G3.start();
         Tide.beginRun(a);
+        if(typeof CITYGAME!=='undefined'&&CITYGAME.warmLandmarks)CITYGAME.warmLandmarks();
         if(!Tide.gpuWarmed&&typeof R3!=='undefined'&&R3.scene){
           const rx=typeof rat!=='undefined'?rat.x/TILE:0,rz=typeof rat!=='undefined'?rat.y/TILE:0;
           if(typeof CB3!=='undefined'&&CB3.prewarm)CB3.prewarm(rx,rz,84);
@@ -425,6 +433,9 @@ Tide.command=cmd=>{
         if(typeof OpeningScene!=='undefined')OpeningScene.reset();
         if(typeof Chapter2Arcade!=='undefined')Chapter2Arcade.reset();
         if(typeof Chapter3CBD!=='undefined')Chapter3CBD.reset();
+        if(typeof Chapter45MirrorMetro!=='undefined')Chapter45MirrorMetro.reset();
+        if(typeof Chapter78PortCape!=='undefined')Chapter78PortCape.reset();
+        if(typeof Chapter910SailFinale!=='undefined')Chapter910SailFinale.reset();
         el('chooseHeroAgain').send('click');}
       else{
         Tide.resetRound();CITYGAME.onStart();Tide.beginRun(Tide.origin);
@@ -440,6 +451,7 @@ Tide.command=cmd=>{
       break;
     case 'task':Assignments.command(a);break;
     case 'task_pin':Casebook.mark(a);break;
+    case 'story_pin':if(typeof TideStory!=='undefined'&&TideStory.pinQuest)TideStory.pinQuest(a);break;
     case 'badge_task':Casebook.take(a);break;
     case 'clearScores':
       if(G.over){saveScores([]);Tide.conclusion.result={rank:0,isBest:false,list:[]};}break;
@@ -457,6 +469,9 @@ Tide.command=cmd=>{
       if(typeof OpeningScene!=='undefined')OpeningScene.reset();
       if(typeof Chapter2Arcade!=='undefined')Chapter2Arcade.reset();
       if(typeof Chapter3CBD!=='undefined')Chapter3CBD.reset();
+      if(typeof Chapter45MirrorMetro!=='undefined')Chapter45MirrorMetro.reset();
+      if(typeof Chapter78PortCape!=='undefined')Chapter78PortCape.reset();
+      if(typeof Chapter910SailFinale!=='undefined')Chapter910SailFinale.reset();
       G.paused=false;bgmStop();G3.returnToTitle();
       break;
     case 'blur':
@@ -469,6 +484,7 @@ Tide.command=cmd=>{
     case 'choose':CITYUI.confirm(a);break;
     case 'follow':UI3.follow();break;
     case 'pad':G3.controllerInput(a,b,c,d,e,f);break;
+    case 'pad_poop':G3.padPoop(!!a);break;
     case 'pad_release':G3.releaseController();break;
     case 'pad_center':
       if(G3.started&&!G3.paused&&!G.over&&!CITYUI.isOpen())C3.controllerCenter(rat.ang);

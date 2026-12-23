@@ -45,6 +45,7 @@ func _ready() -> void:
 		feed.size=Vector2i(1280,720)
 		feed.disable_3d=true
 		feed.gui_disable_input=true
+		feed.msaa_2d=Viewport.MSAA_4X
 		feed.render_target_update_mode=SubViewport.UPDATE_DISABLED
 		add_child(feed)
 		canvas=NewsArt.new()
@@ -56,7 +57,7 @@ func _ready() -> void:
 	display_mat=StandardMaterial3D.new()
 	display_mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	display_mat.albedo_texture=feed.get_texture()
-	display_mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	display_mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	quad.material=display_mat
 	screen.mesh=quad
 	screen.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

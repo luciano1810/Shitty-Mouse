@@ -413,6 +413,7 @@ const TIDE_JET=(()=>{
     wall(g.x+1.38,z0+1.49,5.68,.116);
     wall(g.x+2.795,z0-1.49,3.05,.116);
     wall(x,83.66,3.29,.122);
+    if(p.slabs)p.slabs.push(slabBox3(p.x0+x-1.6,p.y0+58.5,p.x0+x+1.6,p.y0+83.8,p.floorY+base+2.214,p.floorY+base+2.35));
     k.at(x,base,0,0,()=>{
       k.box(0,-.06,71.15,3.189,.122,25.427,0x20384b,'cloth');
       k.box(0,.008,72.6,.823,.012,21.78,0x2f4e61,'cloth');

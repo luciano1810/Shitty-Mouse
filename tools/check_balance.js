@@ -24,6 +24,7 @@
   for(let i=1;i<limits.length;i++)for(const gap of [1,0]){
     const p=start(),level=i+1-gap;
     p.loss=limits[i]-gap-PURSUIT.rates.poops[0];
+    PursuitRegions.sync(p).heat=p.loss;
     record('poops');
     assert.equal(p.level,level);
     assert.equal(p.next,tiers[level]??null);

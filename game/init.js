@@ -3,6 +3,7 @@
    ========================================================= */
 
 function reset(){
+  ROOFS3.reset();
   if (typeof CITYPLAY!=='undefined') CITYPLAY.reset();
   resize();
   buildGround();

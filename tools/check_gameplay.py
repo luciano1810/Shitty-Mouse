@@ -16,6 +16,7 @@ def main():
     subset.add_argument("--book", action="store_true", help="Check only the standalone achievements, title, pause and report UI")
     subset.add_argument("--spray", action="store_true", help="Check charge, spray movement, collision, input buffering and escapes")
     subset.add_argument("--screen", action="store_true", help="Check the downtown broadcast on its real facade and the map marker")
+    subset.add_argument("--newbay", action="store_true", help="Check New Bay City shops and both island transfers")
     args = cli.parse_args()
     src = Path(__file__).resolve().parents[1]
     engine = Path(os.environ.get("GODOT", "/Applications/Godot.app"))
@@ -42,6 +43,11 @@ def main():
         for suffix in ["gd", "js"]:
             name = "gameplay_checks." + suffix
             shutil.copy2(src / "tools" / name, dest / name)
+        if args.newbay:
+            # Inspect the actual lane graph in this isolated test project.
+            traffic = dest / "game/citylife3d.js"
+            traffic.write_text(traffic.read_text().replace("    debug: debug,",
+                "    debug: debug, bayTraffic:()=>({edges:S.net.edges,paths:S.walkPaths}),"))
         # Exercise a full public route with cat movement enabled. The regular
         # editor route helper steps the rail world in isolation from the normal game clock.
         route = (src / "runtime/rail_inspect.js").read_text()
@@ -81,11 +87,13 @@ def main():
                       "--script", "res://gameplay_checks.gd"]
         if args.capture:
             args.capture.mkdir(parents=True, exist_ok=True)
-            if args.screen:
+            if args.screen or args.newbay:
                 cmd += ["--position", "4200,120"]
             cmd += ["--windowed", "--disable-vsync", "--", str(args.capture.resolve())]
         else:
             cmd += ["--headless"]
+        if args.newbay:
+            cmd.extend(["--newbay"] if args.capture else ["--", "--newbay"])
         if args.response or args.impact or args.book or args.spray or args.screen:
             flag = "--response" if args.response else "--screen" if args.screen else "--spray" if args.spray else "--book" if args.book else "--impact"
             cmd.extend([flag] if args.capture else ["--", flag])

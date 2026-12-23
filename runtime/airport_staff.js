@@ -51,7 +51,7 @@ const TIDE_STAFF=(()=>{
   function assign(){
     // A quiet walk through departures does not cause an interception.
     // Apron patrols and responses to actual incidents remain in place.
-    const visible=active() && (!G.inBuilding||G.inBuilding.level!==1||G.pursuit.loss>0) &&
+    const visible=active() && (!G.inBuilding||G.inBuilding.level!==1||(G.pursuit.region?.heat||0)>0) &&
       !G.inHole && !G.inPipe && !rat.stairway && !rat.jetLift &&
       rat.hidden<=0 && !G3.catchState();
     if(!visible && !anyIntercept)return;
@@ -66,7 +66,9 @@ const TIDE_STAFF=(()=>{
       const reach=G.inBuilding?15:26;
       if(d>reach+(prior?3:0) || Math.hypot(n.duty.x-rat.x,n.duty.y-rat.y)>36*TILE)continue;
       const clear=lineOfSight(n.x,n.y,rat.x,rat.y);
-      if(!clear && !prior && !CITYCATS.humanRoute(n).length)continue;
+      if(!clear)continue;
+      const inFov=prior || d<4.5 || ((rat.x-n.x)*Math.cos(n.ang||0)+(rat.y-n.y)*Math.sin(n.ang||0))>=d*TILE*-.35;
+      if(!inFov)continue;
       candidates.push({n,prior,d:d-(prior?3:0)});
     }
     candidates.sort((a,b)=>a.d-b.d);
@@ -90,12 +92,20 @@ const TIDE_STAFF=(()=>{
     const d=Math.hypot(goal.x-n.x,goal.y-n.y);
     const held=G3.catchState();
     n.reaction=Math.max(0,(n.reaction||0)-dt);
+    if(!held && !background && typeof npcAvoidFire==='function' && npcAvoidFire(n,dt)){
+      const px0=n.x,py0=n.y;
+      CONTACT3.move(n,n.vx*dt,n.vy*dt,11);
+      const travel=Math.hypot(n.x-px0,n.y-py0);
+      n.walkSpeed=dt?travel/dt:0;
+      humanStride(n,travel/TILE,dt);
+      if(travel>.01)n.ang=Math.atan2(n.y-py0,n.x-px0);
+      return;
+    }
     // 非追捕状态下附近有明火或屎时先判滑再主动避开，不在危险或污迹旁站桩。
     if(!held && !background && !chase){
       npcSlipCheck(n,dt);
       if(n.state==='slip')return;
-      if((typeof npcAvoidFire==='function' && npcAvoidFire(n,dt)) ||
-         (typeof npcAvoidPoop==='function' && npcAvoidPoop(n,dt))){
+      if(typeof npcAvoidPoop==='function' && npcAvoidPoop(n,dt)){
         const px0=n.x,py0=n.y;
         CONTACT3.move(n,n.vx*dt,n.vy*dt,11);
         const travel=Math.hypot(n.x-px0,n.y-py0);
@@ -120,22 +130,27 @@ const TIDE_STAFF=(()=>{
     }
     const px=n.x,py=n.y;
     n.pathT-=dt;
-    if(lineOfSight(n.x,n.y,goal.x,goal.y)){
+    // 视线可越过低矮柜台/行李车/护栏，若连续受阻则必须切换寻路绕行，绝不死顶低障碍。
+    const directClear=(n._staffStuck||0)<.25 && lineOfSight(n.x,n.y,goal.x,goal.y) &&
+      !(typeof npcClearPath==='function' && !npcClearPath(n,goal));
+    if(directClear){
       n.path=[goal];
-    }else if(n.pathT<=0 || n.path[0]===goal){
+    }else if(n.pathT<=0 || !n.path.length || n.path[0]===goal){
       n.path=chase?CITYCATS.humanRoute(n):findPath(px,py,goal.x,goal.y,0,false)||[];
       n.pathT=chase?.33:1.2;
+      if(n.path.length)n._staffStuck=0;
     }
     npcFollowPath(n,dt,chase?198:68);
     CONTACT3.move(n,n.vx*dt,n.vy*dt,11);
     const travel=Math.hypot(n.x-px,n.y-py);
+    n._staffStuck=travel<18*dt?(n._staffStuck||0)+dt:0;
     n.walkSpeed=dt?travel/dt:0;
     humanStride(n,travel/TILE,dt);
     if(travel>.01)n.ang=Math.atan2(n.y-py,n.x-px);
     if(background)return;
     npcVsCars(n);
     npcSlipCheck(n,dt);
-    if(chase && ready(n) && rat.dashT<=0 && rat.inv<=0 &&
+    if(chase && ready(n) && rat.dashT<=0 && rat.inv<=0 && !rat.rideCar && (rat.jumpY||0)<=.48 &&
        Math.hypot(rat.x-n.x,rat.y-n.y)<HERO3.catchRange(n,26) &&
        lineOfSight(n.x,n.y,rat.x,rat.y))G3.catchStaff(n);
   }

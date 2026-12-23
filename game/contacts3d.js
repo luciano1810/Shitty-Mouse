@@ -52,7 +52,7 @@ const CONTACT3 = (function(){
   const point={x:0,z:0},hit={x:0,z:0,depth:0,shape:null};
   const candidates=[], bounds=new WeakMap();
   const sliders=[], liftDoors=[], parked=[], serviceBoxes=[];
-  let carCount=0, serviceCount=0, ignoreService=false;
+  let carCount=0, serviceCount=0, ignoreService=false, ignoreCar=null;
   // 旋转沿 Three.js 的正 Y 轴。宽、深、中心均是建模阶段的值，不取投影后的外包矩形。
   function shape(owner,x,z,w,d,low,high,yaw,disc){
     const c=Math.cos(yaw||0),s=Math.sin(yaw||0),hw=w*.5,hd=d*.5;
@@ -411,7 +411,7 @@ const CONTACT3 = (function(){
     if(exploded)return max(.34,w*.38);
     if(kind==='bus')return 1.76*scale;
     if(kind==='z4')return w*.43;
-    if(kind==='truck'||kind==='container'||kind==='fuelTruck'||kind==='concreteMixer'||kind==='waterTruck')return w*.62;
+    if(kind==='truck'||kind==='container'||kind==='fuelTruck'||kind==='concreteMixer'||kind==='waterTruck'||kind==='fireTruck')return w*.62;
     if(kind==='van'||kind==='ambulance')return w*.57;
     if(kind==='pickup')return w*.564;
     return w*.518;
@@ -420,7 +420,7 @@ const CONTACT3 = (function(){
     const L=len*scale,W=wid*scale;
     if(kind==='bus')return {back:-.49*L,front:.49*L,topBack:-.48*L,topFront:.48*L,halfW:.48*W,cargo:false};
     if(kind==='z4')return {back:-.32*L,front:.14*L,topBack:-.22*L,topFront:.04*L,halfW:.40*W,cargo:false};
-    if(kind==='truck'||kind==='container'||kind==='fuelTruck'||kind==='concreteMixer'||kind==='waterTruck')
+    if(kind==='truck'||kind==='container'||kind==='fuelTruck'||kind==='concreteMixer'||kind==='waterTruck'||kind==='fireTruck')
       return {back:.157*L,front:.458*L,topBack:.165*L,topFront:.421*L,halfW:.443*W,cargo:true,cargoBack:-.48*L,cargoFront:.14*L};
     if(kind==='pickup')return {back:-.086*L,front:.312*L,topBack:-.059*L,topFront:.184*L,halfW:.39*W,cargo:false};
     if(kind==='van'||kind==='ambulance')return {back:-.453*L,front:.355*L,topBack:-.434*L,topFront:.266*L,halfW:.422*W,cargo:false};
@@ -456,7 +456,7 @@ const CONTACT3 = (function(){
   }
   function car(car,mesh,yaw){
     if(!car.effect?.crashed && car.speed>CAR_SAFE_SPEED)return;
-    if(abs(car.x-rat.x/unit)>12 || abs(car.z-rat.y/unit)>12)return;
+    if(abs(car.x-rat.x/unit)>36 || abs(car.z-rat.y/unit)>36)return;
     const sc=car.scale||1,W=mesh.wid*sc,L=mesh.len*sc,roof=(mesh.roof||1.32)*sc;
     const exploded=!!car.effect?.exploded;
     if(exploded){
@@ -671,6 +671,7 @@ const CONTACT3 = (function(){
       street?.collect(x0,z0,x1,z1,low,high);
       for(let i=0;i<carCount;i++){
         const b=parked[i];
+        if(ignoreCar && b.carRef===ignoreCar)continue;
         if(b.high>low && b.low<high && b.x>=x0-b.hd && b.x<=x1+b.hd &&
            b.z>=z0-b.hd && b.z<=z1+b.hd)candidates.push(b);
       }
@@ -681,12 +682,14 @@ const CONTACT3 = (function(){
            b.z>=z0-r && b.z<=z1+r)candidates.push(b);
       }
       for(const c of G.cars||[]){
-        if((!c.crashed && (c.speed>10||c.park&&c.park.arrived==null)) || c.launched?.z>.29)continue;
+        if(ignoreCar && c===ignoreCar)continue;
+        if(!c._storyCar && ((!c.crashed && (c.speed>10||c.park&&c.park.arrived==null)) || c.launched?.z>.29))continue;
         const x=c.x/unit,z=c.y/unit;
         if(x<x0-3||x>x1+3||z<z0-3||z>z1+3)continue;
         const y=terrain(x,z,0)+(c.launched?.z||0);
         const b=updateBox(wrecks,n++,x,z,c.h/unit,c.w/unit,carYaw(c),y+.055,y+A3.carHeight(c.kind,c.h/unit));
-        b.owner=null;
+        b.owner=c._storyCar?{_carPose:true}:null;
+        b.carRef=c;
         candidates.push(b);
       }
     }
@@ -725,6 +728,7 @@ const CONTACT3 = (function(){
     }
   }
   function footing(x,z,f){
+    if(!G.inBuilding&&rat.bayTunnel)return 0;
     const bin=local(f)?.covers.get(key(Math.floor(x),Math.floor(z)));
     let lift=G.inBuilding&&!G.inBuilding.riding ? activePlan?.surfaceY||0:0;
     if(G.inBuilding&&!G.inBuilding.riding&&activePlan?.airport){
@@ -766,6 +770,7 @@ const CONTACT3 = (function(){
     return MAP[f].grid[z]?.[x]??'#';
   }
   function solidTile(x,z,f){
+    if(!f&&activePlan?.newBay&&activePlan.level===1&&x===612&&z>=239&&z<=242)return false;
     if(!f&&G.inBuilding&&activePlan?.marina&&TIDE_MARINA.aperture(x,z,activePlan.level))return false;
     if(!f&&G.inBuilding&&activePlan?.airport){
       const u=x-activePlan.x0,v=z-activePlan.y0;
@@ -827,23 +832,27 @@ const CONTACT3 = (function(){
   function probe(x,z,r,f,low,high,mantle=0){
     for(let j=Math.floor(z-r);j<=Math.floor(z+r);j++)for(let i=Math.floor(x-r);i<=Math.floor(x+r);i++){
       if(!solidTile(i,j,f))continue;
+      // 薄墙天台的矮墙正好在地图边界，跳过墙顶后鼻尖可以先探出地图。
+      if(mantle && activePlan?.program==='roof' && activePlan.meta.thinWalls &&
+         (i<activePlan.x0 || i>activePlan.x1 || j<activePlan.y0 || j>activePlan.y1))continue;
       contact(atTile(i,j,f),x,z,r);
     }
     for(let i=0;i<candidates.length;i++){
       const b=candidates[i];
-      const effLow=(mantle && (b.carRef || b.owner?._carPose || b.owner?.vehiclePose || b.owner?.parkedWreck)) ? low+mantle : low;
+      const effLow=(mantle && (b.owner?.parapet || b.carRef || b.owner?._carPose || b.owner?.vehiclePose || b.owner?.parkedWreck)) ? low+mantle : low;
       if(b.low<high && b.high>effLow && !b.owner?.cameraOnly)contact(b,x,z,r);
     }
   }
   function serviceVehicle(x,z,y,wid,len,yaw,roof=2.3){
-    if(abs(x-rat.x/unit)>24 || abs(z-rat.y/unit)>24)return;
+    if(abs(x-rat.x/unit)>36 || abs(z-rat.y/unit)>36)return;
     const b=updateBox(serviceBoxes,serviceCount++,x,z,wid,len,yaw,y+.18,y+roof);
     b.serviceRef=true;
   }
-  function vehicleBlocked(px,py,r,height=1.8){
+  function vehicleBlocked(px,py,r,height=1.8,selfCar=null){
     ignoreService=true;
+    ignoreCar=selfCar;
     try{ return blocked(px,py,r,0,height); }
-    finally{ ignoreService=false; }
+    finally{ ignoreService=false; ignoreCar=null; }
   }
   function blocked(px,py,r,f=G.floor,height=.34){
     const x=px/unit,z=py/unit,radius=max(.0001,r/unit),y=terrain(x,z,f);
@@ -853,7 +862,13 @@ const CONTACT3 = (function(){
     hit.depth=0;probe(x,z,radius,f,low,y+height);
     return hit.depth>0;
   }
+  function restrictedFootway(x,z,f){
+    if(f||typeof newBayRoads==='undefined'||x<543||x>676||z<141||z>270)return false;
+    if(G.inBuilding)return activePlan?.newBay&&!newBayRoads.customers(activePlan.level,x,z);
+    return newBayRoads.ramp(x,z,.4);
+  }
   function aiBlocked(x,z,f){
+    if(restrictedFootway(x+.5,z+.5,f))return true;
     const id=key(x,z);
     return local(f)?.nav.has(id)||(!G.inBuilding&&!f&&
       (city.obstructed(id)||street?.obstructed(id)||window.CITY3D?.stationApproachAt(x,z)));
@@ -886,9 +901,9 @@ const CONTACT3 = (function(){
           o.state==='slip'||(o.floor||0)!==f)continue;
         const u=o.x/unit,v=o.y/unit;
         if(o.role==='tank'){
-          if(u<x0-3||u>x1+3||v<z0-3||v>z1+3)continue;
+          if(u<x0-3.5||u>x1+3.5||v<z0-3.5||v>z1+3.5)continue;
           const base=terrain(u,v,f);
-          const b=updateBox(actors,n++,u,v,3.1,4.5,Math.PI/2-(o.ang||0),base,base+2.25);
+          const b=updateBox(actors,n++,u,v,3.3,4.9,Math.PI/2-(o.ang||0),base,base+2.25);
           b.disc=false;b.owner=o;
           candidates.push(b);
           continue;
@@ -933,6 +948,13 @@ const CONTACT3 = (function(){
     const f=G.inBuilding?0:(player?G.floor:(o.floor===1?1:0));
     const dx=(o.x-fromX)/unit,dz=(o.y-fromZ)/unit;
     let x=fromX/unit,z=fromZ/unit;
+    if(player&&!f&&!G.inBuilding&&!o.deck&&!G.inPipe&&!BAYRAIL.active()&&
+       newBayRoads.move(o,x,z,dx,dz))return;
+    if(!player&&restrictedFootway(x+dx,z+dz,f)&&!restrictedFootway(x,z,f)){
+      o.x=fromX;o.y=fromZ;o.vx=o.vy=0;
+      if(o.path)o.path.length=0;
+      return;
+    }
     const scale=player?1:clamp(o.look?.scale||1,.7,1.25);
     const cat=!player && (o.role==='dog' || o.def?.eye!=null || o.stray!=null);
     const catSize=o.role==='dog'?1.46:(o.id||o.idx)==='fat'?1.14:(o.id||o.idx)==='kitten'?.82:1;
@@ -950,6 +972,18 @@ const CONTACT3 = (function(){
     const maxY=player?max(12,(o.siteY||0)+(o.jumpY||0)+2):12;
     near(x+min(dx,0)-pad,z+min(dz,0)-pad,x+max(dx,0)+pad,z+max(dz,0)+pad,-1,maxY,f);
     if(player)actorBodies(x,z,dx,dz,f);
+    else if(!f && !G.inBuilding && G.pursuit?.units?.length && o.role!=='tank'){
+      let tn=0;
+      for(const u of G.pursuit.units){
+        if(u.role!=='tank' || u.dead)continue;
+        const ux=u.x/unit,uz=u.y/unit;
+        if(abs(ux-x)>5 || abs(uz-z)>5)continue;
+        const base=terrain(ux,uz,0);
+        const b=updateBox(actors,tn++,ux,uz,3.3,4.9,Math.PI/2-(u.ang||0),base,base+2.25);
+        b.disc=false;b.owner=u;
+        candidates.push(b);
+      }
+    }
     if(entering)for(let i=candidates.length-1;i>=0;i--){
       if(candidates[i].owner===entering)candidates.splice(i,1);
     }
@@ -1033,6 +1067,7 @@ const CONTACT3 = (function(){
       if(y!=null)return y;
     }
     if(!deck)return terrain(x,z,0);
+    if(deck.roof)return deck.y;
     const top=window.CR3?.deckYAt?.(deck.h,x,z);
     if(top!=null)return top;
     if(deck.y<=CITYDECK.bankLimit)return terrain(x,z,0);
@@ -1262,7 +1297,7 @@ const CONTACT3 = (function(){
       for(const b of list){
         if(x<b.x0-r || x>b.x1+r || z<b.z0-r || z>b.z1+r || b.owner?.broken)continue;
         // 从梯脚正面走上踏步时，鼻尖先于脚跨过边沿。侧梁、尾巴和镜头仍按实体检测。
-        if(b.walkFrom!==undefined && footX>=b.walkFrom)continue;
+        if(b.walkFrom!==undefined && (b.walkFrom<0?footX<=b.walkFrom:footX>=b.walkFrom))continue;
         if(!b.grade){
           if(b.low<y1 && b.high>y0)contact(b,x,z,r);
           continue;
@@ -1343,6 +1378,14 @@ const CONTACT3 = (function(){
     return first;
   }
   function cameraFraction(from,to,base,pad){
+    if(rat.bayTunnel&&!G.inBuilding){
+      for(let i=1;i<=24;i++){
+        const t=i/24,x=from.x+(to.x-from.x)*t,z=from.z+(to.z-from.z)*t;
+        const p=newBayRoads.project(x,z);
+        if(!p||p.d>2.54||!p.ramp&&from.y+(to.y-from.y)*t>p.y+3.08)return (i-1)/24;
+      }
+      return 1;
+    }
     if(activePlan?.airport&&G.inBuilding)base=CITYGAME.floorBaseY();
     if(rat.deck || (typeof BAYRAIL!=='undefined' && BAYRAIL.active()))return 1;
     let earliest=1;
@@ -1465,7 +1508,7 @@ const CONTACT3 = (function(){
             const {u,v,c,s,space}=frame;
             const a=origin.x-root.position.x,b=origin.z-root.position.z;
             const x=u+a*c+b*s,z=v+b*c-a*s;
-            const q=space.bend(x,z,r,origin.y-frame.y);
+            const q=space.bend(x,z,r,origin.y-frame.y+(frame.lift||0));
             dx=(q.x-x)*c-(q.z-z)*s;dz=(q.x-x)*s+(q.z-z)*c;
           }else{
             const q=bend(origin.x,origin.z,r,origin.y-base);
@@ -1628,16 +1671,16 @@ const CONTACT3 = (function(){
   function sight(x0,z0,x1,z1,ignore=null){
     x0/=unit;z0/=unit;x1/=unit;z1/=unit;
     const dx=x1-x0,dz=z1-z0,steps=Math.ceil(Math.hypot(dx,dz)*3);
-    const base=terrain(x0,z0,G.floor)+.21;
+    const y0=terrain(x0,z0,G.floor)+.28, y1=terrain(x1,z1,G.floor)+.28, dy=y1-y0;
     for(let i=1;i<steps;i++){
       const u=Math.floor(x0+dx*i/steps),v=Math.floor(z0+dz*i/steps);
       if(!solidTile(u,v,G.floor))continue;
-      if(ray(atTile(u,v,G.floor),x0,base,z0,dx,0,dz,.001)<.999)return false;
+      if(ray(atTile(u,v,G.floor),x0,y0,z0,dx,dy,dz,.001)<.999)return false;
     }
-    near(min(x0,x1),min(z0,z1),max(x0,x1),max(z0,z1),base-.01,base+.01);
+    near(min(x0,x1),min(z0,z1),max(x0,x1),max(z0,z1),min(y0,y1)-.01,max(y0,y1)+.01);
     for(const b of candidates){
       if(ignore&&b.owner===ignore)continue;
-      const t=ray(b,x0,base,z0,dx,0,dz,.002);
+      const t=ray(b,x0,y0,z0,dx,dy,dz,.002);
       if(t>.001 && t<.999)return false;
     }
     return true;
@@ -1646,7 +1689,7 @@ const CONTACT3 = (function(){
     const layer=room(plan);
     const b=shape(panel||null,x,z,w,d,y-h/2,y+h/2,yaw,false);
     b.tile=!!panel&&panel.portal==null&&!panel.bypassTile;
-    if(panel && !panel.outer && Number.isFinite(panel.tx+panel.tz))layer.cells.set(key(panel.tx,panel.tz),panel);
+    if(panel && (!panel.outer || panel.parapet) && Number.isFinite(panel.tx+panel.tz))layer.cells.set(key(panel.tx,panel.tz),panel);
     layer.add(b);
     const i=Math.floor(x),j=Math.floor(z);
     const gx=i-plan.x0,gz=j-plan.y0;
@@ -1674,6 +1717,9 @@ const CONTACT3 = (function(){
   }
   return {physicalScene,get mouse(){return HERO3.active.body;},canFit,nearOwners,touches,cityPart,trackingPart,streetFurniture,record,capture,fixture,releaseFixture,syncFixture,hinge,bindLegacy,room,setRoom,blocked,resolve,move,aiBlocked,
     active,partition,wallFace,fitPose,fitStreet,clearance,cameraFraction,carYaw,carHit,carWheelHit,carSurfaceHeight,carUnderClearance,carBeltHeight,carWheelSpec,CAR_SAFE_SPEED,remember,carActor,fitTail,floorKind,stats,smash,sight,airClear,overheadClear,wall,breach,roomBlocked,
+    bayFixture(plan,x,z,w,d,low,high,yaw,disc,owner=null){
+      room(plan).add(shape(owner,x,z,w,d,low,high,yaw,disc));
+    },
     beginRoom(plan){
       rooms.delete(plan);
       const next=room(plan);
@@ -1683,6 +1729,16 @@ const CONTACT3 = (function(){
         for(let i=0;i<core.w;i++)for(let j=0;j<core.h;j++)
           next.cells.set(key(plan.x0+core.gx+i,plan.y0+core.gy+j),true);
       }
+      // Furniture occupies tiles for routing, but the player touches the
+      // actual seat edge and shelving, including the gap above the cushions.
+      if(plan.newBay)for(const b of BAY_INTERIORS.bays)if(b.level===plan.level){
+        const j=Math.floor(b.z-.8);
+        for(let i=Math.floor(b.x-2.45);i<=b.x+2.45;i++)
+          if(BAY_INTERIORS.bayCell(plan.level,i+.5,j+.5))next.cells.set(key(i,j),true);
+      }
+      // The metre grid is for planning. The gallery has its own curved
+      // lining, shop fittings and balustrades at their actual coordinates.
+      if(plan.bayReserved)for(const [x,z] of plan.bayReserved)next.cells.set(key(x,z),true);
       if(plan===activePlan)activeRoom=next;
       return next;
     },

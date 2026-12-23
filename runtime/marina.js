@@ -355,7 +355,9 @@ const TIDE_MARINA=(()=>{
     TIDE_MARINA_VISITORS.update(live,x,z);
     TIDE_MARINA_GARDEN.update(live);
     TIDE_MARINA_GATEWAY.update(live,x,z);
-    for(let i=0;i<lining.length;i++)lining[i].visible=live!==i&&!(i===1&&live===0);
+    const climbLv=inside()?CITYGAME.stairPlan()?.level??-1:-1;
+    for(let i=0;i<lining.length;i++)
+      lining[i].visible=live!==i&&climbLv!==i&&!(i===1&&(live===0||climbLv===0));
     plaza.visible=Math.hypot(x-m.axis,z-654)<223;
   }
   function stats(){

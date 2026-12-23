@@ -54,7 +54,7 @@ function createAchievements(quests,challenges){
   skill('reserve','留了一口','金丝熊用颊囊补给逃生');
   skill('ram','重货快递','卡皮巴拉用重物撞坏设施');
   skill('brush','全身而退','一局挣脱 3 次',3,(_,r)=>r?G.pursuit?.escapes||0:0);
-  skill('max','全城围捕','达到六级追击',6,(_,r)=>r?G.pursuit?.level||0:0);
+  skill('max','全城围捕','达到六级追击',6,(_,r)=>r?G.pursuit?.peak||0:0);
   skill('menu','换换口味','一局吃到咸鱼、咖啡豆和糯米团',3,(_,r)=>r?.tastes.size||0);
 
   // A partial collection of breeds or lines survives a restart. Every other

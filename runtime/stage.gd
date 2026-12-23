@@ -387,10 +387,10 @@ func set_quality(level: int, scale: float) -> void:
 			aa = preferred_aa()
 		if aa >= 3 and not forward_plus:
 			aa = 1
-		sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if shadow < 3 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if shadow == 0 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if shadow < 3 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 		sunlight.directional_shadow_split_1 = 0.28 if shadow < 3 else 0.12
 		sunlight.directional_shadow_blend_splits = shadow >= 3
-		sunlight.directional_shadow_max_distance = [23.0,32.0,42.0,60.0][graphics.get("shadow_range",shadow)]
+		sunlight.directional_shadow_max_distance = [18.0,28.0,42.0,60.0][graphics.get("shadow_range",shadow)]
 		RenderingServer.directional_shadow_atlas_set_size([1024,1536,2048,4096][shadow],true)
 		# Each property immediately reconfigures render buffers. Leave the
 		# previous AA method before switching between temporal and MSAA.
@@ -410,14 +410,14 @@ func set_quality(level: int, scale: float) -> void:
 			viewport.msaa_3d = Viewport.MSAA_4X
 		elif aa == 1:
 			viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
-		min_scale = min_temporal_scale if aa == 4 else .5 if aa >= 3 else .45
+		min_scale = min_temporal_scale if aa == 4 else .5 if aa >= 3 else .40
 		max_scale = max_temporal_scale if aa == 4 else 1.
 		viewport.fsr_sharpness = 1.-graphics.get("sharpness",.78)
 		previous_scale = -1.0
 	if abs(previous_scale-scale) > 0.001:
 		previous_scale = scale
 		var pixel_ratio = maxf(1.0, get_window().content_scale_factor)
-		var cap = minf(1.0, [1.0,1.25,1.55,1.90][level]/pixel_ratio)
+		var cap = minf(1.0, [0.95,1.35,1.60,1.90][level]/pixel_ratio)
 		viewport.scaling_3d_scale = clampf(cap*scale,min_scale,max_scale)
 
 func vector(a: Array, offset: int=0) -> Vector3:
@@ -541,6 +541,7 @@ func _ensure_tv_feed() -> void:
 	tv_feed.size = Vector2i(1280, 720)
 	tv_feed.disable_3d = true
 	tv_feed.gui_disable_input = true
+	tv_feed.msaa_2d = Viewport.MSAA_4X
 	tv_feed.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(tv_feed)
 	tv_canvas = NewsArt.new()

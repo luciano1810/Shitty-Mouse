@@ -79,9 +79,10 @@ const TIDE_SITE=(()=>{
     if(u<908+moveX||v<287+moveZ||landing(u,v)||marina.district(u,v))return false;
     const [a,b]=local(u,v);
     u-=moveX;v-=moveZ;
+    // 北岸接停机坪，西南角从海堤起算，避免把码头尽头切进机场。
     return (a>=-37&&a<=165&&b>=-26&&b<=110) ||
-      v>=297&&u>=1113 || v>=343&&u>=987 && (u>=1088||v>354+Math.max(0,1050-u)*.43) ||
-      v>=465 && u>=914;
+      v>=297&&u>=1110 || v>=343&&u>=987 && (u>=1088||v>354+Math.max(0,1050-u)*.43) ||
+      v>=465 && u>=984;
   }
   // The following surveys are already in metres. Translate each district
   // as a unit so its buildings, berths and walkable paths remain coincident.

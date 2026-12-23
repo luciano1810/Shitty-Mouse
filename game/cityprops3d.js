@@ -830,7 +830,7 @@ function makeSignAtlas(){
     g.strokeRect(p.x + 12, p.y + 12, cell - 24, cell - 24);
   }
 
-  // 仍使用同一张站牌图集。街区名使用完整地块归属，避免把白帆北岸等
+  // 仍使用同一张站牌图集。街区名使用完整地块归属，避免把白帆北等
   // 地名折叠成与主城相同的“住宅区”，也不为每块地名牌创建新材质。
   for(const d of getCity()?.districts||[]){
     const panel=districtPalettes.get(d.id)?.plate;

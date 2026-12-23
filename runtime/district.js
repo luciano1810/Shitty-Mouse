@@ -326,7 +326,7 @@ const TIDE_DISTRICT=(()=>{
     const all=new Map(CITY3D.districts.map(d=>[d.id,{d,left:0,done:false}]));
     for(const b of CITY3D.allBuildings){
       const p=plot(b);
-      p.block=all.get(b.district)||all.get(CITY3D.districtAt(p.x,p.z)?.id)||all.get('oldtown');
+      p.block=all.get(CITY3D.districtAt(p.x,p.z)?.id)||all.get(b.district)||all.get('oldtown');
       p.block.left++;
       queue.push(p);
     }

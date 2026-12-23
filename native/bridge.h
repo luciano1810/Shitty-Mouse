@@ -88,5 +88,6 @@ public:
     bool rgba(int id, uint8_t *p,int width,int height,bool flip);
     size_t memory() const;
 };
+void set_macos_game_input(bool active);
 #endif
 }

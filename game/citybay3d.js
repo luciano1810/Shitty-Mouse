@@ -225,6 +225,8 @@ const CBAY = (function () {
     const {uv,pos,idx}=sbin;
     CITYPARTS.mark(sbin,pos.length);
     const n=sheet.count++,x=(n%cols)*cw,y=Math.floor(n/cols)*ch;
+    // Fit the artwork inside its atlas cell at the physical panel aspect.
+    const aw=house?cw-6:Math.min(cw-6,(ch-6)*w/h),ah=house?ch-6:aw*h/w;
     g.save();g.translate(x,y);
     g.fillStyle=bg;g.fillRect(0,0,cw,ch);
     if(house){
@@ -233,10 +235,18 @@ const CBAY = (function () {
       g.font='bold 31px "PingFang SC","Microsoft YaHei",sans-serif';
       g.fillText(text,cw/2,ch/2,cw-22);
     }else{
-      g.lineWidth=4;g.strokeStyle=ink;g.strokeRect(9,9,494,150);
+      g.lineWidth=Math.max(1,ah*.021);g.strokeStyle=ink;
+      const pad=ah*.04;
+      g.strokeRect((cw-aw)/2+pad,(ch-ah)/2+pad,aw-2*pad,ah-2*pad);
       g.fillStyle=ink;g.textAlign='center';g.textBaseline='middle';
-      g.font='bold 66px "PingFang SC","Microsoft YaHei",sans-serif';g.fillText(text,256,sub?62:84,464);
-      if(sub){g.font='bold 29px "PingFang SC",sans-serif';g.fillText(sub,256,122,456);}
+      const line=(s,at,size)=>{
+        const units=Array.from(s).reduce((n,c)=>n+(c.charCodeAt(0)<128?.62:1),0);
+        const px=Math.floor(Math.min(ah*size,(aw-4*pad)/Math.max(1,units)));
+        g.font='bold '+px+'px "PingFang SC","Microsoft YaHei",sans-serif';
+        g.fillText(s,cw/2,ch/2+ah*at);
+      };
+      line(text,sub?-.135:0,sub?.42:.58);
+      if(sub)line(sub,.235,.206);
     }
     g.restore();
     const len=Math.hypot(dx,dz)||1;dx/=len;dz/=len;
@@ -244,7 +254,7 @@ const CBAY = (function () {
       const start=pos.length/3;
       for(const j of [-1,1])for(const k of [-1,1]){
         pos.push(p.x+side*(dx*.038+dz*w*.5*k),p.y+j*h*.5,p.z+side*(dz*.038-dx*w*.5*k));
-        uv.push((x+cw/2+k*(cw/2-3))/2048,1-(y+ch/2-j*(ch/2-3))/2048);
+        uv.push((x+cw/2+k*aw/2)/2048,1-(y+ch/2-j*ah/2)/2048);
       }
       idx.push(start,start+1,start+2,start+1,start+3,start+2);
       if(house){
@@ -466,6 +476,7 @@ const CBAY = (function () {
       face(-w*.17,-d*.19,h+.58,w*.33,d*.26,.63,'#899293',false,true);
       face(w*.24,-d*.21,h+.48,.63,.8,.48,'#acada1',false,true);
     }
+    ROOFS3.house(b,red,dock,ns,sign,w,d,(x,y,z,l,h,t,c)=>box(x,y,z,l,h,t,c,false,true));
     frontage=[];
     for(const side of [-1,1]){
       const v=side*(d*.5+.075);
@@ -1018,6 +1029,8 @@ const CBAY = (function () {
     const {half,retainingHeight}=city.railSection;
     const groundStops=rail.stations.filter(st=>st.atGrade);
     const v=(s,o,h)=>{const p=at(s,o);p.y+=h;return p;};
+    const flare=s=>BAYTRACK.spread(rail,s);
+    const track=(s,o,h)=>v(s,o+Math.sign(o)*flare(s),h);
     const n=Math.ceil(L/1.25);
     const onPlatform=s=>rail.stations.some(st=>Math.abs(st.s-s)<20.5);
     // 同一根轨枕和扣件共用磨损程度。沿里程取固定样色，复用原有实例批次。
@@ -1029,7 +1042,8 @@ const CBAY = (function () {
       const low=a>=(rail.portal||0) && at(a).y<retainingHeight;
       const aerial=!rail.underground && a>=(rail.portal||0) && !grade && !low && !onPlatform(mid) && at(mid).y>=2.2;
       const aerialStation=!rail.underground && a>=(rail.portal||0) && !grade && !low && onPlatform(mid) && at(mid).y>=2.2;
-      const strip=(off,y,w,h,c,near=false)=>segment(v(a-.018,off,y),v(b+.018,off,y),w,h,c,false,near);
+      const extra=flare(mid);
+      const strip=(off,y,w,h,c,near=false)=>segment(track(a-.018,off,y),track(b+.018,off,y),w+(off?0:2*extra),h,c,false,near);
       const drain=TideSewer.railDoor;
       const cutDrain=rail.id===drain.line && a-.055<drain.s+drain.half && b+.055>drain.s-drain.half;
       const besideDrain=(off,y,width,height,tint)=>{
@@ -1064,8 +1078,8 @@ const CBAY = (function () {
           const t=j?(a+b)*.5:a;
           const wear=Math.imul((2*i+j)*3+side,0x9e3779b1)>>>29;
           const y=profile.sleeperTop-.137/2;
-          piece(segment(v(t,.29*side,y),v(t,2.43*side,y),.206,.137,sleeper[wear],false,true),t);
-          for(const off of gauges)piece(segment(v(t,(off-.155)*side,.028),v(t,(off+.155)*side,.028),.13,.05,clips[wear],false,true),t);
+          piece(segment(track(t,.29*side,y),track(t,2.43*side,y),.206,.137,sleeper[wear],false,true),t);
+          for(const off of gauges)piece(segment(track(t,(off-.155)*side,.028),track(t,(off+.155)*side,.028),.13,.05,clips[wear],false,true),t);
         }
         const wire=strip(1.36*side,3.19,.035,.043,'#4a4e50',true);
         if(aerial||aerialStation)BAYTRACK.recordStructure(rail,'wire',side,mid,wire,aerialStation);
@@ -1080,11 +1094,11 @@ const CBAY = (function () {
         }
         if(hi>lo)for(const k of [-1,1]){
           // 挡墙下沿也接到站台板，体型最小的金丝熊不会从两者的接缝钻进轨道。
-          if(grade)railContact(segment(v(lo-.018,k*2.84,-.01),v(hi+.018,k*2.84,-.01),.17,.37,'#99a2a2'));
-          const fence=segment(v(lo-.018,k*2.94,.62),v(hi+.018,k*2.94,.62),.14,1.3,'#657d81');
-          segment(v(lo-.018,k*2.94,1.31),v(hi+.018,k*2.94,1.31),.14,.075,'#d6d7c3');
+          if(grade)railContact(segment(track(lo-.018,k*2.84,-.01),track(hi+.018,k*2.84,-.01),.17,.37,'#99a2a2'));
+          const fence=segment(track(lo-.018,k*2.94,.62),track(hi+.018,k*2.94,.62),.14,1.3,'#657d81');
+          segment(track(lo-.018,k*2.94,1.31),track(hi+.018,k*2.94,1.31),.14,.075,'#d6d7c3');
           if(grade)railContact(fence);
-          const A=v(lo,k*2.82,-.28),B=v(hi,k*2.82,-.28);
+          const A=track(lo,k*2.82,-.28),B=track(hi,k*2.82,-.28);
           if(Math.max(A.y,B.y)>.1){
             const wall=segment(pt(A.x,A.y/2,A.z),pt(B.x,B.y/2,B.z),.27,Math.max(A.y,B.y)+.25,'#859495');
             if(grade)railContact(wall);
@@ -1093,13 +1107,20 @@ const CBAY = (function () {
       }
       if(rail.underground || a<rail.portal){
         const st=rail.stations.find(s=>Math.abs(s.s-(a+b)/2)<20.5);
-        const wide=!!st,w=wide?8.64:3.62,h=wide?10.4:4.49;
+        const wide=!!st,w=wide?8.64:3.62+extra;
+        // The market stair descends through the old southern tunnel cap.
+        // Behind the B3 end wall only the B4 train envelope needs a roof.
+        const market=st?.id==='central-b',southEnd=market&&b+.055>st.s+14;
+        const h=market?(southEnd?4.54:8.91):wide?10.4:4.49;
         // 地下梯井穿过隧道侧墙和顶板。按整段（含搭接）投影，不能只在
         // 站厅门中心挖一格，否则转角、第二跑与休息平台仍会被上层封住。
         const link=wide && BAYENTRY.layout(city,st),origin=st?.s??0,u=a-.055-origin,vEnd=b+.055-origin;
         const roof=wide?Math.min(w+.23,link.edge(u,vEnd)):w+.23;
         const side=st?.side||1;
-        const wall=(o,y,width,high,c,glow=false)=>segment(v(a-.055,o,y),v(b+.055,o,y),width,high,c,glow);
+        const wall=(o,y,width,high,c,glow=false)=>{
+          const point=s=>v(s,o+(wide||!o?0:Math.sign(o)*(flare(s)-extra)),y);
+          return segment(point(a-.055),point(b+.055),width+(extra&&!wide&&!o?.48:0),high,c,glow);
+        };
         wall(0,-.89,w*2+.4,.26,'#444e5a');
         wall(side*(roof-w-.23)/2,h,roof+w+.23,.33,'#46515c');
         for(const k of [-1,1]){
@@ -1119,23 +1140,26 @@ const CBAY = (function () {
           if(opening || inset){
             wall(k*w,2.05,.31,6.16,'#c3b7a3');
             // 站台层保持封闭，站厅层的墙退到梯井一侧，过梁不横穿梯段。
-            if(!opening)wall(k*(roof-.16),7.79,.31,5.36,'#c3b7a3');
-            else if(!inset)wall(k*w,9.38,.31,2.05,'#798995');
+            if(!opening)wall(k*(roof-.16),(5.11+h)/2,.31,h-5.11,'#c3b7a3');
+            else if(!inset)wall(k*w,(8.355+h)/2,.31,h-8.355,'#798995');
           }else wall(k*w,h*.5-.42,.31,h+.97,wide?'#c3b7a3':'#817f7d');
           if(!opening)wall(k*(w-.19),1.44,.078,.22,rail.color,true);
           if(wide){
             if(!opening)wall(k*(w-.19),3.34,.115,.16,'#ded4be');
             if(i%3===0)wall(k*2.59,4.79,.19,.08,'#ffefc0',true);
           }else{
-            wall(k*3.13,3.92,.89,.27,'#52656e');
-            wall(k*3.28,.45,.26,.43,'#374756');
-            if(i%5===0)wall(k*3.3,3.38,.115,.185,'#f6e5c1',true);
+            wall(k*(3.13+extra),3.92,.89,.27,'#52656e');
+            wall(k*(3.28+extra),.45,.26,.43,'#374756');
+            if(i%5===0)wall(k*(3.3+extra),3.38,.115,.185,'#f6e5c1',true);
           }
         }
         if(i>0 && wide!==onPlatform(a-(b-a)/2)){
-          const p=at(a);
-          segment(v(a,-8.7,7.45),v(a,8.7,7.45),.31,5.98,'#657683');
-          for(const k of [-1,1])segment(v(a,k*3.6,1.83),v(a,k*8.7,1.83),.31,5.6,'#7c9498');
+          const prev=rail.stations.find(q=>Math.abs(q.s-(a-(b-a)/2))<20.5);
+          if(prev?.id!=='central-b'){
+            const top=market?8.91:10.44;
+            segment(v(a,-8.7,(4.46+top)/2),v(a,8.7,(4.46+top)/2),.31,top-4.46,'#657683');
+          }
+          for(const k of [-1,1])segment(v(a,k*(3.6+flare(a)),1.83),v(a,k*8.7,1.83),.31,5.6,'#7c9498');
         }
       }
     }
@@ -1192,16 +1216,16 @@ const CBAY = (function () {
     for(let s=3;s<L;s+=18.5){
       if(onPlatform(s) || s<(rail.portal||0))continue;
       const side=Math.floor(s/18.5)%2?1:-1;
-      const p=at(s,side*2.74);
+      const p=track(s,side*2.74,0);
       const aerial=!rail.underground && !rail.byGroundStation(s) && p.y>=2.2;
       const m1=post(p,p.y,p.y+3.83,.122,'#465861');
-      const m2=segment(v(s,2.79*side,3.75),v(s,-1.83*side,3.75),.121,.128,'#58646c');
+      const m2=segment(track(s,2.79*side,3.75),track(s,-1.83*side,3.75),.121,.128,'#58646c');
       if(aerial){
         BAYTRACK.recordStructure(rail,'mast',side,s,m1);
         BAYTRACK.recordStructure(rail,'mast',side,s,m2);
       }
       for(const e of [-1,1]){
-        const drop=segment(v(s,1.36*e,3.72),v(s,1.36*e,3.19),.055,.06,'#4a595d',false,true);
+        const drop=segment(track(s,1.36*e,3.72),track(s,1.36*e,3.19),.055,.06,'#4a595d',false,true);
         if(aerial)BAYTRACK.recordStructure(rail,'mast',side,s,drop);
       }
     }
@@ -1215,7 +1239,7 @@ const CBAY = (function () {
         post(p,support.marine?-1.65:-.25,p.y-1.4,1.15,'#8898a1');
         if(support.marine)post(p,-1.06,.28,2.14,'#546876');
         else post(p,0,.7,1.6,'#546876');
-        segment(v(support.s,-2.85,-1.39),v(support.s,2.85,-1.39),1.27,.55,'#819199');
+        segment(track(support.s,-2.85,-1.39),track(support.s,2.85,-1.39),1.27,.55,'#819199');
       };
       if(destructible){
         CITYPARTS.group('viaductPier',o=>{
@@ -1259,7 +1283,7 @@ const CBAY = (function () {
       const title=dep?'T1   出发   2F':h.id==='fy-arr-in'?'T1   到达   1F':
         citybound?'↑  白帆大桥':h.id==='fy-arr-out'?'↑  双岛大桥':info.exit?h.name:'↑  高速入口';
       const sub=dep?'06   /   DEPARTURES':h.id==='fy-arr-in'?'06   /   ARRIVALS':
-        citybound?'白帆岛   /   市区':h.id==='fy-arr-out'?'环湾高速   /   青岬岛':
+        citybound?'白帆岛   /   市区':h.id==='fy-arr-out'?'环湾高速   /   清岬岛':
         info.exit?'出口  '+info.number+'    '+info.street:info.street+'    环湾高速';
       CITYPARTS.group('sign',()=>{
         for(const k of [-1,1])post(v(k*edge,0),p.y,p.y+3.97,.113,'#688694');

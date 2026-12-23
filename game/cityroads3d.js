@@ -1637,6 +1637,7 @@ function onFace(f,x,z,pad=0){
   return true;
 }
 function carriageAt(x,z,self=-2,pad=0){
+  if(city.site&&typeof newBayRoads!=='undefined'&&newBayRoads.paving(x,z))return false;
   const list=streetFaces.get(faceKey(x,z));
   if(list)for(const f of list)if(f.kind===CAR&&f.owner!==self&&onFace(f,x,z,pad))return true;
   return false;
@@ -1823,6 +1824,8 @@ function indexStreetFaces(){
   // 地铁明挖口和地下车站的电梯、梯井始终保留真实开口。
   const cut=city.railCut;
   if(cut)indexFace(rectFace(cut.x0,cut.z0,cut.x1,cut.z1),RESERVED,-1,null,null,null);
+  if(typeof newBayRoads!=='undefined'&&city.site)for(const [l,t,r,b] of newBayRoads.cover)
+    indexFace(rectFace(l,t,r,b),RESERVED,-1,null,null,.013);
   for(const hole of city.stationCuts||[])if(hole.points?.length===4)
     indexFace(footprint(hole.points.map(([x,z])=>({x,z}))),RESERVED,-1,null,null,null);
 }
@@ -1939,7 +1942,7 @@ function buildEntrancePaths(){
   let id=-10;
   for(const b of city.allBuildings||city.buildings||[]){
     const e=b.entrance,span=b.path;
-    if(!e||!Number.isInteger(span)||span<1||b.airport||b.marina)continue;
+    if(!e||!Number.isInteger(span)||span<1||b.airport||b.marina||b.newBay)continue;
     const dir=b.dir||e.dir,dx=dir==='E'?1:dir==='W'?-1:0,dz=dir==='N'?-1:dir==='S'?1:0;
     if(!dx&&!dz)continue;
     const x=e.x+.5-dx*.5,z=e.y+.5-dz*.5;
@@ -2296,7 +2299,39 @@ function buildBase(){
       const p=i?l.points:[[0,NEW_Y],[NEW_X,NEW_Y],[NEW_X,0]].concat(l.points.slice(1));
       land(p,city.lagoons[i],i===0?city.railCut:null,i);
     });
-    if(city.fringe)land(city.fringe.ring,null,null,-1);
+    if(city.site&&typeof newBayRoads!=='undefined'){
+      // Keep the plaza at its pedestrian height, with the same concrete and
+      // world-space texture coordinates as the neighbouring city ground.
+      const plaza=new Bucket();
+      function patch(l,t,r,b,y){
+        const quad=[[l,y,t],[l,y,b],[r,y,b],[r,y,t]];
+        plaza.quad(...quad,[0,1,0],quad.flatMap(([x,,z])=>[x/12,-z/12]),[1,1,1]);
+      }
+      for(const [l,t,r,b] of newBayRoads.pavingAreas)patch(l,t,r,b,.038);
+      // The recessed sills sit just below the inner gallery floor.
+      for(const {w,cx,cz,nz} of newBayArcades){
+        const half=(w-3.26)/2,z=cz-nz*1.43;
+        patch(cx-half,z-1.43,cx+half,z+1.43,.035);
+      }
+      const mesh=new THREE.Mesh(plaza.geometry(),mats.base);
+      mesh.receiveShadow=true;
+      baseGroup.add(mesh);
+    }
+    if(city.fringe){
+      land(city.fringe.ring,null,null,-1);
+      // 最外一格接到环城街的路边。沿用外围地面的世界 UV，四角共用斜边。
+      const rim=new Bucket();
+      const corners=d=>[[d,d],[d,NEW_Y-d],[NEW_X-d,NEW_Y-d],[NEW_X-d,d]]
+        .map(([x,z])=>[x,d?0:Y_BASE,z]);
+      const outer=corners(0),inner=corners(1);
+      for(let i=0;i<4;i++){
+        const j=(i+1)%4,face=[outer[i],outer[j],inner[j],inner[i]];
+        rim.quad(...face,[0,1,0],face.flatMap(([x,,z])=>[x/12,-z/12]),[1,1,1]);
+      }
+      const mesh=new THREE.Mesh(rim.geometry(),mats.base);
+      mesh.receiveShadow=true;
+      baseGroup.add(mesh);
+    }
     return;
   }
   // 右侧长条 x=99..COLS
@@ -2828,6 +2863,7 @@ function buildPolyGround(road){
     }
     pt.walkY=h;
   }
+  if(road.seamStart!=null && city.fringe)joinOldStreet(road,baseCol.map(v=>v*.35),walkCol);
   let lampAcc=0,drainAcc=0,lampSide=1;
 
   for (let i = 0; i < road.samples.length - 1; i++){
@@ -2838,7 +2874,7 @@ function buildPolyGround(road){
     const angle = Math.atan2(b.z - a.z, b.x - a.x);
     const pid = road.polyIndex;
     const oldDist=Math.hypot(Math.max(-midX,0,midX-NEW_X),Math.max(-midZ,0,midZ-NEW_Y));
-    const ease=clamp(oldDist/19,0,1);
+    const ease=smoothstep(oldDist/19);
     const paving=road.seam || oldDist<19 ? baseCol.map(v=>v*(.35+.65*ease)) : baseCol;
     const along=(a.d+b.d)*.5;
     let nearIx = false;
@@ -2873,7 +2909,8 @@ function buildPolyGround(road){
       [0, a.d/6, road.width/6, a.d/6, road.width/6, b.d/6, 0, b.d/6],
       paving,midX,midZ,true,a.carriage?surfaceCuts(a.carriage,pid,CAR):null);
 
-    if (!cross){
+    const retired=city.site&&typeof newBayRoads!=='undefined'&&newBayRoads.replaced(road.id,midX,midZ);
+    if (!cross&&!retired){
       // 窄巷留白，普通街只刷一根短虚线。双黄、边线和分道线只用于干道。
       // 按里程裁切每一段，过弯或曲线采样加密时也保持相同节距。
       function dash(off,width,color,period,painted){
@@ -2926,7 +2963,10 @@ function buildPolyGround(road){
             addPolyStrip('walk', a, b, Math.min(o0, o1), Math.max(o0, o1), a.walkY, walkCol, 2.25,b.walkY,cuts);
             if(Math.max(a.walkY,b.walkY)<.105){
               const s=side*(half+.55);
-              addPolyStrip('paint',a,b,s-.17,s+.17,a.walkY+.003,[.58,.41,.164],1.2,b.walkY+.003,cuts);
+              // 盲道凸起在接坡端收平。
+              const ya=a.walkY+(a.d===road.seamStart?0:.003);
+              const yb=b.walkY+(b.d===road.seamStart?0:.003);
+              addPolyStrip('paint',a,b,s-.17,s+.17,ya,[.58,.41,.164],1.2,yb,cuts);
             }
           }
           if (road.verge > 0.04){
@@ -2953,7 +2993,7 @@ function buildPolyGround(road){
         }
       }
 
-      if(cross)continue;
+      if(cross||retired)continue;
       // 路灯：按 class 密度
       if (road.lamps > 0){
         lampAcc += len;
@@ -2962,7 +3002,7 @@ function buildPolyGround(road){
           const off = half + Math.max(0.35, road.walk + 0.28);
           const lx = midX + a.nx * lampSide * off;
           const lz = midZ + a.nz * lampSide * off;
-          if(!inOldCity(lx,lz)&&!city.buildingAt?.(lx,lz)&&!carriageAt(lx,lz,pid,.18))
+          if(!(lx>578&&lx<658&&lz>187&&lz<248)&&!inOldCity(lx,lz)&&!city.buildingAt?.(lx,lz)&&!carriageAt(lx,lz,pid,.18))
             addGroundLamp(lx,lz,angle,(a.walkY+b.walkY)*.5,lampSide,GLOW);
           lampSide = -lampSide;
         }
@@ -3039,6 +3079,10 @@ function streetSample(road,d){
   return {x:lerp(a.x,b.x,u),z:lerp(a.z,b.z,u),nx:lerp(a.nx,b.nx,u),nz:lerp(a.nz,b.nz,u),d};
 }
 function safeLanding(road,along){
+  if(city.site&&typeof newBayRoads!=='undefined'){
+    const p=streetSample(road,along);
+    if(newBayRoads.ramp(p.x,p.z,1.6)||newBayRoads.replaced(road.id,p.x,p.z))return false;
+  }
   if(road.walk<.63)return false;
   const half=road.width*.5;
   for(const gap of [-.79,0,.79]){
@@ -3128,7 +3172,44 @@ function buildPolyCrosswalks(){
   }
 }
 
-/* 老街路口。街面和缓坡只向外延伸，保留老城原有的转角和碰撞体。 */
+// 从老城路口边缘放坡，对齐外街实际宽度（堤岸街巷比老街窄）。
+function joinOldStreet(road,asphalt,walk){
+  const start=road.seamStart===0;
+  const p=start?road.samples[0]:road.samples.at(-1);
+  const dx=start?p.tx:-p.tx,dz=start?p.tz:-p.tz;
+  const inner={x:p.x-dx,z:p.z-dz},half=road.width/2;
+  const point=(u,v,h)=>[inner.x+u*dx-v*dz,h,inner.z+u*dz+v*dx];
+  function strip(name,l,r,left,right,h,color,scale){
+    const face=[point(0,l,0),point(0,r,0),point(1,right,h),point(1,left,h)];
+    if(l===r){
+      streetBucket(inner.x,inner.z,name).tri(face[0],[...face[2],(right-left)/scale,1/scale],
+        [...face[3],0,1/scale],gradeNormal(inner,p,0,h),color);
+      return;
+    }
+    addChunkQuad(name,...face,gradeNormal(inner,p,0,h),
+      [0,0,(r-l)/scale,0,(right-left)/scale,1/scale,0,1/scale],
+      color,inner.x+dx*.5,inner.z+dz*.5);
+  }
+  strip('asphalt',-1.5,1.5,-half,half,road.surfaceY,asphalt,6);
+  for(const side of [-1,1]){
+    // 四角的两条坡道按对角线拼合，不叠放两层人行道。
+    const [x,,z]=point(1,side*2.5,0);
+    const corner=dx?Math.min(z,NEW_Y-z)<.01:Math.min(x,NEW_X-x)<.01;
+    const a=corner?1.5:2.5,b=corner?2.5:half+.2+road.walk;
+    // 补齐坡道侧面，低机位横看路缘时不露底。
+    function edge(v,w,low,sign){
+      const base=point(1,w,low),top=point(1,w,p.walkY);
+      streetBucket(inner.x,inner.z,'paint').tri(point(0,v,0),sign>0?base:top,sign>0?top:base,
+        [-dz*sign,0,dx*sign],walk);
+    }
+    edge(side*1.5,side*half,road.surfaceY,-side);
+    if(!corner)edge(side*a,side*b,Y_BASE,side);
+    if(side<0)strip('walk',-a,-1.5,-b,-half,p.walkY,walk,2.25);
+    else strip('walk',1.5,a,half,b,p.walkY,walk,2.25);
+  }
+}
+
+/* 老街路口的横道只在外街绘制一次。 */
 function buildSeamAprons(){
   if(city.landforms){
     for(const road of polyRoads){
@@ -4188,7 +4269,12 @@ api.pavingYAt=(x,z)=>{
   return h===(y??0)?y:h;
 };
 api.rawPaving=function(x,z){
-  if(!walkMask||!roadMask||x>=COLS||z>=ROWS||inOldCity(x,z))return null;
+  if(!walkMask||!roadMask||x>=COLS||z>=ROWS)return null;
+  if(inOldCity(x,z)){
+    const inset=Math.min(x,z,NEW_X-x,NEW_Y-z);
+    if(!city?.landforms||!city.fringe||inset>=1)return null;
+    return streetHeight(x,z)??Y_BASE*(1-inset);
+  }
   if(city?.landforms)return streetHeight(x,z);
   if(x<0||z<0)return null;
   const i=maskIndex(Math.floor(x),Math.floor(z));

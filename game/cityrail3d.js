@@ -4,7 +4,9 @@ const BAYRAIL = (function(){
   'use strict';
   const TILE=40, clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   const headway=30, dwell=10, accel=3.55, spacing=BAYTRACK.profile.spacing;
+  const islandSeats=[-3.7,4.4];
   const platformY=BAYTRACK.profile.platform, start=6, end=15.7, stairV=6.08;
+  const {trackEdge,platformEdge,platformEnd}=BAYTRACK.profile;
   const stringer=1.27,beamWidth=.18;
   const carFloor=.587,carOrigin=platformY-carFloor;
   const wheelRadius=.188,axleY=BAYTRACK.profile.railTop-carOrigin+wheelRadius;
@@ -47,6 +49,7 @@ const BAYRAIL = (function(){
     for(const l of city.railways){
       lines.set(l.id,l);
       l.stations.forEach(st=>{
+        st.island=st.hubId==='central';
         levels.set(st.id,st);
       });
     }
@@ -222,34 +225,57 @@ const BAYRAIL = (function(){
     };
     boards.push({st,dir,texture,faces,owner,g:cv.getContext('2d'),text:''});
   }
+  let boardCursor=0,boardPending=false,boardKey='',boardX=NaN,boardZ=NaN;
   function updateBoards(){
-    const tick=Math.floor(time);
-    if(lastBoard===tick)return;
-    lastBoard=tick;
-    let redrawn=0;
-    for(const b of boards){
-      const dist=Math.hypot(b.st.x-rat.x/TILE,b.st.z-rat.y/TILE);
+    const n=boards.length;
+    if(!n)return;
+    const rx=rat.x/TILE,rz=rat.y/TILE;
+    const under=(active?.y??0)<-.1;
+    const key=(active?active.st?.id||1:0)+':'+(under?1:0);
+    const moved=!(Math.hypot(rx-boardX,rz-boardZ)<=3);
+    const tick=Math.floor(time*4);
+    if(lastBoard===tick && !boardPending && key===boardKey && !moved)return;
+    lastBoard=tick;boardKey=key;
+    if(moved){boardX=rx;boardZ=rz;}
+    const strict=!!(typeof Tide!=='undefined'&&Tide.strictVerify);
+    const limit=strict?n:(active?4:2);
+    let redrawn=0,pending=false,nextCursor=boardCursor%n;
+    for(let i=0;i<n;i++){
+      const idx=(boardCursor+i)%n,b=boards[idx];
+      const dist=Math.hypot(b.st.x-rx,b.st.z-rz);
       const visible=!b.owner?.broken && !b.st._ruined && dist<49 &&
-        (!b.st.underground || (active?.y??0)<-.1);
-      for(const mesh of b.faces)mesh.visible=visible;
-      if(!visible)continue;
+        (!b.st.underground || under);
+      if(!visible){
+        for(const mesh of b.faces)mesh.visible=false;
+        continue;
+      }
       const fp=b.faces[0].position;
-      if(!active && dist>28)continue;
-      if(!active && dist>20 && typeof CL3!=='undefined' && !CL3.inView(fp.x,fp.z,4.5,fp.y))continue;
-      const info=arrival(b.st,b.dir),str=countdown(info);
-      if(b.text===str)continue;
-      if(redrawn>=1 && !(typeof Tide!=='undefined'&&Tide.strictVerify))continue;
-      redrawn++;
-      b.text=str;
-      const g=b.g,accent=ink(b.st,b.dir),svc=service(b.st,b.dir);
-      g.fillStyle='#0c1b24';g.fillRect(0,0,640,128);
-      g.fillStyle=accent;g.fillRect(0,0,9,128);
-      g.font='bold 44px "PingFang SC", sans-serif';g.textBaseline='middle';
-      g.fillText(svc?svc.line.code+'  '+routeTitle(svc):'请到 '+number(-b.dir)+' 站台乘车',25,65,397);
-      g.textAlign='right';g.fillStyle='#ffda93';g.font='bold 46px "PingFang SC",monospace';
-      g.fillText(str,613,65,170);g.textAlign='left';
-      b.texture.needsUpdate=true;
+      const live=!b.text || active || (dist<=28 && (dist<=20 || typeof CL3==='undefined' || CL3.inView(fp.x,fp.z,4.5,fp.y)));
+      if(live){
+        const info=arrival(b.st,b.dir),str=countdown(info);
+        if(b.text!==str){
+          if(redrawn<limit){
+            redrawn++;
+            nextCursor=(idx+1)%n;
+            b.text=str;
+            const g=b.g,accent=ink(b.st,b.dir),svc=service(b.st,b.dir);
+            g.fillStyle='#0c1b24';g.fillRect(0,0,640,128);
+            g.fillStyle=accent;g.fillRect(0,0,9,128);
+            g.font='bold 44px "PingFang SC", sans-serif';g.textBaseline='middle';
+            g.fillText(svc?svc.line.code+'  '+routeTitle(svc):'请到 '+number(-b.dir)+' 站台乘车',25,65,397);
+            g.textAlign='right';g.fillStyle='#ffda93';g.font='bold 46px "PingFang SC",monospace';
+            g.fillText(str,613,65,170);g.textAlign='left';
+            b.texture.needsUpdate=true;
+          }else{
+            pending=true;
+          }
+        }
+      }
+      const show=!!b.text;
+      for(const mesh of b.faces)mesh.visible=show;
     }
+    boardCursor=nextCursor;
+    boardPending=pending;
   }
   function station(st){
     const v=(u,d,h)=>pos(st,u,d,h);
@@ -282,14 +308,29 @@ const BAYRAIL = (function(){
     };
     const terminalEdge=TIDE_SITE.terminal.stationOffset;
     const hallEdge=attached?terminalEdge-.276:Infinity;
-    const cross=(u,l,r,y,t,h,c,emit=false)=>segment(level(u,l,y),level(u,Math.min(r,hallEdge),y),t,h,c,emit);
+    // The market slab starts at -7.52. Keep the B3 soffit and all
+    // longitudinal/transverse trim beneath it, including the end returns.
+    const market=st.id==='central-b',office=st.id==='central'?newBayTree.x-st.x:null;
+    const aisle=market?st.x-newBayMarketSteps.x:0;
+    const overhead=h=>market?h-.92*clamp((h-2.24)/1.38,0,1):h;
+    const cross=(u,l,r,y,t,h,c,emit=false)=>{
+      const top=overhead(y+h/2),bottom=overhead(y-h/2),mid=(top+bottom)/2;
+      segment(level(u,l,mid),level(u,Math.min(r,hallEdge),mid),t,top-bottom,c,emit);
+    };
     const span=(a,b,o,h,w,t,c,emit=false)=>segment(v(a,o,h),v(b,o,h),w,t,c,emit);
-    const hallSpan=(a,b,o,h,w,t,c,emit=false)=>segment(level(a,o,h),level(b,o,h),w,t,c,emit);
+    const hallSpan=(a,b,o,h,w,t,c,emit=false)=>{
+      const top=overhead(h+t/2),bottom=overhead(h-t/2),mid=(top+bottom)/2;
+      segment(level(a,o,mid),level(b,o,mid),w,top-bottom,c,emit);
+    };
     // 站厅从两侧站台上方跨线，楼面下方留出接触网和车顶净空。
     const link=BAYENTRY.layout(city,st);
     // 骑楼站等偏置入口的折角跨过了原来的站厅端墙。端墙连同柱基一起
     // 退到通道外，楼板随之延伸，保持外侧的连续围护。
     const left=Math.min(-6,link.lo-.88);
+    // At the crossing the stairs descend toward decreasing mileage. The
+    // opposite end of the hall extends over the platform to the lift.
+    const right=st.island?14:start;
+    st.hallRight=right;
     const approach=(u,side,pad)=>side===st.side && link.cut(u-pad,u+pad);
     st.hallLeft=left;
     // 各层独立的局部接触面，纵向是沿轨道里程，横向是站台偏移。
@@ -298,24 +339,39 @@ const BAYRAIL = (function(){
     if(attached)st.terminalLink=TIDE_STATION_LINK.build(root,platform,p0,p0.y+platformY);
     const floorCut=attached?7.83-hallEdge:0,capCut=attached?8.325-hallEdge:0;
     if(attached)hall.box((left+start)/2,hallEdge-.13,start-left,.14,0,1.16);
-    hall.box(left,-floorCut*.5,.12,15.54-floorCut,0,1.16);
-    hall.box(start,0,.14,9.36,0,1.12);
+    if(st.island){
+      for(const sign of [-1,1])hall.box(left,sign*4.51,.14,6.42,0,2.9);
+      if(market){
+        for(const [a,b] of [[-7.78,aisle-newBayMarketSteps.half],[aisle+newBayMarketSteps.half,7.78]]){
+          hall.box(right,(a+b)/2,.2,b-a,0,3.25);
+          cross(right,a,b,1.62,.2,3.24,'#e7e0d2');
+        }
+      }else hall.box(right,0,.14,15.54,0,3.9);
+    }else{
+      hall.box(left,-floorCut*.5,.12,15.54-floorCut,0,1.16);
+      hall.box(start,0,.14,9.36,0,1.12);
+    }
     function ceilingBar(a,b){
       LIGHT3.bar(root,(a.x+b.x)/2,(a.y+b.y)/2-.1,(a.z+b.z)/2,
         b.x-a.x,b.z-a.z,1.18,st,CITYPARTS.current());
     }
     const buildStationBody=()=>{
-    for(let i=left;i<start;i+=1.5){
-      const j=Math.min(start,i+1.5);
-      hallSpan(i-.022,j+.022,-floorCut*.5,-.21,15.66-floorCut,.42,'#d9d4c9');
+    for(let i=left;i<right;i+=1.5){
+      const j=Math.min(right,i+1.5);
+      if(st.island)baySlab(st,hallSpan,i,j,7.83,-.21,.42,'#d9d4c9');
+      else hallSpan(i-.022,j+.022,-floorCut*.5,-.21,15.66-floorCut,.42,'#d9d4c9');
       // 帆影两座站厅共用采光屋盖，保留檐下边梁和吊灯。
       const drawHallRoof=()=>{
-        if(hub!==marina?.hub)hallSpan(i-.03,j+.03,-capCut*.5,4.2,16.65-capCut,.25,dark);
+        if(st.island){
+          // The elevated concourse is already enclosed by the glazed saddle.
+          if(st.underground)baySlab(st,hallSpan,i,j,8.25,4.2,.25,'#deddd4');
+        }
+        else if(hub!==marina?.hub)hallSpan(i-.03,j+.03,-capCut*.5,4.2,16.65-capCut,.25,dark);
         for(const side of [-1,1]){
           hallSpan(i-.015,j+.015,Math.min(side*7.8,hallEdge-.18),4.06,.22,.35,teal);
           hallSpan(i-.02,j+.02,Math.min(side*7.94,hallEdge-.04),4.13,.055,.066,mint,true);
           hallSpan(i,j,side*3,4.02,.25,.06,'#ffecc8',true);
-          ceilingBar(level(i,side*3,4.02),level(j,side*3,4.02));
+          ceilingBar(level(i,side*3,overhead(4.02)),level(j,side*3,overhead(4.02)));
         }
       };
       if(collapsible)stPart('stationCanopy',drawHallRoof);
@@ -326,6 +382,13 @@ const BAYRAIL = (function(){
         const rim=(a,b)=>{
           if(b-a<.002)return;
           const drawRim=()=>{
+            if(st.island){
+              hallSpan(a,b,parapet,2.09,.18,4.18,'#e6e1d6');
+              hallSpan(a,b,parapet-side*.106,.6,.05,1.2,'#496464');
+              hallSpan(a,b,parapet-side*.12,1.23,.06,.05,'#cba87c');
+              hallSpan(a,b,parapet-side*.14,3.76,.12,.07,'#ffefcd',true);
+              return;
+            }
             hallSpan(a,b,parapet,.53,.11,1.05,'#afa699');
             hallSpan(a,b,parapet,1.11,.14,.09,ivory);
             hallSpan(a,b,parapet-side*.08,.29,.078,.12,rail.color,true);
@@ -333,18 +396,20 @@ const BAYRAIL = (function(){
           if(collapsible)stPart('stationWall',drawRim);
           else drawRim();
         };
-        if(side===st.side && link.cut(i,j)){
+        if(office!==null&&side===1&&i<office+1.8&&j>office-1.8){
+          rim(i,office-1.8);rim(office+1.8,j);
+        }else if(side===st.side && link.cut(i,j)){
           rim(i,Math.min(j,link.lo));rim(Math.max(i,link.hi),j);
         }else rim(i,j);
       }
     }
-    for(const u of [left+.13,start-.13]){
+    for(const u of [left+.13,right-.13]){
       cross(u,-7.78,7.78,-.56,.39,.4,steel);
       cross(u,-7.76,7.76,3.98,.34,.23,ivory);
       for(const side of [-1,1]){
         const d=Math.min(side*7.54,hallEdge-.16);
         const col=level(u,d,0),bottom=v(u,d,-.11);
-        const cap=approach(u,side,.21)?H-.21:H+4.1;
+        const cap=approach(u,side,.21)||office!==null&&side===1&&Math.abs(u-office)<1.85?H-.21:H+overhead(4.1);
         if(collapsible){
           const co=stPart('stationColumn',()=>{
             post(col,bottom.y,cap,.24,ivory);
@@ -360,19 +425,24 @@ const BAYRAIL = (function(){
         }
       }
     }
-    cross(left,-7.77,7.77,.58,.12,1.15,'#b7ac9b');
-    cross(start,-4.68,4.68,.56,.14,1.12,steel);
+    if(st.island){
+      if(!market)cross(right,-7.78,7.78,2.04,.2,4.14,'#e7e0d2');
+      for(const sign of [-1,1])cross(left,sign*1.31,sign*7.76,2.04,.16,4.14,'#e7e0d2');
+    }else{
+      cross(left,-7.77,7.77,.58,.12,1.15,'#b7ac9b');
+      cross(right,-4.68,4.68,.56,.14,1.12,steel);
+    }
     // 分格铺装和导盲带从电梯延续到两侧下行楼梯，顶灯沿通道布置。
-    for(let u=Math.ceil(left);u<start;u+=1.5){
+    for(let u=Math.ceil(left);u<right;u+=1.5){
       cross(u,-7.69,7.69,.003,.016,.006,'#948d83');
     }
-    for(let d=-7.5;d<=Math.min(7.5,hallEdge);d+=1.5)hallSpan(left,start,d,.003,.018,.006,'#948d83');
+    for(let d=-7.5;d<=Math.min(7.5,hallEdge);d+=1.5)hallSpan(left,right,d,.003,.018,.006,'#948d83');
     for(const sg of [-1,1]){
-      hallSpan(left,start,sg*6.02,3.96,.21,.08,'#ffeccf',true);
-      for(const u of [left+.45,start-.5]){
+      hallSpan(left,right,sg*6.02,3.96,.21,.08,'#ffeccf',true);
+      for(const u of [left+.45,right-.5]){
         if(approach(u,sg,.22))continue;
         const d=Math.min(sg*7.47,hallEdge-.17),p=level(u,d,0);
-        post(p,H,H+3.92,.31,'#cfbfaa');
+        post(p,H,H+overhead(3.92),.31,'#cfbfaa');
         hall.box(u,d,.31,.31,0,3.92);
         post(p,H+.82,H+1.19,.326,rail.color,true);
       }
@@ -402,7 +472,8 @@ const BAYRAIL = (function(){
     const rim=st.exitDistance-center;
     // 桥面与转角平台搭接，桥侧栏杆只做到平台的外沿。与站厅贴合的短廊不设横杆。
     if(rim>7.66)cross(exitU,st.side*7.6,st.side*rim,-.141,2.63,.28,'#c9c1b3');
-    if(rim>5.53)cross(exitU,st.side*5.53,st.side*rim,.026,.16,.034,'#dbac50',true);
+    const guideU=market?exitU+2.29:exitU;
+    if(rim>5.53)cross(guideU,st.side*5.53,st.side*rim,.026,.16,.034,'#dbac50',true);
     if(!link.connected)for(const i of [-1,1]){
       const u=exitU+i*bridgeSide,endV=st.side*(st.exitDistance-edge);
       cross(u,st.side*7.67,endV,.52,.12,1.03,steel);
@@ -416,8 +487,8 @@ const BAYRAIL = (function(){
     const transferNote=hub.id==='marina'?'3F 餐饮  ↓   1F 商场 · 轮渡  ↓':
       transfers.length===1?lines.get(transfers[0]).name+' · 楼梯 / 直梯':
       transfers.length?'楼梯 · 直梯 · 街面出口':'楼梯 · 直梯';
-    stPanel(liftLabel,transferNote,level(exitU,st.side*7.35,2.54),-stopAlong.dz,stopAlong.dx,2.95,.89,hub===marina?.hub?'#133849':'#392f2b');
-    stPanel(st.name,lineNames(st)+'   ·   '+stationCode(st),level(left+.16,0,2.17),p0.dx,p0.dz,5,1.45,'#453c33');
+    stPanel(liftLabel,transferNote,level(guideU,st.side*7.35,2.54),-stopAlong.dz,stopAlong.dx,market?1.94:2.95,market?.65:.89,hub===marina?.hub?'#133849':'#392f2b');
+    if(!st.island)stPanel(st.name,lineNames(st)+'   ·   '+stationCode(st),level(left+.16,0,2.17),p0.dx,p0.dz,5,1.45,'#453c33');
     if(st.platforms.length>1){
       const a=service(st,1),b=service(st,-1);
       stPanel(a.line.code+' 1 站台  /  '+b.line.code+' 2 站台','同层换乘 · '+a.line.name+' / '+b.line.name,
@@ -453,9 +524,89 @@ const BAYRAIL = (function(){
         cross(u,-3.96,-3.67,1.1,.24,.035,mint,true);
       },'metro');
     }
+    if(st.island){
+      const jade='#255351',brass='#d8ad70';
+      for(let i=-half;i<half;i++){
+        baySlab(st,span,i,i+1,3.6,platformY-.4,.8,'#ded7c7');
+        // Cover both track bays and close the stair head right up to the
+        // concourse. Leave only the train portals and the stair opening.
+        if(i>=right||i< -16)span(i-lip,i+1+lip,0,4.29,15.6,.25,ivory);
+        if(i>=-16&&i<left){
+          hallSpan(i,i+1,0,4.2,3.08,.25,ivory);
+          for(const k of [-1,1]){
+            span(i-lip,i+1+lip,k*4.59,4.39,6.22,.25,ivory);
+            hallSpan(i,i+1,k*1.41,1.43,.16,5.54,'#ded9ca');
+          }
+        }
+        for(const sign of [-1,1]){
+          span(i,i+1,sign*3.18,platformY+.012,.16,.025,brass);
+          span(i,i+1,sign*3.52,platformY+.018,.09,.036,ivory,true);
+          span(i,i+1,sign*2.46,4.04,.14,.08,'#ffedc9',true);
+          span(i,i+1,sign*7.56,2.2,.22,4.8,'#d2d4ca');
+          span(i,i+1,sign*7.42,1.06,.08,1.93,'#385356');
+          if(i%3===0)span(i,i+.06,sign*7.39,3,.12,2.12,steel);
+        }
+      }
+      for(const sign of [-1,1]){
+        const leg=service(st,sign);
+        // Return the lining into the approach tunnel beyond the platform end.
+        // The portal spans the 19 m platform cap and the last wide track segment.
+        if(st.underground){
+          const a=sign*half,b=sign*(half+2.26);
+          span(a,b,0,4.29,15.6,.25,ivory);
+          for(const k of [-1,1]){
+            span(a,b,k*7.56,2.2,.22,4.8,'#d2d4ca');
+            segment(v(a,k*7.08,1.85),v(a,k*7.67,1.85),.26,5.08,steel);
+          }
+        }
+        const stop=v(sign*(half-.1),0,0);
+        segment(v(sign*(half-.1),-3.46,2.2),v(sign*(half-.1),3.46,2.2),.17,4.4,'#ded9ca');
+        stPanel(st.name,st.code+'  '+rail.name,v(sign*(half-.22),0,2.34),stop.dx,stop.dz,3.54,.96,jade);
+        const screen=v(3.6,sign*2.72,3.07);
+        board(st,sign,screen,-screen.dz,screen.dx,3.64);
+        for(const u of [-10,-1,12.7]){
+          const p=v(u,sign*2.47,3.12);
+          stPanel(number(sign)+'  '+routeTitle(leg),'下一站  '+leg.dest.name,p,-p.dz,p.dx,3.48,.8,jade);
+          for(const du of [-1.18,1.18]){
+            const rod=v(u+du,sign*2.47,3.52);
+            post(rod,rod.y,rod.y+.55,.046,steel);
+          }
+        }
+        for(const u of [-spacing,0,spacing]){
+          span(u-.68,u+.68,sign*3.4,platformY+.02,.15,.04,'#f2d49a',true);
+        }
+      }
+      cross(-16,-1.51,1.51,1.5,.16,5.4,'#ded9ca');
+      for(const u of islandSeats){
+        const seat=stPart('bench',()=>{
+          for(let i=-3;i<=3;i++)span(u-1,u+1,.11*i,platformY+.424,.097,.072,i%2?'#c49057':'#b58253');
+          for(const side of [-1,1]){
+            const a=u+.72*side;
+            span(u-.95,u+.95,.24*side,platformY+.34,.065,.092,dark);
+            segment(v(a,-.35,platformY+.053),v(a,.35,platformY+.053),.123,.083,dark);
+            for(const d of [-.24,.24]){
+              const leg=v(a,d,platformY);
+              post(leg,leg.y,leg.y+.36,.092,dark);
+            }
+          }
+          platform.box(u,0,2,.78,0,.46);
+        },'metro');
+        st.seats.set(u,seat);
+      }
+      buildBayLanding(st,hall,platform,stPanel);
+      if(market){
+        stPanel('新湾城  ↑','B2   海风超市',level(right-.16,aisle,2.64),-p0.dx,-p0.dz,2.92,.6,jade);
+        hallSpan(right-4,right,aisle,.014,.14,.022,brass);
+      }else{
+        stPanel('新湾城  ↑','5F   运行中心',level(office,7.46,2.58),p0.dz,-p0.dx,3.39,.61,jade);
+        hallSpan(office-1.8,office+1.8,7.69,3.55,.21,1.31,'#e6e1d6');
+      }
+    }
     for(const side of [-1,1]){
-      const dir=side,svc=service(st,side),ac=ink(st,side),sz=side*stairV;
+      const dir=side,svc=service(st,side),ac=st.island?'#947343':ink(st,side),sz=st.island?0:side*stairV;
+      if(st.island&&side<0)continue;
       const sharedWall=attached && side===1;
+      if(!st.island){
       const recessEdge=sharedWall?terminalEdge:7.77;
       // 北端半米伸出幕墙，防坠护墙从端栏接回 T1 转角。
       if(sharedWall && half>st.terminalLink.centre)
@@ -627,37 +778,63 @@ const BAYRAIL = (function(){
           o.beforeBreak=()=>BAYTRACK.stationFault(svc.line,svc.st,trains);
         },'metro');
       }
-      const guide=st.terminalLink && side>0?'T1 出发厅  ·  '+routeTitle(svc):routeTitle(svc);
-      stPanel(svc?svc.line.code+'  '+number(dir)+' 站台 ↓':'折返线',guide,level(start,sz,2.57),p0.dx,p0.dz,2.87,1.03,ac,'#0c2531');
-      hallSpan(left+.6,start-.1,sz,.014,.18,.026,ac,true);
-      // 站厅视线低，楼梯背墙同步显示去向，避免只能看见头顶的牌子。
-      cross(12.7,sz-1.83,sz+1.83,1.35,.21,2.95,'#b6a793');
-      cross(12.56,sz-1.82,sz+1.82,2.54,.10,.14,ac,true);
-      stPanel(svc?svc.line.code+'  '+routeTitle(svc):'对侧乘车',svc?'↓  '+number(dir)+' 站台'+(st.terminalLink?'  ·  T1 出发厅':''):'请到 '+number(-dir)+' 站台',
-        level(12.52,sz,1.30),p0.dx,p0.dz,sharedWall?2.77:3.43,1.31,'#353330',svc?ac:ivory);
+      }
+      const top=st.island?left:start,foot=st.island?-end:end,mid=st.island?-12.7:12.7;
+      if(st.island){
+        const towards=sign=>routeTitle(service(st,sign)).replace(/站方向$/,'方向');
+        cross(top+.07,-1.92,1.92,2.54,.16,.89,'#153939');
+        stPanel(rail.code+'  '+rail.name+'  ↓  乘车','1  '+towards(1)+'    2  '+towards(-1),
+          level(top+.17,0,2.54),p0.dx,p0.dz,3.71,.81,'#153939');
+        for(const d of [-1,1]){
+          cross(top+.12,d*1.34,d*1.42,1.07,.14,2.14,'#385556');
+          cross(top+.16,d*1.32,d*1.35,1.07,.08,2.14,'#ffefce',true);
+        }
+        stPanel('↑  换乘直梯',st.underground?'海湾线   4F / 5F':'中央线   B3 / B4',
+          level(5.2,0,2.82),p0.dx,p0.dz,3.18,.86,'#153939');
+        for(const d of [-1,1]){
+          const rod=level(5.2,d,3.24);
+          post(rod,rod.y,H+4.09,.048,steel);
+        }
+        cross(mid,-1.35,1.35,1.35,.21,2.95,'#dfd8c8');
+        for(const k of [-1,1]){
+          hallSpan(-16,left,k*1.27,3.87,.1,.08,'#ffedcb',true);
+          hallSpan(-16,left,k*1.318,.55,.042,.86,'#537274');
+        }
+        for(const u of [top-1,mid+1])ceilingBar(level(u,-1.1,3.88),level(u,1.1,3.88));
+        for(const d of [1,-1])stPanel(number(d)+'  '+towards(d),'',
+          level(mid+.14,0,1.54+d*.29),p0.dx,p0.dz,2.52,.57,'#153939');
+      }else{
+        const guide=st.terminalLink && side>0?'T1 出发厅  ·  '+routeTitle(svc):routeTitle(svc);
+        stPanel(svc?svc.line.code+'  '+number(dir)+' 站台 ↓':'折返线',guide,level(start,sz,2.57),p0.dx,p0.dz,2.87,1.03,ac,'#0c2531');
+        hallSpan(left+.6,start-.1,sz,.014,.18,.026,ac,true);
+        cross(12.7,sz-1.83,sz+1.83,1.35,.21,2.95,'#b6a793');
+        cross(12.56,sz-1.82,sz+1.82,2.54,.10,.14,ac,true);
+        stPanel(svc?svc.line.code+'  '+routeTitle(svc):'对侧乘车',svc?'↓  '+number(dir)+' 站台'+(st.terminalLink?'  ·  T1 出发厅':''):'请到 '+number(-dir)+' 站台',
+          level(12.52,sz,1.30),p0.dx,p0.dz,sharedWall?2.77:3.43,1.31,'#353330',svc?ac:ivory);
+      }
       // 立柱落在两根梯梁的轴线上，留出靠轨道一侧的通行带。
       for(const k of [-1,1]){
-        const off=sz+stringer*k,p=level(12.7,off,0),floor=v(12.7,off,platformY).y;
+        const off=sz+stringer*k,p=level(mid,off,0),floor=v(mid,off,platformY).y;
         post(p,floor-.035,H+2.82,.16,steel);
-        platform.box(12.7,off,.16,.16,0,H+2.82-floor);
+        platform.box(mid,off,.16,.16,0,H+2.82-floor);
       }
       for(let row=0;row<2;row++){
-        for(let i=-4;i<=4;i++)cross(5.18+row*.23,sz+i*.207-.069,sz+i*.207+.069,.031,.144,.048,'#ddb56b');
+        for(let i=-4;i<=4;i++)cross(top+Math.sign(foot)*(-.82+row*.23),sz+i*.207-.069,sz+i*.207+.069,.031,.144,.048,'#ddb56b');
       }
-      for(const u of [2.63,4.12])for(const x of [-1,1]){
+      if(!st.island)for(const u of [2.63,4.12])for(const x of [-1,1]){
         segment(level(u-.29,sz+.3*x,.032),level(u+.12,sz,.032),.085,.025,ac,true);
       }
-      cross(1.22,side*.36,sz,.013,.19,.026,ac,true);
+      if(!st.island)cross(1.22,side*.36,sz,.013,.19,.026,ac,true);
       // 外侧楼梯到达站台，靠轨道一侧保留连续候车带。楼梯两边均有扶手。
       const steps=28,treadWidth=2.48,treadDepth=.29,overlap=.005;
       for(let j=0;j<steps;j++){
-        const a=start+(end-start)*j/steps,b=start+(end-start)*(j+1)/steps;
+        const a=top+(foot-top)*j/steps,b=top+(foot-top)*(j+1)/steps;
         const p=stairPoint(st,a,sz),floorA=v(a,sz,platformY).y,floorB=v(b,sz,platformY).y;
         const tread=(o,h)=>{const t=v(o,sz,0);t.y=h;return t;};
-        const l=a-overlap,r=b+overlap,y=p.y-.14;
+        const l=Math.min(a,b)-overlap,r=Math.max(a,b)+overlap,y=p.y-.14;
         segment(tread(l,y),tread(r,y),treadWidth,treadDepth,j%2?'#d0c9b9':'#bfb7a8');
         // 踏步自身水平，下方站台可能有纵坡。只占用板厚，板底留给小动物穿行。
-        platform.span(l,r,sz,treadWidth,y-floorA,y-floorB,treadDepth,end);
+        platform.span(l,r,sz,treadWidth,y-(a<b?floorA:floorB),y-(a<b?floorB:floorA),treadDepth,foot);
         segment(tread(b-.047,p.y+.012),tread(b,p.y+.012),2.45,.022,'#e1cc91');
         for(const railSide of [-1,1]){
           const off=sz+stringer*railSide;
@@ -666,7 +843,8 @@ const BAYRAIL = (function(){
           const scale=Math.hypot(1,(B.y-A.y)/Math.hypot(B.x-A.x,B.z-A.z));
           const beam=(dy,w,h,c)=>{
             segment(pt(A.x,A.y+dy,A.z),pt(B.x,B.y+dy,B.z),w,h,c);
-            platform.span(a,b,off,w,A.y+dy-floorA,B.y+dy-floorB,h*scale);
+            if(a<b)platform.span(a,b,off,w,A.y+dy-floorA,B.y+dy-floorB,h*scale);
+            else platform.span(b,a,off,w,B.y+dy-floorB,A.y+dy-floorA,h*scale);
           };
           beam(-.29,beamWidth,.67,steel);
           beam(1.02,.105,.101,ivory);
@@ -676,7 +854,8 @@ const BAYRAIL = (function(){
           }
         }
       }
-      stPanel('↑ 站厅',hub.id==='marina'?'换乘  /  1F 商场 · 轮渡':hub.lines.length>1?'换乘  ·  出口':'出站电梯',v(end,sz,3.01),p0.dx,p0.dz,2.51,.96,'#463e34');
+      stPanel('↑ 站厅',hub.id==='marina'?'换乘  /  1F 商场 · 轮渡':hub.lines.length>1?'换乘  ·  出口':'出站电梯',v(foot,sz,3.01),p0.dx,p0.dz,2.51,.96,'#463e34');
+      if(st.island)continue;
       // 候车处与实际车门中心对齐。
       for(const u of [-spacing,0,spacing]){
         span(u-.94,u+.94,side*3.4,.684,.23,.04,ac,true);
@@ -691,7 +870,8 @@ const BAYRAIL = (function(){
 
   function stairPoint(st,u,v){
     const p=pos(st,u,v,0);
-    p.y=st.hallHeight+(pos(st,end,stairV,platformY).y-st.hallHeight)*clamp((u-start)/(end-start),0,1);
+    const foot=st.island?-end:end,top=st.island?st.hallLeft:start;
+    p.y=st.hallHeight+(pos(st,foot,v,platformY).y-st.hallHeight)*clamp((u-top)/(foot-top),0,1);
     return p;
   }
 
@@ -1034,6 +1214,11 @@ const BAYRAIL = (function(){
     const doorSide=sideOf(t);
     const doorVal=doorSide*t.door;
     const isActiveTrain=active?.train===t;
+    const hiddenUnderground = !isActiveTrain && !t.stop && t.line.underground && !(active && (active.y ?? 0) < 1);
+    if (hiddenUnderground){
+      for(let i=0;i<t.cars.length;i++)t.cars[i].visible=false;
+      return;
+    }
     // 用固定里程标识三节车，终点换向只交换驾驶端，不镜像整列客舱。
     for(let i=0;i<t.cars.length;i++){
       const car=t.cars[i];
@@ -1098,8 +1283,15 @@ const BAYRAIL = (function(){
     const cab=cabins.get(hub.id);
     if(cab.phase==='open' && cab.level!==i)cab.go(i);
   }
+  // The north arcade and the public lift overlap at grade. Only this
+  // threshold can hand control directly from the retail floor to BAYENTRY.
+  const bayLobby=()=>G.inBuilding?.id==='xinwancheng'&&G.inBuilding.level===2&&
+    !G.inBuilding.riding&&!CITYGAME.onStairs();
+  // Take over before the nose hits the raised edge of the tactile paving.
+  const apronEdge=hub=>hub.id==='central'?4.52+CONTACT3.mouse.reach+.1:4.52;
   function stepInside(hub,r,called=false){
-    if(active || !hub || !hubs.has(hub.id) || hubRuined(hub) || G.inBuilding || G.floor!==0 || r.deck)return false;
+    if(active || !hub || !hubs.has(hub.id) || hubRuined(hub) || r.bayTunnel ||
+       G.inBuilding&&!(hub.id==='central'&&bayLobby()) || G.floor!==0 || r.deck)return false;
     const {a,b}=city.entryLocal(hub,r.x/TILE,r.y/TILE),cab=cabins.get(hub.id);
     if(called){
       if(a<1.24 || a>6.6 || b< -2.6 || b>3.85)return false;
@@ -1108,8 +1300,10 @@ const BAYRAIL = (function(){
     }
     // 地图上的站口位于 a≈3.8 的门楣下。按键进站覆盖整块入口，
     // 普通路过仍只在越过内侧门槛时切换到站内步行。
-    if(a<1.26 || a>(called?4.52:3.28) || b< -1.34 || b>3.04)return called;
+    if(hub.id==='central'&&a<1.72)return called;
+    if(a<1.26 || a>(called||hub.id==='central'?apronEdge(hub):3.28) || b< -1.34 || b>3.04)return called;
     if(!called && (a>2.28 && r.vx*hub.facing.x+r.vy*hub.facing.z>=0))return false;
+    if(G.inBuilding&&!CITYGAME.leaveBuilding({walk:true}))return false;
     active={mode:'lobby',st:hub,a,b,level:cab.ground,y:.13,dir:0,u:0,v:0};
     signal(hub,cab.ground);
     return true;
@@ -1169,11 +1363,157 @@ const BAYRAIL = (function(){
     return true;
   }
   function nearby(r){
-    if(active || G.inBuilding || G.floor!==0 || r.deck)return [];
-    return [...hubs.values()].filter(st=>!hubRuined(st) && Math.hypot(st.entrance.x+.5-r.x/TILE,st.entrance.y+.5-r.y/TILE)<6)
+    if(active || r.bayTunnel || G.inBuilding&&!bayLobby() || G.floor!==0 || r.deck)return [];
+    return [...hubs.values()].filter(st=>(!G.inBuilding||st.id==='central')&&!hubRuined(st) && Math.hypot(st.entrance.x+.5-r.x/TILE,st.entrance.y+.5-r.y/TILE)<6)
       .map(st=>({kind:'station',ref:st,x:(st.entrance.x+.5)*TILE,y:(st.entrance.y+.5)*TILE,r:46,label:st.name}));
   }
   function interior(s){return Math.abs(s.a)<.91 && Math.abs(s.b)<1.08;}
+  // Independent paid-side connector. Never add retail floors to the shared
+  // street lift, whose cabin and stairwell remain owned by BAYENTRY.
+  const bayLandings=[
+    ['central-b','platform','B4','中央线站台'],['central-b','hall','B3','中央线站厅'],
+    ['central','platform','4F','海湾线站台'],['central','hall','5F','海湾线站厅']
+  ];
+  let bayCab;
+  function buildBayCab(env){
+    const red=levels.get('central'),blue=levels.get('central-b');
+    if(!red||!blue)return;
+    // Project the physical crossing onto each line. Local +a points west on
+    // every floor, even though the underground tracks run north/south.
+    const shaft={x:blue.x,z:red.z};
+    for(const st of [red,blue]){
+      let u=0;
+      for(let i=0;i<4;i++){
+        const q=pos(st,u,0,0);
+        u+=(shaft.x-q.x)*q.dx+(shaft.z-q.z)*q.dz;
+      }
+      st.bayU=u;
+    }
+    const stops=bayLandings.map(([id,mode,badge,label])=>{
+      const st=levels.get(id);
+      return {id,st,mode,badge,label,y:mode==='hall'?st.hallHeight:pos(st,st.bayU,0,platformY).y};
+    });
+    const hub={id:'central-transfer',shaft,facing:{x:-1,z:0},stairSide:1};
+    bayCab=BAYENTRY.cabin(hub,env,1,stops,[1,1,1,1]);
+    bayCab.reset();
+  }
+  function baySlab(st,bar,i,j,half,y,h,c){
+    const lo=st.bayU-1.4,hi=st.bayU+1.4;
+    const tile=(a,b,d,w)=>{if(b>a)bar(a-.006,b+.006,d,y,w,h,c);};
+    tile(i,Math.min(j,lo),0,2*half);
+    tile(Math.max(i,hi),j,0,2*half);
+    for(const sign of [-1,1])tile(Math.max(i,lo),Math.min(j,hi),sign*(half+1.4)/2,half-1.4);
+  }
+  function buildBayLanding(st,hall,platform,sign){
+    const {x,z}=bayCab.hub.shaft;
+    bayCab.levels.forEach(({st:station,mode,y,badge},index)=>{
+      if(station!==st)return;
+      const space=mode==='hall'?hall:platform;
+      const local=(a,b,w,d,owner)=>{
+        if(st.underground)space.box(st.bayU-b,a,d,w,0,3,false,owner);
+        else space.box(st.bayU-a,-b,w,d,0,3,false,owner);
+      };
+      const wall=(a,b,w,d,c)=>{
+        const height=mode==='hall'?(st.underground?3.25:4.16):st.hallHeight-y;
+        box(x-a,y+height/2,z-b,w,height,d,c);
+        local(a,b,w,d);
+      };
+      wall(-1.42,0,.14,2.96,'#295053');
+      for(const k of [-1,1]){
+        wall(0,k*1.42,2.82,.14,'#295053');
+        wall(1.4,k*1.23,.18,.43,'#295053');
+        box(x-1.51,y+1.22,z+k*1.04,.04,2.44,.048,'#d1ac75');
+      }
+      box(x-1.4,y+2.76,z,.18,.94,2.68,'#295053');
+      box(x-1.4,y-.085,z,.4,.17,2.16,'#ddd5be');
+      box(x-1.53,y+1.12,z+1.23,.08,.36,.19,'#f7cd77',true);
+      sign(badge+'  换乘直梯','B4   B3   4F   5F',{x:x-1.52,y:y+2.77,z},-1,0,2.54,.72,'#153939');
+      // The same gate blocks feet and camera until the car is level and open.
+      local(1.34,0,.25,2.12,{get broken(){return ready(bayCab,index);}});
+    });
+  }
+  function bayLevel(s){
+    return bayCab.levels.findIndex(l=>l.st===s.st&&l.mode===(s.bayOrigin||s.mode));
+  }
+  function bayInside(s){
+    if(!s.st.island||!(s.bayOrigin||s.mode==='hall'||s.mode==='platform'))return false;
+    const {a,b}=city.entryLocal(bayCab.hub,rat.x/TILE,rat.y/TILE);
+    return Math.abs(a)<.89&&Math.abs(b)<1.04;
+  }
+  // Only change movement ownership as the player's feet cross a shared sill.
+  // All positions remain in city metres, including intermediate stair heights.
+  function enterBayPassage(r,dt){
+    const lv=G.inBuilding.level;
+    if((lv!==0&&lv!==6)||r.vy>=0||CITYGAME.onStairs()||G.inBuilding.riding)return false;
+    const st=levels.get(lv?'central':'central-b');
+    if(!st||st._ruined)return false;
+    const d=newBayMarketSteps,x=r.x/TILE,z=r.y/TILE;
+    const sill=lv?224.42:d.top;
+    if(z<sill-.12||z+r.vy*dt/TILE>sill||Math.abs(x-(lv?newBayTree.x:d.x))>(lv?1.68:d.half)-HERO3.active.body.waist)return false;
+    if(!CITYGAME.leaveBuilding({curb:true}))return false;
+    active={st,dir:1,line:lineOf(st),preferred:st.lineId,level:hubFloor(hubOf(st),st.id),grace:time+.3};
+    intoHall(active,x,z);
+    if(!lv)active.y=-7.2;
+    previousView=null;nearPerson=null;
+    return true;
+  }
+  function leaveBayPassage(s,x,z){
+    if(CITYBREACH.ruined('xinwancheng'))return false;
+    active=null;
+    if(!CITYGAME.enterBuilding('xinwancheng',s.st.underground?0:6,{passage:true})){
+      active=s;return false;
+    }
+    rat.x=x*TILE;rat.y=z*TILE;
+    previousView=null;nearPerson=null;reentry=time+.18;
+    return true;
+  }
+  function walkBayPassage(s,dx,dz){
+    const st=s.st,blue=st.underground,d=newBayMarketSteps;
+    const centre=blue?d.x:newBayTree.x,half=blue?d.half:1.75;
+    const seam=blue?st.z+st.hallRight:st.z+7.69;
+    const sill=blue?d.top:224.42;
+    const x=rat.x/TILE+dx,z=rat.y/TILE+dz;
+    if(z<seam-.56||Math.abs(rat.x/TILE-centre)>half)return false;
+    const clear=half-HERO3.active.body.waist-.09;
+    if(z<seam&&Math.abs(x-centre)>clear)return false;
+    const a=clamp(x,centre-clear,centre+clear);
+    if(z>=sill&&dz>0&&leaveBayPassage(s,a,z))return true;
+    const b=Math.min(z,sill);
+    intoHall(s,a,b);
+    if(blue)s.y+=(-7.2-st.hallHeight)*clamp(1+(b-d.top)/d.run,0,1);
+    place({x:a,y:s.y,z:b});
+    return true;
+  }
+  function newBayTimes(){
+    return ['central','central-b'].map(id=>departure(levels.get(id),1)?.label||'暂停服务').join('  /  ');
+  }
+  function bayTarget(s){
+    if(!s.st.island||!['platform','hall'].includes(s.mode))return null;
+    const i=bayLevel(s),{a,b}=city.entryLocal(bayCab.hub,rat.x/TILE,rat.y/TILE);
+    const open=ready(bayCab,i),inside=bayInside(s);
+    if(open ? !inside : a<1.2||a>2.83||Math.abs(b)>1.49)return null;
+    const p=city.entryPoint(bayCab.hub,inside ? .4 : 1.53,inside ? .89 : -1.21);
+    p.y=s.y;
+    return {i,p,label:inside?'电梯选层':bayCab.phase==='open'?'呼叫换乘直梯':'换乘直梯运行中'};
+  }
+  function useBay(s,point){
+    if(!ready(bayCab,point.i)){
+      if(bayCab.go(point.i))UI3.toast('已呼叫换乘直梯 · 请在门外等候');
+      else UI3.toast('换乘直梯正在运行');
+      return;
+    }
+    if(!bayInside(s))return;
+    const options=[];
+    bayLandings.forEach(([id,mode,badge,label],key)=>{
+      const st=levels.get(id);
+      if(!st||st._ruined||st===s.st&&mode===s.mode)return;
+      options.push({key,st,mode,badge,label});
+    });
+    if(!options.length)return;
+    G3.clearInput(true);stopMoving();
+    s.bayOrigin=s.mode;s.mode='choose';s.options=options;s.index=0;
+    renderHUD();
+  }
   function requestLift(s){
     const hub=hubOf(s.st),cab=cabins.get(hub.id);
     if(!cab.levels[s.level].id)return;
@@ -1199,7 +1539,18 @@ const BAYRAIL = (function(){
   function choose(key){
     const s=active;
     if(!s||s.mode!=='choose')return;
-    if(key===-1){s.mode='lobby';renderHUD();return;}
+    if(key===-1){s.mode=s.bayOrigin||'lobby';delete s.bayOrigin;renderHUD();return;}
+    if(s.bayOrigin){
+      const dest=s.options.find(o=>o.key===key);
+      if(!dest)return;
+      if(dest.st._ruined||!bayInside(s)||!bayCab.go(key)){
+        s.mode=s.bayOrigin;delete s.bayOrigin;
+      }else{
+        s.mode='lift';stopMoving();sfx.click();
+        UI3.toast('换乘直梯  ·  前往 '+dest.badge+' '+dest.label);
+      }
+      renderHUD();return;
+    }
     const opt=s.options.find(o=>o.key===key);
     if(!opt)return;
     const hub=hubOf(s.st),cab=cabins.get(hub.id),goal=opt.to?hubFloor(hub,opt.to.id):cab.ground;
@@ -1246,6 +1597,7 @@ const BAYRAIL = (function(){
   function inVestibule(s,a,b){
     const hub=hubOf(s.st),cab=cabins.get(hub.id),i=s.level,l=cab.levels[i];
     if(i===cab.ground && a>=1.72)return true;
+    if(i===cab.ground&&hub.id==='central'&&b>1.64&&b<2.87&&a>=1.21)return true;
     const link=l.id && i!==cab.ground && !l.marina ? BAYENTRY.layout(city,s.st) : null;
     const out=a*(link?.face??1);
     if(l.id && ready(cab,i)){
@@ -1258,6 +1610,7 @@ const BAYRAIL = (function(){
     if(l.marina)return a>1.2 && a<2.36 && b>=1.66 && b<2.78 || marina.inside(a,b);
     if(out>=1.17 && out<=2.99 && b>=1.66 && b<2.78)return true;
     if(out>=1.67 && out<=2.99 && b>=(link.axial?-1.06:-2.84) && b<2.78)return true;
+    if(s.st.id==='central-b'&&a>=-2.99&&a<=1.17&&b>=-3.26&&b<=-1.62)return true;
     if(!link.axial && b<=-1.65 && b>=-2.85 && a>=-2.71 && a<1.10)return true;
     return link.bridge(a,b);
   }
@@ -1267,10 +1620,26 @@ const BAYRAIL = (function(){
     let a=s.a+da,b=s.b+db;
     if(s.mode==='lobby'){
       const street=s.level===cab.ground;
-      if(street && a>=1.73 && (a>4.52 || a>3.48 && da>0 || b< -1.44 || b>3.16)){
+      if(street&&hub.id==='central'){
+        // The exit used to drop the centre inside a post or the return
+        // wall before the indoor collision solver had taken the body back.
+        const limit=CONTACT3.mouse.reach+.13;
+        for(const post of [-1.86,3.48]){
+          const x=a-4.18,z=b-post,d=Math.hypot(x,z);
+          if(d<limit&&d>.0001){a+=x*(limit-d)/d;b+=z*(limit-d)/d;}
+        }
+        if(a<1.53+CONTACT3.mouse.reach&&s.a>=1.72&&(b< -1.24||b>2.82)){
+          if(da<0&&s.b>=-1.24&&s.b<=2.82)b=s.b;
+          else if(db>0&&b>2.82||db<0&&b< -1.24)b=clamp(b,-1.24,2.82);
+        }
+      }
+      if(street && a>=1.73 && (a>apronEdge(hub) || hub.id!=='central' && a>3.48 && da>0 || b< -1.44 || b>3.16)){
         const p=city.entryPoint(hub,a,b);
         rat.x=p.x*TILE;rat.y=p.z*TILE;
-        active=null;reentry=time+.18;return;
+        active=null;reentry=time+.18;
+        if(hub.id==='central'&&p.z>203&&!CITYBREACH.ruined('xinwancheng'))
+          CITYGAME.enterBuilding('xinwancheng',2,{passage:true});
+        return;
       }
       const step=Math.sign(a),next=s.level+step;
       if(b>bottom && s.b<=bottom && Math.abs(a)>.22 && Math.abs(a)<1.27 &&
@@ -1320,15 +1689,17 @@ const BAYRAIL = (function(){
       s.plane=from+(to-from)*.5*k;
       if(b<=bottom)reachLevel(s,first?s.level:s.other);
     }
+    if(hub.id==='central'&&s.level===cab.ground&&s.mode==='lobby')
+      s.y=.13-.092*clamp((a-4.48)/(apronEdge(hub)-4.48),0,1);
     s.a=a;s.b=b;
     const p=city.entryPoint(hub,a,b);
     place({...p,y:s.y});
   }
 
   const nearestGate=u=>spacing*clamp(Math.round(u/spacing),-1,1);
-  const sideOf=t=>t.leg.turn?-t.dir:t.dir;
+  const sideOf=t=>(t.stop?.island?-1:1)*(t.leg.turn?-t.dir:t.dir);
   const exitOnly=t=>!t.disabled && t.door>.999 && BAYTRACK.hold(t.line);
-  const atDoor=s=>Math.abs(s.u-nearestGate(s.u))<1.16 && Math.abs(s.v)<4.87;
+  const atDoor=s=>Math.abs(s.u-nearestGate(s.u))<1.16 && (s.st.island?Math.abs(s.v)>2:Math.abs(s.v)<4.87);
   const walkTo=(x,y,step)=>x+clamp(y-x,-step,step);
   function crossDoor(s,t,u,w){
     // 列车的纵向以线路里程为正。共站的两条线按相反的里程方向使用同一座站台。
@@ -1358,7 +1729,7 @@ const BAYRAIL = (function(){
     const t=s.train;
     s.priority=null;s.scenic=null;
     s.mode='track';s.track=t.line;s.mileage=t.s+s.along;
-    s.offset=clamp(BAYTRACK.pathOffset(t,s.mileage)+s.cross,-2.43,2.43);
+    s.offset=BAYTRACK.pathOffset(t,s.mileage)+s.cross;
     s.entering=false;s.train=null;s.tangent=null;
     place(BAYTRACK.walk(s,0,0,0));
   }
@@ -1371,7 +1742,7 @@ const BAYRAIL = (function(){
     s.level=hubFloor(hubOf(s.st),s.st.id);
     s.mode='platform';s.dir=t.leg.side;s.tangent=null;
     s.u=s.along*t.leg.st.orient;
-    s.v=s.dir*(1.36+Math.abs(s.cross));
+    s.v=s.dir*(s.st.island?3.2:1.36+Math.abs(s.cross));
     s.train=null;s.scenic=null;s.grace=time+.35;
     place(pos(s.st,s.u,s.v,platformY));
     if(s.dir===1 && s.st.terminalLink){
@@ -1451,9 +1822,10 @@ const BAYRAIL = (function(){
   function reachable(s,a){
     if(!s || !['hall','platform','stairs','train'].includes(s.mode))return false;
     if(s.train || a.railCar)return currentCar(s)===a.railCar;
+    if(a.railLift)return a.railLift===liftAt(s);
     if(s.st!==a.railStation || Math.abs(s.y-a.deckY)>.44)return false;
     // 站台上不能隔着两股轨道互相影响。
-    if(s.mode==='platform'){
+    if(s.mode==='platform'&&!s.st.island){
       const track=pos(s.st,s.u,0,platformY);
       if(((a.y/TILE-track.z)*track.dx-(a.x/TILE-track.x)*track.dz)*s.dir<2.38)return false;
     }
@@ -1474,6 +1846,7 @@ const BAYRAIL = (function(){
     transit.foods.push(food);
   }
   function liftAt(s){
+    if(s.bayOrigin||bayInside(s))return bayCab;
     if(s.mode==='lift' || s.mode==='choose' || s.mode==='lobby' && interior(s)){
       return cabins.get(hubOf(s.st).id);
     }
@@ -1498,7 +1871,7 @@ const BAYRAIL = (function(){
       const t=s.track.at(s.mileage);
       const u=s.mileage-.32*(Math.cos(rat.ang)*t.dx+Math.sin(rat.ang)*t.dz);
       const p=s.track.at(u,s.offset);
-      poo.x=p.x*TILE;poo.y=p.z*TILE;poo.deckY=p.y+BAYTRACK.footing(s.offset)+.012;
+      poo.x=p.x*TILE;poo.y=p.z*TILE;poo.deckY=p.y+BAYTRACK.footing(s.offset,BAYTRACK.spread(s.track,u))+.012;
       // 同一动作只让列车判定一次，沿途的小滴保留外观和脚底接触。
       if(!poo.trail)BAYTRACK.drop(s,poo,u);
     }else if(!poo.railLift){
@@ -1519,6 +1892,9 @@ const BAYRAIL = (function(){
       if(d<65)npcStartle(n,1);
     }
   }
+  function carFloorPoint(car,x,z,out){
+    return out.set(x,carFloor,z).applyQuaternion(car.quaternion).add(car.position);
+  }
   function moveBelongings(dt){
     for(const list of [transit.poops,transit.foods]){
       for(let i=list.length-1;i>=0;i--){
@@ -1526,7 +1902,7 @@ const BAYRAIL = (function(){
         if(o.expired){list.splice(i,1);continue;}
         if(o.railLift)o.deckY=o.railLift.y;
         if(car){
-          localPoint.set(o.localX,carFloor,o.localZ).applyQuaternion(car.quaternion).add(car.position);
+          carFloorPoint(car,o.localX,o.localZ,localPoint);
           o.x=localPoint.x*TILE;o.y=localPoint.z*TILE;o.deckY=localPoint.y;
         }
         if(list===transit.poops){
@@ -1728,7 +2104,9 @@ const BAYRAIL = (function(){
     }
     const farLeft={},farRight={};
     function person(p){
-      const {id,x,z,sit}=p,n=p.actor,bag=n.carries;
+      const {id,x,z,sit}=p,n=p.actor;
+      const lying=n.dead || n.state==='slip' || n.state==='downed' || n.state==='poopBuried' || n.state==='poopFaint';
+      const bag=n.carries && !lying;
       const yaw=Math.PI/2-n.ang;
       const swing=Math.cos(p.phase-.19)*.41*(n.stepWeight||0);
       const {shirt:c,pants,scale:s,hair,skin}=p.actor.look;
@@ -1824,8 +2202,33 @@ const BAYRAIL = (function(){
     if(car.fittings[slot]?.broken)return null;
     return {car,slot,x:k*(seatU+.708),z:k*.71,until:time+2.5};
   }
+  function islandSeat(s){
+    if(!s.st.island||s.mode!=='platform'||Math.abs(s.v)>1.4||rat.jumpY>.05)return;
+    return islandSeats.find(u=>Math.abs(s.u-u)<1.15&&!s.st.seats.get(u)?.broken);
+  }
+  function leaveSeat(s){
+    const {u,v}=s.bench;
+    s.bench=null;s.u=u;s.v=v;
+    place(pos(s.st,u,v,platformY));
+  }
+  function restOnSeat(s,dt){
+    const seat=s.bench;
+    if(s.st.seats.get(seat.at)?.broken){leaveSeat(s);return;}
+    seat.t=Math.min(1,seat.t+dt/.29);
+    const k=seat.t*seat.t*(3-2*seat.t),side=Math.sign(seat.v)||1;
+    s.u=seat.u+k*(clamp(seat.u,seat.at-.66,seat.at+.66)-seat.u);
+    s.v=seat.v+k*(side*.055-seat.v);
+    seat.lift=.46*k+.246*Math.sin(Math.PI*k);
+    const q=pos(s.st,s.u,s.v,platformY+seat.lift);
+    rat.ang=Math.atan2(q.dx*side,-q.dz*side);
+    place(q);
+  }
   function amenity(s){
     if(s.mode==='hall' && !s.st.vending?.broken && s.u<s.st.hallLeft+2.46 && Math.abs(s.v-3.76)<1.13)return 'vend';
+    if(s.mode==='platform'&&s.st.island){
+      if(islandSeat(s)!=null)return 'bench';
+      return '';
+    }
     if(s.mode==='platform' && Math.abs(s.v)>4.5){
       for(const u of [-16,-9])if(Math.abs(s.u-u)<1.33 && !s.st.seats.get(u*s.dir)?.broken)return 'bench';
     }
@@ -1870,6 +2273,11 @@ const BAYRAIL = (function(){
     if(!s || s.mode==='choose' || s.entering)return null;
     const action=(label,p,r,h)=>({kind:'railAction',ref:s,x:p.x*TILE,y:p.z*TILE,label,
       anchor:{x:p.x,z:p.z,base:p.y,r,h}});
+    if(s.bayOrigin&&s.mode==='lift')return null;
+    const atSeat=s.bench?.at??islandSeat(s);
+    if(atSeat!=null)return action(s.bench?'起身':'坐下歇脚',pos(s.st,atSeat,0,platformY),.86,.66);
+    const bay=bayTarget(s);
+    if(bay)return action(bay.label,bay.p,.72,2.42);
     const scenic=scenicFront(s);
     if(scenic){
       const anchor=localPoint.set(scenic.front*3.32,1.48,0).applyQuaternion(scenic.car.quaternion).add(scenic.car.position);
@@ -1930,7 +2338,16 @@ const BAYRAIL = (function(){
     const s=active;
     if(!s)return false;
     if(G3.catchState())return true;
+    if(s.bayOrigin&&s.mode==='lift')return true;
+    if(s.bench){leaveSeat(s);sfx.click();return true;}
+    const at=islandSeat(s);
+    if(at!=null&&!fromCard){
+      stopMoving();s.bench={at,u:s.u,v:s.v,t:0,lift:0};
+      refresh(s);UI3.toast('坐下歇脚 · 体力已恢复');return true;
+    }
     if(fromCard){passengerAction(s);return true;}
+    const bay=bayTarget(s);
+    if(bay){useBay(s,bay);return true;}
     const scenic=scenicFront(s);
     if(scenic){toggleScenic(s,scenic);return true;}
     if(s.scenic){s.scenic=null;sfx.click();return true;}
@@ -1958,9 +2375,10 @@ const BAYRAIL = (function(){
     if(mode==='track'){
       const line=s.track;
       return {...zone,key:line,u:s.mileage,v:s.offset,aisle:s.offset,point(u,v){
-        if(Math.abs(v)>2.43 || u<2 || u>line.drawEnd-(line.underground?2:0))return null;
+        const flare=BAYTRACK.spread(line,u);
+        if(Math.abs(v)>trackEdge+flare || flare===3.6&&Math.abs(v)<3.79 || u<2 || u>line.drawEnd-(line.underground?2:0))return null;
         const p=line.at(u,v);
-        p.y+=BAYTRACK.footing(v);
+        p.y+=BAYTRACK.footing(v,flare);
         return p;
       }};
     }
@@ -1979,22 +2397,29 @@ const BAYRAIL = (function(){
     }
     const hall=mode==='hall';
     const catBlocked=(u,v)=>st.platformSpace.blocked(u,v,.247,.45);
-    zone.trailBlocked=!hall && s.u>=start && s.u<end && catBlocked(s.u,s.v);
-    return {...zone,key:st.id+':'+(hall?'hall':dir),u:s.u,v:s.v,hall,aisle:hall?0:dir*4.2,point(u,v){
+    zone.trailBlocked=!hall && Math.abs(s.u)>=start && Math.abs(s.u)<end && catBlocked(s.u,s.v);
+    return {...zone,key:st.id+':'+(hall?'hall':dir),u:s.u,v:s.v,hall,aisle:hall?0:dir*(st.island?2.18:4.2),point(u,v){
       if(hall){
-        if(u<st.hallLeft+.55 || u>start || Math.abs(v)>7.24)return null;
+        if(u<st.hallLeft+.55 || u>st.hallRight || Math.abs(v)>7.24)return null;
         if(st.hallSpace.blocked(u,v,.27,.45))return null;
         const p=pos(st,u,v,0);p.y=st.hallHeight;return p;
       }
       const w=v*dir;
+      if(st.island)return Math.abs(u)>platformEnd||Math.abs(v)>3.31||catBlocked(u,v)?null:pos(st,u,v,platformY);
       const outer=TIDE_STATION_LINK.apron;
-      if(Math.abs(u)>18.57 || w<2.71 || w>outer || catBlocked(u,v) ||
+      if(Math.abs(u)>platformEnd || w<platformEdge || w>outer || catBlocked(u,v) ||
         BAYTRACK.serviceU(u)!=null && w<3.87)return null;
       return pos(st,u,v,platformY);
     }};
   }
   // 失去目标后等轿门打开，先对准门中央，再沿本层实际开门方向走到前室。
   function catLiftExit(cab){
+    if(cab===bayCab){
+      const {st,mode}=cab.levels[cab.level];
+      return [.78,1.52,2.02].map(a=>({...city.entryPoint(cab.hub,a,0),y:cab.y,mode,
+        u:st.bayU-(st.underground?0:a),v:st.underground?a:0,
+        key:st.id+':'+(mode==='hall'?'hall':1),lift:a<1.4?cab:null}));
+    }
     const st=levels.get(cab.levels[cab.level].id)||cab.hub;
     const face=cab.faces[cab.level];
     return [.78,1.52,1.98].map(a=>({
@@ -2019,6 +2444,19 @@ const BAYRAIL = (function(){
     return true;
   }
 
+  // 轨道和站台分别按身体半径留边。腾空跨边时切换局部坐标，保留脚底世界高度。
+  function jumpToPlatform(s,p,dx,dz){
+    const island=s.st.island,across=(dz*p.dx-dx*p.dz)*s.offset;
+    if(s.mode!=='track'||Math.abs(s.u)>platformEnd||!(rat.jumpY>0))return;
+    if(island?Math.abs(s.offset)>3.83||across>=0:Math.abs(s.offset)<trackEdge||across<=0)return;
+    const v=s.dir*(island?3.34:platformEdge),q=pos(s.st,s.u,v,platformY);
+    if(p.y+rat.jumpY<q.y || BAYTRACK.trainAt(p.x,p.z,p.y,HERO3.active.body.waist,true))return;
+    rat.jumpY+=p.y-q.y;
+    s.mode='platform';s.v=v;s.grace=time+.23;
+    s.level=hubFloor(hubOf(s.st),s.st.id);
+    place(q);
+  }
+
   function stationMove(s,dx,dz){
     const st=s.st,p=lineOf(st).at(st.s+s.u);
     const du=dx*p.dx+dz*p.dz,dv=dz*p.dx-dx*p.dz;
@@ -2026,8 +2464,9 @@ const BAYRAIL = (function(){
     let u=s.u+du,v=s.v+dv;
     if(s.mode==='trackSteps'){place(BAYTRACK.stair(s,du,dv));return;}
     if(s.mode==='hall'){
-      u=clamp(u,st.hallLeft+.55,start);
-      v=clamp(v,-7.24,7.24);
+      if(st.island&&walkBayPassage(s,dx,dz))return;
+      u=clamp(u,st.hallLeft+(st.island?0:.55),st.hallRight);
+      v=clamp(v,-7.24,st.id==='central-b'?7.39:7.24);
       const q=st.hallSpace.clip(u,v,rat.ang-Math.atan2(p.dz,p.dx));
       u=q.x;v=q.z;
       if(v*st.side>=6.86 && dv*st.side>0 && BAYENTRY.layout(city,st).fromHall(u)){
@@ -2037,23 +2476,53 @@ const BAYRAIL = (function(){
         place({...q,y:st.hallHeight});
         signal(hub,s.level);return;
       }
-      if(u>=start && du>0 && Math.abs(Math.abs(v)-stairV)<=lane){
-        s.dir=Math.sign(v);s.mode='stairs';
+      if((st.island?u<=st.hallLeft&&du<0:u>=start&&du>0) && Math.abs(Math.abs(v)-(st.island?0:stairV))<=lane){
+        s.dir=Math.sign(v)||1;s.mode='stairs';
       }
     }else if(s.mode==='stairs'){
-      v=s.dir*clamp(v*s.dir,stairV-lane,stairV+lane);
-      if(u<=start)s.mode='hall';
-      else if(u>=end)s.mode='platform';
+      v=st.island?clamp(v,-lane,lane):s.dir*clamp(v*s.dir,stairV-lane,stairV+lane);
+      if(st.island?u>=st.hallLeft:u<=start)s.mode='hall';
+      else if(st.island?u<=-end:u>=end)s.mode='platform';
+    }else if(s.mode==='platform'&&st.island){
+      u=clamp(u,-platformEnd,platformEnd);
+      if(Math.abs(v)>.05)s.dir=Math.sign(v);
+      if(Math.abs(v)>3.37 && time>(s.grace||0) && Math.abs(u-nearestGate(u))<.68){
+        const info=arrival(st,s.dir);
+        if(info.open&&info.remaining>1.1){crossDoor(s,info.train,u,6.32-Math.abs(v));return;}
+      }
+      if(Math.abs(v)>3.37&&dv*s.dir>0){
+        const line=lineOf(st),offset=s.dir*3.81;
+        const h=BAYTRACK.footing(offset,BAYTRACK.spread(line,st.s+u)),q=pos(st,u,offset,h);
+        if(!BAYTRACK.trainAt(q.x,q.z,q.y,HERO3.active.body.waist,true)){
+          rat.jumpY+=platformY-h;
+          s.mode='track';s.track=s.line=line;s.mileage=st.s+u;s.u=u;s.offset=s.v=offset;
+          place(q);return;
+        }
+      }
+      if(s.u<=-end&&u>-end&&Math.abs(v)<=lane)s.mode='stairs';
+      else{
+        const q=st.platformSpace.clip(u,clamp(v,-3.37,3.37),rat.ang-Math.atan2(p.dz,p.dx));
+        u=q.x;v=q.z;
+      }
     }else if(s.mode==='platform'){
-      u=clamp(u,-18.57,18.57);
+      u=clamp(u,-platformEnd,platformEnd);
       const w=v*s.dir;
       if(BAYTRACK.serviceU(u)!=null && w<3.87){
         s.u=u;s.mode='trackSteps';place(BAYTRACK.stair(s,0,dv));return;
       }
-      if(w<2.71 && time>(s.grace||0) && Math.abs(u-nearestGate(u))<.68){
+      if(w<platformEdge && time>(s.grace||0) && Math.abs(u-nearestGate(u))<.68){
         const info=arrival(st,s.dir);
         if(info.open && info.remaining>1.10){
           crossDoor(s,info.train,u,w);return;
+        }
+      }
+      if(w<platformEdge && dv*s.dir<0 && rat.jumpY>.02){
+        const q=pos(st,u,s.dir*trackEdge,BAYTRACK.footing(trackEdge));
+        if(!BAYTRACK.trainAt(q.x,q.z,q.y,HERO3.active.body.waist,true)){
+          rat.jumpY+=platformY-BAYTRACK.footing(trackEdge);
+          s.mode='track';s.track=s.line=lineOf(st);s.mileage=st.s+u;s.u=u;
+          s.offset=s.v=s.dir*trackEdge;
+          place(q);return;
         }
       }
       const link=s.dir>0 && st.terminalLink;
@@ -2062,7 +2531,7 @@ const BAYRAIL = (function(){
         (Math.abs(u)<=clear || s.v>apron && Math.abs(s.u)<=clear+.001);
       if(atThreshold)u=clamp(u,-clear,clear);
       const outer=atThreshold?link.end-(terminalOpen(link.centre+u)?0:.39):apron;
-      v=s.dir*clamp(w,2.71,outer);
+      v=s.dir*clamp(w,platformEdge,outer);
       // 只从梯脚迎面跨过第一级才上楼。站台层的净空由踏板、斜梁和立柱决定。
       if(s.u>=end && u<end && Math.abs(w-stairV)<=lane){
         s.mode='stairs';
@@ -2087,13 +2556,20 @@ const BAYRAIL = (function(){
   }
   const onSteps=mode=>mode==='flight' || mode==='stairs' || mode==='trackSteps';
   function move(r,dt){
+    if(!active&&G.inBuilding?.id==='xinwancheng'&&[0,6].includes(G.inBuilding.level)){
+      if(!enterBayPassage(r,dt))return false;
+    }
     if(!active){
       if(TideSewer.active())return false;
-      if(reentry>time || G.inBuilding || G.floor!==0 || r.deck || !hubs.size)return false;
+      if(reentry>time || r.bayTunnel || G.inBuilding&&!bayLobby() || G.floor!==0 || r.deck || !hubs.size)return false;
       for(const st of hubs.values()){
         if(Math.abs(r.x/TILE-st.shaft.x)<6 && Math.abs(r.y/TILE-st.shaft.z)<6 && stepInside(st,r))break;
       }
       if(!active)return false;
+    }
+    if(active.bench){
+      if(Math.hypot(r.vx,r.vy)<1&&!r.jumpY&&!(r.jumpVy>0))return true;
+      leaveSeat(active);
     }
     if(active.mode==='lift' || active.mode==='choose'){stopMoving();return true;}
     const stride=Math.min(.078,CONTACT3.mouse.snout*.87);
@@ -2120,6 +2596,7 @@ const BAYRAIL = (function(){
           if(tp.y>.35&&!G.fall)G.fall={height:tp.y,speed:0};
           return true;
         }
+        jumpToPlatform(s,tp,dx,dz);
       }
       else if(s.mode==='train')carMove(s,dx,dz,dt/n);
       else if(s.mode==='lobby' || s.mode==='flight')entryMove(s,dx,dz);
@@ -2129,6 +2606,18 @@ const BAYRAIL = (function(){
   }
   function animateTrip(dt){
     const s=active;
+    if(s.bench){restOnSeat(s,dt);return;}
+    if(s.mode==='lift'&&s.bayOrigin){
+      // Keep the exact world footprint, heading and camera throughout travel.
+      s.y=bayCab.y;
+      if(!ready(bayCab,bayCab.goal))return;
+      const {st,mode,badge,label}=bayCab.levels[bayCab.level];
+      const {a,b}=city.entryLocal(bayCab.hub,rat.x/TILE,rat.y/TILE);
+      Object.assign(s,{st,mode,level:hubFloor(hubOf(st),st.id),line:lineOf(st),preferred:st.lineId,
+        u:st.bayU-(st.underground?b:a),v:st.underground?a:-b,dir:1});
+      delete s.bayOrigin;nearPerson=null;sfx.click();
+      UI3.toast(badge+' '+label+' · 已到达');return;
+    }
     if(s.mode==='lift'){
       const hub=hubOf(s.st),cab=cabins.get(hub.id);
       // 保留轿厢内的落脚位置，只有真实的轿底标高在变化。
@@ -2160,14 +2649,16 @@ const BAYRAIL = (function(){
   function contactFrame(root){
     const s=active;
     if(!s)return null;
-    if(inConcourse(s))return {space:marina.space,u:root?.x??rat.x/TILE,v:root?.z??rat.y/TILE,c:1,s:0,y:s.y};
+    if(inConcourse(s))return {space:marina.space,u:root?.x??rat.x/TILE,v:root?.z??rat.y/TILE,c:1,s:0,y:s.y,lift:0};
     const train=s.mode==='train';
     const space=train?cabin:s.mode==='hall'?s.st.hallSpace:s.mode==='platform'?s.st.platformSpace:null;
     if(!space)return null;
     const a=train?null:lineOf(s.st).at(s.st.s+s.u);
     const c=train?Math.cos(s.tangent):a.dx,si=train?Math.sin(s.tangent):a.dz;
     const dx=root?root.x-rat.x/TILE:0,dz=root?root.z-rat.y/TILE:0;
-    return {space,u:(train?s.along:s.u)+dx*c+dz*si,v:(train?s.cross:s.v)+dz*c-dx*si,c,s:si,y:s.y};
+    const u0=train?(s.priority?nearestGate(s.along)+s.priority.x:s.along):s.u;
+    const v0=train?(s.priority?s.priority.z:s.cross):s.v;
+    return {space,u:u0+dx*c+dz*si,v:v0+dz*c-dx*si,c,s:si,y:s.y,lift:train&&s.priority?.504:s.bench?.lift||0};
   }
   function camera(cam,dt){
     if(!cam)return;
@@ -2191,8 +2682,8 @@ const BAYRAIL = (function(){
     let rise=0,range=stair?clamp(C3.dist*.53,1.25,2.05):2.51;
     const pitch=stair?clamp(C3.pitch+.17,.55,1.05):clamp(C3.pitch,.22,.87);
     const near=(a,v,low,high)=>{
-      if(v>.01)range=Math.min(range,(high-a)/v);
-      if(v<-.01)range=Math.min(range,(low-a)/v);
+      if(v>1e-4)range=Math.min(range,(high-a)/v);
+      if(v<-1e-4)range=Math.min(range,(low-a)/v);
     };
     if(s.mode==='train'&&s.scenic){
       const t=s.train;
@@ -2230,18 +2721,23 @@ const BAYRAIL = (function(){
     if(s.mode==='train'){
       const c=Math.cos(s.tangent),d=Math.sin(s.tangent),t=s.train;
       const n=fz*c-fx*d;
+      const along=s.priority?nearestGate(s.along)+s.priority.x:s.along;
+      const cross=s.priority?s.priority.z:s.cross;
       range=1.65;
-      near(s.along,fx*c+fz*d,-10.38,10.38);
-      const intoDoor=t.open && n*sideOf(t)>0 && Math.abs(s.along-nearestGate(s.along))<.54;
-      if(!intoDoor)near(s.cross,n,-.896,.896);
+      near(along,fx*c+fz*d,-10.38,10.38);
+      const intoDoor=!s.priority && t.open && n*sideOf(t)>0 && Math.abs(along-nearestGate(along))<.54;
+      if(!intoDoor)near(cross,n,-.896,.896);
     }else if(s.mode==='track'||s.mode==='trackSteps'){
       const onSteps=s.mode==='trackSteps';
       const p=onSteps?pos(s.st,s.u,s.v,0):s.track.at(s.mileage);
       const dv=fz*p.dx-fx*p.dz;
       const v=onSteps?s.v:s.offset;
-      const clear=p.y<0?3.32:5.26;
+      const clear=(p.y<0?3.32:5.26)+(onSteps?0:BAYTRACK.spread(s.track,s.mileage));
       if(onSteps)near(v,dv,-7.46,7.46);
       else near(v,dv,-clear,clear);
+    }else if(s.bayOrigin){
+      const {a,b}=city.entryLocal(bayCab.hub,x,z);
+      near(a,-fx,-1.13,1.13);near(b,-fz,-1.12,1.12);
     }else if(s.mode==='lift'||s.mode==='choose'||s.mode==='lobby'||s.mode==='flight'){
       const f=hub.facing,da=f.x*fx+f.z*fz,db=(f.x*fz-f.z*fx)*hub.stairSide;
       if(s.mode==='lift'||s.mode==='choose'){
@@ -2277,65 +2773,89 @@ const BAYRAIL = (function(){
       const aim=lineOf(s.st).at(s.st.s+s.u);
       const du=fx*aim.dx+fz*aim.dz,dv=fz*aim.dx-fx*aim.dz;
       if(s.mode==='hall'){
-        near(s.u,du,s.st.hallLeft+.18,6.31);
-        near(s.v,dv,-7.55,7.55);
+        const aisle=s.st.id==='central-b'&&s.u>13&&Math.abs(rat.x/TILE-newBayMarketSteps.x)<1.65;
+        const door=s.st.id==='central'&&Math.abs(rat.x/TILE-newBayTree.x)<1.8;
+        near(s.u,du,s.st.hallLeft+.18,aisle?s.st.hallRight+9:s.st.hallRight+.31);
+        near(s.v,dv,aisle?s.st.x-newBayMarketSteps.x-1.42:-7.55,aisle?s.st.x-newBayMarketSteps.x+1.42:door?10:7.55);
       }else if(s.mode==='platform'){
         const link=s.dir>0 && s.st.terminalLink;
         const splay=link && (s.v>7.54 || dv>.01 && Math.abs(s.u+du*(7.54-s.v)/dv)<1.44);
-        near(s.dir*s.v,s.dir*dv,2.54,splay?link.end-.07:7.54);
+        if(s.st.island)near(s.v,dv,-3.52,3.52);
+        else near(s.dir*s.v,s.dir*dv,2.54,splay?link.end-.07:7.54);
       }else{
-        near(s.v*s.dir,dv*s.dir,4.9,7.38);
+        if(s.st.island)near(s.v,dv,-1.2,1.2);
+        else near(s.v*s.dir,dv*s.dir,4.9,7.38);
       }
     }
     const arm=clamp(range,landing?.055:.18,2.56);
-    const k=1-Math.exp(-16*dt);
-    const desired=stair?clamp(.39+arm*Math.tan(pitch),1.34,1.85):
-      .39+clamp(Math.max(.65,arm)*Math.tan(pitch),landing?.69:.38,1.49);
-    if(!previousView){
-      previousView={pos:now.clone(),q:cam.quaternion.clone(),range:clamp(Math.hypot(now.x-x,now.z-z),.2,3),
-        height:clamp(now.y-s.y,.42,2.16),time:0};
-    }
-    const view=previousView;
-    view.range=clamp(view.range+(arm-view.range)*k,landing?.055:.14,stair||landing?arm:arm+.22);
-    view.height+=(desired-view.height)*k;
-    const frame=contactFrame();
     const hero=HERO3.active,origin=hero.body.height*.79;
-    let elevation=view.height,aim=hero.eye+.145;
+    const frame=contactFrame();
+    const seatLift=frame?.lift||0;
+    let desired=stair?clamp(.39+arm*Math.tan(pitch),1.34,1.85):
+      .39+clamp(Math.max(.65,arm)*Math.tan(pitch),landing?.69:.38,1.49);
+    if(s.mode==='train')desired=Math.min(desired,1.92-seatLift);
+    // 先按未平滑的理想臂长求确定性碰撞目标，再做阻尼，避免角落/座椅上射线斜率随收近回弹抽搐。
+    let targetRange=arm,targetHeight=desired,targetAim=hero.eye+.145;
+    let frameDu=0,frameDv=0,framePad=.061;
     if(frame){
       const {c,s:sn,u,v,space}=frame;
-      const du=fx*c+fz*sn,dv=fz*c-fx*sn;
+      frameDu=fx*c+fz*sn;frameDv=fz*c-fx*sn;
       // 在长椅或低踏板下收低视点。镜头起点的余量不能超过头顶的净空。
-      if(space.blocked(u,v,hero.body.waist,Math.max(.49,aim))){
-        elevation=hero.body.height+.032;aim=hero.body.height*.56;
+      if(!seatLift && space.blocked(u,v,hero.body.waist,Math.max(.49,targetAim))){
+        targetHeight=hero.body.height+.032;targetAim=hero.body.height*.56;
       }
-      const pad=s.mode==='platform'?Math.min(.061,hero.body.height*.19):.061;
-      const dx=du*view.range,dz=dv*view.range;
-      let f=space.limit(u,v,dx,dz,elevation,origin,pad);
+      framePad=s.mode==='platform'?Math.min(.061,hero.body.height*.19):.061;
+      const originS=origin+seatLift,dx=frameDu*targetRange,dz=frameDv*targetRange;
+      let f=space.limit(u,v,dx,dz,targetHeight+seatLift,originS,framePad);
       // 楼梯底部优先降低镜头再缩短跟随距离，避免钻进梯下或转身时镜头贴到后脑。
       if(s.mode==='platform' && f<1){
-        const reach=space.limit(u,v,dx,dz,origin,origin,pad);
+        const reach=space.limit(u,v,dx,dz,originS,originS,framePad);
         if(reach>f+.025){
-          let low=origin,high=elevation;
-          for(let i=0;i<5;i++){
+          let low=origin,high=targetHeight;
+          for(let i=0;i<6;i++){
             const mid=(low+high)/2;
-            if(space.limit(u,v,dx*reach,dz*reach,mid,origin,pad)<.999)high=mid;
+            if(space.limit(u,v,dx*reach,dz*reach,mid+seatLift,originS,framePad)<.999)high=mid;
             else low=mid;
           }
-          f=reach;elevation=low;
-        }else elevation=origin+(elevation-origin)*f;
-        aim=Math.min(aim,elevation*.85);
-        view.height=elevation;
-      }else if(f<1)elevation=origin+(elevation-origin)*f;
-      view.range=Math.max(.055,Math.min(arm,view.range*f));
+          f=reach;targetHeight=low;
+        }else targetHeight=origin+(targetHeight-origin)*f;
+        targetAim=Math.min(targetAim,targetHeight*.85);
+      }else if(f<1)targetHeight=origin+(targetHeight-origin)*f;
+      targetRange=Math.max(.055,Math.min(arm,targetRange*f));
+    }
+    if(landing){
+      // 回望上坡时给最近的踏步前缘留净空。贴墙、折返时让角色留在取景中心。
+      targetHeight=Math.max(targetHeight,.76+rise,1.04);
+      targetAim=hero.body.height*.72;
+    }
+    if(!previousView){
+      previousView={pos:now.clone(),q:cam.quaternion.clone(),range:clamp(Math.hypot(now.x-x,now.z-z),.2,3),
+        height:clamp(now.y-s.y,.42,2.16),aim:targetAim,time:0};
+    }
+    const view=previousView;
+    const kIn=1-Math.exp(-28*dt),kOut=1-Math.exp(-14*dt);
+    view.range=clamp(view.range+(targetRange-view.range)*(targetRange<view.range?kIn:kOut),.055,stair||landing?arm:arm+.22);
+    view.height+=(targetHeight-view.height)*(targetHeight<view.height?kIn:kOut);
+    const curAim=view.aim??targetAim;
+    view.aim=curAim+(targetAim-curAim)*(targetAim<curAim?kIn:kOut);
+    let renderRange=Math.min(arm,view.range),elevation=view.height,aim=view.aim;
+    // 末帧只保护渲染位姿不穿墙，不回写 view.range，避免形成反馈震荡。
+    if(frame){
+      const {u,v,space}=frame;
+      const originS=origin+seatLift;
+      const safe=space.limit(u,v,frameDu*renderRange,frameDv*renderRange,elevation+seatLift,originS,framePad);
+      if(safe<1){
+        renderRange=Math.max(.055,renderRange*safe);
+        elevation=origin+(elevation-origin)*safe;
+      }
     }
     const base=flight?s.plane:s.y;
     if(landing){
-      // 回望上坡时给最近的踏步前缘留净空。贴墙、折返时让角色留在取景中心。
       elevation=Math.max(elevation,.76+rise,1.04);
       aim=hero.body.height*.72;
     }
-    now.set(x+fx*view.range,base+elevation,z+fz*view.range);
-    const ahead=landing?Math.min(.29,view.range*.17):stair?Math.min(.34,.09+view.range*.18):.48;
+    now.set(x+fx*renderRange,base+elevation,z+fz*renderRange);
+    const ahead=landing?Math.min(.29,renderRange*.17):stair?Math.min(.34,.09+renderRange*.18):.48;
     cam.lookAt(x-fx*ahead,base+aim,z-fz*ahead);
     view.pos.copy(now);view.q.copy(cam.quaternion);view.time=0;
   }
@@ -2372,6 +2892,7 @@ const BAYRAIL = (function(){
       transit.foods.length=transit.poops.length=0;
       commuters?.reset();
       BAYTRACK.reset();
+      bayCab?.reset();
       for(const cab of cabins.values())cab.reset();
       for(const t of trains){t.clock=0;t.disabled=false;t.slide=null;t.justReset=true;}
     }
@@ -2387,6 +2908,7 @@ const BAYRAIL = (function(){
     initStops(city);
     marina=typeof TIDE_MARINA_STATION!=='undefined'?TIDE_MARINA_STATION.build(env,hubs.get('marina')):null;
     for(const hub of hubs.values())cabins.set(hub.id,BAYENTRY.build(hub,env));
+    buildBayCab(env);
     makeTrains();
     stops.forEach(station);
     hud=document.createElement('section');hud.id='bayrail-hud';hud.hidden=true;
@@ -2403,6 +2925,10 @@ const BAYRAIL = (function(){
     const elapsed=state.paused || (typeof G3!=='undefined' && G3.paused) || !G.running || G.over ? 0 : clamp(dt||0,0,.15);
     time+=elapsed;
     if(!root)return;
+    if(bayCab){
+      const {x,z}=bayCab.hub.shaft;
+      bayCab.tick(elapsed,!!active?.bayOrigin||Math.hypot(state.player.x-x,state.player.z-z)<80);
+    }
     for(const cab of cabins.values()){
       const near=Math.hypot(state.player.x-cab.hub.shaft.x,state.player.z-cab.hub.shaft.z)<68;
       cab.tick(elapsed,near);
@@ -2419,6 +2945,8 @@ const BAYRAIL = (function(){
     }
     BAYTRACK.update(time,active,trains,elapsed);
     if(active && elapsed)animateTrip(elapsed);
+    // 奇遇逻辑先于列车运行，镜头投影前用本帧车厢姿态重新定位推车和交互点。
+    if(active?.mode==='train' && typeof DistrictPlay!=='undefined')DistrictPlay.syncMetroCar();
     const camPos=typeof R3!=='undefined'&&R3.camera?R3.camera.position:state.player;
     const under=(active?.y??1)<1;
     for(const st of stops){
@@ -2456,7 +2984,10 @@ const BAYRAIL = (function(){
     if(s){
       Object.assign(r,{station:s.st.name,id:s.st.id,hub:s.st.hubId,line:s.train?.line.id||(s.mode==='platform' && service(s.st,s.dir)?.line.id)||s.line?.id||s.st.lineId,
         u:s.u,v:s.v,y:s.y,dir:s.dir,a:s.a,b:s.b,level:s.level,along:s.along,cross:s.cross});
-      if(['lobby','flight','lift','choose'].includes(s.mode)){
+      if(s.bayOrigin||s.st.island&&['hall','platform'].includes(s.mode)){
+        r.transfer={level:bayCab.level,goal:bayCab.goal,phase:bayCab.phase,open:bayCab.open,inside:bayInside(s),y:bayCab.y};
+        if(s.bayOrigin)r.lift=r.transfer;
+      }else if(['lobby','flight','lift','choose'].includes(s.mode)){
         const c=cabins.get(s.st.hubId);
         r.lift={level:c.level,phase:c.phase,open:c.open,inside:interior(s)};
       }
@@ -2479,6 +3010,10 @@ const BAYRAIL = (function(){
     if(s.mode==='train')return; // Ceiling lights travel with each carriage.
     if(!s.st||s.st._ruined)return;
     const st=s.st;
+    if(s.bayOrigin||bayInside(s)){
+      add('central-transfer',bayCab.hub.shaft.x,bayCab.y+2.19,bayCab.hub.shaft.z,0xffecd3,1.1,3.6);
+      return;
+    }
     if(s.mode==='flight'||s.mode==='lobby'){
       const hub=hubOf(st),cab=cabins.get(hub.id);
       if(!cab||hub._entryRuined)return;
@@ -2496,11 +3031,17 @@ const BAYRAIL = (function(){
       add(st.id+':'+s.mode+':'+u+':'+v,p.x,p.y+2.18,p.z,0xe4f4ff,.92,7.8);
     }
     if(s.mode==='stairs'){
-      for(const u of [start,(start+end)/2,end])lamp(u,side*stairV,stairPoint(st,u,side*stairV));
+      const a=st.island?st.hallLeft:start,b=st.island?-end:end,d=st.island?0:side*stairV;
+      for(const u of [a,(a+b)/2,b])lamp(u,d,stairPoint(st,u,d));
     }
   }
 
-  return {nearLights,build,update,reset,nearby,enter,move,interact,keydown,camera,state,departure,catZone,contactFrame,cabinHit,active:()=>!!active,
+  // Outside surfaces (including the street deck) cannot be seen through
+  // closed car doors. Keep the moving car in world space during that pass.
+  function rideFrame(){
+    return active?.bayOrigin&&active.mode==='lift'&&bayCab.phase==='travel'?bayCab.frame:null;
+  }
+  return {rideFrame,resting:()=>active?.bench?.t===1,newBayTimes,carFloorPoint,nearLights,build,update,reset,nearby,enter,move,interact,keydown,camera,state,departure,catZone,contactFrame,cabinHit,active:()=>!!active,
     registerStationPier,onStationBearingBroken,onEntryBearingBroken,collapseStation,collapseHubEntry,
     stationStatus:id=>{
       const st=stops.find(s=>s.id===id)||levels.get(id),hub=hubs.get(id)||st&&hubOf(st);

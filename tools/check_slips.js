@@ -16,6 +16,23 @@
     try{Math.random=()=>value;return fn();}finally{Math.random=rand;}
   }
 
+  // 门口摊位堵住所有退路。首次逃跑没有可用朝向，解围后仍应正常起步。
+  const trapped=Object.assign(person(),{state:'flee',t:0,vx:0,vy:0,ang:0,fleeGoal:{x:x+80,y}});
+  const blocked=isBlockedAt;
+  try{
+    isBlockedAt=()=>true;
+    npcFlee(trapped,dt);
+    assert.equal(trapped.escapeFree,0);
+    assert.equal(Math.hypot(trapped.vx,trapped.vy),0);
+    isBlockedAt=()=>false;
+    npcFlee(trapped,dt);
+    assert.ok(trapped.vx>0 && Number.isFinite(trapped.vy));
+  }finally{isBlockedAt=blocked;}
+  const invalid={x:NaN,y,floor:0};
+  assert.equal(Stains.contact(pile(),invalid,9,false),false);
+  assert.equal(lineOfSight(x,y,invalid.x,y),false);
+  assert.equal(withRoll(0,()=>stepOnPoop(invalid,[pile()])),null);
+
   // 均匀覆盖 [0,1) 的 100 个取值，避免随机抽样造成误报。
   let slips=0;
   for(let i=0;i<100;i++){
@@ -107,7 +124,8 @@
   assert.equal(resident.state,'slip');
   const pursuer={x,y,floor:0,role:'broom',slot:1,path:[],stuck:0,slipT:0,cooldown:1};
   const tier=PURSUIT.tiers[1];
-  Object.assign(G.pursuit,{tier,level:2,loss:tier.min,next:PURSUIT.tiers[2],
+  PursuitRegions.record(G.pursuit,tier.min,null,false,'poops');
+  Object.assign(G.pursuit,{loss:tier.min,
     map:MAP[0],units:[pursuer],spawnIn:1});
   rat.hidden=0;
   withRoll(.5,()=>PURSUIT.update(dt,true));

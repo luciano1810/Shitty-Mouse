@@ -131,7 +131,7 @@ const TideDynamics=(()=>{
     if(plan){
       const tag=scope+'/loose';
       if(keys.has(tag))return;
-      if(G.inBuilding?.building.complex){
+      if(G.inBuilding?.building.complex&&!plan.newBay){
         const viable=(MAP[0].free||[]).filter(p=>Math.hypot(p.x+.5-x,p.y+.5-z)>1.7 &&
         p.x>plan.x0+1 && p.y>plan.y0+1 && p.x<plan.x0+plan.w-2 && p.y<plan.y0+plan.h-2);
         // Select a straight stretch of shop aisle with clear space behind the handle.
@@ -152,7 +152,8 @@ const TideDynamics=(()=>{
       }
       // Place once per floor, with room for both landing approaches. The
       // service areas have heavier cargo, living spaces mostly small clutter.
-      const options=G.inBuilding?.building.complex?['shopping','carton','ball']:({
+      const options=plan.newBay&&plan.level===1?['carton','bottle','carton']:
+        G.inBuilding?.building.complex&&!(plan.newBay&&plan.level>=5)?['shopping','carton','ball']:({
         office:['carton','can','bottle'],restaurant:['bottle','bucket','orange'],
         hotel:['trolley','carton','bucket'],retail:['trolley','crate','carton'],
         industrial:['drum','crate','drum','bucket'],mechanical:['drum','bucket','crate'],
@@ -164,6 +165,11 @@ const TideDynamics=(()=>{
       const occupied=[];
       for(let i=0;i<free.length&&occupied.length<count;i++){
         const p=free[(i+plan.level*17)%free.length],u=p.x+.5,v=p.y+.5;
+        // Keep loose stock in the retail aisles, off the garage crossing,
+        // commercial lift landing and the two rail connections.
+        if(plan.newBay&&(plan.level<2&&(v<218||v>221||u>617)||
+            v>=228&&u>=621&&u<=631||plan.level>=5&&u>613&&u<626||plan.bayPoints.some(a=>
+              Math.hypot(plan.x0+a.gx-u,plan.y0+a.gz-v)<1.85)))continue;
         if(p.x<=plan.x0||p.y<=plan.y0||p.x>=plan.x0+plan.w-1||p.y>=plan.y0+plan.h-1||
            Math.hypot(u-x,v-z)<1.7||reserved.some(s=>Math.abs(u-s.x)<(s.w||1)*.5+.66&&
            Math.abs(v-s.y)<(s.h||1)*.5+1.45)||occupied.some(q=>Math.hypot(q.x-u,q.z-v)<1.56))continue;
@@ -194,6 +200,7 @@ const TideDynamics=(()=>{
         const px=e.x+.5+(horizontal?side*off:(e.x<=b.x0?-1.12:1.12));
         const pz=e.y+.5+(horizontal?(e.y<=b.y0?-1.12:1.12):side*off);
         const i=Math.floor(px),j=Math.floor(pz);
+        if(typeof newBayRoads!=='undefined'&&newBayRoads.site(px,pz))continue;
         if(!['y','c','a','g','z','x'].includes(MAP[0].grid[j]?.[i])||STREET_SPACE.clearway(i,j))continue;
         if(isBlockedAt(px*TILE,pz*TILE,16)||CONTACT3.nearOwners(px,0,pz,.46,.9).size)continue;
         if(nearProps(px,0,pz,2.8,scope).length)continue;
@@ -211,6 +218,7 @@ const TideDynamics=(()=>{
       for(const [ox,oz] of [[side*3.6,1.2],[-side*3.6,1.2],[side*3.6,-1.4],[1.4,side*3.6]]){
         const px=e.x+.5+ox,pz=e.y+.5+oz;
         const i=Math.floor(px),j=Math.floor(pz);
+        if(typeof newBayRoads!=='undefined'&&newBayRoads.site(px,pz))continue;
         if(!['y','c','a','g','z','x'].includes(MAP[0].grid[j]?.[i])||STREET_SPACE.clearway(i,j))continue;
         if(isBlockedAt(px*TILE,pz*TILE,16)||CONTACT3.nearOwners(px,0,pz,.46,.9).size)continue;
         if(nearProps(px,0,pz,2.6,scope).length)continue;

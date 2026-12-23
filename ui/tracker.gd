@@ -19,38 +19,39 @@ var jet_phase = 0.
 var jet_last_time = -1.
 
 func meter(y: float,symbol: String,title: String,label: String,t: float,tone: Color) -> void:
-	# Compact, legible vitals row.
-	var pos=Vector2(61,y+16)
-	draw_circle(pos,15,Color(tone,.18),true,-1,true)
-	draw_circle(pos,13,tone,true,-1,true)
-	draw_texture_rect(METER_ART[symbol],Rect2(pos-Vector2(10,10),Vector2(20,20)),false,INK)
-	ink(title,85,y+17,17,TEXT,1)
-	ink(label,198,y+17,17,tone,1,104,R)
-	box(Rect2(86,y+26,216,6),Color("#536760"),2)
-	box(Rect2(86,y+26,216*clampf(t,0,1),6),tone,2)
+	# A solid badge with a dark pictogram stays legible over any backdrop.
+	var pos=Vector2(67,y+20)
+	draw_circle(pos,20,Color(tone,.18),true,-1,true)
+	draw_circle(pos,17,tone,true,-1,true)
+	draw_texture_rect(METER_ART[symbol],Rect2(pos-Vector2(14,14),Vector2(28,28)),false,INK)
+	ink(title,98,y+21,21,TEXT,1)
+	ink(label,230,y+21,21,tone,1,106,R)
+	box(Rect2(99,y+34,237,8),Color("#536760"),2)
+	box(Rect2(99,y+34,237*clampf(t,0,1),8),tone,2)
 
 func gut_percent(value: float) -> String:
 	return "<1%" if value>0. and value<.01 else "%d%%"%floori(value*100.+.00001)
 
 func gut_meter(h: Dictionary,y: float) -> void:
 	var b=h.budget
-	var title="料"
+	var title="肚子里的料"
 	var label="空了" if h.empty else "只够挣脱" if h.gut<h.minGut else gut_percent(h.gut)
 	var tone=VERMILION if h.gut<h.minGut else GOLD
 	if b:
-		title="耗 "+gut_percent(b.cost)
+		title="消耗 "+gut_percent(b.cost)
 		label="余 "+gut_percent(b.remaining)
 		if b.reload:
-			label="补 "+gut_percent(b.remaining)
+			label="补至 "+gut_percent(b.remaining)
 		elif b.remaining<h.minGut:
 			tone=VERMILION
 			label="仅能挣脱" if b.remaining>0. else "无法挣脱"
 	meter(y,"gut",title,label,h.gut,tone)
+	# 深色部分会在这一发扣掉。刻度以下必须留给挣脱。
 	if b:
-		box(Rect2(86+216*maxf(0.,h.gut-b.cost),y+26,216*b.cost,6),Color(INK,.57),2)
-	draw_rect(Rect2(85+216*h.minGut,y+23,2,12),TEXT)
-	meter(y+47,"lock","括约肌",h.slackLabel,h.slack,VERMILION if h.slack>h.leakAt else MINT)
-	draw_rect(Rect2(85+216*h.leakAt,y+70,2,12),TEXT)
+		box(Rect2(99+237*maxf(0.,h.gut-b.cost),y+34,237*b.cost,8),Color(INK,.57),2)
+	draw_rect(Rect2(98+237*h.minGut,y+31,2,14),TEXT)
+	meter(y+61,"lock","括约肌松紧",h.slackLabel,h.slack,VERMILION if h.slack>h.leakAt else MINT)
+	draw_rect(Rect2(98+237*h.leakAt,y+92,2,14),TEXT)
 
 func charge_dial(h: Dictionary) -> void:
 	var b=h.budget
@@ -66,8 +67,8 @@ func charge_dial(h: Dictionary) -> void:
 	var top=-PI*.5
 	if capped:
 		draw_arc(pos,26,top+TAU*b.limit,top+TAU,64,Color(VERMILION,.65),4,true)
-	if h.charge>0.:
-		draw_arc(pos,26,top,top+TAU*h.charge,64,tint,4,true)
+	if h.charge>0. or h.budget:
+		draw_arc(pos,26,top,top+TAU*maxf(h.charge,.05),64,tint,4,true)
 	if b.over>0.:
 		draw_arc(pos,34,top,top+TAU*b.over,64,VERMILION,5,true)
 	center("%d%%"%floori(h.charge*100.),Rect2(pos-Vector2(25,12),Vector2(50,24)),16,tint,2)
@@ -87,9 +88,10 @@ func tracker(h: Dictionary) -> void:
 		cash_big=delta>=2000 or h.get("chain")!=null
 		cash_time=data.time
 		last_cash=h.loss
-	paper(Rect2(32,32,286,120),TEXT)
+	var bottom=152.
+	paper(Rect2(32,32,286,bottom-32),TEXT)
 	for i in 21:
-		var edge=Vector2(34+i*13.4,148)
+		var edge=Vector2(34+i*13.4,bottom-4)
 		draw_colored_polygon(PackedVector2Array([edge,edge+Vector2(13.4,0),edge+Vector2(6.7,9)]),TEXT)
 	ink("累计损失",50,58,16,QUIET,1)
 	icon("heart",274,44,24,RED if h.lives else EDGE)
@@ -103,12 +105,17 @@ func tracker(h: Dictionary) -> void:
 	var cash_tint=VERMILION if (cash_big and cash_age<.52) else RED if cash_age<.37 else INK
 	amount_label(h.loss,48,cash_y,252,cash_pt,cash_tint)
 	separator(48,114,252)
-	ink("追击 %d 级"%h.level,50,141,17,INK,1)
-	level_marks(144,125,h.level,24)
-	var y=hud_size.y-184
-	box(Rect2(32,y,286,154),HUD,5,TEXT,2)
-	gut_meter(h,y+12)
-	meter(y+106,"bolt","体力","%d%%"%roundi(h.stamina*100),h.stamina,VERMILION if h.stamina<.2 else Color("#a9d3ff"))
+	var district_level="%s · %d 级"%[h.get("district","潮湾市"),h.level]
+	var pt=17
+	while pt>13 and tw(district_level,pt,1)>146.:
+		pt-=1
+	var marks_x=maxf(156.,50.+tw(district_level,pt,1)+10.)
+	ink(district_level,50,141,pt,INK,1)
+	level_marks(marks_x,125,h.level,(302.-marks_x)/6.)
+	var y=hud_size.y-237
+	box(Rect2(36,y,321,200),HUD,5,TEXT,2)
+	gut_meter(h,y+17)
+	meter(y+139,"bolt","体力","%d%%"%roundi(h.stamina*100),h.stamina,VERMILION if h.stamina<.2 else Color("#a9d3ff"))
 	var loud_noise=h.noise and not (str(h.noise) in ["安静","轻微"])
 	if h.type or loud_noise or h.pouch>0:
 		var txt="动静 "+str(h.noise) if loud_noise else ""
@@ -116,9 +123,9 @@ func tracker(h: Dictionary) -> void:
 			txt+=("  ·  " if txt else "")+"存粮 1"
 		if h.type:
 			txt+=("  ·  " if txt else "")+str(h.type)
-		var chip=Rect2(32,y-42,minf(tw(txt,17,1)+30,286),34)
-		box(chip,HUD,6)
-		center(txt,chip,17,GOLD)
+		var chip=Rect2(36,y-46,minf(tw(txt,19,1)+36,321),38)
+		box(chip,HUD,7)
+		center(txt,chip,19,GOLD)
 	if h.budget:
 		charge_dial(h)
 	if h.pulse in ["hurt","bad","hit","damage","dash"]:
@@ -134,11 +141,10 @@ func tracker(h: Dictionary) -> void:
 		button(Rect2(x-60,36,44,44),"Ⅱ",["pause",true],false,21)
 	# Keep the area under the map free. The sheet itself opens M.
 	right_edge=sheet_rect.end.y+12.
-	task_updates(h)
+	task_updates(h,bottom+14.)
 
-func task_updates(h: Dictionary) -> void:
-	var y=166.
-	var hint=pad.label("Start") if pad_active() else "J"
+func task_updates(h: Dictionary,y: float) -> void:
+	var hint=pad.label("Y") if pad_active() else "J"
 	var has_story=h.get("storyMarker")!=null
 	var q=null if has_story else h.task
 	var extra=h.banner
@@ -398,24 +404,32 @@ func bulletin(h: Dictionary) -> void:
 func interaction(h: Dictionary) -> void:
 	var focus=h.focus
 	var mid=hud_size.x/2
-	var foot=hud_size.y-52
-	# 底部居中只留 1 条清晰提示栏（临时反馈优先，消失后无缝接回情境玩法提示，绝不上下叠两条黑框）
+	var foot=hud_size.y-62.
+	var max_bar_w=maxf(420.,hud_size.x-500.)
+	# 底部居中只留 1 条清晰大号提示栏（临时反馈优先，消失后无缝接回情境玩法提示，绝不上下叠两条黑框）
 	if data.note:
 		var msg=control_hint(data.note[0])
-		var width=minf(tw(msg,19,1)+48.,hud_size.x-680)
-		var row=Rect2(mid-width*.5,foot-24,width,48)
-		box(row,HUD,7,EDGE if data.note[3] else CLEAR)
-		center(msg,row,19,GOLD if data.note[1] in ["warn","bad"] else MINT if data.note[1]=="good" else TEXT)
+		var pt: int=24
+		while pt>19 and tw(msg,pt,2)+68.>max_bar_w:
+			pt-=1
+		var width=minf(tw(msg,pt,2)+68.,max_bar_w)
+		var row=Rect2(mid-width*.5,foot-31.,width,62.)
+		var tone=GOLD if data.note[1] in ["warn","bad"] else MINT if data.note[1]=="good" else TEXT
+		box(row,HUD,8,EDGE if data.note[3] else Color(tone,.35),1.5,true)
+		center(msg,row,pt,tone,2)
 		if data.note[3]:
 			register(row,["follow"])
-		foot-=58
+		foot-=74.
 	elif h.prompt and not h["catch"]:
 		var hint=control_hint(h.prompt)
-		var w=minf(tw(hint,19,1)+48,hud_size.x-680)
-		var r=Rect2(mid-w*.5,foot-24,w,48)
-		box(r,HUD,7,Color(GOLD,.38),1)
-		center(hint,r,19,TEXT)
-		foot-=58
+		var pt: int=24
+		while pt>19 and tw(hint,pt,2)+68.>max_bar_w:
+			pt-=1
+		var w=minf(tw(hint,pt,2)+68.,max_bar_w)
+		var r=Rect2(mid-w*.5,foot-31.,w,62.)
+		box(r,HUD,8,Color(GOLD,.58),1.5,true)
+		center(hint,r,pt,TEXT,2)
+		foot-=74.
 	if h["catch"]:
 		var bar=Rect2(mid-265,hud_size.y*.68,530,118)
 		box(bar,Color("#48231EF8"),5,TEXT,2,true)
@@ -442,7 +456,8 @@ func interaction(h: Dictionary) -> void:
 		low=minf(low,hud_size.y*.726-card_h-51)
 	var target=p.y-minf(76.,focus.screen.get("ry",26)*.57/factor)-card_h-10.
 	var y=clampf(target,limit,low)
-	if target<limit and p.y+35.<low:
+	# 地铁镜头靠近公告栏边界时沿边缘停住，避免提示在目标上下反复跳转。
+	if not focus.get("rail",false) and target<limit and p.y+35.<low:
 		y=p.y+33.
 	var rect=Rect2(x,y,w,card_h)
 	var hot=hovered(rect)
@@ -616,6 +631,96 @@ func flight_console(deck: Dictionary) -> void:
 		button(Rect2(35,96,45,45),"Ⅱ",["pause",true],false,20)
 	flight_pages(deck,true)
 
+func split_bubble_lines(txt: String, pt: int, max_w: float) -> Array[String]:
+	if tw(txt, pt, 1) <= max_w or txt.length() <= 12:
+		return [txt]
+	var mid := int(txt.length() * 0.5)
+	var best := -1
+	var best_score := 999
+	var lo := maxi(4, mid - 7)
+	var hi := mini(txt.length() - 4, mid + 7)
+	for i in range(lo, hi + 1):
+		var ch := txt.substr(i - 1, 1)
+		if ch in ["！", "？", "，", "。", "、", "：", "；", "…", "—", " "]:
+			var sc := absi(i - mid)
+			if sc < best_score:
+				best_score = sc
+				best = i
+	var cut := best if best > 0 else mid
+	var l1 := txt.substr(0, cut).strip_edges()
+	var l2 := txt.substr(cut).strip_edges()
+	if l2.is_empty():
+		return [l1]
+	return [l1, l2]
+
+func speech_bubbles(items: Array) -> void:
+	if items.is_empty():
+		return
+	var placed: Array[Rect2] = []
+	for b in items:
+		if not (b is Dictionary):
+			continue
+		var txt := str(b.get("txt", "")).strip_edges()
+		if txt.is_empty():
+			continue
+		var raw_a: Variant = b.get("alpha", 1.0)
+		if raw_a == null or not (raw_a is float or raw_a is int):
+			continue
+		var a := clampf(float(raw_a), 0.0, 1.0)
+		if is_nan(a) or is_inf(a) or a <= 0.03:
+			continue
+		var loud := bool(b.get("loud", false))
+		var raw_dist: Variant = b.get("dist", 8.0)
+		var dist := float(raw_dist) if (raw_dist is float or raw_dist is int) else 8.0
+		if is_nan(dist) or is_inf(dist):
+			dist = 8.0
+		var raw_sx: Variant = b.get("sx", null)
+		var raw_sy: Variant = b.get("sy", null)
+		if not (raw_sx is float or raw_sx is int) or not (raw_sy is float or raw_sy is int):
+			continue
+		var sx_f := float(raw_sx)
+		var sy_f := float(raw_sy)
+		if is_nan(sx_f) or is_inf(sx_f) or is_nan(sy_f) or is_inf(sy_f):
+			continue
+		var pt := int(roundf(clampf((19.0 if loud else 18.0) - dist * 0.10, 15.0 if loud else 14.0, 19.0 if loud else 18.0)))
+		var max_line_w := 320.0 if loud else (300.0 if pt >= 16 else 260.0)
+		var lines := split_bubble_lines(txt, pt, max_line_w)
+		var text_w := 0.0
+		for ln in lines:
+			text_w = maxf(text_w, tw(ln, pt, 1))
+		var pad_x := 16.0
+		var pad_y := 9.0
+		var line_h := float(pt) * 1.32
+		var bw := clampf(text_w + pad_x * 2.0, 68.0, 380.0)
+		var bh := pad_y * 2.0 + line_h * float(lines.size())
+		var tail_h := 9.0
+		var anchor: Vector2 = Vector2(sx_f, sy_f) / float(factor)
+		var bx: float = clampf(anchor.x - bw * 0.5, 22.0, hud_size.x - bw - 22.0)
+		var by: float = clampf(anchor.y - bh - tail_h, above + 10.0, hud_size.y - bh - 110.0)
+		var rect := Rect2(bx, by, bw, bh)
+		# 避免多个人同时说话时气泡互相重叠
+		for prev in placed:
+			if rect.intersects(prev.grow(4.0)):
+				rect.position.y = maxf(above + 10.0, prev.position.y - bh - 8.0)
+		placed.append(rect)
+		# 柔和投影 + 暖米白高对比圆角对话气泡（宣传车广播带金红边框，原生 Retina 矢量字体，零模糊！）
+		var fill_col := Color(1.0, 0.968, 0.86, 0.98 * a) if loud else Color(1.0, 0.985, 0.945, 0.97 * a)
+		var rim_col := Color(0.84, 0.22, 0.18, 0.94 * a) if loud else Color(0.11, 0.14, 0.16, 0.85 * a)
+		box(Rect2(rect.position + Vector2(0.0, 3.0), rect.size), Color(0.04, 0.07, 0.09, 0.24 * a), 10)
+		box(rect, fill_col, 10, rim_col, 2.2 if loud else 1.8)
+		var tip_x := clampf(anchor.x, rect.position.x + 16.0, rect.end.x - 16.0)
+		var tail_y := rect.end.y - 1.0
+		var tip := Vector2(tip_x, minf(anchor.y, tail_y + tail_h + 2.0))
+		if tip.y > tail_y + 2.0:
+			var tri := PackedVector2Array([Vector2(tip_x - 7.0, tail_y), Vector2(tip_x + 7.0, tail_y), tip])
+			draw_colored_polygon(tri, fill_col)
+			draw_line(tri[0], tri[2], rim_col, 2.0 if loud else 1.8, true)
+			draw_line(tri[1], tri[2], rim_col, 2.0 if loud else 1.8, true)
+		var ink_col := Color(0.09, 0.11, 0.12, a)
+		for li in lines.size():
+			var ly := rect.position.y + pad_y + line_h * float(li) + float(pt) * 0.92
+			center(lines[li], Rect2(rect.position.x + pad_x * 0.5, ly - float(pt) * 0.88, rect.size.x - pad_x, line_h), pt, ink_col, 1)
+
 func story_marker(m: Dictionary) -> void:
 	if not m or m.get("sx")==null or m.get("sy")==null:
 		return
@@ -639,31 +744,47 @@ func story_marker(m: Dictionary) -> void:
 		pos=mid_pt+dir*minf(tx,ty)
 	else:
 		pos.y-=pulse*4.
-	# 克制的金色菱形任务标点
-	var r_out=12.5+pulse*1.5
-	var r_in=8.5+pulse*1.0
+	var a=clampf(float(m.get("alpha",1.)),0.,1.)
+	if a<=0.02:
+		return
+	var is_pinned: bool=bool(m.get("pinned",false))
+	var is_destroy: bool=bool(m.get("destroy",false))
+	# 需要破坏的目标用醒目的朱红+金双层准星脉冲标记；普通指路标点用克制的金色菱形
+	var accent: Color=VERMILION if is_destroy else GOLD
+	var r_out=(14.5 if is_destroy else 12.5)+pulse*(2.2 if is_destroy else 1.5)
+	var r_in=(9.5 if is_destroy else 8.5)+pulse*1.0
+	if is_destroy:
+		draw_arc(pos,r_out+4.5+pulse*4.0,0.,TAU,24,Color(VERMILION,.65*a),2.2,true)
 	var outer=PackedVector2Array([pos+Vector2(0,-r_out),pos+Vector2(r_out,0),pos+Vector2(0,r_out),pos+Vector2(-r_out,0)])
 	var inner=PackedVector2Array([pos+Vector2(0,-r_in),pos+Vector2(r_in,0),pos+Vector2(0,r_in),pos+Vector2(-r_in,0)])
-	draw_colored_polygon(outer,Color(INK,.92))
-	draw_colored_polygon(inner,GOLD)
-	draw_circle(pos,2.6,TEXT,true,-1,true)
+	draw_colored_polygon(outer,Color(INK,.94*a))
+	draw_colored_polygon(inner,Color(accent,a))
+	draw_circle(pos,3.0 if is_destroy else 2.6,Color(GOLD if is_destroy else TEXT,a),true,-1,true)
 	if offscreen and dir.length_squared()>.01:
-		var tip=pos+dir*20.
-		var base=pos+dir*11.
-		var side=dir.orthogonal()*7.5
-		draw_colored_polygon(PackedVector2Array([tip,base+side,base-side]),GOLD)
-	# 离得极近(<4m)且在画面内时让位给 [E] 交互卡，不叠字；在画面内时标签放在菱形上方，绝不遮挡人物头顶对话框！
-	if offscreen or dist_m>=4:
-		var tag="%s · %dm"%[label,dist_m]
-		var tw_w=tw(tag,15,1)+20.
-		var pill_pos=pos+Vector2(-tw_w*.5,-44.)
+		var tip=pos+dir*22.
+		var base=pos+dir*12.
+		var side=dir.orthogonal()*8.0
+		draw_colored_polygon(PackedVector2Array([tip,base+side,base-side]),Color(accent,a))
+	# 破坏目标即使贴近(<4m)也保留清晰的上方标签，绝不突然消失让玩家找不准要砸什么；普通标点<4m时让位给 [E] 卡
+	if offscreen or dist_m>=4 or is_destroy:
+		var tag=("%s · %dm"%[label,dist_m]) if (offscreen or dist_m>=2) else label
+		var show_ico: bool=is_pinned or is_destroy
+		var icon_pad: float=24.0 if show_ico else 0.0
+		var tw_w=tw(tag,17 if is_destroy else 16,2 if is_destroy else 1)+24.+icon_pad
+		var y_off: float=-54. if is_destroy else -46.
+		var pill_pos=pos+Vector2(-tw_w*.5,y_off)
 		if offscreen:
-			pill_pos=pos-dir*28.-Vector2(tw_w*.5,13.)
+			pill_pos=pos-dir*30.-Vector2(tw_w*.5,15.)
 		pill_pos.x=clampf(pill_pos.x,24.,hud_size.x-tw_w-24.)
-		pill_pos.y=clampf(pill_pos.y,above+8.,hud_size.y-102.)
-		var pill=Rect2(pill_pos,Vector2(tw_w,26.))
-		box(pill,Color(HUD.r,HUD.g,HUD.b,.84),6,Color(GOLD,.55),1)
-		center(tag,pill,15,GOLD,1)
+		pill_pos.y=clampf(pill_pos.y,above+8.,hud_size.y-116.)
+		var pill=Rect2(pill_pos,Vector2(tw_w,30. if is_destroy else 28.))
+		var border_col=Color(VERMILION,.92*a) if is_destroy else Color(GOLD,(.85 if is_pinned else .55)*a)
+		box(pill,Color(HUD.r,HUD.g,HUD.b,.92*a),6,border_col,2.0 if is_destroy else (1.5 if is_pinned else 1.0))
+		if show_ico:
+			icon("target",pill.position.x+8.,pill.position.y+(7. if is_destroy else 6.),16.,Color(VERMILION if is_destroy else GOLD,a))
+			center(tag,Rect2(pill.position.x+icon_pad,pill.position.y,pill.size.x-icon_pad,pill.size.y),17 if is_destroy else 16,Color(GOLD if is_destroy else GOLD,a),2 if is_destroy else 1)
+		else:
+			center(tag,pill,16,Color(GOLD,a),1)
 
 func cinema_overlay(c: Dictionary) -> void:
 	if not c:
@@ -718,6 +839,8 @@ func playing() -> void:
 				threat_arrows(h.threats,h.player)
 		tracker(h)
 		bulletin(h)
+		if h.has("bubbles") and h.bubbles is Array and not h.get("catch"):
+			speech_bubbles(h.bubbles)
 		if h.get("storyMarker") and not h.get("catch"):
 			story_marker(h.storyMarker)
 		interaction(h)

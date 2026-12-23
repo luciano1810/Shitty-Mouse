@@ -256,6 +256,42 @@
   rat.x=ep.x*TILE;rat.y=ep.z*TILE;
   assert.ok(BAYRAIL.enter(elevHub),'entered elevated metro station');
   const rs=Tide.railState();
+  // 两侧站台及共站反向里程。跨边前后保持同一脚底高度，平走和低跳仍被挡住。
+  const savedRail={...rs};
+  const {trackEdge,platformEdge}=BAYTRACK.profile;
+  for(const track of CITY3D.railways)for(const stop of track.stations)for(const side of [-1,1]){
+    const mileage=stop.s-4,p=track.at(mileage);
+    Object.assign(rs,{mode:'track',track,mileage,offset:side*trackEdge});
+    rat.vx=-p.dz*side*40;rat.vy=p.dx*side*40;
+    for(const h of [0,.3,.8]){
+      rat.jumpY=h;
+      BAYRAIL.move(rat,.016);
+      assert.equal(rs.mode,h===.8?'platform':'track',stop.id+' side '+side+' jump '+h);
+    }
+    const feet=p.y+BAYTRACK.footing(trackEdge)+.8;
+    assert.ok(Math.abs(rs.y+rat.jumpY-feet)<.001,stop.id+' jump height');
+    assert.equal(rs.v,side*stop.orient*platformEdge);
+    rat.vx*=-1;rat.vy*=-1;
+    BAYRAIL.move(rat,.016);
+    assert.equal(rs.mode,'track');
+    assert.ok(Math.abs(rs.y+rat.jumpY-feet)<.001,stop.id+' return height');
+  }
+  const track=CITY3D.railways.find(l=>l.id===elevHub.lineId);
+  for(const [u,mode] of [[-19.5,'track'],[-12,'trackSteps']]){
+    const mileage=elevHub.s+u,p=track.at(mileage);
+    Object.assign(rs,{mode:'track',track,mileage,offset:trackEdge});
+    rat.vx=-p.dz*40;rat.vy=p.dx*40;rat.jumpY=.8;
+    BAYRAIL.move(rat,.016);
+    assert.equal(rs.mode,mode);
+    if(mode==='trackSteps'){
+      const feet=rs.y+rat.jumpY;
+      BAYRAIL.move(rat,.4);
+      assert.ok(Math.abs(rs.y+rat.jumpY-feet)<.005,'stairs preserve jump height');
+    }
+  }
+  rat.jumpY=rat.vx=rat.vy=0;
+  Object.assign(rs,savedRail);
+  rat.x=ep.x*TILE;rat.y=ep.z*TILE;
   // 等一班高架列车进站并定位至车厢内
   let elevTrain=null;
   for(let i=0;i<600&&!elevTrain;i++){

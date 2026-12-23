@@ -31,7 +31,7 @@ const TideSewer = (() => {
     ['cape-village', 32, 94],
     ['cape-park', 73, 85],
     ['cape-strand', 102, 75],
-    ['sail-energy', 160, -19],
+    ['plant', 160, -19],
     ['cat-island', 202, 16]
   ].map(([id,x,z],index)=>({id,x,z,index,angles:[]}));
   const links = [
@@ -182,6 +182,9 @@ const TideSewer = (() => {
     return null;
   }
 
+  // 白帆北的核电站保留独立检修口。
+  const plantExit={id:'plant',name:TIDE_SITE.plant.name,labelX:TIDE_SITE.plant.gate[0]+12,labelY:116,color:'#6bbfb8'};
+  const exitZoneAt=(x,z)=>TIDE_SITE.plantZone(x,z)?plantExit:CITY3D.districtAt(x,z);
   // 优先选区内靠近地名标注的完好井盖。没有市政井盖的区域另设检修口。
   function districtStreet(d) {
     const x=d.labelX, z=d.id==='cat-island'?TIDE_SITE.offshore.arrival:d.labelY;
@@ -189,7 +192,7 @@ const TideSewer = (() => {
       for (let i=-r;i<=r;i++) for (const [dx,dz] of [[i,-r],[i,r],[-r,i],[r,i]]) {
         const tx=Math.floor(x)+dx, tz=Math.floor(z)+dz;
         if (!['y','c','z','g','a','.'].includes(MAP[0].grid[tz]?.[tx])) continue;
-        if (CITY3D.districtAt(tx,tz)?.id!==d.id || isBlockedAt((tx+.5)*T,(tz+.5)*T,16)) continue;
+        if (exitZoneAt(tx,tz)?.id!==d.id || isBlockedAt((tx+.5)*T,(tz+.5)*T,16)) continue;
         return {wx:tx+.5,wz:tz+.5,id:d.id,label:d.name};
       }
     }
@@ -199,8 +202,7 @@ const TideSewer = (() => {
   function covers() {
     if (!surfaceCovers.length) {
       surfaceCovers.push({...homeManholePos(),id:'oldtown',label:'老城'});
-      for (const d of CITY3D.districts) {
-        if (d.id!=='cat-island' && d.id!=='sail-energy') continue;
+      for (const d of [CITY3D.districts.find(q=>q.id==='cat-island'),plantExit]) {
         const p=districtStreet(d);
         if (p) surfaceCovers.push(p);
       }
@@ -209,13 +211,13 @@ const TideSewer = (() => {
   }
 
   function resolveExits(entryX, entryZ) {
-    const district=CITY3D.districtAt(entryX,entryZ);
+    const district=exitZoneAt(entryX,entryZ);
     entryNode=nodes.find(n=>n.id===district?.id)||nodes[0];
     const sites=new Map(covers().map(p=>[p.id,p]));
     let neighbor=null, nearestHole=Infinity;
     for (const r of CITYACT.outdoorRecs()) {
       if (r.type!=='manhole'||r.broken) continue;
-      const wx=r.px/T, wz=r.py/T, d=CITY3D.districtAt(wx,wz);
+      const wx=r.px/T, wz=r.py/T, d=exitZoneAt(wx,wz);
       if (!d) continue;
       const range=Math.hypot(wx-d.labelX,wz-d.labelY);
       if (range<(sites.get(d.id)?.range??Infinity) && d.id!=='oldtown') sites.set(d.id,{wx,wz,range});
@@ -227,7 +229,7 @@ const TideSewer = (() => {
     const out=[];
     for (const n of nodes) {
       if (n.id==='building') continue;
-      const d=CITY3D.districts.find(item=>item.id===n.id);
+      const d=n.id===plantExit.id?plantExit:CITY3D.districts.find(item=>item.id===n.id);
       const back=n===entryNode;
       const p=back ? {wx:entryX,wz:entryZ} : n.id==='neighbor' ? neighbor : sites.get(n.id) || (d && districtStreet(d));
       if (!p) continue;

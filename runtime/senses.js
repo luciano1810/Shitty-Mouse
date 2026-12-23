@@ -70,7 +70,7 @@ const Senses=(()=>{
   }
   function lead(a,m,spot,kind){
     m.travel={x:spot.x,y:spot.y,kind};
-    m.until=G.t+(m.following?4.3:kind==='smell'?2.55:3.1);
+    m.until=G.t+(m.following?(a.role?8:4.3):kind==='smell'?2.55:3.1);
     m.swept=false;a.path=path(a,spot);a.pathT=0;
   }
   function sighting(a,m){
@@ -108,14 +108,15 @@ const Senses=(()=>{
     if(!a.path.length){
       a.ang+=dt*(a.seed%2===0?-2.55:2.55);
       if(!m.swept){
-        m.swept=true;m.until=Math.min(m.until,G.t+(m.following?2.1:1.35));
+        m.swept=true;if(!human)m.until=Math.min(m.until,G.t+(m.following?2.1:1.35));
         m.turnAt=G.t+.58;
       }
       if(m.turnAt&&G.t>m.turnAt){
-        m.turnAt=0;
+        m.turnAt=human?G.t+1.25:0;
         for(let i=0;i<5;i++){
           const angle=a.ang+i*1.25;
-          const x=a.x+1.57*TILE*Math.cos(angle),y=a.y+1.57*TILE*Math.sin(angle);
+          const radius=human&&m.until-G.t<3?3.1:1.57;
+          const x=a.x+radius*TILE*Math.cos(angle),y=a.y+radius*TILE*Math.sin(angle);
           if(!isBlockedAt(x,y,14)&&lineOfSight(a.x,a.y,x,y)){a.path=[{x,y}];break;}
         }
       }
@@ -133,6 +134,7 @@ const Senses=(()=>{
   function human(u,d,dt){
     const m=mind(u);
     if(sees(u,d,true)){sighting(u,m);return true;}
+    if(u.last){m.last=u.last;m.following=true;u.last=null;}
     if(investigate(u,dt,true))return false;
     u.state='patrol';
     if(u.path.length&&dist(u.x,u.y,u.path[0].x,u.path[0].y)<12)u.path.shift();

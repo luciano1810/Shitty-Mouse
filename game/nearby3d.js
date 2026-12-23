@@ -109,7 +109,7 @@ const NEAR3=(()=>{
   function refresh(p,floor,indoor){
     bits.length=0;drips.length=0;
     const grid=MAP[G.floor]?.grid;
-    if(!grid)return;
+    if(!grid||G.inBuilding?.building?.newBay)return;
     const tx=Math.floor(p.x),tz=Math.floor(p.z),r=[4,6,8,10][DAY3.level];
     const b=G.inBuilding?.building, density=DAY3.preset.detail;
     for(let j=tz-r;j<=tz+r;j++)for(let i=tx-r;i<=tx+r;i++){

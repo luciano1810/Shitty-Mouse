@@ -172,17 +172,14 @@ const Comedy=(()=>{
       Antics.dropped(p);
       if(p.giant){
         AU.impulse(AU.now(),.28);
-        const fee=typeof bookIncident==='function'&&p.fromRat
-          ? bookIncident('foodGiantPoop',1500,null,{source:p,at:{x:p.x/TILE,z:p.y/TILE,base:floor()}})
-          : '';
-        addText(p.x,p.y-42,'核弹级超重巨坨！'+(fee?' '+fee:''),'#ffba42',22);
         ring(p.x,p.y,'#ffcf60',12,128,.52);
         burst(p.x,p.y,22,'#d49b4b',240);
         G.shake=Math.max(G.shake,1.25);G.shakeT=.24;
         G.hitStop=Math.max(G.hitStop||0,.055);
         TideDynamics.emit('dust',{x:p.x/TILE,z:p.y/TILE,base:floor()},14,1.1);
         TideDynamics.rumble(p,floor());
-        // 巨坨落地冲击波把周围路人和猫直接震滑飞出！
+        // 巨坨落地冲击波把周围路人和猫直接震滑飞出！仅实际波及目标时才计特种清运赔偿
+        let giantHits=0;
         for(const n of [...(G.npcs||[]),...(G.owners||[])]){
           if(!n||n.dead||n.floor!==G.floor||n.seatMix||n.state==='slip')continue;
           const d=distance(n,p);
@@ -192,6 +189,7 @@ const Comedy=(()=>{
           n.slipVx=Math.cos(a)*280;n.slipVy=Math.sin(a)*280;n.ratIncidentUntil=G.t+1.8;
           Evidence.attach(n,p);
           if(typeof Mischief!=='undefined'&&Mischief.beginSlide)Mischief.beginSlide(n,p);
+          giantHits++;
         }
         for(const c of G.cats||[]){
           if(!c||c.dead||c.floor!==G.floor||c.slideT>0)continue;
@@ -202,7 +200,12 @@ const Comedy=(()=>{
           c.stun=1.4;c.ratIncidentUntil=G.t+1.0;
           Evidence.attach(c,p);
           if(typeof Mischief!=='undefined'&&Mischief.beginSlide)Mischief.beginSlide(c,p);
+          giantHits++;
         }
+        const fee=giantHits>0&&typeof bookIncident==='function'&&p.fromRat
+          ? bookIncident('foodGiantPoop',1500,null,{source:p,at:{x:p.x/TILE,z:p.y/TILE,base:floor()}})
+          : '';
+        addText(p.x,p.y-42,'核弹级超重巨坨！'+(fee?' '+fee:''),'#ffba42',22);
         s.big=p;s.bigAt=G.t;
       }
       if(!data.escaping){
@@ -337,11 +340,14 @@ const Comedy=(()=>{
     if(typeof OpeningScene!=='undefined')OpeningScene.update(dt);
     if(typeof Chapter2Arcade!=='undefined')Chapter2Arcade.update(dt);
     if(typeof Chapter3CBD!=='undefined')Chapter3CBD.update(dt);
+    if(typeof Chapter45MirrorMetro!=='undefined')Chapter45MirrorMetro.update(dt);
+    if(typeof Chapter78PortCape!=='undefined')Chapter78PortCape.update(dt);
+    if(typeof Chapter910SailFinale!=='undefined')Chapter910SailFinale.update(dt);
     flavor();footsteps();scraps();
     const chased=G.cats.some(c=>!c.dead&&c.floor===G.floor&&c.state==='chase'&&distance(c,rat)<TILE*9);
     if(run.escapes>s.escapes||s.chased&&!chased)s.proud=G.t+1.76;
     s.escapes=run.escapes;s.chased=chased;
-    if(rat.charging&&rat.charge>.34&&rat.gut>=poopCostFor(1)){
+    if(rat.charging&&rat.charge>.16&&rat.gut>=poopCostFor(1)){
       const k=clamp(rat.charge/CFG.chargeFull,0,1);
       if(G.t>=(s.strings||0)){
         s.strings=G.t+.156-.07*k;

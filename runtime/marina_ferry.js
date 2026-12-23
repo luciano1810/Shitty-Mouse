@@ -207,7 +207,7 @@ const TIDE_MARINA_FERRY=(()=>{
         CITYUI.setWaypoint(m.axis,m.y0+.5,'帆影汇 · 轨道站厅',m.id,level,
           level===0?{x:m.axis,y:614.8,name:'帆影码头站 · 站厅电梯'}:null);
         if(ref.line)return trainText(ref)+'北侧进站。';
-        return level===2?'沿北侧站厅进站。海湾线往主城或青岬岛，机场快线直达白帆机场。':
+        return level===2?'沿北侧站厅进站。海湾线往主城或清岬岛，机场快线直达白帆机场。':
           '向北沿商场中轴直达站厅，乘电梯换乘海湾线或机场快线。';
       }
       case 'arrival':

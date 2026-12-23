@@ -243,6 +243,7 @@ const VALUATION3 = (()=>{
   item(125000,'搅拌车','concreteMixer');
   item(145000,'油罐车','fuelTruck');
   item(165000,'救护车','ambulance');
+  item(280000,'消防车','fireTruck');
   item(580000,'2012款宝马Z4敞篷跑车','z4');
   item(96000,'洒水车','waterTruck');
   item(150000,'挖掘机','excavator');

@@ -898,6 +898,7 @@ const RIGRAT = (function(){
       const live=typeof rat!=='undefined'&&r===rat;
       const charge=live&&r.charging?poopChargeInfo():null;
       const chargeK = charge ? charge.force : r.charging ? clamp(num(r.charge, 0) / .85, 0, 1) : 0;
+      const visCharge = r.charging ? Math.max(chargeK, 0.28) : chargeK;
       const over=charge?.over||0;
       const pressure=live&&!r.charging&&!root.userData.held&&!dash?
         clamp((r.gut/CFG.gutMax-.85)/.15,0,1)*(1-speedK*.8):0;
@@ -917,12 +918,12 @@ const RIGRAT = (function(){
       phase += dt * stride * (3.2 + speedK * 21 + (dash ? 9 : 0)) * (1 - tired * 0.25);
 
       const bob = S(phase * 2) * 0.006 * speedK;
-      const crouch = chargeK * 0.026;
+      const crouch = visCharge * 0.026;
       tgt.by = bob - crouch;
-      tgt.bsx = 1 + chargeK * 0.04 + dazed * 0.05;
-      tgt.bsy = 1 - chargeK * 0.10 + S(t * 2.4) * 0.012 - dazed * 0.08;
-      tgt.bsz = 1 + chargeK * 0.03 + (dash ? 0.04 : 0) - slipK * 0.03;
-      tgt.bz = -chargeK * 0.02;
+      tgt.bsx = 1 + visCharge * 0.04 + dazed * 0.05;
+      tgt.bsy = 1 - visCharge * 0.10 + S(t * 2.4) * 0.012 - dazed * 0.08;
+      tgt.bsz = 1 + visCharge * 0.03 + (dash ? 0.04 : 0) - slipK * 0.03;
+      tgt.bz = -visCharge * 0.02;
 
       tgt.pry = S(t * 1.4) * 0.012;                 // 待机呼吸，蓄力抖动不写在这里
       tgt.prz = -slipK * 1.15;                       // 滑倒的侧翻交给惯性层缓动
@@ -947,15 +948,16 @@ const RIGRAT = (function(){
           if (i === 2) tgt.rlRX = swing; else tgt.rrRX = swing;
         }
       }
-      tgt.flRZ = chargeK * 0.35 + slipK * 0.5;
+      tgt.flRZ = visCharge * 0.35 + slipK * 0.5;
       tgt.frRZ = -tgt.flRZ;
-      tgt.rlRZ = -chargeK * 0.35 - slipK * 0.5;
+      tgt.rlRZ = -visCharge * 0.35 - slipK * 0.5;
       tgt.rrRZ = -tgt.rlRZ;
 
       /* 尾巴 */
-      if (chargeK > 0.05 && slipK < 0.1){
-        tgt.tARX = 0.78 * chargeK + 0.02;
-        tgt.tARY = S(t * 2.8) * 0.12 * chargeK;
+      if ((r.charging || chargeK > 0.01) && slipK < 0.1){
+        const tailK = Math.max(chargeK, r.charging ? 0.28 : 0);
+        tgt.tARX = 0.78 * tailK + 0.02;
+        tgt.tARY = S(t * 2.8) * 0.12 * tailK;
       } else if (slipK > 0.1){
         tgt.tARX = 0.25; tgt.tARY = -0.4 * slipK;
       } else if (tired > 0.35){
@@ -1004,6 +1006,9 @@ const RIGRAT = (function(){
         }
       }
 
+      if(!forced&&root.userData.hero&&typeof rat!=='undefined'&&r===rat&&typeof BAYRAIL!=='undefined'&&BAYRAIL.resting()){
+        actId='sitUp';actK=.5;actT=t;
+      }
       if (actId) act(tgt, actId, actK, actT);
 
       // 快憋不住时后脚内收，腰胯左右换重心，头部反向稳住视线。
@@ -1138,12 +1143,13 @@ const RIGRAT = (function(){
 
       lastPose = (held && !actId) ? 'caught'
         : actId || (slipK > 0.1 ? 'slip' : dazed > 0.1 ? 'daze' :
-                 chargeK > 0.05 ? 'charge' : dash ? 'dash' : sp > 60 ? 'run' : 'idle');
+                 (r.charging || chargeK > 0.01) ? 'charge' : dash ? 'dash' : sp > 60 ? 'run' : 'idle');
 
       if(live&&!forced)Comedy.pose(tgt,react,sp,chargeK,act,actId);
       /* ---- 3) 统一阻尼 ---- */
+      const chargeBoost = r.charging && chargeK < 0.25 ? 2.2 : 1;
       for (const k of KEYS){
-        const rate = RATE[k] || 12;
+        const rate = (RATE[k] || 12) * chargeBoost;
         cur[k] = damp(cur[k], tgt[k], rate, dt);
       }
 

@@ -177,7 +177,7 @@ const TIDE_MARINA_STATION=(()=>{
           p.node.add(model.group);
           const shade=new TIDE_KIT.Kit(p.node,0);
           shade.ellipse(0,.006,0,.575,.008,.42,0x243638,'shadow');shade.finish();
-          actor.seatMix=p.seat&&!p.seat.broken?1:0;
+          actor.seatMix=p.seat&&!p.seat.broken&&!p.seat._hidden&&!p.seat.destroyed?1:0;
           model.update(actor,.016);
           p.last=now;
         }
@@ -192,7 +192,8 @@ const TIDE_MARINA_STATION=(()=>{
         actor.lookDown=watches?.72:.102+.077*Math.sin(now*.76+p.phase);
         actor.lookAngle=watches?Math.atan2(dz,dx):actor.ang+.26*Math.sin(now*.7+p.phase);
         actor.attention=watches?.23:0;
-        actor.seatMix=Math.max(0,Math.min(1,actor.seatMix+(p.seat&&!p.seat.broken?1:-1)*dt*2.2));
+        const seatOk=p.seat&&!p.seat.broken&&!p.seat._hidden&&!p.seat.destroyed;
+        actor.seatMix=Math.max(0,Math.min(1,actor.seatMix+(seatOk?1:-1)*dt*2.2));
         p.model.update(actor,dt);
       }
     }

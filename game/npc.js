@@ -444,7 +444,7 @@ function spawnNPC(kind, tx, ty, opts){
   const pk = arr => arr[(rng() * arr.length) | 0] || arr[0];
 
   const pkey = pk(PERSONA_POOL[kind] || PERSONA_POOL.walker);
-  const persona = NPC_PERSONAS[pkey] || NPC_PERSONAS.walker;
+  const persona = NPC_PERSONAS[pkey] || NPC_PERSONAS.timid;
 
   const top = pk(def.tops || ['shirt']);
   const topDef = TOP_TYPES[top] || TOP_TYPES.shirt;
@@ -902,6 +902,7 @@ function npcDie(n, cause, opts){
   n.burning = 0;
   n.burnT = 0;
   n.launched = null;
+  if (n.role === 'police' && typeof PATROL3 !== 'undefined' && PATROL3.disengage) PATROL3.disengage(n);
   if (cause === 'fire'){ n.charred = true; n.scorch = 1; }
   if (cause === 'blast'){ n.scorch = Math.max(n.scorch || 0, 0.6); }
   const txt = cause === 'fire' ? ' 烧成了焦尸'
@@ -959,8 +960,15 @@ function npcLaunchStep(n, dt){
   L.z = npcNum(L.z, 0.02) + npcNum(L.vz, 0) * dt;
   L.vz = npcNum(L.vz, 0) - 26 * dt;          // 略夸张的重力，落地更干脆
   L.rot = npcNum(L.rot, 0) + npcNum(L.spin, 0) * dt;
+  const prevX = n.x, prevY = n.y;
   n.x += npcNum(L.vx, 0) * dt;
   n.y += npcNum(L.vy, 0) * dt;
+  if (typeof resolveTile === 'function'){
+    resolveTile(n, 11, prevX, prevY);
+    if (Math.hypot(n.x - (prevX + npcNum(L.vx, 0) * dt), n.y - (prevY + npcNum(L.vy, 0) * dt)) > 2){
+      L.vx *= -0.35; L.vy *= -0.35;
+    }
+  }
   n.x = clamp(n.x, minWorldX()+12, W - TILE - 12);
   n.y = clamp(n.y, minWorldY()+12, H - TILE - 12);
 
@@ -1010,6 +1018,8 @@ function npcShelterPoint(n){
         if (tx < pathLeft || ty < pathTop || tx > COLS-3 || ty > ROWS-3) continue;
         if (isBlockedTileStatic(tx, ty)) continue;
         if (isRoadCell(tx, ty)) continue;
+        const wx = tx*TILE + TILE/2, wy = ty*TILE + TILE/2;
+        if (!npcPassable(wx, wy, 11)) continue;
         let wall = false;
         for (let k = 0; k < 4; k++){
           const ox = tx + (k === 0 ? 1 : k === 1 ? -1 : 0);
@@ -1019,7 +1029,7 @@ function npcShelterPoint(n){
         }
         if (!wall) continue;
         const d = dx*dx + dy*dy;
-        if (d < bd){ bd = d; best = { x: tx*TILE + TILE/2, y: ty*TILE + TILE/2 }; }
+        if (d < bd){ bd = d; best = { x: wx, y: wy }; }
       }
     }
     if (best) break;
@@ -1035,7 +1045,9 @@ function npcWeather(n, dt){
       !(n.cover > 0.001) && !(n.squint > 0.001) && !(n.umb > 0.001) && !(n.umbFlipped > 0.001) && !(n.windLean > 0.001)){
     return 'clear';
   }
-  const indoors = typeof G !== 'undefined' && (G.inBuilding || n.rail ||
+  const oldIndoorCh = !G.inBuilding && !n.floor ? tileFloorKindStatic(Math.floor(n.x/TILE), Math.floor(n.y/TILE)) : null;
+  const inOldRoom = oldIndoorCh === 'c2' || oldIndoorCh === '.' || oldIndoorCh === 'w' || oldIndoorCh === 'b' || oldIndoorCh === 'h2' || oldIndoorCh === 'k2' || oldIndoorCh === 'r' || oldIndoorCh === 'b2';
+  const indoors = typeof G !== 'undefined' && (G.inBuilding || n.rail || inOldRoom ||
     (!n.floor && typeof TIDE_MARINA!=='undefined' && TIDE_MARINA.inHall(n.x/TILE,n.y/TILE)));
   const w = !indoors && typeof G !== 'undefined' ? G.weather : null;
   if (indoors) n.umb = n.umbFlipped = 0;
@@ -1120,6 +1132,8 @@ function npcRespawn(n){
   n.deathKind = '';
   if (spot){ n.x = spot.x*TILE + TILE/2; n.y = spot.y*TILE + TILE/2; }
   n.state = 'walk'; n.t = 0; n.path = []; n.pathT = 0;
+  n.seatMix = 0; n.grudge = 0; n.mopTarget = null; n.mopT = 0;
+  n.watchPt = null; n.watchSource = null; n.fleeGoal = null; n.fleeWait = false; n.shyT = 0;
   n.fear = 0; n.mood = 0; n.culpritT = 0; n.reactCd = 1.2;
   n.ratIncidentUntil=0;
   n.carries = true; n.dropped = false; n.carry = pick(['cheese','milk','chili','glow','coffee','rice','fish']);
@@ -1347,7 +1361,7 @@ const NPC_PET_MAX=2;
 function npcCanPet(n){
   return npcAdoresHero() && !n.dead && !n.rail && !(n.seatMix>0) && !n.post?.office && !n.airportStaff &&
     !n.role && !n.burning && !n.onFire && !n.launched && n.deckY==null && !(n.grudge>0) && !(n.culpritT>0) &&
-    n.fear<.3 && n.floor===G.floor && rat.hidden<=0 && !G.inPipe && !G.inHole && !rat.deck &&
+    n.fear<.3 && n.floor===G.floor && rat.hidden<=0 && !G.inPipe && !G.inHole && !rat.deck && !rat.bayTunnel &&
     !(rat.dashT>0) && !rat.charging && !rat.spray && !(typeof G3!=='undefined' && G3.catchState?.());
 }
 function npcStartPet(n){
@@ -1470,6 +1484,7 @@ function npcAlarm(n,dt){
 }
 function npcTickEmotion(n,dt){
   n.t += dt;
+  if (n.pathT > 0) n.pathT = Math.max(0, n.pathT - dt);
   n.attention=Math.max(0,n.attention-dt);
   n.listening=Math.max(0,(n.listening||0)-dt);
   if(n.attention || n.gazeOffset){
@@ -1499,7 +1514,10 @@ function npcTickEmotion(n,dt){
     n.poopCoat = Math.max(0, n.poopCoat - washRate * dt);
     if (n.poopCoat <= 0.01){ n.poopCoat = 0; n.poopHits = 0; n.poopShameUntil = 0; }
   }
-  if (n.bubble){ n.bubble.life -= dt; if (n.bubble.life <= 0) n.bubble = null; }
+  if (n.bubble){
+    if (!Number.isFinite(n.bubble.life)) n.bubble = null;
+    else { n.bubble.life -= dt; if (n.bubble.life <= 0) n.bubble = null; }
+  }
 }
 
 function npcNotice(n){
@@ -1593,10 +1611,11 @@ function npcStartle(n, power){
 
 /* 老鼠冲刺撞到人：先倒下，再决定是跑还是打 */
 function ratHitNPCs(){
-  if (rat.dashT <= 0 || G.floor !== 0) return;
+  if (rat.dashT <= 0 || G.inHole || G.inPipe || rat.hidden > 0 || rat.deck || rat.bayTunnel) return;
   if (rat.smashCool > 0) return;
   for (const n of G.npcs || []){
-    if (n.dead || n.state === 'slip' || n.launched || n.burning) continue;
+    if (n.dead || n.rail || (n.floor || 0) !== (G.floor || 0)) continue;
+    if (n.state === 'slip' || n.state === 'downed' || n.state === 'poopBuried' || n.state === 'poopFaint' || n.launched || n.burning) continue;
     if (dist(n.x, n.y, rat.x, rat.y) > 23) continue;
     if(typeof CONTACT3!=='undefined' && CONTACT3.ready && !CONTACT3.sight(rat.x,rat.y,n.x,n.y))continue;
     rat.smashCool = 0.4;
@@ -1661,9 +1680,12 @@ function npcSteal(n){
 
 /* 点到人：老鼠扑过去 */
 function npcPounce(n){
-  if (!n || n.dead) return;
+  if (!n || n.dead || (n.floor || 0) !== (G.floor || 0) || G.inHole || G.inPipe || rat.deck || rat.bayTunnel) return;
   const d = dist(rat.x, rat.y, n.x, n.y);
-  if (d < 34){ npcSteal(n); return; }
+  if (d < 34){
+    if (typeof lineOfSight === 'function' && !lineOfSight(rat.x, rat.y, n.x, n.y)) return;
+    npcSteal(n); return;
+  }
   if (d > 240){
     npcSay(n, 'notice');
     note('太远了');
@@ -1885,6 +1907,7 @@ function npcVsCars(n){
 }
 
 function npcGetHitByCar(n, car){
+  const wasCrossing = n.state === 'cross';
   n.dead = true;
   n.deadT = 9;
   n.state = 'dead';
@@ -1895,6 +1918,7 @@ function npcGetHitByCar(n, car){
   /* 被车撞：燃烧/抛飞状态一律结束，不能顶着火躺在地上 */
   n.onFire = null; n.burning = 0; n.burnT = 0;
   n.launched = null; n.charred = false; n.burnedOut = false;
+  if (n.role === 'police' && typeof PATROL3 !== 'undefined' && PATROL3.disengage) PATROL3.disengage(n);
 
   const mine = G.pursuit ? (n.ratIncidentUntil > G.t || playerSkid(car)) : n.culpritT > 0;
   if (mine && car) car.ratCrash = true;
@@ -1910,7 +1934,7 @@ function npcGetHitByCar(n, car){
     G.shake = 1.4; G.shakeT = 0.2;
     G.hitStop = 0.06;
     questTick('npcroad', 1);
-  } else if (G.pursuit || n.state === 'cross' || n.fear < 1.0){
+  } else if (G.pursuit || wasCrossing || n.fear < 1.0){
     /* 他自己过马路没看车：是个事故，不罚玩家。
        以前这种情况要扣 400，玩家什么都没做就掉分。 */
     popText(n.x, n.y - 36, '出车祸了', '#c8b8a0', 22);
@@ -2018,25 +2042,25 @@ function updateNPCs(dt,background=false){
        玩家走近时他们会从冻结状态继续。 */
     if (n.jetLift) continue;
     const ndx = n.x - rat.x, ndy = n.y - rat.y, nd2 = ndx * ndx + ndy * ndy;
-    if (nd2 > (130 * TILE) * (130 * TILE)) continue;
-    if (nd2 > (20 * TILE) * (20 * TILE) && !n.dead && !n.launched && !n.burning &&
-        n.state === 'walk' && !n.alarm && !n.seesRat && !n.evidence &&
+    if (nd2 > (180 * TILE) * (180 * TILE)){ n._bgDt = 0; continue; }
+    const isPlainWalk = !n.dead && !n.launched && !n.burning &&
+        n.state === 'walk' && !n.alarm && !n.seesRat && !n.evidence;
+    if (isPlainWalk && nd2 > (130 * TILE) * (130 * TILE)){ n._bgDt = 0; continue; }
+    if (isPlainWalk && nd2 > (20 * TILE) * (20 * TILE) &&
         (typeof CL3 === 'undefined' || !CL3.inView(n.x / TILE, n.y / TILE, 0))){
       n._bgDt = (n._bgDt || 0) + baseDt;
       if ((((n.seed | 0) & 255) + G._npcTick) % 6 !== 0) continue;
-      dt = n._bgDt; n._bgDt = 0;
-    } else if (nd2 > (60 * TILE) * (60 * TILE) && !n.dead && !n.launched && !n.burning &&
-        n.state === 'walk' && !n.alarm && !n.seesRat && !n.evidence){
+      dt = Math.min(0.16, n._bgDt); n._bgDt = 0;
+    } else if (isPlainWalk && nd2 > (60 * TILE) * (60 * TILE)){
       n._bgDt = (n._bgDt || 0) + baseDt;
       if ((((n.seed | 0) & 255) + G._npcTick) % 6 !== 0) continue;
-      dt = n._bgDt; n._bgDt = 0;
-    } else if (nd2 > (32 * TILE) * (32 * TILE) && !n.dead && !n.launched && !n.burning &&
-        n.state === 'walk' && !n.alarm && !n.seesRat && !n.evidence){
+      dt = Math.min(0.16, n._bgDt); n._bgDt = 0;
+    } else if (isPlainWalk && nd2 > (32 * TILE) * (32 * TILE)){
       n._bgDt = (n._bgDt || 0) + baseDt;
       if ((((n.seed | 0) & 255) + G._npcTick) % 3 !== 0) continue;
-      dt = n._bgDt; n._bgDt = 0;
+      dt = Math.min(0.16, n._bgDt); n._bgDt = 0;
     } else if (n._bgDt) {
-      dt = baseDt + n._bgDt; n._bgDt = 0;
+      dt = Math.min(0.16, baseDt + n._bgDt); n._bgDt = 0;
     }
     if(background && (n.dead || n.launched || n.burning || !['walk','cross'].includes(n.state)))continue;
     /* ---- 死：躺一会儿，从人行道另一头再来 ---- */
@@ -2063,13 +2087,19 @@ function updateNPCs(dt,background=false){
       if (n.ebikeRiding && typeof DistrictPlay !== 'undefined' && DistrictPlay.onRiderDisturbed) DistrictPlay.onRiderDisturbed(n);
       if (cxOn){
         n.state = 'launched';
-        if (n.bubble){ n.bubble.life -= dt; if (n.bubble.life <= 0) n.bubble = null; }
+        if (n.bubble){
+    if (!Number.isFinite(n.bubble.life)) n.bubble = null;
+    else { n.bubble.life -= dt; if (n.bubble.life <= 0) n.bubble = null; }
+  }
         continue;
       }
       npcLaunchStep(n, dt);
       if (n.dead) continue;
       if (n.launched){
-        if (n.bubble){ n.bubble.life -= dt; if (n.bubble.life <= 0) n.bubble = null; }
+        if (n.bubble){
+    if (!Number.isFinite(n.bubble.life)) n.bubble = null;
+    else { n.bubble.life -= dt; if (n.bubble.life <= 0) n.bubble = null; }
+  }
         continue;                       // 空中不跑状态机、不踩屎、不撞车
       }
     }
@@ -2130,6 +2160,17 @@ function updateNPCs(dt,background=false){
         continue;
       }
     }
+    if(n.post?.type==='sit' || n.tripT1?.seat || (n.seatMix>0 && !n.rail && !n.ebikeRiding && !n.eventNpc)){
+      if(npcSeatBroken(n)){
+        npcLoseSeat(n,background);
+      }else if(n.seatMix>0 && !n.rail && !n.ebikeRiding && !n.eventNpc &&
+               n.post?.type!=='sit' && !n.tripT1?.seat &&
+               !(typeof Pranks!=='undefined' && Pranks.chairNpc?.()===n)){
+        n.seatMix=Math.max(0,n.seatMix-6*dt);
+      }
+    }
+    const postGoneKind=npcPostBroken(n);
+    if(postGoneKind)npcLosePost(n,postGoneKind,background);
     if(n.tripT1&&n.state==='walk'&&!n.burning&&!n.onFire&&!n.launched&&!n.stun&&
        TIDE_PASSENGERS.move(n,dt,background))continue;
     if(n.airportStaff && !n.burning && !n.onFire && n.state!=='slip' && n.state!=='downed' && n.state!=='poopBuried' && n.state!=='poopFaint'){
@@ -2228,7 +2269,7 @@ function updateNPCs(dt,background=false){
         const shy=!npcAdoresHero(),near=shy?104:61;
         let speed=!n.seatMix && n.t>.72 && d>near && d<265 && npcPassable(n.x+dx/d*20,n.y+dy/d*20)
           ?Math.min(n.def.speed*.7,(d-near)*2):0,back=1;
-        if(shy && !speed && !n.seatMix && d<near-14 && npcPassable(n.x-dx/d*20,n.y-dy/d*20)){
+        if(shy && !speed && !n.seatMix && d>0.01 && d<near-14 && npcPassable(n.x-dx/d*20,n.y-dy/d*20)){
           speed=Math.min(n.def.speed*.8,(near-d)*2.4);back=-1;
         }
         const k=1-Math.exp(-7*dt);
@@ -2245,7 +2286,13 @@ function updateNPCs(dt,background=false){
         break;
       }
 
-      case 'cross':npcCross(n,dt);break;
+      case 'cross': {
+        if(!background && !n.crossDir?.committed && (npcAvoidFire(n,dt) || npcAvoidPursuit(n,dt))){
+          n.state='walk';n.t=0;n.crossDir=null;n.lookBoth=0;break;
+        }
+        npcCross(n,dt);
+        break;
+      }
 
       case 'petgo':if(!background && npcAvoidFire(n,dt))break;npcPetGo(n,playerD,dt);break;
       case 'pet':if(!background && npcAvoidFire(n,dt))break;npcPetting(n,playerD,dt);break;
@@ -2271,6 +2318,8 @@ function updateNPCs(dt,background=false){
       }
 
       case 'rage': {
+        if(!background && npcAvoidFire(n,dt))break;
+        if(!background && npcAvoidPursuit(n,dt))break;
         const d=n.seenT?Math.hypot(n.lastX-n.x,n.lastY-n.y):Infinity;
         // 暴躁也只在自家/脚边这一段发作，跑出这个范围就骂两句收手
         if (!peopleCanHunt() || d > 190 || n.t > 7 || G.inHole || rat.hidden>0){
@@ -2280,21 +2329,26 @@ function updateNPCs(dt,background=false){
         }
         let gx=n.lastX,gy=n.lastY;
         if (!npcClearPath(n,{x:gx,y:gy})){
-          n.pathT -= dt;
           if (n.pathT <= 0){
-            n.path = npcFindPath(n, gx, gy, 0, 0.55);
+            n.path = npcFindPath(n, gx, gy, n.floor || 0, 0.55);
           }
           if (n.path.length){
             const p = n.path[0];
             if (dist(n.x, n.y, p.x, p.y) < 14) n.path.shift();
             const q = n.path[0];
             if (q){ gx = q.x; gy = q.y; }
+          } else {
+            // 路被墙或车流隔断时不再一头撞墙/冲上车道
+            n.state = 'walk'; n.t = 0; n.pathT = 0;
+            n.vx *= Math.exp(-12 * dt); n.vy *= Math.exp(-12 * dt);
+            break;
           }
         } else n.path = [];
         const sp = 212 * (n.persona.speedK || 1);
         const dx = gx - n.x, dy = gy - n.y, nn = Math.hypot(dx,dy)||1;
-        n.vx += (dx/nn*sp - n.vx) * Math.min(1, 8*dt);
-        n.vy += (dy/nn*sp - n.vy) * Math.min(1, 8*dt);
+        const mv = npcMakeRoom(n, dx/nn, dy/nn, sp);
+        n.vx += (mv.x*sp - n.vx) * Math.min(1, 8*dt);
+        n.vy += (mv.y*sp - n.vy) * Math.min(1, 8*dt);
         if(n.seesRat && d<21)npcKickRat(n);
         break;
       }
@@ -2316,7 +2370,7 @@ function updateNPCs(dt,background=false){
         if(!background && npcAvoidFire(n,dt))break;
         /* 跑到屋檐下抱头蹲着；雨停 / 打雷结束就出来 */
         const pt2 = n.shelter;
-        const stillWet = (n.wxType === 'storm' || n.wxType === 'rain') && n.wet > 0.45;
+        const stillWet = n.wxType === 'storm' || (n.wxType === 'rain' && n.wet > 0.35);
         if (!pt2 || !stillWet || n.t > n.shelterT){
           n.state = 'walk'; n.t = 0; n.shelter = null; n.path = [];
           n.shelterCd = rnd(4, 9);
@@ -2329,13 +2383,14 @@ function updateNPCs(dt,background=false){
           break;
         }
         if (dist(n.x, n.y, pt2.x, pt2.y) > 18){
-          if (!n.path.length || n.pathT <= 0){
-            n.path = npcFindPath(n, pt2.x, pt2.y, 0, 0.6);
+          if (!n.path.length && n.pathT <= 0){
+            n.path = npcFindPath(n, pt2.x, pt2.y, n.floor || 0, 0.9);
+            if (!n.path.length){ n.state = 'walk'; n.t = 0; n.shelter = null; n.shelterCd = rnd(5, 10); break; }
           }
           npcFollowPath(n, dt, n.def.speed * 1.45 * (n.persona.speedK || 1));
-          if (!G.pursuit) npcSlipCheck(n, dt);
         } else {
-          n.vx *= 0.72; n.vy *= 0.72;
+          const damp = Math.exp(-14 * dt);
+          n.vx *= damp; n.vy *= damp;
           n.bob += dt * 8;              // 在屋檐下发抖
           // 同在屋檐下躲雨的路人互相吐槽天气
           if ((G._shelterChatAt || 0) <= G.t && dist(n.x, n.y, rat.x, rat.y) < 360){
@@ -2477,19 +2532,21 @@ function updateNPCs(dt,background=false){
       }
 
       case 'mop': {
-        if(!background && npcAvoidFire(n,dt))break;
+        if(!background && npcAvoidFire(n,dt)){ n.mopT = 0; break; }
         // 洁癖：走过去，把这一坨擦掉
         const tgt = n.mopTarget;
-        if (!tgt || G.poops.indexOf(tgt) < 0){
-          n.mopTarget = null; n.state = 'walk'; n.t = 0; break;
+        if (!tgt || tgt.expired || G.poops.indexOf(tgt) < 0 || (!G.inBuilding && isRoadPoint(tgt.x, tgt.y)) || n.t > 12){
+          n.mopTarget = null; n.mopT = 0; n.state = 'walk'; n.t = 0; n.path = []; break;
         }
         // 在污迹边缘停下伸手清扫，避免为了擦大摊污迹而走进中心。
         if (dist(n.x, n.y, tgt.x, tgt.y) > Math.max(26, humanSlipRadius(tgt)+6)){
-          if (!n.path.length || n.pathT <= 0){
-            n.path = npcFindPath(n, tgt.x, tgt.y, 0, 0.8);
+          if (!n.path.length && n.pathT <= 0){
+            n.path = npcFindPath(n, tgt.x, tgt.y, n.floor || 0, 0.9);
+            if (!n.path.length){
+              n.mopTarget = null; n.mopT = 0; n.state = 'walk'; n.t = 0; break;
+            }
           }
           npcFollowPath(n, dt, 92);
-          if (!G.pursuit) npcSlipCheck(n, dt);
         } else {
           n.vx = n.vy = 0;
           n.mopT += dt;
@@ -2568,6 +2625,7 @@ function updateNPCs(dt,background=false){
        于是人被"顶"在原地不动，看起来就是一道空气墙。 */
     const onRoadNow = isRoadPoint(n.x, n.y);
     const allowRoad = (n.state === 'cross' || n.fear >= 1.0 ||
+                       (n.state === 'flee' && n.fear >= 0.5) ||
                        n.state === 'slip' || n.state === 'rage' ||
                        n.state === 'burn' || n.state === 'shelter' ||
                        n.culpritT > 0);
@@ -2584,8 +2642,9 @@ function updateNPCs(dt,background=false){
       if(n.state==='downed' || n.state==='slip' || n.state==='poopBuried' || n.state==='poopFaint')n.seatMix=0;
       else{n.seatMix=Math.max(0,n.seatMix-2.5*dt);n.vx=n.vy=0;}
     }
-    // 行走与过街已经对期望速度做过缓动，避免又减速一次。
-    if(n.state!=='walk' && n.state!=='cross' && n.state!=='flee' && n.state!=='curious' && n.state!=='petgo'){
+    // 行走、过街、追击、躲雨、清理和着火奔跑已经自行控制速度，避免再额外阻尼刹车。
+    if(n.state!=='walk' && n.state!=='cross' && n.state!=='flee' && n.state!=='curious' && n.state!=='petgo' &&
+       n.state!=='rage' && n.state!=='mop' && n.state!=='shelter' && n.state!=='burn'){
       n.vx*=Math.pow(.02,dt);n.vy*=Math.pow(.02,dt);
     }
     const sp2=Math.hypot(n.vx,n.vy);
@@ -2644,11 +2703,12 @@ function updateNPCs(dt,background=false){
 
   if(background)return;
   /* 靠近时自动抢：老鼠跑过手边，顺手就叼走了 */
-  if (rat.dashT > 0 || Math.hypot(rat.vx, rat.vy) > 120){
+  if (!G.inHole && !G.inPipe && rat.hidden <= 0 && !rat.deck && !rat.bayTunnel && (rat.dashT > 0 || Math.hypot(rat.vx, rat.vy) > 120)){
     for (const n of G.npcs){
-      if (n.dead || n.stolen > 0) continue;
+      if (n.dead || n.rail || n.stolen > 0 || (n.floor || 0) !== (G.floor || 0)) continue;
       if (!n.carries) continue;
-      if (dist(n.x, n.y, rat.x, rat.y) > 19) continue;
+      if (!(dist(n.x, n.y, rat.x, rat.y) <= 19)) continue;
+      if (typeof lineOfSight === 'function' && !lineOfSight(rat.x, rat.y, n.x, n.y)) continue;
       n.stolen = 6;
       npcSteal(n);
       break;
@@ -2701,10 +2761,17 @@ function humanStride(n,metres,dt,grade=0){
 const _npcBucketPool = [];
 const _burningNpcs = [], _stinkyNpcs = [], _crashedLegacyCars = [];
 let _hasActiveFires = false, _hasCL3Crashed = false;
+let _npcIndexTick = -1, _npcIndexLen = -1;
 function npcIndexPeople(){
-  for (const b of npcNeighbours.values()){ b.length = 0; _npcBucketPool.push(b); }
-  npcNeighbours.clear();
-  npcBySeed.clear();
+  const tick = (G._npcTick || 0);
+  const fullRebuild = (_npcIndexTick < 0) || ((tick & 1) === 0) || (G.npcs.length !== _npcIndexLen);
+  _npcIndexTick = tick;
+  _npcIndexLen = G.npcs.length;
+  if (fullRebuild){
+    for (const b of npcNeighbours.values()){ b.length = 0; _npcBucketPool.push(b); }
+    npcNeighbours.clear();
+    npcBySeed.clear();
+  }
   _burningNpcs.length = 0;
   _stinkyNpcs.length = 0;
   _crashedLegacyCars.length = 0;
@@ -2716,16 +2783,17 @@ function npcIndexPeople(){
       if ((c.crashed && !c.exploded) || c.burning || c.onFire) _crashedLegacyCars.push(c);
     }
   }
-  const rx = rat.x, ry = rat.y, maxD2 = (185 * TILE) * (185 * TILE), nowT = G.t;
+  const rx = rat.x, ry = rat.y, maxD2 = (135 * TILE) * (135 * TILE), nowT = G.t;
   for (let i = 0; i < G.npcs.length; i++){
     const n = G.npcs[i];
     if(n.dead || n.launched)continue;
     if (n.burning || n.onFire) _burningNpcs.push(n);
     if ((n.poopCoat || 0) >= 0.7 && (n.poopShameUntil || 0) > nowT) _stinkyNpcs.push(n);
+    if (!fullRebuild) continue;
     const dx = n.x - rx, dy = n.y - ry;
     if (dx * dx + dy * dy > maxD2) continue;
     npcBySeed.set(n.seed,n);
-    const key=(n.x/80|0)+(n.y/80|0)*4096;
+    const key=Math.floor(n.x/80)+Math.floor(n.y/80)*4096;
     let bucket=npcNeighbours.get(key);
     if(!bucket){
       bucket=_npcBucketPool.length?_npcBucketPool.pop():[];
@@ -2886,13 +2954,20 @@ function npcFlee(n,dt){
   // 贴近(<=5格)时仅比玩家当前挡位快约 6%；拉开到 5~11 格时自然降速让玩家稳稳跟住，绝不甩丢！
   const guidedSpeed=dRatNow<=5*TILE?playerGear*1.06:dRatNow<=9*TILE?ratWalk*0.86:ratWalk*0.62;
   const baseFlee=n.fleeGoal?guidedSpeed:n.def.speed*(n.persona.speedK||1)*1.95;
-  const freeCap=n.fleeGoal?Math.sqrt(3200*n.escapeFree):Math.sqrt(700*n.escapeFree);
+  // 所有方向都被挡住时可能还没有逃跑角度。先减速，下一次探路再起步。
+  const freeCap=n.escapeFree>0 && Number.isFinite(n.escapeAngle)
+    ? Math.sqrt(n.fleeGoal ? 3200*Math.max(n.escapeFree,16) : 700*Math.max(n.escapeFree,14))
+    : 0;
   const speed=Math.min(baseFlee,freeCap);
   const u=speed?npcMakeRoom(n,Math.cos(n.escapeAngle),Math.sin(n.escapeAngle),speed):null;
   const k=1-Math.exp(-dt*10);
   n.vx+=((u?u.x*speed:0)-n.vx)*k;n.vy+=((u?u.y*speed:0)-n.vy)*k;
 }
 function npcPassable(x,y,r=11){
+  if(typeof newBayRoads!=='undefined'){
+    if(!G.inBuilding&&newBayRoads.ramp(x/TILE,y/TILE,.4))return false;
+    if(G.inBuilding?.id==='xinwancheng'&&!newBayRoads.customers(G.inBuilding.level,x/TILE,y/TILE))return false;
+  }
   if(isRoadPoint(x,y))return false;
   if(!G.inBuilding && typeof CITY3D!=='undefined' && CITY3D.stationApproachAt(x/TILE,y/TILE))return false;
   return typeof CONTACT3!=='undefined' && CONTACT3.ready?
@@ -3050,8 +3125,9 @@ function npcFireHazardAt(n,x,y,pad=0){
     if(_hasCL3Crashed && !G.inBuilding && typeof CL3!=='undefined' && CL3.eachCarNear){
       let found=null;
       const r=220+pad;
+      const nh=(typeof CITY3D!=='undefined' && CITY3D.walkHeightAt?.(x/TILE,y/TILE)) || 0;
       CL3.eachCarNear(x/TILE,y/TILE,r/TILE+1,p=>{
-        if(found || !p.crashed || p.exploded || Math.abs(p.ref?.y||0)>.8)return;
+        if(found || !p.crashed || p.exploded || Math.abs((p.ref?.y||0)-nh)>1.25)return;
         if(Math.hypot(x-p.x,y-p.y)<r)found={x:p.x,y:p.y,r,kind:'car'};
       });
       if(found)return found;
@@ -3093,8 +3169,9 @@ function npcAvoidFire(n,dt){
       addHazard(c.x,c.y,220,'car');
     }
     if(_hasCL3Crashed && !G.inBuilding && typeof CL3!=='undefined' && CL3.eachCarNear){
+      const nh=n.deckY ?? (typeof CITY3D!=='undefined' && CITY3D.walkHeightAt?.(n.x/TILE,n.y/TILE)) ?? 0;
       CL3.eachCarNear(n.x/TILE,n.y/TILE,6.2,p=>{
-        if(!p.crashed || p.exploded || Math.abs(p.ref?.y||0)>.8)return;
+        if(!p.crashed || p.exploded || Math.abs((p.ref?.y||0)-nh)>1.25)return;
         addHazard(p.x,p.y,220,'car');
       });
     }
@@ -3124,7 +3201,7 @@ function npcAvoidFire(n,dt){
   }
   const baseAng=Math.hypot(rx,ry)>.0001?Math.atan2(ry,rx):(n.ang+Math.PI);
   let bestAng=null,bestScore=-1e9;
-  for(const off of [0,.42,-.42,.85,-.85,1.3,-1.3,1.75,-1.75]){
+  for(const off of [0,.42,-.42,.85,-.85,1.3,-1.3,1.75,-1.75,2.35,-2.35,Math.PI]){
     const a=baseAng+off,tx=n.x+Math.cos(a)*26,ty=n.y+Math.sin(a)*26;
     if(!npcPassable(tx,ty,11))continue;
     let score=Math.hypot(tx-closest.x,ty-closest.y)-Math.abs(off)*14;
@@ -3139,7 +3216,9 @@ function npcAvoidFire(n,dt){
   }
   const k=1-Math.exp(-dt*22);
   if(bestAng==null){n.vx*=1-k;n.vy*=1-k;return true;}
-  const sp=minD<90?clamp(n.def.speed*1.85,132,180):clamp(n.def.speed*1.55,108,155);
+  // 警犬等巡逻单位使用岗位配置，没有行人的 def。
+  const speed=n.def?.speed??(n.role && typeof PATROL3!=='undefined'?PATROL3.roles[n.role]?.speed:null)??90;
+  const sp=minD<90?clamp(speed*1.85,132,180):clamp(speed*1.55,108,155);
   n.vx+=(Math.cos(bestAng)*sp-n.vx)*k;
   n.vy+=(Math.sin(bestAng)*sp-n.vy)*k;
   return true;
@@ -3171,12 +3250,11 @@ function npcAlertAuthorities(n,x,y){
   }
   return false;
 }
-// 爆炸震波：附近尚未倒地/抛飞的路人立刻惊慌四散。
+// 爆炸震波：附近尚未倒地/抛飞的路人立刻惊慌四散，执勤警察也会被冲击波震慑并呼救增援。
 function npcBlastShock(x,y,floor,R,power){
-  if(!G.npcs || !G.npcs.length)return;
   const rad=Math.max(380,(R||120)*2.8);
   let shouted=0;
-  for(const n of G.npcs){
+  if(G.npcs && G.npcs.length)for(const n of G.npcs){
     if(n.dead || n.launched || n.burning || n.floor!==floor || n.rail || n.airportStaff)continue;
     if(n.state==='slip' || n.state==='downed')continue;
     const d=dist(n.x,n.y,x,y);
@@ -3195,6 +3273,178 @@ function npcBlastShock(x,y,floor,R,power){
       if(typeof TideSpeech!=='undefined')TideSpeech.npc(n,txt,'panic');
     }
   }
+  if(!floor && typeof PATROL3!=='undefined' && PATROL3.policeList){
+    for(const u of PATROL3.policeList()){
+      if(u.dead || u.launched || u.burning || u.onFire)continue;
+      if(u.state==='slip' || u.state==='downed' || u.state==='poopBuried' || u.state==='poopFaint')continue;
+      const d=dist(u.x,u.y,x,y);
+      if(d>rad)continue;
+      u.ang=Math.atan2(y-u.y,x-u.x);
+      u.recoilUntil=Math.max(u.recoilUntil||0,G.t+.45);
+      u.fear=Math.max(u.fear||0,.9);
+      if(!u.bubble && d<rad*.9){
+        u.bubble={txt:pick(['发生爆炸！请求支援！','什么东西炸了？！','注意隐蔽！']),life:2.4,max:2.4};
+      }
+    }
+  }
+}
+
+// 执勤警察接入 NPC 通用生存/灾害/状态机逻辑（死亡重生、爆炸抛飞、起火乱跑、倒地、屎埋/熏晕、天气、车祸）。
+// 返回 true 表示当前处于失能/死亡/着火/抛飞等接管态，应跳过正常巡逻与追捕。
+function npcStepPolice(u, dt){
+  if(!u)return false;
+  if(u.jetLift)return true;
+  const cxOn=npcHasCX();
+
+  if(u.dead){
+    if(typeof PATROL3!=='undefined' && PATROL3.disengage)PATROL3.disengage(u);
+    if(u.burning)u.burning=0;
+    if(u.onFire)u.onFire=null;
+    u.launched=null;u.vx=u.vy=u.walkSpeed=0;
+    if(u.deathKind==='engine')return true;
+    if(!isFinite(u.deadT))u.deadT=1;
+    if(u.deadT>11)u.deadT=11;
+    u.deadT-=dt;
+    if(u.deadT<=0 && typeof PATROL3!=='undefined' && PATROL3.respawn)PATROL3.respawn(u);
+    return true;
+  }
+
+  npcWeather(u, dt);
+
+  if(u.launched){
+    if(typeof PATROL3!=='undefined' && PATROL3.disengage)PATROL3.disengage(u);
+    if(cxOn){
+      u.state='launched';
+      if(u.bubble){u.bubble.life-=dt;if(u.bubble.life<=0)u.bubble=null;}
+      return true;
+    }
+    npcLaunchStep(u, dt);
+    if(u.dead)return true;
+    if(u.launched){
+      if(u.bubble){u.bubble.life-=dt;if(u.bubble.life<=0)u.bubble=null;}
+      return true;
+    }
+  }
+
+  if(u.state==='launched' && !u.launched){
+    if(u._fatalLaunch){
+      u._fatalLaunch=0;
+      npcDie(u,'blast',{deadT:9});
+      return true;
+    }
+    u.state='downed';
+    u.downT=Math.max(u.downT||0,1.4);
+    u.t=0;
+  }
+
+  if(cxOn)npcFirePresentation(u, dt);
+  else npcReactFire(u, dt);
+  if(u.dead)return true;
+
+  npcTickEmotion(u, dt);
+
+  if(u.burning || u.onFire || u.state==='burn'){
+    if(typeof PATROL3!=='undefined' && PATROL3.disengage)PATROL3.disengage(u);
+    if(u.t>(u.runT||0)){
+      u.runT=u.t+rnd(0.22,0.55);
+      u.runAng=(u.ang||0)+rnd(-2.4,2.4);
+    }
+    const bsp=155+70*Math.sin(u.t*9);
+    const bk=1-Math.exp(-dt*8);
+    u.vx+=(Math.cos(u.runAng)*bsp-u.vx)*bk;
+    u.vy+=(Math.sin(u.runAng)*bsp-u.vy)*bk;
+    const sp=Math.hypot(u.vx,u.vy);
+    if(sp>220){u.vx=u.vx/sp*220;u.vy=u.vy/sp*220;}
+    const px=u.x,py=u.y;
+    u.x+=u.vx*dt;u.y+=u.vy*dt;
+    resolveTile(u,12,px,py);
+    u.x=clamp(u.x,minWorldX()+12,W-TILE-12);
+    u.y=clamp(u.y,minWorldY()+12,H-TILE-12);
+    const travel=Math.hypot(u.x-px,u.y-py);
+    u.walkSpeed=dt?travel/dt:0;
+    humanStride(u,travel/TILE,dt);
+    u.bob=u.stepPhase||0;
+    u.ang=u.runAng;
+    u.waypoint=0;u.direction=1;
+    npcVsCars(u);
+    return true;
+  }
+
+  if(u.state==='downed'){
+    if(typeof PATROL3!=='undefined' && PATROL3.disengage)PATROL3.disengage(u);
+    if(u._fatalLaunch){
+      u._fatalLaunch=0;
+      npcDie(u,'blast',{deadT:9});
+      return true;
+    }
+    const damp=Math.exp(-13*dt);
+    u.vx*=damp;u.vy*=damp;u.walkSpeed=0;
+    u.downT=Math.max(0,(u.downT||0)-dt);
+    if(u.downT<=0){
+      u.state='patrol';u.t=0;u.deathKind='';
+      u.waypoint=0;u.direction=1;u.restUntil=G.t+1.5;
+      u.bubble={txt:pick(['哎哟……站稳！','咳咳……谁干的？！']),life:2.0,max:2.0};
+    }
+    return true;
+  }
+
+  if(u.state==='poopBuried'){
+    if(typeof PATROL3!=='undefined' && PATROL3.disengage)PATROL3.disengage(u);
+    u.vx*=Math.exp(-14*dt);u.vy*=Math.exp(-14*dt);u.walkSpeed=0;
+    u.poopBuriedT=(u.poopBuriedT||0)+dt;
+    u.stinkUntil=Math.max(u.stinkUntil||0,G.t+2.5);
+    if(!u._buriedFlingDone && u.poopBuriedT>=0.85){
+      u._buriedFlingDone=true;
+      burst(u.x,u.y,9,u.poopTint||'#7a4d1e',135);
+    }
+    if(u.poopWillFaint && u.poopBuriedT>=1.55){
+      u.state='poopFaint';u.t=0;u.poopFaintT=0;u.poopFaintDur=7.5;
+      G.npcFaints=(G.npcFaints||0)+1;
+      const fee=bookIncident('npcSlips',260,null,{source:u});
+      popText(u.x,u.y-52,'警察被熏晕了！ '+fee,'#d8f07a',26);
+      u.bubble={txt:pick(['喘…喘不过气……请求医疗支援……','好臭……眼前发黑……']),life:2.2,max:2.2};
+      burst(u.x,u.y,10,'#a6df66',95);
+      if(typeof Comedy!=='undefined' && Comedy.emit)Comedy.emit('faint',{x:u.x,y:u.y,actor:u});
+      if(!G.inBuilding && G.floor===0 && typeof CL3!=='undefined' && CL3.callAmbulance){
+        CL3.callAmbulance(u.x/TILE,u.y/TILE,u);
+      }
+      return true;
+    }
+    if(u.poopBuriedPhase<1 && u.poopBuriedT>=1.4){
+      u.poopBuriedPhase=1;
+      u.bubble={txt:'敢袭警？！我要把你抓进局子！！',life:2.2,max:2.2};
+      burst(u.x,u.y,7,'#8ec85a',85);
+    }
+    if(!u._buriedGagDone && u.poopBuriedT>=2.25){
+      u._buriedGagDone=true;
+      G.shake=Math.max(G.shake||0,0.35);
+      burst(u.x,u.y,8,'#c8a882',120);
+    }
+    if(u.poopBuriedT>=3.5){
+      u.poopShameUntil=G.t+15;u.poopCoat=1;u.poopHits=0;
+      u.state='patrol';u.t=0;u.waypoint=0;u.direction=1;
+      u.provokedUntil=Math.max(u.provokedUntil||0,G.t+8);
+      u.bubble={txt:'你完蛋了！！站住别跑！！',life:2.2,max:2.2};
+    }
+    return true;
+  }
+
+  if(u.state==='poopFaint'){
+    if(typeof PATROL3!=='undefined' && PATROL3.disengage)PATROL3.disengage(u);
+    u.vx*=Math.exp(-16*dt);u.vy*=Math.exp(-16*dt);u.walkSpeed=0;
+    u.poopFaintT=(u.poopFaintT||0)+dt;
+    u.stinkUntil=Math.max(u.stinkUntil||0,G.t+2.5);
+    if(u.poopFaintT>=(u.poopFaintDur||7.5)){
+      u.state='patrol';u.t=0;u.waypoint=0;u.direction=1;
+      u.poopShameUntil=G.t+15;u.poopHits=0;u.headPoopHits=0;
+      u.headBuried=false;u.poopWillFaint=false;
+      u.bubble={txt:'咳咳……那只老鼠跑哪去了？！',life:2.4,max:2.4};
+    }
+    return true;
+  }
+
+  npcVsCars(u);
+  return !!u.dead;
 }
 // 追捕警车/警犬/坦克逼近时，沿街普通路人主动靠边让路避险。
 function npcAvoidPursuit(n,dt){
@@ -3234,7 +3484,7 @@ function npcAvoidPursuit(n,dt){
   }
   const baseAng=Math.hypot(rx,ry)>1e-4?Math.atan2(ry,rx):(n.ang+Math.PI);
   let bestAng=null,bestScore=-1e9;
-  for(const off of [0,.45,-.45,.9,-.9,1.35,-1.35]){
+  for(const off of [0,.45,-.45,.9,-.9,1.35,-1.35,2.0,-2.0,Math.PI]){
     const a=baseAng+off,tx=n.x+Math.cos(a)*24,ty=n.y+Math.sin(a)*24;
     if(!npcPassable(tx,ty,11))continue;
     const sc=Math.hypot(tx-closest.x,ty-closest.y)-Math.abs(off)*14;
@@ -3385,6 +3635,10 @@ function npcTriggerPoopBuried(n, p){
   if(n.meeting)npcEndMeeting(n);
   n.watchPt=n.watchSource=null;n.cameraman=false;n.mopTarget=null;n.shelter=null;
   n.state='poopBuried';n.t=0;n.poopBuriedT=0;n.poopBuriedPhase=0;
+  if(n.role==='police'){
+    n.slipT=0;
+    if(typeof PATROL3!=='undefined' && PATROL3.disengage)PATROL3.disengage(n);
+  }
   n._buriedExtraDone=false;n._buriedFlingDone=false;n._buriedGagDone=false;
   n.vx=n.vy=n.slipVx=n.slipVy=0;
   n.poopCoat=1;n.grudge=3;n.culpritT=Math.max(n.culpritT||0,14);
@@ -3517,7 +3771,7 @@ function npcAvoidPoop(n,dt){
   }
   const baseAng=Math.hypot(rx,ry)>.0001?Math.atan2(ry,rx):(n.ang+Math.PI);
   let bestAng=null,bestScore=-1e9;
-  for(const off of [0,.42,-.42,.85,-.85,1.3,-1.3,1.75,-1.75]){
+  for(const off of [0,.42,-.42,.85,-.85,1.3,-1.3,1.75,-1.75,2.35,-2.35,Math.PI]){
     const a=baseAng+off,tx=n.x+Math.cos(a)*24,ty=n.y+Math.sin(a)*24;
     if(!npcPassable(tx,ty,11))continue;
     let score=Math.hypot(tx-closest.x,ty-closest.y)-Math.abs(off)*14;
@@ -3542,8 +3796,91 @@ function npcAvoidPoop(n,dt){
   return true;
 }
 
+function npcObjGone(o){
+  if(!o)return false;
+  if(o.broken || o._hidden || o.destroyed)return true;
+  return !!(o.wreckKey && typeof CITYDAMAGE!=='undefined' && CITYDAMAGE.destroyed?.(o.wreckKey));
+}
+
+function npcSeatBroken(n){
+  const j=n.post;
+  if(j?.benchKey && typeof CITYDAMAGE!=='undefined' && CITYDAMAGE.destroyed?.(j.benchKey))return true;
+  if(j?.table && npcObjGone(j.table))return true;
+  const s=j?.seat || (n.tripT1 && n.tripT1.index===n.tripT1.path.length ? n.tripT1.seat : null);
+  if(s){
+    if(npcObjGone(s) || (s.obj && npcObjGone(s.obj)))return true;
+    const objects=G.inBuilding && typeof CITYGAME!=='undefined' ? CITYGAME.current()?.plan?.objs : null;
+    if(objects && s.seed!=null){
+      let found=false;
+      for(let i=0;i<objects.length;i++){
+        const o=objects[i];
+        if(o.seed===s.seed){found=true;if(npcObjGone(o))return true;}
+        if(s.desk!=null && o.seed===s.desk && npcObjGone(o))return true;
+      }
+      if(!found)return true;
+    }
+  }
+  return false;
+}
+
+// 椅子/长椅/餐桌被破坏后立刻解除就座状态；原本正坐着的人会惊呼弹起并离开破损点，绝不悬空坐着。
+function npcLoseSeat(n,background){
+  const wasSeated=(n.seatMix||0)>.25;
+  const j=n.post;
+  if(j?.seat?.occupied)j.seat.occupied=false;
+  if(n.tripT1?.seat){n.tripT1.seat.occupied=false;n.tripT1=null;}
+  n.seatMix=0;
+  n.activity=null;n.activityPhase=0;n.restT=0;n.path=[];n.pathT=0;
+  if(j?.office && !j.seat?.marina){
+    j.type='work';j.seat=null;j.docked=false;j.undock=false;j.returning=true;
+  }else if(j?.type==='sit' || j?.benchKey || j?.seat || j?.table){
+    n.post=null;
+  }
+  if(!wasSeated || n.dead || n.burning || n.launched ||
+     ['slip','downed','poopBuried','poopFaint'].includes(n.state))return;
+  if(background){
+    if(n.state==='notice'||n.state==='curious'){n.state='walk';n.t=0;}
+    return;
+  }
+  if(!n.bubble){
+    const txt=pick(['我的椅子！！','哎呀坐空了！！','谁把椅子拆了？！','差点摔个屁股墩！']);
+    n.bubble={txt,life:2.2,max:2.2};
+  }
+  n.fear=Math.max(n.fear||0,.95);
+  n.state='flee';n.t=0;
+}
+
+// 站牌或柜台/服务台被破坏后解除值守或等车岗位，避免对着空气排队或叫卖。
+function npcPostBroken(n){
+  const j=n.post;
+  if(!j)return null;
+  if(j.stopKey && typeof CITYDAMAGE!=='undefined' && CITYDAMAGE.destroyed?.(j.stopKey))return 'stop';
+  if(j.fixture && npcObjGone(j.fixture))return 'fixture';
+  return null;
+}
+
+function npcLosePost(n,kind,background){
+  n.post=null;
+  n.activity=null;n.activityPhase=0;n.restT=0;n.path=[];n.pathT=0;
+  if(background || n.dead || n.burning || n.launched ||
+     ['slip','downed','poopBuried','poopFaint'].includes(n.state))return;
+  if(!n.bubble){
+    const txt=kind==='stop'
+      ? pick(['站牌都被撞烂了！','这还怎么等车啊？！','公交站没了！'])
+      : pick(['我的柜台！！','柜台塌了！！','谁把服务台拆了？！']);
+    n.bubble={txt,life:2.2,max:2.2};
+  }
+  if(kind==='fixture'){
+    n.fear=Math.max(n.fear||0,.78);
+    n.state='flee';n.t=0;
+  }
+}
+
 // 近景接管摊位、公园和排队者时保留原来的目的地。受惊逃离后沿可走路径回去。
 function npcAtPost(n,dt,job=n.post){
+  if(job.type==='sit' && npcSeatBroken(n)){npcLoseSeat(n,false);return;}
+  const goneKind=job===n.post?npcPostBroken(n):null;
+  if(goneKind){npcLosePost(n,goneKind,false);return;}
   n.activity=null;
   job.clock+=dt;
   const target=job.points?job.points[job.index]:job;
@@ -3700,23 +4037,30 @@ function npcMakeRoom(n,dx,dy,speed){
     const bucket=npcNeighbours.get(cell+a+b*4096);
     if(!bucket)continue;
     for(const o of bucket){
-      if(o===n || o.floor!==n.floor)continue;
+      if(o===n || o.floor!==n.floor || !Number.isFinite(o.x+o.y+o.vx+o.vy))continue;
       const x=o.x-n.x,y=o.y-n.y,front=x*dx+y*dy,lat=dx*y-dy*x;
+      const dNow=Math.hypot(x,y);
+      const minSep=10*((n.look?.scale||1)+(o.look?.scale||1))+2;
+      if(dNow>0.1 && dNow<minSep && front<=0){
+        const sepSide=(lat>=0?-1:1)*clamp(1-dNow/minSep,.25,1)*.75;
+        if(Math.abs(sepSide)>Math.abs(side))side=sepSide;
+        continue;
+      }
       if(front<=0 || front>84 || Math.abs(lat)>67)continue;
       const along=o.vx*dx+o.vy*dy,across=dx*o.vy-dy*o.vx,closing=speed-along;
       const t=clamp((front*closing-lat*across)/(closing*closing+across*across||1),0,horizon);
       const miss=lat+across*t;
-      const room=10*(n.look.scale+o.look.scale)+6+(n.umb>.5||o.umb>.5?9:0);
+      const room=10*((n.look?.scale||1)+(o.look?.scale||1))+6+(n.umb>.5||o.umb>.5?9:0);
       const gap=Math.hypot(front-closing*t,miss);
       if(gap>room+5)continue;
       if(along>12 && Math.abs(across)<.44*along && front>room*.72){
-        pace=Math.min(pace,clamp((along+2.5*(front-room-7))/speed,.06,1));
+        pace=Math.min(pace,clamp((along+2.5*(front-room-7))/(speed||1),.06,1));
         continue;
       }
       if(Math.abs(across)>24 && Math.abs(across)>Math.abs(along)*1.2){
         const eta=front/(speed||1),theirEta=-lat/across;
         if(theirEta>=0 && (eta>theirEta+.09 || Math.abs(eta-theirEta)<=.09 && n.seed>o.seed)){
-          pace=Math.min(pace,clamp((front-room*.88)/((theirEta+.36)*speed),0,1));
+          pace=Math.min(pace,clamp((front-room*.88)/((theirEta+.36)*(speed||1)),0,1));
           continue;
         }
         if(front>room)continue;
@@ -3829,7 +4173,7 @@ function npcCrossDir(n){
 
 // 预测人车在同一时段的最近距离，旧城和弯道车辆使用相同单位。桥面与
 // 桥下互不干扰。过街前等待空档，已经进入车道后继续走到对面。
-function npcCrossingBusy(x,y,tx,ty,speed){
+function npcCrossingBusy(x,y,tx,ty,speed,height=0){
   const duration=Math.hypot(tx-x,ty-y)/speed;
   if(!duration)return false;
   const vx=(tx-x)/duration,vy=(ty-y)/duration;
@@ -3844,7 +4188,8 @@ function npcCrossingBusy(x,y,tx,ty,speed){
     const [ux,uy]=c.turnYaw==null?DIRV[c.dir]:[Math.sin(c.turnYaw),Math.cos(c.turnYaw)];
     if(conflict(c.x,c.y,ux,uy,c.crashed?0:c.speed,c.w,c.h))return true;
   }
-  return typeof CL3!=='undefined' && !!CL3.crossingBusy?.(conflict, x/TILE, y/TILE, Math.hypot(tx-x,ty-y)/TILE+8);
+  const searchRad=Math.hypot(tx-x,ty-y)/TILE+Math.max(22,duration*13);
+  return typeof CL3!=='undefined' && !!CL3.crossingBusy?.(conflict, x/TILE, y/TILE, searchRad, height);
 }
 function npcCrossDanger(n){
   for(const c of G.cars||[]){
@@ -3855,8 +4200,9 @@ function npcCrossDanger(n){
   }
   if(!G.inBuilding && typeof CL3!=='undefined' && CL3.eachCarNear){
     let danger=false;
-    CL3.eachCarNear(n.x/TILE,n.y/TILE,7,p=>{
-      if(danger || p.crashed || !(p.speed>95) || Math.abs(p.ref?.y||0)>.72)return;
+    const nh=n.deckY ?? (typeof CITY3D!=='undefined' && CITY3D.walkHeightAt?.(n.x/TILE,n.y/TILE)) ?? 0;
+    CL3.eachCarNear(n.x/TILE,n.y/TILE,9,p=>{
+      if(danger || p.crashed || !(p.speed>95) || Math.abs((p.ref?.y||0)-nh)>1.25)return;
       const yaw=p.ref?.yaw||0,ux=Math.sin(yaw),uy=Math.cos(yaw);
       const rx=n.x-p.x,ry=n.y-p.y,along=rx*ux+ry*uy,lat=Math.abs(rx*uy-ry*ux);
       if(((p.ref?.effect?.skid||0)>0 || p.speed>130) && along>-20 && along<Math.max(150,p.speed*1.35) && lat<64)danger=true;
@@ -3874,7 +4220,8 @@ function npcCross(n,dt){
     n.crossWait+=dt;
     n.vx*=Math.exp(-14*dt);n.vy*=Math.exp(-14*dt);
     n.lookBoth=Math.sin(n.crossWait*5);
-    if(n.crossWait>.53 && !npcCrossingBusy(n.x,n.y,d.tx,d.ty,speed))d.committed=true;
+    const nh=n.deckY ?? (typeof CITY3D!=='undefined' && CITY3D.walkHeightAt?.(n.x/TILE,n.y/TILE)) ?? 0;
+    if(n.crossWait>.53 && !npcCrossingBusy(n.x,n.y,d.tx,d.ty,speed,nh))d.committed=true;
   }else{
     n.lookBoth=0;
     if(npcCrossDanger(n)){
@@ -3899,7 +4246,8 @@ function npcCross(n,dt){
 function nearestPoopTo(x, y, r, floor=0){
   let best = null, bd = r;
   for (const p of G.poops){
-    if (p.floor !== floor || p.debris || p.deckY!=null) continue;
+    if (p.floor !== floor || p.debris || p.expired || p.deckY!=null) continue;
+    if (floor === 0 && !G.inBuilding && isRoadPoint(p.x, p.y)) continue;
     const d = dist(p.x, p.y, x, y);
     if (d < bd){ bd = d; best = p; }
   }

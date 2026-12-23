@@ -39,6 +39,31 @@
   const holes=DistrictPlay.holes();
   assert.equal(holes.length,5,'should register 5 sewer holes (3 west + 2 sail-north)');
 
+  const flocks=allProps.filter(p=>p.kind==='pigeons');
+  assert.equal(flocks.length,3);
+  for(const p of flocks){
+    assert.ok(!isRoadCell(Math.floor(p.x/TILE),Math.floor(p.y/TILE)));
+    assert.ok(!isBlockedAt(p.x,p.y,1.4*TILE),'whole flock fits on walkable ground');
+  }
+  const flock=flocks[0], lead=flock.mesh.birds[0];
+  rat.x=flock.x;rat.y=flock.y;
+  const offer=DistrictPlay.offer();
+  assert.equal(offer?.ref,flock);
+  assert.ok(DistrictPlay.use(offer));
+  step(1);
+  assert.ok(lead.visible&&lead.position.y<.15,'no teleport on takeoff');
+  step(35);
+  assert.ok(lead.position.y>1&&lead.position.x>1&&flock.mesh.drop.visible);
+  assert.ok(!G.poops.some(p=>p.pigeon));
+  step(32);
+  const deposits=G.poops.filter(p=>p.pigeon);
+  assert.equal(deposits.length,1);
+  assert.ok(deposits[0].grip>0&&poopRadius3(deposits[0])>=1);
+  assert.ok(!flock.mesh.drop.visible&&!DistrictPlay.use(offer));
+  assert.ok(!isBlockedAt(flock.x,flock.y,12));
+  finite(flock.mesh);
+  rat.x=50*TILE;rat.y=47*TILE;
+
   // 2. Verify all 9 district random events spawn, animate cleanly, and disrupt via interaction
   const specs=[
     ['oldtown','hygiene_award',50,47],
@@ -252,7 +277,9 @@
   assert.ok(eg0.neck.rotation.y!==prevNeck,'egret animates head/neck while wading');
   rat.x=bs.x;rat.y=bs.y;
   assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered birdStation');
-  step(12);
+  step(1);
+  assert.ok(eg0.position.y>0&&eg0.position.y<.25);
+  step(15);
   assert.ok(eg0.position.y>1.5&&eg0.wingL.rotation.z!==prevWing,'egrets take off and flap wings smoothly');
   finite(bs.mesh);
   rat.x=wt.x;rat.y=wt.y;
@@ -331,11 +358,60 @@
     assert.ok(Array.isArray(mev.npcs)&&mev.npcs.length>=3,'metro event spawned real EventNPCs: '+mId);
     const railBuf=[];EventNPCs.syncRail(1/30,railBuf);
     assert.ok(railBuf.includes(mev.npcs[0]),'EventNPCs.syncRail feeds metro EventNPCs into transit.people: '+mId);
+    if(mode==='train'){
+      const checkDeck=()=>{
+        const expected=(x,z)=>new THREE.Vector3(x,.587,z).applyQuaternion(fakeCar.quaternion).add(fakeCar.position);
+        const cart=expected(mev.localX,mev.localZ);
+        assert.ok(mev.mesh.position.distanceTo(cart)<1e-6,'trolley on cabin floor');
+        rat.x=cart.x*TILE;rat.y=cart.z*TILE;
+        const a=DistrictPlay.metroOffer().anchor;
+        assert.ok(Math.hypot(a.x-cart.x,a.base-cart.y,a.z-cart.z)<1e-6,'prompt follows current car pose');
+        for(const n of mev.npcs){
+          const {dx,dz}=n.eventNpc.followOffset,v=expected(dx,dz);
+          assert.ok(Math.hypot(n.x/TILE-v.x,n.deckY-v.y,n.y/TILE-v.z)<1e-6,'rider on cabin floor');
+        }
+      };
+      checkDeck();
+      mev.npcs[0].stun=1;
+      fakeCar.position.set(104,5,102);
+      fakeCar.rotation.set(0,.65,.08);
+      fakeCar.updateMatrixWorld(true);
+      DistrictPlay.syncMetroCar();
+      EventNPCs.syncRail(dt,railBuf);
+      checkDeck();
+
+      // 连续跨过多个三帧缓存周期，验证真正交给 HUD 的屏幕坐标。
+      const prevTarget=BAYRAIL.target;
+      const cam=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.035,340);
+      C3.init(cam,document.createElement('canvas'));
+      try{
+        BAYRAIL.target=DistrictPlay.metroOffer;
+        for(let frame=0;frame<12;frame++){
+          fakeCar.position.x+=.32;
+          fakeCar.position.z+=.12;
+          DistrictPlay.syncMetroCar();
+          rat.x=mev.x;rat.y=mev.y;
+          cam.position.set(mev.x/TILE,mev.baseY+.65,mev.y/TILE+3);
+          cam.updateMatrixWorld(true);
+          G3.updatePointer(dt);
+          const focus=Tide.focus;
+          assert.equal(focus?.label,mev.label,'moving train retains trolley prompt');
+          assert.ok(Math.abs(focus.screen.x-innerWidth*.5)<.01&&Math.abs(focus.screen.y-innerHeight*.5)<.01,
+            'co-moving prompt stays centered on frame '+frame);
+        }
+        BAYRAIL.target=()=>null;
+        G3.updatePointer(dt);
+        assert.equal(Tide.focus,null,'rail prompt clears on the first frame out of reach');
+      }finally{
+        BAYRAIL.target=prevTarget;
+      }
+    }
     rat.x=mev.x;rat.y=mev.y;
     const offer=DistrictPlay.metroOffer();
     assert.ok(offer&&offer.isMetroEvent,'metroOffer returns prompt for '+mId);
     assert.ok(DistrictPlay.metroUse(),'metroUse disrupts '+mId);
     assert.ok(mev.disrupted,'metro event disrupted: '+mId);
+    if(mode==='train')assert.ok(mev.npcs.every(n=>Number.isFinite(n.deckY)),'disruption preserves cabin height');
     if(mId==='metro_busker')assert.ok(mev.mesh.poopInCase.visible,'busker case received poop');
     step(8);
     finite(mev.mesh);
@@ -410,6 +486,103 @@
   assert.equal(G.npcs.includes(r3),false,'detached delivery rider cleans up once far out of sight');
   G.cars=[];
 
+  // A boxed-in rider waits, then makes one continuous turn when the way back opens.
+  {
+    const blocked=isBlockedAt,poops=G.poops;
+    const x=60*TILE,y=50*TILE;
+    const bike=DistrictPlay.debugEbike({x,y,yaw:0,speed:1,reckless:false});
+    const ride=frames=>{
+      for(let i=0;i<frames;i++){G.t+=dt;DistrictPlay.update(dt);}
+    };
+    let boxed=true;
+    try{
+      G.poops=[];
+      isBlockedAt=(px,py,r)=>Math.abs(px-x)<3*TILE&&Math.abs(py-y)<3*TILE
+        ? boxed||py>=y||Math.abs(px-x)>.1*TILE : blocked(px,py,r);
+      ride(25);
+      assert.equal(bike.yaw,0,'no spinning when trapped');
+      assert.equal(bike.mesh.frontWheel.rotation.x,0,'wheels stop while blocked');
+      boxed=false;
+      for(let i=0;i<75;i++){
+        const prev=bike.yaw;
+        ride(1);
+        assert.ok(bike.yaw>=prev&&bike.yaw-prev<=4.2*dt+1e-8,'bounded continuous turn');
+        assert.equal(bike.rider.ang,Math.PI/2-bike.mesh.rotation.y,'rider turns with bike');
+      }
+      assert.ok(bike.y<y&&bike.yaw===Math.PI,'rider leaves dead end');
+      isBlockedAt=()=>false;
+      G.poops=[{x:bike.x,y:bike.y,floor:0,fromRat:true}];
+      ride(1);
+      const skid=bike.skidT;
+      ride(5);
+      assert.ok(bike.skidT>0&&bike.skidT<skid,'same spill cannot restart a skid');
+    }finally{
+      isBlockedAt=blocked;
+      G.poops=poops;
+    }
+  }
+
+  // Face-to-face traffic must clear even when the car waits indefinitely.
+  {
+    const blocked=isBlockedAt,road=isRoadCell,cars=G.cars,poops=G.poops;
+    const x=60*TILE,y=50*TILE;
+    const ride=frames=>{
+      for(let i=0;i<frames;i++){G.t+=dt;DistrictPlay.update(dt);}
+    };
+    try{
+      G.poops=[];
+      isRoadCell=()=>true;
+      G.cars=[{x,y:y+2.6*TILE,dir:3,speed:4*TILE}];
+      for(const sign of [1,-1,0]){
+        isBlockedAt=px=>sign===0?Math.abs(px-x)>.1*TILE:sign<0&&px>x;
+        const bike=DistrictPlay.debugEbike({x,y,yaw:0,speed:5,reckless:false});
+        ride(1);
+        assert.equal(bike.y,y,'oncoming speed is not a following speed');
+        G.cars[0].speed=0;
+        ride(155);
+        assert.ok(!bike.crashed,'yield without crashing');
+        if(sign){
+          assert.ok((bike.x-x)*sign>1.65*TILE,'clear the car on the open side');
+          assert.ok(bike.y>G.cars[0].y&&bike.yaw===0,'resume original heading past the car');
+        }else assert.ok(bike.y<y&&bike.yaw===Math.PI,'turn back in a narrow lane');
+      }
+      isBlockedAt=()=>false;
+      G.cars[0].dir=1;
+      const bike=DistrictPlay.debugEbike({x,y,yaw:0,speed:5,reckless:false});
+      ride(45);
+      assert.ok(bike.x===x&&bike.yaw===0&&bike.curSpeed<.1,'wait for a brief stop');
+      ride(125);
+      assert.ok(bike.x>x+1.65*TILE&&bike.yaw===0,'bypass prolonged standstill');
+
+      // On a three-tile road the rider can pass diagonally and merge back.
+      isRoadCell=tx=>tx>=60&&tx<=62;
+      const slow={x:x+.3*TILE,y:y+5*TILE,dir:1,speed:2*TILE};
+      G.cars=[slow];
+      const fast=DistrictPlay.debugEbike({x:slow.x,y,yaw:0,speed:6,reckless:false});
+      fast.nextRoute=G.t;
+      for(let i=0;i<24;i++){
+        slow.y+=slow.speed*dt;
+        ride(1);
+      }
+      assert.ok(fast.x>slow.x+.8*TILE&&fast.y>y+2*TILE,'overtake while moving forward');
+      assert.ok(fast.mesh.rotation.y>0&&fast.rider.ang===Math.PI/2-fast.mesh.rotation.y,'lean into lane change');
+      G.cars=[];
+      ride(40);
+      assert.ok(fast.x>slow.x+2*TILE,'pass on the left');
+      ride(65);
+      assert.ok(Math.abs(fast.x-slow.x)<.01*TILE,'merge back after passing');
+
+      // A T-junction with only one open exit forces a deliberate right turn.
+      isRoadCell=(tx,ty)=>tx>=59&&tx<=61&&ty<=50||tx<59&&ty>=49&&ty<=50;
+      const turning=DistrictPlay.debugEbike({x,y,yaw:0,speed:5,reckless:false});
+      turning.nextRoute=G.t;
+      ride(45);
+      assert.ok(turning.yaw===-Math.PI/2&&turning.x<x,'take open junction before leaving the road');
+    }finally{
+      isBlockedAt=blocked;isRoadCell=road;G.cars=cars;G.poops=poops;
+    }
+  }
+
   // 4o. Verify WorldEncounters (all 60 roving / weather / time / indoor / street events + 16 daily themes + spaced 2x/3x concurrency)
   assert.ok(typeof WorldEncounters!=='undefined','WorldEncounters loaded');
   const weIds=WorldEncounters.ids();
@@ -467,9 +640,14 @@
   assert.equal(auditAmt,Math.round(baseAmt*1.5),'insurance_audit theme inflates satirical quotes 1.5x');
   WorldEncounters.setTheme('delivery_free');
 
-  // 4p. Verify EventNPCs unified G.npcs integration & 16 custom AI behaviors
+  // 4p. Verify EventNPCs unified G.npcs integration & registered AI behaviors
   assert.ok(typeof EventNPCs!=='undefined','EventNPCs loaded');
-  assert.equal(EventNPCs.aiModes().length,16,'16 custom event NPC AI modes registered');
+  assert.deepEqual(EventNPCs.aiModes().sort(),[
+    'pitchman','photographer','boss_lecture','slacker_worker','queue_mob',
+    'protester','fleeing_scammer','cat_blocker','sweeper_rival','performer',
+    'seated_victim','mover_slacker','chaser_guard','elder_echo','medical_chase',
+    'rider_passenger','story_guard','native'
+  ].sort(),'event NPC AI modes registered');
   // Permanent prop NPCs (newsVan reporter & anglerBucket angler) are real G.npcs
   const nvProp=DistrictPlay.props().find(p=>p.kind==='newsVan');
   const abProp=DistrictPlay.props().find(p=>p.kind==='anglerBucket');
@@ -595,4 +773,52 @@
   assert.ok(DistrictPlay.target('strand'),'strand waypoint target');
   assert.ok(DistrictPlay.target('sailNorth'),'sailNorth waypoint target');
   assert.ok(DistrictPlay.target('sailCity'),'sailCity waypoint target');
+
+  // Exercise real placement without forced coordinates. Check world-space bounds independently.
+  const checkStreet=ev=>{
+    assert.ok(!onRoad(ev.x,ev.y),ev.id+' anchor on road');
+    const box=new THREE.Box3().setFromObject(ev.mesh);
+    for(let x=Math.floor(box.min.x);x<=Math.floor(box.max.x);x++){
+      for(let z=Math.floor(box.min.z);z<=Math.floor(box.max.z);z++){
+        assert.ok(!isRoadCell(x,z),ev.id+' scenery overlaps road');
+      }
+    }
+    for(const n of ev.npcs)assert.ok(!onRoad(n.x,n.y),ev.id+' NPC on road');
+  };
+  const random=Math.random, savedRat={x:rat.x,y:rat.y,ang:rat.ang};
+  let seed=20261219;
+  try{
+    Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+    Object.assign(G,{floor:0,inBuilding:null});
+    Object.assign(rat,{x:49.5*TILE,y:62.5*TILE,ang:0});
+    DistrictPlay.reset();
+    let streetCount=0,trafficCount=0;
+    for(const id of weIds){
+      if(id.startsWith('indoor_'))continue;
+      WorldEncounters.reset();
+      let ev;
+      for(let i=0;i<8&&!ev;i++)ev=WorldEncounters.debugSpawn(id);
+      assert.ok(ev,'could not place '+id);
+      if(ev.kind==='roving'||id==='roving_bots_deadlock'){
+        assert.ok(onRoad(ev.x,ev.y),id+' missing traffic lane');
+        trafficCount++;
+      }else{
+        checkStreet(ev);
+        streetCount++;
+      }
+    }
+    assert.equal(streetCount,38);
+    assert.equal(trafficCount,9);
+    const award=DistrictPlay.debugSpawn('oldtown','hygiene_award');
+    assert.ok(award,'district random placement');
+    checkStreet(award);
+    // Move the sampling area entirely outside the map. No fallback to invalid terrain.
+    rat.x=rat.y=1e6*TILE;
+    assert.equal(WorldEncounters.debugSpawn('street_claw_machine'),null);
+  }finally{
+    Math.random=random;
+    Object.assign(rat,savedRat);
+    WorldEncounters.reset();
+    DistrictPlay.reset();
+  }
 })();

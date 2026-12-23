@@ -49,10 +49,10 @@ const A3 = (function(){
   const fleet={
     sedan:{len:3.06,wid:1.27},taxi:{len:3.15,wid:1.28},z4:{len:3.16,wid:1.44},
     van:{len:3.54,wid:1.317},ambulance:{len:3.88,wid:1.34},truck:{len:4.13,wid:1.346},pickup:{len:3.82,wid:1.329},
-    fuelTruck:{len:4.25,wid:1.36},concreteMixer:{len:4.22,wid:1.36},waterTruck:{len:4.18,wid:1.35}
+    fuelTruck:{len:4.25,wid:1.36},concreteMixer:{len:4.22,wid:1.36},waterTruck:{len:4.18,wid:1.35},fireTruck:{len:4.42,wid:1.36}
   };
   function carHeight(kind,W){
-    return W*({sedan:.812,taxi:.901,z4:.701,van:1.041,ambulance:1.12,truck:1.45,pickup:.93,fuelTruck:1.45,concreteMixer:1.48,waterTruck:1.42}[kind]||.812);
+    return W*({sedan:.812,taxi:.901,z4:.701,van:1.041,ambulance:1.12,truck:1.45,pickup:.93,fuelTruck:1.45,concreteMixer:1.48,waterTruck:1.42,fireTruck:1.48}[kind]||.812);
   }
   // 车轮、饰条与车窗沿用原来的合批。未贴图的模型把表面种类写进 UV，
   // 同一块玻璃或轮圈的所有顶点都写相同的值，边界不会插值到其他材质。
@@ -178,7 +178,7 @@ const A3 = (function(){
 
   function vehicle(kind,L,W,paint,detail){
     if(kind==='z4')return buildZ4(L,W,paint,detail);
-    const specialTank=kind==='fuelTruck'||kind==='concreteMixer'||kind==='waterTruck';
+    const specialTank=kind==='fuelTruck'||kind==='concreteMixer'||kind==='waterTruck'||kind==='fireTruck';
     const container=kind==='container',truck=kind==='truck'||container||specialTank;
     const van=kind==='van'||kind==='ambulance',pickup=kind==='pickup',taxi=kind==='taxi';
     const body=[],glass=[],trim=[],lights=[],tail=[],axles=[];
@@ -486,6 +486,81 @@ const A3 = (function(){
       }
       addPart(trim,FORM3.bevel(W*.34,W*.04,W*.18,W*.01),black,0,roof+.02*W,glassZ);
       addPart(lights,FORM3.bevel(W*.26,W*.09,W*.13,W*.02),'#ffbe38',0,roof+.07*W,glassZ);
+    }else if(kind==='fireTruck'){
+      // 消防车（重型主战水罐车）：红白反光涂装 + 中置泵房控制板 + 卷帘器材厢 + 车顶云梯 + 高射水炮 + 红白蓝爆闪警灯
+      const white='#f4f1e6',chrome='#c5cdd2',brass='#d8a846',dark='#262c34';
+      const boxZ0=-L*.47,boxZ1=L*.065,boxLen=boxZ1-boxZ0,boxZc=(boxZ0+boxZ1)*.5;
+      // 中置泵房控制区（驾驶室与器材厢之间）
+      addPart(trim,FORM3.bevel(W*.93,W*.82,L*.082,W*.02),steel,0,W*.92,L*.11);
+      for(const s of [-1,1]){
+        box(trim,W*.03,W*.56,L*.07,dark,s*W*.462,W*.90,L*.11);
+        for(let g=0;g<3;g++){
+          addPart(trim,cylG(W*.028,W*.028,W*.018,8),white,s*W*.478,W*1.06,L*(.088+g*.022),0,0,Math.PI/2);
+          addPart(trim,cylG(W*.036,W*.036,W*.05,10),brass,s*W*.478,W*.76,L*(.088+g*.022),0,0,Math.PI/2);
+        }
+        // 驾驶室侧白/黄反光条与车顶镀铬气喇叭
+        box(trim,W*.018,W*.065,L*.32,white,s*W*.488,belt*.88,L*.31);
+        box(trim,W*.020,W*.022,L*.32,'#e8dc42',s*W*.490,belt*.81,L*.31);
+        addPart(trim,cylG(W*.026,W*.012,L*.075,8),chrome,s*W*.26,roof+.04*W,glassZ+.02*L,Math.PI/2,0,0);
+        // 车头中网红蓝频闪灯
+        box(lights,W*.09,W*.042,.02,s<0?'#ff2d22':'#288eff',s*W*.15,lightY+.04*W,L*.502);
+      }
+      // 前镀铬重型保险杠与白顶盖
+      addPart(trim,FORM3.bevel(W*.98,W*.13,L*.045,W*.02),chrome,0,W*.26,L*.498);
+      addPart(trim,FORM3.bevel(W*.82,W*.055,L*.24,W*.02),white,0,roof+.008*W,glassZ);
+      // 驾驶室顶部红白蓝多腔应急长排警灯条
+      addPart(trim,FORM3.bevel(W*.76,W*.042,W*.16,W*.012),dark,0,roof+.035*W,glassZ+.055*L);
+      addPart(lights,FORM3.bevel(W*.25,W*.085,W*.13,W*.018),'#ff2820',-W*.23,roof+.088*W,glassZ+.055*L);
+      addPart(lights,FORM3.bevel(W*.18,W*.080,W*.12,W*.016),'#ffffff',0,roof+.086*W,glassZ+.055*L);
+      addPart(lights,FORM3.bevel(W*.25,W*.085,W*.13,W*.018),'#2688ff',W*.23,roof+.088*W,glassZ+.055*L);
+      // 后部主消防器材厢（红漆主体 + 白色顶帽 + 两侧铝合金卷帘门 + 顶部护栏）
+      addPart(body,FORM3.bevel(W*.96,W*.88,boxLen,W*.03),paint,0,W*.97,boxZc);
+      addPart(trim,FORM3.bevel(W*.92,W*.08,boxLen-.02,W*.02),white,0,W*1.41,boxZc);
+      const bays=[
+        {z:boxZ1-boxLen*.18,len:boxLen*.25,y0:W*.50,y1:W*1.26},
+        {z:boxZc-.04*L,len:boxLen*.36,y0:W*.78,y1:W*1.26},
+        {z:boxZ0+boxLen*.13,len:boxLen*.18,y0:W*.50,y1:W*1.26}
+      ];
+      for(const s of [-1,1]){
+        // 顶部两侧水带槽护栏与白黄反光警示边线
+        addSeg(trim,new V3(s*W*.44,W*1.48,boxZ0+.03*L),new V3(s*W*.44,W*1.48,boxZ1-.02*L),W*.012,W*.012,chrome,6);
+        box(trim,W*.018,W*.065,boxLen-.03,white,s*W*.484,W*1.32,boxZc);
+        box(trim,W*.020,W*.024,boxLen-.03,'#e8dc42',s*W*.486,W*1.26,boxZc);
+        for(const b of bays){
+          const bh=b.y1-b.y0,by=(b.y0+b.y1)*.5;
+          box(trim,W*.024,bh+W*.03,b.len+W*.03,dark,s*W*.476,by,b.z);
+          const slats=Math.max(4,Math.round(bh/(W*.075)));
+          for(let k=0;k<slats;k++){
+            const sy=b.y0+(k+.5)*bh/slats;
+            box(trim,W*.020,bh/slats-W*.01,b.len,k%2?'#cfd6da':'#b8c1c6',s*W*.484,sy,b.z);
+          }
+          box(trim,W*.028,W*.02,b.len*.72,chrome,s*W*.490,b.y0+W*.035,b.z);
+        }
+        // 后轮后挡泥板 + 尾灯组 + 顶部后爆闪警灯
+        box(trim,W*.22,W*.22,.02,black,s*W*.38,W*.19,-L*.43);
+        box(trim,W*.09,W*.24,.03,dark,s*W*.42,W*.76,boxZ0-.01);
+        box(tail,W*.06,W*.08,.025,'#ff2c24',s*W*.42,W*.83,boxZ0-.02);
+        box(lights,W*.06,W*.06,.025,'#ff9f24',s*W*.42,W*.75,boxZ0-.02);
+        addPart(lights,FORM3.bevel(W*.13,W*.055,W*.045,W*.01),s<0?'#ff2d22':'#ffae1f',s*W*.36,W*1.41,boxZ0-.015);
+      }
+      // 尾部防滑踏板 + 红黄斜纹警示块 + 后卷帘门 + 登顶爬梯
+      addPart(trim,FORM3.bevel(W*.98,W*.075,L*.06,W*.015),steel,0,W*.36,boxZ0-.028);
+      for(let i=-3;i<=3;i++)box(trim,W*.11,W*.18,.02,i%2?'#e8dc42':'#c8241d',i*W*.12,W*.54,boxZ0-.01);
+      box(trim,W*.48,W*.58,.025,dark,0,W*.96,boxZ0-.008);
+      for(let k=0;k<6;k++)box(trim,W*.44,W*.072,.022,k%2?'#cfd6da':'#b8c1c6',0,W*(.71+k*.088),boxZ0-.014);
+      for(const lx of [.25,.35])addSeg(trim,new V3(W*lx,W*.42,boxZ0-.035),new V3(W*lx,W*1.40,boxZ0-.035),W*.011,W*.011,chrome,6);
+      for(let r=0;r<5;r++)addSeg(trim,new V3(W*.25,W*(.54+r*.18),boxZ0-.035),new V3(W*.35,W*(.54+r*.18),boxZ0-.035),W*.009,W*.009,chrome,5);
+      // 车顶铝合金伸缩云梯 + 右侧吸水管
+      for(const lx of [-.27,-.07])addPart(trim,FORM3.bevel(W*.032,W*.065,boxLen*.96,W*.008),'#dce2e6',W*lx,W*1.47,boxZc);
+      for(let k=0;k<9;k++)addPart(trim,cylG(W*.011,W*.011,W*.21,6),chrome,-W*.17,W*1.47,boxZ0+boxLen*(.08+k*.105),0,0,Math.PI/2);
+      addPart(trim,cylG(W*.045,W*.045,boxLen*.90,10),dark,W*.29,W*1.46,boxZc,Math.PI/2,0,0);
+      for(const cz of [boxZ0+boxLen*.06,boxZ1-boxLen*.06])addPart(trim,cylG(W*.054,W*.054,W*.06,10),brass,W*.29,W*1.46,cz,Math.PI/2,0,0);
+      // 车载高射水炮（喷口位于 (0, W*1.56, L*0.24)）
+      addPart(trim,cylG(W*.11,W*.13,W*.07,10),steel,0,W*1.43,L*.09);
+      addPart(body,cylG(W*.055,W*.062,W*.18,10),paint,0,W*1.51,L*.09);
+      addPart(trim,FORM3.bevel(W*.13,W*.09,W*.12,W*.02),dark,0,W*1.58,L*.09);
+      addPart(body,cylG(W*.046,W*.055,L*.15,10),paint,0,W*1.59,L*.165,Math.PI/2,0,0);
+      addPart(trim,cylG(W*.036,W*.046,L*.04,10),brass,0,W*1.59,L*.25,Math.PI/2,0,0);
     }else if(truck){
       // 厢式货车：驾驶室顶导流罩 + 倒角铝材货厢 + 四角护边 + 对开尾门锁杆 + 顶部示廓灯
       addPart(body,FORM3.bevel(W*.78,W*.24,L*.16,W*.06),paint,0,roof+.10*W,glassZ-.02*L,-.38,0,0);
@@ -870,8 +945,8 @@ const A3 = (function(){
     const type = poo.type || poo.kind || (poo.debris ? 'debris' : 'normal');
     const def = (typeof POO !== 'undefined' && POO[type]) || POO_FALLBACK[type] || POO_FALLBACK.normal;
     const rainbow=type==='rainbow',band=poo.band||0;
-    const darkC = rainbow?spectrum[band]:def.dark || '#3d2a16';
-    const lightC = rainbow?spectrum[(band+1)%7]:def.light || '#a97c46';
+    const darkC = poo.pigeon?'#75644c':rainbow?spectrum[band]:def.dark || '#3d2a16';
+    const lightC = poo.pigeon?'#fffbe8':rainbow?spectrum[(band+1)%7]:def.light || '#a97c46';
     const runny = clamp(num(poo.runny, 0), 0, 1);
     const smear = clamp(num(poo.smear, 0), 0, 1);
     const R = poopRadius3(poo);

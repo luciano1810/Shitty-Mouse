@@ -284,7 +284,7 @@ const PURSUIT_ART = (function(){
       const age=G.t-action.at;
       if(action.type==='protect'){
         for(const i of [0,1])gripAt(i,i?.078:-.09,.548,.207,1,false);
-        gear.visible=true;gear.rotation.x=.54;gear.rotation.z=0;
+        gear.visible=true;gear.rotation.set(.54,0,0);
         return true;
       }
       gear.visible=false;
@@ -601,7 +601,7 @@ const PURSUIT_ART = (function(){
     const group = new THREE.Group();
     const human = A3.createHuman(looks[role]);
     u.scale=human.group.scale.x;
-    const { left, right, upper, leftElbow, rightElbow } = human.joints;
+    const { left, right, upper, leftElbow, rightElbow, syncGear } = human.joints;
     const still = Object.create(u);
     still.state = 'idle';
     const kit=role==='agent'?evidenceKit(group,human):null;
@@ -649,7 +649,7 @@ const PURSUIT_ART = (function(){
       if (slip) return;
       // 道具跟随手掌。跑动中两手分工，抬手准备动作时再伸直。
       const running=actor.runMix||0;
-      leftElbow.rotation.x=-(.21+.75*running)*(1-k);
+      leftElbow.rotation.x=-(role==='agent'?.18+.12*running:.21+.75*running)*(1-k);
       rightElbow.rotation.x=-(.20+.12*running)*(1-k);
       beacon.position.y = human.group.scale.y*1.9 + step*.027 + .08*wind;
       beacon.scale.setScalar(1 + wind*.58);
@@ -709,6 +709,7 @@ const PURSUIT_ART = (function(){
         const open = ease((wind-.35)/.65)*(1-ease((strike-.65)/.35));
         right.rotation.set(-.95-.86*ease(wind/.33)+1.05*open+.86*ease(strike),0,.27-.46*open);
         left.rotation.x = -.13+.11*step;
+        syncGear?.();
         palm(hand,rightElbow,group);
         const r = .38 + (radius-.38)*open;
         gear.position.set(.65,1.03+.34*k,.99).lerp(target,open);

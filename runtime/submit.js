@@ -192,7 +192,7 @@ Tide.framebuffer=canvas=>({
       const canvas=typeof __canvas==='function' && img.getContext;
       const data=canvas?img.getContext('2d').getImageData(0,0,img.width,img.height).data:img.data||img.ink;
       if(!data)return 0;
-      __bridge(3,a.id,img.width,img.height,data,+t.flipY,+(t.encoding===THREE.sRGBEncoding),canvas||t.isDataTexture&&t.generateMipmaps?1:0);
+      __bridge(3,a.id,img.width,img.height,data,+t.flipY,+(t.encoding===THREE.sRGBEncoding),canvas||(t.isDataTexture||t.isCanvasTexture)&&t.generateMipmaps?1:0);
       a.version=t.version;
       if(t._releaseCanvas && img.ink && typeof __ink==='function'){
         __ink(-1,img.ink);
@@ -217,7 +217,8 @@ Tide.framebuffer=canvas=>({
       const c=m.color||white,glow=m.emissive||black,op=m.opacity??1,ei=m.emissiveIntensity??1,rg=m.roughness??.81;
       const mv=m.version||0,tv=m.map?m.map.version:-1,ev=m.emissiveMap?m.emissiveMap.version:-1;
       const rdc=road?RoadDamage.count:0;
-      if(entry.mv===mv&&entry.tv===tv&&entry.ev===ev&&entry.rdc===rdc&&
+      const mn=m.tidePortal?m.tidePortal.m.n.value:0;
+      if(entry.mv===mv&&entry.tv===tv&&entry.ev===ev&&entry.rdc===rdc&&entry.mn===mn&&
          entry.cr===c.r&&entry.cg===c.g&&entry.cb===c.b&&entry.op===op&&
          entry.er===glow.r&&entry.eg===glow.g&&entry.eb===glow.b&&entry.ei===ei&&entry.rg===rg){
         entry.last=frame;
@@ -275,15 +276,18 @@ Tide.framebuffer=canvas=>({
       u[22]=m.drift||0;
       u[24]=m.flow||0;
     }
-    if(mask)mask.lobby.value.toArray(u,28);
-    u[32]=tex;u[33]=emit;u[34]=floor;u[35]=mask?.m.n.value||0;
+    if(m.farFacade)u[22]=1;
+    const maskN=mask?mask.m.n.value:0;
+    const maskActive=maskN>0;
+    if(maskActive)mask.lobby.value.toArray(u,28);
+    u[32]=tex;u[33]=emit;u[34]=floor;u[35]=maskN;
     u[36]=order;u[37]=map?.wrapS===THREE.RepeatWrapping?1:0;
     u[38]=+(m.side===THREE.BackSide);u[39]=m.polygonOffset?Math.min(.002,-(m.polygonOffsetFactor||0)*.00021):0;
-    const cut=(road||type===19)&&!mask&&RoadDamage.count>0;
+    const cut=(road||type===19)&&!maskActive&&RoadDamage.count>0;
     if(cut){u[28]=-9999;u[35]=RoadDamage.count*2;}
     const flags=(m.transparent||u[3]<.999||m.blending===THREE.AdditiveBlending?1:0)|
       (m.blending===THREE.AdditiveBlending?2:0)|(m.side!==THREE.FrontSide?4:0)|(m.depthTest===false?8:0)|
-      (mask||cut?16:0);
+      (maskActive||cut?16:0);
     let send=entry.last<frame-clean||entry.flags!==flags;
     for(let i=0;i<u.length&&!send;i++){
       if(entry.prev[i]===u[i])continue;
@@ -294,8 +298,8 @@ Tide.framebuffer=canvas=>({
     if(cut){
       holes=RoadDamage.holes;
       if(!send)for(let i=0;i<u[35]*4;i++)if(entry.holes?.[i]!==holes[i]){send=true;break;}
-    }else if(mask){
-      holes=new Float32Array(4*Math.min(mask.m.n.value,64));
+    }else if(maskActive){
+      holes=new Float32Array(4*Math.min(maskN,64));
       for(let i=0;i<holes.length/4;i++)mask.m.vectors[i].toArray(holes,i*4);
       if(!send)for(let i=0;i<holes.length;i++)if(entry.holes?.[i]!==holes[i]){send=true;break;}
     }
@@ -304,10 +308,10 @@ Tide.framebuffer=canvas=>({
       entry.flags=flags;entry.prev.set(u);entry.holes=cut?holes.slice():holes;
     }
     if(Tide.frameFinishes)Tide.frameFinishes[type]=(Tide.frameFinishes[type]||0)+1;
-    if(!Tide.frameFinishes&&!m.uniforms&&!mask&&type!==19&&m.sewerSurface!=='water'&&!m.tideSurface?.plan){
+    if(!Tide.frameFinishes&&!m.uniforms&&!maskActive&&type!==19&&m.sewerSurface!=='water'&&!m.tideSurface?.plan){
       entry.fast=true;
       entry.mv=m.version||0;entry.tv=m.map?m.map.version:-1;entry.ev=m.emissiveMap?m.emissiveMap.version:-1;
-      entry.rdc=road?RoadDamage.count:0;
+      entry.rdc=road?RoadDamage.count:0;entry.mn=maskN;
       entry.cr=c.r;entry.cg=c.g;entry.cb=c.b;entry.op=m.opacity??1;
       entry.er=glow.r;entry.eg=glow.g;entry.eb=glow.b;entry.ei=m.emissiveIntensity??1;entry.rg=m.roughness??.81;
     }else entry.fast=false;
@@ -439,14 +443,34 @@ Tide.framebuffer=canvas=>({
     const mat=material(m,useColor,o.renderOrder||0,!!colors,feather,road);
     if(o.isSkinnedMesh&&o.skeleton)skinJobs.push(o,e);
     if(instCount){
-      const version=(o.instanceMatrix?.version||0)+(o.instanceColor?.version||0)+(g.attributes.aFade?.version||0);
-      if(o.isPoints||e.last<frame-clean||e.version!==version||e.instCount!==instCount||e.mesh!==mesh){
-        const matSlice=matrices&&matrices.length>instCount*16?matrices.subarray(0,instCount*16):matrices;
-        const colSlice=colors&&colors.length>instCount*channels?colors.subarray(0,instCount*channels):colors;
-        const fadeArr=g.attributes.aFade?.array;
-        const fadeSlice=fadeArr&&fadeArr.length>instCount?fadeArr.subarray(0,instCount):fadeArr||null;
-        __bridge(4,e.id,mesh,instCount,matSlice,colSlice,channels,fadeSlice);
-        e.version=version;e.instCount=instCount;e.mesh=mesh;
+      if(o._tideWheels&&o._tideWheelCars>0){
+        const version=(o._tideWheelsVer||0);
+        if(e.last<frame-clean||e.version!==version||e.instCount!==instCount||e.mesh!==mesh){
+          const wc=o._tideWheelCars;
+          const wSlice=o._tideWheels.length>wc*16?o._tideWheels.subarray(0,wc*16):o._tideWheels;
+          __bridge(14,e.id,mesh,wc,wSlice,instCount);
+          e.version=version;e.instCount=instCount;e.mesh=mesh;
+        }
+      }else if(o._tideTrs){
+        const version=(o._tideTrsVer||0)+(o.instanceColor?.version||0)+(g.attributes.aFade?.version||0);
+        if(e.last<frame-clean||e.version!==version||e.instCount!==instCount||e.mesh!==mesh){
+          const trsSlice=o._tideTrs.length>instCount*9?o._tideTrs.subarray(0,instCount*9):o._tideTrs;
+          const colSlice=colors&&colors.length>instCount*channels?colors.subarray(0,instCount*channels):colors;
+          const fadeArr=g.attributes.aFade?.array;
+          const fadeSlice=fadeArr&&fadeArr.length>instCount?fadeArr.subarray(0,instCount):fadeArr||null;
+          __bridge(13,e.id,mesh,instCount,trsSlice,colSlice,channels,fadeSlice);
+          e.version=version;e.instCount=instCount;e.mesh=mesh;
+        }
+      }else{
+        const version=(o.instanceMatrix?.version||0)+(o.instanceColor?.version||0)+(g.attributes.aFade?.version||0);
+        if(o.isPoints||e.last<frame-clean||e.version!==version||e.instCount!==instCount||e.mesh!==mesh){
+          const matSlice=matrices&&matrices.length>instCount*16?matrices.subarray(0,instCount*16):matrices;
+          const colSlice=colors&&colors.length>instCount*channels?colors.subarray(0,instCount*channels):colors;
+          const fadeArr=g.attributes.aFade?.array;
+          const fadeSlice=fadeArr&&fadeArr.length>instCount?fadeArr.subarray(0,instCount):fadeArr||null;
+          __bridge(4,e.id,mesh,instCount,matSlice,colSlice,channels,fadeSlice);
+          e.version=version;e.instCount=instCount;e.mesh=mesh;
+        }
       }
     }
     e.last=frame;
@@ -497,6 +521,7 @@ Tide.framebuffer=canvas=>({
     if(!g?.attributes?.position)return false;
     if(o.isInstancedMesh)return o.count>0;
     if(o.frustumCulled===false||o.isPoints)return true;
+    if(o._wsStatic&&o._wsG===g&&o._wsV===(o._mwVer||0))return sphereVisible(o._ws,o.castShadow);
     if(!g.boundingSphere)g.computeBoundingSphere();
     const bs=g.boundingSphere;
     if(!bs)return true;
@@ -507,6 +532,7 @@ Tide.framebuffer=canvas=>({
       ws.copy(bs).applyMatrix4(o.matrixWorld);
       o._wsG=g;o._wsV=mv;o._wsR=bs.radius;
     }
+    if(!o.matrixAutoUpdate)o._wsStatic=true;
     return sphereVisible(ws,o.castShadow);
   }
   function frustumSphere(cx,cy,cz,negR){
@@ -636,7 +662,7 @@ Tide.framebuffer=canvas=>({
         if(!inView&&!casts)continue;
         if(!c.g&&!noBudget){
           const dx=c._wcx-camX,dz=c._wcz-camZ,d2=dx*dx+dz*dz;
-          if((d2>196&&(coldVerts>=12000||coldUploadMs>=2.6))||(d2>64&&coldUploadMs>=4.5))continue;
+          if((d2>196&&(coldVerts>=8000||coldUploadMs>=1.6))||(d2>64&&coldUploadMs>=2.6))continue;
           coldVerts+=c.n;
         }
         c.last=frame;c.renderOrder=o.renderOrder;c.castShadow=casts;
@@ -648,15 +674,16 @@ Tide.framebuffer=canvas=>({
   // Mirror Object3D.updateMatrixWorld while submitting. Hidden subtrees pay
   // nothing per descendant. Remember an ancestor's move for their first
   // visible frame and leave precomputed static city transforms untouched.
-  function visit(o,update,force){
+  function visit(o,update,force,frameMat){
     if(!o.visible){
       if(force)o.matrixWorldNeedsUpdate=true;
       return;
     }
-    if(o._cullSphere&&!o._cb3Building?.collapsing&&!force&&!o.matrixWorldNeedsUpdate&&!sphereVisible(o._cullSphere,o._cullCast!==false)){
-      return;
+    if(o._cullSphere&&!o._cb3Building?.collapsing&&!force&&!o.matrixWorldNeedsUpdate){
+      const cs=frameMat?viewSphere.copy(o._cullSphere).applyMatrix4(frameMat):o._cullSphere;
+      if(!sphereVisible(cs,o._cullCast!==false))return;
     }
-    if(update){
+    if(force||o.matrixWorldNeedsUpdate||(update&&o.matrixAutoUpdate)){
       if(o.matrixAutoUpdate){
         const p=o.position,q=o.quaternion,sc=o.scale,t=o._trs;
         if(!t){
@@ -676,6 +703,7 @@ Tide.framebuffer=canvas=>({
         if(o.isSkinnedMesh)o.bindMatrixInverse.copy(o.bindMode==='detached'?o.bindMatrix:o.matrixWorld).invert();
       }
     }
+    if(!frameMat&&o.userData?.localT1)frameMat=o.matrixWorld;
     if(o.lightBars)collectBars(o);
     if(o.isLight){
       if((o.isPointLight||o.isSpotLight)&&o.intensity>.001){
@@ -772,7 +800,7 @@ Tide.framebuffer=canvas=>({
     const children=o.children;
     for(let i=0;i<children.length;i++){
       const child=children[i];
-      visit(child,force||(update&&child.matrixWorldAutoUpdate),force);
+      visit(child,force||(update&&child.matrixWorldAutoUpdate),force,frameMat);
     }
   }
   let warmGeoReady=false;
@@ -1135,7 +1163,7 @@ Tide.framebuffer=canvas=>({
     s.key.toArray(frustum,27);frustum[30]=shadowDistances[DAY3.shadowRange]+2;
     if(scene===R3.scene)CWATER.prepare(cam);
     const tv0=Tide.benchMode?performance.now():0;
-    visit(scene,true,false);
+    visit(scene,true,false,null);
     const barData=submitBars();
     const sewer=scene===R3.scene && typeof TideSewer!=='undefined' && TideSewer.active();
     if(scene===R3.scene)limitLights(sewer||Tide.inspectionCamera?cam.position:sun?.target.position||cam.position);

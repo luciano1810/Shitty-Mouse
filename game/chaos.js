@@ -229,6 +229,17 @@ const CX = (function(){
     return { text: name + ' 没了', color: '#e0d0b8', gain: 120 };
   }
 
+  function policeTargets(){
+    const out = typeof PATROL3 !== 'undefined' && PATROL3.policeList ? PATROL3.policeList().slice() : [];
+    if (typeof G !== 'undefined' && G.pursuit?.units?.length){
+      for (const u of G.pursuit.units){
+        if (!u || u.role === 'tank' || u.altitude || out.includes(u)) continue;
+        out.push(u);
+      }
+    }
+    return out;
+  }
+
   /* =========================================================
      着火 / 死亡
      ========================================================= */
@@ -247,7 +258,7 @@ const CX = (function(){
     if ((opts.src || 'fire') === 'fire'){
       let burningNow = 0;
       if (typeof G !== 'undefined'){
-        for (const list of [G.npcs, G.cats, G.owners]){
+        for (const list of [G.npcs, G.cats, G.owners, policeTargets()]){
           if (!list) continue;
           for (const e of list) if (e && e.onFire) burningNow++;
         }
@@ -259,6 +270,7 @@ const CX = (function(){
     ent.burnT = 0;
     ent.charred = false;
     ent.scorch = true;
+    if (ent.role === 'police' && typeof PATROL3 !== 'undefined' && PATROL3.disengage) PATROL3.disengage(ent);
 
     /* 情绪与姿态：具体动画由 npc / rig-human / rig-cat 读 onFire 决定 */
     if (ent.state !== undefined && !ent.launched){
@@ -296,6 +308,7 @@ const CX = (function(){
     ent.vx = 0; ent.vy = 0;
     if (ent.state !== undefined) ent.state = 'dead';
     ent.t = 0;
+    if (ent.role === 'police' && typeof PATROL3 !== 'undefined' && PATROL3.disengage) PATROL3.disengage(ent);
 
     if (!opts.quiet){
       const gain = Math.round(info.gain * (1 + Math.min(1.5, (G.combo || 0) * 0.08)));
@@ -412,16 +425,24 @@ const CX = (function(){
     ringFx(x, y, '#ffd9a0', 8, R * 1.6, 0.7);
     spark(x, y, Math.round(18 + 18 * power), '#ffb060', 380);
 
-    /* ---- 人 ---- */
-    if (G.npcs){
-      for (const n of G.npcs){
+    /* ---- 人（普通 NPC + 执勤警察） ---- */
+    const humans = policeTargets();
+    const peopleGroups = [];
+    if (G.npcs) peopleGroups.push({ list: G.npcs, police: false });
+    if (humans.length) peopleGroups.push({ list: humans, police: true });
+    for (const grp of peopleGroups){
+      for (const n of grp.list){
         if (n.dead || (n.floor||0)!==floor || n.deckY>.55) continue;
+        // 坦克炮弹的友军误伤由 detonateTankShell 统一按冲击波掀翻（slipT）处理，避免直接秒杀跳过掀翻。
+        if (opts.from === 'tank' && grp.police && n.role && n.role !== 'police') continue;
         const d = d2(x, y, n.x, n.y);
         if (d > R * 1.45) continue;
         const a = Math.atan2(n.y - y, n.x - x);
         const k = 1 - Math.min(1, d / (R * 1.45));
+        if (grp.police && typeof PATROL3 !== 'undefined' && PATROL3.disengage) PATROL3.disengage(n);
         if (d < R * 0.62){
-          api.killEnt(n, opts.from === 'lightning' ? 'lightning' : 'blast', { quiet: true });
+          api.killEnt(n, opts.from === 'lightning' ? 'lightning' : 'blast',
+            grp.police ? { quiet: false, respawn: 11 } : { quiet: true });
           out.npcs++;
         } else {
           const imp = {
@@ -439,9 +460,11 @@ const CX = (function(){
           }
           n.state = 'launched';
           n.t = 0;
+          n.slipT = 0;
           n.fear = 3.2; n.mood = 3;
           n.culpritT = 4;
           n.deathKind = 'blast';
+          if (grp.police && power >= 1.6 && d < R * 0.95) n._fatalLaunch = 1;
           out.npcs++;
           if (Math.random() < 0.55) api.ignite(n, { dur: rnd2(2.2, 4), src: 'blast' });
         }
@@ -644,10 +667,16 @@ const CX = (function(){
     if (G.npcs) lists.push(G.npcs);
     if (G.cats) lists.push(G.cats);
     if (G.owners) lists.push(G.owners);
+    const policeList = policeTargets();
+    if (policeList.length) lists.push(policeList);
 
-    /* ---- 着火的人/猫会点燃碰到的人（火人传播） ---- */
+    /* ---- 着火的人/猫会点燃碰到的人（火人传播，含 NPC 与警察互传） ---- */
     if (contact && lists.length){
-      for (const list of lists){
+      const spreadGroups = [];
+      if (G.npcs || policeList.length) spreadGroups.push([...(G.npcs || []), ...policeList]);
+      if (G.cats) spreadGroups.push(G.cats);
+      if (G.owners) spreadGroups.push(G.owners);
+      for (const list of spreadGroups){
         for (const src of list){
           if (!src || !src.onFire || src.dead) continue;
           for (const dst of list){
@@ -715,6 +744,7 @@ const CX = (function(){
         /* 抛飞物理 */
         if (e.launched && !e.dead){
           const L = e.launched;
+          const prevX = e.x, prevY = e.y;
           L.t += dt;
           L.z += L.vz * dt;
           L.vz -= GRAVITY * dt;
@@ -723,7 +753,7 @@ const CX = (function(){
           L.vx *= (1 - 1.1 * dt);
           L.vy *= (1 - 1.1 * dt);
           L.rot += L.spin * dt;
-          try{ if (typeof resolveTile === 'function') resolveTile(e, 12); }catch(err){}
+          try{ if (typeof resolveTile === 'function') resolveTile(e, 12, prevX, prevY); }catch(err){}
           if (L.z <= 0 && L.vz < 0){
             if (Math.abs(L.vz) > 3.2){
               L.z = 0; L.vz = -L.vz * 0.34;
@@ -747,8 +777,10 @@ const CX = (function(){
               }
             }
           }
-          e.x = Math.max(36, Math.min((typeof W !== 'undefined' ? W : 4000) - 36, e.x));
-          e.y = Math.max(40, Math.min((typeof H !== 'undefined' ? H : 3760) - 40, e.y));
+          const minX = typeof minWorldX === 'function' ? minWorldX() + 12 : 36;
+          const minY = typeof minWorldY === 'function' ? minWorldY() + 12 : 40;
+          e.x = Math.max(minX, Math.min((typeof W !== 'undefined' ? W : 4000) - 36, e.x));
+          e.y = Math.max(minY, Math.min((typeof H !== 'undefined' ? H : 3760) - 40, e.y));
         }
       }
     }
@@ -890,7 +922,7 @@ const CX = (function(){
         if (e.charred) charred++;
       }
     };
-    scan(G.npcs); scan(G.cats); scan(G.owners);
+    scan(G.npcs); scan(G.cats); scan(G.owners); scan(policeTargets());
     return {
       debris: G.debris.length,
       kills: G.chaosKills || 0,

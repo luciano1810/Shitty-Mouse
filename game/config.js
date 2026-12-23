@@ -10,7 +10,7 @@ const CFG = {
      主人追击速度同步上调，保持"跑得掉但很险"的比例。 */
   ratSpeed: 380, runSpeed: 510, dashSpeed: 640, dashDur: 0.19, dashCd: 0.66, dashCost: 22,
   stairSpeedScale: 1.08,
-  poopCd: 0.30, poopCost: 13, poopScore: 5,
+  poopCd: 0.26, poopCost: 13, poopScore: 5,
   poopDurabilityPct: 120, // 污迹的有效时长与耐踩次数
   chargeFull: 0.85, overhold: 0.70, sprayTime: 0.32, sprayDistance: 4,
   leakThreshold: 0.60, dripCost: 1, runnyThreshold: 0.70,

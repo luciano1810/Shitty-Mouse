@@ -91,6 +91,15 @@ const TIDE_PASSENGERS=(()=>{
     const nearFire=typeof npcAvoidFire==='function' && npcAvoidFire(n,dt);
     const nearPoop=!nearFire && typeof npcAvoidPoop==='function' && npcAvoidPoop(n,dt);
     if(nearFire || nearPoop){
+      // 坐姿旅客被火或屎吓离座位后，释放座位占用避免随后穿椅排强拉回去抖动。
+      if(q.index===q.path.length && q.seat){
+        q.seat.occupied=false;
+        q.seat=null;
+        n.post=null;
+        n.tripT1=null;
+        n.seatMix=0;
+        return false;
+      }
       const px0=n.x,py0=n.y;
       if(n.seatMix>0)n.seatMix=Math.max(0,n.seatMix-6.5*dt);
       if(n.seatMix<=.38)CONTACT3.move(n,n.vx*dt,n.vy*dt,11);
@@ -106,18 +115,23 @@ const TIDE_PASSENGERS=(()=>{
         if(o)o.occupied=false;
         n.tripT1=null;n.post=null;n.seatMix=0;return false;
       }
+      const sx=TILE*(o.x+.5-o.side*.128), sy=TILE*(o.y+.499);
+      if(Math.hypot(sx-n.x,sy-n.y)>1.4*TILE){
+        // 被外力推离太远时走碰撞寻路回来，不再穿椅排磁吸瞬移
+        o.occupied=false;n.tripT1=null;n.post=null;n.seatMix=0;return false;
+      }
       const f=Math.min(1,(n.seatMix||0)+dt*1.61);
       n.seatMix=f;n.ang=-Math.PI/2;
       const cycle=(G.t+q.seat.row*2.72)%17;
       n.activity=cycle<5.4?'phoneCheck':cycle>11?'doze':null;
       n.activityPhase=cycle<5.4?cycle/5.4:(cycle-11)/6;
-      n.x+=(TILE*(o.x+.5-o.side*.128)-n.x)*Math.min(1,dt*7);
-      n.y+=(TILE*(o.y+.499)-n.y)*Math.min(1,dt*7);
+      n.x+=(sx-n.x)*Math.min(1,dt*7);
+      n.y+=(sy-n.y)*Math.min(1,dt*7);
       return wait();
     }
     const [u,v,stage,seconds=0]=q.path[q.index];
     const dx=u+t.x0-n.x/TILE,dz=v+t.y0-n.y/TILE,d=Math.hypot(dx,dz);
-    if(d<.042){
+    if(d<.16){
       if(stage)n.ang=stage==='desk'?-Math.PI/2:stage==='reader'?Math.PI:Math.PI/2;
       q.wait+=dt;
       if(q.wait>=seconds&&process(n,q,stage)){q.index++;q.wait=0;q.stuck=0;n.path=[];n.pathT=0;}
@@ -128,7 +142,7 @@ const TIDE_PASSENGERS=(()=>{
       }
       return wait();
     }
-    if(prior?.tripT1&&!prior.dead&&prior.tripT1.index>=q.index&&Math.hypot(n.x-prior.x,n.y-prior.y)<1.105*TILE)return wait();
+    if(prior?.tripT1&&!prior.dead&&prior.tripT1.index>=q.index&&Math.hypot(n.x-prior.x,n.y-prior.y)<1.105*TILE && (prior.tripT1.wait||0)<8)return wait();
     if(q.index>8&&!TIDE_STRUCTURE.available(q.gate)){
       if((q.frownCd||0)<G.t){
         q.frownCd=G.t+7;
@@ -143,7 +157,10 @@ const TIDE_PASSENGERS=(()=>{
       }
       n.pathT-=dt;
       if(n.path.length)npcFollowPath(n,dt,q.speed*TILE);
-      else{n.vx=dx*dist/(d*dt);n.vy=dz*dist/(d*dt);}
+      else{
+        if(q.stuck>3.5){n.tripT1=null;n.post=null;return false;}
+        return wait();
+      }
     }else{
       n.vx=dx*dist/(d*dt);n.vy=dz*dist/(d*dt);
     }

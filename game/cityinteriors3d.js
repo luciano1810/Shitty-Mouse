@@ -280,6 +280,7 @@ const CI3 = (function(){
     building = building || {};
     level = Math.max(0, Math.round(num(level, 0)));
     const bb = bboxOf(building);
+    if(building.newBay&&level===1)bb.y1=248;
     const w = Math.max(1, bb.x1 - bb.x0 + 1);
     const h = Math.max(1, bb.y1 - bb.y0 + 1);
     const rec = floorRecOf(building, level);
@@ -351,9 +352,16 @@ const CI3 = (function(){
       return plan;
     }
 
-    if(!building.airport&&!building.marina)plan.kit=rec.publicKit||floorKit(plan,building.complex);
+    if(!building.airport&&!building.marina&&!building.newBay)plan.kit=rec.publicKit||floorKit(plan,building.complex);
     if(building.airport){
       TIDE_T1.layout(plan,building,roomPoint,fitRoom,entranceInfo);
+    }else if(building.newBay){
+      plan.newBay=true;
+      plan.directoryLabels=building.floors.map(f=>f.label);
+      plan.floorY=rec.y;
+      plan.ceilY=rec.y+[3.18,3.18,3.3,3.3,3.855,4.13,3.05][level];
+      plan.programLabel=rec.theme;
+      planOpenRoom(plan,building,rng);
     }else if(building.marina){
       TIDE_MARINA_LAYOUT.layout(plan,building,roomPoint,fitRoom,entranceInfo);
     }else if (building.thin || building.complex || w < 8 || h < 8 || building.floorCount===1){
@@ -390,6 +398,107 @@ const CI3 = (function(){
     if(obj.solid)for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)p.grid[j][i]='X';
     return obj;
   }
+  function newBayLayout(p){
+    // Service points follow the model galleries. Coordinates below are world metres.
+    // Points on the aisle side double as map destinations and interaction anchors.
+    const suites=[
+      [['冷链取货','fridge','cold'],['蔬果称重','crate','weigh'],['干货铺','shelf','spice']],
+      [['旧版地图','shelf','map'],['旅行用品','boxes','ticket'],['装帧工作室','desk','bind'],['行李寄存','locker','bag']],
+      [['失物招领','reception','lost'],['城市花房','planter','water'],['候车客厅','sofa','departures'],['新湾问讯','counter','guide']],
+      [['录音间','desk','sound'],['唱片试听','shelf','listen'],['器材租借','locker','sample'],['混音台','tv','mix']],
+      [['备餐台','sink','prep'],['焗饭厨房','counter','cook'],['食客长桌','table','snack'],['取餐窗口','hoststand','meal']],
+      [['杯测吧','counter','brew'],['共享工位','desk','draft'],['洽谈区','sofa','pause'],['图纸室','whiteboard','print']],
+      [['设备间','server','sync'],['调度席','desk','dispatch'],['评审室','meeting','review']]
+    ][p.level];
+    p._featureRooms=[];p.bayPoints=[];p.lanes=new Uint8Array(p.w*p.h);
+    const l=p.level;
+    const retail=l>=2&&l<=4,entry=retail&&newBayEntry();
+    if(retail)p.bayReserved=[];
+    const stations=l<2?[[598,226],[609,226],[637,226],[632,224]]:
+      l===4?[[610,213],[630,213],[610,231],[631,231]]:
+      l<4?[[610,211],[630,211],[610,231],[631,231]]:
+      [[605,228],[612,232],[635,232],[616,227]];
+    const put=(kind,x,z,w=1,h=1,opts={})=>fitRoom(p,kind,x-p.x0,z-p.y0,w,h,opts);
+    for(let j=0;j<p.h;j++)for(let i=0;i<p.w;i++){
+      const x=p.x0+i+.5,z=p.y0+j+.5,a=x-newBayTree.x,b=z-221;
+      let wall=false;
+      if(l<2){
+        const {left,right,north,south}=newBayRoads.basement;
+        wall=x<left||x>=right||z<north||z>=(l?south:newBayRoads.basement.marketSouth);
+        if(!l){
+          const m=newBayMarketSteps;
+          if(Math.abs(x-m.x)<m.half&&z>=m.top-m.run-.4&&z<m.top-1)wall=true;
+        }
+      }
+      else if(l>=5){
+        // Keep the tile mask outside the wall. Precise contact is provided by
+        // the same angled panels as the visible perimeter.
+        const edge=newBayOffice[l-5];
+        wall=x<597||x>642||z<224;
+        if(!wall){
+          const i=edge.findIndex(pt=>pt[0]>x),[u,v]=edge[i-1],[r,t]=edge[i];
+          wall=z>v+(t-v)*(x-u)/(r-u)+1;
+        }
+      }
+      else{
+        // Upper levels have an open void. At grade the seat, soil and
+        // trunk are separate solids, with a reserved footprint for pathfinding.
+        wall=l===2?a*a+b*b<newBayTree.seat**2:newBayAtrium.contains(x,z);
+        if(Math.abs(x-entry.x)<entry.w/2&&Math.abs(z-entry.z)<entry.d/2)wall=true;
+        const g=newBayGallery;
+        if(Math.abs(Math.abs(a)-g.offset)<g.half&&z>=g.toe&&z<g.top)wall=true;
+        if(Math.abs(x-629.15)<1.39&&Math.abs(z-216.5)<1.39)wall=true;
+        const porch=l===2&&Math.abs(a)<(b<0?7.5:5.5);
+        if(!porch&&!newBayShell.inside(x,z))wall=true;
+        for(const side of [-1,1])for(const offset of [-8,0,8]){
+          const u=a*side-(offset?19:25),v=Math.abs(b-offset);
+          if(Math.abs(u)<4.55&&v<3.5&&(v>2.85||u>2&&u<3.45&&v<2.18||u>4.1||u< -3.8&&v>1.3))wall=true;
+          if(l<4&&Math.abs(u+1)<1.7&&Math.abs(v-1.48)<.52)wall=true;
+        }
+      }
+      if(BAY_INTERIORS.bayCell(l,x,z))wall=true;
+      if(l===1&&z>=newBayRoads.basement.south){
+        const {garageLeft,garageRight}=newBayRoads.basement;
+        wall=z<233?x<garageLeft||x>=garageRight:x<613||x>=643;
+        if(z<237&&z>=233&&(Math.abs(x-621.25)<.4||Math.abs(x-625.75)<.4))wall=true;
+        if(!wall&&newBayRoads.parked.some(([a,b])=>Math.abs(x-a)<.95&&Math.abs(z-b)<2.16))wall=true;
+      }
+      if(wall&&p.grid[j][i]!=='X'){
+        p.grid[j][i]='#';
+        if(retail)p.bayReserved.push([p.x0+i,p.y0+j]);
+      }
+      else p.lanes[j*p.w+i]=1;
+    }
+    p.surfaceY=l===2?.038:0;
+    if(l>0)p.stairs.downRise=p.floorY-CITY3D.getBuilding(p.buildingId).floors[l-1].y;
+    p.stairs.rise=[3.6,3.6,3.6,3.6,4.155,4.895,4.895][l];
+    suites.forEach(([label,kind,key],i)=>{
+      const [x,z]=stations[i],front=z>228?-1:1;
+      const o=put(kind,x,z,1,1,{front,flip:front<0,store:label,bayKey:key});
+      p._featureRooms.push({feature:true,kind:'bay',label,x:x-p.x0-2,y:z-p.y0-1,w:5,h:3});
+      p.bayPoints.push({label,key,gx:x-p.x0+.5,gz:z-p.y0+.5,front,object:o});
+    });
+    if(l>=2&&l<=4)p.shopDevices=BAY_INTERIORS.devices(p);
+    if(l===2){
+      // Two seating bays beside the lift. Leave the south entrance axis open.
+      for(const x of [606,633]){
+        put('sofa',x,233,2,1,{front:-1,flip:true});
+        put('planter',x+2,233);
+        put('bench',x,230,2,1,{front:1});
+      }
+    }
+    if(p.work){
+      p.workDevice={type:l===5?'drawerUnit':'waterDispenser',x:615-p.x0,y:232-p.y0,rot:Math.PI};
+      for(const x of [604,608,632,638]){
+        const desk=put('workstation',x,231,2,1,{front:-1}),chair=put('chair',x,230);
+        if(desk&&chair)Object.assign(chair,{desk:desk.seed,seatX:desk.x+1,seatZ:desk.y-.24});
+      }
+      for(const x of [603,607,611,631,637,640])if(l!==6||x>604&&x<640)put('files',x,232,1,1,{front:-1});
+      for(const x of [600,614,636])put('planter',x,228);
+      if(l===6)put('whiteboard',620,233,3,1,{front:-1,flip:true});
+    }
+  }
+
   function planOpenRoom(p,b,rng){
     const {w,h}=p, mall=b.complex;
     const ent=p.entrance=entranceInfo(p,b);
@@ -397,7 +506,7 @@ const CI3 = (function(){
     const dy=ent.insideY=clamp(ent.y-p.y0,0,h-1);
     for(const row of p.grid)row.fill(PROGRAMS[p.program].floor);
     p.meta={compact:!mall,thinWalls:true,seed:p.seed,openPlan:true,roomCount:0};
-    if(!p.level)p.exit=roomPoint(p,dx,dy,{side:ent.dir});
+    if(p.level===(b.streetLevel||0))p.exit=roomPoint(p,dx,dy,{side:ent.dir});
     const n=b.core?.stairs?.w||2;
     const front=b.core?b.core.stairs.gy+b.core.stairs.h:Math.floor(h/2);
     p._corridor={y0:front,y1:Math.min(h-1,front+1),walkY:front,walkY2:Math.min(h-1,front+1)};
@@ -409,6 +518,7 @@ const CI3 = (function(){
         fitRoom(p,kind,q.gx,q.gy,q.w,q.h,{core:true});
       }
     }
+    if(b.newBay)return newBayLayout(p);
     // Protect the entire door swing, both landings and the sightline along the
     // main aisle. These cells also stay clear of auxiliary interactive devices.
     const lanes=p.lanes=new Uint8Array(w*h);
@@ -2471,7 +2581,7 @@ const CI3 = (function(){
     }
     if(!decorative && this.shellPlan && geo===GEO.box && fin!=='emit'){
       window.CONTACT3?.wall(this.shellPlan,x,y,z,sx,sy,sz,ry,this.partition);
-    } else if(fin!=='emit' && geo===GEO.box && Math.min(sx,sy,sz)>=.048 && Math.max(sx,sy,sz)>.14){
+    } else if(fin!=='emit' && geo===GEO.box && Math.min(sx,sy,sz)>=.048 && Math.max(sx,sy,sz)>.14 && Math.max(sx,sy,sz)<3.5){
       geo=FORM3.bevel(sx,sy,sz);
       M.compose(_v,_q,_s.set(1,1,1));
     }
@@ -2732,18 +2842,27 @@ const CI3 = (function(){
     }
 
     const batch = new Batch();
-    buildFloor(plan, group, batch);
+    if(!plan.newBay)buildFloor(plan, group, batch);
     yield;
     window.CONTACT3?.beginRoom(plan);
     LANDING3.setup(plan);
     plan.panels=new Map();
     batch.shellPlan=plan;
     let updateMarina;
-    if(plan.marina){
+    if(plan.newBay){
+      NEWBAY.contacts(plan);
+      if(plan.level>=2&&plan.level<=4){
+        for(let x=plan.x0+1;x<plan.x1;x++)for(const z of [plan.y0,plan.y1]){
+          if(plan.exit&&Math.abs(x-(z===plan.y0?624:619))<2)continue;
+          recordPanel(plan,x,z,true);
+        }
+        for(let z=plan.y0+1;z<plan.y1;z++)for(const x of [plan.x0,plan.x1])recordPanel(plan,x,z,true);
+      }
+    }else if(plan.marina){
       updateMarina=TIDE_MARINA.innerShell(group,building,plan.level,plan,owned);
       TIDE_MARINA_LAYOUT.shell(plan,batch,recordPanel);
     }else{
-      if(plan.meta.thinWalls)buildThinEnvelope(plan,batch);
+      if(plan.meta.thinWalls&&!plan.newBay)buildThinEnvelope(plan,batch);
       if(!plan.meta.thinWalls || (!plan.atrium&&plan.doors.length)){
         buildWalls(plan,group,batch);
         batch.partition=null;
@@ -2753,16 +2872,47 @@ const CI3 = (function(){
     batch.shellPlan=null;
     yield;
     plan.slabs=[];
+    if(plan.newBay&&plan.level>=5){
+      const top=plan.ceilY;
+      slabPanels3(597,224.2,642,236.45,plan.level===5?newBayCore:[],(l,t,r,b)=>
+        plan.slabs.push(slabBox3(l,t,r,b,top,top+.12)));
+    }
+    if(plan.newBay&&plan.level===4){
+      slabPanels3(595.64,209.88,643.29,223.12,[[627.91,215.26,630.39,217.74]],
+        (l,t,r,b)=>plan.slabs.push(slabBox3(l,t,r,b,9.814,9.878)));
+    }
+    if(plan.newBay&&plan.level<2){
+      const {left,right,north,south}=newBayRoads.basement;
+      slabPanels3(left,north,right,plan.level?south:newBayRoads.basement.marketSouth,verticalOpenings(plan,true),(l,t,r,b)=>
+        plan.slabs.push(slabBox3(l,t,r,b,plan.floorY+3.18,plan.floorY+3.6)));
+      if(plan.level===1)plan.slabs.push(slabBox3(613,south,643,249,-.41,-.21));
+    }
     if(plan.marina)yield* TIDE_MARINA_LAYOUT.fitOut(plan,group,batch,owned,
       {Batch,finishBatch,mallFountain,verticalOpenings,makeCanvas});
     else if(plan.atrium)yield* buildAtrium(plan,group,batch,owned);
-    else buildCeiling(plan,batch);
+    else if(!plan.newBay)buildCeiling(plan,batch);
     if(plan.elevator){
       const doors=new Batch();
       buildLanding(plan.lift,doors);
       group.add(finishBatch(doors,'ci3:lift-shell',owned));
+      if(plan.ceiling)buildLiftTransom(plan,batch);
     }
     if(plan.flight)buildStairs(plan,group,batch,owned);
+    // 无电梯小楼在顶层留检修标记，避开出入口、家具和楼梯。
+    plan.roofAccess=null;
+    if(!plan.elevator && plan.level===plan.storeys-1 && typeof ROOFS3!=='undefined' &&
+       ROOFS3.roof(building)?.items.some(o=>o.kind==='hatch')){
+      outer:for(let j=0;j<plan.h;j++)for(let i=0;i<plan.w;i++){
+        if('#XV~'.includes(plan.grid[j][i])||plan.exit?.gx===i&&plan.exit?.gy===j)continue;
+        const x=plan.x0+i+.5,z=plan.y0+j+.5;
+        if(CONTACT3.roomBlocked(plan,x,z,.35))continue;
+        plan.roofAccess={x,z};
+        batch.box(0x323b43,.62,.016,.64,x,.015,z,'metal');
+        for(const s of [-1,1])batch.box(0xffc553,.06,.012,.52,x+s*.21,.03,z,'emit');
+        for(let k=-1;k<=1;k++)batch.box(0xffc553,.41,.012,.045,x,.03,z+k*.16,'emit');
+        break outer;
+      }
+    }
     yield;
     const shell = finishBatch(batch, 'ci3:shell', owned);
     group.add(shell);
@@ -2772,7 +2922,8 @@ const CI3 = (function(){
     if (furniture) group.add(furniture);
     yield;
 
-    const sign = plan.marina ? null : buildSign(plan, owned);
+    const updateBay=plan.newBay&&NEWBAY.decorate(group,plan);
+    const sign = plan.marina || plan.newBay ? null : buildSign(plan, owned);
     if (sign) group.add(sign);
 
     const lights = addLights(plan, group);
@@ -2805,6 +2956,7 @@ const CI3 = (function(){
         if (disposed) return;
         t += dt || 0.016;
         if(typeof updateMarina==='function')updateMarina(dt);
+        if(updateBay)updateBay(t);
         const atrium=group.userData.gallery?.group;
         if(atrium?.visible)atrium.userData.ripples?.(t);
       },
@@ -2905,6 +3057,14 @@ const CI3 = (function(){
           runStart=-1;
         }
         if(!batch)continue;
+        if(p.program==='roof' && !shaft){
+          if(i && i<len-1){
+            if(CITYBREACH.open(p.buildingId,p.level,tx,tz))continue;
+            batch.partition=recordPanel(p,tx,tz,true);
+          }
+          buildParapet(p,batch,tx-x0,tz-y0,x+dx*u,z+dz*u,!!dx);
+          continue;
+        }
         if(i===opening){
           pane(u,0,2.76,1,.12,.68,wall);
           for(const j of [-1,1])pane(u+j*.47,.052,1.19,.06,.10,2.4,edge,'metal');
@@ -2916,6 +3076,10 @@ const CI3 = (function(){
         if(i && i<len-1){
           if(CITYBREACH.open(p.buildingId,p.level,tx,tz))continue;
           batch.partition=recordPanel(p,tx,tz,true);
+        }
+        if(p.newBay){
+          pane(u,0,1.48,1,.11,2.96,wall);
+          continue;
         }
         if(shaft){
           // 井道贴外墙时只保留退到围板之外的外墙皮，避免踢脚线、窗台和灯槽穿进楼梯间或电梯井。
@@ -2967,6 +3131,7 @@ const CI3 = (function(){
       }
       if(runStart>=0)solidRuns.push([runStart,len]);
       if(batch)batch.partition=null;
+      if(p.program==='roof')continue;
       for(const [a,b] of solidRuns){
         let start=a,end=b;
         if(dz){
@@ -3116,47 +3281,67 @@ const CI3 = (function(){
     const gallery=new THREE.Group();
     gallery.name='ci3:atrium';
     group.add(gallery);
-    const backdrops=[];
-    group.userData.gallery={group:gallery,levels:backdrops};
+    const backdrops=[],slabs=[];
+    group.userData.gallery={group:gallery,levels:backdrops,slabs:slabs};
     let batch=new Batch();
-    function backdrop(l){
+    function emitSlab(dst,l){
       const y=Y(l);
-      const bg=new Batch();
       // 地表也有铺装，首层的浅色瓷砖要与实际站立时的地板在同一高度。
       const holes=l && l<a.levels?verticalOpenings(p,true):[];
       const pad=(x,z,w,d)=>slabPanels3(x-w/2,z-d/2,x+w/2,z+d/2,holes,(left,t,r,b)=>{
         const cx=(left+r)/2,cz=(t+b)/2;
-        bg.box(stone,r-left,.2,b-t,cx,y-.096,cz);
+        dst.box(stone,r-left,.2,b-t,cx,y-.096,cz);
         if(l===p.level+1)p.slabs.push(slabBox3(left,t,r,b,p.floorY+y-.196,p.floorY+y+.004));
-        if(l!==a.levels)bg.box(l===0?0xb69d83:0xb8a38b,r-left,.009,b-t,cx,y+.008,cz,'emit');
       });
       if(!l)pad(X,Z,p.w,p.h);
       else for(const i of [-1,1]){
         pad(X,Z+i*(p.h-a.y)*.5,p.w,a.y);
         pad(X+i*(p.w-a.x)*.5,Z,a.x,a.h);
       }
-      if(l<a.levels){
-        for(const side of [-1,1]){
-          bg.box(0xaa9075,p.w,3.12,.18,X,y+1.55,Z+side*(p.h/2-.1),'emit');
-          bg.box(0xae977f,.18,3.12,p.h,X+side*(p.w/2-.1),y+1.55,Z,'emit');
-        }
-        a.stores.forEach(({x,ix,iy,span,y:sy},index)=>{
-          const len=2*span+.91;
-          const panel=(u,v,h,w,t,d,c)=>bg.box(c,ix?d:w,t,ix?w:d,
-            p.x0+x+.5+u*iy+v*ix,y+h,p.y0+sy+.5-u*ix+v*iy,'emit');
-          const ink=shades[(index+l)%shades.length];
-          panel(0,.22,1.4,len,2.75,.39,ink);
-          panel(0,.46,2.2,len*.39,.093,.032,0xffedc8);
-          panel(0,.47,1.81,len,.048,.096,glow);
-          for(let k=-span;k<=span;k++){
-            panel(k,.45,.96,.92,1.55,.16,(k+index+l)%2?0xf3c18c:0xe19d68);
-            panel(k,.556,.415,.84,.38,.11,0x71513e);
-            panel(k-.18,.571,.76,.233,.39,.067,ink);
-            panel(k+.12,.563,.87,.239,.51,.085,0xb65738);
-            panel(k+.25,.568,.714,.20,.23,.092,0xefd899);
-          }
-        });
+    }
+    // 本层天花板直接并入本层主体网格，爬梯隐藏目标层简模时不会透视消失。
+    emitSlab(front,p.level+1);
+    function backdrop(l){
+      const y=Y(l);
+      if(l!==p.level+1){
+        const sb=new Batch();
+        emitSlab(sb,l);
+        const sm=finishBatch(sb,'ci3:gallery-slab-f'+l,owned);
+        slabs[l]=sm;
+        gallery.add(sm);
       }
+      if(l>=a.levels)return;
+      const bg=new Batch();
+      const holes=l && l<a.levels?verticalOpenings(p,true):[];
+      const pad=(x,z,w,d)=>slabPanels3(x-w/2,z-d/2,x+w/2,z+d/2,holes,(left,t,r,b)=>{
+        const cx=(left+r)/2,cz=(t+b)/2;
+        bg.box(l===0?0xb69d83:0xb8a38b,r-left,.009,b-t,cx,y+.008,cz,'emit');
+      });
+      if(!l)pad(X,Z,p.w,p.h);
+      else for(const i of [-1,1]){
+        pad(X,Z+i*(p.h-a.y)*.5,p.w,a.y);
+        pad(X+i*(p.w-a.x)*.5,Z,a.x,a.h);
+      }
+      for(const side of [-1,1]){
+        bg.box(0xaa9075,p.w,3.12,.18,X,y+1.55,Z+side*(p.h/2-.1),'emit');
+        bg.box(0xae977f,.18,3.12,p.h,X+side*(p.w/2-.1),y+1.55,Z,'emit');
+      }
+      a.stores.forEach(({x,ix,iy,span,y:sy},index)=>{
+        const len=2*span+.91;
+        const panel=(u,v,h,w,t,d,c)=>bg.box(c,ix?d:w,t,ix?w:d,
+          p.x0+x+.5+u*iy+v*ix,y+h,p.y0+sy+.5-u*ix+v*iy,'emit');
+        const ink=shades[(index+l)%shades.length];
+        panel(0,.22,1.4,len,2.75,.39,ink);
+        panel(0,.46,2.2,len*.39,.093,.032,0xffedc8);
+        panel(0,.47,1.81,len,.048,.096,glow);
+        for(let k=-span;k<=span;k++){
+          panel(k,.45,.96,.92,1.55,.16,(k+index+l)%2?0xf3c18c:0xe19d68);
+          panel(k,.556,.415,.84,.38,.11,0x71513e);
+          panel(k-.18,.571,.76,.233,.39,.067,ink);
+          panel(k+.12,.563,.87,.239,.51,.085,0xb65738);
+          panel(k+.25,.568,.714,.20,.23,.092,0xefd899);
+        }
+      });
       const g=finishBatch(bg,'ci3:gallery-f'+l,owned);
       backdrops[l]=g;
       gallery.add(g);
@@ -3451,9 +3636,9 @@ const CI3 = (function(){
     }
   }
 
-  function buildParapet(plan, batch, x, y, wx, wz){
+  function buildParapet(plan, batch, x, y, wx, wz, horizontal = y===0 || y===plan.h-1){
     const pal = PROGRAMS[plan.program];
-    const horizontal = (y === 0 || y === plan.h - 1);
+    if(batch.partition)batch.partition.parapet=true;
     batch.box(shade(pal.outer, 0.9), horizontal ? 1.0 : 0.28, 0.92, horizontal ? 0.28 : 1.0,
       wx, 0.46, wz, 'rough');
     batch.box(shade(pal.outer, 0.72), horizontal ? 1.02 : 0.34, 0.08, horizontal ? 0.34 : 1.02,
@@ -3514,14 +3699,18 @@ const CI3 = (function(){
       plan.slabs.push(slabBox3(l,t,r,b,plan.floorY+bottom,plan.floorY+FLOOR_H));
     });
 
-    // 轿厢顶高 2.45 米，厅门上方封边，井内仍可自由升降。
-    if(g){
-      const y=(2.44+bottom)/2,d=bottom-2.44;
-      for(const x of [g.left,g.right])batch.box(C.metalD,.045,d,2*g.deep,x,y,g.z);
-      for(const z of [g.rear,g.door])batch.box(C.metalD,2*g.half,d,.045,g.x,y,z);
-    }
-
     ceilingPanels(plan,batch);
+  }
+
+  // 轿厢顶高 2.45 米，厅门上方封边，井内仍可自由升降。所有带电梯的楼宇共用。
+  function buildLiftTransom(plan,batch){
+    const g=plan.lift;
+    if(!g)return;
+    const bottom=plan.ceilY-plan.floorY-.005,d=bottom-2.44;
+    if(d<=.01)return;
+    const y=(2.44+bottom)/2;
+    for(const x of [g.left,g.right])batch.box(C.metalD,.045,d,2*g.deep,x,y,g.z,'metal');
+    for(const z of [g.rear,g.door])batch.box(C.metalD,2*g.half,d,.045,g.x,y,z,'metal');
   }
 
   // Geometry and layout share the same mask, including the stair and lift cores.
@@ -3617,8 +3806,8 @@ const CI3 = (function(){
       batch.box(0xb4a699,s.side,h,d,s.x+side*(s.half-s.side/2),y,z);
       batch.box(0xb4a699,s.lane*2,h,s.side,s.x,y,z+side*(d-s.side)/2);
     }
-    batch.box(0xddd6c9,w,.09,d,s.x,up?2*h:-.045,z);
-    if(up)batch.box(0xffe4b8,w*.55,.03,.21,s.x,2*h-.056,z,'emit');
+    batch.box(0xddd6c9,w,.09,d,s.x,up?2*h-.045:-.045,z);
+    if(up)batch.box(0xffe4b8,w*.55,.03,.21,s.x,2*h-.101,z,'emit');
     return finishBatch(batch,up?'ci3:landing-preview':'ci3:lower-preview',owned);
   }
 
@@ -3669,7 +3858,7 @@ const CI3 = (function(){
   function buildStairs(plan,group,batch,owned,s=plan.flight){
     const stone=plan.atrium?0xb39879:0x928e83,steel=0x474e4f,trim=0xc7a86b;
     const low=plan.level>0,high=plan.level<plan.storeys-1;
-    const {front,back,turn,run,width,lane,mid,side,half,count}=s;
+    const {front,back,turn,run,width,lane,mid,side,half}=s;
     // 导视独立于商铺牌，按两侧实际连通的楼层标示去向。窄楼里也能读到层号。
     const canvas=makeCanvas(512,108),ink=canvas.getContext('2d');
     ink.fillStyle='#1c3033';ink.fillRect(0,0,512,108);
@@ -3678,9 +3867,9 @@ const CI3 = (function(){
     ink.font='600 44px "PingFang SC","Microsoft YaHei",sans-serif';
     ink.textAlign='center';ink.textBaseline='middle';
     ink.fillStyle=high?'#94e6ce':'#a1a7a1';
-    ink.fillText(s.arrivals?(high?'只出':'到达'):high?'↑  '+(plan.level+2)+'F':'顶层',128,57);
+    ink.fillText(s.arrivals?(high?'只出':'到达'):high?'↑  '+(plan.directoryLabels?.[plan.level+1]||((plan.level+2)+'F')):'顶层',128,57);
     ink.fillStyle=low?'#ffda8f':'#a1a7a1';
-    ink.fillText(low?'↓  '+plan.level+'F':s.arrivals?'出口':'首层',384,57);
+    ink.fillText(low?'↓  '+(plan.directoryLabels?.[plan.level-1]||(plan.level+'F')):s.arrivals?'出口':plan.newBay?'底层':'首层',384,57);
     const map=new THREE.CanvasTexture(canvas);map.encoding=THREE.sRGBEncoding;map.anisotropy=4;
     const material=new THREE.MeshBasicMaterial({map,toneMapped:false});
     const geometry=new THREE.PlaneGeometry(half*2,half*.422);
@@ -3709,7 +3898,7 @@ const CI3 = (function(){
     }
     batch.box(0x827b70,2*lane,s.rise,side,s.x,s.rise/2,back+side/2,'rough');
     // 地板按整格挖洞，井壁向内缩进了少量距离。补齐条止于围板中线，避免内壁共面闪烁。
-    if(low && !plan.airport && !plan.marina){
+    if(low && !plan.airport){
       const edge=plan.stairs.w/2,d=plan.stairs.h,wallMid=half-side*.5,rear=back+side*.5-(front-d);
       for(const sign of [-1,1])batch.box(stone,edge-wallMid,.04,d,
         s.x+sign*(edge+wallMid)/2,plan.surfaceY-.02,front-d/2,'rough');
@@ -3719,7 +3908,9 @@ const CI3 = (function(){
     if(!low)batch.box(stone,2*lane,.08,depth,s.x,-.029,(front+back)*.5,'rough');
     // 每段只画一次。上层俯视能看见下行踏步，楼顶不会多出一跑通往空中。
     function between(up){
-      const flight=new Batch(),rise=s.rise*.5,dh=rise/count,dz=run/count;
+      const pitch=up?s.rise:(plan.stairs.downRise??s.rise);
+      const count=plan.newBay&&!up?LANDING3.flight({...plan.stairs,rise:pitch}).count:s.count;
+      const flight=new Batch(),rise=pitch*.5,dh=rise/count,dz=run/count;
       const angle=Math.atan2(rise,run),length=Math.hypot(rise,run);
       for(const sign of [-1,1]){
         const x=s.x+sign*mid;
@@ -3744,8 +3935,8 @@ const CI3 = (function(){
       flight.box(0xffefd3,lane*1.57,.059,.026,s.x,rise+.25,back+side+.012,'emit');
       const mesh=finishBatch(flight,up?'ci3:stairs-up':'ci3:stairs-down',owned);
       if(s.arrivals)mesh.name+=':arrivals';
-      if(!plan.atrium && !plan.airport && (up || !plan.marina))mesh.add(landingPreview(s,owned,up));
-      mesh.position.y=up?0:-s.rise;
+      if(!plan.airport&&!plan.newBay)mesh.add(landingPreview({...s,rise:pitch},owned,up));
+      mesh.position.y=up?0:-pitch;
       group.add(mesh);
     }
     if(high)between(true);
@@ -3785,7 +3976,7 @@ const CI3 = (function(){
       }
     }else if(p.ceiling){
       ceilingPanels(p,null,put);
-      if(p.meta.thinWalls)buildThinEnvelope(p,null,put);
+      if(p.meta.thinWalls&&!p.newBay)buildThinEnvelope(p,null,put);
     }
     if(!p.airport&&out.length){
       // Tighten overlapping ranges while retaining the nearest light at every
@@ -3916,6 +4107,7 @@ const CI3 = (function(){
     }
   })();
 
+  const NEWBAY_WORKBENCH=new Set(['weigh','sound','listen','mix','print','review','draft','dispatch','bind','map','brew','cook','meal','prep']);
   function* buildFurnitureSteps(plan, owned){
     const batch = new Batch();
     const used = new Map();
@@ -3927,7 +4119,7 @@ const CI3 = (function(){
       const w = Math.max(1, o.w || 1), h = Math.max(1, o.h || 1);
       let done = false;
       const streetModel=streetModels[o.kind],kind=o.kind==='planter'?'plantbig':o.kind;
-      if(!o.showcase && !OWN_KINDS[kind] && (streetModel || F3.FURN[kind])){
+      if(!o.showcase && !NEWBAY_WORKBENCH.has(o.bayKey) && !OWN_KINDS[kind] && (streetModel || F3.FURN[kind])){
         try {
           /* F3 家具按 kind+尺寸缓存模板，再用 InstancedMesh 批量画。
              使用本地 used 映射收集实例，允许跨帧分段让出主线程而不互相干扰。 */
@@ -4089,6 +4281,7 @@ const CI3 = (function(){
       batch.add(G.plane, color, fin || 'rough', wx + ox, oy, wz + oz,
         rx || 0, ry || 0, 0, pw, ph, 1);
 
+    if(NEWBAY_WORKBENCH.has(o.bayKey))return NEWBAY.workbench(o,bx,cy);
     if(kind==='ivStand'){
       cy(0x516568,.28,.07,0,0,0);cy(0x9cb8bd,.028,1.85,0,.04,0);
       bx(0x80999f,.49,.04,.04,0,1.86,0);bx(0xbbe1e6,.23,.38,.13,.16,1.48,0);
@@ -4580,7 +4773,10 @@ const CI3 = (function(){
       cx2.lineWidth = 2;
       cx2.strokeRect(1, 1, 126, 38);
       const txt = String(Math.max(1, Math.min(99, Math.round(level)+1)));
-      drawSevenSeg(cx2, txt, txt.length > 1 ? 12 : 32, 6, 32, 28, '#ffb45e');
+      if(building.newBay){
+        cx2.fillStyle='#ffb45e';cx2.font='bold 30px sans-serif';
+        cx2.fillText(building.floors[level]?.label||'',24,31);
+      }else drawSevenSeg(cx2, txt, txt.length > 1 ? 12 : 32, 6, 32, 28, '#ffb45e');
       /* 方向小三角 */
       cx2.fillStyle = '#59e0c0';
       cx2.beginPath();

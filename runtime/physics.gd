@@ -298,6 +298,8 @@ func _add_dynamic(a: Array):
 
 func clear(next_serial: int) -> void:
 	_reset_graph()
+	pending_effects.clear()
+	pending_pushes.clear()
 	serial = next_serial
 
 func suspend(on: bool) -> void:
@@ -309,13 +311,20 @@ func suspend(on: bool) -> void:
 	fx.suspend(on)
 
 var particle_quality = -1
+var pending_effects: Array = []
+var pending_pushes: Array = []
 
 func sync(data: Dictionary, level: int, dt: float) -> void:
 	if scope != data.scope or serial != data.serial:
 		_reset_graph()
+		pending_effects.clear()
+		pending_pushes.clear()
 		scope = data.scope
 		serial = data.serial
 	if bool(data.get("hitStop", false)):
+		pending_effects.append_array(data.get("effects", []))
+		pending_pushes.append_array(data.get("pushes", []))
+		broken_count += data.get("removed", []).size()
 		suspend(true)
 		return
 	suspend(false)
@@ -367,7 +376,11 @@ func sync(data: Dictionary, level: int, dt: float) -> void:
 	# Combine simultaneous waves before limiting speed. Opposite blasts
 	# cancel horizontally and still lift the load off the cart.
 	var kicks = {}
-	for push in data.pushes:
+	var all_pushes: Array = data.pushes
+	if not pending_pushes.is_empty():
+		all_pushes = pending_pushes + data.pushes
+		pending_pushes.clear()
+	for push in all_pushes:
 		var id = int(push[0])
 		if not bodies.has(id):
 			continue
@@ -391,6 +404,10 @@ func sync(data: Dictionary, level: int, dt: float) -> void:
 		prop.apply_central_impulse((target-prop.linear_velocity)*prop.mass)
 		prop.angular_velocity = (prop.angular_velocity+kicks[id][1]).limit_length(38.)
 	fx.update_world(dt,pos,particle_quality if particle_quality>=0 else level,data.wet)
+	if not pending_effects.is_empty():
+		for event in pending_effects:
+			fx.handle(event)
+		pending_effects.clear()
 	for event in data.effects:
 		fx.handle(event)
 	fx.sync_fires(data.get("fires",[]),Vector2(data.wind[0],data.wind[1]))

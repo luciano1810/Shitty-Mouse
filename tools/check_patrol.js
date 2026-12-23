@@ -35,7 +35,8 @@
   }
   const setLevel=(p,n)=>{
     const tier=PURSUIT.tiers[n-1];
-    Object.assign(p,{tier,level:n,loss:tier.min,next:PURSUIT.tiers[n]});
+    PursuitRegions.record(p,tier.min,null,false,"poops");
+    p.loss=tier.min;
   };
   function tick(n=1,street=true){
     while(n--){
@@ -66,6 +67,14 @@
     assert.equal(p.units.length,0);
     if(role!=='drone'){
       assert.ok(u.state==='patrol' && u.walkSpeed>0);
+      const fires=G.fires;
+      G.fires=[{x:u.x-45,y:u.y,floor:0,scope:'street',base:0,r:18}];
+      npcIndexPeople();
+      const fleeing={...u,vx:0,vy:0};
+      assert.ok(npcAvoidFire(fleeing,dt),role+' must avoid a vehicle fire');
+      assert.ok(Math.hypot(fleeing.vx,fleeing.vy)>0,role+' needs a finite escape velocity');
+      G.fires=fires;
+      npcIndexPeople();
       // 无警报时连续两次走到同一终点，再沿原路返回。
       for(let lap=0;lap<2;lap++){
         for(let i=0;i<300 && u.direction===1;i++)tick();
@@ -77,8 +86,8 @@
       }
     }
     setLevel(p,def.level);
-    p.loss--;assert.ok(!PURSUIT.unlocked(role));
-    p.loss++;assert.ok(PURSUIT.unlocked(role));
+    p.region.heat--;assert.ok(!PURSUIT.unlocked(role));
+    p.region.heat++;assert.ok(PURSUIT.unlocked(role));
     const m=PURSUIT_ART.create(u);
     const warning=m.group.getObjectByName('pursuit-warning');
     m.update(u,dt);assert.ok(!warning.visible);
@@ -174,4 +183,76 @@
   tick(75);
   assert.equal(p.units.length,0,'跑道不能因高等级召来普通增援');
   assert.equal(p.markUntil,0);
+
+  // 警察接入 NPC 逻辑：爆炸直接炸死/脱战/尸体可见/计时重生、外圈抛飞着火倒地、起火烧死、倒地被屎埋。
+  {
+    const pq=near(49,40).find(post=>post.role==='police');
+    assert.ok(pq,'需要一名巡逻警察岗位');
+    const [dx,dz]=[[0,1],[0,-1],[1,0],[-1,0]].find(([i,j])=>
+      PATROL_POSTS.walkable(pq.x+i,pq.z+j) && !isBlockedAt((pq.x+i)*TILE,(pq.z+j)*TILE,11));
+    PATROL_POSTS.near=(px,pz)=>near(px,pz).filter(post=>post===pq);
+    try{
+      PURSUIT.reset();
+      G.poops=[];G.fires=[];G.npcs=[];G.cats=[];G.owners=[];G.weather=null;
+      Object.assign(rat,{x:(pq.x+dx*4)*TILE,y:(pq.z+dz*4)*TILE,hidden:0,inv:9,dashT:0,
+        siteY:null,deck:null,jetLift:0,vx:0,vy:0,ang:0});
+      const bp=G.pursuit;
+      setLevel(bp,2);
+      tick(2);
+      const officer=PATROL3.policeList()[0];
+      assert.ok(officer && officer.role==='police','应能列出执勤警察');
+      // 1. 追捕中遭遇近距爆炸 → 直接炸死、脱战、移出 units、尸体仍可见并关闭预警、到期后复活回岗
+      officer.engaged=true;officer.state='chase';
+      officer.attack={phase:'windup',progress:.5,x:rat.x,y:rat.y,range:51,radius:0,halfAngle:.93};
+      bp.units.push(officer);
+      const pm=PURSUIT_ART.create(officer);
+      CX.blast(officer.x,officer.y,0,{R:120,power:1.4,ignite:false});
+      assert.equal(officer.dead,true,'近距爆炸应直接炸死警察');
+      assert.equal(officer.state,'dead','炸死后状态应为 dead');
+      assert.equal(officer.deathKind,'blast','死因应标记为 blast');
+      assert.equal(officer.engaged,false,'炸死后应立即脱战');
+      assert.equal(officer.attack,null,'炸死后应取消攻击预警');
+      assert.ok(!bp.units.includes(officer),'炸死后应从追捕列表移除');
+      assert.ok(PATROL3.visible(bp).includes(officer),'炸死后尸体应保持可见而非瞬间消失');
+      pm.update(officer,dt);
+      assert.ok(!pm.group.getObjectByName('pursuit-warning').visible,'死亡警察不应显示抓捕预警圈');
+      // 推进尸体冷却直至重生
+      officer.deadT=.05;
+      tick(4);
+      assert.equal(officer.dead,false,'尸体冷却结束后警察应自动重生回岗');
+      assert.equal(officer.state,'patrol','重生后应恢复巡逻');
+      assert.equal(officer.deathKind,'','重生后死因标记应清空');
+
+      // 2. 爆炸外圈冲击波 → 抛飞脱战
+      officer.x=officer.home.x;officer.y=officer.home.y;
+      CX.blast(officer.x+95,officer.y,0,{R:110,power:1.1,ignite:false});
+      assert.ok(!!officer.launched && officer.state==='launched','爆炸外圈应把警察炸飞');
+      assert.equal(officer.engaged,false,'被炸飞后不应继续追捕');
+      officer.launched=null;officer.onFire=null;officer.burning=0;officer.state='patrol';officer.t=0;
+
+      // 3. 着火 → 脱战乱跑并烧成焦尸
+      assert.ok(CX.ignite(officer,{dur:0.25,src:'fire'}),'警察应能被火焰点燃');
+      for(let k=0;k<15;k++){CX.update(dt);tick();}
+      assert.equal(officer.dead,true,'持续燃烧后警察应被烧死');
+      assert.equal(officer.deathKind,'fire','烧死后死因应为 fire');
+      assert.equal(officer.charred,true,'烧死后应呈焦黑态');
+      pm.update(officer,dt);
+      pm.dispose();
+
+      // 4. 滑倒后继续拉屎 → 触发屎埋状态并脱战
+      PATROL3.respawn(officer);
+      officer.state='slip';officer.slipT=2.2;officer.poopHits=3;officer.headPoopHits=2;
+      poopLandedAtFeet({x:officer.x,y:officer.y,floor:0,type:'normal',r:22,grip:2,fromRat:true});
+      assert.equal(officer.state,'poopBuried','滑倒警察被持续拉屎应进入 poopBuried');
+      assert.equal(officer.poopCoat,1,'被屎埋后应满身沾屎');
+      assert.equal(officer.engaged,false,'被屎埋期间应脱离追捕');
+      // 推进屎埋动画至起身（若未熏晕则愤怒起身，若熏晕则进入 poopFaint）
+      officer.poopWillFaint=false;
+      for(let k=0;k<130;k++)tick();
+      assert.equal(officer.state,'patrol','屎埋结束后警察应重新起身');
+      assert.ok(officer.provokedUntil>G.t,'屎埋起身后警察应愤怒追击');
+    }finally{
+      PATROL_POSTS.near=near;
+    }
+  }
 })();

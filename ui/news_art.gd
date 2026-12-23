@@ -18,12 +18,18 @@ const WHITE=Color("#ffffff")
 var story: Dictionary={}
 var clock=""
 var reduced=false
-var face=SystemFont.new()
+var face: Font
 
 func _ready() -> void:
-	face.font_names=PackedStringArray(["PingFang SC","Noto Sans CJK SC","Microsoft YaHei","Hiragino Sans GB"])
-	face.font_weight=800
-	face.allow_system_fallback=true
+	var base=SystemFont.new()
+	base.font_names=PackedStringArray(["PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Microsoft YaHei"])
+	base.font_weight=800
+	base.subpixel_positioning=TextServer.SUBPIXEL_POSITIONING_AUTO
+	base.allow_system_fallback=true
+	var v=FontVariation.new()
+	v.base_font=base
+	v.variation_embolden=0.14
+	face=v
 
 func panel(x: float,y: float,w: float,h: float,tint: Color) -> void:
 	draw_rect(Rect2(x,y,w,h),tint)
@@ -31,9 +37,11 @@ func panel(x: float,y: float,w: float,h: float,tint: Color) -> void:
 func frame_box(x: float,y: float,w: float,h: float,tint: Color,thick: float=4.) -> void:
 	draw_rect(Rect2(x,y,w,h),tint,false,thick)
 
-func letter(text: String,pos: Vector2,limit: float,px: int,tint: Color,align:=HORIZONTAL_ALIGNMENT_LEFT) -> void:
+func letter(text: String,pos: Vector2,limit: float,px: int,tint: Color,align:=HORIZONTAL_ALIGNMENT_LEFT,shadow:=false) -> void:
 	while px>18 and face.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>limit:
 		px-=2
+	if shadow:
+		draw_string(face,pos+Vector2(2.5,2.5),text,align,limit,px,Color(0.03,0.06,0.10,0.85))
 	draw_string(face,pos,text,align,limit,px,tint)
 
 func shape(points: Array,tint: Color) -> void:
@@ -1010,15 +1018,15 @@ func _draw() -> void:
 	letter(place_text,Vector2(288,206),430,36,PAPER)
 
 	var lines=String(story.get("headline","")).split("\n")
-	var y=370 if lines.size()==1 else 326
-	var px=76 if lines.size()==1 else 66
+	var y=372 if lines.size()==1 else 326
+	var px=80 if lines.size()==1 else 70
 	for line in lines:
-		letter(line,Vector2(42,y),690,px,PAPER)
-		y+=92
+		letter(line,Vector2(42,y),694,px,WHITE,HORIZONTAL_ALIGNMENT_LEFT,true)
+		y+=96
 
 	# Bottom chyron / news ticker
-	panel(0,566,1280,142,PAPER)
+	panel(0,566,1280,142,Color("#fffdf6"))
 	panel(0,566,34,142,accent)
-	letter(String(story.get("detail","")),Vector2(62,654),1174,52,DEEP)
+	letter(String(story.get("detail","")),Vector2(62,656),1176,54,Color("#0b1928"))
 	panel(0,708,1280,12,SKY)
 	panel(0,708,1280 if reduced else 1280*t,12,RED if breaking else GOLD)

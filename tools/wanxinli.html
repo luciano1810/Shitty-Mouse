@@ -1,0 +1,136 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>湾心里 · 海湾中央站</title>
+<style>
+body{margin:0;color:#183c44;background:#eaeae2;font:15px system-ui;overflow:hidden}canvas{display:block;touch-action:none}
+header,footer{position:fixed;left:4%;pointer-events:none}header{top:4%}h1{font-size:clamp(25px,4vw,48px);margin:0;letter-spacing:.12em}small{letter-spacing:.16em}footer{bottom:4%;right:4%}aside{position:fixed;top:5%;right:4%;max-width:39%;font-size:14px;line-height:1.6;text-align:right}nav{display:flex;gap:5px;flex-wrap:wrap;pointer-events:auto}button{font:inherit;border:0;background:#fffefa;color:#183c44;padding:9px 11px;border-radius:5px;cursor:pointer}button.active{background:#183c44;color:white}p{font-size:13px} @media(max-width:600px){aside{font-size:11px}button{padding:5px;font-size:12px}}
+</style>
+<header><small>R03　/　B03　　 海湾中央站</small><h1>湾心里</h1></header>
+<aside></aside><footer><p>拖动旋转　·　滚轮或双指缩放　·　点击当前视角复位</p><nav><button>全景</button><button>北广场</button><button>高架站厅</button><button>地下站台</button><button>分层拆解</button></nav></footer>
+<script>/*LIB*/</script><script>
+/*MODEL*/
+const T=THREE,scene=new T.Scene(),cam=new T.OrthographicCamera(-50,50,35,-35,.1,600),renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true})
+renderer.localClippingEnabled=true;renderer.outputEncoding=T.sRGBEncoding;renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setClearColor(0xeaeae2);document.body.append(renderer.domElement)
+const layers=groups.map(()=>{let o=new T.Group();scene.add(o);return o})
+let bytes=Uint8Array.from(atob(encoded),s=>s.charCodeAt(0)),size=new DataView(bytes.buffer).getUint32(12,true),doc=JSON.parse(new TextDecoder().decode(bytes.slice(20,20+size)))
+function attr(i){let a=doc.accessors[i],b=doc.bufferViews[a.bufferView],index=a.type==='SCALAR';return new T.BufferAttribute(new (index?Uint32Array:Float32Array)(bytes.buffer,28+size+b.byteOffset,b.byteLength/4),index?1:3)}
+doc.meshes.forEach(({primitives},i)=>primitives.forEach(p=>{
+ let geo=new T.BufferGeometry(),c=doc.materials[p.material].pbrMetallicRoughness.baseColorFactor
+ geo.setAttribute('position',attr(p.attributes.POSITION));geo.setAttribute('normal',attr(p.attributes.NORMAL));geo.setIndex(attr(p.indices))
+ let m=new T.Mesh(geo,new T.MeshStandardMaterial({color:new T.Color(...c.slice(0,3)),transparent:c[3]<1,opacity:c[3],depthWrite:c[3]===1}))
+ m.userData.tint=doc.materials[p.material].name;m.castShadow=c[3]===1;m.receiveShadow=true;layers[i].add(m)
+}))
+const legends=[]
+for(let {s,x,y,z,w,h,g,angle,hanging} of labels){
+ let a=document.createElement('canvas');a.width=1024;a.height=Math.round(1024*h/w);let ctx=a.getContext('2d')
+ ctx.fillStyle=s.includes('LIVE')?'#b94332':'#163b43';ctx.fillRect(0,0,a.width,a.height)
+ ctx.fillStyle='white';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold '+Math.min(a.height*.74,96)+'px sans-serif';ctx.fillText(s,512,a.height/2,965)
+ let map=new T.CanvasTexture(a);map.encoding=T.sRGBEncoding
+ let m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}));m.position.set(x,y,z);m.rotation.y=angle||0;layers[g].add(m);legends.push({m,g});if(central&&g!==7&&!hanging)m.rotation.x=-Math.PI/2
+}
+const sky=new T.HemisphereLight(0xfffafa,0xe1dece,.56);scene.add(sky)
+let sun=new T.DirectionalLight(0xfff1db,.62);sun.position.set(-48,85,48);scene.add(sun)
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;sun.castShadow=true
+Object.assign(sun.shadow.camera,{left:-66,right:66,top:70,bottom:-70,far:230});sun.shadow.mapSize.set(2048,2048);sun.shadow.normalBias=.045
+let az,el,span,y,z,mode
+function draw(){
+ let aspect=innerWidth/innerHeight,h=Math.max(span,span*1.56/aspect)/2
+ Object.assign(cam,{left:-h*aspect,right:h*aspect,top:h,bottom:-h});cam.updateProjectionMatrix()
+ const focusX=central&&(mode===2||mode===3)?-9.685:central&&mode===17?6:central&&mode===18?-5:0
+ cam.position.set(focusX+180*Math.sin(az)*Math.cos(el),y+180*Math.sin(el),z+180*Math.cos(az)*Math.cos(el));cam.lookAt(focusX,y,z);renderer.render(scene,cam)
+}
+// [label, visible layers (null for exterior), camera, caption]
+const views=[
+ ['全景',null,[.72,.37,81,10,2],'新湾城 · 双线换乘 · 退台花园'],
+ ['换乘骨架',[0,1,6,10,11,17],[.74,.32,79,0,10],'两条换乘路线 · 站台直达或经站厅换乘'],
+ ['B 站台',[0],[1.57,1.08,40,-14,15],'中央线 · 岛式站台 −15.845 m'],
+ ['B 站厅',[10,0],[1.16,.79,49,-12,15],'地下站厅 −10.95 m · 西侧接换乘梯厅'],
+ ['B2',[15],[0,1.32,44,-7,-2],'地下食集与超市 · 商业客梯'],
+ ['B1',[14],[0,1.32,44,-3,-2],'地下商业街 · 商业客梯'],
+ ['1F',[3],[0,1.4,54,0,0],'北口在下方 · 直达大屏广场'],
+ ['2F',[4],[0,1.4,54,3.6,0],'创意零售 · 北侧为封闭梯井'],
+ ['3F',[5],[0,1.4,54,7.2,0],'空中食集 · 商业客梯通往观车层'],
+ ['4F 站台',[6,12],[.07,1.25,49,12,1],'海湾线 · 岛式站台 +11.355 m · 玻璃后为观车咖啡'],
+ ['5F 站厅',[11,13],[.13,1.11,56,16,0],'站厅 +16.25 m · 南侧新增商业入口提案'],
+ ['北入口',null,[0,.09,70,11,0],'北口与大屏广场相接'],
+ ['夜景',null,[-.52,.26,71,9,1],'门廊照明 · 内凹横窗'],
+ ['屋顶',null,[0,1.569,72,14,0],'双翼绿化屋面 · S 形采光顶'],
+ ['南入口',null,[Math.PI,.09,70,11,0],'南侧雨棚 · 树下座席'],
+ ['东立面',null,[-Math.PI/2,.045,60,11,0],'东侧列车口 · 竖直侧墙'],
+ ['西立面',null,[Math.PI/2,.045,60,11,0],'西侧列车口 · 竖直侧墙'],
+ ['扶梯厅',[1],[.2,.13,47,3,13],'六段双向折返扶梯 · 独立直梯'],
+ ['换乘直梯',[0,6,10,11,17],[.83,.21,62,1,8],'选择停靠层 · B 线向北开门，R 线向西开门'],
+ ['分层',null,[.61,.31,153,8,0],'各层已拉开 · 换乘骨架视图保留实际高差']
+]
+const names=central?views.map(v=>v[0]):['全景','西关广场','R 站厅','G 站台','分层拆解']
+const nav=document.querySelector('nav')
+nav.replaceChildren()
+const buttons=names.map(name=>{let b=document.createElement('button');b.textContent=name;nav.append(b);return b})
+const landings=[['B4 中央线站台',-15.845],['B3 中央线站厅',-10.95],['4F 海湾线站台',11.355],['5F 海湾线站厅',16.25]]
+const liftPanel=document.createElement('div')
+liftPanel.style.cssText='position:fixed;right:4%;top:26%;display:grid;gap:5px'
+document.body.append(liftPanel)
+const car=new T.Mesh(new T.BoxGeometry(1.98,2.48,1.98),new T.MeshBasicMaterial({color:0xd68b40,transparent:true,opacity:.88,depthTest:false}))
+car.renderOrder=9;car.position.set(-9.685263,landings[0][1]+1.3,4.5)
+scene.add(car)
+let moving=0
+const calls=landings.map(([name,height],i)=>{
+ const b=document.createElement('button');b.textContent=name;liftPanel.prepend(b)
+ b.classList.toggle('active',i===0)
+ b.onclick=()=>{
+  cancelAnimationFrame(moving)
+  const start=performance.now(),from=car.position.y,to=height+1.3
+  calls.forEach(c=>c.classList.toggle('active',c===b))
+  function step(now){
+   const t=Math.min(1,(now-start)/(420+Math.abs(to-from)*39))
+   car.position.y=from+(to-from)*t*t*(3-2*t)
+   draw()
+   if(t<1)moving=requestAnimationFrame(step)
+   else document.querySelector('aside').textContent=name+'　·　'+(i<2?'北侧开门':'西侧开门')
+  }
+  moving=requestAnimationFrame(step)
+ }
+ return b
+})
+function view(i){
+
+ cancelAnimationFrame(moving)
+ car.visible=central&&i===18
+ liftPanel.style.display=car.visible?"grid":"none"
+ const selection=central&&views[i][1]
+ const split=i===names.length-1
+ const night=central&&i===12
+ renderer.setClearColor(night?0x091727:0xeaeae2)
+ document.body.style.color=night?'#dff9ff':'#183c44'
+ sky.color.setHex(night?0x78aaf4:0xfffafa);sky.groundColor.setHex(night?0x384069:0xe1dece)
+ sky.intensity=night?.33:.56
+ sun.color.setHex(night?0x92bfff:0xfff1db);sun.intensity=night?.31:.62
+ const lighting={'26434a':0x795633,'65f9ed':0x52fff5,'ffd28c':0xffbd72,'245462':0x173a51,'123251':0x0e344f,'1e536a':0x155474,'245d75':0x194d6a,'af6641':0xae562c,'87babc':0x43909e,'548fa7':0x397485}
+ scene.traverse(m=>{if(m.userData.tint)m.material.emissive.setHex(night?(lighting[m.userData.tint]||0):0)})
+ mode=i;[az,el,span,y,z]=(central?views[i][2]:[[.59,.43,80,7,3],[-.16,.16,53,8,9],[.48,.38,54,14,-3],[.92,.32,61,6,0],[.67,.29,98,20,0]][i])
+ document.querySelector('aside').textContent=central?views[i][3]:'西关站 · 海湾线 × 南北线'
+ layers.forEach((o,k)=>{
+  o.position.y=split?groups[k].offset:0
+  if(central&&k===17&&[2,3,9,10].includes(i)){
+   const h=landings[[2,3,9,10].indexOf(i)][1]
+   o.visible=true
+   o.traverse(m=>{if(m.isMesh)m.material.clippingPlanes=[new T.Plane(new T.Vector3(0,-1,0),h+3.05),new T.Plane(new T.Vector3(0,1,0),.05-h)]})
+   return
+  }
+  if(central&&k===17)o.traverse(m=>{if(m.isMesh)m.material.clippingPlanes=null})
+  o.visible=central?(selection?selection.includes(k):split||[2,3,4,5,6,7,8,9,11,12,13].includes(k)):(i===3?k===0:i===2?k!==7:true)
+ })
+ legends.forEach(({m,g})=>m.visible=!central||g===7||!!selection)
+ buttons.forEach((b,j)=>b.classList.toggle('active',i===j));draw()
+}
+buttons.forEach((b,i)=>b.onclick=()=>view(i))
+onresize=()=>{renderer.setSize(innerWidth,innerHeight);draw()}
+renderer.setSize(innerWidth,innerHeight);view(location.hash==="#layers"?names.length-1:Math.min(names.length-1,Math.max(0,parseInt(location.hash.slice(1))||0)))
+let fingers=new Map(),canvas=renderer.domElement
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);fingers.set(e.pointerId,e)}
+canvas.onpointerup=canvas.onpointercancel=e=>fingers.delete(e.pointerId)
+function dist(){let [a,b]=fingers.values();return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)||1}
+function zoom(f){span=Math.max(12,Math.min(180,span*f));draw()}
+canvas.onpointermove=e=>{let p=fingers.get(e.pointerId);if(!p)return
+ if(fingers.size===2){let d=dist();fingers.set(e.pointerId,e);zoom(d/dist());return}
+ az-=(e.clientX-p.clientX)*.007;el=Math.max(-1.4,Math.min(1.54,el+(e.clientY-p.clientY)*.006));fingers.set(e.pointerId,e);draw()}
+canvas.onwheel=e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.001))}
+</script></html>

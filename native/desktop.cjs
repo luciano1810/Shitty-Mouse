@@ -64,6 +64,16 @@ function bridge(code,...args) {
     if (args[4]?.length>n*ch) args[4]=args[4].subarray(0,n*ch);
     if (args[6]?.length>n) args[6]=args[6].subarray(0,n);
   }
+  if (code===13 && args[2]>0) {
+    const n=args[2], ch=args[5]||3;
+    if (args[3]?.length>n*9) args[3]=args[3].subarray(0,n*9);
+    if (args[4]?.length>n*ch) args[4]=args[4].subarray(0,n*ch);
+    if (args[6]?.length>n) args[6]=args[6].subarray(0,n);
+  }
+  if (code===14 && args[2]>0) {
+    const cars=args[2];
+    if (args[3]?.length>cars*16) args[3]=args[3].subarray(0,cars*16);
+  }
   if (code===5) args[0]=args[0].subarray(0,args[1]);
   send(code,args);
   if (code===8 || code===11) flush();

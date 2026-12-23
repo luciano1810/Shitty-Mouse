@@ -95,7 +95,7 @@ const TIDE_MARINA_VISITORS=(()=>{
     }
     if(G.poops && G.poops.length){
       for(const q of G.poops){
-        if(q.debris || q.expired || q.rail)continue;
+        if(q.debris || q.expired || q.rail || (q.floor||0)!==0 || q.deckY!=null)continue;
         if(level===3 && !G.inBuilding)continue;
         if(Math.hypot(q.x-px,q.y-py)<106)return {kind:'poop',x:q.x/tile,z:q.y/tile};
       }
@@ -105,7 +105,8 @@ const TIDE_MARINA_VISITORS=(()=>{
   function pose(p,now,dt,owner,first,level){
     let x=p.x,z=p.z,yaw=p.yaw;
     const haz=hazardAt(p.px??p.x,p.pz??p.z,level);
-    const damaged=p.wait&&(!owner||owner.broken||owner._hidden);
+    const damaged=p.wait&&(!owner||owner.broken||owner._hidden||owner.destroyed||
+      (owner.wreckKey&&typeof CITYDAMAGE!=='undefined'&&CITYDAMAGE.destroyed?.(owner.wreckKey)));
     if(p.end){
       // 两头各留一秒转身，起步和停步各用半秒变速。
       const len=p.end-p.z,ramp=.5,travel=len/p.speed+ramp,leg=travel+1;
@@ -121,20 +122,37 @@ const TIDE_MARINA_VISITORS=(()=>{
       x+=dx*t;z+=dz*t;
       yaw=Math.atan2(dx,dz);
     }else p.depart=null;
-    // 无预设退避点或仍在危险范围内时，额外沿远离方向侧退最多 2.4 米。
+    // 无预设退避点或仍在危险范围内时，按碰撞探测选择可达的侧退位置（绝不穿柜台/穿墙/穿长椅）。
+    const tile=CITY3D.TILE||40;
+    const canStand=(tx,tz)=>{
+      if(typeof CONTACT3==='undefined' || !CONTACT3.ready)return true;
+      return !CONTACT3.blocked(tx*tile,tz*tile,11,0,1.65);
+    };
     let pushX=0,pushZ=0;
     if(haz){
       const rx=x-haz.x,rz=z-haz.z,rd=Math.hypot(rx,rz)||1;
       const want=Math.max(0,(haz.kind==='fire'?3.8:2.7)-rd);
-      if(want>0){pushX=rx/rd*Math.min(2.4,want);pushZ=rz/rd*Math.min(2.4,want);}
+      if(want>0){
+        const baseA=Math.atan2(rz,rx), distTry=Math.min(2.4,want);
+        for(const off of [0,.55,-.55,1.1,-1.1,1.65,-1.65]){
+          const a=baseA+off;
+          const cx=x+Math.cos(a)*distTry, cz=z+Math.sin(a)*distTry;
+          if(canStand(cx,cz)){pushX=cx-x;pushZ=cz-z;break;}
+        }
+      }
     }
     p.evadeX=(p.evadeX||0)+(pushX-(p.evadeX||0))*Math.min(1,dt*6);
     p.evadeZ=(p.evadeZ||0)+(pushZ-(p.evadeZ||0))*Math.min(1,dt*6);
     if(Math.abs(p.evadeX)+Math.abs(p.evadeZ)>.02){
-      x+=p.evadeX;z+=p.evadeZ;
-      if(haz)yaw=Math.atan2(p.evadeX,p.evadeZ);
+      const nx=x+p.evadeX, nz=z+p.evadeZ;
+      if(canStand(nx,nz)){
+        x=nx;z=nz;
+        if(haz)yaw=Math.atan2(p.evadeX,p.evadeZ);
+      }else{
+        p.evadeX*=0.4;p.evadeZ*=0.4;
+      }
     }
-    const a=p.actor,tile=CITY3D.TILE||40;
+    const a=p.actor;
     if(haz){
       if(haz.kind==='poop'){
         a.stinkUntil=Math.max(a.stinkUntil||0,now+1.2);

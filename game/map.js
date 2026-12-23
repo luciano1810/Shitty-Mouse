@@ -505,12 +505,13 @@ function isBlockedTile(cx, cy){
   return BLOCK.has(tileFloorKind(cx,cy));
 }
 function tileFloorKind(cx, cy){
-  const g = MAP[G.floor].grid;
+  const g = MAP[G.floor]?.grid;
+  if (!g || !Number.isFinite(cx) || !Number.isFinite(cy)) return '#';
   if (G.inBuilding) return g[cy]?.[cx] ?? '#';
   if ((cx<0 || cy<0) && G.floor===0 && typeof CITY3D!=='undefined' && CITY3D.fringe)
     return CITY3D.fringe.cell(cx,cy);
-  if (cx<0||cy<0||cx>=COLS||cy>=ROWS) return '#';
-  return g[cy][cx];
+  if (cx<0||cy<0||cy>=g.length||cx>=COLS||cy>=ROWS) return '#';
+  return g[cy]?.[cx] ?? '#';
 }
 
 const FLOOR_NAME = ['一层 · 街上', '二层 · 阁楼'];

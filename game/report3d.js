@@ -16,7 +16,7 @@ const REPORT3 = (function(){
     const remaining = onRail && BAYRAIL.onTrack() ? BAYTRACK.stats().stains :
       here.filter(o => !o.debris && o.floor === g.floor &&
         (onRail || (deck ? o.deckY!=null : o.deckY==null))).length;
-    const where = onRail ? '轨交残留' : deck ? '高架残留' :
+    const where = onRail ? '轨交残留' : deck?.roof ? '屋顶残留' : deck ? '高架残留' :
       g.inBuilding || g.floor === 1 ? '本层残留' : '地面残留';
     return {
       groups:[
@@ -71,8 +71,8 @@ const REPORT3 = (function(){
     return {
       number:'TW-' + id,
       damage:p.loss,
-      level:p.level,
-      pursuer:PURSUIT.label(p.tier),
+      level:p.peak??p.level,
+      pursuer:PURSUIT.label(PURSUIT.tiers[(p.peak??p.level)-1]),
       lived:Math.floor(g.livedTime),
       stats:statistics(g),
       incidents:p.incidents.slice(),

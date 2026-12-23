@@ -189,6 +189,9 @@
     const reached=new Set([0]);
     const destinations=new Set(TideSewer.exits().map(e=>CITY3D.districtAt(e.tx,e.tz)?.id));
     for(const d of CITY3D.districts)assert.ok(destinations.has(d.id),'缺少出口 '+d.name);
+    const plantExit=TideSewer.exits().find(e=>e.sign===TIDE_SITE.plant.name);
+    assert.ok(plantExit&&TIDE_SITE.plantZone(plantExit.tx,plantExit.tz),'厂区保留检修口');
+    assert.equal(CITY3D.districtAt(plantExit.tx,plantExit.tz).id,'sail-north');
     for(const ex of TideSewer.exits()){
       setRat(ox+ex.lx,oz+ex.lz);
       assert.equal(TideSewer.offer()?.ref,ex,'梯子可用 '+ex.sign);

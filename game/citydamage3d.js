@@ -10,8 +10,7 @@ const CITYDAMAGE=(()=>{
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   const kind=o=>o.type||o.kind||o.id||'fixture';
   const base=()=>G.inBuilding?CITYGAME.floorBaseY():G.floor?FLOOR1_Y:rat.deck?.y??BAYRAIL.height()??rat.siteY??0;
-  const parked=t=>/^(car|parkedcar2?|bus|truck|van|pickup|z4|tractor|excavator|dumpTruck|concreteMixer|pumpTruck|roadRoller|wheelLoader|forklift|reachStacker|boxcar|taxi|sedan|scooter|motorbike|motorcycle)$/i.test(t);
-  const carWreckKind=t=>/^(car|parkedcar2?|taxi|sedan|z4)$/i.test(t);
+  const parked=t=>/^(car|parkedcar2?|bus|truck|van|pickup|z4|waterTruck|fuelTruck|ambulance|fireTruck|container|tractor|excavator|dumpTruck|concreteMixer|pumpTruck|roadRoller|wheelLoader|forklift|reachStacker|boxcar|taxi|sedan|scooter|motorbike|motorcycle)$/i.test(t);
   // 老城物件和新区模型在扣血之前共用同一个判定，雷击和环境火不能引爆停放车辆。
   const canDamageVehicle=(o,fromRat)=>!G.pursuit || fromRat || !(parked(kind(o))||o.family==='boat'||kind(o)==='aircraft');
   const explosive=t=>/^(barrel|drum|transformer|substationTransformer|gasTank|fuel|gas|propane|fuelTank|fuelPump)$/i.test(t);
@@ -26,7 +25,7 @@ const CITYDAMAGE=(()=>{
     return 'metal';
   }
   function strength(t){
-    if(/^(bus|truck|dumpTruck|concreteMixer|pumpTruck|roadRoller|wheelLoader|excavator|reachStacker|boxcar)$/i.test(t))return 18;
+    if(/^(bus|truck|fireTruck|dumpTruck|concreteMixer|pumpTruck|roadRoller|wheelLoader|excavator|reachStacker|boxcar)$/i.test(t))return 18;
     if(/^(van|pickup|tractor|forklift)$/i.test(t))return 13;
     if(/^(car|parkedcar2?|taxi|sedan|z4)$/i.test(t))return 9;
     if(/^(scooter|motorbike|motorcycle)$/i.test(t))return 5;
@@ -186,28 +185,28 @@ const CITYDAMAGE=(()=>{
     const maxDim=Math.max(bw,bd),minDim=Math.min(bw,bd);
     const len=clamp(maxDim-(maxDim>=4?.35:.12),2.4,4.39);
     const wid=clamp(Math.min(minDim-.105,len/2.26),1.15,1.82);
-    return {x:center.x,y:center.base??0,z:center.z,yaw,wid,len,color:o.color||0x6f7b86,kind:'sedan'};
+    return {x:center.x,y:center.base??0,z:center.z,yaw,wid,len,color:o.color||0x6f7b86,kind:kind(o)||'sedan'};
   }
-  function spawnParkedWreck(o,center,fromRat){
-    const pose=extractCarPose(o,center);
+  function spawnParkedWreck(pose,center,fromRat,exploded=false){
     const w={
-      parkedWreck:true,kind:pose.kind||'sedan',
+      parkedWreck:true,kind:pose.kind||'sedan',model:pose.model,
       x:pose.x,y:pose.y,z:pose.z,base:center.base??pose.y??0,
       yaw:pose.yaw,wid:pose.wid,len:pose.len,color:pose.color,tint:pose.tint||null,
       scope:center.scope||'street',
-      crashed:true,burning:0,exploded:false,extinguished:false,
+      crashed:true,burning:0,exploded,extinguished:false,
       bashHits:0,fireHeat:0,ratCrash:!!fromRat,
       side:Math.sin(pose.x*7.3+pose.z*11.7)>=0?1:-1,
       tow:null,towed:false,responding:false,delayEntry:null,
       smokeTick:.55,age:0
     };
     parkedWrecks.push(w);
-    if(parkedWrecks.length>48){
-      const old=parkedWrecks.shift();
-      old.towed=true;
-    }
     WRECK3.parkCarWreck(w);
     return w;
+  }
+  function serviceWreck(pose,fromRat){
+    const center={...pose,scope:'street'};
+    const wreck=spawnParkedWreck({...pose,y:pose.base,kind:'flatbed'},center,fromRat,true);
+    Response3.obstruction({...center,wreck});
   }
   function igniteParkedWreck(w,fromRat,cause='impact',delayOverride=null){
     if(!w || w.exploded || w.towed)return false;
@@ -287,9 +286,10 @@ const CITYDAMAGE=(()=>{
     const car=o.box && o.indexed && !craft;
     const center=car?{...p,x:(o.box.x0+o.box.x1)/2,z:(o.box.z0+o.box.z1)/2}:p;
     const canExplodeVehicle=!vehicle || craft==='aircraft' || indirect || isCapy || fromRat;
-    // 停放车辆损毁后保留可见的损毁/燃烧车壳残骸（避免原地直接消失），燃爆后转为焦黑残骸并可连锁引爆邻车。
-    const wreck=(vehicle && !craft && !o.thrown && carWreckKind(t)) ? spawnParkedWreck(o,center,fromRat) : null;
-    if(vehicle)Response3.obstruction({...center,fire:canExplodeVehicle,wreck});
+    const willAutoExplode=vehicle && !craft ? (indirect && canExplodeVehicle) : canExplodeVehicle;
+    // 所有路边/停放车辆损毁后统一生成可拖车残骸并接入板车救援机制（无火直接派板车，起火再由消防车+板车协同清场）
+    const wreck=vehicle && !craft ? spawnParkedWreck(extractCarPose(o,center),center,fromRat) : null;
+    if(vehicle)Response3.obstruction({...center,fire:!!(willAutoExplode||wreck?.burning>0),wreck});
     else Response3.fixture(o,p);
     WRECK3.scatter(p,mat,vehicle?24:realShards?.length?9:16,vehicle?1.38:1.12);
     WRECK3.scar(p,mat);
@@ -522,7 +522,7 @@ const CITYDAMAGE=(()=>{
       if(c.dead || c.exploded || Math.abs((c.deckY||0)-y)>1.07)continue;
       if(stalledOnly && !c.crashed && (c.speed||0)>2.2*TILE)continue;
       if(!carOverPoint(c,p.x*TILE,p.z*TILE,r*TILE))continue;
-      if(c.burning>0){c.burning=Math.max(.25,c.burning-heat*.15);continue;}
+      if(c.burning>0 && c.crashed){c.burning=Math.max(.25,c.burning-heat*.15);continue;}
       c.fireHeat=(c.fireHeat||0)+heat;
       if(c.fireHeat>=3.0){
         c.ratCrash=!!(c.ratCrash||fromRat);
@@ -536,9 +536,9 @@ const CITYDAMAGE=(()=>{
       if(stalledOnly && !c.effect?.crashed && (c.speed||0)>2.2)return;
       if(!CONTACT3.carHit(p.x-c.x,p.z-c.z,mesh.len*c.scale,mesh.wid*c.scale,c.yaw+(c.effect?.skid||0),r))return;
       const body=c.effect || (c.effect=CITYPLAY.vehicleBody(c,mesh));
-      if(body.burning>0){body.burning=Math.max(.25,body.burning-heat*.15);return;}
+      if(body.burning>0 && body.crashed){body.burning=Math.max(.25,body.burning-heat*.15);return;}
       body.fireHeat=(body.fireHeat||0)+heat;
-      const heatLimit = (c.type==='ambulance'||c.type==='fuelTruck') ? 1.8 : 3.0;
+      const heatLimit = (c.type==='ambulance'||c.type==='fuelTruck') ? 1.8 : c.type==='fireTruck' ? 4.5 : 3.0;
       if(body.fireHeat>=heatLimit){
         if(CITYPLAY.crashTraffic(c,mesh,fromRat,'fire'))n++;
       }else if(body.fireHeat>=heatLimit*.46){
@@ -693,7 +693,7 @@ const CITYDAMAGE=(()=>{
         else if(parked(t))force=Math.max(force,d<r*.55?22:d<r*.78?14:5);
         const a=Math.atan2(dz,dx);
         hit={...at,dx:Math.cos(a)*k,dz:Math.sin(a)*k};
-        if(!o.family && o.breakable && o.hp<=force && canDamageVehicle(o,fromRat) && !o.__act){
+        if(!parked(t) && !o.family && o.breakable && o.hp<=force && canDamageVehicle(o,fromRat) && !o.__act){
           const x=(o.x+o.w/2)*TILE,z=(o.y+o.h/2)*TILE,dir=Math.atan2(z-p.z*TILE,x-p.x*TILE);
           const v=(2+5*k)*TILE;
           Evidence.attach(o,fromRat?Evidence.active:null);
@@ -1469,10 +1469,13 @@ const CITYDAMAGE=(()=>{
               withPoop(()=>{
                 c.ratCrash=!!(c.ratCrash||p.fromRat);
                 Evidence.attach(c,Evidence.active);
-                igniteCar(c,'fire',rnd(1.8,2.5));
+                if(!c.crashed)crashCar(c,'fire');
+                else igniteCar(c,'fire',rnd(2.0,3.0));
               });
-              addText(c.x,c.y-48,'辣椒屎点燃漏油！快跑！','#ff7a3c',16);
-              heated=true;
+              if(c.burning>0){
+                addText(c.x,c.y-48,'辣椒屎点燃漏油！快跑！','#ff7a3c',16);
+                heated=true;
+              }
             }
           }
           if(typeof CL3!=='undefined' && CL3.impactCars)CL3.impactCars(px,py,pz,7.5,(c,mesh)=>{
@@ -1482,10 +1485,17 @@ const CITYDAMAGE=(()=>{
             withPoop(()=>{
               body.ratCrash=!!(body.ratCrash||p.fromRat);
               Evidence.attach(body,Evidence.active);
-              igniteCar(body,'fire',rnd(1.8,2.5));
+              if(!body.crashed && typeof CITYPLAY!=='undefined' && CITYPLAY.crashTraffic){
+                CITYPLAY.crashTraffic(c,mesh,!!p.fromRat,'fire');
+              }else{
+                if(!body.crashed){ body.crashed=true; body.crashT=0; c.speed=0; }
+                igniteCar(body,'fire',rnd(2.0,3.0));
+              }
             });
-            addText(body.x,body.y-48,'辣椒屎点燃漏油！快跑！','#ff7a3c',16);
-            heated=true;
+            if(body.burning>0){
+              addText(body.x,body.y-48,'辣椒屎点燃漏油！快跑！','#ff7a3c',16);
+              heated=true;
+            }
           });
         }
         for(const o of targets(pt,2.2,{heat:true})){
@@ -1634,6 +1644,6 @@ const CITYDAMAGE=(()=>{
       floorRects.set(f,null);
     }
   }
-  return {releaseCart,damage,area,targets,fuel,heatWalls,carsAt,heatCars,douseVehicles,blastRoll,detonate,strike,canDamageVehicle,dirtyFloor:markDirtyFloor,roomPlan,roomWall,wallDust,chip,record,legacy,trafficFx,addElectricZone,addGeyser,addWetZone,addCementZone,addDustZone,addOilZone,addSprinklerZone,addFallenObstacle,removeFallenObstacle,addCrossFloorLeak,addFloorBreach,wetAt,electricRadius,seawallGapNear,parkedWrecks:()=>parkedWrecks,utilities:()=>({electricZones,geysers,wetZones,cementZones,fallenObstacles,seawallGaps,floorBreaches,dustZones,oilZones,sprinklerZones,crossFloorLeaks}),update,reset,
+  return {serviceWreck,releaseCart,damage,area,targets,fuel,heatWalls,carsAt,heatCars,douseVehicles,blastRoll,detonate,strike,canDamageVehicle,dirtyFloor:markDirtyFloor,roomPlan,roomWall,wallDust,chip,record,legacy,trafficFx,addElectricZone,addGeyser,addWetZone,addCementZone,addDustZone,addOilZone,addSprinklerZone,addFallenObstacle,removeFallenObstacle,addCrossFloorLeak,addFloorBreach,wetAt,electricRadius,seawallGapNear,parkedWrecks:()=>parkedWrecks,utilities:()=>({electricZones,geysers,wetZones,cementZones,fallenObstacles,seawallGaps,floorBreaches,dustZones,oilZones,sprinklerZones,crossFloorLeaks}),update,reset,
     destroyed:key=>lost.has(key),stats:()=>({total,waiting:delayed.length+heatedDrums.size,parkedWrecks:parkedWrecks.length,roomDamage:lost.size,electricZones:electricZones.length,geysers:geysers.length,cementZones:cementZones.length,fallenObstacles:fallenObstacles.length,seawallGaps:seawallGaps.length,floorBreaches:floorBreaches.length,dustZones:dustZones.length,oilZones:oilZones.length,sprinklerZones:sprinklerZones.length,crossFloorLeaks:crossFloorLeaks.length,...CITYBREACH.stats()})};
 })();

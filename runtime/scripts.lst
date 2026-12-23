@@ -28,6 +28,7 @@ runtime/geography.js
 runtime/airport_roads.js
 runtime/deeds.js
 runtime/lots.js
+runtime/newbay_roads.js
 game/cityplan3d.js
 game/core.js
 runtime/audio.js
@@ -59,6 +60,7 @@ game/update.js
 game/quest.js
 game/news3d.js
 game/valuation3d.js
+game/pursuit-regions3d.js
 game/patrol3d.js
 game/pursuit3d.js
 game/scores.js
@@ -71,6 +73,7 @@ game/nearby3d.js
 game/core3d.js
 game/world3d.js
 game/cityroads3d.js
+game/rooftops3d.js
 game/citybuildings3d.js
 runtime/aerokit.js
 runtime/airport_layout.js
@@ -104,6 +107,10 @@ runtime/marina_arcade.js
 runtime/marina_visitors.js
 runtime/marina_hall.js
 runtime/marina.js
+runtime/newbay_skin.js
+runtime/newbay_model.js
+runtime/newbay_interiors.js
+runtime/newbay.js
 runtime/capsize.js
 runtime/district.js
 runtime/ferry_art.js
@@ -174,4 +181,7 @@ runtime/press_conference.js
 runtime/opening_scene.js
 runtime/chapter2_arcade.js
 runtime/chapter3_cbd.js
+runtime/chapter4_5_mirror_metro.js
+runtime/chapter7_8_port_cape.js
+runtime/chapter9_10_sail_finale.js
 runtime/session.js

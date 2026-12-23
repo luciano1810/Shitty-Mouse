@@ -42,7 +42,7 @@ func video_preset(level: int) -> Dictionary:
 	preset.lens=level>=2
 	preset.motion_blur=level if level>=2 else 0
 	preset.fog=true
-	preset.outline=game.stage.forward_plus
+	preset.outline=game.stage.forward_plus and level >= 1
 	if level >= 2:
 		preset.aa = game.stage.preferred_aa()
 	return preset
@@ -57,7 +57,7 @@ func choice_count(k: String) -> int:
 	return CHOICES[k].size()
 
 func video_defaults(level: int) -> Dictionary:
-	return video_preset(level).merged({"mode":2,"res":1,"limit":4,"sync":true,"scale":100,
+	return video_preset(level).merged({"mode":2,"res":1,"limit":4,"sync":OS.get_name()!="macOS","scale":100,
 		"exposure":1.,"sharpness":.78,"print_style":.55,"color_saturation":1.,"contrast":1.})
 
 func restore_display() -> void:
@@ -70,6 +70,7 @@ func restore_display() -> void:
 		return
 	var migrated=bool(cfg.get_value("meta","cartoon_v2",false))
 	var perf_migrated=bool(cfg.get_value("meta","perf_v3",false))
+	var latency_migrated=bool(cfg.get_value("meta","perf_v4",false))
 	var allowed=video.keys() if migrated else ["mode","res","limit","sync","rtx"]
 	for k in allowed:
 		var v=cfg.get_value("screen",k,video[k])
@@ -87,10 +88,16 @@ func restore_display() -> void:
 		video.motion_blur=0
 	if not perf_migrated and int(options.visual.level) >= 2 and (video.aa == 2 or video.aa == 4) and video.rtx == 0:
 		video.aa = game.stage.preferred_aa()
-	if not migrated or not perf_migrated:
+	if not latency_migrated:
+		if OS.get_name() == "macOS":
+			video.sync = false
+		if int(options.visual.level) == 0:
+			video.outline = false
+	if not migrated or not perf_migrated or not latency_migrated:
 		var fresh=ConfigFile.new()
 		fresh.set_value("meta","cartoon_v2",true)
 		fresh.set_value("meta","perf_v3",true)
+		fresh.set_value("meta","perf_v4",true)
 		for k in video:
 			fresh.set_value("screen",k,video[k])
 		fresh.save(VIDEO_FILE)
@@ -587,9 +594,9 @@ func manual() -> void:
 	var left=[["W A S D","移动，走过车门上下车"],["空格","跳跃（空中左键推进跳更高/缓降）"],["Shift","起跑冲撞，按住奔跑"],["鼠标 滚轮","转视角，滚轮拉近或拉远镜头"],["M","打开或收起地图"]]
 	var right=[["左键","轻按拉屎，蓄满喷射，空中空投"],["左键 空格","被抓时还有料就能按键挣脱"],["E","交互、开门、呼梯"],["W S","选择楼层，按 E 确认"],["Esc","暂停或返回"]]
 	if pad_active():
-		left=[["左摇杆","轻推慢走，走过车门上下车"],[pad.label("RT")+" "+pad.label("B"),"冲撞与奔跑"],["右摇杆","转视角，按下回正"],[pad.label("LB")+" "+pad.label("RB"),"镜头缩放与菜单换页"],[pad.label("Y"),"打开或收起地图"]]
-		right[0][0]=pad.label("A")
-		right[1][0]=pad.label("A")
+		left=[["左摇杆","轻推慢走，走过车门上下车"],[pad.label("A"),"跳跃（空中 "+pad.label("RT")+" 推进跳更高/缓降）"],[pad.label("LT")+" "+pad.label("B"),"冲刺与奔跑"],["右摇杆","转视角，按下回正"],[pad.label("Back"),"打开或收起地图"]]
+		right[0][0]=pad.label("RT")
+		right[1][0]=pad.label("RT")+" "+pad.label("A")
 		right[2][0]=pad.label("X")
 		right[3]=["方向键","选择楼层，按 "+pad.label("A")+" 确认"]
 		right[4]=[pad.label("Start"),"暂停或继续"]
@@ -609,7 +616,7 @@ func manual() -> void:
 			ink(row[1],x+204,y+3,23,INK,1,316)
 			draw_dashed_line(Vector2(x,y+27),Vector2(x+512,y+27),EDGE,1.5,6)
 	keycap(Rect2(202,729,48,39),pad.label("Y") if pad_active() else "J")
-	ink("暂停时打开任务档案" if pad_active() else "任务档案",406,757,23,INK,1)
+	ink("任务档案",406,757,23,INK,1)
 	ink("存量低于 10% 只能挣脱",895,739,18,SEA,1)
 	ink("蓄满再憋会自动喷射",895,767,18,SEA,1)
 	action(Rect2(1155,715,252,63),"返回",["panel",""],"back")

@@ -20,13 +20,13 @@ const OFFICE3=(()=>{
     const used=[];
     // 只选已有碰撞检查且与出口连通的落脚点。面朝目标，留出设备正面。
     function station(kind,index=0){
-      const obj=objects.filter(o=>o.kind===kind && !o.broken)[index];
+      const obj=objects.filter(o=>o.kind===kind && !o.broken && !o._hidden && !o.destroyed)[index];
       const aim=obj?point(obj.x+obj.w/2,obj.y+obj.h/2):door;
       const score=p=>distance(p,aim)+(distance(p,counter)<1.7*TILE?3*TILE:0)+
         (used.some(s=>distance(p,s)<.95*TILE)?100*TILE:0);
       const options=places.map(cell).sort((a,b)=>score(a)-score(b));
       const p=options[0]||cell(MAP[0].free[0]);
-      p.ang=angle(p,aim);used.push(p);
+      p.ang=angle(p,aim);p.ref=obj||null;used.push(p);
       return p;
     }
     function add(job,title,home,seat,identity=level+':'+job){
@@ -35,13 +35,13 @@ const OFFICE3=(()=>{
       const n=spawnNPC(title[0],q.x,q.y,{seed});
       n.cityHome=q;n.floorRole=title;n.kindName=title[1];
       dress(n,job==='guest'?'desks':type,job!=='clerk1');
-      n.post={office:true,job,home,door,seat,clock:0,task:null};
+      n.post={office:true,job,home,door,seat,ref:home.ref||null,clock:0,task:null};
       team.members.push(n);
       return n;
     }
-    const chairs=objects.filter(o=>o.desk!=null);
+    const chairs=objects.filter(o=>o.desk!=null && !o.broken && !o._hidden && !o.destroyed);
     function seated(job,title,o,identity){
-      const seat={...point(o.seatX,o.seatZ),seed:o.seed,desk:o.desk};
+      const seat={...point(o.seatX,o.seatZ),seed:o.seed,desk:o.desk,obj:o,wreckKey:o.wreckKey};
       const home=point(o.seatX,o.seatZ-.97);
       used.push(home);
       return add(job,title,home,seat,identity);
@@ -59,7 +59,7 @@ const OFFICE3=(()=>{
       host.post.board=host.post.home.ang;
       chairs.forEach((o,i)=>seated('attendee'+i,['commuter','参会职员','这页的数字还得再核一遍。'],o));
       const table=objects.find(o=>o.kind==='meeting');
-      host.post.audience=angle(host.post.home,point(table.x+table.w/2,table.y-.19));
+      host.post.audience=table?angle(host.post.home,point(table.x+table.w/2,table.y-.19)):host.post.board;
     }else if(type==='pantry'){
       const bar=point(counter.x/TILE,counter.y/TILE-1.12);
       const table=station('table');
@@ -114,13 +114,35 @@ const OFFICE3=(()=>{
     wrap:'保存好文件就下班。',standby:'夜间值守，有异常我会收到通知。'};
   function target(n,p){
     const j=n.post;
-    j.x=p.x;j.y=p.y;j.ang=p.ang;
+    j.x=p.x;j.y=p.y;j.ang=p.ang;j.ref=p.ref||null;
     j.hold=0;j.docked=j.type==='sit' && distance(n,j.seat)<8;
     n.activity=null;n.activityPhase=0;
     n.restT=0;n.path=[];n.pathT=0;
   }
+  function refBroken(o){
+    if(!o)return false;
+    if(o.broken || o._hidden || o.destroyed)return true;
+    return !!(o.wreckKey && typeof CITYDAMAGE!=='undefined' && CITYDAMAGE.destroyed?.(o.wreckKey));
+  }
+  function seatBroken(s){
+    if(!s)return true;
+    if(s.obj && (s.obj.broken || s.obj._hidden || s.obj.destroyed))return true;
+    if(s.wreckKey && typeof CITYDAMAGE!=='undefined' && CITYDAMAGE.destroyed?.(s.wreckKey))return true;
+    const objects=CITYGAME.current()?.plan?.objs;
+    if(!objects)return false;
+    let found=false;
+    for(const o of objects){
+      if(s.seed!=null && o.seed===s.seed){
+        found=true;
+        if(o.broken || o._hidden || o.destroyed)return true;
+      }
+      if(s.desk!=null && o.seed===s.desk && (o.broken || o._hidden || o.destroyed))return true;
+    }
+    return s.seed!=null && !found;
+  }
   function start(n,task,enter){
     const j=n.post;
+    if(j.seat && seatBroken(j.seat))j.seat=null;
     j.task=task;j.reply=replies[task];j.gone=false;
     j.undock=!enter && task==='leave' && j.seat && distance(n,j.seat)<8;
     j.returning=false;
@@ -179,9 +201,10 @@ const OFFICE3=(()=>{
       }else j.undock=false;
     }
     if(j.type!=='sit')return false;
-    const objects=CITYGAME.current().plan.objs;
-    if(objects.some(o=>(o.seed===s.seed||o.seed===s.desk)&&o.broken)){
-      j.type='work';j.docked=false;n.seatMix=0;return false;
+    if(seatBroken(s)){
+      if(typeof npcLoseSeat==='function')npcLoseSeat(n,false);
+      else{j.type='work';j.seat=null;j.docked=false;n.seatMix=0;}
+      return false;
     }
     const d=distance(n,s);
     if(j.returning){j.docked=d<8;j.returning=false;n.path=[];}
@@ -256,6 +279,14 @@ const OFFICE3=(()=>{
       const u=j.clock%cycle;
       if(u<duration){n.activity=id;n.activityPhase=u/duration;}
     };
+    if(j.ref && refBroken(j.ref)){
+      if(t==='rounds'||t==='inspect'||t==='service'){
+        const other=j.x===j.home.x&&j.y===j.home.y?j.second:j.home;
+        if(other && !refBroken(other.ref)){target(n,other);return;}
+      }
+      loop('survey',6,3);
+      return;
+    }
     if(t==='rounds'||t==='inspect'||t==='service'){
       j.hold+=dt;
       if(j.hold>(t==='rounds'?4:7))target(n,j.x===j.home.x&&j.y===j.home.y?j.second:j.home);

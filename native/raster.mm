@@ -3,6 +3,7 @@
 #import <Foundation/Foundation.h>
 #import <CoreText/CoreText.h>
 #import <CoreGraphics/CoreGraphics.h>
+#import <Carbon/Carbon.h>
 #include "bridge.h"
 #include <unordered_map>
 #include <memory>
@@ -397,5 +398,48 @@ double Raster::paint(const Args& args){
         return 0;
     }
     return draw_command(*canvas,store->text,code,args);
+}
+
+void set_macos_game_input(bool active){
+    if(![NSThread isMainThread])return;
+    static id activity=nil;
+    static TISInputSourceRef saved_source=nullptr;
+    static bool defaults_set=false;
+    if(!defaults_set){
+        defaults_set=true;
+        [[NSUserDefaults standardUserDefaults] registerDefaults:@{@"ApplePressAndHoldEnabled": @NO}];
+    }
+    if(active){
+        if(!activity){
+            activity=[[NSProcessInfo processInfo]
+                beginActivityWithOptions:(NSActivityUserInitiatedAllowingIdleSystemSleep|NSActivityLatencyCritical)
+                reason:@"Shitty Mouse real-time gameplay input"];
+        }
+        TISInputSourceRef cur=TISCopyCurrentKeyboardInputSource();
+        if(cur){
+            CFStringRef type=(CFStringRef)TISGetInputSourceProperty(cur,kTISPropertyInputSourceType);
+            const bool is_layout=type&&CFEqual(type,kTISTypeKeyboardLayout);
+            CFBooleanRef ascii=(CFBooleanRef)TISGetInputSourceProperty(cur,kTISPropertyInputSourceIsASCIICapable);
+            if(!is_layout||!ascii||!CFBooleanGetValue(ascii)){
+                TISInputSourceRef en=TISCopyCurrentASCIICapableKeyboardLayoutInputSource();
+                if(en){
+                    if(!saved_source)saved_source=(TISInputSourceRef)CFRetain(cur);
+                    TISSelectInputSource(en);
+                    CFRelease(en);
+                }
+            }
+            CFRelease(cur);
+        }
+    }else{
+        if(saved_source){
+            TISSelectInputSource(saved_source);
+            CFRelease(saved_source);
+            saved_source=nullptr;
+        }
+        if(activity){
+            [[NSProcessInfo processInfo] endActivity:activity];
+            activity=nil;
+        }
+    }
 }
 }

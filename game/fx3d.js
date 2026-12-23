@@ -1688,6 +1688,11 @@ const FX3 = (function(){
 
   function updateBubbles(state, dt){
     bubbleShown = 0;
+    // Godot 原生 2D Retina HUD（ui/tracker.gd speech_bubbles）直接绘制高清对话气泡，关闭模糊的 3D Sprite 气泡避免重影！
+    if (typeof Tide !== 'undefined'){
+      for (let i = 0; i < bubbleSprites.length; i++) bubbleSprites[i].visible = false;
+      return;
+    }
     const npcs=state?.riders?.length ? state.riders.concat(state.npcs||[]) : state?.npcs||[];
     const cam = camera.position;
 

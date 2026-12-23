@@ -249,7 +249,7 @@ func _dispatch(command: Array) -> void:
 				elif command[1]=="badges":
 					show_badges(modal=="over")
 				else:
-					show_journal(3 if modal=="title" else 2 if modal=="over" else 0)
+					show_journal(4 if modal=="title" else 3 if modal=="over" else 0)
 			else:
 				if panel in ["journal","badges"] and journal_quick and command[1]=="":
 					journal_quick=false
@@ -263,21 +263,24 @@ func _dispatch(command: Array) -> void:
 			badge_page=clampi(badge_page+int(command[1]),0,badge_sheets.size()-1)
 		"badge_task":
 			game.enqueue(command)
-			show_journal(0)
+			show_journal(1)
 		"book_scroll":
 			journal_page=clampi(journal_page+int(command[1]),0,journal_limit)
 		"book_catalog":
 			journal_catalog=not journal_catalog
 			journal_page=0
 		"chain_page":
-			show_journal(2)
+			show_journal(3)
 			for entry in data.book.report.chains:
 				if entry.id==command[1]:
 					break
 				journal_page+=ceili(entry.steps.size()/7.)
 		"task_pin":
-			if panel=="journal" and journal_tab==1:
+			if panel=="journal" and journal_tab==2:
 				journal_marked=command[1]
+				game.enqueue(command)
+		"story_pin":
+			if panel=="journal" and journal_tab==0:
 				game.enqueue(command)
 		"apply":
 			dialog=""
@@ -544,11 +547,16 @@ func _key(code: int,on: bool,echo: bool=false) -> void:
 			_dispatch(["book_tab",journal_tab+(-1 if code==KEY_LEFT else 1)])
 		elif code in [KEY_UP,KEY_DOWN,KEY_PAGEUP,KEY_PAGEDOWN]:
 			_dispatch(["book_scroll",-1 if code in [KEY_UP,KEY_PAGEUP] else 1])
-		elif journal_tab==0 and modal=="pause" and not journal_catalog and code in [KEY_R,KEY_H]:
+		elif journal_tab==0 and modal=="pause" and code>=KEY_1 and code<=KEY_6:
+			var srows: Array = data.book.get("story", [])
+			var sidx: int = int(journal_page)*6+int(code)-KEY_1
+			if sidx < srows.size() and not bool(srows[sidx].get("done", false)):
+				_dispatch(["story_pin", str(srows[sidx].get("id", ""))])
+		elif journal_tab==1 and modal=="pause" and not journal_catalog and code in [KEY_R,KEY_H]:
 			_dispatch(["task","swap" if code==KEY_R else "hide"])
-		elif journal_tab==0 and modal!="title" and code==KEY_TAB:
+		elif journal_tab==1 and modal!="title" and code==KEY_TAB:
 			_dispatch(["book_catalog"])
-		elif journal_tab==1 and modal=="pause" and code>=KEY_1 and code<=KEY_8 and journal_page*8+code-KEY_1<data.book.challenges.size():
+		elif journal_tab==2 and modal=="pause" and code>=KEY_1 and code<=KEY_8 and journal_page*8+code-KEY_1<data.book.challenges.size():
 			_dispatch(["task_pin",data.book.challenges[journal_page*8+code-KEY_1][0]])
 		return
 	if not panel and not confirming and code==KEY_J and modal in ["play","pause","title","over"]:

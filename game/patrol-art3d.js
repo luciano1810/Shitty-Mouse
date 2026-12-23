@@ -67,12 +67,14 @@ const PATROL_ART=(function(){
     panel(chest,'#76f4f1',-.104,.435,.157,.054,.018,.007);
     addPart(chest,cylG(.005,.006,.108,6),navy,-.128,.507,.134);
     for(let i=0;i<3;i++)panel(chest,'#586678',-.104,.375+i*.011,.157,.052,.005,.005);
-    const gear=skinOf(parts,matBody());
+    const gearMat=matBody();
+    const gear=skinOf(parts,gearMat);
     gear.name='patrol:uniform';human.group.add(gear);
     const hands=[[left,leftElbow,-1],[right,rightElbow,1]];
     const end=new V3(),pole=new V3(),inv=new Q4(),palm=new V3();
     let held=0;
     function update(actor,dt,a,wind,active){
+      gearMat.color.setHex(actor.charred?0x262220:0xffffff);
       human.update(actor,dt);
       held=a?.hit?Math.min(1,held+dt*4.4):0;
       if(!a)return;
@@ -335,7 +337,10 @@ const PATROL_ART=(function(){
     beacon.castShadow=false;
     group.add(mark,beacon);
     function update(actor,dt){
-      const alert=actor.engaged && actor.state!=='slip';
+      const disabled=actor.dead || actor.launched || actor.burning || actor.onFire ||
+        actor.state==='slip' || actor.state==='downed' || actor.state==='burn' ||
+        actor.state==='poopBuried' || actor.state==='poopFaint';
+      const alert=actor.engaged && !disabled;
       const a=alert?actor.attack:null;
       const active=a?.phase==='active',progress=a?clamp(a.progress,0,1):0;
       const wind=active?1:progress;

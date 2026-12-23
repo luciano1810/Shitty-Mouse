@@ -161,7 +161,14 @@ const LIGHT3=(()=>{
     const gain=headlightsGain(v);
     if(best && gain>.01){
       // The instance matrix includes road grade, suspension, yaw and scale.
-      if(best.mesh)best.mesh.getMatrixAt(best.id.lightIndex,carMatrix);
+      if(best.mesh && best.mesh._tideTrs){
+        const trs=best.mesh._tideTrs, o=best.id.lightIndex*9;
+        const _p=best._hlP||(best._hlP=new THREE.Vector3());
+        const _s=best._hlS||(best._hlS=new THREE.Vector3());
+        const _q=best._hlQ||(best._hlQ=new THREE.Quaternion());
+        const _e=best._hlE||(best._hlE=new THREE.Euler(0,0,0,'YXZ'));
+        carMatrix.compose(_p.set(trs[o],trs[o+1],trs[o+2]),_q.setFromEuler(_e.set(trs[o+4],trs[o+3],trs[o+5],'YXZ')),_s.set(trs[o+6],trs[o+7],trs[o+8]));
+      }else if(best.mesh)best.mesh.getMatrixAt(best.id.lightIndex,carMatrix);
       else carMatrix.makeRotationY(best.a).setPosition(best.x,best.y,best.z);
       const {side,y,nose}=best.mount;
       for(let i=0;i<2;i++){

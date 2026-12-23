@@ -316,10 +316,21 @@ const CITYIMPACT=(function(){
     G.carCrashes++;questTick('carcrash',1);
     if(fromRat)PURSUIT.record('carCrashes',null,{indirect,asset,at});
   }
-  function registerWreck(p,yaw,withVehicle=true){
-    const wreck=withVehicle?{exploded:true,vx:Math.sin(yaw),vy:Math.cos(yaw)}:null;
-    if(typeof Response3!=='undefined')Response3.obstruction({...p,base:p.y,scope:'street',wreck});
-    return wreck;
+  function registerWreck(p,yaw,kind,len,wid){
+    const wreck={x:p.x,z:p.z,base:p.y,scope:'street',kind,len,wid,yaw,exploded:true};
+    WRECK3.parkCarWreck(wreck,true);
+    Response3.obstruction({...p,base:p.y,scope:'street',wreck});
+    wrecks.push({wreck});
+  }
+  function markTrainHazard(p,yaw,len,wid){
+    if(typeof CL3==='undefined'||!CL3.markHazard||p.y>2.0)return;
+    const dx=Math.cos(yaw),dz=-Math.sin(yaw);
+    const off=Math.max(2.9,(len||6.9)*.42);
+    const rMid=Math.max(3.2,(wid||2.08)*.5+2.0);
+    const rEnd=Math.max(2.8,(wid||2.08)*.5+1.7);
+    CL3.markHazard(p.x,p.z,rMid,p.y);
+    CL3.markHazard(p.x+dx*off,p.z+dz*off,rEnd,p.y);
+    CL3.markHazard(p.x-dx*off,p.z-dz*off,rEnd,p.y);
   }
   function secondaryCar(c,mesh,fromRat){
     if(!c.active||c.effect?.exploded)return;
@@ -327,9 +338,7 @@ const CITYIMPACT=(function(){
     if(!c.effect?.crashed)wreckCar(fromRat,c.claimAsset,p,true);
     if(c.effect)c.effect.lost=true;
     c.active=false;c.effect=null;stats.secondary++;
-    const wreck=registerWreck(p,c.yaw,true);
-    wrecks.push({p,wreck,train:false,length:mesh.len*c.scale,width:mesh.wid*c.scale,
-      yaw:c.yaw+Math.PI/2,color:'#'+c.color.getHexString(),spin:-.14,at:time});
+    registerWreck(p,c.yaw,c.type,mesh.len*c.scale,mesh.wid*c.scale);
     blast({...p,base:p.y,fromRat},false);scatter(p,'#5c6369',9,1);
   }
   function land(b,floor){
@@ -375,6 +384,7 @@ const CITYIMPACT=(function(){
       b.targetRoll=clamp(b.roll+(Math.abs(b.roll)<.38?b.side*.52:b.side*.18),-1.48,1.48);
       b.targetPitch=clamp(b.pitch*.32,-.28,.34);
       if(typeof WRECK3!=='undefined')WRECK3.scar({...p,base:p.y,scope:'street'},'metal');
+      if(!floor.deck)markTrainHazard(p,b.yaw,b.length,b.width);
       scatter(p,b.color,22,1.48);
       scatter(p,'#474d54',16,1.32);
     }else{
@@ -410,6 +420,13 @@ const CITYIMPACT=(function(){
             WRECK3.plume(sp,'dust',.85,.95);
           }
           street(p,1.85,b.fromRat);
+          CL3?.impactCars?.(p.x,p.y,p.z,2.35,(c,mesh)=>secondaryCar(c,mesh,b.fromRat));
+        }
+        if(b.rest<=0&&p.y<2.0){
+          const dx=Math.cos(b.yaw),dz=-Math.sin(b.yaw),off=(b.length||6.9)*.34;
+          CL3?.impactCars?.(p.x,p.y,p.z,2.2,(c,mesh)=>secondaryCar(c,mesh,b.fromRat));
+          CL3?.impactCars?.(p.x+dx*off,p.y,p.z+dz*off,1.85,(c,mesh)=>secondaryCar(c,mesh,b.fromRat));
+          CL3?.impactCars?.(p.x-dx*off,p.y,p.z-dz*off,1.85,(c,mesh)=>secondaryCar(c,mesh,b.fromRat));
         }
       }else{
         b.roll*=k;b.pitch*=k;
@@ -567,16 +584,15 @@ const CITYIMPACT=(function(){
       if(!b.wet){
         if(b.train){
           // 保留真实三维列车车厢残骸倾卧在路面弹坑中，并登记道路事故响应与冒烟残骸批次。
-          if(b.flying&&p.y<2.5)registerWreck(p,m.rotation.y,false);
+          if(b.flying&&p.y<2.5)Response3.obstruction({...p,base:p.y,scope:'street'});
+          markTrainHazard(p,b.yaw,b.length,b.width);
           restingTrains.push({model:m,p:{...p},baseY:p.y,body:b});
-          wrecks.push({p:{...p},wreck:null,train:true,keepModel:true,length:b.length,width:b.width,
+          wrecks.push({p:{...p},train:true,length:b.length,width:b.width,
             yaw:m.rotation.y,color:b.color,spin:.18*b.side,at:time});
           if(typeof WRECK3!=='undefined')
             WRECK3.plume({x:p.x,y:p.y+1.05,z:p.z,base:p.y,scope:'street'},'wreck',16,1.75);
         }else{
-          const wreck=registerWreck(p,m.rotation.y,true);
-          wrecks.push({p:{...p},wreck,train:false,length:b.length,width:b.width,
-            yaw:m.rotation.y+Math.PI/2,color:b.color,spin:-.16*b.flip,at:time});
+          registerWreck(p,m.rotation.y,b.asset?.kind||'sedan',b.length,b.width);
           if(typeof WRECK3!=='undefined')
             WRECK3.plume({x:p.x,y:p.y+.49,z:p.z,base:p.y,scope:'street'},'wreck',10,1);
           retire(b);
@@ -594,45 +610,26 @@ const CITYIMPACT=(function(){
       }
     }
     for(let i=wrecks.length-1;i>=0;i--)
-      if(wrecks[i].wreck?.towed||!wrecks[i].train&&!wrecks[i].wreck?.responding&&time-wrecks[i].at>39)
+      if(wrecks[i].wreck?.towed)
         wrecks.splice(i,1);
-    if(wrecks.length>56)wrecks.splice(0,wrecks.length-56);
+    // Only train smoke markers can age out independently of towing.
+    if(wrecks.length>56){
+      const marker=wrecks.findIndex(w=>w.train);
+      if(marker>=0)wrecks.splice(marker,1);
+    }
     if(focus && time>=focus.until && blend<.01)focus=null;
   }
   function render(part,smoke,debris){
     for(const w of wrecks){
-      let {x,y,z}=w.p;
-      const tow=w.wreck?.tow;
-      if(tow){x+=tow.x;y+=tow.lift;z+=tow.z;}
-      if(!near(w.p))continue;
-      let a=w.yaw,spin=w.spin;
-      if(tow && tow.align>0 && tow.yaw!=null){
-        const target=tow.yaw+Math.PI/2;
-        a+=Math.atan2(Math.sin(target-a),Math.cos(target-a))*tow.align;
-        spin*=(1-tow.align);
-      }
-      const c=Math.cos(a),s=-Math.sin(a),l=w.length,d=w.width,h=w.train?1:.49;
-      if(w.keepModel){
-        // 三维车厢本体已保留在现场，这里仅补充车底焦黑烟迹与散落脱落的转向架/轮轴残件。
-        part(smoke,x,y+.04,z,l*.84,.09,d*1.08,'#262321',a);
-        for(const k of [-1,1]){
-          const bx=x+c*k*l*.31-s*k*d*.58,bz=z+s*k*l*.31+c*k*d*.58;
-          part(debris,bx,y+.21,bz,1.18,.28,.54,'#384049',a+.38*k,spin*k);
-          part(debris,x-c*k*l*.22+s*k*d*.66,y+.12,z-s*k*l*.22-c*k*d*.66,.74,.09,.44,w.color,a-.5*k,.14*k);
-        }
-        continue;
-      }
-      part(smoke,x,y+.035,z,l*.62,.084,d*.82,'#302e2c',a);
-      part(debris,x,y+h*.35,z,l*.89,h*.59,d*.92,'#433e39',a,spin*.46);
+      if(!w.train||!near(w.p))continue;
+      const {x,y,z}=w.p,a=w.yaw,c=Math.cos(a),s=-Math.sin(a),l=w.length,d=w.width;
+      // 三维车厢本体已保留在现场，这里仅补充车底焦黑烟迹与散落脱落的转向架/轮轴残件。
+      part(smoke,x,y+.04,z,l*.84,.09,d*1.08,'#262321',a);
       for(const k of [-1,1]){
-        part(debris,x-s*k*d*.43,y+h*.64,z+c*k*d*.43,l*.71,h*.65,.13,w.color,a,spin*k*.72);
-        part(debris,x+c*k*l*.38,y+h*.46,z+s*k*l*.38,l*.24,h*.42,d*.96,'#716764',a,spin*k);
-        for(let j=0;j<3;j++){
-          const off=(j-1)*l*.19;
-          part(debris,x+c*off-s*k*d*.47,y+.79*h,z+s*off+c*k*d*.47,l*.13,h*.24,.085,'#272e30',a,spin);
-        }
+        const bx=x+c*k*l*.31-s*k*d*.58,bz=z+s*k*l*.31+c*k*d*.58;
+        part(debris,bx,y+.21,bz,1.18,.28,.54,'#384049',a+.38*k,w.spin*k);
+        part(debris,x-c*k*l*.22+s*k*d*.66,y+.12,z-s*k*l*.22-c*k*d*.66,.74,.09,.44,w.color,a-.5*k,.14*k);
       }
-      part(debris,x+.14,y+.98*h,z,l*.58,.13,d*.74,'#80756d',a+.24,spin);
     }
     for(let i=chips.length-1;i>=0;i--){
       const a=chips[i],t=time-a.at,r=a.size,life=a.water?1.46:2.4;

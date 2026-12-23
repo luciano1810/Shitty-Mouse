@@ -10,7 +10,7 @@ const PURSUIT_UI = (function(){
   const gut=byId('gutStat'), slack=byId('slackStat');
   steps.innerHTML='<i></i>'.repeat(PURSUIT.tiers.length);
   document.body.classList.add('has-pursuit');
-  let run, lastLevel, lastLoss, lastNotice, lastStamina, upgradeUntil, lastType, typeUntil;
+  let run, lastLevel, lastLoss, lastNotice, lastStamina, lastType, typeUntil;
   const put=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
   function meter(node,percent,label,warn){
     const fill=node.querySelector('.bar i'), width=percent+'%';
@@ -23,12 +23,11 @@ const PURSUIT_UI = (function(){
     if(p!==run){
       run=p;
       lastLevel=lastLoss=lastStamina=lastType=lastNotice=undefined;
-      upgradeUntil=typeUntil=0;
+      typeUntil=0;
       type.hidden=noise.hidden=notice.hidden=true;
       document.body.classList.remove('pursuit-alert');
     }
     if(lastLevel!==p.level){
-      if(lastLevel!=null && p.level>lastLevel)upgradeUntil=now+3.2;
       lastLevel=p.level;
       [...steps.children].forEach((el,i)=>el.classList.toggle('on',i<p.level));
       steps.setAttribute('aria-label','追击 '+p.level+' 级');
@@ -72,26 +71,24 @@ const PURSUIT_UI = (function(){
         if (!threat || threat.attack.phase !== 'windup' || a.progress > threat.attack.progress) threat = u;
       } else if (!threat && (u.role==='vacuum' || u.altitude)) threat = u;
     }
-    const seconds=Math.ceil(p.markUntil-now),duty=p.watch?.alert;
-    const alert = threat ? threat.role : seconds>0 ? 'mark'+seconds :
-      now<duty?.until ? 'watch'+duty.role : now<upgradeUntil ? p.level : null;
+    const marked=p.markUntil>now,duty=p.watch?.alert;
+    const alert = threat ? threat.role : marked ? 'mark' :
+      now<duty?.until ? 'watch'+duty.role : null;
     if (lastNotice === alert) return;
     lastNotice = alert;
     notice.hidden = alert == null;
     document.body.classList.toggle('pursuit-alert', !notice.hidden);
     if (notice.hidden) return;
-    notice.classList.toggle('danger', !!threat || seconds>0);
+    notice.classList.toggle('danger', !!threat || marked);
     let title;
     if(threat){
       const role=PURSUIT.info(threat.role);
       title=role.warning || '快躲！'+role.name;
-    }else if(seconds>0){
-      title='位置已暴露 · '+seconds+' 秒';
-    }else if(now<duty?.until){
+    }else if(marked){
+      title='位置已暴露';
+    }else{
       const role=PURSUIT.info(duty.role);
       title=role.name+'发现了你';
-    }else{
-      title='追击升级！';
     }
     notice.firstElementChild.textContent=title;
     notice.lastElementChild.textContent='';

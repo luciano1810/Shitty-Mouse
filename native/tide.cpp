@@ -515,6 +515,126 @@ public:
             dest[15]=(rgb&&stride==4?colors[stride*i+3]:1.f)*(faded?fades[i]:1.f);
         }
     }
+    // Cross-platform compact TRS batch unpacker (macOS JSC + Windows/Linux TIDE_PORTABLE):
+    // 9 floats per instance [px,py,pz, yaw,rx,rz, sx,sy,sz] with Three.js YXZ Euler order.
+    void batch_trs(const Args &a){
+        const int id=a.num(1),gid=a.num(2),n=a.num(3),stride=a.num(6);
+        if(n<1||n>1000000||!a.copy(4,matrices,n*9)||matrices.size()<size_t(n)*9)return;
+        const bool rgb=(stride==3||stride==4)&&a.copy(5,colors,n*stride)&&colors.size()>=size_t(n)*stride;
+        const bool faded=a.copy(7,fades,n)&&fades.size()>=size_t(n);
+        auto mi=meshes.find(gid);if(mi==meshes.end())return;
+        auto &b=batches[id];b.seen=epoch;
+        if(b.mm.is_null()){
+            b.mm.instantiate();
+            b.mm->set_transform_format(MultiMesh::TRANSFORM_3D);b.mm->set_use_colors(true);
+        }
+        if(b.mesh!=gid){
+            b.mesh=gid;
+            b.mm->set_mesh(mi->second.mesh);
+            if(b.shadow_mm.is_valid()){
+                b.shadow_mesh=gid;
+                b.shadow_mm->set_mesh(mi->second.mesh);
+            }
+        }
+        b.source.resize(n*16);b.changed=true;b.shadow_changed=true;b.bounds_valid=false;
+        float *dest=b.source.data();
+        const float *src=matrices.data();
+        for(int i=0;i<n;i++,dest+=16,src+=9){
+            const float px=src[0],py=src[1],pz=src[2];
+            const float yaw=src[3],rx=src[4],rz=src[5];
+            const float scx=src[6],scy=src[7],scz=src[8];
+            if(scx==0.f&&scy==0.f&&scz==0.f){
+                memset(dest,0,12*sizeof(float));
+            }else if(rx==0.f&&rz==0.f){
+                const float cy=cosf(yaw),sy=sinf(yaw);
+                dest[0]=cy*scx;  dest[1]=0.f;  dest[2]=sy*scz;  dest[3]=px;
+                dest[4]=0.f;     dest[5]=scy;  dest[6]=0.f;     dest[7]=py;
+                dest[8]=-sy*scx; dest[9]=0.f;  dest[10]=cy*scz; dest[11]=pz;
+            }else if(rz==0.f){
+                const float cy=cosf(yaw),sy=sinf(yaw),cx=cosf(rx),sx=sinf(rx);
+                dest[0]=cy*scx;  dest[1]=sy*sx*scy; dest[2]=sy*cx*scz;  dest[3]=px;
+                dest[4]=0.f;     dest[5]=cx*scy;    dest[6]=-sx*scz;    dest[7]=py;
+                dest[8]=-sy*scx; dest[9]=cy*sx*scy; dest[10]=cy*cx*scz; dest[11]=pz;
+            }else{
+                const float cy=cosf(yaw),sy=sinf(yaw),cx=cosf(rx),sx=sinf(rx),cz=cosf(rz),sz=sinf(rz);
+                dest[0]=(cy*cz+sy*sx*sz)*scx;  dest[1]=(-cy*sz+sy*sx*cz)*scy; dest[2]=(sy*cx)*scz;  dest[3]=px;
+                dest[4]=(cx*sz)*scx;           dest[5]=(cx*cz)*scy;           dest[6]=(-sx)*scz;    dest[7]=py;
+                dest[8]=(-sy*cz+cy*sx*sz)*scx; dest[9]=(sy*sz+cy*sx*cz)*scy;  dest[10]=(cy*cx)*scz; dest[11]=pz;
+            }
+            dest[12]=rgb?colors[stride*i]:1.f;dest[13]=rgb?colors[stride*i+1]:1.f;
+            dest[14]=rgb?colors[stride*i+2]:1.f;
+            dest[15]=(rgb&&stride==4?colors[stride*i+3]:1.f)*(faded?fades[i]:1.f);
+        }
+    }
+    // Cross-platform compact road-wheel batch generator (16 floats per car -> 4..8 wheels in C++):
+    // [cx,cy,cz, heading,slope,sc, roll,steer, track,R,tire, nAxles, z0,z1,z2,z3]
+    void batch_wheels(const Args &a){
+        const int id=a.num(1),gid=a.num(2),cars=a.num(3),total=a.num(5);
+        if(cars<1||total<1||total>1000000||!a.copy(4,matrices,cars*16)||matrices.size()<size_t(cars)*16)return;
+        auto mi=meshes.find(gid);if(mi==meshes.end())return;
+        auto &b=batches[id];b.seen=epoch;
+        if(b.mm.is_null()){
+            b.mm.instantiate();
+            b.mm->set_transform_format(MultiMesh::TRANSFORM_3D);b.mm->set_use_colors(true);
+        }
+        if(b.mesh!=gid){
+            b.mesh=gid;
+            b.mm->set_mesh(mi->second.mesh);
+            if(b.shadow_mm.is_valid()){
+                b.shadow_mesh=gid;
+                b.shadow_mm->set_mesh(mi->second.mesh);
+            }
+        }
+        b.source.resize(total*16);b.changed=true;b.shadow_changed=true;b.bounds_valid=false;
+        float *dest=b.source.data();
+        const float *src=matrices.data();
+        int written=0;
+        for(int c=0;c<cars;c++,src+=16){
+            const float px=src[0],py=src[1],pz=src[2];
+            const float heading=src[3],slope=src[4],sc=src[5];
+            const float roll=src[6],steer=src[7],track=src[8],R=src[9],tire=src[10];
+            const int nAx=std::clamp(int(src[11]),0,4);
+            const float cy=cosf(heading),sy=sinf(heading);
+            const float cx=slope!=0.f?cosf(-slope):1.f,sx=slope!=0.f?sinf(-slope):0.f;
+            // Parent 3x4 = Translate(px,py,pz) * Ry(heading) * Rx(-slope) * Scale(sc)
+            const float p00=cy*sc,  p01=sy*sx*sc, p02=sy*cx*sc;
+            const float p10=0.f,    p11=cx*sc,    p12=-sx*sc;
+            const float p20=-sy*sc, p21=cy*sx*sc, p22=cy*cx*sc;
+            const float cr=cosf(roll),sr=sinf(roll);
+            const bool hasSteer=steer!=0.f;
+            const float cs=hasSteer?cosf(steer):1.f,ss=hasSteer?sinf(steer):0.f;
+            const int front=hasSteer?(nAx-1):-1;
+            for(int ai=0;ai<nAx;ai++){
+                const float za=src[12+ai];
+                // Local wheel rotation*scale: Ry(steer_if_front) * Rx(roll) * Scale(tire, R, R)
+                float w00,w01,w02,w10,w11,w12,w20,w21,w22;
+                if(ai==front){
+                    w00=cs*tire;  w01=ss*sr*R; w02=ss*cr*R;
+                    w10=0.f;      w11=cr*R;    w12=-sr*R;
+                    w20=-ss*tire; w21=cs*sr*R; w22=cs*cr*R;
+                }else{
+                    w00=tire; w01=0.f;  w02=0.f;
+                    w10=0.f;  w11=cr*R; w12=-sr*R;
+                    w20=0.f;  w21=sr*R; w22=cr*R;
+                }
+                const float r00=p00*w00+p01*w10+p02*w20, r01=p00*w01+p01*w11+p02*w21, r02=p00*w02+p01*w12+p02*w22;
+                const float r10=p10*w00+p11*w10+p12*w20, r11=p10*w01+p11*w11+p12*w21, r12=p10*w02+p11*w12+p12*w22;
+                const float r20=p20*w00+p21*w10+p22*w20, r21=p20*w01+p21*w11+p22*w21, r22=p20*w02+p21*w12+p22*w22;
+                for(int side=-1;side<=1;side+=2){
+                    if(written>=total)break;
+                    const float lx=side*track;
+                    dest[0]=r00; dest[1]=r01; dest[2]=r02; dest[3]=p00*lx+p01*R+p02*za+px;
+                    dest[4]=r10; dest[5]=r11; dest[6]=r12; dest[7]=p10*lx+p11*R+p12*za+py;
+                    dest[8]=r20; dest[9]=r21; dest[10]=r22; dest[11]=p20*lx+p21*R+p22*za+pz;
+                    dest[12]=1.f; dest[13]=1.f; dest[14]=1.f; dest[15]=1.f;
+                    dest+=16; written++;
+                }
+            }
+        }
+        if(written<total){
+            memset(dest,0,size_t(total-written)*16*sizeof(float));
+        }
+    }
     // MultiMesh has one engine culling volume for the entire batch. Compact
     // its visible rows, preserving source order, colour and fade together.
     // For small/medium batches (n<=96), perform O(1) world-AABB frustum and
@@ -838,6 +958,8 @@ class TideRuntime:public Node3D {
             case 10:scene.pose(a);break;
             case 11:return scene.patch(a,false);
             case 12:scene.patch(a,true);break;
+            case 13:scene.batch_trs(a);break;
+            case 14:scene.batch_wheels(a);break;
         }
         return true;
     }
@@ -898,6 +1020,7 @@ protected:
         ClassDB::bind_method(D_METHOD("last_error"),&TideRuntime::last_error);
         ClassDB::bind_method(D_METHOD("metrics"),&TideRuntime::metrics);
         ClassDB::bind_method(D_METHOD("mix_audio","playback"),&TideRuntime::mix_audio);
+        ClassDB::bind_method(D_METHOD("set_game_input","active"),&TideRuntime::set_game_input);
         ClassDB::bind_method(D_METHOD("shutdown"),&TideRuntime::shutdown);
     }
 public:
@@ -1010,6 +1133,13 @@ public:
         audio.resize(n);
         backend->sound.generate(reinterpret_cast<float*>(audio.ptrw()),n);
         playback->push_buffer(audio);
+    }
+    void set_game_input(bool active){
+#ifndef TIDE_PORTABLE
+        set_macos_game_input(active);
+#else
+        (void)active;
+#endif
     }
     void shutdown(){
         if(loader.joinable())loader.join();

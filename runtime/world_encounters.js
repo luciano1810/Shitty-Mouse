@@ -10,7 +10,8 @@ const WorldEncounters=(()=>{
   const emitNews=(topic,at)=>Comedy.emit(topic,{at});
   const emitQuote=(key,at)=>Comedy.emit('quote',{key,at});
   const local=o=>o&&o.floor===G.floor&&!o.rail&&o.deckY==null&&!o.dead&&!o.launched;
-  const allowed=()=>G.running&&G3.started&&!G.over&&!G3.paused&&!G.inPipe&&!G.inHole&&!G.fall&&
+  const driveway=()=>typeof newBayRoads!=='undefined'&&newBayRoads.inDriveway();
+  const allowed=()=>!driveway()&&G.running&&G3.started&&!G.over&&!G3.paused&&!G.inPipe&&!G.inHole&&!G.fall&&
     !G.inBuilding?.riding&&!rat.stairway&&!rat.deck&&!BAYRAIL.active()&&!G3.catchState();
   const groundAt=(x,y)=>{
     if(G.inBuilding)return typeof CITYGAME!=='undefined'&&CITYGAME.floorBaseY?CITYGAME.floorBaseY():0;
@@ -210,13 +211,53 @@ const WorldEncounters=(()=>{
     else apply();
     return at;
   }
-  // 统一流动车辆物理驱动：正常巡航礼让前车不穿模；触发失控后高速盲冲、撞飞沿途目标、撞墙/撞车真实破坏并冒烟翻停
+  // 统一接入 Response3 板车救援拖车机制：所有奇遇/巡游车辆（洒水车、环卫车、反诈车、花车、货车、教练车、婚车队、无人配送车）出事故后都会由板车吊装拖走
+  function dispatchEncounterTow(target,opts={}){
+    if(!target||target.towWreck||typeof Response3==='undefined'||!Response3.crash)return null;
+    const w={
+      x:target.x,y:target.y,deckY:target.baseY||0,
+      yaw:target.yaw||0,vx:0,vy:0,
+      w:(opts.len||4.4)*T,h:(opts.wid||1.68)*T,
+      kind:opts.kind||target.id||'sedan',
+      crashed:true,burning:0,exploded:false,
+      tow:null,towed:false,responding:false,ratCrash:true
+    };
+    target.towWreck=w;
+    Response3.crash(w);
+    return w;
+  }
+  function syncEncounterTow(target,mesh,restPitch,restRoll,evForExpire){
+    const w=target?.towWreck;
+    if(!w||!mesh)return false;
+    if(w.towed){
+      target.towed=true;
+      mesh.visible=false;
+      if(evForExpire)evForExpire.expire=Math.min(evForExpire.expire,now());
+      return true;
+    }
+    const tow=w.tow;
+    if(tow){
+      const align=tow.align||0;
+      const slopeScale=Math.max(0,1-align);
+      const baseYaw=target.yaw||0;
+      const yaw=tow.yaw!=null?baseYaw+Math.atan2(Math.sin(tow.yaw-baseYaw),Math.cos(tow.yaw-baseYaw))*align:baseYaw;
+      mesh.position.set(target.x/T+tow.x,target.baseY+.06*slopeScale+tow.lift,target.y/T+tow.z);
+      mesh.rotation.set(restPitch*slopeScale,yaw,restRoll*slopeScale);
+      return true;
+    }
+    mesh.position.set(target.x/T,target.baseY+.06,target.y/T);
+    mesh.rotation.set(restPitch,target.yaw||0,restRoll);
+    return false;
+  }
+  // 统一流动车辆物理驱动：正常巡航礼让前车不穿模；触发失控后高速盲冲、撞飞沿途目标、撞墙/撞车真实破坏并冒烟翻停，随后由板车统一拖走
   function tickRovingVehicle(ev,dt,opts={}){
     const m=ev.mesh;
     if(!m)return;
     const t=now();
     if(ev.crashed){
-      if(t-ev.crashAt<4.5&&t>=ev.smokeT){
+      const restRoll=(ev.runDrift>=0?1:-1)*.32;
+      syncEncounterTow(ev,m,-.14,restRoll,ev);
+      if(!ev.towWreck?.towed&&!ev.towWreck?.tow&&t-ev.crashAt<4.5&&t>=ev.smokeT){
         ev.smokeT=t+.68;
         if(typeof WRECK3!=='undefined'&&WRECK3.plume){
           WRECK3.plume({x:ev.x/T,y:ev.baseY+.65,z:ev.y/T,base:ev.baseY,scope:'street'},'dust',.6,.9);
@@ -235,8 +276,27 @@ const WorldEncounters=(()=>{
       if(!blockedAhead){
         const spd=opts.cruiseSpeed!=null?opts.cruiseSpeed:ev.speed;
         const nx=ev.x+fx*spd*dt*T,ny=ev.y+fz*spd*dt*T;
-        if(openSpot(nx,ny,18)){ev.x=nx;ev.y=ny;}
-        else ev.yaw+=P*.5;
+        const vehClear=(wx,wy)=>openSpot(wx,wy,18)&&
+          !(typeof CONTACT3!=='undefined'&&CONTACT3.ready&&CONTACT3.vehicleBlocked?.(wx,wy,22,1.65));
+        if(vehClear(nx,ny)){
+          ev.x=nx;ev.y=ny;ev._turnGoal=null;
+        }else{
+          // 平滑寻找畅通航向转向，不再原地瞬间 90° 甩头穿楼
+          if(ev._turnGoal==null){
+            let pickYaw=ev.yaw+P;
+            for(const off of [.45,-.45,.9,-.9,1.4,-1.4,P]){
+              const a=ev.yaw+off;
+              if(vehClear(ev.x+Math.sin(a)*2.6*T,ev.y+Math.cos(a)*2.6*T)){pickYaw=a;break;}
+            }
+            ev._turnGoal=pickYaw;
+          }
+          let diff=ev._turnGoal-ev.yaw;
+          while(diff>P)diff-=2*P;
+          while(diff<-P)diff+=2*P;
+          const stepYaw=Math.max(-3.0*dt,Math.min(3.0*dt,diff));
+          ev.yaw+=stepYaw;
+          if(Math.abs(diff)<.08)ev._turnGoal=null;
+        }
         ev.baseY=groundAt(ev.x,ev.y);
         m.position.set(ev.x/T,ev.baseY,ev.y/T);
         m.rotation.y=ev.yaw;
@@ -283,6 +343,8 @@ const WorldEncounters=(()=>{
         hitCar,hitMesh,label:opts.label||ev.name
       });
       if(opts.crashMsg)tell(ev,opts.crashMsg,'#ff9c5a',17);
+      const tw=dispatchEncounterTow(ev,{len:opts.len||4.5,wid:opts.wid||1.68,kind:opts.kind||ev.id});
+      if(tw&&tw.responding)ev.expire=Math.max(ev.expire,t+48);
       if(opts.onCrash)opts.onCrash(ev);
       return;
     }
@@ -647,9 +709,9 @@ const WorldEncounters=(()=>{
         idleLines:['快开！超时一分钟扣五百押金！'],disruptLines:['别管手捧花了！押金还能退吗？！']}]
     },
     roving_sofa_movers:{
-      id:'roving_sofa_movers',kind:'street',name:'路中摆烂的搬家师傅',
+      id:'roving_sofa_movers',kind:'street',name:'路边摆烂的搬家师傅',
       label:'碰倒脚手引发就地躺平',
-      announce:'两位搬家师傅扛着三米沙发卡在路口，正认真讨论“要不今天干脆不搬了”。',
+      announce:'两位搬家师傅扛着三米沙发停在路边，正认真讨论“要不今天干脆不搬了”。',
       build:makeSofaMoversMesh,
       npcs:[
         {dx:-1.65,dz:0,look:'mover',ai:'mover_slacker',tag:'sitter',kindName:'搬家师傅',
@@ -761,6 +823,9 @@ const WorldEncounters=(()=>{
   // =========================================================
   // 寻址与生成逻辑（道路 / 街角 / 室内）
   // =========================================================
+  // Keep random stalls and their crowds off the station forecourts and
+  // portal approaches. The complex has its own floor-specific encounters.
+  const stationSite=(x,z)=>typeof newBayRoads!=='undefined'&&newBayRoads.site(x,z);
   function pickRoadLane(){
     const rx=rat.x/T,rz=rat.y/T,ry=groundAt(rat.x,rat.y);
     const cands=[];
@@ -774,26 +839,40 @@ const WorldEncounters=(()=>{
     if(cands.length){
       const c=cands[Math.floor(Math.random()*cands.length)];
       const tx=c.x-Math.sin(c.yaw)*9,tz=c.z-Math.cos(c.yaw)*9;
-      if(openSpot(tx*T,tz*T,14))return {x:tx*T,y:tz*T,yaw:c.yaw};
+      if(!stationSite(tx,tz)&&isRoad(tx,tz)&&openSpot(tx*T,tz*T,14))return {x:tx*T,y:tz*T,yaw:c.yaw};
     }
     for(let i=0;i<24;i++){
       const a=Math.random()*TAU2,d=20+Math.random()*20;
       const tx=rx+Math.cos(a)*d,tz=rz+Math.sin(a)*d;
-      if(!isRoad(tx,tz)||!openSpot(tx*T,tz*T,14))continue;
+      if(stationSite(tx,tz)||!isRoad(tx,tz)||!openSpot(tx*T,tz*T,14))continue;
       let yaw=0;
       for(const y of [0,P/2,P,-P/2])if(isRoad(tx+Math.sin(y)*4,tz+Math.cos(y)*4)){yaw=y;break;}
       return {x:tx*T,y:tz*T,yaw};
     }
     return null;
   }
-  function pickStreetSpot(){
+  function spacedFromEvents(spot){
+    const district=typeof DistrictPlay!=='undefined'?DistrictPlay.activeEvent():null;
+    return !outdoorEvts.some(o=>gap(o,spot)<18*T)&&(!district||gap(district,spot)>=16*T);
+  }
+  function pickStreetSpot(mesh,spec){
     const rx=rat.x/T,rz=rat.y/T;
-    for(let i=0;i<28;i++){
+    const dynamic=typeof spec.npcs==='function';
+    const fits=dynamic?null:EventNPCs.streetFootprint(mesh,spec.npcs);
+    let fallback=null;
+    for(let i=0;i<80;i++){
       const a=Math.random()*TAU2,d=18+Math.random()*20;
-      const wx=(rx+Math.cos(a)*d)*T,wy=(rz+Math.sin(a)*d)*T;
-      if(openSpot(wx,wy,14))return {x:wx,y:wy,yaw:Math.random()*TAU2};
+      const tx=rx+Math.cos(a)*d,tz=rz+Math.sin(a)*d;
+      const spot={x:tx*T,y:tz*T,yaw:Math.floor(Math.random()*4)*P/2};
+      if(stationSite(tx,tz)||!spacedFromEvents(spot))continue;
+      if(dynamic)spot.npcDefs=spec.npcs({...spot,id:spec.id,kind:spec.kind,mesh});
+      const check=fits||EventNPCs.streetFootprint(mesh,spot.npcDefs);
+      if(!check(spot.x,spot.y,spot.yaw))continue;
+      const cell=tileFloorKind(Math.floor(tx),Math.floor(tz));
+      if(cell==='y'||cell==='c'||cell==='z'||i>=24)return spot;
+      fallback=spot;
     }
-    return null;
+    return fallback;
   }
   function pickIndoorSpot(){
     const rx=rat.x/T,rz=rat.y/T;
@@ -806,7 +885,7 @@ const WorldEncounters=(()=>{
   }
   function indoorRoomKind(here){
     const b=here?.building;
-    if(!b)return null;
+    if(!b||b.newBay)return null;
     const prog=b.floors?.[here.level]?.program||'';
     const use=b.use||'',kind=b.kind||'',name=b.name||'';
     if(prog==='gym'||use==='gym'||/健身|体育馆/.test(name))return 'gym';
@@ -829,6 +908,8 @@ const WorldEncounters=(()=>{
     const ev=outdoorEvts[idx];
     if(!ev)return;
     ev._removed=true;
+    if(ev.towWreck){ev.towWreck.lost=true;ev.towWreck.towed=true;}
+    if(Array.isArray(ev.bots))for(const b of ev.bots)if(b.towWreck){b.towWreck.lost=true;b.towWreck.towed=true;}
     if(typeof EventNPCs!=='undefined')EventNPCs.clear(ev);
     if(root&&ev.mesh)root.remove(ev.mesh);
     outdoorEvts.splice(idx,1);
@@ -842,29 +923,25 @@ const WorldEncounters=(()=>{
   }
   function spawnEncounter(evId,overridePos){
     const spec=SPECS[evId];
-    if(!spec)return null;
+    if(driveway()||!spec||spec.kind==='indoor'&&G.inBuilding?.building?.newBay)return null;
     attachRoot();
     if(!root)return null;
     const isIndoor=spec.kind==='indoor';
     const maxOut=activeTheme().maxOutdoor||MAX_OUTDOOR;
     if(isIndoor)despawnIndoor();
-    else while(outdoorEvts.length>=maxOut)removeOutdoorAt(0);
+    const traffic=spec.kind==='roving'||spec.id==='roving_bots_deadlock';
+    const mesh=spec.build();
 
     let spot=overridePos;
     if(!spot){
       if(isIndoor)spot=pickIndoorSpot();
-      else if(spec.kind==='roving'||spec.id==='roving_bots_deadlock')spot=pickRoadLane()||pickStreetSpot();
-      else spot=pickStreetSpot();
-      // 室外高密度分布：保持 >=18m 间距，且与当前分区奇遇保持 >=16m，让街区随时有活整
-      if(!isIndoor&&spot){
-        if(outdoorEvts.some(o=>gap(o,spot)<18*T))return null;
-        const dEvt=typeof DistrictPlay!=='undefined'&&DistrictPlay.activeEvent&&DistrictPlay.activeEvent();
-        if(dEvt&&gap(dEvt,spot)<16*T)return null;
-      }
+      else if(traffic)spot=pickRoadLane();
+      else spot=pickStreetSpot(mesh,spec);
+      if(traffic&&spot&&!spacedFromEvents(spot))return null;
     }
-    if(!spot)return null;
+    if(!spot||!isIndoor&&stationSite(spot.x/T,spot.y/T))return null;
 
-    const mesh=spec.build();
+    if(!isIndoor)while(outdoorEvts.length>=maxOut)removeOutdoorAt(0);
     const baseY=spot.baseY!=null?spot.baseY:groundAt(spot.x,spot.y);
     mesh.position.set(spot.x/T,baseY,spot.y/T);
     mesh.rotation.y=spot.yaw||0;
@@ -884,7 +961,7 @@ const WorldEncounters=(()=>{
     // 自动将事件人物作为真实 G.npcs（带专属 AI）接入游戏 NPC 系统
     if(spec.npcs&&typeof EventNPCs!=='undefined'){
       const sy=Math.sin(ev.yaw),cy=Math.cos(ev.yaw);
-      const specs=(typeof spec.npcs==='function'?spec.npcs(ev):spec.npcs).map(sp=>({
+      const specs=(spot.npcDefs||(typeof spec.npcs==='function'?spec.npcs(ev):spec.npcs)).map(sp=>({
         ...sp,
         indoor:isIndoor,
         x:ev.x+(cy*(sp.dx||0)+sy*(sp.dz||0))*T,
@@ -999,6 +1076,9 @@ const WorldEncounters=(()=>{
       }
       case 'roving_wedding_convoy':{
         triggerImpact(ev,ev.x,ev.y,{r:2.6,amount:12,blast:true,glass:true,crashCars:true,shake:.5,col:'#ff8fa8',label:'租借婚车连环追尾'});
+        ev.crashed=true;ev.crashAt=now();
+        const tw=dispatchEncounterTow(ev,{len:4.2,wid:1.65,kind:'z4'});
+        if(tw&&tw.responding)ev.expire=Math.max(ev.expire,now()+48);
         tell(ev,'租来的婚车急刹连环追尾！新郎第一句话问的不是新娘，而是“押金还能退吗”！','#ff8fa8',18);
         for(let i=0;i<3;i++)dropFood(ev.x+(Math.random()-.5)*130,ev.y+(Math.random()-.5)*130,i%2?'milk':'cheese');
         for(const n of people)knockPerson(n,ev,'租车超时每分钟加收五百啊！！',2.8);
@@ -1120,17 +1200,18 @@ const WorldEncounters=(()=>{
     if(ev.id==='roving_sprinkler'){
       if(m.beacon)m.beacon.rotation.y+=dt*10;
       tickRovingVehicle(ev,dt,{
-        runSpeed:8.6,radius:2.7,amount:14,maxRun:2.4,
+        runSpeed:8.6,radius:2.7,amount:14,maxRun:2.4,len:4.6,wid:1.68,kind:'waterTruck',
         label:'失控洒水车撞毁路产',
         crashMsg:'洒水车撞毁路边设施翻停，水箱彻底决堤：“今日洒水 KPI 超额完成！”'
       });
       if(m.wheels&&!ev.crashed)m.wheels.forEach(w=>{w.rotation.x+=dt*(ev.disrupted?8.6:ev.speed)*3;});
       if(m.spray){
+        m.spray.visible=!ev.towWreck?.tow&&!ev.towWreck?.towed;
         const sc=ev.crashed?2.2:(ev.disrupted?(1.8+Math.sin(t*14)*.4):(1+Math.sin(t*8)*.12));
         m.spray.scale.set(sc,1,sc);
         if(ev.disrupted&&!ev.crashed)m.spray.rotation.y=Math.sin(t*9)*.7;
       }
-      if(t>=ev.nextPulse){
+      if(!ev.towWreck?.tow&&!ev.towWreck?.towed&&t>=ev.nextPulse){
         ev.nextPulse=t+.55;
         for(const poo of G.poops)if(poo&&poo.floor===0&&gap(poo,ev)<4.2*T){poo.r=Math.min(poo.r*1.12,42);poo.smear=.85;}
         for(const c of nearbyCats(ev.x,ev.y,4.4*T))stunCat(c,3.0,'被洒水车冲成落汤鸡！');
@@ -1175,11 +1256,14 @@ const WorldEncounters=(()=>{
           const foods=['coffee','cheese','rice','banana'];
           for(let k=0;k<2;k++)dropFood(b.x+(Math.random()-.5)*75,b.y+(Math.random()-.5)*75,foods[Math.floor(Math.random()*foods.length)]);
           tell(b,reason==='car'?'失控无人车撞上轿车：“抱歉，已送达！”':reason==='wall'?'失控无人车撞毁墙体设施：“已为您破墙配送，请给五星！”':'无人车过热翻车：“配送完成，谢谢惠顾。”','#ffae52',16);
+          const tw=dispatchEncounterTow(b,{len:1.8,wid:1.1,kind:'deliveryBot'});
+          if(tw&&tw.responding)ev.expire=Math.max(ev.expire,t+48);
         };
         for(const b of ev.bots){
           if(!b.mesh)continue;
           if(b.crashed){
-            if(t-b.crashAt<4.5&&t>=b.smokeT){
+            syncEncounterTow(b,b.mesh,-.22,b.tiltSign*.52,null);
+            if(!b.towWreck?.towed&&!b.towWreck?.tow&&t-b.crashAt<4.5&&t>=b.smokeT){
               b.smokeT=t+.65;
               if(typeof WRECK3!=='undefined'&&WRECK3.plume){
                 WRECK3.plume({x:b.x/T,y:b.baseY+.55,z:b.y/T,base:b.baseY,scope:'street'},'dust',.55,.85);
@@ -1227,6 +1311,7 @@ const WorldEncounters=(()=>{
           b.mesh.rotation.set(0,b.yaw,Math.sin(t*18)*.06);
           if(b.life>=2.8)wreckBot(b,b.x,b.y,'burnout',null,null);
         }
+        if(ev.bots.length&&ev.bots.every(b=>b.towWreck?.towed))ev.expire=Math.min(ev.expire,t);
       }
     }else if(ev.id==='roving_wedding_convoy'){
       if(!ev.disrupted){
@@ -1236,6 +1321,7 @@ const WorldEncounters=(()=>{
         if(m.car2)m.car2.position.z+=(-3.15-m.car2.position.z)*Math.min(1,dt*12);
         if(m.car3)m.car3.position.z+=(-6.1-m.car3.position.z)*Math.min(1,dt*10);
         if(m.groom)m.groom.rotation.x+=(.65-m.groom.rotation.x)*Math.min(1,dt*10);
+        syncEncounterTow(ev,m,0,0,ev);
       }
     }else if(ev.id==='roving_sofa_movers'){
       if(!ev.disrupted){
@@ -1364,6 +1450,7 @@ const WorldEncounters=(()=>{
   function update(dt){
     if(!G3.started||G.over||!G.running){if(root)root.visible=false;return;}
     if(run!==G.pursuit)reset();
+    if(driveway()){if(root)root.visible=false;return;}
     if(root)root.visible=!G.inBuilding?.riding&&!rat.stairway&&!rat.deck&&!BAYRAIL.active();
     if(G3.paused||!(dt>0)||(root&&!root.visible))return;
     const t=now();
@@ -1378,7 +1465,13 @@ const WorldEncounters=(()=>{
         const isCinema=!!(bld&&(bld.name==='星光影城'||bld.use==='cinema'));
         const isCh3Site=!!(bld&&typeof Chapter3CBD!=='undefined'&&Chapter3CBD.stage>=1&&Chapter3CBD.stage<4&&
           ['bld-downtown-004','bld-downtown-016','bld-downtown-006','bld-downtown-010'].includes(bld.id));
-        const rk=(isCinema||isCh3Site)?null:indoorRoomKind(G.inBuilding);
+        const isCh4Site=!!(bld&&typeof Chapter45MirrorMetro!=='undefined'&&Chapter45MirrorMetro.stage===1&&
+          ['bld-civic-park-120','bld-civic-park-121','bld-civic-park-123'].includes(bld.id));
+        const isCh78Site=!!(bld&&typeof Chapter78PortCape!=='undefined'&&Chapter78PortCape.activeStage>=1&&Chapter78PortCape.activeStage<3&&
+          Chapter78PortCape.STORY_BUILDING_IDS.includes(bld.id));
+        const isCh9Site=!!(bld&&typeof Chapter910SailFinale!=='undefined'&&Chapter910SailFinale.activeStage===1&&
+          Chapter910SailFinale.STORY_BUILDING_IDS.includes(bld.id));
+        const rk=(isCinema||isCh3Site||isCh4Site||isCh78Site||isCh9Site)?null:indoorRoomKind(G.inBuilding);
         if(rk&&Math.random()<.72){
           const map={
             dining:['indoor_food_photo','indoor_cafe_latte_art'],
@@ -1408,7 +1501,8 @@ const WorldEncounters=(()=>{
         }
         for(let i=outdoorEvts.length-1;i>=0;i--){
           const ev=outdoorEvts[i];
-          if(t>=ev.expire||gap(ev,rat)>78*T){
+          const awaitingTow=(ev.towWreck&&!ev.towWreck.towed)||ev.bots?.some(b=>b.towWreck&&!b.towWreck.towed);
+          if(!awaitingTow&&(t>=ev.expire||ev.towWreck?.towed||gap(ev,rat)>78*T)){
             removeOutdoorAt(i);
             nextOutT=Math.max(nextOutT,t+8+Math.random()*6);
           }else{
@@ -1420,8 +1514,20 @@ const WorldEncounters=(()=>{
     updateFX();
   }
 
+  function blocks(users){
+    if(G.inBuilding||G.floor)return;
+    for(const ev of outdoorEvts){
+      if(!ev||!ev.mesh||ev.towWreck?.towed)continue;
+      if(!(ev.speed>0)&&!ev.crashed&&!ev.disrupted)continue;
+      const yaw=ev.yaw||0,s=Math.sin(yaw),c=Math.cos(yaw);
+      const vx=ev.crashed?0:s*(ev.speed||0)*T, vy=ev.crashed?0:c*(ev.speed||0)*T;
+      const h=ev.baseY||0;
+      users.push({x:ev.x+s*1.2*T,y:ev.y+c*1.2*T,vx,vy,radius:1.25*T,height:h});
+      users.push({x:ev.x-s*1.2*T,y:ev.y-c*1.2*T,vx,vy,radius:1.25*T,height:h});
+    }
+  }
   return {
-    update,emit,offer,use,reset,
+    update,emit,offer,use,reset,blocks,
     ids:()=>Object.keys(SPECS),
     themes:()=>CITY_THEMES.slice(),
     theme:activeTheme,

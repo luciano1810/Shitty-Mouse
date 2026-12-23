@@ -13,7 +13,8 @@ const CITYCATS = (function(){
   function huntLimit(p){return hunters[p.level-1];}
   function pressure(p){
     // 一级内只扩大常住猫的索敌范围，不增派猫。二级之前分三次升温。
-    return p.level-1 + Number(p.loss>=15000) + Number(p.loss>=70000) + Number(p.loss>=150000);
+    const heat=p.region?.heat??p.loss;
+    return p.level-1 + Number(heat>=15000) + Number(heat>=70000) + Number(heat>=150000);
   }
   function available(c){
     return !c.dead && !c.onFire && c.stun<=0 && c.slideT<=0 && c.chaos<=0 && c.state!=='lured';
@@ -123,7 +124,7 @@ const CITYCATS = (function(){
     return spots;
   }
   const districts=new Set(),sleeping=new Map();
-  let run,grid,origin,refresh,wave,routes,unitRoutes,rooms,streetOrigin;
+  let run,grid,origin,refresh,wave,routes,unitRoutes,rooms,streetOrigin,lastForbidden=false;
   function sleep(c){
     const k=key(Math.floor(c.x/TILE/side),Math.floor(c.y/TILE/side));
     if(!sleeping.has(k))sleeping.set(k,[]);
@@ -243,7 +244,8 @@ const CITYCATS = (function(){
     }
     return paths;
   }
-  function route(a,paths=routes){
+  function route(a,paths){
+    if(paths===undefined)paths=routes??=explore(true);
     const path=[];
     for(let b=paths?.get(location(a))?.prev;b;b=b.prev)path.push({x:center(b.x),y:center(b.y)});
     return path;
@@ -263,9 +265,10 @@ const CITYCATS = (function(){
         anyCandidate=true; break;
       }
     }
-    routes=anyCandidate?explore(true,Math.min(26,Math.ceil(reach)+2)):new Map();
+    routes=anyCandidate?explore(true,Math.min(26,Math.ceil(reach)+2)):null;
+    lastForbidden=forbidden(rat.x/TILE,rat.y/TILE);
     for(const c of G.cats){
-      const d=routes.get(location(c))?.steps;
+      const d=routes?.get(location(c))?.steps;
       if(available(c) && d<=reach && range(c.visit||c.home,rat)<=maxHome){
         ready.push({c,steps:d-(c.hunt?2:0)-(earlyGrace?0:(Senses.sees(c,range(c,rat)*TILE)?6:0))});
       }
@@ -296,7 +299,7 @@ const CITYCATS = (function(){
       const c=G.cats[i];
       if(c.dead && c.deadT<=0 && !inView(c.x,c.y)){G.cats.splice(i,1);continue;}
       if(c.x===c.safeX && c.y===c.safeY)continue;
-      const forced=c.forcedStep || c.launched || c.slideT>0 || c.stun>0 || c.onFire;
+      const forced=c.forcedStep || c.avoidingFire || c.launched || c.slideT>0 || c.stun>0 || c.onFire;
       const wild=c.chaos>0 && !c.spicy;
       const driven=forced || !wild && (c.state==='chase' || c.state==='lured' && !c.laser);
       const routine=!driven && (wild || !c.returning || !c.displaced);
@@ -312,10 +315,10 @@ const CITYCATS = (function(){
     ensureArea();
     const next=pressure(run);
     const inSewer = typeof TideSewer!=='undefined' && TideSewer.active();
-    if(inSewer && routes.size){ routes.clear(); }
+    if(inSewer && routes){ routes=null; }
     if(!inSewer && !G.inPipe && !G.inHole && !G3.catchState() && rat.hidden<=0 &&
-        (grid!==MAP[G.floor].grid || next!==wave || G.t>=refresh || (G.t>=refresh-.16 && range(rat,origin)>4) ||
-         forbidden(rat.x/TILE,rat.y/TILE)!==(routes.size===0))){
+        (grid!==MAP[G.floor].grid || next!==wave || G.t>=refresh || range(rat,origin)>4 ||
+         forbidden(rat.x/TILE,rat.y/TILE)!==lastForbidden)){
       origin={x:rat.x,y:rat.y};
       grid=MAP[G.floor].grid;wave=next;refresh=G.t+.32;
       assign();

@@ -190,9 +190,9 @@ const G3 = (function(){
      遇到一次 dt 抖动就只剩 24ms，手感会变成“没顿”。
      下限 = 0.030（两帧），slip 是环境事件，故意不顿。 */
   const FEED_TABLE = {
-    poopLight: { stop: 0.030, kick: 0.32, shake: 0.55, flash: 0.05, power: 0.32, kind: 'poop', pulse: 'act' },
-    poopMid:   { stop: 0.040, kick: 0.58, shake: 0.90, flash: 0.08, power: 0.62, kind: 'poop', pulse: 'hit' },
-    poopFull:  { stop: 0.055, kick: 0.88, shake: 1.30, flash: 0.12, power: 1.00, kind: 'poop', pulse: 'hit' },
+    poopLight: { stop: 0.000, kick: 0.32, shake: 0.55, flash: 0.05, power: 0.32, kind: 'poop', pulse: 'act' },
+    poopMid:   { stop: 0.000, kick: 0.58, shake: 0.90, flash: 0.08, power: 0.62, kind: 'poop', pulse: 'hit' },
+    poopFull:  { stop: 0.045, kick: 0.88, shake: 1.30, flash: 0.12, power: 1.00, kind: 'poop', pulse: 'hit' },
     pounce:    { stop: 0.060, kick: 1.00, shake: 1.05, flash: 0.16, power: 0.85, kind: 'land', pulse: 'hit' },
     flip:      { stop: 0.040, kick: 0.40, shake: 0.50, flash: 0.05, power: 0.45, kind: 'flip', pulse: 'act' },
     pickup:    { stop: 0.030, kick: 0.28, shake: 0.34, flash: 0.03, power: 0.28, kind: 'flip', pulse: 'act' },
@@ -474,6 +474,11 @@ const G3 = (function(){
   function updateCatch(dt){
     const s = catchSeq;
     if (!s) return;
+    if (s.ref && (s.ref.dead || s.ref.launched || s.ref.onFire)){
+      releaseLift = s.lift;
+      endCatch(s);
+      return;
+    }
     s.t += dt;
 
     /* 反抗窗口：条子走完就判死 */
@@ -1080,7 +1085,7 @@ const G3 = (function(){
   };
 
   // 每次按键只排一发。一直按住可以跨过冷却，已松开的轻点仅在冷却末尾保留。
-  const TAP_BUFFER=.12;
+  const TAP_BUFFER=.24;
   let queuedCharge=null;
   function cancelChargeInput(){
     queuedCharge=null;
@@ -1146,6 +1151,18 @@ const G3 = (function(){
     if(!api.started||api.paused||G.over||CITYUI.isOpen()||Tide.railState()?.mode==='choose')return;
     joy.x=x;joy.y=y;joy.run=!!run;
     if(rx||ry)C3.controllerLook(rx,ry,dt);
+  };
+  api.padPoop = function(down){
+    if (!down){
+      liftCharge('pad');
+      return;
+    }
+    if (!api.started || api.paused || G.over || CITYUI.isOpen()) return;
+    if (catchSeq){
+      tryRebel();
+      return;
+    }
+    pressCharge('pad');
   };
   api.releaseController = function(){
     // A disconnected controller must not fire a charged action, nor release
@@ -1572,6 +1589,12 @@ const G3 = (function(){
      否则会出现「站在冰箱上却提示附近没东西」的反馈真空。 */
   function resolveFocus(){
     if(TIDE_RUNAWAY.active()||TIDE_ISLES.locked()){focusT=focusSpot=null;focusReach=false;return null;}
+    const roofEntry=ROOFS3.entry();
+    if(rat.deck?.roof||roofEntry){
+      const t=roofEntry||ROOFS3.offer();
+      focusT=t;focusReach=!!t;focusSpot=t?{x:t.x,y:t.y}:null;
+      return t&&{t,anchor:t.anchor,screen:projectAnchor(t.anchor),spot:focusSpot,reach:true};
+    }
     // Underground, ignore furniture and NPCs at the same street coordinates.
     if (typeof TideSewer !== 'undefined' && TideSewer.active()) {
       const t = TideSewer.offer();
@@ -1613,11 +1636,14 @@ const G3 = (function(){
       const opening=typeof OpeningScene!=='undefined' && OpeningScene.offer ? OpeningScene.offer() : null;
       const ch2=typeof Chapter2Arcade!=='undefined' && Chapter2Arcade.offer ? Chapter2Arcade.offer() : null;
       const ch3=typeof Chapter3CBD!=='undefined' && Chapter3CBD.offer ? Chapter3CBD.offer() : null;
+      const ch45=typeof Chapter45MirrorMetro!=='undefined' && Chapter45MirrorMetro.offer ? Chapter45MirrorMetro.offer() : null;
+      const ch78=typeof Chapter78PortCape!=='undefined' && Chapter78PortCape.offer ? Chapter78PortCape.offer() : null;
+      const ch910=typeof Chapter910SailFinale!=='undefined' && Chapter910SailFinale.offer ? Chapter910SailFinale.offer() : null;
       const sewerOff=typeof TideSewer!=='undefined' && TideSewer.offer ? TideSewer.offer() : null;
       const indoorSysOff=typeof TideIndoorSystems!=='undefined' && TideIndoorSystems.offer ? TideIndoorSystems.offer() : null;
       const ecoOff=typeof TideStreetEcology!=='undefined' && TideStreetEcology.offer ? TideStreetEcology.offer() : null;
-      const offer=sewerOff || press || opening || ch2 || ch3 || underCar || Pranks.offer() || indoorSysOff || ecoOff || (typeof DistrictPlay!=='undefined' && DistrictPlay.offer()) || (typeof WorldEncounters!=='undefined' && WorldEncounters.offer());
-      if(offer && withinReach(offer) && (offer.kind==='sewerExit' || offer.kind==='sewerEntry' || offer.kind==='indoorLandmark' || offer.kind==='indoorProgram' || offer.kind==='vignette' || offer.kind==='pressConference' || offer.kind==='openingBooth' || offer.kind==='openingPlaza' || offer.kind==='ch2Tea' || offer.kind==='ch2Van' || offer.kind==='ch2Cinema' || offer.kind==='ch3Ribbon' || offer.kind==='ch3Finance' || offer.kind==='ch3Mall' || offer.kind==='ch3Hotel' || offer.kind==='ch3TowerCopy' || offer.kind==='ch3Tower' || offer.kind==='carSabotage' || offer.rider || !hit || !withinReach(hit.t) ||
+      const offer=sewerOff || press || opening || ch2 || ch3 || ch45 || ch78 || ch910 || underCar || Pranks.offer() || indoorSysOff || ecoOff || (typeof DistrictPlay!=='undefined' && DistrictPlay.offer()) || (typeof WorldEncounters!=='undefined' && WorldEncounters.offer());
+      if(offer && withinReach(offer) && (offer.kind==='sewerExit' || offer.kind==='sewerEntry' || offer.kind==='indoorLandmark' || offer.kind==='indoorProgram' || offer.kind==='vignette' || offer.kind==='pressConference' || offer.kind==='openingBooth' || offer.kind==='openingPlaza' || offer.kind==='ch2Tea' || offer.kind==='ch2Van' || offer.kind==='ch2Cinema' || offer.kind==='ch3Ribbon' || offer.kind==='ch3Finance' || offer.kind==='ch3Mall' || offer.kind==='ch3Hotel' || offer.kind==='ch3TowerCopy' || offer.kind==='ch3Tower' || offer.kind==='ch4Museum' || offer.kind==='ch4Archive' || offer.kind==='ch4Concert' || offer.kind==='ch7Crab' || offer.kind==='ch7Cryo' || offer.kind==='ch7Contract' || offer.kind==='ch8Wetland' || offer.kind==='ch8Award' || offer.kind==='ch8Hotpot' || offer.kind==='ch9Art' || offer.kind==='ch9Tank' || offer.kind==='ch9Broadcast' || offer.kind==='ch9Board' || offer.kind==='carSabotage' || offer.rider || !hit || !withinReach(hit.t) ||
          ['npc','loose','street'].includes(hit.t.kind) && !hit.t.ref?.machine && !hit.t.ref?.column)){
         const anchor=anchorOf(offer);
         hit={t:offer,anchor,screen:projectAnchor(anchor)};
@@ -1679,6 +1705,8 @@ const G3 = (function(){
     const t = f && f.t;
     if (!t || !f.reach) return;
     {
+      if(t.kind==='roofEntry'){ROOFS3.visit(t.ref);return;}
+      if(t.kind==='roofAction'){ROOFS3.use(t);return;}
       if(t.kind==='sewerAction'||t.kind==='sewerExit'||t.kind==='sewerEntry'){if(typeof TideSewer!=='undefined')TideSewer.use(t);return;}
       if(t.kind==='indoorLandmark'||t.kind==='indoorProgram'){if(typeof TideIndoorSystems!=='undefined')TideIndoorSystems.use(t);return;}
       if(t.kind==='vignette'){if(typeof TideStreetEcology!=='undefined')TideStreetEcology.use(t);return;}
@@ -1686,6 +1714,9 @@ const G3 = (function(){
       if(t.kind==='openingBooth'||t.kind==='openingPlaza'){if(typeof OpeningScene!=='undefined')OpeningScene.use(t);return;}
       if(t.kind==='ch2Tea'||t.kind==='ch2Van'||t.kind==='ch2Cinema'){if(typeof Chapter2Arcade!=='undefined')Chapter2Arcade.use(t);return;}
       if(t.kind==='ch3Ribbon'||t.kind==='ch3Finance'||t.kind==='ch3Mall'||t.kind==='ch3Hotel'||t.kind==='ch3TowerCopy'||t.kind==='ch3Tower'){if(typeof Chapter3CBD!=='undefined')Chapter3CBD.use(t);return;}
+      if(t.kind==='ch4Museum'||t.kind==='ch4Archive'||t.kind==='ch4Concert'){if(typeof Chapter45MirrorMetro!=='undefined')Chapter45MirrorMetro.use(t);return;}
+      if(t.kind==='ch7Crab'||t.kind==='ch7Cryo'||t.kind==='ch7Contract'||t.kind==='ch8Wetland'||t.kind==='ch8Award'||t.kind==='ch8Hotpot'){if(typeof Chapter78PortCape!=='undefined')Chapter78PortCape.use(t);return;}
+      if(t.kind==='ch9Art'||t.kind==='ch9Tank'||t.kind==='ch9Broadcast'||t.kind==='ch9Board'){if(typeof Chapter910SailFinale!=='undefined')Chapter910SailFinale.use(t);return;}
       if(t.kind==='carSabotage'){CITYPLAY.sabotageUnderCar(t.ref);return;}
       if(t.kind==='prank'){Pranks.use(t);return;}
       if(t.kind==='district'){if(typeof DistrictPlay!=='undefined')DistrictPlay.use(t);return;}
@@ -1699,7 +1730,7 @@ const G3 = (function(){
       if(t.talk){CITYPLAY.talk(t.ref);return;}
       if(t.kind==='elevator' || t.kind==='station' || t.kind==='marinaService' || t.kind==='cityact' || t.kind==='building' || t.kind==='exit'){ CITYGAME.useTarget(t);return; }
       if(t.kind==='street'){
-        if(t.ref.machine || t.ref.column || t.ref.isle){CITYGAME.useTarget(t);return;}
+        if(t.ref.newBay || t.ref.machine || t.ref.column || t.ref.isle){CITYGAME.useTarget(t);return;}
         if (!i3Play('item',t,()=>commitInteract(t))) commitInteract(t);
         return;
       }
@@ -1765,17 +1796,13 @@ const G3 = (function(){
         if (!e.repeat) tryInteract();
       } else if (c === 'Space'){
         e.preventDefault();
-        if (!e.repeat){
-          if (e.controller) pressCharge('pad');
-          else if (typeof tryJump === 'function') tryJump();
-        }
+        if (!e.repeat && typeof tryJump === 'function') tryJump();
       }
     });
 
     window.addEventListener('keyup', e => {
       const c = e.code;
       if (movementKeys.has(c)) keys[c] = false;
-      else if (c === 'Space' && e.controller) liftCharge('pad');
     });
 
     window.addEventListener('blur', () => {
@@ -1960,7 +1987,11 @@ const G3 = (function(){
     if (!api.started) return;
     _ptrTick++;
     let f;
-    if ((_ptrTick % 3) === 0 || !_lastFocus){
+    // 车厢和镜头每帧一起移动。旧的世界坐标即使重新投影，也会让标记每三帧跳回目标。
+    if (BAYRAIL.active()){
+      _lastFocus = null;
+      f = resolveFocus();
+    } else if ((_ptrTick % 3) === 0 || !_lastFocus){
       f = _lastFocus = resolveFocus();
     } else {
       f = _lastFocus;
@@ -2099,7 +2130,7 @@ const G3 = (function(){
           // never stall 30-60ms in a single frame. Always allow at least 1 close actor per frame.
           if (isHeavy && !noBudget){
             if (d > 7 && typeof CL3 !== 'undefined' && !CL3.inView(w3x(o.x), w3z(o.y), (o.deckY || 0) + 1)) continue;
-            if (d > 6.5 && (heavySpawnBudget <= 0 || heavySpawnMs >= 2.2)) continue;
+            if (d > 6.5 && (heavySpawnBudget <= 0 || heavySpawnMs >= 1.2)) continue;
             if (d <= 6.5 && nearSpawned >= 1 && heavySpawnMs >= 3.2) continue;
           }
           const t0 = isHeavy && !noBudget ? performance.now() : 0;
@@ -2155,7 +2186,10 @@ const G3 = (function(){
       mdl.group.visible = true;
       let y = 0;
       if (yBaseFor){
-        if (yBaseFor === yOf && !o.launched && !o.rail && o.deckY === undefined && !G.inBuilding && G.floor === 0){
+        if (o.ebikeRiding && o.ebike){
+          // 骑手随车座升降，避免单独采样路沿高度或复用上一帧的地面高度。
+          y=o.ebike.baseY+(o.prankLift||0);
+        } else if (yBaseFor === yOf && !o.launched && !o.rail && o.deckY === undefined && !G.inBuilding && G.floor === 0){
           if (mdl._yVal !== undefined && Math.abs(o.x - mdl._yX) + Math.abs(o.y - mdl._yY) < 10){
             y = mdl._yVal;
           } else {
@@ -2297,7 +2331,7 @@ const G3 = (function(){
 
   api.syncWorld = function(){
     syncFrame++;
-    heavySpawnBudget = 2;
+    heavySpawnBudget = 1;
     heavySpawnMs = 0;
     nearSpawned = 0;
     sweepActorCache();
@@ -2355,7 +2389,15 @@ const G3 = (function(){
     syncList(transit.foods, tracked.railFoods, newFood, 24, yOf);
     syncList(transit.poops, tracked.railPoops, newPoop, 26, yOf);
     const streetRange=(typeof Tide!=='undefined'&&Tide.strictVerify)?26:(BAYRAIL.active()?14:18);
-    syncList(G.npcs, tracked.npcs, o => newHuman(o.look, null, o), G.inBuilding?34:streetRange, yOf, hideUpstairs);
+    // Keep nearby street actors on their full models while looking out
+    // through New Bay's open doors. They still simulate on the outdoor map.
+    const arcade=G.inBuilding?.building?.newBay&&G.inBuilding.level===G.inBuilding.building.streetLevel;
+    const outside=arcade?CITYPLAY.streetActors().npcs.filter(n=>
+      Math.hypot(n.x-rat.x,n.y-rat.y)<=streetRange*TILE):[];
+    const streetSet=outside.length?new Set(outside):null;
+    syncList(streetSet?G.npcs.concat(outside):G.npcs,tracked.npcs,o=>newHuman(o.look,null,o),
+      G.inBuilding?34:streetRange,streetSet?n=>streetSet.has(n)?
+        (n.deckY??CITYGAME.groundYAt(n.x,n.y))+(n.prankLift||0):yOf(n):yOf,hideUpstairs);
     if(G.pursuit && !rat.stairway)CITYCATS.ensureArea();
     let cats=rat.stairway?G.cats.concat(rat.stairway.cats):
       G.pursuit && !G.floor && !G.inBuilding?G.cats.concat(METRO_CATS.visible()):G.cats;
@@ -2459,8 +2501,10 @@ const G3 = (function(){
     if(_bp){const _n=performance.now();Tide.prof.add('r.pose_pf3',_n-_bt);_bt=_n;}
     if (typeof FX3 !== 'undefined' && FX3.update){
       try {
+        const fxPolice = typeof PATROL3 !== 'undefined' && PATROL3.policeList ? PATROL3.policeList() : [];
+        const fxNpcs = fxPolice.length ? (G.npcs || []).concat(fxPolice) : G.npcs;
         FX3.update(dt, {
-          rat, owners: G.owners, cars: G.cars, npcs: G.npcs, riders:BAYRAIL.actors().people, cats: G.cats,
+          rat, owners: G.owners, cars: G.cars, npcs: fxNpcs, riders:BAYRAIL.actors().people, cats: G.cats,
           fires: G.fires, parts: G.parts, texts: G.texts, rings: G.rings,
           debris: G.debris, scorch: G.scorch, blasts: G.blasts,
           weather: G.weather, killfeed: G.killfeed,

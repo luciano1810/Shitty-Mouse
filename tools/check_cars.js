@@ -18,7 +18,7 @@
   function resetState(hero='rat'){
     Object.assign(G,{running:true,over:false,deathBy:null,t:20,livedTime:20,floor:0,
       inBuilding:null,inHole:false,inPipe:false,fall:null,hitStop:0,shake:0,shakeT:0,
-      cars:[],poops:[],npcs:[],cats:[],owners:[],items:[],foods:[],
+      cars:[],poops:[],npcs:[],cats:[],owners:[],items:[],foods:[],fires:[],
       weather:{rain:0,type:'clear',grip:1,wetness:0,snow:0}});
     PURSUIT.reset();Casebook.reset();Evidence.reset();CITYDAMAGE.reset();
     Object.assign(rat,{
@@ -42,7 +42,7 @@
       track:A3.fleet.sedan.wid*.5-A3.fleet.sedan.wid*.119*.552}
   };
   function makeTrafficCar(x,z,speed,yaw=0,type='sedan'){
-    return {active:true,type,x,y:0,z,yaw,speed,cruise:Math.max(speed,7),scale:1,grace:0,highway:false,effect:null};
+    return {active:true,type,x,y:0,z,yaw,speed,cruise:Math.max(speed,7),scale:1,grace:0,highway:false,effect:null,color:new THREE.Color(0x888888)};
   }
   // Inject a mock CL3.nearCars backed by an array for deterministic unit simulation
   let activeTraffic=[];
@@ -120,15 +120,32 @@
       assert.ok(offer1 && offer1.kind==='carSabotage' && offer1.label.includes('刹车'),
         'rat under stopped traffic car should get brake-cut offer');
       assert.equal(CITYPLAY.sabotageUnderCar(offer1.ref),true,'1st under-car sabotage succeeds');
-      assert.ok(car.effect && car.effect.sabotageRev>0 && car.effect.sabotagePending,
-        'stopped sabotaged car gives rev warning before lurching');
-      // 推进 0.65s 后刹车失灵冲出打滑
-      for(let i=0;i<42;i++){
+      assert.ok(car.effect && car.effect.brakeCut && !car.effect.brakeFailed && !(car.effect.slipT>0),
+        'cutting brake line on stopped car arms brakeCut without immediately skidding');
+      // 车辆仍静止或低速蠕行时不应凭空冲出或打滑
+      for(let i=0;i<45;i++){
         G.t+=1/60;
         CITYPLAY.traffic(car,sedanMesh,1/60);
       }
-      assert.ok(car.effect.brakeFailed && car.effect.slipT>0 && car.speed>5,
-        'sabotaged car loses brakes and lurches into runaway skid');
+      assert.equal(car.speed,0,'stopped car with cut brake line stays stopped until it starts driving');
+      assert.ok(!car.effect.brakeFailed && !(car.effect.slipT>0),
+        'stopped car with cut brake line does not skid before accelerating');
+      car.speed=1.8;
+      CITYPLAY.traffic(car,sedanMesh,1/60);
+      assert.ok(!car.effect.brakeFailed && !(car.effect.slipT>0),
+        'slow creeping car (<3.2 m/s) with cut brake line does not skid yet');
+      // 等车真正跑起来（加速到 >= 3.2 m/s）后，立刻刹车失灵打滑失控！
+      car.speed=4.2;
+      CITYPLAY.traffic(car,sedanMesh,1/60);
+      assert.ok(car.effect.brakeFailed && car.effect.slipT>0,
+        'once car with cut brake line gets moving, it immediately loses brakes and skids');
+      // 正在跑的车被咬断刹车线则当场打滑
+      const movingCutCar=makeTrafficCar(baseX,baseZ,5.5,0);
+      activeTraffic=[{car:movingCutCar,mesh:sedanMesh}];
+      assert.equal(CITYPLAY.sabotageUnderCar(),true,'cutting brake line on already-moving car succeeds');
+      assert.ok(movingCutCar.effect.brakeFailed && movingCutCar.effect.slipT>0,
+        'already-moving car skids immediately when brake line is cut');
+      activeTraffic=[{car,mesh:sedanMesh}];
       // 二次破坏 -> 咬破油箱漏油（不直接自燃），拉辣椒屎后才引燃
       G.t+=0.6;
       car.speed=0;
@@ -440,6 +457,12 @@
         const blk=[];
         Response3.blocks(blk);
         assert.ok(blk.length>=2,'Response3.blocks 应包含打滑板车的实际阻挡位置');
+        rat.x=(baseX+18)*TILE;
+        for(let i=0;i<90;i++){G.t+=1/30;Response3.update(1/30);}
+        const flatbed=CITYDAMAGE.parkedWrecks().find(w=>w.kind==='flatbed');
+        assert.ok(flatbed?.exploded && flatbed.responding && !flatbed.towed,'爆炸的板车须留下残骸并派车清理');
+        assert.equal(flatbed.len,7);
+        assert.ok(Number.isFinite(flatbed.yaw));
       } finally {
         Math.random=origRandom;
         Response3.reset();
@@ -492,7 +515,340 @@
         }
       }
     }
+
+    // ---------------------------------------------------------
+    // 8. 洒水车等所有车辆出事故均统一接入板车拖走机制
+    // ---------------------------------------------------------
+    {
+      // 8a. CL3 洒水车 (waterTruck) / 水泥罐车 (concreteMixer) / 巴士 (bus) / 救护车 (ambulance) 出事故均由板车拖走
+      for(const vType of ['waterTruck','concreteMixer','bus','fuelTruck','ambulance']){
+        resetState('rat');
+        rat.x=(baseX+14)*TILE; rat.y=baseZ*TILE; // 远离爆炸半径避免主角被炸死中断局内模拟
+        Response3.reset();
+        const mesh={
+          len:(A3.fleet[vType]?.len)||4.2,
+          wid:(A3.fleet[vType]?.wid)||1.35,
+          roof:A3.carHeight(vType,(A3.fleet[vType]?.wid)||1.35),
+          wheel:sedanMesh.wheel
+        };
+        const c=makeTrafficCar(baseX,baseZ,6.5,0,vType);
+        activeTraffic=[{car:c,mesh}];
+        assert.equal(CITYPLAY.crashTraffic(c,mesh,true,'wall'),true,vType+' crashTraffic succeeds');
+        assert.ok(c.effect && c.effect.crashed && c.effect.responding,vType+' should dispatch Response3');
+        // 推进时间：若是起火车辆先消防灭火再板车拖走，无火车辆（如洒水车）直接板车拖走
+        let sawLift=false;
+        for(let i=0;i<48;i++){
+          G.t+=1;
+          CITYPLAY.traffic(c,mesh,1);
+          Response3.update(1);
+          if(c.effect?.tow && c.effect.tow.lift>0.1) sawLift=true;
+          if(!c.active) break;
+        }
+        assert.ok(sawLift,vType+' must be lifted onto flatbed tow truck');
+        assert.equal(c.active,false,vType+' must be towed away and cleared after flatbed leaves');
+        Response3.reset();
+      }
+
+      // 车流的焦黑车身单独渲染，保留至板车运走。
+      for(const kind of ['sedan','fireTruck','ambulance','fuelTruck','concreteMixer','waterTruck','bus','container']){
+        resetState();
+        Response3.reset();
+        rat.x=(baseX+18)*TILE;
+        const mesh=A3.fleet[kind]||{len:5.15,wid:1.08};
+        const car=makeTrafficCar(baseX,baseZ,6,0,kind);
+        activeTraffic=[{car,mesh}];
+        CITYPLAY.crashTraffic(car,mesh,true,'boom');
+        const body=car.effect;
+        explodeCar(body);
+        WRECK3.update(1);
+        assert.ok(car.active && body.responding && !body.towed,kind);
+        assert.equal(WRECK3.carWreckCount(),1,kind+' should leave exactly one burned body');
+        const shell=R3.scene.children.find(m=>m.name?.startsWith('wreck:cars-') && m.visible && m.count>0);
+        assert.ok(shell,kind+' must render after blast');
+        const pose=new THREE.Matrix4();
+        shell.getMatrixAt(0,pose);
+        assert.ok(pose.elements.every(Number.isFinite),kind+' wreck pose must be finite');
+        // Inspect the actual fire sprite data sent to Godot, including deck isolation.
+        const fire={id:10000,scope:'street',x:body.x,y:body.y,base:body.deckY,r:42,born:G.t-1,life:8};
+        G.fires=[fire,{...fire,id:10001,base:fire.base+4}];
+        const [local,upper]=TideFire.nearby();
+        assert.ok(local[4]<.6 && upper[4]>2,kind+' fire must leave the wreck visible only on its own deck');
+        assert.equal(fire.r,42,'visual adjustment must preserve the damage radius');
+        G.fires=[];
+        let lifted=false;
+        for(let i=0;i<65 && car.active;i++){
+          G.t++;
+          Response3.update(1);
+          CITYPLAY.traffic(car,mesh,1);
+          WRECK3.update(1);
+          if(body.tow?.align===1 && !body.towed){
+            shell.getMatrixAt(0,pose);
+            assert.ok(pose.elements[13]>=body.deckY+body.tow.lift-.001,kind+' shell must ride on the flatbed');
+            lifted=true;
+          }
+          if(!body.towed)assert.ok(shell.visible && car.active,kind+' disappeared before cleanup');
+        }
+        assert.ok(lifted && body.towed && !car.active && !shell.visible,kind+' must leave on flatbed');
+      }
+      Response3.reset();
+      activeTraffic=[];
+
+      // If traffic blocks the approach, the load timer alone must not move the wreck.
+      resetState();
+      const stranded={x:baseX*TILE,y:baseZ*TILE,crashed:true,exploded:true,w:120,h:50,yaw:0};
+      Response3.crash(stranded);
+      const near=CL3.nearCars,previousView=CL3.inView;
+      try{
+        CL3.inView=()=>true;
+        CL3.nearCars=(x,z,r,fn)=>fn(makeTrafficCar(x,z,0),sedanMesh);
+        let stopped;
+        for(let i=0;i<42;i++){
+          G.t++;Response3.update(1);
+          const blocks=[];
+          Response3.blocks(blocks);
+          if(!stopped && blocks.length>=3)stopped=blocks.slice(1);
+          if(stopped)assert.deepEqual(blocks.slice(1),stopped,'visible blocked truck must remain in place');
+        }
+        assert.ok(stopped,'truck must reach the blocked approach');
+        assert.ok(!stranded.tow && !stranded.towed,'blocked flatbed must not teleport or clear a wreck');
+      }finally{CL3.nearCars=near;CL3.inView=previousView;}
+      for(let i=0;i<50&&!stranded.towed;i++){G.t++;Response3.update(1);}
+      assert.ok(stranded.towed,'flatbed must retry when the route clears');
+      Response3.reset();
+
+      // Hold the view on the departing crew: boarding precedes departure, and
+      // neither the flatbed nor its load is recycled while still on camera.
+      resetState();
+      const pickup={x:baseX*TILE,y:baseZ*TILE,crashed:true,w:120,h:50,yaw:0};
+      Response3.crash(pickup);
+      const inView=CL3.inView;
+      let walking=false,boarding=false,boarded=false;
+      try{
+        CL3.inView=()=>true;
+        for(let i=0;i<320;i++){
+          G.t+=.1;
+          Response3.update(.1);
+          const st=Response3.stats();
+          walking ||= st.workers>0;
+          boarding ||= st.boarding>0;
+          boarded ||= st.boarded>0;
+          if(pickup.tow && Math.hypot(pickup.tow.x,pickup.tow.z)>6)assert.ok(boarded,'driver must board before departure');
+        }
+        assert.ok(walking && boarding && boarded && !pickup.towed,'crew and tow must leave together');
+        CL3.inView=()=>false;
+        G.t+=.2;Response3.update(.2);
+        assert.ok(pickup.towed,'off-camera tow completed');
+      }finally{CL3.inView=inView;Response3.reset();}
+
+      // 8b. 奇遇市政洒水车 (roving_sprinkler) & 迎检环卫车 (roving_street_sweeper) & 婚车队 (roving_wedding_convoy) 均接入板车拖走
+      if(typeof WorldEncounters!=='undefined' && WorldEncounters.debugSpawn){
+        for(const evId of ['roving_sprinkler','roving_street_sweeper','roving_wedding_convoy']){
+          resetState('rat');
+          Response3.reset();
+          WorldEncounters.reset();
+          const ev=WorldEncounters.debugSpawn(evId,{x:baseX*TILE,y:baseZ*TILE,yaw:0});
+          assert.ok(ev,'should spawn '+evId);
+          rat.x=ev.x; rat.y=ev.y;
+          assert.equal(WorldEncounters.use({ref:ev}),true,'should disrupt '+evId);
+          // 推进直至撞毁并接入 Response3 板车
+          let dispatched=false,lifted=false,towed=false;
+          for(let i=0;i<600;i++){
+            const dt=0.1;
+            G.t+=dt;
+            WorldEncounters.update(dt);
+            Response3.update(dt);
+            if(ev.towWreck && ev.towWreck.responding) dispatched=true;
+            if(ev.towWreck && ev.towWreck.tow && ev.towWreck.tow.lift>0.1) lifted=true;
+            if(ev.towWreck && ev.towWreck.towed){ towed=true; break; }
+          }
+          assert.ok(dispatched,evId+' crash must dispatch Response3 flatbed');
+          assert.ok(lifted,evId+' must be lifted onto flatbed tow truck');
+          assert.ok(towed,evId+' must be towed away by flatbed');
+          // 拖走后下一帧自动清理，不再残留现场
+          G.t+=0.1; WorldEncounters.update(0.1);
+          assert.equal(WorldEncounters.activeList().includes(ev),false,evId+' must be removed once towed away');
+          WorldEncounters.reset();
+          Response3.reset();
+        }
+      }
+
+      // 8c. 停放重型车/巴士/洒水车 (CITYDAMAGE) 损毁后也生成可拖残骸并被板车拖走
+      resetState('rat');
+      Response3.reset();
+      const parkedWater=CITYPARTS.asset('waterTruck','works');
+      parkedWater.scope='street';
+      CITYPARTS.bounds(parkedWater,baseX,0,baseZ,1.7,2.0,4.2);
+      CITYPARTS.commit();
+      assert.equal(CITYDAMAGE.damage(parkedWater,20,false,true),true,'parked waterTruck destroyed');
+      const pw=CITYDAMAGE.parkedWrecks().at(-1);
+      assert.ok(pw && pw.responding,'destroyed parked waterTruck must spawn towable wreck and dispatch flatbed');
+      let pwLifted=false;
+      for(let i=0;i<40;i++){
+        G.t+=1;
+        Response3.update(1);
+        if(pw.tow && pw.tow.lift>0.1) pwLifted=true;
+        if(pw.towed) break;
+      }
+      assert.ok(pwLifted && pw.towed,'destroyed parked waterTruck must be lifted and towed away by flatbed');
+      Response3.reset();
+    }
   } finally {
     CL3.nearCars=origNearCars;
+  }
+
+  // 路口：转弯车遇到横停的车，不能因优先权而穿过车身或反复回弹。
+  resetState();
+  CL3.build(R3.scene,CITY3D);
+  try{
+    const player={x:50,z:50};
+    const tick=()=>CL3.update(.03,null,{player});
+    tick();
+    const cars=[];
+    CL3.nearCars(50,50,2000,c=>{if(!c.highway&&!c._inNode)cars.push(c);});
+    const [turn,cross]=cars;
+    assert.ok(turn&&cross,'two street cars available');
+    const laneF={pts:[{x:10,z:50},{x:90,z:50}],cum:[0,80],total:80};
+    const edge={laneF,a:{edges:[]},b:{edges:[]}};
+    Object.assign(cross,{mode:'drive',edge,dir:1,sign:1,s:40,x:50,y:0,z:50,yaw:Math.PI/2,
+      length3:4,width3:1.6,speed:0,cruise:0,next:null,conn:null});
+    Object.assign(turn,{mode:'turn',x:50,y:0,z:47.16,yaw:0,length3:4,width3:1.6,speed:4,connS:0,
+      conn:{x0:50,x1:50,x2:50,x3:50,z0:47.16,z1:49.16,z2:51.16,z3:53.16,
+        lut:[0,.75,1.5,2.25,3,3.75,4.5,5.25,6],total:6,maxSpeed:4,toEdge:{},toDir:1,y0:0,y1:0}});
+    let prev=turn.z;
+    for(let i=0;i<6;i++){
+      tick();
+      assert.ok(turn.z>=prev && turn.z<=cross.z-2.8,'no overlap or backwards jitter');
+      prev=turn.z;
+    }
+    assert.equal(turn.speed,0,'blocked turn stops');
+    cross.active=false;
+    tick();
+    assert.ok(turn.z>prev,'turn resumes after crossing clears');
+    turn.active=false; turn.conn=null; turn.edge=null;
+
+    // ---------------------------------------------------------
+    // 9. 消防车接入 CL3 普通车辆行驶逻辑：沿马路正向进场、不倒车、不穿墙、灭火后正向/掉头驶离、压屎走普通车打滑逻辑
+    // ---------------------------------------------------------
+    {
+      resetState('rat');
+      Response3.reset();
+      CL3.clearHazards();
+      // 找一辆正在城市真实道路上行驶的普通车辆作为起火事故点，确保处于真实路网连通位置
+      let roadSpot=null;
+      CL3.nearCars(160,160,400,c=>{
+        if(!roadSpot && c.active && !c.highway && c.edge && !c.effect && !CITY3D.buildingAt(Math.floor(c.x),Math.floor(c.z))){
+          roadSpot={x:c.x,z:c.z,y:c.y||0,yaw:c.yaw||0};
+        }
+      });
+      assert.ok(roadSpot,'must find a real CL3 road position for fire truck test');
+      rat.x=(roadSpot.x+16)*TILE; rat.y=(roadSpot.z+16)*TILE;
+      const pRef={x:rat.x/TILE,z:rat.y/TILE};
+      const burnCar={kind:'sedan',x:roadSpot.x*TILE,y:roadSpot.z*TILE,w:58,h:27,deckY:roadSpot.y,yaw:roadSpot.yaw,vx:0,vy:10,crashed:true,burning:18,exploded:false,ratCrash:true};
+      G.cars.push(burnCar);
+      const siteFire=TideFire.light({x:roadSpot.x,z:roadSpot.z,base:roadSpot.y,scope:'street'},30,true,0,true);
+      CL3.markHazard(roadSpot.x,roadSpot.z,5.2,roadSpot.y);
+      Response3.crash(burnCar);
+      assert.equal(Response3.stats().fireJobs,1,'起火事故应创建消防任务');
+
+      let fireCar=null,sawEnroute=false,sawSpraying=false,sawDone=false,departFrames=0,departStart=null,departDist=0;
+      let prevX=null,prevZ=null,prevYaw=null,reverseFrames=0,wallClipFrames=0;
+      const dt=1/20;
+      for(let step=0;step<700;step++){
+        G.t+=dt;
+        CL3.update(dt,null,{player:pRef});
+        Response3.update(dt);
+        if(!fireCar){
+          CL3.nearCars(roadSpot.x,roadSpot.z,180,c=>{
+            if(!fireCar && c.active && c.type==='fireTruck' && c.fireJob) fireCar=c;
+          });
+        }
+        if(fireCar){
+          assert.ok(fireCar.speed>=-1e-6,'消防车速度绝不得为负（不得倒车）: '+fireCar.speed);
+          // 检查车体中心与四角绝不穿入建筑墙体
+          const hl=(fireCar.length3||4.4)*0.42,hw=(fireCar.width3||1.4)*0.42;
+          const sy=Math.sin(fireCar.yaw),cy=Math.cos(fireCar.yaw);
+          const pts=[[0,0],[hw,hl],[-hw,hl],[hw,-hl],[-hw,-hl]];
+          for(const [u,v] of pts){
+            const wx=fireCar.x+cy*u+sy*v,wz=fireCar.z-sy*u+cy*v;
+            if(CITY3D.buildingAt(Math.floor(wx),Math.floor(wz))) wallClipFrames++;
+          }
+          if(prevX!=null){
+            const dx=fireCar.x-prevX,dz=fireCar.z-prevZ,dMove=Math.hypot(dx,dz);
+            if(dMove>0.02){
+              const fwdDot=dx*Math.sin(prevYaw)+dz*Math.cos(prevYaw);
+              if(fwdDot<-0.01) reverseFrames++;
+            }
+          }
+          prevX=fireCar.x; prevZ=fireCar.z; prevYaw=fireCar.yaw;
+          const st=fireCar.fireJob?.state;
+          if(st==='enroute') sawEnroute=true;
+          if(st==='spraying') sawSpraying=true;
+          if(sawSpraying && !fireCar.fireJob){
+            sawDone=true;
+            if(!departStart) departStart={x:fireCar.x,z:fireCar.z};
+            departDist=Math.max(departDist,Math.hypot(fireCar.x-departStart.x,fireCar.z-departStart.z));
+            departFrames++;
+            if(departDist>=10 && departFrames>=20) break;
+          }
+        }
+      }
+      assert.ok(fireCar,'CL3 应按真实路网派出 fireTruck 消防车');
+      assert.equal(fireCar.type,'fireTruck','消防车应为 CL3 fireTruck 车型');
+      assert.ok(sawEnroute,'消防车应先沿真实马路 enroute 驶向火场');
+      assert.ok(sawSpraying,'消防车应抵达火场并进入 spraying 喷水状态');
+      assert.ok(sawDone,'消防车应完成灭火并释放 fireJob 重新并入普通车流');
+      assert.equal(siteFire.life,0,'消防车喷水应扑灭现场明火');
+      assert.equal(burnCar.burning,0,'消防车喷水应扑灭燃烧车辆');
+      assert.equal(reverseFrames,0,'消防车全程绝不可倒车，实测倒车帧数='+reverseFrames);
+      assert.equal(wallClipFrames,0,'消防车全程绝不可穿入建筑墙体，实测穿墙帧数='+wallClipFrames);
+      assert.ok(departDist>=10,'消防车灭火后应沿马路正向（或正向掉头）驶离现场 >=10m，实得 '+departDist.toFixed(2));
+
+      // 9b. 消防车接入普通车辆压屎打滑逻辑：在消防车行驶车道前方放屎，触发正常车辆打滑且影响灭火
+      resetState('rat');
+      Response3.reset();
+      CL3.clearHazards();
+      G.cars.length=0;
+      const burnCar2={kind:'sedan',x:roadSpot.x*TILE,y:roadSpot.z*TILE,w:58,h:27,deckY:roadSpot.y,yaw:roadSpot.yaw,vx:0,vy:10,crashed:true,burning:22,exploded:false,ratCrash:true};
+      G.cars.push(burnCar2);
+      const siteFire2=TideFire.light({x:roadSpot.x,z:roadSpot.z,base:roadSpot.y,scope:'street'},30,true,0,true);
+      Response3.crash(burnCar2);
+      let fc2=null,poopPlaced=false,sawSlipOrCrash=false;
+      const origRand3=Math.random;
+      try {
+        Math.random=()=>0.05; // 保证压屎必滑
+        for(let step=0;step<260;step++){
+          G.t+=dt;
+          CL3.update(dt,null,{player:pRef});
+          Response3.update(dt);
+          if(!fc2){
+            CL3.nearCars(roadSpot.x,roadSpot.z,180,c=>{
+              if(!fc2 && c.active && c.type==='fireTruck' && c.fireJob) fc2=c;
+            });
+          }
+          if(fc2 && !poopPlaced && fc2.speed>1.5){
+            // 在消防车正前方 2.5m 的真实车道路面上放一坨辣屎
+            const px=fc2.x+Math.sin(fc2.yaw)*2.5,pz=fc2.z+Math.cos(fc2.yaw)*2.5;
+            const poo={x:px*TILE,y:pz*TILE,type:'chili',r:28,life:0,fresh:1,grip:2,fromRat:true,floor:0,onRoad:true};
+            Evidence.begin('drop','消防车路障辣屎',poo,{x:px,z:pz});
+            G.poops.push(poo);
+            poopPlaced=true;
+          }
+          if(fc2 && (fc2.effect?.slipT>0 || fc2.effect?.crashed)){
+            sawSlipOrCrash=true;
+            break;
+          }
+        }
+      } finally {
+        Math.random=origRand3;
+      }
+      assert.ok(fc2 && poopPlaced,'应派出第二辆消防车并在其前方路面放置屎');
+      assert.ok(sawSlipOrCrash,'CL3 消防车碾过路面屎应走普通车辆打滑逻辑');
+      assert.ok(Response3.stats().engineSkids>=1,'Response3 应统计到消防车打滑/事故');
+      assert.ok(siteFire2.life>0,'打滑中的消防车不得扑灭现场明火');
+      Response3.reset();
+      CL3.clearHazards();
+    }
+  }finally{
+    CL3.dispose();
   }
 })();

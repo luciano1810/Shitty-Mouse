@@ -84,6 +84,7 @@ function resolveTile(o, r, fromX, fromY){
 
 /* 视线：格子 DDA，墙壁/家具挡视线 */
 function lineOfSight(x0,y0,x1,y1){
+  if(!Number.isFinite(x0+y0+x1+y1))return false;
   if (typeof CONTACT3!=='undefined' && CONTACT3.ready) return CONTACT3.sight(x0,y0,x1,y1);
   const d = Math.hypot(x1-x0, y1-y0);
   const steps = Math.ceil(d/14);

@@ -754,7 +754,7 @@ const C3 = (function(){
     // 踏面高于模拟用的连续斜坡，尤其是短梯的第一级。
     const stepLift=passage?.s?.count || passage?.s?.steps ? .085*cl(1-(passage.gap||0)/.55,0,1):0;
     const jumpRatio=(typeof rat!=='undefined' && rat.onCar) ? .94 : .62;
-    const rawJump=(typeof rat!=='undefined' && rat.jumpY>0) ? Math.min(rat.jumpY*jumpRatio,3.2) : 0;
+    const rawJump=(typeof rat!=='undefined' && rat.jumpY>0) ? (rat.deck?.roof?rat.jumpY:Math.min(rat.jumpY*jumpRatio,3.2)) : 0;
     const jumpFollow=under ? Math.min(rawJump,Math.max(0,cap-hero.body.height-.15)) : rawJump;
     const ty=baseY+(under?hero.body.height*.585:hero.eye+stepLift)+jumpFollow;
 

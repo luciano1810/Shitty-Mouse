@@ -150,12 +150,13 @@ const TIDE_JET_HAZARD=(()=>{
     TIDE_AIRFIELD.groundJets(collect,dt);
     warning=null;
     const held=G3.catchState();
+    const police=typeof PATROL3!=='undefined' && PATROL3.policeList ? PATROL3.policeList() : [];
     for(const [o,a] of lifted){
-      const absent=o===rat ? held : !G.npcs.includes(o) && !G.owners.includes(o) && !G.pursuit.units.includes(o);
+      const absent=o===rat ? held : !G.npcs.includes(o) && !G.owners.includes(o) && !G.pursuit.units.includes(o) && !police.includes(o);
       if(!nearby.includes(a.m) || o.dead || o.launched || absent)release(o);
     }
     if(!nearby.length)return;
-    for(const list of [G.npcs,G.owners,G.pursuit.units]){
+    for(const list of [G.npcs,G.owners,G.pursuit.units,police]){
       for(let i=list.length-1;i>=0;i--)affect(list[i],dt);
     }
     if(!held)affect(rat,dt);

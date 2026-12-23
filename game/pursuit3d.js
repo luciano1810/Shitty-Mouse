@@ -34,7 +34,7 @@ const PURSUIT = (function(){
 
   function reset(){
     G.pursuit = {
-      incidents:[], recent:[], recentSeq:0, loss:0, level:1, tier:tiers[0], next:tiers[1], latest:null,
+      regions:new Map(), peak:1, incidents:[], recent:[], recentSeq:0, loss:0, level:1, tier:tiers[0], next:tiers[1], latest:null,
       ledger:Object.create(null), paid:new WeakMap(), nearCats:0, catSerial:0, escapes:0, escapeUntil:0, directBroken:0, directWalls:0,
       units:[], map:null, spawnIn:0, nextAttack:0, markUntil:0, tankAnnounced:false
     };
@@ -61,7 +61,7 @@ const PURSUIT = (function(){
   }
   function unlocked(role){
     const tier=info(role);
-    return !!tier && G.pursuit.level>=tier.level && G.pursuit.loss>=tiers[tier.level-1].min;
+    return !!tier && G.pursuit.level>=tier.level && (G.pursuit.region?.heat??G.pursuit.loss)>=tiers[tier.level-1].min;
   }
 
   function record(key, kind, {indirect=false,asset,at,source}={}){
@@ -83,6 +83,7 @@ const PURSUIT = (function(){
     if(line.unit!==amount)line.unit=null;
     line.count++;
     line.amount+=amount;
+    PursuitRegions.record(p,amount,at,indirect,key);
     p.loss += amount;
     CITY_NEWS.claim(key,kind,amount,label,at,Evidence.of(source)||Evidence.active);
     // 物损按发生处的世界坐标显示，金额采用抵扣后的实际入账值，并给近身破坏/撞车/滑倒补足打击感微震与粒子。
@@ -107,15 +108,6 @@ const PURSUIT = (function(){
           if(FX3.burst)FX3.burst(at.x,at.z,0xfff2a8,4,0.35);
         }
       }
-    }
-    if (p.next && p.loss >= p.next.min){
-      while (p.next && p.loss >= p.next.min){
-        p.tier = p.next;
-        p.level = p.tier.level;
-        p.next = tiers[p.level] || null;
-      }
-      p.spawnIn = Math.min(p.spawnIn,.55);
-      sfx.warn();
     }
     Evidence.record(key,kind,amount,source,at,indirect,asset);
     const liveChain = typeof Evidence!=='undefined' && Evidence.live ? Evidence.live() : null;
@@ -170,15 +162,24 @@ const PURSUIT = (function(){
   function tankTileFree(tx,tz){
     const ix=Math.floor(tx), iz=Math.floor(tz);
     if(CITY3D.isSea?.(ix,iz) || TIDE_SITE.airfield(ix,iz) || TIDE_SITE.sanctuary(ix,iz))return false;
-    if(CITY3D.railBedAt?.(ix,iz) || CITY3D.bridgeAt?.(ix,iz))return false;
+    if(CITY3D.railBedAt?.(ix,iz) || CITY3D.bridgeAt?.(ix,iz) || CITY3D.railMarginAt?.(ix,iz))return false;
+    if(CITY3D.worksite?.contains?.(ix,iz,0))return false;
     const b=CITY3D.buildingAt?.(ix,iz);
     if(b && !CITYBREACH.ruined(b.id))return false;
     const ch=tileFloorKind(ix,iz);
-    return ch!=='#' && ch!=='~' && ch!=='w2' && ch!=='V' && ch!=='w';
+    return ch!=='#' && ch!=='~' && ch!=='w2' && ch!=='V' && ch!=='w' && ch!=='X';
   }
-  function tankClear(x,y,r=46){
+  function tankClear(x,y,r=54,ang=null){
     const cx=x/TILE, cz=y/TILE;
     if(!tankTileFree(Math.floor(cx),Math.floor(cz)))return false;
+    if(ang!=null){
+      const ca=Math.cos(ang), sa=Math.sin(ang);
+      const hl=2.15, hw=1.35;
+      for(const [u,v] of [[hl,hw],[hl,-hw],[-hl,hw],[-hl,-hw],[hl,0],[-hl,0],[0,hw],[0,-hw]]){
+        if(!tankTileFree(Math.floor(cx+ca*u-sa*v),Math.floor(cz+sa*u+ca*v)))return false;
+      }
+      return true;
+    }
     const rm=r/TILE;
     for(let i=0;i<8;i++){
       const a=i*Math.PI/4;
@@ -186,15 +187,16 @@ const PURSUIT = (function(){
     }
     return true;
   }
-  function arrivalTank(p){
-    const cx=Math.floor(rat.x/TILE), cy=Math.floor(rat.y/TILE);
+  function arrivalTank(p,target){
+    const cx=Math.floor(target.x/TILE), cy=Math.floor(target.y/TILE);
     let best=null, score=-Infinity;
     for(let dy=-18;dy<=18;dy+=2){
       for(let dx=-18;dx<=18;dx+=2){
         const r2=dx*dx+dy*dy;
         if(r2<36 || r2>324)continue;
         const x=(cx+dx+.5)*TILE, y=(cy+dy+.5)*TILE;
-        if(!tankClear(x,y,54))continue;
+        if(!tankClear(x,y,62))continue;
+        if(typeof CL3!=='undefined' && CL3.anyCarNear && CL3.anyCarNear(x/TILE,y/TILE,3.6))continue;
         if(p.units.some(u=>dist(x,y,u.x,u.y)<2.8*TILE))continue;
         const road=onRoad(x,y);
         if(!road && location(x,y)!=='street')continue;
@@ -206,8 +208,8 @@ const PURSUIT = (function(){
     }
     return best;
   }
-  function arrival(p, slot, area){
-    const cx = Math.floor(rat.x/TILE), cy = Math.floor(rat.y/TILE);
+  function arrival(p, slot, area, target){
+    const cx = Math.floor(target.x/TILE), cy = Math.floor(target.y/TILE);
     const q = [{x:cx,y:cy,steps:0}], seen = new Set([0]);
     const angle = rat.ang + [0,.55,-1.1,1.5,-.65,2.3,-2.6][slot];
     let best = null, score = -Infinity;
@@ -223,7 +225,7 @@ const PURSUIT = (function(){
         }
       }
       const x = (cell.x+.5)*TILE, y = (cell.y+.5)*TILE;
-      const d = dist(rat.x,rat.y,x,y);
+      const d = dist(target.x,target.y,x,y);
       if (d < 3*TILE || isBlockedAt(x,y,12) || p.units.some(u => dist(x,y,u.x,u.y)<1.4*TILE)) continue;
       if (location(x,y)!==area || CITYCATS.inView(x,y))continue;
       if (area==='street' && (onRoad(x,y) || STREET_SPACE.clearway(x/TILE,y/TILE)))continue;
@@ -234,24 +236,25 @@ const PURSUIT = (function(){
     return best;
   }
 
-  function dispatch(p){
+  function dispatch(p,target){
     // 执勤者与原有增援共用人数上限。没有对应场所时空出名额。
     const count=PATROL3.capacity(p);
     if(p.units.length>=count)return;
-    const area=location(rat.x,rat.y);
+    const area=location(target.x,target.y);
     if(!area)return;
     // 六级街面优先调派一辆主战坦克（占用 6 号位），与 5 号位军队步兵配合围捕。
     if(area==='street' && unlocked('tank') && !p.units.some(u=>u.role==='tank' || u.slot===6)){
-      const spot=arrivalTank(p);
+      const spot=arrivalTank(p,target);
       if(spot){
         p.spawnIn=.85;
-        const ang=Math.atan2(rat.y-spot.y,rat.x-spot.x);
+        const ang=Math.atan2(target.y-spot.y,target.x-spot.x);
         const tank={
           ...spot, slot:6, seed:186, role:'tank', name:extras.tank.name, floor:0,
           vx:0, vy:0, ang, turretAng:ang, pitchKick:0, recoil:0, muzzleT:0,
           trackDist:0, crushT:0, shell:null, shots:0,
           bob:0, state:'chase', path:[], pathT:0, stuck:0, slipT:0, cooldown:1.4, attack:null
         };
+        tank.last={x:target.x,y:target.y};
         p.units.push(tank);
         if(!p.tankAnnounced){
           p.tankAnnounced=true;
@@ -267,16 +270,20 @@ const PURSUIT = (function(){
         return;
       }
     }
+    if(area==='street'&&p.level<5){
+      if(!p.region.seen||p.units.some(u=>u.borderUntil>G.t))PATROL3.investigate(p,target);
+      return;
+    }
     for (let slot=1; slot<=count; slot++){
       if (p.units.some(u => u.slot === slot)) continue;
       const tier = tiers[Math.min(slot,tiers.length-1)];
       if (!unlocked(tier.role) || !serves(tier.role,area)) continue;
-      const spot = arrival(p,slot,area);
+      const spot = arrival(p,slot,area,target);
       p.spawnIn = .85;
       if (!spot) return;
       p.units.push({
-        ...spot, slot, seed:slot*31, role:tier.role, name:tier.name, floor:G.floor, vx:0, vy:0,
-        ang:Math.atan2(rat.y-spot.y,rat.x-spot.x), bob:0, state:'chase',
+        ...spot, last:{x:target.x,y:target.y}, slot, seed:slot*31, role:tier.role, name:tier.name, floor:G.floor, vx:0, vy:0,
+        ang:Math.atan2(target.y-spot.y,target.x-spot.x), bob:0, state:'chase',
         path:[], pathT:0, stuck:0, slipT:0, cooldown:1.15, attack:null
       });
       return;
@@ -299,8 +306,8 @@ const PURSUIT = (function(){
     if(!clear){
       if(!u.path.length){stop(u);u.activity='survey';u.activityPhase=(G.t%2)*.5;return;}
       x=u.path[0].x;y=u.path[0].y;
-    }else if (u.stuck > .16){
-      if (u.pathT<=0){
+    }else if (u.stuck > .16 || (typeof npcClearPath==='function' && !npcClearPath(u,rat))){
+      if (u.pathT<=0 || !u.path.length){
         u.pathT = .36;
         u.path = CITYCATS.humanRoute(u);
       }
@@ -316,8 +323,9 @@ const PURSUIT = (function(){
     for (const v of G.pursuit.units){
       if (u===v || v.altitude) continue;
       const gap = dist(v.x,v.y,u.x,u.y);
-      if (gap>=36 || !gap) continue;
-      const push = (36-gap)/(gap*23);
+      const minSep = v.role==='tank' ? 115 : 36;
+      if (gap>=minSep || !gap) continue;
+      const push = (minSep-gap)/(gap*(v.role==='tank'?14:23));
       dx += (u.x-v.x)*push; dy += (u.y-v.y)*push;
     }
     // 接近同伴会逐渐放慢或错开，拐角实测位移带动步幅，撞到墙时不会原地跑。
@@ -327,6 +335,9 @@ const PURSUIT = (function(){
     const px=u.x, py=u.y;
     u.x += u.vx*dt; u.y += u.vy*dt;
     resolveTile(u,12,px,py);
+    if(!G.inBuilding && !G.floor && (CITY3D.isSea?.(u.x/TILE,u.y/TILE) || CITY3D.railBedAt?.(u.x/TILE,u.y/TILE))){
+      u.x=px; u.y=py;
+    }
     const distance=dist(px,py,u.x,u.y);
     u.stuck=distance<def.speed*dt*.2?u.stuck+dt:0;
     u.walkSpeed=dt?distance/dt:0;
@@ -356,7 +367,8 @@ const PURSUIT = (function(){
     return true;
   }
   function updateTurret(u,dt){
-    const goal=u.attack ? Math.atan2(u.attack.y-u.y,u.attack.x-u.x) : Math.atan2(rat.y-u.y,rat.x-u.x);
+    const q=u.attack||u.last;
+    const goal=q?Math.atan2(q.y-u.y,q.x-u.x):u.ang;
     const diff=wrapAng(goal-(u.turretAng??u.ang));
     u.turretAng=(u.turretAng??u.ang)+clamp(diff,-2.35*dt,2.35*dt);
     u.recoil=Math.max(0,(u.recoil||0)-dt*1.55);
@@ -393,12 +405,14 @@ const PURSUIT = (function(){
       u.walkSpeed=Math.hypot(u.vx,u.vy);
       return;
     }
-    let gx=rat.x, gy=rat.y;
+    const q=clear?rat:u.last;
+    if(!q||!clear&&dist(u.x,u.y,q.x,q.y)<2*TILE){stop(u);return;}
+    let gx=q.x, gy=q.y;
     if(!clear || u.stuck>.45){
       u.pathT-=dt;
       if(u.pathT<=0){
         u.pathT=.65;
-        u.path=findPath(u.x,u.y,rat.x,rat.y,0,false,(tx,tz)=>!tankTileFree(tx,tz),640)||[];
+        u.path=findPath(u.x,u.y,gx,gy,0,false,(tx,tz)=>!tankTileFree(tx,tz),640)||[];
       }
       while(u.path.length && dist(u.x,u.y,u.path[0].x,u.path[0].y)<44)u.path.shift();
       if(u.path.length){gx=u.path[0].x;gy=u.path[0].y;}
@@ -408,10 +422,10 @@ const PURSUIT = (function(){
     const want=Math.atan2(gy-u.y,gx-u.x);
     let diff=wrapAng(want-u.ang);
     // 前方贴墙时往空侧偏转，避免卡死在建筑转角。
-    const probeDist=78;
-    if(!tankClear(u.x+Math.cos(u.ang)*probeDist,u.y+Math.sin(u.ang)*probeDist,46)){
-      const leftOk=tankClear(u.x+Math.cos(u.ang+.75)*probeDist,u.y+Math.sin(u.ang+.75)*probeDist,44);
-      const rightOk=tankClear(u.x+Math.cos(u.ang-.75)*probeDist,u.y+Math.sin(u.ang-.75)*probeDist,44);
+    const probeDist=86;
+    if(!tankClear(u.x+Math.cos(u.ang)*probeDist,u.y+Math.sin(u.ang)*probeDist,54,u.ang)){
+      const leftOk=tankClear(u.x+Math.cos(u.ang+.75)*probeDist,u.y+Math.sin(u.ang+.75)*probeDist,54,u.ang+.75);
+      const rightOk=tankClear(u.x+Math.cos(u.ang-.75)*probeDist,u.y+Math.sin(u.ang-.75)*probeDist,54,u.ang-.75);
       if(leftOk && !rightOk)diff=1.1;
       else if(rightOk && !leftOk)diff=-1.1;
       else diff=diff>=0?1.2:-1.2;
@@ -424,11 +438,11 @@ const PURSUIT = (function(){
     u.vy+=(Math.sin(u.ang)*targetSpeed-u.vy)*accel;
     const px=u.x, py=u.y;
     const nx=px+u.vx*dt, ny=py+u.vy*dt;
-    if(tankClear(nx,ny,46)){
+    if(tankClear(nx,ny,54,u.ang)){
       u.x=nx;u.y=ny;
-    }else if(tankClear(nx,py,46)){
+    }else if(tankClear(nx,py,54,u.ang)){
       u.x=nx;u.vy*=-.2;
-    }else if(tankClear(px,ny,46)){
+    }else if(tankClear(px,ny,54,u.ang)){
       u.y=ny;u.vx*=-.2;
     }else{
       u.vx*=.2;u.vy*=.2;
@@ -442,7 +456,14 @@ const PURSUIT = (function(){
   function fireTankShell(u,a){
     const ang=u.turretAng??u.ang;
     const gY=tankGroundY(u.x,u.y);
-    const sx=u.x+Math.cos(ang)*168, sy=u.y+Math.sin(ang)*168, sz=gY+1.68;
+    // 炮管路径检测：若炮管穿入紧贴的薄墙，炮弹直接从墙体表面引爆，不穿墙打出。
+    let muzzleD=168;
+    for(let md=60;md<=168;md+=24){
+      const bx=Math.floor((u.x+Math.cos(ang)*md)/TILE), bz=Math.floor((u.y+Math.sin(ang)*md)/TILE);
+      const b=CITY3D.buildingAt?.(bx,bz);
+      if(b && !CITYBREACH.ruined(b.id)){ muzzleD=md; break; }
+    }
+    const sx=u.x+Math.cos(ang)*muzzleD, sy=u.y+Math.sin(ang)*muzzleD, sz=gY+1.68;
     const tz=tankGroundY(a.x,a.y)+.25;
     const dM=Math.max(2,dist(sx,sy,a.x,a.y)/TILE);
     const dur=clamp(dM/26,.14,.74);
@@ -492,9 +513,9 @@ const PURSUIT = (function(){
         CITYBREACH.impact(at,4.2*scale,true,3);
       }
     });
-    // 友军误伤：爆心附近的其他地面追兵会被冲击波掀翻。
+    // 友军误伤：爆心附近尚未被炸死或抛飞的其他地面追兵会被冲击波掀翻。
     for(const v of G.pursuit?.units||[]){
-      if(v===u || v.altitude || v.role==='tank')continue;
+      if(v===u || v.altitude || v.role==='tank' || v.dead || v.launched || v.burning || v.onFire)continue;
       const d=dist(px,py,v.x,v.y);
       if(d>215)continue;
       const a=Math.atan2(v.y-py,v.x-px);
@@ -533,7 +554,7 @@ const PURSUIT = (function(){
       s.vz=(nz-s.z)/Math.max(.001,(s.t-prevT)/steps);
       s.x=nx;s.y=ny;s.z=nz;
       const flown=dist(s.x0,s.y0,nx,ny);
-      if(flown>36){
+      if(flown>12){
         const tx=Math.floor(nx/TILE), tz=Math.floor(ny/TILE);
         const b=CITY3D.buildingAt?.(tx,tz);
         if(b && !CITYBREACH.ruined(b.id) && nz<=(b.height||10)+.45){
@@ -585,6 +606,8 @@ const PURSUIT = (function(){
   }
 
   function eligible(u){
+    if(rat.bayTunnel)return false;
+    if(u.borderUntil!=null)return u.borderUntil>G.t;
     return unlocked(u.role) || !!u.duty && u.provokedUntil>G.t;
   }
 
@@ -635,6 +658,7 @@ const PURSUIT = (function(){
 
   function strike(u,a,dt){
     if (a.hit || rat.inv>0 || rat.dashT>0 || !PATROL3.sees(u)) return;
+    if (u.role!=='drone' && ((rat.jumpY||0)>.48 || rat.rideCar)) return;
     const dx=rat.x-u.x, dy=rat.y-u.y, d=Math.hypot(dx,dy);
     if (a.halfAngle){
       if (d>a.range || dx*Math.cos(u.ang)+dy*Math.sin(u.ang)<d*Math.cos(a.halfAngle)) return;
@@ -642,6 +666,7 @@ const PURSUIT = (function(){
     if (u.role==='drone'){
       a.hit=true;
       G.pursuit.markUntil=G.t+4;
+      PursuitRegions.spot(G.pursuit);
       sfx.warn();
       return;
     }
@@ -698,21 +723,30 @@ const PURSUIT = (function(){
 
   function update(dt, walkable){
     const p=G.pursuit;
-    if (!p || G.over || !G.running) return;
-    const map=walkable ? MAP[G.floor] : null;
+    if (!p || G.over || !G.running || !dt) return;
+    PursuitRegions.begin(p);
+    updateUnits(p,dt,walkable);
+    if(G3.catchState()&&p.level>1)PursuitRegions.spot(p);
+    PursuitRegions.advance(p,dt);
+  }
+  function updateUnits(p,dt,walkable){
+    // The road below the plaza shares street coordinates but has no patrol
+    // routes. Retire any pending street strike at the ramp, like a map change.
+    const map=walkable&&!rat.bayTunnel ? MAP[G.floor] : null;
     if (p.map!==map){
+      if(map&&p.map&&p.region.lastSeen>=G.t-dt-.001&&p.level>1)PursuitRegions.respond(p);
       PATROL3.recall(p,true);
       p.map=map; p.units.length=0; p.spawnIn=1; p.nextAttack=0;
     }
-    const hidden=G.inPipe || G.inHole || rat.hidden>0 || (typeof TideSewer!=='undefined' && TideSewer.active());
+    const hidden=rat.bayTunnel || G.inPipe || G.inHole || rat.hidden>0 || (typeof TideSewer!=='undefined' && TideSewer.active());
+    if(hidden)p.response=null;
     if(map && !hidden && !G3.catchState())p.spawnIn=Math.max(0,p.spawnIn-dt);
     PATROL3.update(p,dt,!!map && !G.inBuilding && !G.floor,hidden);
-    if(!dt)return;
     if (!map || G.inPipe || G3.catchState() || (typeof TideSewer!=='undefined' && TideSewer.active())){
       for (const u of p.units){
-        if (u.slipT>0 || u.attack?.hit && G3.catchState()) continue;
+        if (u.slipT>0 || u.dead || PATROL3.isIncapacitated(u) || u.attack?.hit && G3.catchState()) continue;
         stop(u); u.state='idle'; u.attack=null;
-        if (!map || G.inPipe) u.shell=null;
+        if (!map || G.inPipe || (typeof TideSewer!=='undefined' && TideSewer.active())) u.shell=null;
         u.routine=DAILY3.at('guard',u.seed);
         u.activity=u.routine.id==='report'?'listen':u.routine.id==='watch'?'lookAround':'survey';
         u.activityPhase=((DAY3.elapsed+(u.slot??u.seed))%4)/4;
@@ -724,6 +758,15 @@ const PURSUIT = (function(){
     for (let i=p.units.length-1;i>=0;i--){
       const u=p.units[i], def=speed[u.role], d=dist(u.x,u.y,rat.x,rat.y);
       if(u.jetLift)continue;
+      if(u.dead || (u.role==='police' && PATROL3.isIncapacitated(u))){
+        u.attack=null;u.engaged=false;
+        p.units.splice(i,1);
+        continue;
+      }
+      if(u.launched){
+        u.attack=null;
+        continue;
+      }
       const isTank=u.role==='tank';
       if(isTank){
         updateTurret(u,dt);
@@ -741,12 +784,17 @@ const PURSUIT = (function(){
       u.activity=null;
       if(G.inHole||rat.hidden>0)u.attack=null;
       if(!u.attack && Antics.inspect(u,dt))continue;
+      const clear=u.duty?!hidden&&d<def.sight*TILE&&PATROL3.sees(u):
+        isTank?tankSees(u,d):u.attack?Senses.sees(u,d,true):Senses.human(u,d,dt);
+      if(clear){
+        u.last={x:rat.x,y:rat.y};
+        if(!u.altitude)PursuitRegions.spot(p);
+      }
       if (u.attack){
         attack(u,def,dt);
         if (G3.catchState()) return;
         continue;
       }
-      const clear=u.duty?!hidden&&PATROL3.sees(u):isTank?tankSees(u,d):Senses.human(u,d,dt);
       const aimed=!isTank || Math.abs(wrapAng(Math.atan2(rat.y-u.y,rat.x-u.x)-(u.turretAng??u.ang)))<.52;
       const inRange=d<def.range && (!def.minRange || d>def.minRange);
       if (clear && inRange && aimed && u.cooldown<=0 && !u.shell && (isTank || p.nextAttack<=0) && rat.inv<=0){
@@ -762,7 +810,11 @@ const PURSUIT = (function(){
         if (clear && d<def.range) u.ang=Math.atan2(rat.y-u.y,rat.x-u.x);
       }
     }
-    if (!G.inHole && rat.hidden<=0 && p.spawnIn<=0 && p.level>1) dispatch(p);
+    const call=p.response;
+    if(!hidden&&p.spawnIn<=0&&p.level>1&&(p.region.seen||call?.map===map&&call.until>G.t)){
+      dispatch(p,p.region.seen?rat:call);
+      p.response=null;
+    }
   }
 
   return {tiers, rates:VALUATION3.rates, reset, record, info, label, unlocked, eligible, checkSlip, update};

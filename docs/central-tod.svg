@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="486" viewBox="0 0 1200 486">
+<title>新湾城 · 海湾中央站商业分层</title>
+<rect width="1200" height="486" fill="#edf1e9"/>
+<g font-family="PingFang SC,sans-serif" fill="#163740">
+<text x="44" y="60" font-size="30">新湾城　/　海湾中央站</text>
+<g text-anchor="middle" font-size="19">
+<text x="200" y="117">1F　到达花园</text><text x="600" y="117">2F　创意环廊</text><text x="1000" y="117">3F　空中食集</text>
+<image href="xinwancheng/1F.png" y="132" width="400" height="275"/><image href="xinwancheng/2F.png" x="400" y="132" width="400" height="275"/><image href="xinwancheng/3F.png" x="800" y="132" width="400" height="275"/>
+<text x="600" y="451">北门位于图下方　·　两侧步梯连接商场　·　南侧直梯连接两条轨道线</text>
+</g></g></svg>

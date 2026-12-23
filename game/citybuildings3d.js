@@ -36,13 +36,20 @@ const CB3 = (function(){
   const FACADE_COLS = 6, FACADE_ROWS = 12;
   const CHUNK = 32;
   const LOD_NEAR = 70;
-  const LOD_MID = 150;
-  const CHUNK_VIEW = 190;
+  const LOD_MID = 195;
+  const CHUNK_VIEW = 230;
   const MAX_LOD0_PER_FRAME = 1;
   /* 300+ 栋时仍要 <400 draw call 同屏：LOD0 只保留最近的若干栋，
      其余近/中景用 1–2 个 Mesh 的 LOD1，远景用全局 InstancedMesh。 */
   const LOD0_CAP = 10;
-  const detailCap=()=>[4,7,LOD0_CAP,14][globalThis.DAY3?.level??2];
+  const detailCap=()=>[3,6,LOD0_CAP,14][globalThis.DAY3?.level??2];
+  const lodRanges=(elev=0)=>{
+    const bonus=elev>6?Math.min(55,(elev-6)*5):0;
+    if(globalThis.Tide?.strictVerify)return [LOD_NEAR,LOD_MID+bonus,CHUNK_VIEW+bonus];
+    const lv=globalThis.DAY3?.level??2;
+    const base=[[50,150,180],[62,175,205],[LOD_NEAR,LOD_MID,CHUNK_VIEW],[82,225,255]][lv]||[LOD_NEAR,LOD_MID,CHUNK_VIEW];
+    return bonus?[base[0],base[1]+bonus,base[2]+bonus]:base;
+  };
 
   const PI = Math.PI;
   const TAU = PI * 2;
@@ -1006,7 +1013,7 @@ const CB3 = (function(){
     const seen = new Set();
     for (let i = 0; i < list.length; i++){
       const raw = list[i];
-      if (!raw || raw.airport || raw.marina) continue;
+      if (!raw || raw.airport || raw.marina || raw.newBay) continue;
       const id = String(raw.id != null ? raw.id : ('bld-cb3-' + i));
       if (seen.has(id)) continue;
       seen.add(id);
@@ -2859,6 +2866,7 @@ const CB3 = (function(){
       const x = bb.x0 + mx + cw * (col + 0.5);
       const z = bb.z0 + mz + cd * (row + 0.5) - 0.18;
       if (!reserveRoof(bb, avoid, x, z + 0.18, w + 0.1, d + 0.42)) continue;
+      ROOFS3.item(R.site,'fan',x,z,w,d,y+h+.225);
       /* 底座 + 机身 + 顶部风扇罩 */
       boxC(R.metal, x, y + 0.05, z, w * 0.96, 0.12, d * 0.96, 0x353a3e, 1, 0);
       boxC(R.metal, x, y + 0.11 + h * 0.5, z, w, h, d, roofCol, 1, 0);
@@ -2908,6 +2916,7 @@ const CB3 = (function(){
   }
 
   function addChimney(R, x, z, baseY, h, r, hex){
+    if(R.site)ROOFS3.item(R.site,null,x,z,r*2,r*2,baseY+h);
     cylY(R.wall, x, baseY, z, r, r * 0.82, h, hex || 0x8a8478, 1, 12);
     /* 红白警示环 */
     const bands = Math.max(2, Math.floor(h / 3.2));
@@ -2921,6 +2930,7 @@ const CB3 = (function(){
   }
 
   function addTank(R, cx, y, cz, r, h, hex, domed){
+    if(R.site)ROOFS3.item(R.site,'tank',cx,cz,r*2,r*2,y+h+(domed?r*.55:.18));
     cylY(R.metal, cx, y, cz, r, r, h, hex, 1, 12);
     cylY(R.metal, cx, y + h, cz, r * 1.03, r * 0.92, 0.18, shade(hex, 0.7), 1, 12);
     if (domed) cylY(R.metal, cx, y + h, cz, r * 0.98, 0.02, r * 0.55, shade(hex, 0.9), 1, 10);
@@ -3045,6 +3055,7 @@ const CB3 = (function(){
     /* 顶框：四角柱 + 两道灯环 */
     const w = bb.w * 0.72, d = bb.d * 0.72;
     for (const s of [[-1, -1], [1, -1], [1, 1], [-1, 1]]){
+      ROOFS3.item(R.site,null,cx+s[0]*w*.5,cz+s[1]*d*.5,.16,.16,y+4.2);
       boxC(R.metal, cx + s[0] * w * 0.5, y + 2.1, cz + s[1] * d * 0.5,
         0.16, 4.2, 0.16, 0x4d555c, 1, 0);
     }
@@ -3102,6 +3113,8 @@ const CB3 = (function(){
       const sx = spots[i][0] + (rng() - 0.5) * 0.3;
       const sz = spots[i][1] + (rng() - 0.5) * 0.3;
       if (Math.abs(sx - cx) < 0.65 && Math.abs(sz - cz) < 0.65) continue;
+      ROOFS3.item(R.site,'food',sx,sz,1.12,.96,y+.56);
+      if(trees<4)ROOFS3.item(R.site,null,sx,sz,.18,.18,y+3.15);
       boxC(R.wall, sx, y + 0.27, sz, 1.12, 0.5, 0.96, 0x6d5a42, 1, 0);
       boxC(R.wall, sx, y + 0.48, sz, 0.94, 0.16, 0.78, 0x3d5a33, 1, 0);
       if (trees < 4 || i < 4){
@@ -3116,6 +3129,7 @@ const CB3 = (function(){
       for (const s of [-1, 1]){
         const bx = cx + s * Math.min(1.7, bb.w * 0.25);
         const bz = cz + 1.05;
+        ROOFS3.item(R.site,'rest',bx,bz,1.25,.42,y+.46);
         boxC(R.metal, bx, y + 0.42, bz, 1.25, 0.08, 0.42, 0x7a5d3e, 1, 0);
         boxC(R.metal, bx, y + 0.66, bz + 0.2, 1.25, 0.34, 0.06, 0x7a5d3e, 1, 0);
         for (const lx of [-0.48, 0.48]) boxC(R.metal, bx + lx, y + 0.22, bz, 0.07, 0.42, 0.36, 0x3d4245, 1, 0);
@@ -3138,6 +3152,7 @@ const CB3 = (function(){
     const frameH = 0.95;
     const cx = (bb.x0 + bb.x1) * 0.5, cz = (bb.z0 + bb.z1) * 0.5;
     const lx = r * 0.74, lz = r * 0.74;
+    ROOFS3.item(R.site,'tank',cx,cz,r*2,r*2,y+frameH+h+.15+r*.6);
     /* 四条钢腿 */
     for (const s of [[-1, -1], [1, -1], [1, 1], [-1, 1]]){
       cylY(R.metal, cx + s[0] * lx, y, cz + s[1] * lz, 0.095, 0.08, frameH + 0.35, 0x5b6266, 1, 5);
@@ -3185,6 +3200,7 @@ const CB3 = (function(){
       const x = bb.x0 + 0.8 + rng() * Math.max(0.1, bb.w - 1.6);
       const z = bb.z0 + 0.8 + rng() * Math.max(0.1, bb.d - 1.6);
       if (!reserveRoof(bb, avoid, x, z, 0.74 * s, 0.74 * s)) continue;
+      ROOFS3.item(R.site,'fan',x,z,.45*s,.45*s,y+.84*s);
       cylY(R.metal, x, y, z, 0.21 * s, 0.17 * s, 0.62 * s, 0x666d71, 1, 7);
       cylY(R.metal, x, y + 0.62 * s, z, 0.36 * s, 0.08 * s, 0.22 * s, 0x3e4448, 1, 7);
       placed++;
@@ -3204,6 +3220,8 @@ const CB3 = (function(){
         const face = cz < (bb.z0 + bb.z1) * 0.5 ? 1 : -1;
         // 预留门前 0.9 m，不在检修门外生成出风口。
         if (!reserveRoof(bb, occupied, cx, cz + face * 0.45, 2.4, 3.75)) continue;
+        ROOFS3.item(R.site,null,cx,cz,2.18,2.62,y+2.5);
+        ROOFS3.item(R.site,'hatch',cx,cz+face*1.83,.65,.32,y);
         boxC(R.wall, cx, y + 1.19, cz, 2.18, 2.38, 2.62, shade(b.style.base, 0.82), 1, 0);
         boxC(R.metal, cx, y + 2.44, cz, 2.4, 0.12, 2.85, b.style.trim, 0.72, 0);
         facadeQuad(R.metal, cx, y + 1.045, cz + face * 1.328, 0, face, 1, 2.09, null, 0x7c8380, 1);
@@ -3217,6 +3235,7 @@ const CB3 = (function(){
     }
     for (const [x, z] of spots){
       if (!reserveRoof(bb, occupied, x, z, 1.14, 1.36)) continue;
+      ROOFS3.item(R.site,'hatch',x,z,1.12,1.34,y+.24);
       boxC(R.wall, x, y + 0.095, z, 1.03, 0.19, 1.26, b.style.trim, 0.62, 0);
       boxC(R.metal, x, y + 0.21, z, 1.12, 0.06, 1.34, 0x505962, 1, 0);
       R.count++;
@@ -3394,12 +3413,25 @@ const CB3 = (function(){
     }
 
     const type = b.style.roof;
+    const along=bb.w>=bb.d,span=along?bb.d:bb.w;
+    const pitch=span/clamp(Math.floor(span/3.2),2,8);
+    const r=b.rooftop=R.site=ROOFS3.create(b.raw,topY,(x,z)=>{
+      if(!pointInPoly(x,z,top.poly)){
+        for(let i=b.tiers.length-2;i>=0;i--)if(pointInPoly(x,z,b.tiers[i].poly))return b.tiers[i].y1;
+        return null;
+      }
+      if(b.hasHelipad && Math.hypot(x-cx,z-cz)<Math.min(span*.426,8.6))return topY+.165;
+      if(type==='saw')return topY+.1+1.35*((along?z-bb.z0:x-bb.x0)%pitch)/pitch;
+      if(type==='garden')return topY+(Math.min(Math.abs(x-cx),Math.abs(z-cz))<.41?.105:.04);
+      return topY+.01;
+    },type==='garden'?.94:.58);
     const occupied = [];
     b.hasBillboard = false;
     b.hasHelipad = b.wantHelipad;
     b.roofFeature = type;
     // 大型屋面功能互斥，优先给定净空，再排检修间与小设备。
     if (b.hasHelipad){
+      ROOFS3.item(r,'signal',cx,cz,1,1,topY+.205);
       addHelipad(b, R, top, rng);
       b.roofFeature = 'helipad';
     } else if (type === 'garden'){
@@ -3421,10 +3453,12 @@ const CB3 = (function(){
       } else if (crown){
         const w = minDim * 0.84;
         reserveRoof(bb, occupied, cx, cz, w, w);
+        ROOFS3.item(r,null,cx,cz,w,w,topY+9.1);
         addLandmarkCrown(b, R, top, rng);
         b.roofFeature = 'landmark-crown';
       } else if (type === 'spire'){
         const baseR = minDim * 0.3;
+        ROOFS3.item(r,null,cx,cz,baseR*2,baseR*2,topY+2.7);
         reserveRoof(bb, occupied, cx, cz, baseR * 2, baseR * 2);
         cylY(R.glass, cx, topY + 0.12, cz, baseR, baseR * 0.62, 2.2, 0x3f5d6a, 0.8, 8);
         cylY(R.metal, cx, topY + 2.2, cz, baseR * 0.66, baseR * 0.48, 0.5, trim, 0.75, 8);
@@ -3461,12 +3495,15 @@ const CB3 = (function(){
         for (let i = 0; i < 3; i++){
           const sx = bb.x0 + 1.9 + i * 1.78, sz = bb.z0 + bb.d * 0.72;
           if (!reserveRoof(bb, occupied, sx, sz, 1.45, 1.05)) continue;
+          ROOFS3.item(r,'solar',sx,sz,1.45,1.05,topY+.38);
           boxC(R.metal, sx, topY + 0.19, sz, 1.45, 0.22, 1.05, 0x4a5054, 1, 0);
           boxC(R.glass, sx, topY + 0.34, sz, 1.35, 0.08, 0.95, 0x243c4a, 1, 0);
           R.count++;
         }
       }
     }
+    ROOFS3.furnish(r,bb,(x,y,z,w,h,d,c)=>boxC(R.metal,x,y,z,w,h,d,c,1,0),
+      type==='garden'||b.kind==='house'?['bell','food']:['fan','food']);
     b.roofDetail = Math.max(1, R.count);
   }
 
@@ -3882,6 +3919,8 @@ const CB3 = (function(){
     chunkT: 0, detailDirty:false,
     lastCamX: 1e9,
     lastCamZ: 1e9,
+    lastCamY: 0,
+    lastLevel: -1,
     visibleChunks: 0,
     lodCounts: [0, 0, 0],
     lodQueue: [],
@@ -3946,20 +3985,108 @@ const CB3 = (function(){
     return g;
   }
 
+  function makeFarFacadeTexture(){
+    const W = 512, H = 512, cols = 8, rows = 10;
+    const canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    const g = canvas.getContext('2d');
+    const em = document.createElement('canvas');
+    em.width = W; em.height = H;
+    const e = em.getContext('2d');
+    e.fillStyle = '#000'; e.fillRect(0, 0, W, H);
+
+    const rnd = rngFor(0x5a7f13);
+    const cw = W / cols, ch = H / rows;
+    const wg = g.createLinearGradient(0, 0, 0, H);
+    wg.addColorStop(0, '#c2bcb0');
+    wg.addColorStop(1, '#928d84');
+    g.fillStyle = wg; g.fillRect(0, 0, W, H);
+
+    for (let row = 0; row < rows; row++){
+      const litFlags = [];
+      for (let col = 0; col < cols; col++) litFlags.push(rnd() < 0.56);
+      if (litFlags.every(Boolean)) litFlags[(rnd() * cols) | 0] = false;
+      if (litFlags.every(v => !v)) litFlags[(rnd() * cols) | 0] = true;
+      for (let col = 0; col < cols; col++){
+        const x = col * cw, y = row * ch;
+        const mx = 6, my = 6.5;
+        const ww = cw - mx * 2, hh = ch - my * 2;
+        const lit = litFlags[col];
+        const warm = rnd() < 0.72;
+        g.fillStyle = 'rgba(18,22,27,.94)';
+        g.fillRect(x + mx - 2.5, y + my - 2.5, ww + 5, hh + 5);
+        const gg = g.createLinearGradient(0, y + my, 0, y + my + hh);
+        gg.addColorStop(0, '#2c4858');
+        gg.addColorStop(1, '#0b141c');
+        g.fillStyle = gg; g.fillRect(x + mx, y + my, ww, hh);
+        if (lit){
+          const ix = x + mx + ww * 0.16, iy = y + my + hh * 0.15;
+          const iw = ww * 0.68, ih = hh * 0.68;
+          const lg = g.createLinearGradient(0, iy, 0, iy + ih);
+          lg.addColorStop(0, warm ? '#ffe0a6' : '#dff5ff');
+          lg.addColorStop(0.55, warm ? '#db9b52' : '#96c6dc');
+          lg.addColorStop(1, warm ? '#83481e' : '#4a7a96');
+          g.fillStyle = lg; g.fillRect(ix, iy, iw, ih);
+          const eg = e.createLinearGradient(0, iy, 0, iy + ih);
+          eg.addColorStop(0, warm ? '#ffd18a' : '#d8f2ff');
+          eg.addColorStop(0.55, warm ? '#e29848' : '#98cce4');
+          eg.addColorStop(1, warm ? '#98531e' : '#4a80a0');
+          e.fillStyle = eg; e.fillRect(ix, iy, iw, ih);
+        }
+        g.fillStyle = 'rgba(16,20,25,.58)';
+        g.fillRect(x + cw * 0.5 - 1, y + my, 2, hh);
+      }
+      g.fillStyle = 'rgba(14,18,22,.42)'; g.fillRect(0, row * ch, W, 2.5);
+      g.fillStyle = 'rgba(232,228,218,.14)'; g.fillRect(0, row * ch + 2.5, W, 1);
+    }
+
+    const map = new THREE.CanvasTexture(canvas);
+    map.encoding = THREE.sRGBEncoding;
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.minFilter = THREE.LinearMipmapLinearFilter;
+    map.magFilter = THREE.LinearFilter;
+    map.anisotropy = 4;
+    map.repeat.set(1 / (cols * 2.2), 1 / (rows * FLOOR_H));
+    map._releaseCanvas = true;
+
+    const emissive = new THREE.CanvasTexture(em);
+    emissive.encoding = THREE.sRGBEncoding;
+    emissive.wrapS = emissive.wrapT = THREE.RepeatWrapping;
+    emissive.minFilter = THREE.LinearMipmapLinearFilter;
+    emissive.magFilter = THREE.LinearFilter;
+    emissive.anisotropy = 4;
+    emissive.repeat.set(1 / (cols * 2.2), 1 / (rows * FLOOR_H));
+    emissive._releaseCanvas = true;
+    return { map, emissive };
+  }
+
   function buildFarInstances(){
     const n = state.buildings.length;
     if (!n) return;
     const geo = new THREE.BoxGeometry(1, 1, 1);
     geo.translate(0, 0.5, 0);
-    // 远景只保留楼底到楼顶的天光渐变。与实例颜色相乘，不再采样近景贴图。
+    // 远景建筑按世界坐标平铺窗格与层高（不随盒体拉伸），并保留楼底到楼顶的轻微天光渐变。
     const p=geo.attributes.position, tones=new Float32Array(p.count*3);
     for(let i=0;i<p.count;i++){
       const sky=p.getY(i);
-      tones.set([.72+.28*sky,.77+.23*sky,.84+.16*sky],i*3);
+      tones.set([.82+.18*sky,.85+.15*sky,.89+.11*sky],i*3);
     }
     geo.setAttribute('color',new THREE.BufferAttribute(tones,3));
     geo.computeBoundingSphere();
-    const bodyMat = new THREE.MeshStandardMaterial({color:0x8f979b,roughness:.77,vertexColors:true});
+    const farTex = makeFarFacadeTexture();
+    const lamps = globalThis.DAY3?.view.lamps ?? 1;
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: 0x828282,
+      map: farTex.map,
+      emissiveMap: farTex.emissive,
+      emissive: 0xffc886,
+      emissiveIntensity: 0.92 * (0.04 + 0.96 * lamps),
+      roughness: 0.76,
+      metalness: 0.08,
+      vertexColors: true
+    });
+    bodyMat.farFacade = true;
+    window.SURFACE3?.apply(bodyMat, 'plaster');
     const body = new THREE.InstancedMesh(geo, bodyMat, n);
     body.name = 'cb3-far-bodies';
     body.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -3972,7 +4099,8 @@ const CB3 = (function(){
     // 远景仍然只有两批实例。高层机房两级收分，日照方向和近景建筑一致。
     const cgeo=FORM3.loft('y',[[0,.5,.5],[.62,.5,.5],[.62,.359,.359],[1,.359,.359]],8,.14).toNonIndexed();
     cgeo.computeVertexNormals();
-    const crownMat = new THREE.MeshStandardMaterial({color:0x949ca2,roughness:.59,metalness:.16});
+    const crownMat = new THREE.MeshStandardMaterial({color:0x626b72,roughness:.68,metalness:.20});
+    window.SURFACE3?.apply(crownMat, 'plaster');
     const crown = new THREE.InstancedMesh(cgeo, crownMat, n);
     crown.name = 'cb3-far-crowns';
     crown.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -3986,9 +4114,11 @@ const CB3 = (function(){
     const crownCol = new THREE.Color();
     for (let i = 0; i < n; i++){
       const b = state.buildings[i];
-      col.setHex(mixHex(b.style.base,0x8296a0,b.districtKind==='downtown'?.33:.2));
+      const tint = lod1Tint(b);
+      col.setHex(tint);
       body.setColorAt(i, col);
-      crownCol.setHex(mixHex(b.kind==='hotel'?0xc1a076:b.style.accent,0x647477,.45));
+      const baseCrown = shade(tint, 0.52);
+      crownCol.setHex(b.kind==='hotel' ? mixHex(baseCrown, 0xb89668, 0.35) : baseCrown);
       crown.setColorAt(i, crownCol);
       state._scale.set(0, 0, 0);
       state._pos.set(0, 0, 0);
@@ -4120,6 +4250,9 @@ const CB3 = (function(){
     state.drawCalls = 0;
     state.triangles = 0;
     state.farActive = 0;
+    state.lastCamY = 0;
+    state.lastLevel = -1;
+    state.lastLamps = null;
     state.warnings.length = 0;
   }
 
@@ -4247,10 +4380,11 @@ const CB3 = (function(){
     b.lod = lod;
   }
 
-  function updateVisibility(camX, camZ, sweepRange=0){
+  function updateVisibility(camX, camZ, sweepRange=0, camY=0){
+    const [lodNear, lodMid, chunkView] = lodRanges(camY);
     let visChunks = 0;
     for (const c of state.chunks.values()){
-      const vis = pointToChunk(c, camX, camZ) <= (sweepRange || CHUNK_VIEW);
+      const vis = pointToChunk(c, camX, camZ) <= (sweepRange || chunkView);
       c.visible = vis;
       c.group.visible = vis;
       if (vis) visChunks++;
@@ -4282,28 +4416,28 @@ const CB3 = (function(){
         lod = 0;
       } else if (sweepRange || b.collapsing){
         // 远景共用的方盒不会跟随每栋楼的变换，保留有立面且可倾倒的楼体。
-        if (!b.lod0Built && d <= LOD_NEAR + 8 && !b._queued){
+        if (!b.lod0Built && d <= lodNear + 8 && !b._queued){
           b._queued = true;
           state.lodQueue.push(b);
         }
-        lod = b.lod0Built && d < LOD_NEAR ? 0 : 1;
+        lod = b.lod0Built && d < lodNear ? 0 : 1;
       } else if (!b.lod0Built){
-        if (d <= LOD_NEAR){ lod = 1; }
-        else if (d <= LOD_MID){ lod = 1; }
+        if (d <= lodNear){ lod = 1; }
+        else if (d <= lodMid){ lod = 1; }
         else lod = 2;
-        if (d <= LOD_NEAR + 8 && !b._queued){
+        if (d <= lodNear + 8 && !b._queued){
           b._queued = true;
           state.lodQueue.push(b);
         }
       } else {
         lod = b.lod;
         if (lod === 0){
-          if (d > LOD_NEAR + 7) lod = d <= LOD_MID + 8 ? 1 : 2;
+          if (d > lodNear + 7) lod = d <= lodMid + 8 ? 1 : 2;
         } else if (lod === 1){
-          if (d <= LOD_NEAR - 4) lod = 0;
-          else if (d > LOD_MID + 8) lod = 2;
+          if (d <= lodNear - 4) lod = 0;
+          else if (d > lodMid + 8) lod = 2;
         } else {
-          if (d <= LOD_MID - 8) lod = d <= LOD_NEAR - 4 ? 0 : 1;
+          if (d <= lodMid - 8) lod = d <= lodNear - 4 ? 0 : 1;
         }
       }
       const wasLod0 = b.lod === 0;
@@ -4442,16 +4576,20 @@ const CB3 = (function(){
     const p = (!sweepRange && st?.player && typeof st.player.x === 'number' && isFinite(st.player.x))
       ? { x: st.player.x, z: num(st.player.z, num(st.player.y, 0)) }
       : readCamPos(camera, st);
-    const moved = Math.abs(p.x - state.lastCamX) + Math.abs(p.z - state.lastCamZ) > 2.2;
+    const camY = (camera?.position && isFinite(camera.position.y)) ? camera.position.y : num(st?.player?.y, 0);
+    const lv = globalThis.DAY3?.level ?? 2;
+    const moved = Math.abs(p.x - state.lastCamX) + Math.abs(p.z - state.lastCamZ) > 2.2 || Math.abs(camY - state.lastCamY) > 2.0;
     const dmgSerial = globalThis.Tide?.damageSerial || 0;
-    if (state.detailDirty || moved || state.lastCamX > 1e8 || sweepRange !== state.sweepRange || dmgSerial !== state.lastDmgSerial ||
+    if (state.detailDirty || moved || state.lastCamX > 1e8 || sweepRange !== state.sweepRange || dmgSerial !== state.lastDmgSerial || lv !== state.lastLevel ||
         (state.lodQueue.length > 0 && state.time - state.chunkT > 0.28)){
       state.detailDirty=false;
       state.lastCamX = p.x;
       state.lastCamZ = p.z;
+      state.lastCamY = camY;
+      state.lastLevel = lv;
       state.sweepRange = sweepRange;
       state.lastDmgSerial = dmgSerial;
-      updateVisibility(p.x, p.z, sweepRange);
+      updateVisibility(p.x, p.z, sweepRange, camY);
     }
     scheduleDetail();
     updateFlicker(dt);
@@ -4467,6 +4605,7 @@ const CB3 = (function(){
         mats.bgNeon.color.setScalar(.34+.57*lamps);
         mats.bgSil.color.setRGB(.35-.20*lamps,.43-.28*lamps,.55-.39*lamps);
         for(const k in mats.lod1)mats.lod1[k].emissiveIntensity=(k.startsWith('glass')?1.15:.95)*(.04+.96*lamps);
+        if(state.farBody)state.farBody.material.emissiveIntensity=.92*(.04+.96*lamps);
       }
       const pulse = (.51+.73*lamps) * (1+Math.sin(state.time*2.1)*.065);
       state.mats.neon.color.setRGB(pulse, pulse * 0.97, pulse * 0.94);
@@ -4931,6 +5070,12 @@ const CB3 = (function(){
     prewarm,
     sampleCity,
     buildingAt,
+    rooftop(id){
+      const b=buildingAt(id);
+      if(!b || b.replaced || b.ruined || b.raw.complex)return null;
+      if(!b.lod0Built){buildLOD0(b);state.detailDirty=true;}
+      return b.rooftop;
+    },
     doorSpec,
     facadeMaterials(){
       const m=state.mats;

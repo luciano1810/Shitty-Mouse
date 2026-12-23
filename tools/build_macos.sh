@@ -136,8 +136,25 @@ if b".godot/extension_list.cfg" not in data:
     raise SystemExit("Missing Godot extension registry in exported PCK")
 print("Verified", len(files), "raw game resources in", packs[0].name)
 PY
+entitlements="$stage/entitlements.plist"
+cat > "$entitlements" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.cs.allow-jit</key>
+	<true/>
+	<key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+	<true/>
+	<key>com.apple.security.cs.disable-executable-page-protection</key>
+	<true/>
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
+</dict>
+</plist>
+PLIST
 codesign --force --timestamp=none --sign - "$extension"
-codesign --force --timestamp=none --sign - "$app"
+codesign --force --timestamp=none --entitlements "$entitlements" --sign - "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 # A signed PCK can still contain a script error. In the interactive check
 # workflow only promote an export that actually reaches play and opens the

@@ -2,8 +2,9 @@ extends RefCounted
 const Layer = preload("res://ui/atlas_layer.gd")
 # Shared with the R4 map SVG. Each entry occupies one 180 × 52 cell at 2×.
 const MAP_TYPE=preload("res://ui/art/map_type.png")
-const PLATE_NAMES=["海角站","西关站","海湾中央站","东埠港站","白帆西站","白帆站","帆影码头站","青岬站","骑楼站","榕荫里站","南港站","鹭湾站","新城北站","镜湖站","东湾站","望潮街站","白帆机场站","主城","白帆岛","青岬岛","T I D E   B A Y"]
+const PLATE_NAMES=["海角站","西关站","海湾中央站","东埠港站","白帆西站","白帆站","帆影码头站","青岬站","骑楼站","榕荫里站","南港站","鹭湾站","新城北站","镜湖站","东湾站","望潮街站","白帆机场站","主城","白帆岛","清岬岛","T I D E   B A Y"]
 const MAP_UNIT=.734
+const STATION_DETAIL=2.7
 const PARCHMENT = Color("#172F2B")
 const BASE = Color("#143832")
 const TRIM = Color("#172F2B")
@@ -28,12 +29,17 @@ var ratio = 1.
 var zoom = 1.
 var indoor = false
 var visible = false
+var hotspots: Array=[]
 var room_origin = Vector2.ZERO
 var room_links: Array=[]
 var floor_player = Vector2.ZERO
 var terminal_frame = Transform2D.IDENTITY
 var traffic: Array = []
 var station_door=true
+var bay_station_hit=Rect2()
+var bay_footprint=PackedVector2Array()
+var bay_grounds=PackedVector2Array()
+var bay_frame=Transform2D.IDENTITY
 var jet_shape = Layer.jet_outline()
 var player: Vector2:
 	get:
@@ -56,6 +62,10 @@ var building_bins: Dictionary = {}
 func build(screen) -> void:
 	ui=screen
 	atlas=JSON.parse_string(ui.game.runtime.map_data())
+	if atlas.has("newBay"):
+		bay_frame=Layer.BayPlan.frame(atlas.newBay)
+		bay_footprint=bay_frame*Layer.BayPlan.terrace()
+		bay_grounds=bay_frame*Layer.BayPlan.grounds()
 	if atlas.has("airport"):
 		terminal_frame=Layer.terminal_frame(atlas.airport.building)
 	map_view=_base_view(Vector2i((Vector2(atlas.cols,atlas.rows)+Layer.OFFSET)*Layer.SCALE))
@@ -73,6 +83,13 @@ func build(screen) -> void:
 				tracks.append([line.id,rail.slice(0,split+1),true])
 			if split<rail.size()-1:
 				tracks.append([line.id,rail.slice(split),false])
+	for stop in atlas.stations:
+		for site in stop[6]:
+			site[3]=layer.line_coords(site[3])
+			var bounds=Rect2(Vector2(site[0],site[1]),Vector2.ZERO)
+			for vertex in site[3]:
+				bounds=bounds.expand(vertex)
+			site.append(bounds)
 	for b in atlas.buildings:
 		if b[8]=="" or b[6]==null or b[7]==null:
 			continue
@@ -84,6 +101,7 @@ func build(screen) -> void:
 				building_bins[bin_key].append(b)
 
 func receive(city: Dictionary,hud: Dictionary) -> void:
+	hotspots=city.get("hotspots",[])
 	floor_player=Vector2(hud.player[0],hud.player[1])
 	traffic=hud.get("aircraft",[])
 	station_door=city.get("stationDoor",true)
@@ -102,16 +120,19 @@ func receive(city: Dictionary,hud: Dictionary) -> void:
 		ruins.clear()
 		for id in city.ruins:
 			ruins[id]=true
+	if atlas.has("newBay") and atlas.newBay.get("ruined",false)!=ruins.has(atlas.newBay.id):
+		atlas.newBay.ruined=ruins.has(atlas.newBay.id)
+		_refresh_base()
 	if atlas.has("marina") and (atlas.marina.get("ruined",false)!=ruins.has(atlas.marina.id) or
 			atlas.marina.get("open",true)!=city.get("marinaDoor",true)):
 		atlas.marina.ruined=ruins.has(atlas.marina.id)
 		atlas.marina.open=city.get("marinaDoor",true)
 		_refresh_base()
 	if city.map and not visible:
-		indoor=room!=null
+		indoor=(room!=null or hud.get("sewer")!=null) and hotspots.is_empty()
 		zoom=1.
 		focus=(Vector2(atlas.cols,atlas.rows)-Layer.OFFSET)*.5
-	if not room:
+	if not room and not hud.get("sewer"):
 		indoor=false
 	visible=city.map
 
@@ -187,11 +208,20 @@ func choose(pixel: Vector2) -> void:
 		for stop in atlas.stations:
 			# The platforms and the interchange link lead to one street entrance.
 			var main=Vector2(stop[0],stop[1])
+			var bay=stop[2]=="海湾中央站" and atlas.has("newBay")
+			if bay and bay_station_hit.has_point(pixel):
+				selected=stop
+				break
+			if not bay and ratio>=STATION_DETAIL and dest.distance_to(Vector2(stop[4],stop[5]))<7./ratio:
+				selected=stop
+				break
 			for site in stop[6]:
 				var point=Vector2(site[0],site[1])
 				if point!=main:
 					point=Geometry2D.get_closest_point_to_segment(dest,main,point)
 				var d=dest.distance_to(point)
+				if not bay and ratio>=STATION_DETAIL and Geometry2D.is_point_in_polygon(dest,site[3]):
+					d=0.
 				if d<closest:
 					selected=stop
 					closest=d
@@ -203,6 +233,8 @@ func choose(pixel: Vector2) -> void:
 					selected=stop
 					break
 		var point_of_interest=_marina_target(dest)
+		if not selected and point_of_interest.is_empty():
+			point_of_interest=_new_bay_target(dest)
 		if point_of_interest.is_empty():
 			point_of_interest=_island_target(dest)
 		var screen=atlas.get("screen")
@@ -231,10 +263,10 @@ func choose(pixel: Vector2) -> void:
 					label=b[5]
 					break
 	else:
-		label=room.name+" · %dF"%(int(room.level)+1)
+		label=room.name+" · "+room.displayFloor
 		for area in room.areas:
 			if area[4] and plan_box(area).has_point(pixel):
-				label=area[4]+" · %dF"%(int(room.level)+1)
+				label=area[4]+" · "+room.displayFloor
 		if room.get("marina"):
 			var point_of_interest=_marina_floor_target(dest,pixel,label)
 			if point_of_interest.is_empty():
@@ -304,6 +336,24 @@ func _marina_floor_target(pos: Vector2,pixel: Vector2,label: String) -> Array:
 		if absf(spot.x-pos.x)<=spot.w*.5 and absf(spot.z-pos.y)<=1.2:
 			return [Vector2(spot.x,spot.z+spot.front),spot.label]
 	return [pos,label]
+
+func _new_bay_target(pos: Vector2) -> Array:
+	if not atlas.has("newBay"):
+		return []
+	var hub=atlas.newBay
+	var north=Vector2(hub.north[0],hub.north[1])
+	var south=Vector2(hub.south[0],hub.south[1])
+	if ruins.has(hub.id) or pos.distance_to(south)>60.:
+		return []
+	# The atlas building is inset from the actual doors to clear the curbs.
+	# Accept either the drawn entry or its real position, then route to the latter.
+	var n=minf(pos.distance_to(north),pos.distance_to(bay_frame*Layer.BayPlan.NORTH))
+	var s=minf(pos.distance_to(south),pos.distance_to(bay_frame*Layer.BayPlan.SOUTH))
+	if (minf(n,s)<3. or Geometry2D.is_point_in_polygon(pos,bay_footprint)
+			or Geometry2D.is_point_in_polygon(pos,bay_grounds)):
+		var gate=north if n<s else south
+		return [gate,hub.name+(" · 南门" if gate==south else " · 北门")]
+	return []
 
 func _marina_target(pos: Vector2) -> Array:
 	if not atlas.has("marina"):
@@ -403,7 +453,7 @@ func print_at(key: String,point: Vector2,index: int=-1) -> void:
 	var pos=((base+point)*print_scale).round()/print_scale-base
 	ui.draw_texture_rect_region(texture,Rect2(pos,step/print_scale),Rect2(offset,step))
 
-func _tag(label: String,pt: Vector2,color: Color,font_size: int,occupied: Array) -> void:
+func _tag(label: String,pt: Vector2,color: Color,font_size: int,occupied: Array,halo: Color=WHITE) -> void:
 	if label.is_empty():
 		return
 	var w=ui.tw(label,font_size,1)+12.
@@ -419,7 +469,7 @@ func _tag(label: String,pt: Vector2,color: Color,font_size: int,occupied: Array)
 		occupied.append(r)
 		return
 	var baseline=Vector2(r.position.x,r.get_center().y+font_size*.36)
-	ui.draw_string_outline(ui.font_strong,baseline,label,HORIZONTAL_ALIGNMENT_CENTER,r.size.x,font_size,5,WHITE)
+	ui.draw_string_outline(ui.font_strong,baseline,label,HORIZONTAL_ALIGNMENT_CENTER,r.size.x,font_size,5,halo)
 	ui.draw_string(ui.font_strong,baseline,label,HORIZONTAL_ALIGNMENT_CENTER,r.size.x,font_size,color)
 	occupied.append(r)
 
@@ -571,9 +621,85 @@ func _street_name(path: PackedVector2Array,label: String,taken: Array) -> bool:
 		return true
 	return false
 
+# Live overlays stay separate from the cached street texture.
+func _heat_areas() -> void:
+	for hot in hotspots:
+		var level=int(hot[3])
+		if level<2:
+			continue
+		var wash=Color("#E21A22",.23+.04*(level-2))
+		for span in atlas.pursuitAreas.get(hot[5],[]):
+			var a=project(Vector2(span[0],span[1]))
+			var b=project(Vector2(span[2],span[3]))
+			var clipped=region.intersection(Rect2(a,b-a))
+			if clipped.has_area():
+				ui.draw_rect(clipped,wash)
+
+func _inside_hotspot(id: String, pos: Vector2) -> bool:
+	if not atlas.pursuitAreas.has(id):
+		return true
+	var tile=world(pos)
+	for span in atlas.pursuitAreas[id]:
+		if tile.y>=span[1] and tile.y<span[3] and tile.x>=span[0] and tile.x<span[2]:
+			return true
+	return false
+
+func _heat_markers(taken: Array) -> void:
+	var badges=[]
+	var here=project(player)
+	var bounds=region.grow(-19.)
+	var story=ui.data.hud.get("storyMap")
+	var spot=story.get("spot") if story is Dictionary else null
+	if spot is Array and spot.size()>=3:
+		var anchor=project(Vector2(spot[0],spot[1]))
+		taken.append(Rect2(anchor-Vector2(19,19),Vector2(38,38)))
+		var width=ui.tw(spot[2],16,1)+12.
+		taken.append(Rect2(anchor-Vector2(width*.5,38),Vector2(width,24)))
+	for hot in hotspots:
+		var point=project(Vector2(hot[0],hot[1]))
+		if not bounds.has_point(point):
+			continue
+		var lv=int(hot[3])
+		var tint=[MINT,GOLD,Color("#FFAB38"),Color("#FF803D"),RED,Color("#F1473B")][lv-1]
+		var pos=point
+		for offset in [Vector2.ZERO,Vector2.DOWN,Vector2.UP,Vector2.RIGHT,Vector2.LEFT]:
+			var candidate=point+offset*43.
+			if not bounds.has_point(candidate) or candidate.distance_to(here)<40.:
+				continue
+			var free=true
+			for occupied in taken:
+				if occupied.grow(17.).has_point(candidate):
+					free=false
+			if free and (offset==Vector2.ZERO or _inside_hotspot(hot[5],candidate)):
+				pos=candidate
+				break
+		if pos!=point:
+			ui.draw_line(point,pos,BASE,2.,true)
+		taken.append(Rect2(pos-Vector2(18,18),Vector2(36,36)))
+		badges.append([pos,hot,tint])
+	for badge in badges:
+		var pos: Vector2=badge[0]
+		var hot=badge[1]
+		var tint: Color=badge[2]
+		ui.draw_circle(pos,17.,WHITE,true,-1,true)
+		ui.draw_circle(pos,15.,BASE,true,-1,true)
+		ui.draw_circle(pos,12.,tint,true,-1,true)
+		if hot[4]:
+			ui.draw_arc(pos,18.,0,TAU,36,ui.RED,2.,true)
+		ui.center(str(int(hot[3])) if hot[3]>1 else "!",Rect2(pos-Vector2(13,13),Vector2(26,26)),17,BASE,2)
+		for offset in [Vector2.DOWN,Vector2.UP]:
+			var before=taken.size()
+			_tag(hot[2],pos+offset*33.,BASE,16,taken)
+			if taken.size()>before:
+				break
+
 func _city(mini: bool) -> void:
+	if not mini:
+		bay_station_hit=Rect2()
 	water_grid(region,Layer.SEA,mini)
 	_draw_base(mini)
+	if not mini:
+		_heat_areas()
 	var taken=[]
 	var a=world(region.position)
 	var b=world(region.end)
@@ -616,6 +742,8 @@ func _city(mini: bool) -> void:
 				_tag(screen.name,at+Vector2(0,-22),TRIM,16,taken)
 	if not ferry_path.is_empty():
 		_island_overlay(taken,mini)
+	if atlas.has("newBay") and not mini:
+		_new_bay_overlay(taken)
 	if atlas.has("marina") and not mini:
 		_marina_overlay(taken)
 	for light in atlas.get("lights",[]):
@@ -630,18 +758,20 @@ func _city(mini: bool) -> void:
 		if not mini and ratio>=.85:
 			_tag(light[2],mark+Vector2(0,-21),TRIM,16,taken)
 	if not mini:
+		if ratio<1.5:
+			for label in atlas.mapLabels:
+				_tag(label[2],project(Vector2(label[0],label[1])),ui.SEA,24,taken)
+		_heat_markers(taken)
 		if ratio>=1.35:
 			for pier in atlas.get("piers",[]):
 				var mooring=project(Vector2(pier[0]+pier[2]*.5,pier[1]+pier[3]*.5))
 				_tag(pier[4],mooring+Vector2(0,19),TRIM,15,taken)
 		if ratio<1.5:
-			for label in atlas.mapLabels:
-				_tag(label[2],project(Vector2(label[0],label[1])),ui.SEA,24,taken)
 			_tag("T I D E   B A Y",project(Vector2(atlas.bayLabel[0],atlas.bayLabel[1])),BASE,16,taken)
 		elif ratio<5:
 			for zone in atlas.districts:
 				if zone[0]!=null and zone[1]!=null:
-					if zone[3] not in ["sanctuary","energy"]:
+					if zone[3]!="sanctuary":
 						_tag(zone[2],project(Vector2(zone[0],zone[1])),ui.SEA,23,taken)
 		if ratio>3.5:
 			for court in atlas.get("marketGates",[]):
@@ -658,6 +788,37 @@ func _city(mini: bool) -> void:
 				taken.append(Rect2(pin-Vector2(19,53),Vector2(38,72)))
 			_street_labels(taken)
 	_waypoint(mini)
+
+func _new_bay_overlay(taken: Array) -> void:
+	var hub=atlas.newBay
+	var north=project(bay_frame*Layer.BayPlan.NORTH)
+	var south=project(bay_frame*Layer.BayPlan.SOUTH)
+	if ratio<1.13 or not region.grow(ratio*60).has_point(south):
+		return
+	if not ruins.has(hub.id):
+		var title=project(bay_frame*Layer.BayPlan.MALL_LABEL)
+		_tag(hub.name,title,Color.WHITE,24 if ratio>=5. else 18,taken,TRIM)
+		if ratio>=4.8:
+			for gate in [[north,"北门"],[south,"南门"]]:
+				var p: Vector2=gate[0]
+				if not region.grow(-7).has_point(p):
+					continue
+				ui.draw_circle(p,6.,TRIM,true,-1,true)
+				ui.draw_circle(p,3.6,GOLD,true,-1,true)
+				_tag(gate[1],p+Vector2(-29,0),TRIM,15,taken)
+	var end=hub.parking[-1]
+	var park=project(Vector2(end[0],end[1]))
+	if ratio>=2.7 and region.grow(-14).has_point(park):
+		ui.draw_circle(park,12.,WHITE,true,-1,true)
+		ui.draw_circle(park,10.,FERRY,true,-1,true)
+		ui.center("P",Rect2(park-Vector2(10,10),Vector2(20,20)),16,WHITE,2)
+		taken.append(Rect2(park-Vector2(12,12),Vector2(24,24)))
+		if ratio>=4.:
+			for offset in [Vector2(54,0),Vector2(0,28)]:
+				var count=taken.size()
+				_tag("B1 车库",park+offset,FERRY,15,taken)
+				if taken.size()>count:
+					break
 
 func _marina_overlay(taken: Array) -> void:
 	var hub=atlas.marina
@@ -1202,7 +1363,7 @@ func local(rect: Rect2) -> void:
 	if room:
 		var label=Rect2(rect.position.x+6,rect.position.y+6,45,22)
 		ui.box(label,PARCHMENT,5)
-		ui.center("%dF"%(room.level+1),label,12,GOLD)
+		ui.center(room.displayFloor,label,12,GOLD)
 
 func water_grid(r: Rect2,tint: Color,mini: bool) -> void:
 	ui.draw_rect(r,tint)
@@ -1273,9 +1434,9 @@ func interchange(stop: Array,taken: Array,mini: bool,polygon: PackedVector2Array
 		var ids=node[1]
 		for i in ids.size():
 			var col=ui.QUIET if ids[i] in ui.data.city.down else lines[ids[i]]
-			if ids.size()==1 and not mini and ratio>=2.7 and stop[2]=="帆影码头站":
+			if ids.size()==1 and not mini and ratio>=STATION_DETAIL and stop[2] in ["帆影码头站","海湾中央站"]:
 				ui.draw_circle(node[0],radius-.7,col,true,-1,true)
-				ui.center("A" if ids[i]=="airport" else "R",Rect2(node[0]-Vector2(9,9),Vector2(18,18)),13,WHITE,3)
+				ui.center({"airport":"A","blue":"B"}.get(ids[i],"R"),Rect2(node[0]-Vector2(9,9),Vector2(18,18)),13,WHITE,3)
 			elif ids.size()==1:
 				ui.draw_circle(node[0],radius*.39,col,true,-1,true)
 			else:
@@ -1290,6 +1451,25 @@ func rail_overlay(taken: Array,mini: bool) -> void:
 	var polygon=PackedVector2Array([cut.position,Vector2(cut.end.x,cut.position.y),cut.end,Vector2(cut.position.x,cut.end.y)])
 	var origin=project(Vector2.ZERO)
 	var xform=Transform2D(0.,Vector2.ONE*ratio,0.,origin)
+	# At street scale show the full station beneath the tracks. The centre
+	# symbol alone can be a carriage away from a player at the front.
+	if ratio>=STATION_DETAIL:
+		for stop in atlas.stations:
+			# The interchange is already drawn as one integrated TOD footprint.
+			if stop[2]=="海湾中央站" and atlas.has("newBay"):
+				continue
+			for site in stop[6]:
+				if not cut.intersects(xform*site[4]):
+					continue
+				var outline=xform*site[3]
+				for shape in Geometry2D.intersect_polygons(outline,polygon):
+					if shape.size()<3:
+						continue
+					ui.draw_colored_polygon(shape,Color("#fff6dad9"))
+				outline.append(outline[0])
+				for edge in Geometry2D.intersect_polyline_with_polygon(outline,polygon):
+					if edge.size()>1:
+						ui.draw_polyline(edge,TRIM,1.5,true)
 	for track in tracks:
 		var down=track[0] in ui.data.city.down
 		var col=ui.QUIET if down else lines[track[0]]
@@ -1307,6 +1487,13 @@ func rail_overlay(taken: Array,mini: bool) -> void:
 		var here=project(player)
 		taken.append(Rect2(here-Vector2(16,16),Vector2(32,32)))
 	for stop in atlas.stations:
+		if ratio>=STATION_DETAIL and not (stop[2]=="海湾中央站" and atlas.has("newBay")):
+			var entry=project(Vector2(stop[4],stop[5]))
+			if region.grow(-7).has_point(entry):
+				var box=Rect2(entry-Vector2(5,5),Vector2(10,10))
+				ui.draw_rect(box,TRIM)
+				ui.draw_rect(box.grow(-2),MINT)
+				taken.append(box.grow(2))
 		if stop[3].size()>1:
 			interchange(stop,taken,mini,polygon)
 			continue
@@ -1328,6 +1515,16 @@ func rail_overlay(taken: Array,mini: bool) -> void:
 				if region.grow(-11).has_point(pos):
 					break
 		if not region.grow(-11).has_point(pos):
+			continue
+		if stop[2]=="海湾中央站" and atlas.has("newBay"):
+			var plate=project(bay_frame*Layer.BayPlan.STATION_LABEL)
+			var shift=Vector2(maxf(68.,pos.x-plate.x),maxf(24.,pos.y-plate.y))
+			for offset in [-shift,Vector2(shift.x+10.*ratio,-shift.y),Vector2(-shift.x,-shift.y-32.)]:
+				var count=taken.size()
+				_tag(stop[2],pos+offset,TRIM,19,taken)
+				if taken.size()>count:
+					bay_station_hit=taken[-1]
+					break
 			continue
 		var dx=ui.tw(stop[2],19,1)*.5+18
 		for side in [STOP_SIDE.get(stop[2],Vector2.RIGHT),Vector2.RIGHT,Vector2.LEFT,Vector2.DOWN,Vector2.UP]:
@@ -1353,17 +1550,20 @@ func full() -> void:
 	var frame=Rect2(51,41-extra,1498,815+extra*2)
 	ui.box(Rect2(frame.position+Vector2(6,10),frame.size),Color("#0C231F"),5)
 	ui.paper(frame)
-	if ui.data.hud.get("sewer"):
+	if indoor and ui.data.hud.get("sewer"):
+		map_control(Rect2(1000,66-extra,248,57),["map_view"],"map","全城地图")
 		ui.ink("潮湾地下管网",90,111-extra,41,TRIM,2,850)
 		map_control(Rect2(1264,66-extra,242,56),["map"],"x","关闭  "+ui.pad.label("B") if ui.pad_active() else "关闭  M / Esc")
 		_sewer(Rect2(87,145-extra,1422,679+extra*2),false,ui.data.hud.sewer)
 		return
 	if indoor:
-		var title=room.name+" · %dF "%(room.level+1)+room.program
+		var title=room.name+" · "+room.displayFloor+" "+room.program
 		ui.ink(title,90,111-extra,41,TRIM,2,850)
 	else:
 		print_at("heading",Vector2(86,63-extra))
-	if room:
+	if ui.data.hud.get("sewer"):
+		map_control(Rect2(1000,66-extra,248,57),["map_view"],"map","地下管网")
+	elif room:
 		map_control(Rect2(1000,66-extra,248,57),["map_view"],"map","全城地图" if indoor else "本层平面图")
 	var close_rect=Rect2(1264,66-extra,242,56)
 	if ui.pad_active() or ui.hovered(close_rect):
@@ -1409,9 +1609,3 @@ func full() -> void:
 				ui.draw_arc(pt,18.,0.,TAU,32,ui.RED,2.6,true)
 				ui.draw_arc(pt,12.,0.,TAU,24,Color(ui.RED,.45),1.5,true)
 				_tag(str(spot[2]),pt+Vector2(0,-26),ui.RED,16,[])
-		var clip=Rect2(828,756+extra,666,51)
-		ui.box(clip,WHITE,3,TRIM,2)
-		var note=str(sm.get("note",""))
-		var line="潮湾实况 · "+note
-		var fs=mini(18,maxi(13,floori(18*636/maxf(1,ui.tw(line,18,1)))))
-		ui.ink(line,clip.position.x+16,clip.get_center().y+6,fs,TRIM,1,636)

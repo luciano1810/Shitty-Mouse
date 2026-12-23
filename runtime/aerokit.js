@@ -126,6 +126,13 @@ const TIDE_KIT=(()=>{
         if(!this.owner.group)this.owner.group=branch(this.root,'T1 / '+title);
         this.owner.group.add(label);
       }else this.root.add(label);
+      if(this.readableBack){
+        // Two outward faces keep the lettering readable from both approaches.
+        const rear=label.clone();
+        rear.matrix.multiply(new M().makeTranslation(0,0,-.016)).multiply(new M().makeRotationY(PI));
+        rear.matrixWorldNeedsUpdate=true;
+        label.parent.add(rear);
+      }
       return label;
     }
     finish(walk=null,low=.005,high=.21){

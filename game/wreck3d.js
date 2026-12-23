@@ -10,9 +10,9 @@ const WRECK3=(()=>{
     water:[0x70c4e6,0x97dcf6,0xcfefff,0x41acc7],
     fire:[0xffbc42,0xff6b29,0xffdd92,0xe44516]
   };
-  let opaque,oil,bright,billows,haze,wheels,glass,wreckPaint=null,wreckTrim=null,wreckCarGeo=null,time=0;
+  let opaque,oil,bright,billows,haze,wheels,glass,wreckMaterial,time=0;
   const chips=[],clouds=[],marks=[],ruins=new Map(),blasts=[],fallen=[],carWrecks=[];
-  const MAX_CAR_WRECKS=48;
+  const wreckBatches=new Map(),batchSize=16;
   // 城市镜头中可能同时看见上百个地块。废墟按街区缓存，每个街区只在又有
   // 楼落地时上传增量；不会被普通碎屑的容量上限截掉，也不会挤掉近景。
   const rubble=new Map();
@@ -106,7 +106,7 @@ const WRECK3=(()=>{
   function build(scene){
     if(opaque){
       if(scene && opaque.parent!==scene){
-        for(const m of [opaque,oil,bright,billows,haze,wheels,glass,wreckPaint,wreckTrim])if(m)scene.add(m);
+        for(const m of [opaque,oil,bright,billows,haze,wheels,glass,...wreckMeshes()])if(m)scene.add(m);
         for(const {mesh} of rubble.values())if(mesh)scene.add(mesh);
       }
       return;
@@ -472,29 +472,51 @@ const WRECK3=(()=>{
     if(fallen.length>42)fallen.shift();
     return rec;
   }
-  function ensureCarWreckMeshes(){
-    if(wreckPaint)return true;
-    if(!opaque?.parent || typeof A3==='undefined' || typeof RIG==='undefined')return false;
-    const model=A3.carGeometry('sedan',2.4,1),trim=[];
-    RIG.addPart(trim,model.trim,'#ffffff');
-    RIG.addPart(trim,model.lights,'#746c68');
-    wreckCarGeo={paint:model.paint,trim:RIG.bake(trim),roof:model.roof};
-    const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.58,metalness:.42});
-    if(typeof SURFACE3!=='undefined')SURFACE3.apply(mat,'metal',true);
-    const make=(geo,name)=>{
-      const m=new THREE.InstancedMesh(geo,mat,MAX_CAR_WRECKS);
-      m.name='wreck:'+name;m.count=0;m.visible=false;m.frustumCulled=false;
-      m.castShadow=true;m.receiveShadow=true;
-      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      m.setColorAt(0,col);
-      opaque.parent.add(m);
-      return m;
-    };
-    wreckPaint=make(wreckCarGeo.paint,'cars-paint');
-    wreckTrim=make(wreckCarGeo.trim,'cars-trim');
-    return true;
+  function* wreckMeshes(){
+    for(const batch of wreckBatches.values())for(const pair of batch.pairs){
+      yield pair.paint;yield pair.trim;
+    }
   }
-  function parkCarWreck(w){
+  // Retain the vehicle silhouette independently of the live traffic batch.
+  // Additional batches grow only when many wrecks of one type are visible.
+  function wreckBatch(w){
+    const kind=w.kind;
+    const model=w.model||CL3.vehicleModel(kind);
+    const key=model?.paintMesh||A3.fleet[kind]?kind:kind==='flatbed'?'truck':'sedan';
+    let batch=wreckBatches.get(key);
+    if(!batch){
+      const geo=model?.paintMesh ? {paint:model.paintMesh.geometry,trim:model.trimMesh.geometry,len:model.len,wid:model.wid}
+        : A3.carGeometry(key,A3.fleet[key].len,A3.fleet[key].wid,true);
+      batch={geo,pairs:[],count:0};
+      wreckBatches.set(key,batch);
+    }
+    const n=Math.floor(batch.count++/batchSize);
+    if(!batch.pairs[n]){
+      if(!wreckMaterial){
+        wreckMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.78,metalness:.32});
+        if(typeof SURFACE3!=='undefined')SURFACE3.apply(wreckMaterial,'metal',true);
+      }
+      const make=part=>{
+        const m=new THREE.InstancedMesh(batch.geo[part],wreckMaterial,batchSize);
+        m.name='wreck:cars-'+key+'-'+part+'-'+n;m.count=0;m.frustumCulled=false;
+        m.castShadow=true;m.receiveShadow=true;
+        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        opaque.parent.add(m);
+        return m;
+      };
+      batch.pairs.push({paint:make('paint'),trim:make('trim'),geo:batch.geo});
+    }
+    return batch.pairs[n];
+  }
+  function trafficWreck(body){
+    const kind=body.kind||body.type||'sedan';
+    const spec=A3.fleet[kind]||A3.fleet.sedan;
+    parkCarWreck({body,kind,scope:'street',exploded:true,
+      x:body.x/TILE,z:body.y/TILE,base:body.deckY||0,
+      yaw:(body.yaw??CONTACT3.carYaw(body))+(body.skid||0),
+      len:body.w/TILE||spec.len,wid:body.h/TILE||spec.wid});
+  }
+  function parkCarWreck(w,landed=false){
     if(!w)return null;
     let tint;
     if(w.tint && w.tint.isColor)tint=w.tint.clone();
@@ -504,13 +526,11 @@ const WRECK3=(()=>{
     }
     w._baseTint=tint;
     w._wreckAge=0;
-    w._blastAge=w.exploded?0:null;
+    w._blastAge=w.exploded?(landed?1:0):null;
     w._jolt=.72;
     if(!carWrecks.includes(w)){
       carWrecks.push(w);
-      if(carWrecks.length>MAX_CAR_WRECKS)carWrecks.shift();
     }
-    ensureCarWreckMeshes();
     return w;
   }
   function explodeCarWreck(w){
@@ -521,24 +541,37 @@ const WRECK3=(()=>{
   function joltCarWreck(w){
     if(w)w._jolt=1;
   }
+  // Only shrink persistent flame sprites near a burned shell. Fire spread,
+  // damage, extinguishing and the initial explosion keep their full radii.
+  function flameExtent(x,z,base,scope,extent){
+    for(const w of carWrecks){
+      const owner=w.body||w;
+      if(!w.exploded||owner.lost||owner.towed||owner.tow?.lift>.35||
+         w.scope!==scope||Math.abs(w.base-base)>.86)continue;
+      const dx=x-w.x,dz=z-w.z;
+      if(Math.abs(dx)+Math.abs(dz)>w.len+8)continue;
+      const sin=Math.sin(w.yaw),cos=Math.cos(w.yaw);
+      const end=Math.max(0,Math.abs(dx*sin+dz*cos)-w.len*.5);
+      const side=Math.max(0,Math.abs(dx*cos-dz*sin)-w.wid*.5);
+      extent=Math.min(extent,.42+.32*Math.hypot(end,side));
+    }
+    return extent;
+  }
   function drawCarWrecks(dt,scope,px,pz,range){
     for(let i=carWrecks.length-1;i>=0;i--){
-      if(carWrecks[i].towed)carWrecks.splice(i,1);
+      const owner=carWrecks[i].body||carWrecks[i];
+      if(owner.towed||owner.lost)carWrecks.splice(i,1);
     }
-    if(!carWrecks.length){
-      if(wreckPaint){wreckPaint.count=0;wreckPaint.visible=false;}
-      if(wreckTrim){wreckTrim.count=0;wreckTrim.visible=false;}
-      return;
-    }
-    if(!ensureCarWreckMeshes())return;
-    wreckPaint.count=wreckTrim.count=0;
+    if(!opaque.parent)return;
+    for(const batch of wreckBatches.values())batch.count=0;
+    for(const m of wreckMeshes())m.count=0;
     for(const w of carWrecks){
       w._wreckAge=(w._wreckAge||0)+dt;
       if(w._blastAge!=null)w._blastAge+=dt;
       if(w._jolt>0)w._jolt=Math.max(0,w._jolt-dt*4.4);
       if(w.scope!==scope || Math.abs(px-w.x)>=range || Math.abs(pz-w.z)>=range)continue;
-      if(wreckPaint.count>=MAX_CAR_WRECKS)break;
-      const tow=w.tow;
+      const {paint:wreckPaint,trim:wreckTrim,geo}=wreckBatch(w);
+      const tow=(w.body||w).tow;
       const slopeScale=tow?Math.max(0,1-(tow.align||0)):1;
       const yaw=tow?w.yaw+Math.atan2(Math.sin(tow.yaw-w.yaw),Math.cos(tow.yaw-w.yaw))*(tow.align||0):w.yaw;
       const side=w.side||1;
@@ -549,13 +582,17 @@ const WRECK3=(()=>{
         const rise=Math.max(0,t*(5.7-8.6*t));
         roll=((.17+.31*Math.exp(-3*t)*Math.sin(10*t))*side+jolt)*slopeScale;
         pitch=.045*side*slopeScale;
-        sy=w.wid*.66;sz=(w.len/2.4)*.91;
-        y=w.base+rise+.07*w.wid*slopeScale;
-        col.setRGB(.026,.022,.020);
+        sy=.66;sz=.91;
+        // Support the chassis at its ends over a crater, then lift it to road level.
+        const dx=Math.sin(w.yaw)*w.len*.43,dz=Math.cos(w.yaw)*w.len*.43;
+        const support=RoadDamage.count?Math.max(RoadDamage.height(x-dx,z-dz,w.base),
+          RoadDamage.height(x+dx,z+dz,w.base)):w.base;
+        y=w.base+rise+(support-w.base+.07*w.wid)*slopeScale;
+        col.setRGB(.125,.099,.082);
       }else{
         roll=(.085*side+jolt)*slopeScale;
         pitch=.032*slopeScale;
-        sy=w.wid*.91;sz=w.len/2.4;
+        sy=.91;sz=1;
         y=w.base+Math.abs(Math.sin(roll))*w.wid*.22;
         const shade=w.burning>0?.50:.72;
         const bt=w._baseTint;
@@ -563,17 +600,17 @@ const WRECK3=(()=>{
       }
       if(tow){x+=tow.x;z+=tow.z;y+=tow.lift;}
       rot.setFromEuler(euler.set(pitch,yaw,roll,'YXZ'));
-      mat.compose(pos.set(x,y,z),rot,size.set(w.wid,sy,sz));
+      mat.compose(pos.set(x,y,z),rot,size.set(w.wid/geo.wid,sy*w.wid/geo.wid,sz*w.len/geo.len));
       const idx=wreckPaint.count++;
       wreckPaint.setMatrixAt(idx,mat);
       wreckPaint.setColorAt(idx,col);
       wreckTrim.count++;
       wreckTrim.setMatrixAt(idx,mat);
-      if(w.exploded)col.setRGB(.032,.030,.032);
+      if(w.exploded)col.setRGB(.23,.22,.21);
       else col.setRGB(.58,.56,.54);
       wreckTrim.setColorAt(idx,col);
     }
-    for(const m of [wreckPaint,wreckTrim]){
+    for(const m of wreckMeshes()){
       m.visible=m.count>0;
       if(m.visible){
         m.instanceMatrix.needsUpdate=true;
@@ -587,7 +624,7 @@ const WRECK3=(()=>{
     if(rubble.size)drawRemains(view);
     const scope=layer(),px=view?.x??rat.x/40,pz=view?.z??rat.y/40;
     const range=view?128:58;
-    if(carWrecks.length || wreckPaint?.visible)drawCarWrecks(dt,scope,px,pz,range);
+    if(carWrecks.length)drawCarWrecks(dt,scope,px,pz,range);
     const near=p=>Math.abs(px-p.x)<range && Math.abs(p.z-pz)<range;
     oil.count=0;
     if(typeof TideFire!=='undefined')for(const p of TideFire.fuelPools()){
@@ -717,7 +754,7 @@ const WRECK3=(()=>{
     for(const {mesh} of rubble.values())if(mesh){mesh.removeFromParent();mesh.dispose();}
     rubble.clear();
     chips.length=clouds.length=marks.length=blasts.length=fallen.length=carWrecks.length=0;ruins.clear();time=0;
-    if(opaque)for(const m of [opaque,oil,bright,billows,haze,wheels,glass,wreckPaint,wreckTrim])if(m){m.count=0;m.visible=false;}
+    if(opaque)for(const m of [opaque,oil,bright,billows,haze,wheels,glass,...wreckMeshes()])if(m){m.count=0;m.visible=false;}
   }
-  return {build,scatter,plume,carBlast,aircraftBlast,scar,collapse,toppleProp,parkCarWreck,explodeCarWreck,joltCarWreck,update,reset,layer,fallenCount:()=>fallen.length,carWreckCount:()=>carWrecks.length};
+  return {build,scatter,plume,carBlast,aircraftBlast,scar,collapse,toppleProp,flameExtent,trafficWreck,parkCarWreck,explodeCarWreck,joltCarWreck,update,reset,layer,fallenCount:()=>fallen.length,carWreckCount:()=>carWrecks.length};
 })();

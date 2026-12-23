@@ -1806,7 +1806,9 @@ const CITYACT = (function(){
     if(plan.airport)return [];
     if(plan.workDevice){
       const d=plan.workDevice;
-      return [{...d,variant:TYPE_BY_KEY[d.type].variants[0]}];
+      const chosen=[{...d,variant:TYPE_BY_KEY[d.type].variants[0]}];
+      indoorPanels(plan,chosen);
+      return chosen;
     }
     if(plan.shopDevices){
       const chosen=plan.shopDevices.map(d=>{

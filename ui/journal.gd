@@ -1,7 +1,7 @@
 extends "res://ui/achievements.gd"
 
-const JOURNAL_TABS=["短任务","地区挑战","事故连锁","个人纪录","食物图鉴"]
-const JOURNAL_SYMBOLS=["book","pin","alert","stamp","paw"]
+const JOURNAL_TABS=["主线任务","短任务","地区挑战","事故连锁","个人纪录","食物图鉴"]
+const JOURNAL_SYMBOLS=["target","book","pin","alert","stamp","paw"]
 var journal_tab=0
 var journal_page=0
 var journal_limit=0
@@ -36,16 +36,16 @@ func journal() -> void:
 	brand(184,120,INK,.96)
 	hr(179,193,218,INK)
 	for i in JOURNAL_TABS.size():
-		var r=Rect2(167,224+i*90,235,61)
+		var r=Rect2(167,212+i*74,235,55)
 		var selected=i==journal_tab
 		var foc=focused(["book_tab",i])
 		if selected or hovered(r) or foc:
 			var y=r.position.y-(2. if foc else 0.)
 			if foc:
-				draw_colored_polygon(PackedVector2Array([Vector2(170,y+4),Vector2(405,y+4),Vector2(420,y+34.5),Vector2(405,y+65),Vector2(170,y+65)]),GOLD if selected else INK)
-			draw_colored_polygon(PackedVector2Array([Vector2(167,y),Vector2(402,y),Vector2(417,y+30.5),Vector2(402,y+61),Vector2(167,y+61)]),INK if selected else GOLD)
-		icon(JOURNAL_SYMBOLS[i],187,r.position.y+16-(2. if foc else 0.),29,GOLD if selected else INK)
-		ink(JOURNAL_TABS[i],234,r.position.y+40-(2. if foc else 0.),25,GOLD if (selected and foc) else TEXT if selected else INK,2)
+				draw_colored_polygon(PackedVector2Array([Vector2(170,y+4),Vector2(405,y+4),Vector2(420,y+31.5),Vector2(405,y+59),Vector2(170,y+59)]),GOLD if selected else INK)
+			draw_colored_polygon(PackedVector2Array([Vector2(167,y),Vector2(402,y),Vector2(417,y+27.5),Vector2(402,y+55),Vector2(167,y+55)]),INK if selected else GOLD)
+		icon(JOURNAL_SYMBOLS[i],187,r.position.y+14-(2. if foc else 0.),27,GOLD if selected else INK)
+		ink(JOURNAL_TABS[i],234,r.position.y+36-(2. if foc else 0.),24,GOLD if (selected and foc) else TEXT if selected else INK,2)
 		register(r,["book_tab",i])
 	var b=data.book
 	hr(179,677,218,INK)
@@ -59,15 +59,100 @@ func journal() -> void:
 	if pad_active():
 		ink(pad.label("LB")+" / "+pad.label("RB")+"  切换",492,768,20,QUIET,1,210)
 	match journal_tab:
-		0:
+		0: story_page(b)
+		1:
 			if journal_catalog:
 				task_catalog(b)
 			else:
 				assignment_page(b)
-		1: regions_page(b)
-		2: evidence_page(b)
-		3: records_page(b)
-		4: flavors_page()
+		2: regions_page(b)
+		3: evidence_page(b)
+		4: records_page(b)
+		5: flavors_page()
+
+func wrap_story_lines(txt: String, pt: int, max_w: float) -> Array[String]:
+	var lines: Array[String] = []
+	var cur := ""
+	for i in txt.length():
+		var ch := txt.substr(i, 1)
+		if ch == "\n":
+			lines.append(cur)
+			cur = ""
+			continue
+		if not cur.is_empty() and tw(cur + ch, pt, 1) > max_w:
+			lines.append(cur)
+			cur = ch
+		else:
+			cur += ch
+	if not cur.is_empty():
+		lines.append(cur)
+	return lines
+
+func story_page(b: Dictionary) -> void:
+	journal_pages(1)
+	var sj = b.get("storyJournal")
+	var live: bool = data.mode == "pause"
+	var ch_title := str(sj.get("title", "第 1 章 · 七年零鼠患")) if sj is Dictionary else "第 1 章 · 七年零鼠患"
+	var story_txt := str(sj.get("story", "")) if sj is Dictionary else ""
+	var recap_txt := str(sj.get("recap", "")) if sj is Dictionary else ""
+	var rows: Array = sj.get("quests", []) if sj is Dictionary else b.get("story", [])
+	var pinned_id := str(sj.get("pinned", b.get("pinnedStory", ""))) if sj is Dictionary else str(b.get("pinnedStory", ""))
+
+	# 顶部：沉浸式当前章节故事卷宗卡片（讲故事，绝不提前剧透后面章节）
+	var story_box := Rect2(490.0, 210.0, 912.0, 176.0)
+	box(story_box, INK, 6)
+	draw_rect(Rect2(490.0, 210.0, 8.0, 176.0), GOLD)
+	ink(ch_title, 518.0, 250.0, 28, GOLD, 2, 680.0)
+	ink("正在进行", 1246.0, 246.0, 18, MINT, 2, 136.0, R)
+	var slines := wrap_story_lines(story_txt, 19, 858.0)
+	for li in mini(4, slines.size()):
+		ink(slines[li], 518.0, 286.0 + float(li) * 28.0, 19, TEXT, 1, 862.0)
+
+	# 中部：仅显示当前活跃目标（点击任意卡片即可锁定 / 取消 3D 方向标记）
+	ink("当前目标", 494.0, 424.0, 23, INK, 2)
+	var pinned_label := ""
+	for item in rows:
+		if item is Dictionary and str(item.get("id", "")) == pinned_id:
+			pinned_label = str(item.get("label", item.get("title", "")))
+	if not pinned_label.is_empty():
+		ink("已锁定 3D 标记：" + pinned_label, 960.0, 424.0, 19, RED, 2, 442.0, R)
+	else:
+		ink("点击下方任务即可锁定 / 取消 3D 方向标记", 940.0, 424.0, 18, QUIET, 1, 462.0, R)
+	hr(492.0, 438.0, 908.0)
+
+	if rows.is_empty():
+		ink("先在眼前探索看看，最新线索会自动记入卷宗。", 496.0, 494.0, 21, QUIET, 1, 880.0)
+	else:
+		var count: int = mini(3, rows.size())
+		for slot in count:
+			var q: Dictionary = rows[slot]
+			var qid := str(q.get("id", ""))
+			var pinned: bool = (qid == pinned_id) or bool(q.get("pinned", false))
+			var y := 454.0 + float(slot) * 80.0
+			var row_rect := Rect2(490.0, y, 912.0, 70.0)
+			var cmd := ["story_pin", qid]
+			var is_hot: bool = live and (hovered(row_rect) or focused(cmd))
+			if pinned:
+				box(row_rect, INK, 5, GOLD, 2.0)
+			elif is_hot:
+				box(row_rect, CARD_FOCUS, 5, INK, 1.5)
+			else:
+				box(row_rect, Color(PARCH.r, PARCH.g, PARCH.b, 0.78), 5)
+			icon("target" if pinned else "pin", 508.0, y + 22.0, 26.0, GOLD if pinned else RED)
+			ink(str(q.get("title", "")), 546.0, y + 31.0, 22, GOLD if pinned else INK, 2, 666.0)
+			ink(str(q.get("desc", "")), 546.0, y + 57.0, 17, TEXT if pinned else QUIET, 1, 676.0)
+			if live:
+				var badge_rect := Rect2(1240.0, y + 14.0, 146.0, 42.0)
+				box(badge_rect, GOLD if pinned else PAPER, 4, INK if pinned else EDGE, 1.5)
+				center("已锁定" if pinned else "锁定标记", badge_rect, 18, INK, 2)
+				register(row_rect, cmd)
+			else:
+				ink("当前目标", 1238.0, y + 42.0, 19, QUIET, 1, 148.0, R)
+
+	if not recap_txt.is_empty():
+		ink(recap_txt, 494.0, 756.0 if pinned_id.is_empty() else 698.0, 18, QUIET, 1, 900.0)
+	if live and not pinned_id.is_empty():
+		button(Rect2(491, 735, 192, 51), "取消锁定标记", ["story_pin", ""], false, 20)
 
 func task_catalog(b: Dictionary) -> void:
 	var rows=b.catalog

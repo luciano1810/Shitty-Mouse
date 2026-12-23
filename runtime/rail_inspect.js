@@ -74,6 +74,10 @@ Tide.railExercise=function(mode){
   if(mode===undefined)mode='transfer';
   // Origin, transfer stops, destination, transfer path, second and first sides.
   const plans={
+    bayNorthLift:['central-b','central-b','central','central','northLift',1],
+    bayNorthStairs:['central-b','central-b','central','central','northStairs',1],
+    newBay:['mirror','central-b','central','docks','island',1,-1],
+    newBayHall:['west','central','central-b','north','lift',-1],
     transfer:['airport','marina-a','marina','sail','stairs',-1],
     marina:['airport','marina-a','marina','marina','marina',-1],
     return:['sail','marina','marina-a','airport','lift',-1],
@@ -202,7 +206,8 @@ Tide.railExercise=function(mode){
   function transferStairs(to){
     stage='transfer stairs';
     const h=hub(to),goal=h.accessLevels.findIndex(q=>q.id===to.id);
-    const face=h.accessLevels[state().level].marina?1:BAYENTRY.layout(city,state().st).face;
+    const landing=h.accessLevels[state().level];
+    const face=landing.marina||landing.id==='street'?1:BAYENTRY.layout(city,state().st).face;
     vestibule(face*1.96,0);
     vestibule(face*1.96,2.23);
     let count=0;
@@ -225,6 +230,9 @@ Tide.railExercise=function(mode){
     stage='boarding platform '+st.id;
     check(state().st===st,'wrong station entrance');
     if(state().mode==='platform'){
+      if(st.island){
+        station(st.bayU-2.3,0);station(st.bayU-2.3,side*2.74);station(0,side*2.74);return;
+      }
       check(state().dir===side,'wrong platform from T1');
       station(0,side*4.10);
       check(BAYRAIL.state().atDoor,'missing return boarding mark');
@@ -242,6 +250,10 @@ Tide.railExercise=function(mode){
       station(state().u,st.side*6.03);
       station(0,st.side*6.03);
     }
+    if(st.island){
+      station(0,0);station(-16.65,0);station(-16.65,side*2.74);station(0,side*2.74);
+      check(state().mode==='platform'&&state().dir===side,'wrong island side');return;
+    }
     station(0,side*6.08);
     station(16.25,side*6.08);
     check(state().mode==='platform' && state().dir===side,'wrong platform');
@@ -252,10 +264,22 @@ Tide.railExercise=function(mode){
   function fromPlatform(st,stayInHall){
     stage='arrival hall '+st.id;
     const side=state().dir;
+    if(st.island){
+      station(0,side*2.74);
+      station(-3.7,side*2.74);station(-3.7,side*.99);
+      const floor=state().y;
+      press('坐下歇脚');
+      wait(()=>BAYRAIL.resting(),1,'sit on platform seat');
+      check(Math.abs(state().y-floor-.46)<.01,'not on seat');
+      press('起身');
+      check(!state().bench&&Math.abs(state().y-floor)<.01,'did not stand up');
+      station(-3.7,side*2.74);station(-16.65,side*2.74);station(-16.65,0);station(0,0);
+    }else{
     station(0,side*4.10);
     station(16.25,side*4.10);
     station(16.25,side*6.08);
     station(0,side*6.08);
+    }
     check(state().mode==='hall','stairs did not reach hall');
     if(stayInHall)return;
     station(0,st.side*6.03);
@@ -322,7 +346,7 @@ Tide.railExercise=function(mode){
       return s.open && s.remaining>3;
     },BAYRAIL.state().headway+3,'departure');
     checkDoorInput();
-    station(0,side*2.4,'train');
+    station(0,side*(from.island?3.65:2.4),'train');
     wait(()=>state()?.mode==='train' && !state().entering,4,'boarding');
     const t=state().train,direction=t.dir,leg=t.leg;
     check(t.stop===from && t.next===to && t.line===line(to),'wrong service');
@@ -335,7 +359,7 @@ Tide.railExercise=function(mode){
     if(leg.dest.terminal)check(t.dir===-direction,'train did not reverse');
     checkDoorInput();
     // Walk toward the arrival platform, including after a terminal reversal.
-    const p=line(to).at(to.s),outward=t.leg.side*2.85*dt;
+    const p=line(to).at(to.s),outward=t.leg.side*2.85*dt*(to.island?-1:1);
     for(let i=0;i<8 && state()?.mode==='train';i++)step(-p.dz*outward,p.dx*outward);
     check(state()?.mode==='platform' && state().st===to && state().dir===t.leg.side,'wrong door side');
     notes.push(leg.st.code+'→'+leg.dest.code);
@@ -344,9 +368,33 @@ Tide.railExercise=function(mode){
   try{
     G3.clearInput();
     BAYRAIL.reset(true);
+    if(via==='northLift'||via==='northStairs'){
+      const h=hub(origin),stairs=via==='northStairs';
+      const p=city.entryPoint(h,stairs?2.85:6,stairs?2.23:0);
+      CITYGAME.goto(624,197);
+      if(stairs)check(CITYGAME.enterBuilding('xinwancheng',2),'no mall lobby');
+      rat.x=p.x*tile;rat.y=p.z*tile;rat.ang=Math.atan2(-h.facing.z,-h.facing.x);
+      CITYGAME.update(1/60);
+      for(let i=0;i<65&&!state();i++){
+        rat.vx=-h.facing.x*3*tile;rat.vy=-h.facing.z*3*tile;
+        if(!BAYRAIL.move(rat,1/60))CONTACT3.move(rat,rat.vx/60,rat.vy/60,11);
+        CITYGAME.update(1/60);
+      }
+      check(!G.inBuilding&&state()?.mode==='lobby','blocked at '+[rat.x/tile,rat.y/tile]);
+      if(stairs){
+        vestibule(1.86,2.25);vestibule(1.86,0);vestibule(2.35,2.23);
+        transferStairs(origin);
+      }
+      else lift(origin);
+      check(state().st===origin,'did not reach central line');
+      lift(null);
+      vestibule(5.6,0,'street');
+      check(!BAYRAIL.active()&&!G.inBuilding,'blocked leaving north arcade');
+      return {mode,ok:true};
+    }
     entry(origin);
     lift(origin);
-    ride(origin,first,initialSide,via==='hall',via==='terminal');
+    ride(origin,first,initialSide,via==='hall',via==='terminal'||via==='island');
     if(via==='marina'){
       const landing=hub(first).accessLevels.find(l=>l.marina);
       check(landing,'no 3F concourse');
@@ -355,6 +403,39 @@ Tide.railExercise=function(mode){
       TIDE_MARINA_INSPECT.walk(hub(first),vestibule,check,state);
       transferStairs(second);
       notes.push('lift ↔ 3F north hall ↔ mall / stairs → '+second.code);
+    }else if(via==='island'){
+      stage='paid transfer · call';
+      station(0,2.47);station(first.bayU,2.47);
+      check(!BAYRAIL.state().transfer.inside,'outside lift');
+      press('呼叫换乘直梯');
+      check(!CITYUI.floorPicker(),'cannot select through closed doors');
+      wait(()=>BAYRAIL.state().transfer.phase==='open',6,'car did not arrive');
+      station(first.bayU,0);
+      press('电梯选层');tap('Escape');
+      check(state().mode==='platform'&&!CITYUI.floorPicker(),'cancel in car');
+      for(const key of [1,3,0,2]){
+        stage='paid transfer · stop '+key;
+        press('电梯选层');
+        check(CITYUI.floorPicker()?.floors.length===3,'expected three other landings');
+        for(let i=0;i<3&&state().options[state().index].key!==key;i++)tap('KeyS');
+        tap('KeyE');
+        check(state().mode==='lift','expected closing');
+        const x=rat.x,z=rat.y,phases=new Set();
+        let last=state().y;
+        wait(()=>{
+          const car=BAYRAIL.state().transfer;
+          phases.add(car.phase);
+          check(Math.hypot(x-rat.x,z-rat.y)<.001,'moved horizontally');
+          check(Math.abs(state().y-car.y)<.001&&Math.abs(state().y-last)<1.4,'detached from car');
+          last=state().y;
+          return state().mode!=='lift';
+        },10,'car did not stop');
+        check(phases.has('closing')&&phases.has('travel')&&phases.has('opening'),'missing door phase');
+        check(BAYRAIL.state().transfer.level===key&&BAYRAIL.state().transfer.open===1,'wrong stop');
+        if(key<2){station(first.bayU,2.26);station(first.bayU,0);}
+        else{station(second.bayU-2.25,0);station(second.bayU,0);}
+      }
+      check(state().st===second&&state().mode==='platform','wrong transfer platform');
     }else if(via==='terminal')terminalWalk(first);
     else if(via==='lift')lift(second);
     else if(via==='stairs')transferStairs(second);

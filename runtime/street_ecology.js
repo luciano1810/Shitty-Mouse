@@ -268,6 +268,7 @@ const TideStreetEcology = (() => {
     const def = VIGNETTE_DEFS[kind];
     if (!def) return null;
     const wx = tx + 0.5, wz = tz + 0.5;
+    if(typeof newBayRoads!=='undefined'&&newBayRoads.site(wx,wz))return null;
     const baseY = typeof CITYGAME !== 'undefined' && CITYGAME.groundYAt ? (CITYGAME.groundYAt(wx * T, wz * T) || 0) : 0;
     const group = new THREE.Group();
     group.position.set(wx, baseY, wz);
@@ -496,7 +497,7 @@ const TideStreetEcology = (() => {
   }
 
   function offer() {
-    if (G.inBuilding || G.floor || (typeof TideSewer !== 'undefined' && TideSewer.active())) return null;
+    if (rat.bayTunnel || G.inBuilding || G.floor || (typeof TideSewer !== 'undefined' && TideSewer.active())) return null;
     let best = null, bestD = 2.4 * T;
     for (const vig of activeVignettes.values()) {
       if (vig.disturbed) continue;
@@ -523,6 +524,7 @@ const TideStreetEcology = (() => {
     if (!(dt > 0) || typeof G === 'undefined' || !G.running || G.over) return;
 
     const inSewer = typeof TideSewer !== 'undefined' && TideSewer.active();
+    if (rat.bayTunnel) { if (root) root.visible = false; return; }
     if (root) root.visible = !G.inBuilding && !inSewer;
     if (G.inBuilding || inSewer) return;
 

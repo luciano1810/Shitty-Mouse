@@ -33,7 +33,10 @@ const CITYBREACH=(()=>{
       if(!list)cellToZones.set(k,list=[]);
       if(!list.includes(id))list.push(id);
     };
-    if(b.marina && typeof TIDE_MARINA!=='undefined'){
+    if(b.newBay){
+      for(const [label,x] of [['w',b.x0+7],['e',b.x1-7]])for(const [end,z] of [['n',b.y0],['s',b.y1]])
+        for(const offset of [-1,0,1])bind(label+end,x+offset,z);
+    }else if(b.marina && typeof TIDE_MARINA!=='undefined'){
       const corners=[['nw',b.x0,b.y0],['ne',b.x1,b.y0],['sw',b.x0,b.y1],['se',b.x1,b.y1]];
       for(const [id,cx,cz] of corners){
         const h=TIDE_MARINA.closest(0,cx,cz);
@@ -312,7 +315,7 @@ const CITYBREACH=(()=>{
   function applyRoom(plan){
     if(plan.marina)return;
     const rec=states.get(plan.buildingId);
-    if(rec)for(const h of rec.holes.values())if(plan.level===h.lv)clearPanel(plan,h);
+    if(rec)for(const h of rec.holes.values())if(plan.level===h.lv+(plan.newBay?2:0))clearPanel(plan,h);
   }
   // 暗色凹槽放在外表面之后，断面和窗台留在原墙位。窗台只保留在非首层。
   function build(scene){
@@ -339,7 +342,7 @@ const CITYBREACH=(()=>{
     if(scope==='street'||inside)for(const rec of states.values()){
       if(rec.ruined || inside && inside.id!==rec.b.id)continue;
       for(const entries of [rec.holes,rec.wounds])for(const h of entries.values()){
-        if(inside && h.lv!==inside.level)continue;
+        if(inside && h.lv+(rec.b.newBay?2:0)!==inside.level)continue;
         const [x,z]=rec.b.airport&&!inside?TIDE_FRAME.at(h.cx,h.cz):[h.cx,h.cz];
         const d=(px-x)**2+(pz-z)**2;
         if(d<(h.hp?22:48)**2)nearby.push({rec,h,d});
@@ -460,11 +463,11 @@ const CITYBREACH=(()=>{
     if(trim.instanceColor)trim.instanceColor.needsUpdate=true;
   }
   function point(b,h){
-    const inside=G.inBuilding?.id===b.id && G.inBuilding.level===h.lv;
+    const inside=G.inBuilding?.id===b.id && G.inBuilding.level===h.lv+(b.newBay?2:0);
     // 碎片要从命中面弹回。厚墙室内侧比地块边界退进约 65 厘米。
     const offset=inside?(b.thin?-.13:-.73):.086,side=inside?-1:1;
     const p={x:h.cx+h.nx*offset,y:h.base+.42,z:h.cz+h.nz*offset,base:h.base,
-      scope:inside?b.id+':'+h.lv:'street',dx:side*h.nx,dz:side*h.nz};
+      scope:inside?b.id+':'+G.inBuilding.level:'street',dx:side*h.nx,dz:side*h.nz};
     return b.airport&&!inside?TIDE_FRAME.streetPoint(p):p;
   }
   function durability(b,bearing=false){
@@ -660,7 +663,7 @@ const CITYBREACH=(()=>{
     CITYUI.invalidateDamage(b);
     const centre=b.airport?{x:b.cx,z:b.cy}:{x:(b.x0+b.x1+1)/2,z:(b.y0+b.y1+1)/2};
     CITYDAMAGE.record('building',centre,indirect,fromRat,rec);
-    if(wave || b.airport || b.marina){
+    if(wave || b.airport || b.marina || b.newBay){
       for(const opening of rec.holes.values())unpatch(opening);
       CB3.ruin(b.id,true);CBAY.ruin(b.id,true);
       WRECK3.collapse(b,wave);
@@ -762,13 +765,16 @@ const CITYBREACH=(()=>{
   function hit(b,x,z,amount,indirect,fromRat,lv=0,planSpace=false,opts=null){
     if(!b||ruined(b.id)||states.get(b.id)?.pending?.collapse||!(amount>0))return false;
     if(b.airport&&!planSpace&&!TIDE_FRAME.inside())[x,z]=TIDE_FRAME.plan(x,z);
+    // Damage layers count up from the pavement. Commercial plans also include B2 and B1.
+    if(b.newBay&&G.inBuilding?.id===b.id&&lv===G.inBuilding.level)lv-=b.streetLevel;
     const h=edge(b,x,z,lv);
+    if(b.newBay)h.base=b.floors[lv+b.streetLevel]?.y??h.base;
     const tag=key(lv,h.x,h.z),rec=state(b);
     if(rec.holes.has(tag))return false;
     const bearing=isBearingPanel(b,lv,h.x,h.z);
     const maxHp=durability(b,bearing);
     const previous=rec.wounds.get(tag),beforeHp=previous?.hp??maxHp;
-    const t=G.inBuilding?.id===b.id && G.inBuilding.level===lv;
+    const t=G.inBuilding?.id===b.id && G.inBuilding.level===lv+(b.newBay?2:0);
     const pos=point(b,h),material=(b.airport||b.marina)?'glass':'stone';
     const thin=isThinWall(b);
     // 所有主角都可以撞穿外墙；卡皮巴拉对现代钢筋混凝土外墙享受 1.8 倍拆墙加成。
@@ -804,6 +810,10 @@ const CITYBREACH=(()=>{
     }
     rec.wounds.delete(tag);
     rec.holes.set(tag,h);dirty=true;
+    if(b.newBay){
+      const restore=NEWBAY.breach(h);
+      if(restore)restores.push(restore);
+    }
     // 若破口属于外围承重墙，登记已毁承重角并提示进度
     const zones=bearingInfo(b).cellToZones.get(tag);
     if(zones){
@@ -985,7 +995,7 @@ const CITYBREACH=(()=>{
     for(const rec of states.values())if(rec.ruined){
       CB3.ruin(rec.b.id,false);CBAY.ruin(rec.b.id,false);
     }
-    for(const fn of restores)fn();
+    for(const fn of restores.reverse())fn();
     restores.length=passages.length=0;
     if(states.size)CITYUI.invalidateDamage();
     states.clear();unstable.clear();dirty=true;

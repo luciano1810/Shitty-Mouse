@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="710" viewBox="0 0 1200 710" lang="zh">
+<title>海湾中央站 R03 × B03 换乘平面与展开剖面</title>
+<style>
+text{font:17px "PingFang SC",sans-serif;fill:#153944}.h{font-size:24px;font-weight:600}.s{font-size:15px}.w{fill:white}.c{text-anchor:middle}.r{fill:#bb402e}.b{fill:#2164ad}
+</style>
+<rect width="1200" height="710" fill="#f7f8f4"/>
+<rect width="1200" height="92" fill="#143945"/>
+<text x="40" y="56" class="h w">新湾城　/　海湾中央站换乘关系</text>
+<text x="1160" y="54" text-anchor="end" class="w">R03 海湾线　×　B03 中央线</text>
+<path stroke="#c4cecd" d="M600 125V614M40 630H1160"/>
+<text x="40" y="146" class="h">平面　十字交叉，西北侧换乘</text>
+<text x="552" y="146" class="c">北 ↑</text>
+<text x="640" y="146" class="h">展开剖面　站厅之间垂直换乘</text>
+<g class="c">
+<rect x="307" y="212" width="182" height="358" fill="#e4eef9"/>
+<path stroke="#97bde8" stroke-width="14" stroke-dasharray="10 4" d="M355 214V571M441 214V571"/>
+<text x="398" y="198" class="b">B　新城北 ↑</text>
+<text x="398" y="601" class="b">↓ 镜湖</text>
+<rect x="46" y="350" width="512" height="171" fill="#f7ddd3" fill-opacity=".84"/>
+<path stroke="#d24e38" stroke-width="14" d="M46 402H558M46 470H558"/>
+<text x="110" y="442" class="r">← 西关</text>
+<text x="490" y="442" class="r">东埠港 →</text>
+
+<text x="398" y="442">岛式站台</text>
+<text x="118" y="389" class="r">R 高架站厅</text>
+<text x="506" y="274" class="b">B 地下站厅</text>
+<path stroke="#137c6c" stroke-width="10" fill="none" d="M281 239V355M281 315H364"/>
+<rect x="222" y="292" width="80" height="44" rx="4" fill="#143945"/>
+<text x="262" y="320" class="w">梯厅</text>
+<text x="140" y="319">扶梯＋直梯</text>
+<text x="204" y="265">北口</text>
+<rect x="232" y="208" width="132" height="35" fill="#f4d598"/>
+<text x="298" y="232">大屏广场</text>
+<text x="142" y="558" class="s">蓝线在下，红线在上</text>
+<rect x="852" y="198" width="88" height="324" rx="4" fill="#143945"/>
+<path stroke="white" stroke-width="3" fill="none" d="M896 220V499M888 230L896 220L904 230M888 489L896 499L904 489"/>
+<rect x="861" y="288" width="70" height="38" fill="#143945"/>
+<text x="896" y="314" class="w">27.2 m</text>
+<rect x="641" y="198" width="211" height="33" fill="#f7ddd3"/>
+<text x="746" y="220" class="r">R 站厅　+16.25 m</text>
+<rect x="641" y="251" width="170" height="33" fill="#d24e38"/>
+<text x="726" y="273" class="w">站台　+11.36 m</text>
+<path stroke="#d24e38" stroke-width="4" fill="none" d="M782 251l38 -20"/>
+<path stroke="#809c96" stroke-width="2" d="M640 376H851M940 376H1160"/>
+<text x="740" y="362">街面　+0.13 m</text>
+<text x="1050" y="362">北口 → 大屏广场</text>
+<text x="1050" y="405" class="s">换乘无需先出站</text>
+<rect x="940" y="489" width="220" height="33" fill="#e4eef9"/>
+<text x="1050" y="511" class="b">B 站厅　−10.95 m</text>
+<rect x="984" y="542" width="176" height="33" fill="#2164ad"/>
+<text x="1072" y="564" class="w">站台　−15.85 m</text>
+<path stroke="#2164ad" stroke-width="4" d="M970 522l38 20"/>
+</g>
+<text x="40" y="672">双岛式站台提案　·　站台标高取至厘米　·　色块表示线路关系，不代表站房用地边界</text>
+</svg>

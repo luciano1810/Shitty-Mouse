@@ -237,6 +237,9 @@ const W3 = (function(){
       }
     }
 
+    /* 外圈的坡道和横道由 CR3 统一铺设，避免重复标线。 */
+    const joined=typeof CITY3D!=='undefined' && CITY3D?.landforms && CITY3D.fringe;
+    const clearMark=(v,n)=>joined && (v<1 || v+1>n-1);
     /* ---- 马路标线 ---- */
     g.save();
     for (const [a, b] of CITY.roadsX){
@@ -244,7 +247,7 @@ const W3 = (function(){
       const cx = (a + (b - a + 1) / 2) * GS;
       for (let py = 0; py < chh; py += GS * 2.1){
         const cy = py / GS | 0;
-        if (isRoadTileY(cy)) continue;
+        if (isRoadTileY(cy) || clearMark(py/GS,LH)) continue;
         g.fillStyle = 'rgba(214,208,184,.30)';
         g.fillRect(cx - 1.4, py, 2.8, GS * 1.0);
       }
@@ -254,7 +257,7 @@ const W3 = (function(){
       const cy = (a + (b - a + 1) / 2) * GS;
       for (let px = 0; px < cw; px += GS * 2.1){
         const cx = px / GS | 0;
-        if (isRoadTileX(cx)) continue;
+        if (isRoadTileX(cx) || clearMark(px/GS,LW)) continue;
         g.fillStyle = 'rgba(214,208,184,.30)';
         g.fillRect(px, cy - 1.4, GS * 1.0, 2.8);
       }
@@ -267,6 +270,7 @@ const W3 = (function(){
         if (ya >= LH) continue;
         // 横穿南北向马路（东西向走）：斑马线在路口北/南
         for (const edgeY of [ya - 1, yb + 1]){
+          if (clearMark(edgeY,LH)) continue;
           for (let x = xa; x <= xb + 1; x += 0.55){
             g.fillStyle = 'rgba(226,222,206,.22)';
             g.fillRect(x * GS, edgeY * GS + 1, GS * 0.28, GS * 0.92);
@@ -274,6 +278,7 @@ const W3 = (function(){
         }
         // 横穿东西向马路（南北向走）
         for (const edgeX of [xa - 1, xb + 1]){
+          if (clearMark(edgeX,LW)) continue;
           for (let y = ya; y <= yb + 1; y += 0.55){
             g.fillStyle = 'rgba(226,222,206,.22)';
             g.fillRect(edgeX * GS + 1, y * GS, GS * 0.92, GS * 0.28);
@@ -988,6 +993,8 @@ const W3 = (function(){
       if (hash3(t.x * 5 + 1, t.y * 7 + 3) < 0.022 && style !== 'neon'){
         const ty = roofTop(cx,cz);
         const rr = 0.34 + hash3(t.x, t.y) * 0.16;
+        const site=api.roofAt(cx,cz);
+        if(site)ROOFS3.item(site,'tank',cx,cz,rr*2,rr*2,ty+.87).wall=t;
         b.add(GEO.cyl, style === 'wood' ? C.wood : C.rust, style === 'wood' ? 'wood' : 'metal', cx, ty + 0.42, cz, 0, 0, 0, rr, 0.78, rr);
         b.add(GEO.cyl, C.metalD, 'metal', cx, ty + 0.84, cz, 0, 0, 0, rr * 0.9, 0.06, rr * 0.9);
         for (const sx of [-1, 1]) for (const sz of [-1, 1]){
@@ -1573,7 +1580,7 @@ const W3 = (function(){
 
   /* ---------- 阁楼 ---------- */
   function drawAtticCanvas(grid){
-    const w = HOUSE.iw + 1, h = 18;
+    const w = HOUSE.iw + 1, h = TERRACE.r1 + 1 - HOUSE.dy;
     const c = document.createElement('canvas');
     c.width = w * 32; c.height = h * 32;
     const g = c.getContext('2d');
@@ -1617,6 +1624,61 @@ const W3 = (function(){
   // 旧城各栋楼连续存在于街道场景中。只有封闭房间有顶，户外地块不参与。
   const roofHeight=new Float32Array(LW*LH);
   const slabs=api.slabs=[];
+  const oldRoofs=api.oldRoofs=[];
+  const roofCells=new Array(LW*LH);
+  api.roofAt=(x,z)=>x>=0&&x<LW&&z>=0&&z<LH?roofCells[Math.floor(z)*LW+Math.floor(x)]:null;
+  function registerRoof(x0,z0,x1,z1,y,shop=false){
+    const b={id:'old-'+x0+'-'+z0,x0,z0,x1,z1,shop,legacy:true};
+    const r=ROOFS3.create(b,y,(x,z)=>x>=x0&&x<x1&&z>=z0&&z<z1?y:null,0);
+    for(let j=z0;j<z1;j++)roofCells.fill(r,j*LW+x0,j*LW+x1);
+    oldRoofs.push(r);
+  }
+  // 从临街实墙上选一处可站立的梯脚。梯顶、上楼提示和下楼落点共用这组坐标。
+  function buildRoofAccess(){
+    const boxes=[];
+    function box(x,y,z,w,h,d,color){boxes.push({x,y,z,w,h,d,color});}
+    for(const r of oldRoofs){
+      const {x0,z0,x1,z1,shop}=r.b,y=r.base;
+      const faces=[[0,1],[0,-1],[1,0],[-1,0]];
+      search:for(const [dx,dz] of faces){
+        const n=dx?z1-z0:x1-x0;
+        for(let s=0;s<n-2;s++){
+          const k=1+(s+3)%(n-2);
+          const i=dx?(dx>0?x1-1:x0):x0+k,j=dz?(dz>0?z1-1:z0):z0+k;
+          const ch=MAP[0].grid[j+dz]?.[i+dx];
+          if(!isWallChar(MAP[0].grid[j][i])||!OUTDOOR.has(ch)||BLOCK.has(ch))continue;
+          const x=i+.5,z=j+.5;
+          if(r.items.some(o=>Math.hypot(o.x-x,o.z-z)<.95))continue;
+          if(MAP[0].objs.some(o=>!o.broken&&i+dx>=o.x&&i+dx<o.x+(o.w||1)&&
+              j+dz>=o.y&&j+dz<o.y+(o.h||1)))continue;
+          r.ladder={x:x+dx,z:z+dz};
+          ROOFS3.item(r,'hatch',x,z,.7,.7,y+.055);
+          const section=CONTACT3.partition(i,j);
+          const offset=(dx?section.w:section.d)*.5+.13;
+          const rail=(u,v,h,w,d,t,col)=>box(x+dz*u+dx*v,h,z+dx*u+dz*v,dx?d:w,t,dx?w:d,col);
+          for(const side of [-1,1]){
+            rail(side*.285,offset,y/2+.24,.064,.084,y+.48,0xffbc24);
+            rail(side*.285,offset/2,y+.45,.064,offset+.07,.072,0xffbc24);
+            rail(side*.285,.03,y+.24,.064,.07,.48,0xffbc24);
+          }
+          const count=Math.ceil(y/.27);
+          for(let a=1;a<=count;a++)rail(0,offset,y*a/count,.56,.085,.054,0xf5d165);
+          rail(0,0,y+.025,.74,.78,.05,0x39444c);
+          for(let a=-1;a<=1;a++)rail(0,a*.22,y+.055,.49,.065,.012,0xffbc24);
+          break search;
+        }
+      }
+      ROOFS3.furnish(r,r.b,box,shop?['fan','food']:['food','bell','fan']);
+    }
+    const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshStandardMaterial({roughness:.71}),boxes.length);
+    const matrix=new THREE.Matrix4(),color=new THREE.Color();
+    boxes.forEach(({x,y,z,w,h,d,color:c},i)=>{
+      mesh.setMatrixAt(i,matrix.makeScale(w,h,d).setPosition(x,y,z));
+      mesh.setColorAt(i,color.setHex(c).convertSRGBToLinear());
+    });
+    mesh.name='w3:roof-access';mesh.castShadow=mesh.receiveShadow=true;
+    root.add(mesh);
+  }
   function ceilingAt(x,z,level=0){
     if(level===1)return x>=HOUSE.dx && x<HOUSE.dx+HOUSE.iw+1 &&
       z>=HOUSE.dy && z<HOUSE.dy+HOUSE.ih+1 ? FLOOR1_Y+ATTIC_H : Infinity;
@@ -1646,11 +1708,16 @@ const W3 = (function(){
       slabPanels3(l,t,r,b,openings,(x,z,u,v)=>box(x,z,u,v,y,top));
     }
     // 楼板侧边封住墙顶与楼上地板间的半米高差，顶面和阁楼木地板错开。
-    cover(dx,dy,dx+iw+1,dy+ih+1,WALL_H,FLOOR1_Y-.003,gaps);
+    // 楼板与二楼地面一起延伸到露台外沿，阁楼屋顶仍止于外墙。
+    cover(dx,dy,dx+iw+1,TERRACE.r1+1,WALL_H,FLOOR1_Y-.003,gaps);
     const top=FLOOR1_Y+ATTIC_H;
     box(dx,dy,dx+iw+1,dy+ih+1,top,top+.13);
-    for(const {bx0,by0,bx1,by1} of [...RESIDENCES,...SUPERMARKETS])
+    registerRoof(dx,dy,dx+iw+1,dy+ih+1,top+.13);
+    for(const lot of [...RESIDENCES,...SUPERMARKETS]){
+      const {bx0,by0,bx1,by1}=lot;
       cover(bx0,by0,bx1+1,by1+1,WALL_H,WALL_H+.13);
+      registerRoof(bx0,by0,bx1+1,by1+1,WALL_H+.13,SUPERMARKETS.includes(lot));
+    }
 
     // 商场的整层挑高，夹层上方保留抬头和转动镜头所需的净空。
     for(let j=0;j<CITY.blocksY.length;j++)for(let i=0;i<CITY.blocksX.length;i++){
@@ -1658,6 +1725,7 @@ const W3 = (function(){
       const [x0,r]=CITY.blocksX[i],[z0,b]=CITY.blocksY[j],l=x0+1,t=z0+1;
       const y=4.42;
       cover(l,t,r,b,y,y+.14);
+      registerRoof(l,t,r,b,y+.14,true);
       for(const z of [t,b-1])box(l,z,r,z+1,WALL_H,y);
       for(const x of [l,r-1])box(x,t+1,x+1,b-1,WALL_H,y);
       for(let x=l+3;x<r-1;x+=5)for(const z of [t+3,b-3])lights.push([x,y,z,1.8]);
@@ -1704,7 +1772,7 @@ const W3 = (function(){
     const group = new THREE.Group();
     const baseY = FLOOR1_Y;
 
-    const w = HOUSE.iw + 1, h = 18;
+    const w = HOUSE.iw + 1, h = TERRACE.r1 + 1 - HOUSE.dy;
     const grid=floorGrid(1),c=drawAtticCanvas(grid);
     if (atticTex) atticTex.dispose();
     atticTex = new THREE.CanvasTexture(c);
@@ -1860,6 +1928,8 @@ const W3 = (function(){
       if (fac) citySet.group.add(fac);
     } catch (e){ console.warn('W3 立面细节构建失败', e); }
 
+    buildRoofAccess();
+
     /* 雨雪：地面薄雪 + 屋顶薄雪 */
     try {
       buildSnow(wallTiles.concat(houseWallTiles));
@@ -1871,7 +1941,7 @@ const W3 = (function(){
   };
 
   api.dispose = function(){
-    slabs.length=0;
+    slabs.length=0;oldRoofs.length=0;roofCells.fill(null);
     roofHeight.fill(0);
     if (root && scene){
       scene.remove(root);

@@ -24,7 +24,8 @@ const TRANSIT_CATS=(function(){
   const low=p=>p.y<.35 && (p.h.access || p.h.landing);
   function board(p){
     if(!low(p))return;
-    for(const c of CITYCATS.take(6,c=>Math.abs((CITY3D.walkHeightAt(c.x/TILE,c.y/TILE)||0)-p.y)<.35)){
+    for(const c of CITYCATS.take(6,c=>Math.abs((CITY3D.walkHeightAt(c.x/TILE,c.y/TILE)||0)-p.y)<.35 &&
+        lineOfSight(c.x,c.y,p.x*TILE,p.z*TILE))){
       c.bridgeRoute=[{from:p,to:p}];
       c.deckY=CITY3D.walkHeightAt(c.x/TILE,c.y/TILE)||0;
       c.detour=0;c.path=[];c.bridgeBack=[];remember(c);
@@ -92,6 +93,19 @@ const TRANSIT_CATS=(function(){
   function update(dt){
     const rail=BAYRAIL.active();
     if(run!==G.pursuit){clear();run=G.pursuit;}
+    if(rat.deck?.roof){
+      last=null;
+      // 玩家跳上屋顶时，桥面上仍在撤退的猫继续走完下坡，不再全部冻结在高架上。
+      for(let i=cats.length-1;i>=0;i--){
+        const c=cats[i];
+        c.bridgeRoute.length=0;c.hunt=false;c.state='patrol';c.alert=0;
+        if(dt && !c.dead && c.bridgeBack.length && approach(c,c.bridgeBack.at(-1),dt)){
+          c.bridgeBack.pop();
+          if(!c.bridgeBack.length)leave(i,true);
+        }
+      }
+      return 0;
+    }
     if(rail || G.inBuilding || G.floor){
       // 街景暂停时保留猫的世界位置。再回街面后从这里继续走下坡。
       last=null;
@@ -135,9 +149,13 @@ const TRANSIT_CATS=(function(){
       if(!dt || held || rat.hidden>0)continue;
       const leg=route[0],z=CITYDECK.catZone(leg.to);
       if(c.slideT>0){
-        const step=dt*c.slideT*11,u=c.u+c.slideU*step,v=c.v+c.slideV*step,q=z.point(u,v);
-        if(q)place(c,u,v,q);
-        else c.slideT=0;
+        if(c.deck===leg.to.h){
+          const step=dt*c.slideT*11,u=c.u+c.slideU*step,v=c.v+c.slideV*step,q=z.point(u,v);
+          if(q)place(c,u,v,q);
+          else c.slideT=0;
+        }else{
+          c.slideT=0;
+        }
         continue;
       }
       if(c.stun || rat.inv>0)continue;
@@ -150,7 +168,7 @@ const TRANSIT_CATS=(function(){
         if(Math.hypot(c.u-z.u,c.v-z.v)<.15)route.shift();
         continue;
       }
-      if(rat.deck && rat.dashT<=0 && Math.abs(c.deckY-p.y)<.35 && Math.hypot(c.x-rat.x,c.y-rat.y)<HERO3.catchRange(c,19)){
+      if(rat.deck && rat.dashT<=0 && (rat.jumpY||0)<=.48 && Math.abs(c.deckY-p.y)<.35 && Math.hypot(c.x-rat.x,c.y-rat.y)<HERO3.catchRange(c,19)){
         held=G3.catchCat(c);
       }
     }
@@ -159,9 +177,10 @@ const TRANSIT_CATS=(function(){
   }
   // 车身检测还会核对猫脚下的高度，避免桥上桥下串层。
   function hitCar(body,hit){
-    if(!rat.deck || run!==G.pursuit)return;
+    if((!rat.deck && !cats.length) || run!==G.pursuit)return;
     for(const c of cats){
-      if(c.dead || !c.deck || c.inv>0 || !trafficImpact(body,c) || !hit(c,8))continue;
+      if(c.dead || !c.deck || c.inv>0 || !hit(c,8))continue;
+      if(!trafficImpact(body,c) && !playerSkid(body) && c.bridgeBack.length===0)continue;
       catGetHit(c,body);
       break;
     }

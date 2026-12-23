@@ -29,12 +29,17 @@ config/icon="res://ui/icon.svg"
 
 [audio]
 
-driver/output_latency=20
+driver/output_latency=10
 
 [display]
 
 window/size/viewport_width=1360
 window/size/viewport_height=850
+
+[input_devices]
+
+buffering/agile_event_flushing=true
+buffering/use_accumulated_input=false
 
 [physics]
 

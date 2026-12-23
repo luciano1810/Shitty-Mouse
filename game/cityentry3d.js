@@ -43,7 +43,7 @@ const BAYENTRY=(function(){
     // 连在一起的两块楼板可以斜着穿过。门口宽度不延伸到站台楼梯的洞口。
     const limit=sense>0?6-center:Infinity;
     const enter=t=>t>(connected?-1.06:-1.02) &&
-      t<(connected?Math.min(2.79,limit-.24):1.02) && center+sense*t<5.80;
+      t<(connected?Math.min(st.id==='central-b'?2.99:2.79,limit-.24):1.02) && center+sense*t<5.80;
     // 两线斜交时，连廊会偏离梯井的局部轴。门槛和通行宽度按连廊
     // 自己的纵横向测量，长连桥远端仍能与站厅开口对齐。
     const bridge=(a,b,atDoor=false)=>{
@@ -128,8 +128,11 @@ const BAYENTRY=(function(){
       part('stationCanopy',()=>{
         along(3.08,-2.04,3.61,3.23,2.92,.2,ivory);
         along(3.08,-1.94,3.54,3.108,2.78,.05,glow,true);
-        panel(hub.name,lines.map(t=>t.code+'  '+t.name).join('   '),at(4.48,.72,3.2),
-          f.x,f.z,5.62,1.28,'#303638');
+        // The northern arcade has a low lintel. Mount the board beyond
+        // the canopy fascia, clear of its beam and the two supporting posts.
+        const bay=hub.id==='central';
+        panel(hub.name,lines.map(t=>t.code+'  '+t.name).join('   '),at(bay?4.65:4.48,.72,bay?2.94:3.2),
+          f.x,f.z,bay?5.45:5.62,bay?.81:1.28,bay?'#143f47':'#303638');
         for(let i=0;i<lines.length;i++){
           along(4.5,-2.04+5.58*i/lines.length,-2.04+5.58*(i+1)/lines.length,2.49,.14,.11,lines[i].color,true);
         }
@@ -162,7 +165,7 @@ const BAYENTRY=(function(){
       entryPanel((k>0?'←  ':'')+guides[j]+(k<0?'  →':''),dir>0?'上行站厅':'下行站厅',
         at(-1.467,2.23,y),f.x,f.z,1.42,.52,graphite,r.ink);
     }
-    if(!marina)part('stationSign',()=>{
+    if(!marina&&hub.id!=='central')part('stationSign',()=>{
       const flag=at(4.31,-2.20,0);
       post(flag,0,3.22,.127,graphite);
       lines.forEach((l,i)=>panel(l.code,'',at(4.31,-2.20,3.1-i*.74),f.x,f.z,.73,.69,l.color,'#17191b'));
@@ -217,11 +220,17 @@ const BAYENTRY=(function(){
           across(-3.18,1.44,-2.31,y-.126,1.93,.25,stone);
           across(-3.18,1.44,-2.31,y+2.97,1.93,.14,ivory);
           across(-2.29,.05,-2.29,y+.025,.15,.04,brass);
-          rail(-3.19,-join,-3.19,3.07);
+          if(id==='central-b'){
+            along(-3.19,-join,3.07,y+1.47,.14,2.96,stone);
+            along(-3.1,-join,3.07,y+.58,.06,1.16,graphite);
+            across(-3.19,-1.4,3.07,y+1.47,.14,2.96,stone);
+            panel('←  换乘 R','海湾线  /  楼梯 · 直梯',at(0,-1.46,y+1.56),f.z*k,-f.x*k,2.25,.78,graphite);
+          }else rail(-3.19,-join,-3.19,3.07);
           if(!link.connected)rail(-3.19,-3.15,-passage.half,-3.15);
           rail(1.38,-join,1.38,-1.37);
           dot(-c,-c,y);dot(0,-c,y);
-          arrow(-c,-1.64,y,0,-1,graphite);arrow(-.67,-c,y,1,0,graphite);
+          const dir=id==='central-b'?1:-1;
+          arrow(-c,-1.64,y,0,dir,graphite);arrow(-.67,-c,y,-dir,0,graphite);
         }
         const bound=link.axial && link.limit>=3.07?join:3.18;
         if(bound>1.42)rail(face*bound,3.07,face*1.42,3.07);
@@ -410,5 +419,5 @@ const BAYENTRY=(function(){
     };
     render();return cab;
   }
-  return {bottom,turn,outer,passage,layout,footY,build};
+  return {bottom,turn,outer,passage,layout,footY,build,cabin};
 })();

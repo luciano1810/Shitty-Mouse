@@ -129,7 +129,7 @@ const DAILY3=(()=>{
   function furniture(a,task){
     let best=null,min=Infinity;
     for(const o of MAP[a.floor].objs){
-      if(!task.inside.includes(o.kind)||o.broken||o.thrown||o.destroyed)continue;
+      if(!task.inside.includes(o.kind)||o.broken||o.thrown||o.destroyed||o._hidden)continue;
       const x=(o.x+(o.w||1)/2)*TILE,y=(o.y+(o.h||1)/2)*TILE;
       if(a.box && !G.inBuilding && (x<a.box.x0*TILE||y<a.box.y0*TILE||
           x>(a.box.x1+1)*TILE||y>(a.box.y1+1)*TILE))continue;
@@ -208,6 +208,7 @@ const DAILY3=(()=>{
       }
     }
     for(const n of members){
+      if(plan.newBay&&n.post&&n.floorRole)continue;
       n.dailyRole=n.kind;
       if(area==='school')n.dailyRole=n.kind==='staff'?'teacher':'kid';
       if(area==='medical')n.dailyRole=n.kind==='staff'?'medic':'patient';
@@ -268,13 +269,14 @@ const DAILY3=(()=>{
           const home=point(n.cityHome||n.home);
           const vacant=p=>{
             const near=o=>!o.dead && Math.hypot(p.x-o.x,p.y-o.y)<.72*TILE;
-            return !near(rat) && !G.npcs.some(near) && !G.owners.some(near);
+            if(near(rat) || G.npcs.some(near) || G.owners.some(near))return false;
+            return !(typeof CONTACT3!=='undefined' && CONTACT3.ready && CONTACT3.blocked(p.x,p.y,11,0,1.65));
           };
           let q=enter || !vacant(group.door)?home:group.door;
           if(!vacant(q)){
             const free=MAP[0].free.find(cell=>{
               const p=point(cell);
-              return vacant(p) && !CONTACT3.blocked(p.x,p.y,11,0,1.65);
+              return vacant(p);
             });
             if(!free){n.deferShift=true;continue;}
             q=point(free);
@@ -300,7 +302,7 @@ const DAILY3=(()=>{
       const ch=MAP[o.floor].grid[y]?.[x];
       if(!ch||BLOCK.has(ch)||isRoadCell(x,y))continue;
       const px=(x+.5)*TILE,py=(y+.5)*TILE;
-      if(CONTACT3.blocked(px,py,14,o.floor,1.7))continue;
+      if(typeof CONTACT3!=='undefined' && CONTACT3.ready && CONTACT3.blocked(px,py,14,o.floor,1.7))continue;
       const d=Math.hypot(px-goal.x,py-goal.y);
       best.push({x:px,y:py,d:d+.13*Math.hypot(px-o.x,py-o.y)});
     }
@@ -333,11 +335,11 @@ const DAILY3=(()=>{
     if(ownerSeesRat(o)){setOwnerState(o,'chase');sfx.ownerSpot();return;}
     if(o.heard>=1 && peopleCanHunt()){setOwnerState(o,'patrol');return;}
     if(o.roomNoise>.5 && G.poops.length){setOwnerState(o,'mop');return;}
-    if(o.goal?.ref?.broken||o.goal?.ref?.thrown){o.goal=null;o.path=[];}
+    if(o.goal?.ref&&(o.goal.ref.broken||o.goal.ref.thrown||o.goal.ref._hidden||o.goal.ref.destroyed)){o.goal=null;o.path=[];}
     if(!o.goal){
       const g=furniture(o,t)||o.home;
       const q=standNear(o,g)||o.home;
-      o.goal={x:g.x,y:g.y,ref:g.ref};
+      o.goal={x:g.x,y:g.y,sx:q.x,sy:q.y,ref:g.ref};
       o.lastStop=g.ref;
       o.path=findPath(o.x,o.y,q.x,q.y,o.floor,true)||[];
       o.t=0;
@@ -348,10 +350,18 @@ const DAILY3=(()=>{
     }else{
       o.vx=o.vy=0;
       o.t+=dt;
-      const a=Math.atan2(o.goal.y-o.y,o.goal.x-o.x)-o.ang;
-      o.ang+=Math.atan2(Math.sin(a),Math.cos(a))*(1-Math.exp(-dt*6));
-      o.activity=o.t<t.pause?t.action:null;o.activityPhase=Math.min(1,o.t/t.pause);
-      if(o.t>t.pause+1.8)o.goal=null;
+      const nearGoal=Math.hypot(o.x-(o.goal.sx??o.goal.x),o.y-(o.goal.sy??o.goal.y))<48;
+      if(!nearGoal){
+        o.activity=null;
+        if(o.t>1.2)o.goal=null;
+      }else{
+        const a=Math.atan2(o.goal.y-o.y,o.goal.x-o.x)-o.ang;
+        o.ang+=Math.atan2(Math.sin(a),Math.cos(a))*(1-Math.exp(-dt*6));
+        const dur=Math.max(.5,t.pause||0);
+        o.activity=t.pause>0 && o.t<t.pause?t.action:null;
+        o.activityPhase=Math.min(1,o.t/dur);
+        if(o.t>(t.pause||0)+1.8)o.goal=null;
+      }
     }
     ownerSlipCheck(o);
   }

@@ -7,6 +7,7 @@ const SEA = Color("#8AB8AB")
 const LAND = Color("#DED6AE")
 const OFFSET = Vector2(128,64)
 const SCALE = 1.5
+const BayPlan = preload("res://ui/new_bay_map.gd")
 
 func line_coords(data: Array) -> PackedVector2Array:
 	var pts=PackedVector2Array()
@@ -72,14 +73,24 @@ func _draw() -> void:
 		var width=5.8 if float(road[0])>=4.75 else 3.3
 		draw_polyline(pts,Color("#A29D80"),width+1.65,smooth_strokes)
 		streets.append([pts,width])
+	# Stroke the B1 driveway with the other streets so no curb crosses the T.
+	if carto.has("newBay"):
+		var aisle=line_coords(carto.newBay.parking)
+		draw_polyline(aisle,Color("#A29D80"),4.95,smooth_strokes)
+		_bay_turns(aisle[0],2.475,Color("#A29D80"))
+		streets.append([aisle,3.3])
 	for street in streets:
 		draw_polyline(street[0],Color.WHITE,street[1],smooth_strokes)
+	if carto.has("newBay"):
+		_bay_turns(line_coords(carto.newBay.parking)[0],1.65,Color.WHITE)
 	for deck in carto.deck:
 		var pts=line_coords(deck[2])
 		if pts.size()>=2:
 			draw_polyline(pts,Color("#B18956"),4.,smooth_strokes)
 	if carto.has("isles"):
 		_islands(carto.isles)
+	if carto.has("newBay"):
+		_new_bay(carto.newBay)
 	if carto.has("marina"):
 		_marina(carto.marina)
 	for trail in carto.get("shorePaths",[]):
@@ -88,6 +99,23 @@ func _draw() -> void:
 		var quay=Rect2(pier[0],pier[1],pier[2],pier[3])
 		draw_rect(quay,Color("#C7935F"))
 		draw_rect(quay,Color("#665D47"),false,.58,smooth_strokes)
+
+# The two kerbs are concentric through each quarter turn. Both street
+# fills are drawn after the kerbs, so the through lane has no seam.
+func _bay_turns(at: Vector2,half: float,color: Color) -> void:
+	for side in [-1.,1.]:
+		var face=PackedVector2Array([at,at+Vector2(4.3*side,0)])
+		for i in range(13):
+			var angle=PI*.5*i/12.
+			face.append(at+Vector2(side*(4.3-(4.3-half)*sin(angle)),4.3-(4.3-half)*cos(angle)))
+		face.append(at+Vector2(0,4.3))
+		draw_colored_polygon(face,color)
+
+func _new_bay(hub: Dictionary) -> void:
+	var plan=BayPlan.frame(hub)
+	draw_set_transform((OFFSET+plan.origin)*SCALE,0,plan.get_scale()*SCALE)
+	BayPlan.new().draw(self,hub.get("ruined",false),not smooth_strokes)
+	draw_set_transform(OFFSET*SCALE,0,Vector2.ONE*SCALE)
 
 func _marina(hub: Dictionary) -> void:
 	var trim=Color("#274D48")
