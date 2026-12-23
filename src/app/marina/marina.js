@@ -79,7 +79,7 @@ const TIDE_MARINA=(()=>{
   function build(scene){
     if(root)return root;
     root=branch(scene,'帆影码头 · 城市换乘枢纽');
-    plaza=branch(root,'滨海广场');MarinaExterior.quay(plaza,CITYPARTS);
+    plaza=branch(root,'滨海广场');MarinaExterior.quay(plaza,CITYPARTS,CONTACT3);
     shell=branch(root,m.name,X,0,Z);
     lining=TIDE_MARINA_SKIN.build(shell,register,(x,z,width,yaw)=>rails.push({x,z,width,yaw}));
     const kit=new Kit(shell,0);

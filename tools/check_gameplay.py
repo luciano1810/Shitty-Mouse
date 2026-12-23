@@ -61,10 +61,6 @@ def main():
         route = route.replace(entry, entry+"if(mode==='green'){Tide.testStreetCat();Tide.testRailStep(.016);}")
         (dest / "rail_route_check.js").write_text(route.replace(anchor, anchor+"Tide.testRailStep(dt);"))
         shutil.copy2(src / "tools/flight_checks.js", dest / "flight_checks.js")
-        # Compare the real apron accident with the departing aircraft impact.
-        hazard = dest / "runtime/jet_hazard.js"
-        hazard.write_text(hazard.read_text().replace("return {update,reset,aircraftHull,",
-                "return {wreckAircraft,update,reset,aircraftHull,"))
         with (dest / "runtime/scripts.lst").open("a") as scripts:
             scripts.write("\nrail_route_check.js\ngameplay_checks.js\nflight_checks.js\n")
         # Identify any invalid mesh at the JS boundary before Godot attempts

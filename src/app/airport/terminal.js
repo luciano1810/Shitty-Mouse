@@ -3,8 +3,8 @@ const TIDE_DECK=flightDeck({
   available:TIDE_STRUCTURE.available,isOpen:CITYUI.isOpen,toast:UI3.toast,wall:CONTACT3.wall
 });
 const Luggage=terminalLuggage({
-  session:AirportSession,game:G3,inside:TerminalFrame.inside,move:CONTACT3.move,
-  special:CITY_NEWS.special,current:CITYGAME.current,scanning:TIDE_PASSENGERS.scanning,toast:UI3.toast
+  session:AirportSession,game:G3,inside:TerminalFrame.inside,contacts:CONTACT3,
+  special:CITY_NEWS.special,world:CITYGAME,scanning:TIDE_PASSENGERS.scanning,toast:UI3.toast
 });
 
 // 模型建在 T1 坐标系中。室内墙、街景幕墙和轨道出入口读取同一轮的结构状态。

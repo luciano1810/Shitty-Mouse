@@ -2202,9 +2202,7 @@ const CITYGAME = (function(){
         }
       }
     } else {
-      if (current && current.built && current.built.update){
-        try { current.built.update(dt); } catch (e){}
-      }
+      current.built.update(dt);
       if (elevatorRig && elevatorRig.update){
         try { elevatorRig.update(dt); } catch (e){}
       }

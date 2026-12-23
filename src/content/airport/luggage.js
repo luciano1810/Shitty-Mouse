@@ -1,6 +1,6 @@
 // T1 uses unrotated floor coordinates. A transfer case moves along the clear
 // east aisle between the two carousels. It never calls the floor/teleport APIs.
-function terminalLuggage({game,inside,session,move,special,current,scanning,toast}){
+function terminalLuggage({game,inside,session,contacts,special,world,scanning,toast}){
   const t=TIDE_SITE.terminal,x=TIDE_T1.baggage,ends=TIDE_T1.feeds;
   const atFloor=lv=>inside()&&G.inBuilding.level===lv&&!G.inBuilding.riding&&!rat.stairway;
   const vip=(u,v)=>u>=55&&u<67&&v>=30&&v<40;
@@ -35,7 +35,7 @@ function terminalLuggage({game,inside,session,move,special,current,scanning,toas
     const d=Math.hypot(dx,dz),step=Math.min(d,dt*(a.boarding?4.2:3.25));
     if(d>.001){
       rat.ang=Math.atan2(dz,dx);
-      move(rat,dx/d*step*TILE,dz/d*step*TILE,11);
+      contacts.move(rat,dx/d*step*TILE,dz/d*step*TILE,11);
     }
     const [nx,nz]=here();
     a.stuck=Math.hypot(nx-u,nz-v)<step*.2?a.stuck+dt:0;
@@ -92,7 +92,7 @@ function terminalLuggage({game,inside,session,move,special,current,scanning,toas
       }
       toast('贵宾休息室   「麻烦换一块地毯。照旧，记公司账。」','info',3.6);
     }else if(atFloor(0)){
-      const o=current()?.plan?.objs.find(o=>o.terminal==='carousel'&&!o.broken&&!o._hidden&&
+      const o=world.current()?.plan?.objs.find(o=>o.terminal==='carousel'&&!o.broken&&!o._hidden&&
         Math.hypot(Math.max(0,Math.abs(p.x/TILE-o.x-o.w/2)-TerminalCarousel.l),p.y/TILE-o.y-o.h/2)<3.63);
       if(!o||a.belt[o.number])return;
       const i=G.poops.indexOf(p);

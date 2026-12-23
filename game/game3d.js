@@ -2312,7 +2312,7 @@ const G3 = (function(){
     try { if (typeof CITYGAME !== 'undefined' && CITYGAME.applyAtmosphere) CITYGAME.applyAtmosphere(); } catch (e){}
 
     /* 20× 城市：道路/建筑/街景/车流的更新与室内电梯动画 */
-    try { if (typeof CITYGAME !== 'undefined' && CITYGAME.update) CITYGAME.update(dt,{verticalDone:true}); } catch (e){}
+    CITYGAME.update(dt,{verticalDone:true});
     if (rat._carCarried && ratModel){
       rat._carCarried = false;
       const gy = G.inBuilding ? (CITYGAME.floorBaseY?.() || 0) : (CITYGAME.groundYAt?.(rat.x, rat.y) || 0);

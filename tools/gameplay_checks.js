@@ -606,8 +606,15 @@
       WRECK3.plume({...obj,y:.44},'wreck',10,1.5);
       WRECK3.plume({...obj,y:.24,x:x+2.1},'fire',2.65,1.1);
     }else if(air){
-      const ship=TIDE_JET.parked[0],at=new THREE.Vector3(4.745,-1.349,-1.965).applyMatrix4(ship.matrix);
-      TIDE_JET_HAZARD.wreckAircraft({owner:ship.owner,frame:ship.matrix},{...obj,x:at.x,y:at.y,z:at.z});
+      // 从真实进气口触发机坪事故，走吸入、工作人员判定和廊桥破坏的同一条路径。
+      const ship=TIDE_JET.parked[0],mouths=[];
+      JetGeometry.collect(mouths,ship.matrix,null,ship.owner);
+      const at=mouths[1];
+      const staff=spawnNPC('guard',Math.floor(at.x),Math.floor(at.z));
+      Object.assign(staff,{airportStaff:true,x:at.x*TILE,y:at.z*TILE});
+      G.npcs.push(staff);
+      for(let i=0;i<16&&!staff.dead;i++)TIDE_JET_HAZARD.update(1/60);
+      check(staff.deathKind==='engine'&&ship.owner.broken,'apron staff impact ruptures the assigned jet');
     }
   }
 
