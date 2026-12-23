@@ -306,32 +306,56 @@
     const o=repairItem;
     CITYGAME.goto(o.x+3,o.z+1);
     check(CITYDAMAGE.damage(o,99,false,true),'break street fixture');
-    const car={x:(o.x+1)*TILE,y:(o.z+1)*TILE,exploded:true,vx:30,vy:0};
-    const civilian=G.npcs.find(n=>!n.dead&&!n.rail&&!n.burning&&!n.launched);
-    if(civilian){
-      civilian.x=car.x;civilian.y=car.y;civilian.state='walk';
-    }
-    Response3.crash(car);
-    const fire=TideFire.light({x:car.x/TILE,z:car.y/TILE,base:0,scope:'street'},25,false,0,true);
-    const upper=TideFire.light({x:car.x/TILE,z:car.y/TILE,base:6,scope:'street'},25,false,0,true);
-    const blocked=[];Response3.blocks(blocked);
-    check(blocked.length>0,'traffic closure');
     const loss=G.pursuit.loss;
-    G.t+=2;Response3.update(.016);
-    if(civilian)check(Response3.stats().evacuated>0,'evacuation');
-    G.t+=6;Response3.update(.016);
-    check(fire?.life===0&&upper?.life>0,'hose douses only crash level');
-    G.t+=7;Response3.update(.016);check(!car.towed&&!car.tow,'delayed collection');
     move(o.x,o.z);
-    G.t+=13;Response3.update(.016);
+    G.t+=28;Response3.update(.016);
     check(o.broken,'defer repair while occupied');
-    if(civilian){civilian.x=(o.x+6)*TILE;civilian.y=(o.z+3)*TILE;}
     move(o.x+5,o.z+3);G.t+=2;Response3.update(.016);
     check(!o.broken&&Response3.stats().fixed>0,'geometry restored',Response3.stats());
     check(loss===G.pursuit.loss,'no duplicate payment for repairs');
-    G.t+=5;Response3.update(.016);
-    check(!car.towed&&car.tow?.lift>0&&Math.hypot(car.tow.x,car.tow.z)>5,'wreck travels with truck');
-    G.t+=5;Response3.update(.016);check(car.towed,'wreck removal');
+
+    // 实际路段上的事故。道路车辆、消防车和清障车必须按相同时间步推进。
+    Response3.reset();
+    let road;
+    CL3.nearCars(160,160,400,c=>{
+      const e=c.edge;
+      if(!e||c.highway||c.effect||c.y>.3||e.width<5||e.len<38||e.len<=(road?.len||0))return;
+      const x=e.midX,z=e.midZ;
+      if(!CR3.carriageAt(x,z)||CITY3D.buildingAt(Math.floor(x),Math.floor(z)))return;
+      road={x,z,len:e.len,yaw:c.yaw,base:c.y};
+    });
+    check(!!road,'connected street for the fire engine');
+    if(!road)return;
+    const {x,z,yaw,base}=road;
+    CITYGAME.goto(x+12,z+12);
+    const car={x:x*TILE,y:z*TILE,w:3.8*TILE,h:1.65*TILE,yaw,deckY:base,exploded:true,crashed:true};
+    const civilian=G.npcs.find(n=>!n.dead&&!n.rail&&!n.burning&&!n.launched&&!n.floor);
+    if(civilian){civilian.x=car.x;civilian.y=car.y;civilian.state='walk';}
+    const fire=TideFire.light({x,z,base,scope:'street'},25,false,0,true);
+    const upper=TideFire.light({x,z,base:base+6,scope:'street'},25,false,0,true);
+    CL3.markHazard(x,z,5.2,base);
+    Response3.crash(car);
+    const blocked=[];Response3.blocks(blocked);
+    check(blocked.length>0,'traffic closure');
+    const dt=.05,player={x:rat.x/TILE,z:rat.y/TILE};
+    let spraying=false,wet=false,moved=false,early=false;
+    for(let i=0;i<1600&&!car.towed;i++){
+      G.t+=dt;
+      CL3.update(dt,null,{player});
+      Response3.update(dt);
+      const engine=Response3.stats().fireTrucks[0];
+      if(engine?.state==='spraying')spraying=true;
+      if(spraying&&fire?.life===0&&upper?.life>0)wet=true;
+      if(car.tow){
+        if(!wet)early=true;
+        if(car.tow.lift>0&&Math.hypot(car.tow.x,car.tow.z)>5)moved=true;
+      }
+    }
+    if(civilian)check(Response3.stats().evacuated>0,'evacuation');
+    check(spraying&&wet,'hose douses only crash level',{road,spraying,wet});
+    check(!early,'delayed collection');
+    check(moved,'wreck travels with truck',{road,service:Response3.stats()});
+    check(car.towed,'wreck removal');
   }
   function roadDamage(){
     const grid=MAP[0].grid;
@@ -396,7 +420,11 @@
     const b=CITY3D.allBuildings.find(o=>!o.complex&&!o.airport&&o.floors?.length>1&&o.entrance&&o.x1-o.x0>=7&&!CITYBREACH.ruined(o.id));
     check(b&&CITYGAME.enterBuilding(b.id,1),'second floor in a building');
     const x=rat.x,y=rat.y,top=CITYGAME.floorBaseY();
-    for(let j=0;j<6&&!CITYBREACH.ruined(b.id);j++)CITYBREACH.hit(b,b.x0+1+j,b.y0,99,false,true,1,true);
+    // 完整坍塌校验必须击穿承重区。高层非承重墙破口本身不应掀掉整栋楼。
+    for(const zone of CITYBREACH.bearingStatus(b).zones){
+      const [tx,tz]=zone.cells[0].split(':')[1].split(',').map(Number);
+      CITYBREACH.hit(b,tx,tz,99,false,true,0,true);
+    }
     CITYBREACH.update();
     check(!CITYBREACH.ruined(b.id)&&!!G.inBuilding,'floor remains during the collapse warning');
     G.t+=.8;CITYBREACH.update();

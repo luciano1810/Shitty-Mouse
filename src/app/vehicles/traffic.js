@@ -261,7 +261,7 @@ const TrafficContact=(()=>{
           if(u.role==='tank'){
             const dxM=u.x/TILE-car.x, dzM=u.y/TILE-car.z;
             if(Math.abs(car.y-surface(u))<.9 && dxM*dxM+dzM*dzM<((w/TILE)*.5+2.6)**2){
-              if(carObbOverlap(car.x,car.z,w/TILE,h/TILE,yawNow,u.x/TILE,u.y/TILE,4.9,3.3,Math.PI/2-(u.ang||0))){
+              if(ContactMath.overlap(car.x,car.z,w/TILE,h/TILE,yawNow,u.x/TILE,u.y/TILE,4.9,3.3,Math.PI/2-(u.ang||0))){
                 // 仅玩家引发失控的车才撞毁，普通车遇坦克只刹停不无故制造事故
                 if((skidding || body.ratCrash) && car.speed>3.2){ crashCar(body,'car'); break; }
                 car.speed=0;
@@ -358,7 +358,7 @@ const TrafficContact=(()=>{
         CL3.nearCars(car.x,car.z,lenM+4.8,(other,om)=>{
           if(other===car || body.crashed || !other.active || !om || Math.abs((other.y||0)-car.y)>=1.12)return;
           const osc=other.scale||1, oLen=om.len*osc, oWid=om.wid*osc, oYaw=other.yaw+(other.effect?.skid||0);
-          if(!carObbOverlap(car.x,car.z,lenM,widM,ahead,other.x,other.z,oLen,oWid,oYaw))return;
+          if(!ContactMath.overlap(car.x,car.z,lenM,widM,ahead,other.x,other.z,oLen,oWid,oYaw))return;
           crashCar(body,'car');
           crashTraffic(other,om,true,'car');
         });
@@ -381,16 +381,6 @@ const TrafficContact=(()=>{
     return false;
   }
 
-  function carObbOverlap(ax,az,aLen,aWid,aYaw,bx,bz,bLen,bWid,bYaw){
-    const dx=bx-ax,dz=bz-az;
-    const fx=Math.sin(aYaw),fz=Math.cos(aYaw),ox=Math.sin(bYaw),oz=Math.cos(bYaw);
-    const c=Math.abs(fx*ox+fz*oz),s=Math.abs(fx*oz-fz*ox);
-    const l=aLen*.5,w=aWid*.5,ol=bLen*.5,ow=bWid*.5;
-    return l+c*ol+s*ow-Math.abs(dx*fx+dz*fz)>0 &&
-           w+s*ol+c*ow-Math.abs(dx*fz-dz*fx)>0 &&
-           ol+c*l+s*w-Math.abs(dx*ox+dz*oz)>0 &&
-           ow+s*l+c*w-Math.abs(dx*oz-dz*ox)>0;
-  }
   function triggerBrakeFailureSkid(car,mesh,body){
     body.brakeFailed=true;
     const spd=car.speed||0;

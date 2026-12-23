@@ -76,5 +76,15 @@ const ContactMath=(()=>{
     b.c=Math.cos(yaw);b.s=Math.sin(yaw);
     return b;
   }
-  return {shape,distanceSq,contact,ray,updateBox};
+  function overlap(ax,az,aLen,aWid,aYaw,bx,bz,bLen,bWid,bYaw){
+    const dx=bx-ax,dz=bz-az;
+    const fx=Math.sin(aYaw),fz=Math.cos(aYaw),ox=Math.sin(bYaw),oz=Math.cos(bYaw);
+    const c=Math.abs(fx*ox+fz*oz),s=Math.abs(fx*oz-fz*ox);
+    const l=aLen*.5,w=aWid*.5,ol=bLen*.5,ow=bWid*.5;
+    return l+c*ol+s*ow-Math.abs(dx*fx+dz*fz)>0 &&
+           w+s*ol+c*ow-Math.abs(dx*fz-dz*fx)>0 &&
+           ol+c*l+s*w-Math.abs(dx*ox+dz*oz)>0 &&
+           ow+s*l+c*w-Math.abs(dx*oz-dz*ox)>0;
+  }
+  return {shape,distanceSq,contact,ray,updateBox,overlap};
 })();

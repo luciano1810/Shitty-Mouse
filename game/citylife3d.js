@@ -827,7 +827,6 @@ const CL3 = (function(){
     clearHazards: clearHazards,
     callAmbulance: (x,z,victim)=>!!S && S.dispatch.callAmbulance(x,z,victim),
     callFireTruck: (x,z,base,opts)=>!!S && S.dispatch.callFireTruck(x,z,base,opts),
-    hasNet: ()=>!!(S && S.net && S.net.edges && S.net.edges.length),
     breakSignal: (x,z,fromRat,r)=>S?.obstructions.breakSignal(x,z,fromRat,r) ?? 0,
     restoreSignal: (x,z,r)=>S?.obstructions.restoreSignal(x,z,r) ?? 0,
     brokenSignals: ()=>S?.brokenSignalNodes ? S.brokenSignalNodes.slice() : [],

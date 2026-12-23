@@ -351,7 +351,12 @@ runtime/senses.js
 runtime/burrow.js
 src/render/roads/damage.js
 src/app/roads/damage.js
-runtime/response.js
+src/sim/vehicles/recovery/flatbed.js
+src/sim/vehicles/recovery/route.js
+src/sim/npc/road-crew.js
+src/render/vehicles/flatbed.js
+src/render/vehicles/recovery.js
+src/sim/vehicles/recovery/jobs.js
 runtime/mischief.js
 runtime/antics.js
 runtime/pranks.js
@@ -366,6 +371,7 @@ src/render/world/models.js
 src/app/world/safety.js
 src/sim/npc/safety.js
 src/app/npc/safety.js
+src/app/vehicles/recovery.js
 src/app/world/sites.js
 runtime/event_npcs.js
 src/app/world/street.js

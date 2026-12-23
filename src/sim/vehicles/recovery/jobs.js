@@ -1,0 +1,252 @@
+// 只管理既有事故。消防车由路网派遣，清障作业、着火升级和修复共用本局时钟。
+function recoveryJobs(world,events){
+  const jobs=[],leaving=[],waiting=new Map();
+  const {ease,flatbedWindow}=Flatbed;
+  const {walkAway,stepWorker,stepLeaving}=roadCrew(leaving,world);
+  const {bestApproachPath,truckInView,stepTruck,retryApproach}=recoveryRoute(jobs,world,{
+    ...events,walkAway,skid(...args){skiddedTrucks++;events.skid(...args);},
+    tickSkidBurn(...args){if(events.tickSkidBurn(...args))explodedResponse++;}
+  });
+  let cleared=0,fixed=0,evacuated=0,skiddedEngines=0,skiddedTrucks=0,explodedResponse=0;
+  function reset(){
+    for(const j of jobs){
+      if(j.fireCar&&j.fireCar.fireJob){j.fireCar.fireJob=null;j.fireCar.fireLeave=null;}
+    }
+    events.hide();
+    waiting.clear();leaving.length=0;
+    jobs.length=0;cleared=fixed=evacuated=skiddedEngines=skiddedTrucks=explodedResponse=0;
+  }
+  const hasFire=(x,z,base)=>G.fires.some(f=>f.scope==='street'&&Math.abs(f.base-base)<.86&&
+    f.life>0&&Math.hypot(f.x/TILE-x,f.y/TILE-z)<3.1);
+  function dispatchFireEngine(j){
+    if(!j.road||!j.fire||j.fireDispatched)return;
+    const ok=world.callFireTruck(j.x,j.z,j.base,{
+      onSpawn:car=>{j.fireCar=car;},
+      onDone:()=>{
+        j.fireDone=true;j.wet=true;j.safe=true;
+        const start=Math.max(1,(G.t-j.at)+.8);
+        if(j.truckStartAt==null||j.truckStartAt>start)j.truckStartAt=start;
+        const win=flatbedWindow(j);
+        j.clearAt=Math.max(j.clearAt,j.at+win.endT);
+        j.end=Math.max(j.end,j.clearAt+2);
+      },
+      onCrash:()=>{
+        if(!j.fireFailed){
+          j.fireFailed=true;
+          if(!j.fireSlipped)skiddedEngines++;
+        }
+      }
+    });
+    // 无 CL3 路网或高架桥面等无法沿街网到达的火场兜底（不渲染假车模，只保留定时灭火回调）
+    j.fireDispatched=true;
+    j.fireDispatchMode=ok?'cl3':'headless';
+  }
+  function escalateFire(j){
+    if(j.fireCar&&j.fireCar.fireJob){j.fireCar.fireJob=null;j.fireCar.fireLeave=null;}
+    j.fire=true;j.at=G.t;j.clearAt=j.at+39;j.end=Math.max(j.end,j.clearAt+1);
+    j.safe=j.wet=false;j.fireDispatched=false;j.fireDispatchMode=null;j.fireCar=null;
+    j.fireDone=false;j.fireFailed=false;j.fireSlipped=false;
+    // Escalating an incident must not despawn an approaching flatbed.
+    j.truckStartAt=j.truckZ==null?null:0;
+    j.truckSkid=null;j.boarded=false;j.exitDelay=0;j.dockZ=null;
+    // A secondary fire can interrupt winching. Keep the existing load in place.
+    if(j.cars.some(c=>c.tow))j.dockZ=j.truckZ;
+    dispatchFireEngine(j);
+  }
+  function dispatch(x,z,base,road,car=null,prop=null,fire=false){
+    if(car?.towed||car?.lost)return;
+    if(car?.responding){
+      const current=jobs.find(j=>j.cars.includes(car));
+      if(current){
+        if(fire&&!current.fire&&!current.truckSkid)escalateFire(current);
+        return;
+      }
+    }
+    if(!car&&world.sanctuary(x,z))return;
+    if(!Number.isFinite(x+z+base)||G.over||!world.started())return;
+    let j=jobs.find(a=>!a.swept&&!a.truckSkid&&G.t-a.at<5&&Math.abs(a.base-base)<.46&&Math.hypot(x-a.x,z-a.z)<(road?2.32:1.49));
+    if(!j){
+      if(jobs.length>=24){
+        if(car)waiting.set(car,{x,z,base,fire});
+        return;
+      }
+      j={x,z,base,road:false,fire:false,at:G.t,clearAt:0,fixAt:0,end:0,cars:[],props:[],scared:new WeakSet(),next:0};
+      jobs.push(j);
+    }
+    if(road){
+      const needsFire=!!(fire||car?.burning>0||car?.exploded||hasFire(x,z,base));
+      if(!j.road){
+        j.at=G.t;
+        const rawYaw=(car&&Math.hypot(car.vx||0,car.vy||0)>1)?Math.atan2(car.vx,car.vy):(car?.yaw??0);
+        const app=bestApproachPath(x,z,base,rawYaw);
+        j.yaw=app.yaw;
+        j.truckMaxZ=app.maxZ;
+        j.truckZ=null;
+        j.fire=needsFire;
+        j.clearAt=j.at+(j.fire?39:25);j.road=true;j.swept=false;
+        if(j.fire)dispatchFireEngine(j);
+      }else if(needsFire&&!j.fire){
+        escalateFire(j);
+      }
+      if(car){waiting.delete(car);car.responding=true;j.cars.push(car);}
+    }
+    if(prop){
+      j.props.push(prop);j.fixAt=G.t+26;
+    }
+    j.end=Math.max(j.clearAt+1,j.fixAt+8,G.t+8);
+  }
+  function crash(c){dispatch(c.x/TILE,c.y/TILE,c.deckY||0,true,c,null,!!(c.burning>0||c.exploded));}
+
+  function evacuate(j){
+    if(j.base>.6||G.t>j.at+5.5||G.t<j.next)return;
+    j.next=G.t+.44;
+    const x=j.x*TILE,y=j.z*TILE,r=j.road?4.1:2.08;
+    for(const n of G.npcs){
+      if(n.floor||n.rail||n.dead||n.burning||n.launched||j.scared.has(n)||
+        ['slip','downed','rage','flee'].includes(n.state)||dist(x,y,n.x,n.y)>r*TILE)continue;
+      if(!lineOfSight(n.x,n.y,x,y))continue;
+      j.scared.add(n);events.panic(n,2,false,{x,y});evacuated++;
+    }
+  }
+  function removeWrecks(j){
+    for(const c of j.cars){
+      if(c.burning>0&&!c.exploded&&!c.lost&&G.t-j.at<45)continue;
+      c.towed=true;cleared++;
+    }
+    j.cars=j.cars.filter(c=>!c.towed);
+    if(j.cars.length){j.clearAt=G.t+1;j.end=Math.max(j.end,G.t+3);return;}
+    j.swept=true;
+    // Keep fresh playable traps and do not touch evidence belonging to another floor.
+    for(let i=G.poops.length-1;i>=0;i--){
+      const p=G.poops[i];
+      if(p.floor||Math.abs((p.deckY||0)-j.base)>.45||p.grip>0&&p.fresh>0)continue;
+      if(Math.hypot(p.x/TILE-j.x,p.y/TILE-j.z)<2.6)G.poops.splice(i,1);
+    }
+  }
+  function stepFireTruck(j){
+    if(!j.road||!j.fire)return;
+    if(!j.fireDispatched)dispatchFireEngine(j);
+    if(j.fireDispatchMode!=='cl3')return;
+    const fc=j.fireCar;
+    const t=G.t-j.at;
+    if(fc){
+      if(fc.effect?.slipT>0&&!j.fireSlipped){
+        j.fireSlipped=true;
+        skiddedEngines++;
+      }
+      if(fc.effect?.crashed&&!j.fireFailed){
+        j.fireFailed=true;
+        if(!j.fireSlipped)skiddedEngines++;
+      }
+      const fj=fc.fireJob;
+      if(fj){
+        if(fj.wet)j.wet=true;
+        if(fj.safe)j.safe=true;
+        if(fj.state==='done')j.fireDone=true;
+        if(j.truckZ==null&&fc.active&&(fj.state==='enroute'||fj.state==='spraying')&&t<30){
+          const want=t+1.4;
+          if(j.truckStartAt==null||j.truckStartAt<want)j.truckStartAt=want;
+          const win=flatbedWindow(j);
+          j.clearAt=Math.max(j.clearAt,j.at+win.endT);
+          j.end=Math.max(j.end,j.clearAt+2);
+        }
+      }
+    }
+  }
+  // 道路救援平板拖车（板车）同样受路面屎堆影响：极易打滑甩尾、丢下事故车，并很快液压油起火爆炸。
+  function service(j,dt){
+    const t=G.t-j.at;
+    const activeFire=hasFire(j.x,j.z,j.base)||j.cars.some(c=>c.burning>0||c.exploded);
+    stepTruck(j,dt);
+    if(!j.fire){
+      // 无火小事故（打滑抛锚等）直接由平板拖车清场；若中途突发二次起火或爆炸（且板车未在燃烧倒计时中），升级呼叫消防车。
+      if(t<16&&activeFire&&(!j.truckSkid||j.truckSkid.exploded)){escalateFire(j);return;}
+    }else stepFireTruck(j);
+    if(j.fire && j.fireDispatchMode==='headless'){
+      if(t>=6.5&&!j.wet){
+        j.wet=true;events.douse(j.x,j.base,j.z,2.3,'street');
+      }
+      if(t>=10&&!j.safe){
+        j.safe=true;events.douse(j.x,j.base,j.z,5,'street');
+      }
+      if(t>=12&&t<30&&hasFire(j.x,j.z,j.base)){
+        escalateFire(j);
+        return;
+      }
+    }
+    if(j.truckSkid)return;
+    const {loadT,endT}=flatbedWindow(j);
+    if(t<loadT)return;
+    const pending=j.cars.some(c=>!c.lost&&!c.towed&&!c.tow);
+    if(pending && (j.truckZ==null || j.truckZ>7)){
+      retryApproach(j,t);
+      return;
+    }
+    if(j.truckZ!=null){
+      j.dockZ??=j.truckZ;
+      const load=ease((t-loadT)/4);
+      for(const c of j.cars){
+        if(c.lost||c.towed||c.burning>0&&!c.exploded&&t<45)continue;
+        const progress=Math.max(load,c.tow?.align??0);
+        const d=(j.truckZ-1.5)*progress;
+        c.tow={x:d*Math.sin(j.yaw),z:d*Math.cos(j.yaw),lift:.68*progress,yaw:j.yaw,align:progress};
+      }
+    }
+    if(t>=endT)removeWrecks(j);
+  }
+  function update(dt){
+    let count=0;
+    events.beginService();
+    if(world.outdoor()&&!G.over&&world.started()){
+      if(dt>0)for(const [car,p] of waiting){
+        if(jobs.length>=24)break;
+        waiting.delete(car);
+        dispatch(p.x,p.z,p.base,true,car,null,p.fire);
+      }
+      for(let i=jobs.length-1;i>=0;i--){
+        const j=jobs[i],d=Math.hypot(j.x-rat.x/TILE,j.z-rat.y/TILE);
+        if(j.road&&world.gap(j.x,j.z,j.base)){
+          for(const car of j.cars)car.responding=false;
+          walkAway(j);jobs.splice(i,1);continue;
+        }
+        if(dt>0){
+          if(d<26)evacuate(j);
+          if(d<40||j.worker)stepWorker(j,dt);
+          if(j.road&&!j.swept)service(j,dt);
+          if(j.props.length&&G.t>=j.fixAt&&j.worker?.state!=='slip'&&!j.worker?.recovering)fixed+=events.repair(j);
+          if(j.end<=G.t){
+            for(const car of j.cars){
+              car.tow=null;car.responding=false;
+              if(!car.towed&&!car.lost)waiting.set(car,{x:j.x,z:j.z,base:j.base,fire:car.burning>0});
+            }
+            walkAway(j);jobs.splice(i,1);continue;
+          }
+        }
+        if((d<40||j.worker||j.exitDelay||(j.truckZ!=null&&truckInView(j,j.truckZ)))&&(G.t>j.at+1||j.truckZ!=null)){
+          events.draw(j,count++,dt);
+        }
+        if(j.road&&d<28){
+          const body=Flatbed.pose(j)?.center;
+          if(body)events.solid(body,j.base);
+        }
+      }
+      for(let i=leaving.length-1;i>=0;i--){
+        if(stepLeaving(leaving[i],dt))events.draw(leaving[i],count++,dt);
+        else leaving.splice(i,1);
+      }
+    }
+    events.hide(count);
+  }
+  return {reset,crash,dispatch,blocks:users=>Flatbed.blocks(jobs,users),update,stats:()=>({jobs:jobs.length,cleared,fixed,evacuated,skiddedEngines,skiddedTrucks,explodedResponse,
+    fireJobs:jobs.filter(j=>j.road&&j.fire).length,
+    flatbedJobs:jobs.filter(j=>j.road&&!j.fire).length,
+    engineSkids:jobs.filter(j=>!!(j.fireSlipped||j.fireFailed||j.fireCar?.effect?.crashed||(j.fireCar?.effect?.slipT>0))).length,
+    truckSkids:jobs.filter(j=>!!j.truckSkid).length,
+    fireTrucks:jobs.map(j=>j.fireCar?{active:j.fireCar.active,x:j.fireCar.x,y:j.fireCar.y,z:j.fireCar.z,yaw:j.fireCar.yaw,speed:j.fireCar.speed,mode:j.fireCar.mode,state:j.fireCar.fireJob?.state||(j.fireDone?'done':'free'),crashed:!!j.fireCar.effect?.crashed,slipT:j.fireCar.effect?.slipT||0}:null),
+    skidStates:jobs.map(j=>({
+      truck:j.truckSkid?{curLx:j.truckSkid.curLx,curLz:j.truckSkid.curLz,curYaw:j.truckSkid.curYaw,stopped:j.truckSkid.stopped,hitObstacle:j.truckSkid.hitObstacle,hitKind:j.truckSkid.hitKind,endPos:j.truckSkid.endPos}:null,
+      engine:j.fireCar?{x:j.fireCar.x,z:j.fireCar.z,yaw:j.fireCar.yaw,crashed:!!j.fireCar.effect?.crashed,slipT:j.fireCar.effect?.slipT||0}:null
+    })),
+    workers:jobs.filter(j=>j.worker).length,walkingAway:leaving.length,boarding:jobs.filter(j=>j.worker?.boarding).length,boarded:jobs.filter(j=>j.boarded).length,
+    slipping:jobs.filter(j=>j.worker?.state==='slip').length})};
+}
