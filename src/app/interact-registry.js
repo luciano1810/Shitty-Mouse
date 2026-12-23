@@ -98,7 +98,6 @@ const Interactions=(()=>{
   function reset(){
     focus=space=null;
     tick=0;
-    hover=null;
     UI3.setFocus(null);UI3.setPrompt('');
     I3.discard();
   }

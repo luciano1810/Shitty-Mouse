@@ -758,7 +758,7 @@
     check(labels.length===3&&labels[0][1].includes('R')&&labels[2][1].includes('B'),'compact transfer hints',labels);
     const use=key=>{
       const t=CITYGAME.interactables().find(a=>a.ref?.newBay===key);
-      check(t&&withinReach(t)&&CITYGAME.useTarget(t),'interact '+key);
+      check(t&&Interactions.reachable(t)&&CITYGAME.useTarget(t),'interact '+key);
     };
     CITYGAME.goto(b.entrance.x,b.entrance.y);
     function cross(x,z,dir,inside){

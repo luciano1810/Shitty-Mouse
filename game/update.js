@@ -1,7 +1,6 @@
 /* =========================================================
    11. 主更新
    ========================================================= */
-let lastHud = '';
 
 /* =========================================================
    音频埋点（只发事件，不参与任何玩法判定）
@@ -47,11 +46,6 @@ function update(dt){
   }
 
   G.t += dt;
-
-  /* 镜头在动，指针的屏幕位置对应的世界点每帧都在变。
-     必须在移动之前刷新，否则老鼠追的是一个过期坐标。 */
-  syncPointer();
-
 
   if (G.running && !G.over && !TIDE_RUNAWAY.fatal() && !TIDE_DISTRICT.fatal() && !TIDE_CAPSIZE.fatal()){
     G.livedTime += dt;
@@ -202,12 +196,6 @@ function update(dt){
   Response3.update(dt);
   if(_bp){const _n=performance.now();Tide.prof.add('u.response',_n-_bt);_bt=_n;}
 
-  // 屏幕大字
-  for (let i=G.pops.length-1;i>=0;i--){
-    G.pops[i].life -= dt;
-    if (G.pops[i].life <= 0) G.pops.splice(i,1);
-  }
-
   // 猫的滑痕
   for (const c of G.cats){
     if (!c.slides) continue;
@@ -236,7 +224,7 @@ function update(dt){
     updateItems(dt);
   }
   updateFX(dt);
-  updateCamera(dt);
+  CrowdArea.followPlayer(dt);
 
   hud();
 }
@@ -431,7 +419,7 @@ function pushMouse(angle,distance){
   rat.pushed={x:Math.cos(angle),y:Math.sin(angle),distance,time:.18};
 }
 function moveRat(dt){
-  const m = sprayInput(dt,moveInput(dt));
+  const m = sprayInput(dt,G3.moveInput(dt));
   if(Burrow.rest(m,dt)){stopSpray();recoverMouse(dt,0);return;}
   let dx = m.x, dy = m.y;
 
@@ -969,63 +957,7 @@ function updateFX(dt){
     r.life -= dt;
     if (r.life <= 0) G.rings.splice(i,1);
   }
-  for (let i=clicks.length-1;i>=0;i--){
-    clicks[i].life -= dt;
-    if (clicks[i].life <= 0) clicks.splice(i,1);
-  }
   G.shakeT = Math.max(0, (G.shakeT||0) - dt);
   if (G.shakeT === 0) G.shake = (G.shake||0)*0.72;
   G.flash = Math.max(0, (G.flash||0) - dt*2);
 }
-
-function updateCamera(dt){
-  /* =========================================================
-     镜头：高速跟随 + 极小死区
-     ---------------------------------------------------------
-     两个极端都不行，实测过：
-       · 完全居中锁定 → 老鼠在屏幕上永远不动，指针相对它的偏移
-         恒定，老鼠会一直朝一个方向跑却到不了（卡在 112px）
-       · 大死区（屏幕 60%）→ 老鼠能跑到指针下面，但会跑到屏幕
-         偏上/偏下的位置，视野偏得厉害，感觉镜头"迟钝"
-
-     折中：给一个很小的死区（屏幕 8%），老鼠基本在中间活动，
-     只有快要偏离中心时镜头才推一下。镜头速度设得足够快，
-     所以不会有追不上的迟滞感。
-     ========================================================= */
-  const vw = VW/cam.zoom, vh = VH/cam.zoom;
-
-  /* 期望位置：老鼠居中，略偏下（上方要多看一点墙） */
-  const wantX = rat.x - vw*0.5;
-  const wantY = rat.y - vh*0.58;
-
-  /* 死区取屏幕 18%：老鼠在中间 64% 的宽度内自由活动，
-     超出才拉回。实测这个值下：
-       · 停下时老鼠稳定停在指针旁 15px，不会永远追不上
-       · 老鼠离屏幕中心最多约 130px，看起来仍然"在中间"
-     死区不能小于老鼠半径对应的屏幕尺寸，否则镜头每帧都被推、
-     反而形成追逐循环（3% 时实测停在 79px 追不上）。 */
-  const sx = (rat.x - cam.x) * cam.zoom;
-  const sy = (rat.y - cam.y) * cam.zoom;
-  const mx = VW * 0.18, myTop = VH * 0.14, myBot = VH * 0.12;
-
-  let tx = cam.x, ty = cam.y;
-  const cx = VW * 0.5, cy = VH * 0.58;
-  if (sx > cx + mx)      tx = cam.x + (sx - (cx + mx)) / cam.zoom;
-  else if (sx < cx - mx) tx = cam.x - ((cx - mx) - sx) / cam.zoom;
-  if (sy > cy + myBot)   ty = cam.y + (sy - (cy + myBot)) / cam.zoom;
-  else if (sy < cy - myTop) ty = cam.y - ((cy - myTop) - sy) / cam.zoom;
-
-  /* 跟随速度足够快：满速老鼠 380px/s，镜头 2600px/s 意味着
-     最多 0.15 秒就能追上，肉眼看是"贴着走"。 */
-  const follow = 2600 * dt;
-  const dx = tx - cam.x, dy = ty - cam.y;
-  const d = Math.hypot(dx, dy);
-  if (d <= follow || d < 0.5){
-    cam.x = tx; cam.y = ty;
-  } else {
-    cam.x += dx/d*follow;
-    cam.y += dy/d*follow;
-  }
-  clampCam();
-}
-

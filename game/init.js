@@ -5,7 +5,7 @@
 function reset(){
   ROOFS3.reset();
   WorldManager.reset();
-  resize();
+  resizeListeningArea();
   buildGround();
   buildAttic();
 
@@ -24,7 +24,7 @@ function reset(){
   Burrow.reset();
   G.inPipe = false; G.pipe = G.fall = null;
   G.tvT = 0; G.washT = 0; G.quietT = 0; G.lampBoost = 0;
-  G.hitStop = 0; G.chainBonus = 0; G.pops.length = 0;
+  G.hitStop = 0; G.chainBonus = 0;
   G.shake = 0; G.shakeT = 0; G.flash = 0;
   G.evt = null; G.evtT = 0; G.evtNext = rnd(9,14); clearEventState();
 
@@ -109,14 +109,7 @@ function reset(){
   buildItems();
   buildNPCs();
 
-  cam.x = rat.x - VW/cam.zoom*0.5;
-  cam.y = rat.y - VH/cam.zoom*0.5;
-  clampCam();
-
-  el('over').classList.remove('on');
-  const hintEl = el('hint');
-  if (hintEl) hintEl.style.opacity = '1';
-  lastHud = '';
+  CrowdArea.reset();
   hud();
 }
 

@@ -149,7 +149,7 @@ Tide.railExercise=function(mode){
   }
   function press(label){
     const target=BAYRAIL.target();
-    check(target?.label===label && withinReach(target),'no action '+label);
+    check(target?.label===label && Interactions.reachable(target),'no action '+label);
     tap('KeyE');
   }
   function checkDoorInput(){
@@ -167,7 +167,7 @@ Tide.railExercise=function(mode){
     CITYGAME.goto(p.x-.5,p.z-.5);
     update(0);
     const t=CITYGAME.interactables().find(t=>t.kind==='station' && t.ref===h);
-    check(t && withinReach(t) && CITYGAME.useTarget(t),'street entrance unavailable');
+    check(t && Interactions.reachable(t) && CITYGAME.useTarget(t),'street entrance unavailable');
     check(state()?.mode==='lobby' && state().st===h,'no street lobby');
   }
   function lift(to){

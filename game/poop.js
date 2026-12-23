@@ -529,7 +529,7 @@ function tryDash(direction){
   const dashCost=G.evt?.freeDash ? 0 : CFG.dashCost;
   if (rat.stamina < dashCost) return;
   let dx = 0, dy = 0;
-  const m = direction || moveInput(0.016);
+  const m = direction || G3.moveInput(0.016);
   if (m.x || m.y){ dx = m.x; dy = m.y; }
   else { dx = Math.cos(rat.ang); dy = Math.sin(rat.ang); }
   const n = Math.hypot(dx,dy)||1;

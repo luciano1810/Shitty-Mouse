@@ -65,7 +65,7 @@ src/worldgen/city.js
 src/app/world/layout.js
 src/sim/effects/signals.js
 src/app/npc/hearing.js
-game/core.js
+src/app/effects/text.js
 runtime/audio.js
 game/audio-music.js
 game/audio-world.js
@@ -73,6 +73,7 @@ game/audio-actions.js
 src/sim/config.js
 src/sim/world/grid.js
 src/app/world/terrain.js
+src/audio/crowd.js
 src/app/viewport.js
 src/app/damage/oldtown.js
 src/worldgen/oldtown.js
@@ -89,7 +90,8 @@ game/init.js
 src/sim/physics/collision.js
 src/sim/navigation/path.js
 src/sim/navigation/steer.js
-game/input3d.js
+src/sim/items/nearby.js
+src/app/interaction/targets.js
 game/poop.js
 game/stains.js
 game/spray.js

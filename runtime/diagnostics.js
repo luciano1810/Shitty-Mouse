@@ -65,7 +65,7 @@
     if(id==='seafront')lens('marina');
   }
   function use(kind,gate){
-    const targets=interactables().filter(a=>a.ref?.airport&&a.ref.service===kind&&(!gate||a.ref.gate===gate)&&withinReach(a));
+    const targets=interactables().filter(a=>a.ref?.airport&&a.ref.service===kind&&(!gate||a.ref.gate===gate)&&Interactions.reachable(a));
     const nearest=targets.sort((a,b)=>Math.hypot(a.x-rat.x,a.y-rat.y)-Math.hypot(b.x-rat.x,b.y-rat.y))[0];
     const state=TIDE_AIRPORT.state(),calls=state.calls;
     if(nearest)CITYGAME.useTarget(nearest);
@@ -333,7 +333,7 @@
     survey();
     for(const p of [[x,615.82],[inbound,619],[inbound,633],[x,634.25],[x,638.35,1],[x,655.5,1],[x,664.5,1],
       [1296.5,664.5,1],[1296.5,666.48,1]])move(...p);
-    results.counter=CITYGAME.interactables().some(t=>t.kind==='marinaService'&&t.ref.action==='ticket'&&withinReach(t));
+    results.counter=CITYGAME.interactables().some(t=>t.kind==='marinaService'&&t.ref.action==='ticket'&&Interactions.reachable(t));
     for(const p of [[1296.5,664.5,1],[x,664.5,1],[x,673.5,1],[x,678.8],[tx,685.35],[tx,tz]])move(...p);
     results.ferry=Math.hypot(rat.x/TILE-tx,rat.y/TILE-tz)<.35&&!G.inBuilding;
     if(results.ferry){
@@ -449,7 +449,7 @@
         fail('blocked '+x+','+z,out.path.at(-1));
     }
     const observe=code=>{
-      const t=CITYGAME.interactables().find(q=>q.kind==='marinaService'&&q.ref.line?.code===code&&withinReach(q));
+      const t=CITYGAME.interactables().find(q=>q.kind==='marinaService'&&q.ref.line?.code===code&&Interactions.reachable(q));
       const v=TIDE_MARINA_GLASSHOUSE;
       if(!t||!CITYGAME.useTarget(t)||v.watching()!==code){fail('screen '+code,t?.label||'none');return;}
       const cam=R3.camera.clone();
@@ -487,7 +487,7 @@
       const x=ref.x+ref.front*(ref.hx+.79),z=ref.z;
       rat.x=x*TILE;rat.y=z*TILE;rat.vx=rat.vy=0;
       TIDE_MARINA.step(.016);
-      const t=CITYGAME.interactables().find(a=>a.kind==='marinaService'&&a.ref===ref&&withinReach(a));
+      const t=CITYGAME.interactables().find(a=>a.kind==='marinaService'&&a.ref===ref&&Interactions.reachable(a));
       const sight=t&&CONTACT3.sight(rat.x,rat.y,t.x,t.y,ref.owner);
       const ok=!!(t&&sight&&CITYGAME.useTarget(t));
       if(!ok||!TIDE_MARINA.shelter(x,z))problems('front',ref.label,x,z,!!sight);
@@ -588,7 +588,7 @@
       function probe(x,z){
         rat.x=x*TILE;rat.y=z*TILE;
         rat.vx=rat.vy=0;
-        const target=CITYGAME.interactables().find(t=>t.kind==='marinaService'&&withinReach(t));
+        const target=CITYGAME.interactables().find(t=>t.kind==='marinaService'&&Interactions.reachable(t));
         records.push({x,z,action:target?.ref.action||'',destination:target?.ref.dest||'',
           used:!!(target&&CITYGAME.useTarget(target))});
       }
@@ -699,7 +699,7 @@
       const meshes=CG3._debug.chunks.flatMap(chunk=>chunk.group.children).filter(m=>attrs.has(m.geometry.attributes.position));
       observedCounter={owner:ref.owner,meshes};
       indicators.counter={total:counters.length,label:ref.owner.marketStock.label,
-        reach:Math.hypot(rat.x/TILE-ref.x,rat.y/TILE-ref.z),targets:interactables().filter(a=>withinReach(a)).map(a=>a.label||a.kind).slice(0,12)};
+        reach:Math.hypot(rat.x/TILE-ref.x,rat.y/TILE-ref.z),targets:interactables().filter(a=>Interactions.reachable(a)).map(a=>a.label||a.kind).slice(0,12)};
       const ax=ref.cx-origin[0],az=ref.cz-origin[1];
       aim(Math.atan2(az,ax));
       cam.position.set(origin[0]-ax*.72,1.64,origin[1]-az*.72);

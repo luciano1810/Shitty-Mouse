@@ -906,8 +906,6 @@ const G3 = (function(){
       });
     }
 
-    /* 接管模拟层的移动与交互：只替换这几个入口，其余玩法不动 */
-    moveInput = api.moveInput;
     api.pauseGame=setPaused;
     bindInput();
 
@@ -1006,7 +1004,6 @@ const G3 = (function(){
   let queuedCharge=null;
   function cancelChargeInput(){
     queuedCharge=null;
-    ptr.down=ptr.charging=false;
     rat.charging=false;rat.charge=0;rat.chargeSrc=null;
   }
   function pressCharge(src){
@@ -1014,19 +1011,17 @@ const G3 = (function(){
         TIDE_RUNAWAY.active()||TIDE_ISLES.locked()||CITYUI.isOpen())return;
     if(rat.cd>0 || rat.spray){
       queuedCharge={src,held:true};
-    }else if(startCharge(src)){
-      ptr.down=ptr.charging=true;
-    }
+    }else startCharge(src);
   }
   function liftCharge(src){
     if(queuedCharge?.src===src){
       if(Math.max(rat.cd/(G.evt?.cooldown||1),rat.spray?.time||0)<=TAP_BUFFER)queuedCharge.held=false;
       else queuedCharge=null;
-    }else if(rat.chargeSrc===src)endCharge();
+    }else if(rat.chargeSrc===src)releaseCharge();
   }
   api.updateChargeInput=function(dt){
     if(!api.started||api.paused||G.over||catchSeq||TIDE_RUNAWAY.active()||TIDE_ISLES.locked()){
-      if(queuedCharge||ptr.charging||rat.charging)cancelChargeInput();
+      if(queuedCharge||rat.charging)cancelChargeInput();
       return;
     }
     // 静止长按左半屏才蓄力，让最初的拖动仍然只控制摇杆。
@@ -1045,10 +1040,7 @@ const G3 = (function(){
     }
     if(rat.charging&&rat.charge>=CFG.chargeFull){
       const info=poopChargeInfo();
-      if(info.force>=1&&info.over>=1){
-        if(ptr.charging)endCharge();
-        else releaseCharge();
-      }
+      if(info.force>=1&&info.over>=1)releaseCharge();
     }
   };
 
@@ -1780,7 +1772,6 @@ const G3 = (function(){
     if (!api.started) return;
     const f=Interactions.update();
     const t = f ? f.t : null;
-    hover = t;
 
     const off = api.paused || G.over || !!catchSeq || CITYUI.isOpen();
     const a = f?.anchor;
@@ -2380,17 +2371,6 @@ const G3 = (function(){
     }
   };
 
-  /* draw 原本不存在（2D 的 draw-main 不加载），这里定义 3D 版本 */
-  function draw(){
-    render();
-  }
-
-  popText = function(x, y, txt, color, size){
-    if (typeof FX3 !== 'undefined' && FX3.text){
-      try { FX3.text(w3x(x), w3z(y), txt, color, size || 1); } catch (e) {}
-    }
-  };
-
   /* 场景里可交互物的世界坐标 → 屏幕，供 UI 需要时用 */
   api.screenOfTarget = function(t){
     if (!t) return null;
@@ -2440,6 +2420,7 @@ const G3 = (function(){
   };
 
   api.debugAim = function(){
+    const hover=Interactions.focus?.t;
     return {
       hover: hover ? { kind: hover.kind, label: hover.label, x: hover.x, y: hover.y } : null,
       ring: highlightRing ? { v: highlightRing.visible, p: highlightRing.position.toArray(), s: +highlightRing.scale.x.toFixed(3) } : null,

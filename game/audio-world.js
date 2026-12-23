@@ -858,16 +858,6 @@ function maybeCarHorn(c, d, sp, indoor){
   setTimeout(() => { try{ lp.disconnect(); out.disconnect(); if (pan) pan.disconnect(); }catch(e){} }, 650);
 }
 
-function carVisible(c){
-  try{
-    if (typeof G3 !== 'undefined' && G3 && G3.started) return true;
-    if (typeof cam === 'undefined' || typeof VW === 'undefined' || typeof VH === 'undefined') return true;
-    const z = cam.zoom || 1;
-    const m = 160;
-    return c.x > cam.x - m && c.x < cam.x + VW / z + m &&
-           c.y > cam.y - m && c.y < cam.y + VH / z + m;
-  }catch(e){ return true; }
-}
 function carSpatial(c){
   try{
     if (typeof AU.spatial === 'function'){
@@ -944,7 +934,6 @@ function updateCars(){
     const speed = it.c.speed || 0;
     const sn = cl(speed / 220, 0, 1);
     let k = it.k * inMul;
-    if (!carVisible(it.c)) k *= 0.4;
     const stopped = speed < 10;
     const eng = stopped ? 0 : k * LVL.car * (0.25 + 0.75 * sn);
     const tire = stopped ? 0 : k * LVL.tire * (0.30 + 0.70 * sn);
@@ -983,27 +972,8 @@ function updateCars(){
 /* =========================================================
    10. 人群低语：视野内 NPC > 6 才出现
    ========================================================= */
-function crowdCount(){
-  try{
-    if (typeof G === 'undefined' || !G || !G.npcs) return 0;
-    if (typeof cam === 'undefined' || typeof VW === 'undefined' || typeof VH === 'undefined')
-      return G.npcs.length;
-    const z = cam.zoom || 1;
-    let n = 0;
-    for (let i = 0; i < G.npcs.length; i++){
-      const p = G.npcs[i];
-      if (!p || p.dead) continue;
-      if (typeof G.floor === 'number' && typeof p.floor === 'number' && p.floor !== G.floor) continue;
-      if (p.x < cam.x - 60 || p.x > cam.x + VW / z + 60) continue;
-      if (p.y < cam.y - 60 || p.y > cam.y + VH / z + 60) continue;
-      n++;
-    }
-    return n;
-  }catch(e){ return 0; }
-}
-
 function updateCrowd(indoor){
-  const n = crowdCount();
+  const n = CrowdArea.count();
   const target = n > 6 ? Math.min(LVL.crowd, (n - 6) * 0.0026) : 0;
   W.crowd.level = target * (indoor ? 0.45 : 1);
   glide(W.crowd.gain.gain, Math.max(0.0001, W.crowd.level), 0.35);

@@ -349,7 +349,7 @@ Tide.beginRun=origin=>{
 };
 Tide.command=cmd=>{
   const [op,a,b,c,d,e,f,g]=cmd;
-  const canvas=el('c3');
+  const canvas=document.getElementById('c3');
   switch(op){
     case 'rt_lighting':Tide.rtLighting=a;Tide.redraw=true;break;
     case 'stamp':Comedy.stamp();break;
@@ -414,7 +414,7 @@ Tide.command=cmd=>{
       if(!G.over)return;
       if(a){UI3.reset();CITYUI.reset();TideDynamics.reset();Tide.conclusion=null;
         StoryKit.reset();
-        el('chooseHeroAgain').send('click');}
+        document.getElementById('chooseHeroAgain').send('click');}
       else{
         Tide.resetRound();CITYGAME.onStart();Tide.beginRun(Tide.origin);
         if(!Tide.gpuWarmed&&typeof R3!=='undefined'&&R3.scene){
