@@ -154,7 +154,7 @@ function updateNPCs(dt,background=false){
     if (n.footfall && nmoved > 0.25 && nsp > 26 &&
         n.state !== 'slip' && n.state !== 'watch' &&
         dist(n.x, n.y, rat.x, rat.y) < 720){
-      auEmit('footstep', {
+      AU.emit('footstep', {
         x:n.x, y:n.y,
         surface:surfaceAt(n.x, n.y, 0),
         speed:nsp

@@ -20,7 +20,7 @@ const TideWorldSystems = (() => {
     }
   };
   const sfxAt = (id, x, y, gain = 0.56) => {
-    try { if (typeof AU !== 'undefined' && AU.playEvent) AU.playEvent(id, { x, y, gain }); } catch (_) {}
+    AU.emit(id, { x, y, gain });
   };
 
   // 可调预算：配合阶段二实机压测调参

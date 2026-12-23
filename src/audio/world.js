@@ -31,14 +31,7 @@
    ========================================================= */
 (function(){
 'use strict';
-
-const AU = (typeof window !== 'undefined') ? window.AU : null;
-if (!AU || typeof AU.bank !== 'function') return;   // 引擎缺席时静默不注册
-
-/* ---------- 本地小工具（不污染全局） ---------- */
-const cl = (v, a, b) => (v < a ? a : (v > b ? b : v));
-const lerp = (a, b, k) => a + (b - a) * k;
-const rnd = (a, b) => a + Math.random() * (b - a);
+const {clamp:cl,lerp}=CityMath;
 const rndSign = () => (Math.random() * 2 - 1);
 
 const SURFACES = ['wood', 'tile', 'carpet', 'grass', 'asphalt', 'water'];
@@ -59,7 +52,6 @@ const LVL = {
 };
 
 const W = {
-  ready: false,
   a: null,
   amb: null,
   white: null,        // 瞬态/雨/轮胎用的平坦白噪
@@ -69,7 +61,7 @@ const W = {
           gOut:null, gIn:null, hiss:null, hbpHi:null, hbpLo:null,
           hgOut:null, hgIn:null, hlpIn:null },
   rain: { src:null, hp:null, lp:null, gain:null, level:0, target:0,
-          dropT:0, glassT:2.0, seen:false },
+          dropT:0, glassT:2.0 },
   rainHeavy: { src:null, hp:null, lp:null, gain:null },
   wind: { src:null, hp:null, bp:null, lp:null, gain:null, lfo:null, depth:null, pan:null },
   snow: { src:null, hp:null, lp:null, gain:null, lfo:null, depth:null },
@@ -83,8 +75,6 @@ const W = {
   night: { level:0, t:6 },
 
   indoor: 0,
-  indoorKnown: false,
-  lastRainFlag: -1,
   steps: []
 };
 
@@ -142,48 +132,14 @@ function buildPink(a){
 /* =========================================================
    1. oneshot 积木（只创建，立即 stop；不建 panner）
    ========================================================= */
-function oscHit(a, out, t, f0, f1, dur, type, gain, rate){
-  if (!a || !out) return;
-  try{
-    const r = rate || 1;
-    const o = a.createOscillator(), g = a.createGain();
-    o.type = type || 'sine';
-    o.frequency.setValueAtTime(Math.max(20, f0 * r), t);
-    if (f1 && f1 !== f0)
-      o.frequency.exponentialRampToValueAtTime(Math.max(20, f1 * r), t + dur);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + 0.004);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(out);
-    o.start(t); o.stop(t + dur + 0.02);
-  }catch(e){}
+function oscHit(out,t,f0,f1,dur,type,gain,rate=1){
+  shortTone(out,t,dur,type,Math.max(20,f0*rate),Math.max(20,(f1||f0)*rate),Math.max(.0002,gain),.004);
 }
-
-function nzHit(a, buf, out, t, dur, type, freq, q, gain, rate, delay, off){
-  if (!a || !out || !buf) return;
-  try{
-    const r = rate || 1;
-    const tt = t + (delay || 0);
-    const s = a.createBufferSource(); s.buffer = buf;
-    const f = a.createBiquadFilter();
-    f.type = type || 'bandpass';
-    f.frequency.setValueAtTime(cl(freq * r, 40, 12000), tt);
-    f.Q.value = q || 0.8;
-    const g = a.createGain();
-    g.gain.setValueAtTime(Math.max(0.0002, gain), tt);
-    g.gain.exponentialRampToValueAtTime(0.0001, tt + dur);
-    s.connect(f).connect(g).connect(out);
-    /* 偏移必须在缓冲长度内：引擎噪声 0.5s，自建循环噪声 2s。
-       否则离线渲染时 start(offset>buffer) 会直接静音。 */
-    let maxOff = 1.4;
-    try{ maxOff = Math.max(0, (buf.duration || 2) - (dur + 0.03)); }catch(e){}
-    /* 只在缓冲头部 0–120ms 内抖动：0.5s 缓冲尾部是衰减的，
-       随机到尾部会把高频层直接听没。 */
-    const o = (off == null) ? Math.random() * Math.min(0.12, maxOff)
-                            : Math.min(Math.max(0, off), maxOff);
-    s.start(tt, o, dur + 0.02);
-    s.stop(tt + dur + 0.02);
-  }catch(e){}
+function nzHit(buf,out,t,dur,type,freq,q,gain,rate=1,delay=0,off){
+  const f=cl(freq*rate,40,12000);
+  const maxOff=Math.max(0,buf.duration-(dur+.03));
+  const offset=off==null?Math.random()*Math.min(.12,maxOff):cl(off,0,maxOff);
+  shortNoise(buf,out,t+delay,dur,type,f,f,q||.8,Math.max(.0002,gain),0,offset);
 }
 
 /* =========================================================
@@ -192,58 +148,46 @@ function nzHit(a, buf, out, t, dur, type, freq, q, gain, rate, delay, off){
    gain 是相对值（1 = 满），实际音量由 AU.sfx 的 out 决定，
    这样不会和引擎的距离衰减重复相乘。
    ========================================================= */
-function stepSynth(surface, a, t, out, rate){
+function stepSynth(surface, t, out, rate){
   const g = 1;
   const r = rate || 1;
-  if (!a || !out) return;
-  /* 离线渲染会把同一个 oneshot 接到另一个采样率的 OfflineAudioContext；
-     自建 2s 噪声缓冲跨 context 会掉高频，所以离线时改用引擎的噪声。 */
-  const nbuf = (W.a && a !== W.a && AU.noiseBuf) ? AU.noiseBuf : W.white;
+  const nbuf=W.white;
 
   if (surface === 'wood'){
-    oscHit(a, out, t, 200, 105, 0.085, 'sine', 0.085 * g, r);
-    oscHit(a, out, t, 430, 300, 0.045, 'triangle', 0.048 * g, r);
-    nzHit(a, nbuf, out, t, 0.055, 'bandpass', 2500, 1.1, 0.260 * g, r);
-    nzHit(a, nbuf, out, t, 0.025, 'highpass', 6200, 0.8, 0.030 * g, r);
+    oscHit(out, t, 200, 105, 0.085, 'sine', 0.085 * g, r);
+    oscHit(out, t, 430, 300, 0.045, 'triangle', 0.048 * g, r);
+    nzHit(nbuf, out, t, 0.055, 'bandpass', 2500, 1.1, 0.260 * g, r);
+    nzHit(nbuf, out, t, 0.025, 'highpass', 6200, 0.8, 0.030 * g, r);
   } else if (surface === 'tile'){
-    nzHit(a, nbuf, out, t, 0.026, 'highpass', 3600, 0.7, 0.090 * g, r);
-    oscHit(a, out, t, 2300, 1900, 0.022, 'sine', 0.034 * g, r);
+    nzHit(nbuf, out, t, 0.026, 'highpass', 3600, 0.7, 0.090 * g, r);
+    oscHit(out, t, 2300, 1900, 0.022, 'sine', 0.034 * g, r);
     /* 短混响：两下逐渐变弱的反射 */
-    nzHit(a, nbuf, out, t, 0.030, 'bandpass', 2700, 1.4, 0.027 * g, r, 0.036);
-    nzHit(a, nbuf, out, t, 0.040, 'bandpass', 2300, 1.4, 0.015 * g, r, 0.078);
-    oscHit(a, out, t + 0.004, 150, 90, 0.05, 'sine', 0.030 * g, r);
+    nzHit(nbuf, out, t, 0.030, 'bandpass', 2700, 1.4, 0.027 * g, r, 0.036);
+    nzHit(nbuf, out, t, 0.040, 'bandpass', 2300, 1.4, 0.015 * g, r, 0.078);
+    oscHit(out, t + 0.004, 150, 90, 0.05, 'sine', 0.030 * g, r);
   } else if (surface === 'carpet'){
-    nzHit(a, nbuf, out, t, 0.055, 'lowpass', 200, 0.6, 0.022 * g, r);
+    nzHit(nbuf, out, t, 0.055, 'lowpass', 200, 0.6, 0.022 * g, r);
   } else if (surface === 'grass'){
-    nzHit(a, nbuf, out, t, 0.055, 'bandpass', 3100, 0.7, 0.052 * g, r);
-    nzHit(a, nbuf, out, t, 0.075, 'bandpass', 1500, 0.6, 0.030 * g, r, 0.012);
+    nzHit(nbuf, out, t, 0.055, 'bandpass', 3100, 0.7, 0.052 * g, r);
+    nzHit(nbuf, out, t, 0.075, 'bandpass', 1500, 0.6, 0.030 * g, r, 0.012);
   } else if (surface === 'asphalt'){
-    nzHit(a, nbuf, out, t, 0.018, 'highpass', 3100, 0.6, 0.060 * g, r);
-    nzHit(a, nbuf, out, t, 0.075, 'bandpass', 4900, 0.9, 0.018 * g, r, 0.006);
+    nzHit(nbuf, out, t, 0.018, 'highpass', 3100, 0.6, 0.060 * g, r);
+    nzHit(nbuf, out, t, 0.075, 'bandpass', 4900, 0.9, 0.018 * g, r, 0.006);
   } else { /* water */
-    nzHit(a, nbuf, out, t, 0.160, 'bandpass', 900, 0.9, 0.090 * g, r);
-    nzHit(a, nbuf, out, t, 0.100, 'highpass', 2300, 0.8, 0.034 * g, r, 0.018);
-    oscHit(a, out, t, 720, 250, 0.130, 'triangle', 0.045 * g, r);
-    oscHit(a, out, t + 0.03, 1500, 950, 0.05, 'sine', 0.022 * g, r);
+    nzHit(nbuf, out, t, 0.160, 'bandpass', 900, 0.9, 0.090 * g, r);
+    nzHit(nbuf, out, t, 0.100, 'highpass', 2300, 0.8, 0.034 * g, r, 0.018);
+    oscHit(out, t, 720, 250, 0.130, 'triangle', 0.045 * g, r);
+    oscHit(out, t + 0.03, 1500, 950, 0.05, 'sine', 0.022 * g, r);
   }
 }
 
 function stepVoice(surface){
-  return function(o){
-    try{
-      if (!o) return;
-      const a = o.a || W.a;
-      if (!a) return;
-      stepSynth(surface, a, (o.t == null ? a.currentTime : o.t),
-                o.out, (o.rate == null ? 1 : o.rate));
-    }catch(e){}
-  };
+  return o=>stepSynth(surface,o.t,o.out,o.rate);
 }
 
 /* 地面推断（只在事件没带 surface 时兜底；不碰 map.js） */
 function inferSurface(x, y){
   try{
-    if (typeof tileFloorKind !== 'function' || typeof TILE === 'undefined') return 'asphalt';
     const ch = tileFloorKind(Math.floor(x / TILE), Math.floor(y / TILE));
     switch (ch){
       case '.': case 'c2': case 'h2': case 'w': case 'b': return 'wood';
@@ -291,7 +235,6 @@ function stepSlot(x, y){
 
 function onFootstep(d){
   try{
-    if (!W.ready) return;
     d = d || {};
     const x = +d.x, y = +d.y;
     const hx = isFinite(x), hy = isFinite(y);
@@ -321,46 +264,26 @@ function onFootstep(d){
    4. init：常驻节点只在这里建一次
    ========================================================= */
 function init(a){
-  if (W.ready) return;
-  a = a || AU.ctx;
-  if (!a || typeof a.createGain !== 'function') return;
-  const amb = (typeof AU.bus === 'function') ? AU.bus('amb') : null;
-  if (!amb) return;
+  const amb=AU.bus('amb');
+  W.a = a;
+  W.amb = amb;
+  W.white = buildWhite(a);
+  W.pink = buildPink(a);
 
-  try{
-    W.a = a;
-    W.amb = amb;
-    W.white = buildWhite(a);
-    W.pink = buildPink(a);
+  buildBaseNoise(a, amb);
+  buildRain(a, amb);
+  buildRainHeavy(a, amb);
+  buildWind(a, amb);
+  buildSnow(a, amb);
+  buildAsh(a, amb);
+  buildSiren(a, amb);
+  buildCrowd(a, amb);
+  W.cars.pool.length = 0;
+  for (let i = 0; i < 6; i++) W.cars.pool.push(buildCarVoice(a, amb, i));
 
-    buildBaseNoise(a, amb);
-    buildRain(a, amb);
-    buildRainHeavy(a, amb);
-    buildWind(a, amb);
-    buildSnow(a, amb);
-    buildAsh(a, amb);
-    buildSiren(a, amb);
-    buildCrowd(a, amb);
-    W.cars.pool.length = 0;
-    for (let i = 0; i < 6; i++) W.cars.pool.push(buildCarVoice(a, amb, i));
-
-    /* 起手先定一次室内/室外，避免第一帧硬切 */
-    const ind = AU.isIndoor ? (AU.isIndoor() ? 1 : 0) : 0;
-    W.indoor = ind; W.indoorKnown = true;
-    indoorMix(ind, 0.05);
-    setFade(W.rain.gain.gain, 0.0001, 0.05);
-
-    W.ready = true;
-    /* 事件可能在监听挂上之前就发过，读一次当前天气兜底 */
-    const rain = readRain();
-    if (rain !== null){
-      W.rain.level = rain; W.rain.target = rain;
-      W.lastRainFlag = rain > 0.02 ? 1 : 0;
-    }
-    updateWeather(0.016);
-  }catch(e){
-    W.ready = false;
-  }
+  indoorMix(W.indoor,.05);
+  setFade(W.rain.gain.gain,.0001,.05);
+  updateWeather(.016);
 }
 
 /* ---------- 4.1 环境底噪：高频偏重的白噪，室内外双路 + 极轻 3–6k 嘶声 ---------- */
@@ -632,85 +555,37 @@ function indoorMix(v, dur){
 }
 
 /* =========================================================
-   6. 世界状态（全部带兜底，绝不抛错）
-   ---------------------------------------------------------
-   优先用引擎每 0.5s 广播的 'indoor' / 'weather' / 'night'，
-   广播还没到时再退回直接读。
+   6. 世界状态
    ========================================================= */
-function readIndoor(){
-  try{ if (typeof AU.isIndoor === 'function') return !!AU.isIndoor(); }catch(e){}
-  return false;
-}
-function readRain(){
-  try{
-    if (typeof G !== 'undefined' && G && isFinite(G.evtRain)) return cl(+G.evtRain, 0, 1);
-  }catch(e){}
-  return null;
-}
-
-/* G.weather 是共享状态：能读多少读多少，读不到就用事件层兜底 */
 function readWeather(){
   const out = { type:'clear', intensity:0, windSpeed:0, windX:0, windY:0,
                 wetness:0, snow:0, rain:0 };
-  let wx = null;
-  try{ if (typeof G !== 'undefined' && G && G.weather) wx = G.weather; }catch(e){}
-  if (wx){
-    if (typeof wx.type === 'string') out.type = wx.type;
-    if (isFinite(wx.intensity)) out.intensity = cl(+wx.intensity, 0, 1);
-    if (isFinite(wx.windSpeed)){
-      /* WX 用 0–22 的“米/秒”刻度；旧事件层用 0–1。两种都吃。 */
-      const ws = +wx.windSpeed;
-      out.windSpeed = cl(ws > 2.5 ? ws / 22 : ws, 0, 1);
-    }
-    if (wx.wind){
-      let vx = +wx.wind.x || 0, vy = +wx.wind.y || 0;
-      const mag = Math.hypot(vx, vy);
-      if (mag > 2.5){ vx /= mag; vy /= mag; }
-      out.windX = cl(vx, -1, 1);
-      out.windY = cl(vy, -1, 1);
-    }
-    if (isFinite(wx.wetness)) out.wetness = cl(+wx.wetness, 0, 1);
-    if (isFinite(wx.snow)) out.snow = cl(+wx.snow, 0, 1);
-  } else {
-    out.type = W.wx.type; out.intensity = W.wx.intensity;
-    out.windSpeed = W.wx.windSpeed; out.windX = W.wx.windX;
-    out.windY = W.wx.windY; out.wetness = W.wx.wetness; out.snow = W.wx.snow;
+  const wx=G.weather;
+  if (typeof wx.type === 'string') out.type = wx.type;
+  if (isFinite(wx.intensity)) out.intensity = cl(+wx.intensity, 0, 1);
+  if (isFinite(wx.windSpeed)){
+    /* WX 用 0–22 的“米/秒”刻度；旧事件层用 0–1。两种都吃。 */
+    const ws = +wx.windSpeed;
+    out.windSpeed = cl(ws > 2.5 ? ws / 22 : ws, 0, 1);
   }
-  try{
-    if (typeof G !== 'undefined' && G && isFinite(G.evtRain)) out.rain = cl(+G.evtRain, 0, 1);
-  }catch(e){}
+  if (wx.wind){
+    let vx = +wx.wind.x || 0, vy = +wx.wind.y || 0;
+    const mag = Math.hypot(vx, vy);
+    if (mag > 2.5){ vx /= mag; vy /= mag; }
+    out.windX = cl(vx, -1, 1);
+    out.windY = cl(vy, -1, 1);
+  }
+  if (isFinite(wx.wetness)) out.wetness = cl(+wx.wetness, 0, 1);
+  if (isFinite(wx.snow)) out.snow = cl(+wx.snow, 0, 1);
+  out.rain=cl(G.evtRain,0,1);
   if (out.type === 'rain' || out.type === 'storm') out.rain = Math.max(out.rain, out.intensity);
   if (out.type === 'snow' && out.snow <= 0) out.snow = Math.max(0.6, out.intensity);
   return out;
 }
 
-/* weather 每 0.5s 会重复到达；这里只把新值记下来，真正的电平在 updateWeather 里平滑 */
-function onWeather(d){
-  try{
-    if (!d) return;
-    if (typeof d.type === 'string') W.wx.type = d.type;
-    if (isFinite(d.intensity)) W.wx.intensity = cl(+d.intensity, 0, 1);
-    if (isFinite(d.windSpeed)) W.wx.windSpeed = cl(+d.windSpeed, 0, 1);
-    if (isFinite(d.wetness)) W.wx.wetness = cl(+d.wetness, 0, 1);
-    if (isFinite(d.snow)) W.wx.snow = cl(+d.snow, 0, 1);
-
-    let v = null;
-    if (typeof d.rain === 'boolean') v = d.rain ? 1 : 0;
-    else if (d.rain != null && isFinite(+d.rain)) v = cl(+d.rain, 0, 1);
-    if (v !== null){
-      W.rain.seen = true;
-      W.wx.rain = v;
-      if (!d.type) W.wx.type = v > 0.02 ? (v > 0.6 ? 'storm' : 'rain') : 'clear';
-      if (Math.abs(v - W.rain.target) > 0.001) W.rain.target = v;
-    }
-    if (W.ready) updateWeather(0.016);
-  }catch(e){}
-}
-
 /* 雷声：按落雷距离延迟 0.2–2.5s，低频轰鸣 + 炸裂两层 */
 function onThunder(d){
   try{
-    if (!W.ready) return;
     d = d || {};
     const x = +d.x, y = +d.y;
     let dist = 900;
@@ -755,9 +630,8 @@ function onIndoor(d){
   try{
     if (!d) return;
     const v = d.indoor ? 1 : 0;
-    if (!W.indoorKnown || v !== W.indoor){
-      W.indoor = v; W.indoorKnown = true;
-      if (!W.ready) return;
+    if (v !== W.indoor){
+      W.indoor = v;
       indoorMix(v, FADE);
     }
   }catch(e){}
@@ -767,20 +641,18 @@ function onIndoor(d){
    7. 夜间：虫鸣 / 远处狗叫（每 4~9s 一次，极低音量）
    ========================================================= */
 function nightCricket(t, out, k){
-  const a = W.a; if (!a || !out) return;
   const base = rnd(2950, 3900);
   const n = 3 + (Math.random() < 0.4 ? 1 : 0);
   for (let i = 0; i < n; i++){
-    oscHit(a, out, t + i * 0.052, base, base * 0.94, 0.028, 'sine',
+    oscHit(out, t + i * 0.052, base, base * 0.94, 0.028, 'sine',
            0.0055 * k, rnd(0.97, 1.03));
   }
 }
 function nightDog(t, out, k){
-  const a = W.a; if (!a || !out) return;
   const f = rnd(155, 205);
-  oscHit(a, out, t, f, f * 0.62, 0.15, 'triangle', 0.010 * k, 1);
-  oscHit(a, out, t + 0.19, f * 1.06, f * 0.60, 0.13, 'triangle', 0.008 * k, 1);
-  nzHit(a, W.white, out, t, 0.14, 'lowpass', 900, 0.7, 0.006 * k, 1);
+  oscHit(out, t, f, f * 0.62, 0.15, 'triangle', 0.010 * k, 1);
+  oscHit(out, t + 0.19, f * 1.06, f * 0.60, 0.13, 'triangle', 0.008 * k, 1);
+  nzHit(W.white, out, t, 0.14, 'lowpass', 900, 0.7, 0.006 * k, 1);
 }
 function nightTick(dt){
   if (W.night.level <= 0.02) return;
@@ -796,19 +668,18 @@ function nightTick(dt){
    8. 雨滴 / 窗玻璃（严格节流）
    ========================================================= */
 function rainDrop(indoor){
-  const a = W.a; if (!a) return;
   const t = AU.now() + rnd(0, 0.02);
   const k = W.rain.level;
   if (indoor){
-    nzHit(a, W.white, W.amb, t, rnd(0.03, 0.06), 'bandpass', rnd(900, 1800), 2.2,
+    nzHit(W.white, W.amb, t, rnd(0.03, 0.06), 'bandpass', rnd(900, 1800), 2.2,
           0.0045 * k, rnd(0.9, 1.1));
     if (Math.random() < 0.12)
-      oscHit(a, W.amb, t, rnd(700, 1100), 500, 0.05, 'sine', 0.0025 * k, 1);
+      oscHit(W.amb, t, rnd(700, 1100), 500, 0.05, 'sine', 0.0025 * k, 1);
   } else {
-    nzHit(a, W.white, W.amb, t, rnd(0.018, 0.045), 'bandpass', rnd(2600, 5600), 2.6,
+    nzHit(W.white, W.amb, t, rnd(0.018, 0.045), 'bandpass', rnd(2600, 5600), 2.6,
           rnd(0.004, 0.008) * (0.4 + 0.6 * k), rnd(0.92, 1.08));
     if (Math.random() < 0.10)
-      oscHit(a, W.amb, t, rnd(2200, 3600), 1700, 0.03, 'sine', 0.0028 * k, 1);
+      oscHit(W.amb, t, rnd(2200, 3600), 1700, 0.03, 'sine', 0.0028 * k, 1);
   }
 }
 function glassTick(indoor, dt){
@@ -818,8 +689,8 @@ function glassTick(indoor, dt){
   W.rain.glassT = rnd(1.6, 4.2);
   const t = AU.now() + rnd(0, 0.05);
   const k = W.rain.level;
-  oscHit(W.a, W.amb, t, rnd(190, 240), 95, 0.10, 'sine', 0.009 * k, 1);
-  nzHit(W.a, W.white, W.amb, t, 0.05, 'lowpass', 620, 0.7, 0.004 * k, 1);
+  oscHit(W.amb, t, rnd(190, 240), 95, 0.10, 'sine', 0.009 * k, 1);
+  nzHit(W.white, W.amb, t, 0.05, 'lowpass', 620, 0.7, 0.004 * k, 1);
 }
 
 /* =========================================================
@@ -837,8 +708,8 @@ let lastHornAt = -10;
 
 function maybeCarHorn(c, d, sp, indoor){
   if (indoor || d > 175 || (c.speed || 0) < 120) return;
-  const now = (typeof G !== 'undefined' && G && isFinite(G.t)) ? G.t : 0;
-  if (now - lastHornAt < 14.0 || !AU.ok || sp.gain < 0.24) return;
+  const now=G.t;
+  if (now - lastHornAt < 14.0 || sp.gain < 0.24) return;
   lastHornAt = now;
   const out = AU.ctx.createGain();
   out.gain.value = cl(sp.gain * 0.45, 0.06, 0.48);
@@ -858,56 +729,21 @@ function maybeCarHorn(c, d, sp, indoor){
   setTimeout(() => { try{ lp.disconnect(); out.disconnect(); if (pan) pan.disconnect(); }catch(e){} }, 650);
 }
 
-function carSpatial(c){
-  try{
-    if (typeof AU.spatial === 'function'){
-      const sp = AU.spatial(c.x, c.y);
-      if (sp && isFinite(sp.gain)) return sp;
-    }
-  }catch(e){}
-  return { pan: 0, gain: 1, dist: 0 };
-}
-function carDist(c){
-  try{
-    if (typeof rat !== 'undefined' && rat) return Math.hypot(c.x - rat.x, c.y - rat.y);
-  }catch(e){}
-  return 0;
-}
-
 function updateCars(){
-  const pool = W.cars.pool;
-  /* 3D：暂停时静音；结算页（G.running=false 但没暂停）保留街道底噪。
-     2D 仍按原来的 G.running 规则。 */
-  let live;
-  if (typeof G3 !== 'undefined' && G3) live = G3.paused !== true;
-  else live = !(typeof G !== 'undefined' && G && G.running === false);
-  let list = [];
-  try{
-    if (live && typeof CL3 !== 'undefined' && CL3.eachCarNear && typeof rat !== 'undefined'){
-      CL3.eachCarNear(rat.x / 40, rat.y / 40, (CAR_RANGE + 40) / 40, c => {
-        if (!c || c.crashed) return;
-        const d = carDist(c);
-        if (d >= CAR_RANGE) return;
-        const att = 1 - d / CAR_RANGE;
-        const k = att * att * att;               // 立方衰减：只有近身驶过时才柔和扫过，不残留远处嗡嗡声
-        if (k <= 0.002) return;
-        list.push({ c, d, k, sp: carSpatial(c) });
-      });
-    }
-    if (live && typeof G !== 'undefined' && G && G.cars && G.cars.length){
-      for (let i = 0; i < G.cars.length; i++){
-        const c = G.cars[i];
-        if (!c || c.crashed) continue;
-        const d = carDist(c);
-        if (d >= CAR_RANGE) continue;
-        const att = 1 - d / CAR_RANGE;
-        const k = att * att * att;               // 立方衰减
-        if (k <= 0.002) continue;
-        list.push({ c, d, k, sp: carSpatial(c) });
-      }
-    }
-  }catch(e){ list = []; }
-
+  const pool=W.cars.pool;
+  let list=[];
+  function listen(c){
+    if(c.crashed)return;
+    const d=Math.hypot(c.x-rat.x,c.y-rat.y);
+    if(d>=CAR_RANGE)return;
+    const att=1-d/CAR_RANGE,k=att*att*att;
+    if(k>.002)list.push({c,d,k,sp:AU.spatial(c.x,c.y)});
+  }
+  // 结算时保持底噪。暂停时松开声源，同时保留第二章车队的原始列表。
+  if(!G.paused){
+    AU.scene.eachCarNear(rat.x/TILE,rat.y/TILE,(CAR_RANGE+TILE)/TILE,listen);
+    for(const car of G.cars)listen(car);
+  }
   /* 只取最近的两辆 */
   list.sort((p, q) => p.d - q.d);
   if (list.length > CAR_MAX) list = list.slice(0, CAR_MAX);
@@ -925,7 +761,7 @@ function updateCars(){
   }
 
   /* 目标增益：立方距离衰减（只留近身驶过感）+ 室内隔音 + 总贡献封顶 */
-  const indoor = readIndoor();
+  const indoor = AU.isIndoor();
   const inMul = indoor ? 0.12 : 1.0;
   const targets = new Map();
   let sum = 0;
@@ -988,7 +824,6 @@ function updateCrowd(indoor){
    不新建节点，满足 6s 稳态“每帧新节点 <3”的验收。
    ========================================================= */
 function updateWeather(dt){
-  if (!W.ready) return;
   const wx = readWeather();
   W.wx.type = wx.type;
   W.wx.intensity = wx.intensity;
@@ -1043,11 +878,7 @@ function updateWeather(dt){
   if (W.ash.depth) glide(W.ash.depth.gain, ashK * 0.0035, 0.40);
 
   /* 远处警笛：chaosLevel 2→5 渐入；事件给 12s 的确认 boost */
-  let lvK = 0;
-  try{
-    if (typeof G !== 'undefined' && G && isFinite(G.chaosLevel))
-      lvK = cl((G.chaosLevel - 2) / 3, 0, 1);
-  }catch(e){}
+  let lvK=cl((G.chaosLevel-2)/3,0,1);
   if (W.siren.boostT > 0){
     W.siren.boostT = Math.max(0, W.siren.boostT - (dt || 0.016));
     lvK = Math.max(lvK, 1);
@@ -1062,22 +893,9 @@ function updateWeather(dt){
    11. 环境底噪 + 雨
    ========================================================= */
 function updateAmbient(indoor, dt){
-  /* 事件没来时（例如引擎静音或旧版本）也保证室内外正确 */
-  if (W.indoorKnown && (indoor ? 1 : 0) !== W.indoor){
-    W.indoor = indoor ? 1 : 0;
-    indoorMix(W.indoor, FADE);
-  }
-
-  /* 事件优先；只有事件一次都没来过时才退回读 G.evtRain */
-  if (!W.rain.seen){
-    const rr = readRain();
-    if (rr !== null){
-      const flag = rr > 0.02 ? 1 : 0;
-      if (flag !== W.lastRainFlag){
-        W.lastRainFlag = flag;
-        W.rain.target = rr;
-      }
-    }
+  if((indoor?1:0)!==W.indoor){
+    W.indoor=indoor?1:0;
+    indoorMix(W.indoor,FADE);
   }
   /* 增益在 updateWeather 里按小雨/暴雨两层分配；这里只做室内滤波 */
   glide(W.rain.hp.frequency, indoor ? 520 : 1200, 0.3);
@@ -1105,17 +923,12 @@ function updateAmbient(indoor, dt){
    12. update
    ========================================================= */
 function update(dt){
-  if (!W.ready) return;
-  try{
-    dt = (isFinite(dt) && dt > 0) ? Math.min(dt, 0.1) : 0.016;
-    const indoor = readIndoor();
-
-    updateAmbient(indoor, dt);
-    updateWeather(dt);
-    updateCars();
-    updateCrowd(indoor);
-    nightTick(dt);
-  }catch(e){ /* 环境层永远不能把游戏拖死 */ }
+  const indoor=AU.isIndoor();
+  updateAmbient(indoor,dt);
+  updateWeather(dt);
+  updateCars();
+  updateCrowd(indoor);
+  nightTick(dt);
 }
 
 /* =========================================================
@@ -1127,7 +940,7 @@ function weatherStats(){
     try{ return node && node.gain ? +node.gain.value.toFixed(4) : 0; }catch(e){ return 0; }
   };
   return {
-    ready: W.ready,
+    ready: !!W.a,
     indoor: W.indoor,
     type: W.wx.type,
     intensity: +W.wx.intensity.toFixed(3),
@@ -1163,72 +976,38 @@ AU.bank({
     w_step_grass: stepVoice('grass'),
     w_step_asphalt: stepVoice('asphalt'),
     w_step_water: stepVoice('water'),
-    w_night_cricket: function(o){
-      try{ nightCricket((o && o.t != null) ? o.t : AU.now(),
-                        (o && o.out) || W.amb, 1); }catch(e){}
+    w_night_cricket:o=>nightCricket(o.t,o.out,1),
+    w_night_dog:o=>nightDog(o.t,o.out,1),
+    w_rain_glass({t,out}){
+      oscHit(out,t,210,95,.10,'sine',.008,1);
+      nzHit(W.white,out,t,.05,'lowpass',620,.7,.004,1);
     },
-    w_night_dog: function(o){
-      try{ nightDog((o && o.t != null) ? o.t : AU.now(),
-                    (o && o.out) || W.amb, 1); }catch(e){}
-    },
-    w_rain_glass: function(o){
-      try{
-        const a = (o && o.a) || W.a;
-        if (!a) return;
-        const t = (o && o.t != null) ? o.t : AU.now();
-        oscHit(a, (o && o.out) || W.amb, t, 210, 95, 0.10, 'sine', 0.008, 1);
-        nzHit(a, W.white, (o && o.out) || W.amb, t, 0.05, 'lowpass', 620, 0.7, 0.004, 1);
-      }catch(e){}
-    },
-    /* 雷声：高频炸裂 + 三段错开的低频轰鸣（约 1.8s） */
-    w_thunder: function(o){
-      try{
-        const a = (o && o.a) || W.a;
-        const out = (o && o.out) || W.amb;
-        if (!a || !out) return;
-        const t = (o && o.t != null) ? o.t : AU.now();
+    w_thunder({t,out}){
+      /* 炸裂层：先到的高频头 */
+      nzHit(W.white, out, t, 0.075, 'highpass', 2600, 0.7, 0.100, 1, 0, 0);
+      nzHit(W.white, out, t + 0.006, 0.045, 'bandpass', 1100, 0.8, 0.060, 1, 0, 0.02);
 
-        /* 炸裂层：先到的高频头 */
-        nzHit(a, W.white, out, t, 0.075, 'highpass', 2600, 0.7, 0.100, 1, 0, 0);
-        nzHit(a, W.white, out, t + 0.006, 0.045, 'bandpass', 1100, 0.8, 0.060, 1, 0, 0.02);
+      /* 低频轰鸣：三段错开，形成滚动的“轰——隆隆隆” */
+      nzHit(W.white, out, t + 0.010, 0.95, 'lowpass', 150, 0.6, 0.110, 1, 0, 0);
+      nzHit(W.white, out, t + 0.420, 0.95, 'lowpass', 120, 0.6, 0.085, 1, 0, 0);
+      nzHit(W.white, out, t + 0.850, 0.90, 'lowpass', 96, 0.6, 0.060, 1, 0, 0);
 
-        /* 低频轰鸣：三段错开，形成滚动的“轰——隆隆隆” */
-        nzHit(a, W.white, out, t + 0.010, 0.95, 'lowpass', 150, 0.6, 0.110, 1, 0, 0);
-        nzHit(a, W.white, out, t + 0.420, 0.95, 'lowpass', 120, 0.6, 0.085, 1, 0, 0);
-        nzHit(a, W.white, out, t + 0.850, 0.90, 'lowpass', 96, 0.6, 0.060, 1, 0, 0);
+      /* 冲击：92→48Hz，短促，不往 sub 钻 */
+      oscHit(out, t + 0.010, 92, 48, 0.85, 'sine', 0.032, 1);
+      oscHit(out, t + 0.020, 140, 70, 0.30, 'triangle', 0.016, 1);
 
-        /* 冲击：92→48Hz，短促，不往 sub 钻 */
-        oscHit(a, out, t + 0.010, 92, 48, 0.85, 'sine', 0.032, 1);
-        oscHit(a, out, t + 0.020, 140, 70, 0.30, 'triangle', 0.016, 1);
-
-        /* 尾巴的碎响 */
-        for (let i = 0; i < 3; i++){
-          nzHit(a, W.white, out, t + rnd(0.12, 0.70), rnd(0.02, 0.05),
-                'bandpass', rnd(700, 1800), 1.2, 0.018, 1, 0, 0);
-        }
-      }catch(e){}
+      /* 尾巴的碎响 */
+      for (let i = 0; i < 3; i++){
+        nzHit(W.white, out, t + rnd(0.12, 0.70), rnd(0.02, 0.05),
+              'bandpass', rnd(700, 1800), 1.2, 0.018, 1, 0, 0);
+      }
     }
   }
 });
 
-/* 3D 版不加载 draw-fx.js，但验收/室内判定会按名字调用 fxIndoorChar。
-   这里补一个与 3D 地图语义一致的最小实现（2D 版会被 draw-fx.js 的同名函数覆盖）。 */
-try{
-  if (typeof window !== 'undefined' && typeof window.fxIndoorChar !== 'function'){
-    window.fxIndoorChar = function(ch){ return '.,*wbr'.indexOf(ch) >= 0; };
-  }
-}catch(e){}
-
-/* 事件监听：ctx 还没建时监听也是安全的 */
-try{
-  if (typeof AU.on === 'function'){
-    AU.on('footstep', onFootstep);
-    AU.on('weather', onWeather);
-    AU.on('night', onNight);
-    AU.on('indoor', onIndoor);
-    AU.on('thunder', onThunder);
-    AU.on('siren', onSiren);
-  }
-}catch(e){}
-
+AU.on('footstep',onFootstep);
+AU.on('night',onNight);
+AU.on('indoor',onIndoor);
+AU.on('thunder',onThunder);
+AU.on('siren',onSiren);
 })();

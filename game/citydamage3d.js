@@ -1220,7 +1220,7 @@ const CITYDAMAGE=(()=>{
               }
             }
             G.shake=Math.max(G.shake||0,.55);G.shakeT=.16;
-            if(typeof AU!=='undefined'&&AU.playEvent)AU.playEvent('boom',{x:dxPx,y:dzPx,gain:.52});
+            AU.emit('boom',{x:dxPx,y:dzPx,gain:.52});
             if(dz.fromRat)bookIncident('dustBlast',null,{at:pt});
             addText(dxPx,dzPx-38,'粉尘闪燃！噗通一声熏黑全场！','#ffaa52',16);
           });

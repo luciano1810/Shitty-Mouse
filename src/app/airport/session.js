@@ -35,7 +35,7 @@ const AirportSession=(()=>{
     const d=doors[index];
     if(!G.inBuilding&&!d.open)stage(index===1?1:0);
     d.open=!d.open;
-    AU.playEvent('door',auXY());
+    AU.emit('door',auXY());
     return alert(d.open?'玻璃门打开了，走过门槛即可通行':'玻璃门关闭');
   }
   function shatter(index){

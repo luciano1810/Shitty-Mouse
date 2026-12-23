@@ -60,9 +60,6 @@ const CX = (function(){
   }
 
   /* ---------- 小工具：调用模拟层已有函数，缺失时静默 ---------- */
-  function evt(name, data){
-    try{ if (typeof AU !== 'undefined' && AU && AU.emit) AU.emit(name, data || {}); }catch(e){}
-  }
   function sayText(x, y, text, color, size){
     try{ if (typeof addText === 'function') addText(x, y, text, color || '#ffd0a0', size || 12); }catch(e){}
   }
@@ -154,7 +151,7 @@ const CX = (function(){
       }
     }
     if (out){
-      evt('steam', { n: out });
+      AU.emit('steam', { n: out });
       G.steamPuff = Math.max(G.steamPuff || 0, 0.7);
     }
     return out;
@@ -283,7 +280,7 @@ const CX = (function(){
 
     fireAt(ent.x + rnd2(-5, 5), ent.y + rnd2(-5, 5), ent.floor || 0, rnd2(9, 14));
     sayText(ent.x, ent.y - 44, pick2(['着火了！', '救命！', '啊啊啊——', '烫烫烫']), '#ffb060', 12);
-    evt('ignite', { x: ent.x, y: ent.y, floor: ent.floor || 0 });
+    AU.emit('ignite', { x: ent.x, y: ent.y, floor: ent.floor || 0 });
     return true;
   };
 
@@ -319,7 +316,7 @@ const CX = (function(){
                    info.color, gain, cause || 'blast', ent.x, ent.y, ent.floor || 0);
       spark(ent.x, ent.y, 16, cause === 'fire' ? '#ff9a4a' : '#ffd0a0', 210);
       ringFx(ent.x, ent.y, info.color, 6, 60, 0.45);
-      evt('scream', { x: ent.x, y: ent.y, kind: wasCat ? 'cat' : 'human' });
+      AU.emit('scream', { x: ent.x, y: ent.y, kind: wasCat ? 'cat' : 'human' });
     }
     G.chaosKills = (G.chaosKills || 0) + 1;
     if (wasCat){
@@ -371,7 +368,7 @@ const CX = (function(){
         dead: false
       });
     }
-    evt('debris', { x: x, y: y, n: n, power: power });
+    AU.emit('debris', { x: x, y: y, n: n, power: power });
     return n;
   };
 
@@ -592,7 +589,7 @@ const CX = (function(){
     if (typeof npcBlastShock === 'function'){
       try{ npcBlastShock(x, y, floor, R, power); }catch(e){}
     }
-    evt('blast', { x: x, y: y, power: power, R: R });
+    AU.emit('blast', { x: x, y: y, power: power, R: R });
 
     /* ---- 3D 表现：只在这里触发一次，物理仍归 CX ---- */
     try{
@@ -626,8 +623,8 @@ const CX = (function(){
     shake(2.4);
     noise(95, x, y);
     api.scorch(x, y, floor, 52, 'lightning');
-    evt('thunder', { x: x, y: y, dist: 0 });
-    evt('lightning', { x: x, y: y });
+    AU.emit('thunder', { x: x, y: y, dist: 0 });
+    AU.emit('lightning', { x: x, y: y });
     const hit = api.blast(x, y, floor, {
       R: 76, power: 1.15, ignite: true, from: 'lightning', debrisKind: 'stone'
     });
@@ -712,7 +709,7 @@ const CX = (function(){
             if (e.state === 'burn'){ e.state = 'flee'; e.t = 0; }
             sayText(e.x, e.y - 42, pick2(['火被雨浇灭了', '嗤——', '命大']), '#cfe0ea', 11);
             spark(e.x, e.y, 10, '#e8f0f6', 120);
-            evt('steam', { x: e.x, y: e.y });
+            AU.emit('steam', { x: e.x, y: e.y });
             continue;
           }
           f.t += dt;
@@ -887,7 +884,7 @@ const CX = (function(){
       G.chaosLevel = lv;
       if (lv >= 3 && lastLevel < 3){
         if (typeof CITY_NEWS!=='undefined') CITY_NEWS.alert();
-        evt('siren', { level: lv });
+        AU.emit('siren', { level: lv });
       }
       lastLevel = lv;
     }

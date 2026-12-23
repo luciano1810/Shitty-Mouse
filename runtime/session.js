@@ -381,6 +381,6 @@ function tideTick(seconds,commands){
     }
     Tide.redraw=false;
   }
-  Tide.audioTick(dt);
+  updateAudio(dt);
   return tideSnapshot(presentMap);
 }

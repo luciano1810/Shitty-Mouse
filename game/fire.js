@@ -37,7 +37,7 @@ const TideFire=(()=>{
     if(typeof CITYDAMAGE!=='undefined' && CITYDAMAGE.douseVehicles)
       out+=CITYDAMAGE.douseVehicles(x,base,z,r,scope);
     if(out && scope===WRECK3.layer()){
-      AU.playEvent('steam',{x:x*TILE,y:z*TILE});
+      AU.emit('steam',{x:x*TILE,y:z*TILE});
       WRECK3.plume({x,y:base+.18,z,base,scope},'dust',1.25,1.3);
     }
     return out;

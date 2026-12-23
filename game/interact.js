@@ -37,7 +37,7 @@ function switchFloor(to){
   if (to === G.floor) return;
   const from = G.floor;
   G.floor = to;
-  auEmit('floor', { from, to });
+  AU.emit('floor', { from, to });
 
   // 管道不会搬走原层的猫。楼梯仅带走跟到身后的追击猫。
   if (G.pursuit) CITYCATS.changeFloor(from,to);

@@ -40,7 +40,7 @@ const TIDE_SWARM=(()=>{
     rat.charging=rat.sprinting=false;
     rat.ang=-Math.PI/2;
     for(let j=0;j<pack.length;j+=5)G3.catAction(pack[j].c,'hiss',.56);
-    if(AU.ok)AU.sfx('a_cat_hiss',{x:rat.x,y:rat.y,gain:.88});
+    AU.sfx('a_cat_hiss',{x:rat.x,y:rat.y,gain:.88});
   }
   function tick(dt){
     if(!scene||dt<=0||G.over)return;
@@ -72,7 +72,7 @@ const TIDE_SWARM=(()=>{
     }
     if(t>=2.32&&!s.hiss){
       s.hiss=true;
-      if(AU.ok)AU.sfx('a_cat_hiss',{x:rat.x,y:rat.y,gain:1.18});
+      AU.sfx('a_cat_hiss',{x:rat.x,y:rat.y,gain:1.18});
     }
     if(close>=3&&!s.caught){
       s.caught=t;sfx.caught();C3.kick(.94,.24);UI3.pulse('bad');

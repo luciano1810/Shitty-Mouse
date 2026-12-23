@@ -812,7 +812,7 @@ const CITYGAME = (function(){
       if(d.opening && d.k<.05)doorRig.swingSign=doorGap(d.opening)>=0?1:-1;
       opened.add(b.id);d.target=1;
     }else{opened.delete(b.id);d.target=0;}
-    AU.playEvent('door',Object.assign(auXY(),{style:doorRig?.style||'glass_auto',open:!!d.target}));
+    AU.emit('door',Object.assign(auXY(),{style:doorRig?.style||'glass_auto',open:!!d.target}));
     return true;
   }
   api.openLobbyDoor=function(){
@@ -1950,7 +1950,7 @@ const CITYGAME = (function(){
     if(arrived){
       if(!t.gallery)overlapFlight(t.built.group,t.from,t.to,true);
       applyFloorState(current.building,t.to,t.plan,t.grid,t.built,{walk:true});
-      auEmit('floor',{from:t.from,to:t.to});
+      AU.emit('floor',{from:t.from,to:t.to});
     }else{
       disposeBuilt(t.built);
     }

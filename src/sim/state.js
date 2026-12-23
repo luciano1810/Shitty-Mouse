@@ -9,10 +9,10 @@ const G = {
   quest:null, questsDone:0, questHold:0,
   total:0, slips:0, chaos:0,
   floor:0,
-  poops:[], foods:[], cats:[], items:[], cars:[],
+  poops:[], foods:[], npcs:[], cats:[], items:[], cars:[],
   parts:[], texts:[], rings:[],
   holeSaves:0, campT:0, inHole:false,
-  noise:0, lamp:0, lampOn:false, lampGlow:0, owner:null,
+  noise:0, lamp:0, lampOn:false, lampGlow:0, owner:null, owners:[],
   mess:0, messGrow:0,            // 屋子脏乱度 0..100
 
   nearItem:null, nearStair:null, nearPipe:null,

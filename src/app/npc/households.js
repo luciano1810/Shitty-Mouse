@@ -29,6 +29,6 @@ const {nearestThreatOwner,ownerAlertFromWitness,ownerPoopKO,ownerSeesRat,ownerSl
   capture:o=>G3.catchOwner(o),
   lost(){questTick('escape',1);Casebook.event('lost');},
   footstep(o,speed){
-    auEmit('footstep',{x:o.x,y:o.y,surface:surfaceAt(o.x,o.y,o.floor),speed});
+    AU.emit('footstep',{x:o.x,y:o.y,surface:surfaceAt(o.x,o.y,o.floor),speed});
   }
 });

@@ -491,7 +491,7 @@ const TideStreetEcology = (() => {
       }
     }
     bookIncident('stallCrash', null, { at: pt });
-    if (typeof AU !== 'undefined' && AU.playEvent) AU.playEvent('knock', { x: vig.x, y: vig.y, gain: 0.6 });
+    AU.emit('knock', { x: vig.x, y: vig.y, gain: 0.6 });
     G.shake = Math.max(G.shake || 0, 0.35); G.shakeT = 0.09;
     return true;
   }

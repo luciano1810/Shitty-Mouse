@@ -2,22 +2,6 @@
    11. 主更新
    ========================================================= */
 
-/* =========================================================
-   音频埋点（只发事件，不参与任何玩法判定）
-   ---------------------------------------------------------
-   · auEmit 双重保护：AU 尚未定义 / emit 抛错都静默吞掉
-   · surfaceAt 只读地图格，不改 map.js 的任何既有函数
-   ========================================================= */
-let lastRainEmit = 0;
-
-function auEmit(evt, data){
-  try{
-    if (typeof AU !== 'undefined' && AU && typeof AU.emit === 'function'){
-      AU.emit(evt, data);
-    }
-  }catch(e){ /* 音频不可用时静默失败 */ }
-}
-
 /* 地块字符 → 契约里的 surface 词表（wood/tile/carpet/grass/asphalt/water） */
 function surfaceAt(x, y, floor){
   const f = (floor === undefined) ? G.floor : floor;
@@ -80,12 +64,6 @@ function update(dt){
   G.quietT = Math.max(0, G.quietT - dt);
   G.lampBoost = Math.max(0, G.lampBoost - dt);
 
-  /* 天气埋点：雨只在开/停的那一帧发一次 */
-  if (G.evtRain !== lastRainEmit){
-    lastRainEmit = G.evtRain;
-    auEmit('weather', { rain: G.evtRain });
-  }
-  // 3D 在镜头和模型同步后再投影交互卡。俯视版仍在移动前处理鼠标。
   let aboard=typeof TIDE_ISLES!=='undefined' && TIDE_ISLES.tick(dt);
   const runaway=TIDE_RUNAWAY.active();
   if(rat.poopTrail && (runaway || G.inPipe || G.fall || aboard))stopSpray();
@@ -557,7 +535,7 @@ function moveRat(dt){
   if (rat.stepT <= 0 && stepMoved > 0.5 && sp > 26 && rat.dashT <= 0){
     rat.stepT = clamp(46 / Math.max(60, sp), 0.105, 0.34);
     Senses.steps(sp);
-    auEmit('footstep', {
+    AU.emit('footstep', {
       x:rat.x, y:rat.y,
       surface:ferryMove?'wood':surfaceAt(rat.x, rat.y, G.floor),
       speed:sp

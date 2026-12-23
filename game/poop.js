@@ -516,7 +516,6 @@ function doPoop(force, escaping=false){
   G.shakeT = poo.giant?.16:.08;
   if(!poo.squeak)sfx.poop(kind, runny);
   if (G.combo >= 3) sfx.chain(G.combo);
-  if (G.combo >= 3 && typeof bgmSpike === 'function') bgmSpike(G.combo);
   if(!onRail && !rat.deck && !changingFloor)addNoise(noiseK, rat.x, rat.y);
   hud();
   return poo;

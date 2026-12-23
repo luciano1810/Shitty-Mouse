@@ -39,14 +39,15 @@ function validate(m) {
   const layers = {
     core: ['core'],
     sim: ['core','sim'],
-    worldgen: ['core','sim','worldgen']
+    worldgen: ['core','sim','worldgen'],
+    audio: ['core','sim','audio']
   };
   // Check deferred references as well as initializers, including typeof/window probes.
   for (const r of records) {
     const layer=r.path.split('/');
     if (layer[0]!=='src' || !layers[layer[1]]) continue;
     for (const name of [...r.deps,...r.runtime,...r.optional]) {
-      if (name==='module') continue;
+      if (name==='module' || r.path===m.bootstrap && name==='__canvas') continue;
       const dep=providers.get(name)?.path;
       requireOk(layers[layer[1]].some(dir=>dep?.startsWith('src/'+dir+'/')),
         'Forbidden layer dependency '+r.path+' -> '+name+' ('+(dep||'external')+')');

@@ -855,7 +855,7 @@ const TideSewer = (() => {
 
   function enterAt(wx, wz, opts = {}) {
     if (inSewer || fade || G.over || !G.running || G.inBuilding || BAYRAIL.active()) return false;
-    if (typeof AU !== 'undefined' && AU.playEvent) AU.playEvent('manhole', { x: rat.x, y: rat.y, gain: 0.7 });
+    AU.emit('manhole', { x: rat.x, y: rat.y, gain: 0.7 });
     if (opts.instant) return commitEnter(wx, wz);
     return startFade(() => commitEnter(wx, wz));
   }
@@ -930,7 +930,7 @@ const TideSewer = (() => {
 
   function exitVia(ex, opts = {}) {
     if (!inSewer || fade || !ex || !exits.includes(ex)) return false;
-    if (typeof AU !== 'undefined' && AU.playEvent) AU.playEvent('manhole', { x: ex.tx * T, y: ex.tz * T, gain: 0.7 });
+    AU.emit('manhole', { x: ex.tx * T, y: ex.tz * T, gain: 0.7 });
     if (opts.instant) return commitExit(ex);
     return startFade(() => commitExit(ex));
   }

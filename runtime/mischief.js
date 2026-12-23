@@ -70,7 +70,7 @@ const Mischief=(()=>{
       TideDynamics.emit('water',at,14,1.2);
       TideFire.douse(u,at.base,v,1.6,at.scope);
       p.r*=1.25;p.smear=Math.max(p.smear||0,.38);
-      AU.playEvent('splat',{x:p.x,y:p.y});
+      AU.emit('splat',{x:p.x,y:p.y});
       addNoise(11,p.x,p.y);
     }else if(key==='sofaWash'){
       text='沙发浸透了，更难晾干';

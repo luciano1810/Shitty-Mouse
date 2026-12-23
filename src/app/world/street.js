@@ -18,7 +18,7 @@ const StreetScene=(()=>{
 
   function effects(group,{gain,foodLimit,scatter,fxLimit}){
     const effects=[];
-    function sound(o,id='click'){AU.playEvent(id,{x:o.x,y:o.y,gain});}
+    function sound(o,id='click'){AU.emit(id,{x:o.x,y:o.y,gain});}
     function dropFood(x,y,type){
       if(G.foods.length>=foodLimit)return null;
       const f={x,y,type,floor:G.floor,fresh:1,t:0,vx:(Math.random()-.5)*scatter,vy:(Math.random()-.5)*scatter};

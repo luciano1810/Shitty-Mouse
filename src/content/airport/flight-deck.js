@@ -85,7 +85,7 @@ function flightDeck({session,game,inside,flight,available,isOpen,toast,wall}){
     const d=state(id),x=rat.x/TILE-t.x0-g.axis,z=rat.y/TILE-t.y0;
     if(phase&&phase!==(d.open?'panel':'door')||!reachable(d,x,z)||G.t-d.when<.24)return false;
     d.when=G.t;
-    if(!d.open){d.open=true;AU.playEvent('door',auXY());return true;}
+    if(!d.open){d.open=true;AU.emit('door',auXY());return true;}
     const s=session.state();
     if(s.pages.length<keys.length){
       s.missingUntil=G.t+9;

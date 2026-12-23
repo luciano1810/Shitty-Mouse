@@ -14,7 +14,7 @@ const TIDE_RUNAWAY=(()=>{
     },
     landed(){
       Casebook.event('airborne',null);
-      AU.playEvent('door',auXY());C3.kick(.15,.12);
+      AU.emit('door',auXY());C3.kick(.15,.12);
     }
   });
   const {route,ground,change,takeSpeed,lastLift,skid}=motion;
@@ -87,7 +87,7 @@ const TIDE_RUNAWAY=(()=>{
     if(a.stage==='air'&&a.airborne&&a.pose.height>.65){
       if(a.time-a.beat<.44||a.lastKey===id){warn(a,'按键卡住了');return;}
       a.lastKey=id;a.beat=a.time;a.pranks++;a.message='';
-      C3.kick(.11*a.pranks,.13);AU.playEvent('jump',auXY());
+      C3.kick(.11*a.pranks,.13);AU.emit('jump',auXY());
       Casebook.event('mischief',a.pranks);
       if(a.pranks===3){
         a.falling=true;a.fallFrom={...a.pose};a.dropStart=a.s;
@@ -103,7 +103,7 @@ const TIDE_RUNAWAY=(()=>{
     // presses never queue up, accelerate the jet or count as air mischief.
     if(a.stage==='panel'&&id===1){
       if(!TIDE_STRUCTURE.available(a.g.id)){leave();return;}
-      change(a,'pull');AU.playEvent('door',auXY());
+      change(a,'pull');AU.emit('door',auXY());
     }else if(a.stage==='stand'&&id===3){
       change(a,'power');
       AU.noise(AU.now(),1.82,471,.073,'lowpass');

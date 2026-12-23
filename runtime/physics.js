@@ -253,7 +253,7 @@ const TideDynamics=(()=>{
     const p={...o,x:o.x+.54*(x*y-w*z),z:o.z+.54*(y*z+w*x)};
     emit('water',p,17,1.16);
     window.TideFire?.douse(p.x,p.base,p.z,2.25,p.scope);
-    AU.playEvent('splat',{x:p.x*TILE,y:p.z*TILE});
+    AU.emit('splat',{x:p.x*TILE,y:p.z*TILE});
   }
   function destroy(o){
     removed.push(o.id);objects.delete(o.id);byScope.get(o.scope)?.delete(o);
@@ -286,7 +286,7 @@ const TideDynamics=(()=>{
     const speed=power*(cart?4.7:drum?3.18:o.mass>.6?3.64:5.2);
     impulse(o,Math.cos(a)*speed,cart?.03:drum?.32:o.mass>.6?.89:1.59,
       Math.sin(a)*speed,cart?.04:drum?6.5:5.1);
-    AU.playEvent(o.kind==='bottle'?'clank':'hit',{what:o.kind,x:o.x*TILE,y:o.z*TILE,gain:.44});
+    AU.emit(o.kind==='bottle'?'clank':'hit',{what:o.kind,x:o.x*TILE,y:o.z*TILE,gain:.44});
     addNoise(o.mass>.5?9:5,o.x*TILE,o.z*TILE);
     G.shake=Math.max(G.shake||0,.13);G.shakeT=.063;
   }
@@ -458,7 +458,7 @@ const TideDynamics=(()=>{
       }
       if(speed>1.25 && G.t-lastFeedback>.09){
         const evt=o.kind==='ball'?'land':o.kind==='bottle'||o.kind==='drum'?'clank':o.kind==='can'?'turn':'hit';
-        AU.playEvent(evt,{x:px*TILE,y:pz*TILE,gain:clamp(speed*.065,.09,.52),what:'box'});
+        AU.emit(evt,{x:px*TILE,y:pz*TILE,gain:clamp(speed*.065,.09,.52),what:'box'});
         lastFeedback=G.t;
       }
       if(speed<1.85)continue;

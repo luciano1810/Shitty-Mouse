@@ -128,18 +128,10 @@ const G3 = (function(){
   }
 
   function i3Sfx(name){
-    if (typeof AU !== 'undefined' && AU.playEvent){
-      if (name === 'door' || name === 'search' || name === 'pickup'){
-        AU.playEvent(name, typeof auXY === 'function' ? auXY() : {});
-        return;
-      }
-    }
-    if (typeof sfx === 'undefined') return;
-    try {
-      if (name === 'stairs'){ if (sfx.stairs) sfx.stairs(); return; }
-      if (name === 'pipe'){ if (sfx.pipeIn) sfx.pipeIn(); return; }
-      if (sfx.click) sfx.click();
-    } catch (e){}
+    if(name==='door'||name==='search'||name==='pickup')AU.emit(name,auXY());
+    else if(name==='stairs')sfx.stairs();
+    else if(name==='pipe')sfx.pipeIn();
+    else sfx.click();
   }
 
   /* =========================================================
@@ -1090,8 +1082,7 @@ const G3 = (function(){
     }
     try { if (typeof CITYGAME !== 'undefined' && CITYGAME.onStart) CITYGAME.onStart(); } catch (e){}
     if (fallbackUI) fallbackUI.style.display = 'none';
-    try { if (typeof audio === 'function') audio(); } catch (e) {}
-    try { if (typeof bgmStart === 'function') bgmStart(); } catch (e) {}
+    musicBank.start();
     if (!isCoarsePointer() && !lockDenied) requestLock();
     showStartHint();
   };

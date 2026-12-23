@@ -37,15 +37,16 @@ def main():
         if args.film and args.capture:
             # The editor uses a dummy driver. Replay each frame's original
             # commands through native/sound.cpp to render clock-locked audio.
-            audio = dest / 'runtime/audio.js'
-            js = audio.read_text()
             tap = """Tide.fxLog=[];
 Tide.logCue=(...a)=>{
   Tide.fxLog.push(a.map(v=>Number.isFinite(v)?v:0).join(' '));
   return __bridge(...a);
 };
 """
-            audio.write_text(tap + js.replace('__bridge(6,', 'Tide.logCue(6,').replace('__bridge(7,', 'Tide.logCue(7,'))
+            for audio in (dest / 'src/audio').glob('*.js'):
+                js = audio.read_text()
+                prefix = tap if audio.name == 'core.js' else ''
+                audio.write_text(prefix + js.replace('__bridge(6,', 'Tide.logCue(6,').replace('__bridge(7,', 'Tide.logCue(7,'))
             with (dest / 'tools/flight_checks.js').open('a') as js_file:
                 js_file.write('\n{const read=Tide.readback; Tide.readback=()=>({...read(),audio:Tide.fxLog.splice(0)});}\n')
         log = dest / 'check.log'

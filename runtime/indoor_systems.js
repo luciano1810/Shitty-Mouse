@@ -336,7 +336,7 @@ const TideIndoorSystems = (() => {
       bookIncident('broken', null, { at: pt });
       addText(lm.x, lm.y - 40, '化石展台震塌！千年灰尘滚滚，千万理赔预定！', '#f0d8a8', 17);
     }
-    if (typeof AU !== 'undefined' && AU.playEvent) AU.playEvent('crash', { x: lm.x, y: lm.y, gain: 0.72 });
+    AU.emit('crash', { x: lm.x, y: lm.y, gain: 0.72 });
     G.shake = Math.max(G.shake || 0, 0.75); G.shakeT = 0.18;
     return true;
   }
@@ -482,7 +482,7 @@ const TideIndoorSystems = (() => {
         addText(px, py - 34, '大堂警报响彻全层！人群乱成一团！', '#ffd87a', 15);
       }
     }
-    if (typeof AU !== 'undefined' && AU.playEvent) AU.playEvent('crash', { x: px, y: py, gain: 0.6 });
+    AU.emit('crash', { x: px, y: py, gain: 0.6 });
     G.shake = Math.max(G.shake || 0, 0.42); G.shakeT = 0.10;
     return true;
   }

@@ -13,7 +13,7 @@ const TIDE_WRECKAGE=(()=>{
     WRECK3.scatter(hit,'fire',9,1.09);
     if(a.age>a.nextClank&&Math.hypot(hit.x-rat.x/TILE,hit.z-rat.y/TILE)<44){
       a.nextClank=a.age+.18;
-      AU.playEvent(box?'hit':'clank',{what:'metal',x:hit.x*TILE,y:hit.z*TILE,gain:.42});
+      AU.emit(box?'hit':'clank',{what:'metal',x:hit.x*TILE,y:hit.z*TILE,gain:.42});
     }
   }
   const {advance,throwFragments,toWorld}=aircraftWreckMotion(view,bounce);

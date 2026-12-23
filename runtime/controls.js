@@ -424,7 +424,7 @@ Tide.command=cmd=>{
           Tide.prewarmGpu?.(R3.scene,rx,rz);
           Tide.gpuWarmed=true;
         }
-        bgmStart();Tide.playing=true;G3.ensureLock?.();
+        musicBank.start();Tide.playing=true;G3.ensureLock?.();
       }
       break;
     case 'task':Assignments.command(a);break;
@@ -443,7 +443,7 @@ Tide.command=cmd=>{
       if(CITYUI.isOpen())CITYUI.close();
       UI3.reset();CITYUI.reset();TideDynamics.reset();Tide.conclusion=null;Tide.struggle=null;
       StoryKit.reset();
-      G.paused=false;bgmStop();G3.returnToTitle();
+      G.paused=false;musicBank.stop();G3.returnToTitle();
       break;
     case 'blur':
       inputBus.send('blur');canvas.send('pointercancel');inputBus.send('pointercancel');

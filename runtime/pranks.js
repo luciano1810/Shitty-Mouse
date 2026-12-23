@@ -12,7 +12,7 @@ const Pranks=(()=>{
     !G.inBuilding?.riding&&!rat.stairway&&!rat.deck&&!BAYRAIL.active()&&!G3.catchState();
   const now=()=>G.t;
   const tell=(o,s)=>addText(o.x,o.y-32,s,'#ffe192',15);
-  const sound=(o,id='click')=>AU.playEvent(id,{x:o.x,y:o.y,gain:.53});
+  const sound=(o,id='click')=>AU.emit(id,{x:o.x,y:o.y,gain:.53});
   const announce=(kind,data={})=>Comedy.emit(kind,data);
   let world,run,used,dirty,fan,panels;
   const ink=0x273343,white=0xfff1d3,teal=0x1d8c91,saffron=0xffb831,berry=0xc74657,brown=0x6d391e;

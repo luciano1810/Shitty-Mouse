@@ -1,35 +1,21 @@
 /* =========================================================
    actions bank —— 拉屎 / 吃 / 连击 / 碰撞 / 猫与主人 / 交互 / UI
    ---------------------------------------------------------
-   声音引擎见 runtime/audio.js。
+   声音引擎见 src/audio/core.js。
    这里只做程序化合成：
    - 只拿 AU.ctx / o.a 建节点，绝不创建 AudioContext
    - 只往 o.out 接（引擎已经算好 pan 与距离衰减），不直连 bus/destination
    - 每个音效：瞬态（噪声/点击）+ 低频冲击 + 短尾，至少两层
-   - 峰值预算 0.15，用 amp() 逐层扣减；叠上 ±15% 音量抖动后仍 < 0.18
+   - 同一音效的各层共享声压预算
    - 音高抖动由引擎 AU.sfx 统一做（±6%），这里不再重复
-   - 任何异常静默失败，不抛错、不打印
    ========================================================= */
 (function(){
   'use strict';
-
-  /* 引擎用 const AU + window.AU 暴露；这里拿 window 上的引用，晚加载也能补 */
-  var AU = (typeof window !== 'undefined' && window.AU) ? window.AU : null;
-  function syncAU(){
-    if (!AU && typeof window !== 'undefined' && window.AU) AU = window.AU;
-    return AU;
-  }
-  function clamp(x, lo, hi){ return x < lo ? lo : (x > hi ? hi : x); }
-  function rnd(a, b){ return a + Math.random() * (b - a); }
   function dataOf(o){ return (o && o.data) || o || {}; }
 
   var S = {
-    ctx: null,
-    rev: null,          // 混响发送（AU.reverb 提供时才建）
-    noise: null,        // AU.noiseBuf 缺失时的自备噪声
-    bound: false,
     energy: 0,          // update 里平滑：最近拉了多少，影响湿润度
-    live: 0,            // 本 bank 当前未结束的声源数（软限流）
+    budget:{voices:0,peakVoices:0,dropped:0},
     last: {},           // 节流
 
     /* 灾难层：常驻火床 + 爆炸限速/统计 */
@@ -39,67 +25,18 @@
     counts: { ignite:0, burn:0, blast:0, debris:0, glass:0, scream:0,
               steam:0, firePop:0, chain:0 }
   };
-  /* 灾难层一次 explosion 会合法地产生 20+ 个短声源；32 会在连爆后
-     把后续音效的高频层全部掐掉（离线验收会看到“闷掉”）。96 足够兜住
-     五连爆，同时仍能防止无限堆叠。 */
-  var LIVE_MAX = 96;
 
   /* 峰值预算：一次事件所有层增益之和不超过 PEAK（交给 Godot 总线压缩器兜底防削波，冲击感更厚实） */
   var PEAK = 0.21;
   var PEAK_UI = 0.072;
 
   /* ---------------- 节点与包络 ---------------- */
-
-  function noiseBuffer(v){
-    if (v.AU && v.AU.noiseBuf) return v.AU.noiseBuf;
-    if (S.noise) return S.noise;
-    try{
-      var len = Math.floor(v.ctx.sampleRate * 0.5);
-      var buf = v.ctx.createBuffer(1, len, v.ctx.sampleRate);
-      var d = buf.getChannelData(0);
-      for (var i = 0; i < len; i++){
-        d[i] = (Math.random() * 2 - 1) * (1 - i / len * 0.2);
-      }
-      S.noise = buf;
-      return buf;
-    }catch(e){ return null; }
-  }
-
   /* 一次事件的声部：所有层 → vg → o.out（引擎的 pan/距离节点） */
-  function V(o, bus){
-    if (!AU || !AU.ok) return null;
-    var ctx = (o && o.a) || AU.ctx;
-    if (!ctx) return null;
-
-    var fromEngine = !!(o && o.out);
-    var out = (o && o.out) || AU.bus(bus || 'sfx');
-    if (!out) return null;
-
-    var t = (o && o.t != null) ? o.t : AU.now() + 0.004;
-
-    var vg = ctx.createGain();
-    vg.gain.value = rnd(0.85, 1.15);            // 音量 ±15%
-    try{ vg.connect(out); }catch(e){ return null; }
-
-    /* 很轻的房间尾（引擎已建好 IR）；只在引擎给了 out 时接，避免把整条总线送进混响 */
-    if (fromEngine && bus !== 'ui' && S.rev){
-      try{
-        var send = ctx.createGain();
-        send.gain.value = 0.12;
-        out.connect(send);
-        send.connect(S.rev);
-      }catch(e){}
-    }
-
-    return {
-      AU: AU,
-      ctx: ctx,
-      t: t,
-      rate: (o && o.rate) || 1,                 // 引擎已做 ±6% 抖动
-      left: bus === 'ui' ? PEAK_UI : PEAK,
-      vg: vg,
-      out: out
-    };
+  function voice(o, bus){
+    const vg=AU.ctx.createGain();
+    vg.gain.value=rnd(.85,1.15);
+    vg.connect(o.out);
+    return {t:o.t,rate:o.rate,left:bus==='ui'?PEAK_UI:PEAK,vg};
   }
 
   /* 从剩余预算里取一层增益，保证总和 ≤ 预算 */
@@ -109,74 +46,15 @@
     return Math.max(0.0002, w);
   }
 
-  function tone(v, dt, f0, f1, dur, type, a, att){
-    if (S.live >= LIVE_MAX) return null;
-    var t = v.t + (dt || 0);
-    var lo = Math.max(18, f0 * v.rate);
-    var hi = Math.max(18, (f1 == null ? f0 : f1) * v.rate);
-    try{
-      var o = v.ctx.createOscillator();
-      var g = v.ctx.createGain();
-      o.type = type || 'sine';
-      o.frequency.setValueAtTime(lo, t);
-      if (hi !== lo) o.frequency.exponentialRampToValueAtTime(hi, t + dur);
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(a, t + (att == null ? 0.006 : att));
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(g); g.connect(v.vg);
-      o.onended = function(){ S.live = Math.max(0, S.live - 1); };
-      S.live++;
-      o.start(t); o.stop(t + dur + 0.03);
-      return o;
-    }catch(e){ return null; }
+  function tone(v,dt,f0,f1,dur,type,a,att=.006){
+    if(!openVoice(S.budget))return null;
+    return shortTone(v.vg,v.t+(dt||0),dur,type,Math.max(18,f0*v.rate),
+      Math.max(18,(f1??f0)*v.rate),a,att,.03,S.budget);
   }
-
-  /* 噪声层：带通/低通/高通，频率可扫，起停都用绝对秒 */
-  function nz(v, dt, dur, f0, f1, type, q, a, att){
-    var buf = noiseBuffer(v);
-    if (!buf || !a || S.live >= LIVE_MAX) return null;
-    var t = v.t + (dt || 0);
-    try{
-      var s = v.ctx.createBufferSource();
-      s.buffer = buf;
-      s.loop = true;
-      var f = v.ctx.createBiquadFilter();
-      f.type = type || 'bandpass';
-      f.Q.value = q == null ? 1 : q;
-      var lo = Math.max(30, f0 * (0.98 + Math.random() * 0.04));
-      var hi = Math.max(30, (f1 == null ? f0 : f1) * v.rate);
-      f.frequency.setValueAtTime(lo, t);
-      if (hi !== lo) f.frequency.exponentialRampToValueAtTime(hi, t + dur);
-      var g = v.ctx.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(a, t + (att == null ? 0.005 : att));
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      s.connect(f); f.connect(g); g.connect(v.vg);
-      s.onended = function(){ S.live = Math.max(0, S.live - 1); };
-      S.live++;
-      s.start(t, Math.random() * 0.1);
-      s.stop(t + dur + 0.02);
-      return s;
-    }catch(e){ return null; }
-  }
-
-  /* 独立预算的高频“小粒”：不占 amp() 的主体预算，只叠在 vg 上。
-     用短正弦而不是噪声，避免跨 context 缓冲在离线渲染里掉高频。 */
-  function sparkle(v, dt, dur, freq, gain){
-    if (!v || !v.ctx) return;
-    try{
-      var a = v.ctx, t = v.t + (dt || 0);
-      var o = a.createOscillator();
-      o.type = 'triangle';
-      o.frequency.setValueAtTime(freq * 0.92, t);
-      o.frequency.exponentialRampToValueAtTime(freq * 1.08, t + dur);
-      var g = a.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + 0.002);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(g).connect(v.out || v.vg);
-      o.start(t); o.stop(t + dur + 0.012);
-    }catch(e){}
+  function nz(v,dt,dur,f0,f1,type,q,a,att=.005){
+    if(!a||!openVoice(S.budget))return null;
+    return shortNoise(AU.noiseBuf,v.vg,v.t+(dt||0),dur,type,Math.max(30,f0*rnd(.98,1.02)),
+      Math.max(30,(f1??f0)*v.rate),q??1,a,att,Math.random()*.1,S.budget);
   }
 
   /* 塑料/金属的小点击：极短高通噪声 */
@@ -184,130 +62,66 @@
     return nz(v, dt, 0.014, freq, freq * 0.8, 'highpass', 0.7, a, 0.002);
   }
 
-  /* 对齐节拍网格，返回可用的 delay；不合理就返回默认值 */
-  function gridDelay(step){
-    try{
-      var q = AU.quant(step);
-      var now = AU.now();
-      var dl = q - now;
-      if (!isFinite(dl)) return 0.004;
-      return clamp(dl, 0.004, 0.28);
-    }catch(e){ return 0.004; }
-  }
+  function gridDelay(step){return clamp(AU.quant(step)-AU.now(),.004,.28);}
 
   function cooldown(name, ms){
-    var now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    var now = performance.now();
     var last = S.last[name] || 0;
     if (now - last < ms) return false;
     S.last[name] = now;
     return true;
   }
 
-  function glideParam(param, target, tc){
-    if (!param || !S.ctx) return;
-    try{ param.setTargetAtTime(target, S.ctx.currentTime, tc || 0.15); }catch(e){}
-  }
-
-  /* =========================================================
-     0.5 燃烧常驻层：一处常驻噪声 + 节流噼啪
-     ---------------------------------------------------------
-     火不是“事件”，是持续状态。这里每帧只读 G.fires / onFire，
-     调增益与低通；噼啪声用 2 个节点一组的短脉冲，全局节流。
-     ========================================================= */
   function buildFireBed(a){
-    if (!a || S.fire) return;
-    var out = null;
-    try{ out = AU.bus('sfx'); }catch(e){}
-    if (!out) return;
-    var buf = noiseBuffer({ AU: AU, ctx: a });
-    if (!buf) return;
-    try{
-      var src = a.createBufferSource();
-      src.buffer = buf; src.loop = true;
-      var bp = a.createBiquadFilter();
-      bp.type = 'bandpass'; bp.frequency.value = 1650; bp.Q.value = 0.55;
-      var lp = a.createBiquadFilter();
-      lp.type = 'lowpass'; lp.frequency.value = 5200; lp.Q.value = 0.4;
-      var g = a.createGain(); g.gain.value = 0.0001;
-      var pan = null;
-      try{ pan = (typeof AU.panner === 'function') ? AU.panner(0) : null; }catch(e){ pan = null; }
-      src.connect(bp).connect(lp).connect(g);
-      if (pan){ g.connect(pan); pan.connect(out); } else { g.connect(out); }
-      src.start(a.currentTime);
-      S.fire = { src: src, bp: bp, lp: lp, g: g, pan: pan, popT: 0, level: 0 };
-    }catch(e){ S.fire = null; }
+    const src=a.createBufferSource(),bp=a.createBiquadFilter(),lp=a.createBiquadFilter();
+    const g=a.createGain(),pan=AU.panner(0);
+    src.buffer=AU.noiseBuf;
+    src.loop=true;
+    bp.type='bandpass';bp.frequency.value=1650;bp.Q.value=.55;
+    lp.type='lowpass';lp.frequency.value=5200;lp.Q.value=.4;
+    g.gain.value=.0001;
+    src.connect(bp).connect(lp).connect(g).connect(pan).connect(AU.bus('sfx'));
+    src.start(a.currentTime);
+    S.fire={lp,g,pan,popT:0,level:0};
   }
 
-  /* 最近的露天火 / 着火实体；返回 {x,y,d,count} */
   function nearestFire(){
-    var best = null, count = 0;
-    try{
-      if (typeof G === 'undefined' || !G) return null;
-      var floor = (typeof G.floor === 'number') ? G.floor : 0;
-      var rx = (typeof rat !== 'undefined' && rat) ? rat.x : 0;
-      var ry = (typeof rat !== 'undefined' && rat) ? rat.y : 0;
-      if (G.fires){
-        for (var i = 0; i < G.fires.length; i++){
-          var f = G.fires[i];
-          if (!f || f.floor !== floor || !TideFire.local(f)) continue;
-          var d = Math.hypot(f.x - rx, f.y - ry);
-          count++;
-          if (!best || d < best.d) best = { x: f.x, y: f.y, d: d };
-        }
-      }
-      var lists = [G.npcs, G.cats, G.owners];
-      for (var li = 0; li < lists.length; li++){
-        var list = lists[li];
-        if (!list) continue;
-        for (var j = 0; j < list.length; j++){
-          var e = list[j];
-          if (!e || e.dead || !e.onFire) continue;
-          if (typeof e.floor === 'number' && e.floor !== floor) continue;
-          var de = Math.hypot(e.x - rx, e.y - ry);
-          count++;
-          if (!best || de < best.d) best = { x: e.x, y: e.y, d: de };
-        }
-      }
-    }catch(e){ return best; }
-    if (best) best.count = count;
+    let best=null,count=0;
+    function listen(f){
+      const d=Math.hypot(f.x-rat.x,f.y-rat.y);
+      if(!best||d<best.d)best={x:f.x,y:f.y,d};
+      count++;
+    }
+    for(const f of G.fires)if(AU.scene.localFire(f))listen(f);
+    for(const list of [G.npcs,G.cats,G.owners]){
+      for(const n of list)if(!n.dead&&n.onFire&&(n.floor??0)===G.floor)listen(n);
+    }
+    if(best)best.count=count;
     return best;
   }
 
   function firePop(){
-    var a = S.ctx;
-    if (!a) return;
-    try{
-      var fake = { AU: AU, ctx: a, t: AU.now() + rnd(0.002, 0.02),
-                   rate: 1, left: 1, vg: S.fire.g };
-      var f = rnd(1500, 4600);
-      /* 只有一层短带通噪声：噼啪要脆，不要低频糊成一团 */
-      nz(fake, 0, rnd(0.012, 0.035), f, f * 0.55, 'bandpass',
-         rnd(1.6, 4), rnd(0.0035, 0.0085), 0.002);
-      S.counts.firePop++;
-    }catch(e){}
+    const v={t:AU.now()+rnd(.002,.02),rate:1,vg:S.fire.g};
+    const f=rnd(1500,4600);
+    nz(v,0,rnd(.012,.035),f,f*.55,'bandpass',rnd(1.6,4),rnd(.0035,.0085),.002);
+    S.counts.firePop++;
   }
 
   function updateFireBed(dt){
-    if (!S.fire || !AU.ok) return;
     var near = nearestFire();
     var target = 0, pan = 0;
     if (near){
       var k = clamp(1 - near.d / 1400, 0, 1);
       target = 0.030 * k * k * (0.55 + Math.min(1, near.count * 0.15));
-      try{
-        if (typeof AU.spatial === 'function'){
-          var sp = AU.spatial(near.x, near.y);
-          pan = sp.pan || 0;
-          target *= clamp(sp.gain, 0.35, 1);
-        }
-      }catch(e){}
+      const sp=AU.spatial(near.x,near.y);
+      pan=sp.pan;
+      target*=clamp(sp.gain,.35,1);
     }
-    S.fire.level += (target - S.fire.level) * Math.min(1, (dt || 0.016) * 3.5);
-    glideParam(S.fire.g.gain, Math.max(0.0001, S.fire.level), 0.15);
-    var indoor = false;
-    try{ indoor = !!(AU.isIndoor && AU.isIndoor()); }catch(e){}
-    glideParam(S.fire.lp.frequency, indoor ? 900 : 5200, 0.30);
-    if (S.fire.pan) glideParam(S.fire.pan.pan, pan, 0.25);
+    S.fire.level+=(target-S.fire.level)*Math.min(1,dt*3.5);
+    const t=AU.now();
+    S.fire.g.gain.setTargetAtTime(Math.max(.0001,S.fire.level),t,.15);
+    S.fire.lp.frequency.setTargetAtTime(AU.isIndoor()?900:5200,t,.30);
+    S.fire.pan.pan.setTargetAtTime(pan,t,.25);
 
     if (S.fire.level > 0.002){
       S.fire.popT -= (dt || 0.016);
@@ -325,9 +139,8 @@
      kind: normal | chili | milk | glow | chilmilk | glowmilk | debris
      ========================================================= */
   function a_poop(o){
-    if (!AU || !AU.ok) return;
     var d = dataOf(o);
-    var v = V(o, 'sfx'); if (!v) return;
+    const v = voice(o, 'sfx');
     v.left = 0.40;                 // 高频头 + 低频主体都要留出余量
 
     var kind = String(d.kind || 'normal');
@@ -399,7 +212,6 @@
 
   /* 稀的一坨：独立 oneshot，强行更湿 */
   function a_splat(o){
-    if (!AU || !AU.ok) return;
     var d = dataOf(o);
     var oo = { t: o && o.t, a: o && o.a, out: o && o.out, gain: o && o.gain,
                rate: o && o.rate, data: { kind: d.kind || 'milk', runny: 0.92 } };
@@ -412,10 +224,9 @@
   var PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28, 31, 33, 36];
 
   function a_combo(o){
-    if (!AU || !AU.ok) return;
     if (!cooldown('combo', 45)) return;
     var d = dataOf(o);
-    var v = V(o, 'sfx'); if (!v) return;
+    const v = voice(o, 'sfx');
 
     var n = Math.round(clamp(d.n || 1, 1, 16));
     var semi = PENTA[n - 1];
@@ -447,9 +258,8 @@
      kind: cheese | chili | milk | glow
      ========================================================= */
   function a_eat(o){
-    if (!AU || !AU.ok) return;
     var d = dataOf(o);
-    var v = V(o, 'sfx'); if (!v) return;
+    const v = voice(o, 'sfx');
     var kind = String(d.kind || 'cheese');
 
     var f1 = kind === 'chili' ? 2600 : (kind === 'glow' ? 3200 : 2200);
@@ -491,9 +301,8 @@
   };
 
   function a_search(o){
-    if (!AU || !AU.ok) return;
     var d = dataOf(o);
-    var v = V(o, 'sfx'); if (!v) return;
+    const v = voice(o, 'sfx');
 
     var kind = String(d.kind || 'box');
     var mat = d.mat || SEARCH_MAT[kind] || 'paper';
@@ -542,8 +351,7 @@
 
   /* 单独的锅碗碰撞 oneshot */
   function a_clank(o){
-    if (!AU || !AU.ok) return;
-    var v = V(o, 'sfx'); if (!v) return;
+    const v = voice(o, 'sfx');
     tone(v, 0, 1760, 1640, 0.12, 'triangle', amp(v, 0.026), 0.002);
     tone(v, 0.002, 2640, 2480, 0.08, 'sine', amp(v, 0.012), 0.002);
     nz(v, 0, 0.05, 6400, 5200, 'bandpass', 3.5, amp(v, 0.015), 0.002);
@@ -554,9 +362,8 @@
      5. pickup —— 上扬两音，音高随价值（0..1）
      ========================================================= */
   function a_pickup(o){
-    if (!AU || !AU.ok) return;
     var d = dataOf(o);
-    var v = V(o, 'sfx'); if (!v) return;
+    const v = voice(o, 'sfx');
 
     var val = (typeof d.value === 'number') ? d.value : valueOf(d.what);
     var f = 392 * (0.88 + clamp(val, 0, 1) * 0.55);
@@ -583,13 +390,12 @@
      6. crash / explode —— 宽频噪声 + 低频下扫 + 长尾
      ========================================================= */
   function a_crash(o){
-    if (!AU || !AU.ok) return;
     var d = dataOf(o);
-    var v = V(o, 'sfx'); if (!v) return;
+    const v = voice(o, 'sfx');
     var p = clamp(d.power != null ? d.power : 1, 0.3, 1.6);
     var k = 0.7 + Math.min(1, p) * 0.3;
 
-    if (typeof AU.duck === 'function') { try{ AU.duck(0.35, 0.25); }catch(e){} }
+    AU.duck(0.35, 0.25);
 
     /* 瞬态：金属/玻璃的宽频撞击 */
     nz(v, 0, 0.28, 1100, 320, 'bandpass', 0.8, amp(v, 0.048) * k, 0.003);
@@ -606,10 +412,9 @@
   }
 
   function a_explode(o){
-    if (!AU || !AU.ok) return;
-    var v = V(o, 'sfx'); if (!v) return;
+    const v = voice(o, 'sfx');
 
-    if (typeof AU.duck === 'function') { try{ AU.duck(0.7, 0.5); }catch(e){} }
+    AU.duck(0.7, 0.5);
 
     /* 瞬态：炸开的宽频噪声 */
     nz(v, 0, 0.20, 3200, 1400, 'bandpass', 0.7, amp(v, 0.036), 0.002);
@@ -634,9 +439,8 @@
      7. hit —— car / cat / npc / owner / rat
      ========================================================= */
   function a_hit(o){
-    if (!AU || !AU.ok) return;
     var d = dataOf(o);
-    var v = V(o, 'sfx'); if (!v) return;
+    const v = voice(o, 'sfx');
     var what = String(d.what || 'npc');
     var p = clamp(d.power != null ? d.power : 1, 0.3, 1.5);
     var k = 0.7 + Math.min(1, p) * 0.3;
@@ -681,8 +485,7 @@
      8. slip —— 高频摩擦渐弱 + 低频扑倒
      ========================================================= */
   function a_slip(o){
-    if (!AU || !AU.ok) return;
-    var v = V(o, 'sfx'); if (!v) return;
+    const v = voice(o, 'sfx');
 
     /* 经典喜剧滑哨：脚底一溜向上飙，紧接着失重下坠 */
     tone(v, 0, 440, 1160, 0.11, 'triangle', amp(v, 0.026), 0.005);
@@ -699,8 +502,7 @@
      9. caught —— 下行小三度 + 闷响
      ========================================================= */
   function a_caught(o){
-    if (!AU || !AU.ok) return;
-    var v = V(o, 'sfx'); if (!v) return;
+    const v = voice(o, 'sfx');
 
     /* 失败动机：G4 → E4（小三度） */
     tone(v, 0, 392, 380, 0.16, 'triangle', amp(v, 0.034), 0.01);
@@ -715,8 +517,7 @@
      10. door / stairs / pipe
      ========================================================= */
   function a_door(o){
-    if (!AU || !AU.ok) return;
-    var v = V(o, 'sfx'); if (!v) return;
+    const v = voice(o, 'sfx');
     var style = o && o.style;
     if (style === 'shutter_roll'){
       /* 金属卷帘门：高频滚轴哒哒 + 金属摩擦上升/落位 */
@@ -760,8 +561,7 @@
   }
 
   function a_stairs(o){
-    if (!AU || !AU.ok) return;
-    var v = V(o, 'sfx'); if (!v) return;
+    const v = voice(o, 'sfx');
 
     /* 一级脚步 + 楼梯井的回响（高频瞬态 + 抬高的木声） */
     tick(v, 0, 3600, amp(v, 0.012));
@@ -775,8 +575,7 @@
   }
 
   function a_pipe(o){
-    if (!AU || !AU.ok) return;
-    var v = V(o, 'sfx'); if (!v) return;
+    const v = voice(o, 'sfx');
 
     /* 气流：带通噪声在管子里拐一下 */
     nz(v, 0, 0.42, 520, 900, 'bandpass', 2.2, amp(v, 0.024), 0.03);
@@ -791,34 +590,30 @@
      11. ui —— 极短（<60ms），走 ui bus，音量克制
      ========================================================= */
   function a_ui_click(o){
-    if (!AU || !AU.ok) return;
     if (!cooldown('ui_click', 35)) return;
-    var v = V(o, 'ui'); if (!v) return;
+    const v = voice(o, 'ui');
     tone(v, 0, 900, 880, 0.022, 'square', amp(v, 0.024), 0.001);
     tone(v, 0, 620, 480, 0.018, 'sine', amp(v, 0.006), 0.002);
     nz(v, 0, 0.012, 5200, 4600, 'highpass', 0.7, amp(v, 0.0113), 0.001);
   }
 
   function a_ui_hover(o){
-    if (!AU || !AU.ok) return;
     if (!cooldown('ui_hover', 55)) return;
-    var v = V(o, 'ui'); if (!v) return;
+    const v = voice(o, 'ui');
     tone(v, 0, 1240, 1420, 0.028, 'sine', amp(v, 0.013), 0.004);
     tone(v, 0, 560, 460, 0.018, 'sine', amp(v, 0.005), 0.002);
     nz(v, 0, 0.008, 4600, 4200, 'highpass', 0.7, amp(v, 0.005), 0.001);
   }
 
   function a_ui_confirm(o){
-    if (!AU || !AU.ok) return;
-    var v = V(o, 'ui'); if (!v) return;
+    const v = voice(o, 'ui');
     tone(v, 0, 660, 660, 0.038, 'triangle', amp(v, 0.022), 0.002);
     tone(v, 0.032, 990, 990, 0.045, 'triangle', amp(v, 0.020), 0.002);
     nz(v, 0, 0.010, 5200, 4600, 'highpass', 0.7, amp(v, 0.0063), 0.001);
   }
 
   function a_ui_back(o){
-    if (!AU || !AU.ok) return;
-    var v = V(o, 'ui'); if (!v) return;
+    const v = voice(o, 'ui');
     tone(v, 0, 620, 460, 0.045, 'triangle', amp(v, 0.022), 0.002);
     nz(v, 0, 0.010, 3600, 3000, 'highpass', 0.7, amp(v, 0.0063), 0.001);
   }
@@ -827,8 +622,7 @@
      猫的一声嘶（被撞/被踩时的短促尖啸，单独可用）
      ========================================================= */
   function a_cat_hiss(o){
-    if (!AU || !AU.ok) return;
-    var v = V(o, 'sfx'); if (!v) return;
+    const v = voice(o, 'sfx');
     nz(v, 0, 0.16, 3600, 5200, 'highpass', 0.8, amp(v, 0.0275), 0.01);
     tone(v, 0, 880, 1240, 0.12, 'sawtooth', amp(v, 0.016), 0.006);
     tone(v, 0.02, 1320, 640, 0.16, 'square', amp(v, 0.010), 0.006);
@@ -842,32 +636,28 @@
      爆炸固定三层：低频冲击 / 中频炸裂 / 碎片雨。
      ========================================================= */
   function formantScream(v, f0, dur, formants, breathFreq){
-    if (!v || !v.ctx) return;
-    if (S.live >= LIVE_MAX) return;
-    var a = v.ctx, t = v.t;
-    try{
-      var o = a.createOscillator();
-      o.type = 'sawtooth';
-      o.frequency.setValueAtTime(Math.max(60, f0 * 0.82), t);
-      o.frequency.linearRampToValueAtTime(Math.max(60, f0 * 1.34), t + dur * 0.18);
-      o.frequency.exponentialRampToValueAtTime(Math.max(60, f0 * 0.68), t + dur);
+    if(!openVoice(S.budget))return;
+    const a=AU.ctx,t=v.t;
+    var o = a.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(Math.max(60, f0 * 0.82), t);
+    o.frequency.linearRampToValueAtTime(Math.max(60, f0 * 1.34), t + dur * 0.18);
+    o.frequency.exponentialRampToValueAtTime(Math.max(60, f0 * 0.68), t + dur);
 
-      for (var i = 0; i < formants.length; i++){
-        var bp = a.createBiquadFilter();
-        bp.type = 'bandpass';
-        bp.frequency.value = formants[i][0];
-        bp.Q.value = formants[i][1];
-        var g = a.createGain();
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.exponentialRampToValueAtTime(Math.max(0.0003, amp(v, formants[i][2])), t + 0.018);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-        o.connect(bp).connect(g).connect(v.vg);
-      }
+    for (var i = 0; i < formants.length; i++){
+      var bp = a.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = formants[i][0];
+      bp.Q.value = formants[i][1];
+      var g = a.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0003, amp(v, formants[i][2])), t + 0.018);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(bp).connect(g).connect(v.vg);
+    }
 
-      o.onended = function(){ S.live = Math.max(0, S.live - 1); };
-      S.live++;
-      o.start(t); o.stop(t + dur + 0.04);
-    }catch(e){ return; }
+    o.onended=()=>{S.budget.voices--;};
+    o.start(t);o.stop(t+dur+.04);
 
     /* 换气声：尖叫不是纯振荡器 */
     nz(v, 0.015, Math.min(0.28, dur * 0.6), breathFreq, breathFreq * 1.5,
@@ -875,11 +665,10 @@
   }
 
   function a_scream(o){
-    if (!AU || !AU.ok) return;
     var d = dataOf(o);
     if (String(d.kind || 'human') === 'cat'){ a_cat_scream(o); return; }
     if (!cooldown('scream_h', 70)) return;
-    var v = V(o, 'sfx'); if (!v) return;
+    const v = voice(o, 'sfx');
     v.left = 0.135;
     formantScream(v, rnd(190, 300), rnd(0.55, 0.80),
       [[700, 8, 0.045], [1180, 10, 0.032], [2600, 9, 0.018]], 1400);
@@ -887,9 +676,8 @@
   }
 
   function a_cat_scream(o){
-    if (!AU || !AU.ok) return;
     if (!cooldown('scream_c', 70)) return;
-    var v = V(o, 'sfx'); if (!v) return;
+    const v = voice(o, 'sfx');
     v.left = 0.15;
     formantScream(v, rnd(520, 720), 0.72,
       [[900, 9, 0.050], [1800, 11, 0.034], [3300, 8, 0.020]], 2600);
@@ -901,8 +689,7 @@
 
   /* 点燃：先是一口吸气，再“呼”地窜起来 */
   function a_ignite(o){
-    if (!AU || !AU.ok) return;
-    var v = V(o, 'sfx'); if (!v) return;
+    const v = voice(o, 'sfx');
     v.left = 0.16;
     nz(v, 0, 0.16, 260, 720, 'bandpass', 0.9, amp(v, 0.045), 0.012);
     nz(v, 0.02, 0.34, 720, 2300, 'bandpass', 0.8, amp(v, 0.040), 0.018);
@@ -917,8 +704,7 @@
 
   /* 单次噼啪（持续火床在 updateFireBed 里；这个给 burn 事件用） */
   function a_burn(o){
-    if (!AU || !AU.ok) return;
-    var v = V(o, 'sfx'); if (!v) return;
+    const v = voice(o, 'sfx');
     v.left = 0.075;
     var f = rnd(1800, 4300);
     nz(v, 0, 0.028, f, f * 0.55, 'bandpass', 2.4, amp(v, 0.030), 0.002);
@@ -928,19 +714,18 @@
 
   /* 爆炸三层：次低频冲击 / 中频炸裂 / 碎片雨，另加玻璃与殉爆尾 */
   function a_blast(o){
-    if (!AU || !AU.ok) return;
-    var v = V(o, 'sfx'); if (!v) return;
+    const v = voice(o, 'sfx');
     var d = dataOf(o);
     var p = clamp(d.power != null ? d.power : 1, 0.4, 2.0);
 
-    var ms = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    var ms = performance.now();
     if (ms - S.lastBlastAt < 600) S.blastBurst = Math.min(8, S.blastBurst + 1);
     else S.blastBurst = 0;
     S.lastBlastAt = ms;
     /* 五连爆时逐发收一点，主输出还有压缩 + 软限幅兜底 */
     v.left = 0.62 / (1 + S.blastBurst * 0.18);
 
-    if (typeof AU.duck === 'function'){ try{ AU.duck(0.4, 0.55); }catch(e){} }
+    AU.duck(0.4, 0.55);
 
     /* 1. 次低频冲击 */
     tone(v, 0, 108, 46, 1.0, 'sine', amp(v, 0.050 * p), 0.004);
@@ -982,8 +767,7 @@
 
   /* 碎片雨独立事件 */
   function a_debris(o){
-    if (!AU || !AU.ok) return;
-    var v = V(o, 'sfx'); if (!v) return;
+    const v = voice(o, 'sfx');
     var d = dataOf(o);
     var n = clamp(d.n || 12, 6, 18);
     v.left = 0.20;
@@ -1007,8 +791,7 @@
   }
 
   function a_glass(o){
-    if (!AU || !AU.ok) return;
-    var v = V(o, 'sfx'); if (!v) return;
+    const v = voice(o, 'sfx');
     v.left = 0.22;
     nz(v, 0, 0.05, 3200, 2200, 'highpass', 0.7, amp(v, 0.060), 0.001);
     nz(v, 0, 0.22, 6000, 3000, 'bandpass', 0.9, amp(v, 0.035), 0.004);
@@ -1020,8 +803,7 @@
   }
 
   function a_wood_break(o){
-    if (!AU || !AU.ok) return;
-    var v = V(o, 'sfx'); if (!v) return;
+    const v = voice(o, 'sfx');
     v.left = 0.18;
     nz(v, 0, 0.04, 2600, 1600, 'highpass', 0.7, amp(v, 0.045), 0.001);
     nz(v, 0, 0.18, 900, 320, 'bandpass', 0.8, amp(v, 0.045), 0.004);
@@ -1033,8 +815,7 @@
   }
 
   function a_metal_hit(o){
-    if (!AU || !AU.ok) return;
-    var v = V(o, 'sfx'); if (!v) return;
+    const v = voice(o, 'sfx');
     var p = clamp(dataOf(o).power || 1, 0.5, 1.6);
     v.left = 0.20;
     tone(v, 0, 320, 300, 0.50, 'triangle', amp(v, 0.028 * p), 0.002);
@@ -1046,7 +827,6 @@
 
   /* 连环爆炸：三发错开，用于脚本/车辆殉爆的显式调用 */
   function a_chain(o){
-    if (!AU || !AU.ok) return;
     var base = (o && o.t != null) ? o.t : AU.now();
     /* 两发就够“连环”；三发会在注册表全量回放时把振荡器峰值顶到 60 以上 */
     for (var i = 0; i < 2; i++){
@@ -1061,8 +841,7 @@
 
   /* 雨/雪把火浇灭：白汽“嗤”的一声 */
   function a_steam(o){
-    if (!AU || !AU.ok) return;
-    var v = V(o, 'sfx'); if (!v) return;
+    const v = voice(o, 'sfx');
     v.left = 0.10;
     nz(v, 0, 0.50, 4200, 3000, 'highpass', 0.7, amp(v, 0.040), 0.02);
     nz(v, 0.02, 0.30, 320, 140, 'lowpass', 0.6, amp(v, 0.018), 0.02);
@@ -1071,7 +850,7 @@
   }
 
   function a_tank_fire(o){
-    var v = V(o); if (!v) return;
+    const v = voice(o);
     /* 120mm 主炮发射：超低频重锤 + 炮口爆裂瞬态 + 炮闩金属余震 */
     tone(v, 0, 128, 28, 0.34, 'sine', amp(v, 0.068), 0.004);
     tone(v, 0.01, 74, 22, 0.48, 'triangle', amp(v, 0.032), 0.008);
@@ -1144,22 +923,20 @@
 
   function onEvent(name){
     return function(d){
-      if (!AU || !AU.ok) return;
       d = d || {};
       var opts = { x: d.x, y: d.y, data: d, gain: 1 };
       if (name === 'combo' || name === 'pickup') opts.delay = gridDelay(2);
-      try{ AU.sfx(EVT_SFX[name], opts); }catch(e){}
+      AU.sfx(EVT_SFX[name], opts);
     };
   }
 
   function onUI(d){
-    if (!AU || !AU.ok) return;
     d = d || {};
     var n = d.name;
     var name = n === 'hover' ? 'a_ui_hover'
              : n === 'confirm' ? 'a_ui_confirm'
              : n === 'back' ? 'a_ui_back' : 'a_ui_click';
-    try{ AU.sfx(name, { bus:'ui', data:d, gain:1 }); }catch(e){}
+    AU.sfx(name, { bus:'ui', data:d, gain:1 });
   }
 
   /* ---------- 灾难事件：CX 发什么就接什么 ---------- */
@@ -1175,71 +952,46 @@
 
   function onDisaster(name){
     return function(d){
-      if (!AU || !AU.ok) return;
       d = d || {};
       var opts = { x: d.x, y: d.y, data: d, gain: 1 };
       if (name === 'blast') opts.hold = 1.5;
       else if (name === 'debris') opts.hold = 1.1;
       else if (name === 'chain') opts.hold = 1.9;
       else if (name === 'steam') opts.hold = 0.9;
-      try{ AU.sfx(DIS_EVT[name], opts); }catch(e){}
+      AU.sfx(DIS_EVT[name], opts);
     };
   }
 
   function onScreamEvent(d){
-    if (!AU || !AU.ok) return;
     d = d || {};
     var kind = String(d.kind || 'human');
     var name = (kind === 'cat') ? 'a_cat_scream' : 'a_scream';
-    try{ AU.sfx(name, { x: d.x, y: d.y, data: d, gain: 1, hold: 1.0 }); }catch(e){}
+    AU.sfx(name, { x: d.x, y: d.y, data: d, gain: 1, hold: 1.0 });
   }
-
   function bind(){
-    if (!AU || !AU.ok || S.bound) return;
-    if (typeof AU.on !== 'function') return;
-    try{
-      for (var k in EVT_SFX){
-        AU.on(k, onEvent(k));
-      }
-      for (var dk in DIS_EVT){
-        AU.on(dk, onDisaster(dk));
-      }
-      AU.on('scream', onScreamEvent);
-      AU.on('ui', onUI);
-      S.bound = true;
-    }catch(e){}
+    for(const name in EVT_SFX)AU.on(name,onEvent(name));
+    for(const name in DIS_EVT)AU.on(name,onDisaster(name));
+    AU.on('scream',onScreamEvent);
+    AU.on('ui',onUI);
   }
-
-  /* =========================================================
-     bank
-     ========================================================= */
   function init(a){
-    if (!AU || !AU.ok) return;
-    if (S.ctx) return;                 // 重复 init 不重复建节点
-    S.ctx = a || AU.ctx;
-    if (!S.ctx) return;
-    if (typeof AU.reverb === 'function'){
-      try{ S.rev = AU.reverb(0.35); }catch(e){ S.rev = null; }
-    }
-    buildFireBed(S.ctx);
+    buildFireBed(a);
     bind();
   }
-
   function update(dt){
-    if (!AU || !AU.ok) return;
     /* 只做参数平滑与火床调参，不建常驻节点 */
     var k = Math.min(1, (dt || 0.016) * 2.5);
     S.energy += (0 - S.energy) * k;
     if (S.energy < 0.0005) S.energy = 0;
 
     updateFireBed(dt);
-    var now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    var now = performance.now();
     if (now - S.lastBlastAt > 1200) S.blastBurst = 0;
   }
 
   function stats(){
     return {
-      fireLevel: S.fire ? +S.fire.g.gain.value.toFixed(4) : 0,
+      fireLevel: +S.fire.g.gain.value.toFixed(4),
       firePops: S.counts.firePop,
       screams: S.counts.scream,
       ignite: S.counts.ignite,
@@ -1262,23 +1014,5 @@
     names: NAMES,
     peak: PEAK
   };
-
-  /* 引擎可能晚于本文件加载：等 AU.bank 出现再注册，最多约 6 秒 */
-  var tries = 0;
-  function boot(){
-    syncAU();
-    if (AU && typeof AU.bank === 'function'){
-      try{ AU.bank(bank); }catch(e){}
-      return;
-    }
-    if (++tries <= 30){
-      try{ setTimeout(boot, 200); }catch(e){}
-    }
-  }
-
-  if (typeof window !== 'undefined'){
-    boot();
-    /* 方便验收脚本看清单，不参与播放 */
-    try{ window.AU_ACTIONS = bank; }catch(e){}
-  }
+  AU.bank(bank);
 })();
