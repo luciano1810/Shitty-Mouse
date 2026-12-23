@@ -597,7 +597,7 @@ function buildStationPlatforms(env,serviceInfo){
     };
     if(collapsible && captureStation)captureStation(st._shellItems,buildStationBody);
     else buildStationBody();
-    if(hub===marina?.hub)st.marinaInterior=TIDE_MARINA_STATION.stationInterior(root,st,rail);
+    if(hub===marina?.hub)st.marinaInterior=serviceInfo.stationInterior(root,st,rail);
   }
   function baySlab(st,bar,i,j,half,y,h,c){
     const lo=st.bayU-1.4,hi=st.bayU+1.4;

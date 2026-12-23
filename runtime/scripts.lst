@@ -213,7 +213,9 @@ src/render/buildings/special/marina/gateway.js
 src/render/buildings/special/marina/glasshouse.js
 src/content/marina/glasshouse.js
 src/content/marina/arcade.js
-runtime/marina_visitors.js
+src/sim/npc/visitors.js
+src/render/npc/visitors.js
+src/content/marina/visitors.js
 src/render/buildings/special/marina/hall.js
 src/sim/buildings/sliding-doors.js
 src/render/buildings/special/marina/exterior.js
@@ -274,7 +276,8 @@ src/worldgen/buildings/special/airport/station-link.js
 src/sim/transit/rail/station-link.js
 src/render/buildings/special/airport/station-link.js
 src/app/airport/station-link.js
-runtime/marina_station.js
+src/content/marina/station.js
+src/render/buildings/special/marina/station.js
 src/sim/vehicles/train.js
 src/render/buildings/shared/platforms.js
 src/render/vehicles/train.js

@@ -1,7 +1,6 @@
 // 帆影码头站。a 从公用梯井朝机场快线，b 顺着楼梯朝码头，单位为米。
 // 帆影汇北翼的 3F 站厅与商场同一标高，二者直接共用敞开的地面。
-const TIDE_MARINA_STATION=(()=>{
-  'use strict';
+function marinaStation({assets,localSpace,open,makeVisitors,lightBar}){
   const ivory='#ede9da',pale='#d1d8d4',navy='#14394a',steel='#66818a',
     bronze='#b98650',amber='#ffc875',glass='#81c0cf',aqua='#82dece',warm='#fff2cf';
   const form=TIDE_MARINA_FORM,doorway=form.gates.find(g=>g.role==='bridge');
@@ -25,8 +24,7 @@ const TIDE_MARINA_STATION=(()=>{
     canopy(env,hub,at,roof);
     roof.finish();
     const group=TIDE_KIT.branch(root,'帆影汇 · 3F 北翼换乘大厅');
-    const k=new TIDE_KIT.Kit(group,0),space=CONTACT3.localSpace();
-    const open=()=>typeof TIDE_MARINA!=='undefined'&&TIDE_MARINA.open();
+    const k=new TIDE_KIT.Kit(group,0),space=localSpace();
     function inside(a,b){
       // 轿厢、楼梯平台和二者的门洞由 BAYRAIL 按梯门开合另行判定。
       if(!group.visible || Math.abs(a)<1.83&&b> -1.68&&b<8.54)return false;
@@ -138,8 +136,8 @@ const TIDE_MARINA_STATION=(()=>{
       stripe(x-.84+d*.22,Z+.23,x-.84,Z,.074,navy);
     }
     // 每件家具都有独立的渲染片段、受损范围和接触面，损毁后可穿行。
-    const prop=(type,X,Z,w,h,d,draw,low=0)=>CITYPARTS.group(type,o=>{
-      parts.push(o);CITYPARTS.bounds(o,X,deck+low,Z,w,h,d);
+    const prop=(type,X,Z,w,h,d,draw,low=0)=>assets.group(type,o=>{
+      parts.push(o);assets.bounds(o,X,deck+low,Z,w,h,d);
       fixtures.push({x:X,z:Z,w,d,tag:type,owner:o});
       k.object(o,()=>k.at(X,deck,Z,0,()=>draw(o)));
     },'station','metro');
@@ -150,53 +148,8 @@ const TIDE_MARINA_STATION=(()=>{
       visitors.push({X,Z,yaw,kind,accessory,seat,phase});
       space.box(X,Z,.34,.34,0,1.58,true,null);
     }
-    let hadVisitors=false;
-    function update(visible,occupied){
-      if(!visible||typeof rat==='undefined'||!rat)return;
-      const tile=CITY3D.TILE||40,X=rat.x/tile,Z=rat.y/tile;
-      const close=occupied||G.inBuilding?.id===form.id&&G.inBuilding.level===doorway.level;
-      const near=close||Math.hypot(X-1296,Z-623)<48;
-      if(!near&&!hadVisitors)return;
-      hadVisitors=near;
-      // 航站楼和主城看不见站厅内的人。接近枢纽时分帧加载角色骨架，
-      // 玩家从商场或电梯直接抵达时仍要看到完整的人群。
-      let budget=close?((typeof Tide!=='undefined'&&Tide.strictVerify)?visitors.length:2):1;
-      const now=G.t||0;
-      for(const p of visitors){
-        if(!near){if(p.node)p.node.visible=false;continue;}
-        if(!p.node&&budget--<=0)continue;
-        if(!p.node){
-          const actor=p.actor=spawnNPC(p.kind,0,0,{seed:npcHash32('marina/3F/'+p.phase)});
-          Object.assign(actor.look,{hasUmb:false,prop:p.accessory,bag:false,
-            phone:p.accessory==='none'&&p.kind!=='chef',scale:Math.min(1.045,actor.look.scale)});
-          if(p.kind==='chef')Object.assign(actor.look,{shirt:ivory,pants:navy,hatKind:'cap',hatColor:tea});
-          actor.look.sig=npcLookKey(actor.look);
-          actor.state='idle';actor.ang=pi/2-p.yaw;actor.vx=actor.vy=0;
-          const model=p.model=RIGHUMAN.createHuman(actor.look);
-          p.node=TIDE_KIT.branch(k.root,'帆影汇 · '+actor.name,p.X,deck,p.Z,p.yaw);
-          p.node.add(model.group);
-          const shade=new TIDE_KIT.Kit(p.node,0);
-          shade.ellipse(0,.006,0,.575,.008,.42,0x243638,'shadow');shade.finish();
-          actor.seatMix=p.seat&&!p.seat.broken&&!p.seat._hidden&&!p.seat.destroyed?1:0;
-          model.update(actor,.016);
-          p.last=now;
-        }
-        p.node.visible=true;
-        const actor=p.actor,dx=X-p.X,dz=Z-p.Z,d2=dx*dx+dz*dz;
-        if(p.last>now)p.last=now;
-        const dt=Math.min(.06,now-p.last);
-        if(dt<=0||dt<(close&&d2<132?0:.05))continue;
-        p.last=now;
-        const watches=occupied&&d2<5.4&&dx*Math.sin(p.yaw)+dz*Math.cos(p.yaw)>0;
-        actor.state=watches?'curious':'idle';
-        actor.lookDown=watches?.72:.102+.077*Math.sin(now*.76+p.phase);
-        actor.lookAngle=watches?Math.atan2(dz,dx):actor.ang+.26*Math.sin(now*.7+p.phase);
-        actor.attention=watches?.23:0;
-        const seatOk=p.seat&&!p.seat.broken&&!p.seat._hidden&&!p.seat.destroyed;
-        actor.seatMix=Math.max(0,Math.min(1,actor.seatMix+(seatOk?1:-1)*dt*2.2));
-        p.model.update(actor,dt);
-      }
-    }
+    const update=makeVisitors(k.root,visitors,deck,doorway.level,
+      {shirt:ivory,pants:navy,hatKind:'cap',hatColor:tea});
     function bench(X,Z,side){
       prop('bench',X,Z,.66,.91,2.46,o=>{
         services.push({owner:o,x:X-side*.22,z:Z,y:deck,half:1.08});
@@ -531,9 +484,9 @@ const TIDE_MARINA_STATION=(()=>{
     const dx=b.x-a.x,dz=b.z-a.z,L=Math.hypot(dx,dz);
     const draw=()=>k.panel([up(a,lo),up(b,lo),up(b,hi),up(a,hi)].map(xyz),[-dz/L,0,dx/L],.022,glass,'glass');
     if(!breakable){draw();return;}
-    CITYPARTS.group('glass',o=>{
+    assets.group('glass',o=>{
       const p=mid(a,b);
-      CITYPARTS.bounds(o,p.x,Math.min(a.y,b.y)+lo,p.z,Math.abs(dx)+.043,
+      assets.bounds(o,p.x,Math.min(a.y,b.y)+lo,p.z,Math.abs(dx)+.043,
         hi-lo+Math.abs(a.y-b.y),Math.abs(dz)+.043);
       const n=Math.ceil(L/.19);
       o.feet=Array.from({length:n+1},(_,i)=>({...lerp(a,b,i/n),r:.087}));
@@ -681,7 +634,7 @@ const TIDE_MARINA_STATION=(()=>{
     }
     function strip(u,y,z,length,power){
       const m=k.matrix.elements;
-      LIGHT3.bar(branch,m[12]+u*m[0]+z*m[8],m[13]+y-.1,m[14]+u*m[2]+z*m[10],
+      lightBar(branch,m[12]+u*m[0]+z*m[8],m[13]+y-.1,m[14]+u*m[2]+z*m[10],
         length*m[0],length*m[2],power,st);
     }
     function platform(side){
@@ -740,8 +693,8 @@ const TIDE_MARINA_STATION=(()=>{
       }
       // 从车门下车时先看到购物袋、客轮和指向步梯的箭头，主站牌只管标站名。
       const emblem=rail.at(st.s,v);
-      CITYPARTS.group('sign',o=>{
-        CITYPARTS.bounds(o,emblem.x,p.y+2.291,emblem.z,
+      assets.group('sign',o=>{
+        assets.bounds(o,emblem.x,p.y+2.291,emblem.z,
           Math.abs(p.dx)*3.145+.144,.879,Math.abs(p.dz)*3.145+.144);
         k.object(o,()=>{
           k.box(0,2.728,side*7.701,3.15,.873,.067,dark,'metal');
@@ -844,4 +797,4 @@ const TIDE_MARINA_STATION=(()=>{
     return branch;
   }
   return {build,stationInterior,fixtures:()=>fixtures};
-})();
+}

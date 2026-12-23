@@ -13,3 +13,13 @@ const MarinaInterior=marinaInterior({
   contacts:CONTACT3,destroyed:CITYDAMAGE.destroyed,ferry:TIDE_MARINA_FERRY,
   garden:TIDE_MARINA_GARDEN,market:TIDE_MARINA_MARKET
 });
+
+const MarinaVisitors=venueVisitors(NpcSafety,CITYDAMAGE.destroyed,CONTACT3.move);
+const TIDE_MARINA_VISITORS=marinaVisitors({
+  visitors:MarinaVisitors,current:CITYGAME.current,benches:TIDE_MARINA_GLASSHOUSE.fixtures,
+  open:TIDE_MARINA.open,railActive:BAYRAIL.active
+});
+const TIDE_MARINA_STATION=marinaStation({
+  assets:CITYPARTS,localSpace:CONTACT3.localSpace,open:TIDE_MARINA.open,lightBar:LIGHT3.bar,
+  makeVisitors:(root,people,deck,level,uniform)=>stationVisitors(root,people,deck,level,MarinaVisitors,uniform)
+});
