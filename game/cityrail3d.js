@@ -1941,7 +1941,7 @@ const BAYRAIL = (function(){
     for(const hub of hubs.values())cabins.set(hub.id,StationEntryModel.build(hub,env,onEntryBearingBroken));
     buildBayCab(env);
     makeTrains(trainCarModel(env));
-    buildStationPlatforms(env,{marina,bayCab,board,pendingPiers,onStationBearingBroken,
+    buildStationPlatforms(env,{parts:CITYPARTS,buildTerminalLink:TIDE_STATION_LINK.build,marina,bayCab,board,pendingPiers,onStationBearingBroken,
       stationFault:BAYTRACK.stationFault,stairPoint,pos,ink,service,ready,number,routeTitle,lineNames,stationCode});
     hud=document.createElement('section');hud.id='bayrail-hud';hud.hidden=true;
     hud.className='crl-choose';hud.setAttribute('aria-label','电梯选层');

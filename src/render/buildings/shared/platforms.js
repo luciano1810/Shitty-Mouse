@@ -3,6 +3,7 @@ function buildStationPlatforms(env,serviceInfo){
   const {city,root,pt,box,segment,post,panel,railContact,captureStation}=env;
   const {marina,bayCab,board,pendingPiers,onStationBearingBroken,stationFault,stairPoint,
     pos,ink,service,ready,number,routeTitle,lineNames,stationCode}=serviceInfo;
+  const {parts,buildTerminalLink}=serviceInfo;
   const {stops,lines,hubOf,lineOf,levelFor}=city.stationIndex;
   const {islandSeats,platformY,start,end,stairV,stringer,beamWidth}=RailSection.station;
   const {spacing}=RailSection.profile;
@@ -18,7 +19,7 @@ function buildStationPlatforms(env,serviceInfo){
     const attached=st.id===TIDE_SITE.terminal.station;
     const collapsible=!st.underground && hub!==marina?.hub && !attached;
     st._shellItems=[];st._parts=[];st._bearings=[];st._brokenBearings=new Set();st._ruined=false;
-    const shellPanels=CITYPARTS.asset('stationShell','station');shellPanels.noIndex=true;
+    const shellPanels=parts.asset('stationShell','station');shellPanels.noIndex=true;
     st._shellPanels=shellPanels;
     if(collapsible){
       for(const rec of pendingPiers.get(st.id)||[]){
@@ -28,11 +29,11 @@ function buildStationPlatforms(env,serviceInfo){
     }
     const useHallBearings=collapsible && (st.atGrade || st._bearings.length<2);
     const stPanel=(text,sub,p,dx,dz,w,h,bg,ink)=>{
-      if(collapsible && !CITYPARTS.current())CITYPARTS.frame(shellPanels,()=>panel(text,sub,p,dx,dz,w,h,bg,ink));
+      if(collapsible && !parts.current())parts.frame(shellPanels,()=>panel(text,sub,p,dx,dz,w,h,bg,ink));
       else panel(text,sub,p,dx,dz,w,h,bg,ink);
     };
     const stPart=(type,fn,scope='street')=>{
-      const o=CITYPARTS.group(type,fn,'station',scope);
+      const o=parts.group(type,fn,'station',scope);
       o.stationId=st.id;
       st._parts.push(o);
       return o;
@@ -67,7 +68,7 @@ function buildStationPlatforms(env,serviceInfo){
     // 各层独立的局部接触面，纵向是沿轨道里程，横向是站台偏移。
     const hall=st.hallSpace=CONTACT3.localSpace();
     const platform=st.platformSpace=CONTACT3.localSpace();
-    if(attached)st.terminalLink=TIDE_STATION_LINK.build(root,platform,p0,p0.y+platformY);
+    if(attached)st.terminalLink=buildTerminalLink(root,platform,p0,p0.y+platformY);
     const floorCut=attached?7.83-hallEdge:0,capCut=attached?8.325-hallEdge:0;
     if(attached)hall.box((left+start)/2,hallEdge-.13,start-left,.14,0,1.16);
     if(st.island){
@@ -84,7 +85,7 @@ function buildStationPlatforms(env,serviceInfo){
     }
     function ceilingBar(a,b){
       LIGHT3.bar(root,(a.x+b.x)/2,(a.y+b.y)/2-.1,(a.z+b.z)/2,
-        b.x-a.x,b.z-a.z,1.18,st,CITYPARTS.current());
+        b.x-a.x,b.z-a.z,1.18,st,parts.current());
     }
     const buildStationBody=()=>{
     for(let i=left;i<right;i+=1.5){
@@ -404,7 +405,7 @@ function buildStationPlatforms(env,serviceInfo){
           }
           // T1 东墙本身是站台背墙，沿墙只保留踢脚和扶手。门洞处两者同时断开。
           if(sharedWall){
-            const cut=TIDE_STATION_LINK.half,back=terminalEdge-.172;
+            const cut=TerminalLink.half,back=terminalEdge-.172;
             const a=i<0?i-lip:Math.max(i-lip,cut),b=i<0?Math.min(i+1+lip,-cut):i+1+lip;
             if(b>a){
               span(a,b,back,platformY+.128,.073,.256,teal);

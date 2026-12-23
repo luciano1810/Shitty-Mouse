@@ -183,7 +183,8 @@ src/render/vehicles/aircraft.js
 src/content/airport/airfield.js
 src/app/airport/airfield.js
 runtime/airport.js
-runtime/airport_staff.js
+src/content/airport/staff.js
+src/sim/npc/airport-staff.js
 runtime/jet_hazard.js
 src/worldgen/vehicles/ferry-plan.js
 src/sim/transit/water/ferry.js
@@ -250,7 +251,10 @@ src/sim/npc/platform-slip.js
 src/render/vehicles/frame.js
 src/sim/npc/passengers.js
 src/app/npc/passengers.js
-runtime/station_link.js
+src/worldgen/buildings/special/airport/station-link.js
+src/sim/transit/rail/station-link.js
+src/render/buildings/special/airport/station-link.js
+src/app/airport/station-link.js
 runtime/marina_station.js
 src/sim/vehicles/train.js
 src/render/buildings/shared/platforms.js
@@ -315,6 +319,7 @@ src/app/encounters/director.js
 src/sim/vehicles/delivery.js
 src/render/vehicles/ebike.js
 src/app/npc/people.js
+src/app/npc/airport-staff.js
 src/app/npc/households.js
 src/app/npc/delivery.js
 src/app/vehicles/delivery.js
