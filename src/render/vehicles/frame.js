@@ -12,5 +12,10 @@ const VehicleFrame=(()=>{
     turn.setFromAxisAngle(normal,yaw-vehicle.rotation.y);
     group.quaternion.copy(vehicle.quaternion).multiply(turn);
   }
-  return {world,local,face};
+  const delta=new THREE.Matrix4(),back=new THREE.Matrix4();
+  function shift(prev,next,turn,dy){
+    return delta.makeRotationY(turn).setPosition(next.x,dy,next.z)
+      .multiply(back.makeTranslation(-prev.x,0,-prev.z));
+  }
+  return {world,local,face,shift};
 })();

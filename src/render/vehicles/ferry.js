@@ -250,14 +250,9 @@ const TIDE_FERRY_ART=(()=>{
     a.finish();
     return plank;
   }
-  function travelers(g){
+  function travelers(g,ferry,inView){
     const guests=people.map((seat,i)=>{
-      const n=spawnNPC(['commuter','tourist','walker','tourist'][i%4],0,0,{seed:npcHash32('vessel-07-'+i)});
-      const shirt=['#bb5a38','#1f7476','#b6a070','#3c6091','#efbd56','#864668','#478373','#e4e7d7'][i%8];
-      Object.assign(n.look,{shirt,hasUmb:false,bag:false,prop:!seat.sit&&i%2?'bag':'none',
-        apron:false,phone:i%3===1,takeaway:seat.sit&&i%5===0,scale:.939+.024*(i%5)});
-      n.look.sig=npcLookKey(n.look);n.state='walk';n.vx=n.vy=0;n.seatMix=+seat.sit;
-      n.bob=i*1.232;n.ang=Math.PI/2-seat.yaw;n.t=0;n.carries=n.look.takeaway;
+      const n=ferryGuest(ferry,seat,i);
       const body=RIGHUMAN.createHuman(n.look),place=branch(g,'潮声号 · 旅客 '+(i+1),seat.u,
         (seat.level?d.roof:d.y)+.003,seat.v,seat.yaw);
       place.add(body.group);
@@ -270,37 +265,17 @@ const TIDE_FERRY_ART=(()=>{
     return (distance,t,accident,bx,bz,by)=>{
       const dt=Math.max(0,Math.min(.12,t-before));
       if(!accident){
-        if(distance>20 && typeof CL3!=='undefined' && !CL3.inView(bx,bz,by+2))return;
+        if(distance>20 && !inView(bx,bz,by+2))return;
         const interval=distance>55?.25:distance>25?.066:0;
         if(interval && t>=before && t-before<interval)return;
       }
       before=t;
       for(const [i,{n,body,seat,place}] of guests.entries()){
-        const k=t*(.55+.056*(i%4))+i*4.31;
-        const beat=(t+i*5.43)%(13+i%4);
-        n.surge=.21*Math.sin(k);
-        n.activity=null;
-        if(!accident){
-          if(n.look.takeaway&&beat<3.7){n.activity='sip';n.activityPhase=beat/3.7;}
-          else if(n.look.phone&&beat<6.6){n.activity='phoneCheck';n.activityPhase=beat/6.6;}
-          else if(seat.sit&&i%4===2&&beat>7){n.activity='doze';n.activityPhase=(beat-7)/(6+i%4);}
-          else if(!seat.sit&&beat>5&&beat<9){n.activity='lookAround';n.activityPhase=(beat-5)/4;}
-        }
-        const r=TIDE_FERRY.passenger(),dx=(r?.u??0)-seat.u,dz=(r?.v??0)-seat.v;
-        const near=r&&Number(r.upper)===seat.level&&dx*dx+dz*dz<4.6&&Math.cos(n.ang)*dx+Math.sin(n.ang)*dz>.2;
-        if(near)n.activity=null;
-        n.attention=near?.31:0;
-        const angle=near?Math.atan2(dz,dx)-n.ang:.31*Math.sin(k*.71);
-        n.gazeOffset=(n.gazeOffset||0)+(clamp(Math.atan2(Math.sin(angle),Math.cos(angle)),-1.01,1.01)-
-          (n.gazeOffset||0))*(1-Math.exp(-dt*6));
-        n.lookDown=near?.56:n.activity==='phoneCheck'?.36:.08+.065*Math.cos(k);
-        n.bob+=dt*(1.87+.06*(i%5));
-        const state=accident?'panic':'walk';
-        n.t=n.state===state?n.t+dt:0;n.state=state;
+        const k=updateFerryGuest(n,i,t,dt,ferry.passenger(),accident);
         if(!seat.sit)place.rotation.y=seat.yaw+Math.sin(k*.42)*.29;
         // A loss of balance starts at a different point in each person's
         // stride. Keep the feet on deck and lean against the initial heel.
-        const heel=accident?TIDE_FERRY.boat().roll||0:0;
+        const heel=accident?ferry.boat().roll||0:0;
         const lean=clamp(-heel*.55+.045*Math.sin(k*3.1),-.39,.28)*clamp(n.t*2.3-i*.053,0,1);
         place.rotation.x=accident?lean*Math.cos(seat.yaw):0;
         place.rotation.z=accident?lean*Math.sin(seat.yaw):0;
@@ -308,7 +283,7 @@ const TIDE_FERRY_ART=(()=>{
       }
     };
   }
-  function build(root){
+  function build(root,ferry,incident,inView,paving){
     const g=branch(root,'F · 潮声号'),k=new Kit(g,0);
     hullShell(k);promenade(k);
     const lamps=[-1,1].map(s=>LIGHT3.fixture(g,s*(d.width*.5+.069),d.y+2.44,d.hinge,.66,5.2,false,1.18));
@@ -318,19 +293,19 @@ const TIDE_FERRY_ART=(()=>{
     // Overhead wayfinding faces the jetty, well above the boarding opening.
     label(k,0,3.394,2.168,3.1,.475,'←   客 舱    A     /     B    客 舱   →','TIDE BAY  ·  FERRY',0,'#114457');
     for(const s of [-1,1])k.cyl(1.196*s,3.673,2.168,.017,.204,ink);
-    d.paving=CR3.walkLayer();k.finish(d.paving,d.y-.002,d.y+.012);
-    const plank=boarding(g),crew=TIDE_CAPSIZE.build(root,g),peopleDraw=travelers(g);
+    d.paving=paving;k.finish(d.paving,d.y-.002,d.y+.012);
+    const plank=boarding(g),crew=ShipwreckView.build(root,g,ferry,incident),peopleDraw=travelers(g,ferry,inView);
     return (b,visible,eye,t)=>{
       g.visible=visible;crew(b,visible);
       if(!visible)return;
-      const sinking=TIDE_CAPSIZE.active();
+      const sinking=incident.active();
       for(const lamp of lamps)lamp.visible=!sinking;
       for(const bar of g.lightBars)bar.disabled=sinking;
       g.position.set(b.x,b.y,b.z);g.rotation.set(b.roll||0,b.yaw,b.pitch||0,'YXZ');
       peopleDraw(Math.hypot(b.x-eye.x,b.z-eye.z),t,sinking,b.x,b.z,b.y);
       wheel.rotation.x=sinking?2*Math.sin(t*7):.086*Math.sin(t*1.14);
       radar.rotation.y=t*1.28;
-      plank.rotation.x=TIDE_FERRY.rampAngle();
+      plank.rotation.x=ferry.rampAngle();
     };
   }
   return {build};

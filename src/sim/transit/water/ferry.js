@@ -3,7 +3,7 @@ function ferryService(site,deck){
   const {ports}=site,stop=24,leg=60,period=leg*2,passage=leg-stop;
   const lip=p=>[p.x,p.z+deck.lip],length=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
   const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
-  const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+  const ease=CityMath.smooth01;
   // Stay outside the airport seawall, including both extremities of the
   // hull. Round the turns and measure the resulting curve in metres.
   // Keep the first 25 m straight so the stern clears the full width of
@@ -52,5 +52,5 @@ function ferryService(site,deck){
     if(dt>0&&prev.berth>=0&&onRamp&&prev.elapsed+dt>=closing)
       heldTime+=Math.max(0,prev.elapsed+dt-closing);
   }
-  return {place,route,period,passage,stop,sample,clock,canCross,open,advance,reset(){heldTime=0;}};
+  return {ports,place,route,period,passage,stop,sample,clock,canCross,open,advance,reset(){heldTime=0;}};
 }

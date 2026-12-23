@@ -51,10 +51,10 @@ function walk(p){
 // The vessel plan and route share one script context in the game. Use that
 // same pair for both the atlas boarding point and the quay clearance survey.
 const ferryContext=vm.createContext({TIDE_SITE});
-for(const file of ['runtime/ferry_plan.js','src/sim/transit/ferry.js','runtime/ferry.js']){
+for(const file of ['src/core/math.js','src/worldgen/vehicles/ferry-plan.js','src/sim/transit/water/ferry.js']){
   vm.runInContext(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),ferryContext,{filename:file});
 }
-const ferry=vm.runInContext('TIDE_FERRY',ferryContext);
+const ferry=vm.runInContext('ferryService(TIDE_SITE,TIDE_VESSEL.deck)',ferryContext);
 const rooms=require('./room_survey.cjs')(c,check,ferry);
 const marina=TIDE_SITE.marina;
 const exchange={address:marina.id,floors:[],gates:[],shops:0,officeLevels:0};

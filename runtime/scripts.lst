@@ -170,9 +170,12 @@ runtime/airfield.js
 runtime/airport.js
 runtime/airport_staff.js
 runtime/jet_hazard.js
-runtime/ferry_plan.js
-src/sim/transit/ferry.js
-runtime/ferry.js
+src/worldgen/vehicles/ferry-plan.js
+src/sim/transit/water/ferry.js
+src/sim/npc/ferry.js
+src/sim/vehicles/capsize.js
+src/sim/vehicles/ferry.js
+src/app/transit/ferry.js
 runtime/marina_ferry.js
 runtime/marina_skin.js
 runtime/marina_gateway.js
@@ -185,9 +188,9 @@ runtime/newbay_skin.js
 runtime/newbay_model.js
 runtime/newbay_interiors.js
 runtime/newbay.js
-runtime/capsize.js
+src/render/vehicles/capsize.js
 runtime/district.js
-runtime/ferry_art.js
+src/render/vehicles/ferry.js
 runtime/island_art.js
 runtime/swarm.js
 runtime/islands.js

@@ -34,7 +34,7 @@ const TIDE_ISLES=(()=>{
     return crossing||active||locked();
   }
   function camera(cam){
-    TIDE_CAPSIZE.camera(cam,TIDE_FERRY.boat());
+    ShipwreckView.camera(cam,TIDE_FERRY.boat(),C3,TIDE_CAPSIZE.accident());
     TIDE_DISTRICT.camera(cam);
     TIDE_SWARM.camera(cam);
   }

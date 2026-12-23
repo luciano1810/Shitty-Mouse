@@ -2251,7 +2251,7 @@ const G3 = (function(){
     if (ratModel && ratModel.group.visible && !catchSeq){
       if(TIDE_RUNAWAY.active())TIDE_RUNAWAY.hero(ratModel.group);
       else if(TIDE_FERRY.riding()){
-        if(TIDE_CAPSIZE.active())TIDE_CAPSIZE.hero(ratModel.group,TIDE_FERRY.boat());
+        if(TIDE_CAPSIZE.active())ShipwreckView.hero(ratModel.group,TIDE_FERRY.boat());
         else window.CONTACT3?.fitStreet(ratModel.group,ratModel.feet);
       }
       else if(G.pipe){
