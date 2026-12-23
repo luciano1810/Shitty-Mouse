@@ -509,7 +509,7 @@ const P3 = (function(){
     const a = {
       kind: 'lid',
       set(v){
-        k = clamp3(v, 0, 1);
+        k = clamp(v, 0, 1);
         g.rotation.x = g.userData.sign * angle * k;
       },
       state(){ return k; }
@@ -552,8 +552,8 @@ const P3 = (function(){
       const tilt=(i+.5)/n*1.55-.62,ca=Math.cos(tilt),sa=Math.sin(tilt);
       const at=(r,w,h)=>new THREE.Vector3((r*ca-h*sa)*c-s*w,r*sa+h*ca,(r*ca-h*sa)*s+c*w);
       const base=at(.56,0,.02),l=at(.88,-.24,.09),r=at(.86,.24,.07);
-      const tip=at(.99+hash3(i,variant+9)*.05,.04,-.03);
-      const light=.88+.13*hash3(i,variant+2);
+      const tip=at(.99+hash(i,variant+9)*.05,.04,-.03);
+      const light=.88+.13*hash(i,variant+2);
       puffFacet(base,tip,l,light);
       puffFacet(base,r,tip,light*.96);
       puffFacet(l,tip,r,light*.90);
@@ -1323,7 +1323,7 @@ const P3 = (function(){
     for (let i = 0; i < objs.length; i++){
       const o = objs[i];
       if (!o || o.kind !== 'lamp') continue;
-      cand.push({ o: o, h: hash3((o.x | 0) + 7, (o.y | 0) + 13) });
+      cand.push({ o: o, h: hash((o.x | 0) + 7, (o.y | 0) + 13) });
     }
     cand.sort((a, b) => a.h - b.h);
     const out = [];
@@ -1569,14 +1569,14 @@ const P3 = (function(){
       g.beginPath(); g.moveTo(x, y);
       const steps = 5 + (i % 4);
       for (let k = 0; k < steps; k++){
-        a += (hash3(i * 7 + k, k * 11 + 3) - 0.5) * 1.15;
-        const len = 5 + hash3(k + 2, i + 9) * 9;
+        a += (hash(i * 7 + k, k * 11 + 3) - 0.5) * 1.15;
+        const len = 5 + hash(k + 2, i + 9) * 9;
         x += Math.cos(a) * len; y += Math.sin(a) * len;
         g.lineTo(x, y);
         if (k === 2 || k === 4){
           g.moveTo(x, y);
-          g.lineTo(x + Math.cos(a + 0.9) * (5 + hash3(i, k) * 7),
-                   y + Math.sin(a + 0.9) * (5 + hash3(i, k) * 7));
+          g.lineTo(x + Math.cos(a + 0.9) * (5 + hash(i, k) * 7),
+                   y + Math.sin(a + 0.9) * (5 + hash(i, k) * 7));
           g.moveTo(x, y);
         }
       }
@@ -1588,8 +1588,8 @@ const P3 = (function(){
     }
     /* 一点灰白灰烬，避免整块死黑 */
     for (let i = 0; i < 40; i++){
-      g.fillStyle = 'rgba(190,180,168,' + (0.025 + hash3(i, 5) * 0.05) + ')';
-      g.fillRect(hash3(i, 1) * S, hash3(i, 2) * S, 1 + (i % 3), 1);
+      g.fillStyle = 'rgba(190,180,168,' + (0.025 + hash(i, 5) * 0.05) + ')';
+      g.fillRect(hash(i, 1) * S, hash(i, 2) * S, 1 + (i % 3), 1);
     }
     const t = new THREE.CanvasTexture(c);
     t.encoding = THREE.sRGBEncoding;
@@ -1614,10 +1614,10 @@ const P3 = (function(){
     g.beginPath(); g.arc(S / 2, S / 2, S * 0.40, 0, PI * 2); g.stroke();
     /* 溅起的小水珠，让环不是一圈规整的圆 */
     for (let i = 0; i < 26; i++){
-      const a = hash3(i, 7) * PI * 2;
-      const r = S * (0.40 + hash3(i, 3) * 0.10);
-      const rr = 1.2 + hash3(i, 5) * 3.2;
-      g.fillStyle = 'rgba(205,235,255,' + (0.22 + hash3(i, 9) * 0.34) + ')';
+      const a = hash(i, 7) * PI * 2;
+      const r = S * (0.40 + hash(i, 3) * 0.10);
+      const rr = 1.2 + hash(i, 5) * 3.2;
+      g.fillStyle = 'rgba(205,235,255,' + (0.22 + hash(i, 9) * 0.34) + ')';
       g.beginPath();
       g.arc(S / 2 + Math.cos(a) * r, S / 2 + Math.sin(a) * r, rr, 0, PI * 2);
       g.fill();
@@ -1691,16 +1691,16 @@ const P3 = (function(){
       g.lineWidth = 1.1;
       g.beginPath(); g.moveTo(x, y);
       for (let k = 0; k < 4; k++){
-        a += (hash3(i, k) - 0.5) * 0.8;
-        x += Math.cos(a) * (6 + hash3(k, i) * 8);
-        y += Math.sin(a) * (6 + hash3(k, i) * 8);
+        a += (hash(i, k) - 0.5) * 0.8;
+        x += Math.cos(a) * (6 + hash(k, i) * 8);
+        y += Math.sin(a) * (6 + hash(k, i) * 8);
         g.lineTo(x, y);
       }
       g.stroke();
     }
     for (let i = 0; i < 30; i++){
-      g.fillStyle = 'rgba(170,158,142,' + (0.03 + hash3(i, 4) * 0.06) + ')';
-      g.fillRect(hash3(i, 1) * S, hash3(i, 2) * S, 1 + (i % 2), 1);
+      g.fillStyle = 'rgba(170,158,142,' + (0.03 + hash(i, 4) * 0.06) + ')';
+      g.fillRect(hash(i, 1) * S, hash(i, 2) * S, 1 + (i % 2), 1);
     }
     const t = new THREE.CanvasTexture(c);
     t.encoding = THREE.sRGBEncoding;
@@ -1733,7 +1733,7 @@ const P3 = (function(){
     GROUND.head++;
     const s = Math.max(0.7, (r || 1) * 1.25);
     _p.set(x, y === undefined ? 0.019 : y, z);
-    _q.setFromEuler(_e.set(-PI / 2, hash3((x * 10) | 0, (z * 10) | 0) * PI, 0));
+    _q.setFromEuler(_e.set(-PI / 2, hash((x * 10) | 0, (z * 10) | 0) * PI, 0));
     _s.set(s, s * 0.72, 1);
     _m4.compose(_p, _q, _s);
     GROUND.mesh.setMatrixAt(slot, _m4);
@@ -2164,7 +2164,7 @@ const P3 = (function(){
     const sx = Math.max(0.55, Math.min(1.9, sw / tpl.w));
     const sz = Math.max(0.55, Math.min(1.9, sh / tpl.h));
     const syScale = Math.max(0.18, Math.min(1.4, opts.sy === undefined ? 1 : opts.sy));
-    const yaw = C0.exact ? 0 : (hash3((o.x | 0) * 3 + 1, (o.y | 0) * 7 + 5) * PI * 2);
+    const yaw = C0.exact ? 0 : (hash((o.x | 0) * 3 + 1, (o.y | 0) * 7 + 5) * PI * 2);
 
     let x, z, y, vx = 0, vy = 0, vz = 0, spin = 0;
     const th = o.thrown;
@@ -2188,8 +2188,8 @@ const P3 = (function(){
       x: x, z: z, y: y, baseY: baseY,
       vx: vx, vy: vy, vz: vz,
       q: new THREE.Quaternion(_q.x, _q.y, _q.z, _q.w),
-      wx: (hash3(slot + 3, 7) - 0.5) * spin * 2,
-      wy: (hash3(slot + 9, 2) - 0.5) * spin * 2,
+      wx: (hash(slot + 3, 7) - 0.5) * spin * 2,
+      wy: (hash(slot + 9, 2) - 0.5) * spin * 2,
       wz: spin,
       sx: sx, sy: syScale, sz: sz,
       half: { x: tpl.half.x * sx, y: tpl.half.y * syScale, z: tpl.half.z * sz },
@@ -2419,7 +2419,7 @@ const P3 = (function(){
       const sh = Number(o.h) > 0 ? Number(o.h) : 1;
       const cx = (Number(o.x) || 0) + sw / 2;
       const cz = (Number(o.y) || 0) + sh / 2;
-      const seed = hash3((o.x | 0) * 7 + 3, (o.y | 0) * 11 + 5);
+      const seed = hash((o.x | 0) * 7 + 3, (o.y | 0) * 11 + 5);
       const L = {
         o: o, i: i, x: cx, z: cz,
         yaw: 0, tiltX: 0, tiltZ: 0, tiltTX: 0, tiltTZ: 0,
@@ -2468,7 +2468,7 @@ const P3 = (function(){
     let k = base + 0.08 * beat;
     /* 偶发压暗：用离散时间片产生“接触不良”的跳变 */
     const slot = Math.floor(t * 11.0 + L.phase * 7);
-    const r = hash3(slot, (L.i + 3) * 13);
+    const r = hash(slot, (L.i + 3) * 13);
     if (r < 0.18) k *= 0.12;
     else if (r < 0.28) k *= 0.45;
     return Math.max(0, Math.min(1.15, k));
@@ -2480,10 +2480,10 @@ const P3 = (function(){
     if (!L.damaged){
       L.damaged = true;
       L.t = 0;
-      L.tiltTX = (hash3(L.i * 3 + 1, 7) - 0.5) * 0.30 * Math.min(1.6, 0.5 + power * 0.5);
-      L.tiltTZ = (hash3(L.i * 5 + 2, 11) - 0.5) * 0.34 * Math.min(1.6, 0.5 + power * 0.5);
-      L.offAt = power > 0.9 ? (2.5 + hash3(L.i, 9) * 7) : (9 + hash3(L.i, 9) * 14);
-      L.off = power > 1.15 && hash3(L.i + 17, L.o ? (L.o.x | 0) : 1) < 0.55;
+      L.tiltTX = (hash(L.i * 3 + 1, 7) - 0.5) * 0.30 * Math.min(1.6, 0.5 + power * 0.5);
+      L.tiltTZ = (hash(L.i * 5 + 2, 11) - 0.5) * 0.34 * Math.min(1.6, 0.5 + power * 0.5);
+      L.offAt = power > 0.9 ? (2.5 + hash(L.i, 9) * 7) : (9 + hash(L.i, 9) * 14);
+      L.off = power > 1.15 && hash(L.i + 17, L.o ? (L.o.x | 0) : 1) < 0.55;
       LAMP.matDirty = true;
     } else {
       L.tiltTX *= 1.15;
@@ -2655,10 +2655,10 @@ const P3 = (function(){
     const cols = [C.greenD, C.green, C.greenL, C.leaf, C.green];
     for(let i=0;i<12;i++){
       const a=i*2.3999,ring=i<7;
-      const dist=ring?.69+hash3(i,8)*.19:.22+hash3(i,6)*.32;
-      const size=ring?.594+hash3(i,7)*.16:.711;
+      const dist=ring?.69+hash(i,8)*.19:.22+hash(i,6)*.32;
+      const size=ring?.594+hash(i,7)*.16:.711;
       bc.add(leafyCrown(i%2),cols[(i+2)%cols.length],'rough',
-        Math.cos(a)*dist,(ring?3.29:3.96)+hash3(i,11)*.41,Math.sin(a)*dist,
+        Math.cos(a)*dist,(ring?3.29:3.96)+hash(i,11)*.41,Math.sin(a)*dist,
         i*.21,a,0,size*1.13,size*.972,size);
     }
     bc.add(leafyCrown(1),0x517543,'rough',-.04,4.353,0,0,.43,0,.758,.689,.65);
@@ -2687,13 +2687,13 @@ const P3 = (function(){
       const sh = Number(o.h) > 0 ? Number(o.h) : 1;
       const T = {
         o: o, i: i, x: (Number(o.x) || 0) + sw / 2, z: (Number(o.y) || 0) + sh / 2,
-        s: 0.86 + hash3((o.x | 0) + 3, (o.y | 0) + 9) * 0.30,
-        yaw: hash3((o.x | 0) + 7, (o.y | 0) + 1) * PI * 2,
-        amp: 0, t: 0, phase: hash3(i, 5) * PI * 2
+        s: 0.86 + hash((o.x | 0) + 3, (o.y | 0) + 9) * 0.30,
+        yaw: hash((o.x | 0) + 7, (o.y | 0) + 1) * PI * 2,
+        amp: 0, t: 0, phase: hash(i, 5) * PI * 2
       };
       TREE.list.push(T);
       trunk.setMatrixAt(i, zero); canopy.setMatrixAt(i, zero);
-      _c.setRGB(0.92 + hash3(i, 2) * 0.16, 0.92 + hash3(i, 4) * 0.16, 0.92 + hash3(i, 6) * 0.14);
+      _c.setRGB(0.92 + hash(i, 2) * 0.16, 0.92 + hash(i, 4) * 0.16, 0.92 + hash(i, 6) * 0.14);
       canopy.setColorAt(i, _c);
     }
     trunk.instanceMatrix.needsUpdate = true;
@@ -2723,7 +2723,7 @@ const P3 = (function(){
         T.amp = Math.min(0.24, T.amp + 0.06 + k * 0.14 * Math.min(1.3, power || 1));
         if (wasStill) T.t = 0;
         const n = 2 + Math.round(k * 5);
-        emitBits(T.x + (hash3(i, 7) - 0.5) * 0.8, 3.78, T.z + (hash3(i, 9) - 0.5) * 0.8, n, {
+        emitBits(T.x + (hash(i, 7) - 0.5) * 0.8, 3.78, T.z + (hash(i, 9) - 0.5) * 0.8, n, {
           colors: [0x2f4a26, 0x3f5f2e, 0x557338, 0x2a3f22],
           speed: 1.4, up: 0.35, size: 0.045, life: 7
         });
@@ -2833,7 +2833,7 @@ const P3 = (function(){
     /* 再补一些散点，让长街中段也有招牌 */
     for (let i = 0; i < free.length && chosen.length < 26; i++){
       const f = free[i];
-      if (hash3(f.x * 7 + 3, f.y * 11 + 5) > 0.22) continue;
+      if (hash(f.x * 7 + 3, f.y * 11 + 5) > 0.22) continue;
       if (valid(f)) chosen.push(f);
     }
     if (!chosen.length) return null;
@@ -2860,7 +2860,7 @@ const P3 = (function(){
     SIGNS.list.length = 0;
     for (let i = 0; i < chosen.length; i++){
       const f = chosen[i];
-      const seed = hash3(f.x * 3 + 1, f.y * 5 + 2);
+      const seed = hash(f.x * 3 + 1, f.y * 5 + 2);
       SIGNS.list.push({
         x: f.x + 0.5, z: f.y + 0.5,
         yaw: (seed * 4 | 0) * PI / 2 + (seed - 0.5) * 0.25,
@@ -2991,10 +2991,10 @@ const P3 = (function(){
     if (dKinds[o.kind]){
       dynSpawn(o, {
         x: c.x, z: c.z, baseY: 0,
-        vx: (hash3((o.x | 0) + 1, (o.y | 0) + 7) - 0.5) * 1.8,
-        vz: (hash3((o.x | 0) + 5, (o.y | 0) + 3) - 0.5) * 1.8,
-        vy: 0.8 + hash3(o.x | 0, o.y | 0) * 1.6,
-        spin: (hash3(o.x | 0, o.y | 0) - 0.5) * 7,
+        vx: (hash((o.x | 0) + 1, (o.y | 0) + 7) - 0.5) * 1.8,
+        vz: (hash((o.x | 0) + 5, (o.y | 0) + 3) - 0.5) * 1.8,
+        vy: 0.8 + hash(o.x | 0, o.y | 0) * 1.6,
+        spin: (hash(o.x | 0, o.y | 0) - 0.5) * 7,
         bx: c.x, bz: c.z
       });
     }

@@ -92,7 +92,7 @@ const F3 = (function(){
     FLAPS.push({ mesh: m, ph: FLAPS.length * 1.9 });
   }
 
-  function clamp3(v, a, b){
+  function clamp(v, a, b){
     v = Number(v);
     if (!isFinite(v)) v = a;
     return v < a ? a : (v > b ? b : v);
@@ -134,7 +134,7 @@ const F3 = (function(){
     const a = {
       kind: kind,
       set(v){
-        k = clamp3(v, 0, 1);
+        k = clamp(v, 0, 1);
         for (const g of gs) g.rotation[axis] = g.userData.sign * angle * k;
       },
       state(){ return k; }
@@ -896,7 +896,7 @@ const F3 = (function(){
     return dim(base,.95+.017*((K.seed+i*3)%7));
   }
   function stairFlight(K,metal){
-    const {run:L,width:D,steps:n,rise:H,deck,span}=OLDSTAIRS3.shape(K.o);
+    const {run:L,width:D,steps:n,rise:H,deck,span}=OldStairs.shape(K.o);
     const step=L/n,rise=H/n,slope=Math.atan2(H,L),length=Math.hypot(H,L);
     const tilt=K.alongX?{rz:slope}:{rx:-slope};
     const rail=metal?C.metalL:C.woodD;
@@ -1266,7 +1266,7 @@ const F3 = (function(){
 
   FURN.stairs = function(K){
     if(K.o.to!==0){stairFlight(K,false);return;}
-    const {run:L,width:D}=OLDSTAIRS3.shape(K.o);
+    const {run:L,width:D}=OldStairs.shape(K.o);
     // 楼板已为梯井开口，从这里能直接看见下方同一跑木踏步。
     K.lbox(.056,D,.024,C.woodL,L/2+.017,0,.012);
     for(const s of [-1,1]){
@@ -1577,7 +1577,7 @@ const F3 = (function(){
       const a={
         kind:'drawer',
         set(v){
-          k=clamp3(v,0,1);
+          k=clamp(v,0,1);
           const off=.115+.354*k;
           g.position.set(x+(along?t:off),.94+.039*k,z+(along?off:t));
         },
@@ -1777,7 +1777,7 @@ const F3 = (function(){
     const p = Math.min(2.2, (Number(blast && blast.power) || 1) * 0.9);
     spawnFurn(o, floor, {
       vx: dx * (2.2 + p), vz: dz * (2.2 + p), vy: 1.5 + p,
-      spin: (hash3((o.x | 0) + 3, (o.y | 0) + 7) - 0.5) * 7
+      spin: (hash((o.x | 0) + 3, (o.y | 0) + 7) - 0.5) * 7
     });
     furnBits(o, floor, 5, p);
     F3ST.tipped++;

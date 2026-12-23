@@ -263,7 +263,7 @@ const CI3 = (function(){
     group.position.set(0, plan.floorY, 0);
     if(plan.airport){
       CONTACT3.beginRoom(plan);
-      LANDING3.setup(plan);
+      LANDING3.setup(plan,CONTACT3.wall);
       plan.panels=new Map();plan.slabs=[];
       yield;
       const landing=new Batch();
@@ -290,8 +290,8 @@ const CI3 = (function(){
     const batch = new Batch();
     if(!plan.newBay)buildFloor(plan, group, batch);
     yield;
-    window.CONTACT3?.beginRoom(plan);
-    LANDING3.setup(plan);
+    CONTACT3.beginRoom(plan);
+    LANDING3.setup(plan,CONTACT3.wall);
     plan.panels=new Map();
     batch.shellPlan=plan;
     let updateMarina;

@@ -2076,7 +2076,7 @@ const CITYGAME = (function(){
       const e=c.entry;
       const span=c.stun?0:dt*c.def.speed/TILE;
       if(e.u==null){
-        const start=a.from?s.run:0,p=OLDSTAIRS3.point(s,start,0);
+        const start=a.from?s.run:0,p=OldStairs.point(s,start,0);
         const d=Math.hypot(p.x-c.x/TILE,p.z-c.y/TILE);
         if(d>span){
           const t=span/d;
@@ -2089,7 +2089,7 @@ const CITYGAME = (function(){
       e.u+=clamp(u-e.u,-speed,speed);
       const offset=e.u>s.run+.19?v:clamp(v,-s.side+.17,s.side-.17);
       e.v+=clamp(offset-e.v,-span,span);
-      const p=OLDSTAIRS3.point(s,e.u,e.v);
+      const p=OldStairs.point(s,e.u,e.v);
       follow(c,p.x*TILE,p.z*TILE,p.y,dt);
     }
   }

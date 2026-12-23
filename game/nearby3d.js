@@ -120,7 +120,7 @@ const NEAR3=(()=>{
       // Hand-built surfaces have their own details. No upstairs litter,
       // ants on the remote beach or grass coming through a concrete floor.
       if(!indoor&&(TIDE_SITE.designed(i+.5,j+.5)||TIDE_SITE.airfield(i+.5,j+.5)))continue;
-      const h=(a)=>hash3(i*19+seed+a,j*47+a*31);
+      const h=(a)=>hash(i*19+seed+a,j*47+a*31);
       const x=i+.16+.68*h(7),z=j+.16+.68*h(9);
       const y=(indoor?floor:CITYGAME.groundYAt(x*40,z*40))+.005;
       const walls=[grid[j-1]?.[i],grid[j]?.[i+1],grid[j+1]?.[i],grid[j]?.[i-1]];

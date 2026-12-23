@@ -19,7 +19,7 @@ function readWorld(){
   const context=vm.createContext({G:{floor:0,inBuilding:false},window:{addEventListener(){}},
     CITY3D:{COLS:99,ROWS:94,roadSpansX:[],roadSpansY:[],allBuildings:[],LEGACY:{x1:98,y1:93},catalog:new (require('../src/worldgen/buildings/catalog.js'))()},CONTACT3:{}, // Select the actual 3D forecourt, parking and entrance rules.
     clamp:(v,lo,hi)=>Math.min(hi,Math.max(lo,v))});
-  for(const file of ['../src/core/units.js','../src/sim/world/grid.js','../src/app/world/terrain.js','../src/worldgen/oldtown.js','../src/worldgen/buildings/special/oldtown/designs.js','../src/worldgen/buildings/special/oldtown/rooms.js','../src/worldgen/buildings/special/oldtown/blocks.js','oldstairs3d.js']){
+  for(const file of ['../src/core/units.js','../src/sim/world/grid.js','../src/app/world/terrain.js','../src/worldgen/oldtown.js','../src/worldgen/buildings/special/oldtown/designs.js','../src/worldgen/buildings/special/oldtown/rooms.js','../src/worldgen/buildings/special/oldtown/blocks.js','../src/worldgen/buildings/special/oldtown/stairs.js']){
     const filename=path.join(__dirname,'../game',file);
     vm.runInContext(fs.readFileSync(filename,'utf8'),context,{filename});
   }
@@ -36,7 +36,7 @@ function readWorld(){
         const items=CITY_OBJS.slice(start);
         const inside=items.filter(o=>o.x>=b.ix0&&o.x<=b.ix1&&o.y>=b.iy0&&o.y<=b.iy1);
         const esc=inside.find(o=>o.kind==='escalator');
-        shops[i+','+j]={kind,b,inside,items,bottom,flight:esc&&OLDSTAIRS3.shape(esc)};
+        shops[i+','+j]={kind,b,inside,items,bottom,flight:esc&&OldStairs.shape(esc)};
         continue;
       }
       const b=RESIDENCES[n];

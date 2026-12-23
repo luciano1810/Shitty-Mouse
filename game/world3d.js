@@ -96,7 +96,7 @@ const W3 = (function(){
     g.fillStyle = baseColor(ch);
     g.fillRect(px, py, s, s);
 
-    const v = 0.88 + hash3(x, y) * 0.24;
+    const v = 0.88 + hash(x, y) * 0.24;
 
     if (ch === '.' || ch === '*' || ch === 'w' || ch === 'b' || ch === 'h2' ||
         ch === 'c2' || ch === 'c' || ch === 'a' || ch === 'x'){
@@ -107,7 +107,7 @@ const W3 = (function(){
     } else if (ch === ',' || ch === 'k2'){
       const hs = s / 2;
       for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++){
-        const vv = 0.9 + hash3(x * 2 + i, y * 2 + j) * 0.18;
+        const vv = 0.9 + hash(x * 2 + i, y * 2 + j) * 0.18;
         g.fillStyle = shade(baseColor(ch), vv);
         g.fillRect(px + i * hs, py + j * hs, hs, hs);
       }
@@ -138,14 +138,14 @@ const W3 = (function(){
          大尺度的补丁用连续的正弦，跨格子不产生缝 */
       const patch = 0.955 + 0.035 * Math.sin(x * 0.21 + y * 0.13) +
                     0.022 * Math.sin(x * 0.061 - y * 0.097);
-      g.fillStyle = shade(baseColor(ch), patch + (hash3(x, y) - 0.5) * 0.05);
+      g.fillStyle = shade(baseColor(ch), patch + (hash(x, y) - 0.5) * 0.05);
       g.fillRect(px, py, s, s);
       for (let i = 0; i < 18; i++){
         g.fillStyle = 'rgba(160,165,180,' + (0.010 + Math.random() * 0.026) + ')';
         g.fillRect(px + Math.random() * s, py + Math.random() * s, 1, 1);
       }
       /* 车辙：沿路一向的长条暗痕，湿路面才有的反光条纹底子 */
-      const tr = hash3(x + 3, y + 9);
+      const tr = hash(x + 3, y + 9);
       if (tr < 0.16){
         g.fillStyle = 'rgba(10,12,16,' + (0.10 + tr * 0.5) + ')';
         g.fillRect(px + 2, py + s * 0.24, s - 4, s * 0.16);
@@ -158,7 +158,7 @@ const W3 = (function(){
     } else if (ch === 'y' || ch === 't'){
       const hs = s / 2;
       for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++){
-        const vv = 0.85 + hash3(x * 2 + i + 3, y * 2 + j + 5) * 0.22;
+        const vv = 0.85 + hash(x * 2 + i + 3, y * 2 + j + 5) * 0.22;
         g.fillStyle = shade(baseColor(ch), vv);
         g.fillRect(px + i * hs, py + j * hs, hs, hs);
         // 院砖接缝与浅色倒角边
@@ -168,7 +168,7 @@ const W3 = (function(){
         g.fillStyle = 'rgba(255,252,240,.055)';
         g.fillRect(px + i * hs + 1, py + j * hs + 1, hs - 2, 1.1);
       }
-      if (hash3(x + 11, y + 7) < 0.20){
+      if (hash(x + 11, y + 7) < 0.20){
         g.fillStyle = 'rgba(20,22,26,.22)';
         g.beginPath();
         g.ellipse(px + s * 0.5, py + s * 0.55, s * 0.34, s * 0.2, 0.6, 0, Math.PI * 2);
@@ -400,7 +400,7 @@ const W3 = (function(){
         const ch = row[x];
         if (!WET_KINDS.has(ch)) continue;
         /* 用格坐标做稳定采样：每次重建水坑位置一致，不会“游走” */
-        const pick = hash3(x * 5 + 1, y * 7 + 3);
+        const pick = hash(x * 5 + 1, y * 7 + 3);
         const lim = ch === '=' ? 0.055 : (ch === 'y' ? 0.042 : 0.022);
         if (pick > lim) continue;
         const rnd = rng3(((x * 73856093) ^ (y * 19349663) ^ 0x9e3779b9) >>> 0);
@@ -492,7 +492,7 @@ const W3 = (function(){
   }
 
   function wallColor(x, y, ch, style){
-    const r = hash3(x * 3 + 7, y * 5 + 11);
+    const r = hash(x * 3 + 7, y * 5 + 11);
     const pal = STYLE_COL[style] || STYLE_COL.concrete;
     const c = new THREE.Color(ch === 'V' ? 0x8e7f70 : pal);
     c.multiplyScalar(0.86 + r * 0.22);
@@ -511,7 +511,7 @@ const W3 = (function(){
       m.makeScale(t.w,1,t.d).setPosition(t.x+.5,baseY+h/2,t.y+.5);
       mesh.setMatrixAt(i, m);
       const c = material===houseMat || material===atticMat
-        ? new THREE.Color(0xfffcf5).multiplyScalar(.976+hash3(t.x,t.y)*.026)
+        ? new THREE.Color(0xfffcf5).multiplyScalar(.976+hash(t.x,t.y)*.026)
         : wallColor(t.x, t.y, t.ch, t.style);
       t.col = c.clone();
       t.mesh = mesh;
@@ -656,9 +656,9 @@ const W3 = (function(){
       g.moveTo(32, 48);
       let x = 32, y = 48, a = (i / 7) * Math.PI * 2;
       for (let k = 0; k < 4; k++){
-        a += (hash3(i, k) - 0.5) * 0.8;
-        x += Math.cos(a) * (5 + hash3(k, i) * 7);
-        y += Math.sin(a) * (5 + hash3(k, i) * 7);
+        a += (hash(i, k) - 0.5) * 0.8;
+        x += Math.cos(a) * (5 + hash(k, i) * 7);
+        y += Math.sin(a) * (5 + hash(k, i) * 7);
         g.lineTo(x, y);
       }
       g.stroke();
@@ -692,9 +692,9 @@ const W3 = (function(){
           const nx = x + d.dx, ny = y + d.dy;
           const nch = (grid[ny] || [])[nx];
           if (!OUTDOOR.has(nch)) continue;
-          const r = hash3(x * 13 + d.dx * 3, y * 17 + d.dy * 5);
+          const r = hash(x * 13 + d.dx * 3, y * 17 + d.dy * 5);
           if (r > 0.24) continue;
-          const wy = 1.55 + hash3(x, y) * 0.55;
+          const wy = 1.55 + hash(x, y) * 0.55;
           items.push({
             x, y, d, r, wy,
             wx: x + d.ox, wz: y + d.oz,
@@ -730,7 +730,7 @@ const W3 = (function(){
       m.compose(_p3(it.wx, it.wy, it.wz), q, _s3(1, 1, 1));
       base.setMatrixAt(i, m);
       const warm = 0.82 + it.r * 1.25;
-      col.setRGB(warm, warm * (0.84 + hash3(i, 3) * 0.14), warm * (0.68 + hash3(i, 5) * 0.22));
+      col.setRGB(warm, warm * (0.84 + hash(i, 3) * 0.14), warm * (0.68 + hash(i, 5) * 0.22));
       base.setColorAt(i, col);
     }
     base.instanceMatrix.needsUpdate = true;
@@ -739,7 +739,7 @@ const W3 = (function(){
     /* 剪影层：只给一部分窗户，避免每扇窗都站着同一个人 */
     const sil = [];
     for (let i = 0; i < items.length; i++){
-      if (hash3(items[i].x * 31 + 5, items[i].y * 17 + 3) < 0.42) sil.push(items[i]);
+      if (hash(items[i].x * 31 + 5, items[i].y * 17 + 3) < 0.42) sil.push(items[i]);
     }
     let silMesh = null;
     if (sil.length){
@@ -990,9 +990,9 @@ const W3 = (function(){
       /* 记录这一格墙的所有立面小件：墙被打穿时整段藏掉，避免悬空 */
       b.beginObj(t);
       /* 屋顶水箱：每格最多一个，按哈希稀疏摆放 */
-      if (hash3(t.x * 5 + 1, t.y * 7 + 3) < 0.022 && style !== 'neon'){
+      if (hash(t.x * 5 + 1, t.y * 7 + 3) < 0.022 && style !== 'neon'){
         const ty = roofTop(cx,cz);
-        const rr = 0.34 + hash3(t.x, t.y) * 0.16;
+        const rr = 0.34 + hash(t.x, t.y) * 0.16;
         const site=api.roofAt(cx,cz);
         if(site)ROOFS3.item(site,'tank',cx,cz,rr*2,rr*2,ty+.87).wall=t;
         b.add(GEO.cyl, style === 'wood' ? C.wood : C.rust, style === 'wood' ? 'wood' : 'metal', cx, ty + 0.42, cz, 0, 0, 0, rr, 0.78, rr);
@@ -1017,8 +1017,8 @@ const W3 = (function(){
           continue;
         }
         if (facadeStats.count > 620) continue;
-        const r = hash3(t.x * 17 + di * 37, t.y * 23 + di * 11);
-        const rs = hash3(t.x * 5 + di * 3, t.y * 9 + di * 7);
+        const r = hash(t.x * 17 + di * 37, t.y * 23 + di * 11);
+        const rs = hash(t.x * 5 + di * 3, t.y * 9 + di * 7);
         const fx = cx + d.nx * 0.515;
         const fz = cz + d.nz * 0.515;
         const ox = d.tx, oz = d.tz;
@@ -1113,12 +1113,12 @@ const W3 = (function(){
           facadeStats.count++;
         } else if (r < 0.160){
           /* 涂鸦 / 海报 */
-          if (hash3(t.x + 2, t.y + 8) < 0.58){
-            sign(hash3(t.x, t.y) < 0.5 ? 2 : 3,
-              fx + d.nx * 0.012, 0.62 + hash3(t.x, t.y) * 0.28, fz + d.nz * 0.012, d.ry,
-              0.82 + hash3(t.x, t.y + 1) * 0.30, 0.44 + hash3(t.x + 1, t.y) * 0.16);
+          if (hash(t.x + 2, t.y + 8) < 0.58){
+            sign(hash(t.x, t.y) < 0.5 ? 2 : 3,
+              fx + d.nx * 0.012, 0.62 + hash(t.x, t.y) * 0.28, fz + d.nz * 0.012, d.ry,
+              0.82 + hash(t.x, t.y + 1) * 0.30, 0.44 + hash(t.x + 1, t.y) * 0.16);
           } else {
-            sign(1 + ((hash3(t.x, t.y) * 3) | 0) * 2,
+            sign(1 + ((hash(t.x, t.y) * 3) | 0) * 2,
               fx + d.nx * 0.012, 1.04, fz + d.nz * 0.012, d.ry, 0.46, 0.62);
           }
           facadeStats.signs++;
@@ -1137,7 +1137,7 @@ const W3 = (function(){
 
         /* 店面/霓虹：大玻璃、雨棚、店招、霓虹条。用独立哈希稀疏化，
            否则一条街会变成连排大排档 */
-        const shopR = hash3(t.x * 29 + di * 7, t.y * 31 + di * 13);
+        const shopR = hash(t.x * 29 + di * 7, t.y * 31 + di * 13);
         if ((style === 'shop' || style === 'neon') && road && shopR < 0.24){
           const warm = style === 'neon' ? 0x59e0c0 : 0xffc07a;
           /* 店面：黑框 + 暖光橱窗 + 竖棂 + 柜台剪影 + 雨棚 + 店招 */
@@ -1208,7 +1208,7 @@ const W3 = (function(){
   /* 稳定的彩色布条：避免每帧 Math.random */
   function k3hashC(a, b){
     const cols = [0x6a5a62, 0x80453e, 0x3f5a7a, 0xa89468, 0x4a6c36, 0x8a4f34];
-    return cols[(hash3(a, b) * cols.length) | 0];
+    return cols[(hash(a, b) * cols.length) | 0];
   }
 
   /* =========================================================
@@ -1221,9 +1221,9 @@ const W3 = (function(){
     g.clearRect(0, 0, S, S);
     /* 斑驳的薄雪：不是一整张白纸，而是许多软边雪团 + 露出的深色缝隙 */
     for (let i = 0; i < 26; i++){
-      const x = hash3(i, 1) * S, y = hash3(i, 2) * S;
-      const r = 5 + hash3(i, 3) * 15;
-      const a = 0.18 + hash3(i, 4) * 0.30;
+      const x = hash(i, 1) * S, y = hash(i, 2) * S;
+      const r = 5 + hash(i, 3) * 15;
+      const a = 0.18 + hash(i, 4) * 0.30;
       const gr = g.createRadialGradient(x, y, 1, x, y, r);
       gr.addColorStop(0.00, 'rgba(214,228,242,' + a + ')');
       gr.addColorStop(0.62, 'rgba(188,208,228,' + (a * 0.72) + ')');
@@ -1234,10 +1234,10 @@ const W3 = (function(){
     /* 被风刮开/踩掉的缝隙 */
     g.globalCompositeOperation = 'destination-out';
     for (let i = 0; i < 14; i++){
-      const x = hash3(i, 8) * S, y = hash3(i, 9) * S;
-      const r = 3 + hash3(i, 10) * 7;
+      const x = hash(i, 8) * S, y = hash(i, 9) * S;
+      const r = 3 + hash(i, 10) * 7;
       const gr = g.createRadialGradient(x, y, 1, x, y, r);
-      gr.addColorStop(0, 'rgba(0,0,0,' + (0.18 + hash3(i, 11) * 0.22) + ')');
+      gr.addColorStop(0, 'rgba(0,0,0,' + (0.18 + hash(i, 11) * 0.22) + ')');
       gr.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = gr;
       g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
@@ -1269,7 +1269,7 @@ const W3 = (function(){
       for (let x = 0; x < LW; x++){
         const ch = (grid[y] || [])[x];
         if (!OUTDOOR.has(ch)) continue;
-        const r = hash3(x * 7 + 3, y * 11 + 5);
+        const r = hash(x * 7 + 3, y * 11 + 5);
         if (r < 0.26) continue;
         const px = x * SX, py = y * SY;
         g.fillStyle = 'rgba(159,180,204,' + (0.18 + r * 0.24) + ')';
@@ -1314,9 +1314,9 @@ const W3 = (function(){
       t.snowIdx = i;
       const x=t.x+.5,z=t.y+.5;
       p.set(x,roofTop(x,z)+.008,z);
-      e.set(-Math.PI / 2, hash3(t.x, t.y) * Math.PI, 0);
+      e.set(-Math.PI / 2, hash(t.x, t.y) * Math.PI, 0);
       q.setFromEuler(e);
-      s.set(0.94 + hash3(t.x + 3, t.y) * 0.12, 0.94 + hash3(t.x, t.y + 4) * 0.12, 1);
+      s.set(0.94 + hash(t.x + 3, t.y) * 0.12, 0.94 + hash(t.x, t.y + 4) * 0.12, 1);
       m.compose(p, q, s);
       roof.setMatrixAt(i, m);
     }
@@ -1444,15 +1444,15 @@ const W3 = (function(){
       }
       if (!best) continue;
       const fx = cx + best.nx * 0.512, fz = cz + best.nz * 0.512;
-      const rad = 0.9 + hash3(t.x, t.y) * 0.75;
+      const rad = 0.9 + hash(t.x, t.y) * 0.75;
       if (typeof P3 !== 'undefined' && P3.wallDecal){
-        const slot = P3.wallDecal(fx, 1.18 + hash3(t.x + 2, t.y) * 1.05, fz, best.ry, rad, power);
+        const slot = P3.wallDecal(fx, 1.18 + hash(t.x + 2, t.y) * 1.05, fz, best.ry, rad, power);
         if (slot !== undefined && slot >= 0){
           if (!t.decals) t.decals = [];
           t.decals.push(slot);
         }
       }
-      darkenTile(t, 0.62 + hash3(t.x, t.y + 3) * 0.18);
+      darkenTile(t, 0.62 + hash(t.x, t.y + 3) * 0.18);
       n++;
       wallDamageCount++;
     }
@@ -1599,7 +1599,7 @@ const W3 = (function(){
     const o=MAP[1].objs.find(o=>o.kind==='stairs');
     const gaps=MAP[1].objs.filter(p=>p.kind==='pipe').map(p=>[p.x+.048,p.y+.048,p.x+.952,p.y+.952]);
     if(o){
-      const s=OLDSTAIRS3.shape(o);
+      const s=OldStairs.shape(o);
       gaps.push([s.x-s.width/2,s.z,s.x+s.width/2,s.z+s.run]);
     }
     return gaps;

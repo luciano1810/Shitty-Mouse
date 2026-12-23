@@ -3,7 +3,7 @@
    门洞、浅水、楼梯、电梯及切换楼层仍由原地图与交通模块定义。 */
 const CONTACT3 = (function(){
   'use strict';
-  const unit=40, skin=.0025;
+  const unit=TILE, skin=.0025;
   // 主角的实测尺寸由 HERO3 管理，换角后地面、交通与车辆立即使用同一套数据。
   const {shape,distanceSq,contact,ray,updateBox}=ContactMath;
   const measurements=vehicleContacts(unit,()=>G.t,()=>rat,()=>HERO3.active.body);
@@ -151,7 +151,7 @@ const CONTACT3 = (function(){
     for(let f=0;f<2;f++){
       for(const o of MAP[f].objs){
         if(o.kind==='tree'||o.kind==='lamp'){
-          const tree=o.kind==='tree',s=tree ? .86+hash3((o.x|0)+3,(o.y|0)+9)*.30:1;
+          const tree=o.kind==='tree',s=tree ? .86+hash((o.x|0)+3,(o.y|0)+9)*.30:1;
           const x=o.x+(o.w||1)/2,z=o.y+(o.h||1)/2;
           record(o,x,z,(tree?.302:.34)*s,0,0,(tree?.19:.221)*s,0,true);
           record(o,x,z,(tree?.219:.13)*s,0,(tree?.19:.221)*s,(tree?3.46:4.2)*s,0,true);

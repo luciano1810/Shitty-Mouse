@@ -1680,8 +1680,8 @@ const G3 = (function(){
       if (touchMove && touchMove.id === e.pointerId){
         const dx = e.clientX - touchMove.x, dy = e.clientY - touchMove.y;
         touchMoved = Math.max(touchMoved, Math.hypot(dx, dy));
-        touchMove.dx = clamp3(dx / 55, -1, 1);
-        touchMove.dy = clamp3(dy / 55, -1, 1);
+        touchMove.dx = clamp(dx / 55, -1, 1);
+        touchMove.dy = clamp(dy / 55, -1, 1);
       } else if (touchLook && touchLook.id === e.pointerId){
         /* 右半屏拖拽转视角：方向和鼠标右键拖拽一致；
            只写 C3.yaw/pitch 一份，不再另外维护一套 touchYaw（两份状态会打架） */
@@ -1699,7 +1699,7 @@ const G3 = (function(){
       const y = (typeof C3.yaw === 'number') ? C3.yaw : 0;
       C3.yaw = y + dx * 0.006;
       const p = (typeof C3.pitch === 'number') ? C3.pitch : 0.5;
-      C3.pitch = clamp3(p + dy * 0.004, -0.22, 1.08);
+      C3.pitch = clamp(p + dy * 0.004, -0.22, 1.08);
     } catch (e){}
   }
 
@@ -2112,7 +2112,7 @@ const G3 = (function(){
     const d = wrapPi(target - cur);
     const step = d * (1 - Math.exp(-TURN_EASE * Math.max(0, dt)));
     const cap = TURN_CAP * Math.max(0, dt);
-    return wrapPi(cur + clamp3(step, -cap, cap));
+    return wrapPi(cur + clamp(step, -cap, cap));
   }
 
   api.syncWorld = function(){

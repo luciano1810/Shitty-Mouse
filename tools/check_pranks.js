@@ -39,7 +39,7 @@
     set((shop.bx0+shop.bx1+1)/2,shop.by1-.32);tick();
     assert.equal(Pranks.offer()?.ref.key,'cart','旧城超市的入口有可乘坐的车');
     const escalator=MAP[0].objs.find(o=>o.kind==='escalator');
-    const s=OLDSTAIRS3.shape(escalator);
+    const s=OldStairs.shape(escalator);
     rat.stairway={s,u:s.run-.1,y:s.rise-.04,v:0};
     const passage={...p,x:(s.x+s.run-.1)*T,y:s.z*T,grip:2};
     CITYGAME.dropInTransit(passage);

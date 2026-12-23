@@ -522,7 +522,7 @@ function moveRat(dt){
     typeof CITYDECK !== 'undefined' && CITYDECK.move(rat,dt);
   const indoorMove = !sewerMove && G.inBuilding && typeof CITYGAME!=='undefined' && CITYGAME.moveVertical(dt,m);
   const oldStep=!railMove && !sewerMove && !deckMove && !siteMove && !G.inBuilding &&
-    typeof OLDSTAIRS3!=='undefined' && OLDSTAIRS3.move(dt,m);
+    OLDSTAIRS3.move(dt,m);
   if (!railMove && !sewerMove && !deckMove && !siteMove && !indoorMove && !oldStep){
     rat.x += rat.vx*dt;
     rat.y += rat.vy*dt;

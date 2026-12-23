@@ -412,7 +412,7 @@ const FX3 = (function(){
     const fires = (state && state.fires) || [];
     const nFire = fires.length;
     const load = nFire + burnFlames * 1.4;
-    const budgetK = clamp3(1 - load / 110, 0.26, 1);
+    const budgetK = clamp(1 - load / 110, 0.26, 1);
     const lowEnd = quality <= 0.62;
     const veryDense = nFire > 34;      /* 火场铺开以后只保留“每团火还在烧”的最低成本表现 */
     const smokePer  = veryDense ? 1 : Math.max(1, Math.round((lowEnd ? 1 : 3) * (0.5 + budgetK * 0.5)));
@@ -437,7 +437,7 @@ const FX3 = (function(){
       if (d2 > 55 * 55) continue;
       if (d2 < nearestD){ nearestD = d2; nearest = f; }
 
-      const size = clamp3((f.r || 20) / 40, 0.28, 0.95);
+      const size = clamp((f.r || 20) / 40, 0.28, 0.95);
       const flick = 0.82 + 0.18 * Math.sin(t * 17.3 + f.x * 0.07) * Math.sin(t * 9.1 + f.y * 0.05);
 
       // WRECK3 supplies the flame volume. Keep a faint hot root, drifting
@@ -490,7 +490,7 @@ const FX3 = (function(){
       fxLight.position.set(w3x(nearest.x), floorY + 0.9, w3z(nearest.y));
       fxLight.color.setRGB(1.0, 0.52, 0.20);
       fxLight.intensity = (1.75 + Math.sin(t * 13.7) * 0.32 + Math.sin(t * 6.9) * 0.24) *
-        clamp3(1.25 - Math.sqrt(nearestD) / 34, 0.35, 1.25);
+        clamp(1.25 - Math.sqrt(nearestD) / 34, 0.35, 1.25);
       // Near fires already own a Godot flame light. Keep only the distant proxy.
       fxLight.intensity*=THREE.MathUtils.smoothstep(nearestD,10*10,15*15);
       fxLight.distance = 18;
@@ -499,7 +499,7 @@ const FX3 = (function(){
       fxLight.position.set(nearestBurnX, nearestBurnY + 0.45, nearestBurnZ);
       fxLight.color.setRGB(1.0, 0.55, 0.22);
       fxLight.intensity = (1.35 + Math.sin(t * 15.1) * 0.35) *
-        clamp3(1.15 - Math.sqrt(nearestBurnD2) / 30, 0.3, 1.0);
+        clamp(1.15 - Math.sqrt(nearestBurnD2) / 30, 0.3, 1.0);
       fxLight.distance = 12;
     } else {
       fxLight.intensity = 0;
@@ -529,7 +529,7 @@ const FX3 = (function(){
       p.y += p.vy * dt;
       p.z += p.vz * dt;
       if (p.y < 0.04){ p.y = 0.04; p.vy *= -0.25; p.vx *= 0.7; p.vz *= 0.7; }
-      const a = clamp3(p.life / p.max, 0, 1) * 0.85;
+      const a = clamp(p.life / p.max, 0, 1) * 0.85;
       simSys.push(p.x, floorY + p.y, p.z, p.r, p.g, p.b, a, p.s);
     }
 
@@ -539,10 +539,10 @@ const FX3 = (function(){
       const p = parts[i];
       if (!p) continue;
       const life = p.life, max = p.max || 0.6;
-      const a = clamp3(life / max, 0, 1) * 0.9;
+      const a = clamp(life / max, 0, 1) * 0.9;
       if (a <= 0.01) continue;
       const c = col3(p.color, 0xffffff);
-      const sz = clamp3((p.size || 2) * 0.055, 0.06, 0.20);
+      const sz = clamp((p.size || 2) * 0.055, 0.06, 0.20);
       const py = floorY + 0.06 + (1 - a) * 0.18;
       simSys.push(w3x(p.x), py, w3z(p.y), c.r, c.g, c.b, a, sz);
     }
@@ -763,9 +763,9 @@ const FX3 = (function(){
   function hitSpecFor(kind, surface, power){
     const k = KIND_DEF[kind] || KIND_DEF.land;
     const s = SURF_DEF[surface] || SURF_DEF.wet;
-    const p = clamp3(power, 0, 1);
+    const p = clamp(power, 0, 1);
     /* 数量只由 power（4→40）和形态决定，保证线性可读 */
-    const n = Math.round(clamp3((4 + 36 * p) * k.count, 4, 40));
+    const n = Math.round(clamp((4 + 36 * p) * k.count, 4, 40));
     _spec.count = n;
     _spec.speed = (0.9 + 1.8 * p) * s.speed * k.speed;
     _spec.size = (0.062 + 0.098 * p) * s.size * k.size;
@@ -836,7 +836,7 @@ const FX3 = (function(){
   function emitHit(x, z, o){
     const kind = HIT_KINDS.indexOf(o.kind) >= 0 ? o.kind : 'land';
     const surfKey = normSurface(o.surface);
-    const power = clamp3((typeof o.power === 'number' && isFinite(o.power)) ? o.power : 0.7, 0, 1);
+    const power = clamp((typeof o.power === 'number' && isFinite(o.power)) ? o.power : 0.7, 0, 1);
     const lowEnd = quality <= 0.62;
 
     const gy = hitGroundY(o);
@@ -1335,7 +1335,7 @@ const FX3 = (function(){
     for (let i = 0; i < owners.length && torchCount < MAX_TORCH; i++){
       const o = owners[i];
       if (!o) continue;
-      const torch = clamp3(o.torch || 0, 0, 1);
+      const torch = clamp(o.torch || 0, 0, 1);
       if (torch < 0.04) continue;
       if (typeof o.floor === 'number' && o.floor !== simFloor) continue;
 
@@ -1383,7 +1383,7 @@ const FX3 = (function(){
       const x=w3x(bestTorch.x),z=w3z(bestTorch.y),y=floorY+1.22*(bestTorch.look?.scale||1);
       torchLight.position.set(x,y,z);
       torchLight.target.position.set(x+5*Math.cos(a),y-.5,z+5*Math.sin(a));
-      torchLight.intensity=1.68*clamp3(bestTorch.torch,0,1)*(1-THREE.MathUtils.smoothstep(bestTorchD,9*9,15*15));
+      torchLight.intensity=1.68*clamp(bestTorch.torch,0,1)*(1-THREE.MathUtils.smoothstep(bestTorchD,9*9,15*15));
     }
 
     /* ---------- 车灯 ---------- */
@@ -1488,13 +1488,13 @@ const FX3 = (function(){
     for (let i = 0; i < list.length && n < total; i++){
       const r = list[i];
       if (!r) continue;
-      const k = clamp3(1 - r.life / (r.max || 0.4), 0, 1);
+      const k = clamp(1 - r.life / (r.max || 0.4), 0, 1);
       const rad = (r.r0 + (r.r1 - r.r0) * k) / 40;
       placeRing(n++, w3x(r.x), w3z(r.y), r.color, rad, 1 - k);
     }
     for (let i = 0; i < apiRings.length && n < total; i++){
       const r = apiRings[i];
-      const k = clamp3(1 - r.life / r.max, 0, 1);
+      const k = clamp(1 - r.life / r.max, 0, 1);
       placeRing(n++, r.x, r.z, r.color, r.r0 + (r.r1 - r.r0) * k, 1 - k, r.gy);
     }
 
@@ -1711,11 +1711,11 @@ const FX3 = (function(){
       const entry = bubbleTexture(n.bubble.txt);
       const dist = Math.sqrt(d2);
       const baseH = (entry.lines || 1) > 1 ? 0.98 : 0.68;
-      const hWorld = baseH * clamp3(dist / 10.5, 0.28, 1.32);
+      const hWorld = baseH * clamp(dist / 10.5, 0.28, 1.32);
       setSpriteTex(sp, entry, hWorld);
       const scale = (n.look && n.look.scale) || 1;
       sp.position.set(x, (n.deckY??floorY) + 1.88 * scale - (n.seatMix||0)*.34 + hWorld * 0.5 + 0.08, z);
-      sp.material.opacity = clamp3(life / 0.45, 0, 1) * (0.96 + Math.sin(time * 18) * 0.015);
+      sp.material.opacity = clamp(life / 0.45, 0, 1) * (0.96 + Math.sin(time * 18) * 0.015);
       sp.visible = true;
     }
 
@@ -1728,11 +1728,11 @@ const FX3 = (function(){
     for (let i = 0; i < shown; i++){
       const t = texts[texts.length - shown + i];
       const sp = textSprites[i];
-      const k = clamp3(t.life / (t.max || 0.9), 0, 1);
+      const k = clamp(t.life / (t.max || 0.9), 0, 1);
       const entry = textTexture(t.txt, t.color, 44);
       const tx = w3x(t.x), tz = w3z(t.y);
       const tdist = Math.max(0.4, Math.hypot(tx - camera.position.x, tz - camera.position.z));
-      const hWorld = clamp3((t.size || 13) * 0.030, 0.22, 0.55) * clamp3(tdist / 12, 0.40, 1.8);
+      const hWorld = clamp((t.size || 13) * 0.030, 0.22, 0.55) * clamp(tdist / 12, 0.40, 1.8);
       setSpriteTex(sp, entry, hWorld);
       sp.position.set(tx, floorY + 0.68 + (1 - k) * 0.5, tz);
       sp.material.opacity = Math.min(1, k * 1.6);
@@ -1745,10 +1745,10 @@ const FX3 = (function(){
     for (let i = 0; i < popList.length && i < MAX_POP; i++){
       const p = popList[i];
       const sp = popSprites[i];
-      const k = clamp3(p.life / p.max, 0, 1);
+      const k = clamp(p.life / p.max, 0, 1);
       const entry = textTexture(p.txt, p.color, 64);
       const pdist = Math.max(0.4, Math.hypot(p.x - camera.position.x, p.z - camera.position.z));
-      const hWorld = (p.size < 3 ? 0.40 : clamp3(p.size * 0.018, 0.26, 0.70)) * clamp3(pdist / 12, 0.30, 2.0);
+      const hWorld = (p.size < 3 ? 0.40 : clamp(p.size * 0.018, 0.26, 0.70)) * clamp(pdist / 12, 0.30, 2.0);
       setSpriteTex(sp, entry, hWorld);
       sp.position.set(p.x, (p.base ?? floorY) + 1.32 + (1 - k) * .9, p.z);
       sp.material.opacity = k;
@@ -1783,7 +1783,7 @@ const FX3 = (function(){
     const fov = camera.fov * Math.PI / 180;
     const h = 2 * Math.tan(fov / 2) * 0.5;
     flashPlate.scale.set(h * camera.aspect * 1.02, h * 1.02, 1);
-    flashPlate.material.opacity = clamp3(flashAmt * 0.38, 0, 0.5);
+    flashPlate.material.opacity = clamp(flashAmt * 0.38, 0, 0.5);
     flashPlate.visible = flashAmt > 0.005;
   }
 
@@ -1806,7 +1806,7 @@ const FX3 = (function(){
   /* ---------- 天气：风向 / 湿度（只读 G.weather） ---------- */
   function weatherWet(){
     if (typeof G !== 'undefined' && G && G.weather && isFinite(G.weather.wetness)){
-      return clamp3(G.weather.wetness, 0, 1);
+      return clamp(G.weather.wetness, 0, 1);
     }
     return rainLevel;
   }
@@ -1943,7 +1943,7 @@ const FX3 = (function(){
         const b = burnList[burnN++];
         b.x = wx2; b.z = wz2; b.gy = floorY;
         b.h = h; b.rad = rad; b.kind = kind;
-        b.power = burn ? clamp3(fnum(e.onFire && e.onFire.power, 1), 0.35, 1.4) : 0;
+        b.power = burn ? clamp(fnum(e.onFire && e.onFire.power, 1), 0.35, 1.4) : 0;
         b.charred = ch ? 1 : 0;
         b.dead = deadOf(e, kind) ? 1 : 0;
         b.seed = i * 1.37 + kind * 3.1;
@@ -2413,7 +2413,7 @@ const FX3 = (function(){
       const s = scorchArr[i];
       if (s.life <= 0) continue;
       s.life -= dt;
-      const f = clamp3(s.life / s.max, 0, 1);
+      const f = clamp(s.life / s.max, 0, 1);
       _dummy.position.set(s.x, s.gy + 0.018 + n * 0.0008, s.z);
       _dummy.rotation.set(0, 0, 0);
       _dummy.scale.set(s.r, 1, s.r);
@@ -2645,7 +2645,7 @@ const FX3 = (function(){
   function debrisSize(v){
     let s = fnum(v, 0.14);
     if (s > 1.5) s /= 40;          /* 兼容以像素传 size 的调用 */
-    return clamp3(s, 0.035, 0.65);
+    return clamp(s, 0.035, 0.65);
   }
 
   function buildDebris(){
@@ -2714,7 +2714,7 @@ const FX3 = (function(){
 
         const life = fnum(d.life, 1), maxLife = fnum(d.max, 0);
         let fade = 1;
-        if (maxLife > 0.01 && maxLife < 900) fade = clamp3(life / maxLife * 1.6, 0, 1);
+        if (maxLife > 0.01 && maxLife < 900) fade = clamp(life / maxLife * 1.6, 0, 1);
         const c = col3(d.color, k === 1 ? 0xbfe8f2 : 0x6b5a44);
         /* 烧过的碎片更黑；玻璃保持反光 */
         const dim = k === 1 ? 0.82 + 0.18 * fade : 0.34 + 0.66 * fade;
@@ -2802,7 +2802,7 @@ const FX3 = (function(){
 
     const cam = camera.position;
     const distCam = Math.sqrt((wx - cam.x) * (wx - cam.x) + (wz - cam.z) * (wz - cam.z));
-    flashAmt = Math.max(flashAmt, (0.30 + 0.34 * power) * clamp3(1 - distCam / 46, 0.10, 1));
+    flashAmt = Math.max(flashAmt, (0.30 + 0.34 * power) * clamp(1 - distCam / 46, 0.10, 1));
 
     /* 冲击波：白热快环 + 橙色主环 + 贴地尘环 */
     addShock(wx, wz, gy, 0.20, R * 0.72, 0.22, 1.0, 0.94, 0.76, 1);
@@ -3033,10 +3033,10 @@ const FX3 = (function(){
     /* 4) 独立爆炸余光（离镜头最近的那次） */
     blastLight.intensity=0;
     if (bestB && bestD < 42 * 42){
-      const lifeK = clamp3(bestB.life / bestB.max, 0, 1);
+      const lifeK = clamp(bestB.life / bestB.max, 0, 1);
       blastLight.position.set(bestB.x, bestB.gy + 1.0, bestB.z);
       blastLight.color.setRGB(1.0, 0.70, 0.36);
-      blastLight.intensity = (2.8 * lifeK * (1-THREE.MathUtils.smoothstep(lifeK,.64,1))) * clamp3(1 - Math.sqrt(bestD) / 42, 0.15, 1.0);
+      blastLight.intensity = (2.8 * lifeK * (1-THREE.MathUtils.smoothstep(lifeK,.64,1))) * clamp(1 - Math.sqrt(bestD) / 42, 0.15, 1.0);
       blastLight.distance = 26;
       FINISH3.shimmer(bestB.x,bestB.gy+1.34,bestB.z,.36,.48+.52*lifeK);
     }
@@ -3044,7 +3044,7 @@ const FX3 = (function(){
     /* 爆炸热浪：每帧给仍在燃烧的火球补两片，和火焰热浪共用一池 */
     if (quality > 0.62 && bestB){
       for (let i = 0; i < 2 && heatN < MAX_HEAT; i++){
-        const lifeK = clamp3(bestB.life / bestB.max, 0, 1);
+        const lifeK = clamp(bestB.life / bestB.max, 0, 1);
         const h = heatList[heatN++];
         h.x = bestB.x + (i ? 0.45 : -0.35) * bestB.R;
         h.z = bestB.z + (i ? -0.3 : 0.35) * bestB.R;
@@ -3202,7 +3202,7 @@ const FX3 = (function(){
   };
 
   api.rain = function(level){
-    rainWant = clamp3(level || 0, 0, 1);
+    rainWant = clamp(level || 0, 0, 1);
     return api;
   };
 
@@ -3293,7 +3293,7 @@ const FX3 = (function(){
     const o = (opts && typeof opts === 'object') ? opts : {};
     const kind = HIT_KINDS.indexOf(o.kind) >= 0 ? o.kind : 'land';
     const surface = normSurface(o.surface);
-    const power = clamp3((typeof o.power === 'number' && isFinite(o.power)) ? o.power : 0.7, 0, 1);
+    const power = clamp((typeof o.power === 'number' && isFinite(o.power)) ? o.power : 0.7, 0, 1);
     const s = hitSpecFor(kind, surface, power);
     return {
       kind: kind, surface: surface, power: power,
@@ -3341,7 +3341,7 @@ const FX3 = (function(){
   };
 
   api.flash = function(amount){
-    flashAmt = Math.max(flashAmt, clamp3(amount || 0, 0, 1));
+    flashAmt = Math.max(flashAmt, clamp(amount || 0, 0, 1));
   };
 
   /* =========================================================
@@ -3362,8 +3362,8 @@ const FX3 = (function(){
     const fl = (floor === 1) ? 1 : 0;
     let Rm = fnum(o.R, 110);
     if (Rm > 20) Rm /= 40;                   /* 兼容像素半径 */
-    Rm = clamp3(Rm, 1.0, 9.0);
-    const power = clamp3(fnum(o.power, 0.42 + Rm * 0.09), 0.2, 1.5);
+    Rm = clamp(Rm, 1.0, 9.0);
+    const power = clamp(fnum(o.power, 0.42 + Rm * 0.09), 0.2, 1.5);
     try {
       fireBlast(w3x(sx), w3z(sy), fl, Rm, power);
     } catch (e){
@@ -3381,8 +3381,8 @@ const FX3 = (function(){
     const fl = (floor === 1) ? 1 : 0;
     let Rm = fnum(o.R, 110);
     if (Rm > 20) Rm /= 40;
-    Rm = clamp3(Rm, 1.0, 9.0);
-    const power = clamp3(fnum(o.power, 0.42 + Rm * 0.09), 0.2, 1.5);
+    Rm = clamp(Rm, 1.0, 9.0);
+    const power = clamp(fnum(o.power, 0.42 + Rm * 0.09), 0.2, 1.5);
     try {
       fireBlast(fnum(wx, 0), fnum(wz, 0), fl, Rm, power);
     } catch (e){
@@ -3401,7 +3401,7 @@ const FX3 = (function(){
   api.chaosStats = chaosStatsNow;
 
   api.setQuality = function(q){
-    quality = qualityCap = clamp3(q || 1, 0.5, 1);
+    quality = qualityCap = clamp(q || 1, 0.5, 1);
   };
 
   api.update = function(dt, state){
@@ -3424,7 +3424,7 @@ const FX3 = (function(){
 
     /* 雨量平滑：G.evtRain 是 0/1，慢慢起慢慢停 */
     let want = rainWant;
-    if (state && typeof state.rain === 'number') want = clamp3(state.rain, 0, 1);
+    if (state && typeof state.rain === 'number') want = clamp(state.rain, 0, 1);
     /* 3D 天气模块接管降水后，FX3 不再重复画雨（2D / 无 WX3 时保持旧行为） */
     try {
       if (typeof WX3 !== 'undefined' && WX3 && typeof WX3.ownsPrecip === 'function' && WX3.ownsPrecip()) want = 0;
