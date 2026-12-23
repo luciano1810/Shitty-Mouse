@@ -320,13 +320,13 @@ const TIDE_LOBBY=(()=>{
       for(const g of TIDE_T1.gates){
         barrier(k,root,p,tasks,g.x,41.415,2.549,g.id);
         if(TIDE_STRUCTURE.available(g.id)){
-          TIDE_JET.cabin(k,p,g);
+          TIDE_JET.cabin(k,p,g,CONTACT3.wall);
           TIDE_DECK.build(root,p,g,tasks);
         }
       }
     }
     if(!p.level)Luggage.arrivals(root,tasks);
-    TIDE_FITTINGS.fixtures(p,root,k,tasks);
+    TIDE_FITTINGS.fixtures(p,root,k,tasks,{contacts:CONTACT3,available:TIDE_STRUCTURE.available,luggageRide:Luggage});
     if(!p.level)baggagePassage(k,p);
     TerminalTreads.indexFloor(p,k);
     const update=(dt=0)=>{for(const task of tasks)task(G.t,TIDE_AIRPORT.state(),dt);};

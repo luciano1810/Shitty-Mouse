@@ -2,7 +2,7 @@
 // profile curves, livery, door lines, landing gear and wing attachment points.
 // All dimensions are metres. +z points aft. Walking floor is y = 0.
 const TIDE_JET=(()=>{
-  const {Kit,PI,branch,frame:localFrame}=TIDE_KIT;
+  const {PI,frame:localFrame}=TIDE_KIT;
   const teal=0x19787e,blue=0x14435d,aqua=0x42ccb4,white=0xe4ebeb,trim=0x9badb7,
     rubber=0x20252d,cold=0x7492a0,light=0xffefc4;
   const floor=4.8-TIDE_T1.drop;
@@ -394,25 +394,9 @@ const TIDE_JET=(()=>{
     k.box(x,1.669,z,.039,.106,.173,blue,'metal');
     k.piece(rowDigits.get(n),localFrame(x-side*.022,1.669,z,-side*PI/2),0xffffdc,'emit');
   }
-  function cabin(k,p,g){
-    const x=g.axis,base=-TIDE_T1.drop,z0=TIDE_T1.landing;
-    const wall=(u,v,w,d,h=2.22,dy=base)=>CONTACT3.wall(p,p.x0+u,dy+h*.5,p.y0+v,w,h,d,0,null);
-    // Landing and ramp handrails remain collidable at the local sloped height.
-    for(const s of [-1,1]){
-      wall(g.x+1.285*s,50.45,.076,16.92,4.2);
-      wall(x+s*1.54,72.9,.12,23.6);
-    }
-    const r=TIDE_T1.ramp,u=g.x-r.offset,bottom=r.apron-TIDE_SITE.terminal.storey;
-    for(const s of [-1,1]){
-      wall(g.x-1.27,z0+s*1.25,.128,.7);
-      wall(u+s*r.half,(r.toe+r.top)/2,.115,r.top-r.toe,5.1,bottom);
-    }
-    wall(u-r.half,60.5,.115,2.2);
-    wall((u-r.half+g.x-1.26)/2,61.6,r.offset+r.half-1.26,.11);
-    wall((u+r.half+g.x-1.26)/2,59.4,r.offset-r.half-1.26,.11);
-    wall(g.x+1.38,z0+1.49,5.68,.116);
-    wall(g.x+2.795,z0-1.49,3.05,.116);
-    wall(x,83.66,3.29,.122);
+  function cabin(k,p,g,record){
+    const x=g.axis,base=-TIDE_T1.drop;
+    aircraftCabinWalls(p,g,record);
     if(p.slabs)p.slabs.push(slabBox3(p.x0+x-1.6,p.y0+58.5,p.x0+x+1.6,p.y0+83.8,p.floorY+base+2.214,p.floorY+base+2.35));
     k.at(x,base,0,0,()=>{
       k.box(0,-.06,71.15,3.189,.122,25.427,0x20384b,'cloth');

@@ -114,18 +114,8 @@ const TIDE_FITTINGS=(()=>{
       k.sign(0,0,.064,w,height,text,code,0);
     });
   }
-  function carousel(k,r,tasks,labels){
-    const l=6.22,rad=1.81,len=4*l+2*PI*rad;
-    function path(d){
-      d=(d%len+len)%len;
-      if(d<2*l)return [-l+d,rad,0];
-      d-=2*l;
-      if(d<PI*rad){const q=d/rad;return [l+rad*Math.sin(q),rad*Math.cos(q),q];}
-      d-=PI*rad;
-      if(d<2*l)return [l-d,-rad,PI];
-      d-=2*l;
-      return [-l-rad*Math.sin(d/rad),-rad*Math.cos(d/rad),PI+d/rad];
-    }
+  function carousel(k,r,tasks,labels,luggageRide){
+    const {l,len,path}=TerminalCarousel;
     for(const s of [-1,1]){
       k.cyl(s*l,.273,0,2.38,.53,steel,'metal');
       k.cyl(s*l,.51,0,1.36,.16,old);
@@ -153,7 +143,7 @@ const TIDE_FITTINGS=(()=>{
       labels.sign(-4.1,.313,2.404*Math.cos(a),1.43,.283,flight.id+'   /   '+flight.flight,'',a);
     }
     const moving=r.group;
-    Luggage.carousel(r,tasks,path,len);
+    luggageRide.carousel(r,tasks,path,len);
     const pieces=[];
     for(let i=0;i<10;i++){
       const g=branch(moving,'行李 '+i);
@@ -170,21 +160,21 @@ const TIDE_FITTINGS=(()=>{
       }
     });
   }
-  function fixtures(p,root,kit,tasks){
+  function fixtures(p,root,kit,tasks,{contacts,available,luggageRide}){
     for(const o of p.objs){
       if(o.broken||o.core||!o.terminal)continue;
       const model=o.terminal,w=o.w,d=o.h,x=o.x-p.x0+w/2,z=o.y-p.y0+d/2;
       const air=z>TIDE_T1.hall,base=air?-TIDE_T1.drop:0;
-      if(air&&o.gate&&!TIDE_STRUCTURE.available(o.gate)){o._hidden=true;continue;}
+      if(air&&o.gate&&!available(o.gate)){o._hidden=true;continue;}
       const yaw=o.face?PI:0;
       o.group=branch(root,model+' / '+(o.plate||o.number||''),x,base,z,yaw);
       const labels=new Kit(o.group,0);
       const solid=(width,depth,high,low=0,dx=0,dz=0)=>{
         if(air){
-          CONTACT3.wall(p,p.x0+x+dx,base+(low+high)/2,p.y0+z+dz,width,high-low,depth,0,o);
+          contacts.wall(p,p.x0+x+dx,base+(low+high)/2,p.y0+z+dz,width,high-low,depth,0,o);
           return;
         }
-        CONTACT3.record(o,p.x0+x+dx,p.y0+z+dz,width,depth,low,high);
+        contacts.record(o,p.x0+x+dx,p.y0+z+dz,width,depth,low,high);
       };
       kit.at(x,base,z,yaw,()=>kit.object(o,k=>{
         const mat=colors[o.seed%colors.length];
@@ -268,7 +258,7 @@ const TIDE_FITTINGS=(()=>{
           }
           k.box(0,.959,0,.026,.062,2.55,teal,'cloth');
         }else if(model==='tray'){
-          Luggage.scanner(o,tasks,x-2.5);
+          luggageRide.scanner(o,tasks,x-2.5);
           k.box(0,.417,0,1.34,.791,4.86,old,'metal');
           k.box(0,.097,0,1.355,.142,4.871,ink,'metal');
           for(let i=-16;i<=16;i++)k.cyl(0,.839,i*.142,.063,1.211,steel,'metal',0,PI/2);
@@ -306,8 +296,8 @@ const TIDE_FITTINGS=(()=>{
           });
           solid(o.vertical?.09:n,o.vertical?n:.09,2.97);
         }else if(model==='carousel'){
-          carousel(k,o,tasks,labels);solid(12.47,4.735,.62);
-          for(const side of [-1,1])CONTACT3.record(o,p.x0+x+side*6.22,p.y0+z,4.74,4.74,0,.63,0,true);
+          carousel(k,o,tasks,labels,luggageRide);solid(12.47,4.735,.62);
+          for(const side of [-1,1])contacts.record(o,p.x0+x+side*TerminalCarousel.l,p.y0+z,4.74,4.74,0,.63,0,true);
         }else if(model==='case'||model==='carryon'){
           luggage(k,mat);solid(.449,.304,.741);
         }else if(model==='trolley'){
@@ -364,7 +354,7 @@ const TIDE_FITTINGS=(()=>{
         }
       }));
       labels.finish();
-      if(!air)CONTACT3.room(p).object(o);
+      if(!air)contacts.room(p).object(o);
     }
   }
   return {fixtures,screen,signBoard,seat,cart,luggage};

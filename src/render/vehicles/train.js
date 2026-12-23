@@ -2,7 +2,6 @@
 function trainCarModel({cube,luminous,color,carFinish}){
   const cabinBody=carFinish;
   const {wheelRadius,axleY,carFloor,seatU,seatV,poleU,poleV}=RailSection.carriage;
-  const {spacing}=RailSection.profile;
   // 各线路的头、中、尾车厢各烘焙一次。门沿车外轨道滑动，窗和贯通道留出开口。
   const rollingStock=new Map();
   let cabinLight,cabinGlass,doorBox;
