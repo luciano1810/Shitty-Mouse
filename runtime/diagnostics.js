@@ -1228,7 +1228,7 @@
       rat.stamina=CFG.staminaMax*.88;
       rat.gut=CFG.gutMax*.63;
     }
-    else if(mode==='close')gameOver(false,v||'cat');
+    else if(mode==='close')gameOver(v||'cat');
     else if(mode==='rail')indicators[v]=Tide.railExercise(v);
     else if(mode==='airport')place(v,b,c);
     else if(mode==='service')use(v,b);

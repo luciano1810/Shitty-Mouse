@@ -291,7 +291,7 @@ const TideIndoorSystems = (() => {
         TideWorldSystems.spawnCashRush(lm.wx, lm.baseY, lm.wz, lm.scope, lm, 18);
         TideWorldSystems.triggerElectricShort({ type: 'server', highVoltage: true, name: lm.name }, lm.wx, lm.baseY, lm.wz, lm.scope, '理赔总服务器进纸短路烧毁！');
       }
-      if (typeof bookIncident === 'function') bookIncident('networkOutage', 18000, null, { at: pt });
+      bookIncident('networkOutage', null, { at: pt });
       addText(lm.x, lm.y - 40, '「零拒赔」碎纸雪崩 + 总服务器烧毁！', '#7ee8ff', 17);
     } else if (lm.effect === 'mega_pyramid') {
       if (typeof TideWorldSystems !== 'undefined') {
@@ -299,12 +299,12 @@ const TideIndoorSystems = (() => {
         TideWorldSystems.dropRealFood(lm.x, lm.y, 'soda', 3);
       }
       if (typeof CITYDAMAGE !== 'undefined') CITYDAMAGE.addWetZone(pt, 5.2, 22);
-      if (typeof bookIncident === 'function') bookIncident('shelfDomino', 3200, null, { at: pt });
+      bookIncident('shelfDomino', null, { at: pt });
       addText(lm.x, lm.y - 40, '促销金字塔轰然倒塌！汽水罐滚满整个中庭！', '#ffaa55', 17);
     } else if (lm.effect === 'champagne_tower') {
       if (typeof TideWorldSystems !== 'undefined') TideWorldSystems.spawnLoose('bottle', lm.wx, lm.baseY, lm.wz, lm.scope, 4, 3.4);
       if (typeof CITYDAMAGE !== 'undefined') CITYDAMAGE.addOilZone(pt, true, { r: 5.0, scale: 'medium', flammable: false });
-      if (typeof bookIncident === 'function') bookIncident('prankBuffet', 6800, null, { at: pt });
+      bookIncident('prankBuffet', null, { at: pt });
       addText(lm.x, lm.y - 40, '五层香槟塔全塌了！大堂变超滑酒池！', '#ffe17d', 17);
     } else if (lm.effect === 'suite_flood') {
       if (typeof CITYDAMAGE !== 'undefined') {
@@ -321,7 +321,7 @@ const TideIndoorSystems = (() => {
       for (const c of G.cats || []) {
         if (!c.dead && c.floor === G.floor) lureCat(c, lm.x, lm.y, 7);
       }
-      if (typeof bookIncident === 'function') bookIncident('hydrantFlood', 4200, null, { at: pt });
+      bookIncident('hydrantFlood', null, { at: pt });
       addText(lm.x, lm.y - 40, '活鱼池泄洪！满地蹦跳活鱼把猫全引来了！', '#7ee8ff', 17);
     } else if (lm.effect === 'cryo_valve') {
       if (typeof CITYDAMAGE !== 'undefined') CITYDAMAGE.addWetZone(pt, 5.5, 24);
@@ -333,7 +333,7 @@ const TideIndoorSystems = (() => {
     } else if (lm.effect === 'dino_stand') {
       if (typeof CITYDAMAGE !== 'undefined') CITYDAMAGE.addDustZone(pt, true, { r: 4.2, scale: 'large', color: 0xe6d4b0, life: 26, flammable: false });
       if (typeof TideWorldSystems !== 'undefined') TideWorldSystems.spawnLoose('crate', lm.wx, lm.baseY, lm.wz, lm.scope, 3, 3.0);
-      if (typeof bookIncident === 'function') bookIncident('broken', 12000, null, { at: pt });
+      bookIncident('broken', null, { at: pt });
       addText(lm.x, lm.y - 40, '化石展台震塌！千年灰尘滚滚，千万理赔预定！', '#f0d8a8', 17);
     }
     if (typeof AU !== 'undefined' && AU.playEvent) AU.playEvent('crash', { x: lm.x, y: lm.y, gain: 0.72 });
@@ -352,7 +352,7 @@ const TideIndoorSystems = (() => {
     switch (hook.action) {
       case 'network_outage': {
         if (typeof CITYDAMAGE !== 'undefined') CITYDAMAGE.addElectricZone(pt, true, { r: 2.8, life: 9, highVoltage: false });
-        if (typeof bookIncident === 'function') bookIncident('networkOutage', 3800, null, { at: pt });
+        bookIncident('networkOutage', null, { at: pt });
         for (const n of G.npcs || []) {
           if (!n.dead && n.floor === G.floor && Math.hypot(n.x - px, n.y - py) < 10 * T) {
             npcStartle(n, 1.0);
@@ -370,7 +370,7 @@ const TideIndoorSystems = (() => {
             recordCeilingDrop(ctx.building.id, ctx.level - 1, wx, wz);
           }
         }
-        if (typeof bookIncident === 'function') bookIncident('electricShort', 28000, null, { at: pt });
+        bookIncident('electricShort', null, { at: pt });
         addText(px, py - 38, '机房服务器连锁短路炸响！天价账单！', '#6be0ff', 17);
         break;
       }
@@ -396,7 +396,7 @@ const TideIndoorSystems = (() => {
             TideWorldSystems.spawnLoose('can', wx, ctx.baseY, wz, ctx.scope, Math.min(4, chain + 1), 3.4);
             TideWorldSystems.dropRealFood(px, py, Math.random() < 0.5 ? 'banana' : 'soda', 2);
           }
-          if (typeof bookIncident === 'function') bookIncident('shelfDomino', 1200 * chain, null, { at: pt });
+          bookIncident('shelfDomino', null, { at: pt });
           addText(px, py - 36, '货架多米诺！连倒 ' + chain + ' 排商品滚满地！', '#ffba5a', 16);
         }
         break;
@@ -407,7 +407,7 @@ const TideIndoorSystems = (() => {
           TideWorldSystems.dropRealFood(px, py, Math.random() < 0.5 ? 'chili' : 'fish', 2);
           TideWorldSystems.spawnLoose('bottle', wx, ctx.baseY, wz, ctx.scope, 2, 2.8);
         }
-        if (typeof bookIncident === 'function') bookIncident('oilFire', 1200, null, { at: pt });
+        bookIncident('oilFire', null, { at: pt });
         addText(px, py - 36, '热油/饮品泼满地板！全员打滑！', '#ffae5c', 15);
         break;
       }
@@ -422,13 +422,13 @@ const TideIndoorSystems = (() => {
           }
         }
         if (typeof TideWorldSystems !== 'undefined') TideWorldSystems.onWetSpread(wx, wz, ctx.baseY, 4.6, ctx.scope, true);
-        if (typeof bookIncident === 'function') bookIncident('ceilingLeak', 1800, null, { at: pt });
+        bookIncident('ceilingLeak', null, { at: pt });
         break;
       }
       case 'gym_chaos': {
         if (typeof CITYDAMAGE !== 'undefined') CITYDAMAGE.addDustZone(pt, true, { r: 3.2, scale: 'medium', color: 0xf7e8c8, life: 22, flammable: true });
         if (typeof TideWorldSystems !== 'undefined') TideWorldSystems.spawnLoose('ball', wx, ctx.baseY, wz, ctx.scope, 2, 4.2);
-        if (typeof bookIncident === 'function') bookIncident('broken', 980, null, { at: pt });
+        bookIncident('broken', null, { at: pt });
         addText(px, py - 34, '蛋白粉雾弥漫 + 健身器械满地滚！', '#ffe6b0', 15);
         break;
       }
@@ -438,7 +438,7 @@ const TideIndoorSystems = (() => {
           TideWorldSystems.dropRealFood(px, py, 'glow', 2);
           TideWorldSystems.spawnLoose('bottle', wx, ctx.baseY, wz, ctx.scope, 2, 2.8);
         }
-        if (typeof bookIncident === 'function') bookIncident('broken', 1400, null, { at: pt });
+        bookIncident('broken', null, { at: pt });
         addText(px, py - 34, '配药车翻倒！消毒水淌满走廊，滚出荧光试剂！', '#7ef5d8', 15);
         break;
       }
@@ -455,7 +455,7 @@ const TideIndoorSystems = (() => {
           }
           addText(px, py - 36, '高压水汽阀爆喷！追兵根本靠不近！', '#9eeaff', 15);
         }
-        if (typeof bookIncident === 'function') bookIncident('broken', 2200, null, { at: pt });
+        bookIncident('broken', null, { at: pt });
         break;
       }
       case 'school_chalk': {
@@ -478,7 +478,7 @@ const TideIndoorSystems = (() => {
         for (const n of G.npcs || []) {
           if (!n.dead && n.floor === G.floor && Math.hypot(n.x - px, n.y - py) < 12 * T) npcStartle(n, 1.0);
         }
-        if (typeof bookIncident === 'function') bookIncident('broken', 680, null, { at: pt });
+        bookIncident('broken', null, { at: pt });
         addText(px, py - 34, '大堂警报响彻全层！人群乱成一团！', '#ffd87a', 15);
       }
     }

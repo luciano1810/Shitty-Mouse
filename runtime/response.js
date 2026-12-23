@@ -227,8 +227,6 @@ const Response3=(()=>{
     Evidence.within(sk,()=>{
       G.carExplodes=(G.carExplodes||0)+1;
       questTick('carexplode',1);
-      const gain=CFG.car.explodeScore||2200;
-      if(!G.pursuit)G.score+=gain;
       popText(wx,wy-54,label+'！','#ff6e42',32);
       burst(wx,wy,36,'#ffd070',400);
       burst(wx,wy,24,'#ff6a30',310);
@@ -628,9 +626,7 @@ const Response3=(()=>{
       Evidence.within(root,()=>{
         G.carSlips=(G.carSlips||0)+1;
         questTick('carslip',1);
-        const runnyK=.45+(p.runny||0)*1.25;
-        const gain=Math.round(CFG.car.slipScore*runnyK*1.35);
-        const fee=bookIncident('carSlips',gain,null,{asset:sk,source:p,at:{x:wp.x,z:wp.z,base:j.base}});
+        const fee=bookIncident('carSlips',null,{asset:sk,source:p,at:{x:wp.x,z:wp.z,base:j.base}});
         popText(wp.x*TILE,wp.z*TILE-48,'板车打滑 '+fee,'#ff9a6a',26);
         addText(wp.x*TILE,wp.z*TILE-74,'救援板车打滑甩尾！车拖不走了！','#ffcf7a',16);
         ring(p.x,p.y,'#ffe0a0',8,120,.55);

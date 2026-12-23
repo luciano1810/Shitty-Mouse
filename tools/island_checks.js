@@ -418,7 +418,7 @@
   }
   const ops={bayView,oceanCheck,skyline,monitor,landed,wreck,paths,yardVisit,loader,dock,harbor,census,encircled,contacts,enter,valve,rotor,panelSpot,factory,approach,depart,west,wave,reset,passengerShip,onboardView,
     footing:ground.place,clearance:ground.inspect,traverse:ground.sweep,startLens,
-    manual:()=>frame(),time:n=>{G.t=n;UI3.reset();},quitRound:()=>gameOver(false,'cat'),
+    manual:()=>frame(),time:n=>{G.t=n;UI3.reset();},quitRound:()=>gameOver('cat'),
     disembark:i=>check(!m.riding()&&close(...m.place(i),1.07),'disembark at '+ports[i].name,[rat.x/TILE,rat.y/TILE]),
     emptyShip:()=>{if(!m.riding())m.reset();else check(false,'reset only while ashore');},
     cruise:()=>{const b=m.boat();check(m.riding()&&close(b.x,b.z,.31),'aboard in the moving frame',[rat.x/TILE,rat.y/TILE,b]);},

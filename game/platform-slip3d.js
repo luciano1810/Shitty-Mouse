@@ -37,7 +37,7 @@ const BAYFALL=(function(){
     n.launched.rot=-Math.PI*.48;
     f.base=0;
     if(f.caused){
-      const fee=bookIncident('npcHitsMine',900,'train',{source:n});
+      const fee=bookIncident('npcHitsMine','train',{source:n});
       G.npcHitsMine=(G.npcHitsMine||0)+1;
       popText(n.x,n.y-42,'行人事故 '+fee,'#ffd76a',28);
       questTick('npcroad',1);

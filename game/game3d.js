@@ -532,7 +532,7 @@ const G3 = (function(){
     try { qteHide(600); } catch (e){}
     try { hud(); } catch (e){}
     if (num(G.lives, 0) <= 0 && !G.over && typeof gameOver === 'function'){
-      gameOver(false, s.by);
+      gameOver(s.by);
     }
   }
 

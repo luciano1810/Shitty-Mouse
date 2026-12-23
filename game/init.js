@@ -9,8 +9,7 @@ function reset(){
   buildGround();
   buildAttic();
 
-  G.running = true; G.over = false; G.t = 0; G.time = CFG.totalTime;
-  G.score = 0; G.lives = CFG.lives;
+  G.running = true; G.over = false; G.t = 0; G.time = 0; G.lives = 1;
   G.combo = 0; G.comboT = 0; G.maxCombo = 0;
   G.chain = 0; G.chainT = 0; G.bestChain = 0;
   G.total = 0; G.slips = 0; G.chaos = 0;
@@ -46,11 +45,9 @@ function reset(){
   G.npcSlips = 0; G.npcSteals = 0; G.npcHitsMine = 0; G.crowdPeak = 0; G.npcPanics = 0; G.npcMops = 0;
   G.npcSpreadT = 0;
   G.livedTime = 0; G.deathBy = '';
-  if (typeof PURSUIT !== 'undefined'){
-    G.time=0; G.lives=1; G.quest=null;
-    PURSUIT.reset();
-    Casebook.reset();Senses.reset();Response3.reset();
-  }
+  G.quest=null;
+  PURSUIT.reset();
+  Casebook.reset();Senses.reset();Response3.reset();
 
   /* 每家一个主人：自己家就是他的床，他在那儿睡。
      ---------------------------------------------------------

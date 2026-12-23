@@ -38,7 +38,7 @@
     const expertFee=Satire.priceOf('expert')[0],shoesFee=Satire.priceOf('shoes')[0];
     assert.equal(G.pursuit.loss,50+expertFee,'三人连环滑倒请出专家应正式计入吐槽定损');
     PURSUIT.record('npcSlips',null,{source:p});cleared('late');
-    gameOver(false,'cat');
+    gameOver('cat');
     const paid=Tide.conclusion;
     assert.ok(paid.entry.rate>=2&&paid.entry.rate<=20&&!paid.entry.denial);
     assert.equal(paid.entry.s,50+expertFee+300+shoesFee);assert.equal(paid.report.requests.length,2);
@@ -83,7 +83,7 @@
     cleared('whale');
     assert.equal(Satire.attachment().length,10);
     const actual=G.pursuit.loss;
-    gameOver(false,'cat');
+    gameOver('cat');
     const {entry,report}=Tide.conclusion;
     assert.equal(report.items.reduce((s,r)=>s+r.amount,0),actual);
     assert.equal(report.requests.length,10);

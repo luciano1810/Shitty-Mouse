@@ -3,8 +3,7 @@
    ========================================================= */
 
 const G = {
-  running:false, over:false, t:0, time:CFG.totalTime,
-  score:0, lives:CFG.lives,
+  running:false, over:false, t:0, time:0, lives:1,
   combo:0, comboT:0, maxCombo:0,
   chain:0, chainT:0, bestChain:0,
   quest:null, questsDone:0, questHold:0,
@@ -38,13 +37,9 @@ const G = {
   livedTime:0, deathBy:''
 };
 
-/* 3D 版按发生的事故入账，2D 备份保留原有积分和浮字。空 key 表示不计赔。 */
-function bookIncident(key, points, kind, options){
-  if (!G.pursuit){
-    G.score += points;
-    return '+' + points;
-  }
-  const amount = key && PURSUIT.record(key, kind, options);
+// 无归因的事故不计赔，浮字使用抵扣后的金额。
+function bookIncident(key, kind, options){
+  const amount = key && Claims.record(key, kind, options);
   return amount ? '+¥' + amount.toLocaleString('zh-CN') : '';
 }
 

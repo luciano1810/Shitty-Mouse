@@ -55,11 +55,7 @@ function update(dt){
 
   if (G.running && !G.over && !TIDE_RUNAWAY.fatal() && !TIDE_DISTRICT.fatal() && !TIDE_CAPSIZE.fatal()){
     G.livedTime += dt;
-    if (G.pursuit) G.time = G.livedTime;
-    else {
-      G.time -= dt;
-      if (G.time <= 0){ G.time = 0; gameOver(true); }
-    }
+    G.time = G.livedTime;
   }
 
   WX.update(dt);
@@ -827,7 +823,6 @@ function updateCat(c, dt){
       c.ang += Math.PI*rnd(0.6,1.0);
       c.chaos = Math.max(0, c.chaos - 0.4);
       G.chaos++;
-      if (!G.pursuit) G.score += 40;
       addText(c.x, c.y-26, '撞墙', '#d9a15c', 12);
       burst(c.x, c.y, 6, '#cbb6a0', 110);
       addNoise(4, c.x, c.y);
@@ -1171,8 +1166,7 @@ function startSlide(c, p, dir){
 
   // 计分与特效
   G.slips++;
-  const gain = Math.round((10 + G.combo*1.4) * power);
-  const fee = bookIncident('catSlips',gain,null,{source:p});
+  const fee = bookIncident('catSlips',null,{source:p});
   G.chainBonus = 0;
 
   popText(p.x, p.y - 24, fee, p.grip <= 0 ? '#f2d59a' : '#a8e0c0', 20);
@@ -1224,9 +1218,8 @@ function slideChain(c){
     c.slideVY = Math.sin(a)*sp;
 
     G.chainBonus = (G.chainBonus || 0) + 1;
-    const bonus = Math.round(9 * G.chainBonus * (1 + G.chainBonus*0.22));
     // 这次滑倒已在 startSlide 入账，滑行中碰到别的污渍只延长滑行。
-    const fee = G.pursuit ? '连滑 ×'+(c.slideHits+1) : bookIncident('catSlips',bonus);
+    const fee = '连滑 ×'+(c.slideHits+1);
     if (!G.pursuit) G.slips++;
 
     popText(p.x, p.y - 26, fee, '#ffe0a8', 20 + Math.min(10, G.chainBonus*2));
@@ -1326,7 +1319,7 @@ function caught(c){
   rat.vx = rat.vy = 0;
 
   hud();
-  if (G.lives <= 0) gameOver(false, 'cat');
+  if (G.lives <= 0) gameOver('cat');
 }
 
 /* ---------- 管道 ---------- */

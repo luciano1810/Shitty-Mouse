@@ -141,9 +141,7 @@ const Pranks=(()=>{
       gap(p,r)<T&&Stains.contact(p,r,11));
     if(p&&!used.has(p)){
       used.add(p);p.grip--;r.source=p;r.until=now()+21;r.next=0;
-      const fee=typeof bookIncident==='function'
-        ? bookIncident('prankRobot',1800,null,{source:p,at:{x:r.x/T,z:r.y/T}})
-        : '';
+      const fee=bookIncident('prankRobot',null,{source:p,at:{x:r.x/T,z:r.y/T}});
       tell(r,'清扫完成 0%！'+(fee?' '+fee:''),'#ffcf70',18);
       splash(r,14);G.shake=Math.max(G.shake||0,.45);G.shakeT=.12;
       addNoise(18,r.x,r.y);
@@ -185,9 +183,7 @@ const Pranks=(()=>{
       }
     }
     if(total){
-      const fee=typeof bookIncident==='function'
-        ? bookIncident('prankFan',2400,null,{source:p,at:{x:p.x/T,z:p.y/T}})
-        : '';
+      const fee=bookIncident('prankFan',null,{source:p,at:{x:p.x/T,z:p.y/T}});
       tell(p,'开到三档全屋喷墙！'+(fee?' '+fee:''),'#ffba66',19);
       splash(p,24);G.shake=Math.max(G.shake||0,.65);G.shakeT=.16;
       addNoise(24,p.x,p.y);
@@ -377,8 +373,8 @@ const Pranks=(()=>{
         (n.state==='chase'||n.hunt||n.state==='hunt')&&gap(n,b)<T*.96&&visible(b,n));
       if(a){
         b.rider=a;b.until=now()+1.63;announce('turnstile');sound(b,'turn');
-        if(once('转门'+Math.round(b.x)+'/'+Math.round(b.y))&&typeof bookIncident==='function'){
-          const fee=bookIncident('prankDoor',1100,null,{at:{x:b.x/T,z:b.y/T}});
+        if(once('转门'+Math.round(b.x)+'/'+Math.round(b.y))){
+          const fee=bookIncident('prankDoor',null,{at:{x:b.x/T,z:b.y/T}});
           tell(b,'旋转门夹人急停！'+(fee?' '+fee:''),'#ffe08a',17);
         }
       }
@@ -444,8 +440,8 @@ const Pranks=(()=>{
       b.hit.add(o);
       if(once('货架'+o.x+'/'+o.y)){
         scatter(b,4);sound(b,'clank');announce('shopping');
-        if(once('购物车定损')&&typeof bookIncident==='function'){
-          const fee=bookIncident('prankCart',1500,null,{at:{x:b.x/T,z:b.y/T}});
+        if(once('购物车定损')){
+          const fee=bookIncident('prankCart',null,{at:{x:b.x/T,z:b.y/T}});
           tell(b,'超市大扫荡！'+(fee?' '+fee:''),'#ffcf6b',18);
         }
         CITYDAMAGE.damage(o,4,false,true);
@@ -459,7 +455,7 @@ const Pranks=(()=>{
       n.ratIncidentUntil=now()+2.0;
       if(typeof npcDropFood==='function')npcDropFood(n,12);
       if(typeof Mischief!=='undefined'&&Mischief.beginSlide)Mischief.beginSlide(n,b);
-      if(typeof bookIncident==='function')bookIncident('npcSlips',300,null,{at:{x:n.x/T,z:n.y/T}});
+      bookIncident('npcSlips',null,{at:{x:n.x/T,z:n.y/T}});
       tell(n,'借过借过！购物车失控啦！','#ffe08a',16);sound(n,'hit');
     }
     if(d>1&&Math.hypot(rat.x-x,rat.y-y)<d*.24){b.rider=false;sound(b,'hit');}
@@ -510,9 +506,7 @@ const Pranks=(()=>{
       }
       sound(v.out,'clank');
       if(n===4){
-        const fee=typeof bookIncident==='function'
-          ? bookIncident('prankVending',2200,null,{at:{x:v.out.x/T,z:v.out.y/T}})
-          : '';
+        const fee=bookIncident('prankVending',null,{at:{x:v.out.x/T,z:v.out.y/T}});
         tell(v.out,'整排爆货！'+(fee?' '+fee:''),'#ffda78',18);
         G.shake=Math.max(G.shake||0,.5);G.shakeT=.12;
         announce('vending');
@@ -562,8 +556,8 @@ const Pranks=(()=>{
     world.chair={o,m,n,a,fragments,speed:11.5};
     n.post.docked=false;n.post.returning=true;
     n.bubble={txt:'刹车失灵我去隔壁开会！！',max:2.2,life:2.2};
-    if(typeof bookIncident==='function'){
-      const fee=bookIncident('prankChair',900,null,{at:{x:n.x/T,z:n.y/T}});
+    {
+      const fee=bookIncident('prankChair',null,{at:{x:n.x/T,z:n.y/T}});
       tell(n,'办公椅弹射漂移！'+(fee?' '+fee:''),'#ffe088',17);
     }
     sound(n,'turn');announce('officeChair');
@@ -594,7 +588,7 @@ const Pranks=(()=>{
       peer.state='slip';peer.slipT=1.7;peer.vx=peer.vy=0;peer.path=[];
       peer.slipVx=Math.cos(a)*290;peer.slipVy=Math.sin(a)*290;peer.ratIncidentUntil=now()+1.8;
       if(typeof Mischief!=='undefined'&&Mischief.beginSlide)Mischief.beginSlide(peer,n);
-      if(typeof bookIncident==='function')bookIncident('npcSlips',300,null,{at:{x:peer.x/T,z:peer.y/T}});
+      bookIncident('npcSlips',null,{at:{x:peer.x/T,z:peer.y/T}});
       peer.bubble={txt:'谁在办公室飙椅？！',life:1.9,max:1.9};
     }
     b.speed-=dt*4.2;
@@ -671,8 +665,8 @@ const Pranks=(()=>{
     if(wedding){
       G.flash=Math.max(G.flash||0,.22);
       G.shake=Math.max(G.shake||0,.6);G.shakeT=.14;
-      const fee=once('婚礼抢镜定损')&&typeof bookIncident==='function'
-        ? bookIncident('prankWedding',18000,null,{at:{x:b.x/T,z:b.y/T}})
+      const fee=once('婚礼抢镜定损')
+        ? bookIncident('prankWedding',null,{at:{x:b.x/T,z:b.y/T}})
         : '';
       tell(b,'婚礼砸场抢镜！'+(fee?' '+fee:''),'#ff9ab8',20);
       addNoise(28,b.x,b.y);
@@ -686,8 +680,8 @@ const Pranks=(()=>{
       }
       scatter(b,4);
     }else{
-      const fee=once('复印机定损')&&typeof bookIncident==='function'
-        ? bookIncident('prankCopy',1600,null,{at:{x:b.x/T,z:b.y/T}})
+      const fee=once('复印机定损')
+        ? bookIncident('prankCopy',null,{at:{x:b.x/T,z:b.y/T}})
         : '';
       tell(b,'已复印 16 份臀印！'+(fee?' '+fee:''),'#ffe08a',18);
       addNoise(18,b.x,b.y);
@@ -801,9 +795,7 @@ const Pranks=(()=>{
       Evidence.within(source,npcStartle,n,1);
       npcPanic(n,2,false,b);
     }
-    const fee=typeof bookIncident==='function'
-      ? bookIncident('prankBuffet',6800,null,{source,at:{x:b.x/T,z:b.y/T}})
-      : '';
+    const fee=bookIncident('prankBuffet',null,{source,at:{x:b.x/T,z:b.y/T}});
     scatter(rat,8);sound(rat,'clank');
     G.shake=Math.max(G.shake||0,.7);G.shakeT=.16;
     tell(rat,'五星自助餐全掀了！'+(fee?' '+fee:''),'#ffbe55',20);

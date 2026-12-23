@@ -10,13 +10,12 @@ const CFG = {
      主人追击速度同步上调，保持"跑得掉但很险"的比例。 */
   ratSpeed: 380, runSpeed: 510, dashSpeed: 640, dashDur: 0.19, dashCd: 0.66, dashCost: 22,
   stairSpeedScale: 1.08,
-  poopCd: 0.26, poopCost: 13, poopScore: 5,
+  poopCd: 0.26, poopCost: 13,
   poopDurabilityPct: 120, // 污迹的有效时长与耐踩次数
   chargeFull: 0.85, overhold: 0.70, sprayTime: 0.32, sprayDistance: 4,
   leakThreshold: 0.60, dripCost: 1, runnyThreshold: 0.70,
   gutMax: 144, gutStart: 95, gutEmpty: 12, gutDecay: 0, eatGain: 34,
   staminaMax: 120, staminaRegen: 17,
-  totalTime: 150, lives: 4,
   noiseMax: 100, noiseDecay: 2.0,
   lampDur: 9,
 
@@ -43,9 +42,6 @@ const CFG = {
   /* ---- 车 ---- */
   car: {
     minGap: 210,          // 同车道最小间距
-    slipScore: 55,
-    crashScore: 320,
-    explodeScore: 520,
     slipTime: 2.2,
     trafficWant: 46,      // 路上同时存在的车（上限）
     hitR: 4               // 老鼠被撞的判定半径（≈鼠身半宽；只算真碰上）

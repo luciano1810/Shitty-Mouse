@@ -1586,8 +1586,7 @@ function npcStartle(n, power){
   // 手里拎的东西掉出来，老鼠可以捡
   npcDropFood(n,9);
 
-  const gain = 60 + Math.round(G.mess * 0.8);
-  const fee = bookIncident('npcStartles',gain);
+  const fee = bookIncident('npcStartles');
   // 受惊或被抢后照常避让车辆。只有被撞倒或滑倒期间才归责于玩家。
   if (!G.pursuit) n.ratIncidentUntil=G.t+9;
   G.npcStartles = (G.npcStartles || 0) + 1;
@@ -1639,9 +1638,8 @@ function npcKnockDown(n, ang){
   npcDropFood(n,9);npcSay(n,'panic',true);
   G.npcStartles=(G.npcStartles||0)+1;
   questTick('npcscream',1);
-  const gain = 90;
   Evidence.attach(n,rat);
-  const fee = bookIncident('npcStartles',gain,null,{source:n});
+  const fee = bookIncident('npcStartles',null,{source:n});
   n.ratIncidentUntil=G.t+(G.pursuit?n.downT:9);
   popText(n.x, n.y - 46, '撞倒了 ' + fee, '#ffd08a', 20);
   G.shake = Math.max(G.shake, 0.4); G.shakeT = 0.09;
@@ -1661,7 +1659,7 @@ function npcSteal(n){
     const type = n.carry;
     eatIngredient(type,22);
 
-    const fee = bookIncident('npcSteals',45);
+    const fee = bookIncident('npcSteals');
     if (!G.pursuit) n.ratIncidentUntil=G.t+9;
     G.npcSteals = (G.npcSteals || 0) + 1;
     popText(n.x, n.y - 40, '抢到了 ' + FOOD[type].name + ' ' + fee, '#ffe0a8', 18);
@@ -1798,10 +1796,9 @@ function npcSlipCheck(n, dt, piles=G.poops){
   }
   n.cameraman=false;
 
-  const gain = 220 + Math.round(G.mess * 3);
   Evidence.attach(n,p);
   Mischief.beginSlide(n,p);
-  const fee = bookIncident('npcSlips',gain,null,{source:p});
+  const fee = bookIncident('npcSlips',null,{source:p});
   if(!G.pursuit || p.fromRat)n.ratIncidentUntil=G.t+(G.pursuit?n.slipT:10);
   G.npcSlips = (G.npcSlips || 0) + 1;
   popText(n.x, n.y - 40, '人滑倒 ' + fee, '#ffd08a', 24);
@@ -1907,7 +1904,6 @@ function npcVsCars(n){
 }
 
 function npcGetHitByCar(n, car){
-  const wasCrossing = n.state === 'cross';
   n.dead = true;
   n.deadT = 9;
   n.state = 'dead';
@@ -1923,10 +1919,8 @@ function npcGetHitByCar(n, car){
   const mine = G.pursuit ? (n.ratIncidentUntil > G.t || playerSkid(car)) : n.culpritT > 0;
   if (mine && car) car.ratCrash = true;
   // 撞人分随次数递减：前几个人值钱，后面就是数字
-  const repeatK = Math.pow(0.7, G.npcHitsMine || 0);
-  const gain = Math.round(900 * repeatK);
   if (mine){
-    const fee = bookIncident('npcHitsMine',gain,null,{source:Evidence.actorHit(n,car)});
+    const fee = bookIncident('npcHitsMine',null,{source:Evidence.actorHit(n,car)});
     G.npcHitsMine = (G.npcHitsMine || 0) + 1;
     popText(n.x, n.y - 42, '行人事故 ' + fee, '#ffd76a', 32);
     addText(n.x, n.y - 66, '这一下算你的头上', '#ffc06a', 12);
@@ -1934,13 +1928,8 @@ function npcGetHitByCar(n, car){
     G.shake = 1.4; G.shakeT = 0.2;
     G.hitStop = 0.06;
     questTick('npcroad', 1);
-  } else if (G.pursuit || wasCrossing || n.fear < 1.0){
-    /* 他自己过马路没看车：是个事故，不罚玩家。
-       以前这种情况要扣 400，玩家什么都没做就掉分。 */
-    popText(n.x, n.y - 36, '出车祸了', '#c8b8a0', 22);
   } else {
-    G.score = Math.max(0, G.score - 400);
-    popText(n.x, n.y - 36, '撞到人了 -400', '#ff7a6a', 26);
+    popText(n.x, n.y - 36, '出车祸了', '#c8b8a0', 22);
   }
   G.npcHits = (G.npcHits || 0) + 1;
 
@@ -2001,7 +1990,7 @@ function npcKickRat(n,cooldown=2.6){
   n.t = 0;
   npcSay(n, 'smug', true);
   hud();
-  if (G.lives <= 0) gameOver(false, 'npc');
+  if (G.lives <= 0) gameOver('npc');
 }
 
 /* =========================================================
@@ -2461,7 +2450,7 @@ function updateNPCs(dt,background=false){
         if (n.poopWillFaint && n.poopBuriedT >= 1.55){
           n.state = 'poopFaint'; n.t = 0; n.poopFaintT = 0; n.poopFaintDur = 7.5;
           G.npcFaints = (G.npcFaints || 0) + 1;
-          const fee = bookIncident('npcSlips', 260, null, { source: n });
+          const fee = bookIncident('npcSlips', null, { source: n });
           popText(n.x, n.y - 52, '熏晕过去了！ ' + fee, '#d8f07a', 26);
           n.bubble = { txt: pick(['喘…喘不过气……晕了……','好臭……眼前发黑……','唔……']), life: 2.2, max: 2.2 };
           burst(n.x, n.y, 10, '#a6df66', 95);
@@ -3400,7 +3389,7 @@ function npcStepPolice(u, dt){
     if(u.poopWillFaint && u.poopBuriedT>=1.55){
       u.state='poopFaint';u.t=0;u.poopFaintT=0;u.poopFaintDur=7.5;
       G.npcFaints=(G.npcFaints||0)+1;
-      const fee=bookIncident('npcSlips',260,null,{source:u});
+      const fee=bookIncident('npcSlips',null,{source:u});
       popText(u.x,u.y-52,'警察被熏晕了！ '+fee,'#d8f07a',26);
       u.bubble={txt:pick(['喘…喘不过气……请求医疗支援……','好臭……眼前发黑……']),life:2.2,max:2.2};
       burst(u.x,u.y,10,'#a6df66',95);
@@ -3653,7 +3642,7 @@ function npcTriggerPoopBuried(n, p){
   }else n.poopWillFaint=false;
   G.npcBurials=(G.npcBurials||0)+1;
   const col=(typeof POO!=='undefined' && POO[p?.type]?.light) || '#8c5e2a';
-  const fee=bookIncident('npcSlips',380,null,{source:p});
+  const fee=bookIncident('npcSlips',null,{source:p});
   popText(n.x,n.y-48,n.headBuried?'头被埋住了！ '+fee:'彻底埋了！ '+fee,'#ffe066',28);
   burst(n.x,n.y,16,col,175);
   ring(n.x,n.y,'#9cd86a',8,92,0.55);
@@ -3670,7 +3659,7 @@ function npcTriggerPoopBuried(n, p){
 function npcPoopKO(n, p){
   if(!n || n.dead)return;
   G.npcPoopDeaths=(G.npcPoopDeaths||0)+1;
-  const fee=bookIncident('npcSlips',520,null,{source:p});
+  const fee=bookIncident('npcSlips',null,{source:p});
   popText(n.x,n.y-56,'彻底熏昏死了！ '+fee,'#ff9e66',30);
   ring(n.x,n.y,'#9cd86a',10,110,0.65);
   npcDie(n,'poop',{deadT:9});

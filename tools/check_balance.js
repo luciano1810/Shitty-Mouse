@@ -106,7 +106,7 @@
   }
   assert.equal(Evidence.report().accounted,bursts.loss);
   assert.equal(rankOf(11999999)[1],'屎界泰斗');
-  gameOver(false,'army');
+  gameOver('army');
   assert.ok(Tide.conclusion.entry.s>=12000000);
   assert.equal(Tide.conclusion.entry.r,'潮湾传说');
   assert.equal(Tide.conclusion.progress,1);
@@ -131,7 +131,7 @@
   const wall=record('wallsBroken','wall',{asset:house});
   assert.equal(record('broken','building',{asset:house}),total-wall);
   assert.equal(p.loss,2*car+total+Satire.priceOf('meal')[0]);
-  gameOver(false,'cat');
+  gameOver('cat');
   const {report,entry,rank}=Tide.conclusion;
   assert.equal(report.items.find(r=>r.key==='carCrashes').unit,null,'报废补差与原价不同');
   assert.equal(report.items.reduce((sum,r)=>sum+r.amount,0),p.loss);

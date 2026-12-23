@@ -138,7 +138,7 @@ const CITYPLAY = (function(){
       }
       if(typeof TideWorldSystems!=='undefined')TideWorldSystems.onWetSpread(pt.x,pt.z,0,6.0,'street',true);
       G.washT=Math.max(G.washT||0,8);
-      if(typeof bookIncident==='function')bookIncident('hydrantFlood',1800,null,{at:pt});
+      bookIncident('hydrantFlood',null,{at:pt});
       msg='消防栓爆喷！路面水滑且冲飞追兵！';
     }else if(kind==='phone'){
       if(typeof TideWorldSystems!=='undefined')TideWorldSystems.addAttract(a.wx/TILE,a.wz/TILE,'street','phone',18,12,'电话亭铃声大作');
@@ -1411,7 +1411,7 @@ const CITYPLAY = (function(){
       body.brakeSlipBooked=true;
       const root=Evidence.of(body)||Evidence.active||Evidence.begin('impact','车底咬断刹车线',body,{x:car.x,z:car.z});
       Evidence.attach(body,root);
-      Evidence.within(root,()=>bookIncident('carSlips',CFG.car.slipScore||400,null,{asset:body}));
+      Evidence.within(root,()=>bookIncident('carSlips',null,{asset:body}));
     }
     if(car.highway && spd>=8.2 && mesh && CITYIMPACT.skid(car,mesh,body))return true;
     if(sfx.horn) sfx.horn();

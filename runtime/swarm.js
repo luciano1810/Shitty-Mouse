@@ -79,7 +79,7 @@ const TIDE_SWARM=(()=>{
     }
     if(s.caught&&t-s.caught>=.68){
       G.lives=0;
-      gameOver(false,'swarm');
+      gameOver('swarm');
     }
   }
   function camera(cam){

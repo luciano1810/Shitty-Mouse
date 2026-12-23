@@ -120,7 +120,7 @@ const CITYDAMAGE=(()=>{
   function record(t,p,indirect,fromRat,asset){
     window.TideDynamics?.invalidate();
     const wall=t==='wall',k=wall?'wallsBroken':'broken';
-    const fee=bookIncident(fromRat && k,(wall?300:100)*(indirect?.3:1),t,{indirect,asset,at:p});
+    const fee=bookIncident(fromRat && k,t,{indirect,asset,at:p});
     G[k]=(G[k]||0)+1;
     if(G.pursuit && fee && !indirect)G.pursuit[wall?'directWalls':'directBroken']++;
     total++;
@@ -1150,7 +1150,7 @@ const CITYDAMAGE=(()=>{
           Evidence.within(oz.cause,()=>{
             TideFire.light(pt,oz.scale==='large'?28:20,oz.fromRat,0,false);
             WRECK3.scatter(pt,'fire',10,1.0);
-            if(typeof bookIncident==='function' && oz.fromRat)bookIncident('oilFire',oz.scale==='large'?3200:1400,null,{at:pt});
+            if(oz.fromRat)bookIncident('oilFire',null,{at:pt});
             addText(ox,ozPx-34,'漏油起火了！','#ff7a3c',16);
           });
         }
@@ -1214,7 +1214,7 @@ const CITYDAMAGE=(()=>{
             }
             G.shake=Math.max(G.shake||0,.55);G.shakeT=.16;
             if(typeof AU!=='undefined'&&AU.playEvent)AU.playEvent('boom',{x:dxPx,y:dzPx,gain:.52});
-            if(typeof bookIncident==='function' && dz.fromRat)bookIncident('dustBlast',1600,null,{at:pt});
+            if(dz.fromRat)bookIncident('dustBlast',null,{at:pt});
             addText(dxPx,dzPx-38,'粉尘闪燃！噗通一声熏黑全场！','#ffaa52',16);
           });
         }
@@ -1250,9 +1250,9 @@ const CITYDAMAGE=(()=>{
         const pt={x:lk.x,z:lk.z,base:curBase,y:curBase+2.75,scope};
         WRECK3.scatter(pt,'water',6,.95);
         addWetZone({x:lk.x,z:lk.z,base:curBase,scope},2.8,5.5);
-        if(!lk.billed && lk.fromRat && typeof bookIncident==='function'){
+        if(!lk.billed && lk.fromRat){
           lk.billed=true;
-          bookIncident('ceilingLeak',2800,null,{at:pt});
+          bookIncident('ceilingLeak',null,{at:pt});
           addText(lk.x*TILE,lk.z*TILE-36,'楼上漏水渗穿天花板了！','#88ddff',16);
         }
         for(const n of G.npcs||[]){

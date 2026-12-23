@@ -26,7 +26,7 @@
       check(G.pursuit.loss===n,'setup ledger',G.pursuit.loss);
     }
     check(correctLedger(),'all records balance');
-    gameOver(false,'cat');
+    gameOver('cat');
     const c=Tide.conclusion;
     check(c.entry.s===c.report.items.reduce((sum,r)=>sum+r.amount,0),'report sum');
     check(c.entry.payout===Math.round(c.entry.s*c.entry.rate/100),'original payment');

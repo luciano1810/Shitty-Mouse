@@ -110,7 +110,7 @@ const TIDE_CAPSIZE=(()=>{
       Evidence.within(w.source,CITYDAMAGE.record,'ferry',{x:b.x,y:.06,z:b.z,base:0,scope:'street'},false,true,w.source);
       Casebook.event('shipwreck');
     }
-    if(w.charged&&t>=7.27)gameOver(false,'shipwreck');
+    if(w.charged&&t>=7.27)gameOver('shipwreck');
   }
   const up=new V(0,1,0),q=new THREE.Quaternion();
   function hero(group,b){

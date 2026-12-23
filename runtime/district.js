@@ -476,7 +476,7 @@ const TIDE_DISTRICT=(()=>{
     if(!show.ending||show.u<1||broken!==total||!legacy||!yardHit||completed!==blocks.length)return;
     phase='done';
     Casebook.event('cityWave');
-    gameOver(false,'nuclear');
+    gameOver('nuclear');
   }
   function fx(){
     if(phase!=='wave'&&phase!=='done')return null;

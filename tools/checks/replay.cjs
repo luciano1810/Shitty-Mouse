@@ -84,7 +84,7 @@ function replay(root, out) {
   }
   assert.deepEqual(log.slice(9,12).map(f=>f.mode),['pause','pause','play']);
   assert.ok(log.some(f=>f.calls.some(c=>c[0]==='update')));
-  run('gameOver(false,"cat")');
+  run('gameOver("cat")');
   const restart=JSON.parse(ctx.tideTick(0,JSON.stringify([['again',false]])));
   assert.equal(restart.mode,'play');
   assert.equal(restart.hud.loss,0);

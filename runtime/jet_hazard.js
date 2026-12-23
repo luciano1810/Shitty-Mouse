@@ -98,7 +98,7 @@ const TIDE_JET_HAZARD=(()=>{
     if(k<1)return;
     if(o===rat){
       G.lives=0;
-      gameOver(false,'engine');
+      gameOver('engine');
     }else{
       release(o);
       accident(o,m);

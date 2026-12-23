@@ -652,7 +652,6 @@ const NEWBAY=(()=>{
     else if(key==='listen')for(const dt of [0,.34,.72])AU.tone(AU.now()+dt,350,110,.62,'sine',.033);
     else sfx.click();
     if(j[n+1])return tell(step[2]+'  →  '+j[n+1][1]);
-    if(!G.pursuit)G.score+=100;
     if(key==='meal'){
       eatIngredient('cheese',CFG.eatGain*(state.seaweed?1.35:1));sfx.eat();
       if(state.seaweed)rat.tired=Math.max(0,rat.tired-.4);

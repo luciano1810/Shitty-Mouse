@@ -160,10 +160,9 @@ function ownerSlipCheck(o){
   G.ownerSlips++;
   questTick('ownerslip', 1);
 
-  const gain = 120 + Math.round(G.mess * 4);
   Evidence.attach(o,p);
   Mischief.beginSlide(o,p);
-  const fee = bookIncident('ownerSlips',gain,null,{source:p});
+  const fee = bookIncident('ownerSlips',null,{source:p});
   popText(o.x, o.y - 40, '滑倒 ' + fee, '#ffd08a', 24);
   addText(o.x, o.y - 58, '主人趴在地上了', '#e8c48f', 12);
   ring(p.x, p.y, POO[p.type].light, 8, 90, 0.5);
@@ -477,7 +476,7 @@ function updateOwner(dt, o){
       }
       if (o.poopWillFaint && o.poopBuriedT >= 1.55){
         o.state = 'poopFaint'; o.t = 0; o.poopFaintT = 0; o.poopFaintDur = 9.0; o.torch = 0;
-        const fee = bookIncident('ownerSlips', 320, null, { source: o });
+        const fee = bookIncident('ownerSlips', null, { source: o });
         popText(o.x, o.y - 52, '屋主被熏晕过去了！ ' + fee, '#d8f07a', 28);
         o.bubble = { txt: '喘不过气了……眼前发黑……', life: 2.2, max: 2.2 };
         burst(o.x, o.y, 12, '#a6df66', 100);
@@ -749,7 +748,7 @@ function ownerCatchTest(o){
   rat.inv = 2.4;
 
   hud();
-  if (G.lives <= 0) gameOver(false, 'owner');
+  if (G.lives <= 0) gameOver('owner');
 }
 
 /* 老鼠死（车碾 / 爆炸）：一次就结束，不扣血 */
@@ -760,7 +759,7 @@ function ratDies(cause){
   G.flash = 0.4;
   G.shake = 1.7; G.shakeT = 0.3;
   sfx.carHit();
-  gameOver(false, cause || 'car');
+  gameOver(cause || 'car');
   burst(rat.x, rat.y, 22, cause === 'explosion' ? '#ff8a4a' : '#c86a5a', 300);
 }
 
@@ -877,7 +876,7 @@ function ownerTriggerPoopBuried(o, p){
     o.poopWillFaint = Math.random() < ch;
   } else o.poopWillFaint = false;
   const col = (typeof POO !== 'undefined' && POO[p?.type]?.light) || '#8c5e2a';
-  const fee = bookIncident('ownerSlips', 460, null, { source: p });
+  const fee = bookIncident('ownerSlips', null, { source: p });
   popText(o.x, o.y - 48, o.headBuried ? '屋主头被埋住了！ ' + fee : '屋主被彻底埋了！ ' + fee, '#ffe066', 30);
   burst(o.x, o.y, 18, col, 185);
   ring(o.x, o.y, '#9cd86a', 8, 96, 0.55);
@@ -890,7 +889,7 @@ function ownerPoopKO(o, p){
   if (!o || o.dead || o._poopKODone) return;
   o._poopKODone = true;
   o.poopFaintDur = 14; o.poopFaintT = 0; o.torch = 0;
-  const fee = bookIncident('ownerSlips', 600, null, { source: p });
+  const fee = bookIncident('ownerSlips', null, { source: p });
   popText(o.x, o.y - 56, '屋主被彻底熏昏死了！ ' + fee, '#ff9e66', 32);
   ring(o.x, o.y, '#9cd86a', 10, 115, 0.65);
   o.bubble = { txt: '……', life: 2.4, max: 2.4 };

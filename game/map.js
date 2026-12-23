@@ -555,15 +555,7 @@ function onTerraceEdge(){
 /* =========================================================
    破坏
    ========================================================= */
-const BREAK_SCORE = {
-  fence: 70, crate: 120, barrel: 100, planter: 90, vending: 300,
-  parkedcar: 180, trash: 50, tree: 220, bench: 80, dumpster: 260,
-  hydrant: 120, trafficlight: 240, scaffold: 160, wall: 60
-};
-
-/* 物件被砸
-   indirect=true 表示不是玩家亲手砸的（车撞 / 火 / 爆炸连锁），
-   这种给的分要打折，否则一次爆炸白送一千多。 */
+// 直接、连带共用报价，区别只用于归因与警戒。
 function damageObject(o, amount, indirect, fromRat = !indirect){
   if (!o || !o.breakable || o.broken) return false;
   if(typeof CITYDAMAGE!=='undefined' && !CITYDAMAGE.canDamageVehicle(o,fromRat))return false;
@@ -599,10 +591,7 @@ function damageObject(o, amount, indirect, fromRat = !indirect){
 }
 
 function breakReward(o, px, py, indirect, fromRat){
-  const base = BREAK_SCORE[o.kind] || 100;
-  // 自己砸的算全价；被车/火带走的只有三成
-  const gain = indirect ? Math.round(base * 0.3) : base;
-  const fee=bookIncident(fromRat && 'broken',gain,o.kind,{indirect,at:{x:px/TILE,z:py/TILE}});
+  const fee=bookIncident(fromRat && 'broken',o.kind,{indirect,at:{x:px/TILE,z:py/TILE}});
   if (G.pursuit && fee && !indirect) G.pursuit.directBroken++;
   G.broken = (G.broken || 0) + 1;
 
@@ -678,8 +667,7 @@ function damageWall(cx, cy, amount, indirect, fromRat = !indirect){
   if(typeof CITYDAMAGE==='undefined')refreshFree(G.floor);
   else CITYDAMAGE.dirtyFloor(G.floor,cx,cy,cx,cy);
 
-  const gain = BREAK_SCORE.wall;
-  const fee = bookIncident(fromRat && 'wallsBroken',gain,'wall',{indirect,at:{x:px/TILE,z:py/TILE}});
+  const fee = bookIncident(fromRat && 'wallsBroken','wall',{indirect,at:{x:px/TILE,z:py/TILE}});
   if (G.pursuit && fee && !indirect) G.pursuit.directWalls++;
   G.wallsBroken = (G.wallsBroken || 0) + 1;
   if (!G.pursuit && fee) popText(px, py - 16, '墙穿了 ' + fee, '#ffd0a0', 20);

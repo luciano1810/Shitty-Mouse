@@ -358,7 +358,7 @@ const TIDE_RUNAWAY=(()=>{
       }
       if(fall>=cutoff&&!G.over){
         a.stage='over';
-        gameOver(false,'airCrash');
+        gameOver('airCrash');
       }
     }
   }

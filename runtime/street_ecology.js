@@ -39,7 +39,7 @@ const TideStreetEcology = (() => {
   const VIGNETTE_DEFS = {
     night_stall: {
       name: '大排档夜宵摊', label: '掀翻夜宵热油锅', food: 'chili', highFood: 'durian',
-      effect: 'oil', claim: 680,
+      effect: 'oil',
       loose: [['bottle', -1.25, 0.7], ['can', 1.25, 0.65], ['carton', -1.35, -0.75]],
       // 相对中心偏移 [lx, lz, hw, hd, topY, coverUnder]
       platforms: [
@@ -50,7 +50,7 @@ const TideStreetEcology = (() => {
     },
     produce_stall: {
       name: '骑楼果蔬摊', label: '翻找果蔬筐', food: 'banana', highFood: 'durian',
-      effect: 'produce', claim: 420,
+      effect: 'produce',
       loose: [['apple', -0.95, 0.8], ['orange', 0.9, 0.8], ['crate', 1.35, -0.4]],
       platforms: [
         [-1.1, 0.35, 0.42, 0.36, 0.42, false],  // 水果木箱阶
@@ -60,7 +60,7 @@ const TideStreetEcology = (() => {
     },
     alley_clutter: {
       name: '市井攀爬杂物角', label: '踢翻杂物水桶', food: 'cheese', highFood: 'glow',
-      effect: 'water', claim: 260,
+      effect: 'water',
       loose: [['carton', -1.0, 0.75], ['bucket', 1.1, 0.65], ['can', 0.2, 0.95]],
       // 天然鼠视角三级跳跃楼梯：纸箱(0.42m) -> 空调外机(1.02m) -> 雨棚挑檐(1.76m)
       platforms: [
@@ -71,7 +71,7 @@ const TideStreetEcology = (() => {
     },
     cargo_bay: {
       name: '货场水泥与油桶堆', label: '咬破水泥袋造陷坑', food: null, highFood: 'coffee',
-      effect: 'cement', claim: 920,
+      effect: 'cement',
       loose: [['drum', -1.25, 0.75], ['cone', 1.25, 0.7], ['crate', 1.35, -0.6]],
       platforms: [
         [-0.85, 0.0, 0.62, 0.56, 0.56, false],
@@ -80,7 +80,7 @@ const TideStreetEcology = (() => {
     },
     fish_stand: {
       name: '海鲜活鱼晾晒摊', label: '掀翻活鱼盆', food: 'fish', highFood: 'fish',
-      effect: 'fish_wet', claim: 540,
+      effect: 'fish_wet',
       loose: [['bucket', -1.15, 0.7], ['crate', 1.2, 0.6]],
       platforms: [
         [-1.05, 0.25, 0.42, 0.38, 0.44, false],
@@ -90,7 +90,7 @@ const TideStreetEcology = (() => {
     },
     cbd_corner: {
       name: '写字楼咖啡外卖节点', label: '撞翻冰咖与外卖堆', food: 'coffee', highFood: 'soda',
-      effect: 'coffee_spill', claim: 580,
+      effect: 'coffee_spill',
       loose: [['can', -1.1, 0.75], ['carton', 1.15, 0.68]],
       platforms: [
         [-1.05, 0.1, 0.45, 0.42, 0.46, false],  // 快递箱起跳阶
@@ -100,7 +100,7 @@ const TideStreetEcology = (() => {
     },
     plaza_node: {
       name: '广场遮阳伞野餐角', label: '翻找野餐冰桶', food: 'ice', highFood: 'rainbow',
-      effect: 'picnic', claim: 320,
+      effect: 'picnic',
       loose: [['bottle', -1.05, 0.72], ['ball', 1.05, 0.65]],
       platforms: [
         [-0.95, 0.0, 0.38, 0.38, 0.44, false],
@@ -490,7 +490,7 @@ const TideStreetEcology = (() => {
         TideDynamics.impulse(o, Math.cos(a) * 3.8, 1.8, Math.sin(a) * 3.8, 6, true, false);
       }
     }
-    if (typeof bookIncident === 'function') bookIncident('stallCrash', def.claim, null, { at: pt });
+    bookIncident('stallCrash', null, { at: pt });
     if (typeof AU !== 'undefined' && AU.playEvent) AU.playEvent('knock', { x: vig.x, y: vig.y, gain: 0.6 });
     G.shake = Math.max(G.shake || 0, 0.35); G.shakeT = 0.09;
     return true;

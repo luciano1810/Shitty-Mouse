@@ -24,14 +24,12 @@ const DEATH_TEXT = {
   agent: ['被理赔员抓获', '理赔员收起捕鼠网，在责任方一栏填下了你的爪印。'],
   army: ['围捕结束', '军队落下捕鼠笼。潮湾保险终于可以核对账单了。'],
   tank: ['被坦克炮轰飞了', '军队表示这发炮弹原本瞄准的是老鼠，旁边的车和楼只是顺带。'],
-  time:  ['天亮了', '这间屋子已经没法住人了。']
 };
 
-function gameOver(byTime, cause){
-  if (G.over || (G.pursuit && byTime)) return;
+function gameOver(kind='unknown'){
+  if (G.over) return;
   G.over = true; G.running = false;
 
-  const kind = byTime ? 'time' : (cause || 'unknown');
   const t = kind==='cat' && rat.hero==='capybara'
     ? ['被猫拦住了', '猫按住了你的鼻尖。你们大眼瞪小眼，一直等到住户赶来。']
     : DEATH_TEXT[kind] || ['意外出局', '潮湾保险正在调查现场。'];

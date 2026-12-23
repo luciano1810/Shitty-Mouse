@@ -201,8 +201,8 @@ const Comedy=(()=>{
           if(typeof Mischief!=='undefined'&&Mischief.beginSlide)Mischief.beginSlide(c,p);
           giantHits++;
         }
-        const fee=giantHits>0&&typeof bookIncident==='function'&&p.fromRat
-          ? bookIncident('foodGiantPoop',1500,null,{source:p,at:{x:p.x/TILE,z:p.y/TILE,base:floor()}})
+        const fee=giantHits>0&&p.fromRat
+          ? bookIncident('foodGiantPoop',null,{source:p,at:{x:p.x/TILE,z:p.y/TILE,base:floor()}})
           : '';
         addText(p.x,p.y-42,'核弹级超重巨坨！'+(fee?' '+fee:''),'#ffba42',22);
         s.big=p;s.bigAt=G.t;
@@ -277,8 +277,8 @@ const Comedy=(()=>{
           if(typeof Mischief!=='undefined'&&Mischief.beginSlide)Mischief.beginSlide(c,p);
           launched++;
         }
-        const fee=launched>0&&p.fromRat&&typeof bookIncident==='function'
-          ? bookIncident('foodSodaBlast',1200,null,{source:p,at:{x:p.x/TILE,z:p.y/TILE,base:floor()}})
+        const fee=launched>0&&p.fromRat
+          ? bookIncident('foodSodaBlast',null,{source:p,at:{x:p.x/TILE,z:p.y/TILE,base:floor()}})
           : '';
         addText(p.x,p.y-42,launched>0?'汽水高压喷泉炸飞 '+launched+' 个！'+(fee?' '+fee:''):'汽水高压喷泉！','#8ef6ff',20);
       }
@@ -313,9 +313,9 @@ const Comedy=(()=>{
         c.slideT=.42;c.slideVX=Math.cos(a)*240;c.slideVY=Math.sin(a)*240;c.stun=1.1;
         gassed++;
       }
-      if(gassed>=2&&!p._durianBilled&&p.fromRat&&typeof bookIncident==='function'){
+      if(gassed>=2&&!p._durianBilled&&p.fromRat){
         p._durianBilled=true;
-        const fee=bookIncident('foodDurianGas',2600,null,{source:p,at:{x:p.x/TILE,z:p.y/TILE,base:floor()}});
+        const fee=bookIncident('foodDurianGas',null,{source:p,at:{x:p.x/TILE,z:p.y/TILE,base:floor()}});
         addText(p.x,p.y-44,'榴莲毒气引发踩踏！'+(fee?' '+fee:''),'#a6f558',20);
       }
     }

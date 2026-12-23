@@ -87,9 +87,8 @@ const CX = (function(){
   function noise(v, x, y){
     try{ if (typeof addNoise === 'function') addNoise(v, x, y); }catch(e){}
   }
-  function scoreAdd(v){
+  function advanceCombo(){
     if (typeof G === 'undefined') return;
-    if (!G.pursuit) G.score += v;
     G.combo = (G.combo || 0) + 1;
     G.comboT = 3.2;
     G.maxCombo = Math.max(G.maxCombo || 0, G.combo);
@@ -312,11 +311,9 @@ const CX = (function(){
 
     if (!opts.quiet){
       const gain = Math.round(info.gain * (1 + Math.min(1.5, (G.combo || 0) * 0.08)));
-      scoreAdd(gain);
+      advanceCombo();
       const claimKey = cause === 'fire' ? 'casualtyFire' : cause === 'blast' ? 'casualtyBlast' : cause === 'crush' ? 'casualtyCrush' : 'casualtyOther';
-      const fee = typeof bookIncident === 'function'
-        ? bookIncident(claimKey, gain, null, { at: { x: ent.x / TILE, z: ent.y / TILE, base: ent.deckY || 0 } })
-        : ('+' + gain);
+      const fee = bookIncident(claimKey, null, { at: { x: ent.x / TILE, z: ent.y / TILE, base: ent.deckY || 0 } });
       if (fee) pop(ent.x, ent.y - 48, fee, info.color, 24);
       api.pushKill(info.text, cause === 'fire' ? '烧死' : (cause === 'blast' ? '炸死' : '横死'),
                    info.color, gain, cause || 'blast', ent.x, ent.y, ent.floor || 0);
@@ -579,17 +576,10 @@ const CX = (function(){
 
     if(G.floor===floor)api.blastRat(x,y,R,power,opts);
 
-    /* ---- 破坏得分：炸烂街具/墙也算战果 ---- */
-    if (!G.pursuit && (out.objs || out.walls)){
-      const dg = out.objs * 35 + out.walls * 50;
-      scoreAdd(dg);
-      pop(x, y - 70, '拆了 ' + (out.objs + out.walls) + ' 件 +' + dg, '#ffcf8a', 20);
-    }
-
     /* ---- 连坐播报：一次炸死/炸飞多个人时给一条汇总，避免刷屏 ---- */
     const victimCount = out.npcs + out.cats + out.owners;
     if (victimCount > 0){
-      scoreAdd(victimCount * 80);
+      advanceCombo();
       if (victimCount >= 2){
         api.pushKill('一次爆炸带走了 ' + victimCount + ' 个', '连环伤亡',
                      '#ffd06a', victimCount * 80, 'blast', x, y, floor);

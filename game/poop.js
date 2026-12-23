@@ -423,7 +423,7 @@ function doPoop(force, escaping=false){
   G.combo = G.comboT > 0 ? G.combo + 1 : 1;
   G.comboT = 2.4;
   G.maxCombo = Math.max(G.maxCombo, G.combo);
-  const fee=bookIncident('poops',CFG.poopScore,null,{source:poo});
+  const fee=bookIncident('poops',null,{source:poo});
   Comedy.emit('drop',{p:poo,escaping});
   if (airborne){
     rat.airPoops = (rat.airPoops || 0) + 1;
@@ -473,7 +473,7 @@ function doPoop(force, escaping=false){
       airHits++;
     }
     if (airHits > 0){
-      const hitFee = bookIncident('airdropHit', 1200, null, { source: poo, at: { x: dropAt.x / TILE, z: dropAt.y / TILE } });
+      const hitFee = bookIncident('airdropHit', null, { source: poo, at: { x: dropAt.x / TILE, z: dropAt.y / TILE } });
       popText(dropAt.x, dropAt.y - 44, '天降正义空投命中！ ' + hitFee, '#ffda52', 28);
       ring(dropAt.x, dropAt.y, '#ffe066', 10, 120, 0.48);
       G.hitStop = Math.max(G.hitStop || 0, 0.045);
@@ -497,8 +497,7 @@ function doPoop(force, escaping=false){
         dist(c.x,c.y,poo.x,poo.y)<56 && lineOfSight(poo.x,poo.y,c.x,c.y)){
       G.chain++; G.chainT = 3.2;
       G.bestChain = Math.max(G.bestChain, G.chain);
-      const bonus = 40*G.chain;
-      const chainFee = bookIncident('catChain', bonus, null, { source: poo, at: { x: c.x / TILE, z: c.y / TILE } });
+      const chainFee = bookIncident('catChain', null, { source: poo, at: { x: c.x / TILE, z: c.y / TILE } });
       c.stun = Math.min(2.6, c.stun + 0.7);
       addText(c.x, c.y-26, '补刀 x'+G.chain+' '+chainFee, '#8fe8bf', 15);
       ring(c.x, c.y, '#8fe8bf', 6, 60, 0.4);

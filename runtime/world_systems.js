@@ -48,70 +48,70 @@ const TideWorldSystems = (() => {
   // 全部 57 种商店操作台 + 室外/室内物件的真实系统映射（保留全部丰富外观，底层接入真实机制）
   const ACTIVITY_PROFILE = {
     // 水源类
-    brew:      { proto: 'water', scale: 'small',  food: null,     label: '滚烫茶水洒了一地', claim: 220 },
-    spray:     { proto: 'water', scale: 'medium', food: null,     label: '喷雾管爆裂！地面全湿了', claim: 460 },
-    chill:     { proto: 'water', scale: 'medium', food: 'ice',    label: '冷风机化冰溢水', claim: 680 },
+    brew:      { proto: 'water', scale: 'small',  food: null,     label: '滚烫茶水洒了一地' },
+    spray:     { proto: 'water', scale: 'medium', food: null,     label: '喷雾管爆裂！地面全湿了' },
+    chill:     { proto: 'water', scale: 'medium', food: 'ice',    label: '冷风机化冰溢水' },
     // 粉尘类（面粉/茶末等有机粉尘可被明火或辣椒屎20%概率闪燃；粉笔/陶土/化石不可燃）
-    flour:     { proto: 'dust',  scale: 'medium', food: 'rice',   label: '面粉腾空！遇明火极易闪燃', claim: 360, color: 0xfff3dc, flammable: true },
-    knead:     { proto: 'dust',  scale: 'medium', food: 'rice',   label: '面粉堆炸开一片白雾！', claim: 320, color: 0xfae7c0, flammable: true },
-    mill:      { proto: 'dust',  scale: 'small',  food: null,     label: '茶末扬起一片粉尘', claim: 260, color: 0x9cd498, flammable: true },
-    chalk:     { proto: 'dust',  scale: 'small',  food: null,     label: '粉笔灰弥漫整个教室', claim: 120, color: 0xd9f0e8, flammable: false },
-    clay:      { proto: 'dust',  scale: 'small',  food: null,     label: '陶土罐碎成满地泥粉', claim: 340, color: 0xc28a64, flammable: false },
-    fossil:    { proto: 'dust',  scale: 'small',  food: null,     label: '化石展台扬起千年灰尘', claim: 1800, color: 0xd8c399, flammable: false },
+    flour:     { proto: 'dust',  scale: 'medium', food: 'rice',   label: '面粉腾空！遇明火极易闪燃', color: 0xfff3dc, flammable: true },
+    knead:     { proto: 'dust',  scale: 'medium', food: 'rice',   label: '面粉堆炸开一片白雾！', color: 0xfae7c0, flammable: true },
+    mill:      { proto: 'dust',  scale: 'small',  food: null,     label: '茶末扬起一片粉尘', color: 0x9cd498, flammable: true },
+    chalk:     { proto: 'dust',  scale: 'small',  food: null,     label: '粉笔灰弥漫整个教室', color: 0xd9f0e8, flammable: false },
+    clay:      { proto: 'dust',  scale: 'small',  food: null,     label: '陶土罐碎成满地泥粉', color: 0xc28a64, flammable: false },
+    fossil:    { proto: 'dust',  scale: 'small',  food: null,     label: '化石展台扬起千年灰尘', color: 0xd8c399, flammable: false },
     // 食用油/汤水/糖浆仅超滑不可燃；仅松节油颜料/化学溶剂属于易燃液
-    boil:      { proto: 'oil',   scale: 'medium', food: 'chili',  label: '火锅红油泼了一地！超级打滑！', claim: 780, flammable: false },
-    grill:     { proto: 'oil',   scale: 'medium', food: 'fish',   label: '煎台热油四溅！烤鱼飞了出来', claim: 620, flammable: false },
-    noodles:   { proto: 'oil',   scale: 'small',  food: 'rice',   label: '滚烫面汤洒了一地', claim: 240, flammable: false },
-    syrup:     { proto: 'oil',   scale: 'small',  food: 'rainbow',label: '糖浆瓶碎了一地，黏滑无比', claim: 360, flammable: false },
-    paint:     { proto: 'oil',   scale: 'small',  food: null,     label: '松节油颜料泼了一地', claim: 540, flammable: true },
-    sample:    { proto: 'oil',   scale: 'medium', food: 'glow',   label: '化学样品瓶摔碎！易燃溶剂外泄', claim: 1200, flammable: true },
+    boil:      { proto: 'oil',   scale: 'medium', food: 'chili',  label: '火锅红油泼了一地！超级打滑！', flammable: false },
+    grill:     { proto: 'oil',   scale: 'medium', food: 'fish',   label: '煎台热油四溅！烤鱼飞了出来', flammable: false },
+    noodles:   { proto: 'oil',   scale: 'small',  food: 'rice',   label: '滚烫面汤洒了一地', flammable: false },
+    syrup:     { proto: 'oil',   scale: 'small',  food: 'rainbow',label: '糖浆瓶碎了一地，黏滑无比', flammable: false },
+    paint:     { proto: 'oil',   scale: 'small',  food: null,     label: '松节油颜料泼了一地', flammable: true },
+    sample:    { proto: 'oil',   scale: 'medium', food: 'glow',   label: '化学样品瓶摔碎！易燃溶剂外泄', flammable: true },
     // 电器/屏幕/机台类（普通E乱操作，泼水/拉稀屎/重撞短路漏电）
-    count:     { proto: 'cash',  scale: 'medium', food: null,     label: '点钞机疯转！钞票漫天飞舞！', claim: 1600 },
-    reboot:    { proto: 'electric', scale: 'medium', food: null,  label: '控制台被踩乱！屏幕冒烟短路', claim: 2400 },
-    test:      { proto: 'electric', scale: 'small',  food: null,  label: '检测仪过载冒火花', claim: 1400 },
-    pulse:     { proto: 'electric', scale: 'small',  food: null,  label: '心率仪狂飙警报！', claim: 680 },
-    sport:     { proto: 'electric', scale: 'small',  food: null,  label: '计时器疯响短路', claim: 420 },
-    scan:      { proto: 'electric', scale: 'small',  food: null,  label: '扫码枪死机狂响', claim: 380 },
-    checkin:   { proto: 'electric', scale: 'small',  food: null,  label: '登记终端蓝屏重启', claim: 650 },
-    drill:     { proto: 'electric', scale: 'medium', food: null,  label: '台钻空转飙火花！', claim: 920 },
-    project:   { proto: 'electric', scale: 'small',  food: null,  label: '放映机卡带冒烟', claim: 1200 },
-    print:     { proto: 'paper_elec', scale: 'small', food: null, label: '彩印机疯吐废纸卡纸！', claim: 420 },
-    copy:      { proto: 'paper_elec', scale: 'small', food: null, label: '复印机狂吐十六份鼠臀特写！', claim: 880 },
-    receipt:   { proto: 'paper_elec', scale: 'small', food: null, label: '收银小票像瀑布一样狂喷！', claim: 320 },
-    ticket:    { proto: 'paper_elec', scale: 'small', food: null, label: '取票机狂吐三百张排队号！', claim: 340 },
-    report:    { proto: 'paper_elec', scale: 'small', food: null, label: '报告机把体检单全撕碎了！', claim: 520 },
-    key:       { proto: 'paper_elec', scale: 'small', food: null, label: '房卡像扑克一样飞满大堂！', claim: 480 },
+    count:     { proto: 'cash',  scale: 'medium', food: null,     label: '点钞机疯转！钞票漫天飞舞！' },
+    reboot:    { proto: 'electric', scale: 'medium', food: null,  label: '控制台被踩乱！屏幕冒烟短路' },
+    test:      { proto: 'electric', scale: 'small',  food: null,  label: '检测仪过载冒火花' },
+    pulse:     { proto: 'electric', scale: 'small',  food: null,  label: '心率仪狂飙警报！' },
+    sport:     { proto: 'electric', scale: 'small',  food: null,  label: '计时器疯响短路' },
+    scan:      { proto: 'electric', scale: 'small',  food: null,  label: '扫码枪死机狂响' },
+    checkin:   { proto: 'electric', scale: 'small',  food: null,  label: '登记终端蓝屏重启' },
+    drill:     { proto: 'electric', scale: 'medium', food: null,  label: '台钻空转飙火花！' },
+    project:   { proto: 'electric', scale: 'small',  food: null,  label: '放映机卡带冒烟' },
+    print:     { proto: 'paper_elec', scale: 'small', food: null, label: '彩印机疯吐废纸卡纸！' },
+    copy:      { proto: 'paper_elec', scale: 'small', food: null, label: '复印机狂吐十六份鼠臀特写！' },
+    receipt:   { proto: 'paper_elec', scale: 'small', food: null, label: '收银小票像瀑布一样狂喷！' },
+    ticket:    { proto: 'paper_elec', scale: 'small', food: null, label: '取票机狂吐三百张排队号！' },
+    report:    { proto: 'paper_elec', scale: 'small', food: null, label: '报告机把体检单全撕碎了！' },
+    key:       { proto: 'paper_elec', scale: 'small', food: null, label: '房卡像扑克一样飞满大堂！' },
     // 强风类（真正吹散污迹/粉尘/推开猫与纸片）
-    fan:       { proto: 'gust',  scale: 'medium', food: null,     label: '通风机呼啸！把附近污物和粉尘全吹飞了', claim: 340 },
-    air:       { proto: 'gust',  scale: 'medium', food: null,     label: '高压气泵拔管！气浪掀翻四周', claim: 420 },
+    fan:       { proto: 'gust',  scale: 'medium', food: null,     label: '通风机呼啸！把附近污物和粉尘全吹飞了' },
+    air:       { proto: 'gust',  scale: 'medium', food: null,     label: '高压气泵拔管！气浪掀翻四周' },
     // 声光聚众/警报类
-    listen:    { proto: 'crowd', scale: 'small',  food: null,     label: '电唱机魔音贯耳！猫和路人都凑过来了', claim: 360 },
-    record:    { proto: 'crowd', scale: 'medium', food: null,     label: '对着麦克风一声尖叫！全场广播回荡', claim: 620 },
-    bell:      { proto: 'alarm', scale: 'medium', food: null,     label: '电铃狂响！整层楼乱成一锅粥', claim: 480 },
+    listen:    { proto: 'crowd', scale: 'small',  food: null,     label: '电唱机魔音贯耳！猫和路人都凑过来了' },
+    record:    { proto: 'crowd', scale: 'medium', food: null,     label: '对着麦克风一声尖叫！全场广播回荡' },
+    bell:      { proto: 'alarm', scale: 'medium', food: null,     label: '电铃狂响！整层楼乱成一锅粥' },
     // 真实食材供给类
-    steam:     { proto: 'food',  scale: 'small',  food: 'rice',   label: '蒸笼盖掀飞！热包子滚了出来', claim: 180 },
-    bake:      { proto: 'food',  scale: 'small',  food: 'cheese', label: '烤炉飘香！奶酪面包滚落在地', claim: 220 },
-    bag:       { proto: 'food',  scale: 'small',  food: 'banana', label: '零食袋咬穿！香甜果干撒一地', claim: 160 },
-    shave:     { proto: 'food',  scale: 'small',  food: 'ice',    label: '刨冰机喷出一堆碎冰和甜筒', claim: 240 },
-    grind:     { proto: 'food',  scale: 'small',  food: 'coffee', label: '磨豆机掀翻！咖啡豆滚满地板', claim: 280 },
-    coffee:    { proto: 'food',  scale: 'small',  food: 'coffee', label: '手冲壶打翻！热咖啡香气四溢', claim: 260 },
+    steam:     { proto: 'food',  scale: 'small',  food: 'rice',   label: '蒸笼盖掀飞！热包子滚了出来' },
+    bake:      { proto: 'food',  scale: 'small',  food: 'cheese', label: '烤炉飘香！奶酪面包滚落在地' },
+    bag:       { proto: 'food',  scale: 'small',  food: 'banana', label: '零食袋咬穿！香甜果干撒一地' },
+    shave:     { proto: 'food',  scale: 'small',  food: 'ice',    label: '刨冰机喷出一堆碎冰和甜筒' },
+    grind:     { proto: 'food',  scale: 'small',  food: 'coffee', label: '磨豆机掀翻！咖啡豆滚满地板' },
+    coffee:    { proto: 'food',  scale: 'small',  food: 'coffee', label: '手冲壶打翻！热咖啡香气四溢' },
     // 物理推倒/真刚体掉落类
-    catalog:   { proto: 'knock', scale: 'small',  loose: 'carton', label: '目录抽屉翻倒！档案盒滚了一地', claim: 340 },
-    stamp:     { proto: 'knock', scale: 'small',  loose: 'bottle', label: '红印泥打翻！踩一脚全是红印', claim: 180 },
-    vinyl:     { proto: 'knock', scale: 'small',  loose: 'carton', label: '唱片箱翻倒！黑胶滑得像冰面', claim: 680 },
-    wrap:      { proto: 'knock', scale: 'small',  loose: 'bucket', label: '花束与花桶撞翻！水撒一地', claim: 320 },
-    weigh:     { proto: 'knock', scale: 'small',  loose: 'apple',  label: '台秤踩翻！水果滚得满地都是', claim: 260, food: 'banana' },
-    measure:   { proto: 'knock', scale: 'small',  loose: 'can',    label: '卷尺弹飞打到货架！', claim: 160 },
-    sew:       { proto: 'knock', scale: 'small',  loose: 'can',    label: '缝纫机线轴乱缠一团！', claim: 420 },
-    chop:      { proto: 'knock', scale: 'small',  loose: 'bucket', label: '菜盆踩翻！菜叶与食材滚满地', claim: 280, food: 'chili' },
-    books:     { proto: 'knock', scale: 'small',  loose: 'carton', label: '作业架撞倒！书本砸了一地', claim: 240 },
-    blocks:    { proto: 'knock', scale: 'small',  loose: 'carton', label: '建筑模型台彻底塌了！', claim: 960 },
-    frame:     { proto: 'knock', scale: 'small',  loose: 'bottle', label: '画架翻倒，颜料瓶滚落', claim: 680 },
-    gauze:     { proto: 'knock', scale: 'small',  loose: 'bottle', label: '纱布架与药瓶撞翻一地！', claim: 480, food: 'glow' },
-    tray:      { proto: 'knock', scale: 'small',  loose: 'can',    label: '餐盘架撞翻！叮当响彻全厅', claim: 320 },
-    exhibit:   { proto: 'knock', scale: 'medium', loose: 'crate',  label: '展柜撞歪！珍贵船模滚落', claim: 2400 },
-    scope:     { proto: 'knock', scale: 'small',  loose: 'bottle', label: '显微镜切片摔碎！荧光样本漏出', claim: 1400, food: 'glow' },
-    view:      { proto: 'knock', scale: 'small',  loose: 'can',    label: '观景望远镜被撞歪了', claim: 680 }
+    catalog:   { proto: 'knock', scale: 'small',  loose: 'carton', label: '目录抽屉翻倒！档案盒滚了一地' },
+    stamp:     { proto: 'knock', scale: 'small',  loose: 'bottle', label: '红印泥打翻！踩一脚全是红印' },
+    vinyl:     { proto: 'knock', scale: 'small',  loose: 'carton', label: '唱片箱翻倒！黑胶滑得像冰面' },
+    wrap:      { proto: 'knock', scale: 'small',  loose: 'bucket', label: '花束与花桶撞翻！水撒一地' },
+    weigh:     { proto: 'knock', scale: 'small',  loose: 'apple',  label: '台秤踩翻！水果滚得满地都是', food: 'banana' },
+    measure:   { proto: 'knock', scale: 'small',  loose: 'can',    label: '卷尺弹飞打到货架！' },
+    sew:       { proto: 'knock', scale: 'small',  loose: 'can',    label: '缝纫机线轴乱缠一团！' },
+    chop:      { proto: 'knock', scale: 'small',  loose: 'bucket', label: '菜盆踩翻！菜叶与食材滚满地', food: 'chili' },
+    books:     { proto: 'knock', scale: 'small',  loose: 'carton', label: '作业架撞倒！书本砸了一地' },
+    blocks:    { proto: 'knock', scale: 'small',  loose: 'carton', label: '建筑模型台彻底塌了！' },
+    frame:     { proto: 'knock', scale: 'small',  loose: 'bottle', label: '画架翻倒，颜料瓶滚落' },
+    gauze:     { proto: 'knock', scale: 'small',  loose: 'bottle', label: '纱布架与药瓶撞翻一地！', food: 'glow' },
+    tray:      { proto: 'knock', scale: 'small',  loose: 'can',    label: '餐盘架撞翻！叮当响彻全厅' },
+    exhibit:   { proto: 'knock', scale: 'medium', loose: 'crate',  label: '展柜撞歪！珍贵船模滚落' },
+    scope:     { proto: 'knock', scale: 'small',  loose: 'bottle', label: '显微镜切片摔碎！荧光样本漏出', food: 'glow' },
+    view:      { proto: 'knock', scale: 'small',  loose: 'can',    label: '观景望远镜被撞歪了' }
   };
 
   // 按区与摊位变体匹配真实 12 种食材
@@ -239,14 +239,10 @@ const TideWorldSystems = (() => {
     return out;
   }
 
-  function bookClaim(key, fallbackPrice, label, rec, wx, baseY, wz, scope) {
-    if (typeof bookIncident !== 'function') return '';
+  function bookClaim(key, label, rec, wx, baseY, wz, scope) {
     const at = { x: wx, z: wz, base: baseY, scope };
-    const cause = typeof Evidence !== 'undefined' && Evidence.begin
-      ? Evidence.begin('impact', label || rec?.name || '设施破坏', rec || at, at) : null;
-    const runBook = () => bookIncident(key, fallbackPrice, null, { at, asset: rec });
-    return cause && typeof Evidence !== 'undefined' && Evidence.within
-      ? Evidence.within(cause, runBook) : runBook();
+    const cause = Evidence.begin('impact', label || rec?.name || '设施破坏', rec || at, at);
+    return Evidence.within(cause, () => bookIncident(key, null, { at, asset: rec }));
   }
 
   // 注册一个需要真实 NPC 前来扶正/清扫/关阀/抢修的任务
@@ -307,7 +303,7 @@ const TideWorldSystems = (() => {
       life: 18, maxLife: 18, mesh, grabbers: new Set()
     };
     cashPiles.push(pile);
-    const fee = bookClaim('cashRush', 2400, '钞票满地引发路人疯抢', rec, wx, baseY, wz, scope);
+    const fee = bookClaim('cashRush', '钞票满地引发路人疯抢', rec, wx, baseY, wz, scope);
     tell(wx * T, wz * T, '钞票飞满地！路人冲过来疯抢！' + (fee ? ' ' + fee : ''), '#8bff9c', 16);
     if (typeof Comedy !== 'undefined' && Comedy.emit) {
       try { Comedy.emit('cashRush', { at: { x: wx * T, y: wz * T } }); } catch (_) {}
@@ -332,7 +328,7 @@ const TideWorldSystems = (() => {
     }
     if (typeof WRECK3 !== 'undefined') WRECK3.scatter(pt, 'fire', 9, 1.05);
     sfxAt('spark', wx * T, wz * T, 0.72);
-    const fee = bookClaim('electricShort', isLarge ? 3600 : 1400, reason, rec, wx, baseY, wz, scope);
+    const fee = bookClaim('electricShort', reason, rec, wx, baseY, wz, scope);
     tell(wx * T, wz * T, reason + (fee ? ' ' + fee : ''), '#7ee8ff', 16);
     if (rec) queueRepair(rec, 'electric', '电路抢修', 5.2);
     return true;
@@ -369,7 +365,7 @@ const TideWorldSystems = (() => {
       }
     }
     tell(px, py, blown ? '强风把污迹吹得满墙满地都是！' : '呼——狂风卷起满地碎屑！', '#a8e6ff', 15);
-    if (blown) bookClaim('prankFan', 1200, '强风吹散污物污染周边', rec, wx, baseY, wz, scope);
+    if (blown) bookClaim('prankFan', '强风吹散污物污染周边', rec, wx, baseY, wz, scope);
   }
 
   // 主入口：响应 CITYACT 按 E 交互（同时兼容 Shift 冲撞传入 mode='dash'）
@@ -395,7 +391,7 @@ const TideWorldSystems = (() => {
     // 1) 57 种商店/室内活动台
     if (rec.type === 'activity') {
       const k = rec.variant?.key || '';
-      const prof = ACTIVITY_PROFILE[k] || { proto: 'knock', scale: 'small', loose: 'carton', label: rec.label, claim: 180 };
+      const prof = ACTIVITY_PROFILE[k] || { proto: 'knock', scale: 'small', loose: 'carton', label: rec.label };
       const wetHere = typeof CITYDAMAGE !== 'undefined' ? CITYDAMAGE.wetAt(wx, wz, baseY, scope) : 0;
 
       if (prof.proto === 'water') {
@@ -407,7 +403,7 @@ const TideWorldSystems = (() => {
         }
         if (prof.food) dropRealFood(rec.px, rec.py, prof.food, 1);
         onWetSpread(wx, wz, baseY, 4.2, scope, true);
-        bookClaim('broken', prof.claim, prof.label, rec, wx, baseY, wz, scope);
+        bookClaim('broken', prof.label, rec, wx, baseY, wz, scope);
         queueRepair(rec, 'cleanup', '拖干积水', 3.4);
         tell(rec.px, rec.py, prof.label, '#84dbff', 14);
         return { skipLegacyAct: true, msg: prof.label };
@@ -418,7 +414,7 @@ const TideWorldSystems = (() => {
           CITYDAMAGE.addDustZone(pt, true, { r: prof.scale === 'medium' ? 3.2 : 2.2, scale: prof.scale, color: prof.color, life: 24, flammable: !!prof.flammable });
         }
         if (prof.food) dropRealFood(rec.px, rec.py, prof.food, mode === 'dash' ? 2 : 1);
-        bookClaim('broken', prof.claim, prof.label, rec, wx, baseY, wz, scope);
+        bookClaim('broken', prof.label, rec, wx, baseY, wz, scope);
         queueRepair(rec, 'cleanup', '清扫粉尘', 3.6);
         tell(rec.px, rec.py, prof.label, '#fff0c8', 14);
         return { skipLegacyAct: true, msg: prof.label };
@@ -429,7 +425,7 @@ const TideWorldSystems = (() => {
           CITYDAMAGE.addOilZone(pt, true, { r: prof.scale === 'medium' ? 3.2 : 2.3, scale: prof.scale, flammable: !!prof.flammable });
         }
         if (prof.food) dropRealFood(rec.px, rec.py, prof.food, mode === 'dash' ? 2 : 1);
-        bookClaim('broken', prof.claim, prof.label, rec, wx, baseY, wz, scope);
+        bookClaim('broken', prof.label, rec, wx, baseY, wz, scope);
         queueRepair(rec, 'cleanup', '清理油污', 4.0);
         tell(rec.px, rec.py, prof.label, '#ffbe6b', 14);
         return { skipLegacyAct: true, msg: prof.label };
@@ -454,7 +450,7 @@ const TideWorldSystems = (() => {
         rec.bashed = true; // 下次再撞或泼水直接短路
         if (prof.proto === 'paper_elec') {
           spawnLoose('carton', wx, baseY, wz, scope, 1, 2.0);
-          bookClaim(k === 'copy' ? 'prankCopy' : 'broken', prof.claim, prof.label, rec, wx, baseY, wz, scope);
+          bookClaim(k === 'copy' ? 'prankCopy' : 'broken', prof.label, rec, wx, baseY, wz, scope);
           for (const n of G.npcs || []) {
             if (!n.dead && n.floor === G.floor && Math.hypot(n.x - rec.px, n.y - rec.py) < 6 * T) npcStartle(n, 0.8);
           }
@@ -484,7 +480,7 @@ const TideWorldSystems = (() => {
             if (!c.dead && c.floor === G.floor && Math.hypot(c.x - rec.px, c.y - rec.py) < 14 * T) lureCat(c, rec.px, rec.py, 5);
           }
         }
-        bookClaim('broken', prof.claim, prof.label, rec, wx, baseY, wz, scope);
+        bookClaim('broken', prof.label, rec, wx, baseY, wz, scope);
         tell(rec.px, rec.py, prof.label, '#ffd978', 15);
         return { skipLegacyAct: true, msg: prof.label };
       }
@@ -494,10 +490,10 @@ const TideWorldSystems = (() => {
         dropRealFood(rec.px, rec.py, prof.food || 'cheese', cnt);
         if (mode === 'dash') {
           spawnLoose('can', wx, baseY, wz, scope, 2, 2.8);
-          bookClaim('stallCrash', prof.claim * 2, '撞翻' + rec.name, rec, wx, baseY, wz, scope);
+          bookClaim('stallCrash', '撞翻' + rec.name, rec, wx, baseY, wz, scope);
           queueRepair(rec, 'cleanup', '收拾货台', 3.8);
         } else {
-          bookClaim('broken', prof.claim, prof.label, rec, wx, baseY, wz, scope);
+          bookClaim('broken', prof.label, rec, wx, baseY, wz, scope);
         }
         tell(rec.px, rec.py, prof.label, '#ffdf85', 14);
         return { skipLegacyAct: true, msg: prof.label };
@@ -509,7 +505,7 @@ const TideWorldSystems = (() => {
       if (k === 'wrap') {
         if (typeof CITYDAMAGE !== 'undefined') CITYDAMAGE.addWetZone(pt, 2.4, 12);
       }
-      bookClaim('broken', prof.claim, prof.label, rec, wx, baseY, wz, scope);
+      bookClaim('broken', prof.label, rec, wx, baseY, wz, scope);
       queueRepair(rec, 'cleanup', '扶起并整理' + rec.name, 3.5);
       tell(rec.px, rec.py, prof.label, '#ffd48a', 14);
       return { skipLegacyAct: true, msg: prof.label };
@@ -529,7 +525,7 @@ const TideWorldSystems = (() => {
         }
         onWetSpread(wx, wz, baseY, 6.2, scope, true);
         G.washT = Math.max(G.washT || 0, 8);
-        const fee = bookClaim('hydrantFlood', 1800, '拧爆街头消防栓', rec, wx, baseY, wz, scope);
+        const fee = bookClaim('hydrantFlood', '拧爆街头消防栓', rec, wx, baseY, wz, scope);
         queueRepair(rec, 'hydrant', '关闭消防栓阀门', 4.6);
         tell(rec.px, rec.py, '消防栓爆喷！路面水滑且冲飞追兵！' + (fee ? ' ' + fee : ''), '#7ee8ff', 16);
         return { skipLegacyAct: true, msg: '消防栓爆喷 · 路面水滑' };
@@ -548,7 +544,7 @@ const TideWorldSystems = (() => {
           }
           onWetSpread(wx, wz, baseY, 3.4, scope, true);
           spawnLoose('bucket', wx, baseY, wz, scope, 1, 2.2);
-          bookClaim('broken', 420, '撞翻饮水机水桶溢水', rec, wx, baseY, wz, scope);
+          bookClaim('broken', '撞翻饮水机水桶溢水', rec, wx, baseY, wz, scope);
           queueRepair(rec, 'cleanup', '扶起饮水机并拖地', 3.8);
           tell(rec.px, rec.py, '饮水机撞翻！满地积水！', '#84dbff', 15);
           return { skipLegacyAct: true, msg: '饮水机打翻积水' };
@@ -585,13 +581,13 @@ const TideWorldSystems = (() => {
           for (const n of G.npcs || []) {
             if (!n.dead && n.floor === G.floor) npcPanic(n, 1, true);
           }
-          const fee = bookClaim('fireSprinkler', 5400, '拉响楼层火警触发全层喷淋', rec, wx, baseY, wz, scope);
+          const fee = bookClaim('fireSprinkler', '拉响楼层火警触发全层喷淋', rec, wx, baseY, wz, scope);
           queueRepair(rec, 'hydrant', '复位消防报警与关闭喷淋', 5.5);
           tell(rec.px, rec.py, '火警拉响！全层喷淋开启 + 人群疏散！' + (fee ? ' ' + fee : ''), '#ff7b54', 16);
           return { skipLegacyAct: true, msg: '全层消防喷淋开启！' };
         }
         spawnLoose('can', wx, baseY, wz, scope, 2, 2.5);
-        bookClaim('broken', 880, '破坏室外消防箱', rec, wx, baseY, wz, scope);
+        bookClaim('broken', '破坏室外消防箱', rec, wx, baseY, wz, scope);
         queueRepair(rec, 'cleanup', '整理消防箱', 3.5);
         return { skipLegacyAct: true, msg: '消防箱弹开' };
       }
@@ -614,7 +610,7 @@ const TideWorldSystems = (() => {
             rec.obstacleId = ob.id;
           }
         }
-        bookClaim('broken', rec.type === 'trash' ? 80 : 160, '撞翻' + rec.name, rec, wx, baseY, wz, scope);
+        bookClaim('broken', '撞翻' + rec.name, rec, wx, baseY, wz, scope);
         queueRepair(rec, 'cleanup', '扶起并清扫' + rec.name, 3.4);
         addNoise(18, rec.px, rec.py);
         for (const n of G.npcs || []) {
@@ -635,7 +631,7 @@ const TideWorldSystems = (() => {
           const ob = CITYDAMAGE.addFallenObstacle(pt, true, { r: rec.type === 'barrier' ? 1.85 : 1.1, heavy: rec.type === 'barrier', life: 160 });
           rec.obstacleId = ob.id;
         }
-        bookClaim('broken', rec.type === 'barrier' ? 320 : 60, '踢飞' + rec.name + '阻挡通道', rec, wx, baseY, wz, scope);
+        bookClaim('broken', '踢飞' + rec.name + '阻挡通道', rec, wx, baseY, wz, scope);
         queueRepair(rec, 'cleanup', '重新摆好' + rec.name, 3.2);
         tell(rec.px, rec.py, rec.type === 'barrier' ? '路障被撞上车道！来车要急刹打滑！' : '路锥滚出去了！', '#ffaa55', 14);
         return { skipLegacyAct: true, msg: '已滚出挡路' };
@@ -651,7 +647,7 @@ const TideWorldSystems = (() => {
         for (const c of G.cats || []) {
           if (!c.dead && c.floor === G.floor && Math.hypot(c.x - rec.px, c.y - rec.py) < 13 * T) lureCat(c, rec.px, rec.py, 4.5);
         }
-        bookClaim('broken', 180, '撞倒路边共享单车', rec, wx, baseY, wz, scope);
+        bookClaim('broken', '撞倒路边共享单车', rec, wx, baseY, wz, scope);
         queueRepair(rec, 'cleanup', '扶起共享单车', 3.0);
         return { skipLegacyAct: true, msg: '车铃狂响 · 单车倒地挡路' };
       }
@@ -682,7 +678,7 @@ const TideWorldSystems = (() => {
           if (rec.type === 'foodStall' && typeof CITYDAMAGE !== 'undefined') {
             CITYDAMAGE.addOilZone(pt, true, { r: 2.5, scale: 'small', flammable: false });
           }
-          bookClaim('stallCrash', rec.type === 'foodStall' ? 680 : 1200, '猛撞' + rec.name + '震落一地货', rec, wx, baseY, wz, scope);
+          bookClaim('stallCrash', '猛撞' + rec.name + '震落一地货', rec, wx, baseY, wz, scope);
           queueRepair(rec, 'cleanup', '收拾散落货品', 4.0);
           for (const n of G.npcs || []) {
             if (!n.dead && n.floor === G.floor && Math.hypot(n.x - rec.px, n.y - rec.py) < 6 * T) npcStartle(n, 1.0);
@@ -736,7 +732,7 @@ const TideWorldSystems = (() => {
         const f = foodForCityAct(rec);
         if (f) dropRealFood(rec.px, rec.py, f, 1);
         if (mode === 'dash' || rec.type === 'parcel' || rec.type === 'newsstand') {
-          bookClaim('broken', rec.type === 'parcel' ? 260 : 120, '弄乱' + rec.name, rec, wx, baseY, wz, scope);
+          bookClaim('broken', '弄乱' + rec.name, rec, wx, baseY, wz, scope);
           queueRepair(rec, 'cleanup', '整理' + rec.name, 3.2);
         }
         return { skipLegacyAct: true, msg: f ? '翻出' + FOOD[f].name + '与包裹！' : '散落一地' };
@@ -778,8 +774,7 @@ const TideWorldSystems = (() => {
             if (typeof CITYDAMAGE !== 'undefined') {
               CITYDAMAGE.addElectricZone({ x: ox, z: oz, base: baseY, scope }, fromRat, { r: o.kind === 'server' ? 4.2 : 2.6, life: 12, highVoltage: /^(server|rack)$/i.test(o.kind || '') });
             }
-            const price = o.kind === 'server' ? 28000 : o.kind === 'workstation' ? 4200 : 2200;
-            bookClaim('electricShort', price, '积水烧毁室内' + o.kind, o, ox, baseY, oz, scope);
+            bookClaim('electricShort', '积水烧毁室内' + o.kind, o, ox, baseY, oz, scope);
             tell(ox * T, oz * T, o.kind === 'server' ? '服务器机柜进水短路！巨额赔付！' : '设备进水冒烟短路！', '#7ee8ff', 16);
           }
         }

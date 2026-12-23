@@ -206,13 +206,8 @@ function carSlip(c, p){
   }
   G.carSlips++;
   questTick('carslip', 1);
-  const runnyK = 0.45 + (p.runny || 0) * 1.25;
-  /* 同一辆车短时间内反复打滑，分会递减：刷分刷不动 */
-  c.slipCount = (c.slipCount || 0) + 1;
-  const repeatK = Math.pow(0.55, c.slipCount - 1);
-  const gain = Math.round(CFG.car.slipScore * runnyK * repeatK);
   Evidence.attach(c,p);
-  const fee=bookIncident('carSlips',gain,null,{asset:c,source:p,at:{x:c.x/TILE,z:c.y/TILE,scope:'street'}});
+  const fee=bookIncident('carSlips',null,{asset:c,source:p,at:{x:c.x/TILE,z:c.y/TILE,scope:'street'}});
   const slipLabel = (c.kind==='ambulance'||c.type==='ambulance') ? '救护车打滑 '
     : (c.kind==='fireTruck'||c.type==='fireTruck') ? '消防车打滑 ' : '打滑 ';
   popText(c.x, c.y - 44, slipLabel + fee, '#ffe08a', 26);
@@ -312,12 +307,11 @@ function crashImpact(c,cause,other,fromRat){
   questTick('carcrash', 1);
 
   const big = cause === 'car';
-  const gain = Math.round(CFG.car.crashScore * (big ? 1.8 : 1));
   c.ratCrash = fromRat;
   Response3.crash(c);
   if (c.ratCrash && other) other.ratCrash=true;
   const indirect=cause==='boom' || (big && !other);
-  const fee=bookIncident(c.ratCrash && 'carCrashes',gain,null,{indirect,asset:c,at:{x:c.x/TILE,z:c.y/TILE,scope:'street'}});
+  const fee=bookIncident(c.ratCrash && 'carCrashes',null,{indirect,asset:c,at:{x:c.x/TILE,z:c.y/TILE,scope:'street'}});
   if (fee) popText(c.x, c.y - 40, (big ? '连环撞 ' : shouldIgnite ? '高速撞毁 ' : '撞毁抛锚 ') + fee, shouldIgnite ? '#ff9a6a' : '#ffd28e', 30);
   burst(c.x, c.y, 22, '#ffb070', 300);
   if (shouldIgnite) burst(c.x, c.y, 10, '#ff6a3a', 220);
@@ -371,8 +365,7 @@ function explodeImpact(c){
   WRECK3.trafficWreck(c);
   Response3.crash(c);
 
-  const gain = CFG.car.explodeScore || 2200;
-  const fee = bookIncident(c.ratCrash && 'carExplodes', gain, null, { at: { x: c.x / TILE, z: c.y / TILE, base: c.deckY || 0 } });
+  const fee = bookIncident(c.ratCrash && 'carExplodes', null, { at: { x: c.x / TILE, z: c.y / TILE, base: c.deckY || 0 } });
   G.carExplodes = (G.carExplodes || 0) + 1;
   questTick('carexplode', 1);
 
@@ -476,8 +469,6 @@ function catOnRoad(c){
   return isRoadPoint(c.x+x*.32,c.y+y*.32) || isRoadPoint(c.x-x*.24,c.y-y*.24);
 }
 
-const CAT_HIT_SCORE = 900;
-const OWNER_HIT_SCORE = 4200;
 const CAT_RESPAWN = 7.5;
 const OWNER_DOWN_TIME = 9;
 
@@ -491,7 +482,7 @@ function catGetHit(c, car, train=false){
   c.state = 'patrol'; c.path = []; c.stun = 0; c.chaos = 0; c.slideT = 0;
   c.vx = 0; c.vy = 0;
 
-  const fee=bookIncident(mine && 'catHits',CAT_HIT_SCORE,train?'train':undefined,{source});
+  const fee=bookIncident(mine && 'catHits',train?'train':undefined,{source});
   G.catHits = (G.catHits || 0) + 1;
   if(mine&&!train)questTick('catcar', 1);
 
@@ -522,7 +513,7 @@ function ownerGetHit(o, car){
   o.anger = 0;
   o.vx = o.vy = 0;
 
-  const fee=bookIncident(mine && 'ownerHits',OWNER_HIT_SCORE,null,{source:Evidence.actorHit(o,car)});
+  const fee=bookIncident(mine && 'ownerHits',null,{source:Evidence.actorHit(o,car)});
   G.ownerHits = (G.ownerHits || 0) + 1;
   if(mine)questTick('ownercar', 1);
 
