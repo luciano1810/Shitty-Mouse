@@ -671,9 +671,9 @@ function railPassengers(queries){
       if(!bench){
         const reaction=p.actor.state==='flee'?.18:p.actor.state==='rage'?-.16:0;
         p.retreat+=(reaction-p.retreat)*(1-Math.exp(-dt*4));
-        // 站在扶杆旁的人受惊时沿过道退，侧墙方向没有足够的退步空间。
+        // 站在扶杆旁的人受惊时往通道退，给起身时向后摆动的脚跟留出空间。
         x-=Math.max(0,p.retreat)*smooth(f);
-        z-=Math.min(0,p.retreat)*smooth(f);
+        z+=Math.abs(p.retreat)*smooth(f);
       }
       const shift=avoidSpill(car,p,k,x,z,dt,f===1&&(!outbound||t.eta>6.35));
       if(shift){x=shift.x;z=shift.z;}
