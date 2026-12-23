@@ -1,25 +1,6 @@
-/* =========================================================
-   cars —— 城市路网上的车
-   ---------------------------------------------------------
-   现在有 5 纵 6 横的道路，车不再只在一条路上跑：
-
-     · 每条路都有自己的车道，车沿路直行
-     · 进路口前挑选可达车道，断头路减速后掉头
-     · 压到你的屎会打滑 → 甩出车道 → 撞墙、撞物件、撞房子
-     · 撞毁后燃烧，可能爆炸 → 引燃周围的树/油桶/房子
-     · 老鼠站车道上被撞就死；把猫和主人引上车也能撞
-
-   一辆车能造成的破坏，基本等于你把那一整块地拆了。
-   ========================================================= */
-
-/* ---------- 车型 ---------- */
-const CAR_VARIANTS = ['sedan','sedan','sedan','taxi','van','truck'];
-
+// CL3 负责行车。这里保留任务车辆、交通参与者、打滑和事故的共享规则。
 /* 方向：0=东 1=南 2=西 3=北 */
 const DIRV = [[1,0],[0,1],[-1,0],[0,-1]];
-
-function roadCenterY(ry){ return (ry + 0.5) * TILE; }
-function roadCenterX(rx){ return (rx + 0.5) * TILE; }
 
 /* 3D 中 3 格和 5 格宽的路都将两向车流分配到各自的半幅。
    路网从正 X 朝东、正 Y 朝南，和曲线路网一样靠右通行。 */
@@ -29,166 +10,30 @@ function gridLaneCenter(bands,start,positive){
   return (start+width*(positive?.75:.25))*TILE;
 }
 function laneY(ry0, dir){
-  if(typeof CONTACT3!=='undefined')return gridLaneCenter(CITY.roadsY,ry0,dir>0);
-  return (ry0 + (dir > 0 ? 0.5 : 1.5)) * TILE;
+  return gridLaneCenter(CITY.roadsY,ry0,dir>0);
 }
 function laneX(rx0, dir){
-  if(typeof CONTACT3!=='undefined')return gridLaneCenter(CITY.roadsX,rx0,dir<0);
-  return (rx0 + (dir > 0 ? 0.5 : 1.5)) * TILE;
-}
-
-function pickRoadRow(){ return pick(CITY.roadsY); }   // [a,b]
-function pickRoadCol(){ return pick(CITY.roadsX); }
-
-/* 随机撒车会让出生点一条街都看不到车。
-   75% 优先挑玩家附近的道路；玩家移动后再自然换到新街区。 */
-function pickNearRow(){
-  const near = CITY.roadsY.filter(r => Math.abs((r[0] + r[1]) * 0.5 * TILE - rat.y) < 120 * TILE);
-  return (near.length && Math.random() < 0.75) ? pick(near) : pick(CITY.roadsY);
-}
-function pickNearCol(){
-  const near = CITY.roadsX.filter(r => Math.abs((r[0] + r[1]) * 0.5 * TILE - rat.x) < 120 * TILE);
-  return (near.length && Math.random() < 0.75) ? pick(near) : pick(CITY.roadsX);
-}
-
-/* 车的出生
-   ---------------------------------------------------------
-   两种放法：
-     atEdge = true   从地图外的路口开进来（看起来像"路上本来就有车"）
-     atEdge = false  直接摆在路中间（只用于开局铺车）
-
-   两种情况都要先确认那一段路是空的：
-   同车道前后留够距离，否则一开局就是一堆车叠在一起。
-   --------------------------------------------------------- */
-
-/* 车道占用检查：在 (x,y) 朝 dir 放一辆宽 w 的车，前后是否够空 */
-function laneFreeFor(x, y, dir, w, aheadNeed, behindNeed){
-  const [fx, fy] = DIRV[dir];
-  const ah = aheadNeed === undefined ? 300 : aheadNeed;
-  const bh = behindNeed === undefined ? 150 : behindNeed;
-  for (const o of G.cars){
-    if (o.crashed) continue;
-    if (o.dir !== dir) continue;
-    const dx = o.x - x, dy = o.y - y;
-    const ahead = dx*fx + dy*fy;
-    const side = Math.abs(dx*fy - dy*fx);
-    if (side > 34) continue;                    // 对向车道 / 别的路
-    const need = (o.w + w)*0.5 + 26;
-    if (ahead > -need - bh && ahead < need + ah) return false;
-  }
-  return true;
+  return gridLaneCenter(CITY.roadsX,rx0,dir<0);
 }
 
 /* 补车点是否在镜头画面里。是的话换一条路，
    避免车在玩家眼前“凭空出现”。 */
 function carSpawnVisible(x, y){
-  if(typeof CL3!=='undefined' && CL3.inView?.(x/TILE,y/TILE))return true;
-  try {
-    if (typeof C3 === 'undefined' || !C3.camera || !C3.screenOf) return false;
-    const cam = C3.camera;
-    const fx = -Math.sin(C3.yaw), fz = -Math.cos(C3.yaw);
-    const dx = w3x(x) - cam.position.x, dz = w3z(y) - cam.position.z;
-    if (dx * fx + dz * fz < 1) return false;
-    const sp = C3.screenOf(x, y, 0.6);
-    if (!sp) return false;
-    return sp.x > 40 && sp.x < window.innerWidth - 40 &&
-           sp.y > 20 && sp.y < window.innerHeight - 20;
-  } catch (e) { return false; }
-}
-
-/* 直街模拟车只使用各自的有效路段。岛上和弯道由 CL3 沿实际中心线行驶。 */
-function gridLaneExists(x, y, dir){
-  if (typeof CITY3D === 'undefined' || !CITY3D || !CITY3D.roadSpanInfo) return true;
-  const tx = Math.floor(x/TILE), ty = Math.floor(y/TILE);
-  if (tx < 1 || ty < 1 || !isRoadCell(tx, ty)) return false;
-  if (tx < 99 && ty < 94) return true;
-  const spans = (dir & 1) ? CITY3D.roadSpanInfo.x : CITY3D.roadSpanInfo.y;
-  return spans.some(s => tx >= s.x0 && tx <= s.x1 && ty >= s.y0 && ty <= s.y1);
-}
-function spawnCarOnRoad(atEdge){
-  for (let attempt=0; attempt<40; attempt++){
-    const kind = pick(CAR_VARIANTS);
-    const def = CARS[kind];
-    const dims=typeof A3!=='undefined' ? A3.fleet?.[kind] : null;
-    const w=dims?dims.len*TILE:def.w, h=dims?dims.wid*TILE:def.h;
-    const horizontal = Math.random() < 0.5;
-
-    let x, y, dir, roadRow = null, roadCol = null;
-
-    if (horizontal){
-      const rr = pickNearRow();
-      roadRow = rr;
-      /* 在玩家附近 55–110 格处生成；东侧来车向西开，西侧来车向东开。
-         这样大地图里出生点附近仍然有车流，又不会在镜头里凭空出现。 */
-      const side = (Math.random() < 0.5) ? 1 : -1;
-      dir = side > 0 ? 2 : 0;
-      y = laneY(rr[0], dir === 0 ? 1 : -1);
-      const baseX = atEdge ? (rat.x + side * rnd(55, 110) * TILE)
-                           : (rat.x + rnd(-55, 55) * TILE);
-      x = clamp(baseX, 3, W - 3);
-    } else {
-      const rc = pickNearCol();
-      roadCol = rc;
-      const side = (Math.random() < 0.5) ? 1 : -1;
-      dir = side > 0 ? 3 : 1;
-      x = laneX(rc[0], dir === 1 ? 1 : -1);
-      const baseY = atEdge ? (rat.y + side * rnd(55, 110) * TILE)
-                           : (rat.y + rnd(-55, 55) * TILE);
-      y = clamp(baseY, 3, H - 3);
-    }
-
-    const [fx, fy] = DIRV[dir];
-    if (!gridLaneExists(x, y, dir) || !gridLaneExists(x+fx*4*TILE, y+fy*4*TILE, dir)) continue;
-    // 入口那段留给"刚开进来"的车：前面要空，后面也得空一点
-    if (!laneFreeFor(x, y, dir, w, atEdge ? 260 : 190, atEdge ? 180 : 150)) continue;
-    /* 只在离玩家足够远、且不在镜头里的地方补车 */
-    if (atEdge && dist(x, y, rat.x, rat.y) < 18 * TILE) continue;
-    if (atEdge && carSpawnVisible(x, y)) continue;
-
-    const base = rnd(def.speed[0], def.speed[1]);
-    G.cars.push({
-      kind, def, dir,
-      x, y,
-      w,h,
-      speed: base, baseSpeed: base, brake: 0,
-      color: pick(def.colors),
-      slipT: 0, slipA: 0, slipSpin: 0,
-      crashed: false, crashT: 0,
-      burning: 0, exploded: false,
-      honkT: rnd(0.6, 2.4),
-      bob: Math.random()*TAU,
-      roadRow, roadCol,
-      turnCool: 0
-    });
-    return true;
-  }
-  return false;
+  if(CL3.inView(x/TILE,y/TILE))return true;
+  if (!C3.camera) return false;
+  const cam = C3.camera;
+  const fx = -Math.sin(C3.yaw), fz = -Math.cos(C3.yaw);
+  const dx = w3x(x) - cam.position.x, dz = w3z(y) - cam.position.z;
+  if (dx * fx + dz * fz < 1) return false;
+  const sp = C3.screenOf(x, y, 0.6);
+  if (!sp) return false;
+  return sp.x > 40 && sp.x < window.innerWidth - 40 &&
+         sp.y > 20 && sp.y < window.innerHeight - 20;
 }
 
 /* 车道方向上的前向单位向量 */
 function carFwd(c){
   return DIRV[c.dir];
-}
-
-/* 正前方同一车道上最近的那辆车（中心距） */
-function carAheadGap(c){
-  const [fx, fy] = DIRV[c.dir];
-  let best = 1e9, car = null;
-  for (const o of G.cars){
-    if (o === c || (o.crashed && typeof CONTACT3==='undefined')) continue;
-    const dx = o.x - c.x, dy = o.y - c.y;
-    const ahead = dx*fx + dy*fy;
-    const side = Math.abs(dx*fy - dy*fx);
-    const width=typeof CONTACT3!=='undefined'?(c.h+o.h)*.5:30;
-    if (ahead <= 0 || side > width) continue;
-    if (ahead < best){ best = ahead; car = o; }
-  }
-  return { gap: best, car };
-}
-
-function buildCars(){
-  /* 旧城网格车流已并入 citylife3d.js 的全城统一车流。 */
-  G.cars.length = 0;
 }
 
 // 只认玩家刚走过的这段路。自动追击、随机引猫和桥下的活动不构成干预。
@@ -279,242 +124,6 @@ function trafficGap(users,x,y,height,fx,fy,length,width,speed){
     gap=Math.min(gap,clear+approaching*t);
   }
   return Math.max(0,gap);
-}
-
-/* =========================================================
-   更新
-   ========================================================= */
-function updateCars(dt, background=false){
-  /* 全城统一车流由 CL3 模拟和渲染；这里保留旧接口给遗留调用方，不再生成 G.cars。 */
-  return;
-}
-
-function legacyUpdateCars(dt, background=false){
-  const users=roadUsers();
-  const grip=clamp(G.weather?.grip ?? 1,.25,1);
-  for (let i=G.cars.length-1;i>=0;i--){
-    const c = G.cars[i];
-    if(typeof CONTACT3!=='undefined' && CONTACT3.ready)CONTACT3.remember(c,c.x,c.y,CONTACT3.carYaw(c));
-    if(c._storyCar)continue;
-
-    if(background && (c.crashed || c.slipT>0))continue;
-    // 仅在远处且已经离开镜头时换车。路段尽头和屏幕边缘都不是出口。
-    if (!c.crashed && G.cars.length > 12 &&
-        Math.hypot(c.x - rat.x, c.y - rat.y) > 260 * TILE && !carSpawnVisible(c.x,c.y)){
-      G.cars.splice(i, 1);
-      continue;
-    }
-
-    if (c.crashed){
-      c.crashT += dt;
-      // 烧起来 → 预警一段时间后爆炸；雨天有概率浇不灭，仍会炸开
-      if (c.burning > 0 && !c.exploded){
-        const wet = !(c.deckY > .55) ? CX.wet(c.x, c.y) : (G.weather?.wetness || 0);
-        if (c.rainProof === undefined) c.rainProof = Math.random() < 0.62;
-        if (wet > 0.55 && !c.rainProof){
-          c.douseT = (c.douseT || 0) + dt * wet * 0.72;
-          c.burning -= dt * 0.55;
-          if (c.douseT >= 2.2){ extinguishCar(c); }
-          else if (c.burning <= 0) explodeCar(c);
-        } else {
-          c.douseT = Math.max(0, (c.douseT || 0) - dt * 0.4);
-          c.burning -= dt;
-          if (c.burning <= 0) explodeCar(c);
-        }
-      }
-      if (c.towed) G.cars.splice(i,1);
-      continue;
-    }
-
-    if(c.park){
-      if(!background&&Commute.park(c,dt))G.cars.splice(i,1);
-      continue;
-    }
-    /* ---- 打滑：不再听车道，横着甩 ---- */
-    if (c.slipT > 0){
-      c.turn=null;c.turnYaw=null;
-      c.slipT -= dt;
-      c.slipSpin += dt * 7.5;
-      c.x += Math.cos(c.slipA) * c.speed * 0.80 * dt;
-      c.y += Math.sin(c.slipA) * c.speed * 0.60 * dt;
-
-      // 撞到东西
-      carSmashAt(c.x, c.y, c);
-
-      // 滑出行车道范围太大就算撞毁
-      if (!isRoadPoint(c.x, c.y)){
-        crashCar(c, 'offroad');
-        continue;
-      }
-      if (c.slipT <= 0){
-        // 稳住：回到最近的车道中心
-        c.x += (roadCenterX(Math.floor(c.x/TILE)) - c.x) * 0.06;
-      }
-      continue;
-    }
-
-    /* ---- 正常行驶 ---- */
-    const [fx, fy] = carFwd(c);
-    c.turnCool=Math.max(0,(c.turnCool||0)-dt);
-    const blocked=!c.turn && !maybeTurn(c,background);
-
-    /* 跟车：前方同车道有车就减速排队，不会直接穿过去。
-       车距按车身长度算，静止时也留一圈空隙。 */
-    const ah = carAheadGap(c);
-    const trafficEvent = !background && G.floor===0 && (G.evt?.spacing || G.evt?.traffic) &&
-      dist(c.x,c.y,rat.x,rat.y)<14*TILE ? G.evt : null;
-    const wantGap = (c.w + (ah.car ? ah.car.w : c.w))*0.5 + 24*(trafficEvent?.spacing || 1) + (1-grip)*TILE;
-    // 湿滑路面主动限速、加大车距。正常车流不再随机脱离车道。
-    let target = blocked?0:(c.baseSpeed || c.speed)*(.55+.45*grip)*(trafficEvent?.traffic || 1);
-    if (c.turn)target=Math.min(target,c.turn.reverse?63:105);
-    if (ah.gap < 1e8 && !c.turn){
-      const d=ah.gap-wantGap;
-      target=Math.min(target,Math.max(0,d*1.7+Math.min(ah.car.speed,Math.max(0,d*3))));
-    }
-    const ux=c.turnYaw==null?fx:Math.sin(c.turnYaw),uy=c.turnYaw==null?fy:Math.cos(c.turnYaw);
-    const gap=trafficGap(users,c.x,c.y,c.deckY||0,ux,uy,c.w,c.h,c.speed);
-    if(gap<Infinity)target=Math.min(target,Math.max(0,(gap-18)*1.9));
-    c.speed += (target - c.speed) * Math.min(1, (target < c.speed ? 9 : 3) * dt);
-    if(dt>0)c.speed=Math.min(c.speed,Math.max(0,gap-10)/dt);
-    if(c.speed<.5 && target<.5)c.speed=0;
-    c.brake=target+4<c.speed || gap<24 ? 1 : 0;
-
-    if(c.turn)followCarTurn(c,dt);
-    else {
-      const step=Math.min(c.speed*dt,Math.max(0,ah.gap-wantGap+8));
-      const x=c.x+fx*step,y=c.y+fy*step;
-      if(!blocked && gridLaneExists(x,y,c.dir)){c.x=x;c.y=y;}
-      else c.speed=0;
-    }
-    c.bob += dt * (6 + c.speed*0.02);
-    if(background)continue;
-
-    // 前方有障碍物 / 老鼠 → 按喇叭
-    c.honkT -= dt;
-    if (c.honkT <= 0){
-      c.honkT = rnd(2.6, 6.0);
-      if (ratOnLaneAhead(c)){
-        sfx.horn();
-        addText(c.x, c.y - c.h - 8, '叭！', '#ffe0a0', 13);
-        addNoise(5, c.x, c.y);
-      }
-    }
-
-    // 压到屎 → 判定
-    for (const p of G.poops){
-      if (p.floor !== 0 || p.debris || p.deckY!=null || c.speed<=10) continue;
-      if (p.onRoad !== true || !canSkidOn(c,p)) continue;
-      const spreadR=w3px(poopRadius3(p));
-      if(typeof CONTACT3!=='undefined' && CONTACT3.ready){
-        if(!CONTACT3.carHit(p.x-c.x,p.y-c.y,c.w*.79,c.h*.91,CONTACT3.carYaw(c),spreadR))continue;
-      }else{
-        if (Math.abs(p.x - c.x) > spreadR + c.w*0.36) continue;
-        if (Math.abs(p.y - c.y) > spreadR*0.8 + c.h*0.30) continue;
-      }
-      pooVsCar(c, p);
-      break;
-    }
-
-    // 出界回收
-    const m = 140;
-    if (c.x < -m || c.x > W+m || c.y < -m || c.y > H+m){
-      G.cars.splice(i,1);
-      continue;
-    }
-
-  }
-
-  ensureTraffic(dt);
-  if(!background){
-    carHitActors();
-    carHitRat();
-  }
-}
-
-// 直街车在驶出当前车道之前选好出口。转向曲线首尾与两条车道相切，
-// 即使前路中断也不会删车，目标车道被占时停在原车道等待。
-function maybeTurn(c,quiet){
-  const [fx,fy]=DIRV[c.dir],alongX=!!fx;
-  const across=alongX?CITY.roadsX:CITY.roadsY;
-  const along=alongX?CITY.roadsY:CITY.roadsX;
-  const ahead=d=>gridLaneExists(c.x+fx*d,c.y+fy*d,c.dir);
-  const end=!ahead(1.9*TILE);
-  if(c.turnCool>0 && !end)return true;
-  function plan(nd,x,y,r,reverse){
-    const [dx,dy]=DIRV[nd];
-    if(!gridLaneExists(x,y,nd) || !gridLaneExists(x+dx*2*TILE,y+dy*2*TILE,nd) ||
-        !laneFreeFor(x,y,nd,c.w,60,46))return false;
-    c.turn={u:0,dir:c.dir,nd,x0:c.x,y0:c.y,x1:c.x+fx*r,y1:c.y+fy*r,
-      x2:x-dx*r,y2:y-dy*r,x3:x,y3:y,reverse};
-    c.speed=Math.min(c.speed,reverse?78:128);
-    if(!quiet && dist(c.x,c.y,rat.x,rat.y)<12*TILE)sfx.turn();
-    return true;
-  }
-  for(const [a,b] of across){
-    const toMid=((a+b+1)*TILE*.5-(alongX?c.x:c.y))*(fx+fy);
-    if(toMid<.15*TILE || toMid>1.82*TILE)continue;
-    const must=end || !ahead(toMid+(b-a+2)*TILE*.5);
-    if(!must && Math.random()<.5){c.turnCool=1.15;return true;}
-    const side=Math.random()<.5?1:-1;
-    for(const k of [side,-side]){
-      const nd=(c.dir+k+4)%4,[dx,dy]=DIRV[nd];
-      const lane=alongX?laneX(a,dy):laneY(a,dx);
-      const reach=(lane-(alongX?c.x:c.y))*(fx+fy);
-      if(reach<TILE*.32)continue;
-      const r=Math.min(reach,1.6*TILE);
-      if(plan(nd,c.x+fx*reach+dx*r,c.y+fy*reach+dy*r,r*.59,false))return true;
-    }
-    if(!must){c.turnCool=.8;return true;}
-  }
-  if(!end)return true;
-  const lateral=(alongX?c.y:c.x)/TILE;
-  const band=along.find(([a,b])=>lateral>=a && lateral<b+1);
-  if(!band)return false;
-  const nd=(c.dir+2)%4;
-  const x=alongX?c.x:laneX(band[0],-fy),y=alongX?laneY(band[0],-fx):c.y;
-  const r=Math.max(.48*TILE,Math.min(.92*TILE,Math.hypot(x-c.x,y-c.y)*.76));
-  if(!ahead(r*.76))return false;
-  return plan(nd,x,y,r,true);
-}
-
-function followCarTurn(c,dt){
-  const q=c.turn;
-  function tangent(t,a,b,d,e){
-    return 3*((1-t)*(1-t)*(b-a)+2*t*(1-t)*(d-b)+t*t*(e-d));
-  }
-  function point(t,a,b,d,e){
-    const s=1-t;
-    return s*s*s*a+3*s*s*t*b+3*s*t*t*d+t*t*t*e;
-  }
-  const vx=t=>tangent(t,q.x0,q.x1,q.x2,q.x3),vy=t=>tangent(t,q.y0,q.y1,q.y2,q.y3);
-  const u=q.u=Math.min(1,q.u+c.speed*dt/Math.max(1,Math.hypot(vx(q.u),vy(q.u))));
-  c.x=point(u,q.x0,q.x1,q.x2,q.x3);
-  c.y=point(u,q.y0,q.y1,q.y2,q.y3);
-  c.turnYaw=Math.atan2(vx(u),vy(u));
-  if(u>=.5)c.dir=q.nd;
-  if(u===1){c.turn=null;c.turnYaw=null;c.turnCool=.9;}
-}
-
-/* 补车：保持一个合理密度，不要铺满 */
-let carSpawnT = 0;
-function ensureTraffic(dt){
-  carSpawnT -= dt;
-  if (carSpawnT > 0) return;
-  carSpawnT = 0.26;
-  const want = CFG.car.trafficWant + Math.min(12, Math.floor(G.mess/16));
-  if (G.cars.length >= want) return;
-  // 只在确实有空位的时候才补车；补不进来就等下一轮
-  spawnCarOnRoad(true);
-}
-
-/* 老鼠是不是在某辆车正前方的车道上（提示用） */
-function ratOnLaneAhead(c){
-  if (G.floor !== 0 || !onRoad(rat.x, rat.y)) return false;
-  const [fx, fy] = DIRV[c.dir];
-  const dx = rat.x - c.x, dy = rat.y - c.y;
-  const ahead = dx*fx + dy*fy;
-  const side = Math.abs(dx*fy - dy*fx);
-  return ahead > 0 && ahead < 320 && side < 70;
 }
 
 /* =========================================================
@@ -843,7 +452,7 @@ function smashImpact(x, y, car, radius){
    撞到角色
    ========================================================= */
 function carOverPoint(c, x, y, padR, actor){
-  if (typeof CONTACT3!=='undefined' && CONTACT3.ready){
+  if (CONTACT3.ready){
     const yaw=CONTACT3.carYaw(c);
     return actor ? CONTACT3.carActor(c,actor,c.x,c.y,c.w,c.h,yaw,Math.min(padR||0,10)) :
       CONTACT3.carHit(x-c.x,y-c.y,c.w,c.h,yaw,padR||0);
@@ -865,33 +474,6 @@ function catOnRoad(c){
   if (!G.pursuit) return false;
   const x=Math.cos(c.ang)*TILE,y=Math.sin(c.ang)*TILE;
   return isRoadPoint(c.x+x*.32,c.y+y*.32) || isRoadPoint(c.x-x*.24,c.y-y*.24);
-}
-
-function carHitActors(){
-  if (G.floor !== 0) return;
-
-  for (const c of G.cats){
-    if (c.floor !== 0 || c.dead || c.inv > 0) continue;
-    for (const car of G.cars){
-      if (!trafficImpact(car,c)) continue;
-      if (!carOverPoint(car, c.x, c.y, 10,c)) continue;
-      // 猫在自家地板上被撞是没有道理的：必须在路面上
-      if (!catOnRoad(c)) continue;
-      catGetHit(c, car);
-      break;
-    }
-  }
-
-  // 每个主人都要判：他们都在外面活动
-  for (const o of G.owners){
-    if (!o || o.floor !== 0 || o.state === 'downed' || o.state === 'sleep' || !isRoadPoint(o.x,o.y)) continue;
-    for (const car of G.cars){
-      if (!trafficImpact(car,o)) continue;
-      if (!carOverPoint(car, o.x, o.y, 12,o)) continue;
-      ownerGetHit(o, car);
-      break;
-    }
-  }
 }
 
 const CAT_HIT_SCORE = 900;
@@ -955,59 +537,4 @@ function ownerGetHit(o, car){
   G.flash = Math.max(G.flash, 0.28);
   addNoise(46, o.x, o.y);
   if (car) crashCar(car, 'owner');
-}
-
-/* 车撞老鼠 → 静止/低速不致死；跳上车顶安全；花枝鼠/金丝熊仅轮子碾死；卡皮巴拉首撞撞飞、短时再撞致死 */
-function carHitRat(){
-  if (G.over || G.deathBy) return;
-  if (G.floor !== 0) return;
-  if (G.inHole || rat.hidden > 0 || rat.inv > 0 || (typeof TideSewer !== 'undefined' && TideSewer.active())) return;
-
-  const safeSpdPx = (typeof CONTACT3 !== 'undefined' && CONTACT3.CAR_SAFE_SPEED ? CONTACT3.CAR_SAFE_SPEED : 2.2) * TILE;
-  const offRoad=G.pursuit && !isRoadPoint(rat.x,rat.y);
-  const ratGroundY = rat.deck ? rat.deck.y : (typeof CITYGAME !== 'undefined' && CITYGAME.groundYAt ? (CITYGAME.groundYAt(rat.x, rat.y) || 0) : 0);
-  const ratWorldY = ratGroundY + (rat.jumpY || 0);
-  for (const c of G.cars){
-    if (c.crashed || c.speed <= 2 || offRoad && !playerSkid(c)) continue;
-    const yaw = (typeof CONTACT3 !== 'undefined' && CONTACT3.carYaw) ? CONTACT3.carYaw(c) : (Math.PI/2 - (c.dir||0)*Math.PI/2);
-    const lenM = c.w / TILE, widM = c.h / TILE;
-    const dxM = (rat.x - c.x) / TILE, dzM = (rat.y - c.y) / TILE;
-    const sy = Math.sin(yaw), cy = Math.cos(yaw);
-    const lzM = dxM * sy + dzM * cy, lxM = dxM * cy - dzM * sy;
-    const carY = c.deckY || 0;
-    const localTop = (typeof CONTACT3 !== 'undefined' && CONTACT3.carSurfaceHeight)
-      ? CONTACT3.carSurfaceHeight(c.kind || 'sedan', lenM, widM, null, 1, lxM, lzM, !!c.exploded)
-      : widM * 0.82;
-    const activeVault = !rat.carFling && (rat.jumpVy || 0) > 0.45 && (rat.jumpY || 0) > 0.06;
-    const onOrAboveCar = rat.rideCar === c || activeVault ||
-      (rat.jumpY || 0) > 0.14 && ratWorldY >= carY + localTop - 0.28 ||
-      ratWorldY >= carY + localTop - 0.18;
-    if (onOrAboveCar) continue;
-    if (c.speed <= safeSpdPx){
-      if (rat.hero === 'capybara' && carOverPoint(c, rat.x, rat.y, CFG.car.hitR, rat)){
-        CITYPLAY?.nudgeRatFromSlowCar?.(c.x, c.y, yaw, lxM, lzM);
-      }
-      continue;
-    }
-    if (rat.hero === 'capybara'){
-      if (!carOverPoint(c, rat.x, rat.y, CFG.car.hitR, rat)) continue;
-      if (typeof CITYPLAY !== 'undefined' && CITYPLAY.launchCapybaraFromCar){
-        if (CITYPLAY.launchCapybaraFromCar(c, c.x, c.y, yaw, c.speed / TILE, c.w, c.h)) return;
-      } else {
-        ratDies('car');
-        return;
-      }
-      continue;
-    }
-    const wheelR = widM * 0.171;
-    if (Math.abs(carY - ratGroundY) < 0.48 && ratWorldY < carY + Math.max(0.14, wheelR * 0.75)){
-      const wheeled = (typeof CONTACT3 !== 'undefined' && CONTACT3.carWheelHit)
-        ? CONTACT3.carWheelHit(c, rat, c.x, c.y, c.w, c.h, yaw, null, 1)
-        : carOverPoint(c, rat.x, rat.y, CFG.car.hitR, rat);
-      if (wheeled){
-        ratDies('car');
-        return;
-      }
-    }
-  }
 }

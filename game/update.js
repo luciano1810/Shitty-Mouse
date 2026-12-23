@@ -121,17 +121,12 @@ function update(dt){
   rat.smashCool = Math.max(0, (rat.smashCool||0) - dt);
   if(!runaway&&!inDrain&&!aboard&&!rat.deck?.roof&&!rat.stairway&&!G.inPipe&&!G.fall&&(!G.inBuilding || room))ratSmashCheck();
   if(runaway&&!G.inBuilding){
-    updateCars(dt,true);
     updateNPCs(dt,true);
     if(TIDE_RUNAWAY.fatal())CX.update(dt);
-  }else if (!offStreet && !rat.deck && !G.inBuilding){
-    // 车流：任何时候都在跑，哪怕你还在屋里
-    updateCars(dt);
   }else if(!G.inBuilding && (offStreet || rat.deck)){
     // 车窗外仍在通行，地面碰撞和拾取不应穿到另一层。
-    updateCars(dt,true);
     updateNPCs(dt,true);
-  }else if(G.inBuilding && typeof CITYPLAY!=='undefined' && CITYPLAY.tickOutdoor){
+  }else if(G.inBuilding){
     // 室内透过窗户或破墙仍能看见室外，后台继续推进街面行人（不穿入室内碰撞/交互）。
     CITYPLAY.tickOutdoor(dt);
   }

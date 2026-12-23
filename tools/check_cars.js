@@ -374,40 +374,6 @@
     }
 
     // ---------------------------------------------------------
-    // 6. 旧版 G.cars (carHitRat) 同步一致行为校验
-    // ---------------------------------------------------------
-    {
-      resetState('rat');
-      activeTraffic=[];
-      const legacyCar={x:baseX*TILE,y:baseZ*TILE,w:58,h:27,dir:0,speed:300,kind:'sedan',crashed:false};
-      G.cars=[legacyCar];
-      // 跳在车顶上方 -> 安全
-      rat.x=baseX*TILE; rat.y=baseZ*TILE; rat.jumpY=0.95;
-      carHitRat();
-      assert.equal(G.over,false,'legacy car: rat jumped onto car survives');
-      // 低速车 -> 安全
-      legacyCar.speed=60; rat.jumpY=0;
-      carHitRat();
-      assert.equal(G.over,false,'legacy car: low-speed car does not kill');
-      // 高速车但处于底盘中心（两轮之间）-> 安全
-      legacyCar.speed=300; rat.x=baseX*TILE; rat.y=baseZ*TILE; rat.jumpY=0;
-      carHitRat();
-      assert.equal(G.over,false,'legacy car: rat centered between wheels survives');
-      // 卡皮巴拉首撞撞飞、紧接着再撞死
-      resetState('capybara');
-      const lc1={x:baseX*TILE,y:baseZ*TILE,w:58,h:27,dir:0,speed:260,kind:'sedan',crashed:false};
-      const lc2={x:baseX*TILE,y:baseZ*TILE,w:58,h:27,dir:0,speed:260,kind:'sedan',crashed:false};
-      G.cars=[lc1];
-      rat.x=baseX*TILE; rat.y=baseZ*TILE;
-      carHitRat();
-      assert.equal(G.over,false,'legacy car: capybara survives 1st hit');
-      assert.ok(rat.carFling && rat.carBatteredUntil>G.t,'legacy car: capybara gets flung on 1st hit');
-      G.t+=0.3; G.cars=[lc2]; rat.x=baseX*TILE; rat.y=baseZ*TILE; rat.jumpY=0;
-      carHitRat();
-      assert.equal(G.deathBy,'car','legacy car: capybara dies on immediate 2nd hit');
-    }
-
-    // ---------------------------------------------------------
     // 7. 板车打滑碰撞检测：撞墙/撞车/撞残骸时立刻碰撞停住，绝不穿模
     // ---------------------------------------------------------
     {
