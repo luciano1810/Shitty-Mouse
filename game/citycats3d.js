@@ -21,18 +21,6 @@ const CITYCATS = (function(){
   }
   function chasing(c){return c.hunt && c.state==='chase' && available(c);}
 
-  const frustum=new THREE.Frustum(),matrix=new THREE.Matrix4(),body=new THREE.Sphere();
-  function inView(x,y,height){
-    const cam=R3.camera;
-    if(!cam || !G3.started)return false;
-    if(height==null)height=G.inBuilding ? CITYGAME.floorBaseY() :
-      G.floor===1 ? FLOOR1_Y : CITY3D.walkHeightAt(x/TILE,y/TILE)||0;
-    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
-    body.center.set(x/TILE,height+.24,y/TILE);
-    body.radius=.85;
-    return frustum.intersectsSphere(body);
-  }
-
   // 坐标用米。追逐、道具诱导和外力只受实体和水域限制。
   function forbidden(x,y){
     return !G.inBuilding && !G.floor && CATPLACES.hard(x,y);
@@ -294,7 +282,7 @@ const CITYCATS = (function(){
     return findPath(c.x,c.y,c.home.x,c.home.y,G.floor,false,avoid)||[];
   }
   // 自发疯跑、让路和惯性也要守住边界。道具、扑追和撞击允许越区，水面始终不可走。
-  function finishMoves(){
+  function finishMoves(inView){
     for(let i=G.cats.length-1;i>=0;i--){
       const c=G.cats[i];
       if(c.dead && c.deadT<=0 && !inView(c.x,c.y)){G.cats.splice(i,1);continue;}
@@ -326,5 +314,5 @@ const CITYCATS = (function(){
     run.nearCats=0;
     for(const c of G.cats)if(!c.dead && c.floor===G.floor && range(c,rat)<=16)run.nearCats++;
   }
-  return {update,ensureArea,preview,finishMoves,needsReturn,homePath,route,humanRoute,inView,direct,forbidden,pressure,huntLimit,chasing,take,arrive,changeFloor};
+  return {update,ensureArea,preview,finishMoves,needsReturn,homePath,route,humanRoute,direct,forbidden,pressure,huntLimit,chasing,take,arrive,changeFloor};
 })();

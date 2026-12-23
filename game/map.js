@@ -269,7 +269,7 @@ function buildBlock(g, bi, bj, x0, x1, y0, y1){
 // 商场、超市原来的陈设按点摆放。三维车身和双人椅占多格，优先给
 // 门洞、沿街车位和向外的通道留位，再把原物件移到最近的空位。
 function alignShopfront(g,objects,x0,x1,top,bottom){
-  if(typeof CITY3D==='undefined' || typeof CONTACT3==='undefined')return;
+  if(typeof CITY3D==='undefined')return;
   const open=new Set(), waiting=[];
   for(let y=top;y<=bottom;y++)for(let x=x0+1;x<x1;x++){
     if(g[top-1][x]==='#' && !CITY3D.stationApproachAt?.(x,y))open.add(y*COLS+x);
@@ -662,7 +662,7 @@ function damageWall(cx, cy, amount, indirect, fromRat = !indirect){
   g[cy][cx] = 'x';
   window.TideDynamics?.invalidate();
   if(typeof CITYDAMAGE!=='undefined')CITYDAMAGE.wallDust(cx,cy);
-  if(typeof CONTACT3!=='undefined' && CONTACT3.ready)CONTACT3.breach(cx,cy);
+  if(CONTACT3.ready)CONTACT3.breach(cx,cy);
   delete G.wallHp[key];
   if(typeof CITYDAMAGE==='undefined')refreshFree(G.floor);
   else CITYDAMAGE.dirtyFloor(G.floor,cx,cy,cx,cy);
@@ -686,7 +686,7 @@ function damageWall(cx, cy, amount, indirect, fromRat = !indirect){
 function ratSmashCheck(){
   if (rat.dashT <= 0 || G.inPipe) return;
   if (rat.smashCool > 0) return;
-  if (typeof CONTACT3!=='undefined' && CONTACT3.ready) return CONTACT3.smash();
+  if (CONTACT3.ready) return CONTACT3.smash();
 
   const r = 18;
   for (const o of MAP[G.floor].objs){

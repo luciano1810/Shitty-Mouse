@@ -1616,7 +1616,7 @@ function ratHitNPCs(){
     if (n.dead || n.rail || (n.floor || 0) !== (G.floor || 0)) continue;
     if (n.state === 'slip' || n.state === 'downed' || n.state === 'poopBuried' || n.state === 'poopFaint' || n.launched || n.burning) continue;
     if (dist(n.x, n.y, rat.x, rat.y) > 23) continue;
-    if(typeof CONTACT3!=='undefined' && CONTACT3.ready && !CONTACT3.sight(rat.x,rat.y,n.x,n.y))continue;
+    if(CONTACT3.ready && !CONTACT3.sight(rat.x,rat.y,n.x,n.y))continue;
     rat.smashCool = 0.4;
     rat.dashT = 0;
     npcKnockDown(n, Math.atan2(n.y - rat.y, n.x - rat.x));
@@ -2959,7 +2959,7 @@ function npcPassable(x,y,r=11){
   }
   if(isRoadPoint(x,y))return false;
   if(!G.inBuilding && typeof CITY3D!=='undefined' && CITY3D.stationApproachAt(x/TILE,y/TILE))return false;
-  return typeof CONTACT3!=='undefined' && CONTACT3.ready?
+  return CONTACT3.ready?
     !CONTACT3.blocked(x,y,r,0,1.42):!isBlockedAt(x,y,r);
 }
 function npcClearPath(a,b){
@@ -3049,7 +3049,7 @@ function npcDestination(n){
       seen.add(key);
       const ch=tileFloorKindStatic(a,b);
       if(BLOCK.has(ch) || ch==='pit' || ch==='w2' || isRoadCell(a,b) ||
-          (typeof CONTACT3!=='undefined' && CONTACT3.ready && CONTACT3.aiBlocked(a,b,0)))continue;
+          (CONTACT3.ready && CONTACT3.aiBlocked(a,b,0)))continue;
       const q={x:a,y:b,d:from.d+1,from};
       queue.push(q);
       const forward=(a-x)*facingX+(b-y)*facingY;

@@ -320,7 +320,7 @@ function makeSupermarket(bi, bj, x0, y0, x1, y1){
   const parkH = 3;
   const parkY0 = y1 - parkH + 1;
   carve(g, x0+1, parkY0, w-1, parkH-1, 'a');
-  drawParkingLot(g, x0+1, parkY0, x1-1, y1-1);
+  drawParkingLot(x0+1, parkY0, x1-1);
 
   /* ---------- 卖场本体 ---------- */
   const bx0 = x0+1, by0 = y0+1;
@@ -382,28 +382,13 @@ function makeSupermarket(bi, bj, x0, y0, x1, y1){
 }
 
 /* 停车场：画车位、停几辆车 */
-function drawParkingLot(g, x0, y0, x1, y1){
-  if(typeof CONTACT3!=='undefined'){
-    // 路边平行泊车。两车之间是卖场四格宽的出入口，两侧各留余量。
-    for(const sx of [x0,x1-4]){
-      addProp('parkingline',sx,y0,4,2,{solid:false});
-      addProp('parkedcar',sx,y0,4,2,{solid:false,breakable:true,hp:9,maxHp:9});
-    }
-    addProp('barrel',x1,y0,1,1,{breakable:true,hp:4});
-    return;
+function drawParkingLot(x0, y0, x1){
+  // 路边平行泊车。两车之间是卖场四格宽的出入口，两侧各留余量。
+  for(const sx of [x0,x1-4]){
+    addProp('parkingline',sx,y0,4,2,{solid:false});
+    addProp('parkedcar',sx,y0,4,2,{solid:false,breakable:true,hp:9,maxHp:9});
   }
-  // 车位：每隔 3 格一条线，线之间停一辆车
-  const spots = Math.max(2, Math.floor((x1-x0) / 3));
-  for (let i=0;i<spots;i++){
-    const sx = x0 + i*3;
-    if (sx + 2 > x1) break;
-    addProp('parkingline', sx, y0+1, { solid:false });
-    // 不是每个位都停满，留几个空位显得真实
-    if ((i % 3) === 1) continue;
-    addProp('parkedcar', sx, y0+2, 2, 1, { solid:false, breakable:true, hp:9, maxHp:9 });
-  }
-  // 停车场入口的一个油桶，方便被撞后起火
-  addProp('barrel', x1-1, y0, { breakable:true, hp:4 });
+  addProp('barrel',x1,y0,1,1,{breakable:true,hp:4});
 }
 
 /* =========================================================

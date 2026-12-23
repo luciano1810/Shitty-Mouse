@@ -354,7 +354,7 @@ const TideWorldSystems = (() => {
       if (Math.hypot(c.x - px, c.y - py) < 5.5 * T) {
         c.stun = Math.max(c.stun || 0, 1.35);
         const a = Math.atan2(c.y - py, c.x - px);
-        if (typeof CONTACT3 !== 'undefined' && CONTACT3.ready) CONTACT3.move(c, Math.cos(a) * 65, Math.sin(a) * 65, 13);
+        if (CONTACT3.ready) CONTACT3.move(c, Math.cos(a) * 65, Math.sin(a) * 65, 13);
         else { c.x += Math.cos(a) * 65; c.y += Math.sin(a) * 65; }
       }
     }
@@ -852,7 +852,7 @@ const TideWorldSystems = (() => {
     const vx = (dx / d) * speed, vy = (dy / d) * speed;
     n.vx = vx; n.vy = vy;
     n.ang = Math.atan2(dy, dx);
-    if (typeof CONTACT3 !== 'undefined' && CONTACT3.ready) {
+    if (CONTACT3.ready) {
       CONTACT3.move(n, (dx / d) * step, (dy / d) * step, 12);
     } else {
       n.x += (dx / d) * step; n.y += (dy / d) * step;

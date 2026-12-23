@@ -270,7 +270,7 @@ const DAILY3=(()=>{
           const vacant=p=>{
             const near=o=>!o.dead && Math.hypot(p.x-o.x,p.y-o.y)<.72*TILE;
             if(near(rat) || G.npcs.some(near) || G.owners.some(near))return false;
-            return !(typeof CONTACT3!=='undefined' && CONTACT3.ready && CONTACT3.blocked(p.x,p.y,11,0,1.65));
+            return !(CONTACT3.ready && CONTACT3.blocked(p.x,p.y,11,0,1.65));
           };
           let q=enter || !vacant(group.door)?home:group.door;
           if(!vacant(q)){
@@ -302,7 +302,7 @@ const DAILY3=(()=>{
       const ch=MAP[o.floor].grid[y]?.[x];
       if(!ch||BLOCK.has(ch)||isRoadCell(x,y))continue;
       const px=(x+.5)*TILE,py=(y+.5)*TILE;
-      if(typeof CONTACT3!=='undefined' && CONTACT3.ready && CONTACT3.blocked(px,py,14,o.floor,1.7))continue;
+      if(CONTACT3.ready && CONTACT3.blocked(px,py,14,o.floor,1.7))continue;
       const d=Math.hypot(px-goal.x,py-goal.y);
       best.push({x:px,y:py,d:d+.13*Math.hypot(px-o.x,py-o.y)});
     }

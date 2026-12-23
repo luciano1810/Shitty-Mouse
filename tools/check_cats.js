@@ -43,7 +43,7 @@
     assert.ok(CATPLACES.outdoor(p.x,p.z)<0,'桥面不能有常住猫 '+bridge.name);
   }
   resident.x=water[0]*TILE;resident.y=water[1]*TILE;resident.stun=1;
-  CITYCATS.finishMoves();
+  CITYCATS.finishMoves(actorInView);
   assert.deepEqual([resident.x,resident.y],before,'即使被推也不会站在泳池的水上');
   resident.stun=0;
 
@@ -58,13 +58,13 @@
   G.cats=[probe];
   lureCats({cats:G.cats},rat.x,rat.y);
   assert.equal(probe.state,'patrol');
-  probe.x=57.5*TILE;probe.chaos=1;CITYCATS.finishMoves();
+  probe.x=57.5*TILE;probe.chaos=1;CITYCATS.finishMoves(actorInView);
   assert.equal(probe.x,across.x);
   probe.chaos=0;
   assert.ok(lureCat(probe,rat.x,rat.y,4));
   const road=probe.path.find(p=>onRoad(p.x,p.y));
   assert.ok(road);
-  probe.x=road.x;probe.y=road.y;CITYCATS.finishMoves();
+  probe.x=road.x;probe.y=road.y;CITYCATS.finishMoves(actorInView);
   assert.equal(probe.x,road.x);
   assert.strictEqual(probe.home,resident.home);
   probe.state='patrol';
@@ -85,7 +85,7 @@
   assert.ok(locals.every(c=>G.cats.includes(c)),'重访必须唤醒同一对象');
   const stable=G.pursuit.catSerial;
   resident.dead=true;resident.deadT=.01;
-  updateCat(resident,.03);CITYCATS.finishMoves();
+  updateCat(resident,.03);CITYCATS.finishMoves(actorInView);
   visit(...axis(194));visit(...home);
   assert.ok(!G.cats.some(c=>c.area===resident.area),'死亡后本局不重生');
   assert.equal(G.pursuit.catSerial,stable,'往返同一街区不能新建猫');

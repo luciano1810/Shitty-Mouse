@@ -337,7 +337,7 @@ function updateOwner(dt, o){
           for(let y=box.y0-1;y<=box.y1+2;y++)for(let x=box.x0-1;x<=box.x1+1;x++){
             const ch=MAP[o.floor].grid[y]?.[x];
             if(!ch || BLOCK.has(ch) || ch==='pit' || ch==='w2' || isRoadCell(x,y))continue;
-            if(Math.hypot(x-cx,y-cy)<2 || typeof CONTACT3!=='undefined' && CONTACT3.ready && CONTACT3.aiBlocked(x,y,o.floor))continue;
+            if(Math.hypot(x-cx,y-cy)<2 || CONTACT3.ready && CONTACT3.aiBlocked(x,y,o.floor))continue;
             candidates.push({x,y});
           }
           const spot=candidates.length?pick(candidates):{x:cx,y:cy};
@@ -826,7 +826,7 @@ function ownerAvoidFire(o, dt){
   let bestAng = null, bestScore = -1e9;
   for (const off of [0, .5, -.5, 1.0, -1.0, 1.5, -1.5, 2.2, -2.2, Math.PI]){
     const a = baseAng + off, tx = o.x + Math.cos(a) * 28, ty = o.y + Math.sin(a) * 28;
-    const blocked = (typeof CONTACT3 !== 'undefined' && CONTACT3.ready)
+    const blocked = (CONTACT3.ready)
       ? CONTACT3.blocked(tx, ty, 13, o.floor || 0, 1.42) : isBlockedAt(tx, ty, 13);
     if (blocked || onRoad(tx, ty)) continue;
     if (o.box && !G.inBuilding && (tx < o.box.x0*TILE - 40 || tx > (o.box.x1+1)*TILE + 40 ||

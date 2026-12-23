@@ -1355,8 +1355,8 @@ const G3 = (function(){
   function visibleTarget(t){
     if(t.kind==='district')return true;
     if(t.kind==='marinaService')return CONTACT3.sight(rat.x,rat.y,t.x,t.y,t.ref.owner);
-    if(t.ref?.machine)return typeof CONTACT3==='undefined'||!CONTACT3.ready||CONTACT3.sight(rat.x,rat.y,t.x,t.y,t.ref.machine);
-    if(t.ref?.column)return typeof CONTACT3==='undefined'||!CONTACT3.ready||CONTACT3.sight(rat.x,rat.y,t.x,t.y,t.ref.column);
+    if(t.ref?.machine)return !CONTACT3.ready||CONTACT3.sight(rat.x,rat.y,t.x,t.y,t.ref.machine);
+    if(t.ref?.column)return !CONTACT3.ready||CONTACT3.sight(rat.x,rat.y,t.x,t.y,t.ref.column);
     if(t.ref?.service==='seat'&&TIDE_AIRPORT.seated()?.self===t.ref.owner)return true;
     if(t.talk)return lineOfSight(rat.x,rat.y,t.x,t.y);
     if (typeof lineOfSight !== 'function') return true;

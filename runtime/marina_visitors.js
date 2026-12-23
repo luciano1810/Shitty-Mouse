@@ -125,7 +125,7 @@ const TIDE_MARINA_VISITORS=(()=>{
     // 无预设退避点或仍在危险范围内时，按碰撞探测选择可达的侧退位置（绝不穿柜台/穿墙/穿长椅）。
     const tile=CITY3D.TILE||40;
     const canStand=(tx,tz)=>{
-      if(typeof CONTACT3==='undefined' || !CONTACT3.ready)return true;
+      if(!CONTACT3.ready)return true;
       return !CONTACT3.blocked(tx*tile,tz*tile,11,0,1.65);
     };
     let pushX=0,pushZ=0;

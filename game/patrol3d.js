@@ -48,7 +48,7 @@ const PATROL3=(()=>{
   }
   function respawn(u){
     if(!u)return;
-    if(u.home && !u.reserve && typeof CITYCATS!=='undefined' && CITYCATS.inView?.(u.home.x,u.home.y)){
+    if(u.home && !u.reserve && actorInView(u.home.x,u.home.y)){
       u.deadT=Math.max(u.deadT||0,.8);
       return;
     }
@@ -119,7 +119,7 @@ const PATROL3=(()=>{
       // 戒备时从既有巡逻路线另一端增派一名警员，避开镜头。
       if(alert&&post.role==='police'&&post.route.length>=5){
         const id='reserve:'+post.id,end=post.route.at(-1);
-        if(!w.members.has(id)&&!CITYCATS.inView(end.x,end.y)){
+        if(!w.members.has(id)&&!actorInView(end.x,end.y)){
           const extra=member({...post,id,x:end.x/TILE,z:end.y/TILE,route:post.route.slice().reverse()});
           extra.reserve=true;
           w.members.set(id,extra);
@@ -129,7 +129,7 @@ const PATROL3=(()=>{
     // 看过的岗位可能已空，按在岗者的现坐标唤醒，避免返回后有两个同伴。
     w.local=[];
     for(const u of w.members.values()){
-      if(u.reserve&&!alert&&!u.engaged&&!CITYCATS.inView(u.x,u.y)){
+      if(u.reserve&&!alert&&!u.engaged&&!actorInView(u.x,u.y)){
         w.members.delete(u.duty.id);
         continue;
       }
@@ -386,7 +386,7 @@ const PATROL3=(()=>{
       for(let i=0;i<32;i++){
         const a=i*2.4,r=7+i%7;
         const x=Math.floor(target.x/TILE+Math.cos(a)*r)+.5,z=Math.floor(target.y/TILE+Math.sin(a)*r)+.5;
-        if(!PATROL_POSTS.allowed('police',x,z)||CITYCATS.inView(x*TILE,z*TILE)||isBlockedAt(x*TILE,z*TILE,12))continue;
+        if(!PATROL_POSTS.allowed('police',x,z)||actorInView(x*TILE,z*TILE)||isBlockedAt(x*TILE,z*TILE,12))continue;
         const id='response:'+p.region.id;
         if(w.members.has(id))return;
         const home={x:x*TILE,y:z*TILE};

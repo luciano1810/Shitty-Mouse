@@ -187,7 +187,7 @@ function update(dt){
     /* 火/爆炸/碎片/播报/灾难等级：必须放在所有 AI 之后，
        这样它在同一帧里写回的死亡、抛飞、焦黑不会被 AI 覆盖。 */
     if (typeof CX !== 'undefined' && CX && CX.update) CX.update(dt);
-    if(G.pursuit)CITYCATS.finishMoves();
+    if(G.pursuit)CITYCATS.finishMoves(actorInView);
     checkCatch();
     if(_bp){const _n=performance.now();Tide.prof.add('u.cx_catch',_n-_bt);_bt=_n;}
   } else {
@@ -383,7 +383,7 @@ function updateJump(dt){
       // The next gallery starts above its normal jump clearance during a fall.
       ceil = G.inBuilding?.building?.newBay ? Math.max(2.45,prevJumpY) : 2.45;
     }
-    else if (typeof CONTACT3 !== 'undefined' && CONTACT3.ready){
+    else if (CONTACT3.ready){
       const c = CONTACT3.clearance(rat.x / TILE, rat.y / TILE);
       if (Number.isFinite(c)){
         const hBody = (typeof HERO3 !== 'undefined' && HERO3.active?.body?.height) || 0.24;
@@ -515,7 +515,7 @@ function moveRat(dt){
   }
   const stepPX = rat.x, stepPY = rat.y;
   updateJump(dt);
-  if(typeof CONTACT3!=='undefined' && CONTACT3.ready)CONTACT3.remember(rat,stepPX,stepPY);
+  if(CONTACT3.ready)CONTACT3.remember(rat,stepPX,stepPY);
   // 站厅、楼梯和站台的高度是连续的，不能拿桥下街道碰撞来限制站内行走。
   const ferryMove = TIDE_FERRY.move(rat,dt);
   const railMove = ferryMove || !rat.deck && typeof BAYRAIL !== 'undefined' && BAYRAIL.move(rat,dt);

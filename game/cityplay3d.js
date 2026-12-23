@@ -1344,7 +1344,7 @@ const CITYPLAY = (function(){
         if(gap && typeof CITYIMPACT!=='undefined' && CITYIMPACT.plungeSea(car,mesh,body,gap))return true;
       }
       if(ratCaused && body.spinout && !car.highway){
-        const hasVBlk=typeof CONTACT3!=='undefined' && CONTACT3.ready && CONTACT3.vehicleBlocked;
+        const hasVBlk=CONTACT3.ready && CONTACT3.vehicleBlocked;
         const probePts=[
           [bx+sa*w*.52, by+ca*w*.52],
           [bx+sa*w*.44+ca*h*.42, by+ca*w*.44-sa*h*.42],

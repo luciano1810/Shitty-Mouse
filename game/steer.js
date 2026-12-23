@@ -164,7 +164,7 @@ function useSpotFor(t, r){
   let box = null;
   if (t.kind === 'stairs' || t.kind === 'pipe' || t.kind === 'hole'){
     // 有实体几何的楼梯和管道要站在边沿，原俯视版仍以中心为使用位。
-    if(typeof CONTACT3!=='undefined' && CONTACT3.ready)box=CONTACT3.sourceBox(ref);
+    if(CONTACT3.ready)box=CONTACT3.sourceBox(ref);
     if(!box)return { x: t.x, y: t.y };
   }
   if (t.kind === 'source'){
@@ -220,7 +220,7 @@ function sourceBox(src){
     if (!o.src || o.src !== src.key) continue;
     if (Math.abs(o.x + (o.w>>1) - src.tx) > 1) continue;
     if (Math.abs(o.y + (o.h>>1) - src.ty) > 1) continue;
-    if(typeof CONTACT3!=='undefined' && CONTACT3.ready){
+    if(CONTACT3.ready){
       const rect=CONTACT3.sourceBox(o);
       if(rect)return rect;
     }

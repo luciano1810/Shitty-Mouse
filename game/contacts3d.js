@@ -3,9 +3,13 @@
    门洞、浅水、楼梯、电梯及切换楼层仍由原地图与交通模块定义。 */
 const CONTACT3 = (function(){
   'use strict';
-  const unit=40, stride=4096, skin=.0025;
+  const unit=40, skin=.0025;
   // 主角的实测尺寸由 HERO3 管理，换角后地面、交通与车辆立即使用同一套数据。
-  const key=(x,z)=>x+z*stride;
+  const {shape,distanceSq,contact,ray}=ContactMath;
+  const {CAR_SAFE_SPEED,carUnderClearance,carBeltHeight,carCabinSpan,carSurfaceHeight,
+    carWheelSpec,carYaw,carHit,remember,carActor,carWheelHit}=
+    vehicleContacts(unit,()=>G.t,()=>rat,()=>HERO3.active.body);
+  const {Grid,candidates,key,begin}=collisionGrid(active,updateHinge);
   const min=Math.min,max=Math.max,abs=Math.abs,clamp=(t,a,b)=>min(b,max(a,t));
   const passage=new Set(['hole','pipe','elevator','manhole','railEntrance']);
   const floorCover=new Set(['rug','bathmat','mat','carpet','papers']);
@@ -30,7 +34,7 @@ const CONTACT3 = (function(){
       return {x:wi+.5-dx*(half+pad),z:wj+.5-dz*(half+pad)};
     }
     if(!activeRoom)return null;
-    candidates.length=0;stamp++;
+    begin();
     activeRoom.collect(min(cx,cx+dx)-.15,min(cz,cz+dz)-.15,max(cx,cx+dx)+.15,max(cz,cz+dz)+.15,.14,.36);
     let best=Infinity;
     for(let k=0;k<candidates.length;k++){
@@ -50,82 +54,16 @@ const CONTACT3 = (function(){
     return tileBox;
   }
   const point={x:0,z:0},hit={x:0,z:0,depth:0,shape:null};
-  const candidates=[], bounds=new WeakMap();
+  const bounds=new WeakMap();
   const sliders=[], liftDoors=[], parked=[], serviceBoxes=[];
   let carCount=0, serviceCount=0, ignoreService=false, ignoreCar=null;
-  // 旋转沿 Three.js 的正 Y 轴。宽、深、中心均是建模阶段的值，不取投影后的外包矩形。
-  function shape(owner,x,z,w,d,low,high,yaw,disc){
-    const c=Math.cos(yaw||0),s=Math.sin(yaw||0),hw=w*.5,hd=d*.5;
-    const dx=disc?hw:abs(c)*hw+abs(s)*hd,dz=disc?hw:abs(s)*hw+abs(c)*hd;
-    return {x,z,hw,hd,c,s,low,high,disc,owner,x0:x-dx,x1:x+dx,z0:z-dz,z1:z+dz,seen:0};
+  // 铰链的矩阵属于场景，索引只接收更新后的朝向和中心。
+  function updateHinge(b){
+    const p=b.hinge;
+    b.c=Math.cos(p.pivot.rotation.y);b.s=Math.sin(p.pivot.rotation.y);
+    b.x=b.ax+b.c*p.du+b.s*p.dv;b.z=b.az-b.s*p.du+b.c*p.dv;
   }
-  let stamp=0;
-  class Layer {
-    constructor(){
-      this.bins=new Map();this.cells=new Map();this.nav=new Set();this.ownedNav=new Map();this.covers=new Map();this.count=0;
-    }
-    add(b){
-      if(!isFinite(b.x+b.z+b.hw+b.hd+b.high+b.low) || b.hw<=0 || b.hd<=0)return;
-      // 2×2 格分桶，长围栏也能由中间的桶检出。
-      for(let j=Math.floor(b.z0/2);j<=Math.floor(b.z1/2);j++)
-        for(let i=Math.floor(b.x0/2);i<=Math.floor(b.x1/2);i++){
-          const id=key(i,j);
-          let bin=this.bins.get(id);
-          if(!bin)this.bins.set(id,bin=[]);
-          bin.push(b);
-        }
-      this.count++;
-      // AI 只关心格心能否站住。可破坏物、门和临时道具由实时局部探针处理。
-      if(b.low<.53 && b.high>.29 && (!b.owner || this===city || this===street)){
-        for(let j=Math.floor(b.z0-.25);j<=Math.floor(b.z1+.25);j++)
-          for(let i=Math.floor(b.x0-.25);i<=Math.floor(b.x1+.25);i++)
-            if(distanceSq(b,i+.5,j+.5)<.245*.245){
-              const id=key(i,j);
-              if(!b.owner)this.nav.add(id);
-              else{
-                const other=this.ownedNav.get(id);
-                if(!other)this.ownedNav.set(id,[b.owner]);
-                else if(!other.includes(b.owner))other.push(b.owner);
-              }
-            }
-      }
-    }
-    obstructed(id){
-      return this.nav.has(id)||this.ownedNav.get(id)?.some(active);
-    }
-    // 延迟创建的街头道具有独立生命周期。该方法只移除具名物件，不改静态导航。
-    release(b){
-      if(!b.owner)return;
-      let found=false;
-      for(let j=Math.floor(b.z0/2);j<=Math.floor(b.z1/2);j++)
-        for(let i=Math.floor(b.x0/2);i<=Math.floor(b.x1/2);i++){
-          const id=key(i,j),bin=this.bins.get(id),pos=bin?.indexOf(b)??-1;
-          if(pos<0)continue;
-          bin.splice(pos,1);found=true;
-          if(!bin.length)this.bins.delete(id);
-        }
-      if(found)this.count--;
-    }
-    collect(x0,z0,x1,z1,low,high){
-      for(let j=Math.floor(z0/2);j<=Math.floor(z1/2);j++)
-        for(let i=Math.floor(x0/2);i<=Math.floor(x1/2);i++){
-          const bin=this.bins.get(key(i,j));
-          if(!bin)continue;
-          for(const b of bin){
-            if(b.seen===stamp)continue;
-            b.seen=stamp;
-            if(b.low>=high||b.high<=low||x1<b.x0||x0>b.x1||z1<b.z0||z0>b.z1)continue;
-            const o=b.owner;
-            if(o && !active(o))continue;
-            if(b.hinge){
-              const p=b.hinge;
-              b.c=Math.cos(p.pivot.rotation.y);b.s=Math.sin(p.pivot.rotation.y);
-              b.x=b.ax+b.c*p.du+b.s*p.dv;b.z=b.az-b.s*p.du+b.c*p.dv;
-            }
-            candidates.push(b);
-          }
-        }
-    }
+  class Layer extends Grid {
     // 只覆盖已有模型的 X 格。没建成功或无对应模型仍走原格子。
     object(o,source=o,ox=0,oz=0,flip=false){
       if(!o||passage.has(o.kind))return;
@@ -169,7 +107,7 @@ const CONTACT3 = (function(){
       }
     }
   }
-  const city=new Layer(), retired=new WeakSet();
+  const city=new Layer(true), retired=new WeakSet();
   function active(o){
     return !(retired.has(o) || o._hidden || o.pivot?.visible===false || (o.toppled&&!fixtures.has(o)) ||
       ((o.broken || o.thrown) && !retained.has(o)));
@@ -178,7 +116,7 @@ const CONTACT3 = (function(){
   let street=null,benchesRef=null,stopRef=null,benchCount=0;
   function streetFurniture(benches,parts,stops,maxBenches,maxStops,ground){
     if(benchesRef===benches && benchCount===benches.length && stopRef===stops)return;
-    benchesRef=benches;benchCount=benches.length;stopRef=stops;street=new Layer();
+    benchesRef=benches;benchCount=benches.length;stopRef=stops;street=new Layer(true);
     function tag(o,type){
       o.family='life';o.type=type;
       o.wreckKey=type+':'+o.x.toFixed(3)+':'+o.z.toFixed(3);
@@ -401,59 +339,6 @@ const CONTACT3 = (function(){
     for(let j=0;j<i;j++)sliders[j].owner=j<frame?null:rig.leafOwner;
     sliders.length=i;
   }
-  const CAR_SAFE_SPEED=2.2;
-  function carUnderClearance(wid,scale=1,exploded=false){
-    if(exploded)return .06;
-    return clamp(wid*scale*.22,.28,.34);
-  }
-  function carBeltHeight(kind,wid,scale=1,exploded=false){
-    const w=wid*scale;
-    if(exploded)return max(.34,w*.38);
-    if(kind==='bus')return 1.76*scale;
-    if(kind==='z4')return w*.43;
-    if(kind==='truck'||kind==='container'||kind==='fuelTruck'||kind==='concreteMixer'||kind==='waterTruck'||kind==='fireTruck')return w*.62;
-    if(kind==='van'||kind==='ambulance')return w*.57;
-    if(kind==='pickup')return w*.564;
-    return w*.518;
-  }
-  function carCabinSpan(kind,len,wid,scale=1){
-    const L=len*scale,W=wid*scale;
-    if(kind==='bus')return {back:-.49*L,front:.49*L,topBack:-.48*L,topFront:.48*L,halfW:.48*W,cargo:false};
-    if(kind==='z4')return {back:-.32*L,front:.14*L,topBack:-.22*L,topFront:.04*L,halfW:.40*W,cargo:false};
-    if(kind==='truck'||kind==='container'||kind==='fuelTruck'||kind==='concreteMixer'||kind==='waterTruck'||kind==='fireTruck')
-      return {back:.157*L,front:.458*L,topBack:.165*L,topFront:.421*L,halfW:.443*W,cargo:true,cargoBack:-.48*L,cargoFront:.14*L};
-    if(kind==='pickup')return {back:-.086*L,front:.312*L,topBack:-.059*L,topFront:.184*L,halfW:.39*W,cargo:false};
-    if(kind==='van'||kind==='ambulance')return {back:-.453*L,front:.355*L,topBack:-.434*L,topFront:.266*L,halfW:.422*W,cargo:false};
-    return {back:-.34*L,front:.273*L,topBack:-.211*L,topFront:.145*L,halfW:.369*W,cargo:false};
-  }
-  function carSurfaceHeight(kind,len,wid,roof,scale=1,lx=0,lz=0,exploded=false){
-    const L=len*scale,W=wid*scale;
-    const rawRoof=(roof||(typeof A3!=='undefined'&&A3.carHeight?A3.carHeight(kind,wid):wid*.812))*scale;
-    if(exploded)return max(.36,rawRoof*.63+.04);
-    if(kind==='bus')return rawRoof;
-    const belt=carBeltHeight(kind,wid,scale,false);
-    const sp=carCabinSpan(kind,len,wid,scale);
-    const ax=abs(lx);
-    if(sp.cargo){
-      if(lz<=sp.cargoFront && lz>=sp.cargoBack)return rawRoof;
-      if(lz>sp.cargoFront && lz<=sp.front)return min(rawRoof,1.14*W);
-      return belt;
-    }
-    const hoodY=lz>sp.front ? belt-max(0,(lz/L-.255)*.098)*W : belt;
-    if(lz<=sp.back || lz>=sp.front)return hoodY;
-    let tZ=1;
-    if(lz<sp.topBack && sp.topBack>sp.back)tZ=(lz-sp.back)/(sp.topBack-sp.back);
-    else if(lz>sp.topFront && sp.front>sp.topFront)tZ=(sp.front-lz)/(sp.front-sp.topFront);
-    const edgeW=W*.475;
-    const tX=ax<=sp.halfW?1:clamp((edgeW-ax)/max(.04,edgeW-sp.halfW),0,1);
-    const k=clamp(tZ*tX,0,1);
-    return belt+(rawRoof-belt)*k;
-  }
-  function carWheelSpec(wid,len,wheel,scale=1){
-    if(wheel)return {axles:wheel.axles,R:wheel.R*scale,tire:wheel.tire*scale,track:wheel.track*scale,scale};
-    const w=wid*scale,l=len*scale;
-    return {axles:[-.308*l,.308*l],R:w*.171,tire:w*.125,track:w*.435,scale:1};
-  }
   function car(car,mesh,yaw){
     if(!car.effect?.crashed && car.speed>CAR_SAFE_SPEED)return;
     if(abs(car.x-rat.x/unit)>36 || abs(car.z-rat.y/unit)>36)return;
@@ -625,7 +510,7 @@ const CONTACT3 = (function(){
     return scenery;
   }
   function near(x0,z0,x1,z1,low,high,floor=G.floor){
-    candidates.length=0;stamp++;
+    begin();
     if(window.TideDynamics && floor===G.floor)
       TideDynamics.colliders(candidates,x0,z0,x1,z1,low,high);
     local(floor)?.collect(x0,z0,x1,z1,low,high);
@@ -687,7 +572,7 @@ const CONTACT3 = (function(){
         const x=c.x/unit,z=c.y/unit;
         if(x<x0-3||x>x1+3||z<z0-3||z>z1+3)continue;
         const y=terrain(x,z,0)+(c.launched?.z||0);
-        const b=updateBox(wrecks,n++,x,z,c.h/unit,c.w/unit,carYaw(c),y+.055,y+A3.carHeight(c.kind,c.h/unit));
+        const b=updateBox(wrecks,n++,x,z,c.h/unit,c.w/unit,carYaw(c),y+.055,y+RoadFleet.carHeight(c.kind,c.h/unit));
         b.owner=c._storyCar?{_carPose:true}:null;
         b.carRef=c;
         candidates.push(b);
@@ -796,51 +681,18 @@ const CONTACT3 = (function(){
     if(ch==='#' && (obj===true||obj?.ranges))return false;
     return true;
   }
-  function distanceSq(b,x,z){
-    const dx=x-b.x,dz=z-b.z;
-    if(b.disc){const d=max(0,Math.sqrt(dx*dx+dz*dz)-b.hw);return d*d;}
-    const a=max(0,abs(dx*b.c-dz*b.s)-b.hw),v=max(0,abs(dx*b.s+dz*b.c)-b.hd);
-    return a*a+v*v;
-  }
-  function contact(b,x,z,r){
-    const dx=x-b.x,dz=z-b.z;
-    let u=dx*b.c-dz*b.s,v=dx*b.s+dz*b.c,depth;
-    if(b.disc){
-      const d2=u*u+v*v;
-      if(d2>=(r+b.hw)*(r+b.hw))return;
-      const len=Math.sqrt(d2);
-      depth=r+b.hw-len;
-      if(len<1e-7){u=1;v=0;}else{u/=len;v/=len;}
-    }else{
-      const du=u-clamp(u,-b.hw,b.hw),dv=v-clamp(v,-b.hd,b.hd);
-      const d2=du*du+dv*dv;
-      if(d2>=r*r)return;
-      if(d2>1e-14){
-        const len=Math.sqrt(d2);
-        depth=r-len;u=du/len;v=dv/len;
-      }else if(b.hw-abs(u)<b.hd-abs(v)){
-        depth=r+b.hw-abs(u);u=u<0?-1:1;v=0;
-      }else{
-        depth=r+b.hd-abs(v);u=0;v=v<0?-1:1;
-      }
-    }
-    if(depth<=hit.depth)return;
-    hit.x=u*b.c+v*b.s;hit.z=v*b.c-u*b.s;
-    hit.depth=depth;hit.shape=b;
-    if(b.tile){hit.tx=b.owner?.tx??Math.floor(b.x);hit.tz=b.owner?.tz??Math.floor(b.z);}
-  }
   function probe(x,z,r,f,low,high,mantle=0){
     for(let j=Math.floor(z-r);j<=Math.floor(z+r);j++)for(let i=Math.floor(x-r);i<=Math.floor(x+r);i++){
       if(!solidTile(i,j,f))continue;
       // 薄墙天台的矮墙正好在地图边界，跳过墙顶后鼻尖可以先探出地图。
       if(mantle && activePlan?.program==='roof' && activePlan.meta.thinWalls &&
          (i<activePlan.x0 || i>activePlan.x1 || j<activePlan.y0 || j>activePlan.y1))continue;
-      contact(atTile(i,j,f),x,z,r);
+      contact(hit,atTile(i,j,f),x,z,r);
     }
     for(let i=0;i<candidates.length;i++){
       const b=candidates[i];
       const effLow=(mantle && (b.owner?.parapet || b.carRef || b.owner?._carPose || b.owner?.vehiclePose || b.owner?.parkedWreck)) ? low+mantle : low;
-      if(b.low<high && b.high>effLow && !b.owner?.cameraOnly)contact(b,x,z,r);
+      if(b.low<high && b.high>effLow && !b.owner?.cameraOnly)contact(hit,b,x,z,r);
     }
   }
   function serviceVehicle(x,z,y,wid,len,yaw,roof=2.3){
@@ -875,7 +727,7 @@ const CONTACT3 = (function(){
   }
   // 从门外布置首层时仍在街道碰撞层，只查指定房间的实物。
   function roomBlocked(plan,x,z,r){
-    candidates.length=0;stamp++;
+    begin();
     room(plan).collect(x-r,z-r,x+r,z+r,.07,.34);
     return candidates.some(b=>!b.owner?.cameraOnly && distanceSq(b,x,z)<r*r);
   }
@@ -1250,33 +1102,6 @@ const CONTACT3 = (function(){
     }
   }
 
-  // 射线和旋转包围盒的三轴区间相交。镜头留出近平面厚度，支持跨越矮物。
-  function ray(b,x,y,z,dx,dy,dz,pad){
-    let lo=0,hi=1;
-    if(b.disc){
-      const u=x-b.x,v=z-b.z,r=b.hw+pad;
-      const a=dx*dx+dz*dz,beta=u*dx+v*dz,c=u*u+v*v-r*r;
-      if(a<1e-10){if(c>0)return Infinity;}
-      else{
-        const d=beta*beta-a*c;
-        if(d<0)return Infinity;
-        lo=max(lo,(-beta-Math.sqrt(d))/a);hi=min(hi,(-beta+Math.sqrt(d))/a);
-        if(lo>hi)return Infinity;
-      }
-    }
-    for(let i=b.disc?2:0;i<3;i++){
-      const v=i===0?(x-b.x)*b.c-(z-b.z)*b.s:i===1?(x-b.x)*b.s+(z-b.z)*b.c:y;
-      const dv=i===0?dx*b.c-dz*b.s:i===1?dx*b.s+dz*b.c:dy;
-      const a=(i===0?-b.hw:i===1?-b.hd:b.low)-pad;
-      const e=(i===0?b.hw:i===1?b.hd:b.high)+pad;
-      if(abs(dv)<1e-8){if(v<a||v>e)return Infinity;continue;}
-      let t0=(a-v)/dv,t1=(e-v)/dv;
-      if(t0>t1){const t=t0;t0=t1;t1=t;}
-      lo=max(lo,t0);hi=min(hi,t1);
-      if(lo>hi)return Infinity;
-    }
-    return hi>0?lo:Infinity;
-  }
   // 车站和车厢以沿线里程为局部 X，本地 Z 是线路法向；与桥下街面互不干扰。
   // 共用地面接触算法，不在世界分桶中反复挪动列车几何。
   function localSpace(){
@@ -1299,7 +1124,7 @@ const CONTACT3 = (function(){
         // 从梯脚正面走上踏步时，鼻尖先于脚跨过边沿。侧梁、尾巴和镜头仍按实体检测。
         if(b.walkFrom!==undefined && (b.walkFrom<0?footX<=b.walkFrom:footX>=b.walkFrom))continue;
         if(!b.grade){
-          if(b.low<y1 && b.high>y0)contact(b,x,z,r);
+          if(b.low<y1 && b.high>y0)contact(hit,b,x,z,r);
           continue;
         }
         // 仅取穿过当前身体高度区间的那段梁，沿斜梁下缘也能贴边滑行。
@@ -1307,7 +1132,7 @@ const CONTACT3 = (function(){
         const left=max(b.x0,min(a,e)),right=min(b.x1,max(a,e));
         if(left>=right)continue;
         slice.x=(left+right)*.5;slice.hw=(right-left)*.5;slice.z=b.z;slice.hd=b.hd;
-        contact(slice,x,z,r);
+        contact(hit,slice,x,z,r);
       }
     }
     function fits(x,z,angle,mouse=HERO3.active.body){
@@ -1528,90 +1353,6 @@ const CONTACT3 = (function(){
       last.copy(origin);nodes[i].copy(origin).applyMatrix4(inverse);
     }
     if(changed)skin.reshape(nodes,thickness);
-  }
-  function carYaw(o){
-    return (o.turnYaw ?? (Math.PI/2-(o.dir||0)*Math.PI/2))+(o.slipT>0?Math.sin((o.slipSpin||0)*1.6)*.28:0);
-  }
-  function carHit(dx,dz,len,wid,yaw,pad){
-    const s=Math.sin(yaw),c=Math.cos(yaw);
-    const u=max(0,abs(dx*s+dz*c)-len*.5),v=max(0,abs(dx*c-dz*s)-wid*.5);
-    return u*u+v*v<=pad*pad;
-  }
-  // 旧城与曲线路网共用相对运动检测。上一帧位置只用于短距离运动，
-  // 换楼、重生、回收车辆等位置跳变不连成一条跨地图的路径。
-  const previous=new WeakMap();
-  function remember(o,x,y,yaw=0){
-    let p=previous.get(o);
-    if(!p)previous.set(o,p={});
-    p.x=x;p.y=y;p.yaw=yaw;p.t=G.t;
-  }
-  function carActor(car,a,x,y,len,wid,yaw,pad){
-    const dx=a.x-x,dz=a.y-y,range=(len+wid)*.5+pad+unit*4;
-    if(abs(dx)>range||abs(dz)>range)return false;
-    const old=previous.get(car),actor=previous.get(a);
-    const from=old && G.t-old.t<=.13 && Math.hypot(old.x-x,old.y-y)<unit*3;
-    const moved=actor && G.t-actor.t<.08 && Math.hypot(actor.x-a.x,actor.y-a.y)<unit*2;
-    const mx=(from?old.x-x:0)-(moved?actor.x-a.x:0);
-    const mz=(from?old.y-y:0)-(moved?actor.y-a.y:0);
-    const turn=from?Math.atan2(Math.sin(old.yaw-yaw),Math.cos(old.yaw-yaw)):0;
-    const steps=Math.ceil((Math.hypot(mx,mz)+abs(turn)*len*.5)/(.104*unit));
-    const player=a===rat,cat=!player && a.def?.eye!=null,mouse=HERO3.active.body;
-    const ux=Math.cos(a.ang||0)*unit,uz=Math.sin(a.ang||0)*unit;
-    const s=cat ? (a.id==='fat'?1.14:a.id==='kitten'?.82:1) : 1;
-    for(let i=0;i<=steps;i++){
-      const t=steps?i/steps:0,cx=dx-t*mx,cz=dz-t*mz,rot=yaw+turn*t;
-      if(player){
-        if(carHit(cx,cz,len,wid,rot,unit*mouse.waist) ||
-           carHit(cx+mouse.neck*ux,cz+mouse.neck*uz,len,wid,rot,unit*mouse.shoulder) ||
-           carHit(cx+mouse.head*ux,cz+mouse.head*uz,len,wid,rot,unit*mouse.snout) ||
-           carHit(cx-mouse.hip*ux,cz-mouse.hip*uz,len,wid,rot,unit*mouse.rump))return true;
-      }else if(cat){
-        // 猫奔跑时前爪和后腿会伸出躯干，给车身接触留约 2.4 像素余量。
-        const r=.206*unit*s,head=.265*s,back=.158*s;
-        if(carHit(cx,cz,len,wid,rot,r) ||
-           carHit(cx+head*ux,cz+head*uz,len,wid,rot,r*.846) ||
-           carHit(cx-back*ux,cz-back*uz,len,wid,rot,r*.875))return true;
-      }else if(carHit(cx,cz,len,wid,rot,pad))return true;
-    }
-    return false;
-  }
-  // 花枝鼠/金丝熊钻到车下时，只有真实轮胎扫掠到躯干才会碾压致死，轴间底盘安全。
-  function carWheelHit(car,a,x,y,len,wid,yaw,wheel,scale=1){
-    const dx=a.x-x,dz=a.y-y,range=(len+wid)*.5+unit*4;
-    if(abs(dx)>range||abs(dz)>range)return false;
-    const old=previous.get(car),actor=previous.get(a);
-    const from=old && G.t-old.t<=.13 && Math.hypot(old.x-x,old.y-y)<unit*3;
-    const moved=actor && G.t-actor.t<.08 && Math.hypot(actor.x-a.x,actor.y-a.y)<unit*2;
-    const mx=(from?old.x-x:0)-(moved?actor.x-a.x:0);
-    const mz=(from?old.y-y:0)-(moved?actor.y-a.y:0);
-    const turn=from?Math.atan2(Math.sin(old.yaw-yaw),Math.cos(old.yaw-yaw)):0;
-    const steps=Math.ceil((Math.hypot(mx,mz)+abs(turn)*len*.5)/(.09*unit));
-    const mouse=HERO3.active.body;
-    const ux=Math.cos(a.ang||0)*unit,uz=Math.sin(a.ang||0)*unit;
-    const ws=carWheelSpec(wid/unit,len/unit,wheel,wheel?scale:1);
-    const hw=ws.tire*unit*.55,hl=ws.R*unit*.92,track=ws.track*unit,axScale=(ws.scale||1)*unit;
-    const pts=[
-      [0,0,unit*mouse.waist],
-      [mouse.neck*ux,mouse.neck*uz,unit*mouse.shoulder],
-      [mouse.head*ux,mouse.head*uz,unit*mouse.snout],
-      [-mouse.hip*ux,-mouse.hip*uz,unit*mouse.rump]
-    ];
-    for(let i=0;i<=steps;i++){
-      const t=steps?i/steps:0,cx=dx-t*mx,cz=dz-t*mz,rot=yaw+turn*t;
-      const s=Math.sin(rot),c=Math.cos(rot);
-      for(let p=0;p<pts.length;p++){
-        const px=cx+pts[p][0],pz=cz+pts[p][1],r=pts[p][2];
-        const lx=px*c-pz*s,lz=px*s+pz*c;
-        for(let ai=0;ai<ws.axles.length;ai++){
-          const az=ws.axles[ai]*axScale;
-          const dzW=max(0,abs(lz-az)-hl);
-          if(dzW>r)continue;
-          const dxW=max(0,abs(abs(lx)-track)-hw);
-          if(dxW*dxW+dzW*dzW<=r*r)return true;
-        }
-      }
-    }
-    return false;
   }
   function floorKind(x,z,ch){
     if(ch!=='X')return ch;

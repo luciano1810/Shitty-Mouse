@@ -1,0 +1,74 @@
+// 米制空间。形状与射线只读数值，contact 将最深的接触写入调用者提供的 hit。
+const ContactMath=(()=>{
+  const min=Math.min,max=Math.max,abs=Math.abs,clamp=(t,a,b)=>min(b,max(a,t));
+  // 旋转沿 Three.js 的正 Y 轴。宽、深、中心均是建模阶段的值，不取投影后的外包矩形。
+  function shape(owner,x,z,w,d,low,high,yaw,disc){
+    const c=Math.cos(yaw||0),s=Math.sin(yaw||0),hw=w*.5,hd=d*.5;
+    const dx=disc?hw:abs(c)*hw+abs(s)*hd,dz=disc?hw:abs(s)*hw+abs(c)*hd;
+    return {x,z,hw,hd,c,s,low,high,disc,owner,x0:x-dx,x1:x+dx,z0:z-dz,z1:z+dz,seen:0};
+  }
+
+  function distanceSq(b,x,z){
+    const dx=x-b.x,dz=z-b.z;
+    if(b.disc){const d=max(0,Math.sqrt(dx*dx+dz*dz)-b.hw);return d*d;}
+    const a=max(0,abs(dx*b.c-dz*b.s)-b.hw),v=max(0,abs(dx*b.s+dz*b.c)-b.hd);
+    return a*a+v*v;
+  }
+  function contact(hit,b,x,z,r){
+    const dx=x-b.x,dz=z-b.z;
+    let u=dx*b.c-dz*b.s,v=dx*b.s+dz*b.c,depth;
+    if(b.disc){
+      const d2=u*u+v*v;
+      if(d2>=(r+b.hw)*(r+b.hw))return;
+      const len=Math.sqrt(d2);
+      depth=r+b.hw-len;
+      if(len<1e-7){u=1;v=0;}else{u/=len;v/=len;}
+    }else{
+      const du=u-clamp(u,-b.hw,b.hw),dv=v-clamp(v,-b.hd,b.hd);
+      const d2=du*du+dv*dv;
+      if(d2>=r*r)return;
+      if(d2>1e-14){
+        const len=Math.sqrt(d2);
+        depth=r-len;u=du/len;v=dv/len;
+      }else if(b.hw-abs(u)<b.hd-abs(v)){
+        depth=r+b.hw-abs(u);u=u<0?-1:1;v=0;
+      }else{
+        depth=r+b.hd-abs(v);u=0;v=v<0?-1:1;
+      }
+    }
+    if(depth<=hit.depth)return;
+    hit.x=u*b.c+v*b.s;hit.z=v*b.c-u*b.s;
+    hit.depth=depth;hit.shape=b;
+    if(b.tile){hit.tx=b.owner?.tx??Math.floor(b.x);hit.tz=b.owner?.tz??Math.floor(b.z);}
+  }
+
+  // 射线和旋转包围盒的三轴区间相交。镜头留出近平面厚度，支持跨越矮物。
+  function ray(b,x,y,z,dx,dy,dz,pad){
+    let lo=0,hi=1;
+    if(b.disc){
+      const u=x-b.x,v=z-b.z,r=b.hw+pad;
+      const a=dx*dx+dz*dz,beta=u*dx+v*dz,c=u*u+v*v-r*r;
+      if(a<1e-10){if(c>0)return Infinity;}
+      else{
+        const d=beta*beta-a*c;
+        if(d<0)return Infinity;
+        lo=max(lo,(-beta-Math.sqrt(d))/a);hi=min(hi,(-beta+Math.sqrt(d))/a);
+        if(lo>hi)return Infinity;
+      }
+    }
+    for(let i=b.disc?2:0;i<3;i++){
+      const v=i===0?(x-b.x)*b.c-(z-b.z)*b.s:i===1?(x-b.x)*b.s+(z-b.z)*b.c:y;
+      const dv=i===0?dx*b.c-dz*b.s:i===1?dx*b.s+dz*b.c:dy;
+      const a=(i===0?-b.hw:i===1?-b.hd:b.low)-pad;
+      const e=(i===0?b.hw:i===1?b.hd:b.high)+pad;
+      if(abs(dv)<1e-8){if(v<a||v>e)return Infinity;continue;}
+      let t0=(a-v)/dv,t1=(e-v)/dv;
+      if(t0>t1){const t=t0;t0=t1;t1=t;}
+      lo=max(lo,t0);hi=min(hi,t1);
+      if(lo>hi)return Infinity;
+    }
+    return hi>0?lo:Infinity;
+  }
+
+  return {shape,distanceSq,contact,ray};
+})();

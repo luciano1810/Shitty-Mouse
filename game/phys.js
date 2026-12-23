@@ -1,9 +1,11 @@
 /* =========================================================
    6. 碰撞
    ========================================================= */
+// clearLegacy 到 bindLegacy 之间，开局/重开选出生点与路径探测只有地图数据。
+// 绑定后同一入口使用场景碰撞，纯地图查询仍可在离线规划时工作。
 function nearestFreeSpot(x, y, floor){
   const m = MAP[floor===undefined?G.floor:floor];
-  const free3 = typeof CONTACT3!=='undefined' && CONTACT3.ready
+  const free3 = CONTACT3.ready
     ? (a,b)=>!CONTACT3.blocked((a+.5)*TILE,(b+.5)*TILE,13,floor,.53) : null;
   let best = null, bd = 1e18;
   const cx = Math.floor(x/TILE), cy = Math.floor(y/TILE);
@@ -26,7 +28,7 @@ function nearestFreeSpot(x, y, floor){
 }
 
 function unstick(o, r){
-  if(typeof CONTACT3!=='undefined' && CONTACT3.ready){
+  if(CONTACT3.ready){
     // 旧脱困圆比老鼠和猫的躯干宽，不能把已经贴墙站稳的角色瞬移到其他格。
     const body=o===rat?CONTACT3.mouse:null;
     const radius=body?body.waist*TILE*.95:(o.def?.eye!=null||o.stray!=null)?4.3:r*.68;
@@ -40,7 +42,7 @@ function unstick(o, r){
 }
 
 function isBlockedAt(x, y, r){
-  if (typeof CONTACT3!=='undefined' && CONTACT3.ready) return CONTACT3.blocked(x,y,r);
+  if (CONTACT3.ready) return CONTACT3.blocked(x,y,r);
   const c0 = Math.floor((x-r)/TILE), c1 = Math.floor((x+r)/TILE);
   const r0 = Math.floor((y-r)/TILE), r1 = Math.floor((y+r)/TILE);
   for (let cy=r0; cy<=r1; cy++) for (let cx=c0; cx<=c1; cx++){
@@ -53,7 +55,7 @@ function isBlockedAt(x, y, r){
 }
 
 function resolveTile(o, r, fromX, fromY){
-  if (typeof CONTACT3!=='undefined' && CONTACT3.ready) return CONTACT3.resolve(o,r,fromX,fromY);
+  if (CONTACT3.ready) return CONTACT3.resolve(o,r,fromX,fromY);
   for (let pass=0; pass<2; pass++){
     const c0 = Math.floor((o.x-r)/TILE), c1 = Math.floor((o.x+r)/TILE);
     const r0 = Math.floor((o.y-r)/TILE), r1 = Math.floor((o.y+r)/TILE);
@@ -85,7 +87,7 @@ function resolveTile(o, r, fromX, fromY){
 /* 视线：格子 DDA，墙壁/家具挡视线 */
 function lineOfSight(x0,y0,x1,y1){
   if(!Number.isFinite(x0+y0+x1+y1))return false;
-  if (typeof CONTACT3!=='undefined' && CONTACT3.ready) return CONTACT3.sight(x0,y0,x1,y1);
+  if (CONTACT3.ready) return CONTACT3.sight(x0,y0,x1,y1);
   const d = Math.hypot(x1-x0, y1-y0);
   const steps = Math.ceil(d/14);
   for (let i=1;i<steps;i++){
@@ -116,7 +118,7 @@ function findPath(sx, sy, tx, ty, floor, avoidRoad, avoidCell, budget=16000){
   const t = [Math.floor(tx/TILE), Math.floor(ty/TILE)];
   const edge=floor===0 && coastBounds;
   const left=edge?pathLeft:1, top=edge?pathTop:1;
-  const checkProps = typeof CONTACT3!=='undefined' && CONTACT3.ready;
+  const checkProps = CONTACT3.ready;
   function blocked(x,y){
     if(avoidCell && avoidCell(x+.5,y+.5))return true;
     if(checkProps && CONTACT3.aiBlocked(x,y,floor))return true;

@@ -10,6 +10,10 @@ game/citydamage3d.js
 game/heroes3d.js
 game/landings3d.js
 game/oldstairs3d.js
+src/sim/physics/contact.js
+src/sim/vehicles/fleet.js
+src/sim/vehicles/contact.js
+src/sim/physics/grid.js
 game/contacts3d.js
 game/surfaces3d.js
 game/rigkit.js
@@ -152,6 +156,8 @@ game/patrol-art3d.js
 src/app/hud.js
 game/catplaces3d.js
 game/patrol-posts3d.js
+src/render/visibility.js
+src/app/visibility.js
 game/citycats3d.js
 game/station-cats3d.js
 game/transit-cats3d.js

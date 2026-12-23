@@ -202,7 +202,7 @@ const WorldEncounters=Encounters.register({
         const spd=opts.cruiseSpeed!=null?opts.cruiseSpeed:ev.speed;
         const nx=ev.x+fx*spd*dt*T,ny=ev.y+fz*spd*dt*T;
         const vehClear=(wx,wy)=>openSpot(wx,wy,18)&&
-          !(typeof CONTACT3!=='undefined'&&CONTACT3.ready&&CONTACT3.vehicleBlocked?.(wx,wy,22,1.65));
+          !(CONTACT3.ready&&CONTACT3.vehicleBlocked?.(wx,wy,22,1.65));
         if(vehClear(nx,ny)){
           ev.x=nx;ev.y=ny;ev._turnGoal=null;
         }else{

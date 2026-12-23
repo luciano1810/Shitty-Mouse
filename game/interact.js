@@ -106,7 +106,7 @@ function useItem(it){
           nFan++;
           c.stun = Math.max(c.stun, 1.0);
           const a = Math.atan2(c.y-it.y, c.x-it.x) || rnd(0,TAU);
-          if(typeof CONTACT3!=='undefined' && CONTACT3.ready)CONTACT3.move(c,Math.cos(a)*80,Math.sin(a)*80,13);
+          if(CONTACT3.ready)CONTACT3.move(c,Math.cos(a)*80,Math.sin(a)*80,13);
           else { c.x += Math.cos(a)*80; c.y += Math.sin(a)*80; }
           c.path = [];
           if(!G.pursuit)unstick(c, 13);

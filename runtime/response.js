@@ -188,7 +188,7 @@ const Response3=(()=>{
     if(elevated)return {yaw:fallbackYaw,maxZ:28};
     const cands=[fallbackYaw,fallbackYaw+Math.PI,0,Math.PI*.5,Math.PI,-Math.PI*.5];
     let bestYaw=fallbackYaw, bestClear=-1, bestMaxZ=10;
-    const hasC3=typeof CONTACT3!=='undefined'&&CONTACT3.ready&&CONTACT3.vehicleBlocked;
+    const hasC3=CONTACT3.ready;
     for(const yaw of cands){
       const s=Math.sin(yaw),c=Math.cos(yaw);
       let clearDist=0, roadBonus=0;
@@ -197,7 +197,7 @@ const Response3=(()=>{
         const b=typeof CITY3D!=='undefined'&&CITY3D.buildingAt?.(Math.floor(px),Math.floor(pz));
         if((b&&!(typeof CITYBREACH!=='undefined'&&CITYBREACH.ruined?.(b.id)))||
            (typeof CITY3D!=='undefined'&&CITY3D.isSea?.(px,pz))||
-           (hasC3?CONTACT3.vehicleBlocked(px*TILE,pz*TILE,14,1.8):false))break;
+           (hasC3 && CONTACT3.vehicleBlocked(px*TILE,pz*TILE,14,1.8)))break;
         clearDist=d;
         if(typeof isRoadPoint==='function'&&isRoadPoint(px*TILE,pz*TILE))roadBonus+=1.5;
       }
@@ -284,10 +284,7 @@ const Response3=(()=>{
     return {center:c,pts};
   }
   function carHitPoint(px,pz,cx,cz,len,wid,yaw,pad){
-    if(typeof CONTACT3!=='undefined' && CONTACT3.carHit)return CONTACT3.carHit(px-cx,pz-cz,len,wid,yaw,pad);
-    const s=Math.sin(yaw),c=Math.cos(yaw),dx=px-cx,dz=pz-cz;
-    const u=Math.max(0,Math.abs(dx*s+dz*c)-len*.5),v=Math.max(0,Math.abs(dx*c-dz*s)-wid*.5);
-    return u*u+v*v<=pad*pad;
+    return CONTACT3.carHit(px-cx,pz-cz,len,wid,yaw,pad);
   }
   function probeServiceCollision(j,sk,lx,lz,localYaw,spec,elevated,ignoreStaticMask){
     const {center,pts}=serviceHullPoints(j,lx,lz,localYaw,spec);
@@ -311,7 +308,7 @@ const Response3=(()=>{
     // 2. 检测与旧版车流 G.cars 的碰撞
     for(const c of G.cars||[]){
       if(c.dead || Math.abs((c.deckY||0)-j.base)>=1.15)continue;
-      const yaw=typeof CONTACT3!=='undefined'&&CONTACT3.carYaw?CONTACT3.carYaw(c):(Math.PI/2-(c.dir||0)*Math.PI/2);
+      const yaw=CONTACT3.carYaw(c);
       for(let i=0;i<pts.length;i++){
         if(carHitPoint(pts[i].x,pts[i].z,c.x/TILE,c.y/TILE,c.w/TILE,c.h/TILE,yaw,.24)){
           return {kind:'car',x:pts[i].x,z:pts[i].z,legacy:c};
@@ -369,7 +366,7 @@ const Response3=(()=>{
         }
       }
     }else{
-      const hasC3=typeof CONTACT3!=='undefined' && CONTACT3.ready && CONTACT3.vehicleBlocked;
+      const hasC3=CONTACT3.ready;
       for(let i=0;i<pts.length;i++){
         if(ignoreStaticMask && ignoreStaticMask[i])continue;
         const px=pts[i].x,pz=pts[i].z;
@@ -386,7 +383,7 @@ const Response3=(()=>{
   function staticOverlapMask(j,lx,lz,localYaw,spec,elevated){
     if(elevated)return null;
     const {pts}=serviceHullPoints(j,lx,lz,localYaw,spec);
-    const hasC3=typeof CONTACT3!=='undefined' && CONTACT3.ready && CONTACT3.vehicleBlocked;
+    const hasC3=CONTACT3.ready;
     const mask=new Array(pts.length);
     for(let i=0;i<pts.length;i++){
       const px=pts[i].x,pz=pts[i].z;
@@ -1337,7 +1334,7 @@ const Response3=(()=>{
   }
   function update(dt){
     let count=0;
-    if(typeof CONTACT3!=='undefined' && CONTACT3.beginService)CONTACT3.beginService();
+    CONTACT3.beginService();
     if(outdoor()&&!G.over&&G3.started){
       if(dt>0)for(const [car,p] of waiting){
         if(jobs.length>=24)break;
@@ -1367,7 +1364,7 @@ const Response3=(()=>{
           draw(j,count++,dt);
         }
         // 为可见/打滑中的板车登记实体碰撞盒（消防车已由 CL3.writeCars -> CONTACT3.car 统一登记）
-        if(j.road && d<28 && typeof CONTACT3!=='undefined' && CONTACT3.serviceVehicle){
+        if(j.road && d<28){
           const t=G.t-j.at;
           const {arriveT,leaveT,endT}=flatbedWindow(j);
           if(j.truckSkid?!j.truckSkid.exploded&&t<endT:(t>=arriveT&&t<endT)){

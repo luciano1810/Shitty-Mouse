@@ -884,7 +884,7 @@ const Chapter2Arcade=(()=>{
       const damp=Math.max(0,van.skidT/1.15);
       const nx=van.x+van.vx*damp*dt;
       const ny=van.y+van.vy*damp*dt;
-      const hitWall=(typeof CONTACT3!=='undefined'&&CONTACT3.ready&&CONTACT3.vehicleBlocked)
+      const hitWall=(CONTACT3.ready&&CONTACT3.vehicleBlocked)
         ? CONTACT3.vehicleBlocked(nx,ny,1.05*T,1.8,vanCar)
         : (typeof isBlockedAt==='function'&&isBlockedAt(nx,ny,18));
       if(!hitWall){

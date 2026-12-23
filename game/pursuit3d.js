@@ -133,7 +133,7 @@ const PURSUIT = (function(){
         const road=onRoad(x,y);
         if(!road && location(x,y)!=='street')continue;
         const d=Math.sqrt(r2);
-        const hidden=CITYCATS.inView(x,y)?0:2.2;
+        const hidden=actorInView(x,y)?0:2.2;
         const v=-Math.abs(d-11.5)+(road?4.2:0)+hidden+1.1*Math.cos(Math.atan2(y-rat.y,x-rat.x)-rat.ang);
         if(v>score){score=v;best={x,y};}
       }
@@ -159,7 +159,7 @@ const PURSUIT = (function(){
       const x = (cell.x+.5)*TILE, y = (cell.y+.5)*TILE;
       const d = dist(target.x,target.y,x,y);
       if (d < 3*TILE || isBlockedAt(x,y,12) || p.units.some(u => dist(x,y,u.x,u.y)<1.4*TILE)) continue;
-      if (location(x,y)!==area || CITYCATS.inView(x,y))continue;
+      if (location(x,y)!==area || actorInView(x,y))continue;
       if (area==='street' && (onRoad(x,y) || STREET_SPACE.clearway(x/TILE,y/TILE)))continue;
       const value = -Math.abs(d/TILE-8) + 1.8*Math.cos(Math.atan2(y-rat.y,x-rat.x)-angle)
         - (onRoad(x,y) ? 1 : 0) - .12*cell.steps;

@@ -10,7 +10,7 @@ const EventNPCs=(()=>{
       if(typeof isRoadPoint==='function' && isRoadPoint(x,y))return false;
       if(typeof CITY3D!=='undefined' && CITY3D.isSea?.(x/T,y/T))return false;
     }
-    if(typeof CONTACT3!=='undefined'&&CONTACT3.ready)return !CONTACT3.blocked(x,y,r,G.floor,1.65);
+    if(CONTACT3.ready)return !CONTACT3.blocked(x,y,r,G.floor,1.65);
     return typeof isBlockedAt==='function'?!isBlockedAt(x,y,r):true;
   };
   // 两套室外奇遇共用。模型尚未挂入场景，先算局部包围盒，再按候选朝向投影到地图格。

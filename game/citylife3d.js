@@ -6445,7 +6445,7 @@ const CL3 = (function(){
           hop = Math.abs(Math.sin(G.t * 14)) * 0.055;
         }
         const dogBlocked = (gx, gz) => !!(S.city?.isSea?.(gx, gz) ||
-          (typeof CONTACT3 !== 'undefined' && CONTACT3.ready && CONTACT3.blocked(gx * 40, gz * 40, 8, 0, 0.5)));
+          (CONTACT3.ready && CONTACT3.blocked(gx * 40, gz * 40, 8, 0, 0.5)));
         if (dogBlocked(bx, bz)){
           const altX = px - sinY * 0.56 * s - cosY * 0.30 * s;
           const altZ = pz - cosY * 0.56 * s + sinY * 0.30 * s;
