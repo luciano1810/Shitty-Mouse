@@ -4,8 +4,10 @@ const WorldManager=(()=>{
   let outdoor,currentFloor;
   const arrays = ['npcs','cats','items','owners','cars','foods','poops','fires','debris',
                   'scorch','blasts','parts','texts','rings'];
-  const background=['npcs','owners','cats','cars','foods','poops','items'];
-  const local = arrays.concat(['owner','wokeHouse','lampOn','lampGlow','fireGlow','wallHp']);
+  // 街面和楼层在同一帧各更新一次。各自保留降频计数，否则六帧轮转会永久跳过一半角色。
+  const clocks=['_npcTick','npcSpreadT'];
+  const background=['npcs','owners','cats','cars','foods','poops','items','fires',...clocks];
+  const local = arrays.concat(clocks,['owner','wokeHouse','lampOn','lampGlow','fireGlow','wallHp']);
   const streetActors=()=>outdoor || G;
 
   const visible=(x,z)=>CL3.inView(x,z,CITY3D.walkHeightAt(x,z)||0);
@@ -49,6 +51,7 @@ const WorldManager=(()=>{
     if(room && !room.previewOnly) restore(room);
     else {
       for(const key of arrays) G[key]=[];
+      for(const key of clocks) G[key]=0;
       if(room) G.cats=room.cats;
       if(G.pursuit) CITYCATS.ensureArea();
       Object.assign(G,{owner:null,wokeHouse:null,lampGlow:0,lampOn:false,fireGlow:0,wallHp:{}});
@@ -108,6 +111,7 @@ const WorldManager=(()=>{
       }
       updateNPCs(dt,true);
     } finally {
+      for(const key of clocks) outdoor[key]=G[key];
       for(const key of background) G[key]=saved[key];
       G.inBuilding=savedInBuilding; G.floor=savedFloor; MAP[0]=savedMap0;
     }

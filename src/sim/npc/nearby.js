@@ -2,11 +2,11 @@ const npcNeighbours=new Map();
 const npcBySeed=new Map();
 const _npcBucketPool = [];
 const _stinkyNpcs = [];
-let _npcIndexTick = -1, _npcIndexLen = -1;
+let _indexedPeople, _npcIndexLen = -1;
 function indexPedestrians(burning){
   const tick = (G._npcTick || 0);
-  const fullRebuild = (_npcIndexTick < 0) || ((tick & 1) === 0) || (G.npcs.length !== _npcIndexLen);
-  _npcIndexTick = tick;
+  const fullRebuild = _indexedPeople !== G.npcs || ((tick & 1) === 0) || (G.npcs.length !== _npcIndexLen);
+  _indexedPeople = G.npcs;
   _npcIndexLen = G.npcs.length;
   if (fullRebuild){
     for (const b of npcNeighbours.values()){ b.length = 0; _npcBucketPool.push(b); }

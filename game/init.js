@@ -43,7 +43,7 @@ function reset(){
   G.ownerCatches = 0; G.ownerSlips = 0;
   G.catHits = 0; G.ownerHits = 0; G.npcStartles = 0;
   G.npcSlips = 0; G.npcSteals = 0; G.npcHitsMine = 0; G.crowdPeak = 0; G.npcPanics = 0; G.npcMops = 0;
-  G.npcSpreadT = 0;
+  G._npcTick = G.npcSpreadT = 0;
   G.livedTime = 0; G.deathBy = '';
   G.quest=null;
   PURSUIT.reset();

@@ -186,8 +186,8 @@
     map.water.tideSurface.patch = swell.visible ? 0 : -1;
     if (swell.visible) {
       swell.position.set(x,0,z);
+      // 交给场景提交更新世界矩阵和裁剪包围球。提前清掉脏标记会沿用上个视点的水面范围。
       swell.updateMatrix();
-      swell.updateMatrixWorld(true);
     }
   }
 
