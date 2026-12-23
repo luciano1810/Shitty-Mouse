@@ -27,7 +27,7 @@ def main():
         cli.error("Set GODOT to the Apple Silicon editor executable or its .app")
     with tempfile.TemporaryDirectory(prefix="tide-play-") as path:
         dest = Path(path)
-        for item in ["project.godot", "main.tscn", "game", "bin", "runtime", "ui", "shaders", ".godot"]:
+        for item in ["project.godot", "main.tscn", "game", "src", "bin", "runtime", "ui", "shaders", ".godot"]:
             source = src / item
             if item == ".godot" and not source.exists():
                 continue

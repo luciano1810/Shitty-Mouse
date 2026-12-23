@@ -54,7 +54,7 @@ finish() {
 }
 trap finish EXIT
 mkdir -p "$project/bin" "$project/runtime"
-cp -R "$root/game" "$root/ui" "$root/shaders" "$project/"
+cp -R "$root/src" "$root/game" "$root/ui" "$root/shaders" "$project/"
 cp "$root/main.tscn" "$root/world_overlay.tscn" "$project/"
 cp "$root"/bin/tide.gdextension* "$lib" "$project/bin/"
 for file in "$root"/runtime/*; do
@@ -128,7 +128,7 @@ packs = list(resources.glob("*.pck"))
 if len(packs) != 1:
     raise SystemExit("Expected one Godot resource pack in " + str(resources))
 data = packs[0].read_bytes()
-files = [f for pattern in ("runtime/*.lst", "runtime/*.js", "game/*.js", "shaders/*.txt", "bin/*.gdextension")
+files = [f for pattern in ("runtime/*.lst", "runtime/*.js", "src/**/*.js", "game/*.js", "shaders/*.txt", "bin/*.gdextension")
          for f in project.glob(pattern)]
 missing = [str(f.relative_to(project)) for f in files if f.read_bytes() not in data]
 if missing:

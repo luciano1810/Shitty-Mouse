@@ -21,7 +21,7 @@ def main():
         engine = engine / 'Contents/MacOS/Godot'
     with tempfile.TemporaryDirectory(prefix='tide-isles-check-') as path:
         dest = Path(path)
-        for name in ['project.godot', 'main.tscn', 'game', 'bin', 'runtime', 'ui', 'shaders', '.godot']:
+        for name in ['project.godot', 'main.tscn', 'game', 'src', 'bin', 'runtime', 'ui', 'shaders', '.godot']:
             item = src / name
             if item.exists():
                 (shutil.copytree if item.is_dir() else shutil.copy2)(item, dest / name)

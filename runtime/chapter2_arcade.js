@@ -5,7 +5,8 @@
 // 2-4 甩开捕鼠保安冲影城：翻车刷出增援保安追捕，甩开/滑倒保安冲进星光影城(356,97.5)投出十米巨鼠剪影 → 逼出第3章 80万大屏！
 const Chapter2Arcade=(()=>{
   'use strict';
-  const T=typeof TILE!=='undefined'?TILE:40;
+  const {spawnStreet:spawnUnified,disposeGroup,clearOwner}=StoryKit;
+  const T=TILE;
   const PI=Math.PI;
 
   const TEA={x:191.5,z:40.5};        // 山海茶铺南侧开阔广场（辟谣直播间）
@@ -54,30 +55,6 @@ const Chapter2Arcade=(()=>{
 
   // 统一 EventNPCs 宿主句柄（所有第 2 章室外与室内角色 100% 接入 EventNPCs）
   let teaNpcOwner=null,vanNpcOwner=null,cinNpcOwner=null,cinLobbyOwner=null,cinHallOwner=null;
-
-  function spawnUnified(owner,opts){
-    if(typeof EventNPCs!=='undefined'&&EventNPCs.spawn){
-      return EventNPCs.spawn(owner,{indoor:false,floor:0,ai:'native',...opts});
-    }
-    if(typeof spawnNPC!=='function'||typeof G==='undefined'||!Array.isArray(G.npcs))return null;
-    const n=spawnNPC(opts.baseKind||'commuter',opts.x/T,opts.y/T,{seed:opts.seed});
-    if(n){n.x=opts.x;n.y=opts.y;n.floor=0;if(opts.name)n.name=opts.name;if(opts.ang!=null)n.ang=opts.ang;G.npcs.push(n);}
-    return n;
-  }
-
-  function clearOwner(owner){
-    if(owner&&typeof EventNPCs!=='undefined'){
-      owner._removed=true;
-      EventNPCs.clear(owner);
-    }
-  }
-
-  function disposeGroup(g){
-    if(g&&typeof R3!=='undefined'&&R3.scene){
-      try{R3.scene.remove(g);}catch(_){}
-      try{if(typeof RIG!=='undefined'&&RIG.disposeModel)RIG.disposeModel(g);}catch(_){}
-    }
-  }
 
   function releaseList(list){
     for(const a of list){
@@ -128,7 +105,7 @@ const Chapter2Arcade=(()=>{
 
   function reset(){
     cleanup();
-    runOwner=typeof G!=='undefined'?G.pursuit:null;
+    runOwner=G.pursuit;
     activeStage=0;
     runnerIdx=0;runnerNextBark=0;lastDropPos=null;
     teaDone=vanDone=cinDone=cinMovieSeen=false;
@@ -191,7 +168,7 @@ const Chapter2Arcade=(()=>{
   function ensureTeaScene(){
     if(teaBuilt)return;
     teaBuilt=true;
-    if(typeof THREE!=='undefined'&&typeof R3!=='undefined'&&R3.scene&&typeof RIG!=='undefined'){
+    if(R3.scene){
       const g=new THREE.Group();
       g.name='story:ch2_tea_booth';
       g._noDynamicSolid=true; // 防止拱门+补光灯之间出现空气墙，老鼠可自由跳上直播桌/吃赠品！
@@ -617,7 +594,7 @@ const Chapter2Arcade=(()=>{
       AU.tone(t0+0.18,523,659,0.20,'triangle',0.045);
     }
     // 2. 复用真实城市高精车型 A3.vehicleMesh('pickup')（车漆光泽 + 曲面玻璃 + 镀铬件 + 自发光车灯 + 可转可打方向真轮胎）
-    if(typeof THREE!=='undefined'&&typeof R3!=='undefined'&&R3.scene&&typeof RIG!=='undefined'){
+    if(R3.scene){
       const root=new THREE.Group();
       root.name='story:ch2_propaganda_van';
       root._noDynamicSolid=true;
@@ -1008,7 +985,7 @@ const Chapter2Arcade=(()=>{
     // 门外红毯与售票厅门口只布置写实入口氛围（绝不在雨里支露天白板！），引导玩家顺着红毯和爆米花人流真正走进星光影城室内！
     if(cinEntryBuilt)return;
     cinEntryBuilt=true;
-    if(typeof THREE!=='undefined'&&typeof R3!=='undefined'&&R3.scene&&typeof RIG!=='undefined'){
+    if(R3.scene){
       const g=new THREE.Group();
       g.name='story:ch2_starlight_entry';
       g._noDynamicSolid=true; // 防止红毯与立柱中间出现空气墙！
@@ -1375,12 +1352,12 @@ const Chapter2Arcade=(()=>{
     // 严格居中放在 2m 宽中央过道内（避开北侧走廊墙与后排红绒座椅），并注册独立实体碰撞箱彻底杜绝穿模！
     const projX=screenX;
     const projZ=Math.max(plan.y0+12.2,screenZ-8.0);
-    const baseY=typeof CITYGAME!=='undefined'&&CITYGAME.floorBaseY?CITYGAME.floorBaseY():(lv*3.2);
+    const baseY=CITYGAME.floorBaseY();
     const scope=typeof WRECK3!=='undefined'&&WRECK3.layer?WRECK3.layer():(b.id+':'+lv);
     cinHallPos={projX,projZ,screenX,screenZ,screenW,baseY,level:lv,scope};
     cinMovieSeen=true;
 
-    if(typeof THREE!=='undefined'&&typeof R3!=='undefined'&&R3.scene&&typeof RIG!=='undefined'){
+    if(R3.scene){
       // 1) 独立实体放映机台（加入 CITYPARTS 室内实体碰撞箱，老鼠撞上去绝不穿模，还可直接跳上机顶！）
       const pg=new THREE.Group();
       pg.name='story:ch2_cinema_projector';
@@ -1626,7 +1603,7 @@ const Chapter2Arcade=(()=>{
 
   // 间接引导原则：只在玩家感知范围内（正在眼前逃跑的组长 / 附近响着大喇叭的宣传车 / 已走进星光影城后的放映厅）给出克制近景标点，绝不跨全城强塞 GPS 任务点！
   function activeMarker(){
-    if(typeof G==='undefined'||!G.running||G.over||G.inHole||G.inPipe||typeof rat==='undefined')return null;
+    if(!G.running||G.over||G.inHole||G.inPipe||typeof rat==='undefined')return null;
     if(G.inBuilding){
       if(isInStarlightBuilding()&&!cinDone){
         if(cinHallPos)return {x:cinHallPos.projX,z:cinHallPos.projZ,y:2.1,label:'放映机光束'};
@@ -1669,7 +1646,7 @@ const Chapter2Arcade=(()=>{
 
   // 情境化玩法提示：离目标远了自动消失，靠近目标时显示当前场景玩法与实时进度
   function tutorialPrompt(){
-    if(typeof G==='undefined'||!G.running||G.over||G.inHole||G.inPipe||typeof rat==='undefined')return '';
+    if(!G.running||G.over||G.inHole||G.inPipe||typeof rat==='undefined')return '';
     if(G.inBuilding){
       if(isInStarlightBuilding()){
         if(cinDone){
@@ -1856,7 +1833,7 @@ const Chapter2Arcade=(()=>{
   }
 
   function update(dt){
-    if(typeof G==='undefined'||!G.running||G.over)return;
+    if(!G.running||G.over)return;
     if(runOwner!==G.pursuit){
       reset();
       return;
@@ -1921,3 +1898,4 @@ const Chapter2Arcade=(()=>{
     get guards(){return cinGuards;}
   };
 })();
+StoryKit.register(Chapter2Arcade,{priority:2});

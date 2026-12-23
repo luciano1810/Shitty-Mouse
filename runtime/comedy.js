@@ -335,14 +335,7 @@ const Comedy=(()=>{
     if(typeof TideStreetEcology!=='undefined')TideStreetEcology.update(dt);
     if(typeof TideSewer!=='undefined')TideSewer.update(dt);
     if(typeof TideIndoorSystems!=='undefined')TideIndoorSystems.update(dt);
-    if(typeof TideStory!=='undefined')TideStory.update(dt);
-    if(typeof PressConference!=='undefined')PressConference.update(dt);
-    if(typeof OpeningScene!=='undefined')OpeningScene.update(dt);
-    if(typeof Chapter2Arcade!=='undefined')Chapter2Arcade.update(dt);
-    if(typeof Chapter3CBD!=='undefined')Chapter3CBD.update(dt);
-    if(typeof Chapter45MirrorMetro!=='undefined')Chapter45MirrorMetro.update(dt);
-    if(typeof Chapter78PortCape!=='undefined')Chapter78PortCape.update(dt);
-    if(typeof Chapter910SailFinale!=='undefined')Chapter910SailFinale.update(dt);
+    StoryKit.update(dt);
     flavor();footsteps();scraps();
     const chased=G.cats.some(c=>!c.dead&&c.floor===G.floor&&c.state==='chase'&&distance(c,rat)<TILE*9);
     if(run.escapes>s.escapes||s.chased&&!chased)s.proud=G.t+1.76;

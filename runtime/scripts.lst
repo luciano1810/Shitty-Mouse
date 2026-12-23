@@ -176,6 +176,7 @@ runtime/indoor_systems.js
 runtime/comedy.js
 runtime/channel.js
 runtime/board.js
+src/app/story-kit.js
 runtime/story.js
 runtime/press_conference.js
 runtime/opening_scene.js

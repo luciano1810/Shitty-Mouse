@@ -337,14 +337,7 @@ Tide.settlement=(t,entry,result)=>{
 Tide.resetRound=()=>{
   CITYUI.reset();UI3.reset();Tide.conclusion=null;Tide.struggle=null;
   G.paused=false;TideDynamics.reset();
-  if(typeof TideStory!=='undefined')TideStory.reset();
-  if(typeof PressConference!=='undefined')PressConference.reset();
-  if(typeof OpeningScene!=='undefined')OpeningScene.reset();
-  if(typeof Chapter2Arcade!=='undefined')Chapter2Arcade.reset();
-  if(typeof Chapter3CBD!=='undefined')Chapter3CBD.reset();
-  if(typeof Chapter45MirrorMetro!=='undefined')Chapter45MirrorMetro.reset();
-  if(typeof Chapter78PortCape!=='undefined')Chapter78PortCape.reset();
-  if(typeof Chapter910SailFinale!=='undefined')Chapter910SailFinale.reset();
+  StoryKit.reset();
   const begun=performance.now();Tide.loading=!G3.booted;reset();
   if(typeof rat!=='undefined'){
     if(typeof CB3!=='undefined'&&CB3.prewarm)CB3.prewarm(rat.x/TILE,rat.y/TILE,84);
@@ -428,14 +421,7 @@ Tide.command=cmd=>{
     case 'again':
       if(!G.over)return;
       if(a){UI3.reset();CITYUI.reset();TideDynamics.reset();Tide.conclusion=null;
-        if(typeof TideStory!=='undefined')TideStory.reset();
-        if(typeof PressConference!=='undefined')PressConference.reset();
-        if(typeof OpeningScene!=='undefined')OpeningScene.reset();
-        if(typeof Chapter2Arcade!=='undefined')Chapter2Arcade.reset();
-        if(typeof Chapter3CBD!=='undefined')Chapter3CBD.reset();
-        if(typeof Chapter45MirrorMetro!=='undefined')Chapter45MirrorMetro.reset();
-        if(typeof Chapter78PortCape!=='undefined')Chapter78PortCape.reset();
-        if(typeof Chapter910SailFinale!=='undefined')Chapter910SailFinale.reset();
+        StoryKit.reset();
         el('chooseHeroAgain').send('click');}
       else{
         Tide.resetRound();CITYGAME.onStart();Tide.beginRun(Tide.origin);
@@ -464,14 +450,7 @@ Tide.command=cmd=>{
       if(!G3.started&&!G.over)return;
       if(CITYUI.isOpen())CITYUI.close();
       UI3.reset();CITYUI.reset();TideDynamics.reset();Tide.conclusion=null;Tide.struggle=null;
-      if(typeof TideStory!=='undefined')TideStory.reset();
-      if(typeof PressConference!=='undefined')PressConference.reset();
-      if(typeof OpeningScene!=='undefined')OpeningScene.reset();
-      if(typeof Chapter2Arcade!=='undefined')Chapter2Arcade.reset();
-      if(typeof Chapter3CBD!=='undefined')Chapter3CBD.reset();
-      if(typeof Chapter45MirrorMetro!=='undefined')Chapter45MirrorMetro.reset();
-      if(typeof Chapter78PortCape!=='undefined')Chapter78PortCape.reset();
-      if(typeof Chapter910SailFinale!=='undefined')Chapter910SailFinale.reset();
+      StoryKit.reset();
       G.paused=false;bgmStop();G3.returnToTitle();
       break;
     case 'blur':

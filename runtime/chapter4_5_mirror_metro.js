@@ -2,7 +2,10 @@
 // 100% 真实可进建筑 + 100% 统一 EventNPCs + 零空气墙 + 自发光高清中文招牌 + 真实地铁播报
 const Chapter45MirrorMetro=(()=>{
   'use strict';
-  const T=typeof TILE!=='undefined'?TILE:40;
+  const {spawnUnified,clearOwner,pickCenter}=StoryKit;
+  const makeSignMat=StoryKit.signPainter({header:66,title:88,caption:48});
+  const roomStage=StoryKit.indoor();
+  const T=TILE;
   const PI=Math.PI;
 
   const SITES={
@@ -19,61 +22,15 @@ const Chapter45MirrorMetro=(()=>{
   let museumDone=false,archiveDone=false,concertDone=false;
   let metroBoarded=false,gateGuardsSpawned=false;
 
-  let indoorKey='',indoorRoot=null,indoorFx=null,indoorFxAt=-99;
-  let indoorOwner=null,indoorActors=[],indoorGuards=[],indoorState=null;
-
   let streetGuardOwner=null,streetGuards=[];
 
-  function disposeGroup(g){
-    if(g&&typeof R3!=='undefined'&&R3.scene){
-      try{R3.scene.remove(g);}catch(_){}
-      try{if(typeof RIG!=='undefined'&&RIG.disposeModel)RIG.disposeModel(g);}catch(_){}
-    }
-  }
-  function clearOwner(o){if(o&&typeof EventNPCs!=='undefined'){o._removed=true;EventNPCs.clear(o);}}
-  function makeSignMat(bg,topBg,topTxt,mainTxt,subTxt){
-    let mat=new THREE.MeshBasicMaterial({color:0xfff5dc});
-    if(typeof document!=='undefined'&&document.createElement){
-      try{
-        const cv=document.createElement('canvas');cv.width=1024;cv.height=512;
-        const ctx=cv.getContext('2d');
-        ctx.fillStyle=bg;ctx.fillRect(0,0,1024,512);
-        ctx.fillStyle=topBg;ctx.fillRect(0,0,1024,148);
-        ctx.fillStyle='#ffcb38';ctx.fillRect(0,148,1024,16);
-        ctx.fillStyle='#ffffff';ctx.font='900 66px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-        ctx.fillText(topTxt,512,76);
-        ctx.fillStyle='#fff9eb';ctx.font='900 88px sans-serif';
-        ctx.fillText(mainTxt,512,286);
-        ctx.fillStyle='#ffd858';ctx.font='800 48px sans-serif';
-        ctx.fillText(subTxt,512,418);
-        const tex=new THREE.CanvasTexture(cv);
-        tex.encoding=THREE.sRGBEncoding;tex.generateMipmaps=true;tex._releaseCanvas=true;
-        mat=new THREE.MeshBasicMaterial({map:tex});
-      }catch(_){}
-    }
-    return mat;
-  }
-  function spawnUnified(owner,opts){
-    if(typeof EventNPCs!=='undefined'&&EventNPCs.spawn){
-      return EventNPCs.spawn(owner,{floor:0,ai:'native',...opts});
-    }
-    if(typeof spawnNPC!=='function'||typeof G==='undefined'||!Array.isArray(G.npcs))return null;
-    const n=spawnNPC(opts.baseKind||'commuter',opts.x/T,opts.y/T,{seed:opts.seed});
-    if(n){n.x=opts.x;n.y=opts.y;n.floor=0;if(opts.name)n.name=opts.name;if(opts.ang!=null)n.ang=opts.ang;G.npcs.push(n);}
-    return n;
-  }
-  function cleanupIndoor(){
-    disposeGroup(indoorRoot);indoorRoot=indoorFx=null;
-    clearOwner(indoorOwner);indoorOwner=null;
-    indoorActors=[];indoorGuards=[];indoorKey='';indoorState=null;
-  }
   function cleanup(){
-    cleanupIndoor();
+    roomStage.clear();
     clearOwner(streetGuardOwner);streetGuardOwner=null;streetGuards=[];
   }
   function reset(){
     cleanup();
-    runOwner=typeof G!=='undefined'?G.pursuit:null;
+    runOwner=G.pursuit;
     activeStage=0;
     museumDone=archiveDone=concertDone=false;
     metroBoarded=gateGuardsSpawned=false;
@@ -85,38 +42,23 @@ const Chapter45MirrorMetro=(()=>{
     for(const k of Object.keys(SITES))if(b.id===SITES[k].id||b.name===SITES[k].name)return k;
     return null;
   }
-  function pickCenter(plan){
-    const cx=plan.x0+plan.w*0.5,cz=plan.y0+plan.h*0.5;
-    const elx=plan.elevator?plan.elevator.x:cx,elz=plan.elevator?plan.elevator.y:cz;
-    return {x:elx>cx?plan.x0+plan.w*0.38:plan.x0+plan.w*0.62,z:elz>cz?plan.y0+plan.h*0.40:plan.y0+plan.h*0.60};
-  }
 
   function buildLobby(sk,plan){
     const s=SITES[sk];
-    const baseY=typeof CITYGAME!=='undefined'&&CITYGAME.floorBaseY?CITYGAME.floorBaseY():0;
-    const sx=plan.spawn?plan.spawn.x:(plan.x0+plan.w*0.5)*T;
-    const sy=plan.spawn?plan.spawn.y:(plan.y0+plan.h*0.5)*T;
-    const cx=plan.elevator?(plan.elevator.x+0.5)*T:(plan.x0+plan.w*0.5)*T;
-    const cy=plan.elevator?(plan.elevator.y+1.8)*T:(plan.y0+plan.h*0.5)*T;
-    const ux=(sx+cx)*0.5,uy=(sy+cy)*0.5;
-    indoorOwner={x:ux,y:uy};
     const msg=sk==='museum'?'国际鼠害专家团正在二楼自然展厅鉴定「史前非鼠异象」，乘电梯上二楼！'
       :sk==='archive'?'潮湾保险把这七年的真实鼠患报案全锁在二楼业务运营部档案柜里了！'
       :'潮湾保险在二楼音乐厅办「市民定心交响音乐会」，快上二楼！';
-    const g=spawnUnified(indoorOwner,{indoor:true,baseKind:'commuter',look:'worker',name:s.name+'导览员',ai:'pitchman',x:ux,y:uy,ang:Math.atan2(sy-uy,sx-ux),seed:4100+sk.length*7,idleLines:[msg]});
-    if(g){g.bubble={txt:msg,life:4.4,max:4.4};indoorActors.push(g);}
-    if(Array.isArray(G.foods)&&typeof makeFood==='function')G.foods.push(makeFood('cheese',ux-0.9*T,uy+0.6*T,0));
-    indoorState={siteKey:sk,level:0,baseY,mainX:cx/T,mainZ:cy/T};
+    StoryKit.lobby(roomStage,plan,{site:{siteKey:sk},line:msg,name:s.name+'导览员',seed:4100+sk.length*7});
   }
 
   function buildF2(sk,plan){
-    const baseY=typeof CITYGAME!=='undefined'&&CITYGAME.floorBaseY?CITYGAME.floorBaseY():3.2;
+    const baseY=CITYGAME.floorBaseY();
     const c=pickCenter(plan);
     const mx=c.x,mz=c.z;
-    indoorState={siteKey:sk,level:1,baseY,mainX:mx,mainZ:mz};
-    indoorOwner={x:mx*T,y:mz*T};
+    roomStage.state={siteKey:sk,level:1,baseY,mainX:mx,mainZ:mz};
+    roomStage.owner={x:mx*T,y:mz*T};
 
-    if(typeof THREE!=='undefined'&&typeof R3!=='undefined'&&R3.scene&&typeof RIG!=='undefined'){
+    if(R3.scene){
       const g=new THREE.Group();
       g.name='story:ch4_indoor_'+sk;
       g._noDynamicSolid=true;
@@ -158,46 +100,46 @@ const Chapter45MirrorMetro=(()=>{
         scr.position.set(mx,2.35,mz-1.8);g.add(scr);
       }
 
-      indoorFx=new THREE.Group();indoorFx.visible=false;
+      roomStage.fx=new THREE.Group();roomStage.fx.visible=false;
       const fxCol=sk==='museum'?0xf4ead2:sk==='archive'?0xfff6dc:0x9ae85c;
       for(let i=0;i<20;i++){
-        indoorFx.add(new THREE.Mesh(RIG.boxG(0.24,0.08,0.20),new THREE.MeshBasicMaterial({color:i%3?fxCol:0xff5a5a})));
+        roomStage.fx.add(new THREE.Mesh(RIG.boxG(0.24,0.08,0.20),new THREE.MeshBasicMaterial({color:i%3?fxCol:0xff5a5a})));
       }
-      g.add(indoorFx);
+      g.add(roomStage.fx);
       R3.add(g);
-      indoorRoot=g;
+      roomStage.root=g;
     }
 
     if(sk==='museum'){
-      const exp=spawnUnified(indoorOwner,{indoor:true,baseKind:'commuter',look:'therapist',name:'首席鼠害专家',ai:'boss_lecture',x:mx*T,y:(mz+0.2)*T,ang:PI/2,seed:4201,idleLines:['经本专家团严谨鉴定，糊图里的是史前翼龙，不是老鼠！'],disruptLines:['恐龙骨塌了！！这他妈就是只大老鼠，潮湾保险你们快赔钱！！']});
-      if(exp)indoorActors.push(exp);
+      const exp=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'therapist',name:'首席鼠害专家',ai:'boss_lecture',x:mx*T,y:(mz+0.2)*T,ang:PI/2,seed:4201,idleLines:['经本专家团严谨鉴定，糊图里的是史前翼龙，不是老鼠！'],disruptLines:['恐龙骨塌了！！这他妈就是只大老鼠，潮湾保险你们快赔钱！！']});
+      if(exp)roomStage.actors.push(exp);
       for(let i=0;i<3;i++){
-        const n=spawnUnified(indoorOwner,{indoor:true,baseKind:'commuter',look:'reporter',ai:'photographer',x:(mx-1.4+i*1.4)*T,y:(mz+1.5)*T,ang:-PI/2,seed:4210+i,idleLines:['专家您确定那是翼龙吗？'],disruptLines:['特大新闻！！保险高薪请来的专家现场撕毁聘书反水了！！']});
-        if(n)indoorActors.push(n);
+        const n=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'reporter',ai:'photographer',x:(mx-1.4+i*1.4)*T,y:(mz+1.5)*T,ang:-PI/2,seed:4210+i,idleLines:['专家您确定那是翼龙吗？'],disruptLines:['特大新闻！！保险高薪请来的专家现场撕毁聘书反水了！！']});
+        if(n)roomStage.actors.push(n);
       }
-      const gd=spawnUnified(indoorOwner,{indoor:true,baseKind:'guard',look:'guard',name:'展厅保安',ai:'story_guard',aggroR:11*T,x:(mx+2.2)*T,y:(mz+0.5)*T,ang:PI,seed:4220,disruptLines:['别碰恐龙化石！！']});
-      if(gd)indoorGuards.push(gd);
+      const gd=spawnUnified(roomStage.owner,{indoor:true,baseKind:'guard',look:'guard',name:'展厅保安',ai:'story_guard',aggroR:11*T,x:(mx+2.2)*T,y:(mz+0.5)*T,ang:PI,seed:4220,disruptLines:['别碰恐龙化石！！']});
+      if(gd)roomStage.guards.push(gd);
       if(Array.isArray(G.foods)&&typeof makeFood==='function'){
         G.foods.push(makeFood('durian',(mx-1.6)*T,(mz+0.3)*T,0));
         G.foods.push(makeFood('banana',(mx+1.6)*T,(mz+0.3)*T,0));
       }
     }else if(sk==='archive'){
-      const clerk=spawnUnified(indoorOwner,{indoor:true,baseKind:'commuter',look:'boss',name:'档案主管',ai:'boss_lecture',x:mx*T,y:(mz+0.3)*T,ang:PI/2,seed:4301,idleLines:['这三百份五十块拒赔底档绝不能流出去！'],disruptLines:['全飞出来了！！七年间驳回的鼠患理赔单全曝光了！！']});
-      if(clerk)indoorActors.push(clerk);
+      const clerk=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'boss',name:'档案主管',ai:'boss_lecture',x:mx*T,y:(mz+0.3)*T,ang:PI/2,seed:4301,idleLines:['这三百份五十块拒赔底档绝不能流出去！'],disruptLines:['全飞出来了！！七年间驳回的鼠患理赔单全曝光了！！']});
+      if(clerk)roomStage.actors.push(clerk);
       for(let i=0;i<2;i++){
-        const gd=spawnUnified(indoorOwner,{indoor:true,baseKind:'guard',look:'guard',name:'档案馆保安',ai:'story_guard',aggroR:12*T,x:(mx+(i?2.1:-2.1))*T,y:(mz+0.6)*T,ang:i?PI:0,seed:4320+i,disruptLines:['站住！！不许翻绝密档案！！']});
-        if(gd)indoorGuards.push(gd);
+        const gd=spawnUnified(roomStage.owner,{indoor:true,baseKind:'guard',look:'guard',name:'档案馆保安',ai:'story_guard',aggroR:12*T,x:(mx+(i?2.1:-2.1))*T,y:(mz+0.6)*T,ang:i?PI:0,seed:4320+i,disruptLines:['站住！！不许翻绝密档案！！']});
+        if(gd)roomStage.guards.push(gd);
       }
       if(Array.isArray(G.foods)&&typeof makeFood==='function'){
         G.foods.push(makeFood('chili',(mx-1.3)*T,(mz+1.2)*T,0));
         G.foods.push(makeFood('durian',(mx+1.3)*T,(mz+1.2)*T,0));
       }
     }else if(sk==='concert'){
-      const cond=spawnUnified(indoorOwner,{indoor:true,baseKind:'commuter',look:'boss',name:'首席指挥家',ai:'boss_lecture',x:mx*T,y:(mz+0.2)*T,ang:PI/2,seed:4401,idleLines:['各位市民请安心聆听，潮湾绝对没有鼠患！'],disruptLines:['大号里吹出的是什么味道！！呕——停演停演！！']});
-      if(cond)indoorActors.push(cond);
+      const cond=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'boss',name:'首席指挥家',ai:'boss_lecture',x:mx*T,y:(mz+0.2)*T,ang:PI/2,seed:4401,idleLines:['各位市民请安心聆听，潮湾绝对没有鼠患！'],disruptLines:['大号里吹出的是什么味道！！呕——停演停演！！']});
+      if(cond)roomStage.actors.push(cond);
       for(let i=0;i<5;i++){
-        const n=spawnUnified(indoorOwner,{indoor:true,baseKind:'shopper',look:i%2?'shopper':'elder',ai:'seated_victim',seated:true,x:(mx-2.0+i*1.0)*T,y:(mz+1.6)*T,ang:-PI/2,seed:4410+i,idleLines:['好优雅的交响乐…'],disruptLines:['臭气从大号里喷出来了！！快逃！！']});
-        if(n)indoorActors.push(n);
+        const n=spawnUnified(roomStage.owner,{indoor:true,baseKind:'shopper',look:i%2?'shopper':'elder',ai:'seated_victim',seated:true,x:(mx-2.0+i*1.0)*T,y:(mz+1.6)*T,ang:-PI/2,seed:4410+i,idleLines:['好优雅的交响乐…'],disruptLines:['臭气从大号里喷出来了！！快逃！！']});
+        if(n)roomStage.actors.push(n);
       }
       if(Array.isArray(G.foods)&&typeof makeFood==='function'){
         G.foods.push(makeFood('durian',(mx-1.5)*T,(mz+0.3)*T,0));
@@ -207,31 +149,31 @@ const Chapter45MirrorMetro=(()=>{
   }
 
   function completeCh4Site(sk,via='use'){
-    if(!indoorState)return false;
-    const x=indoorState.mainX*T,y=indoorState.mainZ*T;
-    indoorFxAt=G.t||0;
+    if(!roomStage.state)return false;
+    const x=roomStage.state.mainX*T,y=roomStage.state.mainZ*T;
+    roomStage.fxAt=G.t||0;
     if(typeof burst==='function')burst(x,y,26,'#ffe46b',190);
     if(typeof AU!=='undefined'&&AU.now){
       AU.noise(AU.now(),0.24,1200,0.13,'lowpass');
       AU.tone(AU.now()+0.02,sk==='concert'?95:210,52,0.42,'triangle',0.11);
     }
     if(typeof C3!=='undefined'&&C3.kick)C3.kick(0.24,0.18);
-    if(indoorOwner&&typeof EventNPCs!=='undefined')EventNPCs.disrupt(indoorOwner,via);
-    for(const n of indoorActors){if(n&&!n.dead){n.seatMix=0;n.cameraman=true;n.flash=1;}}
-    for(const gd of indoorGuards){if(gd&&!gd.dead){if(gd.eventNpc)gd.eventNpc.ai='native';gd.state='slip';gd.slipT=2.0;}}
+    if(roomStage.owner&&typeof EventNPCs!=='undefined')EventNPCs.disrupt(roomStage.owner,via);
+    for(const n of roomStage.actors){if(n&&!n.dead){n.seatMix=0;n.cameraman=true;n.flash=1;}}
+    for(const gd of roomStage.guards){if(gd&&!gd.dead){if(gd.eventNpc)gd.eventNpc.ai='native';gd.state='slip';gd.slipT=2.0;}}
 
     if(sk==='museum'&&!museumDone){
       museumDone=true;
       if(typeof PURSUIT!=='undefined'&&PURSUIT.record)PURSUIT.record('satire','ch4Museum',{at:{x:x/T,z:y/T},asset:{quote:[24000,'自然博物馆恐龙骨倒塌 · 国际专家当场反水喊赔钱']}});
-      if(typeof TideStory!=='undefined'&&TideStory.onAction)TideStory.onAction('dinoFossil',x,y,0,{forcedWitness:true,camera:true});
+      TideStory.onAction('dinoFossil',x,y,0,{forcedWitness:true,camera:true});
     }else if(sk==='archive'&&!archiveDone){
       archiveDone=true;
       if(typeof PURSUIT!=='undefined'&&PURSUIT.record)PURSUIT.record('satire','ch4Archive',{at:{x:x/T,z:y/T},asset:{quote:[19500,'市政档案馆七年虚假零鼠患拒赔底档全面曝光']}});
-      if(typeof TideStory!=='undefined'&&TideStory.onAction)TideStory.onAction('mirrorChaos',x,y,0,{forcedWitness:true,camera:true});
+      TideStory.onAction('mirrorChaos',x,y,0,{forcedWitness:true,camera:true});
     }else if(sk==='concert'&&!concertDone){
       concertDone=true;
       if(typeof PURSUIT!=='undefined'&&PURSUIT.record)PURSUIT.record('satire','ch4Concert',{at:{x:x/T,z:y/T},asset:{quote:[22000,'城市音乐厅大号喷出臭气交响尾音 · 贵宾团灭']}});
-      if(typeof TideStory!=='undefined'&&TideStory.onAction)TideStory.onAction('symphonyTuba',x,y,0,{forcedWitness:true,camera:true});
+      TideStory.onAction('symphonyTuba',x,y,0,{forcedWitness:true,camera:true});
     }
 
     // 完成博物馆 + 至少 1 处其他文化点（或任意 >=2 处），正式引爆第 5 章全城地面封锁与地铁突围！
@@ -268,13 +210,13 @@ const Chapter45MirrorMetro=(()=>{
 
   function offer(){
     if(typeof G==='undefined'||G.over||G.inHole||G.inPipe||typeof rat==='undefined')return null;
-    if(activeStage!==1||!G.inBuilding||!indoorState||indoorState.level<1)return null;
-    const k=indoorState.siteKey;
-    const mx=indoorState.mainX*T,mz=indoorState.mainZ*T,d=Math.hypot(rat.x-mx,rat.y-mz);
+    if(activeStage!==1||!G.inBuilding||!roomStage.state||roomStage.state.level<1)return null;
+    const k=roomStage.state.siteKey;
+    const mx=roomStage.state.mainX*T,mz=roomStage.state.mainZ*T,d=Math.hypot(rat.x-mx,rat.y-mz);
     if(d>3.5*T)return null;
-    if(k==='museum'&&!museumDone)return {kind:'ch4Museum',label:'推倒恐龙骨架 · 逼国际专家现场反水！',name:'恐龙化石展台',x:mx,y:mz,d,anchor:{x:indoorState.mainX,z:indoorState.mainZ,base:indoorState.baseY+1.1,r:0.9,h:0.6}};
-    if(k==='archive'&&!archiveDone)return {kind:'ch4Archive',label:'掀翻绝密档案柜 · 曝光七年拒赔单！',name:'绝密档案柜',x:mx,y:mz,d,anchor:{x:indoorState.mainX,z:indoorState.mainZ,base:indoorState.baseY+1.1,r:0.9,h:0.6}};
-    if(k==='concert'&&!concertDone)return {kind:'ch4Concert',label:'往巨型低音大号里塞屎 · 吹爆音乐厅！',name:'交响乐低音大号',x:mx,y:mz,d,anchor:{x:indoorState.mainX,z:indoorState.mainZ,base:indoorState.baseY+1.1,r:0.9,h:0.6}};
+    if(k==='museum'&&!museumDone)return {kind:'ch4Museum',label:'推倒恐龙骨架 · 逼国际专家现场反水！',name:'恐龙化石展台',x:mx,y:mz,d,anchor:{x:roomStage.state.mainX,z:roomStage.state.mainZ,base:roomStage.state.baseY+1.1,r:0.9,h:0.6}};
+    if(k==='archive'&&!archiveDone)return {kind:'ch4Archive',label:'掀翻绝密档案柜 · 曝光七年拒赔单！',name:'绝密档案柜',x:mx,y:mz,d,anchor:{x:roomStage.state.mainX,z:roomStage.state.mainZ,base:roomStage.state.baseY+1.1,r:0.9,h:0.6}};
+    if(k==='concert'&&!concertDone)return {kind:'ch4Concert',label:'往巨型低音大号里塞屎 · 吹爆音乐厅！',name:'交响乐低音大号',x:mx,y:mz,d,anchor:{x:roomStage.state.mainX,z:roomStage.state.mainZ,base:roomStage.state.baseY+1.1,r:0.9,h:0.6}};
     return null;
   }
 
@@ -307,18 +249,18 @@ const Chapter45MirrorMetro=(()=>{
   }
 
   function activeMarker(){
-    if(typeof G==='undefined'||!G.running||G.over||G.inHole||G.inPipe||typeof rat==='undefined')return null;
+    if(!G.running||G.over||G.inHole||G.inPipe||typeof rat==='undefined')return null;
     if(activeStage<=0||activeStage>=5||(typeof TideStory!=='undefined'&&TideStory.revealed))return null;
-    const inRail=typeof BAYRAIL!=='undefined'&&BAYRAIL.active&&BAYRAIL.active();
+    const inRail=BAYRAIL.active();
     const maxR=165;
     if(activeStage===1){
-      if(G.inBuilding&&indoorState){
-        const k=indoorState.siteKey;
+      if(G.inBuilding&&roomStage.state){
+        const k=roomStage.state.siteKey;
         const done=(k==='museum'&&museumDone)||(k==='archive'&&archiveDone)||(k==='concert'&&concertDone);
         if(done)return null;
-        if(indoorState.level===0)return {x:indoorState.mainX,z:indoorState.mainZ,y:1.8,label:'乘电梯上二楼'};
+        if(roomStage.state.level===0)return {x:roomStage.state.mainX,z:roomStage.state.mainZ,y:1.8,label:'乘电梯上二楼'};
         const lbl=k==='museum'?'破坏：恐龙化石鉴定台':k==='archive'?'破坏：绝密假档案柜':'破坏：交响乐低音大号';
-        return {x:indoorState.mainX,z:indoorState.mainZ,y:2.3,label:lbl,destroy:true};
+        return {x:roomStage.state.mainX,z:roomStage.state.mainZ,y:2.3,label:lbl,destroy:true};
       }
       const t=nextCh4Target();
       if(inRail)return t?{...t,maxDist:9999,destroy:true}:null;
@@ -339,13 +281,13 @@ const Chapter45MirrorMetro=(()=>{
   }
 
   function tutorialPrompt(){
-    if(typeof G==='undefined'||!G.running||G.over||G.inHole||G.inPipe||typeof rat==='undefined')return '';
+    if(!G.running||G.over||G.inHole||G.inPipe||typeof rat==='undefined')return '';
     if(activeStage<=0||activeStage>=5||(typeof TideStory!=='undefined'&&TideStory.revealed))return '';
-    const inRail=typeof BAYRAIL!=='undefined'&&BAYRAIL.active&&BAYRAIL.active();
+    const inRail=BAYRAIL.active();
     if(activeStage===1){
-      if(G.inBuilding&&indoorState){
-        const k=indoorState.siteKey;
-        if(indoorState.level===0)return `${SITES[k].name}大堂 · 乘电梯上二楼！`;
+      if(G.inBuilding&&roomStage.state){
+        const k=roomStage.state.siteKey;
+        if(roomStage.state.level===0)return `${SITES[k].name}大堂 · 乘电梯上二楼！`;
         if(k==='museum'&&!museumDone)return '自然博物馆 F2 · 按 E 或拉屎推倒恐龙骨，逼国际专家现场反水！';
         if(k==='archive'&&!archiveDone)return '市政档案馆 F2 · 滑倒保安，按 E 或辣椒屎炸出七年拒赔底档！';
         if(k==='concert'&&!concertDone)return '城市音乐厅 F2 · 按 E 或拉榴莲屎塞爆低音大号！';
@@ -373,7 +315,7 @@ const Chapter45MirrorMetro=(()=>{
   }
 
   function update(dt){
-    if(typeof G==='undefined'||!G.running||G.over)return;
+    if(!G.running||G.over)return;
     if(runOwner!==G.pursuit){reset();return;}
 
     if(activeStage===0){
@@ -394,14 +336,14 @@ const Chapter45MirrorMetro=(()=>{
       const sk=siteKeyOf(b);
       if(sk){
         const key=b.id+':'+lv;
-        if(indoorKey!==key){
-          cleanupIndoor();
+        if(roomStage.key!==key){
+          roomStage.clear();
           const cur=typeof CITYGAME!=='undefined'&&CITYGAME.current?CITYGAME.current():null;
           const plan=cur?.plan||(typeof CI3!=='undefined'&&CI3.plan?CI3.plan(b,lv):null);
-          if(plan){indoorKey=key;if(lv===0)buildLobby(sk,plan);else buildF2(sk,plan);}
+          if(plan){roomStage.key=key;if(lv===0)buildLobby(sk,plan);else buildF2(sk,plan);}
         }
-        if(indoorState&&indoorState.level>=1&&Array.isArray(G.poops)){
-          const mx=indoorState.mainX*T,mz=indoorState.mainZ*T;
+        if(roomStage.state&&roomStage.state.level>=1&&Array.isArray(G.poops)){
+          const mx=roomStage.state.mainX*T,mz=roomStage.state.mainZ*T;
           for(const p of G.poops){
             if(!p||!p.fromRat)continue;
             if(Math.hypot(p.x-mx,p.y-mz)<3.2*T){
@@ -412,26 +354,26 @@ const Chapter45MirrorMetro=(()=>{
             }
           }
         }
-        if(indoorFx&&indoorFxAt>0){
-          const age=now-indoorFxAt;
-          indoorFx.visible=age>=0&&age<3.5;
-          if(indoorFx.visible&&indoorState){
+        if(roomStage.fx&&roomStage.fxAt>0){
+          const age=now-roomStage.fxAt;
+          roomStage.fx.visible=age>=0&&age<3.5;
+          if(roomStage.fx.visible&&roomStage.state){
             const u=age/3.5;
-            indoorFx.children.forEach((p,i)=>{
+            roomStage.fx.children.forEach((p,i)=>{
               const a=i*0.34,r=0.5+u*(3.2+(i%4)*0.6);
-              p.position.set(indoorState.mainX+Math.cos(a)*r,Math.max(0.08,1.2+Math.sin(Math.min(1,u*1.3)*PI)*1.5-u*1.1),indoorState.mainZ+Math.sin(a)*r);
+              p.position.set(roomStage.state.mainX+Math.cos(a)*r,Math.max(0.08,1.2+Math.sin(Math.min(1,u*1.3)*PI)*1.5-u*1.1),roomStage.state.mainZ+Math.sin(a)*r);
               p.rotation.set(age*4+i,age*3,age*5);
             });
           }
         }
-      }else if(indoorKey)cleanupIndoor();
-    }else if(indoorKey){
-      cleanupIndoor();
+      }else if(roomStage.key)roomStage.clear();
+    }else if(roomStage.key){
+      roomStage.clear();
     }
 
     // 第 5 章：真实地铁突围（镜湖站上车 → 蓝线真大橘猫紧追但追不上 → 回到海湾中央站冲进第 6 章澄清发布会！）
     if(activeStage===2||activeStage===3||activeStage===4){
-      const inRail=typeof BAYRAIL!=='undefined'&&BAYRAIL.active&&BAYRAIL.active();
+      const inRail=BAYRAIL.active();
       if(activeStage===2&&(inRail||(typeof rat!=='undefined'&&Math.hypot(rat.x/T-MIRROR_ST.x,rat.y/T-MIRROR_ST.z)<14))){
         activeStage=3;
         metroBoarded=true;
@@ -466,6 +408,7 @@ const Chapter45MirrorMetro=(()=>{
     get concertDone(){return concertDone;},
     get ch4Count(){return ch4Count();},
     get metroBoarded(){return metroBoarded;},
-    get indoorState(){return indoorState;}
+    get indoorState(){return roomStage.state;}
   };
 })();
+StoryKit.register(Chapter45MirrorMetro,{priority:4});

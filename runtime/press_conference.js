@@ -2,7 +2,8 @@
 // 位于海湾中央站北侧 12 米潮湾新闻大屏正下方广场：零夸张光柱，纯写实舞台、人群与交互演出。
 const PressConference=(()=>{
   'use strict';
-  const T=typeof TILE!=='undefined'?TILE:40;
+  const {spawnStreet:spawnUnified,disposeGroup,clearOwner}=StoryKit;
+  const T=TILE;
   const PI=Math.PI;
 
   let runOwner=null;
@@ -54,23 +55,11 @@ const PressConference=(()=>{
   }
 
   function cleanup(){
-    if(stageGroup&&typeof R3!=='undefined'&&R3.scene){
-      try{R3.scene.remove(stageGroup);}catch(_){}
-      try{if(typeof RIG!=='undefined'&&RIG.disposeModel)RIG.disposeModel(stageGroup);}catch(_){}
-    }
+    disposeGroup(stageGroup);
     stageGroup=null;
     paperBits=null;
-    if(typeof EventNPCs!=='undefined'&&pressNpcOwner){
-      pressNpcOwner._removed=true;
-      EventNPCs.clear(pressNpcOwner);
-    }
+    clearOwner(pressNpcOwner);
     pressNpcOwner=null;
-    if(Array.isArray(actors)&&actors.length&&typeof G!=='undefined'&&Array.isArray(G.npcs)){
-      for(const a of actors){
-        const i=G.npcs.indexOf(a);
-        if(i>=0)G.npcs.splice(i,1);
-      }
-    }
     actors=[];
     denier=null;
     protester=null;
@@ -79,7 +68,7 @@ const PressConference=(()=>{
 
   function reset(){
     cleanup();
-    runOwner=typeof G!=='undefined'?G.pursuit:null;
+    runOwner=G.pursuit;
     loc=null;
     triggered=false;
     triggerAt=-99;
@@ -199,16 +188,6 @@ const PressConference=(()=>{
 
     R3.add(group);
     return group;
-  }
-
-  function spawnUnified(owner,opts){
-    if(typeof EventNPCs!=='undefined'&&EventNPCs.spawn){
-      return EventNPCs.spawn(owner,{indoor:false,floor:0,ai:'native',...opts});
-    }
-    if(typeof spawnNPC!=='function'||typeof G==='undefined'||!Array.isArray(G.npcs))return null;
-    const n=spawnNPC(opts.baseKind||'commuter',opts.x/T,opts.y/T,{seed:opts.seed});
-    if(n){n.x=opts.x;n.y=opts.y;n.floor=0;if(opts.name)n.name=opts.name;if(opts.ang!=null)n.ang=opts.ang;G.npcs.push(n);}
-    return n;
   }
 
   function spawnPressActors(p){
@@ -417,12 +396,11 @@ const PressConference=(()=>{
   }
 
   function update(dt){
-    if(typeof G==='undefined'||!G.running||G.over)return;
+    if(!G.running||G.over)return;
     if(runOwner!==G.pursuit){
       reset();
       return;
     }
-    if(typeof TideStory==='undefined')return;
 
     // 严格因果门禁：只有前置破坏足够逼出澄清发布会（TideStory.pressOpen===true）才会搭起实景舞台！
     const shouldExist=(!!TideStory.pressOpen&&!TideStory.revealed)||(triggered&&G.t-triggerAt<18);
@@ -537,3 +515,4 @@ const PressConference=(()=>{
     get triggered(){return triggered;}
   };
 })();
+StoryKit.register(PressConference,{priority:5,marker:false});

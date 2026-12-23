@@ -319,14 +319,7 @@ function tideSnapshot(presentMap=true){
       slackLabel:el('slackStat').querySelector('b').textContent,noise:el('noiseStat').hidden?'':el('noiseV').textContent,
       flash:urgent&&G.t-urgent.t<3.6?[urgent.text,urgent.sub]:null,
       type:el('poopType').hidden?'':el('pTxt').textContent,notice,news,focus:Tide.focus,
-      prompt:inSewer ? '' : (Tide.prompt
-        || (typeof OpeningScene!=='undefined'&&OpeningScene.tutorialPrompt?OpeningScene.tutorialPrompt():'')
-        ||(typeof Chapter2Arcade!=='undefined'&&Chapter2Arcade.tutorialPrompt?Chapter2Arcade.tutorialPrompt():'')
-        ||(typeof Chapter3CBD!=='undefined'&&Chapter3CBD.tutorialPrompt?Chapter3CBD.tutorialPrompt():'')
-        ||(typeof Chapter45MirrorMetro!=='undefined'&&Chapter45MirrorMetro.tutorialPrompt?Chapter45MirrorMetro.tutorialPrompt():'')
-        ||(typeof PressConference!=='undefined'&&PressConference.tutorialPrompt?PressConference.tutorialPrompt():'')
-        ||(typeof Chapter78PortCape!=='undefined'&&Chapter78PortCape.tutorialPrompt?Chapter78PortCape.tutorialPrompt():'')
-        ||(typeof Chapter910SailFinale!=='undefined'&&Chapter910SailFinale.tutorialPrompt?Chapter910SailFinale.tutorialPrompt():'')),
+      prompt:inSewer ? '' : (Tide.prompt || StoryKit.prompt()),
       catch:catcher,struggle:catcher?Tide.struggle:null,pulse:Tide.pulse?.until>Tide.time?Tide.pulse.kind:'',
       player:[rat.x/TILE,rat.y/TILE,rat.ang,C3.yaw],floor:G.floor,
       rail:rail?.mode||'',deck:!!rat.deck,inv:rat.inv,run:!!rat.sprinting};

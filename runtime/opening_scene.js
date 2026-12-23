@@ -2,7 +2,8 @@
 // 100% 接入正常 G.npcs 系统（真实行人、真实滑倒/惊慌/围观/拍照/避火/保龄球），零假人、零UI任务框。
 const OpeningScene=(()=>{
   'use strict';
-  const T=typeof TILE!=='undefined'?TILE:40;
+  const {spawnStreet:spawnUnified,disposeGroup,clearOwner}=StoryKit;
+  const T=TILE;
   const PI=Math.PI;
 
   // 正对老宅南门 (x=22.5, y=19)，跨过院子(20..21)与老街3车道(22..24)，落在对面人行道(y=25)上
@@ -68,23 +69,9 @@ const OpeningScene=(()=>{
   let plazaNpcOwner=null;
 
   function cleanup(){
-    if(root&&typeof R3!=='undefined'&&R3.scene){
-      try{R3.scene.remove(root);}catch(_){}
-      try{if(typeof RIG!=='undefined'&&RIG.disposeModel)RIG.disposeModel(root);}catch(_){}
-    }
-    if(trailGroup&&typeof R3!=='undefined'&&R3.scene){
-      try{R3.scene.remove(trailGroup);}catch(_){}
-      try{if(typeof RIG!=='undefined'&&RIG.disposeModel)RIG.disposeModel(trailGroup);}catch(_){}
-    }
-    if(plazaRoot&&typeof R3!=='undefined'&&R3.scene){
-      try{R3.scene.remove(plazaRoot);}catch(_){}
-      try{if(typeof RIG!=='undefined'&&RIG.disposeModel)RIG.disposeModel(plazaRoot);}catch(_){}
-    }
+    disposeGroup(root);disposeGroup(trailGroup);disposeGroup(plazaRoot);
     root=null;boardMesh=null;flyersGroup=null;steamGroup=null;trailGroup=null;plazaRoot=null;plazaCaseMesh=null;
-    if(typeof EventNPCs!=='undefined'){
-      if(boothNpcOwner){boothNpcOwner._removed=true;EventNPCs.clear(boothNpcOwner);}
-      if(plazaNpcOwner){plazaNpcOwner._removed=true;EventNPCs.clear(plazaNpcOwner);}
-    }
+    clearOwner(boothNpcOwner);clearOwner(plazaNpcOwner);
     boothNpcOwner=null;plazaNpcOwner=null;
     for(const a of [promoter,...neighbors,adjuster,...plazaCrowd]){
       if(!a)continue;
@@ -105,7 +92,7 @@ const OpeningScene=(()=>{
 
   function reset(){
     cleanup();
-    runOwner=typeof G!=='undefined'?G.pursuit:null;
+    runOwner=G.pursuit;
     knocked=false;
     knockedAt=-99;
     fleeActive=false;
@@ -146,7 +133,7 @@ const OpeningScene=(()=>{
 
   // 接入现有下方 HUD 提示（result.hud.prompt）：随第 1 章 6 幕剧情自然弹出，做完即切换/消失，绝不锁操作！
   function tutorialPrompt(){
-    if(typeof G==='undefined'||!G.running||G.over||G.inPipe||G.inHole||G.inBuilding||G.floor!==0)return '';
+    if(!G.running||G.over||G.inPipe||G.inHole||G.inBuilding||G.floor!==0)return '';
     if(typeof rat==='undefined'||tutDone.plaza)return '';
     if(typeof TideStory!=='undefined'&&TideStory.chapter>=2)return '';
     const now=G.t||0;
@@ -206,7 +193,7 @@ const OpeningScene=(()=>{
   }
 
   function activeMarker(){
-    if(typeof G==='undefined'||!G.running||G.over||G.inBuilding||G.floor!==0||G.inHole||G.inPipe||typeof rat==='undefined')return null;
+    if(!G.running||G.over||G.inBuilding||G.floor!==0||G.inHole||G.inPipe||typeof rat==='undefined')return null;
     if(tutDone.plaza)return null;
     if(inOldHouseNow())return null; // 屋内极近，全靠电视/果盘/房东自然引导，不需要浮标
     const rx=rat.x/T,rz=rat.y/T;
@@ -320,16 +307,6 @@ const OpeningScene=(()=>{
     return g;
   }
 
-  function spawnUnified(owner,opts){
-    if(typeof EventNPCs!=='undefined'&&EventNPCs.spawn){
-      return EventNPCs.spawn(owner,{indoor:false,floor:0,ai:'native',...opts});
-    }
-    if(typeof spawnNPC!=='function'||typeof G==='undefined'||!Array.isArray(G.npcs))return null;
-    const n=spawnNPC(opts.baseKind||'commuter',opts.x/T,opts.y/T,{seed:opts.seed});
-    if(n){n.x=opts.x;n.y=opts.y;n.floor=0;if(opts.name)n.name=opts.name;if(opts.ang!=null)n.ang=opts.ang;G.npcs.push(n);}
-    return n;
-  }
-
   function spawnNormalNpcs(){
     boothNpcOwner={x:BOOTH.x*T,y:BOOTH.z*T};
 
@@ -405,7 +382,7 @@ const OpeningScene=(()=>{
   function ensureEastPlaza(){
     if(plazaBuilt)return;
     plazaBuilt=true;
-    if(typeof THREE!=='undefined'&&typeof R3!=='undefined'&&R3.scene&&typeof RIG!=='undefined'){
+    if(R3.scene){
       const g=new THREE.Group();
       g.name='story:east_plaza_station';
       const gy=typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(EAST_PLAZA.x*T,EAST_PLAZA.z*T)||0):0;
@@ -615,7 +592,7 @@ const OpeningScene=(()=>{
   }
 
   function update(dt){
-    if(typeof G==='undefined'||!G.running||G.over)return;
+    if(!G.running||G.over)return;
     if(runOwner!==G.pursuit){
       reset();
       return;
@@ -837,3 +814,4 @@ const OpeningScene=(()=>{
     get tutDone(){return tutDone;}
   };
 })();
+StoryKit.register(OpeningScene,{priority:1,marker:false});

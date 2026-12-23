@@ -57,7 +57,7 @@ def export(args):
         edition = name + ("-RTX" if dlls else "")
         dest = Path(tmp) / ("ShittyMouse-" + edition + "-x86_64")
         dest.mkdir()
-        for directory in ("runtime", "game", "ui", "shaders", "bin"):
+        for directory in ("runtime", "game", "src", "ui", "shaders", "bin"):
             shutil.copytree(ROOT / directory, project / directory,
                             ignore=shutil.ignore_patterns("verify.gd*", "diagnostics.js", "rail_inspect.js", ".DS_Store"))
         for source in ("main.tscn", "world_overlay.tscn", "project.godot"):

@@ -6,7 +6,7 @@
 const TideStory=(()=>{
   'use strict';
   const ARCHIVE_KEY='sm3.story.archive.v1';
-  const T=typeof TILE!=='undefined'?TILE:40;
+  const T=TILE;
 
   // 发布会召开的硬性因果门槛：没有前面真实破坏、定损和至少 2 起不同丑闻，潮湾保险绝不会搭台开发布会！
   const PRESS_MIN_LOSS=60000;
@@ -120,7 +120,7 @@ const TideStory=(()=>{
   }
 
   function sync(){
-    const owner=typeof G!=='undefined'?G.pursuit:null;
+    const owner=G.pursuit;
     if(state && runOwner===owner)return state;
     runOwner=owner;
     state=freshState();
@@ -128,7 +128,7 @@ const TideStory=(()=>{
   }
 
   function reset(){
-    runOwner=typeof G!=='undefined'?G.pursuit:null;
+    runOwner=G.pursuit;
     state=freshState();
   }
 
@@ -915,7 +915,7 @@ const TideStory=(()=>{
 
   function update(dt){
     const s=sync();
-    if(typeof G==='undefined'||!G.running||G.over)return;
+    if(!G.running||G.over)return;
     const now=G.t||0;
 
     // 1. 执行到点的异步传播事件
@@ -1311,7 +1311,7 @@ const TideStory=(()=>{
 
   // 开局出门做主线引导期（第 1 章 / 第 2 章前半段，且追击 <= 2 级）：降低街猫追击概率，避免刚出门还没玩主线就被猫秒抓
   function isEarlyQuestGrace(){
-    if(typeof G==='undefined'||!G.running||G.over||G.inBuilding||G.floor!==0)return false;
+    if(!G.running||G.over||G.inBuilding||G.floor!==0)return false;
     const lv=G.pursuit?G.pursuit.level:0;
     if(lv>2)return false;
     if(typeof Chapter2Arcade!=='undefined'&&Chapter2Arcade.stage>=3)return false;
@@ -1556,17 +1556,10 @@ const TideStory=(()=>{
 
   // 统一主线标点：若玩家在任务本锁定了某个主线任务，室外全城持续显示该锁定方向标记；未锁定时按近景感知距离自动显示/隐藏
   function activeMarker(){
-    if(typeof G==='undefined'||!G.running||G.over||G.inHole||G.inPipe)return null;
+    if(!G.running||G.over||G.inHole||G.inPipe)return null;
     const s=sync();
     // 1. 室内优先给出当前所在剧情楼层的电梯/目标标点
-    if(G.inBuilding){
-      if(typeof Chapter2Arcade!=='undefined'&&Chapter2Arcade.activeMarker){const m=Chapter2Arcade.activeMarker();if(m)return m;}
-      if(typeof Chapter3CBD!=='undefined'&&Chapter3CBD.activeMarker){const m=Chapter3CBD.activeMarker();if(m)return m;}
-      if(typeof Chapter45MirrorMetro!=='undefined'&&Chapter45MirrorMetro.activeMarker){const m=Chapter45MirrorMetro.activeMarker();if(m)return m;}
-      if(typeof Chapter78PortCape!=='undefined'&&Chapter78PortCape.activeMarker){const m=Chapter78PortCape.activeMarker();if(m)return m;}
-      if(typeof Chapter910SailFinale!=='undefined'&&Chapter910SailFinale.activeMarker){const m=Chapter910SailFinale.activeMarker();if(m)return m;}
-      return null;
-    }
+    if(G.inBuilding)return StoryKit.activeMarker();
     // 2. 室外若玩家在「主线任务」面板手动锁定了某个任务，全城无视距离持续锁定方向标点（完成后自动解锁）！
     if(s.pinnedQuestId&&G.floor===0){
       const q=questList().find(item=>item.id===s.pinnedQuestId);
@@ -1576,32 +1569,12 @@ const TideStory=(()=>{
         return {x:q.x,z:q.z,y:q.y||2.6,label:q.label,maxDist:9999,pinned:true,destroy:!!q.destroy};
       }
     }
-    if(typeof Chapter2Arcade!=='undefined'&&Chapter2Arcade.activeMarker){
-      const m2=Chapter2Arcade.activeMarker();
-      if(m2)return m2;
-    }
-    if(typeof Chapter3CBD!=='undefined'&&Chapter3CBD.activeMarker){
-      const m3=Chapter3CBD.activeMarker();
-      if(m3)return m3;
-    }
-    if(typeof Chapter45MirrorMetro!=='undefined'&&Chapter45MirrorMetro.activeMarker){
-      const m45=Chapter45MirrorMetro.activeMarker();
-      if(m45)return m45;
-    }
-    if(typeof Chapter78PortCape!=='undefined'&&Chapter78PortCape.activeMarker){
-      const m78=Chapter78PortCape.activeMarker();
-      if(m78)return m78;
-    }
-    if(typeof Chapter910SailFinale!=='undefined'&&Chapter910SailFinale.activeMarker){
-      const m910=Chapter910SailFinale.activeMarker();
-      if(m910)return m910;
-    }
+    const marker=StoryKit.activeMarker();
+    if(marker)return marker;
     if(G.floor!==0)return null;
-    if(typeof OpeningScene!=='undefined'&&OpeningScene.activeMarker){
-      const m=OpeningScene.activeMarker();
-      if(m)return m;
-    }
-    const inRail=typeof BAYRAIL!=='undefined'&&BAYRAIL.active&&BAYRAIL.active();
+    const opening=OpeningScene.activeMarker();
+    if(opening)return opening;
+    const inRail=BAYRAIL.active();
     if(s.pressOpen&&!s.revealed&&typeof PressConference!=='undefined'&&PressConference.site&&typeof rat!=='undefined'){
       const p=PressConference.site();
       const maxR=inRail?9999:((s.postMetroGuideUntil||0)>(G.t||0)?165:45);
