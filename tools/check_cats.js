@@ -169,4 +169,22 @@
   assert.ok(!follower.visit);
   assert.strictEqual(follower.home,den);
   assert.equal(G.pursuit.catSerial,stable);
+
+  // 正前方有墙时，人和猫均应斜向撤离。楼上的火和已经熄灭的火不能把他们赶走。
+  const x=58.5*TILE,y=53.5*TILE,blocked=isBlockedAt;
+  const pedestrian=spawnNPC('walker',58.5,53.5,{seed:7104});
+  Object.assign(pedestrian,{x,y,vx:0,vy:0,floor:0});
+  Object.assign(follower,{x,y,deckY:0,floor:0});
+  const fire={x:x-68,y,r:18,scope:'street',base:3.4,life:4};
+  G.fires.push(fire);
+  try{
+    isBlockedAt=(u,v)=>u>x+10&&Math.abs(v-y)<12;
+    assert.ok(!CatQueries.escape(follower)&&!npcAvoidFire(pedestrian,.05),'不能跨层受惊');
+    fire.base=0;
+    const direction=CatQueries.escape(follower);
+    assert.ok(direction.dx>0&&Math.abs(direction.dy)>.5,'猫应侧身绕墙');
+    assert.ok(npcAvoidFire(pedestrian,.05)&&pedestrian.vx>0&&pedestrian.vy*direction.dy>0,'人和猫应选择同侧出口');
+    fire.life=0;
+    assert.ok(!CatQueries.escape(follower)&&!npcAvoidFire(pedestrian,.05),'火已熄灭应恢复行动');
+  }finally{G.fires.pop();isBlockedAt=blocked;}
 })();

@@ -17,47 +17,61 @@ const NpcSafety=(()=>{
     return n.floor?'attic':'street';
   }
   function sameFire(f,base,space){
-    return !f.sceneryOnly&&TideFire.same(f,space,base);
+    return f.life>0&&!f.sceneryOnly&&TideFire.same(f,space,base);
   }
   function fireNear(n,x,y,margin){
     if(!G.fires.length)return false;
     const space=spaceAt(n),base=floorAt(x,y,n.floor);
     return G.fires.some(f=>sameFire(f,base,space)&&Math.hypot(x-f.x,y-f.y)<(f.r??18)+margin);
   }
-  function warningSources(n,x,y,role,visit){
-    const owner=role==='owner',cat=role==='cat';
+  function warningSources(n,x,y,profile,visit){
     const floor=n.floor??0;
     const base=(n.x===x&&n.y===y?n.deckY:null)??floorAt(x,y,floor);
     const space=spaceAt(n);
     for(const f of G.fires){
       if(!sameFire(f,base,space))continue;
-      visit(f.x,f.y,cat?105+(f.r||18):(owner?135:155)+f.r,'fire');
+      visit(f.x,f.y,profile.fire+f.r,'fire');
     }
-    if(cat)return;
-    for(const o of owner?G.npcs:burning){
+    if(!profile.peer)return;
+    // 住户可能在本帧的行人索引更新前醒来。
+    for(const o of profile.house?G.npcs:burning){
       if(o===n||o.dead||o.floor!==floor||(!o.burning&&!o.onFire))continue;
       if(Math.abs((o.deckY??floorAt(o.x,o.y,o.floor))-base)>1.25)continue;
-      visit(o.x,o.y,owner?125:145,'peer');
+      visit(o.x,o.y,profile.peer,'peer');
     }
-    if(owner||space!=='street')return;
+    if(!profile.car||space!=='street')return;
     for(const c of crashed){
       if(Math.abs((c.deckY??0)-base)>1.25)continue;
-      visit(c.x,c.y,220,'car');
+      visit(c.x,c.y,profile.car,'car');
     }
     if(hasTraffic)CL3.eachCarNear(x/TILE,y/TILE,6.5,p=>{
-      if(p.crashed&&!p.exploded&&Math.abs((p.ref.y??0)-base)<=1.25)visit(p.x,p.y,220,'car');
+      if(p.crashed&&!p.exploded&&Math.abs((p.ref.y??0)-base)<=1.25)visit(p.x,p.y,profile.car,'car');
     });
   }
-  function alerts(n){
-    return G.fires.length||burning.length||(!n.floor&&(crashed.length||hasTraffic));
+  function alerts(n,profile){
+    return G.fires.length||profile.peer&&(burning.length||profile.house)||
+      profile.car&&!n.floor&&(crashed.length||hasTraffic);
+  }
+  function passable(n,x,y,role){
+    if(RoadCuts.sites.length&&spaceAt(n)==='street'){
+      const base=floorAt(x,y,0);
+      if(RoadCuts.gap(x/TILE,y/TILE,base)||RoadCuts.craterAt(x/TILE,y/TILE,base))return false;
+    }
+    if(role==='cat')return !CITYCATS.forbidden(x/TILE,y/TILE)&&!isBlockedAt(x,y,8);
+    if(role==='visitor')return !contactWorld.ready||!contactWorld.blocked(x,y,11,0,1.65);
+    if(role!=='owner')return npcPassable(x,y,11);
+    const b=n.box;
+    if(onRoad(x,y)||b&&!G.inBuilding&&(x<b.x0*TILE-40||x>(b.x1+1)*TILE+40||
+        y<b.y0*TILE-40||y>(b.y1+1)*TILE+40))return false;
+    return contactWorld.ready?!contactWorld.blocked(x,y,13,n.floor,1.42):!isBlockedAt(x,y,13);
   }
   const safety=npcSafety(TILE,{
-    floorAt,spaceAt,clear:safeSurface,warningSources,
+    floorAt,spaceAt,clear:safeSurface,alerts,warningSources,passable,
     hazards:()=>G.fires.length||RoadCuts.sites.length,
     supported:CONTACT3.vehicles.supported
   });
   function unsafeGoal(n,x,y,pad=0){
-    if(alerts(n)&&safety.warning(n,x,y,pad))return true;
+    if(safety.warning(n,x,y,pad))return true;
     return !!RoadCuts.sites.length&&spaceAt(n)==='street'&&!safety.safePoint(x,y,floorAt(x,y,0),'street');
   }
   function avoidCells(n,floor){
@@ -71,5 +85,5 @@ const NpcSafety=(()=>{
   function route(n,x,y){
     return findPath(n.x,n.y,x,y,n.floor,true,avoidCells(n,n.floor))||[];
   }
-  return {...safety,begin,burning,alerts,unsafeGoal,avoidCells,localFire,fireNear,route};
+  return {...safety,begin,burning,passable,unsafeGoal,avoidCells,localFire,fireNear,route};
 })();

@@ -85,26 +85,22 @@ const TIDE_MARINA_VISITORS=(()=>{
     shade.finish();
   }
   const smooth=t=>t*t*(3-2*t);
-  function hazardAt(x,z,level){
-    const tile=CITY3D.TILE||40,px=x*tile,py=z*tile;
-    if(G.fires && G.fires.length){
-      for(const f of G.fires){
-        if(f.sceneryOnly || (typeof TideFire!=='undefined' && !TideFire.local(f)))continue;
-        if(Math.hypot(f.x-px,f.y-py)<155+(f.r||18))return {kind:'fire',x:f.x/tile,z:f.y/tile};
-      }
-    }
+  function hazardAt(p,level){
+    const px=(p.px??p.x)*TILE,py=(p.pz??p.z)*TILE;
+    const alert=NpcSafety.escape(p.actor,'visitor',px,py);
+    if(alert)return {kind:'fire',x:alert.closest.x/TILE,z:alert.closest.y/TILE,dx:alert.dx,dz:alert.dy};
     if(G.poops && G.poops.length){
       for(const q of G.poops){
         if(q.debris || q.expired || q.rail || (q.floor||0)!==0 || q.deckY!=null)continue;
         if(level===3 && !G.inBuilding)continue;
-        if(Math.hypot(q.x-px,q.y-py)<106)return {kind:'poop',x:q.x/tile,z:q.y/tile};
+        if(Math.hypot(q.x-px,q.y-py)<106)return {kind:'poop',x:q.x/TILE,z:q.y/TILE};
       }
     }
     return null;
   }
   function pose(p,now,dt,owner,first,level){
     let x=p.x,z=p.z,yaw=p.yaw;
-    const haz=hazardAt(p.px??p.x,p.pz??p.z,level);
+    const haz=hazardAt(p,level);
     const damaged=p.wait&&(!owner||owner.broken||owner._hidden||owner.destroyed||
       (owner.wreckKey&&typeof CITYDAMAGE!=='undefined'&&CITYDAMAGE.destroyed?.(owner.wreckKey)));
     if(p.end){
@@ -123,16 +119,16 @@ const TIDE_MARINA_VISITORS=(()=>{
       yaw=Math.atan2(dx,dz);
     }else p.depart=null;
     // 无预设退避点或仍在危险范围内时，按碰撞探测选择可达的侧退位置（绝不穿柜台/穿墙/穿长椅）。
-    const tile=CITY3D.TILE||40;
-    const canStand=(tx,tz)=>{
-      if(!CONTACT3.ready)return true;
-      return !CONTACT3.blocked(tx*tile,tz*tile,11,0,1.65);
-    };
+    const tile=TILE;
+    const canStand=(tx,tz)=>NpcSafety.passable(p.actor,tx*tile,tz*tile,'visitor');
     let pushX=0,pushZ=0;
     if(haz){
       const rx=x-haz.x,rz=z-haz.z,rd=Math.hypot(rx,rz)||1;
       const want=Math.max(0,(haz.kind==='fire'?3.8:2.7)-rd);
-      if(want>0){
+      if(want>0&&haz.kind==='fire'){
+        const d=Math.min(2.4,want);
+        pushX=haz.dx*d;pushZ=haz.dz*d;
+      }else if(want>0){
         const baseA=Math.atan2(rz,rx), distTry=Math.min(2.4,want);
         for(const off of [0,.55,-.55,1.1,-1.1,1.65,-1.65]){
           const a=baseA+off;

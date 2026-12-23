@@ -2050,60 +2050,6 @@ function npcDestination(n){
 function isCleaningPoop(n){
   return !!(n && (n.state==='mop' || n.mopTarget || n.persona?.mop || n.serviceCrew));
 }
-// 主动远离明火、着火的同伴、即将爆炸的事故车：打断围观/拖地/撸鼠/坐姿，快速撤离。
-function npcAvoidFire(n,dt){
-  if(!n || n.dead || n.burning || n.onFire || n.launched || n.jetLift || n.rail)return false;
-  if(n.airportStaff && n.intercept)return false;
-  if(!NpcSafety.alerts(n))return false;
-  const threat=NpcSafety.warning(n,n.x,n.y);
-  if(!threat)return false;
-  const {rx,ry,minD,closest}=threat;
-  n.avoidingHazard=true;
-  n.fear=Math.max(n.fear||0,.58);
-  if(n.meeting)npcEndMeeting(n);
-  if(n.state==='watch'||n.state==='curious'||n.state==='notice'||n.state==='mop'||
-     n.state==='petgo'||n.state==='pet'||n.state==='shelter'){
-    n.state='walk';n.t=0;n.mopTarget=null;n.watchPt=n.watchSource=null;n.cameraman=false;n.shelter=null;
-  }
-  n.restT=0;n.activity=null;n.path=[];n.pathT=0;
-  if(!n.attention)npcLook(n,closest.x,closest.y,.15,.45);
-  if((n.avoidFireSayCd||0)<G.t){
-    n.avoidFireSayCd=G.t+6;
-    const pool=closest.kind==='car'?['车要炸了，快跑！','离那辆事故车远点！']:
-               closest.kind==='peer'?['他着火了，快躲开！','别被烧到了！']:
-               ['着火了！快闪开！','好烫，离远点！','着火了，别靠近！'];
-    const txt=pick(pool);
-    n.bubble={txt,life:2.0,max:2.0};
-    if(typeof TideSpeech!=='undefined')TideSpeech.npc(n,txt,'panic');
-  }
-  if(n.seatMix>0){
-    n.seatMix=Math.max(0,n.seatMix-7.5*dt);
-    if(n.seatMix>.35){n.vx*=Math.exp(-16*dt);n.vy*=Math.exp(-16*dt);return true;}
-  }
-  const baseAng=Math.hypot(rx,ry)>.0001?Math.atan2(ry,rx):(n.ang+Math.PI);
-  let bestAng=null,bestScore=-1e9;
-  for(const off of [0,.42,-.42,.85,-.85,1.3,-1.3,1.75,-1.75,2.35,-2.35,Math.PI]){
-    const a=baseAng+off,tx=n.x+Math.cos(a)*26,ty=n.y+Math.sin(a)*26;
-    if(!npcPassable(tx,ty,11))continue;
-    let score=Math.hypot(tx-closest.x,ty-closest.y)-Math.abs(off)*14;
-    if(G.fires && G.fires.length){
-      for(const f of G.fires){
-        if(f.sceneryOnly || f.floor!==n.floor)continue;
-        const d2=Math.hypot(tx-f.x,ty-f.y);
-        if(d2<110)score-=(110-d2)*1.5;
-      }
-    }
-    if(score>bestScore){bestScore=score;bestAng=a;}
-  }
-  const k=1-Math.exp(-dt*22);
-  if(bestAng==null){n.vx*=1-k;n.vy*=1-k;return true;}
-  // 警犬等巡逻单位使用岗位配置，没有行人的 def。
-  const speed=n.def?.speed??(n.role && typeof PATROL3!=='undefined'?PATROL3.roles[n.role]?.speed:null)??90;
-  const sp=minD<90?clamp(speed*1.85,132,180):clamp(speed*1.55,108,155);
-  n.vx+=(Math.cos(bestAng)*sp-n.vx)*k;
-  n.vy+=(Math.sin(bestAng)*sp-n.vy)*k;
-  return true;
-}
 // 保安或记仇目击者向附近巡逻警员或屋主喊话报信。
 function npcAlertAuthorities(n,x,y){
   if(!n || n.dead || n.rail || (n._tipAuthCd||0)>G.t || (G._npcTipAt||0)>G.t)return false;

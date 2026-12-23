@@ -32,17 +32,47 @@ function npcSafety(unit,query){
     n.x=fromX;n.y=fromY;n.vx=n.vy=0;
     n.path=[];n.pathT=0;
   }
+  // 距离均使用现有行为的像素单位。前探距离与体型有关，选路和受阻时的处理一致。
+  const profiles={
+    person:{fire:155,peer:145,car:220,step:26},
+    owner:{fire:135,peer:125,step:28,house:true},
+    cat:{fire:105,step:20},
+    visitor:{fire:155,step:26}
+  };
+  const turns=[0,.42,-.42,.85,-.85,1.3,-1.3,1.75,-1.75,2.35,-2.35,Math.PI];
   function warning(n,x,y,pad=0,role='person'){
-    let closest=null,minD=Infinity,rx=0,ry=0;
-    warningSources(n,x,y,role,(hx,hy,r,kind)=>{
+    const profile=profiles[role];
+    if(!query.alerts(n,profile))return null;
+    let closest=null,minD=Infinity,rx=0,ry=0,fires=null;
+    warningSources(n,x,y,profile,(hx,hy,r,kind)=>{
       const dx=x-hx,dy=y-hy,d=Math.hypot(dx,dy);
+      if(kind==='fire' && d<110+profile.step)(fires??=[]).push({x:hx,y:hy});
       if(d>=r+pad)return;
       const w=1/Math.max(role==='cat'?16:18,d);
       if(d>1){rx+=dx/d*w;ry+=dy/d*w;}
       else{rx-=Math.cos(n.ang)*w;ry-=Math.sin(n.ang)*w;}
       if(d<minD){minD=d;closest={x:hx,y:hy,r:r+pad,kind};}
     });
-    return closest&&{closest,minD,rx,ry};
+    return closest&&{closest,minD,rx,ry,fires};
   }
-  return {safePoint,canStand,canApproach,canWorkOn,canBoard,warning,enteringDanger,finishStep};
+  function escape(n,role='person',x=n.x,y=n.y){
+    const threat=warning(n,x,y,0,role);
+    if(!threat)return null;
+    const {rx,ry,closest,fires}=threat;
+    const angle=Math.hypot(rx,ry)>.0001?Math.atan2(ry,rx):n.ang+Math.PI;
+    const {step}=profiles[role];
+    let best=-Infinity,dx=0,dy=0;
+    for(const turn of turns){
+      const ux=Math.cos(angle+turn),uy=Math.sin(angle+turn);
+      const tx=x+ux*step,ty=y+uy*step;
+      let score=Math.hypot(tx-closest.x,ty-closest.y)-Math.abs(turn)*14;
+      if(fires)for(const f of fires){
+        score-=Math.max(0,110-Math.hypot(tx-f.x,ty-f.y))*1.5;
+      }
+      if(score<=best||!query.passable(n,tx,ty,role))continue;
+      dx=ux;dy=uy;best=score;
+    }
+    return {closest,minD:threat.minD,dx,dy};
+  }
+  return {safePoint,canStand,canApproach,canWorkOn,canBoard,warning,escape,enteringDanger,finishStep};
 }

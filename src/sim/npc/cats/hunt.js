@@ -236,11 +236,11 @@ function catHunt(territory,query){
     const n = Math.hypot(dirX,dirY)||1;
     let tvx = dirX/n*speed, tvy = dirY/n*speed;
     // 猫主动绕开明火；巡逻状态下也会避开脚前的污迹（追击/被引诱时保留踩滑玩法）。
-    const alarm=G.fires.length&&query.warning(c);
+    const alarm=query.escape(c);
     c.avoidingFire=!!alarm;
     if(alarm){
-      const speedAway=c.def.speed*1.35, length=Math.hypot(alarm.rx,alarm.ry)||1;
-      tvx=alarm.rx/length*speedAway;tvy=alarm.ry/length*speedAway;
+      const speedAway=c.def.speed*1.35;
+      tvx=alarm.dx*speedAway;tvy=alarm.dy*speedAway;
       c.path=[];
       if((c._fireHissCd||0)<G.t){
         c._fireHissCd=G.t+5;

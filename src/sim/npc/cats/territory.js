@@ -287,9 +287,9 @@ function catTerritories(places,site,query){
       const c=G.cats[i];
       if(c.dead && c.deadT<=0 && !inView(c.x,c.y)){G.cats.splice(i,1);continue;}
       if(c.x===c.safeX && c.y===c.safeY)continue;
-      const forced=c.forcedStep || c.avoidingFire || c.launched || c.slideT>0 || c.stun>0 || c.onFire;
+      const forced=c.forcedStep || c.launched || c.slideT>0 || c.stun>0 || c.onFire;
       const wild=c.chaos>0 && !c.spicy;
-      const driven=forced || !wild && (c.state==='chase' || c.state==='lured' && !c.laser);
+      const driven=forced || c.avoidingFire || !wild && (c.state==='chase' || c.state==='lured' && !c.laser);
       const routine=!driven && (wild || !c.returning || !c.displaced);
       if(forbidden(c.x/TILE,c.y/TILE) || routine && !canPatrol(c,c.x/TILE,c.y/TILE) ||
          !forced && query.enteringDanger(c)){

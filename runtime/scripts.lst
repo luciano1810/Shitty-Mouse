@@ -85,6 +85,7 @@ src/sim/npc/schedule.js
 src/app/npc/dialogue.js
 src/app/npc/street.js
 src/app/npc/cleanup.js
+src/app/npc/avoidance.js
 game/npc.js
 game/events.js
 src/sim/environment/weather.js

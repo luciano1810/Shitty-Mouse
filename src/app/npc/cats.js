@@ -10,7 +10,7 @@ const CatQueries={
   trainAt:BAYTRACK.trainAt,deckZone:CITYDECK.catZone,
   hit:catGetHit,onRoad:catOnRoad,crossing:chasingAcrossRoad,trafficImpact,playerSkid,
   contact:Stains.contact,slide:startSlide,chain:slideChain,slipTime:transitSlipTime,
-  warning:c=>NpcSafety.warning(c,c.x,c.y,0,'cat'),
+  escape:c=>NpcSafety.escape(c,'cat'),
   enteringDanger:c=>NpcSafety.enteringDanger(c,c.safeX,c.safeY),
   canEnter:(c,p)=>NpcSafety.canBoard(c,p.x,p.y,p.h,'metro'),
   special:(c,dt)=>Antics.catStep(c,dt),

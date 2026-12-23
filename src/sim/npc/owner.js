@@ -720,9 +720,9 @@ function householdBehavior(world,actions){
     return false;
   }
   function ownerAvoidFire(o, dt){
-    const threat=safety.warning(o,o.x,o.y,0,'owner');
+    const threat=safety.escape(o,'owner');
     if(!threat)return false;
-    const {rx,ry,closest}=threat;
+    const {dx,dy}=threat;
     if (o.state === 'mop' || o.state === 'routine') setOwnerState(o, 'patrol');
     o.anger = clamp((o.anger || 0) + dt * 0.25, 0, 1);
     if ((o.avoidFireSayCd || 0) < G.t){
@@ -731,22 +731,7 @@ function householdBehavior(world,actions){
       o.bubble = { txt, life: 2.0, max: 2.0 };
       addText(o.x, o.y - 34, txt, '#ff9a6a', 12);
     }
-    const baseAng = Math.hypot(rx, ry) > 1e-4 ? Math.atan2(ry, rx) : (o.ang + Math.PI);
-    let bestAng = null, bestScore = -1e9;
-    for (const off of [0, .5, -.5, 1.0, -1.0, 1.5, -1.5, 2.2, -2.2, Math.PI]){
-      const a = baseAng + off, tx = o.x + Math.cos(a) * 28, ty = o.y + Math.sin(a) * 28;
-      const blocked = (contactWorld.ready)
-        ? contactWorld.blocked(tx, ty, 13, o.floor || 0, 1.42) : isBlockedAt(tx, ty, 13);
-      if (blocked || onRoad(tx, ty)) continue;
-      if (o.box && !G.inBuilding && (tx < o.box.x0*TILE - 40 || tx > (o.box.x1+1)*TILE + 40 ||
-          ty < o.box.y0*TILE - 40 || ty > (o.box.y1+1)*TILE + 40)) continue;
-      const sc = Math.hypot(tx - closest.x, ty - closest.y) - Math.abs(off) * 14;
-      if (sc > bestScore){ bestScore = sc; bestAng = a; }
-    }
-    if (bestAng != null){
-      const gx = o.x + Math.cos(bestAng) * 56, gy = o.y + Math.sin(bestAng) * 56;
-      moveToward(o, gx, gy, CFG.owner.patrolSpeed * 1.45, dt, 12);
-    }
+    if(dx || dy)moveToward(o,o.x+dx*56,o.y+dy*56,CFG.owner.patrolSpeed*1.45,dt,12);
     ownerSlipCheck(o);
     return true;
   }

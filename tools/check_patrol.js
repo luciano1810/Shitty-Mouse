@@ -68,7 +68,7 @@
     if(role!=='drone'){
       assert.ok(u.state==='patrol' && u.walkSpeed>0);
       const fires=G.fires;
-      G.fires=[{x:u.x-45,y:u.y,floor:0,scope:'street',base:0,r:18}];
+      G.fires=[{x:u.x-45,y:u.y,floor:0,scope:'street',base:0,r:18,life:3}];
       npcIndexPeople();
       const fleeing={...u,vx:0,vy:0};
       assert.ok(npcAvoidFire(fleeing,dt),role+' must avoid a vehicle fire');
