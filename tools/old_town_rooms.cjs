@@ -17,9 +17,9 @@ function cells(x,y,w,h,visit){
 // street traffic or other random spawns enter the baseline or the comparison.
 function readWorld(){
   const context=vm.createContext({G:{floor:0,inBuilding:false},window:{addEventListener(){}},
-    FLOOR1_Y:3.2,CITY3D:{catalog:new (require('../src/worldgen/buildings/catalog.js'))()},CONTACT3:{}, // Select the actual 3D forecourt, parking and entrance rules.
+    FLOOR1_Y:3.2,CITY3D:{COLS:99,ROWS:94,roadSpansX:[],roadSpansY:[],allBuildings:[],LEGACY:{x1:98,y1:93},catalog:new (require('../src/worldgen/buildings/catalog.js'))()},CONTACT3:{}, // Select the actual 3D forecourt, parking and entrance rules.
     clamp:(v,lo,hi)=>Math.min(hi,Math.max(lo,v))});
-  for(const file of ['map.js','designs.js','house.js','../src/worldgen/buildings/special/oldtown/blocks.js','npc.js','oldstairs3d.js']){
+  for(const file of ['../src/sim/world/grid.js','../src/app/world/terrain.js','../src/worldgen/oldtown.js','designs.js','house.js','../src/worldgen/buildings/special/oldtown/blocks.js','oldstairs3d.js']){
     const filename=path.join(__dirname,'../game',file);
     vm.runInContext(fs.readFileSync(filename,'utf8'),context,{filename});
   }

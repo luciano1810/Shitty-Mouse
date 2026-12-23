@@ -16,11 +16,6 @@
    所以不会出现老鼠自己往反方向跑的情况。
    ========================================================= */
 
-/* ---------- 格子级工具 ---------- */
-function tileBlocked(cx, cy){
-  return BLOCK.has(tileFloorKind(cx,cy));
-}
-
 /* 以格子中心为准，半径 r 的圆能不能站在 (wx, wy) */
 function canStand(wx, wy, r){
   return !isBlockedAt(wx, wy, r);
@@ -164,7 +159,7 @@ function useSpotFor(t, r){
   let box = null;
   if (t.kind === 'stairs' || t.kind === 'pipe' || t.kind === 'hole'){
     // 有实体几何的楼梯和管道要站在边沿，原俯视版仍以中心为使用位。
-    if(CONTACT3.ready)box=CONTACT3.sourceBox(ref);
+    if(contactWorld.ready)box=contactWorld.sourceBox(ref);
     if(!box)return { x: t.x, y: t.y };
   }
   if (t.kind === 'source'){
@@ -220,8 +215,8 @@ function sourceBox(src){
     if (!o.src || o.src !== src.key) continue;
     if (Math.abs(o.x + (o.w>>1) - src.tx) > 1) continue;
     if (Math.abs(o.y + (o.h>>1) - src.ty) > 1) continue;
-    if(CONTACT3.ready){
-      const rect=CONTACT3.sourceBox(o);
+    if(contactWorld.ready){
+      const rect=contactWorld.sourceBox(o);
       if(rect)return rect;
     }
     return {

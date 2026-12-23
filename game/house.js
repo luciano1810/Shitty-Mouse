@@ -12,10 +12,6 @@
 const ATTIC_GRID = [];
 const ATTIC_OBJS = [];
 
-/* 局部坐标 → 世界格 */
-function HX(lx){ return HOUSE.dx + lx; }
-function HY(ly){ return HOUSE.dy + ly; }
-
 function buildHouseGround(g){
   /* ---- 外墙：北墙 + 西墙 ----
      街区最外一圈本来是人行道；房子要贴着自己的地界，

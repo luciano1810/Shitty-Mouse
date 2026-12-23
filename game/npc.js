@@ -594,21 +594,6 @@ function spawnNPC(kind, tx, ty, opts){
   };
 }
 
-/* 建图期间也要能安全查格子（不依赖 G.floor）。
-   建图时 CURRENT_GRID 指向正在写的那张，写完之后才落到 MAP 上。 */
-function staticGrid(){
-  if (G.inBuilding) return MAP[0].grid;
-  return (typeof CURRENT_GRID !== 'undefined' && CURRENT_GRID) ? CURRENT_GRID : MAP[0].grid;
-}
-function isBlockedTileStatic(cx, cy){
-  return BLOCK.has(tileFloorKindStatic(cx,cy));
-}
-function tileFloorKindStatic(cx, cy){
-  if(cx<0 || cy<0)return coastBounds && !G.inBuilding ? coastBounds.cell(cx,cy) : '#';
-  const g=staticGrid();
-  return g && g[cy] && g[cy][cx] || '#';
-}
-
 /* 生成：超市里有顾客/店员/厨师/保安，人行道上有路人/上班族/快递员/夜跑者/游客/醉汉，
    住宅门口有人，公园有大爷、小孩、夜跑者和醉汉。
    位置与身份都用固定种子：每局同一条街、同一批人，验收可复现。 */
