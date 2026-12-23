@@ -671,6 +671,33 @@
     const next=DistrictPlay.debugSpawn('oldtown','hygiene_award',{x:award.x,y:award.y});
     assert.ok(next.mesh.cart.geometry===detail&&next.mesh.cart!==award.mesh.cart,'共用几何，动画状态独立');
     assert.ok(!award.mesh.parent&&award.npcs.every(n=>!G.npcs.includes(n)),'退场释放模型挂载和原名单中的角色');
+    // 试吃可以从路边发现，但不能贴着玩家或摆进车道。
+    const tasting=EVENTS.find(e=>e.id==='tasting');
+    const foodsBefore=G.foods;
+    G.foods=[];
+    rat.x=39.5*TILE;
+    let spots=[];
+    for(let z=7.5;z<90&&spots.length<2;z+=4){
+      rat.y=z*TILE;
+      spots=SpawnSites.samples();
+    }
+    assert.ok(tasting.when({spots}),'老城路旁能找到试吃空地');
+    Encounters.reset();Encounters.update(dt);
+    assert.ok(!tasting.when(eventScene()),'传送当帧不能在身边刷新试吃');
+    G.t+=7;SpawnView.remember(all,G.t);
+    assert.ok(!tasting.when(eventScene()),'视野内没有试吃落点');
+    SpawnView.remember(away,G.t+.5);
+    assert.ok(!tasting.when(eventScene()),'刚转过身也不能补刷');
+    G.t+=3;SpawnView.remember(away,G.t);
+    const scene=eventScene();
+    assert.ok(tasting.when(scene));
+    tasting.apply(scene);
+    assert.equal(G.foods.length,2);
+    for(const f of G.foods){
+      assert.ok(!SpawnSites.road(f.x/TILE,f.y/TILE));
+      assert.ok(Math.hypot(f.x-rat.x,f.y-rat.y)>3*TILE);
+    }
+    G.foods=foodsBefore;
     // Move the sampling area entirely outside the map. No fallback to invalid terrain.
     rat.x=rat.y=1e6*TILE;
     assert.equal(WorldEncounters.debugSpawn('street_claw_machine'),null);

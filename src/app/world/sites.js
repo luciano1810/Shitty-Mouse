@@ -23,7 +23,7 @@ const SpawnSites=(()=>{
     return (px,py,yaw=0)=>{
       const x=px/TILE,z=py/TILE;
       const b=bounds(shape,x,z,yaw);
-      const h=space===street?CITYGAME.groundYAt(px,py):CITYGAME.floorBaseY();
+      const h=space===street?CITYGAME.groundYAt(px,py):G.floor?FLOOR1_Y:CITYGAME.floorBaseY();
       return free(b,v,margin,h,space)&&walkable(x,z,14);
     };
   }
@@ -83,6 +83,23 @@ const SpawnSites=(()=>{
     }
     return null;
   }
-  return {road,interior,pullout,street:shape=>fits(shape,street,14),
+  // 小份食物只放在能走过去、视野外且与玩家同层的地方。候选不占随机序列。
+  function samples(){
+    const inside=G.inBuilding||G.floor;
+    const test=fits({left:-.15,right:.15,back:-.15,front:.15,top:.55},inside?room:street,3);
+    const points=[];
+    for(let i=0;i<16;i++){
+      const angle=rat.ang+i*TAU/16;
+      for(const radius of [4,6]){
+        const x=rat.x+Math.cos(angle)*radius*TILE,y=rat.y+Math.sin(angle)*radius*TILE;
+        if(!test(x,y)||!lineOfSight(rat.x,rat.y,x,y))continue;
+        if(inside&&!safeSurface(x/TILE,y/TILE,G.floor?FLOOR1_Y:CITYGAME.floorBaseY(),WRECK3.layer()))continue;
+        points.push({x,y});
+        break;
+      }
+    }
+    return points;
+  }
+  return {road,interior,pullout,samples,street:shape=>fits(shape,street,14),
     pedestrian:()=>fits({left:-.28,right:.28,back:-.28,front:.28,top:1.9},street,5)};
 })();

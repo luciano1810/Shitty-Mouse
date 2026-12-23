@@ -8,7 +8,7 @@
   const badge=id=>Casebook.snapshot().badges.find(r=>r.id===id);
   const district=id=>Casebook.snapshot().challenges.find(c=>c[0]===id)[3];
   const task=id=>{G.quest={id,stage:0,progress:0,done:false};G.questHold=0;};
-  const clean=()=>{rat.inv=30;rat.hidden=rat.dashT=rat.cd=rat.slack=0;G.evt=null;G.evtNext=999;G.evtT=0;clearEventState();};
+  const clean=()=>{rat.inv=30;rat.hidden=rat.dashT=rat.cd=rat.slack=0;G.evt=null;G.evtNext=999;G.evtT=0;};
   const move=(x,z)=>{rat.x=x*TILE;rat.y=z*TILE;rat.vx=rat.vy=0;rat.path=[];};
   const target=(p,u,v)=>{move(p.x0+u,p.y0+v);C3.snap();};
   function correctLedger(){

@@ -17,7 +17,7 @@ function resetSimulation(burrow,weather){
   G.tvT = 0; G.washT = 0; G.quietT = 0; G.lampBoost = 0;
   G.hitStop = 0; G.chainBonus = 0;
   G.shake = 0; G.shakeT = 0; G.flash = 0;
-  G.evt = null; G.evtT = 0; G.evtNext = rnd(9,14); clearEventState();
+  G.evt = null; G.evtT = 0; G.evtNext = rnd(9,14);
 
   G.fires = [];
   G.fireCount = 0; G.fireGlow = 0;
@@ -88,8 +88,4 @@ function resetPlayer(){
   rat.gutTypes = ['cheese'];
   rat.pouch=0;rat.usedPouchUntil=-1;
   rat.trail = [];
-}
-
-function clearEventState(){
-  G.evtQuiet=0;
 }

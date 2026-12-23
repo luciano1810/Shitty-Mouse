@@ -166,7 +166,9 @@ src/app/npc/update.js
 src/app/npc/shelter.js
 src/app/player/food.js
 src/app/items/search.js
-game/events.js
+src/sim/encounters/timed.js
+src/content/encounters/timed.js
+src/app/encounters/timed.js
 src/sim/environment/weather.js
 src/app/weather.js
 src/sim/world/surface.js

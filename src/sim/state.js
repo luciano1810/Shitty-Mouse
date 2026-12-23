@@ -19,7 +19,7 @@ const G = {
   tvT:0, washT:0, quietT:0, lampBoost:0,
   hitStop:0, chainBonus:0,
   evt:null, evtT:0, evtNext:22,
-  evtRain:0, evtQuiet:0,
+  evtRain:0,
   shake:0, shakeT:0, flash:0,
 
   /* ---- 新增统计 ---- */

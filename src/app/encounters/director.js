@@ -1,9 +1,14 @@
 // Directors keep their own clocks, cooldowns, probability tables and scene roots.
 const Encounters=(()=>{
   'use strict';
-  let streetAt=Infinity,prevX,prevY;
+  let readyAt=Infinity,prevSpace,prevX,prevY;
   const {gap,now,tell,emitNews,local,visible,playing,available,groundAt,isRoad,openSpot}=StreetScene;
-  const streetReady=()=>now()>=streetAt;
+  function arrived(space){
+    return space!==prevSpace||Math.hypot(rat.x-prevX,rat.y-prevY)>16*TILE;
+  }
+  // 定时效果在本帧的奇遇更新前结算，传送当帧也要核对所在空间。
+  const ready=()=>now()>=readyAt&&!arrived(WRECK3.layer());
+  const streetReady=()=>!G.inBuilding&&!G.floor&&ready();
   const nearbyPeople=(x,y,r)=>NpcRoster.nearby(x,y,r,local,G.npcs,G.owners);
   const nearbyCats=(x,y,r)=>NpcRoster.nearby(x,y,r,local,G.cats);
   const nearbyPursuers=(x,y,r)=>NpcRoster.nearby(x,y,r,local,G.pursuit.units);
@@ -71,16 +76,17 @@ const Encounters=(()=>{
       }
     };
   }
-  function reset(){streetAt=Infinity;}
+  function reset(){readyAt=Infinity;}
   function update(dt){
     // 进门、出站和远距离传送后留出观察时间。原有现场照常推进。
-    if(G.inBuilding||G.floor||G.inPipe||G.inHole||!visible())streetAt=Infinity;
+    if(G.inPipe||G.inHole||G.fall||!visible())reset();
     else{
-      if(streetAt===Infinity||Math.hypot(rat.x-prevX,rat.y-prevY)>16*TILE)streetAt=now()+4;
-      prevX=rat.x;prevY=rat.y;
+      const space=WRECK3.layer();
+      if(readyAt===Infinity||arrived(space))readyAt=now()+(G.inBuilding?6:4);
+      prevSpace=space;prevX=rat.x;prevY=rat.y;
     }
     DistrictPlay.update(dt);
     WorldEncounters.update(dt);
   }
-  return {register,reset,update};
+  return {register,reset,update,ready};
 })();
