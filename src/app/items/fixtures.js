@@ -88,22 +88,20 @@ const CityFixtures=(()=>{
       msg='藏好了 · 暂时安全';
     }else if(kind==='hydrant'){
       const pt={x:a.wx/TILE,z:a.wz/TILE,base:0,scope:'street'};
-      if(typeof CITYDAMAGE!=='undefined'){
-        CITYDAMAGE.addGeyser(pt,true,15);
-        CITYDAMAGE.addWetZone(pt,6.0,22);
-      }
-      if(typeof TideWorldSystems!=='undefined')TideWorldSystems.onWetSpread(pt.x,pt.z,0,6.0,'street',true);
+      CITYDAMAGE.addGeyser(pt,true,15);
+      CITYDAMAGE.addWetZone(pt,6.0,22);
+      TideWorldSystems.onWetSpread(pt.x,pt.z,0,6.0,'street',true);
       G.washT=Math.max(G.washT||0,8);
       bookIncident('hydrantFlood',null,{at:pt});
       msg='消防栓爆喷！路面水滑且冲飞追兵！';
     }else if(kind==='phone'){
-      if(typeof TideWorldSystems!=='undefined')TideWorldSystems.addAttract(a.wx/TILE,a.wz/TILE,'street','phone',18,12,'电话亭铃声大作');
+      TideWorldSystems.addAttract(a.wx/TILE,a.wz/TILE,'street','phone',18,12,'电话亭铃声大作');
       signal(kind,a.wx,a.wz);
       msg='叮铃铃——吸引附近路人与猫走来！';
     }else if(kind==='cone' || kind==='bike'){
       const pt={x:a.wx/TILE,z:a.wz/TILE,base:0,scope:'street'};
-      if(typeof CITYDAMAGE!=='undefined')CITYDAMAGE.addFallenObstacle(pt,true,{r:kind==='bike'?1.55:1.15,heavy:false,life:120});
-      if(typeof TideWorldSystems!=='undefined')TideWorldSystems.spawnLoose(kind==='bike'?'can':'cone',pt.x,0,pt.z,'street',1,3.2);
+      CITYDAMAGE.addFallenObstacle(pt,true,{r:kind==='bike'?1.55:1.15,heavy:false,life:120});
+      TideWorldSystems.spawnLoose(kind==='bike'?'can':'cone',pt.x,0,pt.z,'street',1,3.2);
       signal(kind,a.wx,a.wz);
       msg=kind==='bike'?'整排单车哗啦倒下挡住通道！':'路锥踢飞挡在路边！';
     }else{
@@ -145,7 +143,7 @@ const CityFixtures=(()=>{
     n.asked=(n.asked||0)+1;
     npcLook(n,rat.x,rat.y,.56,1.6);
     n.bubble={txt:line,life:2.6,max:2.6};
-    if(typeof TideSpeech!=='undefined')TideSpeech.npc(n,line,'talk');
+    TideSpeech.npc(n,line,'talk');
     UI3.toast((plan.level+1)+'F '+role+'「'+line+'」','info');
     return true;
   }

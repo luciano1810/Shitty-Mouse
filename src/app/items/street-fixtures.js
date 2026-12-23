@@ -624,7 +624,7 @@ const CITYACT=(()=>{
     return true;
   };
   api.outdoorRecs = function(){ ensureOutdoor(); return outdoorRecs; };
-  api.indoorRecs = function(){ return indoor.recs; };
+  api.indoorRecs=()=>indoor.plan===CITYGAME.current()?.plan?indoor.recs:[];
   api.toppleRec = function(rec, dir){
     if (!rec || rec.broken || rec.toppled) return false;
     rec.needsNpcRepair = true;
