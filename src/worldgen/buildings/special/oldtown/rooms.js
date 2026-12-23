@@ -89,7 +89,6 @@ function buildHouseGround(g){
 }
 
 function buildHouseAttic(g){
-  const W33 = HOUSE.iw, H15 = HOUSE.ih;
   /* ---- 房间（二楼） ---- */
   carve(g, HX(1),  HY(1),  11, 7, 'w');    // 储藏间
   carve(g, HX(13), HY(1),  12, 7, 'b');    // 晾衣区

@@ -49,7 +49,7 @@ function hubAccess(c,check,ferry){
     'atlas wing alignment',wing);
   check(port.land===m.y0+m.d&&Math.abs(port.x-m.axis)<port.half,'atlas pier alignment',m.axis,port);
   // These two clipping rectangles are also the physical lift and stair wells
-  // in cityplan3d.makeAccess. The stair treads follow the shaft's own axes.
+  // in stationApproachesPlan.makeAccess. The stair treads follow the shaft's own axes.
   return {wing,wingArea:+m.wingArea.toFixed(2),lift:core(1.38,-1.37,1.37),stairs:core(1.56,2.99,8.19),
     transitHull:m.transitHull.map(local),platform,garden:m.garden.map(local),gardenGate,gardenStops,
     gardenArea:+m.gardenArea.toFixed(2),

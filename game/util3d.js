@@ -1,24 +1,3 @@
-/* =========================================================
-   util3d —— 3D 模式的基础层（无外部资源，全部程序化）
-   ---------------------------------------------------------
-   坐标约定（全项目统一，所有 js3d 模块必须遵守）：
-     模拟层坐标是像素：rat.x / rat.y，0..W / 0..H
-     3D 世界：X 向东，Z 向南，Y 向上，1 单位 = 1 格 = TILE(40px)
-       x3 = px / 40
-       z3 = py / 40
-     地面 y = 0；二层阁楼地面 y = 3.2
-   所有模型、道具、特效都以「格」为单位建模。
-   ========================================================= */
-
-const U3 = 1 / 40;
-const TILE3 = 1;
-const FLOOR2_Y = 0;          // 一楼
-const FLOOR1_Y = 3.20;       // 二楼阁楼
-const WORLD_W = 99, WORLD_H = 94;
-
-const w3x = px => px * U3;
-const w3z = py => py * U3;
-const w3px = x => x / U3;
 
 // 将水平楼板按井道的实际边界切成互不重叠的矩形。坐标均为世界格的边线。
 function slabPanels3(x0,z0,x1,z1,openings,emit){
@@ -579,10 +558,6 @@ function disposeObject(obj){
 }
 
 /* 供 worker 使用的导出 */
-window.U3 = U3; window.TILE3 = TILE3;
-window.FLOOR2_Y = FLOOR2_Y; window.FLOOR1_Y = FLOOR1_Y;
-window.WORLD_W = WORLD_W; window.WORLD_H = WORLD_H;
-window.w3x = w3x; window.w3z = w3z; window.w3px = w3px;
 window.hash3 = hash3; window.rng3 = rng3;
 window.clamp3 = clamp3; window.lerp3 = lerp3;
 window.PAL3 = PAL3;

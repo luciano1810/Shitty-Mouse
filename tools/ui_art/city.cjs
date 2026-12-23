@@ -1,10 +1,9 @@
 // Use the same city data as the Godot scene. This module only exposes
 // the vectors for the desktop pattern and station names in map_type.png.
 'use strict'
-const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path')
+const fs=require('node:fs'),path=require('node:path')
 const read=(p)=>fs.readFileSync(path.resolve(__dirname,'../..',p),'utf8')
-const pieces=['src/core/math','src/worldgen/transit/rail/stations','src/worldgen/buildings/catalog','src/worldgen/buildings/special/marina/form','src/worldgen/geography','src/worldgen/roads/airport','runtime/deeds','runtime/lots','game/cityplan3d']
-const city=vm.runInNewContext(pieces.map(p=>read(p+'.js')).join('\n;\n')+'\n;CITY3D',{console})
+const city=require('../checks/city.cjs').city()
 // Glyph indices are stable even when a route changes station order. Follow
 // the renderer's grid, then check it against the currently generated city.
 const definition=read('ui/atlas.gd').match(/^const\s+PLATE_NAMES\s*=\s*(\[.*\])\s*$/m)

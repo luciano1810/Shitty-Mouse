@@ -11,8 +11,6 @@
    承重墙是可破坏的：格子里的 '#' 也能被打穿。
    ========================================================= */
 
-const TILE = 40;
-
 let COLS, ROWS, W, H, coastBounds, legacyEdge, roadGrid;
 let contactWorld;
 

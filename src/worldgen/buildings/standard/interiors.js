@@ -211,11 +211,6 @@ const FloorPlans=(()=>{
     if (program === 'roof') return 'ROOF';
     return level === 0 ? 'G' : String(level + 1);
   }
-  function gridRow(w, ch){
-    const row = new Array(w);
-    for (let i = 0; i < w; i++) row[i] = ch;
-    return row;
-  }
   function newGrid(w, h, floorChar){
     const g = [];
     for (let y = 0; y < h; y++){
@@ -1588,7 +1583,6 @@ const FloorPlans=(()=>{
   /* ---------- 布局：走廊、核心筒、房间、特征房间 ---------- */
   function buildLayout(plan, building, rec, rng){
     const w = plan.w, h = plan.h, g = plan.grid;
-    const floorChar = PROGRAMS[plan.program].floor;
     /* 入口位置先算出来：核心筒要避开西/东入口的内侧格。 */
     const ent = entranceInfo(plan, building);
     plan.entrance = ent;

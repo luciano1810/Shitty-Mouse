@@ -123,3 +123,4 @@ const newBayRoads=(()=>{
   }
   return {basement,pavingAreas,paving,walks,site,plaza,replaced,noFoot,customers,routes,portals,cover,grade,network,parked,ground,project,ramp};
 })();
+if(typeof module!=='undefined')module.exports=newBayRoads;

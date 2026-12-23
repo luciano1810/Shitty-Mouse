@@ -2,11 +2,10 @@
    布置单独记录完整占地，不能拿格子是否阻挡角色来判断还有没有位置。 */
 function outdoorLayout(g, x0, y0, x1, y1) {
   const placed = [];
-  const city = typeof CITY3D === 'undefined' ? null : CITY3D;
   return function place(kind, x, y, w=1, h=1, gap=1, extra){
     if(x <= x0 || x+w > x1 || y <= y0 || y+h > y1) return false;
     for(let j=y; j<y+h; j++) for(let i=x; i<x+w; i++){
-      if(occupied(i,j) || g[j][i]==='=' || city?.stationApproachAt?.(i+.5,j+.5)) return false;
+      if(occupied(i,j) || g[j][i]==='=' || CITY3D.stationApproachAt(i+.5,j+.5)) return false;
     }
     for(const p of placed){
       const dx=Math.max(p.x-(x+w),x-(p.x+p.w),0);

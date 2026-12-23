@@ -35,15 +35,20 @@ function validate(m) {
       'Release depends on editor diagnostic '+label+' ('+dep.path+')');
     return dep;
   }
-  // The two layers already extracted from the scene have no legacy exceptions.
+  // Same-layer imports are allowed. Data goes into the app before world assembly.
+  const layers = {
+    core: ['core'],
+    sim: ['core','sim'],
+    worldgen: ['core','sim','worldgen']
+  };
   // Check deferred references as well as initializers, including typeof/window probes.
   for (const r of records) {
     const layer=r.path.split('/');
-    if (layer[0]!=='src' || !['core','sim'].includes(layer[1])) continue;
+    if (layer[0]!=='src' || !layers[layer[1]]) continue;
     for (const name of [...r.deps,...r.runtime,...r.optional]) {
       if (name==='module') continue;
       const dep=providers.get(name)?.path;
-      requireOk(dep?.startsWith('src/core/') || layer[1]==='sim' && dep?.startsWith('src/sim/'),
+      requireOk(layers[layer[1]].some(dir=>dep?.startsWith('src/'+dir+'/')),
         'Forbidden layer dependency '+r.path+' -> '+name+' ('+(dep||'external')+')');
     }
   }
