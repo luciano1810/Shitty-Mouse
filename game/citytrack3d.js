@@ -516,16 +516,6 @@ const BAYTRACK=(function(){
     stains.push({...loc,poo,at:clock});
     if(stains.length>96)stains.shift().poo.expired=true;
   }
-  function runningTime(t,dt){
-    if(t.approachingGap&&!t.disabled)return t.stop?0:dt*.78;
-    const f=fault(t.line);
-    if(f)return t.stop?0:dt*clamp(1-(clock-f.at)/1.18,0,1);
-    const a=t.slide;
-    if(!a)return dt;
-    const u=clamp((clock-a.start)/a.duration,0,1);
-    return dt*(1-(a.severe ? .31*u : .24*Math.sin(Math.PI*u)));
-  }
-
   // 里程取自连续两帧。检查同一股道上实际跨过污物的轮轴，车头探出、停车
   // 候客、隔壁列车及暂停都不触发。小于一帧的接触也只按先到的那一轴计算。
   const axles=[];
@@ -873,6 +863,6 @@ const BAYTRACK=(function(){
       structures:[...structures.values()].reduce((n,p)=>n+p.length,0)};
   }
   return {build,record,recordStructure,hideItem,breachEdge,collapseSpan,collapsePier,collapseStationTrack,addStationRuin,blastAt,gapAt,
-    runningTime,stair,walk,drop,
+    get clock(){return clock;},stair,walk,drop,
     update,trainAt,hold,fault,stationFault,reset,stats,trackInfo,status};
 })();

@@ -1969,8 +1969,7 @@ const BAYRAIL = (function(){
       if(t.disabled)continue;
       t.prevS=t.leg && !t.justReset?t.s:NaN;
       t.justReset=false;
-      const run=BAYTRACK.runningTime(t,elapsed);
-      RailTrain.advance(t,run,time,BAYTRACK.fault(t.line),active?.train===t,physical);
+      const run=RailTrain.advance(t,elapsed,time,BAYTRACK.fault(t.line),active?.train===t,physical,BAYTRACK.clock);
       placeTrain(t,state.player);
       if(elapsed)t.speed*=run/elapsed;
     }

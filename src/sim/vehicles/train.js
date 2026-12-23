@@ -2,9 +2,17 @@
 // open 只表示允许登乘。疏散时只提高 door，不接受新乘客。
 const RailTrain=(()=>{
   const {dwell,accel}=RailService;
-  const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   const sideOf=t=>(t.stop?.island?-1:1)*(t.leg.turn?-t.dir:t.dir);
-  function advance(t,run,time,fault,occupied,physical){
+  function runningTime(t,dt,clock,f){
+    if(t.approachingGap&&!t.disabled)return t.stop?0:dt*.78;
+    if(f)return t.stop?0:dt*clamp(1-(clock-f.at)/1.18,0,1);
+    const a=t.slide;
+    if(!a)return dt;
+    const u=clamp((clock-a.start)/a.duration,0,1);
+    return dt*(1-(a.severe ? .31*u : .24*Math.sin(Math.PI*u)));
+  }
+  function advance(t,dt,time,fault,occupied,physical,lastClock){
+    const run=runningTime(t,dt,lastClock,fault);
     t.clock+=run;
     const now=(t.clock+t.phase)%t.period;
     t.cycle=Math.floor((t.clock+t.phase)/t.period);
@@ -26,6 +34,7 @@ const RailTrain=(()=>{
     // 停运时不再接受上车。已在别的列车中的玩家等车停稳后能从原车门疏散。
     const evacuate=fault && occupied;
     if(evacuate)t.door=clamp((time-fault.at-1.18)/.56,0,1);
+    return run;
   }
   return {advance,sideOf};
 })();
