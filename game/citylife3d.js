@@ -9,15 +9,6 @@ const CL3 = (function(){
 
   /* ---------------- 规模 / 半径 ---------------- */
   // 全域统一车流：车辆在全城路网持续随机行驶，数量与分布随城市时段/早晚高峰变化。
-  const STREET_CARS = 560;
-  const HIGHWAY_CARS = 220;
-  const MAX_CARS = STREET_CARS + HIGHWAY_CARS;
-  const WARM_PED_SLOTS = 58;
-  // 远景复用同一套模型，额外槽位只绘制有独立模拟对象的市民。
-  const PED_CAPACITY = WARM_PED_SLOTS + 384;
-  const MAX_PETS = 14;
-  const MAX_BENCH = 48;
-  const MAX_STOPS = 14;
 
   /* ---------------- 统一车流规划 ---------------- */
   const TRAFFIC_PLAN_INTERVAL = 0.22;
@@ -57,16 +48,12 @@ const CL3 = (function(){
   const LANE_OFF = 0.75;
 
   const STREET_Y = 0.045;
-  const WALK_Y = 0.152;
   const OPEN_Y = 0.055;
+  const {HIGHWAY_CARS, MAX_BENCH, MAX_CARS, PED_CAPACITY, STREET_CARS, WALK_Y} = StreetCapacity;
   let S = null;
 
   const {clamp, dist, dist2, hashStr, lerp, mulberry32, num, wrap} = CityMath;
   const {ROAD_CLASS_INFO, buildHighwayLoops, buildPolyNetwork, buildWalkPaths, highwayAt, laneOf, lanePos, polyAt, projectOnLine} = LaneGraph;
-  function pick(arr, rng){
-    if (!arr || !arr.length) return null;
-    return arr[(rng() * arr.length) | 0];
-  }
   function angleDiff(a, b){
     let d = (b - a + PI) % TAU;
     if (d < 0) d += TAU;
@@ -79,319 +66,6 @@ const CL3 = (function(){
   const _pB = { x: 0, z: 0, y: 0, dx: 0, dz: 1, yaw: 0, seg: 0 };
   const _pC = { x: 0, z: 0, y: 0, dx: 0, dz: 1, yaw: 0, seg: 0 };
   const _pD = { x: 0, z: 0, y: 0, dx: 0, dz: 1, yaw: 0, seg: 0 };
-
-  /* ---------------- 临时对象（build 时初始化） ---------------- */
-  let Y_AXIS = null, X_AXIS = null, Z_AXIS = null;
-  let _qYaw, _qSwing, _qTmp, _qHead, _v, _sv, _m, _frustum, _proj, _sphere, _dir;
-  function ensureMath(){
-    if (Y_AXIS) return;
-    Y_AXIS = new THREE.Vector3(0, 1, 0);
-    X_AXIS = new THREE.Vector3(1, 0, 0);
-    Z_AXIS = new THREE.Vector3(0, 0, 1);
-    _qYaw = new THREE.Quaternion();
-    _qSwing = new THREE.Quaternion();
-    _qTmp = new THREE.Quaternion();
-    _qHead = new THREE.Quaternion();
-    _v = new THREE.Vector3();
-    _sv = new THREE.Vector3();
-    _m = new THREE.Matrix4();
-    _frustum = new THREE.Frustum();
-    _proj = new THREE.Matrix4();
-    _sphere = new THREE.Sphere(new THREE.Vector3(), 1);
-    _dir = new THREE.Vector3();
-  }
-
-  /* ---------------- 程序化贴图 ---------------- */
-  function busSignTexture(){
-    const c = document.createElement('canvas');
-    c.width = 256; c.height = 112;
-    const g = c.getContext('2d');
-    g.fillStyle = '#122838'; g.fillRect(0, 0, 256, 112);
-    g.strokeStyle = '#ffd68a'; g.lineWidth = 6; g.strokeRect(5, 5, 246, 102);
-    /* 公交车图标 */
-    g.fillStyle = '#ffd68a';
-    g.fillRect(26, 26, 92, 52);
-    g.fillStyle = '#122838';
-    g.fillRect(34, 34, 32, 22);
-    g.fillRect(72, 34, 38, 22);
-    g.fillStyle = '#ffd68a';
-    g.fillRect(34, 60, 70, 8);
-    g.beginPath(); g.arc(48, 82, 9, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.arc(96, 82, 9, 0, Math.PI * 2); g.fill();
-    /* 文字 */
-    g.fillStyle = '#f4fbff';
-    g.font = '600 34px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
-    g.textBaseline = 'middle';
-    g.fillText('BUS', 136, 46);
-    g.fillStyle = '#8fe3ff';
-    g.font = '600 20px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif';
-    g.fillText('公交站', 136, 78);
-    const tex = new THREE.CanvasTexture(c);
-    tex.encoding = THREE.sRGBEncoding;
-    tex.anisotropy = 2;
-    return tex;
-  }
-
-  function radialTex(size, center, edge){
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = size;
-    const g = cv.getContext('2d');
-    const grd = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-    grd.addColorStop(0, center);
-    grd.addColorStop(0.55, center.replace(/[\d.]+\)$/, '0.45)'));
-    grd.addColorStop(1, edge);
-    g.fillStyle = grd;
-    g.fillRect(0, 0, size, size);
-    const t = new THREE.CanvasTexture(cv);
-    t.needsUpdate = true;
-    return t;
-  }
-
-  /* ---------------- 几何工具 ---------------- */
-  function paintGeo(g, color){
-    const c = (color && color.isColor) ? color : new THREE.Color(color);
-    const n = g.attributes.position.count;
-    const arr = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++){
-      arr[i * 3] = c.r;
-      arr[i * 3 + 1] = c.g;
-      arr[i * 3 + 2] = c.b;
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-    return g;
-  }
-  function boxGeo(w, h, d, color, x, y, z){
-    let g=Math.min(w,h,d)>.018&&Math.max(w,h,d)>.065
-      ? FORM3.bevel(w,h,d).clone() : new THREE.BoxGeometry(w,h,d);
-    if (x || y || z) g.translate(x || 0, y || 0, z || 0);
-    g = g.toNonIndexed();
-    return paintGeo(g, color);
-  }
-  function cylGeo(r, h, seg, color, x, y, z, axisX){
-    let g = new THREE.CylinderGeometry(r, r, h, seg);
-    if (axisX) g.rotateZ(PI / 2);
-    if (x || y || z) g.translate(x || 0, y || 0, z || 0);
-    g = g.toNonIndexed();
-    return paintGeo(g, color);
-  }
-  function sphereGeo(r, ws, hs, color, x, y, z){
-    let g = new THREE.SphereGeometry(r, ws, hs);
-    if (x || y || z) g.translate(x || 0, y || 0, z || 0);
-    g = g.toNonIndexed();
-    return paintGeo(g, color);
-  }
-  const mergeGeos=list=>MeshKit.merge(list,{withColor:true,dispose:true});
-
-  /* =========================================================
-     1. 车身与车轮（局部 +Z 向前，原点在轮胎接地面）
-     ========================================================= */
-  function buildBusGeo(){
-    const L=5.15,W=1.08,paint=[],trim=[],lights=[];
-    const shell='#ffffff',rubber='#20262f',dark='#2b424b',chrome='#a2abb3';
-    const box=(set,c,x,y,z,w,h,d)=>RIG.addPart(set,RIG.boxG(w,h,d),c,x,y,z);
-    const wheel={R:.218,tire:.133,track:.466,axles:[-L*.34,L*.26]};
-    // 车身侧裙只覆盖轴间以及前后悬，轮胎背后留出暗色轮舱。
-    box(trim,rubber,0,.343,0,.789,.301,L*.949);
-    RIG.addPart(paint,FORM3.loft('z',[
-      [-2.527,.453,.558,0,1.053],[-2.49,.515,.608,0,1.069],[-2.414,.534,.642,0,1.075],
-      [2.376,.534,.642,0,1.075],[2.467,.52,.628,0,1.073],[2.525,.455,.571,0,1.061]
-    ],24,.218,(i,x,y)=>{
-      const k=.94+.175*y;
-      return [k,k,k];
-    }),shell);
-    box(paint,shell,0,1.708,-.048,.96,.104,4.87);
-    box(trim,'#cbd0d0',0,1.811,-.609,.793,.191,1.43);
-    for(let j=-4;j<=4;j++)box(trim,rubber,0,1.905,-.61+j*.133,.676,.019,.048);
-    const [rear,front]=wheel.axles;
-    for(const s of [-1,1]){
-      for(const [a,b] of [[-2.397,rear-.236],[rear+.236,front-.236],[front+.236,2.392]]){
-        box(paint,'#e9e9e9',s*.479,.351,(a+b)/2,.103,.251,b-a);
-        box(trim,rubber,s*.494,.249,(a+b)/2,.078,.056,b-a);
-      }
-      // 同一批次内为每块侧玻璃单独压条，折门两扇带独立下窗和防夹胶条。
-      box(trim,rubber,s*.525,1.24,-.012,.033,.814,4.799);
-      box(trim,'#dad7c9',s*.526,.711,0,.028,.115,4.811);
-      for(let i=0;i<8;i++){
-        const z=-2.105+i*.595;
-        if(s===1&&(i===3||i===7)){
-          box(trim,rubber,s*.534,.954,z,.032,1.381,.574);
-          for(const d of [-1,1]){
-            box(trim,dark,.55,1.214,z+d*.134,.015,.714,.224);
-            box(trim,dark,.55,.591,z+d*.134,.015,.418,.224);
-          }
-          box(trim,'#e9b050',.55,.308,z,.019,.033,.551);
-        }else{
-          box(trim,dark,s*.54,1.22,z,.014,.676,.55);
-          box(trim,'#6b8791',s*.547,1.443,z,.01,.011,.548);
-        }
-      }
-      box(trim,rubber,s*.491,1.548,2.397,.151,.027,.109);
-      box(trim,rubber,s*.549,1.411,2.402,.041,.278,.092);
-      box(trim,chrome,s*.548,1.421,2.353,.036,.187,.015);
-      box(trim,rubber,0,.347,s*2.496,1.016,.134,.125);
-      box(trim,'#e8e1cc',0,.399,s*2.561,.226,.057,.017);
-      box(lights,'#ffe5bf',s*.368,.521,2.518,.198,.074,.041);
-      box(lights,'#f0482c',s*.411,.637,-2.523,.074,.238,.034);
-      box(lights,'#f8b656',s*.468,1.597,2.46,.049,.026,.051);
-      box(lights,'#f8b656',s*.532,.46,-1.65,.018,.032,.09);
-      box(lights,'#f8b656',s*.532,.46,.55,.018,.032,.09);
-      box(lights,'#ff3828',s*.468,1.62,-2.48,.055,.032,.03);
-      box(trim,rubber,s*.251,1.056,2.544,.388,.018,.016);
-      RIG.addSeg(trim,new THREE.Vector3(s*.184,.922,2.544),
-        new THREE.Vector3(s*.276,1.056,2.544),.008,.006,rubber,6);
-    }
-    for(let i=-1;i<=1;i++)box(trim,chrome,0,.52+i*.055,2.536,.42,.014,.014);
-    box(lights,'#ff3828',0,1.625,-2.528,.36,.032,.022);
-    box(trim,dark,0,1.177,2.517,.946,.846,.035);
-    box(trim,rubber,0,1.524,2.535,.939,.158,.018);
-    box(lights,'#ffbf68',0,1.514,2.546,.587,.048,.011);
-    box(trim,dark,0,1.279,-2.519,.883,.548,.035);
-    for(let j=0;j<5;j++)box(trim,rubber,0,.55+j*.069,-2.53,.654,.039,.027);
-    for(const part of trim){
-      if(part.c===dark)part.finish=SURFACE3.codes.glass;
-      else if(part.c===rubber)part.finish=SURFACE3.codes.rubber;
-    }
-    return {paint:RIG.bake(paint),trim:A3.bakeTrim(trim),lights:RIG.bake(lights),len:L,wid:W,mount:{side:.368,y:.521,nose:2.541},roof:1.91,wheel};
-  }
-
-  function buildCarGeos(){
-    const types={bus:buildBusGeo(),container:A3.carGeometry('container',4.15,1.04,true)};
-    for(const [k,g] of Object.entries(A3.fleet))types[k]=A3.carGeometry(k,g.len,g.wid,true);
-    return types;
-  }
-
-  /* =========================================================
-     2. 低多边形行人（各部件共用实例化；腿/臂几何以关节为原点）
-     ========================================================= */
-  function buildPedGeos(){
-    const WHITE = 0xffffff;
-    const form=(axis,rows,n,p,c=WHITE)=>paintGeo(FORM3.loft(axis,rows,n,p).toNonIndexed(),c);
-    const torsoParts=[
-      form('y',[[.812,.161,.103],[.89,.176,.114],[1.019,.158,.104],[1.21,.188,.121],
-        [1.317,.204,.114],[1.372,.176,.099],[1.415,.084,.071]],10,.66),
-      cylGeo(.051,.103,9,WHITE,0,1.428,0,false)
-    ];
-    const thigh=form('y',[[-.5,.403,.428],[-.29,.44,.454],[.21,.515,.527],[.5,.518,.52]],8,.83);
-    const legParts=[
-      form('y',[[-.753,.052,.06],[-.695,.055,.064],[-.66,.05,.058,0,.008],[-.413,.055,.065,0,.019],
-        [-.22,.062,.071,0,.016],[.018,.061,.069]],8,.82),
-      form('z',[[-.086,.043,.051,0,-.778],[-.053,.06,.081,0,-.747],
-        [.023,.058,.076,0,-.754],[.088,.06,.047,0,-.784],[.135,.061,.041,0,-.798],
-        [.174,.037,.028,0,-.802]],8,.71,0x686260),
-      form('z',[[-.088,.046,.021,0,-.827],[-.052,.063,.022,0,-.832],[.093,.063,.022,0,-.832],
-        [.153,.06,.021,0,-.826],[.177,.034,.016,0,-.819]],8,.54,0x393637)
-    ];
-    const armParts=[
-      form('y',[[-.559,.036,.039,0,-.066],[-.417,.042,.044,0,-.032],
-        [-.28,.046,.049],[-.149,.05,.054],[-.011,.061,.066],[.044,.043,.048]],8,.91),
-      form('y',[[-.641,.019,.016,0,-.081],[-.612,.036,.021,0,-.072],
-        [-.578,.039,.026,0,-.066],[-.55,.029,.027,0,-.062]],8,.86)
-    ];
-    const head=mergeGeos([
-      form('y',[[1.434,.048,.068,0,-.019],[1.465,.078,.087,0,-.013],
-        [1.511,.093,.096,0,-.006],[1.56,.102,.106],[1.603,.098,.098],
-        [1.645,.069,.076],[1.67,.025,.039]],10,.87),
-      sphereGeo(.008,6,4,0x271e1a,-.037,1.558,.099),
-      sphereGeo(.008,6,4,0x271e1a,.037,1.558,.099),
-      form('y',[[1.518,.012,.011,0,-.104],[1.53,.014,.013,0,-.109],
-        [1.566,.007,.008,0,-.101]],7,1),
-      form('y',[[1.49,.013,.004,0,-.099],[1.495,.022,.005,0,-.099],
-        [1.498,.012,.004,0,-.099]],6,1,0x995755)
-    ]);
-    const scalp=FORM3.loft('y',[[1.571,.104,.105,0,.006],[1.617,.109,.111],
-      [1.652,.087,.094],[1.676,.04,.049]],12,.9);
-    const hairPos=scalp.attributes.position;
-    for(let i=0;i<hairPos.count;i++){
-      if(hairPos.getY(i)<1.58){
-        const front=hairPos.getZ(i)/.11;
-        hairPos.setY(i,1.558+.045*front-.03*Math.max(0,-front)+.085*hairPos.getX(i));
-      }
-    }
-    scalp.computeVertexNormals();
-    const hair=paintGeo(scalp.toNonIndexed(),WHITE);
-    const hatParts = [];
-    (function(){
-      let g = new THREE.SphereGeometry(0.142, 8, 4, 0, TAU, 0, PI * 0.5);
-      g.translate(0, 1.636, 0);
-      g = g.toNonIndexed();
-      hatParts.push(paintGeo(g, WHITE));
-    })();
-    hatParts.push(cylGeo(0.188, 0.022, 10, 0xd8d8d8, 0, 1.636, 0, false));
-    /* 宠物狗：全部顶点色，不参与实例换色 */
-    const dogParts=[
-      RIG.trunk([[-.238,.033,.052,0,.314],[-.196,.095,.107,0,.318],
-        [-.092,.084,.093,0,.342],[-.036,.088,.104,0,.325],[.105,.103,.123,0,.321],
-        [.164,.098,.121,0,.36],[.21,.066,.088,0,.407]],14,1,(i,x,y)=>{
-          const k=1-.42*Math.max(0,y)+.51*Math.max(0,-y);
-          return [.29*k,.128*k,.059*k];
-        }).toNonIndexed(),
-      form('z',[[.153,.045,.048,0,.442],[.209,.089,.089,0,.464],
-        [.267,.081,.073,0,.466],[.312,.047,.039,0,.43],[.372,.033,.03,0,.429]],10,1,0x69391c),
-      form('z',[[.25,.041,.024,0,.409],[.316,.045,.019,0,.4],
-        [.363,.031,.014,0,.403]],10,1,0x855739),
-      form('z',[[.344,.018,.014,0,.441],[.368,.031,.022,0,.445],
-        [.385,.024,.015,0,.445]],10,.8,0x110c0a),
-      cylGeo(.099,.031,12,0x952319,0,.396,.163,false),
-      paintGeo(FORM3.tube([new THREE.Vector3(0,.36,-.199),new THREE.Vector3(.017,.402,-.295),
-        new THREE.Vector3(.029,.486,-.345),new THREE.Vector3(.02,.53,-.304)],[.025,.023,.019,.006],7).toNonIndexed(),0x381908)
-    ];
-    for(const s of [-1,1]){
-      dogParts.push(sphereGeo(.013,8,5,0x0c0806,s*.049,.483,.296));
-      dogParts.push(sphereGeo(.0034,5,4,0xe2d4bc,s*.047,.488,.307));
-      dogParts.push(sphereGeo(.005,6,4,0x030203,s*.013,.447,.384));
-      dogParts.push(paintGeo(FORM3.tube([new THREE.Vector3(s*.042,.41,.305),new THREE.Vector3(s*.037,.406,.336),
-        new THREE.Vector3(s*.024,.409,.37)],[.002,.003,.0018],5).toNonIndexed(),0x190c0b));
-      dogParts.push(form('y',[[.39,.011,.026,s*.089,-.215],[.46,.024,.047,s*.083,-.209],
-        [.523,.023,.043,s*.062,-.221]],8,.94,0x28140c));
-      for(const f of [-1,1]){
-        const z=f*.15;
-        dogParts.push(form('y',[[.021,.02,.024,s*.062,-z],[.068,.016,.019,s*.062,-z+.009],
-          [.112,.022,.023,s*.067,-z+(f<0?.038:.016)],[.174,.024,.028,s*.069,-z+.016],
-          [.237,.036,.045,s*.065,-z+(f<0?-.025:.018)],[.307,.041,.058,s*.062,-z]],10,1,0x482314));
-        dogParts.push(form('z',[[z-.022,.017,.016,s*.062,.026],[z+.005,.026,.021,s*.062,.023],
-          [z+.037,.029,.017,s*.062,.019],[z+.052,.021,.012,s*.062,.014]],8,.8,0x6c3920));
-      }
-    }
-    const dog=mergeGeos(dogParts);
-    const ucone=FORM3.loft('y',[[1.929,.484,.484],[1.97,.454,.454],[2.052,.334,.334],
-      [2.106,.139,.139],[2.132,.017,.017]],16).toNonIndexed();
-    const umbrella = mergeGeos([
-      paintGeo(ucone, 0xffffff),
-      cylGeo(0.012, 0.60, 4, 0x2a2c30, 0, 1.72, 0, false),
-      cylGeo(0.018, 0.04, 4, 0x2a2c30, 0.14, 1.76, 0, true)
-    ]);
-    /* 公园长椅：木条 + 铸铁腿，顶点色合并后 1 个 draw call */
-    // 座面、靠背、四条支脚及扶手的局部尺寸也供接触系统使用。
-    const rails=[];
-    function rail(w,h,d,color,x,y,z){rails.push({w,h,d,color,x,y,z});}
-    for(let i=0;i<4;i++)rail(1.62,.048,.091,i%2?0x835d3c:0x795238,0,.458,-.139+i*.106);
-    for(let i=0;i<3;i++)rail(1.62,.082,.042,0x805b40,0,.618+i*.102,-.195-i*.021);
-    for(const side of [-.676,.676]){
-      rail(.054,.46,.063,0x363a40,side,.23,.129);
-      rail(.054,.835,.063,0x363a40,side,.4175,-.185);
-      rail(.062,.057,.418,0x383a40,side,.408,.006);
-      rail(.051,.226,.051,0x41454a,side,.554,.129);
-      rail(.071,.045,.421,0x383a40,side,.666,.004);
-      for(const z of [-.185,.129])rail(.1,.022,.098,0x252931,side,.011,z);
-    }
-    const bench=mergeGeos(rails.map(p=>paintGeo(FORM3.bevel(p.w,p.h,p.d,.009)
-      .clone().translate(p.x,p.y,p.z).toNonIndexed(),p.color)));
-    return {
-      torso: mergeGeos(torsoParts),
-      head: head,
-      hair: hair,
-      hat: mergeGeos(hatParts),
-      thigh,bag:FORM3.bevel(1,1,1,.105).clone(),
-      leg: mergeGeos(legParts),
-      arm: mergeGeos(armParts),
-      acc: boxGeo(1, 1, 1, WHITE, 0, 0, 0),
-      band: boxGeo(1, 1, 1, WHITE, 0, 0, 0),
-      phone: boxGeo(1, 1, 1, 0xd9fbff, 0, 0, 0),
-      dog: dog,
-      bench,benchParts:rails,
-      umbrella: umbrella
-    };
-  }
 
   /* =========================================================
      3. 配色 / 身份
@@ -420,8 +94,6 @@ const CL3 = (function(){
 
   const CONTAINER_COLORS = [0x8a3a32, 0x2a6a72, 0xc07a3a, 0x3a5a7a, 0x6a7a5a, 0x9a8a6a, 0xb84a3a];
 
-  const SKIN_TONES = ['#d8ae8e', '#c8a184', '#b58a68', '#e0c0a4', '#9c7350', '#e6c8ac'];
-  const HAIR_COLORS = ['#241d1a', '#3a2a22', '#5a4436', '#8a6a4a', '#1a1a1e', '#6a5a50'];
 
   const IDENTITY_LABEL = {
     office: '上班族', tourist: '游客', worker: '工人', runner: '夜跑者',
@@ -828,33 +500,12 @@ const CL3 = (function(){
   /* =========================================================
      7. 生成 / 回收
      ========================================================= */
-  function prepareView(camera){
-    S.camera = camera || null;
-    S.viewValid = false;
-    S.camYaw = null;
-    if (!camera || !camera.isCamera) return;
-    try {
-      camera.updateMatrixWorld(true);
-      _proj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-      _frustum.setFromProjectionMatrix(_proj);
-      const d = camera.getWorldDirection(_dir);
-      S.camYaw = Math.atan2(d.x, d.z);
-      S.viewValid = true;
-    } catch (e){ S.viewValid = false; S.camYaw = null; }
-  }
-  function inView(x, z, radius, y){
-    if (!S.viewValid) return false;
-    _sphere.center.set(x, y == null ? 1.1 : y, z);
-    _sphere.radius = radius || 2;
-    return _frustum.intersectsSphere(_sphere);
-  }
-
   function recordCar(x,z,player,y){
     if(S.seeding)return;
     const av=S.audit;
     av.carSpawns++;
     av.carMinDist=Math.min(av.carMinDist,dist(x,z,player.x,player.z));
-    if(S.viewValid&&inView(x,z,2.4,y))av.carInView++;
+    if(S.viewValid&&S.instances.inView(x,z,2.4,y))av.carInView++;
   }
 
   function pickCarType(dkind, cls){
@@ -950,8 +601,7 @@ const CL3 = (function(){
   function sizeTraffic(car,edge,variation,maxClearance=null){
     // 每次重新出车都换一份定损记录。打滑动画结束、碰撞体被回收时仍属于同辆车。
     car.claimAsset={kind:car.type};
-    const g=S.meshes?.carGeo?.[car.type]||A3.fleet[car.type]||
-      (car.type==='bus'?{len:5.15,wid:1.08}:{len:4.15,wid:1.04});
+    const g=RoadFleet.dimensions[car.type];
     // 首次出车就固定比例，不随行驶中的路宽变化。后视镜也要留会车余量。
     const clr=maxClearance!=null?Math.min(laneClearance(edge),maxClearance):laneClearance(edge);
     const wide=car.highway||clr>=1.74;
@@ -1150,7 +800,6 @@ const CL3 = (function(){
     const dispType = typeof dispatched === 'string' ? dispatched : (dispatched ? 'ambulance' : null);
     car.type = dispType || pickCarType(edge.dkind, edge.cls);
     car.colorHex = pickCarColor(edge.dkind, car.type);
-    if (!car.color) car.color = new THREE.Color(car.colorHex); else car.color.setHex(car.colorHex);
     sizeTraffic(car, edge, dispType ? 1 : .962 + S.rng() * .076, maxClearance);
     // 固定的生成间距不足以覆盖长车，车型确定后再核对实际轮廓。
     for(const o of S.cars){
@@ -1213,10 +862,10 @@ const CL3 = (function(){
       const py = (p.y != null ? p.y : edgeY(e)) + 1.3;
       if (initialSeed){
         if (d < 16) continue;
-        if (d < 46 && S.viewValid && inView(p.x, p.z, TRAFFIC_SPAWN_VIEW_PAD, py)) continue;
+        if (d < 46 && S.viewValid && S.instances.inView(p.x, p.z, TRAFFIC_SPAWN_VIEW_PAD, py)) continue;
       } else {
         if (d < TRAFFIC_MIN_SPAWN_DIST) continue;
-        if (!S.viewValid ? d < TRAFFIC_MIN_SPAWN_DIST + 42 : inView(p.x, p.z, TRAFFIC_SPAWN_VIEW_PAD, py)) continue;
+        if (!S.viewValid ? d < TRAFFIC_MIN_SPAWN_DIST + 42 : S.instances.inView(p.x, p.z, TRAFFIC_SPAWN_VIEW_PAD, py)) continue;
       }
       if (!polySpawnClear(e, dir, s, car)) continue;
       return placeStreetCar(car, e, dir, s, p, b);
@@ -1306,7 +955,7 @@ const CL3 = (function(){
       const y = loop.through ? p.y : loop.y;
       const d = dist(p.x, p.z, player.x, player.z);
       if (d < TRAFFIC_MIN_SPAWN_DIST) continue;
-      if (!S.viewValid ? d < TRAFFIC_MIN_SPAWN_DIST + 42 : inView(p.x, p.z, TRAFFIC_SPAWN_VIEW_PAD + .5, y + 1.4)) continue;
+      if (!S.viewValid ? d < TRAFFIC_MIN_SPAWN_DIST + 42 : S.instances.inView(p.x, p.z, TRAFFIC_SPAWN_VIEW_PAD + .5, y + 1.4)) continue;
       if (!highwaySpace(car, p, y)) continue;
       const toward = (player.x - p.x) * p.dx + (player.z - p.z) * p.dz;
       const sc = d - toward * 0.45;
@@ -1326,7 +975,7 @@ const CL3 = (function(){
         if (!car.active || car.highway || !car._exitedHw || car.effect) continue;
         if (typeof rat !== 'undefined' && rat.rideCar === car) continue;
         const d2 = dist2(car.x, car.z, player.x, player.z);
-        if (d2 > 110 * 110 && (!S.viewValid || !inView(car.x, car.z, TRAFFIC_SPAWN_VIEW_PAD, (car.y || 0) + 1))){
+        if (d2 > 110 * 110 && (!S.viewValid || !S.instances.inView(car.x, car.z, TRAFFIC_SPAWN_VIEW_PAD, (car.y || 0) + 1))){
           releaseNode(car);
           car.active = false;
           car._exitedHw = false;
@@ -1456,7 +1105,7 @@ const CL3 = (function(){
           if (!car.active || car.highway || car.effect || car.ambJob || car.fireJob) continue;
           const d2 = dist2(car.x, car.z, player.x, player.z);
           if (d2 <= farD2 || d2 < TRAFFIC_MIN_SPAWN_DIST * TRAFFIC_MIN_SPAWN_DIST) continue;
-          if (!S.viewValid ? d2 < (TRAFFIC_MIN_SPAWN_DIST + 42) ** 2 : inView(car.x, car.z, TRAFFIC_SPAWN_VIEW_PAD, car.y + 1)) continue;
+          if (!S.viewValid ? d2 < (TRAFFIC_MIN_SPAWN_DIST + 42) ** 2 : S.instances.inView(car.x, car.z, TRAFFIC_SPAWN_VIEW_PAD, car.y + 1)) continue;
           farCar = car; farD2 = d2;
         }
         if (!farCar) break;
@@ -1523,7 +1172,6 @@ const CL3 = (function(){
     car.cls = 'highway';
     car.type = loop.airport ? (S.rng() < .65 ? 'taxi' : 'sedan') : pickCarType(dk, 'highway');
     car.colorHex = pickCarColor(dk, car.type);
-    if (!car.color) car.color = new THREE.Color(car.colorHex); else car.color.setHex(car.colorHex);
     sizeTraffic(car, null, .973 + S.rng() * .072);
     // 高速路车速显著高于地面：轿车/出租 40–47 格/秒，皮卡/面包 34–41，卡车/箱货/公交 27–35。
     const base = car.type === 'container' ? 29.0 : (car.type === 'truck' || car.type === 'fuelTruck' || car.type === 'concreteMixer' || car.type === 'waterTruck') ? 31.0 :
@@ -1604,33 +1252,6 @@ const CL3 = (function(){
       S.benches = next;
       S._benchGen = (S._benchGen || 0) + 1;
     }
-  }
-
-  const _crateCol = new THREE.Color(0x8a6a3a);
-  const _umbCols = [new THREE.Color(0x2a4a6a), new THREE.Color(0x6a2a3a), new THREE.Color(0x2a5a4a), new THREE.Color(0x4a4a5a)];
-  // 预热常用实例的颜色属性。保留原居民的色板和抽取顺序，后续车辆沿用同一随机序列。
-  function primePedColors(rng){
-    const shirts=['#6a7a5a','#8a6a5a','#5a6a8a','#7a5a6a','#8a8a6a'];
-    const pants=['#3a465a','#333c48','#4a443a'];
-    const hats=['#5a5a62','#7a4a4a','#4a5a6a'];
-    const color=palette=>new THREE.Color(pick(palette,rng));
-    for(let i=0;i<WARM_PED_SLOTS;i++){
-      setPedColors({shirt:color(shirts),pants:color(pants),skin:color(SKIN_TONES),hair:color(HAIR_COLORS),
-        accColor:rng()<.5?color(hats):new THREE.Color(0x3a3430)},i);
-    }
-  }
-  function setPedColors(look,i){
-    const m=S.meshes;
-    m.pedTorso.setColorAt(i, look.shirt);
-    m.pedHead.setColorAt(i, look.skin);
-    m.pedHair.setColorAt(i, look.hair);
-    m.pedThigh.setColorAt(i*2,look.pants);m.pedThigh.setColorAt(i*2+1,look.pants);
-    m.pedLegs.setColorAt(i * 2, look.pants);
-    m.pedLegs.setColorAt(i * 2 + 1, look.pants);
-    m.pedArms.setColorAt(i * 2, look.shirt);
-    m.pedArms.setColorAt(i * 2 + 1, look.shirt);
-    m.pedAcc.setColorAt(i, look.accColor);
-    S._pedColorDirty = true;
   }
 
   /* =========================================================
@@ -2070,11 +1691,10 @@ const CL3 = (function(){
           c.fireLeave = null;
           c.speed = 0;
           c.grace = 0;
-          if (c.color && c.colorHex != null) c.color.setHex(c.colorHex);
           dirtyCars = true;
         }
       }
-      if (dirtyCars && S.meshes) writeCars();
+      if (dirtyCars) S.instances.writeCars();
     }
   }
 
@@ -3231,7 +2851,7 @@ const CL3 = (function(){
           car.speed = 0;
           car.stuckT = (car.stuckT || 0) + dt;
           const riding = typeof rat !== 'undefined' && rat.rideCar === car;
-          if (!riding && car.stuckT > 2.5 && (!S.viewValid || !inView(car.x, car.z, 6, (car.y || 0) + 1))){
+          if (!riding && car.stuckT > 2.5 && (!S.viewValid || !S.instances.inView(car.x, car.z, 6, (car.y || 0) + 1))){
             car.active = false;
             car.stuckT = 0;
           }
@@ -3302,7 +2922,7 @@ const CL3 = (function(){
         const c = S.cars[i];
         if (!c.active || c.effect || c.ambJob || c.fireJob || c.type === 'ambulance' || c.type === 'fireTruck') continue;
         const d2 = dist2(c.x, c.z, px, pz);
-        if (d2 > 55 * 55 && d2 > bestD2 && (!S.viewValid || !inView(c.x, c.z, 4, (c.y || 0) + 1.3))){
+        if (d2 > 55 * 55 && d2 > bestD2 && (!S.viewValid || !S.instances.inView(c.x, c.z, 4, (c.y || 0) + 1.3))){
           bestD2 = d2; slot = c;
         }
       }
@@ -3329,7 +2949,7 @@ const CL3 = (function(){
           const d = dist(p.x, p.z, job.tx, job.tz);
           if (d < minD || d > maxD) continue;
           const py = (p.y != null ? p.y : edgeY(e)) + 1.3;
-          if (checkView && S.viewValid && inView(p.x, p.z, 4, py)) continue;
+          if (checkView && S.viewValid && S.instances.inView(p.x, p.z, 4, py)) continue;
           if (!polySpawnClear(e, dir, s, slot)) continue;
           const onPlan = plan && (e === plan.targetEdge || plan.distMap.has(endNode.id));
           const align = (p.dx * (job.tx - p.x) + p.dz * (job.tz - p.z)) / (d || 1);
@@ -3347,7 +2967,6 @@ const CL3 = (function(){
     if (!best) return false;
     if(!placeStreetCar(slot, best.e, best.dir, best.s, best.p, null, true))return false;
     slot.colorHex = 0xf6f8fa;
-    if (!slot.color) slot.color = new THREE.Color(0xf6f8fa); else slot.color.setHex(0xf6f8fa);
     slot.cruise *= 1.24;
     slot.speed = Math.max(slot.speed, slot.cruise * 0.8);
     slot.grace = 0.25;
@@ -3500,7 +3119,7 @@ const CL3 = (function(){
         const c = S.cars[i];
         if (!c.active || c.effect || c.ambJob || c.fireJob || c.type === 'ambulance' || c.type === 'fireTruck') continue;
         const d2 = dist2(c.x, c.z, px, pz);
-        if (d2 > 55 * 55 && d2 > bestD2 && (!S.viewValid || !inView(c.x, c.z, 4, (c.y || 0) + 1.3))){
+        if (d2 > 55 * 55 && d2 > bestD2 && (!S.viewValid || !S.instances.inView(c.x, c.z, 4, (c.y || 0) + 1.3))){
           bestD2 = d2; slot = c;
         }
       }
@@ -3548,7 +3167,7 @@ const CL3 = (function(){
           const euclid = dist(p.x, p.z, job.tx, job.tz);
           if (euclid < Math.min(14, minD * 0.7)) continue;
           const py = (p.y != null ? p.y : edgeY(e)) + 1.3;
-          if (checkView && S.viewValid && inView(p.x, p.z, 4, py)) continue;
+          if (checkView && S.viewValid && S.instances.inView(p.x, p.z, 4, py)) continue;
           if (!polySpawnClear(e, dir, s, slot)) continue;
           const align = (p.dx * (job.tx - p.x) + p.dz * (job.tz - p.z)) / (euclid || 1);
           const sc = align * 22 - Math.abs(roadDist - 40) * 0.9 + (e === targetEdge ? 8 : 0);
@@ -3565,7 +3184,6 @@ const CL3 = (function(){
     if (!best) return false;
     if (!placeStreetCar(slot, best.e, best.dir, best.s, best.p, null, 'fireTruck', best.minClr)) return false;
     slot.colorHex = 0xd6261d;
-    if (!slot.color) slot.color = new THREE.Color(0xd6261d); else slot.color.setHex(0xd6261d);
     slot.cruise *= 1.28;
     slot.speed = Math.max(slot.speed, slot.cruise * 0.82);
     slot.grace = 0.20;
@@ -3623,7 +3241,7 @@ const CL3 = (function(){
       if (car.effect?.crashed && !car.effect.exploded) crashedCount++;
       const dx = car.x - px, dz = car.z - pz;
       const d2 = dx * dx + dz * dz;
-      const visCar = !S.viewValid || inView(car.x, car.z, car.highway ? 10 : 6, (car.y || 0) + 1.5);
+      const visCar = !S.viewValid || S.instances.inView(car.x, car.z, car.highway ? 10 : 6, (car.y || 0) + 1.5);
       const isNear = d2 <= 65 * 65 || (visCar && (d2 <= NEAR_SIM_R2 || (car.highway && d2 <= 290 * 290)));
       car._near = isNear;
       car._d2 = d2;
@@ -3783,7 +3401,7 @@ const CL3 = (function(){
         continue;
       }
       if (!warm && !S.seeding && car._d2 < 32 * 32)
-        window.CONTACT3?.remember(car, car.x * 40, car.z * 40, car.yaw + (car.effect?.skid || 0));
+        CONTACT3.remember(car, car.x * 40, car.z * 40, car.yaw + (car.effect?.skid || 0));
       if (car.highway){
         stepHighwayCar(car, stepDt, car._near);
         car.grace = Math.max(0, (car.grace || 0) - stepDt);
@@ -3853,1149 +3471,21 @@ const CL3 = (function(){
       dist2(c.x,c.z,p.x,p.z)<90 && Math.abs((c.x-p.x)*p.dz-(c.z-p.z)*p.dx)<2.05);
   }
 
-  /* =========================================================
-     10. 实例矩阵写入（原生桥接可用时走跨平台 C++ TRS/车轮批量展开）
-     ========================================================= */
-  const _useNativeTrs = typeof __bridge === 'function';
-  function trsBuf(mesh, cap){
-    let a = mesh._tideTrs;
-    if (!a || a.length < cap * 9) a = mesh._tideTrs = new Float32Array(cap * 9);
-    return a;
-  }
-  function setTrs(a, idx, px, py, pz, yaw, rx, rz, sx, sy, sz){
-    const o = idx * 9;
-    a[o] = px; a[o+1] = py; a[o+2] = pz;
-    a[o+3] = yaw; a[o+4] = rx; a[o+5] = rz;
-    a[o+6] = sx; a[o+7] = sy; a[o+8] = sz;
-  }
-  function zeroTrs(a, idx){
-    const o = idx * 9;
-    a[o+6] = 0; a[o+7] = 0; a[o+8] = 0;
-  }
-  function bumpTrs(mesh){ mesh._tideTrsVer = (mesh._tideTrsVer || 0) + 1; }
-  function lieTrs(a, idx, ox, oy, oz, destY, sinY, cosY){
-    const o = idx * 9;
-    const dx = a[o] - ox, dy = a[o+1] - oy, dz = a[o+2] - oz;
-    const lx = cosY * dx - sinY * dz;
-    const lz = sinY * dx + cosY * dz;
-    a[o] = ox + cosY * lx - sinY * dy;
-    a[o+1] = destY + lz;
-    a[o+2] = oz - sinY * lx - cosY * dy;
-    a[o+4] -= PI * 0.5;
-  }
-
-  function writeCars(dt=0){
-    window.CONTACT3?.beginCars();
-    const m = S.meshes;
-    const cars = S.cars;
-    const counts = {};
-    const lit={};
-    for (const t in m.carGeo) counts[t] = lit[t] = 0;
-    let shadowCount = 0, wheelCount = 0, wheelCars = 0;
-    let headCount = 0, tailCount = 0;
-    let wBuf = null, tCarShadow = null, tHeadPool = null, tTailPool = null;
-    if (_useNativeTrs){
-      wBuf = m.roadWheels._tideWheels || (m.roadWheels._tideWheels = new Float32Array(MAX_CARS * 16));
-      tCarShadow = trsBuf(m.carShadow, MAX_CARS);
-      tHeadPool = trsBuf(m.headPool, MAX_CARS);
-      tTailPool = trsBuf(m.tailPool, MAX_CARS);
-    }
-
-    for (let i = 0; i < S.highways.length; i++) S.highways[i]._n = 0;
-
-    const px = S.playerRef ? S.playerRef.x : null, pz = S.playerRef ? S.playerRef.z : null;
-    const paveReady = !!(window.CR3 && CR3.pavingReady && CR3.pavingReady());
-    const hasBridge = !paveReady && !!S.city.bridgeAt;
-    const hasContact = !!window.CONTACT3;
-    const STREET_MAX_D2 = 195 * 195, HIGH_MAX_D2 = 278 * 278, SLOPE_D2 = 72 * 72, STEER_D2 = 82 * 82;
-    const carFrame = (S._carFrame = ((S._carFrame || 0) + 1) & 1023);
-    const lamps = globalThis.DAY3?.view.lamps ?? 1;
-    const lampsOn = lamps > .005;
-
-    for (let i = 0; i < cars.length; i++){
-      const car = cars[i];
-      if (!car.active) continue;
-      const type = m.carGeo[car.type] ? car.type : 'sedan';
-      if (counts[type] >= MAX_CARS) continue;
-      const set = m.carGeo[type];
-      if (!set) continue;
-      const d2 = px == null ? 0 : ((car.x - px) * (car.x - px) + (car.z - pz) * (car.z - pz));
-      const maxD2 = (car.highway || (car.y || 0) > 1.6) ? HIGH_MAX_D2 : STREET_MAX_D2;
-      const inRange = px == null || d2 <= maxD2;
-      const vis = inRange && (!S.viewValid || inView(car.x, car.z, 3.8 + set.len * car.scale * .55, car.y + .75));
-      const nearP = px != null && Math.abs(car.x - px) < 14 && Math.abs(car.z - pz) < 14;
-      // 全球车流里大部分车不在镜头中；远处的车只计数，不做贴地采样和实例矩阵写入。
-      if (!vis && !nearP){
-        if (car.highway && car.loop) car.loop._n++;
-        continue;
-      }
-
-      if (car.drop){
-        car.slope = -car.drop * .86;
-      } else if (!car.highway && tunnelHeight(car,car.x,car.z)!=null){
-        const dx=Math.sin(car.yaw),dz=Math.cos(car.yaw);
-        const h=tunnelHeight(car,car.x,car.z);
-        const a=tunnelHeight(car,car.x-dx,car.z-dz)??h,b=tunnelHeight(car,car.x+dx,car.z+dz)??h;
-        car.y=h+.0015;car.slope=Math.atan((b-a)*.5);car._paveY=NaN;
-      } else if (!car.highway && paveReady){
-        // 仅完全静止或微移车辆复用贴地缓存；中远距离车辆（>26m）隔帧采样双轴坡度并用 lerp 平滑过渡
-        const moved2 = isFinite(car._paveX) ? ((car.x - car._paveX) ** 2 + (car.z - car._paveZ) ** 2) : 99;
-        const needSlope = !isFinite(car._paveY) || moved2 > (d2 > 676 ? 0.04 : 0.0025);
-        if (needSlope && (d2 <= 676 || !isFinite(car._paveY) || ((i + carFrame) & 1) === 0)){
-          car._paveX = car.x; car._paveZ = car.z;
-          const sample=(x,z)=>tunnelHeight(car,x,z)??CR3.pavingYAt(x,z);
-          const mid = sample(car.x,car.z) ?? (car.x >= 0 && car.z >= 0 && car.x < 99 && car.z < 94 ? 0 : .013);
-          if (px != null && d2 > SLOPE_D2){
-            car._paveSlope = 0;
-            car._paveY = mid + .0015;
-          } else {
-            const axles = set.wheel.axles, back = axles[0] * car.scale, front = axles[axles.length - 1] * car.scale;
-            const dx = car._fx ?? Math.sin(car.yaw), dz = car._fz ?? Math.cos(car.yaw);
-            const a = sample(car.x + dx * back, car.z + dz * back) ?? mid;
-            const b = sample(car.x + dx * front, car.z + dz * front) ?? mid;
-            const grade = Math.abs(b - a) < (front - back) * .22 ? (b - a) / (front - back) : 0;
-            const targetSlope = Math.atan(grade);
-            car._paveSlope = isFinite(car._paveSlope) && dt > 0 ? lerp(car._paveSlope, targetSlope, Math.min(1, dt * 14)) : targetSlope;
-            car._paveY = (grade ? a - grade * back : mid) + .0015;
-          }
-        }
-        car.y = car._paveY;
-        car.slope = car._paveSlope || 0;
-      } else if (!car.highway && hasBridge){
-        const b = S.city.bridgeAt(car.x, car.z);
-        car.slope = 0;
-        if (b){
-          const t = b.along(car.x, car.z);
-          car.y = b.height(t) + .018;
-          const sign = Math.sin(car.yaw) * b.dx + Math.cos(car.yaw) * b.dz;
-          car.slope = Math.atan((b.height(t + .5) - b.height(t - .5)) * sign);
-        }
-      }
-      const tow = car.effect?.tow;
-      let heading = car.yaw + (car.effect && car.effect.skid || 0);
-      if (tow && tow.align > 0 && tow.yaw != null){
-        // 装上平板拖车时按最短转角将偏斜车身平滑摆正，与板车同向。
-        const delta = Math.atan2(Math.sin(tow.yaw - heading), Math.cos(tow.yaw - heading));
-        heading += delta * tow.align;
-      }
-      if (hasContact && d2 < 52 * 52 && !(tow?.lift > .35)) CONTACT3.car(car, set, heading);
-      if (car.highway && car.loop) car.loop._n++;
-      car.lightIndex=-1;
-      if (!vis || car.effect?.exploded) continue; // WRECK3 owns the burned body until tow completion.
-      const idx = counts[type]++;
-      const slopeScale = tow ? (1 - (tow.align || 0)) : 1;
-      const slopeEff = (car.slope && slopeScale > 0.001) ? (car.slope * slopeScale) : 0;
-      const baseX = car.x + (tow ? tow.x : 0);
-      const baseY = car.y - 4.9 * (car.drop || 0) ** 2 + (tow ? tow.lift : 0);
-      const baseZ = car.z + (tow ? tow.z : 0);
-      if (!car.effect?.crashed) car.wheelRoll = ((car.wheelRoll || 0) + car.speed * dt / (set.wheel.R * car.scale)) % TAU;
-
-      if (_useNativeTrs){
-        const steer = d2 < STEER_D2 ? (car.steer || 0) : 0;
-        const wh = set.wheel, ax = wh.axles, nAx = ax.length;
-        const wo = wheelCars * 16;
-        wBuf[wo] = baseX; wBuf[wo+1] = baseY; wBuf[wo+2] = baseZ;
-        wBuf[wo+3] = heading; wBuf[wo+4] = slopeEff; wBuf[wo+5] = car.scale;
-        wBuf[wo+6] = car.wheelRoll || 0; wBuf[wo+7] = steer;
-        wBuf[wo+8] = wh.track; wBuf[wo+9] = wh.R; wBuf[wo+10] = wh.tire;
-        wBuf[wo+11] = nAx;
-        wBuf[wo+12] = nAx > 0 ? ax[0] : 0;
-        wBuf[wo+13] = nAx > 1 ? ax[1] : 0;
-        wBuf[wo+14] = nAx > 2 ? ax[2] : 0;
-        wBuf[wo+15] = nAx > 3 ? ax[3] : 0;
-        wheelCars++;
-        wheelCount += nAx * 2;
-        let bRoll = 0;
-        if (car.roll && Math.abs(car.roll) > 0.002 && d2 < STEER_D2 && slopeScale > 0.001){
-          bRoll = car.roll * slopeScale;
-        }
-        setTrs(trsBuf(set.paintMesh, MAX_CARS), idx, baseX, baseY, baseZ, heading, -slopeEff, bRoll, car.scale, car.scale, car.scale);
-        setTrs(trsBuf(set.trimMesh, MAX_CARS), idx, baseX, baseY, baseZ, heading, -slopeEff, bRoll, car.scale, car.scale, car.scale);
-        car.lightIndex = lit[type]++;
-        setTrs(trsBuf(set.lightMesh, MAX_CARS), car.lightIndex, baseX, baseY, baseZ, heading, -slopeEff, bRoll, car.scale, car.scale, car.scale);
-        set.paintMesh.setColorAt(idx, car.color);
-        if (!tow){
-          setTrs(tCarShadow, shadowCount++, car.x, car.y + .0018, car.z, heading, -slopeEff, 0, set.wid * car.scale * 1.32, 1, set.len * car.scale * 1.02);
-        }
-        if (tow) continue;
-        const fx = heading === car.yaw && car._fx !== undefined ? car._fx : Math.sin(heading);
-        const fz = heading === car.yaw && car._fz !== undefined ? car._fz : Math.cos(heading);
-        const front = car.length3 * .5 + 1.16, rear = car.length3 * .5 + .214;
-        if (lampsOn){
-          setTrs(tHeadPool, headCount++, car.x + fx * front, car.y + .008, car.z + fz * front, heading, -slopeEff, 0, car.width3 * 1.22, 1, 2.85);
-        }
-        if (lampsOn || d2 < 95 * 95){
-          setTrs(tTailPool, tailCount++, car.x - fx * rear, car.y + .007, car.z - fz * rear, heading, -slopeEff, 0, car.width3 * 1.12, 1, 1.45);
-        }
-        continue;
-      }
-
-      _qYaw.setFromAxisAngle(Y_AXIS, heading);
-      if (slopeEff) _qYaw.multiply(_qTmp.setFromAxisAngle(X_AXIS, -slopeEff));
-      _v.set(baseX, baseY, baseZ);
-      _sv.set(car.scale, car.scale, car.scale);
-      // 车轮与阴影保持贴地矩阵，车身叠加柔和的过弯悬架侧倾
-      _m.compose(_v, _qYaw, _sv);
-      const steer = d2 < STEER_D2 ? (car.steer || 0) : 0;
-      wheelCount = A3.writeWheels(m.roadWheels, set.wheel, wheelCount, car.wheelRoll || 0, _m, steer);
-
-      if (car.roll && Math.abs(car.roll) > 0.002 && d2 < STEER_D2 && slopeScale > 0.001){
-        _qSwing.copy(_qYaw).multiply(_qTmp.setFromAxisAngle(Z_AXIS, car.roll * slopeScale));
-        _m.compose(_v, _qSwing, _sv);
-      }
-      set.paintMesh.setMatrixAt(idx, _m);
-      set.trimMesh.setMatrixAt(idx, _m);
-      car.lightIndex=lit[type]++;
-      set.lightMesh.setMatrixAt(car.lightIndex,_m);
-      set.paintMesh.setColorAt(idx, car.color);
-
-      /* 影子 */
-      if (!tow){
-        _v.set(car.x, car.y + .0018, car.z);
-        _sv.set(set.wid * car.scale * 1.32, 1, set.len * car.scale * 1.02);
-        _m.compose(_v, _qYaw, _sv);
-        m.carShadow.setMatrixAt(shadowCount++, _m);
-      }
-
-      if (tow) continue;
-      /* 车头 / 车尾地面光池 */
-      const fx = heading === car.yaw && car._fx !== undefined ? car._fx : Math.sin(heading);
-      const fz = heading === car.yaw && car._fz !== undefined ? car._fz : Math.cos(heading);
-      const front = car.length3 * .5 + 1.16, rear = car.length3 * .5 + .214;
-      if (lampsOn){
-        _v.set(car.x + fx * front, car.y + .008, car.z + fz * front);
-        _sv.set(car.width3 * 1.22, 1, 2.85);
-        _m.compose(_v, _qYaw, _sv);
-        m.headPool.setMatrixAt(headCount++, _m);
-      }
-      if (lampsOn || d2 < 95 * 95){
-        _v.set(car.x - fx * rear, car.y + .007, car.z - fz * rear);
-        _sv.set(car.width3 * 1.12, 1, 1.45);
-        _m.compose(_v, _qYaw, _sv);
-        m.tailPool.setMatrixAt(tailCount++, _m);
-      }
-    }
-
-    for (let t in m.carGeo){
-      const set = m.carGeo[t];
-      const n = counts[t] || 0;
-      const had = set._prevN || 0;
-      set.paintMesh.count = n;
-      set.trimMesh.count = n;
-      set.lightMesh.count = lit[t];
-      set.paintMesh.visible = n > 0;
-      set.trimMesh.visible = n > 0;
-      set.lightMesh.visible = lit[t] > 0;
-      if (n > 0 || had > 0){
-        set.lightMesh.material.color.setScalar(.49+.72*lamps);
-        if (_useNativeTrs){
-          bumpTrs(set.paintMesh); bumpTrs(set.trimMesh);
-          if (lit[t] > 0 || (set._prevLit || 0) > 0) bumpTrs(set.lightMesh);
-        } else {
-          set.paintMesh.instanceMatrix.needsUpdate = true;
-          set.trimMesh.instanceMatrix.needsUpdate = true;
-          if (lit[t] > 0 || (set._prevLit || 0) > 0) set.lightMesh.instanceMatrix.needsUpdate = true;
-        }
-        if (set.paintMesh.instanceColor) set.paintMesh.instanceColor.needsUpdate = true;
-      }
-      set._prevN = n; set._prevLit = lit[t];
-    }
-    m.roadWheels.count=wheelCount;
-    m.roadWheels.visible=wheelCount>0;
-    if (_useNativeTrs){
-      m.roadWheels._tideWheelCars = wheelCars;
-      if (wheelCount > 0 || S._prevWheels > 0) m.roadWheels._tideWheelsVer = (m.roadWheels._tideWheelsVer || 0) + 1;
-    } else if(wheelCount>0 || S._prevWheels>0)m.roadWheels.instanceMatrix.needsUpdate=true;
-    S._prevWheels=wheelCount;
-    m.carShadow.count = shadowCount;
-    m.carShadow.visible = shadowCount > 0;
-    if(shadowCount>0 || S._prevCarShadow>0){ if (_useNativeTrs) bumpTrs(m.carShadow); else m.carShadow.instanceMatrix.needsUpdate = true; }
-    S._prevCarShadow=shadowCount;
-    m.headPool.count = headCount;
-    m.headPool.material.opacity=.34*lamps;
-    m.tailPool.material.opacity=.019+.30*lamps;
-    m.headPool.visible = headCount > 0 && lamps>.005;
-    if((headCount>0 && lamps>.005) || S._prevHead>0){ if (_useNativeTrs) bumpTrs(m.headPool); else m.headPool.instanceMatrix.needsUpdate = true; }
-    S._prevHead=m.headPool.visible?headCount:0;
-    m.tailPool.count = tailCount;
-    m.tailPool.visible = tailCount > 0;
-    if(tailCount>0 || S._prevTail>0){ if (_useNativeTrs) bumpTrs(m.tailPool); else m.tailPool.instanceMatrix.needsUpdate = true; }
-    S._prevTail=tailCount;
-  }
-
-  function peopleToDraw(){
-    const list=S.drawList;
-    list.length=0;
-    if(!S.models)return list;
-    const actors=WorldManager.streetActors();
-    for(const kind of ['npcs','owners'])for(const n of actors[kind]){
-      if(n.floor===1 || n.state==='sleep' || S.models[kind].get(n)?.group.visible)continue;
-      const x=n.x/40,z=n.y/40;
-      if(dist2(x,z,S.playerRef.x,S.playerRef.z)>160*160)continue;
-      let y;
-      if(n._clWhY!=null && Math.abs(x-n._clWhX)<.35 && Math.abs(z-n._clWhZ)<.35){
-        y=n._clWhY;
-      }else{
-        y=S.city.walkHeightAt?.(x,z)||0;
-        n._clWhX=x;n._clWhZ=z;n._clWhY=y;
-      }
-      if(S.viewValid && !inView(x,z,1.65,y+1))continue;
-      if(list.length>=PED_CAPACITY)break;
-      let p=S.proxies.get(n);
-      if(!p){
-        const l=n.look||{};
-        const hat=l.hatKind==='helmet'?'helmet':(l.hatKind==='cap'||l.hatKind==='guardcap'?'cap':null);
-        const acc=hat||(l.prop==='briefcase'?'briefcase':l.prop==='camera'?'camera':l.bag?'bag':null);
-        p={active:true,id:n.seed||0,scale:l.scale||1,pose:'stand',idleSeed:n.bob||0,
-          look:{shirt:new THREE.Color(l.shirt||0x95634e),pants:new THREE.Color(l.pants||0x394554),
-            hair:new THREE.Color(l.hair||0x382d28),skin:new THREE.Color(l.skin||0xe1b28b),
-            accColor:new THREE.Color(hat?(l.hatColor||l.hat||0xf2c94c):(l.bagColor||0x4a362e)),acc,
-            band:l.top==='reflective'?'vest':null,bandColor:new THREE.Color(0xd8e030)}};
-        S.proxies.set(n,p);
-      }
-      p.x=x;p.z=z;p.y=y+(n.prankLift||0)+(n.launched?.z||0);
-      p.source=n;
-      p.yaw=PI/2-(n.ang||0);p.phase=n.stepPhase||0;
-      p.moving=(n.walkSpeed??Math.hypot(n.vx,n.vy))>8;
-      p.swing=p.moving?Math.cos(p.phase-.19)*.39:0;p.bob=p.moving?.015*Math.sin(p.phase*2):0;
-      p.seatMix=n.seatMix||0;p.pose=p.seatMix>.5?'sit':'stand';
-      p.crate=!n.dropped && n.look?.prop==='crate';
-      p.phone=n.activity==='phoneCheck';p.gesture=n.activity==='greet' || n.activity==='explain' || n.activity==='browse';
-      p.lying=n.dead || n.state==='downed' || n.state==='slip' || n.state==='poopBuried' || n.state==='poopFaint';
-      p.umbrella=n.umb>.35;
-      setPedColors(p.look,list.length);
-      list.push(p);
-    }
-    return list;
-  }
-
-  const farLeft={},farRight={};
-  function writePeds(){
-    const m = S.meshes;
-    const peds = peopleToDraw();
-    let bandCount = 0;
-    let hatCount = 0;
-    let phoneCount = 0;
-    let dogCount = 0;
-    let umbCount = 0;
-    let sitting = 0;
-    let maxVisSlot = 0;
-    let tTorso = null, tHead = null, tHair = null, tThigh = null, tLegs = null, tArms = null;
-    let tAcc = null, tShadow = null, tBand = null, tHat = null, tPhone = null, tDog = null, tUmb = null;
-    if (_useNativeTrs){
-      const pCap = Math.max(peds.length, WARM_PED_SLOTS);
-      tTorso = trsBuf(m.pedTorso, pCap);
-      tHead = trsBuf(m.pedHead, pCap);
-      tHair = trsBuf(m.pedHair, pCap);
-      tThigh = trsBuf(m.pedThigh, pCap * 2);
-      tLegs = trsBuf(m.pedLegs, pCap * 2);
-      tArms = trsBuf(m.pedArms, pCap * 2);
-      tAcc = trsBuf(m.pedAcc, pCap);
-      tShadow = trsBuf(m.pedShadow, pCap);
-      tBand = trsBuf(m.pedBand, pCap);
-      tHat = trsBuf(m.pedHat, pCap);
-      tPhone = trsBuf(m.pedPhone, pCap);
-      tDog = trsBuf(m.pedDog, MAX_PETS);
-      tUmb = trsBuf(m.pedUmbrella, pCap);
-    }
-
-    // 宠物狗跟随带狗的真实 G.npcs（近景骨骼与远景简模统一渲染）。
-    {
-      const actors = WorldManager.streetActors();
-      for (const n of actors.npcs){
-        if (dogCount >= MAX_PETS) break;
-        if (!n.pet || n.dead || n.floor === 1) continue;
-        const px = n.x / 40, pz = n.y / 40;
-        if (dist2(px, pz, S.playerRef.x, S.playerRef.z) > 120 * 120) continue;
-        const py = S.city.walkHeightAt?.(px, pz) || 0;
-        if (S.viewValid && !inView(px, pz, 2.4, py + 0.6)) continue;
-        const s = n.look?.scale || 1;
-        let yaw = PI / 2 - (n.ang || 0);
-        const sinY = Math.sin(yaw), cosY = Math.cos(yaw);
-        const ds = 0.78 * (0.85 + s * 0.15);
-        let bx = px - sinY * 0.62 * s + cosY * 0.30 * s;
-        let bz = pz - cosY * 0.62 * s - sinY * 0.30 * s;
-        let hop = Math.abs(Math.sin((n.stepPhase || 0) * 1.4)) * 0.02;
-        if (n.dogReact && n.dogReact.until > G.t){
-          const rdx = n.dogReact.x / 40 - bx, rdz = n.dogReact.y / 40 - bz;
-          const rd = Math.hypot(rdx, rdz) || 1;
-          yaw = Math.atan2(rdx, rdz);
-          bx += (rdx / rd) * 0.22;
-          bz += (rdz / rd) * 0.22;
-          hop = Math.abs(Math.sin(G.t * 14)) * 0.055;
-        }
-        const dogBlocked = (gx, gz) => !!(S.city?.isSea?.(gx, gz) ||
-          (CONTACT3.ready && CONTACT3.blocked(gx * 40, gz * 40, 8, 0, 0.5)));
-        if (dogBlocked(bx, bz)){
-          const altX = px - sinY * 0.56 * s - cosY * 0.30 * s;
-          const altZ = pz - cosY * 0.56 * s + sinY * 0.30 * s;
-          if (!dogBlocked(altX, altZ)){ bx = altX; bz = altZ; }
-          else { bx = lerp(px, bx, 0.25); bz = lerp(pz, bz, 0.25); }
-        }
-        const by = S.city.walkHeightAt?.(bx, bz) ?? py;
-        if (_useNativeTrs){
-          setTrs(tDog, dogCount++, bx, by + hop, bz, yaw, 0, 0, ds, ds, ds);
-        } else {
-          _v.set(bx, by + hop, bz);
-          _sv.set(ds, ds, ds);
-          _qTmp.setFromAxisAngle(Y_AXIS, yaw);
-          _m.compose(_v, _qTmp, _sv);
-          m.pedDog.setMatrixAt(dogCount++, _m);
-        }
-      }
-    }
-
-    const pedTick = (S._pedTick = ((S._pedTick || 0) + 1));
-    const prx = S.playerRef.x, prz = S.playerRef.z;
-    for (let i = 0; i < peds.length; i++){
-      const p = peds[i];
-      const vis = p.active && (!S.viewValid || inView(p.x, p.z, 3.6, (p.y || 0) + 1.2));
-      if (vis && S.city.walkHeightAt && p.pathKind==='walk') {
-        if (p._wHX === undefined || Math.abs(p.x - p._wHX) > 0.35 || Math.abs(p.z - p._wHZ) > 0.35){
-          const y=S.city.walkHeightAt(p.x,p.z);
-          p._wHY=(y??(p.x>=0&&p.z>=0&&p.x<99&&p.z<94?0:.013))+.002;
-          p._wHX=p.x;p._wHZ=p.z;
-        }
-        p.y=p._wHY;
-      }
-
-      if (!vis){
-        if (p.active && p.pose === 'sit') sitting++;
-        if (!p._zeroed){
-          if (_useNativeTrs){
-            zeroTrs(tTorso, i); zeroTrs(tHead, i); zeroTrs(tHair, i);
-            zeroTrs(tThigh, i * 2); zeroTrs(tThigh, i * 2 + 1);
-            zeroTrs(tLegs, i * 2); zeroTrs(tLegs, i * 2 + 1);
-            zeroTrs(tArms, i * 2); zeroTrs(tArms, i * 2 + 1);
-            zeroTrs(tAcc, i); zeroTrs(tShadow, i);
-          } else {
-            _m.makeScale(0, 0, 0);
-            m.pedTorso.setMatrixAt(i, _m);
-            m.pedHead.setMatrixAt(i, _m);
-            m.pedHair.setMatrixAt(i, _m);
-            m.pedThigh.setMatrixAt(i*2,_m);m.pedThigh.setMatrixAt(i*2+1,_m);
-            m.pedLegs.setMatrixAt(i * 2, _m);
-            m.pedLegs.setMatrixAt(i * 2 + 1, _m);
-            m.pedArms.setMatrixAt(i * 2, _m);
-            m.pedArms.setMatrixAt(i * 2 + 1, _m);
-            m.pedAcc.setMatrixAt(i, _m);
-            m.pedShadow.setMatrixAt(i, _m);
-          }
-          p._zeroed = true;
-          p._skipSafe = false;
-        }
-        continue;
-      }
-      const prevSlots = S._prevSlotSrc || (S._prevSlotSrc = []);
-      const sameSlot = prevSlots[i] === p.source;
-      prevSlots[i] = p.source;
-      if (sameSlot && !p._zeroed && p._skipSafe && !S.wet && !p.lying && ((i & 1) !== (pedTick & 1))){
-        const pdx = p.x - prx, pdz = p.z - prz;
-        if (pdx * pdx + pdz * pdz > 42 * 42){
-          maxVisSlot = i + 1;
-          continue;
-        }
-      }
-      p._zeroed = false;
-      maxVisSlot = i + 1;
-      const _b0 = bandCount, _h0 = hatCount, _ph0 = phoneCount, _u0 = umbCount;
-      const s = p.scale;
-      const isSit = p.pose === 'sit';
-      const n=p.source||p;
-      const hip=RIGHUMAN.gaitPose(farLeft,farRight,p.phase,n.stepLength||.54,
-        n.runMix||0,n.stepWeight||0,0,0);
-      const baseY=p.y+lerp((hip-.832)*s+(p.moving?0:p.bob),.46-.86*s,p.seatMix||0);
-      const sinY = Math.sin(p.yaw), cosY = Math.cos(p.yaw);
-
-      /* 头：等待时左右张望，坐下时略低头看手机 */
-      let headYaw = 0, headPitch = 0;
-      if (isSit){
-        headYaw = Math.sin(S.simTime * 0.55 + p.idleSeed) * 0.22;
-        headPitch = p.phone ? 0.34 : 0.08;
-      } else if (!p.moving){
-        headYaw = Math.sin(S.simTime * 0.9 + p.idleSeed) * 0.55;
-        if (p.phone) headPitch = 0.30;
-      } else {
-        headYaw = Math.sin(p.phase * 0.5 + p.idleSeed) * 0.08;
-      }
-      if(p.survey>0)headYaw=.76*Math.sin(p.survey*5);
-      if(n.attention>0){
-        const a=n.ang-n.lookAngle;
-        headYaw=clamp(Math.atan2(Math.sin(a),Math.cos(a)),-.93,.93);
-        headPitch=n.lookDown;
-      }else if(n.lookBoth)headYaw=n.lookBoth*.78;
-
-      const hipY = baseY + 0.86 * s;
-      const swing = p.swing;
-      const legOff = .093 * s;
-      const shY = baseY + 1.335 * s;
-      const armOff = .224 * s;
-      const acc = p.look && p.look.acc;
-      const takingPhoto = acc === 'camera' && !p.moving && !p.lying && !p.phone &&
-        (n.activity === 'photo' || n.state === 'watch' && n.flash > 0 ||
-         n === p && p.routine?.action === 'photo' && (S.simTime + p.idleSeed) % 6 < 1.5);
-      const accOn = p.lying ? null : acc;
-
-      if (_useNativeTrs){
-        /* 上身 */
-        setTrs(tTorso, i, p.x, baseY, p.z, p.yaw, 0, 0, s, s, s);
-        /* 头与发 */
-        const hYaw = p.yaw + headYaw;
-        const neckH = 1.447 * s;
-        const shP = headPitch ? Math.sin(headPitch) : 0;
-        const chP = headPitch ? Math.cos(headPitch) : 1;
-        const hx = p.x - (shP ? Math.sin(hYaw) * shP * neckH : 0);
-        const hy = baseY + neckH * (1 - chP);
-        const hz = p.z - (shP ? Math.cos(hYaw) * shP * neckH : 0);
-        setTrs(tHead, i, hx, hy, hz, hYaw, headPitch, 0, s, s, s);
-        setTrs(tHair, i, hx, hy, hz, hYaw, headPitch, 0, s, s, s);
-        /* 腿 */
-        const sit = p.seatMix || 0;
-        for (let side = 0; side < 2; side++){
-          const sign = side === 0 ? -1 : 1;
-          const foot = side === 0 ? farLeft : farRight;
-          const ang = lerp(foot.thigh, -1.48, sit);
-          const lx = p.x + cosY * legOff * sign, lz = p.z - sinY * legOff * sign;
-          const shift = -.409 * s * Math.sin(ang), drop = .409 * s * Math.cos(ang);
-          setTrs(tThigh, i * 2 + side, lx + sinY * shift * .5, hipY - drop * .5, lz + cosY * shift * .5, p.yaw, ang, 0, .15 * s, .441 * s, .17 * s);
-          const bend = lerp(foot.thigh + foot.knee + .18 * foot.ankle, .114, sit);
-          setTrs(tLegs, i * 2 + side, lx + sinY * shift, hipY - drop, lz + cosY * shift, p.yaw, bend, 0, s, .524 * s, s);
-        }
-        /* 臂 */
-        for (let side = 0; side < 2; side++){
-          const sign = side === 0 ? -1 : 1;
-          let ang = -sign * swing * 0.72;
-          let zRot = sign * 0.10;
-          if (isSit){ ang = -0.55 + sign * 0.06; zRot = sign * 0.10; }
-          if (p.crate){ ang = -1.28; zRot = sign * 0.18; }
-          else if (p.phone && side === 1){ ang = -1.10; zRot = -0.30; }
-          else if (takingPhoto){ ang = -1.38; zRot = -sign * .22; }
-          else if (acc === 'briefcase' && side === 1){ ang = 0.10; zRot = 0.16; }
-          else if (p.gesture && side === 1){ ang = -0.85 + Math.sin(S.simTime * 2.4 + p.idleSeed) * 0.38; zRot = -0.48; }
-          setTrs(tArms, i * 2 + side, p.x + cosY * armOff * sign, shY, p.z - sinY * armOff * sign, p.yaw, ang, zRot, s, s, s);
-        }
-        /* 配件 */
-        if (accOn === 'helmet' || accOn === 'cap' || accOn === 'sou'){
-          setTrs(tHat, hatCount, hx, hy, hz, hYaw, headPitch, 0, s, s, s);
-          m.pedHat.setColorAt(hatCount, p.look.accColor);
-          hatCount++;
-          zeroTrs(tAcc, i);
-        } else if (accOn){
-          let ax = 0, ay = 0, az = 0, sx = 0, sy = 0, sz = 0;
-          if (accOn === 'bag'){ ax = 0.275; ay = 1.02; az = -0.02; sx = 0.20; sy = 0.30; sz = 0.13; }
-          else if (accOn === 'briefcase'){ ax = 0.305; ay = 0.92; az = 0.02; sx = 0.24; sy = 0.22; sz = 0.10; }
-          else if (accOn === 'camera'){ ax = 0; ay = takingPhoto ? 1.31 : 1.14; az = takingPhoto ? .554 : .172; sx = 0.19; sy = 0.12; sz = 0.10; }
-          else if (accOn === 'backpack'){ ax = 0; ay = 1.16; az = -0.24; sx = 0.29; sy = 0.34; sz = 0.15; }
-          else if (accOn === 'headband'){ ay = 1.625; sx = 0.245; sy = 0.04; sz = 0.245; }
-          else if (accOn === 'beanie'){ ay = 1.66; sx = 0.245; sy = 0.10; sz = 0.245; }
-          setTrs(tAcc, i, p.x + cosY * ax * s + sinY * az * s, baseY + ay * s, p.z - sinY * ax * s + cosY * az * s, p.yaw, 0, 0, sx * s, sy * s, sz * s);
-        } else {
-          zeroTrs(tAcc, i);
-        }
-        /* 渔民搬箱 / 背心 */
-        if (p.crate && !p.lying){
-          setTrs(tBand, bandCount, p.x + sinY * 0.30 * s, baseY + 1.02 * s, p.z + cosY * 0.30 * s, p.yaw, 0, 0, 0.40 * s, 0.27 * s, 0.27 * s);
-          m.pedBand.setColorAt(bandCount, _crateCol);
-          bandCount++;
-        } else if (p.look && p.look.band && !p.lying){
-          const by = p.look.band === 'vest' ? 1.18 : 0.96;
-          setTrs(tBand, bandCount, p.x, baseY + by * s, p.z, p.yaw, 0, 0, 0.43 * s, (p.look.band === 'vest' ? 0.032 : 0.045) * s, 0.245 * s);
-          m.pedBand.setColorAt(bandCount, p.look.bandColor);
-          bandCount++;
-        }
-        /* 手机屏 */
-        if (p.phone && !p.crate && !p.lying){
-          setTrs(tPhone, phoneCount++, p.x + sinY * 0.24 * s + cosY * 0.17 * s, baseY + 1.24 * s, p.z + cosY * 0.24 * s - sinY * 0.17 * s, p.yaw, -0.25, 0, 0.075 * s, 0.135 * s, 0.012 * s);
-        }
-        /* 雨伞 */
-        if (!p.lying && (p.umbrella ?? S.wet) &&
-            !(typeof TIDE_MARINA !== 'undefined' && TIDE_MARINA.inHall(p.x, p.z))){
-          setTrs(tUmb, umbCount, p.x, baseY, p.z, p.yaw, 0, 0, s, s, s);
-          m.pedUmbrella.setColorAt(umbCount, _umbCols[p.id & 3]);
-          umbCount++;
-        }
-        p._skipSafe = !p.lying && !isSit && _b0 === bandCount && _h0 === hatCount && _ph0 === phoneCount && _u0 === umbCount;
-        if (p.lying){
-          const oy = p.y + .86 * s, dy = p.y + .19 * s;
-          lieTrs(tTorso, i, p.x, oy, p.z, dy, sinY, cosY);
-          lieTrs(tHead, i, p.x, oy, p.z, dy, sinY, cosY);
-          lieTrs(tHair, i, p.x, oy, p.z, dy, sinY, cosY);
-          lieTrs(tArms, i * 2, p.x, oy, p.z, dy, sinY, cosY);
-          lieTrs(tArms, i * 2 + 1, p.x, oy, p.z, dy, sinY, cosY);
-          lieTrs(tLegs, i * 2, p.x, oy, p.z, dy, sinY, cosY);
-          lieTrs(tLegs, i * 2 + 1, p.x, oy, p.z, dy, sinY, cosY);
-          lieTrs(tThigh, i * 2, p.x, oy, p.z, dy, sinY, cosY);
-          lieTrs(tThigh, i * 2 + 1, p.x, oy, p.z, dy, sinY, cosY);
-        }
-        /* 影子 */
-        const shS = (isSit ? 0.72 : 0.62) * s;
-        setTrs(tShadow, i, p.x, p.y + 0.004, p.z, p.yaw, 0, 0, shS, 1, shS);
-        if (isSit) sitting++;
-        continue;
-      }
-
-      _qYaw.setFromAxisAngle(Y_AXIS, p.yaw);
-
-      /* 上身 */
-      _v.set(p.x, baseY, p.z);
-      _sv.set(s, s, s);
-      _m.compose(_v, _qYaw, _sv);
-      m.pedTorso.setMatrixAt(i, _m);
-
-      _qTmp.setFromAxisAngle(Y_AXIS, headYaw);
-      _qHead.setFromAxisAngle(X_AXIS, headPitch);
-      _qSwing.copy(_qYaw).multiply(_qTmp).multiply(_qHead);
-      // 绕颈根俯仰，保持低头看手机时头、头发和帽子仍在肩上。
-      _v.set(0,1.447*s,0).applyQuaternion(_qSwing);
-      _v.set(p.x-_v.x,baseY+1.447*s-_v.y,p.z-_v.z);
-      _m.compose(_v,_qSwing,_sv);
-      m.pedHead.setMatrixAt(i,_m);m.pedHair.setMatrixAt(i,_m);
-
-      /* 腿：站立反相摆动；坐下时大腿前伸 */
-      for (let side = 0; side < 2; side++){
-        const sign = side === 0 ? -1 : 1;
-        const foot=side===0?farLeft:farRight;
-        const sit=p.seatMix||0,ang=lerp(foot.thigh,-1.48,sit);
-        const x=p.x+cosY*legOff*sign,z=p.z-sinY*legOff*sign;
-        const shift=-.409*s*Math.sin(ang),drop=.409*s*Math.cos(ang);
-        _qTmp.copy(_qYaw).multiply(_qSwing.setFromAxisAngle(X_AXIS,ang));
-        _v.set(x+sinY*shift*.5,hipY-drop*.5,z+cosY*shift*.5);
-        _m.compose(_v,_qTmp,_sv.set(.15*s,.441*s,.17*s));
-        m.pedThigh.setMatrixAt(i*2+side,_m);
-        const bend=lerp(foot.thigh+foot.knee+.18*foot.ankle,.114,sit);
-        _qTmp.copy(_qYaw).multiply(_qSwing.setFromAxisAngle(X_AXIS,bend));
-        _v.set(x+sinY*shift,hipY-drop,z+cosY*shift);
-        _m.compose(_v,_qTmp,_sv.set(s,.524*s,s));
-        m.pedLegs.setMatrixAt(i*2+side,_m);
-      }
-
-      /* 臂：行走反相；手机 / 相机 / 货箱 / 公文包各有姿势 */
-      _sv.setScalar(s);
-      for (let side = 0; side < 2; side++){
-        const sign = side === 0 ? -1 : 1;
-        let ang = -sign * swing * 0.72;
-        let zRot = sign * 0.10;
-        if (isSit){
-          ang = -0.55 + sign * 0.06;
-          zRot = sign * 0.10;
-        }
-        if (p.crate){
-          ang = -1.28; zRot = sign * 0.18;
-        } else if (p.phone && side === 1){
-          ang = -1.10; zRot = -0.30;
-        } else if (takingPhoto){
-          ang = -1.38; zRot = -sign * .22;
-        } else if (acc === 'briefcase' && side === 1){
-          ang = 0.10; zRot = 0.16;
-        } else if (p.gesture && side === 1){
-          ang = -0.85 + Math.sin(S.simTime * 2.4 + p.idleSeed) * 0.38;
-          zRot = -0.48;
-        }
-        _qSwing.setFromAxisAngle(X_AXIS, ang);
-        _qHead.setFromAxisAngle(Z_AXIS, zRot);
-        _qTmp.copy(_qYaw).multiply(_qSwing).multiply(_qHead);
-        _v.set(p.x + cosY * armOff * sign, shY, p.z - sinY * armOff * sign);
-        _m.compose(_v, _qTmp, _sv);
-        m.pedArms.setMatrixAt(i * 2 + side, _m);
-      }
-
-      /* 配件：安全帽 / 棒球帽 / 渔民雨帽用专用帽型 */
-      if (accOn === 'helmet' || accOn === 'cap' || accOn === 'sou'){
-        m.pedHead.getMatrixAt(i,_m);
-        m.pedHat.setMatrixAt(hatCount,_m);
-        m.pedHat.setColorAt(hatCount, p.look.accColor);
-        hatCount++;
-        _m.makeScale(0, 0, 0);
-        m.pedAcc.setMatrixAt(i, _m);
-      } else if (accOn){
-        let ax = 0, ay = 0, az = 0, sx = 0, sy = 0, sz = 0;
-        if (accOn === 'bag'){
-          ax = 0.275; ay = 1.02; az = -0.02;
-          sx = 0.20; sy = 0.30; sz = 0.13;
-        } else if (accOn === 'briefcase'){
-          ax = 0.305; ay = 0.92; az = 0.02;
-          sx = 0.24; sy = 0.22; sz = 0.10;
-        } else if (accOn === 'camera'){
-          ax = 0; ay = takingPhoto?1.31:1.14; az = takingPhoto?.554:.172;
-          sx = 0.19; sy = 0.12; sz = 0.10;
-        } else if (accOn === 'backpack'){
-          ax = 0; ay = 1.16; az = -0.24;
-          sx = 0.29; sy = 0.34; sz = 0.15;
-        } else if (accOn === 'headband'){
-          ay = 1.625; sx = 0.245; sy = 0.04; sz = 0.245;
-        } else if (accOn === 'beanie'){
-          ay = 1.66; sx = 0.245; sy = 0.10; sz = 0.245;
-        }
-        _v.set(p.x + cosY * ax * s + sinY * az * s, baseY + ay * s, p.z - sinY * ax * s + cosY * az * s);
-        _sv.set(sx * s, sy * s, sz * s);
-        _m.compose(_v, _qYaw, _sv);
-        m.pedAcc.setMatrixAt(i, _m);
-      } else {
-        _m.makeScale(0, 0, 0);
-        m.pedAcc.setMatrixAt(i, _m);
-      }
-
-      /* 渔民搬箱：独立的木箱，置于胸前；没有箱时画反光背心 / 腰灯 */
-      if (p.crate && !p.lying){
-        _v.set(p.x + sinY * 0.30 * s, baseY + 1.02 * s, p.z + cosY * 0.30 * s);
-        _sv.set(0.40 * s, 0.27 * s, 0.27 * s);
-        _m.compose(_v, _qYaw, _sv);
-        m.pedBand.setMatrixAt(bandCount, _m);
-        m.pedBand.setColorAt(bandCount, _crateCol);
-        bandCount++;
-      } else if (p.look && p.look.band && !p.lying){
-        let by = p.look.band === 'vest' ? 1.18 : 0.96;
-        _v.set(p.x, baseY + by * s, p.z);
-        _sv.set(0.43 * s, (p.look.band === 'vest' ? 0.032 : 0.045) * s, 0.245 * s);
-        _m.compose(_v, _qYaw, _sv);
-        m.pedBand.setMatrixAt(bandCount, _m);
-        m.pedBand.setColorAt(bandCount, p.look.bandColor);
-        bandCount++;
-      }
-
-      /* 手机屏：等待 / 排队 / 坐着时的一块冷光小面片 */
-      if (p.phone && !p.crate && !p.lying){
-        const py = baseY + 1.24 * s;
-        _v.set(p.x + sinY * 0.24 * s + cosY * 0.17 * s, py, p.z + cosY * 0.24 * s - sinY * 0.17 * s);
-        _sv.set(0.075 * s, 0.135 * s, 0.012 * s);
-        _qHead.setFromAxisAngle(X_AXIS, -0.25);
-        _qTmp.copy(_qYaw).multiply(_qHead);
-        _m.compose(_v, _qTmp, _sv);
-        m.pedPhone.setMatrixAt(phoneCount++, _m);
-      }
-
-      /* 雨伞：雨雪天统一复用同一把程序化伞 */
-      if (!p.lying && (p.umbrella ?? S.wet) &&
-          !(typeof TIDE_MARINA!=='undefined' && TIDE_MARINA.inHall(p.x,p.z))){
-        _v.set(p.x, baseY, p.z);
-        _sv.set(s, s, s);
-        _qTmp.copy(_qYaw);
-        _m.compose(_v, _qTmp, _sv);
-        m.pedUmbrella.setMatrixAt(umbCount, _m);
-        m.pedUmbrella.setColorAt(umbCount, _umbCols[p.id & 3]);
-        umbCount++;
-      }
-
-      p._skipSafe = !p.lying && !isSit && _b0 === bandCount && _h0 === hatCount && _ph0 === phoneCount && _u0 === umbCount;
-      // 倒地的人离开骨骼细节范围后仍保持平躺，不能在远景中突然站起。
-      if(p.lying){
-        const transform=S.fallen||(S.fallen=new THREE.Matrix4());
-        const axis=_v.set(cosY,0,-sinY);
-        transform.makeRotationAxis(axis,-PI/2);
-        _v.set(p.x,p.y+.86*s,p.z).applyMatrix4(transform);
-        transform.setPosition(p.x-_v.x,p.y+.19*s-_v.y,p.z-_v.z);
-        for(const part of [m.pedTorso,m.pedHead,m.pedHair,m.pedArms,m.pedLegs,m.pedThigh]){
-          const count=part===m.pedArms || part===m.pedLegs || part===m.pedThigh?2:1;
-          for(let j=0;j<count;j++){
-            const id=i*count+j;
-            part.getMatrixAt(id,_m);part.setMatrixAt(id,_m.premultiply(transform));
-          }
-        }
-      }
-      /* 影子 */
-      _v.set(p.x, p.y + 0.004, p.z);
-      _sv.set((isSit ? 0.72 : 0.62) * s, 1, (isSit ? 0.72 : 0.62) * s);
-      _m.compose(_v, _qYaw, _sv);
-      m.pedShadow.setMatrixAt(i, _m);
-      if (isSit) sitting++;
-    }
-
-    const syncSub=(mesh,cnt,key,hasCol)=>{
-      const prev=S[key]||0;
-      mesh.count=cnt;mesh.visible=cnt>0;
-      if(cnt>0||prev>0){
-        if(_useNativeTrs)bumpTrs(mesh);
-        else mesh.instanceMatrix.needsUpdate=true;
-        if(hasCol&&mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
-      }
-      S[key]=cnt;
-    };
-    syncSub(m.pedBand,bandCount,'_prevBand',true);
-    syncSub(m.pedHat,hatCount,'_prevHat',true);
-    syncSub(m.pedPhone,phoneCount,'_prevPhone',false);
-    syncSub(m.pedDog,dogCount,'_prevDog',false);
-    syncSub(m.pedUmbrella,umbCount,'_prevUmb',true);
-
-    const prevSlots = S._prevPedSlots || 0;
-    const flushColors = !!S._pedColorDirty;
-    S._pedColorDirty = false;
-    for (let k in m.pedParts){
-      const mesh = m.pedParts[k];
-      mesh.count = (k === 'pedLegs' || k === 'pedArms' || k==='pedThigh') ? maxVisSlot * 2 : maxVisSlot;
-      mesh.visible = maxVisSlot > 0;
-      if (maxVisSlot > 0 || prevSlots > 0){ if (_useNativeTrs) bumpTrs(mesh); else mesh.instanceMatrix.needsUpdate = true; }
-      if (flushColors && mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    }
-    m.pedShadow.count = maxVisSlot;
-    m.pedShadow.visible = maxVisSlot > 0;
-    if (maxVisSlot > 0 || prevSlots > 0){ if (_useNativeTrs) bumpTrs(m.pedShadow); else m.pedShadow.instanceMatrix.needsUpdate = true; }
-    S._prevPedSlots = maxVisSlot;
-    S._sitting = sitting;
-  }
-
-  const _colArrival = () => (_colArrival._c ??= new THREE.Color(0x8fffe0));
-  const _colIdleSign = () => (_colIdleSign._c ??= new THREE.Color(0xffd68a));
-  const _colIdlePool = () => (_colIdlePool._c ??= new THREE.Color(0x5a8aa8));
-  function writeStreetFurniture(forceStatic){
-    const m = S.meshes;
-    let brokenBench = 0, brokenStop = 0, anyArrival = false;
-    for (let i = 0; i < S.benches.length && i < MAX_BENCH; i++) if (S.benches[i].broken) brokenBench++;
-    for (let i = 0; i < S.busStops.length && i < MAX_STOPS; i++){
-      if (S.busStops[i].broken) brokenStop++;
-      else if (S.busStops[i].arrival > 0) anyArrival = true;
-    }
-    const staticKey = (S._benchGen || 0) + ':' + S.benches.length + ':' + brokenBench + ':' + S.busStops.length + ':' + brokenStop;
-    const rebuildStatic = forceStatic || S._furnKey !== staticKey;
-    if (rebuildStatic){
-      S._furnKey = staticKey;
-      window.CONTACT3?.streetFurniture(S.benches,m.pedGeo.benchParts,S.busStops,MAX_BENCH,MAX_STOPS,WALK_Y);
-      let bi = 0;
-      for (let i = 0; i < S.benches.length && bi < MAX_BENCH; i++){
-        const b = S.benches[i];
-        if(b.broken)continue;
-        _qYaw.setFromAxisAngle(Y_AXIS, b.yaw || 0);
-        _v.set(b.x, b.y != null ? b.y : 0.15, b.z);
-        _sv.set(1, 1, 1);
-        _m.compose(_v, _qYaw, _sv);
-        m.benchMesh.setMatrixAt(bi++, _m);
-      }
-      m.benchMesh.count = bi;
-      m.benchMesh.visible = bi > 0;
-      m.benchMesh.instanceMatrix.needsUpdate = true;
-
-      let si = 0;
-      for (let i = 0; i < S.busStops.length && si < MAX_STOPS; i++){
-        const st = S.busStops[i];
-        if(st.broken)continue;
-        _qYaw.setFromAxisAngle(Y_AXIS, st.yaw || 0);
-        _v.set(st.x, st.y || WALK_Y, st.z);
-        _sv.set(1, 1, 1);
-        _m.compose(_v, _qYaw, _sv);
-        m.busPoleMesh.setMatrixAt(si, _m);
-        m.busSignMesh.setMatrixAt(si, _m);
-        m.busSignFace.setMatrixAt(si, _m);
-        si++;
-      }
-      m.busPoleMesh.count = si; m.busPoleMesh.visible = si > 0;
-      m.busSignMesh.count = si; m.busSignMesh.visible = si > 0;
-      m.busSignFace.count = si; m.busSignFace.visible = si > 0;
-      m.busPoleMesh.instanceMatrix.needsUpdate = true;
-      m.busSignMesh.instanceMatrix.needsUpdate = true;
-      m.busSignFace.instanceMatrix.needsUpdate = true;
-    }
-
-    S._furnTick = (S._furnTick || 0) + 1;
-    if (!rebuildStatic && !anyArrival && (S._furnTick & 7) !== 1) return;
-    let si = 0;
-    for (let i = 0; i < S.busStops.length && si < MAX_STOPS; i++){
-      const st = S.busStops[i];
-      if(st.broken)continue;
-      if (st.arrival > 0){
-        m.busSignMesh.setColorAt(si, _colArrival());
-        m.busPoolMesh.setColorAt(si, _colArrival());
-      } else {
-        m.busSignMesh.setColorAt(si, _colIdleSign());
-        m.busPoolMesh.setColorAt(si, _colIdlePool());
-      }
-      const pulse = 1.4 + (st.arrival > 0 ? Math.min(1, st.arrival) * 1.8 : Math.sin(S.simTime * 1.6 + i) * 0.08);
-      _qYaw.setFromAxisAngle(Y_AXIS, st.yaw || 0);
-      _v.set(st.x, (st.y || WALK_Y) + 0.006, st.z);
-      _sv.set(pulse, 1, pulse);
-      _m.compose(_v, _qYaw, _sv);
-      m.busPoolMesh.setMatrixAt(si, _m);
-      si++;
-    }
-    m.busPoolMesh.count = si; m.busPoolMesh.visible = si > 0;
-    if (m.busSignMesh.instanceColor) m.busSignMesh.instanceColor.needsUpdate = true;
-    m.busPoolMesh.instanceMatrix.needsUpdate = true;
-    if (m.busPoolMesh.instanceColor) m.busPoolMesh.instanceColor.needsUpdate = true;
-  }
-
-  /* =========================================================
-     11. 构建 / 状态
-     ========================================================= */
-  function makeGroup(){
-    const group = new THREE.Group();
-    group.name = 'city20:life';
-    return group;
-  }
-
-  function buildCarMeshes(group){
-    const geos = buildCarGeos();
-    const wheels=S.meshes.roadWheels=new THREE.InstancedMesh(A3.roadWheel(),A3.vehicleFinish(),MAX_CARS*6);
-    wheels.name='cars-wheels';wheels.frustumCulled=false;
-    wheels.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    wheels.count=0;group.add(wheels);
-    const paintMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.265,metalness:.17});
-    const trimMat=A3.vehicleFinish();
-    window.SURFACE3?.apply(paintMat,'gloss',true);
-    const lightMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, toneMapped: false, fog: true });
-    const carGeo = {};
-    for (let t in geos){
-      const g = geos[t];
-      const paintMesh = new THREE.InstancedMesh(g.paint, paintMat, MAX_CARS);
-      const trimMesh = new THREE.InstancedMesh(g.trim, trimMat, MAX_CARS);
-      const lightMesh = new THREE.InstancedMesh(g.lights, lightMat, MAX_CARS);
-      paintMesh.name = 'cars-' + t + '-paint';
-      trimMesh.name = 'cars-' + t + '-trim';
-      lightMesh.name = 'cars-' + t + '-lights';
-      paintMesh.frustumCulled = false;
-      trimMesh.frustumCulled = false;
-      lightMesh.frustumCulled = false;
-      paintMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      trimMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      lightMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      paintMesh.count = 0; trimMesh.count = 0; lightMesh.count = 0;
-      paintMesh.visible = false; trimMesh.visible = false; lightMesh.visible = false;
-      group.add(paintMesh, trimMesh, lightMesh);
-      carGeo[t] = {paintMesh,trimMesh,lightMesh,mount:g.mount,len:g.len,wid:g.wid,roof:g.roof,wheel:g.wheel};
-    }
-    return carGeo;
-  }
-
-  function buildPedMeshes(group){
-    const geos = buildPedGeos();
-    const lambert = new THREE.MeshLambertMaterial({ color: 0xffffff });
-    const lambertVC = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
-    window.SURFACE3?.group({lambert,lambertVC},{lambert:'cloth',lambertVC:'plaster'},true);
-    const basic = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: true });
-    const partDefs = [
-      ['pedTorso', geos.torso, PED_CAPACITY],
-      ['pedHead', geos.head, PED_CAPACITY],
-      ['pedHair', geos.hair, PED_CAPACITY],
-      ['pedThigh',geos.thigh,PED_CAPACITY*2],
-      ['pedLegs', geos.leg, PED_CAPACITY * 2],
-      ['pedArms', geos.arm, PED_CAPACITY * 2],
-      ['pedAcc', geos.acc, PED_CAPACITY]
-    ];
-    const parts = {};
-    const meshes = {};
-    for (let i = 0; i < partDefs.length; i++){
-      const name = partDefs[i][0];
-      const mat=name==='pedAcc'?basic:(name==='pedHead'||name==='pedLegs'?lambertVC:lambert);
-      const mesh = new THREE.InstancedMesh(partDefs[i][1], mat, partDefs[i][2]);
-      mesh.name = name;
-      mesh.frustumCulled = false;
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      mesh.count = 0;
-      group.add(mesh);
-      parts[name] = mesh;
-      meshes[name] = mesh;
-    }
-    const hatMesh = new THREE.InstancedMesh(geos.hat, lambertVC, PED_CAPACITY);
-    hatMesh.name = 'pedHat';
-    hatMesh.frustumCulled = false;
-    hatMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    hatMesh.count = 0;
-    group.add(hatMesh);
-
-    const bandMesh = new THREE.InstancedMesh(geos.band, basic, PED_CAPACITY);
-    bandMesh.name = 'pedBand';
-    bandMesh.frustumCulled = false;
-    bandMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    bandMesh.count = 0;
-    group.add(bandMesh);
-    meshes.pedBand = bandMesh;
-    meshes.pedHat = hatMesh;
-
-    /* 手机屏：加色小面片，只在等待/排队时出现 */
-    const phoneMat = new THREE.MeshBasicMaterial({
-      color: 0xd9fbff, toneMapped: false, fog: true, transparent: true, opacity: 0.95,
-      blending: THREE.AdditiveBlending, depthWrite: false
-    });
-    const phoneMesh = new THREE.InstancedMesh(geos.phone, phoneMat, PED_CAPACITY);
-    phoneMesh.name = 'pedPhone';
-    phoneMesh.frustumCulled = false;
-    phoneMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    phoneMesh.count = 0;
-    phoneMesh.renderOrder = 3;
-    group.add(phoneMesh);
-    meshes.pedPhone = phoneMesh;
-
-    /* 宠物狗：顶点色，1 个 draw call */
-    const dogMat = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.91});
-    window.SURFACE3?.apply(dogMat,'fur',true);
-    const dogMesh = new THREE.InstancedMesh(geos.dog, dogMat, MAX_PETS);
-    dogMesh.name = 'pedDog';
-    dogMesh.castShadow=dogMesh.receiveShadow=true;
-    dogMesh.frustumCulled = false;
-    dogMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    dogMesh.count = 0;
-    group.add(dogMesh);
-    meshes.pedDog = dogMesh;
-
-    const umbMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    const umbMesh = new THREE.InstancedMesh(geos.umbrella, umbMat, PED_CAPACITY);
-    umbMesh.name = 'pedUmbrella';
-    umbMesh.frustumCulled = false;
-    umbMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    umbMesh.count = 0;
-    group.add(umbMesh);
-    meshes.pedUmbrella = umbMesh;
-
-    meshes.pedParts = parts;
-    meshes.pedGeo = geos;
-    return meshes;
-  }
-
-  function buildStreetFurniture(group){
-    const geos = S.meshes.pedGeo;
-    const benchMat = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.69,metalness:.075});
-    window.SURFACE3?.apply(benchMat,'wood',true);
-    const benchMesh = new THREE.InstancedMesh(geos.bench, benchMat, MAX_BENCH);
-    benchMesh.name = 'life-bench';
-    benchMesh.frustumCulled = false;
-    benchMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    benchMesh.count = 0;
-    group.add(benchMesh);
-
-    const poleParts = [
-      cylGeo(.042,2.55,12,0x41474d,0,1.275,0,false),
-      cylGeo(.062,.173,12,0x343943,0,.0865,0,false),
-      cylGeo(.08,.034,12,0x32363f,0,.017,0,false),
-      cylGeo(.044,.065,12,0xd0ac51,0,.87,0,false),
-      boxGeo(0.62, 0.38, 0.06, 0xd8d4c8, 0, 2.34, 0),
-      boxGeo(0.10, 0.10, 0.10, 0x2c2e33, 0, 0.05, 0),
-      boxGeo(0.34, 0.05, 0.06, 0x2c2e33, 0, 2.12, 0)
-    ];
-    const poleGeo = mergeGeos(poleParts);
-    const poleMat = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.45,metalness:.41});
-    window.SURFACE3?.apply(poleMat,'metal',true);
-    const poleMesh = new THREE.InstancedMesh(poleGeo, poleMat, MAX_STOPS);
-    poleMesh.name = 'busstop-pole';
-    poleMesh.frustumCulled = false;
-    poleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    poleMesh.count = 0;
-    group.add(poleMesh);
-
-    const signGeo = boxGeo(0.50, 0.22, 0.022, 0xffd68a, 0, 2.34, 0.042);
-    const signMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff, vertexColors: true, toneMapped: false, fog: true,
-      transparent: true, opacity: 0.96, blending: THREE.AdditiveBlending, depthWrite: false
-    });
-    const signMesh = new THREE.InstancedMesh(signGeo, signMat, MAX_STOPS);
-    signMesh.name = 'busstop-sign';
-    signMesh.frustumCulled = false;
-    signMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    signMesh.count = 0;
-    signMesh.renderOrder = 3;
-    group.add(signMesh);
-
-    const signTex = busSignTexture();
-    S.textures.push(signTex);
-    const faceMat = new THREE.MeshBasicMaterial({
-      map: signTex, transparent: true, depthWrite: false, toneMapped: false, fog: true
-    });
-    const faceGeo = new THREE.PlaneGeometry(0.50, 0.22);
-    faceGeo.translate(0, 2.34, 0.057);
-    const faceMesh = new THREE.InstancedMesh(faceGeo, faceMat, MAX_STOPS);
-    faceMesh.name = 'busstop-signface';
-    faceMesh.frustumCulled = false;
-    faceMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    faceMesh.count = 0;
-    faceMesh.renderOrder = 4;
-    group.add(faceMesh);
-
-    const glowTex = S.textures && S.textures[1];
-    const poolMat = new THREE.MeshBasicMaterial({
-      map: glowTex, transparent: true, opacity: 0.32, depthWrite: false,
-      blending: THREE.AdditiveBlending, color: 0x8fe3ff, toneMapped: false, fog: true
-    });
-    const poolMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), poolMat, MAX_STOPS);
-    poolMesh.geometry.rotateX(-PI / 2);
-    poolMesh.name = 'busstop-pool';
-    poolMesh.frustumCulled = false;
-    poolMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    poolMesh.count = 0;
-    poolMesh.renderOrder = 2;
-    group.add(poolMesh);
-
-    return { benchMesh: benchMesh, busPoleMesh: poleMesh, busSignMesh: signMesh, busSignFace: faceMesh, busPoolMesh: poolMesh };
-  }
-
-  function buildShadowPools(group){
-    const shadowTex = radialTex(64, 'rgba(0,0,0,0.55)', 'rgba(0,0,0,0)');
-    const glowTex = radialTex(64, 'rgba(255,255,255,0.95)', 'rgba(255,255,255,0)');
-    S.textures = [shadowTex, glowTex];
-
-    const shadowMat = new THREE.MeshBasicMaterial({
-      map: shadowTex, transparent: true, depthWrite: false, color: 0x000000, fog: true
-    });
-    const carShadow = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), shadowMat, MAX_CARS);
-    carShadow.geometry.rotateX(-PI / 2);
-    carShadow.name = 'car-shadow';
-    carShadow.frustumCulled = false;
-    carShadow.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    carShadow.count = 0;
-    carShadow.renderOrder = 1;
-    group.add(carShadow);
-
-    const pedShadow = new THREE.InstancedMesh(carShadow.geometry, shadowMat, PED_CAPACITY);
-    pedShadow.name = 'ped-shadow';
-    pedShadow.frustumCulled = false;
-    pedShadow.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    pedShadow.count = 0;
-    pedShadow.renderOrder = 1;
-    group.add(pedShadow);
-
-    const headMat = new THREE.MeshBasicMaterial({
-      map: glowTex, transparent: true, opacity: 0.34, depthWrite: false,
-      blending: THREE.AdditiveBlending, color: 0xffe2b0, toneMapped: false, fog: true
-    });
-    const headPool = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), headMat, MAX_CARS);
-    headPool.geometry.rotateX(-PI / 2);
-    headPool.name = 'headlight-pool';
-    headPool.frustumCulled = false;
-    headPool.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    headPool.count = 0;
-    headPool.renderOrder = 2;
-    group.add(headPool);
-
-    const tailMat = new THREE.MeshBasicMaterial({
-      map: glowTex, transparent: true, opacity: 0.32, depthWrite: false,
-      blending: THREE.AdditiveBlending, color: 0xff2418, toneMapped: false, fog: true
-    });
-    const tailPool = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), tailMat, MAX_CARS);
-    tailPool.geometry.rotateX(-PI / 2);
-    tailPool.name = 'taillight-pool';
-    tailPool.frustumCulled = false;
-    tailPool.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    tailPool.count = 0;
-    tailPool.renderOrder = 2;
-    group.add(tailPool);
-
-    return { carShadow: carShadow, pedShadow: pedShadow, headPool: headPool, tailPool: tailPool };
-  }
 
   function dispose(){
     if (!S) return;
-    const g = S.group;
-    if (g && g.parent) g.parent.remove(g);
-    if (g){
-      g.traverse(function(o){
-        if (o.geometry) o.geometry.dispose();
-        if (o.material){
-          const mats = Array.isArray(o.material) ? o.material : [o.material];
-          for (let i = 0; i < mats.length; i++) if (mats[i] && mats[i].dispose) mats[i].dispose();
-        }
-      });
-    }
-    if (S.textures) for (let i = 0; i < S.textures.length; i++) S.textures[i].dispose();
+    S.instances.dispose();
     S = null;
   }
 
-  function build(scene, city){
-    if (typeof THREE === 'undefined') return null;
+  function build(scene, city=CITY3D){
     dispose();
-    ensureMath();
-    if (!city && typeof CITY3D !== 'undefined') city = CITY3D;
-    if (!city) return null;
 
     const rows = city._ground || city.minimapData?.()?.groundRows || [];
     const cols = city.COLS || 495, rws = city.ROWS || 376;
 
     S = {
-      group: makeGroup(),
+      group: new THREE.Group(),
       city: city,
       cols: cols,
       rows: rws,
@@ -5021,6 +3511,7 @@ const CL3 = (function(){
       hazards: []
     };
 
+    S.group.name='city20:life';
     S.net = buildPolyNetwork(city);
     buildLineBuckets(city);
     S.walkPaths = buildWalkPaths(city, S.net.lines, groundCharAt, S.cols, MAP.ground.objs);
@@ -5028,25 +3519,9 @@ const CL3 = (function(){
     S.anchors = buildPlaceAnchors(city);
     S.busStops = buildBusStops(city);
 
-    const group = S.group;
-    S.meshes.carGeo = buildCarMeshes(group);
-    const pedMeshes = buildPedMeshes(group);
-    for (let k in pedMeshes) S.meshes[k] = pedMeshes[k];
-    const pools = buildShadowPools(group);
-    S.meshes.carShadow = pools.carShadow;
-    S.meshes.pedShadow = pools.pedShadow;
-    S.meshes.headPool = pools.headPool;
-    S.meshes.tailPool = pools.tailPool;
-    const furniture = buildStreetFurniture(group);
-    S.meshes.benchMesh = furniture.benchMesh;
-    S.meshes.busPoleMesh = furniture.busPoleMesh;
-    S.meshes.busSignMesh = furniture.busSignMesh;
-    S.meshes.busSignFace = furniture.busSignFace;
-    S.meshes.busPoolMesh = furniture.busPoolMesh;
-
     for (let i = 0; i < STREET_CARS; i++){
       S.cars.push({
-        id: i, active: false, highway: false, type: 'sedan', color: new THREE.Color(0xffffff),
+        id: i, active: false, highway: false, type: 'sedan', colorHex: 0xffffff,
         x: 0, z: 0, y: STREET_Y, yaw: 0, speed: 0, cruise: 8, scale: 1, gap: 999,
         lineId: null, zone: null, stuckT: 0,
         busHold: 0, busCooldown: 0, busStop: null
@@ -5054,16 +3529,17 @@ const CL3 = (function(){
     }
     for (let i = 0; i < HIGHWAY_CARS; i++){
       S.cars.push({
-        id: STREET_CARS + i, active: false, highway: true, type: 'sedan', color: new THREE.Color(0xffffff),
+        id: STREET_CARS + i, active: false, highway: true, type: 'sedan', colorHex: 0xffffff,
         x: 0, z: 0, y: 6, yaw: 0, speed: 0, cruise: 20, scale: 1, gap: 999,
         loop: null, loopId: null, stuckT: 0
       });
     }
-    S.proxies=new WeakMap();
-    S.drawList=[];
-    primePedColors(S.rng);
+    S.instances=streetInstances(S,{
+      streetActors:WorldManager.streetActors, clock:()=>G.t, contact:CONTACT3,
+      inHall:TIDE_MARINA.inHall, tunnelHeight
+    });
     S.ready = true;
-    return group;
+    return S.group;
   }
 
   function newTrafficAudit(){
@@ -5071,7 +3547,7 @@ const CL3 = (function(){
   }
 
   function respawnAll(player, camera){
-    prepareView(camera);
+    S.instances.prepareView(camera);
     S.audit=newTrafficAudit();
     S.playerRef=player;
     S.seeding = true;
@@ -5093,9 +3569,7 @@ const CL3 = (function(){
     S.planT = TRAFFIC_PLAN_INTERVAL;
     S.seeding = false;
     syncBenches(player);
-    writeCars();
-    writePeds();
-    writeStreetFurniture(true);
+    S.instances.draw(0,true);
   }
 
   function warmup(seconds, player, camera){
@@ -5110,9 +3584,7 @@ const CL3 = (function(){
         if (st.cooldown > 0) st.cooldown = Math.max(0, st.cooldown - dt);
       }
     }
-    writeCars();
-    writePeds();
-    writeStreetFurniture(true);
+    S.instances.draw(0,true);
   }
 
   function initLife(player, camera){
@@ -5164,7 +3636,7 @@ const CL3 = (function(){
     S.playerRef = player;
     S.wf = weatherFactor(st);
 
-    prepareView(camera);
+    S.instances.prepareView(camera);
 
     if (!S.inited){
       initLife(player, camera);
@@ -5189,9 +3661,7 @@ const CL3 = (function(){
     }
     if (!S.seeding) planTraffic(dt, player, false);
     updateCars(dt, player, camera, false);
-    writeCars(dt);
-    writePeds();
-    writeStreetFurniture();
+    S.instances.draw(dt);
   }
 
   /* =========================================================
@@ -5425,7 +3895,7 @@ const CL3 = (function(){
     debug: debug,
     placeAnchors: ()=>S ? S.anchors.concat(busQueueAnchors()) : [],
     peopleGeometry: ()=>S?.meshes?.pedGeo,
-    inView: (x,z,y=0,radius=1.6)=>!!S && inView(x,z,radius,y+1),
+    inView: (x,z,y=0,radius=1.6)=>!!S && S.instances.inView(x,z,radius,y+1),
     setActorModels(models){ if(S)S.models=models; },
     crossingBusy(conflict, ox, oz, rad, height = 0){
       if(!S)return false;

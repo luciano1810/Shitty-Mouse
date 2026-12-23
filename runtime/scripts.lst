@@ -156,6 +156,11 @@ game/cityworks3d.js
 game/citywater3d.js
 src/sim/roads/signals.js
 src/worldgen/roads/lanes.js
+src/sim/roads/traffic.js
+src/render/roads/instances.js
+src/render/vehicles/traffic.js
+src/render/npc/street.js
+src/render/roads/furniture.js
 game/citylife3d.js
 src/worldgen/roads/decks.js
 src/sim/roads/deck-motion.js

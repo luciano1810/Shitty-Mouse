@@ -9,5 +9,6 @@ const RoadFleet=(()=>{
   function carHeight(kind,W){
     return W*({sedan:.812,taxi:.901,z4:.701,van:1.041,ambulance:1.12,truck:1.45,pickup:.93,fuelTruck:1.45,concreteMixer:1.48,waterTruck:1.42,fireTruck:1.48}[kind]||.812);
   }
-  return {fleet,carHeight};
+  const dimensions={...fleet, bus:{len:5.15,wid:1.08},container:{len:4.15,wid:1.04}};
+  return {fleet,dimensions,carHeight};
 })();

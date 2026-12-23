@@ -125,7 +125,7 @@ const CITYIMPACT=(function(){
     for(const src of [mesh.paintMesh,mesh.trimMesh,mesh.lightMesh]){
       const obj=new THREE.InstancedMesh(src.geometry,src.material,1);
       obj.setMatrixAt(0,new THREE.Matrix4());obj.frustumCulled=false;
-      if(src===mesh.paintMesh)obj.setColorAt(0,car.color);
+      if(src===mesh.paintMesh)obj.setColorAt(0,new THREE.Color(car.colorHex));
       group.add(obj);
     }
     const wheels=new THREE.InstancedMesh(A3.roadWheel(),A3.vehicleFinish(),mesh.wheel.axles.length*2);
@@ -156,7 +156,7 @@ const CITYIMPACT=(function(){
       fromRat:body.ratIncidentUntil>G.t,asset:body,
       train:false,yaw:car.yaw,yawRate:-angle/Math.max(.18,t),flip:Math.sign(angle)||1,
       side:Math.sign(angle)||1,dir:1,delay:0,launch:t,
-      color:'#'+car.color.getHexString(),length:mesh.len*car.scale,width:mesh.wid*car.scale};
+      color:'#'+car.colorHex.toString(16).padStart(6,'0'),length:mesh.len*car.scale,width:mesh.wid*car.scale};
     start(b);car.active=false;car.effect=null;stats.cars++;watch(b);
     return true;
   }
@@ -173,7 +173,7 @@ const CITYIMPACT=(function(){
       train:false,droppedGap:true,yaw:car.yaw,yawRate:side*.32,
       flip:side,side,dir:1,delay:0,launch:0,airborne:true,
       pitch:.14,pitchRate:1.45,rollRate:side*1.35,
-      color:'#'+car.color.getHexString(),length:mesh.len*car.scale,width:mesh.wid*car.scale};
+      color:'#'+car.colorHex.toString(16).padStart(6,'0'),length:mesh.len*car.scale,width:mesh.wid*car.scale};
     start(b);
     if(car.effect)car.effect.lost=true;
     car.active=false;car.drop=0;car.effect=null;
@@ -191,7 +191,7 @@ const CITYIMPACT=(function(){
       train:false,droppedGap:true,yaw:car.yaw,yawRate:.45,
       flip:1,side:1,dir:1,delay:0,launch:0,airborne:true,
       pitch:.18,pitchRate:1.6,rollRate:1.25,
-      color:'#'+car.color.getHexString(),length:mesh.len*car.scale,width:mesh.wid*car.scale};
+      color:'#'+car.colorHex.toString(16).padStart(6,'0'),length:mesh.len*car.scale,width:mesh.wid*car.scale};
     start(b);
     if(car.effect)car.effect.lost=true;
     car.active=false;car.effect=null;
