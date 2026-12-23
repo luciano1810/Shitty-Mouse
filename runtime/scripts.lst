@@ -162,6 +162,13 @@ src/render/vehicles/traffic.js
 src/render/npc/street.js
 src/render/roads/furniture.js
 src/sim/vehicles/dispatch.js
+src/sim/roads/flow.js
+src/sim/vehicles/population.js
+src/sim/roads/intersections.js
+src/sim/vehicles/rescue.js
+src/sim/vehicles/driving.js
+src/worldgen/roads/anchors.js
+src/sim/roads/hazards.js
 game/citylife3d.js
 src/worldgen/roads/decks.js
 src/sim/roads/deck-motion.js

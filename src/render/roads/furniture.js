@@ -9,15 +9,15 @@ function streetFurniture(S, contact) {
     const m = S.meshes;
     let brokenBench = 0, brokenStop = 0, anyArrival = false;
     for (let i = 0; i < S.benches.length && i < MAX_BENCH; i++) if (S.benches[i].broken) brokenBench++;
-    for (let i = 0; i < S.busStops.length && i < MAX_STOPS; i++){
-      if (S.busStops[i].broken) brokenStop++;
-      else if (S.busStops[i].arrival > 0) anyArrival = true;
+    for (let i = 0; i < S.sites.busStops.length && i < MAX_STOPS; i++){
+      if (S.sites.busStops[i].broken) brokenStop++;
+      else if (S.sites.busStops[i].arrival > 0) anyArrival = true;
     }
-    const staticKey = (S._benchGen || 0) + ':' + S.benches.length + ':' + brokenBench + ':' + S.busStops.length + ':' + brokenStop;
+    const staticKey = (S._benchGen || 0) + ':' + S.benches.length + ':' + brokenBench + ':' + S.sites.busStops.length + ':' + brokenStop;
     const rebuildStatic = forceStatic || S._furnKey !== staticKey;
     if (rebuildStatic){
       S._furnKey = staticKey;
-      contact.streetFurniture(S.benches,m.pedGeo.benchParts,S.busStops,MAX_BENCH,MAX_STOPS,WALK_Y);
+      contact.streetFurniture(S.benches,m.pedGeo.benchParts,S.sites.busStops,MAX_BENCH,MAX_STOPS,WALK_Y);
       let bi = 0;
       for (let i = 0; i < S.benches.length && bi < MAX_BENCH; i++){
         const b = S.benches[i];
@@ -33,8 +33,8 @@ function streetFurniture(S, contact) {
       m.benchMesh.instanceMatrix.needsUpdate = true;
 
       let si = 0;
-      for (let i = 0; i < S.busStops.length && si < MAX_STOPS; i++){
-        const st = S.busStops[i];
+      for (let i = 0; i < S.sites.busStops.length && si < MAX_STOPS; i++){
+        const st = S.sites.busStops[i];
         if(st.broken)continue;
         _qYaw.setFromAxisAngle(Y_AXIS, st.yaw || 0);
         _v.set(st.x, st.y || WALK_Y, st.z);
@@ -56,8 +56,8 @@ function streetFurniture(S, contact) {
     S._furnTick = (S._furnTick || 0) + 1;
     if (!rebuildStatic && !anyArrival && (S._furnTick & 7) !== 1) return;
     let si = 0;
-    for (let i = 0; i < S.busStops.length && si < MAX_STOPS; i++){
-      const st = S.busStops[i];
+    for (let i = 0; i < S.sites.busStops.length && si < MAX_STOPS; i++){
+      const st = S.sites.busStops[i];
       if(st.broken)continue;
       if (st.arrival > 0){
         m.busSignMesh.setColorAt(si, _colArrival());

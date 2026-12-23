@@ -48,7 +48,7 @@ def main():
             # Inspect the actual lane graph in this isolated test project.
             traffic = dest / "game/citylife3d.js"
             traffic.write_text(traffic.read_text().replace("    debug: debug,",
-                "    debug: debug, bayTraffic:()=>({edges:S.net.edges,paths:S.walkPaths}),"))
+                "    debug: debug, bayTraffic:()=>({edges:S.net.edges,paths:S.sites.walkPaths}),"))
         # Exercise a full public route with cat movement enabled. The regular
         # editor route helper steps the rail world in isolation from the normal game clock.
         route = (src / "runtime/rail_inspect.js").read_text()

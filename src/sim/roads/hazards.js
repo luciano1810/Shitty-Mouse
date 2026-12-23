@@ -1,0 +1,119 @@
+// 事故占用和设施损坏会改变选路。接收本局路网，不持有场景对象。
+function streetHazards(S, projectOnLine, activeCause) {
+  const {dist2}=CityMath;
+  const {STREET_CARS}=StreetCapacity;
+  S.brokenSignalNodes=[];
+  S.hazards=[];
+  function clear(){
+    S.hazards.length=0;
+    S.brokenSignalNodes.length=0;
+    for(const edge of S.net.edges){
+      edge._blocked=false;
+      edge._hazards=null;
+    }
+    for(const node of S.net.nodes){
+      node._hazard=false;
+      node.signalBroken=false;
+      node.signalFromRat=false;
+      node.signalCause=null;
+    }
+  }
+  function breakSignal(x, z, fromRat = true, radius = 15){
+    const r2 = radius * radius;
+    const cause = activeCause();
+    let hit = 0;
+    for (let i = 0; i < S.net.nodes.length; i++){
+      const n = S.net.nodes[i];
+      if (!n.airportSignal && (!n.edges || n.edges.length < 3)) continue;
+      if (dist2(n.x, n.z, x, z) > r2) continue;
+      if (!n.signalBroken){
+        n.signalBroken = true;
+        S.brokenSignalNodes.push(n);
+      }
+      n.signalFromRat = !!(n.signalFromRat || fromRat);
+      if (cause && !n.signalCause) n.signalCause = cause;
+      hit++;
+    }
+    return hit;
+  }
+
+  function restoreSignal(x, z, radius = 15){
+    if (!S.brokenSignalNodes.length) return 0;
+    const r2 = radius * radius;
+    let fixed = 0;
+    for (let i = S.brokenSignalNodes.length - 1; i >= 0; i--){
+      const n = S.brokenSignalNodes[i];
+      if (dist2(n.x, n.z, x, z) > r2) continue;
+      n.signalBroken = false;
+      n.signalFromRat = false;
+      n.signalCause = null;
+      S.brokenSignalNodes.splice(i, 1);
+      fixed++;
+    }
+    return fixed;
+  }
+
+  function markHazard(x, z, r = 5.2, y = 0){
+    if (Math.abs(y)>2.0) return;
+    let rec = null;
+    for (let i = 0; i < S.hazards.length; i++){
+      const h = S.hazards[i];
+      if (dist2(h.x, h.z, x, z) < 2.8 * 2.8){
+        h.r = Math.max(h.r, r);
+        rec = h;
+        break;
+      }
+    }
+    if (!rec){
+      rec = { x, z, r, y };
+      S.hazards.push(rec);
+    }
+    const edges = S.net.edges;
+    for (let i = 0; i < edges.length; i++){
+      const e = edges[i];
+      if (Math.abs((e.y || 0) - y) > 1.6) continue;
+      const reach = e.len * 0.5 + rec.r + (e.width || 4) + 2;
+      if (dist2(e.midX, e.midZ, x, z) > reach * reach) continue;
+      const pF = projectOnLine(e.laneF, x, z);
+      const pB = projectOnLine(e.laneB, x, z);
+      const thresh = rec.r + (e.width || 4) * 0.42;
+      if ((pF && pF.dist <= thresh) || (pB && pB.dist <= thresh)){
+        e._blocked = true;
+        if (!e._hazards) e._hazards = [];
+        let found = false;
+        for (let k = 0; k < e._hazards.length; k++){
+          if (e._hazards[k].ref === rec){
+            e._hazards[k].r = rec.r;
+            found = true;
+            break;
+          }
+        }
+        if (!found){
+          e._hazards.push({
+            ref: rec, x, z, r: rec.r,
+            sF: pF ? pF.t : e.laneF.total * 0.5,
+            sB: pB ? pB.t : e.laneB.total * 0.5
+          });
+        }
+      }
+    }
+    const nodes = S.net.nodes;
+    if (nodes){
+      for (let i = 0; i < nodes.length; i++){
+        const n = nodes[i];
+        const nr = rec.r + (n.clearR || 3.0) * 0.55;
+        if (dist2(n.x, n.z, x, z) <= nr * nr) n._hazard = true;
+      }
+    }
+    // 已规划进入事故路段的车辆立刻重新选路
+    for (let i = 0; i < STREET_CARS; i++){
+      const c = S.cars[i];
+      if (!c || !c.active || c.highway || c.mode !== 'drive') continue;
+      if (c.next && (c.next.edge._blocked || (c.dir > 0 ? c.edge.b : c.edge.a)._hazard || (c.next.dir > 0 ? c.next.edge.b : c.next.edge.a)._hazard)){
+        c.next = null;
+      }
+    }
+  }
+
+  return {markHazard, breakSignal, restoreSignal, clear};
+}
