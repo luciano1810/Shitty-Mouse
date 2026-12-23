@@ -1,6 +1,7 @@
 runtime/platform.js
 game/three.min.js
 runtime/submit.js
+src/render/kit.js
 game/util3d.js
 game/cityparts3d.js
 game/wreck3d.js

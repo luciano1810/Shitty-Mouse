@@ -278,30 +278,7 @@ window.FILLKIT = (function () {
   };
 
   /* ---------- 合并 ---------- */
-  api.merge = function (geoms) {
-    let total = 0;
-    for (let i = 0; i < geoms.length; i++) {
-      const g = geoms[i];
-      total += g.index ? g.index.count : g.attributes.position.count;
-    }
-    const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), uv = new Float32Array(total * 2);
-    let o = 0;
-    for (let i = 0; i < geoms.length; i++) {
-      let g = geoms[i];
-      if (g.index) g = g.toNonIndexed();
-      const p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv;
-      pos.set(p.array, o * 3);
-      if (n) nor.set(n.array, o * 3);
-      if (u) uv.set(u.array, o * 2);
-      o += p.count;
-    }
-    const out = new THREE.BufferGeometry();
-    out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    out.computeBoundingSphere();
-    return out;
-  };
+  api.merge = geoms=>MeshKit.merge(geoms,{withUV:true});
 
   /* ---------- Batch：同材质合并 ---------- */
   function Batch() { this.byMat = new Map(); }

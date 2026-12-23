@@ -252,14 +252,8 @@ Buf.prototype.quadIdx = function (a, b, c, d) { this.i.push(a, b, c, a, c, d); }
 Buf.prototype.count = function () { return this.i.length; };
 Buf.prototype.empty = function () { return this.i.length === 0; };
 Buf.prototype.geometry = function () {
-  var g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
-  g.setIndex(this.v > 65535 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1));
-  g.computeBoundingSphere();
-  g.computeBoundingBox();
+  const g=MeshKit.geometry({position:this.p,normal:this.n,color:this.c,uv:this.u,
+    index:MeshKit.indices(this.i,this.v),box:true});
   CITYPARTS.finish(this,g.attributes.position);
   return g;
 };

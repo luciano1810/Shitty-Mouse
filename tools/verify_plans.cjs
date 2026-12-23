@@ -31,6 +31,7 @@ share(['game/cityentry3d.js','runtime/newbay_model.js','runtime/newbay_interiors
   'newBayEntry,newBayTree,newBayMarketSteps,newBayOffice,newBayAtrium,newBayGallery,newBayShell,BAY_INTERIORS');
 global.window=global;
 global.THREE=require('../game/three.min.js');
+global.MeshKit=require('../src/render/kit.js');
 require('../game/cityinteriors3d.js');
 require('../game/cityinteract3d.js');
 const actions=new Set(CITYACT.catalog().find(d=>d.type==='activity').variants.map(v=>v.key));

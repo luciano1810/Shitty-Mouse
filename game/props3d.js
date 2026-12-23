@@ -361,13 +361,7 @@ const P3 = (function(){
     for (const k in FIN){
       const b = this.b[k];
       if (!b.pos.length) continue;
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
-      geo.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3));
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
-      geo.setIndex(b.indices);
-      geo.computeBoundingSphere();
+      const geo=MeshKit.geometry({position:b.pos,normal:b.nor,uv:b.uv,color:b.col,index:b.indices});
       const mesh = new THREE.Mesh(geo, FIN[k].mat);
       if (this.ranges.size > 1) indexStaticRaycast(mesh);
       // 运行期的开关、烧焦与修复直接访问 BufferAttribute，释放烘焙时的 JS 大数组。
@@ -395,9 +389,7 @@ const P3 = (function(){
         _c.setHex(g.c).convertSRGBToLinear();
         col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b;
       }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      const geo=MeshKit.geometry({position:pos,color:col,sphere:false});
       const mat = new THREE.PointsMaterial({
         map: glowTexture(), size: 3.4, vertexColors: true,
         transparent: true, opacity: .84, blending: THREE.AdditiveBlending,
@@ -566,10 +558,7 @@ const P3 = (function(){
       puffFacet(base,r,tip,light*.96);
       puffFacet(l,tip,r,light*.90);
     }
-    const geo=new THREE.BufferGeometry();
-    geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-    geo.setAttribute('normal',new THREE.Float32BufferAttribute(normal,3));
-    geo.setAttribute('color',new THREE.Float32BufferAttribute(color,3));
+    const geo=MeshKit.geometry({position:pos,normal,color,sphere:false});
     return foliageClusters[variant]=geo;
   }
 

@@ -1071,12 +1071,7 @@ ChunkBuilder.prototype.finalize = function (mats){
   for (const name of order){
     const b = this.buckets[name];
     if (!b || !b.verts) continue;
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute(b.nrm, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
-    geo.computeBoundingSphere();
+    const geo=MeshKit.geometry({position:b.pos,normal:b.nrm,uv:b.uv,color:b.col});
     const mat = mats[name];
     const mesh = new THREE.Mesh(geo, mat);
     mesh.name = 'cp3:' + name + ':' + this.cx + ',' + this.cz;

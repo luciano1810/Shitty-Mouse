@@ -2554,9 +2554,6 @@ const CI3 = (function(){
   const _e = new THREE.Euler();
   const _s = new THREE.Vector3();
   const _m4 = new THREE.Matrix4();
-  const _m3 = new THREE.Matrix3();
-  const _c = new THREE.Color();
-
   function Batch(){
     this.b = {
       rough: { pos: [], nor: [], uv: [], col: [] },
@@ -2585,51 +2582,11 @@ const CI3 = (function(){
       geo=FORM3.bevel(sx,sy,sz);
       M.compose(_v,_q,_s.set(1,1,1));
     }
-    _m3.getNormalMatrix(M);
-    const pa = geo.attributes.position, na = geo.attributes.normal, ua = geo.attributes.uv;
-    const idx = geo.index;
-    const total = idx ? idx.count : pa.count;
-    if(this.partition || this.collider){
-      const start=b.pos.length;
-      (b.cuts??=[]).push({panel:this.partition,o:this.collider,start,end:start+total*3});
-    }
-    _c.setHex(color === undefined ? 0xffffff : color).convertSRGBToLinear();
-    const cr = _c.r, cg = _c.g, cb = _c.b;
-    const pos = b.pos, nor = b.nor, uv = b.uv, col = b.col;
-    const me = M.elements, ne = _m3.elements;
-    const m00 = me[0], m01 = me[4], m02 = me[8],  m03 = me[12];
-    const m10 = me[1], m11 = me[5], m12 = me[9],  m13 = me[13];
-    const m20 = me[2], m21 = me[6], m22 = me[10], m23 = me[14];
-    const n00 = ne[0], n01 = ne[3], n02 = ne[6];
-    const n10 = ne[1], n11 = ne[4], n12 = ne[7];
-    const n20 = ne[2], n21 = ne[5], n22 = ne[8];
-    const pArr = pa.array, nArr = na ? na.array : null, uArr = ua ? ua.array : null;
-    const iArr = idx ? idx.array : null;
-    const doShade = !!(nArr && key !== 'emit' && key !== 'floor' && key !== 'glass');
-    for (let i = 0; i < total; i++){
-      const j = iArr ? iArr[i] : i;
-      const j3 = j * 3;
-      const px = pArr[j3], py = pArr[j3 + 1], pz = pArr[j3 + 2];
-      const vx = m00 * px + m01 * py + m02 * pz + m03;
-      const vy = m10 * px + m11 * py + m12 * pz + m13;
-      const vz = m20 * px + m21 * py + m22 * pz + m23;
-      pos.push(vx, vy, vz);
-      let ny = 1;
-      if (nArr){
-        const nx0 = nArr[j3], ny0 = nArr[j3 + 1], nz0 = nArr[j3 + 2];
-        let nx = n00 * nx0 + n01 * ny0 + n02 * nz0;
-        ny = n10 * nx0 + n11 * ny0 + n12 * nz0;
-        let nz = n20 * nx0 + n21 * ny0 + n22 * nz0;
-        const il = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
-        nx *= il; ny *= il; nz *= il;
-        nor.push(nx, ny, nz);
-      } else nor.push(0, 1, 0);
-      if (surface) uv.push(surface, 0);
-      else if (uArr) uv.push(uArr[j * 2], uArr[j * 2 + 1]); else uv.push(0, 0);
-      // 接近地面和朝下的侧边减少一点反光，保留门厅灯和窗景亮度。
-      const shade = doShade ?
-        1 - .105 * (ny < 0 ? -ny : 0) - .13 * Math.max(0, 1 - Math.abs(vy) * 5) : 1;
-      col.push(cr * shade, cg * shade, cb * shade);
+    const start=b.pos.length;
+    const total=MeshKit.append(b,geo,M,color,{linear:true,mode:'paint',surface,
+      shade:key!=='emit'&&key!=='floor'&&key!=='glass'});
+    if(this.partition||this.collider){
+      (b.cuts??=[]).push({panel:this.partition,o:this.collider,start,end:b.pos.length});
     }
     this.tris += total / 3;
   };
@@ -2652,12 +2609,7 @@ const CI3 = (function(){
     for (const k in batch.b){
       const b = batch.b[k];
       if (!b.pos.length) continue;
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
-      geo.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3));
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
-      geo.computeBoundingSphere();
+      const geo=MeshKit.geometry({position:b.pos,normal:b.nor,uv:b.uv,color:b.col});
       if(b.cuts)for(const cut of b.cuts){
         const {panel,start,end}=cut;
         if(cut.o)CITYPARTS.bind(cut.o,geo.attributes.position,start,end,geo.attributes.color);
@@ -2679,48 +2631,6 @@ const CI3 = (function(){
     group.userData.meshes = meshes;
     group.userData.tris = tris;
     return group;
-  }
-
-  function appendGeo(bucket, geo, matrix, colorFill){
-    const pa = geo.attributes.position, na = geo.attributes.normal, ua = geo.attributes.uv;
-    const ca = geo.attributes.color;
-    const idx = geo.index;
-    const total = idx ? idx.count : pa.count;
-    if (!total) return;
-    _m3.getNormalMatrix(matrix);
-    _c.setHex(colorFill === undefined ? 0xffffff : colorFill).convertSRGBToLinear();
-    const fr = _c.r, fg = _c.g, fb = _c.b;
-    const pos = bucket.pos, nor = bucket.nor, uv = bucket.uv, col = bucket.col;
-    const me = matrix.elements, ne = _m3.elements;
-    const m00 = me[0], m01 = me[4], m02 = me[8],  m03 = me[12];
-    const m10 = me[1], m11 = me[5], m12 = me[9],  m13 = me[13];
-    const m20 = me[2], m21 = me[6], m22 = me[10], m23 = me[14];
-    const n00 = ne[0], n01 = ne[3], n02 = ne[6];
-    const n10 = ne[1], n11 = ne[4], n12 = ne[7];
-    const n20 = ne[2], n21 = ne[5], n22 = ne[8];
-    const pArr = pa.array, nArr = na ? na.array : null, uArr = ua ? ua.array : null, cArr = ca ? ca.array : null;
-    const iArr = idx ? idx.array : null;
-    for (let i = 0; i < total; i++){
-      const j = iArr ? iArr[i] : i;
-      const j3 = j * 3;
-      const px = pArr[j3], py = pArr[j3 + 1], pz = pArr[j3 + 2];
-      pos.push(
-        m00 * px + m01 * py + m02 * pz + m03,
-        m10 * px + m11 * py + m12 * pz + m13,
-        m20 * px + m21 * py + m22 * pz + m23
-      );
-      if (nArr){
-        const nx0 = nArr[j3], ny0 = nArr[j3 + 1], nz0 = nArr[j3 + 2];
-        let nx = n00 * nx0 + n01 * ny0 + n02 * nz0;
-        let ny = n10 * nx0 + n11 * ny0 + n12 * nz0;
-        let nz = n20 * nx0 + n21 * ny0 + n22 * nz0;
-        const il = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
-        nor.push(nx * il, ny * il, nz * il);
-      } else nor.push(0, 1, 0);
-      if (uArr) uv.push(uArr[j * 2], uArr[j * 2 + 1]); else uv.push(0, 0);
-      if (cArr) col.push(cArr[j3], cArr[j3 + 1], cArr[j3 + 2]);
-      else col.push(fr, fg, fb);
-    }
   }
 
   /* 把 F3.furnitureMesh 的若干零件按共享材质合并，避免每件家具一次 draw call。 */
@@ -2746,17 +2656,11 @@ const CI3 = (function(){
           bucket = { mat: mat, pos: [], nor: [], uv: [], col: [] };
           buckets.set(key, bucket);
         }
-        appendGeo(bucket, obj.geometry, obj.matrixWorld,
-          mat.color ? mat.color.getHex() : 0xffffff);
+        MeshKit.append(bucket,obj.geometry,obj.matrixWorld,mat.color?.getHex(),{linear:true});
       });
     }
     for (const bucket of buckets.values()){
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(bucket.pos, 3));
-      geo.setAttribute('normal', new THREE.Float32BufferAttribute(bucket.nor, 3));
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(bucket.uv, 2));
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(bucket.col, 3));
-      geo.computeBoundingSphere();
+      const geo=MeshKit.geometry({position:bucket.pos,normal:bucket.nor,uv:bucket.uv,color:bucket.col});
       const mesh = new THREE.Mesh(geo, bucket.mat);
       mesh.name = 'ci3:furn';
       mesh.castShadow = true;
@@ -3183,9 +3087,7 @@ const CI3 = (function(){
     const tex=new THREE.CanvasTexture(canvas);
     tex.encoding=THREE.sRGBEncoding;tex.anisotropy=4;
     const mat=new THREE.MeshBasicMaterial({map:tex,toneMapped:false});
-    const geo=new THREE.BufferGeometry();
-    geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-    geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(idx);
+    const geo=MeshKit.geometry({position:pos,uv,index:idx,sphere:false});
     const mesh=new THREE.Mesh(geo,mat);
     mesh.name='ci3:store-directory';group.add(mesh);
     owned.texs.push(tex);owned.geos.push(geo);owned.mats.push(mat);

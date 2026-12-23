@@ -13,7 +13,6 @@ const WorldEncounters=Encounters.register({
   let root=null, outdoorEvts=[], indoorEvt=null;
   let nextOutT=0, lastIndoorKey='', recentOut=[], currentTheme=null;
   const MAX_OUTDOOR=7;
-  const cache=new Map();
 
   // ---- 开局随机《今日潮湾头条》系统（16 种《潮湾保险》风格讽刺城市词条） ----
   const CITY_THEMES=[
@@ -69,19 +68,7 @@ const WorldEncounters=Encounters.register({
     return 'night';
   }
 
-  function makeModel(key,build){
-    if(!cache.has(key)){
-      const parts=[];
-      const box=(c,x,y,z,w,h,d,ry=0,rz=0,rx=0)=>RIG.addPart(parts,RIG.boxG(w,h,d),c,x,y,z,rx,ry,rz);
-      const cyl=(c,x,y,z,r,h,ry=0,rz=0,rx=0)=>RIG.addPart(parts,RIG.cylG(r,r,h,12),c,x,y,z,rx,ry,rz);
-      const sph=(c,x,y,z,rx,ry,rz)=>RIG.addPart(parts,RIG.sphG(1,9,6),c,x,y,z,0,0,0,rx,ry,rz);
-      build(box,cyl,sph);
-      cache.set(key,new THREE.Mesh(RIG.bake(parts),new THREE.MeshLambertMaterial({vertexColors:true})));
-    }
-    const m=cache.get(key).clone();
-    m.name='全城奇遇 · '+key;
-    return m;
-  }
+  const makeModel=MeshKit.models('全城奇遇 · ');
   function attachRoot(){
     if(root)return;
     root=new THREE.Group();

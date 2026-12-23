@@ -15,24 +15,10 @@ const Pranks=(()=>{
   const sound=(o,id='click')=>AU.playEvent(id,{x:o.x,y:o.y,gain:.53});
   const announce=(kind,data={})=>Comedy.emit(kind,data);
   let world,run,used,dirty,fan,panels;
-  const cache=new Map();
   const ink=0x273343,white=0xfff1d3,teal=0x1d8c91,saffron=0xffb831,berry=0xc74657,brown=0x6d391e;
 
   // 每种模型只烘焙一次。活动房间只保留短时演出和仍有用的物件。
-  function model(key,build){
-    if(!cache.has(key)){
-      const parts=[];
-      const box=(c,x,y,z,w,h,d,ry=0,rz=0,rx=0)=>RIG.addPart(parts,RIG.boxG(w,h,d),c,x,y,z,rx,ry,rz);
-      const disc=(c,x,y,z,r,h)=>RIG.addPart(parts,RIG.cylG(r,r,h,16),c,x,y,z);
-      const dot=(c,x,y,z,rx,ry,rz)=>RIG.addPart(parts,RIG.sphG(1,10,7),c,x,y,z,0,0,0,rx,ry,rz);
-      build(box,disc,dot);
-      cache.set(key,new THREE.Mesh(RIG.bake(parts),new THREE.MeshLambertMaterial({vertexColors:true})));
-    }
-    const m=cache.get(key).clone();
-    m.name='潮湾 · '+key;
-    world.root.add(m);
-    return m;
-  }
+  const model=MeshKit.models('潮湾 · ',{sides:16,width:10,height:7,mount:m=>world.root.add(m)});
   function position(m,o,h=0,a=0){
     m.position.set(o.x/T,h,o.y/T);m.rotation.y=-a;
     return m;

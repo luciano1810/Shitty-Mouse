@@ -584,13 +584,7 @@
   }
   function buildBatch(b, mat, name, parent) {
     if (!b.v) return null;
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3));
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(b.c, 3));
-    geo.setIndex(b.idx);
-    geo.computeBoundingSphere();
+    const geo=MeshKit.geometry({position:b.p,normal:b.n,uv:b.u,color:b.c,index:b.idx});
     if(!parent)CITYPARTS.finish(b,geo.attributes.position);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.name = name;
@@ -648,11 +642,7 @@
         idx.push(v, v + 2, v + 1, v, v + 3, v + 2);
         v += 4;
       }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-      geo.setIndex(idx);
-      geo.computeBoundingSphere();
+      const geo=MeshKit.geometry({position:pos,normal:nor,index:idx});
       const mesh = new THREE.Mesh(geo, map.water);
       mesh.name = 'cwater:surface:' + ri;
       mesh.matrixAutoUpdate = false;
@@ -711,11 +701,7 @@
       }
     }
     if (v) {
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-      geo.setIndex(idx);
-      geo.computeBoundingSphere();
+      const geo=MeshKit.geometry({position:pos,normal:nor,index:idx});
       const sea = new THREE.Mesh(geo, map.water);
       sea.name = 'cwater:sea';
       sea.matrixAutoUpdate = false;

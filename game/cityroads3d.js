@@ -437,17 +437,10 @@ function guardRange(b,first){
   (b.guards || (b.guards=[])).push({...guard,first,end:b.pos.length});
 }
 Bucket.prototype.geometry = function(){
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+  const g=MeshKit.geometry({position:this.pos,normal:this.nor,uv:this.uv,color:this.col,
+    index:MeshKit.indices(this.idx,this.pos.length/3),box:true});
   CITYPARTS.finish(this,g.attributes.position);
   if(this.guards)for(const a of this.guards)barriers.push({...a,attr:g.attributes.position});
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-  const n = this.pos.length / 3;
-  g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(this.idx) : new Uint16Array(this.idx), 1));
-  g.computeBoundingSphere();
-  g.computeBoundingBox();
   return g;
 };
 

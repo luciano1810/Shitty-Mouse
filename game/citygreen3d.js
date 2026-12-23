@@ -163,19 +163,12 @@
   };
   Buf.prototype.geo = function () {
     if (!this.i) return null;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(this.p.slice(0, this.i), 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(this.n.slice(0, this.i), 3));
-    const ch = this.rgba ? 4 : 3;
-    const ca = this.rgba ? this.c.slice(0, this.i / 3 * 4) : this.c.slice(0, this.i);
-    g.setAttribute('color', new THREE.BufferAttribute(ca, ch));
-    if(this.finish){
-      const uv=new Float32Array(this.i/3*2);
-      for(let i=0;i<this.i/3;i++)uv[2*i]=this.finish[i];
-      g.setAttribute('uv',new THREE.BufferAttribute(uv,2));
-      this.finish=null;
-    }
-    g.computeBoundingSphere();
+    const count=this.i/3, channels=this.rgba?4:3;
+    const uv=this.finish?new Float32Array(count*2):null;
+    if(uv)for(let i=0;i<count;i++)uv[2*i]=this.finish[i];
+    this.finish=null;
+    const g=MeshKit.geometry({position:this.p.slice(0,this.i),normal:this.n.slice(0,this.i),
+      color:this.c.slice(0,count*channels),channels,uv});
     CITYPARTS.finish(this,g.attributes.position);
     this.p = this.n = this.c = null;
     return g;

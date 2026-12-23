@@ -50,22 +50,9 @@ const DistrictPlay=Encounters.register({
   let metroEvt=null, nextMetroT=0, metroModeKey='', ebikes=[], strayTempNpcs=[], nextEbikeT=0, nextOrganicCrashT=0, ebikeSeq=0;
   let props=[], sewerHoles=[], builtKey='', recentEvts=[], cinemaSpot=null;
   let commercialChain=new WeakSet(), commercialChainCount=0;
-  const cache=new Map();
 
   // ---- 轻量 3D 烘焙工具（与 Pranks 同构） ----
-  function makeModel(key,build){
-    if(!cache.has(key)){
-      const parts=[];
-      const box=(c,x,y,z,w,h,d,ry=0,rz=0,rx=0)=>RIG.addPart(parts,RIG.boxG(w,h,d),c,x,y,z,rx,ry,rz);
-      const cyl=(c,x,y,z,r,h,ry=0,rz=0,rx=0)=>RIG.addPart(parts,RIG.cylG(r,r,h,12),c,x,y,z,rx,ry,rz);
-      const sph=(c,x,y,z,rx,ry,rz)=>RIG.addPart(parts,RIG.sphG(1,9,6),c,x,y,z,0,0,0,rx,ry,rz);
-      build(box,cyl,sph);
-      cache.set(key,new THREE.Mesh(RIG.bake(parts),new THREE.MeshLambertMaterial({vertexColors:true})));
-    }
-    const m=cache.get(key).clone();
-    m.name='区域奇遇 · '+key;
-    return m;
-  }
+  const makeModel=MeshKit.models('区域奇遇 · ');
   function attachRoot(){
     if(!root){
       root=new THREE.Group();

@@ -12,6 +12,7 @@ global.TIDE_PARCELS=JSON.parse(text.slice(text.indexOf('TIDE_PARCELS=')+13).trim
 const c=require('../game/cityplan3d.js');
 global.window=global;
 global.THREE=require('../game/three.min.js');
+global.MeshKit=require('../src/render/kit.js');
 require('../game/cityinteriors3d.js');
 
 const results=new Map();

@@ -111,9 +111,8 @@ const TIDE_KIT=(()=>{
         for(const v of [i,j,n+i,n+j])positions.push(positions[3*v],positions[3*v+1],positions[3*v+2]);
         index.push(b,b+1,b+2,b+1,b+3,b+2);
       }
-      const g=new THREE.BufferGeometry();
-      g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-      g.setIndex(index);g.computeVertexNormals();
+      const g=MeshKit.geometry({position:positions,index,sphere:false});
+      g.computeVertexNormals();
       this.piece(g,new M(),c,kind);
     }
     sign(x,y,z,w,h,title,sub='',yaw=PI,bg='#102f3d',fg='#f9e3a4',accent='#f3b74a',pitch=0){
@@ -143,13 +142,7 @@ const TIDE_KIT=(()=>{
         mesh.castShadow=!['glass','tint','emit','shadow'].includes(kind);
         mesh.receiveShadow=true;mesh.name='T1 / '+kind;
         mesh._kitBaked=true;mesh.matrixAutoUpdate=false;mesh.updateMatrix();
-        const attr=geometry.attributes.position;
-        let start=0;
-        for(const p of list){
-          const end=start+p.g.attributes.position.count*3;
-          if(p.owner)CITYPARTS.bind(p.owner,attr,start,end,geometry.attributes.color);
-          start=end;
-        }
+        MeshKit.bindOwners(list,geometry);
         this.root.add(mesh);
       }
       this.groups.clear();

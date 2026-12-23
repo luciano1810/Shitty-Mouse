@@ -248,28 +248,7 @@ const CL3 = (function(){
     g = g.toNonIndexed();
     return paintGeo(g, color);
   }
-  function mergeGeos(list){
-    let total = 0;
-    for (let i = 0; i < list.length; i++) total += list[i].attributes.position.count;
-    const pos = new Float32Array(total * 3);
-    const nor = new Float32Array(total * 3);
-    const col = new Float32Array(total * 3);
-    let o = 0;
-    for (let i = 0; i < list.length; i++){
-      const g = list[i];
-      pos.set(g.attributes.position.array, o * 3);
-      nor.set(g.attributes.normal.array, o * 3);
-      col.set(g.attributes.color.array, o * 3);
-      o += g.attributes.position.count;
-      g.dispose();
-    }
-    const out = new THREE.BufferGeometry();
-    out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    out.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    out.computeBoundingSphere();
-    return out;
-  }
+  const mergeGeos=list=>MeshKit.merge(list,{withColor:true,dispose:true});
 
   /* =========================================================
      1. 车身与车轮（局部 +Z 向前，原点在轮胎接地面）

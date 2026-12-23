@@ -274,9 +274,6 @@ const CITYACT = (function(){
   const _e = new THREE.Euler();
   const _v = new THREE.Vector3();
   const _s = new THREE.Vector3();
-  const _n3 = new THREE.Matrix3();
-  const _col = new THREE.Color();
-
   function Kit(){
     baseGeo();
     this.p = []; this.n = []; this.c = [];
@@ -294,20 +291,7 @@ const CITYACT = (function(){
       geo=FORM3.bevel(sx,sy,sz);
       _m4.compose(_v,_q,_s.set(1,1,1));
     }
-    _n3.getNormalMatrix(_m4);
-    _col.set(color == null ? 0xffffff : color);
-    const pos = geo.attributes.position, nor = geo.attributes.normal, idx = geo.index;
-    const count = idx ? idx.count : pos.count;
-    for (let i = 0; i < count; i++){
-      const k = idx ? idx.getX(i) : i;
-      _v.fromBufferAttribute(pos, k).applyMatrix4(_m4);
-      this.p.push(_v.x, _v.y, _v.z);
-      _v.fromBufferAttribute(nor, k).applyMatrix3(_n3).normalize();
-      this.n.push(_v.x, _v.y, _v.z);
-      const ca=geo.attributes.color;
-      if(ca)this.c.push(_col.r*ca.getX(k),_col.g*ca.getY(k),_col.b*ca.getZ(k));
-      else this.c.push(_col.r,_col.g,_col.b);
-    }
+    MeshKit.append({pos:this.p,nor:this.n,col:this.c},geo,_m4,color,{mode:'multiply'});
     return this;
   };
   Kit.prototype.box = function(w, h, d, x, y, z, color, ry, rx, rz){
@@ -350,11 +334,7 @@ const CITYACT = (function(){
   }
   function kitMesh(kit, mat, name){
     if (!kit || kit.empty()) return null;
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(kit.p, 3));
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute(kit.n, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(kit.c, 3));
-    geo.computeBoundingSphere();
+    const geo=MeshKit.geometry({position:kit.p,normal:kit.n,color:kit.c});
     const m = new THREE.Mesh(geo, mat);
     m.name = name || '';
     m.matrixAutoUpdate = false;
@@ -577,11 +557,9 @@ const CITYACT = (function(){
   function ownParticles(){
     if (typeof THREE === 'undefined') return null;
     if (parts.points) return parts.points;
-    const geo = new THREE.BufferGeometry();
     const pos = new Float32Array(parts.max * 3);
     const col = new Float32Array(parts.max * 3);
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const geo=MeshKit.geometry({position:pos,color:col,sphere:false});
     geo.setDrawRange(0, 0);
     const mat = new THREE.PointsMaterial({
       size: 0.11, vertexColors: true, transparent: true, opacity: 0.95,

@@ -499,16 +499,13 @@ const CB3 = (function(){
     }
   }
 
+  function buildingGeometry(bucket){
+    return MeshKit.geometry({position:bucket.pos,normal:bucket.nor,uv:bucket.uv,
+      color:bucket.col,index:new Uint32Array(bucket.idx),box:true});
+  }
   function makeMesh(bucket, material, name, noRaycast){
     if (!bucket || bucket.empty()) return null;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(bucket.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(bucket.nor, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(bucket.uv, 2));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(bucket.col, 3));
-    g.setIndex(new THREE.Uint32BufferAttribute(bucket.idx, 1));
-    g.computeBoundingSphere();
-    g.computeBoundingBox();
+    const g=buildingGeometry(bucket);
     const m = new THREE.Mesh(g, material);
     m.name = name || 'cb3-mesh';
     m.castShadow = false;
@@ -1908,14 +1905,7 @@ const CB3 = (function(){
         b.raw.complex ? ee.len : width, 0.16, proj, tint, 0.7, ee.rot, 'plain');
     }
 
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(bucket.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(bucket.nor, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(bucket.uv, 2));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(bucket.col, 3));
-    g.setIndex(new THREE.Uint32BufferAttribute(bucket.idx, 1));
-    g.computeBoundingSphere();
-    g.computeBoundingBox();
+    const g=buildingGeometry(bucket);
     const variant = (hashStr(b.id) >>> 1) & 3;
     const mat = state.mats.lod1[b.style.facade + ':' + variant] || state.mats.lod1['concrete:0'];
     /* 每栋偏移 UV，避免整片街区共用同一张亮窗图案 */
