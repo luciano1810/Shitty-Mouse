@@ -142,7 +142,7 @@ const BAYRAIL = (function(){
       const plat=levels.get(platId);
       const otherLine=plat && lines.get(plat.lineId);
       if(otherLine && otherLine!==rail && !BAYTRACK.hold(otherLine)){
-        BAYTRACK.stationFault(otherLine,st,trains);
+        BAYTRACK.stationFault(otherLine,plat);
       }
     }
     const center=rail.at(st.s);
@@ -776,7 +776,7 @@ const BAYRAIL = (function(){
           span(u-.312,u+.312,d-side*.32,platformY+1.079,.028,.14,ac,true);
           for(let j=0;j<5;j++)span(u-.30,u+.30,d-side*.32,platformY+.24+j*.061,.036,.027,steel);
           panel(svc.line.code+'  站台控制','设备区',v(u,d-side*.321,platformY+.79),-p.dz,p.dx,.756,.335,'#19384a');
-          o.beforeBreak=()=>BAYTRACK.stationFault(svc.line,svc.st,trains);
+          o.beforeBreak=()=>BAYTRACK.stationFault(svc.line,svc.st);
         },'metro');
       }
       }
@@ -2854,7 +2854,7 @@ const BAYRAIL = (function(){
     ({root,cube,body,luminous,pt,box,segment,post,panel,solid,color,railContact,captureStation}=env);
     city=env.city;
     cabinBody=env.carFinish;
-    BAYTRACK.build(env);
+    BAYTRACK.build(env,trains);
     initStops(city);
     marina=typeof TIDE_MARINA_STATION!=='undefined'?TIDE_MARINA_STATION.build(env,hubs.get('marina')):null;
     for(const hub of hubs.values())cabins.set(hub.id,BAYENTRY.build(hub,env));
@@ -2893,7 +2893,7 @@ const BAYRAIL = (function(){
       placeTrain(t,state.player);
       if(elapsed)t.speed*=run/elapsed;
     }
-    BAYTRACK.update(time,active,trains,elapsed);
+    BAYTRACK.update(time,elapsed);
     if(active && elapsed)animateTrip(elapsed);
     // 奇遇逻辑先于列车运行，镜头投影前用本帧车厢姿态重新定位推车和交互点。
     if(active?.mode==='train' && typeof DistrictPlay!=='undefined')DistrictPlay.syncMetroCar();

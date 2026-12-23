@@ -223,11 +223,11 @@
   }
   // 轨道积污按线路时钟清除。
   BAYTRACK.build({root:new THREE.Group(),cube:new THREE.BoxGeometry(),body:new THREE.MeshBasicMaterial(),
-    luminous:new THREE.MeshBasicMaterial()});
+    luminous:new THREE.MeshBasicMaterial()},[]);
   const track={track:{id:'blue',stations:[{s:0}]},offset:1,mileage:0};
   BAYTRACK.drop(track,pile(),0);
-  BAYTRACK.update(71.99,track,[],0);
+  BAYTRACK.update(71.99,0);
   assert.equal(BAYTRACK.stats().stains,1);
-  BAYTRACK.update(72.01,track,[],0);
+  BAYTRACK.update(72.01,0);
   assert.equal(BAYTRACK.stats().stains,0);
 })();

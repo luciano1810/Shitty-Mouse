@@ -33,6 +33,31 @@
 
   // 1. 验证高架轨道结构件与高架桥墩均已完整纳入索引
   cleanRun();
+  const interchange=CITY3D.stations.find(st=>st.id==='tide');
+  const panel=interchange._parts.find(o=>o.type==='platformKiosk');
+  const riderView={player:{x:interchange.x,z:interchange.z},paused:false};
+  BAYRAIL.update(.1,riderView);
+  CITYPARTS.remove(panel);
+  const [down]=BAYTRACK.stats().outages;
+  assert.ok(['red','green'].includes(down));
+  assert.equal(BAYTRACK.stats().outages.length,1,'单个控制柜只影响对应线路');
+  const route=CITY3D.railways.find(l=>l.id===down);
+  const first=BAYTRACK.fault(route);
+  const undoOther=BAYTRACK.stationFault(route,route.stations[0]);
+  assert.equal(BAYTRACK.stats().faults,2);
+  undoOther();
+  CITYPARTS.reset();
+  BAYRAIL.reset(false);
+  for(let i=0;i<18;i++)BAYRAIL.update(.1,riderView);
+  assert.equal(BAYTRACK.stats().faults,0,'原设备恢复后清除各自的来源');
+  assert.equal(BAYTRACK.fault(route),first,'清理和退站不复运，也不重置制动时刻');
+  const halted=BAYRAIL.trains().filter(tr=>tr.line===down);
+  assert.ok(halted.length&&halted.every(tr=>tr.halted&&!tr.open&&!tr.speed),'停运列车制动且停止上客');
+  BAYRAIL.collapseStation(interchange);
+  assert.deepEqual(BAYTRACK.stats().outages.sort(),['green','red'],'共站坍塌只影响上层两条线');
+  assert.ok(BAYRAIL.trains().some(tr=>tr.line==='blue'&&!tr.halted&&tr.speed>0),'下层蓝线照常发车');
+  cleanRun();
+  assert.equal(BAYTRACK.stats().outages.length,0);
   const initTrackStats=BAYTRACK.stats();
   assert.ok(initTrackStats.structures>1500,'elevated rail girders/parapets/masts indexed: '+initTrackStats.structures);
   const counts=CITYPARTS.counts();

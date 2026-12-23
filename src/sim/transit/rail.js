@@ -38,5 +38,16 @@ const RailService=(()=>{
       info.remaining<2 ? '关门中' : '到站';
   }
 
-  return {headway,dwell,accel,schedule,arrival,seconds,countdown};
+  // 设备可以修复，运行图只在新局重置。首次停运时刻决定制动和疏散进度。
+  function interruptions(){
+    const lines=new Map();
+    function suspend(line,at){
+      if(lines.has(line.id))return false;
+      lines.set(line.id,{at});
+      return true;
+    }
+    return {suspend,fault:line=>lines.get(line.id),hold:line=>lines.has(line.id),
+      outages:()=>[...lines.keys()],newRun:()=>lines.clear()};
+  }
+  return {interruptions,headway,dwell,accel,schedule,arrival,seconds,countdown};
 })();

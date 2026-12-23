@@ -2,11 +2,14 @@
    与列车独立于同坐标地面街道。只有两条线路真正共轨的望潮街站共享这一段状态。 */
 const BAYTRACK=(function(){
   'use strict';
+  const newStats=()=>({broken:0,trains:0,slips:0,recovered:0,viaductSpans:0,edgeBreaches:0,gapPlunges:0,stationsCollapsed:0});
   const limit=4,radius=4.8,lanes=[-1,1],recesses=[-12,17];
   const pieces=new Map(),structures=new Map(),stains=[],faults=[],bursts=[],slides=[];
   const viaductGaps=[],edgeBreaches=[],fallingSpans=[],arcs=[],restores=[],stationRuins=[];
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
-  let city,clock=0,root,assets,score,liveTrains=[];
+  let city,clock=0,root,assets,score=newStats(),liveTrains=[];
+  const service=RailService.interruptions();
+  const {fault,hold}=service;
   const stock=[];
   let lastPosition=new WeakMap();
   const serviceU=u=>recesses.find(g=>Math.abs(g-u)<.72);
@@ -48,9 +51,9 @@ const BAYTRACK=(function(){
   function hideTrackRange(rail,laneSide,lo,hi){
     let n=0;
     const mid=(lo+hi)*.5,half=(hi-lo)*.5;
-    const linesToCut=(hi>rail.drawEnd-3.35&&sharedEnd(rail)&&line(rail.id==='red'?'green':'red'))
-      ?[rail,line(rail.id==='red'?'green':'red')]:[rail];
-    for(const l of linesToCut){
+    const other=hi>rail.drawEnd-3.35&&sharedEnd(rail)&&line(rail.id==='red'?'green':'red');
+    for(const l of other?[rail,other]:[rail]){
+      const before=n;
       const shared=l!==rail;
       const center=shared?l.drawEnd+rail.drawEnd-mid:mid;
       const sides=laneSide===0?[-1,1]:[shared?-laneSide:laneSide];
@@ -59,16 +62,12 @@ const BAYTRACK=(function(){
           if(Math.abs(s-center)<=half&&hideItem(item))n++;
         }
       }
+      if(shared&&n>before)suspend(l);
     }
     return n;
   }
-  function appear(f,visible){
-    if(!visible){
-      hideTrackRange(f.line,f.lane,f.d-(f.cutBack??3.8),f.d+(f.cutAhead??4.8));
-      return;
-    }
-  }
-  function build(env){
+  function build(env,trains){
+    liveTrains=trains;
     root=env.root;
     city=env.city||city||globalThis.CITY3D;
     const batch=(shape,mat,n)=>{
@@ -83,9 +82,9 @@ const BAYTRACK=(function(){
     assets={tint:env.color||fallbackTint,smoke:batch(rock,env.body,640),debris:batch(env.cube,env.body,1600),
       flash:batch(rock,env.luminous,320),scale:new THREE.Vector3(),matrix:new THREE.Matrix4(),
       rotX:new THREE.Matrix4(),rotZ:new THREE.Matrix4()};
-    reset();
   }
   function reset(){
+    service.newRun();
     CITYIMPACT.reset();clock=0;
     for(let i=restores.length-1;i>=0;i--)restores[i]();
     restores.length=0;
@@ -95,7 +94,7 @@ const BAYTRACK=(function(){
     stains.length=0;faults.length=0;bursts.length=0;slides.length=0;
     viaductGaps.length=0;edgeBreaches.length=0;fallingSpans.length=0;arcs.length=0;stationRuins.length=0;
     stock.length=0;lastPosition=new WeakMap();
-    score={broken:0,trains:0,slips:0,recovered:0,viaductSpans:0,edgeBreaches:0,gapPlunges:0,stationsCollapsed:0};
+    score=newStats();
     if(assets)for(const m of [assets.smoke,assets.debris,assets.flash])m.visible=false;
   }
   // 轨头、轮对、检修梯和角色脚底共用同一纵向基准。
@@ -198,18 +197,23 @@ const BAYTRACK=(function(){
     return 1.36*t.dir*(2*k*k*(3-2*k)-1);
   }
   function local(a,b){return a.line===b.line && a.lane===b.lane && Math.abs(a.d-b.d)<radius;}
-  const fault=l=>faults.find(f=>f.line.id===l?.id);
-  const hold=l=>!!fault(l);
-  // 设备故障复用列车停车和应急疏散逻辑，不生成假断轨或事故车辆。
-  // 物损系统按控制柜逐件恢复，不能把同线真实的轨道事故一起清掉。
-  function stationFault(route,st,trains){
+  function closeDoors(t){
+    t.open=false;t.door=0;
+    for(const car of t.cars){
+      car.userData.open(0);
+      car._lastDoor=0;
+    }
+  }
+  function suspend(route){
+    if(!service.suspend(route,clock))return false;
+    for(const t of liveTrains)if(t.line===route&&!t.disabled)closeDoors(t);
+    return true;
+  }
+  // 设备逐件撤销，只移除自己的故障来源。重开由 BAYRAIL.reset(true) 统一处理。
+  function stationFault(route,st){
     const f={line:route,station:st.id,d:st.s,at:clock};
     faults.push(f);
-    for(const t of trains)if(t.line===route && !t.disabled){
-      t.open=false;t.door=0;
-      for(const car of t.cars)car.userData.open(0);
-    }
-    if(typeof CITY_NEWS!=='undefined'&&CITY_NEWS.breaking){
+    if(suspend(route)){
       CITY_NEWS.breaking(st.name+'站台设备受损，'+route.name+'本局停运',
         '轨道运营临时中断，请乘客改乘地面交通',{topic:'rail',where:st.name});
     }
@@ -217,6 +221,10 @@ const BAYTRACK=(function(){
       const i=faults.indexOf(f);
       if(i>=0)faults.splice(i,1);
     };
+  }
+  function breakTrack(f,fromRat){
+    faults.push(f);
+    if(suspend(f.line)&&fromRat)PURSUIT.record('rail',null,{at:f.p,indirect:true});
   }
   const chance=n=>n<limit?0:Math.min(92,32+20*(n-limit));
   function blast(p,train){
@@ -303,7 +311,23 @@ const BAYTRACK=(function(){
     return brokenParapet+brokenMast;
   }
 
-  function plungeIntoGap(t,gap,trains){
+  // 桥面与站台共用同一制动距离，已越过断口的车厢立即坠落。
+  function brakeAtGap(gap){
+    const {line,lo,hi,cause}=gap;
+    const reach=profile.spacing+3.4;
+    for(const t of liveTrains){
+      if(t.line!==line||t.disabled)continue;
+      if(t.s+reach>=lo&&t.s-reach<=hi){
+        if(cause)Evidence.within(cause,plungeIntoGap,t,gap);
+        else plungeIntoGap(t,gap);
+        continue;
+      }
+      const front=t.s+t.dir*reach;
+      const dist=t.dir>0?lo-front:front-hi;
+      if(!t.stop&&t.speed>2.1&&dist>0&&dist<52)t.approachingGap=gap;
+    }
+  }
+  function plungeIntoGap(t,gap){
     if(!t||t.disabled)return;
     t.approachingGap=null;
     const edgeS=t.dir>0?Math.max(gap.lo,Math.min(t.s,gap.hi)):Math.min(gap.hi,Math.max(t.s,gap.lo));
@@ -312,10 +336,6 @@ const BAYTRACK=(function(){
       entrySpeed:Math.max(t.speed||0,11.5),intoGap:gap};
     t.disabled=true;t.open=false;t.door=0;t.stop=null;t.slide=null;
     score.trains++;score.gapPlunges++;
-    for(const other of trains||liveTrains)if(other.line===t.line&&!other.disabled&&!other.approachingGap){
-      other.open=false;other.door=0;
-      for(const car of other.cars)car.userData.open(0);
-    }
     CITYIMPACT.derail(t,f,{intoGap:true,gap,fromRat:gap.fromRat});
     blast(p,true);
     if(gap.fromRat&&typeof PURSUIT!=='undefined'){
@@ -350,10 +370,7 @@ const BAYTRACK=(function(){
     const gap={line:rail,s:(lo+hi)*.5,lo,hi,p:center,at:clock,fromRat,cause};
     viaductGaps.push(gap);
     score.viaductSpans++;score.broken++;
-    if(!fault(rail)){
-      faults.push({line:rail,d:gap.s,lane:1,p:center,at:clock,hit:true,viaduct:true});
-      if(fromRat&&typeof PURSUIT!=='undefined')PURSUIT.record('rail',null,{at:center,indirect:true});
-    }
+    breakTrack({line:rail,d:gap.s,lane:1,p:center,at:clock,hit:true,viaduct:true},fromRat);
     if(typeof CITYDAMAGE!=='undefined'){
       CITYDAMAGE.record('viaductSpan',{x:center.x,y:center.y,z:center.z,base:center.y,scope:'street'},true,fromRat);
     }
@@ -393,27 +410,7 @@ const BAYTRACK=(function(){
       WRECK3.plume(fxAt,'dust',2.8,3.1);
     }
     blast(center,false);
-    // 检查本线运行中的列车：已在断口上立即坠落；正高速驶向断口且不足制动距离的列车滑入断口坠落；其余列车紧急停车。
-    const spanReach=profile.spacing+3.4;
-    for(const t of liveTrains){
-      if(t.line!==rail||t.disabled)continue;
-      const minCarS=t.s-spanReach,maxCarS=t.s+spanReach;
-      if(maxCarS>=lo&&minCarS<=hi){
-        if(typeof Evidence!=='undefined'&&cause)Evidence.within(cause,plungeIntoGap,t,gap,liveTrains);
-        else plungeIntoGap(t,gap,liveTrains);
-        continue;
-      }
-      const frontS=t.s+t.dir*spanReach;
-      const distAhead=t.dir>0?lo-frontS:frontS-hi;
-      if(!t.stop&&t.speed>2.1&&distAhead>0&&distAhead<52){
-        t.approachingGap=gap;
-        t.open=false;t.door=0;
-        for(const car of t.cars)car.userData.open(0);
-      }else{
-        t.open=false;t.door=0;
-        for(const car of t.cars)car.userData.open(0);
-      }
-    }
+    brakeAtGap(gap);
     if(typeof CITY_NEWS!=='undefined'&&CITY_NEWS.breaking&&typeof rat!=='undefined'&&Math.hypot(center.x-rat.x/40,center.z-rat.y/40)<72){
       CITY_NEWS.breaking(rail.name+'高架桥面坍塌，线路全面中断！',
         '轨道箱梁坠落街面，沿线列车紧急制动',{topic:'rail',where:rail.name});
@@ -461,12 +458,9 @@ const BAYTRACK=(function(){
     for(const entry of structures.get(rail.id)||[]){
       if(entry.s>=lo&&entry.s<=hi)hideItem(entry.item);
     }
-    score.stationsCollapsed=(score.stationsCollapsed||0)+1;
+    score.stationsCollapsed++;
     score.broken++;
-    if(!fault(rail)){
-      faults.push({line:rail,d:st.s,lane:1,p:center,at:clock,hit:true,viaduct:!st.atGrade,station:st.id});
-      if(fromRat&&typeof PURSUIT!=='undefined')PURSUIT.record('rail',null,{at:center,indirect:true});
-    }
+    breakTrack({line:rail,d:st.s,lane:1,p:center,at:clock,hit:true,viaduct:!st.atGrade,station:st.id},fromRat);
     const groundY=city?.isSea?.(center.x,center.z)?-.42:(window.CR3?.rawPaving?.(center.x,center.z)??city?.walkHeightAt?.(center.x,center.z)??0);
     const yaw=Math.atan2(-center.dz,center.dx);
     addStationRuin({x:center.x,y:groundY,z:center.z},yaw,34,14);
@@ -493,28 +487,7 @@ const BAYTRACK=(function(){
           delay:.05*(i%4),age:0,fromRat,primary:i===Math.floor(segs/2),spanR:10
         });
       }
-      const spanReach=profile.spacing+3.4;
-      for(const t of liveTrains){
-        if(t.line!==rail||t.disabled)continue;
-        const minCarS=t.s-spanReach,maxCarS=t.s+spanReach;
-        if(maxCarS>=lo&&minCarS<=hi){
-          if(typeof Evidence!=='undefined'&&cause)Evidence.within(cause,plungeIntoGap,t,gap,liveTrains);
-          else plungeIntoGap(t,gap,liveTrains);
-          continue;
-        }
-        const frontS=t.s+t.dir*spanReach;
-        const distAhead=t.dir>0?lo-frontS:frontS-hi;
-        if(!t.stop&&t.speed>2.1&&distAhead>0&&distAhead<52){
-          t.approachingGap=gap;
-        }
-        t.open=false;t.door=0;
-        for(const car of t.cars)car.userData.open(0);
-      }
-    }else{
-      for(const t of liveTrains)if(t.line===rail&&!t.disabled){
-        t.open=false;t.door=0;
-        for(const car of t.cars)car.userData.open(0);
-      }
+      brakeAtGap(gap);
     }
     const fxAt={x:center.x,y:center.y+.5,z:center.z,base:groundY,scope:'street'};
     if(typeof WRECK3!=='undefined'){
@@ -633,7 +606,7 @@ const BAYTRACK=(function(){
     return Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)<48 &&
       Math.abs((BAYRAIL.height()??0)-p.y)<22;
   }
-  function derail(a,trains){
+  function derail(a){
     const t=a.train;
     // 断口留在失控轮组撞击的位置，车厢已经从最初的污点向前滑出了一段。
     const d=clamp(t.s+a.axle.offset,0,t.line.drawEnd);
@@ -642,13 +615,9 @@ const BAYTRACK=(function(){
       entrySpeed:a.speed,cutBack:4.4,cutAhead:6.2};
     t.disabled=true;t.open=false;t.door=0;t.stop=null;t.approachingGap=null;
     faults.push(f);score.trains++;score.broken++;
-    // 时刻表本帧已经刷新过。其他站台也要立即停办乘降，不能再放行一帧。
-    for(const other of trains)if(other.line===t.line && !other.disabled){
-      other.open=false;other.door=0;other.approachingGap=null;
-      for(const car of other.cars)car.userData.open(0);
-    }
+    suspend(t.line);
     CITYIMPACT.derail(t,f);
-    appear(f,false);
+    hideTrackRange(f.line,f.lane,f.d-f.cutBack,f.d+f.cutAhead);
     blast(p,true);
     PURSUIT.record('train',null,{at:p});
     PURSUIT.record('rail',null,{at:p});
@@ -677,7 +646,7 @@ const BAYTRACK=(function(){
       if(u<1 && !hold(t.line))continue;
       t.slide=null;slides.splice(j,1);
       if(hold(t.line))continue;
-      if(a.severe)Evidence.within(a.cause,derail,a,trains);
+      if(a.severe)Evidence.within(a.cause,derail,a);
       else{
         score.recovered++;
         if(near(t.cars[a.axle.car].position)&&typeof CITY_NEWS!=='undefined'&&CITY_NEWS.breaking){
@@ -697,8 +666,8 @@ const BAYTRACK=(function(){
       const frontS=t.s+t.dir*spanReach;
       const entered=t.dir>0?frontS>=gap.lo:frontS<=gap.hi;
       if(entered){
-        if(typeof Evidence!=='undefined'&&gap.cause)Evidence.within(gap.cause,plungeIntoGap,t,gap,trains);
-        else plungeIntoGap(t,gap,trains);
+        if(gap.cause)Evidence.within(gap.cause,plungeIntoGap,t,gap);
+        else plungeIntoGap(t,gap);
       }
     }
   }
@@ -790,9 +759,8 @@ const BAYTRACK=(function(){
     }
     return null;
   }
-  function update(now,s,trains,dt){
+  function update(now,dt){
     clock=now;
-    liveTrains=trains||[];
     for(let i=stains.length-1;i>=0;i--)if(clock-stains[i].at>Stains.duration(60) || stains[i].poo.expired){
       stains[i].poo.expired=true;stains.splice(i,1);
     }
@@ -930,7 +898,7 @@ const BAYTRACK=(function(){
       slipping:slides.some(a=>a.train.line===loc.line && a.side===loc.lane)};
   }
   function stats(){
-    return {...score,slipping:slides.length,outages:[...new Set(faults.map(f=>f.line.id))],
+    return {...score,slipping:slides.length,outages:service.outages(),
       stations:faults.filter(f=>f.station).map(f=>f.station),stains:stains.length,
       faults:faults.length,viaductGaps:viaductGaps.length,fallingSpans:fallingSpans.length,
       parts:[...pieces.values()].reduce((n,p)=>n+p.length,0),

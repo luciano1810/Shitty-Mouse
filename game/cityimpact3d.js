@@ -3,7 +3,9 @@
    砸穿下层高架桥面、刨裂街面沥青弹坑，并在落地后保留倾覆的三维车厢残骸。 */
 const CITYIMPACT=(function(){
   'use strict';
-  let city,root,impactFx,time=0,stats,focus=null,follow=false,blend=0;
+  const newStats=()=>({cars:0,derailed:0,overEdge:0,landings:0,splashes:0,street:0,facades:0,guards:0,
+      secondary:0,parapets:0,couplerSnaps:0,deckPierces:0,droppedCars:0});
+  let city,root,impactFx,time=0,stats=newStats(),focus=null,follow=false,blend=0;
   const bodies=[],couplers=[],restingTrains=[],wrecks=[],chips=[],undo=[];
   const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
   const near=p=>typeof rat==='undefined'||Math.hypot(p.x-rat.x/40,p.z-rat.y/40)<78;
@@ -42,8 +44,7 @@ const CITYIMPACT=(function(){
     for(let i=undo.length-1;i>=0;i--)undo[i]();
     undo.length=bodies.length=couplers.length=restingTrains.length=wrecks.length=chips.length=0;
     time=blend=0;focus=null;follow=false;
-    stats={cars:0,derailed:0,overEdge:0,landings:0,splashes:0,street:0,facades:0,guards:0,
-      secondary:0,parapets:0,couplerSnaps:0,deckPierces:0,droppedCars:0};
+    stats=newStats();
   }
   function cut(a){
     const {attr,first,end}=a,source=attr.array.slice(first,end);
