@@ -24,7 +24,7 @@ function resetSimulation(burrow,weather){
   G.broken = 0; G.wallsBroken = 0; G.carExplodes = 0;
   G.wallHp = {};
   /* 混沌系统：火/爆炸/播报/碎片都要在重开时清干净 */
-  G.killfeed.length = 0; G.news.length = 0; G.debris.length = 0;
+  G.killfeed.length = 0; G.debris.length = 0;
   G.scorch.length = 0; G.blasts.length = 0;
   G.chaosKills = 0; G.chaosLevel = 0; G.chaosLevelF = 0;
   weather.reset();

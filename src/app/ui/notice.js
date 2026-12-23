@@ -17,10 +17,7 @@ const UI3=(()=>{
       if(left<=0){notice=null;return null;}
       return [notice.text,notice.kind,left,false];
     },
-    follow(){
-      const item=G.news.at(-1);
-      if(item?.follow&&G.t-item.t<9.5)item.follow(item);
-    },
+    follow(){CITY_NEWS.follow();},
     reset(){notice=null;Tide.focus=null;Tide.prompt='';Tide.pulse=null;}
   };
 })();

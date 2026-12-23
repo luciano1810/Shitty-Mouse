@@ -20,7 +20,7 @@
   try{
     Object.assign(G,{over:false,running:true,t:0,livedTime:0,inBuilding:null,news:[],killfeed:[],
       npcPanics:0,fires:[],floor:0});
-    PURSUIT.reset();
+    PURSUIT.reset();CITY_NEWS.reset();
     // 1. All 240+ absurd daily news stories format cleanly, are unique, cover all 7 kinds & 32 scenes,
     //    and include ample Tide Bay Insurance satire.
     const total=TideChannel.count;
@@ -118,7 +118,8 @@
     assert.equal(G.pursuit.loss,0);
 
     // 9. Resetting run clears archives from previous run.
-    PURSUIT.reset();
+    PURSUIT.reset();CITY_NEWS.reset();
+    assert.equal(read().scene,'ins_trophy','a fresh round starts with the home television broadcast');
     for(let i=0;i<9;i++){
       step(slotSec);
       assert.ok(!read().breaking&&read().tag!=='灾情回顾','do not replay stories from another case');

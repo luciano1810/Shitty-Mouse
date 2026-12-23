@@ -178,7 +178,8 @@ src/sim/npc/households.js
 src/content/quests.js
 src/sim/tasks/assignments.js
 src/app/tasks/assignments.js
-game/news3d.js
+src/content/news.js
+src/sim/news/bulletins.js
 game/valuation3d.js
 src/sim/pursuit/rules.js
 src/sim/pursuit/heat.js
@@ -392,6 +393,9 @@ src/app/input/play.js
 src/app/scene/actors.js
 src/app/effects/impact.js
 src/app/player/capture.js
+src/content/channel.js
+src/sim/news/channel.js
+src/app/news/channel.js
 src/app/interaction/focus.js
 src/app/world/oldtown-view.js
 src/app/scene/frame.js
@@ -475,8 +479,7 @@ src/sim/items/indoor.js
 src/app/items/indoor-effects.js
 src/app/items/indoor.js
 runtime/comedy.js
-runtime/channel.js
-runtime/board.js
+src/app/news/board.js
 src/app/tasks/routes.js
 src/app/tasks/story-kit.js
 src/app/records/story.js

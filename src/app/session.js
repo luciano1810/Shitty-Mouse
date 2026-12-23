@@ -153,8 +153,7 @@ function tideSnapshot(presentMap=true){
     if(ui.map)ui.hotspots=PursuitRegions.hotspots(p);
     result.city=ui;
     if(!G.over&&!paused)result.physics=TideDynamics.snapshot();
-    const item=G.news.at(-1), urgent=G.killfeed?.at(-1);
-    const news=item&&G.t-item.t<9.5?[item.text,item.sub,item.kind,item.topic||'',G.t-item.t,!!(item.follow&&(!item.canFollow||item.canFollow()))]:null;
+    const news=CITY_NEWS.snapshot(),urgent=G.killfeed.at(-1);
     const rail=Tide.railState();
     const charge=rat.charging?poopChargeInfo():null;
     const spare=charge&&rat.hero==='hamster'&&charge.remaining<CFG.gutEmpty?rat.pouch||0:0;

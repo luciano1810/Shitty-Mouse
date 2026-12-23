@@ -18,7 +18,6 @@ const CX = (function(){
 
   const MAX_DEBRIS = 240;
   const MAX_FEED = 8;
-  const MAX_NEWS = 3;
   const MAX_SCORCH = 28;
   const MAX_BLASTS = 12;
   const GRAVITY = 18.0;          // 米/秒²，比真实重力夸张一点，落得干脆
@@ -44,7 +43,6 @@ const CX = (function(){
   function ensure(){
     if (typeof G === 'undefined') return false;
     if (!G.killfeed) G.killfeed = [];
-    if (!G.news) G.news = [];
     if (!G.debris) G.debris = [];
     if (!G.scorch) G.scorch = [];
     if (!G.blasts) G.blasts = [];
@@ -188,18 +186,6 @@ const CX = (function(){
     if(G.pursuit)G.pursuit.incidents.push({time:Math.floor(G.time),text:item.text,sub:item.sub});
     G.killfeed.push(item);
     while (G.killfeed.length > MAX_FEED) G.killfeed.shift();
-    return item;
-  };
-
-  api.news = function(text, sub, kind, color){
-    if (!ensure()) return null;
-    const item = {
-      id: uid++, t: now(), born: wallNow(), life: 9.5, maxLife: 9.5, kind: kind || 'boom',
-      text: text || '突发', sub: sub || '',
-      color: color || '#ffb060', floor: (typeof G.floor === 'number' ? G.floor : 0)
-    };
-    G.news.push(item);
-    while (G.news.length > MAX_NEWS) G.news.shift();
     return item;
   };
 
@@ -857,12 +843,6 @@ const CX = (function(){
       if (typeof item.born === 'number') item.life = (item.maxLife || 4.6) - (wall - item.born) / 1000;
       else item.life -= dt;
       if (item.life <= 0) G.killfeed.splice(i, 1);
-    }
-    for (let i = G.news.length - 1; i >= 0; i--){
-      const item = G.news[i];
-      if (typeof item.born === 'number') item.life = (item.maxLife || 9.5) - (wall - item.born) / 1000;
-      else item.life -= dt;
-      if (item.life <= 0) G.news.splice(i, 1);
     }
 
     /* ---- 灾难等级：火场 + 燃烧的人 + 累计死亡 + 爆炸 ---- */

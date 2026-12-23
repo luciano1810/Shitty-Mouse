@@ -42,6 +42,8 @@
   advance();
   const [goal]=TideStory.questList();
   assert.ok(BAYTRACK.hold(line)&&goal.desc.includes('地面'));
+  assert.ok(BAYTRACK.served(line.stations.find(st=>st.id==='central-b')),'海湾中央站仍可换乘未停运的线路');
+  assert.ok(!BAYTRACK.served(line.stations.find(st=>st.id==='north')),'新城北站只服务已停运的蓝线');
   assert.equal(CITYUI.getWaypoint().x,ch.CENTRAL_ST.x);
   assert.equal(TideStory.activeMarker().x,ch.CENTRAL_ST.x);
   CITYGAME.goto(ch.CENTRAL_ST.x-10,ch.CENTRAL_ST.z);

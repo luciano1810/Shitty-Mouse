@@ -9,6 +9,7 @@ function reset(){
 
   resetSimulation(Burrow,WX);
   PURSUIT.reset();
+  CITY_NEWS.reset();
   Casebook.reset();Senses.reset();Response3.reset();
   placeHouseholds();
   resetPlayer();

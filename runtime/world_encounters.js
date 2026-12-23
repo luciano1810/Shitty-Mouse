@@ -53,11 +53,7 @@ const WorldEncounters=Encounters.register({
   function rollTheme(forceId){
     const picked=forceId?CITY_THEMES.find(t=>t.id===forceId):CITY_THEMES[Math.floor(Math.random()*CITY_THEMES.length)];
     currentTheme=picked||CITY_THEMES[0];
-    if(G3.started&&!G.over){
-      if(typeof CX!=='undefined'&&CX.news){
-        try{CX.news(currentTheme.title,currentTheme.desc,'info','#ffd84d');}catch(_){}
-      }
-    }
+    if(G3.started&&!G.over)CITY_NEWS.banner(currentTheme.title,currentTheme.desc,'info','#ffd84d');
     return currentTheme;
   }
   const activeTheme=()=>currentTheme||CITY_THEMES[0];
