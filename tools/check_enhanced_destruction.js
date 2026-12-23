@@ -20,7 +20,7 @@
   if(worksGroup)scene.add(worksGroup);
   const lifeGroup=CL3.build(scene,CITY3D);
   if(lifeGroup)scene.add(lifeGroup);
-  CB3.build(CITY3D,scene);
+  CB3.build(scene,CITY3D,facadeQueue());
   WRECK3.build(scene);
   CITYBREACH.build(scene);
   CITYGAME.build(scene);

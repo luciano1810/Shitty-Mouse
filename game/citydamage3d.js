@@ -840,6 +840,7 @@ const CITYDAMAGE=(()=>{
   }
   function addFloorBreach(buildingId,level,x,z,r=1.6,atrium=false){
     if(!buildingId || !(level>=1))return null;
+    CITYGAME.invalidateRooms(buildingId,level);
     for(const h of floorBreaches){
       if(h.buildingId===buildingId && h.level===level && Math.hypot(h.x-x,h.z-z)<1.2){
         h.r=Math.max(h.r,r);return h;
@@ -1647,6 +1648,7 @@ const CITYDAMAGE=(()=>{
       floorRects.set(f,null);
     }
   }
-  return {serviceWreck,releaseCart,damage,area,targets,fuel,heatWalls,carsAt,heatCars,douseVehicles,blastRoll,detonate,strike,canDamageVehicle,dirtyFloor:markDirtyFloor,roomPlan,roomWall,wallDust,chip,record,legacy,trafficFx,addElectricZone,addGeyser,addWetZone,addCementZone,addDustZone,addOilZone,addSprinklerZone,addFallenObstacle,removeFallenObstacle,addCrossFloorLeak,addFloorBreach,wetAt,electricRadius,seawallGapNear,parkedWrecks:()=>parkedWrecks,utilities:()=>({electricZones,geysers,wetZones,cementZones,fallenObstacles,seawallGaps,floorBreaches,dustZones,oilZones,sprinklerZones,crossFloorLeaks}),update,reset,
-    destroyed:key=>lost.has(key),stats:()=>({total,waiting:delayed.length+heatedDrums.size,parkedWrecks:parkedWrecks.length,roomDamage:lost.size,electricZones:electricZones.length,geysers:geysers.length,cementZones:cementZones.length,fallenObstacles:fallenObstacles.length,seawallGaps:seawallGaps.length,floorBreaches:floorBreaches.length,dustZones:dustZones.length,oilZones:oilZones.length,sprinklerZones:sprinklerZones.length,crossFloorLeaks:crossFloorLeaks.length,...CITYBREACH.stats()})};
+  const roomDamage=()=>lost.size;
+  return {roomDamage,serviceWreck,releaseCart,damage,area,targets,fuel,heatWalls,carsAt,heatCars,douseVehicles,blastRoll,detonate,strike,canDamageVehicle,dirtyFloor:markDirtyFloor,roomPlan,roomWall,wallDust,chip,record,legacy,trafficFx,addElectricZone,addGeyser,addWetZone,addCementZone,addDustZone,addOilZone,addSprinklerZone,addFallenObstacle,removeFallenObstacle,addCrossFloorLeak,addFloorBreach,wetAt,electricRadius,seawallGapNear,parkedWrecks:()=>parkedWrecks,utilities:()=>({electricZones,geysers,wetZones,cementZones,fallenObstacles,seawallGaps,floorBreaches,dustZones,oilZones,sprinklerZones,crossFloorLeaks}),update,reset,
+    destroyed:key=>lost.has(key),stats:()=>({total,waiting:delayed.length+heatedDrums.size,parkedWrecks:parkedWrecks.length,roomDamage:roomDamage(),electricZones:electricZones.length,geysers:geysers.length,cementZones:cementZones.length,fallenObstacles:fallenObstacles.length,seawallGaps:seawallGaps.length,floorBreaches:floorBreaches.length,dustZones:dustZones.length,oilZones:oilZones.length,sprinklerZones:sprinklerZones.length,crossFloorLeaks:crossFloorLeaks.length,...CITYBREACH.stats()})};
 })();

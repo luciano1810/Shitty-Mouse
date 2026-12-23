@@ -160,6 +160,9 @@ src/sim/vehicles/train.js
 game/cityrail3d.js
 game/citybay3d.js
 game/camera3d.js
+src/worldgen/buildings/shared/grid.js
+src/app/world/facades.js
+src/app/world/rooms.js
 game/city3d.js
 game/interact3d.js
 game/cityinteract3d.js

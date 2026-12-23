@@ -644,6 +644,7 @@ const CITYBREACH=(()=>{
   function collapse(rec,{h,indirect,fromRat,wave=false,chainDepth=0}){
     const {b}=rec;
     rec.ruined=true;dirty=true;
+    CITYGAME.invalidateRooms(b.id);
     if(portal?.id===b.id)setPortal(null);
     if(b.airport||b.marina){
       let mx0=1e9,my0=1e9,mx1=-1e9,my1=-1e9;

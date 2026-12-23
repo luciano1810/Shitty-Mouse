@@ -2,7 +2,7 @@
    citybuildings3d —— 20× 城市建筑外观 / 天际线 / 三级 LOD
    ---------------------------------------------------------
    接口：
-     CB3.build(scene, city)        -> THREE.Group
+     CB3.build(scene, city, requests)        -> THREE.Group
      CB3.update(dt, camera, state)
      CB3.setIndoor(id|null)
      CB3.occludersNear(x, z, r)    -> THREE.Object3D[]
@@ -38,7 +38,6 @@ const CB3 = (function(){
   const LOD_NEAR = 70;
   const LOD_MID = 195;
   const CHUNK_VIEW = 230;
-  const MAX_LOD0_PER_FRAME = 1;
   /* 300+ 栋时仍要 <400 draw call 同屏：LOD0 只保留最近的若干栋，
      其余近/中景用 1–2 个 Mesh 的 LOD1，远景用全局 InstancedMesh。 */
   const LOD0_CAP = 10;
@@ -3913,7 +3912,7 @@ const CB3 = (function(){
     lastLevel: -1,
     visibleChunks: 0,
     lodCounts: [0, 0, 0],
-    lodQueue: [],
+    details: null,
     buildMs: 0,
     warnings: [],
     drawCalls: 0,
@@ -4126,7 +4125,7 @@ const CB3 = (function(){
 
   // 按 32×32 区块构建静态内缩阴影体（内缩 9cm + 顶盖微降 6cm + FrontSide 单面裁剪），
   // 彻底根除与正片外墙/屋顶 0.000m 共面造成的阴影闪烁，并避免走动时每帧重排索引与重建 ArrayMesh。
-  let caster=null, pendingIdle=null, lodCooldown=0;
+  let caster=null;
   function buildCasters(){
     const m=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,side:THREE.FrontSide});
     const chunks=[];
@@ -4199,8 +4198,7 @@ const CB3 = (function(){
     caster.n=total;
   }
   function resetBuild(){
-    if(pendingIdle!==null)globalThis.cancelIdleCallback?.(pendingIdle);
-    caster=null;pendingIdle=null;
+    caster=null;
     if (state.root){
       if (state.root.parent) state.root.parent.remove(state.root);
       const geos = new Set(), mats = new Set(), texs = new Set();
@@ -4236,7 +4234,7 @@ const CB3 = (function(){
     state.built = false;
     state.visibleChunks = 0;
     state.lodCounts = [0, 0, 0];
-    state.lodQueue.length = 0;
+    state.details.clear();
     state.drawCalls = 0;
     state.triangles = 0;
     state.farActive = 0;
@@ -4246,27 +4244,17 @@ const CB3 = (function(){
     state.warnings.length = 0;
   }
 
-  function build(scene, city){
+  function build(scene, c, requests){
+    state.details=requests;
     initTmp();
     const t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
     resetBuild();
-    let c = city;
-    if (!c || !c.buildings){
-      c = (typeof window !== 'undefined') ? window.CITY3D : null;
-    }
-    state.sample = !!(c && c.__sample);
-    state.city = c || null;
+    state.sample = !!c.__sample;
+    state.city = c;
     state.root = new THREE.Group();
     state.root.name = 'CB3-city-buildings';
     state.root.matrixAutoUpdate = false;
     state.root.updateMatrix();
-    if (!c || !c.buildings){
-      state.warnings.push('no city.buildings; CB3 built empty group');
-      if (scene && scene.add) scene.add(state.root);
-      state.built = true;
-      state.buildMs = ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - t0;
-      return state.root;
-    }
 
     state.win = makeWindowAtlas();
     state.buildings = normalizeCity(c);
@@ -4350,10 +4338,7 @@ const CB3 = (function(){
   function applyLOD(b, lod){
     if (lod === 0 && !b.lod0Built){
       lod = 1;
-      if (!b._queued){
-        b._queued = true;
-        state.lodQueue.push(b);
-      }
+      state.details.request(b);
     }
     if (lod === 0){
       b.lod0.visible = true;
@@ -4406,19 +4391,11 @@ const CB3 = (function(){
         lod = 0;
       } else if (sweepRange || b.collapsing){
         // 远景共用的方盒不会跟随每栋楼的变换，保留有立面且可倾倒的楼体。
-        if (!b.lod0Built && d <= lodNear + 8 && !b._queued){
-          b._queued = true;
-          state.lodQueue.push(b);
-        }
+        if (!b.lod0Built && d <= lodNear + 8) state.details.request(b);
         lod = b.lod0Built && d < lodNear ? 0 : 1;
       } else if (!b.lod0Built){
-        if (d <= lodNear){ lod = 1; }
-        else if (d <= lodMid){ lod = 1; }
-        else lod = 2;
-        if (d <= lodNear + 8 && !b._queued){
-          b._queued = true;
-          state.lodQueue.push(b);
-        }
+        lod = d <= lodMid ? 1 : 2;
+        if (d <= lodNear + 8) state.details.request(b);
       } else {
         lod = b.lod;
         if (lod === 0){
@@ -4463,39 +4440,12 @@ const CB3 = (function(){
     state.chunkT = state.time;
   }
 
-  function processQueue(budget){
-    if (!state.lodQueue.length) return;
-    state.lodQueue.sort((a, b) => (a._dist || 0) - (b._dist || 0));
-    let n = 0;
-    while (state.lodQueue.length && n < budget){
-      const b = state.lodQueue.shift();
-      b._queued = false;
-      if (!b.ruined && !b.lod0Built && b.chunk?.visible && b._dist<=LOD_NEAR+8){
-        buildLOD0(b);
-        // Re-evaluate the LOD budget even if this was the last queued facade
-        // and the player has stopped directly beneath its canopy.
-        if(b._dist<=LOD_NEAR)state.detailDirty=true;
-        n++;
-      }
-    }
-  }
-
-  // 近身建筑优先，其余聚合几何在两帧之间构建。每帧最多派发一次，
-  // 老浏览器或一直没有空闲的设备也可以逐栋完成。远距离传送后丢弃旧队列。
   function scheduleDetail(){
-    if(lodCooldown>0)lodCooldown--;
-    if(!state.lodQueue.length||pendingIdle!==null)return;
-    const urgent=state.lodQueue.some(b=>b._dist<9 && b.chunk?.visible);
-    if(!globalThis.requestIdleCallback || urgent){
-      if(!urgent && lodCooldown>0)return;
-      processQueue(MAX_LOD0_PER_FRAME);
-      lodCooldown=2;
-      return;
-    }
-    pendingIdle=globalThis.requestIdleCallback(()=>{
-      pendingIdle=null;
-      processQueue(MAX_LOD0_PER_FRAME);
-    },{timeout:90});
+    const b=state.details.next(LOD_NEAR);
+    if(!b)return;
+    buildLOD0(b);
+    // 站在屋檐下不移动时，也要重新选择刚完成的近景。
+    if(b._dist<=LOD_NEAR)state.detailDirty=true;
   }
 
   function flickerColor(f, on){
@@ -4571,7 +4521,7 @@ const CB3 = (function(){
     const moved = Math.abs(p.x - state.lastCamX) + Math.abs(p.z - state.lastCamZ) > 2.2 || Math.abs(camY - state.lastCamY) > 2.0;
     const dmgSerial = globalThis.Tide?.damageSerial || 0;
     if (state.detailDirty || moved || state.lastCamX > 1e8 || sweepRange !== state.sweepRange || dmgSerial !== state.lastDmgSerial || lv !== state.lastLevel ||
-        (state.lodQueue.length > 0 && state.time - state.chunkT > 0.28)){
+        (state.details.size > 0 && state.time - state.chunkT > 0.28)){
       state.detailDirty=false;
       state.lastCamX = p.x;
       state.lastCamZ = p.z;
@@ -4637,7 +4587,6 @@ const CB3 = (function(){
     if (b.roof) b.roof.visible = true;
     if (b.lod1) b.lod1.visible = false;
     b.lod = 0;
-    b._queued = false;
     return b;
   }
 
@@ -4733,7 +4682,7 @@ const CB3 = (function(){
       chunks: state.chunks.size,
       visibleChunks: state.visibleChunks,
       lod0, lod1, lod2,
-      lodQueue: state.lodQueue.length,
+      lodQueue: state.details?.size||0,
       drawCalls: calls,
       meshes,
       instancedMeshes: instanced,
@@ -4783,8 +4732,7 @@ const CB3 = (function(){
       buildLOD0(it.b);
       n++;
     }
-    state.lodQueue.length = 0;
-    for (const b of state.buildings) b._queued = false;
+    state.details.clear();
     return n;
   }
 

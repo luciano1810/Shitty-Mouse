@@ -10,8 +10,8 @@
   WRECK3.build(scene);
   CITYBREACH.build(scene);
   TIDE_WRECKAGE.prepare(scene);
-  CB3.build(CITY3D,scene);
-  CBAY.build(CITY3D,scene);
+  CB3.build(scene,CITY3D,facadeQueue());
+  CBAY.build(scene,CITY3D);
   CITYPARTS.commit();
 
   Object.assign(G3,{started:true,paused:false});
