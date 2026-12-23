@@ -5,7 +5,7 @@ const BAYRAIL = (function(){
   const TILE=40, clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   const {headway,dwell,seconds,countdown}=RailService;
   const {sideOf}=RailTrain, spacing=RailSection.profile.spacing;
-  const {islandSeats,platformY,start,end,stairV,stringer,beamWidth}=RailSection.station;
+  const {islandSpan,islandEdge,islandSeats,platformY,start,end,stairV,stringer,beamWidth}=RailSection.station;
   const {trackEdge,platformEdge,platformEnd}=RailSection.profile;
   const {carFloor,carOrigin,seatU,seatV,poleU,poleV}=RailSection.carriage;
   const trains=[], boards=[], services=new Map(), cabins=new Map();
@@ -268,18 +268,8 @@ const BAYRAIL = (function(){
   }
 
   const cabin=CONTACT3.localSpace();
-  for(const mid of [-spacing,0,spacing])for(const k of [-1,1])for(const side of [-1,1]){
-    cabin.box(mid+k*seatU,side*1.01,2.56,.13,-.01,2.05);
-    // 车内碰撞坐标通用，座椅和扶杆的损坏状态取决于当前列车及车厢。
-    const owner=type=>({get broken(){
-      return active?.train?.cars[1-mid/spacing]?.fittings[type+':'+k+':'+side]?.broken;
-    }});
-    const seat=owner('seat');
-    cabin.box(mid+k*seatU,side*.81,2.15,.23,.027,.46,false,seat);
-    cabin.box(mid+k*seatU,side*seatV,2.13,.393,.401,.501,false,seat);
-    cabin.box(mid+k*poleU,side*poleV,.046,.046,0,2.02,true,owner('pole'));
-    if(Math.abs(mid+k*3.51)<10.6)cabin.box(mid+k*3.51,.77*side,.43,.37,0,2.015);
-    else cabin.box(mid+k*3.39,0,.16,2,0,2.04);
+  for(const mid of [-spacing,0,spacing]){
+    RailCabin.install(cabin,mid,()=>active?.train?.cars[1-mid/spacing]);
   }
   // 同一时刻表驱动列车、电子屏、站台乘降与驾驶室窗口。
   function makeTrains(carriage){
@@ -1046,7 +1036,7 @@ const BAYRAIL = (function(){
   }
   function tickPassenger(p,dt,visible){
     const n=p.actor;
-    if(BAYFALL.update(p,dt))return;
+    if(!p.car&&BAYFALL.update(p,dt))return;
     BAYCOMMUTERS.locateActor(p);
     n.railCanSee=visible && reachable(active,n);
     const seat=active?.priority;
@@ -1070,6 +1060,11 @@ const BAYRAIL = (function(){
     if(dt<=0)return;
     if(n.state!=='walk' || n.railCanSee || n.meeting || n.bubble || n.noticeCd || n.reactCd || n.culpritT>0 || n.fear>0 ||
         n.alarm || n.attention || n.gazeOffset || n.listening || n.seenT || n.evidence)npcTickEmotion(n,dt);
+    if(n.railFall){
+      n.ang=Math.PI/2-p.yaw;n.canChat=false;
+      if(p.brace)alignHandhold(n,p);
+      return;
+    }
     const d=n.railCanSee?Math.hypot(n.x-rat.x,n.y-rat.y):Infinity;
     const free=n.state!=='slip' && n.state!=='downed' && !active?.entering;
     if(n.railCanSee || n.seesRat || n.familiar || n.evidence)npcObserve(n,d,dt,free && d<244 && passengerSight(active,p));
@@ -1093,8 +1088,13 @@ const BAYRAIL = (function(){
     if(free && visible && !p.sit && p.stage!=='boarding' && transit.poops.length && n.state!=='downed'){
       npcSlipCheck(n,dt,transit.poops);
       if(n.state==='slip')announce();
-      if(n.state==='slip' && p.st)BAYFALL.begin(p,lineOf(p.st));
     }
+    if(p.car&&!p.st&&(n.state==='slip'||n.state==='downed')){
+      if(n.meeting)npcEndMeeting(n);
+      CabinSlip.begin(p);
+      return;
+    }
+    if(!p.car&&p.st&&!n.railCar&&(n.state==='slip'||n.state==='downed'))BAYFALL.begin(p,lineOf(p.st));
     passengerActivity(n,p);
     n.canChat=!['late','rush'].includes(n.routine.id) && n.railCanSee && n.state==='walk' && !n.fear && !n.seesRat && !n.alarm &&
       !n.listening && p.idleTime>1 && (p.stage==='waiting' || p.stage==='riding' && !active.train?.stop);
@@ -1212,7 +1212,7 @@ const BAYRAIL = (function(){
       tickPassenger(p,dt,p.visible);
       // 同一帧只用一个模型。近景和地面 NPC 使用同一套服装、骨架和动作。
       const h=(active?.y??0)-p.y;
-      p.detail=!!(p.visible && !G.inBuilding && d2+h*h<(n.railFall?32*32:p.detail?15*15:12*12));
+      p.detail=!!(p.visible && !G.inBuilding && (n.railFall||d2+h*h<(p.detail?15*15:12*12)));
       if(!p.detail && n.meeting)npcEndMeeting(n);
       if(!p.visible)continue;
       if(p.detail)transit.people.push(n);
@@ -1519,11 +1519,11 @@ const BAYRAIL = (function(){
     }else if(s.mode==='platform'&&st.island){
       u=clamp(u,-platformEnd,platformEnd);
       if(Math.abs(v)>.05)s.dir=Math.sign(v);
-      if(Math.abs(v)>3.37 && time>(s.grace||0) && Math.abs(u-nearestGate(u))<.68){
+      if(Math.abs(v)>islandEdge && time>(s.grace||0) && Math.abs(u-nearestGate(u))<.68){
         const info=arrival(st,s.dir);
-        if(info.open&&info.remaining>1.1){crossDoor(s,info.train,u,6.32-Math.abs(v));return;}
+        if(info.open&&info.remaining>1.1){crossDoor(s,info.train,u,islandSpan-Math.abs(v));return;}
       }
-      if(Math.abs(v)>3.37&&dv*s.dir>0){
+      if(Math.abs(v)>islandEdge&&dv*s.dir>0){
         const line=lineOf(st),offset=s.dir*3.81;
         const h=RailSection.footing(offset,RailSection.spread(line,st.s+u)),q=pos(st,u,offset,h);
         if(!BAYTRACK.trainAt(q.x,q.z,q.y,HERO3.active.body.waist,true)){
@@ -1534,7 +1534,7 @@ const BAYRAIL = (function(){
       }
       if(s.u<=-end&&u>-end&&Math.abs(v)<=lane)s.mode='stairs';
       else{
-        const q=st.platformSpace.clip(u,clamp(v,-3.37,3.37),rat.ang-Math.atan2(p.dz,p.dx));
+        const q=st.platformSpace.clip(u,clamp(v,-islandEdge,islandEdge),rat.ang-Math.atan2(p.dz,p.dx));
         u=q.x;v=q.z;
       }
     }else if(s.mode==='platform'){

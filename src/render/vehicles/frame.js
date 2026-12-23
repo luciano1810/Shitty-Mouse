@@ -7,5 +7,10 @@ const VehicleFrame=(()=>{
   function local(vehicle,x,y,z,out=point){
     return out.set(x,y,z).sub(vehicle.position).applyQuaternion(inverse.copy(vehicle.quaternion).invert());
   }
-  return {world,local};
+  const normal=new THREE.Vector3(0,1,0),turn=new THREE.Quaternion();
+  function face(group,vehicle,yaw){
+    turn.setFromAxisAngle(normal,yaw-vehicle.rotation.y);
+    group.quaternion.copy(vehicle.quaternion).multiply(turn);
+  }
+  return {world,local,face};
 })();

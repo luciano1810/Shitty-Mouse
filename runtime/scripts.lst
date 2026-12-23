@@ -15,6 +15,7 @@ src/sim/vehicles/fleet.js
 src/sim/vehicles/contact.js
 src/sim/physics/grid.js
 src/sim/vehicles/bodies.js
+src/sim/physics/local-space.js
 game/contacts3d.js
 game/surfaces3d.js
 game/rigkit.js
@@ -202,7 +203,10 @@ game/cityimpact3d.js
 src/sim/transit/rail.js
 src/worldgen/transit/rail/section.js
 game/citytrack3d.js
-game/platform-slip3d.js
+src/sim/vehicles/carriage.js
+src/sim/npc/fall.js
+src/sim/npc/cabin-slip.js
+src/sim/npc/platform-slip.js
 src/render/vehicles/frame.js
 src/sim/npc/passengers.js
 src/app/npc/passengers.js

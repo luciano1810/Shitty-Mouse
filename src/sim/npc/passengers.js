@@ -3,6 +3,8 @@
 function railPassengers(queries){
   'use strict';
   const {entry,world,held,routine,say,canTransfer}=queries;
+  const {carFloor}=RailSection.carriage;
+  const {islandSpan}=RailSection.station;
   const pi=Math.PI, clamp=x=>Math.max(0,Math.min(1,x));
   const smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
   const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
@@ -193,7 +195,7 @@ function railPassengers(queries){
       return mid;
     }
     function route(st,from,to,gate,dest=st){
-      const platform=(u,v)=>pos(st,u,st.island?Math.sign(v)*(6.32-Math.abs(v)):v,platformY);
+      const platform=(u,v)=>pos(st,u,st.island?Math.sign(v)*(islandSpan-Math.abs(v)):v,platformY);
       const hall=(u,v)=>({...pos(st,u,v,0),y:st.hallHeight});
       const up=from*(st.island?.43:stairV+.43),down=to*(dest.island?-.43:stairV-.43);
       const pts=[platform(gate,from*1.36),platform(gate,from*4.37)];
@@ -243,7 +245,7 @@ function railPassengers(queries){
       for(const side of [-1,1]){
         const leg=service(st,side);
         if(!leg)continue;
-        const platform=(u,v)=>pos(st,u,side*(st.island?6.32-v:v),platformY);
+        const platform=(u,v)=>pos(st,u,side*(st.island?islandSpan-v:v),platformY);
         visit(st,st.island?[platform(-3.7,5.41),platform(-3.7,5.15),platform(-5.7,5.15)]:[platform(-9,5.94),platform(-9,5.15),platform(-6.13,5.15)],
           yaw+side*pi/2,yaw,st.id+':'+side,st.seats.get(-9*side));
         const other=service(st,-side)||leg;
@@ -643,10 +645,12 @@ function railPassengers(queries){
     function cabin(c,p,k,dt,fast=false){
       const {car,t}=c;
       const a=p.actor;
-      const incap=!NpcRoster.mobile(a);
-      if(incap && p.car===car){
-        const local=world(car,p.localX,.586,p.localZ);
-        locate(p,local.x,local.y,local.z,car.rotation.y,0,dt,fast);
+      const fall=a.railFall;
+      if(p.car===car && (fall?fall.phase!=='return':!NpcRoster.mobile(a))){
+        if(fall)CabinSlip.advance(p,dt);
+        const local=world(car,p.localX,carFloor,p.localZ);
+        locate(p,local.x,local.y,local.z,car.rotation.y+(fall?.yaw||0),0,dt,fast);
+        if(fall)p.yaw=car.rotation.y+fall.yaw;
         return;
       }
       const next=t.legs[(t.leg.index+1)%t.legs.length];
@@ -667,23 +671,27 @@ function railPassengers(queries){
       if(!bench){
         const reaction=p.actor.state==='flee'?.18:p.actor.state==='rage'?-.16:0;
         p.retreat+=(reaction-p.retreat)*(1-Math.exp(-dt*4));
-        z-=p.retreat*smooth(f);
+        // 站在扶杆旁的人受惊时沿过道退，侧墙方向没有足够的退步空间。
+        x-=Math.max(0,p.retreat)*smooth(f);
+        z-=Math.min(0,p.retreat)*smooth(f);
       }
       const shift=avoidSpill(car,p,k,x,z,dt,f===1&&(!outbound||t.eta>6.35));
       if(shift){x=shift.x;z=shift.z;}
+      if(fall)({x,z}=CabinSlip.rejoin(p,x,z,dt));
       p.actor.brakeLean=c.lean;
       const dx=x-p.localX,dz=z-p.localZ;
       const moving=p.car===car && dt>0 && Math.hypot(dx,dz)>.0001;
       const speed=moving?Math.hypot(dx,dz)/dt:0;
       const face=outbound?next.side*next.st.orient:sideOf(t);
       let bearing=f<.1?(face>0?0:pi):bench && sign>0?pi:0;
-      if(moving && speed>.18 && (!bench || f<.68 || shift))bearing=Math.atan2(dx,dz);
+      if(fall&&Math.abs(dz)>Math.abs(dx))bearing=z>0?pi:0;
+      else if(moving && speed>.18 && (!bench || f<.68 || shift))bearing=Math.atan2(dx,dz);
       else if(shift&&shift.stand>.9)bearing=-p.away*pi/2;
       if(p.car!==car){
         Passengers.board(a,car,k);
         p.from=p.placed?{x:p.x,y:p.y,z:p.z}:null;
         if(p.from){
-          const local=world(car,1.14*t.leg.st.orient,.586,sideOf(t)*1.83);
+          const local=world(car,1.14*t.leg.st.orient,carFloor,sideOf(t)*1.83);
           p.from.x-=local.x;p.from.y-=local.y;p.from.z-=local.z;
         }
       }
@@ -693,9 +701,13 @@ function railPassengers(queries){
       p.surge+=(c.acceleration-p.surge)*(1-Math.exp(-dt*5.8));
       p.brace=!bench && !car.fittings['pole:1:-1']?.broken?smooth((f-.78)/.22):0;
       if(shift){p.sit*=1-shift.stand;p.brace*=1-shift.stand;}
+      if(fall){
+        p.sit*=smooth((Math.abs(z)-.25)/.46);
+        p.brace*=smooth((Math.abs(z)-.29)/.27);
+      }
       p.threshold=since<2.06?Math.abs(z):0;
       p.stage=entering && f<1?'boarding':atDoor || (outbound && f<1)?'exiting':'riding';
-      const local=world(car,x,.586,z);
+      const local=world(car,x,carFloor,z);
       if(p.from && since<1){
         const delta=1-smooth(since);
         local.x+=delta*p.from.x;local.y+=delta*p.from.y;local.z+=delta*p.from.z;
@@ -722,13 +734,14 @@ function railPassengers(queries){
             // 新开一局时部分列车已经停靠了数秒，按当前开门进度接续。
             const open=t.open || (initial && age>.88 && !trainHalted);
             const evac=trainHalted && t.door>.5;
-            if((open || evac) && c.served!==t.leg){
+            // 滑倒时原人仍占用车厢席位。未赶上车门的乘客随车到下次轮换。
+            if((open || evac) && c.served!==t.leg && (!slots[k]||NpcRoster.mobile(slots[k].actor))){
               if(slots[k]){join(f.exit,slots[k],initial?(age-.87)*slots[k].speed:0,trainHalted);transferred=true;}
               slots[k]=null;c.served=t.leg;
             }
             const first=f.list.find(q=>!q.gone && !q.leaving && !q.bailout),board=3.55+((i+2*t.leg.index)%3)*.31;
             if(open && !trainHalted && !slots[k] && first && f.length-first.d<.01 && age>=board && (initial || t.left>4.75) &&
-               canTransfer(first.actor,first,world(c.car,1.14*t.leg.st.orient,.586,sideOf(t)*1.83),'metro')){
+               canTransfer(first.actor,first,world(c.car,1.14*t.leg.st.orient,carFloor,sideOf(t)*1.83),'metro')){
               let refused=false;
               if(!initial && carHasPoop(c.car,t.stop,f) && !first.actor.persona?.mop){
                 const rkey=t.cycle+':'+t.leg.index+':'+c.i;
@@ -799,7 +812,7 @@ function railPassengers(queries){
           if(prevF)for(const p of prevF.list)if(p.refused)p.refused=false;
         }
         const nearStop=!!(t.leg?.platform && t.leg.platform._near);
-        const liveCar=initial || transferred || c.car.visible!==false || !!c.car.spill || c.jolt!=null || (nearStop && (!!t.stop || t.eta<3));
+        const liveCar=initial || transferred || c.car.visible!==false || !!c.car.spill || slots.some(p=>p?.actor.railFall) || c.jolt!=null || (nearStop && (!!t.stop || t.eta<3));
         if(liveCar){
           const cdt=dt+(c._accDt||0);c._accDt=0;
           for(let k=0;k<slots.length;k++)if(slots[k])cabin(c,slots[k],k,cdt,false);

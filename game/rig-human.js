@@ -1920,6 +1920,7 @@ const RIGHUMAN = (function(){
       const walkSpeed=forcedState || forced?.id==='panicRun' ? (runState?132:state==='walk'?55:0):num(a.walkSpeed,sp);
       const moving=walkSpeed>4;
       const seated=lying?0:clamp(num(a.seatMix,0),0,1);
+      const narrow=a.railFall?.body;
       const confined=!lying && a.rail && a.aisle;
       const doorway=confined?num(a.doorway,0):0;
       const duck=doorway*clamp((hatK?1.79:1.73)-1.64/S,.015,.29);
@@ -2466,6 +2467,21 @@ const RIGHUMAN = (function(){
       }
 
       // 特殊倒地、跳起、抓取保留整身动画；站立和移动时按每只脚的目标反解髋膝踝。
+      if(narrow&&lying){
+        // 过道内收臂屈膝。髋、头和脚沿纵轴滑行，保留失衡动作和表情。
+        lie=P.lie=narrow.tilt;
+        P.bob=P.upperY=P.twist=P.upperZ=0;
+        P.upperX=.075*lie;
+        for(let i=0;i<2;i++){
+          const side=arms[i].s;
+          P[LZ[i]]=side*.032;
+          P[LX[i]]=-.15-.09*lie+side*.08*flail;
+          P[AZ[i]]=side*.035;
+          P[AX[i]]=-.14-.35*flail;
+          P[AY[i]]=.18*flail;
+        }
+        P.elbow0=P.elbow1=.26+.32*lie;
+      }
       const special=lying || air || lie>.055 || state==='wake' ||
         ['angryStomp','stumble','sitDown','wakeJolt','rageLunge','grab','launched','charred'].includes(curAct);
       const dip=ordinary && state==='curious' && !moving && !confined?.095:0;
@@ -2505,7 +2521,7 @@ const RIGHUMAN = (function(){
         legs[0].ankle.scale.setScalar(dampShoe?.01:1);
         sock.position.y=-.37;
         const q=clamp((now-(a.flop?.time??0)-.14)/.62,0,1);
-        looseShoe.position.set(-.11-.395*q,.52*Math.sin(q*Math.PI),-.48*q);
+        looseShoe.position.set(-.11-(narrow?.13:.395)*q,.52*Math.sin(q*Math.PI),-.48*q);
         looseShoe.rotation.set(q*TAU3,.81*q,0);
         const shoeAt=a.flop?.shoe;
         if(dampShoe&&shoeAt){
@@ -2527,7 +2543,8 @@ const RIGHUMAN = (function(){
         else P.elbow1=P.elbow0;
       }
       // 固定接触点会绕三个轴转动关节。松开时整组旋转回到步态，不能残留侧扭。
-      const shoulderBlend=1-Math.exp(-R_LIMB*dt),elbowBlend=1-Math.exp(-20*dt);
+      // 松开车内扶手时，旧的握杆姿势不能随身体旋转到侧墙另一边。
+      const shoulderBlend=narrow?1:1-Math.exp(-R_LIMB*dt),elbowBlend=narrow?1:1-Math.exp(-20*dt);
       for (let i = 0; i < 2; i++){
         const A = arms[i];
         let flex=i?P.elbow1:P.elbow0;
@@ -2571,10 +2588,16 @@ const RIGHUMAN = (function(){
 
       /* 整体（躺 / 坐 / 前扑）：倾斜绕脚底，位移在 posed 坐标里加 */
       pose.position.x = 0;
-      pose.rotation.x = damp(pose.rotation.x, -P.lie * Math.PI * 0.48 + P.poseX, R_POSE, dt);
-      pose.rotation.z = damp(pose.rotation.z, P.roll, R_POSE, dt);
-      pose.position.y = damp(pose.position.y, P.lie * 0.10 + P.poseY, R_POSE, dt);
-      pose.position.z = damp(pose.position.z, -P.lie * 0.02 + P.poseZ, R_POSE, dt);
+      if(narrow&&lying){
+        const pitch=narrow.tilt*Math.PI*.5,along=Math.sin(pitch);
+        pose.rotation.set(-pitch,0,0);
+        pose.position.set(0,.004+.166*along,hip*along);
+      }else{
+        pose.rotation.x = damp(pose.rotation.x, -P.lie * Math.PI * 0.48 + P.poseX, R_POSE, dt);
+        pose.rotation.z = damp(pose.rotation.z, P.roll, R_POSE, dt);
+        pose.position.y = damp(pose.position.y, P.lie * 0.10 + P.poseY, R_POSE, dt);
+        pose.position.z = damp(pose.position.z, -P.lie * 0.02 + P.poseZ, R_POSE, dt);
+      }
 
       /* ---- 抛飞：直接写整体翻滚与离地高度（模拟层的 z 是米） ---- */
       let airH = 0;
@@ -2678,7 +2701,7 @@ const RIGHUMAN = (function(){
         cup.visible=!!holdCup||(a.cup||look.takeaway&&a.carries&&!a.dropped)&&ordinary&&
           state==='walk'&&upright&&!snack?.visible&&!P.phone&&P.umb<.1;
         if(cup.visible){
-          const x=holdCup?.27:.21-.195*sip,y=holdCup?.44:.24+.358*sip,z=holdCup?.485:.31-.145*sip;
+          const x=holdCup?(narrow?.16:.27):.21-.195*sip,y=holdCup?.44:.24+.358*sip,z=holdCup?.485:.31-.145*sip;
           cup.position.set(x,y,z);
           cup.quaternion.copy(pose.quaternion).multiply(upper.quaternion).invert();
           if(!holdCup)cup.rotateX(-.54*sip);
@@ -2912,7 +2935,7 @@ const RIGHUMAN = (function(){
       const airK = clamp(airH / 3, 0, 1);
       blob.visible = dTile < 20;
       blob.scale.set((1 + P.lie * 0.55) * (1 - airK * 0.35), 1, (1 + P.lie * 1.55) * (1 - airK * 0.35));
-      blob.position.z = -P.lie * 0.58;
+      blob.position.z = narrow?0:-P.lie * 0.58;
       blob.position.x = 0;
       blob.material.opacity = (.8 - P.lie * 0.12) * (1 - airK * 0.55);
     }

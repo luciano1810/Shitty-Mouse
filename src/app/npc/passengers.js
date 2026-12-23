@@ -3,3 +3,17 @@ const BAYCOMMUTERS=railPassengers({
   held:BAYTRACK.hold, routine:DAILY3.rail, say:npcSay,
   canTransfer:(n,from,to,space)=>NpcSafety.canBoard(n,to.x*TILE,to.z*TILE,to.y,space,from)
 });
+
+const BAYFALL=platformSlip({
+  trainAt:BAYTRACK.trainAt,launch:npcLaunch,stopMeeting:npcEndMeeting,
+  impact(n,caused){
+    if(caused){
+      const fee=bookIncident('npcHitsMine','train',{source:n});
+      G.npcHitsMine=(G.npcHitsMine||0)+1;
+      popText(n.x,n.y-42,'行人事故 '+fee,'#ffd76a',28);
+      questTick('npcroad',1);
+    }
+    G.shake=Math.max(G.shake,1.1);G.shakeT=.18;
+    sfx.carHit();
+  }
+});

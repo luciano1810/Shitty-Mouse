@@ -11,6 +11,7 @@ const cases = [
   'tools/check_humans.js',
   'tools/check_balance.js',
   'tools/check_slips.js',
+  'tools/check_rail_falls.js',
   'tools/check_patrol.js',
   'tools/check_pursuit_regions.js',
   'tools/check_poop.js',

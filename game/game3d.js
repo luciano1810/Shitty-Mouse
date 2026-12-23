@@ -1947,7 +1947,7 @@ const G3 = (function(){
       if (mdl.update){
         let stride = 1;
         if (canThrottlePose && mdl._poseTick !== undefined && d > 4.0 &&
-            !(o.state === 'slip' || o.state === 'downed' || o.state === 'burn' || o.launched || o.onFire || o.burning || (o.hopUntil && o.hopUntil > G.t))){
+            !(o.railFall || o.state === 'slip' || o.state === 'downed' || o.state === 'burn' || o.launched || o.onFire || o.burning || (o.hopUntil && o.hopUntil > G.t))){
           const outOfView = typeof CL3 !== 'undefined' && !CL3.inView(w3x(o.x), w3z(o.y), (o.deckY || 0) + 1);
           if (outOfView) stride = 16;
           else if (d > 12) stride = 4;
@@ -1990,7 +1990,10 @@ const G3 = (function(){
       if ((map===tracked.items || map===tracked.poops || map===tracked.foods) &&
           R3.camera && mdl.group.position.distanceTo(R3.camera.position)<.22)mdl.group.visible=false;
       if (o.ang !== undefined && !mdl.ownRotation){
-        mdl.group.rotation.y = Math.PI / 2 - (o.ang || 0);
+        const yaw=Math.PI/2-(o.ang||0);
+        if(o.rail&&o.railCar&&o.aisle)VehicleFrame.face(mdl.group,o.railCar,yaw);
+        else if(o.rail)mdl.group.rotation.set(0,yaw,0);
+        else mdl.group.rotation.y=yaw;
       }
       if(map===tracked.cats && (didUpdatePose || d<6.5) && d<11 && o.floor===G.floor && !o.launched && !o.rail && !catchSeq &&
           G.cats.includes(o))mdl.fitTail?.();

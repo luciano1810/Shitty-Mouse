@@ -1,27 +1,48 @@
 /* 乘客踩到站台污渍后，临时脱离原来的步行路线。u 沿线路，w 从轨道中心
    指向本人所在的站台，均以米计。落地后沿地面走回队伍，保留同一个人。 */
-const BAYFALL=(function(){
+function platformSlip(actions){
   'use strict';
-  const edge=2.585, height=RailSection.profile.platform, gravity=10.5;
+  const {trainAt,launch,stopMeeting,impact}=actions;
+  const {platform:height,platformEnd}=RailSection.profile;
+  const {islandSpan,islandEdge}=RailSection.station;
+  const gravity=10.5;
+  const lateral=(f,w)=>f.side*(f.island?islandSpan-w:w);
+  function clear(f,u,w){
+    const v=lateral(f,w);
+    return FallBody.clear(f.space,f.body,u,v,f.c,f.s,f.body.length);
+  }
   const bound=(v,l,r)=>Math.max(l,Math.min(r,v));
   function begin(p,line){
     const n=p.actor,st=p.st;
-    if(!st || n.railCar || n.railFall || n.state!=='slip' || !line)return;
+    const slip=n.state==='slip';
     let u=0;
     for(let i=0;i<3;i++){
       const q=line.at(st.s+u);
       u+=(p.x-q.x)*q.dx+(p.z-q.z)*q.dz;
     }
-    const q=line.at(st.s+u),v=(p.z-q.z)*q.dx-(p.x-q.x)*q.dz,side=Math.sign(v);
-    if(Math.abs(p.y-q.y-height)>.12 || Math.abs(v)<edge || Math.abs(v)>7.32 || Math.abs(u)>18.8)return;
-    const du=(n.slipVx*q.dx+n.slipVy*q.dz)/TILE;
-    let dw=side*(n.slipVy*q.dx-n.slipVx*q.dz)/TILE;
-    // 在黄线边沿轨道走时，失去支撑的一脚也可能滑出边缘。
-    if(Math.abs(v)<3.83 && dw<.65)dw=Math.min(dw,-3.85);
-    n.railFall={line,st,side,u,w:Math.abs(v),du,dw,homeU:u,homeW:Math.abs(v),
-      phase:'slide',time:0,base:height,caused:n.ratIncidentUntil>G.t};
+    const q=line.at(st.s+u),v=(p.z-q.z)*q.dx-(p.x-q.x)*q.dz;
+    const hall=Math.abs(p.y-st.hallHeight)<.12;
+    if(!hall&&Math.abs(p.y-q.y-height)>.12)return;
+    const island=!hall&&st.island,side=Math.sign(v)||1;
+    const edge=island?islandSpan-islandEdge-.18:2.585;
+    const w=island?islandSpan-Math.abs(v):Math.abs(v);
+    if(!hall&&(w<edge||w>7.32||Math.abs(u)>18.8))return;
+    const vx=slip?n.slipVx:n.vx,vy=slip?n.slipVy:n.vy;
+    const du=(vx*q.dx+vy*q.dz)/TILE;
+    let dw=(island?-side:side)*(vy*q.dx-vx*q.dz)/TILE;
+    if(!hall&&slip&&w<3.83&&dw<.65)dw=Math.min(dw,-3.85);
+    const body=FallBody.size(n);
+    const f=n.railFall={line,st,side,u,w,du,dw,homeU:u,homeW:w,hall,island,edge,body,
+      space:hall?st.hallSpace:st.platformSpace,elapsed:0,phase:'slide',time:0,base:height,caused:n.ratIncidentUntil>G.t};
+    // 一开始便为躺平后的全身寻找方向，通道窄时沿扶手或长椅侧面落地。
+    for(const angle of [0,.52,-.52,1.05,-1.05,Math.PI/2]){
+      f.c=Math.cos(angle);f.s=Math.sin(angle);
+      if(clear(f,u,w))break;
+    }
+    f.face=(vx*(q.dx*f.c-q.dz*f.s)+vy*(q.dz*f.c+q.dx*f.s))<0?Math.PI:0;
+    n.vx=n.vy=n.slipVx=n.slipVy=n.walkSpeed=0;
     n.canChat=n.railCanSee=false;
-    if(n.meeting)npcEndMeeting(n);
+    if(n.meeting)stopMeeting(n);
   }
   function stage(f,name){f.time=0;f.phase=name;}
   function toss(n,f,car,q){
@@ -32,34 +53,33 @@ const BAYFALL=(function(){
     // 在回到站台高度的瞬间完成一周翻滚，落地后保持倒地姿势。
     const z=Math.max(.04,f.base),vz=5.7;
     f.flight=(vz+Math.sqrt(vz*vz-2*gravity*(height-z)))/gravity;
-    npcLaunch(n,{vx:TILE*(q.dx*f.du-q.dz*f.side*f.dw),vy:TILE*(q.dz*f.du+q.dx*f.side*f.dw),
+    const dv=(f.island?-f.side:f.side)*f.dw;
+    launch(n,{vx:TILE*(q.dx*f.du-q.dz*dv),vy:TILE*(q.dz*f.du+q.dx*dv),
       z,vz,spin:sign*2*Math.PI/f.flight});
     n.launched.rot=-Math.PI*.48;
     f.base=0;
-    if(f.caused){
-      const fee=bookIncident('npcHitsMine','train',{source:n});
-      G.npcHitsMine=(G.npcHitsMine||0)+1;
-      popText(n.x,n.y-42,'行人事故 '+fee,'#ffd76a',28);
-      questTick('npcroad',1);
-    }
-    G.shake=Math.max(G.shake,1.1);G.shakeT=.18;
-    sfx.carHit();
+    impact(n,f.caused);
   }
   function step(p,dt){
     const n=p.actor,f=n.railFall;
-    const at=()=>f.line.at(f.st.s+f.u,f.side*f.w);
+    const {edge}=f;
+    const at=()=>f.line.at(f.st.s+f.u,lateral(f,f.w));
+    f.elapsed+=dt;
     f.time+=dt;
     if(f.phase==='slide'){
       const drag=Math.exp(-dt*2.65);
-      const u=bound(f.u+f.du*dt,-18.5,18.5),w=bound(f.w+f.dw*dt,1.18,7.25);
-      const blocked=w>=edge && f.st.platformSpace.blocked(u,f.side*w,.21,.54);
+      const extent=f.body.length+f.body.radius;
+      const u=bound(f.u+f.du*dt,f.hall?f.st.hallLeft+extent:extent-platformEnd,
+        f.hall?f.st.hallRight-extent:platformEnd-extent);
+      const w=bound(f.w+f.dw*dt,f.hall?-7.12:1.18,f.island?islandSpan:7.25);
+      const blocked=(f.hall||w>=edge)&&!clear(f,u,w);
       if(!blocked){f.u=u;f.w=w;}
       f.du*=drag;f.dw*=drag;
       const q=at();
-      if(f.w<edge){
-        const wall=BAYTRACK.trainAt(q.x,q.z,q.y,.21,true);
+      if(!f.hall&&f.w<edge){
+        const wall=trainAt(q.x,q.z,q.y,.21,true);
         if(wall && wall.v<.06){
-          f.w=edge+.16;stage(f,'rest');
+          f.w=edge+f.body.radius;stage(f,'rest');
         }else{
           f.w=bound(f.w,1.25,2.27);
           stage(f,'track');
@@ -71,8 +91,8 @@ const BAYFALL=(function(){
       f.w=bound(f.w+f.dw*dt,1.16,2.27);
       f.u=bound(f.u+f.du*dt,-18.6,18.6);
       f.du*=drag;f.dw*=drag;
-      f.base=Math.max(RailSection.footing(f.w),height-5.7*f.time*f.time);
-      const q=at(),car=BAYTRACK.trainAt(q.x,q.z,q.y+Math.min(.41,f.base),.24);
+      f.base=Math.max(RailSection.footing(lateral(f,f.w),f.island?3.6:0),height-5.7*f.time*f.time);
+      const q=at(),car=trainAt(q.x,q.z,q.y+Math.min(.41,f.base),.24);
       if(car)toss(n,f,car,q);
       else if(f.time>3.4){
         f.w0=f.w;f.y0=f.base;stage(f,'climb');
@@ -80,7 +100,9 @@ const BAYFALL=(function(){
     }else if(f.phase==='air'){
       const a=n.launched;
       a.t+=dt;a.z+=(a.vz-gravity*dt*.5)*dt;a.vz-=gravity*dt;a.rot+=a.spin*dt;
-      f.u=bound(f.u+f.du*dt,-18.45,18.45);f.w=Math.min(6.85,f.w+f.dw*dt);
+      const u=bound(f.u+f.du*dt,1.15-platformEnd,platformEnd-1.15);
+      const w=Math.min(f.island?islandSpan:6.85,f.w+f.dw*dt);
+      if(w<edge||clear(f,u,w)){f.u=u;f.w=w;}
       f.du*=Math.exp(-.96*dt);
       f.base=height*bound((f.w-edge+.25)/.5,0,1);
       if(a.t>=f.flight){
@@ -89,7 +111,7 @@ const BAYFALL=(function(){
     }else if(f.phase==='climb'){
       const k=Math.min(1,f.time/.86);
       f.w=f.w0+(3.18-f.w0)*k;f.base=f.y0+(height-f.y0)*Math.min(1,k*1.56);
-      const q=at(),car=BAYTRACK.trainAt(q.x,q.z,q.y+f.base,.24);
+      const q=at(),car=trainAt(q.x,q.z,q.y+f.base,.24);
       if(car)toss(n,f,car,q);
       else if(k===1)stage(f,'return');
     }else if(f.phase==='rest' && f.time>1.24)stage(f,'return');
@@ -98,7 +120,8 @@ const BAYFALL=(function(){
       const k=d ? Math.min(1,2.04*dt/d) : 1;
       f.u+=k*du;f.w+=k*dw;
       const q=at();
-      n.ang=Math.atan2(q.dz*du+q.dx*f.side*dw,q.dx*du-q.dz*f.side*dw);
+      const dv=(f.island?-f.side:f.side)*dw;
+      n.ang=Math.atan2(q.dz*du+q.dx*dv,q.dx*du-q.dz*dv);
       n.walkSpeed=2.04*TILE;n.state='flee';
       humanStride(n,Math.min(d,dt*2.04),dt,0);
       if(k===1){
@@ -107,11 +130,15 @@ const BAYFALL=(function(){
       }
     }else if(!n.launched){
       n.walkSpeed=0;
-      n.state=f.phase==='slide' || f.phase==='track' && f.time<.52 ? 'slip':'downed';
+      const left=f.phase==='rest'?1.24-f.time:f.phase==='climb'?.86-f.time:1;
+      FallBody.pose(f.body,f.elapsed,left);
+      n.state=n.state==='slip'&&(f.phase==='slide'||f.phase==='track'&&f.time<.52)?'slip':'downed';
       n.slipT=Math.max(0,n.slipT-dt);n.downT=1.2;
     }
     const q=at();
-    p.x=q.x;p.z=q.z;p.y=q.y+f.base;
+    if(f.phase!=='return')n.ang=Math.atan2(q.dz,q.dx)+Math.atan2(f.s,f.c)+f.face;
+    p.x=q.x;p.z=q.z;p.y=f.hall?f.st.hallHeight:q.y+f.base;
+    p.yaw=Math.PI/2-n.ang;
     p.walk=p.sit=p.pace=0;
     n.x=p.x*TILE;n.y=p.z*TILE;n.deckY=p.y;n.vx=n.vy=0;
     n.seatMix=n.grade=n.doorway=n.surge=0;n.brace=n.railCanSee=false;
@@ -125,4 +152,4 @@ const BAYFALL=(function(){
     return true;
   }
   return {begin,update};
-})();
+}
