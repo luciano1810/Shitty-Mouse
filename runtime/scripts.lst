@@ -10,7 +10,8 @@ src/sim/player/stain-radius.js
 src/render/materials.js
 src/render/primitives.js
 src/render/form.js
-game/cityparts3d.js
+src/worldgen/parts.js
+src/render/part-geometry.js
 game/wreck3d.js
 game/citybreach3d.js
 game/citydamage3d.js

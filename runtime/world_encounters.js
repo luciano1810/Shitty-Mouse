@@ -655,7 +655,7 @@ const WorldEncounters=Encounters.register({
       ]
     },
     wx_rain_puddle:{
-      id:'wx_rain_puddle',kind:'weather',weather:['rain','storm'],name:'“绝对防滑大理石”雨天验收现场',
+      id:'wx_rain_puddle',propType:null,kind:'weather',weather:['rain','storm'],name:'“绝对防滑大理石”雨天验收现场',
       label:'帮验收员测试防滑系数',
       announce:'市政刚给“绝对防滑进口大理石”挂上验收牌，结果天公作美下起了雨。',
       build:makeRainPuddleMesh,
@@ -730,7 +730,7 @@ const WorldEncounters=Encounters.register({
         idleLines:['照着这画像肯定一抓一个准！'],disruptLines:['通缉令正主就在脚边！画得根本不像啊！']}]
     },
     street_champion_poodle:{
-      id:'street_champion_poodle',kind:'street',name:'¥2,800 精致美容冠军犬',
+      id:'street_champion_poodle',propType:null,kind:'street',name:'¥2,800 精致美容冠军犬',
       label:'免费赠送自然风泥点造型',
       announce:'刚花 ¥2,800 吹成几何圆球的冠军贵宾犬正在走秀，狗主称“它很有尊严”。',
       build:makeChampionPoodleMesh,
@@ -799,22 +799,18 @@ const WorldEncounters=Encounters.register({
   function removeOutdoorAt(idx){
     const ev=outdoorEvts[idx];
     if(!ev)return;
-    ev._removed=true;
     CONTACT3.vehicles.detach(ev);
     if(ev.towWreck){ev.towWreck.lost=true;ev.towWreck.towed=true;}
     if(ev.bots)for(const b of ev.bots){
       CONTACT3.vehicles.detach(b);
       if(b.towWreck){b.towWreck.lost=true;b.towWreck.towed=true;}
     }
-    if(typeof EventNPCs!=='undefined')EventNPCs.clear(ev);
-    if(root&&ev.mesh)root.remove(ev.mesh);
+    api.remove(ev);
     outdoorEvts.splice(idx,1);
   }
   function despawnIndoor(){
     if(!indoorEvt)return;
-    indoorEvt._removed=true;
-    if(typeof EventNPCs!=='undefined')EventNPCs.clear(indoorEvt);
-    if(root&&indoorEvt.mesh)root.remove(indoorEvt.mesh);
+    api.remove(indoorEvt);
     indoorEvt=null;
   }
   function spawnEncounter(evId,overridePos){
@@ -850,10 +846,8 @@ const WorldEncounters=Encounters.register({
       born:now(),expire:now()+(isIndoor?90:62),
       disrupted:false,disruptAt:0,nextPulse:0,shoutCd:now()+2
     };
-    if(spec.vehicle){
-      mesh._noDynamicSolid=true;
-      CONTACT3.vehicles.attach(ev,spec.vehicle,hitRoadVehicle);
-    }
+    if(spec.vehicle)CONTACT3.vehicles.attach(ev,spec.vehicle,hitRoadVehicle);
+    else api.prop(ev,spec.propType);
     if(isIndoor){
       indoorEvt=ev;
       if(G.inBuilding)lastIndoorKey=G.inBuilding.id+'/'+(G.inBuilding.level||0);
@@ -916,7 +910,7 @@ const WorldEncounters=Encounters.register({
   // 搅局演出与喜剧结算（全部 12 个事件）
   // =========================================================
   function disrupt(ev,via='use'){
-    if(!ev||ev.disrupted)return false;
+    if(!ev||ev.part?.broken||ev.disrupted)return false;
     ev.disrupted=true;
     ev.disruptAt=now();
     ev.expire=Math.min(ev.expire,now()+16);
@@ -1322,7 +1316,7 @@ const WorldEncounters=Encounters.register({
     const list=G.inBuilding?(indoorEvt?[indoorEvt]:[]):outdoorEvts;
     let best=null,bestD=2.35*T;
     for(const cur of list){
-      if(!cur||cur.disrupted||!cur.label)continue;
+      if(cur.part?.broken||cur.disrupted||!cur.label)continue;
       const dist=gap(rat,cur);
       if(dist<=bestD){
         bestD=dist;
@@ -1384,7 +1378,7 @@ const WorldEncounters=Encounters.register({
         else nextIndoorT=t+4;
       }
       if(indoorEvt){
-        if(t>=indoorEvt.expire)despawnIndoor();
+        if(indoorEvt.part?.broken||t>=indoorEvt.expire)despawnIndoor();
         else tickOne(indoorEvt,dt);
       }
     }else{
@@ -1392,7 +1386,7 @@ const WorldEncounters=Encounters.register({
         despawnIndoor();lastIndoorKey='';pendingIndoor=null;
         nextOutT=Math.max(nextOutT,t+6);
       }
-      for(const o of outdoorEvts)if(o.mesh)o.mesh.visible=!G.floor;
+      for(const o of outdoorEvts)if(o.mesh)o.mesh.visible=!G.floor&&!o.part?.broken;
       if(!G.floor&&allowed()){
         const maxOut=activeTheme().maxOutdoor||MAX_OUTDOOR;
         if(outdoorEvts.length<maxOut&&t>=nextOutT&&api.streetReady()){
@@ -1405,7 +1399,7 @@ const WorldEncounters=Encounters.register({
         for(let i=outdoorEvts.length-1;i>=0;i--){
           const ev=outdoorEvts[i];
           const awaitingTow=(ev.towWreck&&!ev.towWreck.towed)||ev.bots?.some(b=>b.towWreck&&!b.towWreck.towed);
-          if(!awaitingTow&&(t>=ev.expire||ev.towWreck?.towed||gap(ev,rat)>78*T)){
+          if(!awaitingTow&&(ev.part?.broken||t>=ev.expire||ev.towWreck?.towed||gap(ev,rat)>78*T)){
             removeOutdoorAt(i);
             nextOutT=Math.max(nextOutT,t+8+Math.random()*6);
           }else{
@@ -1420,7 +1414,7 @@ const WorldEncounters=Encounters.register({
   function blocks(users){
     if(G.inBuilding||G.floor)return;
     for(const ev of outdoorEvts){
-      if(!ev||!ev.mesh||ev.towWreck?.towed)continue;
+      if(!ev||!ev.mesh||ev.part?.broken||ev.towWreck?.towed)continue;
       if(!(ev.speed>0)&&!ev.crashed&&!ev.disrupted)continue;
       const yaw=ev.yaw||0,s=Math.sin(yaw),c=Math.cos(yaw);
       const vx=ev.crashed?0:s*(ev.speed||0)*T, vy=ev.crashed?0:c*(ev.speed||0)*T;

@@ -1,14 +1,11 @@
 /* 将一次道具生成中的几何区间和碰撞体指向同一个对象。
    完整街区仍按材质合批，损毁前支持半损弯曲凹陷并提取原网格真实子构件抛射。 */
-const CITYPARTS=(()=>{
+const CITYPARTS = (() => {
   'use strict';
-  const bins=new Map(),catalog=new Map();
+  const {add,unindex,...parts}=PartIndex;
+  const {bind,bounds}=parts;
+  const restore=[],repairs=new WeakMap();
   const dynamicList=[],dynamicByGroup=new Map();
-  const cell=(x,z)=>x+2048*z;
-  let current=null,serial=0;
-  const searchable=[];
-  const pending=new Set(),restore=[],repairs=new WeakMap();
-  const clamp=(v,a,b)=>v<a?a:(v>b?b:v);
   const round3=v=>Math.round(v*1000)/1000;
   const round2=v=>Math.round(v*100)/100;
   function toSrgbHex(r,g,b){
@@ -18,55 +15,6 @@ const CITYPARTS=(()=>{
       return Math.round(clamp(s,0,1)*255).toString(16).padStart(2,'0');
     };
     return '#'+ch(r)+ch(g)+ch(b);
-  }
-  function asset(type,family='street'){
-    return {type,family,fragments:[],broken:false};
-  }
-  function frame(o,fn,ctx,args){
-    const old=current;
-    current=o;
-    try{return fn.apply(ctx,args);}
-    finally{current=old;}
-  }
-  function group(type,fn,family='bay',scope='street'){
-    const o=asset(type,family);
-    o.scope=scope;
-    frame(o,fn,null,[o]);
-    return o;
-  }
-  function wrap(family,type,fn){
-    // 台灯、座椅、窗玻璃等部件跟随外层物件。一部车和旁边另一部车保持独立。
-    return function(...args){
-      if(current)return fn.apply(this,args);
-      return frame(asset(type,family),fn,this,args);
-    };
-  }
-  // 只在作者切换时作记录。三角形属于同一物件时只产生一个连续区间。
-  function mark(b,start,owner=current){
-    if(b.writing===owner)return;
-    const prev=b.cuts?.at(-1);
-    if(prev && prev.end==null)prev.end=start;
-    b.writing=owner;
-    if(owner)(b.cuts??=[]).push({owner,start,end:null});
-  }
-  function bind(o,attr,first,end,colorAttr=null){
-    if(!o || !attr || end<=first)return;
-    const last=o.fragments.at(-1);
-    if(last && last.attr===attr && last.end===first){
-      last.end=end;
-      if(colorAttr && !last.color)last.color=colorAttr;
-    }else o.fragments.push({attr,first,end,color:colorAttr||null,orig:null});
-  }
-  function bounds(o,x,y,z,w,h,d){
-    if(!o.box)o.box={x0:x-w/2,x1:x+w/2,y0:y,y1:y+h,z0:z-d/2,z1:z+d/2};
-    else{
-      const b=o.box;
-      b.x0=Math.min(b.x0,x-w/2);b.x1=Math.max(b.x1,x+w/2);
-      b.y0=Math.min(b.y0,y);b.y1=Math.max(b.y1,y+h);
-      b.z0=Math.min(b.z0,z-d/2);b.z1=Math.max(b.z1,z+d/2);
-    }
-    pending.add(o);
-    return o;
   }
   function finish(b,attr,colorAttr=null){
     if(!b.cuts)return;
@@ -85,104 +33,47 @@ const CITYPARTS=(()=>{
     }
     b.cuts=null;b.writing=null;
   }
-  function add(o){
-    const b=o.box;
-    if(!b || o.indexed || o.noIndex || !Number.isFinite(b.x0+b.y0+b.z0+b.x1+b.y1+b.z1))return;
-    if(b.y1-b.y0<.09 && b.y1<.18)return; // 地面拼缝和贴花
-    o.indexed=true;
-    if(o.sourceKind && o.fragments.length)searchable.push(o);
-    const name=o.family+'/'+o.type;
-    catalog.set(name,(catalog.get(name)||0)+1);
-    for(let j=Math.floor(b.z0/6);j<=Math.floor(b.z1/6);j++)
-      for(let i=Math.floor(b.x0/6);i<=Math.floor(b.x1/6);i++){
-        const key=cell(i,j);
-        let bag=bins.get(key);
-        if(!bag)bins.set(key,bag=[]);
-        bag.push(o);
-      }
+
+  // 在模型自身的水平朝向下取边界，再变回世界坐标。只包含可见实体，
+  // 避免细长摊位旋转后把相邻的可行走三角区也堵住。
+  const envelope=new THREE.Box3(),piece=new THREE.Box3(),toLocal=new THREE.Matrix4();
+  const transform=new THREE.Matrix4(),centre=new THREE.Vector3();
+  function groupShape(o){
+    const {group}=o;
+    const e=group.matrixWorld.elements;
+    const yaw=Math.atan2(e[8],e[10]);
+    envelope.makeEmpty();
+    toLocal.makeRotationY(-yaw);
+    group.traverseVisible(node=>{
+      if(!node.isMesh)return;
+      const target=node.isInstancedMesh?node:node.geometry;
+      if(!target.boundingBox)target.computeBoundingBox();
+      transform.multiplyMatrices(toLocal,node.matrixWorld);
+      envelope.union(piece.copy(target.boundingBox).applyMatrix4(transform));
+    });
+    if(envelope.isEmpty())return null;
+    const {min,max}=envelope;
+    envelope.getCenter(centre).applyMatrix4(toLocal.transpose());
+    return ContactMath.shape(o,centre.x,centre.z,Math.max(.22,max.x-min.x),
+      Math.max(.22,max.z-min.z),min.y,max.y,yaw,false);
   }
-  function computeGroupBox(group){
-    if(!group)return null;
-    if(group.updateMatrixWorld)try{group.updateMatrixWorld(true);}catch(_){}
-    let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
-    const visit=node=>{
-      if(!node || !node.visible)return;
-      if(node.isMesh && node.geometry){
-        const g=node.geometry;
-        if(!g.boundingBox && g.computeBoundingBox)try{g.computeBoundingBox();}catch(_){}
-        const bb=g.boundingBox;
-        const pos=g.attributes?.position;
-        if(bb && Number.isFinite(bb.min.x+bb.max.x)){
-          const e=node.matrixWorld?.elements;
-          for(let ix=0;ix<2;ix++)for(let iy=0;iy<2;iy++)for(let iz=0;iz<2;iz++){
-            const lx=ix?bb.max.x:bb.min.x,ly=iy?bb.max.y:bb.min.y,lz=iz?bb.max.z:bb.min.z;
-            let wx=lx,wy=ly,wz=lz;
-            if(e){
-              wx=e[0]*lx+e[4]*ly+e[8]*lz+e[12];
-              wy=e[1]*lx+e[5]*ly+e[9]*lz+e[13];
-              wz=e[2]*lx+e[6]*ly+e[10]*lz+e[14];
-            }
-            if(wx<x0)x0=wx;if(wx>x1)x1=wx;
-            if(wy<y0)y0=wy;if(wy>y1)y1=wy;
-            if(wz<z0)z0=wz;if(wz>z1)z1=wz;
-          }
-        }else if(pos?.array?.length){
-          const ar=pos.array,e=node.matrixWorld?.elements;
-          for(let i=0;i+2<ar.length;i+=3){
-            const lx=ar[i],ly=ar[i+1],lz=ar[i+2];
-            const wx=e?e[0]*lx+e[4]*ly+e[8]*lz+e[12]:lx;
-            const wy=e?e[1]*lx+e[5]*ly+e[9]*lz+e[13]:ly;
-            const wz=e?e[2]*lx+e[6]*ly+e[10]*lz+e[14]:lz;
-            if(wx<x0)x0=wx;if(wx>x1)x1=wx;
-            if(wy<y0)y0=wy;if(wy>y1)y1=wy;
-            if(wz<z0)z0=wz;if(wz>z1)z1=wz;
-          }
-        }
-      }
-      if(node.children)for(const ch of node.children)visit(ch);
-    };
-    visit(group);
-    if(!Number.isFinite(x0+y0+z0+x1+y1+z1))return null;
-    return {x0,y0,z0,x1,y1,z1};
+  function fixedShape(o,b){
+    return ContactMath.shape(o,(b.x0+b.x1)/2,(b.z0+b.z1)/2,
+      Math.max(.22,b.x1-b.x0),Math.max(.22,b.z1-b.z0),b.y0,b.y1,0,false);
   }
-  function unindex(o){
-    if(!o || !o.indexed || !o.box)return;
-    const b=o.box;
-    for(let j=Math.floor(b.z0/6);j<=Math.floor(b.z1/6);j++)
-      for(let i=Math.floor(b.x0/6);i<=Math.floor(b.x1/6);i++){
-        const bag=bins.get(cell(i,j));
-        if(!bag)continue;
-        const idx=bag.indexOf(o);
-        if(idx>=0)bag.splice(idx,1);
-      }
-    o.indexed=false;
-  }
-  function registerGroup(group,opts={}){
-    if(!group)return null;
-    const prev=dynamicByGroup.get(group);
-    if(prev)return prev;
-    const box=opts.box || computeGroupBox(group);
-    if(!box)return null;
-    const w=box.x1-box.x0,h=box.y1-box.y0,d=box.z1-box.z0;
-    if(h<0.16 || w>14 || d>14)return null;
-    const o={
-      type:opts.type || 'booth',
-      family:'dynamic',
-      scope:opts.scope || 'street',
-      group,
-      box,
-      fragments:[],
-      broken:false,
-      breakable:true,
-      solid:opts.solid !== false,
-      beforeBreak:opts.beforeBreak || null,
-      _dynEntry:true,
-      _origRot:group.rotation ? [group.rotation.x,group.rotation.y,group.rotation.z] : [0,0,0],
-      _origPos:group.position ? [group.position.x,group.position.y,group.position.z] : [0,0,0],
-      _lastPx:group.position?.x ?? 0,
-      _lastPz:group.position?.z ?? 0
-    };
+  function attach(o,body){
+    o.solidShape=body;
+    o.box={x0:body.x0,x1:body.x1,z0:body.z0,z1:body.z1,y0:body.low,y1:body.high};
     add(o);
+  }
+  function registerGroup(group,{type='booth',scope='street',box,solid=true,beforeBreak}={}){
+    if(dynamicByGroup.has(group))return dynamicByGroup.get(group);
+    group.updateWorldMatrix(true,true);
+    const o={...PartIndex.asset(type,'dynamic'),scope,group,breakable:true,solid,beforeBreak,
+      rotation:group.rotation.clone(),transform:box?null:group.matrixWorld.clone()};
+    const body=box?fixedShape(o,box):groupShape(o);
+    if(!body||body.high-body.low<.16||body.hw>7||body.hd>7)return null;
+    attach(o,body);
     dynamicList.push(o);
     dynamicByGroup.set(group,o);
     return o;
@@ -192,41 +83,41 @@ const CITYPARTS=(()=>{
     if(!o)return false;
     unindex(o);
     dynamicByGroup.delete(group);
-    const idx=dynamicList.indexOf(o);
-    if(idx>=0)dynamicList.splice(idx,1);
+    dynamicList.splice(dynamicList.indexOf(o),1);
     return true;
   }
   function syncDynamicBox(o){
-    if(!o || o.broken || !o.group)return;
-    const gx=o.group.position?.x ?? 0,gz=o.group.position?.z ?? 0;
-    if(Math.abs(gx-o._lastPx)<0.08 && Math.abs(gz-o._lastPz)<0.08)return;
-    o._lastPx=gx;o._lastPz=gz;
-    const nb=computeGroupBox(o.group);
-    if(!nb)return;
+    const {group,transform}=o;
+    if(!transform)return; // 显式指定的街景平台使用作者给出的世界坐标
+    group.updateWorldMatrix(true,false);
+    if(transform.equals(group.matrixWorld))return;
+    group.updateWorldMatrix(false,true);
+    const next=groupShape(o);
+    if(!next)return;
+    transform.copy(group.matrixWorld);
     unindex(o);
-    o.box=nb;
-    add(o);
+    attach(o,next);
   }
-  function commit(){
-    for(const o of pending)add(o);
-    pending.clear();
+  function updateGroups(scene){
+    for(let i=dynamicList.length-1;i>=0;i--){
+      const o=dynamicList[i];
+      let p=o.group,visible=true;
+      while(p&&p!==scene){visible=visible&&p.visible;p=p.parent;}
+      if(!p){unregisterGroup(o.group);continue;}
+      if(o.broken)continue;
+      o._hidden=!visible;
+      if(visible)syncDynamicBox(o);
+    }
   }
-  function query(x,y,z,r,up,scope='street'){
-    const result=[],s=++serial;
-    for(let j=Math.floor((z-r)/6);j<=Math.floor((z+r)/6);j++)
-      for(let i=Math.floor((x-r)/6);i<=Math.floor((x+r)/6);i++){
-        const bag=bins.get(cell(i,j));
-        if(!bag)continue;
-        for(const o of bag){
-          if(o.checked===s || o.broken || o._hidden || (o.scope||'street')!==scope)continue;
-          o.checked=s;
-          const b=o.box;
-          if(y>b.y1+.05 || y+up<b.y0)continue;
-          const dx=Math.max(0,x-b.x1,b.x0-x),dz=Math.max(0,z-b.z1,b.z0-z);
-          if(dx*dx+dz*dz<=r*r)result.push(o);
-        }
-      }
-    return result;
+  function remember(o,undo){
+    if(o.family!=='props'&&!o.group){restore.push(undo);return;}
+    let bag=repairs.get(o);
+    if(!bag){
+      bag=[];
+      repairs.set(o,bag);
+      if(!o.group)restore.push(()=>{repair(o);o.core=false;});
+    }
+    bag.push(undo);
   }
   // 首次半损变形或移除前只拷贝一次原始几何快照，确保清障车修复与重开局完全无损还原。
   function ensureSaved(o,temporary=false){
@@ -244,24 +135,24 @@ const CITYPARTS=(()=>{
       o._savedOrig=false;
       o._dented=0;
     };
-    if(o.family==='props'){
-      let bag=repairs.get(o);
-      if(!bag){bag=[];repairs.set(o,bag);restore.push(()=>{repair(o);o.core=false;});}
-      bag.push(undo);
-    }else restore.push(undo);
+    remember(o,undo);
     return true;
   }
   // 高耐久物件半损态：底座锚定地面，上部随冲击方向发生弯曲、局部瘪陷与微下沉。
   function deform(o,dx=1,dz=0,severity=.5,temporary=false){
     if(!o || o.broken || !o.box)return false;
     if(!o.fragments?.length){
-      if(o.group && o._dynEntry){
+      if(o.solidShape){
         const sev=clamp(severity,.18,.95);
         const len=Math.hypot(dx,dz);
         const ux=len>.001?dx/len:1,uz=len>.001?dz/len:0;
-        const [rx,ry,rz]=o._origRot||[0,0,0];
-        o.group.rotation.x=rx+uz*sev*0.24;
-        o.group.rotation.z=rz-ux*sev*0.24;
+        if(!o._dented&&!temporary)remember(o,()=>{
+          o.group.rotation.copy(o.rotation);
+          o._dented=0;
+        });
+        o.group.rotation.x=o.rotation.x+uz*sev*.24;
+        o.group.rotation.z=o.rotation.z-ux*sev*.24;
+        syncDynamicBox(o);
         o._dented=sev;
         return true;
       }
@@ -328,9 +219,9 @@ const CITYPARTS=(()=>{
   function extractShards(o,maxParts=5){
     if(!o || !o.box)return [];
     if(!o.fragments?.length){
-      if(!o._dynEntry)return [];
+      if(!o.solidShape)return [];
       const b=o.box,W=Math.max(.18,b.x1-b.x0),H=Math.max(.18,b.y1-b.y0),D=Math.max(.18,b.z1-b.z0);
-      const cx=(b.x0+b.x1)*.5,cy=(b.y0+b.y1)*.5,cz=(b.z0+b.z1)*.5;
+      const cx=(b.x0+b.x1)*.5,cz=(b.z0+b.z1)*.5;
       let hex='#b89060';
       if(o.group?.traverse){
         o.group.traverse(ch=>{
@@ -423,11 +314,6 @@ const CITYPARTS=(()=>{
     ]);
   }
   // 撤销以被改写的范围为单位，不替换缓冲。既不丢失相邻物件动画，也不新增绘制。
-  function cut(a,o,temporary=false){
-    ensureSaved(o,temporary);
-    a.attr.array.fill(0,a.first,a.end);
-    a.attr.needsUpdate=true;
-  }
   function remove(o,temporary=false){
     if(o.broken)return false;
     ensureSaved(o,temporary);
@@ -435,19 +321,15 @@ const CITYPARTS=(()=>{
     o.broken=true;
     const group=o.group;
     if(group)group.visible=false;
-    if(!temporary){
-      const undoState=()=>{
-        o.broken=false;
-        release?.();
-        if(group && !o._hidden)group.visible=true;
-      };
-      if(o.family==='props'){
-        let bag=repairs.get(o);
-        if(!bag){bag=[];repairs.set(o,bag);restore.push(()=>{repair(o);o.core=false;});}
-        bag.push(undoState);
-      }else restore.push(undoState);
+    if(!temporary)remember(o,()=>{
+      o.broken=false;
+      release?.();
+      if(group&&!o._hidden)group.visible=true;
+    });
+    for(const a of o.fragments||[]){
+      a.attr.array.fill(0,a.first,a.end);
+      a.attr.needsUpdate=true;
     }
-    for(const a of o.fragments||[])cut(a,o,temporary);
     return true;
   }
   function repair(o){
@@ -460,11 +342,10 @@ const CITYPARTS=(()=>{
   function reset(){
     for(let i=restore.length-1;i>=0;i--)restore[i]();
     restore.length=0;
-    for(const o of dynamicList.slice())unindex(o);
+    for(const o of dynamicList){repair(o);unindex(o);}
     dynamicList.length=0;
     dynamicByGroup.clear();
   }
-  return {asset,frame,group,wrap,searchable,bounds,mark,finish,bind,commit,query,deform,extractShards,cut,remove,repair,reset,
-    registerGroup,unregisterGroup,syncDynamicBox,dynamicSolids:()=>dynamicList,
-    current:()=>current,counts:()=>Object.fromEntries(catalog)};
+
+  return {...parts, finish, deform, extractShards, remove, repair, reset, registerGroup, unregisterGroup, updateGroups, dynamicSolids:()=>dynamicList};
 })();

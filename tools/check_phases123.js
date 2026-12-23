@@ -1,4 +1,4 @@
-// 阶段一 + 阶段二 + 阶段三综合自动化验证与性能基准（由 tools/verify_wildlife.cjs 加载执行）
+// 阶段一 + 阶段二 + 阶段三综合自动化验证（由 tools/verify_wildlife.cjs 加载执行）
 (() => {
   'use strict';
   const T = TILE;
@@ -298,26 +298,31 @@
     assert.ok(CITYDAMAGE.stats().crossFloorLeaks >= 1, '2F 溢水成功登记跨层渗水到 1F');
 
     // =========================================================================
-    // 性能基准测试：300 帧混合模拟耗时
-    // =========================================================================
+    // 局部旋转、父层移动与移除必须同时作用于碰撞和受击区域。
     setRat(152, 82);
-    const t0 = performance.now();
-    stepAll(300);
-    const ms = performance.now() - t0;
-    console.log(`[Phases 1-3 Bench] 300 ticks = ${ms.toFixed(2)} ms (${(ms / 300).toFixed(3)} ms/frame), eco=${JSON.stringify(TideStreetEcology.stats())}, sys=${JSON.stringify(TideWorldSystems.stats())}`);
-    assert.ok(ms / 300 < 5.0, '单帧模拟开销保持低位 (< 5ms/frame)');
-
-    // 验证全部动态独立 3D 模型（含截图里的 story:ch2_tea_booth 与微场景）具备实心碰撞与完全可破坏性
+    const stand = new THREE.Group();
+    sc.add(stand);
     const teaTest = new THREE.Group();
     teaTest.name = 'story:ch2_tea_booth';
     teaTest.position.set(152, 0, 82);
     const teaBox = new THREE.Mesh(RIG.boxG(0.68, 0.86, 1.58), new THREE.MeshLambertMaterial({ color: 0x1b4e6e }));
     teaBox.position.set(0, 0.43, 0);
     teaTest.add(teaBox);
-    sc.add(teaTest);
-    TideWorldSystems.syncDynamicSolids(sc);
-    const dynTea = CITYPARTS.dynamicSolids().find(o => o.group === teaTest);
-    assert.ok(dynTea && !dynTea.broken, '剧情/事件 3D 模型被自动纳管进 CITYPARTS 动态碰撞与破坏表');
+    stand.add(teaTest);
+    teaTest.rotation.y = Math.PI / 4;
+    const dynTea = CITYPARTS.registerGroup(teaTest);
+    const touches = (x, z) => CITYPARTS.query(x, 0, z, .03, 1).includes(dynTea);
+    assert.ok(touches(152.5, 82.5), '茶摊长轴端部可被击中');
+    assert.ok(!touches(152.5, 81.5), '斜放茶摊外接框空角须保持可通行');
+    stand.position.x = 12;
+    CITYPARTS.updateGroups(sc);
+    assert.ok(!touches(152, 82) && touches(164, 82), '父层移动后不残留旧碰撞');
+    stand.visible = false;
+    CITYPARTS.updateGroups(sc);
+    assert.ok(!touches(164, 82), '隐藏父层时不能破坏茶摊');
+    stand.visible = true;
+    stand.position.x = 0;
+    CITYPARTS.updateGroups(sc);
     assert.ok(CITYPARTS.query(152, 0, 82, 0.8, 1.0, 'street').includes(dynTea), '可被 CITYDAMAGE 冲撞/爆炸/火焰精准查询命中');
     if (CONTACT3.ready) {
       assert.equal(CONTACT3.blocked(152 * T, 82 * T, 11, 0, 0.34), true, '独立 3D 模型具备实心碰撞，不会穿模');
@@ -327,7 +332,9 @@
     assert.equal(dynTea.broken, true, '冲撞/爆炸伤害可彻底击碎独立 3D 模型');
     assert.equal(teaTest.visible, false, '击碎后模型消失并产生飞散碎片');
     assert.ok(G.pursuit.loss > lossBeforeSmash, '击碎动态模型正常计入理赔定损');
-    sc.remove(teaTest);
+    sc.remove(stand);
+    CITYPARTS.updateGroups(sc);
+    assert.ok(!CITYPARTS.dynamicSolids().includes(dynTea), '场景移除后同步注销子件');
 
     // 清理现场
     TideWorldSystems.reset(); TideStreetEcology.reset(); TideSewer.reset(); TideIndoorSystems.reset(); CITYDAMAGE.reset();

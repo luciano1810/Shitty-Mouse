@@ -84,7 +84,6 @@ const PressConference=(()=>{
     if(typeof THREE==='undefined'||typeof R3==='undefined'||!R3.scene||typeof RIG==='undefined')return null;
     const group=new THREE.Group();
     group.name='story:press_conference';
-    group._noDynamicSolid=true;
     group.position.set(p.x,p.groundY,p.z);
 
     const parts=[];

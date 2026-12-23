@@ -262,7 +262,6 @@ const OpeningScene=(()=>{
     steamerMesh.position.set(fx,0,fz);
     steamerMesh.castShadow=true;steamerMesh.receiveShadow=true;
     g.add(steamerMesh);
-    g._noDynamicSolid=true; // 由两个独立子摊各自注册紧贴碰撞与独立破坏，避免两摊中间产生空气墙
     if(typeof CITYPARTS!=='undefined'&&CITYPARTS.registerGroup){
       g.updateMatrixWorld?.(true);
       CITYPARTS.registerGroup(baseMesh,{type:'booth',scope:'street',beforeBreak:()=>{if(!knocked)use({kind:'openingBooth'});}});

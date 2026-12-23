@@ -8,6 +8,22 @@ const Encounters=(()=>{
   const nearbyCats=(x,y,r)=>NpcRoster.nearby(x,y,r,local,G.cats);
   const nearbyPursuers=(x,y,r)=>NpcRoster.nearby(x,y,r,local,G.pursuit.units);
 
+  // 只有真实道具参与物件碰撞。角色、车辆、地面效果和投影光束各自保留原有行为。
+  function prop(owner,type='booth',group=owner.mesh){
+    if(!type||!group)return;
+    const scope=WRECK3.layer();
+    owner.part=CITYPARTS.registerGroup(group,{type,scope,beforeBreak(){
+      const b=owner.part.box;
+      TideWorldSystems.spawnLoose('carton',(b.x0+b.x1)/2,b.y0,(b.z0+b.z1)/2,scope,2,3);
+      if(!owner.disrupted)EventNPCs.disrupt(owner,'damage');
+    }});
+  }
+  function remove(owner){
+    owner._removed=true;
+    EventNPCs.clear(owner);
+    if(owner.part)CITYPARTS.unregisterGroup(owner.part.group);
+    owner.mesh?.removeFromParent();
+  }
   function register({gain,foodLimit,scatter,slip,push,fxLimit},registerContent){
     const {sound,dropFood,addFX,updateFX,clear}=StreetScene.effects(()=>content.root(),{gain,foodLimit,scatter,fxLimit});
     let run;
@@ -30,7 +46,7 @@ const Encounters=(()=>{
       if(run!==G.pursuit||!content.root())reset();
     }
     const content=registerContent({gap,now,tell,sound,emitNews,available,visible,groundAt,openSpot,streetReady,
-      isRoad,addFX,updateFX,dropFood,nearbyPeople,nearbyCats,nearbyPursuers,knockPerson,sync});
+      isRoad,addFX,updateFX,dropFood,nearbyPeople,nearbyCats,nearbyPursuers,knockPerson,sync,prop,remove});
     return {
       ...content.api,reset,
       emit(kind,data={}){

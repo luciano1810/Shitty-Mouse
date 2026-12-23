@@ -61,7 +61,6 @@ const Chapter78PortCape=(()=>{
     if(R3.scene){
       const g=new THREE.Group();
       g.name='story:ch8_wetland';
-      g._noDynamicSolid=true;
       g.position.set(WETLAND.x,gy,WETLAND.z);
       const parts=[];
       const box=(c,x,y,z,w,h,d,rx=0,ry=0,rz=0)=>RIG.addPart(parts,RIG.boxG(w,h,d),c,x,y,z,rx,ry,rz);
@@ -142,7 +141,6 @@ const Chapter78PortCape=(()=>{
     if(R3.scene){
       const g=new THREE.Group();
       g.name='story:ch78_indoor_'+info.key;
-      g._noDynamicSolid=true;
       g.position.set(mx,baseY,mz);
       const parts=[];
       const box=(c,x,y,z,w,h,d,rx=0,ry=0,rz=0)=>RIG.addPart(parts,RIG.boxG(w,h,d),c,x,y,z,rx,ry,rz);

@@ -450,7 +450,7 @@ const EventNPCs=(()=>{
 
     // 11. 就座受害者（按摩椅/理发椅/麻将桌/钓鱼佬/拍菜同伴）：平时坐姿，扰乱或座椅损毁后弹起逃离或气急踱步
     if(ai==='seated_victim'){
-      const seatGone=!!(ev.broken||ev.destroyed||ev._removed||ev.mesh?.chair?.visible===false);
+      const seatGone=!!(ev.part?.broken||ev.destroyed||ev._removed||ev.mesh?.chair?.visible===false);
       if(seatGone)r.disrupted=true;
       if(!r.disrupted){
         n.seatMix=1;n.vx=0;n.vy=0;n.walkSpeed=0;n.ang=r.homeAng;
@@ -469,7 +469,7 @@ const EventNPCs=(()=>{
 
     // 12. 搬家摆烂师傅：扰乱后一人直接坐沙发躺平，另一人掏手机溜达；沙发损毁则起身离开
     if(ai==='mover_slacker'){
-      const sofaGone=!!(ev.broken||ev.destroyed||ev._removed||ev.mesh?.sofa?.visible===false);
+      const sofaGone=!!(ev.part?.broken||ev.destroyed||ev._removed||ev.mesh?.sofa?.visible===false);
       if(!r.disrupted){
         n.vx=0;n.vy=0;n.walkSpeed=0;n.ang=r.homeAng;
       }else if(r.tag==='sitter'&&!sofaGone){

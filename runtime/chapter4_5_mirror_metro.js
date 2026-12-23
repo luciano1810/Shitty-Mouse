@@ -61,7 +61,6 @@ const Chapter45MirrorMetro=(()=>{
     if(R3.scene){
       const g=new THREE.Group();
       g.name='story:ch4_indoor_'+sk;
-      g._noDynamicSolid=true;
       g.position.set(0,baseY,0);
       const parts=[];
       const box=(col,x,y,z,w,h,d,rx=0,ry=0)=>RIG.addPart(parts,RIG.boxG(w,h,d),col,x,y,z,rx,ry,0);

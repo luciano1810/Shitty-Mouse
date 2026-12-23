@@ -171,7 +171,6 @@ const Chapter2Arcade=(()=>{
     if(R3.scene){
       const g=new THREE.Group();
       g.name='story:ch2_tea_booth';
-      g._noDynamicSolid=true; // 防止拱门+补光灯之间出现空气墙，老鼠可自由跳上直播桌/吃赠品！
       const gy=typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(TEA.x*T,TEA.z*T)||0):0;
       g.position.set(TEA.x,gy,TEA.z);
       const parts=[];
@@ -597,7 +596,6 @@ const Chapter2Arcade=(()=>{
     if(R3.scene){
       const root=new THREE.Group();
       root.name='story:ch2_propaganda_van';
-      root._noDynamicSolid=true;
       const body=new THREE.Group();
 
       if(typeof A3!=='undefined'&&A3.vehicleMesh){
@@ -988,7 +986,6 @@ const Chapter2Arcade=(()=>{
     if(R3.scene){
       const g=new THREE.Group();
       g.name='story:ch2_starlight_entry';
-      g._noDynamicSolid=true; // 防止红毯与立柱中间出现空气墙！
       const gy=typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(CINEMA.x*T,CINEMA.z*T)||0):0;
       g.position.set(CINEMA.x,gy,CINEMA.z);
       const parts=[];
@@ -1392,7 +1389,6 @@ const Chapter2Arcade=(()=>{
       // 2) 非碰撞视觉组（光束 + 正在播映的 10 米动态电影画面 + 爆米花特效，保证放映机与银幕之间 0 空气墙！）
       const g=new THREE.Group();
       g.name='story:ch2_indoor_cinema_hall';
-      g._noDynamicSolid=true;
       g.position.set(0,baseY,0);
 
       // 2.40:1 标准 CinemaScope 电影宽银幕（5.28m × 2.20m，匹配 1920×800 正方像素）+ 两侧影院红绒遮幅帷幕盖住原白板多余宽度！

@@ -41,7 +41,6 @@ const TideWorldSystems = (() => {
   const spawnedLooseKeys = []; // { key, obj, scope, born }
   const dashHitCooldown = new WeakMap();
   let fxRoot = null;
-  let lastSolidSync = -9;
   let seq = 1;
 
   // 全部 57 种商店操作台 + 室外/室内物件的真实系统映射（保留全部丰富外观，底层接入真实机制）
@@ -1020,96 +1019,12 @@ const TideWorldSystems = (() => {
     tell(task.x, task.y, 'NPC 已' + task.label + '完毕', '#a8e6b8', 12);
   }
 
-  // 通用全场景动态模型自动纳管：确保所有剧情摊位/查勘台/第二章/发布会/奇遇 3D 模型全部带实心碰撞与完全可破坏！
-  const AUTO_CONTAINERS = /^(潮湾区域奇遇|潮湾全城流动与室内奇遇|潮湾发布会|潮湾恶作剧)/;
-  const AUTO_SINGLE_PROPS = /^(story:|chapter2:|ch2:|press:|arcade:|opening:)/;
-  function inferDynamicType(name) {
-    const s = String(name || '');
-    if (/车|van|car|truck|scooter|bike/i.test(s)) return 'van';
-    if (/柜|locker|机|atm|tv|屏|台|server/i.test(s)) return 'kiosk';
-    if (/桌|摊|亭|station|booth|counter|plaza|bar|stall|arch/i.test(s)) return 'booth';
-    if (/箱|crate|box|山|塔|金字塔/i.test(s)) return 'crate';
-    return 'booth';
-  }
-  function syncDynamicSolids(sceneObj) {
-    const sc = sceneObj || (typeof R3 !== 'undefined' ? R3.scene : null);
-    if (!sc || typeof CITYPARTS === 'undefined' || !CITYPARTS.registerGroup) return;
-    const scope = currentScope();
-    const list = CITYPARTS.dynamicSolids();
-    // 1) 同步已注册模型的位置变化并清理已从场景移除的模型
-    for (let i = list.length - 1; i >= 0; i--) {
-      const o = list[i];
-      if (!o || !o._dynEntry) continue;
-      if (!o.group || !o.group.parent) {
-        CITYPARTS.unregisterGroup(o.group);
-        continue;
-      }
-      if (!o.broken && o.group.visible) CITYPARTS.syncDynamicBox(o);
-    }
-    // 2) 扫描 R3.scene 中的剧情/事件独立道具模型（跳过传单/面包屑/下水道/主体城市/光照/主角）
-    const registerCandidate = (node, propScope) => {
-      if (!node || !node.visible || node.isLight || node._noDynamicSolid) return;
-      const nm = String(node.name || '');
-      if (/flyer|trail|breadcrumb|fx|decal|shadow|water|sewer|下水道|特效|脚印/i.test(nm)) return;
-      const existing = list.find(o => o.group === node);
-      if (existing) return;
-      const type = inferDynamicType(nm);
-      const reg = CITYPARTS.registerGroup(node, {
-        type,
-        scope: propScope,
-        beforeBreak: () => {
-          const b = reg?.box;
-          if (!b) return;
-          const cx = (b.x0 + b.x1) * 0.5, cz = (b.z0 + b.z1) * 0.5;
-          spawnLoose('carton', cx, b.y0, cz, propScope, 2, 3.0);
-          if (/ch2_tea_booth/i.test(nm)) {
-            dropRealFood(cx * T, cz * T, 'banana', 1);
-            dropRealFood(cx * T, cz * T, 'durian', 1);
-            dropRealFood(cx * T, cz * T, 'soda', 1);
-            spawnLoose('can', cx, b.y0, cz, propScope, 2, 3.2);
-          }
-          if (/east_plaza|opening_booth/i.test(nm) && typeof OpeningScene !== 'undefined' && OpeningScene.offer) {
-            try {
-              const off = OpeningScene.offer();
-              if (off) OpeningScene.use(off);
-            } catch (_) {}
-          }
-          if (/ch2_/i.test(nm) && typeof Chapter2Arcade !== 'undefined' && Chapter2Arcade.offer) {
-            try {
-              const off = Chapter2Arcade.offer();
-              if (off) Chapter2Arcade.use(off);
-            } catch (_) {}
-          }
-        }
-      });
-    };
-    for (const ch of sc.children) {
-      if (!ch || !ch.visible || ch.isLight) continue;
-      const nm = String(ch.name || '');
-      if (AUTO_SINGLE_PROPS.test(nm)) {
-        registerCandidate(ch, 'street');
-      } else if (AUTO_CONTAINERS.test(nm) && ch.children?.length) {
-        for (const sub of ch.children) {
-          if (!sub || !sub.visible) continue;
-          const snm = String(sub.name || '');
-          // 跳过贴地脚印/纸片小特效，只纳管实体道具组
-          if (sub.children?.length || /摊|桌|车|柜|机|拱门|椅|亭|台|架|塔|山|树|灯|雕像|锅|箱/.test(snm)) {
-            registerCandidate(sub, scope);
-          }
-        }
-      }
-    }
-  }
-
   // 每帧更新
   function update(dt) {
     syncRun();
     if (!(dt > 0) || typeof G === 'undefined' || !G.running || G.over) return;
 
-    if (now() - lastSolidSync >= 0.25) {
-      lastSolidSync = now();
-      syncDynamicSolids();
-    }
+    if(R3.scene)CITYPARTS.updateGroups(R3.scene);
     checkDashHits();
 
     // 更新钞票堆生命周期
@@ -1178,7 +1093,7 @@ const TideWorldSystems = (() => {
   }
 
   return {
-    onCityActUse, onWetSpread, onPoop, moveNpc, releaseTask, update, emit, reset, syncDynamicSolids,
+    onCityActUse, onWetSpread, onPoop, moveNpc, releaseTask, update, emit, reset,
     spawnCashRush, spawnLoose, queueRepair, triggerElectricShort, dropRealFood,
     addAttract, setBudget, stats, ACTIVITY_PROFILE
   };

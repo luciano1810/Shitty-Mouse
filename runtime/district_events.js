@@ -67,11 +67,10 @@ const DistrictPlay=Encounters.register({
     }
   }
   function clearRoot(){
-    if(typeof EventNPCs!=='undefined'){
-      if(activeEvt){activeEvt._removed=true;EventNPCs.clear(activeEvt);}
-      if(metroEvt){metroEvt._removed=true;EventNPCs.clear(metroEvt);}
-      for(const p of props){p._removed=true;EventNPCs.clear(p);}
-    }
+    if(activeEvt)api.remove(activeEvt);
+    if(metroEvt)api.remove(metroEvt);
+    for(const p of props)api.remove(p);
+    lostProps.clear();
     if(root){
       while(root.children.length)root.remove(root.children[0]);
       if(R3.scene)R3.scene.remove(root);
@@ -173,7 +172,10 @@ const DistrictPlay=Encounters.register({
   }
 
   // ---- 构建永久常驻幽默机关 ----
+  const lostProps=new Set();
+  const propKey=p=>p.kind+'/'+p.x+'/'+p.y;
   function addProp(def){
+    if(lostProps.has(propKey(def)))return;
     props.push(def);
     if(root&&def.mesh){
       const y=groundAt(def.x,def.y);
@@ -181,10 +183,7 @@ const DistrictPlay=Encounters.register({
       def.mesh.position.set(def.x/T,y,def.y/T);
       if(def.ang)def.mesh.rotation.y=-def.ang;
       root.add(def.mesh);
-      if(def.kind==='newsVan'&&def.mesh.vanBody&&typeof CITYPARTS!=='undefined'&&CITYPARTS.registerGroup){
-        def.mesh.updateMatrixWorld?.(true);
-        CITYPARTS.registerGroup(def.mesh.vanBody,{type:'kiosk',scope:'street'});
-      }
+      api.prop(def,def.propType,def.mesh.vanBody||def.mesh);
     }
     if(typeof EventNPCs!=='undefined'&&!G.inBuilding&&G.floor===0){
       const ca=Math.cos(def.ang||0),sa=Math.sin(def.ang||0);
@@ -366,7 +365,6 @@ const DistrictPlay=Encounters.register({
   function makeProjectorMesh(){
     const g=new THREE.Group();
     g.name='区域奇遇 · 放映机';
-    g._noDynamicSolid=true; // 严禁在放映机与银幕的光束空隙之间生成整块空气墙！
     const body=makeModel('放映机台',(box,cyl)=>{
       box(0x28323e,0,.55,0,.55,1.1,.55);
       box(0x404f60,0,1.22,0,.46,.34,.62);
@@ -511,7 +509,6 @@ const DistrictPlay=Encounters.register({
   function makeNewsVanMesh(){
     const g=new THREE.Group();
     g.name='区域奇遇 · 潮湾直播车';
-    g._noDynamicSolid=true; // 仅对车身 van 注册实心碰撞，避免车与摄像机三脚架间产生空气墙，同时杜绝穿车模！
     const van=new THREE.Group();
     van.name='潮湾直播车车身';
     const base=A3.vehicleMesh('van','#f2f6fa',{len:4.05,wid:1.72});
@@ -1127,9 +1124,8 @@ const DistrictPlay=Encounters.register({
 
   function buildPermanentProps(){
     for(const p of props){
-      p._removed=true;
-      EventNPCs.clear(p);
-      p.mesh?.removeFromParent();
+      if(p.part?.broken)lostProps.add(propKey(p));
+      api.remove(p);
     }
     props=[];
     cinemaSpot=null;
@@ -1144,7 +1140,7 @@ const DistrictPlay=Encounters.register({
       if(b&&(b.name==='星光影城'||b.use==='cinema')&&p&&lv>=1&&!ch2Owns){
         const cx=(p.x0+p.w*.5)*T,cy=(p.y0+p.h*.42)*T;
         cinemaSpot=addProp({
-          kind:'cinema',district:b.district||'commercial',x:cx,y:cy,ang:0,
+          kind:'cinema',propType:null,district:b.district||'commercial',x:cx,y:cy,ang:0,
           label:'钻进放映光束',cool:0,activeUntil:0,mesh:makeProjectorMesh()
         });
       }
@@ -1166,7 +1162,7 @@ const DistrictPlay=Encounters.register({
         pt=px(x,z);best=d;
       }
       if(!pt)continue;
-      addProp({kind:'pigeons',district:'oldtown',x:pt.x,y:pt.y,label:'惊飞广场鸽群',cool:0,flyUntil:0,mesh:makePigeonFlockMesh()});
+      addProp({kind:'pigeons',propType:null,district:'oldtown',x:pt.x,y:pt.y,label:'惊飞广场鸽群',cool:0,flyUntil:0,mesh:makePigeonFlockMesh()});
     }
     // 2. 西北海角里：海风茶楼功夫茶壶 & 小满花铺花粉花架
     if(typeof CITY3D!=='undefined'&&Array.isArray(CITY3D.allBuildings)){
@@ -1188,7 +1184,7 @@ const DistrictPlay=Encounters.register({
       const cinemas=(CITY3D.fillers||[]).filter(f=>f.district==='commercial'&&f.kind==='opencinema').slice(0,4);
       for(const f of cinemas){
         const pt=px(f.x0+(f.w||8)*.5,f.y0+(f.h||8)*.35);
-        addProp({kind:'cinema',district:'commercial',x:pt.x,y:pt.y,ang:0,label:'钻进露天放映光束',cool:0,activeUntil:0,mesh:makeProjectorMesh()});
+        addProp({kind:'cinema',propType:null,district:'commercial',x:pt.x,y:pt.y,ang:0,label:'钻进露天放映光束',cool:0,activeUntil:0,mesh:makeProjectorMesh()});
       }
       // 4. 骑楼卷帘门关门打猫（沿骑楼商铺挑 6 处）
       const arcades=(CITY3D.allBuildings||[]).filter(b=>b.district==='commercial'&&b.id.startsWith('arcade-')&&b.entrance);
@@ -1235,20 +1231,20 @@ const DistrictPlay=Encounters.register({
       }
       // 9. 下水道鼠洞模型（西关里 + 白帆北）
       for(const h of sewerHoles){
-        addProp({kind:'sewerVisual',district:h.district||'residential-west',x:h.x,y:h.y,label:null,mesh:makeSewerGrateMesh()});
+        addProp({kind:'sewerVisual',propType:null,district:h.district||'residential-west',x:h.x,y:h.y,label:null,mesh:makeSewerGrateMesh()});
       }
 
       // ---- ④ 海湾新城常驻机关 ----
       // 10. 潮湾电视台街头直播抢镜车（放在大屏广场西侧开阔地，彻底错开发布会舞台 621.5,187.8 与剪彩台 621.5,198.5，绝不重叠穿模！）
       const vanPt=px(612.5,191.5);
-      addProp({kind:'newsVan',district:'downtown',x:vanPt.x,y:vanPt.y,label:'冲进直播镜头抢镜',cool:0,panicUntil:0,mesh:makeNewsVanMesh()});
+      addProp({kind:'newsVan',propType:'kiosk',district:'downtown',x:vanPt.x,y:vanPt.y,label:'冲进直播镜头抢镜',cool:0,panicUntil:0,mesh:makeNewsVanMesh()});
 
       // 11. CBD 抽象雕塑 · 当代行为艺术展台（6 处核心广场）
       const arts=(CITY3D.fillers||[]).filter(f=>f.district==='downtown'&&(f.kind==='art'||f.kind==='plaza')&&(f.w||0)>=5&&(f.h||0)>=5);
       for(let i=0;i<Math.min(6,arts.length);i++){
         const f=arts[Math.floor(i*arts.length/Math.min(6,arts.length))];
         const pt=px(f.x0+(f.w||5)*.5,f.y0+(f.h||5)*.5);
-        addProp({kind:'artPedestal',district:'downtown',x:pt.x,y:pt.y,label:'上台摆当代艺术造型',cool:0,praiseUntil:0,mesh:makeArtPedestalMesh()});
+        addProp({kind:'artPedestal',propType:'kiosk',district:'downtown',x:pt.x,y:pt.y,label:'上台摆当代艺术造型',cool:0,praiseUntil:0,mesh:makeArtPedestalMesh()});
       }
 
       // 12. 金穗/北辰保险大厦翻车霓虹招牌
@@ -1291,7 +1287,7 @@ const DistrictPlay=Encounters.register({
       if(mus){
         const d=mus.entrance.dir||'S',ox=d==='E'?2.8:d==='W'?-2.8:0,oz=d==='S'?2.8:d==='N'?-2.8:0;
         const pt=px(mus.entrance.x+ox,mus.entrance.y+oz);
-        addProp({kind:'dinoFossil',district:'civic-park',x:pt.x,y:pt.y,label:'冒充白垩纪珍稀化石',cool:0,activeUntil:0,mesh:makeDinoFossilMesh()});
+        addProp({kind:'dinoFossil',propType:'kiosk',district:'civic-park',x:pt.x,y:pt.y,label:'冒充白垩纪珍稀化石',cool:0,activeUntil:0,mesh:makeDinoFossilMesh()});
       }
       // 17. 中央医院 & 市急救中心 · 暴走空推床
       const hosps=(CITY3D.allBuildings||[]).filter(b=>b.district==='civic-park'&&(b.name==='中央医院'||b.name==='市急救中心')&&b.entrance);
@@ -1312,7 +1308,7 @@ const DistrictPlay=Encounters.register({
       if(lib){
         const d=lib.entrance.dir||'S',ox=d==='E'?2.4:d==='W'?-2.4:0,oz=d==='S'?2.4:d==='N'?-2.4:0;
         const pt=px(lib.entrance.x+ox,lib.entrance.y+oz);
-        addProp({kind:'quietBoard',district:'civic-park',x:pt.x,y:pt.y,label:'按爆图书馆 999dB 静音警报',cool:0,alarmUntil:0,mesh:makeQuietBoardMesh()});
+        addProp({kind:'quietBoard',propType:'kiosk',district:'civic-park',x:pt.x,y:pt.y,label:'按爆图书馆 999dB 静音警报',cool:0,alarmUntil:0,mesh:makeQuietBoardMesh()});
       }
 
       // ---- ⑦ 南港工业区常驻机关 + 南港二期工地 4 项喜剧升级 ----
@@ -1340,7 +1336,7 @@ const DistrictPlay=Encounters.register({
       const ws=CITY3D.worksite;
       if(ws){
         const wetPt=px(ws.frame.x1+3.2,ws.frame.z1-2.5);
-        addProp({kind:'wetConcrete',district:'industrial',x:wetPt.x,y:wetPt.y,label:'在湿水泥地印永久鼠签名',cool:0,signed:false,mesh:makeWetConcreteMesh()});
+        addProp({kind:'wetConcrete',propType:null,district:'industrial',x:wetPt.x,y:wetPt.y,label:'在湿水泥地印永久鼠签名',cool:0,signed:false,mesh:makeWetConcreteMesh()});
         const pottyPt=px(ws.pedestrian.x-4.5,ws.pedestrian.z-1.2);
         addProp({kind:'portaPotty',district:'industrial',x:pottyPt.x,y:pottyPt.y,label:'撞翻工地蓝色移动厕所',cool:0,tippedUntil:0,mesh:makePortaPottyMesh()});
         const cranePt=px(ws.tower.x+2.2,ws.tower.z+2.2);
@@ -1368,13 +1364,13 @@ const DistrictPlay=Encounters.register({
       const pierYacht=(CITY3D.piers||[]).find(x=>x.id==='pier-yacht');
       if(pierYacht){
         const pt=px(pierYacht.x0-1.5,(pierYacht.y0+pierYacht.y1)*.5);
-        addProp({kind:'champagnePier',district:'waterfront',x:pt.x,y:pt.y,label:'咬爆香槟塔甩救生圈',cool:0,mesh:makeChampagnePierMesh()});
+        addProp({kind:'champagnePier',propType:'crate',district:'waterfront',x:pt.x,y:pt.y,label:'咬爆香槟塔甩救生圈',cool:0,mesh:makeChampagnePierMesh()});
       }
       const eastHotel=(CITY3D.allBuildings||[]).find(b=>b.district==='waterfront'&&b.name==='东港大酒店'&&b.entrance);
       if(eastHotel){
         const d=eastHotel.entrance.dir||'W',ox=d==='E'?2.4:d==='W'?-2.4:0,oz=d==='S'?2.4:d==='N'?-2.4:0;
         const pt=px(eastHotel.entrance.x+ox,eastHotel.entrance.y+oz);
-        addProp({kind:'champagnePier',district:'waterfront',x:pt.x,y:pt.y,label:'咬爆香槟塔甩救生圈',cool:0,mesh:makeChampagnePierMesh()});
+        addProp({kind:'champagnePier',propType:'crate',district:'waterfront',x:pt.x,y:pt.y,label:'咬爆香槟塔甩救生圈',cool:0,mesh:makeChampagnePierMesh()});
       }
       // 26. 货运栈桥 · 远洋货轮超低音雾笛
       const pierCargo=(CITY3D.piers||[]).find(x=>x.id==='pier-cargo');
@@ -1389,14 +1385,14 @@ const DistrictPlay=Encounters.register({
       if(stageBld){
         const d=stageBld.entrance.dir||'S',ox=d==='E'?2.4:d==='W'?-2.4:0,oz=d==='S'?2.4:d==='N'?-2.4:0;
         const pt=px(stageBld.entrance.x+ox,stageBld.entrance.y+oz);
-        addProp({kind:'operaGong',district:'cape-village',x:pt.x,y:pt.y,label:'冲上戏台猛敲大铜锣',cool:0,ringUntil:0,mesh:makeOperaGongMesh()});
+        addProp({kind:'operaGong',propType:'kiosk',district:'cape-village',x:pt.x,y:pt.y,label:'冲上戏台猛敲大铜锣',cool:0,ringUntil:0,mesh:makeOperaGongMesh()});
       }
       // 28. 海盐工坊 · 巨型盐山雪崩
       const saltBld=(CITY3D.allBuildings||[]).find(b=>b.district==='cape-village'&&b.name==='海盐工坊'&&b.entrance);
       if(saltBld){
         const d=saltBld.entrance.dir||'S',ox=d==='E'?2.4:d==='W'?-2.4:0,oz=d==='S'?2.4:d==='N'?-2.4:0;
         const pt=px(saltBld.entrance.x+ox,saltBld.entrance.y+oz);
-        addProp({kind:'saltPile',district:'cape-village',x:pt.x,y:pt.y,label:'刨塌晒盐巨型盐山',cool:0,slideUntil:0,mesh:makeSaltPileMesh()});
+        addProp({kind:'saltPile',propType:'crate',district:'cape-village',x:pt.x,y:pt.y,label:'刨塌晒盐巨型盐山',cool:0,slideUntil:0,mesh:makeSaltPileMesh()});
       }
       // 29. 晒网场市集 & 鹭湾渔埠 · 弹力大渔网兜猫陷阱
       const netMkt=(CITY3D.allBuildings||[]).find(b=>b.district==='cape-village'&&b.name==='晒网场市集'&&b.entrance);
@@ -1438,7 +1434,7 @@ const DistrictPlay=Encounters.register({
       // 33. 青岬灯塔 · 摩斯电码假 SOS 发报机
       const lh=(CITY3D.beacons||[]).find(x=>x.id==='cape-light')||{x:970,z:915};
       const lhPt=px(lh.x,(lh.z??lh.y)-4.2);
-      addProp({kind:'morseKey',district:'cape-strand',x:lhPt.x,y:lhPt.y,label:'乱踩灯塔摩斯发报机发假 SOS',cool:0,flashUntil:0,mesh:makeMorseKeyMesh()});
+      addProp({kind:'morseKey',propType:'kiosk',district:'cape-strand',x:lhPt.x,y:lhPt.y,label:'乱踩灯塔摩斯发报机发假 SOS',cool:0,flashUntil:0,mesh:makeMorseKeyMesh()});
 
       // 34. 潮声唱片 · 3 米黑胶唱盘 780 转离心甩猫机
       const recBld=(CITY3D.allBuildings||[]).find(b=>b.district==='cape-strand'&&(b.name==='潮声唱片'||b.name==='望潮剧院')&&b.entrance);
@@ -1485,7 +1481,7 @@ const DistrictPlay=Encounters.register({
       for(const b of musBlds){
         const d=b.entrance.dir||'S',ox=d==='E'?2.6:d==='W'?-2.6:0,oz=d==='S'?2.6:d==='N'?-2.6:0;
         const pt=px(b.entrance.x+ox,b.entrance.y+oz);
-        addProp({kind:'conductor',district:'sail-city',x:pt.x,y:pt.y,label:'跳上指挥台乱挥交响指挥棒',cool:0,playUntil:0,mesh:makeConductorMesh()});
+        addProp({kind:'conductor',propType:'kiosk',district:'sail-city',x:pt.x,y:pt.y,label:'跳上指挥台乱挥交响指挥棒',cool:0,playUntil:0,mesh:makeConductorMesh()});
       }
       // 41. 观海钟表行 & 双子广场 · 3 米机械布谷鸟花钟
       const clkBlds=(CITY3D.allBuildings||[]).filter(b=>b.district==='sail-city'&&(b.name==='观海钟表行'||b.name==='双子广场')&&b.entrance);
@@ -1507,7 +1503,7 @@ const DistrictPlay=Encounters.register({
 
   // ---- 触发永久机关动作 ----
   function triggerProp(p){
-    if(!p||p.cool>now())return false;
+    if(!p||p.part?.broken||p.cool>now())return false;
     const t=now();
     const spot={x:p.x,y:p.y,floor:G.floor};
     switch(p.kind){
@@ -2711,7 +2707,7 @@ const DistrictPlay=Encounters.register({
     'residential-west':[
       {id:'square_dance',title:'广场舞音响车巡演',label:'把音响拧到 2 倍速',kinds:['pocketpark','courtyard','playground'],
         spawnToast:'小区公园响起「广场舞音响车」！'},
-      {id:'dog_leash_tangle',title:'遛狗公园牵引绳相逢',label:'从两狗之间穿插绕圈',kinds:['dogpark','pocketpark','courtyard'],
+      {id:'dog_leash_tangle',propType:null,title:'遛狗公园牵引绳相逢',label:'从两狗之间穿插绕圈',kinds:['dogpark','pocketpark','courtyard'],
         spawnToast:'前边两位遛狗人正牵着狗狭路相逢！'},
       {id:'matchmaking_corner',title:'小区相亲角简历摊',label:'掀翻相亲角雨伞',kinds:['courtyard','pocketpark','setbackgarden'],
         spawnToast:'小区院里支起了「相亲角简历摊」！'}
@@ -2737,7 +2733,7 @@ const DistrictPlay=Encounters.register({
         spawnToast:'镜湖步道旁出现「大爷太极慢动作方阵」！'},
       {id:'lake_wedding',title:'镜湖畔露天婚纱摄影组',label:'冲进湖畔婚纱照抢镜',kinds:['fountain','pocketpark','plaza'],
         spawnToast:'镜湖边正在拍「浪漫露天婚纱照」！'},
-      {id:'goose_patrol',title:'镜湖霸道大白鹅巡逻队',label:'惹怒大白鹅去拧追兵',kinds:['pocketpark','plaza','fountain'],
+      {id:'goose_patrol',propType:null,title:'镜湖霸道大白鹅巡逻队',label:'惹怒大白鹅去拧追兵',kinds:['pocketpark','plaza','fountain'],
         spawnToast:'湖边走来一队脾气暴躁的「大白鹅巡逻队」！'}
     ],
     industrial:[
@@ -2745,7 +2741,7 @@ const DistrictPlay=Encounters.register({
         spawnToast:'货场里一台「叉车」正顶着高叠纸箱倒车！'},
       {id:'paint_spill',title:'荧光油漆桶推车',label:'踢翻荧光彩虹油漆桶',kinds:['openstorage','loading','plaza'],
         spawnToast:'施工队推着一车开盖「荧光油漆桶」路过！'},
-      {id:'blindbox_qc',title:'电商巨型盲盒质检开箱',label:'咬断易碎盲盒打包带',kinds:['loading','plaza','containeryard'],
+      {id:'blindbox_qc',propType:'crate',title:'电商巨型盲盒质检开箱',label:'咬断易碎盲盒打包带',kinds:['loading','plaza','containeryard'],
         spawnToast:'仓库外质检员正在开箱「易碎巨型盲盒」！'}
     ],
     waterfront:[
@@ -2753,7 +2749,7 @@ const DistrictPlay=Encounters.register({
         spawnToast:'码头刚卸下三大筐活蹦乱跳的「东埠海鱼」！'},
       {id:'crab_auction',title:'海鲜拍卖会 · 帝王蟹起拍',label:'冲上台抢敲拍卖木槌',kinds:['plaza','market','courtyard','boardwalk'],
         spawnToast:'港湾集市正热闹举行「巨型帝王蟹拍卖会」！'},
-      {id:'seagull_raid',title:'海滨贪吃海鸥编队',label:'吹响海鸥抢食总攻哨',kinds:['boardwalk','dock','plaza','pocketpark'],
+      {id:'seagull_raid',propType:null,title:'海滨贪吃海鸥编队',label:'吹响海鸥抢食总攻哨',kinds:['boardwalk','dock','plaza','pocketpark'],
         spawnToast:'头顶盘旋着一队眼神贼亮的「贪吃海鸥空军」！'}
     ],
     'cape-village':[
@@ -2803,7 +2799,7 @@ const DistrictPlay=Encounters.register({
         spawnToast:'院内巡检员正举着「盖革计数器」沿墙检测辐射！'}
     ],
     'sail-quay':[
-      {id:'delay_lunchbox',title:'航班延误五小时免费盒饭车',label:'撞翻航空免费盒饭车引发哄抢',kinds:['plaza','courtyard','market'],
+      {id:'delay_lunchbox',propType:'crate',title:'航班延误五小时免费盒饭车',label:'撞翻航空免费盒饭车引发哄抢',kinds:['plaza','courtyard','market'],
         spawnToast:'广场排起长队领取「晚点五小时免费航空盒饭」！'},
       {id:'vip_honor_guard',title:'豪华游轮 VIP 红毯仪仗欢送队',label:'走上红毯冒充神秘 VIP 受敬礼',kinds:['plaza','boardwalk','dock','pocketpark'],
         spawnToast:'帆影汇滨海广场列起「豪华游轮 VIP 红毯仪仗队」！'}
@@ -2989,6 +2985,7 @@ const DistrictPlay=Encounters.register({
       x:pos.x,y:pos.y,baseY:y,mesh,
       born:now(),expire:now()+65,disrupted:false,disruptAt:0,mode:'',npcs:[]
     };
+    api.prop(activeEvt,spec.propType);
     if(npcDefs){
       activeEvt.npcs=EventNPCs.spawnGroup(activeEvt,npcDefs.map(sp=>({
         ...sp,
@@ -3004,16 +3001,12 @@ const DistrictPlay=Encounters.register({
   }
 
   function despawnEvent(){
-    if(activeEvt){
-      activeEvt._removed=true;
-      if(typeof EventNPCs!=='undefined')EventNPCs.clear(activeEvt);
-      if(activeEvt.mesh&&root)root.remove(activeEvt.mesh);
-    }
+    if(activeEvt)api.remove(activeEvt);
     activeEvt=null;
   }
 
   function disruptEvent(ev,trigger='use'){
-    if(!ev||ev.disrupted)return false;
+    if(!ev||ev.part?.broken||ev.disrupted)return false;
     ev.disrupted=true;
     ev.disruptAt=now();
     ev.expire=now()+11;
@@ -3563,7 +3556,7 @@ const DistrictPlay=Encounters.register({
   function tickProps(dt){
     const t=now();
     for(const p of props){
-      if(!p.mesh)continue;
+      if(!p.mesh||p.part?.broken)continue;
       if(p.kind==='pigeons'){
         tickPigeons(p,t);
       }else if(p.kind==='cinema'){
@@ -3725,7 +3718,7 @@ const DistrictPlay=Encounters.register({
     }
     if(!activeEvt)return;
     const ev=activeEvt;
-    if(t>=ev.expire||gap(ev,rat)>68*T){
+    if(ev.part?.broken||t>=ev.expire||gap(ev,rat)>68*T){
       despawnEvent();
       nextEvtT=Math.max(nextEvtT,t+34+Math.random()*16);
       return;
@@ -4244,7 +4237,7 @@ const DistrictPlay=Encounters.register({
   }
   function offer(){
     let best=null,d=1.85*T;
-    if(activeEvt&&!activeEvt.disrupted&&activeEvt.label){
+    if(activeEvt&&!activeEvt.part?.broken&&!activeEvt.disrupted&&activeEvt.label){
       const dist=gap(rat,activeEvt);
       if(dist<=2.1*T){
         best={kind:'district',ref:activeEvt,isEvent:true,x:activeEvt.x,y:activeEvt.y,label:activeEvt.label,r:2.1*T,
@@ -4253,7 +4246,7 @@ const DistrictPlay=Encounters.register({
       }
     }
     for(const p of props){
-      if(!p.label||p.cool>now())continue;
+      if(p.part?.broken||!p.label||p.cool>now())continue;
       const dist=gap(rat,p);
       if(dist<=d){
         best={kind:'district',ref:p,isEvent:false,x:p.x,y:p.y,label:p.label,r:1.85*T,

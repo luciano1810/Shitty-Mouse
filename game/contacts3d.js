@@ -523,23 +523,13 @@ const CONTACT3 = (function(){
         }
       }
     }
-    // 全部动态独立 3D 道具模型（开局摊位/东广场查勘台/第二章/发布会/微场景/地标/奇遇）统一接入实心碰撞与冲撞破坏！
-    if(typeof CITYPARTS!=='undefined' && CITYPARTS.dynamicSolids){
-      const dlist=CITYPARTS.dynamicSolids();
-      if(dlist.length){
-        const sc=typeof WRECK3!=='undefined'&&WRECK3.layer?WRECK3.layer():'street';
-        for(const o of dlist){
-          if(o.broken||!o.solid||o.scope!==sc)continue;
-          if(o.group && (!o.group.visible || !o.group.parent))continue;
-          const bb=o.box;
-          if(bb.x1<x0 || bb.x0>x1 || bb.z1<z0 || bb.z0>z1)continue;
-          if(bb.y1<=low || bb.y0>=high)continue;
-          const b=updateBox(wrecks,n++,(bb.x0+bb.x1)*.5,(bb.z0+bb.z1)*.5,
-            Math.max(.22,bb.x1-bb.x0),Math.max(.22,bb.z1-bb.z0),0,bb.y0,bb.y1);
-          b.owner=o;
-          candidates.push(b);
-        }
-      }
+    // 动态物品保留自身朝向。破坏查询和碰撞使用同一个实体与高度。
+    const scope=WRECK3.layer();
+    for(const o of CITYPARTS.dynamicSolids()){
+      if(o.broken||o._hidden||!o.solid||o.scope!==scope||!o.group.visible||!o.group.parent)continue;
+      const b=o.solidShape;
+      if(b.x1<x0||b.x0>x1||b.z1<z0||b.z0>z1||b.high<=low||b.low>=high)continue;
+      candidates.push(b);
     }
   }
   function footing(x,z,f){

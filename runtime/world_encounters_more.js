@@ -58,7 +58,6 @@ const WorldEncountersMore=(()=>{
     function makePetTherapistMesh(){
       const g=new THREE.Group();
       g.name='全城奇遇 · 宠物情绪心理师';
-      g._noDynamicSolid=true;
       const dog=makeModel('接受疏导柴犬',(box,cyl,sph)=>{
         box(0xd9943b,0,.34,.45,.3,.26,.62);
         sph(0xd9943b,0,.52,.78,.16,.15,.16);
@@ -459,7 +458,6 @@ const WorldEncountersMore=(()=>{
     function makeMallGuardMannequinMesh(){
       const g=new THREE.Group();
       g.name='室内奇遇 · 省电不开空调打盹保安';
-      g._noDynamicSolid=true;
       // 3 座精致橱窗服装展示架（木质底座 + 镀铬支架 + 挂衣横杆与陈列帽托，绝不用粗糙圆柱小人假人！）；真保安由 EventNPCs 真实托管！
       const dummies=[];
       const clothCols=[0xd85c72,0x3b78b8,0xd9a838];
@@ -525,7 +523,7 @@ const WorldEncountersMore=(()=>{
       roving_armored_cash:{id:'roving_armored_cash',vehicle:RoadFleet.variants.cheque,kind:'roving',name:'潮湾保险“理赔一百万”泡沫支票花车',label:'翻开支票背面露出 ¥12.50 免责小字',announce:'潮湾保险拉着两米宽“理赔一百万”巨型支票巡游公关，背面印着密密麻麻的小字。',build:makeGiantCheckCarMesh,speed:3.4,
         npcs:[{name:'保险公关经理',look:'boss',ai:'fleeing_scammer',dx:1.3,dz:-.3,followOffset:{dx:1.3,dz:-.3},idleLines:['潮湾保险，理性理赔一百万！'],disruptLines:['背面免责小字别拍！！快遮住！']},
           {name:'围观市民',look:'shopper',ai:'protester',dx:-1.4,dz:-.4,followOffset:{dx:-1.4,dz:-.4},idleLines:['真赔一百万？'],disruptLines:['实际只赔十二块五？！别跑！']}]},
-      roving_dog_walker:{id:'roving_dog_walker',kind:'roving',name:'年薪三十万宠物情绪心理师',label:'刺激柴犬打破情绪量表评估',announce:'西装宠物心理师正拿着心理学量表，为一条柴犬进行“分离焦虑疏导”。',build:makePetTherapistMesh,speed:3.2,
+      roving_dog_walker:{id:'roving_dog_walker',propType:null,kind:'roving',name:'年薪三十万宠物情绪心理师',label:'刺激柴犬打破情绪量表评估',announce:'西装宠物心理师正拿着心理学量表，为一条柴犬进行“分离焦虑疏导”。',build:makePetTherapistMesh,speed:3.2,
         npcs:[{name:'宠物情绪心理师',look:'therapist',ai:'cat_blocker',dx:0,dz:-1.05,followOffset:{dx:0,dz:-1.05},idleLines:['这叫分离焦虑，先填量表。'],disruptLines:['客户狩猎自信爆棚！猫别打扰疗程！']}]},
       roving_street_sweeper:{id:'roving_street_sweeper',vehicle:RoadFleet.variants.sweeper,kind:'roving',name:'跨区互吹落叶的迎检环卫车',label:'踢倒行政区界牌引发两区混战',announce:'为迎接上级检查，环卫车正一丝不苟地把本区落叶全部扫过白线推去隔壁区。',build:makeBorderSweeperMesh,speed:3.5,
         npcs:[{name:'东区迎检环卫员',look:'cleaner',role:'cleaner',ai:'sweeper_rival',dx:1.1,dz:.9,idleLines:['扫过白线就归西区管了！'],disruptLines:['界牌倒了！落叶全吹回西区！']},
@@ -539,7 +537,7 @@ const WorldEncountersMore=(()=>{
         npcs:[{name:'赛博算命大师',look:'sales',ai:'pitchman',dx:0,dz:-.85,idleLines:['血光之灾九九九，支持十二期免息！'],disruptLines:['收款一分钱……小凶也能凑合过！']}]},
       street_karaoke_booth:{id:'street_karaoke_booth',kind:'street',name:'情绪宣泄付费尖叫亭（¥20/分钟）',label:'抢先吱一声触发“已治愈”结束计费',announce:'社畜刚扫码准备在付费尖叫亭大哭一场，分贝感应器已进入待机状态。',build:makeScreamBoothMesh,
         npcs:[{name:'扫码哭泣社畜',look:'worker',ai:'seated_victim',dx:0,dz:0,idleLines:['刚付了二十块，让我酝酿下眼泪…'],disruptLines:['我还没来得及哭怎么就已治愈了？！']}]},
-      street_sugar_art:{id:'street_sugar_art',kind:'street',name:'“100%中奖”暗箱磁铁抽奖摊',label:'踢掉底座磁铁令转盘真的中特等奖',announce:'号称百分百中奖的街头大转盘，指针已经连续三十次精准停在“谢谢惠顾”。',build:makeRiggedWheelMesh,
+      street_sugar_art:{id:'street_sugar_art',propType:'crate',kind:'street',name:'“100%中奖”暗箱磁铁抽奖摊',label:'踢掉底座磁铁令转盘真的中特等奖',announce:'号称百分百中奖的街头大转盘，指针已经连续三十次精准停在“谢谢惠顾”。',build:makeRiggedWheelMesh,
         npcs:[{name:'暗箱抽奖摊主',look:'vendor',ai:'fleeing_scammer',dx:0,dz:-.9,idleLines:['百分百中奖！再来一次！'],disruptLines:['系统维护！本摊依法当场注销！']},
           {name:'连续三十次惠顾路人',look:'shopper',ai:'protester',dx:.9,dz:.9,idleLines:['怎么又是谢谢惠顾？'],disruptLines:['磁铁掉出来了！别跑赔钱！']}]},
       street_massage_chair:{id:'street_massage_chair',kind:'street',name:'“起身需付38元”霸王扫码按摩椅',label:'咬断电源线解救被夹腿路人',announce:'路人坐上“免费体验 1 分钟”按摩椅后被气囊夹住腿，屏幕弹窗催缴解锁费。',build:makeTrapChairMesh,
@@ -552,7 +550,7 @@ const WorldEncountersMore=(()=>{
         npcs:[{name:'排三小时打卡族',look:'influencer',ai:'queue_mob',dx:1.0,dz:0,idleLines:['听说只剩最后十杯了！'],disruptLines:['后厨全是原料？！白排三小时！']},
           {name:'奶茶跟风顾客',look:'shopper',ai:'queue_mob',dx:1.85,dz:0,idleLines:['买到必须发朋友圈！'],disruptLines:['合着最后十杯每天补八百次啊！']},
           {name:'排队打工人',look:'worker',ai:'queue_mob',dx:2.7,dz:0,idleLines:['快轮到我了吧…'],disruptLines:['突然觉得也没那么好喝，散了！']}]},
-      street_drone_show:{id:'street_drone_show',kind:'street',name:'“低空经济示范”无人机返航现场',label:'踩断中继箱触发“欠费返航”播报',announce:'老板正对镜头吹嘘全自主低空经济，六架示范无人机全靠脚边廉价中继箱续命。',build:makeLowAltDroneMesh,
+      street_drone_show:{id:'street_drone_show',propType:'kiosk',kind:'street',name:'“低空经济示范”无人机返航现场',label:'踩断中继箱触发“欠费返航”播报',announce:'老板正对镜头吹嘘全自主低空经济，六架示范无人机全靠脚边廉价中继箱续命。',build:makeLowAltDroneMesh,
         npcs:[{name:'低空示范老板',look:'boss',ai:'fleeing_scammer',dx:1.0,dz:0,idleLines:['全自主低空生态！颠覆行业！'],disruptLines:['别拍别拍！那是测试版续费提示！']},
           {name:'跟拍媒体记者',look:'reporter',ai:'photographer',dx:-1.2,dz:1.1,idleLines:['正在直播低空示范现场！'],disruptLines:['无人机全掉老板头上了！快拍！']}]},
       street_treadmill_demo:{id:'street_treadmill_demo',kind:'street',name:'“退卡需移民证明”健身地推摊',label:'掀翻立牌露出背面退卡霸王条款',announce:'健身地推小哥堵住人行道狂吹“办年卡立减两千”，死活不让人看立牌背面。',build:makeGymContractMesh,
@@ -588,14 +586,14 @@ const WorldEncountersMore=(()=>{
           {name:'麻木观影市民乙',look:'elder',ai:'slacker_worker',dx:.8,dz:1.6,idleActivity:'doze',idleLines:['正片一共就三分钟吧…'],disruptLines:['这黑屏节奏比广告好看多了！']}]},
       indoor_cafe_latte_art:{id:'indoor_cafe_latte_art',kind:'indoor',room:'dining',name:'¥88“大师屏息手冲拉花”仪式',label:'打个喷嚏令天鹅变抽象鼠头',announce:'精品咖啡师正要求全场保持绝对肃静，以观赏 ¥88 一杯的灵魂拉花仪式。',build:makeCafeLatteMesh,
         npcs:[{name:'手冲拉花大师',look:'barista',ai:'performer',dx:0,dz:-.75,idleLines:['请全场屏息，感受八十八块的灵魂拉花…'],disruptLines:['限定暗黑鼠拿铁，改价一百二十八！']}]},
-      indoor_office_coffee_flood:{id:'indoor_office_coffee_flood',kind:'indoor',room:'office',name:'“刷工牌日限0.5杯”抠门咖啡机',label:'连按故障键替全层员工续满杯',announce:'写字楼号称无限量免费咖啡，但刷工牌每天限额 0.5 杯，员工正集体研究卡 Bug。',build:makeOfficeCoffeeLimitMesh,
+      indoor_office_coffee_flood:{id:'indoor_office_coffee_flood',propType:'kiosk',kind:'indoor',room:'office',name:'“刷工牌日限0.5杯”抠门咖啡机',label:'连按故障键替全层员工续满杯',announce:'写字楼号称无限量免费咖啡，但刷工牌每天限额 0.5 杯，员工正集体研究卡 Bug。',build:makeOfficeCoffeeLimitMesh,
         npcs:[{name:'卡Bug程序员',look:'programmer',ai:'slacker_worker',dx:-.95,dz:.85,idleActivity:'phoneCheck',idleLines:['每天限额零点五杯也太抠了…'],disruptLines:['喝上整杯免费咖啡了！谢谢鼠总！']},
           {name:'续杯白领',look:'worker',ai:'slacker_worker',dx:.95,dz:.85,idleActivity:'phoneCheck',idleLines:['刷两次工牌都出不来水…'],disruptLines:['快接满！行政部明天肯定改新规！']}]},
-      indoor_mall_mannequin:{id:'indoor_mall_mannequin',kind:'indoor',room:'retail',name:'省电不开空调站着睡着的真保安',label:'推倒假人砸醒被试戴帽子的保安',announce:'商场为省电关掉空调，巡逻保安靠墙站着睡着，已被两位顾客当成假人试戴帽子。',build:makeMallGuardMannequinMesh,
+      indoor_mall_mannequin:{id:'indoor_mall_mannequin',propType:null,kind:'indoor',room:'retail',name:'省电不开空调站着睡着的真保安',label:'推倒假人砸醒被试戴帽子的保安',announce:'商场为省电关掉空调，巡逻保安靠墙站着睡着，已被两位顾客当成假人试戴帽子。',build:makeMallGuardMannequinMesh,
         npcs:[{name:'站着打盹的真保安',look:'guard',ai:'slacker_worker',dx:1.17,dz:0,idleActivity:'doze',idleLines:['呼……商场不开空调好闷……'],disruptLines:['谁给我戴的遮阳帽？！谁推的假人！']}]},
-      indoor_hotel_buffet_choco:{id:'indoor_hotel_buffet_choco',kind:'indoor',room:'hotel',name:'“仅供合影严禁食用”纯蜡甜品塔',label:'当场啃出蜡块揭穿大堂摆设',announce:'五星酒店大堂摆着奢华五层巧克力甜品塔，底座贴着极小字样：“纯石蜡工艺品”。',build:makeHotelWaxDessertMesh,
+      indoor_hotel_buffet_choco:{id:'indoor_hotel_buffet_choco',propType:'crate',kind:'indoor',room:'hotel',name:'“仅供合影严禁食用”纯蜡甜品塔',label:'当场啃出蜡块揭穿大堂摆设',announce:'五星酒店大堂摆着奢华五层巧克力甜品塔，底座贴着极小字样：“纯石蜡工艺品”。',build:makeHotelWaxDessertMesh,
         npcs:[{name:'大堂值班经理',look:'boss',ai:'chaser_guard',dx:1.25,dz:0,idleLines:['仅供尊贵宾客拍照，切勿触碰。'],disruptLines:['底部明明贴了三毫米石蜡提示！']}]},
-      indoor_gym_yoga_balls:{id:'indoor_gym_yoga_balls',kind:'indoor',room:'gym',name:'买了私教课但教练全程刷手机',label:'滚球撞飞手机露出“今日业绩0”',announce:'学员正花着 ¥500 一节私教费独自做深蹲，旁边私教专心刷手机丝毫没抬头。',build:makeGymSlackingCoachMesh,
+      indoor_gym_yoga_balls:{id:'indoor_gym_yoga_balls',propType:'kiosk',kind:'indoor',room:'gym',name:'买了私教课但教练全程刷手机',label:'滚球撞飞手机露出“今日业绩0”',announce:'学员正花着 ¥500 一节私教费独自做深蹲，旁边私教专心刷手机丝毫没抬头。',build:makeGymSlackingCoachMesh,
         npcs:[{name:'全程刷手机私教',look:'sales',ai:'fleeing_scammer',dx:1.2,dz:-.7,idleActivity:'phoneCheck',idleLines:['继续深蹲，我在云端看你心率呢…'],disruptLines:['今日卖课业绩零别被拍到！！']},
           {name:'花五百一节的学员',look:'shopper',ai:'protester',dx:-1.1,dz:.75,idleLines:['教练我姿势对吗？你怎么不抬头？'],disruptLines:['五百一节请你站旁边刷短视频？！']}]},
       indoor_apt_mahjong:{id:'indoor_apt_mahjong',kind:'indoor',room:'residential',name:'自动麻将桌自摸清一色瞬间',label:'一爪拍下洗牌键吞掉绝世大胡',announce:'屋里刚喊出“自摸清一色！”，自动麻将桌中央那枚绿色洗牌键显得格外诱人。',build:makeAptMahjongMesh,

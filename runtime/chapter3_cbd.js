@@ -76,7 +76,6 @@ const Chapter3CBD=(()=>{
     if(R3.scene){
       const g=new THREE.Group();
       g.name='story:ch3_jumbotron_ceremony';
-      g._noDynamicSolid=true; // 严禁在剪彩红绸与舞台间产生空气墙！
       const gy=typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(px*T,pz*T)||0):0;
       g.position.set(px,gy,pz);
       const parts=[];
@@ -245,7 +244,6 @@ const Chapter3CBD=(()=>{
     if(R3.scene){
       const g=new THREE.Group();
       g.name='story:ch3_indoor_'+siteKey;
-      g._noDynamicSolid=true; // 室内所有主线布景绝不生成空气墙！
       g.position.set(0,baseY,0);
       const parts=[];
       const box=(c,x,y,z,w,h,d,rx=0,ry=0)=>RIG.addPart(parts,RIG.boxG(w,h,d),c,x,y,z,rx,ry,0);

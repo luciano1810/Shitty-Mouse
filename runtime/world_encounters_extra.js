@@ -296,7 +296,7 @@ const WorldEncountersExtra=(()=>{
     // ---- 17 个事件定义表 ----
     const EXTRA_SPECS={
       time_morning_tree:{
-        id:'time_morning_tree',kind:'time',timeOfDay:'morning',name:'“谁嗓门大谁长寿”晨练喊山团',
+        id:'time_morning_tree',propType:'crate',kind:'time',timeOfDay:'morning',name:'“谁嗓门大谁长寿”晨练喊山团',
         label:'吓领头大爷喊破音带偏全场',
         announce:'清晨公园一排大爷正闭眼齐声呐喊“我健康！”，坚信嗓门分贝与寿命成正比。',
         build:makeMorningTreeMesh,
@@ -307,7 +307,7 @@ const WorldEncountersExtra=(()=>{
         ]
       },
       time_noon_lockers:{
-        id:'time_noon_lockers',kind:'time',timeOfDay:'noon',name:'午高峰外卖柜死机修罗场',
+        id:'time_noon_lockers',propType:'kiosk',kind:'time',timeOfDay:'noon',name:'午高峰外卖柜死机修罗场',
         label:'拍开总控触发无差别开盲盒',
         announce:'午高峰智能外卖柜红灯死机，五名社畜正互相质问谁拿走了自己的黄焖鸡。',
         build:makeNoonLockersMesh,
@@ -346,7 +346,7 @@ const WorldEncountersExtra=(()=>{
         ]
       },
       street_claw_machine:{
-        id:'street_claw_machine',kind:'street',name:'“保证能抓到”松爪娃娃机维权',
+        id:'street_claw_machine',propType:'kiosk',kind:'street',name:'“保证能抓到”松爪娃娃机维权',
         label:'钻机箱踢出奖品触发拒赔条款',
         announce:'顾客连投八十元爪子一抬就松，客服正解释“这是为了增加您的成就感”。',
         build:makeClawMachineMesh,
@@ -389,7 +389,7 @@ const WorldEncountersExtra=(()=>{
           idleLines:[],disruptLines:['时薪三十我不装了！加钱也不装了！']}]
       },
       street_proposal_drone:{
-        id:'street_proposal_drone',kind:'street',name:'形式主义无人机求婚现场',
+        id:'street_proposal_drone',propType:'kiosk',kind:'street',name:'形式主义无人机求婚现场',
         label:'顶歪无人机把钻戒盒送给追猫',
         announce:'街头求婚排场拉满，无人机正吊着钻戒盒缓慢下降并同步开启多机位直播。',
         build:makeProposalDroneMesh,
@@ -411,7 +411,7 @@ const WorldEncountersExtra=(()=>{
         ]
       },
       street_carwash_foam:{
-        id:'street_carwash_foam',kind:'street',name:'“终生免费洗车”门店连夜跑路',
+        id:'street_carwash_foam',propType:'van',kind:'street',name:'“终生免费洗车”门店连夜跑路',
         label:'绊倒搬设备跑路的老板',
         announce:'办卡享“终生免费洗车”门店卷帘门半拉，老板正抓紧把高压水枪装上面包车。',
         build:makeCarwashFoamMesh,
@@ -421,7 +421,7 @@ const WorldEncountersExtra=(()=>{
         ]
       },
       indoor_hotel_luggage:{
-        id:'indoor_hotel_luggage',kind:'indoor',room:'hotel',name:'只为拍照叠三米的行李金字塔',
+        id:'indoor_hotel_luggage',propType:'van',kind:'indoor',room:'hotel',name:'只为拍照叠三米的行李金字塔',
         label:'抽掉最底下那只空箱子',
         announce:'大堂门童正小心推着三米高行李塔，其实下面四层全是用来撑场面的空箱。',
         build:makeHotelLuggageMesh,
@@ -449,7 +449,7 @@ const WorldEncountersExtra=(()=>{
         ]
       },
       indoor_apt_cabbage:{
-        id:'indoor_apt_cabbage',kind:'indoor',room:'residential',name:'楼道“绝对不占消防通道”囤菜山',
+        id:'indoor_apt_cabbage',propType:'crate',kind:'indoor',room:'residential',name:'楼道“绝对不占消防通道”囤菜山',
         label:'推倒白菜山验证消防通道宽度',
         announce:'居民楼道堆满冬储大白菜，旁边贴着纸条：“已留出一只老鼠通过的缝隙”。',
         build:makeAptCabbageMesh,
