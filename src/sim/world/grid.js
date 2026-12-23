@@ -54,7 +54,6 @@ const MAP = {
 };
 MAP[0] = MAP.ground;
 MAP[1] = MAP.attic;
-const SOURCES = [];
 
 /* 街上所有可破坏/可交互的物件都进这里（房子里的在 house.js 里 push） */
 const CITY_OBJS = [];

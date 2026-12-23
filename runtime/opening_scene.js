@@ -336,10 +336,7 @@ const OpeningScene=(()=>{
     }
 
     // 3. 在早点蒸笼摊旁放 1 份真实可偷吃的街头食物，满足老鼠出门本能！
-    if(Array.isArray(G.foods)&&typeof makeFood==='function'){
-      const f=makeFood('cheese',BOOTH.foodX*T,(BOOTH.foodZ-0.45)*T,0);
-      if(f)G.foods.push(f);
-    }
+    ItemStore.gift('cheese',BOOTH.foodX*T,(BOOTH.foodZ-0.45)*T,0);
   }
 
   function ensureBuilt(){
@@ -531,9 +528,7 @@ const OpeningScene=(()=>{
     }
 
     // 3. 掉落赠品零食 + 正式记账 + 上报真实目击到主线因果引擎！
-    if(Array.isArray(G.foods)&&typeof makeFood==='function'){
-      G.foods.push(makeFood('cheese',(BOOTH.x+0.6)*T,(BOOTH.z-0.45)*T,0));
-    }
+    ItemStore.gift('cheese',(BOOTH.x+0.6)*T,(BOOTH.z-0.45)*T,0);
     if(typeof PURSUIT!=='undefined'&&PURSUIT.record){
       PURSUIT.record('satire','openingBooth',{at:{x:BOOTH.x,z:BOOTH.z},asset:{quote:[3200,'老街「零鼠患」地推摊遭掀翻']}});
     }

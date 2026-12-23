@@ -118,10 +118,8 @@ const Chapter45MirrorMetro=(()=>{
       }
       const gd=spawnUnified(roomStage.owner,{indoor:true,baseKind:'guard',look:'guard',name:'展厅保安',ai:'story_guard',aggroR:11*T,x:(mx+2.2)*T,y:(mz+0.5)*T,ang:PI,seed:4220,disruptLines:['别碰恐龙化石！！']});
       if(gd)roomStage.guards.push(gd);
-      if(Array.isArray(G.foods)&&typeof makeFood==='function'){
-        G.foods.push(makeFood('durian',(mx-1.6)*T,(mz+0.3)*T,0));
-        G.foods.push(makeFood('banana',(mx+1.6)*T,(mz+0.3)*T,0));
-      }
+      ItemStore.gift('durian',(mx-1.6)*T,(mz+0.3)*T,0);
+      ItemStore.gift('banana',(mx+1.6)*T,(mz+0.3)*T,0);
     }else if(sk==='archive'){
       const clerk=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'boss',name:'档案主管',ai:'boss_lecture',x:mx*T,y:(mz+0.3)*T,ang:PI/2,seed:4301,idleLines:['这三百份五十块拒赔底档绝不能流出去！'],disruptLines:['全飞出来了！！七年间驳回的鼠患理赔单全曝光了！！']});
       if(clerk)roomStage.actors.push(clerk);
@@ -129,10 +127,8 @@ const Chapter45MirrorMetro=(()=>{
         const gd=spawnUnified(roomStage.owner,{indoor:true,baseKind:'guard',look:'guard',name:'档案馆保安',ai:'story_guard',aggroR:12*T,x:(mx+(i?2.1:-2.1))*T,y:(mz+0.6)*T,ang:i?PI:0,seed:4320+i,disruptLines:['站住！！不许翻绝密档案！！']});
         if(gd)roomStage.guards.push(gd);
       }
-      if(Array.isArray(G.foods)&&typeof makeFood==='function'){
-        G.foods.push(makeFood('chili',(mx-1.3)*T,(mz+1.2)*T,0));
-        G.foods.push(makeFood('durian',(mx+1.3)*T,(mz+1.2)*T,0));
-      }
+      ItemStore.gift('chili',(mx-1.3)*T,(mz+1.2)*T,0);
+      ItemStore.gift('durian',(mx+1.3)*T,(mz+1.2)*T,0);
     }else if(sk==='concert'){
       const cond=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'boss',name:'首席指挥家',ai:'boss_lecture',x:mx*T,y:(mz+0.2)*T,ang:PI/2,seed:4401,idleLines:['各位市民请安心聆听，潮湾绝对没有鼠患！'],disruptLines:['大号里吹出的是什么味道！！呕——停演停演！！']});
       if(cond)roomStage.actors.push(cond);
@@ -140,10 +136,8 @@ const Chapter45MirrorMetro=(()=>{
         const n=spawnUnified(roomStage.owner,{indoor:true,baseKind:'shopper',look:i%2?'shopper':'elder',ai:'seated_victim',seated:true,x:(mx-2.0+i*1.0)*T,y:(mz+1.6)*T,ang:-PI/2,seed:4410+i,idleLines:['好优雅的交响乐…'],disruptLines:['臭气从大号里喷出来了！！快逃！！']});
         if(n)roomStage.actors.push(n);
       }
-      if(Array.isArray(G.foods)&&typeof makeFood==='function'){
-        G.foods.push(makeFood('durian',(mx-1.5)*T,(mz+0.3)*T,0));
-        G.foods.push(makeFood('soda',(mx+1.5)*T,(mz+0.3)*T,0));
-      }
+      ItemStore.gift('durian',(mx-1.5)*T,(mz+0.3)*T,0);
+      ItemStore.gift('soda',(mx+1.5)*T,(mz+0.3)*T,0);
     }
   }
 

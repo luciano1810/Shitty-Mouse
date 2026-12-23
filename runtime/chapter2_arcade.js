@@ -152,7 +152,6 @@ const Chapter2Arcade=(()=>{
 
   // ==================== Event 2-2: 山海茶铺「紧急辟谣直播间」+ 免费特种食物筐 ====================
   function spawnTeaFreeFoods(){
-    if(typeof G==='undefined'||!Array.isArray(G.foods)||typeof makeFood!=='function')return;
     const spots=[
       ['durian',(TEA.x-0.95)*T,(TEA.z-0.65)*T],
       ['banana',(TEA.x-0.85)*T,(TEA.z+0.85)*T],
@@ -160,8 +159,8 @@ const Chapter2Arcade=(()=>{
       ['chili',(TEA.x-1.15)*T,(TEA.z+0.10)*T]
     ];
     for(const [kind,fx,fz] of spots){
-      const exists=G.foods.some(f=>f&&!f.eaten&&f.type===kind&&Math.hypot(f.x-fx,f.y-fz)<2.5*T);
-      if(!exists)G.foods.push(makeFood(kind,fx,fz,0));
+      const exists=G.foods.some(f=>f.floor===0&&f.type===kind&&Math.hypot(f.x-fx,f.y-fz)<2.5*T);
+      if(!exists)ItemStore.gift(kind,fx,fz,0);
     }
   }
 
@@ -680,11 +679,9 @@ const Chapter2Arcade=(()=>{
     for(let i=0;i<10;i++){
       dropBreadcrumb(van.x+(Math.random()-0.5)*4.5*T,van.y+(Math.random()-0.5)*4.5*T,i%2?0xffd2cc:0xfff6dc);
     }
-    if(Array.isArray(G.foods)&&typeof makeFood==='function'){
-      G.foods.push(makeFood('banana',van.x+1.4*T,van.y,0));
-      G.foods.push(makeFood('durian',van.x-1.4*T,van.y+0.6*T,0));
-      G.foods.push(makeFood('cheese',van.x,van.y-1.4*T,0));
-    }
+    ItemStore.gift('banana',van.x+1.4*T,van.y,0);
+    ItemStore.gift('durian',van.x-1.4*T,van.y+0.6*T,0);
+    ItemStore.gift('cheese',van.x,van.y-1.4*T,0);
 
     // 广播员通过统一 EventNPCs.disrupt 解除载具绑定并甩落地面翻滚喊救命！
     if(vanNpcOwner&&typeof EventNPCs!=='undefined')EventNPCs.disrupt(vanNpcOwner,'wreck');
@@ -1059,10 +1056,8 @@ const Chapter2Arcade=(()=>{
         cinLobbyActors.push(usher);
       }
     }
-    if(Array.isArray(G.foods)&&typeof makeFood==='function'){
-      G.foods.push(makeFood('cheese',cx-1.4*T,cy+0.8*T,0));
-      G.foods.push(makeFood('soda',cx+1.4*T,cy+0.8*T,0));
-    }
+    ItemStore.gift('cheese',cx-1.4*T,cy+0.8*T,0);
+    ItemStore.gift('soda',cx+1.4*T,cy+0.8*T,0);
   }
 
   // 绘制回收加载界面 (boot_splash.png) 伏笔的「奶酪月亮 + 跃起巨鼠剪影」核心图形！
@@ -1482,10 +1477,8 @@ const Chapter2Arcade=(()=>{
       }
     }
     // 过道旁留几份影院零食（榴莲/香蕉/芝士），方便玩家在暗黑放映厅搞特种屎或补充材料！
-    if(Array.isArray(G.foods)&&typeof makeFood==='function'){
-      G.foods.push(makeFood('cheese',(projX-1.0)*T,(projZ+1.2)*T,0));
-      G.foods.push(makeFood('durian',(projX+1.0)*T,(projZ+1.2)*T,0));
-    }
+    ItemStore.gift('cheese',(projX-1.0)*T,(projZ+1.2)*T,0);
+    ItemStore.gift('durian',(projX+1.0)*T,(projZ+1.2)*T,0);
   }
 
   function ensureCinemaScene(){

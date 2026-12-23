@@ -131,11 +131,9 @@ const DeliveryCrew = (() => {
         n.ang=Math.atan2(eb.y-n.y,eb.x-n.x)+Math.sin(t*3)*.3;
         if(!eb.cleanedFood&&t-eb.cleanerArriveAt>2.6){
           eb.cleanedFood=true;
-          if(Array.isArray(G.foods)){
-            for(let fi=G.foods.length-1;fi>=0;fi--){
-              const fd=G.foods[fi];
-              if(fd&&fd.floor===0&&gap(fd,eb)<3.8*T)G.foods.splice(fi,1);
-            }
+          for(let fi=G.foods.length-1;fi>=0;fi--){
+            const fd=G.foods[fi];
+            if(fd.floor===0&&fd.deckY==null&&gap(fd,eb)<3.8*T)ItemStore.take(fd,G.foods,fi);
           }
         }
         if(t-eb.cleanerArriveAt>4.8){

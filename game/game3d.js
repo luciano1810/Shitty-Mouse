@@ -75,49 +75,10 @@ const G3 = (function(){
 
   const baseDoPoop = doPoop;
   const baseTryDash = tryDash;
-  const baseEat = eat;
-
-  /* 找 source 对应的 MAP obj：SOURCES 只存了格子坐标与 key，
-     家具门轴是按 MAP[floor].objs 的条目登记的，必须回到物件本身。 */
-  function sourceObj(src){
-    if (!src) return null;
-    if (src.obj) return src.obj;
-    if (src.city) return null;
-    let list = [];
-    try { list = (MAP[src.floor] && MAP[src.floor].objs) || []; } catch (e){ return null; }
-    const cx = num(src.x, 0), cy = num(src.y, 0);
-    let best = null, bd = 1e9;
-    for (const o of list){
-      if (!o || !o.kind) continue;
-      /* SOURCES 的坐标 = 占格中心；物件中心 = x + floor(w/2) + 0.5 格 */
-      const ox = (num(o.x, 0) + Math.floor(num(o.w, 1) / 2)) * TILE + TILE / 2;
-      const oy = (num(o.y, 0) + Math.floor(num(o.h, 1) / 2)) * TILE + TILE / 2;
-      const d = Math.hypot(ox - cx, oy - cy);
-      if (o.src && o.src === src.key && d < 2) return o;
-      if (!o.src && (o.kind === 'bin' || o.kind === 'trash' || o.kind === 'dumpster') &&
-          d < bd && d < TILE * 2.2){
-        bd = d; best = o;
-      }
-    }
-    if (best) return best;
-    for (const o of list){
-      if (!o || !o.kind || o.src !== src.key) continue;
-      const ox = (num(o.x, 0) + Math.floor(num(o.w, 1) / 2)) * TILE + TILE / 2;
-      const oy = (num(o.y, 0) + Math.floor(num(o.h, 1) / 2)) * TILE + TILE / 2;
-      const d = Math.hypot(ox - cx, oy - cy);
-      if (d < bd){ bd = d; best = o; }
-    }
-    return best;
-  }
 
   function doorFor(t){
-    if (!t || t.kind !== 'source') return null;
-    const o = sourceObj(t.ref);
-    if (!o) return null;
-    let a = null;
-    try { if (typeof F3 !== 'undefined' && F3.anim) a = F3.anim(o); } catch (e){}
-    if (!a){ try { if (typeof P3 !== 'undefined' && P3.anim) a = P3.anim(o); } catch (e){} }
-    return a || null;
+    const o=t?.kind==='source'&&t.ref.obj;
+    return o?(F3.anim(o)||P3.anim(o)):null;
   }
 
   function itemFx(ref, lift, scale){
@@ -583,12 +544,6 @@ const G3 = (function(){
     if (!api.started || api.paused || I3.busy() || !I3.play('dash', null, baseTryDash)){
       baseTryDash();
     }
-  };
-
-  /* 吃：数值由原 eat 立刻结算，I3 只叠“三口啃”的表现 */
-  eat = function(f, idx, foods){
-    baseEat(f, idx, foods);
-    if (!I3.busy()) I3.play('eat', null, null);
   };
 
   /* =========================================================

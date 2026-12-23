@@ -199,7 +199,7 @@ function update(dt){
   updateMess(dt);
   if (!runaway && !offStreet && !(G.inBuilding && G.inBuilding.riding)){
     updateFoods(dt);
-    updateItems(dt);
+    ItemStore.tickItems(dt);
   }
   updateFX(dt);
   CrowdArea.followPlayer(dt);
@@ -857,45 +857,6 @@ function updateFall(dt){
   G.fall=null;
   C3.kick(.38,.16);
 }
-
-/* ---------- 食物 / 屎 ---------- */
-function updateFoods(dt){
-  for (let i=G.foods.length-1;i>=0;i--){
-    const f = G.foods[i];
-    f.born += dt;
-    f.pop = Math.min(1, f.pop + dt*5);
-    if (f.floor !== G.floor) continue;
-    if (!G.inHole && !G.inPipe && !G.fall && dist(f.x, f.y, rat.x, rat.y) < 18 && !G.over){
-      eat(f, i);
-    }
-  }
-  // 容器：搜索有进度，翻完才掉一份；不翻就没有
-  for (const s of SOURCES){
-    if (G.inBuilding && (s.buildingId!==G.inBuilding.id || s.level!==G.inBuilding.level)) continue;
-    if (!s.open && !s.searching && s.key!=='sewer') continue;
-    if (s.obj?.broken){ s.searching=0; continue; }
-    if (s.searching > 0){
-      s.searching -= dt*(G.evt?.search || 1);
-      if (s.searching <= 0) finishSearch(s);
-    } else {
-      // 合上
-      s.open = (s.key === 'sewer') ? 1 : Math.max(0, s.open - dt*2.2);
-    }
-  }
-}
-
-function eat(f, idx, foods=G.foods){
-  // 吃东西只是"备料"，不给分 —— 分只能靠拉
-  eatIngredient(f.type,CFG.eatGain);
-  addText(f.x, f.y-16, FOOD[f.type].name + ' 下肚', FOOD[f.type].dark, 12);
-  ring(f.x, f.y, FOOD[f.type].hex, 3, 22, 0.3);
-  G.noise = Math.min(CFG.noiseMax, G.noise + 2.5);
-  Senses.noise(f.x,f.y,2.5);
-  sfx.eat();
-  foods.splice(idx, 1);
-  hud();
-}
-
 function ageStain(p,dt){
   followPileSupport(p);
   Stains.age(p,dt);
@@ -904,19 +865,6 @@ function updatePoops(dt){
   Stains.tick(dt);
   for(const p of G.poops)ageStain(p,dt);
 }
-
-function updateItems(dt){
-  for (const it of G.items){
-    it.cd = Math.max(0, it.cd - dt*(G.evt?.itemRate || 1));
-    if (it.flash > 0) it.flash -= dt*2.2;
-    if (it.state && it.id !== 'box' && it.id !== 'box2') it.state = 0;
-  }
-  // 触发提示
-  G.nearItem = nearestItem();
-  G.nearStair = nearestStair();
-  G.nearPipe = nearestPipe();
-}
-
 function updateFX(dt){
   for (let i=G.parts.length-1;i>=0;i--){
     const p = G.parts[i];

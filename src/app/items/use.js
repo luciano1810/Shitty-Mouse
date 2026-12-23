@@ -1,78 +1,3 @@
-/* =========================================================
-   9. 交互：道具 / 楼梯 / 管道 / 洞
-   ========================================================= */
-function nearestItem(){
-  let best = null, bd = 1e9;
-  for (const it of G.items){
-    if (it.floor !== G.floor) continue;
-    const d = dist(it.x, it.y, rat.x, rat.y);
-    if (d < 46 && d < bd){ bd = d; best = it; }
-  }
-  return best;
-}
-function nearestStair(){
-  if(G.inBuilding)return null;
-  for (const o of MAP[G.floor].objs){
-    if (o.kind === 'stairs' && dist(o.x*TILE+TILE/2, o.y*TILE+TILE/2, rat.x, rat.y) < 52) return o;
-  }
-  return null;
-}
-function nearestPipe(){
-  for (const o of MAP[G.floor].objs){
-    if (o.kind === 'pipe' && dist(o.x*TILE+TILE/2, o.y*TILE+TILE/2, rat.x, rat.y) < 44) return o;
-  }
-  return null;
-}
-
-function useInteract(){
-  if (!G.running || G.over || G.inPipe) return;
-  const it = nearestItem();
-  if (it){ useItem(it); return; }
-  if (nearestPipe()){ usePipe(); return; }
-  if (G.inHole){ note('洞里待着挺舒服'); return; }
-}
-
-// 楼梯只响应脚步。跨层时角色已经在另一端的真实坐标上。
-function switchFloor(to){
-  if (to === G.floor) return;
-  const from = G.floor;
-  G.floor = to;
-  AU.emit('floor', { from, to });
-
-  // 管道不会搬走原层的猫。楼梯仅带走跟到身后的追击猫。
-  if (G.pursuit) CITYCATS.changeFloor(from,to);
-}
-
-// 两个口共享同一组平面坐标，只有真实爬到楼板时才切换碰撞层。
-function pipeRoute(o){
-  if(!o||o.kind!=='pipe'||o.broken||o.floor!==G.floor||G.inPipe||G.inHole||
-    G.inBuilding||G.fall||rat.stairway||rat.deck||BAYRAIL.active())return null;
-  const to=1-G.floor;
-  const exit=MAP[to].objs.find(p=>p.kind==='pipe'&&!p.broken&&p.pair===o.pair&&p.x===o.x&&p.y===o.y);
-  if(!exit)return null;
-  const x=(o.x+.5)*TILE,y=(o.y+.5)*TILE,d=dist(x,y,rat.x,rat.y),body=HERO3.active.body;
-  if(d>TILE*.98||!lineOfSight(rat.x,rat.y,x,y))return null;
-  const radius=body.waist*TILE;
-  if(CONTACT3.blocked(x,y,radius,to,body.height))return null;
-  const steps=Math.max(1,Math.ceil(d/(TILE*.1)));
-  for(let i=1;i<=steps;i++){
-    const k=i/steps;
-    if(CONTACT3.blocked(rat.x+(x-rat.x)*k,rat.y+(y-rat.y)*k,radius,G.floor,body.height))return null;
-  }
-  return {o,from:G.floor,to,x,y,initialX:rat.x,initialY:rat.y,align:.14+d/(TILE*4.8),
-    height:G.floor*FLOOR1_Y,elapsed:0,open:0};
-}
-function usePipe(o=nearestPipe()){
-  const route=pipeRoute(o);
-  if(!route||G.over||G3.catchState())return false;
-  G.pipe=route;G.inPipe=true;rat.pushed=null;
-  if(dist(route.x,route.y,rat.x,rat.y)>.1*TILE)rat.ang=Math.atan2(route.y-rat.y,route.x-rat.x);
-  rat.vx=rat.vy=rat.dashT=rat.slipT=0;
-  rat.sprinting=false;
-  sfx.pipeIn();
-  return true;
-}
-
 // 玩具、响铃和设备是玩家主动操作，可以引猫过街，仍需沿实际可走的路前进。
 function lureCat(c,x,y,duration){
   const path=G.pursuit ? findPath(c.x,c.y,x,y,c.floor,false,CITYCATS.forbidden) :
@@ -84,7 +9,7 @@ function lureCat(c,x,y,duration){
 }
 
 function useItem(it){
-  if (it.cd > 0) return;
+  if(!ItemStore.usable(it))return;
   it.flash = 1;
   const here = it.floor === G.floor;
   const affect = fn => {
@@ -154,8 +79,8 @@ function useItem(it){
         const type = it.id==='can'?pick(['fish','cheese','milk']):pick(['rice','cheese','milk']);
         const fx=it.x+rnd(-18,18),fy=it.y+26;
         const blocked=it.city && isBlockedAt(fx,fy,10);
-        G.foods.push({ x:blocked?it.x:fx, y:blocked?it.y:fy, type, floor:it.floor,
-                       born:0, pop:0, seed:Math.random()*TAU });
+        ItemStore.dropFood({ x:blocked?it.x:fx, y:blocked?it.y:fy, type, floor:it.floor,
+                       seed:Math.random()*TAU });
         addText(it.x, it.y-30, '开了 · 还剩'+it.left, '#e8c153', 12);
         ring(it.x, it.y, '#e8c153', 4, 26, 0.35);
         addNoise(6, it.x, it.y);
@@ -237,4 +162,3 @@ function useItem(it){
   }
   hud();
 }
-

@@ -192,7 +192,7 @@ const CityFixtures=(()=>{
           px=u;py=v;break;
         }
       }
-      G.foods.push({x:px,y:py,type:meal,floor:0,born:0,pop:0,seed:Math.random()*TAU});
+      ItemStore.dropFood({x:px,y:py,type:meal,floor:0,seed:Math.random()*TAU});
       addNoise(type==='trash'?16:7,x,y);
     } else if(['hydrant','fireCabinet','waterDispenser'].includes(type)){
       G.washT=Math.max(G.washT,7);

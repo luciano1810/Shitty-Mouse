@@ -190,9 +190,9 @@ const TideWorldSystems = (() => {
         fx = typeof rat !== 'undefined' ? rat.x : x;
         fy = typeof rat !== 'undefined' ? rat.y : y;
       }
-      G.foods.push({
+      ItemStore.dropFood({
         x: fx, y: fy, type, floor: G.floor || 0,
-        born: 0, pop: 0, seed: Math.random() * Math.PI * 2
+        seed: Math.random() * Math.PI * 2
       });
       added++;
     }

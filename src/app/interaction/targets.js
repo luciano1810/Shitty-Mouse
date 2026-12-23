@@ -11,10 +11,10 @@ function interactables(){
   const entrance=Burrow.focus();
   if(entrance)return [entrance];
   const rx = rat.x, ry = rat.y;
-  if (!G.inBuilding) _nearbySources(rx, ry, G.floor, out);
+  if (!G.inBuilding) ItemStore.nearby(rx, ry, G.floor, out);
   for (let i = 0; i < G.items.length; i++){
     const it = G.items[i];
-    if (it.floor !== G.floor || it.cd > 0) continue;
+    if (!ItemStore.usable(it)) continue;
     if (Math.abs(it.x - rx) > 320 || Math.abs(it.y - ry) > 320) continue;
     out.push({ kind:'item', ref:it, x:it.x, y:it.y, r:26, label:it.name });
   }

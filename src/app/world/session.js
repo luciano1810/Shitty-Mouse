@@ -28,7 +28,6 @@ const WorldManager=(()=>{
     for(const p of G.poops)Stains.resume(p);
   }
   function clearTarget(){
-    G.nearItem=G.nearStair=G.nearPipe=null;
     rat.hidden=0; rat.trail.length=0;
   }
   // 从门外或楼梯先看到这一层，首次踏入时再布置其他角色和道具。
@@ -41,7 +40,6 @@ const WorldManager=(()=>{
     return rooms.get(key).cats;
   }
   function enter(b,level,plan){
-    CityPopulation.rememberItems();
     const fromStreet=!outdoor;
     if(!outdoor) outdoor=capture();
     else rooms.set(currentFloor,capture());

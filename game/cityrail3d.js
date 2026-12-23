@@ -869,7 +869,7 @@ const BAYRAIL = (function(){
   function dropFood(n,food){
     food.x=n.x;food.y=n.y;
     attach(food,n.railCar,n.railStation,n.deckY);
-    transit.foods.push(food);
+    ItemStore.dropFood(food,transit.foods);
   }
   function liftAt(s){
     if(s.bayOrigin||bayInside(s))return bayCab;
@@ -934,8 +934,7 @@ const BAYRAIL = (function(){
         if(list===transit.poops){
           ageStain(o,dt);
         }else{
-          o.born+=dt;o.pop=Math.min(1,o.pop+dt*5);
-          if(dt && reachable(active,o) && Math.hypot(o.x-rat.x,o.y-rat.y)<18)eat(o,i,list);
+          if(ItemStore.tickFood(o,dt)&&dt&&reachable(active,o))eat(o,i,list);
         }
       }
     }

@@ -3,42 +3,23 @@
 // 街面来源也有 city 标记。按实际楼栋、楼层和货品辨认逛店目标，街面
 // 只索引可购物的柜台。一次行程仅查看附近街块，不遍历全城的配电柜等设施。
 const npcRetailStops=(()=>{
-  const bins=new Map(),shopKinds=new Set(['shelf','freezer','counter2','counter','island','coffee']);
-  let first,last,count=-1;
-  function index(span){
-    if(count===SOURCES.length&&first===SOURCES[0]&&last===SOURCES.at(-1))return;
-    bins.clear();
-    first=SOURCES[0];last=SOURCES.at(-1);count=SOURCES.length;
-    for(const src of SOURCES){
-      if(src.buildingId!=null)continue;
-      if(src.city ? src.owner?.type!=='foodStall' : !shopKinds.has(src.obj?.kind))continue;
-      const key=Math.floor(src.x/span)+4096*Math.floor(src.y/span);
-      if(!bins.has(key))bins.set(key,[]);
-      bins.get(key).push(src);
-    }
-  }
+  const shopKinds=new Set(['shelf','freezer','counter2','counter','island','coffee']);
   return (n,radius,marketOnly=false)=>{
     let best=null,minD2=(radius*TILE)**2;
     const room=G.inBuilding;
     function consider(src){
-      if(src.floor!==n.floor||src.stock<=0||src===n.lastStop||src.obj?.broken||src.owner?.broken||
-        src.owner?.destroyed||marketOnly&&!src.owner?.marketStock)return;
-      if(room&&(src.buildingId!==room.id||src.level!==room.level))return;
+      if(src.floor!==n.floor||src===n.lastStop||marketOnly&&!src.owner?.marketStock)return;
       const d2=(n.x-src.x)**2+(n.y-src.y)**2;
       if(d2>=minD2||d2<66**2)return;
       minD2=d2;best=src;
     }
     if(room){
       // 室内的模拟 floor 固定为 0，level 才是当前建筑的楼层。
-      for(const src of CITYGAME.current()?.citySources||[])consider(src);
+      for(const src of CITYGAME.current().citySources)if(ItemStore.searchable(src))consider(src);
     }else{
-      const span=12*TILE;
-      index(span);
-      const x=Math.floor(n.x/span),y=Math.floor(n.y/span),r=Math.ceil(radius/12);
-      for(let j=y-r;j<=y+r;j++)for(let i=x-r;i<=x+r;i++){
-        const list=bins.get(i+j*4096);
-        if(list)for(const src of list)consider(src);
-      }
+      ItemStore.outside(n.x,n.y,radius*TILE,src=>{
+        if(src.city?src.owner?.type==='foodStall':shopKinds.has(src.obj?.kind))consider(src);
+      });
     }
     return best&&{x:best.x,y:best.y,id:best,source:true,ref:best.obj||best.owner,action:n.routine?.action||'browse'};
   };
@@ -123,7 +104,7 @@ function npcStroll(n,dt){
     n.restT-=dt;n.vx*=Math.exp(-10*dt);n.vy*=Math.exp(-10*dt);
     if(n.restDuration && n.restT>0 && !n.seesRat && !n.alarm && !n.listening){
       const g=n.interest;
-      if(g && (g.ref?.broken || g.ref?.destroyed || g.source && !SOURCES.includes(g.id))){
+      if(g && (g.ref?.broken || g.ref?.destroyed || g.source && !ItemStore.registered(g.id))){
         n.restT=0;n.activity=null;return;
       }
       n.activityPhase=1-n.restT/n.restDuration;

@@ -90,9 +90,7 @@ const Chapter910SailFinale=(()=>{
     });
     if(rep)tankActors.push(rep);
     if(gd)tankActors.push(gd);
-    if(Array.isArray(G.foods)&&typeof makeFood==='function'){
-      G.foods.push(makeFood('banana',(TANK_SPOT.x-1.6)*T,(TANK_SPOT.z+2.6)*T,0));
-    }
+    ItemStore.gift('banana',(TANK_SPOT.x-1.6)*T,(TANK_SPOT.z+2.6)*T,0);
     tankBuilt=true;
   }
 

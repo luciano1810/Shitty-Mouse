@@ -78,7 +78,8 @@ const Interactions=(()=>{
     const r=t.ref;
     if(r?.broken||r?.gone||r?._removed||r?.dead||r?.owner?.broken)return false;
     if(t.kind==='ebike')return !r.retired&&!r.crashed;
-    if(t.kind==='item')return !(r.cd>0)&&G.items.includes(r);
+    if(t.kind==='item')return ItemStore.usable(r)&&G.items.includes(r);
+    if(t.kind==='source')return ItemStore.searchable(r);
     if(t.kind==='npc')return !r.rail&&G.npcs.includes(r);
     return true;
   }

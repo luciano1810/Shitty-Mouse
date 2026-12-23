@@ -50,55 +50,6 @@ const CITYGAME = (function(){
     k: 0, target: 0, near: false
   };
 
-  /* 新城可交互内容：室内容器 + 街上售货机/小吃摊/垃圾桶/货箱。
-     都复用模拟层现有的 SOURCES/searchSource/finishSearch，所以会真的掉食物。 */
-  const CITY_SRC_KINDS = {
-    workstation:{label:'工位抽屉',loot:['coffee','cheese','glow'],stock:2,noise:6},
-    meeting:   {label:'会议茶点',loot:['rice','coffee','milk','cheese'],stock:3,noise:5},
-    files:     {label:'档案柜',loot:['glow','cheese'],stock:2,noise:11},
-    fridge:    { label: '冰箱',     loot: ['milk','cheese','fish','chili','soda','ice','durian'], stock: 6, noise: 9 },
-    freezer:   { label: '冷柜',     loot: ['ice','fish','cheese','glow','milk','soda'], stock: 6, noise: 9 },
-    shelf:     { label: '货架',     loot: ['cheese','milk','chili','glow','coffee','rice','fish','banana','rainbow','soda'], stock: 7, noise: 9 },
-    counter:   { label: '柜台',     loot: ['rice','milk','cheese','banana','ice'], stock: 5, noise: 8 },
-    minibar:   { label: '迷你吧',   loot: ['coffee','chili','milk','soda','ice'], stock: 5, noise: 7 },
-    locker:    { label: '储物柜',   loot: ['cheese','glow','milk'], stock: 5, noise: 10 },
-    reception: { label: '前台',     loot: ['cheese','milk','glow'], stock: 5, noise: 8 },
-    hoststand: { label: '迎宾台',   loot: ['cheese','milk'], stock: 4, noise: 7 },
-    server:    { label: '服务器机柜', loot: ['glow','glow','cheese'], stock: 4, noise: 14 },
-    rack:      { label: '机架',     loot: ['glow','cheese','milk'], stock: 4, noise: 13 },
-    crate:     { label: '货箱',     loot: ['cheese','milk','chili','glow'], stock: 5, noise: 12 },
-    boxes:     { label: '纸箱',     loot: ['cheese','milk','glow'], stock: 4, noise: 10 },
-    pallet:    { label: '货盘',     loot: ['cheese','milk','chili'], stock: 5, noise: 11 },
-    tank:      { label: '储罐',     loot: ['glow','milk','glow'], stock: 3, noise: 15 },
-    luggage:   { label: '行李',     loot: ['rice','milk','glow'], stock: 3, noise: 9 },
-    desk:      { label: '办公桌',   loot: ['cheese','glow','milk'], stock: 4, noise: 8 },
-    wardrobe:  { label: '衣柜',     loot: ['cheese','milk'], stock: 4, noise: 9 }
-  };
-
-  // 普通绿植、座椅等仍按原用途交互。只有店面正中的货品会带独立库存。
-  const SHOP_SRC_KINDS = {
-    planter:   { label:'花篮', loot:['milk','glow','cheese'],stock:3,noise:5 },
-    weights:   { label:'健身包',loot:['milk','chili','cheese'],stock:3,noise:9 },
-    treadmill: { label:'置物托盘',loot:['milk','glow'],stock:3,noise:6 },
-    bench:     { label:'遗落的零食',loot:['cheese','milk','chili'],stock:4,noise:7 }
-  };
-  const STREET_SRC_KINDS = {
-    utilityCabinet: { label:'配电柜',loot:['glow','cheese'],stock:2,noise:15 },
-    parcelLocker: { label:'快递柜',loot:['chili','cheese','milk'],stock:3,noise:9 },
-    drawerUnit: { label:'抽屉柜',loot:['cheese','milk'],stock:2,noise:5 },
-    vendingMachine: { label: '自动售货机', loot: ['coffee','milk','rice','cheese','soda','ice'], stock: 4, noise: 8 },
-    foodStall:      { label: '小吃摊',     loot: ['fish','rice','chili','cheese','milk','banana','durian','rainbow','ice'], stock: 5, noise: 10 },
-    dumpsterBin:    { label: '大型垃圾箱', loot: ['cheese','milk','chili','fish','banana','durian'], stock: 6, noise: 16 },
-    trash:          { label: '垃圾桶',     loot: ['cheese','milk','chili'], stock: 3, noise: 13 },
-    newspaperBox:   { label: '报箱',       loot: ['cheese','glow'], stock: 2, noise: 8 },
-    crate:          { label: '货箱',       loot: ['cheese','milk','glow'], stock: 4, noise: 12 },
-    barrel:         { label: '油桶',       loot: ['cheese','milk'], stock: 3, noise: 12 },
-    container:      { label: '集装箱',     loot: ['fish','milk','glow','chili','rice','coffee'], stock: 6, noise: 14 }
-  };
-
-  const streetSources = [];
-  const floorSources = new Map();
-
   function warn(msg, e){
     try { console.warn('[city3d] ' + msg, e || ''); } catch (_){}
   }
@@ -864,111 +815,6 @@ const CITYGAME = (function(){
   }
 
   /* ---------- 可交互内容 ---------- */
-  function removeCitySources(){
-    if (!current || !current.citySources) return;
-    for (const src of current.citySources){
-      const i = (typeof SOURCES !== 'undefined') ? SOURCES.indexOf(src) : -1;
-      if (i >= 0) SOURCES.splice(i, 1);
-    }
-    current.citySources = [];
-  }
-
-  function installCitySources(plan, building, level){
-    if (!current || !plan || !plan.objs) return;
-    const key = building.id+':'+level;
-    if (floorSources.has(key)){
-      current.citySources=floorSources.get(key).filter(s=>!CITYDAMAGE.destroyed(s.wreckKey));
-      SOURCES.push(...current.citySources);
-      return;
-    }
-    const list = [];
-    let n = 0;
-    for (const o of plan.objs){
-      if(o.broken||plan.bayPoints?.some(a=>a.key&&a.object===o))continue;
-      if(plan.work && ['server','tank','rack'].includes(o.kind))continue;
-      const m = (o.store && SHOP_SRC_KINDS[o.kind]) || CITY_SRC_KINDS[o.kind];
-      if (!m) continue;
-      if (n++ >= 18) break;
-      const x = (o.centerX ?? o.x + Math.max(1, o.w || 1) / 2) * TILE;
-      const y = (o.centerZ ?? o.y + Math.max(1, o.h || 1) / 2) * TILE;
-      const src = {
-        key: 'city-' + (building.id || 'b') + '-' + level + '-' + o.kind + '-' + n,
-        store: o.store, label: o.store ? o.store+' · '+m.label : m.label,
-        floor: 0,
-        tx: Math.floor(x / TILE), ty: Math.floor(y / TILE),
-        x: x, y: y,
-        stock: m.stock,
-        per: m.loot.slice(),
-        loot: m.loot.slice(),
-        searchTime: 0.55,
-        noise: m.noise,
-        open: 0, searching: 0,
-        city: true, buildingId: building.id, level: level, wreckKey:o.wreckKey,
-        box:window.CONTACT3?.sourceBox(o) || { x0:o.x*TILE, y0:o.y*TILE, x1:(o.x+(o.w||1))*TILE, y1:(o.y+(o.h||1))*TILE }
-      };
-      list.push(src);
-    }
-    if (typeof SOURCES !== 'undefined'){
-      for (const src of list) SOURCES.push(src);
-    }
-    floorSources.set(key,list);
-    current.citySources = list;
-  }
-
-  function buildStreetSources(){
-    if (streetSources.length) return;
-    if (typeof CP3 === 'undefined' || !CP3._debug || !CP3._debug.items) return;
-    // 街具中心用于高亮，可接近的位置由摆放时的占地和朝向决定。
-    // 对有明确动作的物件全部登记，货场里的成堆货箱每堆保留一个翻找点。
-    const anchors=CP3.interactables();
-    const positions=anchors.filter(a=>STREET_SRC_KINDS[a.type]);
-    // 公园和车站的桶按材质合批，直接用成品模型的边界选取和寻路。
-    for(const owner of CITYPARTS.searchable){
-      const b=owner.box,x=(b.x0+b.x1)/2,z=(b.z0+b.z1)/2;
-      positions.push({owner,id:owner.type+'-'+x+','+z,type:owner.sourceKind,
-        x,z,cx:x,cz:z,width:b.x1-b.x0,depth:b.z1-b.z0});
-    }
-    const cargo=new Set();
-    for(const it of CP3._debug.items){
-      if(!['crate','barrel','container'].includes(it.type))continue;
-      const key=it.type+'|'+Math.floor(it.x/5)+','+Math.floor(it.z/5);
-      if(cargo.has(key))continue;
-      const turn=Math.abs(Math.cos(it.rot||0))<.5;
-      const hx=(turn?it.fd:it.fw)/2, hz=(turn?it.fw:it.fd)/2;
-      for(const [u,v] of [[hx+.5,0],[0,hz+.5],[-hx-.5,0],[0,-hz-.5]]){
-        const x=it.x+u,z=it.z+v;
-        const cell=(city._ground[Math.floor(z)]||[])[Math.floor(x)];
-        if(!['y','c','g','z','a'].includes(cell))continue;
-        positions.push({owner:it,id:key,type:it.type,x,z,cx:it.x,cz:it.z,width:it.fw,depth:it.fd,rot:it.rot});
-        cargo.add(key);
-        break;
-      }
-    }
-    for(const it of positions){
-      const m=it.owner?.marketStock||STREET_SRC_KINDS[it.type];
-      const turn=Math.abs(Math.cos(it.rot||0))<.5;
-      const hx=(turn?it.depth:it.width)/2, hz=(turn?it.width:it.depth)/2;
-      streetSources.push({
-        key:'street-'+it.id, owner:it.owner, label:m.label, floor:0,
-        tx:Math.floor(it.x),ty:Math.floor(it.z), x:it.x*TILE,y:it.z*TILE,
-        box:{x0:(it.cx-hx)*TILE,y0:(it.cz-hz)*TILE,x1:(it.cx+hx)*TILE,y1:(it.cz+hz)*TILE},
-        capacity:m.stock, stock:m.stock, per:m.loot.slice(), loot:m.loot.slice(),
-        searchTime:.5, noise:m.noise, open:0, searching:0, city:true
-      });
-    }
-    ensureStreetSources();
-  }
-
-  function ensureStreetSources(){
-    if (typeof SOURCES === 'undefined') return;
-    const savedSources=new Set(SOURCES);
-    for (const src of streetSources){
-      if (src.owner?.broken || savedSources.has(src)) continue;
-      src.stock=src.capacity; src.loot=src.per.slice(); src.open=src.searching=0;
-      SOURCES.push(src);
-    }
-  }
-
   function pitchY(){return current?.building?.floorHeight||FLOOR_H;}
   function floorAt(level){
     if(!current?.plan.newBay)return (level-(current?.building.streetLevel||0))*pitchY();
@@ -1041,7 +887,7 @@ const CITYGAME = (function(){
   function applyFloorState(building, level, plan, grid, built, opts){
     const old = current;
     if(root)TIDE_FRAME.street(root,!!building.airport);
-    removeCitySources();
+    CitySources.leave(current);
     if (old && old.built && old.built !== built) rooms.put(old.building, old.level, old.plan, old.built, old.grid);
     MAP[0] = {
       grid: (grid && grid.grid) ? grid.grid : grid,
@@ -1066,7 +912,7 @@ const CITYGAME = (function(){
     };
     window.CONTACT3?.setRoom(plan);
     if(!ride)parkLift();
-    installCitySources(plan, building, level);
+    CitySources.install(current,plan,building,level);
     if (built && built.group) built.group.visible = true;
     if (built && built.setVisible) { try { built.setVisible(true); } catch (e){} }
     // 旧层已经释放，灯光数保持不变，沿用相同的材质着色程序。
@@ -1305,7 +1151,7 @@ const CITYGAME = (function(){
       ? { x: current.building.entrance.wx??(current.building.entrance.x+.5)*TILE,
           y: current.building.entrance.wz??(current.building.entrance.y+.5)*TILE }
       : null;
-    removeCitySources();
+    CitySources.leave(current);
     if (climb){
       for(const layer of climb.proxies||[])layer.visible=true;
       if(climb.preview)climb.preview.visible=true;
@@ -1760,7 +1606,7 @@ const CITYGAME = (function(){
       try { CR3.setBridgeDistance(172); } catch (e){}
     }
     CITYPARTS.commit();
-    buildStreetSources();
+    CitySources.street(city);
     WRECK3.build(scene);
     TIDE_WRECKAGE.prepare(scene);
     CITYBREACH.build(scene);
@@ -2301,16 +2147,9 @@ const CITYGAME = (function(){
     const door=api.doorTarget();
     if(door)out.push(door);
     /* 室内可翻的冰箱/货架/柜台/储物柜/机柜/行李…… */
-    if (current.citySources){
-      for (const src of current.citySources){
-        if (src.stock <= 0) continue;
-        if (Math.hypot(src.x - rat.x, src.y - rat.y) > 300) continue;
-        out.push({
-          kind: 'source', ref: src,
-          x: src.x, y: src.y, r: 34,
-          label:src.label
-        });
-      }
+    for(const src of current.citySources){
+      if(!ItemStore.searchable(src)||Math.hypot(src.x-rat.x,src.y-rat.y)>300)continue;
+      out.push({kind:'source',ref:src,x:src.x,y:src.y,r:34,label:src.label});
     }
     /* 室内可交互物（咖啡柜台 / 报刊架 / 充电宝 / 前台铃……） */
     if (typeof CITYACT !== 'undefined' && CITYACT.listIndoor){
@@ -2379,7 +2218,7 @@ const CITYGAME = (function(){
   api.afterReset = function(){
     if(root)TIDE_FRAME.street(root,false);
     rat.deck=null;
-    floorSources.clear();
+    CitySources.reset();
     forgetDoor();opened.clear();rooms.clear();
     if (typeof CITYUI !== 'undefined'){
       CITYUI.setIndoor(null);
@@ -2391,7 +2230,7 @@ const CITYGAME = (function(){
     passagePiles.clear();
     lift=null;liftStops.clear();
     if (G.inBuilding || current){
-      removeCitySources();
+      CitySources.leave(current);
       if (current && current.built) disposeBuilt(current.built);
       if (ride?.built && ride.built!==current?.built) disposeBuilt(ride.built);
       if (climb?.built && climb.built!==current?.built) disposeBuilt(climb.built);
@@ -2414,7 +2253,7 @@ const CITYGAME = (function(){
     }
     CITYDAMAGE.reset();TIDE_AIRPORT.reset();TIDE_ISLES.reset();TIDE_MARINA.reset();G.newBay=null;
 
-    ensureStreetSources();
+    CitySources.ensure();
   };
 
   api.listBuildings = function(){

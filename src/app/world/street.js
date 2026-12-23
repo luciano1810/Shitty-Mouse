@@ -22,8 +22,7 @@ const StreetScene=(()=>{
     function dropFood(x,y,type){
       if(G.foods.length>=foodLimit)return null;
       const f={x,y,type,floor:G.floor,fresh:1,t:0,vx:(Math.random()-.5)*scatter,vy:(Math.random()-.5)*scatter};
-      G.foods.push(f);
-      return f;
+      return ItemStore.dropFood(f);
     }
     function addFX(mesh,life,tick){
       const root=group();

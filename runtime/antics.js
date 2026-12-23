@@ -277,7 +277,7 @@ const Antics=(()=>{
     n.carries=false;n.dropped=true;
     const x=n.x+Math.cos(a)*10,y=n.y+Math.sin(a)*10;
     const spot=isBlockedAt(x,y,4)?n:{x,y};
-    G.foods.push({x:spot.x,y:spot.y,floor:n.floor,type:'cheese',sandwich:true,since:G.t,born:0,pop:0,seed:n.seed||0});
+    ItemStore.dropFood({x:spot.x,y:spot.y,floor:n.floor,type:'cheese',sandwich:true,since:G.t,seed:n.seed||0});
   }
   function sandwich(f){
     const {addPart,boxG,meshOf,matBody,makeModel}=RIG,parts=[];

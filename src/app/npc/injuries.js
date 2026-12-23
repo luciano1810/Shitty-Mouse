@@ -17,7 +17,7 @@ function npcDropFood(n, spread, gift){
   const type = n.carry || 'cheese';
   const food={
     x: n.x + rnd(-s, s), y: n.y + rnd(-s*0.7, s),
-    type, floor: n.floor, born: 0, pop: 0, seed: Math.random()*TAU
+    type, floor: n.floor, seed: Math.random()*TAU
   };
   if (!gift && !n.rail && !n.burning && !n.dead){
     food.owner = n;
@@ -25,7 +25,7 @@ function npcDropFood(n, spread, gift){
     n.droppedFood = food;
     n.recoveringFood = false;
   }
-  if(n.rail)BAYRAIL.dropFood(n,food);else G.foods.push(food);
+  if(n.rail)BAYRAIL.dropFood(n,food);else ItemStore.dropFood(food);
   addText(n.x, n.y - 26, '东西掉了', '#ffe0a8', 12);
   if (FOOD[type]){
     ring(n.x, n.y, FOOD[type].hex, 5, 30, 0.35);

@@ -93,9 +93,7 @@ const Chapter78PortCape=(()=>{
       });
       if(ph)wetlandActors.push(ph);
     }
-    if(Array.isArray(G.foods)&&typeof makeFood==='function'){
-      G.foods.push(makeFood('banana',(WETLAND.x-1.2)*T,(WETLAND.z+0.2)*T,0));
-    }
+    ItemStore.gift('banana',(WETLAND.x-1.2)*T,(WETLAND.z+0.2)*T,0);
     wetlandBuilt=true;
   }
 
@@ -231,7 +229,7 @@ const Chapter78PortCape=(()=>{
       }
       const gd=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'guard',name:'冷库巡检保镖',ai:'story_guard',x:(mx+2.2)*T,y:(mz+0.4)*T,ang:PI,seed:7209,guardReach:8.5*T,guardChaseSpeed:2.35*T,guardAlertLine:'SHITTY MOUSE 摸进冷库了！守住帝王蟹水箱！！',idleLines:['严防老鼠靠近帝王蟹水箱！']});
       if(gd){roomStage.actors.push(gd);roomStage.guards.push(gd);}
-      if(Array.isArray(G.foods)&&typeof makeFood==='function')G.foods.push(makeFood('fish',(mx-2.0)*T,(mz+0.6)*T,0));
+      ItemStore.gift('fish',(mx-2.0)*T,(mz+0.6)*T,0);
     }else if(info.key==='cryo'){
       for(let i=0;i<2;i++){
         const gd=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'guard',name:'冷链保镖',ai:'story_guard',x:(mx+(i===0?-1.9:1.9))*T,y:(mz+1.1)*T,ang:PI/2,seed:7301+i,guardReach:8.5*T,guardChaseSpeed:2.35*T,guardAlertLine:'不许那只老鼠碰零下30℃主阀！！',idleLines:['守住冷链主阀，绝不能泄压结冰！']});

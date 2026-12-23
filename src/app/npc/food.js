@@ -42,7 +42,7 @@ function npcRecoverFood(n,dt){
   }
   npcLook(n,f.x,f.y,.45,.3);
   if(d<=22){
-    G.foods.splice(idx,1);
+    ItemStore.take(f,G.foods,idx);
     n.carries=true;n.dropped=false;n.carry=f.type;
     n.droppedFood=null;n.recoveringFood=false;
     n.bubble={txt:pick(['吹吹还能吃','捡回来了！','还好没被叼走']),life:1.7,max:1.7};

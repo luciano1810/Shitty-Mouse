@@ -151,11 +151,9 @@ const Chapter3CBD=(()=>{
       }
     }
     // 广场点心桌旁放免费香蕉/榴莲/辣椒，方便进广场直接开演！
-    if(Array.isArray(G.foods)&&typeof makeFood==='function'){
-      G.foods.push(makeFood('durian',(px+1.6)*T,(pz+0.35)*T,0));
-      G.foods.push(makeFood('banana',(px-1.6)*T,(pz+0.35)*T,0));
-      G.foods.push(makeFood('chili',(px+0.8)*T,(pz+0.55)*T,0));
-    }
+    ItemStore.gift('durian',(px+1.6)*T,(pz+0.35)*T,0);
+    ItemStore.gift('banana',(px-1.6)*T,(pz+0.35)*T,0);
+    ItemStore.gift('chili',(px+0.8)*T,(pz+0.55)*T,0);
   }
 
   function triggerPlazaRibbon(via='use'){
@@ -346,10 +344,8 @@ const Chapter3CBD=(()=>{
       }
       const g1=spawnUnified(roomStage.owner,{indoor:true,baseKind:'guard',look:'guard',name:'路演保安',ai:'story_guard',aggroR:11*T,x:(mx+2.1)*T,y:(mz+0.6)*T,ang:PI,seed:3320,disruptLines:['抓住那只大老鼠！！别让它碰复印机和路演屏！！']});
       if(g1)roomStage.guards.push(g1);
-      if(Array.isArray(G.foods)&&typeof makeFood==='function'){
-        G.foods.push(makeFood('durian',(mx+1.2)*T,(mz+0.4)*T,0));
-        G.foods.push(makeFood('chili',(subX+1.0)*T,subZ*T,0));
-      }
+      ItemStore.gift('durian',(mx+1.2)*T,(mz+0.4)*T,0);
+      ItemStore.gift('chili',(subX+1.0)*T,subZ*T,0);
     }else if(siteKey==='mall'){
       for(let i=0;i<4;i++){
         const n=spawnUnified(roomStage.owner,{indoor:true,baseKind:'shopper',look:i%2?'shopper':'elder',ai:'queue_mob',x:(mx-1.6+i*1.05)*T,y:(mz+1.2)*T,ang:-PI/2,seed:3410+i,idleLines:['九千九买个防鼠黄金盒，真管用吗？'],disruptLines:['防鼠盒里都能钻出大老鼠？！退钱！！']});
@@ -359,11 +355,9 @@ const Chapter3CBD=(()=>{
         const gd=spawnUnified(roomStage.owner,{indoor:true,baseKind:'guard',look:'guard',name:'快闪展保安',ai:'story_guard',aggroR:12*T,x:(mx+(i?2.2:-2.2))*T,y:(mz+0.3)*T,ang:i?PI:0,seed:3420+i,disruptLines:['站住！！这盒值九千九！！']});
         if(gd)roomStage.guards.push(gd);
       }
-      if(Array.isArray(G.foods)&&typeof makeFood==='function'){
-        G.foods.push(makeFood('banana',(mx-1.4)*T,(mz+0.4)*T,0));
-        G.foods.push(makeFood('durian',(mx+1.4)*T,(mz+0.4)*T,0));
-        G.foods.push(makeFood('soda',mx*T,(mz+1.9)*T,0));
-      }
+      ItemStore.gift('banana',(mx-1.4)*T,(mz+0.4)*T,0);
+      ItemStore.gift('durian',(mx+1.4)*T,(mz+0.4)*T,0);
+      ItemStore.gift('soda',mx*T,(mz+1.9)*T,0);
     }else if(siteKey==='hotel'){
       const groom=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'groom',name:'保险高管新郎',ai:'boss_lecture',x:(mx-0.5)*T,y:(mz-1.0)*T,ang:PI/2,seed:3501,idleLines:['感谢各位来宾！我司连续七年零鼠患，今日双喜临门！'],disruptLines:['我的三层婚礼蛋糕！！我的西装全糊了！！']});
       const bride=spawnUnified(roomStage.owner,{indoor:true,baseKind:'walker',look:'bride',name:'新娘',ai:'queue_mob',x:(mx+0.6)*T,y:(mz-1.0)*T,ang:PI/2,seed:3502,idleLines:['亲爱的，你确定这里绝对没有老鼠吧？'],disruptLines:['啊！！大老鼠跳进蛋糕里了！！我不结了！！']});
@@ -373,11 +367,9 @@ const Chapter3CBD=(()=>{
         const n=spawnUnified(roomStage.owner,{indoor:true,baseKind:'shopper',look:i%2?'shopper':'worker',ai:'seated_victim',seated:true,x:(mx-1.8+i*1.2)*T,y:(mz+1.3)*T,ang:-PI/2,seed:3510+i,idleLines:['这喜宴菜色不错，来点辣椒！'],disruptLines:['新郎一头栽进蛋糕塔里了！！快发同城群！！']});
         if(n)roomStage.actors.push(n);
       }
-      if(Array.isArray(G.foods)&&typeof makeFood==='function'){
-        G.foods.push(makeFood('chili',(mx+1.5)*T,(mz-0.2)*T,0));
-        G.foods.push(makeFood('durian',(mx-1.5)*T,(mz-0.2)*T,0));
-        G.foods.push(makeFood('cheese',mx*T,(mz+0.6)*T,0));
-      }
+      ItemStore.gift('chili',(mx+1.5)*T,(mz-0.2)*T,0);
+      ItemStore.gift('durian',(mx-1.5)*T,(mz-0.2)*T,0);
+      ItemStore.gift('cheese',mx*T,(mz+0.6)*T,0);
     }else if(siteKey==='tower'){
       const dir=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'boss',name:'大屏总导播',ai:'boss_lecture',x:mx*T,y:(mz-1.2)*T,ang:PI/2,seed:3601,idleLines:['保持八十万广告全屏输出！绝不能切错信号！'],disruptLines:['谁按的切播键！！全城 12 米大屏全变成鼠臀特写了！！']});
       if(dir)roomStage.actors.push(dir);
@@ -389,10 +381,8 @@ const Chapter3CBD=(()=>{
         const gd=spawnUnified(roomStage.owner,{indoor:true,baseKind:'guard',look:'guard',name:'导播厅保安',ai:'story_guard',aggroR:13*T,x:(mx+(i?2.1:-2.1))*T,y:(mz+0.2)*T,ang:i?PI:0,seed:3620+i,disruptLines:['拦住它！！千万别让它踩上大屏导播台！！']});
         if(gd)roomStage.guards.push(gd);
       }
-      if(Array.isArray(G.foods)&&typeof makeFood==='function'){
-        G.foods.push(makeFood('banana',(subX+0.9)*T,subZ*T,0));
-        G.foods.push(makeFood('durian',(mx+1.6)*T,(mz+1.1)*T,0));
-      }
+      ItemStore.gift('banana',(subX+0.9)*T,subZ*T,0);
+      ItemStore.gift('durian',(mx+1.6)*T,(mz+1.1)*T,0);
     }
   }
 

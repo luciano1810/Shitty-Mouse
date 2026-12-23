@@ -339,9 +339,9 @@ const TideStreetEcology = (() => {
     // 在高处遮雨棚/台面放一份稀有食材（鼓励玩家跳上去探索/空投！）
     if (!vig.highFoodSpawned && vig.def.highFood && hash2(vig.tx * 7, vig.tz * 13) < 0.42 && Array.isArray(G.foods) && G.foods.length < 90) {
       vig.highFoodSpawned = true;
-      G.foods.push({
+      ItemStore.dropFood({
         x: vig.x, y: vig.y, type: vig.def.highFood, floor: 0,
-        born: 0, pop: 0, seed: hash2(vig.tx, vig.tz) * Math.PI * 2,
+        seed: hash2(vig.tx, vig.tz) * Math.PI * 2,
         elevatedY: vig.platforms[vig.platforms.length - 1]?.top || 0
       });
     }

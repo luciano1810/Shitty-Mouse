@@ -1,7 +1,6 @@
 // 现有日程、岗位、服装和室内陈设。只有街区或房间首次激活时布置。
 const CityPopulation=(()=>{
   const {SIDE}=DistrictPopulation;
-  let templates;
   const publicLife = {
     residential: [['elder','walker','kid','courier'], ['yarn','toy','slipper','boots']],
     commercial:  [['shopper','chef','courier','staff'], ['pot','box','pfan','can']],
@@ -13,17 +12,6 @@ const CityPopulation=(()=>{
   const cellDistance = (p,x,z) => Math.hypot(p.x+.5-x,p.y+.5-z);
   const choose = (list,random) => list[Math.floor(random()*list.length)];
 
-  function rememberItems(){
-    if (!templates) templates = new Map(G.items.map(it=>[it.id,{...it}]));
-  }
-  function placeItem(id,p){
-    const it = templates.get(id);
-    if (!it) return;
-    const obj = {...it, city:true, x:(p.x+.5)*TILE, y:(p.y+.5)*TILE,
-      tx:p.x, ty:p.y, floor:0, cd:0, flash:0, state:0 };
-    G.items.push(obj);
-    return obj;
-  }
   function person(kind,p,random){
     const n = spawnNPC(kind,p.x,p.y,{seed:Math.floor(random()*4294967296)});
     n.cityHome = p;
@@ -186,8 +174,7 @@ const CityPopulation=(()=>{
     const give = id => {
       if(!spots.length || used.has(id)) return;
       used.add(id);
-      const it = placeItem(id,spots.shift());
-      if(it) group.items.push(it);
+      group.items.push(Equipment.place(id,spots.shift()));
     };
     give(seed%2?'can':'box');
     const crowd = zone && ['commercial','downtown'].includes(zone.kind);
@@ -581,8 +568,8 @@ const CityPopulation=(()=>{
     for(const id of new Set(ids.slice(0,free.length>=66?3:2))){
       p=take(1.6);
       if(p){
-        const obj=placeItem(id,p);
-        if(obj && id==='bell' && plan.ceilY!=null) obj.ceilH=plan.ceilY-plan.floorY;
+        const obj=Equipment.place(id,p);
+        if(id==='bell' && plan.ceilY!=null) obj.ceilH=plan.ceilY-plan.floorY;
       }
     }
     const kinds=home?['elder','kid']:shop?['chef','shopper','staff']:['staff','guard','commuter'];
@@ -614,7 +601,7 @@ const CityPopulation=(()=>{
     if(plan.airport)TIDE_STAFF.inside(plan);
   }
   function reset(){
-    placeGrid=null;placeCount=-1;templates=null;
+    placeGrid=null;placeCount=-1;
   }
-  return {reset,isOld,populate,stockRoom,rememberItems};
+  return {reset,isOld,populate,stockRoom};
 })();

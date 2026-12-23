@@ -472,8 +472,8 @@ const Pranks=(()=>{
       const q=step(o,angle,T*(.55+i%3*.28));
       if(!open(q,6)||!visible(o,q)){q.x=o.x;q.y=o.y;}
       if(!open(q,4)||!visible(rat,q))continue;
-      G.foods.push({...q,floor:G.floor,type:['cheese','milk','rice','coffee','fish'][i%5],
-        born:0,pop:0,seed:now()+i});
+      ItemStore.dropFood({...q,floor:G.floor,type:['cheese','milk','rice','coffee','fish'][i%5],
+        seed:now()+i});
     }
   }
   function vend(o){
@@ -515,7 +515,7 @@ const Pranks=(()=>{
     });
     world.landings=world.landings.filter(e=>{
       if(now()<e.at)return true;
-      if(open(e.target,5))G.foods.push({...e.target,type:e.i%2?'milk':'coffee',floor:G.floor,born:0,pop:0,seed:e.i});
+      if(open(e.target,5))ItemStore.dropFood({...e.target,type:e.i%2?'milk':'coffee',floor:G.floor,seed:e.i});
       return false;
     });
   }

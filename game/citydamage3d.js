@@ -134,12 +134,7 @@ const CITYDAMAGE=(()=>{
     }
   }
   function detach(o,fromRat){
-    for(let i=SOURCES.length-1;i>=0;i--){
-      const s=SOURCES[i];
-      if(s.owner===o || s.obj===o || o.wreckKey && o.wreckKey===s.wreckKey){
-        s.stock=0;s.searching=0;SOURCES.splice(i,1);
-      }
-    }
+    ItemStore.detach(o);
     if(o.__act)o.anim=null;
     if(o.family==='loose'){heatedDrums.delete(o);TideDynamics.destroy(o);}
     if(o.family==='site')SITE3.broken(o,fromRat);
@@ -435,7 +430,7 @@ const CITYDAMAGE=(()=>{
     if(o.family==='room'){
       o.solid=false;erase(plan,o);
     }
-    if(gear!==-1)G.items.splice(gear,1);
+    if(gear!==-1)ItemStore.take(o,G.items,gear);
     record(VALUATION3.kindFor(o,t),p,indirect,fromRat);
     finish(o,p,fromRat,indirect,realShards);
     return true;

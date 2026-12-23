@@ -7,7 +7,7 @@ function eventScene(){
   const nearby=(o,range)=>dist(o.x,o.y,rat.x,rat.y)<range*TILE;
   const local=(o,range)=>!transit && o.floor===G.floor && nearby(o,range);
   const cats=G.cats.filter(c=>local(c,10) && !c.dead && !c.onFire && c.stun<=0 && c.slideT<=0);
-  const foods=G.foods.filter(f=>local(f,6) && lineOfSight(rat.x,rat.y,f.x,f.y));
+  const foods=G.foods.filter(f=>f.deckY==null&&local(f,6) && lineOfSight(rat.x,rat.y,f.x,f.y));
   const walkers=transit || G.floor ? [] : G.npcs.filter(n=>!n.dead && !n.rail && !n.burning &&
     !n.launched && !['downed','slip','rage'].includes(n.state) && nearby(n,7) && lineOfSight(rat.x,rat.y,n.x,n.y));
   const people=walkers.filter(n=>n.carries && !n.dropped);
@@ -39,34 +39,9 @@ function canScatter(s){ return s.spots.length>=2; }
 function scatter(s,types){
   for (const type of types){
     const spot=s.spots.splice(Math.floor(Math.random()*s.spots.length),1)[0];
-    G.foods.push({...spot,type,floor:G.floor,born:0,pop:0,seed:rnd(0,TAU)});
+    ItemStore.dropFood({...spot,type,floor:G.floor,seed:rnd(0,TAU)});
     ring(spot.x,spot.y,FOOD[type].hex,4,32,.45);
   }
-}
-function feedGut(amount){ rat.gut=Math.min(CFG.gutMax,rat.gut+amount); }
-function refill(amount){ rat.stamina=Math.min(CFG.staminaMax,rat.stamina+amount); }
-function conceal(seconds){ rat.hidden=Math.max(rat.hidden,seconds); }
-function usePouch(){
-  if(rat.hero!=='hamster'||!rat.pouch||rat.gut>=CFG.gutEmpty)return;
-  feedGut(rat.pouch);rat.pouch=0;rat.usedPouchUntil=G.t+4;
-  addText(rat.x,rat.y-35,'取出存粮','#f1d997',14);
-}
-function eatIngredient(type,gain){
-  if(rat.hero==='hamster'&&!rat.pouch&&rat.gut>=CFG.gutMax*.6){
-    rat.pouch=Math.min(gain,CFG.eatGain);
-    feedGut(gain-rat.pouch);
-    addText(rat.x,rat.y-42,'存粮 +1','#f1d997',14);
-  }else feedGut(gain);
-  mixFood(type);
-  if(FOOD[type]?.energy){
-    refill(FOOD[type].energy);
-    rat.tired=Math.max(0,rat.tired-.25);
-  }
-  Casebook.event('taste',type);
-  Comedy.emit('eat',{kind:type});
-  G.evt?.onEat?.(gain);
-  questTick('eat');
-  if(BLENDS.includes(pooType()))questTick('recipe');
 }
 function eventHint(){
   const e=G.evt;
@@ -74,10 +49,6 @@ function eventHint(){
   const burst=rat.charging&&availablePoopForce()===1&&['gong','chargeback'].includes(e.id);
   const text=e.short||e.label.split(' · ').pop();
   return {text,burst,show:burst||e.dur-G.evtT<3.6};
-}
-function mixFood(type){
-  rat.gutTypes.push(type);
-  if (rat.gutTypes.length>2) rat.gutTypes.shift();
 }
 function stunLocalCats(x,y,range,seconds,except){
   if (eventTransit()) return;
@@ -180,7 +151,7 @@ const EVENTS = [
     onEat(){ rat.slack=rat.tired=rat.dazed=0; }},
   {id:'cracker',group:'food',label:'脆皮零食 · 每口都咔嚓作响',dur:13,when:hasSnack,onEat(){ addNoise(28,rat.x,rat.y); }},
   {id:'haul',group:'loot',label:'双层抽屉 · 翻找多掉一份',dur:15,when:hasStock,
-    onSearch(f){ G.foods.push({...f,type:pick(Object.keys(FOOD)),seed:rnd(0,TAU)}); }},
+    onSearch(f){ ItemStore.dropFood({...f,type:pick(Object.keys(FOOD)),seed:rnd(0,TAU)}); }},
   {id:'refund',group:'loot',label:'样品柜 · 翻找不扣库存',dur:13,when:hasStock,onSearch(f,src){ src.stock++; }},
   {id:'jack',group:'loot',label:'弹簧柜门 · 开柜会吓住附近的猫',dur:15,when:s=>hasStock(s)&&s.cats.length,
     onSearch(f){ stunLocalCats(f.x,f.y,5,2); }},

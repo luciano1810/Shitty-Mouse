@@ -1077,12 +1077,8 @@ const TideSewer = (() => {
       if (Math.hypot(lx - pk.lx, lz - pk.lz) < 1.15) {
         pk.taken = true;
         if (pk.mesh && root) root.remove(pk.mesh);
-        if (typeof eatFood === 'function') {
-          eatFood(pk.type, rat.x, rat.y);
-        } else {
-          rat.gut = Math.min(CFG.gutMax, (rat.gut || 0) + 34);
-          if (typeof addText === 'function') addText(rat.x, rat.y - 30, '吃下地下' + (pk.type === 'glow' ? '荧光菇！' : '奶酪！'), '#6fd8ac', 14);
-        }
+        feedGut(34);
+        addText(rat.x,rat.y-30,'吃下地下'+FOOD[pk.type].name+'！','#6fd8ac',14);
       }
     }
 

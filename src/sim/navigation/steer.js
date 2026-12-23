@@ -209,21 +209,11 @@ function useSpotFor(t, r){
 
 /* 食物源 → 它对应的容器矩形 */
 function sourceBox(src){
-  if(src.city) return src.box || null;
-  const objs = MAP[src.floor].objs;
-  for (const o of objs){
-    if (!o.src || o.src !== src.key) continue;
-    if (Math.abs(o.x + (o.w>>1) - src.tx) > 1) continue;
-    if (Math.abs(o.y + (o.h>>1) - src.ty) > 1) continue;
-    if(contactWorld.ready){
-      const rect=contactWorld.sourceBox(o);
-      if(rect)return rect;
-    }
-    return {
-      x0: o.x*TILE, y0: o.y*TILE,
-      x1: (o.x+o.w)*TILE, y1: (o.y+o.h)*TILE
-    };
-  }
-  return null;
+  const o=src.obj;
+  if(!o)return src.box||null;
+  return contactWorld.sourceBox(o)||{
+    x0:o.x*TILE,y0:o.y*TILE,
+    x1:(o.x+(o.w||1))*TILE,y1:(o.y+(o.h||1))*TILE
+  };
 }
 

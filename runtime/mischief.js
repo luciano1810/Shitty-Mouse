@@ -92,7 +92,7 @@ const Mischief=(()=>{
       addNoise(9,p.x,p.y);
     }else{
       text='行李箱里掉出奶酪';
-      G.foods.push({x:p.x,y:p.y,type:'cheese',floor:G.floor,born:0,pop:0,seed:rnd(0,TAU)});
+      ItemStore.dropFood({x:p.x,y:p.y,type:'cheese',floor:G.floor,seed:rnd(0,TAU)});
       sfx.click();
     }
     addText(p.x,p.y-46,text+' +¥'+fee,'#ffda91',15);

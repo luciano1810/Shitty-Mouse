@@ -15,7 +15,7 @@ function reset(){
   G.total = 0; G.slips = 0; G.chaos = 0;
   G.questsDone = 0; G.questHold = 0;
   G.floor = 0;
-  G.poops.length = 0; G.foods.length = 0; G.cats.length = 0; G.items.length = 0;
+  G.poops.length = 0; G.foods.length = 0; G.cats.length = 0;
   G.cars.length = 0;
   G.parts.length = 0; G.texts.length = 0; G.rings.length = 0;
   G.noise = 0; G.lamp = 0; G.lampOn = false; G.lampGlow = 0;
@@ -106,163 +106,9 @@ function reset(){
   rat.trail = [];
 
   buildSources();
-  buildItems();
+  Equipment.reset();
   buildNPCs();
 
   CrowdArea.reset();
   hud();
-}
-
-/* 食物来源：坐标跟着新地图走 */
-function buildSources(){
-  SOURCES.length = 0;
-
-  /* ---- 1) 地图上所有"能翻的容器"自动成为食物源 ----
-     住宅的冰箱/橱柜、超市的货架/冰柜、商场的柜台……
-     只要物件带 src 字段，就在它脚下生成一个可搜索点。
-     这样每一家都有吃的，而不是只有起点那一栋。 */
-  const walkObjs = (objs, floor) => {
-    for (const o of objs){
-      if (!o || o.broken) continue;
-      // 街道和住宅模板分别生成桶，按最终落地的物件登记，保留已有库存配置。
-      if (!o.src && ['trash','bin','dumpster'].includes(o.kind)){
-        o.src = o.kind === 'bin' ? 'bin' : 'outdoorBin';
-        o.stock ??= o.kind === 'dumpster' ? 8 : 3;
-      }
-      if (!o.src) continue;
-      const cx = o.x + Math.floor(o.w/2);
-      const cy = o.y + Math.floor(o.h/2);
-      const stock=o.loot||PANTRY[o.kind]||DEFAULT_LOOT;
-      SOURCES.push({
-        obj: o, key: o.src,
-        label: SOURCE_LABEL[o.kind] || '容器',
-        floor,
-        tx: cx, ty: cy,
-        x: cx*TILE + TILE/2,
-        y: cy*TILE + TILE/2,
-        stock: o.stock || 6,
-        per: [...stock],
-        searchTime: 0.55,
-        noise: 9,
-        open: 0, searching: 0,
-        loot: [...stock]
-      });
-    }
-  };
-  walkObjs(MAP[0].objs, 0);
-  walkObjs(MAP[1].objs, 1);
-
-  /* ---- 2) 一定有的几个"公共"来源（街上） ---- */
-  const extras = [
-    { key:'sewer', label:'排水口', floor:0, tx:4,  ty:25, stock:8,
-      per:['glow','glow','milk','glow','cheese'], searchTime:0.46, noise:2, open:1 }
-  ];
-  for (const d of extras){
-    SOURCES.push({ ...d,
-      x: d.tx*TILE+TILE/2, y: d.ty*TILE+TILE/2,
-      open: d.open || 0, searching: 0, loot:[...d.per] });
-  }
-}
-
-const DEFAULT_LOOT = ['cheese','cheese','milk','chili','glow','cheese','milk'];
-const PANTRY={
-  trash:['cheese','milk','chili'],
-  dumpster:['cheese','milk','chili','fish','glow','rice','coffee','milk'],
-  fridge:['milk','fish','soda','chili','ice','durian'],
-  freezer:['ice','milk','glow','soda','fish','chili'],
-  coffee:['banana','coffee','durian','rainbow','glow','rice'],
-  cabinet:['chili','rice','cheese','coffee','milk','rainbow'],
-  jar:['fish','chili','rice','cheese','glow','fish'],
-  desk:['coffee','cheese','milk','glow','rice','chili']
-};
-
-/* 容器类型 → 显示名 */
-const SOURCE_LABEL = {
-  trash:'垃圾桶', dumpster:'街边垃圾箱',
-  fridge: '冰箱', cabinet: '橱柜', bin: '垃圾桶', desk: '抽屉',
-  shelf: '货架', freezer: '冰柜', counter2: '柜台', island: '料理台',
-  coffee: '果盘', garden: '花池', atticShelf: '旧书架', atticChest: '旧衣柜',
-  jar: '腌菜罐', trunk: '旧木箱', gutter: '排水沟',
-  /* 下面这几个以前没写，界面上直接显示成"容器" —— 名字对不上物件。 */
-  bookshelf: '书架', counter: '料理台', washer: '洗衣机',
-  nightstand: '床头柜', boxes: '纸箱', crate: '木箱',
-  toybox: '玩具箱', deskL: '书桌', sideboard: '边柜', shoerack: '鞋柜',
-  stove: '灶台', tub: '浴缸', bins: '垃圾桶'
-};
-
-/* 道具 */
-function buildItems(){
-  G.items.length = 0;
-  const defs = [
-    // 一层
-    { id:'fan',     name:'落地扇',   verb:'打开落地扇', floor:0, tx:HX(25), ty:HY(12), hint:'吹一阵，把猫推远' },
-    { id:'toy',     name:'玩具鼠',   verb:'按响玩具鼠', floor:0, tx:HX(5),  ty:HY(6),  hint:'吱吱叫，把猫引过去' },
-    { id:'can',     name:'猫罐头',   verb:'打开猫罐头', floor:0, tx:HX(20), ty:HY(3),  hint:'开一罐，掉出吃的' },
-    { id:'box',     name:'纸箱',     verb:'钻进纸箱',   floor:0, tx:HX(2),  ty:HY(17), hint:'钻进去，猫看不见你' },
-    { id:'yarn',    name:'毛线球',   verb:'拨动毛线球', floor:0, tx:HX(16), ty:HY(13), hint:'猫会盯着它发呆' },
-    { id:'slipper', name:'拖鞋',     verb:'踢飞拖鞋',   floor:0, tx:HX(11), ty:HY(3),  hint:'踢出去，声音很大' },
-    { id:'remote',  name:'遥控器',   verb:'按遥控器',   floor:0, tx:HX(19), ty:HY(9),  hint:'电视一开，屋里变亮' },
-    { id:'bucket',  name:'水桶',     verb:'踢翻水桶',   floor:0, tx:HX(4),  ty:HY(10), hint:'踢翻，冲淡地上的味道' },
-    { id:'pot',     name:'汤锅',     verb:'敲响汤锅',   floor:0, tx:HX(17), ty:HY(5),  hint:'锅盖一响，猫先愣一下' },
-    { id:'boots',   name:'雨靴',     verb:'钻进雨靴',   floor:0, tx:HX(5),  ty:HY(13), hint:'踩进去，动静小一半' },
-    { id:'pfan',    name:'遮阳伞',   verb:'撑开遮阳伞', floor:0, tx:HX(14), ty:HY(16), hint:'支起来挡一段视线' },
-    // 二层
-    { id:'fan2',    name:'老吊扇',   verb:'打开老吊扇', floor:1, tx:HX(6),  ty:HY(6),  hint:'转起来，灰都飞了' },
-    { id:'box2',    name:'旧木箱',   verb:'钻进旧木箱', floor:1, tx:HX(10), ty:HY(5),  hint:'钻进去，猫看不见你' },
-    { id:'can2',    name:'饼干盒',   verb:'打开饼干盒', floor:1, tx:HX(18), ty:HY(2),  hint:'开一盒，掉出吃的' },
-    { id:'lamp2',   name:'煤油灯',   verb:'点亮煤油灯', floor:1, tx:HX(2),  ty:HY(13), hint:'点亮，猫怕光' },
-    { id:'clock',   name:'老座钟',   verb:'敲响老座钟', floor:1, tx:HX(10), ty:HY(3),  hint:'敲一声，把猫引过来' },
-    { id:'bell',    name:'风铃',     verb:'摇响风铃',   floor:1, tx:HX(19), ty:HY(3),  hint:'响一下，猫会竖起耳朵' }
-  ];
-  for (const d of defs){
-    G.items.push({ ...d, x:d.tx*TILE+TILE/2, y:d.ty*TILE+TILE/2, cd:0, flash:0, state:0 });
-  }
-}
-
-/* 打开一个容器翻一份出来 */
-function searchSource(src){
-  if (!src || src.searching > 0) return false;
-  if (src.stock <= 0){ note(src.label + ' 空了'); return false; }
-
-  src.searching = src.searchTime;
-  src.open = 1;
-  src.noiseK = src.noise;
-  addText(src.x, src.y - 30, '翻' + src.label + '…', '#d8c8a8', 12);
-  sfx.click();
-  return true;
-}
-
-/* 翻完，真正掉一份出来 */
-function finishSearch(src){
-  src.searching = 0;
-  if (src.stock <= 0){ note(src.label + ' 空了'); return; }
-  let bx = src.x, by = src.y, ok = false;
-  for (let k=0;k<28;k++){
-    const a = rnd(0, TAU), d = rnd(44, 78);
-    const x = src.x + Math.cos(a)*d, y = src.y + Math.sin(a)*d + 8;
-    if (isBlockedAt(x, y, 12) || (src.city && !lineOfSight(rat.x,rat.y,x,y))) continue;
-    if (dist(x, y, rat.x, rat.y) < 34) continue;
-    bx = x; by = y; ok = true; break;
-  }
-  if (!ok){
-    for (let k=0;k<24;k++){
-      const a = rnd(0, TAU), d = rnd(30, 56);
-      const x = src.x + Math.cos(a)*d, y = src.y + Math.sin(a)*d + 12;
-      if (!isBlockedAt(x, y, 12) && (!src.city || lineOfSight(rat.x,rat.y,x,y))){ bx = x; by = y; ok = true; break; }
-    }
-  }
-  if (!ok){ note('这里放不下'); return; }
-  src.stock--;
-  Casebook.event('find',src);
-  if(src.obj?.kind==='coffee')window.TideDynamics?.fruit();
-  const type = src.loot.length ? src.loot.shift() : pick(src.per?.length?src.per:DEFAULT_LOOT);
-  if (src.city) questTick('citysearch',1);
-
-  const food={ x:bx, y:by, type, floor:src.floor, born:0, pop:0, seed:Math.random()*TAU };
-  G.foods.push(food);
-  G.evt?.onSearch?.(food,src);
-  addNoise(src.noiseK || 8, src.x, src.y);
-  ring(bx, by, FOOD[type].hex, 5, 30, 0.35);
-  sfx.click();
-  if (src.stock === 0) addText(src.x, src.y-46, '见底了', '#9c9080', 11);
 }
