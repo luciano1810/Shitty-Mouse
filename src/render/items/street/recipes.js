@@ -387,7 +387,7 @@ function streetModels(kit,CONTACT3,registerOverhang){
     K.b.beginObj(ovKey);
     K.lbox(L - 0.20, D + 0.1, 0.07, C.board, 0, 0, 3.02);
     K.b.beginObj(K.o);
-    if (K.o && K.o.kind === 'scaffold' && K.o.x !== undefined){
+    if(!K.b.collider){
       registerOverhang(ovKey, K.b.ox, K.b.oz, 2.96, L / 2 + 0.2, 0.36);
     }
     /* 斜撑 */
@@ -523,7 +523,7 @@ function streetModels(kit,CONTACT3,registerOverhang){
     /* 雨棚底下的暖灯带：别让棚底变成一块黑板 */
     K.box(2.34, 0.04, 0.06, C.warm, doorX, 2.16, d / 2 + 0.90, { fin: 'emit' });
     K.b.beginObj(K.o);
-    if (K.o && K.o.kind === 'building' && K.o.x !== undefined){
+    if(!K.b.collider){
       registerOverhang(ovKey, K.b.ox + doorX, K.b.oz + d / 2 + 0.48, 2.17, 1.34, 0.60);
     }
     K.glow(doorX - 0.7, 2.10, d / 2 + 0.92, 0xffc07a, 1.2);

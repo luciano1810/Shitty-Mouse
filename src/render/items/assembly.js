@@ -1,10 +1,10 @@
 function fixtureAssembly(kit,state,CONTACT3,recipes,hinges,lights,trees){
-  const {Bake, Kit, PI, hideRange, mEmit, mPool, mSpill, showRange} = kit;
+  const {Bake, Kit, PI, mEmit, mPool, mSpill} = kit;
   const {FURN,emitters,setBack}=recipes;
   const {addHingedParts,addPipeFlap}=hinges;
   const overhangs=[];
   function registerOverhang(key,x,z,y,hw,hd){
-    if(key)overhangs.push({key,x,z,y,hw,hd,hidden:false});
+    overhangs.push({key,owner:key.o,x,z,y,hw,hd,hidden:false});
   }
   const STREET=streetModels(kit,CONTACT3,registerOverhang);
   const signage=streetSigns(kit,STREET);
@@ -68,25 +68,6 @@ function fixtureAssembly(kit,state,CONTACT3,recipes,hinges,lights,trees){
     return group;
   }
 
-  function updateOverhangs(){
-    if(!overhangs.length)return;
-    const cam=R3.camera.position;
-    for (let i = 0; i < overhangs.length; i++){
-      const it = overhangs[i];
-      const dx = Math.abs(cam.x - it.x), dz = Math.abs(cam.z - it.z);
-      const inXZ = dx < it.hw + 0.45 && dz < it.hd + 0.45;
-      /* 镜头在悬挑物下方 0.75m 内：临时藏掉这块，离开后恢复 */
-      const under = cam.y < it.y + 0.75 && cam.y > it.y - 1.6;
-      const near = inXZ && under;
-      if (near && !it.hidden){
-        if (hideRange(street, it.key)) it.hidden = true;
-      } else if (!near && it.hidden){
-        const far = cam.y > it.y + 1.0 || dx > it.hw + 0.95 || dz > it.hd + 0.95;
-        if (far && showRange(street, it.key)) it.hidden = false;
-      }
-    }
-  }
-
   function update(dt,near){
     state.t+=dt;
     const {wind,wetness:wet}=G.weather;
@@ -108,12 +89,12 @@ function fixtureAssembly(kit,state,CONTACT3,recipes,hinges,lights,trees){
     const glow=floors[1].userData.bake.glowMat;
     if(glow)glow.opacity=.70+.06*Math.sin(state.t*1.6);
     if(!near)return;
-    updateOverhangs();
+    kit.occlude(street,overhangs,.45);
     lights.update(dt);
     trees.update(dt,wind);
     signage.update(dt,wind);
     hinges.update(state.t);
   }
-  return {STREET,signs:signage,buildStreet,buildInterior,template,update,
+  return {STREET,overhangs,signs:signage,buildStreet,buildInterior,template,update,
     group:(o,floor)=>floor||FURN[o.kind]?floors[floor]:street};
 }

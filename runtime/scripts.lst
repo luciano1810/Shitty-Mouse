@@ -310,7 +310,14 @@ src/app/scene/lighting.js
 src/render/environment/nearby.js
 src/app/scene/nearby.js
 src/render/core3d.js
-game/world3d.js
+src/render/buildings/special/oldtown/floors.js
+src/render/buildings/special/oldtown/weather.js
+src/render/buildings/special/oldtown/windows.js
+src/render/buildings/special/oldtown/facades.js
+src/render/buildings/special/oldtown/roofs.js
+src/render/buildings/special/oldtown/walls.js
+src/render/buildings/special/oldtown/scene.js
+src/app/world/oldtown.js
 src/worldgen/roads/design.js
 src/worldgen/roads/surface.js
 src/worldgen/roads/plan.js

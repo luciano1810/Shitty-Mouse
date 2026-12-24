@@ -470,6 +470,28 @@ function propWorkshop(CONTACT3){
   }
 
   /* 把某个 obj 的顶点区间藏到地下：三角形退化，不产生新几何/材质 */
+  // 相机离开后须越过外圈才恢复显示。损毁后先摘掉悬挑件，防止被相机重新显示。
+  function occlude(group,overhangs,pad){
+    if(!overhangs.length)return;
+    const cam=R3.camera.position;
+    for(const it of overhangs){
+      const x=Math.abs(cam.x-it.x)-it.hw,z=Math.abs(cam.z-it.z)-it.hd,y=cam.y-it.y;
+      if(it.hidden){
+        if((y>pad+.6||x>pad+.5||z>pad+.5)&&showRange(group,it.key))it.hidden=false;
+      }else if(x<pad&&z<pad&&y<pad+.3&&y>pad-2.05){
+        it.hidden=hideRange(group,it.key);
+      }
+    }
+  }
+  function removeParts(group,owner,overhangs){
+    for(let i=overhangs.length-1;i>=0;i--){
+      const it=overhangs[i];
+      if(it.owner!==owner)continue;
+      if(!it.hidden)hideRange(group,it.key);
+      overhangs.splice(i,1);
+    }
+    return hideRange(group,owner);
+  }
   function hideRange(group, key){
     if (!group || !key) return false;
     const ranges = group.userData && group.userData.ranges;
@@ -592,6 +614,6 @@ function propWorkshop(CONTACT3){
     const b = Math.min(255, (hex & 255) * k) | 0;
     return (r << 16) | (g << 8) | b;
   }
-  return {Bake,Kit,GEO,FIN,C,dim:dimHex,partFinish,hideRange,showRange,tintRange,initPoolMesh,firstGeo,
+  return {Bake,Kit,GEO,FIN,C,dim:dimHex,partFinish,occlude,removeParts,tintRange,initPoolMesh,firstGeo,
     mMetal,mWood,mLeaves,mEmit,mPool,mSpill,PI,_c,_e,_m4,_p,_q,_s,_v};
 }

@@ -1,0 +1,185 @@
+function oldTownWalls(partition,WALL_H,ATTIC_H){
+  const STYLES = ['brick', 'concrete', 'tile', 'wood', 'shop', 'neon'];
+  const STYLE_COL = {
+    brick:    0x9a5a45,
+    concrete: 0x8e8c84,
+    tile:     0xa8a08e,
+    wood:     0x6e4c30,
+    shop:     0x54525a,
+    neon:     0x3a3448
+  };
+  let BLOCK_STYLE = [];
+  /* ---------- 墙体 ---------- */
+  function isWallChar(ch){ return ch === '#' || ch === 'V'; }
+
+  function collectWalls(grid, filter){
+    const out = [];
+    for (let y = 1; y < WORLD_H - 1; y++){
+      const row = grid[y];
+      if (!row) continue;
+      for (let x = 1; x < WORLD_W - 1; x++){
+        const ch = row[x];
+        if (!isWallChar(ch)) continue;
+        if (filter && !filter(x, y)) continue;
+        const {w,d}=partition(x,y);
+        out.push({x,y,ch,w,d});
+      }
+    }
+    return out;
+  }
+
+  function wallColor(x, y, ch, style){
+    const r = hash(x * 3 + 7, y * 5 + 11);
+    const pal = STYLE_COL[style] || STYLE_COL.concrete;
+    const c = new THREE.Color(ch === 'V' ? 0x8e7f70 : pal);
+    c.multiplyScalar(0.86 + r * 0.22);
+    return c;
+  }
+
+  function buildWallInstances(tiles,baseY,h,material,interior){
+    const geo = new THREE.BoxGeometry(1, h, 1);
+    const mesh = new THREE.InstancedMesh(geo, material, tiles.length);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    const m = new THREE.Matrix4();
+    for (let i = 0; i < tiles.length; i++){
+      const t = tiles[i];
+      m.makeScale(t.w,1,t.d).setPosition(t.x+.5,baseY+h/2,t.y+.5);
+      mesh.setMatrixAt(i, m);
+      const c = interior
+        ? new THREE.Color(0xfffcf5).multiplyScalar(.976+hash(t.x,t.y)*.026)
+        : wallColor(t.x, t.y, t.ch, t.style);
+      t.col = c.clone();
+      t.mesh = mesh;
+      t.slot = i;
+      mesh.setColorAt(i, c);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    return mesh;
+  }
+
+  function hideWall(mesh, tiles, i){
+    const m = new THREE.Matrix4().makeScale(0.0001, 0.0001, 0.0001);
+    m.setPosition(tiles[i].x + 0.5, -50, tiles[i].y + 0.5);
+    mesh.setMatrixAt(i, m);
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  // 一圈矩形截面扫出木线脚和窗套。每段保留独立面法线，斜边能在掠射光下显出厚度。
+  function moulding(sections,vertical){
+    const positions=[],indices=[];
+    for(const [depth,w,h] of sections){
+      const start=positions.length/3;
+      for(const [u,v] of [[-w,-h],[-w,h],[w,h],[w,-h]]){
+        if(vertical)positions.push(u,depth-.0485,v);
+        else positions.push(u,-v,depth);
+      }
+      if(!start)continue;
+      for(let k=0;k<4;k++){
+        const a=start+k,b=start+(k+1)%4;
+        indices.push(a-4,b-4,b,a-4,b,a);
+      }
+    }
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    g.setIndex(indices);
+    const out=g.toNonIndexed();
+    out.computeVertexNormals();
+    return out;
+  }
+
+  function houseTrim(){
+    // 下踢脚线与护墙板压顶分别收进墙面内。与原墙共用实例序号和破坏逻辑。
+    return moulding([[0,.5,.5],[.072,.5,.5],[.079,.494,.494],[.088,.503,.503],
+      [.097,.5,.5],[.103,.45,.45],[.754,.45,.45],[.754,.494,.494],[.778,.499,.499],
+      [.782,.506,.506],[.812,.506,.506],[.825,.499,.499],[.829,.45,.45]],true);
+  }
+  function computeBlockStyles(){
+    BLOCK_STYLE = [];
+    for (let bi = 0; bi < CITY.blocksX.length; bi++){
+      for (let bj = 0; bj < CITY.blocksY.length; bj++){
+        const [x0, x1] = CITY.blocksX[bi];
+        const [y0, y1] = CITY.blocksY[bj];
+        let style = STYLES[(bi * 5 + bj * 7 + ((bi + bj) % 3)) % STYLES.length];
+        if (bi === 0 && bj === 0) style = 'brick';       // 玩家自己家：红砖
+        BLOCK_STYLE.push({ x0, x1, y0, y1, style });
+      }
+    }
+  }
+
+  function styleAt(x, y){
+    for (let i = 0; i < BLOCK_STYLE.length; i++){
+      const b = BLOCK_STYLE[i];
+      if (x >= b.x0 - 1 && x <= b.x1 + 1 && y >= b.y0 - 1 && y <= b.y1 + 1) return b.style;
+    }
+    return 'concrete';
+  }
+
+  function applyStyles(tiles){
+    for (let i = 0; i < tiles.length; i++) tiles[i].style = styleAt(tiles[i].x, tiles[i].y);
+  }
+
+  function build(root){
+    const wallMat=new THREE.MeshStandardMaterial({map:TX3.tiled('stucco',1,1),color:0xcbbba8,roughness:.93});
+    const houseMat=new THREE.MeshStandardMaterial({color:0xd3c7ad,roughness:.88});
+    SURFACE3.apply(wallMat,'plaster');
+    SURFACE3.apply(houseMat,'interior');
+    const allWalls = collectWalls(MAP[0].grid);
+    const inHouse = t => t.x >= HOUSE.dx && t.x <= HOUSE.dx + HOUSE.iw &&
+                         t.y >= HOUSE.dy && t.y <= HOUSE.dy + 17;
+    const wallTiles = allWalls.filter(t => !inHouse(t));
+    const houseWallTiles = allWalls.filter(t => inHouse(t));
+    computeBlockStyles();
+    applyStyles(wallTiles);
+    applyStyles(houseWallTiles);
+    const baseMat = new THREE.MeshStandardMaterial({ color: 0x513827, roughness: 0.68 });
+
+    SURFACE3.apply(baseMat,'wood');
+    function makeWallSet(tiles){
+      const grp = new THREE.Group();
+      const wall = buildWallInstances(tiles,0,WALL_H,tiles===houseWallTiles?houseMat:wallMat,tiles===houseWallTiles);
+      grp.add(wall);
+
+      const bgeo = tiles===houseWallTiles?houseTrim():new THREE.BoxGeometry(1, .097, 1);
+      const base = new THREE.InstancedMesh(bgeo, baseMat, tiles.length);
+      base.frustumCulled = false;
+      base.receiveShadow = true;
+      const m = new THREE.Matrix4();
+      for (let i = 0; i < tiles.length; i++){
+        const t = tiles[i];
+        m.makeScale(t.w+.017,1,t.d+.017).setPosition(t.x+.5,.0485,t.y+.5);
+        base.setMatrixAt(i, m);
+      }
+      base.instanceMatrix.needsUpdate = true;
+      grp.add(base);
+
+      return {group:grp,tiles,wall,base};
+    }
+
+    const street=makeWallSet(wallTiles),house=makeWallSet(houseWallTiles);
+    root.add(street.group,house.group);
+    return {street,house,tiles:wallTiles.concat(houseWallTiles)};
+  }
+  function loft(root,w,h){
+    const tiles=collectWalls(MAP[1].grid,(x,y)=>
+      x>=HOUSE.dx && x<HOUSE.dx+w && y>=HOUSE.dy && y<HOUSE.dy+h);
+    const mat=new THREE.MeshStandardMaterial({color:0xbbab91,roughness:.91});
+    SURFACE3.apply(mat,'loftWall');
+    const wall=buildWallInstances(tiles,FLOOR1_Y,ATTIC_H,mat,true);
+    root.add(wall);
+    return {tiles,wall};
+  }
+  function sync({tiles,wall,base},grid,broken){
+    for(let i=0;i<tiles.length;i++){
+      const tile=tiles[i];
+      if(tile.dead||isWallChar(grid[tile.y][tile.x]))continue;
+      tile.dead=true;
+      hideWall(wall,tiles,i);
+      if(base)hideWall(base,tiles,i);
+      broken(tile);
+    }
+  }
+  return {isWallChar,moulding,build,loft,sync};
+}

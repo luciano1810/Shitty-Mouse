@@ -12,7 +12,7 @@ const OldFixtures=(()=>{
   const damage=oldFixtureDamage({
     FURN,loose,fx,trees,lamps:lights,signs:model.signs,
     hide(o,floor){
-      if(kit.hideRange(model.group(o,floor),o))CONTACT3.remove(o);
+      if(kit.removeParts(model.group(o,floor),o,model.overhangs))CONTACT3.remove(o);
       hinges.hide(o);
     },
     tint:(o,floor,k)=>kit.tintRange(model.group(o,floor),o,k),

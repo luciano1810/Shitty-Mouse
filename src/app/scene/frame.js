@@ -123,7 +123,7 @@ const G3 = (function(){
     const base=G.pipe?G.pipe.height:G.fall?G.fall.height:G.floor===1?FLOOR1_Y:
       G.inBuilding?CITYGAME.floorBaseY():CITYGAME.ratGroundY();
     R3.setFocus(rat.x,rat.y,base);
-    if (!G.inBuilding) W3.sync(G.t);
+    if (!G.inBuilding) W3.sync(dt);
     profile?.mark('r.cam_w3');
     ActorModels.syncWorld();
     profile?.mark('r.syncWorld');
