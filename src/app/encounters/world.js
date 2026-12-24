@@ -84,6 +84,11 @@ const WorldEncounters=Encounters.register({
     api.remove(indoorEvt);
     indoorEvt=null;
   }
+  function leaveRoom(){
+    if(!lastIndoorKey)return;
+    despawnIndoor();lastIndoorKey='';pendingIndoor=null;
+    nextOutT=Math.max(nextOutT,now()+6);
+  }
   function spawnEncounter(evId,overridePos){
     const spec=SPECS[evId];
     if(driveway()||!spec||spec.kind==='indoor'&&G.inBuilding?.building?.newBay)return null;
@@ -94,7 +99,7 @@ const WorldEncounters=Encounters.register({
       if(overridePos)return overridePos;
       if(isIndoor)return SpawnSites.interior(shape);
       if(!traffic)return pickStreetSpot(shape);
-      const p=SpawnSites.pullout(shape);
+      const p=SpawnSites.pullout(shape,spec.vehicle);
       return p&&spacedFromEvents(p)?p:null;
     });
     if(!placed)return null;
@@ -111,7 +116,11 @@ const WorldEncounters=Encounters.register({
     if(isIndoor){
       indoorEvt=ev;
       if(G.inBuilding)lastIndoorKey=roomKey();
-    }else outdoorEvts.push(ev);
+    }else{
+      outdoorEvts.push(ev);
+      recentOut.push(spec.id);
+      if(recentOut.length>10)recentOut.shift();
+    }
     EncounterScene.cast(ev,spec.npcs,isIndoor);
     return ev;
   }
@@ -171,8 +180,6 @@ const WorldEncounters=Encounters.register({
       const ikey=roomKey();
       if(ikey!==lastIndoorKey){
         lastIndoorKey=ikey;
-        pendingIndoor=null;
-        despawnIndoor();
         const bld=G.inBuilding?.building;
         const rk=StoryRoutes.reserved(bld)?null:indoorRoomKind(G.inBuilding);
         if(rk&&Math.random()<.72){
@@ -190,10 +197,6 @@ const WorldEncounters=Encounters.register({
         else tickOne(indoorEvt,dt);
       }
     }else{
-      if(lastIndoorKey){
-        despawnIndoor();lastIndoorKey='';pendingIndoor=null;
-        nextOutT=Math.max(nextOutT,t+6);
-      }
       for(const o of outdoorEvts)if(o.mesh)o.mesh.visible=!G.floor&&!o.part?.broken;
       if(!G.floor&&allowed()){
         const maxOut=activeTheme().maxOutdoor||MAX_OUTDOOR;
@@ -238,7 +241,7 @@ const WorldEncounters=Encounters.register({
   return {
     root:()=>root,begin,allowed,clearRoot,hide,update,emit,offer,use,
     api:{
-      blocks,ids:()=>Object.keys(SPECS),
+      blocks,leaveRoom,ids:()=>Object.keys(SPECS),
       themes:()=>CityThemes.slice(),
       theme:activeTheme,
       setTheme:rollTheme,

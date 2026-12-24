@@ -35,6 +35,8 @@ const WorldManager=(()=>{
     return saved;
   }
   function storeRoom(){
+    WorldEncounters.leaveRoom();
+    Encounters.reset();
     const saved=capture();
     saved.links=RoomShifts.park();
     rooms.set(currentFloor,saved);

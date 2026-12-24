@@ -52,18 +52,7 @@ function localContactSpace(current,body){
     return p;
   }
   // 道具按完整占地检测。装修构件和楼梯只在竖向范围重叠时占地。
-  function occupied(x0,z0,x1,z1,h){
-    for(const b of list){
-      if(b.owner?.broken||b.x0>=x1||b.x1<=x0||b.z0>=z1||b.z1<=z0)continue;
-      if(b.disc){
-        const dx=max(x0-b.x,0,b.x-x1),dz=max(z0-b.z,0,b.z-z1);
-        if(dx*dx+dz*dz>=b.hw*b.hw)continue;
-      }
-      const a=(max(b.x0,x0)-b.x)*(b.grade||0),e=(min(b.x1,x1)-b.x)*(b.grade||0);
-      if(b.low+min(a,e)<h&&b.high+max(a,e)>.04)return true;
-    }
-    return false;
-  }
+  const occupied=(x0,z0,x1,z1,h)=>ContactMath.occupied(list,x0,z0,x1,z1,.04,h);
   function blocked(x,z,r,h){
     hit.depth=0;probeLocal(x,z,r,undefined,.094,h);
     return hit.depth>0;

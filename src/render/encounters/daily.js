@@ -133,19 +133,20 @@ const DailyScene = (() => {
     return g;
   }
 
-  function makeDrivingSchoolMesh(){
-    const g=new THREE.Group();
-    g.name='街头奇遇 · 驾校科目二教练车';
-    const car=new THREE.Group();
-    car.add(StreetModels.vehicle('sedan','#f3f6fa',RoadFleet.variants.drivingSchool));
-    const kit=[],glow=[];
+  const makeDrivingSchoolTrim=StreetModels.trim((kit,glow)=>{
     for(const s of [-1,1]){
       RIG.addPart(kit,RIG.boxG(.03,.11,2.85),'#d93838',s*.79,.66,-.04); // 教练车红腰线
       RIG.addPart(kit,RIG.boxG(.12,.08,.07),'#222830',s*.91,1.02,.52); // 教练辅助副后视镜
     }
     RIG.addPart(kit,FORM3.bevel(.78,.05,.32,.01),'#252c34',0,1.30,-.06);
     RIG.addPart(glow,FORM3.bevel(.72,.20,.26,.03),'#ffdf4f',0,1.42,-.06); // 驾校发光顶灯
-    car.add(new THREE.Mesh(RoadModels.bakeTrim(kit),RoadModels.vehicleFinish()),new THREE.Mesh(RIG.bake(glow),RIG.matGlow()));
+  });
+  function makeDrivingSchoolMesh(){
+    const g=new THREE.Group();
+    g.name='街头奇遇 · 驾校科目二教练车';
+    const car=new THREE.Group();
+    car.add(StreetModels.vehicle('sedan','#f3f6fa',RoadFleet.variants.drivingSchool));
+    car.add(makeDrivingSchoolTrim());
     g.car=car;g.add(car);
     return g;
   }

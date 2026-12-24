@@ -57,6 +57,24 @@ const StreetModels=(()=>{
       o.geometry=far?pair.far:pair.near;
     });
   }
+  // 配件和光锥也只烘焙一次。每个实例有自己的姿态、显示开关和车轮矩阵。
+  function template(build){
+    let original;
+    return ()=>(original??=build()).clone();
+  }
+  function cone(radius,length,color,opacity,sides=12){
+    return template(()=>new THREE.Mesh(new THREE.ConeGeometry(radius,length,sides,1,true),
+      new THREE.MeshBasicMaterial({color,transparent:true,opacity,side:THREE.DoubleSide,depthWrite:false})));
+  }
+  function trim(build){
+    return template(()=>{
+      const parts=[],lights=[],group=new THREE.Group();
+      build(parts,lights);
+      group.add(new THREE.Mesh(RoadModels.bakeTrim(parts),RoadModels.vehicleFinish()));
+      if(lights.length)group.add(new THREE.Mesh(RIG.bake(lights),RIG.matGlow()));
+      return group;
+    });
+  }
   // 基础车型仅烘焙一次。同一涂装共用几何和材质，车轮矩阵与装饰动画独立。
   const cars=new Map();
   function vehicle(kind,color,dimensions){
@@ -72,5 +90,5 @@ const StreetModels=(()=>{
     }
     return group;
   }
-  return {modelFactory,assemble,detail,vehicle};
+  return {modelFactory,assemble,detail,vehicle,template,cone,trim};
 })();

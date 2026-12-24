@@ -10,19 +10,10 @@ const EncounterDraw = (() => {
   function pickOutdoorId(specs,outdoorEvts,recentOut,theme){
     const liveIds=new Set(outdoorEvts.map(e=>e.id));
     const wx=G.weather?.type||'clear';
-    if(wx==='storm'&&Math.random()<.45){
-      const c=['wx_storm_selfie','wx_rain_puddle','wx_rain_delivery_boat'].filter(id=>!liveIds.has(id));
-      if(c.length)return c[Math.floor(Math.random()*c.length)];
-    }
-    if(wx==='rain'&&Math.random()<.42){
-      const c=['wx_rain_puddle','wx_rain_delivery_boat'].filter(id=>!liveIds.has(id));
-      if(c.length)return c[Math.floor(Math.random()*c.length)];
-    }
-    if(wx==='fog'&&Math.random()<.45&&!liveIds.has('wx_fog_mimic')){
-      return 'wx_fog_mimic';
-    }
-    if(wx==='clear'&&Math.random()<.16&&!liveIds.has('wx_heat_iceblock')){
-      return 'wx_heat_iceblock';
+    const weather=Object.values(specs).filter(s=>s.kind==='weather'&&s.weather.includes(wx)&&!liveIds.has(s.id));
+    const weatherChance={storm:.45,rain:.42,fog:.45,clear:.16};
+    if(weather.length&&Math.random()<weatherChance[wx]){
+      return weather.length===1?weather[0].id:pick(weather).id;
     }
     // 昼夜时段专属奇遇优先加权
     const tod=currentTimeOfDay();
@@ -34,15 +25,11 @@ const EncounterDraw = (() => {
     // 叠加本局《今日潮湾头条》主题加权
     const weighted=basePool.slice();
     for(const bid of theme.boost||[]){
-      if(specs[bid]&&specs[bid].kind!=='indoor'&&!liveIds.has(bid))weighted.push(bid,bid);
+      // 主题加权只能提高当下合格项的概率，不能把夜间或雷暴现场塞进晴天早晨。
+      if(basePool.includes(bid)||timePool.includes(bid)||weather.some(s=>s.id===bid))weighted.push(bid,bid);
     }
     const fresh=weighted.filter(id=>!recentOut.includes(id));
-    const list=fresh.length?fresh:(weighted.length?weighted:basePool);
-    if(!list.length)return 'roving_sprinkler';
-    const picked=list[Math.floor(Math.random()*list.length)];
-    recentOut.push(picked);
-    if(recentOut.length>10)recentOut.shift();
-    return picked;
+    return pick(fresh.length?fresh:weighted);
   }
 
   return {currentTimeOfDay, pickOutdoorId};

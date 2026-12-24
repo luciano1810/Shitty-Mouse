@@ -15,22 +15,29 @@ const SpawnSites=(()=>{
     visible:SpawnView.visible,
     cell:(x,z)=>ground.has(tileFloorKind(x,z))&&!isRoadCell(x,z)&&!disrupted(x,z)&&
       !newBayRoads.site(x+.5,z+.5)&&!TIDE_SITE.sanctuary(x+.5,z+.5),
-    open:(x,z,h)=>safeSurface(x,z,h,'street')&&!CR3.carriageAt(x,z,-2,.16)&&!CITY3D.isSea(x,z)&&walkable(x,z,12)&&
+    open:(x,z,h,pad)=>safeSurface(x,z,h,'street')&&!CR3.carriageAt(x,z,-2,pad)&&!CITY3D.isSea(x,z)&&walkable(x,z,12)&&
       Math.abs(CITYGAME.groundYAt(x*TILE,z*TILE)-h)<.35
   };
   const room={
     visible:SpawnView.visible,
-    cell:(x,z)=>!BLOCK.has(tileFloorKind(x,z)),
-    open:(x,z)=>walkable(x,z,12)
+    cell:(x,z)=>!BLOCK.has(tileFloorKind(x,z))&&!CONTACT3.aiBlocked(x,z,G.floor),
+    open:(x,z,h)=>safeSurface(x,z,h,WorldManager.layer())&&walkable(x,z,12)
   };
   const viewer=()=>({x:rat.x/TILE,z:rat.y/TILE});
+  function occupied(b,h){
+    if(CONTACT3.ready&&CONTACT3.occupied(b,h))return true;
+    const inside=n=>!n.dead&&n.floor===G.floor&&!n.rail&&
+      n.x/TILE>b.x0-.25&&n.x/TILE<b.x1+.25&&n.y/TILE>b.z0-.25&&n.y/TILE<b.z1+.25&&
+      Math.abs(NpcSafety.heightAt(n)-h)<1.7;
+    return G.npcs.some(inside)||G.owners.some(inside)||G.cats.some(inside);
+  }
   function fits(shape,space,margin){
     const v=viewer();
     return (px,py,yaw=0)=>{
       const x=px/TILE,z=py/TILE;
       const b=bounds(shape,x,z,yaw);
       const h=space===street?CITYGAME.groundYAt(px,py):G.floor?FLOOR1_Y:CITYGAME.floorBaseY();
-      return free(b,v,margin,h,space)&&walkable(x,z,14);
+      return free(b,v,margin,h,space)&&walkable(x,z,14)&&!occupied(b,h);
     };
   }
   function interior(shape){
@@ -46,9 +53,29 @@ const SpawnSites=(()=>{
     return null;
   }
   // 先找路侧空场，再验证一段可并入的同层车道。保留正常行驶阶段的让行与事故规则。
-  function pullout(shape){
+  function pullout(shape,vehicle){
     const test=fits(shape,street,16),v=viewer();
     const clearance=Math.max(-shape.left,shape.right)+.85;
+    const units=[vehicle,...(vehicle.trailers||[])];
+    // 起步前按实际转向角检查每辆车的四角和中心，尾车不能穿过路边墙角或断面。
+    function pass(x,z,yaw,base){
+      const c=Math.cos(yaw),s=Math.sin(yaw);
+      for(const unit of units){
+        const {wid,len,roof,back=0}=unit;
+        const cx=x-s*back,cz=z-c*back;
+        const valid=(x,z)=>!CITY3D.isSea(x,z)&&safeSurface(x,z,base,'street')&&
+          Math.abs(CITYGAME.groundYAt(x*TILE,z*TILE)-base)<.4;
+        if(!valid(cx,cz)||!walkable(cx,cz,17))return false;
+        for(const u of [-wid/2,wid/2])for(const v of [-len/2,len/2]){
+          if(!valid(cx+c*u+s*v,cz+c*v-s*u))return false;
+        }
+        if(CONTACT3.ready){
+          const box=bounds({left:-wid/2,right:wid/2,back:-len/2,front:len/2,top:roof},cx,cz,yaw);
+          if(CONTACT3.occupied(box,base))return false;
+        }
+      }
+      return true;
+    }
     function lane(x,z,yaw){
       const fx=Math.sin(yaw),fz=Math.cos(yaw);
       if(!road(x,z)||!road(x+fx*4,z+fz*4))return null;
@@ -59,13 +86,14 @@ const SpawnSites=(()=>{
       if(!test(sx*TILE,sz*TILE,yaw))return null;
       const side=clearance+.85,length=Math.max(5,side*2.5);
       const base=CITYGAME.groundYAt(sx*TILE,sz*TILE);
-      for(let step=1;step<=8;step++){
-        const front=length*step/8,offset=LaneChange.offset(side,front/length);
+      const entry={side,length,progress:0,fromCurb:true};
+      const steps=Math.ceil(length/.65);
+      for(let step=1;step<=steps;step++){
+        const {front,side:offset,steer}=LaneChange.step(entry,length*step/steps);
         const tx=sx+fx*front+fz*offset,tz=sz+fz*front-fx*offset;
-        if(!safeSurface(tx,tz,base,'street')||!walkable(tx,tz,17)||Math.abs(CITYGAME.groundYAt(tx*TILE,tz*TILE)-base)>.4)return null;
-        if(step===8&&!road(tx,tz))return null;
+        if(!pass(tx,tz,yaw+steer,base)||step===steps&&!road(tx,tz))return null;
       }
-      return {x:sx*TILE,y:sz*TILE,yaw,entry:{side,length,progress:0,fromCurb:true}};
+      return {x:sx*TILE,y:sz*TILE,yaw,entry};
     }
     const cars=[];
     CL3.impactCars(v.x,playerGround(),v.z,48,car=>{
@@ -99,7 +127,6 @@ const SpawnSites=(()=>{
       for(const radius of [4,6]){
         const x=rat.x+Math.cos(angle)*radius*TILE,y=rat.y+Math.sin(angle)*radius*TILE;
         if(!test(x,y)||!lineOfSight(rat.x,rat.y,x,y))continue;
-        if(inside&&!safeSurface(x/TILE,y/TILE,G.floor?FLOOR1_Y:CITYGAME.floorBaseY(),WorldManager.layer()))continue;
         points.push({x,y});
         break;
       }

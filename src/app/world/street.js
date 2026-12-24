@@ -6,7 +6,7 @@ const StreetScene=(()=>{
   const emitNews=(topic,at)=>Comedy.emit(topic,{at});
   const local=o=>o&&o.floor===G.floor&&!o.rail&&o.deckY==null&&!o.dead&&!o.launched;
   const visible=()=>!G.inBuilding?.riding&&!rat.stairway&&!rat.deck&&!BAYRAIL.active()&&
-    !TIDE_FERRY.riding()&&!TIDE_RUNAWAY.active()&&!TIDE_SWARM.active();
+    !TideSewer.active()&&!TIDE_FERRY.riding()&&!TIDE_RUNAWAY.active()&&!TIDE_SWARM.active();
   const playing=()=>G.running&&G3.started&&!G.over;
   const available=()=>playing()&&!G3.paused&&!G.inHole&&!G.fall&&visible()&&!Capture.active();
   const groundAt=(x,y)=>G.inBuilding?CITYGAME.floorBaseY():G.floor?FLOOR1_Y:CITYGAME.groundYAt(x,y)||0;

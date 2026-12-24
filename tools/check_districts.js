@@ -686,11 +686,12 @@
     Encounters.update(dt);
     assert.equal(WorldEncounters.active(),null,'抵达当帧不新增街头事件');
     assert.equal(DistrictPlay.activeEvent(),null,'跨区时不贴脸补刷');
-    SpawnView.remember(all,G.t);
-    assert.equal(WorldEncounters.debugSpawn('street_claw_machine'),null,'当前可见区留空');
     const away=new THREE.Frustum().setFromProjectionMatrix(
       new THREE.Matrix4().makeOrthographic(400,500,180,-180,-180,180));
-    SpawnView.remember(away,G.t+.5);
+    SpawnView.remember(away,G.t-.1);
+    SpawnView.remember(all,G.t);
+    assert.equal(WorldEncounters.debugSpawn('street_claw_machine'),null,'当前可见区留空');
+    SpawnView.remember(away,G.t+.1);
     assert.equal(WorldEncounters.debugSpawn('roving_wedding_convoy'),null,'刚离开镜头的整支车队也不能突然出现');
     SpawnView.remember(away,G.t+3);
     let streetCount=0,trafficCount=0;
@@ -709,6 +710,12 @@
     }
     assert.equal(streetCount,40,'包括遛狗和路侧配送机器人');
     assert.equal(trafficCount,7,'机动车均从路侧起步');
+    const spray=WorldScene.makeWaterTruckMesh(),other=WorldScene.makeWaterTruckMesh();
+    spray.beacon.rotation.y=1;
+    spray.spray.visible=false;
+    assert.ok(spray.fanL.geometry===other.fanR.geometry&&spray.fanR.material===other.fanL.material&&
+      spray.beacon.children[1].geometry===other.beacon.children[1].geometry&&
+      other.beacon.rotation.y===0&&other.spray.visible,'水雾和警灯复用模型，每辆车独立开关与旋转');
     const award=DistrictPlay.debugSpawn('oldtown','hygiene_award');
     assert.ok(award,'district random placement');
     checkStreet(award);

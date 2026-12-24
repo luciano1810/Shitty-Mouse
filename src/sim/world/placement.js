@@ -29,7 +29,7 @@ const SpawnArea=(()=>{
       if(!query.cell(x,z))return false;
       const left=Math.max(x,x0),right=Math.min(x+1,x1);
       const back=Math.max(z,z0),front=Math.min(z+1,z1);
-      if(!query.open((left+right)/2,(back+front)/2,base))return false;
+      if(!query.open((left+right)/2,(back+front)/2,base,Math.hypot(right-left,front-back)*.5))return false;
     }
     return true;
   }

@@ -3,6 +3,8 @@
   tideBoot();
   tideTick(.016,JSON.stringify([['start','home']]));
   CityTime.setHour(10);
+  const van=DistrictPlay.props().find(o=>o.kind==='newsVan');
+  const reporter=van.npcs[0];
   const enter=(id,level=0)=>{
     assert.ok(CITYGAME.enterBuilding(id,level),id+' '+level);
     return CITYGAME.current();
@@ -40,11 +42,16 @@
   trip.index=trip.path.length;trip.seat.occupied=true;
   const marina=TIDE_MARINA_FORM.id;
   const port=enter(marina);
+  Encounters.update(.016);
+  const gathering=WorldEncounters.debugSpawn('indoor_boss_ppt',{x:rat.x+6*TILE,y:rat.y});
+  const audience=G.npcs;
+  assert.ok(gathering.mesh.parent&&gathering.npcs.length&&gathering.npcs.every(n=>audience.includes(n)));
   const passenger=G.npcs.find(n=>n.dailyRole==='passenger'&&n.post?.seat?.marina);
   assert.ok(passenger,'帆影汇候船旅客');
   assert.ok(CITYDAMAGE.damage(port.citySources[0].obj,99,false,true));
   const revisit=()=>enter(building.id,level);
   assert.ok(revisit().built===room.built,'别栋家具损坏不会清空住宅缓存');
+  assert.ok(!gathering.mesh.parent&&gathering.npcs.every(n=>!audience.includes(n)),'换层前清理临时角色和模型');
   assert.ok(!ItemStore.registered(remove)&&stock.stock===before-1);
   const others=houses.filter(b=>b!==building).slice(0,13);
   for(const h of others)enter(h.id);
@@ -67,4 +74,8 @@
     Passengers.riding(traveler)===aircraft,'旅客的岗位、行程与车辆共用新座椅');
   TIDE_PASSENGERS.leave(traveler);
   assert.ok(!traveler.vehicleSeat&&!trip.seat.occupied);
+  CITYGAME.leaveBuilding();
+  Encounters.update(.016);
+  assert.ok(DistrictPlay.props().includes(van)&&G.npcs.filter(n=>n===reporter).length===1,
+    '来回换层后同一辆直播车、同一位记者留在原街区');
 })();

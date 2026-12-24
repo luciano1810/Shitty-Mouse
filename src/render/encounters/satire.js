@@ -5,12 +5,7 @@ const SatireScene = (() => {
 
   // A. 流动型讽刺街头奇遇建模（6 个）
   // 1. “防诈骗宣传车”车尾贴满零首付贷款小广告
-  function makeAntiFraudVanMesh(){
-    const g=new THREE.Group();
-    g.name='全城奇遇 · 反诈宣传车与贷款小广告';
-    const van=new THREE.Group();
-    van.add(StreetModels.vehicle('van','#285894',RoadFleet.variants.campaign));
-    const kit=[],glow=[];
+  const makeAntiFraudVanTrim=StreetModels.trim((kit,glow)=>{
     for(const s of [-1,1]){
       RIG.addPart(kit,RIG.boxG(.03,.24,3.2),'#f4f7fa',s*.81,.78,-.04); // 白色宣传腰带
       // 车顶宣传双高音大喇叭
@@ -20,7 +15,13 @@ const SatireScene = (() => {
     RIG.addPart(kit,FORM3.bevel(.84,.05,.20,.01),'#242b33',0,1.71,.92);
     RIG.addPart(glow,FORM3.bevel(.34,.11,.16,.02),'#288cff',-.22,1.79,.92);
     RIG.addPart(glow,FORM3.bevel(.34,.11,.16,.02),'#ff3228',.22,1.79,.92);
-    van.add(new THREE.Mesh(RoadModels.bakeTrim(kit),RoadModels.vehicleFinish()),new THREE.Mesh(RIG.bake(glow),RIG.matGlow()));
+  });
+  function makeAntiFraudVanMesh(){
+    const g=new THREE.Group();
+    g.name='全城奇遇 · 反诈宣传车与贷款小广告';
+    const van=new THREE.Group();
+    van.add(StreetModels.vehicle('van','#285894',RoadFleet.variants.campaign));
+    van.add(makeAntiFraudVanTrim());
     const flyers=makeModel('车尾贷款小广告墙',(box)=>{
       for(let i=-2;i<=2;i++)box(i%2?0xffe159:0xff7896,i*.26,.92,-1.89,.22,.32,.03);
     });
@@ -29,14 +30,15 @@ const SatireScene = (() => {
   }
 
   // 2. 潮湾保险“理赔一百万”巨型支票公关花车
+  const makeGiantCheckCarTrim=StreetModels.trim((trim)=>{
+    for(const s of [-1,1])RIG.addPart(trim,RIG.boxG(.03,.10,3.6),'#e0ae38',s*.83,.72,-.04);
+  });
   function makeGiantCheckCarMesh(){
     const g=new THREE.Group();
     g.name='全城奇遇 · 潮湾保险百万支票花车';
     const van=new THREE.Group();
     van.add(StreetModels.vehicle('pickup','#1e3758',RoadFleet.variants.cheque));
-    const trim=[];
-    for(const s of [-1,1])RIG.addPart(trim,RIG.boxG(.03,.10,3.6),'#e0ae38',s*.83,.72,-.04);
-    van.add(new THREE.Mesh(RoadModels.bakeTrim(trim),RoadModels.vehicleFinish()));
+    van.add(makeGiantCheckCarTrim());
     const check=makeModel('两米巨型泡沫支票',(box)=>{
       box(0xd9a834,0,1.78,-.88,.18,1.42,2.82); // 金色支票外框
       box(0xfcf6e3,0,1.78,-.88,.19,1.32,2.70);
@@ -62,9 +64,7 @@ const SatireScene = (() => {
   }
 
   // 4. “迎接检查把落叶扫去隔壁区”环卫分界线
-  function makeBorderSweeperMesh(){
-    const g=new THREE.Group();
-    g.name='全城奇遇 · 跨区互吹落叶环卫车';
+  const sweeperBody=StreetModels.template(()=>{
     const body=new THREE.Group();
     const paint=[],trim=[],glass=[],lights=[];
     RIG.addPart(paint,FORM3.bevel(1.26,.82,1.12,.06),'#2aa56b',0,.76,-.42); // 后垃圾集尘箱
@@ -95,6 +95,12 @@ const SatireScene = (() => {
     wMesh.instanceMatrix.needsUpdate=true;
     body.add(RIG.meshOf(paint,RIG.matGloss()),new THREE.Mesh(RoadModels.bakeTrim(trim,glass),RoadModels.vehicleFinish()),
       new THREE.Mesh(RIG.bake(lights),RIG.matGlow()),wMesh);
+    return body;
+  });
+  function makeBorderSweeperMesh(){
+    const g=new THREE.Group();
+    g.name='全城奇遇 · 跨区互吹落叶环卫车';
+    const body=sweeperBody();
     const sign=makeModel('行政区分界牌',(box,cyl)=>{
       cyl(0x4f5a66,1.45,.85,0,.05,1.7);
       box(0xf4f7fa,1.45,1.52,0,.78,.42,.06);

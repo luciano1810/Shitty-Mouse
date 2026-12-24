@@ -5,6 +5,12 @@ const WorldScene = (() => {
   // 12 个新增随机事件 3D 建模器
 
   // #1 市政洒水车《致爱丽丝》巡游
+  const makeBeacon=StreetModels.trim((bTrim,bGlow)=>{
+    RIG.addPart(bTrim,RIG.cylG(.15,.17,.06,12),'#262c34',0,0,0);
+    RIG.addPart(bGlow,RIG.cylG(.11,.13,.16,12),'#ffb422',0,.11,0);
+    RIG.addPart(bGlow,RIG.boxG(.06,.11,.18),'#fff2b2',0,.11,.05);
+  });
+  const mist=StreetModels.cone(1.4,4.2,0x8be4ff,.38,10);
   function makeWaterTruckMesh(){
     const g=new THREE.Group();
     g.name='全城奇遇 · 市政洒水车';
@@ -22,19 +28,13 @@ const WorldScene = (() => {
         wheels.push(w);g.add(w);
       }
     }
-    const beacon=new THREE.Group();
-    const bTrim=[],bGlow=[];
-    RIG.addPart(bTrim,RIG.cylG(.15,.17,.06,12),'#262c34',0,0,0);
-    RIG.addPart(bGlow,RIG.cylG(.11,.13,.16,12),'#ffb422',0,.11,0);
-    RIG.addPart(bGlow,RIG.boxG(.06,.11,.18),'#fff2b2',0,.11,.05);
-    beacon.add(new THREE.Mesh(RoadModels.bakeTrim(bTrim),RoadModels.vehicleFinish()),new THREE.Mesh(RIG.bake(bGlow),RIG.matGlow()));
+    const beacon=makeBeacon();
     beacon.position.set(0,(truck.userData.roof||1.92)+.18,1.42);
     const spray=new THREE.Group();
     spray.userData.effect=true;
-    const mistMat=new THREE.MeshBasicMaterial({color:0x8be4ff,transparent:true,opacity:.38,side:THREE.DoubleSide,depthWrite:false});
-    const fanL=new THREE.Mesh(new THREE.ConeGeometry(1.4,4.2,10,1,true),mistMat);
+    const fanL=mist();
     fanL.position.set(-2.3,.55,-2.15);fanL.rotation.z=-P/2-.22;
-    const fanR=new THREE.Mesh(new THREE.ConeGeometry(1.4,4.2,10,1,true),mistMat);
+    const fanR=mist();
     fanR.position.set(2.3,.55,-2.15);fanR.rotation.z=P/2+.22;
     spray.add(fanL,fanR);
     g.truck=truck;g.beacon=beacon;g.wheels=wheels;g.spray=spray;g.fanL=fanL;g.fanR=fanR;

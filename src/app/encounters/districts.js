@@ -13,7 +13,7 @@ const DistrictPlay=Encounters.register({
   };
 
   let root=null, activeEvt=null, nextEvtT=0, lastDistrict=null, pendingEvent=null;
-  let props=[], sewerHoles=[], builtKey='', recentEvts=[];
+  let props=[], sewerHoles=[], recentEvts=[];
   let commercialChain=new WeakSet(), commercialChainCount=0;
 
   const metro=metroEncounters(api);
@@ -29,9 +29,8 @@ const DistrictPlay=Encounters.register({
     despawnEvent();
     metro.clear();
     for(const p of props)api.remove(p);
-    lostProps.clear();
     EncounterScene.close(root);
-    root=null;props=[];builtKey='';
+    root=null;props=[];
   }
   function registerCommercialHit(actors){
     if(!actors||!actors.length)return;
@@ -57,13 +56,15 @@ const DistrictPlay=Encounters.register({
   }
   function findAnchor(distId,preferredKinds,fits){
     const rx=rat.x/T,rz=rat.y/T;
+    const other=WorldEncounters.activeList();
+    const clear=(x,y)=>other.every(ev=>Math.hypot(ev.x-x,ev.y-y)>=16*T)&&fits(x,y);
     const cands=[];
     if(preferredKinds?.length){
       for(const f of CITY3D.fillers){
         if(!preferredKinds.includes(f.kind))continue;
         const cx=f.x0+(f.w||4)*.5,cz=f.y0+(f.h||4)*.5;
         const d=Math.hypot(cx-rx,cz-rz);
-        if(d<10||d>38||eventAreaAt(cx,cz)!==distId||!fits(cx*T,cz*T))continue;
+        if(d<10||d>38||eventAreaAt(cx,cz)!==distId||!clear(cx*T,cz*T))continue;
         cands.push({x:cx*T,y:cz*T,d});
       }
     }
@@ -78,7 +79,7 @@ const DistrictPlay=Encounters.register({
       const tx=rx+Math.cos(ang)*d,tz=rz+Math.sin(ang)*d;
       if(eventAreaAt(tx,tz)!==distId)continue;
       const pt=px(tx,tz);
-      if(fits(pt.x,pt.y))return pt;
+      if(clear(pt.x,pt.y))return pt;
     }
     return null;
   }
@@ -120,10 +121,7 @@ const DistrictPlay=Encounters.register({
   }
 
   // ---- 构建永久常驻幽默机关 ----
-  const lostProps=new Set();
-  const propKey=p=>p.kind+'/'+p.x+'/'+p.y;
   function addProp(def){
-    if(lostProps.has(propKey(def)))return;
     props.push(def);
     const ca=Math.cos(def.ang||0),sa=Math.sin(def.ang||0);
     const put=(dx,dz)=>({x:def.x+(ca*dx-sa*dz)*T,y:def.y+(sa*dx+ca*dz)*T});
@@ -157,15 +155,8 @@ const DistrictPlay=Encounters.register({
       api.prop(def,def.propType);
     }
   }
+  // 固定场所和工作人员随本局街面保存。进楼只切换显示，不重建或清除冷却。
   function buildPermanentProps(){
-    for(const p of props){
-      if(p.part?.broken)lostProps.add(propKey(p));
-      api.remove(p);
-    }
-    props=[];
-    const key=G.inBuilding||G.floor?WorldManager.layer():'street';
-    builtKey=key;
-    if(G.inBuilding||G.floor)return;
     districtVenues(CITY3D,StoryRoutes.outdoor,sewerHoles,{addProp,px,isRoad,openSpot});
     if(CITYGAME.ready)mountVenues();
   }
@@ -218,8 +209,6 @@ const DistrictPlay=Encounters.register({
       return;
     }
     const m=ev.mesh;
-    m.visible=!G.inBuilding&&!G.floor;
-    if(!m.visible)return;
     StreetModels.detail(m,gap(ev,rat)/T);
     perform(ev,m,t,dt);
   }
@@ -266,9 +255,7 @@ const DistrictPlay=Encounters.register({
   }
   function update(dt){
     if(!G3.paused&&dt>0)metro.tickMetro(dt);
-    const key=G.inBuilding||G.floor?WorldManager.layer():'street';
-    if(key!==builtKey)buildPermanentProps();
-    if(!EncounterScene.visible(root,dt))return;
+    if(!EncounterScene.visible(root,dt,!G.inBuilding&&!G.floor))return;
     tickProps(props,dt);
     tickEvent(dt);
     updateFX();

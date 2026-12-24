@@ -1,6 +1,6 @@
 // 只在抽取时收集现场，桥面、轨交和室内不能借用街道上的目标。
 function eventTransit(){
-  return !StreetScene.visible()||NewBayDrive.inDriveway()||TideSewer.active();
+  return !StreetScene.visible()||NewBayDrive.inDriveway();
 }
 function eventScene(){
   const transit=eventTransit();

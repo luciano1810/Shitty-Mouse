@@ -104,14 +104,15 @@ function metroEncounters(api){
     }
     const key=mode==='train'?s.train:mode+':'+(s.st?.id||'');
     const t=now();
+    const canHost=mode==='platform'||mode==='hall'||mode==='train';
     if(key!==metroModeKey){
       metroModeKey=key;
       if(metroEvt)despawnMetroEvent();
-      if(['platform','hall','train'].includes(mode)){
+      if(canHost){
         nextMetroT=Math.max(t+6,Math.min(nextMetroT,t+7+Math.random()*5));
       }
     }
-    if(!metroEvt&&['platform','hall','train'].includes(mode)&&t>=nextMetroT){
+    if(!metroEvt&&canHost&&t>=nextMetroT&&!G.fall&&!G.inHole){
       nextMetroT=spawnMetroEvent()?t+38+Math.random()*18:t+4;
     }
     if(!metroEvt)return;

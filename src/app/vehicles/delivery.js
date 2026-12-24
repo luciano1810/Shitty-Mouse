@@ -29,7 +29,7 @@ const DeliveryTraffic=(()=>{
   // 先在人行道一侧起步，抵达外侧车道后接续原有的骑行状态机。
   const bikeSpace={left:-.51,right:.51,back:-1.05,front:1.05,top:1.95};
   function spawnEbike(opts){
-    const spot=opts||SpawnSites.pullout(bikeSpace);
+    const spot=opts||SpawnSites.pullout(bikeSpace,RoadFleet.dimensions.ebike);
     if(!spot)return null;
     const brand=opts?.brand||(Math.random()<.5?'yellow':'blue');
     const id=++ebikeSeq;

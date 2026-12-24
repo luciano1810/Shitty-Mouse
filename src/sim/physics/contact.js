@@ -172,6 +172,21 @@ const ContactMath=(()=>{
            ol+c*l+s*w-Math.abs(dx*ox+dz*oz)>0 &&
            ow+s*l+c*w-Math.abs(dx*oz-dz*ox)>0;
   }
+  // 站内、路侧和室内的整组占地检查。窄墙或立柱即使落在格心之间也要挡住生成。
+  function occupied(boxes,x0,z0,x1,z1,low,high){
+    const x=(x0+x1)*.5,z=(z0+z1)*.5;
+    for(const b of boxes){
+      if(b.owner?.broken||b.owner?.cameraOnly)continue;
+      const a=b.grade?(max(b.x0,x0)-b.x)*b.grade:0;
+      const e=b.grade?(min(b.x1,x1)-b.x)*b.grade:0;
+      if(b.low+min(a,e)>=high||b.high+max(a,e)<=low)continue;
+      if(b.disc){
+        const dx=max(x0-b.x,0,b.x-x1),dz=max(z0-b.z,0,b.z-z1);
+        if(dx*dx+dz*dz<b.hw*b.hw)return true;
+      }else if(overlap(x,z,z1-z0,x1-x0,0,b.x,b.z,b.hd*2,b.hw*2,Math.atan2(b.s,b.c)))return true;
+    }
+    return false;
+  }
   // 四个相交圆覆盖鼻、颈、腹和胯。各空间只负责取样高度与具体碰撞。
   function probeBody(mouse,x,z,dx,dz,probe,context,low,high,mantle=0){
     probe(x+dx*mouse.head,z+dz*mouse.head,mouse.snout,context,low,high,mantle,mouse);
@@ -179,5 +194,5 @@ const ContactMath=(()=>{
     probe(x,z,mouse.waist,context,low,high,mantle,mouse);
     probe(x-dx*mouse.hip,z-dz*mouse.hip,mouse.rump,context,low,high,mantle,mouse);
   }
-  return {shape,wedge,distanceSq,contact,ray,updateBox,inclinedBox,underside,upperSide,overlap,probeBody,skin:.0025};
+  return {shape,wedge,distanceSq,contact,ray,updateBox,inclinedBox,underside,upperSide,overlap,occupied,probeBody,skin:.0025};
 })();

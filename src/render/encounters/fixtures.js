@@ -47,6 +47,7 @@ const DistrictModels = (() => {
     });
   }
 
+  const projectorBeam=StreetModels.cone(1.75,5.6,0xfff0b2,.18);
   function makeProjectorMesh(){
     const g=new THREE.Group();
     g.name='区域奇遇 · 放映机';
@@ -59,10 +60,7 @@ const DistrictModels = (() => {
     });
     g.add(body);
     // 透光放映光锥 + 巨幕皮影画框
-    const beam=new THREE.Mesh(
-      new THREE.ConeGeometry(1.75,5.6,12,1,true),
-      new THREE.MeshBasicMaterial({color:0xfff0b2,transparent:true,opacity:.18,side:THREE.DoubleSide,depthWrite:false})
-    );
+    const beam=projectorBeam();
     beam.position.set(0,1.65,3.1);
     beam.rotation.x=-P/2+.12;
     g.add(beam);
@@ -191,15 +189,7 @@ const DistrictModels = (() => {
     });
   }
 
-  function makeNewsVanMesh(){
-    const g=new THREE.Group();
-    g.name='区域奇遇 · 潮湾直播车';
-    const van=new THREE.Group();
-    van.name='潮湾直播车车身';
-    const base=RoadModels.vehicleMesh('van','#f2f6fa',{len:4.05,wid:1.72});
-    base.position.z=-.72;
-    van.add(base);
-    const rig=[],glow=[];
+  const makeNewsVanTrim=StreetModels.trim((rig,glow)=>{
     for(const s of [-1,1])RIG.addPart(rig,RIG.boxG(.03,.24,3.4),'#d93838',s*.86,.86,-.72);
     // 车顶转播设备架 + 抛物面卫星锅 + 馈源高频头 + 红闪直播灯
     RIG.addPart(rig,FORM3.bevel(1.22,.06,2.3,.015),'#353d47',0,1.82,-.92);
@@ -207,7 +197,16 @@ const DistrictModels = (() => {
     RIG.addPart(rig,RIG.sphCapG(.52,18,8,1.05),'#d4dde6',0,2.45,-1.15,-2.35,0,0);
     RIG.addPart(rig,RIG.cylG(.04,.04,.24,8),'#28303a',0,2.38,-1.02,.7,0,0);
     RIG.addPart(glow,RIG.cylG(.05,.05,.09,8),'#ff3428',0,2.44,-.92);
-    van.add(new THREE.Mesh(RoadModels.bakeTrim(rig),RoadModels.vehicleFinish()),new THREE.Mesh(RIG.bake(glow),RIG.matGlow()));
+  });
+  function makeNewsVanMesh(){
+    const g=new THREE.Group();
+    g.name='区域奇遇 · 潮湾直播车';
+    const van=new THREE.Group();
+    van.name='潮湾直播车车身';
+    const base=StreetModels.vehicle('van','#f2f6fa',{len:4.05,wid:1.72});
+    base.position.z=-.72;
+    van.add(base);
+    van.add(makeNewsVanTrim());
     const cam=encounterPart('直播摄像机',(box,cyl)=>{
       cyl(0x232830,0,.58,0,.04,1.15);
       box(0x252d38,0,1.24,0,.28,.24,.48);
@@ -616,6 +615,7 @@ const DistrictModels = (() => {
   }
 
   // ---- ⑪ 望潮街常驻模型 ----
+  const morseBeam=StreetModels.cone(3.2,14,0xffe985,.24);
   function makeMorseKeyMesh(){
     const g=new THREE.Group();
     g.name='区域奇遇 · 灯塔摩斯发报机';
@@ -625,10 +625,7 @@ const DistrictModels = (() => {
       cyl(0xe83b3b,.18,1.06,0,.11,.12); // 发报按键
       cyl(0xffe178,-.2,1.15,0,.12,.25); // 信号指示灯
     });
-    const beam=new THREE.Mesh(
-      new THREE.ConeGeometry(3.2,14,12,1,true),
-      new THREE.MeshBasicMaterial({color:0xffe985,transparent:true,opacity:.24,side:THREE.DoubleSide,depthWrite:false})
-    );
+    const beam=morseBeam();
     beam.position.set(0,8.5,0);
     beam.rotation.z=P/2;
     beam.visible=false;
