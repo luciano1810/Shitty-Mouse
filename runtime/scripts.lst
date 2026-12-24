@@ -14,6 +14,7 @@ src/worldgen/parts.js
 src/render/part-geometry.js
 game/wreck3d.js
 src/sim/buildings/structure.js
+src/worldgen/buildings/special/oldtown/structure.js
 src/worldgen/buildings/shared/structure.js
 src/render/buildings/shared/cuts.js
 src/render/buildings/shared/sections.js
@@ -219,6 +220,7 @@ src/worldgen/roads/surface.js
 src/worldgen/roads/plan.js
 src/render/roads/treads.js
 game/cityroads3d.js
+src/app/buildings/oldtown.js
 game/rooftops3d.js
 game/citybuildings3d.js
 src/render/buildings/shared/kit.js

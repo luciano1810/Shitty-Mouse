@@ -161,6 +161,7 @@ function householdBehavior(world,actions){
 
   /* ---------- 每帧 ---------- */
   function updateOwner(dt, o){
+    if(o.launched)return;
     if (world.inSewer()){
       o.vx = 0; o.vy = 0;
       if (o.state === 'chase' || o.state === 'search'){ o.state = 'patrol'; o.path = []; }

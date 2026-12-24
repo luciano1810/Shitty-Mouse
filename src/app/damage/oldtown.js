@@ -4,12 +4,12 @@
 // 直接、连带共用报价，区别只用于归因与警戒。
 function damageObject(o, amount, indirect, fromRat = !indirect){
   if (!o || !o.breakable || o.broken) return false;
-  if(typeof CITYDAMAGE!=='undefined' && !CITYDAMAGE.canDamageVehicle(o,fromRat))return false;
-  if(o.family==='room' && typeof CITYDAMAGE!=='undefined')
+  if(!CITYDAMAGE.canDamageVehicle(o,fromRat))return false;
+  if(o.family==='room')
     return CITYDAMAGE.damage(o,amount,indirect,fromRat);
   o.hp -= amount;
   o.hitFlash = 0.22;
-  if(window.TideDynamics && o.hp>0 && !indirect)TideDynamics.dent({x:o.x+o.w/2,z:o.y+o.h/2,y:(G.floor?3.2:0)+.37},o.kind==='parkedcar'||o.kind==='parkedcar2'?'metal':'wood',o.hp);
+  if(o.hp>0 && !indirect)TideDynamics.dent({x:o.x+o.w/2,z:o.y+o.h/2,y:(G.floor?3.2:0)+.37},o.kind==='parkedcar'||o.kind==='parkedcar2'?'metal':'wood',o.hp);
 
   const px = (o.x + o.w/2)*TILE;
   const py = (o.y + o.h/2)*TILE;
@@ -29,10 +29,9 @@ function damageObject(o, amount, indirect, fromRat = !indirect){
   o.solid = false;
   const name = o.floor === 1 ? 'attic' : 'ground';
   if (!G.pursuit || wasSolid) unmarkObj(MAP[name].grid, o);
-  if(typeof CITYDAMAGE==='undefined')refreshFree(o.floor);
-  else if(wasSolid)CITYDAMAGE.dirtyFloor(o.floor||0,o.x,o.y,o.x+(o.w||1)-1,o.y+(o.h||1)-1);
+  if(wasSolid)CITYDAMAGE.dirtyFloor(o.floor||0,o.x,o.y,o.x+(o.w||1)-1,o.y+(o.h||1)-1);
   breakReward(o, px, py, indirect, fromRat);
-  if(typeof CITYDAMAGE!=='undefined')CITYDAMAGE.legacy(o,indirect,fromRat);
+  CITYDAMAGE.legacy(o,indirect,fromRat);
   return true;
 }
 
@@ -68,12 +67,10 @@ function addDebris(x, y, floor){
 
 /* ---- 墙：格子里的 '#' 也能打穿 ---- */
 function damageWall(cx, cy, amount, indirect, fromRat = !indirect){
-  if(typeof CITYDAMAGE!=='undefined'){
-    if(G.inBuilding)return CITYDAMAGE.roomWall(cx,cy,amount,indirect,fromRat);
-    if(!G.floor){
-      const b=CITY3D.buildingAt(cx,cy);
-      if(b)return CITYBREACH.hit(b,cx,cy,amount,indirect,fromRat);
-    }
+  if(G.inBuilding)return CITYDAMAGE.roomWall(cx,cy,amount,indirect,fromRat);
+  if(!G.floor){
+    const b=CITY3D.buildingAt(cx,cy);
+    if(b)return CITYBREACH.hit(b,cx,cy,amount,indirect,fromRat);
   }
   const g = MAP[G.floor].grid;
   if (cy<1||cy>ROWS-2||cx<1||cx>COLS-2) return false;
@@ -88,14 +85,14 @@ function damageWall(cx, cy, amount, indirect, fromRat = !indirect){
     G.wallHp[key] = hp;
     // 老宅隔断只有约 21 厘米厚。从朝向玩家的墙面弹出碎屑，避免埋在墙心。
     // 持续火烤只在初次受损和跌破半血时喷屑，冲撞则每次反馈。
-    if(typeof WRECK3!=='undefined' && (!indirect || before===5 || before>2.5&&hp<=2.5)){
+    if(!indirect || before===5 || before>2.5&&hp<=2.5){
       const {w,d}=CONTACT3.partition(cx,cy),base=G.floor?FLOOR1_Y:0;
       const dx=(rat.x-px)/TILE,dz=(rat.y-py)/TILE;
       const len=Math.max(.001,Math.hypot(dx,dz));
       const scale=.5/Math.max(.001,Math.abs(dx)/w,Math.abs(dz)/d)+.055/len;
       const p={x:cx+.5+dx*scale,z:cy+.5+dz*scale,y:base+.46,base,dx:dx/len,dz:dz/len};
       WRECK3.scatter(p,'stone',indirect?3:8,indirect?.58:.97);
-      if(!indirect)window.TideDynamics?.dent(p,'stone',hp);
+      if(!indirect)TideDynamics.dent(p,'stone',hp);
     }
     if(indirect)return false;
     burst(px, py, 5, '#8f8b86', 130);
@@ -104,16 +101,15 @@ function damageWall(cx, cy, amount, indirect, fromRat = !indirect){
     return false;
   }
 
-  // 打穿：变成地板
+  const asset=OldTownDamage.wall(cx,cy,G.floor,indirect,fromRat);
   g[cy][cx] = 'x';
-  window.TideDynamics?.invalidate();
-  if(typeof CITYDAMAGE!=='undefined')CITYDAMAGE.wallDust(cx,cy);
+  TideDynamics.invalidate();
+  CITYDAMAGE.wallDust(cx,cy);
   if(CONTACT3.ready)CONTACT3.breach(cx,cy);
   delete G.wallHp[key];
-  if(typeof CITYDAMAGE==='undefined')refreshFree(G.floor);
-  else CITYDAMAGE.dirtyFloor(G.floor,cx,cy,cx,cy);
+  CITYDAMAGE.dirtyFloor(G.floor,cx,cy,cx,cy);
 
-  const fee = bookIncident(fromRat && 'wallsBroken','wall',{indirect,at:{x:px/TILE,z:py/TILE}});
+  const fee = bookIncident(fromRat && 'wallsBroken','wall',{indirect,asset,at:{x:px/TILE,z:py/TILE}});
   if (G.pursuit && fee && !indirect) G.pursuit.directWalls++;
   G.wallsBroken = (G.wallsBroken || 0) + 1;
   if (!G.pursuit && fee) popText(px, py - 16, '墙穿了 ' + fee, '#ffd0a0', 20);

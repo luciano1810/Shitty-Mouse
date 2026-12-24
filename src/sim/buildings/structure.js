@@ -17,13 +17,17 @@ const BuildingDamage=(()=>{
     const f=floor(id,level);
     return !!f&&f.suspended&&f.lost(x,z);
   }
+  function roofMissing(b,x,z){
+    const fs=b.floors;
+    return !!floor(b.id,fs.at(-1)?.mezzanine?0:fs.length-1)?.exposed(x,z);
+  }
   function open(id,level,x,z){
     const rec=states.get(id);
     return !!rec&&(rec.holes.has(key(level,x,z))||
       !!rec.structure?.floors[level+(rec.b.streetLevel||0)]?.exposed(x,z));
   }
   const beside=(h,k)=>key(h.lv,h.x+h.nz*k,h.z+h.nx*k);
-  return {states,state,key,ruined,floor,missing,open,beside};
+  return {states,state,key,ruined,floor,missing,open,beside,roofMissing};
 })();
 
 // 一楼与地基分开。贴地楼面可以计损、拆墙，地形仍可踩踏。

@@ -783,8 +783,9 @@ const CITYDAMAGE=(()=>{
   // simulation. Elevated impacts still damage their own deck and façades.
   function detonate(p,r,power,source){
     if(p.scope==='street' && typeof CL3!=='undefined' && CL3.markHazard)CL3.markHazard(p.x,p.z,Math.max(4.4,r),p.base??0);
-    // 室内 2F+ 爆炸炸穿楼板，形成可跨层跌落的破洞
-    if(G.inBuilding && G.inBuilding.level>=1 && p.scope===G.inBuilding.id+':'+G.inBuilding.level){
+    if(p.scope==='attic'&&G.floor===1)
+      addFloorBreach(OldTownBuildings.home.id,1,p.x,p.z,clamp(r*.42,1.35,2.55),false,p.fromRat);
+    else if(G.inBuilding && G.inBuilding.level>=1 && p.scope===G.inBuilding.id+':'+G.inBuilding.level){
       addFloorBreach(G.inBuilding.id,G.inBuilding.level,p.x,p.z,clamp(r*.42,1.35,2.55),false,p.fromRat);
     }
     if(p.scope===WRECK3.layer() && (p.scope==='street'?Math.abs(p.base)<.55&&!rat.deck:

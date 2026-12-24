@@ -51,6 +51,11 @@ function stairMotion({shape,local,point},world){
     const a=rat.stairway;
     if(a){
       const {s}=a;
+      if(s.o.broken){
+        rat.stairway=null;
+        rat.jumpY=a.y;rat.jumpVy=0;
+        return false;
+      }
       const k=(input.run?3.3:2.28)*CFG.stairSpeedScale;
       const grade=a.u<s.run?s.rise/s.run:0;
       const du=(s.mall?input.x:input.y)*k/Math.hypot(1,grade);

@@ -10,7 +10,7 @@ const StructuralDamage=(()=>{
   }
   function warn(rec,info,h,indirect,fromRat){
     const level=h.lv+(rec.b.streetLevel||0);
-    if(!supported(rec.b)||level<0||level>=rec.b.floors.length)return false;
+    if(level<0||level>=rec.b.floors.length)return false;
     const affected=failedSupports(rec,info,h);
     if(!affected.size)return false;
     const job={at:G.t+.62,h,fromRat,indirect,cause:Evidence.active};
@@ -32,15 +32,19 @@ const StructuralDamage=(()=>{
     const x=region.x??(region.x0+region.x1)/2,z=region.z??(region.z0+region.z1)/2;
     const base=structure.floors[level].base;
     const inside=G.inBuilding?.id===b.id&&G.inBuilding.level===level;
-    const spot={x,z,base,y:base+.28,scope:inside?b.id+':'+level:'street'};
+    const scope=inside?b.id+':'+level:b.legacy&&level?'attic':'street';
+    const spot={x,z,base,y:base+.28,scope};
     rec.revision++;
     const plan=CITYGAME.current()?.plan;
     if(inside)for(const o of plan.objs){
       if(!o.broken&&o.breakable&&!o.core&&structure.floors[level].lost(o.x+(o.w||1)*.5,o.y+(o.h||1)*.5))
         CITYDAMAGE.damage(o,o.maxHp,true,job.fromRat);
     }
-    CITYGAME.invalidateRooms(b.id,level);
-    CITYBREACH.applyStructure(rec,change);
+    if(b.legacy)OldTownDamage.apply(rec,job,change);
+    else{
+      CITYGAME.invalidateRooms(b.id,level);
+      CITYBREACH.applyStructure(rec,change);
+    }
     CITYUI.invalidateDamage();
     TideDynamics.invalidate();
     if(delta)CITYDAMAGE.record('section',spot,job.indirect,job.fromRat,rec);
@@ -81,11 +85,16 @@ const StructuralDamage=(()=>{
     return h;
   }
   function mapSections(){
-    const zones=[];
+    const zones=[],seen=new Set();
     for(const rec of BuildingDamage.states.values()){
-      if(rec.ruined||!rec.shellCuts)continue;
-      for(const {region:r} of rec.shellCuts){
+      if(rec.ruined||!rec.structure)continue;
+      const footprint=rec.b.legacy?rec.structure.floors.flatMap(f=>f.sections.filter(s=>s.bay)):rec.shellCuts?.map(c=>c.region);
+      if(!footprint)continue;
+      for(const r of footprint){
         const {x0,z0,x1,z1}=r;
+        const key=x0+','+z0+':'+x1+','+z1;
+        if(seen.has(key))continue;
+        seen.add(key);
         const corners=[[x0,z0],[x1,z0],[x1,z1],[x0,z1]];
         zones.push(rec.b.airport?corners.map(([x,z])=>TIDE_FRAME.at(x,z)):corners);
       }

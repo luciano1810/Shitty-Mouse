@@ -321,7 +321,7 @@ const VALUATION3 = (()=>{
   function building(b){
     if(b?.airport)return [900000,'航站楼坍塌'];
     // 楼面面积开方后取整，按万元计。避免同样的几个破口在高楼刷出天价。
-    const area=b ? b.w*b.d*(b.floorCount||1) : 0;
+    const area=b?.legacy?(b.x1-b.x0)*(b.z1-b.z0)*b.floors.length:b?b.w*b.d*(b.floorCount||1):0;
     const units=area>0 ? Math.max(8,Math.min(60,Math.round(Math.sqrt(area)))) : 15;
     return [units*10000,'楼体坍塌'];
   }
@@ -335,7 +335,7 @@ const VALUATION3 = (()=>{
       const vehicle=vehicles[asset?.kind||kind];
       return vehicle ? [vehicle[0],vehicle[1]+'报废'] : rates.carCrashes;
     }
-    if(key==='wallsBroken' && asset?.b)
+    if(key==='wallsBroken' && asset?.b&&!asset.b.legacy)
       return asset.b.airport ? [6000,'航站楼幕墙'] : [3600,'外墙破损'];
     if(key!=='broken')return rates[key];
     if(kind==='building')return building(asset?.b||asset);

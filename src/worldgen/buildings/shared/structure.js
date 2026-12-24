@@ -18,17 +18,65 @@ function floorLayout(plan,shape){
   return {x0,z0,w,d,slab,level,base:plan.floorY,suspended:level>0};
 }
 
-function cornerBays(b){
-  const xMid=b.x0+Math.floor(b.w/2),zMid=b.y0+Math.floor(b.d/2);
+function cornerBays({x0,z0,x1,z1},linked=()=>true){
+  const xMid=Math.floor((x0+x1)/2),zMid=Math.floor((z0+z1)/2);
   const bays=new Map();
   for(const side of ['n','s'])for(const face of ['w','e']){
-    const region={bay:true,x0:face==='w'?b.x0:xMid,x1:face==='w'?xMid:b.x1+1,
-      z0:side==='n'?b.y0:zMid,z1:side==='n'?zMid:b.y1+1};
-    bays.set(side+face,{region:()=>region,linked:()=>true});
+    const region={bay:true,x0:face==='w'?x0:xMid,x1:face==='w'?xMid:x1,
+      z0:side==='n'?z0:zMid,z1:side==='n'?zMid:z1};
+    bays.set(side+face,{region:()=>region,linked});
   }
   return bays;
 }
 function buildingFrame(b){
+  if(b.legacy)return oldTownFrame(b);
   const floors=b.floors.map((_,i)=>floorLayout(FloorPlans.generate(b,i)));
-  return {floors,bays:cornerBays(b)};
+  return {floors,bays:cornerBays({x0:b.x0,x1:b.x1+1,z0:b.y0,z1:b.y1+1})};
+}
+
+function wallSupports(){
+  const zones=new Map(),cellToZones=new Map();
+  const bind=(id,tx,tz)=>{
+    const k=BuildingDamage.key(0,tx,tz);
+    let z=zones.get(id);
+    if(!z)zones.set(id,z=new Set());
+    z.add(k);
+    let list=cellToZones.get(k);
+    if(!list)cellToZones.set(k,list=[]);
+    if(!list.includes(id))list.push(id);
+  };
+  return {zones,cellToZones,bind,faces:[]};
+}
+
+// 厚墙与薄墙只取两端靠近角柱的实际墙段。门、橱窗开口不计入整面墙的总数。
+function perimeterSupports(bounds,ok){
+  const info=wallSupports();
+  const {bind}=info;
+  const {x0:xL,x1:xR,z0:yT,z1:yB}=bounds;
+  const xInL=Math.min(xL+1,xR),xInR=Math.max(xR-1,xL);
+  const yInT=Math.min(yT+1,yB),yInB=Math.max(yB-1,yT);
+  const addCorner=(id,cands)=>{
+    for(const [tx,tz,nx,nz] of cands){
+      if(tx<xL||tx>xR||tz<yT||tz>yB)continue;
+      if(ok(tx,tz,nx,nz))bind(id,tx,tz);
+    }
+    if(!info.zones.has(id)&&bounds.fallback)bind(id,cands[0][0],cands[0][1]);
+  };
+  addCorner('nw',[[xL,yInT,-1,0],[xInL,yT,0,-1]]);
+  addCorner('ne',[[xR,yInT,1,0],[xInR,yT,0,-1]]);
+  addCorner('sw',[[xL,yInB,-1,0],[xInL,yB,0,1]]);
+  addCorner('se',[[xR,yInB,1,0],[xInR,yB,0,1]]);
+  const faceList=(pts)=>{
+    const arr=[];
+    for(const [tx,tz,nx,nz] of pts){
+      if(ok(tx,tz,nx,nz))arr.push(BuildingDamage.key(0,tx,tz));
+    }
+    return arr;
+  };
+  const nPts=[],sPts=[],wPts=[],ePts=[];
+  for(let tx=xL+1;tx<=xR-1;tx++){nPts.push([tx,yT,0,-1]);sPts.push([tx,yB,0,1]);}
+  for(let tz=yT+1;tz<=yB-1;tz++){wPts.push([xL,tz,-1,0]);ePts.push([xR,tz,1,0]);}
+  const faces=[faceList(nPts),faceList(sPts),faceList(wPts),faceList(ePts)].filter(f=>f.length>0);
+  info.faces=faces;
+  return info;
 }

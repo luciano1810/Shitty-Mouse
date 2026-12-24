@@ -72,7 +72,6 @@ const G3 = (function(){
       if(spot){rat.x=spot.x;rat.y=spot.y;}
     }
     W3.build(R3.scene);
-    W3.setFloor(G.floor);
     /* 新城只建一次；重置时保留静态城市，不重复吃构建时间。 */
     CITYGAME.build(R3.scene);
     OldTownView.syncIndoorView();
@@ -111,7 +110,6 @@ const G3 = (function(){
     TIDE_ISLES.camera(R3.camera);
     R3.setFocus(rat.x, rat.y);
     R3.updateSky();
-    W3.setFloor(G.floor);
     if (!G.inBuilding) W3.sync(G.t);
     profile?.mark('r.cam_w3');
     ActorModels.syncWorld();

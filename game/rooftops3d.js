@@ -92,9 +92,7 @@ const ROOFS3=(()=>{
     const b=CITY3D.buildingAt(x,z);
     return b&&roof(b);
   }
-  function lostRoof(b,x,z){
-    return !!BuildingDamage.floor(b.id,b.floors?.length-1)?.exposed(x,z);
-  }
+  const lostRoof=BuildingDamage.roofMissing;
   function surface(r,x,z,radius=0){
     if(lostRoof(r.b,x,z))return null;
     let y=r.shape(x,z);

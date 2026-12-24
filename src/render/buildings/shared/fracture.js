@@ -47,8 +47,8 @@ const BreachTrim=(()=>{
     const mat=new THREE.Matrix4(),scale=new THREE.Vector3(),c=new THREE.Color();
     const inside=G.inBuilding;
     const nearby=[];
-    if(scope==='street'||inside)for(const rec of states.values()){
-      if(rec.ruined || inside && inside.id!==rec.b.id)continue;
+    if(scope==='street'||scope==='attic'||inside)for(const rec of states.values()){
+      if(rec.ruined||inside&&inside.id!==rec.b.id||scope==='attic'&&!rec.b.legacy)continue;
       function collect(h,limit){
         const [x,z]=rec.b.airport&&!inside?TerminalFrame.at(h.cx,h.cz):[h.cx,h.cz];
         const d=(px-x)**2+(pz-z)**2;
@@ -56,8 +56,9 @@ const BreachTrim=(()=>{
       }
       if(rec.structure)for(const floor of rec.structure.floors){
         if(!floor.removed||inside&&(floor.level<inside.level||floor.level>inside.level+1))continue;
-        for(const h of floor.outline)if(inside||h.bay)collect(h,36);
+        for(const h of floor.outline)if(inside||rec.b.legacy||h.bay)collect(h,36);
       }
+      if(rec.b.legacy)continue;
       for(const entries of [rec.holes,rec.wounds])for(const h of entries.values()){
         const level=h.lv+(rec.b.streetLevel||0);
         if(inside&&level!==inside.level||rec.structure?.floors[level]?.exposed(h.x,h.z))continue;
@@ -86,7 +87,7 @@ const BreachTrim=(()=>{
           trim.setColorAt(trim.count++,c.setHex(color));
         };
         if(h.slab){
-          fracture(h,part,inside,d<14*14);
+          fracture(h,part,inside||rec.b.legacy,d<14*14);
           continue;
         }
         if(h.hp){

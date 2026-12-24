@@ -74,6 +74,43 @@
   step(['again',false]);
   assert.ok(!BuildingDamage.states.has(id)&&!StructuralDamage.mapSections().length);
   assert.ok(CITYGAME.enterBuilding(id,1)&&!CITYGAME.current().plan.objs[slot].broken);
+  CITYGAME.leaveBuilding();
+  const home=OldTownBuildings.home;
+  const px=home.x0+7.5,pz=home.z0+5.5;
+  const covered=(x,z)=>W3.slabs.some(s=>Math.abs(x-s.x)<s.hw&&Math.abs(z-s.z)<s.hd);
+  assert.ok(covered(px,pz)&&Number.isFinite(W3.ceilingAt(px,pz,0)));
+  assert.ok(damageWall(home.x0,home.z0+1,8,false,true));
+  const old=BuildingDamage.states.get(home.id);
+  assert.equal(G.pursuit.paid.get(old),1600,'出生屋仍按原格墙报价');
+  assert.ok(damageWall(home.x0+1,home.z0,8,false,true));
+  switchFloor(1);
+  rat.x=px*TILE;rat.y=pz*TILE;rat.jumpY=rat.jumpVy=0;
+  const upstairs=makeCat('orange',px,pz,1);
+  G.cats.push(upstairs);
+  after(.67);
+  StructuralFalls.update();
+  assert.equal(G.floor,1,'阁楼没有随下方承重墙抢先脱落');
+  after(.22);
+  StructuralFalls.update();
+  assert.ok(G.floor===0&&rat.jumpY>=3&&G.cats.includes(upstairs)&&!upstairs.floor&&upstairs.launched);
+  assert.ok(!covered(px,pz)&&W3.ceilingAt(px,pz,0)===Infinity&&W3.ceilingAt(px,pz,1)===Infinity);
+  assert.ok(!MAP.attic.free.some(p=>old.structure.floors[1].lost(p.x,p.y)));
+  assert.ok(covered(home.x0+20,home.z0+12)&&!BuildingDamage.roofMissing(home,home.x0+20,home.z0+12));
+  const pipe=MAP.attic.objs.find(o=>o.kind==='pipe');
+  CITYDAMAGE.addFloorBreach(home.id,1,pipe.x+.5,pipe.y+.5,1.5,false,true);
+  assert.ok(!BuildingDamage.missing(home.id,1,pipe.x,pipe.y)&&!pipe.broken);
+  assert.ok(Number.isFinite(W3.ceilingAt(pipe.x+1,pipe.y,1)),'炸穿阁楼地面不连带拆掉屋顶');
+  for(const kind of ['residence','supermarket','mall']){
+    const lot=OldTownBuildings.buildings.find(b=>b.kind===kind);
+    assert.ok(damageWall(lot.x0+1,lot.z0,9,false,true)&&damageWall(lot.x0,lot.z0+1,9,false,true));
+    after(.91);
+    assert.ok(!covered(lot.x0+1.5,lot.z0+1.5)&&covered(lot.x1-1.5,lot.z1-1.5),kind);
+    if(kind==='mall')assert.equal(BuildingDamage.floor(lot.id,1).removed,0,'扶梯支撑的夹层没有脱落');
+  }
+  gameOver('cat');
+  step(['again',false]);
+  assert.ok(covered(px,pz)&&MAP.ground.grid[home.z0][home.x0+1]==='#'&&!BuildingDamage.states.has(home.id));
+
   const ledger=Ledger.create(),asset={b:{w:10,d:10,floorCount:4},structure:{ratio:.25}};
   const charge=(key,kind)=>Ledger.charge(ledger,key,kind,asset,...VALUATION3.quote(key,kind,asset));
   assert.deepEqual([charge('wallsBroken','wall'),charge('broken','section'),charge('broken','section'),

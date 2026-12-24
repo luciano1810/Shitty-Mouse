@@ -53,7 +53,10 @@ const NpcSafety=(()=>{
       profile.car&&!n.floor&&(crashed.length||hasTraffic);
   }
   function passable(n,x,y,role){
-    if(G.inBuilding&&BuildingDamage.missing(G.inBuilding.id,G.inBuilding.level,x/TILE,y/TILE))return false;
+    if(G.inBuilding||n.floor){
+      const room=G.inBuilding;
+      if(BuildingDamage.missing(room?.id??OldTownBuildings.home.id,room?.level??1,x/TILE,y/TILE))return false;
+    }
     if(RoadCuts.sites.length&&spaceAt(n)==='street'){
       const base=floorAt(x,y,0);
       if(RoadCuts.gap(x/TILE,y/TILE,base)||RoadCuts.craterAt(x/TILE,y/TILE,base))return false;
@@ -68,7 +71,9 @@ const NpcSafety=(()=>{
     return contactWorld.ready?!contactWorld.blocked(x,y,13,n.floor,1.42):!isBlockedAt(x,y,13);
   }
   function hazards(){
-    return G.fires.length||RoadCuts.sites.length||G.inBuilding&&BuildingDamage.floor(G.inBuilding.id,G.inBuilding.level)?.removed;
+    if(G.fires.length||RoadCuts.sites.length)return true;
+    return G.inBuilding?BuildingDamage.floor(G.inBuilding.id,G.inBuilding.level)?.removed:
+      BuildingDamage.floor(OldTownBuildings.home.id,1)?.removed;
   }
   const safety=npcSafety(TILE,{
     floorAt,spaceAt,clear:safeSurface,alerts,warningSources,passable,

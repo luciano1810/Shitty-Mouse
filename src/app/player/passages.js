@@ -7,6 +7,7 @@ function switchFloor(to){
 
   // 管道不会搬走原层的猫。楼梯仅带走跟到身后的追击猫。
   if (G.pursuit) CITYCATS.changeFloor(from,to);
+  if(!to)StructuralFalls.arrive(OldTownBuildings.home.id,0);
 }
 
 // 两个口共享同一组平面坐标，只有真实爬到楼板时才切换碰撞层。

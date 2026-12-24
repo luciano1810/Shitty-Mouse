@@ -346,6 +346,7 @@ function expandFree(floor, rects){
     const ch=g[y][x];
     if(ch&&(ch.charCodeAt(0)<128?FREE_BLOCK_CODE[ch.charCodeAt(0)]:BLOCK.has(ch)))continue;
     freeSeen[cur]=1;
+    if(!outdoor&&BuildingDamage.missing(OldTownBuildings.home.id,1,x,y))continue;
     let take=!outdoor;
     if(outdoor){
       let v=freeClear[cur];

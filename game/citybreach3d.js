@@ -20,26 +20,18 @@ const CITYBREACH=(()=>{
   function bearingInfo(b){
     let info=bearingCache.get(b);
     if(info)return info;
-    const zones=new Map(),cellToZones=new Map();
-    const bind=(id,tx,tz)=>{
-      const k=key(0,tx,tz);
-      let z=zones.get(id);
-      if(!z)zones.set(id,z=new Set());
-      z.add(k);
-      let list=cellToZones.get(k);
-      if(!list)cellToZones.set(k,list=[]);
-      if(!list.includes(id))list.push(id);
-    };
+    info=wallSupports();
+    const {bind}=info;
     if(b.newBay){
       for(const [label,x] of [['w',b.x0+7],['e',b.x1-7]])for(const [end,z] of [['n',b.y0],['s',b.y1]])
         for(const offset of [-1,0,1])bind(label+end,x+offset,z);
-    }else if(b.marina && typeof TIDE_MARINA!=='undefined'){
+    }else if(b.marina){
       const corners=[['nw',b.x0,b.y0],['ne',b.x1,b.y0],['sw',b.x0,b.y1],['se',b.x1,b.y1]];
       for(const [id,cx,cz] of corners){
         const h=TIDE_MARINA.closest(0,cx,cz);
         if(h)bind(id,h.x,h.z);
       }
-    }else if(b.airport && typeof TIDE_STRUCTURE!=='undefined'){
+    }else if(b.airport){
       const corners=[['nw',b.x0,b.y0],['ne',b.x1,b.y0],['sw',b.x0,b.y1],['se',b.x1,b.y1]];
       for(const [id,cx,cz] of corners){
         let best=null,bestD=Infinity;
@@ -56,44 +48,12 @@ const CITYBREACH=(()=>{
         if(best)bind(id,best[0],best[1]);
       }
     }else{
-      const xL=b.x0,xR=b.x1,yT=b.y0,yB=b.y1;
-      const xInL=Math.min(xL+1,xR),xInR=Math.max(xR-1,xL);
-      const yInT=Math.min(yT+1,yB),yInB=Math.max(yB-1,yT);
-      const ok=(tx,tz,nx,nz)=>!(b.entrance && b.entrance.x===tx+nx && b.entrance.y===tz+nz);
-      const addCorner=(id,cands)=>{
-        let added=0;
-        for(const [tx,tz,nx,nz] of cands){
-          if(tx<xL||tx>xR||tz<yT||tz>yB)continue;
-          if(ok(tx,tz,nx,nz)){bind(id,tx,tz);added++;}
-        }
-        if(!added){
-          for(const [tx,tz] of cands){
-            if(tx>=xL&&tx<=xR&&tz>=yT&&tz<=yB){bind(id,tx,tz);break;}
-          }
-        }
-      };
-      addCorner('nw',[[xL,yInT,-1,0],[xInL,yT,0,-1]]);
-      addCorner('ne',[[xR,yInT,1,0],[xInR,yT,0,-1]]);
-      addCorner('sw',[[xL,yInB,-1,0],[xInL,yB,0,1]]);
-      addCorner('se',[[xR,yInB,1,0],[xInR,yB,0,1]]);
-      // 普通建筑四面外围整面墙清单（1F）；任意一整面外墙全毁同样引发坍塌。
-      const faceList=(pts)=>{
-        const arr=[];
-        for(const [tx,tz,nx,nz] of pts){
-          if(ok(tx,tz,nx,nz))arr.push(key(0,tx,tz));
-        }
-        return arr;
-      };
-      const nPts=[],sPts=[],wPts=[],ePts=[];
-      for(let tx=xL+1;tx<=xR-1;tx++){nPts.push([tx,yT,0,-1]);sPts.push([tx,yB,0,1]);}
-      for(let tz=yT+1;tz<=yB-1;tz++){wPts.push([xL,tz,-1,0]);ePts.push([xR,tz,1,0]);}
-      const faces=[faceList(nPts),faceList(sPts),faceList(wPts),faceList(ePts)].filter(f=>f.length>0);
-      const perimeterCells=[...new Set(faces.flat())];
-      info={zones,cellToZones,faces,perimeterCells,perimeterTotal:perimeterCells.length,total:zones.size||4};
-      bearingCache.set(b,info);
-      return info;
+      const {x0,x1,y0:z0,y1:z1,entrance:e}=b;
+      info=perimeterSupports({x0,x1,z0,z1,fallback:true},(x,z,nx,nz)=>!e||e.x!==x+nx||e.y!==z+nz);
     }
-    info={zones,cellToZones,faces:[],perimeterCells:[],perimeterTotal:0,total:zones.size||4};
+    info.perimeterCells=[...new Set(info.faces.flat())];
+    info.perimeterTotal=info.perimeterCells.length;
+    info.total=info.zones.size||4;
     bearingCache.set(b,info);
     return info;
   }
@@ -744,7 +704,7 @@ const CITYBREACH=(()=>{
     BuildingCuts.reset();
     StructuralDamage.reset();
     for(const rec of states.values())if(rec.ruined){
-      CB3.ruin(rec.b.id,false);CBAY.ruin(rec.b.id,false);
+      if(!rec.b.legacy){CB3.ruin(rec.b.id,false);CBAY.ruin(rec.b.id,false);}
     }
     for(const fn of restores.reverse())fn();
     restores.length=passages.length=0;

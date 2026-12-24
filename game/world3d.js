@@ -35,7 +35,6 @@ const W3 = (function(){
 
   let citySet = null;
   let lastSyncT = -1;
-  let floorNow = 0;
 
   /* ---------- 街区立面风格 ---------- */
   const STYLES = ['brick', 'concrete', 'tile', 'wood', 'shop', 'neon'];
@@ -1671,7 +1670,7 @@ const W3 = (function(){
     root.add(mesh);
   }
   function ceilingAt(x,z,level=0){
-    if(level===1)return x>=HOUSE.dx && x<HOUSE.dx+HOUSE.iw+1 &&
+    if(level===1)return !BuildingDamage.floor(OldTownBuildings.home.id,1)?.exposed(x,z)&&x>=HOUSE.dx && x<HOUSE.dx+HOUSE.iw+1 &&
       z>=HOUSE.dy && z<HOUSE.dy+HOUSE.ih+1 ? FLOOR1_Y+ATTIC_H : Infinity;
     if(x<0 || z<0 || x>=LW || z>=LH)return Infinity;
     return roofHeight[Math.floor(z)*LW+Math.floor(x)]||Infinity;
@@ -1686,6 +1685,55 @@ const W3 = (function(){
     }
     return y;
   }
+
+  let slabMesh,ceilingPanels;
+  function mountSlabs(geo){
+    const slab=new THREE.InstancedMesh(geo,roofMat,slabs.length);
+    slab.name='w3:ceilings';
+    slab.frustumCulled=false;slab.castShadow=slab.receiveShadow=true;
+    const m=new THREE.Matrix4();
+    slabs.forEach(({x,z,hw,hd,low,high},i)=>{
+      m.makeScale(2*hw,high-low,2*hd).setPosition(x,(low+high)/2,z);
+      slab.setMatrixAt(i,m);
+    });
+    slab.instanceMatrix.needsUpdate=true;
+    root.add(slab);
+
+    return slab;
+  }
+
+  // 支撑变化不重建整个老城。屋顶、阁楼木面和相机碰撞一起裁切，灯和梯井仍归原楼层。
+  api.removeFloor=function(b,floor){
+    if(!slabMesh||b.kind==='house'&&!floor.level)return;
+    const home=b.kind==='house';
+    const all=[],roof=[];
+    for(const r of floor.sections){
+      const gap=[r.x0,r.z0,r.x1,r.z1];
+      all.push(gap);
+      if(r.bay)roof.push(gap);
+      for(let j=r.z0;j<r.z1;j++)roofHeight.fill(0,j*LW+r.x0,j*LW+r.x1);
+    }
+    let next=trimSlabs3(slabs,all,s=>!home||s.low<FLOOR1_Y);
+    if(home){
+      if(roof.length)next=trimSlabs3(next,roof,s=>s.low>=FLOOR1_Y);
+      atticFloor.geometry.dispose();
+      atticFloor.geometry=atticSurface(HOUSE.iw+1,TERRACE.r1+1-HOUSE.dy,stairOpening().concat(all));
+    }
+    slabs.splice(0,slabs.length,...next);
+    const geo=slabMesh.geometry;
+    slabMesh.removeFromParent();
+    slabMesh.dispose();
+    slabMesh=mountSlabs(geo);
+    const hidden=new THREE.Matrix4().makeScale(0,0,0);
+    ceilingPanels.lightBars.forEach((light,i)=>{
+      if(light.disabled)return;
+      if(light.legacyFloor?floor.exposed(light.x,light.z):floor.lost(light.x,light.z)){
+        light.disabled=true;
+        ceilingPanels.setMatrixAt(i,hidden);
+      }
+    });
+    ceilingPanels.instanceMatrix.needsUpdate=true;
+  };
 
   function buildRoofs(gaps){
     const lights=[];
@@ -1735,19 +1783,11 @@ const W3 = (function(){
       colors.push(color.r,color.g,color.b);
     }
     geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-    const slab=new THREE.InstancedMesh(geo,roofMat,slabs.length);
-    slab.name='w3:ceilings';
-    slab.frustumCulled=false;slab.castShadow=slab.receiveShadow=true;
+    slabMesh=mountSlabs(geo);
     const m=new THREE.Matrix4();
-    slabs.forEach(({x,z,hw,hd,low,high},i)=>{
-      m.makeScale(2*hw,high-low,2*hd).setPosition(x,(low+high)/2,z);
-      slab.setMatrixAt(i,m);
-    });
-    slab.instanceMatrix.needsUpdate=true;
-    root.add(slab);
-
     // 使用同一张实例表生成灯罩与下表面光源，避免家具或角色代替顶灯。
     const panels=new THREE.InstancedMesh(new THREE.BoxGeometry(),ceilingLightMat,lights.length);
+    ceilingPanels=panels;
     panels.name='w3:ceiling-lights';panels.frustumCulled=false;
     lights.forEach(([x,y,z,w],i)=>{
       panels.setMatrixAt(i,m.makeScale(w,.036,.29).setPosition(x,y-.017,z));
@@ -1932,6 +1972,7 @@ const W3 = (function(){
   };
 
   api.dispose = function(){
+    slabMesh=ceilingPanels=null;
     slabs.length=0;oldRoofs.length=0;roofCells.fill(null);
     roofHeight.fill(0);
     if (root && scene){
@@ -2018,7 +2059,7 @@ const W3 = (function(){
     syncSet(wallTiles, wallMesh);
     syncSet(houseWallTiles, houseWallMesh);
 
-    if (atticWallMesh && floorNow === 1){
+    if (atticWallMesh){
       const g1 = MAP[1].grid;
       for (let i = 0; i < atticTiles.length; i++){
         const wl = atticTiles[i];
@@ -2044,7 +2085,6 @@ const W3 = (function(){
     if (!v && snowGround) snowGround.visible = false;
   };
 
-  api.setFloor = function(f){ floorNow=f; };
   api.groundY = f => (f === 1 ? FLOOR1_Y : 0);
   // 贴图的软边可能伸入相邻格，位置和尺寸直接复用生成水洼时的采样结果。
   api.puddleAt=function(x,z){

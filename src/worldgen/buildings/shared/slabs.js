@@ -22,3 +22,13 @@ function slabPanels3(x0,z0,x1,z1,openings,emit){
 function slabBox3(l,t,r,b,low,high){
   return {x:(l+r)/2,z:(t+b)/2,hw:(r-l)/2,hd:(b-t)/2,low,high,c:1,s:0};
 }
+
+function trimSlabs3(slabs,openings,affected){
+  const remaining=[];
+  for(const s of slabs){
+    if(!affected(s)){remaining.push(s);continue;}
+    slabPanels3(s.x-s.hw,s.z-s.hd,s.x+s.hw,s.z+s.hd,openings,
+      (l,t,r,b)=>remaining.push(slabBox3(l,t,r,b,s.low,s.high)));
+  }
+  return remaining;
+}

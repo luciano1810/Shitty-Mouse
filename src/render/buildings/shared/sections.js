@@ -48,13 +48,7 @@ const SectionView=(()=>{
     });
     if(openings.length&&plan.slabs?.length){
       plan.intactSlabs??=plan.slabs;
-      const slabs=[];
-      for(const s of plan.intactSlabs){
-        if(s.high<high-.61){slabs.push(s);continue;}
-        slabPanels3(s.x-s.hw,s.z-s.hd,s.x+s.hw,s.z+s.hd,openings,
-          (l,t,r,b)=>slabs.push(slabBox3(l,t,r,b,s.low,s.high)));
-      }
-      plan.slabs=slabs;
+      plan.slabs=trimSlabs3(plan.intactSlabs,openings,s=>s.high>=high-.61);
     }
   }
   return {building,room};

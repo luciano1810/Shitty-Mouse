@@ -116,7 +116,7 @@ function jumpMotion({canRatJump,queryCarSupport,inSewerPipe,takeoff,land,rumble,
       const postSup = rat.jumpVy <= 0.8 ? queryCarSupport(Math.max(prevJumpY, rat.jumpY), rat.jumpVy) : null;
       const landY = postSup ? postSup.top : 0;
       if (rat.jumpY <= landY){
-        if(G.inBuilding&&!postSup&&dropFloor())return;
+        if((G.inBuilding||G.floor)&&!postSup&&dropFloor())return;
         const impactV = -rat.jumpVy;
         rat.jumpY = landY;
         rat.jumpVy = 0;

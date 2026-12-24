@@ -938,7 +938,7 @@ const CITYGAME = (function(){
       rat.path=[];
     }
     WorldManager.enter(building,level,plan);
-    StructuralFalls.arrive(plan);
+    StructuralFalls.arrive(plan.buildingId,plan.level);
 
     if (typeof C3 !== 'undefined'){
       try {

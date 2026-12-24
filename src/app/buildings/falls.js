@@ -5,24 +5,25 @@ const StructuralFalls=(()=>{
     return !!(plan.loss?.suspended&&plan.loss.lost(x,z)||
       plan.newBay&&plan.level>=3&&plan.level<=4&&newBayAtrium.contains(x,z));
   }
-  function descend(plan,list,key){
+  function descend(plan,list,key,base,scope){
     const next=plan.buildingId+':'+(plan.level-1);
     for(let i=list.length-1;i>=0;i--){
       const n=list[i];
-      if(n.dead||n.vehicleSeat||n.rail||n.jetLift||n.launched?.z>.08)continue;
+      if(n.dead||n.vehicleSeat||n.rail||n.jetLift||n.launched?.z>.08||plan.legacy&&n.floor!==1)continue;
       const x=n.x/TILE,z=n.y/TILE;
       if(!unsupported(plan,x,z))continue;
       list.splice(i,1);
       if(!arriving.has(next))arriving.set(next,[]);
-      const height=n.deckY??CITYGAME.floorBaseY()+CONTACT3.footing(x,z,0);
+      const height=n.deckY??base+CONTACT3.footing(x,z,plan.legacy?1:0);
       arriving.get(next).push({n,key,height,at:G.t});
       if(key==='npcs')npcLeaveRoom(n);
+      if(plan.legacy)n.floor=0;
       n.path=[];n.pathT=0;n.deckY=undefined;n._yOfAt=0;
-      WRECK3.plume({x,z,base:height,y:height+.2,scope:WRECK3.layer()},'dust',1.1,1.2);
+      WRECK3.plume({x,z,base:height,y:height+.2,scope},'dust',1.1,1.2);
     }
   }
-  function arrive(plan){
-    const scope=plan.buildingId+':'+plan.level;
+  function arrive(id,level){
+    const scope=id+':'+level;
     const entries=arriving.get(scope);
     if(!entries)return;
     arriving.delete(scope);
@@ -43,12 +44,32 @@ const StructuralFalls=(()=>{
       }
     }
   }
+  function player(){
+    if(G.inBuilding)return CITYGAME.dropFloor();
+    if(!G.floor||G.inPipe||G.inHole||G.fall||rat.stairway||rat.jumpVy>0||rat.jumpY>.2||rat.onCar)return false;
+    const x=rat.x/TILE,z=rat.y/TILE;
+    if(!BuildingDamage.missing(OldTownBuildings.home.id,1,x,z))return false;
+    const height=FLOOR1_Y+CONTACT3.footing(x,z,1)+rat.jumpY;
+    switchFloor(0);
+    playerSupport();
+    rat.jumpY=height-CONTACT3.footing(x,z,0);
+    rat.coyoteT=0;
+    return true;
+  }
   function update(){
-    if(!G.inBuilding||G.inBuilding.riding||CITYGAME.onStairs())return;
-    const {plan}=CITYGAME.current();
-    if(!plan.loss?.suspended||!plan.loss.removed)return;
-    for(const key of ['npcs','cats','owners'])descend(plan,G[key],key);
-    const base=CITYGAME.floorBaseY(),scope=WRECK3.layer();
+    let plan;
+    if(G.inBuilding){
+      if(G.inBuilding.riding||CITYGAME.onStairs())return;
+      plan=CITYGAME.current().plan;
+      if(!plan.loss?.suspended||!plan.loss.removed)return;
+    }else{
+      const id=OldTownBuildings.home.id,loss=BuildingDamage.floor(id,1);
+      if(!loss?.removed)return;
+      if(!G.floor){arrive(id,0);return;}
+      plan={buildingId:id,level:1,loss,legacy:true};
+    }
+    const base=plan.loss.base,scope=WRECK3.layer();
+    for(const key of ['npcs','cats','owners'])descend(plan,G[key],key,base,scope);
     for(const r of plan.loss.sections){
       const radius=Math.hypot(r.x1-r.x0,r.z1-r.z0)*.5;
       for(const p of TideDynamics.nearProps((r.x0+r.x1)*.5,base,(r.z0+r.z1)*.5,radius,scope)){
@@ -57,7 +78,7 @@ const StructuralFalls=(()=>{
         TideDynamics.destroy(p);
       }
     }
-    if(!G.inHole)CITYGAME.dropFloor();
+    player();
   }
-  return {unsupported,arrive,update,reset(){arriving.clear();}};
+  return {unsupported,player,arrive,update,reset(){arriving.clear();}};
 })();
