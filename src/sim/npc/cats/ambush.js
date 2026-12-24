@@ -1,19 +1,18 @@
 // Secret ending. Recruit the island's actual residents as soon as the
 // passenger reaches dry sand. No new actors, markers or combat prompts.
-const TIDE_SWARM=(()=>{
-  'use strict';
+function islandAmbush({ensureArea,direct,sanctuary,hillY,offshore,catAction,hiss,caught,gameOver}){
   let scene=null;
-  const ease=v=>v<=0?0:v>=1?1:v*v*(3-2*v);
+  const ease=CityMath.smooth01;
   const tau=2*Math.PI;
   function begin(){
     if(scene||G.over)return;
-    CITYCATS.ensureArea();
+    ensureArea();
     const x=rat.x/TILE,z=rat.y/TILE;
     const locals=[];
     for(const c of G.cats){
-      if(c.dead||c.floor!==0||!TIDE_SITE.sanctuary(c.x/TILE,c.y/TILE))continue;
+      if(c.dead||c.floor!==0||!sanctuary(c.x/TILE,c.y/TILE))continue;
       const dx=c.x/TILE-x,dz=c.y/TILE-z;
-      if(Math.abs(dx)>16||Math.abs(dz)>23||!CITYCATS.direct(c,rat.x,rat.y))continue;
+      if(Math.abs(dx)>16||Math.abs(dz)>23||!direct(c,rat.x,rat.y))continue;
       locals.push({c,dx,dz,angle:Math.atan2(dz,dx),distance:Math.hypot(dx,dz)});
     }
     // Match each cat to a nearby arc so the first wave stays in front
@@ -35,12 +34,12 @@ const TIDE_SWARM=(()=>{
         pack.push(o);
       }
     }
-    scene={t:0,x,z,pack,y:TIDE_SITE.hillY(x,z)};
+    scene={t:0,x,z,pack,y:hillY(x,z)};
     rat.vx=rat.vy=rat.dashT=rat.charge=0;
     rat.charging=rat.sprinting=false;
     rat.ang=-Math.PI/2;
-    for(let j=0;j<pack.length;j+=5)ActorModels.catAction(pack[j].c,'hiss',.56);
-    AU.sfx('a_cat_hiss',{x:rat.x,y:rat.y,gain:.88});
+    for(let j=0;j<pack.length;j+=5)catAction(pack[j].c,'hiss',.56);
+    hiss(.88);
   }
   function tick(dt){
     if(!scene||dt<=0||G.over)return;
@@ -55,16 +54,16 @@ const TIDE_SWARM=(()=>{
       const a=o.a+.13*Math.sin(i*1.92+t*1.54)*v;
       let x=s.x+o.dx*(1-v)+Math.cos(a)*r*v;
       let z=s.z+o.dz*(1-v)+Math.sin(a)*r*v;
-      if(z>TIDE_SITE.offshore.land-.16&&Math.abs(x-TIDE_SITE.offshore.x)>3.16){
-        x=clamp(x,TIDE_SITE.offshore.x-3.16,TIDE_SITE.offshore.x+3.16);
+      if(z>offshore.land-.16&&Math.abs(x-offshore.x)>3.16){
+        x=clamp(x,offshore.x-3.16,offshore.x+3.16);
       }
       c.vx=(x*TILE-c.x)/dt;c.vy=(z*TILE-c.y)/dt;
       c.ang=Math.atan2(s.z-z,s.x-x);
       c.x=x*TILE;c.y=z*TILE;
-      c.deckY=TIDE_SITE.hillY(x,z)+4*attack*(1-attack)*(i<9?.56:.26);
+      c.deckY=hillY(x,z)+4*attack*(1-attack)*(i<9?.56:.26);
       if(attack>0&&!o.pouncing){
         o.pouncing=true;
-        ActorModels.catAction(c,'bite',.82);
+        catAction(c,'bite',.82);
       }
       // Some cats start on the sand beside the landing. Only a pounce
       // that actually reaches the player can count towards the catch.
@@ -72,27 +71,15 @@ const TIDE_SWARM=(()=>{
     }
     if(t>=2.32&&!s.hiss){
       s.hiss=true;
-      AU.sfx('a_cat_hiss',{x:rat.x,y:rat.y,gain:1.18});
+      hiss(1.18);
     }
     if(close>=3&&!s.caught){
-      s.caught=t;sfx.caught();C3.kick(.94,.24);UI3.pulse('bad');
+      s.caught=t;caught();
     }
     if(s.caught&&t-s.caught>=.68){
       G.lives=0;
       gameOver('swarm');
     }
   }
-  function camera(cam){
-    if(!scene)return;
-    const {t,x,z,y}=scene;
-    const pan=ease(t/3.3),lunge=ease((t-3.1)/.63);
-    const a=pan*.82,r=6-pan*1.52-lunge*2.25,shake=lunge*(1-ease((t-3.63)/.45));
-    const old=cam.position.clone(),q=cam.quaternion.clone();
-    cam.position.set(x+Math.sin(a)*r+shake*Math.sin(45*t)*.04,y+2.88+pan*1.38-lunge*2.75,z+Math.cos(a)*r);
-    cam.lookAt(x,y+.29,z-2*(1-ease(t/2)));
-    const blend=ease(t/.82);
-    cam.position.lerp(old,1-blend);cam.quaternion.slerp(q,1-blend);
-    cam.updateMatrixWorld(true);
-  }
-  return {begin,tick,camera,active:()=>scene!==null,reset(){scene=null;}};
-})();
+  return {begin,tick,current:()=>scene,active:()=>scene!==null,reset(){scene=null;}};
+}

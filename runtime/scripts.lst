@@ -366,9 +366,12 @@ src/content/newbay/activities.js
 src/render/vehicles/capsize.js
 src/render/buildings/shared/fall.js
 src/render/vehicles/ferry.js
-runtime/island_art.js
-runtime/swarm.js
-runtime/islands.js
+src/render/environment/island.js
+src/render/buildings/special/powerplant.js
+src/render/environment/coast.js
+src/sim/npc/cats/ambush.js
+src/render/camera/islands.js
+src/app/world/islands.js
 src/worldgen/buildings/special/newbay/layout.js
 src/worldgen/buildings/standard/interiors.js
 game/cityinteriors3d.js
@@ -447,7 +450,9 @@ src/render/transit/rail/lights.js
 src/app/transit/rail/service.js
 game/citybay3d.js
 src/app/buildings/fall.js
-runtime/district.js
+src/sim/npc/plant.js
+src/app/npc/plant.js
+src/content/powerplant.js
 game/camera3d.js
 src/worldgen/buildings/shared/grid.js
 src/app/world/facades.js
@@ -650,6 +655,7 @@ src/app/npc/antics.js
 src/app/settlement/satire.js
 src/app/encounters/pranks.js
 src/app/vehicles/taxi.js
+src/app/world/coast.js
 src/app/actions.js
 src/app/audio.js
 src/app/update.js

@@ -1,35 +1,43 @@
 // Multi-stage regional sabotage at Baifan Nuclear Power Station.
 // Driven by physical campus devices, a duty officer and real player actions.
-const TIDE_DISTRICT=(()=>{
-  'use strict';
+function powerPlant(api){
+  const {BAYRAIL, BuildingFall, C3, CITYBREACH, CITYDAMAGE, CITYUI, Capture, Casebook, Evidence,
+    NpcSafety, SITE3, TideDynamics, UI3, W3, WRECK3, avoidOnShift, gameOver} = api;
   const {rooms,gate,valves,rotors,console:panel}=TIDE_SITE.plant;
-  const post=[gate[0]-2.25,133.85];
-  const route=[post,[gate[0],133.85],[gate[0],120],[rooms[1][0],120],[rooms[1][0],124.2]];
-  const segs=[];
-  let routeLen=0;
-  for(let i=1;i<route.length;i++){
-    const [ax,az]=route[i-1],[bx,bz]=route[i],len=Math.hypot(bx-ax,bz-az);
-    segs.push({ax,az,bx,bz,len,yaw:Math.atan2(bx-ax,bz-az),start:routeLen});
-    routeLen+=len;
-  }
-  const WALK_SPEED=5.4,NOTICE_T=.65,REPAIR_T=17,ESCAPE_T=22;
   let phase,valvesShut,valveSpin,rotorsHit,rotorAt,consoleDirty,consoleAt,overridePulled,overrideAt;
   let previous,started,escapeAt,nextAlarm,nextSpray,warnAt,guard,blocks,broken,total,completed,legacy,show,cause;
   let queue=[],falling=[],bursts=[],cursor=0,serial=0,nextSound=0,shock=0,fatal=false,yardHit=false;
-  function freshGuard(){
-    return {phase:'watch',x:post[0],z:post[1],yaw:.24,dist:0,speed:0,age:0,away:false,
-      slipT:0,slipCd:0,fleeT:0,lookDown:.12};
-  }
-  function sampleRoute(d){
-    const s=Math.max(0,Math.min(routeLen,d));
-    for(const seg of segs){
-      if(s<=seg.start+seg.len||seg===segs.at(-1)){
-        const u=seg.len>0?(s-seg.start)/seg.len:0;
-        return {x:seg.ax+(seg.bx-seg.ax)*u,z:seg.az+(seg.bz-seg.az)*u,yaw:seg.yaw};
+  const ESCAPE_T=22;
+  const shift=plantDuty(TIDE_SITE.plant,{
+    avoid:avoidOnShift,
+    clear:(x,y)=>NpcSafety.safePoint(x,y,0,'street'),
+    stopPlayer(g){
+      if(near()&&!Capture.active()){
+        const rx=rat.x/TILE,rz=rat.y/TILE;
+        const dx=rx-g.x/TILE,dz=rz-g.y/TILE,d=Math.hypot(dx,dz);
+        if(d<5.2)g.yaw=Math.atan2(dx,dz);
+        const intrude=d<1.65||(Math.abs(rx-panel[0])<2.25&&rz>131.2&&rz<134.85);
+        if(intrude){
+          const ux=d>.05?dx/d:.55,uz=d>.05?dz/d:.83;
+          const nx=(rx+ux*.52)*TILE,ny=(rz+Math.max(.35,uz)*.52)*TILE;
+          if(!isBlockedAt(nx,ny,8)){rat.x=nx;rat.y=ny;}
+          rat.vx=ux*95;rat.vy=Math.max(.35,uz)*95;
+          AU.tone(AU.now(),390,260,.11,'triangle',.06);
+          hint(valvesShut.every(Boolean)?'值班员拦住了你 · 去汽机大厅糊住两组叶轮引开他':
+            '值班员正盯着主控台 · 先去东侧破坏冷却管线，再去汽机大厅引开他','warn');
+        }
       }
+    },
+    slipped(g){
+      addText(g.x,g.y-26,'值班员踩滑了！','#ffe192',14);
+      AU.tone(AU.now(),720,240,.16,'sine',.07);
+    },
+    resetConsole(){consoleDirty=false;phase='turbines';},
+    repair(){
+      rotorsHit=[false,false];
+      if(near())hint('值班员修好了叶轮，正返回值班室！','warn');
     }
-    return {x:post[0],z:post[1],yaw:.24};
-  }
+  });
   function reset(){
     for(const item of falling)BuildingFall.restore(item.view);
     queue=[];falling=[];bursts=[];cursor=serial=nextSound=shock=0;
@@ -40,7 +48,7 @@ const TIDE_DISTRICT=(()=>{
     consoleDirty=false;consoleAt=-10;
     overridePulled=false;overrideAt=-10;
     previous=null;started=0;escapeAt=0;nextAlarm=0;nextSpray=0;warnAt=-10;
-    guard=freshGuard();
+    guard=shift.freshGuard();
     blocks=[];broken=total=completed=0;legacy=false;show=cause=null;
   }
   const near=()=>!G.inBuilding&&!G.floor&&!G.inPipe&&!rat.deck&&TIDE_SITE.plantZone(rat.x/TILE,rat.y/TILE);
@@ -139,7 +147,7 @@ const TIDE_DISTRICT=(()=>{
       }
       overridePulled=true;overrideAt=G.t;phase='escape';escapeAt=G.t;nextAlarm=G.t;
       previous=[rat.x/TILE,rat.y/TILE];
-      guard.phase='panic';guard.fleeT=0;
+      guard.phase='panic';
       const now=AU.now();
       AU.tone(now,180,68,.55,'sawtooth',.14);
       AU.tone(now+.14,520,260,.36,'triangle',.11);
@@ -198,89 +206,6 @@ const TIDE_DISTRICT=(()=>{
       }
     }
     return null;
-  }
-  function updateGuard(dt){
-    const g=guard;
-    if(phase==='wave'||phase==='done'){g.speed=0;return;}
-    if(g.phase==='panic'){
-      g.fleeT+=dt;
-      const fx=gate[0]+22,fz=136;
-      const dx=fx-g.x,dz=fz-g.z,d=Math.hypot(dx,dz);
-      if(d>.4){
-        const step=Math.min(d,6.4*dt);
-        g.x+=dx/d*step;g.z+=dz/d*step;g.yaw=Math.atan2(dx,dz);g.speed=6.4;
-      }else g.speed=0;
-      g.away=true;g.lookDown=0;
-      return;
-    }
-    if(g.phase==='watch'){
-      g.x=post[0];g.z=post[1];g.dist=0;g.speed=0;g.away=false;g.lookDown=.12;
-      if(near()&&!Capture.active()){
-        const rx=rat.x/TILE,rz=rat.y/TILE;
-        const dx=rx-g.x,dz=rz-g.z,d=Math.hypot(dx,dz);
-        if(d<5.2)g.yaw=Math.atan2(dx,dz);
-        const intrude=d<1.65||(Math.abs(rx-panel[0])<2.25&&rz>131.2&&rz<134.85);
-        if(intrude){
-          const ux=d>.05?dx/d:.55,uz=d>.05?dz/d:.83;
-          const nx=(rx+ux*.52)*TILE,ny=(rz+Math.max(.35,uz)*.52)*TILE;
-          if(!isBlockedAt(nx,ny,8)){rat.x=nx;rat.y=ny;}
-          rat.vx=ux*95;rat.vy=Math.max(.35,uz)*95;
-          AU.tone(AU.now(),390,260,.11,'triangle',.06);
-          hint(valvesShut.every(Boolean)?'值班员拦住了你 · 去汽机大厅糊住两组叶轮引开他':
-            '值班员正盯着主控台 · 先去东侧破坏冷却管线，再去汽机大厅引开他','warn');
-        }
-      }
-      return;
-    }
-    if(g.phase==='notice'){
-      g.age+=dt;g.speed=0;g.yaw=Math.PI*.5;g.away=false;
-      if(g.age>=NOTICE_T){g.phase='walk';g.age=0;}
-      return;
-    }
-    if(g.phase==='walk'||g.phase==='return'){
-      if(g.slipT>0){
-        g.slipT=Math.max(0,g.slipT-dt);g.speed=0;g.lookDown=.65;
-        return;
-      }
-      // Let the player delay the duty officer by tripping him on fresh poop.
-      if(G.t>=g.slipCd&&G.poops){
-        for(const p of G.poops){
-          if(!p.fromRat||p.floor||p.grip<=0)continue;
-          if(Math.hypot(p.x/TILE-g.x,p.y/TILE-g.z)<.88){
-            p.grip=Math.max(0,p.grip-1);
-            g.slipT=2.6;g.slipCd=G.t+5;g.speed=0;
-            addText(g.x*TILE,g.z*TILE-26,'值班员踩滑了！','#ffe192',14);
-            AU.tone(AU.now(),720,240,.16,'sine',.07);
-            return;
-          }
-        }
-      }
-      const dir=g.phase==='walk'?1:-1;
-      g.dist=Math.max(0,Math.min(routeLen,g.dist+dir*WALK_SPEED*dt));
-      const p=sampleRoute(g.dist);
-      g.x=p.x;g.z=p.z;g.yaw=dir>0?p.yaw:p.yaw+Math.PI;g.speed=WALK_SPEED;g.lookDown=.08;
-      g.away=g.dist>4.2;
-      if(g.phase==='return'&&!g.away&&phase==='console'&&!overridePulled){
-        consoleDirty=false;
-        phase='turbines';
-      }
-      if(g.phase==='walk'&&g.dist>=routeLen){g.phase='repair';g.age=0;g.speed=0;g.yaw=0;}
-      else if(g.phase==='return'&&g.dist<=0){
-        g.phase='watch';g.age=0;g.speed=0;g.away=false;
-      }
-      return;
-    }
-    if(g.phase==='repair'){
-      g.age+=dt;g.speed=0;g.away=true;g.lookDown=.56;
-      g.yaw=Math.sin(G.t*1.6)*.55;
-      if(g.age>=REPAIR_T){
-        g.phase='return';g.age=0;
-        if(!overridePulled){
-          rotorsHit=[false,false];
-          if(near())hint('值班员修好了叶轮，正返回值班室！','warn');
-        }
-      }
-    }
   }
   function exitGate(){
     if(!near()||Capture.active()){previous=null;return;}
@@ -417,7 +342,7 @@ const TIDE_DISTRICT=(()=>{
     show.name=CITY3D.districtAt(show.x,show.z)?.name||'潮湾市';
   }
   function tick(dt){
-    if(dt>0)updateGuard(dt);
+    if(dt>0)shift.advance(guard,dt,phase,overridePulled);
     if(dt>0&&valvesShut[1]&&phase!=='wave'&&phase!=='done'&&near()&&G.t>=nextSpray){
       nextSpray=G.t+.52;
       const [vx,vz]=valves[1];
@@ -496,40 +421,8 @@ const TIDE_DISTRICT=(()=>{
     return phase==='wave'?{kind:'wave',title:show.name,fatal,regions:blocks.length,text:summary()+'  ·  '+broken+' / '+total+' 栋',
       progress:broken/Math.max(total,1)}:null;
   }
-  function camera(cam){
-    if(!show)return;
-    const {x,z,age,u}=show;
-    // Stay in a single take from intact roofs through the flash, the
-    // neighbouring blocks and the rolling crown. Allow for the user's FOV.
-    const lens=.52/Math.tan(cam.fov*Math.PI/360);
-    const kick=shock>0?Math.max(0,1-(G.t-shock)*2.9):0;
-    if(show.ending){
-      const a=-.21-.12*u,dist=(178+6*u)*lens;
-      cam.position.set(x-19+Math.sin(a)*dist,61+4*u,z+Math.cos(a)*dist);
-      cam.lookAt(x-19,49,z);
-    }else if(show.opening){
-      const pull=ease((age-.88)/3.72),arc=ease(age/opening);
-      const a=.39-.58*arc,dist=(87+64*pull+8*arc)*lens;
-      const target=x-6-13*pull;
-      cam.position.set(target+Math.sin(a)*dist,34+4*arc,z+Math.cos(a)*dist);
-      cam.lookAt(target,16+29*pull+3*arc,z);
-    }else{
-      if(age<westCut){
-        // Look down the row of towers with the smaller shops in front.
-        cam.position.set(x-28+44*u,78-26*u,z-(162-22*u)*lens);
-        cam.lookAt(x,33-7*u,z);
-      }else{
-        // Now low enough to see windows, awnings and separate roof ridges.
-        cam.position.set(x-54+32*u,38-13*u,z+(91-17*u)*lens);
-        cam.lookAt(x,13-6*u,z);
-      }
-    }
-    const shake=kick*(age<1.31?1.38:.5);
-    cam.position.x+=shake*Math.sin(age*49);
-    cam.position.y+=shake*Math.sin(age*41);
-    cam.updateMatrixWorld(true);
-  }
+  function camera(cam){waveCamera(cam,show,shock,opening,westCut);}
   reset();
   return {tick,reset,drop,nearby,use,status,plant:plantState,hud,summary,target,near,camera,gone,fx,
     active:()=>phase==='wave',fatal:()=>fatal,done:()=>phase==='done',show:()=>show};
-})();
+}
