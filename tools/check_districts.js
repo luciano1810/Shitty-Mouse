@@ -9,6 +9,7 @@
     obj.traverse(o=>assert.ok(o.matrixWorld.elements.every(Number.isFinite),'finite matrix: '+(o.name||o.type)));
   };
 
+  R3.init();
   Object.assign(G3,{started:true,paused:false});
   Object.assign(G,{running:true,over:false,t:20,livedTime:20,floor:0,inBuilding:null,inHole:false,inPipe:false,
     news:[],killfeed:[],fires:[],foods:[],cars:[],npcs:[],cats:[],owners:[],poops:[],items:[],quest:null});
@@ -373,7 +374,7 @@
     rat.x=(mode==='train'?105:platform.x)*TILE;rat.y=(mode==='train'?100:platform.z)*TILE;
     const mev=DistrictPlay.debugMetro(mId,mode==='train'?null:
       {x:rat.x,y:rat.y,baseY:platform.y,yaw:Math.atan2(-platform.dz,platform.dx)});
-    assert.ok(mev&&mev.mesh,'spawned metro event '+mId);
+    assert.equal(mev.mesh.parent.parent,R3.scene,'现场实际挂在游戏场景 '+mId);
     assert.ok(Array.isArray(mev.npcs)&&mev.npcs.length>=3,'metro event spawned real EventNPCs: '+mId);
     const railBuf=BAYRAIL.actors().people;EventNPCs.syncRail(1/30,railBuf);
     assert.ok(railBuf.includes(mev.npcs[0]),'EventNPCs.syncRail feeds metro EventNPCs into transit.people: '+mId);

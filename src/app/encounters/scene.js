@@ -4,7 +4,8 @@ const EncounterScene=(()=>{
     const g=new THREE.Group();
     g.name=name;
     g.visible=visible;
-    R3.scene.add(g);
+    // 未初始化渲染器的模拟检查同样持有完整的现场和角色。
+    R3.scene?.add(g);
     return g;
   }
   function mount(root,spec,{spot,mesh},duration,fields){
