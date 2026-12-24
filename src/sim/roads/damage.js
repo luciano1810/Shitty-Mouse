@@ -1,5 +1,6 @@
 // 路面沉降、桥面缺口和桥板的运动状态。高度和断口查询均使用实际标高。
 const RoadCuts=(()=>{
+  let revision=0;
   const sites=[],capacity=32;
   const clamp01=x=>Math.min(1,Math.max(0,x));
   function smooth(x){
@@ -57,6 +58,7 @@ const RoadCuts=(()=>{
     return null;
   }
   function insert(s){
+    revision++;
     sites.push(s);
     return sites.length>capacity?sites.shift():null;
   }
@@ -72,6 +74,7 @@ const RoadCuts=(()=>{
       s.sink=.04+.96*smooth(s.age/.52);
       changed=true;
     }
+    if(changed)revision++;
     return changed;
   }
   function slabs(s,fromRat){
@@ -119,5 +122,6 @@ const RoadCuts=(()=>{
     }
     return f.y>=-4&&f.t<=3.6;
   }
-  return {sites,near,capacity,insert,crater,craterAt,height,gap,inside,settle,slabs,advance,distance,profile,smooth,noise};
+  function reset(){sites.length=0;revision++;}
+  return {sites,near,reset,get revision(){return revision;},capacity,insert,crater,craterAt,height,gap,inside,settle,slabs,advance,distance,profile,smooth,noise};
 })();

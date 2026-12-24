@@ -10,14 +10,31 @@ function roadBodies(unit,measurements,terrain,player){
     const p=player();
     return abs(x-p.x/unit)>36||abs(z-p.y/unit)>36;
   }
+  // 车壳破坏、吊装、脱落共用一个朝向包围盒，按实际倾角扩展垂直范围。
+  function bodyBox(boxes,n,p,x,z,w,d,low,high,ref){
+    const base=VehicleSupport.point(p,x,low,z);
+    const rise=abs(Math.sin(p.slope))*d*.5+abs(Math.sin(p.roll||0))*w*.5;
+    const b=updateBox(boxes,n,base.x,base.z,w,d,p.yaw,base.y-rise,base.y+(high-low)+rise);
+    b.carRef=ref;
+    b.wheel=false;
+    return b;
+  }
+  function wreckBox(boxes,n,w,ref=w){
+    const p=w.tow||w.rest;
+    const {len,wid,kind}=w.tow?.from??w.chassis;
+    const low=w.chassis?.bottom??p.bottom;
+    const high=RoadFleet.carHeight(kind,wid)*(w.exploded?.66:1);
+    return bodyBox(boxes,n,p,0,0,wid,len,low,high,ref);
+  }
   function car(car,mesh,yaw){
     if(!car.effect?.crashed && car.speed>CAR_SAFE_SPEED)return;
     if(far(car.x,car.z))return;
     const sc=car.scale||1,W=mesh.wid*sc,L=mesh.len*sc,roof=(mesh.roof||1.32)*sc;
     const exploded=!!car.effect?.exploded;
     if(exploded){
-      const b=updateBox(parked,carCount++,car.x,car.z,W,L,yaw,car.y+.05,car.y+max(.36,roof*.63));
-      b.carRef=car;
+      const body=car.effect;
+      if(body.rest)wreckBox(parked,carCount++,body,car);
+      else updateBox(parked,carCount++,car.x,car.z,W,L,yaw,car.y+.05,car.y+max(.36,roof*.63)).carRef=car;
       return;
     }
     const underY=carUnderClearance(mesh.wid,sc,false);
@@ -53,29 +70,20 @@ function roadBodies(unit,measurements,terrain,player){
     }
   }
   function serviceVehicle(truck,spec,cargo){
-    if(far(truck.x,truck.z))return;
-    function box(p,x,z,w,d,low,high,ref){
-      const base=VehicleSupport.point(p,x,low,z);
-      const rise=Math.abs(Math.sin(p.slope))*d*.5;
-      const b=updateBox(serviceBoxes,serviceCount++,base.x,base.z,w,d,p.yaw,base.y-rise,base.y+(high-low)+rise);
-      b.carRef=ref;
-    }
+    if(cargo&&!far(cargo.tow.x,cargo.tow.z))wreckBox(serviceBoxes,serviceCount++,cargo);
+    if(!truck||far(truck.x,truck.z))return;
+    const box=(x,z,w,d,low,high)=>bodyBox(serviceBoxes,serviceCount++,truck,x,z,w,d,low,high);
     const {bed,wheels}=spec;
-    box(truck,0,2.1,spec.wid,1.88,.34,spec.roof);
-    box(truck,0,(bed.front+bed.rear)*.5,2*bed.half,bed.front-bed.rear,.3,bed.top);
-    for(const w of wheels)box(truck,w.x,w.z,w.tire,w.radius*2,0,2*w.radius);
+    box(0,2.1,spec.wid,1.88,.34,spec.roof);
+    box(0,(bed.front+bed.rear)*.5,2*bed.half,bed.front-bed.rear,.3,bed.top);
+    for(const w of wheels)box(w.x,w.z,w.tire,w.radius*2,0,2*w.radius);
     const {hinge,run,drop}=truck.ramp;
     // 斜板窄条共用模型铰链，允许从斜板足端接近。
     const d=run/6,s=Math.sin(truck.yaw),c=Math.cos(truck.yaw);
     for(let i=0;i<6;i++){
       const v=(i+.5)*d,y=hinge.y-drop*(i+.5)/6,dh=abs(drop)/12;
-      const b=updateBox(serviceBoxes,serviceCount++,hinge.x-v*s,hinge.z-v*c,2*bed.half,d,truck.yaw,y-dh-.08,y+dh);
+      const b=updateBox(serviceBoxes,serviceCount++,hinge.x-v*s,hinge.z-v*c,2*bed.half,d,truck.yaw,y-dh-bed.thickness,y+dh);
       b.carRef=null;
-    }
-    if(cargo){
-      const p=cargo.tow,{len,wid,kind}=p.from;
-      const height=RoadFleet.carHeight(kind,wid)*(cargo.exploded?.66:1);
-      box(p,0,0,wid,len,p.bottom,height,cargo);
     }
   }
   function attach(vehicle,profile,onHit){
@@ -107,7 +115,7 @@ function roadBodies(unit,measurements,terrain,player){
       const r=b.hw+b.hd;
       if(b.high>low&&b.low<high&&b.x>=x0-r&&b.x<=x1+r&&b.z>=z0-r&&b.z<=z1+r)candidates.push(b);
     }
-    for(let i=0;i<carCount;i++)include(parked[i]);
+    for(let i=0;i<carCount;i++)if(!parked[i].carRef.effect?.tow)include(parked[i]);
     if(!ignoreService)for(let i=0;i<serviceCount;i++)include(serviceBoxes[i]);
     for(const [v,body] of controlled){
       if(v===ignoreCar||!present(v))continue;
@@ -148,6 +156,6 @@ function roadBodies(unit,measurements,terrain,player){
     }
     return n;
   }
-  return {attach,detach,supported,impact,collect,car,serviceVehicle,
+  return {attach,detach,supported,impact,collect,car,wreckBox,serviceVehicle,
     beginCars(){carCount=0;},beginService(){serviceCount=0;}};
 }

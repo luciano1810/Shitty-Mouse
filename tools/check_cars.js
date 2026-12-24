@@ -574,6 +574,8 @@
       RoadCuts.settle(1);
       const matrix=new THREE.Matrix4(),v=new THREE.Vector3(),anchor=new THREE.Matrix4();
       let lowest=1,worst=0,carried=0,travel=0,crossed=0,boardY,contactGap;
+      let rampLow=1,press=0,air=0,loading=0;
+      const local=new THREE.Vector3(),toBed=new THREE.Matrix4(),toRamp=new THREE.Matrix4();
       for(let f=0;f<1500&&!wreck.towed;f++){
         const dt=1/30;
         G.t+=dt;Response3.update(dt);WRECK3.update(dt);
@@ -590,7 +592,33 @@
           lowest=Math.min(lowest,v.y-radius-ground);
           if(ground<-.45&&wreck.tow?.align===1)crossed++;
         }
-        if(wreck.tow?.align!==1||wreck.towed)continue;
+        const ramp=truck.getObjectByName('service:ramp'),rampPos=ramp.geometry.attributes.position;
+        for(let i=0;i<rampPos.count;i++){
+          v.fromBufferAttribute(rampPos,i).applyMatrix4(ramp.matrixWorld);
+          if(v.y<0)rampLow=Math.min(rampLow,v.y-(CR3.pavingYAt(v.x,v.z)??0));
+        }
+        if(!wreck.tow||wreck.towed)continue;
+        if(wreck.tow.align<1){
+          // 绞盘阶段允许悬臂，至少有一个实际车壳顶点必须贴住路面、斜板或装载面。
+          toBed.copy(truck.matrixWorld).invert();
+          toRamp.copy(ramp.matrixWorld).invert();
+          let gap=Infinity;
+          for(const part of R3.scene.children){
+            if(!part.name?.startsWith('wreck:cars-sedan-')||!part.count)continue;
+            const pos=part.geometry.attributes.position;
+            part.getMatrixAt(0,matrix);
+            for(let i=0;i<pos.count;i++){
+              v.fromBufferAttribute(pos,i).applyMatrix4(matrix);
+              if(v.y<.05)gap=Math.min(gap,v.y-(CR3.pavingYAt(v.x,v.z)??0));
+              local.copy(v).applyMatrix4(toBed);
+              if(local.z>=-3.51&&local.z<=1.07&&Math.abs(local.x)<=1.07)gap=Math.min(gap,local.y-.713);
+              local.copy(v).applyMatrix4(toRamp);
+              if(local.z>=-1&&local.z<=0&&Math.abs(local.x)<=1.07)gap=Math.min(gap,local.y);
+            }
+          }
+          loading++;press=Math.min(press,gap);air=Math.max(air,gap);
+          continue;
+        }
         const shell=R3.scene.children.find(m=>m.name?.startsWith('wreck:cars-sedan-trim')&&m.count);
         shell.getMatrixAt(0,matrix);
         matrix.premultiply(new THREE.Matrix4().copy(truck.matrixWorld).invert());
@@ -617,7 +645,41 @@
       }
       assert.ok(wreck.towed&&carried>90&&travel>12&&crossed>0,'载重车辆必须实际穿过受损路段并离场');
       assert.ok(lowest>=-.002,'轮胎穿过仍完整的路面 '+lowest);
+      assert.ok(rampLow>=-.004,'展开或收回时的斜板穿过了路面 '+rampLow);
+      assert.ok(loading>=115&&press>=-.01&&air<.01,'牵引时车壳穿入或离开全部支撑面 '+[loading,press,air]);
       assert.ok(Math.abs(contactGap)<.004&&worst<.001,'装载后车壳必须贴在板上并保持相对姿态 '+[boardY,contactGap,worst]);
+      activeTraffic=[];
+      Response3.reset();
+      // 已离开原地后板车打滑。车壳不能跳回出事点，也不能悬停在空中。
+      resetState();
+      RoadDamage.reset();
+      rat.x=(baseX+9)*TILE;
+      const lostCar=makeTrafficCar(baseX,baseZ,3);
+      activeTraffic=[{car:lostCar,mesh:sedanMesh}];
+      TrafficContact.crashTraffic(lostCar,sedanMesh,true,'boom');
+      const lostLoad=lostCar.effect;
+      explodeCar(lostLoad);G.fires=[];
+      let released=null,dropY,landed=false;
+      for(let i=0;i<1500&&!landed;i++){
+        G.t+=1/30;
+        Response3.update(1/30);WRECK3.update(1/30);
+        const p=lostLoad.tow;
+        if(!G.poops.length&&p?.align===1&&Math.hypot(p.x-baseX,p.z-baseZ)>10){
+          G.poops.push({x:p.x*TILE,y:(p.z+1.3)*TILE,r:24,grip:2,fresh:1,floor:0,fromRat:true,type:'normal'});
+        }
+        if(!released&&p&&Response3.stats().truckSkids){
+          released={x:p.x,z:p.z};dropY=p.y;
+        }
+        if(!released)continue;
+        const current=p||lostLoad.rest;
+        assert.ok(Math.hypot(current.x-released.x,current.z-released.z)<.1,'打滑时车壳跳回了出事点');
+        if(!p){
+          assert.ok(current.y<dropY-.4,'板车离开后残骸应落地');
+          assert.ok(Math.hypot(current.x-lostCar.x,current.z-lostCar.z)<.01,'路网与车壳必须使用同一落点');
+          landed=true;
+        }
+      }
+      assert.ok(landed&&!lostLoad.towed,'打滑后应在新落点重新等待救援');
       activeTraffic=[];
       Response3.reset();
       // If traffic blocks the approach, the load timer alone must not move the wreck.
@@ -713,7 +775,10 @@
       for(let i=0;i<40;i++){
         G.t+=1;
         Response3.update(1);
-        if(pw.tow && pw.tow.align===1&&pw.tow.y>pw.base+.1) pwLifted=true;
+        if(pw.tow && pw.tow.align===1&&pw.tow.y>pw.base+.1){
+          if(!pwLifted)assert.ok(!CONTACT3.blocked(pw.x*TILE,pw.z*TILE,6,0,1.2),'托运后原泊位不应保留车壳碰撞');
+          pwLifted=true;
+        }
         if(pw.towed) break;
       }
       assert.ok(pwLifted && pw.towed,'destroyed parked waterTruck must be lifted and towed away by flatbed');

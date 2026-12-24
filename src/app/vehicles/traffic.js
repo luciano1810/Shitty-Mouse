@@ -1,6 +1,18 @@
 // 读取路网车辆位置和车身，处理与玩家及其他实体的接触。每辆车共用一个事故状态。
 const TrafficContact=(()=>{
   let generation=0;
+  const owners=new WeakMap();
+  function bind(car,body){
+    car.effect=body;
+    owners.set(body,car);
+  }
+  function relocate(body){
+    const car=owners.get(body);
+    if(!car||car.effect!==body)return;
+    car.x=body.x/TILE;car.z=body.y/TILE;car.y=body.deckY;
+    car.yaw=body.yaw;
+    car._paveY=NaN;
+  }
   function vehicleBody(car,mesh){
     const ux=Math.sin(car.yaw),uy=Math.cos(car.yaw);
     const body=car.effect || {generation,kind:car.type,claimAsset:car.claimAsset,slipCount:0};
@@ -9,7 +21,7 @@ const TrafficContact=(()=>{
       speed:car.speed*TILE,vx:ux*car.speed*TILE,vy:uy*car.speed*TILE});
   }
   function crashTraffic(car,mesh,fromRat,cause='impact'){
-    if(!car.active || G.pursuit && !fromRat)return false;
+    if(!car.active || car.effect?.tow || G.pursuit && !fromRat)return false;
     if(car.effect?.crashed){
       if(!car.effect.exploded && (cause==='car'||cause==='boom'||cause==='fire')){
         car.effect.ratCrash=!!(fromRat || car.effect.ratCrash);
@@ -21,7 +33,7 @@ const TrafficContact=(()=>{
     const body=vehicleBody(car,mesh);
     body.impactSpeed=Math.max(body.impactSpeed||0,car.speed*TILE);
     body.ratCrash=!!(fromRat || body.ratCrash);
-    car.effect=body;
+    bind(car,body);
     car.speed=0;
     crashCar(body,cause);
     return true;
@@ -51,7 +63,7 @@ const TrafficContact=(()=>{
       return true;
     }
     const spd=car.speed||0;
-    car.effect=body;
+    bind(car,body);
     body.ratCrash=!!(fromRat||body.ratCrash);
     const root=Evidence.active||Evidence.begin('impact','冲撞车辆',body,{x:car.x,z:car.z});
     Evidence.attach(body,root);
@@ -88,7 +100,7 @@ const TrafficContact=(()=>{
     if(!car.active || !mesh || car.effect?.crashed || car.effect?.slipT>0 || (car.speed||0)<3.6)return false;
     if(G.pursuit && !fromRat)return false;
     const body=vehicleBody(car,mesh);
-    car.effect=body;
+    bind(car,body);
     body.ratCrash=!!(fromRat||body.ratCrash);
     const root=Evidence.active||Evidence.begin('impact',label,body,{x:car.x,z:car.z});
     Evidence.attach(body,root);
@@ -170,7 +182,7 @@ const TrafficContact=(()=>{
         pooVsCar(body,p,car);
         if(body.slipT){
           if(car.highway && CITYIMPACT.skid(car,mesh,body))return true;
-          car.effect=body;
+          bind(car,body);
           body.turn=Math.sign(Math.sin(body.slipA-Math.atan2(DIRV[body.dir][1],DIRV[body.dir][0])));
           break;
         }
@@ -363,7 +375,7 @@ const TrafficContact=(()=>{
       }
     }
     if(body.crashed){
-      car.speed=0; car.effect=body;
+      car.speed=0; bind(car,body);
       return true;
     }
     if(car.effect && !body.slipT && !(body.latOff) && !(body.fireHeat>0) && !(body.brakeCool>G.t) &&
@@ -501,7 +513,9 @@ const TrafficContact=(()=>{
     }
     CL3.nearCars(wx,wz,7.5,(c,mesh)=>{
       if(!c.active || !mesh || c.drop>0 || c.effect?.tow) return;
-      consider(c,c.type,c.x,c.y,c.z,mesh.len,mesh.wid,mesh.roof,c.scale||1,
+      const pose=c.effect?.rest;
+      const y=pose?VehicleSupport.top(pose,wx,wz,0):c.y;
+      consider(c,c.type,c.x,y,c.z,mesh.len,mesh.wid,mesh.roof,c.scale||1,
         c.yaw+(c.effect?.skid||0),!!c.effect?.exploded,true,true);
     });
     Response3.visitLoads((body,p)=>{
@@ -530,7 +544,7 @@ const TrafficContact=(()=>{
     for(const w of CITYDAMAGE.parkedWrecks()){
       if(w.towed || w.scope!=='street' || w.tow) continue;
       if(Math.abs(w.x-wx)>6 || Math.abs(w.z-wz)>6) continue;
-      consider(w,w.kind||'sedan',w.x,w.base??0,w.z,w.len,w.wid,null,1,w.yaw||0,!!w.exploded,false);
+      consider(w,w.kind,w.x,VehicleSupport.top(w.rest,wx,wz,0),w.z,w.len,w.wid,null,1,w.yaw,w.exploded,false);
     }
     return best;
   }
@@ -661,7 +675,7 @@ const TrafficContact=(()=>{
       const car=u.car,mesh=u.mesh;
       if(!car || !car.active || !mesh || car.effect?.exploded) return false;
       const body=vehicleBody(car,mesh);
-      car.effect=body;
+      bind(car,body);
       body.ratCrash=true;
       body.sabotageCool=G.t+.45;
       body.sabotageCount=(body.sabotageCount||0)+1;
@@ -789,6 +803,6 @@ const TrafficContact=(()=>{
     }
     return false;
   }
-  return {reset:()=>generation++,traffic,crashTraffic,nudgeTraffic,skidTraffic,vehicleBody,
+  return {reset:()=>generation++,relocate,traffic,crashTraffic,nudgeTraffic,skidTraffic,vehicleBody,
     carSupportAt,carryRider,underCar,underCarOffer,sabotageUnderCar,launchCapybaraFromCar,nudgeRatFromSlowCar};
 })();

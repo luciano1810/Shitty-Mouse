@@ -158,6 +158,7 @@ const WorldEncounters=Encounters.register({
       return true;
     }
     if(w.tow)return true;
+    target.x=w.x;target.y=w.y;target.baseY=w.deckY;target.yaw=w.yaw;
     w.restRoll=restRoll;
     mesh.position.set(target.x/T,target.baseY+.06,target.y/T);
     mesh.rotation.set(restPitch,target.yaw||0,restRoll);

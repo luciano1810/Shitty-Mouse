@@ -243,11 +243,10 @@ const CONTACT3 = (function(){
     const scope=WorldManager.layer(),list=CITYDAMAGE.parkedWrecks();
     if(list.length){
       for(const w of list){
-        if(w.towed || (w.tow && w.tow.lift>.35) || w.scope!==scope)continue;
+        if(w.towed || w.tow || w.scope!==scope)continue;
         if(w.x<x0-3||w.x>x1+3||w.z<z0-3||w.z>z1+3)continue;
-        const y=w.base??0,h=w.wid*(w.exploded?.58:.82);
-        if(y+h<=low || y>=high)continue;
-        const b=updateBox(wrecks,n++,w.x,w.z,w.wid,w.len,w.yaw,y+.05,y+h);
+        const b=vehicles.wreckBox(wrecks,n++,w);
+        if(b.high<=low || b.low>=high)continue;
         b.owner=w;
         candidates.push(b);
       }

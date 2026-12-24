@@ -8,7 +8,9 @@ const RecoveryLoad=(()=>{
     const sx=shape.wid/geometry.wid,sy=sx*(shape.exploded?.66:.91);
     const sz=shape.len/geometry.len*(shape.exploded?.91:1);
     const floor=points.map(p=>({x:p.x*sx,y:p.y*sy,z:p.z*sz}));
-    owner.chassis={sx,sy,sz,floor,roll:(shape.exploded?.17:.085)*(shape.side||1)};
+    let bottom=Infinity;
+    for(const q of floor)bottom=min(bottom,q.y);
+    owner.chassis={sx,sy,sz,floor,bottom,len:shape.len,wid:shape.wid,kind:shape.kind,roll:(shape.exploded?.17:.085)*(shape.side||1)};
   }
   function connect(car){
     const p=car.z==null?trafficWreckPose(car):car;
@@ -33,7 +35,7 @@ const RecoveryLoad=(()=>{
     const dest=VehicleSupport.point(truck,0,bed.top-bottom,stop);
     if(a===1){
       p.x=dest.x;p.y=dest.y;p.z=dest.z;
-      p.yaw=truck.yaw;p.slope=truck.slope;p.roll=0;
+      p.yaw=truck.yaw;p.slope=truck.slope;p.roll=truck.roll;
       return;
     }
     const delta=truck.yaw-from.yaw;
@@ -42,6 +44,11 @@ const RecoveryLoad=(()=>{
     p.roll=(car.chassis?.roll||car.restRoll||0)*(1-turn);
     p.x=from.x+(dest.x-from.x)*a;
     p.z=from.z+(dest.z-from.z)*a;
+    fit(j,p,floor);
+  }
+  function fit(j,p,floor){
+    const truck=j.truck;
+    if(!truck)return VehicleSupport.fit(p,floor,j.surface,.42);
     const {hinge,run,drop}=truck.ramp;
     const s=sin(truck.yaw),c=cos(truck.yaw);
     function height(x,z){
@@ -49,9 +56,42 @@ const RecoveryLoad=(()=>{
       const dx=x-hinge.x,dz=z-hinge.z;
       const side=dx*c-dz*s,d=dx*s+dz*c;
       if(Math.abs(side)>bed.half||d< -run||d>(bed.front-bed.rear)*cos(truck.slope))return ground;
-      return max(ground,d<0?hinge.y+drop*d/run:VehicleSupport.top(truck,x,z,bed.top));
+      return max(ground,d<0?hinge.y+drop*d/run+side*sin(truck.roll):VehicleSupport.top(truck,x,z,bed.top));
     }
     VehicleSupport.fit(p,floor,height,.55);
   }
-  return {load,chassis};
+  // 绑带松开后车体留在失稳处，由车板或地面继续提供支撑。板车滑出后才开始下落。
+  function release(j,car,dt){
+    const p=car.tow;
+    const y=p.y;
+    const roll=car.chassis?.roll||car.restRoll||0;
+    p.roll+=(roll-p.roll)*min(1,dt*6);
+    fit(j,p,p.floor);
+    const vy=(p.vy||0)-18*dt;
+    if(p.y<y+vy*dt){
+      p.vy=vy;p.y=y+vy*dt;
+      return false;
+    }
+    p.vy=0;
+    if(j.truck){
+      const {x,z,yaw}=j.truck.center;
+      const {len,wid}=p.from;
+      const spec=Flatbed.TRUCK_SPEC;
+      if(ContactMath.overlap(x,z,spec.len,spec.wid,yaw,p.x,p.z,len,wid,p.yaw))return false;
+    }
+    return true;
+  }
+  function detach(car,surface){
+    const p=car.tow;
+    const {x,z,yaw}=p,base=surface(x,z);
+    if(car.z==null){
+      car.x=x*TILE;car.y=z*TILE;car.deckY=base;
+      car.skid=0;car.yaw=car.turnYaw=yaw;
+    }else{
+      car.x=x;car.z=z;car.y=car.base=base;car.yaw=yaw;
+    }
+    if(car.rest)Object.assign(car.rest,{x,z,yaw,revision:-1});
+    car.tow=null;
+  }
+  return {load,chassis,release,detach};
 })();

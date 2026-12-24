@@ -174,11 +174,23 @@ const FlatbedModel = (() => {
 
     // 铰链在 z=0，斜板向车尾展开；局部 y=0 为轮胎实际接触面。
     const rampParts=[];
-    bev(rampParts,2.12,.068,1,.012,'#4c5560',0,-.05,-.5);
-    for(let i=0;i<6;i++)box(rampParts,1.96,.016,.038,'#6a7582',0,-.008,-(i+.5)/6);
+    const main=1-bed.toe;
+    function rampRail(width,depth,x,color,top){
+      bev(rampParts,width,depth,main,.012,color,x,top-depth*.5,-main*.5);
+      const toe=new THREE.BoxGeometry(width,depth,bed.toe);
+      const pos=toe.attributes.position;
+      for(let i=0;i<pos.count;i++){
+        const y=pos.getZ(i)<0?0:top+pos.getY(i)-depth*.5;
+        pos.setY(i,y);
+      }
+      toe.computeVertexNormals();
+      RIG.addPart(rampParts,toe,color,x,0,-main-bed.toe*.5);
+    }
+    rampRail(2*bed.half-.02,bed.thickness-.016,0,'#4c5560',-.016);
+    for(let i=0;i<6;i++)box(rampParts,1.96,.016,.038,'#6a7582',0,-.008,-(i+.5)*main/6);
     for(const side of [-1,1]){
-      bev(rampParts,.07,.078,1,.015,bodyCol,side*1.035,-.039,-.5);
-      cyl(rampParts,.038,.038,.16,10,steel,side*.74,-.046,-.96,0,0,PI/2);
+      rampRail(.07,.078,side*(bed.half-.035),bodyCol,0);
+      cyl(rampParts,.038,.038,.16,10,steel,side*.74,-.046,-main+.06,0,0,PI/2);
     }
     // 后防撞保险杠 + 嵌入式 LED 尾灯组 + 红白反光警示条 + 车牌
     bev(trim,1.98,.16,.14,.02,dark,0,.40,-3.46);
@@ -240,7 +252,15 @@ const FlatbedModel = (() => {
     ramp.position.set(0,bed.top,bed.rear);
     return [paintMesh,trimMesh,lightMesh,beacon,beaconB,ramp];
   }
-  let template;
+  let template,contacts;
+  function footprint(){
+    if(!contacts){
+      const [paintMesh,trimMesh]=template??=buildFlatbed();
+      const {len,wid}=TRUCK_SPEC;
+      contacts=vehicleFootprint({paintMesh,trimMesh,len,wid},wheels);
+    }
+    return contacts;
+  }
   function vehicle(){
     const group=new THREE.Group();
     const parts=template??=buildFlatbed();
@@ -268,5 +288,5 @@ const FlatbedModel = (() => {
     return {group,beacon,beaconB,ramp,spinWheels,roll:0,lastZ:null,model:{paintMesh,trimMesh,len:TRUCK_SPEC.len,wid:TRUCK_SPEC.wid}};
   }
 
-  return {vehicle};
+  return {vehicle,footprint};
 })();

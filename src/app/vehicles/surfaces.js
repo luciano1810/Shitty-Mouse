@@ -43,8 +43,11 @@ const VehicleRoad=(()=>{
         car.y=h+.0015;car.slope=Math.atan((b-a)*.5);car._paveY=NaN;
       } else if(!car.highway&&RoadCuts.near(car.x,car.z,set.len*car.scale*.6)){
         // 坑沿会随爆炸推进，静止车辆也要按当前轮轴重算，不能沿用上一帧缓存。
-        const p=VehicleSupport.fit({x:car.x,z:car.z,yaw},
-          VehicleSupport.tires(set.wheel,car.scale),street);
+        if(car._supportModel!==set||car._supportScale!==car.scale){
+          car._supportModel=set;car._supportScale=car.scale;
+          car._supports=vehicleFootprint(set,VehicleSupport.tires(set.wheel,car.scale),car.scale);
+        }
+        const p=VehicleSupport.fit({x:car.x,z:car.z,yaw},car._supports,street);
         car.y=p.y;car.slope=p.slope;car._paveY=NaN;
       } else if (!car.highway && paveReady){
         // 仅完全静止或微移车辆复用贴地缓存；中远距离车辆（>26m）隔帧采样双轴坡度并用 lerp 平滑过渡

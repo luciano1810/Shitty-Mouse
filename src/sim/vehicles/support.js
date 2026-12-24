@@ -15,12 +15,14 @@ const VehicleSupport=(()=>{
   // 把承载物上的点换算到世界坐标，供车轮、货物和碰撞形状共用。
   function point(p,u,h,v){
     const sy=sin(p.yaw),cy=cos(p.yaw),s=sin(p.slope),c=cos(p.slope);
-    const d=v*c-h*s;
-    return {x:p.x+cy*u+sy*d,y:p.y+v*s+h*c,z:p.z-sy*u+cy*d};
+    const sr=sin(p.roll||0),cr=cos(p.roll||0);
+    const a=u*cr-h*sr,b=u*sr+h*cr,d=v*c-b*s;
+    return {x:p.x+cy*a+sy*d,y:p.y+v*s+b*c,z:p.z-sy*a+cy*d};
   }
   function top(p,x,z,h){
-    const d=(x-p.x)*sin(p.yaw)+(z-p.z)*cos(p.yaw);
-    return p.y+(h+d*sin(p.slope))/cos(p.slope);
+    const dx=x-p.x,dz=z-p.z,s=sin(p.yaw),c=cos(p.yaw);
+    const d=dx*s+dz*c,u=dx*c-dz*s,roll=p.roll||0;
+    return p.y+((h+u*sin(roll))/cos(roll)+d*sin(p.slope))/cos(p.slope);
   }
 
   // 纵向各接触点要求车身不低于 h - sin(slope)*z。

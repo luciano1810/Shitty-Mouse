@@ -183,7 +183,6 @@ function recoveryRoute(jobs,world,events){
       const side=Math.random()<.5?-1:1;
       const chili=p.type==='chili'||p.type==='chilmilk'||p.type==='hotfish';
       const dirZ=curZ>=prevZ?1:-1;
-      for(const car of j.cars)car.tow=null;
       const sk=j.truckSkid={
         kind:'flatbed',at:G.t,t:0,lz:hitLz,curLx:0,curLz:hitLz,curYaw:0,roll:0,dirZ,side,
         spinYaw:1.75+Math.random()*.8,

@@ -19,6 +19,7 @@ src/app/buildings/ruins.js
 src/app/world/session.js
 src/sim/damage/toppling.js
 src/render/vehicles/footprint.js
+src/sim/vehicles/wrecks.js
 src/render/effects/wreck.js
 src/app/effects/damage.js
 src/sim/buildings/structure.js

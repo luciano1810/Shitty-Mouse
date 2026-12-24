@@ -1,7 +1,8 @@
 // 各层的撞击、扬尘和火球走一个入口。冲击力只交给物理系统，不从粒子回写模拟。
 const WRECK3=(()=>{
   const layer=WorldManager.layer;
-  const view=wreckView(layer,kind=>CL3.vehicleModel(kind),p=>VehicleRoad.surface(p));
+  const wrecks=vehicleWrecks(p=>VehicleRoad.surface(p),w=>view.prepareWreck(w));
+  const view=wreckView(layer,kind=>CL3.vehicleModel(kind),wrecks.list);
   const {wave,scar,plume}=view;
   function scatter(p,kind='stone',n=12,strength=1){
     if(!p.car)TideDynamics.emit(kind,p,n,strength);
@@ -62,15 +63,16 @@ const WRECK3=(()=>{
   }
   function update(dt){
     Toppling.advance(dt);
+    wrecks.update(dt);
     view.update(dt,TIDE_DISTRICT.show(),TideFire.fuelPools(),G.weather.wind);
   }
-  function reset(){Toppling.reset();view.reset();}
+  function reset(){Toppling.reset();wrecks.reset();view.reset();}
   function toppleProp(p,kind,dx,dz,dims,onLand){
     return Toppling.toppleProp({...p,scope:p.scope??layer()},kind,dx,dz,dims,onLand);
   }
   return {build:view.build,scatter,plume,carBlast,aircraftBlast,scar,
     collapse:(b,site)=>view.collapse(b,site,scatter),toppleProp,
-    flameExtent:view.flameExtent,trafficWreck:view.trafficWreck,parkCarWreck:view.parkCarWreck,
-    explodeCarWreck:view.explodeCarWreck,joltCarWreck:view.joltCarWreck,
-    update,reset,fallenCount:()=>Toppling.fallen.length,carWreckCount:view.carWreckCount};
+    flameExtent:wrecks.flameExtent,trafficWreck:wrecks.trafficWreck,parkCarWreck:wrecks.parkCarWreck,
+    explodeCarWreck:wrecks.explodeCarWreck,joltCarWreck:wrecks.joltCarWreck,
+    update,reset,fallenCount:()=>Toppling.fallen.length,carWreckCount:()=>wrecks.list.length};
 })();

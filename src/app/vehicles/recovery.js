@@ -3,7 +3,7 @@ const Response3=(()=>{
   const {elevatedAt,surface}=VehicleRoad;
   const world={
     elevatedAt,scene:()=>R3.scene,walkHeightAt:(x,z)=>CITY3D.walkHeightAt(x,z),
-    surface,
+    surface,footprint:FlatbedModel.footprint,
     started:()=>G3.started,outdoor,
     gap:(...args)=>RoadDamage.gap(...args),
     water:(x,z)=>CITY3D.isSea(x,z),
@@ -25,7 +25,7 @@ const Response3=(()=>{
     safety:NpcSafety,slide:npcSlide,avoidFire:npcAvoidFire,slipCheck:npcSlipCheck
   };
   const {dispatch,...service}=recoveryJobs(world,{
-    repair,skid,tickSkidBurn,hitActorsDuringSkid,stopSkidVehicle,
+    repair,skid,tickSkidBurn,hitActorsDuringSkid,stopSkidVehicle,relocate:TrafficContact.relocate,
     douse:(...args)=>TideFire.douse(...args),panic:npcPanic,
     draw:(job,i,dt)=>RecoveryView.draw(job,i,dt,world),hide:RecoveryView.hide,
     beginService:()=>CONTACT3.vehicles.beginService(),

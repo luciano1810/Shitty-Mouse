@@ -145,7 +145,7 @@ const RoadDamage=(()=>{
   }
   function reset(){
     RoadRubble.reset();
-    sites.length=falling.length=0;
+    RoadCuts.reset();falling.length=0;
   }
   return {blast,collapsePier,severDeck,height,gap,update,reset,holes:RoadRubble.holes,
     get count(){return sites.length;},
