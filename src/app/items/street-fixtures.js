@@ -165,15 +165,11 @@ const CITYACT=(()=>{
     if(!preview&&(!!G.inBuilding!==rec.indoor||rec.indoor&&rec.planKey!==indoor.key))return;
     const pts=inventory.reward(rec,now);
     if(!preview&&pts&&rec.def.stamina&&!rec.variant.shop)refill(rec.def.stamina);
-    if(!preview&&rec.type==='manhole'){
-      startAnim(rec, 'cover', 2.4, {});
-      emit(rec, 0x7dffb0, 14, 60, 'up');
-      cue(rec, 'manhole');
-      if (TideSewer.enterFromManhole(rec)){
-        lastUsed = { id: rec.id, type: rec.type, label: rec.label, name: rec.name, indoor: false, pts: pts, t: +now.toFixed(2) };
-        useCount++;
-        return;
-      }
+    if(!preview&&rec.type==='manhole'&&TideSewer.enterAt(rec.px/TILE,rec.py/TILE)){
+      startAnim(rec,'cover',2.4,{});
+      emit(rec,0x7dffb0,14,60,'up');
+      rememberUse(rec,pts);
+      return;
     }
 
     const sysRes=preview?null:TideWorldSystems.onCityActUse(rec,{earned:!!pts});
@@ -358,6 +354,9 @@ const CITYACT=(()=>{
       say(rec, sysRes.msg);
     }
     if (!pts) floatText(rec, '……', '#9cc2ff', 0.9);
+    rememberUse(rec,pts);
+  }
+  function rememberUse(rec,pts){
     lastUsed = {
       id: rec.id, type: rec.type, label: rec.label, name: rec.name,
       indoor: !!rec.indoor, pts: pts, t: +now.toFixed(2)

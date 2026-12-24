@@ -238,6 +238,35 @@
     CITYGAME.leaveBuilding();
   }
 
+  // 管网和车站接缝只切换移动控制。返回原行程后，物资和建筑入口均以同一实物为准。
+  const mall=CITY3D.getBuilding('xinwancheng');
+  assert.ok(TideSewer.enterAt(mall.entrance.x,mall.entrance.y,{instant:true}));
+  const branch=TideSewer.exits().find(e=>e.kind==='building');
+  assert.equal(branch.buildingId,mall.id);
+  const {originX,originZ,railDoor}=SewerLayout;
+  const placeInDrain=(x,z)=>{rat.x=(originX+x)*TILE;rat.y=(originZ+z)*TILE;};
+  placeInDrain(0,9.8);
+  rat.gut=10;
+  TideSewer.update(.016);
+  assert.equal(rat.gut,44);
+  placeInDrain(railDoor.x+.02,0);
+  rat.vx=-TILE;rat.vy=0;
+  const y0=TideSewer.height();
+  TideSewer.move(rat,.065);
+  assert.ok(BAYRAIL.active()&&!TideSewer.active()&&Math.abs(BAYRAIL.height()-y0)<.02);
+  TideSewer.update(.016);
+  rat.vx=TILE;
+  BAYRAIL.move(rat,.18);
+  assert.ok(!BAYRAIL.active()&&TideSewer.active());
+  placeInDrain(0,9.8);
+  TideSewer.update(.016);
+  assert.equal(rat.gut,44,'折返不刷新奶酪');
+  placeInDrain(branch.lx,branch.lz);
+  assert.ok(TideSewer.exitVia(branch,{instant:true}));
+  assert.equal(G.inBuilding.id,mall.id);
+  assert.equal(G.inBuilding.level,mall.streetLevel,'地漏通往临街楼层');
+  CITYGAME.leaveBuilding();
+
   const ledger=Ledger.create(),asset={b:{w:10,d:10,floorCount:4},structure:{ratio:.25}};
   const charge=(key,kind)=>Ledger.charge(ledger,key,kind,asset,...VALUATION3.quote(key,kind,asset));
   assert.deepEqual([charge('wallsBroken','wall'),charge('broken','section'),charge('broken','section'),

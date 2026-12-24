@@ -20,6 +20,7 @@
   };
 
   function run() {
+    R3.init();
     G3.started = true; G3.paused = false;
     Object.assign(G, {
       running: true, over: false, t: 10, floor: 0, inBuilding: null, inPipe: false, inHole: false, fall: false,
@@ -34,7 +35,7 @@
 
     PURSUIT.reset(); Evidence.reset(); CITYDAMAGE.reset(); TideDynamics.reset();
     TideWorldSystems.reset(); TideStreetEcology.reset(); TideSewer.reset(); TideIndoorSystems.reset();
-    const sc = R3.scene || new THREE.Scene();
+    const sc = R3.scene;
     FX3.init(sc, new THREE.PerspectiveCamera());
     CITYACT.init(sc, CITY3D);
 
@@ -220,6 +221,12 @@
     assert.ok(G.washT >= 15, '进下水道立即洗净警犬追踪气味');
     const network=TideSewer.mapData(), ox=rat.x/T, oz=rat.y/T;
     assert.equal(network.entry,0);
+    const underground=sc.getObjectByName('潮湾地下水道管网');
+    assert.ok(underground&&underground.visible&&sc.getObjectByName('sewerBuddy:hamster'),'伙伴随管网挂载');
+    setRat(ox-1.55,oz-9.5);
+    rat.gut=10;
+    stepAll(6);
+    assert.equal(rat.gut,44,'同一朵荧光菇只拾取一次');
     const reached=new Set([0]);
     const destinations=new Set(TideSewer.exits().map(e=>CITY3D.districtAt(e.tx,e.tz)?.id));
     for(const d of CITY3D.districts)assert.ok(destinations.has(d.id),'缺少出口 '+d.name);
@@ -318,6 +325,7 @@
     assert.equal(TideSewer.active(), false, '淡出后成功从跨区干线井盖爬出地面');
     assert.ok(G.washT>29 && G.quietT>29, '补给效果从出井时开始计时');
     assert.equal(TideSewer.use(cache),false);
+    assert.equal(underground.parent,null,'离开管网移除整个地下场景');
     assert.equal(TideSewer.fadeAlpha(), 0, '爬出地面后平滑淡入完成');
     assert.ok(Math.hypot(rat.x / T - trunk.tx, rat.y / T - trunk.tz) < 1, '爬出后主角位于目标大片区井盖坐标');
 

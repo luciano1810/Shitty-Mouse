@@ -638,7 +638,14 @@ src/sim/items/platforms.js
 src/render/items/stalls.js
 src/content/systems/street.js
 src/app/world/stalls.js
-runtime/sewer_network.js
+src/worldgen/sewer.js
+src/app/world/drains.js
+src/content/sewer.js
+src/sim/items/sewer.js
+src/sim/player/sewer.js
+src/render/camera/sewer.js
+src/render/sewer.js
+src/app/world/sewer.js
 src/content/systems/indoor.js
 src/render/items/landmarks.js
 src/sim/items/indoor.js

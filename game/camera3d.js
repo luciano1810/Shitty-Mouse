@@ -61,7 +61,7 @@ const C3 = (function(){
 
   /* 新城的室内楼层不在 G.floor=1 上；把楼层基准高度接进来。 */
   function groundBaseY(){
-    if(typeof TideSewer!=='undefined' && TideSewer.active())return TideSewer.height();
+    if(TideSewer.active())return TideSewer.height();
     if(TIDE_RUNAWAY.active())return TIDE_RUNAWAY.state().y;
     if(typeof G!=='undefined' && (G.pipe||G.fall))return (G.pipe||G.fall).height;
     if(typeof rat!=='undefined' && rat.stairway)return rat.stairway.y;
@@ -669,7 +669,7 @@ const C3 = (function(){
 
     const tx = ((typeof rat !== 'undefined') ? w3x(rat.x) : pivot.x) + targetOffX;
     const tz = ((typeof rat !== 'undefined') ? w3z(rat.y) : pivot.z) + targetOffZ;
-    const inSewer = typeof TideSewer !== 'undefined' && TideSewer.active();
+    const inSewer = TideSewer.active();
     const passage=inSewer?null:G.inBuilding?CITYGAME.passageView(tx,tz):
       rat.siteY!=null?SITE3.stairView(tx,tz):OLDSTAIRS3.view(tx,tz);
     if(!passage?.s)stairReach=Infinity;
@@ -707,7 +707,7 @@ const C3 = (function(){
     // 钻进低矮物体下方时减小仰角，车轮、桌腿仍要截断镜头。
     const d0=under?Math.min(baseDist(),1.74):baseDist();
     const p0=under?cl(Math.asin(cl((baseY+cap-lensRadius()-.027-pivot.y)/d0,0,1)),.016,.255):basePitch();
-    if (inSewer && TideSewer.clampCamera){
+    if (inSewer){
       lift = liftTarget = 0;
       propSafe = Infinity; propAge = PROBE_GAP; propBlocked = false;
       const seArm = TideSewer.clampCamera(pivot, _pos, yaw, cl(d0, 1.8, 3.0), cl(p0, 0.22, 0.58));
@@ -750,7 +750,7 @@ const C3 = (function(){
     const kRightX = Math.cos(yaw), kRightZ = -Math.sin(yaw);
 
     camera.position.set(_pos.x + kRightX * (sRight + kx), _pos.y + sy + ky, _pos.z + kRightZ * (sRight + kx));
-    if (typeof TideSewer !== 'undefined' && TideSewer.active()) {
+    if (TideSewer.active()) {
       camera.position.y = Math.min(camera.position.y, baseY + 2.95);
     }
     if(passage?.s && !under){

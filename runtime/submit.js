@@ -1137,7 +1137,7 @@ Tide.framebuffer=()=>({
     const tv0=Tide.benchMode?performance.now():0;
     visit(scene,true,false,null);
     const barData=submitBars();
-    const sewer=scene===R3.scene && typeof TideSewer!=='undefined' && TideSewer.active();
+    const sewer=scene===R3.scene && TideSewer.active();
     if(scene===R3.scene)limitLights(sewer||Tide.inspectionCamera?cam.position:sun?.target.position||cam.position);
     // A joint may belong to a later sibling. Sample only after the final
     // visible transforms are known, including the first frame after a cut.
