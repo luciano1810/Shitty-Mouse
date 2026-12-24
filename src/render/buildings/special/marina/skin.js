@@ -25,7 +25,7 @@ const TIDE_MARINA_SKIN=(()=>{
       const shade=office?[0x326571,0x3b6a73,0x29545e,0x315e69]:
         [0x1d4658,0x235467,0x194754,0x204757];
       k.object(o,()=>k.at(x,0,z,yaw,()=>{
-        k.box(0,1.547,0,w-.027,3.033,.032,office?0x7baab1:0x70a2b3,entry||office||n%9!==1?'glass':'tint');
+        k.box(0,MarinaFacade.glassY,0,w-.027,MarinaFacade.glassH,.032,office?0x7baab1:0x70a2b3,entry||office||n%9!==1?'glass':'tint');
         k.box(-w/2,1.59,0,.054,3.18,.127,spruce,'metal');
         k.box(0,.068,0,w,.115,.093,deep,'metal');
         if(!entry&&!joint){

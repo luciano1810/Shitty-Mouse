@@ -37,5 +37,5 @@ const MarinaFacade = (() => {
     return Math.hypot(u*h.nx+v*h.nz,Math.max(0,Math.abs(u*h.dx+v*h.dz)-h.w/2));
   }
 
-  return {edges, spans, panelDistance};
+  return {edges, spans, panelDistance, glassY:1.547, glassH:3.033};
 })();

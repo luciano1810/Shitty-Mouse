@@ -143,8 +143,13 @@ const TIDE_STRUCTURE=(()=>{
     }
   }
   function strike(o,n,indirect,fromRat,at){
-    if(o.family==='curtain')
-      return CITYBREACH.hit(CITY3D.getBuilding(t.id),o.tx,o.tz,n,indirect,fromRat,o.level,true);
+    if(o.family==='curtain'){
+      if(at&&!TerminalFrame.inside()){
+        const [x,z]=TerminalFrame.plan(at.x,at.z);
+        at={x,z,y:at.y};
+      }
+      return CITYBREACH.hit(CITY3D.getBuilding(t.id),o.tx,o.tz,n,indirect,fromRat,o.level,true,{at});
+    }
     if(o.portal!=null){
       const d=doors[o.portal];
       if(!d||d.broken||d._hidden)return false;

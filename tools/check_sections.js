@@ -123,6 +123,33 @@
   }
   const marina=CITY3D.getBuilding(TIDE_MARINA_FORM.id);
   const pier=TIDE_MARINA.closest(0,marina.x1,marina.y1-9);
+  // 斜向幕墙的裂纹、碎片和人物实际撞击在同一面板。击穿后不在通道中间绘制砖芯。
+  const pane=TIDE_MARINA.panels(0,pier.cx,pier.cz,55).find(({o})=>Math.abs(o.pane.dx*o.pane.dz)>.1).o;
+  const h=pane.pane;
+  const at={x:h.cx+h.dx*.24,z:h.cz+h.dz*.24,y:1.2,base:0,scope:'street'};
+  rat.x=(at.x+h.nx)*TILE;rat.y=(at.z+h.nz)*TILE;
+  assert.ok(!CITYDAMAGE.damage(pane,1,false,true,at));
+  after(.01);
+  const shards=R3.scene.getObjectByName('wreck:glass-edges'),glassMatrix=new THREE.Matrix4();
+  const count=shards.count;
+  assert.ok(count>0);
+  shards.getMatrixAt(0,glassMatrix);
+  const origin=new THREE.Vector3().setFromMatrixPosition(glassMatrix);
+  assert.ok(origin.distanceTo(new THREE.Vector3(at.x,at.y,at.z))<.05);
+  CITYDAMAGE.damage(pane,2,false,true,{...at,y:1.64});after(.01);
+  assert.ok(shards.count>count);
+  shards.getMatrixAt(0,glassMatrix);
+  assert.ok(origin.equals(new THREE.Vector3().setFromMatrixPosition(glassMatrix)));
+  assert.ok(CITYDAMAGE.damage(pane,99,false,true,at));after(.01);
+  assert.ok(shards.count>0);
+  for(let i=0;i<shards.count;i++){
+    shards.getMatrixAt(i,glassMatrix);
+    for(const v of [[0,0,0],[1,0,0],[0,1,0]]){
+      const p=new THREE.Vector3(...v).applyMatrix4(glassMatrix);
+      assert.ok(p.y<.2||p.y>2.8);
+      assert.ok(Math.abs((p.x-h.cx)*h.nx+(p.z-h.cz)*h.nz)<.012);
+    }
+  }
   const hull=breakWing(marina,'se').structure;
   assert.ok(hull.floors.every(f=>f.removed)&&hull.floors[4].removed<hull.floors[2].removed);
   assert.ok(!hull.floors[1].lost(marina.x1,marina.y1),'弧形外墙以外不是楼板');

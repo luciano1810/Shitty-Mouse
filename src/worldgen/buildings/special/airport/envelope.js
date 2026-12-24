@@ -1,5 +1,6 @@
 // 保留幕墙分缝的实际宽度及一米一格的破坏编号。南侧行李口另有窄挡板。
 const TerminalEnvelope=(()=>{
+  const paneTop=level=>level?5.51:4.53;
   function curtain(span,edge,level){
     const breaks=edge==='W'?[[18.88,22.12]]:edge==='N'&&!level?[[25.62,27.38]]:
       edge==='E'&&level?[[16.98,20.02]]:edge==='S'&&!level?[[59,61.36]]:
@@ -38,5 +39,5 @@ const TerminalEnvelope=(()=>{
       plan.rooms=plan.rooms.filter(r=>!inside(r.x,r.y));
     }
   }
-  return {curtain,cells,pane,applyDepartures};
+  return {curtain,cells,pane,paneTop,applyDepartures};
 })();

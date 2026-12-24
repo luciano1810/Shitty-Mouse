@@ -12,7 +12,7 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
     // Four-metre structural rhythm with intermediate aluminium transoms.
     function side(span,edge){
       for(const level of [0,1]){
-        const base=level*4.8,h=level?5.51:4.53;
+        const base=level*TIDE_SITE.terminal.storey,h=TerminalEnvelope.paneTop(level);
         const {breaks,pieces}=TerminalEnvelope.curtain(span,edge,level);
         for(let i=1;i<pieces.length;i++){
           const a=pieces[i-1],b=pieces[i],w=b-a,x=(a+b)/2;

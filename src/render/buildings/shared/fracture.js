@@ -1,6 +1,6 @@
 // 断墙和楼板共用近处断面实例。尺寸取自结构边界，随机外观只依赖坐标与层号。
 const BreachTrim=(()=>{
-  let trim,dirty=false,lastLayer='',trimX=0,trimZ=0;
+  let trim,glass,dirty=false,lastLayer='',trimX=0,trimZ=0;
   function fracture(h,part,rec,inside,close){
     const {cx,cz,level}=h;
     const a=cx*2,b=cz*2+level*457;
@@ -53,6 +53,7 @@ const BreachTrim=(()=>{
     if(!dirty && scope===lastLayer && (!states.size || Math.abs(px-trimX)+Math.abs(pz-trimZ)<6))return;
     trimX=px;trimZ=pz;
     dirty=false;lastLayer=scope;trim.count=0;
+    glass?.clear();
     const mat=new THREE.Matrix4(),scale=new THREE.Vector3(),c=new THREE.Color();
     const inside=G.inBuilding;
     const nearby=[];
@@ -78,7 +79,12 @@ const BreachTrim=(()=>{
     // 大火留下的远处裂纹不能把近处的破洞挤出实例预算。
     nearby.sort((a,b)=>a.d-b.d);
     for(const {rec,h,d} of nearby){
-        if(trim.count>=trim.instanceMatrix.count)break;
+        if(h.glassTop){
+          glass??=glassFractures(trim.parent);
+          glass.pane(h,inside,rec.b.airport&&!inside?TerminalView.fwd:null,d<14*14);
+          continue;
+        }
+        if(trim.count>=trim.instanceMatrix.count)continue;
         const {cx,cz,nx,nz,base}=h;
         const part=(u,y,v,w,t,d,color,angle=0,pitch=0)=>{
           if(trim.count===trim.instanceMatrix.count)return;
@@ -104,12 +110,12 @@ const BreachTrim=(()=>{
           // 裂缝随墙片失血延长，形状由格子决定，离开后重访仍然一致。
           const depth=inside?(rec.b.thin?-.074:-.666):.037;
           const phase=cx*7.13+cz*12.9;
-          const bias=Math.sin(phase)*.09;
+          const {u:origin,y:height}=h.impact;
           for(const k of [-1,1]){
-            let u=bias,y=.64;
+            let u=origin,y=height;
             for(let i=0;i<h.stage+1;i++){
-              const du=(i%2?-.093:.16)*k+.047*Math.sin(phase+i*3+k);
-              const dy=(k<0&&i<2?-.19:.237)+.068*Math.cos(phase+i);
+              const du=clamp((i%2?-.093:.16)*k+.047*Math.sin(phase+i*3+k),-.48-u,.48-u);
+              const dy=clamp((k<0&&i<2?-.19:.237)+.068*Math.cos(phase+i),.04-y,2.94-y);
               part(u+du*.5,y+dy*.5,depth,.033-i*.004,Math.hypot(du,dy)+.018,.052,0x352e29,Math.atan2(du,dy));
               u+=du;y+=dy;
             }
@@ -193,11 +199,12 @@ const BreachTrim=(()=>{
           }
         }
     }
+    glass?.finish();
     trim.visible=trim.count>0;
     trim.instanceMatrix.needsUpdate=true;
     if(trim.instanceColor)trim.instanceColor.needsUpdate=true;
   }
   function invalidate(){dirty=true;}
-  function hide(){if(trim)trim.visible=false;}
+  function hide(){if(trim)trim.visible=false;glass?.clear();}
   return {build,update,invalidate,hide};
 })();

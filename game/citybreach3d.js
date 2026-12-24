@@ -5,7 +5,6 @@ const CITYBREACH=(()=>{
   const {states,state,key,open,ruined,beside}=BuildingDamage;
   const {aperture,unpatch}=BuildingCuts;
   const restores=[],passages=[],unstable=new Set(),collapsing=[];
-  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   const ease=t=>{const x=clamp(t,0,1);return x*x*(3-2*x);};
   let portal=null;
   const {build,invalidate}=BreachTrim;
@@ -13,7 +12,7 @@ const CITYBREACH=(()=>{
   // 小房子（老街屋、边区小楼或 <=4 层普通建筑）在大型爆炸/列车/高架坠落直击时会直接坍塌。
   const isSmallBuilding=b=>!!(b && !b.airport && !b.marina && !b.complex && !b.landmark &&
     (b.infill || b.fringe || (b.floorCount||b.floors?.length||1)<=4));
-  // 现代钢筋混凝土建筑的外墙仅允许卡皮巴拉、爆炸或列车破坏；老鼠/金丝熊只能打穿老街屋薄墙与玻璃幕墙。
+  // 薄墙和玻璃幕墙可被持续热量烧穿。
   const isThinWall=b=>!!(b && (b.infill || b.fringe || b.airport || b.marina));
   const bearingCache=new WeakMap();
   // 外围承重墙标记（默认 1F 四角外围；每处承重角覆盖相邻两条外墙端格，从任一街侧炸毁均计为该承重角损毁）。
@@ -171,11 +170,13 @@ const CITYBREACH=(()=>{
     invalidate();
     CITYGAME.refreshStructure(rec,level);
   }
-  function point(b,h){
+  function point(b,h,impact=null){
     const inside=G.inBuilding?.id===b.id && G.inBuilding.level===h.lv+(b.streetLevel||0);
     // 碎片要从命中面弹回。厚墙室内侧比地块边界退进约 65 厘米。
-    const offset=inside?(b.thin?-.13:-.73):.086,side=inside?-1:1;
-    const p={x:h.cx+h.nx*offset,y:h.base+.42,z:h.cz+h.nz*offset,base:h.base,
+    const offset=inside?((b.thin||h.glassTop)?-.13:-.73):.086,side=inside?-1:1;
+    const u=impact?.u??0;
+    const p={x:h.cx+h.nx*offset+(h.dx??h.nz)*u,y:h.base+(impact?.y??.42),
+      z:h.cz+h.nz*offset+(h.dz??h.nx)*u,base:h.base,
       scope:inside?b.id+':'+G.inBuilding.level:'street',dx:side*h.nx,dz:side*h.nz};
     return b.airport&&!inside?TIDE_FRAME.streetPoint(p):p;
   }
@@ -487,10 +488,15 @@ const CITYBREACH=(()=>{
     const maxHp=durability(b,bearing);
     const previous=rec.wounds.get(tag),beforeHp=previous?.hp??maxHp;
     const t=G.inBuilding?.id===b.id && G.inBuilding.level===lv+(b.streetLevel||0);
-    const pos=point(b,h),material=(b.airport||b.marina)?'glass':'stone';
+    if(b.airport)h.glassTop=TerminalEnvelope.paneTop(lv);
+    if(b.marina)h.glassTop=MarinaFacade.glassY+MarinaFacade.glassH*.5;
+    const contact=panelContact(h,opts?.at);
+    // 同一块玻璃的裂纹从第一次撞击点扩展，后续碎屑仍从本次命中处弹出。
+    h.impact=previous?.impact??contact;
+    const pos=point(b,h,contact),material=h.glassTop?'glass':'stone';
     const thin=isThinWall(b);
     // 所有主角都可以撞穿外墙；卡皮巴拉对现代钢筋混凝土外墙享受 1.8 倍拆墙加成。
-    const isCapy = !indirect && fromRat && !thin && typeof rat!=='undefined' && rat.hero==='capybara';
+    const isCapy = !indirect && fromRat && !thin && rat.hero==='capybara';
     const effAmount = isCapy ? amount * 1.8 : amount;
     // 火焰烧墙：老街屋和玻璃幕墙可直接烧穿，现代外墙持续炙烤也会逐渐弱化。
     const thermalBlocked=!!opts?.thermal && !thin;
@@ -563,14 +569,15 @@ const CITYBREACH=(()=>{
       }
     }
     // 墙脚碎屑、窗线断面以及从室内随气浪喷出的家具木片与物理杂物。
-    WRECK3.scatter({...pos,y:h.base+1.14},'glass',b.airport?26:14,1.72);
-    WRECK3.scatter(pos,b.airport?'metal':'stone',b.airport?10:21,1.52);
-    WRECK3.scatter({...pos,y:h.base+.85},'wood',7,1.45);
-    TideDynamics.emit('panel_'+material,{...pos,y:h.base+1.87},5,1.42);
-    if(pos.scope==='street' && lv<=1)TideDynamics.ejectFromBreach(pos,b.id+':'+tag,fromRat);
-    WRECK3.plume(pos,'dust',1.45,1.32);
+    WRECK3.scatter(pos,'glass',h.glassTop?26:14,1.72);
+    WRECK3.scatter(pos,h.glassTop?'metal':'stone',h.glassTop?10:21,1.52);
+    if(!h.glassTop)WRECK3.scatter({...pos,y:h.base+.85},'wood',7,1.45);
+    TideDynamics.emit('panel_'+material,pos,5,1.42);
+    const opening=point(b,h);
+    if(pos.scope==='street' && lv<=1)TideDynamics.ejectFromBreach(opening,b.id+':'+tag,fromRat);
+    WRECK3.plume(pos,'dust',h.glassTop?.58:1.45,h.glassTop?.55:1.32);
     WRECK3.scar(pos,material);
-    CITYDAMAGE.record('wall',pos,indirect,fromRat,rec);
+    CITYDAMAGE.record('wall',opening,indirect,fromRat,rec);
     stress(rec,h,indirect,fromRat);
     if(!rec.pending?.collapse && !indirect && !lv)UI3.teach('breach','可以从墙上的破口进出');
     return true;
@@ -587,6 +594,7 @@ const CITYBREACH=(()=>{
     const span=profile.length>=7?3:profile.length>=5?2:1;
     function strike(b,x,z,lv){
       if(ruined(b.id)||states.get(b.id)?.pending?.collapse)return 0;
+      const impact={thermal,at:{x,z,y:p.y}};
       // 大型车爆炸 / 列车砸墙 / 高架坠落命中 1F/低层小房子时直接触发整栋坍塌！
       if(!thermal && forceLevel>=3 && isSmallBuilding(b)){
         const h=nearestPanel(b,x,z,lv);
@@ -596,7 +604,7 @@ const CITYBREACH=(()=>{
           for(let k=-1;k<=1;k++){
             const tx=h.x+h.nz*k,tz=h.z+h.nx*k;
             if(h.nx?(tz<=b.y0||tz>=b.y1):(tx<=b.x0||tx>=b.x1))continue;
-            if(hit(b,tx,tz,24,true,fromRat,lv,true))n++;
+            if(hit(b,tx,tz,24,true,fromRat,lv,true,impact))n++;
           }
           const rec=state(b);
           if(!rec.ruined && !rec.pending?.collapse){
@@ -611,7 +619,7 @@ const CITYBREACH=(()=>{
         let n=0;
         for(let i=0;i<Math.min(profile.length,targets.length);i++){
           const {o,d}=targets[i],fade=thermal?1:1-.45*clamp((d/r-.6)/.4,0,1);
-          if(TIDE_MARINA.strike(o,profile[i]*fade,true,fromRat,thermal?{thermal:true}:null))n++;
+          if(TIDE_MARINA.strike(o,profile[i]*fade,true,fromRat,impact))n++;
         }
         return n;
       }
@@ -637,7 +645,7 @@ const CITYBREACH=(()=>{
         const {tx,tz,d}=targets[i];
         const fade=thermal?1:1-.42*clamp((d/r-.6)/.4,0,1);
         const jitter=thermal?1:.85+Math.random()*.30;
-        if(hit(b,tx,tz,profile[i]*fade*jitter,true,fromRat,lv,true,thermal?{thermal:true}:null))n++;
+        if(hit(b,tx,tz,profile[i]*fade*jitter,true,fromRat,lv,true,impact))n++;
       }
       return n;
     }

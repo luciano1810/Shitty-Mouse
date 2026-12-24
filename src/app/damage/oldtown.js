@@ -66,11 +66,11 @@ function addDebris(x, y, floor){
 }
 
 /* ---- 墙：格子里的 '#' 也能打穿 ---- */
-function damageWall(cx, cy, amount, indirect, fromRat = !indirect){
-  if(G.inBuilding)return CITYDAMAGE.roomWall(cx,cy,amount,indirect,fromRat);
+function damageWall(cx, cy, amount, indirect, fromRat = !indirect, at=null){
+  if(G.inBuilding)return CITYDAMAGE.roomWall(cx,cy,amount,indirect,fromRat,at);
   if(!G.floor){
     const b=CITY3D.buildingAt(cx,cy);
-    if(b)return CITYBREACH.hit(b,cx,cy,amount,indirect,fromRat);
+    if(b)return CITYBREACH.hit(b,cx,cy,amount,indirect,fromRat,0,false,{at});
   }
   const g = MAP[G.floor].grid;
   if (cy<1||cy>ROWS-2||cx<1||cx>COLS-2) return false;

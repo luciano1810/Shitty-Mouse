@@ -140,12 +140,12 @@ const CITYDAMAGE=(()=>{
     WRECK3.scar(p,'stone');WRECK3.plume(p,'dust',1.08,1.15);
     return p;
   }
-  function roomWall(x,z,amount,indirect=false,fromRat=!indirect){
+  function roomWall(x,z,amount,indirect=false,fromRat=!indirect,at=null){
     const plan=CITYGAME.current()?.plan,panel=plan?.panels?.get(x+','+z);
     if(!panel || panel.broken)return false; // 楼梯井、挑空和门洞不当成墙。
     if(panel.outer){
       const b=G.inBuilding.building;
-      return CITYBREACH.hit(b,x,z,amount,indirect,fromRat,plan.level-(b.streetLevel||0));
+      return CITYBREACH.hit(b,x,z,amount,indirect,fromRat,plan.level-(b.streetLevel||0),true,{at});
     }
     const key=plan.buildingId+':'+plan.level+':wall:'+x+','+z;
     const hp=(wounds.get(key)??4)-amount;
@@ -381,7 +381,7 @@ const CITYDAMAGE=(()=>{
     if(o.family==='room'&&!plan?.objs.includes(o))return false;
     if(fromRat&&!indirect)Pranks.emit('impact',{o});
     if(o.family==='marina'&&o.pane){
-      const broken=TIDE_MARINA.strike(o,amount,indirect,fromRat);
+      const broken=TIDE_MARINA.strike(o,amount,indirect,fromRat,{at});
       if(broken && G.inBuilding && G.inBuilding.level>=1){
         const mp=point(o,at);
         addFloorBreach(G.inBuilding.id,G.inBuilding.level,mp.x,mp.z,1.35,true);
@@ -720,22 +720,22 @@ const CITYDAMAGE=(()=>{
     const scope=WRECK3.layer(),station=scope==='metro',y=base();
     const mode=station && BAYRAIL.state().mode;
     const amount=G.pursuit?(rat.hero==='capybara'?3:2):1;
+    const r=CONTACT3.mouse.head+CONTACT3.mouse.snout+.063;
+    const at={x:x+dx*r,z:z+dz*r,base:y,y,dx,dz,scope,directAnimal:true};
     if(contact?.tile){
       const {tx,tz}=contact;
       const map=MAP[G.floor],tile=map.grid[tz]?.[tx];
       if(tile==='X'){
         const item=map.objs.find(o=>canBreak(o) && tx>=o.x && tx<o.x+(o.w||1) && tz>=o.y && tz<o.y+(o.h||1));
         if(!item)return false;
-        damage(item,amount,false,true);
+        damage(item,amount,false,true,at);
         return true;
       }
       if(G.inBuilding ? !CITYGAME.current()?.plan.panels?.has(tx+','+tz) :
          tile!=='#' && (G.floor || !CITY3D.buildingAt(tx,tz)))return false;
-      damageWall(tx,tz,amount,false,true);
+      damageWall(tx,tz,amount,false,true,at);
       return true;
     }
-    const r=CONTACT3.mouse.head+CONTACT3.mouse.snout+.063;
-    const at={x:x+dx*r,z:z+dz*r,base:y,y,dx,dz,scope,directAnimal:true};
     if(mode==='train')return BAYRAIL.cabinHit(at,amount);
     if(station && !['hall','platform','lobby','track','stairs'].includes(mode))return false;
     if(contact?.owner?.parkedWreck)return bashParkedWreck(contact.owner,at,true);
