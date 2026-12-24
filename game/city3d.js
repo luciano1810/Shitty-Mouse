@@ -1394,7 +1394,7 @@ const CITYGAME = (function(){
     if(Tide.loading)__bridge(8,35);
     addGroup('props',CP3.build);
     if(Tide.loading)__bridge(8,51);
-    addGroup('water',CWATER.build);
+    addGroup('water',buildWaterfront);
     if(Tide.loading)__bridge(8,56);
     addGroup('green',CG3.build);
     if(Tide.loading)__bridge(8,60);
@@ -1819,7 +1819,7 @@ const CITYGAME = (function(){
     const tick=state.indoor?++insideTicks:++outsideTicks;
     if(!slow||(tick&1))CL3.update(slow?dt*2:dt,camera,street);
     if(_bp){const _n=performance.now();Tide.prof.add('c.cl3',_n-_bt);_bt=_n;}
-    CWATER.update(dt,camera,street);
+    CWATER.update(dt);
     CG3.update(dt,eye,street);
     if(_bp){const _n=performance.now();Tide.prof.add('c.water_green',_n-_bt);_bt=_n;}
     CW3.update(dt,camera,street);

@@ -424,7 +424,7 @@
     else frame([1250,17.85,719],[1290.5,6.9,661],56);
   }
   function oceanCheck(name){
-    const {water,sea}=CWATER._debug.materials;
+    const {water,sea}=CWATER.materials;
     const grid=CWATER.group.getObjectByName('cwater:swell'),on=name!=='far';
     const lens=Tide.inspectionCamera.position;
     check(grid.visible===on && (!on||Math.hypot(grid.position.x-lens.x,grid.position.z-lens.z)<.001),'water grid follows lens',name);

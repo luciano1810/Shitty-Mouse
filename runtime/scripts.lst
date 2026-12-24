@@ -445,7 +445,16 @@ src/render/buildings/special/yard/model.js
 src/app/vehicles/worksite.js
 game/cityworks3d.js
 src/app/world/surfaces.js
-game/citywater3d.js
+src/worldgen/waterfront.js
+src/worldgen/vehicles/moorings.js
+src/render/environment/water-materials.js
+src/render/environment/water-kit.js
+src/render/environment/sea.js
+src/render/environment/quay.js
+src/render/vehicles/moored.js
+src/render/items/harbour-market.js
+src/render/environment/water.js
+src/app/world/water.js
 src/sim/roads/signals.js
 src/worldgen/roads/lanes.js
 src/sim/roads/traffic.js

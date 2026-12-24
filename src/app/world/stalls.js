@@ -1,7 +1,8 @@
 // 分区摊位沿用现有摆放网格。离开只卸载表现和散件，本局已取走的物品和破损保留。
 const TideStreetEcology=(()=>{
   const T=TILE;
-  const {districts:DISTRICT_STYLE,definitions:VIGNETTE_DEFS,hash2}=StreetStalls;
+  const {districts:DISTRICT_STYLE,definitions:VIGNETTE_DEFS}=StreetStalls;
+  const {gridNoise:hash2}=CityMath;
   const disturbed=new Set(),destroyed=new Set(),taken=new Set();
   const BUDGET = {
     vignetteRadius: 68,       // 玩家周围激活半径（米）

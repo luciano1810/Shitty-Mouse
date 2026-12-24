@@ -30,6 +30,12 @@ const CityMath = (() => {
   }
   function smooth01(t){ t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
 
-  return {angleDiff, angleLerp, clamp, dist, dist2, hashStr, lcg, lerp, mulberry32, num, smooth01, wrap};
+  function gridNoise(x, z) {
+    let h = (x * 374761393 + z * 668265263) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+
+  return {gridNoise, angleDiff, angleLerp, clamp, dist, dist2, hashStr, lcg, lerp, mulberry32, num, smooth01, wrap};
 })();
 if (typeof module !== 'undefined') module.exports = CityMath;

@@ -92,10 +92,5 @@ const StreetStalls=(()=>{
       ]
     }
   };
-  function hash2(x, z) {
-    let h = (x * 374761393 + z * 668265263) | 0;
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-  }
-  return {districts:DISTRICT_STYLE,definitions:VIGNETTE_DEFS,hash2};
+  return {districts:DISTRICT_STYLE,definitions:VIGNETTE_DEFS};
 })();

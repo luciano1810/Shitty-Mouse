@@ -1,0 +1,139 @@
+// 东港鱼市与木栈桥按同一套材质合批，保留临水步道。
+function harbourMarket(kit,waterRects,WATER_Y,addPool){
+  const {market:MARKET_APRON}=STREET_SPACE;
+  const {batch,addBox,addCyl,addSphere,quad,quadUp,jitter}=kit;
+  const front=MARKET_APRON.x1,mid=(MARKET_APRON.y0+MARKET_APRON.y1+1)*.5;
+  const wood = batch('wood');
+  const iron = batch('iron');
+  const solid = batch('solid');
+  const glass = batch('glass');
+  const glow = batch('glow');
+  const crate = batch('crate');
+  const awning = batch('awning');
+  const sign = batch('sign');
+  const wet = batch('wet');
+  const tank = batch('tankwater');
+  const lampZ = [mid-3, mid+0.05, mid+3.1];
+  const rowX = front-0.6;
+  const backX = front-1.84;
+  const stallW = 1.95;
+
+  /* 湿地面（只铺在 g 地上，保留码头一侧的临水步道） */
+  quadUp(wet, front-1.96, mid-8.6, front-0.04, mid+8.6, 0.030,
+    [0.82, 0.95, 0.98], [0, 0, 0, 17.2, 1.9, 17.2, 1.9, 0]);
+
+  /* 市场招牌：6.2×1.16 灯箱，双面正向文字（宽高比匹配贴图 1024:192） */
+  addBox(iron, front-0.13, 3.20, mid, 0.03, 1.16, 6.20, '#0d2529');
+  /* 东面（朝水面） */
+  quad(sign, [front-0.095, 3.78, mid-3.1], [front-0.095, 3.78, mid+3.1], [front-0.095, 2.62, mid+3.1], [front-0.095, 2.62, mid-3.1],
+    [1, 1, 1], [1, 1, 0, 1, 0, 0, 1, 0]);
+  /* 西面（朝陆地街道） */
+  quad(sign, [front-0.155, 3.78, mid+3.1], [front-0.155, 3.78, mid-3.1], [front-0.155, 2.62, mid-3.1], [front-0.155, 2.62, mid+3.1],
+    [1, 1, 1], [1, 1, 0, 1, 0, 0, 1, 0]);
+  addBox(glow, front-0.15, 2.58, mid, 0.05, 0.045, 6.05, '#ffb862');
+  addBox(iron, front-0.13, 3.82, mid, 0.10, 0.08, 6.30, '#182a2d');
+
+  for (let i = 0; i < 5; i++) {
+    const zc = mid-4.98 + i * 2.15;
+    const z0 = zc - stallW / 2, z1 = zc + stallW / 2;
+    addBox(wood, rowX - 0.16, 0.94, zc, 0.86, 0.10, stallW, '#6b4a2e');
+    addBox(wood, rowX + 0.12, 0.62, zc, 0.10, 0.62, stallW, jitter('#3c5c5c', 0.18, i, 4));
+    addBox(wood, rowX - 0.58, 0.58, zc, 0.07, 0.72, stallW, '#4a3a2b');
+    /* 箱体柜台：把台面落到地面，不再悬空 */
+    addBox(wood, rowX - 0.14, 0.45, zc, 0.62, 0.90, stallW - 0.12, jitter('#54412e', 0.20, i + 5, 3));
+    addBox(wood, rowX + 0.12, 0.16, zc, 0.10, 0.32, stallW, '#30494a');
+    for (let k = 0; k < 3; k++) {
+      addBox(wood, rowX + 0.175, 0.40 + k * 0.17, zc, 0.025, 0.035, stallW - 0.18, '#243536');
+    }
+    for (let s = -1; s <= 1; s += 2) {
+      addBox(iron, rowX - 0.55, 0.30, zc + s * (stallW / 2 - 0.08), 0.05, 0.60, 0.05, '#2b3535');
+      addBox(iron, rowX + 0.16, 0.30, zc + s * (stallW / 2 - 0.08), 0.05, 0.60, 0.05, '#2b3535');
+    }
+    addBox(wood, backX + 0.10, 1.28, zc, 0.42, 0.08, stallW - 0.1, '#6d4c30');
+    addBox(wood, backX - 0.06, 0.66, zc, 0.06, 1.28, stallW - 0.1, '#503b28');
+    addBox(solid, rowX - 0.16, 1.03, zc, 0.70, 0.10, stallW - 0.16, '#b8cfd2');
+    for (let f = 0; f < 6; f++) {
+      const fx = rowX - 0.36 + (f % 2) * 0.32;
+      const fz = zc - stallW / 2 + 0.28 + Math.floor(f / 2) * 0.48;
+      const silver = f % 3 === 0 ? '#6f8e99' : (f % 3 === 1 ? '#a89474' : '#5f7d8a');
+      addSphere(solid, fx, 1.10, fz, 0.062, 0.042, 0.155, 7, 4, silver);
+      addBox(solid, fx, 1.135, fz, 0.032, 0.012, 0.12, '#31474f');
+      addBox(solid, fx, 1.10, fz + 0.17, 0.018, 0.055, 0.075, silver, 0.45, 0.2, 0);
+      addBox(solid, fx, 1.10, fz + 0.17, 0.018, 0.055, 0.075, silver, -0.45, -0.2, 0);
+      addBox(solid, fx, 1.125, fz - 0.02, 0.012, 0.035, 0.09, '#3c5660');
+      addSphere(solid, fx + 0.025, 1.12, fz - 0.12, 0.012, 0.012, 0.012, 5, 3, '#1a2427');
+    }
+    for (let f = 0; f < 3; f++) {
+      addBox(solid, rowX + 0.14, 1.06, zc - 0.55 + f * 0.55, 0.02, 0.14, 0.22, '#e8e2cf');
+    }
+    const ay0 = 2.56, ay1 = 2.24;
+    quad(awning, [backX - 0.06, ay0, z0 - 0.04], [backX - 0.06, ay0, z1 + 0.04],
+      [rowX + 0.30, ay1, z1 + 0.04], [rowX + 0.30, ay1, z0 - 0.04],
+      [1, 1, 1], [0, 0, 1, 0, 1, 1, 0, 1]);
+    for (let s = -1; s <= 1; s += 2) {
+      addCyl(iron, rowX + 0.28, 0.98, zc + s * (stallW / 2 + 0.01), 0.032, 0.028, 1.28, 6, '#2b3535');
+    }
+    for (let b = 0; b < 4; b++) {
+      addSphere(glow, rowX + 0.05, ay1 - 0.09, z0 + 0.25 + b * 0.48, 0.032, 0.032, 0.032, 6, 4, '#ffc87e');
+    }
+    /* 串灯电线：把灯泡挂在棚下，不悬空 */
+    addBox(iron, rowX + 0.05, ay1 - 0.04, zc, 0.018, 0.018, stallW - 0.12, '#1c2829');
+    addBox(crate, backX + 0.28, 0.22, zc - stallW / 2 + 0.25, 0.44, 0.40, 0.42, jitter('#a9845f', 0.2, i, 7), 0, 0.2, 0, 0.8);
+    addBox(crate, backX + 0.28, 0.22, zc + stallW / 2 - 0.25, 0.40, 0.36, 0.40, jitter('#a9845f', 0.2, i + 1, 7), 0, -0.3, 0, 0.8);
+    addBox(solid, rowX - 0.62, 1.12, zc + stallW / 2 - 0.18, 0.18, 0.26, 0.18, '#3d4646');
+    if (i === 4) {
+      /* 台面上的小玻璃水箱：活鱼展示 */
+      addCyl(glass, rowX - 0.22, 1.00, zc - 0.30, 0.22, 0.22, 0.36, 10, '#9fdfe4');
+      addCyl(tank, rowX - 0.22, 1.02, zc - 0.30, 0.19, 0.19, 0.31, 10, '#2c7f89');
+      addCyl(iron, rowX - 0.22, 1.35, zc - 0.30, 0.225, 0.225, 0.035, 10, '#3b4b4c');
+      addCyl(solid, rowX - 0.22, 1.34, zc - 0.30, 0.20, 0.20, 0.02, 10, '#2b7c84');
+      for (let f = 0; f < 2; f++) {
+        addSphere(solid, rowX - 0.30 + f * 0.12, 1.16 + f * 0.05, zc - 0.34 + f * 0.10, 0.07, 0.035, 0.032, 6, 4, f ? '#d77a26' : '#c8a46a');
+      }
+      for (let b = 0; b < 3; b++) {
+        addSphere(solid, rowX - 0.26 + b * 0.04, 1.10 + b * 0.06, zc - 0.30 + b * 0.05, 0.012, 0.012, 0.012, 5, 3, '#c8f0f2');
+      }
+    }
+  }
+
+  const freezers = [mid-7.95,mid+7.95];
+  for (let i = 0; i < freezers.length; i++) {
+    const z = freezers[i];
+    addBox(solid, front-1.45, 0.46, z, 0.92, 0.82, 1.18, '#cfd8d8');
+    addBox(iron, front-1.45, 0.88, z, 0.98, 0.08, 1.24, '#9aa6a5');
+    addBox(glass, front-1.45, 0.935, z, 0.78, 0.025, 1.02, '#9fdbe2');
+    addBox(glow, front-1.45, 0.60, z + 0.60, 0.55, 0.10, 0.02, '#9fe8ef');
+    addBox(solid, front-1.88, 0.62, z, 0.06, 0.40, 0.06, '#7d8b8b');
+  }
+  addBox(iron, front-1.45, 0.30, mid-6.22, 0.92, 0.30, 0.92, '#33484a');
+  addCyl(glass, front-1.45, 0.42, mid-6.22, 0.38, 0.38, 0.66, 12, '#9fdfe4');
+  addCyl(tank, front-1.45, 0.44, mid-6.22, 0.345, 0.345, 0.60, 12, '#2c7f89');
+  addCyl(iron, front-1.45, 1.06, mid-6.22, 0.39, 0.39, 0.035, 12, '#3b4b4c');
+  addCyl(solid, front-1.45, 0.98, mid-6.22, 0.36, 0.36, 0.02, 12, '#2b7c84');
+  addCyl(solid, front-1.45, 1.00, mid-6.22, 0.10, 0.10, 0.03, 8, '#71c9cf');
+  for (let f = 0; f < 3; f++) {
+    addSphere(solid, front-1.6 + f * 0.13, 0.74 + (f % 2) * 0.10, mid-6.45 + f * 0.12, 0.10, 0.045, 0.04, 6, 4, '#c8a46a');
+  }
+  for (let s = 0; s < 2; s++) {
+    const z = s ? mid+6.95 : mid-6.95;
+    addCyl(iron, front-1.8, 0, z, 0.055, 0.045, 3.30, 7, '#253435');
+    addBox(iron, front-1.8, 3.34, z, 0.10, 0.06, 0.10, '#1c2829');
+  }
+  addBox(iron, front-1.8, 3.28, mid, .084, .094, 13.9, '#1c2829');
+  for(const z of [mid-2.65,mid+2.65]){
+    addBox(iron,front-.97,3.28,z,1.68,.09,.085,'#1c2829');
+  }
+  for (let i = 0; i < lampZ.length; i++) {
+    const z = lampZ[i];
+    /* 吊灯挂在招牌下框，灯罩低于棚沿，行人/水面一侧能看到 */
+    addBox(iron, front-0.14, 2.47, z, 0.018, 0.30, 0.018, '#1c2829');
+    addCyl(solid, front-0.14, 2.10, z, 0.26, 0.09, 0.22, 10, '#2b3e3e');
+    addSphere(glow, front-0.14, 2.06, z, 0.068, 0.068, 0.068, 9, 6, '#ffc47a');
+    addPool(front-0.38, 0.036, z, 3.6, [0.84, 0.53, 0.20]);
+    addPool(waterRects[2].x0+.1, WATER_Y + 0.026, z, 4.4, [0.92, 0.40, 0.05]);
+  }
+  for (let i = 0; i < 4; i++) {
+    addBox(crate, front-1.5, .35 + (i % 2) * .63, mid+5.35 + (i>>1)*.84, 0.62, 0.62, 0.62,
+      jitter('#b18b64', 0.24, i, 11), 0, i * 0.25, 0, 0.7);
+  }
+}

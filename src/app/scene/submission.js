@@ -4,5 +4,5 @@ const SceneSubmit=sceneSubmission({
   get ferry(){return TIDE_FERRY;},
   get sewer(){return TideSewer;},
   gateAvailable:id=>TIDE_STRUCTURE.available(id),
-  prepareWater:camera=>CWATER.prepare(camera)
+  prepareWater:camera=>CWATER?.prepare(camera)
 });
