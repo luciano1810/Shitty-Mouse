@@ -304,7 +304,6 @@ function tideSnapshot(presentMap=true){
       speechBubbles.sort((a,b)=>(a.loud?1:0)-(b.loud?1:0)||(b.dist-a.dist));
     }
     const inSewer=TideSewer.active();
-    if(inSewer && result.note?.[1]==='teach')result.note=null;
     result.hud={task:Assignments.card(),banner:Casebook.banner(),medal:Casebook.medal(),chain:Evidence.live(),
       recent:recentFeed,threats,storyMarker,bubbles:speechBubbles,
       cinema:typeof TideStory!=='undefined'&&TideStory.cinemaSnapshot?TideStory.cinemaSnapshot():null,

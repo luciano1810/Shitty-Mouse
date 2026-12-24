@@ -54,8 +54,6 @@ const G3 = (function(){
     UI3.setPaused(false);
     musicBank.start();
     C3.resumeLook();
-    const touch=Tide.mobile;
-    UI3.teach(touch?'touch':'mouse',touch?'左半屏移动，长按蓄力 · 右半屏转视角 · 满蓄松手喷射':'空格跳跃 · 左键拉屎/空中推进缓降 · M 地图 · Esc 暂停');
   };
 
   function setPaused(on){

@@ -112,7 +112,6 @@ const CITYBREACH=(()=>{
     WRECK3.scar(pos,material);
     CITYDAMAGE.record('wall',opening,indirect,fromRat,rec);
     stress(rec,h,info,indirect,fromRat,depth);
-    if(!rec.pending?.collapse && !indirect && !lv)UI3.teach('breach','可以从墙上的破口进出');
     return true;
   }
   function resolve(rec,pending){
