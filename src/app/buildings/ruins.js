@@ -1,10 +1,10 @@
 // 主残骸属于本局地块。外观按街区合批，实际阻挡、视线、刚体与伤害都指向同一件原物。
 const Ruins=(()=>{
   const sites=new Map();
-  function collapse(b,wave){
+  function collapse(b,wave,direction){
     const [x,z]=b.airport?TIDE_SITE.world(b.w/2,b.d/2):[(b.x0+b.x1+1)/2,(b.y0+b.y1+1)/2];
     const grade=CITY3D.walkHeightAt(x,z)??.013;
-    const site=ruinStructure(b,x,z,b.airport?TerminalFrame.theta:0,grade);
+    const site=ruinStructure(b,x,z,b.airport?TerminalFrame.theta:0,grade,direction);
     sites.set(b.id,site);
     for(const o of site.parts){
       PartIndex.attach(o,o.solidShape);

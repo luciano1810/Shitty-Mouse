@@ -342,7 +342,7 @@ const CITYBREACH=(()=>{
         for(let d=1.5;d<=reach;d+=4.2)crushCorridorStep(job,d);
       }
     }
-    Ruins.collapse(b,false);
+    Ruins.collapse(b,false,job.dir);
     if(WorldManager.layer()==='street' && p){
       if(Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)<48){
         G.shake=Math.max(G.shake,1.28);G.shakeT=.52;

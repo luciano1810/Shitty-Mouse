@@ -14,6 +14,8 @@ src/render/form.js
 src/worldgen/parts.js
 src/render/effects/shards.js
 src/render/part-geometry.js
+src/render/buildings/shared/rubble-skin.js
+src/render/buildings/shared/remains.js
 src/render/buildings/shared/rubble.js
 src/app/buildings/ruins.js
 src/app/world/session.js

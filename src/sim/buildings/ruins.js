@@ -1,71 +1,138 @@
-// 结构残骸在楼体落地时确定。沿原建筑的局部轴留出十字通道和一处低矮的楼板下沿。
-function ruinStructure(b,x,z,yaw,base){
-  const c=Math.cos(yaw),s=Math.sin(yaw),{w,d}=b,parts=[];
+// 坍塌方向决定主堆落在哪一侧。楼板的高差、断边与下方通道在落地时确定，
+// 之后切换远近景、离开和重访使用相同的物件及剖面。
+function ruinStructure(b,x,z,yaw,base,direction){
+  const seed=CityMath.hashStr(b.id+'|'+x+'|'+z),random=CityMath.mulberry32(seed);
+  const {sin,cos,min,max,abs,PI}=Math;
+  const between=(a,b)=>a+(b-a)*random();
   const high=b.height||b.floorCount*3.2;
-  const size=hash(Math.floor(x*8),Math.floor(z*8));
-  const height=Math.min(11.8,1.25+high*(.12+.105*size));
-  const point=(u,v)=>[x+c*u+s*v,z-s*u+c*v];
-  function part(name,type,u,v,width,depth,low,top,run=0){
-    const [wx,wz]=point(u,v);
-    const site=b.id,id=site+'/'+name;
-    const owner={id,site,name,type,family:'ruin',scope:'street',broken:false,fragments:[],
-      x:wx,z:wz,w:width,d:depth,low:base+low,top:base+top,yaw,run};
-    const primary=ContactMath.shape(owner,wx,wz,width,depth,owner.low,owner.top,yaw,false);
-    owner.solidShape=primary;
-    parts.push(owner);
-    return owner;
+  const height=min(11.8,.81+high*between(.15,.25));
+  const parts=[];
+  const point=(u,v)=>[x+cos(yaw)*u+sin(yaw)*v,z-sin(yaw)*u+cos(yaw)*v];
+  // 在地块的长短轴之间换向，不让斜向倾覆把整片残骸推出地界。
+  const quarter=direction==null?Math.floor(random()*4):Math.round((PI/2-direction-yaw)/(PI/2));
+  const angle=yaw+quarter*PI/2,side=random()<.5?-1:1;
+  const [w,d]=quarter%2?[b.d,b.w]:[b.w,b.d];
+  const site={id:b.id,x,z,w:b.w,d:b.d,point,base,yaw,high,height,parts,seed,
+    style:b.style,old:b.district==='oldtown'};
+  const halfW=w*.47,halfD=d*.47;
+  function part(name,type,u,v,width,depth,low,top,turn=0,rise=0){
+    const wx=x+cos(angle)*u+sin(angle)*v,wz=z-sin(angle)*u+cos(angle)*v;
+    const id=b.id+'/'+name;
+    const o={id,site:b.id,name,type,family:'ruin',scope:'street',broken:false,fragments:[],
+      x:wx,z:wz,w:width,d:depth,low:base+low,top:base+top,yaw:angle+turn,rise};
+    o.solidShape=ContactMath.shape(o,wx,wz,width,depth,o.low,o.top,o.yaw,false);
+    if(type==='stonePile'||type==='stoneSlab')o.edges=fracturedEdges(o,random);
+    parts.push(o);
+    return o;
   }
-  // 留出沿地块边缘绕行的余量。窄屋只保留断墙，不向邻街挤出通道。
-  const halfW=w*.459,halfD=d*.46,aisle=Math.min(1.32,w*.144);
-  const gap=Math.min(.83,d*.14),crest=-gap;
-  const left=-(halfW+aisle)*.5,span=halfW-aisle;
-  const depth=halfD-gap,back=-(halfD+gap)*.5;
-  const wallDepth=Math.min(.46,depth*.42);
-  part('wall','stoneWall',-left,-back,span,wallDepth,0,Math.min(3.5,1.61+height*.32));
-  const core=part('east','stonePile',-left,back,span,depth,0,height*.62);
-  if(span>2.5&&depth>3.2){
-    const crown=part('crown','stonePile',-left+span*(.11-size*.19),back-depth*.14,
-      span*(.52+.16*size),depth*.49,height*.62,height*.93);
-    crown.supportedBy=[core];
+  if(w<4||d<4){
+    part('wall','stoneWall',0,0,w*.68,.38,0,1.8);
+    return site;
   }
-  if(w>=4&&d>=4){
-    const run=Math.min(5.6,halfD-crest),rise=run*.19;
-    const deck=rise+.035;
-    part('landing','stoneSlab',left,back,span,depth,0,deck);
-    part('ramp','stoneSlab',left,crest+run*.5,Math.min(2.94,span),run,0,deck,run);
-    // 净空按实际身体高度判定。身材较小的动物能从倾倒的梁底穿行。
-    const post=Math.min(.265,aisle*.23),clear=aisle-post;
-    const length=Math.min(2.45,depth*.83);
-    const lintel=part('lintel','stoneLintel',0,-back,2*aisle,length,.343,.838);
-    lintel.supportedBy=[-1,1].map(sign=>
-      part('cheek'+sign,'stonePier',sign*(clear+post*.5),-back,post,length,0,.344));
+  const gap=min(1.27,w*.115),post=min(.32,gap*.28),clear=gap-post;
+  const tunnelZ=halfD*between(.41,.7),length=min(between(1.28,2.66),halfD*.55);
+  const slab=part('lintel','stoneLintel',0,tunnelZ,2*gap,length,.343,between(.62,.84));
+  slab.supportedBy=[-1,1].map(sign=>
+    part('cheek'+sign,'stonePier',sign*(clear+post*.5),tunnelZ,post,length,0,.344));
+
+  // 一块贴地的斜板搭在折断的平台上，两者接缝等高，进出端不堆放大件。
+  const width=min(between(1.55,2.72),(halfW-gap)*.77);
+  const lane=side*between(gap+width*.56,halfW-width*.55);
+  const deep=min(between(1.35,3.05),halfD*.51);
+  const crest=max(-halfD+deep,min(-.18*d,halfD-6.8)),run=min(between(5.35,6.12),halfD-crest-.55);
+  const deck=run*.19+.035;
+  const landing=part('landing','stoneSlab',lane,crest-deep*.5,min(width*1.13,halfW-gap),deep,0,deck);
+  const ramp=part('ramp','stoneSlab',lane,crest+run*.5,width,run,0,deck,0,deck-.035);
+  const turn=between(-.26,.26),wallZ=between(.18,.32)*d;
+  const wallX=-side*(halfW+gap)*.5,space=halfW-gap-.38;
+  const tall=high>16,frame=tall||b.style?.facade==='metal'||b.style?.facade==='glass';
+  const wallH=min(10.6,(frame?1.6:1.08)+height*between(.62,1.22));
+  const bay=min(space,between(4.1,8.3)),leg=min(bay*.47,frame?between(.36,.72):between(.89,2.24));
+  function upright(name,at,width,depth,low,top){
+    return part(name,'stoneWall',wallX+cos(turn)*at,wallZ-sin(turn)*at,width,depth,low,top,turn);
   }
-  return {id:b.id,x,z,w,d,high,height,parts,point,yaw,base,old:b.district==='oldtown'};
+  const wallD=between(.27,.49);
+  const wall=upright('wall',(leg-bay)*.5,leg,wallD,0,wallH);
+  if(bay>2.9){
+    const end=frame?between(.31,.57):between(.48,1.12),h=wallH*between(.52,.91);
+    const jamb=upright('jamb',(bay-end)*.5,end,wallD,0,h);
+    const span=bay-leg-end;
+    if(frame||random()<.67){
+      const header=upright('header',(leg-end)*.5,span,wallD,h-.32,h);
+      header.supportedBy=[wall,jamb];
+    }
+    if(!frame)upright('sill',(leg-end)*.5,span,wallD,0,between(.47,.94));
+  }
+
+  // 主堆的高端朝向倾倒方向。上面斜插的断板依靠主堆，失去支撑时随之解体。
+  const massX=-side*(halfW+gap)*.5,massZ=-halfD*.49;
+  const mw=min(9,space*.76),md=min(9.6,halfD*.72);
+  const main=part('mass','stonePile',massX,massZ,mw,md,0,height*.8,PI+between(-.23,.23),height*between(.31,.64));
+  const crown=part('crown','stonePile',massX+mw*between(-.12,.12),massZ+md*between(-.08,.18),
+    mw*between(.46,.74),md*between(.64,.86),0,height*between(.98,1.21),PI+between(-.66,.66),height*.72);
+  crown.supportedBy=[main];
+
+  // 将其余断板散落在结构空档。留出梁洞前后、坡脚和断墙窗口，破碎面允许交搭。
+  const keep=[ramp,landing,slab],placed=[main];
+  const opening={x:x+cos(angle)*wallX+sin(angle)*wallZ,z:z-sin(angle)*wallX+cos(angle)*wallZ,
+    w:bay,d:wallD,yaw:angle+turn};
+  const near=(a,u,v,width,depth,turn,pad)=>{
+    const dx=a.x-x,dz=a.z-z;
+    return ContactMath.overlap(cos(angle)*dx-sin(angle)*dz,sin(angle)*dx+cos(angle)*dz,
+      a.d+pad,a.w+pad,a.yaw-angle,u,v,depth,width,turn);
+  };
+  const count=min(22,Math.round(3+w*d/64+high*.063));
+  for(let i=0,tries=0;i<count&&tries<count*14;tries++){
+    const size=min(w,d,22)*between(.084,.249);
+    const width=size*between(.61,1.16),depth=size*between(.79,1.47);
+    const turn=between(-PI,PI);
+    const rx=halfW-(abs(cos(turn))*width+abs(sin(turn))*depth)*.5;
+    const rz=halfD-(abs(sin(turn))*width+abs(cos(turn))*depth)*.5;
+    const u=between(-rx,rx),v=between(-rz,rz);
+    if(keep.some(o=>near(o,u,v,width,depth,turn,o===slab?1.32:.38))||
+       near(opening,u,v,width,depth,turn,.43)||
+       placed.some(o=>near(o,u,v,width*.35,depth*.35,turn,.02)))continue;
+    const h=min(height*between(.24,.93),size*between(.36,1.19));
+    placed.push(part('slab'+i++,'stonePile',u,v,width,depth,0,h,turn,h*between(.42,.92)));
+  }
+  return site;
 }
 
-// 斜板的表面连续插值。横截面按同一条坡线给地面探针、视线和 Jolt 生成阶差小于鼠步高的碰撞盒。
+// 各截面给出沿纵轴的左右断口。坡面探针、静态碰撞和模型共用这些数值。
+function fracturedEdges(o,rand){
+  const pile=o.type==='stonePile',half=o.w*.5;
+  const n=clamp(Math.ceil(o.d/.56),4,13),edges=[];
+  const a=pile?rand()*.38:.07,b=pile?rand()*.46:.08;
+  for(let i=0;i<=n;i++){
+    const k=i/n,v=(k-.5)*o.d;
+    const taper=a*Math.max(0,1-k*3)+b*Math.max(0,k*3-2);
+    const offset=()=>half*(1-taper-rand()*(pile?.216:.067));
+    edges.push({v,left:-offset(),right:offset()});
+  }
+  return edges;
+}
+function rubbleHeight(o,v){
+  return o.top-o.rise*clamp(.5+v/o.d,0,1);
+}
+
 function ruinContacts({Grid,key}){
   let layer=new Grid(true);
   function add(o){
     const b=o.solidShape;
-    if(!o.run){
-      if(o.name==='landing')b.tread=.11;
-      layer.add(b);
-      return;
+    if(!o.edges){layer.add(b);return;}
+    // 薄板相邻阶差小于步高。大堆只需要分割到各个真实断口。
+    for(let i=1;i<o.edges.length;i++){
+      const a=o.edges[i-1],e=o.edges[i];
+      const n=o.type==='stoneSlab'?Math.max(1,Math.ceil((e.v-a.v)*o.rise/o.d/.052)):1;
+      for(let j=0;j<n;j++){
+        const k=(j+.5)/n,v=CityMath.lerp(a.v,e.v,k);
+        const left=CityMath.lerp(a.left,e.left,k),right=CityMath.lerp(a.right,e.right,k),u=(left+right)*.5;
+        const box=ContactMath.shape(o,b.x+u*b.c+v*b.s,b.z-u*b.s+v*b.c,right-left,(e.v-a.v)/n,
+          o.low,rubbleHeight(o,v),o.yaw,false);
+        if(o.type==='stoneSlab')box.tread=.11;
+        layer.add(box);
+      }
     }
-    const n=Math.ceil((o.top-o.low)/.052);
-    for(let i=0;i<n;i++){
-      const v=b.hd-(i+.5)*o.run/n;
-      const box=ContactMath.shape(o,b.x+v*b.s,b.z+v*b.c,o.w,o.run/n,
-        o.low,slope(o,v),o.yaw,false);
-      // 吻部探针先于腰部接触前方坡面，留出一次步进和探针前伸对应的高差。
-      box.tread=.11;
-      layer.add(box);
-    }
-  }
-  function slope(o,v){
-    const t=clamp(.5-v/o.run,0,1);
-    return o.low+.035+t*(o.top-o.low-.035);
   }
   function supportAt(x,z,ground,y,vy){
     if(!layer.count)return null;
@@ -75,11 +142,10 @@ function ruinContacts({Grid,key}){
     for(const b of bin){
       const o=b.owner;
       if(o.broken)continue;
-      const dx=x-o.x,dz=z-o.z,u=dx*b.c-dz*b.s,v=dx*b.s+dz*b.c;
-      if(o.run&&Math.abs((x-b.x)*b.s+(z-b.z)*b.c)>b.hd+.14)continue;
-      const top=(o.run?slope(o,v):o.top)-ground;
+      const dx=x-b.x,dz=z-b.z,u=dx*b.c-dz*b.s,v=dx*b.s+dz*b.c;
+      const top=rubbleHeight(o,(x-o.x)*b.s+(z-o.z)*b.c)-ground;
       if(top<=0||best&&top<=best.top)continue;
-      if(ItemPlatforms.supports(u,v,y,vy,0,0,o.w*.5,o.d*.5,top))best={top,platform:o};
+      if(ItemPlatforms.supports(u,v,y,vy,0,0,b.hw,b.hd,top))best={top,platform:o};
     }
     return best;
   }
