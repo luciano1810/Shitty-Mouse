@@ -149,21 +149,20 @@ function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldH
         add('ch2_tea','炸掉广场「紧急辟谣」直播间','偷吃广场免费榴莲/香蕉/汽水拉特效屎放倒 ≥3 人（或空投砸主播）',
           c2.TEA.x,c2.TEA.z,3.4,'广场辟谣直播间');
       }else{
-        arcTitle=c2.cinemaHeard?'第 2 章 · 星光影城免费首映':'第 2 章 · 街头洗地宣传车';
+        const screen=StoryRoutes.cinema();
+        arcTitle=c2.cinemaHeard?'第 2 章 · '+screen.name+'免费首映':'第 2 章 · 街头洗地宣传车';
         story=c2.cinemaHeard
-          ?(c2.vanDone
-            ?'广场辟谣直播和游街宣传车接连翻车！刚才车上大喇叭反复广播东南边「星光影城二楼」正在免费放映《零鼠患公益大片》，影城门口已经刷出增援保安。'
-            :'广场辟谣直播被你当众搅黄！驶来的潮湾保险宣传车正用大喇叭循环喊着「东南边星光影城二楼免费看《零鼠患公益大片》」，一路沿马路开往影城门口。')
+          ?(c2.vanDone?'广场辟谣直播和游街宣传车接连翻车！':'潮湾保险宣传车正用大喇叭循环广播，')+
+            screen.venue+'正在免费放映《零鼠患公益大片》。'
           :'广场辟谣直播刚被你掀翻，西侧马路拐角忽然传来刺耳的大喇叭声——一辆潮湾保险宣传车正沿马路朝这边开过来！';
         if(c2.stage===3&&c2.van&&!c2.vanDone){
           add('ch2_van','搞翻游街「零鼠患」宣传车','沿真实马路一路开往星光影城，超前车道拉屎或贴车按 E 搞翻它',
             c2.van.x/T,c2.van.y/T,3.6,'洗地宣传车');
         }
-        const screen=StoryRoutes.cinema();
         if(screen&&(c2.cinemaHeard||c2.stage===4)){
-          if(screen!==c2.CINEMA)story='星光影城已毁，去'+screen.name+'也能完成放映。';
+          if(screen!==c2.CINEMA)story='星光影城已无法放映，去'+screen.venue+'也能完成首映。';
           add('ch2_cinema','闯入'+screen.name+' · 投出十米巨鼠',
-            screen.outdoor?'接近露天银幕，钻进放映光束':'走进'+screen.name+'，乘电梯上二楼放映厅钻进放映光束',
+            screen.outdoor?'接近露天银幕，钻进放映光束':'前往'+screen.venue+'，钻进放映光束',
             screen.x,screen.z,2.8,screen.name+'（免费电影）');
         }
       }
@@ -179,13 +178,13 @@ function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldH
         const rem=Math.max(1,2-c3.indoorCount);
         arcTitle='第 3 章 · 闹翻海湾新城 CBD';
         story=`12 米大屏剪彩台被你当众冲垮！副总裁仍在周边写字楼办着路演、黄金防鼠展与庆功婚宴——再破坏任意 ${rem} 处（当前 ${c3.indoorCount}/2）即可解锁东边中央广播塔总攻！点击下方任务可锁定 3D 方向标记。`;
-        if(!c3.financeDone&&StoryRoutes.canVisit(c3.SITES.finance))add('ch3_finance','铁港大厦 F2 · 破坏路演台与复印机','铁港大厦北门进大堂 → 乘电梯上二楼 → 按 E 或拉屎踩爆复印机/路演台',c3.SITES.finance.entX,c3.SITES.finance.entZ,2.8,'铁港大厦北门 · 破坏路演台',true);
-        if(!c3.mallDone&&StoryRoutes.canVisit(c3.SITES.mall))add('ch3_mall','都会广场 F2 · 破坏黄金防鼠盲盒展','都会广场西门进大堂 → 乘电梯上二楼 → 按 E 或拉屎掀翻 ¥9,999 黄金防鼠盒展台',c3.SITES.mall.entX,c3.SITES.mall.entZ,2.8,'都会广场西门 · 破坏黄金防鼠展',true);
-        if(!c3.hotelDone&&StoryRoutes.canVisit(c3.SITES.hotel))add('ch3_hotel','南湾酒店 F2 · 破坏高管庆功婚宴','南湾酒店东门进大堂 → 乘电梯上二楼 → 按 E 或拉屎扑倒三层婚礼蛋糕香槟塔',c3.SITES.hotel.entX,c3.SITES.hotel.entZ,2.8,'南湾酒店东门 · 破坏婚宴蛋糕塔',true);
+        if(!c3.financeDone&&StoryRoutes.canVisit(c3.SITES.finance))add('ch3_finance','铁港大厦 F2 · '+c3.financeTargets(),'铁港大厦北门进大堂 → 上二楼 → '+c3.financeTargets(),c3.SITES.finance.entX,c3.SITES.finance.entZ,2.8,'铁港大厦北门 · '+c3.financeTargets(),true);
+        if(!c3.mallDone&&StoryRoutes.canVisit(c3.SITES.mall))add('ch3_mall','都会广场 F2 · 破坏黄金防鼠盲盒展','都会广场西门进大堂 → 上二楼 → 按 E 或拉屎掀翻 ¥9,999 黄金防鼠盒展台',c3.SITES.mall.entX,c3.SITES.mall.entZ,2.8,'都会广场西门 · 破坏黄金防鼠展',true);
+        if(!c3.hotelDone&&StoryRoutes.canVisit(c3.SITES.hotel))add('ch3_hotel','南湾酒店 F2 · 破坏高管庆功婚宴','南湾酒店东门进大堂 → 上二楼 → 按 E 或拉屎扑倒三层婚礼蛋糕香槟塔',c3.SITES.hotel.entX,c3.SITES.hotel.entZ,2.8,'南湾酒店东门 · 破坏婚宴蛋糕塔',true);
       }else{
         arcTitle='第 3 章 · 劫持 12 米全城大屏';
         story=c3.directTower()?'已有多处会场被毁，中央广播塔总控台仍可直接进入。':'海湾新城接连出丑，潮湾保险却仍死霸着 12 米大屏滚动播放「绝对零鼠患」。东边中央广播塔东门进二楼新闻编辑部正是大屏的直播信号中枢！';
-        add('ch3_tower','中央广播塔 F2 · 破坏 12 米大屏总控','中央广播塔东门进大堂 → 乘电梯上二楼 → 先踩复印机糊晕保安，再按 E 劫持导播台！',
+        add('ch3_tower','中央广播塔 F2 · 破坏 12 米大屏总控','中央广播塔东门进大堂 → 上二楼 → '+(StoryRoutes.copyReady(c3.SITES.tower)?'先踩复印机糊晕保安，再':'')+'按 E 劫持导播台！',
           c3.SITES.tower.entX,c3.SITES.tower.entZ,2.9,'中央广播塔东门 · 劫持 12 米大屏',true);
       }
     }else if(c45&&c45.stage>=1&&c45.stage<4&&!s.revealed){
@@ -228,7 +227,7 @@ function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldH
       story=`你在澄清发布会上那句「I AM SHITTY MOUSE.」已传遍全城！潮湾保险急忙把重心转往东埠港靠海鲜与冷链保单回血。${trips.docks.text}（已完成 ${cnt}/2 处）。`;
       if(!c78.crabDone&&StoryRoutes.canVisit(c78.port.crab))add('ch7_crab','水产品冷库 F1 · 爆缸放生帝王蟹',trips.docks.text+'，进水产品冷库一楼踹爆帝王蟹霸权水箱',970,554,2.4,'水产品冷库 F1');
       if(!c78.cryoDone&&StoryRoutes.canVisit(c78.port.cryo))add('ch7_cryo','冷链物流仓 F1 · 冰封全仓大漂移','东埠港冷链物流仓一楼，扳开零下 30℃ 主阀让保镖全员冰面漂移',1031,70,2.4,'冷链物流仓 F1');
-      if(!c78.hotelDone&&StoryRoutes.canVisit(c78.port.hotel))add('ch7_hotel','东港大酒店 F2 · 万亿港务签约宴','进东港大酒店乘电梯上二楼，在万亿零鼠患合同上盖下鼠王大印',1045,63,2.4,'东港大酒店 F2');
+      if(!c78.hotelDone&&StoryRoutes.canVisit(c78.port.hotel))add('ch7_hotel','东港大酒店 F2 · 万亿港务签约宴','进东港大酒店上二楼，在万亿零鼠患合同上盖下鼠王大印',1045,63,2.4,'东港大酒店 F2');
     }else if(c78&&c78.activeStage===2){
       ch=8;
       if(!c78.wetlandDone){
@@ -266,7 +265,7 @@ function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldH
         arcTitle='第 9 章 · 终极董事会清算';
         story='防暴坦克踩屎大漂移已登上全球热搜第一！潮湾保险董事长与法务总监正躲在白帆之门二楼召开最后保命董事会，仍死守着「纯金零赔付巨印」。';
         if(!c910.tankDone)story='美术馆与导播室已毁，仍可直接进入白帆之门的董事会。';
-        add('ch9_gate','白帆之门 F2 · 砸碎纯金零赔付巨印','进白帆之门乘电梯上二楼最终董事会，按 E 或拉屎砸碎巨印',1191,389,2.6,'白帆之门 F2');
+        add('ch9_gate','白帆之门 F2 · 砸碎纯金零赔付巨印','进白帆之门上二楼最终董事会，按 E 或拉屎砸碎巨印',1191,389,2.6,'白帆之门 F2');
       }
     }else if((c910&&c910.activeStage>=2)||s.chapter>=11){
       ch=10;

@@ -611,18 +611,19 @@ function createChapter2Arcade(services){
   }
 
   const VAN_MOVIE_LINES=[
-    '📢【免费看电影！】东南边星光影城二楼免费放映《零鼠患公益大片》！',
-    '📢 免费电影别错过！快去东南边星光影城二楼放映厅看首映领爆米花！',
-    '📢【星光影城免费观影】二楼放映厅已开场，快去星光影城看免费电影！'
+    '免费放映《零鼠患公益大片》！',
+    '看首映领爆米花！',
+    '免费观影已经开场！'
   ];
+  const movieAd=()=>'免费看电影！快去'+StoryRoutes.cinema().venue+'看《零鼠患公益大片》！';
 
   function vanBubble(){
     if(activeStage!==3||!vanBuilt||!van||van.state!=='patrol'||vanDone)return null;
     if(G.inBuilding||G.floor!==0)return null;
     const now=G.t||0;
-    const txt=van.arrivedCinema
-      ?'📢【已抵达星光影城！】快进门上二楼放映厅免费看《零鼠患公益大片》！'
-      :VAN_MOVIE_LINES[Math.floor(now*0.28)%VAN_MOVIE_LINES.length];
+    const screen=StoryRoutes.cinema();
+    const txt=van.arrivedCinema&&screen===CINEMA?'📢【已抵达】快去'+screen.venue+'免费看《零鼠患公益大片》！':
+      '📢 '+screen.venue+'，'+VAN_MOVIE_LINES[Math.floor(now*.28)%VAN_MOVIE_LINES.length];
     const gy=(CITYGAME.groundYAt(van.x,van.y)||0);
     return {x:van.x/T,y:gy+2.55,z:van.y/T,txt,loud:true,maxR:52};
   }
@@ -720,7 +721,7 @@ function createChapter2Arcade(services){
             van.greeted=true;
             van.holdT=3.2;
             if((vanDriver&&!vanDriver.dead)){
-              TideSpeech.npc(vanDriver,'免费看电影！东南边星光影城二楼免费放映零鼠患公益大片！','chat');
+              TideSpeech.npc(vanDriver,movieAd(),'chat');
             }
             for(let i=0;i<5;i++)dropBreadcrumb(van.x+(Math.random()-0.5)*2.6*T,van.y+(Math.random()-0.5)*2.6*T,0xfff6dc);
           }
@@ -801,7 +802,7 @@ function createChapter2Arcade(services){
       // 车顶大喇叭直接通过 Chapter2Arcade.vanBubble() 持续吐出高清 2D 免费电影广播气泡，这里同步语音播报
       if(vanDriver&&!vanDriver.dead&&now>=van.nextBark){
         van.nextBark=now+4.5;
-        TideSpeech.npc(vanDriver,'免费看电影！快去东南边星光影城二楼免费看零鼠患公益大片！','chat');
+        TideSpeech.npc(vanDriver,movieAd(),'chat');
       }
       // 距离 65 格内响起大喇叭提示音，离得稍远也能靠广播喇叭声听出方位
       if(now>=van.nextHorn&&Math.hypot(van.x-rat.x,van.y-rat.y)<65*T){
@@ -985,8 +986,8 @@ function createChapter2Arcade(services){
     if(!cinNpcOwner)cinNpcOwner={x:CINEMA.x*T,y:CINEMA.z*T};
     // 门口排队的 2 位观影市民自然聊起「二楼放映厅免费放零鼠患公益大片、送奶酪爆米花」作为纯间接引导！
     const doorSpecs=[
-      {ox:-1.3,oz:-1.3,look:'shopper',kind:'shopper',seed:2310,ai:'pitchman',loud:true,line:'📢 星光影城二楼放映厅正免费放《零鼠患公益大片》！'},
-      {ox:1.3,oz:-1.2,look:'worker',kind:'walker',seed:2311,ai:'pitchman',loud:false,line:'快进星光影城坐电梯上二楼放映厅看首映领爆米花！'}
+      {ox:-1.3,oz:-1.3,look:'shopper',kind:'shopper',seed:2310,ai:'pitchman',loud:true,line:'📢 星光影城正免费放《零鼠患公益大片》！'},
+      {ox:1.3,oz:-1.2,look:'worker',kind:'walker',seed:2311,ai:'pitchman',loud:false,line:'快进星光影城看首映领爆米花！'}
     ];
     for(const sp of doorSpecs){
       const n=spawnUnified(cinNpcOwner,{
@@ -1020,11 +1021,11 @@ function createChapter2Arcade(services){
       const usher=EventNPCs.spawn(cinLobbyOwner,{
         indoor:true,floor:0,baseKind:'commuter',look:'worker',name:'影城检票员',
         ai:'pitchman',x:cx,y:cy,ang:-PI/2,seed:2350,
-        idleLines:['《潮湾保险：七年零鼠患》公益首映就在二楼放映厅，请乘电梯或走楼梯上二楼！','二楼放映厅刚开场，进厅还送免费爆米花！']
+        idleLines:['《潮湾保险：七年零鼠患》公益首映在'+b.venue+'！','楼上放映厅刚开场，进厅还送免费爆米花！']
       });
       if(usher){
         usher._ch2Actor=true;
-        usher.bubble={txt:'《零鼠患公益大片》就在二楼放映厅开映啦！上二楼或三楼放映厅入座！',life:4.4,max:4.4};
+        usher.bubble={txt:'《零鼠患公益大片》开映啦！请到'+b.venue+'入座！',life:4.4,max:4.4};
         cinLobbyActors.push(usher);
       }
     }
@@ -1288,7 +1289,7 @@ function createChapter2Arcade(services){
   }
 
   // 真正进入星光影城 F2 / F3 室内放映厅：复用建筑真实 10 米 cinemaScreen + 红绒 cinemaBank 座椅！
-  function syncIndoorCinemaHall(b,plan,lv){
+  function syncIndoorCinemaHall(b,plan,lv,hall){
     const key=b.id+':hall:'+lv;
     if(cinHallKey===key)return;
     clearProjector();
@@ -1296,15 +1297,8 @@ function createChapter2Arcade(services){
     cinHallCrowd=[];
     cinHallKey=key;
 
-    const objs=plan.objs||[];
-    const scr=objs.find(o=>o.kind==='cinemaScreen');
-    const banks=objs.filter(o=>o.kind==='cinemaBank');
-    const screenW=scr?Math.max(5,(scr.w||10)-0.14):9.86;
-    const screenX=scr?(scr.x+(scr.w||10)*0.5):(plan.x0+plan.w*0.5);
-    const screenZ=scr?(scr.y+0.5):(plan.y0+plan.h-2.5);
-    // 严格居中放在 2m 宽中央过道内（避开北侧走廊墙与后排红绒座椅），并注册独立实体碰撞箱彻底杜绝穿模！
-    const projX=screenX;
-    const projZ=Math.max(plan.y0+12.2,screenZ-8.0);
+    const {screenX,screenZ,screenW,projX,projZ}=hall;
+    const banks=plan.objs.filter(o=>o.kind==='cinemaBank'&&!o.broken);
     const baseY=CITYGAME.floorBaseY();
     const scope=WorldManager.layer();
     cinHallPos={projX,projZ,screenX,screenZ,screenW,baseY,level:lv,scope};
@@ -1337,7 +1331,7 @@ function createChapter2Arcade(services){
       CITYPARTS.registerGroup(pg,{
         type:'kiosk',
         scope,
-        beforeBreak:()=>{if(!cinDone)triggerCinema('indoor');}
+        beforeBreak:()=>{if(!cinDone&&StoryRoutes.screenReady(hall))triggerCinema('indoor');}
       });
 
       // 2) 非碰撞视觉组（光束 + 正在播映的 10 米动态电影画面 + 爆米花特效，保证放映机与银幕之间 0 空气墙！）
@@ -1466,7 +1460,7 @@ function createChapter2Arcade(services){
     // 同步更新一楼大堂检票员台词：玩家下楼出门时自然引导去骑楼站坐地铁大闹 CBD！
     for(const u of cinLobbyActors){
       if(!u||u.dead)continue;
-      const line='二楼大银幕映出十米巨鼠啦！海湾中央站北侧的八十万 12 米大屏剪彩要出大事！';
+      const line='大银幕映出十米巨鼠啦！海湾中央站北侧的八十万 12 米大屏剪彩要出大事！';
       if(u.eventNpc)u.eventNpc.idleLines=[line];
       u.bubble={txt:line,life:5.5,max:5.5};
     }
@@ -1480,7 +1474,8 @@ function createChapter2Arcade(services){
     }
     Claims.record('satire','ch2Cinema',{
       at:{x:tx/T,z:ty/T},
-      asset:{quote:[18500,via==='poop'?'星光影城放映厅镜头遭拉屎投出十米巨鼠':'星光影城放映厅《零鼠患》首映惊现十米巨鼠剪影']}
+      asset:{quote:[18500,(screen?'骑楼露天影院':G.inBuilding.building.name+'放映厅')+
+        (via==='poop'?'镜头遭拉屎投出十米巨鼠':'《零鼠患》首映惊现十米巨鼠剪影')]}
     });
     TideStory.onAction('shadowCinema',tx,ty,0,{forcedWitness:true,camera:true});
     Casebook.event('commercialCinema');
@@ -1502,7 +1497,7 @@ function createChapter2Arcade(services){
           return {
             kind:'ch2Cinema',
             label:'钻进放映光束 · 投出十米巨鼠剪影',
-            name:'星光影城放映机',
+            name:G.inBuilding.building.name+'放映机',
             x,y,d,
             anchor:{x:cinHallPos.projX,z:cinHallPos.projZ,base:cinHallPos.baseY+1.1,r:0.75,h:0.5}
           };
@@ -1535,7 +1530,7 @@ function createChapter2Arcade(services){
     if(activeStage===3&&van)return [+(van.x/T).toFixed(1),+(van.y/T).toFixed(1),'洗地宣传车（巡游中）'];
     if(activeStage===4){
       const s=StoryRoutes.cinema();
-      return s?[s.x,s.z,s.name+(s.outdoor?'':' · 二楼放映厅')]:null;
+      return s?[s.x,s.z,s.venue]:null;
     }
     return null;
   }
@@ -1546,8 +1541,11 @@ function createChapter2Arcade(services){
     if(G.inBuilding){
       if(inCinema()&&!cinDone){
         if(cinHallPos)return {x:cinHallPos.projX,z:cinHallPos.projZ,y:2.1,label:'放映机光束'};
-        const p=(CITYGAME.current()?.plan);
-        if(p?.elevator)return {x:p.elevator.x+0.5,z:p.elevator.y+1.5,y:1.8,label:'二楼放映厅'};
+        const site=StoryRoutes.cinemaAt(G.inBuilding.id);
+        if(!site)return null;
+        const p=CITYGAME.current().plan;
+        const {x,y}=(p.elevator||p.stairs||p.arrivalStairs).approach;
+        return {x:x/T,z:y/T,y:1.8,label:site.venue};
       }
       return null;
     }
@@ -1594,7 +1592,8 @@ function createChapter2Arcade(services){
           return '首映爆场！'+central.text+'，砸掉 12 米大屏八十万剪彩！';
         }
         if(cinHallPos)return '放映厅 · 走进放映光束按空格跳起来（或空格+左键喷屎跳更高）！';
-        return G.inBuilding.building.name+'大堂 · 乘电梯或走楼梯上二楼放映厅！';
+        const site=StoryRoutes.cinemaAt(G.inBuilding.id);
+        return site?'前往'+site.venue+'！':'这里的放映厅已损毁，改去'+StoryRoutes.cinema().venue+'。';
       }
       return '';
     }
@@ -1686,19 +1685,19 @@ function createChapter2Arcade(services){
     const now=G.t||0;
     // 动态接管星光影城真实室内楼层（F1 大堂 / F2 & F3 真实红绒放映厅）！
     if(inCinema()){
-      const cur=CITYGAME.current();
-      const b=G.inBuilding.building,lv=G.inBuilding.level||0;
-      const plan=cur?.plan||FloorPlans.generate(b,lv);
-      if(plan){
-        if(lv===0){
-          syncIndoorCinemaLobby(b,plan);
-          if(cinHallRoot)cinHallRoot.visible=false;
-          if(cinHallProjGroup)cinHallProjGroup.visible=false;
-        }else{
-          syncIndoorCinemaHall(b,plan,lv);
-          if(cinHallRoot)cinHallRoot.visible=true;
-          if(cinHallProjGroup)cinHallProjGroup.visible=true;
-        }
+      const {plan}=CITYGAME.current(),lv=plan.level;
+      const site=StoryRoutes.cinemaAt(plan.buildingId);
+      const hall=site?.halls[lv-1];
+      if(!site||lv>0&&!StoryRoutes.screenReady(hall)){
+        if(cinHallKey||cinLobbyKey)cleanupIndoorCinema();
+        return;
+      }
+      if(lv===0){
+        if(cinHallKey)cleanupIndoorCinema();
+        syncIndoorCinemaLobby(site,plan);
+      }else{
+        if(cinLobbyKey||cinHallPos&&cinHallPos.scope!==WorldManager.layer())cleanupIndoorCinema();
+        syncIndoorCinemaHall(site,plan,lv,hall);
       }
       // 实时光学计算：只有老鼠「跳起来」穿过高处放映光束，大银幕上才会映出实时跃起黑鼠剪影（地上走绝不出影子！）
       let liveProj=null;

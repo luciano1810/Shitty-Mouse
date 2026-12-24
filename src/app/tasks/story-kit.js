@@ -60,25 +60,38 @@ const StoryKit = (()=>{
     group.traverse(child=>CITYPARTS.unregisterGroup(child));
     RIG.disposeModel(group);
   }
-  function indoor(){
-    const room={fxAt:-99,clear};
+  // 同一楼层只挂一次剧情。失去支撑时清理交互、模型和演员，不在其他楼层补造任务。
+  function indoor(welcome,perform){
+    const room={fxAt:-99,clear,sync};
     function clear(){
       disposeGroup(room.root);
       clearOwner(room.owner);
-      room.root=room.fx=room.ring=room.owner=room.state=null;
-      room.actors=[];room.guards=[];room.key='';
+      room.root=room.fx=room.ring=room.owner=room.state=room.copier=room.main=null;
+      room.actors=[];room.guards=[];room.key='';room.fxAt=-99;
+    }
+    function sync(site,key){
+      const level=G.inBuilding?.level;
+      if(!site||level!==0&&level!==site.targetLevel||!StoryRoutes.canVisit(site)){
+        if(room.key)clear();
+        return false;
+      }
+      const id=site.id+':'+level;
+      if(room.key!==id){
+        clear();
+        room.key=id;
+        if(level===site.targetLevel)perform(key,StoryRoutes.position(site),level);
+        else welcome(key,CITYGAME.current().plan);
+      }
+      return true;
     }
     clear();
     return room;
   }
-  // The reception desk lies halfway between spawn and elevator. Its guide
-  // belongs to this visit only. Story progress is owned by the chapter.
+  // 迎宾员位于入口与实际的上楼通道之间。
   function lobby(room,plan,{name,line,seed,site,look='worker'}){
     const baseY=CITYGAME.floorBaseY();
-    const middleX=(plan.x0+plan.w*.5)*TILE,middleY=(plan.y0+plan.h*.5)*TILE;
-    const sx=plan.spawn?.x??middleX,sy=plan.spawn?.y??middleY;
-    const cx=plan.elevator?(plan.elevator.x+.5)*TILE:middleX;
-    const cy=plan.elevator?(plan.elevator.y+1.8)*TILE:middleY;
+    const {x:sx,y:sy}=plan.spawn;
+    const {x:cx,y:cy}=(plan.elevator||plan.stairs).approach;
     const x=(sx+cx)*.5,y=(sy+cy)*.5;
     room.owner={x,y};
     const guide=spawnUnified(room.owner,{indoor:true,baseKind:'commuter',look,name,
@@ -88,11 +101,6 @@ const StoryKit = (()=>{
       room.actors.push(guide);
     }
     room.state={...site,level:0,baseY,mainX:cx/TILE,mainZ:cy/TILE};
-  }
-  function pickCenter(plan){
-    const {x0,y0,w,h,elevator}=plan;
-    return {x:x0+w*(elevator?.x > x0+w*.5 ? .38 : .62),
-      z:y0+h*(elevator?.y > y0+h*.5 ? .40 : .60)};
   }
   function hasPoopNear(x,z,radius){
     return G.poops.some(p=>p&&!p.gone&&p.fromRat&&Math.hypot(p.x/TILE-x,p.y/TILE-z)<=radius);
@@ -114,5 +122,5 @@ const StoryKit = (()=>{
     };
   }
   return {register,reset,update,prompt,activeMarker,spawnUnified,spawnStreet,clearOwner,
-    disposeGroup,indoor,lobby,pickCenter,hasPoopNear,signPainter};
+    disposeGroup,indoor,lobby,hasPoopNear,signPainter};
 })();

@@ -696,6 +696,7 @@ src/audio/reactions.js
 src/app/world/events.js
 src/app/effects/comedy.js
 src/app/news/board.js
+src/content/story/venues.js
 src/app/tasks/routes.js
 src/app/tasks/story-kit.js
 src/app/records/story.js

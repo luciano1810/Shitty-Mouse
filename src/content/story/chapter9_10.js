@@ -1,9 +1,9 @@
 function createChapter910SailFinale(services){
   'use strict';
   const {BAYRAIL,C3,CITYGAME,Chapter78PortCape,Claims,R3,RIG,StoryKit,StoryRoutes,TideStory,UI3}=services;
-  const {spawnUnified,disposeGroup,clearOwner,pickCenter,hasPoopNear}=StoryKit;
+  const {spawnUnified,disposeGroup,clearOwner,hasPoopNear}=StoryKit;
   const makeSignMat=StoryKit.signPainter();
-  const roomStage=StoryKit.indoor();
+  const roomStage=StoryKit.indoor(buildLobby,buildF2);
   const T=TILE;
   const PI=Math.PI;
 
@@ -121,15 +121,14 @@ function createChapter910SailFinale(services){
   // ===== 室内楼层搭建（海风美术馆 / 星岸中心 / 白帆之门） =====
   function buildLobby(sk,plan){
     const s=CH9_SITES[sk];
-    const msg=sk==='art'?'二楼美术展厅正在拍卖价值五百万的极简空白画布，快乘电梯上二楼！'
+    const msg=sk==='art'?'二楼美术展厅正在拍卖价值五百万的极简空白画布，快上二楼！'
       :sk==='starbank'?'二楼新闻编辑部正在全球同步转播防暴坦克清场，快上二楼锁死直播台！'
-      :'潮湾保险董事长和法务总监躲在二楼召开最终保命董事会，快乘电梯上二楼！';
+      :'潮湾保险董事长和法务总监躲在二楼召开最终保命董事会，快上二楼！';
     StoryKit.lobby(roomStage,plan,{site:{siteKey:sk},line:msg,name:s.name+'接待员',seed:9100+sk.length*9});
   }
 
-  function buildF2(sk,plan){
+  function buildF2(sk,c){
     const baseY=CITYGAME.floorBaseY();
-    const c=pickCenter(plan);
     const mx=c.x,mz=c.z;
     roomStage.state={siteKey:sk,level:1,baseY,mainX:mx,mainZ:mz};
     roomStage.owner={x:mx*T,y:mz*T};
@@ -330,7 +329,7 @@ function createChapter910SailFinale(services){
       const sk=roomStage.state.siteKey;
       const done=(sk==='art'&&artDone)||(sk==='starbank'&&tankDone)||(sk==='gate'&&boardDone);
       if(!done){
-        if(roomStage.state.level===0)return {x:roomStage.state.mainX,z:roomStage.state.mainZ,y:roomStage.state.baseY+1.6,label:'乘电梯上二楼'};
+        if(roomStage.state.level===0)return {x:roomStage.state.mainX,z:roomStage.state.mainZ,y:roomStage.state.baseY+1.6,label:'上二楼'};
         return {x:roomStage.state.mainX,z:roomStage.state.mainZ,y:roomStage.state.baseY+1.9,label:'破坏：'+CH9_SITES[sk].short,destroy:true};
       }
       return null;
@@ -355,7 +354,7 @@ function createChapter910SailFinale(services){
     if(activeStage===1){
       if(G.inBuilding&&roomStage.state){
         const sk=roomStage.state.siteKey;
-        if(roomStage.state.level===0)return CH9_SITES[sk].name+'大堂 · 乘电梯上二楼！';
+        if(roomStage.state.level===0)return CH9_SITES[sk].name+'大堂 · 上二楼！';
         if(sk==='art'&&!artDone)return '海风美术馆 F2：按 E 或拉屎在 ¥500 万空白画布封神！';
         if(sk==='starbank'&&!tankDone)return '星岸中心 F2：按 E 或拉屎锁死全球防暴坦克漂移直播！';
         if(sk==='gate'&&!boardDone)return '白帆之门 F2：按 E 或拉屎砸碎纯金零赔付巨印！';
@@ -414,20 +413,8 @@ function createChapter910SailFinale(services){
     // 室内三栋楼同步
     const bObj=G.inBuilding?(G.inBuilding.building||G.inBuilding):null;
     const sk=bObj?siteKeyOf(bObj):null;
-    if(activeStage===1&&sk){
-      const lvl=G.inBuilding.level||0;
-      const key=sk+':'+lvl;
-      if(roomStage.key!==key){
-        roomStage.clear();
-        const cur=CITYGAME.current();
-        const plan=cur?.plan||FloorPlans.generate(bObj,lvl);
-        if(plan){
-          roomStage.key=key;
-          if(lvl===0)buildLobby(sk,plan);
-          else buildF2(sk,plan);
-        }
-      }
-      if(roomStage.state&&roomStage.state.level>=1){
+    if(roomStage.sync(activeStage===1&&CH9_SITES[sk],sk)){
+      if(roomStage.state.level===1){
         const done=(sk==='art'&&artDone)||(sk==='starbank'&&tankDone)||(sk==='gate'&&boardDone);
         if(!done&&hasPoopNear(roomStage.state.mainX,roomStage.state.mainZ,3.4)){
           if(sk==='art')completeArt();
@@ -449,8 +436,6 @@ function createChapter910SailFinale(services){
           });
         }
       }
-    }else if(roomStage.key){
-      roomStage.clear();
     }
   }
 

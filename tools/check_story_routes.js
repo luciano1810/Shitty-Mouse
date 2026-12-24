@@ -80,6 +80,49 @@
   assert.equal(TideStory.state.interrupted.chapter,3);
   reset();
 
+  // 没有进楼时就打穿展台，实际剧情与任务本要选同一个剩余目标。
+  reset();
+  const cbd=Chapter3CBD,{finance,tower}=cbd.SITES;
+  const knock=(site,x,z)=>{
+    assert.ok(CITYDAMAGE.addFloorBreach(site.id,site.targetLevel,x,z,1.2));
+    advance();
+  };
+  const podium=StoryRoutes.position(finance),consoleDesk=StoryRoutes.position(tower);
+  knock(finance,podium.x,podium.z);
+  knock(tower,consoleDesk.subX,consoleDesk.subZ);
+  TideStory.state.chapter=3;
+  CITYGAME.goto(cbd.PLAZA.x,cbd.PLAZA.z);
+  advance();
+  assert.ok(cbd.use(cbd.offer()));
+  assert.ok(CITYGAME.enterBuilding(finance.id,1));advance();
+  assert.match(cbd.activeMarker().label,/复印机/);
+  rat.x=podium.subX*TILE;rat.y=podium.subZ*TILE;
+  assert.ok(cbd.use(cbd.offer())&&cbd.financeDone);
+  CITYGAME.leaveBuilding();advance();
+  assert.ok(CITYGAME.enterBuilding(tower.id,2));advance();
+  assert.ok(!cbd.indoorState&&!cbd.offer(),'上一层不能再生成导播室');
+  CITYGAME.leaveBuilding();advance();
+  assert.ok(CITYGAME.enterBuilding(tower.id,1));advance();
+  assert.match(cbd.activeMarker().label,/总控台/);
+  knock(tower,consoleDesk.x,consoleDesk.z);
+  assert.ok(!CITYBREACH.ruined(tower.id)&&TideStory.state.interrupted.chapter===3);
+  assert.ok(!cbd.offer()&&!cbd.activeMarker()&&!cbd.indoorState);
+  reset();
+
+  const screen=StoryRoutes.starlight;
+  assert.ok(CITYGAME.enterBuilding(screen.id,1));advance();
+  const canvas=CITYGAME.current().plan.objs.find(o=>o.kind==='cinemaScreen');
+  assert.ok(Chapter2Arcade.cinHallPos&&CITYDAMAGE.damage(canvas,canvas.maxHp,true,true));
+  advance();
+  assert.ok(!Chapter2Arcade.cinHallPos&&!Chapter2Arcade.offer());
+  assert.equal(screen.hall.level,2,'首个放映厅银幕已毁，另一放映厅仍有效');
+  CITYGAME.leaveBuilding();advance();
+  assert.ok(CITYGAME.enterBuilding(screen.id,2));advance();
+  const booth=Chapter2Arcade.cinHallPos;
+  rat.x=booth.projX*TILE;rat.y=booth.projZ*TILE;
+  assert.ok(Chapter2Arcade.use(Chapter2Arcade.offer())&&Chapter2Arcade.cinDone);
+  reset();
+
   const {hubs,lines}=CITY3D.stationIndex;
   const suspend=id=>{
     const l=lines.get(id);

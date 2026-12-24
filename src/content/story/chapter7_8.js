@@ -1,9 +1,9 @@
 function createChapter78PortCape(services){
   'use strict';
   const {BAYRAIL,C3,CITYGAME,Claims,R3,RIG,StoryKit,StoryRoutes,TideStory,UI3}=services;
-  const {spawnUnified,disposeGroup,clearOwner,pickCenter,hasPoopNear}=StoryKit;
+  const {spawnUnified,disposeGroup,clearOwner,hasPoopNear}=StoryKit;
   const makeSignMat=StoryKit.signPainter();
-  const roomStage=StoryKit.indoor();
+  const roomStage=StoryKit.indoor(buildLobby,buildEventFloor);
   const T=TILE;
   const PI=Math.PI;
 
@@ -117,15 +117,14 @@ function createChapter78PortCape(services){
   // ===== 室内楼层搭建（Ch7 三栋 + Ch8 两栋） =====
   function buildLobby(info,plan){
     const s=info.site;
-    const msg=info.key==='hotel'?'东港大酒店二楼正在举办「万亿港务零鼠患签约晚宴」，快乘电梯上二楼！'
+    const msg=info.key==='hotel'?'东港大酒店二楼正在举办「万亿港务零鼠患签约晚宴」，快上二楼！'
       :info.key==='theatre'?'尊敬的国宝「黄金水鼠」驾到！荣誉授勋表彰大会在二楼放映厅，请乘电梯！'
-      :'生态局和潮湾保险正在二楼港湾火锅直播对质吵翻天了，快乘电梯上二楼！';
+      :'生态局和潮湾保险正在二楼港湾火锅直播对质吵翻天了，快上二楼！';
     StoryKit.lobby(roomStage,plan,{site:{ch:info.ch,key:info.key},line:msg,name:s.name+'迎宾员',seed:7100+info.key.length*11});
   }
 
-  function buildEventFloor(info,plan,lvl){
+  function buildEventFloor(info,c,lvl){
     const baseY=CITYGAME.floorBaseY();
-    const c=pickCenter(plan);
     const mx=c.x,mz=c.z;
     roomStage.state={ch:info.ch,key:info.key,level:lvl,baseY,mainX:mx,mainZ:mz};
     roomStage.owner={x:mx*T,y:mz*T};
@@ -410,7 +409,7 @@ function createChapter78PortCape(services){
       if(info){
         const done=(info.key==='crab'&&crabDone)||(info.key==='cryo'&&cryoDone)||(info.key==='hotel'&&hotelDone)||(info.key==='theatre'&&theatreDone)||(info.key==='hotpot'&&hotpotDone);
         if(!done){
-          if(roomStage.state.level!==info.site.targetLevel)return {x:roomStage.state.mainX,z:roomStage.state.mainZ,y:roomStage.state.baseY+1.6,label:'乘电梯上二楼'};
+          if(roomStage.state.level!==info.site.targetLevel)return {x:roomStage.state.mainX,z:roomStage.state.mainZ,y:roomStage.state.baseY+1.6,label:'上二楼'};
           return {x:roomStage.state.mainX,z:roomStage.state.mainZ,y:roomStage.state.baseY+1.9,label:'破坏：'+info.site.short,destroy:true};
         }
       }
@@ -434,10 +433,10 @@ function createChapter78PortCape(services){
   function tutorialPrompt(){
     if(activeStage<1||activeStage>=3)return '';
     if(activeStage===1){
-      const s=nextCh7Site();
+      const s=roomStage.state?CH7_SITES[roomStage.state.key]:nextCh7Site();
       if(!s)return '';
-      if(G.inBuilding&&roomStage.state&&siteInfoOf(G.inBuilding.building||G.inBuilding)){
-        if(roomStage.state.level!==s.targetLevel)return '乘电梯前往二楼：'+s.short;
+      if(roomStage.state){
+        if(roomStage.state.level!==s.targetLevel)return '前往二楼：'+s.short;
         return '靠近目标按 E 或拉屎引爆：'+s.short+'（'+ch7Count()+'/2）';
       }
       if(G.inBuilding||G.floor!==0||Math.hypot(s.entX-rat.x/T,s.entZ-rat.y/T)>45)return '';
@@ -446,7 +445,7 @@ function createChapter78PortCape(services){
     if(activeStage===2){
       if(G.inBuilding&&roomStage.state&&siteInfoOf(G.inBuilding.building||G.inBuilding)){
         const info=siteInfoOf(G.inBuilding.building||G.inBuilding);
-        if(roomStage.state.level!==info.site.targetLevel)return '乘电梯上二楼：'+info.site.short;
+        if(roomStage.state.level!==info.site.targetLevel)return '上二楼：'+info.site.short;
         if(info.key==='theatre'&&!theatreDone)return '望潮剧院 F2：按 E 或拉屎登台领取「黄金水鼠」金牌！';
         if(info.key==='hotpot'&&!hotpotDone)return '灯塔酒店 F2：按 E 或拉屎掀翻生态局与潮湾保险的直播对质宴！';
         return '';
@@ -496,25 +495,10 @@ function createChapter78PortCape(services){
     const bObj=G.inBuilding?(G.inBuilding.building||G.inBuilding):null;
     const info=bObj?siteInfoOf(bObj):null;
     const validForStage=info&&((activeStage===1&&info.ch===7)||(activeStage===2&&info.ch===8&&wetlandDone));
-    if(!validForStage){
-      if(roomStage.key)roomStage.clear();
-      return;
-    }
-    const lvl=G.inBuilding.level||0;
-    const key=info.key+':'+lvl;
-    if(roomStage.key!==key){
-      roomStage.clear();
-      const cur=CITYGAME.current();
-      const plan=cur?.plan||FloorPlans.generate(bObj,lvl);
-      if(plan){
-        roomStage.key=key;
-        if(lvl===info.site.targetLevel)buildEventFloor(info,plan,lvl);
-        else if(lvl===0)buildLobby(info,plan);
-      }
-    }
+    if(!roomStage.sync(validForStage&&info.site,info))return;
 
     // 拉屎也可自动引爆当前室内节点
-    if(roomStage.state&&roomStage.state.level===info.site.targetLevel){
+    if(roomStage.state.level===info.site.targetLevel){
       const done=(info.key==='crab'&&crabDone)||(info.key==='cryo'&&cryoDone)||(info.key==='hotel'&&hotelDone)||(info.key==='theatre'&&theatreDone)||(info.key==='hotpot'&&hotpotDone);
       if(!done&&hasPoopNear(roomStage.state.mainX,roomStage.state.mainZ,3.4)){
         if(info.ch===7)completeCh7Site(info.key);

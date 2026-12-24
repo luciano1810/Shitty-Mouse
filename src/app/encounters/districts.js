@@ -275,10 +275,8 @@ const DistrictPlay=Encounters.register({
   }
   function target(id){
     if(id==='commercial'){
-      const cin=CITY3D.allBuildings.find(b=>b.district==='commercial'&&(b.name==='星光影城'||b.use==='cinema'));
-      if(cin?.entrance)return [cin.entrance.x+.5,cin.entrance.y+.5,cin.name];
-      const f=CITY3D.fillers.find(x=>x.district==='commercial'&&x.kind==='opencinema');
-      if(f)return [f.x0+(f.w||6)*.5,f.y0+(f.h||6)*.5,'骑楼露天影院'];
+      const cin=StoryRoutes.cinema();
+      if(cin)return [cin.x,cin.z,cin.name];
     }
     if(id==='west'){
       const f=CITY3D.fillers.find(x=>x.district==='residential-west'&&x.kind==='allotment');

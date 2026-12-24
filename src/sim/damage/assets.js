@@ -33,13 +33,17 @@ const AssetDamage=(()=>{
     const dx=p.x-rat.x/TILE,dz=p.z-rat.y/TILE;
     return dx||dz?{dx,dz}:{dx:Math.cos(rat.ang),dz:Math.sin(rat.ang)};
   }
+  function fixtureKey(plan,o,i){
+    if(o.fixture&&o.kind==='fountain')return plan.buildingId+':pool';
+    return plan.buildingId+':'+plan.level+':'+i+':'+o.kind+':'+o.x+','+o.y;
+  }
   function roomPlan(source,erase){
     const p={...source,template:source,grid:source.grid.map(row=>Array.from(row))};
     const prefix=p.buildingId+':'+p.level+':';
     p.objs=source.objs.map((obj,i)=>{
       const o={...obj};
       if(o.core||core.has(o.kind))return o;
-      o.wreckKey=o.fixture && o.kind==='fountain'?p.buildingId+':pool':prefix+i+':'+o.kind+':'+o.x+','+o.y;
+      o.wreckKey=fixtureKey(source,o,i);
       o.family='room';o.breakable=true;o.maxHp=strength(o.kind);
       const wound=wounds.get(o.wreckKey);
       o.hp=wound?.hp??o.maxHp;
@@ -56,5 +60,5 @@ const AssetDamage=(()=>{
   function reset(){
     lost.clear();wounds.clear();health=new WeakMap();
   }
-  return {hitDirection,wall,hit,remove,roomPlan,reset,destroyed:key=>lost.has(key),roomDamage:()=>lost.size};
+  return {hitDirection,wall,hit,remove,fixtureKey,roomPlan,reset,destroyed:key=>lost.has(key),roomDamage:()=>lost.size};
 })();

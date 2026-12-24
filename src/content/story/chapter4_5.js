@@ -1,16 +1,16 @@
 function createChapter45MirrorMetro(services){
   'use strict';
   const {BAYRAIL,C3,CITYGAME,EventNPCs,METRO_CATS,Claims,R3,RIG,StoryKit,StoryRoutes,TideStory,UI3}=services;
-  const {spawnUnified,clearOwner,pickCenter}=StoryKit;
+  const {spawnUnified,clearOwner}=StoryKit;
   const makeSignMat=StoryKit.signPainter({header:66,title:88,caption:48});
-  const roomStage=StoryKit.indoor();
+  const roomStage=StoryKit.indoor(buildLobby,buildF2);
   const T=TILE;
   const PI=Math.PI;
 
   const SITES={
-    museum:  {id:'bld-civic-park-120',name:'自然博物馆',short:'自然博物馆 F2 鉴定会',entX:638,entZ:567},
-    archive: {id:'bld-civic-park-121',name:'市政档案馆',short:'市政档案馆 F2 假档案室',entX:630,entZ:559},
-    concert: {id:'bld-civic-park-123',name:'城市音乐厅',short:'城市音乐厅 F2 交响乐',entX:605,entZ:483}
+    museum:  {targetLevel:1,id:'bld-civic-park-120',name:'自然博物馆',short:'自然博物馆 F2 鉴定会',entX:638,entZ:567},
+    archive: {targetLevel:1,id:'bld-civic-park-121',name:'市政档案馆',short:'市政档案馆 F2 假档案室',entX:630,entZ:559},
+    concert: {targetLevel:1,id:'bld-civic-park-123',name:'城市音乐厅',short:'城市音乐厅 F2 交响乐',entX:605,entZ:483}
   };
   const MIRROR_ST=StoryRoutes.entrance('mirror'),press=StoryRoutes.trips.press;
   const CENTRAL_ST={x:619,z:217,name:'海湾中央站（北侧12米大屏）'};
@@ -42,15 +42,14 @@ function createChapter45MirrorMetro(services){
 
   function buildLobby(sk,plan){
     const s=SITES[sk];
-    const msg=sk==='museum'?'国际鼠害专家团正在二楼自然展厅鉴定「史前非鼠异象」，乘电梯上二楼！'
+    const msg=sk==='museum'?'国际鼠害专家团正在二楼自然展厅鉴定「史前非鼠异象」，上二楼！'
       :sk==='archive'?'潮湾保险把这七年的真实鼠患报案全锁在二楼业务运营部档案柜里了！'
       :'潮湾保险在二楼音乐厅办「市民定心交响音乐会」，快上二楼！';
     StoryKit.lobby(roomStage,plan,{site:{siteKey:sk},line:msg,name:s.name+'导览员',seed:4100+sk.length*7});
   }
 
-  function buildF2(sk,plan){
+  function buildF2(sk,c){
     const baseY=CITYGAME.floorBaseY();
-    const c=pickCenter(plan);
     const mx=c.x,mz=c.z;
     roomStage.state={siteKey:sk,level:1,baseY,mainX:mx,mainZ:mz};
     roomStage.owner={x:mx*T,y:mz*T};
@@ -246,7 +245,7 @@ function createChapter45MirrorMetro(services){
         const k=roomStage.state.siteKey;
         const done=(k==='museum'&&museumDone)||(k==='archive'&&archiveDone)||(k==='concert'&&concertDone);
         if(done)return null;
-        if(roomStage.state.level===0)return {x:roomStage.state.mainX,z:roomStage.state.mainZ,y:1.8,label:'乘电梯上二楼'};
+        if(roomStage.state.level===0)return {x:roomStage.state.mainX,z:roomStage.state.mainZ,y:1.8,label:'上二楼'};
         const lbl=k==='museum'?'破坏：恐龙化石鉴定台':k==='archive'?'破坏：绝密假档案柜':'破坏：交响乐低音大号';
         return {x:roomStage.state.mainX,z:roomStage.state.mainZ,y:2.3,label:lbl,destroy:true};
       }
@@ -277,7 +276,7 @@ function createChapter45MirrorMetro(services){
     if(activeStage===1){
       if(G.inBuilding&&roomStage.state){
         const k=roomStage.state.siteKey;
-        if(roomStage.state.level===0)return `${SITES[k].name}大堂 · 乘电梯上二楼！`;
+        if(roomStage.state.level===0)return `${SITES[k].name}大堂 · 上二楼！`;
         if(k==='museum'&&!museumDone)return '自然博物馆 F2 · 按 E 或拉屎推倒恐龙骨，逼国际专家现场反水！';
         if(k==='archive'&&!archiveDone)return '市政档案馆 F2 · 滑倒保安，按 E 或辣椒屎炸出七年拒赔底档！';
         if(k==='concert'&&!concertDone)return '城市音乐厅 F2 · 按 E 或拉榴莲屎塞爆低音大号！';
@@ -323,44 +322,32 @@ function createChapter45MirrorMetro(services){
 
     const now=G.t||0;
     // 第 4 章：3 栋真实室内文化建筑
-    if(activeStage===1&&G.inBuilding){
-      const b=G.inBuilding.building,lv=G.inBuilding.level||0;
-      const sk=siteKeyOf(b);
-      if(sk){
-        const key=b.id+':'+lv;
-        if(roomStage.key!==key){
-          roomStage.clear();
-          const cur=CITYGAME.current();
-          const plan=cur?.plan||FloorPlans.generate(b,lv);
-          if(plan){roomStage.key=key;if(lv===0)buildLobby(sk,plan);else buildF2(sk,plan);}
-        }
-        if(roomStage.state&&roomStage.state.level>=1&&Array.isArray(G.poops)){
-          const mx=roomStage.state.mainX*T,mz=roomStage.state.mainZ*T;
-          for(const p of G.poops){
-            if(!p||!p.fromRat)continue;
-            if(Math.hypot(p.x-mx,p.y-mz)<3.2*T){
-              if((sk==='museum'&&!museumDone)||(sk==='archive'&&!archiveDone)||(sk==='concert'&&!concertDone)){
-                completeCh4Site(sk,'poop');
-                break;
-              }
+    const sk=activeStage===1&&siteKeyOf(G.inBuilding?.building);
+    if(roomStage.sync(SITES[sk],sk)){
+      if(roomStage.state.level===1){
+        const mx=roomStage.state.mainX*T,mz=roomStage.state.mainZ*T;
+        for(const p of G.poops){
+          if(!p||!p.fromRat)continue;
+          if(Math.hypot(p.x-mx,p.y-mz)<3.2*T){
+            if((sk==='museum'&&!museumDone)||(sk==='archive'&&!archiveDone)||(sk==='concert'&&!concertDone)){
+              completeCh4Site(sk,'poop');
+              break;
             }
           }
         }
-        if(roomStage.fx&&roomStage.fxAt>0){
-          const age=now-roomStage.fxAt;
-          roomStage.fx.visible=age>=0&&age<3.5;
-          if(roomStage.fx.visible&&roomStage.state){
-            const u=age/3.5;
-            roomStage.fx.children.forEach((p,i)=>{
-              const a=i*0.34,r=0.5+u*(3.2+(i%4)*0.6);
-              p.position.set(roomStage.state.mainX+Math.cos(a)*r,Math.max(0.08,1.2+Math.sin(Math.min(1,u*1.3)*PI)*1.5-u*1.1),roomStage.state.mainZ+Math.sin(a)*r);
-              p.rotation.set(age*4+i,age*3,age*5);
-            });
-          }
+      }
+      if(roomStage.fx&&roomStage.fxAt>0){
+        const age=now-roomStage.fxAt;
+        roomStage.fx.visible=age>=0&&age<3.5;
+        if(roomStage.fx.visible&&roomStage.state){
+          const u=age/3.5;
+          roomStage.fx.children.forEach((p,i)=>{
+            const a=i*0.34,r=0.5+u*(3.2+(i%4)*0.6);
+            p.position.set(roomStage.state.mainX+Math.cos(a)*r,Math.max(0.08,1.2+Math.sin(Math.min(1,u*1.3)*PI)*1.5-u*1.1),roomStage.state.mainZ+Math.sin(a)*r);
+            p.rotation.set(age*4+i,age*3,age*5);
+          });
         }
-      }else if(roomStage.key)roomStage.clear();
-    }else if(roomStage.key){
-      roomStage.clear();
+      }
     }
 
     // 第 5 章：真实地铁突围（镜湖站上车 → 地铁真大橘猫紧追但追不上 → 回到海湾中央站冲进第 6 章澄清发布会！）
