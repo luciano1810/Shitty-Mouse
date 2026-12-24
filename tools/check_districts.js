@@ -116,7 +116,7 @@
     rat.x=pt.x;rat.y=pt.y;
     const n=spawnNPC('commuter',tx+1,tz);
     const c=makeCat('orange',tx-1,tz,0);
-    G.npcs=[n];G.cats=[c];
+    G.npcs.push(n);G.cats=[c];
     const ev=DistrictPlay.debugSpawn(distId,evId,pt);
     assert.ok(ev&&ev.id===evId,'spawned '+evId);
     finite(ev.mesh);
@@ -126,6 +126,7 @@
     assert.ok(ev.disrupted,evId+' marked disrupted');
     step(15);
     finite(ev.mesh);
+    NpcRoster.remove(G.npcs,n);
   }
 
   // 3. Verify permanent gags + Commercial challenge ('commercial')

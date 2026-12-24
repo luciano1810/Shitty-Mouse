@@ -7,7 +7,7 @@ const {ctx, run, diagnostics} = open(process.cwd());
 run('tideBoot()');
 ctx.tideTick(.016,JSON.stringify([['start','home']]));
 run(`
-  assert.ok(CONTACT3.ready && CR3.pavingReady() && CL3.hasNet());
+  assert.ok(CONTACT3.ready && CR3.pavingReady() && CL3.stats().edges>0);
   const rides = new Map();
   function observeDelivery(){
     for (const bike of DeliveryTraffic.ebikes) {
