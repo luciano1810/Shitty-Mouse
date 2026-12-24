@@ -154,7 +154,7 @@
   assert.ok(mount.axles[0]<0&&mount.axles[1]>0&&mount.track<.66&&mount.side>.5);
   assert.ok(G.hitStop>=.02,'近距离车辆爆炸应注入微顿帧 Hitstop');
   const testScene=new THREE.Scene();
-  Tide.submit(testScene,cam,null,null,null,null);
+  SceneSubmit.draw(testScene,cam);
   assert.ok(Array.isArray(Tide.lighting?.shock) && Tide.lighting.shock.length===7 && Tide.lighting.shock[3]>.4,
     'submit.js 应向 Godot stage.gd 输出三维深度冲击波折射光环参数 env.shock');
 

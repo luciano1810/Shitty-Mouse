@@ -40,7 +40,7 @@ function interiorCache(disposeBuilt){
       const plan=CITYDAMAGE.roomPlan(FloorPlans.generate(b,level));
       const grid=interiorGrid(plan);
       const built=CI3.build(scene,b,level,plan);
-      Tide.prewarmGpu(built.group);
+      SceneSubmit.prewarmGpu(built.group);
       put(b,level,plan,built,grid);
     }
   }

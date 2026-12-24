@@ -1,13 +1,6 @@
 const StreetMesh = (() => {
   'use strict';
   const PI = Math.PI, TAU = 2*PI;
-  function matrices(){
-    return {
-      Y_AXIS:new THREE.Vector3(0,1,0), X_AXIS:new THREE.Vector3(1,0,0), Z_AXIS:new THREE.Vector3(0,0,1),
-      _qYaw:new THREE.Quaternion(), _qSwing:new THREE.Quaternion(), _qTmp:new THREE.Quaternion(),
-      _v:new THREE.Vector3(), _sv:new THREE.Vector3(), _m:new THREE.Matrix4()
-    };
-  }
   /* ---------------- 程序化贴图 ---------------- */
   function busSignTexture(){
     const c = inkCanvas(256,112);
@@ -86,10 +79,6 @@ const StreetMesh = (() => {
     return paintGeo(g, color);
   }
   const mergeGeos=list=>MeshKit.merge(list,{withColor:true,dispose:true});
-  /* =========================================================
-     10. 实例矩阵写入（原生桥接可用时走跨平台 C++ TRS/车轮批量展开）
-     ========================================================= */
-  const _useNativeTrs = typeof __bridge === 'function';
   function trsBuf(mesh, cap){
     let a = mesh._tideTrs;
     if (!a || a.length < cap * 9) a = mesh._tideTrs = new Float32Array(cap * 9);
@@ -117,7 +106,7 @@ const StreetMesh = (() => {
     a[o+4] -= PI * 0.5;
   }
 
-  return {matrices, busSignTexture, radialTex, boxGeo, cylGeo, sphereGeo, mergeGeos, paintGeo, _useNativeTrs, trsBuf, setTrs, zeroTrs, bumpTrs, lieTrs, PI, TAU};
+  return {busSignTexture, radialTex, boxGeo, cylGeo, sphereGeo, mergeGeos, paintGeo, trsBuf, setTrs, zeroTrs, bumpTrs, lieTrs, PI, TAU};
 })();
 
 function streetInstances(S, {streetActors, clock, contact, inHall}) {

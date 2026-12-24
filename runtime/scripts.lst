@@ -1,7 +1,13 @@
 src/core/platform.js
 game/three.min.js
 src/render/effects/screen.js
-runtime/submit.js
+src/render/submit/visibility.js
+src/render/submit/pipelines.js
+src/render/submit/materials.js
+src/render/submit/buffers.js
+src/render/submit/prewarm.js
+src/render/submit.js
+src/app/scene/submission.js
 src/render/kit.js
 src/core/units.js
 src/core/math.js

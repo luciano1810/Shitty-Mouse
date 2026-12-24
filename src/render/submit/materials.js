@@ -1,0 +1,142 @@
+// 贴图序号和材质变体跨帧复用。门户、路坑、水面和动画材质独立刷新。
+function surfaceUpload(gpu,world){
+  let textureSerial=0,materialSerial=0;
+  const white=new THREE.Color(1,1,1), black=new THREE.Color(0,0,0);
+  const knobs=new Float32Array(40);
+  function texture(t){
+    if(!t?.image || !t.image.width || !t.image.height)return 0;
+    if(!t._nativeTex)t._nativeTex={id:++textureSerial,version:-1,last:-999};
+    const a=t._nativeTex,img=t.image;
+    if(t._released && a.version===t.version){a.last=gpu.frame;return a.id;}
+    if(a.version!==t.version||a.last<gpu.frame-gpu.clean){
+      const t0=gpu.nowCamera?performance.now():0;
+      const canvas=portableInk && img.getContext;
+      const data=canvas?img.getContext('2d').getImageData(0,0,img.width,img.height).data:img.data||img.ink;
+      if(!data)return 0;
+      __bridge(3,a.id,img.width,img.height,data,+t.flipY,+(t.encoding===THREE.sRGBEncoding),canvas||(t.isDataTexture||t.isCanvasTexture)&&t.generateMipmaps?1:0);
+      a.version=t.version;
+      if(t._releaseCanvas&&releaseInk(img))t._released=true;
+      if(t0)gpu.coldUploadMs+=performance.now()-t0;
+    }
+    a.last=gpu.frame;return a.id;
+  }
+  function material(m,vertex,order,extra,feather,road){
+    const key=order*16+(road?8:0)+(vertex?1:0)+(extra?2:0)+(feather?4:0);
+    let entry=key===0?m._tideM0:key===1?m._tideM1:m._tideMats?.get(key);
+    if(entry?.last===gpu.frame)return entry.id;
+    if(!entry){
+      const variants=m._tideMats??=new Map();
+      entry=variants.get(key);
+      if(!entry){entry={id:++materialSerial,last:-999,prev:new Float32Array(40)};variants.set(key,entry);}
+      if(key===0)m._tideM0=entry;else if(key===1)m._tideM1=entry;
+    }
+    else if(entry.fast&&entry.last>=gpu.frame-gpu.clean){
+      const c=m.color||white,glow=m.emissive||black,op=m.opacity??1,ei=m.emissiveIntensity??1,rg=m.roughness??.81;
+      const mv=m.version||0,tv=m.map?m.map.version:-1,ev=m.emissiveMap?m.emissiveMap.version:-1;
+      const rdc=road?world.roads.count:0;
+      if(entry.mv===mv&&entry.tv===tv&&entry.ev===ev&&entry.rdc===rdc&&
+         entry.cr===c.r&&entry.cg===c.g&&entry.cb===c.b&&entry.op===op&&
+         entry.er===glow.r&&entry.eg===glow.g&&entry.eb===glow.b&&entry.ei===ei&&entry.rg===rg){
+        entry.last=gpu.frame;
+        return entry.id;
+      }
+    }
+    const un=m.uniforms||{},core=m.tideSurface,mask=m.tidePortal;
+    let type=SURFACE3.codes[core?.kind]||0;
+    // Asset painters can supply their own finish. Keep legacy solid meshes
+    // on the same lighting path, but leave labels, masks and effects alone.
+    const solid=m.isMeshStandardMaterial||m.isMeshLambertMaterial||m.isMeshPhongMaterial;
+    if(!type&&solid&&!m.transparent){
+      type=m.metalness>=.48?7:m.roughness<=.32?8:20;
+    }
+    if(core?.plan)type=13;
+    if(un.halfArc)type=15;
+    if(un.gain||un.uColor&&!un.uMap)type=17;
+    // Use the spare emission slot for the shared four-channel detail atlas.
+    // Atlas and emission are mutually exclusive, floor codes stay unfiltered.
+    const detail=((type>0&&type<=13)||type===24||type===23||type===21)&&!m.emissiveMap;
+    const map=m.map||un.uMap?.value,tex=texture(map),floor=texture(core?.plan?.tex);
+    const emit=texture(type===19?m.normalMap:detail?SURFACE3.detail():m.emissiveMap);
+    const c=m.color||un.uColor?.value||white,glow=m.emissive||black;
+    const u=knobs;
+    u.fill(0);
+    u[0]=c.r;u[1]=c.g;u[2]=c.b;u[3]=un.uOpacity?.value??(un.gain?un.gain.value*.10:m.opacity??1);
+    u[4]=glow.r;u[5]=glow.g;u[6]=glow.b;u[7]=m.emissiveIntensity??1;
+    u[8]=m.roughness??.81;u[9]=m.metalness??0;u[10]=m.alphaTest||0;u[11]=type;
+    u[12]=map?.repeat?.x??1;u[13]=map?.repeat?.y??1;u[14]=map?.offset?.x??0;u[15]=map?.offset?.y??0;
+    u[16]=+(m.isMeshBasicMaterial||m.isSpriteMaterial||m.isLineBasicMaterial||m.isPointsMaterial||m.isShaderMaterial||false);
+    u[17]=+(vertex||extra);u[18]=+(map?.encoding===THREE.sRGBEncoding);u[19]=+(core?.local??!core);
+    if(detail)u[20]=1;
+    if(feather)u[21]=1;
+    if(un.halfArc){u[20]=un.progress.value;u[21]=un.phase.value;u[22]=un.halfArc.value;u[23]=un.suction.value;}
+    if(type===18)u[3]=.64;
+    if(core?.plan)core.plan.area.toArray(u,24);
+    if(type===19){
+      const b=world.ferry.boat(),dir=b.from?-1:1;
+      // The water uses the simulation clock so pause also freezes the sea.
+      u[20]=core.patch;u[21]=b.y;u[22]=G.t;
+      u[24]=b.x;u[25]=b.z;u[26]=dir*Math.cos(b.yaw);u[27]=-dir*Math.sin(b.yaw);
+      if(b.berth<0){
+        u[23]=Math.sqrt(Math.max(0,4*b.f*(1-b.f)))*(b.throttle??1);
+        const at=b.from*world.ferry.period*.5+b.elapsed;
+        const near=world.ferry.sample(at-.52),far=world.ferry.sample(at-1.18);
+        u[12]=near.x-b.x;u[13]=near.z-b.z;u[14]=far.x-b.x;u[15]=far.z-b.z;
+      }
+    }
+    // Negative warning.w tags sewer surfaces, independent of the ocean shader.
+    if(m.sewerSurface){
+      u[23]=m.sewerSurface==='water'?-2:-1;
+      u[22]=m.drift||0;
+      u[24]=m.flow||0;
+    }
+    if(m.farFacade)u[22]=1;
+    const maskData=mask?BuildingCuts.data(mask):null;
+    const maskN=maskData?maskData.length/4:0;
+    const maskActive=maskN>0;
+    if(maskActive)mask.lobby.toArray(u,28);
+    u[32]=tex;u[33]=emit;u[34]=floor;u[35]=maskN;
+    u[36]=order;u[37]=map?.wrapS===THREE.RepeatWrapping?1:0;
+    u[38]=+(m.side===THREE.BackSide);u[39]=m.polygonOffset?Math.min(.002,-(m.polygonOffsetFactor||0)*.00021):0;
+    const cut=(road||type===19)&&!maskActive&&world.roads.count>0;
+    if(cut){u[28]=-9999;u[35]=world.roads.count*2;}
+    const flags=(m.transparent||u[3]<.999||m.blending===THREE.AdditiveBlending?1:0)|
+      (m.blending===THREE.AdditiveBlending?2:0)|(m.side!==THREE.FrontSide?4:0)|(m.depthTest===false?8:0)|
+      (maskActive||cut?16:0);
+    let send=entry.last<gpu.frame-gpu.clean||entry.flags!==flags;
+    for(let i=0;i<u.length&&!send;i++){
+      if(entry.prev[i]===u[i])continue;
+      if(i===3 && type!==15 && u[3]>.005 && u[3]<.995 && Math.abs(entry.prev[3]-u[3])<.0025)continue;
+      send=true;
+    }
+    let holes=null;
+    if(cut){
+      holes=world.roads.holes;
+      if(!send)for(let i=0;i<u[35]*4;i++)if(entry.holes?.[i]!==holes[i]){send=true;break;}
+    }else if(maskActive){
+      holes=maskData;
+      if(entry.holes!==holes)send=true;
+    }
+    if(send){
+      __bridge(2,entry.id,flags,u,holes);
+      entry.flags=flags;entry.prev.set(u);entry.holes=cut?holes.slice():holes;
+    }
+    if(Tide.frameFinishes)Tide.frameFinishes[type]=(Tide.frameFinishes[type]||0)+1;
+    if(!Tide.frameFinishes&&!m.uniforms&&!mask&&type!==19&&m.sewerSurface!=='water'&&!m.tideSurface?.plan){
+      entry.fast=true;
+      entry.mv=m.version||0;entry.tv=m.map?m.map.version:-1;entry.ev=m.emissiveMap?m.emissiveMap.version:-1;
+      entry.rdc=road?world.roads.count:0;
+      entry.cr=c.r;entry.cg=c.g;entry.cb=c.b;entry.op=m.opacity??1;
+      entry.er=glow.r;entry.eg=glow.g;entry.eb=glow.b;entry.ei=m.emissiveIntensity??1;entry.rg=m.roughness??.81;
+    }else entry.fast=false;
+    entry.last=gpu.frame;
+    return entry.id;
+  }
+
+  function warm(m){
+    texture(m.map||m.uniforms?.uMap?.value);
+    texture(m.emissiveMap);
+    texture(m.normalMap);
+    texture(m.tideSurface?.plan?.tex);
+  }
+  return {texture,material,warm};
+}

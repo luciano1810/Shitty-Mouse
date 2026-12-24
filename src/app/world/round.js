@@ -59,7 +59,7 @@ function warmScene(nearby){
     CB3.prewarm(x,z,84);
     CITYACT.prewarm(rat.x,rat.y,24);
   }
-  Tide.prewarmGpu(R3.scene,x,z);
+  SceneSubmit.prewarmGpu(R3.scene,x,z);
   Tide.gpuWarmed=true;
 }
 

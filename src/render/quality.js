@@ -7,9 +7,9 @@ const Graphics=(()=>{
     {name:'极高', shadow:4096, dpr:2.50, particles:1,   detail:1.5, samples:4}
   ];
   const limits={level:Tide.mobile?1:2,scale:1};
-  function quality(renderer,sun){
+  function quality(sun){
     const level=limits.shadow??limits.level,p=presets[level],shadow=sun.shadow;
-    const n=Math.min(p.shadow,renderer.capabilities.maxTextureSize);
+    const n=p.shadow;
     if(shadow.mapSize.x!==n){
       shadow.map?.dispose();
       shadow.map=null;

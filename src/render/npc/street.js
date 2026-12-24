@@ -1,9 +1,7 @@
 function streetPeople(S, inView, streetActors, clock, inHall, contact) {
   const {MAX_PETS, PED_CAPACITY, WARM_PED_SLOTS} = StreetCapacity;
-  const {PI, TAU, _useNativeTrs, boxGeo, bumpTrs, cylGeo, lieTrs, mergeGeos, paintGeo, setTrs, sphereGeo, trsBuf, zeroTrs} = StreetMesh;
+  const {PI, TAU, boxGeo, bumpTrs, cylGeo, lieTrs, mergeGeos, paintGeo, setTrs, sphereGeo, trsBuf, zeroTrs} = StreetMesh;
   const {clamp, dist2, lerp} = CityMath;
-  const {Y_AXIS, X_AXIS, Z_AXIS, _qYaw, _qSwing, _qTmp, _v, _sv, _m} = StreetMesh.matrices();
-  const _qHead=new THREE.Quaternion();
   function pick(arr, rng){
     if (!arr || !arr.length) return null;
     return arr[(rng() * arr.length) | 0];
@@ -309,24 +307,20 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
     let umbCount = 0;
     let sitting = 0;
     let maxVisSlot = 0;
-    let tTorso = null, tHead = null, tHair = null, tThigh = null, tLegs = null, tArms = null;
-    let tAcc = null, tShadow = null, tBand = null, tHat = null, tPhone = null, tDog = null, tUmb = null;
-    if (_useNativeTrs){
-      const pCap = Math.max(peds.length, WARM_PED_SLOTS);
-      tTorso = trsBuf(m.pedTorso, pCap);
-      tHead = trsBuf(m.pedHead, pCap);
-      tHair = trsBuf(m.pedHair, pCap);
-      tThigh = trsBuf(m.pedThigh, pCap * 2);
-      tLegs = trsBuf(m.pedLegs, pCap * 2);
-      tArms = trsBuf(m.pedArms, pCap * 2);
-      tAcc = trsBuf(m.pedAcc, pCap);
-      tShadow = trsBuf(m.pedShadow, pCap);
-      tBand = trsBuf(m.pedBand, pCap);
-      tHat = trsBuf(m.pedHat, pCap);
-      tPhone = trsBuf(m.pedPhone, pCap);
-      tDog = trsBuf(m.pedDog, MAX_PETS);
-      tUmb = trsBuf(m.pedUmbrella, pCap);
-    }
+    const pCap = Math.max(peds.length, WARM_PED_SLOTS);
+    const tTorso = trsBuf(m.pedTorso, pCap);
+    const tHead = trsBuf(m.pedHead, pCap);
+    const tHair = trsBuf(m.pedHair, pCap);
+    const tThigh = trsBuf(m.pedThigh, pCap * 2);
+    const tLegs = trsBuf(m.pedLegs, pCap * 2);
+    const tArms = trsBuf(m.pedArms, pCap * 2);
+    const tAcc = trsBuf(m.pedAcc, pCap);
+    const tShadow = trsBuf(m.pedShadow, pCap);
+    const tBand = trsBuf(m.pedBand, pCap);
+    const tHat = trsBuf(m.pedHat, pCap);
+    const tPhone = trsBuf(m.pedPhone, pCap);
+    const tDog = trsBuf(m.pedDog, MAX_PETS);
+    const tUmb = trsBuf(m.pedUmbrella, pCap);
 
     // 宠物狗跟随带狗的真实 G.npcs（近景骨骼与远景简模统一渲染）。
     {
@@ -362,15 +356,7 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
           else { bx = lerp(px, bx, 0.25); bz = lerp(pz, bz, 0.25); }
         }
         const by = S.city.walkHeightAt?.(bx, bz) ?? py;
-        if (_useNativeTrs){
-          setTrs(tDog, dogCount++, bx, by + hop, bz, yaw, 0, 0, ds, ds, ds);
-        } else {
-          _v.set(bx, by + hop, bz);
-          _sv.set(ds, ds, ds);
-          _qTmp.setFromAxisAngle(Y_AXIS, yaw);
-          _m.compose(_v, _qTmp, _sv);
-          m.pedDog.setMatrixAt(dogCount++, _m);
-        }
+        setTrs(tDog, dogCount++, bx, by + hop, bz, yaw, 0, 0, ds, ds, ds);
       }
     }
 
@@ -391,25 +377,11 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
       if (!vis){
         if (p.active && p.pose === 'sit') sitting++;
         if (!p._zeroed){
-          if (_useNativeTrs){
-            zeroTrs(tTorso, i); zeroTrs(tHead, i); zeroTrs(tHair, i);
-            zeroTrs(tThigh, i * 2); zeroTrs(tThigh, i * 2 + 1);
-            zeroTrs(tLegs, i * 2); zeroTrs(tLegs, i * 2 + 1);
-            zeroTrs(tArms, i * 2); zeroTrs(tArms, i * 2 + 1);
-            zeroTrs(tAcc, i); zeroTrs(tShadow, i);
-          } else {
-            _m.makeScale(0, 0, 0);
-            m.pedTorso.setMatrixAt(i, _m);
-            m.pedHead.setMatrixAt(i, _m);
-            m.pedHair.setMatrixAt(i, _m);
-            m.pedThigh.setMatrixAt(i*2,_m);m.pedThigh.setMatrixAt(i*2+1,_m);
-            m.pedLegs.setMatrixAt(i * 2, _m);
-            m.pedLegs.setMatrixAt(i * 2 + 1, _m);
-            m.pedArms.setMatrixAt(i * 2, _m);
-            m.pedArms.setMatrixAt(i * 2 + 1, _m);
-            m.pedAcc.setMatrixAt(i, _m);
-            m.pedShadow.setMatrixAt(i, _m);
-          }
+          zeroTrs(tTorso, i); zeroTrs(tHead, i); zeroTrs(tHair, i);
+          zeroTrs(tThigh, i * 2); zeroTrs(tThigh, i * 2 + 1);
+          zeroTrs(tLegs, i * 2); zeroTrs(tLegs, i * 2 + 1);
+          zeroTrs(tArms, i * 2); zeroTrs(tArms, i * 2 + 1);
+          zeroTrs(tAcc, i); zeroTrs(tShadow, i);
           p._zeroed = true;
           p._skipSafe = false;
         }
@@ -464,268 +436,99 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
         (n.activity === 'photo' || n.state === 'watch' && n.flash > 0 ||
          n === p && p.routine?.action === 'photo' && (S.simTime + p.idleSeed) % 6 < 1.5);
       const accOn = p.lying ? null : acc;
-
-      if (_useNativeTrs){
-        /* 上身 */
-        setTrs(tTorso, i, p.x, baseY, p.z, p.yaw, 0, 0, s, s, s);
-        /* 头与发 */
-        const hYaw = p.yaw + headYaw;
-        const neckH = 1.447 * s;
-        const shP = headPitch ? Math.sin(headPitch) : 0;
-        const chP = headPitch ? Math.cos(headPitch) : 1;
-        const hx = p.x - (shP ? Math.sin(hYaw) * shP * neckH : 0);
-        const hy = baseY + neckH * (1 - chP);
-        const hz = p.z - (shP ? Math.cos(hYaw) * shP * neckH : 0);
-        setTrs(tHead, i, hx, hy, hz, hYaw, headPitch, 0, s, s, s);
-        setTrs(tHair, i, hx, hy, hz, hYaw, headPitch, 0, s, s, s);
-        /* 腿 */
-        const sit = p.seatMix || 0;
-        for (let side = 0; side < 2; side++){
-          const sign = side === 0 ? -1 : 1;
-          const foot = side === 0 ? farLeft : farRight;
-          const ang = lerp(foot.thigh, -1.48, sit);
-          const lx = p.x + cosY * legOff * sign, lz = p.z - sinY * legOff * sign;
-          const shift = -.409 * s * Math.sin(ang), drop = .409 * s * Math.cos(ang);
-          setTrs(tThigh, i * 2 + side, lx + sinY * shift * .5, hipY - drop * .5, lz + cosY * shift * .5, p.yaw, ang, 0, .15 * s, .441 * s, .17 * s);
-          const bend = lerp(foot.thigh + foot.knee + .18 * foot.ankle, .114, sit);
-          setTrs(tLegs, i * 2 + side, lx + sinY * shift, hipY - drop, lz + cosY * shift, p.yaw, bend, 0, s, .524 * s, s);
-        }
-        /* 臂 */
-        for (let side = 0; side < 2; side++){
-          const sign = side === 0 ? -1 : 1;
-          let ang = -sign * swing * 0.72;
-          let zRot = sign * 0.10;
-          if (isSit){ ang = -0.55 + sign * 0.06; zRot = sign * 0.10; }
-          if (p.crate){ ang = -1.28; zRot = sign * 0.18; }
-          else if (p.phone && side === 1){ ang = -1.10; zRot = -0.30; }
-          else if (takingPhoto){ ang = -1.38; zRot = -sign * .22; }
-          else if (acc === 'briefcase' && side === 1){ ang = 0.10; zRot = 0.16; }
-          else if (p.gesture && side === 1){ ang = -0.85 + Math.sin(S.simTime * 2.4 + p.idleSeed) * 0.38; zRot = -0.48; }
-          setTrs(tArms, i * 2 + side, p.x + cosY * armOff * sign, shY, p.z - sinY * armOff * sign, p.yaw, ang, zRot, s, s, s);
-        }
-        /* 配件 */
-        if (accOn === 'helmet' || accOn === 'cap' || accOn === 'sou'){
-          setTrs(tHat, hatCount, hx, hy, hz, hYaw, headPitch, 0, s, s, s);
-          m.pedHat.setColorAt(hatCount, p.look.accColor);
-          hatCount++;
-          zeroTrs(tAcc, i);
-        } else if (accOn){
-          let ax = 0, ay = 0, az = 0, sx = 0, sy = 0, sz = 0;
-          if (accOn === 'bag'){ ax = 0.275; ay = 1.02; az = -0.02; sx = 0.20; sy = 0.30; sz = 0.13; }
-          else if (accOn === 'briefcase'){ ax = 0.305; ay = 0.92; az = 0.02; sx = 0.24; sy = 0.22; sz = 0.10; }
-          else if (accOn === 'camera'){ ax = 0; ay = takingPhoto ? 1.31 : 1.14; az = takingPhoto ? .554 : .172; sx = 0.19; sy = 0.12; sz = 0.10; }
-          else if (accOn === 'backpack'){ ax = 0; ay = 1.16; az = -0.24; sx = 0.29; sy = 0.34; sz = 0.15; }
-          else if (accOn === 'headband'){ ay = 1.625; sx = 0.245; sy = 0.04; sz = 0.245; }
-          else if (accOn === 'beanie'){ ay = 1.66; sx = 0.245; sy = 0.10; sz = 0.245; }
-          setTrs(tAcc, i, p.x + cosY * ax * s + sinY * az * s, baseY + ay * s, p.z - sinY * ax * s + cosY * az * s, p.yaw, 0, 0, sx * s, sy * s, sz * s);
-        } else {
-          zeroTrs(tAcc, i);
-        }
-        /* 渔民搬箱 / 背心 */
-        if (p.crate && !p.lying){
-          setTrs(tBand, bandCount, p.x + sinY * 0.30 * s, baseY + 1.02 * s, p.z + cosY * 0.30 * s, p.yaw, 0, 0, 0.40 * s, 0.27 * s, 0.27 * s);
-          m.pedBand.setColorAt(bandCount, _crateCol);
-          bandCount++;
-        } else if (p.look && p.look.band && !p.lying){
-          const by = p.look.band === 'vest' ? 1.18 : 0.96;
-          setTrs(tBand, bandCount, p.x, baseY + by * s, p.z, p.yaw, 0, 0, 0.43 * s, (p.look.band === 'vest' ? 0.032 : 0.045) * s, 0.245 * s);
-          m.pedBand.setColorAt(bandCount, p.look.bandColor);
-          bandCount++;
-        }
-        /* 手机屏 */
-        if (p.phone && !p.crate && !p.lying){
-          setTrs(tPhone, phoneCount++, p.x + sinY * 0.24 * s + cosY * 0.17 * s, baseY + 1.24 * s, p.z + cosY * 0.24 * s - sinY * 0.17 * s, p.yaw, -0.25, 0, 0.075 * s, 0.135 * s, 0.012 * s);
-        }
-        /* 雨伞 */
-        if (!p.lying && (p.umbrella ?? S.wet) &&
-            !inHall(p.x, p.z)){
-          setTrs(tUmb, umbCount, p.x, baseY, p.z, p.yaw, 0, 0, s, s, s);
-          m.pedUmbrella.setColorAt(umbCount, _umbCols[p.id & 3]);
-          umbCount++;
-        }
-        p._skipSafe = !p.lying && !isSit && _b0 === bandCount && _h0 === hatCount && _ph0 === phoneCount && _u0 === umbCount;
-        if (p.lying){
-          const oy = p.y + .86 * s, dy = p.y + .19 * s;
-          lieTrs(tTorso, i, p.x, oy, p.z, dy, sinY, cosY);
-          lieTrs(tHead, i, p.x, oy, p.z, dy, sinY, cosY);
-          lieTrs(tHair, i, p.x, oy, p.z, dy, sinY, cosY);
-          lieTrs(tArms, i * 2, p.x, oy, p.z, dy, sinY, cosY);
-          lieTrs(tArms, i * 2 + 1, p.x, oy, p.z, dy, sinY, cosY);
-          lieTrs(tLegs, i * 2, p.x, oy, p.z, dy, sinY, cosY);
-          lieTrs(tLegs, i * 2 + 1, p.x, oy, p.z, dy, sinY, cosY);
-          lieTrs(tThigh, i * 2, p.x, oy, p.z, dy, sinY, cosY);
-          lieTrs(tThigh, i * 2 + 1, p.x, oy, p.z, dy, sinY, cosY);
-        }
-        /* 影子 */
-        const shS = (isSit ? 0.72 : 0.62) * s;
-        setTrs(tShadow, i, p.x, p.y + 0.004, p.z, p.yaw, 0, 0, shS, 1, shS);
-        if (isSit) sitting++;
-        continue;
-      }
-
-      _qYaw.setFromAxisAngle(Y_AXIS, p.yaw);
-
       /* 上身 */
-      _v.set(p.x, baseY, p.z);
-      _sv.set(s, s, s);
-      _m.compose(_v, _qYaw, _sv);
-      m.pedTorso.setMatrixAt(i, _m);
-
-      _qTmp.setFromAxisAngle(Y_AXIS, headYaw);
-      _qHead.setFromAxisAngle(X_AXIS, headPitch);
-      _qSwing.copy(_qYaw).multiply(_qTmp).multiply(_qHead);
-      // 绕颈根俯仰，保持低头看手机时头、头发和帽子仍在肩上。
-      _v.set(0,1.447*s,0).applyQuaternion(_qSwing);
-      _v.set(p.x-_v.x,baseY+1.447*s-_v.y,p.z-_v.z);
-      _m.compose(_v,_qSwing,_sv);
-      m.pedHead.setMatrixAt(i,_m);m.pedHair.setMatrixAt(i,_m);
-
-      /* 腿：站立反相摆动；坐下时大腿前伸 */
+      setTrs(tTorso, i, p.x, baseY, p.z, p.yaw, 0, 0, s, s, s);
+      /* 头与发 */
+      const hYaw = p.yaw + headYaw;
+      const neckH = 1.447 * s;
+      const shP = headPitch ? Math.sin(headPitch) : 0;
+      const chP = headPitch ? Math.cos(headPitch) : 1;
+      const hx = p.x - (shP ? Math.sin(hYaw) * shP * neckH : 0);
+      const hy = baseY + neckH * (1 - chP);
+      const hz = p.z - (shP ? Math.cos(hYaw) * shP * neckH : 0);
+      setTrs(tHead, i, hx, hy, hz, hYaw, headPitch, 0, s, s, s);
+      setTrs(tHair, i, hx, hy, hz, hYaw, headPitch, 0, s, s, s);
+      /* 腿 */
+      const sit = p.seatMix || 0;
       for (let side = 0; side < 2; side++){
         const sign = side === 0 ? -1 : 1;
-        const foot=side===0?farLeft:farRight;
-        const sit=p.seatMix||0,ang=lerp(foot.thigh,-1.48,sit);
-        const x=p.x+cosY*legOff*sign,z=p.z-sinY*legOff*sign;
-        const shift=-.409*s*Math.sin(ang),drop=.409*s*Math.cos(ang);
-        _qTmp.copy(_qYaw).multiply(_qSwing.setFromAxisAngle(X_AXIS,ang));
-        _v.set(x+sinY*shift*.5,hipY-drop*.5,z+cosY*shift*.5);
-        _m.compose(_v,_qTmp,_sv.set(.15*s,.441*s,.17*s));
-        m.pedThigh.setMatrixAt(i*2+side,_m);
-        const bend=lerp(foot.thigh+foot.knee+.18*foot.ankle,.114,sit);
-        _qTmp.copy(_qYaw).multiply(_qSwing.setFromAxisAngle(X_AXIS,bend));
-        _v.set(x+sinY*shift,hipY-drop,z+cosY*shift);
-        _m.compose(_v,_qTmp,_sv.set(s,.524*s,s));
-        m.pedLegs.setMatrixAt(i*2+side,_m);
+        const foot = side === 0 ? farLeft : farRight;
+        const ang = lerp(foot.thigh, -1.48, sit);
+        const lx = p.x + cosY * legOff * sign, lz = p.z - sinY * legOff * sign;
+        const shift = -.409 * s * Math.sin(ang), drop = .409 * s * Math.cos(ang);
+        setTrs(tThigh, i * 2 + side, lx + sinY * shift * .5, hipY - drop * .5, lz + cosY * shift * .5, p.yaw, ang, 0, .15 * s, .441 * s, .17 * s);
+        const bend = lerp(foot.thigh + foot.knee + .18 * foot.ankle, .114, sit);
+        setTrs(tLegs, i * 2 + side, lx + sinY * shift, hipY - drop, lz + cosY * shift, p.yaw, bend, 0, s, .524 * s, s);
       }
-
-      /* 臂：行走反相；手机 / 相机 / 货箱 / 公文包各有姿势 */
-      _sv.setScalar(s);
+      /* 臂 */
       for (let side = 0; side < 2; side++){
         const sign = side === 0 ? -1 : 1;
         let ang = -sign * swing * 0.72;
         let zRot = sign * 0.10;
-        if (isSit){
-          ang = -0.55 + sign * 0.06;
-          zRot = sign * 0.10;
-        }
-        if (p.crate){
-          ang = -1.28; zRot = sign * 0.18;
-        } else if (p.phone && side === 1){
-          ang = -1.10; zRot = -0.30;
-        } else if (takingPhoto){
-          ang = -1.38; zRot = -sign * .22;
-        } else if (acc === 'briefcase' && side === 1){
-          ang = 0.10; zRot = 0.16;
-        } else if (p.gesture && side === 1){
-          ang = -0.85 + Math.sin(S.simTime * 2.4 + p.idleSeed) * 0.38;
-          zRot = -0.48;
-        }
-        _qSwing.setFromAxisAngle(X_AXIS, ang);
-        _qHead.setFromAxisAngle(Z_AXIS, zRot);
-        _qTmp.copy(_qYaw).multiply(_qSwing).multiply(_qHead);
-        _v.set(p.x + cosY * armOff * sign, shY, p.z - sinY * armOff * sign);
-        _m.compose(_v, _qTmp, _sv);
-        m.pedArms.setMatrixAt(i * 2 + side, _m);
+        if (isSit){ ang = -0.55 + sign * 0.06; zRot = sign * 0.10; }
+        if (p.crate){ ang = -1.28; zRot = sign * 0.18; }
+        else if (p.phone && side === 1){ ang = -1.10; zRot = -0.30; }
+        else if (takingPhoto){ ang = -1.38; zRot = -sign * .22; }
+        else if (acc === 'briefcase' && side === 1){ ang = 0.10; zRot = 0.16; }
+        else if (p.gesture && side === 1){ ang = -0.85 + Math.sin(S.simTime * 2.4 + p.idleSeed) * 0.38; zRot = -0.48; }
+        setTrs(tArms, i * 2 + side, p.x + cosY * armOff * sign, shY, p.z - sinY * armOff * sign, p.yaw, ang, zRot, s, s, s);
       }
-
-      /* 配件：安全帽 / 棒球帽 / 渔民雨帽用专用帽型 */
+      /* 配件 */
       if (accOn === 'helmet' || accOn === 'cap' || accOn === 'sou'){
-        m.pedHead.getMatrixAt(i,_m);
-        m.pedHat.setMatrixAt(hatCount,_m);
+        setTrs(tHat, hatCount, hx, hy, hz, hYaw, headPitch, 0, s, s, s);
         m.pedHat.setColorAt(hatCount, p.look.accColor);
         hatCount++;
-        _m.makeScale(0, 0, 0);
-        m.pedAcc.setMatrixAt(i, _m);
+        zeroTrs(tAcc, i);
       } else if (accOn){
         let ax = 0, ay = 0, az = 0, sx = 0, sy = 0, sz = 0;
-        if (accOn === 'bag'){
-          ax = 0.275; ay = 1.02; az = -0.02;
-          sx = 0.20; sy = 0.30; sz = 0.13;
-        } else if (accOn === 'briefcase'){
-          ax = 0.305; ay = 0.92; az = 0.02;
-          sx = 0.24; sy = 0.22; sz = 0.10;
-        } else if (accOn === 'camera'){
-          ax = 0; ay = takingPhoto?1.31:1.14; az = takingPhoto?.554:.172;
-          sx = 0.19; sy = 0.12; sz = 0.10;
-        } else if (accOn === 'backpack'){
-          ax = 0; ay = 1.16; az = -0.24;
-          sx = 0.29; sy = 0.34; sz = 0.15;
-        } else if (accOn === 'headband'){
-          ay = 1.625; sx = 0.245; sy = 0.04; sz = 0.245;
-        } else if (accOn === 'beanie'){
-          ay = 1.66; sx = 0.245; sy = 0.10; sz = 0.245;
-        }
-        _v.set(p.x + cosY * ax * s + sinY * az * s, baseY + ay * s, p.z - sinY * ax * s + cosY * az * s);
-        _sv.set(sx * s, sy * s, sz * s);
-        _m.compose(_v, _qYaw, _sv);
-        m.pedAcc.setMatrixAt(i, _m);
+        if (accOn === 'bag'){ ax = 0.275; ay = 1.02; az = -0.02; sx = 0.20; sy = 0.30; sz = 0.13; }
+        else if (accOn === 'briefcase'){ ax = 0.305; ay = 0.92; az = 0.02; sx = 0.24; sy = 0.22; sz = 0.10; }
+        else if (accOn === 'camera'){ ax = 0; ay = takingPhoto ? 1.31 : 1.14; az = takingPhoto ? .554 : .172; sx = 0.19; sy = 0.12; sz = 0.10; }
+        else if (accOn === 'backpack'){ ax = 0; ay = 1.16; az = -0.24; sx = 0.29; sy = 0.34; sz = 0.15; }
+        else if (accOn === 'headband'){ ay = 1.625; sx = 0.245; sy = 0.04; sz = 0.245; }
+        else if (accOn === 'beanie'){ ay = 1.66; sx = 0.245; sy = 0.10; sz = 0.245; }
+        setTrs(tAcc, i, p.x + cosY * ax * s + sinY * az * s, baseY + ay * s, p.z - sinY * ax * s + cosY * az * s, p.yaw, 0, 0, sx * s, sy * s, sz * s);
       } else {
-        _m.makeScale(0, 0, 0);
-        m.pedAcc.setMatrixAt(i, _m);
+        zeroTrs(tAcc, i);
       }
-
-      /* 渔民搬箱：独立的木箱，置于胸前；没有箱时画反光背心 / 腰灯 */
+      /* 渔民搬箱 / 背心 */
       if (p.crate && !p.lying){
-        _v.set(p.x + sinY * 0.30 * s, baseY + 1.02 * s, p.z + cosY * 0.30 * s);
-        _sv.set(0.40 * s, 0.27 * s, 0.27 * s);
-        _m.compose(_v, _qYaw, _sv);
-        m.pedBand.setMatrixAt(bandCount, _m);
+        setTrs(tBand, bandCount, p.x + sinY * 0.30 * s, baseY + 1.02 * s, p.z + cosY * 0.30 * s, p.yaw, 0, 0, 0.40 * s, 0.27 * s, 0.27 * s);
         m.pedBand.setColorAt(bandCount, _crateCol);
         bandCount++;
       } else if (p.look && p.look.band && !p.lying){
-        let by = p.look.band === 'vest' ? 1.18 : 0.96;
-        _v.set(p.x, baseY + by * s, p.z);
-        _sv.set(0.43 * s, (p.look.band === 'vest' ? 0.032 : 0.045) * s, 0.245 * s);
-        _m.compose(_v, _qYaw, _sv);
-        m.pedBand.setMatrixAt(bandCount, _m);
+        const by = p.look.band === 'vest' ? 1.18 : 0.96;
+        setTrs(tBand, bandCount, p.x, baseY + by * s, p.z, p.yaw, 0, 0, 0.43 * s, (p.look.band === 'vest' ? 0.032 : 0.045) * s, 0.245 * s);
         m.pedBand.setColorAt(bandCount, p.look.bandColor);
         bandCount++;
       }
-
-      /* 手机屏：等待 / 排队 / 坐着时的一块冷光小面片 */
+      /* 手机屏 */
       if (p.phone && !p.crate && !p.lying){
-        const py = baseY + 1.24 * s;
-        _v.set(p.x + sinY * 0.24 * s + cosY * 0.17 * s, py, p.z + cosY * 0.24 * s - sinY * 0.17 * s);
-        _sv.set(0.075 * s, 0.135 * s, 0.012 * s);
-        _qHead.setFromAxisAngle(X_AXIS, -0.25);
-        _qTmp.copy(_qYaw).multiply(_qHead);
-        _m.compose(_v, _qTmp, _sv);
-        m.pedPhone.setMatrixAt(phoneCount++, _m);
+        setTrs(tPhone, phoneCount++, p.x + sinY * 0.24 * s + cosY * 0.17 * s, baseY + 1.24 * s, p.z + cosY * 0.24 * s - sinY * 0.17 * s, p.yaw, -0.25, 0, 0.075 * s, 0.135 * s, 0.012 * s);
       }
-
-      /* 雨伞：雨雪天统一复用同一把程序化伞 */
+      /* 雨伞 */
       if (!p.lying && (p.umbrella ?? S.wet) &&
-          !inHall(p.x,p.z)){
-        _v.set(p.x, baseY, p.z);
-        _sv.set(s, s, s);
-        _qTmp.copy(_qYaw);
-        _m.compose(_v, _qTmp, _sv);
-        m.pedUmbrella.setMatrixAt(umbCount, _m);
+          !inHall(p.x, p.z)){
+        setTrs(tUmb, umbCount, p.x, baseY, p.z, p.yaw, 0, 0, s, s, s);
         m.pedUmbrella.setColorAt(umbCount, _umbCols[p.id & 3]);
         umbCount++;
       }
-
       p._skipSafe = !p.lying && !isSit && _b0 === bandCount && _h0 === hatCount && _ph0 === phoneCount && _u0 === umbCount;
-      // 倒地的人离开骨骼细节范围后仍保持平躺，不能在远景中突然站起。
-      if(p.lying){
-        const transform=S.fallen||(S.fallen=new THREE.Matrix4());
-        const axis=_v.set(cosY,0,-sinY);
-        transform.makeRotationAxis(axis,-PI/2);
-        _v.set(p.x,p.y+.86*s,p.z).applyMatrix4(transform);
-        transform.setPosition(p.x-_v.x,p.y+.19*s-_v.y,p.z-_v.z);
-        for(const part of [m.pedTorso,m.pedHead,m.pedHair,m.pedArms,m.pedLegs,m.pedThigh]){
-          const count=part===m.pedArms || part===m.pedLegs || part===m.pedThigh?2:1;
-          for(let j=0;j<count;j++){
-            const id=i*count+j;
-            part.getMatrixAt(id,_m);part.setMatrixAt(id,_m.premultiply(transform));
-          }
-        }
+      if (p.lying){
+        const oy = p.y + .86 * s, dy = p.y + .19 * s;
+        lieTrs(tTorso, i, p.x, oy, p.z, dy, sinY, cosY);
+        lieTrs(tHead, i, p.x, oy, p.z, dy, sinY, cosY);
+        lieTrs(tHair, i, p.x, oy, p.z, dy, sinY, cosY);
+        lieTrs(tArms, i * 2, p.x, oy, p.z, dy, sinY, cosY);
+        lieTrs(tArms, i * 2 + 1, p.x, oy, p.z, dy, sinY, cosY);
+        lieTrs(tLegs, i * 2, p.x, oy, p.z, dy, sinY, cosY);
+        lieTrs(tLegs, i * 2 + 1, p.x, oy, p.z, dy, sinY, cosY);
+        lieTrs(tThigh, i * 2, p.x, oy, p.z, dy, sinY, cosY);
+        lieTrs(tThigh, i * 2 + 1, p.x, oy, p.z, dy, sinY, cosY);
       }
       /* 影子 */
-      _v.set(p.x, p.y + 0.004, p.z);
-      _sv.set((isSit ? 0.72 : 0.62) * s, 1, (isSit ? 0.72 : 0.62) * s);
-      _m.compose(_v, _qYaw, _sv);
-      m.pedShadow.setMatrixAt(i, _m);
+      const shS = (isSit ? 0.72 : 0.62) * s;
+      setTrs(tShadow, i, p.x, p.y + 0.004, p.z, p.yaw, 0, 0, shS, 1, shS);
       if (isSit) sitting++;
     }
 
@@ -733,8 +536,7 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
       const prev=S[key]||0;
       mesh.count=cnt;mesh.visible=cnt>0;
       if(cnt>0||prev>0){
-        if(_useNativeTrs)bumpTrs(mesh);
-        else mesh.instanceMatrix.needsUpdate=true;
+        bumpTrs(mesh);
         if(hasCol&&mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
       }
       S[key]=cnt;
@@ -752,12 +554,12 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
       const mesh = m.pedParts[k];
       mesh.count = (k === 'pedLegs' || k === 'pedArms' || k==='pedThigh') ? maxVisSlot * 2 : maxVisSlot;
       mesh.visible = maxVisSlot > 0;
-      if (maxVisSlot > 0 || prevSlots > 0){ if (_useNativeTrs) bumpTrs(mesh); else mesh.instanceMatrix.needsUpdate = true; }
+      if (maxVisSlot > 0 || prevSlots > 0){ bumpTrs(mesh); }
       if (flushColors && mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
     m.pedShadow.count = maxVisSlot;
     m.pedShadow.visible = maxVisSlot > 0;
-    if (maxVisSlot > 0 || prevSlots > 0){ if (_useNativeTrs) bumpTrs(m.pedShadow); else m.pedShadow.instanceMatrix.needsUpdate = true; }
+    if (maxVisSlot > 0 || prevSlots > 0){ bumpTrs(m.pedShadow); }
     S._prevPedSlots = maxVisSlot;
     S._sitting = sitting;
   }

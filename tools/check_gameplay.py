@@ -73,7 +73,7 @@ def main():
             scripts.write("\nrail_route_check.js\ngameplay_checks.js\nflight_checks.js\n")
         # Identify any invalid mesh at the JS boundary before Godot attempts
         # to generate tangents. Only the disposable editor copy is instrumented.
-        submit = dest / "runtime/submit.js"
+        submit = dest / "src/render/submit.js"
         hook = "const mesh=geometry(g,mode,slot,from,len,useColor);"
         submit.write_text(submit.read_text().replace(hook, """
     if(!g._checkedFinite){

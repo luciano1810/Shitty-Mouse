@@ -491,7 +491,7 @@ const CITYGAME = (function(){
     if(staged.built && !finish){
       if(!staged.warmed){
         if(!staged.warm)
-          staged.warm=Tide.createPrewarmer(staged.built.group);
+          staged.warm=SceneSubmit.createPrewarmer(staged.built.group);
         staged.warmed=staged.warm?staged.warm(2.2):true;
       }else if(!staged.grid){
         staged.grid=interiorGrid(staged.plan);

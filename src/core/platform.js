@@ -42,8 +42,9 @@ Tide.advanceTimers=dt=>{
   }
 };
 // 贴图绘制由桌面原生画布或 Mac 上的 CoreGraphics 处理。只为纹理分配句柄。
+const portableInk=typeof __canvas==='function';
 function inkCanvas(width=300,height=150){
-  return typeof __canvas==='function'?__canvas(width,height):new InkCanvas(width,height);
+  return portableInk?__canvas(width,height):new InkCanvas(width,height);
 }
 let nextInk=0;
 const retiredCanvas=typeof FinalizationRegistry==='function'?new FinalizationRegistry(id=>__ink(-1,id)):null;

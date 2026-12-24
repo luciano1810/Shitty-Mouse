@@ -206,7 +206,7 @@ const G3 = (function(){
     profile?.mark('r.near3');
     Pranks.frame(R3.camera);
     profile?.mark('r.surf_prank');
-    R3.render();
+    R3.render(SceneSubmit.draw);
 
     fpsAcc += dt; fpsN++;
     if (fpsAcc > 0.5){

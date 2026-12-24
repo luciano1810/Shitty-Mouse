@@ -139,7 +139,7 @@ const TIDE_MARINA=(()=>{
         R3.scene.add(loaded.built.group);
         loaded.built.group.visible=true;
         if(!finish){
-          loaded.prewarm=Tide.createPrewarmer(loaded.built.group);
+          loaded.prewarm=SceneSubmit.createPrewarmer(loaded.built.group);
         }
       }
     }else if(loaded.prewarm){

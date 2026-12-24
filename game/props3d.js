@@ -374,7 +374,7 @@ const P3 = (function(){
       if (k === 'shadow'){ mesh.renderOrder = 1; }
       if (k === 'glass'){ mesh.renderOrder = 3; }
       mesh.matrixAutoUpdate = false;
-      if((name==='street'||name==='facade'||name==='furn0'||name==='furn1')&&typeof VISIBILITY3!=='undefined')
+      if((name==='street'||name==='facade'||name==='furn0'||name==='furn1'))
         VISIBILITY3.register(mesh,this.ranges,k);
       group.userData.meshes[k] = mesh;
       group.add(mesh);
@@ -1441,7 +1441,7 @@ const P3 = (function(){
   function changedRanges(touched, owner, field){
     for (const mesh of new Set(touched)){
       mesh.geometry.attributes[field].needsUpdate = true;
-      if (typeof VISIBILITY3 !== 'undefined') VISIBILITY3.changed(mesh, owner, field);
+      VISIBILITY3.changed(mesh, owner, field);
     }
   }
 

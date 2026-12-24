@@ -8,8 +8,8 @@ Tide.command=cmd=>{
       if(!G3.booted)Tide.resetRound();
       warmScene(false);
       break;
-    case 'prewarm_pso':Tide.warmPipelines(true);break;
-    case 'prewarm_clear':Tide.warmPipelines(false);break;
+    case 'prewarm_pso':SceneSubmit.warmPipelines(true);break;
+    case 'prewarm_clear':SceneSubmit.warmPipelines(false);break;
     case 'start_world':
     case 'start':
       if(!G3.booted)Tide.resetRound();

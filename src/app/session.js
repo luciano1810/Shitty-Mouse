@@ -110,7 +110,7 @@ function tidePortrait(index){
   model.group.traverse(o=>{if(o.material?.transparent&&o.name!=='coat:guard-hairs')o.visible=false;});
   cam.position.set(-2*Math.sin(yaw),y+2*Math.tan(pitch),z+2*Math.cos(yaw));
   cam.lookAt(0,y,z);cam.updateProjectionMatrix();
-  Tide.submit(scene,cam,null,null,null,null);
+  SceneSubmit.draw(scene,cam);
   Object.assign(Tide.lighting,{portrait:index,ortho:size,light:1.9,dir:[-3,5,4],
     day:1,night:0,lamps:0,room:0,cloud:0,wet:0,flash:0});
   Tide.lastPhoto=model;

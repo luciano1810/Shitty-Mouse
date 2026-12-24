@@ -5,14 +5,13 @@ const R3 = (function(){
   let renderer, scene, camera;
   let sun, hemi, ambient;
   let W = 1, H = 1;
-  let pixelRatio = 1, manualCap = Infinity;
+  let pixelRatio = 1;
   /* ---------- 天气氛围（WX3 每帧写入） ---------- */
   let mood = null, moodTarget = null;
 
   api.init = function(prepareInstances){
-    renderer = Tide.framebuffer();
-    pixelRatio = Math.min(manualCap, Graphics.ratio);
-    renderer.setPixelRatio(pixelRatio);
+    renderer={width:innerWidth,height:innerHeight,info:{render:{calls:0,triangles:0}}};
+    pixelRatio = Graphics.ratio;
 
     scene = new THREE.Scene();
     // 场景根始终是单位矩阵。避免每帧从根强制刷新所有静态子树，
@@ -213,9 +212,8 @@ const R3 = (function(){
     W = Math.max(1,innerWidth);
     H = Math.max(1,innerHeight);
     if (!renderer) return;
-    pixelRatio = Math.min(manualCap, Graphics.ratio);
-    if(renderer.getPixelRatio()!==pixelRatio)renderer.setPixelRatio(pixelRatio);
-    renderer.setSize(W, H, false);
+    pixelRatio = Graphics.ratio;
+    renderer.width=W;renderer.height=H;
     if (camera){
       camera.aspect = W / Math.max(1, H);
       camera.updateProjectionMatrix();
@@ -233,17 +231,10 @@ const R3 = (function(){
   };
 
   api.applyQuality=function(){
-    Graphics.quality(renderer,sun);
+    Graphics.quality(sun);
     api.resize();
   };
-  api.render = function(){
-    Tide.submit(scene,camera,sun,hemi,ambient,mood);
-  };
-
-  api.setPixelRatioCap = function(cap){
-    manualCap=cap>0?cap:Infinity;
-    api.resize();
-  };
+  api.render=submit=>submit(scene,camera,sun,hemi,ambient);
 
   api.add = obj => scene.add(obj);
   api.remove = obj => scene.remove(obj);

@@ -1,7 +1,8 @@
 function streetFurniture(S, contact) {
   const {MAX_BENCH, MAX_CARS, MAX_STOPS, PED_CAPACITY, WALK_Y} = StreetCapacity;
   const {PI, boxGeo, busSignTexture, cylGeo, mergeGeos, radialTex} = StreetMesh;
-  const {Y_AXIS, _qYaw, _v, _sv, _m} = StreetMesh.matrices();
+  const Y_AXIS=new THREE.Vector3(0,1,0),_qYaw=new THREE.Quaternion();
+  const _v=new THREE.Vector3(),_sv=new THREE.Vector3(),_m=new THREE.Matrix4();
   const _colArrival = () => (_colArrival._c ??= new THREE.Color(0x8fffe0));
   const _colIdleSign = () => (_colIdleSign._c ??= new THREE.Color(0xffd68a));
   const _colIdlePool = () => (_colIdlePool._c ??= new THREE.Color(0x5a8aa8));
