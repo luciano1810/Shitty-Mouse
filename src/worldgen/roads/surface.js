@@ -214,51 +214,8 @@ const RoadSurface = (() => {
     if(list)for(const f of list)if(f.kind===CAR&&f.owner!==self&&onFace(f,x,z,pad))return true;
     return false;
   }
-  function streetHeight(x,z){
-    if(x>=_locX0&&x<=_locX1&&z>=_locZ0&&z<=_locZ1){
-      if(_locCuts)for(let ci=0;ci<_locCuts.length;ci++){const f=_locCuts[ci];if(onFace(f,x,z))return f.profile?f.profile(x,z):f.h;}
-      let street=null;
-      const d=_locData,end=_locN*16;
-      for(let o=0;o<end;o+=16){
-        if(x<d[o]||x>d[o+1]||z<d[o+2]||z>d[o+3])continue;
-        const dx=x-d[o+4],dz=z-d[o+6],inv=d[o+11];
-        const u=(dx*d[o+10]-dz*d[o+9])*inv;
-        if(u<-.000001||u>1.000001)continue;
-        const v=(dz*d[o+7]-dx*d[o+8])*inv;
-        if(v<-.000001||u+v>1.000001)continue;
-        const y=d[o+5]+d[o+12]*u+d[o+13]*v;
-        if(d[o+14]&&y>BANK_LIMIT+1e-6)continue;
-        if(street===null||y>street)street=y;
-      }
-      if(!_locSpans)return street;
-      for(let si=0;si<_locSpans.length;si++){
-        const span=_locSpans[si];
-        if(x<span.x0||x>span.x1||z<span.z0||z>span.z1)continue;
-        const {b,step,joint}=span,s=b.along(x,z),off=Math.abs(b.across(x,z));
-        if(s<0||s>b.length||off>b.half)continue;
-        const lane=b.roadWidth*.5,walk=off>lane;
-        if(walk && Math.min(s,b.length-s)<joint)continue;
-        const section=Math.floor(s/step);
-        const a=Math.min(section*step,b.length-step)-.016,c=a+step+.032;
-        let top=lerp(b.height(a),b.height(c),(s-a)/(c-a));
-        if(walk)top+=off<lane+.142 ? .113 : .105;
-        else if(Math.min(s,b.length-s)>=joint){
-          if(Math.abs(off-lane+.16)<.041||Math.abs(off-.095)<.04||
-              (b.roadWidth>6&&section%4<2&&Math.abs(off-lane*.52)<.036))top+=PAINT_LIFT;
-          for(const station of [b.start,b.end]){
-            if(Math.abs(s-station)<.1145)top=Math.max(top,b.height(station)+.004);
-          }
-        }
-        return street==null?top:Math.max(top,street);
-      }
-      return street;
-    }
-    const holes=cutouts.get(faceKey(x,z));
-    if(holes)for(const f of holes)if(onFace(f,x,z))return f.profile?f.profile(x,z):f.h;
-    const street=topAt(streetTops,x,z);
-    // CBAY 只画下层车道与桥身慢行道。两端六个节间的步道由本模块
-    // 裁剪，横街开口处不能再按整格 bridgeGrid 抬高一层步道。
-    for(const span of lowerSpans){
+  function bridgeHeight(spans,x,z,street){
+    for(const span of spans){
       if(x<span.x0||x>span.x1||z<span.z0||z>span.z1)continue;
       const {b,step,joint}=span,s=b.along(x,z),off=Math.abs(b.across(x,z));
       if(s<0||s>b.length||off>b.half)continue;
@@ -280,6 +237,29 @@ const RoadSurface = (() => {
       return street==null?top:Math.max(top,street);
     }
     return street;
+  }
+
+  function streetHeight(x,z){
+    if(x>=_locX0&&x<=_locX1&&z>=_locZ0&&z<=_locZ1){
+      if(_locCuts)for(let ci=0;ci<_locCuts.length;ci++){const f=_locCuts[ci];if(onFace(f,x,z))return f.profile?f.profile(x,z):f.h;}
+      let street=null;
+      const d=_locData,end=_locN*16;
+      for(let o=0;o<end;o+=16){
+        if(x<d[o]||x>d[o+1]||z<d[o+2]||z>d[o+3])continue;
+        const dx=x-d[o+4],dz=z-d[o+6],inv=d[o+11];
+        const u=(dx*d[o+10]-dz*d[o+9])*inv;
+        if(u<-.000001||u>1.000001)continue;
+        const v=(dz*d[o+7]-dx*d[o+8])*inv;
+        if(v<-.000001||u+v>1.000001)continue;
+        const y=d[o+5]+d[o+12]*u+d[o+13]*v;
+        if(d[o+14]&&y>BANK_LIMIT+1e-6)continue;
+        if(street===null||y>street)street=y;
+      }
+      return _locSpans?bridgeHeight(_locSpans,x,z,street):street;
+    }
+    const holes=cutouts.get(faceKey(x,z));
+    if(holes)for(const f of holes)if(onFace(f,x,z))return f.profile?f.profile(x,z):f.h;
+    return bridgeHeight(lowerSpans,x,z,topAt(streetTops,x,z));
   }
 
   let plaza;

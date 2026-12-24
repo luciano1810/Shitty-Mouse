@@ -895,7 +895,9 @@ function buildBase(){
       const half=(w-3.26)/2,z=cz-nz*1.43;
       patch(cx-half,z-1.43,cx+half,z+1.43,.035);
     }
-    const mesh=new THREE.Mesh(plaza.geometry(),mats.base);
+    const geometry=plaza.geometry();
+    indexTops(geometry,'plaza',0,geometry.index.count,null);
+    const mesh=new THREE.Mesh(geometry,mats.base);
     mesh.receiveShadow=true;
     baseGroup.add(mesh);
   }

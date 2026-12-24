@@ -123,6 +123,19 @@
       const [u,v]=yard.local(...yard.world(x,z));
       check(Math.hypot(x-u,z-v)<1e-5,'round trip '+x);
     }
+    const fixtures=DistrictPlay.props().filter(p=>['portaPotty','siteMegaphone','wetConcrete','towerCraneCtrl'].includes(p.kind));
+    check(fixtures.length===4,'four yard fixtures');
+    for(const p of fixtures){
+      const x=p.x/TILE,z=p.y/TILE;
+      const shape=new THREE.Box3().setFromObject(p.mesh,true);
+      const h=SITE3.ground(p.x,p.y);
+      check(h!=null&&Math.abs(shape.min.y-h)<.005,p.kind+' on finished yard surface',[shape.min.y,h]);
+      const [u0,v0]=yard.local(shape.min.x,shape.min.z),[u1,v1]=yard.local(shape.max.x,shape.max.z);
+      check(u1<111||u0>112.84||v1>403.9||v0<395,p.kind+' clear of pedestrian stripe',[x,z]);
+      const adjacent=CITYPARTS.query(x,h+.06,z,Math.hypot(shape.max.x-x,shape.max.z-z),shape.max.y-h).filter(a=>a.family==='site'&&!a.broken&&
+        a.box.x1>shape.min.x&&a.box.x0<shape.max.x&&a.box.z1>shape.min.z&&a.box.z0<shape.max.z);
+      check(!adjacent.length,p.kind+' clear of machinery, stock and columns',adjacent.map(o=>o.type));
+    }
     const st=SITE3.stairView(...yard.world(96.8,422.9));
     check(st&&st.s.azimuth===yard.yaw,'rotated landing camera',st);
     move(yard.pedestrian.x,yard.pedestrian.z);

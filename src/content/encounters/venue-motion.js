@@ -117,9 +117,12 @@ function venueMotion(api){
         p.mesh.calm.visible=!on;p.mesh.loud.visible=on&&(Math.floor(t*10)%2===0);
       }else if(p.kind==='magnetCrane'&&p.mesh.disc){
         p.mesh.disc.position.y=t<p.activeUntil?(1.8+Math.sin(t*14)*.25):3.4;
-      }else if(p.kind==='portaPotty'&&p.mesh.cabin){
-        const tipped=t<p.tippedUntil;
-        p.mesh.cabin.rotation.z+=((tipped?1.45:0)-p.mesh.cabin.rotation.z)*Math.min(1,dt*10);
+      }else if(p.kind==='portaPotty'){
+        // 以落地侧的底边翻转。整组变换同时驱动可见表面和碰撞包围盒。
+        const m=p.mesh;
+        m.rotation.z+=((t<p.tippedUntil?1.45:0)-m.rotation.z)*Math.min(1,dt*10);
+        const angle=m.rotation.z;
+        m.position.set(p.x/T-.59*(1-Math.cos(angle)),p.baseY+.59*Math.sin(angle),p.y/T);
       }else if(p.kind==='wetConcrete'&&!p.signed&&allowed()&&gap(rat,p)<1.4*T){
         triggerProp(p);
       }else if(p.kind==='fishTank'&&p.mesh.fish){

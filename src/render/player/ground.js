@@ -203,8 +203,9 @@ function playerGroundContact(world,body){
     // 旋转会移动脚掌在坡道上的投影。再取一次高度，只补实际不足的间隙。
     const useCache=!flat && (edge-low)<.012;
     if(useCache)liftHeightCache.clear();
-    const planted=!action&&abs(p.y-center)<.004;
-    let lift=planted?-body.step*.28:0;
+    // 直立、躬身时仍有承重爪。腾空或翻身时不向下伸腿。
+    const planted=abs(p.y-center)<.004&&pose.matrixWorld.elements[5]>.5;
+    let lift=planted&&!action?-body.step*.28:0;
     const ceiling=max(high,edge)+.006;
     for(let i=0;i<4;i++){
       correction[i]=requiredLift(soles[i],center,deck,ceiling,.0015,-.055,flat,useCache);

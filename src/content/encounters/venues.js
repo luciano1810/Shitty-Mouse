@@ -179,13 +179,14 @@ function districtVenues(city,screens,sewerHoles,{addProp,px,isRoad,openSpot}){
     // 23. 南港二期工地 4 项喜剧玩法
     const ws=city.worksite;
     if(ws){
-      const wetPt=px(ws.frame.x1+3.2,ws.frame.z1-2.5);
+      // 与机械、工人路线和材料垛采用同一局部测绘平面。进场坡道及两条黄线之间留空。
+      const wetPt=px(...ws.world(97.9,406.5));
       addProp({kind:'wetConcrete',propType:null,district:'industrial',x:wetPt.x,y:wetPt.y,label:'在湿水泥地印永久鼠签名',cool:0,signed:false,mesh:DistrictModels.makeWetConcreteMesh()});
-      const pottyPt=px(ws.pedestrian.x-4.5,ws.pedestrian.z-1.2);
+      const pottyPt=px(...ws.world(114.55,401.35));
       addProp({kind:'portaPotty',district:'industrial',x:pottyPt.x,y:pottyPt.y,label:'撞翻工地蓝色移动厕所',cool:0,tippedUntil:0,mesh:DistrictModels.makePortaPottyMesh()});
-      const cranePt=px(ws.tower.x+2.2,ws.tower.z+2.2);
+      const cranePt=px(...ws.world(100.38,405.08));
       addProp({kind:'towerCraneCtrl',district:'industrial',x:cranePt.x,y:cranePt.y,label:'扳动塔吊狂甩水泥吊篮',cool:0,mesh:DistrictModels.makeCraneCtrlMesh()});
-      const megaPt=px(ws.pedestrian.x-1.8,ws.pedestrian.z+3.2);
+      const megaPt=px(...ws.world(113.55,399.35));
       addProp({kind:'siteMegaphone',district:'industrial',x:megaPt.x,y:megaPt.y,label:'拉响「甲方查安全帽」假警报',cool:0,mesh:DistrictModels.makeSiteMegaphoneMesh()});
     }
 

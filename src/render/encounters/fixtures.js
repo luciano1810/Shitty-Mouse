@@ -440,7 +440,7 @@ const DistrictModels = (() => {
       box(0x1b568a,0,1.08,.61,.88,1.95,.05);
       box(0xe84d4d,.32,1.12,.65,.12,.14,.04); // 有人红锁
     });
-    g.cabin=cabin;g.add(cabin);
+    g.add(cabin);
     return g;
   }
 

@@ -118,6 +118,27 @@ Tide.checkGround=({move,frame,check,samples})=>{
       check(Math.abs(result.top-expected)<.001&&Math.abs(result.sampled-result.top)<.001,'real tread height '+id,result);
       at=p.at;
     }
+    if(id==='road_ramp'){
+      // 高架坡上，直立靠后爪承重，嗅地时吻部与前爪不能穿过车道。
+      const model=playerModel('rat'),body=model.group;
+      const {x,z,y}=rat.deck;
+      try{
+        for(const action of ['sitUp','sniff']){
+          const metric=stat();
+          model.preview(action);
+          for(let i=0;i<38;i++){
+            body.position.set(x,y,z);
+            body.rotation.set(0,Math.PI/2-rat.ang,0);
+            model.update({x:x*TILE,y:z*TILE,ang:rat.ang,vx:0,vy:0},1/32);
+            CONTACT3.fitStreet(body,model.feet);
+            model.fitTail(CONTACT3.fitTail);
+            if(i>=14)assess(body,at,metric);
+          }
+          samples.footing[action]=metric;
+          check(valid(metric)&&metric.highestFootGap<.012,'weight bearing paws on ramp '+action,metric);
+        }
+      }finally{model.dispose();}
+    }
     const root=actor();
     assess(root,at,result);
     check(root.visible&&valid(result)&&result.highestFootGap<.026,'planted feet and body '+id,result);

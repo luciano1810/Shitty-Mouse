@@ -1460,6 +1460,7 @@ const CITYGAME = (function(){
     CITYBREACH.build(scene);
     prewarmInterior();
     CityFixtures.register();
+    DistrictPlay.mountVenues();
 
     api.ready = true;
     return true;

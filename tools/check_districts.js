@@ -15,7 +15,7 @@
     news:[],killfeed:[],fires:[],foods:[],cars:[],npcs:[],cats:[],owners:[],poops:[],items:[],quest:null});
   Object.assign(rat,{x:50*TILE,y:47*TILE,ang:0,hero:'rat',deck:null,hidden:0,inv:2,dashT:0,gut:80});
 
-  PURSUIT.reset();Casebook.reset();DistrictPlay.reset();Burrow.reset();
+  PURSUIT.reset();Casebook.reset();DistrictPlay.reset();DistrictPlay.mountVenues();Burrow.reset();
 
   // 1. Verify permanent props built across all 7 districts + South Quay worksite
   const allProps=DistrictPlay.props();
@@ -222,7 +222,8 @@
   }
   // Test SITE3.build + machine operate & 4-column smash collapse
   const siteRoot=new THREE.Group();
-  SITE3.build(siteRoot,CITY3D.worksite);
+  SITE3.build(siteRoot);
+  CITYPARTS.commit();
   const st=SITE3.state();
   assert.ok(st.vehicles.length===6&&st.columns.length>=4,'worksite has 6 vehicles and >=4 columns');
   const v0=st.vehicles[0];

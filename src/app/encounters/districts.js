@@ -125,36 +125,37 @@ const DistrictPlay=Encounters.register({
   function addProp(def){
     if(lostProps.has(propKey(def)))return;
     props.push(def);
-    if(root&&def.mesh){
-      const y=groundAt(def.x,def.y);
-      def.baseY=y;
-      def.mesh.position.set(def.x/T,y,def.y/T);
+    const ca=Math.cos(def.ang||0),sa=Math.sin(def.ang||0);
+    const put=(dx,dz)=>({x:def.x+(ca*dx-sa*dz)*T,y:def.y+(sa*dx+ca*dz)*T});
+    if(def.kind==='newsVan'){
+      const pt=put(1.2,1.25);
+      def.npcs=EventNPCs.spawnGroup(def,[{
+        name:'潮湾一线直播记者',look:'reporter',ai:'photographer',
+        x:pt.x,y:pt.y,ang:(def.ang||0)+P/2,indoor:false,
+        idleLines:['各位观众，这里是潮湾一线现场！','导播准备切主镜头！'],
+        disruptLines:['导播快切画面！！快切！！']
+      }]);
+    }else if(def.kind==='anglerBucket'){
+      const pt=put(0,0);
+      def.npcs=EventNPCs.spawnGroup(def,[{
+        name:'空军六小时钓鱼佬',look:'angler',ai:'seated_victim',seated:true,
+        x:pt.x,y:pt.y,ang:(def.ang||0)+P/2,indoor:false,
+        idleLines:['坐了六小时终于钓上这一条…','千万别惊动水面！'],
+        disruptLines:['我坐了六个小时就钓这一条啊！！']
+      }]);
+    }
+    return def;
+  }
+  // 开局先生成陈设，等实铺路面和工地踏面就绪后再放置并登记碰撞。
+  function mountVenues(){
+    for(const def of props){
+      if(!def.mesh)continue;
+      def.baseY=groundAt(def.x,def.y);
+      def.mesh.position.set(def.x/T,def.baseY,def.y/T);
       if(def.ang)def.mesh.rotation.y=-def.ang;
       root.add(def.mesh);
       api.prop(def,def.propType);
     }
-    if(!G.inBuilding&&G.floor===0){
-      const ca=Math.cos(def.ang||0),sa=Math.sin(def.ang||0);
-      const put=(dx,dz)=>({x:def.x+(ca*dx-sa*dz)*T,y:def.y+(sa*dx+ca*dz)*T});
-      if(def.kind==='newsVan'){
-        const pt=put(1.2,1.25);
-        def.npcs=EventNPCs.spawnGroup(def,[{
-          name:'潮湾一线直播记者',look:'reporter',ai:'photographer',
-          x:pt.x,y:pt.y,ang:(def.ang||0)+P/2,indoor:false,
-          idleLines:['各位观众，这里是潮湾一线现场！','导播准备切主镜头！'],
-          disruptLines:['导播快切画面！！快切！！']
-        }]);
-      }else if(def.kind==='anglerBucket'){
-        const pt=put(0,0);
-        def.npcs=EventNPCs.spawnGroup(def,[{
-          name:'空军六小时钓鱼佬',look:'angler',ai:'seated_victim',seated:true,
-          x:pt.x,y:pt.y,ang:(def.ang||0)+P/2,indoor:false,
-          idleLines:['坐了六小时终于钓上这一条…','千万别惊动水面！'],
-          disruptLines:['我坐了六个小时就钓这一条啊！！']
-        }]);
-      }
-    }
-    return def;
   }
   function buildPermanentProps(){
     for(const p of props){
@@ -166,6 +167,7 @@ const DistrictPlay=Encounters.register({
     builtKey=key;
     if(G.inBuilding||G.floor)return;
     districtVenues(CITY3D,StoryRoutes.outdoor,sewerHoles,{addProp,px,isRoad,openSpot});
+    if(CITYGAME.ready)mountVenues();
   }
   function spawnEvent(distId,forcedId=null,forcedPos=null){
     const pool=DistrictEvents[distId];
@@ -337,7 +339,7 @@ const DistrictPlay=Encounters.register({
   return {
     root:()=>root,begin,allowed,clearRoot,hide,update,emit,railDrop:metro.drop,offer,use,
     api:{
-      target,
+      target,mountVenues,
       metroOffer:metro.metroOffer,metroUse:metro.metroUse,syncMetroCar:metro.syncMetroCar,
       holes:()=>{if(!sewerHoles.length)initSewerHoles();return sewerHoles;},
       props:()=>props,
