@@ -41,7 +41,7 @@ const DamagedRooms=(()=>{
     apply(plan);
     const floor=plan.loss;
     if(floor){
-      CONTACT3.room(plan).excise(floor.exposed);
+      CONTACT3.room(plan).excise(floor);
       if(plan===CITYGAME.current()?.plan){
         const cur=CITYGAME.current();
         cur.grid=interiorGrid(plan);

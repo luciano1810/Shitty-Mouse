@@ -18,19 +18,27 @@ function floorLayout(plan,shape){
   return {x0,z0,w,d,slab,level,base:plan.floorY,suspended:level>0};
 }
 
-function cornerBays({x0,z0,x1,z1},linked=()=>true){
-  const xMid=Math.floor((x0+x1)/2),zMid=Math.floor((z0+z1)/2);
+// 两侧的终止线分别取实际柱列。连接关系只跨越共用这些柱列的楼层。
+function wingBays({x0,z0,x1,z1},limits,linked=()=>true){
   const bays=new Map();
   for(const side of ['n','s'])for(const face of ['w','e']){
-    const region={bay:true,x0:face==='w'?x0:xMid,x1:face==='w'?xMid:x1,
-      z0:side==='n'?z0:zMid,z1:side==='n'?zMid:z1};
+    const edge=limits[side];
+    const region={bay:true,x0:face==='w'?x0:edge.e,x1:face==='w'?edge.w:x1,
+      z0:side==='n'?z0:edge.z,z1:side==='n'?edge.z:z1};
     bays.set(side+face,{region:()=>region,linked});
   }
   return bays;
 }
+function cornerBays(bounds,linked){
+  const {x0,z0,x1,z1}=bounds;
+  const x=Math.floor((x0+x1)/2),edge={w:x,e:x,z:Math.floor((z0+z1)/2)};
+  return wingBays(bounds,{n:edge,s:edge},linked);
+}
 function buildingFrame(b){
   if(b.legacy)return oldTownFrame(b);
   if(b.newBay)return newBayStructure(b);
+  if(b.marina)return marinaStructure(b);
+  if(b.airport)return terminalStructure(b);
   const floors=b.floors.map((_,i)=>floorLayout(FloorPlans.generate(b,i)));
   return {floors,bays:cornerBays({x0:b.x0,x1:b.x1+1,z0:b.y0,z1:b.y1+1})};
 }

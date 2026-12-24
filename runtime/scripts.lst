@@ -5,7 +5,7 @@ src/render/kit.js
 src/core/units.js
 src/core/math.js
 src/core/game-math.js
-src/worldgen/buildings/shared/slabs.js
+src/sim/physics/slabs.js
 src/sim/player/stain-radius.js
 src/render/materials.js
 src/render/primitives.js
@@ -16,6 +16,8 @@ game/wreck3d.js
 src/sim/buildings/structure.js
 src/worldgen/buildings/special/oldtown/structure.js
 src/worldgen/buildings/special/newbay/structure.js
+src/worldgen/buildings/special/marina/structure.js
+src/worldgen/buildings/special/airport/structure.js
 src/worldgen/buildings/shared/structure.js
 src/render/buildings/shared/cuts.js
 src/render/buildings/shared/sections.js

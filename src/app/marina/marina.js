@@ -39,6 +39,25 @@ const TIDE_MARINA=(()=>{
     }
     return {...near};
   }
+  function corner(x,z){
+    const first=closest(0,x,z),a=panes[0],count=a.length;
+    for(let i=1;i<count;i++){
+      const next=a[(first.index+i)%count].pane;
+      if(next.x!==first.x||next.z!==first.z)return [first,next];
+    }
+    return [first];
+  }
+  function section(cut,floor){
+    SectionView.floorCuts(shell,floor,true);
+    if(cut){
+      shell.traverse(mesh=>BuildingCuts.aperture(mesh,cut));
+      for(const o of panes[floor.level]){
+        const h=o.pane;
+        if(!o.broken&&floor.cleared(h.x,h.z))broken(h);
+      }
+    }
+    if(loaded)clearPreview();
+  }
   function broken(h){
     const p=panes[h.lv][h.index];
     if(!p||!CITYPARTS.remove(p))return;
@@ -116,6 +135,7 @@ const TIDE_MARINA=(()=>{
     if(!loaded.built){
       loaded.built=loaded.advance(finish);
       if(loaded.built){
+        DamagedRooms.bind(loaded.plan,loaded.built);
         R3.scene.add(loaded.built.group);
         loaded.built.group.visible=true;
         if(!finish){
@@ -224,5 +244,5 @@ const TIDE_MARINA=(()=>{
       rails:rails.length,entries:opening.length,preview:loaded?.plan.level};
   }
   return {build,step,update,innerShell,open,inHall,shelter,enterBridge,previewBridge,reset,aperture,closest,
-    strike,panels,broken,collapse,stats};
+    strike,panels,broken,corner,section,collapse,stats};
 })();

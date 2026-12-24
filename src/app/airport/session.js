@@ -28,6 +28,8 @@ const AirportSession=(()=>{
     const building=CITY3D.getBuilding(t.id);
     const plan=CITYDAMAGE.roomPlan(FloorPlans.generate(building,level));
     const built=CI3.build(R3.scene,building,level,plan);
+    DamagedRooms.bind(plan,built);
+    if(plan.sectionCuts)SectionView.terminal(plan.sectionCuts,true);
     const wrap=TIDE_FRAME.stage(R3.scene,built.group);
     preview={plan,built,wrap};
   }
@@ -60,6 +62,7 @@ const AirportSession=(()=>{
     stage(level);
     const carry=preview;preview=null;
     carry.wrap.removeFromParent();carry.built.group.removeFromParent();
+    if(carry.plan.sectionCuts)SectionView.terminal(carry.plan.sectionCuts,false);
     const deck=rat.deck;rat.deck=null;
     TIDE_FRAME.transfer(rat,true);
     const ok=CITYGAME.enterBuilding(t.id,level,{curb:carry});
@@ -178,5 +181,5 @@ const AirportSession=(()=>{
     if(kind!=='warn')sfx.click();
     return true;
   }
-  return {reset,state,read:()=>s,doors,streetLevel,point,toggle,alert,seatPose,seatHeight:()=>seatBlend()*.42+Luggage.lift(),seated:()=>s?.seated,step,fromPlatform,aperture,shatter,crossed,broken:i=>doors[i].broken,opening:lv=>doors[lv].k,preview:()=>preview};
+  return {reset,state,read:()=>s,doors,streetLevel,point,toggle,alert,seatPose,seatHeight:()=>seatBlend()*.42+Luggage.lift(),seated:()=>s?.seated,step,fromPlatform,aperture,shatter,crossed,broken:i=>doors[i].broken,opening:lv=>doors[lv].k,preview:()=>preview,clearPreview};
 })();

@@ -6,7 +6,7 @@ const StructuralDamage=(()=>{
     return rec.structure??=buildingStructure(buildingFrame(rec.b));
   }
   function supported(b){
-    return b.newBay||b.production==='standard'&&b.floors?.length>1&&b.w>=6&&b.d>=6;
+    return b.newBay||b.airport||b.marina||b.production==='standard'&&b.floors?.length>1&&b.w>=6&&b.d>=6;
   }
   function warn(rec,info,h,indirect,fromRat){
     const level=h.lv+(rec.b.streetLevel||0);
@@ -33,7 +33,8 @@ const StructuralDamage=(()=>{
     const base=structure.floors[level].base;
     const inside=G.inBuilding?.id===b.id&&G.inBuilding.level===level;
     const scope=inside?b.id+':'+level:b.legacy&&level?'attic':'street';
-    const spot={x,z,base,y:base+.28,scope};
+    const location={x,z,base,y:base+.28,scope,dx:job.h?.nx||0,dz:job.h?.nz||0};
+    const spot=b.airport&&!TIDE_FRAME.inside()?TIDE_FRAME.streetPoint(location):location;
     rec.revision++;
     const plan=CITYGAME.current()?.plan;
     if(inside)for(const o of plan.objs){
@@ -49,13 +50,13 @@ const StructuralDamage=(()=>{
     TideDynamics.invalidate();
     if(delta)CITYDAMAGE.record('section',spot,job.indirect,job.fromRat,rec);
     if(spot.scope===WRECK3.layer()&&Math.hypot(spot.x-rat.x/TILE,spot.z-rat.y/TILE)<52){
-      const p={...spot,dx:job.h?.nx||0,dz:job.h?.nz||0};
+      const p=spot;
       WRECK3.plume(p,'dust',region.bay?2.3:1.5,1.75);
       WRECK3.scatter({...p,y:base+.7},'stone',region.bay?23:12,1.55);
       if(region.bay){
         TideDynamics.emit('panel_stone',{...p,y:base+1.85},6,1.46);
         G.shake=Math.max(G.shake,.74);G.shakeT=.22;
-        sfx.crashBreak();addNoise(22,x*TILE,z*TILE);
+        sfx.crashBreak();addNoise(22,p.x*TILE,p.z*TILE);
       }
     }
   }

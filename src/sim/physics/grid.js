@@ -52,15 +52,21 @@ function collisionGrid(active,updateHinge){
       if(found)this.count--;
     }
     // 结构改变时只重建受影响楼层的静态索引。同步移除墙段、视线遮挡与寻路占位。
-    excise(exposed){
-      const keep=new Set();
-      for(const bin of this.bins.values())for(const b of bin){
-        const panel=b.owner;
-        if(panel?.broken||exposed(panel?.tx??b.x,panel?.tz??b.z))continue;
-        keep.add(b);
-      }
+    excise(floor){
+      const boxes=new Set();
+      for(const bin of this.bins.values())for(const b of bin)boxes.add(b);
       this.bins.clear();this.nav.clear();this.ownedNav.clear();this.count=0;
-      for(const b of keep)this.add(b);
+      const gaps=floor.sections.filter(r=>r.bay).map(r=>[r.x0,r.z0,r.x1,r.z1]);
+      for(const b of boxes){
+        const panel=b.owner;
+        if(panel?.broken)continue;
+        // 跨越多格的固定隔墙要在断口截断。转动门扇、椅子等随各自物件整体脱离。
+        if(gaps.length&&!panel&&!b.disc&&(Math.abs(b.s)<1e-6||Math.abs(b.c)<1e-6)&&Math.max(b.hw,b.hd)>.5){
+          slabPanels3(b.x0,b.z0,b.x1,b.z1,gaps,(x,z,u,v)=>{
+            if(u-x>.001&&v-z>.001)this.add(ContactMath.shape(null,(x+u)/2,(z+v)/2,u-x,v-z,b.low,b.high,0,false));
+          });
+        }else if(!floor.exposed(panel?.tx??b.x,panel?.tz??b.z))this.add(b);
+      }
     }
     collect(x0,z0,x1,z1,low,high){
       for(let j=Math.floor(z0/2);j<=Math.floor(z1/2);j++)

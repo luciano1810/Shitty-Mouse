@@ -304,6 +304,13 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
     closeUp=false;root.visible=false;
     return root;
   }
+  function section(cut,floor){
+    // 机场路侧、停机坪和两架靠桥飞机与大厅分开，机身和廊桥仍走原事故入口。
+    if(cut)for(const group of [envelope,...shades])
+      group.traverse(mesh=>BuildingCuts.aperture(mesh,cut));
+    SectionView.floorCuts(outer,floor,true);
+    SectionView.terminalShell(BuildingDamage.states.get(id),!TerminalFrame.inside());
+  }
   function update(eye,plan){
     if(!root)return;
     const [cx,cz]=TIDE_SITE.world(34,41);
@@ -319,6 +326,6 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
     shades[0].visible=!climbing&&visible?.level!==0;shades[1].visible=!climbing&&visible?.level!==1;
     closeUp=near<116;
   }
-  return {build,update,changeExterior:structure.hole,facility:service=>facilityOwners.get(service),
+  return {build,update,section,changeExterior:structure.hole,facility:service=>facilityOwners.get(service),
     nearby(){return closeUp&&root.visible?[envelope,planes]:[];}};
 }

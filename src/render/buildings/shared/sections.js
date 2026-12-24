@@ -7,7 +7,8 @@ const SectionView=(()=>{
   function building(rec,change){
     const {b,structure}=rec,{level,region}=change;
     const cuts=rec.shellCuts??=[];
-    const low=structure.floors[level].base+(b.newBay&&level===b.streetLevel?.052:-.26);
+    const atGrade=level===(b.streetLevel||0);
+    const low=structure.floors[level].base+(atGrade?.052:-.32);
     const high=structure.floors[level+1]?.base??Math.max(b.height||0,low+3.2)+13;
     const column=cuts.find(c=>c.region===region);
     if(column){
@@ -18,7 +19,7 @@ const SectionView=(()=>{
       extents.y=(top-bottom)*.5;
       return column;
     }
-    const pad=b.newBay?2.45:.67;
+    const pad=b.newBay?2.45:b.airport?1.65:.67;
     const cut=extent({
       x0:region.x0-(region.x0===b.x0?pad:0),z0:region.z0-(region.z0===b.y0?pad:0),
       x1:region.x1+(region.x1===b.x1+1?pad:0),z1:region.z1+(region.z1===b.y1+1?pad:0)
@@ -37,6 +38,15 @@ const SectionView=(()=>{
     if(cuts.length)group.traverse(mesh=>{
       for(const cut of cuts)BuildingCuts.aperture(mesh,cut);
     });
+  }
+  // 从同一组局部中心投影，避免连续进出 T1 时反复旋转引入误差。
+  function terminal(cuts,outside){
+    for(const cut of cuts){
+      const p=cut.center;
+      const [x,z]=cut.local??=[p.x,p.z];
+      [p.x,p.z]=outside?TerminalFrame.at(x,z):cut.local;
+      p.w=6+(outside?TerminalFrame.theta:0);
+    }
   }
   function room(plan,group){
     const {buildingId,level,floorY}=plan;
@@ -65,5 +75,10 @@ const SectionView=(()=>{
       plan.slabs=trimSlabs3(plan.intactSlabs,openings,s=>s.high>=ceiling);
     }
   }
-  return {building,floorCuts,room};
+  function terminalShell(rec,outside){
+    if(!rec?.structure)return;
+    terminal(rec.shellCuts||[],outside);
+    for(const floor of rec.structure.floors)if(floor.viewCuts)terminal(floor.viewCuts,outside);
+  }
+  return {building,floorCuts,room,terminal,terminalShell};
 })();

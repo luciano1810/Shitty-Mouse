@@ -26,27 +26,12 @@ const CITYBREACH=(()=>{
       for(const [label,x] of [['w',b.x0+7],['e',b.x1-7]])for(const [end,z] of [['n',b.y0],['s',b.y1]])
         for(const offset of [-1,0,1])bind(label+end,x+offset,z);
     }else if(b.marina){
-      const corners=[['nw',b.x0,b.y0],['ne',b.x1,b.y0],['sw',b.x0,b.y1],['se',b.x1,b.y1]];
-      for(const [id,cx,cz] of corners){
-        const h=TIDE_MARINA.closest(0,cx,cz);
-        if(h)bind(id,h.x,h.z);
-      }
+      // 弧形幕墙转角由两片相邻、破坏编号不同的实际玻璃组成。
+      for(const [id,cx,cz] of [['nw',b.x0,b.y0],['ne',b.x1,b.y0],['sw',b.x0,b.y1],['se',b.x1,b.y1]])
+        for(const h of TIDE_MARINA.corner(cx,cz))bind(id,h.x,h.z);
     }else if(b.airport){
-      const corners=[['nw',b.x0,b.y0],['ne',b.x1,b.y0],['sw',b.x0,b.y1],['se',b.x1,b.y1]];
-      for(const [id,cx,cz] of corners){
-        let best=null,bestD=Infinity;
-        for(let tx=b.x0+1;tx<b.x1;tx++)for(const tz of [b.y0,b.y1]){
-          if(!TIDE_STRUCTURE.hasPane(0,tx,tz))continue;
-          const d=Math.hypot(tx-cx,tz-cz);
-          if(d<bestD){bestD=d;best=[tx,tz];}
-        }
-        for(let tz=b.y0+1;tz<b.y1;tz++)for(const tx of [b.x0,b.x1]){
-          if(!TIDE_STRUCTURE.hasPane(0,tx,tz))continue;
-          const d=Math.hypot(tx-cx,tz-cz);
-          if(d<bestD){bestD=d;best=[tx,tz];}
-        }
-        if(best)bind(id,best[0],best[1]);
-      }
+      info=perimeterSupports({x0:b.x0,x1:b.x1,z0:b.y0,z1:b.y1},
+        (x,z)=>TIDE_STRUCTURE.hasPane(0,x,z));
     }else{
       const {x0,x1,y0:z0,y1:z1,entrance:e}=b;
       info=perimeterSupports({x0,x1,z0,z1,fallback:true},(x,z,nx,nz)=>!e||e.x!==x+nx||e.y!==z+nz);
@@ -153,7 +138,13 @@ const CITYBREACH=(()=>{
     if(b.newBay){
       const restore=NEWBAY.section(cut,floor);
       if(restore)restores.push(restore);
-    }else if(cut){
+    }else if(b.marina)TIDE_MARINA.section(cut,floor);
+    else if(b.airport){
+      if(cut)TIDE_STRUCTURE.removeWing(floor);
+      TIDE_AIRPORT.clearPreview();
+      TIDE_TERMINAL.section(cut,floor);
+    }
+    else if(cut){
       const shell=CBAY.shellFor(b.id);
       if(shell)for(const it of shell)aperture(it.mesh,cut);
       else{
@@ -162,7 +153,7 @@ const CITYBREACH=(()=>{
       }
     }
     if(cut){
-      if(level===(b.streetLevel||0)){
+      if(level===(b.streetLevel||0)&&!b.airport&&!b.marina){
         // 倒下的外墙沿原门槛进出。地块内部仍归室内，不能在街层穿入剩余半栋。
         for(let z=region.z0;z<region.z1;z++)for(let x=region.x0;x<region.x1;x++){
           if(x!==b.x0&&x!==b.x1&&z!==b.y0&&z!==b.y1)continue;

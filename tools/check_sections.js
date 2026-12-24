@@ -111,6 +111,48 @@
   step(['again',false]);
   assert.ok(covered(px,pz)&&MAP.ground.grid[home.z0][home.x0+1]==='#'&&!BuildingDamage.states.has(home.id));
 
+  function breakWing(b,corner){
+    const zone=CITYBREACH.bearingStatus(b).zones.find(q=>q.id===corner);
+    for(const cell of zone.cells){
+      const [x,z]=cell.split(':')[1].split(',').map(Number);
+      assert.ok(CITYBREACH.hit(b,x,z,99,false,true,0,true),b.name+' '+cell);
+    }
+    after(1.3);
+    assert.ok(!CITYBREACH.ruined(b.id));
+    return BuildingDamage.states.get(b.id);
+  }
+  const marina=CITY3D.getBuilding(TIDE_MARINA_FORM.id);
+  const pier=TIDE_MARINA.closest(0,marina.x1,marina.y1-9);
+  const hull=breakWing(marina,'se').structure;
+  assert.ok(hull.floors.every(f=>f.removed)&&hull.floors[4].removed<hull.floors[2].removed);
+  assert.ok(!hull.floors[1].lost(marina.x1,marina.y1),'弧形外墙以外不是楼板');
+  assert.ok(TIDE_MARINA.open()&&!TIDE_MARINA.panels(0,pier.cx,pier.cz,.05).length);
+  assert.ok(CITYGAME.enterBuilding(marina.id,2));
+  const hall=CITYGAME.current().plan;
+  assert.ok(hall.loss.gap(marina.x0+62,marina.y0+30));
+  assert.ok(!hall.loss.lost(marina.x0+37,marina.y0+1)&&!hall.loss.lost(marina.x0+37,marina.y0+37));
+  assert.ok(!CONTACT3.roomBlocked(hall,marina.x0+37.5,marina.y0+2,.2),'保持站厅中央通道');
+  CITYGAME.leaveBuilding();
+  const t=CITY3D.getBuilding(TIDE_SITE.terminal.id);
+  const term=breakWing(t,'ne');
+  const q=term.shellCuts[0],worldX=q.center.x,worldZ=q.center.z;
+  const local=TerminalFrame.plan(worldX,worldZ);
+  assert.ok(Math.abs(local[0]-q.local[0])<1e-6&&Math.abs(local[1]-q.local[1])<1e-6&&q.center.w!==6);
+  assert.ok(!TIDE_STRUCTURE.hasPane(0,t.x1,t.y0+7)&&TIDE_STRUCTURE.hasPane(0,t.x1,t.y0+27));
+  assert.ok(CITYGAME.enterBuilding(t.id,1));
+  assert.ok(q.center.x===q.local[0]&&q.center.w===6,'进入 T1 后缺口切换到平面坐标');
+  const dep=CITYGAME.current().plan;
+  assert.ok(dep.loss.gap(t.x0+60,t.y0+4)&&!dep.loss.lost(t.x0+66,t.y0+18));
+  assert.ok(TIDE_T1.gates.every(g=>TIDE_STRUCTURE.available(g.id)),'站厅局部倒塌不损伤独立廊桥');
+  rat.jumpY=rat.jumpVy=0;rat.x=(t.x0+60.5)*TILE;rat.y=(t.y0+4.5)*TILE;
+  assert.ok(StructuralFalls.player()&&G.inBuilding.level===0&&rat.jumpY>4);
+  CITYGAME.leaveBuilding();
+  assert.ok(q.center.x===worldX&&q.center.z===worldZ,'离开 T1 后恢复斜向外墙缺口');
+  gameOver('cat');
+  step(['again',false]);
+  assert.ok(TIDE_STRUCTURE.hasPane(0,t.x1,t.y0+7)&&TIDE_MARINA.panels(0,pier.cx,pier.cz,.05).length);
+  assert.ok(!StructuralDamage.mapSections().length,'特殊建筑重开恢复面板和楼板');
+
   const ledger=Ledger.create(),asset={b:{w:10,d:10,floorCount:4},structure:{ratio:.25}};
   const charge=(key,kind)=>Ledger.charge(ledger,key,kind,asset,...VALUATION3.quote(key,kind,asset));
   assert.deepEqual([charge('wallsBroken','wall'),charge('broken','section'),charge('broken','section'),
