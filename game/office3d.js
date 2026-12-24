@@ -149,7 +149,7 @@ const OFFICE3=(()=>{
     j.stage='table';n.cup=false;
     const coffee=task==='coffee'||task==='lunch';
     if(coffee && !G.npcs.some(o=>o!==n && o.post?.stage==='fill')){
-      if(j.job==='coffee' && onBreak(Math.floor(DAY3.hour*60)))n.cup=true;
+      if(j.job==='coffee' && onBreak(Math.floor(CityTime.hour*60)))n.cup=true;
       else j.stage='fill';
     }
     target(n,task==='leave'?j.door:j.stage==='fill'||task==='clean'?j.bar:
@@ -163,7 +163,7 @@ const OFFICE3=(()=>{
   }
   function sync(team,dt,enter){
     team.time+=dt;
-    const m=Math.floor(DAY3.hour*60+1e-7);
+    const m=Math.floor(CityTime.hour*60+1e-7);
     for(const n of team.members){
       const j=n.post,index=G.npcs.indexOf(n);
       if(!enter && team.minute===m && !j.gone && !j.recheck)continue;

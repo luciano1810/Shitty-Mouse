@@ -106,12 +106,12 @@ const NEAR3=(()=>{
   const inner=new Set(['.',',','r','*','w','b','c2','k2','b2','h2','x']);
   const home=['crumb','crumb','paper','coin','ant'];
   const street=['leaf','leaf','butt','cap','paper','can','ant'];
-  function refresh(p,floor,indoor){
+  function refresh(p,floor,indoor,world){
     bits.length=0;drips.length=0;
     const grid=MAP[G.floor]?.grid;
     if(!grid||G.inBuilding?.building?.newBay)return;
-    const tx=Math.floor(p.x),tz=Math.floor(p.z),r=[4,6,8,10][DAY3.level];
-    const b=G.inBuilding?.building, density=DAY3.preset.detail;
+    const tx=Math.floor(p.x),tz=Math.floor(p.z),r=[4,6,8,10][Graphics.level];
+    const b=G.inBuilding?.building, density=Graphics.preset.detail;
     for(let j=tz-r;j<=tz+r;j++)for(let i=tx-r;i<=tx+r;i++){
       if((i-tx)**2+(j-tz)**2>r*r)continue;
       if(b && (i<=b.x0||j<=b.y0||i>=b.x1||j>=b.y1))continue;
@@ -122,7 +122,7 @@ const NEAR3=(()=>{
       if(!indoor&&(TIDE_SITE.designed(i+.5,j+.5)||TIDE_SITE.airfield(i+.5,j+.5)))continue;
       const h=(a)=>hash(i*19+seed+a,j*47+a*31);
       const x=i+.16+.68*h(7),z=j+.16+.68*h(9);
-      const y=(indoor?floor:CITYGAME.groundYAt(x*40,z*40))+.005;
+      const y=(indoor?floor:world.height(x,z))+.005;
       const walls=[grid[j-1]?.[i],grid[j]?.[i+1],grid[j+1]?.[i],grid[j]?.[i-1]];
       const edge=walls.indexOf('#');
       const outer=edge>=0;
@@ -131,18 +131,18 @@ const NEAR3=(()=>{
         const wx=i+.5-.477*Math.sin(a),wz=j+.5-.477*Math.cos(a);
         if(!indoor)drips.push({x:wx,z:wz,y});
         if(indoor && h(41)<.18*density){
-          const face=window.CONTACT3?.wallFace?.(i,j,dx,dz,G.floor);
+          const face=world.wallFace(i,j,dx,dz,G.floor);
           if(face)bits.push({name:h(8)<.65?'plug':'web',x:face.x,y,z:face.z,a,s:1});
         }
       }
       const grass=tile==='z'||tile==='o';
-      if(!indoor && (grass||outer) && h(47)<.51*density && window.CR3?.pavingYAt(x,z)==null){
+      if(!indoor && (grass||outer) && h(47)<.51*density && world.pavingYAt(x,z)==null){
         bits.push({name:'grass',x,y,z,a:h(17)*6,s:.76+.83*h(20)});
       }
       if(!indoor && i>=0 && i<99 && j>=0 && j<94 && tile==='=' && walls.includes('y') && h(44)<.21){
         const dir=walls.indexOf('y')*PI/2;
         const gx=i+.5+.32*Math.sin(dir),gz=j+.5-.32*Math.cos(dir);
-        bits.push({name:'drain',x:gx,z:gz,y:CITYGAME.groundYAt(gx*40,gz*40),a:-dir,s:1});
+        bits.push({name:'drain',x:gx,z:gz,y:world.height(gx,gz),a:-dir,s:1});
       }
       if(h(11)>(indoor?.105:.175)*density*(outer?2.35:1))continue;
       const options=indoor?home:street;
@@ -176,7 +176,7 @@ const NEAR3=(()=>{
     }
     rainT-=dt;
     if(!interior && wet>.06 && rainT<=0 && dt){
-      rainT=.055/Math.max(.2,wet*DAY3.presets[DAY3.fx].detail);
+      rainT=.055/Math.max(.2,wet*Graphics.presets[Graphics.fx].detail);
       if(drips.length){
         const d=drips[Math.floor(random()*drips.length)];
         spit(d.x,d.y+2.46,d.z,0,-1,0,.6);
@@ -197,18 +197,18 @@ const NEAR3=(()=>{
       instance('spray',d.x,d.y,d.z,0,.008,0,0,.013+.006*Math.abs(d.vy));
     }
   }
-  function update(dt,scene,p){
+  function update(dt,scene,p,world){
     if(!root)build(scene);
-    const pausedTransit=BAYRAIL.active()||TIDE_FERRY.riding()||rat.deck||G.inBuilding?.riding||CITYGAME.mode==='climbing'||CITYGAME.ride();
+    const pausedTransit=world.inTransit();
     root.visible=!pausedTransit;
     if(pausedTransit){last='';spray.length=prints.length=0;return;}
-    const t=DAY3.elapsed,indoor=near.indoor>.5, floor=G.inBuilding?G.inBuilding.level:G.floor;
+    const t=CityTime.elapsed,indoor=near.indoor>.5, floor=G.inBuilding?G.inBuilding.level:G.floor;
     seed=floor*213+35;
-    const dmg=typeof RoadDamage!=='undefined'?RoadDamage.count:0;
-    const id=[Math.floor(p.x),Math.floor(p.z),Math.round(p.y*20),floor,indoor,G.inBuilding?.id,DAY3.level,dmg].join('/');
+    const dmg=world.damage();
+    const id=[Math.floor(p.x),Math.floor(p.z),Math.round(p.y*20),floor,indoor,G.inBuilding?.id,Graphics.level,dmg].join('/');
     if(last!==id){
       last=id;
-      refresh(p,p.y,indoor);
+      refresh(p,p.y,indoor,world);
     }
     const wind=(G.weather?.windSpeed||0)*.07;
     const windy=wind>1e-4;
@@ -223,7 +223,7 @@ const NEAR3=(()=>{
       const dyn=b.name==='ant'||(windy&&(b.name==='leaf'||(!indoor&&b.name==='paper')));
       if(!rebuildStatic&&!dyn)continue;
       const d=Math.hypot(p.x-b.x,p.z-b.z);
-      const fade=Math.min(1,Math.max(0,[3.7,5.6,7.6,9.6][DAY3.level]-d));
+      const fade=Math.min(1,Math.max(0,[3.7,5.6,7.6,9.6][Graphics.level]-d));
       if(fade<=0)continue;
       const s=b.s*fade;
       if(b.name==='ant'){
@@ -242,8 +242,8 @@ const NEAR3=(()=>{
       a.visible=a.count>0;
       if(a.visible&&a._dirtyNow)a.instanceMatrix.needsUpdate=true;
     }
-    const count=Math.floor(110*DAY3.presets[DAY3.fx].detail);
-    dust.visible=DAY3.fx>0 && (indoor||near.day>.2) && (indoor||near.cloud<.64);
+    const count=Math.floor(110*Graphics.presets[Graphics.fx].detail);
+    dust.visible=Graphics.fx>0 && (indoor||near.day>.2) && (indoor||near.cloud<.64);
     if(!dust.visible)return;
     dust.material.opacity=(.06+.14*near.day)*(indoor?.72:1);
     const attr=dust.geometry.attributes.position;

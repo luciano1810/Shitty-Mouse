@@ -8,9 +8,25 @@ const G3 = (function(){
     get hero(){return HERO3.active.id;}
   };
   rat.hero=HeroChoice.load().id;
-  let fpsAcc=0,fpsN=0;
+  let fpsAcc=0,fpsN=0,lastVisualTime=0;
+  const view=new THREE.Frustum(),clip=new THREE.Matrix4();
+  // 相机和光源矩阵均就位后再裁剪，保留画面外投进来的阴影。
+  function prepareInstances(camera,sun){
+    view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    CBAY.cull(view);
+    BAYRAIL.renderCrowd(view);
+    sun.shadow.updateMatrices(sun);
+    const shadow=sun.shadow.getFrustum();
+    CB3.prepareShadows(shadow);
+    P3.cullTrees(view,shadow);
+  }
+  function locateLight(){
+    DAY3.locate(CITY3D.districtAt(rat.x/TILE,rat.y/TILE),BAYRAIL.active()&&BAYRAIL.height()<-1||TideSewer.active());
+  }
   function preBoot(){
-    R3.init();
+    R3.init(prepareInstances);
+    VisualSettings.syncParticles();
+    locateLight();
     C3.init(R3.camera);
     FX3.init(R3.scene,R3.camera);
     WX3.init(R3.scene,R3.camera,G.weather,weatherOutside);
@@ -86,8 +102,6 @@ const G3 = (function(){
     OldTownView.placeItems();
     ActorModels.preparePlayer();
     C3.reset();
-    // 在实际的主场景渲染目标上预编译，重开沿用已有缓存。
-    if (!api.ready) FINISH3.compile(R3.scene, R3.camera);
     api.ready = true;
 
     hud();
@@ -107,7 +121,9 @@ const G3 = (function(){
     profile?.mark('r.bayrail');
     C3.update(dt);
     TIDE_ISLES.camera(R3.camera);
-    R3.setFocus(rat.x, rat.y);
+    const base=G.pipe?G.pipe.height:G.fall?G.fall.height:G.floor===1?FLOOR1_Y:
+      G.inBuilding?CITYGAME.floorBaseY():CITYGAME.ratGroundY();
+    R3.setFocus(rat.x,rat.y,base);
     if (!G.inBuilding) W3.sync(G.t);
     profile?.mark('r.cam_w3');
     ActorModels.syncWorld();
@@ -160,6 +176,7 @@ const G3 = (function(){
       floor: G.floor, roomY: G.inBuilding ? CITYGAME.floorBaseY() : undefined
     });
     profile?.mark('r.fx3');
+    locateLight();
     WX3.update(dt,{rat,floor:G.floor,weather:G.weather,flash:G.flash,fxQuality:FX3.quality});
     profile?.mark('r.wx3');
     CITYGAME.applyAtmosphere();
@@ -180,7 +197,16 @@ const G3 = (function(){
     C3.camera.updateMatrixWorld();
     FocusView.update();
     profile?.mark('r.pointer');
-    DAY3.rate(performance.now(),api.started && !api.paused && !G.over);
+    const playing=api.started&&!api.paused&&!G.over;
+    VisualSettings.rate(performance.now(),playing);
+    const visualDt=playing?clamp(CityTime.elapsed-lastVisualTime,0,.05):0;
+    lastVisualTime=CityTime.elapsed;
+    SceneLights.update(visualDt,R3.target);
+    profile?.mark('r.light3');
+    NEAR3.update(visualDt,R3.scene,R3.target,NearbyGround);
+    profile?.mark('r.near3');
+    Pranks.frame(R3.camera);
+    profile?.mark('r.surf_prank');
     R3.render();
 
     fpsAcc += dt; fpsN++;

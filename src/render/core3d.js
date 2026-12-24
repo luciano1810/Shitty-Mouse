@@ -1,4 +1,4 @@
-/* 渲染器、光源与天气合成。DAY3 负责时间与画质预算，WX3 提供天气。 */
+/* 渲染器、光源与天气合成。WX3 提供天气。 */
 const R3 = (function(){
   const api = {};
 
@@ -6,41 +6,19 @@ const R3 = (function(){
   let sun, hemi, ambient;
   let W = 1, H = 1;
   let pixelRatio = 1, manualCap = Infinity;
-  const view = new THREE.Frustum(), clip = new THREE.Matrix4();
-
-  // Three r149 不会逐实例裁剪。在相机和灯光的世界矩阵更新后再筛选，
-  // 使快速转身、传送和在屏幕外投下的阴影也使用本帧的范围。
-  function prepareInstances(renderer, scene, camera){
-    view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    if (typeof CBAY !== 'undefined') CBAY.cull(view);
-    BAYRAIL.renderCrowd(view);
-    sun.shadow.updateMatrices(sun);
-
-    CB3.prepareShadows(sun.shadow.getFrustum());
-    if (typeof P3 !== 'undefined' && P3.cullTrees){
-      P3.cullTrees(view, sun.shadow.getFrustum());
-    }
-  }
-
   /* ---------- 天气氛围（WX3 每帧写入） ---------- */
   let mood = null, moodTarget = null;
 
-  api.init = function(){
+  api.init = function(prepareInstances){
     renderer = Tide.framebuffer();
-    pixelRatio = Math.min(manualCap, DAY3.ratio);
+    pixelRatio = Math.min(manualCap, Graphics.ratio);
     renderer.setPixelRatio(pixelRatio);
-    renderer.outputEncoding = THREE.sRGBEncoding;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.03;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.setClearColor(PAL3.sky, 1);
 
     scene = new THREE.Scene();
     // 场景根始终是单位矩阵。避免每帧从根强制刷新所有静态子树，
     // 相机、灯光和运动物体仍由 Three.js 正常更新世界矩阵。
     scene.matrixAutoUpdate = false;
-    scene.onBeforeRender = prepareInstances;
+    if(prepareInstances)scene.onBeforeRender=()=>prepareInstances(camera,sun);
     scene.fog = new THREE.FogExp2(PAL3.fog, 0.020);
 
     camera = new THREE.PerspectiveCamera(48, 1, 0.052, 320);
@@ -69,11 +47,8 @@ const R3 = (function(){
     scene.add(sun.target);
 
     LIGHT3.init(scene);
-    FINISH3.init(renderer);
     api.applyQuality();
     initMood();
-
-    api.resize();
     return api;
   };
 
@@ -193,9 +168,6 @@ const R3 = (function(){
       sun.color.copy(mood.moonColor);
       sun.intensity = mood.moonIntensity;
     }
-    if (renderer){
-      renderer.toneMappingExposure = mood.exposure;
-    }
   }
 
   api.setMood = function(m, dt, snap, weather, indoor, flash){
@@ -238,10 +210,10 @@ const R3 = (function(){
   };
 
   api.resize = function(){
-    W = Math.max(1,window.innerWidth);
-    H = Math.max(1,window.innerHeight);
+    W = Math.max(1,innerWidth);
+    H = Math.max(1,innerHeight);
     if (!renderer) return;
-    pixelRatio = Math.min(manualCap, DAY3.ratio);
+    pixelRatio = Math.min(manualCap, Graphics.ratio);
     if(renderer.getPixelRatio()!==pixelRatio)renderer.setPixelRatio(pixelRatio);
     renderer.setSize(W, H, false);
     if (camera){
@@ -251,12 +223,8 @@ const R3 = (function(){
   };
 
   /* 阴影相机跟随角色和太阳，楼层高度随电梯改变 */
-  api.setFocus = function(x, z){
-    if (!sun) return;
+  api.setFocus = function(x, z, base){
     const fx = w3x(x), fz = w3z(z);
-    // 让接触阴影跟随地台、阁楼、室内楼层和电梯移动。
-    const base=typeof G==='undefined' ? 0 : G.pipe?G.pipe.height:G.fall?G.fall.height:G.floor===1 ? FLOOR1_Y :
-      typeof CITYGAME==='undefined' ? 0 : (G.inBuilding?CITYGAME.floorBaseY():CITYGAME.ratGroundY())||0;
     sun.target.position.set(fx, base, fz);
     sun.position.copy(sun.target.position).addScaledVector(DAY3.view.key,158);
     sun.target.updateMatrixWorld();
@@ -264,27 +232,12 @@ const R3 = (function(){
 
   };
 
-  let lastVisualTime=0;
   api.applyQuality=function(){
-    DAY3.quality(renderer,sun);
+    Graphics.quality(renderer,sun);
     api.resize();
-    // 从直出画布切到后处理（或反向）时，只为首次使用的输出格式预热一次。
-    if(typeof G3!=='undefined' && G3.ready)FINISH3.compile(scene,camera);
   };
   api.render = function(){
-    const _bp=typeof Tide!=='undefined'&&Tide.benchMode;
-    let _bt=_bp?performance.now():0;
-    const dt=typeof G3==='undefined'||G3.paused||G.over||!G3.started ? 0 : Math.min(.05,Math.max(0,DAY3.elapsed-lastVisualTime));
-    lastVisualTime=DAY3.elapsed;
-    LIGHT3.update(dt,sun.target.position);
-    if(_bp){const _n=performance.now();Tide.prof.add('r.light3',_n-_bt);_bt=_n;}
-    NEAR3.update(dt,scene,sun.target.position);
-    if(_bp){const _n=performance.now();Tide.prof.add('r.near3',_n-_bt);_bt=_n;}
-    SURFACE3.updateWeather();
-    Pranks.frame(camera);
-    if(_bp){const _n=performance.now();Tide.prof.add('r.surf_prank',_n-_bt);}
     Tide.submit(scene,camera,sun,hemi,ambient,mood);
-
   };
 
   api.setPixelRatioCap = function(cap){
@@ -296,6 +249,7 @@ const R3 = (function(){
   api.remove = obj => scene.remove(obj);
 
   Object.defineProperties(api, {
+    target:   { get: () => sun.target.position },
     renderer: { get: () => renderer },
     scene:    { get: () => scene },
     camera:   { get: () => camera },

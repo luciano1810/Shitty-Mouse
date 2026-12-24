@@ -672,7 +672,7 @@
     const air=id==='engine';
     if(air)[x,z]=TIDE_SITE.world(TIDE_T1.gates[0].axis,70);
     const obj={x,z,base:.03,y:.05,scope:'street',dx:1,dz:0};
-    DAY3.setHour(id==='pile'?21:14);
+    VisualSettings.setHour(id==='pile'?21:14);
     move(x+4.46,z+2.72);
     rat.inv=120;G.shake=G.shakeT=0;
     const q=air?36:id==='road'?11:6.9;
@@ -833,7 +833,7 @@
     return maxStep;
   }
   function newBay(){
-    clean();rat.inv=420;DAY3.setHour(13);
+    clean();rat.inv=420;VisualSettings.setHour(13);
     const b=CITY3D.getBuilding('xinwancheng');
     check(b?.floors.length===7,'seven commercial floors');
     CITYUI.showFloorPicker(b,2,()=>{});

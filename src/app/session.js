@@ -116,14 +116,14 @@ function tidePortrait(index){
   Tide.lastPhoto=model;
 }
 function tideOptions(){
-  return {visual:DAY3.config,clock:DAY3.hour,phase:DAY3.phase(),camera:C3.getSettings(),
+  return {visual:VisualSettings.config,clock:CityTime.hour,phase:CityTime.phase(),camera:C3.getSettings(),
     heroes:HERO3.roster.map(h=>[h.id,h.name,h.trait]),audio:{...Object.fromEntries(soundNames.map(k=>[k,AU.vol(k)])),muted:AU.muted}};
 }
 function tideSnapshot(presentMap=true){
   const p=G.pursuit,playing=G3.started,paused=G3.paused,catcher=Capture.state();
   const result={mode:G.over?'over':!playing?'title':paused?'pause':'play',time:G.t,hero:G3.hero,
     booted:G3.booted,note:UI3.note(),locked:PlayInput.locked(),
-    scale:DAY3.scale,quality:DAY3.level,clock:DAY3.clock(),phase:DAY3.phase(),weather:G.weather?.type||'clear',
+    scale:Graphics.limits.scale,quality:Graphics.level,clock:CityTime.clock(),phase:CityTime.phase(),weather:G.weather?.type||'clear',
     fps:Tide.fps??0,damageSerial:Tide.damageSerial};
   if(!playing||paused||Tide.settingsDirty){result.settings=tideOptions();Tide.settingsDirty=false;}
   if(!playing||paused||G.over)result.book=Casebook.snapshot();
@@ -133,7 +133,7 @@ function tideSnapshot(presentMap=true){
     if(playing){
       result.env.cascade=TIDE_DISTRICT.fx();
       result.env.screen=TideBoard.frame();
-      result.env.broadcast={story:TideChannel.now(),clock:DAY3.clock()};
+      result.env.broadcast={story:TideChannel.now(),clock:CityTime.clock()};
     }
   }
   result.physicsSerial=TideDynamics.stats().serial;

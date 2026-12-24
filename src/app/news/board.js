@@ -43,7 +43,7 @@ const TideBoard=(()=>{
   }
   function frame(){
     const b=near();
-    return b?{x:b.x,y:b.y,z:b.z,story:TideChannel.now(),clock:DAY3.clock()}:null;
+    return b?{x:b.x,y:b.y,z:b.z,story:TideChannel.now(),clock:CityTime.clock()}:null;
   }
   return {frame,site,aim};
 })();

@@ -55,7 +55,7 @@ const F3 = (function(){
   const flapMat = new THREE.MeshStandardMaterial({
     color: 0xa89b7e, roughness: 0.95, metalness: 0.0, side: THREE.DoubleSide
   });
-  window.SURFACE3?.apply(flapMat,'cloth',true);
+  SURFACE3.apply(flapMat,'cloth',true);
 
   function addPipeFlap(group, o){
     if(o.floor===1){

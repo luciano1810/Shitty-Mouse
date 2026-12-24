@@ -58,7 +58,7 @@ const WorldEncounters=Encounters.register({
   }
   const activeTheme=()=>currentTheme||CITY_THEMES[0];
   function currentTimeOfDay(){
-    const h=DAY3.hour;
+    const h=CityTime.hour;
     if(h>=5&&h<11)return 'morning';
     if(h>=11&&h<15)return 'noon';
     if(h>=15&&h<20)return 'dusk';

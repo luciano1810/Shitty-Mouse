@@ -230,7 +230,7 @@ const TIDE_MARINA=(()=>{
     const live=inside()?G.inBuilding.level:loaded?.built?loaded.plan.level:-1;
     const lamps=DAY3.view?.lamps||0;
     TIDE_MARINA_SKIN.update(lamps);
-    TIDE_MARINA_HALL.update(DAY3.hour);
+    TIDE_MARINA_HALL.update(CityTime.hour);
     TIDE_MARINA_VISITORS.update(live,x,z);
     TIDE_MARINA_GARDEN.update(live);
     TIDE_MARINA_GATEWAY.update(lamps);

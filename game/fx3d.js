@@ -2157,7 +2157,7 @@ const FX3 = (function(){
       _dummy.updateMatrix();
       heatMesh.setMatrixAt(i, _dummy.matrix);
       heatMesh.geometry.attributes.aFade.array[i] = h.k * (0.75 + 0.25 * Math.sin(time * 7.3 + h.seed))
-        * (DAY3.level>=2 ? .44 : 1);
+        * (Graphics.level>=2 ? .44 : 1);
     }
     heatMesh.count = n;
     heatMesh.visible = n > 0;

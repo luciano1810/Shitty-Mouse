@@ -36,7 +36,7 @@ const TIDE_WRECKAGE=(()=>{
     if(!a.pending)return;
     a.pending=false;
     const hull=TIDE_JET_HAZARD.aircraftHull(a.frame,a.lip.base);
-    const n=[90,134,174,view.limit][DAY3.fx]||134;
+    const n=[90,134,174,view.limit][Graphics.fx]||134;
     throwFragments(a,n,view.crater(a));
     WRECK3.aircraftBlast(a.lip,hull,a.links,a.moving);
     return hull;

@@ -292,7 +292,7 @@ const CBAY = (function () {
       roughness:car?.295:.63,metalness:car?.105:.022,
       color:car?0xffffff:0xfffbf5
     });
-    window.SURFACE3?.apply(mat,car?'mixedProp':'stone',car);
+    SURFACE3.apply(mat,car?'mixedProp':'stone',car);
     return mat;
   }
   // 滨海街道由 CR3 与其他道路统一铺设。
@@ -1311,7 +1311,7 @@ const CBAY = (function () {
     root=new THREE.Group();root.name='bay-city';
     cube=new THREE.BoxGeometry(1,1,1);
     body=new THREE.MeshLambertMaterial({color:0x7a8291});
-    window.SURFACE3?.apply(body,'plaster');
+    SURFACE3.apply(body,'plaster');
     luminous=new THREE.MeshBasicMaterial({color:0xffffff,toneMapped:false});
     stats.parts=0;stats.shoreTriangles=0;stats.shoreJoins=0;
     for(const land of city.landforms){

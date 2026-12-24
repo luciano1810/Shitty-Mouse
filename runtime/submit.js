@@ -143,30 +143,11 @@ const VISIBILITY3=(()=>{
   }
   return {register,changed,compact};
 })();
-const FINISH3={
-  reset(){Tide.heat=null;Tide.shockWave=null;},
-  init(){},compile(){},
-  shimmer(x,y,z,r,power=1){
-    if(!R3.camera)return;
-    const v=new THREE.Vector3(x,y,z).project(R3.camera);
-    if(v.z>0 && v.z<1)Tide.heat=[v.x*.5+.5,.5-v.y*.5,r,power];
-  },
-  shock(x,y,z,maxR=9,power=3.5){
-    if(!R3.camera)return;
-    const eye=R3.camera.position;
-    if(eye && Math.hypot(eye.x-x,eye.z-z)>68)return;
-    const now=typeof G!=='undefined'&&Number.isFinite(G.t)?G.t:0;
-    const cur=Tide.shockWave;
-    if(cur && now>=cur.born && now-cur.born<.12 && cur.power>power*1.15)return;
-    Tide.shockWave={x,y,z,maxR:Math.max(3.5,maxR),power:Math.max(1,power),born:now,
-      dur:Math.min(.64,Math.max(.38,.34+maxR*.015))};
-  }
-};
 Tide.framebuffer=()=>({
-  width:innerWidth,height:innerHeight,shadowMap:{},capabilities:{maxTextureSize:8192},
+  width:innerWidth,height:innerHeight,capabilities:{maxTextureSize:8192},
   info:{render:{calls:0,triangles:0}},
   ratio:1,setPixelRatio(v){this.ratio=v;},getPixelRatio(){return this.ratio;},
-  setSize(w,h){this.width=w;this.height=h;},setClearColor(){}
+  setSize(w,h){this.width=w;this.height=h;}
 });
 (()=>{
   const view=new THREE.Frustum(),viewSphere=new THREE.Sphere(),clip=new THREE.Matrix4();
@@ -230,11 +211,9 @@ Tide.framebuffer=()=>({
       type=m.metalness>=.48?7:m.roughness<=.32?8:20;
     }
     if(core?.plan)type=13;
-    if(m.name==='Tide TV')type=14;
     if(un.halfArc)type=15;
     if(un.noiseMap)type=16;
     if(un.gain||un.uColor&&!un.uMap)type=17;
-    if(un.smSun&&!un.smSky)type=18;
     // Use the spare emission slot for the shared four-channel detail atlas.
     // Atlas and emission are mutually exclusive, floor codes stay unfiltered.
     const detail=((type>0&&type<=13)||type===24||type===23||type===21)&&!m.emissiveMap;
@@ -776,7 +755,7 @@ Tide.framebuffer=()=>({
     }else if((o.isMesh||o.isLine||o.isPoints)&&visible(o)){
       const g=o.geometry,m=o.material;
       if(o.name==='coat:guard-hairs'){
-        const quality=nowCamera.isOrthographicCamera?2:Tide.fur??[0,0,1,2][DAY3.level];
+        const quality=nowCamera.isOrthographicCamera?2:Tide.fur??[0,0,1,2][Graphics.level];
         if(!quality)return;
         g.setDrawRange(0,2*Math.floor((quality===2?.50:.19)*g.attributes.position.count));
       }
@@ -812,7 +791,7 @@ Tide.framebuffer=()=>({
       __bridge(5,new Float32Array(0),0,warmPlanes);
       return;
     }
-    if(typeof SURFACE3!=='undefined'&&SURFACE3.detail)texture(SURFACE3.detail());
+    texture(SURFACE3.detail());
     const G_VC=900100,G_NOVC=900101,G_SKIN=900102,G_LINE=900103,G_VC_NOUV=900104,G_NOVC_NOUV=900105,G_SKIN_NOUV=900106,G_STRIP=900107;
     const idMat=new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
     if(!warmGeoReady){
@@ -916,7 +895,7 @@ Tide.framebuffer=()=>({
   };
   Tide.prewarmGpu=(scene,fx=0,fz=0)=>{
     if(!scene||typeof __bridge!=='function')return;
-    if(typeof SURFACE3!=='undefined'&&SURFACE3.detail)texture(SURFACE3.detail());
+    texture(SURFACE3.detail());
     const seenMat=new Set(),seenGeo=new Set();
     const hasFocus=Number.isFinite(fx)&&Number.isFinite(fz)&&(fx!==0||fz!==0);
     const warmMat=m=>{
@@ -1120,7 +1099,7 @@ Tide.framebuffer=()=>({
   const lightSources=[],localLimits=[8,12,16,24];
   let retained=new Set();
   function limitLights(focus){
-    const budget=localLimits[DAY3.level];
+    const budget=localLimits[Graphics.level];
     if(Tide.rtLighting||lights.length<=budget){
       retained.clear();
       return;
@@ -1159,7 +1138,7 @@ Tide.framebuffer=()=>({
       frustum[i*4+3]=view.planes[i].constant;
     }
     frustum[24]=v[12];frustum[25]=v[13];frustum[26]=v[14];
-    s.key.toArray(frustum,27);frustum[30]=shadowDistances[DAY3.shadowRange]+2;
+    s.key.toArray(frustum,27);frustum[30]=shadowDistances[Graphics.shadowRange]+2;
     if(scene===R3.scene)CWATER.prepare(cam);
     const tv0=Tide.benchMode?performance.now():0;
     visit(scene,true,false,null);

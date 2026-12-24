@@ -21,7 +21,7 @@ function reset(){
   hud();
 
   TIDE_JET_HAZARD.reset();
-  DAY3.reset();
+  VisualSettings.reset();
   FINISH3.reset();
   NEAR3.reset();
   G3.afterReset();

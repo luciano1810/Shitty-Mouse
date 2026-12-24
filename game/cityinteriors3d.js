@@ -86,7 +86,7 @@ const CI3 = (function(){
     MATS.emit = new THREE.MeshBasicMaterial({
       vertexColors: true, toneMapped: false
     });
-    window.SURFACE3?.group(MATS,{rough:'mixedProp',metal:'metal',gloss:'gloss',glass:'glass'});
+    SURFACE3.group(MATS,{rough:'mixedProp',metal:'metal',gloss:'gloss',glass:'glass'});
     return MATS;
   }
 
@@ -898,7 +898,7 @@ const CI3 = (function(){
       for(let y=r.y;y<Math.min(r.y+r.h,h);y++)for(let x=r.x;x<Math.min(r.x+r.w,w);x++)
         mask[y][x]=finish;
     }
-    window.SURFACE3?.ground(batch.floorMat,mask,0,0,w,h,plan.x0,plan.y0);
+    SURFACE3.ground(batch.floorMat,mask,0,0,w,h,plan.x0,plan.y0);
     for (let y = 0; y < h; y++){
       for (let x = 0; x < w; x++){
         const a=plan.atrium,s=plan.stairs,e=plan.elevator;
@@ -2172,7 +2172,7 @@ const CI3 = (function(){
     // 电梯沿用楼层井道灯，打开厅门无需重新编译全场材质。
 
     const doorMat=new THREE.MeshStandardMaterial({color:0x959d9e,roughness:.36,metalness:.59});
-    window.SURFACE3?.apply(doorMat,'metal',true);
+    SURFACE3.apply(doorMat,'metal',true);
     const seamMat=new THREE.MeshBasicMaterial({color:0x4b4841});
     owned.mats.push(doorMat,seamMat);
     const doorGeo=new THREE.BoxGeometry(1,1,1);

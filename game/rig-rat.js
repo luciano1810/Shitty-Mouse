@@ -495,7 +495,7 @@ const RIGRAT = (function(){
     },.42),'#ffffff');
     const bodyMesh=meshOf(body,matFur());
     bodyMesh.name='rat:coat';
-    window.SURFACE3?.coat(bodyMesh,.0034,3400);
+    SURFACE3.coat(bodyMesh,.0034,3400);
     pose.add(bodyMesh);
 
     const headPivot=new THREE.Group();
@@ -531,7 +531,7 @@ const RIGRAT = (function(){
     const headMesh=meshOf(head,matFur());
     headMesh.name='rat:face';
     headPivot.add(headMesh);
-    window.SURFACE3?.coat(headMesh,.0028,2200);
+    SURFACE3.coat(headMesh,.0028,2200);
 
     // 内收轻巧的奶白下颌，静止时贴合吻部下缘，轮廓软萌干净。
     const jawPivot=new THREE.Group();

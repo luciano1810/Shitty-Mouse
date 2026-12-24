@@ -808,7 +808,7 @@ const A3 = (function(){
         bodyMesh.scale.z*=.91;
       }
       const live = !burned && (!crashed || num(o.crashT, 0) < 1.2);
-      const lamps=globalThis.DAY3?.view.lamps??1;
+      const lamps=globalThis.DAY3.view.lamps??1;
       if(signGlow)signGlow.visible=live&&lamps>.02;
       lightMesh.visible = live;
       tailMesh.visible = live;

@@ -21,8 +21,8 @@
     Tide.inspectionCamera=null;
     G.evtNext=999;rat.inv=999;
     PlayInput.clear();
-    DAY3.configure({level:2,dynamic:false,cycle:0,scale:1});
-    DAY3.setHour(id.startsWith('nightRain')?21:9);
+    VisualSettings.configure({level:2,dynamic:false,cycle:0,scale:1});
+    VisualSettings.setHour(id.startsWith('nightRain')?21:9);
     WX.set(id.startsWith('nightRain')||id==='oldstreet'?'rain':'clear',{instant:true});
     if(id==='home')CITYGAME.goto(22,16);
     if(id==='stairs')CITYGAME.goto(HX(5),HY(13));
@@ -868,7 +868,7 @@
     const {x,z,ang}=point;
     CITYGAME.goto(x-.5,z-.5);
     rat.x=x*TILE;rat.y=z*TILE;rat.inv=999;rat.deck=deck;rat.dashT=0;
-    aim(ang,.28);WX.set('clear',{instant:true});DAY3.setHour(10);
+    aim(ang,.28);WX.set('clear',{instant:true});VisualSettings.setHour(10);
     const cam=R3.camera.clone(),dx=Math.cos(ang),dz=Math.sin(ang);
     const y=deck?.y??CITYGAME.groundYAt(rat.x,rat.y);
     cam.near=.025;
@@ -977,8 +977,8 @@
     Tide.inspectionCamera=null;
     PlayInput.clear();
     if(G.inBuilding)CITYGAME.leaveBuilding();
-    DAY3.configure({level:2,dynamic:false,cycle:0,scale:1});
-    DAY3.setHour(hour);
+    VisualSettings.configure({level:2,dynamic:false,cycle:0,scale:1});
+    VisualSettings.setHour(hour);
     WX.set(weather,{instant:true});
     G.evtNext=999;rat.inv=999;rat.stamina=CFG.staminaMax;rat.dashT=0;rat.deck=null;
   }
@@ -1213,7 +1213,7 @@
     else if(mode==='scene')scene(v);
     else if(mode==='lens')lens(v);
     else if(mode==='turn')C3.yaw=v;
-    else if(mode==='weather'){DAY3.setHour(b);WX.set(v,{instant:true});}
+    else if(mode==='weather'){VisualSettings.setHour(b);WX.set(v,{instant:true});}
     else if(mode==='view'){C3.yaw=v;C3.pitch=b;C3.snap();}
     else if(mode==='quay'){CITYGAME.goto(...TIDE_SITE.quay(v,b));C3.yaw=c||0;C3.snap();}
     else if(mode==='street'){CITYGAME.goto(v,b);C3.yaw=c||0;C3.snap();}
@@ -1221,7 +1221,7 @@
     else if(mode==='forecourt')TIDE_FRAME.start();
     else if(mode==='enter')indicators.entry=CITYGAME.enterBuilding(v,b||0);
     else if(mode==='smash')TideDynamics.emit('glass',{x:22.5,y:.93,z:15.42,base:0,dx:.3,dz:.9},22,1);
-    else if(mode==='safe'){rat.inv=999;G.evtNext=999;PlayInput.clear();DAY3.configure({level:2,dynamic:false,cycle:0,scale:1});DAY3.setHour(10);}
+    else if(mode==='safe'){rat.inv=999;G.evtNext=999;PlayInput.clear();VisualSettings.configure({level:2,dynamic:false,cycle:0,scale:1});VisualSettings.setHour(10);}
     else if(mode==='uiLedger'){
       for(const key of ['poops','carSlips','carCrashes','catSlips','wallsBroken','npcSlips','npcStartles'])PURSUIT.record(key);
       if(v==='large')for(let i=0;i<16;i++)PURSUIT.record('carCrashes');
@@ -1308,12 +1308,12 @@
       }).length;
     }
     return {location,building:CITYGAME.current()?.building?.id??'',level:CITYGAME.current()?.level??-1,
-      graphics:{fx:DAY3.fx,weather:WX3.stats().quality,fur:Tide.fur,range:DAY3.shadowRange,
-        dynamic:DAY3.config.dynamic,finishes:Tide.frameFinishes},
+      graphics:{fx:Graphics.fx,weather:WX3.stats().quality,fur:Tide.fur,range:Graphics.shadowRange,
+        dynamic:VisualSettings.config.dynamic,finishes:Tide.frameFinishes},
       indicators,marinaInside:WX3.stats().indoor,climateInside:!!G.weather?.indoor,
       hallRain:indicators.harbourView?.id==='harbour_rain'?marinaRain():null,
       harbourCrowd:TIDE_MARINA_VISITORS.stats(),watching:TIDE_MARINA_GLASSHOUSE.watching(),
-      times:Tide.envTimings,current:DAY3.hour,door:CITYGAME.doorState(),
+      times:Tide.envTimings,current:CityTime.hour,door:CITYGAME.doorState(),
       hero:rat.hero,gut:rat.gut,poops:G.poops.length,evt:G.evt?.id,
       dash:rat.dashT,levelP:playing.level,loss:playing.loss,weather:G.weather.type,
       cats:G.cats?.length,units:playing.units?.length,ledger:playing.ledger,

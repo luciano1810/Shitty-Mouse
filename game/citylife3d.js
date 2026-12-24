@@ -379,7 +379,7 @@ const CL3 = (function(){
     const inView=(x,z,r,y)=>S.instances.inView(x,z,r,y);
     S.junctions=intersections(S,{lanes:LaneGraph,state:G,gapGrid:_gapGrid});
     S.population=trafficPopulation(S,{
-      lanes:LaneGraph, hour:()=>DAY3.hour, riding, inView, districtKindAt:S.sites.districtKindAt,
+      lanes:LaneGraph, hour:()=>CityTime.hour, riding, inView, districtKindAt:S.sites.districtKindAt,
       releaseNode:S.junctions.releaseNode
     });
     S.population.buildLineBuckets(city);

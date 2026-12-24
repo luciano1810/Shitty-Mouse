@@ -3,7 +3,7 @@ const DAILY3=(()=>{
   'use strict';
   let cachedHour=-1,cachedMinute=0;
   const minute=()=>{
-    const h=DAY3.hour;
+    const h=CityTime.hour;
     if(h!==cachedHour){cachedHour=h;cachedMinute=Math.floor(h*60+1e-7);}
     return cachedMinute;
   };
@@ -113,8 +113,8 @@ const DAILY3=(()=>{
     }
     return p.routine;
   }
-  function night(){return DAY3.hour<5.75 || DAY3.hour>=22;}
-  function rush(){const h=DAY3.hour;return h>=7&&h<9.5||h>=17&&h<19.5;}
+  function night(){return CityTime.hour<5.75 || CityTime.hour>=22;}
+  function rush(){const h=CityTime.hour;return h>=7&&h<9.5||h>=17&&h<19.5;}
   function streetSlot(id){return !night() || id%3===0;}
   function anchorOpen(a){
     return !night() || a.postType==='queue' || a.postType==='sit' && a.identity!=='child';

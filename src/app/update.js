@@ -7,7 +7,7 @@ function advanceGame(dt){
     return;
   }
   if (G.over){ if (I3.busy()) I3.cancel(); return; }
-  DAY3.advance(dt);
+  VisualSettings.advance(dt);
   update(dt);
   if(!G.over && G.running)Comedy.update(dt);
 

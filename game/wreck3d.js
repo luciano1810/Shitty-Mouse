@@ -166,7 +166,7 @@ const WRECK3=(()=>{
   function scatter(p,kind='stone',n=12,strength=1){
     if(!p.car)window.TideDynamics?.emit(kind,p,n,strength);
     p=relative(p);
-    n=Math.max(1,Math.round(n*(.48+.52*DAY3.preset.detail)));
+    n=Math.max(1,Math.round(n*(.48+.52*Graphics.preset.detail)));
     const palette=colors[kind]||colors.stone;
     const scope=p.scope??layer();
     for(let i=0;i<n;i++){
@@ -263,7 +263,7 @@ const WRECK3=(()=>{
       }
     }
     // 两波错峰的火团。外圈横向炸开，内圈向上翻卷，逐渐冷却成烟。
-    const n=[10,16,24,30][DAY3.fx];
+    const n=[10,16,24,30][Graphics.fx];
     for(let i=0;i<n;i++){
       const k=seed+i,h=hash(k),high=i>=n*.56,age=t-h*.105-(high?.145:0);
       const life=(high?2.2:1.18)+.64*hash(k+31);
@@ -400,7 +400,7 @@ const WRECK3=(()=>{
     if(!batch.pairs[n]){
       if(!wreckMaterial){
         wreckMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.78,metalness:.32});
-        if(typeof SURFACE3!=='undefined')SURFACE3.apply(wreckMaterial,'metal',true);
+        SURFACE3.apply(wreckMaterial,'metal',true);
       }
       const make=part=>{
         const m=new THREE.InstancedMesh(batch.geo[part],wreckMaterial,batchSize);
@@ -583,7 +583,7 @@ const WRECK3=(()=>{
       const wreck=p.kind==='wreck',fire=wreck||p.kind==='fire',water=p.kind==='water',s=p.scale;
       const t=p.age/p.duration,wind=G.weather?.wind;
       const dx=scope==='street'?.098*(wind?.x||0):.06,dz=scope==='street'?.098*(wind?.y||0):0;
-      const count=[5,7,11,14][DAY3.fx];
+      const count=[5,7,11,14][Graphics.fx];
       for(let j=0;j<count;j++){
         const a=j*2.4+hash(p.x+p.z)*6.28;
         const f=(p.age*(water?2.05:wreck?.54:fire?.82:.58)+j/count)%1;

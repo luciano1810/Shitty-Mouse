@@ -396,9 +396,9 @@
   // A fixed lens reveals swimming textures or seams at the grid boundary.
   // Also inspect the actual shader inputs after the frame was submitted.
   function bayView(name){
-    DAY3.configure({level:2,dynamic:false,cycle:0,scale:1});
+    VisualSettings.configure({level:2,dynamic:false,cycle:0,scale:1});
     WX.set(name==='rain'?'rain':'clear',{instant:true});
-    DAY3.setHour(name==='sunset'?18.52:name==='night'?22:11.5);
+    VisualSettings.setHour(name==='sunset'?18.52:name==='night'?22:11.5);
     if(name==='far')frame([1224,100,745],[1290,0,665],61);
     else if(name==='close')frame([1260,1.62,705],[1285,1.23,680],63);
     else if(name==='bank')frame([1261,5.6,694],[1276,0,675],58);

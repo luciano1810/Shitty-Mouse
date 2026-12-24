@@ -88,7 +88,7 @@ const RIGPETS = (function(){
       oval(parts,'#f6e5d2',0,.068,-.158,.0085,.0085,.0085,0,0,0,12);
     }
     const bodyMesh=bake(pose,parts,big?'capybara:coat':'hamster:coat');
-    window.SURFACE3?.coat(bodyMesh,big?.0065:.0032,big?4200:2800);
+    SURFACE3.coat(bodyMesh,big?.0065:.0032,big?4200:2800);
     return {bodyMesh,bodySkin:skin.attributes.position.array};
   }
 
@@ -239,7 +239,7 @@ const RIGPETS = (function(){
       whiskers(face,true,s,rings,round);
     }
     const cheeks=bake(head,face,'capybara:face');
-    window.SURFACE3?.coat(cheeks,.0038,1100);
+    SURFACE3.coat(cheeks,.0038,1100);
     bake(head,gloss,'nostrils',matCornea());
     return {jaw,jawSkin,faceSkin:mask.attributes.position.array};
   }
@@ -297,7 +297,7 @@ const RIGPETS = (function(){
       whiskers(face,false,s,rings,round);
     }
     const cheeks=bake(head,face,'hamster:face');
-    window.SURFACE3?.coat(cheeks,.0022,1000);
+    SURFACE3.coat(cheeks,.0022,1000);
     // 形变只作用于面皮。眼睛、下颌和鼻尖有独立关节，进食时不会跟着被拉宽。
     const attr=cheeks.geometry.attributes.position;
     const faceSkin=attr.array.subarray(0,swell.length);

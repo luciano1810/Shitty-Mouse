@@ -22,6 +22,8 @@ function createCityClock(settings){
   function phase(h=hour){
     return h<5?'深夜':h<7?'日出':h<11?'上午':h<14?'正午':h<17?'午后':h<19?'日落':h<22?'夜晚':'深夜';
   }
-  return {advance,setHour,reset,clock,phase,
+  return {advance,setHour,reset,clock,phase,settings,
     get hour(){return hour;},get elapsed(){return seconds;},get days(){return days;}};
 }
+
+const CityTime=createCityClock({start:9,cycle:12});

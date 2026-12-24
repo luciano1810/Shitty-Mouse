@@ -705,7 +705,7 @@ const W3 = (function(){
         toneMapped: false, side: THREE.FrontSide, depthWrite: true
       });
     }
-    window.SURFACE3?.pane(windowMat);
+    SURFACE3.apply(windowMat,'glass');
     const geo = new THREE.PlaneGeometry(0.62, 0.86);
     const base = new THREE.InstancedMesh(geo, windowMat, items.length);
     base.name = 'w3:windows';
@@ -1329,7 +1329,7 @@ const W3 = (function(){
   }
 
   function updateWeather(dt){
-    const lamps=window.DAY3?.view.lamps??1;
+    const lamps=DAY3.view.lamps;
     if(windowMat)windowMat.color.setRGB(.37+.7*lamps,.54+.50*lamps,.82+.20*lamps);
     if(windowSets?.sil)windowSets.sil.material.opacity=.12+.6*lamps;
     let w = null;
@@ -1813,7 +1813,7 @@ const W3 = (function(){
       atticSurface(w,h,gaps),
       new THREE.MeshStandardMaterial({ map: atticTex, roughness: 0.82, metalness: 0.02 })
     );
-    window.SURFACE3?.ground(floor.material,grid,HOUSE.dx,HOUSE.dy,w,h);
+    SURFACE3.ground(floor.material,grid,HOUSE.dx,HOUSE.dy,w,h);
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(HOUSE.dx + w / 2, baseY, HOUSE.dy + h / 2);
     floor.receiveShadow = true;
@@ -1863,12 +1863,12 @@ const W3 = (function(){
     if(!houseMat){
       houseMat=new THREE.MeshStandardMaterial({color:0xd3c7ad,roughness:.88});
       atticMat=new THREE.MeshStandardMaterial({color:0xbbab91,roughness:.91});
-      window.SURFACE3?.apply(houseMat,'interior');
-      window.SURFACE3?.apply(atticMat,'loftWall');
+      SURFACE3.apply(houseMat,'interior');
+      SURFACE3.apply(atticMat,'loftWall');
     }
     const grid=floorGrid(0);
-    window.SURFACE3?.apply(wallMat,'plaster');
-    window.SURFACE3?.apply(roofMat,'plaster');
+    SURFACE3.apply(wallMat,'plaster');
+    SURFACE3.apply(roofMat,'plaster');
     drawGroundCanvas(grid);
     if (groundTex) groundTex.dispose();
     groundTex = new THREE.CanvasTexture(groundCanvas);
@@ -1886,7 +1886,7 @@ const W3 = (function(){
         color: 0xc0c0c4
       })
     );
-    window.SURFACE3?.ground(groundMesh.material,grid,0,0,LW,LH);
+    SURFACE3.ground(groundMesh.material,grid,0,0,LW,LH);
     groundMesh.rotation.x = -Math.PI / 2;
     groundMesh.position.set(LW / 2, 0, LH / 2);
     groundMesh.receiveShadow = true;
@@ -1910,7 +1910,7 @@ const W3 = (function(){
 
     const baseMat = new THREE.MeshStandardMaterial({ color: 0x513827, roughness: 0.68 });
 
-    window.SURFACE3?.apply(baseMat,'wood');
+    SURFACE3.apply(baseMat,'wood');
     function makeWallSet(tiles){
       const grp = new THREE.Group();
       const wall = buildWallInstances(tiles,0,WALL_H,tiles===houseWallTiles?houseMat:wallMat);
@@ -2047,7 +2047,7 @@ const W3 = (function(){
         hideWall(mesh, tiles, i);
         const set=mesh===houseWallMesh?houseSet:citySet;
         if(set)hideWall(set.base,tiles,i);
-        window.SURFACE3?.update(groundMesh.material,wl.x,wl.y,'x');
+        SURFACE3.update(groundMesh.material,wl.x,wl.y,'x');
         try { onWallBroken(wl, mesh); } catch (e){}
         const g = groundCtx;
         if (g){
@@ -2071,7 +2071,7 @@ const W3 = (function(){
         const u=wl.x-HOUSE.dx,v=wl.y-HOUSE.dy;
         drawTile(atticTex.image.getContext('2d'),'x',u*32,v*32,32,wl.x,wl.y);
         atticTex.needsUpdate=true;
-        window.SURFACE3?.update(atticFloor.material,wl.x,wl.y,'x');
+        SURFACE3.update(atticFloor.material,wl.x,wl.y,'x');
       }
     }
   };

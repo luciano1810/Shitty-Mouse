@@ -577,7 +577,7 @@ function getMaterials() {
     transparent: true, opacity: 0.44, depthWrite: false, side: THREE.DoubleSide
   });
   m.glow = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
-  window.SURFACE3?.group(m,{solid:'stone',metal:'metal',glass:'glass'});
+  SURFACE3.group(m,{solid:'stone',metal:'metal',glass:'glass'});
   m.sign = new THREE.MeshBasicMaterial({ map: buildAtlas(), toneMapped: false, side: THREE.FrontSide });
   m.ground = {};
   m.groundUnder = {};

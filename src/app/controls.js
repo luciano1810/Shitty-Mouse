@@ -86,11 +86,11 @@ Tide.command=cmd=>{
     case 'wheel':
       if(G3.started&&!G3.paused&&!G.over&&!CITYUI.isOpen())C3.wheel(a);
       break;
-    case 'clock':DAY3.setHour(a);Tide.redraw=true;break;
-    case 'visual':DAY3.configure({[a]:b});Tide.redraw=true;break;
+    case 'clock':VisualSettings.setHour(a);Tide.redraw=true;break;
+    case 'visual':VisualSettings.configure({[a]:b});Tide.redraw=true;break;
     case 'detail':
       Tide.fur=Math.max(0,Math.min(2,a|0));
-      DAY3.display(b,c,d,e);
+      VisualSettings.display(b,c,d,e);
       Tide.redraw=true;break;
     case 'camera':C3.setSettings({[a]:b});Tide.redraw=true;break;
     case 'volume':if(a==='muted')AU.mute(b);else AU.setVol(a,b);break;

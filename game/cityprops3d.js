@@ -4205,7 +4205,7 @@ function buildAll(){
 
   nearestCache = null;
   mats = makeMaterials();
-  window.SURFACE3?.group(mats,{solid:'mixedProp',metal:'metal',foliage:'foliage',glass:'glass'});
+  SURFACE3.group(mats,{solid:'mixedProp',metal:'metal',foliage:'foliage',glass:'glass'});
   root = new THREE.Group();
   root.name = 'cp3:root';
   root.matrixAutoUpdate = false;
@@ -4260,7 +4260,7 @@ function billboardOffset(t, phase, cycle){
 }
 
 function animate(speed){
-  const lamps=globalThis.DAY3?.view.lamps??1;
+  const lamps=globalThis.DAY3.view.lamps??1;
   if(poolMat)poolMat.opacity=.62*lamps;
   if(mats?.glow)mats.glow.color.setScalar(.48+.8*lamps);
   time += speed;

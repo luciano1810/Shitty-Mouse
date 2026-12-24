@@ -1,5 +1,6 @@
 src/core/platform.js
 game/three.min.js
+src/render/effects/screen.js
 runtime/submit.js
 src/render/kit.js
 src/core/units.js
@@ -47,7 +48,7 @@ src/sim/physics/rays.js
 src/render/player/ground.js
 src/sim/buildings/ruins.js
 src/app/physics/contact.js
-game/surfaces3d.js
+src/render/surfaces.js
 game/rigkit.js
 game/rig-pets.js
 game/rig-rat.js
@@ -215,11 +216,14 @@ src/app/settlement/end.js
 game/report3d.js
 src/sim/environment/clock.js
 src/render/environment/daylight.js
+src/render/quality.js
 src/app/settings/visual.js
 game/routines3d.js
-game/lighting3d.js
-game/nearby3d.js
-game/core3d.js
+src/render/lighting.js
+src/app/scene/lighting.js
+src/render/environment/nearby.js
+src/app/scene/nearby.js
+src/render/core3d.js
 game/world3d.js
 src/worldgen/roads/design.js
 src/worldgen/roads/surface.js

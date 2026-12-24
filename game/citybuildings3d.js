@@ -41,11 +41,11 @@ const CB3 = (function(){
   /* 300+ 栋时仍要 <400 draw call 同屏：LOD0 只保留最近的若干栋，
      其余近/中景用 1–2 个 Mesh 的 LOD1，远景用全局 InstancedMesh。 */
   const LOD0_CAP = 10;
-  const detailCap=()=>[3,6,LOD0_CAP,14][globalThis.DAY3?.level??2];
+  const detailCap=()=>[3,6,LOD0_CAP,14][globalThis.Graphics.level??2];
   const lodRanges=(elev=0)=>{
     const bonus=elev>6?Math.min(55,(elev-6)*5):0;
     if(globalThis.Tide?.strictVerify)return [LOD_NEAR,LOD_MID+bonus,CHUNK_VIEW+bonus];
-    const lv=globalThis.DAY3?.level??2;
+    const lv=globalThis.Graphics.level??2;
     const base=[[50,150,180],[62,175,205],[LOD_NEAR,LOD_MID,CHUNK_VIEW],[82,225,255]][lv]||[LOD_NEAR,LOD_MID,CHUNK_VIEW];
     return bonus?[base[0],base[1]+bonus,base[2]+bonus]:base;
   };
@@ -1771,9 +1771,9 @@ const CB3 = (function(){
       bgWin: new THREE.MeshBasicMaterial({ vertexColors: true, map: state.win.tex, fog: false, toneMapped: false }),
       bgNeon: new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, toneMapped: false })
     };
-    window.SURFACE3?.group(mats,{wall:'plaster',metal:'metal',glass:'glass'});
-    window.SURFACE3?.pane(mats.win);
-    window.SURFACE3?.pane(mats.bgWin);
+    SURFACE3.group(mats,{wall:'plaster',metal:'metal',glass:'glass'});
+    SURFACE3.apply(mats.win,'glass');
+    SURFACE3.apply(mats.bgWin,'glass');
     for (const a of state.signAtlases){
       mats.sign.push(new THREE.MeshBasicMaterial({
         map: a.tex, transparent: true, alphaTest: 0.02, depthWrite: true,
@@ -1798,7 +1798,7 @@ const CB3 = (function(){
         });
         // 中景窗格用原来的发光贴图，材质响应与近景幕墙、金属板和砌体一致。
         const finish=type==='glass'?'glass':type==='metal'?'metal':type==='brick'?'stone':'plaster';
-        window.SURFACE3?.apply(m,finish);
+        SURFACE3.apply(m,finish);
         mats.lod1[type + ':' + v] = m;
       }
     }
@@ -4042,7 +4042,7 @@ const CB3 = (function(){
     geo.setAttribute('color',new THREE.BufferAttribute(tones,3));
     geo.computeBoundingSphere();
     const farTex = makeFarFacadeTexture();
-    const lamps = globalThis.DAY3?.view.lamps ?? 1;
+    const lamps = globalThis.DAY3.view.lamps ?? 1;
     const bodyMat = new THREE.MeshStandardMaterial({
       color: 0x828282,
       map: farTex.map,
@@ -4054,7 +4054,7 @@ const CB3 = (function(){
       vertexColors: true
     });
     bodyMat.farFacade = true;
-    window.SURFACE3?.apply(bodyMat, 'plaster');
+    SURFACE3.apply(bodyMat, 'plaster');
     const body = new THREE.InstancedMesh(geo, bodyMat, n);
     body.name = 'cb3-far-bodies';
     body.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -4068,7 +4068,7 @@ const CB3 = (function(){
     const cgeo=FORM3.loft('y',[[0,.5,.5],[.62,.5,.5],[.62,.359,.359],[1,.359,.359]],8,.14).toNonIndexed();
     cgeo.computeVertexNormals();
     const crownMat = new THREE.MeshStandardMaterial({color:0x626b72,roughness:.68,metalness:.20});
-    window.SURFACE3?.apply(crownMat, 'plaster');
+    SURFACE3.apply(crownMat, 'plaster');
     const crown = new THREE.InstancedMesh(cgeo, crownMat, n);
     crown.name = 'cb3-far-crowns';
     crown.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -4496,7 +4496,7 @@ const CB3 = (function(){
       ? { x: st.player.x, z: num(st.player.z, num(st.player.y, 0)) }
       : readCamPos(camera, st);
     const camY = (camera?.position && isFinite(camera.position.y)) ? camera.position.y : num(st?.player?.y, 0);
-    const lv = globalThis.DAY3?.level ?? 2;
+    const lv = globalThis.Graphics.level ?? 2;
     const moved = Math.abs(p.x - state.lastCamX) + Math.abs(p.z - state.lastCamZ) > 2.2 || Math.abs(camY - state.lastCamY) > 2.0;
     const dmgSerial = globalThis.Tide?.damageSerial || 0;
     if (state.detailDirty || moved || state.lastCamX > 1e8 || sweepRange !== state.sweepRange || dmgSerial !== state.lastDmgSerial || lv !== state.lastLevel ||
@@ -4515,7 +4515,7 @@ const CB3 = (function(){
 
     /* 霓虹/信标呼吸：共享材质统一脉动，不增加 draw call，也不是 PointLight */
     if (state.mats){
-      const lamps=globalThis.DAY3?.view.lamps??1;
+      const lamps=globalThis.DAY3.view.lamps??1;
       const mats=state.mats;
       if (state.lastLamps == null || Math.abs(lamps - state.lastLamps) > 5e-4){
         state.lastLamps = lamps;

@@ -2,7 +2,7 @@
    不随整城灯具数量或室内家具数量增加。 */
 const LIGHT3=(()=>{
   'use strict';
-  const bulbs=[],keepers=[],color=new THREE.Color(),pick=[];
+  const bulbs=[],keepers=[],pick=[];
   const beams=[], cars=[];
   const headlights=[];
   let shafts, anchor, spotOwner=null;
@@ -66,68 +66,13 @@ const LIGHT3=(()=>{
     return Math.max(v.lamps,Math.max(0,v.cloud-.76)*1.6,THREE.MathUtils.smoothstep(v.haze,.16,.65)*.76);
   }
   const carMatrix=new THREE.Matrix4();
-  function update(dt,p){
+  function update(dt,p,collect){
     const v=DAY3.view, fade=dt?1-Math.exp(-12*dt):1;
-    const rt=!!Tide.rtLighting;
-    anchor=BAYRAIL.active()?{x:p.x,y:BAYRAIL.height(),z:p.z}:p;
+    anchor=p;
     pick.length=beams.length=cars.length=0;
     const inside=v.indoor>.5;
     const lampK=Math.max(v.lamps,Math.max(0,v.cloud-.76)*1.6);
-    const t=DAY3.elapsed;
-    if(!BAYRAIL.active() && (inside || (p.x<112&&p.z<108))){
-      const plan=CITYGAME.current()?.plan;
-      const sources=plan?.objs||MAP[G.floor]?.objs||[];
-      const base=plan?.floorY??(G.floor===1?FLOOR1_Y:0);
-      for(const o of sources){
-        if(o.broken||o.thrown||o.gardenRole)continue;
-        if(!inside){
-          if(o.kind==='lamp'){
-            const l=P3.lampState(o);
-            if(l&&!l.off)add(o,l.headX,l.headY,l.headZ,0xffbc6a,3.04*lampK*l.k,10,true);
-          }else if(o.kind==='sign'){
-            add(o,o.x+(o.w||1)/2,2.18,o.y+(o.h||1)/2,0x65dcd1,.97*lampK,5.3);
-          }
-          continue;
-        }
-        const a=F3.emitter(o);
-        if(!a)continue;
-        let power=a.power;
-        if(o.kind==='fridge')power*=F3.anim(o)?.state()||0;
-        else if(o.kind==='tv')power*=.75+.21*Math.sin(t*4.15)+.11*Math.sin(t*13.7);
-        else power*=.66+.44*v.lamps;
-        add(o,a.x,base+a.y,a.z,a.col,power,rt?Math.min(4,a.reach):a.reach,false,a.beam);
-      }
-    }
-    if(!inside&&!BAYRAIL.active()){
-      if(lampK>.01){
-        W3.nearWindows(p.x,p.z,b=>{
-          add(b,b.wx+.035*b.nx,b.wy,b.wz+.035*b.nz,b.r<.06?0xbadaff:0xffb269,.84*lampK,4.8);
-        });
-        CP3.nearLights(p.x,p.z,(b,it)=>{
-          if(it?.broken)return;
-          const lamp=it?.type==='streetlamp';
-          // Use the RGB of the visible bulb. A billboard must reach the pavement.
-          const tint=color.fromArray(b.c).getHex(),height=b.y-p.y;
-          const sign=it?.type==='billboard';
-          const power=lamp?Math.min(5.5,2.85+.85*Math.max(0,height-3.5)):sign?1.16:.76;
-          add(b,b.x,b.y,b.z,tint,power*lampK,lamp?12:sign?8.5:5.2,lamp);
-        });
-      }
-      for(const c of G.cars||[]){
-        if(c.crashed||c.exploded||c.launched)continue;
-        const x=c.x/40,z=c.y/40;
-        if(Math.abs(x-p.x)>15||Math.abs(z-p.z)>15)continue;
-        const a=CONTACT3.carYaw(c);
-        const mount=A3.carMount(c);
-        if(mount&&Math.abs((c.deckY||0)-p.y)<1.12)
-          cars.push({id:c,x,z,y:c.deckY||0,a,mount});
-      }
-      CL3.impactCars(p.x,p.y,p.z,15,(c,g)=>{
-        if(!c.effect?.exploded&&!c.effect?.tow&&g.mount&&c.lightIndex>=0&&c.lightIndex<g.lightMesh.count)
-          cars.push({id:c,x:c.x,z:c.z,y:c.y,a:c.yaw,mount:g.mount,mesh:g.lightMesh});
-      });
-    }
-    if(BAYRAIL.active())BAYRAIL.nearLights(add);
+    collect(p,add,cars,lampK);
     pick.sort((a,b)=>b.score-a.score);
     // 室内同区家具不扎堆叠灯，把 5 个灯位分散到客厅、厨房、门厅与邻房等不同功能区。
     const chosen=[];
@@ -183,7 +128,7 @@ const LIGHT3=(()=>{
       for(const spot of headlights)spot.intensity=0;
       spotOwner=null;
     }
-    const n=DAY3.level>0?Math.min(beams.length,DAY3.level*3,8):0;
+    const n=Graphics.level>0?Math.min(beams.length,Graphics.level*3,8):0;
     shafts.visible=!!n;shafts.count=n;
     if(n){
       shafts.material.uniforms.gain.value=lampK*(.045+.16*v.haze);

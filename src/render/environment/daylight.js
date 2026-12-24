@@ -1,5 +1,10 @@
 // 太阳、月光、天空与室内光照。太阳方向只在时间变化后重算。
-function daylight(time,location){
+const DAY3=(()=>{
+  let district,underground;
+  function locate(zone,below){
+    district=zone;
+    underground=below;
+  }
   let jumped=true;
   const mix=(a,b,k)=>a+(b-a)*k;
   const sat=x=>Math.min(1,Math.max(0,x));
@@ -12,7 +17,7 @@ function daylight(time,location){
   const view={day:0, gold:0, dusk:0, night:0, lamps:0, sun:solar, key:lightDir, haze:0,
     cloud:0, district:districtColor, indoor:0, underground:false, flash:0, wet:0, light:0};
   function orient(){
-    const a=(time.hour-6)*Math.PI/12, h=Math.sin(a);
+    const a=(CityTime.hour-6)*Math.PI/12, h=Math.sin(a);
     solar.set(Math.cos(a),h*.87,.493*h).normalize();
     const t=solar.y;
     view.day=ease(-.16,.30,t);
@@ -37,10 +42,9 @@ function daylight(time,location){
     const k=jumped||snap?1:1-Math.exp(-4*dt);
     const w=weather||{}, hot=w.ash||0;
     const cloud=sat((w.cloud??.08)+.28*ease(.03,.065,w.fogDensity||0));
-    const district=location.district();
     tint.setHex(skies[/sail|island/.test(district?.id)?'island':district?.kind]||0xb6ccd4);
     districtColor.lerp(tint,k);
-    s.underground=location.underground();
+    s.underground=underground;
     s.indoor=mix(s.indoor,inside?1:0,k);
     s.cloud=mix(s.cloud,cloud,k);
     s.haze=sat((w.fogDensity||.01)*11);
@@ -52,7 +56,7 @@ function daylight(time,location){
       .lerp(color(0x95a7be),veil*.94).lerp(color(0x986957),hot*.62);
     horizon.copy(color(0x273753)).lerp(color(0xd6edfa),day).lerp(color(0xff9960),d*(1-.72*s.cloud))
       .lerp(color(0xc2cdd7),veil*.85).lerp(color(0xd89b73),hot*.64);
-    solarColor.copy(color(time.hour<12?0xffb468:0xff8752)).lerp(color(0xfff3d8),1-g);
+    solarColor.copy(color(CityTime.hour<12?0xffb468:0xff8752)).lerp(color(0xfff3d8),1-g);
     m.fogColor.lerp(horizon,day*.92+(1-day)*(.38+.58*d)).lerp(districtColor,.016*outside*(1-day));
     m.fogDensity*=mix(1,.78,day);
     m.hemiSky.lerp(color(0xadbde8),.19).lerp(color(0x9ecaff),day).lerp(color(0xb6bacd),veil*.84);
@@ -81,5 +85,5 @@ function daylight(time,location){
     jumped=false;
     return force;
   }
-  return {orient,jump,reset,climate,view,zenith,horizon,solarColor};
-}
+  return {locate,orient,jump,reset,climate,view,zenith,horizon,solarColor};
+})();

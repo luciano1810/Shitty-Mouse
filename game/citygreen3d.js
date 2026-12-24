@@ -3581,7 +3581,7 @@
     /* 串灯 / 霓虹呼吸 */
     const glowPulse = 0.86 + 0.14 * (0.5 + 0.5 * Math.sin(t * 1.6));
     M.glow.color.setScalar(glowPulse);
-    M.add.opacity=(.55+.05*Math.sin(t*1.1+.6))*(globalThis.DAY3?.view.lamps??1);
+    M.add.opacity=(.55+.05*Math.sin(t*1.1+.6))*(globalThis.DAY3.view.lamps??1);
     /* 水面轻微呼吸 */
     M.water.opacity = 0.79 + 0.05 * (0.5 + 0.5 * Math.sin(t * 0.9));
     /* 水柱上下起伏 */

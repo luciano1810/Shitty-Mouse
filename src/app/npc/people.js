@@ -9,7 +9,7 @@ const {integrateWalk,npcClearPath,npcCross,npcCrossDir,npcFollowPath,npcMakeRoom
   finishStep:NpcSafety.finishStep,speak:TideSpeech.npc
 });
 const {npcEndMeeting,npcBeginMeeting,npcTryMeeting,npcTalk}=pedestrianSocial({
-  clearPath:npcClearPath,hour:()=>DAY3.hour,
+  clearPath:npcClearPath,hour:()=>CityTime.hour,
   people:()=>BAYRAIL.actors().people,sameSpace:BAYRAIL.sameSpace,speak:TideSpeech.npc
 });
 const {npcFlee,npcAvoidPursuit}=pedestrianEscape({

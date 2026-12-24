@@ -548,7 +548,7 @@ const RIGCAT = (function(){
     }
     addPart(body,tabby,bodyC);
     const bodyMesh = meshOf(body, matFur());
-    const coat=window.SURFACE3?.coat(bodyMesh,.010,2100);
+    const coat=SURFACE3.coat(bodyMesh,.010,2100);
     spine.add(bodyMesh);
 
     /* ---------------- 焦黑外壳 ----------------
@@ -1394,7 +1394,7 @@ const RIGCAT = (function(){
       const state = k.state || 'patrol';
       const dead = !!k.dead;
       if(coat)coat.visible=!dead&&Math.hypot(root.position.x-rat.x/40,root.position.z-rat.y/40)<5.5;
-      for(const iris of pupils)iris.scale.x=.58+1.26*(window.DAY3?.view.lamps??.5);
+      for(const iris of pupils)iris.scale.x=.58+1.26*(DAY3.view.lamps);
       const stun = num(k.stun, 0) > 0.05;
       const slide = num(k.slideT, 0) > 0.02;
 

@@ -145,12 +145,12 @@ const P3 = (function(){
   const mWood=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.64,metalness:.015});
   const mCloth=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.94});
   const mLeaves=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.92});
-  window.SURFACE3?.apply(mLeaves,'foliage',true);
+  SURFACE3.apply(mLeaves,'foliage',true);
   const timber=new Set([C.wood,C.woodD,C.woodL,C.board]);
   const fabric=new Set([C.cloth,C.clothR,C.clothD]);
   // 与 Godot 的材质编号对应。无贴图的合批借用 UV.x，零件内所有
   // 顶点写同一编号。掀翻一张桌子后，桌面与金属桌脚仍各有质感。
-  const finishCode=window.SURFACE3.codes;
+  const finishCode=SURFACE3.codes;
   const paletteFinish=new Map();
   for(const [name,colors] of Object.entries({
     wood:timber,cloth:fabric,metal:[C.metal,C.metalD,C.metalL,C.steel,C.gold],
@@ -161,7 +161,7 @@ const P3 = (function(){
     if(fin==='glass'||fin==='tv')return finishCode.gloss;
     return (fin!=='rough'&&finishCode[fin]) || paletteFinish.get(color) || base;
   }
-  window.SURFACE3?.group({mRough,mWood,mCloth,mGlass,mGloss,mMetal},
+  SURFACE3.group({mRough,mWood,mCloth,mGlass,mGloss,mMetal},
     {mRough:'mixedProp',mWood:'wood',mCloth:'cloth',mGlass:'glass',mGloss:'gloss',mMetal:'metal'},true);
   const FIN = {
     wood:  { mat: mWood, shadow: true, receive: true },
@@ -170,7 +170,7 @@ const P3 = (function(){
     metal: { mat: mMetal, shadow: true,  receive: true  },
     gloss: { mat: mGloss, shadow: true,  receive: true  },
     glass: { mat: mGlass, shadow: false, receive: false },
-    tv:    { mat: window.SURFACE3?.television()||mGlass, shadow: false, receive: false },
+    tv:    { mat: SURFACE3.television(), shadow: false, receive: false },
     emit:  { mat: mEmit,  shadow: false, receive: false },
     pool:  { mat: mPool,  shadow: false, receive: false },
     spill: { mat: mSpill, shadow: false, receive: false },
@@ -1999,7 +1999,7 @@ const P3 = (function(){
   const mDyn = new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: 0.82, metalness: 0.04
   });
-  window.SURFACE3?.apply(mDyn,'mixedProp',true);
+  SURFACE3.apply(mDyn,'mixedProp',true);
 
   const DYN_DEF = {
     seat:   { kind: 'bench',       w: 1.8, h: 0.8, cap: 14 },
@@ -3372,7 +3372,7 @@ const P3 = (function(){
     /* 霓虹/灯箱呼吸：幅度压到 ~3%；湿夜地面溢光更强 */
     const k = Math.sin(api.t * 1.35);
     if (mEmit) mEmit.color.setScalar(0.968 + 0.032 * k);
-    const lamps=window.DAY3?.view.lamps??1;
+    const lamps=DAY3.view.lamps;
     const spill=Tide.rtLighting?.28:1;
     if (mPool) mPool.opacity = spill* (0.66 + 0.05 * k + wet * 0.08)*(.12+.88*lamps);
     if (mSpill) mSpill.opacity = spill*(0.38 + 0.05 * k + wet * 0.06)*lamps;

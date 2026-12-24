@@ -98,7 +98,7 @@ const PURSUIT=(()=>{
         if (!map || G.inPipe || TideSewer.active()) u.shell=null;
         u.routine=DAILY3.at('guard',u.seed);
         u.activity=u.routine.id==='report'?'listen':u.routine.id==='watch'?'lookAround':'survey';
-        u.activityPhase=((DAY3.elapsed+(u.slot??u.seed))%4)/4;
+        u.activityPhase=((CityTime.elapsed+(u.slot??u.seed))%4)/4;
         u.cooldown=Math.max(.55,u.cooldown);
       }
       return;

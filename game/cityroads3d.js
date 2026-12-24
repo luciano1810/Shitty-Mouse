@@ -300,7 +300,7 @@ function makeMaterials(){
       blending: THREE.AdditiveBlending, depthWrite: false
     })
   };
-  window.SURFACE3?.group(mats,{asphalt:'asphalt',deck:'asphalt',walk:'stone',curb:'stone',
+  SURFACE3.group(mats,{asphalt:'asphalt',deck:'asphalt',walk:'stone',curb:'stone',
     mark:'stone',paint:'metal',base:'plaster',leaf:'foliage'});
 }
 

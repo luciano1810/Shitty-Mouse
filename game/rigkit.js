@@ -177,7 +177,7 @@ const RIG = (function(){
   function matFur(){
     if (!MATS.fur){
       MATS.fur = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.94,metalness:0});
-      window.SURFACE3?.apply(MATS.fur,'fur',true);
+      SURFACE3.apply(MATS.fur,'fur',true);
       MATS.fur.__keep=true;
     }
     return MATS.fur;
@@ -187,7 +187,7 @@ const RIG = (function(){
       MATS.body = new THREE.MeshStandardMaterial({
         vertexColors: true, roughness: .88, metalness: .02, flatShading: false
       });
-      window.SURFACE3?.apply(MATS.body,'matte',true);
+      SURFACE3.apply(MATS.body,'matte',true);
       MATS.body.__keep = true;
     }
     return MATS.body;
@@ -195,7 +195,7 @@ const RIG = (function(){
   function matSkin(){
     if (!MATS.skin){
       MATS.skin=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.86,metalness:0});
-      window.SURFACE3?.apply(MATS.skin,'skin',true);
+      SURFACE3.apply(MATS.skin,'skin',true);
       MATS.skin.__keep=true;
     }
     return MATS.skin;
@@ -205,7 +205,7 @@ const RIG = (function(){
       MATS.cloth = new THREE.MeshStandardMaterial({
         vertexColors: true, roughness: .94, metalness: 0, flatShading: false
       });
-      window.SURFACE3?.apply(MATS.cloth,'cloth',true);
+      SURFACE3.apply(MATS.cloth,'cloth',true);
       MATS.cloth.__keep = true;
     }
     return MATS.cloth;
@@ -215,7 +215,7 @@ const RIG = (function(){
       MATS.metal = new THREE.MeshStandardMaterial({
         vertexColors: true, roughness: .44, metalness: .52, flatShading: false
       });
-      window.SURFACE3?.apply(MATS.metal,'metal',true);
+      SURFACE3.apply(MATS.metal,'metal',true);
       MATS.metal.__keep = true;
     }
     return MATS.metal;
@@ -225,7 +225,7 @@ const RIG = (function(){
       MATS.gloss = new THREE.MeshStandardMaterial({
         vertexColors: true, roughness: .22, metalness: .5, flatShading: false
       });
-      window.SURFACE3?.apply(MATS.gloss,'gloss',true);
+      SURFACE3.apply(MATS.gloss,'gloss',true);
       MATS.gloss.__keep = true;
     }
     return MATS.gloss;
@@ -234,7 +234,7 @@ const RIG = (function(){
   function matCornea(){
     if(!MATS.cornea){
       MATS.cornea=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.135,metalness:0});
-      window.SURFACE3?.apply(MATS.cornea,'eye',true);
+      SURFACE3.apply(MATS.cornea,'eye',true);
       MATS.cornea.__keep=true;
     }
     return MATS.cornea;

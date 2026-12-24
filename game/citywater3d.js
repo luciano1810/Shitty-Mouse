@@ -1564,9 +1564,9 @@
     map.boat = new THREE.MeshStandardMaterial({
       vertexColors: true, roughness: 0.50, metalness: 0.18, envMap: cube, envMapIntensity: 0.45, side: THREE.DoubleSide
     });
-    window.SURFACE3?.group(map,{stone:'stone',wood:'wood',crate:'wood',iron:'metal',solid:'matte',
+    SURFACE3.group(map,{stone:'stone',wood:'wood',crate:'wood',iron:'metal',solid:'matte',
       glass:'glass',awning:'cloth',tank:'glass',net:'cloth',rubber:'rubber',life:'matte',wet:'gloss'});
-    window.SURFACE3?.apply(map.boat,'mixedProp',true);
+    SURFACE3.apply(map.boat,'mixedProp',true);
     map.pool = new THREE.MeshBasicMaterial({
       map: map.poolTex, transparent: true, blending: THREE.AdditiveBlending,
       depthWrite: false, vertexColors: true, toneMapped: false, opacity: 0.64
@@ -1874,7 +1874,7 @@
     anim.t += d;
     const t = anim.t;
 
-    const daylight=globalThis.DAY3?.view.day??0;
+    const daylight=globalThis.DAY3.view.day??0;
     map.pool.opacity = (.62 + Math.sin(t*1.15+1.2)*.05)*(1-daylight);
 
     /* 船：rotation.z 正弦 ±1.5°、位置 ±0.05，不开动 */

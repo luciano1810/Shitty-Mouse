@@ -153,7 +153,7 @@ const DeliveryTraffic=(()=>{
     const t=now();
     DeliveryCrew.retire();
     // 保持原有 2–4 辆上限和发车间隔。饭点按城市时钟增派，离开街面后不补车。
-    const h=DAY3.hour,cap=h>=11&&h<14||h>=17&&h<20?4:h>=7&&h<9?3:2;
+    const h=CityTime.hour,cap=h>=11&&h<14||h>=17&&h<20?4:h>=7&&h<9?3:2;
     if(ebikes.length<cap&&t>=nextEbikeT&&!G.inPipe&&!G.inHole){
       spawnEbike();
       nextEbikeT=t+(cap>2?7:11)+Math.random()*6;
