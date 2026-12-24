@@ -77,12 +77,22 @@ function roadBodies(unit,measurements,terrain,player){
       length,truck.yaw,slope,0);
     b.carRef=null;
   }
+  function overturned(car,pose){
+    let body=controlled.get(car);
+    if(!body){
+      body={parts:[]};
+      controlled.set(car,body);
+    }
+    const {length,width,belly,roof}=RailSection.carriage;
+    bodyBox(body.parts,0,pose,0,0,length,width,belly,roof,car);
+  }
   function attach(vehicle,profile,onHit){
     controlled.set(vehicle,{profile,onHit,parts:[]});
   }
   function detach(vehicle){controlled.delete(vehicle);}
   function pose(v,body){
     const {profile,parts}=body;
+    if(!profile)return parts;
     const yaw=v.heading??v.yaw,dx=Math.sin(yaw),dz=Math.cos(yaw);
     const fallen=v.crashed&&!v.righted&&profile.fallen;
     const shape=fallen||profile;
@@ -137,7 +147,7 @@ function roadBodies(unit,measurements,terrain,player){
   function impact(at,r,fromRat,single,source,blast,amount){
     let n=0;
     for(const [v,body] of controlled){
-      if(v===source||!present(v)||abs(v.baseY-at.base)>1.25)continue;
+      if(!body.onHit||v===source||!present(v)||abs(v.baseY-at.base)>1.25)continue;
       for(const b of pose(v,body)){
         if(!carHit(at.x-b.x,at.z-b.z,b.hd*2,b.hw*2,v.heading??v.yaw,r))continue;
         if(body.onHit(v,fromRat,blast,amount))n++;
@@ -147,6 +157,6 @@ function roadBodies(unit,measurements,terrain,player){
     }
     return n;
   }
-  return {attach,detach,supported,impact,collect,car,wreckBox,serviceVehicle,
+  return {attach,overturned,detach,supported,impact,collect,car,wreckBox,serviceVehicle,
     beginCars(){carCount=0;},beginService(){serviceCount=0;}};
 }

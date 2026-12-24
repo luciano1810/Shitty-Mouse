@@ -37,7 +37,7 @@ const RailSection=(()=>{
   // 岛式站台的候车、乘降和跌落横坐标从同侧轨道向站台中心增长。
   const station={islandSpan:6.32,islandEdge:3.37,islandSeats:[-3.7,4.4],platformY:profile.platform,start:6,end:15.7,stairV:6.08,stringer:1.27,beamWidth:.18};
   const carFloor=.587,carOrigin=profile.platform-carFloor,wheelRadius=.188;
-  const carriage={carFloor,carOrigin,wheelRadius,axleY:profile.railTop-carOrigin+wheelRadius,
+  const carriage={length:6.90,width:2.08,belly:.31,roof:2.8,carFloor,carOrigin,wheelRadius,axleY:profile.railTop-carOrigin+wheelRadius,
     seatU:2.14,seatV:.754,poleU:1.035,poleV:.54};
   return {profile,station,carriage,recesses,serviceU,footing,stepTop,stairY,spread,pathOffset};
 })();

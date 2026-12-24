@@ -1,7 +1,7 @@
 // 每列车各自保留门扇和损坏槽。未破坏的车体、照明和玻璃按车型与涂装共用。
 function trainCarModel({cube,luminous,color,carFinish}){
   const cabinBody=carFinish;
-  const {wheelRadius,axleY,carFloor,seatU,seatV,poleU,poleV}=RailSection.carriage;
+  const {length,width,belly,roof,wheelRadius,axleY,carFloor,seatU,seatV,poleU,poleV}=RailSection.carriage;
   // 各线路的头、中、尾车厢各烘焙一次。门沿车外轨道滑动，窗和贯通道留出开口。
   const rollingStock=new Map();
   let cabinLight,cabinGlass,doorBox;
@@ -133,9 +133,9 @@ function trainCarModel({cube,luminous,color,carFinish}){
     const group=new THREE.Group(),boxes=[],lights=[],doors=[];
     const piece=(x,y,z,l,h,w,c,light=false)=>(light?lights:boxes).push({x,y,z,l,h,w,c});
     const enamel='#e6e9e5',chrome='#a4aeb0',trim='#445059',rubber='#3c4448';
-    piece(0,.44,0,6.90,.26,2.08,'#3d484f');
+    piece(0,belly+.13,0,length,.26,width,'#3d484f');
     piece(0,carFloor-.024,0,6.86,.048,2.04,'#a3a6a1');
-    piece(0,2.71,0,6.92,.18,2.08,enamel);
+    piece(0,roof-.09,0,length+.02,.18,width,enamel);
     piece(-.22,2.85,0,2.28,.15,1.34,chrome);
     for(const side of [-1,1]){
       piece(0,2.60,side*.61,6.74,.047,.149,'#fff5dc',true);

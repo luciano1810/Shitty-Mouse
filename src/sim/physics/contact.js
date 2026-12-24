@@ -93,22 +93,24 @@ const ContactMath=(()=>{
     const rx=w*.5,ry=h*.5,rz=d*.5;
     if(!pitch&&!roll)return updateBox(list,i,x,z,w,d,yaw,y-ry,y+ry);
     const sp=Math.sin(pitch),cp=Math.cos(pitch),sr=Math.sin(roll),cr=Math.cos(roll);
-    const rise=rx*abs(sr)+ry*cr;
-    const halfY=rz*abs(sp)+rise*cp;
-    const b=updateBox(list,i,x,z,2*(rx*cr+ry*abs(sr)),2*(rz*cp+rise*abs(sp)),yaw,y-halfY,y+halfY);
+    const rise=rx*abs(sr)+ry*abs(cr);
+    const halfY=rz*abs(sp)+rise*abs(cp);
+    const b=updateBox(list,i,x,z,2*(rx*abs(cr)+ry*abs(sr)),2*(rz*abs(cp)+rise*abs(sp)),yaw,y-halfY,y+halfY);
     b.inclined=true;b.cy=y;b.rx=rx;b.ry=ry;b.rz=rz;
     b.sp=sp;b.cp=cp;b.sr=sr;b.cr=cr;
-    b.gradX=(b.c*sr/cr+b.s*sp)/cp;
-    b.gradZ=(-b.s*sr/cr+b.c*sp)/cp;
-    b.halfY=ry/(cr*cp);
     return b;
   }
-  function underside(b,x,z){
-    return b.inclined?max(b.low,b.cy+(x-b.x)*b.gradX+(z-b.z)*b.gradZ-b.halfY):b.low;
+  // 竖线可能先碰到端面或侧板。用三轴射线求真实截面，车厢接近横躺时也适用。
+  // 探针圆周擦边、中心在外时保留外包高度，交给水平接触处理。
+  function faceHeight(b,x,z,bottom){
+    const start=bottom?b.low:b.high;
+    if(!b.inclined)return start;
+    const dy=bottom?b.high-b.low:b.low-b.high;
+    const t=ray(b,x,start,z,0,dy,0,0);
+    return t===Infinity?start:start+t*dy;
   }
-  function upperSide(b,x,z){
-    return b.inclined?min(b.high,b.cy+(x-b.x)*b.gradX+(z-b.z)*b.gradZ+b.halfY):b.high;
-  }
+  const underside=(b,x,z)=>faceHeight(b,x,z,true);
+  const upperSide=(b,x,z)=>faceHeight(b,x,z,false);
   function overlap(ax,az,aLen,aWid,aYaw,bx,bz,bLen,bWid,bYaw){
     const dx=bx-ax,dz=bz-az;
     const fx=Math.sin(aYaw),fz=Math.cos(aYaw),ox=Math.sin(bYaw),oz=Math.cos(bYaw);

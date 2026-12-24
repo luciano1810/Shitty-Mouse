@@ -145,11 +145,11 @@
   assert.equal(plungeStats.derailed,3,'all 3 carriages plunged into the viaduct gap');
   assert.equal(plungeStats.overEdge,3,'all 3 carriages went over the broken viaduct edge');
   assert.ok(plungeStats.landings+plungeStats.splashes>=3,'all 3 carriages completed descent to street/sea');
+  const crashedCars=[];
+  scene.traverse(o=>{if(o.userData?.derailed)crashedCars.push(o);});
+  assert.equal(crashedCars.length,3,'exact 3 runtime carriage THREE.Group instances retained');
   if(plungeStats.landings>0){
     assert.equal(plungeStats.restingTrains,plungeStats.landings,'3D carriage models remain visible on street after crash');
-    const crashedCars=[];
-    scene.traverse(o=>{if(o.userData?.derailed)crashedCars.push(o);});
-    assert.equal(crashedCars.length,3,'exact 3 runtime carriage THREE.Group instances retained');
     for(const c of crashedCars){
       assert.equal(c.children.length,4,'full runtime carriage mesh (body + lights + sliding doors + glass panes) preserved intact');
       assert.equal(c.visible,true,'landed runtime carriage remains visible');
@@ -159,6 +159,32 @@
   }
   assertBalanced('after oncoming train plunges off severed viaduct');
 
+  // 只读现场真实顶点，独立核对接地、碰撞变换和卸载，不复用模拟层的支撑点。
+  function trainContacts(){
+    const out=[];
+    CONTACT3.vehicles.collect(out,[],-1000,-1000,1500,1500,-100,100);
+    return out.filter(b=>b.carRef?.train);
+  }
+  function lowestGap(group){
+    group.updateMatrixWorld(true);
+    const v=new THREE.Vector3(),matrix=new THREE.Matrix4();
+    let gap=Infinity;
+    for(const mesh of group.children){
+      const pos=mesh.geometry.attributes.position;
+      for(let j=0;j<(mesh.isInstancedMesh?mesh.count:1);j++){
+        if(mesh.isInstancedMesh){
+          mesh.getMatrixAt(j,matrix);
+          matrix.premultiply(mesh.matrixWorld);
+        }else matrix.copy(mesh.matrixWorld);
+        for(let i=0;i<pos.count;i++){
+          v.fromBufferAttribute(pos,i).applyMatrix4(matrix);
+          gap=Math.min(gap,v.y-(CR3.pavingYAt(v.x,v.z)??0));
+        }
+      }
+    }
+    return gap;
+  }
+  let checkedRoad=0;
   // 4. 校验全部 4 种 (lane = ±1, dir = ±1) 组合下的高架侧向冲出护栏三维姿态符号、无反重力上跳、破胸墙与车钩拖拽
   for(const laneSign of [1,-1]){
     for(const dirSign of [1,-1]){
@@ -173,19 +199,17 @@
       assert.ok(testS>0,'elevated test mileage found');
       const p0=rail.at(testS,1.36*laneSign);
       rat.x=(p0.x+6)*TILE;rat.y=(p0.z+6)*TILE;
-      const mockCars=[0,1,2].map(k=>{
-        const cs=testS+(1-k)*7.24;
+      assert.equal(trainContacts().length,0,'新局不遗留脱轨车体');
+      const cars=crashedCars;
+      cars.forEach((g,k)=>{
+        const cs=testS+(1-k)*RailSection.profile.spacing;
         const cp=rail.at(cs,1.36*laneSign);
-        const g=new THREE.Group();
-        g.position.set(cp.x,cp.y+.068,cp.z);
+        g.position.set(cp.x,cp.y+RailSection.carriage.carOrigin,cp.z);
         g.rotation.set(0,-Math.atan2(cp.dz,cp.dx),0,'YXZ');
-        g.userData={open:()=>{}};
-        scene.add(g);
-        return g;
       });
-      const mockTrain={line:rail,dir:dirSign,s:testS,speed:14.2,cars:mockCars};
+      const mockTrain={line:rail,dir:dirSign,s:testS,speed:14.2,cars};
       const faultInfo={line:rail,d:testS,lane:laneSign,p:{...p0,y:p0.y+.068},entrySpeed:14.2};
-      const startY=mockCars[0].position.y;
+      const startY=cars[0].position.y;
       const c3=Evidence.begin('drop','轨道污迹');
       Evidence.within(c3,()=>CITYIMPACT.derail(mockTrain,faultInfo));
 
@@ -194,19 +218,19 @@
         G.t+=1/60;
         CITYIMPACT.update(1/60);
         RoadDamage.update(1/60);
-        mockCars.forEach(c=>c.updateMatrixWorld(true));
-        peakY=Math.max(peakY,mockCars[0].position.y);
-        maxYawDiff=Math.max(maxYawDiff,Math.abs(mockCars[0].rotation.y-mockCars[1].rotation.y));
-        const drop=startY-mockCars[0].position.y;
+        cars.forEach(c=>c.updateMatrixWorld(true));
+        peakY=Math.max(peakY,cars[0].position.y);
+        maxYawDiff=Math.max(maxYawDiff,Math.abs(cars[0].rotation.y-cars[1].rotation.y));
+        const drop=startY-cars[0].position.y;
         if(!checkedMidAir&&drop>1.1&&drop<2.6){
           checkedMidAir=true;
           // (a) 车顶法向必须朝向高架外侧 laneSign * (-dz, dx)，绝不向桥内反向翻滚
-          const up=new THREE.Vector3(0,1,0).applyQuaternion(mockCars[0].quaternion);
+          const up=new THREE.Vector3(0,1,0).applyQuaternion(cars[0].quaternion);
           const outDot=up.x*(-p0.dz*laneSign)+up.z*(p0.dx*laneSign);
           assert.ok(outDot>.12,`outward roll verified for lane=${laneSign}, dir=${dirSign} (dot=${outDot.toFixed(3)})`);
           // (b) 车头世界高度必须低于车尾世界高度（真实俯冲，绝不翘头）
-          const nose=new THREE.Vector3(dirSign*3.4,0,0).applyMatrix4(mockCars[0].matrixWorld);
-          const tail=new THREE.Vector3(-dirSign*3.4,0,0).applyMatrix4(mockCars[0].matrixWorld);
+          const nose=new THREE.Vector3(dirSign*3.4,0,0).applyMatrix4(cars[0].matrixWorld);
+          const tail=new THREE.Vector3(-dirSign*3.4,0,0).applyMatrix4(cars[0].matrixWorld);
           assert.ok(nose.y<tail.y-.15,`nose-down pitch verified for lane=${laneSign}, dir=${dirSign} (nose=${nose.y.toFixed(2)}, tail=${tail.y.toFixed(2)})`);
         }
       }
@@ -215,12 +239,27 @@
       assert.ok(CITYIMPACT.stats().parapets>0,'concrete viaduct parapet smashed on breakout');
       assert.ok(maxYawDiff>.04,'coupler constraint created articulated angle between carriages');
       assert.equal(CITYIMPACT.stats().restingTrains,3,'all 3 derailed carriages stay visible as 3D wrecks');
-      assert.ok(mockCars[0].visible,'lead 3D carriage remains visible at rest');
+      assert.ok(cars[0].visible,'lead 3D carriage remains visible at rest');
       assertBalanced(`lateral derail lane=${laneSign} dir=${dirSign}`);
-      for(const g of mockCars)scene.remove(g);
+      const contacts=trainContacts();
+      assert.equal(contacts.length,3,'三节真实车厢各保留一个车身碰撞体');
+      for(const g of cars){
+        const center=new THREE.Vector3(0,(RailSection.carriage.belly+RailSection.carriage.roof)*.5,0)
+          .applyMatrix4(g.matrixWorld);
+        const b=contacts.find(b=>Math.hypot(b.x-center.x,b.z-center.z)<.001);
+        assert.ok(b&&Math.abs((b.low+b.high)*.5-center.y)<.001,'车体碰撞与倾覆后的模型中心一致');
+        if(b.low<1&&b.low>-.95){
+          const gap=lowestGap(g);
+          assert.ok(Math.abs(gap)<.008,'车门、轮轴、车身贴合破损路面，偏差 '+gap);
+          checkedRoad++;
+        }
+      }
+      BAYRAIL.reset(false);
+      assert.equal(trainContacts().length,3,'离站不会移除倾覆车体的碰撞');
     }
   }
 
+  assert.ok(checkedRoad>0,'至少核对一节落在街面上的完整车厢');
   // 5. 城市公路高架桥面直接炸穿 + 公路高架桥墩炸毁坍塌 + 桥面主角重力坠落
   cleanRun();
   let hwSample=null,hwDeck=null;

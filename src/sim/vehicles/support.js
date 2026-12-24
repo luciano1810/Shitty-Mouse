@@ -47,9 +47,11 @@ const VehicleSupport=(()=>{
 
   // 纵向各接触点要求车身不低于 h - sin(slope)*z。
   // 前后支点限制同一刚体，跨坑时留在坑沿的支点仍参与承重。
-  function fit(p,points,sample,limit=.22){
+  // 正常车轮允许前后找平。翻滚中的车辆由角动量决定倾角，只解垂直承托高度。
+  const fit=(p,points,sample,limit=.22)=>solve(p,points,sample,limit,0);
+  const seat=(p,points,sample)=>solve(p,points,sample,0,p.slope);
+  function solve(p,points,sample,limit,slope){
     const sy=sin(p.yaw),cy=cos(p.yaw),sr=sin(p.roll||0),cr=cos(p.roll||0);
-    let slope=0;
     for(let k=0;k<4;k++){
       const s=sin(slope),c=cos(slope);
       let y=-Infinity,front=-Infinity,rear=-Infinity,f=0,b=0;
@@ -73,12 +75,12 @@ const VehicleSupport=(()=>{
         if(q.z<0&&height>rear){rear=height;b=q.z;}
       }
       p.y=y;p.slope=slope;
-      if(!f||!b||abs(front-rear)<.0001)break;
+      if(!limit||!f||!b||abs(front-rear)<.0001)break;
       const next=Math.asin(clamp(s+(front-rear)/(f-b),-limit,limit));
       if(abs(next-slope)<.00001)break;
       slope=next;
     }
     return p;
   }
-  return {road,story,tires,point,local,top,fit};
+  return {road,story,tires,point,local,top,fit,seat};
 })();

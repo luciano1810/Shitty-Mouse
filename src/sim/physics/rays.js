@@ -1,6 +1,6 @@
 function contactRays(world){
   const {min,max}=Math;
-  const {distanceSq,ray,underside}=ContactMath;
+  const {distanceSq,ray,underside,upperSide}=ContactMath;
   const {terrain,near,candidates,solidTile,atTile,cell}=world;
   // 鼠能钻过的桌面、椅面和矮架下沿。相机必须在净空以内跟随。
   // 跳到车顶/桌面之上时，下方物体不再算头顶净空。
@@ -76,7 +76,7 @@ function contactRays(world){
     const y=terrain(x,z,0),r=.55;
     near(x-r,z-r,x+r,z+r,y+2.72,y+3.65,0);
     for(const b of candidates){
-      if(!b.owner?.cameraOnly && b.low<y+3.65 && b.high>y+2.72 && distanceSq(b,x,z)<r*r)return false;
+      if(!b.owner?.cameraOnly&&distanceSq(b,x,z)<r*r&&underside(b,x,z)<y+3.65&&upperSide(b,x,z)>y+2.72)return false;
     }
     return true;
   }

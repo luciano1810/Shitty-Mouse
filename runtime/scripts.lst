@@ -398,7 +398,9 @@ src/sim/roads/damage.js
 src/app/roads/decks.js
 src/worldgen/buildings/shared/station-entry.js
 src/render/buildings/shared/station-entry.js
-game/cityimpact3d.js
+src/sim/vehicles/impact.js
+src/render/vehicles/impact.js
+src/app/vehicles/impact.js
 src/sim/transit/rail.js
 src/sim/transit/rail/section.js
 game/citytrack3d.js
