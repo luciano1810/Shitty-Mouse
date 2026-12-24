@@ -1,6 +1,6 @@
 function createChapter910SailFinale(services){
   'use strict';
-  const {BAYRAIL,C3,CITYGAME,Chapter78PortCape,PURSUIT,R3,RIG,StoryKit,StoryRoutes,TideStory,UI3}=services;
+  const {BAYRAIL,C3,CITYGAME,Chapter78PortCape,Claims,R3,RIG,StoryKit,StoryRoutes,TideStory,UI3}=services;
   const {spawnUnified,disposeGroup,clearOwner,pickCenter,hasPoopNear}=StoryKit;
   const makeSignMat=StoryKit.signPainter();
   const roomStage=StoryKit.indoor();
@@ -109,7 +109,7 @@ function createChapter910SailFinale(services){
       a.state='slip';a.slipT=2.4;
       a.bubble={txt:'卫星直播信号锁死了！全球十亿人都在看坦克踩屎漂移！！',life:4.5,max:4.5};
     }
-    PURSUIT.record('satire','liveHijack',{at:{x:mx,z:mz},asset:{quote:[50000,'退役防暴坦克踩屎原地漂移全球直播']}});
+    Claims.record('satire','liveHijack',{at:{x:mx,z:mz},asset:{quote:[50000,'退役防暴坦克踩屎原地漂移全球直播']}});
     {
       TideStory.onAction('liveHijack',mx*T,mz*T,0,{camera:true});
       TideStory.pushNews('全球奇观：潮湾保险特雇防暴坦克踩屎原地漂移！','潮湾保险董事长与法务总监正躲在【白帆之门 F2】召开最终绝密董事会！',7.2);
@@ -225,7 +225,7 @@ function createChapter910SailFinale(services){
       if(!a||a.dead)continue;
       a.bubble={txt:a.name==='策展大师'?'神作！！《零赔付的凝视》！当场拍出八百万天价！！':'我出八百万买下这坨艺术史奇迹！！',life:4.8,max:4.8};
     }
-    PURSUIT.record('satire','artSwap',{at:{x:mx,z:mz},asset:{quote:[45000,'海风美术馆空白画布变《零赔付的凝视》拍出八百万']}});
+    Claims.record('satire','artSwap',{at:{x:mx,z:mz},asset:{quote:[45000,'海风美术馆空白画布变《零赔付的凝视》拍出八百万']}});
     {
       TideStory.onAction('artSwap',mx*T,mz*T,0,{camera:true});
       TideStory.onAction('modernArt',mx*T,mz*T,0,{camera:true});
@@ -255,7 +255,7 @@ function createChapter910SailFinale(services){
       a.state='slip';a.slipT=3.0;
       a.bubble={txt:a.name==='法务总监'?'完了！！快锁死帆影码头潮声号、白帆机场 T1 和东北角核电站红按钮！！':'绝不能让它碰到那三座终极禁地！！',life:5.2,max:5.2};
     }
-    PURSUIT.record('satire','buildingCollapse',{at:{x:mx,z:mz},asset:{quote:[60000,'白帆之门最终董事会崩盘 · 纯金零赔付巨印粉碎']}});
+    Claims.record('satire','buildingCollapse',{at:{x:mx,z:mz},asset:{quote:[60000,'白帆之门最终董事会崩盘 · 纯金零赔付巨印粉碎']}});
     {
       TideStory.state.martialActive=true;
       TideStory.state.chapter=11;

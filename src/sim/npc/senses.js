@@ -1,6 +1,6 @@
 // Observations belong to the grid where they happened. A route to a sound or
 // last sighting never reads the player's new coordinates.
-const Senses=(()=>{
+function pursuitSenses(world){
   let memory,signals,serial;
   function reset(){memory=new WeakMap();signals=[];serial=0;}
   function mind(a){
@@ -13,15 +13,15 @@ const Senses=(()=>{
     return m;
   }
   function noise(x,y,power,kind='sound'){
-    if(!G.pursuit||!G.running||!G3.started||G.over||power<=0||!Number.isFinite(x+y)||
-      G.inPipe||rat.deck||BAYRAIL.active()||rat.stairway||G.inBuilding?.riding||
-      (typeof TideSewer!=='undefined'&&TideSewer.active()))return;
+    if(!G.pursuit||!G.running||!world.started()||G.over||power<=0||!Number.isFinite(x+y)||
+      G.inPipe||rat.deck||world.rail()||rat.stairway||G.inBuilding?.riding||
+      world.sewer())return;
     const reach=Math.min(16,1.1+power*.36)*TILE;
     signals.push({x,y,kind,id:++serial,reach,t:G.t,grid:MAP[G.floor].grid});
     if(signals.length>18)signals.shift();
   }
   function steps(sp){
-    if(G.inHole||rat.hidden>0||Capture.active())return;
+    if(G.inHole||rat.hidden>0||world.capturing())return;
     const power=rat.sprinting||sp>CFG.ratSpeed*1.18?12:rat.hero==='rat'?1.25:rat.hero==='hamster'?3.2:5;
     noise(rat.x,rat.y,power*(G.evt?.noise??1)*(G.quietT>0?.45:1),'steps');
   }
@@ -40,9 +40,9 @@ const Senses=(()=>{
     return best;
   }
   function sees(a,d,human=false){
-    if(G.inHole||G.inPipe||rat.hidden>0||rat.inv>0||a.floor!==G.floor||(typeof TideSewer!=='undefined'&&TideSewer.active()))return false;
+    if(G.inHole||G.inPipe||rat.hidden>0||rat.inv>0||a.floor!==G.floor||world.sewer())return false;
     const chase=a.state==='chase'||!!a.attack,light=G.lampGlow>.35||G.tvT>0||G.lampBoost>0;
-    const earlyCat=!human&&typeof TideStory!=='undefined'&&TideStory.isEarlyQuestGrace&&TideStory.isEarlyQuestGrace();
+    const earlyCat=!human&&world.earlyGrace();
     const radius=(human?humanSight(a):a.def.sight*1.44)*(chase?1.35:1)*(G.evt?.mist ? .66 : 1)*
       (light?1.22:1)*(rat.still>1.1&&!light ? .85 : 1)*(rat.hero==='rat'&&!rat.sprinting&&!chase ? .91 : 1)*(earlyCat?.50:1);
     if(d>radius)return false;
@@ -66,7 +66,7 @@ const Senses=(()=>{
   }
   function path(a,goal){
     if(lineOfSight(a.x,a.y,goal.x,goal.y))return [{x:goal.x,y:goal.y}];
-    return findPath(a.x,a.y,goal.x,goal.y,a.floor,false,a.def&&G.pursuit?CITYCATS.forbidden:null,520)||[];
+    return findPath(a.x,a.y,goal.x,goal.y,a.floor,false,a.def&&G.pursuit?world.forbidden:null,520)||[];
   }
   function lead(a,m,spot,kind){
     m.travel={x:spot.x,y:spot.y,kind};
@@ -79,9 +79,9 @@ const Senses=(()=>{
     if(a.state!=='chase'){a.path=[];a.pathT=0;}
   }
   function decoy(c){
-    if(CITYCATS.chasing(c))Assignments.tick('lure');
+    if(world.chasing(c))world.lured();
     memory.delete(c);
-    Evidence.attach(c,null);
+    world.forget(c);
   }
   function investigate(a,dt,human=false){
     const m=mind(a);
@@ -98,7 +98,7 @@ const Senses=(()=>{
     }
     if(!m.travel)return false;
     if(G.t>=m.until){
-      if(m.following)Casebook.event('lost');
+      if(m.following)world.lost();
       m.following=false;m.travel=null;m.last=null;
       a.path=[];a.state='patrol';a.pathT=a.alert=0;
       return false;
@@ -125,7 +125,7 @@ const Senses=(()=>{
   }
   function cat(c,d,dt){
     if(c.state==='lured')return false;
-    const earlyCat=typeof TideStory!=='undefined'&&TideStory.isEarlyQuestGrace&&TideStory.isEarlyQuestGrace();
+    const earlyCat=world.earlyGrace();
     if(c.hunt&&sees(c,d)){sighting(c,mind(c));return true;}
     if(earlyCat&&d>4.8*TILE&&c.state!=='chase')return false;
     investigate(c,dt);
@@ -149,7 +149,7 @@ const Senses=(()=>{
     return false;
   }
   function status(){
-    if(G.inPipe||rat.deck||BAYRAIL.active()||G.over||Capture.active()||(typeof TideSewer!=='undefined'&&TideSewer.active()))return '';
+    if(G.inPipe||rat.deck||world.rail()||G.over||world.capturing()||world.sewer())return '';
     let search='',chase=0;
     for(const a of [...G.cats,...G.pursuit.units]){
       if(a.floor!==G.floor||a.dead||a.stun>0||a.slideT>0||dist(a.x,a.y,rat.x,rat.y)>10*TILE)continue;
@@ -161,4 +161,4 @@ const Senses=(()=>{
   }
   reset();
   return {reset,noise,steps,cat,human,decoy,status,sniff,sees};
-})();
+}

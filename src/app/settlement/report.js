@@ -2,7 +2,6 @@
 const REPORT3 = (function(){
   'use strict';
 
-  const money = n => '¥' + n.toLocaleString('zh-CN');
   const pad = n => String(n).padStart(2, '0');
 
   function statistics(g){
@@ -10,8 +9,8 @@ const REPORT3 = (function(){
     const count = key => p.ledger[key]?.count || 0;
     const direct = (p.directBroken || 0) + (p.directWalls || 0);
     // 当前场景的污物与本局累计产量不同。阁楼、其他建筑楼层和道路碎片不能混入。
-    const onRail = typeof BAYRAIL !== 'undefined' && BAYRAIL.active();
-    const deck = typeof rat !== 'undefined' && rat.deck;
+    const onRail = BAYRAIL.active();
+    const deck = rat.deck;
     const here = onRail ? BAYRAIL.actors().poops : g.poops || [];
     const remaining = onRail && BAYRAIL.onTrack() ? BAYTRACK.stats().stains :
       here.filter(o => !o.debris && o.floor === g.floor &&

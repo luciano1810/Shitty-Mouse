@@ -19,9 +19,9 @@ function npcAvoidFire(n,dt){
     const pool=closest.kind==='car'?['车要炸了，快跑！','离那辆事故车远点！']:
                closest.kind==='peer'?['他着火了，快躲开！','别被烧到了！']:
                ['着火了！快闪开！','好烫，离远点！','着火了，别靠近！'];
-    const txt=pick(pool);
+    const txt=n.role==='dog'?'汪汪！':pick(pool);
     n.bubble={txt,life:2.0,max:2.0};
-    TideSpeech.npc(n,txt,'panic');
+    if(n.role!=='dog')TideSpeech.npc(n,txt,'panic');
   }
   if(n.seatMix>0){
     n.seatMix=Math.max(0,n.seatMix-7.5*dt);
@@ -29,7 +29,7 @@ function npcAvoidFire(n,dt){
   }
   const k=1-Math.exp(-dt*22);
   // 警犬等巡逻单位使用岗位配置，没有行人的 def。
-  const speed=n.def?.speed??PATROL3.roles[n.role]?.speed??90;
+  const speed=n.def?.speed??PursuitRules.speed[n.role]?.speed??90;
   const sp=minD<90?clamp(speed*1.85,132,180):clamp(speed*1.55,108,155);
   n.vx+=(dx*sp-n.vx)*k;
   n.vy+=(dy*sp-n.vy)*k;

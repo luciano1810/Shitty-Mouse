@@ -1,6 +1,6 @@
 function createChapter2Arcade(services){
   'use strict';
-  const {C3,CITYGAME,CL3,CONTACT3,Casebook,EventNPCs,PURSUIT,R3,RIG,StoryKit,StoryRoutes,TideStory,TideWorldSystems,UI3,WorldManager,npcMakeCrowd}=services;
+  const {C3,CITYGAME,CL3,CONTACT3,Casebook,EventNPCs,Claims,R3,RIG,StoryKit,StoryRoutes,TideStory,TideWorldSystems,UI3,WorldManager,npcMakeCrowd}=services;
   const {spawnStreet:spawnUnified,disposeGroup,clearOwner}=StoryKit;
   const T=TILE;
   const PI=Math.PI;
@@ -351,7 +351,7 @@ function createChapter2Arcade(services){
       n.cameraman=true;n.flash=1;
       n.bubble={txt:'哈哈哈哈辟谣主播当场踩屎！听说保险公司派出大喇叭宣传车来洗地了！',life:4.0,max:4.0};
     }
-    PURSUIT.record('satire','ch2Tea',{
+    Claims.record('satire','ch2Tea',{
       at:{x:TEA.x,z:TEA.z},
       asset:{quote:[6800,mode==='airdrop'?'骑楼辟谣直播遭天降空投一坨封神':'骑楼「紧急辟谣」直播间遭特种屎团灭']}
     });
@@ -682,7 +682,7 @@ function createChapter2Arcade(services){
     npcMakeCrowd(van.x,van.y,15*T,'van',0.85);
     G.carSlips=(G.carSlips||0)+1;
 
-    PURSUIT.record('satire','ch2Van',{
+    Claims.record('satire','ch2Van',{
       at:{x:van.x/T,z:van.y/T},
       asset:{quote:[11800,mode==='airdrop'?'洗地宣传车遭空投糊窗当街翻车':'潮湾保险「零鼠患」洗地宣传车踩屎翻车']}
     });
@@ -1478,7 +1478,7 @@ function createChapter2Arcade(services){
       gd.grudge=0;gd.state='slip';gd.slipT=2.0;
       gd.bubble={txt:'完了完了影厅里全拍下来了，我奖金没了！！',life:3.8,max:3.8};
     }
-    PURSUIT.record('satire','ch2Cinema',{
+    Claims.record('satire','ch2Cinema',{
       at:{x:tx/T,z:ty/T},
       asset:{quote:[18500,via==='poop'?'星光影城放映厅镜头遭拉屎投出十米巨鼠':'星光影城放映厅《零鼠患》首映惊现十米巨鼠剪影']}
     });

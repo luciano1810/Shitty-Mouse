@@ -91,7 +91,7 @@ const Satire=(()=>{
     if(billNow&&G.pursuit&&G.running&&!G.over&&G3.started){
       const q=priceOf(key);
       const pos=at&&Number.isFinite(at.x+at.z)?at:{x:rat.x/TILE,z:rat.y/TILE};
-      if(q)PURSUIT.record('satire',key,{at:pos,asset:{quote:q},source:Evidence.active});
+      if(q)Claims.record('satire',key,{at:pos,asset:{quote:q},source:Evidence.active});
     }
   }
   const earn=(id,n)=>Casebook.anecdote(id,n);
@@ -188,7 +188,7 @@ const Satire=(()=>{
     if(G.pursuit&&G.running&&!G.over&&G3.started&&!run.expertBilled){
       run.expertBilled=true;
       const q=priceOf('expert');
-      if(q)PURSUIT.record('satire','expert',{at:{x:root.x,z:root.z},asset:{quote:q},source:p});
+      if(q)Claims.record('satire','expert',{at:{x:root.x,z:root.z},asset:{quote:q},source:p});
     }
     if(root.scope==='street'){
       CITY_NEWS.serial(root.title,root.where);

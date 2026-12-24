@@ -1,6 +1,6 @@
 function createChapter3CBD(services){
   'use strict';
-  const {BAYRAIL,C3,CITYGAME,Chapter2Arcade,EventNPCs,PURSUIT,R3,RIG,StoryKit,StoryRoutes,TideBoard,TideStory,UI3,npcMakeCrowd}=services;
+  const {BAYRAIL,C3,CITYGAME,Chapter2Arcade,EventNPCs,Claims,R3,RIG,StoryKit,StoryRoutes,TideBoard,TideStory,UI3,npcMakeCrowd}=services;
   const {spawnUnified,disposeGroup,clearOwner}=StoryKit;
   const makeSignMat=StoryKit.signPainter({stripe:18,header:62,ink:'#fff9e8',accent:'#ffd65a',baseline:416});
   const roomStage=StoryKit.indoor();
@@ -181,7 +181,7 @@ function createChapter3CBD(services){
       n.cameraman=true;n.flash=1;
       n.bubble={txt:i%2?'八十万大屏剪彩当场翻车！！快拍下来！！':'听副总裁喊，铁港大厦、都会广场和南湾酒店二楼全有活动！',life:4.2,max:4.2};
     }
-    PURSUIT.record('satire','ch3Ribbon',{at:{x:PLAZA.x,z:PLAZA.z},asset:{quote:[14200,'八十万 12 米大屏剪彩红绸遭当众冲断']}});
+    Claims.record('satire','ch3Ribbon',{at:{x:PLAZA.x,z:PLAZA.z},asset:{quote:[14200,'八十万 12 米大屏剪彩红绸遭当众冲断']}});
     TideStory.onAction('streetChaos',x,y,0,{forcedWitness:true,camera:true});
     UI3.toast('剪彩礼炸锅！去铁港大厦、都会广场或南湾酒店二楼继续搅局，再端中央广播塔！','good',4.6);
     return true;
@@ -396,20 +396,20 @@ function createChapter3CBD(services){
 
     if(siteKey==='finance'&&!financeDone){
       financeDone=true;
-      PURSUIT.record('satire','ch3Finance',{at:{x:x/T,z:y/T},asset:{quote:[16800,'铁港大厦路演会遭复印机狂印百份鼠臀 K 线图']}});
+      Claims.record('satire','ch3Finance',{at:{x:x/T,z:y/T},asset:{quote:[16800,'铁港大厦路演会遭复印机狂印百份鼠臀 K 线图']}});
       TideStory.onAction('copy',x,y,0,{forcedWitness:true,camera:true});
     }else if(siteKey==='mall'&&!mallDone){
       mallDone=true;
-      PURSUIT.record('satire','ch3Mall',{at:{x:x/T,z:y/T},asset:{quote:[15400,'都会广场 ¥9,999 防鼠黄金盒快闪展当众翻车']}});
+      Claims.record('satire','ch3Mall',{at:{x:x/T,z:y/T},asset:{quote:[15400,'都会广场 ¥9,999 防鼠黄金盒快闪展当众翻车']}});
       TideStory.onAction('shopping',x,y,0,{forcedWitness:true,camera:true});
     }else if(siteKey==='hotel'&&!hotelDone){
       hotelDone=true;
-      PURSUIT.record('satire','ch3Hotel',{at:{x:x/T,z:y/T},asset:{quote:[21000,'南湾酒店高管零鼠患庆功婚宴蛋糕塔当众崩塌']}});
+      Claims.record('satire','ch3Hotel',{at:{x:x/T,z:y/T},asset:{quote:[21000,'南湾酒店高管零鼠患庆功婚宴蛋糕塔当众崩塌']}});
       TideStory.onAction('wedding',x,y,0,{forcedWitness:true,camera:true});
     }else if(siteKey==='tower'&&!towerDone){
       towerDone=true;
       activeStage=4;
-      PURSUIT.record('satire','ch3Tower',{at:{x:x/T,z:y/T},asset:{quote:[28000,'中央广播塔 12 米大屏总控台遭劫持 · 八十万洗地广告秒变鼠臀特写']}});
+      Claims.record('satire','ch3Tower',{at:{x:x/T,z:y/T},asset:{quote:[28000,'中央广播塔 12 米大屏总控台遭劫持 · 八十万洗地广告秒变鼠臀特写']}});
       TideStory.onAction('liveHijack',x,y,0,{forcedWitness:true,camera:true});
       TideStory.onAction('insSignFlip',x,y,0,{forcedWitness:true,camera:true});
       UI3.toast('八十万 12 米大屏全城翻车！！潮湾保险股价腰斩，已急聘专家团赶赴南边镜湖博物馆！','good',5.0);

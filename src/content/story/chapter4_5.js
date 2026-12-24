@@ -1,6 +1,6 @@
 function createChapter45MirrorMetro(services){
   'use strict';
-  const {BAYRAIL,C3,CITYGAME,EventNPCs,METRO_CATS,PURSUIT,R3,RIG,StoryKit,StoryRoutes,TideStory,UI3}=services;
+  const {BAYRAIL,C3,CITYGAME,EventNPCs,METRO_CATS,Claims,R3,RIG,StoryKit,StoryRoutes,TideStory,UI3}=services;
   const {spawnUnified,clearOwner,pickCenter}=StoryKit;
   const makeSignMat=StoryKit.signPainter({header:66,title:88,caption:48});
   const roomStage=StoryKit.indoor();
@@ -152,15 +152,15 @@ function createChapter45MirrorMetro(services){
 
     if(sk==='museum'&&!museumDone){
       museumDone=true;
-      PURSUIT.record('satire','ch4Museum',{at:{x:x/T,z:y/T},asset:{quote:[24000,'自然博物馆恐龙骨倒塌 · 国际专家当场反水喊赔钱']}});
+      Claims.record('satire','ch4Museum',{at:{x:x/T,z:y/T},asset:{quote:[24000,'自然博物馆恐龙骨倒塌 · 国际专家当场反水喊赔钱']}});
       TideStory.onAction('dinoFossil',x,y,0,{forcedWitness:true,camera:true});
     }else if(sk==='archive'&&!archiveDone){
       archiveDone=true;
-      PURSUIT.record('satire','ch4Archive',{at:{x:x/T,z:y/T},asset:{quote:[19500,'市政档案馆七年虚假零鼠患拒赔底档全面曝光']}});
+      Claims.record('satire','ch4Archive',{at:{x:x/T,z:y/T},asset:{quote:[19500,'市政档案馆七年虚假零鼠患拒赔底档全面曝光']}});
       TideStory.onAction('mirrorChaos',x,y,0,{forcedWitness:true,camera:true});
     }else if(sk==='concert'&&!concertDone){
       concertDone=true;
-      PURSUIT.record('satire','ch4Concert',{at:{x:x/T,z:y/T},asset:{quote:[22000,'城市音乐厅大号喷出臭气交响尾音 · 贵宾团灭']}});
+      Claims.record('satire','ch4Concert',{at:{x:x/T,z:y/T},asset:{quote:[22000,'城市音乐厅大号喷出臭气交响尾音 · 贵宾团灭']}});
       TideStory.onAction('symphonyTuba',x,y,0,{forcedWitness:true,camera:true});
     }
 

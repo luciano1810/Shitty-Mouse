@@ -1,6 +1,6 @@
 function createChapter78PortCape(services){
   'use strict';
-  const {BAYRAIL,C3,CITYGAME,PURSUIT,R3,RIG,StoryKit,StoryRoutes,TideStory,UI3}=services;
+  const {BAYRAIL,C3,CITYGAME,Claims,R3,RIG,StoryKit,StoryRoutes,TideStory,UI3}=services;
   const {spawnUnified,disposeGroup,clearOwner,pickCenter,hasPoopNear}=StoryKit;
   const makeSignMat=StoryKit.signPainter();
   const roomStage=StoryKit.indoor();
@@ -104,7 +104,7 @@ function createChapter78PortCape(services){
       a.flash=1;
       a.bubble={txt:i===0?'天呐！！真是国家一级保护「黄金水鼠」！！立刻护送它去望潮剧院授勋！！':'拍到了！！谁敢动这只国宝鼠就是违法！！',life:4.8,max:4.8};
     }
-    PURSUIT.record('satire','protectedRat',{at:{x:WETLAND.x,z:WETLAND.z},asset:{quote:[24000,'冒充国家一级保护「黄金水鼠」通过生态鉴定']}});
+    Claims.record('satire','protectedRat',{at:{x:WETLAND.x,z:WETLAND.z},asset:{quote:[24000,'冒充国家一级保护「黄金水鼠」通过生态鉴定']}});
     {
       TideStory.state.protectedActive=true;
       TideStory.onAction('protectedRat',WETLAND.x*T,WETLAND.z*T,0,{camera:true});
@@ -281,19 +281,19 @@ function createChapter78PortCape(services){
     if(key==='crab'){
       crabDone=true;
       releaseGuards('帝王蟹全跑出来夹我裤腿了！！救命！！');
-      PURSUIT.record('satire','fishTankBreak',{at:{x:mx,z:mz},asset:{quote:[26000,'东埠港帝王蟹霸权水箱连环爆缸']}});
+      Claims.record('satire','fishTankBreak',{at:{x:mx,z:mz},asset:{quote:[26000,'东埠港帝王蟹霸权水箱连环爆缸']}});
       TideStory.onAction('fishTankBreak',mx*T,mz*T,0,{});
       UI3.toast('帝王蟹水箱爆缸！几十只八千元帝王蟹满地横行！','good',4.0);
     }else if(key==='cryo'){
       cryoDone=true;
       releaseGuards('零下30度结冰了！站不住脚全漂移了！！');
-      PURSUIT.record('satire','cryoFreeze',{at:{x:mx,z:mz},asset:{quote:[28000,'东埠港冷链主阀泄压全仓冰面漂移']}});
+      Claims.record('satire','cryoFreeze',{at:{x:mx,z:mz},asset:{quote:[28000,'东埠港冷链主阀泄压全仓冰面漂移']}});
       TideStory.onAction('cryoFreeze',mx*T,mz*T,0,{});
       UI3.toast('冷链主阀泄压！整个仓库结成溜冰场！','good',4.0);
     }else if(key==='hotel'){
       hotelDone=true;
       releaseGuards('万亿港务合同被盖了鼠王大印！！完了！！');
-      PURSUIT.record('satire','crabAuction',{at:{x:mx,z:mz},asset:{quote:[32000,'东港大酒店万亿港务合同遭鼠王签字作废']}});
+      Claims.record('satire','crabAuction',{at:{x:mx,z:mz},asset:{quote:[32000,'东港大酒店万亿港务合同遭鼠王签字作废']}});
       TideStory.onAction('crabAuction',mx*T,mz*T,0,{});
       UI3.toast('万亿港务签约合同被盖上鼠王大印，全场沸腾！','good',4.2);
     }
@@ -318,7 +318,7 @@ function createChapter78PortCape(services){
     C3.kick(0.24,0.18);
     if(key==='theatre'){
       theatreDone=true;
-      PURSUIT.record('satire','birdMasters',{at:{x:mx,z:mz},asset:{quote:[30000,'望潮剧院国宝「黄金水鼠」授勋礼现场拉屎留念']}});
+      Claims.record('satire','birdMasters',{at:{x:mx,z:mz},asset:{quote:[30000,'望潮剧院国宝「黄金水鼠」授勋礼现场拉屎留念']}});
       TideStory.onAction('birdMasters',mx*T,mz*T,0,{});
       for(const a of roomStage.actors){
         if(!a||a.dead)continue;
@@ -328,7 +328,7 @@ function createChapter78PortCape(services){
     }else if(key==='hotpot'){
       hotpotDone=true;
       activeStage=3;
-      PURSUIT.record('satire','hotpotSpill',{at:{x:mx,z:mz},asset:{quote:[34000,'灯塔酒店生态局与潮湾保险直播对质火锅宴互殴']}});
+      Claims.record('satire','hotpotSpill',{at:{x:mx,z:mz},asset:{quote:[34000,'灯塔酒店生态局与潮湾保险直播对质火锅宴互殴']}});
       {
         TideStory.onAction('hotpotSpill',mx*T,mz*T,0,{});
         TideStory.state.chapter=Math.max(TideStory.state.chapter,9);

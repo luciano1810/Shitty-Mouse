@@ -194,7 +194,7 @@ const BAYTRACK=(function(){
   }
   function breakTrack(f,fromRat){
     faults.push(f);
-    if(suspend(f.line)&&fromRat)PURSUIT.record('rail',null,{at:f.p,indirect:true});
+    if(suspend(f.line)&&fromRat)Claims.record('rail',null,{at:f.p,indirect:true});
   }
   const chance=n=>n<limit?0:Math.min(92,32+20*(n-limit));
   function blast(p,train){
@@ -309,7 +309,7 @@ const BAYTRACK=(function(){
     CITYIMPACT.derail(t,f,{intoGap:true,gap,fromRat:gap.fromRat});
     blast(p,true);
     if(gap.fromRat&&typeof PURSUIT!=='undefined'){
-      PURSUIT.record('train',null,{at:p,indirect:true});
+      Claims.record('train',null,{at:p,indirect:true});
     }
     if(typeof CITY_NEWS!=='undefined'&&CITY_NEWS.breaking){
       CITY_NEWS.breaking(t.line.name+'列车冲入高架断口坠落！',
@@ -579,8 +579,8 @@ const BAYTRACK=(function(){
     CITYIMPACT.derail(t,f);
     hideTrackRange(f.line,f.lane,f.d-f.cutBack,f.d+f.cutAhead);
     blast(p,true);
-    PURSUIT.record('train',null,{at:p});
-    PURSUIT.record('rail',null,{at:p});
+    Claims.record('train',null,{at:p});
+    Claims.record('rail',null,{at:p});
     if(typeof CITY_NEWS!=='undefined'&&CITY_NEWS.breaking){
       CITY_NEWS.breaking(t.line.name+'列车出轨，轨道受损本局停运！',
         '车厢脱离轨道，抢修与理赔人员紧急赶赴现场',{topic:'train',where:t.line.name});

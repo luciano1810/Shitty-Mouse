@@ -70,7 +70,7 @@ function dribble(){
     };
     placePile(drip,false,lift);
     // 同一位置的滴漏会并入旧污渍，只有新增一摊才需要另付清理费。
-    if (G.pursuit) PURSUIT.record('drips');
+    if (G.pursuit) Claims.record('drips');
   }
   G.drips = (G.drips||0) + 1;
   Assignments.tick('drip', 1);

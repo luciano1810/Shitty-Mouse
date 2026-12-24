@@ -1,7 +1,6 @@
 /* 街面岗位用米。先在地图设施旁划定执勤范围，再按需检查附近实物，
    不根据玩家朝向、警戒等级或查询顺序补设岗位。 */
-const PATROL_POSTS=(()=>{
-  'use strict';
+function planPatrolPosts(){
   const city=CITY3D,old=city.LEGACY;
   const publicGround=new Set(['y','c','z','a','=']);
   const publicLots=new Set(['plaza','steps','art','pocketpark','communitygarden',
@@ -29,10 +28,10 @@ const PATROL_POSTS=(()=>{
 
   // 追逐和回岗可穿过普通街道。不能从被打穿的墙进入旧宅、商场或货场。
   function walkable(x,z){
-    if(G.inBuilding || G.floor || !MAP.ground.grid || city.site?.sanctuary(x,z))return false;
+    if(G.inBuilding || G.floor || !MAP.ground.grid || city.site.sanctuary(x,z))return false;
     const i=Math.floor(x),j=Math.floor(z);
     const ch=i<0 || j<0 ? city.fringe.cell(i,j) : MAP.ground.grid[j]?.[i];
-    if(!publicGround.has(ch) || shafts.has(j*stride+i) || city.site?.airfield(x,z))return false;
+    if(!publicGround.has(ch) || shafts.has(j*stride+i) || city.site.airfield(x,z))return false;
     if(i>=0 && j>=0 && i<old.w && j<old.h){
       if(legacyClosed[j*old.w+i])return false;
     }else{
@@ -43,31 +42,12 @@ const PATROL_POSTS=(()=>{
       city.overheadAt(x,z) || city.railMarginAt(x,z) || city.railBedAt(x,z) ||
       city.worksite.contains(x,z,1) || city.worksite.access(x,z));
   }
-  function flyable(x,z){
-    // 机身四周留出净空，防止斜切楼角、越过高架边缘或擦进机场。
-    const pad=.78;
-    if(!walkable(x,z) || STREET_SPACE.clearway(x,z) || city.site?.airfield(x+4,z+4))return false;
-    for(let j=Math.floor(z-pad);j<=Math.floor(z+pad);j++)
-      for(let i=Math.floor(x-pad);i<=Math.floor(x+pad);i++){
-        if(!walkable(i+.5,j+.5) || STREET_SPACE.clearway(i+.5,j+.5))return false;
-      }
-    return !CONTACT3.ready || CONTACT3.airClear(x,z);
-  }
-  function allowed(role,x,z){
-    // 复用街面净空规则，排除实际车道、门扇、站口楼梯及临街泊位。
-    if(!walkable(x,z) || CATPLACES.outdoor(x,z)<0)return false;
-    if(role==='drone')return flyable(x,z);
-    if(role!=='police' && role!=='dog')return false;
-    return !CONTACT3.ready || (!CONTACT3.aiBlocked(Math.floor(x),Math.floor(z),0) &&
-      !CONTACT3.blocked(x*TILE,z*TILE,role==='dog'?24:15,0,role==='police'?1.85:1));
-  }
-
   const side=48,reach=40,maxShift=6;
   const gap={police:22,dog:20,drone:36};
   const bins=new Map(),key=(i,j)=>j*128+i;
   function add(role,x,z,area,radius=maxShift){
     x=Math.floor(x)+.5;z=Math.floor(z)+.5;
-    if(city.site?.airfield(x,z) || city.worksite.contains(x,z,1))return;
+    if(city.site.airfield(x,z) || city.worksite.contains(x,z,1))return;
     const a=Math.floor(x/side),b=Math.floor(z/side);
     // 两端都向对方偏移至候选区边缘时，仍保留岗位间距。
     for(let j=b-1;j<=b+1;j++)for(let i=a-1;i<=a+1;i++){
@@ -126,69 +106,7 @@ const PATROL_POSTS=(()=>{
         add('police',p.x,p.z,'商业街口');
     }
   }
-
-  const offsets=[],adjacent=[[1,0],[0,1],[-1,0],[0,-1]];
-  for(let j=-maxShift;j<=maxShift;j++)for(let i=-maxShift;i<=maxShift;i++){
-    const d=i*i+j*j;
-    if(d<=maxShift*maxShift)offsets.push({i,j,d});
-  }
-  offsets.sort((a,b)=>a.d-b.d);
-  // 每个岗位只规划一次。优先沿街直走，走不通再拐弯，回程重走原路。
-  function patrolRoute(role,x,z){
-    let best=[];
-    const limit=role==='dog'?11:9;
-    for(let start=0;start<4;start++){
-      const route=[{x:x*TILE,y:z*TILE}];
-      let dir=start;
-      while(route.length<=limit){
-        const prev=route[route.length-1];
-        let next=null;
-        for(const turn of route.length===1?[0]:[0,1,3]){
-          const heading=(dir+turn)%4,[dx,dz]=adjacent[heading];
-          const a=prev.x+dx*TILE,b=prev.y+dz*TILE;
-          if(route.some(q=>q.x===a && q.y===b) || !allowed(role,a/TILE,b/TILE))continue;
-          if(isBlockedAt(a,b,12) || isBlockedAt((prev.x+a)/2,(prev.y+b)/2,12) ||
-             (CONTACT3.ready && CONTACT3.blocked((prev.x+a)/2,(prev.y+b)/2,role==='dog'?18:13,0,role==='police'?1.85:1)) ||
-             !lineOfSight(prev.x,prev.y,a,b))continue;
-          next={x:a,y:b};dir=heading;break;
-        }
-        if(!next)break;
-        route.push(next);
-      }
-      if(route.length>best.length)best=route;
-      if(best.length>limit)break;
-    }
-    return best;
-  }
-  function locate(p){
-    const {id,role,area}=p;
-    let fallback=null;
-    for(const {i,j,d} of offsets){
-      if(d>p.radius*p.radius)break;
-      const x=p.x+i,z=p.z+j;
-      if(!allowed(role,x,z))continue;
-      let exits=0;
-      for(const [dx,dz] of adjacent){
-        const a=x+dx,b=z+dz;
-        if(role==='drone'?flyable(a,b):walkable(a,b) &&
-           (!CONTACT3.ready || !CONTACT3.aiBlocked(Math.floor(a),Math.floor(b),0)))exits++;
-      }
-      if(role==='drone'){
-        if(exits>=3)return {id,role,x,z,area};
-      }else if(exits>=2){
-        const route=patrolRoute(role,x,z);
-        if(route.length>=5)return {id,role,x,z,area,route};
-        if(route.length>(fallback?.route.length||1))fallback={id,role,x,z,area,route};
-      }
-    }
-    return fallback;
-  }
-  let grid,ready;
-  function near(x,z){
-    if(G.inBuilding || G.floor || !MAP.ground.grid)return [];
-    if(grid!==MAP.ground.grid || ready!==CONTACT3.ready){
-      bins.clear();grid=MAP.ground.grid;ready=CONTACT3.ready;index();
-    }
+  function near(x,z,visit){
     const out=[],r=reach+maxShift;
     for(let j=Math.floor((z-r)/side);j<=Math.floor((z+r)/side);j++)
       for(let i=Math.floor((x-r)/side);i<=Math.floor((x+r)/side);i++){
@@ -196,12 +114,12 @@ const PATROL_POSTS=(()=>{
         if(!group)continue;
         for(const p of group){
           if((x-p.x)**2+(z-p.z)**2>(reach+p.radius)**2)continue;
-          if(p.post===undefined)p.post=locate(p);
-          const q=p.post;
+          const q=visit(p);
           if(q && (x-q.x)**2+(z-q.z)**2<=reach*reach)out.push(q);
         }
       }
     return out;
   }
-  return {near,allowed,walkable,flyable};
-})();
+  index();
+  return {walkable,near,maxShift};
+}

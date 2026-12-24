@@ -300,18 +300,14 @@ function spawnNPC(kind, tx, ty, opts){
   };
   look.takeaway=kind==='commuter'&&!phone&&!hasUmb&&(prop==='none'||prop==='briefcase'&&look.hand==='left');
   look.sig = npcLookKey(look);
-
   return {
+    ...humanCondition(),
     kind, kindName: def.name, def, persona, look, floor: 0,
     seed,
     name: pickNpcRealName(kind, look, pk, rng),
     x: tx*TILE + TILE/2, y: ty*TILE + TILE/2,
     vx:0, vy:0, ang: rnd(0, TAU),
     state: 'walk', t: 0,
-    fear: 0,                 // 0..1，越怕越乱
-    mood: 0,                 // 0 平静 / 1 注意 / 2 慌 / 3 崩
-    grudge: 0,               // 0..3 记仇
-    bubble: null,
     path: [], pathT: 0,
     // 视线、短时记忆和动作提示随本人保留，远近模型切换不能重置这些值。
     attention:0, lookAngle:0, lookDown:0, evidence:0, seenT:0, seesRat:false,
@@ -320,16 +316,28 @@ function spawnNPC(kind, tx, ty, opts){
     bob: rnd(0, TAU),
     carry: pick(['cheese','milk','chili','chili','banana','banana','soda','soda','durian','durian','glow','coffee','rice','fish','rainbow','ice']),
     carries: true, dropped: false,
-    reactCd: 0, stolen: 0,
-    slipVx:0, slipVy:0, slipT: 0,
-    dead: false, deadT: 0, deathAng: 0, deathKind: '',
-    culpritT: 0,             // 这期间被撞算玩家的
+    stolen:0,
     watchPt: null, watchT: 0, photoT: 0, flash: 0,
     crossT: 0, crossDir: null, crossCd: rnd(3, 12), crossWait: 0, lookBoth: 0,
     mopTarget: null, mopT: 0,
-    kickCd: 0,
     sayCd: 0,
     home: { x: tx, y: ty },
+    shelter: null, shelterT: 0, shelterCd: rnd(2, 8),
+  };
+}
+
+// 新行人和复岗的警员从相同的受击、天气和起身状态开始。
+function humanCondition(){
+  return {
+    fear: 0,                 // 0..1，越怕越乱
+    mood: 0,                 // 0 平静 / 1 注意 / 2 慌 / 3 崩
+    grudge: 0,               // 0..3 记仇
+    bubble: null,
+    reactCd:0,
+    slipVx:0, slipVy:0, slipT: 0,
+    dead: false, deadT: 0, deathAng: 0, deathKind: '',
+    culpritT: 0,             // 这期间被撞算玩家的
+    kickCd: 0,
 
     /* ---- 天气反应（rig 读这些字段摆姿态） ---- */
     wet: 0,                  // 0..1 衣服湿透程度
@@ -341,7 +349,6 @@ function spawnNPC(kind, tx, ty, opts){
     cover: 0,                // 0..1 捂口鼻
     squint: 0,               // 0..1 眯眼
     wxType: 'clear',
-    shelter: null, shelterT: 0, shelterCd: rnd(2, 8),
     windLean: 0,
 
     /* ---- 火 / 爆炸（CX 与 rig 都读这些字段） ---- */

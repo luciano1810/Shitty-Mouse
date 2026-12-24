@@ -318,7 +318,7 @@ const CITYIMPACT=(function(){
   }
   function wreckCar(fromRat,asset,at,indirect=false){
     G.carCrashes++;Assignments.tick('carcrash',1);
-    if(fromRat)PURSUIT.record('carCrashes',null,{indirect,asset,at});
+    if(fromRat)Claims.record('carCrashes',null,{indirect,asset,at});
   }
   function registerWreck(p,yaw,kind,len,wid){
     const wreck={x:p.x,z:p.z,base:p.y,scope:'street',kind,len,wid,yaw,exploded:true};

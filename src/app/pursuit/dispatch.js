@@ -39,7 +39,7 @@ const Reinforcements=(()=>{
       const x = (cell.x+.5)*TILE, y = (cell.y+.5)*TILE;
       const d = dist(target.x,target.y,x,y);
       if (d < 3*TILE || isBlockedAt(x,y,12) || p.units.some(u => dist(x,y,u.x,u.y)<1.4*TILE)) continue;
-      if (location(x,y)!==area || actorInView(x,y))continue;
+      if (location(x,y)!==area || actorInView(x,y)||!NpcSafety.canStand({x,y,floor:G.floor}))continue;
       if (area==='street' && (onRoad(x,y) || STREET_SPACE.clearway(x/TILE,y/TILE)))continue;
       const value = -Math.abs(d/TILE-8) + 1.8*Math.cos(Math.atan2(y-rat.y,x-rat.x)-angle)
         - (onRoad(x,y) ? 1 : 0) - .12*cell.steps;

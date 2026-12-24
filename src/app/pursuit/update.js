@@ -5,28 +5,12 @@ const PURSUIT=(()=>{
   const {attack,windup}=PursuitCombat;
   const {dispatch}=Reinforcements;
   const unlocked=role=>PursuitRules.unlocked(G.pursuit,role);
-  const chase=createPursuitWalk({TILE,rat,G,dist,npcClearPath:(a,b)=>npcClearPath(a,b),resolveTile,humanStride,
+  const walking=createPursuitWalk({
+    npcClearPath:(actor,target)=>npcClearPath(actor,target),finishStep:(u,x,y)=>NpcSafety.finishStep(u,x,y),
     route:u=>CITYCATS.humanRoute(u),
     forbidden:(x,z)=>CITY3D.isSea(x,z)||CITY3D.railBedAt(x,z)
   });
-  // 旧城未配置耐久的物件沿用原来的冲撞次数，调价不改变手感。
-  const sturdy = new Set(['desk','sofa','wardrobe','cabinet','tv','fridge','washer','tree','hydrant',
-    'freezer','vending','trafficlight','parkedcar','parkedcar2','container','bus','forklift','truck',
-    'boxcar','building','beacon','gantry','transformer','turnstile','lamp']);
-  function reset(){
-    G.pursuit=PursuitRules.fresh();
-    for (const m of [MAP.ground, MAP.attic]){
-      for (const o of m.objs){
-        if(['hole','stairs','pipe','sewer','elevator','manhole','parkingline','pond','pitmark','sand'].includes(o.kind)){
-          o.breakable=false;
-          continue;
-        }
-        if(o.breakable && o.hp>0 && o.hp<999)continue;
-        o.breakable=true;
-        o.maxHp=o.hp=sturdy.has(o.kind) ? 4 : 2;
-      }
-    }
-  }
+  function reset(){G.pursuit=PursuitRules.fresh();}
   function slip(u){
     const poo=stepOnPoop(u);
     if(!poo)return false;
@@ -90,7 +74,7 @@ const PURSUIT=(()=>{
     const hidden=rat.bayTunnel || G.inPipe || G.inHole || rat.hidden>0 || TideSewer.active();
     if(hidden)p.response=null;
     if(map && !hidden && !Capture.active())p.spawnIn=Math.max(0,p.spawnIn-dt);
-    PATROL3.update(p,dt,!!map && !G.inBuilding && !G.floor,hidden);
+    const handedOver=PATROL3.update(p,dt,!!map && !G.inBuilding && !G.floor,hidden);
     if (!map || G.inPipe || Capture.active() || TideSewer.active()){
       for (const u of p.units){
         if (u.slipT>0 || NpcRoster.incapacitated(u) || u.attack?.hit && Capture.active()) continue;
@@ -106,7 +90,7 @@ const PURSUIT=(()=>{
     p.nextAttack-=dt;
     for (let i=p.units.length-1;i>=0;i--){
       const u=p.units[i], def=speed[u.role], d=dist(u.x,u.y,rat.x,rat.y);
-      if(u.jetLift)continue;
+      if(u.jetLift||u===handedOver)continue;
       if(u.dead || (u.role==='police' && NpcRoster.incapacitated(u))){
         u.attack=null;u.engaged=false;
         p.units.splice(i,1);
@@ -132,6 +116,11 @@ const PURSUIT=(()=>{
       if(u.duty && PATROL3.recoil(u,dt))continue;
       u.activity=null;
       if(G.inHole||rat.hidden>0)u.attack=null;
+      if(!u.attack && !u.altitude && !isTank && npcAvoidFire(u,dt)){
+        if(u.duty)PATROL3.evade(u,dt);
+        else walking.evade(u,dt,def);
+        continue;
+      }
       if(!u.attack && Antics.inspect(u,dt))continue;
       const clear=u.duty?!hidden&&d<def.sight*TILE&&PATROL3.sees(u):
         isTank?tankSees(u,d):u.attack?Senses.sees(u,d,true):Senses.human(u,d,dt);
@@ -155,7 +144,7 @@ const PURSUIT=(()=>{
       } else if(isTank){
         chaseTank(u,def,dt,clear,d);
       } else {
-        chase(u,def,dt,clear,d);
+        walking.chase(u,def,dt,clear,d);
         if (clear && d<def.range) u.ang=Math.atan2(rat.y-u.y,rat.x-u.x);
       }
     }

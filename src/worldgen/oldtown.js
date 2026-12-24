@@ -130,7 +130,7 @@ function buildGround(){
   }
 
   MAP.ground.grid = g;
-  MAP.ground.objs = CITY_OBJS;
+  MAP.ground.objs = prepareDurability(CITY_OBJS);
   makeFree('ground');
 }
 
@@ -247,7 +247,7 @@ function buildAttic(){
   ATTIC_OBJS.length = 0;
   OldTownBuildings.stamp(blankGrid(),OldTownBuildings.home,1);
   MAP.attic.grid = ATTIC_GRID.slice();
-  MAP.attic.objs = ATTIC_OBJS;
+  MAP.attic.objs = prepareDurability(ATTIC_OBJS);
   makeFree('attic');
 }
 

@@ -1,5 +1,5 @@
-// 只对增援的步行追兵执行。寻路、碰撞和步态查询由当前场所提供。
-function createPursuitWalk({TILE,rat,G,dist,npcClearPath,route,resolveTile,forbidden,humanStride}){
+// 增援的步行追兵在同一条移动路径上追踪或避险，使用碰撞后的实际步幅。
+function createPursuitWalk({npcClearPath,route,forbidden,finishStep}){
   const {stand:stop}=PursuitRules;
   function chase(u, def, dt, clear, d){
     if(clear)u.state = 'chase';
@@ -36,19 +36,26 @@ function createPursuitWalk({TILE,rat,G,dist,npcClearPath,route,resolveTile,forbi
     const factor=clear?1:(u.state==='search'?.72:.48);
     const k=factor*def.speed/Math.max(1,Math.hypot(dx,dy)),response=1-Math.exp(-dt*13);
     u.vx+=(dx*k-u.vx)*response;u.vy+=(dy*k-u.vy)*response;
+    step(u,dt,def,dx,dy,response);
+  }
+  function evade(u,dt,def){
+    step(u,dt,def,u.vx,u.vy,1);
+  }
+  function step(u,dt,def,dx,dy,response){
     const px=u.x, py=u.y;
     u.x += u.vx*dt; u.y += u.vy*dt;
     resolveTile(u,12,px,py);
     if(!G.inBuilding && !G.floor && forbidden(u.x/TILE,u.y/TILE)){
       u.x=px; u.y=py;
     }
+    finishStep(u,px,py);
     const distance=dist(px,py,u.x,u.y);
     u.stuck=distance<def.speed*dt*.2?u.stuck+dt:0;
-    u.walkSpeed=dt?distance/dt:0;
+    u.walkSpeed=distance/dt;
     humanStride(u,distance/TILE,dt);
     const angle=Math.atan2(dy,dx)-u.ang;
     u.ang+=Math.atan2(Math.sin(angle),Math.cos(angle))*response;
     u.bob=u.stepPhase||0;
   }
-  return chase;
+  return {chase,evade};
 }

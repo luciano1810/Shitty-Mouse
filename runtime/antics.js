@@ -114,7 +114,7 @@ const Antics=(()=>{
       b.slipCd=1.3;b.cleanPaw=false;
       b.ratIncidentUntil=Math.max(c.ratIncidentUntil||0,G.t+.55);
       Evidence.attach(b,c);Mischief.beginSlide(b,c);
-      const fee=PURSUIT.record('catSlips',null,{source:b,at:{x:b.x/TILE,z:b.y/TILE}});
+      const fee=Claims.record('catSlips',null,{source:b,at:{x:b.x/TILE,z:b.y/TILE}});
       popText(b.x,b.y-28,'猫撞猫 x'+(n+1)+(fee?' +¥'+fee:''),'#fff2b7',19);
       c.stun=Math.max(c.stun,1.52);b.stun=1.45;
       b.hissAt=c.hissAt=G.t+.78;b.rival=c;c.rival=b;

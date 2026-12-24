@@ -3,7 +3,7 @@ const storyScenes={};
 const TideStory=createStory({chapters:storyScenes,StoryKit,StoryRoutes,archive:StoryArchive,
   TideBoard,BAYRAIL,CITYUI,UI3,breaking:CITY_NEWS.breaking,Senses});
 
-const stageServices={C3,CITYGAME,PURSUIT,R3,RIG,StoryKit,TideStory,UI3,StoryRoutes,BAYRAIL};
+const stageServices={C3,CITYGAME,Claims,R3,RIG,StoryKit,TideStory,UI3,StoryRoutes,BAYRAIL};
 const PressConference=createPressConference({...stageServices,TideBoard});
 StoryKit.register(PressConference,{kinds:['pressConference'],priority:5,marker:false});
 

@@ -91,7 +91,14 @@
     const m=PURSUIT_ART.create(u);
     const warning=m.group.getObjectByName('pursuit-warning');
     m.update(u,dt);assert.ok(!warning.visible);
-    for(let i=0;i<70 && !u.attack;i++)tick();
+    for(let i=0;i<70 && !u.attack;i++){
+      const {x,y,engaged}=u;
+      tick();
+      if(!engaged && u.engaged){
+        const speed=role==='dog'?78:role==='police'?55:105;
+        assert.ok(Math.hypot(u.x-x,u.y-y)<=speed*dt+1e-6,role+' 执勤交接帧不能再追一步');
+      }
+    }
     assert.equal(p.units[0],u);
     assert.equal(u.attack?.phase,'windup');
     assert.equal(HUD.fields.notice[0],def.warning);

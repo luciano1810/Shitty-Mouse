@@ -1,6 +1,6 @@
 function createPressConference(services){
   'use strict';
-  const {C3,CITYGAME,PURSUIT,R3,RIG,StoryKit,TideBoard,TideStory}=services;
+  const {C3,CITYGAME,Claims,R3,RIG,StoryKit,TideBoard,TideStory}=services;
   const {spawnStreet:spawnUnified,disposeGroup,clearOwner}=StoryKit;
   const T=TILE;
   const PI=Math.PI;
@@ -368,7 +368,7 @@ function createPressConference(services){
     }
 
     // 5. 正式记一笔高光定损（符合潮湾荒诞黑色幽默）
-    PURSUIT.record('satire','pressReveal',{at:{x:p.podiumX,z:p.podiumZ},asset:{quote:[28000,'澄清发布会遭 SHITTY MOUSE 抢占话筒']}});
+    Claims.record('satire','pressReveal',{at:{x:p.podiumX,z:p.podiumZ},asset:{quote:[28000,'澄清发布会遭 SHITTY MOUSE 抢占话筒']}});
     return true;
   }
 

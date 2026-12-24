@@ -61,7 +61,7 @@ const Mischief=(()=>{
     // One cleaning job per object per run, including after leaving and returning.
     if(used.has(id))return;
     used.add(id);
-    const fee=PURSUIT.record(key,null,{source:p});
+    const fee=Claims.record(key,null,{source:p});
     const at={x:u,z:v,y:base()+.42,base:base(),scope:WorldManager.layer()};
     let text;
     if(key==='flush'){
@@ -146,7 +146,7 @@ const Mischief=(()=>{
     }
     c.slideVX*=.76;c.slideVY*=.76;
     Evidence.attach(n,c);beginSlide(n,c);
-    const fee=PURSUIT.record('catTrip',null,{source:n});
+    const fee=Claims.record('catTrip',null,{source:n});
     const tag=c._bowlHits>1?'猫保龄球 x'+c._bowlHits+' +¥'+fee:'猫撞倒人 +¥'+fee;
     popText(n.x,n.y-30,tag,'#ffe39d',c._bowlHits>1?22:18);
     burst(n.x,n.y,10,'#ffe39d',165);sfx.npcSlip();
@@ -181,7 +181,7 @@ const Mischief=(()=>{
         else if(o.houseId!==undefined){o.torch=.2;}
         else{npcEndMeeting(o);npcDropFood(o,12);npcSay(o,'slip',true);o.culpritT=Math.max(o.culpritT||0,9);o.fear=1.2;}
         Evidence.attach(o,n);beginSlide(o,n);
-        const fee=PURSUIT.record(o.role||o.houseId!==undefined?'ownerSlips':'npcSlips',null,{source:o,at:{x:o.x/TILE,z:o.y/TILE,base:deck}});
+        const fee=Claims.record(o.role||o.houseId!==undefined?'ownerSlips':'npcSlips',null,{source:o,at:{x:o.x/TILE,z:o.y/TILE,base:deck}});
         popText(o.x,o.y-36,'连环保龄球 x'+(nextChain+1)+(fee?' +¥'+fee:''),'#ffd166',22);
         burst(o.x,o.y,12,'#ffe39d',190);sfx.chain(Math.min(8,nextChain+2));
         G.hitStop=Math.max(G.hitStop,.032);
@@ -195,7 +195,7 @@ const Mischief=(()=>{
         c.slideVX=dx*clamp(speed*.95,210,440);c.slideVY=dz*clamp(speed*.95,210,440);
         c.slideT=.55;c.vx=c.vy=0;c.state='patrol';c.path=[];c.stun=1.2;c.ratIncidentUntil=G.t+.9;
         Evidence.attach(c,n);beginSlide(c,n);
-        const fee=PURSUIT.record('catSlips',null,{source:c,at:{x:c.x/TILE,z:c.y/TILE,base:deck}});
+        const fee=Claims.record('catSlips',null,{source:c,at:{x:c.x/TILE,z:c.y/TILE,base:deck}});
         popText(c.x,c.y-30,'连撞飞猫'+(fee?' +¥'+fee:''),'#ffe39d',20);
         burst(c.x,c.y,10,'#fff2b7',170);sfx.catHit();
         n.slipVx*=.75;n.slipVy*=.75;

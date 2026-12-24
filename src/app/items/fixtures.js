@@ -156,7 +156,7 @@ const CityFixtures=(()=>{
       addNoise(15,x,y);
       return;
     }
-    if(type==='cone')PURSUIT.record('cleanup');
+    if(type==='cone')Claims.record('cleanup');
     addNoise(22,x,y);
     for(const n of G.npcs){
       if(!n.dead&&dist(n.x,n.y,x,y)<135&&lineOfSight(x,y,n.x,n.y))npcStartle(n,1);

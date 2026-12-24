@@ -1,6 +1,6 @@
 function createOpeningScene(services){
   'use strict';
-  const {C3,CITYGAME,PURSUIT,R3,RIG,StoryKit,TideStory,UI3,WorldManager,npcMakeCrowd,startArcade}=services;
+  const {C3,CITYGAME,Claims,R3,RIG,StoryKit,TideStory,UI3,WorldManager,npcMakeCrowd,startArcade}=services;
   const {spawnStreet:spawnUnified,disposeGroup,clearOwner}=StoryKit;
   const T=TILE;
   const PI=Math.PI;
@@ -519,7 +519,7 @@ function createOpeningScene(services){
 
     // 3. 掉落赠品零食 + 正式记账 + 上报真实目击到主线因果引擎！
     ItemStore.gift('cheese',(BOOTH.x+0.6)*T,(BOOTH.z-0.45)*T,0);
-    PURSUIT.record('satire','openingBooth',{at:{x:BOOTH.x,z:BOOTH.z},asset:{quote:[3200,'老街「零鼠患」地推摊遭掀翻']}});
+    Claims.record('satire','openingBooth',{at:{x:BOOTH.x,z:BOOTH.z},asset:{quote:[3200,'老街「零鼠患」地推摊遭掀翻']}});
     TideStory.onAction('openingBooth',bx,bz,0,{forcedWitness:true,camera:true});
     tutDone.booth=true;
     return true;
@@ -556,7 +556,7 @@ function createOpeningScene(services){
       n.cameraman=true;n.flash=1;
       n.bubble={txt:'全拍下来了！！东边骑楼和中央站 12 米大屏马上要炸锅了！！',life:4.0,max:4.0};
     }
-    PURSUIT.record('satire','eastPlaza',{at:{x:EAST_PLAZA.x,z:EAST_PLAZA.z},asset:{quote:[12800,'老城查勘点档案箱遭当众踢翻']}});
+    Claims.record('satire','eastPlaza',{at:{x:EAST_PLAZA.x,z:EAST_PLAZA.z},asset:{quote:[12800,'老城查勘点档案箱遭当众踢翻']}});
     TideStory.onAction('eastPlaza',px,pz,0,{forcedWitness:true,camera:true});
     startArcade(adjuster);
     UI3.toast('老城防线彻底崩溃！追着逃跑的查勘组长杀进东边骑楼街市！','good',4.2);

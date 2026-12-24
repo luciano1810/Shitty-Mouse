@@ -52,7 +52,7 @@ const Evidence=(()=>{
   function record(key,kind,amount,source,at,indirect,asset){
     const baseLabel = key==='satire'
       ? (asset?.quote?.[1] || (typeof Satire!=='undefined' && Satire.priceOf?.(kind)?.[1]) || '特色附加理赔')
-      : (key==='broken'&&names[kind]?names[kind]+'损坏':(PURSUIT.rates[key]?.[1]||'专项理赔'));
+      : (key==='broken'&&names[kind]?names[kind]+'损坏':(VALUATION3.rates[key]?.[1]||'专项理赔'));
     const label=(indirect?'连带':'')+baseLabel;
     const root=of(source)||active||begin('single',label,null,at);
     root.total+=amount;root.count++;accounted+=amount;
