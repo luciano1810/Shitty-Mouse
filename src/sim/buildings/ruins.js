@@ -21,7 +21,11 @@ function ruinStructure(b,x,z,yaw,base,direction){
     const o={id,site:b.id,name,type,family:'ruin',scope:'street',broken:false,fragments:[],
       x:wx,z:wz,w:width,d:depth,low:base+low,top:base+top,yaw:angle+turn,rise};
     o.solidShape=ContactMath.shape(o,wx,wz,width,depth,o.low,o.top,o.yaw,false);
-    if(type==='stonePile'||type==='stoneSlab')o.edges=fracturedEdges(o,random);
+    if(type==='stonePile'||type==='stoneSlab'){
+      const fracture=CityMath.mulberry32(CityMath.hashStr(id+'|section'));
+      o.crushed=type==='stonePile'&&(name==='mass'||name!=='crown'&&fracture()<.63);
+      o.edges=fracturedEdges(o,fracture);
+    }
     parts.push(o);
     return o;
   }
@@ -66,33 +70,35 @@ function ruinStructure(b,x,z,yaw,base,direction){
 
   // 主堆的高端朝向倾倒方向。上面斜插的断板依靠主堆，失去支撑时随之解体。
   const massX=-side*(halfW+gap)*.5,massZ=-halfD*.49;
-  const mw=min(9,space*.76),md=min(9.6,halfD*.72);
-  const main=part('mass','stonePile',massX,massZ,mw,md,0,height*.8,PI+between(-.23,.23),height*between(.31,.64));
+  const mw=min(12,space*.87),md=min(12,halfD*.84);
+  const peak=min(height,mw*1.33,md*1.08);
+  const main=part('mass','stonePile',massX,massZ,mw,md,0,peak*.86,PI+between(-.14,.14));
   const crown=part('crown','stonePile',massX+mw*between(-.12,.12),massZ+md*between(-.08,.18),
-    mw*between(.46,.74),md*between(.64,.86),0,height*between(.98,1.21),PI+between(-.66,.66),height*.72);
+    mw*between(.61,.79),md*between(.67,.89),0,peak*between(.94,1.11),PI+between(-.68,.68),peak*.62);
   crown.supportedBy=[main];
 
   // 将其余断板散落在结构空档。留出梁洞前后、坡脚和断墙窗口，破碎面允许交搭。
   const keep=[ramp,landing,slab],placed=[main];
   const opening={x:x+cos(angle)*wallX+sin(angle)*wallZ,z:z-sin(angle)*wallX+cos(angle)*wallZ,
     w:bay,d:wallD,yaw:angle+turn};
-  const near=(a,u,v,width,depth,turn,pad)=>{
+  const near=(a,u,v,width,depth,turn,pad=0,k=1)=>{
     const dx=a.x-x,dz=a.z-z;
     return ContactMath.overlap(cos(angle)*dx-sin(angle)*dz,sin(angle)*dx+cos(angle)*dz,
-      a.d+pad,a.w+pad,a.yaw-angle,u,v,depth,width,turn);
+      a.d*k+pad,a.w*k+pad,a.yaw-angle,u,v,depth*k,width*k,turn);
   };
-  const count=min(22,Math.round(3+w*d/64+high*.063));
-  for(let i=0,tries=0;i<count&&tries<count*14;tries++){
-    const size=min(w,d,22)*between(.084,.249);
-    const width=size*between(.61,1.16),depth=size*between(.79,1.47);
+  // 先压下数块宽跨的重楼板，再填入低矮碎堆。高层挤压更重，厂房的跨距更大。
+  const count=min(30,Math.round(5+w*d/41+min(high,50)*.092));
+  const spread=frame?1.18:1;
+  for(let i=0,tries=0;i<count&&tries<count*12;tries++){
+    const size=min(w,d,26)*between(.11,.28)*spread*(tries<12?1.35:tries>count*3?.55:1);
+    const width=size*between(.61,1.15),depth=size*between(.81,1.47);
     const turn=between(-PI,PI);
     const rx=halfW-(abs(cos(turn))*width+abs(sin(turn))*depth)*.5;
     const rz=halfD-(abs(sin(turn))*width+abs(cos(turn))*depth)*.5;
     const u=between(-rx,rx),v=between(-rz,rz);
-    if(keep.some(o=>near(o,u,v,width,depth,turn,o===slab?1.32:.38))||
-       near(opening,u,v,width,depth,turn,.43)||
-       placed.some(o=>near(o,u,v,width*.35,depth*.35,turn,.02)))continue;
-    const h=min(height*between(.24,.93),size*between(.36,1.19));
+    if(rx<=0||rz<=0||keep.some(o=>near(o,u,v,width,depth,turn,o===slab?1.38:.78))||
+       near(opening,u,v,width,depth,turn,.64)||placed.some(o=>near(o,u,v,width,depth,turn,0,.48)))continue;
+    const h=min(height*between(.28,.99),size*between(.44,1.14));
     placed.push(part('slab'+i++,'stonePile',u,v,width,depth,0,h,turn,h*between(.42,.92)));
   }
   return site;
@@ -102,17 +108,27 @@ function ruinStructure(b,x,z,yaw,base,direction){
 function fracturedEdges(o,rand){
   const pile=o.type==='stonePile',half=o.w*.5;
   const n=clamp(Math.ceil(o.d/.56),4,13),edges=[];
-  const a=pile?rand()*.38:.07,b=pile?rand()*.46:.08;
+  const a=pile?rand()*.55:.07,b=pile?rand()*.7:.08;
+  const crest=Math.round((.31+.34*rand())*n);
   for(let i=0;i<=n;i++){
     const k=i/n,v=(k-.5)*o.d;
     const taper=a*Math.max(0,1-k*3)+b*Math.max(0,k*3-2);
-    const offset=()=>half*(1-taper-rand()*(pile?.216:.067));
-    edges.push({v,left:-offset(),right:offset()});
+    const offset=()=>half*(1-taper-rand()*(pile?.26:.067));
+    const edge={v,left:-offset(),right:offset()};
+    if(o.crushed){
+      const climb=i<=crest?i/crest:(n-i)/(n-crest);
+      const fraction=i===crest?1:(.17+.83*climb)*(.63+rand()*.32);
+      edge.y=o.low+fraction*(o.top-o.low);
+    }else edge.y=o.top-o.rise*k;
+    edges.push(edge);
   }
   return edges;
 }
 function rubbleHeight(o,v){
-  return o.top-o.rise*clamp(.5+v/o.d,0,1);
+  const k=clamp(.5+v/o.d,0,1);
+  if(!o.crushed)return o.top-o.rise*k;
+  const t=k*(o.edges.length-1),i=Math.min(Math.floor(t),o.edges.length-2);
+  return CityMath.lerp(o.edges[i].y,o.edges[i+1].y,t-i);
 }
 
 function ruinContacts({Grid,key}){
@@ -123,14 +139,16 @@ function ruinContacts({Grid,key}){
     // 薄板相邻阶差小于步高。大堆只需要分割到各个真实断口。
     for(let i=1;i<o.edges.length;i++){
       const a=o.edges[i-1],e=o.edges[i];
-      const n=o.type==='stoneSlab'?Math.max(1,Math.ceil((e.v-a.v)*o.rise/o.d/.052)):1;
-      for(let j=0;j<n;j++){
-        const k=(j+.5)/n,v=CityMath.lerp(a.v,e.v,k);
-        const left=CityMath.lerp(a.left,e.left,k),right=CityMath.lerp(a.right,e.right,k),u=(left+right)*.5;
-        const box=ContactMath.shape(o,b.x+u*b.c+v*b.s,b.z-u*b.s+v*b.c,right-left,(e.v-a.v)/n,
-          o.low,rubbleHeight(o,v),o.yaw,false);
+      const n=o.type==='stoneSlab'?Math.max(1,Math.ceil(Math.abs(e.y-a.y)/.052)):1;
+      let start=a;
+      for(let j=1;j<=n;j++){
+        const k=j/n;
+        const end=j===n?e:{v:CityMath.lerp(a.v,e.v,k),y:CityMath.lerp(a.y,e.y,k),
+          left:CityMath.lerp(a.left,e.left,k),right:CityMath.lerp(a.right,e.right,k)};
+        const box=ContactMath.wedge(o,start,end);
         if(o.type==='stoneSlab')box.tread=.11;
         layer.add(box);
+        start=end;
       }
     }
   }
@@ -142,10 +160,9 @@ function ruinContacts({Grid,key}){
     for(const b of bin){
       const o=b.owner;
       if(o.broken)continue;
-      const dx=x-b.x,dz=z-b.z,u=dx*b.c-dz*b.s,v=dx*b.s+dz*b.c;
       const top=rubbleHeight(o,(x-o.x)*b.s+(z-o.z)*b.c)-ground;
-      if(top<=0||best&&top<=best.top)continue;
-      if(ItemPlatforms.supports(u,v,y,vy,0,0,b.hw,b.hd,top))best={top,platform:o};
+      if(top<=0||best&&top<=best.top||!ItemPlatforms.canLand(y,vy,top))continue;
+      if(ContactMath.distanceSq(b,x,z)<=.14*.14)best={top,platform:o};
     }
     return best;
   }

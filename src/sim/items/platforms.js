@@ -1,8 +1,8 @@
 // 平台和家具按同样的边缘余量与落地条件承接跳跃，保留从下方跃上的空间。
 const ItemPlatforms=(()=>{
+  const canLand=(y,vy,top)=>y>=top-.18&&(vy<=.6||y>=top-.06);
   function supports(x,z,y,vy,cx,cz,hw,hd,top){
-    return Math.abs(x-cx)<=hw+.14&&Math.abs(z-cz)<=hd+.14&&
-      y>=top-.18&&(vy<=.6||y>=top-.06);
+    return Math.abs(x-cx)<=hw+.14&&Math.abs(z-cz)<=hd+.14&&canLand(y,vy,top);
   }
   function place(def,wx,wz,yaw,baseY){
     const cos = Math.cos(yaw), sin = Math.sin(yaw);
@@ -28,5 +28,5 @@ const ItemPlatforms=(()=>{
     }
     return best;
   }
-  return {supports,place,supportAt};
+  return {canLand,supports,place,supportAt};
 })();

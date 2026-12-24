@@ -89,7 +89,8 @@ function projectedBodies({pieces,candidates,atTile,near,cell,solidTile,railActiv
       const ranked=[];
       for(const b of candidates){
         if(b.dynamicDebris||b.owner?.jolt||b.kinetic)continue;
-        const w=b.hw*2,d=b.hd*2,h=b.high-b.low,y=up+(b.high+b.low)*.5;
+        const high=b.section?b.midY:b.high;
+        const w=b.hw*2,d=b.hd*2,h=high-b.low,y=up+(high+b.low)*.5;
         if(!(w>.012 && d>.012 && h>.014) || y+h*.5<base+.018 || !Number.isFinite(w+d+y))continue;
         if(w*d>25 && h<.18)continue;
         const yaw=Math.atan2(b.s||0,b.c??1);

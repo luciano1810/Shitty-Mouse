@@ -8,15 +8,50 @@ const ContactMath=(()=>{
     return {x,z,hw,hd,c,s,low,high,disc,owner,x0:x-dx,x1:x+dx,z0:z-dz,z1:z+dz,seen:0};
   }
 
+  // 一个横截面到下一个横截面之间是上沿倾斜的梯形柱。分桶用外包盒，
+  // 近处取真实斜边，避免在断口空处踩到外包盒或被相机射线挡住。
+  function wedge(o,start,end){
+    const {c,s}=o.solidShape,left=min(start.left,end.left),right=max(start.right,end.right);
+    const u=(left+right)*.5,v=(start.v+end.v)*.5,d=end.v-start.v;
+    const b=shape(o,o.x+u*c+v*s,o.z-u*s+v*c,right-left,d,o.low,max(start.y,end.y),o.yaw,false);
+    b.section=[start.left-u,start.right-u,end.right-u,end.left-u];
+    b.midY=(start.y+end.y)*.5;
+    b.rise=(end.y-start.y)/d;
+    return b;
+  }
+  // 最近点可在斜边的投影上，也可在断角处。内部取离开实体的最短方向。
+  function edgeDistance(b,u,v,hit,r){
+    const p=b.section;
+    let gap=-Infinity,best=Infinity,outX,outZ,dx,dz;
+    for(let i=0;i<4;i++){
+      const x=p[i],z=i<2?-b.hd:b.hd;
+      const a=p[(i+1)%4]-x,t=i===1?2*b.hd:i===3?-2*b.hd:0;
+      const len=a*a+t*t,inv=1/Math.sqrt(len),du=u-x,dv=v-z;
+      const normal=(du*t-dv*a)*inv;
+      if(normal>gap){gap=normal;outX=t*inv;outZ=-a*inv;}
+      const k=clamp((du*a+dv*t)/len,0,1),x1=du-k*a,z1=dv-k*t,d2=x1*x1+z1*z1;
+      if(d2<best){best=d2;dx=x1;dz=z1;}
+    }
+    if(!hit)return gap<=0?0:best;
+    if(gap>1e-7){
+      gap=Math.sqrt(best);
+      outX=dx/gap;outZ=dz/gap;
+    }
+    if(r-gap<=hit.depth)return;
+    hit.x=outX*b.c+outZ*b.s;hit.z=outZ*b.c-outX*b.s;
+    hit.depth=r-gap;hit.shape=b;
+  }
   function distanceSq(b,x,z){
     const dx=x-b.x,dz=z-b.z;
     if(b.disc){const d=max(0,Math.sqrt(dx*dx+dz*dz)-b.hw);return d*d;}
+    if(b.section)return edgeDistance(b,dx*b.c-dz*b.s,dx*b.s+dz*b.c);
     const a=max(0,abs(dx*b.c-dz*b.s)-b.hw),v=max(0,abs(dx*b.s+dz*b.c)-b.hd);
     return a*a+v*v;
   }
   function contact(hit,b,x,z,r){
     const dx=x-b.x,dz=z-b.z;
     let u=dx*b.c-dz*b.s,v=dx*b.s+dz*b.c,depth;
+    if(b.section)return edgeDistance(b,u,v,hit,r);
     if(b.disc){
       const d2=u*u+v*v;
       if(d2>=(r+b.hw)*(r+b.hw))return;
@@ -78,6 +113,21 @@ const ContactMath=(()=>{
       lo=max(lo,t0);hi=min(hi,t1);
       if(lo>hi)return Infinity;
     }
+    if(b.section){
+      // 盒内再裁左右斜边与顶面，边线在局部 Z 上为一次函数。
+      const p=b.section;
+      for(let i=0;i<3;i++){
+        const left=i===0,side=left?-1:1;
+        const a=left?-p[0]:p[1],e=left?-p[3]:p[2];
+        const k=i===2?b.rise:(e-a)/(2*hd),mid=i===2?b.midY:(e+a)*.5;
+        const offset=(i===2?y:side*u)-mid-k*vz-pad*Math.hypot(1,k);
+        const change=(i===2?dy:side*du)-k*dvZ;
+        if(abs(change)<1e-8){if(offset>0)return Infinity;continue;}
+        if(change>0)hi=min(hi,-offset/change);
+        else lo=max(lo,-offset/change);
+        if(lo>hi)return Infinity;
+      }
+    }
     return hi>0?lo:Infinity;
   }
 
@@ -110,7 +160,8 @@ const ContactMath=(()=>{
     return t===Infinity?start:start+t*dy;
   }
   const underside=(b,x,z)=>faceHeight(b,x,z,true);
-  const upperSide=(b,x,z)=>faceHeight(b,x,z,false);
+  const upperSide=(b,x,z)=>b.section?
+    b.midY+b.rise*clamp((x-b.x)*b.s+(z-b.z)*b.c,-b.hd,b.hd):faceHeight(b,x,z,false);
   function overlap(ax,az,aLen,aWid,aYaw,bx,bz,bLen,bWid,bYaw){
     const dx=bx-ax,dz=bz-az;
     const fx=Math.sin(aYaw),fz=Math.cos(aYaw),ox=Math.sin(bYaw),oz=Math.cos(bYaw);
@@ -128,5 +179,5 @@ const ContactMath=(()=>{
     probe(x,z,mouse.waist,context,low,high,mantle,mouse);
     probe(x-dx*mouse.hip,z-dz*mouse.hip,mouse.rump,context,low,high,mantle,mouse);
   }
-  return {shape,distanceSq,contact,ray,updateBox,inclinedBox,underside,upperSide,overlap,probeBody,skin:.0025};
+  return {shape,wedge,distanceSq,contact,ray,updateBox,inclinedBox,underside,upperSide,overlap,probeBody,skin:.0025};
 })();

@@ -18,6 +18,26 @@
   const beam=find('lintel'),wall=find('wall'),ramp=find('ramp'),land=find('landing');
   const paid=G.pursuit.loss;
   assert.ok(beam&&wall&&ramp&&land&&paid>0);
+  // 实际倾斜断面上的高度应同时命中网格与镜头射线。收窄处不能按外接矩形封死。
+  const mass=find('mass'),skin=rubbleSkin();
+  skin.slab(mass,ruinPalette(b));
+  const mesh=new THREE.Mesh(skin.geometry(),new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
+  const column=new THREE.Raycaster();
+  for(let i=1;i<mass.edges.length;i++){
+    const prev=mass.edges[i-1],end=mass.edges[i],box=ContactMath.wedge(mass,prev,end);
+    const dy=mass.top+1;
+    for(const k of [.14,.79]){
+      const v=CityMath.lerp(prev.v,end.v,k);
+      const wx=mass.x+box.s*v,wz=mass.z+box.c*v;
+      column.set(new THREE.Vector3(wx,dy,wz),new THREE.Vector3(0,-1,0));
+      const y=column.intersectObject(mesh,false)[0].point.y;
+      const fraction=ContactMath.ray(box,wx,dy,wz,0,-dy,0,0);
+      assert.ok(Math.abs(y-dy*(1-fraction))<.001&&Math.abs(y-ContactMath.upperSide(box,wx,wz))<.001,
+        '断面、脚下高度、射线一致');
+      const u=CityMath.lerp(prev.right,end.right,k)+.025;
+      assert.equal(ContactMath.ray(box,wx+u*box.c,dy,wz-u*box.s,0,-dy,0,0),Infinity);
+    }
+  }
   const {body:small}=HERO3.get('rat'),{body:big}=HERO3.get('capybara');
   place(beam.x,beam.z);
   assert.ok(CONTACT3.canFit(small)&&!CONTACT3.canFit(big));

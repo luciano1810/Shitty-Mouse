@@ -40,11 +40,11 @@ const RubbleView=(()=>{
     }
     const skin=rubbleSkin();
     for(const site of cell.sites){
+      skin.floor(site);
       const palette=ruinPalette(site);
       for(const o of site.parts)if(o.edges&&!o.broken)skin.slab(o,palette);
     }
     const g=skin.geometry();
-    if(!g)return;
     material??=SURFACE3.apply(new THREE.MeshStandardMaterial({roughness:.91,vertexColors:true}),'stone',true);
     const mesh=cell.skin=new THREE.Mesh(g,material);
     mesh.name='wreck:fractures';
