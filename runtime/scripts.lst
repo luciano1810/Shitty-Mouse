@@ -19,6 +19,7 @@ src/render/buildings/shared/cuts.js
 src/render/buildings/shared/sections.js
 src/app/buildings/sections.js
 src/app/buildings/structure.js
+src/render/buildings/shared/fracture.js
 game/citybreach3d.js
 game/citydamage3d.js
 src/sim/player/heroes.js

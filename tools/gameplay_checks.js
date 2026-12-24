@@ -434,9 +434,13 @@
     StructuralFalls.update();
     check(G.inBuilding?.level===0&&Math.abs(rat.jumpY-height)<.05,'fall one storey inside the damaged workshop');
     check(CITYGAME.current().plan.sectionCuts?.length&&correctLedger(),'visible ceiling opening and accounted loss');
-    C3.snap();
+    const cam=new THREE.PerspectiveCamera(73,1.6,.045,1600);
+    cam.position.set(b.x1-2,1.13,b.y1-2);
+    cam.lookAt(new THREE.Vector3(b.x0+10,2.9,b.y0+12));cam.updateMatrixWorld(true);
+    Tide.inspectionCamera=cam;Tide.editorPreview=true;
   }
   function collapse(){
+    Tide.inspectionCamera=null;Tide.editorPreview=false;
     CITYGAME.leaveBuilding();
     rat.jumpY=rat.jumpVy=0;
     const b=CITY3D.allBuildings.find(o=>!o.complex&&!o.airport&&o.floors?.length>1&&o.entrance&&o.x1-o.x0>=7&&!CITYBREACH.ruined(o.id));

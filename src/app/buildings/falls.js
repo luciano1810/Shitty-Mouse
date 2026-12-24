@@ -30,6 +30,7 @@ const StructuralFalls=(()=>{
       const age=G.t-at,drop=height-CITYGAME.floorBaseY()-CONTACT3.footing(n.x/TILE,n.y/TILE,0);
       const z=drop-9*age*age;
       NpcRoster.join(G[key],n);
+      if(n.airportStaff){n.duty={x:n.x,y:n.y};n.intercept=false;}
       n.vx=n.vy=n.t=0;
       if(z>0){
         n.launched={vx:0,vy:0,vz:-18*age,z,rot:0,spin:0,t:age};

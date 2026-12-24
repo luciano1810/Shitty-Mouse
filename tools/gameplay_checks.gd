@@ -352,6 +352,9 @@ func run_checks():
 			await sample("road_blast")
 			tick([["inspect","clearRoadFire"]],196)
 		await sample("road_damage")
+		tick([["inspect","section"]])
+		await sample("section")
+		tick([["inspect","collapse"]])
 		await finish_checks(info.check.count)
 		return
 	if args.has("--spray"):

@@ -22,7 +22,8 @@ const BuildingDamage=(()=>{
     return !!rec&&(rec.holes.has(key(level,x,z))||
       !!rec.structure?.floors[level+(rec.b.streetLevel||0)]?.exposed(x,z));
   }
-  return {states,state,key,ruined,floor,missing,open};
+  const beside=(h,k)=>key(h.lv,h.x+h.nz*k,h.z+h.nx*k);
+  return {states,state,key,ruined,floor,missing,open,beside};
 })();
 
 // 一楼与地基分开。贴地楼面可以计损、拆墙，地形仍可踩踏。
@@ -35,7 +36,7 @@ function structuralFloor(layout){
   const inside=(x,z)=>x>=x0&&z>=z0&&x<x1&&z<z1;
   const lost=(x,z)=>inside(x,z)&&damage[index(x,z)]!==0;
   const exposed=(x,z)=>inside(x,z)&&damage[index(x,z)]===2;
-  let area=0,removed=0,sections=[];
+  let area=0,removed=0,sections=[],outline=[];
   for(const cell of slab)if(cell)area++;
   function consolidate(){
     const spans=[],ends=new Map();
@@ -56,6 +57,18 @@ function structuralFloor(layout){
       }
     }
     sections=spans;
+    // 只保留仍有材料的一侧。相邻坑洞合并后，中间的断面也随之撤掉。
+    outline=[];
+    function edge(x,z,nx,nz){
+      const a=x-nx,b=z-nz;
+      if(!inside(a,b)||lost(a,b)||!slab[index(a,b)])return;
+      outline.push({cx:x+.5-.5*nx,cz:z+.5-.5*nz,nx,nz,base,level,bay:exposed(x,z),slab:true});
+    }
+    for(const span of spans){
+      const {x0:l,x1:r,z0:t,z1:b}=span;
+      for(let i=l;i<r;i++){edge(i,t,0,1);edge(i,b-1,0,-1);}
+      for(let j=t;j<b;j++){edge(l,j,1,0);edge(r-1,j,-1,0);}
+    }
   }
   function cut(region){
     let changed=false,delta=0;
@@ -76,7 +89,7 @@ function structuralFloor(layout){
     consolidate();
     return {level,delta,region};
   }
-  return {level,base,area,suspended,cut,exposed,lost,get sections(){return sections;},get removed(){return removed;}};
+  return {level,base,area,suspended,cut,exposed,lost,get outline(){return outline;},get sections(){return sections;},get removed(){return removed;}};
 }
 
 // 一次失稳只沿该跨的承重连接向上扩展。命中同一楼板或先有爆破孔再塌落，面积不会重复累计。
