@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {gunzipSync} = require('node:zlib');
-const base = path.resolve(__dirname, '../../tests/fixtures/p0');
+const base = path.resolve(__dirname, '../../tests/fixtures');
 
 function compare(expected, actual, location = '$') {
   if (Object.is(expected,actual)) return;
@@ -19,10 +19,12 @@ function compare(expected, actual, location = '$') {
 
 function reference(out,isolateGraphics=false) {
   for (const name of ['buildings','boot',isolateGraphics?'trace-game':'trace']) {
-    const expected = JSON.parse(gunzipSync(fs.readFileSync(path.join(base,name+'.json.gz'))));
+    // 仅逐帧玩法对照使用同户型的原版。建筑与开机快照仍来自未改的 83dccef。
+    const layout=name==='trace-game'?'home':'p0';
+    const expected = JSON.parse(gunzipSync(fs.readFileSync(path.join(base,layout,name+'.json.gz'))));
     const actual = JSON.parse(fs.readFileSync(path.join(out,name+'.json')));
     compare(expected,actual,name);
-    console.log('PASS',name,'against 83dccef');
+    console.log('PASS',name,'against 83dccef',layout);
   }
   compare([],JSON.parse(fs.readFileSync(path.join(out,'diagnostics.json'))),'diagnostics');
 }
