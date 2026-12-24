@@ -67,14 +67,16 @@ function oldTownWalls(partition,WALL_H,ATTIC_H){
     mesh.instanceMatrix.needsUpdate = true;
   }
 
-  // 一圈矩形截面扫出木线脚和窗套。每段保留独立面法线，斜边能在掠射光下显出厚度。
-  function moulding(sections,vertical){
+  // 下踢脚线与护墙板压顶共用墙面的实例序号和破坏逻辑。每段保留独立面法线。
+  function houseTrim(){
+    const sections=[[0,.5,.5],[.072,.5,.5],[.079,.494,.494],[.088,.503,.503],
+      [.097,.5,.5],[.103,.45,.45],[.754,.45,.45],[.754,.494,.494],[.778,.499,.499],
+      [.782,.506,.506],[.812,.506,.506],[.825,.499,.499],[.829,.45,.45]];
     const positions=[],indices=[];
     for(const [depth,w,h] of sections){
       const start=positions.length/3;
       for(const [u,v] of [[-w,-h],[-w,h],[w,h],[w,-h]]){
-        if(vertical)positions.push(u,depth-.0485,v);
-        else positions.push(u,-v,depth);
+        positions.push(u,depth-.0485,v);
       }
       if(!start)continue;
       for(let k=0;k<4;k++){
@@ -90,12 +92,6 @@ function oldTownWalls(partition,WALL_H,ATTIC_H){
     return out;
   }
 
-  function houseTrim(){
-    // 下踢脚线与护墙板压顶分别收进墙面内。与原墙共用实例序号和破坏逻辑。
-    return moulding([[0,.5,.5],[.072,.5,.5],[.079,.494,.494],[.088,.503,.503],
-      [.097,.5,.5],[.103,.45,.45],[.754,.45,.45],[.754,.494,.494],[.778,.499,.499],
-      [.782,.506,.506],[.812,.506,.506],[.825,.499,.499],[.829,.45,.45]],true);
-  }
   function computeBlockStyles(){
     BLOCK_STYLE = [];
     for (let bi = 0; bi < CITY.blocksX.length; bi++){
@@ -181,5 +177,5 @@ function oldTownWalls(partition,WALL_H,ATTIC_H){
       broken(tile);
     }
   }
-  return {isWallChar,moulding,build,loft,sync};
+  return {isWallChar,build,loft,sync};
 }

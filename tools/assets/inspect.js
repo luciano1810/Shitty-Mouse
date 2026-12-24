@@ -191,7 +191,79 @@
       lens.lookAt(0,side?.151:.123,side?-.117:.026);
     }
   }
+  function uniform(name){
+    backdrop(-1.4);
+    const shop=name==='outfit';
+    const id=shop?'cap':'helmet';
+    const look={seed:23,shirt:shop?'#3b766d':'#243858',top:shop?'apron':'jacket',
+      hatKind:id,hat:shop?'#1f6151':'#f6b62c'};
+    const a=RIGHUMAN.create(look),b=RIGHUMAN.create(look);
+    const wear=actor=>actor.group.getObjectByName(id);
+    const shell=actor=>wear(actor).material[wear(actor).geometry.groups[0].materialIndex];
+    const standing={state:'walk',walkSpeed:0};
+    for(let i=0;i<36;i++)a.update(standing,1/60);
+    stage.add(a.group);
+    expect(wear(a).parent===a.joints.head&&(!shop||a.group.getObjectByName('workApron').parent===a.joints.upper),
+      id+' and clothes mounted on original joints');
+    const original=shell(a).color.clone();
+    b.update({...standing,charred:true},1/60);
+    expect(wear(a).geometry===wear(b).geometry&&shell(b).color.r<original.r*.2&&shell(a).color.equals(original),
+      id+' burn state stays on the wearer');
+    let freed=0;
+    const released=()=>freed++;
+    for(const item of [wear(a).geometry,shell(a),shell(b)])item.addEventListener('dispose',released);
+    b.dispose();
+    expect(freed===1,id+' releases only the individual material');
+    for(const item of [wear(a).geometry,shell(a),shell(b)])item.removeEventListener('dispose',released);
+    lens.position.set(...(shop?[.52,1.46,1.46]:[-.32,1.81,.67]));
+    lens.lookAt(0,shop?1.406:1.61,0);
+  }
+  function doorStudy(){
+    backdrop(-1.6);
+    const rig=entryDoor();
+    stage.add(rig.group);
+    const shop=CITY3D.allBuildings.find(b=>BuildingDoors.doorSpec(b).style==='cafe_french');
+    rig.place(shop,0,0,0,1);
+    rig.leafOwner={broken:false};
+    rig.pose(.36);
+    const plate=rig.group.getObjectByName('greeting'),pane=rig.colliders[0];
+    const p=plate.parent.localToWorld(new THREE.Vector3(plate.position.x,0,0));
+    expect(pane.visible&&pane.dyaw>0&&Math.hypot(pane.lx-p.x,pane.lz-p.z)<.001,
+      'plate swings on the same hinge as the door collider');
+    rig.leafOwner.broken=true;
+    rig.pose(.36);
+    expect(!plate.parent.visible&&rig.colliders.every(c=>!c.visible),'hardware removed with broken leaves');
+    rig.leafOwner.broken=false;
+    rig.pose(.36);
+    lens.position.set(-.75,1.49,2.07);lens.lookAt(-.19,1.26,-.18);
+  }
+  let pane;
+  function oldWindow(name){
+    stage=R3.scene;
+    const frames=stage.getObjectByName('bayWindow');
+    const data=frames.instanceMatrix.array.subarray(16);
+    if(name==='sash'){
+      const x=data[12],y=data[13],z=data[14],nx=data[8],nz=data[10];
+      W3.nearWindows(x,z,it=>{
+        if(Math.hypot(it.wx-x,it.wz-z)<.001)pane=it;
+      });
+      lens.position.set(x+nx*1.79+nz*.28,y+.15,z+nz*1.79-nx*.28);
+      lens.lookAt(x,y-.06,z);
+      return;
+    }
+    W3.blast(pane.wx,pane.wz,.25,1,G.t);
+    const glass=stage.getObjectByName('w3:windowBroken');
+    const glassVisible=()=>glass.instanceMatrix.array[pane.idx*16+5]!==0;
+    expect(pane.shattered&&glassVisible()&&data[5]!==0,'broken glass retains frame');
+    MAP[0].grid[pane.y][pane.x]='y';
+    W3.invalidateWalls();W3.sync(0);
+    expect(!glassVisible()&&!data.subarray(0,16).some(Boolean)&&data.subarray(16).some(Boolean),
+      'wall breach clears the frame, sill and broken glass but not neighbouring frames');
+  }
   function sample(name){
+    if(name==='outfit'||name==='helmet')return uniform(name);
+    if(name==='tea-door')return doorStudy();
+    if(name==='sash'||name==='sash-open')return oldWindow(name);
     if(name.startsWith('rat-'))return ratStudy(name);
 
     if(['dining','office','chair'].includes(name))return furnishings(name);

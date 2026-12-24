@@ -85,12 +85,16 @@ function glowSprite(color, size, opacity){
 }
 
 /* 销毁一组模型独占的 GPU 资源。实例缓冲独立于几何，Sprite 共用同一个四边形。 */
+function releaseMaterial(m){
+  if(!m.__keep)m.dispose();
+}
 function disposeObject(obj){
   if (!obj) return;
   obj.traverse(o => {
     if (o.isSkinnedMesh) o.skeleton?.dispose();
     if (o.isInstancedMesh) o.dispose();
     if (o.geometry && !o.isSprite && o.geometry.__keep !== true) o.geometry.dispose();
-    if (o.material && o.material.__keep !== true && o.material.dispose) o.material.dispose();
+    if(Array.isArray(o.material))o.material.forEach(releaseMaterial);
+    else if(o.material)releaseMaterial(o.material);
   });
 }

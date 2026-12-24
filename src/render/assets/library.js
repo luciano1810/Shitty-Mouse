@@ -55,7 +55,22 @@ function modelLibrary(library){
     models.set(id,item);
     return item;
   }
-  return {model,mesh:id=>modelMesh(model(id))};
+  // 染色时只复制本件用到的材质，原图集和几何仍共用。
+  function mesh(id,customize){
+    const result=modelMesh(model(id));
+    if(customize){
+      const {groups}=result.geometry;
+      result.material=result.material.slice();
+      for(const {materialIndex:i} of groups){
+        const source=result.material[i];
+        const m=result.material[i]=source.clone();
+        m.tideSurface=source.tideSurface;
+        customize(m,i===groups[0].materialIndex);
+      }
+    }
+    return result;
+  }
+  return {model,mesh};
 }
 
 function modelMesh({geometry,material,name,castShadow,receiveShadow}){
@@ -66,6 +81,8 @@ function modelMesh({geometry,material,name,castShadow,receiveShadow}){
   return m;
 }
 
+const FrontageModels=modelLibrary(frontageLibrary);
+const UniformModels=modelLibrary(uniformLibrary);
 const LivingModels=modelLibrary(livingLibrary);
 const MarketModels=modelLibrary(marketLibrary);
 const FancyRatModels=modelLibrary(fancyRatLibrary);

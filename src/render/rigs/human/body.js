@@ -1,7 +1,7 @@
 // 组装人体各关节和可见部件，返回动作需要的引用。
 function humanBody(look,owner,seed,seedOff){
   const {
-    V3, TAU3, clamp, num, hexOf, boxG, sphG, sphCapG,
+    V3, TAU3, clamp, num, hexOf, boxG, sphG,
     cylG, coneG, torusG, addPart, meshOf, skinOf, matCloth, matGlow,
     shadeHex, rand
   }=RIG;
@@ -50,7 +50,7 @@ function humanBody(look,owner,seed,seedOff){
 
   const root = new THREE.Group();
   const pose = new THREE.Group();
-  const bodyParts = [];
+  const bodyParts = [], outfit=[];
   root.add(pose);
 
   /* ---- 腿：髋部为轴；胖瘦影响粗细，运动服/小孩露小腿 ---- */
@@ -322,17 +322,10 @@ function humanBody(look,owner,seed,seedOff){
     addPart(torso, boxG(0.16, 0.055, 0.020), '#b03a3a', 0, 0.525, front + 0.008);
     addPart(torso, boxG(0.052, 0.075, 0.016), '#8a2a2a', 0, 0.485, front + 0.012);
   }
-  /* 围裙（店员/厨师） */
-  if (apron || topKind === 'apron'){
-    addPart(torso, boxG(0.225, 0.32, 0.018), '#f2eee2', 0, 0.255, front + 0.018);
-    addPart(torso, boxG(0.231, 0.012, 0.020), '#8a8274', 0, 0.10, front + 0.018);
-    for (const s of [-1, 1]){
-      addPart(torso, boxG(0.010, 0.32, 0.020), '#9a9184', s * 0.113, 0.255, front + 0.018);
-      addPart(torso, boxG(0.022, 0.20, 0.014), '#ece6d8', s * 0.09, 0.445, front + 0.004, 0, 0, s * 0.15);
-    }
-    addPart(torso, boxG(0.15, 0.10, 0.016), '#e4dfd0', 0, 0.235, front + 0.030);
-    addPart(torso, boxG(0.15, 0.010, 0.018), '#a89e8c', 0, 0.285, front + 0.030);
-    addPart(torso, boxG(0.05, 0.03, 0.012), '#4a6a86', 0.062, 0.365, front + 0.030);
+  if(apron||topKind==='apron'){
+    const bib=wearPart(outfit,upper,'workApron');
+    bib.position.z=front;
+    bib.scale.set(TW/.306,1,TD/.2014);
   }
 
   /* 挎包：斜带 + 侧袋 */
@@ -551,10 +544,8 @@ function humanBody(look,owner,seed,seedOff){
 
   /* 旧值的 cap / hat 当帽子处理 */
   const hatK = hatKind || (style === 'cap' ? 'cap' : (style === 'hat' ? 'sunhat' : null));
-  if (hatK === 'cap'){
-    addPart(head, cylG(0.118, 0.126, 0.07, 10), hatColor, 0, 0.227, -0.004);
-    addPart(head, boxG(0.24, 0.018, 0.105), hatColor, 0, 0.197, 0.088);
-    addPart(head, sphG(0.010, 5, 4), shadeHex(hatColor, 1.3), 0, 0.265, 0.0);
+  if(hatK==='cap'||hatK==='helmet'||hatK==='guardcap'){
+    wearPart(outfit,headPivot,hatK==='guardcap'?'serviceCap':hatK,hatColor);
   } else if (hatK === 'beanie'){
     addPart(head, cylG(0.116, 0.124, 0.115, 10), hatColor, 0, 0.225, -0.004);
     addPart(head, cylG(0.130, 0.130, 0.038, 10), shadeHex(hatColor, 0.82), 0, 0.178, -0.004);
@@ -563,21 +554,10 @@ function humanBody(look,owner,seed,seedOff){
     addPart(head, cylG(0.205, 0.205, 0.016, 12), hatColor, 0, 0.218, 0);
     addPart(head, cylG(0.112, 0.120, 0.105, 10), hatColor, 0, 0.276, 0);
     addPart(head, cylG(0.118, 0.118, 0.014, 10), '#8a6a4a', 0, 0.235, 0);
-  } else if (hatK === 'helmet'){
-    addPart(head, sphCapG(0.132, 12, 7, 1.35), hatColor, 0, 0.150, 0.000, 0, 0, 0, 1.02, 1.06, 1.02);
-    addPart(head, boxG(0.225, 0.022, 0.090), shadeHex(hatColor, 0.78), 0, 0.165, 0.115, 0.10, 0, 0);
-    addPart(head, boxG(0.018, 0.16, 0.015), '#2a2622', -0.105, 0.075, 0.055, 0, 0, 0.20);
-    addPart(head, boxG(0.018, 0.16, 0.015), '#2a2622', 0.105, 0.075, 0.055, 0, 0, -0.20);
-    addPart(head, boxG(0.040, 0.022, 0.014), '#e8e2d0', 0, 0.176, 0.128);
   } else if (hatK === 'toque'){
     addPart(head, cylG(0.108, 0.118, 0.185, 10), '#f2eee2', 0, 0.290, -0.004);
     addPart(head, cylG(0.120, 0.120, 0.040, 10), '#e4dfd0', 0, 0.205, -0.004);
     addPart(head, cylG(0.100, 0.112, 0.035, 10), '#fbf8f0', 0, 0.395, -0.004);
-  } else if (hatK === 'guardcap'){
-    addPart(head, cylG(0.120, 0.128, 0.075, 10), hatColor, 0, 0.225, -0.004);
-    addPart(head, cylG(0.128, 0.128, 0.018, 10), shadeHex(hatColor, 1.22), 0, 0.268, -0.004);
-    addPart(head, boxG(0.235, 0.018, 0.105), '#1c1a20', 0, 0.198, 0.095);
-    addPart(head, boxG(0.030, 0.030, 0.008), '#d8b04a', 0, 0.238, 0.125);
   }
 
   /* 口罩：盖住下半张脸 + 耳后挂绳 */
@@ -734,7 +714,7 @@ function humanBody(look,owner,seed,seedOff){
   return {
     skin, hair, shoe, style, phoneUser, bagCol,
     gait, swingScale, restAngle, prop, umbCol, lseed, loft,
-    clothMat, root, pose, legs, upper, SW, front, cameraPivot,
+    clothMat, outfit, root, pose, legs, upper, SW, front, cameraPivot,
     burnGlow, snowGrp, headPivot, EYE_Y, hatK, lidPivot, lidMesh, jawPivot,
     jawMesh, eyeGlow, arms, handPivot
   };

@@ -65,7 +65,7 @@ const RIGHUMAN = (function(){
     const {
       skin, hair, shoe, style, phoneUser, bagCol,
       gait, swingScale, restAngle, prop, umbCol, lseed, loft,
-      clothMat, root, pose, legs, upper, SW, front, cameraPivot,
+      clothMat, outfit, root, pose, legs, upper, SW, front, cameraPivot,
       burnGlow, snowGrp, headPivot, EYE_Y, hatK, lidPivot, lidMesh, jawPivot,
       jawMesh, eyeGlow, arms, handPivot
     }=humanBody(look,owner,seed,seedOff);
@@ -1334,6 +1334,8 @@ const RIGHUMAN = (function(){
       } else {
         clothMat.emissiveIntensity = 0;
       }
+
+      if(outfit.length)updateClothing(outfit,clothMat);
 
       /* 道具可见性 */
       // 桌面高度固定，手腕坐标要扣除坐姿髋高、身材缩放和躯干前倾。

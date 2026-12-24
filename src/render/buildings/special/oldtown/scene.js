@@ -11,7 +11,7 @@ function oldTownScene({kit,fx},partition,building){
   const walls=oldTownWalls(partition,WALL_H,ATTIC_H);
   const roofs=oldTownRoofs({WALL_H,ATTIC_H,OUTDOOR,isWallChar:walls.isWallChar,building,partition});
   const windows=oldTownWindows(OUTDOOR,walls.isWallChar,fx);
-  const facades=oldTownFacades(OUTDOOR,walls.moulding,kit);
+  const facades=oldTownFacades(OUTDOOR,kit);
   const weather=oldTownWeather(OUTDOOR);
   // 切换房间时可先改变可见性，场景挂载后沿用同一状态。
   const root=new THREE.Group();

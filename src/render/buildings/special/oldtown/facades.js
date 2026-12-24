@@ -1,4 +1,4 @@
-function oldTownFacades(OUTDOOR,moulding,kit){
+function oldTownFacades(OUTDOOR,kit){
   let facadeGroup = null;
   let FACADE_OVERHANGS = [];
   let signAtlasTex = null, signMat = null, signGeos = null;
@@ -163,8 +163,6 @@ function oldTownFacades(OUTDOOR,moulding,kit){
       b.add(GEO.box, color, fin || 'rough', x, y, z, rx || 0, ry || 0, rz || 0, w, h, d);
     const sign = (idx, x, y, z, ry, w, h) =>
       b.add(S[idx], 0xffffff, 'sign', x, y, z, 0, ry, 0, w, h, 1);
-    const windowTrim=moulding([[-.009,.372,.49],[.032,.372,.49],[.052,.352,.47],
-      [.052,.322,.44],[.038,.305,.423],[-.004,.305,.423]],false);
     const windows=new Map();
     for(const it of openings){
       windows.set((it.y*WORLD_W+it.x)*4+dirs.findIndex(d=>d.nx===it.nx && d.nz===it.nz),it);
@@ -196,9 +194,8 @@ function oldTownFacades(OUTDOOR,moulding,kit){
         if (!OUTDOOR.has(nch)) continue;
         const win=windows.get((t.y*WORLD_W+t.x)*4+di);
         if(win){
-          b.add(windowTrim,style==='wood'?C.woodD:C.metalD,style==='wood'?'wood':'metal',
-            win.wx,win.wy,win.wz,0,d.ry,0);
-          put(.814,.051,.159,C.concreteL,'rough',win.wx+d.nx*.067,win.wy-.49,win.wz+d.nz*.067,d.ry);
+          const frame=FrontageModels.model(style==='wood'?'cedarWindow':'bayWindow');
+          b.model(frame,win.wx,win.wy,win.wz,d.ry,1,1,1);
           // 玻璃破碎时保留窗套。墙面击穿后，整套线脚随宿主墙格一同移除。
           continue;
         }
@@ -324,14 +321,7 @@ function oldTownFacades(OUTDOOR,moulding,kit){
           /* 店面：黑框 + 暖光橱窗 + 竖棂 + 柜台剪影 + 雨棚 + 店招 */
           put(0.96, 1.30, 0.055, 0x15171d, 'rough', fx + d.nx * 0.035, 1.00, fz + d.nz * 0.035, d.ry);
           put(0.80, 0.94, 0.020, warm, 'emit', fx + d.nx * 0.075, 0.96, fz + d.nz * 0.075, d.ry);
-          put(0.14, 0.90, 0.030, 0x2a1c14, 'rough', fx + d.nx * 0.095 + ox * -0.20, 0.80, fz + d.nz * 0.095 + oz * -0.20, d.ry);
-          put(0.16, 0.24, 0.040, 0x3a2a1a, 'rough', fx + d.nx * 0.095 + ox * 0.25, 0.62, fz + d.nz * 0.095 + oz * 0.25, d.ry);
-          for (const t0 of [-0.22, 0.22]){
-            put(0.035, 1.24, 0.035, C.metalD, 'metal', fx + d.nx * 0.085 + ox * t0, 1.00, fz + d.nz * 0.085 + oz * t0, d.ry);
-          }
-          put(0.86, 0.045, 0.045, C.metalD, 'metal', fx + d.nx * 0.085, 1.45, fz + d.nz * 0.085, d.ry);
-          put(0.98, 0.06, 0.10, C.metalD, 'metal', fx + d.nx * 0.06, 1.62, fz + d.nz * 0.06, d.ry);
-          put(0.98, 0.06, 0.10, C.metalD, 'metal', fx + d.nx * 0.06, 0.34, fz + d.nz * 0.06, d.ry);
+          b.model(FrontageModels.model('shopWindow'),fx,0,fz,d.ry,1,1,1);
           /* 雨棚：四条斜板，交替色，能看出是布棚 */
           const ovKey = { ov: 'awning', tile: t };
           b.beginObj(ovKey);
@@ -373,7 +363,7 @@ function oldTownFacades(OUTDOOR,moulding,kit){
     group.traverse(o => {
       if (o.isMesh){
         // 只让结构件投影，避免霓虹贴片和玻璃遮住天光。
-        o.castShadow = /:(rough|wood|metal|cloth)$/.test(o.name);
+        o.castShadow = !!o.geometry.lods || /:(rough|wood|metal|cloth)$/.test(o.name);
         o.receiveShadow = true;
         if (o.name.indexOf(':sign') >= 0) o.renderOrder = 2;
         if (o.name.indexOf(':emit') >= 0) o.renderOrder = 2;

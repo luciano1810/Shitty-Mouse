@@ -28,7 +28,16 @@ function entryDoor(){
   });
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xffc478, transparent: true, opacity: 0.85 });
   const ledMat = new THREE.MeshBasicMaterial({ color: 0x7ef5b4 });
-  const signMat = new THREE.MeshStandardMaterial({ color: 0xeae0c8, roughness: 0.72, metalness: 0.05 });
+  const grip=FrontageModels.mesh('entryPull',m=>{m.color=accentMat.color;});
+
+  function hardware(mesh,parent,x,y,z=0){
+    mesh.position.set(x,y,z);
+    parent.add(mesh);
+    return mesh;
+  }
+  function pull(parent,x,y,height){
+    hardware(grip.clone(),parent,x,y).scale.y=height/.62;
+  }
 
   const block=new THREE.BoxGeometry(1,1,1);
   const box = (w, h, d, mat, x, y, z, parent) => {
@@ -68,7 +77,7 @@ function entryDoor(){
       box(lw, 0.06, 0.064, frameMat, 0, -lh * 0.5 + 0.03, 0, leaf);
       box(lw - 0.02, 0.072, 0.06, frostMat, 0, -0.02, 0, leaf);
       const hx = -side * (W * 0.235 - 0.08);
-      for (const zf of [-0.048, 0.048]) box(0.032, 0.72, 0.032, accentMat, hx, 1.08 - (H / 2 - 0.02), zf, leaf);
+      pull(leaf,hx,1.08-(H/2-.02),.72);
       v.add(leaf);
       return leaf;
     };
@@ -98,7 +107,7 @@ function entryDoor(){
       for (const my of [1.14, 1.66]) box(lw - 0.10, 0.034, 0.052, accentMat, cx, my, 0, pivot);
       box(0.03, 1.50, 0.052, accentMat, cx, 1.41, 0, pivot);
       const hx = -side * (lw - 0.09);
-      for (const zf of [-0.052, 0.052]) box(0.036, 0.60, 0.036, accentMat, hx, 1.08, zf, pivot);
+      pull(pivot,hx,1.08,.60);
       v.add(pivot);
       return pivot;
     };
@@ -122,9 +131,9 @@ function entryDoor(){
     for (const zf of [-0.034, 0.034]){
       box(lw * 0.68, 0.68, 0.016, leafAltMat, cx, 0.56, zf, pivot);
       box(lw * 0.68, 0.72, 0.016, leafAltMat, cx, 1.58, zf, pivot);
-      box(0.22, 0.05, 0.018, accentMat, cx, 0.96, zf, pivot); // 信箱投递口
-      box(0.082, 0.082, 0.055, accentMat, lw - 0.11, 1.02, zf * 1.45, pivot); // 球形把手
     }
+    hardware(FrontageModels.mesh('postSlot'),pivot,cx,.96);
+    hardware(FrontageModels.mesh('roundKnob'),pivot,lw-.11,1.02);
     // 顶部十字格亮窗
     box(0.46, 0.38, 0.068, warmGlassMat, cx, 1.72, 0, pivot);
     box(0.48, 0.034, 0.074, frameMat, cx, 1.72, 0, pivot);
@@ -139,7 +148,7 @@ function entryDoor(){
     const v = new THREE.Group();
     addSurround(v, { solidSide: true, sideMat: metalAltMat });
     // 右门框门禁对讲机
-    box(0.13, 0.24, 0.055, darkTrimMat, 0.66, 1.24, 0.08, v);
+    hardware(FrontageModels.mesh('intercom'),v,.66,1.24,.08);
     box(0.05, 0.03, 0.02, ledMat, 0.66, 1.31, 0.105, v);
     box(W * 0.52, 0.04, 0.06, lampMat, 0, H + 0.05, 0.05, v);
     const lw = W * 0.94, lh = H - 0.16;
@@ -154,7 +163,7 @@ function entryDoor(){
     box(lw - 0.04, 0.22, 0.07, accentMat, cx, 0.15, 0, pivot);
     box(lw - 0.58, lh - 0.78, 0.04, glassMat, cx - 0.02, 1.32, 0, pivot);
     box(lw - 0.56, 0.035, 0.06, accentMat, cx - 0.02, 1.08, 0, pivot);
-    for (const zf of [-0.05, 0.05]) box(0.036, 0.58, 0.036, accentMat, lw - 0.14, 1.08, zf, pivot);
+    pull(pivot,lw-.14,1.08,.58);
     v.add(pivot);
     v.visible = false; g.add(v);
     variants.apt_security = { group: v, left: pivot, right: null, leafW: lw };
@@ -183,7 +192,7 @@ function entryDoor(){
       box(0.032, gH, 0.056, frameMat, 0, gY, 0, leaf);
       for (const ry of [-0.42, 0, 0.42]) box(lw - 0.08, 0.032, 0.056, frameMat, 0, gY + ry, 0, leaf);
       const hx = -side * (W * 0.235 - 0.085);
-      for (const zf of [-0.045, 0.045]) box(0.048, 0.22, 0.034, accentMat, hx, -0.10, zf, leaf);
+      hardware(FrontageModels.mesh('brassRing'),leaf,hx,-.10);
       v.add(leaf);
       return leaf;
     };
@@ -209,12 +218,9 @@ function entryDoor(){
       box(lw, 0.075, 0.058, leafMat, cx, H - 0.13, 0, pivot);
       box(lw - 0.10, 1.44, 0.032, glassMat, cx, 1.44, 0, pivot);
       for (const my of [1.20, 1.70]) box(lw - 0.09, 0.034, 0.05, leafMat, cx, my, 0, pivot);
-      if (side < 0){
-        // 左侧玻璃上的小营业牌
-        box(0.22, 0.12, 0.022, signMat, cx, 1.46, 0.025, pivot);
-      }
+      if(side<0)hardware(FrontageModels.mesh('greeting'),pivot,cx,1.46,.026);
       const hx = -side * (lw - 0.08);
-      for (const zf of [-0.046, 0.046]) box(0.032, 0.42, 0.034, accentMat, hx, 1.06, zf, pivot);
+      pull(pivot,hx,1.06,.42);
       v.add(pivot);
       return pivot;
     };
@@ -264,12 +270,8 @@ function entryDoor(){
     // 眼平高位小钢框视窗
     box(0.40, 0.36, 0.078, darkTrimMat, cx, 1.72, 0, pivot);
     box(0.30, 0.26, 0.084, glassMat, cx, 1.72, 0, pivot);
-    // 底部黄黑警示带（双面）
+    hardware(FrontageModels.mesh('caution'),pivot,cx,.24);
     for (const zf of [-0.038, 0.038]){
-      box(lw - 0.06, 0.14, 0.012, accentMat, cx, 0.24, zf, pivot);
-      for (let k = -2; k <= 2; k++){
-        box(0.085, 0.142, 0.015, darkTrimMat, cx + k * 0.19, 0.24, zf, pivot);
-      }
       // 横向金属逃生推杆
       box(lw * 0.78, 0.052, 0.045, frostMat, cx, 1.04, zf * 1.4, pivot);
     }
