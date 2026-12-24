@@ -128,7 +128,7 @@
     aim(Math.PI/2);
   }
   function visualAudit(){
-    const roads=CR3.stats(),life=CL3.debug(),bay=CBAY.stats();
+    const roads=CR3.stats(),life=CL3.debug();
     const coast=waterfrontPlan(CITY3D);
     const slips=moorings(CITY3D,coast.isWater);
     const boats=slips.length>0&&slips.every((b,i)=>{
@@ -155,7 +155,7 @@
       props:items.length,types:new Set(items.map(it=>it.type)).size,interactables:CP3.interactables().length,
       lots,greenTypes:CG3.KINDS.length,arcadeCounters,
       width:roads.cityCols,paths:roads.entrancePaths,cells:roads.entranceCells,crossings:roads.crosswalks,
-      joins:bay.shoreJoins,stations:bay.stations,lines:bay.lines,
+      joins:CBAY.shoreJoins,stations:CITY3D.stations.length,lines:CITY3D.railways.length,
       loops:routes.map(h=>h.id),vehicles:life.carAll.length,boats,market,
       terminal:CITY3D.getBuilding(t.id)?.id,flags:roads.warnings
     };

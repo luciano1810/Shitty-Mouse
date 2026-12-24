@@ -77,6 +77,12 @@ const RoadCuts=(()=>{
     if(changed)revision++;
     return changed;
   }
+  // 爆炸、断索、塌塔从同一桥梁里程取两层桥面的位置、方向和高度。
+  function bridgeCut(b,along,upper,r,fromRat){
+    const {x,z}=b.point(along);
+    return {x,z,y:upper?b.roadY(along):b.height(along),dx:b.dx,dz:b.dz,half:b.half+.35,r,fromRat,
+      seaBridge:b,upperSea:upper,bridgeAlong:along};
+  }
   function slabs(s,fromRat){
     const {dx,dz,y}=s,parts=[];
     for(let i=0;i<9;i++){
@@ -95,5 +101,5 @@ const RoadCuts=(()=>{
     return parts;
   }
   function reset(){sites.length=0;revision++;}
-  return {sites,near,reset,get revision(){return revision;},capacity,insert,crater,craterAt,height,gap,inside,settle,slabs,distance,profile,smooth,noise};
+  return {sites,near,reset,get revision(){return revision;},capacity,insert,crater,craterAt,height,gap,inside,settle,bridgeCut,slabs,distance,profile,smooth,noise};
 })();

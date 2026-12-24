@@ -64,6 +64,7 @@ src/app/damage/stains.js
 src/app/damage/contacts.js
 src/app/damage/street.js
 src/app/damage/detonation.js
+src/app/roads/bridges.js
 src/app/damage/city.js
 src/sim/player/heroes.js
 src/app/settings/hero.js
@@ -563,7 +564,16 @@ src/render/transit/rail/camera.js
 src/render/transit/rail/lights.js
 src/app/transit/rail/guide.js
 src/app/transit/rail/service.js
-game/citybay3d.js
+src/render/buildings/standard/shells.js
+src/render/world/wayfinding.js
+src/render/world/bay-parts.js
+src/render/buildings/standard/tenements.js
+src/render/environment/seawall.js
+src/render/roads/crossings.js
+src/render/roads/gantries.js
+src/render/transit/rail/structure.js
+src/render/world/bay.js
+src/app/world/bay.js
 src/app/buildings/fall.js
 src/sim/npc/plant.js
 src/app/npc/plant.js

@@ -35,9 +35,9 @@ const RoadDamage=(()=>{
       const edge=seaBridge.point(bridgeAlong+Math.sign(seaBridge.along(rat.x/TILE,rat.y/TILE)-bridgeAlong||1)*(s.r+.65),seaBridge.across(rat.x/TILE,rat.y/TILE));
       rat.x=edge.x*TILE;rat.y=edge.z*TILE;
     }
-    if(seaBridge&&upperSea&&seaBridge.railLine&&bridgeAlong>=(seaBridge.railMin||0)&&bridgeAlong<=(seaBridge.railMax??seaBridge.length)){
+    if(upperSea&&seaBridge.carriesRail(bridgeAlong)){
       const rl=CITY3D.stationIndex.lines.get(seaBridge.railLine);
-      BAYTRACK.collapseSpan(rl,seaBridge.railStart+seaBridge.railDir*bridgeAlong,Math.min(7.8,s.r+1.2),{fromRat});
+      BAYTRACK.collapseSpan(rl,seaBridge.railAt(bridgeAlong),Math.min(7.8,s.r+1.2),{fromRat});
     }
     insert(s);
     const fxAt={x,y:y+.25,z,base:y,scope:'street'};
@@ -79,11 +79,9 @@ const RoadDamage=(()=>{
     BAYTRACK.blastAt(p,r,power,!!p.fromRat);
     const {x,z,base}=p,b=CITY3D.bridgeAt(x,z),a=b?.along(x,z);
     if(b&&a>b.start&&a<b.end){
-      const upper=Math.abs(base-b.roadY(a))<1.35,y=upper?b.roadY(a):b.height(a);
-      if(Math.abs(base-y)>1.45||gap(x,z,y))return;
-      const pt=b.point(a);
-      severDeck({x:pt.x,y,z:pt.z,dx:b.dx,dz:b.dz,half:b.half+.35,r:Math.min(6.2,2+r*.65),
-        fromRat:!!p.fromRat,seaBridge:b,upperSea:upper,bridgeAlong:a});
+      const upper=Math.abs(base-b.roadY(a))<1.35;
+      const cut=RoadCuts.bridgeCut(b,a,upper,Math.min(6.2,2+r*.65),!!p.fromRat);
+      if(Math.abs(base-cut.y)<=1.45)severDeck(cut);
       return;
     }
     const deck=base>=1.4?CITYDECK.below(x,z,base+1.45):null;
@@ -146,6 +144,7 @@ const RoadDamage=(()=>{
     }
   }
   function reset(){
+    for(const rec of CBAY.seaBridges)rec.collapsed=false;
     RoadRubble.reset();
     RoadCuts.reset();falling.length=0;
   }

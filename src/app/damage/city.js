@@ -57,7 +57,7 @@ const CITYDAMAGE=(()=>{
     if(o.family==='loose'){chains.forget(o);TideDynamics.destroy(o);}
     if(o.family==='site')SITE3.broken(o,fromRat);
     if(o.family==='ruin')Ruins.broken(o);
-    if(o.bridgeRec)CBAY.breakBridgePart(o,fromRat);
+    if(o.bridgeRec)breakBridgePart(o,fromRat);
     if(o.family==='entry')CITYGAME.shatterDoor(o);
     if(G.target?.ref===o || G.target?.ref?.owner===o)G.target=null;
   }
@@ -209,7 +209,6 @@ const CITYDAMAGE=(()=>{
     total=0;parkedWrecks.length=0;
     AssetDamage.reset();DamagedPassages.reset();chains.reset();DamageUtilities.reset();TideFire.reset();
     RoadDamage.reset();CITYPARTS.reset();CITYBREACH.reset();TIDE_WRECKAGE.reset();WRECK3.reset();
-    CBAY.resetBridges();
     CL3.clearHazards();
     SITE3.reset();
   }

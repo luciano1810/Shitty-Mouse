@@ -178,6 +178,10 @@ function railNetwork({region, east, south, oldX, oldZ, bridges, projected, align
       var line=b.id==='bridge-cape'?green:red;
       var a=b.point(0,b.railOffset);
       b.railLine=line.id;b.railStart=line.points[nearestIndex(line.points,a.x,a.z)].s;
+      b.railMin=0;
+      b.railMax=b.length;
+      b.carriesRail=(s,margin=0)=>s>=b.railMin-margin&&s<=b.railMax+margin;
+      b.railAt=s=>b.railStart+b.railDir*s;
       b.railDir=b.id==='bridge-strait'?-1:1;
       if(southern&&b.railDir===-1){
         // The last span is independent of the expressway.

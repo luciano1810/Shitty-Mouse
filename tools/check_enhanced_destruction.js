@@ -184,7 +184,7 @@
   // =========================================================================
   cleanRun();
   G.t=50;
-  const bridges=CBAY.seaBridges();
+  const bridges=CBAY.seaBridges;
   assert.ok(bridges.length>=1,'城市应存在可破坏跨海斜拉桥/拱桥');
   const br=bridges[0];
   assert.ok(br.towers.length>=1 && br.cables.length>=4,'跨海大桥应包含桥塔与多组拉索');
@@ -193,7 +193,11 @@
     assert.equal(CITYDAMAGE.damage(tw,30,true,true),true,'重型爆炸应摧毁桥塔');
   });
   assert.equal(br.collapsed,true,'桥塔倒塌后跨海大桥主跨应坍塌');
-  assert.ok(RoadDamage.count>0,'跨海大桥坍塌后桥面应出现真实断口');
+  const b=br.bridge,cut=b.point(tw.bridgeS);
+  assert.ok(RoadDamage.gap(cut.x,cut.z,b.roadY(tw.bridgeS)),'倒塔位置高速桥面断开');
+  assert.ok(RoadDamage.gap(cut.x,cut.z,b.height(tw.bridgeS)),'下层慢行桥面也断开');
+  assert.ok(BAYTRACK.gapAt(CITY3D.stationIndex.lines.get(b.railLine),b.railAt(tw.bridgeS)),'承轨梁与断口里程一致');
+  assert.deepEqual(BAYTRACK.stats().outages,[b.railLine],'只停运共用该桥跨的线路');
 
   // 海堤护栏缺口
   let seaPoint=null;
@@ -338,7 +342,7 @@
   assert.equal(u.floorBreaches.length,0,'reset 应清空室内楼板破洞');
   assert.equal(TideFire.fuelCount(),0,'reset 应清空燃油油迹');
   assert.equal(CL3.brokenSignals().length,0,'reset 应恢复全部信号灯');
-  assert.equal(CBAY.seaBridges().every(b=>!b.collapsed),true,'reset 应恢复全部跨海大桥状态');
+  assert.equal(CBAY.seaBridges.every(b=>!b.collapsed),true,'reset 应恢复全部跨海大桥状态');
   assert.equal(RoadDamage.count,0,'reset 应恢复全部桥面断口与弹坑');
   assert.equal(WRECK3.fallenCount(),0,'reset 应清空所有 3D 倒伏物体');
 })();

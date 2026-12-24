@@ -891,7 +891,7 @@ function createCityPlan(region, deeds, lotsSource, planning){
       var next=6;
       line.points.forEach(function(p){
         if(p.s<next || p.s>line.drawEnd || p.y<2.65 || p.x<railCut.x1 && Math.abs(p.z-109)<.01 ||
-           bridges.some(function(b){return b.railLine===line.id && (p.s-b.railStart)*b.railDir>=(b.railMin||0)-1 && (p.s-b.railStart)*b.railDir<=(b.railMax??b.length)+1;}))return;
+           bridges.some(function(b){return b.railLine===line.id && b.carriesRail((p.s-b.railStart)*b.railDir,1);}))return;
         // Only the independent span off the strait bridge needs marine
         // foundations here. A footing in water must not become a land tile.
         var cell=indexAt(p.x,p.z);
