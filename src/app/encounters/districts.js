@@ -131,7 +131,7 @@ const DistrictPlay=Encounters.register({
       def.mesh.position.set(def.x/T,y,def.y/T);
       if(def.ang)def.mesh.rotation.y=-def.ang;
       root.add(def.mesh);
-      api.prop(def,def.propType,def.mesh.vanBody||def.mesh);
+      api.prop(def,def.propType);
     }
     if(!G.inBuilding&&G.floor===0){
       const ca=Math.cos(def.ang||0),sa=Math.sin(def.ang||0);

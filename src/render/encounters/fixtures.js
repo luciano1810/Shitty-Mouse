@@ -217,7 +217,7 @@ const DistrictModels = (() => {
     cam.position.set(-.45,0,2.05);
     cam.rotation.y=-.5;
     g.cam=cam;
-    g.vanBody=van;
+    g.solidRoot=van;
     g.add(van,cam);
     return g;
   }
@@ -541,14 +541,16 @@ const DistrictModels = (() => {
         box(0x8c6d42,i*.45,.07,0,.04,.02,2.6);
         box(0x8c6d42,0,.07,i*.45,2.6,.02,.04);
       }
-      box(0xd93838,1.55,.28,0,.22,.56,.22); // 拉绳桩
+    });
+    const post=encounterPart('渔网拉绳桩',box=>{
+      box(0xd93838,1.55,.28,0,.22,.56,.22);
     });
     const bag=encounterPart('吊起渔网兜',(box,cyl,sph)=>{
       sph(0xc8a46e,0,1.45,0,.85,.95,.85);
       cyl(0x8c6d42,0,2.6,0,.05,1.2);
     });
     bag.visible=false;
-    g.net=net;g.bag=bag;g.add(net,bag);
+    g.solidRoot=post;g.bag=bag;g.add(net,post,bag);
     return g;
   }
 
@@ -703,7 +705,7 @@ const DistrictModels = (() => {
       cyl(0xd8d8d8,0,1.5,0,.025,2.2);
       box(0xffdf4f,0,1.8,0,1.35,.48,.05); // 鼠鼠涂鸦横幅
     }));
-    g.sphere=sphere;g.add(anchor,sphere);
+    g.solidRoot=anchor;g.sphere=sphere;g.add(anchor,sphere);
     return g;
   }
 

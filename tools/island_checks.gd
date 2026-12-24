@@ -25,11 +25,11 @@ func photo(label: String, clean=false):
 func check_journal(done: bool):
 	ui._key(KEY_J,true)
 	tick()
-	ui._dispatch(["book_tab",1])
+	ui._dispatch(["book_tab",2])
 	tick()
-	expect(ui.panel=="journal" and ui.journal_tab==1,"J opens task book")
+	expect(ui.panel=="journal" and ui.journal_tab==2,"J opens task book with challenge controls")
 	var rows=info.book.challenges
-	expect(rows.size()==8 and rows[6][0]=="plant" and rows[6][1].contains("毁掉整个城市") and rows[7][0]=="shipwreck","seventh regional challenge")
+	expect(rows.size()==20 and rows[6][0]=="plant" and rows[6][1].contains("毁掉整个城市") and rows[7][0]=="shipwreck","seventh regional challenge")
 	expect(rows[6][3]==done,"correct regional progress")
 	if not done:
 		ui._key(KEY_7,true)
@@ -74,7 +74,7 @@ func film_frame(clip: String):
 func mischief():
 	# The action commits from the player's animation, not at key-up.
 	var before=info.check.drops
-	tick([["key","Space",true],["key","Space",false]])
+	tick([["pad_poop",true],["pad_poop",false]])
 	for i in 16:
 		if info.check.drops>before:
 			break

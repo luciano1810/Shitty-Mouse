@@ -29,7 +29,9 @@ const CITYPARTS = (() => {
   const envelope=new THREE.Box3(),toLocal=new THREE.Matrix4();
   const centre=new THREE.Vector3();
   function groupShape(o){
-    const {group}=o;
+    // 触地的实体可以只是模型的一部分。网面、悬空装饰和特效不扩大占地，
+    // 场景组仍是唯一的损毁、隐藏、恢复和注销对象。
+    const group=o.group.solidRoot||o.group;
     const e=group.matrixWorld.elements;
     const yaw=Math.atan2(e[8],e[10]);
     toLocal.makeRotationY(-yaw);

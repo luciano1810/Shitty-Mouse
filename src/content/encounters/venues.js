@@ -1,5 +1,11 @@
 function districtVenues(city,screens,sewerHoles,{addProp,px,isRoad,openSpot}){
-  const P=Math.PI, T=TILE;
+  const T=TILE;
+  function front({entrance},distance,face='S'){
+    const {x,y,dir=face}=entrance;
+    const dx=dir==='E'?distance:dir==='W'?-distance:0;
+    const dz=dir==='S'?distance:dir==='N'?-distance:0;
+    return {...px(x+dx,y+dz),ang:dx?Math.PI/2:0};
+  }
   // ---- ① 老城区常驻机关 ----
   // 1. 钟楼前地 + 老城广场鸽群
   // 老城喷泉北侧。接缝广场的中心是车道，向两侧寻找能容下整群的空地。
@@ -41,18 +47,14 @@ function districtVenues(city,screens,sewerHoles,{addProp,px,isRoad,openSpot}){
     const arcades=city.allBuildings.filter(b=>b.district==='commercial'&&b.id.startsWith('arcade-')&&b.entrance);
     for(let i=0;i<Math.min(6,arcades.length);i++){
       const b=arcades[Math.floor(i*arcades.length/6)];
-      const d=b.entrance.dir||'S';
-      const ox=d==='E'?1.4:d==='W'?-1.4:0,oz=d==='S'?1.4:d==='N'?-1.4:0;
-      const pt=px(b.entrance.x+ox,b.entrance.y+oz);
-      const ang=d==='E'||d==='W'?P/2:0;
+      const pt=front(b,1.4);
+      const {ang}=pt;
       addProp({kind:'shutter',district:'commercial',x:pt.x,y:pt.y,ang,label:'拉下卷帘门',cool:0,closedUntil:0,mesh:DistrictModels.makeShutterMesh()});
     }
     // 5. 阿梅果栏 & 城市集市榴莲保龄球
     const fruitBlds=city.allBuildings.filter(b=>b.district==='commercial'&&(b.id==='arcade-022'||b.name==='阿梅果栏'||b.name==='城市集市')&&b.entrance);
     for(const b of fruitBlds){
-      const d=b.entrance.dir||'E';
-      const ox=d==='E'?2.1:d==='W'?-2.1:0,oz=d==='S'?2.1:d==='N'?-2.1:0;
-      const pt=px(b.entrance.x+ox,b.entrance.y+oz);
+      const pt=front(b,2.1, 'E');
       addProp({kind:'durianRack',district:'commercial',x:pt.x,y:pt.y,label:'推翻榴莲果架',cool:0,mesh:DistrictModels.makeDurianRackMesh()});
     }
     const mkts=city.fillers.filter(f=>f.district==='commercial'&&(f.kind==='nightmarket'||f.kind==='market')).slice(0,3);
@@ -101,10 +103,8 @@ function districtVenues(city,screens,sewerHoles,{addProp,px,isRoad,openSpot}){
     // 12. 金穗/北辰保险大厦翻车霓虹招牌
     const insBlds=city.allBuildings.filter(b=>b.district==='downtown'&&(b.name==='金穗保险大厦'||b.name==='北辰保险大楼')&&b.entrance);
     for(const b of insBlds){
-      const d=b.entrance.dir||'N';
-      const ox=d==='E'?2.4:d==='W'?-2.4:0,oz=d==='S'?2.4:d==='N'?-2.4:0;
-      const pt=px(b.entrance.x+ox,b.entrance.y+oz);
-      const ang=d==='E'||d==='W'?P/2:0;
+      const pt=front(b,2.4, 'N');
+      const {ang}=pt;
       addProp({kind:'insSign',district:'downtown',x:pt.x,y:pt.y,ang,label:'弄短路保险招牌',cool:0,brokenUntil:0,mesh:DistrictModels.makeInsSignMesh()});
     }
 
@@ -119,9 +119,7 @@ function districtVenues(city,screens,sewerHoles,{addProp,px,isRoad,openSpot}){
     // 14. 顺安粮油 / 东来饼家 / 榕记面馆 · 面粉袋大爆炸
     const flourBlds=city.allBuildings.filter(b=>b.district==='residential-mid'&&(b.name==='顺安粮油'||b.name==='东来饼家'||b.name==='榕记面馆')&&b.entrance);
     for(const b of flourBlds){
-      const d=b.entrance.dir||'N';
-      const ox=d==='E'?1.8:d==='W'?-1.8:0,oz=d==='S'?1.8:d==='N'?-1.8:0;
-      const pt=px(b.entrance.x+ox,b.entrance.y+oz);
+      const pt=front(b,1.8, 'N');
       addProp({kind:'flourSack',district:'residential-mid',x:pt.x,y:pt.y,label:'咬破白面粉袋',cool:0,burstUntil:0,mesh:DistrictModels.makeFlourSackMesh()});
     }
 
@@ -136,15 +134,13 @@ function districtVenues(city,screens,sewerHoles,{addProp,px,isRoad,openSpot}){
     // 16. 自然博物馆 · 白垩纪巨鼠化石展台
     const mus=city.allBuildings.find(b=>b.district==='civic-park'&&b.name==='自然博物馆'&&b.entrance);
     if(mus){
-      const d=mus.entrance.dir||'S',ox=d==='E'?2.8:d==='W'?-2.8:0,oz=d==='S'?2.8:d==='N'?-2.8:0;
-      const pt=px(mus.entrance.x+ox,mus.entrance.y+oz);
+      const pt=front(mus,2.8);
       addProp({kind:'dinoFossil',propType:'kiosk',district:'civic-park',x:pt.x,y:pt.y,label:'冒充白垩纪珍稀化石',cool:0,activeUntil:0,mesh:DistrictModels.makeDinoFossilMesh()});
     }
     // 17. 中央医院 & 市急救中心 · 暴走空推床
     const hosps=city.allBuildings.filter(b=>b.district==='civic-park'&&(b.name==='中央医院'||b.name==='市急救中心')&&b.entrance);
     for(const b of hosps){
-      const d=b.entrance.dir||'S',ox=d==='E'?2.4:d==='W'?-2.4:0,oz=d==='S'?2.4:d==='N'?-2.4:0;
-      const pt=px(b.entrance.x+ox,b.entrance.y+oz);
+      const pt=front(b,2.4);
       addProp({kind:'hospitalBed',district:'civic-park',x:pt.x,y:pt.y,label:'一脚踢飞医院空推床',cool:0,mesh:DistrictModels.makeHospitalBedMesh()});
     }
     // 18. 镜湖 6 处音乐喷泉 · MAX 冲天水柱
@@ -157,8 +153,7 @@ function districtVenues(city,screens,sewerHoles,{addProp,px,isRoad,openSpot}){
     // 19. 城市图书馆 · 999 dB 请保持安静反向大喇叭
     const lib=city.allBuildings.find(b=>b.district==='civic-park'&&b.name==='城市图书馆'&&b.entrance);
     if(lib){
-      const d=lib.entrance.dir||'S',ox=d==='E'?2.4:d==='W'?-2.4:0,oz=d==='S'?2.4:d==='N'?-2.4:0;
-      const pt=px(lib.entrance.x+ox,lib.entrance.y+oz);
+      const pt=front(lib,2.4);
       addProp({kind:'quietBoard',propType:'kiosk',district:'civic-park',x:pt.x,y:pt.y,label:'按爆图书馆 999dB 静音警报',cool:0,alarmUntil:0,mesh:DistrictModels.makeQuietBoardMesh()});
     }
 
@@ -166,8 +161,7 @@ function districtVenues(city,screens,sewerHoles,{addProp,px,isRoad,openSpot}){
     // 20. 物流仓 / 电商分拨中心 · 暴走滚筒传送带
     const logis=city.allBuildings.filter(b=>b.district==='industrial'&&/分拨|物流|货运|保税/.test(b.name)&&b.entrance).slice(0,4);
     for(const b of logis){
-      const d=b.entrance.dir||'N',ox=d==='E'?2.4:d==='W'?-2.4:0,oz=d==='S'?2.4:d==='N'?-2.4:0;
-      const pt=px(b.entrance.x+ox,b.entrance.y+oz);
+      const pt=front(b,2.4, 'N');
       addProp({kind:'conveyorBelt',district:'industrial',x:pt.x,y:pt.y,label:'切到 MAX 逆向暴走传送带',cool:0,mesh:DistrictModels.makeConveyorMesh()});
     }
     // 21. 集装箱/露天堆场 · 工业电磁大吸盘
@@ -179,8 +173,7 @@ function districtVenues(city,screens,sewerHoles,{addProp,px,isRoad,openSpot}){
     // 22. 恒温冷库 / 冷链仓库 · 急冻液氮泄压阀
     const colds=city.allBuildings.filter(b=>b.district==='industrial'&&/冷链|恒温|冷库/.test(b.name)&&b.entrance);
     for(const b of colds){
-      const d=b.entrance.dir||'N',ox=d==='E'?2.2:d==='W'?-2.2:0,oz=d==='S'?2.2:d==='N'?-2.2:0;
-      const pt=px(b.entrance.x+ox,b.entrance.y+oz);
+      const pt=front(b,2.2, 'N');
       addProp({kind:'cryoValve',district:'industrial',x:pt.x,y:pt.y,label:'拧爆冷库急冻液氮阀',cool:0,mesh:DistrictModels.makeCryoValveMesh()});
     }
     // 23. 南港二期工地 4 项喜剧玩法
@@ -200,8 +193,7 @@ function districtVenues(city,screens,sewerHoles,{addProp,px,isRoad,openSpot}){
     // 24. 东埠活鱼市 & 东港水产市场 · 发光玻璃活鱼缸大解放
     const fishMkts=city.allBuildings.filter(b=>b.district==='waterfront'&&/水产|渔人|港湾集市/.test(b.name)&&b.entrance).slice(0,3);
     for(const b of fishMkts){
-      const d=b.entrance.dir||'W',ox=d==='E'?2.4:d==='W'?-2.4:0,oz=d==='S'?2.4:d==='N'?-2.4:0;
-      const pt=px(b.entrance.x+ox,b.entrance.y+oz);
+      const pt=front(b,2.4, 'W');
       addProp({kind:'fishTank',district:'waterfront',x:pt.x,y:pt.y,label:'拔塞解放发光活鱼缸',cool:0,spillUntil:0,mesh:DistrictModels.makeFishTankMesh()});
     }
     const pierFish=(city.piers||[]).find(x=>x.id==='pier-fish');
@@ -219,8 +211,7 @@ function districtVenues(city,screens,sewerHoles,{addProp,px,isRoad,openSpot}){
     }
     const eastHotel=city.allBuildings.find(b=>b.district==='waterfront'&&b.name==='东港大酒店'&&b.entrance);
     if(eastHotel){
-      const d=eastHotel.entrance.dir||'W',ox=d==='E'?2.4:d==='W'?-2.4:0,oz=d==='S'?2.4:d==='N'?-2.4:0;
-      const pt=px(eastHotel.entrance.x+ox,eastHotel.entrance.y+oz);
+      const pt=front(eastHotel,2.4, 'W');
       addProp({kind:'champagnePier',propType:'crate',district:'waterfront',x:pt.x,y:pt.y,label:'咬爆香槟塔甩救生圈',cool:0,mesh:DistrictModels.makeChampagnePierMesh()});
     }
     // 26. 货运栈桥 · 远洋货轮超低音雾笛
@@ -234,27 +225,25 @@ function districtVenues(city,screens,sewerHoles,{addProp,px,isRoad,openSpot}){
     // 27. 鹭湾戏台 · 鼠大侠敲大锣登台
     const stageBld=city.allBuildings.find(b=>b.district==='cape-village'&&b.name==='鹭湾戏台'&&b.entrance);
     if(stageBld){
-      const d=stageBld.entrance.dir||'S',ox=d==='E'?2.4:d==='W'?-2.4:0,oz=d==='S'?2.4:d==='N'?-2.4:0;
-      const pt=px(stageBld.entrance.x+ox,stageBld.entrance.y+oz);
+      const pt=front(stageBld,2.4);
       addProp({kind:'operaGong',propType:'kiosk',district:'cape-village',x:pt.x,y:pt.y,label:'冲上戏台猛敲大铜锣',cool:0,ringUntil:0,mesh:DistrictModels.makeOperaGongMesh()});
     }
     // 28. 海盐工坊 · 巨型盐山雪崩
     const saltBld=city.allBuildings.find(b=>b.district==='cape-village'&&b.name==='海盐工坊'&&b.entrance);
     if(saltBld){
-      const d=saltBld.entrance.dir||'S',ox=d==='E'?2.4:d==='W'?-2.4:0,oz=d==='S'?2.4:d==='N'?-2.4:0;
-      const pt=px(saltBld.entrance.x+ox,saltBld.entrance.y+oz);
+      const pt=front(saltBld,2.4);
       addProp({kind:'saltPile',propType:'crate',district:'cape-village',x:pt.x,y:pt.y,label:'刨塌晒盐巨型盐山',cool:0,slideUntil:0,mesh:DistrictModels.makeSaltPileMesh()});
     }
     // 29. 晒网场市集 & 鹭湾渔埠 · 弹力大渔网兜猫陷阱
     const netMkt=city.allBuildings.find(b=>b.district==='cape-village'&&b.name==='晒网场市集'&&b.entrance);
     if(netMkt){
-      const d=netMkt.entrance.dir||'S',ox=d==='E'?2.4:d==='W'?-2.4:0,oz=d==='S'?2.4:d==='N'?-2.4:0;
-      const pt=px(netMkt.entrance.x+ox,netMkt.entrance.y+oz);
+      const pt=front(netMkt,2.4);
       addProp({kind:'fishNetTrap',district:'cape-village',x:pt.x,y:pt.y,label:'拉绳用大渔网兜住追兵',cool:0,trapUntil:0,mesh:DistrictModels.makeFishNetTrapMesh()});
     }
     const pierHeron=(city.piers||[]).find(x=>x.id==='pier-heron');
     if(pierHeron){
-      const pt=px((pierHeron.x0+pierHeron.x1)*.5,pierHeron.y0-2.5);
+      // 整张网铺在平坦的栈桥上，留出通往码头的斜坡。
+      const pt=px((pierHeron.x0+pierHeron.x1+1)*.5,pierHeron.y0+2.5);
       addProp({kind:'fishNetTrap',district:'cape-village',x:pt.x,y:pt.y,label:'拉绳用大渔网兜住追兵',cool:0,trapUntil:0,mesh:DistrictModels.makeFishNetTrapMesh()});
     }
 
@@ -262,15 +251,13 @@ function districtVenues(city,screens,sewerHoles,{addProp,px,isRoad,openSpot}){
     // 30. 观鸟站 · 国家一级保护水鼠伪装台 + 可动白鹭群
     const birdBld=city.allBuildings.find(b=>b.district==='cape-park'&&(b.name==='观鸟站'||b.name==='湿地教育馆')&&b.entrance);
     if(birdBld){
-      const d=birdBld.entrance.dir||'S',ox=d==='E'?2.6:d==='W'?-2.6:0,oz=d==='S'?2.6:d==='N'?-2.6:0;
-      const pt=px(birdBld.entrance.x+ox,birdBld.entrance.y+oz);
+      const pt=front(birdBld,2.6);
       addProp({kind:'birdStation',district:'cape-park',x:pt.x,y:pt.y,label:'上木桩伪装一级保护水鼠',cool:0,activeUntil:0,mesh:DistrictModels.makeBirdStationMesh()});
     }
     // 31. 海洋研究院 · 十级台风造浪实验池
     const oceanBld=city.allBuildings.find(b=>b.district==='cape-park'&&b.name==='海洋研究院'&&b.entrance);
     if(oceanBld){
-      const d=oceanBld.entrance.dir||'S',ox=d==='E'?2.6:d==='W'?-2.6:0,oz=d==='S'?2.6:d==='N'?-2.6:0;
-      const pt=px(oceanBld.entrance.x+ox,oceanBld.entrance.y+oz);
+      const pt=front(oceanBld,2.6);
       addProp({kind:'waveTank',district:'cape-park',x:pt.x,y:pt.y,label:'拧到十级台风造浪实验',cool:0,waveUntil:0,mesh:DistrictModels.makeWaveTankMesh()});
     }
     // 32. 芦湾湿地 · 4 处弹簧芦苇荡弹射床
@@ -290,16 +277,14 @@ function districtVenues(city,screens,sewerHoles,{addProp,px,isRoad,openSpot}){
     // 34. 潮声唱片 · 3 米黑胶唱盘 780 转离心甩猫机
     const recBld=city.allBuildings.find(b=>b.district==='cape-strand'&&(b.name==='潮声唱片'||b.name==='望潮剧院')&&b.entrance);
     if(recBld){
-      const d=recBld.entrance.dir||'N',ox=d==='E'?2.8:d==='W'?-2.8:0,oz=d==='S'?2.8:d==='N'?-2.8:0;
-      const pt=px(recBld.entrance.x+ox,recBld.entrance.y+oz);
+      const pt=front(recBld,2.8, 'N');
       addProp({kind:'vinylDeck',district:'cape-strand',x:pt.x,y:pt.y,label:'拧到 780 转鬼畜搓碟甩飞',cool:0,turboUntil:0,mesh:DistrictModels.makeVinylDeckMesh()});
     }
 
     // 35. 帆布商行 & 海风街市 · 海风大风车兜风滑翔
     const sailBlds=city.allBuildings.filter(b=>b.district==='cape-strand'&&(b.name==='帆布商行'||b.name==='海风街市')&&b.entrance);
     for(const b of sailBlds){
-      const d=b.entrance.dir||'N',ox=d==='E'?2.4:d==='W'?-2.4:0,oz=d==='S'?2.4:d==='N'?-2.4:0;
-      const pt=px(b.entrance.x+ox,b.entrance.y+oz);
+      const pt=front(b,2.4, 'N');
       addProp({kind:'sailWindmill',district:'cape-strand',x:pt.x,y:pt.y,label:'咬断帆缆兜风滑翔 12 米',cool:0,spinUntil:0,mesh:DistrictModels.makeSailWindmillMesh()});
     }
 
@@ -307,13 +292,12 @@ function districtVenues(city,screens,sewerHoles,{addProp,px,isRoad,openSpot}){
     // 36. 船长之家 & 航海学堂 · 教学救生艇斜坡雪橇
     const capBlds=city.allBuildings.filter(b=>b.district==='sail-north'&&(b.name==='船长之家'||b.name==='航海学堂')&&b.entrance);
     for(const b of capBlds){
-      const d=b.entrance.dir||'S',ox=d==='E'?2.4:d==='W'?-2.4:0,oz=d==='S'?2.4:d==='N'?-2.4:0;
-      const pt=px(b.entrance.x+ox,b.entrance.y+oz);
+      const pt=front(b,2.4);
       addProp({kind:'lifeboatSled',district:'sail-north',x:pt.x,y:pt.y,label:'咬断卡扣放飞教学救生艇',cool:0,mesh:DistrictModels.makeLifeboatSledMesh()});
     }
     // 37. 北角灯塔 · 气象探空气球横幅发射台
-    const nlh=city.beacons.find(x=>x.id==='sail-light')||{x:1397,z:55};
-    const nlhPt=px(nlh.x,(nlh.z??nlh.y)+3.8);
+    const nlh=city.beacons.find(x=>x.id==='sail-light');
+    const nlhPt=px(nlh.x-1.55,nlh.z+3.8);
     addProp({kind:'weatherBalloon',district:'sail-north',x:nlhPt.x,y:nlhPt.y,label:'咬断锚绳放飞气象探空气球',cool:0,flyUntil:0,mesh:DistrictModels.makeWeatherBalloonMesh()});
     // 38. 风帆湾 · 空军钓鱼佬的唯一小鱼桶
     const fishPt=px(1287,148);
@@ -323,22 +307,19 @@ function districtVenues(city,screens,sewerHoles,{addProp,px,isRoad,openSpot}){
     // 39. 国际帆船会馆 · 12 级飓风测风鼓风机
     const clubBld=city.allBuildings.find(b=>b.district==='sail-city'&&(b.name==='国际帆船会馆'||b.name==='航海中心')&&b.entrance);
     if(clubBld){
-      const d=clubBld.entrance.dir||'S',ox=d==='E'?2.8:d==='W'?-2.8:0,oz=d==='S'?2.8:d==='N'?-2.8:0;
-      const pt=px(clubBld.entrance.x+ox,clubBld.entrance.y+oz);
+      const pt=front(clubBld,2.8);
       addProp({kind:'windTunnel',district:'sail-city',x:pt.x,y:pt.y,label:'把测风鼓风机推到 12 级飓风档',cool:0,blastUntil:0,mesh:DistrictModels.makeWindTunnelMesh()});
     }
     // 40. 水上剧场 & 东岛音乐厅 · 智能交响指挥台
     const musBlds=city.allBuildings.filter(b=>b.district==='sail-city'&&(b.name==='水上剧场'||b.name==='东岛音乐厅')&&b.entrance);
     for(const b of musBlds){
-      const d=b.entrance.dir||'S',ox=d==='E'?2.6:d==='W'?-2.6:0,oz=d==='S'?2.6:d==='N'?-2.6:0;
-      const pt=px(b.entrance.x+ox,b.entrance.y+oz);
+      const pt=front(b,2.6);
       addProp({kind:'conductor',propType:'kiosk',district:'sail-city',x:pt.x,y:pt.y,label:'跳上指挥台乱挥交响指挥棒',cool:0,playUntil:0,mesh:DistrictModels.makeConductorMesh()});
     }
     // 41. 观海钟表行 & 双子广场 · 3 米机械布谷鸟花钟
     const clkBlds=city.allBuildings.filter(b=>b.district==='sail-city'&&(b.name==='观海钟表行'||b.name==='双子广场')&&b.entrance);
     for(const b of clkBlds){
-      const d=b.entrance.dir||'S',ox=d==='E'?2.6:d==='W'?-2.6:0,oz=d==='S'?2.6:d==='N'?-2.6:0;
-      const pt=px(b.entrance.x+ox,b.entrance.y+oz);
+      const pt=front(b,2.6);
       addProp({kind:'cuckooClock',district:'sail-city',x:pt.x,y:pt.y,label:'把 3 米布谷鸟花钟拨到整点',cool:0,popUntil:0,mesh:DistrictModels.makeCuckooClockMesh()});
     }
 

@@ -14,10 +14,10 @@ const Encounters=(()=>{
   const nearbyPursuers=(x,y,r)=>NpcRoster.nearby(x,y,r,local,G.pursuit.units);
 
   // 只有真实道具参与物件碰撞。角色、车辆、地面效果和投影光束各自保留原有行为。
-  function prop(owner,type='booth',group=owner.mesh){
-    if(!type||!group)return;
+  function prop(owner,type='booth'){
+    if(!type||!owner.mesh)return;
     const scope=WorldManager.layer();
-    owner.part=CITYPARTS.registerGroup(group,{type,scope,beforeBreak(){
+    owner.part=CITYPARTS.registerGroup(owner.mesh,{type,scope,beforeBreak(){
       const b=owner.part.box;
       TideWorldSystems.spawnLoose('carton',(b.x0+b.x1)/2,b.y0,(b.z0+b.z1)/2,scope,2,3);
       if(!owner.disrupted)EventNPCs.disrupt(owner,'damage');
