@@ -7,7 +7,7 @@ const CBAY = (function () {
   const parts = new Map(), chunks = [], colors = new Map();
   const matrix = new THREE.Matrix4();
   const stats = {};
-  const leafy=[], solids=[],facades=[],seaBridges=[];
+  const leafy=[],facades=[],seaBridges=[];
   let frontage=null,shell=null,inside=null,spanning=false,railStructure=false,highwaySign=false,stationBag=null;
   function captureStation(bag,fn){
     const prev=stationBag;stationBag=bag;
@@ -84,18 +84,8 @@ const CBAY = (function () {
     }
   }
   function plant(x,y,z,w,h,c){leafy.push({x,y,z,w,h,c,owner:CITYPARTS.current()});}
-  // 给镜头射线用的简化体块不进渲染队列，也不用逐个检测实例中的窗与招牌。
   function solid(x,z,w,h,d,base=0,angle=0){
     CONTACT3.cityPart(x,z,w,d,base,h,angle);
-    const mesh=new THREE.Mesh(cube,body);
-    mesh.position.set(x,base+h/2,z);
-    mesh.scale.set(w,h,d);
-    mesh.rotation.y=angle;
-    mesh.updateMatrixWorld(true);
-    solids.push({x,z,mesh,shell,owner:CITYPARTS.current(),r:Math.max(w,d)*.72});
-  }
-  function occludersNear(x,z,r){
-    return solids.filter(b=>!b.owner?.broken && !b.shell?.ruined && (b.x-x)**2+(b.z-z)**2<(b.r+r)**2).map(b=>b.mesh);
   }
   const color = c => {
     if (!colors.has(c)) {
@@ -1417,5 +1407,5 @@ const CBAY = (function () {
     for(const rec of seaBridges)rec.collapsed=false;
   }
   return {build,update,cull,setIndoor,ruin,setReplaced,moveShell,shellFor:id=>shells.get(id),facadeMaterials:()=>[body,luminous].filter(Boolean),
-    hitFacade,occludersNear,seaBridges:()=>seaBridges,breakBridgePart,resetBridges,stats:()=>({...stats}),trains:()=>BAYRAIL.trains()};
+    hitFacade,seaBridges:()=>seaBridges,breakBridgePart,resetBridges,stats:()=>({...stats}),trains:()=>BAYRAIL.trains()};
 })();

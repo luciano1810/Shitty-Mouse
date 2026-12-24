@@ -6,7 +6,7 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
   const kWhite=0xe5e8e6,roof=0xc9d4d9,ink=0x163341,ash=0x5d7382,
     frame=0x668996,blue=0x306885,teal=0x168d8b,glass=0x77bbd2,amber=0xf1bb4d,warm=0xffe3ad;
   const id=TIDE_SITE.terminal.id;
-  let root,envelope,outer,planes,curb,shades,closeUp;
+  let root,envelope,outer,planes,curb,shades;
   const leaves=[],facilityOwners=new Map();
   function curtain(k){
     // Four-metre structural rhythm with intermediate aluminium transoms.
@@ -301,7 +301,7 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
     }
     buildPilot(parent);
     outer.updateMatrixWorld(true);
-    closeUp=false;root.visible=false;
+    root.visible=false;
     return root;
   }
   function section(cut,floor){
@@ -324,8 +324,6 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
     const visible=plan?.airport?plan:preview();
     const climbing=visible?.airport&&onStairs();
     shades[0].visible=!climbing&&visible?.level!==0;shades[1].visible=!climbing&&visible?.level!==1;
-    closeUp=near<116;
   }
-  return {build,update,section,changeExterior:structure.hole,facility:service=>facilityOwners.get(service),
-    nearby(){return closeUp&&root.visible?[envelope,planes]:[];}};
+  return {build,update,section,changeExterior:structure.hole,facility:service=>facilityOwners.get(service)};
 }

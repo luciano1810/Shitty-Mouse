@@ -64,7 +64,7 @@ const Capture=(()=>{
     catchSeq = {
       t: 0, dur: 2.0, by: by, ref: ref || null,
       from: { x: rat.x, y: rat.y },
-      zoom0: C3.settings.dist,
+      zoom0: C3.getSettings().dist,
       window: 0.90,               // 反抗窗口（秒）
       lift: 0, failed: false
     };

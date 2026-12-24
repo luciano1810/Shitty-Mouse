@@ -7,6 +7,9 @@ const CityMath = (() => {
   function dist(ax, az, bx, bz){ return Math.sqrt(dist2(ax, az, bx, bz)); }
   function wrap(v, m){ v %= m; return v < 0 ? v + m : v; }
 
+  function angleDiff(a,b){ return wrap(b-a+Math.PI,Math.PI*2)-Math.PI; }
+  function angleLerp(a,b,t){ return a+angleDiff(a,b)*t; }
+
   function hashStr(s){
     let h = 2166136261 >>> 0;
     s = String(s == null ? '' : s);
@@ -27,6 +30,6 @@ const CityMath = (() => {
   }
   function smooth01(t){ t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
 
-  return {clamp, dist, dist2, hashStr, lcg, lerp, mulberry32, num, smooth01, wrap};
+  return {angleDiff, angleLerp, clamp, dist, dist2, hashStr, lcg, lerp, mulberry32, num, smooth01, wrap};
 })();
 if (typeof module !== 'undefined') module.exports = CityMath;

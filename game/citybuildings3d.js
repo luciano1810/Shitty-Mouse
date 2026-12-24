@@ -5,7 +5,6 @@
      CB3.build(scene, city, requests)        -> THREE.Group
      CB3.update(dt, camera, state)
      CB3.setIndoor(id|null)
-     CB3.occludersNear(x, z, r)    -> THREE.Object3D[]
      CB3.stats()
    附加（预览/验收）：
      CB3.sampleCity()              -> 独立预览城市（绝不参与正式运行）
@@ -4569,28 +4568,6 @@ const CB3 = (function(){
     return b;
   }
 
-  function occludersNear(x, z, r){
-    x = num(x, 0); z = num(z, 0); r = Math.max(1, num(r, 60));
-    /* 防御：主控若传像素坐标，自动换算成格 */
-    if (x > 2000 || z > 2000){ x /= 40; z /= 40; }
-    const cand = [];
-    for (const b of state.buildings){
-      if (b.ruined || b.indoor || b.replaced) continue;
-      if (b.height < 4) continue;
-      const d = pointRectDist(x, z, b.x0, b.z0, b.x1c, b.z1c);
-      if (d > r + 1.5) continue;
-      const score = d - Math.min(40, b.height) * 0.025;
-      cand.push({ b, d, score });
-    }
-    cand.sort((a, b) => a.score - b.score);
-    const out = [];
-    for (let i = 0; i < cand.length && out.length < 3; i++){
-      const b = cand[i].b;
-      if (b.group && b.group.parent) out.push(b.group);
-    }
-    return out;
-  }
-
   /* =========================================================
      13. 统计
      ========================================================= */
@@ -4981,7 +4958,6 @@ const CB3 = (function(){
     build,
     update,
     setIndoor,
-    occludersNear,
     prepareShadows,
     stats,
     prewarm,

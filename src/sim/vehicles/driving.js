@@ -1,19 +1,10 @@
 function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,riding,inView,onStreet,marinaX,stopBroken}) {
-  const {clamp,dist,dist2,lerp,wrap} = CityMath;
+  const {angleDiff,angleLerp,clamp,dist,dist2,lerp,wrap} = CityMath;
   const {ROAD_CLASS_INFO, highwayAt, laneOf, lanePos, polyAt} = lanes;
   const {PHASE_DENSITY,STREET_Y,edgeY,laneClearance,normDensityKind,bodyDepth} = RoadFlow;
   const {airportStop,releaseNode,hasExitedNode,claimNode,exitLaneClear,canEnterNode,
          turnSpeed,vehicleGap,hazardAheadOnLane,signalGreenPoly} = intersections;
   const PI = Math.PI;
-  const TAU = PI * 2;
-  function angleDiff(a, b){
-    let d = (b - a + PI) % TAU;
-    if (d < 0) d += TAU;
-    return d - PI;
-  }
-  function angleLerp(a, b, t){
-    return a + angleDiff(a, b) * t;
-  }
   const _pA = { x: 0, z: 0, y: 0, dx: 0, dz: 1, yaw: 0, seg: 0 };
   const _pB = { x: 0, z: 0, y: 0, dx: 0, dz: 1, yaw: 0, seg: 0 };
   const _pC = { x: 0, z: 0, y: 0, dx: 0, dz: 1, yaw: 0, seg: 0 };

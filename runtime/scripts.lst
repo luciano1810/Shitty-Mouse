@@ -470,7 +470,9 @@ src/app/buildings/fall.js
 src/sim/npc/plant.js
 src/app/npc/plant.js
 src/content/powerplant.js
-game/camera3d.js
+src/core/camera-settings.js
+src/render/camera/follow.js
+src/app/scene/camera.js
 src/worldgen/buildings/shared/grid.js
 src/app/world/facades.js
 src/app/world/rooms.js

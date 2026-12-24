@@ -35,7 +35,7 @@ const CITYGAME = (function(){
   // 楼梯进度只由脚下位置决定。到达另一跑的出口才交接楼层。
   let climb = null;
   let climbLift = 0;
-  let lastOccluderT=-9,insideTicks=0,outsideTicks=0;
+  let insideTicks=0,outsideTicks=0;
 
   /* 临近入口共用一副实体滑门。每户的开合状态与破坏记录按建筑 ID 隔离。 */
   let doorRig = null;
@@ -870,8 +870,6 @@ const CITYGAME = (function(){
     StructuralFalls.arrive(plan.buildingId,plan.level);
 
     C3.setIndoor(true);
-    C3.setCityOccluders([]);
-    C3.setOccluders([built.group],[built.group]);
     if(!opts?.walk)C3.snap();
     W3.setVisible(false);
     CBAY.setIndoor(level?building.id:null);
@@ -885,34 +883,6 @@ const CITYGAME = (function(){
     showOutdoorGroups(false);
     applyFloorState(building, level, plan, grid, built, opts);
     return built;
-  }
-
-  /* 填充物遮挡：CG3/CW3/CWATER 的体块也要进镜头碰撞。
-     它们按 32×32 分块合并，一块通常 5-20 个 mesh；只取玩家 40 格内的块，
-     按包围盒高度过滤掉纯地贴（h<1），否则镜头会被一张地面薄片顶住。 */
-  const fillOccBox = new WeakMap();
-  function fillOccludersNear(px, pz, r){
-    const out = [];
-    const r2 = r * r;
-    ['green', 'works', 'water'].forEach(function (k) {
-      const g = groups[k];
-      if (!g || !g.children) return;
-      for (let i = 0; i < g.children.length; i++){
-        const ch = g.children[i];
-        if (!ch || ch.visible === false) continue;
-        let c = fillOccBox.get(ch);
-        if (c === undefined){
-          const box = new THREE.Box3().setFromObject(ch);
-          c=box.isEmpty()?null:{x:(box.min.x+box.max.x)/2,z:(box.min.z+box.max.z)/2,h:box.max.y-box.min.y};
-          fillOccBox.set(ch, c);
-        }
-        if (!c || c.h < 1.0) continue;
-        const dx = c.x - px, dz = c.z - pz;
-        if (dx * dx + dz * dz > r2) continue;
-        out.push(ch);
-      }
-    });
-    return out;
   }
 
   function showOutdoorGroups(show){
@@ -1081,8 +1051,6 @@ const CITYGAME = (function(){
     if(!walk){opened.delete(leavingBuilding?.id);forgetDoor();}
     else updateApertures();
     C3.setIndoor(false);
-    C3.setCityOccluders([]);
-    C3.setOccluders([],[]);
     if(!walk&&!opts?.curb&&!opts?.collapse)C3.snap();
     CITYUI.setIndoor(null);
     return true;
@@ -1857,12 +1825,6 @@ const CITYGAME = (function(){
     CW3.update(dt,camera,street);
     CITYACT.update(dt,{player:p,indoor:state.indoor});
 
-    if(!state.indoor&&(G.t<lastOccluderT||G.t-lastOccluderT>.36)){
-      lastOccluderT=G.t;
-      const x=p.x/TILE,z=p.y/TILE;
-      C3.setCityOccluders(CB3.occludersNear(x,z,46).concat(
-        fillOccludersNear(x,z,40),TIDE_TERMINAL.nearby(),CBAY.occludersNear(x,z,16)));
-    }
     CITYUI.update(dt,state);
   };
 
@@ -1965,7 +1927,6 @@ const CITYGAME = (function(){
     }
     rat.x = px; rat.y = py; rat.vx = 0; rat.vy = 0;
     climb = null; climbLift = 0;
-    lastOccluderT=-9;
     C3.snap();
     return true;
   };
@@ -1976,7 +1937,6 @@ const CITYGAME = (function(){
     CitySources.reset();
     forgetDoor();opened.clear();rooms.clear();
     insideTicks=outsideTicks=0;
-    lastOccluderT=-9;
     CITYACT.reset();
     showCarOnly(null);
     BAYRAIL.reset(true);

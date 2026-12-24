@@ -1,7 +1,6 @@
-// 老城外景和室内共享同一组可见性与遮挡设置，建筑进出时由世界管理交还控制。
+// 老城外景和室内共享同一组可见性设置，建筑进出时由世界管理交还控制。
 const OldTownView=(()=>{
   const {itemLift}=ActorModels;
-  let showingFloor=null;
   let streetGroup = null, furn0 = null, furn1 = null;
   function buildStatic(){
     for (const group of [streetGroup, furn0, furn1]){
@@ -18,11 +17,6 @@ const OldTownView=(()=>{
     furn1=F3.buildInterior(R3.scene,1);
     furn1.position.y=FLOOR1_Y;
     R3.add(furn1);
-    updateOcclusion();
-  }
-  function updateOcclusion(){
-    showingFloor=G.inBuilding?null:G.floor;
-    if(!G.inBuilding)C3.setOccluders(G.floor===1?[furn1]:[streetGroup,furn0],[streetGroup,furn0,furn1]);
   }
   function syncIndoorView(){
     // 房屋始终封顶。仅当切到独立的城市室内场景时才隐藏旧城。
@@ -73,7 +67,6 @@ const OldTownView=(()=>{
   }
   function update(){
     syncIndoorView();
-    if(showingFloor!==(G.inBuilding?null:G.floor))updateOcclusion();
   }
   return {update,buildStatic,placeItems,syncIndoorView};
 })();
