@@ -16,7 +16,7 @@
   if(roadsGroup)scene.add(roadsGroup);
   const bayGroup=CBAY.build(scene,CITY3D);
   if(bayGroup)scene.add(bayGroup);
-  const worksGroup=CW3.build(scene,CITY3D);
+  const worksGroup=CW3.build();
   if(worksGroup)scene.add(worksGroup);
   const lifeGroup=CL3.build(scene,CITY3D);
   if(lifeGroup)scene.add(lifeGroup);

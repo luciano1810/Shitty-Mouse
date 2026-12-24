@@ -1821,7 +1821,7 @@ const CITYGAME = (function(){
     CWATER.update(dt);
     CG3.update(dt,eye);
     if(_bp){const _n=performance.now();Tide.prof.add('c.water_green',_n-_bt);_bt=_n;}
-    CW3.update(dt,camera,street);
+    CW3.update(dt,camera.position);
     CITYACT.update(dt,{player:p,indoor:state.indoor});
 
     CITYUI.update(dt,state);

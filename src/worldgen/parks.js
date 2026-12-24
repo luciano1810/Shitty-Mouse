@@ -1,6 +1,6 @@
 function parkPlots(cityRef,props,roads){
   const CHUNK = 48;              // 分块边长（格）
-  const Y_PAINT = 0.017;         // 与邻接的厂场、停车场共面，标线只高几毫米。
+  const Y_PAINT=PlotSurface.grade;
   const Y_PATH = 0.020;
   const Y_LINE = 0.023;
   const Y_DECAL = 0.026;
@@ -26,15 +26,8 @@ function parkPlots(cityRef,props,roads){
     if(ix>=0&&ix<cityRef.COLS&&iz>=0&&stationWalk.has(iz*cityRef.COLS+ix))return Y_PATH+.002;
     const f=cityRef.fillAt(ix,iz), lot=f&&groundLots.get(f);
     if(!lot)return null;
-    let y=lot.paved?.[(iz-f.y0)*f.w+ix-f.x0]?Y_PAINT:null;
-    if(lot.tops){
-      const u=lot.t?z-f.y0:x-f.x0,v=lot.t?x-f.x0:z-f.y0;
-      for(const p of lot.tops){
-        if(p.owner?.broken||p.owner?._hidden||u<p.u0||u>p.u1||v<p.v0||v>p.v1)continue;
-        y=Math.max(y??0,p.y+(u-p.u0)*p.du+(v-p.v0)*p.dv);
-      }
-    }
-    return y;
+    const base=lot.paved?.[(iz-f.y0)*f.w+ix-f.x0]?Y_PAINT:null;
+    return PlotSurface.height(f,lot,x,z,base);
   }
   /* 局部坐标 → 世界坐标（细长地块转置，让 L 沿长边） */
   function frame(f) {
@@ -69,9 +62,7 @@ function parkPlots(cityRef,props,roads){
       const hard=!tileOpen(x,z)||STREET_SPACE.clearway(x+.5,z+.5)||cityRef.isReserved(x,z)||
         checkPlot&&(cityRef.fillAt(x,z)!==f||cityRef.railMarginAt(x,z)||
           cityRef.railBedAt(x,z)||(raised ?
-            roads.pavingYAt(x+.5,z+.5)!=null || roads.carriageAt(x+.02,z+.02) ||
-            roads.carriageAt(x+.98,z+.02) || roads.carriageAt(x+.02,z+.98) ||
-            roads.carriageAt(x+.98,z+.98) : roads.carriageAt(x+.5,z+.5)));
+            roads.pavingYAt(x+.5,z+.5)!=null || PlotSurface.roadCorner(roads,x,z) : roads.carriageAt(x+.5,z+.5)));
       if(hard)(F.noPave??=new Uint8Array(w*h))[j*w+i]=1;
       // CP3 的城市占地数组从 0 行开始。北岸使用实测街具圆和车道多边形。
       if(!hard&&!f.northWalk&&
