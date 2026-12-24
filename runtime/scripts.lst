@@ -364,7 +364,7 @@ src/worldgen/buildings/special/newbay/fixtures.js
 src/render/buildings/special/newbay/building.js
 src/content/newbay/activities.js
 src/render/vehicles/capsize.js
-runtime/district.js
+src/render/buildings/shared/fall.js
 src/render/vehicles/ferry.js
 runtime/island_art.js
 runtime/swarm.js
@@ -446,6 +446,8 @@ src/render/transit/rail/camera.js
 src/render/transit/rail/lights.js
 src/app/transit/rail/service.js
 game/citybay3d.js
+src/app/buildings/fall.js
+runtime/district.js
 game/camera3d.js
 src/worldgen/buildings/shared/grid.js
 src/app/world/facades.js

@@ -31,7 +31,7 @@ const TIDE_DISTRICT=(()=>{
     return {x:post[0],z:post[1],yaw:.24};
   }
   function reset(){
-    for(const item of falling)restore(item);
+    for(const item of falling)BuildingFall.restore(item.view);
     queue=[];falling=[];bursts=[];cursor=serial=nextSound=shock=0;
     fatal=yardHit=false;
     phase='ready';
@@ -296,7 +296,7 @@ const TIDE_DISTRICT=(()=>{
   // One continuous front. Its clock also drives the depth shader and the
   // camera so the visible edge and the first moving facade always agree.
   const origin=[gate[0]+8,111],ignition=1.02,opening=7.1,westCut=13.38,returnAt=19.86;
-  const ease=n=>n<=0?0:n>=1?1:n*n*(3-2*n);
+  const ease=CityMath.smooth01;
   // Spend the most screen time in the occupied streets, cross water quickly.
   const track=[[ignition,0],[5.38,201],[7.2,553],[12.6,980],[13.88,1231],[17.94,1482],[19.32,1690]];
   function front(age){
@@ -358,38 +358,23 @@ const TIDE_DISTRICT=(()=>{
     if(CITYBREACH.ruined(p.b.id)){account(p);return;}
     const dir=Math.atan2(p.z-origin[1],p.x-origin[0]);
     const duration=.76+Math.min(.91,p.height*.012)+.14*(.5+.5*Math.sin(p.x*7+p.z));
-    // Model both kinds of building. The small houses are instances scattered
-    // across several mesh batches, the larger blocks have one group per lot.
-    const shell=CB3.buildingAt(p.b.id)?.group,rows=CBAY.shellFor(p.b.id);
-    falling.push({p,shell,rows,born:G.t,dir,duration,moved:false});
+    falling.push({p,view:BuildingFall.begin(p.b.id),born:G.t,dir,duration});
     if(Math.hypot(show.x-p.x,show.z-p.z)<248)
       burst(p.x,p.z,Math.min(10,p.height*.39),p.size,false,[p.b.w,p.b.d,p.height,duration]);
   }
-  const pivot=new THREE.Matrix4(),tilt=new THREE.Matrix4(),axis=new THREE.Vector3(),fall=new THREE.Matrix4();
-  function restore({shell,rows,moved}){
-    if(!moved)return;
-    if(shell){shell.matrix.identity();shell.matrixWorldNeedsUpdate=true;}
-    if(rows)CBAY.moveShell(rows,null);
-  }
   function settle(){
     for(let i=falling.length-1;i>=0;i--){
-      const item=falling[i],{p,shell,rows,dir,born,duration}=item;
+      const item=falling[i],{p,view,dir,born,duration}=item;
       const u=(G.t-born)/duration;
       if(u<1){
-        if((!rows&&!shell)||Math.abs(show.x-p.x)>362||Math.abs(show.z-p.z)>420)continue;
+        if(!view||Math.abs(show.x-p.x)>362||Math.abs(show.z-p.z)>420)continue;
         // First lean away from the front, then lose height at the base.
         // Keep the floor spacing and the roof line intact as they descend.
         const f=u*u,lean=ease(u*1.23)*Math.min(.41,12/p.height);
-        axis.set(Math.sin(dir),0,-Math.cos(dir));
-        tilt.makeRotationAxis(axis,lean);
-        fall.makeTranslation(p.x,-p.height*f*.98,p.z).multiply(tilt)
-          .multiply(pivot.makeTranslation(-p.x,0,-p.z));
-        if(shell){shell.matrix.copy(fall);shell.matrixWorldNeedsUpdate=true;}
-        if(rows)CBAY.moveShell(rows,fall);
-        item.moved=true;
+        BuildingFall.move(view,p.x,p.z,dir,lean,p.height*f*.98);
         continue;
       }
-      if(shell){shell.matrix.identity();shell.matrixWorldNeedsUpdate=true;}
+      BuildingFall.restore(view);
       Evidence.within(cause,CITYBREACH.sweep,p.b);
       if(CITYBREACH.ruined(p.b.id))account(p);
       falling.splice(i,1);

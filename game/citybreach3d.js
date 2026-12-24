@@ -5,10 +5,9 @@ const CITYBREACH=(()=>{
   const {states,state,key,open,ruined,beside}=BuildingDamage;
   const {aperture,unpatch}=BuildingCuts;
   const restores=[],passages=[],unstable=new Set(),collapsing=[];
-  const ease=t=>{const x=clamp(t,0,1);return x*x*(3-2*x);};
+  const ease=CityMath.smooth01;
   let portal=null;
   const {build,invalidate}=BreachTrim;
-  const fallMat=new THREE.Matrix4(),tiltMat=new THREE.Matrix4(),pivotMat=new THREE.Matrix4(),tiltAxis=new THREE.Vector3();
   // 小房子（老街屋、边区小楼或 <=4 层普通建筑）在大型爆炸/列车/高架坠落直击时会直接坍塌。
   const isSmallBuilding=b=>!!(b && !b.airport && !b.marina && !b.complex && !b.landmark &&
     (b.infill || b.fringe || (b.floorCount||b.floors?.length||1)<=4));
@@ -325,10 +324,8 @@ const CITYBREACH=(()=>{
   }
   let dominoDepth=0;
   function finalizeRuin(job){
-    const {b,rec,cb3Model,shell,rows,p,fromRat}=job;
-    if(shell){shell.matrix.identity();shell.matrixWorldNeedsUpdate=true;}
-    if(rows)CBAY.moveShell(rows,null);
-    if(cb3Model)cb3Model.collapsing=false;
+    const {b,rec,p,fromRat}=job;
+    BuildingFall.restore(job.view);
     for(const opening of rec.holes.values())unpatch(opening);
     CB3.ruin(b.id,true);CBAY.ruin(b.id,true);
     if(!b.airport && !b.marina){
@@ -385,7 +382,6 @@ const CITYBREACH=(()=>{
       return;
     }
     const p=h?point(b,h):{x:centre.x,z:centre.z,y:.4,base:0,scope:'street',dx:1,dz:0};
-    const cb3Model=CB3.buildingAt(b.id),shell=cb3Model?.group,rows=CBAY.shellFor(b.id);
     const nearPlayer=WorldManager.layer()==='street' && Math.hypot(centre.x-rat.x/TILE,centre.z-rat.y/TILE)<165;
     const height=Math.max(5.5,b.height||(b.floorCount||b.floors?.length||2)*3.2);
     const topple=(b.floorCount||b.floors?.length||1)>=5;
@@ -394,8 +390,8 @@ const CITYBREACH=(()=>{
     const corridorSteps=[];
     for(let d=1.5;d<=reach;d+=4.2)corridorSteps.push(d);
     const cause=typeof Evidence!=='undefined'?Evidence.active:null;
-    if((shell||rows) && nearPlayer){
-      if(cb3Model)cb3Model.collapsing=true;
+    const view=nearPlayer?BuildingFall.begin(b.id):null;
+    if(view){
       const duration=clamp(1.52+height*.018,1.62,2.42);
       if(Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)<48){
         G.shake=Math.max(G.shake,.88);G.shakeT=.45;
@@ -410,11 +406,11 @@ const CITYBREACH=(()=>{
         const a=k*Math.PI/3;
         WRECK3.plume({x:centre.x+Math.cos(a)*(b.w||6)*.45,z:centre.z+Math.sin(a)*(b.d||6)*.45,y:.35,base:0,scope:'street'},'dust',1.9,1.85);
       }
-      collapsing.push({b,rec,cb3Model,shell,rows,cx:centre.x,cz:centre.z,dir,height,topple,duration,elapsed:0,nextFloor:1,
+      collapsing.push({b,rec,view,cx:centre.x,cz:centre.z,dir,height,topple,duration,elapsed:0,nextFloor:1,
         corridorSteps,nextStep:0,chainDepth,cause,p,fromRat});
       return;
     }
-    finalizeRuin({b,rec,cb3Model,shell,rows,cx:centre.x,cz:centre.z,dir,height,topple,corridorSteps,nextStep:0,chainDepth,cause,p,fromRat});
+    finalizeRuin({b,rec,view,cx:centre.x,cz:centre.z,dir,height,topple,corridorSteps,nextStep:0,chainDepth,cause,p,fromRat});
   }
   function stepCollapsing(dt){
     if(!collapsing.length || !(dt>0))return;
@@ -428,18 +424,12 @@ const CITYBREACH=(()=>{
         continue;
       }
       // 前 18% 高频震颤屈曲；矮房原地坐塌，中高楼朝受损侧 37°~54° 定向侧倾并分段砸出砸落带。
-      const shudder=(1-smoothstep01(u/.85))*Math.sin(job.elapsed*54)*(.07+.08*Math.min(1,u*5));
+      const shudder=(1-ease(u/.85))*Math.sin(job.elapsed*54)*(.07+.08*Math.min(1,u*5));
       const dropPhase=Math.max(0,(u-.09)/.91);
       const drop=job.height*(job.topple?.72:.92)*Math.pow(dropPhase,2.05);
       const maxLean=job.topple?clamp(.62+job.height*.004,.65,.94):Math.min(.33,9.4/Math.max(6,job.height));
       const lean=ease(u*1.12)*maxLean;
-      tiltAxis.set(Math.sin(job.dir),0,-Math.cos(job.dir));
-      tiltMat.makeRotationAxis(tiltAxis,lean);
-      fallMat.makeTranslation(job.cx+Math.cos(job.dir*3)*shudder,-drop,job.cz+Math.sin(job.dir*3)*shudder)
-        .multiply(tiltMat)
-        .multiply(pivotMat.makeTranslation(-job.cx,0,-job.cz));
-      if(job.shell){job.shell.matrix.copy(fallMat);job.shell.matrixWorldNeedsUpdate=true;}
-      if(job.rows)CBAY.moveShell(job.rows,fallMat);
+      BuildingFall.move(job.view,job.cx,job.cz,job.dir,lean,drop,shudder);
       // 在倒塌后半段按倾倒进度由近及远逐段砸击沿途路面、车流、高架与邻楼
       if(u>=.42 && job.corridorSteps?.length){
         const frac=clamp((u-.42)/.55,0,1);
@@ -466,7 +456,6 @@ const CITYBREACH=(()=>{
       }
     }
   }
-  function smoothstep01(x){const t=clamp(x,0,1);return t*t*(3-2*t);}
   // The citywide collapse crosses a district in one pass. Keep the normal
   // damage flags, entrances, map and claims, but no remote physics blasts.
   function sweep(b){
@@ -702,11 +691,7 @@ const CITYBREACH=(()=>{
   }
   function reset(){
     setPortal(null);
-    for(const job of collapsing){
-      if(job.shell){job.shell.matrix.identity();job.shell.matrixWorldNeedsUpdate=true;}
-      if(job.rows)CBAY.moveShell(job.rows,null);
-      if(job.cb3Model)job.cb3Model.collapsing=false;
-    }
+    for(const job of collapsing)BuildingFall.restore(job.view);
     collapsing.length=0;
     BuildingCuts.reset();
     StructuralDamage.reset();
