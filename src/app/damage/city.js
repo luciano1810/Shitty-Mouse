@@ -222,7 +222,7 @@ const CITYDAMAGE=(()=>{
     return {total,waiting:chains.waiting(),parkedWrecks:parkedWrecks.length,
       roomDamage:roomDamage(),...counts,...CITYBREACH.stats()};
   }
-  return {strength,roomDamage,destroyed,damage,charge,chip,record,blastRoll,detonate,
+  return {strength,destroyed,damage,charge,chip,record,blastRoll,detonate,
     addFloorBreach,dirtyFloor:DamagedPassages.dirtyFloor,...RoomDamage,...DamageUtilities.api,
     targets:contacts.targets,area:contacts.area,strike:contacts.strike,fuel:contacts.fuel,heatWalls:contacts.heatWalls,
     serviceWreck:cars.serviceWreck,carsAt:cars.carsAt,heatCars:cars.heatCars,douseVehicles:cars.douseVehicles,

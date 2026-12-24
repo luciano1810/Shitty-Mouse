@@ -59,7 +59,7 @@ const CitySources=(()=>{
   function inventory(plan,building,level){
     const list = [];
     let n = 0;
-    for (const [slot,o] of plan.objs.entries()){
+    for (const o of plan.objs){
       if(o.broken||o.bayKey)continue;
       if(plan.work && ['server','tank','rack'].includes(o.kind))continue;
       const m = (o.store && SHOP_SRC_KINDS[o.kind]) || CITY_SRC_KINDS[o.kind];
@@ -79,7 +79,7 @@ const CitySources=(()=>{
         searchTime: 0.55,
         noise: m.noise,
         searching: 0,
-        city:true,buildingId:building.id,level,slot,wreckKey:o.wreckKey
+        city:true,buildingId:building.id,level,slot:o.roomSlot,wreckKey:o.wreckKey
       };
       list.push(src);
     }
@@ -92,8 +92,8 @@ const CitySources=(()=>{
     const key=building.id+':'+level;
     if(!floorSources.has(key))floorSources.set(key,inventory(plan,building,level));
     for(const s of floorSources.get(key)){
-      if(plan.objs[s.slot].broken)continue;
-      s.obj=plan.objs[s.slot];
+      if(plan.slots[s.slot].broken)continue;
+      s.obj=plan.slots[s.slot];
       current.citySources.push(s);
       ItemStore.addSource(s);
     }

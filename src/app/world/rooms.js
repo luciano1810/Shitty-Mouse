@@ -3,7 +3,8 @@ function interiorCache(disposeBuilt){
   const cache=new Map(),capacity=12;
   const key=(id,level)=>id+':'+level;
   function signature(b){
-    let sig=CITYDAMAGE.roomDamage()+':'+(BuildingDamage.states.get(b.id)?.revision||0);
+    // 普通家具只在当前层或门口预览内受损。中庭水池、外墙和登机桥会影响其他层。
+    let sig=(BuildingDamage.states.get(b.id)?.revision||0)+':'+CITYDAMAGE.destroyed(b.id+':pool');
     if(b.airport)for(const gate of TIDE_T1.gates)sig+=TIDE_STRUCTURE.available(gate.id)?'1':'0';
     return sig;
   }

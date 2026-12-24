@@ -50,5 +50,39 @@ const RoomShifts=(()=>{
     const shift=current();
     if(shift)NpcRoster.remove(shift.members,n);
   }
-  return {register,current,update,release,arrival,onDuty};
+  // 人物和排班跨缓存淘汰保留。休眠时卸下本层模型引用，再进门时只重绑实例。
+  function park(){
+    const links=[];
+    function detach(target,key){
+      const slot=target?.[key]?.roomSlot;
+      if(slot==null)return;
+      links.push({target,key,slot});
+      target[key]=null;
+    }
+    function sleep(n){
+      const p=n.post;
+      detach(n,'terminalDesk');
+      if(p){
+        detach(p,'fixture');detach(p,'table');detach(p,'ref');
+        detach(p.home,'ref');detach(p.second,'ref');
+        detach(p.seat,'obj');detach(p,'seat');
+      }
+      if(n.tripT1){
+        detach(n.tripT1,'desk');detach(n.tripT1,'reader');detach(n.tripT1,'seat');
+        detach(n.vehicleSeat,'seat');
+      }
+    }
+    const shift=current();
+    const people=shift?new Set([...shift.members,...G.npcs]):G.npcs;
+    for(const n of people)sleep(n);
+    return links;
+  }
+  function resume(links,plan){
+    for(const {target,key,slot} of links)target[key]=plan.slots[slot];
+    if(plan.airport)for(const n of G.npcs){
+      const seat=n.vehicleSeat?.seat;
+      if(n.tripT1&&seat&&!seat.broken)seat.occupied=true;
+    }
+  }
+  return {register,current,update,release,arrival,onDuty,park,resume};
 })();

@@ -34,8 +34,13 @@ const WorldManager=(()=>{
     for(const p of saved.poops)Stains.park(p);
     return saved;
   }
+  function storeRoom(){
+    const saved=capture();
+    saved.links=RoomShifts.park();
+    rooms.set(currentFloor,saved);
+  }
   function restore(saved){
-    Object.assign(G,saved);
+    for(const key of local)G[key]=saved[key];
     for(const p of G.poops)Stains.resume(p);
   }
   function clearTarget(){
@@ -53,12 +58,14 @@ const WorldManager=(()=>{
   function enter(b,level,plan){
     const fromStreet=!outdoor;
     if(!outdoor) outdoor=capture();
-    else rooms.set(currentFloor,capture());
+    else storeRoom();
     currentFloor=b.id+':'+level;
     clearTarget();
     const room=rooms.get(currentFloor);
-    if(room && !room.previewOnly) restore(room);
-    else {
+    if(room && !room.previewOnly){
+      restore(room);
+      RoomShifts.resume(room.links,plan);
+    }else {
       for(const key of arrays) G[key]=[];
       for(const key of clocks) G[key]=0;
       if(room) G.cats=room.cats;
@@ -73,7 +80,7 @@ const WorldManager=(()=>{
   function leave(){
     if(!outdoor) return;
     if(G.inBuilding?.building?.complex&&!G.inBuilding.level)Pranks.exitMall(outdoor);
-    rooms.set(currentFloor,capture());
+    storeRoom();
     restore(outdoor);
     currentFloor=outdoor=null;
     clearTarget();

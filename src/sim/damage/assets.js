@@ -41,7 +41,7 @@ const AssetDamage=(()=>{
     const p={...source,template:source,grid:source.grid.map(row=>Array.from(row))};
     const prefix=p.buildingId+':'+p.level+':';
     p.objs=source.objs.map((obj,i)=>{
-      const o={...obj};
+      const o={...obj,roomSlot:i};
       if(o.core||core.has(o.kind))return o;
       o.wreckKey=fixtureKey(source,o,i);
       o.family='room';o.breakable=true;o.maxHp=strength(o.kind);
@@ -53,6 +53,8 @@ const AssetDamage=(()=>{
       }
       return o;
     });
+    // 机位停用会从活动物件中移走整个客舱。岗位和库存始终按生成时的序号查找。
+    p.slots=p.objs;
     for(let z=1;z<p.h-1;z++)for(let x=1;x<p.w-1;x++)
       if(p.grid[z][x]==='#' && lost.has(prefix+'wall:'+(p.x0+x)+','+(p.y0+z)))p.grid[z][x]='x';
     return p;

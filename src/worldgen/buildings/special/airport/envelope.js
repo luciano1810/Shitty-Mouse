@@ -35,7 +35,11 @@ const TerminalEnvelope=(()=>{
       const left=Math.floor(g.x)-TIDE_T1.ramp.offset-1,right=Math.floor(g.axis)+2;
       const inside=(x,z)=>z>=TIDE_T1.hall && x>=left && x<right;
       for(let z=TIDE_T1.hall;z<plan.h;z++)plan.grid[z].fill('#',left,right);
-      plan.objs=plan.objs.filter(o=>!inside(o.x-plan.x0,o.y-plan.y0));
+      plan.objs=plan.objs.filter(o=>{
+        if(!inside(o.x-plan.x0,o.y-plan.y0))return true;
+        o.broken=true;o.solid=false;
+        return false;
+      });
       plan.rooms=plan.rooms.filter(r=>!inside(r.x,r.y));
     }
   }
