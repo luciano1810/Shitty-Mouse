@@ -37,7 +37,7 @@
 
 ## C1　潮湾市的布局、通行与破坏
 
-[城市平面](../game/cityplan3d.js) · [地理投影](../runtime/geography.js) · [道路](../game/cityroads3d.js) · [轨道](../game/cityrail3d.js) · [工程说明](../README.md#checks)
+[城市平面](../src/worldgen/cityplan.js) · [地理投影](../src/worldgen/geography.js) · [道路](../src/app/roads/streets.js) · [轨道](../src/app/transit/rail/service.js) · [工程说明](../README.md#checks)
 
 | 编号 | 用户要求 | 状态 | 当前情况和边界 |
 |---|---|---|---|
@@ -83,7 +83,7 @@
 
 ## C2　物件比例、主角和垂直交通
 
-[家具](../game/furniture3d.js) · [碰撞](../game/contacts3d.js) · [室内](../game/cityinteriors3d.js) · [垂直交通](../game/landings3d.js)
+[家具](../src/render/items/furniture/recipes.js) · [碰撞](../src/app/physics/contact.js) · [室内](../src/app/buildings/interiors.js) · [垂直交通](../src/worldgen/landings.js)
 
 | 编号 | 用户要求 | 状态 | 当前情况和边界 |
 |---|---|---|---|
@@ -100,7 +100,7 @@
 
 ## C3　定损、难度和事故
 
-[估价表](../game/valuation3d.js) · [追捕](../game/pursuit3d.js) · [角色称号](../game/scores.js) · [规则](PLAY.md#claims) · [轨道打滑](../game/platform-slip3d.js)
+[估价表](../src/sim/settlement/valuation.js) · [追捕](../src/app/pursuit/update.js) · [角色称号](../src/sim/settlement/close.js) · [规则](PLAY.md#claims) · [轨道打滑](../src/app/npc/passengers.js)
 
 | 编号 | 用户要求 | 状态 | 当前情况和边界 |
 |---|---|---|---|
@@ -131,7 +131,7 @@
 
 ## C4　人物、车辆和输入
 
-[人群](../game/npc.js) · [日程](../game/routines3d.js) · [输入](../runtime/controls.js) · [操作表](PLAY.md)
+[人群](../src/app/npc/street.js) · [日程](../src/app/npc/routines.js) · [输入](../src/app/input/play.js) · [操作表](PLAY.md)
 
 | 编号 | 用户要求 | 状态 | 当前情况和边界 |
 |---|---|---|---|
@@ -153,7 +153,7 @@
 
 ## C5　性能和进门卡顿
 
-[渲染提交](../runtime/submit.js) · [场景](../runtime/stage.gd)
+[渲染提交](../src/render/submit.js) · [场景](../runtime/stage.gd)
 
 | 编号 | 用户要求 | 状态 | 当前情况和边界 |
 |---|---|---|---|
@@ -164,7 +164,7 @@
 
 ## C6　事件和界面逐项取舍
 
-[操作说明](PLAY.md#controls) · [新闻](../game/news3d.js) · [界面源码](../ui/) · [天气](../game/weather3d.js)
+[操作说明](PLAY.md#controls) · [新闻](../src/app/news/channel.js) · [界面源码](../ui/) · [天气](../src/render/environment/weather.js)
 
 | 编号 | 用户要求 | 状态 | 当前情况和边界 |
 |---|---|---|---|
@@ -186,7 +186,7 @@
 
 ## C7　汽车事故与高速
 
-[车辆](../game/cars.js) · [碰撞](../game/contacts3d.js) · [破坏说明](DESTRUCTION.md)
+[车辆](../src/sim/vehicles/fleet.js) · [碰撞](../src/app/physics/contact.js) · [破坏说明](DESTRUCTION.md)
 
 | 编号 | 用户要求 | 状态 | 当前情况和边界 |
 |---|---|---|---|
@@ -198,7 +198,7 @@
 
 ## C8　迁移评估、光照与建筑封顶
 
-[工程简介](../README.md) · [画质](DESKTOP.md) · [昼夜](../game/day3d.js)
+[工程简介](../README.md) · [画质](DESKTOP.md) · [昼夜](../src/render/environment/daylight.js)
 
 | 编号 | 用户要求 | 状态 | 当前情况和边界 |
 |---|---|---|---|
@@ -211,7 +211,7 @@
 
 ## C9　写字楼、住户及作息
 
-[办公室](../game/office3d.js) · [楼内交互](../game/cityinteract3d.js) · [日程](../game/routines3d.js)
+[办公室](../src/app/npc/office.js) · [楼内交互](../src/app/items/indoor.js) · [日程](../src/app/npc/routines.js)
 
 | 编号 | 用户要求 | 状态 | 当前情况和边界 |
 |---|---|---|---|
@@ -225,7 +225,7 @@
 
 ## C10　楼梯镜头和睡姿
 
-[镜头](../game/camera3d.js) · [床位](../game/furniture3d.js) · [人物显示](../game/game3d.js)
+[镜头](../src/app/scene/camera.js) · [床位](../src/render/items/furniture/recipes.js) · [人物显示](../src/app/scene/actors.js)
 
 | 编号 | 用户要求 | 状态 | 当前情况和边界 |
 |---|---|---|---|
@@ -235,7 +235,7 @@
 
 ## C11　Godot 主迁移、白帆机场、全城户型、路面和帆影汇
 
-[实际操作](PLAY.md) · [地形](../runtime/geography.js) · [机场](../runtime/terminal.js) · [轻轨连廊](../runtime/station_link.js) · [物理接触](../game/contacts3d.js) · [自动巡查](../runtime/verify.gd)
+[实际操作](PLAY.md) · [地形](../src/worldgen/geography.js) · [机场](../src/app/airport/terminal.js) · [轻轨连廊](../src/app/airport/station-link.js) · [物理接触](../src/app/physics/contact.js) · [自动巡查](../runtime/verify.gd)
 
 | 编号 | 用户要求 | 状态 | 当前情况和边界 |
 |---|---|---|---|
@@ -279,7 +279,7 @@
 
 ## C12　界面、地图、加载页与保险赔付
 
-[菜单](../ui/menus.gd) · [地图](../ui/atlas.gd) · [地图图层](../ui/atlas_layer.gd) · [结案单](../ui/claims.gd) · [载入](../ui/loading.gd) · [计分](../game/scores.js)
+[菜单](../ui/menus.gd) · [地图](../ui/atlas.gd) · [地图图层](../ui/atlas_layer.gd) · [结案单](../ui/claims.gd) · [载入](../ui/loading.gd) · [计分](../src/sim/settlement/close.js)
 
 | 编号 | 用户要求 | 状态 | 当前情况和边界 |
 |---|---|---|---|
@@ -309,7 +309,7 @@
 
 ## C13　任务、鼠洞、食物、驾驶舱挑战和成就
 
-[任务](../runtime/casebook.js) · [鼠洞](../runtime/burrow.js) · [挑战](../runtime/runaway.js) · [成就](../runtime/achievements.js) · [成就册](../ui/achievements.gd)
+[任务](../src/app/tasks/casebook.js) · [鼠洞](../src/app/player/burrow.js) · [挑战](../src/app/airport/runaway.js) · [成就](../src/content/achievements.js) · [成就册](../ui/achievements.gd)
 
 | 编号 | 用户要求 | 状态 | 当前情况和边界 |
 |---|---|---|---|
@@ -333,7 +333,7 @@
 
 ## C14　统一画风、三位主角、画质选项与桌面平台
 
-[桌面平台与画质](DESKTOP.md) · [鼠骨架](../game/rig-rat.js) · [水豚与金丝熊](../game/rig-pets.js) · [渲染](../runtime/stage.gd) · [场景提交](../runtime/submit.js)
+[桌面平台与画质](DESKTOP.md) · [鼠骨架](../src/render/rigs/rat.js) · [水豚与金丝熊](../src/render/rigs/pets.js) · [渲染](../runtime/stage.gd) · [场景提交](../src/render/submit.js)
 
 | 编号 | 用户要求 | 状态 | 当前情况和边界 |
 |---|---|---|---|
@@ -352,7 +352,7 @@
 
 ## C15　区域猫群、机场工作人员与追捕分布
 
-[地面猫](../game/citycats3d.js) · [车站](../game/station-cats3d.js) · [交通](../game/transit-cats3d.js) · [追捕](../game/pursuit3d.js) · [机场运行](../runtime/airfield_ops.js) · [栖息地检查](../tools/verify_wildlife.cjs)
+[地面猫](../src/app/npc/cats.js) · [车站](../src/sim/npc/cats/station.js) · [交通](../src/app/npc/cats/rail.js) · [追捕](../src/app/pursuit/update.js) · [机场运行](../src/content/airport/ops.js) · [栖息地检查](../tools/verify_wildlife.cjs)
 
 | 编号 | 用户要求 | 状态 | 当前情况和边界 |
 |---|---|---|---|
@@ -368,7 +368,7 @@
 
 ## C16　行人动作与滑倒概率
 
-[人物](../game/rig-human.js) · [行人](../game/npc.js) · [踩滑判定](../game/poop.js)
+[人物](../src/render/rigs/human.js) · [行人](../src/app/npc/street.js) · [踩滑判定](../src/app/player/stains.js)
 
 | 编号 | 用户要求 | 状态 | 当前情况和边界 |
 |---|---|---|---|
@@ -380,7 +380,7 @@
 
 ## C17　建筑、车辆及物品破坏与连锁效果
 
-[破坏说明](DESTRUCTION.md) · [楼体破坏](../game/citybreach3d.js) · [物件](../game/citydamage3d.js) · [碎片](../runtime/physics.js)
+[破坏说明](DESTRUCTION.md) · [楼体破坏](../src/app/buildings/breaches.js) · [物件](../src/app/damage/city.js) · [碎片](../src/app/physics/dynamics.js)
 
 | 编号 | 用户要求 | 状态 | 当前情况和边界 |
 |---|---|---|---|
@@ -392,7 +392,7 @@
 
 ## C18　定损级别、称号金额和追兵
 
-[定损](../game/valuation3d.js) · [称号](../game/scores.js) · [追兵和金额](PLAY.md#claims)
+[定损](../src/sim/settlement/valuation.js) · [称号](../src/sim/settlement/close.js) · [追兵和金额](PLAY.md#claims)
 
 | 编号 | 用户要求 | 状态 | 当前情况和边界 |
 |---|---|---|---|
@@ -408,7 +408,7 @@
 
 ## C19　外围岛屿、码头航班及地区挑战
 
-[地理](../runtime/geography.js) · [客轮](../runtime/ferry.js) · [海岛](../runtime/islands.js) · [地区挑战](../runtime/district.js) · [挑战目录](../runtime/casebook.js)
+[地理](../src/worldgen/geography.js) · [客轮](../src/app/transit/ferry.js) · [海岛](../src/app/world/islands.js) · [地区挑战](../src/app/world/coast.js) · [挑战目录](../src/app/tasks/casebook.js)
 
 | 编号 | 用户要求 | 状态 | 当前情况和边界 |
 |---|---|---|---|
@@ -437,7 +437,7 @@
 
 ## C20　排便、耐用度、满蓄与挣脱
 
-[角色参数](../game/config.js) · [排便机制](../game/poop.js) · [玩法说明](PLAY.md#spray)
+[角色参数](../src/sim/config.js) · [排便机制](../src/app/player/stains.js) · [玩法说明](PLAY.md#spray)
 
 | 编号 | 用户要求 | 状态 | 当前情况和边界 |
 |---|---|---|---|
@@ -450,7 +450,7 @@
 
 ## C21　车门与上下车
 
-[轨道](../game/cityrail3d.js) · [交通说明](PLAY.md)
+[轨道](../src/app/transit/rail/service.js) · [交通说明](PLAY.md)
 
 | 编号 | 用户要求 | 状态 | 当前情况和边界 |
 |---|---|---|---|
@@ -460,7 +460,7 @@
 
 ## C22　喜剧反馈与玩法清单
 
-[喜剧反馈](../runtime/comedy.js) · [动作](../runtime/antics.js) · [恶作剧](../runtime/pranks.js)
+[喜剧反馈](../src/app/effects/comedy.js) · [动作](../src/app/npc/antics.js) · [恶作剧](../src/app/encounters/pranks.js)
 
 | 编号 | 用户要求 | 状态 | 当前情况和边界 |
 |---|---|---|---|
@@ -474,15 +474,15 @@
 
 | 编号 | 目标 | 状态 | 实现 |
 |---|---|---|---|
-| 23.1 | 略微加快上下楼梯 | 工程 | [移动参数](../game/config.js)中的楼梯速度倍率为 1.08。老城、市区、车站和工地共用此值。 |
-| 23.2 | 消除海面整齐排列的亮点，表现海浪 | 工程 | [海面几何](../game/citywater3d.js)依据离岸距离和镜头位置分配近景网格。[材质](../shaders/surface.txt)叠加不同波长的涌浪、细波和岸边泡沫，随天气改变强度。 |
-| 23.3 | 保持船体与水面衔接 | 工程 | [场景提交](../runtime/submit.js)传入双体客轮的实时方向、航速和早先的位置，船停后尾流消退。航线、跳板和角色碰撞沿用游戏里的实际高度。 |
+| 23.1 | 略微加快上下楼梯 | 工程 | [移动参数](../src/sim/config.js)中的楼梯速度倍率为 1.08。老城、市区、车站和工地共用此值。 |
+| 23.2 | 消除海面整齐排列的亮点，表现海浪 | 工程 | [海面几何](../src/render/environment/water.js)依据离岸距离和镜头位置分配近景网格。[材质](../shaders/surface.txt)叠加不同波长的涌浪、细波和岸边泡沫，随天气改变强度。 |
+| 23.3 | 保持船体与水面衔接 | 工程 | [场景提交](../src/render/submit.js)传入双体客轮的实时方向、航速和早先的位置，船停后尾流消退。航线、跳板和角色碰撞沿用游戏里的实际高度。 |
 
 <a id="c24"></a>
 
 ## C24　新湾城与海湾中央站
 
-[总说明](central-tod.md) · [商场与站厅](../runtime/newbay.js) · [模型](../runtime/newbay_model.js) · [室内](../runtime/newbay_interiors.js) · [道路](../runtime/newbay_roads.js) · [外观](../runtime/newbay_skin.js) · [专项检查](../tools/check_gameplay.py)
+[总说明](central-tod.md) · [商场与站厅](../src/app/newbay/building.js) · [模型](../src/render/buildings/special/newbay/model.js) · [室内](../src/render/buildings/special/newbay/interiors.js) · [道路](../src/worldgen/roads/newbay.js) · [外观](../src/render/buildings/special/newbay/roof.js) · [专项检查](../tools/check_gameplay.py)
 
 | 编号 | 目标 | 状态 | 实现 |
 |---|---|---|---|
@@ -497,7 +497,7 @@
 
 ## C25　分区追捕
 
-[分区规则](../game/pursuit-regions3d.js) · [追捕系统](../game/pursuit3d.js) · [玩法](PLAY.md#claims) · [检查](../tools/check_pursuit_regions.js)
+[分区规则](../src/app/pursuit/regions.js) · [追捕系统](../src/app/pursuit/update.js) · [玩法](PLAY.md#claims) · [检查](../tools/check_pursuit_regions.js)
 
 | 编号 | 目标 | 状态 | 实现 |
 |---|---|---|---|
@@ -512,7 +512,7 @@
 
 ## C26　室外屋顶
 
-[屋顶系统](../game/rooftops3d.js) · [检查](../tools/check_roofs.js)
+[屋顶系统](../src/app/player/roofs.js) · [检查](../tools/check_roofs.js)
 
 | 编号 | 目标 | 状态 | 实现 |
 |---|---|---|---|
@@ -524,7 +524,7 @@
 
 ## C27　主线章节
 
-[主线引擎](../runtime/story.js) · [第 2 章](../runtime/chapter2_arcade.js) · [第 3 章](../runtime/chapter3_cbd.js) · [第 4–5 章](../runtime/chapter4_5_mirror_metro.js) · [第 7–8 章](../runtime/chapter7_8_port_cape.js) · [第 9–10 章](../runtime/chapter9_10_sail_finale.js) · [游玩指引](PLAY.md#story)
+[主线引擎](../src/content/story/story.js) · [第 2 章](../src/content/story/chapter2.js) · [第 3 章](../src/content/story/chapter3.js) · [第 4–5 章](../src/content/story/chapter4_5.js) · [第 7–8 章](../src/content/story/chapter7_8.js) · [第 9–10 章](../src/content/story/chapter9_10.js) · [游玩指引](PLAY.md#story)
 
 | 编号 | 目标 | 状态 | 实现 |
 |---|---|---|---|
