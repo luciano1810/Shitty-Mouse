@@ -110,11 +110,8 @@ const CityPopulation=(()=>{
       const loop=a.loop;
       const points=loop?.pts.map(q=>({x:q.x*TILE,y:q.z*TILE}));
       const pace=a.postType==='play'?1.95:(a.postType==='carry'?0.82:0.92);
-      const benchKey=a.bench?'bench:'+a.bench.x.toFixed(3)+':'+a.bench.z.toFixed(3):null;
-      const benchGone=!!benchKey && typeof CITYDAMAGE!=='undefined' && !!CITYDAMAGE.destroyed?.(benchKey);
-      const stopKey=a.stop?'busstop:'+a.stop.x.toFixed(3)+':'+a.stop.z.toFixed(3):null;
-      const stopGone=!!stopKey && typeof CITYDAMAGE!=='undefined' && !!CITYDAMAGE.destroyed?.(stopKey);
-      if((a.pose==='sit' && benchGone) || stopGone){
+      const benchKey=a.bench?.wreckKey,stopKey=a.stop?.wreckKey;
+      if((a.pose==='sit' && benchKey && CITYDAMAGE.destroyed(benchKey)) || (stopKey && CITYDAMAGE.destroyed(stopKey))){
         n.post=null; n.seatMix=0;
       }else{
         n.post={type:a.postType,x:px,y:py,ang:n.ang,group:fkey,points,

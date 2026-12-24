@@ -232,7 +232,7 @@ const BAYRAIL = (function(){
         continue;
       }
       const fp=b.faces[0].position;
-      const live=!b.text || active || (dist<=28 && (dist<=20 || typeof CL3==='undefined' || CL3.inView(fp.x,fp.z,4.5,fp.y)));
+      const live=!b.text || active || (dist<=28 && (dist<=20 || CL3.inView(fp.x,fp.z,fp.y,4.5)));
       if(live){
         const info=arrival(b.st,b.dir),str=countdown(info);
         if(b.text!==str){
@@ -305,7 +305,7 @@ const BAYRAIL = (function(){
       const p=onTrack(t,s);
       const d2=(player.x-p.x)**2+(player.z-p.z)**2;
       const visibleLevel=p.y>=-2 || (active?.y??0)<1 && active;
-      car.visible=!!(visibleLevel && d2<226*226 && (d2<42*42 || CL3.inView(p.x,p.z,12,p.y)));
+      car.visible=!!(visibleLevel && d2<226*226 && (d2<42*42 || CL3.inView(p.x,p.z,p.y,12)));
       car.position.set(p.x,p.y+carOrigin,p.z);
       if(car.visible || isActiveTrain || d2<52*52){
         const a=onTrack(t,s+2.5),b=onTrack(t,s-2.5);
@@ -1197,7 +1197,7 @@ const BAYRAIL = (function(){
       if(p.gone){p.visible=false;p.detail=false;continue;}
       const dx=x-p.x,dz=z-p.z,d2=dx*dx+dz*dz;
       p.visible=p.car?(!p.car.userData?.derailed && p.car.visible && d2<210*210):
-        (!p.st || p.st._near) && (p.y>=-2 || (active?.y??1)<1) && d2<185*185 && ((active && d2<42*42) || d2<24*24 || CL3.inView(p.x,p.z,4.5,p.y));
+        (!p.st || p.st._near) && (p.y>=-2 || (active?.y??1)<1) && d2<185*185 && ((active && d2<42*42) || d2<24*24 || CL3.inView(p.x,p.z,p.y,4.5));
       const n=p.actor;
       if(!p.visible && !n.railFall && n.state==='walk' && !n.meeting && !n.bubble &&
          !n.alarm && !n.seesRat && !n.evidence && !(n.fear>0) && !n.attention && !n.noticeCd && !n.reactCd){
@@ -1954,7 +1954,7 @@ const BAYRAIL = (function(){
     for(const st of stops){
       const dp=(state.player.x-st.x)**2+(state.player.z-st.z)**2;
       const dc=(camPos.x-st.x)**2+(camPos.z-st.z)**2;
-      const inStationView=dp<58*58 || (typeof CL3!=='undefined' && CL3.inView(st.x,st.z,38,st.hallHeight||8));
+      const inStationView=dp<58*58 || CL3.inView(st.x,st.z,st.hallHeight||8,38);
       const isActiveSt=!!(active && (active.st===st || active.st?.hubId===st.hubId));
       st._near=!!(isActiveSt ||
         (inStationView && (dp<135*135 || dc<155*155) && (!st.underground || under)));

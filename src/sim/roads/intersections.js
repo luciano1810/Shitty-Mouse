@@ -13,7 +13,7 @@ function intersections(S,{lanes,state,gapGrid}){
     if(!car.highway && car.next && !exitLaneClear(car,car.next))return Math.max(0,stop);
     if(stop<=(car.speed+5.6*dt)*dt+.025 && (car.gap==null || car.gap>1.1)){
       node.clearing=car;
-      node.clearingAt=S ? S.simTime : 0;
+      node.clearingAt=S.simTime;
       node.clearingStallAt=null;
     }
     return Infinity;
@@ -47,7 +47,7 @@ function intersections(S,{lanes,state,gapGrid}){
   function pruneNodeOcc(node){
     const occ = node._occ;
     if (!occ || !occ.length) return;
-    const now = S ? S.simTime : 0;
+    const now = S.simTime;
     for (let i = occ.length - 1; i >= 0; i--){
       const c = occ[i];
       if (!c.active || c.effect?.crashed || c._inNode !== node){
@@ -83,7 +83,7 @@ function intersections(S,{lanes,state,gapGrid}){
     car._nodeYaw = inYaw;
     car._claimEdge = car.edge;
     car._claimDir = car.dir;
-    car._claimTime = S ? S.simTime : 0;
+    car._claimTime = S.simTime;
   }
 
   function exitLaneClear(car, next){
@@ -109,25 +109,19 @@ function intersections(S,{lanes,state,gapGrid}){
       }
     }
     const needS = isShort ? nextLane.total + 1 : Math.min(nextLane.total * 0.68, entryS + carLen + 0.85);
-    const gcx = Math.floor(p3.x / 20), gcz = Math.floor(p3.z / 20);
-    for (let ix = gcx - 1; ix <= gcx + 1; ix++){
-      const row = (ix + 2048) * 4096;
-      for (let iz = gcz - 1; iz <= gcz + 1; iz++){
-        const list = gapGrid.get(row + (iz + 2048));
-        if (!list || !list.length) continue;
-        for (let k = 0; k < list.length; k++){
-          const o = list[k];
-          if (o === car || !o.active || o.highway) continue;
-          if (Math.abs((o.y || 0) - (car.y || 0)) > 1.6) continue;
-          if (o.edge === next.edge && o.dir === next.dir && o.mode === 'drive'){
-            if (isShort) return false;
-            const oRear = o.s - (o.length3 || 3.8) * 0.5;
-            if (oRear < entryS + carLen * 0.5 + 0.85 && (isTight || o.speed < 2.2)) return false;
-            if (o.s < needS && o.speed < 1.4) return false;
-          } else if (o.mode === 'turn' && o.conn && o.conn.toEdge === next.edge && o.conn.toDir === next.dir){
-            if (isShort) return false;
-            if (dist2(o.x, o.z, p3.x, p3.z) < (carLen * 0.5 + (o.length3 || 3.8) * 0.5 + 0.9) ** 2) return false;
-          }
+    for(const list of gapGrid.around(p3.x,p3.z)){
+      for (let k = 0; k < list.length; k++){
+        const o = list[k];
+        if (o === car || !o.active || o.highway) continue;
+        if (Math.abs((o.y || 0) - (car.y || 0)) > 1.6) continue;
+        if (o.edge === next.edge && o.dir === next.dir && o.mode === 'drive'){
+          if (isShort) return false;
+          const oRear = o.s - (o.length3 || 3.8) * 0.5;
+          if (oRear < entryS + carLen * 0.5 + 0.85 && (isTight || o.speed < 2.2)) return false;
+          if (o.s < needS && o.speed < 1.4) return false;
+        } else if (o.mode === 'turn' && o.conn && o.conn.toEdge === next.edge && o.conn.toDir === next.dir){
+          if (isShort) return false;
+          if (dist2(o.x, o.z, p3.x, p3.z) < (carLen * 0.5 + (o.length3 || 3.8) * 0.5 + 0.9) ** 2) return false;
         }
       }
     }
@@ -136,7 +130,7 @@ function intersections(S,{lanes,state,gapGrid}){
 
   function canEnterNode(car, node, next, inYaw){
     if (car._inNode === node) return true;
-    if (car._reclaimAfter && (S ? S.simTime : 0) < car._reclaimAfter) return false;
+    if (car._reclaimAfter && S.simTime < car._reclaimAfter) return false;
     pruneNodeOcc(node);
     if (node.signalBroken){
       // 红绿灯失灵时失去信号灯互斥保护，只保留出口防死锁，交叉方向车辆会同时抢行酿成车祸
@@ -158,37 +152,31 @@ function intersections(S,{lanes,state,gapGrid}){
     const boxR = (node.crossR || 1.8) + (next.turn === 'U' ? 1.35 : 0.75);
     const turnBoxR = (node.crossR || 1.8) + 2.3;
     const boxR2 = boxR * boxR, turnBoxR2 = turnBoxR * turnBoxR;
-    const gcx = Math.floor(node.x / 20), gcz = Math.floor(node.z / 20);
-    for (let ix = gcx - 1; ix <= gcx + 1; ix++){
-      const row = (ix + 2048) * 4096;
-      for (let iz = gcz - 1; iz <= gcz + 1; iz++){
-        const list = gapGrid.get(row + (iz + 2048));
-        if (!list || !list.length) continue;
-        for (let k = 0; k < list.length; k++){
-          const o = list[k];
-          if (o === car || !o.active || o.highway) continue;
-          if (Math.abs((o.y || 0) - (car.y || 0)) > 1.6) continue;
-          const d2 = dist2(o.x, o.z, node.x, node.z);
-          const lim2 = o.mode === 'turn' ? turnBoxR2 : boxR2;
-          if (d2 > lim2) continue;
-          if (o.edge === car.edge && o.dir === car.dir) continue;
-          // 1. 已经驶离本路口（正在出口车道或同边对向车道远去）的直行车不阻挡进路口（目标出口由 exitLaneClear 单独检查）
-          // 2. 停在其它进口道停止线外等待本路口的未持锁车（o._inNode !== node）位于核心区外，不得与本车互相死锁
-          if (o.mode === 'drive'){
-            const oFromNode = o.dir > 0 ? o.edge.a : o.edge.b;
-            const oToNode = o.dir > 0 ? o.edge.b : o.edge.a;
-            if (oFromNode === node && (o.s > 1.8 || (o.edge === car.edge && o.dir === -car.dir && o.s > 1.0))) continue;
-            if (oToNode === node && o._inNode !== node){
-              const oLane = laneOf(o.edge, o.dir);
-              if (oLane.total - o.s > (node.crossR || 1.8) * 0.65) continue;
-              // 若本车已在短衔接段或绿灯前久等且路口无持锁车，不被未持锁的静止车互相堵死在核心区边缘
-              if ((!occ || !occ.length) && (o.speed || 0) < 0.22 && ((car._jWait || 0) > 3.0 || (car.edge?.len || 99) < 12)) continue;
-            }
+    for(const list of gapGrid.around(node.x,node.z)){
+      for (let k = 0; k < list.length; k++){
+        const o = list[k];
+        if (o === car || !o.active || o.highway) continue;
+        if (Math.abs((o.y || 0) - (car.y || 0)) > 1.6) continue;
+        const d2 = dist2(o.x, o.z, node.x, node.z);
+        const lim2 = o.mode === 'turn' ? turnBoxR2 : boxR2;
+        if (d2 > lim2) continue;
+        if (o.edge === car.edge && o.dir === car.dir) continue;
+        // 1. 已经驶离本路口（正在出口车道或同边对向车道远去）的直行车不阻挡进路口（目标出口由 exitLaneClear 单独检查）
+        // 2. 停在其它进口道停止线外等待本路口的未持锁车（o._inNode !== node）位于核心区外，不得与本车互相死锁
+        if (o.mode === 'drive'){
+          const oFromNode = o.dir > 0 ? o.edge.a : o.edge.b;
+          const oToNode = o.dir > 0 ? o.edge.b : o.edge.a;
+          if (oFromNode === node && (o.s > 1.8 || (o.edge === car.edge && o.dir === -car.dir && o.s > 1.0))) continue;
+          if (oToNode === node && o._inNode !== node){
+            const oLane = laneOf(o.edge, o.dir);
+            if (oLane.total - o.s > (node.crossR || 1.8) * 0.65) continue;
+            // 若本车已在短衔接段或绿灯前久等且路口无持锁车，不被未持锁的静止车互相堵死在核心区边缘
+            if ((!occ || !occ.length) && (o.speed || 0) < 0.22 && ((car._jWait || 0) > 3.0 || (car.edge?.len || 99) < 12)) continue;
           }
-          const oppStraight = next.turn === 'S' && o.mode === 'drive' && Math.cos(inYaw - o.yaw) < -0.82;
-          if (oppStraight) continue;
-          return false;
         }
+        const oppStraight = next.turn === 'S' && o.mode === 'drive' && Math.cos(inYaw - o.yaw) < -0.82;
+        if (oppStraight) continue;
+        return false;
       }
     }
     if (!exitLaneClear(car, next)) return false;

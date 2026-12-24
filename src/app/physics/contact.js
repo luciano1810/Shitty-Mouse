@@ -36,7 +36,6 @@ const CONTACT3 = (function(){
     benchesRef=benches;benchCount=benches.length;stopRef=stops;street=new Layer(true);
     function tag(o,type){
       o.family='life';o.type=type;
-      o.wreckKey=type+':'+o.x.toFixed(3)+':'+o.z.toFixed(3);
       o.broken=CITYDAMAGE.destroyed(o.wreckKey);
     }
     for(let i=0;i<Math.min(benches.length,maxBenches);i++){

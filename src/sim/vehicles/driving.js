@@ -481,23 +481,17 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
     const checkOppBusy = () => {
       const oppLane = laneOf(edge, -dir);
       const oppS = oppLane ? oppLane.total - car.s : 0;
-      const gcx = Math.floor(car.x / 20), gcz = Math.floor(car.z / 20);
-      for (let ix = gcx - 1; ix <= gcx + 1; ix++){
-        const row = (ix + 2048) * 4096;
-        for (let iz = gcz - 1; iz <= gcz + 1; iz++){
-          const list = gapGrid.get(row + (iz + 2048));
-          if (!list) continue;
-          for (let k = 0; k < list.length; k++){
-            const o = list[k];
-            if (o === car || !o.active || o.highway) continue;
-            if (Math.abs((o.y || 0) - (car.y || 0)) > 1.75) continue;
-            const d2 = dist2(o.x, o.z, car.x, car.z);
-            if (o.edge === edge && o.dir === -dir && d2 < 16 * 16){
-              const dsOpp = o.s - oppS;
-              if (dsOpp > -14 && dsOpp < 6.5 && (dsOpp > -5.5 || (o.speed || 0) > 0.5)) return true;
-            }
-            if (o.mode === 'turn' && o.conn && o.conn.toEdge === edge && o.conn.toDir === -dir && d2 < 11 * 11) return true;
+      for(const list of gapGrid.around(car.x,car.z)){
+        for (let k = 0; k < list.length; k++){
+          const o = list[k];
+          if (o === car || !o.active || o.highway) continue;
+          if (Math.abs((o.y || 0) - (car.y || 0)) > 1.75) continue;
+          const d2 = dist2(o.x, o.z, car.x, car.z);
+          if (o.edge === edge && o.dir === -dir && d2 < 16 * 16){
+            const dsOpp = o.s - oppS;
+            if (dsOpp > -14 && dsOpp < 6.5 && (dsOpp > -5.5 || (o.speed || 0) > 0.5)) return true;
           }
+          if (o.mode === 'turn' && o.conn && o.conn.toEdge === edge && o.conn.toDir === -dir && d2 < 11 * 11) return true;
         }
       }
       return false;
@@ -782,19 +776,14 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
       const targetS = Math.min(c.lane.total - 0.8, c.s + (c.dot > 0.75 && c.d < 1.2 ? 0.5 : 4.2));
       const tp = polyAt(c.lane.pts, c.lane.cum, targetS, _pC);
       let clear = true;
-      const gcx = Math.floor(tp.x / 20), gcz = Math.floor(tp.z / 20);
-      for (let ix = gcx - 1; ix <= gcx + 1 && clear; ix++){
-        const row = (ix + 2048) * 4096;
-        for (let iz = gcz - 1; iz <= gcz + 1 && clear; iz++){
-          const list = gapGrid.get(row + (iz + 2048));
-          if (!list) continue;
-          for (let j = 0; j < list.length; j++){
-            const o = list[j];
-            if (o === car || !o.active || o.highway) continue;
-            if (Math.abs((o.y || 0) - STREET_Y) > 1.6) continue;
-            const minSep = (carL + (o.length3 || 3.8)) * 0.5 + 1.0;
-            if (dist2(o.x, o.z, tp.x, tp.z) < minSep * minSep){ clear = false; break; }
-          }
+      for(const list of gapGrid.around(tp.x,tp.z)){
+        if(!clear)break;
+        for (let j = 0; j < list.length; j++){
+          const o = list[j];
+          if (o === car || !o.active || o.highway) continue;
+          if (Math.abs((o.y || 0) - STREET_Y) > 1.6) continue;
+          const minSep = (carL + (o.length3 || 3.8)) * 0.5 + 1.0;
+          if (dist2(o.x, o.z, tp.x, tp.z) < minSep * minSep){ clear = false; break; }
         }
       }
       if (clear){ pick = { ...c, targetS, tp }; break; }
@@ -970,7 +959,7 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
     car.deckY = loop.through && p.y != null ? p.y : loop.y;
     // 辅路/立交出口下匝道落地（新城北、白帆、望潮街、鹭湾、镜湖南）：约半数车辆及玩家骑乘的车辆真正驶下高速进入地面路网！
     if (loop.local && !loop.open && !loop.airport && (car.y || 0) < 0.35 && !car.effect){
-      const nowT = S ? S.simTime : 0;
+      const nowT = S.simTime;
       if (nowT >= (car._exitRollAt || 0)){
         car._exitRollAt = nowT + 10;
         const onBoard = riding(car);

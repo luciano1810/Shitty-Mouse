@@ -140,7 +140,17 @@
     slot:5,seed:155,role:'army',name:'军队围捕',floor:0,vx:0,vy:0,ang:0,bob:0,
     state:'chase',path:[],pathT:0,stuck:0,slipT:0,cooldown:9,attack:null
   };
+  // 第一发留下的火场会改变站位，先验证步兵避险，再清场复位测第二发的误伤。
+  const infantry={...ally};
+  p.units=[tank,infantry];
+  tank.cooldown=5;
+  tick(12);
+  assert.ok(infantry.avoidingHazard && Math.hypot(infantry.x-ally.x,infantry.y-ally.y)>20,
+    '步兵应主动离开第一发的火场');
+  TideFire.douse(px,0,pz,10,'street');
   p.units=[tank,ally];
+  tank.x=tx;tank.y=ty;
+  tank.ang=tank.turretAng=Math.atan2(rat.y-ty,rat.x-tx);
   tank.cooldown=0; tank.attack=null; tank.shell=null;
   for(let i=0;i<160 && !G.over;i++){
     tick(1);model.update(tank,dt);

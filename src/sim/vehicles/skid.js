@@ -14,3 +14,52 @@ function canSkidOn(vehicle,p){
   if(G.pursuit && !p.fromRat)return false;
   return !((G.pursuit||G).skidTrails?.get(vehicle)?.get(p.trailGroup)>G.t);
 }
+
+// 同一接触只掷一次打滑概率，未打滑时也消耗抓地层。
+function rollVehicleSkid(c,p,vehicle){
+  if(p.trailGroup!=null){
+    const trails=(G.pursuit||G).skidTrails??=new WeakMap();
+    let crossed=trails.get(vehicle);
+    if(!crossed)trails.set(vehicle,crossed=new Map());
+    for(const [id,until] of crossed)if(until<=G.t)crossed.delete(id);
+    crossed.set(p.trailGroup,G.t+2);
+  }
+  p.carCool=G.t+.55;
+  if (p.slipChance === undefined) p.slipChance=initialCarSlipChance(p);
+  const volatile = isVolatileServiceCar(c) || isVolatileServiceCar(vehicle);
+  const effectiveChance = volatile
+    ? clamp(Math.max(p.slipChance * 2.35, 0.58 + (p.runny || 0) * 0.35), 0, 0.96)
+    : p.slipChance;
+  const roll = Math.random() < effectiveChance;
+  p.slipChance *= SLIP_DECAY;
+  p.grip = Math.max(0, (p.grip === undefined ? 2 : p.grip) - 1);
+  p.smear = clamp((p.smear||0) + 0.18, 0, 1);
+  p.worn = (p.worn || 0) + 1;
+  return roll;
+}
+
+function steerSkid(c,duration,minAngle,maxAngle){
+  const [dx,dy]=DIRV[c.dir];
+  c.turn=Math.random()<.5?-1:1;
+  c.slipT=duration;
+  c.slipA=Math.atan2(dy,dx)+c.turn*rnd(minAngle,maxAngle);
+}
+function speedSkid(c,speed,duration,minAngle,maxAngle,liability){
+  steerSkid(c,duration,minAngle,maxAngle);
+  c.impactSpeed=Math.max(c.impactSpeed||0,speed*TILE);
+  c.ratIncidentUntil=G.t+duration+liability;
+}
+
+function skidOnStain(c,p){
+  p.flat = true;
+  p.slipChance = 0;
+  p.grip = 0;
+  p.r *= 0.66;
+  p.smear = clamp((p.smear||0) + 0.32, 0, 1);
+  const volatile = isVolatileServiceCar(c);
+  const bananaBoost = p.type === 'banana' ? 2.4 : 1;
+  steerSkid(c,CFG.car.slipTime*bananaBoost*(volatile?1.28:1),
+    volatile?.72:.55,volatile?1.22:1.05);
+  c.slipSpin = rnd(volatile ? -0.7 : -0.5, volatile ? 0.7 : 0.5) * (p.type === 'banana' ? 1.8 : 1);
+  c.speed *= (volatile ? 1.22 : 1.15) * (p.type === 'banana' ? 1.35 : 1);
+}

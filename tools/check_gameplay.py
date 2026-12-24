@@ -46,7 +46,7 @@ def main():
             shutil.copy2(src / "tools" / name, dest / name)
         if args.newbay:
             # Inspect the actual lane graph in this isolated test project.
-            traffic = dest / "game/citylife3d.js"
+            traffic = dest / "src/app/vehicles/city.js"
             traffic.write_text(traffic.read_text().replace("    debug: debug,",
                 "    debug: debug, bayTraffic:()=>({edges:S.net.edges,paths:S.sites.walkPaths}),"))
         # In the isolated build, observe the deployed worker after the truck selects its approach.

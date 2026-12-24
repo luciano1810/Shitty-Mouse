@@ -404,5 +404,10 @@ function streetSites(city, net, {ground, roomFor, space, rng, OPEN_Y}) {
   const walkPaths=buildWalkPaths(city,net.lines,groundCharAt,city.COLS,ground.objs);
   const anchors=buildPlaceAnchors(city);
   const busStops=buildBusStops(city);
+  function identify(o,type){
+    o.wreckKey=type+':'+o.x.toFixed(3)+':'+o.z.toFixed(3);
+  }
+  for(const a of anchors)if(a.bench)identify(a.bench,'bench');
+  for(const s of busStops)identify(s,'busstop');
   return {walkPaths, anchors, busStops, districtKindAt, busQueueAnchors};
 }

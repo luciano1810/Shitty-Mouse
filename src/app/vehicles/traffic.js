@@ -83,13 +83,7 @@ const TrafficContact=(()=>{
       return true;
     }
     // 中高速车急打方向打滑，车速越快越容易失控撞墙、撞车甚至冲下高架
-    const side=Math.random()<.5?-1:1;
-    const slipDur=clamp(.82+(spd-4.8)*.15,.85,CFG.car.slipTime);
-    body.slipT=slipDur;
-    body.slipA=Math.atan2(DIRV[body.dir][1],DIRV[body.dir][0])+side*rnd(.55,1.02);
-    body.turn=Math.sign(Math.sin(body.slipA-Math.atan2(DIRV[body.dir][1],DIRV[body.dir][0])))||side;
-    body.impactSpeed=Math.max(body.impactSpeed||0,spd*TILE);
-    body.ratIncidentUntil=G.t+slipDur+.35;
+    speedSkid(body,spd,clamp(.82+(spd-4.8)*.15,.85,CFG.car.slipTime),.55,1.02,.35);
     if(car.highway && spd>=8.2 && CITYIMPACT.skid(car,mesh,body))return true;
     sfx.carSkid();
     addText(body.x,body.y-42,'急刹打滑！','#ffd67a',16);
@@ -104,13 +98,7 @@ const TrafficContact=(()=>{
     body.ratCrash=!!(fromRat||body.ratCrash);
     const root=Evidence.active||Evidence.begin('impact',label,body,{x:car.x,z:car.z});
     Evidence.attach(body,root);
-    const side=Math.random()<.5?-1:1;
-    const slipDur=clamp(.78+(car.speed-3.6)*.14,.8,CFG.car.slipTime);
-    body.slipT=slipDur;
-    body.slipA=Math.atan2(DIRV[body.dir][1],DIRV[body.dir][0])+side*rnd(.5,.95);
-    body.turn=Math.sign(Math.sin(body.slipA-Math.atan2(DIRV[body.dir][1],DIRV[body.dir][0])))||side;
-    body.impactSpeed=Math.max(body.impactSpeed||0,car.speed*TILE);
-    body.ratIncidentUntil=G.t+slipDur+.35;
+    speedSkid(body,car.speed,clamp(.78+(car.speed-3.6)*.14,.8,CFG.car.slipTime),.5,.95,.35);
     sfx.carSkid();
     if(Math.hypot(car.x-rat.x/TILE,car.z-rat.y/TILE)<26)addText(body.x,body.y-40,label,'#9de2ff',15);
     return true;
@@ -183,7 +171,6 @@ const TrafficContact=(()=>{
         if(body.slipT){
           if(car.highway && CITYIMPACT.skid(car,mesh,body))return true;
           bind(car,body);
-          body.turn=Math.sign(Math.sin(body.slipA-Math.atan2(DIRV[body.dir][1],DIRV[body.dir][0])));
           break;
         }
       }
@@ -386,13 +373,7 @@ const TrafficContact=(()=>{
   function triggerBrakeFailureSkid(car,mesh,body){
     body.brakeFailed=true;
     const spd=car.speed||0;
-    const side=Math.random()<.5?-1:1;
-    const slipDur=clamp(.95+(spd-3.2)*.12,1.0,CFG.car.slipTime);
-    body.slipT=slipDur;
-    body.slipA=Math.atan2(DIRV[body.dir][1],DIRV[body.dir][0])+side*rnd(.5,.95);
-    body.turn=Math.sign(Math.sin(body.slipA-Math.atan2(DIRV[body.dir][1],DIRV[body.dir][0])))||side;
-    body.impactSpeed=Math.max(body.impactSpeed||0,spd*TILE);
-    body.ratIncidentUntil=G.t+slipDur+.5;
+    speedSkid(body,spd,clamp(.95+(spd-3.2)*.12,1,CFG.car.slipTime),.5,.95,.5);
     if(!body.brakeSlipBooked){
       body.brakeSlipBooked=true;
       const root=Evidence.of(body)||Evidence.active||Evidence.begin('impact','车底咬断刹车线',body,{x:car.x,z:car.z});
@@ -400,7 +381,7 @@ const TrafficContact=(()=>{
       Evidence.within(root,()=>bookIncident('carSlips',null,{asset:body}));
     }
     if(car.highway && spd>=8.2 && mesh && CITYIMPACT.skid(car,mesh,body))return true;
-    if(sfx.horn) sfx.horn();
+    sfx.horn();
     sfx.carSkid();
     if(Math.hypot(car.x-rat.x/TILE,car.z-rat.y/TILE)<36){
       addText(body.x,body.y-40,'刹车失灵！打滑失控！','#ffae5c',17);
@@ -473,7 +454,7 @@ const TrafficContact=(()=>{
     if(typeof resolveTile==='function') resolveTile(rat,11,ox,oy);
     if(car && typeof car.speed==='number' && car.speed>0) car.speed*=0.75;
     sfx.carHit();
-    if(sfx.horn) sfx.horn();
+    sfx.horn();
     G.shake=Math.max(G.shake||0,clamp(.65+spd*.06,.7,1.45));
     G.shakeT=Math.max(G.shakeT||0,.18);
     G.hitStop=Math.max(G.hitStop||0,.04);
@@ -763,7 +744,7 @@ const TrafficContact=(()=>{
       o._sabotageCount=(o._sabotageCount||0)+1;
       const p={x:pose.x,z:pose.z,base:pose.y||0,y:(pose.y||0)+.24,scope:'street'};
       sfx.hitBreak();
-      if(sfx.horn) sfx.horn();
+      sfx.horn();
       addNoise(28,pose.x*TILE,pose.z*TILE);
       G.shake=Math.max(G.shake||0,.45); G.shakeT=.12;
       if(o._sabotageCount>=2){

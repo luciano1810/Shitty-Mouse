@@ -1,5 +1,4 @@
-// Local street gags. Positions in this file are metres except the legacy
-// taxi controller, which works in the same absolute pixels as updateCars.
+// 路边互动使用米，停车中的出租车沿用车辆接触体的像素坐标。
 const Commute=(()=>{
   'use strict';
   const {addPart,meshOf,boxG,torusG,matBody,matGlow}=RIG;
@@ -26,7 +25,7 @@ const Commute=(()=>{
        G.owners.some(n=>!n.dead&&!n.floor&&blocks(n,15)))return false;
     for(let j=-2;j<=2;j++)for(const side of [-1,1]){
       const px=x+j*ux*c.w*.2-uy*c.h*.25*side,py=y+j*uy*c.w*.2+ux*c.h*.25*side;
-      if(CONTACT3.ready?CONTACT3.blocked(px,py,c.h*.24,0,1.35):isBlockedAt(px,py,c.h*.24))return false;
+      if(CONTACT3.blocked(px,py,c.h*.24,0,1.35))return false;
     }
     return true;
   }
@@ -46,7 +45,7 @@ const Commute=(()=>{
     const q=c.park;
     if(q.t>=.92){
       // A stopped taxi can still be hit. Remove only once out of sight.
-      return G.t-q.arrived>7&&!carSpawnVisible(c.x,c.y)&&dist(c.x,c.y,rat.x,rat.y)>14*T;
+      return G.t-q.arrived>7&&!CL3.inView(c.x/T,c.y/T,c.deckY||0,c.w/(2*T))&&dist(c.x,c.y,rat.x,rat.y)>14*T;
     }
     q.t+=dt;
     const u=Math.min(1,q.t/.92),k=1-(1-u)**2;

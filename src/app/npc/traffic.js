@@ -48,3 +48,72 @@ function npcGetHitByCar(n, car){
   addNoise(30, n.x, n.y);
   npcMakeCrowd(n.x, n.y, 300, 'hit', 0.95);
 }
+
+// 路沿只要头或后腿已经进入车道就参与车身检测，尾巴留在人行道上不算。
+function catOnRoad(c){
+  if (isRoadPoint(c.x,c.y)) return true;
+  if (!G.pursuit) return false;
+  const x=Math.cos(c.ang)*TILE,y=Math.sin(c.ang)*TILE;
+  return isRoadPoint(c.x+x*.32,c.y+y*.32) || isRoadPoint(c.x-x*.24,c.y-y*.24);
+}
+
+const CAT_RESPAWN = 7.5;
+const OWNER_DOWN_TIME = 9;
+
+function catGetHit(c, car, train=false){
+  const mine=train ? c.state==='chase' || c.ratIncidentUntil>G.t : trafficRisk(c) || playerSkid(car);
+  c.dead = true;
+  c.hunt = false;
+  const source=Evidence.actorHit(c,car);
+  c.ratIncidentUntil=0;
+  c.deadT = CAT_RESPAWN;
+  c.state = 'patrol'; c.path = []; c.stun = 0; c.chaos = 0; c.slideT = 0;
+  c.vx = 0; c.vy = 0;
+
+  const fee=bookIncident(mine && 'catHits',train?'train':undefined,{source});
+  G.catHits = (G.catHits || 0) + 1;
+  if(mine&&!train)Assignments.tick('catcar', 1);
+
+  popText(c.x, c.y - 34, '猫被撞了 ' + fee, '#ffd76a', 30);
+  burst(c.x, c.y, 20, c.def.body, 300);
+  burst(c.x, c.y, 10, '#ffb070', 220);
+  ring(c.x, c.y, '#ffd76a', 10, 150, 0.55);
+  sfx.catHit();
+  G.shake = 1.25; G.shakeT = 0.18;
+  G.hitStop = 0.05;
+  G.flash = Math.max(G.flash, 0.18);
+  if(!train)addNoise(18, c.x, c.y);
+  // 正常行驶的车撞猫后继续行驶。失控车辆仍会撞毁，避免普通碰撞引发整街连爆。
+  if (car && (!G.pursuit || car.slipT>0)){
+    if (mine) car.ratCrash=true;
+    crashCar(car, 'cat');
+  }
+}
+
+function ownerGetHit(o, car){
+  const mine=trafficRisk(o) || playerSkid(car);
+  if (mine && car) car.ratCrash=true;
+  o.state = 'downed';
+  o.t = 0;
+  o.downT = OWNER_DOWN_TIME;
+  o.torch = 0;
+  o.path = [];
+  o.anger = 0;
+  o.vx = o.vy = 0;
+
+  const fee=bookIncident(mine && 'ownerHits',null,{source:Evidence.actorHit(o,car)});
+  G.ownerHits = (G.ownerHits || 0) + 1;
+  if(mine)Assignments.tick('ownercar', 1);
+
+  popText(o.x, o.y - 40, '住户被撞 ' + fee, '#ff9a5a', 34);
+  addText(o.x, o.y - 64, '车主正在打电话', '#ffc9a0', 13);
+  burst(o.x, o.y, 28, '#c8a184', 340);
+  burst(o.x, o.y, 16, '#ffb070', 260);
+  ring(o.x, o.y, '#ffa860', 12, 200, 0.7);
+  sfx.ownerHit();
+  G.shake = 1.6; G.shakeT = 0.24;
+  G.hitStop = 0.08;
+  G.flash = Math.max(G.flash, 0.28);
+  addNoise(46, o.x, o.y);
+  if (car) crashCar(car, 'owner');
+}

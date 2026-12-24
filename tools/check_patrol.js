@@ -246,8 +246,16 @@
       pm.update(officer,dt);
       pm.dispose();
 
+      // 岗位仍在燃烧时，冷却到期也不能复岗。
+      officer.deadT=0;
+      tick();
+      assert.ok(officer.dead && officer.deadT>0,'岗位还在火中，警员应推迟复岗');
+      TideFire.douse(officer.home.x/TILE,0,officer.home.y/TILE,4,'street');
+      officer.deadT=.01;
+      tick();
+      assert.ok(!officer.dead && officer.state==='patrol','灭火后应恢复巡逻');
+
       // 4. 滑倒后继续拉屎 → 触发屎埋状态并脱战
-      PATROL3.respawn(officer);
       officer.state='slip';officer.slipT=2.2;officer.poopHits=3;officer.headPoopHits=2;
       poopLandedAtFeet({x:officer.x,y:officer.y,floor:0,type:'normal',r:22,grip:2,fromRat:true});
       assert.equal(officer.state,'poopBuried','滑倒警察被持续拉屎应进入 poopBuried');
