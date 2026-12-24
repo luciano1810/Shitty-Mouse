@@ -193,7 +193,7 @@
   const clerk=spawnNPC('commuter',object.x,object.y);
   Object.assign(clerk,{x:(object.seatX??ox)*TILE,y:(object.seatZ??oz)*TILE,seatMix:1,post:{office:true,seat:object}});
   G.npcs=[clerk];
-  const hit={x:ox,z:oz,y:baseY+.5,base:baseY,dx:0,dz:1,scope:WRECK3.layer()};
+  const hit={x:ox,z:oz,y:baseY+.5,base:baseY,dx:0,dz:1,scope:WorldManager.layer()};
   assert.ok(!CITYDAMAGE.damage(object,1,false,true,hit)&&object._dented);
   assert.ok(Pranks.chairNpc()===clerk,'原位实例隐藏后才允许漂移');
   assert.ok(CITYDAMAGE.damage(object,99,false,true,hit));

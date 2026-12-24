@@ -7,7 +7,7 @@ const TIDE_WRECKAGE=(()=>{
   let count=0;
   function prepare(parent){view.prepare(parent,TIDE_BROKEN_JET);}
   function bounce(a,hit,box){
-    if(WRECK3.layer()!=='street')return;
+    if(WorldManager.layer()!=='street')return;
     hit.y=hit.base+.09;
     WRECK3.plume(hit,'dust',1.19,box?2.16:1.41);
     WRECK3.scatter(hit,'fire',9,1.09);
@@ -26,7 +26,7 @@ const TIDE_WRECKAGE=(()=>{
     a.frame=frame.clone();
     a.links=options.links||[];
     a.age=0;a.lastSlide=0;a.nextClank=.29;a.pending=true;a.rest=false;
-    a.root.visible=WRECK3.layer()==='street';
+    a.root.visible=WorldManager.layer()==='street';
     a.site.crater.visible=a.site.track.visible=false;
     a.debris.length=0;
     view.prepareBody(a,frame);
@@ -43,7 +43,7 @@ const TIDE_WRECKAGE=(()=>{
   }
   function rupture(frame,lip,options){return ignite(hold(frame,lip,options));}
   function update(dt){
-    const outside=WRECK3.layer()==='street';
+    const outside=WorldManager.layer()==='street';
     for(let i=0;i<count;i++){
       const a=slots[i],o=a.root.position;
       a.root.visible=outside&&Math.hypot(rat.x/TILE-o.x,rat.y/TILE-o.z)<224;
@@ -51,7 +51,7 @@ const TIDE_WRECKAGE=(()=>{
     }
   }
   function burning(rows){
-    if(!count||WRECK3.layer()!=='street')return rows;
+    if(!count||WorldManager.layer()!=='street')return rows;
     const spots=[];
     for(let i=count-1;i>=0;i--){
       const a=slots[i];

@@ -195,7 +195,7 @@ const CITYBREACH=(()=>{
     rec.pending={cause:Evidence.active,collapse:true,at:G.t+.62,h,indirect,fromRat,chainDepth};
     unstable.add(rec);
     const p=point(b,h);
-    if(p.scope===WRECK3.layer() && Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)<28){
+    if(p.scope===WorldManager.layer() && Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)<28){
       for(const opening of rec.holes.values()){
         const q=point(b,opening);
         if(q.scope===p.scope)WRECK3.plume({...q,y:q.base+1.56},'dust',1.45,1.75);
@@ -224,7 +224,7 @@ const CITYBREACH=(()=>{
       const ratio=count/info.perimeterTotal;
       if(faceGone||rec.bearingBroken.size>=info.total-1&&ratio>=.45||ratio>=.65){
         const p=point(b,h);
-        if(p.scope===WRECK3.layer()&&Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)<42)
+        if(p.scope===WorldManager.layer()&&Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)<42)
           addText(p.x*TILE,p.z*TILE-42,faceGone?'整面外墙失稳！':'建筑结构失衡！','#ff8a42',17);
         scheduleCollapse(rec,h,indirect,fromRat,dominoDepth);
         return;
@@ -253,7 +253,7 @@ const CITYBREACH=(()=>{
     const r=clamp(Math.min(b.w||6,b.d||6)*.42,2.6,4.8);
     const at={x:ax,z:az,y:.45,base:0,scope:'street',fromRat};
     const run=()=>{
-      if(WRECK3.layer()==='street'){
+      if(WorldManager.layer()==='street'){
         WRECK3.plume(at,'dust',2.2,2.35);
         WRECK3.scatter({...at,y:1.1},'stone',16,1.65);
         WRECK3.scar(at,'stone');
@@ -272,7 +272,7 @@ const CITYBREACH=(()=>{
       // 压毁沿途车辆、街具及露天地铁站承重结构（不在此处自动 facades，邻楼多米诺单独受深度与体量控制）
       CITYDAMAGE.area(at,r,fromRat,{blast:1.75,amount:20,cars:true,guards:true,facades:0});
       // 气浪掀飞玩家（不致死），击飞路人/猫/追兵
-      if(WRECK3.layer()==='street' && typeof rat!=='undefined' && !G.over && !G.inHole && !G.inPipe){
+      if(WorldManager.layer()==='street' && typeof rat!=='undefined' && !G.over && !G.inHole && !G.inPipe){
         const rdx=rat.x/TILE-ax,rdz=rat.y/TILE-az,rd=Math.hypot(rdx,rdz);
         if(rd<r+1.6){
           const a=rd>.05?Math.atan2(rdz,rdx):dir;
@@ -283,7 +283,7 @@ const CITYBREACH=(()=>{
           G.shake=Math.max(G.shake,1.15);G.shakeT=.32;
         }
       }
-      if(WRECK3.layer()==='street' && typeof CX!=='undefined'){
+      if(WorldManager.layer()==='street' && typeof CX!=='undefined'){
         const px=ax*TILE,py=az*TILE,rad=(r+1.2)*TILE;
         for(const list of [G.npcs,G.cats,G.owners]){
           for(const e of list||[]){
@@ -343,7 +343,7 @@ const CITYBREACH=(()=>{
       }
     }
     Ruins.collapse(b,false);
-    if(WRECK3.layer()==='street' && p){
+    if(WorldManager.layer()==='street' && p){
       if(Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)<48){
         G.shake=Math.max(G.shake,1.28);G.shakeT=.52;
         G.hitStop=Math.max(G.hitStop||0,.046);
@@ -386,7 +386,7 @@ const CITYBREACH=(()=>{
     }
     const p=h?point(b,h):{x:centre.x,z:centre.z,y:.4,base:0,scope:'street',dx:1,dz:0};
     const cb3Model=CB3.buildingAt(b.id),shell=cb3Model?.group,rows=CBAY.shellFor(b.id);
-    const nearPlayer=WRECK3.layer()==='street' && Math.hypot(centre.x-rat.x/TILE,centre.z-rat.y/TILE)<165;
+    const nearPlayer=WorldManager.layer()==='street' && Math.hypot(centre.x-rat.x/TILE,centre.z-rat.y/TILE)<165;
     const height=Math.max(5.5,b.height||(b.floorCount||b.floors?.length||2)*3.2);
     const topple=(b.floorCount||b.floors?.length||1)>=5;
     const dir=h&&(h.nx||h.nz)?Math.atan2(h.nz,h.nx):Math.atan2((rat.y/TILE)-centre.z,(rat.x/TILE)-centre.x);
@@ -451,7 +451,7 @@ const CITYBREACH=(()=>{
       const floorStep=3.2;
       while(drop>=job.nextFloor*floorStep && job.nextFloor<=14){
         job.nextFloor++;
-        if(WRECK3.layer()==='street' && Math.hypot(job.cx-rat.x/TILE,job.cz-rat.y/TILE)<68){
+        if(WorldManager.layer()==='street' && Math.hypot(job.cx-rat.x/TILE,job.cz-rat.y/TILE)<68){
           const w=job.b.w||8,d=job.b.d||8;
           for(let k=0;k<4;k++){
             const a=job.dir+k*Math.PI*.5+.35*job.nextFloor;
@@ -542,7 +542,7 @@ const CITYBREACH=(()=>{
           newlyBroken=true;
         }
       }
-      if(newlyBroken && pos.scope===WRECK3.layer() && Math.hypot(pos.x-rat.x/TILE,pos.z-rat.y/TILE)<38){
+      if(newlyBroken && pos.scope===WorldManager.layer() && Math.hypot(pos.x-rat.x/TILE,pos.z-rat.y/TILE)<38){
         const total=bearingInfo(b).total;
         addText(pos.x*TILE,pos.z*TILE-36,'承重墙损毁 '+rec.bearingBroken.size+'/'+total,'#ffae52',16);
       }
@@ -650,7 +650,7 @@ const CITYBREACH=(()=>{
       return n;
     }
     if(indoor){
-      if(!G.inBuilding || p.scope!==WRECK3.layer())return 0;
+      if(!G.inBuilding || p.scope!==WorldManager.layer())return 0;
       const {building,level}=G.inBuilding;
       return strike(building,p.x,p.z,level-(building.streetLevel||0));
     }
@@ -689,7 +689,7 @@ const CITYBREACH=(()=>{
     }
     StructuralDamage.update();
     stepCollapsing(dt);
-    BreachTrim.update(WRECK3.layer(),portal);
+    BreachTrim.update(WorldManager.layer(),portal);
   }
   function nearby(x,z){
     let best=null,d2=42;

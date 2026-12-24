@@ -124,7 +124,7 @@ const Comedy=(()=>{
       s.nextBig=G.t+1.2;
       const car=key==='carCrashes'&&asset&&Number.isFinite(asset.x);
       const x=car?asset.x/TILE:at?.x??root.x,z=car?asset.y/TILE:at?.z??root.z;
-      if(Math.hypot(rat.x/TILE-x,rat.y/TILE-z)<12 && root.scope===WRECK3.layer()){
+      if(Math.hypot(rat.x/TILE-x,rat.y/TILE-z)<12 && root.scope===WorldManager.layer()){
         s.shock=G.t+1.8;
         G.hitStop=Math.max(G.hitStop||0,.048);
       }
@@ -258,7 +258,7 @@ const Comedy=(()=>{
         G.shake=Math.max(G.shake,.95);G.shakeT=.20;
         G.hitStop=Math.max(G.hitStop||0,.04);
         if(typeof WRECK3!=='undefined'){
-          WRECK3.plume({x:p.x/TILE,z:p.y/TILE,base:floor(),y:floor()+.4,scope:WRECK3.layer()},'water',2.4,2.2);
+          WRECK3.plume({x:p.x/TILE,z:p.y/TILE,base:floor(),y:floor()+.4,scope:WorldManager.layer()},'water',2.4,2.2);
         }
         let launched=0;
         const blastR=TILE*4.0;

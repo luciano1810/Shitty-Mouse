@@ -366,7 +366,7 @@ const CX = (function(){
     if(typeof rat==='undefined'||G.over||G.inHole)return;
     const d=d2(x,y,rat.x,rat.y);
     if(d>=R*1.8)return;
-    if(opts.from==='car'&&opts.base!=null&&WRECK3.layer()==='street'&&
+    if(opts.from==='car'&&opts.base!=null&&WorldManager.layer()==='street'&&
        Math.abs((rat.deck?.y??rat.siteY??CITYGAME.ratGroundY())-opts.base)>1.3)return;
     const lethal=opts.lethal??R*(opts.from==='car'?.8:.95);
     const evaded=opts.from==='tank' && (rat.dashT||0)>0;
@@ -538,7 +538,7 @@ const CX = (function(){
     // Its return value also feeds the news ticker. A renderer never bills.
     if(floor===G.floor){
       const base=opts.base??(G.inBuilding?CITYGAME.floorBaseY():floor?FLOOR1_Y:rat.deck?.y??CITY3D.walkHeightAt(x/TILE,y/TILE)??0);
-      const p={x:x/TILE,z:y/TILE,y:base+.42,base,scope:WRECK3.layer(),fromRat};
+      const p={x:x/TILE,z:y/TILE,y:base+.42,base,scope:WorldManager.layer(),fromRat};
       // Only the detonation owns terrain damage. Lightning also uses the
       // area damage routine but has no ground-level explosion.
       if(opts.from!=='lightning')RoadDamage.blast(p,R/TILE,power);

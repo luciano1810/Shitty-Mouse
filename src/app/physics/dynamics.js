@@ -7,7 +7,7 @@ const TideDynamics=(()=>{
   const footprints=new WeakMap();
   let sequence=1,serial=0,anchor=null,dirty=true,checkAt=0;
   let active=[],bounds=[],lastPose=0,lastScope='',effectScope='',lastFeedback=-10;
-  function current(){return WRECK3.layer();}
+  const current=WorldManager.layer;
   function ground(){
     return G.inBuilding ? CITYGAME.floorBaseY() : G.floor ? FLOOR1_Y :
       BAYRAIL.active()?BAYRAIL.height()||0:rat.deck?.y??rat.siteY??CITYGAME.ratGroundY()??0;

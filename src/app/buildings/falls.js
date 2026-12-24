@@ -68,7 +68,7 @@ const StructuralFalls=(()=>{
       if(!G.floor){arrive(id,0);return;}
       plan={buildingId:id,level:1,loss,legacy:true};
     }
-    const base=plan.loss.base,scope=WRECK3.layer();
+    const base=plan.loss.base,scope=WorldManager.layer();
     for(const key of ['npcs','cats','owners'])descend(plan,G[key],key,base,scope);
     for(const r of plan.loss.sections){
       if(!r.suspended)continue;

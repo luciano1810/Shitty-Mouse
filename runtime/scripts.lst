@@ -16,7 +16,10 @@ src/render/effects/shards.js
 src/render/part-geometry.js
 src/render/buildings/shared/rubble.js
 src/app/buildings/ruins.js
-game/wreck3d.js
+src/app/world/session.js
+src/sim/damage/toppling.js
+src/render/effects/wreck.js
+src/app/effects/damage.js
 src/sim/buildings/structure.js
 src/worldgen/buildings/special/oldtown/structure.js
 src/worldgen/buildings/special/newbay/structure.js
@@ -396,7 +399,6 @@ src/sim/npc/districts.js
 src/app/items/fixtures.js
 src/app/npc/population.js
 src/app/vehicles/traffic.js
-src/app/world/session.js
 game/pursuit-art3d.js
 game/patrol-art3d.js
 src/app/hud.js

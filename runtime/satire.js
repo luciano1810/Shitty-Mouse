@@ -117,7 +117,7 @@ const Satire=(()=>{
   }
   function indoors(root,key,at,amount){
     const here=G.inBuilding,b=here?.building;
-    if(!b||here.riding||root.scope!==WRECK3.layer()||at?.scope&&at.scope!==root.scope)return;
+    if(!b||here.riding||root.scope!==WorldManager.layer()||at?.scope&&at.scope!==root.scope)return;
     if(b.use==='hotel'&&b.landmark&&roomCare.has(key)){
       let found=run.hotels.get(b.id);
       if(!found)run.hotels.set(b.id,found=new Set());
@@ -132,7 +132,7 @@ const Satire=(()=>{
     if(b.airport&&here.level===1&&key==='poops'&&Luggage.vip(root.x-b.x0,root.z-b.y0))ask('lounge');
   }
   function nearby(a){
-    return a&&a.scope===WRECK3.layer()&&!G.inHole&&!G.inPipe&&
+    return a&&a.scope===WorldManager.layer()&&!G.inHole&&!G.inPipe&&
       Math.hypot(rat.x/TILE-a.x,rat.y/TILE-a.z)<=12;
   }
   function watching(a){

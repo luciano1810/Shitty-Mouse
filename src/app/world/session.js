@@ -1,5 +1,11 @@
 // 活动区域只切换 G 引用。布局、渲染缓存和本局实体的生命周期相互独立。
 const WorldManager=(()=>{
+  // 所在空间和高度分开。地铁使用车站与车厢自己的坐标，旧城阁楼不复用楼层编号。
+  function layer(){
+    if(G.inBuilding)return G.inBuilding.id+':'+G.inBuilding.level;
+    if(G.floor)return 'attic';
+    return BAYRAIL.active()?'metro':'street';
+  }
   const rooms=new Map();
   let outdoor,currentFloor;
   const arrays = ['npcs','cats','items','owners','cars','foods','poops','fires','debris',
@@ -113,5 +119,5 @@ const WorldManager=(()=>{
       G.inBuilding=savedInBuilding; G.floor=savedFloor; MAP[0]=savedMap0;
     }
   }
-  return {reset,update,enter,leave,previewCats,inside:()=>!!outdoor,streetActors,tickOutdoor};
+  return {layer,reset,update,enter,leave,previewCats,inside:()=>!!outdoor,streetActors,tickOutdoor};
 })();

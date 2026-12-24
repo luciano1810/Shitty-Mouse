@@ -62,7 +62,7 @@ const Mischief=(()=>{
     if(used.has(id))return;
     used.add(id);
     const fee=PURSUIT.record(key,null,{source:p});
-    const at={x:u,z:v,y:base()+.42,base:base(),scope:WRECK3.layer()};
+    const at={x:u,z:v,y:base()+.42,base:base(),scope:WorldManager.layer()};
     let text;
     if(key==='flush'){
       text='马桶倒灌';
@@ -107,7 +107,7 @@ const Mischief=(()=>{
   }
   function rolling(a){
     const root=slides.get(a);
-    return root&&root===Evidence.of(a)&&root.scope===WRECK3.layer()&&local(a);
+    return root&&root===Evidence.of(a)&&root.scope===WorldManager.layer()&&local(a);
   }
   function slideCat(c,x0,y0){
     if(!rolling(c)||Capture.active())return;
@@ -211,7 +211,7 @@ const Mischief=(()=>{
       if(o.family==='loose'||!(small.has(o.type)||small.has(o.kind)))continue;
       const q=edge(o,x,z);
       if(!q||q.d>r||(q.u-x)*dx+(q.v-z)*dz<-.05||!clear(x,z,q.u,q.v,o))continue;
-      const at={x:q.u,z:q.v,base:deck,scope:WRECK3.layer(),dx,dz};
+      const at={x:q.u,z:q.v,base:deck,scope:WorldManager.layer(),dx,dz};
       hit=Evidence.within(n,CITYDAMAGE.damage,o,speed>230?4:2,true,true,at);
       break;
     }

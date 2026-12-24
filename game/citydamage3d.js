@@ -81,7 +81,7 @@ const CITYDAMAGE=(()=>{
     return p;
   }
   function point(o,at){
-    const scope=at?.scope||WRECK3.layer();
+    const scope=at?.scope||WorldManager.layer();
     if(o.family==='cabin' && at)return {...at,y:at.base+.32,scope};
     let y=at?.base??base(),x,z;
     const b=o.box;
@@ -437,7 +437,7 @@ const CITYDAMAGE=(()=>{
     }
     if(key){lost.add(key);wounds.delete(key);}
     health.delete(o);
-    const close=p.scope===WRECK3.layer()&&Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)<=30;
+    const close=p.scope===WorldManager.layer()&&Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)<=30;
     const realShards=close?CITYPARTS.extractShards(o,parked(t)?7:5,p,floor):null;
     CITYPARTS.remove(o,temp);
     if(o.family==='room'){
@@ -622,7 +622,7 @@ const CITYDAMAGE=(()=>{
       }
     }
     if(opts.heat||opts.blast)for(const o of TideDynamics.nearProps(p.x,y,p.z,r,scope))objects.add(o);
-    if(!station && WRECK3.layer()===scope && (!street || Math.abs(y)<.55)){
+    if(!station && WorldManager.layer()===scope && (!street || Math.abs(y)<.55)){
       for(const o of CONTACT3.nearOwners(p.x,street?y-.22:-.1,p.z,r,1.94))objects.add(o);
       if(!G.floor)for(const o of CITYACT.nearFixtures(p.x,p.z,r,!!G.inBuilding))objects.add(o);
       for(const it of G.items||[])if(it.floor===G.floor && Math.hypot(it.x/TILE-p.x,it.y/TILE-p.z)<=r+.24)objects.add(it);
@@ -654,7 +654,7 @@ const CITYDAMAGE=(()=>{
   // Grid walls belong to the original houses or to the current indoor
   // partition. CITYBREACH owns the building shell, including shared corners.
   function gridWalls(p,r,fromRat,amount,limit){
-    if(p.scope!==WRECK3.layer()||p.scope==='metro'||p.scope==='street'&&Math.abs(p.base)>.55)return 0;
+    if(p.scope!==WorldManager.layer()||p.scope==='metro'||p.scope==='street'&&Math.abs(p.base)>.55)return 0;
     const grid=MAP[G.floor].grid,plan=CITYGAME.current()?.plan,tiles=[];
     for(let z=Math.floor(p.z-r);z<=p.z+r;z++)for(let x=Math.floor(p.x-r);x<=p.x+r;x++){
       if(grid[z]?.[x]!=='#'||(!plan&&!G.floor&&CITY3D.buildingAt(x,z)))continue;
@@ -674,7 +674,7 @@ const CITYDAMAGE=(()=>{
     if(p.scope==='street'||G.inBuilding)CITYBREACH.heat(p,r,fromRat,amount);
   }
   function area(p,r,fromRat=false,opts={}){
-    const scope=p.scope||WRECK3.layer(),street=scope==='street';
+    const scope=p.scope||WorldManager.layer(),street=scope==='street';
     const y=p.base??p.y,at={...p,scope,base:y};
     let n=0;
     if(street&&opts.blast&&r>=3&&CR3.carriageAt(p.x,p.z))Response3.obstruction({...at,fire:true});
@@ -725,7 +725,7 @@ const CITYDAMAGE=(()=>{
     if(street && opts.cars!==false){
       n+=carsAt(at,r,fromRat,false,opts);
     }
-    if((street||G.inBuilding&&scope===WRECK3.layer())&&opts.facades)n+=CITYBREACH.impact(at,r,fromRat,opts.facades);
+    if((street||G.inBuilding&&scope===WorldManager.layer())&&opts.facades)n+=CITYBREACH.impact(at,r,fromRat,opts.facades);
     if(opts.blast)n+=gridWalls(at,r,fromRat,opts.blast*4.5,10);
     if(street && opts.guards)n+=CITYIMPACT.guard(p.x,y,p.z,r,fromRat);
     return n;
@@ -734,7 +734,7 @@ const CITYDAMAGE=(()=>{
     return Evidence.within(Evidence.active||rat,strikeAt,x,z,dx,dz,contact);
   }
   function strikeAt(x,z,dx,dz,contact){
-    const scope=WRECK3.layer(),station=scope==='metro',y=base();
+    const scope=WorldManager.layer(),station=scope==='metro',y=base();
     const mode=station && BAYRAIL.state().mode;
     const amount=G.pursuit?(rat.hero==='capybara'?3:2):1;
     const r=CONTACT3.mouse.head+CONTACT3.mouse.snout+.063;
@@ -813,13 +813,13 @@ const CITYDAMAGE=(()=>{
     else if(G.inBuilding && G.inBuilding.level>=1 && p.scope===G.inBuilding.id+':'+G.inBuilding.level){
       addFloorBreach(G.inBuilding.id,G.inBuilding.level,p.x,p.z,clamp(r*.42,1.35,2.55),false,p.fromRat);
     }
-    if(p.scope===WRECK3.layer() && (p.scope==='street'?Math.abs(p.base)<.55&&!rat.deck:
+    if(p.scope===WorldManager.layer() && (p.scope==='street'?Math.abs(p.base)<.55&&!rat.deck:
         p.scope==='attic'||G.inBuilding&&!G.inBuilding.riding)){
       CX.blast(p.x*TILE,p.z*TILE,G.floor,{R:r*TILE,power,ignite:true,
         from:'car',source,base:p.base});
     }else{
       // 在桥面坍塌移动角色之前，按起爆瞬间的位置结算。
-      if(p.scope==='street'&&WRECK3.layer()==='street')
+      if(p.scope==='street'&&WorldManager.layer()==='street')
         CX.blastRat(p.x*TILE,p.z*TILE,r*TILE,power,{from:'car',base:p.base});
       RoadDamage.blast(p,r,power);
       area(p,r,p.fromRat,{facades:power>=1.85?3:power>=1.5?2:1,blast:power,guards:true,source});
@@ -993,7 +993,7 @@ const CITYDAMAGE=(()=>{
   }
   function addSprinklerZone(p,fromRat,opts={}){
     const sz={
-      x:p.x,z:p.z,base:p.base??0,scope:p.scope||WRECK3.layer(),
+      x:p.x,z:p.z,base:p.base??0,scope:p.scope||WorldManager.layer(),
       r:opts.r||11,life:opts.life||18,maxLife:opts.life||18,
       buildingId:opts.buildingId||G.inBuilding?.id||null,
       level:opts.level!=null?opts.level:(G.inBuilding?.level??0),
@@ -1039,7 +1039,7 @@ const CITYDAMAGE=(()=>{
     return wet?ez.r*1.85:ez.r;
   }
   function stepUtilities(dt){
-    const scope=WRECK3.layer();
+    const scope=WorldManager.layer();
     const onStreet=scope==='street' && !G.inBuilding && !G.floor && !G.inPipe && !BAYRAIL.active();
     StructuralFalls.update();
     for(let i=wetZones.length-1;i>=0;i--){
@@ -1393,7 +1393,7 @@ const CITYDAMAGE=(()=>{
   // 2) 汽水气泡屎在 1.65s 爆开时产生小冲击波，引爆邻近油桶/易爆物并引燃旁边的抛锚车
   function stepPoops(dt){
     if(!G.poops?.length)return;
-    const scope=WRECK3.layer();
+    const scope=WorldManager.layer();
     const curBase=base();
     for(const p of G.poops){
       if(!p || p.debris || p.expired || p.trail || p.drip || p.rail || p.floor!==G.floor)continue;
@@ -1534,7 +1534,7 @@ const CITYDAMAGE=(()=>{
         }
         floors.clear();floorRects.clear();nextFloorSweep=G.t+1.25;
       }
-      const scope=WRECK3.layer();
+      const scope=WorldManager.layer();
       for(const [o,f] of heatedDrums){
         if(o.broken){heatedDrums.delete(o);continue;}
         if(o.scope!==scope||(f.remaining-=elapsed)>0)continue;

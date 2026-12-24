@@ -125,7 +125,7 @@ const TIDE_STRUCTURE=(()=>{
   function collapse(){
     // The outer shell spans 68 metres. Sample the actual nearby panes and
     // bridge supports instead of placing every shard at the terminal centre.
-    const sites=[],street=WRECK3.layer()==='street',px=rat.x/TILE,pz=rat.y/TILE;
+    const sites=[],street=WorldManager.layer()==='street',px=rat.x/TILE,pz=rat.y/TILE;
     function drop(o,kind){
       if(!CITYPARTS.remove(o)||!street)return;
       const b=o.box,x=(b.x0+b.x1)/2,z=(b.z0+b.z1)/2,d=(px-x)**2+(pz-z)**2;
@@ -158,7 +158,7 @@ const TIDE_STRUCTURE=(()=>{
         CITYPARTS.remove(d);
         const front=o.portal===2,base=CITYGAME.floorBaseY();
         const p={x:t.x0+(front?26.5:.085),y:base+.86,z:t.y0+(front?.085:20.5),
-          dx:front?0:1,dz:front?1:0,base,scope:WRECK3.layer()};
+          dx:front?0:1,dz:front?1:0,base,scope:WorldManager.layer()};
         WRECK3.scatter(p,'glass',24,1.54);
         WRECK3.scar(p,'glass');
         CITYDAMAGE.record('glassDoor',p,indirect,fromRat);

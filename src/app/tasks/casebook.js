@@ -117,7 +117,7 @@ const Casebook=(()=>{
       Assignments.tick('combo');
       if(root.kind==='drop')award('triple');
     }
-    if(challengeMall(G.inBuilding?.building)&&root.scope===WRECK3.layer()&&(!at?.scope||at.scope===root.scope))mall(2);
+    if(challengeMall(G.inBuilding?.building)&&root.scope===WorldManager.layer()&&(!at?.scope||at.scope===root.scope))mall(2);
     if(k==='broken'||k==='wallsBroken'){
       if(root.kind==='machine'&&root.count>=2)complete('site');
     }

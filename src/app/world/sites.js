@@ -99,7 +99,7 @@ const SpawnSites=(()=>{
       for(const radius of [4,6]){
         const x=rat.x+Math.cos(angle)*radius*TILE,y=rat.y+Math.sin(angle)*radius*TILE;
         if(!test(x,y)||!lineOfSight(rat.x,rat.y,x,y))continue;
-        if(inside&&!safeSurface(x/TILE,y/TILE,G.floor?FLOOR1_Y:CITYGAME.floorBaseY(),WRECK3.layer()))continue;
+        if(inside&&!safeSurface(x/TILE,y/TILE,G.floor?FLOOR1_Y:CITYGAME.floorBaseY(),WorldManager.layer()))continue;
         points.push({x,y});
         break;
       }

@@ -25,7 +25,7 @@ const TIDE_AIRPORT={
     refill,eatIngredient,feedGut,addNoise,
     water(o){
       const base=CITYGAME.floorBaseY();
-      WRECK3.plume({x:o.x+o.w/2,y:base+.692,z:o.y+o.h/2,base,scope:WRECK3.layer()},'water',.941,.72);
+      WRECK3.plume({x:o.x+o.w/2,y:base+.692,z:o.y+o.h/2,base,scope:WorldManager.layer()},'water',.941,.72);
     }
   })
 };

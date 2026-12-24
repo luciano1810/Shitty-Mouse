@@ -11,7 +11,7 @@ const {sprayBlocked,beginSpray,sprayInput,advanceSpray}=sprayMotion({
     if(t.full)FX3.spray(point.x/TILE,point.y/TILE,angle,HERO3.active.body.height,t.spicy?'#ff6820':POO[p.type].light);
     else if(!rail && !passage)burst(point.x,point.y,2,POO[p.type].light,64);
     if(t.spicy && !rail && !passage){
-      const scope=WRECK3.layer();
+      const scope=WorldManager.layer();
       const base=point.deckY??ratBaseGroundY();
       const pt={x:point.x/TILE,z:point.y/TILE,base,y:base+.25,scope};
       TideFire.light(pt,22,true,0,true);

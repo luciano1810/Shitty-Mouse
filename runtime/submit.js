@@ -210,7 +210,6 @@ Tide.framebuffer=()=>({
     }
     if(core?.plan)type=13;
     if(un.halfArc)type=15;
-    if(un.noiseMap)type=16;
     if(un.gain||un.uColor&&!un.uMap)type=17;
     // Use the spare emission slot for the shared four-channel detail atlas.
     // Atlas and emission are mutually exclusive, floor codes stay unfiltered.

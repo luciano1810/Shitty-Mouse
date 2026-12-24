@@ -97,7 +97,7 @@ const WorldEncounters=Encounters.register({
   function triggerImpact(ev,wx,wy,opts={}){
     const r=opts.r??2.1,amount=opts.amount??10,blast=!!opts.blast;
     const baseY=groundAt(wx,wy);
-    const scope=G.inBuilding?WRECK3.layer():'street';
+    const scope=G.inBuilding?WorldManager.layer():'street';
     const at={x:wx/T,y:baseY+.52,z:wy/T,base:baseY,scope};
     sound({x:wx,y:wy},opts.sfx||(blast?'boom':'crash'));
     if(typeof ring==='function')ring(wx,wy,opts.col||'#ff884d',14,Math.round(r*80),.42);

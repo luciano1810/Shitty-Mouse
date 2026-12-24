@@ -1,6 +1,6 @@
 function createChapter2Arcade(services){
   'use strict';
-  const {A3,C3,CITYGAME,CL3,CONTACT3,Casebook,EventNPCs,PURSUIT,R3,RIG,StoryKit,StoryRoutes,TideStory,TideWorldSystems,UI3,WRECK3,npcMakeCrowd}=services;
+  const {A3,C3,CITYGAME,CL3,CONTACT3,Casebook,EventNPCs,PURSUIT,R3,RIG,StoryKit,StoryRoutes,TideStory,TideWorldSystems,UI3,WorldManager,npcMakeCrowd}=services;
   const {spawnStreet:spawnUnified,disposeGroup,clearOwner}=StoryKit;
   const T=TILE;
   const PI=Math.PI;
@@ -1305,7 +1305,7 @@ function createChapter2Arcade(services){
     const projX=screenX;
     const projZ=Math.max(plan.y0+12.2,screenZ-8.0);
     const baseY=CITYGAME.floorBaseY();
-    const scope=WRECK3.layer();
+    const scope=WorldManager.layer();
     cinHallPos={projX,projZ,screenX,screenZ,screenW,baseY,level:lv,scope};
     cinMovieSeen=true;
 

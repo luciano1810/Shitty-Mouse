@@ -20,7 +20,7 @@ const StructuralDamage=(()=>{
     return changed;
   }
   function warnAt(p){
-    if(p.scope!==WRECK3.layer()||Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)>42)return;
+    if(p.scope!==WorldManager.layer()||Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)>42)return;
     WRECK3.plume({...p,y:p.base+2.25},'dust',1.2,1.55);
     addText(p.x*TILE,p.z*TILE-42,'承重区开裂，快离开！','#ff9845',16);
     G.shake=Math.max(G.shake,.46);G.shakeT=.27;
@@ -49,7 +49,7 @@ const StructuralDamage=(()=>{
     CITYUI.invalidateDamage();
     TideDynamics.invalidate();
     if(delta)CITYDAMAGE.record('section',spot,job.indirect,job.fromRat,rec);
-    if(spot.scope===WRECK3.layer()&&Math.hypot(spot.x-rat.x/TILE,spot.z-rat.y/TILE)<52){
+    if(spot.scope===WorldManager.layer()&&Math.hypot(spot.x-rat.x/TILE,spot.z-rat.y/TILE)<52){
       const p=spot;
       WRECK3.plume(p,'dust',region.bay?2.3:1.5,1.75);
       WRECK3.scatter({...p,y:base+.7},'stone',region.bay?23:12,1.55);

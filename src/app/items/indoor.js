@@ -14,7 +14,7 @@ const TideIndoorSystems=(()=>{
     const cur=CITYGAME.current();
     if(!cur||cur.plan.airport)return null;
     return {building:cur.building,level:cur.level,plan:cur.plan,
-      scope:WRECK3.layer(),baseY:CITYGAME.floorBaseY()};
+      scope:WorldManager.layer(),baseY:CITYGAME.floorBaseY()};
   }
   // 室内家具跳跃支撑（由 TideStreetEcology.supportAt 转发调用）
   function supportAt(wx, wz, baseY, curJumpY, jumpVy) {

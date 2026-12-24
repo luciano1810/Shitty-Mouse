@@ -7,7 +7,7 @@ const Encounters=(()=>{
     return space!==prevSpace||Math.hypot(rat.x-prevX,rat.y-prevY)>16*TILE;
   }
   // 定时效果在本帧的奇遇更新前结算，传送当帧也要核对所在空间。
-  const ready=()=>now()>=readyAt&&!arrived(WRECK3.layer());
+  const ready=()=>now()>=readyAt&&!arrived(WorldManager.layer());
   const streetReady=()=>!G.inBuilding&&!G.floor&&ready();
   const nearbyPeople=(x,y,r)=>NpcRoster.nearby(x,y,r,local,G.npcs,G.owners);
   const nearbyCats=(x,y,r)=>NpcRoster.nearby(x,y,r,local,G.cats);
@@ -16,7 +16,7 @@ const Encounters=(()=>{
   // 只有真实道具参与物件碰撞。角色、车辆、地面效果和投影光束各自保留原有行为。
   function prop(owner,type='booth',group=owner.mesh){
     if(!type||!group)return;
-    const scope=WRECK3.layer();
+    const scope=WorldManager.layer();
     owner.part=CITYPARTS.registerGroup(group,{type,scope,beforeBreak(){
       const b=owner.part.box;
       TideWorldSystems.spawnLoose('carton',(b.x0+b.x1)/2,b.y0,(b.z0+b.z1)/2,scope,2,3);
@@ -81,7 +81,7 @@ const Encounters=(()=>{
     // 进门、出站和远距离传送后留出观察时间。原有现场照常推进。
     if(G.inPipe||G.inHole||G.fall||!visible())reset();
     else{
-      const space=WRECK3.layer();
+      const space=WorldManager.layer();
       if(readyAt===Infinity||arrived(space))readyAt=now()+(G.inBuilding?6:4);
       prevSpace=space;prevX=rat.x;prevY=rat.y;
     }

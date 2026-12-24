@@ -1,6 +1,6 @@
 /* 物损特效按材质合批。只在当前房间/交通层投放，楼层高度不参与二次换算。 */
-const WRECK3=(()=>{
-  'use strict';
+function wreckView(layer,vehicleModel){
+  const {fallen}=Toppling;
   const colors={
     stone:[0xa39687,0x736e66,0x999389,0xcbbfa6],
     glass:[0x7fcdd2,0xe0faf8,0xa9dfe3,0x6ea4b7],
@@ -11,58 +11,12 @@ const WRECK3=(()=>{
     fire:[0xffbc42,0xff6b29,0xffdd92,0xe44516]
   };
   let opaque,oil,bright,billows,haze,glass,wreckMaterial,time=0;
-  const chips=[],clouds=[],marks=[],blasts=[],fallen=[],carWrecks=[];
+  const chips=[],clouds=[],marks=[],blasts=[],carWrecks=[];
   const wreckBatches=new Map(),batchSize=16;
   const maxBlasts=8;
   const mat=new THREE.Matrix4(),rot=new THREE.Quaternion(),pos=new THREE.Vector3();
   const euler=new THREE.Euler(),size=new THREE.Vector3(),col=new THREE.Color();
   const hash=n=>{const f=Math.sin(n*85.193+4.1)*47293.17;return f-Math.floor(f);};
-  function fireMaterial(){
-    // 将噪声固定在各个烟团的局部坐标上，滚动采样三次，火舌随烟团升起。
-    const data=new Uint8Array(128*128*4);
-    for(let i=0;i<data.length;i+=4)data[i]=255*hash(i);
-    const noise=new THREE.DataTexture(data,128,128);
-    noise.wrapS=noise.wrapT=THREE.RepeatWrapping;
-    noise.minFilter=noise.magFilter=THREE.LinearFilter;
-    noise.needsUpdate=true;
-    return new THREE.ShaderMaterial({
-      transparent:true,depthWrite:false,uniforms:{noiseMap:{value:noise}},
-      vertexShader:`
-        varying vec3 local,phase;
-        varying float facing;
-        void main(){
-          mat4 mv=modelViewMatrix*instanceMatrix;
-          vec4 p=mv*vec4(position,1.);
-          local=position;
-          phase=instanceColor; // 局部时间、随机偏移、烟团类型
-          facing=dot(normalize(-p.xyz),normalize(mat3(mv)*position));
-          gl_Position=projectionMatrix*p;
-        }`,
-      fragmentShader:`
-        uniform sampler2D noiseMap;
-        varying vec3 local,phase;
-        varying float facing;
-        void main(){
-          vec2 q=(local.xy+local.z*vec2(.74,-.42))*3.2;
-          q+=vec2(phase.y*97.,-phase.x*4.);
-          float n=.54*texture2D(noiseMap,q/128.).r
-                 +.30*texture2D(noiseMap,(q*2.7+phase.x)/128.).r
-                 +.16*texture2D(noiseMap,q*7.3/128.).r;
-          float a=smoothstep(.11,.91,facing+(n-.55)*1.35);
-          float hot=1.22-phase.x+1.3*(n-.5)-.24*local.y;
-          vec3 c=mix(vec3(.09,.085,.106),vec3(.38,.31,.29),n);
-          c=mix(c,vec3(.96,.19,.016),smoothstep(.08,.49,hot));
-          c=mix(c,vec3(1.,.64,.04),smoothstep(.46,.77,hot));
-          c=mix(c,vec3(1.,.99,.74),smoothstep(.73,1.13,hot));
-          if(phase.z>.5){
-            c=mix(vec3(.55,.46,.4),vec3(1.,.81,.46),n);
-            a*=.56*(1.-phase.x);
-          }else a*=.78-.5*smoothstep(.75,1.9,phase.x);
-          gl_FragColor=vec4(c,a);
-          #include <encodings_fragment>
-        }`
-    });
-  }
   // 共用一张带透明轮廓的油膜，按泄漏位置旋转、拉伸。边缘小滴也在同一张图里。
   function oilMaterial(){
     const n=256,data=new Uint8Array(n*n*4);
@@ -96,7 +50,7 @@ const WRECK3=(()=>{
   function drawOil(p){
     const u=Math.min(1,p.age/1.35),seed=hash(p.x*11.3+p.z*9.7);
     const radius=p.r*(1-.77*(1-u)**3)*Math.min(1,p.life/1.2);
-    const ground=p.scope==='street'&&RoadDamage.count?RoadDamage.height(p.x,p.z,p.base):p.base;
+    const ground=p.scope==='street'&&RoadCuts.sites.length?RoadCuts.height(p.x,p.z,p.base):p.base;
     add(oil,p.x,ground+.023+seed*.005,p.z,2*radius,radius*(1.56+.37*seed),1,
       0xffffff,seed*Math.PI*2,0,-Math.PI/2);
   }
@@ -124,11 +78,10 @@ const WRECK3=(()=>{
     opaque.receiveShadow=true;
     bright=batch(new THREE.MeshBasicMaterial({toneMapped:false}),360,'sparks');
     // 细薄的三棱玻璃切片。两面的高光随翻滚变化，与木屑、石块分批。
-    const shard=new THREE.BufferGeometry();
     const v=[[-.62,-.08,-.36],[.55,-.06,-.26],[.09,-.07,.68],
              [-.62,.08,-.36],[.55,.06,-.26],[.09,.07,.68]];
     const faces=[0,1,2,3,5,4,0,3,1,1,3,4,1,4,2,2,4,5,2,5,0,0,5,3];
-    shard.setAttribute('position',new THREE.Float32BufferAttribute(faces.flatMap(i=>v[i]),3));
+    const shard=MeshKit.geometry({position:faces.flatMap(i=>v[i])});
     shard.computeVertexNormals();
     const glazing=new THREE.MeshPhongMaterial({specular:0xf1fcff,shininess:34,transparent:true,opacity:.77,
       emissive:0x16252d,depthWrite:false});
@@ -136,7 +89,8 @@ const WRECK3=(()=>{
     SURFACE3.apply(glazing,'glass',true);
     glass.receiveShadow=true;
     // 冲击波结束后可能还有建筑尘埃和慢燃烟柱，避免长期烟尘挤掉近处的新爆炸。
-    const vapor=fireMaterial(),cloudGeo=new THREE.IcosahedronGeometry(1,1);
+    const vapor=SURFACE3.apply(new THREE.MeshBasicMaterial({transparent:true,depthWrite:false}),'smoke',true);
+    const cloudGeo=new THREE.IcosahedronGeometry(1,1);
     billows=batch(vapor,maxBlasts*52,'fireballs',cloudGeo);
     haze=batch(vapor,56*14,'plumes',cloudGeo);
     haze.setColorAt(0,col);haze.renderOrder=4;
@@ -152,8 +106,6 @@ const WRECK3=(()=>{
     if(m.userData.rubble&&THREE.ColorManagement.legacyMode)col.convertSRGBToLinear();
     m.setColorAt(m.count++,col);
   }
-  const layer=()=>G.inBuilding ? G.inBuilding.id+':'+G.inBuilding.level :
-    G.floor ? 'attic' : BAYRAIL.active()?'metro':'street';
   // 车厢内碎片相对车身运动。车开走时不会在轨道上空留下一排浮着的螺栓。
   const ride=new THREE.Vector3(),inv=new THREE.Quaternion();
   function relative(p){
@@ -161,8 +113,7 @@ const WRECK3=(()=>{
     const {x,y,z}=ride.set(p.x,p.y,p.z).sub(p.car.position).applyQuaternion(inv.copy(p.car.quaternion).invert());
     return {...p,x,y,z,base:y-(p.y-p.base)};
   }
-  function scatter(p,kind='stone',n=12,strength=1){
-    if(!p.car)TideDynamics.emit(kind,p,n,strength);
+  function scatter(p,kind,n,strength){
     p=relative(p);
     n=Math.max(1,Math.round(n*(.48+.52*Graphics.preset.detail)));
     const palette=colors[kind]||colors.stone;
@@ -185,63 +136,9 @@ const WRECK3=(()=>{
   }
   // 只读爆心与时间。连爆不额外消耗玩法随机数，也不重新触发伤害。
   const phase=new THREE.Color();
-  function carBlast(p,power=4.3,vehicle=RoadFleet.fleet.sedan){
-    const base=p.base??p.y,seed=p.x*7+p.z*13+time,scope=p.scope??'street';
-    const origin={...p,scope,base,y:Math.max(base+.43,p.y)};
-    TideDynamics.emit('blast',origin,24,power);
-    if(vehicle)TideDynamics.emit('wreck_car',origin,14,power*.86,CONTACT3.wreckParts(vehicle));
-    if(scope===layer()){
-      FINISH3.shimmer(p.x,base+1.32,p.z,1.45,Math.min(1.35,.55+power*.18));
-      FINISH3.shock(p.x,base+.22,p.z,3.6+power*1.65,power);
-      const dist=Math.hypot((rat.x/40)-p.x,(rat.y/40)-p.z);
-      if(dist<18){
-        const prox=1-dist/18;
-        G.hitStop=Math.max(G.hitStop||0,.022+.028*prox*Math.min(1.4,power/4));
-        if(typeof C3!=='undefined'&&C3.kick)C3.kick((.65+.85*prox)*Math.min(1.5,power/3.8),.26+.12*prox);
-      }
-    }
-    blasts.push({x:p.x,z:p.z,base,seed,scope,age:0,scale:.73+power*.135});
+  function wave(p,size,delay){
+    blasts.push({...p,scale:size,seed:p.x*7+p.z*13+time,age:-delay});
     if(blasts.length>maxBlasts)blasts.shift();
-  }
-  function aircraftBlast(lip,hull,bridge,skidding=false){
-    const [center,nose,tail,left,right]=hull,scale=7.25;
-    TideDynamics.emit('blast',{...lip,shockRadius:24},32,scale);
-    TideDynamics.emit('wreck_aircraft',lip,18,4.4);
-    TideDynamics.emit('wreck_aircraft',center,14,3.6);
-    FINISH3.shimmer(lip.x,lip.y,lip.z,4.8,1.35);
-    FINISH3.shock?.(lip.x,lip.base??0,lip.z,22,scale);
-    if(typeof C3!=='undefined'&&C3.kick)C3.kick(1.85,.46);
-    G.hitStop=Math.max(G.hitStop||0,.055);
-    // Stagger the fireballs across the wreck without repeating the impulse.
-    function wave(p,size,delay){
-      blasts.push({...p,scale:size,seed:p.x*7+p.z*13+time,age:-delay});
-      if(blasts.length>maxBlasts)blasts.shift();
-    }
-    wave(center,scale,0);
-    wave(nose,4.05,.14);
-    wave(tail,4.69,.26);
-    wave(left,2.73,.42);
-    wave(right,3.06,.59);
-    // On impact the broken pieces keep their launch height. Fuel left
-    // behind by the moving airframe burns on the pavement, then cools.
-    function residue(p,duration,size){
-      plume({...p,y:p.base+.05},'wreck',skidding?2.45:duration,skidding?size*.65:size);
-    }
-    scatter(lip,'fire',36,2.6);
-    residue(lip,5.6,3.6);
-    for(const [i,p] of hull.entries()){
-      const s=[5.8,3.6,4.6,3.2,3.2][i];
-      scatter(p,'metal',10,2.3);
-      residue(p,3+s,s);
-      scar(p,'metal');
-    }
-    for(const [i,p] of bridge.entries()){
-      if(i===0 || i===2)wave(p,i===0?3.6:2.45,.34+i*.13);
-      scatter(p,'glass',14,1.82);
-      scatter(p,'metal',8,1.69);
-      plume(p,'dust',2.6,2.1);
-      scar(p,'metal');
-    }
   }
   function drawBlast(p){
     const {x,z,base,age:t,seed,scale=1}=p;
@@ -334,8 +231,8 @@ const WRECK3=(()=>{
     marks.push({...p,scope:p.scope??layer(),debris});
     if(marks.length>160)marks.shift();
   }
-  function collapse(b,{x,z,point:offset}){
-    FINISH3.shock?.(x,.32,z,Math.max(7.5,Math.hypot(b.w||8,b.d||8)*.82),3.2);
+  function collapse(b,{x,z,point:offset},scatter){
+    FINISH3.shock(x,.32,z,Math.max(7.5,Math.hypot(b.w||8,b.d||8)*.82),3.2);
     // 外立面从原楼层高度逐批坠下，落地后弹跳衰减。
     const nPanels=Math.min(88,Math.floor(2*(b.w+b.d)*1.55));
     for(let i=0;i<nPanels;i++){
@@ -354,22 +251,6 @@ const WRECK3=(()=>{
       plume(p,'dust',2.75,2.85);scatter(p,'stone',14,1.68);
     }
   }
-  function toppleProp(p,kind,dirX,dirZ,dims={},onLand=null){
-    const l=Math.hypot(dirX||0,dirZ||0);
-    const dx=l>1e-4?dirX/l:Math.cos(p.x*3.7+p.z*5.1),dz=l>1e-4?dirZ/l:Math.sin(p.x*3.7+p.z*5.1);
-    const yaw=Math.atan2(dx,dz);
-    const rec={
-      x:p.x,z:p.z,base:p.base??0,scope:p.scope??layer(),kind,
-      dx,dz,yaw,age:0,landed:false,onLand,
-      len:dims.len??4.2,rad:dims.rad??.22,
-      topW:dims.topW??0,topH:dims.topH??0,topD:dims.topD??0,
-      color:dims.color??0x5a636c,topColor:dims.topColor??0x78828c,
-      duration:dims.duration??.9,stay:dims.stay??22
-    };
-    fallen.push(rec);
-    if(fallen.length>42)fallen.shift();
-    return rec;
-  }
   function* wreckMeshes(){
     for(const batch of wreckBatches.values())for(const pair of batch.pairs){
       yield pair.paint;yield pair.trim;
@@ -379,7 +260,7 @@ const WRECK3=(()=>{
   // Additional batches grow only when many wrecks of one type are visible.
   function wreckBatch(w){
     const kind=w.kind;
-    const model=w.model||CL3.vehicleModel(kind);
+    const model=w.model||vehicleModel(kind);
     const key=model?.paintMesh||A3.fleet[kind]?kind:kind==='flatbed'?'truck':'sedan';
     let batch=wreckBatches.get(key);
     if(!batch){
@@ -418,7 +299,6 @@ const WRECK3=(()=>{
       if(THREE.ColorManagement.legacyMode)tint.convertSRGBToLinear();
     }
     w._baseTint=tint;
-    w._wreckAge=0;
     w._blastAge=w.exploded?(landed?1:0):null;
     w._jolt=.72;
     if(!carWrecks.includes(w)){
@@ -459,7 +339,6 @@ const WRECK3=(()=>{
     for(const batch of wreckBatches.values())batch.count=0;
     for(const m of wreckMeshes())m.count=0;
     for(const w of carWrecks){
-      w._wreckAge=(w._wreckAge||0)+dt;
       if(w._blastAge!=null)w._blastAge+=dt;
       if(w._jolt>0)w._jolt=Math.max(0,w._jolt-dt*4.4);
       if(w.scope!==scope || Math.abs(px-w.x)>=range || Math.abs(pz-w.z)>=range)continue;
@@ -478,8 +357,8 @@ const WRECK3=(()=>{
         sy=.66;sz=.91;
         // Support the chassis at its ends over a crater, then lift it to road level.
         const dx=Math.sin(w.yaw)*w.len*.43,dz=Math.cos(w.yaw)*w.len*.43;
-        const support=RoadDamage.count?Math.max(RoadDamage.height(x-dx,z-dz,w.base),
-          RoadDamage.height(x+dx,z+dz,w.base)):w.base;
+        const support=RoadCuts.sites.length?Math.max(RoadCuts.height(x-dx,z-dz,w.base),
+          RoadCuts.height(x+dx,z+dz,w.base)):w.base;
         y=w.base+rise+(support-w.base+.07*w.wid)*slopeScale;
         col.setRGB(.125,.099,.082);
       }else{
@@ -511,17 +390,16 @@ const WRECK3=(()=>{
       }
     }
   }
-  function update(dt){
+  function update(dt,view,pools,wind){
     if(!opaque)return;
-    const view=typeof TIDE_DISTRICT==='undefined'?null:TIDE_DISTRICT.show();
-    const scope=layer(),px=view?.x??rat.x/40,pz=view?.z??rat.y/40;
+    const scope=layer(),px=view?.x??rat.x/TILE,pz=view?.z??rat.y/TILE;
     const camera=R3.camera;
     RubbleView.draw(view||scope==='street',camera?.position,(camera?.far||340)*(view?1.4:1.05)+64,opaque,add);
     const range=view?128:58;
     if(carWrecks.length)drawCarWrecks(dt,scope,px,pz,range);
     const near=p=>Math.abs(px-p.x)<range && Math.abs(p.z-pz)<range;
     oil.count=0;
-    if(typeof TideFire!=='undefined')for(const p of TideFire.fuelPools()){
+    for(const p of pools){
       if(p.scope===scope && near(p))drawOil(p);
     }
     if(!oil.count&&!chips.length&&!clouds.length&&!marks.length&&!blasts.length&&!fallen.length){
@@ -540,8 +418,8 @@ const WRECK3=(()=>{
       c.age+=dt;
       if(c.age>c.life){chips.splice(i,1);continue;}
       c.vy-=12.7*dt;c.x+=c.vx*dt;c.z+=c.vz*dt;c.y+=c.vy*dt;
-      const road=c.scope==='street'&&!c.car&&RoadDamage.count;
-      const ground=(road?RoadDamage.height(c.x,c.z,c.base):c.base)+.029;
+      const road=c.scope==='street'&&!c.car&&RoadCuts.sites.length;
+      const ground=(road?RoadCuts.height(c.x,c.z,c.base):c.base)+.029;
       if(c.y<ground && c.vy<0){
         c.y=ground;c.vy=c.bounces++<2?-c.vy*.36:0;
         c.vx*=.56;c.vz*=.56;
@@ -562,7 +440,7 @@ const WRECK3=(()=>{
       if(p.age>=p.duration){clouds.splice(i,1);continue;}
       if(p.scope!==scope||!near(p))continue;
       const wreck=p.kind==='wreck',fire=wreck||p.kind==='fire',water=p.kind==='water',s=p.scale;
-      const t=p.age/p.duration,wind=G.weather?.wind;
+      const t=p.age/p.duration;
       const dx=scope==='street'?.098*(wind?.x||0):.06,dz=scope==='street'?.098*(wind?.y||0):0;
       const count=[5,7,11,14][Graphics.fx];
       for(let j=0;j<count;j++){
@@ -585,9 +463,9 @@ const WRECK3=(()=>{
     }
     for(const m of marks)if(m.scope===scope && near(m.car?.position||m)){
       if(!m.car)for(const part of m.debris){
-        if(m.scope==='street'&&RoadDamage.count){
+        if(m.scope==='street'&&RoadCuts.sites.length){
           const [x,y,z,w,h,d,c,a,r]=part;
-          add(opaque,x,RoadDamage.height(x,z,y-.035)+.035,z,w,h,d,c,a,r);
+          add(opaque,x,RoadCuts.height(x,z,y-.035)+.035,z,w,h,d,c,a,r);
         }else add(opaque,...part);
       }
       else for(const [x,y,z,w,h,d,c,a,r] of m.debris){
@@ -596,21 +474,11 @@ const WRECK3=(()=>{
         add(opaque,ride.x,ride.y,ride.z,w,h,d,c,a+m.car.rotation.y,r);
       }
     }
-    for(let i=fallen.length-1;i>=0;i--){
+    for(let i=fallen.length-1;i>=Math.max(0,fallen.length-Toppling.limit);i--){
       const f=fallen[i];
-      f.age+=dt;
       const totalLife=f.duration+f.stay;
-      if(f.age>=totalLife){fallen.splice(i,1);continue;}
       const u=Math.min(1,f.age/f.duration);
       const pitch=(Math.PI/2)*(u*u);
-      if(u>=1 && !f.landed){
-        f.landed=true;
-        const tipX=f.x+f.dx*f.len,tipZ=f.z+f.dz*f.len;
-        const midX=f.x+f.dx*f.len*.52,midZ=f.z+f.dz*f.len*.52;
-        if(f.onLand){
-          try{f.onLand(tipX,tipZ,midX,midZ,f);}catch(_){}
-        }
-      }
       if(f.scope!==scope || !near(f))continue;
       const fade=f.age>totalLife-2?Math.max(0,(totalLife-f.age)/2):1;
       if(fade<=.02)continue;
@@ -639,8 +507,9 @@ const WRECK3=(()=>{
     }
   }
   function reset(){
-    chips.length=clouds.length=marks.length=blasts.length=fallen.length=carWrecks.length=0;time=0;
+    chips.length=clouds.length=marks.length=blasts.length=carWrecks.length=0;time=0;
     if(opaque)for(const m of [opaque,oil,bright,billows,haze,glass,...wreckMeshes()])if(m){m.count=0;m.visible=false;}
   }
-  return {build,scatter,plume,carBlast,aircraftBlast,scar,collapse,toppleProp,flameExtent,trafficWreck,parkCarWreck,explodeCarWreck,joltCarWreck,update,reset,layer,fallenCount:()=>fallen.length,carWreckCount:()=>carWrecks.length};
-})();
+  return {build,scatter,plume,wave,scar,collapse,flameExtent,trafficWreck,parkCarWreck,explodeCarWreck,
+    joltCarWreck,update,reset,carWreckCount:()=>carWrecks.length};
+}

@@ -6,7 +6,7 @@ const TideFire=(()=>{
   let cursor=0,nextSweep=0;
   const same=(f,scope,base)=>f.scope===scope && Math.abs(f.base-base)<.86;
   const level=()=>G.inBuilding?CITYGAME.floorBaseY():G.floor?FLOOR1_Y:rat.deck?.y??rat.siteY??0;
-  const local=f=>same(f,WRECK3.layer(),level());
+  const local=f=>same(f,WorldManager.layer(),level());
   const key=(scope,base,x,z)=>scope+'/'+Math.round(base)+'/'+Math.floor(x)+','+Math.floor(z);
   const soaked=(x,z,base,scope)=>wetSpots.some(w=>w.until>G.t && same(w,scope,base) &&
     (x-w.x)**2+(z-w.z)**2<w.r*w.r);
@@ -18,7 +18,7 @@ const TideFire=(()=>{
     }
     return false;
   }
-  function douse(x,base,z,r,scope=WRECK3.layer()){
+  function douse(x,base,z,r,scope=WorldManager.layer()){
     wetSpots.push({x,z,r,base,scope,until:G.t+4.5});
     if(wetSpots.length>24)wetSpots.shift();
     let out=0;
@@ -36,13 +36,13 @@ const TideFire=(()=>{
     }
     if(typeof CITYDAMAGE!=='undefined' && CITYDAMAGE.douseVehicles)
       out+=CITYDAMAGE.douseVehicles(x,base,z,r,scope);
-    if(out && scope===WRECK3.layer()){
+    if(out && scope===WorldManager.layer()){
       AU.emit('steam',{x:x*TILE,y:z*TILE});
       WRECK3.plume({x,y:base+.18,z,base,scope},'dust',1.25,1.3);
     }
     return out;
   }
-  function spillFuel(x,base,z,scope=WRECK3.layer(),r=1.6,fromRat=false){
+  function spillFuel(x,base,z,scope=WorldManager.layer(),r=1.6,fromRat=false){
     if(!Number.isFinite(x+base+z)||soaked(x,z,base,scope))return null;
     if(scope==='street'&&base<.5&&CITY3D.isSea?.(x,z))return null;
     for(const fp of fuelPools){
@@ -63,7 +63,7 @@ const TideFire=(()=>{
     }
     return fp;
   }
-  function igniteFuelAt(x,base,z,r=2.0,scope=WRECK3.layer(),fromRat=false){
+  function igniteFuelAt(x,base,z,r=2.0,scope=WorldManager.layer(),fromRat=false){
     let n=0;
     for(const fp of fuelPools){
       if(fp.lit || !same(fp,scope,base))continue;
@@ -179,7 +179,7 @@ const TideFire=(()=>{
       for(const [cell,t] of burnt)if(t<=G.t)burnt.delete(cell);
       nextSweep=G.t+3;
     }
-    const scope=WRECK3.layer();
+    const scope=WorldManager.layer();
     // 燃油导火索快速引燃传播（~6.5m/s），串烧沿线车辆与油桶
     for(let i=fuelPools.length-1;i>=0;i--){
       const fp=fuelPools[i];
@@ -232,7 +232,7 @@ const TideFire=(()=>{
     G.fireGlow=Math.min(1,Math.max(glow,G.fireGlow-dt*.8));
   }
   function nearby(){
-    const scope=WRECK3.layer(),x=rat.x/TILE,z=rat.y/TILE;
+    const scope=WorldManager.layer(),x=rat.x/TILE,z=rat.y/TILE;
     const near=[];
     for(const f of G.fires){
       if(f.scope!==scope)continue;
@@ -250,7 +250,7 @@ const TideFire=(()=>{
 })();
 
 function addFire(x,y,floor,size=20,fromRat=false){
-  const scope=WRECK3.layer();
+  const scope=WorldManager.layer();
   if(floor!==G.floor)return null;
   const base=G.inBuilding?CITYGAME.floorBaseY():floor?FLOOR1_Y:0;
   return TideFire.light({x:x/TILE,z:y/TILE,base,scope},size,fromRat);

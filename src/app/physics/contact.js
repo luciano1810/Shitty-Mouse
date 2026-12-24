@@ -239,7 +239,7 @@ const CONTACT3 = (function(){
       street?.collect(x0,z0,x1,z1,low,high);
       vehicles.collect(candidates,G.cars,x0,z0,x1,z1,low,high,ignoreCar,ignoreService);
     }
-    const scope=WRECK3.layer(),list=CITYDAMAGE.parkedWrecks();
+    const scope=WorldManager.layer(),list=CITYDAMAGE.parkedWrecks();
     if(list.length){
       for(const w of list){
         if(w.towed || (w.tow && w.tow.lift>.35) || w.scope!==scope)continue;

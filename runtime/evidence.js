@@ -24,7 +24,7 @@ const Evidence=(()=>{
     return TIDE_SITE.airportZone(x,z)||CITY3D.districtAt(x,z)?.name||'潮湾市';
   }
   function begin(kind,title,carrier,at){
-    const root={id:++serial,kind,title,where:place(at),scope:WRECK3.layer(),time:Math.floor(G.livedTime),
+    const root={id:++serial,kind,title,where:place(at),scope:WorldManager.layer(),time:Math.floor(G.livedTime),
       total:0,count:0,hops:0,steps:[],born:G.t,
       x:at?.x??(kind==='drop'&&carrier?carrier.x:rat.x)/TILE,
       z:at?.z??(kind==='drop'&&carrier?carrier.y:rat.y)/TILE};

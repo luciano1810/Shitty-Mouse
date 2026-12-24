@@ -13,7 +13,7 @@ const NpcSafety=(()=>{
   }
   function spaceAt(n){
     if(n.rail)return 'metro';
-    if(G.inBuilding)return WRECK3.layer();
+    if(G.inBuilding)return WorldManager.layer();
     return n.floor?'attic':'street';
   }
   function sameFire(f,base,space){
