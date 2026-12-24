@@ -2,7 +2,7 @@
    完整街区仍按材质合批，损毁前支持半损弯曲凹陷并提取原网格真实子构件抛射。 */
 const CITYPARTS = (() => {
   'use strict';
-  const {add,unindex,...parts}=PartIndex;
+  const {attach,unindex,...parts}=PartIndex;
   const {bind,bounds}=parts;
   const restore=[],repairs=new WeakMap();
   const dynamicList=[],dynamicByGroup=new Map();
@@ -53,11 +53,6 @@ const CITYPARTS = (() => {
   function fixedShape(o,b){
     return ContactMath.shape(o,(b.x0+b.x1)/2,(b.z0+b.z1)/2,
       Math.max(.22,b.x1-b.x0),Math.max(.22,b.z1-b.z0),b.y0,b.y1,0,false);
-  }
-  function attach(o,body){
-    o.solidShape=body;
-    o.box={x0:body.x0,x1:body.x1,z0:body.z0,z1:body.z1,y0:body.low,y1:body.high};
-    add(o);
   }
   function registerGroup(group,{type='booth',scope='street',box,solid=true,beforeBreak}={}){
     if(dynamicByGroup.has(group))return dynamicByGroup.get(group);
@@ -137,7 +132,7 @@ const CITYPARTS = (() => {
   function deform(o,dx=1,dz=0,severity=.5,temporary=false){
     if(!o || o.broken || !o.box)return false;
     if(!o.fragments?.length){
-      if(o.solidShape){
+      if(o.family==='dynamic'){
         const sev=clamp(severity,.18,.95);
         const len=Math.hypot(dx,dz);
         const ux=len>.001?dx/len:1,uz=len>.001?dz/len:0;
@@ -217,7 +212,7 @@ const CITYPARTS = (() => {
       if(!o.solidShape)return [];
       const b=o.box,W=Math.max(.18,b.x1-b.x0),H=Math.max(.18,b.y1-b.y0),D=Math.max(.18,b.z1-b.z0);
       const cx=(b.x0+b.x1)*.5,cz=(b.z0+b.z1)*.5;
-      let hex='#b89060';
+      let hex=o.family==='ruin'?'#82786d':'#b89060';
       if(o.group?.traverse){
         o.group.traverse(ch=>{
           if(hex!=='#b89060' || !ch.isMesh)return;

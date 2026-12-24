@@ -16,6 +16,10 @@ function queryCarSupport(curY, vy, x=rat.x, y=rat.y){
   let sup=TrafficContact.carSupportAt(x/TILE,y/TILE,ground,curY,vy,rat.rideCar);
   const ecoSup=TideStreetEcology.supportAt(x/TILE,y/TILE,ground,curY,vy);
   if (ecoSup && (!sup || ecoSup.top > sup.top)) sup = ecoSup;
+  if(!G.inBuilding&&!G.floor&&!rat.deck&&!rat.bayTunnel){
+    const rubble=CONTACT3.ruins.supportAt(x/TILE,y/TILE,ground,curY,vy);
+    if(rubble&&(!sup||rubble.top>sup.top))sup=rubble;
+  }
   return sup;
 }
 

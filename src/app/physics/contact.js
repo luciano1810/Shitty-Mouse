@@ -11,6 +11,7 @@ const CONTACT3 = (function(){
   const vehicles=roadBodies(unit,measurements,terrain,()=>rat);
   const {min,max,abs}=Math;
   const grid=collisionGrid(active,updateHinge);
+  const ruins=ruinContacts(grid);
   const {Layer,key,begin,candidates,passage,pieces,rooms,retained,bounds,partition,wallFace,atTile,room,record,wall}
     =contactSurfaces(grid,()=>activeRoom);
   let activeRoom=null,activePlan=null,old=[null,null];
@@ -228,6 +229,7 @@ const CONTACT3 = (function(){
     let n=0;
     if(!G.inBuilding && !floor){
       city.collect(x0,z0,x1,z1,low,high);
+      ruins.collect(x0,z0,x1,z1,low,high);
       for(const b of tools){
         const r=b.hw+b.hd;
         if(b.high>low && b.low<high && b.x>=x0-r && b.x<=x1+r && b.z>=z0-r && b.z<=z1+r &&
@@ -337,7 +339,7 @@ const CONTACT3 = (function(){
     for(let i=0;i<candidates.length;i++){
       const b=candidates[i];
       const effLow=(mantle && (b.owner?.parapet || b.carRef || b.owner?._carPose || b.owner?.vehiclePose || b.owner?.parkedWreck)) ? low+mantle : low;
-      if(b.low<high && b.high>effLow && !b.owner?.cameraOnly)contact(hit,b,x,z,r);
+      if(b.low<high && b.high>effLow+(b.tread||0) && !b.owner?.cameraOnly)contact(hit,b,x,z,r);
     }
   }
   function vehicleBlocked(px,py,r,height=1.8,selfCar=null){
@@ -362,7 +364,7 @@ const CONTACT3 = (function(){
         f===1&&BuildingDamage.missing(OldTownBuildings.home.id,1,x,z))return true;
     const id=key(x,z);
     return local(f)?.nav.has(id)||(!G.inBuilding&&!f&&
-      (city.obstructed(id)||street?.obstructed(id)||CITY3D.stationApproachAt(x,z)));
+      (city.obstructed(id)||ruins.obstructed(id)||street?.obstructed(id)||CITY3D.stationApproachAt(x,z)));
   }
   // 从门外布置首层时仍在街道碰撞层，只查指定房间的实物。
   function roomBlocked(plan,x,z,r){
@@ -391,7 +393,7 @@ const CONTACT3 = (function(){
     const dx=Math.cos(a),dz=Math.sin(a);
     let contact=null;
     if(!rat.deck && !BAYRAIL.active()){
-      const y=terrain(x,z,G.floor),mouse=HERO3.active.body,r=mouse.reach+.062;
+      const y=terrain(x,z,G.floor)+(rat.onPlatform?rat.jumpY:0),mouse=HERO3.active.body,r=mouse.reach+.062;
       near(x-r,z-r,x+r,z+r,y+mouse.step,y+mouse.height);
       hit.depth=0;
       body(x+dx*.052,z+dz*.052,dx,dz,G.floor,y+mouse.step,y+mouse.height);
@@ -425,7 +427,7 @@ const CONTACT3 = (function(){
       fixtures:outdoorFixtures.count,indoorFixtures:indoorFixtures.get(activePlan)?.count||0,
       room:activeRoom?.count||0,movable:debris.size,layer:activePlan?.level??null};
   }
-  return {physicalScene,get mouse(){return HERO3.active.body;},canFit,nearOwners,touches,cityPart,trackingPart,streetFurniture,record,capture,fixture,releaseFixture,syncFixture,hinge,bindLegacy,room,setRoom,blocked,resolve,move,aiBlocked,
+  return {physicalScene,ruins,get mouse(){return HERO3.active.body;},canFit,nearOwners,touches,cityPart,trackingPart,streetFurniture,record,capture,fixture,releaseFixture,syncFixture,hinge,bindLegacy,room,setRoom,blocked,resolve,move,aiBlocked,
     active,partition,wallFace,fitPose,fitStreet,clearance,cameraFraction,carYaw,carHit,carWheelHit,carSurfaceHeight,carUnderClearance,carBeltHeight,carWheelSpec,CAR_SAFE_SPEED,remember,carActor,fitTail,floorKind,stats,smash,sight,airClear,overheadClear,wall,breach,roomBlocked,
     bayFixture(plan,x,z,w,d,low,high,yaw,disc,owner=null){
       room(plan).add(shape(owner,x,z,w,d,low,high,yaw,disc));

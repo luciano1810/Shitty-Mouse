@@ -1183,7 +1183,7 @@ const SITE3=(()=>{
     const f=plan.frame;
     const rubble={id:plan.id+'-frame',x0:f.x0,y0:f.z0,x1:f.x1-1,y1:f.z1-1,
       height:plan.floors*plan.storey,w:f.x1-f.x0,d:f.z1-f.z0};
-    WRECK3.collapse(rubble,wave);
+    Ruins.collapse(rubble,wave);
     CITYDAMAGE.record('building',{x:(f.x0+f.x1)/2,z:(f.z0+f.z1)/2},true,fromRat,rubble);
     if(fromRat&&!wave&&typeof CITY_NEWS!=='undefined'&&CITY_NEWS.breaking){
       CITY_NEWS.breaking('南港二期主体结构全面坍塌！',

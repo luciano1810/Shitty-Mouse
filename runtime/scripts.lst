@@ -12,6 +12,8 @@ src/render/primitives.js
 src/render/form.js
 src/worldgen/parts.js
 src/render/part-geometry.js
+src/render/buildings/shared/rubble.js
+src/app/buildings/ruins.js
 game/wreck3d.js
 src/sim/buildings/structure.js
 src/worldgen/buildings/special/oldtown/structure.js
@@ -43,6 +45,7 @@ src/render/physics/fixtures.js
 src/sim/physics/actors.js
 src/sim/physics/rays.js
 src/render/player/ground.js
+src/sim/buildings/ruins.js
 src/app/physics/contact.js
 game/surfaces3d.js
 game/rigkit.js

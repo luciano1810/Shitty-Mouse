@@ -357,6 +357,8 @@ func run_checks():
 		tick([],72)
 		await sample("section")
 		tick([["inspect","collapse"]])
+		tick([["inspect","ruins"]],8)
+		await sample("ruins")
 		await finish_checks(info.check.count)
 		return
 	if args.has("--spray"):

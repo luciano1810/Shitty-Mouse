@@ -71,6 +71,11 @@ const PartIndex = (() => {
         bag.push(o);
       }
   }
+  function attach(o,body){
+    o.solidShape=body;
+    o.box={x0:body.x0,x1:body.x1,z0:body.z0,z1:body.z1,y0:body.low,y1:body.high};
+    add(o);
+  }
   function unindex(o){
     if(!o || !o.indexed || !o.box)return;
     const b=o.box;
@@ -110,5 +115,5 @@ const PartIndex = (() => {
     return result;
   }
 
-  return {asset, frame, group, wrap, searchable, bounds, mark, bind, commit, query, add, unindex, current:()=>current, counts:()=>Object.fromEntries(catalog)};
+  return {asset, frame, group, wrap, searchable, bounds, mark, bind, commit, query, attach, unindex, current:()=>current, counts:()=>Object.fromEntries(catalog)};
 })();

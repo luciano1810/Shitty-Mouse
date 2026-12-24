@@ -59,7 +59,7 @@ function actorContacts(world){
     // CITYDECK 在道路两边各留了 .56 格护栏净距，足够放下三只角色。
     if(rat.deck)return mouse.reach<=world.deckMargin();
     const x=rat.x/unit,z=rat.y/unit,f=G.inBuilding?0:G.floor;
-    const y=terrain(x,z,f),low=y+mouse.step,high=y+mouse.height,r=mouse.reach+.015;
+    const y=terrain(x,z,f)+(rat.onPlatform?rat.jumpY:0),low=y+mouse.step,high=y+mouse.height,r=mouse.reach+.015;
     near(x-r,z-r,x+r,z+r,low,high,f);
     actorBodies(x,z,0,0,f);
     hit.depth=0;

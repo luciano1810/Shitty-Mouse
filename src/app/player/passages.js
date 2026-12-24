@@ -69,7 +69,11 @@ function updateFall(dt){
   f.height=Math.max(y,f.height-f.speed*dt);
   rat.vx=rat.vy=0;
   if(ROOFS3.land(rat.x/TILE,rat.y/TILE,previous,f.height))return;
-  if(f.height>y)return;
+  const support=CONTACT3.ruins.supportAt(rat.x/TILE,rat.y/TILE,y,previous-y,-f.speed);
+  if(support&&previous>=y+support.top&&f.height<=y+support.top){
+    rat.jumpY=support.top;rat.jumpVy=0;
+    playerSupport(support);
+  }else if(f.height>y)return;
   G.fall=null;
   C3.kick(.38,.16);
 }

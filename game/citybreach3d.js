@@ -330,7 +330,6 @@ const CITYBREACH=(()=>{
     if(cb3Model)cb3Model.collapsing=false;
     for(const opening of rec.holes.values())unpatch(opening);
     CB3.ruin(b.id,true);CBAY.ruin(b.id,true);
-    WRECK3.collapse(b,false);
     if(!b.airport && !b.marina){
       // 补完尚未触发的砸落走廊步进（例如远景无动画坍塌或动画最后一段）
       if(job.corridorSteps?.length){
@@ -342,6 +341,7 @@ const CITYBREACH=(()=>{
         for(let d=1.5;d<=reach;d+=4.2)crushCorridorStep(job,d);
       }
     }
+    Ruins.collapse(b,false);
     if(WRECK3.layer()==='street' && p){
       if(Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)<48){
         G.shake=Math.max(G.shake,1.28);G.shakeT=.52;
@@ -378,7 +378,7 @@ const CITYBREACH=(()=>{
     if(wave || b.airport || b.marina || b.newBay){
       for(const opening of rec.holes.values())unpatch(opening);
       CB3.ruin(b.id,true);CBAY.ruin(b.id,true);
-      WRECK3.collapse(b,wave);
+      Ruins.collapse(b,wave);
       if(b.airport)TIDE_STRUCTURE.collapse();
       if(b.marina)TIDE_MARINA.collapse();
       return;
@@ -702,6 +702,7 @@ const CITYBREACH=(()=>{
     collapsing.length=0;
     BuildingCuts.reset();
     StructuralDamage.reset();
+    Ruins.reset();
     for(const rec of states.values())if(rec.ruined){
       if(!rec.b.legacy){CB3.ruin(rec.b.id,false);CBAY.ruin(rec.b.id,false);}
     }

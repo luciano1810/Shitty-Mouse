@@ -30,6 +30,8 @@ const CITYDAMAGE=(()=>{
     if(/^(van|pickup|tractor|forklift)$/i.test(t))return 13;
     if(/^(car|parkedcar2?|taxi|sedan|z4)$/i.test(t))return 9;
     if(/^(scooter|motorbike|motorcycle)$/i.test(t))return 5;
+    if(t==='stoneWall'||t==='stonePile')return 7;
+    if(t==='stoneSlab'||t==='stoneLintel'||t==='stonePier')return 5;
     if(/^stationPier$/i.test(t))return 16;
     if(/^towerCrane$/i.test(t))return 16;
     if(/^bridgeTower$/i.test(t))return 24;
@@ -127,6 +129,7 @@ const CITYDAMAGE=(()=>{
     if(o.__act)o.anim=null;
     if(o.family==='loose'){heatedDrums.delete(o);TideDynamics.destroy(o);}
     if(o.family==='site')SITE3.broken(o,fromRat);
+    if(o.family==='ruin')Ruins.broken(o);
     if(o.bridgeRec && typeof CBAY!=='undefined' && CBAY.breakBridgePart)CBAY.breakBridgePart(o,fromRat);
     if(o.family==='entry')CITYGAME.shatterDoor(o);
     if(G.target?.ref===o || G.target?.ref?.owner===o)G.target=null;
@@ -400,12 +403,13 @@ const CITYDAMAGE=(()=>{
     const hp=beforeHp-effAmount;
     if(o.family==='room')o.hp=hp;
     const gear=G.items?.indexOf(o)??-1;
-    const temp=gear!==-1 || o.indoor || o.family==='room';
+    const temp=gear!==-1 || o.indoor || o.family==='room'||o.family==='ruin';
     if(hp>0){
       if(key)wounds.set(key,hp);else health.set(o,hp);
       const hitDx=p.dx||(p.x-rat.x/TILE)||Math.cos(rat.ang||0);
       const hitDz=p.dz||(p.z-rat.y/TILE)||Math.sin(rat.ang||0);
-      if(CITYPARTS.deform(o,hitDx,hitDz,1-hp/maxHp,temp) &&
+      if(o.family==='ruin')Ruins.chip(o,p,1-hp/maxHp);
+      else if(CITYPARTS.deform(o,hitDx,hitDz,1-hp/maxHp,temp) &&
          (material(t)==='metal'||/lamp|light|vending|vendor|fridge|freezer|tv|kiosk|sign|neon|transformer/i.test(t))){
         WRECK3.scatter({...p,y:p.y+.28},'fire',7,.88);
       }
@@ -423,7 +427,8 @@ const CITYDAMAGE=(()=>{
       o.solid=false;erase(plan,o);
     }
     if(gear!==-1)ItemStore.take(o,G.items,gear);
-    record(VALUATION3.kindFor(o,t),p,indirect,fromRat);
+    // 整楼报价已经包含这块原楼板或断墙。二次破坏仍产生物理碎片，不再收一笔杂项。
+    if(o.family!=='ruin')record(VALUATION3.kindFor(o,t),p,indirect,fromRat);
     finish(o,p,fromRat,indirect,realShards);
     return true;
   }

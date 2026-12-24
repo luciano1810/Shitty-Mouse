@@ -470,6 +470,24 @@
     }
     check(!G.fall&&mid&&delta<.32&&x===rat.x&&y===rat.y,'fall in place',[top,delta,x-rat.x,y-rat.y]);
   }
+  function ruins(){
+    const b=CITY3D.getBuilding('bld-commercial-061'),x=(b.x0+b.x1+1)/2,z=(b.y0+b.y1+1)/2;
+    CITYBREACH.sweep(b);
+    CITYGAME.goto(x-1,z);
+    clean();
+    const pieces=CITYPARTS.query(x,0,z,20,9).filter(o=>o.site===b.id);
+    const beam=pieces.find(o=>o.name==='lintel'),ramp=pieces.find(o=>o.name==='ramp');
+    move(beam.x,beam.z);
+    check(CONTACT3.canFit(HERO3.get('rat').body)&&!CONTACT3.canFit(HERO3.get('capybara').body),'physical clearance below the slab');
+    move(ramp.x,ramp.z);
+    rat.jumpY=ramp.top*.5;rat.jumpVy=0;
+    syncCarSupportAfterMove();
+    check(rat.onPlatform&&Math.abs(rat.jumpY-ramp.top*.5)<.06,'supported partway up the ramp');
+    const cam=new THREE.PerspectiveCamera(61,1.6,.045,1600);
+    cam.position.set(x+2,4.3,z+10.5);
+    cam.lookAt(new THREE.Vector3(x-1,.7,z+.93));cam.updateMatrixWorld(true);
+    Tide.inspectionCamera=cam;Tide.editorPreview=true;
+  }
   let pursuer=null,rideSlip=false,boardedStation=false;
   const railTrace=[];
   Tide.testStreetCat=()=>{
@@ -1226,7 +1244,7 @@
     for(const x of [591,592,593])CITYBREACH.hit(b,x,203,100,true,false);
   }
   const tests={newBay,bayHallView,bayOverview,bayDamage,roadDamage,clearRoadFire,downtown,venue,delivered,sprayStart,sprayWall,sprayVerify,drum,revisit,inspectFX,chain,catalog,senses,hidden,food,caught,clean,finish,mall,mallExit,site,response,rail,airport,releaseCart,impact,
-    board,unseat,stash,flavors,pipeStart,section,collapse,trackFlight,fly,land,verifyRestart};
+    board,unseat,stash,flavors,pipeStart,section,collapse,ruins,trackFlight,fly,land,verifyRestart};
   Tide.inspect=(id,a)=>{
     try{tests[id](a);}
     catch(e){errors.push(id+' '+e.message+' '+String(e.stack).slice(0,650));}
