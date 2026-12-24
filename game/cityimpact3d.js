@@ -15,10 +15,9 @@ const CITYIMPACT=(function(){
   }
   function blast(p,body){
     const train=body.train;
-    const at={...p,scope:'street',y:p.base+(train?.68:.44)};
-    const roll=typeof CITYDAMAGE!=='undefined'&&CITYDAMAGE.blastRoll
-      ?(train?CITYDAMAGE.blastRoll(5.6,1.82,1.70,1.98):CITYDAMAGE.blastRoll(5.1,1.66,1.54,1.82))
-      :{r:train?5.6:5.1,power:train?1.82:1.66,scale:1};
+    const roll=train?CITYDAMAGE.blastRoll(5.6,1.82,1.70,1.98):CITYDAMAGE.blastRoll(5.1,1.66,1.54,1.82);
+    const at={...p,scope:'street',y:p.base+(train ? .68 : .44)};
+    if(train){at.shockRadius=12*roll.scale;at.shockPower=4.8*roll.scale;}
     const visualR=train?roll.r*.96:Math.max(4.3*.92,roll.r*.95);
     WRECK3.carBlast(at,visualR,train?null:{
       kind:body.asset?.kind,yaw:body.model?.rotation.y??body.yaw,len:body.length,wid:body.width
@@ -26,9 +25,8 @@ const CITYIMPACT=(function(){
     if(!train){
       CITYDAMAGE.detonate(at,roll.r,roll.power,{ratCrash:!!p.fromRat});
     }else{
-      if(typeof RoadDamage!=='undefined')RoadDamage.blast(at,roll.r,roll.power);
-      if(typeof TideFire!=='undefined')TideFire.burstAt(at,3.6*roll.scale,!!p.fromRat);
-      TideDynamics.emit('blast',{...at,shockRadius:12*roll.scale},26,4.8*roll.scale);
+      RoadDamage.blast(at,roll.r,roll.power);
+      TideFire.burstAt(at,3.6*roll.scale,!!p.fromRat);
     }
     impactFx?.(p,train);
   }

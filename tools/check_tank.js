@@ -148,13 +148,24 @@
   assert.ok(infantry.avoidingHazard && Math.hypot(infantry.x-ally.x,infantry.y-ally.y)>20,
     '步兵应主动离开第一发的火场');
   TideFire.douse(px,0,pz,10,'street');
-  p.units=[tank,ally];
+  // 恢复静止目标，去掉上一发冲击遗留的速度，避免炮手提前量改变爆心。
+  Object.assign(rat,{x:px*TILE,y:pz*TILE,vx:0,vy:0,inv:0,dashT:0});
+  p.spawnIn=10;
+  p.units=[tank];
   tank.x=tx;tank.y=ty;
   tank.ang=tank.turretAng=Math.atan2(rat.y-ty,rat.x-tx);
   tank.cooldown=0; tank.attack=null; tank.shell=null;
-  for(let i=0;i<160 && !G.over;i++){
+  for(let i=0;i<80 && !tank.shell;i++){
     tick(1);model.update(tank,dt);
   }
+  assert.ok(tank.shell && Math.hypot(tank.shell.tx-rat.x,tank.shell.ty-rat.y)<40,'静止目标应在炮弹预警中心附近');
+  // 炮弹离膛后步兵才进入冲击波范围，避免在蓄力时就从落点走开。
+  p.units.push(ally);
+  TideDynamics.snapshot();
+  for(let i=0;i<30 && tank.shell;i++){
+    tick(1);model.update(tank,dt);
+  }
+  assert.equal(TideDynamics.snapshot().effects.filter(e=>e[0]==='blast').length,1,'一发炮弹只应产生一次物理冲击');
   assert.equal(G.over,true,'原地吃满坦克炮弹核心应出局');
   assert.equal(G.deathBy,'tank','被坦克炸死应记录死因为 tank');
   assert.ok(ally.slipT>0,'爆心附近的军队步兵应被炮弹冲击波友军误伤掀翻');

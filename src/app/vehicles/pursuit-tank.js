@@ -202,11 +202,10 @@ const PursuitTank=(()=>{
     const prevLoss=G.pursuit?.loss||0;
     Evidence.within(s.evidence,()=>{
       const scale=.90+Math.random()*.28;
-      WRECK3.carBlast(at,5.8*scale,false);
+      WRECK3.carBlast({...at,shockRadius:13.5*scale,shockPower:5.2*scale},5.8*scale,null);
       WRECK3.scatter(at,'fire',Math.round(34*scale),2.05*scale);
       WRECK3.scatter(at,'stone',Math.round(26*scale),1.85*scale);
       WRECK3.plume(at,'wreck',6.2*scale,2.25*scale);
-      TideDynamics.emit('blast',{...at,shockRadius:13.5*scale},30,5.2*scale);
       CX.blast(px,py,0,{R:Math.round(215*scale),power:2.1,ignite:true,from:'tank',source:{ratCrash:true},lethal:92,base});
       if(hitKind==='building'){
         CITYBREACH.impact(at,4.2*scale,true,3);

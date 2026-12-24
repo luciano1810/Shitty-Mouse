@@ -11,7 +11,7 @@ const WRECK3=(()=>{
   function carBlast(p,power=4.3,vehicle=RoadFleet.fleet.sedan){
     const base=p.base??p.y,scope=p.scope??'street';
     const origin={...p,scope,base,y:Math.max(base+.43,p.y)};
-    TideDynamics.emit('blast',origin,24,power);
+    TideDynamics.emit('blast',origin,24,p.shockPower??power);
     if(vehicle)TideDynamics.emit('wreck_car',origin,14,power*.86,CONTACT3.wreckParts(vehicle));
     if(scope===layer()){
       FINISH3.shimmer(p.x,base+1.32,p.z,1.45,Math.min(1.35,.55+power*.18));
