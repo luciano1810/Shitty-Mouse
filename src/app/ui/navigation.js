@@ -86,7 +86,7 @@ const CITYUI=(()=>{
   function showFloorPicker(building,level,cb){
     const floors=building.floors.map((f,i)=>[i,building.newBay?f.label:(i+1)+'F',f.theme||f.work?.theme||labels[f.program]||f.programLabel||'楼层',
       building.newBay?({B2:'换乘 B 中央线','1F':'地铁 R / B','5F':'换乘 R 海湾线'}[f.label]||''):f.tenant||building.name||'',f.enterable!==false]).reverse();
-    if(ROOFS3.available(building)&&ROOFS3.roof(building)?.items.some(o=>o.kind==='hatch'))
+    if(ROOFS3.hatch(building))
       floors.unshift([building.floors.length,'R','室外屋顶','检修平台',true]);
     picker={name:building.name,level,floors,index:Math.max(0,floors.findIndex(r=>r[0]===level)),cb};
     map=false;PlayInput.clear();return true;

@@ -208,7 +208,7 @@
 
   // 临街薄墙小楼与分隔户型都须从实体楼梯折返，不可依赖隐藏的电梯传送。
   for(const thin of [true,false]){
-    const home=CITY3D.allBuildings.find(q=>q.thin===thin&&q.kind==='house'&&q.floorCount===2);
+    const home=CITY3D.allBuildings.find(q=>q.thin===thin&&q.kind==='house'&&q.floorCount===2&&ROOFS3.hatch(q));
     assert.ok(CITYGAME.enterBuilding(home.id,0),home.name);
     for(const dir of [1,-1]){
       const {plan, built}=CITYGAME.current(),s=plan.flight;
@@ -222,6 +222,18 @@
       for(let i=0;i<80&&dir*(rat.x/TILE-s.x)<s.mid;i++)walk(dir,0);
       for(let i=0;i<200&&CITYGAME.onStairs();i++)walk(0,1);
       assert.ok(!CITYGAME.onStairs()&&G.inBuilding.level===(dir===1?1:0),'楼梯折返 '+home.name);
+      if(dir===1){
+        const top=CITYGAME.current().plan;
+        const {x,z}=top.roofAccess;
+        assert.ok(!CONTACT3.roomBlocked(top,x,z,.35),'检修口留空 '+home.name);
+        rat.x=x*TILE;rat.y=z*TILE;
+        assert.ok(ROOFS3.visit(ROOFS3.entry().ref));
+        const hatch=ROOFS3.offer();
+        assert.equal(hatch.ref.kind,'hatch');
+        ROOFS3.use(hatch);
+        assert.equal(G.inBuilding.level,1);
+        assert.ok(rat.x===x*TILE&&rat.y===z*TILE&&ROOFS3.entry(),'检修口原地返回 '+home.name);
+      }
     }
     CITYGAME.leaveBuilding();
   }

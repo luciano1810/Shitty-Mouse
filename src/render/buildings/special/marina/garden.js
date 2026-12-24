@@ -9,7 +9,7 @@ const MarinaGardenView = (() => {
   const leaves=[0x245746,0x44805b,0x6b9755,0x97b055,0x477662,0x839b49];
   const shades=[0xcd563a,0x237d78,0xe3aa43,0x244c64,0xbd5941];
   let garden=null,night=null;
-  const random=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  const random=CityMath.lcg;
   // 每个构件的实体由建模时相同的平移、转角和高度变换。室内离场时不复制网格。
   function contact(k,x,z,w,d,lo,hi,disc=false){
     const m=k.matrix.elements;

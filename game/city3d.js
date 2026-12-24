@@ -854,8 +854,14 @@ const CITYGAME = (function(){
     api.baseY = floorAt(level);
 
     if(!opts?.walk){
-      const sp=opts?.spawn || grid?.spawn || plan?.spawn || grid;
-      rat.x=sp.x;rat.y=sp.y;rat.vx=rat.vy=0;
+      const hatch=opts?.fromRoof&&plan.roofAccess;
+      const sp=opts?.spawn||grid.spawn;
+      if(hatch&&!plan.loss?.gap(hatch.x,hatch.z)){
+        rat.x=hatch.x*TILE;rat.y=hatch.z*TILE;
+      }else{
+        rat.x=sp.x;rat.y=sp.y;
+      }
+      rat.vx=rat.vy=0;
       if(level===0 && !opts?.riding)
         rat.ang=({N:Math.PI/2,S:-Math.PI/2,W:0,E:Math.PI})[building.entrance.dir] ?? rat.ang;
       rat.path=[];
@@ -966,10 +972,10 @@ const CITYGAME = (function(){
         TIDE_MARINA_FERRY.attach(cached.built.group,plan);
       addInteriorGroup(b,lv,plan,cached.built);
       showOutdoorGroups(false);
-      applyFloorState(b,lv,plan,grid,cached.built,{riding:false});
+      applyFloorState(b,lv,plan,grid,cached.built,{fromRoof:opts?.fromRoof});
       if(!lv)updateDoor(0);
     }else{
-      showInterior(b,lv,plan,grid,{riding:false});
+      showInterior(b,lv,plan,grid,{fromRoof:opts?.fromRoof});
       if(!lv)updateDoor(0);
     }
     api.ready = true;

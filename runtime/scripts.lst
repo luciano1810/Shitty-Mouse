@@ -289,7 +289,10 @@ src/worldgen/roads/plan.js
 src/render/roads/treads.js
 game/cityroads3d.js
 src/app/buildings/oldtown.js
-game/rooftops3d.js
+src/worldgen/buildings/shared/roofs.js
+src/render/buildings/shared/roofs.js
+src/sim/player/roofs.js
+src/app/player/roofs.js
 game/citybuildings3d.js
 src/render/buildings/shared/kit.js
 src/worldgen/buildings/special/airport/layout.js

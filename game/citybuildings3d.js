@@ -2836,7 +2836,7 @@ const CB3 = (function(){
       const x = bb.x0 + mx + cw * (col + 0.5);
       const z = bb.z0 + mz + cd * (row + 0.5) - 0.18;
       if (!reserveRoof(bb, avoid, x, z + 0.18, w + 0.1, d + 0.42)) continue;
-      ROOFS3.item(R.site,'fan',x,z,w,d,y+h+.225);
+      RoofPlan.item(R.site,'fan',x,z,w,d,y+h+.225);
       /* 底座 + 机身 + 顶部风扇罩 */
       boxC(R.metal, x, y + 0.05, z, w * 0.96, 0.12, d * 0.96, 0x353a3e, 1, 0);
       boxC(R.metal, x, y + 0.11 + h * 0.5, z, w, h, d, roofCol, 1, 0);
@@ -2886,7 +2886,7 @@ const CB3 = (function(){
   }
 
   function addChimney(R, x, z, baseY, h, r, hex){
-    if(R.site)ROOFS3.item(R.site,null,x,z,r*2,r*2,baseY+h);
+    if(R.site)RoofPlan.item(R.site,null,x,z,r*2,r*2,baseY+h);
     cylY(R.wall, x, baseY, z, r, r * 0.82, h, hex || 0x8a8478, 1, 12);
     /* 红白警示环 */
     const bands = Math.max(2, Math.floor(h / 3.2));
@@ -2900,7 +2900,7 @@ const CB3 = (function(){
   }
 
   function addTank(R, cx, y, cz, r, h, hex, domed){
-    if(R.site)ROOFS3.item(R.site,'tank',cx,cz,r*2,r*2,y+h+(domed?r*.55:.18));
+    if(R.site)RoofPlan.item(R.site,'tank',cx,cz,r*2,r*2,y+h+(domed?r*.55:.18));
     cylY(R.metal, cx, y, cz, r, r, h, hex, 1, 12);
     cylY(R.metal, cx, y + h, cz, r * 1.03, r * 0.92, 0.18, shade(hex, 0.7), 1, 12);
     if (domed) cylY(R.metal, cx, y + h, cz, r * 0.98, 0.02, r * 0.55, shade(hex, 0.9), 1, 10);
@@ -3025,7 +3025,7 @@ const CB3 = (function(){
     /* 顶框：四角柱 + 两道灯环 */
     const w = bb.w * 0.72, d = bb.d * 0.72;
     for (const s of [[-1, -1], [1, -1], [1, 1], [-1, 1]]){
-      ROOFS3.item(R.site,null,cx+s[0]*w*.5,cz+s[1]*d*.5,.16,.16,y+4.2);
+      RoofPlan.item(R.site,null,cx+s[0]*w*.5,cz+s[1]*d*.5,.16,.16,y+4.2);
       boxC(R.metal, cx + s[0] * w * 0.5, y + 2.1, cz + s[1] * d * 0.5,
         0.16, 4.2, 0.16, 0x4d555c, 1, 0);
     }
@@ -3083,8 +3083,8 @@ const CB3 = (function(){
       const sx = spots[i][0] + (rng() - 0.5) * 0.3;
       const sz = spots[i][1] + (rng() - 0.5) * 0.3;
       if (Math.abs(sx - cx) < 0.65 && Math.abs(sz - cz) < 0.65) continue;
-      ROOFS3.item(R.site,'food',sx,sz,1.12,.96,y+.56);
-      if(trees<4)ROOFS3.item(R.site,null,sx,sz,.18,.18,y+3.15);
+      RoofPlan.item(R.site,'food',sx,sz,1.12,.96,y+.56);
+      if(trees<4)RoofPlan.item(R.site,null,sx,sz,.18,.18,y+3.15);
       boxC(R.wall, sx, y + 0.27, sz, 1.12, 0.5, 0.96, 0x6d5a42, 1, 0);
       boxC(R.wall, sx, y + 0.48, sz, 0.94, 0.16, 0.78, 0x3d5a33, 1, 0);
       if (trees < 4 || i < 4){
@@ -3099,7 +3099,7 @@ const CB3 = (function(){
       for (const s of [-1, 1]){
         const bx = cx + s * Math.min(1.7, bb.w * 0.25);
         const bz = cz + 1.05;
-        ROOFS3.item(R.site,'rest',bx,bz,1.25,.42,y+.46);
+        RoofPlan.item(R.site,'rest',bx,bz,1.25,.42,y+.46);
         boxC(R.metal, bx, y + 0.42, bz, 1.25, 0.08, 0.42, 0x7a5d3e, 1, 0);
         boxC(R.metal, bx, y + 0.66, bz + 0.2, 1.25, 0.34, 0.06, 0x7a5d3e, 1, 0);
         for (const lx of [-0.48, 0.48]) boxC(R.metal, bx + lx, y + 0.22, bz, 0.07, 0.42, 0.36, 0x3d4245, 1, 0);
@@ -3122,7 +3122,7 @@ const CB3 = (function(){
     const frameH = 0.95;
     const cx = (bb.x0 + bb.x1) * 0.5, cz = (bb.z0 + bb.z1) * 0.5;
     const lx = r * 0.74, lz = r * 0.74;
-    ROOFS3.item(R.site,'tank',cx,cz,r*2,r*2,y+frameH+h+.15+r*.6);
+    RoofPlan.item(R.site,'tank',cx,cz,r*2,r*2,y+frameH+h+.15+r*.6);
     /* 四条钢腿 */
     for (const s of [[-1, -1], [1, -1], [1, 1], [-1, 1]]){
       cylY(R.metal, cx + s[0] * lx, y, cz + s[1] * lz, 0.095, 0.08, frameH + 0.35, 0x5b6266, 1, 5);
@@ -3170,7 +3170,7 @@ const CB3 = (function(){
       const x = bb.x0 + 0.8 + rng() * Math.max(0.1, bb.w - 1.6);
       const z = bb.z0 + 0.8 + rng() * Math.max(0.1, bb.d - 1.6);
       if (!reserveRoof(bb, avoid, x, z, 0.74 * s, 0.74 * s)) continue;
-      ROOFS3.item(R.site,'fan',x,z,.45*s,.45*s,y+.84*s);
+      RoofPlan.item(R.site,'fan',x,z,.45*s,.45*s,y+.84*s);
       cylY(R.metal, x, y, z, 0.21 * s, 0.17 * s, 0.62 * s, 0x666d71, 1, 7);
       cylY(R.metal, x, y + 0.62 * s, z, 0.36 * s, 0.08 * s, 0.22 * s, 0x3e4448, 1, 7);
       placed++;
@@ -3190,8 +3190,8 @@ const CB3 = (function(){
         const face = cz < (bb.z0 + bb.z1) * 0.5 ? 1 : -1;
         // 预留门前 0.9 m，不在检修门外生成出风口。
         if (!reserveRoof(bb, occupied, cx, cz + face * 0.45, 2.4, 3.75)) continue;
-        ROOFS3.item(R.site,null,cx,cz,2.18,2.62,y+2.5);
-        ROOFS3.item(R.site,'hatch',cx,cz+face*1.83,.65,.32,y);
+        RoofPlan.item(R.site,null,cx,cz,2.18,2.62,y+2.5);
+        RoofPlan.item(R.site,'hatch',cx,cz+face*1.83,.65,.32,y);
         boxC(R.wall, cx, y + 1.19, cz, 2.18, 2.38, 2.62, shade(b.style.base, 0.82), 1, 0);
         boxC(R.metal, cx, y + 2.44, cz, 2.4, 0.12, 2.85, b.style.trim, 0.72, 0);
         facadeQuad(R.metal, cx, y + 1.045, cz + face * 1.328, 0, face, 1, 2.09, null, 0x7c8380, 1);
@@ -3205,7 +3205,7 @@ const CB3 = (function(){
     }
     for (const [x, z] of spots){
       if (!reserveRoof(bb, occupied, x, z, 1.14, 1.36)) continue;
-      ROOFS3.item(R.site,'hatch',x,z,1.12,1.34,y+.24);
+      RoofPlan.item(R.site,'hatch',x,z,1.12,1.34,y+.24);
       boxC(R.wall, x, y + 0.095, z, 1.03, 0.19, 1.26, b.style.trim, 0.62, 0);
       boxC(R.metal, x, y + 0.21, z, 1.12, 0.06, 1.34, 0x505962, 1, 0);
       R.count++;
@@ -3385,7 +3385,7 @@ const CB3 = (function(){
     const type = b.style.roof;
     const along=bb.w>=bb.d,span=along?bb.d:bb.w;
     const pitch=span/clamp(Math.floor(span/3.2),2,8);
-    const r=b.rooftop=R.site=ROOFS3.create(b.raw,topY,(x,z)=>{
+    const r=b.rooftop=R.site=RoofPlan.create(b.raw,topY,(x,z)=>{
       if(!pointInPoly(x,z,top.poly)){
         for(let i=b.tiers.length-2;i>=0;i--)if(pointInPoly(x,z,b.tiers[i].poly))return b.tiers[i].y1;
         return null;
@@ -3401,7 +3401,7 @@ const CB3 = (function(){
     b.roofFeature = type;
     // 大型屋面功能互斥，优先给定净空，再排检修间与小设备。
     if (b.hasHelipad){
-      ROOFS3.item(r,'signal',cx,cz,1,1,topY+.205);
+      RoofPlan.item(r,'signal',cx,cz,1,1,topY+.205);
       addHelipad(b, R, top, rng);
       b.roofFeature = 'helipad';
     } else if (type === 'garden'){
@@ -3423,12 +3423,12 @@ const CB3 = (function(){
       } else if (crown){
         const w = minDim * 0.84;
         reserveRoof(bb, occupied, cx, cz, w, w);
-        ROOFS3.item(r,null,cx,cz,w,w,topY+9.1);
+        RoofPlan.item(r,null,cx,cz,w,w,topY+9.1);
         addLandmarkCrown(b, R, top, rng);
         b.roofFeature = 'landmark-crown';
       } else if (type === 'spire'){
         const baseR = minDim * 0.3;
-        ROOFS3.item(r,null,cx,cz,baseR*2,baseR*2,topY+2.7);
+        RoofPlan.item(r,null,cx,cz,baseR*2,baseR*2,topY+2.7);
         reserveRoof(bb, occupied, cx, cz, baseR * 2, baseR * 2);
         cylY(R.glass, cx, topY + 0.12, cz, baseR, baseR * 0.62, 2.2, 0x3f5d6a, 0.8, 8);
         cylY(R.metal, cx, topY + 2.2, cz, baseR * 0.66, baseR * 0.48, 0.5, trim, 0.75, 8);
@@ -3465,14 +3465,14 @@ const CB3 = (function(){
         for (let i = 0; i < 3; i++){
           const sx = bb.x0 + 1.9 + i * 1.78, sz = bb.z0 + bb.d * 0.72;
           if (!reserveRoof(bb, occupied, sx, sz, 1.45, 1.05)) continue;
-          ROOFS3.item(r,'solar',sx,sz,1.45,1.05,topY+.38);
+          RoofPlan.item(r,'solar',sx,sz,1.45,1.05,topY+.38);
           boxC(R.metal, sx, topY + 0.19, sz, 1.45, 0.22, 1.05, 0x4a5054, 1, 0);
           boxC(R.glass, sx, topY + 0.34, sz, 1.35, 0.08, 0.95, 0x243c4a, 1, 0);
           R.count++;
         }
       }
     }
-    ROOFS3.furnish(r,bb,(x,y,z,w,h,d,c)=>boxC(R.metal,x,y,z,w,h,d,c,1,0),
+    RoofFixtures.furnish(r,bb,(x,y,z,w,h,d,c)=>boxC(R.metal,x,y,z,w,h,d,c,1,0),
       type==='garden'||b.kind==='house'?['bell','food']:['fan','food']);
     b.roofDetail = Math.max(1, R.count);
   }

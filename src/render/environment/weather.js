@@ -199,7 +199,7 @@ const WX3 = (function(){
   const sboltVisuals = [];
   const MAX_SBOLT_SEG = 120;
   let activeScreenBolts = 0;
-  const _rng = { s: 1 };
+  let rng=CityMath.lcg(1);
   const _dummy = new THREE.Object3D();
   const _fwd = new THREE.Vector3();
   const ANCHOR = { x: 0, z: 0 };
@@ -220,7 +220,7 @@ const WX3 = (function(){
     return cur + (target - cur) * k;
   }
   function rngSeed(seed){
-    _rng.s = (seed >>> 0) || 1;
+    rng=CityMath.lcg((seed>>>0)||1);
   }
   /* 降水体积对准镜头前方：否则 1400 条雨有一半在身后，截图只剩几根 */
   function updateAnchor(){
@@ -232,10 +232,6 @@ const WX3 = (function(){
     else { _fwd.x /= l; _fwd.z /= l; }
     ANCHOR.x = camera.position.x + _fwd.x * 8;
     ANCHOR.z = camera.position.z + _fwd.z * 8;
-  }
-  function rng(){
-    _rng.s = (_rng.s * 1664525 + 1013904223) >>> 0;
-    return _rng.s / 4294967296;
   }
   function canvasTex(w, h, draw){
     const c = inkCanvas(w,h);

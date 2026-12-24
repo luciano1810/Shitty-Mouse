@@ -17,8 +17,7 @@ const SITE3=(()=>{
   let plan,root,structure,slewing,trolley,mast,collapsed,assets,vehicles,frameParts,columns;
   const loads=[];
   let stone,aggregate,cementMix,paving;
-  let t=0,seed=0,meshGroup,parts,transform,yaw,mat,lit,shadeMat,boxGeo;
-  function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
+  let t=0,rand,meshGroup,parts,transform,yaw,mat,lit,shadeMat,boxGeo;
   function branch(parent,x=0,y=0,z=0){
     const g=new THREE.Group();g.position.set(x,y,z);parent.add(g);
     return g;
@@ -917,7 +916,7 @@ const SITE3=(()=>{
     plan=data;root=branch(parent,plan.origin[0],0,plan.origin[1]);root.name=plan.name;
     root.rotation.y=plan.yaw;
     structure=branch(root);structure.name='1号楼 · 主体结构';
-    seed=187453;collapsed=false;t=0;
+    rand=CityMath.lcg(187453);collapsed=false;t=0;
     assets=[];vehicles=[];frameParts=[];columns=[];
     boxGeo=new THREE.BoxGeometry(1,1,1);
     mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.81,metalness:.032});

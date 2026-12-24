@@ -288,19 +288,12 @@ const CI3 = (function(){
     }
     if(plan.flight)buildStairs(plan,group,batch,owned);
     // 无电梯小楼在顶层留检修标记，避开出入口、家具和楼梯。
-    plan.roofAccess=null;
-    if(!plan.elevator && plan.level===plan.storeys-1 && typeof ROOFS3!=='undefined' &&
-       ROOFS3.roof(building)?.items.some(o=>o.kind==='hatch')){
-      outer:for(let j=0;j<plan.h;j++)for(let i=0;i<plan.w;i++){
-        if('#XV~'.includes(plan.grid[j][i])||plan.exit?.gx===i&&plan.exit?.gy===j)continue;
-        const x=plan.x0+i+.5,z=plan.y0+j+.5;
-        if(CONTACT3.roomBlocked(plan,x,z,.35))continue;
-        plan.roofAccess={x,z};
-        batch.box(0x323b43,.62,.016,.64,x,.015,z,'metal');
-        for(const s of [-1,1])batch.box(0xffc553,.06,.012,.52,x+s*.21,.03,z,'emit');
-        for(let k=-1;k<=1;k++)batch.box(0xffc553,.41,.012,.045,x,.03,z+k*.16,'emit');
-        break outer;
-      }
+    plan.roofAccess=ROOFS3.access(building,plan);
+    if(plan.roofAccess){
+      const {x,z}=plan.roofAccess;
+      batch.box(0x323b43,.62,.016,.64,x,.015,z,'metal');
+      for(const s of [-1,1])batch.box(0xffc553,.06,.012,.52,x+s*.21,.03,z,'emit');
+      for(let k=-1;k<=1;k++)batch.box(0xffc553,.41,.012,.045,x,.03,z+k*.16,'emit');
     }
     yield;
     const shell = finishBatch(batch, 'ci3:shell', owned);

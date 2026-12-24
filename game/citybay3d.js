@@ -472,11 +472,8 @@ const CBAY = (function () {
       const at=(v,y)=>ns?pt(x,y,z+v):pt(x+v,y,z);
       for(const k of [-1,1]) roofSide(at(k*(d/2+.10),h+.24),at(0,h+1.08));
       face(0,0,h+1.17,w+.22,.25,.19,'#813b2f');
-    }else if(!dock){
-      face(-w*.17,-d*.19,h+.58,w*.33,d*.26,.63,'#899293',false,true);
-      face(w*.24,-d*.21,h+.48,.63,.8,.48,'#acada1',false,true);
     }
-    ROOFS3.house(b,red,dock,ns,sign,w,d,(x,y,z,l,h,t,c)=>box(x,y,z,l,h,t,c,false,true));
+    RoofFixtures.house(b,red,dock,ns,sign,w,d,(x,y,z,l,h,t,c)=>box(x,y,z,l,h,t,c,false,true));
     frontage=[];
     for(const side of [-1,1]){
       const v=side*(d*.5+.075);

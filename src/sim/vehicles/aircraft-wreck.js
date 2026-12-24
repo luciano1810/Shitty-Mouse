@@ -7,8 +7,7 @@ function aircraftWreckMotion(pose,bounce){
     return {x:o.x+a.c*v.x+a.s*v.z,y:o.y+v.y,z:o.z-a.s*v.x+a.c*v.z,base:o.y,scope:'street'};
   }
   function throwFragments(a,n,craterZ){
-    let seed=(Math.abs(a.origin.x*391+a.origin.z*261)|0)+1;
-    const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+    const rand=CityMath.lcg((Math.abs(a.origin.x*391+a.origin.z*261)|0)+1);
     a.debris.length=0;
     for(let i=0;i<n;i++){
       const stone=i%4===0,kind=stone?2:i%3===1?1:0;

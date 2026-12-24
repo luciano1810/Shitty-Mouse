@@ -10,8 +10,7 @@ const SURFACE3 = (function(){
   function detail(){
     if (grain) return grain;
     const n=256, data=new Uint8ClampedArray(n*n*4);
-    let seed=794237;
-    function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
+    const rand=CityMath.lcg(794237);
     const lattice=Float32Array.from({length:n*n},()=>rand()-.5);
     function noise(x,y,wx,wy){
       const i=Math.floor(x),j=Math.floor(y),a=i&(wx-1),b=j&(wy-1),c=(i+1)&(wx-1),d=(j+1)&(wy-1);

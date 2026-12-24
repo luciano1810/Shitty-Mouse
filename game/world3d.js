@@ -986,7 +986,7 @@ const W3 = (function(){
         const ty = roofTop(cx,cz);
         const rr = 0.34 + hash(t.x, t.y) * 0.16;
         const site=api.roofAt(cx,cz);
-        if(site)ROOFS3.item(site,'tank',cx,cz,rr*2,rr*2,ty+.87).wall=t;
+        if(site)RoofPlan.item(site,'tank',cx,cz,rr*2,rr*2,ty+.87).wall=t;
         b.add(GEO.cyl, style === 'wood' ? C.wood : C.rust, style === 'wood' ? 'wood' : 'metal', cx, ty + 0.42, cz, 0, 0, 0, rr, 0.78, rr);
         b.add(GEO.cyl, C.metalD, 'metal', cx, ty + 0.84, cz, 0, 0, 0, rr * 0.9, 0.06, rr * 0.9);
         for (const sx of [-1, 1]) for (const sz of [-1, 1]){
@@ -1619,7 +1619,7 @@ const W3 = (function(){
   api.roofAt=(x,z)=>x>=0&&x<LW&&z>=0&&z<LH?roofCells[Math.floor(z)*LW+Math.floor(x)]:null;
   function registerRoof(b,y){
     const {x0,z0,x1,z1}=b;
-    const r=ROOFS3.create(b,y,(x,z)=>x>=x0&&x<x1&&z>=z0&&z<z1?y:null,0);
+    const r=RoofPlan.create(b,y,(x,z)=>x>=x0&&x<x1&&z>=z0&&z<z1?y:null,0);
     for(let j=z0;j<z1;j++)roofCells.fill(r,j*LW+x0,j*LW+x1);
     oldRoofs.push(r);
   }
@@ -1642,7 +1642,7 @@ const W3 = (function(){
           if(MAP[0].objs.some(o=>!o.broken&&i+dx>=o.x&&i+dx<o.x+(o.w||1)&&
               j+dz>=o.y&&j+dz<o.y+(o.h||1)))continue;
           r.ladder={x:x+dx,z:z+dz};
-          ROOFS3.item(r,'hatch',x,z,.7,.7,y+.055);
+          RoofPlan.item(r,'hatch',x,z,.7,.7,y+.055);
           const section=CONTACT3.partition(i,j);
           const offset=(dx?section.w:section.d)*.5+.13;
           const rail=(u,v,h,w,d,t,col)=>box(x+dz*u+dx*v,h,z+dx*u+dz*v,dx?d:w,t,dx?w:d,col);
@@ -1658,7 +1658,7 @@ const W3 = (function(){
           break search;
         }
       }
-      ROOFS3.furnish(r,r.b,box,shop?['fan','food']:['food','bell','fan']);
+      RoofFixtures.furnish(r,r.b,box,shop?['fan','food']:['food','bell','fan']);
     }
     const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshStandardMaterial({roughness:.71}),boxes.length);
     const matrix=new THREE.Matrix4(),color=new THREE.Color();

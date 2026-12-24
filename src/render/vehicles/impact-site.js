@@ -8,8 +8,7 @@ const TIDE_IMPACT_SITE=(()=>{
   function draw(streak){
     // A private stream keeps these shapes repeatable without rolling any
     // gameplay dice. All dimensions, including abrasion depth, are metres.
-    let state=streak?8047:5691;
-    const rand=()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296);
+    const rand=CityMath.lcg(streak?8047:5691);
     const pick=a=>a[Math.floor(rand()*a.length)];
     const k=new Kit(new THREE.Group(),0),up=[0,1,0];
     function edge(ax,az,bx,bz,w1,w2,y,c){

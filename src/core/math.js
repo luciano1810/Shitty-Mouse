@@ -13,6 +13,9 @@ const CityMath = (() => {
     for (let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
     return h >>> 0;
   }
+  function lcg(seed){
+    return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  }
   function mulberry32(a){
     return function(){
       a = (a + 0x6D2B79F5) >>> 0;
@@ -24,6 +27,6 @@ const CityMath = (() => {
   }
   function smooth01(t){ t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
 
-  return {clamp, dist, dist2, hashStr, lerp, mulberry32, num, smooth01, wrap};
+  return {clamp, dist, dist2, hashStr, lcg, lerp, mulberry32, num, smooth01, wrap};
 })();
 if (typeof module !== 'undefined') module.exports = CityMath;
