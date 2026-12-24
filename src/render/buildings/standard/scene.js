@@ -1,0 +1,122 @@
+// 同一栋普通楼的三种细节等级共享楼体、门洞和损毁状态。
+function standardExteriors(city,details,syncOpenings){
+  const state={
+    chunks:new Map(),byId:new Map(),buildings:[],signAtlases:[],billAtlases:[],
+    indoorId:null,time:0,chunkT:0,details,detailDirty:true,shadowDirty:false,
+    lastCamX:0,lastCamZ:0,lastCamY:0,lastLevel:-1,farActive:0,farDirty:false
+  };
+  const options=facadeOptions();
+  const geometry=facadeGeometry(options);
+  const windows=facadeWindows();
+  const lettering=facadeLettering();
+  const materials=facadeMaterials(state,options);
+  const mid=facadeMid(state,options,geometry,materials);
+  const glazing=facadeGlazing(state,options,geometry);
+  const panels=facadePanels(geometry);
+  const entries=facadeEntries(state,geometry,panels);
+  const facilities=facadeFacilities(geometry,glazing);
+  const fronts=facadeFronts(state,options,geometry,panels,entries,facilities);
+  const equipment=facadeEquipment(geometry);
+  const crowns=facadeCrowns(geometry,panels,equipment);
+  const terraces=facadeTerraces(options,geometry,equipment);
+  const features=facadeFeatures(options,geometry,panels,equipment);
+  const roofs=facadeRoofs(geometry,equipment,crowns,terraces,features);
+  const galleries=facadeGalleries(state,options,geometry,panels,fronts);
+  const detail=facadeDetail(state,syncOpenings,geometry,glazing,panels,facilities,fronts,roofs,galleries);
+  const blocks=facadeBlocks(state,mid);
+  const far=facadeFar(state,materials);
+  const shadows=facadeShadows(state,geometry);
+  const levels=facadeLevels(state,options,detail,far);
+  const lamps=facadeLamps(state);
+  const selection=facadeSelection(state,detail,far,levels,lamps);
+  const {CHUNK}=options;
+  const {makeWindowAtlas}=windows;
+  const {makeBillboardAtlases, makeSignAtlases}=lettering;
+  const {makeMaterials}=materials;
+  const {buildLOD0}=detail;
+  const {makeBuildingGroup, makeChunk}=blocks;
+  const {buildFarInstances, flushSkyline, setFarMatrix}=far;
+  const {buildCasters, prepareShadows}=shadows;
+  const {buildingAt, prewarm, setIndoor, update}=selection;
+  function build(){
+    if(state.root)return state.root;
+    state.root = new THREE.Group();
+    state.root.name = 'CB3-city-buildings';
+    state.root.matrixAutoUpdate = false;
+    state.root.updateMatrix();
+
+    state.win = makeWindowAtlas();
+    state.buildings=FacadeLayout.buildings(city);
+    for(const b of state.buildings){
+      b.lod=1;
+      b.flickers=[];
+      b.signCount=0;
+    }
+    state.signAtlases = makeSignAtlases(state.buildings);
+    state.billAtlases = makeBillboardAtlases(state.buildings);
+    state.mats = makeMaterials();
+
+    for (const b of state.buildings){
+      state.byId.set(b.id, b);
+      const ck = makeChunk(Math.floor(b.cx / CHUNK), Math.floor(b.cz / CHUNK));
+      b.chunk = ck;
+      ck.buildings.push(b);
+      const g = makeBuildingGroup(b);
+      ck.group.add(g);
+    }
+    for (const ck of state.chunks.values()){
+      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity, hMax = 4;
+      for (const b of ck.buildings){
+        if (b.x0 - 3 < x0) x0 = b.x0 - 3;
+        if (b.z0 - 3 < z0) z0 = b.z0 - 3;
+        if (b.x1c + 3 > x1) x1 = b.x1c + 3;
+        if (b.z1c + 3 > z1) z1 = b.z1c + 3;
+        if (b.height + 16 > hMax) hMax = b.height + 16;
+      }
+      if (x0 <= x1){
+        const cx = (x0 + x1) * 0.5, cy = hMax * 0.5, cz = (z0 + z1) * 0.5;
+        const r = Math.hypot(x1 - cx, cy, z1 - cz) + 2;
+        ck.group._cullSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), r);
+      }
+    }
+
+    buildFarInstances();
+    buildCasters();
+    return state.root;
+  }
+  function ruin(id,on){
+    const b=buildingAt(id);
+    if(!b)return;
+    b.ruined=on;
+    b.group.visible=!on&&!b.replaced;
+    if(on)setFarMatrix(b,false);
+    flushSkyline();
+    state.shadowDirty=state.detailDirty=true;
+  }
+  function setReplaced(ids){
+    const next=new Set(ids);
+    for(const b of state.buildings){
+      const hide=next.has(b.id);
+      if(!!b.replaced===hide)continue;
+      b.replaced=hide;
+      if(hide){
+        b.group.visible=false;
+        setFarMatrix(b,false);
+      }
+    }
+    flushSkyline();
+    state.shadowDirty=state.detailDirty=true;
+  }
+  return {build,update,setIndoor,prepareShadows,prewarm,buildingAt,ruin,setReplaced,
+    rooftop(id){
+      const b=buildingAt(id);
+      if(!b || b.replaced || b.ruined || b.raw.complex)return null;
+      if(!b.lod0Built){buildLOD0(b);state.detailDirty=true;}
+      return b.rooftop;
+    },
+    facadeMaterials(){
+      const m=state.mats;
+      return m?[m.wall,m.glass,m.metal,m.win,m.neon,m.beacon,m.sign[0],m.bill[0],m.lod1['concrete:0']].filter(Boolean):[];
+    }
+  };
+}

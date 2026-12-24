@@ -72,14 +72,8 @@ function createWeather(G, rat, {TILE, ROWS, COLS, outdoorAt, inYard, isRoadPoint
     };
   }
   function clamp01(v){ return v < 0 ? 0 : (v > 1 ? 1 : v); }
-  function mix(a, b, t){ return a + (b - a) * t; }
-  function mixHex(a, b, t){
-    const ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255;
-    const br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
-    return ((Math.round(mix(ar, br, t)) << 16) |
-            (Math.round(mix(ag, bg, t)) << 8) |
-             Math.round(mix(ab, bb, t))) >>> 0;
-  }
+  const {lerp:mix}=CityMath;
+  const {blend:mixHex}=ColorHex;
   function setSeed(s){
     seed = (s >>> 0) || 1;
     rand = mulberry32(seed);

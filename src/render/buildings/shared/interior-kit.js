@@ -125,21 +125,7 @@ function interiorKit(CONTACT3,partFinish){
     }
     return group;
   }
-  function mixHex(a, b, t){
-    const ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255;
-    const br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
-    return ((Math.round(ar + (br - ar) * t) & 255) << 16) |
-      ((Math.round(ag + (bg - ag) * t) & 255) << 8) |
-      (Math.round(ab + (bb - ab) * t) & 255);
-  }
-  function shade(hex, f){
-    let r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255;
-    r = clamp(Math.round(r * f), 0, 255);
-    g = clamp(Math.round(g * f), 0, 255);
-    b = clamp(Math.round(b * f), 0, 255);
-    return (r << 16) | (g << 8) | b;
-  }
-
+  const {blend:mixHex,shade}=ColorHex;
   function release(owned){
     for(const list of [owned.texs,owned.mats,owned.geos])for(const resource of list)resource.dispose();
   }

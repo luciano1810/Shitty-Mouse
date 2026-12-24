@@ -5,7 +5,7 @@
   WRECK3.build(R3.scene);
   CITYBREACH.build(R3.scene);
   TIDE_WRECKAGE.prepare(R3.scene);
-  CB3.build(R3.scene,CITY3D,facadeQueue());
+  R3.scene.add(CB3.build());
   CBAY.build(R3.scene,CITY3D);
   CITYPARTS.commit();
 

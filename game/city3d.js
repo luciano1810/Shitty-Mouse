@@ -10,11 +10,10 @@
 const CITYGAME = (function(){
   const api = {
     ready: false,
-    mode: 'outdoor',
-    baseY: 0
+    mode: 'outdoor'
   };
 
-  let city = null, totalFloors=0;
+  let city = null;
   let scene = null;
   let isolatedCar=null;
   function showCarOnly(car){
@@ -408,14 +407,9 @@ const CITYGAME = (function(){
   };
   const doorGap=(h,x=rat.x/TILE,z=rat.y/TILE)=>(x-h.cx)*h.nx+(z-h.cz)*h.nz;
   const doorSide=(h,x=rat.x/TILE,z=rat.y/TILE)=>(x-h.cx)*h.nz-(z-h.cz)*h.nx;
-  function shadeHex(hex,k){
-    const r=clamp(Math.round(((hex>>16)&255)*k),0,255);
-    const g=clamp(Math.round(((hex>>8)&255)*k),0,255);
-    const b=clamp(Math.round((hex&255)*k),0,255);
-    return (r<<16)|(g<<8)|b;
-  }
+  const {shade:shadeHex}=ColorHex;
   function applyDoorStyle(b){
-    const spec=CB3.doorSpec(b);
+    const spec=BuildingDoors.doorSpec(b);
     const key=(spec&&doorRig.variants[spec.style])?spec.style:'glass_auto';
     if(doorRig.style!==key){
       if(doorRig.active)doorRig.active.group.visible=false;
@@ -851,7 +845,6 @@ const CITYGAME = (function(){
     for (const light of model.lights || []) light.visible = true;
     if (model.gallery) model.gallery.group.visible=true;
     api.mode = 'indoor';
-    api.baseY = floorAt(level);
 
     if(!opts?.walk){
       const hatch=opts?.fromRoof&&plan.roofAccess;
@@ -1041,7 +1034,6 @@ const CITYGAME = (function(){
     G.inBuilding = null;
     CONTACT3.setRoom(null);
     api.mode = 'outdoor';
-    api.baseY = 0;
     saved = null;
     if(root)TIDE_FRAME.street(root,false);
     showOutdoorGroups(!walk);
@@ -1377,7 +1369,6 @@ const CITYGAME = (function(){
     if (api.ready) return true;
     scene=sc;
     city=CITY3D;
-    totalFloors=city.allBuildings.reduce((n,b)=>n+b.floors.length,0);
     root = new THREE.Group();
     root.name = 'city20:outdoor';
     root.matrixAutoUpdate = false;
@@ -1390,7 +1381,7 @@ const CITYGAME = (function(){
     if(Tide.loading)__bridge(8,10);
     addGroup('roads',CR3.build);
     if(Tide.loading)__bridge(8,18);
-    addGroup('buildings', (s, c) => CB3.build(s,c,facadeQueue()));
+    addGroup('buildings', CB3.build);
     if(Tide.loading)__bridge(8,35);
     addGroup('props',CP3.build);
     if(Tide.loading)__bridge(8,51);
@@ -1955,7 +1946,6 @@ const CITYGAME = (function(){
       G.inBuilding = null;
       saved = null;
       api.mode = 'outdoor';
-      api.baseY = 0;
       if (root) root.visible = true;
       W3.setVisible(true);
       CBAY.setIndoor(null);
@@ -1966,68 +1956,6 @@ const CITYGAME = (function(){
     CitySources.ensure();
   };
 
-  api.listBuildings = function(){
-    if (!city || !city.buildings) return [];
-    return (city.allBuildings||city.buildings).map(b => ({
-      id: b.id, name: b.name, kind: b.kind, district: b.district,
-      floors: b.floors ? b.floors.length : 0,
-      x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1,
-      ruined:CITYBREACH.ruined(b.id), landmark: !!b.landmark, complex:!!b.complex, infill:!!b.infill, entrance:b.entrance && {...b.entrance}
-    }));
-  };
-
-  api.state = function(){
-    return {
-      ready: api.ready,
-      mode: api.mode,
-      indoor: G.inBuilding ? {
-        id: G.inBuilding.id,
-        level: G.inBuilding.level,
-        name: G.inBuilding.building ? G.inBuilding.building.name : '',
-        riding: !!G.inBuilding.riding
-      } : null,
-      current: current ? {
-        id: current.building.id,
-        level: current.level,
-        program: (current.plan && current.plan.program) ? current.plan.program : '',
-        tenant: current.plan && current.plan.tenant ? current.plan.tenant : '',
-        elevator: current.plan && current.plan.elevator ? current.plan.elevator : null
-      } : null,
-      baseY: api.baseY,
-      buildings: city && city.buildings ? city.buildings.length : 0,
-      totalBuildings: city?.allBuildings?.length || city?.buildings?.length || 0,
-      allFloors: totalFloors,
-      towers: city && city.buildings ? city.buildings.filter(b => b.kind === 'tower' || (b.floors && b.floors.length >= 12)).length : 0,
-      floors: city && city.buildings ? city.buildings.reduce((n, b) => n + (b.floors ? b.floors.length : 0), 0) : 0,
-      areaRatio: +((COLS * ROWS) / (WORLD_W * WORLD_H)).toFixed(3),
-      drawCalls: (R3.renderer && R3.renderer.info)
-        ? R3.renderer.info.render.calls : 0,
-      climb: climb ? { from: climb.from, to: climb.to, k: +climb.k.toFixed(3), y: +api.floorBaseY().toFixed(3) } : null
-    };
-  };
-
-  api.debug = api.state;
-
-  api.stats = function(){
-    const s = api.state();
-    const out = {
-      areaRatio: s.areaRatio,
-      buildings: s.buildings,
-      towers: s.towers,
-      floors: s.floors,
-      mode: s.mode,
-      indoor: s.indoor,
-      drawCalls: s.drawCalls
-    };
-    out.roads = CR3.stats();
-    out.buildingsStats = CB3.stats();
-    out.props = {props:CP3.items.length,interactables:CP3.interactables().length};
-    out.life = CL3.stats();
-    out.ui = CITYUI.state();
-    return out;
-  };
-
-  api.city = function(){ return city; };
   api.groups = function(){ return groups; };
   api.current = function(){ return current; };
   api.elevatorRig = function(){ return elevatorRig; };
@@ -2047,19 +1975,5 @@ const CITYGAME = (function(){
       visible: !!(doorRig && doorRig.group.visible)
     };
   };
-  api.enter = api.enterBuilding;
-  api.leave = api.leaveBuilding;
-  api.teleport = api.goto;
-  api.getBuilding = findBuilding;
-  api.setMode = function(m){
-    if (m === 'outdoor') return api.leaveBuilding();
-    if (m === 'indoor'){
-      if (G.inBuilding) return true;
-      const b = city && city.buildings && city.buildings[0];
-      return b ? api.enterBuilding(b.id, 0) : false;
-    }
-    return false;
-  };
-
   return api;
 })();

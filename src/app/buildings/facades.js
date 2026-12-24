@@ -7,7 +7,7 @@ function facadeQueue(){
     if(!pending.size)return null;
     let closest=null;
     for(const b of pending){
-      if(b.ruined||b.lod0Built||!b.chunk.visible||b._dist>range+8){
+      if(b.ruined||b.replaced||b.lod0Built||!b.chunk.visible||b._dist>range+8){
         pending.delete(b);
       }else if(!closest||b._dist<closest._dist)closest=b;
     }
@@ -18,3 +18,5 @@ function facadeQueue(){
   }
   return {request:b=>pending.add(b),next,clear(){pending.clear();cooldown=0;},get size(){return pending.size;}};
 }
+
+const CB3=standardExteriors(CITY3D,facadeQueue(),(id,geometry)=>CITYBREACH.sync(id,geometry));

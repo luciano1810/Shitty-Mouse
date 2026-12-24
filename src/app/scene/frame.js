@@ -17,7 +17,7 @@ const G3 = (function(){
     BAYRAIL.renderCrowd(view);
     sun.shadow.updateMatrices(sun);
     const shadow=sun.shadow.getFrustum();
-    CB3.prepareShadows(shadow);
+    CB3.prepareShadows();
     OldFixtures.cullTrees(view,shadow);
   }
   function locateLight(){
