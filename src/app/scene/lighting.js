@@ -34,11 +34,11 @@ const SceneLights=(()=>{
           add(b,b.wx+.035*b.nx,b.wy,b.wz+.035*b.nz,b.r<.06?0xbadaff:0xffb269,.84*lampK,4.8);
         });
         CP3.nearLights(p.x,p.z,(b,it)=>{
-          if(it?.broken)return;
-          const lamp=it?.type==='streetlamp';
+          if(it.broken)return;
+          const lamp=it.type==='streetlamp';
           // Use the RGB of the visible bulb. A billboard must reach the pavement.
           const tint=tintColor.fromArray(b.c).getHex(),height=b.y-p.y;
-          const sign=it?.type==='billboard';
+          const sign=it.type==='billboard';
           const power=lamp?Math.min(5.5,2.85+.85*Math.max(0,height-3.5)):sign?1.16:.76;
           add(b,b.x,b.y,b.z,tint,power*lampK,lamp?12:sign?8.5:5.2,lamp);
         });

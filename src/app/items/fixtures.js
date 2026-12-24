@@ -22,7 +22,7 @@ const CityFixtures=(()=>{
   }
   function register(){
     anchors.clear(); reserved.clear();
-    for(const it of CP3._debug.items){
+    for(const it of CP3.items){
       reserve(it.x,it.z);
       for(const cell of (it.cells||[])) reserve(cell%CITY3D.COLS,Math.floor(cell/CITY3D.COLS));
     }

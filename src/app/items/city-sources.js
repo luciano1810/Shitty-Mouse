@@ -112,7 +112,7 @@ const CitySources=(()=>{
         x,z,cx:x,cz:z,width:b.x1-b.x0,depth:b.z1-b.z0});
     }
     const cargo=new Set();
-    for(const it of CP3._debug.items){
+    for(const it of CP3.items){
       if(!['crate','barrel','container'].includes(it.type))continue;
       const key=it.type+'|'+Math.floor(it.x/5)+','+Math.floor(it.z/5);
       if(cargo.has(key))continue;

@@ -1808,7 +1808,7 @@ const CITYGAME = (function(){
     if(_bp){const _n=performance.now();Tide.prof.add('c.cr3',_n-_bt);_bt=_n;}
     if(!state.indoor||arcade)CB3.update(dt,arcade?eye:camera.position,street);
     if(_bp){const _n=performance.now();Tide.prof.add('c.cb3',_n-_bt);_bt=_n;}
-    CP3.update(dt,camera.position,street);
+    CP3.update(dt,street);
     if(_bp){const _n=performance.now();Tide.prof.add('c.cp3',_n-_bt);_bt=_n;}
 
     // 室内隔帧更新车流。玻璃外墙、贯通的门洞和老城室外保持全速。
@@ -2023,7 +2023,7 @@ const CITYGAME = (function(){
     };
     out.roads = CR3.stats();
     out.buildingsStats = CB3.stats();
-    out.props = CP3.stats();
+    out.props = {props:CP3.items.length,interactables:CP3.interactables().length};
     out.life = CL3.stats();
     out.ui = CITYUI.state();
     return out;

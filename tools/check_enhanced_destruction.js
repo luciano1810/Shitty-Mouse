@@ -11,20 +11,7 @@
   'use strict';
   if(!R3.scene)R3.init();
   const scene=R3.scene;
-  CITYDECK.build(CITY3D);
-  const roadsGroup=CR3.build(scene,CITY3D);
-  if(roadsGroup)scene.add(roadsGroup);
-  const bayGroup=CBAY.build(scene,CITY3D);
-  if(bayGroup)scene.add(bayGroup);
-  const worksGroup=CW3.build();
-  if(worksGroup)scene.add(worksGroup);
-  const lifeGroup=CL3.build(scene,CITY3D);
-  if(lifeGroup)scene.add(lifeGroup);
-  CB3.build(scene,CITY3D,facadeQueue());
-  WRECK3.build(scene);
-  CITYBREACH.build(scene);
   CITYGAME.build(scene);
-  CITYPARTS.commit();
 
   function cleanRun(){
     G3.started=true;G3.paused=false;
@@ -103,20 +90,15 @@
   // =========================================================================
   cleanRun();
   G.t=30;
-  // 找到任意一个路口节点，在其附近生成虚拟红绿灯/配电柜/消防栓进行连锁测试
-  const dbg=CL3.debug();
-  const sampleCar=dbg.carAll.find(c=>!c.highway);
-  const jx=sampleCar?sampleCar.x:80, jz=sampleCar?sampleCar.z:80;
-  // 先确保能覆盖到真实交叉口节点
-  let sigHits=0;
-  let sigPos={x:jx,z:jz};
-  for(let gx=40;gx<260 && !sigHits;gx+=15){
-    for(let gz=40;gz<260 && !sigHits;gz+=15){
-      const n=CL3.breakSignal(gx,gz,true,15);
-      if(n>0){sigHits=n;sigPos={x:gx,z:gz};CL3.restoreSignal(gx,gz,15);}
-    }
-  }
-  assert.ok(sigHits>0,'应找到至少一个红绿灯交叉口节点');
+  // 选接入行车路网的实景灯，确认路口和灯柱共用失灵状态，修复恢复原来的实例区间。
+  const tl=CP3.items.find(it=>it.type==='trafficlight'&&
+    (CL3.signal(it,true)===2||CL3.signal(it,false)===2));
+  assert.ok(tl&&tl.indexed,'城市中应有受控路口');
+  const sigPos={x:tl.x,z:tl.z};
+  const lamps=tl.fragments.find(f=>f.attr.itemSize===16&&f.end-f.first>=4*16);
+  const poses=lamps.attr.array.slice(lamps.first,lamps.end);
+  const state=[CL3.signal(tl,true),CL3.signal(tl,false)];
+  assert.equal(state[0]+state[1],2,'一方通行时另一方应亮红灯');
 
   const mkPart=(type,x,z,h=4.2)=>{
     const o=CITYPARTS.asset(type,'props');
@@ -125,12 +107,17 @@
     CITYPARTS.commit();
     return o;
   };
-  const tl=mkPart('trafficlight',sigPos.x,sigPos.z,4.8);
   Evidence.within(Evidence.begin('test','撞毁红绿灯',tl,sigPos),()=>{
     assert.equal(CITYDAMAGE.damage(tl,10,false,true),true,'红绿灯应可被撞毁');
   });
   assert.ok(CL3.brokenSignals().length>=1,'红绿灯撞毁后路口信号应进入失灵状态');
+  assert.equal(CL3.signal(tl,true),-1);
+  assert.equal(CL3.signal(tl,false),-1);
+  assert.ok(lamps.attr.array.subarray(lamps.first,lamps.end).every(v=>!v));
+  assert.ok(CITYPARTS.repair(tl));
   CL3.restoreSignal(sigPos.x,sigPos.z,15);
+  assert.deepEqual(lamps.attr.array.slice(lamps.first,lamps.end),poses);
+  assert.deepEqual([CL3.signal(tl,true),CL3.signal(tl,false)],state);
   assert.equal(CL3.brokenSignals().length,0,'抢修恢复后信号失灵应解除');
 
   // 配电柜跳闸漏电 + 消防栓 12s 高压水柱 + 积水扩大导电半径

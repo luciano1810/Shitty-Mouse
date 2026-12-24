@@ -293,7 +293,7 @@
   }
   function response(){
     clean();
-    repairItem=CP3._debug.items.find(o=>o.family==='props'&&/^(bench|lamp|trafficlight|hydrant|planter)$/i.test(o.type)
+    repairItem=CP3.items.find(o=>o.family==='props'&&/^(bench|lamp|trafficlight|hydrant|planter)$/i.test(o.type)
       &&o.fragments?.length&&o.box&&o.indexed&&!o.broken&&!o._hidden&&!o.wreckKey&&!o.core);
     check(!!repairItem,'street repair target');
     if(!repairItem)return;
@@ -769,7 +769,7 @@
   function streetBins(){
     const old=MAP[0].objs.filter(o=>['trash','dumpster','bin'].includes(o.kind)&&!o.broken);
     const fixed=CITYPARTS.searchable;
-    const props=CP3._debug.items.filter(o=>o.type==='trash');
+    const props=CP3.items.filter(o=>o.type==='trash');
     const indexed=new Map();
     for(const s of SOURCES){
       const o=s.owner||s.obj;

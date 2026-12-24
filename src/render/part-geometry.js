@@ -6,13 +6,14 @@ const CITYPARTS = (() => {
   const {bind,bounds}=parts;
   const restore=[],repairs=new WeakMap();
   const dynamicList=[],dynamicByGroup=new Map();
-  function finish(b,attr,colorAttr=null){
+  function finish(b,attr,colorAttr=null,measure=true){
     if(!b.cuts)return;
     const ar=attr.array;
     for(const cut of b.cuts){
       const {owner:o,start}=cut,end=cut.end??ar.length;
       if(end<=start)continue;
       bind(o,attr,start,end,colorAttr);
+      if(!measure)continue;
       let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
       for(let i=start;i<end;i+=3){
         const x=ar[i],y=ar[i+1],z=ar[i+2];

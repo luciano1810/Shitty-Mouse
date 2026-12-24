@@ -147,12 +147,12 @@
       if(!coast.WALKABLE[coast.cellAt(x,z)])market=false;
     }
     const routes=CITY3D.highwayRoutes.filter(h=>h.airport);
-    const props=CP3.stats();
+    const items=CP3.items;
     const lots=CITY3D.fillers.filter(f=>CG3.KINDS.includes(f.kind)&&!STREET_SPACE.reservedLot(f)).length;
     const arcadeCounters=CP3.interactables().filter(o=>o.owner.marketStock).length;
     indicators.network={
       quays:roads.quayEnds,loading:roads.quayLoading,pickup:roads.quayPickup,
-      props:props.props,types:props.types,interactables:props.interactables,
+      props:items.length,types:new Set(items.map(it=>it.type)).size,interactables:CP3.interactables().length,
       lots,greenTypes:CG3.KINDS.length,arcadeCounters,
       width:roads.cityCols,paths:roads.entrancePaths,cells:roads.entranceCells,crossings:roads.crosswalks,
       joins:bay.shoreJoins,stations:bay.stations,lines:bay.lines,

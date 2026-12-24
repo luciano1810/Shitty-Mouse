@@ -40,13 +40,16 @@ const MeshKit=(()=>{
   const normalMatrix=new THREE.Matrix3(),tint=new THREE.Color();
   // tint is authored sRGB unless linear conversion is requested. 'paint'
   // ignores source vertex colors; 'keep' preserves them; 'multiply' tints them.
-  function append({pos,nor,col,uv},geo,matrix,paint,{linear=false,mode='keep',surface=0,shade=false}={}){
+  function append({pos,nor,col,uv},geo,matrix,paint,{linear=false,mode='keep',surface=0,shade=false,uvRect=null,groundY=null}={}){
     const {position,normal,color,uv:tex}=geo.attributes;
     const src=position.array,n=normal?.array,colors=color?.array,coords=tex?.array;
     const idx=geo.index?.array,count=geo.index?geo.index.count:position.count;
     const m=matrix.elements,b=normalMatrix.getNormalMatrix(matrix).elements;
-    tint.set(paint??0xffffff);
+    if(Array.isArray(paint))tint.fromArray(paint);
+    else tint.set(paint??0xffffff);
     if(linear)tint.convertSRGBToLinear();
+    const u0=uvRect?uvRect[0]:0,v0=uvRect?uvRect[1]:0;
+    const du=uvRect?uvRect[2]-u0:1,dv=uvRect?uvRect[3]-v0:1;
     for(let i=0;i<count;i++){
       const j=idx?idx[i]:i,k=3*j,x=src[k],y=src[k+1],z=src[k+2];
       const height=m[1]*x+m[5]*y+m[9]*z+m[13];
@@ -61,15 +64,17 @@ const MeshKit=(()=>{
       }else nor.push(0,1,0);
       if(uv){
         if(surface)uv.push(surface,0);
-        else if(coords)uv.push(coords[j*2],coords[j*2+1]);
+        else if(coords)uv.push(u0+coords[j*2]*du,v0+coords[j*2+1]*dv);
         else uv.push(0,0);
       }
+      // 室内以层底为零点。街具贴近道路时按各自灯座或树根的标高压暗。
+      const factor=groundY!=null?1-.09*Math.max(0,-up)-.16*Math.max(0,1-Math.abs(height-groundY)*5)
+        :shade&&n?1-.105*Math.max(0,-up)-.13*Math.max(0,1-Math.abs(height)*5):1;
       if(colors&&mode!=='paint'){
         const c=j*color.itemSize;
-        if(mode==='multiply')col.push(tint.r*colors[c],tint.g*colors[c+1],tint.b*colors[c+2]);
+        if(mode==='multiply')col.push(tint.r*colors[c]*factor,tint.g*colors[c+1]*factor,tint.b*colors[c+2]*factor);
         else col.push(colors[c],colors[c+1],colors[c+2]);
       }else{
-        const factor=shade&&n?1-.105*(up<0?-up:0)-.13*Math.max(0,1-Math.abs(height)*5):1;
         col.push(tint.r*factor,tint.g*factor,tint.b*factor);
       }
     }

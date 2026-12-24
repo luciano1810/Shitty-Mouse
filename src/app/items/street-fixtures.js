@@ -435,7 +435,7 @@ const CITYACT=(()=>{
   api.init = function(sc, ct, opts){
     scene = sc || scene;
     city=ct||CITY3D;
-    ({planOutdoor,planIndoor,indoorCells}=fixturePlacement(city,()=>CP3._debug.items,StreetCatalogue));
+    ({planOutdoor,planIndoor,indoorCells}=fixturePlacement(city,()=>CP3.items,StreetCatalogue));
     if (!scene) return api;
     materials();
     if (!root){

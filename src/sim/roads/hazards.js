@@ -18,13 +18,31 @@ function streetHazards(S, projectOnLine, activeCause) {
       node.signalCause=null;
     }
   }
+  // 路侧灯柱偏离停止线。与破坏半径相交的节点中，优先匹配灯柱所属的路口中心。
+  const controllers=new WeakMap();
+  function signal(lamp,vertical){
+    if(!controllers.has(lamp)){
+      let node=null,nearest=Infinity;
+      for(const n of S.net.nodes){
+        if(!RoadSignals.controlled(n)||dist2(n.x,n.z,lamp.x,lamp.z)>15*15)continue;
+        const d=dist2(n.x,n.z,lamp.junction.x,lamp.junction.z);
+        if(d<nearest){node=n;nearest=d;}
+      }
+      controllers.set(lamp,node);
+    }
+    const n=controllers.get(lamp);
+    // 步行街等未接行车路网的路口仅闪黄灯。
+    if(!n)return S.simTime%1<.5?1:-1;
+    return RoadSignals.indication(S.simTime,n,vertical,RoadSignals.rush(n,S.planRush));
+  }
+
   function breakSignal(x, z, fromRat = true, radius = 15){
     const r2 = radius * radius;
     const cause = activeCause();
     let hit = 0;
     for (let i = 0; i < S.net.nodes.length; i++){
       const n = S.net.nodes[i];
-      if (!n.airportSignal && (!n.edges || n.edges.length < 3)) continue;
+      if(!RoadSignals.controlled(n))continue;
       if (dist2(n.x, n.z, x, z) > r2) continue;
       if (!n.signalBroken){
         n.signalBroken = true;
@@ -115,5 +133,5 @@ function streetHazards(S, projectOnLine, activeCause) {
     }
   }
 
-  return {markHazard, breakSignal, restoreSignal, clear};
+  return {markHazard, signal, breakSignal, restoreSignal, clear};
 }

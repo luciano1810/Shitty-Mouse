@@ -332,7 +332,7 @@ function intersections(S,{lanes,state,gapGrid}){
     const lane = laneOf(edge, dir);
     const p = polyAt(lane.pts, lane.cum, lane.total - 0.02, _pC);
     const ns = Math.abs(p.dz) >= Math.abs(p.dx);
-    const hotRush = S.planRush && node.edges.some(e => e._hot);
+    const hotRush=RoadSignals.rush(node,S.planRush);
     return RoadSignals.green(S.simTime, node, ns, hotRush);
   }
   return {airportStop,releaseNode,hasExitedNode,claimNode,exitLaneClear,canEnterNode,leaderGap,turnSpeed,vehicleGap,hazardAheadOnLane,signalGreenPoly};
