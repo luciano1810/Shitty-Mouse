@@ -1,7 +1,7 @@
-function shopModels({C, FURN, dim, shelfSlots}){
+function shopModels({C, FURN, dim}){
   FURN.shelf = function(K){
-    if(K.b.retail){
-      marketShelf(K,shelfSlots);
+    if(marketModel(K.o)){
+      marketShelf(K);
       K.spill(0,.33,(K.L-.12)*.70,1.15,dim(C.neonTeal,.45));
       return;
     }
@@ -55,6 +55,13 @@ function shopModels({C, FURN, dim, shelfSlots}){
 
   FURN.counter2 = function(K){
     const L = K.L - 0.12, D = Math.min(K.S - 0.10, 0.80), H = 0.96;
+    if(marketModel(K.o)){
+      const place=marketAxis(K);
+      place('checkout',0,0,0,L/2.82,1,D/.8);
+      place('till',L/2-.34,.97,0);
+      K.spill(-L*.16,D/2+.02,L*.30,1.45,dim(C.neonTeal,.52));
+      return;
+    }
     K.lbox(L, D, H - 0.06, C.wood, 0, 0, (H - .06) / 2);
     K.lbox(L + 0.03, D + 0.03, 0.06, C.concreteL, 0, 0, H);
     /* 传送带 */

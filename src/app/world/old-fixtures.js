@@ -44,6 +44,6 @@ const OldFixtures=(()=>{
     }
   }
   return {kit,fx,buildStreet,buildInterior:model.buildInterior,template:model.template,
-    has:kind=>!!FURN[kind],anim:hinges.anim,placeEmitter,emitter:o=>emitters.get(o),
+    has:kind=>!!FURN[kind],anim:hinges.anim,bindDrawer:hinges.bindDrawer,placeEmitter,emitter:o=>emitters.get(o),
     cullTrees:trees.cull,lampState:o=>lights.byObj.get(o),blast,update};
 })();

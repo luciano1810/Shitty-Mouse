@@ -153,24 +153,28 @@ function kitchenModels({C, FURN, PI, cabinetWidth, emitter, fridgeSize, shadowAl
   FURN.freezer = function(K){
     const L=K.L-.12,D=Math.min(K.S-.10,.824),H=.933;
     shadowAlong(K,L*1.12,D*1.3);
-    K.lbox(L-.102,D-.112,.095,C.metalD,0,0,.0475);
-    K.lbox(L,D,H-.32,C.metalL,0,0,.095+(H-.32)/2,{fin:'gloss'});
-    for(const s of [-1,1]){
-      K.lbox(.067,D,.24,C.metalL,s*(L/2-.034),0,H-.11,{fin:'gloss'});
-      K.lbox(L-.127,.067,.24,C.metalL,0,s*(D/2-.0335),H-.11,{fin:'gloss'});
-      K.lbox(L,.062,.025,C.metalD,0,s*(D/2-.031),H+.022,{fin:'metal'});
-      K.lbox(.064,D-.12,.025,C.metalD,s*(L/2-.032),0,H+.022,{fin:'metal'});
-      K.lbox(L-.16,.03,.014,C.cold,0,s*(D/2-.071),H-.018,{fin:'emit'});
-    }
-    K.lbox(L-.127,D-.128,.009,0xa9cccd,0,0,H-.221,{fin:'gloss'});
-    const n=Math.max(2,Math.floor((L-.136)/.245)),span=(L-.136)/n;
-    for(let i=0;i<n;i++){
-      const x=(i+.5-n/2)*span;
+    const market=marketModel(K.o);
+    if(market)marketFreezer(K,L,D);
+    else{
+      K.lbox(L-.102,D-.112,.095,C.metalD,0,0,.0475);
+      K.lbox(L,D,H-.32,C.metalL,0,0,.095+(H-.32)/2,{fin:'gloss'});
       for(const s of [-1,1]){
-        const h=.098+.049*K.r(),z=s*(D-.16)*.235;
-        K.lbox(span*.92,(D-.18)*.434,h,[C.rust,C.cream,C.blue,C.greenL][(i+s+2)%4],
-          x,z,H-.216+h*.5,{soft:true});
-        K.lbox(span*.61,.094,.005,C.white,x,z,H-.216+h);
+        K.lbox(.067,D,.24,C.metalL,s*(L/2-.034),0,H-.11,{fin:'gloss'});
+        K.lbox(L-.127,.067,.24,C.metalL,0,s*(D/2-.0335),H-.11,{fin:'gloss'});
+        K.lbox(L,.062,.025,C.metalD,0,s*(D/2-.031),H+.022,{fin:'metal'});
+        K.lbox(.064,D-.12,.025,C.metalD,s*(L/2-.032),0,H+.022,{fin:'metal'});
+        K.lbox(L-.16,.03,.014,C.cold,0,s*(D/2-.071),H-.018,{fin:'emit'});
+      }
+      K.lbox(L-.127,D-.128,.009,0xa9cccd,0,0,H-.221,{fin:'gloss'});
+      const n=Math.max(2,Math.floor((L-.136)/.245)),span=(L-.136)/n;
+      for(let i=0;i<n;i++){
+        const x=(i+.5-n/2)*span;
+        for(const s of [-1,1]){
+          const h=.098+.049*K.r(),z=s*(D-.16)*.235;
+          K.lbox(span*.92,(D-.18)*.434,h,[C.rust,C.cream,C.blue,C.greenL][(i+s+2)%4],
+            x,z,H-.216+h*.5,{soft:true});
+          K.lbox(span*.61,.094,.005,C.white,x,z,H-.216+h);
+        }
       }
     }
     // 两块玻璃在各自的滑道内错开，货物顶面留在玻璃以下。
@@ -180,6 +184,6 @@ function kitchenModels({C, FURN, PI, cabinetWidth, emitter, fridgeSize, shadowAl
       K.lbox(.013,D-.124,.015,C.metalD,-s*.007,0,y,{fin:'metal'});
       K.lbox(.021,.18,.033,C.metalD,s*(L/2-.121),0,y+.019,{fin:'metal'});
     }
-    for(let i=0;i<6;i++)K.lbox(Math.min(L*.29,.302),.009,.009,C.metalD,L*.27,D/2+.003,.159+i*.023);
+    if(!market)for(let i=0;i<6;i++)K.lbox(Math.min(L*.29,.302),.009,.009,C.metalD,L*.27,D/2+.003,.159+i*.023);
   };
 }

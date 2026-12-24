@@ -79,6 +79,9 @@ const TIDE_KIT=(()=>{
       if(w<=0||h<=0||d<=0)return;
       this.piece(unit,frame(x,y,z,yaw,pitch,roll).scale(new V(w,h,d)),c,kind);
     }
+    glass(x,y,z,w,h,c,yaw=0){
+      this.piece(square,frame(x,y,z,yaw).scale(new V(w,h,1)),c,'glass');
+    }
     cyl(x,y,z,r,h,c,kind='metal',pitch=0,roll=0,top=1){
       let shape=r>=.9?detail:tube;
       if(top!==1){

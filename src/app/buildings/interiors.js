@@ -99,7 +99,7 @@ const CI3=(()=>{
       const atrium=group.userData.gallery?.group;
       if(atrium?.visible)atrium.userData.ripples?.(t);
     }
-    return lobbyView(group,plan,owned,kit.release,addLights(plan,group,MarinaInterior),animate,furniture);
+    return lobbyView(group,plan,owned,kit.release,addLights(plan,group,MarinaInterior),animate);
   }
   return {prepare,buildElevatorRig,build:(building,plan)=>prepare(building,plan)(true),
     lightLayout:plan=>lightLayout(plan,MarinaInterior)};

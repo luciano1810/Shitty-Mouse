@@ -31,66 +31,45 @@ function looseFixtures(kit,state,CONTACT3,STREET,FURN){
 
   function dynCatOf(kind){ return DYN_CAT[kind] || 'generic'; }
 
-  function buildDynGeo(kind, w, h){
+  function buildDynGeo(kind,w,h,retail=false){
     const b = new Bake();
     b.solid = true;
     b.origin(0, 0, 0);
-    const o = b.collider = { kind, x: 0, y: 0, w, h, _dyn: 1 };
+    const o = b.collider = {kind,retail,x:0,y:0,w,h,_dyn:1};
     const fn=FURN[kind]||STREET[kind]||STREET.__fallback;
     fn(new Kit(b,w,h,o));
     b.origin(0, 0, 0);
     const g = b.finish('dyn:' + kind);
-    let src = null;
-    for (let i = 0; i < g.children.length; i++){
-      const ch = g.children[i];
-      if (ch.isMesh && ch.geometry && ch.geometry.attributes.position.count){
-        if (!src || ch.geometry.attributes.position.count > src.geometry.attributes.position.count) src = ch;
-      }
+    g.updateMatrixWorld(true);
+    const bounds=MeshKit.bounds(g,new THREE.Box3());
+    if(bounds.isEmpty())return null;
+    const {x:cx,y:cy,z:cz}=bounds.getCenter(new THREE.Vector3());
+    const half=bounds.getSize(new THREE.Vector3()).multiplyScalar(.5).clampScalar(.06,Infinity);
+    const center=new THREE.Matrix4().makeTranslation(-cx,-cy,-cz);
+    const instances=new FixtureInstances();
+    for(const child of g.children)if(child.isMesh){
+      if(!child.geometry.lods)child.material=mDyn;
+      instances.add(child,null,child.matrixWorld.premultiply(center));
     }
-    if (!src) return null;
-    const geo = src.geometry;
-    geo.computeBoundingBox();
-    const bb = geo.boundingBox;
-    const cx = (bb.min.x + bb.max.x) / 2;
-    const cy = (bb.min.y + bb.max.y) / 2;
-    const cz = (bb.min.z + bb.max.z) / 2;
-    geo.translate(-cx, -cy, -cz);
-    geo.computeBoundingBox();
-    geo.computeBoundingSphere();
-    const bx = geo.boundingBox;
-    return {
-      geo, collider:o, cx,cy,cz,
-      half: {
-        x: Math.max(0.06, (bx.max.x - bx.min.x) / 2),
-        y: Math.max(0.06, (bx.max.y - bx.min.y) / 2),
-        z: Math.max(0.06, (bx.max.z - bx.min.z) / 2)
-      },
-      w: w, h: h
-    };
+    return {instances,collider:o,cx,cy,cz,half,w,h};
   }
 
-  function ensureDynCat(cat,kind,w,h){
+  function ensureDynCat(cat,kind,w,h,retail){
     if (!state.scene) return null;
-    const id=kind+'@'+w+'x'+h;
+    const id=(retail?'market:':'')+kind+'@'+w+'x'+h;
     if(DYN.cats[id])return DYN.cats[id];
     // 同种同尺寸共用一批实例，保留原来的桌脚、沙发靠背和衣柜比例。
-    const exact=w>0 && w<=6 && h>0 && h<=6 && Object.keys(DYN.cats).length<40 &&
+    const exact=retail||w>0 && w<=6 && h>0 && h<=6 && Object.keys(DYN.cats).length<40 &&
       !!(STREET[kind]||FURN[kind]);
     const key=exact?id:cat;
     let C0 = DYN.cats[key];
     if (C0) return C0;
     const def = DYN_DEF[cat] || DYN_DEF.generic;
-    const tpl = exact?buildDynGeo(kind,w,h):buildDynGeo(def.kind,def.w,def.h);
-    if (!tpl) return null;
-    const mesh = new THREE.InstancedMesh(tpl.geo, mDyn, def.cap);
-    mesh.name = 'p3:dyn:' + key;
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.castShadow = false; mesh.receiveShadow = false;
-    mesh.frustumCulled = false;
-    initPoolMesh(mesh, def.cap);
-    state.scene.add(mesh);
-    C0 = { cat: cat, def: def, tpl: tpl, mesh: mesh, items: new Array(def.cap).fill(null), next: 0, dirty: false, colorDirty: false };
-    C0.exact=exact;
+    const template=exact?buildDynGeo(kind,w,h,retail):buildDynGeo(def.kind,def.w,def.h);
+    if(!template)return null;
+    const {instances,...tpl}=template;
+    const pool=instances.pool(state.scene,'p3:dyn:'+key,def.cap,initPoolMesh);
+    C0={tpl,pool,items:new Array(def.cap).fill(null),next:0,exact};
     DYN.cats[key] = C0;
     return C0;
   }
@@ -116,13 +95,9 @@ function looseFixtures(kit,state,CONTACT3,STREET,FURN){
     state.dynamics.detach(item);
     CONTACT3.removeMovable(item);
     const C0 = item.C0;
-    if (C0){
-      const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-      C0.mesh.setMatrixAt(item.slot, zero);
-      C0.items[item.slot] = null;
-      C0.dirty = true;
-      C0.mesh.instanceMatrix.needsUpdate = true;
-    }
+    C0.pool.move(item.slot,null);
+    C0.items[item.slot]=null;
+    if(!C0.items.some(Boolean))C0.pool.hide();
     const i = DYN.items.indexOf(item);
     if (i >= 0) DYN.items.splice(i, 1);
     if (item.o) DYN.byObj.delete(item.o);
@@ -138,6 +113,10 @@ function looseFixtures(kit,state,CONTACT3,STREET,FURN){
     if(best)dynRemove(best);
   }
 
+  function looseColor(char){
+    const k=1-char*.62;
+    return char?_c.setRGB(k,k*.94,k*.9):_c.setRGB(1,1,1);
+  }
   function dynSpawn(o, opts){
     opts = opts || {};
     if (!o || !state.scene) return null;
@@ -149,7 +128,7 @@ function looseFixtures(kit,state,CONTACT3,STREET,FURN){
     }
     const kind = o.kind || opts.kind || 'crate';
     const cat = opts.cat || dynCatOf(kind);
-    const C0 = ensureDynCat(cat,kind,Number(o.w)||1,Number(o.h)||1);
+    const C0 = ensureDynCat(cat,kind,Number(o.w)||1,Number(o.h)||1,marketModel(o));
     if (!C0) return null;
 
     let slot = -1;
@@ -197,7 +176,7 @@ function looseFixtures(kit,state,CONTACT3,STREET,FURN){
       half: { x: tpl.half.x * sx, y: tpl.half.y * syScale, z: tpl.half.z * sz },
       mode: opts.mode || 'phys',
       swayT: 0, swayAmp: opts.swayAmp || 0.18, yaw: yaw,
-      landed: false, char: 0, age: 0, dead: false
+      landed:false,char:o.charred||0,age:0,dead:false
     };
     if (item.mode === 'sway'){
       item.y = baseY + tpl.half.y * syScale;
@@ -213,15 +192,7 @@ function looseFixtures(kit,state,CONTACT3,STREET,FURN){
     _s.set(item.sx, item.sy, item.sz);
     _m4.compose(_p, item.q, _s);
     CONTACT3.movable(item,_m4);
-    C0.mesh.setMatrixAt(slot, _m4);
-    _c.setRGB(1, 1, 1);
-    C0.mesh.setColorAt(slot, _c);
-    C0.dirty = true;
-    C0.colorDirty = true;
-    C0.mesh.visible = true;
-    C0.mesh.count = C0.def.cap;
-    C0.mesh.instanceMatrix.needsUpdate = true;
-    if (C0.mesh.instanceColor) C0.mesh.instanceColor.needsUpdate = true;
+    C0.pool.move(slot,_m4,looseColor(item.char));
     return item;
   }
 
@@ -248,36 +219,12 @@ function looseFixtures(kit,state,CONTACT3,STREET,FURN){
         th.z=Math.max(0,it.y-supportY(it.q,it.half)-it.baseY);
         th.vx=it.vx*TILE;th.vy=it.vz*TILE;th.vz=it.vy;
       }
-      C0.mesh.setMatrixAt(it.slot, _m4);
-      C0.dirty = true;
-      if (it.char > 0){
-        const k = 1 - it.char * 0.62;
-        _c.setRGB(k, k * 0.94, k * 0.9);
-        C0.mesh.setColorAt(it.slot, _c);
-        C0.colorDirty = true;
-      }
-    }
-    for (const k in DYN.cats){
-      const C0 = DYN.cats[k];
-      if (!C0) continue;
-      if (C0.dirty) C0.mesh.instanceMatrix.needsUpdate = true;
-      if (C0.colorDirty && C0.mesh.instanceColor) C0.mesh.instanceColor.needsUpdate = true;
-      C0.dirty = false; C0.colorDirty = false;
-      C0.mesh.visible = C0.items.some(Boolean);
+      C0.pool.move(it.slot,_m4,it.char>0?looseColor(it.char):null);
     }
   }
 
   function dynClear(){
     for (let i = DYN.items.length - 1; i >= 0; i--) dynRemove(DYN.items[i]);
-    DYN.items.length = 0;
-    DYN.byObj = new WeakMap();
-
-    for (const k in DYN.cats){
-      const C0 = DYN.cats[k];
-      if (!C0) continue;
-      for (let i = 0; i < C0.items.length; i++) C0.items[i] = null;
-      initPoolMesh(C0.mesh, C0.def.cap);
-    }
   }
   return {spawn:dynSpawn,reset:dynClear,update:updateDyn};
 }

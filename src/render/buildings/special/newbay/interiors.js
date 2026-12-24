@@ -38,73 +38,121 @@ const BAY_INTERIORS=(()=>{
       }
     }
   }
+  function fitShop(k,l,i,c,style,high){
+    k.box(0,.007,0,6.43,.014,8.93,l===1?0x81766c:0xbc9c74);
+    k.box(0,high/2,-4.45,6.6,high,.16,metal);
+    k.box(0,high-.052,0,6.65,.1,9,milk);
+    for(const side of [-1,1]){
+      k.box(side*3.23,high/2,0,.14,high,9,0xe0d8c9);
+      k.box(side*1.94,high-.12,.2,.1,.036,7.38,lamp,'emit');
+      // Recessed retail displays flank the opening. Leave the centre clear
+      // from the gallery to the usable machine near the rear counter.
+      const u=side*2.29;
+      k.box(u,1.05,4.04,1.75,2.1,.086,c);
+      k.box(u,.31,4.32,1.75,.61,.57,c);
+      k.box(u,.1,4.613,1.75,.083,.036,metal);
+      k.box(u,1.989,4.35,1.75,.068,.49,oak);
+      k.box(u,1.94,4.37,1.56,.026,.18,lamp,'emit');
+      for(const a of [-.84,.84])k.box(u+a,1.11,4.34,.059,2.22,.59,oak);
+      if(!l&&i===0){
+        for(const a of [-.48,0,.48])plant(k,u+a,.61,4.32,.84);
+      }else racks(k,u,.677,4.34,1.61,i+(side+1),style);
+      if(l<2){
+        k.box(side*1.48,.433,1,.86,.85,3.25,c);
+        k.box(side*1.48,.89,1,.92,.068,3.3,ash);
+        for(let a=-3;a<=3;a++){
+          const f=(a+3+i)%3;
+          k.box(side*1.48,1.081,1+a*.396,.46,.31,.28,[milk,brass,metal][f]);
+          k.box(side*1.48,1.167,1.146+a*.396,.33,.056,.016,c);
+        }
+      }else{
+        k.box(side*1.34,.23,1,.49,.46,.5,oak);
+        k.box(side*1.34,.49,1,.58,.085,.58,c);
+        k.box(side*1.6,.712,1,.085,.46,.56,c);
+      }
+    }
+    if(l===2){
+      k.cyl(0,.42,1,.12,.84,metal);
+      k.cyl(0,.87,1,.75,.08,ash);
+      for(const a of [-.38,.38])k.cyl(a,.943,1,.19,.073,milk);
+    }
+    k.box(0,.53,-2.68,4.23,1.03,1.16,c);
+    k.box(0,1.076,-2.68,4.31,.076,1.23,ash);
+    for(const side of [-1,1]){
+      racks(k,side*1.67,1.13,-3.93,1.91,i,style);
+      k.box(side*1.6,1.29,-2.46,.59,.35,.071,metal);
+      k.box(side*1.6,1.304,-2.417,.49,.23,.025,0x74c9b7,'emit');
+    }
+    for(const side of [-1,1])k.box(side*1.4,1.067,4.625,.043,2.13,.044,lamp,'emit');
+    k.box(0,.012,4.16,2.65,.018,.6,metal);
+    k.box(0,.025,4.411,2.62,.012,.043,brass);
+  }
+
+  // 湾角便利的橱窗、岛台和收银区沿原商铺坐标陈列。所有商品共用一批模型。
+  function fitMarket(k,high){
+    const set=new FixtureInstances();
+    const place=(id,u,y,v,w=1,h=1,d=1,yaw=0)=>set.place(id,u,y,v,w,h,d,yaw,k.matrix);
+    const rack=(u,y,v,length,depth,scale,seed)=>{
+      stockRack((id,x,h,z,sx=1,sy=1,sz=1)=>place(id,u+x,y+h*scale,v+z,sx,sy*scale,sz),
+        length,depth,1,seed,false);
+    };
+    for(let i=-1;i<=1;i++)for(let j=-1.5;j<2;j++){
+      place('tile',i*6.43/3,0,j*8.93/4,6.43/6,1,8.93/8);
+    }
+    place('ceramic',0,0,-4.45);
+    k.box(0,high-.052,0,6.65,.1,9,milk);
+    for(const s of [-1,1]){
+      const turn=-s*pi*.5;
+      place('ceramic',s*3.23,0,0,9/6.6,1,.875,turn);
+      for(let j=-1.5;j<2;j++)place('fixture',1.94*s,high-.14,.2+j*1.85,1,1,1,turn);
+      place('offer',s*3.135,1.69,1,1.28,1.28,1,turn);
+      // 橱窗第一层货板仍在 0.677 m，玻璃和柱脚全部留在原来的壁龛内。
+      const u=2.29*s;
+      k.box(u,1.05,4.04,1.75,2.1,.086,0x156451);
+      k.box(u,.237,4.32,1.75,.456,.57,0x156451);
+      rack(u,.464,4.34,1.61,.494,.71,s+1);
+      k.glass(u,1.053,4.599,1.72,2.09,0xb8d8df);
+      for(const dx of [-.84,.84])k.box(u+dx,1.11,4.34,.059,2.22,.59,oak);
+      for(const j of [-1,1])place('island',s*1.48,.014,1+j*.825,1,1,1,turn);
+      const goods=['juice','soda','milk','peach','oats','sardine'];
+      for(let a=-3;a<=3;a++)for(let b=-1;b<=1;b++){
+        const id=goods[(a+2*b+s+6)%6];
+        place(id,1.48*s+.21*b,.934,1+a*.396,1.22,1.22,1.22,turn);
+      }
+      rack(1.67*s,.014,-3.93,1.91,.36,1.32,s+3);
+      place('till',1.6*s,1.115,-2.46,1.24,1,1);
+    }
+    place('checkout',0,.014,-2.68,4.31/2.88,1.115,1.23/.83);
+    place('shopDoor',0,.014,4.55);
+    place('welcome',0,.014,4.11);
+    set.finish(k.root);
+  }
+
   function shop(k,l,i,solid){
-    const {x,z,s,style:[name,en,c]}=store(l,i),y=newBayFrame.heights[l+2]+(l?0:.038);
+    const {x,z,s,style:[name,en,c],market}=store(l,i),y=newBayFrame.heights[l+2]+(l?0:.038);
     const high=l===2?2.54:3.16;
     const style=l===1||!l&&i===2?'cover':l===2||i===3?'bakery':'box';
     const block=(u,v,w,d,h)=>solid(ox-x-s*v,y+h/2,oz-z+s*u,d,h,w);
     k.at(x,y,z,s*pi/2,()=>{
-      k.box(0,.007,0,6.43,.014,8.93,l===1?0x81766c:0xbc9c74);
-      k.box(0,high/2,-4.45,6.6,high,.16,metal);
-      k.box(0,high-.052,0,6.65,.1,9,milk);
+      const updated=market&&!Tide.prefs.classicModels;
+      if(updated)fitMarket(k,high);
+      else fitShop(k,l,i,c,style,high);
       block(0,-4.45,6.6,.16,high);
       for(const side of [-1,1]){
-        k.box(side*3.23,high/2,0,.14,high,9,0xe0d8c9);
         block(side*3.23,0,.14,9,high);
-        k.box(side*1.94,high-.12,.2,.1,.036,7.38,lamp,'emit');
-        // Recessed retail displays flank the opening. Leave the centre clear
-        // from the gallery to the usable machine near the rear counter.
-        const u=side*2.29;
-        k.box(u,1.05,4.04,1.75,2.1,.086,c);
-        k.box(u,.31,4.32,1.75,.61,.57,c);
-        k.box(u,.1,4.613,1.75,.083,.036,metal);
-        k.box(u,1.989,4.35,1.75,.068,.49,oak);
-        k.box(u,1.94,4.37,1.56,.026,.18,lamp,'emit');
-        for(const a of [-.84,.84])k.box(u+a,1.11,4.34,.059,2.22,.59,oak);
-        if(!l&&i===0){
-          for(const a of [-.48,0,.48])plant(k,u+a,.61,4.32,.84);
-        }else racks(k,u,.677,4.34,1.61,i+(side+1),style);
-        block(u,4.325,1.76,.61,2.21);
-        if(l<2){
-          k.box(side*1.48,.433,1,.86,.85,3.25,c);
-          k.box(side*1.48,.89,1,.92,.068,3.3,ash);
-          for(let a=-3;a<=3;a++){
-            const f=(a+3+i)%3;
-            k.box(side*1.48,1.081,1+a*.396,.46,.31,.28,[milk,brass,metal][f]);
-            k.box(side*1.48,1.167,1.146+a*.396,.33,.056,.016,c);
-          }
-          block(side*1.48,1,.92,3.3,1.24);
-        }else{
-          k.box(side*1.34,.23,1,.49,.46,.5,oak);
-          k.box(side*1.34,.49,1,.58,.085,.58,c);
-          k.box(side*1.6,.712,1,.085,.46,.56,c);
-          block(side*1.34,1,.63,.6,.94);
-        }
+        block(side*2.29,4.325,1.76,.61,2.21);
+        if(l<2)block(side*1.48,1,.92,3.3,1.24);
+        else block(side*1.34,1,.63,.6,.94);
       }
-      if(l===2){
-        k.cyl(0,.42,1,.12,.84,metal);
-        k.cyl(0,.87,1,.75,.08,ash);
-        block(0,1,1.5,1.5,.91);
-        for(const a of [-.38,.38])k.cyl(a,.943,1,.19,.073,milk);
-      }
-      k.box(0,.53,-2.68,4.23,1.03,1.16,c);
-      k.box(0,1.076,-2.68,4.31,.076,1.23,ash);
+      if(l===2)block(0,1,1.5,1.5,.91);
       block(0,-2.68,4.31,1.23,1.12);
-      for(const side of [-1,1]){
-        racks(k,side*1.67,1.13,-3.93,1.91,i,style);
-        k.box(side*1.6,1.29,-2.46,.59,.35,.071,metal);
-        k.box(side*1.6,1.304,-2.417,.49,.23,.025,0x74c9b7,'emit');
-      }
       k.box(0,(high+2.1)/2,4.38,6.64,high-2.1,.54,c);
       const top=l===2?2.325:2.61;
       k.box(0,top,4.683,3.38,l===2?.43:.67,.091,metal);
       k.sign(0,top,4.741,3.25,l===2?.397:.604,name,l===2?'':en,0,'#173841','#fff3d5');
       for(const side of [-1,1]){
         k.box(side*2.44,top,4.675,1.26,.033,.036,lamp,'emit');
-        k.box(side*1.4,1.067,4.625,.043,2.13,.044,lamp,'emit');
       }
-      k.box(0,.012,4.16,2.65,.018,.6,metal);
-      k.box(0,.025,4.411,2.62,.012,.043,brass);
     });
     rear(k,l,i,solid);
     if(i%3!==1)return;

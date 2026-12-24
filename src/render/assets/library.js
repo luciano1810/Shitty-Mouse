@@ -50,7 +50,7 @@ function modelLibrary(library){
     const geometry=decode(levels[0]);
     geometry.name=id;
     geometry.lods=levels.map((level,i)=>({pixels:level.pixels,geometry:i?decode(level):geometry}));
-    const item={geometry,material:slots,piece,pivot,boxes};
+    const item={name:id,geometry,material:slots,piece,pivot,boxes,castShadow:true,receiveShadow:true};
     models.set(id,item);
     return item;
   }

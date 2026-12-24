@@ -34,7 +34,7 @@ function roomFurniture({Batch,finishBatch},OldFixtures,CONTACT3,{dedicated,build
       const w = Math.max(1, o.w || 1), h = Math.max(1, o.h || 1);
       const streetModel=streetModels[o.kind],kind=o.kind==='planter'?'plantbig':o.kind;
       if(!dedicated(o) && (streetModel || OldFixtures.has(kind))){
-        const retail=plan.program==='retail'&&kind==='shelf'&&!Tide.prefs.classicModels;
+        const retail=plan.program==='retail'&&(kind==='shelf'||kind==='freezer')&&!Tide.prefs.classicModels;
         const template=furnitureTemplate(kind,w,h,streetModel,retail);
         const x=o.seatX??o.centerX??o.x+w/2,z=o.seatZ??o.centerZ??o.y+h/2;
         const model=template.userData.bake.collider;
@@ -71,9 +71,10 @@ function roomFurniture({Batch,finishBatch},OldFixtures,CONTACT3,{dedicated,build
         }
       });
     }
-    yield* instances.build(group);
+    yield* instances.build(group,false,owned);
     for(const o of plan.objs)if(o.fragments?.length){
       o.roomBounds=CONTACT3.bounds(o);
+      if(o.kind==='shelf')OldFixtures.bindDrawer(o);
       if(o.dent)CITYPARTS.deform(o,o.dent,1-o.hp/o.maxHp,true);
     }
     return group;

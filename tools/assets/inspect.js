@@ -6,6 +6,13 @@
   let count=0,stage,plan,target,materials,night;
   const lens=new THREE.PerspectiveCamera(42,1.6,.02,150);
   function expect(ok,what){if(ok)count++;else errors.push(what);}
+  function backdrop(){
+    stage=new THREE.Scene();
+    for(const [x,y,z,w,h,d,color] of [[1,-.06,0,50,.12,50,0xdbcfb6],[1,3,-.4,50,6,.1,0x859896]]){
+      const box=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color}));
+      box.position.set(x,y,z);box.receiveShadow=true;stage.add(box);
+    }
+  }
   function build(retail){
     const kit=interiorKit(CONTACT3,OldFixtures.kit.partFinish);
     const room=roomFurniture(kit,OldFixtures,CONTACT3,roomProps(kit));
@@ -14,12 +21,8 @@
     const build=room.buildFurnitureSteps(plan,{geos:[],texs:[],mats:[]});
     let step;
     do step=build.next();while(!step.done);
-    stage=new THREE.Scene();
+    backdrop();
     stage.add(step.value);
-    for(const [x,y,z,w,h,d,color] of [[1,-.06,0,50,.12,50,0xdbcfb6],[1,3,-.4,50,6,.1,0x859896]]){
-      const box=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color}));
-      box.position.set(x,y,z);box.receiveShadow=true;stage.add(box);
-    }
     target=step.value.getObjectByName('rack');
     if(!retail)return;
     materials=target.material.map(m=>({m,map:m.map,core:{...m.tideSurface}}));
@@ -31,16 +34,66 @@
     expect(target.count===2&&target.geometry.groups.length>=3,'one instanced frame with multiple material slots');
     const key=o=>o.fragments.map(f=>Array.from(fragmentBuffer(f)).join(',')).join('/');
     const original=key(a),neighbour=key(b);
+    const jar=a.fragments.find(f=>f.geometry?.name==='berry');
+    const drawer=OldFixtures.anim(a),z=fragmentBuffer(jar)[14];
+    drawer.set(1);
+    expect(Math.abs(fragmentBuffer(jar)[14]-z-.354)<.0001&&key(b)===neighbour,'pull a single product, retaining its neighbour');
+    drawer.set(0);
+    expect(Math.abs(fragmentBuffer(jar)[14]-z)<.0001,'release the product back into its own slot');
     expect(CITYPARTS.extractShards(a).length>1,'shards from the loaded geometry');
     CITYPARTS.deform(a,{x:1,y:1,z:.5,dx:1,dz:0},.7,true);
     expect(key(a)!==original&&key(b)===neighbour,'dent confined to the struck shelf');
+    drawer.set(.5);
     CITYPARTS.remove(a,true);
+    drawer.set(0);
     expect(a.fragments.every(f=>!fragmentBuffer(f).some(Boolean))&&!blocked(1)&&blocked(4)&&key(b)===neighbour,
       'all parts vanish, neighbour retains its contents and contact');
     build(true);
     expect(key(plan.objs[0])===original&&blocked(1),'fresh room restores intact geometry from the shared template');
   }
+  function groceries(){
+    backdrop();
+    const cold=OldFixtures.template('freezer',4,1,false,true);
+    const counter=OldFixtures.template('counter2',3,1,false,true);
+    cold.position.set(0,0,.48);counter.position.set(-.33,0,2.7);
+    stage.add(cold,counter);
+    lens.position.set(2.6,2.1,4.97);
+    lens.lookAt(0,.63,1.83);
+    expect(cold.getObjectByName('iceBox')&&counter.getObjectByName('till'),'cold case and checkout from old-town recipes');
+  }
+  let solids;
+  function storefront(name){
+    const original=name==='store-old',outside=name==='store';
+    const frames=[],l=0,i=4;
+    const {s,x,z}=newBayShops.store(l,i);
+    const y=newBayFrame.heights[l+2]+.038;
+    stage=new THREE.Scene();
+    const k=new TIDE_KIT.Kit(stage,0);
+    Tide.prefs.classicModels=original;
+    BAY_INTERIORS.shop(k,l,i,(...args)=>frames.push(args));
+    Tide.prefs.classicModels=false;
+    k.finish();
+    if(original)solids=JSON.stringify(frames);
+    else expect(JSON.stringify(frames)===solids,'shop window, aisle and vending device clearance unchanged');
+    const local=(u,h,v)=>new THREE.Vector3(x+s*v,y+h,z-s*u);
+    lens.position.copy(outside?local(-1.39,1.53,10.49):local(.35,1.43,4.86));
+    lens.lookAt(outside?local(.13,1.59,4.41):local(0,1.02,-.56));
+  }
+  function windowDisplay(){
+    const b=CITY3D.getBuilding(TIDE_MARINA_FORM.id);
+    const p=RoomDamage.roomPlan(FloorPlans.generate(b,0));
+    stage=new THREE.Scene();
+    stage.add(CI3.build(b,p).group);
+    const glass=[...p.panels.values()].find(o=>o.fragments.some(f=>f.geometry?.name==='glider'));
+    const x=glass.tx+.5,z=glass.tz+.5;
+    lens.position.set(x+.6,p.floorY+1.34,z+2.78);
+    lens.lookAt(x,p.floorY+1.07,z);
+    expect(glass.fragments.some(f=>f.geometry?.name==='paneRail'),'vitrine hardware belongs to the transparent panel');
+  }
   function sample(name){
+    if(name==='groceries')return groceries();
+    if(name.startsWith('store'))return storefront(name);
+    if(name==='vitrine')return windowDisplay();
     if(name==='shelf-old'||name==='shelf')build(name==='shelf');
     if(name==='slots'){
       expect(target._tideBatch.length===target.geometry.groups.length&&

@@ -252,30 +252,30 @@ function makeSupermarket(g,building){
   carve(g,left,top,iw,1,'a');
   carve(g,left,by1-1,iw,1,'a');
   carve(g,mid,cashY-1,4,3,'a');
-  addHouseProp('freezer',left+2,top,{w:iw-4,h:1,
+  addMarketProp('freezer',left+2,top,{w:iw-4,h:1,
     src:'fresh'+tag,stock:22,loot:['milk','milk','cheese','glow']});
   // 更深的地块保留水产与肉类柜台，日配冷柜只在额外留足侧向通道时出现。
   if(Math.round(ih*.22)>=3){
-    addHouseProp('counter2',left+1,top+2,{w:3,h:1,src:'fish'+tag});
-    if(left+6<bx1)addHouseProp('counter2',left+6,top+2,{w:3,h:1,src:'meat'+tag});
+    addMarketProp('counter2',left+1,top+2,{w:3,h:1,src:'fish'+tag});
+    if(left+6<bx1)addMarketProp('counter2',left+6,top+2,{w:3,h:1,src:'meat'+tag});
   }
   const dairy=iw>=14&&ih>=8, shelfDepth=Math.max(2,Math.min(4,ih-6));
   const shelfY=cashY-shelfDepth-1;
   for(let i=0;i<2;i++){
     // 货架开口朝东，货物抽出后仍可从另一侧绕行。
-    addHouseProp('shelf',left+i*3,shelfY,{w:1,h:shelfDepth,
+    addMarketProp('shelf',left+i*3,shelfY,{w:1,h:shelfDepth,
       src:'shelfL'+tag+'_'+i,stock:12,
       loot:['cheese','milk','chili','glow','cheese','milk']});
-    addHouseProp('shelf',right-4-(dairy?2:0)+i*3,shelfY,{w:1,h:shelfDepth,
+    addMarketProp('shelf',right-4-(dairy?2:0)+i*3,shelfY,{w:1,h:shelfDepth,
       src:'shelfR'+tag+'_'+i,stock:12,
       loot:['cheese','chili','milk','glow','milk','cheese']});
   }
-  if(dairy)addHouseProp('freezer',right,shelfY,{w:1,h:shelfDepth,
+  if(dairy)addMarketProp('freezer',right,shelfY,{w:1,h:shelfDepth,
     src:'dairy'+tag,stock:16,loot:['milk','milk','cheese']});
 
   // 收银岛靠两侧，长台和快捷台之间各有一条结账通道，中间保持四米净宽。
   for(const [x,width] of [[left,2],[left+3,1],[right-3,1],[right-1,2]])
-    addHouseProp('counter2',x,cashY,{w:width,h:1});
+    addMarketProp('counter2',x,cashY,{w:width,h:1});
   for(const x of [left,left+1,right-1,right]){
     addProp('cart',x,by1-1,1,1,{floorCh:'a'});
     addProp('crate',x,top,1,1,{breakable:true,hp:4,floorCh:'a'});
@@ -330,14 +330,14 @@ function makeMall(g,building){
   for(const [i,[lx,rx,y]] of stands.entries()){
     const sourceRow=by0+2+i*2;
     for(const [side,x] of [['L',lx],['R',rx]])
-      addHouseProp('shelf',x,y,{w:4,h:1,src:'mall'+side+bi+bj+'_'+sourceRow,
+      addMarketProp('shelf',x,y,{w:4,h:1,src:'mall'+side+bi+bj+'_'+sourceRow,
         stock:9,loot:['cheese','milk','glow','chili']});
   }
-  addHouseProp('freezer',left+1,top,{w:10,h:1,src:'mallFreeze'+bi+bj,stock:18});
+  addMarketProp('freezer',left+1,top,{w:10,h:1,src:'mallFreeze'+bi+bj,stock:18});
 
   // 两个四米主入口向内保留三米过厅，收银台分布在门洞两侧。
   for(const x of [left,left+4,left+11,right-12,right-5,right-1])
-    addHouseProp('counter2',x,by1-2,{w:2,h:1});
+    addMarketProp('counter2',x,by1-2,{w:2,h:1});
 
   // 门口广场：花坛、长椅、树、垃圾桶
   const py = by1 + 1;
@@ -353,6 +353,10 @@ function makeMall(g,building){
   addProp('lamp', midX, py);
 }
 
+function addMarketProp(kind,x,z,options){
+  addHouseProp(kind,x,z,{...options,retail:true});
+}
+
 /* 在房子里放东西（自动记录地面类型，打烂后能还原） */
 function addHouseProp(kind, tx, ty, extra){
   const o = Object.assign({
@@ -361,7 +365,6 @@ function addHouseProp(kind, tx, ty, extra){
     hp: 4, maxHp: 4, broken:false
   }, extra || {});
   if (o.breakable){ o.hp = o.hp || 4; o.maxHp = o.hp; }
-  o.floor = G && G.floor !== undefined ? 0 : 0;
 
   const g = CURRENT_GRID;
   const cx = clamp(tx, 1, COLS-2), cy = clamp(ty, 1, ROWS-2);

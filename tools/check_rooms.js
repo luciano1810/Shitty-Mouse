@@ -42,6 +42,11 @@
   trip.index=trip.path.length;trip.seat.occupied=true;
   const marina=TIDE_MARINA_FORM.id;
   const port=enter(marina);
+  const [paneKey,pane]=[...port.plan.panels].find(([,p])=>p.fragments.some(f=>f.geometry?.name==='glider'));
+  const atPane=plan=>CONTACT3.roomBlocked(plan,pane.tx+.5,pane.tz+.5,.08);
+  assert.ok(atPane(port.plan)&&CITYDAMAGE.roomWall(pane.tx,pane.tz,9));
+  assert.ok(!atPane(port.plan)&&pane.fragments.every(f=>!fragmentBuffer(f).some(Boolean)),
+    '橱窗、把手和玻璃隔断跟着同一格退场');
   Encounters.update(.016);
   const gathering=WorldEncounters.debugSpawn('indoor_boss_ppt',{x:rat.x+6*TILE,y:rat.y});
   const audience=G.npcs;
@@ -63,6 +68,7 @@
     ItemStore.searchable(stock)&&stock.stock===before-1&&SOURCES.filter(s=>s.key===stock.key).length===1);
   assert.ok(fresh.plan.slots[remove.slot].broken&&!SOURCES.some(s=>s.key===remove.key));
   const hall=enter(marina);
+  assert.ok(!hall.plan.panels.has(paneKey)&&!atPane(hall.plan),'重建后橱窗和碰撞体不得重生');
   assert.ok(hall.built!==port.built&&G.npcs.filter(n=>n===passenger).length===1);
   const bench=passenger.post.seat.obj;
   assert.ok(hall.plan.objs.includes(bench)&&!npcSeatBroken(passenger));

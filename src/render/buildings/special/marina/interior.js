@@ -151,17 +151,20 @@ function marinaInterior({contacts,destroyed,ferry,garden,market}){
         const a=Math.max(base+i,limit[0]),b=Math.min(base+i+1,limit[1]);
         if(b-a<.004||openings.some(([s,w])=>i>=s&&i<s+w))continue;
         const tx=p.x0+x+(v?0:i),tz=p.y0+z+(v?i:0),u=(a+b)/2,w=b-a;
+        if(p.grid[tz-p.y0][tx-p.x0]!=='#')continue;
         batch.partition=PartIndex.recordPanel(p,tx,tz,false);
         if(material==='stone'){
           box(p.work?0xccc8bd:0xe1d6c3,u,ceiling/2,w,ceiling,.118,'plaster');
           box(0x6a6159,u,.078,w,.14,.131,'stone');
         }else{
           const top=material==='shop'?2.23:2.4;
-          box(blue,u,(top+.111)/2,w,top-.111,.048,'glass');
+          if(Tide.prefs.classicModels)box(blue,u,(top+.111)/2,w,top-.111,.048,'glass');
+          else batch.glass(p.x0+(v?axis:u),(top+.111)/2,p.y0+(v?u:axis),w,top-.111,.048,blue,v);
           box(metal,u,.065,w,.126,.123,'metal');
           box(p.work?0x4d656e:0x473c35,u,(top+ceiling)/2,w,ceiling-top,.118,'metal');
           if(i%2===0||i===n-1)box(metal,a+.019,top/2,.038,top,.088,'metal');
-          box(p.work?0xcddeeb:brass,u,1.14,w,.024,.061,p.work?'glass':'metal');
+          if(p.work||Tide.prefs.classicModels)box(p.work?0xcddeeb:brass,u,1.14,w,.024,.061,p.work?'glass':'metal');
+          else batch.model('paneRail',p.x0+(v?axis:u),1.14,p.y0+(v?u:axis),w,1,1,v?Math.PI*.5:0);
         }
         market.partition(p,batch,detail,v,axis,u,w,material==='shop');
         batch.partition=null;

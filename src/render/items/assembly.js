@@ -44,6 +44,7 @@ function fixtureAssembly(kit,state,CONTACT3,recipes,hinges,lights,trees){
       if(!draw)continue;
       const {x,z,w,h}=fixtureCenter(o);
       bake.origin(x,0,z+setBack(o.kind,h,w)).beginObj(o);
+      if(o.retail)o.fragments=[];
       emitters.delete(o);
       const flip=o.flip&&(o.kind==='sofa'||o.kind==='chair'||o.kind==='armchair');
       draw(new Kit(flip?reverseSeat:bake,w,h,o));
@@ -58,8 +59,7 @@ function fixtureAssembly(kit,state,CONTACT3,recipes,hinges,lights,trees){
 
   function template(kind,w,h,streetModel,retail=false){
     const bake=new Bake(),draw=streetModel?STREET[kind]:FURN[kind];
-    bake.retail=retail;
-    const obj=bake.collider={kind,x:-w/2,y:-h/2,w,h};
+    const obj=bake.collider={kind,retail,x:-w/2,y:-h/2,w,h};
     bake.origin(0,0,streetModel?0:setBack(kind,h,w));
     (draw||STREET.__fallback)(new Kit(bake,w,h,obj));
     const group=bake.finish((streetModel?'prop:':'furn:')+kind);

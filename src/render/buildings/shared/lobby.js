@@ -1,4 +1,4 @@
-function lobbyView(group,plan,owned,release,lights,animate,furniture){
+function lobbyView(group,plan,owned,release,lights,animate){
   group.userData.lights=lights;
   group.userData.plan=plan;
   const shell=plan.lift&&group.getObjectByName('ci3:lift-shell');
@@ -18,8 +18,6 @@ function lobbyView(group,plan,owned,release,lights,animate,furniture){
       disposed=true;
       group.removeFromParent();
       if(plan.sectionCuts)BuildingCuts.release(plan.sectionCuts);
-      // 模板由所有房间复用，实例矩阵只属于本楼层。
-      if(furniture)for(const mesh of furniture.children)if(mesh.isInstancedMesh)mesh.dispose();
       release(owned);
     }
   };

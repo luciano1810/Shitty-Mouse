@@ -70,10 +70,6 @@ function furnitureModels(kit,CONTACT3){
         lo[0]+b.oy,hi[0]+b.oy,0,true);
     }
   }
-  function shelfSlots(L){
-    const n=Math.max(3,Math.min(18,Math.floor((L-.08)/.244)));
-    return {n,slot:Math.floor(n*.36),at:i=>(i+.5-n/2)*(L-.112)/n};
-  }
   // 木材色差只烘入顶点，楼梯和楼板仍共用原来的木纹批次。
   const stairWood={fin:'wood'},stairMetal={fin:'metal'};
   function stairTimber(K,base,i){
@@ -84,10 +80,10 @@ function furnitureModels(kit,CONTACT3){
   seatingModels({C, FURN, PI, book, chair, lampShade, mug, shadowAlong});
   decorModels({C, FURN, PI, lampShade, roundProfile});
   kitchenModels({C, FURN, PI, cabinetWidth, emitter, fridgeSize, shadowAlong});
-  shopModels({C, FURN, dim, shelfSlots});
+  shopModels({C, FURN, dim});
   bathModels({C, CONTACT3, FURN, PI});
   storageModels({C, FURN, PI, emitter, roundProfile, shadowAlong});
   passagesModels({C, FURN, PI, dim, emitter, stairMetal, stairTimber, stairWood});
   householdModels({C, CONTACT3, FURN, PI, shadowAlong});
-  return {FURN,fridgeSize,cabinetWidth,setBack,shelfSlots,emitters,placeEmitter};
+  return {FURN,fridgeSize,cabinetWidth,setBack,emitters,placeEmitter};
 }

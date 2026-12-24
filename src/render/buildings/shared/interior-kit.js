@@ -99,10 +99,20 @@ function interiorKit(CONTACT3,partFinish){
     this.add(ensureGeo().plane, color, fin || 'rough', x, y, z, rx || 0, ry || 0, 0, pw, ph, 1);
   };
 
+  // 单张双面玻璃只混合一次，实体仍使用有厚度的墙板。
+  Batch.prototype.glass=function(x,y,z,w,h,depth,color,vertical){
+    this.plane(color,w,h,x,y,z,0,vertical?Math.PI*.5:0,'glass');
+    CONTACT3.wall(this.shellPlan,x,y,z,vertical?depth:w,h,vertical?w:depth,0,this.partition);
+  };
+  Batch.prototype.model=function(id,x,y,z,sx=1,sy=1,sz=1,yaw=0){
+    (this.instances??=new FixtureInstances()).place(id,x,y,z,sx,sy,sz,yaw,null,this.collider||this.partition);
+  };
+
   function finishBatch(batch, name, owned){
     const mats = ensureMats();
     const group = new THREE.Group();
     group.name = name;
+    batch.instances?.finish(group,false,owned);
     for (const k in batch.b){
       const b = batch.b[k];
       if (!b.pos.length) continue;
@@ -123,7 +133,7 @@ function interiorKit(CONTACT3,partFinish){
   }
   const {blend:mixHex,shade}=ColorHex;
   function release(owned){
-    for(const list of [owned.texs,owned.mats,owned.geos])for(const resource of list)resource.dispose();
+    for(const list of [owned.texs,owned.mats,owned.geos,owned.instances||[]])for(const resource of list)resource.dispose();
   }
   return {Batch,finishBatch,ensureGeo,ensureMats,C,mixHex,shade,release};
 }

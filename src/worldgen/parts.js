@@ -10,8 +10,13 @@ const PartIndex = (() => {
     return {type,family,fragments:[],broken:false};
   }
   function recordPanel(plan,tx,tz,outer,broken=false){
-    const panel={panel:true,tx,tz,outer,broken,fragments:[]};
-    plan.panels.set(tx+','+tz,panel);
+    const key=tx+','+tz;
+    // 相交的两段隔墙可能共用一格，所有压条和玻璃都要归到这同一块墙板。
+    let panel=plan.panels.get(key);
+    if(!panel){
+      panel={panel:true,tx,tz,outer,broken,fragments:[]};
+      plan.panels.set(key,panel);
+    }
     return panel;
   }
   function frame(o,fn,ctx,args){

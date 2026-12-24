@@ -14,7 +14,7 @@ const newBayShops=(()=>{
   ];
   function store(l,i){
     const s=i<3?-1:1, x=ox-s*(i%3===1?25:19), z=oz+8*(1-i%3);
-    return {s,x,z,style:tenants[l][i]};
+    return {s,x,z,style:tenants[l][i],market:l===0&&i===4};
   }
   function devices(plan){
     const l=plan.level-2;

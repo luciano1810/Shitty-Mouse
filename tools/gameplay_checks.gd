@@ -76,14 +76,18 @@ func tick(extra=[],frames=1):
 			events.push_front(feedback)
 		read_state(runtime.tick(frame_time,JSON.stringify(events)))
 
+func save_frame(label: String, frames:=1):
+	if capture:
+		for _i in frames:
+			await RenderingServer.frame_post_draw
+		var img=root.get_texture().get_image()
+		expect(img.save_png(capture.path_join(label+".png"))==OK,"capture "+label)
+
 func sample(label: String):
 	ui.queue_redraw()
 	await process_frame
 	await process_frame
-	if capture:
-		await RenderingServer.frame_post_draw
-		var img=root.get_texture().get_image()
-		expect(img.save_png(capture.path_join(label+".png"))==OK,"capture "+label)
+	await save_frame(label)
 	expect(not ui.hit_zones.is_empty() or info.mode=="play","interactive "+label)
 	if ui.panel=="badges":
 		expect(not ui.hit_zones.any(func(z):return z.action[0] in ["book_tab","task_pin","map"]),"no journal or map controls in "+label)
@@ -303,12 +307,11 @@ func run_checks():
 		ui.visible=false
 		for shot in ["shelf-old","shelf","shelf-night","detail","detail-again","detail-no-color","detail-no-normal","detail-no-roughness","detail-no-ao","detail-cel"]:
 			tick([["inspect",shot]],2)
-			if capture:
-				for i in 12:
-					await RenderingServer.frame_post_draw
-				var img=root.get_texture().get_image()
-				expect(img.save_png(capture.path_join(shot+".png"))==OK,shot)
+			await save_frame(shot,12)
 		tick([["inspect","slots"]])
+		for shot in ["groceries","store-old","store-inside","store","vitrine"]:
+			tick([["inspect",shot]],2)
+			await save_frame(shot,12)
 		await finish_checks(info.check.count)
 		return
 	if args.has("--newbay"):

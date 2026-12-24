@@ -55,7 +55,7 @@ const AssetDamage=(()=>{
     });
     // 机位停用会从活动物件中移走整个客舱。岗位和库存始终按生成时的序号查找。
     p.slots=p.objs;
-    for(let z=1;z<p.h-1;z++)for(let x=1;x<p.w-1;x++)
+    for(let z=0;z<p.h;z++)for(let x=0;x<p.w;x++)
       if(p.grid[z][x]==='#' && lost.has(prefix+'wall:'+(p.x0+x)+','+(p.y0+z)))p.grid[z][x]='x';
     return p;
   }

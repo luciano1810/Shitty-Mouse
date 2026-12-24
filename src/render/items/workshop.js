@@ -261,16 +261,21 @@ function propWorkshop(CONTACT3){
   };
   const proxy=new THREE.Matrix4();
   Bake.prototype.model=function(id,x,y,z,yaw,sx,sy,sz){
-    const mesh=MarketModels.mesh(id);
-    mesh.position.set(this.ox+x,this.oy+y,this.oz+z);
-    mesh.rotation.y=yaw;
-    mesh.scale.set(sx,sy,sz);
-    mesh.updateMatrix();
-    for(const [u,v,w,a,b,c] of MarketModels.model(id).boxes){
-      proxy.makeScale(a,b,c).setPosition(u,v,w).premultiply(mesh.matrix);
+    const source=MarketModels.model(id);
+    const matrix=_m4.makeRotationY(yaw).scale(_s.set(sx,sy,sz))
+      .setPosition(this.ox+x,this.oy+y,this.oz+z);
+    for(const [u,v,w,a,b,c] of source.boxes){
+      proxy.makeScale(a,b,c).setPosition(u,v,w).premultiply(matrix);
       CONTACT3.capture(this._cur||this.collider,proxy);
     }
-    (this.models??=[]).push(mesh);
+    if(this._cur){
+      (this.instances??=new FixtureInstances()).add(source,this._cur,matrix);
+    }else{
+      const mesh=MarketModels.mesh(id);
+      mesh.matrixAutoUpdate=false;
+      mesh.matrix.copy(matrix);
+      (this.models??=[]).push(mesh);
+    }
   };
   Bake.prototype.addGlow = function(x, y, z, color, size){
     this.glow.push({ x: x, y: y, z: z, c: color, s: size || 2.2 });
@@ -352,6 +357,10 @@ function propWorkshop(CONTACT3){
     group.userData.hiddenRanges = new Map();
     group.userData.bake = this;
     if(this.models)group.add(...this.models);
+    if(this.instances){
+      this.instances.finish(group,true);
+      this.instances=null;
+    }
     for (const k in FIN){
       const b = this.b[k];
       if (!b.pos.length) continue;
@@ -504,7 +513,8 @@ function propWorkshop(CONTACT3){
       if(!it.hidden)hideRange(group,it.key);
       overhangs.splice(i,1);
     }
-    return hideRange(group,owner);
+    CITYPARTS.clear(owner);
+    return hideRange(group,owner)||!!owner.fragments?.length;
   }
   function hideRange(group, key){
     if (!group || !key) return false;
@@ -578,10 +588,14 @@ function propWorkshop(CONTACT3){
     const ranges = group.userData && group.userData.ranges;
     const meshes = group.userData && group.userData.meshes;
     if (!ranges || !meshes) return false;
-    const arr = ranges.get(key);
-    if (!arr || !arr.length) return false;
+    const arr = ranges.get(key)||[];
     factor = Number(factor);
     if (!isFinite(factor) || factor <= 0) return false;
+    for(const f of key.fragments||[]){
+      const i=f.first/16*3;
+      for(let j=i;j<i+3;j++)f.color.array[j]*=factor;
+      f.color.needsUpdate=true;
+    }
     const touched = [];
     for (let r = 0; r < arr.length; r++){
       const it = arr[r];
@@ -597,7 +611,7 @@ function propWorkshop(CONTACT3){
       touched.push(mesh);
     }
     changedRanges(touched, key, 'color');
-    return touched.length > 0;
+    return touched.length>0||!!key.fragments?.length;
   }
   function initPoolMesh(mesh, cap){
     const one = new THREE.Color(1, 1, 1);

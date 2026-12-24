@@ -76,14 +76,30 @@
   assert.ok(CITYGAME.enterBuilding(id,1)&&!CITYGAME.current().plan.objs[slot].broken);
   CITYGAME.leaveBuilding();
   // 新城房间退出后，老城烘焙的主体和独立动画件要同时退场。
-  const shelf=MAP.ground.objs.find(o=>o.kind==='shelf'&&!o.broken);
+  const stores=MAP.ground.objs.filter(o=>o.retail&&o.kind==='shelf'&&!o.broken);
+  const [shelf,adjacent]=stores;
   const drawer=OldFixtures.anim(shelf);
+  const grip=drawer.parts[0],rest=grip.position.clone();
   drawer.set(1);
-  assert.ok(drawer.parts[0].visible);
+  assert.ok(grip.visible&&Math.abs(grip.position.distanceTo(rest)-Math.hypot(.354,.039))<.0001);
   damageOldObject(shelf,shelf.hp,false,true);
   rat.x=(shelf.x+1)*TILE;rat.y=(shelf.y+1)*TILE;
   OldFixtures.update(.13);
   assert.ok(shelf.broken&&drawer.parts.every(part=>!part.visible),'货架被摧毁后抽出的商品不能悬空');
+  assert.ok(shelf.fragments.every(f=>!fragmentBuffer(f).some(Boolean))&&
+    adjacent.fragments.every(f=>fragmentBuffer(f).some(Boolean)),'共享材质和几何只清理受击的实例');
+  const pose=(id)=>{
+    const mesh=R3.scene.children.find(m=>m.visible&&m.geometry===MarketModels.model(id).geometry);
+    const matrix=new THREE.Matrix4();
+    mesh.getMatrixAt(0,matrix);
+    return matrix;
+  };
+  const relative=()=>pose('rack').invert().multiply(pose('berry'));
+  const center=relative();
+  const axis=new THREE.Vector3().setFromMatrixPosition(center);
+  assert.ok(Math.abs(axis.y-.94)<.001&&Math.abs(axis.z-.115)<.001,'移动中的商品位于原格');
+  OldFixtures.update(.1);
+  assert.ok(relative().elements.every((v,i)=>Math.abs(v-center.elements[i])<.0001),'刚体运动中货架和所有商品共享一次变换');
   const home=OldTownBuildings.home;
   const px=home.x0+7.5,pz=home.z0+5.5;
   const covered=(x,z)=>W3.slabs.some(s=>Math.abs(x-s.x)<s.hw&&Math.abs(z-s.z)<s.hd);

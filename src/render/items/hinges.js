@@ -1,4 +1,4 @@
-function fixtureHinges(kit,CONTACT3,{fridgeSize,cabinetWidth,setBack,shelfSlots}){
+function fixtureHinges(kit,CONTACT3,{fridgeSize,cabinetWidth,setBack}){
   const {Bake, C, GEO, PI} = kit;
   const ANIM = new WeakMap();
 
@@ -186,7 +186,7 @@ function fixtureHinges(kit,CONTACT3,{fridgeSize,cabinetWidth,setBack,shelfSlots}
     if(kind==='shelf'){
       const L=Math.max(sw,sh)-.12,along=sw>=sh,{slot,at}=shelfSlots(L);
       const t=at(slot);
-      const g=hingePart(function(b){
+      const g=marketModel(o)?MarketModels.mesh('berry'):hingePart(function(b){
         b.add(GEO.box,C.cream,'rough',0,0,0,0,0,0,.171,.19,.154);
         b.add(GEO.box,C.red,'rough',0,.106,.003,0,0,0,.154,.024,.141);
         b.add(GEO.box,0x538779,'rough',0,.01,.078,0,0,0,.103,.06,.005);
@@ -194,23 +194,39 @@ function fixtureHinges(kit,CONTACT3,{fridgeSize,cabinetWidth,setBack,shelfSlots}
       g.userData.owner=o;
       g.rotation.y=along?0:PI/2;
       group.add(g);
-      let k=0;
-      const a={
-        kind:'drawer', parts:[g],
-        set(v){
-          k=clamp(v,0,1);
-          const off=.115+.354*k;
-          g.position.set(x+(along?t:off),.94+.039*k,z+(along?off:t));
-        },
-        state(){return k;}
-      };
-      a.set(0);
-      ANIM.set(o,a);
+      g.position.set(x+(along?t:.115),.94,z+(along?.115:t));
+      drawer(o,[g],(rise,out)=>{
+        g.position.y+=rise;
+        if(along)g.position.z+=out;
+        else g.position.x+=out;
+      });
     }
+  }
+  function drawer(o,parts,move){
+    let k=0;
+    ANIM.set(o,{
+      kind:'drawer',parts,state:()=>k,
+      set(v){
+        const next=clamp(v,0,1),delta=next-k;
+        if(!delta||o.broken)return;
+        k=next;
+        move(.039*delta,.354*delta);
+      }
+    });
+  }
+  function bindDrawer(o){
+    const f=o.fragments.find(a=>a.geometry?.name==='berry');
+    if(!f)return;
+    // 按实例自身的上方、前方移动。旋转、翻面、受损倾斜后仍沿货架抽出。
+    drawer(o,[],(rise,out)=>{
+      const m=fragmentBuffer(f);
+      for(let i=0;i<3;i++)m[12+i]+=m[4+i]*rise+m[8+i]*out;
+      if(!f.held)f.attr.needsUpdate=true;
+    });
   }
   function hide(o){
     const anim=ANIM.get(o);
     if(anim)for(const g of anim.parts)g.visible=false;
   }
-  return {addHingedParts,hide,anim:o=>ANIM.get(o)};
+  return {addHingedParts,bindDrawer,hide,anim:o=>ANIM.get(o)};
 }
