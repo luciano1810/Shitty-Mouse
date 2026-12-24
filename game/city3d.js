@@ -14,10 +14,6 @@ const CITYGAME = (function(){
     baseY: 0
   };
 
-  const FLOOR_H = (typeof CITY3D !== 'undefined' && CITY3D && CITY3D.FLOOR_H)
-    ? CITY3D.FLOOR_H : 3.2;
-  const TILE = 40;
-
   let city = null, totalFloors=0;
   let scene = null;
   let isolatedCar=null;
@@ -39,7 +35,7 @@ const CITYGAME = (function(){
   // 楼梯进度只由脚下位置决定。到达另一跑的出口才交接楼层。
   let climb = null;
   let climbLift = 0;
-  let lastOccluderT = -9;
+  let lastOccluderT=-9,insideTicks=0,outsideTicks=0;
 
   /* 临近入口共用一副实体滑门。每户的开合状态与破坏记录按建筑 ID 隔离。 */
   let doorRig = null;
@@ -48,11 +44,6 @@ const CITYGAME = (function(){
     k: 0, target: 0, near: false
   };
 
-  function warn(msg, e){
-    console.warn('[city3d] '+msg,e);
-  }
-
-  function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
 
   function disposeBuilt(built){
     if (!built) return;
@@ -424,7 +415,7 @@ const CITYGAME = (function(){
     return (r<<16)|(g<<8)|b;
   }
   function applyDoorStyle(b){
-    const spec=(typeof CB3!=='undefined'&&CB3.doorSpec)?CB3.doorSpec(b):null;
+    const spec=CB3.doorSpec(b);
     const key=(spec&&doorRig.variants[spec.style])?spec.style:'glass_auto';
     if(doorRig.style!==key){
       if(doorRig.active)doorRig.active.group.visible=false;
@@ -499,7 +490,7 @@ const CITYGAME = (function(){
     if(!staged.built && staged.advance)staged.built=staged.advance(finish);
     if(staged.built && !finish){
       if(!staged.warmed){
-        if(!staged.warm && typeof Tide!=='undefined' && Tide.createPrewarmer)
+        if(!staged.warm)
           staged.warm=Tide.createPrewarmer(staged.built.group);
         staged.warmed=staged.warm?staged.warm(2.2):true;
       }else if(!staged.grid){
@@ -782,7 +773,7 @@ const CITYGAME = (function(){
   }
 
   /* ---------- 可交互内容 ---------- */
-  function pitchY(){return current?.building?.floorHeight||FLOOR_H;}
+  function pitchY(){return current?.building?.floorHeight||FLOOR1_Y;}
   function floorAt(level){
     if(!current?.plan.newBay)return (level-(current?.building.streetLevel||0))*pitchY();
     // Tail joints and following cats sample fractional storeys on a flight.
@@ -802,9 +793,9 @@ const CITYGAME = (function(){
   api.groundYAt = function(px, py){
     if(px===rat.x && py===rat.y && TIDE_FERRY.riding())return TIDE_FERRY.height();
     if(rat.deck && px===rat.x && py===rat.y)return rat.deck.y;
-    if(typeof BAYRAIL!=='undefined' && BAYRAIL.active() && px===rat.x && py===rat.y)return BAYRAIL.height();
+    if(BAYRAIL.active() && px===rat.x && py===rat.y)return BAYRAIL.height();
     if (G.inBuilding) return 0;
-    if(typeof SITE3!=='undefined' && city?.worksite?.contains(px/TILE,py/TILE,2.1)){
+    if(city?.worksite?.contains(px/TILE,py/TILE,2.1)){
       const y=SITE3.ground(px,py);
       if(y!=null)return y;
     }
@@ -814,7 +805,7 @@ const CITYGAME = (function(){
       if(road!=null)return road;
     }
     const y=city?.walkHeightAt?.(x,z);
-    const tread=typeof TIDE_ISLES!=='undefined'?TIDE_ISLES.ground(x,z):null;
+    const tread=TIDE_ISLES.ground(x,z);
     if(tread!=null)return Math.max(y??tread,tread);
     if(y!=null)return y;
     return x>=0&&z>=0&&x<99&&z<94?0:.013;
@@ -835,20 +826,16 @@ const CITYGAME = (function(){
     return built;
   }
 
+  function clearElevator(){
+    if(elevatorRig)elevatorRig.dispose();
+    elevatorRig=null;
+  }
+
   function buildElevator(building, plan){
-    if (elevatorRig) {
-      try { elevatorRig.dispose(); } catch (e){}
-      elevatorRig = null;
-    }
+    clearElevator();
     if (!plan.elevator) return;
-    try {
-      const rig = CI3.buildElevatorRig(scene, building, plan);
-      if (rig && rig.group){
-        if (!rig.group.parent) indoorRoot.add(rig.group);
-        rig.group.visible = false;
-        elevatorRig = rig;
-      }
-    } catch (e){ warn('电梯轿厢构建失败', e); }
+    elevatorRig=CI3.buildElevatorRig(scene,building,plan);
+    elevatorRig.group.visible=false;
   }
 
   function applyFloorState(building, level, plan, grid, built, opts){
@@ -881,12 +868,11 @@ const CITYGAME = (function(){
     CONTACT3.setRoom(plan);
     if(!ride)parkLift();
     CitySources.install(current,plan,building,level);
-    if (built && built.group) built.group.visible = true;
-    if (built && built.setVisible) { try { built.setVisible(true); } catch (e){} }
+    built.setVisible(true);
     // 旧层已经释放，灯光数保持不变，沿用相同的材质着色程序。
-    const model=built?.group?.userData;
-    for (const light of model?.lights || []) light.visible = true;
-    if (model?.gallery) model.gallery.group.visible=true;
+    const model=built.group.userData;
+    for (const light of model.lights || []) light.visible = true;
+    if (model.gallery) model.gallery.group.visible=true;
     api.mode = 'indoor';
     api.baseY = floorAt(level);
 
@@ -900,17 +886,13 @@ const CITYGAME = (function(){
     WorldManager.enter(building,level,plan);
     StructuralFalls.arrive(plan.buildingId,plan.level);
 
-    if (typeof C3 !== 'undefined'){
-      try {
-        C3.setIndoor(true);
-        C3.setCityOccluders([]);
-        C3.setOccluders([built && built.group], [built && built.group]);
-        if(!opts?.walk)C3.snap();
-      } catch (e){}
-    }
-    if (typeof W3 !== 'undefined' && W3.setVisible) { try { W3.setVisible(false); } catch (e){} }
-    if (typeof CBAY!=='undefined') CBAY.setIndoor(level?building.id:null);
-    if (typeof CB3 !== 'undefined' && CB3.setIndoor) { try { CB3.setIndoor(level?building.id:null); } catch (e){} }
+    C3.setIndoor(true);
+    C3.setCityOccluders([]);
+    C3.setOccluders([built.group],[built.group]);
+    if(!opts?.walk)C3.snap();
+    W3.setVisible(false);
+    CBAY.setIndoor(level?building.id:null);
+    CB3.setIndoor(level?building.id:null);
     CITYUI.setIndoor({building,level,plan});
   }
 
@@ -937,12 +919,8 @@ const CITYGAME = (function(){
         if (!ch || ch.visible === false) continue;
         let c = fillOccBox.get(ch);
         if (c === undefined){
-          try {
-            const box = new THREE.Box3().setFromObject(ch);
-            c = isFinite(box.min.x)
-              ? { x: (box.min.x + box.max.x) / 2, z: (box.min.z + box.max.z) / 2, h: box.max.y - box.min.y }
-              : null;
-          } catch (e){ c = null; }
+          const box = new THREE.Box3().setFromObject(ch);
+          c=box.isEmpty()?null:{x:(box.min.x+box.max.x)/2,z:(box.min.z+box.max.z)/2,h:box.max.y-box.min.y};
           fillOccBox.set(ch, c);
         }
         if (!c || c.h < 1.0) continue;
@@ -961,7 +939,7 @@ const CITYGAME = (function(){
   }
 
   api.enterBuilding = function(id, level, opts){
-    if (typeof BAYRAIL!=='undefined' && BAYRAIL.active()) BAYRAIL.reset();
+    if (BAYRAIL.active()) BAYRAIL.reset();
     if (!api.ready) return false;
     if (G.inBuilding) api.leaveBuilding();
     const b = findBuilding(id);
@@ -973,13 +951,7 @@ const CITYGAME = (function(){
     let lv = (level === undefined) ? (b.streetLevel||0) : (level | 0);
     lv = clamp(lv, 0, b.floors.length - 1);
     const cached=(!opts?.curb && !walk)?rooms.take(b,lv):null;
-    let plan = null;
-    try { plan = opts?.curb?.plan || (walk?preview.plan:cached?cached.plan:CITYDAMAGE.roomPlan(FloorPlans.generate(b, lv))); } catch (e){ warn('plan 失败', e); }
-    if (!plan){
-      if(cached?.built)disposeBuilt(cached.built);
-      return false;
-    }
-
+    const plan=opts?.curb?.plan || (walk?preview.plan:cached?.plan) || CITYDAMAGE.roomPlan(FloorPlans.generate(b,lv));
     const grid = (walk && preview?.grid) || (cached && cached.grid) || interiorGrid(plan);
     if (!saved){
       saved = {
@@ -1013,7 +985,7 @@ const CITYGAME = (function(){
       updateApertures();
     }else if(cached){
       CITYBREACH.applyRoom(plan);
-      if(plan.marina&&(lv===0||lv===2)&&typeof TIDE_MARINA_FERRY!=='undefined')
+      if(plan.marina&&(lv===0||lv===2))
         TIDE_MARINA_FERRY.attach(cached.built.group,plan);
       addInteriorGroup(b,lv,plan,cached.built);
       showOutdoorGroups(false);
@@ -1101,10 +1073,7 @@ const CITYGAME = (function(){
     climb=null;climbLift=0;
     current = null;
     ride = null;
-    if (elevatorRig){
-      try { elevatorRig.dispose(); } catch (e){}
-      elevatorRig = null;
-    }
+    clearElevator();
     if (saved){
       MAP[0] = saved.map;
       if (!walk && !opts?.curb && !opts?.collapse && exitAt && isFinite(exitAt.x) && isFinite(exitAt.y)){
@@ -1123,19 +1092,15 @@ const CITYGAME = (function(){
     saved = null;
     if(root)TIDE_FRAME.street(root,false);
     showOutdoorGroups(!walk);
-    if (typeof W3 !== 'undefined' && W3.setVisible) { try { W3.setVisible(true); } catch (e){} }
-    if (typeof CBAY!=='undefined') CBAY.setIndoor(null);
-    if (typeof CB3 !== 'undefined' && CB3.setIndoor) { try { CB3.setIndoor(null); } catch (e){} }
+    W3.setVisible(true);
+    CBAY.setIndoor(null);
+    CB3.setIndoor(null);
     if(!walk){opened.delete(leavingBuilding?.id);forgetDoor();}
     else updateApertures();
-    if (typeof C3 !== 'undefined'){
-      try {
-        C3.setIndoor(false);
-        C3.setCityOccluders([]);
-        C3.setOccluders([], []);
-        if(!walk&&!opts?.curb&&!opts?.collapse)C3.snap();
-      } catch (e){}
-    }
+    C3.setIndoor(false);
+    C3.setCityOccluders([]);
+    C3.setOccluders([],[]);
+    if(!walk&&!opts?.curb&&!opts?.collapse)C3.snap();
     CITYUI.setIndoor(null);
     return true;
   };
@@ -1333,9 +1298,7 @@ const CITYGAME = (function(){
     if(!G.inBuilding || !canChoose() || !Number.isInteger(to) || !current.building.floors[to])return false;
     if(to===current.level)return true;
     const {building,level}=current;
-    let plan;
-    try{plan=CITYDAMAGE.roomPlan(FloorPlans.generate(building,to));}
-    catch(e){warn('目标层 plan 失败',e);return false;}
+    const plan=CITYDAMAGE.roomPlan(FloorPlans.generate(building,to));
     const e=plan?.elevator,g=current.plan.lift;
     if(!e || e.x!==g.x || e.y!==g.z || e.w!==current.plan.elevator.w || e.h!==current.plan.elevator.h)return false;
     PlayInput.clear(true);
@@ -1506,7 +1469,6 @@ const CITYGAME = (function(){
     // 远处桥面和侧壁由 CR3 的常驻网格补全，栏杆和标线随近景分块加载。
     CR3.setViewDistance(66);
     CG3.setDetail(46);
-    CW3.setDetailRadius(72);
     CR3.setBridgeDistance(172);
     CITYPARTS.commit();
     CitySources.street(city);
@@ -1633,9 +1595,7 @@ const CITYGAME = (function(){
     if(s?.arrivals && !from)return false;
     if(!s || rat.vy>=0 || rat.y/TILE>s.front || rat.y/TILE<s.front-.061 ||
        to-from!==LANDING3.laneAt(s,rat.x/TILE,HERO3.active.body) || to===from)return false;
-    let plan;
-    try{plan=CITYDAMAGE.roomPlan(FloorPlans.generate(current.building,to));}
-    catch(e){warn('楼梯目标层 plan 失败',e);return false;}
+    const plan=CITYDAMAGE.roomPlan(FloorPlans.generate(current.building,to));
     const shaft=s.arrivals?'arrivalStairs':'stairs';
     if(!plan?.[shaft] || plan[shaft].x!==s.x || plan[shaft].y!==current.plan[shaft].y)return false;
     const cats=boarding(2.7);
@@ -1838,7 +1798,7 @@ const CITYGAME = (function(){
   };
   api.update = function(dt, opts){
     if (!api.ready) return;
-    const _bp=typeof Tide!=='undefined'&&Tide.benchMode;
+    const _bp=Tide.benchMode;
     let _bt=_bp?performance.now():0;
     CITYDAMAGE.update(dt);
     if(!opts?.verticalDone)api.updateVertical(dt);
@@ -1850,11 +1810,11 @@ const CITYGAME = (function(){
     TIDE_AIRPORT.step(dt);
     TIDE_MARINA.step(dt);
 
-    const previewing = typeof Tide !== 'undefined' && Tide.editorPreview && Tide.inspectionCamera;
-    const camera = previewing ? Tide.inspectionCamera : ((typeof R3 !== 'undefined') ? R3.camera : null);
-    const p = (typeof rat !== 'undefined') ? rat : { x: 0, y: 0 };
+    const previewing = Tide.editorPreview && Tide.inspectionCamera;
+    const camera = previewing ? Tide.inspectionCamera : R3.camera;
+    const p = rat;
     const inT1 = !previewing && !!current?.plan.airport;
-    const eye = inT1 && camera ? TIDE_FRAME.camera(camera.position) : camera?.position || { x: p.x / TILE, z: p.y / TILE };
+    const eye = inT1 ? TIDE_FRAME.camera(camera.position) : camera.position;
     const streetXY = previewing ? [eye.x, eye.z] : (inT1 ? TIDE_FRAME.at(p.x / TILE, p.y / TILE) : [p.x / TILE, p.y / TILE]);
     TIDE_TERMINAL.update(eye, previewing ? null : current?.plan);
     TIDE_AIRFIELD.update(dt, eye, !previewing && !!G.inBuilding);
@@ -1871,113 +1831,60 @@ const CITYGAME = (function(){
       wave: previewing || TIDE_DISTRICT.show(),
       rat: p,
       camera: camera,
-      cameraYaw: (typeof C3 !== 'undefined') ? C3.yaw : 0,
+      cameraYaw: C3.yaw,
       indoor: !!G.inBuilding,
       building: current ? current.building : null,
       level: current ? current.level : null,
       plan: current ? current.plan : null,
-      paused: (typeof G !== 'undefined') ? !!G.paused : false,
+      paused: !!G.paused,
       mode: api.mode,
       climb: climb ? { from: climb.from, to: climb.to, k: +climb.k.toFixed(3), y: +api.floorBaseY().toFixed(3) } : null
     };
 
-    if(groups.bay && typeof CBAY!=='undefined'){
-      CBAY.update(dt,state);
-      showCarOnly(BAYRAIL.rideFrame());
-    }
+    CBAY.update(dt,state);
+    showCarOnly(BAYRAIL.rideFrame());
     if(_bp){const _n=performance.now();Tide.prof.add('c.cbay',_n-_bt);_bt=_n;}
-    if (!G.inBuilding){
-      if (groups.roads && typeof CR3 !== 'undefined' && CR3.update){
-        try { CR3.update(dt, camera ? camera.position : null, state); } catch (e){}
-      }
-      if(_bp){const _n=performance.now();Tide.prof.add('c.cr3',_n-_bt);_bt=_n;}
-      if (groups.buildings && typeof CB3 !== 'undefined' && CB3.update){
-        try { CB3.update(dt, camera ? camera.position : null, state); } catch (e){}
-      }
-      if(_bp){const _n=performance.now();Tide.prof.add('c.cb3',_n-_bt);_bt=_n;}
-      if (groups.props && typeof CP3 !== 'undefined' && CP3.update){
-        try { CP3.update(dt, camera ? camera.position : null, state); } catch (e){}
-      }
-      if(_bp){const _n=performance.now();Tide.prof.add('c.cp3',_n-_bt);_bt=_n;}
-      if (groups.life && typeof CL3 !== 'undefined' && CL3.update){
-        const inOldHouse = !previewing && !rat.deck && !BAYRAIL.active() &&
-          typeof W3 !== 'undefined' && W3.ceilingAt && Number.isFinite(W3.ceilingAt(p.x / TILE, p.y / TILE, G.floor));
-        api._outLifeTick = (api._outLifeTick || 0) + 1;
-        if (!inOldHouse || (api._outLifeTick & 1) === 1){
-          try { CL3.update(inOldHouse ? dt * 2 : dt, camera, state); } catch (e){}
-        }
-      }
-      if(_bp){const _n=performance.now();Tide.prof.add('c.cl3',_n-_bt);_bt=_n;}
-      if (groups.water && typeof CWATER !== 'undefined' && CWATER.update){
-        try { CWATER.update(dt, camera, state); } catch (e){}
-      }
-      if (groups.green && typeof CG3 !== 'undefined' && CG3.update){
-        try { CG3.update(dt, eye, state); } catch (e){}
-      }
-      if(_bp){const _n=performance.now();Tide.prof.add('c.water_green',_n-_bt);_bt=_n;}
-      if (groups.works && typeof CW3 !== 'undefined' && CW3.update){
-        try { CW3.update(dt, camera, state); } catch (e){}
-      }
-      CITYACT.update(dt,{player:p,indoor:false});
-      if (groups.buildings && typeof CB3 !== 'undefined' && CB3.occludersNear && typeof C3 !== 'undefined'){
-        const now = (typeof G !== 'undefined') ? G.t : 0;
-        if (now < lastOccluderT || now - lastOccluderT > 0.36){
-          lastOccluderT = now;
-          try {
-            const list = (CB3.occludersNear(p.x / TILE, p.y / TILE, 46) || [])
-              .concat(fillOccludersNear(p.x / TILE, p.y / TILE, 40));
-            if(groups.terminal)list.push(...TIDE_TERMINAL.nearby());
-            if (groups.bay && typeof CBAY !== 'undefined') list.push(...CBAY.occludersNear(p.x/TILE,p.y/TILE,16));
-            if (C3.setCityOccluders) C3.setCityOccluders(list || []);
-            /* 老城家具（furn0/furn1）的远距隐藏统一由 game3d.js 的 syncIndoorView() 控制，
-               避免此处每 0.36s 覆写可见性造成二楼栏杆及阴影周期性闪烁。 */
-          } catch (e){}
-        }
-      }
-    } else {
+    if(state.indoor){
       current.built.update(dt);
-      if (elevatorRig && elevatorRig.update){
-        try { elevatorRig.update(dt); } catch (e){}
-      }
-      /* 窗外仍然是一座活城市：用“室外”状态更新道路/建筑/街景/车流，
-         但室内根组独立；当前建筑外壳由 CB3.setIndoor 隐藏。 */
-      const outState = Object.assign({}, state, { indoor: false, mode: 'indoor-view' });
-      if (groups.roads && typeof CR3 !== 'undefined' && CR3.update){
-        try { CR3.update(dt, camera ? camera.position : null, outState); } catch (e){}
-      }
-      // Keep the same street detail on both sides of the open arcade.
-      const arcade=current?.plan.newBay&&current.level===current.building.streetLevel;
-      if(arcade&&groups.buildings)CB3.update(dt,eye,outState);
-      if (groups.props && typeof CP3 !== 'undefined' && CP3.update){
-        try { CP3.update(dt, camera ? camera.position : null, outState); } catch (e){}
-      }
-      if (groups.life && typeof CL3 !== 'undefined' && CL3.update){
-        api._inLifeTick = (api._inLifeTick || 0) + 1;
-        const fullGlass = !!(arcade || current?.plan?.airport || current?.plan?.marina ||
-          (current?.building && typeof CITYBREACH !== 'undefined' && CITYBREACH.entrances?.(current.building.id).length));
-        if (fullGlass || (api._inLifeTick & 1) === 1){
-          try { CL3.update(fullGlass ? dt : dt * 2, camera, outState); } catch (e){}
-        }
-      }
-      if (groups.water && typeof CWATER !== 'undefined' && CWATER.update){
-        try { CWATER.update(dt, camera, outState); } catch (e){}
-      }
-      if (groups.green && typeof CG3 !== 'undefined' && CG3.update){
-        try { CG3.update(dt, eye, outState); } catch (e){}
-      }
-      if (groups.works && typeof CW3 !== 'undefined' && CW3.update){
-        try { CW3.update(dt, camera, outState); } catch (e){}
-      }
-      CITYACT.update(dt,{player:p,indoor:true});
+      if(elevatorRig)elevatorRig.update(dt);
     }
 
+    // 窗外沿用同一套街景。新湾城敞廊的两侧要同时保留建筑细节。
+    const street=state.indoor?{...state,indoor:false,mode:'indoor-view'}:state;
+    const arcade=state.indoor&&current.plan.newBay&&current.level===current.building.streetLevel;
+    CR3.update(dt,camera.position,street);
+    if(_bp){const _n=performance.now();Tide.prof.add('c.cr3',_n-_bt);_bt=_n;}
+    if(!state.indoor||arcade)CB3.update(dt,arcade?eye:camera.position,street);
+    if(_bp){const _n=performance.now();Tide.prof.add('c.cb3',_n-_bt);_bt=_n;}
+    CP3.update(dt,camera.position,street);
+    if(_bp){const _n=performance.now();Tide.prof.add('c.cp3',_n-_bt);_bt=_n;}
+
+    // 室内隔帧更新车流。玻璃外墙、贯通的门洞和老城室外保持全速。
+    const slow=state.indoor
+      ? !(arcade||current.plan.airport||current.plan.marina||CITYBREACH.entrances(current.building.id).length)
+      : !previewing&&!rat.deck&&!BAYRAIL.active()&&Number.isFinite(W3.ceilingAt(p.x/TILE,p.y/TILE,G.floor));
+    const tick=state.indoor?++insideTicks:++outsideTicks;
+    if(!slow||(tick&1))CL3.update(slow?dt*2:dt,camera,street);
+    if(_bp){const _n=performance.now();Tide.prof.add('c.cl3',_n-_bt);_bt=_n;}
+    CWATER.update(dt,camera,street);
+    CG3.update(dt,eye,street);
+    if(_bp){const _n=performance.now();Tide.prof.add('c.water_green',_n-_bt);_bt=_n;}
+    CW3.update(dt,camera,street);
+    CITYACT.update(dt,{player:p,indoor:state.indoor});
+
+    if(!state.indoor&&(G.t<lastOccluderT||G.t-lastOccluderT>.36)){
+      lastOccluderT=G.t;
+      const x=p.x/TILE,z=p.y/TILE;
+      C3.setCityOccluders(CB3.occludersNear(x,z,46).concat(
+        fillOccludersNear(x,z,40),TIDE_TERMINAL.nearby(),CBAY.occludersNear(x,z,16)));
+    }
     CITYUI.update(dt,state);
   };
 
   /* 天气系统每帧最后写入雾；这里再放宽一次，保证高楼可见但近处仍有夜雾 */
   api.applyAtmosphere = function(){
     if (!city) return;
-    if (typeof R3 === 'undefined' || !R3.scene || !R3.camera) return;
+    if (!R3.scene || !R3.camera) return;
     const indoor = !!G.inBuilding;
     const fog = R3.scene.fog;
     if (fog && typeof fog.density === 'number'){
@@ -1994,15 +1901,15 @@ const CITYGAME = (function(){
   api.interactables = function(){
     if (!api.ready || !city) return [];
     if (G.inBuilding && G.inBuilding.riding) return [];
-    const p = (typeof rat !== 'undefined') ? rat : { x: 0, y: 0 };
+    const p = rat;
     if (!G.inBuilding){
       /* 街头可交互物（CITYACT）：自动售货机、食摊、垃圾桶、井盖…… */
-      if(rat.deck || typeof BAYRAIL!=='undefined' && BAYRAIL.active())return [];
-      const transit=groups.bay && typeof BAYRAIL!=='undefined'?BAYRAIL.nearby(p):[];
+      if(rat.deck || BAYRAIL.active())return [];
+      const transit=BAYRAIL.nearby(p);
       const door=api.doorTarget();
       if(door)transit.push(door);
-      if(typeof SITE3!=='undefined')transit.push(...SITE3.nearby());
-      if(typeof TIDE_DISTRICT!=='undefined')transit.push(...TIDE_DISTRICT.nearby());
+      transit.push(...SITE3.nearby());
+      transit.push(...TIDE_DISTRICT.nearby());
       transit.push(...NEWBAY.nearby(null));
       transit.push(...TIDE_AIRPORT.nearby(null));
       const hall=TIDE_MARINA_FERRY.nearby();
@@ -2050,7 +1957,7 @@ const CITYGAME = (function(){
     if(t.kind==='street' && t.ref?.column)return SITE3.smashColumn(t.ref.column);
     if(t.kind==='street' && t.ref?.plant)return TIDE_DISTRICT.use(t.ref);
     if(t.kind==='street')return CityFixtures.use(t);
-    if(t.kind==='station' && typeof BAYRAIL!=='undefined')return BAYRAIL.enter(t.ref);
+    if(t.kind==='station')return BAYRAIL.enter(t.ref);
     if(t.kind==='building' || t.kind==='exit')return toggleDoor(t);
     if(!G.inBuilding)return false;
     if(t.kind==='elevator' && t.ref?.plan===current?.plan)return api.useLift();
@@ -2061,22 +1968,20 @@ const CITYGAME = (function(){
     rat.bayTunnel=false;
     if(rat.stairway){disembark(rat.stairway);rat.stairway=null;}
     rat.deck=null;
-    if(typeof SITE3!=='undefined')SITE3.clear(rat);
-    if (typeof BAYRAIL!=='undefined') BAYRAIL.reset();
+    SITE3.clear(rat);
+    BAYRAIL.reset();
     if (G.inBuilding) api.leaveBuilding();
-    let x = clamp(tx, city && city.fringe ? city.fringe.left+1 : 2, ((typeof COLS !== 'undefined' ? COLS : 495) - 3));
-    let y = clamp(tz, city && city.fringe ? city.fringe.top+1 : 2, ((typeof ROWS !== 'undefined' ? ROWS : 376) - 3));
+    let x = clamp(tx, city && city.fringe ? city.fringe.left+1 : 2, COLS-3);
+    let y = clamp(tz, city && city.fringe ? city.fringe.top+1 : 2, ROWS-3);
     let px = (x + 0.5) * TILE, py = (y + 0.5) * TILE;
-    try {
-      if (typeof isBlockedAt === 'function' && isBlockedAt(px, py, 10)){
-        const sp = (typeof nearestFreeSpot === 'function') ? nearestFreeSpot(px, py, 0) : null;
-        if (sp){ px = sp.x; py = sp.y; }
-      }
-    } catch (e){}
+    if(isBlockedAt(px,py,10)){
+      const sp=nearestFreeSpot(px,py,0);
+      if(sp){px=sp.x;py=sp.y;}
+    }
     rat.x = px; rat.y = py; rat.vx = 0; rat.vy = 0;
     climb = null; climbLift = 0;
     lastOccluderT=-9;
-    try { if (typeof C3 !== 'undefined' && C3.snap) C3.snap(); } catch (e){}
+    C3.snap();
     return true;
   };
 
@@ -2085,13 +1990,11 @@ const CITYGAME = (function(){
     rat.deck=null;
     CitySources.reset();
     forgetDoor();opened.clear();rooms.clear();
-    if (typeof CITYUI !== 'undefined'){
-      CITYUI.setIndoor(null);
-      if (CITYUI.getWaypoint()) CITYUI.clearWaypoint();
-    }
+    insideTicks=outsideTicks=0;
+    lastOccluderT=-9;
     CITYACT.reset();
     showCarOnly(null);
-    if (typeof BAYRAIL!=='undefined') BAYRAIL.reset(true);
+    BAYRAIL.reset(true);
     passagePiles.clear();
     lift=null;liftStops.clear();
     if (G.inBuilding || current){
@@ -2103,18 +2006,18 @@ const CITYGAME = (function(){
       CONTACT3.setRoom(null);
       current = null;
       ride = null;
-      if (elevatorRig){ try { elevatorRig.dispose(); } catch (e){} elevatorRig = null; }
+      clearElevator();
       setIndoorVisible(false);
       // reset 里 buildGround 已经把 MAP.ground 换成新地图
-      MAP[0] = (typeof MAP !== 'undefined' && MAP.ground) ? MAP.ground : MAP[0];
+      MAP[0] = MAP.ground;
       G.inBuilding = null;
       saved = null;
       api.mode = 'outdoor';
       api.baseY = 0;
       if (root) root.visible = true;
-      if (typeof W3 !== 'undefined' && W3.setVisible) { try { W3.setVisible(true); } catch (e){} }
-      if (typeof CBAY!=='undefined') CBAY.setIndoor(null);
-      if (typeof CB3 !== 'undefined' && CB3.setIndoor) { try { CB3.setIndoor(null); } catch (e){} }
+      W3.setVisible(true);
+      CBAY.setIndoor(null);
+      CB3.setIndoor(null);
     }
     CITYDAMAGE.reset();TIDE_AIRPORT.reset();TIDE_ISLES.reset();TIDE_MARINA.reset();G.newBay=null;
 
@@ -2154,9 +2057,8 @@ const CITYGAME = (function(){
       allFloors: totalFloors,
       towers: city && city.buildings ? city.buildings.filter(b => b.kind === 'tower' || (b.floors && b.floors.length >= 12)).length : 0,
       floors: city && city.buildings ? city.buildings.reduce((n, b) => n + (b.floors ? b.floors.length : 0), 0) : 0,
-      areaRatio: (typeof COLS !== 'undefined' && typeof ROWS !== 'undefined')
-        ? +((COLS * ROWS) / (99 * 94)).toFixed(3) : null,
-      drawCalls: (typeof R3 !== 'undefined' && R3.renderer && R3.renderer.info)
+      areaRatio: +((COLS * ROWS) / (WORLD_W * WORLD_H)).toFixed(3),
+      drawCalls: (R3.renderer && R3.renderer.info)
         ? R3.renderer.info.render.calls : 0,
       climb: climb ? { from: climb.from, to: climb.to, k: +climb.k.toFixed(3), y: +api.floorBaseY().toFixed(3) } : null
     };
@@ -2175,13 +2077,11 @@ const CITYGAME = (function(){
       indoor: s.indoor,
       drawCalls: s.drawCalls
     };
-    try {
-      if (typeof CR3 !== 'undefined' && CR3.stats) out.roads = CR3.stats();
-      if (typeof CB3 !== 'undefined' && CB3.stats) out.buildingsStats = CB3.stats();
-      if (typeof CP3 !== 'undefined' && CP3.stats) out.props = CP3.stats();
-      if (typeof CL3 !== 'undefined' && CL3.stats) out.life = CL3.stats();
-      if (typeof CITYUI !== 'undefined' && CITYUI.state) out.ui = CITYUI.state();
-    } catch (e){}
+    out.roads = CR3.stats();
+    out.buildingsStats = CB3.stats();
+    out.props = CP3.stats();
+    out.life = CL3.stats();
+    out.ui = CITYUI.state();
     return out;
   };
 

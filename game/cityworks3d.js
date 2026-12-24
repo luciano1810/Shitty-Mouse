@@ -38,7 +38,6 @@ KINDS.forEach(function (k) { KIND_SET[k] = 1; });
 var UNDER_KINDS = { underparking: 1, understorage: 1, underskate: 1, undergreen: 1 };
 var PROTECTED = { '#': 1, '=': 1, 'y': 1, 'w2': 1, 'V': 1 };
 var GROUND_THEMES = ['asphalt', 'paving', 'dirt', 'gravel', 'grass'];
-var DETAIL_RADIUS_DEFAULT = DETAIL_RADIUS;
 
 const FK=FILLKIT;
 
