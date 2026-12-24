@@ -70,7 +70,7 @@ const TrafficContact=(()=>{
     sfx.horn();
     addNoise(14,body.x,body.y);
     G.shake=Math.max(G.shake,.38);G.shakeT=.1;
-    if(car.type==='fuelTruck' && typeof TideFire!=='undefined' && TideFire.spillFuel){
+    if(car.type==='fuelTruck'){
       TideFire.spillFuel(car.x,car.y,car.z,'street',1.65,fromRat);
     }
     // 极低速车惊吓急刹，常规行驶车被撞立刻急打方向失控打滑
@@ -147,13 +147,15 @@ const TrafficContact=(()=>{
     }
     if(!body && !car.fireJob && !car.ambJob && (Math.abs(car.x-rat.x/TILE)>21 || Math.abs(car.z-rat.y/TILE)>21)) return false;
     if(!body && (car.grace>0 || car.speed<.3)) return false;
-    const surface=a=>a===rat && a.deck ? a.deck.y : a.deckY ?? (CITY3D.walkHeightAt(a.x/TILE,a.y/TILE)||0);
+    const surface=a=>a===rat?WorldManager.playerBase():NpcSafety.heightAt(a);
+    const pose=VehicleSupport.road(car);
+    const level=a=>VehicleSupport.top(pose,a.x/TILE,a.y/TILE,0);
     // 玩家在高架桥面时，地面车辆仍需正常处理地面屎堆与地面行人/猫碰撞，不再整体跳过。
     if(!body && !(car.highway && rat.deck) && Math.abs(car.y-surface(rat))>1.3 && car.y>1.2 && !G.poops.some(p=>
       p.deckY!=null && Math.abs(car.y-p.deckY)<.46 && Math.abs(car.x-p.x/TILE)<6 && Math.abs(car.z-p.y/TILE)<6))return false;
     body=vehicleBody(car,mesh);
     const {x,y,w,h}=body;
-    const hit=(a,r)=>Math.abs(car.y-surface(a))<.48&&
+    const hit=(a,r)=>Math.abs(level(a)-surface(a))<.48&&
       CONTACT3.carActor(car,a,x,y,w,h,car.yaw+(body.skid||0),r);
     const nudgeActor=(a,yawNow)=>{
       const sy=Math.sin(yawNow),cy=Math.cos(yawNow);
@@ -162,7 +164,7 @@ const TrafficContact=(()=>{
       const side=lx>=0?1:-1;
       const ox=a.x,oy=a.y;
       a.x+=cy*side*10; a.y-=sy*side*10;
-      if(typeof resolveTile==='function')resolveTile(a,11,ox,oy);
+      resolveTile(a,11,ox,oy);
     };
     if(!body.slipT && car.speed>.6){
       for(const p of G.poops){
@@ -184,16 +186,16 @@ const TrafficContact=(()=>{
       const dxM=rat.x/TILE-car.x,dzM=rat.y/TILE-car.z;
       const sy=Math.sin(yawNow),cy=Math.cos(yawNow);
       const lzM=dxM*sy+dzM*cy,lxM=dxM*cy-dzM*sy;
-      const localTop=CONTACT3.carSurfaceHeight(car.type,mesh.len,mesh.wid,mesh.roof,sc,lxM,lzM,!!body.exploded);
+      const top=CONTACT3.roofPoint(pose,rat.x/TILE,rat.y/TILE,car.type,mesh,sc,false).y;
       const apexY=ratWorldY+Math.max(0,rat.jumpVy||0)**2/32.4;
-      const activeVault=!rat.carFling && (rat.jumpVy||0)>.45 && (rat.jumpY||0)>.06 && apexY>=car.y+localTop-.18;
+      const activeVault=!rat.carFling && (rat.jumpVy||0)>.45 && (rat.jumpY||0)>.06 && apexY>=top-.18;
       const onOrAboveCar=rat.rideCar===car || activeVault ||
-        (rat.jumpY||0)>.14 && ratWorldY>=car.y+localTop-.28 ||
-        ratWorldY>=car.y+localTop-.18;
+        (rat.jumpY||0)>.14 && ratWorldY>=top-.28 ||
+        ratWorldY>=top-.18;
       if(!onOrAboveCar && (rat.deck || onRoad(rat.x,rat.y) || Math.abs(lzM)<=L*.54 && Math.abs(lxM)<=W*.56)){
         if(car.speed<=safeSpd){
           // 静止或低速车辆绝不碾死玩家；仅在低速顶到卡皮巴拉或轮子碰触时轻柔推开。
-          if(Math.abs(car.y-ratGroundY)<.48){
+          if(Math.abs(level(rat)-ratGroundY)<.48){
             const isCapy=rat.hero==='capybara';
             const touched=isCapy ? hit(rat,CFG.car.hitR)
               : CONTACT3.carWheelHit(car,rat,x,y,w,h,yawNow,mesh.wheel,sc);
@@ -207,7 +209,7 @@ const TrafficContact=(()=>{
         }else{
           // 花枝鼠/金丝熊可钻车下，只有高速转动的轮子接地碾压才会致死，轴间底盘安全。
           const wheelR=mesh.wheel ? mesh.wheel.R*sc : W*.171;
-          if(Math.abs(car.y-ratGroundY)<.48 && ratWorldY<car.y+Math.max(.14,wheelR*.75)){
+          if(Math.abs(level(rat)-ratGroundY)<.48 && ratWorldY<level(rat)+Math.max(.14,wheelR*.75)){
             const wheeled=CONTACT3.carWheelHit(car,rat,x,y,w,h,yawNow,mesh.wheel,sc);
             if(wheeled){
               ratDies('car');
@@ -218,7 +220,7 @@ const TrafficContact=(()=>{
               G.shake=Math.max(G.shake||0,Math.min(.22,car.speed*.018));
               G.shakeT=Math.max(G.shakeT||0,.05);
             }
-          }else if(Math.abs(car.y-ratGroundY)<.48 && hit(rat,CFG.car.hitR)){
+          }else if(Math.abs(level(rat)-ratGroundY)<.48 && hit(rat,CFG.car.hitR)){
             // 站在路沿或跳起撞到高车身侧面（未跃过车顶/引擎盖）：顺势弹开，不穿模也不误判碾死。
             nudgeRatFromSlowCar(x,y,yawNow,lxM,lzM,1.6);
           }
@@ -235,7 +237,7 @@ const TrafficContact=(()=>{
         car.speed=Math.min(car.speed,.4);
         nudgeActor(n,yawNow);
       }
-      if(!body.crashed && typeof PATROL3!=='undefined' && PATROL3.policeList){
+      if(!body.crashed){
         for(const u of PATROL3.policeList()){
           if(u.dead || u.launched || u.floor>0 || !hit(u,8)) continue;
           if(!skidding && !onRoad(u.x,u.y)) continue;
@@ -249,7 +251,7 @@ const TrafficContact=(()=>{
           if(!u || u.dead || u.launched || u.altitude || (u.floor||0)>0) continue;
           if(u.role==='tank'){
             const dxM=u.x/TILE-car.x, dzM=u.y/TILE-car.z;
-            if(Math.abs(car.y-surface(u))<.9 && dxM*dxM+dzM*dzM<((w/TILE)*.5+2.6)**2){
+            if(Math.abs(level(u)-surface(u))<.9 && dxM*dxM+dzM*dzM<((w/TILE)*.5+2.6)**2){
               if(ContactMath.overlap(car.x,car.z,w/TILE,h/TILE,yawNow,u.x/TILE,u.y/TILE,4.9,3.3,Math.PI/2-(u.ang||0))){
                 // 仅玩家引发失控的车才撞毁，普通车遇坦克只刹停不无故制造事故
                 if((skidding || body.ratCrash) && car.speed>3.2){ crashCar(body,'car'); break; }
@@ -265,7 +267,7 @@ const TrafficContact=(()=>{
             u.slipT=Math.max(u.slipT||0,2.4); u.state='slip';
             const sx=Math.cos(yawNow),sz=-Math.sin(yawNow);
             u.vx=sx*120; u.vy=sz*120;
-            sfx.carHit?.();
+            sfx.carHit();
           }else{
             car.speed=Math.min(car.speed,.4);
             nudgeActor(u,yawNow);
@@ -322,9 +324,9 @@ const TrafficContact=(()=>{
       }
       const bx=body.x,by=body.y;
       const ax=(bx+sa*w*.53)/TILE,az=(by+ca*w*.53)/TILE;
-      if(ratCaused && !car.highway && typeof CITY3D!=='undefined' && CITY3D.isSea?.(ax,az)){
-        const gap=typeof CITYDAMAGE!=='undefined' && CITYDAMAGE.seawallGapNear?.(ax,az,4.8);
-        if(gap && typeof CITYIMPACT!=='undefined' && CITYIMPACT.plungeSea(car,mesh,body,gap))return true;
+      if(ratCaused && !car.highway && CITY3D.isSea(ax,az)){
+        const gap=CITYDAMAGE.seawallGapNear(ax,az,4.8);
+        if(gap && CITYIMPACT.plungeSea(car,mesh,body,gap))return true;
       }
       if(ratCaused && body.spinout && !car.highway){
         const hasVBlk=CONTACT3.ready;
@@ -342,7 +344,7 @@ const TrafficContact=(()=>{
         const cornerLat=Math.abs(body.latOff||0)+Math.abs(Math.sin(body.skid))*(w*.5/TILE)+Math.cos(body.skid)*(h*.5/TILE);
         if(cornerLat>2.05) crashCar(body,'wall');
       }
-      if(ratCaused && !body.crashed && typeof CL3!=='undefined' && CL3.nearCars){
+      if(ratCaused && !body.crashed){
         const lenM=w/TILE, widM=h/TILE;
         CL3.nearCars(car.x,car.z,lenM+4.8,(other,om)=>{
           if(other===car || body.crashed || !other.active || !om || Math.abs((other.y||0)-car.y)>=1.12)return;
@@ -404,7 +406,7 @@ const TrafficContact=(()=>{
     const ox=rat.x,oy=rat.y;
     rat.x+=px/n*step;
     rat.y+=py/n*step;
-    if(typeof resolveTile==='function') resolveTile(rat,11,ox,oy);
+    resolveTile(rat,11,ox,oy);
   }
 
   // 卡皮巴拉被行驶中车辆撞击：首撞按车速决定撞飞距离与腾空高度；短时间内再次被撞才会致死。
@@ -451,8 +453,8 @@ const TrafficContact=(()=>{
     // 先轻推出保险杠外缘，避免首帧重复卡在车体内部
     const ox=rat.x,oy=rat.y;
     rat.x+=kx*14; rat.y+=ky*14;
-    if(typeof resolveTile==='function') resolveTile(rat,11,ox,oy);
-    if(car && typeof car.speed==='number' && car.speed>0) car.speed*=0.75;
+    resolveTile(rat,11,ox,oy);
+    if(car?.speed>0) car.speed*=0.75;
     sfx.carHit();
     sfx.horn();
     G.shake=Math.max(G.shake||0,clamp(.65+spd*.06,.7,1.45));
@@ -464,326 +466,7 @@ const TrafficContact=(()=>{
     return true;
   }
 
-  // 查询玩家脚下可落脚/可乘骑的车辆顶面（含 CL3 行驶/停靠车、路边停放车、停车场车、残骸、旧版 G.cars）。
-  function carSupportAt(wx,wz,baseY,curJumpY=0,jumpVy=0,currentRide=null){
-    if(G.inBuilding || G.floor!==0 || G.inHole || G.inPipe || G.fall ||
-       BAYRAIL.active()) return null;
-    let best=null;
-    function consider(carRef,kind,cx,cy,cz,len,wid,roof,scale,yaw,exploded,moving,worldSpace=false){
-      if(currentRide!==carRef && Math.abs(cy-baseY)>1.35) return;
-      const sc=scale||1,L=len*sc,W=wid*sc;
-      const dx=wx-cx,dz=wz-cz;
-      const sy=Math.sin(yaw),cyw=Math.cos(yaw);
-      const lz=dx*sy+dz*cyw,lx=dx*cyw-dz*sy;
-      const pad=currentRide===carRef ? .14 : .08;
-      if(Math.abs(lz)>L*.5+pad || Math.abs(lx)>W*.5+pad) return;
-      const localTop=CONTACT3.carSurfaceHeight(kind,len,wid,roof,sc,lx,lz,exploded);
-      const absTop=cy+localTop;
-      const relTop=Math.max(0,absTop-baseY);
-      if(currentRide===carRef){
-        if(curJumpY<relTop-.32) return;
-      }else{
-        // 必须主动起跳或已处于足够高度才能落到车顶，站地上平走不会瞬移上车
-        if(curJumpY<=.06 && jumpVy<=0) return;
-        const margin=jumpVy<=1.2 ? .22 : .06;
-        if(curJumpY<relTop-margin) return;
-      }
-      if(!best || relTop>best.top){
-        best={top:relTop,absTop,car:carRef,worldSpace,kind,cx,cy,cz,yaw,len,wid,roof,scale:sc,lx,lz,moving,exploded};
-      }
-    }
-    CL3.nearCars(wx,wz,7.5,(c,mesh)=>{
-      if(!c.active || !mesh || c.drop>0 || c.effect?.tow) return;
-      const pose=c.effect?.rest;
-      const y=pose?VehicleSupport.top(pose,wx,wz,0):c.y;
-      consider(c,c.type,c.x,y,c.z,mesh.len,mesh.wid,mesh.roof,c.scale||1,
-        c.yaw+(c.effect?.skid||0),!!c.effect?.exploded,true,true);
-    });
-    Response3.visitLoads((body,p)=>{
-      const {len,wid,kind}=p.from;
-      consider(body,kind,p.x,VehicleSupport.top(p,wx,wz,0),p.z,len,wid,null,1,p.yaw,!!body.exploded,false);
-    });
-    for(const c of G.cars){
-      if(c.dead||c.tow||c.towed) continue;
-      const yaw=carYaw(c);
-      consider(c,c.kind||'sedan',c.x/TILE,c.deckY||0,c.y/TILE,c.w/TILE,c.h/TILE,null,1,yaw,!!c.exploded,true);
-    }
-    const objs=MAP[0]?.objs;
-    if(objs){
-      for(const o of objs){
-        if(o.broken || !o._carPose) continue;
-        const p=o._carPose;
-        if(Math.abs(p.x-wx)>6 || Math.abs(p.z-wz)>6) continue;
-        consider(o,p.kind||'sedan',p.x,p.y||0,p.z,p.len,p.wid,null,1,p.yaw||0,false,false);
-      }
-    }
-    for(const o of CITYPARTS.query(wx,baseY-.2,wz,5.5,2.5,'street')){
-      if(!o || o.destroyed || !o.vehiclePose) continue;
-      const p=o.vehiclePose;
-      consider(o,p.kind||'sedan',p.x,p.y||0,p.z,p.len,p.wid,null,1,p.yaw||0,false,false);
-    }
-    for(const w of CITYDAMAGE.parkedWrecks()){
-      if(w.towed || w.scope!=='street' || w.tow) continue;
-      if(Math.abs(w.x-wx)>6 || Math.abs(w.z-wz)>6) continue;
-      consider(w,w.kind,w.x,VehicleSupport.top(w.rest,wx,wz,0),w.z,w.len,w.wid,null,1,w.yaw,w.exploded,false);
-    }
-    return best;
-  }
-
-  // 行驶中的车辆推进时同步搭载车顶上的主角，避免 1 帧滞后或滑落。
-  function carryRider(car,oldX,oldZ,oldYaw,mesh){
-    if(rat.rideCar!==car) return;
-    if(!car || !car.active || car.drop>0 || car.effect?.exploded || G.over || G.inHole || G.inPipe || G.inBuilding){
-      const pop=!!(car?.effect?.exploded || car?.effect?.crashed);
-      playerSupport();
-      if(pop) rat.jumpVy=Math.max(rat.jumpVy||0,3.2);
-      return;
-    }
-    const dx=rat.x/TILE-oldX,dz=rat.y/TILE-oldZ;
-    const os=Math.sin(oldYaw),oc=Math.cos(oldYaw);
-    const lx=dx*oc-dz*os,lz=dx*os+dz*oc;
-    const newYaw=car.yaw+(car.effect?.skid||0);
-    const ns=Math.sin(newYaw),nc=Math.cos(newYaw);
-    const nx=car.x+lx*nc+lz*ns,nz=car.z-lx*ns+lz*nc;
-    rat.x=nx*TILE; rat.y=nz*TILE;
-    const dYaw=Math.atan2(Math.sin(newYaw-oldYaw),Math.cos(newYaw-oldYaw));
-    if(Number.isFinite(dYaw)) rat.ang-=dYaw;
-    const baseY=playerGround();
-    const sc=car.scale||1;
-    const localTop=mesh
-      ? CONTACT3.carSurfaceHeight(car.type,mesh.len,mesh.wid,mesh.roof,sc,lx,lz,!!car.effect?.exploded)
-      : (mesh?.roof||1.2)*sc;
-    const relTop=Math.max(0,car.y+localTop-baseY);
-    if(rat.onCar && !(rat.jumpVy>.1)){
-      rat.jumpY=relTop;
-      rat.carTopY=relTop;
-    }
-    rat._carCarried=true;
-  }
-
-  // 仅花枝鼠与金丝熊可钻到车底，检测当前是否正处于任意未炸毁车辆底盘下方。
-  function underCar(){
-    if(rat.hero==='capybara') return null;
-    if(G.inBuilding || G.floor!==0 || G.inHole || G.inPipe || G.fall || rat.onCar || (rat.jumpY||0)>.12 ||
-       (typeof BAYRAIL!=='undefined' && BAYRAIL.active())) return null;
-    const wx=rat.x/TILE,wz=rat.y/TILE;
-    const baseY=playerGround();
-    let found=null;
-    function inside(cx,cy,cz,len,wid,scale,yaw){
-      if(Math.abs(cy-baseY)>.68) return false;
-      const sc=scale||1,L=len*sc,W=wid*sc;
-      const dx=wx-cx,dz=wz-cz;
-      const sy=Math.sin(yaw),cyw=Math.cos(yaw);
-      const lz=dx*sy+dz*cyw,lx=dx*cyw-dz*sy;
-      return Math.abs(lz)<=L*.49 && Math.abs(lx)<=W*.47;
-    }
-    if(typeof CL3!=='undefined' && CL3.nearCars){
-      CL3.nearCars(wx,wz,6.5,(c,mesh)=>{
-        if(found || !c.active || !mesh || c.effect?.exploded || c.drop>0) return;
-        const yaw=c.yaw+(c.effect?.skid||0);
-        if(!inside(c.x,c.y,c.z,mesh.len,mesh.wid,c.scale||1,yaw)) return;
-        found={kind:'traffic',car:c,mesh,x:c.x*TILE,y:c.z*TILE,baseY:c.y,
-          crashed:!!c.effect?.crashed,burning:(c.effect?.burning||0)>0,
-          sabotaged:c.effect?.sabotageCount||0,cooldown:c.effect?.sabotageCool||0};
-      });
-    }
-    if(!found) for(const c of G.cars||[]){
-      if(c.dead || c.exploded) continue;
-      const yaw=carYaw(c);
-      if(!inside(c.x/TILE,c.deckY||0,c.y/TILE,c.w/TILE,c.h/TILE,1,yaw)) continue;
-      found={kind:'legacy',car:c,x:c.x,y:c.y,baseY:c.deckY||0,
-        crashed:!!c.crashed,burning:(c.burning||0)>0,
-        sabotaged:c.sabotageCount||0,cooldown:c.sabotageCool||0};
-      break;
-    }
-    if(!found && MAP[0]?.objs){
-      for(const o of MAP[0].objs){
-        if(o.broken || !o._carPose) continue;
-        const p=o._carPose;
-        if(!inside(p.x,p.y||0,p.z,p.len,p.wid,1,p.yaw||0)) continue;
-        found={kind:'parkedObj',obj:o,pose:p,x:p.x*TILE,y:p.z*TILE,baseY:p.y||0,
-          sabotaged:o._sabotageCount||0,cooldown:o._sabotageCool||0};
-        break;
-      }
-    }
-    if(!found && typeof CITYPARTS!=='undefined' && CITYPARTS.query){
-      for(const o of CITYPARTS.query(wx,baseY-.2,wz,5,2.5,'street')){
-        if(!o || o.destroyed || !o.vehiclePose) continue;
-        const p=o.vehiclePose;
-        if(!inside(p.x,p.y||0,p.z,p.len,p.wid,1,p.yaw||0)) continue;
-        found={kind:'parkedPart',obj:o,pose:p,x:p.x*TILE,y:p.z*TILE,baseY:p.y||0,
-          sabotaged:o._sabotageCount||0,cooldown:o._sabotageCool||0};
-        break;
-      }
-    }
-    if(!found && typeof CITYDAMAGE!=='undefined' && CITYDAMAGE.parkedWrecks){
-      for(const w of CITYDAMAGE.parkedWrecks()){
-        if(w.towed || w.tow || w.exploded || w.scope!=='street') continue;
-        if(!inside(w.x,w.base??0,w.z,w.len,w.wid,1,w.yaw||0)) continue;
-        found={kind:'wreck',wreck:w,x:w.x*TILE,y:w.z*TILE,baseY:w.base??0,
-          burning:(w.burning||0)>0,sabotaged:w._sabotageCount||0,cooldown:w._sabotageCool||0};
-        break;
-      }
-    }
-    rat.underCar=found;
-    return found;
-  }
-
-  function underCarOffer(){
-    const u=underCar();
-    if(!u || u.cooldown>G.t) return null;
-    let label='车底破坏';
-    if(u.kind==='traffic' || u.kind==='legacy'){
-      if(u.burning) label='咬破油管助燃';
-      else if(u.crashed || u.sabotaged>0) label='咬破油箱漏油';
-      else label='咬断刹车线';
-    }else if(u.kind==='wreck'){
-      label=u.burning ? '咬破油管助燃' : '咬破油箱漏油';
-    }else{
-      label=u.sabotaged>0 ? '咬破油箱漏油' : '咬断车底线路';
-    }
-    return {
-      kind:'carSabotage', ref:u, x:rat.x, y:rat.y, r:48, label, button:'E',
-      anchor:{x:rat.x/TILE,z:rat.y/TILE,base:u.baseY,r:.34,h:.26}
-    };
-  }
-
-  function sabotageUnderCar(target){
-    if(rat.hero==='capybara') return false;
-    const u=target || underCar();
-    if(!u || u.cooldown>G.t) return false;
-    if(u.kind==='traffic'){
-      const car=u.car,mesh=u.mesh;
-      if(!car || !car.active || !mesh || car.effect?.exploded) return false;
-      const body=vehicleBody(car,mesh);
-      bind(car,body);
-      body.ratCrash=true;
-      body.sabotageCool=G.t+.45;
-      body.sabotageCount=(body.sabotageCount||0)+1;
-      const p={x:car.x,z:car.z,base:car.y,y:car.y+.22,scope:'street'};
-      sfx.hitBreak();
-      addNoise(24,body.x,body.y);
-      G.shake=Math.max(G.shake||0,.42); G.shakeT=.12;
-      if(body.crashed){
-        if(body.burning>0){
-          body.burning=Math.max(.35,body.burning-.75);
-          WRECK3.scatter(p,'fire',10,1.05);
-          addText(body.x,body.y-36,'油管爆裂！火势猛增！','#ff8a42',15);
-        }else{
-          body.fuelLeaking=true;
-          if(typeof TideFire!=='undefined' && TideFire.spillFuel){
-            TideFire.spillFuel(car.x,car.y,car.z,'street',1.85,true);
-          }
-          WRECK3.scatter(p,'water',10,.85);
-          addText(body.x,body.y-36,'油箱咬破漏油了！拉辣椒屎或引明火即可点燃！','#ffae5c',15);
-        }
-        return true;
-      }
-      if(body.sabotageCount===1 && !body.brakeCut && !body.brakeFailed){
-        const root=Evidence.active||Evidence.of(body)||Evidence.begin('impact','车底咬断刹车线',body,{x:car.x,z:car.z});
-        Evidence.attach(body,root);
-        WRECK3.scatter(p,'glass',10,.9);
-        if(car.type==='fuelTruck' && typeof TideFire!=='undefined' && TideFire.spillFuel){
-          body.fuelLeaking=true;
-          TideFire.spillFuel(car.x,car.y,car.z,'street',1.65,true);
-        }
-        body.brakeCut=true;
-        if((car.speed||0)>=3.2){
-          triggerBrakeFailureSkid(car,mesh,body);
-        }else{
-          // 静止或刚起步的车被咬断刹车线后不会原地冲出，等它正常加速跑起来才会刹车失灵打滑！
-          addText(body.x,body.y-36,'刹车线已咬断！等它跑起来就会失控！','#ffd67a',15);
-        }
-        return true;
-      }
-      // 第二次钻车底破坏：咬破油箱漏油（需辣椒屎或明火点燃，不再直接秒燃）
-      body.fuelLeaking=true;
-      car.speed=0; body.brakeCut=false; body.brakeFailed=false;
-      if(typeof TideFire!=='undefined' && TideFire.spillFuel){
-        TideFire.spillFuel(car.x,car.y,car.z,'street',1.85,true);
-      }
-      WRECK3.scatter(p,'water',10,.85);
-      addText(body.x,body.y-40,'油箱咬破漏油了！拉辣椒屎或引明火即可点燃！','#ffae5c',16);
-      return true;
-    }
-    if(u.kind==='legacy'){
-      const c=u.car;
-      if(!c || c.dead || c.exploded) return false;
-      c.sabotageCool=G.t+.45;
-      c.sabotageCount=(c.sabotageCount||0)+1;
-      c.ratCrash=true;
-      sfx.hitBreak();
-      addNoise(24,c.x,c.y);
-      if(c.crashed || c.sabotageCount>=2){
-        c.fuelLeaking=true;
-        c.speed=0;
-        if(typeof TideFire!=='undefined' && TideFire.spillFuel){
-          TideFire.spillFuel(c.x/TILE,c.deckY||0,c.y/TILE,'street',1.85,true);
-        }
-        addText(c.x,c.y-36,'油箱咬破漏油了！拉辣椒屎或引明火即可点燃！','#ffae5c',15);
-      }else{
-        c.brakeCut=true;
-        if((c.speed||0)>=3.2*TILE){
-          const side=Math.random()<.5?-1:1;
-          c.brakeFailed=true;
-          c.slipT=clamp(1.2,1.0,CFG.car.slipTime);
-          c.slipA=Math.atan2(DIRV[c.dir||0][1],DIRV[c.dir||0][0])+side*rnd(.5,.9);
-          c.ratIncidentUntil=G.t+c.slipT+.5;
-          sfx.carSkid();
-          addText(c.x,c.y-36,'刹车失灵！失控打滑！','#ffae5c',16);
-        }else{
-          addText(c.x,c.y-36,'刹车线已咬断！等它跑起来就会失控！','#ffd67a',15);
-        }
-      }
-      return true;
-    }
-    if(u.kind==='parkedObj' || u.kind==='parkedPart'){
-      const o=u.obj,pose=u.pose;
-      if(!o || o.broken || o.destroyed) return false;
-      o._sabotageCool=G.t+.45;
-      o._sabotageCount=(o._sabotageCount||0)+1;
-      const p={x:pose.x,z:pose.z,base:pose.y||0,y:(pose.y||0)+.24,scope:'street'};
-      sfx.hitBreak();
-      sfx.horn();
-      addNoise(28,pose.x*TILE,pose.z*TILE);
-      G.shake=Math.max(G.shake||0,.45); G.shakeT=.12;
-      if(o._sabotageCount>=2){
-        o._fuelPunctured=true;
-        if(typeof TideFire!=='undefined' && TideFire.spillFuel){
-          TideFire.spillFuel(pose.x,pose.y||0,pose.z,'street',1.85,true);
-        }
-        WRECK3.scatter(p,'water',10,.85);
-        addText(pose.x*TILE,pose.z*TILE-36,'油箱咬破漏油了！拉辣椒屎或引明火即可点燃！','#ffae5c',16);
-      }else{
-        WRECK3.scatter(p,'glass',9,.9);
-        addText(pose.x*TILE,pose.z*TILE-36,'咬断车底线束！警报狂响！（再咬可刺破油箱）','#ffd67a',15);
-      }
-      return true;
-    }
-    if(u.kind==='wreck'){
-      const w=u.wreck;
-      if(!w || w.towed || w.exploded) return false;
-      w._sabotageCool=G.t+.45;
-      w._sabotageCount=(w._sabotageCount||0)+1;
-      const p={x:w.x,z:w.z,base:w.base??0,y:(w.base??0)+.25,scope:w.scope||'street'};
-      sfx.hitBreak();
-      if(w.burning>0 && w.delayEntry){
-        w.delayEntry.delay=Math.max(.35,w.delayEntry.delay-.65);
-        w.burning=w.delayEntry.delay;
-        WRECK3.scatter(p,'fire',10,1.0);
-        addText(w.x*TILE,w.z*TILE-36,'油管爆裂！火势猛增！','#ff7b42',15);
-      }else{
-        w.fuelLeaking=true;
-        if(typeof TideFire!=='undefined' && TideFire.spillFuel){
-          TideFire.spillFuel(w.x,w.base??0,w.z,w.scope||'street',1.85,true);
-        }
-        WRECK3.scatter(p,'water',10,.85);
-        addText(w.x*TILE,w.z*TILE-36,'油箱咬破漏油了！拉辣椒屎或引明火即可点燃！','#ffae5c',15);
-      }
-      return true;
-    }
-    return false;
-  }
+  const actions=vehicleSabotage(vehicleBody,bind,triggerBrakeFailureSkid);
   return {reset:()=>generation++,relocate,traffic,crashTraffic,nudgeTraffic,skidTraffic,vehicleBody,
-    carSupportAt,carryRider,underCar,underCarOffer,sabotageUnderCar,launchCapybaraFromCar,nudgeRatFromSlowCar};
+    ...RidingSurface,...actions,launchCapybaraFromCar,nudgeRatFromSlowCar};
 })();

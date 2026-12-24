@@ -140,7 +140,6 @@ const CL3 = (function(){
       inView:S.instances.inView,inRail:BAYRAIL.active,users:streetParticipants(),
       contact:(car,dt)=>TrafficContact.traffic(car,model(car),dt),
       drop:(car,hole)=>CITYIMPACT.dropCar(car,model(car),hole),
-      carry:(car,x,z,yaw)=>TrafficContact.carryRider(car,x,z,yaw,model(car)),
       remember:CONTACT3.remember,tunnelHeight:VehicleRoad.tunnelHeight,crossCrash
     });
     return S.group;
@@ -225,8 +224,11 @@ const CL3 = (function(){
       syncBenches(player);
     }
     S.population.planTraffic(dt,player,false);
+    const riding=rat.rideCar;
+    const old=riding?.active?{...VehicleSupport.road(riding)}:null;
     S.traffic.advance(dt,player);
     VehicleRoad.update(S,dt);
+    if(old)TrafficContact.carryRider(riding,old);
     S.instances.draw(dt);
   }
   function focus(player){

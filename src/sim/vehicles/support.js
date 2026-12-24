@@ -3,6 +3,18 @@
 const VehicleSupport=(()=>{
   const {sin,cos,abs,max}=Math;
 
+  // 悬架侧倾只传给车壳，轮轴绕路面法向转向。拖运姿态由承运车辆提供。
+  function road(car){
+    const p=car.roadPose??={};
+    p.x=car.x;p.y=car.y;p.z=car.z;
+    p.slope=car.slope||0;
+    p.roll=abs(car.roll)>.002?car.roll:0;
+    p.yaw=car.yaw+(car.effect?.skid||0);
+    return p;
+  }
+  function story(car){
+    return {x:car.x/TILE,y:car.deckY||0,z:car.y/TILE,yaw:carYaw(car),slope:0};
+  }
   function tires(wheel,scale=1){
     const points=[];
     for(const axle of wheel.axles){
@@ -19,10 +31,18 @@ const VehicleSupport=(()=>{
     const a=u*cr-h*sr,b=u*sr+h*cr,d=v*c-b*s;
     return {x:p.x+cy*a+sy*d,y:p.y+v*s+b*c,z:p.z-sy*a+cy*d};
   }
+  function local(p,x,y,z){
+    const dx=x-p.x,dz=z-p.z,s=sin(p.yaw),c=cos(p.yaw);
+    const u=dx*c-dz*s,d=dx*s+dz*c,dy=y-p.y;
+    const pitch=p.slope||0,roll=p.roll||0;
+    const b=dy*cos(pitch)-d*sin(pitch);
+    return {lx:u*cos(roll)+b*sin(roll),h:b*cos(roll)-u*sin(roll),lz:d*cos(pitch)+dy*sin(pitch)};
+  }
   function top(p,x,z,h){
+    if(!p.slope&&!p.roll)return p.y+h;
     const dx=x-p.x,dz=z-p.z,s=sin(p.yaw),c=cos(p.yaw);
     const d=dx*s+dz*c,u=dx*c-dz*s,roll=p.roll||0;
-    return p.y+((h+u*sin(roll))/cos(roll)+d*sin(p.slope))/cos(p.slope);
+    return p.y+((h+u*sin(roll))/cos(roll)+d*sin(p.slope||0))/cos(p.slope||0);
   }
 
   // 纵向各接触点要求车身不低于 h - sin(slope)*z。
@@ -60,5 +80,5 @@ const VehicleSupport=(()=>{
     }
     return p;
   }
-  return {tires,point,top,fit};
+  return {road,story,tires,point,local,top,fit};
 })();

@@ -56,11 +56,22 @@ const ContactMath=(()=>{
         if(lo>hi)return Infinity;
       }
     }
+    let u=(x-b.x)*b.c-(z-b.z)*b.s,vz=(x-b.x)*b.s+(z-b.z)*b.c;
+    let du=dx*b.c-dz*b.s,dvZ=dx*b.s+dz*b.c;
+    let hw=b.hw,hd=b.hd,low=b.low,high=b.high;
+    if(b.inclined){
+      // 射线还原到物件的局部空间。宽相的竖向包围范围不能用作实际表面。
+      const h=y-b.cy,t=h*b.cp-vz*b.sp,dt=dy*b.cp-dvZ*b.sp;
+      vz=vz*b.cp+h*b.sp;dvZ=dvZ*b.cp+dy*b.sp;
+      y=t*b.cr-u*b.sr;dy=dt*b.cr-du*b.sr;
+      u=u*b.cr+t*b.sr;du=du*b.cr+dt*b.sr;
+      hw=b.rx;hd=b.rz;low=-b.ry;high=b.ry;
+    }
     for(let i=b.disc?2:0;i<3;i++){
-      const v=i===0?(x-b.x)*b.c-(z-b.z)*b.s:i===1?(x-b.x)*b.s+(z-b.z)*b.c:y;
-      const dv=i===0?dx*b.c-dz*b.s:i===1?dx*b.s+dz*b.c:dy;
-      const a=(i===0?-b.hw:i===1?-b.hd:b.low)-pad;
-      const e=(i===0?b.hw:i===1?b.hd:b.high)+pad;
+      const v=i===0?u:i===1?vz:y;
+      const dv=i===0?du:i===1?dvZ:dy;
+      const a=(i===0?-hw:i===1?-hd:low)-pad;
+      const e=(i===0?hw:i===1?hd:high)+pad;
       if(abs(dv)<1e-8){if(v<a||v>e)return Infinity;continue;}
       let t0=(a-v)/dv,t1=(e-v)/dv;
       if(t0>t1){const t=t0;t0=t1;t1=t;}
@@ -73,8 +84,30 @@ const ContactMath=(()=>{
   function updateBox(list,i,x,z,w,d,yaw,low,high){
     const b=list[i]||(list[i]={});
     b.x=x;b.z=z;b.hw=w*.5;b.hd=d*.5;b.low=low;b.high=high;
-    b.c=Math.cos(yaw);b.s=Math.sin(yaw);
+    b.c=Math.cos(yaw);b.s=Math.sin(yaw);b.inclined=false;
     return b;
+  }
+  // 宽相保留旋转后的外接尺寸。净空、顶面和射线再按接触点取局部截面。
+  function inclinedBox(list,i,center,w,h,d,yaw,pitch,roll){
+    const {x,y,z}=center;
+    const rx=w*.5,ry=h*.5,rz=d*.5;
+    if(!pitch&&!roll)return updateBox(list,i,x,z,w,d,yaw,y-ry,y+ry);
+    const sp=Math.sin(pitch),cp=Math.cos(pitch),sr=Math.sin(roll),cr=Math.cos(roll);
+    const rise=rx*abs(sr)+ry*cr;
+    const halfY=rz*abs(sp)+rise*cp;
+    const b=updateBox(list,i,x,z,2*(rx*cr+ry*abs(sr)),2*(rz*cp+rise*abs(sp)),yaw,y-halfY,y+halfY);
+    b.inclined=true;b.cy=y;b.rx=rx;b.ry=ry;b.rz=rz;
+    b.sp=sp;b.cp=cp;b.sr=sr;b.cr=cr;
+    b.gradX=(b.c*sr/cr+b.s*sp)/cp;
+    b.gradZ=(-b.s*sr/cr+b.c*sp)/cp;
+    b.halfY=ry/(cr*cp);
+    return b;
+  }
+  function underside(b,x,z){
+    return b.inclined?max(b.low,b.cy+(x-b.x)*b.gradX+(z-b.z)*b.gradZ-b.halfY):b.low;
+  }
+  function upperSide(b,x,z){
+    return b.inclined?min(b.high,b.cy+(x-b.x)*b.gradX+(z-b.z)*b.gradZ+b.halfY):b.high;
   }
   function overlap(ax,az,aLen,aWid,aYaw,bx,bz,bLen,bWid,bYaw){
     const dx=bx-ax,dz=bz-az;
@@ -93,5 +126,5 @@ const ContactMath=(()=>{
     probe(x,z,mouse.waist,context,low,high,mantle,mouse);
     probe(x-dx*mouse.hip,z-dz*mouse.hip,mouse.rump,context,low,high,mantle,mouse);
   }
-  return {shape,distanceSq,contact,ray,updateBox,overlap,probeBody,skin:.0025};
+  return {shape,distanceSq,contact,ray,updateBox,inclinedBox,underside,upperSide,overlap,probeBody,skin:.0025};
 })();

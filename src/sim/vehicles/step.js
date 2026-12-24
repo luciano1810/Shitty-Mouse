@@ -130,7 +130,6 @@ function trafficStep(S,gapGrid,world){
       }
       car.grace=Math.max(0,(car.grace||0)-stepDt);
     }
-    if(riding)world.carry(car,x,z,yaw);
   }
   function advance(dt,player){
     if(!S.seeding)S.dispatch.step(player);

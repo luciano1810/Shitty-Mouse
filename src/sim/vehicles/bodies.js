@@ -2,7 +2,7 @@
 // 直接读取原对象的姿态。探路只排除同一辆车，模型合批、隐藏与切换精度不改变判定。
 function roadBodies(unit,measurements,terrain,player){
   const {abs,min,max}=Math;
-  const {updateBox}=ContactMath;
+  const {updateBox,inclinedBox}=ContactMath;
   const {CAR_SAFE_SPEED,carUnderClearance,carBeltHeight,carCabinSpan,carWheelSpec,carHit}=measurements;
   const parked=[],serviceBoxes=[],storyBoxes=[],controlled=new Map();
   let carCount=0,serviceCount=0;
@@ -10,13 +10,11 @@ function roadBodies(unit,measurements,terrain,player){
     const p=player();
     return abs(x-p.x/unit)>36||abs(z-p.y/unit)>36;
   }
-  // 车壳破坏、吊装、脱落共用一个朝向包围盒，按实际倾角扩展垂直范围。
+  // 车顶、底盘和轮胎都在模型的米制局部空间定义，再用同一个姿态放到地面上。
   function bodyBox(boxes,n,p,x,z,w,d,low,high,ref){
-    const base=VehicleSupport.point(p,x,low,z);
-    const rise=abs(Math.sin(p.slope))*d*.5+abs(Math.sin(p.roll||0))*w*.5;
-    const b=updateBox(boxes,n,base.x,base.z,w,d,p.yaw,base.y-rise,base.y+(high-low)+rise);
+    const center=VehicleSupport.point(p,x,(low+high)*.5,z);
+    const b=inclinedBox(boxes,n,center,w,high-low,d,p.yaw,p.slope,p.roll||0);
     b.carRef=ref;
-    b.wheel=false;
     return b;
   }
   function wreckBox(boxes,n,w,ref=w){
@@ -30,42 +28,37 @@ function roadBodies(unit,measurements,terrain,player){
     if(!car.effect?.crashed && car.speed>CAR_SAFE_SPEED)return;
     if(far(car.x,car.z))return;
     const sc=car.scale||1,W=mesh.wid*sc,L=mesh.len*sc,roof=(mesh.roof||1.32)*sc;
-    const exploded=!!car.effect?.exploded;
-    if(exploded){
-      const body=car.effect;
-      if(body.rest)wreckBox(parked,carCount++,body,car);
-      else updateBox(parked,carCount++,car.x,car.z,W,L,yaw,car.y+.05,car.y+max(.36,roof*.63)).carRef=car;
+    const body=car.effect;
+    if(body?.exploded&&body.rest){
+      wreckBox(parked,carCount++,body,car);
+      return;
+    }
+    const p=VehicleSupport.road(car);
+    p.yaw=yaw;
+    const box=(z,w,d,low,high)=>bodyBox(parked,carCount++,p,0,z,w,d,low,high,car);
+    if(body?.exploded){
+      box(0,W,L,.05,max(.36,roof*.63));
       return;
     }
     const underY=carUnderClearance(mesh.wid,sc,false);
     const beltY=carBeltHeight(car.type,mesh.wid,sc,false);
-    const c=Math.cos(yaw),s=Math.sin(yaw);
-    // 车底留出花枝鼠/金丝熊可钻行的净空，卡皮巴拉（身高 0.448m）会被底盘挡住。
-    const lowBody=updateBox(parked,carCount++,car.x,car.z,W,L,yaw,car.y+underY,car.y+min(roof,beltY));
-    lowBody.carRef=car;
-    if(car.type!=='bus' && roof>beltY+.05){
+    box(0,W,L,underY,min(roof,beltY));
+    if(car.type!=='bus'&&roof>beltY+.05){
       const sp=carCabinSpan(car.type,mesh.len,mesh.wid,sc);
       if(sp.cargo){
-        const cLen=sp.cargoFront-sp.cargoBack,cMid=(sp.cargoFront+sp.cargoBack)*.5;
-        const cb=updateBox(parked,carCount++,car.x+s*cMid,car.z+c*cMid,W*.95,cLen,yaw,car.y+beltY,car.y+roof);
-        cb.carRef=car;
-        const fLen=sp.front-sp.back,fMid=(sp.front+sp.back)*.5;
-        const fb=updateBox(parked,carCount++,car.x+s*fMid,car.z+c*fMid,W*.9,fLen,yaw,car.y+beltY,car.y+min(roof,1.14*W));
-        fb.carRef=car;
-      }else{
-        const cLen=sp.front-sp.back,cMid=(sp.front+sp.back)*.5;
-        const cb=updateBox(parked,carCount++,car.x+s*cMid,car.z+c*cMid,W*.86,cLen,yaw,car.y+beltY,car.y+roof);
-        cb.carRef=car;
-      }
+        box((sp.cargoFront+sp.cargoBack)*.5,W*.95,sp.cargoFront-sp.cargoBack,beltY,roof);
+        box((sp.front+sp.back)*.5,W*.9,sp.front-sp.back,beltY,min(roof,1.14*W));
+      }else box((sp.front+sp.back)*.5,W*.86,sp.front-sp.back,beltY,roof);
     }
-    // 单独登记车轮：静止/低速车辆的车轮实心阻挡，轴间车底仍可穿行。
     const ws=carWheelSpec(mesh.wid,mesh.len,mesh.wheel,sc);
+    const c=Math.cos(yaw),s=Math.sin(yaw),cp=Math.cos(p.slope),sp=Math.sin(p.slope);
     for(const a of ws.axles){
-      const az=a*(ws.scale||1);
+      const z=a*ws.scale,v=z*cp-ws.R*sp,cy=p.y+z*sp+ws.R*cp;
       for(const side of [-1,1]){
-        const ax=side*ws.track;
-        const wb=updateBox(parked,carCount++,car.x+c*ax+s*az,car.z-s*ax+c*az,ws.tire,ws.R*2,yaw,car.y,car.y+ws.R*2);
-        wb.carRef=car;wb.wheel=true;
+        const u=side*ws.track;
+        const wb=updateBox(parked,carCount++,p.x+c*u+s*v,p.z-s*u+c*v,
+          ws.tire,ws.R*2,yaw,cy-ws.R,cy+ws.R);
+        wb.carRef=car;
       }
     }
   }
@@ -78,13 +71,11 @@ function roadBodies(unit,measurements,terrain,player){
     box(0,(bed.front+bed.rear)*.5,2*bed.half,bed.front-bed.rear,.3,bed.top);
     for(const w of wheels)box(w.x,w.z,w.tire,w.radius*2,0,2*w.radius);
     const {hinge,run,drop}=truck.ramp;
-    // 斜板窄条共用模型铰链，允许从斜板足端接近。
-    const d=run/6,s=Math.sin(truck.yaw),c=Math.cos(truck.yaw);
-    for(let i=0;i<6;i++){
-      const v=(i+.5)*d,y=hinge.y-drop*(i+.5)/6,dh=abs(drop)/12;
-      const b=updateBox(serviceBoxes,serviceCount++,hinge.x-v*s,hinge.z-v*c,2*bed.half,d,truck.yaw,y-dh-bed.thickness,y+dh);
-      b.carRef=null;
-    }
+    const length=Math.hypot(run,drop),slope=Math.atan2(drop,run);
+    const center=VehicleSupport.point({...hinge,yaw:truck.yaw,slope},0,-bed.thickness*.5,-length*.5);
+    const b=inclinedBox(serviceBoxes,serviceCount++,center,2*bed.half,bed.thickness,
+      length,truck.yaw,slope,0);
+    b.carRef=null;
   }
   function attach(vehicle,profile,onHit){
     controlled.set(vehicle,{profile,onHit,parts:[]});

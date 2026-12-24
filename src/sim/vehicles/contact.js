@@ -53,6 +53,25 @@ function vehicleContacts(unit,now,playerActor,playerBody){
     const k=clamp(tZ*tX,0,1);
     return belt+(rawRoof-belt)*k;
   }
+  // 从世界坐标竖直落到车壳。倾斜时顶面相对于底盘有水平位移，
+  // 按实际着点修正发动机盖、车窗斜面与车顶的分界。
+  function roofPoint(p,x,z,kind,mesh,scale,exploded){
+    const {len,wid,roof}=mesh;
+    let y=p.y,local;
+    if(!p.slope&&!p.roll){
+      const {lx,lz}=VehicleSupport.local(p,x,y,z);
+      const h=carSurfaceHeight(kind,len,wid,roof,scale,lx,lz,exploded);
+      return {lx,lz,h,y:y+h};
+    }
+    for(let i=0;i<4;i++){
+      local=VehicleSupport.local(p,x,y,z);
+      const h=carSurfaceHeight(kind,len,wid,roof,scale,local.lx,local.lz,exploded);
+      const top=VehicleSupport.top(p,x,z,h);
+      if(Math.abs(y-top)<.0001)return {...local,y:top,h};
+      y=top;
+    }
+    return {...VehicleSupport.local(p,x,y,z),y};
+  }
   function carWheelSpec(wid,len,wheel,scale=1){
     if(wheel)return {axles:wheel.axles,R:wheel.R*scale,tire:wheel.tire*scale,track:wheel.track*scale,scale};
     const w=wid*scale,l=len*scale;
@@ -152,7 +171,7 @@ function vehicleContacts(unit,now,playerActor,playerBody){
     }
     return false;
   }
-  return {CAR_SAFE_SPEED,wreckParts,carUnderClearance,carBeltHeight,carCabinSpan,carSurfaceHeight,carWheelSpec,carHit,remember,carActor,carWheelHit};
+  return {CAR_SAFE_SPEED,wreckParts,carUnderClearance,carBeltHeight,carCabinSpan,carSurfaceHeight,roofPoint,carWheelSpec,carHit,remember,carActor,carWheelHit};
 }
 
 // 路网车体使用像素尺寸。事故时只冻结一份米制姿态供车壳和脱落部件使用。

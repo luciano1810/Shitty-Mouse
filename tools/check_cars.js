@@ -59,6 +59,36 @@
 
   try {
     // ---------------------------------------------------------
+    // 同时转弯、爬坡和侧倾。独立使用模型矩阵计算车底、车顶和站立点。
+    {
+      resetState('rat');
+      const c=Object.assign(makeTrafficCar(baseX,baseZ,0,.81),{y:.36,slope:.17,roll:-.094});
+      activeTraffic=[{car:c,mesh:sedanMesh}];
+      const model=(x,y,z)=>new THREE.Vector3(x,y,z).applyEuler(new THREE.Euler(-c.slope,c.yaw,c.roll,'YXZ'))
+        .add(new THREE.Vector3(c.x,c.y,c.z));
+      CONTACT3.vehicles.car(c,sedanMesh,c.yaw);
+      const boxes=[];
+      CONTACT3.vehicles.collect(boxes,[],baseX-3,baseZ-3,baseX+3,baseZ+3,-1,4);
+      const chassis=boxes[0],bottom=CONTACT3.carUnderClearance(sedanMesh.wid);
+      for(const end of [-1,1]){
+        const p=model(.29*end,bottom,1.17*end);
+        assert.ok(Math.abs(ContactMath.underside(chassis,p.x,p.z)-p.y)<1e-6,'斜坡两端的车底净空');
+        const t=ContactMath.ray(chassis,p.x,-1,p.z,0,3,0,0);
+        assert.ok(Math.abs(t*3-1-p.y)<1e-6,'自下向上的射线与底盘相交');
+      }
+      const roof=()=>model(.29,sedanMesh.roof,-.37);
+      let q=roof();
+      const sup=TrafficContact.carSupportAt(q.x,q.z,0,q.y,0);
+      assert.ok(sup?.car===c&&Math.abs(sup.absTop-q.y)<1e-5,'倾斜车顶实际落脚点');
+      rat.x=q.x*TILE;rat.y=q.z*TILE;rat.jumpY=q.y-playerGround();
+      playerSupport(sup);
+      const old={...VehicleSupport.road(c)};
+      c.yaw+=.16;c.z+=.4;c.slope=-.11;c.roll=.073;
+      TrafficContact.carryRider(c,old);
+      q=roof();
+      assert.ok(Math.hypot(rat.x/TILE-q.x,rat.y/TILE-q.z,rat.jumpY+playerGround()-q.y)<1e-5,
+        '乘客与车身同帧转弯并跨过坡顶');
+    }
     // 1. 静止/低速车绝不碾死任何主角
     // ---------------------------------------------------------
     for(const hero of ['rat','hamster','capybara']){
@@ -209,9 +239,9 @@
 
       // 车向前移动 + 转向，玩家应随车一起移动
       const beforeX=rat.x,beforeY=rat.y;
-      const oldX=car.x,oldZ=car.z,oldYaw=car.yaw;
+      const old={...VehicleSupport.road(car)};
       car.z+=1.2; car.yaw+=0.15;
-      TrafficContact.carryRider(car,oldX,oldZ,oldYaw,sedanMesh);
+      TrafficContact.carryRider(car,old);
       assert.ok(rat.y>beforeY+30,hero+' should be carried forward with moving car');
 
       // 在车顶上方 clearance 必须为 Infinity（不能被车底净空误压低）

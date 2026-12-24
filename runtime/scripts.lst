@@ -442,6 +442,8 @@ game/office3d.js
 src/sim/npc/districts.js
 src/app/items/fixtures.js
 src/app/npc/population.js
+src/app/vehicles/support.js
+src/app/vehicles/sabotage.js
 src/app/vehicles/traffic.js
 src/render/vehicles/tank.js
 src/render/pursuit-art.js

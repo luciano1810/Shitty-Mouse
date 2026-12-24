@@ -6,7 +6,7 @@ const CONTACT3 = (function(){
   const unit=TILE;
   const {shape,distanceSq,contact,updateBox}=ContactMath;
   const measurements=vehicleContacts(unit,()=>G.t,()=>rat,()=>HERO3.active.body);
-  const {CAR_SAFE_SPEED,carUnderClearance,carBeltHeight,carSurfaceHeight,
+  const {CAR_SAFE_SPEED,carUnderClearance,carBeltHeight,carSurfaceHeight,roofPoint,
     carWheelSpec,carHit,remember,carActor,carWheelHit}=measurements;
   const vehicles=roadBodies(unit,measurements,terrain,()=>rat);
   const {min,max,abs}=Math;
@@ -340,7 +340,8 @@ const CONTACT3 = (function(){
       const effLow=(mantle && (b.owner?.parapet || b.carRef || b.owner?._carPose || b.owner?.vehiclePose || b.owner?.parkedWreck)) ? low+mantle : low;
       // 只有带前伸吻部、会实际攀上斜面的角色需要坡面探针余量。
       const tread=mouse&&b.tread?b.tread:0;
-      if(b.low<high && b.high>effLow+tread && !b.owner?.cameraOnly)contact(hit,b,x,z,r);
+      if(ContactMath.underside(b,x,z)<high&&ContactMath.upperSide(b,x,z)>effLow+tread&&
+         !b.owner?.cameraOnly)contact(hit,b,x,z,r);
     }
   }
   function vehicleBlocked(px,py,r,height=1.8,selfCar=null){
@@ -384,11 +385,9 @@ const CONTACT3 = (function(){
   }
   // 冲刺只在身体前侧接触到相应实体时破坏，防止隔桌、隔墙打掉相邻物体。
   function smash(){
-    if(rat.hero!=='capybara' && TrafficContact.underCar()){
-      if(TrafficContact.sabotageUnderCar()){
-        rat.smashCool=.42;rat.dashT=0;
-        return;
-      }
+    if(TrafficContact.sabotageUnderCar()){
+      rat.smashCool=.42;rat.dashT=0;
+      return;
     }
     const x=rat.x/unit,z=rat.y/unit,a=Math.hypot(rat.vx,rat.vy)>20?Math.atan2(rat.vy,rat.vx):rat.ang;
     const dx=Math.cos(a),dz=Math.sin(a);
@@ -429,7 +428,7 @@ const CONTACT3 = (function(){
       room:activeRoom?.count||0,movable:debris.size,layer:activePlan?.level??null};
   }
   return {wreckParts:measurements.wreckParts,physicalScene,ruins,get mouse(){return HERO3.active.body;},canFit,nearOwners,touches,cityPart,trackingPart,streetFurniture,record,capture,fixture,releaseFixture,syncFixture,hinge,bindLegacy,room,setRoom,blocked,resolve,move,aiBlocked,
-    active,partition,wallFace,fitPose,fitStreet,clearance,cameraFraction,carHit,carWheelHit,carSurfaceHeight,carUnderClearance,carBeltHeight,carWheelSpec,CAR_SAFE_SPEED,remember,carActor,fitTail,floorKind,stats,smash,sight,airClear,overheadClear,wall,breach,roomBlocked,
+    active,partition,wallFace,fitPose,fitStreet,clearance,cameraFraction,carHit,carWheelHit,carSurfaceHeight,roofPoint,carUnderClearance,carBeltHeight,carWheelSpec,CAR_SAFE_SPEED,remember,carActor,fitTail,floorKind,stats,smash,sight,airClear,overheadClear,wall,breach,roomBlocked,
     bayFixture(plan,x,z,w,d,low,high,yaw,disc,owner=null){
       room(plan).add(shape(owner,x,z,w,d,low,high,yaw,disc));
     },

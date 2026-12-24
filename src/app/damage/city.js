@@ -18,7 +18,7 @@ const CITYDAMAGE=(()=>{
   const contacts=damageContacts(damage,cars,chains);
   const {point}=contacts;
   const {detonate,chain}=Detonation;
-  const stepPoops=stainDamage(contacts,cars);
+  const stepPoops=stainDamage(contacts.targets,damage,cars);
   let total=0;
   function chip(p,mat,hp,indirect){
     WRECK3.scatter(p,mat,6,.68);

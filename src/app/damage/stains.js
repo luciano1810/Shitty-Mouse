@@ -1,5 +1,5 @@
 // 同一支撑面上，辣椒点燃已有泄漏，汽水推开轻物并溅倒附近角色。
-function stainDamage({targets,damage},cars){
+function stainDamage(targets,damage,cars){
   const {kind,canBreak}=DamageMaterial;
   const {parkedWrecks,igniteParkedWreck,wreckHit,trafficHit}=cars;
   function stepPoops(dt){

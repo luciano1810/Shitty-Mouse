@@ -153,14 +153,12 @@ function trafficInstances(S, inView) {
         continue;
       }
 
-      const heading=tow?.yaw??(car.yaw+(car.effect?.skid||0));
+      const {yaw:heading,slope:slopeEff,roll:bRoll}=tow||VehicleSupport.road(car);
       if (car.highway && car.loop) car.loop._n++;
       car.lightIndex=-1;
       if (car.effect?.exploded) continue; // WRECK3 owns the burned body until tow completion.
       const idx = counts[type]++;
-      const slopeEff=tow?.slope??car.slope??0;
       const baseY=y-4.9*(car.drop||0)**2;
-      const bRoll=!tow&&Math.abs(car.roll)>.002&&d2<STEER_D2?car.roll:0;
       if (!car.effect?.crashed) car.wheelRoll = ((car.wheelRoll || 0) + car.speed * dt / (set.wheel.R * car.scale)) % TAU;
 
       if (_useNativeTrs){
