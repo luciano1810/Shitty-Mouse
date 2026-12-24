@@ -80,7 +80,12 @@ struct Surface:Entry {
     bool dynamic=false,custom_bounds=false;
 };
 struct Atlas:Entry { Ref<ImageTexture> tex; bool mip=false; };
-struct Paint:Entry { Ref<ShaderMaterial> material; int flags=-1,images[3]={}; float last[40]={}; };
+struct Paint:Entry {
+    Ref<ShaderMaterial> material;
+    Ref<ImageTexture> extra_cuts;
+    int flags=-1,images[3]={};
+    float last[40]={};
+};
 struct Batch:Entry {
     Ref<MultiMesh> mm, shadow_mm;
     int capacity=0,mesh=0,visible=-1;
@@ -479,9 +484,26 @@ public:
             }
         }
         if((flags&16)&&a.copy(4,holes)){
-            PackedVector4Array info;info.resize(64);
-            memcpy(info.ptrw(),holes.data(),std::min<size_t>(holes.size(),256)*sizeof(float));
+            // Keep the common case in uniforms. Instanced facades share a mask across
+            // entire blocks, so the remaining vectors need their own lossless data slot.
+            constexpr int row=64;
+            const int vectors=int(holes.size()/4);
+            PackedVector4Array info;info.resize(row);
+            memcpy(info.ptrw(),holes.data(),std::min(vectors,row)*4*sizeof(float));
             m->set_shader_parameter("apertures",info);
+            if(vectors>row){
+                const int height=(vectors-1)/row;
+                PackedByteArray pixels;pixels.resize(row*height*4*sizeof(float));
+                memcpy(pixels.ptrw(),holes.data()+row*4,(vectors-row)*4*sizeof(float));
+                auto image=Image::create_from_data(row,height,false,Image::FORMAT_RGBAF,pixels);
+                if(e.extra_cuts.is_null())e.extra_cuts=ImageTexture::create_from_image(image);
+                else if(e.extra_cuts->get_height()!=height)e.extra_cuts->set_image(image);
+                else e.extra_cuts->update(image);
+                m->set_shader_parameter("extra_apertures",e.extra_cuts);
+            }else if(e.extra_cuts.is_valid()){
+                m->set_shader_parameter("extra_apertures",Variant());
+                e.extra_cuts.unref();
+            }
         }
     }
     void batch(const Args &a){

@@ -367,6 +367,14 @@ func run_checks():
 		tick([["inspect","collapse"]])
 		tick([["inspect","ruins"]],8)
 		await sample("ruins")
+		if capture:
+			ui.visible=false
+			for close in [false,true]:
+				tick([["inspect","cutWall",close]],4)
+				await sample("cuts_reset" if close else "cuts_dense")
+				var image=root.get_texture().get_image()
+				var pixel=image.get_pixelv(image.get_size()/2)
+				expect(pixel.r>pixel.g if close else pixel.g>pixel.r, "restore facade" if close else "77th cut exposes backing")
 		await finish_checks(info.check.count)
 		return
 	if args.has("--spray"):

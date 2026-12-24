@@ -486,6 +486,29 @@
     }
     check(!G.fall&&mid&&delta<.32&&x===rat.x&&y===rat.y,'fall in place',[top,delta,x-rat.x,y-rat.y]);
   }
+  // 实例外墙按街区共用材质，单个批次可以同时有数十个空间断面。
+  // 用第 77 个洞对准取样点，检验实际着色器和复位路径，避免仅检查 JS 中的计数。
+  let wall;
+  function cutWall(close){
+    if(close){BuildingCuts.release(wall.cuts);return;}
+    const x=rat.x/TILE,z=rat.y/TILE,y=250;
+    const plane=new THREE.PlaneGeometry(12,8);
+    const front=new THREE.Mesh(plane,new THREE.MeshBasicMaterial({color:0xff1818}));
+    const back=new THREE.Mesh(plane,new THREE.MeshBasicMaterial({color:0x15ff20}));
+    front.position.set(x,y,z);back.position.set(x,y,z-.3);
+    R3.add(front);R3.add(back);
+    const cuts=[];
+    function cut(i,j){
+      const aperture=BuildingCuts.box(x+i,z,y+j-.36,y+j+.36,.72,.5);
+      cuts.push(aperture);BuildingCuts.aperture(front,aperture);
+    }
+    for(let i=-5;i<=5;i++)for(let j=-3;j<=3;j++)if(i||j)cut(i,j);
+    cut(0,0);
+    wall={cuts};
+    const cam=new THREE.PerspectiveCamera(60,1.6,.045,1600);
+    cam.position.set(x,y,z+7.3);cam.lookAt(x,y,z);cam.updateMatrixWorld(true);
+    Tide.inspectionCamera=cam;Tide.editorPreview=true;
+  }
   function ruins(){
     const b=CITY3D.getBuilding('bld-commercial-061'),x=(b.x0+b.x1+1)/2,z=(b.y0+b.y1+1)/2;
     CITYBREACH.sweep(b);
@@ -1277,7 +1300,7 @@
     for(const x of [591,592,593])CITYBREACH.hit(b,x,203,100,true,false);
   }
   const tests={newBay,bayHallView,bayOverview,bayDamage,roadDamage,clearRoadFire,downtown,venue,delivered,sprayStart,sprayWall,sprayVerify,drum,revisit,inspectFX,chain,catalog,senses,hidden,food,caught,clean,finish,mall,mallExit,site,response,rail,airport,releaseCart,impact,
-    board,unseat,stash,flavors,pipeStart,section,collapse,ruins,trackFlight,fly,land,verifyRestart};
+    board,unseat,stash,flavors,pipeStart,section,collapse,ruins,cutWall,trackFlight,fly,land,verifyRestart};
   Tide.inspect=(id,a)=>{
     try{tests[id](a);}
     catch(e){errors.push(id+' '+e.message+' '+String(e.stack).slice(0,650));}

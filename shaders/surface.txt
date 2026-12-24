@@ -39,6 +39,12 @@ uniform sampler2D floor_map : hint_default_black, filter_nearest, repeat_disable
 #ifdef TIDE_CUT
 uniform vec4 lobby_area;
 uniform vec4 apertures[64];
+uniform sampler2D extra_apertures : hint_default_black, filter_nearest, repeat_disable;
+
+vec4 aperture_at(int index) {
+    if(index<64)return apertures[index];
+    return texelFetch(extra_apertures,ivec2(index%64,index/64-1),0);
+}
 #endif
 // The renderer may compile a variant per surface family (TIDE_FAMILY) so
 // the GPU compiler folds the family branches away. The maths of each family
@@ -201,13 +207,13 @@ void fragment() {
                 if(d<span.z)discard;
             }
         }
-    }else for(int j=0;j<64;j++){
-        if(float(j)>=maps.w)break;
-        vec4 a=apertures[j];
+    }else for(int j=0;j<int(maps.w);j++){
+        vec4 a=aperture_at(j);
         if(a.w==0.)continue;
         if(a.w>2.5){
             // 成对记录受损跨和楼板。斜向航站楼使用和碰撞相同的局部轴。
-            vec3 extents=apertures[min(63,j+1)].xyz;
+            vec3 extents=aperture_at(j+1).xyz;
+            j++;
             vec3 p=wpos-a.xyz;
             float turn=a.w-6.;
             float ct=cos(turn),sn=sin(turn);

@@ -9,7 +9,7 @@ const BuildingCuts=(()=>{
     return copy;
   }
   function warm(group,facade,street){
-    const sample={vectors:[],lobby};
+    const sample={data:new Float32Array(),lobby};
     const create=m=>material(m,sample);
     const geo=new THREE.BufferGeometry();
     group.add(new THREE.Mesh(geo,facade.map(create)));
@@ -32,7 +32,7 @@ const BuildingCuts=(()=>{
   }
 
   function create(base){
-    const mask={base,cuts:new Set(),vectors:[],lobby};
+    const mask={base,cuts:new Set(),data:null,lobby};
     const clone=m=>material(m,mask);
     mask.patched=Array.isArray(base)?base.map(clone):clone(base);
     return mask;
@@ -41,20 +41,30 @@ const BuildingCuts=(()=>{
     if(Array.isArray(mask.patched))for(const m of mask.patched)m.dispose();
     else mask.patched.dispose();
   }
-  // 成对记录先排入缓冲。后续普通墙洞沿用原来的正负方向和门洞标志。
-  function pack(mask){
-    const {vectors,cuts}=mask;
-    vectors.length=0;
-    for(const cut of cuts)if(cut.box){
-      if(vectors.length===64)return;
-      vectors.push(cut.center,cut.extents);
+  // 同一份裁切数据供所有材质槽使用，只在破口增减或楼体坐标改变时重新装配。
+  function data(mask){
+    if(mask.data)return mask.data;
+    let count=mask.cuts.size;
+    for(const cut of mask.cuts)if(cut.box)count++;
+    const values=new Float32Array(count*4);
+    let i=0;
+    for(const cut of mask.cuts){
+      if(cut.box){
+        cut.center.toArray(values,i);
+        cut.extents.toArray(values,i+4);
+        i+=8;
+      }else{
+        values[i++]=cut.cx;
+        values[i++]=cut.door?1.19:cut.base+1.22;
+        values[i++]=cut.cz;
+        values[i++]=(cut.nx?1:-1)*(cut.door?2:1);
+      }
     }
-    for(const cut of cuts)if(!cut.box){
-      if(vectors.length===64)return;
-      if(!cut.vector)cut.vector=new THREE.Vector4(cut.cx,cut.door?1.19:cut.base+1.22,
-        cut.cz,(cut.nx?1:-1)*(cut.door?2:1));
-      vectors.push(cut.vector);
-    }
+    mask.data=values;
+    return values;
+  }
+  function changed(cut){
+    for(const mesh of cut.meshes||[])patches.get(mesh).data=null;
   }
   function box(x,z,low,high,w,d,angle=0){
     return {box:true,center:new THREE.Vector4(x,(low+high)*.5,z,6+angle),
@@ -77,13 +87,13 @@ const BuildingCuts=(()=>{
     if(mask.cuts.has(cut))return;
     mask.cuts.add(cut);
     (cut.meshes??=new Set()).add(mesh);
-    pack(mask);
+    mask.data=null;
   }
   function unpatch(cut){
     for(const mesh of cut.meshes||[]){
       const mask=patches.get(mesh);
       mask.cuts.delete(cut);
-      pack(mask);
+      mask.data=null;
       if(mask.cuts.size)continue;
       mesh.material=mask.base;
       patches.delete(mesh);
@@ -111,5 +121,5 @@ const BuildingCuts=(()=>{
     for(const mask of portalPool.values())dispose(mask);
     patches.clear();portalPool.clear();
   }
-  return {aperture,unpatch,box,warm,lobby,release,reset};
+  return {aperture,unpatch,box,warm,lobby,release,reset,data,changed};
 })();

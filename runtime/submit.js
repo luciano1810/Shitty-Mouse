@@ -192,8 +192,7 @@ Tide.framebuffer=()=>({
       const c=m.color||white,glow=m.emissive||black,op=m.opacity??1,ei=m.emissiveIntensity??1,rg=m.roughness??.81;
       const mv=m.version||0,tv=m.map?m.map.version:-1,ev=m.emissiveMap?m.emissiveMap.version:-1;
       const rdc=road?RoadDamage.count:0;
-      const mn=m.tidePortal?m.tidePortal.vectors.length:0;
-      if(entry.mv===mv&&entry.tv===tv&&entry.ev===ev&&entry.rdc===rdc&&entry.mn===mn&&
+      if(entry.mv===mv&&entry.tv===tv&&entry.ev===ev&&entry.rdc===rdc&&
          entry.cr===c.r&&entry.cg===c.g&&entry.cb===c.b&&entry.op===op&&
          entry.er===glow.r&&entry.eg===glow.g&&entry.eb===glow.b&&entry.ei===ei&&entry.rg===rg){
         entry.last=frame;
@@ -249,7 +248,8 @@ Tide.framebuffer=()=>({
       u[24]=m.flow||0;
     }
     if(m.farFacade)u[22]=1;
-    const maskN=mask?mask.vectors.length:0;
+    const maskData=mask?BuildingCuts.data(mask):null;
+    const maskN=maskData?maskData.length/4:0;
     const maskActive=maskN>0;
     if(maskActive)mask.lobby.toArray(u,28);
     u[32]=tex;u[33]=emit;u[34]=floor;u[35]=maskN;
@@ -271,19 +271,18 @@ Tide.framebuffer=()=>({
       holes=RoadDamage.holes;
       if(!send)for(let i=0;i<u[35]*4;i++)if(entry.holes?.[i]!==holes[i]){send=true;break;}
     }else if(maskActive){
-      holes=new Float32Array(4*Math.min(maskN,64));
-      for(let i=0;i<holes.length/4;i++)mask.vectors[i].toArray(holes,i*4);
-      if(!send)for(let i=0;i<holes.length;i++)if(entry.holes?.[i]!==holes[i]){send=true;break;}
+      holes=maskData;
+      if(entry.holes!==holes)send=true;
     }
     if(send){
       __bridge(2,entry.id,flags,u,holes);
       entry.flags=flags;entry.prev.set(u);entry.holes=cut?holes.slice():holes;
     }
     if(Tide.frameFinishes)Tide.frameFinishes[type]=(Tide.frameFinishes[type]||0)+1;
-    if(!Tide.frameFinishes&&!m.uniforms&&!maskActive&&type!==19&&m.sewerSurface!=='water'&&!m.tideSurface?.plan){
+    if(!Tide.frameFinishes&&!m.uniforms&&!mask&&type!==19&&m.sewerSurface!=='water'&&!m.tideSurface?.plan){
       entry.fast=true;
       entry.mv=m.version||0;entry.tv=m.map?m.map.version:-1;entry.ev=m.emissiveMap?m.emissiveMap.version:-1;
-      entry.rdc=road?RoadDamage.count:0;entry.mn=maskN;
+      entry.rdc=road?RoadDamage.count:0;
       entry.cr=c.r;entry.cg=c.g;entry.cb=c.b;entry.op=m.opacity??1;
       entry.er=glow.r;entry.eg=glow.g;entry.eb=glow.b;entry.ei=m.emissiveIntensity??1;entry.rg=m.roughness??.81;
     }else entry.fast=false;

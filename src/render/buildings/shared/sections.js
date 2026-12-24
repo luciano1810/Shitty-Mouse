@@ -17,6 +17,7 @@ const SectionView=(()=>{
       const bottom=Math.min(low,center.y-extents.y),top=Math.max(high,center.y+extents.y);
       center.y=(bottom+top)*.5;
       extents.y=(top-bottom)*.5;
+      BuildingCuts.changed(column);
       return column;
     }
     const pad=b.newBay?2.45:b.airport?1.65:.67;
@@ -46,6 +47,7 @@ const SectionView=(()=>{
       const [x,z]=cut.local??=[p.x,p.z];
       [p.x,p.z]=outside?TerminalFrame.at(x,z):cut.local;
       p.w=6+(outside?TerminalFrame.theta:0);
+      BuildingCuts.changed(cut);
     }
   }
   function room(plan,group){
