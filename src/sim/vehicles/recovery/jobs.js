@@ -219,7 +219,7 @@ function recoveryJobs(world,events){
     if(t>=endT)removeWrecks(j);
   }
   function update(dt){
-    let count=0;
+    let crews=0,trucks=0;
     events.beginService();
     if(world.outdoor()&&!G.over&&world.started()){
       if(dt>0)for(const [car,p] of waiting){
@@ -254,17 +254,16 @@ function recoveryJobs(world,events){
           }
         }
         const cargo=j.cars.find(c=>c.tow);
-        if(j.truck||cargo||((d<40||j.worker)&&G.t>j.at+1)){
-          events.draw(j,count++,dt);
-        }
+        if(j.worker)events.drawWorker(j.worker,crews++,dt);
+        if(j.road&&(j.truck||cargo||d<40&&G.t>j.at+1))events.draw(j,trucks++);
         if(j.truck||cargo)events.solid(j.truck,cargo);
       }
       for(let i=leaving.length-1;i>=0;i--){
-        if(stepLeaving(leaving[i],dt))events.draw(leaving[i],count++,dt);
+        if(stepLeaving(leaving[i],dt))events.drawWorker(leaving[i],crews++,dt);
         else leaving.splice(i,1);
       }
     }
-    events.hide(count);
+    events.hide(trucks,crews);
   }
   return {reset,crash,dispatch,
     visitLoads(visit){

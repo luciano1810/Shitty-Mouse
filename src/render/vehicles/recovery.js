@@ -1,16 +1,14 @@
 const RecoveryView = (() => {
   'use strict';
   const {flatbedWindow,ease}=Flatbed;
-  const crews=[],loads=new WeakMap();
-  function hide(from=0){
-    for(let i=from;i<crews.length;i++)crews[i].group.visible=false;
+  const crews=[],workers=[],loads=new WeakMap();
+  function hide(trucks=0,people=0){
+    for(let i=trucks;i<crews.length;i++)crews[i].group.visible=false;
+    for(let i=people;i<workers.length;i++)workers[i].group.visible=false;
   }
-  function makeCrew(index,scene){
+  function makeCrew(scene){
     const group=new THREE.Group(),barrier=new THREE.Group();
     group.name='市政抢修';group.add(barrier);scene.add(group);
-    const worker=RIGHUMAN.create({seed:413+index,shirt:'#de6726',accent:'#ffdc40',pants:'#264059',
-      hat:'#edaa2d',top:'reflective',hairStyle:'short'},{});
-    group.add(worker.group);
     const pieces=[],lights=[];
     for(const side of [-1,1]){
       const z=1.73*side;
@@ -29,15 +27,15 @@ const RecoveryView = (() => {
     const water=new THREE.InstancedMesh(new THREE.SphereGeometry(1,6,4),new THREE.MeshBasicMaterial({color:0xbdeaff}),32);
     water.frustumCulled=false;
     group.add(truck.group,water);
-    return {group,barrier,worker,lamp,truck,water,matrix:new THREE.Matrix4()};
+    return {group,barrier,lamp,truck,water,matrix:new THREE.Matrix4()};
   }
-  function draw(j,i,dt,world){
-    const c=crews[i]??=makeCrew(i,world.scene()),t=G.t-j.at;
+  function draw(j,i,world){
+    const c=crews[i]??=makeCrew(world.scene()),t=G.t-j.at;
     c.group.position.set(j.x,j.base,j.z);
     c.group.rotation.y=j.yaw||0;
     c.barrier.position.y=.017;
     c.group.visible=true;
-    const {truck,water,worker,barrier}=c;
+    const {truck,water,barrier}=c;
     const needFire=j.road&&j.fire;
     const win=flatbedWindow(j);
     const {arriveT,leaveT}=win;
@@ -100,20 +98,28 @@ const RecoveryView = (() => {
       }
       water.instanceMatrix.needsUpdate=true;
     }
-    const n=j.worker;
-    worker.group.visible=!!n;
     const barStart=arriveT+6,barEnd=leaveT;
     barrier.visible=j.road&&t>barStart&&t<barEnd;
     barrier.scale.setScalar(Math.min(ease(t-barStart),ease(barEnd-t)));
     c.lamp.visible=(t*2)%1<.57;
-    if(!worker.group.visible)return;
-    const yaw=j.yaw||0,dx=n.x/TILE-j.x,dz=n.y/TILE-j.z;
-    const ground=n.deckY??world.walkHeightAt(n.x/TILE,n.y/TILE)??j.base;
-    worker.group.position.set(dx*Math.cos(yaw)-dz*Math.sin(yaw),ground-j.base+.017,dx*Math.sin(yaw)+dz*Math.cos(yaw));
+  }
+  function makeWorker(index,scene){
+    const worker=RIGHUMAN.create({seed:413+index,shirt:'#de6726',accent:'#ffdc40',pants:'#264059',
+      hat:'#edaa2d',top:'reflective',hairStyle:'short'},{});
+    worker.group.name='市政工人';
+    scene.add(worker.group);
+    return worker;
+  }
+  function drawWorker(n,i,dt,world){
+    const worker=workers[i]??=makeWorker(i,world.scene());
+    const x=n.x/TILE,z=n.y/TILE;
+    const ground=n.deckY??world.walkHeightAt(x,z)??0;
+    worker.group.visible=true;
+    worker.group.position.set(x,ground+.017,z);
     if(n.boarding)worker.group.position.y+=.46*ease(n.boarding);
-    worker.group.rotation.y=Math.PI/2-n.ang-yaw;
+    worker.group.rotation.y=Math.PI/2-n.ang;
     worker.update(n,dt);
   }
 
-  return {draw, hide, bind:(car,mesh)=>loads.set(car,mesh), truckModel:()=>crews[0]?.truck.model};
+  return {draw, drawWorker, hide, bind:(car,mesh)=>loads.set(car,mesh), truckModel:()=>crews[0]?.truck.model};
 })();

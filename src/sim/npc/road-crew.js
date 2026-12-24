@@ -6,12 +6,11 @@ function roadCrew(leaving,{elevatedAt,visible,safety,slide,avoidFire,slipCheck})
   function walkAway(j){
     if(!j.worker)return;
     j.worker.boarding=0;
-    leaving.push({worker:j.worker,x:j.x,z:j.z,at:G.t,base:j.base,yaw:j.yaw||0,road:false});
+    leaving.push(j.worker);
     j.worker=null;
   }
-  function stepLeaving(j,dt){
-    const n=j.worker;
-    if(!visible(n.x/TILE,n.y/TILE,j.base))return false;
+  function stepLeaving(n,dt){
+    if(!visible(n.x/TILE,n.y/TILE,n.deckY??0))return false;
     if(dt<=0)return true;
     const x=n.x,y=n.y;
     if(!avoidFire(n,dt)){

@@ -27,7 +27,8 @@ const Response3=(()=>{
   const {dispatch,...service}=recoveryJobs(world,{
     repair,skid,tickSkidBurn,hitActorsDuringSkid,stopSkidVehicle,relocate:TrafficContact.relocate,
     douse:(...args)=>TideFire.douse(...args),panic:npcPanic,
-    draw:(job,i,dt)=>RecoveryView.draw(job,i,dt,world),hide:RecoveryView.hide,
+    draw:(job,i)=>RecoveryView.draw(job,i,world),
+    drawWorker:(n,i,dt)=>RecoveryView.drawWorker(n,i,dt,world),hide:RecoveryView.hide,
     beginService:()=>CONTACT3.vehicles.beginService(),
     solid:(truck,cargo)=>CONTACT3.vehicles.serviceVehicle(truck,TRUCK_SPEC,cargo)
   });

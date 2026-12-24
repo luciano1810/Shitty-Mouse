@@ -308,11 +308,27 @@
     check(CITYDAMAGE.damage(o,99,false,true),'break street fixture');
     const loss=G.pursuit.loss;
     move(o.x,o.z);
-    G.t+=28;Response3.update(.016);
+    G.t+=9;Response3.update(.016);
+    const crew=R3.scene.getObjectByName('市政工人');
+    check(crew?.visible&&Response3.stats().workers===1,'maintenance worker on site');
+    G.t+=19;Response3.update(.016);
     check(o.broken,'defer repair while occupied');
     move(o.x+5,o.z+3);G.t+=2;Response3.update(.016);
     check(!o.broken&&Response3.stats().fixed>0,'geometry restored',Response3.stats());
     check(loss===G.pursuit.loss,'no duplicate payment for repairs');
+    // 保持工人在视野内，修完街具后继续步行，离开视野才回收。
+    const inView=CL3.inView;
+    try{
+      CL3.inView=()=>true;
+      G.t+=5;Response3.update(.016);
+      const start=crew.position.clone();
+      for(let i=0;i<30;i++){G.t+=1/60;Response3.update(1/60);}
+      check(Response3.stats().walkingAway===1&&crew.visible&&crew.position.distanceTo(start)>.1,
+        'on-foot worker stays in the scene after the job finishes');
+      CL3.inView=()=>false;
+      Response3.update(.016);
+      check(!crew.visible&&!Response3.stats().walkingAway,'offscreen worker released');
+    }finally{CL3.inView=inView;}
 
     // 实际路段上的事故。道路车辆、消防车和清障车必须按相同时间步推进。
     Response3.reset();
