@@ -268,7 +268,7 @@ function fixturePlacement(city,streetItems,catalogue){
   function indoorPanels(plan,chosen){
     // 门框平面和电梯前脸均由 CI3 生成。挂件留在已存在的框面之内，
     // 交互中心、模型和呼梯距离都按同一套米制坐标取值。
-    const lift=plan.lift||(plan.elevator&&LANDING3.lift(plan.elevator));
+    const {lift}=plan;
     if(lift){
       const x=lift.x-plan.x0+(lift.half+lift.gap)*.5;
       const y=lift.front-plan.y0+.085;

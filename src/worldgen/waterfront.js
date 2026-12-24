@@ -1,6 +1,7 @@
 // 栈桥边缘、护栏开口与海面读取同一份城市地格。深水区之外不沿岛屿岸线加墙。
 function waterfrontPlan(city){
   const {COLS:worldCols,ROWS:worldRows,_ground:grid,waterRects}=city;
+  const WALKABLE = { 'y': 1, 'c': 1, 'g': 1, 'z': 1, 'a': 1, '.': 1 };
   const {east,south}=STREET_SPACE;
   const openings=[];
   const PIER_SPECS = [];
@@ -100,6 +101,6 @@ function waterfrontPlan(city){
     }
     return d;
   }
-  return {worldCols,worldRows,waterRects,cellAt,waterOwner,rectInfo,isWater,
+  return {WALKABLE,worldCols,worldRows,waterRects,cellAt,waterOwner,rectInfo,isWater,
     collectShoreEdges,depthForRun,piers:PIER_SPECS,stairs:STAIR_SPECS};
 }

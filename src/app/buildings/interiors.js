@@ -26,7 +26,7 @@ const CI3=(()=>{
     group.name='ci3:'+plan.buildingId+':f'+plan.level;
     group.position.y=plan.floorY;
     CONTACT3.beginRoom(plan);
-    LANDING3.setup(plan,CONTACT3.wall);
+    LANDING3.walls(plan,CONTACT3.wall);
     plan.panels=new Map();
     plan.slabs=[];
     if(plan.airport){

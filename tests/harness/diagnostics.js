@@ -128,16 +128,35 @@
     aim(Math.PI/2);
   }
   function visualAudit(){
-    const roads=CR3.stats(),sea=CWATER.audit(),life=CL3.debug(),bay=CBAY.stats();
+    const roads=CR3.stats(),life=CL3.debug(),bay=CBAY.stats();
+    const coast=waterfrontPlan(CITY3D);
+    const slips=moorings(CITY3D,coast.isWater);
+    const boats=slips.length>0&&slips.every((b,i)=>{
+      const ship=CWATER.group.getObjectByName('cwater:boat:'+(i+1));
+      if(!ship)return false;
+      const c=Math.cos(ship.rotation.y),s=Math.sin(ship.rotation.y);
+      for(const u of [-b.L/2,0,b.L/2])for(const v of [-b.B/2,0,b.B/2]){
+        const x=ship.position.x+u*c+v*s,z=ship.position.z-u*s+v*c;
+        if(!coast.isWater(Math.floor(x),Math.floor(z)))return false;
+      }
+      return true;
+    });
+    const {market:apron}=STREET_SPACE,mid=(apron.y0+apron.y1+1)*.5;
+    let market=true;
+    for(let z=Math.floor(mid-8);z<=mid+8;z++)for(let x=apron.x1;x<coast.waterRects[2].x0;x++){
+      if(!coast.WALKABLE[coast.cellAt(x,z)])market=false;
+    }
     const routes=CITY3D.highwayRoutes.filter(h=>h.airport);
-    const parks=CG3.stats(),props=CP3.stats();
+    const props=CP3.stats();
+    const lots=CITY3D.fillers.filter(f=>CG3.KINDS.includes(f.kind)&&!STREET_SPACE.reservedLot(f)).length;
+    const arcadeCounters=CP3.interactables().filter(o=>o.owner.marketStock).length;
     indicators.network={
       quays:roads.quayEnds,loading:roads.quayLoading,pickup:roads.quayPickup,
       props:props.props,types:props.types,interactables:props.interactables,
-      lots:parks.fillers,greenTypes:parks.implementedCount,arcadeCounters:parks.arcadeCounters,
+      lots,greenTypes:CG3.KINDS.length,arcadeCounters,
       width:roads.cityCols,paths:roads.entrancePaths,cells:roads.entranceCells,crossings:roads.crosswalks,
       joins:bay.shoreJoins,stations:bay.stations,lines:bay.lines,
-      loops:routes.map(h=>h.id),vehicles:life.carAll?.length,boats:sea.boatsInWater,market:sea.marketWalkway?.free,
+      loops:routes.map(h=>h.id),vehicles:life.carAll.length,boats,market,
       terminal:CITY3D.getBuilding(t.id)?.id,flags:roads.warnings
     };
   }
@@ -696,7 +715,10 @@
       CITYGAME.goto(ref.x-.5,ref.z-.5);
       const origin=[rat.x/TILE,rat.y/TILE];
       const attrs=new Set(ref.owner.fragments.map(f=>f.attr));
-      const meshes=CG3._debug.chunks.flatMap(chunk=>chunk.group.children).filter(m=>attrs.has(m.geometry.attributes.position));
+      const meshes=[];
+      CITYGAME.groups().green.traverse(m=>{
+        if(m.isMesh&&attrs.has(m.geometry.attributes.position))meshes.push(m);
+      });
       observedCounter={owner:ref.owner,meshes};
       indicators.counter={total:counters.length,label:ref.owner.marketStock.label,
         reach:Math.hypot(rat.x/TILE-ref.x,rat.y/TILE-ref.z),targets:interactables().filter(a=>Interactions.reachable(a)).map(a=>a.label||a.kind).slice(0,12)};

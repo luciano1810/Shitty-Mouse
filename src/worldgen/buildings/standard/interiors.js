@@ -1554,6 +1554,7 @@ const FloorPlans=(()=>{
 
   // 门扇前预留的是可站立的格子，和井道本身分开。楼梯的上行、下行分列左右。
   function placeLandings(p){
+    LANDING3.layout(p);
     for(const k of [p.elevator,p.stairs,p.arrivalStairs]){
       if(!k)continue;
       const gx=k.gx,gy=k.gy+k.h;

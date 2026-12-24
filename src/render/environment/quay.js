@@ -1,12 +1,11 @@
 function waterfrontQuay(kit,map,WATER_Y,plan){
-  const {collectShoreEdges,depthForRun,isWater,stairs:STAIR_SPECS,piers}=plan;
+  const {WALKABLE,collectShoreEdges,depthForRun,isWater,stairs:STAIR_SPECS,piers}=plan;
   const {batch,buildBatch,addBox,addCyl,addSphere,addTorus,quad,quadUp,jitter}=kit;
   const lightPools=[];
   const DECK_Y = 0.46;          // 栈桥面 / 压顶顶面
   const COPING_H = 0.45;        // 石质压顶高
   const COPING_W = 1.2;         // 石质压顶宽
   const PI = Math.PI;
-  const WALKABLE = { 'y': 1, 'c': 1, 'g': 1, 'z': 1, 'a': 1, '.': 1 };
   function buildShore() {
     const edges = collectShoreEdges();
     const stone = batch('stone');

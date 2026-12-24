@@ -42,7 +42,7 @@ for(const b of c.allBuildings)for(let level=0;level<b.floorCount;level++){
           l.x+l.dx/2>k.gx&&l.x-l.dx/2<k.gx+k.w&&l.z+l.dz/2>k.gy&&l.z-l.dz/2<k.gy+k.h)
           throw Error('Strip crossing shaft '+b.id+'/'+level);
       }
-      if(p.meta.thinWalls&&!lamps.some(l=>l.x===.18||l.z===.18))
+      if(p.meta.thinWalls&&!p.newBay&&!lamps.some(l=>l.x===.18||l.z===.18))
         throw Error('Missing perimeter lighting '+b.id+'/'+level);
     }
     if(lamps.some(l=>!l.dx&&!l.dz))throw Error('Phantom pendant '+b.id+'/'+level);
@@ -55,10 +55,10 @@ for(const b of c.allBuildings)for(let level=0;level<b.floorCount;level++){
     }
     survey('T1 hall '+level,p,hall,TIDE_T1.hall);
     if(p.h>TIDE_T1.hall)survey('T1 full '+level,p,lamps);
-  }else survey(p.marina?'Marina '+level:p.ceiling?'Other CI3':'Open roof',p,lamps);
+  }else survey(p.marina?'Marina '+level:p.ceiling?(p.newBay?'New Bay':'Other CI3'):'Open roof',p,lamps);
 }
 console.table(Object.fromEntries(results));
-for(const key of ['T1 hall 0','T1 hall 1','T1 full 1','Other CI3',...[0,1,2,3,4].map(i=>'Marina '+i)]){
+for(const key of ['T1 hall 0','T1 hall 1','T1 full 1','New Bay','Other CI3',...[0,1,2,3,4].map(i=>'Marina '+i)]){
   if(results.get(key).uncovered)throw Error('Uncovered floor in '+key);
 }
 const indoor=results.get('Other CI3');

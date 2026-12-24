@@ -22,10 +22,14 @@ const LANDING3=(function(){
     const width=g.gap*(1-k);
     return {width,center:g.gap-width*.5};
   }
-  function setup(plan,addWall){
-    const g=plan.lift=plan.elevator && lift(plan.elevator);
+  // 楼层平面先提供轿厢和楼梯尺寸。直接进楼与门前预览的装配顺序不同。
+  function layout(plan){
+    plan.lift=plan.elevator&&lift(plan.elevator);
     plan.flight=plan.stairs && flight(plan.stairs);
     if(plan.arrivalStairs)plan.arrivalFlight={...flight(plan.arrivalStairs),arrivals:true};
+  }
+  function walls(plan,addWall){
+    const g=plan.lift;
     plan.aperture=0;
     const wall=(x,z,w,d,h=2.46)=>addWall(plan,x,h*.5,z,w,h,d,0,null);
     if(g){
@@ -119,5 +123,6 @@ const LANDING3=(function(){
     if(z<=s.turn)return (d+clamp(x-s.x+s.mid,0,2*s.mid))/len;
     return x<s.x?a/len:1-a/len;
   }
-  return {setup,lift,flight,panels,aboard,atDoor,laneAt,height,walk,heading,fitTurn,onPath,progress};
+  return {layout,walls,flight,panels,aboard,atDoor,laneAt,height,walk,heading,fitTurn,onPath,progress};
 })();
+if(typeof module!=='undefined')module.exports=LANDING3;
