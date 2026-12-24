@@ -556,6 +556,28 @@ public:
             dest[15]=(rgb&&stride==4?colors[stride*i+3]:1.f)*(faded?fades[i]:1.f);
         }
     }
+    // Parent basis and position for bodies and running gear. Both must include road bank.
+    static inline void compose_yxz(float *dest,float px,float py,float pz,float yaw,float rx,float rz,
+                                   float scx,float scy,float scz){
+        if(scx==0.f&&scy==0.f&&scz==0.f){
+            memset(dest,0,12*sizeof(float));
+        }else if(rx==0.f&&rz==0.f){
+            const float cy=cosf(yaw),sy=sinf(yaw);
+            dest[0]=cy*scx;  dest[1]=0.f;  dest[2]=sy*scz;  dest[3]=px;
+            dest[4]=0.f;     dest[5]=scy;  dest[6]=0.f;     dest[7]=py;
+            dest[8]=-sy*scx; dest[9]=0.f;  dest[10]=cy*scz; dest[11]=pz;
+        }else if(rz==0.f){
+            const float cy=cosf(yaw),sy=sinf(yaw),cx=cosf(rx),sx=sinf(rx);
+            dest[0]=cy*scx;  dest[1]=sy*sx*scy; dest[2]=sy*cx*scz;  dest[3]=px;
+            dest[4]=0.f;     dest[5]=cx*scy;    dest[6]=-sx*scz;    dest[7]=py;
+            dest[8]=-sy*scx; dest[9]=cy*sx*scy; dest[10]=cy*cx*scz; dest[11]=pz;
+        }else{
+            const float cy=cosf(yaw),sy=sinf(yaw),cx=cosf(rx),sx=sinf(rx),cz=cosf(rz),sz=sinf(rz);
+            dest[0]=(cy*cz+sy*sx*sz)*scx;  dest[1]=(-cy*sz+sy*sx*cz)*scy; dest[2]=(sy*cx)*scz;  dest[3]=px;
+            dest[4]=(cx*sz)*scx;           dest[5]=(cx*cz)*scy;           dest[6]=(-sx)*scz;    dest[7]=py;
+            dest[8]=(-sy*cz+cy*sx*sz)*scx; dest[9]=(sy*sz+cy*sx*cz)*scy;  dest[10]=(cy*cx)*scz; dest[11]=pz;
+        }
+    }
     // Cross-platform compact TRS batch unpacker (macOS JSC + Windows/Linux TIDE_PORTABLE):
     // 9 floats per instance [px,py,pz, yaw,rx,rz, sx,sy,sz] with Three.js YXZ Euler order.
     void batch_trs(const Args &a){
@@ -584,31 +606,14 @@ public:
             const float px=src[0],py=src[1],pz=src[2];
             const float yaw=src[3],rx=src[4],rz=src[5];
             const float scx=src[6],scy=src[7],scz=src[8];
-            if(scx==0.f&&scy==0.f&&scz==0.f){
-                memset(dest,0,12*sizeof(float));
-            }else if(rx==0.f&&rz==0.f){
-                const float cy=cosf(yaw),sy=sinf(yaw);
-                dest[0]=cy*scx;  dest[1]=0.f;  dest[2]=sy*scz;  dest[3]=px;
-                dest[4]=0.f;     dest[5]=scy;  dest[6]=0.f;     dest[7]=py;
-                dest[8]=-sy*scx; dest[9]=0.f;  dest[10]=cy*scz; dest[11]=pz;
-            }else if(rz==0.f){
-                const float cy=cosf(yaw),sy=sinf(yaw),cx=cosf(rx),sx=sinf(rx);
-                dest[0]=cy*scx;  dest[1]=sy*sx*scy; dest[2]=sy*cx*scz;  dest[3]=px;
-                dest[4]=0.f;     dest[5]=cx*scy;    dest[6]=-sx*scz;    dest[7]=py;
-                dest[8]=-sy*scx; dest[9]=cy*sx*scy; dest[10]=cy*cx*scz; dest[11]=pz;
-            }else{
-                const float cy=cosf(yaw),sy=sinf(yaw),cx=cosf(rx),sx=sinf(rx),cz=cosf(rz),sz=sinf(rz);
-                dest[0]=(cy*cz+sy*sx*sz)*scx;  dest[1]=(-cy*sz+sy*sx*cz)*scy; dest[2]=(sy*cx)*scz;  dest[3]=px;
-                dest[4]=(cx*sz)*scx;           dest[5]=(cx*cz)*scy;           dest[6]=(-sx)*scz;    dest[7]=py;
-                dest[8]=(-sy*cz+cy*sx*sz)*scx; dest[9]=(sy*sz+cy*sx*cz)*scy;  dest[10]=(cy*cx)*scz; dest[11]=pz;
-            }
+            compose_yxz(dest,px,py,pz,yaw,rx,rz,scx,scy,scz);
             dest[12]=rgb?colors[stride*i]:1.f;dest[13]=rgb?colors[stride*i+1]:1.f;
             dest[14]=rgb?colors[stride*i+2]:1.f;
             dest[15]=(rgb&&stride==4?colors[stride*i+3]:1.f)*(faded?fades[i]:1.f);
         }
     }
-    // Cross-platform compact road-wheel batch generator (16 floats per car -> 4..8 wheels in C++):
-    // [cx,cy,cz, heading,slope,sc, roll,steer, track,R,tire, nAxles, z0,z1,z2,z3]
+    // Cross-platform compact road-wheel batch generator (16 floats per car -> 4..6 wheels in C++):
+    // [cx,cy,cz, heading,slope,sc, roll,steer, track,R,tire, nAxles, z0,z1,z2,bank]
     void batch_wheels(const Args &a){
         const int id=a.num(1),gid=a.num(2),cars=a.num(3),total=a.num(5);
         if(cars<1||total<1||total>1000000||!a.copy(4,matrices,cars*16)||matrices.size()<size_t(cars)*16)return;
@@ -634,13 +639,12 @@ public:
             const float px=src[0],py=src[1],pz=src[2];
             const float heading=src[3],slope=src[4],sc=src[5];
             const float roll=src[6],steer=src[7],track=src[8],R=src[9],tire=src[10];
-            const int nAx=std::clamp(int(src[11]),0,4);
-            const float cy=cosf(heading),sy=sinf(heading);
-            const float cx=slope!=0.f?cosf(-slope):1.f,sx=slope!=0.f?sinf(-slope):0.f;
-            // Parent 3x4 = Translate(px,py,pz) * Ry(heading) * Rx(-slope) * Scale(sc)
-            const float p00=cy*sc,  p01=sy*sx*sc, p02=sy*cx*sc;
-            const float p10=0.f,    p11=cx*sc,    p12=-sx*sc;
-            const float p20=-sy*sc, p21=cy*sx*sc, p22=cy*cx*sc;
+            const int nAx=std::clamp(int(src[11]),0,3);
+            float parent[12];
+            compose_yxz(parent,px,py,pz,heading,-slope,src[15],sc,sc,sc);
+            const float p00=parent[0],p01=parent[1],p02=parent[2];
+            const float p10=parent[4],p11=parent[5],p12=parent[6];
+            const float p20=parent[8],p21=parent[9],p22=parent[10];
             const float cr=cosf(roll),sr=sinf(roll);
             const bool hasSteer=steer!=0.f;
             const float cs=hasSteer?cosf(steer):1.f,ss=hasSteer?sinf(steer):0.f;

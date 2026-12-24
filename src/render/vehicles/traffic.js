@@ -167,7 +167,7 @@ function trafficInstances(S, inView) {
       wBuf[wo+12] = nAx > 0 ? ax[0] : 0;
       wBuf[wo+13] = nAx > 1 ? ax[1] : 0;
       wBuf[wo+14] = nAx > 2 ? ax[2] : 0;
-      wBuf[wo+15] = nAx > 3 ? ax[3] : 0;
+      wBuf[wo+15] = tow ? bRoll : 0; // 悬架侧倾只作用于车壳，绑在车板上时整车跟随。
       wheelCars++;
       wheelCount += nAx * 2;
       setTrs(trsBuf(set.paintMesh, MAX_CARS), idx, baseX, baseY, baseZ, heading, -slopeEff, bRoll, car.scale, car.scale, car.scale);
