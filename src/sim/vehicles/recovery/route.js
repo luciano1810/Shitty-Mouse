@@ -1,7 +1,7 @@
 // 进退和打滑走同一条探路路径。车与车比较完整朝向包围盒，路面、护栏和接缝检查车身采样点。
 function recoveryRoute(jobs,world,events){
   const {TRUCK_SPEC,ease,jobWorld,serviceWorldCenter,serviceHullPoints,flatbedWindow,truckLocalZ}=Flatbed;
-  const {elevatedAt,building,water,blocked,road,bridge,nearCars,parkedWrecks,visible}=world;
+  const {elevatedAt,building,water,blocked,road,nearCars,parkedWrecks,visible}=world;
   const {hitActorsDuringSkid,stopSkidVehicle,tickSkidBurn,walkAway}=events;
   function bestApproachPath(x,z,base,fallbackYaw){
     const elevated=elevatedAt(x,z,base);
@@ -21,7 +21,7 @@ function recoveryRoute(jobs,world,events){
       if(score>bestClear){
         bestClear=score;
         bestYaw=yaw;
-        bestMaxZ=Math.max(6,Math.min(31,clearDist-3.4));
+        bestMaxZ=Math.max(10,clearDist);
       }
     }
     return {yaw:bestYaw,maxZ:bestMaxZ};
@@ -39,7 +39,7 @@ function recoveryRoute(jobs,world,events){
     }
     let trafficHit;
     nearCars(c.x,c.z,TRUCK_SPEC.hl+4.6,(car,mesh)=>{
-      if(trafficHit||car.drop>0||Math.abs(car.y-j.base)>=1.15)return;
+      if(trafficHit||car.effect?.tow||car.drop>0||Math.abs(car.y-j.base)>=1.15)return;
       if(car.effect&&j.cars.includes(car.effect))return;
       const k=car.scale||1;
       if(meets(car.x,car.z,mesh.len*k,mesh.wid*k,car.yaw+(car.effect?.skid||0)))
@@ -64,16 +64,17 @@ function recoveryRoute(jobs,world,events){
     }
     for(const other of jobs){
       if(other===j||Math.abs(other.base-j.base)>=1.15)continue;
-      const p=Flatbed.pose(other)?.center;
+      const p=other.truck?.center;
       if(p&&meets(p.x,p.z,TRUCK_SPEC.len,TRUCK_SPEC.wid,p.yaw))return hit('service',p.x,p.z);
     }
     if(elevated){
       if(Math.abs(lx)>2.35)return {kind:'wall',x:c.x,z:c.z};
-      for(const p of pts)if(!bridge(p.x,p.z))return {kind:'wall',...p};
+      for(const p of pts)if(!world.hasDeck(p.x,p.z,j.base))return {kind:'wall',...p};
     }else{
       for(let i=0;i<pts.length;i++){
         if(mask?.[i])continue;
         const {x,z}=pts[i];
+        if(world.gap(x,z,j.surface(x,z)))return {kind:'gap',x,z};
         if(water(x,z))return {kind:'sea',x,z};
         if(building(x,z)||blocked(x,z,10,1.85))return {kind:'wall',x,z};
       }
@@ -150,7 +151,7 @@ function recoveryRoute(jobs,world,events){
         j.clearAt=G.t+dt;j.end=Math.max(j.end,j.clearAt+1);
       }else{j.truckZ=null;return;}
     }else if(t<arriveT||t>=endT){j.truckZ=null;return;}
-    let wantZ=truckLocalZ(t,arriveT,leaveT,j.truckMaxZ)+(j.dockZ==null?0:j.dockZ-3.4)+(j.exitDelay||0)*5;
+    let wantZ=truckLocalZ(t,arriveT,leaveT,j)+(j.exitDelay||0)*5;
     if(j.dockZ!=null && t<leaveT)wantZ=j.dockZ;
     if(j.dockZ==null && j.truckZ!=null)wantZ=Math.min(wantZ,j.truckZ);
     const prevZ=j.truckZ??wantZ;
@@ -158,11 +159,9 @@ function recoveryRoute(jobs,world,events){
     const elevated=elevatedAt(j.x,j.z,j.base);
     // 正常进出场时同样探测前方车辆与障碍，遇堵暂停等待而不是直接车穿车/穿墙
     if(Math.abs(wantZ-prevZ)>.02){
-      let stepZ=prevZ+Math.sign(wantZ-prevZ)*Math.min(Math.abs(wantZ-prevZ),Math.max(.35,dt*10));
-      // A long tick must not skip over the winching position into the wreck.
-      if(prevZ>7 && stepZ<6.95)stepZ=6.95;
+      const stepZ=prevZ+Math.sign(wantZ-prevZ)*Math.min(Math.abs(wantZ-prevZ),Math.max(.35,dt*10));
       const hit=probe(j,0,stepZ,0,elevated);
-      if(hit && hit.kind!=='wreck')curZ=prevZ;
+      if(hit)curZ=prevZ;
       else curZ=stepZ;
     }
     j.truckZ=curZ;
@@ -213,7 +212,7 @@ function recoveryRoute(jobs,world,events){
     let best=0,yaw=original;
     for(const offset of elevated?[0,Math.PI]:[0,Math.PI,Math.PI/2,-Math.PI/2]){
       j.yaw=original+offset;
-      for(let z=6.5;z<=24;z+=1.5){
+      for(let z=Flatbed.stopDistance(j);z<=24;z+=1.5){
         const hit=probe(j,0,z,0,elevated);
         if(hit&&hit.kind!=='wreck')break;
         if(z>best){best=z;yaw=j.yaw;}
@@ -222,11 +221,12 @@ function recoveryRoute(jobs,world,events){
     j.yaw=yaw;
     if(j.truckZ!=null && (!best || truckInView(j,best)))return keepTruck();
     walkAway(j);j.boarded=false;j.exitDelay=0;j.dockZ=null;
-    j.truckZ=null;
+    j.truckZ=j.truck=null;
     j.truckStartAt=t+1;
-    j.truckMaxZ=best?best-3.4:j.truckMaxZ;
+    j.stopZ=Flatbed.stopDistance(j);
+    if(best){j.approach=best;j.truckMaxZ=best-j.stopZ;}
     j.clearAt=j.at+flatbedWindow(j).endT;
     j.end=Math.max(j.end,j.clearAt+1);
   }
-  return {bestApproachPath,truckInView,stepTruck,retryApproach};
+  return {bestApproachPath,stepTruck,retryApproach};
 }

@@ -507,7 +507,7 @@
           G.t+=1;
           TrafficContact.traffic(c,mesh,1);
           Response3.update(1);
-          if(c.effect?.tow && c.effect.tow.lift>0.1) sawLift=true;
+          if(c.effect?.tow && c.effect.tow.align===1&&c.effect.tow.y>c.effect.deckY+.1) sawLift=true;
           if(!c.active) break;
         }
         assert.ok(sawLift,vType+' must be lifted onto flatbed tow truck');
@@ -549,7 +549,7 @@
           WRECK3.update(1);
           if(body.tow?.align===1 && !body.towed){
             shell.getMatrixAt(0,pose);
-            assert.ok(pose.elements[13]>=body.deckY+body.tow.lift-.001,kind+' shell must ride on the flatbed');
+            assert.ok(Math.abs(pose.elements[13]-body.tow.y)<.001&&body.tow.y>body.deckY+.1,kind+' shell must ride on the flatbed');
             lifted=true;
           }
           if(!body.towed)assert.ok(shell.visible && car.active,kind+' disappeared before cleanup');
@@ -559,6 +559,67 @@
       Response3.reset();
       activeTraffic=[];
 
+      // 轮轴跨坑进出，已绑好的残骸相对板面不得滑动或悬空。读取实际提交的
+      // 胎面、烧毁的车壳和防滑筋矩阵，避免只检查作业计时器。
+      resetState();
+      Response3.reset();
+      rat.x=(baseX+7)*TILE;
+      const vehicle=makeTrafficCar(baseX,baseZ,6);
+      activeTraffic=[{car:vehicle,mesh:sedanMesh}];
+      TrafficContact.crashTraffic(vehicle,sedanMesh,true,'boom');
+      const wreck=vehicle.effect;
+      explodeCar(wreck);G.fires=[];
+      RoadDamage.reset();
+      for(const dz of [0,10])RoadCuts.insert(RoadCuts.crater(baseX,0,baseZ+dz,2.6,.75));
+      RoadCuts.settle(1);
+      const matrix=new THREE.Matrix4(),v=new THREE.Vector3(),anchor=new THREE.Matrix4();
+      let lowest=1,worst=0,carried=0,travel=0,crossed=0,boardY,contactGap;
+      for(let f=0;f<1500&&!wreck.towed;f++){
+        const dt=1/30;
+        G.t+=dt;Response3.update(dt);WRECK3.update(dt);
+        const truck=R3.scene.getObjectByName('service:flatbed');
+        if(!truck?.visible||!truck.parent.visible)continue;
+        truck.updateWorldMatrix(true,true);
+        const wheels=truck.getObjectByName('service:tires');
+        for(let k=0;k<wheels.count;k++){
+          wheels.getMatrixAt(k,matrix);
+          matrix.premultiply(wheels.matrixWorld);
+          v.setFromMatrixPosition(matrix);
+          const radius=Math.hypot(...matrix.elements.slice(4,7));
+          const ground=CR3.pavingYAt(v.x,v.z)??0;
+          lowest=Math.min(lowest,v.y-radius-ground);
+          if(ground<-.45&&wreck.tow?.align===1)crossed++;
+        }
+        if(wreck.tow?.align!==1||wreck.towed)continue;
+        const shell=R3.scene.children.find(m=>m.name?.startsWith('wreck:cars-sedan-trim')&&m.count);
+        shell.getMatrixAt(0,matrix);
+        matrix.premultiply(new THREE.Matrix4().copy(truck.matrixWorld).invert());
+        if(!carried++){
+          anchor.copy(matrix);
+          const deck=truck.children[1].geometry.attributes.position;
+          boardY=-Infinity;
+          for(let i=0;i<deck.count;i++){
+            v.fromBufferAttribute(deck,i);
+            if(v.z< -1&&v.z> -2&&Math.abs(v.x)<.86)boardY=Math.max(boardY,v.y);
+          }
+          contactGap=Infinity;
+          for(const part of R3.scene.children){
+            if(!part.name?.startsWith('wreck:cars-sedan-')||!part.count)continue;
+            const pos=part.geometry.attributes.position;
+            for(let i=0;i<pos.count;i++){
+              v.fromBufferAttribute(pos,i).applyMatrix4(matrix);
+              if(v.z>=-3.51&&v.z<=1.07&&Math.abs(v.x)<1.07)contactGap=Math.min(contactGap,v.y-boardY);
+            }
+          }
+        }
+        for(let k=0;k<16;k++)worst=Math.max(worst,Math.abs(matrix.elements[k]-anchor.elements[k]));
+        travel=Math.max(travel,Math.hypot(wreck.tow.x-baseX,wreck.tow.z-baseZ));
+      }
+      assert.ok(wreck.towed&&carried>90&&travel>12&&crossed>0,'载重车辆必须实际穿过受损路段并离场');
+      assert.ok(lowest>=-.002,'轮胎穿过仍完整的路面 '+lowest);
+      assert.ok(Math.abs(contactGap)<.004&&worst<.001,'装载后车壳必须贴在板上并保持相对姿态 '+[boardY,contactGap,worst]);
+      activeTraffic=[];
+      Response3.reset();
       // If traffic blocks the approach, the load timer alone must not move the wreck.
       resetState();
       const stranded={x:baseX*TILE,y:baseZ*TILE,crashed:true,exploded:true,w:120,h:50,yaw:0};
@@ -598,7 +659,7 @@
           walking ||= st.workers>0;
           boarding ||= st.boarding>0;
           boarded ||= st.boarded>0;
-          if(pickup.tow && Math.hypot(pickup.tow.x,pickup.tow.z)>6)assert.ok(boarded,'driver must board before departure');
+          if(pickup.tow && Math.hypot(pickup.tow.x-baseX,pickup.tow.z-baseZ)>6)assert.ok(boarded,'driver must board before departure');
         }
         assert.ok(walking && boarding && boarded && !pickup.towed,'crew and tow must leave together');
         CL3.inView=()=>false;
@@ -624,7 +685,7 @@
             WorldEncounters.update(dt);
             Response3.update(dt);
             if(ev.towWreck && ev.towWreck.responding) dispatched=true;
-            if(ev.towWreck && ev.towWreck.tow && ev.towWreck.tow.lift>0.1) lifted=true;
+            if(ev.towWreck && ev.towWreck.tow && ev.towWreck.tow.align===1&&ev.towWreck.tow.y>ev.towWreck.deckY+.1) lifted=true;
             if(ev.towWreck && ev.towWreck.towed){ towed=true; break; }
           }
           assert.ok(dispatched,evId+' crash must dispatch Response3 flatbed');
@@ -652,7 +713,7 @@
       for(let i=0;i<40;i++){
         G.t+=1;
         Response3.update(1);
-        if(pw.tow && pw.tow.lift>0.1) pwLifted=true;
+        if(pw.tow && pw.tow.align===1&&pw.tow.y>pw.base+.1) pwLifted=true;
         if(pw.towed) break;
       }
       assert.ok(pwLifted && pw.towed,'destroyed parked waterTruck must be lifted and towed away by flatbed');

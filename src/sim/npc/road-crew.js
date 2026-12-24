@@ -28,7 +28,7 @@ function roadCrew(leaving,{elevatedAt,visible,safety,slide,avoidFire,slipCheck})
     const win=j.road?flatbedWindow(j):null;
     const t=G.t-j.at,start=j.road?(win.arriveT+6):2,leave=j.road?(win.leaveT-4):j.fixAt-j.at;
     if(!j.road&&t>=leave+4){walkAway(j);return;}
-    if(j.road&&(j.truckSkid||j.swept||j.boarded||j.truckZ==null||j.truckZ>7)){
+    if(j.road&&(j.truckSkid||j.swept||j.boarded||j.truckZ==null||j.truckZ>j.stopZ+.25)){
       walkAway(j);return;
     }
     if(t<=start||(!j.worker&&t>=leave))return;

@@ -500,12 +500,16 @@ const TrafficContact=(()=>{
       }
     }
     CL3.nearCars(wx,wz,7.5,(c,mesh)=>{
-      if(!c.active || !mesh || c.drop>0) return;
+      if(!c.active || !mesh || c.drop>0 || c.effect?.tow) return;
       consider(c,c.type,c.x,c.y,c.z,mesh.len,mesh.wid,mesh.roof,c.scale||1,
         c.yaw+(c.effect?.skid||0),!!c.effect?.exploded,true,true);
     });
+    Response3.visitLoads((body,p)=>{
+      const {len,wid,kind}=p.from;
+      consider(body,kind,p.x,VehicleSupport.top(p,wx,wz,0),p.z,len,wid,null,1,p.yaw,!!body.exploded,false);
+    });
     for(const c of G.cars){
-      if(c.dead) continue;
+      if(c.dead||c.tow||c.towed) continue;
       const yaw=carYaw(c);
       consider(c,c.kind||'sedan',c.x/TILE,c.deckY||0,c.y/TILE,c.w/TILE,c.h/TILE,null,1,yaw,!!c.exploded,true);
     }
@@ -524,7 +528,7 @@ const TrafficContact=(()=>{
       consider(o,p.kind||'sedan',p.x,p.y||0,p.z,p.len,p.wid,null,1,p.yaw||0,false,false);
     }
     for(const w of CITYDAMAGE.parkedWrecks()){
-      if(w.towed || w.scope!=='street' || (w.tow && w.tow.lift>.35)) continue;
+      if(w.towed || w.scope!=='street' || w.tow) continue;
       if(Math.abs(w.x-wx)>6 || Math.abs(w.z-wz)>6) continue;
       consider(w,w.kind||'sedan',w.x,w.base??0,w.z,w.len,w.wid,null,1,w.yaw||0,!!w.exploded,false);
     }
@@ -619,7 +623,7 @@ const TrafficContact=(()=>{
     }
     if(!found && typeof CITYDAMAGE!=='undefined' && CITYDAMAGE.parkedWrecks){
       for(const w of CITYDAMAGE.parkedWrecks()){
-        if(w.towed || w.exploded || w.scope!=='street') continue;
+        if(w.towed || w.tow || w.exploded || w.scope!=='street') continue;
         if(!inside(w.x,w.base??0,w.z,w.len,w.wid,1,w.yaw||0)) continue;
         found={kind:'wreck',wreck:w,x:w.x*TILE,y:w.z*TILE,baseY:w.base??0,
           burning:(w.burning||0)>0,sabotaged:w._sabotageCount||0,cooldown:w._sabotageCool||0};

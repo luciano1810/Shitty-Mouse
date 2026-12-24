@@ -1,6 +1,7 @@
 const FlatbedModel = (() => {
   'use strict';
   const {TRUCK_SPEC}=Flatbed;
+  const {wheels,bed}=TRUCK_SPEC;
   function buildFlatbed(){
     const paint=[],trim=[],glass=[],lights=[],strobeA=[],strobeB=[];
     const V=THREE.Vector3,PI=Math.PI;
@@ -128,11 +129,10 @@ const FlatbedModel = (() => {
       cyl(trim,.052,.046,.16,10,chrome,-.88,2.15,zBack-.12,-.42,0,0);
     }
 
-    const wheelSpecs=[];
     // =====================================================
     // 道路救援平板拖车（板车：精致商用驾驶室 + 液压清障大梁 + 龙门绞盘 + 防滑低平板 + 尾斜坡）
     // =====================================================
-    const fR=.36,rR=.31;
+    const front=wheels[0];
     // 纵贯主钢梁底盘 + 横梁 + 液压推杆（举升/滑移机构）
     for(const s of [-1,1]){
       box(trim,.12,.22,6.2,dark,s*.42,.43,-.22);
@@ -141,7 +141,7 @@ const FlatbedModel = (() => {
       seg(trim,[s*.36,.52,-.22],[s*.36,.62,.92],.034,.034,chrome,8);
     }
     for(let k=0;k<6;k++)box(trim,.86,.12,.1,steel,0,.43,-2.8+k*.95);
-    buildCab(3.04,1.66,2.24,fR);
+    buildCab(3.04,1.66,front.z,front.radius);
 
     // 驾驶室与平板之间：底盘侧面工具箱（左）与圆筒柴油箱（右）+ 蓄电池箱
     bev(trim,.36,.42,.92,.025,steel,-.84,.48,.22);
@@ -150,16 +150,15 @@ const FlatbedModel = (() => {
     for(const tz of [-.02,.46])cyl(trim,.205,.205,.045,14,dark,.84,.45,tz,PI/2,0,0);
     bev(trim,.32,.28,.48,.02,dark,.84,.44,-.48);
 
-    // 加强型平板托盘（顶面精确保持在 y = 0.69，确保被拖事故车轮胎严丝合缝贴合板面）
-    bev(trim,2.14,.09,4.58,.02,'#3c434c',0,.645,-1.22);
+    const center=(bed.front+bed.rear)*.5;
+    bev(trim,2*bed.half,.09,bed.front-bed.rear,.02,'#3c434c',0,bed.top-.068,center);
+    box(trim,.64,.014,4.36,'#464e58',0,bed.top-.018,center);
     // 两侧车轮防滑冲孔钢板滑道 + 交叉防滑筋条
     for(const s of [-1,1]){
-      box(trim,.56,.02,4.46,'#56606b',s*.62,.696,-1.22);
+      box(trim,.56,.02,4.46,'#56606b',s*.62,bed.top-.017,center);
       for(let n=0;n<14;n++){
-        box(trim,.50,.016,.09,n%2?'#6b7682':'#333a42',s*.62,.705,-3.3+n*.32);
+        box(trim,.50,.016,.09,n%2?'#6b7682':'#333a42',s*.62,bed.top-.008,bed.rear+.21+n*.32);
       }
-      // 中央防滑花纹条
-      box(trim,.64,.014,4.36,'#464e58',0,.695,-1.22);
       // 安全橙色平板侧护栏（带倒角、绑带孔与示廓灯）
       bev(paint,.1,.16,4.62,.02,bodyCol,s*1.08,.74,-1.22);
       box(trim,.02,.04,4.52,'#ffd84d',s*1.132,.74,-1.22);
@@ -173,17 +172,13 @@ const FlatbedModel = (() => {
       box(trim,.54,.30,.03,rubber,s*.82,.22,-2.66);
     }
 
-    // 尾部低倾角登车斜板（rx 为负值：从平板后端 y=0.65, z=-3.50 平滑下斜落地至 y=0.18, z=-4.38）
-    const rampAng=-.48;
-    bev(trim,2.12,.08,1.02,.02,'#4c5560',0,.42,-3.94,rampAng,0,0);
-    for(let n=0;n<4;n++){
-      const u=(n+.5)/4;
-      box(trim,1.88,.02,.08,'#6a7582',0,.64-.41*u,-3.53-.83*u,rampAng,0,0);
-    }
-    for(const s of [-1,1]){
-      bev(paint,.09,.11,1.02,.018,bodyCol,s*1.06,.46,-3.94,rampAng,0,0);
-      // 斜板尾部下滚轮（落地防刮）
-      cyl(trim,.07,.07,.18,12,steel,s*.72,.13,-4.34,0,0,PI/2);
+    // 铰链在 z=0，斜板向车尾展开；局部 y=0 为轮胎实际接触面。
+    const rampParts=[];
+    bev(rampParts,2.12,.068,1,.012,'#4c5560',0,-.05,-.5);
+    for(let i=0;i<6;i++)box(rampParts,1.96,.016,.038,'#6a7582',0,-.008,-(i+.5)/6);
+    for(const side of [-1,1]){
+      bev(rampParts,.07,.078,1,.015,bodyCol,side*1.035,-.039,-.5);
+      cyl(rampParts,.038,.038,.16,10,steel,side*.74,-.046,-.96,0,0,PI/2);
     }
     // 后防撞保险杠 + 嵌入式 LED 尾灯组 + 红白反光警示条 + 车牌
     bev(trim,1.98,.16,.14,.02,dark,0,.40,-3.46);
@@ -228,15 +223,6 @@ const FlatbedModel = (() => {
     bev(strobeB,.22,.13,.22,.02,'#ffaa18',-.18,2.36,1.18);
     bev(strobeA,.22,.13,.22,.02,'#ffaa18',.18,2.36,1.18);
 
-    // 车轮配置：前重卡轮 + 后双桥低扁平并装轮（严格低于平板底面，零穿模）
-    wheelSpecs.push(
-      {x:-.88,y:fR,z:2.24,R:fR,tire:.26},{x:.88,y:fR,z:2.24,R:fR,tire:.26},
-      {x:-.94,y:rR,z:-1.24,R:rR,tire:.22},{x:-.68,y:rR,z:-1.24,R:rR,tire:.22},
-      {x:.68,y:rR,z:-1.24,R:rR,tire:.22},{x:.94,y:rR,z:-1.24,R:rR,tire:.22},
-      {x:-.94,y:rR,z:-2.26,R:rR,tire:.22},{x:-.68,y:rR,z:-2.26,R:rR,tire:.22},
-      {x:.68,y:rR,z:-2.26,R:rR,tire:.22},{x:.94,y:rR,z:-2.26,R:rR,tire:.22}
-    );
-
     for(const part of trim){
       if(part.c===rubber||part.c===dark)part.finish=SURFACE3.codes.rubber;
     }
@@ -250,31 +236,36 @@ const FlatbedModel = (() => {
     const beaconB=new THREE.Mesh(RIG.bake(strobeB),RIG.matGlow());
     beaconB.castShadow=false;
 
-    return {parts:[paintMesh,trimMesh,lightMesh,beacon,beaconB],wheelSpecs};
+    const ramp=RIG.meshOf(rampParts,RIG.matMetal());
+    ramp.position.set(0,bed.top,bed.rear);
+    return [paintMesh,trimMesh,lightMesh,beacon,beaconB,ramp];
   }
   let template;
   function vehicle(){
     const group=new THREE.Group();
-    const {parts,wheelSpecs}=template??=buildFlatbed();
-    const [paintMesh,trimMesh,lightMesh,beacon,beaconB]=parts.map(m=>m.clone());
-    const wheelMesh=new THREE.InstancedMesh(A3.roadWheel(true),A3.vehicleFinish(),wheelSpecs.length);
+    const parts=template??=buildFlatbed();
+    const [paintMesh,trimMesh,lightMesh,beacon,beaconB,ramp]=parts.map(m=>m.clone());
+    const wheelMesh=new THREE.InstancedMesh(A3.roadWheel(true),A3.vehicleFinish(),wheels.length);
+    group.name='service:flatbed';
+    ramp.name='service:ramp';
+    wheelMesh.name='service:tires';
     wheelMesh.castShadow=wheelMesh.receiveShadow=true;
     wheelMesh.frustumCulled=false;
     wheelMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     const wm=new THREE.Matrix4(),ws=new THREE.Vector3();
     function spinWheels(roll){
-      for(let i=0;i<wheelSpecs.length;i++){
-        const w=wheelSpecs[i];
-        ws.set(w.tire,w.R,w.R);
-        wm.makeRotationX(roll*(.38/w.R)).scale(ws);
+      for(let i=0;i<wheels.length;i++){
+        const w=wheels[i];
+        ws.set(w.tire,w.radius,w.radius);
+        wm.makeRotationX(roll/w.radius).scale(ws);
         wm.setPosition(w.x,w.y,w.z);
         wheelMesh.setMatrixAt(i,wm);
       }
       wheelMesh.instanceMatrix.needsUpdate=true;
     }
     spinWheels(0);
-    group.add(paintMesh,trimMesh,lightMesh,beacon,beaconB,wheelMesh);
-    return {group,beacon,beaconB,spinWheels,roll:0,lastZ:null,model:{paintMesh,trimMesh,len:TRUCK_SPEC.len,wid:TRUCK_SPEC.wid}};
+    group.add(paintMesh,trimMesh,lightMesh,beacon,beaconB,wheelMesh,ramp);
+    return {group,beacon,beaconB,ramp,spinWheels,roll:0,lastZ:null,model:{paintMesh,trimMesh,len:TRUCK_SPEC.len,wid:TRUCK_SPEC.wid}};
   }
 
   return {vehicle};

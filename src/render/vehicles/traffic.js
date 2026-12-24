@@ -1,7 +1,6 @@
-function trafficInstances(S, inView, tunnelHeight, contact) {
+function trafficInstances(S, inView) {
   const {MAX_CARS} = StreetCapacity;
   const {TAU, _useNativeTrs, bumpTrs, setTrs, trsBuf} = StreetMesh;
-  const {lerp} = CityMath;
   const {Y_AXIS, X_AXIS, Z_AXIS, _qYaw, _qSwing, _qTmp, _v, _sv, _m} = StreetMesh.matrices();
   /* =========================================================
      1. 车身与车轮（局部 +Z 向前，原点在轮胎接地面）
@@ -115,7 +114,6 @@ function trafficInstances(S, inView, tunnelHeight, contact) {
   }
   const paint = new THREE.Color();
   function writeCars(dt=0){
-    contact.vehicles.beginCars();
     const m = S.meshes;
     const cars = S.cars;
     const counts = {};
@@ -134,10 +132,7 @@ function trafficInstances(S, inView, tunnelHeight, contact) {
     for (let i = 0; i < S.highways.length; i++) S.highways[i]._n = 0;
 
     const px = S.playerRef ? S.playerRef.x : null, pz = S.playerRef ? S.playerRef.z : null;
-    const paveReady = CR3.pavingReady();
-    const hasBridge = !paveReady && !!S.city.bridgeAt;
-    const STREET_MAX_D2 = 195 * 195, HIGH_MAX_D2 = 278 * 278, SLOPE_D2 = 72 * 72, STEER_D2 = 82 * 82;
-    const carFrame = (S._carFrame = ((S._carFrame || 0) + 1) & 1023);
+    const STREET_MAX_D2 = 195 * 195, HIGH_MAX_D2 = 278 * 278, STEER_D2 = 82 * 82;
     const lamps = DAY3.view.lamps;
     const lampsOn = lamps > .005;
 
@@ -148,75 +143,24 @@ function trafficInstances(S, inView, tunnelHeight, contact) {
       if (counts[type] >= MAX_CARS) continue;
       const set = m.carGeo[type];
       if (!set) continue;
-      const d2 = px == null ? 0 : ((car.x - px) * (car.x - px) + (car.z - pz) * (car.z - pz));
-      const maxD2 = (car.highway || (car.y || 0) > 1.6) ? HIGH_MAX_D2 : STREET_MAX_D2;
-      const inRange = px == null || d2 <= maxD2;
-      const vis = inRange && (!S.viewValid || inView(car.x, car.z, 3.8 + set.len * car.scale * .55, car.y + .75));
-      const nearP = px != null && Math.abs(car.x - px) < 14 && Math.abs(car.z - pz) < 14;
-      // 全球车流里大部分车不在镜头中；远处的车只计数，不做贴地采样和实例矩阵写入。
-      if (!vis && !nearP){
+      const tow=car.effect?.tow;
+      const {x:baseX,y,z:baseZ}=tow||car;
+      const d2=px==null?0:(baseX-px)**2+(baseZ-pz)**2;
+      const maxD2=(car.highway||y>1.6)?HIGH_MAX_D2:STREET_MAX_D2;
+      const vis=d2<=maxD2&&(!S.viewValid||inView(baseX,baseZ,3.8+set.len*car.scale*.55,y+.75));
+      if (!vis){
         if (car.highway && car.loop) car.loop._n++;
         continue;
       }
 
-      if (car.drop){
-        car.slope = -car.drop * .86;
-      } else if (!car.highway && tunnelHeight(car,car.x,car.z)!=null){
-        const dx=Math.sin(car.yaw),dz=Math.cos(car.yaw);
-        const h=tunnelHeight(car,car.x,car.z);
-        const a=tunnelHeight(car,car.x-dx,car.z-dz)??h,b=tunnelHeight(car,car.x+dx,car.z+dz)??h;
-        car.y=h+.0015;car.slope=Math.atan((b-a)*.5);car._paveY=NaN;
-      } else if (!car.highway && paveReady){
-        // 仅完全静止或微移车辆复用贴地缓存；中远距离车辆（>26m）隔帧采样双轴坡度并用 lerp 平滑过渡
-        const moved2 = isFinite(car._paveX) ? ((car.x - car._paveX) ** 2 + (car.z - car._paveZ) ** 2) : 99;
-        const needSlope = !isFinite(car._paveY) || moved2 > (d2 > 676 ? 0.04 : 0.0025);
-        if (needSlope && (d2 <= 676 || !isFinite(car._paveY) || ((i + carFrame) & 1) === 0)){
-          car._paveX = car.x; car._paveZ = car.z;
-          const sample=(x,z)=>tunnelHeight(car,x,z)??CR3.pavingYAt(x,z);
-          const mid = sample(car.x,car.z) ?? (car.x >= 0 && car.z >= 0 && car.x < 99 && car.z < 94 ? 0 : .013);
-          if (px != null && d2 > SLOPE_D2){
-            car._paveSlope = 0;
-            car._paveY = mid + .0015;
-          } else {
-            const axles = set.wheel.axles, back = axles[0] * car.scale, front = axles[axles.length - 1] * car.scale;
-            const dx = car._fx ?? Math.sin(car.yaw), dz = car._fz ?? Math.cos(car.yaw);
-            const a = sample(car.x + dx * back, car.z + dz * back) ?? mid;
-            const b = sample(car.x + dx * front, car.z + dz * front) ?? mid;
-            const grade = Math.abs(b - a) < (front - back) * .22 ? (b - a) / (front - back) : 0;
-            const targetSlope = Math.atan(grade);
-            car._paveSlope = isFinite(car._paveSlope) && dt > 0 ? lerp(car._paveSlope, targetSlope, Math.min(1, dt * 14)) : targetSlope;
-            car._paveY = (grade ? a - grade * back : mid) + .0015;
-          }
-        }
-        car.y = car._paveY;
-        car.slope = car._paveSlope || 0;
-      } else if (!car.highway && hasBridge){
-        const b = S.city.bridgeAt(car.x, car.z);
-        car.slope = 0;
-        if (b){
-          const t = b.along(car.x, car.z);
-          car.y = b.height(t) + .018;
-          const sign = Math.sin(car.yaw) * b.dx + Math.cos(car.yaw) * b.dz;
-          car.slope = Math.atan((b.height(t + .5) - b.height(t - .5)) * sign);
-        }
-      }
-      const tow = car.effect?.tow;
-      let heading = car.yaw + (car.effect && car.effect.skid || 0);
-      if (tow && tow.align > 0 && tow.yaw != null){
-        // 装上平板拖车时按最短转角将偏斜车身平滑摆正，与板车同向。
-        const delta = Math.atan2(Math.sin(tow.yaw - heading), Math.cos(tow.yaw - heading));
-        heading += delta * tow.align;
-      }
-      if (d2 < 52 * 52 && !(tow?.lift > .35)) contact.vehicles.car(car, set, heading);
+      const heading=tow?.yaw??(car.yaw+(car.effect?.skid||0));
       if (car.highway && car.loop) car.loop._n++;
       car.lightIndex=-1;
-      if (!vis || car.effect?.exploded) continue; // WRECK3 owns the burned body until tow completion.
+      if (car.effect?.exploded) continue; // WRECK3 owns the burned body until tow completion.
       const idx = counts[type]++;
-      const slopeScale = tow ? (1 - (tow.align || 0)) : 1;
-      const slopeEff = (car.slope && slopeScale > 0.001) ? (car.slope * slopeScale) : 0;
-      const baseX = car.x + (tow ? tow.x : 0);
-      const baseY = car.y - 4.9 * (car.drop || 0) ** 2 + (tow ? tow.lift : 0);
-      const baseZ = car.z + (tow ? tow.z : 0);
+      const slopeEff=tow?.slope??car.slope??0;
+      const baseY=y-4.9*(car.drop||0)**2;
+      const bRoll=!tow&&Math.abs(car.roll)>.002&&d2<STEER_D2?car.roll:0;
       if (!car.effect?.crashed) car.wheelRoll = ((car.wheelRoll || 0) + car.speed * dt / (set.wheel.R * car.scale)) % TAU;
 
       if (_useNativeTrs){
@@ -234,10 +178,6 @@ function trafficInstances(S, inView, tunnelHeight, contact) {
         wBuf[wo+15] = nAx > 3 ? ax[3] : 0;
         wheelCars++;
         wheelCount += nAx * 2;
-        let bRoll = 0;
-        if (car.roll && Math.abs(car.roll) > 0.002 && d2 < STEER_D2 && slopeScale > 0.001){
-          bRoll = car.roll * slopeScale;
-        }
         setTrs(trsBuf(set.paintMesh, MAX_CARS), idx, baseX, baseY, baseZ, heading, -slopeEff, bRoll, car.scale, car.scale, car.scale);
         setTrs(trsBuf(set.trimMesh, MAX_CARS), idx, baseX, baseY, baseZ, heading, -slopeEff, bRoll, car.scale, car.scale, car.scale);
         car.lightIndex = lit[type]++;
@@ -268,8 +208,8 @@ function trafficInstances(S, inView, tunnelHeight, contact) {
       const steer = d2 < STEER_D2 ? (car.steer || 0) : 0;
       wheelCount = A3.writeWheels(m.roadWheels, set.wheel, wheelCount, car.wheelRoll || 0, _m, steer);
 
-      if (car.roll && Math.abs(car.roll) > 0.002 && d2 < STEER_D2 && slopeScale > 0.001){
-        _qSwing.copy(_qYaw).multiply(_qTmp.setFromAxisAngle(Z_AXIS, car.roll * slopeScale));
+      if (bRoll){
+        _qSwing.copy(_qYaw).multiply(_qTmp.setFromAxisAngle(Z_AXIS, bRoll));
         _m.compose(_v, _qSwing, _sv);
       }
       set.paintMesh.setMatrixAt(idx, _m);

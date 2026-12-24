@@ -18,6 +18,7 @@ src/render/buildings/shared/rubble.js
 src/app/buildings/ruins.js
 src/app/world/session.js
 src/sim/damage/toppling.js
+src/render/vehicles/footprint.js
 src/render/effects/wreck.js
 src/app/effects/damage.js
 src/sim/buildings/structure.js
@@ -42,6 +43,7 @@ src/worldgen/buildings/special/oldtown/stairs.js
 src/sim/player/stairs.js
 src/sim/physics/contact.js
 src/sim/vehicles/fleet.js
+src/sim/vehicles/support.js
 src/sim/vehicles/contact.js
 src/sim/physics/grid.js
 src/sim/vehicles/bodies.js
@@ -447,6 +449,7 @@ src/app/player/burrow.js
 src/render/roads/damage.js
 src/app/roads/damage.js
 src/sim/vehicles/recovery/flatbed.js
+src/sim/vehicles/recovery/load.js
 src/sim/vehicles/recovery/route.js
 src/sim/npc/road-crew.js
 src/render/vehicles/flatbed.js
@@ -466,6 +469,7 @@ src/render/world/models.js
 src/app/world/safety.js
 src/sim/npc/safety.js
 src/app/npc/safety.js
+src/app/vehicles/surfaces.js
 src/app/vehicles/recovery.js
 src/app/world/sites.js
 runtime/event_npcs.js

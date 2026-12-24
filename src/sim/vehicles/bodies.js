@@ -52,12 +52,32 @@ function roadBodies(unit,measurements,terrain,player){
       }
     }
   }
-  function serviceVehicle(x,z,y,wid,len,yaw,roof=2.3){
-    if(far(x,z))return;
-    const b=updateBox(serviceBoxes,serviceCount++,x,z,wid,len,yaw,y+.18,y+roof);
-    b.serviceRef=true;
+  function serviceVehicle(truck,spec,cargo){
+    if(far(truck.x,truck.z))return;
+    function box(p,x,z,w,d,low,high,ref){
+      const base=VehicleSupport.point(p,x,low,z);
+      const rise=Math.abs(Math.sin(p.slope))*d*.5;
+      const b=updateBox(serviceBoxes,serviceCount++,base.x,base.z,w,d,p.yaw,base.y-rise,base.y+(high-low)+rise);
+      b.carRef=ref;
+    }
+    const {bed,wheels}=spec;
+    box(truck,0,2.1,spec.wid,1.88,.34,spec.roof);
+    box(truck,0,(bed.front+bed.rear)*.5,2*bed.half,bed.front-bed.rear,.3,bed.top);
+    for(const w of wheels)box(truck,w.x,w.z,w.tire,w.radius*2,0,2*w.radius);
+    const {hinge,run,drop}=truck.ramp;
+    // 斜板窄条共用模型铰链，允许从斜板足端接近。
+    const d=run/6,s=Math.sin(truck.yaw),c=Math.cos(truck.yaw);
+    for(let i=0;i<6;i++){
+      const v=(i+.5)*d,y=hinge.y-drop*(i+.5)/6,dh=abs(drop)/12;
+      const b=updateBox(serviceBoxes,serviceCount++,hinge.x-v*s,hinge.z-v*c,2*bed.half,d,truck.yaw,y-dh-.08,y+dh);
+      b.carRef=null;
+    }
+    if(cargo){
+      const p=cargo.tow,{len,wid,kind}=p.from;
+      const height=RoadFleet.carHeight(kind,wid)*(cargo.exploded?.66:1);
+      box(p,0,0,wid,len,p.bottom,height,cargo);
+    }
   }
-
   function attach(vehicle,profile,onHit){
     controlled.set(vehicle,{profile,onHit,parts:[]});
   }
@@ -80,7 +100,7 @@ function roadBodies(unit,measurements,terrain,player){
     }
     return parts;
   }
-  function present(v){return !v.towWreck?.towed&&!(v.towWreck?.tow?.lift>.35);}
+  function present(v){return !v.towWreck?.towed&&!v.towWreck?.tow;}
   function collect(candidates,story,x0,z0,x1,z1,low,high,ignoreCar,ignoreService){
     function include(b){
       if(ignoreCar&&b.carRef===ignoreCar)return;
@@ -95,6 +115,7 @@ function roadBodies(unit,measurements,terrain,player){
     }
     let n=0;
     for(const c of story){
+      if(c.tow||c.towed)continue;
       if(!c._storyCar && ((!c.crashed && (c.speed>10||c.park&&c.park.arrived==null)) || c.launched?.z>.29))continue;
       const x=c.x/unit,z=c.y/unit;
       if(x<x0-3||x>x1+3||z<z0-3||z>z1+3)continue;

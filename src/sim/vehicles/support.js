@@ -1,0 +1,62 @@
+// 道路车辆共用米制支撑点。车头朝局部 +Z，slope 为车头仰角。
+// 轮胎在轮轴下方取圆弧接触，失去车轮后改用车架下缘。
+const VehicleSupport=(()=>{
+  const {sin,cos,abs,max}=Math;
+
+  function tires(wheel,scale=1){
+    const points=[];
+    for(const axle of wheel.axles){
+      for(const side of [-1,1])points.push({x:side*wheel.track*scale,y:wheel.R*scale,z:axle*scale,
+        radius:wheel.R*scale,tire:wheel.tire*scale});
+    }
+    return points;
+  }
+
+  // 把承载物上的点换算到世界坐标，供车轮、货物和碰撞形状共用。
+  function point(p,u,h,v){
+    const sy=sin(p.yaw),cy=cos(p.yaw),s=sin(p.slope),c=cos(p.slope);
+    const d=v*c-h*s;
+    return {x:p.x+cy*u+sy*d,y:p.y+v*s+h*c,z:p.z-sy*u+cy*d};
+  }
+  function top(p,x,z,h){
+    const d=(x-p.x)*sin(p.yaw)+(z-p.z)*cos(p.yaw);
+    return p.y+(h+d*sin(p.slope))/cos(p.slope);
+  }
+
+  // 纵向各接触点要求车身不低于 h - sin(slope)*z。
+  // 前后支点限制同一刚体，跨坑时留在坑沿的支点仍参与承重。
+  function fit(p,points,sample,limit=.22){
+    const sy=sin(p.yaw),cy=cos(p.yaw),sr=sin(p.roll||0),cr=cos(p.roll||0);
+    let slope=0;
+    for(let k=0;k<4;k++){
+      const s=sin(slope),c=cos(slope);
+      let y=-Infinity,front=-Infinity,rear=-Infinity,f=0,b=0;
+      for(const q of points){
+        const h=q.y*cr+q.x*sr,u=q.x*cr-q.y*sr,v=q.z*c-h*s;
+        const x=p.x+cy*u+sy*v,z=p.z-sy*u+cy*v;
+        let ground=sample(x,z);
+        if(q.radius){
+          // 轮胎宽度及前后弧面，防止中心越过路肩后半个轮子扎入坑沿。
+          const w=q.tire*.46,r=q.radius;
+          ground=max(ground,sample(x+cy*w,z-sy*w),sample(x-cy*w,z+sy*w));
+          for(const a of [-.6,.6]){
+            const dx=sy*r*a,dz=cy*r*a;
+            ground=max(ground,sample(x+dx,z+dz)-.2*r);
+          }
+          ground+=r;
+        }
+        const height=ground-h*c-q.z*s;
+        y=max(y,height);
+        if(q.z>0&&height>front){front=height;f=q.z;}
+        if(q.z<0&&height>rear){rear=height;b=q.z;}
+      }
+      p.y=y;p.slope=slope;
+      if(!f||!b||abs(front-rear)<.0001)break;
+      const next=Math.asin(clamp(s+(front-rear)/(f-b),-limit,limit));
+      if(abs(next-slope)<.00001)break;
+      slope=next;
+    }
+    return p;
+  }
+  return {tires,point,top,fit};
+})();

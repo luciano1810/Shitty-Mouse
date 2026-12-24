@@ -32,6 +32,10 @@ const RoadCuts=(()=>{
     }
     return null;
   }
+  function near(x,z,pad){
+    for(const s of sites)if(!s.bridge&&Math.abs(x-s.x)<1.2*s.r+pad&&Math.abs(z-s.z)<1.2*s.r+pad)return true;
+    return false;
+  }
   function height(x,z,y){
     if(y==null)return y;
     let h=y;
@@ -115,5 +119,5 @@ const RoadCuts=(()=>{
     }
     return f.y>=-4&&f.t<=3.6;
   }
-  return {sites,capacity,insert,crater,craterAt,height,gap,inside,settle,slabs,advance,distance,profile,smooth,noise};
+  return {sites,near,capacity,insert,crater,craterAt,height,gap,inside,settle,slabs,advance,distance,profile,smooth,noise};
 })();

@@ -135,7 +135,7 @@ const WorldEncounters=Encounters.register({
   }
   // 统一接入 Response3 板车救援拖车机制：所有奇遇/巡游车辆（洒水车、环卫车、反诈车、花车、货车、教练车、婚车队、无人配送车）出事故后都会由板车吊装拖走
   function dispatchEncounterTow(target,opts={}){
-    if(!target||target.towWreck||typeof Response3==='undefined'||!Response3.crash)return null;
+    if(target.towWreck)return null;
     const w={
       x:target.x,y:target.y,deckY:target.baseY||0,
       yaw:target.yaw||0,vx:0,vy:0,
@@ -145,7 +145,7 @@ const WorldEncounters=Encounters.register({
       tow:null,towed:false,responding:false,ratCrash:true
     };
     target.towWreck=w;
-    Response3.crash(w);
+    Response3.crash(w,target.mesh);
     return w;
   }
   function syncEncounterTow(target,mesh,restPitch,restRoll,evForExpire){
@@ -157,16 +157,8 @@ const WorldEncounters=Encounters.register({
       if(evForExpire)evForExpire.expire=Math.min(evForExpire.expire,now());
       return true;
     }
-    const tow=w.tow;
-    if(tow){
-      const align=tow.align||0;
-      const slopeScale=Math.max(0,1-align);
-      const baseYaw=target.yaw||0;
-      const yaw=tow.yaw!=null?baseYaw+Math.atan2(Math.sin(tow.yaw-baseYaw),Math.cos(tow.yaw-baseYaw))*align:baseYaw;
-      mesh.position.set(target.x/T+tow.x,target.baseY+.06*slopeScale+tow.lift,target.y/T+tow.z);
-      mesh.rotation.set(restPitch*slopeScale,yaw,restRoll*slopeScale);
-      return true;
-    }
+    if(w.tow)return true;
+    w.restRoll=restRoll;
     mesh.position.set(target.x/T,target.baseY+.06,target.y/T);
     mesh.rotation.set(restPitch,target.yaw||0,restRoll);
     return false;

@@ -59,7 +59,7 @@
   assert.equal(Response3.stats().fireJobs,0,'无火小事故不应派出消防车');
   assert.equal(Response3.stats().flatbedJobs,1,'无火小事故应直接派出平板拖车');
   G.t+=14;Response3.update(.016);
-  assert.ok(slowCar.tow && slowCar.tow.lift>.3 && slowCar.tow.align>.5 && Number.isFinite(slowCar.tow.yaw),'平板拖车应在跳过灭火后直接装车抬升并同步摆正朝向');
+  assert.ok(slowCar.tow && slowCar.tow.y>.3 && slowCar.tow.align>.5 && Number.isFinite(slowCar.tow.yaw),'平板拖车应在跳过灭火后直接装车抬升并同步摆正朝向');
   G.t+=12;Response3.update(.016);
   assert.equal(slowCar.towed,true,'平板拖车应在约 25s 完成直接拖离');
   Response3.reset();

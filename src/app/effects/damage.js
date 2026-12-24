@@ -1,7 +1,7 @@
 // 各层的撞击、扬尘和火球走一个入口。冲击力只交给物理系统，不从粒子回写模拟。
 const WRECK3=(()=>{
   const layer=WorldManager.layer;
-  const view=wreckView(layer,kind=>CL3.vehicleModel(kind));
+  const view=wreckView(layer,kind=>CL3.vehicleModel(kind),p=>VehicleRoad.surface(p));
   const {wave,scar,plume}=view;
   function scatter(p,kind='stone',n=12,strength=1){
     if(!p.car)TideDynamics.emit(kind,p,n,strength);

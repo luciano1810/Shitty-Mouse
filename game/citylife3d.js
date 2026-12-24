@@ -64,12 +64,6 @@ const CL3 = (function(){
 
   // A car changes edges at every junction. Its original spawn line is
   // not authoritative once it has turned onto a ramp.
-  function tunnelHeight(car,x,z){
-    if(x<544||x>675||z<142||z>269)return null;
-    if(!newBayRoads.routes[car.edge?.roadId]&&!newBayRoads.routes[car.conn?.toEdge?.roadId])return null;
-    return newBayRoads.grade(x,z);
-  }
-
   function clearHazards(){
     if (!S) return;
     S.obstructions.clear();
@@ -90,7 +84,7 @@ const CL3 = (function(){
         dirtyCars = true;
       }
     }
-    if (dirtyCars) S.instances.writeCars();
+    if (dirtyCars){VehicleRoad.update(S,0);S.instances.writeCars();}
   }
 
 
@@ -112,6 +106,11 @@ const CL3 = (function(){
     for (let i = 0; i < cars.length; i++){
       const car = cars[i];
       if (!car.active) continue;
+      if(car.effect?.tow){
+        if(car.effect.towed){car.active=false;car.effect=null;}
+        car._stepNow=false;
+        continue;
+      }
       if (car.effect?.crashed && !car.effect.exploded) crashedCount++;
       const dx = car.x - px, dz = car.z - pz;
       const d2 = dx * dx + dz * dz;
@@ -284,7 +283,7 @@ const CL3 = (function(){
         continue;
       }
       S.driving.stepStreetTraffic(car, stepDt, player);
-      const tunnelY=tunnelHeight(car,car.x,car.z);
+      const tunnelY=VehicleRoad.tunnelHeight(car,car.x,car.z);
       if(tunnelY!=null)car.y=tunnelY+.0015;
       car.grace = Math.max(0, (car.grace || 0) - stepDt);
       if (ridingThis)
@@ -386,7 +385,7 @@ const CL3 = (function(){
 
     S.instances=streetInstances(S,{
       streetActors:WorldManager.streetActors, clock:()=>G.t, contact:CONTACT3,
-      inHall:TIDE_MARINA.inHall, tunnelHeight
+      inHall:TIDE_MARINA.inHall
     });
     const service=rescueService({
       clock:()=>G.t, buildingAt:city.buildingAt, ruined:CITYBREACH.ruined,
@@ -433,6 +432,7 @@ const CL3 = (function(){
     S.planT = TRAFFIC_PLAN_INTERVAL;
     S.seeding = false;
     syncBenches(player);
+    VehicleRoad.update(S,0);
     S.instances.draw(0,true);
   }
 
@@ -448,6 +448,7 @@ const CL3 = (function(){
         if (st.cooldown > 0) st.cooldown = Math.max(0, st.cooldown - dt);
       }
     }
+    VehicleRoad.update(S,0);
     S.instances.draw(0,true);
   }
 
@@ -525,6 +526,7 @@ const CL3 = (function(){
     }
     if (!S.seeding) S.population.planTraffic(dt, player, false);
     updateCars(dt, player, camera, false);
+    VehicleRoad.update(S,dt);
     S.instances.draw(dt);
   }
 
@@ -777,7 +779,7 @@ const CL3 = (function(){
       if(!S || !fn)return;
       const r2=r*r;
       for(const c of S.cars){
-        if(!c.active)continue;
+        if(!c.active||c.effect?.tow)continue;
         const dx=c.x-x, dz=c.z-z;
         if(dx*dx+dz*dz>r2)continue;
         const p = c._api || (c._api = { ref:c });
@@ -809,7 +811,7 @@ const CL3 = (function(){
       if(!S || !fn || !S.meshes?.carGeo)return;
       const r2=r*r;
       for(const c of S.cars){
-        if(!c.active)continue;
+        if(!c.active||c.effect?.tow)continue;
         const dx=c.x-x, dz=c.z-z;
         if(dx*dx+dz*dz>r2)continue;
         fn(c, S.meshes.carGeo[c.type] || S.meshes.carGeo.sedan);
@@ -819,7 +821,7 @@ const CL3 = (function(){
     impactCars(x,y,z,r,hit){
       if(!S)return;
       for(const c of S.cars){
-        if(c.active && Math.abs(c.y-y)<1.12 && Math.hypot(c.x-x,c.z-z)<r+.55)
+        if(c.active && !c.effect?.tow && Math.abs(c.y-y)<1.12 && Math.hypot(c.x-x,c.z-z)<r+.55)
           hit(c,S.meshes.carGeo[c.type] || S.meshes.carGeo.sedan);
       }
     },

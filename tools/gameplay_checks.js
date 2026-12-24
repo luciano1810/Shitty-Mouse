@@ -348,7 +348,7 @@
       if(spraying&&fire?.life===0&&upper?.life>0)wet=true;
       if(car.tow){
         if(!wet)early=true;
-        if(car.tow.lift>0&&Math.hypot(car.tow.x,car.tow.z)>5)moved=true;
+        if(car.tow.align===1&&Math.hypot(car.tow.x-x,car.tow.z-z)>8)moved=true;
       }
     }
     if(civilian)check(Response3.stats().evacuated>0,'evacuation');
@@ -389,7 +389,7 @@
     check(!car.tow&&Response3.stats().slipping===1,'loading suspended during fall');
     trap.expired=true;
     for(let i=0;i<420;i++)step();
-    check(car.tow?.lift>0&&!Response3.stats().slipping&&trap.grip===1,'worker recovers and resumes once');
+    check(car.tow?.align===1&&!Response3.stats().slipping&&trap.grip===1,'worker recovers and resumes once');
     G.poops=G.poops.filter(q=>q!==trap&&q!==upper);
     Response3.reset();
     const at={...p,y:.4,base:0,scope:'street'};

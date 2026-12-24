@@ -1,7 +1,7 @@
 const RecoveryView = (() => {
   'use strict';
   const {flatbedWindow,ease}=Flatbed;
-  const crews=[];
+  const crews=[],loads=new WeakMap();
   function hide(from=0){
     for(let i=from;i<crews.length;i++)crews[i].group.visible=false;
   }
@@ -33,20 +33,28 @@ const RecoveryView = (() => {
   }
   function draw(j,i,dt,world){
     const c=crews[i]??=makeCrew(i,world.scene()),t=G.t-j.at;
-    c.group.position.set(j.x,j.base+.017,j.z);
+    c.group.position.set(j.x,j.base,j.z);
     c.group.rotation.y=j.yaw||0;
+    c.barrier.position.y=.017;
     c.group.visible=true;
     const {truck,water,worker,barrier}=c;
     const needFire=j.road&&j.fire;
     const win=flatbedWindow(j);
     const {arriveT,leaveT}=win;
-    const pose=Flatbed.pose(j,t);
+    const pose=j.truck;
     truck.group.visible=!!pose;
     if(pose){
-      const {lx,lz,angle,roll,center}=pose;
-      const y=j.truckSkid?j.base:world.surface(j,center.x,center.z);
-      truck.group.position.set(lx,y-j.base,lz);
-      truck.group.rotation.set(0,angle,roll);
+      const {lx,lz,angle,roll,slope,ramp}=pose;
+      truck.group.position.set(lx,pose.y-j.base,lz);
+      truck.group.rotation.set(-slope,angle,roll,'YXZ');
+      truck.ramp.rotation.x=slope-Math.atan2(ramp.drop,ramp.run);
+      truck.ramp.scale.z=Math.hypot(ramp.drop,ramp.run);
+    }
+    for(const car of j.cars){
+      const mesh=loads.get(car),p=car.tow;
+      if(!mesh||!p)continue;
+      mesh.position.set(p.x,p.y,p.z);
+      mesh.rotation.set(-p.slope,p.yaw,p.roll,'YXZ');
     }
     const truckOn=!j.truckSkid?.exploded;
     const tPhase=(t*3.8)%1;
@@ -57,7 +65,7 @@ const RecoveryView = (() => {
       if(truck.lastZ!=null){
         const dz=tz-truck.lastZ;
         if(Math.abs(dz)>.0005 && Math.abs(dz)<8){
-          truck.roll+=dz/.36;
+          truck.roll+=dz;
           truck.spinWheels(truck.roll);
         }
       }
@@ -74,7 +82,7 @@ const RecoveryView = (() => {
       const wx0=fc.x+fSin*nozZ,wy0=fc.y+nozY,wz0=fc.z+fCos*nozZ;
       const jYaw=j.yaw||0,jSin=Math.sin(jYaw),jCos=Math.cos(jYaw);
       const dx0=wx0-j.x,dz0=wz0-j.z;
-      const p0x=dx0*jCos-dz0*jSin,p0y=wy0-(j.base+.017),p0z=dx0*jSin+dz0*jCos;
+      const p0x=dx0*jCos-dz0*jSin,p0y=wy0-j.base,p0z=dx0*jSin+dz0*jCos;
       const p1x=0,p1y=.45,p1z=0;
       const distArc=Math.hypot(p1x-p0x,p1z-p0z);
       const arcH=Math.min(2.6,Math.max(.85,distArc*.22));
@@ -102,11 +110,11 @@ const RecoveryView = (() => {
     if(!worker.group.visible)return;
     const yaw=j.yaw||0,dx=n.x/TILE-j.x,dz=n.y/TILE-j.z;
     const ground=n.deckY??world.walkHeightAt(n.x/TILE,n.y/TILE)??j.base;
-    worker.group.position.set(dx*Math.cos(yaw)-dz*Math.sin(yaw),ground-j.base,dx*Math.sin(yaw)+dz*Math.cos(yaw));
+    worker.group.position.set(dx*Math.cos(yaw)-dz*Math.sin(yaw),ground-j.base+.017,dx*Math.sin(yaw)+dz*Math.cos(yaw));
     if(n.boarding)worker.group.position.y+=.46*ease(n.boarding);
     worker.group.rotation.y=Math.PI/2-n.ang-yaw;
     worker.update(n,dt);
   }
 
-  return {draw, hide, truckModel:()=>crews[0]?.truck.model};
+  return {draw, hide, bind:(car,mesh)=>loads.set(car,mesh), truckModel:()=>crews[0]?.truck.model};
 })();

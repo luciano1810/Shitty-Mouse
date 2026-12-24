@@ -120,7 +120,7 @@ const StreetMesh = (() => {
   return {matrices, busSignTexture, radialTex, boxGeo, cylGeo, sphereGeo, mergeGeos, paintGeo, _useNativeTrs, trsBuf, setTrs, zeroTrs, bumpTrs, lieTrs, PI, TAU};
 })();
 
-function streetInstances(S, {streetActors, clock, contact, inHall, tunnelHeight}) {
+function streetInstances(S, {streetActors, clock, contact, inHall}) {
   const _frustum = new THREE.Frustum(), _proj = new THREE.Matrix4();
   const _sphere = new THREE.Sphere(), _dir = new THREE.Vector3();
   function prepareView(camera){
@@ -152,7 +152,7 @@ function streetInstances(S, {streetActors, clock, contact, inHall, tunnelHeight}
     for(const resource of [...geometry,...materials,...S.textures])resource.dispose();
   }
 
-  const writeCars = trafficInstances(S, inView, tunnelHeight, contact);
+  const writeCars = trafficInstances(S, inView);
   const writePeds = streetPeople(S, inView, streetActors, clock, inHall, contact);
   const writeFurniture = streetFurniture(S, contact);
   function draw(dt, forceStatic = false){

@@ -265,7 +265,7 @@ const CITYDAMAGE=(()=>{
     if(!parkedWrecks.length)return false;
     const y=at.base??at.y??0;
     for(const w of parkedWrecks){
-      if(w.towed || w.scope!==at.scope || Math.abs(w.base-y)>1.15)continue;
+      if(w.towed || w.tow || w.scope!==at.scope || Math.abs(w.base-y)>1.15)continue;
       if(CONTACT3.carHit(at.x-w.x,at.z-w.z,w.len,w.wid,w.yaw,r)){
         return bashParkedWreck(w,at,fromRat);
       }
@@ -516,7 +516,7 @@ const CITYDAMAGE=(()=>{
     let n=0;
     const y=p.base??p.y;
     for(const w of parkedWrecks){
-      if(w.towed || w.exploded || w.scope!==p.scope || Math.abs(w.base-y)>1.15)continue;
+      if(w.towed || w.tow || w.exploded || w.scope!==p.scope || Math.abs(w.base-y)>1.15)continue;
       if(!CONTACT3.carHit(p.x-w.x,p.z-w.z,w.len,w.wid,w.yaw,r))continue;
       if(w.burning>0 && w.delayEntry){
         w.delayEntry.delay=Math.max(.25,w.delayEntry.delay-heat*.15);
@@ -718,7 +718,7 @@ const CITYDAMAGE=(()=>{
     }
     if(opts.blast){
       for(const w of parkedWrecks){
-        if(w.towed || w.exploded || w.scope!==scope || Math.abs(w.base-y)>1.25)continue;
+        if(w.towed || w.tow || w.exploded || w.scope!==scope || Math.abs(w.base-y)>1.25)continue;
         if(Math.hypot(w.x-at.x,w.z-at.z)<=r+1.2)igniteParkedWreck(w,fromRat,'boom');
       }
     }
@@ -1420,7 +1420,7 @@ const CITYDAMAGE=(()=>{
         }
         // 辣椒屎只引燃已经咬破油箱/漏油的车辆（不再直接烤爆完整好车或把路人全身点着！）
         for(const w of parkedWrecks){
-          if(w.towed || w.exploded || w.burning>0 || !w.fuelLeaking || w.scope!==scope || Math.abs(w.base-py)>1.15)continue;
+          if(w.towed || w.tow || w.exploded || w.burning>0 || !w.fuelLeaking || w.scope!==scope || Math.abs(w.base-py)>1.15)continue;
           if(CONTACT3.carHit(px-w.x,pz-w.z,w.len,w.wid,w.yaw,2.4)){
             withPoop(()=>igniteParkedWreck(w,!!p.fromRat,'fire',rnd(1.8,2.5)));
             addText(w.x*TILE,w.z*TILE-48,'辣椒屎点燃漏油！车辆着火了！','#ff7a3c',16);
@@ -1571,7 +1571,7 @@ const CITYDAMAGE=(()=>{
         const w=parkedWrecks[i];
         if(w.towed){parkedWrecks.splice(i,1);continue;}
         w.age+=elapsed;
-        if(w.scope!==scope)continue;
+        if(w.tow||w.scope!==scope)continue;
         w.smokeTick-=elapsed;
         if(w.smokeTick>0)continue;
         if(w.burning>0){

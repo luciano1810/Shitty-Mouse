@@ -1,5 +1,5 @@
 /* 物损特效按材质合批。只在当前房间/交通层投放，楼层高度不参与二次换算。 */
-function wreckView(layer,vehicleModel){
+function wreckView(layer,vehicleModel,surface){
   const {fallen}=Toppling;
   const colors={
     stone:[0xa39687,0x736e66,0x999389,0xcbbfa6],
@@ -258,7 +258,7 @@ function wreckView(layer,vehicleModel){
   }
   // Retain the vehicle silhouette independently of the live traffic batch.
   // Additional batches grow only when many wrecks of one type are visible.
-  function wreckBatch(w){
+  function wreckGeometry(w){
     const kind=w.kind;
     const model=w.model||vehicleModel(kind);
     const key=model?.paintMesh||A3.fleet[kind]?kind:kind==='flatbed'?'truck':'sedan';
@@ -266,9 +266,17 @@ function wreckView(layer,vehicleModel){
     if(!batch){
       const geo=model?.paintMesh ? {paint:model.paintMesh.geometry,trim:model.trimMesh.geometry,len:model.len,wid:model.wid}
         : A3.carGeometry(key,A3.fleet[key].len,A3.fleet[key].wid,true);
-      batch={geo,pairs:[],count:0};
+      batch={key,geo,pairs:[],count:0};
       wreckBatches.set(key,batch);
     }
+    return batch;
+  }
+  function setChassis(w){
+    const {geo}=w.batch;
+    RecoveryLoad.chassis(w.body||w,w,geo,chassisFootprint(geo));
+  }
+  function wreckBatch(w){
+    const batch=w.batch,key=batch.key;
     const n=Math.floor(batch.count++/batchSize);
     if(!batch.pairs[n]){
       if(!wreckMaterial){
@@ -298,6 +306,10 @@ function wreckView(layer,vehicleModel){
       tint=new THREE.Color(w.color??0x6f7b86);
       if(THREE.ColorManagement.legacyMode)tint.convertSRGBToLinear();
     }
+    w.batch=wreckGeometry(w);
+    w.surface=surface(w);
+    w.rest={x:w.x,z:w.z,yaw:w.yaw};
+    setChassis(w);
     w._baseTint=tint;
     w._blastAge=w.exploded?(landed?1:0):null;
     w._jolt=.72;
@@ -308,6 +320,7 @@ function wreckView(layer,vehicleModel){
   }
   function explodeCarWreck(w){
     if(!w)return;
+    setChassis(w);
     w._blastAge=0;
     w._jolt=.9;
   }
@@ -319,7 +332,7 @@ function wreckView(layer,vehicleModel){
   function flameExtent(x,z,base,scope,extent){
     for(const w of carWrecks){
       const owner=w.body||w;
-      if(!w.exploded||owner.lost||owner.towed||owner.tow?.lift>.35||
+      if(!w.exploded||owner.lost||owner.towed||owner.tow||
          w.scope!==scope||Math.abs(w.base-base)>.86)continue;
       const dx=x-w.x,dz=z-w.z;
       if(Math.abs(dx)+Math.abs(dz)>w.len+8)continue;
@@ -341,38 +354,26 @@ function wreckView(layer,vehicleModel){
     for(const w of carWrecks){
       if(w._blastAge!=null)w._blastAge+=dt;
       if(w._jolt>0)w._jolt=Math.max(0,w._jolt-dt*4.4);
-      if(w.scope!==scope || Math.abs(px-w.x)>=range || Math.abs(pz-w.z)>=range)continue;
-      const {paint:wreckPaint,trim:wreckTrim,geo}=wreckBatch(w);
-      const tow=(w.body||w).tow;
-      const slopeScale=tow?Math.max(0,1-(tow.align||0)):1;
-      const yaw=tow?w.yaw+Math.atan2(Math.sin(tow.yaw-w.yaw),Math.cos(tow.yaw-w.yaw))*(tow.align||0):w.yaw;
-      const side=w.side||1;
-      const jolt=w._jolt>0?Math.sin(w._jolt*24)*.065*w._jolt:0;
-      let x=w.x,z=w.z,y,roll,pitch,sy,sz;
-      if(w.exploded){
+      const {tow,chassis}=w.body||w;
+      const p=tow||w.rest;
+      if(w.scope!==scope || Math.abs(px-p.x)>=range || Math.abs(pz-p.z)>=range)continue;
+      const {paint:wreckPaint,trim:wreckTrim}=wreckBatch(w);
+      if(!tow){
         const t=w._blastAge??1;
-        const rise=Math.max(0,t*(5.7-8.6*t));
-        roll=((.17+.31*Math.exp(-3*t)*Math.sin(10*t))*side+jolt)*slopeScale;
-        pitch=.045*side*slopeScale;
-        sy=.66;sz=.91;
-        // Support the chassis at its ends over a crater, then lift it to road level.
-        const dx=Math.sin(w.yaw)*w.len*.43,dz=Math.cos(w.yaw)*w.len*.43;
-        const support=RoadCuts.sites.length?Math.max(RoadCuts.height(x-dx,z-dz,w.base),
-          RoadCuts.height(x+dx,z+dz,w.base)):w.base;
-        y=w.base+rise+(support-w.base+.07*w.wid)*slopeScale;
-        col.setRGB(.125,.099,.082);
-      }else{
-        roll=(.085*side+jolt)*slopeScale;
-        pitch=.032*slopeScale;
-        sy=.91;sz=1;
-        y=w.base+Math.abs(Math.sin(roll))*w.wid*.22;
+        const kick=w.exploded?.31*Math.exp(-3*t)*Math.sin(10*t)*(w.side||1):0;
+        const jolt=w._jolt>0?Math.sin(w._jolt*24)*.065*w._jolt:0;
+        p.roll=chassis.roll+kick+jolt;
+        VehicleSupport.fit(p,chassis.floor,w.surface,.42);
+        if(w.exploded)p.y+=Math.max(0,t*(5.7-8.6*t));
+      }
+      if(w.exploded)col.setRGB(.125,.099,.082);
+      else{
         const shade=w.burning>0?.50:.72;
         const bt=w._baseTint;
         col.setRGB(bt.r*shade,bt.g*shade,bt.b*shade);
       }
-      if(tow){x+=tow.x;z+=tow.z;y+=tow.lift;}
-      rot.setFromEuler(euler.set(pitch,yaw,roll,'YXZ'));
-      mat.compose(pos.set(x,y,z),rot,size.set(w.wid/geo.wid,sy*w.wid/geo.wid,sz*w.len/geo.len));
+      rot.setFromEuler(euler.set(-p.slope,p.yaw,p.roll,'YXZ'));
+      mat.compose(pos.set(p.x,p.y,p.z),rot,size.set(chassis.sx,chassis.sy,chassis.sz));
       const idx=wreckPaint.count++;
       wreckPaint.setMatrixAt(idx,mat);
       wreckPaint.setColorAt(idx,col);

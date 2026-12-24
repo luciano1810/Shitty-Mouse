@@ -1,12 +1,17 @@
 const Response3=(()=>{
   const {TRUCK_SPEC,serviceWorldCenter,jobWorld}=Flatbed;
-  const elevatedAt=(x,z,h)=>h>(CR3.rawPaving(x,z)??0)+1.1;
+  const {elevatedAt,surface}=VehicleRoad;
   const world={
     elevatedAt,scene:()=>R3.scene,walkHeightAt:(x,z)=>CITY3D.walkHeightAt(x,z),
-    surface:(j,x,z)=>elevatedAt(j.x,j.z,j.base)?j.base:CR3.pavingYAt(x,z)??j.base,
+    surface,
     started:()=>G3.started,outdoor,
     gap:(...args)=>RoadDamage.gap(...args),
-    water:(x,z)=>CITY3D.isSea(x,z),bridge:(x,z)=>CITY3D.bridgeAt(x,z),
+    water:(x,z)=>CITY3D.isSea(x,z),
+    hasDeck(x,z,base){
+      const bridge=CITY3D.bridgeAt(x,z);
+      const y=CITYDECK.below(x,z,base+2)?.y??bridge?.roadY(bridge.along(x,z));
+      return y!=null&&!RoadCuts.gap(x,z,y);
+    },
     building(x,z){
       const b=CITY3D.buildingAt(Math.floor(x),Math.floor(z));
       return b&&!CITYBREACH.ruined(b.id);
@@ -24,7 +29,7 @@ const Response3=(()=>{
     douse:(...args)=>TideFire.douse(...args),panic:npcPanic,
     draw:(job,i,dt)=>RecoveryView.draw(job,i,dt,world),hide:RecoveryView.hide,
     beginService:()=>CONTACT3.vehicles.beginService(),
-    solid:(b,y)=>CONTACT3.vehicles.serviceVehicle(b.x,b.z,y,TRUCK_SPEC.wid,TRUCK_SPEC.len,b.yaw,TRUCK_SPEC.roof)
+    solid:(truck,cargo)=>CONTACT3.vehicles.serviceVehicle(truck,TRUCK_SPEC,cargo)
   });
   const repairable=/^(streetlamp|trafficlight|wayfinding|crosswalkSign|parkingMeter|busStop|taxiStand|gardenLamp|lotLamp|cornerLamp|bench|trashBin|bollard|streetBin|planter|hydrant|lamp|signpost)$/i;
   function outdoor(){
@@ -191,5 +196,9 @@ const Response3=(()=>{
       WRECK3.scatter({x:wp.x,z:wp.z,base:j.base,y:j.base+.45,scope:'street'},sk.chili?'fire':'dust',14,1.35);
     });
   }
-  return {...service,fixture,obstruction};
+  function crash(car,model){
+    if(model)RecoveryView.bind(car,model);
+    service.crash(car);
+  }
+  return {...service,crash,fixture,obstruction};
 })();
