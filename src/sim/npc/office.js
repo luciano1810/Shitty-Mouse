@@ -1,7 +1,6 @@
 // 班次按潮湾市时间决定，接水、打字、发言等动作按实际模拟秒推进。
 // 名册随楼层的 NPC 数组休眠，不保存会被卸载的室内模型或碰撞体。
-const OFFICE3=(()=>{
-  'use strict';
+function officeShifts({seatBroken,objGone,loseSeat,coffeeAvailable}){
   const guard=['guard','值班保安','这层我已经巡过了。'];
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const angle=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
@@ -11,8 +10,8 @@ const OFFICE3=(()=>{
   function stock(plan,b,places,role,dress){
     const {type}=plan.work,level=plan.level;
     const team=RoomShifts.register({members:[],time:0},sync);
-    const lift=plan.elevator?.approach||plan.spawn;
-    const door={x:lift.x,y:lift.y,ang:-Math.PI/2};
+    const entry=RoomShifts.arrival(plan);
+    const door={x:entry.x,y:entry.y,ang:-Math.PI/2};
     const objects=plan.objs,device=plan.workDevice;
     const counter=point(plan.x0+device.x+.5,plan.y0+device.y+.5);
     const used=[];
@@ -117,30 +116,9 @@ const OFFICE3=(()=>{
     n.activity=null;n.activityPhase=0;
     n.restT=0;n.path=[];n.pathT=0;
   }
-  function refBroken(o){
-    if(!o)return false;
-    if(o.broken || o._hidden || o.destroyed)return true;
-    return !!(o.wreckKey && typeof CITYDAMAGE!=='undefined' && CITYDAMAGE.destroyed?.(o.wreckKey));
-  }
-  function seatBroken(s){
-    if(!s)return true;
-    if(s.obj && (s.obj.broken || s.obj._hidden || s.obj.destroyed))return true;
-    if(s.wreckKey && typeof CITYDAMAGE!=='undefined' && CITYDAMAGE.destroyed?.(s.wreckKey))return true;
-    const objects=CITYGAME.current()?.plan?.objs;
-    if(!objects)return false;
-    let found=false;
-    for(const o of objects){
-      if(s.seed!=null && o.seed===s.seed){
-        found=true;
-        if(o.broken || o._hidden || o.destroyed)return true;
-      }
-      if(s.desk!=null && o.seed===s.desk && (o.broken || o._hidden || o.destroyed))return true;
-    }
-    return s.seed!=null && !found;
-  }
   function start(n,task,enter){
     const j=n.post;
-    if(j.seat && seatBroken(j.seat))j.seat=null;
+    if(j.seat && seatBroken(n))j.seat=null;
     j.task=task;j.reply=replies[task];j.gone=false;
     j.undock=!enter && task==='leave' && j.seat && distance(n,j.seat)<8;
     j.returning=false;
@@ -149,7 +127,7 @@ const OFFICE3=(()=>{
     j.stage='table';n.cup=false;
     const coffee=task==='coffee'||task==='lunch';
     if(coffee && !G.npcs.some(o=>o!==n && o.post?.stage==='fill')){
-      if(j.job==='coffee' && onBreak(Math.floor(CityTime.hour*60)))n.cup=true;
+      if(j.job==='coffee' && onBreak(CityTime.minute()))n.cup=true;
       else j.stage='fill';
     }
     target(n,task==='leave'?j.door:j.stage==='fill'||task==='clean'?j.bar:
@@ -163,11 +141,11 @@ const OFFICE3=(()=>{
   }
   function sync(team,dt,enter){
     team.time+=dt;
-    const m=Math.floor(CityTime.hour*60+1e-7);
+    const m=CityTime.minute();
     for(const n of team.members){
       const j=n.post,index=G.npcs.indexOf(n);
       if(!enter && team.minute===m && !j.gone && !j.recheck)continue;
-      if(n.state!=='walk'||n.dead||n.launched||n.burning){j.recheck=true;continue;}
+      if(!RoomShifts.onDuty(n)){j.recheck=true;continue;}
       j.recheck=false;
       const task=schedule(j,m);
       if(!task){
@@ -197,9 +175,8 @@ const OFFICE3=(()=>{
       }else j.undock=false;
     }
     if(j.type!=='sit')return false;
-    if(seatBroken(s)){
-      if(typeof npcLoseSeat==='function')npcLoseSeat(n,false);
-      else{j.type='work';j.seat=null;j.docked=false;n.seatMix=0;}
+    if(!s||seatBroken(n)){
+      loseSeat(n,false);
       return false;
     }
     const d=distance(n,s);
@@ -232,7 +209,7 @@ const OFFICE3=(()=>{
   }
   function coffeeBreak(n,dt){
     const j=n.post;
-    if(!CITYACT.listIndoor(CITYGAME.current().plan).length){
+    if(!coffeeAvailable()){
       if(j.stage==='fill'){j.stage='table';target(n,j.home);}
       n.activity='phoneCheck';n.activityPhase=j.clock%4/4;return;
     }
@@ -275,10 +252,10 @@ const OFFICE3=(()=>{
       const u=j.clock%cycle;
       if(u<duration){n.activity=id;n.activityPhase=u/duration;}
     };
-    if(j.ref && refBroken(j.ref)){
+    if(j.ref && objGone(j.ref)){
       if(t==='rounds'||t==='inspect'||t==='service'){
         const other=j.x===j.home.x&&j.y===j.home.y?j.second:j.home;
-        if(other && !refBroken(other.ref)){target(n,other);return;}
+        if(other && !objGone(other.ref)){target(n,other);return;}
       }
       loop('survey',6,3);
       return;
@@ -294,4 +271,4 @@ const OFFICE3=(()=>{
     else loop('browse',6,3.6);
   }
   return {stock,dock,arrive};
-})();
+}

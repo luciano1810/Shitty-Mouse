@@ -15,14 +15,15 @@ function createCityClock(settings){
     days=seconds=0;
     setHour(settings.start);
   }
+  const minute=(h=hour)=>Math.floor(h*60+1e-7)%1440;
   function clock(h=hour){
-    const n=Math.floor(h*60+1e-7)%1440;
+    const n=minute(h);
     return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
   }
   function phase(h=hour){
     return h<5?'深夜':h<7?'日出':h<11?'上午':h<14?'正午':h<17?'午后':h<19?'日落':h<22?'夜晚':'深夜';
   }
-  return {advance,setHour,reset,clock,phase,settings,
+  return {advance,setHour,reset,minute,clock,phase,settings,
     get hour(){return hour;},get elapsed(){return seconds;},get days(){return days;}};
 }
 

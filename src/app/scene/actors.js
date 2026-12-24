@@ -180,7 +180,7 @@ const ActorModels=(()=>{
       mdl.group.matrixWorldAutoUpdate = true;
       // 床在本帧被移走时，作息可能还没更新。只有床垫和睡姿都在时才显示被子。
       const sleeping=map===tracked.owners && o.state==='sleep';
-      const bed=sleeping && F3.restPlace(o);
+      const bed=sleeping && restPlace(o);
       let didUpdatePose = false;
       if (mdl.update){
         let stride = 1;

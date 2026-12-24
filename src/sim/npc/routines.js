@@ -1,12 +1,6 @@
-// 全城使用 DAY3 的本地分钟。班表决定去哪里和停留多久，寻路、避让与应急反应仍归各场景负责。
-const DAILY3=(()=>{
-  'use strict';
-  let cachedHour=-1,cachedMinute=0;
-  const minute=()=>{
-    const h=CityTime.hour;
-    if(h!==cachedHour){cachedHour=h;cachedMinute=Math.floor(h*60+1e-7);}
-    return cachedMinute;
-  };
+// 作息和班表使用同一个本地分钟。角色交接时沿用原始种子、班次与归属。
+function dailyRoutines(world){
+  const minute=CityTime.minute;
   const plans={
     walker:   [0,'home', 370,'walk', 465,'commute', 580,'errand', 705,'eat', 810,'walk', 1040,'errand', 1140,'walk', 1290,'home'],
     commuter: [0,'home', 400,'commute', 580,'business', 695,'eat', 795,'business', 1030,'commute', 1170,'errand', 1260,'home'],
@@ -105,20 +99,6 @@ const DAILY3=(()=>{
     if(!before||next===before||n.state!=='walk'||n.meeting||n.post||n.shiftExit)return;
     n.path=[];n.pathT=0;n.restT=0;n.interest=null;n.activity=null;
   }
-  function crowd(p){
-    const m=minute();
-    if(p.dayMinute!==m){
-      p.dayMinute=m;
-      p.routine=at(p.post?.postType==='vendor'?'staff':identities[p.identity]||p.identity,p.id,m);
-    }
-    return p.routine;
-  }
-  function night(){return CityTime.hour<5.75 || CityTime.hour>=22;}
-  function rush(){const h=CityTime.hour;return h>=7&&h<9.5||h>=17&&h<19.5;}
-  function streetSlot(id){return !night() || id%3===0;}
-  function anchorOpen(a){
-    return !night() || a.postType==='queue' || a.postType==='sit' && a.identity!=='child';
-  }
   function rail(n){
     const m=minute();
     if(n.dayMinute!==m){n.dayMinute=m;n.routine=at('passenger',n.seed,m);}
@@ -148,13 +128,13 @@ const DAILY3=(()=>{
     const t=n.routine;
     if(G.inBuilding)return furniture(n,t);
     if(t.outside.length){
-      const place=CityFixtures.landmark(n,radius*TILE,t.outside,t.action);
+      const place=world.landmark(n,radius*TILE,t.outside,t.action);
       if(place)return place;
     }
     const kinds=destinations[t.id];
     if(kinds && n.cityHome){
-      const e=CITY3D.entrancesNear(n.x,n.y,(radius+4)*TILE).find(e=>
-        kinds.includes(e.kind) && e.id!==n.lastStop && !CITYBREACH.ruined(e.buildingId));
+      const e=world.entrances(n.x,n.y,(radius+4)*TILE).find(e=>
+        kinds.includes(e.kind) && e.id!==n.lastStop && !BuildingDamage.ruined(e.buildingId));
       if(e)return {x:e.wx,y:e.wz,id:e.id,action:t.action};
     }
     if(t.id==='home'||t.id==='standby'||t.id==='study'){
@@ -178,7 +158,7 @@ const DAILY3=(()=>{
     return true;
   }
 
-  // 每层自己的名单。下班先走到电梯或门口；在别处过了换班时间，重进时直接恢复当班名单。
+  // 每层自己的名单。下班先走到楼梯、电梯或门口；在别处过了换班时间，重进时直接恢复当班名单。
   const ownerRoles={apartment:'resident',hotel:'guest',school:'teacher',medical:'medic',
     restaurant:'chef',retail:'staff',lobby:'host',industrial:'technician',mechanical:'technician',
     parking:'guard',gym:'host',club:'host',data:'technician',office:'host'};
@@ -194,12 +174,12 @@ const DAILY3=(()=>{
     return list[i%list.length];
   }
   function register(plan){
-    const area=plan.program,door=plan.elevator?.approach||plan.spawn;
+    const area=plan.program,door=RoomShifts.arrival(plan);
     const members=G.npcs.slice();
     for(const o of G.owners){
       o.dailyRole=ownerRoles[area]||'guard';
       if(o.dailyRole==='resident'||o.dailyRole==='guest'){
-        const bed=F3.restPlace(o);
+        const bed=world.restPlace(o);
         if(bed){
           const spot=standNear(o,{x:bed.x*TILE,y:bed.z*TILE});
           if(spot){o.home=spot;o.x=spot.x;o.y=spot.y;}
@@ -247,13 +227,13 @@ const DAILY3=(()=>{
     const m=minute();
     for(const n of group.members){
       if(!enter && group.minute===m && !n.shiftDone && !n.deferShift)continue;
-      if(n.state!=='walk'||n.dead||n.launched||n.burning||n.onFire){n.deferShift=true;continue;}
+      if(!RoomShifts.onDuty(n)){n.deferShift=true;continue;}
       n.deferShift=false;
       assign(n);
       const index=G.npcs.indexOf(n);
       if(offShift(n,group.area,m)){
         if(index<0)continue;
-        if(n.meeting)npcEndMeeting(n);
+        if(n.meeting)world.endMeeting(n);
         if(enter || n.shiftDone){
           G.npcs.splice(index,1);n.shiftDone=false;n.shiftExit=null;
         }else if(!n.shiftExit){
@@ -261,13 +241,13 @@ const DAILY3=(()=>{
         }
       }else{
         if(index<0){
-          // 同批换班时，门线让给出电梯的人。其余人使用本层已分配的落脚点。
+          // 同批换班时，门线让给刚进来的人。其余人使用本层已分配的落脚点。
           const point=p=>({x:(p.x+.5)*TILE,y:(p.y+.5)*TILE});
           const home=point(n.cityHome||n.home);
           const vacant=p=>{
             const near=o=>!o.dead && Math.hypot(p.x-o.x,p.y-o.y)<.72*TILE;
             if(near(rat) || G.npcs.some(near) || G.owners.some(near))return false;
-            return !(CONTACT3.ready && CONTACT3.blocked(p.x,p.y,11,0,1.65));
+            return !(world.blocked(p.x,p.y,11,0,1.65));
           };
           let q=enter || !vacant(group.door)?home:group.door;
           if(!vacant(q)){
@@ -299,7 +279,7 @@ const DAILY3=(()=>{
       const ch=MAP[o.floor].grid[y]?.[x];
       if(!ch||BLOCK.has(ch)||isRoadCell(x,y))continue;
       const px=(x+.5)*TILE,py=(y+.5)*TILE;
-      if(CONTACT3.ready && CONTACT3.blocked(px,py,14,o.floor,1.7))continue;
+      if(world.blocked(px,py,14,o.floor,1.7))continue;
       const d=Math.hypot(px-goal.x,py-goal.y);
       best.push({x:px,y:py,d:d+.13*Math.hypot(px-o.x,py-o.y)});
     }
@@ -320,18 +300,18 @@ const DAILY3=(()=>{
       o.routine=next;o.dayMinute=m;
     }
     // 没卧室的楼层或床已损毁时，改在起居区休息，不能在寻路终点铺被子。
-    if(o.routine.id==='sleep' && !F3.restPlace(o))o.routine=tasks.break;
+    if(o.routine.id==='sleep' && !world.restPlace(o))o.routine=tasks.break;
     const asleep=o.routine.id==='sleep';
-    if(asleep && o.state==='routine')setOwnerState(o,'return');
+    if(asleep && o.state==='routine')world.state(o,'return');
     if(!asleep && (o.state==='sleep'||o.state==='return')){
-      setOwnerState(o,'routine');o.awakeT=0;
+      world.state(o,'routine');o.awakeT=0;
     }
   }
   function ownerStep(o,dt){
     const t=o.routine;
-    if(ownerSeesRat(o)){setOwnerState(o,'chase');sfx.ownerSpot();return;}
-    if(o.heard>=1){setOwnerState(o,'patrol');return;}
-    if(o.roomNoise>.5 && G.poops.length){setOwnerState(o,'mop');return;}
+    if(world.seesRat(o)){world.state(o,'chase');world.alert();return;}
+    if(o.heard>=1){world.state(o,'patrol');return;}
+    if(o.roomNoise>.5 && G.poops.length){world.state(o,'mop');return;}
     if(o.goal?.ref&&(o.goal.ref.broken||o.goal.ref.thrown||o.goal.ref._hidden||o.goal.ref.destroyed)){o.goal=null;o.path=[];}
     if(!o.goal){
       const g=furniture(o,t)||o.home;
@@ -343,7 +323,7 @@ const DAILY3=(()=>{
     }
     if(o.path.length){
       o.activity=null;
-      ownerWalkAlongPath(o,dt,CFG.owner.patrolSpeed*t.speed);
+      world.walk(o,dt,CFG.owner.patrolSpeed*t.speed);
     }else{
       o.vx=o.vy=0;
       o.t+=dt;
@@ -360,8 +340,7 @@ const DAILY3=(()=>{
         if(o.t>(t.pause||0)+1.8)o.goal=null;
       }
     }
-    ownerSlipCheck(o);
+    world.slip(o);
   }
-  return {at,minute,rush,night,assign,goal,atPost,crowd,streetSlot,anchorOpen,rail,
-    roomKind,register,ownerTime,ownerStep,identities};
-})();
+  return {at,minute,assign,goal,atPost,rail,roomKind,register,ownerTime,ownerStep,identities};
+}

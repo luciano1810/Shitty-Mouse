@@ -93,6 +93,7 @@ src/render/player/stains.js
 src/render/items/food.js
 src/render/items/equipment.js
 game/props3d.js
+src/sim/items/beds.js
 game/furniture3d.js
 src/render/fx.js
 src/sim/environment/profiles.js
@@ -268,7 +269,8 @@ src/sim/environment/clock.js
 src/render/environment/daylight.js
 src/render/quality.js
 src/app/settings/visual.js
-game/routines3d.js
+src/sim/npc/routines.js
+src/app/npc/routines.js
 src/render/lighting.js
 src/app/scene/lighting.js
 src/render/environment/nearby.js
@@ -462,7 +464,8 @@ src/render/items/fixture-effects.js
 src/render/items/fixture-motion.js
 src/sim/items/fixtures.js
 src/app/items/street-fixtures.js
-game/office3d.js
+src/sim/npc/office.js
+src/app/npc/office.js
 src/sim/npc/districts.js
 src/app/items/fixtures.js
 src/app/npc/population.js

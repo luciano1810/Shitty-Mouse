@@ -193,7 +193,8 @@
   }
   // 屋主床铺被破坏后：熟睡状态应立刻惊醒，回床状态不应继续在空地板上入睡。
   {
-    const prevOwners=G.owners,prevRest=F3.restPlace;
+    const prevOwners=G.owners,prevObjects=MAP[0].objs;
+    const bed={kind:'bed',x:45,y:24,w:3,h:2};
     const home={x:46*TILE,y:25*TILE};
     const o={name:'测试屋主',houseId:1,home,x:home.x,y:home.y,
       vx:0,vy:0,ang:0,floor:0,homeFloor:0,state:'sleep',t:0,sleepDepth:1,anger:0,
@@ -202,15 +203,17 @@
       awakeT:0,caughtCd:0,bob:0,seed:901,
       burnT:0,onFire:null,burning:0,launched:null,dead:false,look:{}};
     G.owners=[o];
-    F3.restPlace=()=>null;
+    MAP[0].objs=[bed];
     try{
+      assert.equal(restPlace(o).ref,bed,'完好时占用原来的床');
+      bed.broken=true;
       updateOwner(dt,o);
       assert.equal(o.state,'wake','床铺破坏后熟睡屋主应立刻惊醒而非静默切换');
       Object.assign(o,{state:'return',x:home.x,y:home.y,t:0,sleepDepth:0,anger:0,path:[]});
       updateOwner(dt,o);
       assert.notEqual(o.state,'sleep','床铺已破坏时回床流程不应再进入空地板睡眠');
     }finally{
-      F3.restPlace=prevRest;
+      MAP[0].objs=prevObjects;
       G.owners=prevOwners;
     }
   }

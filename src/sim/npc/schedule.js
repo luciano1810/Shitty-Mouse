@@ -31,6 +31,11 @@ function tickNpcBubble(n,dt){
 // 排班包括未到岗者，实到人员仍由楼层持有。跨楼层离岗时解除排班，换班不会再把同一人召回。
 const RoomShifts=(()=>{
   const shifts=new WeakMap();
+  // 二层小楼的上层直接用楼梯平台，首层走街门。特殊建筑沿用设计的交通核。
+  const arrival=plan=>plan.elevator?.approach||plan.spawn;
+  function onDuty(n){
+    return n.state==='walk'&&!n.dead&&!n.launched&&!n.onFire&&!n.burning;
+  }
   function register(team,sync){
     const shift={minute:-1,...team,sync};
     shifts.set(G.npcs,shift);
@@ -45,5 +50,5 @@ const RoomShifts=(()=>{
     const shift=current();
     if(shift)NpcRoster.remove(shift.members,n);
   }
-  return {register,current,update,release};
+  return {register,current,update,release,arrival,onDuty};
 })();

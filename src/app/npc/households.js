@@ -2,7 +2,7 @@
 const {nearestThreatOwner,ownerAlertFromWitness,ownerPoopKO,ownerSeesRat,ownerSlipCheck,
     ownerTriggerPoopBuried,ownerWalkAlongPath,setOwnerState,updateOwner,wakeOwner}=householdBehavior({
   safety:NpcSafety, stepOnPoop, humanSlipRadius, cleanable, nearestPoop:nearestPoopTo,
-  clearPath:npcClearPath,sidewalk:npcNearestSidewalk,restPlace:o=>F3.restPlace(o),
+  clearPath:npcClearPath,sidewalk:npcNearestSidewalk,restPlace,
   inSewer:()=>TideSewer.active(), reach:o=>HERO3.catchRange(o,CFG.owner.catchR),
   schedule:DAILY3.ownerTime,routine:DAILY3.ownerStep
 },{
