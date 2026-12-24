@@ -1741,9 +1741,9 @@ const DistrictPlay=Encounters.register({
         sound(p,'whoosh');addNoise(26,p.x,p.y);
         tell(p,'空推床自动接诊！！直达急诊科！','#87e4ff',18);
         const dir=rat.ang;
-        let maxD=12,hitWall=false;
+        let maxD=12;
         for(let s=1.0;s<=12;s+=.75){
-          if(!openSpot(p.x+Math.cos(dir)*s*T,p.y+Math.sin(dir)*s*T,14)){maxD=Math.max(1.2,s-.5);hitWall=true;break;}
+          if(!openSpot(p.x+Math.cos(dir)*s*T,p.y+Math.sin(dir)*s*T,14)){maxD=Math.max(1.2,s-.5);break;}
         }
         const flying=makeModel('暴走推床',(box,cyl)=>{box(0xdbe8f0,0,.65,0,1.95,.18,.88);box(0xffffff,-.68,.8,0,.42,.12,.72);});
         addFX(flying,1.4,(m,u)=>{m.position.set(p.x/T+Math.cos(dir)*maxD*Math.min(1,u*1.25),p.baseY||0,p.y/T+Math.sin(dir)*maxD*Math.min(1,u*1.25));m.rotation.y=-dir;});
@@ -4076,7 +4076,7 @@ const DistrictPlay=Encounters.register({
         }
         return {
           ...sp,rail:true,indoor:false,
-          x:nx,y:ny,deckY,railStation:s?.st||null,railCar:car||null,
+          x:nx,y:ny,deckY,
           followOffset,
           ang:Math.atan2(wy-ny,wx-nx)
         };
@@ -4088,9 +4088,9 @@ const DistrictPlay=Encounters.register({
     if(!ev||ev.disrupted)return false;
     ev.disrupted=true;ev.disruptAt=now();ev.expire=Math.min(ev.expire,now()+16);
     if(typeof EventNPCs!=='undefined')EventNPCs.disrupt(ev,via);
-    const t=now(),spot={x:ev.x,y:ev.y,floor:0};
-    const railPeople=(typeof BAYRAIL!=='undefined'&&BAYRAIL.actors?.()?.people)||[];
-    const nearRail=railPeople.filter(n=>n&&!n.dead&&Math.hypot(n.x-ev.x,n.y-ev.y)<5.5*T);
+    const spot={x:ev.x,y:ev.y,floor:0};
+    const space={deckY:ev.baseY,railCar:ev.car,railStation:ev.st};
+    const nearRail=BAYRAIL.actors().people.filter(n=>BAYRAIL.sameSpace(n,space)&&gap(n,ev)<5.5*T);
     if(ev.id==='metro_busker'){
       if(ev.mesh?.poopInCase)ev.mesh.poopInCase.visible=true;
       sound(ev,'click');
@@ -4116,6 +4116,7 @@ const DistrictPlay=Encounters.register({
   function syncMetroCar(){
     const ev=metroEvt;
     if(!ev?.car)return;
+    if(ev.car.derailed){despawnMetroEvent();return;}
     const pos=BAYRAIL.carFloorPoint(ev.car,ev.localX,ev.localZ,ev.mesh.position);
     ev.mesh.quaternion.copy(VehicleFrame.orientation(ev.car));
     ev.x=pos.x*T;ev.y=pos.z*T;ev.baseY=pos.y;
@@ -4130,6 +4131,10 @@ const DistrictPlay=Encounters.register({
     }
     const s=Tide.railState();
     const mode=s?.mode||'';
+    if(s.st._ruined&&mode!=='train'){
+      despawnMetroEvent();
+      return;
+    }
     const key=mode==='train'?s.train:mode+':'+(s.st?.id||'');
     const t=now();
     if(key!==metroModeKey){
@@ -4146,33 +4151,18 @@ const DistrictPlay=Encounters.register({
     const ev=metroEvt,m=ev.mesh;
     if(t>=ev.expire){despawnMetroEvent();nextMetroT=t+28;return;}
     if(!m)return;
-    if(ev.id==='metro_busker'){
-      if(m.busker)m.busker.rotation.z=ev.disrupted?Math.sin(t*18)*.25:Math.sin(t*3.2)*.07;
-      if(m.actors)m.actors.forEach((a,i)=>{a.position.y=Math.abs(Math.sin(t*(ev.disrupted?15:4)+i))*(ev.disrupted?.34:.08);});
-    }else if(ev.id==='metro_rush_door'){
-      if(m.briefcase)m.briefcase.rotation.z=Math.sin(t*(ev.disrupted?28:12))*(ev.disrupted?1.15:.28);
-      if(m.actors)m.actors.forEach((a,i)=>{
-        if(!ev.disrupted)a.position.z=(i%2?-.28:.28)+Math.sin(t*7+i)*.14;
-        else{
-          const dir=i<2?-1:1;
-          a.position.x+=dir*dt*1.9;
-          a.rotation.z+=(dir*1.35-a.rotation.z)*Math.min(1,dt*8);
-        }
-      });
-    }else if(ev.id==='metro_cabin_swing'){
-      const amp=ev.disrupted?.78:.18,sp=ev.disrupted?11:2.6;
-      if(m.riders)m.riders.forEach((r,i)=>{r.rotation.z=Math.sin(t*sp+i*.8)*amp;});
-      if(m.trolley&&ev.disrupted)m.trolley.rotation.z+=(1.42-m.trolley.rotation.z)*Math.min(1,dt*10);
-      if(m.granny)m.granny.position.y=ev.disrupted?Math.abs(Math.sin(t*14))*.25:0;
-    }
-    if(!ev.disrupted&&rat.dashT>0&&gap(rat,ev)<2.1*T){
+    if(m.briefcase)m.briefcase.rotation.z=Math.sin(t*(ev.disrupted?28:12))*(ev.disrupted?1.15:.28);
+    if(m.trolley&&ev.disrupted)m.trolley.rotation.z+=(1.42-m.trolley.rotation.z)*Math.min(1,dt*10);
+    if(rat.dashT>0&&withinMetro(ev,2.1)){
       disruptMetroEvent(ev,'dash');
     }
   }
+  function withinMetro(ev,range){
+    if(!ev||ev.disrupted||gap(rat,ev)>range*T)return false;
+    return BAYRAIL.reachable(Tide.railState(),{railCar:ev.car,railStation:ev.st,deckY:ev.baseY,x:ev.x,y:ev.y});
+  }
   function metroOffer(){
-    if(!G3.started||G.over||!G.running||!metroEvt||metroEvt.disrupted)return null;
-    const dist=gap(rat,metroEvt);
-    if(dist>2.45*T)return null;
+    if(!G3.started||G.over||!G.running||!withinMetro(metroEvt,2.45))return null;
     return {
       kind:'railAction',ref:metroEvt,isMetroEvent:true,
       x:metroEvt.x,y:metroEvt.y,label:metroEvt.label,
@@ -4180,7 +4170,7 @@ const DistrictPlay=Encounters.register({
     };
   }
   function metroUse(){
-    if(!metroEvt||metroEvt.disrupted||gap(rat,metroEvt)>2.45*T)return false;
+    if(!withinMetro(metroEvt,2.45))return false;
     return disruptMetroEvent(metroEvt,'use');
   }
 

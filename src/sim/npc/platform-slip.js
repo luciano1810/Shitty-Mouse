@@ -1,3 +1,14 @@
+// 将世界坐标投影到本层车站的轨道切线，弯道上不能直接使用站房偏航角。
+function platformPoint(x,z,st,line){
+  let u=0;
+  for(let i=0;i<3;i++){
+    const q=line.at(st.s+u);
+    u+=(x-q.x)*q.dx+(z-q.z)*q.dz;
+  }
+  const q=line.at(st.s+u),v=(z-q.z)*q.dx-(x-q.x)*q.dz;
+  return {u,v,q};
+}
+
 /* 乘客踩到站台污渍后，临时脱离原来的步行路线。u 沿线路，w 从轨道中心
    指向本人所在的站台，均以米计。落地后沿地面走回队伍，保留同一个人。 */
 function platformSlip(actions){
@@ -15,12 +26,7 @@ function platformSlip(actions){
   function begin(p,line){
     const n=p.actor,st=p.st;
     const slip=n.state==='slip';
-    let u=0;
-    for(let i=0;i<3;i++){
-      const q=line.at(st.s+u);
-      u+=(p.x-q.x)*q.dx+(p.z-q.z)*q.dz;
-    }
-    const q=line.at(st.s+u),v=(p.z-q.z)*q.dx-(p.x-q.x)*q.dz;
+    const {u,v,q}=platformPoint(p.x,p.z,st,line);
     const hall=Math.abs(p.y-st.hallHeight)<.12;
     if(!hall&&Math.abs(p.y-q.y-height)>.12)return;
     const island=!hall&&st.island,side=Math.sign(v)||1;

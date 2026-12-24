@@ -8,7 +8,7 @@ function railPeople({
   const {spacing}=RailSection.profile;
   const {platformY,start,end,stairV}=RailSection.station;
   const {poleU,poleV}=RailSection.carriage;
-  const {stops,lineOf}=CITY3D.stationIndex;
+  const {stops}=CITY3D.stationIndex;
   function witness(n){
     for(const other of transit.people){
       if(other===n || other.state!=='walk' || !sameSpace(n,other))continue;
@@ -158,12 +158,7 @@ function railPeople({
       npcSlipCheck(n,dt,transit.poops);
       if(n.state==='slip')announce();
     }
-    if(p.car&&!p.st&&(n.state==='slip'||n.state==='downed')){
-      if(n.meeting)npcEndMeeting(n);
-      CabinSlip.begin(p);
-      return;
-    }
-    if(!p.car&&p.st&&!n.railCar&&(n.state==='slip'||n.state==='downed'))BAYFALL.begin(p,lineOf(p.st));
+    if(beginRailFall(p))return;
     passengerActivity(n,p);
     n.canChat=!['late','rush'].includes(n.routine.id) && n.railCanSee && n.state==='walk' && !n.fear && !n.seesRat && !n.alarm &&
       !n.listening && p.idleTime>1 && (p.stage==='waiting' || p.stage==='riding' && !session.active.train?.stop);

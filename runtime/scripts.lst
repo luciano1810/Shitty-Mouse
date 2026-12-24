@@ -542,7 +542,11 @@ src/app/damage/chaos.js
 src/app/vehicles/surfaces.js
 src/app/vehicles/recovery.js
 src/app/world/sites.js
-runtime/event_npcs.js
+src/content/encounters/looks.js
+src/sim/npc/events.js
+src/sim/npc/rail-guests.js
+src/app/npc/rail-guests.js
+src/app/npc/events.js
 src/app/world/street.js
 src/app/encounters/director.js
 src/sim/vehicles/delivery.js

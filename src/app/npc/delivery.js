@@ -11,10 +11,6 @@ const DeliveryCrew = (() => {
     if(street!==G.npcs)NpcRoster.remove(G.npcs,n);
   }
   const CLEANER_LINES=['天天赶单翻车，又得我来扫盒饭…','快把车扶起来，别堵车道了！','这满地汤水滑得很，让一让！'];
-  function npcSpeak(n,txt,dur=2.8){
-    n.bubble={txt,life:dur,max:dur};
-    TideSpeech.npc(n,txt,'chat');
-  }
   function spawnDeliveryNpc(role,brand,wx,wy,seed){
     const isY=brand==='yellow';
     const shirtHex=role==='cleaner'?'#f07822':(isY?'#f6be1a':'#1e92f4');
@@ -104,7 +100,6 @@ const DeliveryCrew = (() => {
       }
       return false;
     }
-    tickNpcBubble(n,dt);
     if(n.ebikeCleaner){
       const eb=n.ebikeCleaner;
       const offset=eb.cleanerSide*1.35*T;
@@ -244,5 +239,5 @@ const DeliveryCrew = (() => {
     strayTempNpcs.length=0;
   }
 
-  return {spawnDeliveryNpc, spawnCleanerFor, isVisibleToPlayer, isRiderBusy, releaseTempNpc, releaseRider, npcSpeak, dismount, move, retire, reset};
+  return {spawnDeliveryNpc, spawnCleanerFor, isVisibleToPlayer, isRiderBusy, releaseTempNpc, releaseRider, dismount, move, retire, reset};
 })();

@@ -33,12 +33,9 @@ const Encounters=(()=>{
     const {sound,dropFood,addFX,updateFX,clear}=StreetScene.effects(()=>content.root(),{gain,foodLimit,scatter,fxLimit});
     let run;
     function knockPerson(n,src,msg,dur=slip){
-      if(!n||n.dead)return;
+      if(NpcRoster.incapacitated(n))return;
       const a=Math.atan2(n.y-src.y,n.x-src.x);
-      if(n.state!==undefined){n.state='slip';n.slipT=Math.max(n.slipT||0,dur);}
-      if(Number.isFinite(n.slipVx))n.slipVx=Math.cos(a)*push;
-      if(Number.isFinite(n.slipVy))n.slipVy=Math.sin(a)*push;
-      if(!n.role)npcPanic(n,1,false);
+      beginHumanSlip(n,Math.max(n.slipT||0,dur),Math.cos(a)*push,Math.sin(a)*push);
       if(msg)tell(n,msg,'#ffd582',14);
     }
     function reset(){

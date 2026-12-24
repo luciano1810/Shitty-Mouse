@@ -18,3 +18,15 @@ const BAYFALL=platformSlip({
     sfx.carHit();
   }
 });
+
+function beginRailFall(p){
+  const n=p.actor;
+  if(n.state!=='slip'&&n.state!=='downed')return false;
+  if(p.car&&!p.st){
+    if(n.meeting)npcEndMeeting(n);
+    CabinSlip.begin(p);
+  }else if(!p.car&&p.st&&!n.railCar){
+    BAYFALL.begin(p,CITY3D.stationIndex.lineOf(p.st));
+  }
+  return !!n.railFall;
+}

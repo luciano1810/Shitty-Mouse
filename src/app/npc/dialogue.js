@@ -186,6 +186,11 @@ const NPC_ID_LINES = {
 /* =========================================================
    说话
    ========================================================= */
+function npcSpeak(n,txt,dur=2.6,kind='chat'){
+  if(!n||!txt||n.dead)return;
+  n.bubble={txt,life:dur,max:dur};
+  TideSpeech.npc(n,txt,kind);
+}
 function npcSay(n, key, force){
   if (!n) return;
   if (!force && n.bubble && n.bubble.life > 0.5) return;
@@ -205,6 +210,5 @@ function npcSay(n, key, force){
   if (!pool || !pool.length) return;
   const txt = pick(pool);
   if (typeof txt !== 'string') return;
-  n.bubble = { txt, life: 2.0, max: 2.0 };
-  TideSpeech.npc(n, txt, key);
+  npcSpeak(n,txt,2,key);
 }

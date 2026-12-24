@@ -111,7 +111,7 @@ const BAYRAIL = (function(){
   const ride=carriageRide({session,pos,place,cabin,localPoint,...access});
   const {atDoor,cabinHit}=ride;
   const belongings=railBelongings({session,cabins,announce,pos,transit,localPoint,...access,...ride});
-  const {sameSpace,dropFood,drop,carFloorPoint}=belongings;
+  const {sameSpace,reachable,dropFood,drop,carFloorPoint}=belongings;
   const seating=stationSeating({session,pos,place,...ride});
   const crowd=railPeople({
     session,trains,service,announce,pos,stairPoint,cabin,transit,farPeople,...ride,...belongings,
@@ -262,7 +262,7 @@ const BAYRAIL = (function(){
         entryBearings:hub?._entryBearings?.length||0,entryBroken:hub?._entryBrokenBearings?.size||0};
     },
     fromDrain,nearDrain,fromTerminal,terminalOpen,marinaBridge,marinaBridgeOpen,
-    renderCrowd,actors:()=>transit,target,dropFood,sameSpace,witness,
+    renderCrowd,actors:()=>transit,target,dropFood,sameSpace,reachable,witness,
     stationSpot:(u,v)=>{
       const s=session.active;
       if(!s||!s.st)return null;

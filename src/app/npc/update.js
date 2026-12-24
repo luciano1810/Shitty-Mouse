@@ -93,10 +93,7 @@ function updateNPCs(dt,background=false){
       if(n.burning || n.onFire || n.state!=='walk'){
         DeliveryTraffic.onRiderDisturbed(n);
         stepPX = n.x; stepPY = n.y;
-      }else{
-        tickNpcBubble(n,dt);
-        continue;
-      }
+      }else continue;
     }
     if(npcAssignment(n,dt,background)){
       if(!background)npcSlipCheck(n,dt);

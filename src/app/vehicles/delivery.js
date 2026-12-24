@@ -1,7 +1,7 @@
 // 日常配送车流。车辆始终归载具系统，骑手下车后由 NPC 更新驱动。
 const DeliveryTraffic=(()=>{
   const {gap,now,tell,emitNews,available,groundAt,openSpot,isRoad,playing,visible}=StreetScene;
-  const {spawnDeliveryNpc, spawnCleanerFor, isVisibleToPlayer, isRiderBusy, releaseTempNpc, releaseRider, npcSpeak, dismount} = DeliveryCrew;
+  const {spawnDeliveryNpc, spawnCleanerFor, isVisibleToPlayer, isRiderBusy, releaseTempNpc, releaseRider, dismount} = DeliveryCrew;
   const makeModel=StreetModels.modelFactory('街头配送 · ');
   let root;
   const {sound,addFX,updateFX,dropFood,clear}=StreetScene.effects(()=>root,{

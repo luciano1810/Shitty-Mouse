@@ -345,18 +345,26 @@
   const prevRailActive=BAYRAIL.active, prevRailState=Tide.railState;
   const fakeCar=new THREE.Object3D();
   fakeCar.position.set(100,4,100);
-  fakeCar.rotation.y=0.35;
+  fakeCar.fittings={};
+  fakeCar.rotation.set(0,.35,0,'YXZ');
   fakeCar.updateMatrixWorld(true);
   let curRailMode='platform';
   BAYRAIL.active=()=>true;
-  Tide.railState=()=>({mode:curRailMode,y:4,st:{id:'st-test'},train:{line:{id:'L1'},cars:[fakeCar]}});
+  const stop={...CITY3D.stationIndex.stops.find(s=>!s.island),platformSpace:CONTACT3.localSpace()};
+  const line=CITY3D.stationIndex.lineOf(stop);
+  const platform=line.at(stop.s,4);
+  platform.y+=RailSection.station.platformY;
+  const localTrain={line,cars:[fakeCar,{},{}]};
+  Tide.railState=()=>({mode:curRailMode,y:platform.y,st:stop,dir:1,along:RailSection.profile.spacing,
+    train:curRailMode==='train'?localTrain:null});
   for(const [mId,mode] of [['metro_busker','platform'],['metro_rush_door','platform'],['metro_cabin_swing','train']]){
     curRailMode=mode;
-    rat.x=(mode==='train'?105:100)*TILE;rat.y=100*TILE;
-    const mev=DistrictPlay.debugMetro(mId,mode==='train'?null:{x:rat.x+2*TILE,y:rat.y,baseY:4});
+    rat.x=(mode==='train'?105:platform.x)*TILE;rat.y=(mode==='train'?100:platform.z)*TILE;
+    const mev=DistrictPlay.debugMetro(mId,mode==='train'?null:
+      {x:rat.x,y:rat.y,baseY:platform.y,yaw:Math.atan2(-platform.dz,platform.dx)});
     assert.ok(mev&&mev.mesh,'spawned metro event '+mId);
     assert.ok(Array.isArray(mev.npcs)&&mev.npcs.length>=3,'metro event spawned real EventNPCs: '+mId);
-    const railBuf=[];EventNPCs.syncRail(1/30,railBuf);
+    const railBuf=BAYRAIL.actors().people;EventNPCs.syncRail(1/30,railBuf);
     assert.ok(railBuf.includes(mev.npcs[0]),'EventNPCs.syncRail feeds metro EventNPCs into transit.people: '+mId);
     if(mode==='train'){
       const checkDeck=()=>{
@@ -407,11 +415,33 @@
       }
     }
     rat.x=mev.x;rat.y=mev.y;
+    const neighbor={x:mev.x,y:mev.y,deckY:mev.baseY,railCar:localTrain.cars[2],state:'walk'};
+    railBuf.push(neighbor);
     const offer=DistrictPlay.metroOffer();
     assert.ok(offer&&offer.isMetroEvent,'metroOffer returns prompt for '+mId);
     assert.ok(DistrictPlay.metroUse(),'metroUse disrupts '+mId);
     assert.ok(mev.disrupted,'metro event disrupted: '+mId);
-    if(mode==='train')assert.ok(mev.npcs.every(n=>Number.isFinite(n.deckY)),'disruption preserves cabin height');
+    assert.equal(neighbor.state,'walk','nearby occupants in a different car are unaffected');
+    railBuf.pop();
+    assert.ok(mev.npcs.every(n=>n.state==='slip'),'impact passed to the actual cast');
+    if(mode==='train'){
+      const guest=mev.npcs[0],v=new THREE.Vector3();
+      let sliding=false;
+      for(let i=0;i<270;i++){
+        fakeCar.position.z+=.2;
+        fakeCar.rotation.set(.115*Math.sin(i/36),i/60,.085*Math.cos(i/28),'YXZ');
+        fakeCar.updateMatrixWorld(true);
+        EventNPCs.syncRail(dt,railBuf);
+        fakeCar.worldToLocal(v.set(guest.x/TILE,guest.deckY,guest.y/TILE));
+        assert.ok(Math.abs(v.y-RailSection.carriage.carFloor)<1e-6,'guest stays on moving cabin floor');
+        if(guest.railFall?.body){
+          sliding||=Math.abs(v.x-guest.eventNpc.followOffset.dx)>.05;
+          assert.ok(FallBody.clear(RailCabin.space(fakeCar),guest.railFall.body,v.x,v.z),'guest clears poles and seats');
+        }
+      }
+      assert.ok(sliding&&!guest.railFall&&guest.state==='walk','guest slides, stands and rejoins the act');
+      assert.equal(Passengers.riding(guest),fakeCar);
+    }
     if(mId==='metro_busker')assert.ok(mev.mesh.poopInCase.visible,'busker case received poop');
     step(8);
     finite(mev.mesh);
