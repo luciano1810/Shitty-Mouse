@@ -180,6 +180,24 @@
   assert.ok(TIDE_STRUCTURE.hasPane(0,t.x1,t.y0+7)&&TIDE_MARINA.panels(0,pier.cx,pier.cz,.05).length);
   assert.ok(!StructuralDamage.mapSections().length,'特殊建筑重开恢复面板和楼板');
 
+  // 在真实二层击毁共用模板的一件家具。其余实例保持原位，物理碎片出现在本层。
+  assert.ok(CITYGAME.enterBuilding(id,1));
+  const object=CITYGAME.current().plan.objs.find(o=>o.breakable&&o.roomBounds&&
+    o.fragments.some(a=>a.geometry?.attributes.color&&a.attr.count>1));
+  const ranges=object.fragments.filter(a=>a.geometry&&a.attr.count>1);
+  const other=ranges.map(a=>a.attr.array.slice(a.first===0?16:0,a.first===0?32:16));
+  const baseY=CITYGAME.floorBaseY();
+  const ox=object.x+object.w*.5,oz=object.y+object.h*.5;
+  rat.x=ox*TILE;rat.y=oz*TILE;
+  const hit={x:ox,z:oz,y:baseY+.5,base:baseY,dx:0,dz:1,scope:WRECK3.layer()};
+  assert.ok(!CITYDAMAGE.damage(object,1,false,true,hit)&&object._dented);
+  assert.ok(CITYDAMAGE.damage(object,99,false,true,hit));
+  const event=TideDynamics.snapshot().effects.find(e=>e[0].startsWith('real_'));
+  assert.ok(event[9].length>1&&event[9].some(p=>p[6].startsWith('#')));
+  assert.ok(event[9].every(p=>p[1]>=baseY-.01&&Math.hypot(p[0]-ox,p[2]-oz)<3));
+  ranges.forEach((a,i)=>assert.deepEqual(a.attr.array.slice(a.first===0?16:0,a.first===0?32:16),other[i]));
+  CITYGAME.leaveBuilding();
+
   const ledger=Ledger.create(),asset={b:{w:10,d:10,floorCount:4},structure:{ratio:.25}};
   const charge=(key,kind)=>Ledger.charge(ledger,key,kind,asset,...VALUATION3.quote(key,kind,asset));
   assert.deepEqual([charge('wallsBroken','wall'),charge('broken','section'),charge('broken','section'),

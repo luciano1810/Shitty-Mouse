@@ -68,13 +68,14 @@ function contactSurfaces(grid,current){
         return;
       }
       let count=0;
-      const rect={x0:Infinity,x1:-Infinity,z0:Infinity,z1:-Infinity,high:0};
+      const rect={x0:Infinity,x1:-Infinity,z0:Infinity,z1:-Infinity,low:Infinity,high:0};
       for(const p of parts){
         // 仅静态座椅、电视等反向模板使用。中心、朝向与渲染实例共用绕 Y 轴的半圈旋转。
         const b=flip?shape(o,ox-p.x,oz-p.z,p.w,p.d,p.low,p.high,p.yaw+Math.PI,p.disc):
           shape(o,p.x+ox,p.z+oz,p.w,p.d,p.low,p.high,p.yaw,p.disc);
         rect.x0=min(rect.x0,b.x0);rect.x1=max(rect.x1,b.x1);
-        rect.z0=min(rect.z0,b.z0);rect.z1=max(rect.z1,b.z1);rect.high=max(rect.high,b.high);
+        rect.z0=min(rect.z0,b.z0);rect.z1=max(rect.z1,b.z1);
+        rect.low=min(rect.low,b.low);rect.high=max(rect.high,b.high);
         if(p.yawAt){
           b.hinge=p;
           b.ax=ox+p.pivotX;b.az=oz+p.pivotZ;

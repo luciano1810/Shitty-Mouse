@@ -91,7 +91,6 @@ const CI3 = (function(){
   }
 
   const _v = new THREE.Vector3();
-  const _n = new THREE.Vector3();
   const _q = new THREE.Quaternion();
   const _e = new THREE.Euler();
   const _s = new THREE.Vector3();
@@ -172,62 +171,6 @@ const CI3 = (function(){
     }
     group.userData.meshes = meshes;
     group.userData.tris = tris;
-    return group;
-  }
-
-  /* 把 F3.furnitureMesh 的若干零件按共享材质合并，避免每件家具一次 draw call。 */
-  function mergeFurnitureRoots(roots, owned, keepGeoms){
-    const group = new THREE.Group();
-    group.name = 'ci3:furniture';
-    const buckets = new Map();
-    const extras = [];
-    for (const root of roots){
-      root.position.y = 0;
-      root.updateMatrixWorld(true);
-      root.traverse(obj => {
-        if (!obj.isMesh || !obj.geometry) return;
-        const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
-        if (!mat) return;
-        if (mat.map || mat.transparent && mat.opacity < 0.05){
-          extras.push(obj);
-          return;
-        }
-        const key = mat.uuid;
-        let bucket = buckets.get(key);
-        if (!bucket){
-          bucket = { mat: mat, pos: [], nor: [], uv: [], col: [] };
-          buckets.set(key, bucket);
-        }
-        MeshKit.append(bucket,obj.geometry,obj.matrixWorld,mat.color?.getHex(),{linear:true});
-      });
-    }
-    for (const bucket of buckets.values()){
-      const geo=MeshKit.geometry({position:bucket.pos,normal:bucket.nor,uv:bucket.uv,color:bucket.col});
-      const mesh = new THREE.Mesh(geo, bucket.mat);
-      mesh.name = 'ci3:furn';
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.matrixAutoUpdate = false;
-      mesh.updateMatrix();
-      group.add(mesh);
-      owned.geos.push(geo);
-    }
-    /* 极少数带贴图的零件不合并，直接克隆到场景（家具里基本没有）。 */
-    for (const obj of extras){
-      const clone = obj.clone(true);
-      clone.matrixAutoUpdate = false;
-      clone.matrix.copy(obj.matrixWorld);
-      group.add(clone);
-    }
-    /* 原 F3 几何只用于合并，合并完释放；共享材质留给全局。 */
-    if (!keepGeoms && !extras.length){
-      for (const root of roots){
-        root.traverse(obj => {
-          if (obj.isMesh && obj.geometry) try { obj.geometry.dispose(); } catch (e){}
-        });
-      }
-    }
-    group.userData.merged = buckets.size;
     return group;
   }
 
@@ -880,7 +823,7 @@ const CI3 = (function(){
   }
 
   function buildFloor(plan, group, batch){
-    const g = plan.grid, w = plan.w, h = plan.h;
+    const {w,h}=plan;
     // 首层铺装略高于室外简化底图（.013），门槛和地毯仍铺在地面之上。
     const baseY = plan.level ? .012 : .016;
     plan.surfaceY=baseY;
@@ -1129,7 +1072,7 @@ const CI3 = (function(){
 
   function buildCeiling(plan,batch){
     if(!plan.ceiling)return;
-    const {w,h,x0,y0,lift:g}=plan;
+    const {w,h,x0,y0}=plan;
     const border=plan.meta.thinWalls?0:.5;
     const up=plan.level+1<plan.storeys;
     const holes=verticalOpenings(plan,up);
@@ -1524,12 +1467,21 @@ const CI3 = (function(){
   // 楼层模板和旧城区使用同一套家具尺寸、材质和零件碰撞，保留车库管线等专用模型。
   const OWN_KINDS={ivStand:1,fossilStand:1,cinemaScreen:1,cinemaBank:1,displayCase:1,rug:1,pipe:1,stairs:1,elevator:1};
   const streetModels={car:'parkedcar',bench:'bench',crate:'crate'};
-  const F3_TEMPLATE_CACHE = new Map();
+  const furnitureTemplates=new Map();
+  function furnitureTemplate(kind,w,h,streetModel){
+    const key=(streetModel?'street:'+streetModel:kind)+'|'+w+'|'+h;
+    let template=furnitureTemplates.get(key);
+    if(!template){
+      template=streetModel?P3.propMesh(streetModel,w,h):F3.furnitureMesh(kind,w,h);
+      template.updateMatrixWorld(true);
+      furnitureTemplates.set(key,template);
+    }
+    return template;
+  }
 
   /* 把最常用的 F3 室内家具在模块加载/后台准备阶段预热模板，
      避免首次开门时在主线程临时构建常见家具几何而卡顿。 */
   (function prewarmF3Furniture(){
-    if (typeof F3 === 'undefined' || !F3 || !F3.furnitureMesh) return;
     const specs = [
       ['bed', 2, 2], ['wardrobe', 1, 1], ['sofa', 2, 1], ['sofa', 1, 2], ['tub', 2, 1],
       ['desk', 2, 1], ['desk', 1, 2], ['chair', 1, 1], ['table', 2, 2], ['table', 2, 1],
@@ -1537,16 +1489,7 @@ const CI3 = (function(){
       ['fridge', 1, 1], ['cabinet', 1, 1], ['sink', 1, 1], ['tv', 2, 1],
       ['plantbig', 1, 1], ['boxes', 1, 1]
     ];
-    for (const s of specs){
-      if (F3.FURN && !F3.FURN[s[0]]) continue;
-      const key = s[0] + '|' + s[1] + '|' + s[2];
-      if (F3_TEMPLATE_CACHE.has(key)) continue;
-      try {
-        const t = F3.furnitureMesh(s[0], s[1], s[2], { x: 0, y: 0 });
-        t.updateMatrixWorld(true);
-        F3_TEMPLATE_CACHE.set(key, { template: t });
-      } catch (e){}
-    }
+    for(const [kind,w,h] of specs)if(F3.FURN[kind])furnitureTemplate(kind,w,h);
   })();
 
   const NEWBAY_WORKBENCH=new Set(['weigh','sound','listen','mix','print','review','draft','dispatch','bind','map','brew','cook','meal','prep']);
@@ -1559,39 +1502,24 @@ const CI3 = (function(){
       if (o.broken || o.core || o.fixture || o.kind === 'elevator' || o.kind === 'stairs') continue;
       o.fragments=[];
       const w = Math.max(1, o.w || 1), h = Math.max(1, o.h || 1);
-      let done = false;
       const streetModel=streetModels[o.kind],kind=o.kind==='planter'?'plantbig':o.kind;
       if(!o.showcase && !NEWBAY_WORKBENCH.has(o.bayKey) && !OWN_KINDS[kind] && (streetModel || F3.FURN[kind])){
-        try {
-          /* F3 家具按 kind+尺寸缓存模板，再用 InstancedMesh 批量画。
-             使用本地 used 映射收集实例，允许跨帧分段让出主线程而不互相干扰。 */
-          const key = o.kind + '|' + w + '|' + h;
-          let rec = F3_TEMPLATE_CACHE.get(key);
-          if (!rec){
-            const template=streetModel?P3.propMesh(streetModel,w,h):F3.furnitureMesh(kind,w,h);
-            template.updateMatrixWorld(true);
-            rec = { template: template };
-            F3_TEMPLATE_CACHE.set(key, rec);
-          }
-          const x=o.seatX??o.centerX??o.x+w/2,z=o.seatZ??o.centerZ??o.y+h/2;
-          const model=rec.template.userData.bake.collider;
-          F3.placeEmitter(o,model,x,z);
-          CONTACT3.room(plan).object(o,model,x,z,!!o.flip);
-          let list = used.get(rec);
-          if (!list){ list = []; used.set(rec, list); }
-          list.push({o,x,z});
-          f3Count++;
-          done=true;
-        } catch(e){ console.warn('家具模板生成失败',o.kind,e); }
-      }
-      if (!done){
+        const template=furnitureTemplate(kind,w,h,streetModel);
+        const x=o.seatX??o.centerX??o.x+w/2,z=o.seatZ??o.centerZ??o.y+h/2;
+        const model=template.userData.bake.collider;
+        F3.placeEmitter(o,model,x,z);
+        CONTACT3.room(plan).object(o,model,x,z,!!o.flip);
+        let list=used.get(template);
+        if(!list)used.set(template,list=[]);
+        list.push({o,x,z});
+        f3Count++;
+      }else{
         batch.collider=o;
         CONTACT3.resetParts(o);
-        try {
-          buildOwnFurniture(o, batch); ownCount++;
-          CONTACT3.room(plan).object(o);
-        } catch(e){ console.warn('家具生成失败',o.kind,e); }
-        finally { batch.collider=null; }
+        buildOwnFurniture(o,batch);
+        batch.collider=null;
+        CONTACT3.room(plan).object(o);
+        ownCount++;
       }
       if (++processed % 8 === 0) yield;
     }
@@ -1603,21 +1531,17 @@ const CI3 = (function(){
       yield;
     }
     let instMeshCount = 0, instStepT = nowMs();
-    for (const [rec, items] of used){
-      if (!items.length) continue;
-      rec.template.updateMatrixWorld(true);
-      rec.template.traverse(obj => {
+    for (const [template, items] of used){
+      template.traverse(obj => {
         if (!obj.isMesh || !obj.geometry) return;
-        const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
-        if (!mat) return;
-        const im = new THREE.InstancedMesh(obj.geometry, mat, items.length);
+        const im = new THREE.InstancedMesh(obj.geometry, obj.material, items.length);
         for (let i = 0; i < items.length; i++){
           const it = items[i];
           if(it.o.flip)_m4.makeRotationY(PI).setPosition(it.x,0,it.z);
           else _m4.makeTranslation(it.x,0,it.z);
           _m4.multiply(obj.matrixWorld);
           im.setMatrixAt(i, _m4);
-          CITYPARTS.bind(it.o,im.instanceMatrix,i*16,i*16+16);
+          CITYPARTS.bind(it.o,im.instanceMatrix,i*16,i*16+16,null,obj.geometry);
         }
         im.instanceMatrix.needsUpdate = true;
         im.castShadow=obj.castShadow;
@@ -1627,6 +1551,10 @@ const CI3 = (function(){
         instMeshCount++;
       });
       if (nowMs() - instStepT >= 2.5){ yield; instStepT = nowMs(); }
+    }
+    for(const o of plan.objs)if(o.fragments?.length){
+      o.roomBounds=CONTACT3.bounds(o);
+      if(o.dent)CITYPARTS.deform(o,o.dent,1-o.hp/o.maxHp,true);
     }
     group.userData.f3 = f3Count;
     group.userData.own = ownCount;

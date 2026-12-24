@@ -12,6 +12,7 @@ src/render/materials.js
 src/render/primitives.js
 src/render/form.js
 src/worldgen/parts.js
+src/render/effects/shards.js
 src/render/part-geometry.js
 src/render/buildings/shared/rubble.js
 src/app/buildings/ruins.js

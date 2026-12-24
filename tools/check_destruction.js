@@ -48,12 +48,18 @@
   assert.equal(brokeFirst,false,'首次半血撞击不应直接摧毁 4 血售货机');
   assert.ok(!vend.broken && vend._dented>0,'应记录半损弯曲程度');
   const dentedPos=testGeo.attributes.position.array;
-  let topMoved=0,baseMoved=0;
+  let topMoved=0,baseMoved=0,localDent=0,opposite=0;
   for(let i=0;i<origPos.length;i+=3){
     const dx=dentedPos[i]-origPos[i];
+    if(Math.abs(origPos[i+1]-.9)<.01){
+      if(origPos[i]<120)localDent=Math.max(localDent,dx);
+      else opposite=Math.max(opposite,dx);
+      assert.equal(dentedPos[i+2],origPos[i+2],'正面冲击不能凭空引入侧向位移');
+    }
     if(origPos[i+1]>1.6)topMoved=Math.max(topMoved,dx);
     if(origPos[i+1]<.05)baseMoved=Math.max(baseMoved,Math.abs(dx));
   }
+  assert.ok(localDent>opposite+.02,'同一高度的命中面应比背面凹陷更深');
   assert.ok(topMoved>.08,'受击方向顶部顶点应顺冲击方向明显弯曲倾斜');
   assert.ok(baseMoved<.005,'底部锚点应贴住地面不悬空漂移');
 

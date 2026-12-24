@@ -6,16 +6,6 @@ const CITYPARTS = (() => {
   const {bind,bounds}=parts;
   const restore=[],repairs=new WeakMap();
   const dynamicList=[],dynamicByGroup=new Map();
-  const round3=v=>Math.round(v*1000)/1000;
-  const round2=v=>Math.round(v*100)/100;
-  function toSrgbHex(r,g,b){
-    const ch=x=>{
-      const v=clamp(x,0,1);
-      const s=v<=.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-.055;
-      return Math.round(clamp(s,0,1)*255).toString(16).padStart(2,'0');
-    };
-    return '#'+ch(r)+ch(g)+ch(b);
-  }
   function finish(b,attr,colorAttr=null){
     if(!b.cuts)return;
     const ar=attr.array;
@@ -129,13 +119,15 @@ const CITYPARTS = (() => {
     return true;
   }
   // 高耐久物件半损态：底座锚定地面，上部随冲击方向发生弯曲、局部瘪陷与微下沉。
-  function deform(o,dx=1,dz=0,severity=.5,temporary=false){
-    if(!o || o.broken || !o.box)return false;
+  function deform(o,hit,severity,temporary){
+    const b=fragmentBounds(o);
+    if(!b)return false;
+    const {dx,dz}=hit;
+    const len=Math.hypot(dx,dz);
+    const ux=len>.001?dx/len:1,uz=len>.001?dz/len:0;
+    const sev=clamp(severity,.18,.95);
     if(!o.fragments?.length){
       if(o.family==='dynamic'){
-        const sev=clamp(severity,.18,.95);
-        const len=Math.hypot(dx,dz);
-        const ux=len>.001?dx/len:1,uz=len>.001?dz/len:0;
         if(!o._dented&&!temporary)remember(o,()=>{
           o.group.rotation.copy(o.rotation);
           o._dented=0;
@@ -148,20 +140,31 @@ const CITYPARTS = (() => {
       }
       return false;
     }
-    const b=o.box,H=Math.max(.18,b.y1-b.y0),cx=(b.x0+b.x1)*.5,cz=(b.z0+b.z1)*.5;
+    const H=Math.max(.18,b.y1-b.y0);
     if(H<.2 || Math.max(b.x1-b.x0,b.z1-b.z0)>18)return false;
-    const len=Math.hypot(dx,dz);
-    const ux=len>.001?dx/len:1,uz=len>.001?dz/len:0;
-    const sev=clamp(severity,.18,.95);
     if(o._dented && sev<=o._dented+.04)return false;
     ensureSaved(o,temporary);
     o._dented=sev;
     const maxBend=sev*Math.min(.36,H*.21);
+    const radius=clamp(.4*Math.max(b.x1-b.x0,b.z1-b.z0,H),.18,1.16);
+    const local=(x,y,z)=>{
+      const q=((x-hit.x)**2+(y-hit.y)**2+(z-hit.z)**2)/(radius*radius);
+      return q>=1?0:(1-q)**2;
+    };
     const buckle=sev*Math.min(.095,Math.min(b.x1-b.x0,b.z1-b.z0,H)*.16);
     for(const a of o.fragments){
       const src=a.orig,dst=a.attr.array,itemSize=a.attr.itemSize||3;
       if(!src)continue;
-      if(itemSize===16){
+      if(a.geometry){
+        // 所有材质批次采用同一个、以底座为轴的剪切。铰链跟着主体走，别的实例保持原样。
+        const lean=sev*.11,k=1-sev*.048;
+        for(let i=0;i<16;i+=4){
+          const h=src[i+1]-(i===12?b.y0:0),j=a.first+i;
+          dst[j]=src[i]+ux*lean*h;
+          dst[j+1]=src[i+1]+(k-1)*h;
+          dst[j+2]=src[i+2]+uz*lean*h;
+        }
+      }else if(itemSize===16){
         for(let off=0;off<src.length;off+=16){
           const base=a.first+off;
           for(let k=0;k<16;k++)dst[base+k]=src[off+k];
@@ -180,7 +183,7 @@ const CITYPARTS = (() => {
             dst[base+14]=src[off+14]+uz*sev*.05;
             continue;
           }
-          const shift=maxBend*h*h+buckle*Math.sin(h*Math.PI);
+          const shift=maxBend*h*h+buckle*Math.sin(h*Math.PI)*(.32+local(src[off+12],src[off+13],src[off+14]));
           const tilt=maxBend*1.55*h/H;
           dst[base+4]=src[off+4]+ux*hy*tilt;
           dst[base+6]=src[off+6]+uz*hy*tilt;
@@ -192,8 +195,7 @@ const CITYPARTS = (() => {
         for(let off=0;off+2<src.length;off+=3){
           const x=src[off],y=src[off+1],z=src[off+2];
           const h=clamp((y-b.y0)/H,0,1);
-          const facing=(x-cx)*ux+(z-cz)*uz;
-          const dent=facing<0?buckle*Math.sin(h*Math.PI)*.85:buckle*Math.sin(h*Math.PI)*.35;
+          const dent=buckle*local(x,y,z)*Math.min(1,h*6);
           const shift=maxBend*h*h+dent;
           const base=a.first+off;
           dst[base]=x+ux*shift;
@@ -204,104 +206,6 @@ const CITYPARTS = (() => {
       a.attr.needsUpdate=true;
     }
     return true;
-  }
-  // 损毁清零前从原网格提取 2–6 块真实子构件（位置、真实长宽高、顶点/实例原色与朝向）供物理刚体飞散。
-  function extractShards(o,maxParts=5){
-    if(!o || !o.box)return [];
-    if(!o.fragments?.length){
-      if(!o.solidShape)return [];
-      const b=o.box,W=Math.max(.18,b.x1-b.x0),H=Math.max(.18,b.y1-b.y0),D=Math.max(.18,b.z1-b.z0);
-      const cx=(b.x0+b.x1)*.5,cz=(b.z0+b.z1)*.5;
-      let hex=o.family==='ruin'?'#82786d':'#b89060';
-      if(o.group?.traverse){
-        o.group.traverse(ch=>{
-          if(hex!=='#b89060' || !ch.isMesh)return;
-          const ca=ch.geometry?.attributes?.color?.array;
-          if(ca && ca.length>=3){ hex=toSrgbHex(ca[0],ca[1],ca[2]); return; }
-          if(ch.material?.color?.getHexString)hex='#'+ch.material.color.getHexString();
-        });
-      }
-      const n=Math.min(maxParts,5),out=[];
-      for(let i=0;i<n;i++){
-        const a=i*2.399;
-        out.push([
-          round3(cx+Math.cos(a)*W*.22),
-          round3(b.y0+H*(.22+.55*(i/n))),
-          round3(cz+Math.sin(a)*D*.22),
-          round3(clamp(W*.34,.12,.85)),
-          round3(clamp(H*.28,.08,.75)),
-          round3(clamp(D*.34,.12,.85)),
-          hex,round2(a)
-        ]);
-      }
-      return out;
-    }
-    const b=o.box,W=Math.max(.06,b.x1-b.x0),H=Math.max(.06,b.y1-b.y0),D=Math.max(.06,b.z1-b.z0);
-    if(Math.max(W,H,D)>24)return [];
-    const midX=(b.x0+b.x1)*.5,midZ=(b.z0+b.z1)*.5,tall=H>1.15*Math.max(W,D);
-    const parts=[];
-    const buckets=Array.from({length:6},()=>({
-      n:0,x0:Infinity,y0:Infinity,z0:Infinity,x1:-Infinity,y1:-Infinity,z1:-Infinity,r:0,g:0,b:0,c:0
-    }));
-    for(const a of o.fragments){
-      const src=a.orig||a.attr.array.subarray(a.first,a.end);
-      const itemSize=a.attr.itemSize||3;
-      if(!src?.length)continue;
-      if(itemSize===16){
-        const colArr=a.color?.array;
-        for(let off=0;off+15<src.length;off+=16){
-          const lx=Math.hypot(src[off],src[off+1],src[off+2]);
-          const ly=Math.hypot(src[off+4],src[off+5],src[off+6]);
-          const lz=Math.hypot(src[off+8],src[off+9],src[off+10]);
-          if(Math.min(lx,ly,lz)<.014 || (ly<.055 && Math.max(lx,lz)>1.1))continue;
-          const idx=((a.first+off)/16)|0;
-          const hex=colArr && idx*3+2<colArr.length
-            ?toSrgbHex(colArr[idx*3],colArr[idx*3+1],colArr[idx*3+2]):'';
-          const sx=clamp(lx,.035,2.4),sy=clamp(ly,.028,2.4),sz=clamp(lz,.035,2.4);
-          parts.push({cx:src[off+12],cy:src[off+13],cz:src[off+14],sx,sy,sz,
-            hex,yaw:Math.atan2(-src[off+2],src[off]),vol:sx*sy+sy*sz+sx*sz});
-        }
-      }else{
-        const colArr=a.color?.itemSize>=3?a.color.array:null;
-        const triMode=src.length%9===0;
-        const step=(triMode?9:3)*Math.max(1,Math.floor(src.length/1620));
-        for(let off=0;off+2<src.length;off+=step){
-          let mx=src[off],my=src[off+1],mz=src[off+2];
-          if(triMode && off+8<src.length){
-            mx=(src[off]+src[off+3]+src[off+6])/3;
-            my=(src[off+1]+src[off+4]+src[off+7])/3;
-            mz=(src[off+2]+src[off+5]+src[off+8])/3;
-          }
-          if(!Number.isFinite(mx+my+mz) || my<-100)continue;
-          const ny=clamp((my-b.y0)/H,0,.999);
-          const slot=tall?Math.min(3,(ny*4)|0):(ny>.62?(mx>=midX?5:4):((mx>=midX?1:0)+(mz>=midZ?2:0)));
-          const bk=buckets[slot];
-          const span=triMode && off+8<src.length?9:3;
-          for(let k=0;k<span;k+=3){
-            const vx=src[off+k],vy=src[off+k+1],vz=src[off+k+2];
-            if(vx<bk.x0)bk.x0=vx;if(vx>bk.x1)bk.x1=vx;
-            if(vy<bk.y0)bk.y0=vy;if(vy>bk.y1)bk.y1=vy;
-            if(vz<bk.z0)bk.z0=vz;if(vz>bk.z1)bk.z1=vz;
-          }
-          bk.n++;
-          const cIdx=a.first+off;
-          if(colArr && cIdx+2<colArr.length){
-            bk.r+=colArr[cIdx];bk.g+=colArr[cIdx+1];bk.b+=colArr[cIdx+2];bk.c++;
-          }
-        }
-      }
-    }
-    for(const bk of buckets){
-      if(!bk.n)continue;
-      const sx=clamp(bk.x1-bk.x0,.038,2.2),sy=clamp(bk.y1-bk.y0,.028,2.2),sz=clamp(bk.z1-bk.z0,.038,2.2);
-      const hex=bk.c?toSrgbHex(bk.r/bk.c,bk.g/bk.c,bk.b/bk.c):'';
-      parts.push({cx:(bk.x0+bk.x1)*.5,cy:(bk.y0+bk.y1)*.5,cz:(bk.z0+bk.z1)*.5,
-        sx,sy,sz,hex,yaw:0,vol:sx*sy+sy*sz+sx*sz});
-    }
-    parts.sort((u,v)=>v.vol-u.vol);
-    return parts.slice(0,maxParts).map(p=>[
-      round3(p.cx),round3(p.cy),round3(p.cz),round3(p.sx),round3(p.sy),round3(p.sz),p.hex,round2(p.yaw)
-    ]);
   }
   // 撤销以被改写的范围为单位，不替换缓冲。既不丢失相邻物件动画，也不新增绘制。
   function remove(o,temporary=false){

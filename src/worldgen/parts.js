@@ -36,13 +36,17 @@ const PartIndex = (() => {
     b.writing=owner;
     if(owner)(b.cuts??=[]).push({owner,start,end:null});
   }
-  function bind(o,attr,first,end,colorAttr=null){
+  function bind(o,attr,first,end,colorAttr=null,geometry=null){
     if(!o || !attr || end<=first)return;
     const last=o.fragments.at(-1);
-    if(last && last.attr===attr && last.end===first){
+    if(last && last.attr===attr && last.end===first && !geometry){
       last.end=end;
       if(colorAttr && !last.color)last.color=colorAttr;
-    }else o.fragments.push({attr,first,end,color:colorAttr||null,orig:null});
+    }else{
+      const range={attr,first,end,color:colorAttr,orig:null};
+      if(geometry)range.geometry=geometry;
+      o.fragments.push(range);
+    }
   }
   function bounds(o,x,y,z,w,h,d){
     if(!o.box)o.box={x0:x-w/2,x1:x+w/2,y0:y,y1:y+h,z0:z-d/2,z1:z+d/2};

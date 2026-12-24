@@ -66,7 +66,9 @@ const CITYDAMAGE=(()=>{
       if(o.core||core.has(o.kind))return o;
       o.wreckKey=o.fixture && o.kind==='fountain'?p.buildingId+':pool':prefix+i+':'+o.kind+':'+o.x+','+o.y;
       o.family='room';o.breakable=true;o.maxHp=strength(o.kind);
-      o.hp=wounds.get(o.wreckKey)??o.maxHp;
+      const wound=wounds.get(o.wreckKey);
+      o.hp=wound?.hp??o.maxHp;
+      if(wound)o.dent=wound.dent;
       if(lost.has(o.wreckKey)){
         o.broken=true;o.solid=false;erase(p,o);
       }
@@ -96,7 +98,20 @@ const CITYDAMAGE=(()=>{
       x=o.x+(o.w||1)*.5;z=o.y+(o.h||1)*.5;
       if(o.terminal&&o.floor===1)y=CITYGAME.floorBaseY()+TIDE_T1.deck(z-TIDE_SITE.terminal.y0);
     }else{x=o.x/TILE;z=o.y/TILE;}
-    return {x,z,base:y,y:y+.33,scope,dx:at?.dx||0,dz:at?.dz||0};
+    const height=at?.y>y+.04?at.y:y+.33;
+    const box=o.roomBounds;
+    if(box&&at){
+      x=clamp(at.x,box.x0,box.x1);
+      z=clamp(at.z,box.z0,box.z1);
+    }
+    const top=box?CITYGAME.floorBaseY()+box.high:b?.y1;
+    return {x,z,base:y,y:Math.min(height,top??height),scope,dx:at?.dx||0,dz:at?.dz||0};
+  }
+  // 沿坐标轴的冲击保留另一轴上的零分量，不引入主角朝向的偏转。
+  function hitDirection(p){
+    if(p.dx||p.dz)return {dx:p.dx,dz:p.dz};
+    const dx=p.x-rat.x/TILE,dz=p.z-rat.y/TILE;
+    return dx||dz?{dx,dz}:{dx:Math.cos(rat.ang),dz:Math.sin(rat.ang)};
   }
   function chip(p,mat,hp,indirect){
     WRECK3.scatter(p,mat,6,.68);
@@ -148,9 +163,9 @@ const CITYDAMAGE=(()=>{
       return CITYBREACH.hit(b,x,z,amount,indirect,fromRat,plan.level-(b.streetLevel||0),true,{at});
     }
     const key=plan.buildingId+':'+plan.level+':wall:'+x+','+z;
-    const hp=(wounds.get(key)??4)-amount;
+    const hp=(wounds.get(key)?.hp??4)-amount;
     if(hp>0){
-      wounds.set(key,hp);chip({x:x+.5,z:z+.5,y:base()+.38,base:base()},'stone',hp,indirect);
+      wounds.set(key,{hp});chip({x:x+.5,z:z+.5,y:base()+.38,base:base()},'stone',hp,indirect);
       return false;
     }
     lost.add(key);wounds.delete(key);
@@ -396,7 +411,7 @@ const CITYDAMAGE=(()=>{
     const key=o.wreckKey;
     if(key && lost.has(key))return false;
     const maxHp=strength(t);
-    const beforeHp=(key?wounds.get(key):health.get(o))??maxHp;
+    const beforeHp=(key?wounds.get(key)?.hp:health.get(o))??maxHp;
     // 主角差异化：所有主角都能拆钢筋混凝土，卡皮巴拉冲撞伤害翻倍更解压。
     const effAmount = (at?.directAnimal && !indirect && fromRat && heavyConcrete(t) && typeof rat!=='undefined' && rat.hero==='capybara')
       ? amount * 1.8 : amount;
@@ -404,12 +419,12 @@ const CITYDAMAGE=(()=>{
     if(o.family==='room')o.hp=hp;
     const gear=G.items?.indexOf(o)??-1;
     const temp=gear!==-1 || o.indoor || o.family==='room'||o.family==='ruin';
+    const floor=o.family==='room'?CITYGAME.floorBaseY():0;
     if(hp>0){
-      if(key)wounds.set(key,hp);else health.set(o,hp);
-      const hitDx=p.dx||(p.x-rat.x/TILE)||Math.cos(rat.ang||0);
-      const hitDz=p.dz||(p.z-rat.y/TILE)||Math.sin(rat.ang||0);
+      const dent={...hitDirection(p),x:p.x,z:p.z,y:p.y-floor};
+      if(key)wounds.set(key,{hp,dent});else health.set(o,hp);
       if(o.family==='ruin')Ruins.chip(o,p,1-hp/maxHp);
-      else if(CITYPARTS.deform(o,hitDx,hitDz,1-hp/maxHp,temp) &&
+      else if(CITYPARTS.deform(o,dent,1-hp/maxHp,temp) &&
          (material(t)==='metal'||/lamp|light|vending|vendor|fridge|freezer|tv|kiosk|sign|neon|transformer/i.test(t))){
         WRECK3.scatter({...p,y:p.y+.28},'fire',7,.88);
       }
@@ -421,7 +436,7 @@ const CITYDAMAGE=(()=>{
     }
     if(key){lost.add(key);wounds.delete(key);}
     health.delete(o);
-    const realShards=CITYPARTS.extractShards(o,parked(t)?7:5);
+    const realShards=CITYPARTS.extractShards(o,parked(t)?7:5,p,floor);
     CITYPARTS.remove(o,temp);
     if(o.family==='room'){
       o.solid=false;erase(plan,o);
@@ -844,8 +859,7 @@ const CITYDAMAGE=(()=>{
     const box=o?.box;
     const rawH=box?Math.max(2.6,box.y1-box.y0):(/gantry|billboard/i.test(t)?6.2:/tree|streetlamp|trafficlight/i.test(t)?4.8:3.4);
     const len=clamp(rawH,2.6,9.5);
-    const dx=p.dx||(p.x-rat.x/TILE)||Math.cos(rat.ang||0);
-    const dz=p.dz||(p.z-rat.y/TILE)||Math.sin(rat.ang||0);
+    const {dx,dz}=hitDirection(p);
     const isTree=/^tree$/i.test(t),isSign=/^(billboard|gantry)$/i.test(t),isSig=/^trafficlight$/i.test(t);
     const dims=isTree
       ? {len,rad:.26,topW:2.1,topH:1.8,topD:2.1,color:0x6e4a2f,topColor:0x4b7d3b,duration:.95,stay:24}
