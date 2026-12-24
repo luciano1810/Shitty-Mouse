@@ -48,12 +48,22 @@ const Encounters=(()=>{
       if(run!==G.pursuit||!content.root())reset();
     }
     const content=registerContent({gap,now,tell,sound,emitNews,available,visible,groundAt,openSpot,streetReady,
-      isRoad,addFX,updateFX,dropFood,nearbyPeople,nearbyCats,nearbyPursuers,knockPerson,sync,prop,remove});
+      isRoad,addFX,updateFX,dropFood,nearbyPeople,nearbyCats,nearbyPursuers,knockPerson,sync,prop,remove,ready,
+      emitQuote:(key,at)=>Comedy.emit('quote',{key,at})});
     return {
       ...content.api,reset,
       emit(kind,data={}){
         if(!G.pursuit||!playing())return;
         sync();
+        if(kind==='drop'){
+          const p=data.p;
+          if(!p?.fromRat||p.trail)return;
+          if(p.railStation||p.railCar||p.railLift){
+            content.railDrop?.(p);
+            return;
+          }
+          if(p.floor!==G.floor||p.deckY!=null||p.lift||!visible())return;
+        }
         content.emit(kind,data);
       },
       offer(){

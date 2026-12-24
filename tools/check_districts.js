@@ -354,6 +354,17 @@
   const line=CITY3D.stationIndex.lineOf(stop);
   const platform=line.at(stop.s,4);
   platform.y+=RailSection.station.platformY;
+  // 乘客站位都空闲但推车撞柱，必须拒绝全组。移走立柱后原位才可用。
+  const pole={broken:false};
+  const cabin=RailCabin.space(fakeCar);
+  cabin.box(.15,-.1,.06,.06,0,1.9,true,pole);
+  rat.x=105*TILE;rat.y=100*TILE;
+  const spec=MetroEvents.metro_cabin_swing;
+  const onlyCar={mode:'train',train:{cars:[fakeCar]}};
+  const fitsTrolley=()=>StreetModels.assemble(spec,spec.npcs,spec.build,shape=>metroEncounterSite(spec,onlyCar,shape));
+  assert.ok(!fitsTrolley(),'手推车与立柱重叠时延后整组出场');
+  pole.broken=true;
+  assert.equal(fitsTrolley().spot.car,fakeCar,'清场后同一个过道可以容纳整组奇遇');
   const localTrain={line,cars:[fakeCar,{},{}]};
   Tide.railState=()=>({mode:curRailMode,y:platform.y,st:stop,dir:1,along:RailSection.profile.spacing,
     train:curRailMode==='train'?localTrain:null});
@@ -417,9 +428,15 @@
     rat.x=mev.x;rat.y=mev.y;
     const neighbor={x:mev.x,y:mev.y,deckY:mev.baseY,railCar:localTrain.cars[2],state:'walk'};
     railBuf.push(neighbor);
+    const wrongSpace={fromRat:true,floor:0,x:mev.x,y:mev.y,deckY:mev.baseY,railCar:neighbor.railCar};
+    DistrictPlay.emit('drop',{p:wrongSpace});
+    assert.ok(!mev.disrupted,'相同投影下另一车厢的污迹不触发 '+mId);
     const offer=DistrictPlay.metroOffer();
     assert.ok(offer&&offer.isMetroEvent,'metroOffer returns prompt for '+mId);
-    assert.ok(DistrictPlay.metroUse(),'metroUse disrupts '+mId);
+    if(mode==='train'){
+      DistrictPlay.emit('drop',{p:{...wrongSpace,railCar:mev.car}});
+      assert.ok(!DistrictPlay.metroOffer(),'同车厢污迹触发后不再显示交互');
+    }else assert.ok(DistrictPlay.metroUse(),'metroUse disrupts '+mId);
     assert.ok(mev.disrupted,'metro event disrupted: '+mId);
     assert.equal(neighbor.state,'walk','nearby occupants in a different car are unaffected');
     railBuf.pop();

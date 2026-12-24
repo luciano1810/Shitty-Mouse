@@ -1,7 +1,7 @@
 // 米制局部包围盒。角色的站位随道具一起旋转，整组通过才占用地点。
 const SpawnArea=(()=>{
   function footprint(model,people=[]){
-    const b={...model};
+    const b={...model,model};
     for(const p of people){
       const x=p.dx||0,z=p.dz||0;
       b.left=Math.min(b.left,x-.27);b.right=Math.max(b.right,x+.27);
