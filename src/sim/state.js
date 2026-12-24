@@ -27,12 +27,12 @@ const G = {
   catHits:0, ownerHits:0, carExplodes:0, broken:0, wallsBroken:0, npcStartles:0,
   npcSlips:0, npcSteals:0, npcHitsMine:0, npcHits:0, crowdPeak:0, npcPanics:0, npcMops:0,
   fires:[], fireCount:0, fireGlow:0, wallHp:{},
-  /* ---- 混沌系统（game/chaos.js 维护） ---- */
+  /* ---- 爆炸与伤亡 ---- */
   weather:{ type:'clear', prev:'clear', blend:1, intensity:0.12,
             wind:{ x:0.35, y:0.12 }, windSpeed:0.35, wetness:0.04,
             snow:0, temp:20, label:'晴天' },
   killfeed:[], news:[], debris:[], scorch:[], blasts:[],
-  chaosKills:0, chaosLevel:0, chaosLevelF:0, steamPuff:0,
+  incidentSequence:0, fireContactT:0, chaosKills:0, chaosLevel:0, chaosLevelF:0, steamPuff:0,
   livedTime:0, deathBy:''
 };
 

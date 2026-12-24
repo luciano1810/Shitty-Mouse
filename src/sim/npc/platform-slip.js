@@ -2,7 +2,7 @@
    指向本人所在的站台，均以米计。落地后沿地面走回队伍，保留同一个人。 */
 function platformSlip(actions){
   'use strict';
-  const {trainAt,launch,stopMeeting,impact}=actions;
+  const {trainAt,stopMeeting,impact}=actions;
   const {platform:height,platformEnd}=RailSection.profile;
   const {islandSpan,islandEdge}=RailSection.station;
   const gravity=10.5;
@@ -54,9 +54,11 @@ function platformSlip(actions){
     const z=Math.max(.04,f.base),vz=5.7;
     f.flight=(vz+Math.sqrt(vz*vz-2*gravity*(height-z)))/gravity;
     const dv=(f.island?-f.side:f.side)*f.dw;
-    launch(n,{vx:TILE*(q.dx*f.du-q.dz*dv),vy:TILE*(q.dz*f.du+q.dx*dv),
-      z,vz,spin:sign*2*Math.PI/f.flight});
-    n.launched.rot=-Math.PI*.48;
+    // 站台局部坐标在 air 阶段独占移动权，世界坐标只用于受击和绘制。
+    n.launched={vx:TILE*(q.dx*f.du-q.dz*dv),vy:TILE*(q.dz*f.du+q.dx*dv),
+      z,vz,spin:sign*TAU/f.flight,rot:-Math.PI*.48,t:0};
+    n.state='launched';n.t=0;n.path=[];n.slipT=0;
+    n.fear=1.5;n.culpritT=Math.max(n.culpritT||0,9);
     f.base=0;
     impact(n,f.caused);
   }

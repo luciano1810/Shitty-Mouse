@@ -68,7 +68,7 @@ const SpawnSites=(()=>{
       return {x:sx*TILE,y:sz*TILE,yaw,entry:{side,length,progress:0,fromCurb:true}};
     }
     const cars=[];
-    CL3.impactCars(v.x,CITYGAME.groundYAt(rat.x,rat.y),v.z,48,car=>{
+    CL3.impactCars(v.x,playerGround(),v.z,48,car=>{
       if(car.active&&!car.highway&&Math.hypot(car.x-v.x,car.z-v.z)>18)cars.push(car);
     });
     const start=cars.length?Math.floor(Math.random()*cars.length):0;

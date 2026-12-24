@@ -8,7 +8,7 @@ function ratBaseGroundY(){
   if(rat.deck)return rat.deck.y;
   if(G.inBuilding)return CITYGAME.floorBaseY();
   if(G.floor===1)return FLOOR1_Y;
-  return CITYGAME.groundYAt(rat.x,rat.y);
+  return playerGround();
 }
 function queryCarSupport(curY, vy, x=rat.x, y=rat.y){
   if (rat.deck?.roof || TideSewer.active()) return null;

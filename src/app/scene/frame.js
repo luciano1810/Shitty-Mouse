@@ -184,7 +184,7 @@ const G3 = (function(){
     CITYGAME.update(dt,{verticalDone:true});
     if (rat._carCarried && ratModel){
       rat._carCarried = false;
-      const gy=G.inBuilding?CITYGAME.floorBaseY():CITYGAME.groundYAt(rat.x,rat.y);
+      const gy=G.inBuilding?CITYGAME.floorBaseY():playerGround();
       const y = rat.deck ? rat.deck.y : gy;
       ratModel.group.position.set(w3x(rat.x), rat.jetLift || (y + (rat.prankLift || 0) + (rat.jumpY || 0)), w3z(rat.y));
       ratModel.fitTail?.(CONTACT3.fitTail);

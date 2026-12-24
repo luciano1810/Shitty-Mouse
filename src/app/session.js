@@ -216,7 +216,7 @@ function tideSnapshot(presentMap=true){
         if(dist<=maxD){
           const alpha=G.inBuilding?1:Math.max(0,Math.min(1,(maxD-dist)/6));
           if(alpha>0.04){
-            const gy=G.inBuilding?(typeof CITYGAME!=='undefined'&&CITYGAME.floorBaseY?CITYGAME.floorBaseY():0):(typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(m.x*TILE,m.z*TILE)||0):0);
+            const gy=G.inBuilding?CITYGAME.floorBaseY():streetGround(m.x*TILE,m.z*TILE);
             const wy=gy+(m.y||1.8);
             let sx=null,sy=null,behind=false;
             const cam=typeof C3!=='undefined'?C3.camera:null;
@@ -263,7 +263,7 @@ function tideSnapshot(presentMap=true){
         const maxR=n._megaphone?46:26;
         if(!Number.isFinite(dist)||dist>maxR)continue;
         if(!n._megaphone&&dist>9&&typeof rat!=='undefined'&&typeof lineOfSight==='function'&&!lineOfSight(rat.x,rat.y,n.x,n.y))continue;
-        const gy=n.deckY!=null?n.deckY:(G.inBuilding||G.floor?baseFloorY:(typeof CITYGAME!=='undefined'&&CITYGAME.groundYAt?(CITYGAME.groundYAt(n.x,n.y)||0):0));
+        const gy=n.deckY!=null?n.deckY:(G.inBuilding||G.floor?baseFloorY:streetGround(n.x,n.y));
         const sc=(n.look&&n.look.scale)||1;
         const wy=gy+1.88*sc-(n.seatMix||0)*0.34+0.18;
         if(!Number.isFinite(wy))continue;

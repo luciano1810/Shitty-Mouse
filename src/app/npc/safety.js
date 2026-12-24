@@ -16,27 +16,27 @@ const NpcSafety=(()=>{
     if(G.inBuilding)return WorldManager.layer();
     return n.floor?'attic':'street';
   }
-  function sameFire(f,base,space){
-    return f.life>0&&!f.sceneryOnly&&TideFire.same(f,space,base);
+  function heightAt(n){
+    return n.deckY??n.deck?.y??floorAt(n.x,n.y,n.floor);
   }
   function fireNear(n,x,y,margin){
     if(!G.fires.length)return false;
-    const space=spaceAt(n),base=floorAt(x,y,n.floor);
-    return G.fires.some(f=>sameFire(f,base,space)&&Math.hypot(x-f.x,y-f.y)<(f.r??18)+margin);
+    const space=spaceAt(n),base=x===n.x&&y===n.y?heightAt(n):floorAt(x,y,n.floor);
+    return TideFire.near(x,y,base,space,margin);
   }
   function warningSources(n,x,y,profile,visit){
     const floor=n.floor??0;
-    const base=(n.x===x&&n.y===y?n.deckY:null)??floorAt(x,y,floor);
+    const base=x===n.x&&y===n.y?heightAt(n):floorAt(x,y,floor);
     const space=spaceAt(n);
     for(const f of G.fires){
-      if(!sameFire(f,base,space))continue;
+      if(!TideFire.danger(f,space,base))continue;
       visit(f.x,f.y,profile.fire+f.r,'fire');
     }
     if(!profile.peer)return;
     // 住户可能在本帧的行人索引更新前醒来。
     for(const o of profile.house?G.npcs:burning){
       if(o===n||o.dead||o.floor!==floor||(!o.burning&&!o.onFire))continue;
-      if(Math.abs((o.deckY??floorAt(o.x,o.y,o.floor))-base)>1.25)continue;
+      if(spaceAt(o)!==space||Math.abs(heightAt(o)-base)>1.25)continue;
       visit(o.x,o.y,profile.peer,'peer');
     }
     if(!profile.car||space!=='street')return;
@@ -76,7 +76,7 @@ const NpcSafety=(()=>{
       BuildingDamage.floor(OldTownBuildings.home.id,1)?.removed;
   }
   const safety=npcSafety(TILE,{
-    floorAt,spaceAt,clear:safeSurface,alerts,warningSources,passable,
+    floorAt,heightAt,spaceAt,clear:safeSurface,alerts,warningSources,passable,
     hazards,
     supported:CONTACT3.vehicles.supported
   });
@@ -90,13 +90,16 @@ const NpcSafety=(()=>{
     return (x,y)=>!safeSurface(x,y,floorAt(x*TILE,y*TILE,floor),space);
   }
   function sameLevel(n,point){
-    return TideFire.same(point,spaceAt(n),n.deckY??floorAt(n.x,n.y,n.floor));
+    return TideFire.same(point,spaceAt(n),heightAt(n));
+  }
+  function touchingLevel(a,b){
+    return spaceAt(a)===spaceAt(b)&&Math.abs(heightAt(a)-heightAt(b))<.86;
   }
   function localFire(n,f){
-    return f.life>0&&!f.sceneryOnly&&sameLevel(n,f);
+    return TideFire.danger(f,spaceAt(n),heightAt(n));
   }
   function route(n,x,y,floor=n.floor){
     return findPath(n.x,n.y,x,y,floor,true,avoidCells(n,floor))||[];
   }
-  return {...safety,begin,burning,passable,unsafeGoal,avoidCells,sameLevel,localFire,fireNear,route};
+  return {...safety,spaceAt,heightAt,begin,burning,passable,unsafeGoal,avoidCells,sameLevel,touchingLevel,localFire,fireNear,route};
 })();

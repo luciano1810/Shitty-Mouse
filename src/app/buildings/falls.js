@@ -29,17 +29,17 @@ const StructuralFalls=(()=>{
     arriving.delete(scope);
     for(const {n,key,height,at} of entries){
       const age=G.t-at,drop=height-CITYGAME.floorBaseY()-CONTACT3.footing(n.x/TILE,n.y/TILE,0);
-      const z=drop-9*age*age;
+      const z=drop-.5*IMPACT_GRAVITY*age*age;
       NpcRoster.join(G[key],n);
       if(n.airportStaff){n.duty={x:n.x,y:n.y};n.intercept=false;}
       n.vx=n.vy=n.t=0;
       if(z>0){
-        n.launched={vx:0,vy:0,vz:-18*age,z,rot:0,spin:0,t:age};
+        n.launched={vx:0,vy:0,vz:-IMPACT_GRAVITY*age,z,rot:0,spin:0,t:age};
         n.state='launched';
       }else{
         n.launched=null;
         n.state=key==='cats'?'patrol':'downed';
-        n.stun=n.downT=Math.max(0,1.6+Math.sqrt(Math.max(0,drop)/9)-age);
+        n.stun=n.downT=Math.max(0,1.6+Math.sqrt(2*Math.max(0,drop)/IMPACT_GRAVITY)-age);
         resolveTile(n,key==='cats'?8:12);
       }
     }

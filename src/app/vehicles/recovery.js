@@ -131,7 +131,7 @@ const Response3=(()=>{
       ownerGetHit(o,body);
     }
     if(!G.over && !G.inHole && rat.inv<=0 && rat.hidden<=0 && spdMeters>2.2){
-      const ratG=rat.deck?rat.deck.y:(CITYGAME.groundYAt(rat.x,rat.y)||0);
+      const ratG=playerGround();
       const ratY=ratG+(rat.jumpY||0);
       if(Math.abs(ratG-j.base)<.55 && ratY<j.base+spec.roof-.25 &&
          carHitPoint(rat.x/TILE,rat.y/TILE,c.x,c.z,spec.len,spec.wid,c.yaw,.18)){

@@ -1783,23 +1783,9 @@ const F3 = (function(){
     F3ST.tipped++;
   }
 
-  function fireNearObj(o, floor){
-    const c = objCenter(o);
-    try {
-      if (typeof CX !== 'undefined' && CX.fireNear){
-        return !!CX.fireNear(c.x * 40, c.z * 40, floor, 48);
-      }
-    } catch (e){}
-    let fires = null;
-    try { fires = (typeof G !== 'undefined' && G.fires) || null; } catch (e){}
-    if (!fires) return false;
-    for (let i = 0; i < fires.length; i++){
-      const f = fires[i];
-      if (!f) continue;
-      if (f.floor !== undefined && f.floor !== floor) continue;
-      if (Math.hypot((f.x || 0) / 40 - c.x, (f.y || 0) / 40 - c.z) < 1.5) return true;
-    }
-    return false;
+  function fireNearObj(o,floor){
+    const c=objCenter(o);
+    return TideFire.near(c.x*TILE,c.z*TILE,floor?FLOOR1_Y:0,floor?'attic':'street',48);
   }
 
   function charFurn(o, floor, amount){

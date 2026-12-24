@@ -15,6 +15,13 @@ function weatherOutside(x,z,floor=0,actor=null){
   if(floor)return true;
   return outdoorTiles.has(tileFloorKindStatic(Math.floor(x),Math.floor(z)));
 }
+function streetExposed(x,y){
+  return !G.inBuilding&&!G.floor&&weatherOutside(x/TILE,y/TILE);
+}
+function surfaceWetness(x,y,base=0,scope='street'){
+  const outside=scope==='street'&&(base>.55||streetExposed(x,y));
+  return Math.max(outside?G.weather.wetness:0,CITYDAMAGE.wetAt(x/TILE,y/TILE,base,scope));
+}
 const WX = createWeather(G, rat, {
   TILE, ROWS, COLS,
   isRoadPoint,

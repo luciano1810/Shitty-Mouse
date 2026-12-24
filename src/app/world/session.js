@@ -6,6 +6,11 @@ const WorldManager=(()=>{
     if(G.floor)return 'attic';
     return BAYRAIL.active()?'metro':'street';
   }
+  function playerBase(){
+    if(G.inBuilding)return CITYGAME.floorBaseY();
+    if(G.floor)return FLOOR1_Y;
+    return rat.siteY??playerGround();
+  }
   const rooms=new Map();
   let outdoor,currentFloor;
   const arrays = ['npcs','cats','items','owners','cars','foods','poops','fires','debris',
@@ -119,5 +124,5 @@ const WorldManager=(()=>{
       G.inBuilding=savedInBuilding; G.floor=savedFloor; MAP[0]=savedMap0;
     }
   }
-  return {layer,reset,update,enter,leave,previewCats,inside:()=>!!outdoor,streetActors,tickOutdoor};
+  return {layer,playerBase,reset,update,enter,leave,previewCats,inside:()=>!!outdoor,streetActors,tickOutdoor};
 })();

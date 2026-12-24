@@ -200,7 +200,7 @@
     PATROL_POSTS.near=(px,pz)=>near(px,pz).filter(post=>post===pq);
     try{
       PURSUIT.reset();
-      G.poops=[];G.fires=[];G.npcs=[];G.cats=[];G.owners=[];G.weather=null;
+      G.poops=[];G.fires=[];G.npcs=[];G.cats=[];G.owners=[];G.weather={type:'clear',wetness:0,wind:{x:0,y:0}};
       Object.assign(rat,{x:(pq.x+dx*4)*TILE,y:(pq.z+dz*4)*TILE,hidden:0,inv:9,dashT:0,
         siteY:null,deck:null,jetLift:0,vx:0,vy:0,ang:0});
       const bp=G.pursuit;

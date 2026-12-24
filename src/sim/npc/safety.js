@@ -10,7 +10,7 @@ function npcSafety(unit,query){
     if(!query.hazards())return true;
     const space=spaceAt(n);
     if(origin)return clear(origin.x,origin.z,origin.y,space);
-    return safePoint(n.x,n.y,n.deckY??floorAt(n.x,n.y,n.floor),space);
+    return safePoint(n.x,n.y,query.heightAt(n),space);
   }
   function canApproach(n,x,y,base,space=spaceAt(n),origin){
     if(!query.hazards())return true;

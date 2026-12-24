@@ -789,31 +789,8 @@ const CITYGAME = (function(){
     return ride && ride.phase==='move'?ride.y:currentFloorY()+climbLift;
   };
 
-  // 统一按世界坐标查实铺路面。街边留空和草地都不能凭地块字母抬高。
-  api.groundYAt = function(px, py){
-    if(px===rat.x && py===rat.y && TIDE_FERRY.riding())return TIDE_FERRY.height();
-    if(rat.deck && px===rat.x && py===rat.y)return rat.deck.y;
-    if(BAYRAIL.active() && px===rat.x && py===rat.y)return BAYRAIL.height();
-    if (G.inBuilding) return 0;
-    if(city?.worksite?.contains(px/TILE,py/TILE,2.1)){
-      const y=SITE3.ground(px,py);
-      if(y!=null)return y;
-    }
-    const x=px/TILE,z=py/TILE;
-    if(rat.bayTunnel||x>544&&x<675&&z>142&&z<269){
-      const road=newBayRoads.ground(x,z,rat.bayTunnel&&px===rat.x&&py===rat.y);
-      if(road!=null)return road;
-    }
-    const y=city?.walkHeightAt?.(x,z);
-    const tread=TIDE_ISLES.ground(x,z);
-    if(tread!=null)return Math.max(y??tread,tread);
-    if(y!=null)return y;
-    return x>=0&&z>=0&&x<99&&z<94?0:.013;
-  };
-  api.ratGroundY = function(){
-    if (G.inBuilding) return 0;
-    return api.groundYAt(rat.x, rat.y);
-  };
+  api.groundYAt=streetGround;
+  api.ratGroundY=playerGround;
 
   function addInteriorGroup(building, level, plan, built){
     makeIndoorRoot();

@@ -1,2 +1,25 @@
 // 路面未铺设前，城市使用桥梁测绘高度。完成后改用与画面一致的实际铺面。
 CITY3D.bindSurfaces({streets:CR3,works:CW3,parks:CG3});
+
+// 坐标相同的地面、桥面和地下车道彼此独立。地面查询不推断玩家的所在层。
+function streetGround(px,py,tunnel=false){
+  const x=px/TILE,z=py/TILE;
+  if(CITY3D.worksite.contains(x,z,2.1)){
+    const y=SITE3.ground(px,py);
+    if(y!=null)return y;
+  }
+  const road=newBayRoads.ground(x,z,tunnel);
+  if(road!=null)return road;
+  const y=CITY3D.walkHeightAt(x,z);
+  const tread=TIDE_ISLES.ground(x,z);
+  if(tread!=null)return Math.max(y??tread,tread);
+  if(y!=null)return y;
+  return x>=0&&z>=0&&x<99&&z<94?0:.013;
+}
+function playerGround(){
+  if(G.inBuilding)return 0;
+  if(TIDE_FERRY.riding())return TIDE_FERRY.height();
+  if(rat.deck)return rat.deck.y;
+  if(BAYRAIL.active())return BAYRAIL.height();
+  return streetGround(rat.x,rat.y,rat.bayTunnel);
+}

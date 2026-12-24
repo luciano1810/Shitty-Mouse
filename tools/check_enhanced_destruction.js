@@ -229,6 +229,21 @@
   // =========================================================================
   cleanRun();
   G.t=60;
+  // 同一平面坐标，角色所在的桥面和玩家所在的桥面都不能重定向另一人的火场。
+  const beforeFire={x:rat.x,y:rat.y};
+  rat.x=140*TILE;rat.y=140*TILE;rat.deck={y:6};
+  const lower={x:rat.x,y:rat.y,floor:0},upper={...lower,deckY:6};
+  G.npcs.push(lower,upper);
+  const fire=TideFire.light({x:140,z:140,base:0,scope:'street'},20,true,0,true);
+  assert.ok(NpcSafety.localFire(lower,fire)&&!NpcSafety.localFire(upper,fire),'地面人物与桥面人物按各自的高度检测火场');
+  const dice=Math.random;
+  try{Math.random=()=>.1;G.fireContactT=0;CX.update(.03);CX.update(.05);CX.update(.05);CX.update(.05);}finally{Math.random=dice;}
+  assert.ok(lower.onFire&&!upper.onFire,'玩家在桥上时，桥下地面人物正常触火');
+  TideFire.douse(140,6,140,3,'street');
+  assert.ok(TideFire.hotAt(140,0,140,'street')&&!TideFire.hotAt(140,6,140,'street'),'桥上灭火不影响桥下');
+  Object.assign(rat,beforeFire);
+  cleanRun();
+  G.t=60;
   // 连续 3 摊油迹作为导火索
   TideFire.spillFuel(140,0,140,'street',1.6,true);
   TideFire.spillFuel(142.2,0,140,'street',1.6,true);

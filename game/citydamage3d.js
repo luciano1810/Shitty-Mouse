@@ -10,7 +10,7 @@ const CITYDAMAGE=(()=>{
   const core=new Set(['stairs','escalator','elevator','lift','doorButton','elevatorButton','hole','manhole','railEntrance','pipe']);
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
   const kind=o=>o.type||o.kind||o.id||'fixture';
-  const base=()=>G.inBuilding?CITYGAME.floorBaseY():G.floor?FLOOR1_Y:rat.deck?.y??BAYRAIL.height()??rat.siteY??0;
+  const base=WorldManager.playerBase;
   const parked=t=>/^(car|parkedcar2?|bus|truck|van|pickup|z4|waterTruck|fuelTruck|ambulance|fireTruck|container|tractor|excavator|dumpTruck|concreteMixer|pumpTruck|roadRoller|wheelLoader|forklift|reachStacker|boxcar|taxi|sedan|scooter|motorbike|motorcycle)$/i.test(t);
   // 老城物件和新区模型在扣血之前共用同一个判定，雷击和环境火不能引爆停放车辆。
   const canDamageVehicle=(o,fromRat)=>!G.pursuit || fromRat || !(parked(kind(o))||o.family==='boat'||kind(o)==='aircraft');
@@ -1412,7 +1412,7 @@ const CITYDAMAGE=(()=>{
         p.heatTick=(p.heatTick??.1)-dt;
         if(p.heatTick>0)continue;
         p.heatTick=.25;
-        const wet=scope==='street'?(py>.55?(G.weather?.wetness||0):CX.wet(p.x,p.y)):0;
+        const wet=surfaceWetness(p.x,p.y,py,scope);
         if(wet>.85 && Math.random()<.4)continue;
         let heated=false;
         if(typeof TideFire!=='undefined' && TideFire.igniteFuelAt){
@@ -1548,7 +1548,7 @@ const CITYDAMAGE=(()=>{
         const e=delayed[i];
         if(e.p.scope!==scope)continue;
         if(e.vehicle && !e.air && scope==='street'){
-          const wet=(e.p.base??0)>.55?(G.weather?.wetness||0):CX.wet(e.p.x*TILE,e.p.z*TILE);
+          const wet=surfaceWetness(e.p.x*TILE,e.p.z*TILE,e.p.base,scope);
           if(wet>.55){
             e.douseT=(e.douseT||0)+elapsed*wet;
             if(e.douseT>=1.5){

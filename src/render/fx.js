@@ -40,7 +40,6 @@ const FX3 = (function(){
   const MAX_HEAT        = 12;   // 热浪扭曲面片（一个 InstancedMesh）
   const MAX_BOOM        = 4;    // 漫画“轰!”字
   const MAX_SCORCH      = 24;   // 地面焦痕（一个 InstancedMesh）
-  const MAX_DEBRIS      = 240;  // G.debris 渲染上限（五类 InstancedMesh）
   const MAX_SPEEDLINE   = 120;  // 爆炸速度线（LineSegments 线段）
   const MAX_BURN_ENT    = 48;   // 同屏燃烧实体（火光/火星/烟）
   const MAX_BURN_FLAME  = 520;  // 燃烧实体专用火焰精灵（火舌形状）
@@ -2407,7 +2406,7 @@ const FX3 = (function(){
       new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.04, flatShading: true, vertexColors: true, emissive: 0x120403, emissiveIntensity: 1 })
     ];
     for (let k = 0; k < 5; k++){
-      const mesh = new THREE.InstancedMesh(geos[k], mats[k], MAX_DEBRIS);
+      const mesh = new THREE.InstancedMesh(geos[k], mats[k], DEBRIS_CAP);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
       mesh.count = 0;
@@ -2416,7 +2415,7 @@ const FX3 = (function(){
       mesh.receiveShadow = true;
       mesh.renderOrder = 5;
       mesh.userData.fx3 = 'debris';
-      for (let i = 0; i < MAX_DEBRIS; i++) mesh.setColorAt(i, _col.setRGB(0, 0, 0));
+      for (let i = 0; i < DEBRIS_CAP; i++) mesh.setColorAt(i, _col.setRGB(0, 0, 0));
       mesh.instanceColor.needsUpdate = true;
       scene.add(mesh);
       debrisMeshes.push(mesh);
@@ -2431,14 +2430,14 @@ const FX3 = (function(){
 
     if (list){
       const curFloor = simFloor;
-      const max = Math.min(list.length, MAX_DEBRIS);
+      const max = Math.min(list.length, DEBRIS_CAP);
       for (let i = 0; i < max; i++){
         const d = list[i];
         if (!d) continue;
         const fl = (typeof d.floor === 'number') ? (d.floor === 1 ? 1 : 0) : 0;
         if (fl !== curFloor) continue;
         const k = debrisKindIndex(d.kind);
-        if (debrisCounts[k] >= MAX_DEBRIS) continue;
+        if (debrisCounts[k] >= DEBRIS_CAP) continue;
         const idx = debrisCounts[k]++;
         const size = debrisSize(d.size);
         const zz = fnum(d.z, 0);
@@ -2860,7 +2859,7 @@ const FX3 = (function(){
 
   function chaosStatsNow(){
     const live = liveBurning();
-    const liveDebris = Math.min(G.debris.length,MAX_DEBRIS);
+    const liveDebris = Math.min(G.debris.length,DEBRIS_CAP);
     let booms = 0;
     for (let i = 0; i < comicArr.length; i++) if (comicArr[i].life > 0) booms++;
     let scorched = 0;
@@ -2869,7 +2868,7 @@ const FX3 = (function(){
       debris: Math.max(debrisActive, liveDebris),
       debrisDrawn: debrisActive,
       debrisPeak: debrisPeak,
-      debrisCap: MAX_DEBRIS,
+      debrisCap: DEBRIS_CAP,
       debrisKinds: {
         wood: debrisCounts[0], glass: debrisCounts[1], metal: debrisCounts[2],
         stone: debrisCounts[3], flesh: debrisCounts[4]
@@ -2903,7 +2902,7 @@ const FX3 = (function(){
       caps: {
         blasts: MAX_BLAST, blastGlow: MAX_BLAST_GLOW, chaosSmoke: MAX_BLAST_SMOKE,
         shock: MAX_SHOCK, heat: MAX_HEAT, boom: MAX_BOOM, scorch: MAX_SCORCH,
-        debris: MAX_DEBRIS, speedLines: MAX_SPEEDLINE, burnEntities: MAX_BURN_ENT,
+        debris: DEBRIS_CAP, speedLines: MAX_SPEEDLINE, burnEntities: MAX_BURN_ENT,
         burnFlames: MAX_BURN_FLAME
       }
     };
@@ -3172,7 +3171,7 @@ const FX3 = (function(){
               hitGlow: MAX_HIT_GLOW, hitSoft: MAX_HIT_SOFT, hitChip: MAX_HIT_CHIP,
               blast: MAX_BLAST, blastGlow: MAX_BLAST_GLOW, chaosSmoke: MAX_BLAST_SMOKE,
               shock: MAX_SHOCK, heat: MAX_HEAT, boom: MAX_BOOM, scorch: MAX_SCORCH,
-              debris: MAX_DEBRIS, speedLines: MAX_SPEEDLINE, burnFlames: MAX_BURN_FLAME },
+              debris: DEBRIS_CAP, speedLines: MAX_SPEEDLINE, burnFlames: MAX_BURN_FLAME },
       /* 混沌：爆炸 / 碎片 / 燃烧生物 —— 验收直接读 stats().chaos */
       chaos: chaosStatsNow()
     };

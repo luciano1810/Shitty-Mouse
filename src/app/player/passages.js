@@ -63,7 +63,7 @@ function updatePipe(dt){
 // 支撑物坍塌时保留脚下的世界坐标，直到落在同一位置的地面。
 function updateFall(dt){
   const f=G.fall;
-  const y=CITYGAME.groundYAt(rat.x,rat.y)||0;
+  const y=playerGround();
   const previous=f.height;
   f.speed=Math.min(23,f.speed+18*dt);
   f.height=Math.max(y,f.height-f.speed*dt);

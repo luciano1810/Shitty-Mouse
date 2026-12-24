@@ -5,8 +5,9 @@ const BAYCOMMUTERS=railPassengers({
 });
 
 const BAYFALL=platformSlip({
-  trainAt:BAYTRACK.trainAt,launch:npcLaunch,stopMeeting:n=>npcEndMeeting(n),
+  trainAt:BAYTRACK.trainAt,stopMeeting:n=>npcEndMeeting(n),
   impact(n,caused){
+    npcSay(n,'panic',true);
     if(caused){
       const fee=bookIncident('npcHitsMine','train',{source:n});
       G.npcHitsMine=(G.npcHitsMine||0)+1;

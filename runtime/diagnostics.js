@@ -870,7 +870,7 @@
     rat.x=x*TILE;rat.y=z*TILE;rat.inv=999;rat.deck=deck;rat.dashT=0;
     aim(ang,.28);WX.set('clear',{instant:true});VisualSettings.setHour(10);
     const cam=R3.camera.clone(),dx=Math.cos(ang),dz=Math.sin(ang);
-    const y=deck?.y??CITYGAME.groundYAt(rat.x,rat.y);
+    const y=deck?.y??playerGround();
     cam.near=.025;
     cam.position.set(x+zoom*(.36*dx-1.24*dz),y+.46*zoom,z+zoom*(.36*dz+1.24*dx));
     cam.lookAt(x-.065*dx,y+.133,z-.065*dz);cam.fov=32;

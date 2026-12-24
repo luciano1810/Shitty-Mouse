@@ -119,7 +119,7 @@ const TrafficContact=(()=>{
     if(body && body.crashed){
       body.crashT+=dt;
       if(!body.exploded && body.burning>0){
-        const wet=!(body.deckY>.55)?CX.wet(body.x,body.y):(G.weather?.wetness||0);
+        const wet=surfaceWetness(body.x,body.y,body.deckY);
         if(body.rainProof===undefined)body.rainProof=Math.random()<.62;
         if(wet>.55 && !body.rainProof){
           body.douseT=(body.douseT||0)+dt*wet*.72;
@@ -548,7 +548,7 @@ const TrafficContact=(()=>{
     rat.x=nx*TILE; rat.y=nz*TILE;
     const dYaw=Math.atan2(Math.sin(newYaw-oldYaw),Math.cos(newYaw-oldYaw));
     if(Number.isFinite(dYaw)) rat.ang-=dYaw;
-    const baseY=rat.deck ? rat.deck.y : (typeof CITYGAME!=='undefined' && CITYGAME.groundYAt ? (CITYGAME.groundYAt(rat.x,rat.y)||0) : 0);
+    const baseY=playerGround();
     const sc=car.scale||1;
     const localTop=mesh
       ? CONTACT3.carSurfaceHeight(car.type,mesh.len,mesh.wid,mesh.roof,sc,lx,lz,!!car.effect?.exploded)
@@ -567,7 +567,7 @@ const TrafficContact=(()=>{
     if(G.inBuilding || G.floor!==0 || G.inHole || G.inPipe || G.fall || rat.onCar || (rat.jumpY||0)>.12 ||
        (typeof BAYRAIL!=='undefined' && BAYRAIL.active())) return null;
     const wx=rat.x/TILE,wz=rat.y/TILE;
-    const baseY=rat.deck ? rat.deck.y : (typeof CITYGAME!=='undefined' && CITYGAME.groundYAt ? (CITYGAME.groundYAt(rat.x,rat.y)||0) : 0);
+    const baseY=playerGround();
     let found=null;
     function inside(cx,cy,cz,len,wid,scale,yaw){
       if(Math.abs(cy-baseY)>.68) return false;
