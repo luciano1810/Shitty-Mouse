@@ -9,6 +9,6 @@ global.StationEntry=require('../../src/worldgen/buildings/shared/station-entry.j
 global.newBayLayout=require('../../src/worldgen/buildings/special/newbay/layout.js');
 global.LANDING3=require('../../src/worldgen/landings.js');
 global.FloorPlans=require('../../src/worldgen/buildings/standard/interiors.js');
-global.THREE=require('../../game/three.min.js');
+global.THREE=require('../../vendor/three.min.js');
 global.MeshKit=require('../../src/render/kit.js');
 module.exports=c;

@@ -1,6 +1,6 @@
 // Concept massing in metres. +Z faces the plaza. Run with node tools/wanxinli.cjs
 Object.assign(global,require('../src/worldgen/buildings/special/newbay/form.js'))
-const T=require('../game/three.min.js'), fs=require('fs'),path=require('path')
+const T=require('../vendor/three.min.js'), fs=require('fs'),path=require('path')
 for(const central of (process.argv.includes('--central')?[true]:[false,true])){
 const slug=central?'xinwancheng':'wanxinli'
 const dir=path.resolve(__dirname,'../docs',slug)
@@ -184,5 +184,5 @@ function words(...a){return Buffer.from(new Uint32Array(a).buffer)}
 let glb=Buffer.concat([words(0x46546c67,2,28+json.length+length,json.length,0x4e4f534a),json,words(length,0x004e4942),...chunks])
 fs.writeFileSync(path.join(dir,slug+'.glb'),glb)
 const html=fs.readFileSync(path.join(__dirname,'wanxinli.html'),'utf8').replaceAll('湾心里',central?'新湾城':'湾心里').replaceAll('海湾中央站',central?'海湾中央站':'西关站').replace('R03　/　B03',central?'R03　/　B03':'R02　/　G02')
-fs.writeFileSync(path.join(dir,'index.html'),html.replace('/*LIB*/',()=>fs.readFileSync(require.resolve('../game/three.min.js'),'utf8')).replace('/*MODEL*/',()=> 'const central='+central+',groups='+JSON.stringify(groups)+',labels='+JSON.stringify(labels)+',encoded="'+glb.toString('base64')+'"'))
+fs.writeFileSync(path.join(dir,'index.html'),html.replace('/*LIB*/',()=>fs.readFileSync(require.resolve('../vendor/three.min.js'),'utf8')).replace('/*MODEL*/',()=> 'const central='+central+',groups='+JSON.stringify(groups)+',labels='+JSON.stringify(labels)+',encoded="'+glb.toString('base64')+'"'))
 }

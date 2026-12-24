@@ -65,6 +65,9 @@ function validate(m) {
   // Check deferred references as well as initializers, including typeof probes.
   for (const r of records) {
     const layer=r.path.split('/');
+    if (index.get(r)<m.scripts.length) requireOk(
+      layer[0]==='vendor'||layer[0]==='src'&&(layer[1]==='app'||Object.hasOwn(layers,layer[1])),
+      'Script outside the production layers: '+r.path);
     if (layer[0]!=='src' || !layers[layer[1]]) continue;
     for (const name of [...r.deps,...r.runtime,...r.optional]) {
       if (name==='module' || r.path===m.bootstrap && name==='__canvas') continue;

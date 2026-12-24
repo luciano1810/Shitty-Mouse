@@ -53,21 +53,14 @@ finish() {
     rm -rf "$stage"
 }
 trap finish EXIT
-mkdir -p "$project/bin" "$project/runtime"
-cp -R "$root/src" "$root/game" "$root/ui" "$root/shaders" "$project/"
-cp "$root/main.tscn" "$root/world_overlay.tscn" "$project/"
-cp "$root"/bin/tide.gdextension* "$lib" "$project/bin/"
-for file in "$root"/runtime/*; do
-    case "$file" in
-        */verify.gd|*/verify.gd.uid) continue ;;
-        *.gd|*.gd.uid|*.lst|*.js|*.ogg|*.ogg.import) cp "$file" "$project/runtime/" ;;
-    esac
-done
 python3 - "$root" "$project" "$template" <<'PY'
 import json
 from pathlib import Path
 import sys
 root, project = map(Path, sys.argv[1:3])
+sys.path.insert(0, str(root / "tools"))
+from build.project import stage_project
+stage_project(project, library="libtide.dylib")
 config = (root / "project.godot").read_text()
 # Keep the executable name stable across locales. Localized display names
 # and the project's custom user-data directory are unchanged.
@@ -128,7 +121,7 @@ packs = list(resources.glob("*.pck"))
 if len(packs) != 1:
     raise SystemExit("Expected one Godot resource pack in " + str(resources))
 data = packs[0].read_bytes()
-files = [f for pattern in ("runtime/*.lst", "runtime/*.js", "src/**/*.js", "game/*.js", "shaders/*.txt", "bin/*.gdextension")
+files = [f for pattern in ("runtime/*.lst", "src/**/*.js", "vendor/*.js", "shaders/*.txt", "bin/*.gdextension")
          for f in project.glob(pattern)]
 missing = [str(f.relative_to(project)) for f in files if f.read_bytes() not in data]
 if missing:

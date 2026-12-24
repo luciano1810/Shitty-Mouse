@@ -16,13 +16,19 @@
 
 | 路径 | 内容 |
 | --- | --- |
-| [game/](game/) | 城市与建筑生成、角色、交通、天气、屋顶、分区追捕和游戏规则 |
-| [runtime/](runtime/) | Godot 场景、物理、输入、任务、主线章节、新湾城、机场与船舶。脚本加载顺序以 [scripts.lst](runtime/scripts.lst) 为准 |
+| [src/core/](src/core/) 和 [src/sim/](src/sim/) | 平台接口、公共算法及不依赖渲染器的游戏规则 |
+| [src/worldgen/](src/worldgen/) 和 [src/content/](src/content/) | 城市布局、建筑户型、道路与线路、故事及活动内容 |
+| [src/render/](src/render/) 和 [src/audio/](src/audio/) | 模型、材质、灯光、画面提交和声音 |
+| [src/app/](src/app/) | 游戏入口、系统装配、世界管理与帧更新 |
+| [runtime/](runtime/) 和 [vendor/](vendor/) | Godot 场景与物理、宿主入口和随附的 Three.js |
+| [tests/](tests/) | 隔离的验收脚本与回放数据，不随游戏导出 |
 | [shaders/](shaders/) | 天空、海面、场景材质及特效 |
 | [ui/](ui/) | Godot 菜单、地图、结案单与图形资源 |
 | [native/](native/) 和 [bin/](bin/) | TideRuntime 的 GDExtension 源码、平台库与注册文件 |
 | [tools/](tools/) | 构建、检查、户型分析和界面素材生成工具 |
 | [docs/](docs/) | 玩法、设计实现和桌面构建说明 |
+
+[脚本清单](tools/build/manifest.json)记录加载顺序和直接依赖。修改脚本后运行 `npm ci --prefix tools` 安装本地开发依赖，再用 `node tools/build/scripts.cjs --sync` 更新清单和 [scripts.lst](runtime/scripts.lst)。仅检查已提交的清单可直接运行 `node tools/build/scripts.cjs`，无需安装依赖。
 
 项目用 Forward+ 渲染、Jolt 处理物理。JavaScript 负责模拟和场景生成，经 TideRuntime 交给 Godot。运行游戏无需浏览器。导出应用、本机依赖、检查截图和编辑器缓存由本地生成，不进入版本库。
 

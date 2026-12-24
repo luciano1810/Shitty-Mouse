@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import tempfile
 
+from build.project import stage_project
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--capture", type=Path, help="Render the sampled frames to this directory using a real Godot window")
@@ -27,11 +29,7 @@ def main():
         cli.error("Set GODOT to the Apple Silicon editor executable or its .app")
     with tempfile.TemporaryDirectory(prefix="tide-play-") as path:
         dest = Path(path)
-        for item in ["project.godot", "main.tscn", "game", "src", "bin", "runtime", "ui", "shaders", ".godot"]:
-            source = src / item
-            if item == ".godot" and not source.exists():
-                continue
-            (shutil.copytree if source.is_dir() else shutil.copy2)(source, dest / item)
+        stage_project(dest, checks=True)
         env = dict(os.environ, HOME=path, XDG_DATA_HOME=path, XDG_CACHE_HOME=path)
         # The check uses boot() directly with an in-memory settings object.
         # Isolate engine logs/config as well as the persistent game settings.

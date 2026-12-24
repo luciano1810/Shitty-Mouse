@@ -1,5 +1,5 @@
 src/core/platform.js
-game/three.min.js
+vendor/three.min.js
 src/render/effects/screen.js
 src/render/submit/visibility.js
 src/render/submit/pipelines.js

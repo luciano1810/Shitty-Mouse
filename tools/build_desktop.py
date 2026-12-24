@@ -11,6 +11,7 @@ import tempfile
 import zipfile
 
 import fetch_desktop
+from build.project import stage_project
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = {"windows": ("Windows", "tide.dll", "ShittyMouse.exe"),
@@ -53,15 +54,10 @@ def export(args):
     template = args.template or cache / (args.target + '.template')
     with tempfile.TemporaryDirectory(dir=desktop) as tmp:
         project = Path(tmp) / "project"
-        project.mkdir()
         edition = name + ("-RTX" if dlls else "")
         dest = Path(tmp) / ("ShittyMouse-" + edition + "-x86_64")
         dest.mkdir()
-        for directory in ("runtime", "game", "src", "ui", "shaders", "bin"):
-            shutil.copytree(ROOT / directory, project / directory,
-                            ignore=shutil.ignore_patterns("verify.gd*", ".DS_Store"))
-        for source in ("main.tscn", "world_overlay.tscn", "project.godot"):
-            shutil.copy2(ROOT / source, project)
+        stage_project(project)
         presets = (ROOT / "export_presets.cfg").read_text(encoding="utf8")
         if template.is_file():
             for mode in ("debug", "release"):

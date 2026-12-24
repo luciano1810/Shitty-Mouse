@@ -122,7 +122,7 @@ function storyDialogue({chapters,sync,recentDeedText,speak,style,dirTo,TideBoard
     return null;
   }
 
-  // 人物 AI 随真实剧情状态演化（被 game/npc.js 调用）
+  // 人物 AI 随真实剧情状态演化
   function guideNpc(n,dt){
     const s=sync();
     if(s.interrupted)return false;

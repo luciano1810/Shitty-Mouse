@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import tempfile
 
+from build.project import stage_project
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -21,10 +23,7 @@ def main():
         engine = engine / 'Contents/MacOS/Godot'
     with tempfile.TemporaryDirectory(prefix='tide-isles-check-') as path:
         dest = Path(path)
-        for name in ['project.godot', 'main.tscn', 'game', 'src', 'bin', 'runtime', 'ui', 'shaders', '.godot']:
-            item = src / name
-            if item.exists():
-                (shutil.copytree if item.is_dir() else shutil.copy2)(item, dest / name)
+        stage_project(dest, checks=True)
         env = dict(os.environ, HOME=path, XDG_CACHE_HOME=path, XDG_DATA_HOME=path)
         cfg = dest / 'project.godot'
         cfg.write_text(cfg.read_text().replace('config/custom_user_dir_name="Tide Bay/Shitty Mouse"',

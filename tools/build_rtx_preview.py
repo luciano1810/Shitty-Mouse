@@ -8,12 +8,14 @@ import zipfile
 
 import fetch_desktop
 from build_desktop import ROOT, install_engine
+from build.project import stage_project
 
 RELEASE = "rtx-godot_v4.8-stable_win64"
 DIGEST = "01aa5ffdeb5c33523b17a654781b4e5104cb93229358cb07846f35cfadf2ebb4"
 
 
 def build(args):
+    subprocess.run(["node", ROOT / "tools/build/scripts.cjs"], check=True)
     if fetch_desktop.digest(args.archive) != DIGEST:
         raise SystemExit("Expected the original rtx-4.8-stable Windows zip")
     cache = fetch_desktop.CACHE
@@ -24,11 +26,7 @@ def build(args):
     with tempfile.TemporaryDirectory(dir=delivery) as tmp:
         dest = Path(tmp) / "ShittyMouse-Windows-RTX-Preview"
         project = dest / "game"
-        project.mkdir(parents=True)
-        for directory in ("runtime", "game", "ui", "shaders", "bin"):
-            shutil.copytree(ROOT / directory, project / directory)
-        for source in ("main.tscn", "world_overlay.tscn", "project.godot"):
-            shutil.copy2(ROOT / source, project)
+        stage_project(project)
         shutil.copy2(ROOT / "tools/check_rtx.gd", project)
         subprocess.run([args.godot, "--headless", "--path", str(project), "--import"], check=True)
         # Keep imported assets and the extension registry, omit host editor state.
