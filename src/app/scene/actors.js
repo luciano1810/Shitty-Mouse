@@ -52,7 +52,7 @@ const ActorModels=(()=>{
     return '';
   };
   function newFood(f){
-    if(f.sandwich)return Antics.sandwich(f);
+    if(f.sandwich)return sandwichModel(f);
     return RIG.makeModel(FoodModel.createFood(f.type||f.kind));
   }
   function clearModels(){

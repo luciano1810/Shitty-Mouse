@@ -1,7 +1,6 @@
-// Slapstick belongs to the actual actor. Dates are simulation time, so a pause,
-// a rebuild of a model or a visit to a different floor can't replay an incident.
-const Antics=(()=>{
-  'use strict';
+function actorAntics(api){
+  const {BAYRAIL, CITYCATS, CITYGAME, CONTACT3, Capture, Claims, Evidence, Senses, beginSlide,
+    boxRustle, humanSlipRadius, notify, popText, prank, robotOnFloor, sfx, slipped} = api;
   let run,ride=null,hushUntil=0,screamUntil=0;
   const mops=[],echoes=[];
   const near=(a,b,r)=>(a.x-b.x)**2+(a.y-b.y)**2<r*r;
@@ -53,8 +52,8 @@ const Antics=(()=>{
     c.toyAt=c.sniffAt=c.hissAt=c.glassAt=c.rival=c.strikeAt=null;
     c.hissed=false;
     if(p.fromRat)tease(c);
-    Comedy.emit('catSlip',{c,cat:c,p});
-    Comedy.slip(c,p);
+    notify('catSlip',{c,cat:c,p});
+    slipped(c,p);
   }
   function hit(c,wall){
     if(c.glassAt!=null&&G.t-c.glassAt<1.2)return;
@@ -76,7 +75,7 @@ const Antics=(()=>{
   function carton(c){
     if(c.boxUntil>G.t)return false;
     const x=c.x/TILE,z=c.y/TILE;
-    const items=G.items||[];
+    const items=G.items;
     const box=items.some(it=>it.id==='box'&&it.floor===G.floor&&!it.broken&&near(c,it,.77*TILE));
     if(!box){
       const candidates=CONTACT3.ready?CONTACT3.nearOwners(x,0,z,.47,.65):MAP[G.floor].objs;
@@ -109,11 +108,11 @@ const Antics=(()=>{
       c._catBowlCount=n;b._catBowlCount=n;
       c.slideT=Math.min(c.slideT,.24);
       c.slideVX*=.68;c.slideVY*=.68;
-      b.slideVX=vx*.82;b.slideVY=vy*.82;b.slideT=.44;
+      startCatSlide(b,.44,vx*.82,vy*.82);
       b.vx=b.vy=0;b.state='patrol';b.path=[];b.ang=Math.atan2(vy,vx);
       b.slipCd=1.3;b.cleanPaw=false;
       b.ratIncidentUntil=Math.max(c.ratIncidentUntil||0,G.t+.55);
-      Evidence.attach(b,c);Mischief.beginSlide(b,c);
+      Evidence.attach(b,c);beginSlide(b,c);
       const fee=Claims.record('catSlips',null,{source:b,at:{x:b.x/TILE,z:b.y/TILE}});
       popText(b.x,b.y-28,'猫撞猫 x'+(n+1)+(fee?' +¥'+fee:''),'#fff2b7',19);
       c.stun=Math.max(c.stun,1.52);b.stun=1.45;
@@ -127,7 +126,7 @@ const Antics=(()=>{
     if(c.boxUntil>G.t&&!c.boxCounted){
       const key=room(c);
       if(key!=null){
-        if(c.boxRoom!=null&&c.boxRoom!==key){c.boxCounted=true;Comedy.emit('boxRooms',{c});}
+        if(c.boxRoom!=null&&c.boxRoom!==key){c.boxCounted=true;notify('boxRooms',{c});}
         c.boxRoom=key;
       }
     }
@@ -136,8 +135,7 @@ const Antics=(()=>{
         c.ang=Math.atan2(c.rival.y-c.y,c.rival.x-c.x);
         if(!c.hissed){
           c.hissed=true;
-          const t=AU.now()+.1;
-          AU.noise(t,.35,3100,.052,'highpass');AU.noise(t+.19,.27,4500,.031,'bandpass');
+          boxRustle();
         }
       }else{c.hissAt=null;c.rival=null;c.hissed=false;}
     }
@@ -200,7 +198,7 @@ const Antics=(()=>{
     }
   }
   function robot(){
-    const bot=typeof Pranks!=='undefined'?Pranks.robot():null;
+    const bot=robotOnFloor();
     if(ride){
       const {c}=ride;
       if(!bot||bot!==ride.bot||bot.ride!==c||!live(c)||!G.cats.includes(c)||G.t>=ride.until||
@@ -244,17 +242,17 @@ const Antics=(()=>{
     n.flop={time:G.t,cup:!!cup,phone:!!camera,suit};
     n.annoyedAt=null;n.backUntil=0;n.complain=null;
     n.inquest=null;n.hopUntil=0;n.victimUntil=G.t+21;
-    if(clean){Comedy.emit('mopSlip',{n,p});n.mopT=0;n.mopTarget=null;}
-    if(agent)Comedy.emit('agentSlip',{n,p});
-    if(suit)Comedy.emit('suitSlip',{n,p});
-    if(n.persona)Comedy.emit('npcSlip',{n,p,cleaning:clean});
+    if(clean){notify('mopSlip',{n,p});n.mopT=0;n.mopTarget=null;}
+    if(agent)notify('agentSlip',{n,p});
+    if(suit)notify('suitSlip',{n,p});
+    if(n.persona)notify('npcSlip',{n,p,cleaning:clean});
     if(live(n))relay(n);
   }
   function mopped(n,p){
     ensure();
     mops.push({n,x:p.x,y:p.y,grid:MAP[G.floor].grid,until:G.t+8});
     if(mops.length>12)mops.shift();
-    Pranks.emit('mop',{n,p});
+    prank('mop',{n,p});
   }
   function dropped(p){
     ensure();
@@ -278,17 +276,6 @@ const Antics=(()=>{
     const x=n.x+Math.cos(a)*10,y=n.y+Math.sin(a)*10;
     const spot=isBlockedAt(x,y,4)?n:{x,y};
     ItemStore.dropFood({x:spot.x,y:spot.y,floor:n.floor,type:'cheese',sandwich:true,since:G.t,seed:n.seed||0});
-  }
-  function sandwich(f){
-    const {addPart,boxG,meshOf,matBody,makeModel}=RIG,parts=[];
-    for(const [h,w,color] of [[-.036,.18,'#b67532'],[-.01,.194,'#6fac49'],[.008,.176,'#ffd771'],[.037,.18,'#f1ae5e']])
-      addPart(parts,boxG(w,Math.abs(h)>.03?.045:.022,.15),color,0,h,0);
-    const root=new THREE.Group(),loaf=meshOf(parts,matBody());root.add(loaf);
-    return makeModel(root,()=>{
-      const t=clamp((G.t-f.since)/.48,0,1);
-      loaf.position.y=.08+.95*(1-t*t)+.034*Math.sin(G.t*3);
-      loaf.rotation.set((1-t)*3.5,G.t*.72,0);
-    });
   }
   function snap(n){
     if(n.watchSource?.cause!=='slip'||!n.watchSource.film||n.backed||n.rail||n.seatMix||n.look?.prop==='crate')return;
@@ -429,6 +416,6 @@ const Antics=(()=>{
       npcLook(e.n,e.last.x,e.last.y,.21,.52);sfx.scream();
     }
   }
-  return {update,hit,bowling,catStep,slipCat,turn,humanSlip,dropped,mopped,quilt,meal,sandwich,
+  return {update,hit,bowling,catStep,slipCat,turn,humanSlip,dropped,mopped,quilt,meal,
     relay,snap,step,hop,incident,inspect};
-})();
+}

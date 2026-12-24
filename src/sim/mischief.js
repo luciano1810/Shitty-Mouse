@@ -1,7 +1,7 @@
-// A splash can stain one nearby fixture. A slide can transfer momentum once.
-// Subsequent damage travels through the same evidence and physics paths as a kick.
-const Mischief=(()=>{
-  'use strict';
+function mischief(api){
+  const {Antics, BAYRAIL, CITYDAMAGE, CITYGAME, CONTACT3, Capture, Claims, Evidence, G3,
+    TideDynamics, TideFire, WRECK3, WorldManager, addNoise, npcDropFood, npcEndMeeting, npcSay,
+    npcStartle, popText, sfx, splat, wakeOwner} = api;
   const stains=new WeakMap(),slides=new WeakMap();
   const care={
     toilet:'flush',sofa:'sofaWash',armchair:'sofaWash',bed:'linenWash',bunk:'linenWash',
@@ -70,7 +70,7 @@ const Mischief=(()=>{
       TideDynamics.emit('water',at,14,1.2);
       TideFire.douse(u,at.base,v,1.6,at.scope);
       p.r*=1.25;p.smear=Math.max(p.smear||0,.38);
-      AU.emit('splat',{x:p.x,y:p.y});
+      splat(p);
       addNoise(11,p.x,p.y);
     }else if(key==='sofaWash'){
       text='沙发浸透了，更难晾干';
@@ -109,6 +109,24 @@ const Mischief=(()=>{
     const root=slides.get(a);
     return root&&root===Evidence.of(a)&&root.scope===WorldManager.layer()&&local(a);
   }
+  // 人撞人和猫撞人共用同一次失衡与证据交接；不同冲击保留各自的滑行时长和反应。
+  function topple(n,from,vx,vy,chain,kind,cat){
+    const duration=cat?1.9:1.75;
+    Antics.humanSlip(n,from);
+    if(!cat){vx+=(Math.random()-.5)*45;vy+=(Math.random()-.5)*45;}
+    beginHumanSlip(n,duration,vx,vy);
+    n.path=[];n.ratIncidentUntil=G.t+duration;n._bowlChain=chain;
+    if(kind==='owner')n.torch=.2;
+    else if(kind==='unit'){
+      n.walkSpeed=n.stepWeight=n.runMix=n.pathT=0;
+      n.attack=null;n.cooldown=cat?2.6:2.4;
+    }else{
+      npcEndMeeting(n);npcDropFood(n,12);npcSay(n,'slip',true);
+      n.culpritT=Math.max(n.culpritT||0,9);n.fear=cat?1.1:1.2;
+    }
+    Evidence.attach(n,from);
+    beginSlide(n,from);
+  }
   function slideCat(c,x0,y0){
     if(!rolling(c)||Capture.active())return;
     const dx=c.x-x0,dy=c.y-y0,d2=dx*dx+dy*dy;
@@ -132,20 +150,8 @@ const Mischief=(()=>{
     c._bowlHits=(c._bowlHits||0)+1;
     if(c._bowlHits>=4)slides.delete(c);
     const n=target,k=clamp(speed*.82,190,420)/Math.sqrt(d2);
-    Antics.humanSlip(n,c);
-    n.vx=n.vy=n.t=0;n.state='slip';n.slipT=1.9;n.path=[];
-    n.slipVx=dx*k;n.slipVy=dy*k;n.ratIncidentUntil=G.t+n.slipT;
-    n._bowlChain=(c._bowlHits||1);
-    if(kind==='owner')n.torch=.2;
-    else if(kind==='unit'){
-      n.walkSpeed=n.stepWeight=n.runMix=n.pathT=0;
-      n.attack=null;n.cooldown=2.6;
-    }else{
-      npcEndMeeting(n);npcDropFood(n,12);npcSay(n,'slip',true);
-      n.culpritT=Math.max(n.culpritT,9);n.fear=1.1;
-    }
+    topple(n,c,dx*k,dy*k,c._bowlHits,kind,true);
     c.slideVX*=.76;c.slideVY*=.76;
-    Evidence.attach(n,c);beginSlide(n,c);
     const fee=Claims.record('catTrip',null,{source:n});
     const tag=c._bowlHits>1?'猫保龄球 x'+c._bowlHits+' +¥'+fee:'猫撞倒人 +¥'+fee;
     popText(n.x,n.y-30,tag,'#ffe39d',c._bowlHits>1?22:18);
@@ -164,23 +170,16 @@ const Mischief=(()=>{
     // 放开人撞人保龄球连锁：滑行中的人可以把沿途路人、住户、追兵和猫接连撞飞！
     const chain=(n._bowlChain||0);
     if(chain<5){
-      const people=[...(G.npcs||[]),...(G.owners||[]),...(G.pursuit.map===MAP[G.floor]?(G.pursuit.units||[]):[])];
+      const people=[...G.npcs,...G.owners,...(G.pursuit.map===MAP[G.floor]?G.pursuit.units:[])];
       for(const o of people){
         if(o===n||!responsive(o)||o.seatMix||o.altitude||o.role==='tank'||o.slipT>0)continue;
         if((o.x-n.x)**2+(o.y-n.y)**2>24**2)continue;
         if((o.x-px)*dx+(o.y-py)*dz<-4||!lineOfSight(n.x,n.y,o.x,o.y))continue;
         const nextChain=chain+1;
         n._bowlChain=nextChain;
-        o._bowlChain=nextChain;
-        Antics.humanSlip(o,n);
-        o.vx=o.vy=o.t=0;o.state='slip';o.slipT=1.75;o.path=[];
         const kick=clamp(speed*.86,185,420);
-        o.slipVx=dx*kick+(Math.random()-.5)*45;o.slipVy=dz*kick+(Math.random()-.5)*45;
-        o.ratIncidentUntil=G.t+o.slipT;
-        if(o.role){o.walkSpeed=o.stepWeight=o.runMix=o.pathT=0;o.attack=null;o.cooldown=2.4;}
-        else if(o.houseId!==undefined){o.torch=.2;}
-        else{npcEndMeeting(o);npcDropFood(o,12);npcSay(o,'slip',true);o.culpritT=Math.max(o.culpritT||0,9);o.fear=1.2;}
-        Evidence.attach(o,n);beginSlide(o,n);
+        topple(o,n,dx*kick,dz*kick,
+          nextChain,o.role?'unit':o.houseId!==undefined?'owner':'npc',false);
         const fee=Claims.record(o.role||o.houseId!==undefined?'ownerSlips':'npcSlips',null,{source:o,at:{x:o.x/TILE,z:o.y/TILE,base:deck}});
         popText(o.x,o.y-36,'连环保龄球 x'+(nextChain+1)+(fee?' +¥'+fee:''),'#ffd166',22);
         burst(o.x,o.y,12,'#ffe39d',190);sfx.chain(Math.min(8,nextChain+2));
@@ -189,11 +188,12 @@ const Mischief=(()=>{
         if(nextChain>=5)slides.delete(n);
         return true;
       }
-      for(const c of G.cats||[]){
+      for(const c of G.cats){
         if(c.dead||c.floor!==G.floor||c.slideT>0||c.stun>0)continue;
         if((c.x-n.x)**2+(c.y-n.y)**2>22**2||!lineOfSight(n.x,n.y,c.x,c.y))continue;
-        c.slideVX=dx*clamp(speed*.95,210,440);c.slideVY=dz*clamp(speed*.95,210,440);
-        c.slideT=.55;c.vx=c.vy=0;c.state='patrol';c.path=[];c.stun=1.2;c.ratIncidentUntil=G.t+.9;
+        const impulse=clamp(speed*.95,210,440);
+        startCatSlide(c,.55,dx*impulse,dz*impulse);
+        c.vx=c.vy=0;c.state='patrol';c.path=[];c.stun=1.2;c.ratIncidentUntil=G.t+.9;
         Evidence.attach(c,n);beginSlide(c,n);
         const fee=Claims.record('catSlips',null,{source:c,at:{x:c.x/TILE,z:c.y/TILE,base:deck}});
         popText(c.x,c.y-30,'连撞飞猫'+(fee?' +¥'+fee:''),'#ffe39d',20);
@@ -224,4 +224,4 @@ const Mischief=(()=>{
     return true;
   }
   return {drop,beginSlide,slideCat,slideHuman};
-})();
+}

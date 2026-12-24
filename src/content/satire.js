@@ -1,6 +1,5 @@
 // 现场趣闻读取已发生的事件，吐槽报价会正式记入理赔账本并在结案附单列出。
-const Satire=(()=>{
-  'use strict';
+const SatireText=(()=>{
   const quotes={
     cat:['猫咪尊严修复费',800],suit:['西装男心理建设费',1200],
     mop:['拖把报废',35],resign:['保洁员辞职补偿',4500],
@@ -71,6 +70,13 @@ const Satire=(()=>{
   const mishaps=new Set(['catSlips','npcSlips','ownerSlips','catTrip','carSlips','carCrashes',
     'catHits','ownerHits','npcHitsMine','broken','wallsBroken','rail','train']);
   const roomCare=new Set(['linenWash','sofaWash','flush']);
+  return {quotes,excuses,mishaps,roomCare};
+})();
+
+function satireClaims(api){
+  const {CITY_NEWS, Casebook, Claims, Evidence, G3, Luggage, WorldManager, factor, railState,
+    screenOf} = api;
+  const {quotes,excuses,mishaps,roomCare}=SatireText;
   let run;
   function sync(){
     if(run?.owner===G.pursuit)return;
@@ -80,9 +86,7 @@ const Satire=(()=>{
   function priceOf(key){
     const q=quotes[key];
     if(!q)return null;
-    const mult=(typeof WorldEncounters!=='undefined'&&WorldEncounters.theme?(WorldEncounters.theme().quoteMult||1):1)
-      *(typeof TideStory!=='undefined'&&TideStory.claimMultiplier?TideStory.claimMultiplier():1);
-    return [Math.round(q[1]*mult),q[0]];
+    return [Math.round(q[1]*factor()),q[0]];
   }
   function ask(key,at,billNow=true){
     sync();
@@ -91,14 +95,13 @@ const Satire=(()=>{
     if(billNow&&G.pursuit&&G.running&&!G.over&&G3.started){
       const q=priceOf(key);
       const pos=at&&Number.isFinite(at.x+at.z)?at:{x:rat.x/TILE,z:rat.y/TILE};
-      if(q)Claims.record('satire',key,{at:pos,asset:{quote:q},source:Evidence.active});
+      Claims.record('satire',key,{at:pos,asset:{quote:q},source:Evidence.active});
     }
   }
   const earn=(id,n)=>Casebook.anecdote(id,n);
   function attachment(){
     sync();
-    const mult=(typeof WorldEncounters!=='undefined'&&WorldEncounters.theme?(WorldEncounters.theme().quoteMult||1):1)
-      *(typeof TideStory!=='undefined'&&TideStory.claimMultiplier?TideStory.claimMultiplier():1);
+    const mult=factor();
     return Array.from(run.requests,k=>{
       const q=quotes[k];
       return mult>1?[q[0],Math.round(q[1]*mult)]:q;
@@ -137,7 +140,7 @@ const Satire=(()=>{
   }
   function watching(a){
     if(!nearby(a))return false;
-    const p=C3.screenOf(a.x*TILE,a.z*TILE,a.y+.45);
+    const p=screenOf(a.x*TILE,a.z*TILE,a.y+.45);
     return p&&p.z>=-1&&p.z<=1&&p.x>=0&&p.x<=innerWidth&&p.y>=0&&p.y<=innerHeight;
   }
   function major(root,key,asset,at){
@@ -188,7 +191,7 @@ const Satire=(()=>{
     if(G.pursuit&&G.running&&!G.over&&G3.started&&!run.expertBilled){
       run.expertBilled=true;
       const q=priceOf('expert');
-      if(q)Claims.record('satire','expert',{at:{x:root.x,z:root.z},asset:{quote:q},source:p});
+      Claims.record('satire','expert',{at:{x:root.x,z:root.z},asset:{quote:q},source:p});
     }
     if(root.scope==='street'){
       CITY_NEWS.serial(root.title,root.where);
@@ -201,7 +204,7 @@ const Satire=(()=>{
     switch(kind){
       case 'bill':bill(data);break;
       case 'drop':{
-        const r=Tide.railState();
+        const r=railState();
         if(r?.mode==='train'&&r.train?.line)earn('civil',r.train.line.id);
         break;
       }
@@ -218,53 +221,9 @@ const Satire=(()=>{
       case 'suitSlip':ask('suit');break;
       case 'dirtyMop':ask('mop');CITY_NEWS.special(kind);break;
       case 'mopSlip':ask('mop');ask('resign');earn('recursive');break;
-      case 'robot':case 'buffet':case 'wedding':case 'copy':case 'officeChair':
-      case 'shopping':case 'vending':case 'escalator':case 'treadmill':case 'turnstile':
-      case 'footprints':case 'fanSplat':case 'hygieneAward':case 'steamerStall':case 'quiltGhost':
-      case 'pigeonStrike':case 'teaFlood':case 'pollenCloud':case 'inflatableCat':case 'chiliSmoke':
-      case 'buskerChaos':case 'shadowCinema':case 'shutterBonk':case 'durianBowl':
-      case 'squareDance':case 'leashMummy':case 'resumeStorm':case 'sprinklerSoak':
-      case 'seesawLaunch':case 'trashWarden':case 'ribbonCut':case 'coffeeRelay':
-      case 'soapBubble':case 'liveHijack':case 'modernArt':case 'insSignFlip':
-      case 'chessDisaster':case 'schoolBalloons':case 'viaductTop':case 'ratDunk':
-      case 'flourBoom':case 'mazeDecoy':
-      case 'taichiSquad':case 'lakeWedding':case 'goosePatrol':case 'dinoFossil':
-      case 'hospitalBed':case 'lakeFountain':case 'quietAlarm':
-      case 'forkliftDrift':case 'paintSpill':case 'blindboxQC':case 'conveyorRush':
-      case 'magnetLift':case 'cryoFreeze':case 'wetConcrete':case 'portaPotty':
-      case 'craneSwing':case 'siteAlarm':case 'fishEscape':case 'crabAuction':
-      case 'seagullRaid':case 'fishTankBreak':case 'champagneSpray':
-      case 'portFoghorn':case 'driedFish':case 'sandcastleRuined':case 'shrimpBomb':
-      case 'operaGong':case 'saltAvalanche':case 'fishNetTrap':
-      case 'birdMasters':case 'wetlandArt':case 'campingRocket':
-      case 'protectedRat':case 'typhoonWave':case 'reedBounce':
-      case 'meditationFrog':case 'wigCat':case 'tidalSlap':
-      case 'morseSOS':case 'vinylSpin':case 'sailGlide':
-      case 'rcRegatta':case 'kinderPet':case 'windchimeBlast':
-      case 'lifeboatSled':case 'weatherBalloon':case 'anglerCry':
-      case 'symphonyTuba':case 'robotFlip':case 'artSwap':
-      case 'windTunnelBlast':case 'conductorMix':case 'cuckooBonk':
-      case 'zeroDaysReset':case 'geigerPanic':case 'hazmatBall':case 'glowCheese':
-      case 'delayLunch':case 'vipHonor':
-      case 'metroBusker':case 'metroRushDoor':case 'metroCabinSwing':case 'ebikeCrash':
-      case 'waterTruck':case 'botDeadlock':case 'weddingConvoy':case 'sofaMovers':
-      case 'rainFountain':case 'stormSelfie':case 'foodPhoto':case 'bossPPT':
-      case 'eggRush':case 'windowSoap':case 'wantedPoster':case 'championPoodle':
-      case 'morningTree':case 'noonLockers':case 'duskCrayfish':case 'nightDrunk':
-      case 'nightSnackCart':case 'clawMachine':case 'archRoll':case 'drivingSchool':
-      case 'magicBox':case 'bronzeStatue':case 'proposalDrone':case 'barberStall':
-      case 'carwashFoam':case 'hotelLuggage':case 'gymProtein':case 'hospitalNeedle':
-      case 'aptCabbage':
-      case 'icecreamVan':case 'armoredCash':case 'dogWalker':case 'streetSweeper':
-      case 'fruitPickup':case 'lionDance':case 'fortuneTeller':case 'karaokeBooth':
-      case 'sugarArt':case 'massageChair':case 'pancakeFlip':case 'bubbleTeaLine':
-      case 'droneShow':case 'treadmillDemo':case 'cottonCandy':case 'photobooth':
-      case 'trampolinePromo':case 'manholeSteam':case 'balloonClown':case 'fogMimic':
-      case 'rainDuckBoat':case 'heatIceblock':case 'morningJianbing':case 'noonHammock':
-      case 'nightProjector':case 'cafeLatte':case 'officeCoffeeFlood':case 'mallMannequin':
-      case 'hotelChoco':case 'gymYogaBalls':case 'aptMahjong':
-        CITY_NEWS.special(kind,data.at);break;
-      case 'quote':if(data.key&&quotes[data.key])ask(data.key,data.at);break;
+      case 'quote':ask(data.key,data.at);break;
+      // 新闻系统已经维护可插播的栏目，不在这里复制第二份事件清单。
+      default:CITY_NEWS.special(kind,data.at);break;
     }
   }
   function update(dt){
@@ -276,4 +235,4 @@ const Satire=(()=>{
     else if(G.t-a.time>=4){earn('witness');run.witness=null;}
   }
   return {emit,update,attachment,denial,priceOf};
-})();
+}

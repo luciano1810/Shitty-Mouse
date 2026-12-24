@@ -17,29 +17,13 @@ const StreetScene=(()=>{
   }
 
   function effects(group,{gain,foodLimit,scatter,fxLimit}){
-    const effects=[];
     function sound(o,id='click'){AU.emit(id,{x:o.x,y:o.y,gain});}
     function dropFood(x,y,type){
       if(G.foods.length>=foodLimit)return null;
       const f={x,y,type,floor:G.floor,fresh:1,t:0,vx:(Math.random()-.5)*scatter,vy:(Math.random()-.5)*scatter};
       return ItemStore.dropFood(f);
     }
-    function addFX(mesh,life,tick){
-      const root=group();
-      if(!root||!mesh)return;
-      if(effects.length>=fxLimit)root.remove(effects.shift().mesh);
-      root.add(mesh);
-      effects.push({mesh,start:now(),life,tick});
-    }
-    function updateFX(){
-      const t=now();
-      for(let i=effects.length-1;i>=0;i--){
-        const f=effects[i],u=(t-f.start)/f.life;
-        if(u>=1){f.mesh.removeFromParent();effects.splice(i,1);}
-        else if(f.tick)f.tick(f.mesh,u);
-      }
-    }
-    return {sound,dropFood,addFX,updateFX,clear(){effects.length=0;}};
+    return {sound,dropFood,...temporaryModels(group,fxLimit)};
   }
   return {gap,now,tell,emitNews,local,visible,playing,available,groundAt,isRoad,openSpot,effects};
 })();

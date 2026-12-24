@@ -1,7 +1,10 @@
 function beginCatSlide(c,duration,direction,speed){
+  startCatSlide(c,duration,Math.cos(direction)*speed,Math.sin(direction)*speed);
+}
+function startCatSlide(c,duration,vx,vy){
   c.slideT=duration;
-  c.slideVX=Math.cos(direction)*speed;
-  c.slideVY=Math.sin(direction)*speed;
+  c.slideVX=vx;
+  c.slideVY=vy;
   c.slideHits=0;
   c.slideGroups=new Set();
 }
