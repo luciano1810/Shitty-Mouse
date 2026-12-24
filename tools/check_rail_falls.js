@@ -41,7 +41,7 @@
     let moved=false,flat=false;
     for(let j=0;j<6*fps&&n.railFall;j++){
       G.t+=dt;n.t+=dt;
-      car.position.x+=18*dt;car.rotation.set(0,1.02*j*dt,.09*Math.sin(3*j*dt),'YXZ');
+      car.position.x+=18*dt;car.rotation.set(.12*Math.sin(5*j*dt),1.02*j*dt,.09*Math.sin(3*j*dt),'YXZ');
       crowd.update(dt);BAYCOMMUTERS.locateActor(p);
       n.ang=Math.PI/2-p.yaw;n.walkSpeed=p.pace*TILE;n.brace=p.brace;
       n.vx=Math.sin(p.yaw)*n.walkSpeed;n.vy=Math.cos(p.yaw)*n.walkSpeed;

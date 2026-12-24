@@ -12,7 +12,7 @@ function roadBodies(unit,measurements,terrain,player){
   }
   // 车顶、底盘和轮胎都在模型的米制局部空间定义，再用同一个姿态放到地面上。
   function bodyBox(boxes,n,p,x,z,w,d,low,high,ref){
-    const center=VehicleSupport.point(p,x,(low+high)*.5,z);
+    const center=RigidSupport.point(p,x,(low+high)*.5,z);
     const b=inclinedBox(boxes,n,center,w,high-low,d,p.yaw,p.slope,p.roll||0);
     b.carRef=ref;
     return b;
@@ -72,7 +72,7 @@ function roadBodies(unit,measurements,terrain,player){
     for(const w of wheels)box(w.x,w.z,w.tire,w.radius*2,0,2*w.radius);
     const {hinge,run,drop}=truck.ramp;
     const length=Math.hypot(run,drop),slope=Math.atan2(drop,run);
-    const center=VehicleSupport.point({...hinge,yaw:truck.yaw,slope},0,-bed.thickness*.5,-length*.5);
+    const center=RigidSupport.point({...hinge,yaw:truck.yaw,slope},0,-bed.thickness*.5,-length*.5);
     const b=inclinedBox(serviceBoxes,serviceCount++,center,2*bed.half,bed.thickness,
       length,truck.yaw,slope,0);
     b.carRef=null;

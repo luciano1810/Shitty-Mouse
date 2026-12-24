@@ -6,9 +6,9 @@ function impactMotion({scatter,effects,impactCars,street,facade,guard,deckBelow,
     const pivot=b.train?1.13:.4;
     const p=b.p;
     const q={x:p.x,y:p.y,z:p.z,yaw:b.yaw,slope:b.train?-b.roll:-b.pitch,roll:b.train?-b.pitch*b.dir:b.roll};
-    const up=VehicleSupport.point(q,0,pivot,0);
+    const up=RigidSupport.point(q,0,pivot,0);
     q.x+=p.x-up.x;q.y+=p.y+pivot-up.y;q.z+=p.z-up.z;
-    if(b.surface)VehicleSupport.seat(q,b.points,b.surface);
+    if(b.surface)RigidSupport.seat(q,b.points,b.surface);
     return q;
   }
   function couplerPoint(b,front){

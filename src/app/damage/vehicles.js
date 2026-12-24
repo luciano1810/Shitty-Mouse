@@ -160,7 +160,7 @@ function vehicleDamage(chains){
     if(w.tow||w.towed||w.scope!==p.scope)return false;
     const pose=w.rest;
     if(!CONTACT3.carHit(p.x-pose.x,p.z-pose.z,w.len,w.wid,pose.yaw,r))return false;
-    return Math.abs(VehicleSupport.top(pose,p.x,p.z,0)-(p.base??p.y))<=1.15;
+    return Math.abs(RigidSupport.top(pose,p.x,p.z,0)-(p.base??p.y))<=1.15;
   }
   function trafficHit(p,r,hit){
     CL3.impactCars(p.x,p.base??p.y,p.z,r+6,(c,mesh)=>{

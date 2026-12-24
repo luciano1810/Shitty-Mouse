@@ -191,7 +191,7 @@ const RoadRubble=(()=>{
   function attach(piece){
     const mat=piece.row===1?rebarSteel:piece.row===0?asphaltTop:concrete;
     const m=new THREE.Mesh(slab,mat);
-    m.scale.set(piece.sx,piece.thick,piece.sz);
+    m.scale.set(piece.w,piece.h,piece.d);
     m.rotation.order='YXZ';
     m.name='viaduct:falling';
     meshes.set(piece,m);
@@ -201,7 +201,7 @@ const RoadRubble=(()=>{
   function pose(piece){
     const m=meshes.get(piece);
     m.position.set(piece.x,piece.y,piece.z);
-    m.rotation.set(piece.pitch,piece.yaw,piece.tilt,'YXZ');
+    m.rotation.set(piece.pitch,piece.yaw,piece.roll,'YXZ');
   }
   function remove(piece){
     meshes.get(piece).removeFromParent();

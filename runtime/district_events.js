@@ -4053,7 +4053,7 @@ const DistrictPlay=Encounters.register({
     const {mesh,spot}=placed;
     const {x:wx,y:wy,baseY,car}=spot;
     mesh.position.set(wx/T,baseY,wy/T);
-    if(car)mesh.quaternion.copy(car.quaternion);
+    if(car)mesh.quaternion.copy(VehicleFrame.orientation(car));
     else mesh.rotation.y=spot.yaw||0;
     metroRoot.add(mesh);
     metroEvt={
@@ -4071,10 +4071,8 @@ const DistrictPlay=Encounters.register({
         if(car&&sp.carOffset){
           const {dx:cx,dz:cz}=sp.carOffset;
           followOffset={dx:cx,dz:cz};
-          if(car.position&&car.quaternion){
-            BAYRAIL.carFloorPoint(car,cx,cz,_metroV);
-            nx=_metroV.x*T;ny=_metroV.z*T;deckY=_metroV.y;
-          }
+          BAYRAIL.carFloorPoint(car,cx,cz,_metroV);
+          nx=_metroV.x*T;ny=_metroV.z*T;deckY=_metroV.y;
         }
         return {
           ...sp,rail:true,indoor:false,
@@ -4119,7 +4117,7 @@ const DistrictPlay=Encounters.register({
     const ev=metroEvt;
     if(!ev?.car)return;
     const pos=BAYRAIL.carFloorPoint(ev.car,ev.localX,ev.localZ,ev.mesh.position);
-    ev.mesh.quaternion.copy(ev.car.quaternion);
+    ev.mesh.quaternion.copy(VehicleFrame.orientation(ev.car));
     ev.x=pos.x*T;ev.y=pos.z*T;ev.baseY=pos.y;
   }
   function tickMetro(dt){

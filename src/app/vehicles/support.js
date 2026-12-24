@@ -32,7 +32,7 @@ const RidingSurface=(()=>{
     let best=null;
     function consider(source,car,p,mesh,kind,scale,body){
       const riding=currentRide===car,exploded=!!body?.exploded;
-      if(!riding&&(curJumpY<=.06&&jumpVy<=0||Math.abs(VehicleSupport.top(p,wx,wz,0)-baseY)>1.35))return;
+      if(!riding&&(curJumpY<=.06&&jumpVy<=0||Math.abs(RigidSupport.top(p,wx,wz,0)-baseY)>1.35))return;
       const q=CONTACT3.roofPoint(p,wx,wz,kind,mesh,scale,exploded);
       const pad=riding?.14:.08;
       if(Math.abs(q.lz)>mesh.len*scale*.5+pad||Math.abs(q.lx)>mesh.wid*scale*.5+pad)return;
@@ -54,9 +54,9 @@ const RidingSurface=(()=>{
       if(car.effect?.crashed)rat.jumpVy=Math.max(rat.jumpVy||0,3.2);
       return;
     }
-    const local=VehicleSupport.local(old,rat.x/TILE,playerGround()+rat.jumpY,rat.y/TILE);
+    const local=RigidSupport.local(old,rat.x/TILE,playerGround()+rat.jumpY,rat.y/TILE);
     const pose=VehicleSupport.road(car);
-    const q=VehicleSupport.point(pose,local.lx,local.h,local.lz);
+    const q=RigidSupport.point(pose,local.lx,local.h,local.lz);
     rat.x=q.x*TILE;rat.y=q.z*TILE;
     const turn=pose.yaw-old.yaw;
     rat.ang-=Math.atan2(Math.sin(turn),Math.cos(turn));
@@ -69,9 +69,9 @@ const RidingSurface=(()=>{
     const wx=rat.x/TILE,wz=rat.y/TILE,base=playerGround();
     nearby(wx,wz,base,(kind,ref,p,mesh,type,scale,body)=>{
       if(rat.underCar||body?.exploded)return;
-      const baseY=VehicleSupport.top(p,wx,wz,0);
+      const baseY=RigidSupport.top(p,wx,wz,0);
       if(Math.abs(baseY-base)>.68)return;
-      const {lx,lz}=VehicleSupport.local(p,wx,baseY,wz);
+      const {lx,lz}=RigidSupport.local(p,wx,baseY,wz);
       if(Math.abs(lz)>mesh.len*scale*.49||Math.abs(lx)>mesh.wid*scale*.47)return;
       const target={kind,x:p.x*TILE,y:p.z*TILE,baseY,burning:body?.burning>0};
       if(kind==='traffic'||kind==='story'){

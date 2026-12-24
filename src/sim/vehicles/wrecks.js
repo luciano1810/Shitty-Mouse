@@ -33,7 +33,7 @@ function vehicleWrecks(surface,prepare){
     const roll=owner.chassis.roll+kick+jolt;
     if(p.roll===roll&&p.revision===RoadCuts.revision&&t>=1)return;
     p.roll=roll;p.revision=RoadCuts.revision;
-    VehicleSupport.fit(p,owner.chassis.floor,w.surface,.42);
+    RigidSupport.fit(p,owner.chassis.floor,w.surface,.42);
     if(w.exploded)p.y+=Math.max(0,t*(5.7-8.6*t));
   }
   function update(dt){

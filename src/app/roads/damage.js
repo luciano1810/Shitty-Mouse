@@ -105,7 +105,9 @@ const RoadDamage=(()=>{
     WRECK3.scatter(p,'stone',17,1.5);
     WRECK3.plume(p,'dust',2,1.3);
   }
-  const ground=(x,z)=>CR3.rawPaving(x,z)??CITY3D.walkHeightAt(x,z)??0;
+  const ground=(x,z)=>CR3.pavingYAt(x,z)??CITY3D.walkHeightAt(x,z)??0;
+  const advance=fallingPanels({gravity:12.4,water:-.12,sink:2.8,duration:()=>4.8,
+    ground,sea:CITY3D.isSea,land:landSlab});
   function landSlab(f,groundY){
     const {x,z}=f;
     if(f.sea){
@@ -136,7 +138,7 @@ const RoadDamage=(()=>{
     if(RoadCuts.settle(dt))RoadRubble.settle();
     for(let i=falling.length-1;i>=0;i--){
       const piece=falling[i];
-      if(RoadCuts.advance(piece,dt,CITY3D.isSea,ground,landSlab))RoadRubble.pose(piece);
+      if(advance(piece,dt))RoadRubble.pose(piece);
       else{
         RoadRubble.remove(piece);
         falling.splice(i,1);
@@ -147,7 +149,7 @@ const RoadDamage=(()=>{
     RoadRubble.reset();
     RoadCuts.reset();falling.length=0;
   }
-  return {blast,collapsePier,severDeck,height,gap,update,reset,holes:RoadRubble.holes,
+  return {ground,blast,collapsePier,severDeck,height,gap,update,reset,holes:RoadRubble.holes,
     get count(){return sites.length;},
     stats:()=>({count:sites.length,bridgeGaps:sites.filter(s=>s.bridge).length,
       elevatedGaps:sites.filter(s=>s.elevated).length,falling:falling.length})};

@@ -183,17 +183,9 @@ const CITYIMPACT=(function(){
     const rawSpeed=Math.max(t.speed||0,(f.entrySpeed||0)*.92);
     const initialSpeed=Math.min(19.5,Math.max(intoGap?7.5:4.8,rawSpeed||9.5));
     const trainBodies=[];
-    for(const [i,model] of order.entries()){
-      const savedPos=model.position.clone(),savedRot=model.rotation.clone(),savedVis=model.visible;
-      model.userData.derailed=true;
-      undo.push(()=>{
-        model.userData.derailed=false;
-        model.position.copy(savedPos);
-        model.rotation.copy(savedRot);
-        model.visible=savedVis;
-        model.userData.open(0);
-      });
-      const q=model.position,dx=Math.cos(model.rotation.y),dz=-Math.sin(model.rotation.y);
+    for(const [i,car] of order.entries()){
+      const model=TrainModels.leaveTrack(car,undo);
+      const q=car.position,dx=Math.cos(car.rotation.y),dz=-Math.sin(car.rotation.y);
       const fwd=initialSpeed*(1-.075*i)*dir;
       const flying=intoGap || (elevated && !platform && initialSpeed>(i===0?2.0:2.8));
       // 保留合理的前冲动量，横向按 22°~30° 斜向犁向防撞胸墙；断桥坠落则直冲缺口并伴随车钩交错折叠。
@@ -207,11 +199,11 @@ const CITYIMPACT=(function(){
       const b={
         p:{x:q.x,y:q.y,z:q.z},
         x0:q.x,z0:q.z,nx:-dz,nz:dx,carIndex:i,mileage:carS,
-        train:true,intoGap,gap:opts.gap||f.intoGap||null,
+        train:true,car,intoGap,gap:opts.gap||f.intoGap||null,
         fromRat:opts.fromRat??true,color:f.line.color,
         side,dir,flip:side,
         length:RailSection.carriage.length,width:RailSection.carriage.width,
-        yaw:model.rotation.y,
+        yaw:car.rotation.y,
         yawRate:intoGap?-buckle*dir*(.22+.12*i):-side*dir*(flying?.44-.07*i:.28),
         delay:intoGap?i*.16:i*.09,
         flying,airborne:false,parapetBroken:intoGap,latMoved:0,
@@ -219,13 +211,12 @@ const CITYIMPACT=(function(){
         vx:fwd*dx-dz*latSpeed,
         vz:fwd*dz+dx*latSpeed,
         vy:0,
-        roll:model.rotation.x,
-        pitch:-model.rotation.z*dir,
+        roll:car.rotation.x,
+        pitch:-car.rotation.z*dir,
         rollRate:intoGap?buckle*(.42+.18*i):side*.24,
         pitchRate:intoGap?(i===0?1.15:.58):0,
         station:platform,line:t.line
       };
-      model.userData.open(0);
       start(b,model);
       trainBodies.push(b);
       stats.derailed++;
@@ -282,6 +273,11 @@ const CITYIMPACT=(function(){
   function syncPose(b){
     const q=pose(b);
     place(models.get(b),q);
+    if(b.train){
+      const {position,rotation}=b.car;
+      position.x=q.x;position.y=q.y;position.z=q.z;
+      rotation.x=-q.slope;rotation.y=q.yaw;rotation.z=q.roll;
+    }
     if(b.surface){
       b.revision=RoadCuts.revision;
       if(b.train)CONTACT3.vehicles.overturned(b,q);

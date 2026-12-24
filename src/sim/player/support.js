@@ -33,7 +33,7 @@ function stainSupport(ratBaseGroundY,queryCarSupport,stallBroken){
       if(!object.broken && !object.destroyed && !object.towed)return;
     }else if(worldSpace ? car.active && !car.drop && !car.effect?.exploded : !car.dead && !car.exploded){
       const pose=worldSpace?car.effect?.tow||VehicleSupport.road(car):car.tow||VehicleSupport.story(car);
-      const q=VehicleSupport.point(pose,lx,h,lz);
+      const q=RigidSupport.point(pose,lx,h,lz);
       p.x=q.x*TILE;p.y=q.z*TILE;
       p.deckY=q.y;
       return;

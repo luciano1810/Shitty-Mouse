@@ -36,5 +36,60 @@ const RailTrain=(()=>{
     if(evacuate)t.door=clamp((time-fault.at-1.18)/.56,0,1);
     return run;
   }
-  return {advance,sideOf};
+  function car(name,fittings){
+    return {name,fittings,position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0},visible:false,derailed:false,door:0};
+  }
+  // 数值车厢使用 YXZ 旋转，纵轴沿局部 X。坐标转换不读取可见性或场景节点。
+  const frame={},point={};
+  function pose({position,rotation}){
+    frame.x=position.x;frame.y=position.y;frame.z=position.z;
+    frame.yaw=rotation.y;frame.slope=-rotation.x;frame.roll=rotation.z;
+    return frame;
+  }
+  function world(car,x,y,z,out=point){
+    return RigidSupport.point(pose(car),x,y,z,out);
+  }
+  function local(car,x,y,z,out){
+    const {lx,h,lz}=RigidSupport.local(pose(car),x,y,z);
+    out.x=lx;out.y=h;out.z=lz;
+    return out;
+  }
+  function onTrack(t,s){
+    return t.line.at(s,RailSection.pathOffset(t,s));
+  }
+  // 终点只交换驾驶端。车身航向和坡度由车厢前后各 2.5 米处的轨面确定。
+  // 地下或远处列车也更新里程和位置，避免不可见的车厢留在上一个站台。
+  function place(t){
+    const {spacing}=RailSection.profile;
+    const door=sideOf(t)*t.door;
+    for(let i=0;i<t.cars.length;i++){
+      const car=t.cars[i],s=t.s+(1-i)*spacing;
+      const p=onTrack(t,s),a=onTrack(t,s+2.5),b=onTrack(t,s-2.5);
+      const {position,rotation}=car;
+      position.x=p.x;position.y=p.y+RailSection.carriage.carOrigin;position.z=p.z;
+      rotation.x=0;
+      rotation.y=-Math.atan2(a.z-b.z,a.x-b.x);
+      rotation.z=Math.atan2(a.y-b.y,Math.hypot(a.x-b.x,a.z-b.z));
+      car.door=door;
+    }
+  }
+  function sway(a,u){
+    const t=a.train;
+    for(let i=0;i<t.cars.length;i++){
+      const car=t.cars[i],lag=Math.abs(a.axle.car-i)*.115;
+      const k=clamp((u-lag)/(1-lag),0,1);
+      const phase=k*Math.PI;
+      const swing=(a.severe?k*k:.32*Math.sin(phase))*a.side/(1+lag*2);
+      const shift=.79*swing,angle=-car.rotation.y;
+      car.position.x-=Math.sin(angle)*shift;
+      car.position.z+=Math.cos(angle)*shift;
+      car.rotation.y-=a.dir*(.146*swing+.033*Math.sin(phase*3)*Math.sin(phase));
+      car.rotation.x+=.125*swing;
+    }
+  }
+  function disable(t){
+    t.disabled=true;t.open=false;t.door=0;t.stop=t.slide=t.approachingGap=null;
+    for(const car of t.cars)car.door=0;
+  }
+  return {car,world,local,advance,sideOf,place,sway,disable};
 })();

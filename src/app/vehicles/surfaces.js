@@ -47,7 +47,7 @@ const VehicleRoad=(()=>{
           car._supportModel=set;car._supportScale=car.scale;
           car._supports=vehicleFootprint(set,VehicleSupport.tires(set.wheel,car.scale),car.scale);
         }
-        const p=VehicleSupport.fit({x:car.x,z:car.z,yaw},car._supports,street);
+        const p=RigidSupport.fit({x:car.x,z:car.z,yaw},car._supports,street);
         car.y=p.y;car.slope=p.slope;car._paveY=NaN;
       } else if (!car.highway && paveReady){
         // 仅完全静止或微移车辆复用贴地缓存；中远距离车辆（>26m）隔帧采样双轴坡度并用 lerp 平滑过渡

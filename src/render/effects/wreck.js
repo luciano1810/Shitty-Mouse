@@ -107,10 +107,10 @@ function wreckView(layer,vehicleModel,carWrecks){
     m.setColorAt(m.count++,col);
   }
   // 车厢内碎片相对车身运动。车开走时不会在轨道上空留下一排浮着的螺栓。
-  const ride=new THREE.Vector3(),inv=new THREE.Quaternion();
+  const ride=new THREE.Vector3();
   function relative(p){
     if(!p.car)return p;
-    const {x,y,z}=ride.set(p.x,p.y,p.z).sub(p.car.position).applyQuaternion(inv.copy(p.car.quaternion).invert());
+    const {x,y,z}=RailTrain.local(p.car,p.x,p.y,p.z,ride);
     return {...p,x,y,z,base:y-(p.y-p.base)};
   }
   function scatter(p,kind,n,strength){
@@ -375,7 +375,7 @@ function wreckView(layer,vehicleModel,carWrecks){
       if(c.car){
         c.x=Math.max(-3.33,Math.min(3.33,c.x));
         c.z=Math.max(-.925,Math.min(.925,c.z));
-        ride.set(c.x,c.y,c.z).applyQuaternion(c.car.quaternion).add(c.car.position);
+        RailTrain.world(c.car,c.x,c.y,c.z,ride);
       }else ride.set(c.x,c.y,c.z);
       const s=c.s*Math.min(1,(c.life-c.age)*5),a=c.a+Math.min(.86,c.age)*6;
       add(c.spark?bright:c.glass?glass:opaque,ride.x,ride.y,ride.z,s*(c.shard?1.9:1.28),s*(c.shard||c.spark?.18:.6),
@@ -416,8 +416,7 @@ function wreckView(layer,vehicleModel,carWrecks){
         }else add(opaque,...part);
       }
       else for(const [x,y,z,w,h,d,c,a,r] of m.debris){
-        ride.set(Math.max(-3.33,Math.min(3.33,x)),y,Math.max(-.925,Math.min(.925,z)))
-          .applyQuaternion(m.car.quaternion).add(m.car.position);
+        RailTrain.world(m.car,clamp(x,-3.33,3.33),y,clamp(z,-.925,.925),ride);
         add(opaque,ride.x,ride.y,ride.z,w,h,d,c,a+m.car.rotation.y,r);
       }
     }

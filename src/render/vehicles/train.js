@@ -271,3 +271,42 @@ function trainCarModel({cube,luminous,color,carFinish}){
   }
   return carriage;
 }
+
+// 运营和乘客引用数值车厢。车门、材质与三维模型只由此处同步。
+const TrainModels=(()=>{
+  const models=new WeakMap();
+  function bind(model,name){
+    model.name=name;
+    const car=RailTrain.car(name,model.fittings);
+    models.set(car,model);
+    return car;
+  }
+  function doors(car){
+    const model=models.get(car);
+    if(model._lastDoor===car.door)return;
+    model.userData.open(car.door);
+    model._lastDoor=car.door;
+  }
+  function draw(car){
+    const model=models.get(car),{x,y,z}=car.rotation;
+    model.position.copy(car.position);
+    model.rotation.set(x,y,z,'YXZ');
+    model.visible=car.visible;
+    if(car.visible)doors(car);
+    return model;
+  }
+  function leaveTrack(car,undo){
+    const model=draw(car);
+    car.derailed=model.userData.derailed=true;
+    model.userData.open(0);
+    model._lastDoor=0;
+    undo.push(()=>{
+      car.derailed=model.userData.derailed=false;
+      car.door=0;car.visible=false;
+      model.userData.open(0);model._lastDoor=0;
+      draw(car);
+    });
+    return model;
+  }
+  return {bind,doors,draw,leaveTrack};
+})();

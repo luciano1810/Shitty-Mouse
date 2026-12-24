@@ -85,43 +85,15 @@ const RoadCuts=(()=>{
       const u=(col-1)*s.r*.62,v=(row-1)*s.half*.56;
       const sx=s.r*(beam?.72:.58+.08*(i%2)),sy=beam?.38:.48,sz=s.half*(beam?.32:.62);
       const wx=s.x+u*dx-v*dz,wz=s.z+u*dz+v*dx,wy=y-(beam?.58:.27);
-      parts.push({x:wx,y:wy,z:wz,yaw:-Math.atan2(dz,dx),tilt:0,pitch:0,row,sx,sz,
-        t:-.055*(i%4),vy:-.45-.35*(i%3),
+      parts.push({x:wx,y:wy,z:wz,yaw:-Math.atan2(dz,dx),roll:0,pitch:0,row,w:sx,d:sz,h:sy,
+        delay:.055*(i%4),age:0,vy:-.45-.35*(i%3),
         vx:(u*.24+(noise(i,wx)-.5)*1.4)*dx-(v*.22)*dz,
         vz:(u*.24+(noise(i,wz)-.5)*1.4)*dz+(v*.22)*dx,
         spin:(i%2?1:-1)*(.62+.17*i),pitchSpin:(.42+.11*(i%4))*(col-1||.6),
-        thick:sy,fromRat,primary:i===4,spanR:s.r,landed:false,settle:0});
+        fromRat,primary:i===4,spanR:s.r});
     }
     return parts;
   }
-  function advance(f,dt,isSea,ground,land){
-    f.t+=dt;
-    if(f.t<=0)return true;
-    if(f.landed){
-      if(f.sea){
-        f.y-=dt*2.8;
-        return f.y>=-3.5;
-      }
-      f.settle-=dt;
-      if(f.settle<.65)f.y-=dt*.55;
-      return f.settle>0;
-    }
-    f.vy-=12.4*dt;
-    f.x+=f.vx*dt;f.y+=f.vy*dt;f.z+=f.vz*dt;
-    f.tilt+=dt*f.spin;f.pitch+=dt*f.pitchSpin;
-    const sea=isSea(f.x,f.z),y=sea?-.12:ground(f.x,f.z);
-    if(f.y<=y+f.thick*.36&&f.vy<0){
-      f.landed=true;
-      f.sea=sea;
-      if(!sea){
-        f.y=y+f.thick*.36+.04;
-        f.vy=0;f.vx*=.22;f.vz*=.22;f.settle=4.8;
-      }
-      land(f,y);
-      return true;
-    }
-    return f.y>=-4&&f.t<=3.6;
-  }
   function reset(){sites.length=0;revision++;}
-  return {sites,near,reset,get revision(){return revision;},capacity,insert,crater,craterAt,height,gap,inside,settle,slabs,advance,distance,profile,smooth,noise};
+  return {sites,near,reset,get revision(){return revision;},capacity,insert,crater,craterAt,height,gap,inside,settle,slabs,distance,profile,smooth,noise};
 })();

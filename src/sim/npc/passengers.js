@@ -2,7 +2,8 @@
    都不改变这个归属。步行路线从下车的门延伸到下次候车的位置。 */
 function railPassengers(queries){
   'use strict';
-  const {entry,world,held,routine,say,canTransfer}=queries;
+  const {world}=RailTrain;
+  const {entry,held,routine,say,canTransfer}=queries;
   const {carFloor}=RailSection.carriage;
   const {islandSpan}=RailSection.station;
   const pi=Math.PI, clamp=x=>Math.max(0,Math.min(1,x));

@@ -207,7 +207,13 @@
         g.position.set(cp.x,cp.y+RailSection.carriage.carOrigin,cp.z);
         g.rotation.set(0,-Math.atan2(cp.dz,cp.dx),0,'YXZ');
       });
-      const mockTrain={line:rail,dir:dirSign,s:testS,speed:14.2,cars};
+      const carsInService=cars.map(g=>{
+        const car=TrainModels.bind(g,g.name);
+        Object.assign(car.position,{x:g.position.x,y:g.position.y,z:g.position.z});
+        car.rotation.y=g.rotation.y;
+        return car;
+      });
+      const mockTrain={line:rail,dir:dirSign,s:testS,speed:14.2,cars:carsInService};
       const faultInfo={line:rail,d:testS,lane:laneSign,p:{...p0,y:p0.y+.068},entrySpeed:14.2};
       const startY=cars[0].position.y;
       const c3=Evidence.begin('drop','轨道污迹');

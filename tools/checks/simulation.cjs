@@ -82,6 +82,57 @@ function simulate(){
   const next=start();
   RailTrain.advance(next,0,0,service.fault(line),true,platform,0);
   assert.ok(next.open&&!G.items[0].broken&&G.t===0);
+
+  // Two trains traverse the same location, once with a recoverable skid and once
+  // with a broken rail. Only an axle crossing can start a skid, even off camera.
+  line.at=(s,v)=>({x:s,y:s*.05,z:v,dx:1,dz:0});
+  const {lane,location}=railRightOfWay(null,[],()=>clock.elapsed);
+  for(const severe of [false,true]){
+    const score={slips:0,recovered:0},stains=[],slides=[];
+    let now=0;
+    const skids=railSkids({clock:()=>now,stains,slides,score,hold:service.hold,lanes:[-1,1],lane,location,
+      causeOf:p=>p,onSlip(){},onRecover(){},onDerail:a=>service.suspend(a.train.line,now)});
+    const t={line,leg:next.leg,dir:1,prevS:47,s:47.5,cars:[0,1,2].map(i=>RailTrain.car('car'+i,{}))};
+    const d=58,offset=RailSection.pathOffset(t,d),dt=1/30;
+    for(let i=0;i<skids.limit;i++)skids.drop({track:line,offset},{},d);
+    assert.equal(service.hold(line),false);
+    RailTrain.place(t);
+    skids.slideTrains([t],dt);
+    assert.equal(score.slips,0,'nose over stain, front wheel still short');
+    const random=Math.random;
+    Math.random=()=>severe?.1:.9;
+    t.prevS=t.s;t.s+=1;
+    RailTrain.place(t);
+    skids.slideTrains([t],dt);
+    Math.random=random;
+    assert.equal(score.slips,1);
+    assert.equal(stains.length,0);
+    assert.equal(service.hold(line),false);
+    for(let i=0;i<30;i++){
+      now+=dt;
+      t.prevS=t.s;t.s+=.4;
+      RailTrain.place(t);
+      skids.slideTrains([t],dt);
+      if(i===10){
+        const car=t.cars[0],p=RailTrain.world(car,2,.6,0);
+        assert.ok(car.position.z>offset&&p.y>car.position.y+.65,'sway and grade before any draw');
+      }
+    }
+    assert.equal(score.recovered,severe?0:1);
+    assert.equal(service.hold(line),severe);
+  }
+  // A slab spanning a crater lands on the rim. An equally high, narrower
+  // fragment reaches the bottom. Both land exactly once.
+  let impacts=0;
+  const advance=fallingPanels({gravity:12,sea:()=>false,ground:x=>Math.abs(x)<1?-.9:0,
+    duration:()=>3,land(){impacts++;}});
+  for(const w of [4,.7]){
+    const slab={x:0,y:3,z:0,w,h:.4,d:1,age:0,delay:0,vx:0,vy:0,vz:0,
+      yaw:0,roll:0,pitch:0,spin:0,pitchSpin:0};
+    for(let i=0;i<60;i++)advance(slab,1/30);
+    assert.ok(Math.abs(slab.y-(w>2?.2:-.7))<1e-6);
+  }
+  assert.equal(impacts,2);
 }
 vm.runInContext('('+simulate.toString()+')()',context,{filename:'simulation'});
 console.log('PASS standalone simulation, frame clocks, suspended rail service, evacuation and restart');

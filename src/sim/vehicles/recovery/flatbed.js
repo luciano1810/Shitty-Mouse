@@ -64,13 +64,13 @@ const Flatbed = (() => {
     const angle=sk?sk.curYaw:0;
     const truck={...jobWorld(j,lx,lz),yaw:j.yaw+angle,lx,lz,angle,roll:sk?sk.roll:0};
     const rough=RoadCuts.near(truck.x,truck.z,bed.reach-bed.rear);
-    VehicleSupport.fit(truck,rough?footprint():wheels,j.surface);
-    truck.center=VehicleSupport.point(truck,0,0,TRUCK_SPEC.centerZ);
+    RigidSupport.fit(truck,rough?footprint():wheels,j.surface);
+    truck.center=RigidSupport.point(truck,0,0,TRUCK_SPEC.centerZ);
     truck.center.yaw=truck.yaw;
 
     const {loadT,leaveT}=flatbedWindow(j);
     const unfold=sk?0:ease(t-loadT+1)*ease(leaveT-t);
-    const hinge=VehicleSupport.point(truck,0,bed.top,bed.rear);
+    const hinge=RigidSupport.point(truck,0,bed.top,bed.rear);
     const run=.9+(bed.reach-.9)*unfold;
     const s=Math.sin(truck.yaw),c=Math.cos(truck.yaw);
     // 同一块硬板沿铰链落下，接触到第一处坑沿就停止。板底厚度在足端收成楔形。

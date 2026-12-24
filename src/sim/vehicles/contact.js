@@ -59,18 +59,18 @@ function vehicleContacts(unit,now,playerActor,playerBody){
     const {len,wid,roof}=mesh;
     let y=p.y,local;
     if(!p.slope&&!p.roll){
-      const {lx,lz}=VehicleSupport.local(p,x,y,z);
+      const {lx,lz}=RigidSupport.local(p,x,y,z);
       const h=carSurfaceHeight(kind,len,wid,roof,scale,lx,lz,exploded);
       return {lx,lz,h,y:y+h};
     }
     for(let i=0;i<4;i++){
-      local=VehicleSupport.local(p,x,y,z);
+      local=RigidSupport.local(p,x,y,z);
       const h=carSurfaceHeight(kind,len,wid,roof,scale,local.lx,local.lz,exploded);
-      const top=VehicleSupport.top(p,x,z,h);
+      const top=RigidSupport.top(p,x,z,h);
       if(Math.abs(y-top)<.0001)return {...local,y:top,h};
       y=top;
     }
-    return {...VehicleSupport.local(p,x,y,z),y};
+    return {...RigidSupport.local(p,x,y,z),y};
   }
   function carWheelSpec(wid,len,wheel,scale=1){
     if(wheel)return {axles:wheel.axles,R:wheel.R*scale,tire:wheel.tire*scale,track:wheel.track*scale,scale};

@@ -149,7 +149,7 @@ const TrafficContact=(()=>{
     if(!body && (car.grace>0 || car.speed<.3)) return false;
     const surface=a=>a===rat?WorldManager.playerBase():NpcSafety.heightAt(a);
     const pose=VehicleSupport.road(car);
-    const level=a=>VehicleSupport.top(pose,a.x/TILE,a.y/TILE,0);
+    const level=a=>RigidSupport.top(pose,a.x/TILE,a.y/TILE,0);
     // 玩家在高架桥面时，地面车辆仍需正常处理地面屎堆与地面行人/猫碰撞，不再整体跳过。
     if(!body && !(car.highway && rat.deck) && Math.abs(car.y-surface(rat))>1.3 && car.y>1.2 && !G.poops.some(p=>
       p.deckY!=null && Math.abs(car.y-p.deckY)<.46 && Math.abs(car.x-p.x/TILE)<6 && Math.abs(car.z-p.y/TILE)<6))return false;

@@ -32,7 +32,7 @@ const RecoveryLoad=(()=>{
     const p=car.tow??=connect(car);
     const {from,stop,bottom,floor}=p;
     const a=p.align=max(progress,p.align),truck=j.truck;
-    const dest=VehicleSupport.point(truck,0,bed.top-bottom,stop);
+    const dest=RigidSupport.point(truck,0,bed.top-bottom,stop);
     if(a===1){
       p.x=dest.x;p.y=dest.y;p.z=dest.z;
       p.yaw=truck.yaw;p.slope=truck.slope;p.roll=truck.roll;
@@ -48,7 +48,7 @@ const RecoveryLoad=(()=>{
   }
   function fit(j,p,floor){
     const truck=j.truck;
-    if(!truck)return VehicleSupport.fit(p,floor,j.surface,.42);
+    if(!truck)return RigidSupport.fit(p,floor,j.surface,.42);
     const {hinge,run,drop}=truck.ramp;
     const s=sin(truck.yaw),c=cos(truck.yaw);
     function height(x,z){
@@ -56,9 +56,9 @@ const RecoveryLoad=(()=>{
       const dx=x-hinge.x,dz=z-hinge.z;
       const side=dx*c-dz*s,d=dx*s+dz*c;
       if(Math.abs(side)>bed.half||d< -run||d>(bed.front-bed.rear)*cos(truck.slope))return ground;
-      return max(ground,d<0?hinge.y+drop*d/run+side*sin(truck.roll):VehicleSupport.top(truck,x,z,bed.top));
+      return max(ground,d<0?hinge.y+drop*d/run+side*sin(truck.roll):RigidSupport.top(truck,x,z,bed.top));
     }
-    VehicleSupport.fit(p,floor,height,.55);
+    RigidSupport.fit(p,floor,height,.55);
   }
   // 绑带松开后车体留在失稳处，由车板或地面继续提供支撑。板车滑出后才开始下落。
   function release(j,car,dt){
