@@ -19,6 +19,6 @@ const CatQueries={
   alert:()=>sfx.warn(),missedDoor:()=>sfx.catHit(),noise:addNoise
 };
 const CITYCATS=catTerritories(CATPLACES,CITY3D.site,CatQueries);
-const METRO_CATS=stationCats(CITYCATS,BAYRAIL,VehicleFrame,CatQueries);
+const METRO_CATS=stationCats(CITYCATS,BAYRAIL,CatQueries);
 const TRANSIT_CATS=bridgeCats(CITYCATS,METRO_CATS,CatQueries,BridgeCatModels);
 const {updateCat,checkCatch}=catHunt(CITYCATS,CatQueries);

@@ -1,6 +1,6 @@
 /* 站内追击沿实际脚印穿越转角、扶手和轿门。静止面使用世界坐标，
    列车和直梯保存相对位置，关门时仍在外面的猫只能留在原地。 */
-function stationCats(territory,rail,frame,query){
+function stationCats(territory,rail,query){
   'use strict';
   const cats=new Set();
   let run=null,last=null;
@@ -24,15 +24,12 @@ function stationCats(territory,rail,frame,query){
   function mark(z,x=rat.x,y=rat.y,h=z.y){
     const p={x,y,h,mode:z.mode,key:z.key,u:z.u,v:z.v,
       car:z.car||null,train:z.train||null,lift:z.lift||null,onTrack:z.onTrack};
-    if(p.car){
-      const offset=frame.local(p.car,x/TILE,h,y/TILE);
-      p.local={x:offset.x,y:offset.y,z:offset.z};
-    }
+    if(p.car)p.local=RailTrain.local(p.car,x/TILE,h,y/TILE,{});
     return p;
   }
   function world(p){
     if(p.car){
-      const local=frame.world(p.car,p.local.x,p.local.y,p.local.z);
+      const local=RailTrain.world(p.car,p.local.x,p.local.y,p.local.z);
       p.x=local.x*TILE;p.y=local.z*TILE;p.h=local.y;
     }else if(p.lift)p.h=p.lift.y;
     return p;
