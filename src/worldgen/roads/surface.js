@@ -184,14 +184,15 @@ const RoadSurface = (() => {
   function rectFace(x0,z0,x1,z1){
     return {x0,x1,z0,z1,planes:[1,0,-x0,-1,0,x1,0,1,-z0,0,-1,z1]};
   }
-  function indexFace(face,kind,owner,a,b,h=0,overlay=false){
+  function indexFace(face,kind,owner,a,b,h,overlay=false){
     if(face.planes.length<9)return;
     face.owner=owner;face.kind=kind;face.a=a;face.b=b;face.h=h;
     const pad=kind===CAR ? .75 : 0;
     for(let z=Math.floor((face.z0-pad)/8);z<=Math.floor((face.z1+pad)/8);z++)
       for(let x=Math.floor((face.x0-pad)/8);x<=Math.floor((face.x1+pad)/8);x++){
         const key=x+z*2048;
-        if(kind===RESERVED){
+        // 只裁掉旧车道的区域保留实铺高度。明确给出 null 才表示轨道洞口等无地面区域。
+        if(kind===RESERVED&&h!==undefined){
           let holes=cutouts.get(key);
           if(!holes){holes=[];cutouts.set(key,holes);}
           holes.push(face);

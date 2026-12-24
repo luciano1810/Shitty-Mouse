@@ -180,7 +180,7 @@ function districtVenues(city,screens,sewerHoles,{addProp,px,isRoad,openSpot}){
     const ws=city.worksite;
     if(ws){
       // 与机械、工人路线和材料垛采用同一局部测绘平面。进场坡道及两条黄线之间留空。
-      const wetPt=px(...ws.world(97.9,406.5));
+      const wetPt=px(...ws.world(97.7,404.1));
       addProp({kind:'wetConcrete',propType:null,district:'industrial',x:wetPt.x,y:wetPt.y,label:'在湿水泥地印永久鼠签名',cool:0,signed:false,mesh:DistrictModels.makeWetConcreteMesh()});
       const pottyPt=px(...ws.world(114.55,401.35));
       addProp({kind:'portaPotty',district:'industrial',x:pottyPt.x,y:pottyPt.y,label:'撞翻工地蓝色移动厕所',cool:0,tippedUntil:0,mesh:DistrictModels.makePortaPottyMesh()});

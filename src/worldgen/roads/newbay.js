@@ -12,6 +12,7 @@ const newBayRoads=(()=>{
     if(z<233)return x>=garageLeft&&x<garageRight;
     return x>=613&&x<643&&z<249;
   }
+  const plazaY=.038;
   const pavingAreas=[
     [577,187,658,203],[577,239,658,247],
     [577,203,585,239],[654,203,658,213.8],[654,219.2,658,239],
@@ -128,6 +129,6 @@ const newBayRoads=(()=>{
     if(!underground&&!ramp(x,z))return null;
     return grade(x,z);
   }
-  return {basement,underground,pavingAreas,paving,walks,site,plaza,replaced,noFoot,customers,routes,portals,cover,grade,network,parked,ground,project,ramp};
+  return {basement,underground,plazaY,pavingAreas,paving,walks,site,plaza,replaced,noFoot,customers,routes,portals,cover,grade,network,parked,ground,project,ramp};
 })();
 if(typeof module!=='undefined')module.exports=newBayRoads;

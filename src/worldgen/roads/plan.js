@@ -663,7 +663,7 @@ function roadPlan(city,stats,surface){
     const cut=city.railCut;
     if(cut)indexFace(rectFace(cut.x0,cut.z0,cut.x1,cut.z1),RESERVED,-1,null,null,null);
     if(city.site)for(const [l,t,r,b] of newBayRoads.cover)
-      indexFace(rectFace(l,t,r,b),RESERVED,-1,null,null,.013);
+      indexFace(rectFace(l,t,r,b),RESERVED,-1);
     for(const hole of city.stationCuts||[])if(hole.points?.length===4)
       indexFace(footprint(hole.points.map(([x,z])=>({x,z}))),RESERVED,-1,null,null,null);
   }

@@ -889,7 +889,7 @@ function buildBase(){
       const quad=[[l,y,t],[l,y,b],[r,y,b],[r,y,t]];
       plaza.quad(...quad,[0,1,0],quad.flatMap(([x,,z])=>[x/12,-z/12]),[1,1,1]);
     }
-    for(const [l,t,r,b] of newBayRoads.pavingAreas)patch(l,t,r,b,.038);
+    for(const [l,t,r,b] of newBayRoads.pavingAreas)patch(l,t,r,b,newBayRoads.plazaY);
     // The recessed sills sit just below the inner gallery floor.
     for(const {w,cx,cz,nz} of newBayArcades){
       const half=(w-3.26)/2,z=cz-nz*1.43;

@@ -426,6 +426,7 @@ const DistrictModels = (() => {
       box(0x6f757c,-.38,.12,.35,.2,.05,.2);
       box(0x6f757c,.35,.12,-.35,.2,.05,.2);
     });
+    statue.position.y=.08;
     statue.visible=false;
     g.statue=statue;g.add(slab,statue);
     return g;

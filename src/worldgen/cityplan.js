@@ -430,7 +430,7 @@ function createCityPlan(region, deeds, lotsSource, planning){
   function walkHeightAt(x,y) {
     if(region&&x>544&&x<675&&y>142&&y<269){
       if(newBayRoads.ramp(x,y))return newBayRoads.grade(x,y)??.013;
-      if(!surfaces?.streets.pavingReady()&&newBayRoads.paving(x,y))return .038;
+      if(!surfaces?.streets.pavingReady()&&newBayRoads.paving(x,y))return newBayRoads.plazaY;
     }
     if(region){
       for(const p of region.ports)if(Math.abs(x-p.x)<=p.half&&y>=p.land&&y<=p.z)
