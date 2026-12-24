@@ -1053,8 +1053,9 @@ public:
         backend->begin(get_world_3d()->get_scenario());
         auto scripts=FileAccess::get_file_as_string("res://runtime/scripts.lst").split("\n",false);
         if(diagnostics){
-            for(const String file:{"runtime/rail_inspect.js","runtime/diagnostics.js"})
-                if(FileAccess::file_exists("res://"+file))scripts.append(file);
+            const String list="res://tests/harness/scripts.lst";
+            if(!FileAccess::file_exists(list)){problem="Missing editor scripts: "+list;return {};}
+            scripts.append_array(FileAccess::get_file_as_string(list).split("\n",false));
         }
 #ifdef TIDE_PORTABLE
         if(!host.open()){problem="Missing or unusable engine directory for TideRuntime";return {};}

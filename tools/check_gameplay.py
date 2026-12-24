@@ -59,7 +59,7 @@ def main():
             "  Tide.crewAt = car => jobs.find(j=>j.cars.includes(car))?.worker;\n"+hook))
         # Exercise a full public route with cat movement enabled. The regular
         # editor route helper steps the rail world in isolation from the normal game clock.
-        route = (src / "runtime/rail_inspect.js").read_text()
+        route = (src / "tests/harness/rail_inspect.js").read_text()
         anchor = "update(dt);ticks++;"
         if route.count(anchor) != 1:
             raise SystemExit("rail_inspect.js step hook changed")

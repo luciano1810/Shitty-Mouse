@@ -30,10 +30,11 @@ def main():
         cfg.write_text(cfg.read_text().replace('config/custom_user_dir_name="Tide Bay/Shitty Mouse"',
                                                'config/custom_user_dir_name="'+dest.name+'"'))
         (dest / 'tools').mkdir()
+        shutil.copy2(src / 'tests/harness/diagnostics.js', dest / 'tools/diagnostics.js')
         for name in ['gameplay_checks.gd', 'island_checks.gd', 'ground_checks.js', 'island_checks.js', 'flight_checks.js']:
             shutil.copy2(src / 'tools' / name, dest / 'tools' / name)
         with (dest / 'runtime/scripts.lst').open('a') as manifest:
-            manifest.write('\nruntime/diagnostics.js\ntools/ground_checks.js\ntools/island_checks.js\ntools/flight_checks.js\n')
+            manifest.write('\ntools/diagnostics.js\ntools/ground_checks.js\ntools/island_checks.js\ntools/flight_checks.js\n')
         if args.film and args.capture:
             # The editor uses a dummy driver. Replay each frame's original
             # commands through native/sound.cpp to render clock-locked audio.

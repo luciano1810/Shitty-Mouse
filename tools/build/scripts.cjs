@@ -7,7 +7,6 @@ const path = require('node:path');
 const {createHash} = require('node:crypto');
 const root = path.resolve(__dirname,'../..');
 const manifestPath = path.join(__dirname,'manifest.json');
-const listPath = path.join(root,'runtime/scripts.lst');
 const read = () => JSON.parse(fs.readFileSync(manifestPath,'utf8'));
 const requireOk = (condition, reason) => { if (!condition) throw new Error(reason); };
 const all = m => [...m.scripts,...m.diagnostics];
@@ -146,13 +145,13 @@ function check({sync=false,refresh=false}={}) {
   for (const file of ['game','runtime','src','vendor','tests/harness'].flatMap(discover)) {
     requireOk(declared.has(file),'Unregistered script '+file);
   }
-  const list=m.scripts.map(r=>r.path+'\n').join('');
-  if (sync) {
-    fs.writeFileSync(manifestPath,format(m));
-    fs.writeFileSync(listPath,list);
-  } else {
-    requireOk(fs.readFileSync(listPath,'utf8').replace(/\r\n/g,'\n')===list,'Stale runtime/scripts.lst');
+  for (const [file,records] of [['runtime/scripts.lst',m.scripts],['tests/harness/scripts.lst',m.diagnostics]]) {
+    const list = records.map(r=>r.path+'\n').join('');
+    const output = path.join(root,file);
+    if (sync) fs.writeFileSync(output,list);
+    else requireOk(fs.readFileSync(output,'utf8').replace(/\r\n/g,'\n')===list,'Stale '+file);
   }
+  if (sync) fs.writeFileSync(manifestPath,format(m));
   return m;
 }
 if (require.main===module) {

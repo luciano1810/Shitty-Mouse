@@ -59,7 +59,7 @@ cp "$root/main.tscn" "$root/world_overlay.tscn" "$project/"
 cp "$root"/bin/tide.gdextension* "$lib" "$project/bin/"
 for file in "$root"/runtime/*; do
     case "$file" in
-        */verify.gd|*/verify.gd.uid|*/diagnostics.js|*/rail_inspect.js) continue ;;
+        */verify.gd|*/verify.gd.uid) continue ;;
         *.gd|*.gd.uid|*.lst|*.js|*.ogg|*.ogg.import) cp "$file" "$project/runtime/" ;;
     esac
 done
