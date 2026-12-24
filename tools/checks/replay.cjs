@@ -33,9 +33,11 @@ function open(root, seed = 73591, prefs = {}, trace = false, isolateGraphics = f
     if (isolateGraphics && /\/(three\.min|fx3d|fx)\.js$/.test(file))
       code = code.replace(/\bMath\.random\b/g,'__artRandom');
     if (trace && !file.endsWith('three.min.js')) {
-      // 主循环的 update/draw/hud 与各模块内部的同名方法分开。角色更新可在工厂内声明。
-      code = code.replace(/^(?:function (?:update|draw|hud)|[ \t]*function (?:updateNPCs|updateOwner|moveRat|updateFall|ratSmashCheck|updateCat|updateGut|updateEvents|checkCatch|updatePoops))\([^)]*\)\s*\{/gm,
-        (m) => m+'__trace("'+m.match(/function (\w+)/)[1]+'",arguments[0]);');
+      // 旧轨迹包含模拟、户外声场和厂区三次 update。按文件和入口定位，避免缩进或同名方法干扰。
+      const step=/^(?:game\/(?:update|audio-world|cityworks3d)|src\/(?:app\/update|audio\/world|render\/works))\.js$/.test(file);
+      const record=m=>m+'__trace("'+m.match(/function (\w+)/)[1]+'",arguments[0]);';
+      if(step)code=code.replace(/^[ \t]*function update\([^)]*\)\s*\{/m,record);
+      code=code.replace(/^(?:function (?:draw|hud)|[ \t]*function (?:updateNPCs|updateOwner|moveRat|updateFall|ratSmashCheck|updateCat|updateGut|updateEvents|checkCatch|updatePoops))\([^)]*\)\s*\{/gm,record);
     }
     run(code, file);
     if (!index) {
