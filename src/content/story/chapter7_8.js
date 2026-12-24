@@ -305,7 +305,7 @@ function createChapter78PortCape(services){
     if(ch7Count()>=2&&activeStage<2){
       activeStage=2;
       TideStory.state.chapter=Math.max(TideStory.state.chapter,8);
-      TideStory.pushNews('第 8 章 · 清岬湿地惊现绝迹「黄金水鼠」？','乘蓝线「中央线」或绿线「南北线」至【青岬站】，前往清岬湿地公园观鸟观测点，借生态认证摇身变国宝！',7.4);
+      TideStory.pushNews('第 8 章 · 清岬湿地惊现绝迹「黄金水鼠」？',StoryRoutes.trips.cape.text+'，前往湿地公园观鸟观测点，借生态认证摇身变国宝！',7.4);
     }
     return true;
   }
@@ -332,14 +332,14 @@ function createChapter78PortCape(services){
       {
         TideStory.onAction('hotpotSpill',mx*T,mz*T,0,{});
         TideStory.state.chapter=Math.max(TideStory.state.chapter,9);
-        TideStory.pushNews('第 9 章 · 潮湾保险雇退役防暴坦克封锁白帆岛！','请乘红线「海湾线」至【白帆站】，先闯海风美术馆 F2 在五百万空白画布上艺术封神，再让防暴坦克踩屎漂移！',7.8);
+        TideStory.pushNews('第 9 章 · 潮湾保险雇退役防暴坦克封锁白帆岛！',StoryRoutes.trips.sail.text+'，突破封锁，闯进白帆之门董事会！',7.8);
       }
       for(const a of roomStage.actors){
         if(!a||a.dead)continue;
         a.state='slip';a.slipT=2.4;
         a.bubble={txt:a.name==='潮湾保险副总'?'忍无可忍！我自费雇退役防暴坦克去白帆岛清场！！':'直播全拍下来了！保险副总把火锅扣局长头上了！！',life:4.6,max:4.6};
       }
-      UI3.toast('直播互殴引爆全城！保险公司雇退役坦克奔赴白帆岛！乘红线去白帆站！','good',5.0);
+      UI3.toast('直播互殴引爆全城！'+StoryRoutes.trips.sail.text+'！','good',5.0);
     }
     return true;
   }

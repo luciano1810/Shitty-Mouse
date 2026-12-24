@@ -470,6 +470,7 @@ src/sim/vehicles/train-contacts.js
 src/sim/transit/rail/skids.js
 src/render/transit/rail/track.js
 src/app/transit/rail/structures.js
+src/sim/transit/rail/directions.js
 src/app/transit/rail/track.js
 src/sim/vehicles/carriage.js
 src/sim/npc/fall.js
@@ -499,6 +500,7 @@ src/app/npc/cats/rail.js
 src/app/transit/rail/movement.js
 src/render/transit/rail/camera.js
 src/render/transit/rail/lights.js
+src/app/transit/rail/guide.js
 src/app/transit/rail/service.js
 game/citybay3d.js
 src/app/buildings/fall.js

@@ -1,6 +1,6 @@
 // 港口就是帆影汇的一楼。客运设施复用室内平面里的物件和损坏记录，
 // 在海侧只延伸门楣的雨篷，不另建候船楼、站前广场或与室内重叠的地板。
-function ferryGate({view,ruined,open,rail,arcade,glasshouse,world,place,waypoint}){
+function ferryGate({view,ruined,open,rail,guide,arcade,glasshouse,world,place,waypoint}){
   const services=new WeakMap();
   let root,board,refresh=0,restAt=-Infinity,rested=null;
   const labels={ticket:'查看客轮航线',check:'查询登船口',rail:'查询轨道换乘',wait:'在候船厅歇脚'};
@@ -101,14 +101,20 @@ function ferryGate({view,ruined,open,rail,arcade,glasshouse,world,place,waypoint
   }
   // The lift lobby, three kiosks and the garden monitors use the same
   // station service as the platform display, including the A-line turnback.
-  function trainText(ref){
-    const stop=ref.line.stations.find(s=>s.hubId==='marina');
-    const trip=rail.departure(stop,ref.owner.railDir);
-    return trip?trip.label+'。':ref.line.code+' '+ref.dest+'方向暂停服务。';
-  }
   function use(t){
     const ref=t?.ref,m=TIDE_MARINA_FORM;
     if(!currentServices()?.includes(ref)||!target(ref))return '';
+    let trainText='';
+    if(ref.action==='rail'||ref.action==='departure'){
+      if(!guide.marinaOpen())return guide.marina();
+      if(ref.line){
+        const stop=ref.line.stations.find(s=>s.hubId==='marina');
+        const trip=rail.departure(stop,ref.owner.railDir);
+        if(!trip)return '该方向暂停服务。';
+        if(trip.blocked)return ref.line.name+'本局停运。'+guide.marina();
+        trainText=trip.label+'。';
+      }
+    }
     switch(ref.action){
       case 'ticket':
         return '帆影码头 → '+TIDE_SITE.ports[1].name+'。在旁边的 02 柜台查询登船口。';
@@ -120,19 +126,17 @@ function ferryGate({view,ruined,open,rail,arcade,glasshouse,world,place,waypoint
       }
       case 'rail':{
         const level=G.inBuilding.level;
-        if(!rail.marinaBridgeOpen())return '轨道站厅暂停开放，请留意站内指引。';
         waypoint(m.axis,m.y0+.5,'帆影汇 · 轨道站厅',m.id,level,
           level===0?{x:m.axis,y:614.8,name:'帆影码头站 · 站厅电梯'}:null);
-        if(ref.line)return trainText(ref)+'北侧进站。';
-        return level===2?'沿北侧站厅进站。海湾线往主城或清岬岛，机场快线直达白帆机场。':
-          '向北沿商场中轴直达站厅，乘电梯换乘海湾线或机场快线。';
+        if(ref.line)return trainText+'北侧进站。';
+        return guide.marina();
       }
       case 'arrival':
         waypoint(m.axis,m.y0+.6,'帆影汇 · 候船厅入口',m.id,0);
         return '沿绿色线往南，通过中庭到 01 号柜台。';
       case 'departure':
         waypoint(m.axis,614.8,'帆影码头站 · 轨道电梯',m.id,0);
-        return trainText(ref)+'往北乘轨道电梯。';
+        return trainText+'往北乘轨道电梯。';
       case 'guide':
         return '1F 地铁与轮渡　 2F 购物廊　 3F 轨道站厅和餐饮　 4F 列车花园　 5F 航务会议';
       case 'biscuit':return arcade.food();

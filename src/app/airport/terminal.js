@@ -22,7 +22,7 @@ const TIDE_AIRPORT={
     session:AirportSession,ruined:CITYBREACH.ruined,facility:TIDE_TERMINAL.facility,deck:TIDE_DECK,
     luggage:Luggage,available:TIDE_STRUCTURE.available,inside:TerminalFrame.inside,
     loose:TideDynamics.airportLoose,seated:()=>Casebook.event('seated'),
-    refill,eatIngredient,feedGut,addNoise,
+    refill,eatIngredient,feedGut,addNoise,transfer:RailGuide.airport,
     water(o){
       const base=CITYGAME.floorBaseY();
       WRECK3.plume({x:o.x+o.w/2,y:base+.692,z:o.y+o.h/2,base,scope:WorldManager.layer()},'water',.941,.72);

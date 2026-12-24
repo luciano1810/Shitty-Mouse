@@ -14,8 +14,8 @@ function createChapter910SailFinale(services){
   };
   const TANK_SPOT={x:1197,z:327,name:'星岸中心门前 · 退役防暴坦克'};
   const FINALES=[
-    {id:'marina',  x:1289.5,z:636,name:'帆影码头 · 潮声号客轮（红线→帆影码头站）',short:'禁地A · 帆影码头潮声号'},
-    {id:'airport', x:1370,  z:574,name:'白帆机场 T1 客机（红线→白帆机场站）',     short:'禁地B · 白帆机场T1客机'},
+    {id:'marina',  x:1289.5,z:636,name:'帆影码头 · 潮声号客轮',short:'禁地A · 帆影码头潮声号'},
+    {id:'airport', x:1370,  z:574,name:'白帆机场 T1 客机',     short:'禁地B · 白帆机场T1客机'},
     {id:'plant',   x:1472,  z:143,name:'东北角核电站红按钮（白帆北岛主路）',       short:'禁地C · 核电站红按钮'}
   ];
 
@@ -260,9 +260,9 @@ function createChapter910SailFinale(services){
       TideStory.state.martialActive=true;
       TideStory.state.chapter=11;
       TideStory.onAction('buildingCollapse',mx*T,mz*T,0,{camera:true});
-      TideStory.pushNews('第 10 章 · 最终总攻：三大终极禁地全面拉响警报！','法务总监漏嘴自曝三大目标：【帆影码头潮声号】(红线→帆影码头站)、【白帆机场 T1】(红线→白帆机场站)、【东北角核电站红按钮】！任选其一终结这笔五十块理赔案！',9.0);
+      TideStory.pushNews('第 10 章 · 最终总攻：终极禁地全面拉响警报！','法务总监漏嘴！任选一处终结这笔五十块理赔案。'+StoryRoutes.finaleHint(),9.0);
     }
-    UI3.toast('最终章开启！任选三大禁地总攻：帆影码头 / 白帆机场 T1 / 东北角核电站！','good',5.5);
+    UI3.toast('最终章开启！任选禁地总攻：帆影码头 / '+(StoryRoutes.flightPossible()?'白帆机场 T1 / ':'')+'东北角核电站！','good',5.5);
     return true;
   }
 

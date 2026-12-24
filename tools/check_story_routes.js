@@ -78,4 +78,63 @@
   TideStory.state.chapter=3;
   advance();
   assert.equal(TideStory.state.interrupted.chapter,3);
+  reset();
+
+  const {hubs,lines}=CITY3D.stationIndex;
+  const suspend=id=>{
+    const l=lines.get(id);
+    BAYTRACK.stationFault(l,l.stations[0])(); // 修复设备，但停运保持到下一局
+  };
+  const hints=()=>[TideStory.mapNote().note,TideStory.storyJournal().story,...TideStory.questList().map(q=>q.desc)].join(' ');
+  const port=Chapter78PortCape.port;
+  Object.assign(TideStory.state,{chapter:7,revealed:true,ch3AdFlipped:true});
+  advance();
+  assert.match(hints(),/海湾线.*东埠港站/);
+  suspend('red');
+  assert.match(hints(),/沿地面前往东埠港/);
+  assert.doesNotMatch(hints(),/海湾线|红线/);
+  assert.ok(BAYTRACK.served(hubs.get('tide'))&&!BAYTRACK.served(hubs.get('docks')));
+  assert.match(RailGuide.airport(),/机场快线/);
+  assert.doesNotMatch(RailGuide.airport(),/海湾线/);
+  reset();
+
+  Object.assign(TideStory.state,{chapter:7,revealed:true,ch3AdFlipped:true});
+  advance();
+  for(const site of [port.crab,port.cryo]){
+    assert.ok(CITYGAME.enterBuilding(site.id,0));advance();
+    const target=Chapter78PortCape.activeMarker();
+    rat.x=target.x*TILE;rat.y=target.z*TILE;
+    assert.ok(Chapter78PortCape.use(Chapter78PortCape.offer()));
+    CITYGAME.leaveBuilding();advance();
+  }
+  assert.match(hints(),/换乘 B 中央线到青岬站/);
+  suspend('blue');
+  assert.match(hints(),/沿地面前往清岬湿地公园/);
+  assert.doesNotMatch(hints(),/南北线|中央线/);
+  assert.match(StoryRoutes.trips.central.text,/G 南北线到西关站，换乘 R 海湾线到海湾中央站/);
+  reset();
+
+  Object.assign(TideStory.state,{chapter:10,ch3AdFlipped:true});
+  Chapter910SailFinale.update(.016);
+  assert.match(hints(),/换乘 R 海湾线到白帆站/);
+  suspend('red');
+  assert.match(hints(),/沿地面前往白帆岛/);
+  assert.doesNotMatch(hints(),/海湾线|红线/);
+  reset();
+
+  TideStory.state.chapter=11;
+  const airport=()=>TideStory.questList().find(q=>q.id==='ch10_airport').desc;
+  assert.match(airport(),/海湾线到帆影码头站，换乘 A 机场快线到白帆机场站/);
+  assert.match(TideStory.mapNote().note,/换乘 A 机场快线/);
+  suspend('airport');
+  assert.match(airport(),/沿地面前往白帆机场/);
+  assert.doesNotMatch(hints(),/机场快线/);
+  assert.match(hints(),/海湾线到帆影码头站/);
+  assert.equal(RailGuide.board('marina'),'R');
+  reset();
+  assert.match(StoryRoutes.trips.airport.text,/换乘 A 机场快线/);
+  BAYRAIL.collapseHubEntry(hubs.get('mirror'));
+  assert.ok(!BAYTRACK.hold(line)&&ch.groundRoute()&&!BAYTRACK.served(hubs.get('mirror')));
+  assert.match(StoryRoutes.trips.central.text,/中央线 2 站到海湾中央站/);
+
 })();

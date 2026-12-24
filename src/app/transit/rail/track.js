@@ -13,7 +13,7 @@ const BAYTRACK=(function(){
   const service=RailService.interruptions();
   const {fault,hold}=service;
   const running=id=>!hold(CITY3D.stationIndex.lines.get(id));
-  const served=st=>CITY3D.stationIndex.hubOf(st).lines.some(running);
+  const directions=railDirections(CITY3D.stationIndex,running);
   const key=(l,side)=>l.id+':'+side;
   const display=trackDisplay(restores);
   const {hideItem}=display;
@@ -94,7 +94,7 @@ const BAYTRACK=(function(){
     faults.push(f);
     if(suspend(route)){
       CITY_NEWS.breaking(st.name+'站台设备受损，'+route.name+'本局停运',
-        '轨道运营临时中断，请乘客改乘地面交通',{topic:'rail',where:st.name});
+        '请乘客改乘其他线路或从地面前往目的地',{topic:'rail',where:st.name});
     }
     return ()=>{
       const i=faults.indexOf(f);
@@ -231,5 +231,5 @@ const BAYTRACK=(function(){
   }
   return {build,record,recordStructure,hideItem,breachEdge,collapseSpan,collapsePier,collapseStationTrack,addStationRuin,blastAt,gapAt,
     get clock(){return data.clock;},position,stair,walk,drop,
-    update,trainAt,hold,fault,running,served,stationFault,reset,stats,trackInfo,status};
+    update,trainAt,hold,fault,running,directions,served:directions.served,stationFault,reset,stats,trackInfo,status};
 })();

@@ -1,7 +1,17 @@
 // 可达性只引用本局的永久损毁记录。楼层缓存、临时关门和场景可见性均不代表目标已毁。
 const StoryRoutes=(()=>{
   const canVisit=site=>!CITYBREACH.ruined(site.id);
-  const {running}=BAYTRACK;
+  const {journey,entrance}=RailGuide;
+  const trips={
+    central:journey('market','central','海湾中央站北侧大屏'),
+    mirror:journey('central','mirror','镜湖文化区'),
+    press:journey('mirror','central','海湾中央站北侧大屏'),
+    docks:journey('central','docks','东埠港'),
+    cape:journey('docks','cape','清岬湿地公园'),
+    sail:journey('cape','sail','白帆岛'),
+    marina:journey('sail','marina','帆影码头'),
+    airport:journey('sail','airport','白帆机场 T1')
+  };
   const isCinema=b=>b.name==='星光影城'||b.use==='cinema';
   const screens=CITY3D.allBuildings.filter(isCinema).map(b=>({
     id:b.id,name:b.name,x:b.entrance.x,z:b.entrance.y-.5
@@ -15,6 +25,10 @@ const StoryRoutes=(()=>{
   function flightPossible(){
     return TIDE_RUNAWAY.active()||!CITYBREACH.ruined(TIDE_SITE.terminal.id)&&
       TIDE_T1.gates.some(g=>!TIDE_STRUCTURE.destroyed(g.id));
+  }
+  function finaleHint(){
+    const airport=flightPossible()?'，白帆机场 T1（'+trips.airport.brief+'）':'';
+    return '帆影码头潮声号（'+trips.marina.brief+'）'+airport+'，或沿白帆北岛主路前往核电站。';
   }
   function reserved(b){
     if(!b||TideStory.state.interrupted)return false;
@@ -45,5 +59,5 @@ const StoryRoutes=(()=>{
     }
     return null;
   }
-  return {blocked,reserved,flightPossible,canVisit,running,isCinema,cinema,outdoor,starlight};
+  return {blocked,reserved,flightPossible,finaleHint,canVisit,trips,entrance,isCinema,cinema,outdoor,starlight};
 })();

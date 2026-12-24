@@ -6,7 +6,7 @@ function createChapter2Arcade(services){
   const PI=Math.PI;
 
   const TEA={x:191.5,z:40.5};        // 山海茶铺南侧开阔广场（辟谣直播间）
-  const CINEMA=StoryRoutes.starlight;
+  const CINEMA=StoryRoutes.starlight,central=StoryRoutes.trips.central;
 
   // 唯一一段进区引导路径（逐点验证 100% 无建筑阻挡的主干道走廊 → 山海茶铺南侧广场）
   const PATH_TO_TEA=[[86.2,22.5],[135.0,22.5],[179.5,22.5],[179.5,39.5],[189.5,40.5]];
@@ -1164,7 +1164,7 @@ function createChapter2Arcade(services){
       ctx.font='900 68px sans-serif';
       ctx.fillStyle='#fff9eb';ctx.fillText('海湾新城 CBD',W-72,290);
       ctx.font='800 36px sans-serif';
-      ctx.fillStyle='#ffdf66';ctx.fillText('蓝线两站直达海湾中央站',W-72,380);
+      ctx.fillStyle='#ffdf66';ctx.fillText(central.brief,W-72,380,W*.6);
 
       // 触发后前 4.5 秒定格回放经典跃月剪影；之后跳进光束才会实时映出跃起剪影！
       const freezeReplay=(now-cinDoneAt)<4.5;
@@ -1174,11 +1174,11 @@ function createChapter2Arcade(services){
         drawLeapingRatSilhouette(ctx,W*0.5,332+Math.sin(now*6)*8,1.95,0.55,false);
       }
 
-      // 底部滚动红底紧急公关播报条：引导玩家坐蓝线去大闹海湾新城 CBD！
+      // 底部滚动红底紧急公关播报条：引导玩家坐地铁去大闹海湾新城 CBD！
       ctx.fillStyle='#c91e24';ctx.fillRect(0,664,W,92);
       ctx.fillStyle='#ffd24c';ctx.fillRect(0,660,W,5);
       ctx.font='900 42px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
-      const ticker='● 紧急公关插播：海湾中央站北侧 12 米大屏「八十万剪彩盛典」照常举办！乘蓝线【中央线】两站直达海湾新城 CBD · 铁港大厦 / 都会广场 / 南湾酒店同步盛典！    ';
+      const ticker='● 紧急公关插播：海湾中央站北侧 12 米大屏「八十万剪彩盛典」照常举办！'+central.text+' · 铁港大厦 / 都会广场 / 南湾酒店同步盛典！    ';
       const span=2960;
       const scroll=(now*170)%span;
       ctx.fillStyle='#fff9eb';
@@ -1216,9 +1216,9 @@ function createChapter2Arcade(services){
         ctx.fillStyle='#ffd24c';ctx.font='800 36px sans-serif';
         ctx.fillText('八十万剪彩 · 副总裁亲临',W-74,404);
 
-        drawSubtitleBar('「今夜月明无鼠——欢迎乘蓝线『中央线』两站赴海湾中央站见证八十万大屏剪彩！」');
+        drawSubtitleBar('「今夜月明无鼠——'+central.text+'，见证八十万大屏剪彩！」');
       }else if(scene===1){
-        // 第二幕：全景海湾新城 CBD 天际线 + 12 米大屏剪彩盛典 + 蓝线地铁直达路线！
+        // 第二幕：全景海湾新城 CBD 天际线 + 12 米大屏剪彩盛典 + 地铁直达路线！
         const sky=ctx.createLinearGradient(0,44,0,660);
         sky.addColorStop(0,'#0c2033');sky.addColorStop(1,'#1b425e');
         ctx.fillStyle=sky;ctx.fillRect(0,44,W,H-88);
@@ -1238,11 +1238,11 @@ function createChapter2Arcade(services){
         ctx.textAlign='center';ctx.textBaseline='middle';
         ctx.fillStyle='#fff9eb';ctx.font='900 72px sans-serif';ctx.fillText('海湾中央站 · 12 米大屏',W*0.5,232);
         ctx.fillStyle='#ffdf66';ctx.font='900 54px sans-serif';ctx.fillText('潮湾保险豪掷八十万 · 剪彩盛典',W*0.5,350);
-        // 蓝线地铁直达提示条
+        // 地铁直达提示条
         ctx.fillStyle='#196eb8';ctx.fillRect(410,486,1100,114);
         ctx.strokeStyle='#7cc8ff';ctx.lineWidth=5;ctx.strokeRect(410,486,1100,114);
         ctx.fillStyle='#ffffff';ctx.font='900 46px sans-serif';
-        ctx.fillText('蓝线「中央线」：骑楼站  →  两站直达海湾中央站！',W*0.5,544);
+        ctx.fillText(central.text,W*0.5,544,W-140);
 
         drawSubtitleBar('「下站狂欢：海湾中央站北侧 12 米大屏广场，副总裁携全城媒体现场剪彩！」');
       }else{
@@ -1265,7 +1265,7 @@ function createChapter2Arcade(services){
           ctx.fillStyle='#ffe68c';ctx.font='900 46px sans-serif';ctx.fillText(t2,cx+275,408);
           ctx.fillStyle='#a8d8d0';ctx.font='800 36px sans-serif';ctx.fillText(t3,cx+275,508);
         });
-        drawSubtitleBar('「从骑楼站乘蓝线两站直达海湾中央站，海湾新城三场零鼠患盛典同步开启！」');
+        drawSubtitleBar('「'+central.text+'，海湾新城三场零鼠患盛典同步开启！」');
       }
 
       // 实时光学投影：只有老鼠在光束内「跳起来」时，银幕上才会实时映出跃起黑鼠剪影！
@@ -1393,7 +1393,7 @@ function createChapter2Arcade(services){
       cinHallRoot=g;
     }
 
-    // 在真实红绒座椅上入座 6 位观影市民（闲聊 + 爆场对白全程自然引导玩家坐蓝线去大闹海湾新城 CBD！）
+    // 在真实红绒座椅上入座 6 位观影市民（闲聊 + 爆场对白全程自然引导玩家坐地铁去大闹海湾新城 CBD！）
     cinHallOwner={x:projX*T,y:projZ*T};
     {
       const seats=[];
@@ -1406,14 +1406,14 @@ function createChapter2Arcade(services){
       }
       const chatLines=[
         '片子里说潮湾保险砸八十万包了海湾中央站 12 米大屏搞剪彩呢！',
-        '看完电影从骑楼站坐蓝线「中央线」，两站就能直达海湾中央站看热闹！',
+        '看完电影去海湾中央站看剪彩，约吗？',
         '听说海湾新城铁港大厦路演、都会广场黄金防鼠展、南湾酒店婚宴都在同时办！',
         '这宣传片还在吹海湾新城零鼠患呢，待会儿去海湾中央站看看真假！'
       ];
       const panicLines=[
         '月亮上那是十米巨鼠！！刚才片子还在吹海湾新城零鼠患呢！！',
         '快去海湾中央站北侧 12 米大屏看热闹！八十万剪彩肯定要炸锅！！',
-        '从骑楼站坐蓝线「中央线」两站就到海湾中央站，铁港大厦和都会广场都在那！',
+        '铁港大厦和都会广场都在海湾中央站附近！',
         '爆米花全飞了！！潮湾保险副总这会儿还在海湾新城 12 米大屏下剪彩呢！'
       ];
       for(let i=0;i<seats.length;i++){
@@ -1453,7 +1453,7 @@ function createChapter2Arcade(services){
     if(cinHallOwner)EventNPCs.disrupt(cinHallOwner,'cinema');
     const cbdBarks=[
       '月亮上那是十米巨鼠！！快去海湾中央站北侧 12 米大屏看八十万剪彩炸锅！！',
-      '从骑楼站坐蓝线「中央线」两站就到海湾中央站，潮湾保险副总正剪彩呢！！',
+      central.text+'，潮湾保险副总正剪彩呢！！',
       '海湾新城的铁港大厦、都会广场、南湾酒店都在搞零鼠患庆典，这下全要翻车了！！',
       '爆米花全飞了！！快发全城热搜，海湾新城 CBD 今晚要大乱了！！'
     ];
@@ -1463,10 +1463,10 @@ function createChapter2Arcade(services){
       n.deckY=null;n.seatMix=0;n.cameraman=true;n.flash=1;
       n.bubble={txt:cbdBarks[i%cbdBarks.length],life:5.4,max:5.4};
     }
-    // 同步更新一楼大堂检票员台词：玩家下楼出门时自然引导去骑楼站坐蓝线大闹 CBD！
+    // 同步更新一楼大堂检票员台词：玩家下楼出门时自然引导去骑楼站坐地铁大闹 CBD！
     for(const u of cinLobbyActors){
       if(!u||u.dead)continue;
-      const line='二楼大银幕映出十米巨鼠啦！总部海湾中央站的八十万 12 米大屏剪彩要出大事，快去骑楼站坐蓝线两站直达！';
+      const line='二楼大银幕映出十米巨鼠啦！海湾中央站北侧的八十万 12 米大屏剪彩要出大事！';
       if(u.eventNpc)u.eventNpc.idleLines=[line];
       u.bubble={txt:line,life:5.5,max:5.5};
     }
@@ -1591,7 +1591,7 @@ function createChapter2Arcade(services){
     if(G.inBuilding){
       if(inCinema()){
         if(cinDone){
-          return '首映爆场！去骑楼站乘蓝线「中央线」两站到海湾中央站，砸掉 12 米大屏八十万剪彩！';
+          return '首映爆场！'+central.text+'，砸掉 12 米大屏八十万剪彩！';
         }
         if(cinHallPos)return '放映厅 · 走进放映光束按空格跳起来（或空格+左键喷屎跳更高）！';
         return G.inBuilding.building.name+'大堂 · 乘电梯或走楼梯上二楼放映厅！';

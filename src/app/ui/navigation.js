@@ -84,8 +84,9 @@ const CITYUI=(()=>{
     return waypoint;
   }
   function showFloorPicker(building,level,cb){
+    const connections=building.newBay&&{B2:RailGuide.landing('blue'),'1F':'地铁 '+RailGuide.board('central'),'5F':RailGuide.landing('red')};
     const floors=building.floors.map((f,i)=>[i,building.newBay?f.label:(i+1)+'F',f.theme||f.work?.theme||labels[f.program]||f.programLabel||'楼层',
-      building.newBay?({B2:'换乘 B 中央线','1F':'地铁 R / B','5F':'换乘 R 海湾线'}[f.label]||''):f.tenant||building.name||'',f.enterable!==false]).reverse();
+      building.newBay?(connections[f.label]||''):f.tenant||building.name||'',f.enterable!==false]).reverse();
     if(ROOFS3.hatch(building))
       floors.unshift([building.floors.length,'R','室外屋顶','检修平台',true]);
     picker={name:building.name,level,floors,index:Math.max(0,floors.findIndex(r=>r[0]===level)),cb};
@@ -115,7 +116,7 @@ const CITYUI=(()=>{
     const s=Tide.railState();
     if(s?.mode!=='choose')return null;
     return {name:s.bayOrigin?'海湾中央站 · 换乘直梯':s.st.name,level:-1,index:s.index,rail:true,
-      floors:s.options.map((v,i)=>[i,v.to?.marina?'3F':v.line?.code||v.badge||'出',v.label,'',true])};
+      floors:s.options.map((v,i)=>[i,v.to?.marina?'3F':v.line?.code||v.badge||'出',v.label,(v.line||v.st)&&!BAYTRACK.running(v.line?.id||v.st.lineId)?'本局停运':'',true])};
   }
   function setIndoor(v){
     // Preserve the indoor direction until the actual crossing. A new map
@@ -151,14 +152,14 @@ const CITYUI=(()=>{
   function carriageSign(train,boarding){
     const {line,stop,next,leg}=train;
     const here=stop||next,hub=CITY3D.stationIndex.hubOf(here);
-    const connections=CITY3D.railways.filter(l=>l!==line && hub?.lines.includes(l.id) && !BAYTRACK.hold(l)).map(l=>l.code);
-    const parts=[line.code+' '+line.name];
+    const parts=[RailGuide.title(line)];
     if(BAYTRACK.hold(line))return parts[0]+'  ·  本线停运，请等车门打开后走下车';
     const turning=stop && leg.turn && stop!==boarding;
     const nextStop='下一站 '+next.name+(leg.dest===leg.terminal?'（终点站）':'');
     if(stop)parts.push((turning?'终点站 ':'本站 ')+stop.name);
     else parts.push(nextStop);
-    if(hub?.id==='marina'&&!TIDE_CAPSIZE.active())connections.push('F 客轮');
+    const connections=BAYTRACK.directions.transfers(hub,line).map(l=>l.code);
+    if(hub.id==='marina'&&BAYRAIL.marinaBridgeOpen()&&!TIDE_CAPSIZE.active())connections.push('F 客轮');
     if(connections.length)parts.push('换乘 '+connections.join(' / '));
     if(stop)parts.push((turning?'折返后':'')+nextStop);
     if(leg.dest!==leg.terminal)parts.push((turning?'开往 ':'终点站 ')+leg.terminal.name);
@@ -185,8 +186,7 @@ const CITYUI=(()=>{
       TIDE_FERRY.riding()?'潮声号':train?carriageZone(train):
       r?.st?r.st.name:CITY3D.bridgeAt(x,z)?.name||TIDE_SITE.airportZone(x,z)||d?.name||'潮湾市';
     if(train){
-      if(zone!==name || !banner)banner=[carriageSign(train,r.st),0];
-      banner[1]=Tide.time+.4;
+      banner=[carriageSign(train,r.st),Tide.time+.4];
       zone=name;
     }else if(zone!==name){
       if(zone!==null)banner=[name,Tide.time+2.3];

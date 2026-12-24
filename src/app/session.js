@@ -64,7 +64,8 @@ function tideMap(){
   const core=(lo,hi)=>path([shaft(-1.5,lo),shaft(1.5,lo),shaft(1.5,hi),shaft(-1.5,hi)]);
   const gate=(m.gardenGate[0]+m.gardenGate[1])*.5;
   const landing=shaft(4,0),pierLeft=quay.x-quay.half,pierRight=quay.x+quay.half;
-  const marina={id:m.id,name:m.name,axis:m.axis,north:m.streetZ,streetX:m.streetX,seam:m.y0,south:m.y0+m.d,
+  const marina={service:RailGuide.board('marina'),names:RailGuide.board('marina',true),
+    id:m.id,name:m.name,axis:m.axis,north:m.streetZ,streetX:m.streetX,seam:m.y0,south:m.y0+m.d,
     base:path(m.outline),wing:path(m.wing),office:path(m.contour(3).map(([x,z])=>[x+m.x0,z+m.y0])),
     transit:path(m.transitHull),ribs:m.roofLine.slice(1,-1).map(([a])=>
       path([shaft(a,-m.eave(a)+.45),shaft(a,m.eave(a)-.45)])),
@@ -148,7 +149,11 @@ function tideSnapshot(presentMap=true){
       ui.damaged=StructuralDamage.mapSections();
       Tide.sentDamage=Tide.damageSerial;
     }
-    ui.down=CITY3D.railways.filter(l=>BAYTRACK.fault(l)).map(l=>l.id);
+    ui.down=CITY3D.railways.filter(l=>BAYTRACK.hold(l)).map(l=>l.id);
+    if(ui.map){
+      ui.marinaLines=RailGuide.board('marina');
+      ui.marinaNames=RailGuide.board('marina',true);
+    }
     if(Tide.strictVerify)ui.ferry=TIDE_FERRY.status();
     ui.challenge=TIDE_DISTRICT.status();
     if(ui.map)ui.hotspots=PursuitRegions.hotspots(p);

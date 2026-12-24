@@ -1,5 +1,6 @@
 'use strict';
 function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldHouse,dirPhrase,TideBoard}){
+  const {trips}=StoryRoutes;
   const {CHAPTERS}=StoryScript;
   const T=TILE;
   // 极克制的地图小报实况：同样严格只描述本局真实发生过的局面！
@@ -11,41 +12,37 @@ function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldH
     let note='老城一片平静，电视正播报潮湾保险连续七年零鼠患。';
     let spot=null;
     if(s.pressOpen&&!s.revealed){
-      note=`全城直播：潮湾保险因「${recentDeedText(2)||'近期丑闻'}」在中央站北侧大屏下召开澄清发布会${StoryRoutes.running('blue')?'（蓝线「中央线」→ 海湾中央站）':'（请从地面前往）'}`;
+      note=`全城直播：潮湾保险因「${recentDeedText(2)||'近期丑闻'}」在海湾中央站北侧大屏下召开澄清发布会。${trips.press.text}。`;
       {
         const p=chapters.PressConference.site();
         if(p)spot=[+p.x.toFixed(1),+p.z.toFixed(1),'澄清发布会'];
       }
     }else if(s.chapter>=11){
-      note='最终总攻：帆影码头潮声号（红线→帆影码头站）、白帆机场 T1（红线→白帆机场站）、东北角核电站已全面拉响警报！';
-      if(chapters.Chapter910SailFinale.currentSpot&&chapters.Chapter910SailFinale.currentSpot()){
-        spot=chapters.Chapter910SailFinale.currentSpot();
-      }
-    }else if(chapters.Chapter910SailFinale.activeStage===1){
-      note='白帆岛戒严：红线「海湾线」→ 白帆站，先去海风美术馆 F2 封神，再戏耍星岸中心防暴坦克并砸掉白帆之门董事会！';
+      note='最终总攻，任选一处！'+StoryRoutes.finaleHint();
       spot=chapters.Chapter910SailFinale.currentSpot();
+    }else if(chapters.Chapter910SailFinale.activeStage===1){
+      spot=chapters.Chapter910SailFinale.currentSpot();
+      note=`白帆岛戒严！${trips.sail.text}。${spot?.[2]||'直奔白帆之门董事会'}`;
     }else if(chapters.Chapter78PortCape.activeStage===2){
-      note=s.protectedActive
-        ?'国宝反转：已获评国家一级保护「黄金水鼠」！仪仗护送登台望潮剧院 F2 授勋，再去灯塔酒店 F2 掀翻直播对质火锅宴！'
-        :'清岬湿地普查：乘蓝线「中央线」或绿线「南北线」至青岬站，前往清岬湿地公园观鸟镜头前认证国家一级保护水鼠！';
       spot=chapters.Chapter78PortCape.currentSpot();
+      note=s.protectedActive?'国宝反转！'+(spot?.[2]||'前往灯塔酒店 F2 掀翻直播对质火锅宴！'):
+        `清岬湿地普查：${trips.cape.text}，前往清岬湿地公园观鸟镜头前认证国家一级保护水鼠！`;
     }else if(chapters.Chapter78PortCape.activeStage===1){
-      note=`全城皆知 SHITTY MOUSE！乘红线「海湾线」至东埠港站，大闹水产品冷库、冷链物流仓与东港大酒店 F2 签约宴！`;
+      note=`全城皆知 SHITTY MOUSE！${trips.docks.text}，大闹东埠港任意两处现场！`;
       spot=chapters.Chapter78PortCape.currentSpot();
     }else if(chapters.Chapter45MirrorMetro.stage>=1&&chapters.Chapter45MirrorMetro.stage<=4){
       note=chapters.Chapter45MirrorMetro.stage===1
-        ?'专家鉴定会：从海湾中央站乘蓝线「中央线」1 站直达镜湖站，大闹自然博物馆、市政档案馆与城市音乐厅 F2！'
-        :chapters.Chapter45MirrorMetro.groundRoute()?chapters.Chapter45MirrorMetro.groundHint:'地面封锁突围：钻进镜湖站乘蓝线「中央线」甩猫直奔海湾中央站，杀进 12 米大屏下方最终澄清发布会！';
-      if(chapters.Chapter45MirrorMetro.stage===1&&chapters.Chapter45MirrorMetro.groundRoute())note='蓝线本局停运，请沿地面前往镜湖文化区。';
+        ?`专家鉴定会：${trips.mirror.text}，大闹镜湖文化区任意两处现场！`
+        :chapters.Chapter45MirrorMetro.groundRoute()?chapters.Chapter45MirrorMetro.groundHint:trips.press.text+'，杀进 12 米大屏下方最终澄清发布会！';
       spot=chapters.Chapter45MirrorMetro.currentSpot();
     }else if(s.protectedActive){
       note='生态反转：清岬湿地已将主角封为国家一级保护水鼠，保险公司与生态局正电视对骂';
     }else if(s.revealed){
-      note=`全城皆知 SHITTY MOUSE！此前「${recentDeedText(2)||'发布会亮相'}」令保险股价暴跌，红线直通东埠港与外岛`;
+      note=`全城皆知 SHITTY MOUSE！此前「${recentDeedText(2)||'发布会亮相'}」令保险股价暴跌。${trips.docks.text}。`;
     }else if(s.chapter>=4){
-      note=`舆论失控：「${recentDeedText(2)||'市中心丑闻'}」刷屏热搜，海湾中央站乘蓝线「中央线」1 站至镜湖站迎战国际专家团`;
+      note=`舆论失控：「${recentDeedText(2)||'市中心丑闻'}」刷屏热搜，${trips.mirror.text}迎战国际专家团。`;
     }else if(s.chapter===3){
-      note=`公关洗地：潮湾保险砸八十万包下海湾中央站 12 米大屏（可从骑楼站乘蓝线「中央线」两站直达海湾中央站）`;
+      note=`公关洗地：潮湾保险砸八十万包下海湾中央站 12 米大屏。${trips.central.text}。`;
       if(chapters.Chapter3CBD.currentSpot&&chapters.Chapter3CBD.currentSpot()){
         spot=chapters.Chapter3CBD.currentSpot();
       }else {
@@ -175,8 +172,7 @@ function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldH
       const ch3Cause=s.facts.shadowCinema?'星光影城的十米巨鼠剪影刷爆了全城热搜':'近期街头接连爆发的怪事刷爆了热搜';
       if(c3.stage===1){
         arcTitle='第 3 章 · 八十万大屏洗地';
-        story=`${ch3Cause}！潮湾保险急忙砸下八十万包下海湾中央站北侧 12 米巨幕强行洗地，正在大屏下举办剪彩仪式。可从骑楼站乘蓝线「中央线」两站直达海湾中央站。`;
-        if(!StoryRoutes.running('blue'))story=ch3Cause+'！蓝线本局停运，请沿地面前往海湾中央站北侧 12 米大屏。';
+        story=`${ch3Cause}！潮湾保险急忙砸下八十万包下海湾中央站北侧 12 米巨幕强行洗地，正在大屏下举办剪彩仪式。${trips.central.text}。`;
         add('ch3_ribbon','破坏：12 米大屏八十万剪彩台','海湾中央站北侧大屏广场 → 按 E 冲断红绸或空中空投砸翻剪彩台',
           c3.PLAZA.x,c3.PLAZA.z,3.6,'破坏：12米大屏剪彩台',true);
       }else if(c3.stage===2&&!c3.directTower()){
@@ -196,8 +192,7 @@ function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldH
       if(c45.stage===1){
         ch=4;
         arcTitle='第 4 章 · 国际鼠害专家团反水';
-        story=`八十万 12 米大屏已当众翻车，潮湾保险股价腰斩，首席拒赔官连夜高薪请来「国际专家团」赴镜湖文化区辟谣。从海湾中央站乘蓝线「中央线」1 站可达镜湖站（已完成 ${c45.ch4Count}/2 处）。`;
-        if(c45.groundRoute())story='蓝线本局停运。沿地面前往镜湖文化区，在下列现场完成两处（已完成 '+c45.ch4Count+'/2）。';
+        story=`八十万 12 米大屏已当众翻车，潮湾保险股价腰斩，首席拒赔官连夜高薪请来「国际专家团」赴镜湖文化区辟谣。${trips.mirror.text}（已完成 ${c45.ch4Count}/2 处）。`;
         if(!c45.museumDone&&StoryRoutes.canVisit(c45.SITES.museum))add('ch4_museum','自然博物馆 F2 · 恐龙骨架鉴定会','自然博物馆二楼，推倒恐龙骨架逼专家改口',c45.SITES.museum.entX,c45.SITES.museum.entZ,2.8,'自然博物馆 F2');
         if(!c45.archiveDone&&StoryRoutes.canVisit(c45.SITES.archive))add('ch4_archive','市政档案馆 F2 · 曝光七年拒赔底档','市政档案馆二楼业务运营部，滑倒保安炸开绝密假档案柜',c45.SITES.archive.entX,c45.SITES.archive.entZ,2.8,'市政档案馆 F2');
         if(!c45.concertDone&&StoryRoutes.canVisit(c45.SITES.concert))add('ch4_concert','城市音乐厅 F2 · 塞爆交响乐低音大号','城市音乐厅二楼，往巨型低音大号里塞屎搅翻定心音乐会',c45.SITES.concert.entX,c45.SITES.concert.entZ,2.8,'城市音乐厅 F2');
@@ -209,16 +204,14 @@ function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldH
           add('ch5_metro','沿地面前往海湾中央站','从地面接近海湾中央站，前往北侧大屏',
             c45.CENTRAL_ST.x,c45.CENTRAL_ST.z,2.9,'海湾中央站 · 地面路线');
         }else{
-          arcTitle='第 5 章 · 蓝线地铁甩猫突围';
+          arcTitle='第 5 章 · 地铁甩猫突围';
           const toCentral=c45.stage>=3;
-          story=toCentral
-            ?'你已钻进蓝线「中央线」地铁！摆脱车厢里的追捕，坐 1 站就能回到海湾中央站地面。'
-            :'镜湖文化区的专家全线反水，潮湾保险联合物业封锁了地面路口！听说镜湖站蓝线「中央线」地铁照常通车，可直达海湾中央站。';
+          story='镜湖文化区的专家全线反水，潮湾保险联合物业封锁了地面路口！'+trips.press.text+'，冲出闸机重返地面。';
           add('ch5_metro',
-            toCentral?'乘蓝线至海湾中央站冲出地面':'钻进镜湖站乘蓝线地铁突围',
-            toCentral?'蓝线「中央线」1 站直达海湾中央站，冲出闸机重返地面':'镜湖站入口（蓝线中央线）→ 坐 1 站回海湾中央站',
+            toCentral?'前往海湾中央站冲出地面':'钻进镜湖站乘地铁突围',
+            trips.press.text+'，冲出闸机重返地面',
             toCentral?c45.CENTRAL_ST.x:c45.MIRROR_ST.x,toCentral?c45.CENTRAL_ST.z:c45.MIRROR_ST.z,2.9,
-            toCentral?'海湾中央站':'镜湖站（蓝线）');
+            toCentral?'海湾中央站':c45.MIRROR_ST.name);
         }
       }
     }else if(s.pressOpen&&!s.revealed){
@@ -232,16 +225,16 @@ function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldH
       ch=7;
       arcTitle='第 7 章 · 东埠港冷链与海鲜霸权';
       const cnt=(c78.crabDone?1:0)+(c78.cryoDone?1:0)+(c78.hotelDone?1:0);
-      story=`你在澄清发布会上那句「I AM SHITTY MOUSE.」已传遍全城！潮湾保险急忙把重心转往东埠港靠海鲜与冷链保单回血。可乘红线「海湾线」直达东埠港站（已完成 ${cnt}/2 处）。`;
-      if(!c78.crabDone&&StoryRoutes.canVisit(c78.port.crab))add('ch7_crab','水产品冷库 F1 · 爆缸放生帝王蟹','红线「海湾线」→ 东埠港站，进水产品冷库一楼踹爆帝王蟹霸权水箱',970,554,2.4,'水产品冷库 F1');
+      story=`你在澄清发布会上那句「I AM SHITTY MOUSE.」已传遍全城！潮湾保险急忙把重心转往东埠港靠海鲜与冷链保单回血。${trips.docks.text}（已完成 ${cnt}/2 处）。`;
+      if(!c78.crabDone&&StoryRoutes.canVisit(c78.port.crab))add('ch7_crab','水产品冷库 F1 · 爆缸放生帝王蟹',trips.docks.text+'，进水产品冷库一楼踹爆帝王蟹霸权水箱',970,554,2.4,'水产品冷库 F1');
       if(!c78.cryoDone&&StoryRoutes.canVisit(c78.port.cryo))add('ch7_cryo','冷链物流仓 F1 · 冰封全仓大漂移','东埠港冷链物流仓一楼，扳开零下 30℃ 主阀让保镖全员冰面漂移',1031,70,2.4,'冷链物流仓 F1');
       if(!c78.hotelDone&&StoryRoutes.canVisit(c78.port.hotel))add('ch7_hotel','东港大酒店 F2 · 万亿港务签约宴','进东港大酒店乘电梯上二楼，在万亿零鼠患合同上盖下鼠王大印',1045,63,2.4,'东港大酒店 F2');
     }else if(c78&&c78.activeStage===2){
       ch=8;
       if(!c78.wetlandDone){
         arcTitle='第 8 章 · 清岬湿地生态普查';
-        story='东埠港接连失守，港股大跌，西装理赔员正满城追捕 SHITTY MOUSE。听说清岬湿地公园有一群生态科考老法师架着长焦寻访绝迹的「黄金水鼠」——可乘蓝线或绿线至青岬站。';
-        add('ch8_wetland','前往清岬湿地观测点认证国宝','蓝线/绿线 → 青岬站，在观鸟长焦镜头前按 E 或拉屎获封国家一级保护水鼠',746,800,2.3,'清岬湿地观测点');
+        story='东埠港接连失守，西装理赔员正满城追捕 SHITTY MOUSE。清岬湿地公园的科考队正在寻访绝迹的「黄金水鼠」。'+trips.cape.text+'。';
+        add('ch8_wetland','前往清岬湿地观测点认证国宝',trips.cape.text+'，在观鸟长焦镜头前按 E 或拉屎获封国家一级保护水鼠',746,800,2.3,'清岬湿地观测点');
       }else if(!c78.theatreDone&&StoryRoutes.canVisit(c78.cape.theatre)){
         arcTitle='第 8 章 · 国家一级保护水鼠授勋';
         story='神反转！生态局已正式盖章你是全球仅存一只国家一级保护「黄金水鼠」，还反手罚了潮湾保险两千万！望潮剧院二楼正举办荣誉市民授勋大会，保安也已改为仪仗护卫。';
@@ -256,8 +249,8 @@ function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldH
       ch=9;
       if(!c910.artDone&&StoryRoutes.canVisit(c910.sites.art)){
         arcTitle='第 9 章 · 白帆岛戒严与艺术馆';
-        story='火锅宴直播互殴后，失控的潮湾保险副总自费雇来退役防暴坦克封锁白帆岛！可乘红线「海湾线」至白帆站，海风美术馆二楼正拍卖一幅 ¥500 万的纯白画布。';
-        add('ch9_art','海风美术馆 F2 · 空白画布拍卖会','红线「海湾线」→ 白帆站，在海风美术馆二楼空白画布按 E 或拉屎留作',1266,316,2.6,'海风美术馆 F2');
+        story='火锅宴直播互殴后，失控的潮湾保险副总自费雇来退役防暴坦克封锁白帆岛！'+trips.sail.text+'，海风美术馆二楼正拍卖一幅 ¥500 万的纯白画布。';
+        add('ch9_art','海风美术馆 F2 · 空白画布拍卖会',trips.sail.text+'，在海风美术馆二楼空白画布按 E 或拉屎留作',1266,316,2.6,'海风美术馆 F2');
       }else if(!c910.tankDone&&c910.tankReachable()){
         arcTitle='第 9 章 · 星岸中心防暴坦克';
         story='你在海风美术馆留下的《零赔付的凝视》已当场拍出八百万天价！潮湾保险雇来的 40 吨退役防暴坦克正停在星岸中心门前耀武扬威。';
@@ -281,8 +274,8 @@ function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldH
       story=c910&&c910.boardDone
         ?'白帆之门董事会崩盘，纯金零赔付巨印已被砸碎！法务总监慌乱中喊漏了嘴：全城只剩帆影码头潮声号、白帆机场 T1 与东北角核电站三处终极禁地还在死守。'
         :'全城已拉响最高级别戒严，市民纷纷议论帆影码头潮声号、白帆机场 T1 与东北角核电站已全面进入战备状态。';
-      add('ch10_marina','禁地 A · 帆影码头潮声号客轮','红线「海湾线」→ 帆影码头站，登船撞翻货箱偏转船舵（真结局 A）',1289.5,636,3.2,'帆影码头潮声号');
-      if(StoryRoutes.flightPossible())add('ch10_airport','禁地 B · 白帆机场 T1 客机','红线「海湾线」→ 白帆机场站，收齐四张飞行笔记驾机冲天（真结局 B）',1370,574,3.2,'白帆机场 T1');
+      add('ch10_marina','禁地 A · 帆影码头潮声号客轮',trips.marina.text+'，登船撞翻货箱偏转船舵（真结局 A）',1289.5,636,3.2,'帆影码头潮声号');
+      if(StoryRoutes.flightPossible())add('ch10_airport','禁地 B · 白帆机场 T1 客机',trips.airport.text+'，收齐四张飞行笔记驾机冲天（真结局 B）',1370,574,3.2,'白帆机场 T1');
       if(!StoryRoutes.flightPossible())story='机场已无法起飞，仍可前往帆影码头或核电站。';
       add('ch10_plant','禁地 C · 东北角核电站红按钮','白帆北岛主路直冲东北角核电站，踩下红色终极按钮（真结局 C）',1472,143,3.2,'东北角核电站');
     }else{

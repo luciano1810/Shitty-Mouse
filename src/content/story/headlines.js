@@ -1,5 +1,5 @@
 'use strict';
-function storyHeadlines({chapters,checkPressConferenceEligibility,enqueueEvent,recentDeedText,sync}){
+function storyHeadlines({chapters,StoryRoutes,checkPressConferenceEligibility,enqueueEvent,recentDeedText,sync}){
   const {DEED_META}=StoryScript;
   function evaluateCausalBeats(kind,deedKey,x,y,w,st){
     const s=sync();
@@ -70,7 +70,7 @@ function storyHeadlines({chapters,checkPressConferenceEligibility,enqueueEvent,r
         where:'老城 · 骑楼',
         topic:'chaos',
         headline:`热搜发酵！「${deedLabel}」刷屏，保险砸八十万包中央站 12 米大屏！`,
-        detail:'市民可从骑楼站乘蓝线「中央线」两站直达海湾中央站，围观八十万大屏剪彩盛典',
+        get detail(){return '市民可'+StoryRoutes.trips.central.text+'，围观八十万大屏剪彩盛典';},
         onCommit:stObj=>{stObj.facts.cbdAdBought=1;}
       });
     }

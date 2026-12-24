@@ -5,7 +5,7 @@ const TIDE_MARINA_GLASSHOUSE={
 };
 const TIDE_MARINA_FERRY=ferryGate({
   view:marinaPier(CITYPARTS,LIGHT3.bar),ruined:CITYBREACH.ruined,open:TIDE_MARINA.open,
-  rail:BAYRAIL,arcade:TIDE_MARINA_ARCADE,glasshouse:TIDE_MARINA_GLASSHOUSE,
+  rail:BAYRAIL,guide:RailGuide,arcade:TIDE_MARINA_ARCADE,glasshouse:TIDE_MARINA_GLASSHOUSE,
   world:CITYGAME,place:TIDE_FERRY.place,waypoint:CITYUI.setWaypoint
 });
 const TIDE_MARINA_GARDEN=gardenObjects(MarinaGardenView,CITYPARTS,CONTACT3,()=>DAY3.view?.lamps||0);

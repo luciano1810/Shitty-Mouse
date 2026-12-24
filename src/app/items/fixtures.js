@@ -139,7 +139,8 @@ const CityFixtures=(()=>{
       const pantry=building.floors.find(f=>f.work?.type==='pantry');
       if(pantry && pantry.level!==plan.level)replies.push('喝咖啡去'+(pantry.level+1)+'楼。');
     }
-    const line=replies[(n.asked||0)%replies.length];
+    const reply=replies[(n.asked||0)%replies.length];
+    const line=typeof reply==='function'?reply():reply;
     n.asked=(n.asked||0)+1;
     npcLook(n,rat.x,rat.y,.56,1.6);
     n.bubble={txt:line,life:2.6,max:2.6};

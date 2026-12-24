@@ -10,7 +10,7 @@ function createStory({chapters,StoryKit,StoryRoutes,archive,TideBoard,BAYRAIL,CI
   });
   const {pressDialogues,guideNpc}=storyDialogue({chapters,sync,recentDeedText,speak,style,dirTo,TideBoard});
   const {resolveEnding}=storyEndings({loadArchive,saveArchive,recentDeedText,style,sync});
-  const {evaluateCausalBeats}=storyHeadlines({chapters,checkPressConferenceEligibility,enqueueEvent,recentDeedText,sync});
+  const {evaluateCausalBeats}=storyHeadlines({chapters,StoryRoutes,checkPressConferenceEligibility,enqueueEvent,recentDeedText,sync});
   const T=TILE;
 
   // 发布会召开的硬性因果门槛：没有前面真实破坏、定损和至少 2 起不同丑闻，潮湾保险绝不会搭台开发布会！
@@ -108,7 +108,7 @@ function createStory({chapters,StoryKit,StoryRoutes,archive,TideBoard,BAYRAIL,CI
   function checkPressConferenceEligibility(w){
     const s=sync();
     if(s.revealed||s.pressScheduled)return;
-    // 主线推进中（第 1～5 章尚未全部走完时）：绝不因路上炸车/蹭闸机定损破六万就越级跳过整段剧情，严格等到第 5 章坐蓝线冲回海湾中央站后再开第 6 章发布会！
+    // 主线推进中（第 1～5 章尚未全部走完时）：绝不因路上炸车/蹭闸机定损破六万就越级跳过整段剧情，严格等到第 5 章坐地铁冲回海湾中央站后再开第 6 章发布会！
     const earlierNotDone=(!chapters.OpeningScene.plazaKnocked)
       ||(!chapters.Chapter2Arcade.cinDone)
       ||(chapters.Chapter3CBD.stage<4)
@@ -129,7 +129,7 @@ function createStory({chapters,StoryKit,StoryRoutes,archive,TideBoard,BAYRAIL,CI
       where:'海湾中央站',
       topic:'influence',
       headline:`舆论彻底失控！潮湾保险宣布召开澄清发布会`,
-      detail:`针对「${summary}」引发的退保潮，将于中央站北侧大屏下直播辟谣（乘蓝线「中央线」至海湾中央站）`,
+      get detail(){return `针对「${summary}」引发的退保潮，将于海湾中央站北侧大屏下直播辟谣。${StoryRoutes.trips.press.text}。`;},
       onCommit:stObj=>{
         stObj.pressOpen=true;
         if(stObj.chapter<6)stObj.chapter=6;
@@ -184,7 +184,7 @@ function createStory({chapters,StoryKit,StoryRoutes,archive,TideBoard,BAYRAIL,CI
         where:'海湾中央站',
         topic:'liveHijack',
         headline:'全城直播炸锅！I AM SHITTY MOUSE！真凶冲上发布会抢话筒',
-        detail:protestDetail+' · 乘红线「海湾线」至【东埠港站】开启第 7 章！'
+        get detail(){return protestDetail+' · '+StoryRoutes.trips.docks.text+'，开启第 7 章！';}
       });
       return;
     }
@@ -365,7 +365,7 @@ function createStory({chapters,StoryKit,StoryRoutes,archive,TideBoard,BAYRAIL,CI
       const t=Math.max(0,(G.t)||0);
       return {tag:'形象广告',kind:'city',scene:'ins_trophy',
         headline:'潮湾保险八十万大屏剪彩\n零拒赔守护每寸安宁',
-        detail:'骑楼站乘蓝线「中央线」两站直达海湾中央站围观剪彩 · 绝无鼠患',
+        detail:StoryRoutes.trips.central.text+'，围观剪彩 · 绝无鼠患',
         place:'潮湾保险',breaking:false,progress:(t%10)/10};
     }
     return null;

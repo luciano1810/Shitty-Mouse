@@ -1,6 +1,6 @@
 // 领取、使用和附近目标共用本局大厅状态；楼层切换和门槛判定由应用层维护。
 function airportServices({session,ruined,facility,deck,luggage,available,inside,loose,seated,water,
-    refill,eatIngredient,feedGut,addNoise}){
+    refill,eatIngredient,feedGut,addNoise,transfer}){
   const {doors,streetLevel,point,toggle,alert}=session;
   const t=TIDE_SITE.terminal, gates=TIDE_T1.gates;
   const serviceNames={locker:'查看寄存柜',bus:'查询接驳交通',crew:'领取空勤咖啡',info:'询问机场路线',flights:'查看航班信息',travel:'查看交通换乘',bagHelp:'查询行李',
@@ -89,12 +89,12 @@ function airportServices({session,ruined,facility,deck,luggage,available,inside,
       case 'depart':return toggle(1);
       case 'arrive':return toggle(0);
       case 'curb':return toggle(G.inBuilding.level);
-      case 'bus':return alert('接机请走 T1 一楼主出口。前往帆影码头可从二楼出发厅搭乘 A 线轻轨。');
+      case 'bus':return alert('接机请走 T1 一楼主出口。'+transfer());
       case 'crew':return snack('coffee');
       case 'locker':return alert(s.checkedBag?'行李已托运，请到到达厅 '+s.bagGate+' 号转盘提取。':'寄存柜可用  ·  托运行李请前往二楼值机柜台');
       case 'info':return alert('出发请乘电梯或楼梯上 2F，行李转盘在到达厅东侧。');
       case 'travel':
-        return alert('电梯上 2F 出发厅，沿紫色 A 线指示前往机场站。到帆影码头可换乘海湾线。');
+        return alert(transfer());
       case 'flights':return alert(gates.map(g=>g.flight+'  '+g.to+'  ·  '+g.id+' 号口'+
         (available(g.id)?'':'已关闭')).join('      '),'info',5);
       case 'bagHelp':return alert('CW 213 请到 1 号转盘，CW 607 请到 2 号转盘。');

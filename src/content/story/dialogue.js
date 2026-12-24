@@ -78,7 +78,8 @@ function storyDialogue({chapters,sync,recentDeedText,speak,style,dirTo,TideBoard
       lines.push(`听说潮湾保险请了权威专家去${dw}镜湖自然博物馆和雕塑广场开鉴定会辟谣！`);
     }else if(s.facts.groundLockdown&&!s.pressScheduled){
       const dw=dirTo('metro','旁边');
-      lines.push(`地面路口全在查猫，大家正往${dw}地铁站入口钻呢，听说坐地铁照常通车！`);
+      lines.push(chapters.Chapter45MirrorMetro.groundRoute()?chapters.Chapter45MirrorMetro.groundHint:
+        `地面路口全在查猫，大家正往${dw}地铁站入口钻呢！`);
     }else if(s.revealed&&!s.facts.shortSellPanic){
       const dwP=dirTo('industrial','南边'),dwF=dirTo('waterfront','东边');
       lines.push(`发布会那句 I AM SHITTY MOUSE 刷屏了！听说${dwP}南港冷库和${dwF}东埠鱼市都在提防它！`);

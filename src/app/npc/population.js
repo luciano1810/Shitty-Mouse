@@ -279,8 +279,8 @@ const CityPopulation=(()=>{
       DAILY3.assign(n);
     }
     const desks={
-      info:['问讯员','乘电梯或楼梯上二楼值机，行李提取在一楼。','去帆影码头？上二楼，沿紫色 A 线走到机场站。'],
-      travel:['交通服务员','机场快线直达帆影码头，可以换乘海湾线。','出租车在一楼接机区，出门就能看到。'],
+      info:['问讯员','乘电梯或楼梯上二楼值机，行李提取在一楼。',RailGuide.airport],
+      travel:['交通服务员',RailGuide.airport,'出租车在一楼接机区，出门就能看到。'],
       bagHelp:['行李服务员',...gates.map((g,i)=>g.flight+' 的托运行李在 '+(i+1)+' 号转盘。')],
       coffee:['咖啡师','赶飞机前喝杯咖啡，提提神吧。','在柜台可以补充体力。']
     };
@@ -315,11 +315,11 @@ const CityPopulation=(()=>{
       place(8,23,0,'接机人',['我在等海陵来的朋友。']);
       place(10,23,Math.PI,'接机人',['等人可以在这边长椅上坐会儿。']);
       place(16,16,0,'到达旅客',['朋友说在接机区等我。']);
-      place(18,16,Math.PI,'同行旅客',['从一楼上二楼，就能搭机场快线了。']);
+      place(18,16,Math.PI,'同行旅客',[RailGuide.airport]);
       place(45,11,0,'提取行李的旅客',['刚才的箱子和我的真像，还好看了行李牌。'],null,5);
       place(54,31,Math.PI,'提取行李的旅客',['我的箱子还在二号转盘上呢。'],null,-4);
-      place(21,32,half,'换乘旅客',['去海湾新城，先坐轻轨到帆影码头换乘。']);
-      place(23,32,Math.PI,'同行旅客',['机场站和二楼出发厅是连通的。']);
+      place(21,32,half,'换乘旅客',[RailGuide.airport]);
+      place(23,32,Math.PI,'同行旅客',['我在二楼出发厅等人。']);
     }
   }
   // 两座商业枢纽共用净空检查。工作人员跟着柜台，顾客只走预留通道。
@@ -427,7 +427,7 @@ const CityPopulation=(()=>{
     }
     const info=plan.objs.find(o=>!o.broken&&o.x===x0+22&&o.y===y0+20&&o.w===5);
     const infoHost=info?place(24.5,21.5,-half,'staff',['旅客服务员','家居顾问','餐厅领位员'][l],
-      ['南门出去就是客轮，往北走可以换地铁和机场快线。','亲子阅读区在西边，东边可以体验新产品。','两边靠窗的桌子都能看到海，您想坐哪边？'][l],'host'):null;
+      [()=> '南门出去就是客轮。'+RailGuide.marina(),'亲子阅读区在西边，东边可以体验新产品。','两边靠窗的桌子都能看到海，您想坐哪边？'][l],'host'):null;
     if(infoHost?.post)infoHost.post.fixture=info;
     if(!l){
       let row=0;
@@ -456,7 +456,7 @@ const CityPopulation=(()=>{
         // mealTable 的两套餐具沿对角线相对，椅背在桌外。
         const reach=Math.min(1.91,o.w-.124)*.214;
         for(const s of [-1,1])sit(o,x+s*reach,z+s*.607,-s,
-          s===1?'shopper':'tourist','用餐客人',groups%2?'吃完可以直接去北翼换乘机场快线。':'坐窗边正好可以看船进港。');
+          s===1?'shopper':'tourist','用餐客人',groups%2?RailGuide.marina:'坐窗边正好可以看船进港。');
         groups++;
       }
       place(45.5,4.5,Math.PI,'tourist','转机旅客','前面三台导乘机能查各个方向的列车。','passenger');
@@ -506,7 +506,7 @@ const CityPopulation=(()=>{
       actor.kindName=ticket?'客轮售票员':'码头检票员';
       actor.name=actor.name.slice(0,1)+actor.kindName;
       actor.floorRole=['staff',actor.kindName,...ticket?
-        ['去外海的船停在南门外面。','换机场快线请穿过中庭，北边的直梯能到站台。']:
+        ['去外海的船停在南门外面。',RailGuide.marina]:
         ['沿金色地线走到南门，再上木栈桥。','等跳板放下再走，船还会再来。']];
       actor.dailyRole='host';actor.ang=-Math.PI/2;actor.carries=false;
       actor.post={type:'vendor',x:actor.x,y:actor.y,ang:actor.ang,clock:0,duration:8};

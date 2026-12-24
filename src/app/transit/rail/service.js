@@ -5,7 +5,7 @@ const BAYRAIL = (function(){
   const {headway,dwell,countdown}=RailService;
   const {spacing}=RailSection.profile;
   const {platformY,start,end}=RailSection.station;
-  const {hubs,lines,stops,levels,hubOf,lineOf,physical,platforms}=CITY3D.stationIndex;
+  const {hubs,lines,stops,levels,hubOf,lineOf,physical}=CITY3D.stationIndex;
   const session={env:null,active:null,previousView:null,marina:null,marinaPreview:false,
     time:0,reentry:0,lastBoard:-1,bayCab:null,commuters:null,nearPerson:null};
   const trains=[],services=new Map(),cabins=new Map(),farPeople=[];
@@ -35,7 +35,7 @@ const BAYRAIL = (function(){
   function place(p){rat.x=p.x*TILE;rat.y=p.z*TILE;session.active.y=p.y;}
   function stopMoving(){rat.vx=rat.vy=rat.dashT=0;}
   function stationCode(st){return st.platforms.map(k=>levels.get(k).code).join(' / ');}
-  const hubRuined=hub=>!!hub && (hub._entryRuined || platforms(hub).every(s=>s._ruined));
+  const {hubRuined}=BAYTRACK.directions;
   function stairPoint(st,u,v){
     const p=pos(st,u,v,0);
     const foot=st.island?-end:end,top=st.island?st.hallLeft:start;
@@ -85,7 +85,7 @@ const BAYRAIL = (function(){
       const leg=service(platform,side);
       if(leg?.st!==st||leg.dir!==dir)continue;
       const info=arrival(platform,side);
-      return {side:side*st.orient,platform:number(side),destination:leg.terminal.name,
+      return {blocked:!!info.blocked,side:side*st.orient,platform:number(side),destination:leg.terminal.name,
         label:leg.line.code+' '+routeTitle(leg)+' · '+number(side)+' 站台 · '+countdown(info)};
     }
     return null;

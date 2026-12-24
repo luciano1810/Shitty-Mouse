@@ -126,7 +126,11 @@ func receive(city: Dictionary,hud: Dictionary) -> void:
 		atlas.newBay.ruined=ruins.has(atlas.newBay.id)
 		_refresh_base()
 	if atlas.has("marina") and (atlas.marina.get("ruined",false)!=ruins.has(atlas.marina.id) or
-			atlas.marina.get("open",true)!=city.get("marinaDoor",true)):
+			atlas.marina.get("open",true)!=city.get("marinaDoor",true) or
+			city.map and atlas.marina.get("service","")!=city.marinaLines):
+		if city.map:
+			atlas.marina.service=city.marinaLines
+			atlas.marina.names=city.marinaNames
 		atlas.marina.ruined=ruins.has(atlas.marina.id)
 		atlas.marina.open=city.get("marinaDoor",true)
 		_refresh_base()
@@ -329,7 +333,7 @@ func _marina_floor_target(pos: Vector2,pixel: Vector2,label: String) -> Array:
 		if room.level==0 and pos.distance_to(Vector2(hub.streetX,hub.north))<3.:
 			return [Vector2(hub.streetX,hub.north+.9),"环岛路北门"]
 		if pos.distance_to(Vector2(hub.shaft.x,hub.shaft.z))<8.9:
-			return [lift,"R / A 站厅电梯"]
+			return [lift,"站厅电梯"]
 		# The central aisle is open on both floors, including in front of
 		# seating banks and when the station shops replace the street doors.
 		return [Vector2(hub.axis,clampf(pos.y,619.5,hub.seam-.5)),"北翼站厅"]
@@ -377,7 +381,7 @@ func _marina_target(pos: Vector2) -> Array:
 	if Geometry2D.is_point_in_polygon(pos,layer.line_coords(hub.garden)):
 		return [street+Vector2.UP*.5,hub.name+" · 由北门乘电梯至 4F 列车花园"]
 	if Geometry2D.is_point_in_polygon(pos,layer.line_coords(hub.transit)):
-		return [street+Vector2.UP*.5,"帆影码头站 · R / A 换乘"]
+		return [street+Vector2.UP*.5,"帆影码头站 · "+hub.service]
 	if pos.distance_to(street)<2.6 or pos.distance_to(pier)<2.6 or Geometry2D.is_point_in_polygon(pos,layer.line_coords(hub.base)):
 		if pos.y>hub.south-4. or pos.y>=hub.seam and player.distance_to(pier)<player.distance_to(street):
 			return [pier+Vector2.DOWN*.5,hub.name+" · 码头南门"]
@@ -842,7 +846,7 @@ func _marina_overlay(taken: Array) -> void:
 		if ratio>=1.13:
 			_tag(hub.name if ratio<2.2 else hub.name+" · 商场与写字楼",centre,TRIM,18,taken)
 		if ratio>=1.7:
-			_tag("R / A 换乘厅" if hub.get("open",true) else "站厅关闭",project(Vector2(hub.axis-1.,hub.seam-6)),FERRY,16,taken)
+			_tag(hub.service if hub.get("open",true) else "站厅关闭",project(Vector2(hub.axis-1.,hub.seam-6)),FERRY,16,taken)
 			_tag("1F 候船厅",project(Vector2(hub.axis+19,hub.south-5)),FERRY,16,taken)
 		if ratio>=3.4:
 			var garden=hub.gardenStops[-1]
@@ -1078,7 +1082,7 @@ func _marina_hall(taken: Array,mini: bool) -> void:
 	if not mini:
 		_marina_link("站厅电梯",project(Vector2(hub.shaft.x,hub.shaft.z))+Vector2(-44,9),lift,taken,TRIM)
 		var heading=Vector2(hub.axis-3.9,621.13) if room.level==0 else Vector2(hub.axis+3.45,617.65)
-		_marina_link("R 海湾线  /  A 机场快线",project(heading),lift,taken)
+		_marina_link(hub.names,project(heading),lift,taken)
 		_marina_link("北翼站厅",project(Vector2(hub.axis,632.65)),Vector2(hub.axis,632.65),taken,TRIM)
 		_marina_furniture_labels(taken)
 

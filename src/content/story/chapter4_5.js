@@ -12,7 +12,7 @@ function createChapter45MirrorMetro(services){
     archive: {id:'bld-civic-park-121',name:'市政档案馆',short:'市政档案馆 F2 假档案室',entX:630,entZ:559},
     concert: {id:'bld-civic-park-123',name:'城市音乐厅',short:'城市音乐厅 F2 交响乐',entX:605,entZ:483}
   };
-  const MIRROR_ST={x:741,z:493,name:'镜湖站（蓝线中央线）'};
+  const MIRROR_ST=StoryRoutes.entrance('mirror'),press=StoryRoutes.trips.press;
   const CENTRAL_ST={x:619,z:217,name:'海湾中央站（北侧12米大屏）'};
 
   // 0=未开启, 1=第4章镜湖三处文化建筑(完成>=2处或含博物馆+任意1处即引爆第5章), 2=第5章地面封锁→冲进镜湖站, 3=第5章真实地铁车厢甩猫→海湾中央站, 4=冲出中央站闸机→正式开启第6章澄清发布会, 5=完结
@@ -169,7 +169,7 @@ function createChapter45MirrorMetro(services){
       activeStage=2;
       TideStory.state.groundLockdown=true;
       if(TideStory.state.chapter<5)TideStory.state.chapter=5;
-      UI3.toast(groundRoute()?groundHint:'全城地面宣布封锁！快钻进东边「镜湖站」乘蓝线地铁突围回海湾中央站！','good',5.0);
+      UI3.toast(groundRoute()?groundHint:'全城地面宣布封锁！'+press.text+'！','good',5.0);
     }
     return true;
   }
@@ -183,7 +183,7 @@ function createChapter45MirrorMetro(services){
         indoor:false,baseKind:'guard',look:'guard',name:'中央站封锁保安',
         ai:'story_guard',aggroR:16*T,persistentChase:true,
         x:(CENTRAL_ST.x+(i?2.8:-2.8))*T,y:(CENTRAL_ST.z-4.5)*T,ang:PI/2,seed:5100+i,
-        disruptLines:['它坐地铁钻回海湾中央站了！！绝不能让它冲进北侧澄清发布会！！']
+        disruptLines:['它钻回海湾中央站了！！绝不能让它冲进北侧澄清发布会！！']
       });
       if(gd){
         gd.bubble={txt:'封锁地铁出口！！北侧 12 米大屏下正在开最终澄清发布会！！',life:4.2,max:4.2};
@@ -225,13 +225,13 @@ function createChapter45MirrorMetro(services){
     return null;
   }
 
-  const groundRoute=()=>!StoryRoutes.running('blue');
-  const groundHint='蓝线本局停运，请沿地面前往海湾中央站北侧大屏。';
+  const groundRoute=()=>!press.usable;
+  const groundHint='地铁路线中断，请沿地面前往海湾中央站北侧大屏。';
 
   function currentSpot(){
     if(activeStage===1){const t=nextCh4Target();return t?[t.x,t.z,t.label]:null;}
     if((activeStage===2||activeStage===3)&&groundRoute())return [CENTRAL_ST.x,CENTRAL_ST.z,'海湾中央站 · 地面路线'];
-    if(activeStage===2)return [MIRROR_ST.x,MIRROR_ST.z,'镜湖站（乘蓝线突围）'];
+    if(activeStage===2)return [MIRROR_ST.x,MIRROR_ST.z,MIRROR_ST.name+' · '+press.brief];
     if(activeStage===3||activeStage===4)return [CENTRAL_ST.x,CENTRAL_ST.z,'海湾中央站 · 澄清发布会'];
     return null;
   }
@@ -262,7 +262,7 @@ function createChapter45MirrorMetro(services){
       return {x:CENTRAL_ST.x,z:CENTRAL_ST.z,y:2.9,label:'海湾中央站 · 澄清发布会',maxDist:9999};
     }
     if(activeStage===2&&!G.inBuilding&&G.floor===0&&Math.hypot(MIRROR_ST.x-rat.x/T,MIRROR_ST.z-rat.y/T)<=45){
-      return {x:MIRROR_ST.x,z:MIRROR_ST.z,y:2.9,label:'镜湖站入口（蓝线地铁）',maxDist:45};
+      return {...MIRROR_ST,y:2.9,label:'镜湖站入口 · '+press.brief,maxDist:45};
     }
     if((activeStage===3||activeStage===4)&&!G.inBuilding&&G.floor===0&&Math.hypot(CENTRAL_ST.x-rat.x/T,CENTRAL_ST.z-rat.y/T)<=maxR){
       return {x:CENTRAL_ST.x,z:CENTRAL_ST.z,y:2.9,label:'海湾中央站 · 澄清发布会',maxDist:maxR};
@@ -289,17 +289,17 @@ function createChapter45MirrorMetro(services){
       return `镜湖文化区进度（${ch4Count()}/2）· 前往${t.label}！`;
     }
     if((activeStage===2||activeStage===3)&&groundRoute()){
-      if(inRail)return '蓝线本局停运，请就近出站，沿地面前往海湾中央站。';
+      if(inRail)return '请就近出站，沿地面前往海湾中央站。';
       return G.inBuilding||G.floor!==0?'':groundHint;
     }
     if(activeStage===2){
       if(G.inBuilding||G.floor!==0||Math.hypot(MIRROR_ST.x-rat.x/T,MIRROR_ST.z-rat.y/T)>45)return '';
-      return '地面全面封锁！快钻进镜湖站乘蓝线「中央线」地铁甩掉追捕回海湾中央站！';
+      return '地面全面封锁！'+press.text+'，甩掉追捕！';
     }
     if(activeStage===3){
-      if(inRail)return '正在蓝线地铁突围！用香蕉屎甩掉大橘猫，坐 1 站到「海湾中央站」冲上地面！';
+      if(inRail)return press.aboard+'！小心追捕的大橘猫！';
       if(G.inBuilding||G.floor!==0||Math.hypot(CENTRAL_ST.x-rat.x/T,CENTRAL_ST.z-rat.y/T)>45)return '';
-      return '正在蓝线地铁突围！坐 1 站到「海湾中央站」冲上地面！';
+      return '前往海湾中央站北侧大屏！';
     }
     if(activeStage===4){
       if(G.inBuilding||G.floor!==0||Math.hypot(CENTRAL_ST.x-rat.x/T,CENTRAL_ST.z-rat.y/T)>45)return '';
@@ -363,7 +363,7 @@ function createChapter45MirrorMetro(services){
       roomStage.clear();
     }
 
-    // 第 5 章：真实地铁突围（镜湖站上车 → 蓝线真大橘猫紧追但追不上 → 回到海湾中央站冲进第 6 章澄清发布会！）
+    // 第 5 章：真实地铁突围（镜湖站上车 → 地铁真大橘猫紧追但追不上 → 回到海湾中央站冲进第 6 章澄清发布会！）
     if(activeStage===2||activeStage===3||activeStage===4){
       const inRail=BAYRAIL.active();
       if(activeStage===2&&!groundRoute()&&(inRail||(Math.hypot(rat.x/T-MIRROR_ST.x,rat.y/T-MIRROR_ST.z)<14))){

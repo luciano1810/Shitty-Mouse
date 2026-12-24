@@ -8,7 +8,7 @@ function createChapter3CBD(services){
   const PI=Math.PI;
 
   const PLAZA={x:621.5,z:198.5};
-  const ARCADE_ST={x:234.8,z:22.1};
+  const ARCADE_ST=StoryRoutes.entrance('market'),central=StoryRoutes.trips.central;
   const CINEMA_OUT={x:356.0,z:97.5};
   const SITES={
     finance:{id:'bld-downtown-004',name:'铁港大厦',door:'北门',short:'铁港大厦北门 · 破坏路演台',obj:'投资者路演台 / 复印机',entX:582,entZ:138},
@@ -547,10 +547,10 @@ function createChapter3CBD(services){
     // 海湾新城 CBD 几栋核心写字楼间距 70~120m，放宽同片区可视半径至 185m 确保出门不丢标点（离开 CBD 仍自动隐藏）
     const maxR=185;
     if(t&&Math.hypot(t.x-rx,t.z-rz)<=maxR)return {...t,maxDist:maxR};
-    // 还没进地铁前，在骑楼片区给出「骑楼站（蓝线 → 海湾中央站）」入口标点；进过地铁后改指 CBD 目标建筑
+    // 只在能从骑楼站出发时显示进站方向，已进站后直接指向下一目标。
     const postCinema=(Chapter2Arcade.cinDone||Chapter2Arcade.movieSeen);
-    if(activeStage===1&&postCinema&&!metroEntered&&Math.hypot(ARCADE_ST.x-rx,ARCADE_ST.z-rz)<=185){
-      return {x:ARCADE_ST.x,z:ARCADE_ST.z,y:2.9,label:'骑楼站（蓝线 → 海湾中央站）',maxDist:185};
+    if(activeStage===1&&postCinema&&!metroEntered&&Math.hypot(ARCADE_ST.x-rx,ARCADE_ST.z-rz)<=185&&central.usable){
+      return {...ARCADE_ST,y:2.9,label:'骑楼站 · '+central.brief,maxDist:185};
     }
     return null;
   }
@@ -559,7 +559,7 @@ function createChapter3CBD(services){
     if((!G.running||G.over||G.inHole))return '';
     if(activeStage<=0||activeStage>=4)return '';
     if(BAYRAIL.active()){
-      if(activeStage===1)return StoryRoutes.running('blue')?'蓝线「中央线」行驶中 · 到海湾中央站下车出站，直奔北侧 12 米大屏八十万剪彩台！':'蓝线本局停运，请从地面前往海湾中央站北侧大屏。';
+      if(activeStage===1)return central.aboard+'，直奔北侧 12 米大屏八十万剪彩台！';
       return '';
     }
     if(G.inBuilding&&roomStage.state){
@@ -606,13 +606,13 @@ function createChapter3CBD(services){
         return `CBD 彻底炸锅！${dirTxt} ${distTxt} 进【中央广播塔东门】上二楼，劫持 12 米大屏导播总控台！`;
       }
     }
-    // 刚在星光影城看完电影/投出巨鼠剪影出门后，立刻在 HUD 提示接下来的 CBD 任务与蓝线乘车路线！
+    // 刚在星光影城看完电影/投出巨鼠剪影出门后，立刻在 HUD 提示接下来的 CBD 任务与地铁乘车路线！
     const postCinema=(Chapter2Arcade.cinDone||Chapter2Arcade.movieSeen);
     if(activeStage===1&&postCinema){
       const dSt=Math.hypot(ARCADE_ST.x-rx,ARCADE_ST.z-rz);
       const dCin=Math.hypot(CINEMA_OUT.x-rx,CINEMA_OUT.z-rz);
-      if(dSt<=55)return '前面就是骑楼站！进站乘蓝线「中央线」两站直达海湾中央站，砸掉 12 米大屏八十万剪彩！';
-      if(dCin<=220||dSt<=220)return '接下来：去骑楼站乘蓝线「中央线」两站直达海湾中央站，砸掉 12 米大屏八十万剪彩！（按 J 可锁定标记）';
+      if(dSt<=55)return central.text+'，砸掉 12 米大屏八十万剪彩！';
+      if(dCin<=220||dSt<=220)return central.text+'，砸掉 12 米大屏八十万剪彩！（按 J 可锁定标记）';
     }
     return '';
   }

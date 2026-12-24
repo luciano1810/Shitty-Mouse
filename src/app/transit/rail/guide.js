@@ -1,0 +1,73 @@
+// 地图、车内广播与任务共用实际站名、线路和可用的换乘路径。
+const RailGuide=(()=>{
+  const {hubs}=CITY3D.stationIndex;
+  const {route,available,served}=BAYTRACK.directions;
+  const title=l=>l.code+' '+l.name;
+  function entrance(id){
+    const {entrance,name}=hubs.get(id);
+    return {x:entrance.x+.5,z:entrance.y+.5,name};
+  }
+  function board(id,full=false){
+    const hub=hubs.get(id);
+    if(hub._entryRuined)return '站厅关闭';
+    const lines=available(hub);
+    return lines.length?lines.map(l=>full?title(l):l.code).join(' / ')+(lines.length>1?' 换乘':''):'本局停运';
+  }
+  function describe(legs,brief=false){
+    return legs.map(({line,to,stops},i)=>(i?'换乘 ':'乘 ')+title(line)+
+      (brief?' → ':legs.length===1?' '+stops+' 站到':'到')+to.name).join('，');
+  }
+  function journey(from,to,goal){
+    const start=hubs.get(from),end=hubs.get(to);
+    const ground='沿地面前往'+goal;
+    return {
+      get usable(){return !!route(from,to);},
+      get text(){
+        const legs=route(from,to);
+        return legs?'从'+start.name+describe(legs):ground;
+      },
+      get brief(){
+        const legs=route(from,to);
+        return legs?describe(legs,true):ground;
+      },
+      get aboard(){
+        const {train,st}=Tide.railState();
+        if(train&&BAYTRACK.hold(train.line))return '本线停运，请就近出站，'+ground;
+        const here=train?.stop||train?.next||st;
+        if(here.hubId===to)return end.name+(train&&!train.stop?'下车，出站前往':'出站前往')+goal;
+        const legs=route(here.hubId,to,true);
+        if(!legs)return '请就近出站，'+ground;
+        if(!train)return describe(legs);
+        const lead=train.stop?'在':'到';
+        if(legs[0].line!==train.line)return lead+here.name+'下车，'+describe(legs);
+        const chain=train.line.stations;
+        const dir=chain.findIndex(s=>s.hubId===legs[0].to.id)-chain.findIndex(s=>s.hubId===here.hubId);
+        if(dir*train.leg.dir<0)return lead+here.name+'下车，换方向'+describe(legs);
+        return '到'+legs[0].to.name+'下车'+(legs.length>1?'，再'+describe(legs.slice(1)):'出站');
+      }
+    };
+  }
+  function airport(){
+    const legs=route('airport','marina');
+    if(!legs)return '前往帆影码头的地铁路线中断，请从一楼主出口改走地面。';
+    const link=BAYRAIL.terminalOpen(TIDE_SITE.terminal.stationV)?'从二楼出发厅进站':'请从地面进入白帆机场站';
+    const onward=route('airport','central');
+    return link+'，'+describe(onward||legs)+'。';
+  }
+  function marina(){
+    if(!BAYRAIL.marinaBridgeOpen())return '轨道站厅暂停开放，请留意站内指引。';
+    const hub=hubs.get('marina');
+    if(hub._entryRuined)return '轨道站厅已关闭，请改走地面。';
+    const lines=available(hub);
+    if(!lines.length)return '本局地铁停运，请改走地面。';
+    return '沿中轴向北进站，可乘 '+lines.map(title).join(' 或 ')+'。';
+  }
+  function landing(id){
+    const line=CITY3D.stationIndex.lines.get(id);
+    return BAYTRACK.hold(line)?title(line)+'停运':'换乘 '+title(line);
+  }
+  function marinaOpen(){
+    return BAYRAIL.marinaBridgeOpen()&&served(hubs.get('marina'));
+  }
+  return {title,entrance,board,journey,airport,marina,marinaOpen,landing};
+})();
