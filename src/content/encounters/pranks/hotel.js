@@ -1,7 +1,7 @@
 function prankHotel(api){
   const {CONTACT3, Capture, Evidence, P, T, add, addNoise, announce, berry, bookIncident, coordinates, fx,
     gap, ink, lane, local, model, now, npcPanic, npcStartle, once, open, place, position, px, saffron,
-    scatter, sound, state, step, stool, teal, tell, visible, white} = api;
+    scatter, sound, state, step, diningSeat, teal, tell, visible, white} = api;
   function copier(q){
     if(!q)return;
     state.world.copy=add('copy',q,'踩一下复印键',model('自助复印机',(box,disc)=>{
@@ -189,7 +189,7 @@ function prankHotel(api){
         }
       }),table?(CONTACT3.bounds(table)?.high||.846):.81);
       b.table=table;b.people=guests(b,false);state.world.buffet=b;
-      b.stools=b.people.map(n=>position(stool(),n,0,n.ang-P/2));
+      b.stools=b.people.map(n=>position(diningSeat(),n,0,n.ang-P/2));
       if(state.panels.has(state.world.key+'/撤餐'))b.m.visible=false;
     }
   }

@@ -55,15 +55,17 @@ function modelLibrary(library){
     models.set(id,item);
     return item;
   }
-  function mesh(id){
-    const {geometry,material}=model(id);
-    const m=new THREE.Mesh(geometry,material);
-    m.name=id;
-    m.castShadow=m.receiveShadow=true;
-    return m;
-  }
-  return {model,mesh};
+  return {model,mesh:id=>modelMesh(model(id))};
 }
 
+function modelMesh({geometry,material,name,castShadow,receiveShadow}){
+  const m=new THREE.Mesh(geometry,material);
+  m.name=name;
+  m.castShadow=castShadow;
+  m.receiveShadow=receiveShadow;
+  return m;
+}
+
+const LivingModels=modelLibrary(livingLibrary);
 const MarketModels=modelLibrary(marketLibrary);
 const FancyRatModels=modelLibrary(fancyRatLibrary);

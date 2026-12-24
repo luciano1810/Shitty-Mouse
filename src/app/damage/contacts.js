@@ -23,9 +23,9 @@ function damageContacts(damage,cars,chains){
     }else{x=o.x/TILE;z=o.y/TILE;}
     const height=at?.y>y+.04?at.y:y+.33;
     const box=o.roomBounds;
-    if(box&&at){
-      x=clamp(at.x,box.x0,box.x1);
-      z=clamp(at.z,box.z0,box.z1);
+    if(box){
+      x=at?clamp(at.x,box.x0,box.x1):(box.x0+box.x1)/2;
+      z=at?clamp(at.z,box.z0,box.z1):(box.z0+box.z1)/2;
     }
     const top=box?CITYGAME.floorBaseY()+box.high:b?.y1;
     return {x,z,base:y,y:Math.min(height,top??height),scope,dx:at?.dx||0,dz:at?.dz||0};
@@ -52,7 +52,8 @@ function damageContacts(damage,cars,chains){
       if(!G.floor)for(const o of CITYACT.nearFixtures(p.x,p.z,r,!!G.inBuilding))objects.add(o);
       for(const it of G.items)if(it.floor===G.floor && Math.hypot(it.x/TILE-p.x,it.y/TILE-p.z)<=r+.24)objects.add(it);
       if(!opts.skipLegacy && (!street||p.x-r<100&&p.z-r<95))for(const o of MAP[G.floor].objs){
-        if(!o.breakable||o.broken)continue;
+        // 已装配的家具由实际零件命中，滑行期间原地图格不再代表家具的位置。
+        if(!o.breakable||o.broken||o.roomBounds)continue;
         const dx=Math.max(0,o.x-p.x,p.x-o.x-(o.w||1)),dz=Math.max(0,o.y-p.z,p.z-o.y-(o.h||1));
         if(dx*dx+dz*dz<=r*r)objects.add(o);
       }
@@ -62,7 +63,7 @@ function damageContacts(damage,cars,chains){
   // Use the closest face on a long sofa, truck or rack, not its centre.
   function contactPoint(o,p){
     const q=point(o,p);
-    if(!o.indexed && !o.__act && o.kind && o.w!=null && o.h!=null && o.family!=='loose'){
+    if(!o.roomBounds && !o.indexed && !o.__act && o.kind && o.w!=null && o.h!=null && o.family!=='loose'){
       q.x=clamp(p.x,o.x,o.x+o.w);q.z=clamp(p.z,o.y,o.y+o.h);
     }
     return q;

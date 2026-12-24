@@ -17,6 +17,11 @@ const Pranks=(()=>{
   const {addFX:fx,updateFX:tickFX,clear:clearFX}=temporaryModels(()=>state.world.root,88);
   // 每种模型只烘焙一次。活动房间只保留短时演出和仍有用的物件。
   const model=MeshKit.models('潮湾 · ',{sides:16,width:10,height:7,mount:m=>state.world.root.add(m)});
+  function diningSeat(){
+    const seat=LivingModels.mesh('ashChair');
+    state.world.root.add(seat);
+    return seat;
+  }
   function position(m,o,h=0,a=0){
     m.position.set(o.x/T,h,o.y/T);m.rotation.y=-a;
     return m;
@@ -70,14 +75,14 @@ const Pranks=(()=>{
     }
   }
   const tools={P, T, add, allowed, announce, berry, brown, coordinates, fx, gap, ink, lane, local, model, now,
-    once, open, place, position, px, saffron, scatter, sound, state, step, teal, tell, visible, white,
+    diningSeat, moveRoomFurniture, once, open, place, position, px, saffron, scatter, sound, state, step, teal, tell, visible, white,
     CITYDAMAGE, CITYGAME, CONTACT3, Capture, Evidence, Mischief, Stains, addNoise, bookIncident,
     npcDropFood, npcPanic, npcStartle};
   const {soil, print, isMallHub, enterMall, exitMall, cleaner, sweep, sprayWall}=prankStains(tools);
   const {walkway, oldBelt, beltTick}=prankConveyors(tools);
-  const {vend, dispense, stool, officeChair, endChair, roll}=prankEquipment(tools);
+  const {vend, dispense, officeChair, endChair, roll}=prankEquipment(tools);
   const {revolving, spin, shopping, cartTick}=prankRides(tools);
-  const {copier, photos, frame, hotel, evacuate}=prankHotel({...tools,stool});
+  const {copier, photos, frame, hotel, evacuate}=prankHotel(tools);
 
   function clear(){
     if(!state.world)return;

@@ -38,13 +38,16 @@ function fixtureAssembly(kit,state,CONTACT3,recipes,hinges,lights,trees){
     reverseSeat.add=function(geo,color,fin,x,y,z,rx,ry,rz,sx,sy,sz,soft){
       bake.add(geo,color,fin,-x,y,-z,-rx,(ry||0)+PI,rz,sx,sy,sz,soft);
     };
+    reverseSeat.model=function(source,x,y,z,yaw,sx,sy,sz){
+      bake.model(source,-x,y,-z,yaw+PI,sx,sy,sz);
+    };
     const list=MAP[floor].objs;
     for(const o of list){
       const draw=FURN[o.kind]||(floor===1&&(STREET[o.kind]||STREET.__fallback));
       if(!draw)continue;
       const {x,z,w,h}=fixtureCenter(o);
       bake.origin(x,0,z+setBack(o.kind,h,w)).beginObj(o);
-      if(o.retail)o.fragments=[];
+      if(o.fragments)o.fragments.length=0;
       emitters.delete(o);
       const flip=o.flip&&(o.kind==='sofa'||o.kind==='chair'||o.kind==='armchair');
       draw(new Kit(flip?reverseSeat:bake,w,h,o));

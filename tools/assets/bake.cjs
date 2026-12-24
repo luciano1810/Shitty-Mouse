@@ -136,7 +136,10 @@ function compile(name){
     const {model,lod,pixels,pivot,boxes=[],piece}=n.extras;
     const item=models[model]??={pivot,boxes,piece,levels:[]};
     assert(model&&pivot&&piece&&Number.isInteger(lod)&&pixels>=0&&!item.levels[lod],n.name);
-    for(const box of boxes)assert(box.length===6&&box.slice(3).every(a=>a>0),n.name);
+    for(const box of boxes){
+      const shape=box.length===6||box.length===7&&box[6]==='disc'&&box[3]===box[5];
+      assert(shape&&box.slice(0,6).every(Number.isFinite)&&box.slice(3,6).every(a=>a>0),n.name);
+    }
     assert.deepEqual(item.boxes,boxes,n.name);
     item.levels[lod]={pixels,...geometry(doc.meshes[n.mesh],attribute)};
   }

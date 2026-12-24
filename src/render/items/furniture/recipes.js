@@ -38,27 +38,11 @@ function furnitureModels(kit,CONTACT3){
     K.lbox(w-.006,d-.007,h-.009,0xe3d2b3,t,z,y+h*.5,{ry:angle,fin:'matte'});
   }
   function chair(K,t,off,side){
-    const h=.45;
-    K.lbox(.46,.445,.039,C.wood,t,off,h-.019);
-    K.lbox(.432,.402,.041,0x92715b,t,off-.013*side,h+.014,{soft:true});
-    for(const s of [-1,1]){
-      K.lbox(.039,.039,.425,C.woodD,t+s*.183,off-side*.179,.2125);
-      K.lbox(.041,.041,.859,C.woodD,t+s*.183,off+side*.188,.43);
-      K.lbox(.029,.374,.061,C.wood,t+s*.182,off,.403);
-    }
-    for(const u of [-.1,0,.1])K.lbox(.033,.024,.281,C.wood,t+u,off+side*.191,.642);
-    K.lbox(.456,.05,.106,C.woodL,t,off+side*.194,.828);
+    K.lmodel(LivingModels.model('ashChair'),t,0,off,1,1,1,side>0?PI:0);
     shadowAlong(K,.64,.56,t,off);
   }
   function mug(K,t,z,h){
-    const x=K.alongX?t:z,a=K.alongX?z:t;
-    const cup=FORM3.loft('y',[[0,.037,.037],[.009,.046,.046],[.102,.049,.049],
-      [.106,.047,.047],[.103,.043,.043],[.011,.042,.042]],16);
-    K.form(cup,C.cream,x,h,a,'gloss');
-    K.cyl(.043,.003,0x452617,x,h+.088,a,{fin:'gloss'});
-    const arc=[new THREE.Vector3(.042,.088,0),new THREE.Vector3(.068,.087,0),
-      new THREE.Vector3(.076,.071,0),new THREE.Vector3(.073,.048,0),new THREE.Vector3(.046,.025,0)];
-    K.form(FORM3.tube(arc,.007,7),C.cream,x,h,a,'gloss');
+    K.lmodel(LivingModels.model('porcelainCup'),t,h,z);
   }
   function roundProfile(K,rows,color,finish='rough',sides=16){
     const b=K.b;

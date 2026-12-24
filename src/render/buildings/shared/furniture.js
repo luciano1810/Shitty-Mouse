@@ -32,7 +32,8 @@ function roomFurniture({Batch,finishBatch},OldFixtures,CONTACT3,{dedicated,build
       if (o.broken || o.core || o.fixture || o.kind === 'elevator' || o.kind === 'stairs') continue;
       o.fragments=[];
       const w = Math.max(1, o.w || 1), h = Math.max(1, o.h || 1);
-      const streetModel=streetModels[o.kind],kind=o.kind==='planter'?'plantbig':o.kind;
+      const streetModel=streetModels[o.kind];
+      const kind=o.kind==='planter'?'plantbig':o.kind==='chair'&&o.desk!=null?'casterChair':o.kind;
       if(!dedicated(o) && (streetModel || OldFixtures.has(kind))){
         const retail=plan.program==='retail'&&(kind==='shelf'||kind==='freezer')&&!Tide.prefs.classicModels;
         const template=furnitureTemplate(kind,w,h,streetModel,retail);

@@ -10,10 +10,7 @@ function shelfSlots(L){
 
 // 货架开口朝 +Z，竖排时朝 +X。沿长边的距离保持旧货位顺序。
 function marketAxis(K){
-  const turn=K.alongX?0:Math.PI*.5;
-  return (id,t,y,off,sx=1,sy=1,sz=1)=>{
-    K.b.model(id,K.alongX?t:off,y,K.alongX?off:t,turn,sx,sy,sz);
-  };
+  return (id,t,y,off,sx,sy,sz)=>K.lmodel(MarketModels.model(id),t,y,off,sx,sy,sz);
 }
 
 function stockRack(place,L,depth,rows,seed,reserve){

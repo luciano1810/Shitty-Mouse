@@ -2,7 +2,7 @@ function seatingModels({C, FURN, PI, book, chair, lampShade, mug, shadowAlong}){
   FURN.desk = function(K){
     const L=Math.min(K.L-.14,1.82),D=Math.min(K.S-.12,.665),H=.756;
     shadowAlong(K,L*1.18,D*1.35);
-    K.lbox(L,D,.039,C.woodL,0,0,H-.0195);
+    K.lmodel(LivingModels.model('ashTop'),0,H,0,L/1.876,.039/.051,D/.9);
     K.lbox(L-.065,.042,.108,C.woodD,0,-D/2+.047,H-.093);
     for(const s of [-1,1])for(const u of [-1,1])
       K.lbox(.052,.052,H-.039,C.woodD,s*(L/2-.065),u*(D/2-.063),(H-.039)/2);
@@ -38,6 +38,10 @@ function seatingModels({C, FURN, PI, book, chair, lampShade, mug, shadowAlong}){
     for(let i=0;i<5;i++)K.lbox(.384,.019,.006,C.black,mon,back+.42+i*.024,H+.019);
   };
   FURN.chair = function(K){chair(K,0,0,-1);};
+  FURN.casterChair = function(K){
+    K.lmodel(LivingModels.model('casterChair'),0,0,0);
+    shadowAlong(K,.64,.56);
+  };
 
   FURN.stool = function(K){
     const r = Math.min(K.w, K.h) * 0.26;
@@ -108,7 +112,7 @@ function seatingModels({C, FURN, PI, book, chair, lampShade, mug, shadowAlong}){
   function mealTable(K,dine){
     const L=Math.min(dine?1.91:1.66,K.L-.124),H=.756;
     const both=dine&&K.S>=2,D=Math.min(.9,K.S-(both?.84:.15));
-    K.lbox(L,D,.051,C.woodL,0,0,H-.0255);
+    K.lmodel(LivingModels.model('ashTop'),0,H,0,L/1.876,1,D/.9);
     for(const sx of [-1,1]){
       K.lbox(L-.16,.032,.069,C.wood,0,sx*(D/2-.068),H-.082);
       K.lbox(.032,D-.166,.069,C.wood,sx*(L/2-.068),0,H-.082);
@@ -118,12 +122,8 @@ function seatingModels({C, FURN, PI, book, chair, lampShade, mug, shadowAlong}){
         shadowAlong(K,.214,.22,a,b);
       }
     }
-    const place=FORM3.loft('y',[[0,.072,.072],[.004,.084,.084],[.021,.126,.126],
-      [.027,.122,.122],[.009,.082,.082]],18);
     for(const s of [-1,1]){
-      const a=s*L*.214,b=(dine?.19:.09)*s;
-      K.lbox(.318,.278,.003,s<0?0x865045:0x7a4340,a,b,H+.0015);
-      K.form(place,C.cream,K.alongX?a:b,H+.003,K.alongX?b:a,'gloss');
+      K.lmodel(LivingModels.model('bayPlace'),s*L*.214,H,(dine?.19:.09)*s,1,1,1,s>0?0:PI);
     }
     if(!dine){mug(K,0,-.085,H);return;}
     K.form(FORM3.loft('y',[[0,.057,.057],[.065,.088,.088],[.12,.076,.076],

@@ -46,7 +46,29 @@ function contactSurfaces(grid,current){
     return tileBox;
   }
   const bounds=new WeakMap();
+  function include(rect,b){
+    rect.x0=min(rect.x0,b.x0);rect.x1=max(rect.x1,b.x1);
+    rect.z0=min(rect.z0,b.z0);rect.z1=max(rect.z1,b.z1);
+  }
   class Layer extends Grid {
+    // 临时平移、转动一件已装配的家具。只移动原来的零件，保留受击归属和楼层。
+    motion(o){
+      const rect=bounds.get(o);
+      begin();
+      this.collect(rect.x0,rect.z0,rect.x1,rect.z1,rect.low,rect.high);
+      const parts=[];
+      for(const b of candidates)if(b.owner===o)parts.push({b,x:b.x,z:b.z,c:b.c,s:b.s});
+      return e=>{
+        rect.x0=rect.z0=Infinity;rect.x1=rect.z1=-Infinity;
+        for(const {b,x,z,c,s} of parts){
+          this.release(b);
+          b.x=e[0]*x+e[8]*z+e[12];b.z=e[2]*x+e[10]*z+e[14];
+          b.c=e[0]*c-e[8]*s;b.s=e[8]*c+e[0]*s;
+          this.add(ContactMath.extents(b));
+          include(rect,b);
+        }
+      };
+    }
     // 只覆盖已有模型的 X 格。没建成功或无对应模型仍走原格子。
     object(o,source=o,ox=0,oz=0,flip=false){
       if(!o||passage.has(o.kind))return;
@@ -73,8 +95,7 @@ function contactSurfaces(grid,current){
         // 仅静态座椅、电视等反向模板使用。中心、朝向与渲染实例共用绕 Y 轴的半圈旋转。
         const b=flip?shape(o,ox-p.x,oz-p.z,p.w,p.d,p.low,p.high,p.yaw+Math.PI,p.disc):
           shape(o,p.x+ox,p.z+oz,p.w,p.d,p.low,p.high,p.yaw,p.disc);
-        rect.x0=min(rect.x0,b.x0);rect.x1=max(rect.x1,b.x1);
-        rect.z0=min(rect.z0,b.z0);rect.z1=max(rect.z1,b.z1);
+        include(rect,b);
         rect.low=min(rect.low,b.low);rect.high=max(rect.high,b.high);
         if(p.yawAt){
           b.hinge=p;

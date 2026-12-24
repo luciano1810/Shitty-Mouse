@@ -25,6 +25,13 @@ function fixtureTransforms({pieces,record,fixtures,sliders,project}){
     const w=Math.hypot(e[0],e[2])*k*2, d=Math.hypot(e[8],e[10])*k*2;
     record(owner,e[12],e[14],w,d,e[13]-hy,e[13]+hy,Math.atan2(-e[2],e[0]),!!rad && abs(w-d)<.02);
   }
+  const proxy=new THREE.Matrix4();
+  function captureModel(owner,source,matrix){
+    for(const [u,v,w,a,b,c,kind] of source.boxes){
+      proxy.makeScale(a,b,c).setPosition(u,v,w).premultiply(matrix);
+      capture(owner,proxy,kind==='disc'?.5:0);
+    }
+  }
   function hinge(owner,pivot){
     const box=new THREE.Box3();
     for(const mesh of pivot.children){
@@ -65,10 +72,8 @@ function fixtureTransforms({pieces,record,fixtures,sliders,project}){
     const lift=moving && (restOnFloor || floor<f.base) ? f.base-floor:0;
     pivot.position.y+=lift;
     for(const b of f.shapes){
-      const rx=abs(b.c)*b.hw+abs(b.s)*b.hd,rz=abs(b.s)*b.hw+abs(b.c)*b.hd;
-      b.x0=b.x-rx;b.x1=b.x+rx;b.z0=b.z-rz;b.z1=b.z+rz;
       b.low+=lift;b.high+=lift;
-      f.layer.add(b);
+      f.layer.add(ContactMath.extents(b));
     }
   }
   function door(rig){
@@ -88,5 +93,5 @@ function fixtureTransforms({pieces,record,fixtures,sliders,project}){
     for(let j=0;j<i;j++)sliders[j].owner=j<frame?null:rig.leafOwner;
     sliders.length=i;
   }
-  return {capture, hinge, syncFixture, door};
+  return {capture, captureModel, hinge, syncFixture, door};
 }

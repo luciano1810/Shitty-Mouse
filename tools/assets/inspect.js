@@ -13,17 +13,20 @@
       box.position.set(x,y,z);box.receiveShadow=true;stage.add(box);
     }
   }
-  function build(retail){
+  function roomSet(program,objs){
     const kit=interiorKit(CONTACT3,OldFixtures.kit.partFinish);
     const room=roomFurniture(kit,OldFixtures,CONTACT3,roomProps(kit));
-    plan={program:retail?'retail':'storage',objs:[0,3].map(x=>({kind:'shelf',x,y:0,w:2,h:1}))};
+    plan={program,objs};
     CONTACT3.beginRoom(plan);
     const build=room.buildFurnitureSteps(plan,{geos:[],texs:[],mats:[]});
     let step;
     do step=build.next();while(!step.done);
     backdrop();
     stage.add(step.value);
-    target=step.value.getObjectByName('rack');
+  }
+  function build(retail){
+    roomSet(retail?'retail':'storage',[0,3].map(x=>({kind:'shelf',x,y:0,w:2,h:1})));
+    target=stage.getObjectByName('rack');
     if(!retail)return;
     materials=target.material.map(m=>({m,map:m.map,core:{...m.tideSurface}}));
   }
@@ -50,6 +53,43 @@
       'all parts vanish, neighbour retains its contents and contact');
     build(true);
     expect(key(plan.objs[0])===original&&blocked(1),'fresh room restores intact geometry from the shared template');
+  }
+  function furnishings(name){
+    if(name==='dining'){
+      roomSet('home',[
+        {kind:'diningtable',x:0,y:1,w:2,h:2},
+        {kind:'counter',x:-1,y:0,w:3,h:1},
+        {kind:'desk',x:2,y:0,w:2,h:1}
+      ]);
+      const table=plan.objs[0];
+      expect(table.fragments.filter(f=>f.geometry?.name==='ashChair').length===4&&
+        !CONTACT3.roomBlocked(plan,1,2,.14)&&CONTACT3.roomBlocked(plan,.136,1.624,.042),
+        'open under dining table, legs block movement, four seats belong to table');
+      lens.position.set(2.91,1.35,4.34);lens.lookAt(1,.571,1.75);
+    }else if(name==='office'){
+      roomSet('office',[
+        {kind:'workstation',x:0,y:0,w:2,h:1,front:1},
+        {kind:'files',x:2,y:0,w:1,h:1,front:1,seed:11},
+        {kind:'chair',x:1,y:1,w:1,h:1,seatX:1,seatZ:1.19,flip:true,desk:0}
+      ]);
+      lens.position.set(2.33,1.76,2.34);lens.lookAt(1.2,.947,.664);
+    }else{
+      const [desk,files,seat]=plan.objs;
+      const leg=()=>CONTACT3.roomBlocked(plan,1.183,1.378,.041);
+      const roll=seat.fragments.find(f=>f.geometry?.name==='casterChair');
+      expect(fragmentBuffer(roll)[10]<-.99&&leg()&&!CONTACT3.roomBlocked(plan,1,1.19,.068),
+        'office chair faces desk, casters touch floor and leave a gap between them');
+      const ride=moveRoomFurniture(plan,seat,1,1.19,Math.PI);
+      ride.move(3,2,Math.PI/2);
+      expect(!leg()&&CONTACT3.roomBlocked(plan,3.179,2.183,.04)&&Math.abs(placedBuffer(roll)[12]-3)<.001,
+        'slide and rotate caster contact and render instance across grid cells');
+      ride.release();
+      CITYPARTS.remove(desk,true);
+      expect(desk.fragments.every(f=>!fragmentBuffer(f).some(Boolean))&&fragmentBuffer(roll)[10]<-.99&&leg()&&
+        files.fragments.every(f=>fragmentBuffer(f).some(Boolean)),'workstation body and monitor leave together, seat and files remain');
+      roomSet('home',[{kind:'chair',x:0,y:0,w:1,h:1}]);
+      lens.position.set(1.19,.751,1.61);lens.lookAt(.5,.461,.5);
+    }
   }
   function groceries(){
     backdrop();
@@ -154,6 +194,7 @@
   function sample(name){
     if(name.startsWith('rat-'))return ratStudy(name);
 
+    if(['dining','office','chair'].includes(name))return furnishings(name);
     if(name==='groceries')return groceries();
     if(name.startsWith('store'))return storefront(name);
     if(name==='vitrine')return windowDisplay();

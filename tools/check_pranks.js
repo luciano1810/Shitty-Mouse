@@ -97,9 +97,22 @@
     Object.assign(clerk,{seatMix:1,post:{office:true,seat:{seed:34}}});
     G.npcs=[clerk];
     set(11.5,11.65);
-    Pranks.emit('impact',{o:{kind:'chair',seatX:11.5,seatZ:12.5,desk:1,seed:34}});
+    const seat={kind:'chair',x:11,y:12,w:1,h:1,seatX:11.5,seatZ:12.5,desk:1,seed:34};
+    const plan=CITYGAME.current().plan;
+    plan.objs.push(seat);
+    const kit=interiorKit(CONTACT3,OldFixtures.kit.partFinish);
+    const roomView=roomFurniture(kit,OldFixtures,CONTACT3,roomProps(kit));
+    const build=roomView.buildFurnitureSteps(plan,{geos:[],texs:[],mats:[]});
+    while(!build.next().done){}
+    Pranks.emit('impact',{o:seat});
     tick(9);
+    const chair=seat.fragments.find(f=>f.geometry?.name==='casterChair');
     assert.ok(Math.hypot(clerk.x/T-11.5,clerk.y/T-12.5)>.5);
+    assert.ok(Math.hypot(placedBuffer(chair)[12]-clerk.x/T,placedBuffer(chair)[14]-clerk.y/T)<.001);
+    assert.ok(!CONTACT3.roomBlocked(plan,11.683,12.679,.04),'滑行后原地不再有椅腿');
+    CITYPARTS.remove(seat,true);
+    tick();
+    assert.ok(!Pranks.chairNpc()&&!placedBuffer(chair).some(Boolean),'途中损毁后座椅不会复原');
     set(13,14);
     const vending={type:'vending',px:rat.x+T*.74,py:rat.y};
     Pranks.emit('impact',{o:vending});tick(63);

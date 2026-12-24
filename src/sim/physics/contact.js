@@ -3,9 +3,13 @@ const ContactMath=(()=>{
   const min=Math.min,max=Math.max,abs=Math.abs,clamp=(t,a,b)=>min(b,max(a,t));
   // 旋转沿 Three.js 的正 Y 轴。宽、深、中心均是建模阶段的值，不取投影后的外包矩形。
   function shape(owner,x,z,w,d,low,high,yaw,disc){
-    const c=Math.cos(yaw||0),s=Math.sin(yaw||0),hw=w*.5,hd=d*.5;
+    return extents({x,z,hw:w*.5,hd:d*.5,c:Math.cos(yaw||0),s:Math.sin(yaw||0),low,high,disc,owner,seen:0});
+  }
+  function extents(b){
+    const {x,z,hw,hd,c,s,disc}=b;
     const dx=disc?hw:abs(c)*hw+abs(s)*hd,dz=disc?hw:abs(s)*hw+abs(c)*hd;
-    return {x,z,hw,hd,c,s,low,high,disc,owner,x0:x-dx,x1:x+dx,z0:z-dz,z1:z+dz,seen:0};
+    b.x0=x-dx;b.x1=x+dx;b.z0=z-dz;b.z1=z+dz;
+    return b;
   }
 
   // 一个横截面到下一个横截面之间是上沿倾斜的梯形柱。分桶用外包盒，
@@ -194,5 +198,5 @@ const ContactMath=(()=>{
     probe(x,z,mouse.waist,context,low,high,mantle,mouse);
     probe(x-dx*mouse.hip,z-dz*mouse.hip,mouse.rump,context,low,high,mantle,mouse);
   }
-  return {shape,wedge,distanceSq,contact,ray,updateBox,inclinedBox,underside,upperSide,overlap,occupied,probeBody,skin:.0025};
+  return {shape,extents,wedge,distanceSq,contact,ray,updateBox,inclinedBox,underside,upperSide,overlap,occupied,probeBody,skin:.0025};
 })();

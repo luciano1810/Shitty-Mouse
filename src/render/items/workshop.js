@@ -259,19 +259,15 @@ function propWorkshop(CONTACT3){
       arr.push({ fin: fk, start: startV, count: pa.count, index:firstIndex, length:bucket.indices.length-firstIndex });
     }
   };
-  const proxy=new THREE.Matrix4();
-  Bake.prototype.model=function(id,x,y,z,yaw,sx,sy,sz){
-    const source=MarketModels.model(id);
+  Bake.prototype.model=function(source,x,y,z,yaw,sx,sy,sz){
     const matrix=_m4.makeRotationY(yaw).scale(_s.set(sx,sy,sz))
       .setPosition(this.ox+x,this.oy+y,this.oz+z);
-    for(const [u,v,w,a,b,c] of source.boxes){
-      proxy.makeScale(a,b,c).setPosition(u,v,w).premultiply(matrix);
-      CONTACT3.capture(this._cur||this.collider,proxy);
-    }
+    CONTACT3.captureModel(this._cur||this.collider,source,matrix);
     if(this._cur){
+      this._cur.fragments??=[];
       (this.instances??=new FixtureInstances()).add(source,this._cur,matrix);
     }else{
-      const mesh=MarketModels.mesh(id);
+      const mesh=modelMesh(source);
       mesh.matrixAutoUpdate=false;
       mesh.matrix.copy(matrix);
       (this.models??=[]).push(mesh);
@@ -446,6 +442,11 @@ function propWorkshop(CONTACT3){
     /* 沿道具长边摆放：alongX 时长度在 X 轴，否则在 Z 轴 */
     if (this.alongX) this.box(len, bh, thick, c, t, y, off, op);
     else this.box(thick, bh, len, c, off, y, t, op);
+  };
+  // 和 lbox 共用长边坐标。横排正面朝 +Z，竖排正面朝 +X。
+  Kit.prototype.lmodel=function(source,t,y,off,sx=1,sy=1,sz=1,yaw=0){
+    if(this.alongX)this.b.model(source,t,y,off,yaw,sx,sy,sz);
+    else this.b.model(source,off,y,t,yaw+PI/2,sx,sy,sz);
   };
   // 坐标以道具中心为原点，支持凹面器皿、弯管和自定义截面。
   Kit.prototype.form = function(geo,color,x=0,y=0,z=0,fin='rough',ry=0){

@@ -186,7 +186,7 @@ const CONTACT3 = (function(){
     stairTail:(p,r)=>OLDSTAIRS3.tail(p,r),roomTail:(p,r)=>CITYGAME.stairTail(p,r)
   };
   const {debris,project,movable,physicalScene}=projectedBodies(world);
-  const {capture,hinge,syncFixture,door}=fixtureTransforms({pieces,record,fixtures,sliders,project});
+  const {capture,captureModel,hinge,syncFixture,door}=fixtureTransforms({pieces,record,fixtures,sliders,project});
   const {body,canFit,resolve,move,facing}=actorContacts(world);
   const {overheadClear,sight,clearance,airClear,cameraFraction}=contactRays(world);
   const {fitPose,fitStreet,fitTail}=playerGroundContact(world,body);
@@ -419,7 +419,7 @@ const CONTACT3 = (function(){
       fixtures:outdoorFixtures.count,indoorFixtures:indoorFixtures.get(activePlan)?.count||0,
       room:activeRoom?.count||0,movable:debris.size,layer:activePlan?.level??null};
   }
-  return {wreckParts:measurements.wreckParts,physicalScene,ruins,get mouse(){return HERO3.active.body;},canFit,nearOwners,touches,cityPart,trackingPart,streetFurniture,record,capture,fixture,releaseFixture,syncFixture,hinge,bindLegacy,room,setRoom,blocked,occupied,resolve,move,aiBlocked,
+  return {wreckParts:measurements.wreckParts,physicalScene,ruins,get mouse(){return HERO3.active.body;},canFit,nearOwners,touches,cityPart,trackingPart,streetFurniture,record,capture,captureModel,fixture,releaseFixture,syncFixture,hinge,bindLegacy,room,setRoom,blocked,occupied,resolve,move,aiBlocked,
     active,partition,wallFace,fitPose,fitStreet,clearance,cameraFraction,carHit,carWheelHit,carSurfaceHeight,roofPoint,carUnderClearance,carBeltHeight,carWheelSpec,CAR_SAFE_SPEED,remember,carActor,fitTail,floorKind,stats,smash,sight,airClear,overheadClear,wall,roomBlocked,
     bayFixture(plan,x,z,w,d,low,high,yaw,disc,owner=null){
       room(plan).add(shape(owner,x,z,w,d,low,high,yaw,disc));

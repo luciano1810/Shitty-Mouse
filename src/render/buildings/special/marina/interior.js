@@ -164,7 +164,7 @@ function marinaInterior({contacts,destroyed,ferry,garden,market}){
           box(p.work?0x4d656e:0x473c35,u,(top+ceiling)/2,w,ceiling-top,.118,'metal');
           if(i%2===0||i===n-1)box(metal,a+.019,top/2,.038,top,.088,'metal');
           if(p.work||Tide.prefs.classicModels)box(p.work?0xcddeeb:brass,u,1.14,w,.024,.061,p.work?'glass':'metal');
-          else batch.model('paneRail',p.x0+(v?axis:u),1.14,p.y0+(v?u:axis),w,1,1,v?Math.PI*.5:0);
+          else batch.fitting('paneRail',p.x0+(v?axis:u),1.14,p.y0+(v?u:axis),w,v?Math.PI*.5:0);
         }
         market.partition(p,batch,detail,v,axis,u,w,material==='shop');
         batch.partition=null;

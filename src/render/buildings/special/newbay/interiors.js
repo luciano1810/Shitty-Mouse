@@ -91,7 +91,7 @@ const BAY_INTERIORS=(()=>{
   // 湾角便利的橱窗、岛台和收银区沿原商铺坐标陈列。所有商品共用一批模型。
   function fitMarket(k,high){
     const set=new FixtureInstances();
-    const place=(id,u,y,v,w=1,h=1,d=1,yaw=0)=>set.place(id,u,y,v,w,h,d,yaw,k.matrix);
+    const place=(id,u,y,v,w=1,h=1,d=1,yaw=0)=>set.place(MarketModels.model(id),u,y,v,w,h,d,yaw,k.matrix);
     const rack=(u,y,v,length,depth,scale,seed)=>{
       stockRack((id,x,h,z,sx=1,sy=1,sz=1)=>place(id,u+x,y+h*scale,v+z,sx,sy*scale,sz),
         length,depth,1,seed,false);

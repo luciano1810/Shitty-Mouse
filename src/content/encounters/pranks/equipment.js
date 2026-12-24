@@ -1,5 +1,5 @@
 function prankEquipment(api){
-  const {CONTACT3, Mischief, P, T, announce, berry, bookIncident, fx, gap, ink, local, model, now, once,
+  const {CONTACT3, Mischief, P, T, announce, berry, bookIncident, fx, gap, local, model, now, moveRoomFurniture, once,
     open, place, position, sound, state, step, tell, visible, white} = api;
   function vend(o){
     const q=Number.isFinite(o.px)?{x:o.px,y:o.py}:place(o);
@@ -44,24 +44,11 @@ function prankEquipment(api){
       return false;
     });
   }
-  function stool(){
-    return model('万向轮办公椅',(box,disc,dot)=>{
-      box(0x275677,0,.44,0,.498,.089,.481);
-      box(0x275677,0,.755,-.243,.494,.544,.075);disc(ink,0,.24,0,.054,.33);
-      for(let j=0;j<5;j++){
-        const a=2*P*j/5;
-        box(ink,.14*Math.cos(a),.113,.14*Math.sin(a),.29,.042,.041,-a);
-        dot(ink,.277*Math.cos(a),.056,.277*Math.sin(a),.052,.053,.046);
-      }
-    });
-  }
   function officeChair(o){
     const seat=place(o),n=G.npcs.find(n=>local(n)&&n.post?.seat?.seed===o.seed&&
       n.seatMix>.18&&gap(n,seat)<.67*T&&n.state==='walk');
     if(!n||state.world.chair||gap(rat,n)>1.56*T||!once('轮子'+o.seed))return;
-    const m=position(stool(),n);
-    // 本层座椅采用实例合批。滑行时仅隐藏本椅，原工位仍然保留，损坏的椅子不还原。
-    const release=CITYPARTS.holdInstances(o);
+    const motion=moveRoomFurniture(state.world.plan,o,seat.x/T,seat.y/T,o.flip?P:0);
     // 选择通往过道的方向，避免坐着的人正面撞向自己的桌板。
     const aim=Math.atan2(n.y-rat.y,n.x-rat.x);
     let a=aim,score=-1;
@@ -73,7 +60,7 @@ function prankEquipment(api){
       const rank=i+.6*Math.cos(angle-aim);
       if(rank>score){score=rank;a=angle;}
     }
-    state.world.chair={o,m,n,a,release,speed:11.5};
+    state.world.chair={o,n,a,motion,speed:11.5};
     n.post.docked=false;n.post.returning=true;
     n.bubble={txt:'刹车失灵我去隔壁开会！！',max:2.2,life:2.2};
     {
@@ -85,10 +72,10 @@ function prankEquipment(api){
   function endChair(){
     const b=state.world.chair;
     if(!b)return;
-    b.release();
+    b.motion.release();
     b.n.seatMix=0;
     if(b.n.post){b.n.post.docked=false;b.n.post.returning=true;}
-    state.world.root.remove(b.m);state.world.chair=null;
+    state.world.chair=null;
   }
   function roll(dt){
     const b=state.world.chair;
@@ -99,7 +86,7 @@ function prankEquipment(api){
     n.vx=n.vy=0;n.seatMix=1;
     CONTACT3.move(n,Math.cos(a)*d,Math.sin(a)*d,11,o);
     n.ang+=dt*7.2;
-    position(b.m,n,0,n.ang-P/2);
+    b.motion.move(n.x/T,n.y/T,P/2-n.ang);
     // 失控办公椅撞到其他同事直接保龄球撞翻！
     for(const peer of G.npcs||[]){
       if(peer===n||!local(peer)||peer.state==='slip'||gap(peer,n)>.85*T)continue;
@@ -112,5 +99,5 @@ function prankEquipment(api){
     b.speed-=dt*4.2;
     if(Math.hypot(n.x-x,n.y-y)<d*.28){sound(n,'hit');endChair();}
   }
-  return {vend, dispense, stool, officeChair, endChair, roll};
+  return {vend, dispense, officeChair, endChair, roll};
 }

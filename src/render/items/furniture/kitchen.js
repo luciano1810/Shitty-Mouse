@@ -5,20 +5,20 @@ function kitchenModels({C, FURN, PI, cabinetWidth, emitter, fridgeSize, shadowAl
   FURN.counter = function(K){
     const L = K.L - 0.12, D = Math.min(K.S - 0.10, 0.62), H = 0.90;
     K.lbox(L, D, H - 0.06, C.wood, 0, 0, (H - .06) / 2);
-    K.lbox(L + 0.04, D + 0.03, 0.06, C.concreteL, 0, 0, H);
+    K.lmodel(LivingModels.model('quartz'),0,H,0,(L+.04)/1.92,1,(D+.03)/.65);
     /* 柜门分格 + 把手 */
     const n = Math.max(2, Math.round(L / 0.9));
     for (let i = 0; i < n; i++){
       const t = -L / 2 + (i + .5) * L / n;
-      K.lbox(L / n - 0.06, 0.02, H - 0.22, C.woodL, t, D / 2 - .005, (H - .20) / 2 + 0.02);
-      K.lbox(0.16, 0.025, 0.025, C.metalD, t, D / 2 + .01, H * 0.62);
+      K.lmodel(LivingModels.model('oakFront'),t,(H-.20)/2+.02,D/2-.005,(L/n-.06)/.865);
+      K.lmodel(LivingModels.model('pull'),t,H*.62,D/2+.01);
       K.lbox(L / n - 0.04, 0.04, 0.02, C.woodD, t, D / 2 + .005, 0.06);
     }
     /* 台面挡水条 */
     K.lbox(L, 0.03, 0.10, C.concreteL, 0, -D / 2 + .015, H + 0.08);
     /* 小物：砧板 + 碗 */
-    K.lbox(0.36, 0.26, 0.03, C.woodL, -L * .22, 0.02, H + 0.03, { ry: 0.1 });
-    K.cyl(0.11, 0.06, C.cream, L * .26, H + 0.05, 0.02, { seg: 10 });
+    K.lmodel(LivingModels.model('board'),-L*.22,H+.045,.02,1,1,1,.1);
+    K.lmodel(LivingModels.model('soupBowl'),L*.26,H+.03,.02);
   };
 
   FURN.cabinet = function(K){

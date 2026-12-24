@@ -222,19 +222,14 @@ function roomProps({ensureGeo,C,shade}){
         bx(0x556d7c,.035,.24,.7,s*(W/2-.025),.765,0);
       }
       bx(0x465d6d,W,.34,.04,0,.765,-f*.34);
-      // 显示器底座、窗口、键盘和鼠标。
-      bx(0x303944,.25,.018,.17,0,.765,-f*.14);
-      bx(0x303944,.05,.25,.05,0,.78,-f*.17);
-      bx(0x172432,.59,.35,.04,0,.94,-f*.15);
-      bx(0x294966,.55,.31,.008,0,.96,-f*.126);
-      for(let i=0;i<5;i++)bx(i===0?0x79d8d2:0xa3c5dc,.31-i*.032,.012,.006,
-        -.065,1.204-i*.044,-f*.12,'emit');
-      bx(0x323a40,.39,.024,.14,0,.765,f*.17);
-      bx(0x465868,.066,.033,.095,.29,.765,f*.17);
+      // 相向工位的键帽与屏幕朝向座椅，侧柜和鼠标仍在原来的右半格。
+      const yaw=f<0?Math.PI:0;
+      batch.model(LivingModels.model('workScreen'),wx,.765,wz,1,1,1,yaw);
+      batch.model(LivingModels.model('keyDeck'),wx,.765,wz+f*.17,1,1,1,yaw);
+      batch.model(LivingModels.model('opticalMouse'),wx+.29,.765,wz+f*.17,1,1,1,yaw);
       if(w>1){
-        bx(0x586775,.39,.65,.55,.58,.04,0,'metal');
-        for(let i=0;i<3;i++)bx(0xbac6c8,.14,.025,.03,.58,.19+i*.2,f*.28,'metal');
-        cy(0xe8ded1,.047,.105,-.55,.765,.08);
+        batch.model(LivingModels.model('workUnit'),wx+.58,0,wz,1,1,1,yaw);
+        batch.model(LivingModels.model('porcelainCup'),wx-.55,.765,wz+.08,1,1,1,yaw);
       }
     } else if(kind==='files'){
       bx(0x546474,W,.075,.46,0,0,0,'metal');
@@ -246,8 +241,8 @@ function roomProps({ensureGeo,C,shade}){
         if(i===4)break;
         for(let j=0;j<8;j++){
           const x=-.33+j*.09;
-          bx([0x295575,0xa96545,0x396d72][(i+j+o.seed)%3],.082,.348,.31,x,y+.03,0);
-          bx(0xe6deb8,.056,.093,.01,x,y+.226,o.front*.157);
+          const folder=LivingModels.model('records'+((i+j+o.seed)%3));
+          batch.model(folder,wx+x,y+.03,wz,1,1,1,o.front<0?Math.PI:0);
         }
       }
     } else if (kind === 'meeting'){

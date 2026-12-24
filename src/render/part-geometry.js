@@ -102,23 +102,19 @@ const CITYPARTS = (() => {
     }
     bag.push(undo);
   }
-  // 动画借走实例时保留源姿态。变形更新保留的矩阵，不会在原位多画一把椅子。
-  function holdInstances(o){
-    const held=[];
-    for(const a of o.fragments||[]){
-      if(a.attr.itemSize!==16)continue;
-      const view=fragmentBuffer(a);
-      a.held=view.slice();
-      view.fill(0);a.attr.needsUpdate=true;
-      held.push(a);
-    }
-    return ()=>{
-      for(const a of held){
+  // 保留静止姿态供受损形变使用。动画直接移动原来的实例及其阴影。
+  function animateInstances(o){
+    const instances=o.fragments.filter(a=>a.attr.itemSize===16);
+    for(const a of instances)a.held=fragmentBuffer(a).slice();
+    const part=new THREE.Matrix4();
+    return transform=>{
+      for(const a of instances){
         if(!o.broken){
-          a.attr.array.set(a.held,a.first);
+          if(transform)part.fromArray(a.held).premultiply(transform).toArray(a.attr.array,a.first);
+          else a.attr.array.set(a.held,a.first);
           a.attr.needsUpdate=true;
         }
-        a.held=null;
+        if(!transform)a.held=null;
       }
     };
   }
@@ -264,5 +260,5 @@ const CITYPARTS = (() => {
     dynamicByGroup.clear();
   }
 
-  return {...parts, finish, holdInstances, deform, extractShards, clear, remove, repair, reset, registerGroup, unregisterGroup, updateGroups, dynamicSolids:()=>dynamicList};
+  return {...parts, finish, animateInstances, deform, extractShards, clear, remove, repair, reset, registerGroup, unregisterGroup, updateGroups, dynamicSolids:()=>dynamicList};
 })();

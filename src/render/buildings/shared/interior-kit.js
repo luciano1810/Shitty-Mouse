@@ -104,8 +104,14 @@ function interiorKit(CONTACT3,partFinish){
     this.plane(color,w,h,x,y,z,0,vertical?Math.PI*.5:0,'glass');
     CONTACT3.wall(this.shellPlan,x,y,z,vertical?depth:w,h,vertical?w:depth,0,this.partition);
   };
-  Batch.prototype.model=function(id,x,y,z,sx=1,sy=1,sz=1,yaw=0){
-    (this.instances??=new FixtureInstances()).place(id,x,y,z,sx,sy,sz,yaw,null,this.collider||this.partition);
+  Batch.prototype.model=function(source,x,y,z,sx=1,sy=1,sz=1,yaw=0){
+    const set=this.instances??=new FixtureInstances();
+    const matrix=set.place(source,x,y,z,sx,sy,sz,yaw,null,this.collider||this.partition);
+    if(this.collider)CONTACT3.captureModel(this.collider,source,matrix);
+  };
+  // 橱窗五金跟随玻璃隔断破坏，沿用原来的面板碰撞。
+  Batch.prototype.fitting=function(id,x,y,z,sx,yaw){
+    this.model(MarketModels.model(id),x,y,z,sx,1,1,yaw);
   };
 
   function finishBatch(batch, name, owned){

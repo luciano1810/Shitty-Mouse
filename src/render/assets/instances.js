@@ -10,11 +10,12 @@ class FixtureInstances {
     matrix.toArray(batch.matrices,batch.owners.length*16);
     batch.owners.push(owner);
   }
-  // 商场和橱窗沿用场地的实体与通道。装饰只登记破坏归属。
-  place(id,x,y,z,sx=1,sy=1,sz=1,yaw=0,space=null,owner=null){
+  place(source,x,y,z,sx=1,sy=1,sz=1,yaw=0,space=null,owner=null){
     const local=new THREE.Matrix4().makeRotationY(yaw);
     local.scale(new THREE.Vector3(sx,sy,sz)).setPosition(x,y,z);
-    this.add(MarketModels.model(id),owner,space?local.premultiply(space):local);
+    if(space)local.premultiply(space);
+    this.add(source,owner,local);
+    return local;
   }
   *build(group,tintable=false,owned=null){
     let start=performance.now();

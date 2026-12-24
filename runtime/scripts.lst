@@ -112,6 +112,7 @@ src/render/items/equipment.js
 src/render/environment/foliage.js
 src/render/data/market.js
 src/render/data/fancyRat.js
+src/render/data/living.js
 src/render/assets/library.js
 src/render/assets/instances.js
 src/render/assets/market.js
@@ -854,6 +855,7 @@ src/content/story/chapter9_10.js
 src/app/tasks/stages.js
 src/app/npc/antics.js
 src/app/settlement/satire.js
+src/app/world/furniture.js
 src/app/encounters/pranks.js
 src/app/vehicles/taxi.js
 src/app/world/coast.js
