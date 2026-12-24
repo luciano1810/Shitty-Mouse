@@ -46,7 +46,7 @@ const rat = {
   slack:0,        // 肛门松弛度 0..1：拉多了一时收不住
   tired:0,        // 累 0..1：累了得歇
   jumpY:0, jumpVy:0, jumpBuf:0, coyoteT:0, glideT:0, landSquash:0, airPoops:0,
-  onCar:false, rideCar:null, carTopY:0, underCar:null,
+  onCar:false, ride:null, carTopY:0, underCar:null,
   carFling:null, carBatteredUntil:0, carHitGraceUntil:0, carHitBy:null,
   trail:[]
 };

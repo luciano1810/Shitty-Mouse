@@ -117,7 +117,7 @@ function trafficStep(S,gapGrid,world){
   }
   function move(car,stepDt,player){
     const live=!S.seeding;
-    const riding=live&&rat.rideCar===car;
+    const riding=live&&rat.ride?.car===car;
     const x=car.x,z=car.z,yaw=car.yaw+(car.effect?.skid||0);
     const interact=live&&(car._d2<24*24||car.effect||riding||car.fireJob||car.ambJob);
     if(!interact||!world.contact(car,stepDt)){

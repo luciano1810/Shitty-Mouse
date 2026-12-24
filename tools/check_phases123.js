@@ -4,7 +4,7 @@
   const T = TILE;
   const setRat = (wx, wz) => Object.assign(rat, {
     x: wx * T, y: wz * T, ang: 0, vx: 0, vy: 0,
-    jumpY: 0, jumpVy: 0, onCar: false, onPlatform: false, rideCar: null, underCover: false, dashT: 0
+    jumpY: 0, jumpVy: 0, onCar: false, onPlatform: false, ride: null, underCover: false, dashT: 0
   });
   const stepAll = (frames = 1, dt = 1 / 60) => {
     for (let i = 0; i < frames; i++) {

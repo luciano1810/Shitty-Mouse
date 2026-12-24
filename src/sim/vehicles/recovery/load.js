@@ -4,17 +4,17 @@ const RecoveryLoad=(()=>{
   const {bed}=Flatbed.TRUCK_SPEC;
   const {cos,sin,max,min}=Math;
 
-  function chassis(owner,shape,geometry,points){
+  function chassis(owner,shape,{geometry,points,roof}){
     const sx=shape.wid/geometry.wid,sy=sx*(shape.exploded?.66:.91);
     const sz=shape.len/geometry.len*(shape.exploded?.91:1);
     const floor=points.map(p=>({x:p.x*sx,y:p.y*sy,z:p.z*sz}));
     const roll=(shape.exploded?.17:.085)*(shape.side||1);
-    frame(owner,shape,floor,roll,sx,sy,sz);
+    frame(owner,shape,floor,roll,sx,sy,sz,roof*sy);
   }
-  function frame(owner,shape,floor,roll,sx=1,sy=1,sz=1){
+  function frame(owner,shape,floor,roll,sx=1,sy=1,sz=1,roof=shape.roof){
     let bottom=Infinity;
     for(const q of floor)bottom=min(bottom,q.y);
-    owner.chassis={sx,sy,sz,floor,bottom,len:shape.len,wid:shape.wid,kind:shape.kind,roll,roof:shape.roof};
+    owner.chassis={sx,sy,sz,floor,bottom,len:shape.len,wid:shape.wid,kind:shape.kind,roll,roof};
   }
   function settle(owner,surface,roll=owner.chassis.roll,falling=false){
     const p=owner.rest;
@@ -100,7 +100,7 @@ const RecoveryLoad=(()=>{
     }else{
       car.x=x;car.z=z;car.y=car.base=base;car.yaw=yaw;
     }
-    if(car.rest)Object.assign(car.rest,{x,z,yaw,revision:-1});
+    if(car.rest)Object.assign(car.rest,{x,y:p.y,z,yaw,slope:p.slope,roll:p.roll,revision:-1});
     car.tow=null;
   }
   return {load,chassis,frame,settle,release,detach};

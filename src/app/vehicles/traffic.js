@@ -189,7 +189,7 @@ const TrafficContact=(()=>{
       const top=CONTACT3.roofPoint(pose,rat.x/TILE,rat.y/TILE,car.type,mesh,sc,false).y;
       const apexY=ratWorldY+Math.max(0,rat.jumpVy||0)**2/32.4;
       const activeVault=!rat.carFling && (rat.jumpVy||0)>.45 && (rat.jumpY||0)>.06 && apexY>=top-.18;
-      const onOrAboveCar=rat.rideCar===car || activeVault ||
+      const onOrAboveCar=rat.ride?.car===car || activeVault ||
         (rat.jumpY||0)>.14 && ratWorldY>=top-.28 ||
         ratWorldY>=top-.18;
       if(!onOrAboveCar && (rat.deck || onRoad(rat.x,rat.y) || Math.abs(lzM)<=L*.54 && Math.abs(lxM)<=W*.56)){

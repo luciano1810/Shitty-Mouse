@@ -7,7 +7,7 @@ const PursuitCombat=(()=>{
   }
   function strike(u,a,dt){
     if (a.hit || rat.inv>0 || rat.dashT>0 || !PATROL3.sees(u)) return;
-    if (u.role!=='drone' && ((rat.jumpY||0)>.48 || rat.rideCar)) return;
+    if (u.role!=='drone' && ((rat.jumpY||0)>.48 || rat.ride)) return;
     const dx=rat.x-u.x, dy=rat.y-u.y, d=Math.hypot(dx,dy);
     if (a.halfAngle){
       if (d>a.range || dx*Math.cos(u.ang)+dy*Math.sin(u.ang)<d*Math.cos(a.halfAngle)) return;

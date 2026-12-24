@@ -201,5 +201,9 @@ const Response3=(()=>{
     if(model)RecoveryView.bind(car,model);
     service.crash(car);
   }
-  return {...service,crash,fixture,obstruction};
+  function update(dt){
+    service.update(dt);
+    TrafficContact.carryRider(false);
+  }
+  return {...service,crash,fixture,obstruction,update};
 })();

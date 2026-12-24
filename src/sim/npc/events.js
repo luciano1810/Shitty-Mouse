@@ -303,7 +303,7 @@ function eventBehaviors({passable,speak,npcKickRat}){
         if(dRat<28*TILE||r.persistentChase){
           walkToward(n,rat.x,rat.y,5.4,dt);
           n.activity=null;
-          if(dRat<22&&rat.inv<=0&&!rat.rideCar&&(rat.jumpY||0)<=.48&&
+          if(dRat<22&&rat.inv<=0&&!rat.ride&&(rat.jumpY||0)<=.48&&
              (lineOfSight(n.x,n.y,rat.x,rat.y)))npcKickRat(n);
           return;
         }

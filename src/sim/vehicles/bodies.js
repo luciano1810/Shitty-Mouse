@@ -19,9 +19,9 @@ function roadBodies(unit,measurements,terrain,player){
   }
   function wreckBox(boxes,n,w,ref=w){
     const p=w.tow||w.rest;
-    const {len,wid,kind}=w.tow?.from??w.chassis;
+    const {len,wid}=w.tow?.from??w.chassis;
     const low=w.chassis?.bottom??p.bottom;
-    const high=w.chassis?.roof??RoadFleet.carHeight(kind,wid)*(w.exploded?.66:1);
+    const high=VehicleSupport.wreckRoof(w);
     return bodyBox(boxes,n,p,0,0,wid,len,low,high,ref);
   }
   function car(car,mesh,yaw){

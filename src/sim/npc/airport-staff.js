@@ -119,7 +119,7 @@ function airportStaff(config,world,actions){
     if(background)return;
     actions.traffic(n);
     actions.slip(n,dt);
-    if(chase && ready(n) && rat.dashT<=0 && rat.inv<=0 && !rat.rideCar && (rat.jumpY||0)<=.48 &&
+    if(chase && ready(n) && rat.dashT<=0 && rat.inv<=0 && !rat.ride && (rat.jumpY||0)<=.48 &&
        Math.hypot(rat.x-n.x,rat.y-n.y)<world.catchRange(n,26) &&
        lineOfSight(n.x,n.y,rat.x,rat.y))actions.catchStaff(n);
   }

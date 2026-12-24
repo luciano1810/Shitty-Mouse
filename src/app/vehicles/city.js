@@ -106,7 +106,7 @@ const CL3 = (function(){
     S.sites=streetSites(city,S.net,{ground:MAP.ground,roomFor:CG3.roomFor,space:STREET_SPACE,rng:S.rng,OPEN_Y});
     S.obstructions=streetHazards(S,projectOnLine,()=>Evidence.active);
     S.highways=buildHighwayLoops(city,S.net.nodes);
-    const riding=car=>rat.rideCar===car;
+    const riding=car=>rat.ride?.car===car;
     const inView=(x,z,r,y)=>S.instances.inView(x,z,r,y);
     const gapGrid=trafficCells(20);
     S.junctions=intersections(S,{lanes:LaneGraph,state:G,gapGrid});
@@ -224,11 +224,9 @@ const CL3 = (function(){
       syncBenches(player);
     }
     S.population.planTraffic(dt,player,false);
-    const riding=rat.rideCar;
-    const old=riding?.active?{...VehicleSupport.road(riding)}:null;
     S.traffic.advance(dt,player);
     VehicleRoad.update(S,dt);
-    if(old)TrafficContact.carryRider(riding,old);
+    TrafficContact.carryRider(true);
     S.instances.draw(dt);
   }
   function focus(player){

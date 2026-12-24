@@ -13,7 +13,7 @@ function ratBaseGroundY(){
 function queryCarSupport(curY, vy, x=rat.x, y=rat.y){
   if (rat.deck?.roof || TideSewer.active()) return null;
   const ground=ratBaseGroundY();
-  let sup=TrafficContact.carSupportAt(x/TILE,y/TILE,ground,curY,vy,rat.rideCar);
+  let sup=TrafficContact.carSupportAt(x/TILE,y/TILE,ground,curY,vy,rat.ride?.car);
   const ecoSup=TideStreetEcology.supportAt(x/TILE,y/TILE,ground,curY,vy);
   if (ecoSup && (!sup || ecoSup.top > sup.top)) sup = ecoSup;
   if(!G.inBuilding&&!G.floor&&!rat.deck&&!rat.bayTunnel){

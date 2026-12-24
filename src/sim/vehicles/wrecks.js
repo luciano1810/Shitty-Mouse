@@ -3,8 +3,7 @@
 function vehicleWrecks(surface,prepare){
   const carWrecks=[];
   function buildChassis(w){
-    const {geometry,points}=prepare(w);
-    RecoveryLoad.chassis(w.body||w,w,geometry,points);
+    RecoveryLoad.chassis(w.body||w,w,prepare(w));
   }
   function parkCarWreck(w,landed=false){
     buildChassis(w);

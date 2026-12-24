@@ -27,7 +27,7 @@
       dashT:0,dashCd:0,sprinting:false,charging:false,charge:0,spray:null,
       slipT:0,dazed:0,smashCool:0,deck:null,stairway:null,pushed:null,siteY:null,
       jumpY:0,jumpVy:0,jumpBuf:0,coyoteT:0,glideT:0,landSquash:0,airPoops:0,
-      onCar:false,rideCar:null,carTopY:0,underCar:null,
+      onCar:false,ride:null,carTopY:0,underCar:null,
       carFling:null,carBatteredUntil:0,carHitGraceUntil:0,carHitSameFrameUntil:0,carHitBy:null
     });
     CONTACT3.vehicles.beginCars();
@@ -82,9 +82,8 @@
       assert.ok(sup?.car===c&&Math.abs(sup.absTop-q.y)<1e-5,'倾斜车顶实际落脚点');
       rat.x=q.x*TILE;rat.y=q.z*TILE;rat.jumpY=q.y-playerGround();
       playerSupport(sup);
-      const old={...VehicleSupport.road(c)};
       c.yaw+=.16;c.z+=.4;c.slope=-.11;c.roll=.073;
-      TrafficContact.carryRider(c,old);
+      TrafficContact.carryRider(true);
       q=roof();
       assert.ok(Math.hypot(rat.x/TILE-q.x,rat.y/TILE-q.z,rat.jumpY+playerGround()-q.y)<1e-5,
         '乘客与车身同帧转弯并跨过坡顶');
@@ -273,14 +272,13 @@
       }
       assert.equal(G.over,false,hero+' jumping onto moving car must NOT die');
       assert.equal(rat.onCar,true,hero+' should land on car hood');
-      assert.equal(rat.rideCar,car,hero+' should attach rideCar to moving car');
+      assert.equal(rat.ride?.car,car,hero+' should ride moving car');
       assert.ok(Math.abs(rat.jumpY-hoodH)<0.05,hero+' jumpY should match hood height '+hoodH+' got '+rat.jumpY);
 
       // 车向前移动 + 转向，玩家应随车一起移动
       const beforeX=rat.x,beforeY=rat.y;
-      const old={...VehicleSupport.road(car)};
       car.z+=1.2; car.yaw+=0.15;
-      TrafficContact.carryRider(car,old);
+      TrafficContact.carryRider(true);
       assert.ok(rat.y>beforeY+30,hero+' should be carried forward with moving car');
 
       // 在车顶上方 clearance 必须为 Infinity（不能被车底净空误压低）
@@ -348,7 +346,7 @@
       }
       assert.equal(G.over,false,hero+' jumping onto moving car from ground must NOT be judged crushed');
       assert.equal(rat.onCar,true,hero+' jumping onto moving car from ground lands on car');
-      assert.equal(rat.rideCar,movingCar,hero+' riding moving car attaches rideCar');
+      assert.equal(rat.ride?.car,movingCar,hero+' stays on moving car');
     }
 
     // ---------------------------------------------------------
@@ -644,6 +642,39 @@
       const matrix=new THREE.Matrix4(),v=new THREE.Vector3(),anchor=new THREE.Matrix4();
       let lowest=1,worst=0,carried=0,travel=0,crossed=0,boardY,contactGap;
       let rampLow=1,press=0,air=0,loading=0;
+      let pile,ridden=0;
+      const top=wreck.chassis.roof;
+      function rideWreck(){
+        const pose=wreck.tow;
+        if(!pile){
+          const p=RigidSupport.point(pose,.14,top,-.18),tail=RigidSupport.point(pose,-.11,top,-.28);
+          rat.x=p.x*TILE;rat.y=p.z*TILE;rat.jumpY=p.y-playerGround();
+          syncCarSupportAfterMove();
+          assert.equal(rat.ride?.car,wreck,'牵引时可以落在残骸顶面');
+          pile={x:tail.x*TILE,y:tail.z*TILE,floor:0};
+          landOnSupport(pile);
+        }
+        followPileSupport(pile);
+        const boxes=[];
+        CONTACT3.vehicles.collect(boxes,[],pose.x-1,pose.z-1,pose.x+1,pose.z+1,-2,6);
+        const shell=boxes.find(b=>b.carRef===wreck);
+        assert.ok(shell,'装载中的残骸保留独立碰撞');
+        function attached(x,y,z,u,v){
+          const {lx,h,lz}=RigidSupport.local(pose,x,y,z);
+          assert.ok(Math.hypot(lx-u,h-top,lz-v)<.001,'承载点相对车架发生漂移');
+          assert.ok(Math.abs(ContactMath.upperSide(shell,x,z)-y)<.001,'落脚面和碰撞面必须重合');
+        }
+        attached(pile.x/TILE,pile.deckY,pile.y/TILE,-.11,-.28);
+        if(!rat.ride)return;
+        ridden++;
+        attached(rat.x/TILE,rat.jumpY+playerGround(),rat.y/TILE,.14,-.18);
+        syncCarSupportAfterMove();
+        assert.equal(rat.ride?.car,wreck,'绞盘、斜板和过坑阶段应维持支撑');
+        if(travel>11){
+          playerSupport();
+          rat.x=(baseX+7)*TILE;rat.y=baseZ*TILE;rat.jumpY=0;
+        }
+      }
       const local=new THREE.Vector3(),toBed=new THREE.Matrix4(),toRamp=new THREE.Matrix4();
       for(let f=0;f<1500&&!wreck.towed;f++){
         const dt=1/30;
@@ -667,6 +698,7 @@
           if(v.y<0)rampLow=Math.min(rampLow,v.y-(CR3.pavingYAt(v.x,v.z)??0));
         }
         if(!wreck.tow||wreck.towed)continue;
+        rideWreck();
         if(wreck.tow.align<1){
           // 绞盘阶段允许悬臂，至少有一个实际车壳顶点必须贴住路面、斜板或装载面。
           toBed.copy(truck.matrixWorld).invert();
@@ -713,6 +745,8 @@
         travel=Math.max(travel,Math.hypot(wreck.tow.x-baseX,wreck.tow.z-baseZ));
       }
       assert.ok(wreck.towed&&carried>90&&travel>12&&crossed>0,'载重车辆必须实际穿过受损路段并离场');
+      followPileSupport(pile);
+      assert.ok(ridden>loading+30&&!pile.onSupport&&pile.deckY==null,'随车过坑后，离场载荷不再提供支撑');
       assert.ok(lowest>=-.002,'轮胎穿过仍完整的路面 '+lowest);
       assert.ok(rampLow>=-.004,'展开或收回时的斜板穿过了路面 '+rampLow);
       assert.ok(loading>=115&&press>=-.01&&air<.01,'牵引时车壳穿入或离开全部支撑面 '+[loading,press,air]);

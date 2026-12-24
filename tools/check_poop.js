@@ -216,7 +216,7 @@
     CL3.nearCars=(wx,wz,r,visit)=>visit(car,{len:4.2,wid:1.8,roof:1.4});
     rat.jumpY=1.4;
     playerSupport(queryCarSupport(1.4,0));
-    assert.equal(rat.rideCar,car);
+    assert.equal(rat.ride?.car,car);
     dribble();
     const roof=G.poops.at(-1),offset=roof.x-x;
     assert.ok(offset<0,'滴漏在尾端，随车转向时保留偏移量');

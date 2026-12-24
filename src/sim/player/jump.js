@@ -2,7 +2,7 @@
 function playerSupport(support=null){
   rat.onCar=!!support;
   rat.onPlatform=!!support?.platform;
-  rat.rideCar=support?.moving?support.car:null;
+  rat.ride=support?.moving?support:null;
   rat.carTopY=support?.top??0;
 }
 

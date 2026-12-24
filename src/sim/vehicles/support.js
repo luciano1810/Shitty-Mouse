@@ -14,6 +14,22 @@ const VehicleSupport=(()=>{
   function story(car){
     return {x:car.x/TILE,y:car.deckY||0,z:car.y/TILE,yaw:carYaw(car),slope:0};
   }
+  // 支撑点只记在原车的局部空间。道路行驶、绞盘牵引和绑牢后的姿态来自同一车身。
+  function mounted(s){
+    const {car,source,lx,lz,h}=s;
+    const traffic=source==='traffic';
+    if(traffic&&(!car.active||car.drop))return null;
+    const body=traffic?car.effect:car;
+    if(body?.towed||body?.lost||body?.dead||body?.exploded&&!s.exploded)return null;
+    const p=body?.tow||body?.rest||(traffic?road(car):source==='story'?story(car):null);
+    if(!p)return null;
+    return {...RigidSupport.point(p,lx,h,lz),yaw:p.yaw};
+  }
+  function wreckRoof(w){
+    if(w.chassis)return w.chassis.roof;
+    const {kind,wid}=w.tow.from;
+    return RoadFleet.carHeight(kind,wid);
+  }
   function tires(wheel,scale=1){
     const points=[];
     for(const axle of wheel.axles){
@@ -23,5 +39,5 @@ const VehicleSupport=(()=>{
     return points;
   }
 
-  return {road,story,tires};
+  return {road,story,tires,mounted,wreckRoof};
 })();

@@ -301,7 +301,7 @@ function wreckView(layer,vehicleModel,carWrecks){
     w.batch=wreckGeometry(w);
     w._baseTint=tint;
     const {geo}=w.batch;
-    return {geometry:geo,points:chassisFootprint(geo)};
+    return {geometry:geo,...chassisFootprint(geo)};
   }
   function drawCarWrecks(scope,px,pz,range){
     if(!opaque.parent)return;

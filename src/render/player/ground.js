@@ -251,7 +251,7 @@ function playerGroundContact(world,body){
     let h=max(streetSupport(x,z,deck),streetSupport(x-d,z,deck),streetSupport(x+d,z,deck),
       streetSupport(x,z-d,deck),streetSupport(x,z+d,deck));
     if(rat.onCar && rat.carTopY>0 && !deck){
-      const sup=world.carTop(x,z,h,rat.jumpY||0,0,rat.rideCar);
+      const sup=world.carTop(x,z,h,rat.jumpY||0,0,rat.ride?.car);
       if(sup && sup.absTop>h)h=sup.absTop;
     }
     return h+r;

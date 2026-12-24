@@ -11,7 +11,7 @@ const RidingSurface=(()=>{
     });
     for(const c of G.cars){
       if(c.dead||c.tow||c.towed)continue;
-      visit('story',c,VehicleSupport.story(c),{len:c.w/TILE,wid:c.h/TILE},c.kind||'sedan',1,c);
+      visit('story',c,c.rest||VehicleSupport.story(c),{len:c.w/TILE,wid:c.h/TILE},c.kind||'sedan',1,c);
     }
     for(const o of MAP[0].objs){
       const p=o._carPose;
@@ -31,36 +31,42 @@ const RidingSurface=(()=>{
     if(!street())return null;
     let best=null;
     function consider(source,car,p,mesh,kind,scale,body){
-      const riding=currentRide===car,exploded=!!body?.exploded;
+      const riding=currentRide===car||body&&(currentRide===body||currentRide?.effect===body);
+      const exploded=!!body?.exploded;
       if(!riding&&(curJumpY<=.06&&jumpVy<=0||Math.abs(RigidSupport.top(p,wx,wz,0)-baseY)>1.35))return;
-      const q=CONTACT3.roofPoint(p,wx,wz,kind,mesh,scale,exploded);
+      let q;
+      if(body?.chassis||body?.tow){
+        const y=RigidSupport.top(p,wx,wz,VehicleSupport.wreckRoof(body));
+        q={...RigidSupport.local(p,wx,y,wz),y};
+      }else q=CONTACT3.roofPoint(p,wx,wz,kind,mesh,scale,exploded);
       const pad=riding?.14:.08;
       if(Math.abs(q.lz)>mesh.len*scale*.5+pad||Math.abs(q.lx)>mesh.wid*scale*.5+pad)return;
       const top=Math.max(0,q.y-baseY);
       const margin=riding?.32:jumpVy<=1.2?.22:.06;
       if(curJumpY<top-margin||best&&top<=best.top)return;
-      best={top,absTop:q.y,car,lx:q.lx,lz:q.lz,h:q.h,worldSpace:source==='traffic',
-        moving:source==='traffic'||source==='story'};
+      best={top,absTop:q.y,car,lx:q.lx,lz:q.lz,h:q.h,yaw:p.yaw,source,exploded,
+        moving:source==='traffic'||source==='story'||source==='wreck'};
     }
     nearby(wx,wz,baseY,consider);
-    Response3.visitLoads((body,p)=>consider('cargo',body,p,p.from,p.from.kind,1,body));
+    Response3.visitLoads((body,p)=>consider('wreck',body,p,p.from,p.from.kind,1,body));
     return best;
   }
-  // 移动车辆完成路面取高后再带动乘客，避免姿态比车轮晚一帧。
-  function carryRider(car,old){
-    if(rat.rideCar!==car)return;
-    if(!car.active||car.drop>0||car.effect?.exploded||car.effect?.tow||G.over||!street()){
+  // 在实际承运者更新姿态后调用，接力拖运时不重算落脚点。
+  function carryRider(roadTraffic){
+    const s=rat.ride;
+    if(!s)return;
+    const onRoad=s.source==='traffic'&&!s.car.effect?.tow;
+    if(onRoad!==roadTraffic)return;
+    const q=VehicleSupport.mounted(s);
+    if(!q||G.over||!street()){
       playerSupport();
-      if(car.effect?.crashed)rat.jumpVy=Math.max(rat.jumpVy||0,3.2);
+      if(s.car.effect?.crashed)rat.jumpVy=Math.max(rat.jumpVy||0,3.2);
       return;
     }
-    const local=RigidSupport.local(old,rat.x/TILE,playerGround()+rat.jumpY,rat.y/TILE);
-    const pose=VehicleSupport.road(car);
-    const q=RigidSupport.point(pose,local.lx,local.h,local.lz);
     rat.x=q.x*TILE;rat.y=q.z*TILE;
-    const turn=pose.yaw-old.yaw;
-    rat.ang-=Math.atan2(Math.sin(turn),Math.cos(turn));
-    if(rat.onCar&&rat.jumpVy<=.1)rat.jumpY=rat.carTopY=Math.max(0,q.y-playerGround());
+    rat.ang-=CityMath.angleDiff(s.yaw,q.yaw);
+    s.yaw=q.yaw;
+    rat.jumpY=rat.carTopY=Math.max(0,q.y-playerGround());
     rat._carCarried=true;
   }
   function underCar(){

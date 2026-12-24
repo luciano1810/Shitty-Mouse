@@ -17,7 +17,7 @@ function stainSupport(ratBaseGroundY,queryCarSupport,stallBroken){
     p.onSupport=true;
     p.deckY=base+(sup?.top??rat.jumpY);
     if(sup?.moving){
-      pileSupports.set(p,{car:sup.car,worldSpace:sup.worldSpace,lx:sup.lx,lz:sup.lz,h:sup.h});
+      pileSupports.set(p,sup);
     }else if(sup?.stallKey){
       pileSupports.set(p,{stallKey:sup.stallKey});
     }else if(sup) pileSupports.set(p,{object:sup.platform||sup.car});
@@ -26,17 +26,18 @@ function stainSupport(ratBaseGroundY,queryCarSupport,stallBroken){
     if(!p.onSupport)return;
     const support=pileSupports.get(p);
     if(!support)return;
-    const {object,car,worldSpace,lx,lz,h,stallKey}=support;
+    const {object,stallKey}=support;
     if(stallKey){
       if(!stallBroken(stallKey))return;
     }else if(object){
       if(!object.broken && !object.destroyed && !object.towed)return;
-    }else if(worldSpace ? car.active && !car.drop && !car.effect?.exploded : !car.dead && !car.exploded){
-      const pose=worldSpace?car.effect?.tow||VehicleSupport.road(car):car.tow||VehicleSupport.story(car);
-      const q=RigidSupport.point(pose,lx,h,lz);
-      p.x=q.x*TILE;p.y=q.z*TILE;
-      p.deckY=q.y;
-      return;
+    }else{
+      const q=VehicleSupport.mounted(support);
+      if(q){
+        p.x=q.x*TILE;p.y=q.z*TILE;
+        p.deckY=q.y;
+        return;
+      }
     }
     pileSupports.delete(p);
     delete p.deckY;
