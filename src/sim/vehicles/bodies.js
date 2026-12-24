@@ -3,7 +3,7 @@
 function roadBodies(unit,measurements,terrain,player){
   const {abs,min,max}=Math;
   const {updateBox}=ContactMath;
-  const {CAR_SAFE_SPEED,carUnderClearance,carBeltHeight,carCabinSpan,carWheelSpec,carYaw,carHit}=measurements;
+  const {CAR_SAFE_SPEED,carUnderClearance,carBeltHeight,carCabinSpan,carWheelSpec,carHit}=measurements;
   const parked=[],serviceBoxes=[],storyBoxes=[],controlled=new Map();
   let carCount=0,serviceCount=0;
   function far(x,z){

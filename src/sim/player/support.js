@@ -1,4 +1,4 @@
-function stainSupport(ratBaseGroundY,queryCarSupport,carYaw,stallBroken){
+function stainSupport(ratBaseGroundY,queryCarSupport,stallBroken){
   // 跳上物体后 jumpY 是相对脚下地面的高度，deckY 则是渲染用的世界高度。
   const pileSupports=new WeakMap();
   function samePoopSurface(p){

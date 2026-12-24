@@ -169,8 +169,8 @@ const G3 = (function(){
     const fxPolice=PATROL3.policeList();
     const fxNpcs = fxPolice.length ? (G.npcs || []).concat(fxPolice) : G.npcs;
     FX3.update(dt, {
-      rat, owners: G.owners, cars: G.cars, npcs: fxNpcs, riders:BAYRAIL.actors().people, cats: G.cats,
-      fires: G.fires, parts: G.parts, texts: G.texts, rings: G.rings,
+      rat, owners: G.owners, cars: G.cars, npcs: fxNpcs, cats: G.cats,
+      fires:G.fires,localFire:TideFire.local, parts: G.parts, texts: G.texts, rings: G.rings,
       debris: G.debris, scorch: G.scorch, blasts: G.blasts,
       weather: G.weather, killfeed: G.killfeed,
       floor: G.floor, roomY: G.inBuilding ? CITYGAME.floorBaseY() : undefined

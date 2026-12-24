@@ -5,7 +5,7 @@ const Stains=createStains({
 const {stepOnPoop,humanSlipRadius}=stainContact(Stains.contact,(n,p)=>BAYRAIL.sameSpace(n,p),
   (n,p)=>Pranks.emit('shoe',{n,p}));
 const {samePoopSurface,landOnSupport,followPileSupport,rearPoint}=stainSupport(
-  ratBaseGroundY,queryCarSupport,car=>CONTACT3.carYaw(car),key=>TideStreetEcology.destroyed(key)
+  ratBaseGroundY,queryCarSupport,key=>TideStreetEcology.destroyed(key)
 );
 
 function onPassage(){

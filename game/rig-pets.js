@@ -43,7 +43,6 @@ const RIGPETS = (function(){
   }
 
   // 顺着躯干表面轻柔贴伏的极短绒毛，避免任何外翘尖刺。
-  function guardHairs(){ /* 使用切向平滑的 SURFACE3.coat 绒边与家族 6 绒毛着色器，保持绘本轮廓洁净。 */ }
 
   function coat(pose,big){
     const parts=[];

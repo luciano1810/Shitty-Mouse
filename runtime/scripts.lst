@@ -58,7 +58,7 @@ game/z4_mesh.js
 game/actors3d.js
 game/props3d.js
 game/furniture3d.js
-game/fx3d.js
+src/render/fx.js
 src/sim/environment/profiles.js
 src/render/environment/weather.js
 game/fillkit3d.js

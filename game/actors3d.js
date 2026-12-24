@@ -775,9 +775,7 @@ const A3 = (function(){
       t += dt;
       o = o || {};
       carLamps.set(o,mount);
-      const dir = o.dir === undefined ? 0 : o.dir;
-      const v = (typeof DIRV !== 'undefined' && DIRV[dir]) || [0, 1];
-      root.rotation.y=window.CONTACT3?.carYaw(o)??o.turnYaw??Math.atan2(v[0],v[1]);
+      root.rotation.y=carYaw(o);
       if(!o.crashed){
         roll=(roll+num(o.speed,0)*dt/(40*wheel.R))%TAU3;
         spin();

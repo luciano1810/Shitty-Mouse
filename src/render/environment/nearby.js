@@ -6,7 +6,7 @@ const NEAR3=(()=>{
   const q=new THREE.Quaternion(),e=new THREE.Euler(),m=new THREE.Matrix4(),pos=new THREE.Vector3(),
     scale=new THREE.Vector3();
   const PI=Math.PI,near=DAY3.view;
-  let root,seed=0,last='',lastStaticKey='',lastPx=-1e9,lastPz=-1e9,ticks=0,damp=0,lastStep=null,foot=1,rainT=0,dust;
+  let root,seed=0,last='',lastStaticKey='',lastPx=-1e9,lastPz=-1e9,damp=0,lastStep=null,foot=1,rainT=0,dust;
   function pool(name,parts,cap=80,mat=RIG.matBody()){
     const mesh=new THREE.InstancedMesh(RIG.bake(parts),mat,cap);
     mesh.frustumCulled=false;mesh.name='near:'+name;mesh.count=0;

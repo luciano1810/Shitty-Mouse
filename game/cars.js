@@ -413,7 +413,7 @@ function smashImpact(x, y, car, radius){
    ========================================================= */
 function carOverPoint(c, x, y, padR, actor){
   if (CONTACT3.ready){
-    const yaw=CONTACT3.carYaw(c);
+    const yaw=carYaw(c);
     return actor ? CONTACT3.carActor(c,actor,c.x,c.y,c.w,c.h,yaw,Math.min(padR||0,10)) :
       CONTACT3.carHit(x-c.x,y-c.y,c.w,c.h,yaw,padR||0);
   }

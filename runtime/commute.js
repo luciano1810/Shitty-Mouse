@@ -199,7 +199,7 @@ const Commute=(()=>{
     for(const c of G.cars){
       if(Math.hypot(c.x/T-x,c.y/T-z)>19)continue;
       if(c.park&&!c.crashed)stripe(c);
-      if(c.slipT>0)wiper(count++,c.x/T,c.deckY||0,c.y/T,CONTACT3.carYaw(c),c.w/T,c.h/T,c.kind);
+      if(c.slipT>0)wiper(count++,c.x/T,c.deckY||0,c.y/T,carYaw(c),c.w/T,c.h/T,c.kind);
       else if(!c.crashed&&!c.park&&c.speed<12)queued++;
       if(c.crashed&&!c.exploded&&c.burning>0&&c.burning<=.5)prelude=true;
     }

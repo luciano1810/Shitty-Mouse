@@ -1,5 +1,5 @@
 /* =========================================================
-   火 / 烟 / 手电 / 车灯 / 粒子 / 气泡
+   火 / 烟 / 手电 / 车灯 / 粒子 / 文字
    ---------------------------------------------------------
    全部程序化，无外部资源。所有粒子都走固定容量的池子：
      火花    ≤  400 点
@@ -27,7 +27,6 @@ const FX3 = (function(){
   const MAX_SIM    = 420;
   const MAX_BURST  = 160;
   const MAX_RING   = 24;
-  const MAX_BUBBLE = 12;
   const MAX_TEXT   = 26;
   const MAX_POP    = 10;
   const MAX_CAR    = 48;      // 每辆车 2 束前灯 → 96 实例
@@ -56,7 +55,7 @@ const FX3 = (function(){
   /* 帧率/降级 */
   let fpsEma = 60, fpsAcc = 0, fpsN = 0;
   let badT = 0, goodT = 0;
-  let carLit = 0, torchLit = 0, bubbleShown = 0;
+  let carLit = 0, torchLit = 0;
 
   /* 复用对象（避免每帧 new） */
   const _v1 = new THREE.Vector3();
@@ -76,9 +75,7 @@ const FX3 = (function(){
     const key = isNum ? ('#' + c.toString(16))
       : ((c === undefined || c === null) ? ('#' + (fallback || 0xffffff).toString(16)) : String(c));
     if (colorCache[key]) return colorCache[key];
-    let col;
-    try { col = isNum ? new THREE.Color(c) : new THREE.Color(key); }
-    catch (e) { col = new THREE.Color(fallback || 0xffffff); }
+    const col = new THREE.Color(isNum ? c : key);
     colorCache[key] = col;
     return col;
   }
@@ -231,7 +228,7 @@ const FX3 = (function(){
     if (_flameTex) return _flameTex;
     const c = canvas2(128, 128), g = c.getContext('2d');
     g.clearRect(0, 0, 128, 128);
-    try { g.filter = 'blur(2px)'; } catch (e) {}
+    g.filter = 'blur(2px)';
     function tongue(cx, w, y0, y1, a1, a2){
       const gr = g.createLinearGradient(0, y0, 0, y1);
       gr.addColorStop(0, 'rgba(255,252,228,' + a1 + ')');
@@ -250,7 +247,7 @@ const FX3 = (function(){
     tongue(47, 10, 118, 36, 0.66, 0.32);
     tongue(82, 10, 120, 28, 0.62, 0.30);
     tongue(64, 8, 116, 46, 0.9, 0.5);
-    try { g.filter = 'none'; } catch (e) {}
+    g.filter = 'none';
     _flameTex = new THREE.CanvasTexture(c);
     _flameTex.encoding = THREE.sRGBEncoding;
     return _flameTex;
@@ -304,7 +301,7 @@ const FX3 = (function(){
       if (!f) continue;
       /* 无论是否在本层/视野内，先标记“这一帧还活着”——熄灭检测要靠它 */
       f.__fxSeen = t;
-      if ((f.floor || 0) !== curFloor || !TideFire.local(f) || f.base>.55&&!G.inBuilding&&!curFloor) continue;
+      if ((f.floor || 0) !== curFloor || !state.localFire(f) || f.base>.55&&!G.inBuilding&&!curFloor) continue;
 
       const fx = w3x(f.x), fz = w3z(f.y);
       const dx = fx - cam.x, dz = fz - cam.z;
@@ -1278,7 +1275,7 @@ const FX3 = (function(){
       if (d2c > 30 * 30) continue;
       if (d2c < 5 * 5) continue;
 
-      const yaw=CONTACT3.carYaw(c);
+      const yaw=carYaw(c);
       const fdx=Math.sin(yaw),fdz=Math.cos(yaw);
       const lx = -fdz, lz = fdx;   // 侧向
       const mount=A3.carMount(c);
@@ -1392,7 +1389,7 @@ const FX3 = (function(){
   }
 
   /* =========================================================
-     文字 / 气泡（canvas → sprite）
+     文字（canvas → sprite）
      ========================================================= */
   const FONT_STACK = '-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif';
   const texCache = new Map();
@@ -1417,7 +1414,7 @@ const FX3 = (function(){
     texCache.set(key, e);
     if (texCache.size > 200){
       const inUse = new Set();
-      for (const arr of [bubbleSprites, textSprites, popSprites]){
+      for (const arr of [textSprites, popSprites]){
         if (!arr) continue;
         for (const sp of arr){ if (sp.material && sp.material.map) inUse.add(sp.material.map); }
       }
@@ -1456,78 +1453,6 @@ const FX3 = (function(){
     });
   }
 
-  function splitBubbleLines(txt, probe, maxW){
-    if (probe.measureText(txt).width <= maxW || txt.length <= 10) return [txt];
-    // 优先在标点处折成两行，避免中文字被横向挤扁发糊
-    const mid = Math.floor(txt.length * 0.5);
-    let best = -1, bestScore = 1e9;
-    for (let i = Math.max(4, mid - 6); i <= Math.min(txt.length - 4, mid + 6); i++){
-      const ch = txt[i - 1];
-      if ('！？，。、：；…— '.includes(ch)){
-        const sc = Math.abs(i - mid);
-        if (sc < bestScore){ bestScore = sc; best = i; }
-      }
-    }
-    const cut = best > 0 ? best : mid;
-    const l1 = txt.slice(0, cut).trim();
-    const l2 = txt.slice(cut).trim();
-    return l2 ? [l1, l2] : [l1];
-  }
-
-  function bubbleTexture(str){
-    const txt = String(str === undefined ? '' : str);
-    const key = 'b2|' + txt;
-    const hit = texCache.get(key);
-    if (hit){ hit.last = ++texTick; return hit; }
-    const fs = 56;
-    const probe = probeCtx();
-    probe.font = '700 ' + fs + 'px ' + FONT_STACK;
-    const lines = splitBubbleLines(txt, probe, 760);
-    let maxTw = 0;
-    for (const ln of lines) maxTw = Math.max(maxTw, Math.ceil(probe.measureText(ln).width));
-    const w = Math.min(980, Math.max(180, maxTw + 84));
-    const lineH = 68;
-    const bh = lines.length > 1 ? (lineH * 2 + 44) : 106;
-    const h = bh + 20;
-    const entry = cacheTex(key, w, h, (g, W, H) => {
-      g.clearRect(0, 0, W, H);
-      const bw = W, boxH = H - 20;
-      const r = 24;
-      g.beginPath();
-      g.moveTo(r + 3, 3);
-      g.lineTo(bw - r - 3, 3);
-      g.quadraticCurveTo(bw - 3, 3, bw - 3, r + 3);
-      g.lineTo(bw - 3, boxH - r);
-      g.quadraticCurveTo(bw - 3, boxH, bw - r - 3, boxH);
-      /* 小尾巴 */
-      g.lineTo(bw * 0.54 + 12, boxH);
-      g.lineTo(bw * 0.48, H - 3);
-      g.lineTo(bw * 0.46 - 10, boxH);
-      g.lineTo(r + 3, boxH);
-      g.quadraticCurveTo(3, boxH, 3, boxH - r);
-      g.lineTo(3, r + 3);
-      g.quadraticCurveTo(3, 3, r + 3, 3);
-      g.closePath();
-      g.fillStyle = 'rgba(255,250,238,.97)';
-      g.fill();
-      g.strokeStyle = 'rgba(24,20,16,.72)';
-      g.lineWidth = 4;
-      g.stroke();
-      g.font = '700 ' + fs + 'px ' + FONT_STACK;
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillStyle = '#171412';
-      if (lines.length === 1){
-        g.fillText(lines[0], W / 2, boxH / 2 + 2, W - 44);
-      } else {
-        g.fillText(lines[0], W / 2, boxH * 0.5 - lineH * 0.48 + 2, W - 44);
-        g.fillText(lines[1], W / 2, boxH * 0.5 + lineH * 0.50 + 2, W - 44);
-      }
-    });
-    entry.lines = lines.length;
-    return entry;
-  }
-
   function makeSpritePool(n, order, opts){
     const arr = [];
     const o = opts || {};
@@ -1545,9 +1470,8 @@ const FX3 = (function(){
     return arr;
   }
 
-  let bubbleSprites = [], textSprites = [], popSprites = [];
+  let textSprites = [], popSprites = [];
   function buildTexts(){
-    bubbleSprites = makeSpritePool(MAX_BUBBLE, 22, { fog: false, depthTest: false });
     textSprites = makeSpritePool(MAX_TEXT, 21, { fog: false, depthTest: false });
     popSprites = makeSpritePool(MAX_POP, 23, { fog: false, depthTest: false });
   }
@@ -1559,42 +1483,6 @@ const FX3 = (function(){
     }
     const w = hWorld * entry.w / entry.h;
     sp.scale.set(w, hWorld, 1);
-  }
-
-  function updateBubbles(state, dt){
-    bubbleShown = 0;
-    // Godot 原生 2D Retina HUD（ui/tracker.gd speech_bubbles）直接绘制高清对话气泡，关闭模糊的 3D Sprite 气泡避免重影！
-    if (typeof Tide !== 'undefined'){
-      for (let i = 0; i < bubbleSprites.length; i++) bubbleSprites[i].visible = false;
-      return;
-    }
-    const npcs=state?.riders?.length ? state.riders.concat(state.npcs||[]) : state?.npcs||[];
-    const cam = camera.position;
-
-    for (let i = 0; i < npcs.length && bubbleShown < MAX_BUBBLE; i++){
-      const n = npcs[i];
-      if (!n || !n.bubble || n.state === 'dead' || n.rail && !n.railCanSee) continue;
-      if (typeof n.floor === 'number' && n.floor !== simFloor) continue;
-      const life = n.bubble.life || 0;
-      if (life <= 0.02) continue;
-
-      const x = w3x(n.x), z = w3z(n.y);
-      const d2 = (x - cam.x) * (x - cam.x) + (z - cam.z) * (z - cam.z);
-      if (d2 > 30 * 30) continue;
-
-      const sp = bubbleSprites[bubbleShown++];
-      const entry = bubbleTexture(n.bubble.txt);
-      const dist = Math.sqrt(d2);
-      const baseH = (entry.lines || 1) > 1 ? 0.98 : 0.68;
-      const hWorld = baseH * clamp(dist / 10.5, 0.28, 1.32);
-      setSpriteTex(sp, entry, hWorld);
-      const scale = (n.look && n.look.scale) || 1;
-      sp.position.set(x, (n.deckY??floorY) + 1.88 * scale - (n.seatMix||0)*.34 + hWorld * 0.5 + 0.08, z);
-      sp.material.opacity = clamp(life / 0.45, 0, 1) * (0.96 + Math.sin(time * 18) * 0.015);
-      sp.visible = true;
-    }
-
-    for (let i = bubbleShown; i < bubbleSprites.length; i++) bubbleSprites[i].visible = false;
   }
 
   function updateTexts(state, dt){
@@ -1652,7 +1540,7 @@ const FX3 = (function(){
   }
 
   function updateFlash(dt){
-    if (typeof G !== 'undefined' && G && isFinite(G.flash)) flashAmt = Math.max(flashAmt, G.flash);
+    flashAmt = Math.max(flashAmt, G.flash);
     flashAmt = Math.max(0, flashAmt - dt * 2.2);
     if (!flashPlate) return;
     const fov = camera.fov * Math.PI / 180;
@@ -1685,28 +1573,12 @@ const FX3 = (function(){
 
   const _wind = { x: 0, z: 0, spd: 0 };
   function readWind(){
-    _wind.x = 0; _wind.z = 0; _wind.spd = 0;
-    const w = (typeof G !== 'undefined' && G && G.weather) ? G.weather : null;
-    if (!w || !w.wind || !isFinite(w.wind.x) || !isFinite(w.wind.y)) return _wind;
-    let wx = w.wind.x, wz = w.wind.y;
-    const len = Math.sqrt(wx * wx + wz * wz);
-    if (len < 0.001) return _wind;
-    /* 兼容两种写法：归一化方向 + windSpeed，或直接是 m/s 向量 */
-    const spd = fnum(w.windSpeed, 0);
-    if (len > 1.5 || spd > 0){
-      wx /= len; wz /= len;
-      const k = spd > 0 ? Math.min(1.8, 0.22 + spd * 0.11) : Math.min(1.4, len);
-      _wind.x = wx * k; _wind.z = wz * k; _wind.spd = k;
-    } else {
-      _wind.x = wx; _wind.z = wz; _wind.spd = len;
-    }
+    const {windDir,windSpeed}=G.weather;
+    const k=windSpeed>0?Math.min(1.8,.22+windSpeed*.11):0;
+    _wind.x=windDir.x*k;
+    _wind.z=windDir.y*k;
+    _wind.spd=k;
     return _wind;
-  }
-
-  function stateList(state, key){
-    if (state && state[key] && state[key].length) return state[key];
-    if (typeof G !== 'undefined' && G && G[key]) return G[key];
-    return null;
   }
 
   /* 混沌系统句柄与热浪队列（固定容量，模块加载时就分配好） */
@@ -1837,10 +1709,10 @@ const FX3 = (function(){
     burnTotals.npcs = 0; burnTotals.cats = 0; burnTotals.owners = 0; burnTotals.cars = 0;
     burnTotals.total = 0; burnTotals.charred = 0; burnTotals.smoking = 0;
     nearestBurnD2 = 1e9;
-    collectGroup(stateList(state, 'npcs'), 0);
-    collectGroup(stateList(state, 'cats'), 1);
-    collectGroup(stateList(state, 'owners'), 2);
-    collectGroup(stateList(state, 'cars'), 3);
+    collectGroup(state.npcs, 0);
+    collectGroup(state.cats, 1);
+    collectGroup(state.owners, 2);
+    collectGroup(state.cars, 3);
   }
 
   /* 火舌 + 火星：写进已有的 flameSys / sparkSys（不新增 draw call） */
@@ -1878,8 +1750,6 @@ const FX3 = (function(){
         const pz = b.z + Math.sin(ang) * rr + _wind.z * ph * 1.2;
         const py = b.gy + baseY + ph * (topY - baseY);
         const a = Math.pow(1 - ph, 0.50) * (0.44 + 0.18 * b.power);
-        const gg = 0.68 - ph * 0.40;
-        const bb = 0.17 - ph * 0.12;
         const sz = (0.19 + b.rad * 0.86) * (1 - ph * 0.16);
         burnFlameSys.push(px, py, pz, 1.0, 0.56, 0.18, a * (1 - wet * 0.15), sz * 0.95);
       }
@@ -2556,7 +2426,7 @@ const FX3 = (function(){
   function updateDebris(dt){
     if (!debrisMeshes.length) return;
     debrisCounts[0] = debrisCounts[1] = debrisCounts[2] = debrisCounts[3] = debrisCounts[4] = 0;
-    const list = (typeof G !== 'undefined' && G && G.debris) ? G.debris : null;
+    const list = G.debris;
     let shown = 0;
 
     if (list){
@@ -2857,8 +2727,6 @@ const FX3 = (function(){
      混沌总更新：爆炸余烬 → 烟 → 环/热浪/漫画/速度线/碎片/焦痕
      ========================================================= */
   function updateChaos(dt, state){
-    const t = time;
-
     /* 1) 爆炸事件推进 + 持续余烟/火星 */
     let bestB = null, bestD = 1e9;
     for (let i = 0; i < blastPool.n; i++){
@@ -2983,18 +2851,16 @@ const FX3 = (function(){
         if (charredOf(e)){ burnLive.charred++; if (deadOf(e, kind)) burnLive.smoking++; }
       }
     }
-    const g = (typeof G !== 'undefined') ? G : null;
-    scan(g && g.npcs, 'npcs', 0);
-    scan(g && g.cats, 'cats', 1);
-    scan(g && g.owners, 'owners', 2);
-    scan(g && g.cars, 'cars', 3);
+    scan(G.npcs, 'npcs', 0);
+    scan(G.cats, 'cats', 1);
+    scan(G.owners, 'owners', 2);
+    scan(G.cars, 'cars', 3);
     return burnLive;
   }
 
   function chaosStatsNow(){
     const live = liveBurning();
-    const g = (typeof G !== 'undefined') ? G : null;
-    const liveDebris = (g && g.debris) ? Math.min(g.debris.length, MAX_DEBRIS) : debrisActive;
+    const liveDebris = Math.min(G.debris.length,MAX_DEBRIS);
     let booms = 0;
     for (let i = 0; i < comicArr.length; i++) if (comicArr[i].life > 0) booms++;
     let scorched = 0;
@@ -3135,11 +3001,7 @@ const FX3 = (function(){
     const px = (typeof x === 'number' && isFinite(x)) ? x : 0;
     const pz = (typeof z === 'number' && isFinite(z)) ? z : 0;
     const o = (opts && typeof opts === 'object') ? opts : {};
-    try {
-      emitHit(px, pz, o);
-    } catch (e) {
-      if (window.console) console.warn('FX3.hit 失败', e);
-    }
+    emitHit(px, pz, o);
     return _hitOut;
   };
 
@@ -3219,38 +3081,11 @@ const FX3 = (function(){
     if (Rm > 20) Rm /= 40;                   /* 兼容像素半径 */
     Rm = clamp(Rm, 1.0, 9.0);
     const power = clamp(fnum(o.power, 0.42 + Rm * 0.09), 0.2, 1.5);
-    try {
-      fireBlast(w3x(sx), w3z(sy), fl, Rm, power);
-    } catch (e){
-      if (window.console) console.warn('FX3.blast 失败', e);
-    }
+    fireBlast(w3x(sx), w3z(sy), fl, Rm, power);
     _blastOut.x = sx; _blastOut.y = sy; _blastOut.floor = fl;
     _blastOut.R = Rm * 40; _blastOut.power = power;
     return _blastOut;
   };
-
-  /* 世界坐标版本：给 3D 内部或调试用 */
-  api.blastAt = function(wx, wz, floor, opts){
-    if (!ready || !camera) return _blastOut;
-    const o = (opts && typeof opts === 'object') ? opts : {};
-    const fl = (floor === 1) ? 1 : 0;
-    let Rm = fnum(o.R, 110);
-    if (Rm > 20) Rm /= 40;
-    Rm = clamp(Rm, 1.0, 9.0);
-    const power = clamp(fnum(o.power, 0.42 + Rm * 0.09), 0.2, 1.5);
-    try {
-      fireBlast(fnum(wx, 0), fnum(wz, 0), fl, Rm, power);
-    } catch (e){
-      if (window.console) console.warn('FX3.blastAt 失败', e);
-    }
-    _blastOut.x = wx; _blastOut.y = wz; _blastOut.floor = fl;
-    _blastOut.R = Rm * 40; _blastOut.power = power;
-    return _blastOut;
-  };
-
-  api.explode = api.blast;
-  api.detonate = api.blast;
-  api.boom = api.blast;
 
   /* 混沌统计：验收直接读 FX3.stats().chaos 或 FX3.chaosStats() */
   api.chaosStats = chaosStatsNow;
@@ -3276,7 +3111,6 @@ const FX3 = (function(){
     frameN++;
     updateChaos(dt, state);
     updateTexts(state, dt);
-    updateBubbles(state, dt);
     updateFlash(dt);
 
     /* 软粒子的像素尺寸：按实际绘制缓冲高度算，兼容 DPR */
@@ -3314,7 +3148,6 @@ const FX3 = (function(){
       smoke: smokeSys ? smokeSys.count : 0,
       simParts: simSys ? simSys.count : 0,
       rings: ringMesh ? ringMesh.count : 0,
-      bubbles: bubbleShown,
       texts: textSprites ? textSprites.filter(s => s.visible).length : 0,
       pops: popSprites ? popSprites.filter(s => s.visible).length : 0,
       cars: carLit,
@@ -3368,5 +3201,3 @@ const FX3 = (function(){
 
   return api;
 })();
-
-window.FX3 = FX3;

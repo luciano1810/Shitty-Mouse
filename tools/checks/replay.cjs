@@ -30,7 +30,7 @@ function open(root, seed = 73591, prefs = {}, trace = false, isolateGraphics = f
     const __artRandom=()=>((__artSeed=(Math.imul(1664525,__artSeed)+1013904223)>>>0)/4294967296);`);
   for (const [index, file] of files.entries()) {
     let code = read(file);
-    if (isolateGraphics && /\/(three\.min|fx3d)\.js$/.test(file))
+    if (isolateGraphics && /\/(three\.min|fx3d|fx)\.js$/.test(file))
       code = code.replace(/\bMath\.random\b/g,'__artRandom');
     if (trace && !file.endsWith('three.min.js')) {
       // 主循环的 update/draw/hud 与各模块内部的同名方法分开。角色更新可在工厂内声明。

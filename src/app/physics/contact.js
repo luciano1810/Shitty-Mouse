@@ -7,7 +7,7 @@ const CONTACT3 = (function(){
   const {shape,distanceSq,contact,updateBox}=ContactMath;
   const measurements=vehicleContacts(unit,()=>G.t,()=>rat,()=>HERO3.active.body);
   const {CAR_SAFE_SPEED,carUnderClearance,carBeltHeight,carSurfaceHeight,
-    carWheelSpec,carYaw,carHit,remember,carActor,carWheelHit}=measurements;
+    carWheelSpec,carHit,remember,carActor,carWheelHit}=measurements;
   const vehicles=roadBodies(unit,measurements,terrain,()=>rat);
   const {min,max,abs}=Math;
   const grid=collisionGrid(active,updateHinge);
@@ -430,7 +430,7 @@ const CONTACT3 = (function(){
       room:activeRoom?.count||0,movable:debris.size,layer:activePlan?.level??null};
   }
   return {physicalScene,ruins,get mouse(){return HERO3.active.body;},canFit,nearOwners,touches,cityPart,trackingPart,streetFurniture,record,capture,fixture,releaseFixture,syncFixture,hinge,bindLegacy,room,setRoom,blocked,resolve,move,aiBlocked,
-    active,partition,wallFace,fitPose,fitStreet,clearance,cameraFraction,carYaw,carHit,carWheelHit,carSurfaceHeight,carUnderClearance,carBeltHeight,carWheelSpec,CAR_SAFE_SPEED,remember,carActor,fitTail,floorKind,stats,smash,sight,airClear,overheadClear,wall,breach,roomBlocked,
+    active,partition,wallFace,fitPose,fitStreet,clearance,cameraFraction,carHit,carWheelHit,carSurfaceHeight,carUnderClearance,carBeltHeight,carWheelSpec,CAR_SAFE_SPEED,remember,carActor,fitTail,floorKind,stats,smash,sight,airClear,overheadClear,wall,breach,roomBlocked,
     bayFixture(plan,x,z,w,d,low,high,yaw,disc,owner=null){
       room(plan).add(shape(owner,x,z,w,d,low,high,yaw,disc));
     },

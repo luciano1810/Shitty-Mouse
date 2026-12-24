@@ -419,7 +419,7 @@ const WRECK3=(()=>{
     const spec=A3.fleet[kind]||A3.fleet.sedan;
     parkCarWreck({body,kind,scope:'street',exploded:true,
       x:body.x/TILE,z:body.y/TILE,base:body.deckY||0,
-      yaw:(body.yaw??CONTACT3.carYaw(body))+(body.skid||0),
+      yaw:(body.yaw??carYaw(body))+(body.skid||0),
       len:body.w/TILE||spec.len,wid:body.h/TILE||spec.wid});
   }
   function parkCarWreck(w,landed=false){

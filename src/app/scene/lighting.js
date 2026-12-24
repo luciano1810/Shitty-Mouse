@@ -47,7 +47,7 @@ const SceneLights=(()=>{
         if(c.crashed||c.exploded||c.launched)continue;
         const x=c.x/TILE,z=c.y/TILE;
         if(Math.abs(x-p.x)>15||Math.abs(z-p.z)>15)continue;
-        const a=CONTACT3.carYaw(c);
+        const a=carYaw(c);
         const mount=A3.carMount(c);
         if(mount&&Math.abs((c.deckY||0)-p.y)<1.12)
           cars.push({id:c,x,z,y:c.deckY||0,a,mount});

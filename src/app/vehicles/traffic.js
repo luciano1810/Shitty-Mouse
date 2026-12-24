@@ -516,7 +516,7 @@ const TrafficContact=(()=>{
     });
     for(const c of G.cars){
       if(c.dead) continue;
-      const yaw=CONTACT3.carYaw(c);
+      const yaw=carYaw(c);
       consider(c,c.kind||'sedan',c.x/TILE,c.deckY||0,c.y/TILE,c.w/TILE,c.h/TILE,null,1,yaw,!!c.exploded,true);
     }
     const objs=MAP[0]?.objs;
@@ -600,7 +600,7 @@ const TrafficContact=(()=>{
     }
     if(!found) for(const c of G.cars||[]){
       if(c.dead || c.exploded) continue;
-      const yaw=window.CONTACT3?.carYaw ? CONTACT3.carYaw(c) : (Math.PI/2-(c.dir||0)*Math.PI/2);
+      const yaw=carYaw(c);
       if(!inside(c.x/TILE,c.deckY||0,c.y/TILE,c.w/TILE,c.h/TILE,1,yaw)) continue;
       found={kind:'legacy',car:c,x:c.x,y:c.y,baseY:c.deckY||0,
         crashed:!!c.crashed,burning:(c.burning||0)>0,

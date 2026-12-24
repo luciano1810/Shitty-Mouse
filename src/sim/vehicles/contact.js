@@ -1,3 +1,7 @@
+function carYaw(o){
+  return (o.turnYaw ?? (Math.PI/2-(o.dir||0)*Math.PI/2))+(o.slipT>0?Math.sin((o.slipSpin||0)*1.6)*.28:0);
+}
+
 // 车身、底盘、轮胎和上一帧轨迹。传入像素比例、本局时钟和玩家体型，不持有模型。
 function vehicleContacts(unit,now,playerActor,playerBody){
   const min=Math.min,max=Math.max,abs=Math.abs,clamp=(t,a,b)=>min(b,max(a,t));
@@ -53,9 +57,6 @@ function vehicleContacts(unit,now,playerActor,playerBody){
     if(wheel)return {axles:wheel.axles,R:wheel.R*scale,tire:wheel.tire*scale,track:wheel.track*scale,scale};
     const w=wid*scale,l=len*scale;
     return {axles:[-.308*l,.308*l],R:w*.171,tire:w*.125,track:w*.435,scale:1};
-  }
-  function carYaw(o){
-    return (o.turnYaw ?? (Math.PI/2-(o.dir||0)*Math.PI/2))+(o.slipT>0?Math.sin((o.slipSpin||0)*1.6)*.28:0);
   }
   function carHit(dx,dz,len,wid,yaw,pad){
     const s=Math.sin(yaw),c=Math.cos(yaw);
@@ -141,5 +142,5 @@ function vehicleContacts(unit,now,playerActor,playerBody){
     }
     return false;
   }
-  return {CAR_SAFE_SPEED,carUnderClearance,carBeltHeight,carCabinSpan,carSurfaceHeight,carWheelSpec,carYaw,carHit,remember,carActor,carWheelHit};
+  return {CAR_SAFE_SPEED,carUnderClearance,carBeltHeight,carCabinSpan,carSurfaceHeight,carWheelSpec,carHit,remember,carActor,carWheelHit};
 }

@@ -1,7 +1,7 @@
 // 进退和打滑走同一条探路路径。车与车比较完整朝向包围盒，路面、护栏和接缝检查车身采样点。
 function recoveryRoute(jobs,world,events){
   const {TRUCK_SPEC,ease,jobWorld,serviceWorldCenter,serviceHullPoints,flatbedWindow,truckLocalZ}=Flatbed;
-  const {elevatedAt,building,water,blocked,road,bridge,nearCars,parkedWrecks,carYaw,visible}=world;
+  const {elevatedAt,building,water,blocked,road,bridge,nearCars,parkedWrecks,visible}=world;
   const {hitActorsDuringSkid,stopSkidVehicle,tickSkidBurn,walkAway}=events;
   function bestApproachPath(x,z,base,fallbackYaw){
     const elevated=elevatedAt(x,z,base);

@@ -12,7 +12,7 @@ const Response3=(()=>{
       return b&&!CITYBREACH.ruined(b.id);
     },
     blocked:(x,z,r,h)=>CONTACT3.ready?CONTACT3.vehicleBlocked(x*TILE,z*TILE,r,h):isBlockedAt(x*TILE,z*TILE,r),
-    road:isRoadPoint,sanctuary:TIDE_SITE.sanctuary,carYaw:CONTACT3.carYaw,
+    road:isRoadPoint,sanctuary:TIDE_SITE.sanctuary,
     visible:(...args)=>CL3.inView(...args),
     nearCars:(...args)=>CL3.nearCars(...args),
     callFireTruck:(...args)=>CL3.callFireTruck(...args),
