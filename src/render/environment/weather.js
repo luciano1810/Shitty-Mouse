@@ -2,13 +2,12 @@
    weather3d —— 天气的 3D 表现（自绘降水 / 雷电 / 雾 / 雪）
    ---------------------------------------------------------
    渲染顺序由主控接线：FX3.update → WX3.update → R3.render。
-   WX3 最后写 fog / 灯光 / 天空，避免和 FX3 的雨雾打架。
 
    固定粒子池（不每帧 new 几何/材质）：
      斜雨   ≤ 1400 条线段（1 个 LineSegments）
      雪     ≤  900 点
      灰烬   ≤  600 点（灰烬天 / 大风天共用）
-     雾团   ≤   36 点（软 Sprite 点）
+     雾团   ≤   24 点（软 Sprite 点）
      水花   ≤  160 个实例（1 个 InstancedMesh）
      雪印   ≤   56 个实例（1 个 InstancedMesh）
      闪电   ≤  420 段折线（1 个 LineSegments，带分叉）
@@ -31,12 +30,7 @@ const WX3 = (function(){
   const MAX_BOLT_SEG = 420;
   const MAX_BOLT_VIS = 4;
 
-  const OUT = {
-    '=': 1, 'y': 1, 'c': 1, 'a': 1, 'z': 1,
-    'g': 1, 'o': 1, 't': 1, 'w2': 1, 'pit': 1
-  };
-
-  /* 每种天气的灯光/雾/天空基调；WX2 的 fogColor/fogDensity/sky 优先 */
+  /* 每种天气的灯光/雾/天空基调；WX 的 fogColor/fogDensity/sky 优先 */
   const MOODS = {
     clear: {
       hemiSky: 0x3f4f78, hemiGround: 0x0b0b12, hemiIntensity: 0.30,
@@ -97,7 +91,8 @@ const WX3 = (function(){
   };
 
   let scene = null, camera = null;
-  let ready = false, failed = false, initTries = 0;
+  let ready = false;
+  let outdoorWorld,pxScale,dpr;
   let quality = 1, userQuality = 1;
   let time = 0;
   let floorNow = 0;
@@ -223,45 +218,6 @@ const WX3 = (function(){
   function smoothTo(cur, target, dt, rate){
     const k = 1 - Math.exp(-Math.max(0, dt) * (rate || 4));
     return cur + (target - cur) * k;
-  }
-  function tileCharAt(x, y, floor){
-    try{
-      if (typeof tileFloorKind === 'function'){
-        return tileFloorKind(Math.floor(x), Math.floor(y));
-      }
-      const m = (typeof MAP !== 'undefined') ? MAP[floor || 0] : null;
-      if (!m || !m.grid) return '#';
-      const cx = Math.floor(x), cy = Math.floor(y);
-      if (cy < 0 || cy >= m.grid.length) return '#';
-      const row = m.grid[cy];
-      if (!row || cx < 0 || cx >= row.length) return '#';
-      return row[cx];
-    }catch(e){ return '#'; }
-  }
-  function outdoorWorld(x, z, floor){
-    return !!OUT[tileCharAt(x, z, floor)];
-  }
-  function computeIndoor(s){
-    if (typeof G === 'undefined') return false;
-    if(typeof TIDE_MARINA!=='undefined'&&typeof rat!=='undefined'){
-      const cover=TIDE_MARINA.shelter(rat.x/TILE,rat.y/TILE);
-      if(cover!==null)return cover;
-    }
-    /* 20× 城市的室内楼层用 'c' 等与室外广场相同的字符；
-       不能只靠地格判断，主控的 G.inBuilding 才是权威。 */
-    if (G.inBuilding || (typeof BAYRAIL!=='undefined' && BAYRAIL.active())) return true;
-    const f = (s && typeof s.floor === 'number') ? s.floor : (G.floor || 0);
-    floorNow = f;
-    const r = (s && s.rat) ? s.rat : ((typeof rat !== 'undefined') ? rat : null);
-    if (!r) return false;
-    // 地砖会被家具和破口改变，老商场中庭还沿用了街道地砖。按屋盖判断室内。
-    if(typeof W3!=='undefined' && r.x>=0 && r.y>=0 && r.x<WORLD_W*TILE && r.y<WORLD_H*TILE)
-      return !r.deck && Number.isFinite(W3.ceilingAt(r.x/TILE,r.y/TILE,floorNow));
-    if(floorNow===1)return true;
-    try{
-      const ch = tileCharAt(r.x / 40, r.y / 40, 0);
-      return !OUT[ch];
-    }catch(e){ return false; }
   }
   function rngSeed(seed){
     _rng.s = (seed >>> 0) || 1;
@@ -1068,12 +1024,7 @@ const WX3 = (function(){
   /* =========================================================
      状态读取
      ========================================================= */
-  function readState(s, dt){
-    const raw = s || {};
-    /* 主控传的是 { rat, floor, weather, ... }；也兼容直接传 G.weather */
-    const st = (raw.weather && typeof raw.weather === 'object')
-      ? raw.weather
-      : (raw.type ? raw : ((typeof G !== 'undefined' && G.weather) ? G.weather : {}));
+  function readState(st, dt){
     curType = (typeof st.type === 'string' && MOODS[st.type]) ? st.type : 'clear';
     const fb = WeatherProfiles[curType];
 
@@ -1215,10 +1166,6 @@ const WX3 = (function(){
       return;
     }
     nearRainMesh.visible = true;
-    const dpr = (typeof R3 !== 'undefined' && R3 && R3.pixelRatio) ? R3.pixelRatio : 1;
-    const fov = camera.fov * Math.PI / 180;
-    const pxScale = R3.renderer ? R3.renderer.height / (2 * Math.tan(fov / 2))
-      : 800;
     nearRainMat.uniforms.uScale.value = pxScale;
     nearRainMat.uniforms.uMin.value = 4 * dpr;
     nearRainMat.uniforms.uMax.value = 9 * dpr;
@@ -1339,10 +1286,6 @@ const WX3 = (function(){
       return;
     }
     snowMesh.visible = true;
-    const dpr = (typeof R3 !== 'undefined' && R3 && R3.pixelRatio) ? R3.pixelRatio : 1;
-    const fov = camera.fov * Math.PI / 180;
-    const pxScale = R3.renderer ? R3.renderer.height / (2 * Math.tan(fov / 2))
-      : 800;
     snowMat.uniforms.uScale.value = pxScale;
     snowMat.uniforms.uMin.value = 2 * dpr;
     snowMat.uniforms.uMax.value = 10 * dpr;
@@ -1409,10 +1352,6 @@ const WX3 = (function(){
       return;
     }
 
-    const dpr = (typeof R3 !== 'undefined' && R3 && R3.pixelRatio) ? R3.pixelRatio : 1;
-    const fov = camera.fov * Math.PI / 180;
-    const pxScale = R3.renderer ? R3.renderer.height / (2 * Math.tan(fov / 2))
-      : 800;
     ashDarkMat.uniforms.uScale.value = pxScale;
     ashDarkMat.uniforms.uMin.value = 6 * dpr;
     ashDarkMat.uniforms.uMax.value = 13 * dpr;
@@ -1694,7 +1633,7 @@ const WX3 = (function(){
     const r = 2 + Math.random() * 20;
     const x = cx + Math.cos(a) * r;
     const z = cz + Math.sin(a) * r;
-    if (!outdoorWorld(x, z, 0)) return;
+    if (!outdoorWorld(x,z)) return;
     let slot = splashes.length >= MAX_SPLASH ? -1 : -1;
     for (let i = 0; i < splashes.length; i++){
       if (splashes[i].life <= 0){ slot = i; break; }
@@ -1746,8 +1685,7 @@ const WX3 = (function(){
   /* =========================================================
      雪印
      ========================================================= */
-  function spawnPrint(){
-    if (typeof rat === 'undefined' || indoor || floorNow !== 0) return;
+  function spawnPrint(rat){
     const speed = Math.hypot(rat.vx || 0, rat.vy || 0);
     if (speed < 26) return;
     const a = (typeof rat.ang === 'number' && isFinite(rat.ang)) ? rat.ang : 0;
@@ -1755,7 +1693,7 @@ const WX3 = (function(){
     const x = (rat.x + Math.cos(perp) * 5 * printSide) / 40;
     const z = (rat.y + Math.sin(perp) * 5 * printSide) / 40;
     printSide *= -1;
-    if (!outdoorWorld(x, z, 0)) return;
+    if (!outdoorWorld(x,z)) return;
 
     let slot = -1;
     for (let i = 0; i < prints.length; i++){
@@ -1776,12 +1714,12 @@ const WX3 = (function(){
     p.life = p.max;
   }
 
-  function updatePrints(dt){
-    if (!indoor && floorNow === 0 && snowAmt > 0.18 && snowCover > 0.08 && typeof rat !== 'undefined'){
+  function updatePrints(dt,rat){
+    if (!indoor && floorNow === 0 && snowAmt > 0.18 && snowCover > 0.08){
       printAcc += dt;
       if (printAcc >= 0.19){
         printAcc = 0;
-        spawnPrint();
+        spawnPrint(rat);
       }
     } else {
       printAcc = 0;
@@ -1841,14 +1779,14 @@ const WX3 = (function(){
      雷暴云
      ========================================================= */
   function updateClouds(dt){
-    const show = !indoor && cloudAmt > (window.DAY3?.view.day>.5?.54:.02) && camera.position.y<20;
+    const show = !indoor && cloudAmt > (DAY3.view.day>.5?.54:.02) && camera.position.y<20;
     cloud1.visible = show;
     cloud2.visible = show;
     if (!show || !camera) return;
 
     const mood = MOODS[curType];
     cloudTargetColor.setHex(mood.cloudColor);
-    if(window.DAY3)cloudTargetColor.lerp(DAY3.horizon,DAY3.view.day*.86);
+    cloudTargetColor.lerp(DAY3.horizon,DAY3.view.day*.86);
     cloudColor.lerp(cloudTargetColor, Math.min(1, dt * 1.6));
 
     cloudMat1.color.copy(cloudColor);
@@ -1941,7 +1879,7 @@ const WX3 = (function(){
   }
 
   function scanBolts(st){
-    const list = st.bolts || ((typeof G !== 'undefined' && G.weather) ? G.weather.bolts : null);
+    const list = st.bolts;
     if (!list || !list.length) return;
     for (let i = 0; i < list.length; i++){
       const b = list[i];
@@ -2064,7 +2002,8 @@ const WX3 = (function(){
      预警 / 全屏补光
      ========================================================= */
   function updateWarning(st, dt){
-    const w = st.warning || ((typeof G !== 'undefined' && G.weather) ? G.weather.warning : null);    warningOn = !!w && !indoor;
+    const w = st.warning;
+    warningOn = !!w && !indoor;
     if (!warningOn){
       warnRing.visible = false;
       warnDisc.visible = false;
@@ -2094,9 +2033,9 @@ const WX3 = (function(){
     warnLight.intensity = 1.25 + 1.05 * Math.abs(Math.sin(time * 28));
   }
 
-  function updateFlash(dt){
-    if (typeof G !== 'undefined' && isFinite(G.flash) && G.flash > 0.82 && flashAmt < 0.55){
-      flashAmt = Math.max(flashAmt, G.flash * 0.95);
+  function updateFlash(dt,flash){
+    if (flash > 0.82 && flashAmt < 0.55){
+      flashAmt = Math.max(flashAmt, flash * 0.95);
     }
     flashAmt = Math.max(0, flashAmt - dt * 3.0);
     if (!flashPlate || !camera) return;
@@ -2118,7 +2057,6 @@ const WX3 = (function(){
      氛围
      ========================================================= */
   function applyMood(st, dt, snap){
-    if (typeof R3 === 'undefined' || !R3 || typeof R3.setMood !== 'function') return;
     const m = MOODS[curType], profile = WeatherProfiles[curType];
     const fogColor = (st.fogColor !== undefined) ? st.fogColor : profile.fogColor;
     const fogDensity = (st.fogDensity !== undefined)
@@ -2146,32 +2084,16 @@ const WX3 = (function(){
   /* =========================================================
      初始化 / 更新
      ========================================================= */
-  api.init = function(sc, cam){
-    if (ready || failed) return api;
-    if (!sc && typeof R3 !== 'undefined' && R3){
-      try { sc = R3.scene; cam = R3.camera; } catch (e) {}
-    }
-    if (!sc || !cam || typeof THREE === 'undefined'){
-      initTries++;
-      if (initTries > 240) failed = true;
-      return api;
-    }
-    scene = sc;
-    camera = cam;
-    try{
-      buildAll();
-      ready = true;
-      if (typeof R3 !== 'undefined' && R3 && typeof R3.setMood === 'function'){
-        applyMood((typeof G !== 'undefined' && G.weather) ? G.weather : {}, 0, true);
-      }
-    }catch(e){
-      failed = true;
-      if (window.console && console.warn) console.warn('WX3.init 失败', e);
-    }
+  api.init = function(sc,cam,weather,outside){
+    if(ready)return api;
+    scene=sc;
+    camera=cam;
+    outdoorWorld=outside;
+    buildAll();
+    ready=true;
+    applyMood(weather,0,true);
     return api;
   };
-
-  api.ownsPrecip = function(){ return true; };
 
   api.setQuality = function(q){
     userQuality = Math.max(0.35, Math.min(1, (typeof q === 'number' && isFinite(q)) ? q : 1));
@@ -2180,27 +2102,18 @@ const WX3 = (function(){
   };
 
   api.update = function(dt, state){
-    if (!ready){
-      api.init();
-      if (!ready) return;
-    }
     if (!isFinite(dt) || dt <= 0) dt = 1 / 60;
     dt = Math.min(0.05, dt);
     time += dt;
 
     /* 沿用 FX3 的自动降级；用户手动降的 quality 是上限 */
-    let fxq = 1;
-    try{
-      if (typeof FX3 !== 'undefined' && FX3 && typeof FX3.stats === 'function'){
-        const fs = FX3.stats();
-        if (fs && typeof fs.quality === 'number') fxq = fs.quality;
-      }
-    }catch(e){}
-    quality = Math.min(userQuality, fxq);
-
-    indoor = computeIndoor(state);
+    quality=Math.min(userQuality,state.fxQuality);
+    floorNow=state.floor;
+    indoor=state.weather.indoor;
+    dpr=R3.pixelRatio;
+    pxScale=R3.renderer.height/(2*Math.tan(camera.fov*Math.PI/360));
     updateAnchor();
-    const read = readState(state, dt);
+    const read = readState(state.weather, dt);
     const st = read.st;
 
     applyMood(st, dt, read.snap);
@@ -2213,14 +2126,14 @@ const WX3 = (function(){
     updateLeaves(dt);
     updateFogPuffs(dt);
     updateSplashes(dt);
-    updatePrints(dt);
+    updatePrints(dt,state.rat);
     updateCover(dt);
     updateClouds(dt);
     scanBolts(st);
     updateBolts(dt);
     updateScreenBolts(dt);
     updateWarning(st, dt);
-    updateFlash(dt);
+    updateFlash(dt,state.flash);
 
     lastType = curType;
   };
@@ -2269,8 +2182,8 @@ const WX3 = (function(){
       clouds: (!indoor && cloudAmt > 0.02) ? 1 : 0,
       wind: { x: +windX.toFixed(2), z: +windZ.toFixed(2) },
       windSpeed: +windSpeed.toFixed(2),
-      drawCalls: (typeof R3 !== 'undefined' && R3 && R3.renderer) ? R3.renderer.info.render.calls : 0,
-      mood: (typeof R3 !== 'undefined' && R3 && typeof R3.getMood === 'function') ? R3.getMood() : null
+      drawCalls: ready ? R3.renderer.info.render.calls : 0,
+      mood: ready ? R3.getMood() : null
     };
   };
 
@@ -2279,5 +2192,3 @@ const WX3 = (function(){
 
   return api;
 })();
-
-if (typeof window !== 'undefined') window.WX3 = WX3;

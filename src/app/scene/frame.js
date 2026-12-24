@@ -13,7 +13,7 @@ const G3 = (function(){
     R3.init();
     C3.init(R3.camera);
     FX3.init(R3.scene,R3.camera);
-    WX3.init(R3.scene,R3.camera);
+    WX3.init(R3.scene,R3.camera,G.weather,weatherOutside);
     UI3.showStart();
     FocusView.init();
     api.pauseGame=setPaused;
@@ -23,7 +23,6 @@ const G3 = (function(){
   function stopPlaying(){
     PlayInput.clear();
     I3.cancel();
-    FocusView.hide();
   }
   api.returnToTitle=function(){
     stopPlaying();
@@ -109,7 +108,6 @@ const G3 = (function(){
     C3.update(dt);
     TIDE_ISLES.camera(R3.camera);
     R3.setFocus(rat.x, rat.y);
-    R3.updateSky();
     if (!G.inBuilding) W3.sync(G.t);
     profile?.mark('r.cam_w3');
     ActorModels.syncWorld();
@@ -162,7 +160,7 @@ const G3 = (function(){
       floor: G.floor, roomY: G.inBuilding ? CITYGAME.floorBaseY() : undefined
     });
     profile?.mark('r.fx3');
-    WX3.update(dt,{rat,floor:G.floor,weather:G.weather,fires:G.fires,debris:G.debris,camera:R3.camera});
+    WX3.update(dt,{rat,floor:G.floor,weather:G.weather,flash:G.flash,fxQuality:FX3.quality});
     profile?.mark('r.wx3');
     CITYGAME.applyAtmosphere();
 

@@ -86,8 +86,7 @@ function createWeather(G, rat, {TILE, ROWS, COLS, outdoorAt, inYard, isRoadPoint
   }
 
   function indoorAtRat(){
-    if (G.floor === 1) return true;
-    return !outdoorAt(rat.x, rat.y, 0);
+    return !outdoorAt(rat.x,rat.y,G.floor,rat);
   }
 
   /* =========================================================
@@ -414,7 +413,7 @@ function createWeather(G, rat, {TILE, ROWS, COLS, outdoorAt, inYard, isRoadPoint
        这里只在雪很厚时以约 0.05 次/秒的节奏点一下，避免连滚。 */
     slipCd -= dt;
     if (type === 'snow' && blend > 0.55 && snowCover > 0.16 && slipCd <= 0 &&
-        G.floor === 0 && outdoorAt(rat.x, rat.y, 0)){
+        G.floor === 0 && !indoorAtRat()){
       const sp = Math.hypot(rat.vx || 0, rat.vy || 0);
       if (sp > 46 && Math.random() < 0.0008){
         rat.slipT = Math.max(rat.slipT || 0, 0.12);

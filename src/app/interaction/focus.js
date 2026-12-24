@@ -1,7 +1,6 @@
 // 交互注册表负责选取和执行，场景提供落脚位置、模型锚点、可见性与屏幕投影。
 const FocusView=(()=>{
   const {tracked}=ActorModels;
-  let highlightBeam = null;
   function doorFor(t){
     const o=t?.kind==='source'&&t.ref.obj;
     return o?(F3.anim(o)||P3.anim(o)):null;
@@ -251,26 +250,6 @@ const FocusView=(()=>{
   }
   Interactions.connect({anchorOf,projectAnchor,focusSpotFor,nearestTarget});
   function init(){
-    const bg = new THREE.CylinderGeometry(0.045, 0.075, 2.4, 10, 1, true);
-    const bm = new THREE.MeshBasicMaterial({
-      color: 0xffd08a, transparent: true, opacity: 0.32,
-      side: THREE.DoubleSide, depthWrite: false,
-      blending: THREE.AdditiveBlending
-    });
-    // 顶部逐渐消散，保留指示物体的亮色根部，避免日间出现贯穿房间的白柱。
-    const strip=inkCanvas(4,64);
-    const ctx=strip.getContext('2d'),fade=ctx.createLinearGradient(0,0,0,64);
-    fade.addColorStop(0,'rgba(255,255,255,0)');
-    fade.addColorStop(.54,'rgba(255,255,255,.11)');
-    fade.addColorStop(.88,'rgba(255,255,255,.58)');
-    fade.addColorStop(1,'rgba(255,255,255,.04)');
-    ctx.fillStyle=fade;ctx.fillRect(0,0,4,64);
-    bm.map=new THREE.CanvasTexture(strip);
-    highlightBeam = new THREE.Mesh(bg, bm);
-    highlightBeam.visible = false;
-    highlightBeam.renderOrder = 4;
-    R3.add(highlightBeam);
-
     I3.init({
       rat:()=>ActorModels.player,sfx:i3Sfx,door:doorFor,itemFx,feed:ImpactFeedback.feedEvent,
       shake(v){G.shake=Math.max(G.shake,v);G.shakeT=.1;},
@@ -283,28 +262,6 @@ const FocusView=(()=>{
     const t = f ? f.t : null;
 
     const off = G3.paused || G.over || Capture.active() || CITYUI.isOpen();
-    const a = f?.anchor;
-
-    /* 光柱只用来标「是哪个东西」；地上不再画光圈（用户明确不要） */
-    if (highlightBeam){
-      // 入口由门楣灯指示，保持门内外的视线通透。
-      if (!t || off || t.kind==='railAction' || t.kind==='building' || t.kind==='exit' || t.kind==='elevator'){
-        highlightBeam.visible = false;
-      } else {
-        const pulse = 1 + Math.sin(G.t * 4.2) * 0.05;
-        const tone = f.reach ? 0xffd08a : 0x93a7b8;
-        if (highlightBeam.material.color.getHex() !== tone){
-          highlightBeam.material.color.setHex(tone);
-        }
-        // Native HUD follows the projected object and remains visible in HDR.
-        // Avoid a translucent shaft piercing the tabletop in close-up.
-        highlightBeam.visible = false;
-        highlightBeam.position.set(a.x, a.base + a.h / 2, a.z);
-        highlightBeam.scale.set(1, (a.h / 2.4) * pulse, 1);
-        highlightBeam.material.opacity = (f.reach ? 0.046 : 0.019) + Math.sin(G.t * 4.2) * 0.009;
-      }
-    }
-
     const info=!off&&t?focusInfo(t,f):null;
     UI3.setFocus(info&&f.screen&&(f.reach||info.focus.busy)?info.focus:null);
     const underground=TideSewer.active();
@@ -313,5 +270,5 @@ const FocusView=(()=>{
     UI3.setPrompt(textOnly&&!f?.screen?(info?.text||''):hint);
   };
 
-  return {init,update,hide(){highlightBeam.visible=false;}};
+  return {init,update};
 })();

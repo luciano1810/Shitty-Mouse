@@ -3,7 +3,7 @@ const R3 = (function(){
   const api = {};
 
   let renderer, scene, camera;
-  let sun, hemi, ambient, stars, skyDome;
+  let sun, hemi, ambient;
   let W = 1, H = 1;
   let pixelRatio = 1, manualCap = Infinity;
   const view = new THREE.Frustum(), clip = new THREE.Matrix4();
@@ -22,7 +22,7 @@ const R3 = (function(){
     }
   }
 
-  /* ---------- 天气氛围（WX3 每帧写入，FX3 之后覆盖） ---------- */
+  /* ---------- 天气氛围（WX3 每帧写入） ---------- */
   let mood = null, moodTarget = null;
 
   api.init = function(){
@@ -69,8 +69,6 @@ const R3 = (function(){
     scene.add(sun.target);
 
     LIGHT3.init(scene);
-    skyDome=new THREE.Group();
-    stars=new THREE.Group();
     FINISH3.init(renderer);
     api.applyQuality();
     initMood();
@@ -83,8 +81,6 @@ const R3 = (function(){
   /* =========================================================
      天气氛围
      ---------------------------------------------------------
-     WX3 在 FX3 之后调用 setMood，所以这里写下去的 fog / 灯光
-     不会被 FX3 的雨量雾密度覆盖。颜色用 lerp，数值用指数缓动；
      snap=true 用于 WX.set(type,{instant:true}) 的验收截图。
      ========================================================= */
   const MOOD_NUMS = [
@@ -200,11 +196,6 @@ const R3 = (function(){
     if (renderer){
       renderer.toneMappingExposure = mood.exposure;
     }
-    if (skyDome && skyDome.material && skyDome.material.color){
-      skyDome.material.color.copy(mood.skyTint);
-    }
-    if (stars && stars.material) stars.material.opacity = mood.stars;
-    if (stars) stars.visible=mood.stars>.005;
   }
 
   api.setMood = function(m, dt, snap, weather, indoor, flash){
@@ -257,15 +248,6 @@ const R3 = (function(){
       camera.aspect = W / Math.max(1, H);
       camera.updateProjectionMatrix();
     }
-  };
-
-  /* 每帧把天空/星星/月亮挂到镜头附近，避免走到世界边缘时穿帮 */
-  api.updateSky = function(){
-    if (!camera) return;
-    const p = camera.position;
-    skyDome.position.copy(p);
-    stars.position.copy(p);
-    stars.rotation.y=DAY3.hour*Math.PI/12;
   };
 
   /* 阴影相机跟随角色和太阳，楼层高度随电梯改变 */

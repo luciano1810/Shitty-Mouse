@@ -1,17 +1,25 @@
-// 像素坐标与格坐标在这里交接。地图生成前和地图外都没有露天格。
+// 天气按实际遮蔽判断。雨雪、地面积水、火焰和打滑共用同一地点查询。
 const outdoorTiles = new Set(['=','y','c','a','z','g','o','t','w2','pit']);
+function weatherOutside(x,z,floor=0,actor=null){
+  if(!MAP.ground.grid)return false;
+  if(!floor){
+    const cover=TIDE_MARINA.shelter(x,z);
+    if(cover!==null)return !cover;
+  }
+  if(G.inBuilding)return CITYGAME.current().plan.program==='roof'&&!G.inBuilding.riding;
+  if(actor){
+    if(BAYRAIL.active())return false;
+    if(actor.deck)return true;
+  }
+  if(Number.isFinite(W3.ceilingAt(x,z,floor)))return false;
+  if(floor)return true;
+  return outdoorTiles.has(tileFloorKindStatic(Math.floor(x),Math.floor(z)));
+}
 const WX = createWeather(G, rat, {
   TILE, ROWS, COLS,
   isRoadPoint,
   inYard: (x,z,pad)=>CITY3D.worksite.contains(x,z,pad),
   forward: ()=>C3.forward(),
   lightning: (x,y,floor)=>CX.lightning(x,y,floor),
-  outdoorAt(x,y,floor){
-    if (!floor && typeof TIDE_MARINA !== 'undefined'){
-      const cover = TIDE_MARINA.shelter(x/TILE,y/TILE);
-      if (cover !== null) return !cover;
-    }
-    const tile = MAP[floor]?.grid?.[Math.floor(y/TILE)]?.[Math.floor(x/TILE)];
-    return outdoorTiles.has(tile);
-  }
+  outdoorAt:(x,y,floor,actor)=>weatherOutside(x/TILE,y/TILE,floor,actor)
 });

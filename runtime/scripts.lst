@@ -59,7 +59,7 @@ game/props3d.js
 game/furniture3d.js
 game/fx3d.js
 src/sim/environment/profiles.js
-game/weather3d.js
+src/render/environment/weather.js
 game/fillkit3d.js
 src/worldgen/buildings/special/marina/form.js
 src/worldgen/geography.js

@@ -1,29 +1,26 @@
 /* =========================================================
-   fx3d —— 雨 / 雾 / 火 / 烟 / 手电 / 车灯 / 粒子 / 气泡
+   火 / 烟 / 手电 / 车灯 / 粒子 / 气泡
    ---------------------------------------------------------
    全部程序化，无外部资源。所有粒子都走固定容量的池子：
-     雨      ≤ 1600 条线段（一个 LineSegments，1 draw call）
      火花    ≤  400 点
      火舌    ≤  900 点 + 烟 ≤ 360 点
      模拟粒子（G.parts）≤ 420 点
      地面圈（G.rings）一个 InstancedMesh
      命中特效（FX3.hit）三个池：辉光 480 / 柔粒子 360 / 碎片 160
-   低端机按帧率自动降级（雨量、火舌数、命中粒子数）。
+   低端机按帧率自动降级（火舌数、命中粒子数）。
 
    坐标：x3 = px/40，z3 = py/40，y 向上；二楼地板 y=3.20。
    入口约定：
-     · game3d 每帧调 update(dt, state)，state 里带 parts/texts/rings/rain。
+     · 场景每帧调 update(dt, state)，state 里带 parts/texts/rings。
      · popText 被接到 FX3.text()，参数是世界坐标（不是像素）。
      · FX3.hit(x, z, {kind, power, surface, dir, y, floor}) 是世界坐标（格），
        落点误差为 0：粒子出生位置就是 (x, z)，随机只在初速方向上。
    ========================================================= */
 
 const FX3 = (function(){
-  const api = {};
+  const api = {get quality(){return +quality.toFixed(2);}};
 
   /* ---------- 容量 ---------- */
-  const MAX_RAIN   = 1600;
-  const MAX_SPLASH = 160;
   const MAX_SPARK  = 400;
   const MAX_FLAME  = 900;
   const MAX_SMOKE  = 360;
@@ -50,19 +47,16 @@ const FX3 = (function(){
   const MAX_BURN_FLAME  = 520;  // 燃烧实体专用火焰精灵（火舌形状）
 
   let scene = null, camera = null;
-  let ready = false, readyFailed = false;
+  let ready = false;
   let time = 0;
   let floorY = 0, simFloor = 0;
   let quality = 1, qualityCap = 1;
-  let rainLevel = 0, rainWant = 0;
   let flashAmt = 0;
-  let baseFog = 0.020;
 
   /* 帧率/降级 */
   let fpsEma = 60, fpsAcc = 0, fpsN = 0;
   let badT = 0, goodT = 0;
-  let rainActive = 0, carLit = 0, torchLit = 0, bubbleShown = 0;
-  let indoorNow = false;
+  let carLit = 0, torchLit = 0, bubbleShown = 0;
 
   /* 复用对象（避免每帧 new） */
   const _v1 = new THREE.Vector3();
@@ -221,123 +215,6 @@ const FX3 = (function(){
       }
     };
     return sys;
-  }
-
-  /* =========================================================
-     雨
-     ========================================================= */
-  const rainDrops = [];
-  let rainLines = null;
-  let rainPosAttr = null;
-  let rainMat = null;
-  const RAIN_R = 19;          // 跟随镜头的水平半径（格）
-
-  function buildRain(){
-    const pos = new Float32Array(MAX_RAIN * 2 * 3);
-    const geo = new THREE.BufferGeometry();
-    rainPosAttr = new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute('position', rainPosAttr);
-    geo.setDrawRange(0, 0);
-
-    rainMat = new THREE.LineBasicMaterial({
-      color: 0xa8c0e0, transparent: true, opacity: 0.34,
-      depthWrite: false, fog: false
-    });
-    rainLines = new THREE.LineSegments(geo, rainMat);
-    rainLines.frustumCulled = false;
-    rainLines.renderOrder = 6;
-    scene.add(rainLines);
-
-    for (let i = 0; i < MAX_RAIN; i++){
-      rainDrops.push({
-        x: (Math.random() - 0.5) * RAIN_R * 2,
-        y: Math.random() * 15,
-        z: (Math.random() - 0.5) * RAIN_R * 2,
-        spd: 15 + Math.random() * 9,
-        len: 0.18 + Math.random() * 0.16
-      });
-    }
-  }
-
-  function updateRain(dt){
-    if (!rainLines || !camera) return;
-    const show = !indoorNow && floorY < 0.01 && rainLevel > 0.012;
-    rainLines.visible = show;
-    if (!show){ rainActive = 0; return; }
-
-    const cam = camera.position;
-    const target = Math.round(MAX_RAIN * quality * rainLevel);
-    rainActive = target;
-
-    rainMat.opacity = 0.19 + 0.22 * rainLevel;
-    const arr = rainPosAttr.array;
-    const wind = 2.0;
-    const R2 = RAIN_R * 2;
-
-    for (let i = 0; i < target; i++){
-      const d = rainDrops[i];
-      d.y -= d.spd * dt;
-      d.x += wind * dt;
-
-      /* 跟随镜头：越界的雨滴绕回另一侧 */
-      let rx = d.x - cam.x;
-      if (rx > RAIN_R) d.x -= R2;
-      else if (rx < -RAIN_R) d.x += R2;
-      let rz = d.z - cam.z;
-      if (rz > RAIN_R) d.z -= R2;
-      else if (rz < -RAIN_R) d.z += R2;
-
-      if (d.y < -0.4){
-        d.y = 11 + Math.random() * 6;
-        d.x = cam.x + (Math.random() - 0.5) * R2;
-        d.z = cam.z + (Math.random() - 0.5) * R2;
-      }
-
-      const i6 = i * 6;
-      arr[i6]     = d.x;
-      arr[i6 + 1] = d.y;
-      arr[i6 + 2] = d.z;
-
-      /* 雨丝逆着速度方向拉出尾巴 */
-      arr[i6 + 3] = d.x - wind * 0.028;
-      arr[i6 + 4] = d.y + d.len + d.spd * 0.004;
-      arr[i6 + 5] = d.z;
-    }
-
-    rainPosAttr.needsUpdate = true;
-    rainLines.geometry.setDrawRange(0, target * 2);
-  }
-
-  /* 地面溅射 */
-  const splashes = [];
-  let splashSys = null;
-
-  function buildSplashes(){
-    splashSys = makePoints(MAX_SPLASH, THREE.AdditiveBlending, glowTexture(), 5);
-    for (let i = 0; i < MAX_SPLASH; i++){
-      splashes.push({ x: 0, z: 0, t: Math.random(), spd: 1.6 + Math.random() * 1.4 });
-    }
-  }
-
-  function updateSplashes(dt){
-    if (!splashSys) return;
-    splashSys.begin();
-    if (indoorNow || rainLevel < 0.12 || floorY > 0.01){ splashSys.end(); return; }
-    const cam = camera.position;
-    const n = Math.round(MAX_SPLASH * quality * rainLevel);
-    for (let i = 0; i < n; i++){
-      const s = splashes[i];
-      s.t += dt * s.spd;
-      if (s.t > 1){
-        s.t -= 1;
-        s.x = cam.x + (Math.random() - 0.5) * 22;
-        s.z = cam.z + (Math.random() - 0.5) * 22;
-      }
-      const a = (1 - s.t) * 0.20 * rainLevel;
-      splashSys.push(s.x, floorY + 0.022, s.z,
-        0.62, 0.76, 0.94, a, 0.14 + s.t * 0.26);
-    }
-    splashSys.end();
   }
 
   /* =========================================================
@@ -1803,10 +1680,7 @@ const FX3 = (function(){
 
   /* ---------- 天气：风向 / 湿度（只读 G.weather） ---------- */
   function weatherWet(){
-    if (typeof G !== 'undefined' && G && G.weather && isFinite(G.weather.wetness)){
-      return clamp(G.weather.wetness, 0, 1);
-    }
-    return rainLevel;
+    return clamp(G.weather.wetness,0,1);
   }
 
   const _wind = { x: 0, z: 0, spd: 0 };
@@ -2283,7 +2157,7 @@ const FX3 = (function(){
       _dummy.updateMatrix();
       heatMesh.setMatrixAt(i, _dummy.matrix);
       heatMesh.geometry.attributes.aFade.array[i] = h.k * (0.75 + 0.25 * Math.sin(time * 7.3 + h.seed))
-        * (window.DAY3?.level>=2 ? .44 : 1);
+        * (DAY3.level>=2 ? .44 : 1);
     }
     heatMesh.count = n;
     heatMesh.visible = n > 0;
@@ -3154,7 +3028,7 @@ const FX3 = (function(){
       smoke: poolChaosSmoke.n,
       wet: +weatherWet().toFixed(2),
       wind: +_wind.spd.toFixed(2),
-      quality: +quality.toFixed(2),
+      quality: api.quality,
       fps: Math.round(fpsEma),
       pools: {
         blastGlow: { n: poolBlastGlow.n, peak: poolBlastGlow.peak, cap: poolBlastGlow.cap, dropped: poolBlastGlow.dropped },
@@ -3175,32 +3049,15 @@ const FX3 = (function(){
      ========================================================= */
   api.init = function(sc, cam){
     if (ready) return api;
-    if (readyFailed) return api;
-    if (!sc || !cam || typeof THREE === 'undefined'){ readyFailed = true; return api; }
     scene = sc; camera = cam;
-    try {
-      baseFog = (scene.fog && scene.fog.density) || 0.020;
-
-      buildRain();
-      buildSplashes();
-      buildFire();
-      buildHits();
-      buildBeams();
-      buildRings();
-      buildTexts();
-      buildFlash();
-      buildChaosFx();
-
-      ready = true;
-    } catch (e){
-      readyFailed = true;
-      if (window.console) console.warn('FX3.init 失败', e);
-    }
-    return api;
-  };
-
-  api.rain = function(level){
-    rainWant = clamp(level || 0, 0, 1);
+    buildFire();
+    buildHits();
+    buildBeams();
+    buildRings();
+    buildTexts();
+    buildFlash();
+    buildChaosFx();
+    ready = true;
     return api;
   };
 
@@ -3411,32 +3268,6 @@ const FX3 = (function(){
     // 城市各层都使用模拟层 0，世界高度随电梯和楼梯单独变化。
     simFloor = state?.floor === 1 ? 1 : 0;
     floorY = state?.roomY ?? (simFloor ? FLOOR1_Y : 0);
-    indoorNow = false;
-    if (state && state.rat && typeof tileFloorKind === 'function'){
-      try {
-        const ch = tileFloorKind(Math.floor(state.rat.x / 40), Math.floor(state.rat.y / 40));
-        indoorNow = ch === '.' || ch === ',' || ch === '*' || ch === 'w' || ch === 'b' ||
-                    ch === 'r' || ch === 'c2' || ch === 'k2' || ch === 'b2' || ch === 'h2';
-      } catch (e) {}
-    }
-
-    /* 雨量平滑：G.evtRain 是 0/1，慢慢起慢慢停 */
-    let want = rainWant;
-    if (state && typeof state.rain === 'number') want = clamp(state.rain, 0, 1);
-    /* 3D 天气模块接管降水后，FX3 不再重复画雨（2D / 无 WX3 时保持旧行为） */
-    try {
-      if (typeof WX3 !== 'undefined' && WX3 && typeof WX3.ownsPrecip === 'function' && WX3.ownsPrecip()) want = 0;
-    } catch (e) {}
-    rainLevel += (want - rainLevel) * (1 - Math.exp(-1.8 * dt));
-    if (rainLevel < 0.004 && want < 0.004) rainLevel = 0;
-
-    /* 雾随雨变厚一点 */
-    if (scene.fog && typeof scene.fog.density === 'number'){
-      scene.fog.density = baseFog * (1 + rainLevel * 0.36);
-    }
-
-    updateRain(dt);
-    updateSplashes(dt);
     updateFires(state, dt);
     updateBeams(state, dt);
     updateSimParts(state, dt);
@@ -3450,7 +3281,7 @@ const FX3 = (function(){
 
     /* 软粒子的像素尺寸：按实际绘制缓冲高度算，兼容 DPR */
     const uScale = (R3.renderer?.height??innerHeight)/(2*Math.tan(camera.fov*Math.PI/360));
-    for (const sys of [flameSys, sparkSys, smokeSys, simSys, splashSys, glowSys, hitGlowSys, hitSoftSys, blastGlowSys, chaosSmokeSys, burnFlameSys]){
+    for (const sys of [flameSys, sparkSys, smokeSys, simSys, glowSys, hitGlowSys, hitSoftSys, blastGlowSys, chaosSmokeSys, burnFlameSys]){
       if (sys){
         sys.mat.uniforms.uScale.value = uScale;
         sys.mat.uniforms.uTime.value = time;
@@ -3478,8 +3309,6 @@ const FX3 = (function(){
 
   api.stats = function(){
     return {
-      rain: rainActive,
-      rainLevel: +rainLevel.toFixed(2),
       flames: flameSys ? flameSys.count : 0,
       sparks: sparkSys ? sparkSys.count : 0,
       smoke: smokeSys ? smokeSys.count : 0,
@@ -3491,7 +3320,7 @@ const FX3 = (function(){
       cars: carLit,
       torches: torchLit,
       fps: Math.round(fpsEma),
-      quality: +quality.toFixed(2),
+      quality: api.quality,
       /* 命中特效：各池占用 / 峰值 / 上限，便于验收 */
       hit: {
         glow:   { n: poolGlow.n, peak: poolGlow.peak, cap: poolGlow.cap, dropped: poolGlow.dropped },
@@ -3506,7 +3335,7 @@ const FX3 = (function(){
                 speed: +_hitLast.speed.toFixed(3), life: +_hitLast.life.toFixed(3),
                 size: +_hitLast.size.toFixed(4), ringR: +_hitLast.ringR.toFixed(3) }
       },
-      caps: { rain: MAX_RAIN, sparks: MAX_SPARK, flames: MAX_FLAME, smoke: MAX_SMOKE, sim: MAX_SIM,
+      caps: { sparks: MAX_SPARK, flames: MAX_FLAME, smoke: MAX_SMOKE, sim: MAX_SIM,
               hitGlow: MAX_HIT_GLOW, hitSoft: MAX_HIT_SOFT, hitChip: MAX_HIT_CHIP,
               blast: MAX_BLAST, blastGlow: MAX_BLAST_GLOW, chaosSmoke: MAX_BLAST_SMOKE,
               shock: MAX_SHOCK, heat: MAX_HEAT, boom: MAX_BOOM, scorch: MAX_SCORCH,
