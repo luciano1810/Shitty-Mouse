@@ -13,7 +13,9 @@ function oldTownScene({kit,fx},partition,building){
   const windows=oldTownWindows(OUTDOOR,walls.isWallChar,fx);
   const facades=oldTownFacades(OUTDOOR,walls.moulding,kit);
   const weather=oldTownWeather(OUTDOOR);
-  let root,attic,ground,upper,groundWalls,upperWalls;
+  // 切换房间时可先改变可见性，场景挂载后沿用同一状态。
+  const root=new THREE.Group();
+  let ground,upper,groundWalls,upperWalls;
 
   function darkenTile(t, k){
     if (!t || !t.mesh || !t.col || t.dead) return;
@@ -92,19 +94,16 @@ function oldTownScene({kit,fx},partition,building){
   }
 
   function build(scene){
-    if(root){
+    if(ground){
       weather.reset();
       for(const mesh of [ground,upper]){
         const map=mesh.material.map;
         if(mesh===upper)releaseInk(map.image);
         map.dispose();
       }
-      for(const group of [root,attic]){
-        group.removeFromParent();
-        disposeObject(group);
-      }
+      disposeObject(root);
+      root.clear();
     }
-    root=new THREE.Group();
     ground=floors.build();
     root.add(ground);
     weather.buildWet(root);
@@ -116,11 +115,10 @@ function oldTownScene({kit,fx},partition,building){
     roofs.buildRoofAccess();
     weather.buildSnow(root,groundWalls.tiles,roofs.roofTop);
 
-    attic=new THREE.Group();
     upper=roofs.loft(floors,gaps);
-    attic.add(upper);
-    upperWalls=walls.loft(attic,HOUSE.iw+1,TERRACE.r1+1-HOUSE.dy);
-    scene.add(root,attic);
+    root.add(upper);
+    upperWalls=walls.loft(root,HOUSE.iw+1,TERRACE.r1+1-HOUSE.dy);
+    scene.add(root);
     lastBlastT=0;
     lastSyncT=-1;
   }
@@ -136,7 +134,7 @@ function oldTownScene({kit,fx},partition,building){
     walls.sync(upperWalls,MAP[1].grid,t=>floors.breakTile(upper,t,1));
   }
   function setVisible(v){
-    root.visible=attic.visible=v;
+    root.visible=v;
   }
   return {build,sync,blast,setVisible,invalidateWalls(){lastSyncT=-1;},
     wallHeight:WALL_H,puddleAt:weather.puddleAt,nearWindows:windows.nearWindows,
