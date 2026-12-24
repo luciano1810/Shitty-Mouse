@@ -172,7 +172,7 @@
   suspend('airport');
   assert.match(airport(),/沿地面前往白帆机场/);
   assert.doesNotMatch(hints(),/机场快线/);
-  assert.match(hints(),/海湾线到帆影码头站/);
+  assert.match(TideStory.questList().find(q=>q.id==='ch10_marina').desc,/从白帆站乘 R 海湾线 1 站到帆影码头站/);
   assert.equal(RailGuide.board('marina'),'R');
   reset();
   assert.match(StoryRoutes.trips.airport.text,/换乘 A 机场快线/);
