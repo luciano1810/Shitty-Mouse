@@ -348,8 +348,16 @@ func run_checks():
 		tick([["start","home"]],5)
 		tick([["inspect","response"]])
 		tick([["inspect","roadDamage"]])
+		# 爆炸停帧期间碎片保留在物理队列里。等首个实际模拟帧再检查碰撞形状。
+		tick([],9)
+		var detached = {}
+		for part in world.fx.debris:
+			if part.visual.mesh == world.fx.fragment_meshes.get("wheel"):
+				detached.wheel = part.node.get_child(0).shape is CylinderShape3D
+			if part.visual.mesh == world.fx.fragment_meshes.get("door"):
+				detached.door = part.node.get_child(0).shape is BoxShape3D
+		expect(detached.get("wheel",false) and detached.get("door",false),"detached wheels and doors use their own rigid shapes")
 		if capture:
-			tick([],9)
 			await sample("road_blast")
 			tick([["inspect","clearRoadFire"]],196)
 		await sample("road_damage")

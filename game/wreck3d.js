@@ -10,7 +10,7 @@ const WRECK3=(()=>{
     water:[0x70c4e6,0x97dcf6,0xcfefff,0x41acc7],
     fire:[0xffbc42,0xff6b29,0xffdd92,0xe44516]
   };
-  let opaque,oil,bright,billows,haze,wheels,glass,wreckMaterial,time=0;
+  let opaque,oil,bright,billows,haze,glass,wreckMaterial,time=0;
   const chips=[],clouds=[],marks=[],blasts=[],fallen=[],carWrecks=[];
   const wreckBatches=new Map(),batchSize=16;
   const maxBlasts=8;
@@ -103,7 +103,7 @@ const WRECK3=(()=>{
   function build(scene){
     if(opaque){
       if(scene && opaque.parent!==scene){
-        for(const m of [opaque,oil,bright,billows,haze,wheels,glass,...wreckMeshes()])if(m)scene.add(m);
+        for(const m of [opaque,oil,bright,billows,haze,glass,...wreckMeshes()])if(m)scene.add(m);
         RubbleView.attach(scene);
       }
       return;
@@ -142,8 +142,6 @@ const WRECK3=(()=>{
     haze.setColorAt(0,col);haze.renderOrder=4;
     billows.setColorAt(0,col); // 预编译着色器时也需要 instanceColor 属性。
     billows.renderOrder=5;
-    wheels=batch(new THREE.MeshLambertMaterial(),maxBlasts*4,'wheels',new THREE.CylinderGeometry(1,1,1,12));
-    SURFACE3.apply(wheels.material,'rubber',true);
   }
   function add(m,x,y,z,w,h,d,color,yaw=0,roll=0,pitch=0){
     if(m.count>=m.instanceMatrix.count)return;
@@ -187,14 +185,14 @@ const WRECK3=(()=>{
   }
   // 只读爆心与时间。连爆不额外消耗玩法随机数，也不重新触发伤害。
   const phase=new THREE.Color();
-  function carBlast(p,power=4.3,vehicle=true){
+  function carBlast(p,power=4.3,vehicle=RoadFleet.fleet.sedan){
     const base=p.base??p.y,seed=p.x*7+p.z*13+time,scope=p.scope??'street';
     const origin={...p,scope,base,y:Math.max(base+.43,p.y)};
     TideDynamics.emit('blast',origin,24,power);
-    if(vehicle)TideDynamics.emit('wreck_car',origin,14,power*.86);
+    if(vehicle)TideDynamics.emit('wreck_car',origin,14,power*.86,CONTACT3.wreckParts(vehicle));
     if(scope===layer()){
       FINISH3.shimmer(p.x,base+1.32,p.z,1.45,Math.min(1.35,.55+power*.18));
-      FINISH3.shock?.(p.x,base+.22,p.z,3.6+power*1.65,power);
+      FINISH3.shock(p.x,base+.22,p.z,3.6+power*1.65,power);
       const dist=Math.hypot((rat.x/40)-p.x,(rat.y/40)-p.z);
       if(dist<18){
         const prox=1-dist/18;
@@ -204,12 +202,6 @@ const WRECK3=(()=>{
     }
     blasts.push({x:p.x,z:p.z,base,seed,scope,age:0,scale:.73+power*.135});
     if(blasts.length>maxBlasts)blasts.shift();
-    if(!vehicle)return;
-    for(let i=0;i<2;i++){
-      const a=seed+i*3.53,v=2.8+hash(seed+i)*2.15;
-      chips.push({scope,wheel:true,x:p.x,y:base+.65,z:p.z,base,a,
-        vx:v*Math.cos(a),vz:v*Math.sin(a),vy:7.6+i*2.25,s:.25,age:0,bounces:0,life:4.2});
-    }
   }
   function aircraftBlast(lip,hull,bridge,skidding=false){
     const [center,nose,tail,left,right]=hull,scale=7.25;
@@ -415,12 +407,7 @@ const WRECK3=(()=>{
     return batch.pairs[n];
   }
   function trafficWreck(body){
-    const kind=body.kind||body.type||'sedan';
-    const spec=A3.fleet[kind]||A3.fleet.sedan;
-    parkCarWreck({body,kind,scope:'street',exploded:true,
-      x:body.x/TILE,z:body.y/TILE,base:body.deckY||0,
-      yaw:(body.yaw??carYaw(body))+(body.skid||0),
-      len:body.w/TILE||spec.len,wid:body.h/TILE||spec.wid});
+    parkCarWreck({body,scope:'street',exploded:true,...trafficWreckPose(body)});
   }
   function parkCarWreck(w,landed=false){
     if(!w)return null;
@@ -538,10 +525,10 @@ const WRECK3=(()=>{
       if(p.scope===scope && near(p))drawOil(p);
     }
     if(!oil.count&&!chips.length&&!clouds.length&&!marks.length&&!blasts.length&&!fallen.length){
-      opaque.visible=oil.visible=bright.visible=billows.visible=haze.visible=wheels.visible=glass.visible=false;return;
+      opaque.visible=oil.visible=bright.visible=billows.visible=haze.visible=glass.visible=false;return;
     }
     time+=dt;
-    opaque.count=bright.count=billows.count=haze.count=wheels.count=glass.count=0;
+    opaque.count=bright.count=billows.count=haze.count=glass.count=0;
     for(let i=blasts.length-1;i>=0;i--){
       const p=blasts[i];
       p.age+=dt;
@@ -554,7 +541,7 @@ const WRECK3=(()=>{
       if(c.age>c.life){chips.splice(i,1);continue;}
       c.vy-=12.7*dt;c.x+=c.vx*dt;c.z+=c.vz*dt;c.y+=c.vy*dt;
       const road=c.scope==='street'&&!c.car&&RoadDamage.count;
-      const ground=(road?RoadDamage.height(c.x,c.z,c.base):c.base)+(c.wheel?c.s:.029);
+      const ground=(road?RoadDamage.height(c.x,c.z,c.base):c.base)+.029;
       if(c.y<ground && c.vy<0){
         c.y=ground;c.vy=c.bounces++<2?-c.vy*.36:0;
         c.vx*=.56;c.vz*=.56;
@@ -566,12 +553,6 @@ const WRECK3=(()=>{
         ride.set(c.x,c.y,c.z).applyQuaternion(c.car.quaternion).add(c.car.position);
       }else ride.set(c.x,c.y,c.z);
       const s=c.s*Math.min(1,(c.life-c.age)*5),a=c.a+Math.min(.86,c.age)*6;
-      if(c.wheel){
-        const tilt=Math.PI/2+(c.bounces?0:.64*Math.sin(c.age*11));
-        add(wheels,c.x,c.y,c.z,s,s*.71,s,0x191a20,a,tilt);
-        add(wheels,c.x,c.y,c.z,s*.58,s*.75,s*.58,0xb0aea4,a,tilt);
-        continue;
-      }
       add(c.spark?bright:c.glass?glass:opaque,ride.x,ride.y,ride.z,s*(c.shard?1.9:1.28),s*(c.shard||c.spark?.18:.6),
         s*(c.spark?.28:.71),c.color,a,c.bounces>1?.08:a*1.4);
     }
@@ -649,7 +630,7 @@ const WRECK3=(()=>{
         }
       }
     }
-    for(const m of [opaque,oil,bright,billows,haze,wheels,glass]){
+    for(const m of [opaque,oil,bright,billows,haze,glass]){
       m.visible=m.count>0;
       if(m.visible){
         m.instanceMatrix.needsUpdate=true;
@@ -659,7 +640,7 @@ const WRECK3=(()=>{
   }
   function reset(){
     chips.length=clouds.length=marks.length=blasts.length=fallen.length=carWrecks.length=0;time=0;
-    if(opaque)for(const m of [opaque,oil,bright,billows,haze,wheels,glass,...wreckMeshes()])if(m){m.count=0;m.visible=false;}
+    if(opaque)for(const m of [opaque,oil,bright,billows,haze,glass,...wreckMeshes()])if(m){m.count=0;m.visible=false;}
   }
   return {build,scatter,plume,carBlast,aircraftBlast,scar,collapse,toppleProp,flameExtent,trafficWreck,parkCarWreck,explodeCarWreck,joltCarWreck,update,reset,layer,fallenCount:()=>fallen.length,carWreckCount:()=>carWrecks.length};
 })();

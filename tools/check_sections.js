@@ -184,10 +184,11 @@
   assert.ok(CITYGAME.enterBuilding(id,1));
   const object=CITYGAME.current().plan.objs.find(o=>o.breakable&&o.roomBounds&&
     o.fragments.some(a=>a.geometry?.attributes.color&&a.attr.count>1));
+  assert.ok(object,'当前层应包含多件同款家具');
   const ranges=object.fragments.filter(a=>a.geometry&&a.attr.count>1);
   const other=ranges.map(a=>a.attr.array.slice(a.first===0?16:0,a.first===0?32:16));
   const baseY=CITYGAME.floorBaseY();
-  const ox=object.x+object.w*.5,oz=object.y+object.h*.5;
+  const ox=object.x+(object.w||1)*.5,oz=object.y+(object.h||1)*.5;
   rat.x=ox*TILE;rat.y=oz*TILE;
   const hit={x:ox,z:oz,y:baseY+.5,base:baseY,dx:0,dz:1,scope:WRECK3.layer()};
   assert.ok(!CITYDAMAGE.damage(object,1,false,true,hit)&&object._dented);

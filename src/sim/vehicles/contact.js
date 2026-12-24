@@ -58,6 +58,16 @@ function vehicleContacts(unit,now,playerActor,playerBody){
     const w=wid*scale,l=len*scale;
     return {axles:[-.308*l,.308*l],R:w*.171,tire:w*.125,track:w*.435,scale:1};
   }
+  // 碰撞、爆炸残件与车身共用车轴、驾驶室侧面和朝向，输出米制尺寸。
+  function wreckParts(pose){
+    const {len,wid,yaw=0,kind,wheel,scale=1}=pose;
+    const cab=carCabinSpan(kind,len,wid);
+    const tires=carWheelSpec(wid,len,wheel,wheel?scale:1);
+    return {yaw,side:cab.halfW,front:cab.front,door:clamp((cab.front-cab.back)*.55,.58,1.36),
+      height:clamp(RoadFleet.carHeight(kind,wid)*.74,.58,1.53),
+      axles:tires.axles.map(x=>x*tires.scale),track:tires.track,radius:tires.R,tire:tires.tire,
+      open:/^(scooter|motorbike|motorcycle|ebike|bike|bicycle|tricycle|trolley|cart|rickshaw|beltLoader)$/i.test(kind)};
+  }
   function carHit(dx,dz,len,wid,yaw,pad){
     const s=Math.sin(yaw),c=Math.cos(yaw);
     const u=max(0,abs(dx*s+dz*c)-len*.5),v=max(0,abs(dx*c-dz*s)-wid*.5);
@@ -142,5 +152,14 @@ function vehicleContacts(unit,now,playerActor,playerBody){
     }
     return false;
   }
-  return {CAR_SAFE_SPEED,carUnderClearance,carBeltHeight,carCabinSpan,carSurfaceHeight,carWheelSpec,carHit,remember,carActor,carWheelHit};
+  return {CAR_SAFE_SPEED,wreckParts,carUnderClearance,carBeltHeight,carCabinSpan,carSurfaceHeight,carWheelSpec,carHit,remember,carActor,carWheelHit};
+}
+
+// 路网车体使用像素尺寸。事故时只冻结一份米制姿态供车壳和脱落部件使用。
+function trafficWreckPose(body){
+  const kind=body.kind||body.type||'sedan';
+  const spec=RoadFleet.dimensions[kind]||RoadFleet.fleet.sedan;
+  return {kind,x:body.x/TILE,z:body.y/TILE,base:body.deckY||0,
+    yaw:(body.yaw??carYaw(body))+(body.skid||0),
+    len:body.w/TILE||spec.len,wid:body.h/TILE||spec.wid,wheel:body.wheel,scale:body.scale};
 }

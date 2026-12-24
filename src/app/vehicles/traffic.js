@@ -5,7 +5,7 @@ const TrafficContact=(()=>{
     const ux=Math.sin(car.yaw),uy=Math.cos(car.yaw);
     const body=car.effect || {generation,kind:car.type,claimAsset:car.claimAsset,slipCount:0};
     return Object.assign(body,{x:car.x*TILE,y:car.z*TILE,w:mesh.len*car.scale*TILE,h:mesh.wid*car.scale*TILE,
-      deckY:car.y,yaw:car.yaw,dir:(Math.round(Math.atan2(uy,ux)*2/Math.PI)+4)%4,
+      wheel:mesh.wheel,scale:car.scale,deckY:car.y,yaw:car.yaw,dir:(Math.round(Math.atan2(uy,ux)*2/Math.PI)+4)%4,
       speed:car.speed*TILE,vx:ux*car.speed*TILE,vy:uy*car.speed*TILE});
   }
   function crashTraffic(car,mesh,fromRat,cause='impact'){

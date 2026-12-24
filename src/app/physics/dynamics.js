@@ -173,7 +173,7 @@ const TideDynamics=(()=>{
     const base=p.base??ground(),y=Number.isFinite(p.y)?p.y:base+.34;
     // A full visual budget must never turn off the shockwave in the solver.
     if(kind==='blast')shockwave(p,scope,base,y,power);
-    if(Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)>30)return;
+    if(Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)>(kind==='wreck_car'?58:30))return;
     if(scope!==effectScope){effects.length=0;effectScope=scope;}
     if(effects.length>=120){
       if(!priorityFx(kind))return;

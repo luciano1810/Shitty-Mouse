@@ -13,13 +13,16 @@ const CITYIMPACT=(function(){
   function build(env,boom){
     city=env.city||city||CITY3D;root=env.root;impactFx=boom;
   }
-  function blast(p,train,power=4.3){
+  function blast(p,body){
+    const train=body.train;
     const at={...p,scope:'street',y:p.base+(train?.68:.44)};
     const roll=typeof CITYDAMAGE!=='undefined'&&CITYDAMAGE.blastRoll
       ?(train?CITYDAMAGE.blastRoll(5.6,1.82,1.70,1.98):CITYDAMAGE.blastRoll(5.1,1.66,1.54,1.82))
       :{r:train?5.6:5.1,power:train?1.82:1.66,scale:1};
-    const visualR=train?roll.r*.96:Math.max(power*.92,roll.r*.95);
-    if(typeof WRECK3!=='undefined')WRECK3.carBlast(at,visualR,!train);
+    const visualR=train?roll.r*.96:Math.max(4.3*.92,roll.r*.95);
+    WRECK3.carBlast(at,visualR,train?null:{
+      kind:body.asset?.kind,yaw:body.model?.rotation.y??body.yaw,len:body.length,wid:body.width
+    });
     if(!train){
       CITYDAMAGE.detonate(at,roll.r,roll.power,{ratCrash:!!p.fromRat});
     }else{
@@ -340,7 +343,8 @@ const CITYIMPACT=(function(){
     if(c.effect)c.effect.lost=true;
     c.active=false;c.effect=null;stats.secondary++;
     registerWreck(p,c.yaw,c.type,mesh.len*c.scale,mesh.wid*c.scale);
-    blast({...p,base:p.y,fromRat},false);scatter(p,'#5c6369',9,1);
+    blast({...p,base:p.y,fromRat},{asset:c.claimAsset,yaw:c.yaw,length:mesh.len*c.scale,width:mesh.wid*c.scale});
+    scatter(p,'#5c6369',9,1);
   }
   function land(b,floor){
     const p=b.p;
@@ -371,7 +375,7 @@ const CITYIMPACT=(function(){
       Assignments.tick('carexplode',1);
     }
     const r=b.train?3.15:1.47;
-    blast({...p,base:p.y,fromRat:b.fromRat},b.train);
+    blast({...p,base:p.y,fromRat:b.fromRat},b);
     p.y=typeof RoadDamage!=='undefined'?RoadDamage.height(p.x,p.z,floor.y):floor.y;
     street(p,r,b.fromRat);
     if(floor.deck)guard(p.x,p.y,p.z,r,b.fromRat);
@@ -548,7 +552,7 @@ const CITYIMPACT=(function(){
         p.y=wall.height+.03;
         facade(p,b.train?3.1:1.65,b.fromRat);
         if(!b.train)wreckCar(b.fromRat,b.asset,p);
-        scatter(p,'#a7a396',16,1.15);blast({...p,base:p.y,fromRat:b.fromRat},b.train);
+        scatter(p,'#a7a396',16,1.15);blast({...p,base:p.y,fromRat:b.fromRat},b);
         if(b.train)b.model.userData.open?.(.32*b.side);
         stats.landings++;return true;
       }

@@ -457,7 +457,7 @@ func _submit_shards() -> void:
 		var budget = [22,38,58,84][level]
 		var extra = [40,72,110,156][level]
 		const RIGID_PER_FRAME = 14
-		if pending_shards.size() > budget:
+		if pending_shards.size() > RIGID_PER_FRAME:
 			pending_shards.sort_custom(func(a,b): return a.rank < b.rank)
 		var spawned_rigid = 0
 		var deferred: Array = []
@@ -515,13 +515,14 @@ func _move_flecks(dt: float) -> void:
 	for i in range(flecks.size()-1,-1,-1):
 		var part = flecks[i]
 		part.life -= dt
-		if part.life <= 0. or part.pos.distance_squared_to(source_player)>32.*32.:
+		var range_m = 58. if part.kind=="wheel" else 32.
+		if part.life <= 0. or part.pos.distance_squared_to(source_player)>range_m*range_m:
 			flecks.remove_at(i)
 			continue
 		part.vel.y -= 9.8*dt
 		part.pos += part.vel*dt
 		part.rotation += part.spin*dt
-		var bottom = maxf(ground_y, minf(part.floor, ground_y+.12))+(.25 if part.kind=="wheel" else .046)
+		var bottom = part.floor+part.size.x*.5 if part.kind=="wheel" else maxf(ground_y, minf(part.floor, ground_y+.12))+.046
 		if part.pos.y < bottom and part.vel.y<0.:
 			part.pos.y = bottom
 			part.vel *= Vector3(.63,-.31,.63)
@@ -576,7 +577,10 @@ func _rigid_shard(kind: String, pos: Vector3, vel: Vector3, dimensions: Vector3,
 	model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED if dimensions.length() > .14 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.add_child(model)
 	body.position = pos
-	if yaw > -50.0:
+	if yaw > -50.0 and kind in ["wheel","door"]:
+		# 轮胎的圆柱轴和车门薄面法向均是局部 Y，先对齐车身横轴再交给 Jolt。
+		body.basis = Basis(Vector3(sin(yaw),0,cos(yaw)),Vector3(cos(yaw),0,-sin(yaw)),Vector3.UP)
+	elif yaw > -50.0:
 		body.rotation = Vector3(random.randf_range(-.14,.14), yaw, random.randf_range(-.14,.14))
 	else:
 		body.rotation = Vector3(random.randf(),random.randf(),random.randf())*PI
@@ -606,9 +610,12 @@ func _wreck_mesh(kind: String) -> void:
 		primitive = BoxMesh.new()
 		primitive.size = Vector3.ONE
 		if kind=="door":
-			parts = [[Vector3(0,0,-.2),Vector3(1,.74,.60),"#bf5a41"],
+			parts = [[Vector3(0,0,-.2),Vector3(1,.74,.60),"#8c9ba1"],
 				[Vector3(0,0,.46),Vector3(1,.42,.08),"#374655"],
-				[Vector3(.28,0,-.018),Vector3(.19,1,.058),"#dedad0"]]
+				[Vector3(.28,0,-.018),Vector3(.19,1,.058),"#dedad0"],
+				[Vector3(0,0,.101),Vector3(1,.84,.041),"#34444d"],
+				[Vector3(0,0,-.38),Vector3(.96,.82,.055),"#48565f"],
+				[Vector3(-.12,0,.265),Vector3(.64,.18,.31),"#77acb6"]]
 			for side in [-1.,1.]:
 				parts.append([Vector3(side*.462,0,.29),Vector3(.076,.49,.42),"#41454a"])
 		elif kind=="beam":
@@ -643,22 +650,50 @@ func _wreck_mesh(kind: String) -> void:
 	builder.set_material(finish)
 	fragment_meshes[kind] = builder.commit()
 
-func _wreck(kind: String, pos: Vector3, floor_h: float, n: int, power: float, axis: Vector3) -> void:
+func _wreck(kind: String, pos: Vector3, floor_h: float, n: int, power: float, axis: Vector3, mount: Dictionary) -> void:
 	var scale_factor = clampf(power*.34,.82,1.55)
 	var bodywork = {"wreck_car":"door","wreck_train":"carriage","wreck_aircraft":"cabin","wreck_boat":"hull"}[kind]
 	var seed = random.randf()*TAU
+	var car = kind=="wreck_car"
+	var yaw = float(mount.yaw) if car else 0.
+	var lateral = Vector3(cos(yaw),0,-sin(yaw))
+	var forward = Vector3(sin(yaw),0,cos(yaw))
 	for i in mini(n,24):
 		var a = seed+i*2.399
 		var dir = Vector3(cos(a),0,sin(a))
 		var size = Vector3(.36,.031,.27)
 		var profile = "metal"
+		var start = pos+dir*random.randf_range(.48,1.28)
+		var angle = -99.
+		var side = 1. if i<7 else -1.
 		match i%7:
 			0:
-				profile = bodywork
-				size = Vector3(1.12,.079,.92) if profile=="door" else Vector3(1.65,.12,.94)
+				if car and mount.open:
+					profile = "beam"
+					size = Vector3(.65,.064,.062)
+				elif car:
+					profile = "door"
+					angle = yaw
+					dir = lateral*side
+					size = Vector3(mount.door,.079,mount.height)
+					start = pos+dir*float(mount.side)+forward*(float(mount.front)-size.x*.5)
+					start.y = floor_h+size.z*.5+.21
+				else:
+					profile = bodywork
+					size = Vector3(1.65,.12,.94)
 			1:
-				profile = "beam" if kind=="wreck_boat" else "wheel"
-				size = Vector3(1.43,.16,.18) if profile=="beam" else Vector3(.59,.21,.59)
+				if car:
+					profile = "wheel"
+					angle = yaw
+					var axle = float(mount.axles.front() if i<7 else mount.axles.back())
+					var diameter = float(mount.radius)*2.
+					size = Vector3(diameter,mount.tire,diameter)
+					start = pos+forward*axle+lateral*side*float(mount.track)
+					start.y = floor_h+diameter*.5+.017
+					dir = (lateral*side+forward*signf(axle)*.48).normalized()
+				else:
+					profile = "beam" if kind=="wreck_boat" else "wheel"
+					size = Vector3(1.43,.16,.18) if profile=="beam" else Vector3(.59,.21,.59)
 			2,5:
 				profile = "glass"
 				size = Vector3(.48,.018,.42)
@@ -667,9 +702,13 @@ func _wreck(kind: String, pos: Vector3, floor_h: float, n: int, power: float, ax
 				size = Vector3(1.22,.11,.09)
 			4:
 				size = Vector3(.85,.088,.53)
+		# 远处沿用批量翻滚的轮胎，避免生成其它散件和额外物理体。
+		if car and pos.distance_squared_to(source_player)>30.*30. and profile!="wheel":
+			continue
 		_wreck_mesh(profile)
 		var speed = (dir*random.randf_range(4.2,8.4)+Vector3.UP*random.randf_range(4.0,9.2)+axis*1.1)*scale_factor
-		_fragment(profile,pos+dir*random.randf_range(.48,1.28),speed,size,random.randf_range(16.,24.),floor_h,-7.+i*.68)
+		var rank = -10. if profile in ["wheel","door"] else -5.+i*.68
+		_fragment(profile,start,speed,size,random.randf_range(16.,24.),floor_h,rank,"",angle)
 
 func _texture(key: String) -> ImageTexture:
 	if glyphs.has(key):
@@ -857,7 +896,7 @@ func handle(event: Array) -> void:
 	var n = int(event[5])
 	var axis = Vector3(event[7],0,event[8]).normalized()
 	var distance = pos.distance_to(source_player)
-	if distance > 34.:
+	if distance > (58. if kind=="wreck_car" else 34.):
 		return
 	if kind.begins_with("dent_"):
 		scar(pos,axis,kind,.62 if n>2 else .94)
@@ -881,7 +920,7 @@ func handle(event: Array) -> void:
 		spray(pos,"metal" if mat_family=="metal" else "dust",maxi(8,chunks.size()*4),clampf(power,.7,1.9),axis)
 		return
 	if kind in ["wreck_car","wreck_train","wreck_aircraft","wreck_boat"]:
-		_wreck(kind,pos,floor_h,n,power,axis)
+		_wreck(kind,pos,floor_h,n,power,axis,event[9] if kind=="wreck_car" else {})
 		return
 	if kind == "blast":
 		var size_factor = clampf(sqrt(power/2.4),.85,1.82)

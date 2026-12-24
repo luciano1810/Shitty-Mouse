@@ -146,7 +146,12 @@
 
   // 3. Test carBlast 3D shockwave ring serialization (env.shock), hitstop & reset cleanliness
   G.hitStop=0;
-  WRECK3.carBlast({x:rat.x/TILE+3.2,z:rat.y/TILE+1.1,y:.45,base:0,scope:'street'},4.6,true);
+  WRECK3.carBlast({x:rat.x/TILE+3.2,z:rat.y/TILE+1.1,y:.45,base:0,scope:'street'},4.6,{...RoadFleet.fleet.van,yaw:.92,kind:'van'});
+  const wreck=TideDynamics.snapshot().effects.filter(e=>e[0]==='wreck_car'&&Math.abs(e[1]-rat.x/TILE-3.2)<.001);
+  assert.equal(wreck.length,1);
+  const mount=wreck[0][9];
+  assert.equal(mount.yaw,.92);
+  assert.ok(mount.axles[0]<0&&mount.axles[1]>0&&mount.track<.66&&mount.side>.5);
   assert.ok(G.hitStop>=.02,'近距离车辆爆炸应注入微顿帧 Hitstop');
   const testScene=new THREE.Scene();
   Tide.submit(testScene,cam,null,null,null,null);

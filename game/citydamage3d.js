@@ -225,7 +225,7 @@ const CITYDAMAGE=(()=>{
     }
     w.burning=delay;w.extinguished=false;w.ratCrash=!!(w.ratCrash||fromRat);
     const wp={x:w.x,z:w.z,base:w.base,y:w.base+.45,scope:w.scope};
-    const entry={p:wp,cause:Evidence.active,delay,fromRat:w.ratCrash,vehicle:true,air:null,wreck:w,wheels:true,large:false};
+    const entry={p:wp,cause:Evidence.active,delay,fromRat:w.ratCrash,vehicle:true,air:null,wreck:w,large:false};
     w.delayEntry=entry;
     delayed.push(entry);
     WRECK3.plume(wp,'fire',1.76,1.19);
@@ -284,7 +284,8 @@ const CITYDAMAGE=(()=>{
       WRECK3.scatter(p,'glass',18,1.98);
       WRECK3.plume(p,craft==='boat'?'water':'dust',2.8,2.5);
     }else if(/^(bike|bicycle|tricycle|beltLoader|trolley|cart|tractor|rickshaw)$/i.test(t)||o.kind==='trolley'){
-      TideDynamics.emit('wreck_car',p,7,1.65);
+      const pose=extractCarPose(o,p);
+      TideDynamics.emit('wreck_car',p,7,1.65,CONTACT3.wreckParts({...pose,kind:t}));
     }
     TideDynamics.breakParts(o,p,mat,realShards);
     const isCapy = rat.hero === 'capybara';
@@ -356,7 +357,7 @@ const CITYDAMAGE=(()=>{
           : 1.15;
         // Keep a disabled aircraft on the stand throughout the ignition delay.
         const air=plane?TIDE_WRECKAGE.hold(plane.matrix,{...center,fromRat},{links:TIDE_STRUCTURE.breakBridge(o)}):null;
-        const entry={p:center,cause:Evidence.active,delay,fromRat,vehicle,air,wreck,wheels:vehicle&&!craft,large:/truck|bus|transformer|substationTransformer|fuelTank|fuelPump|aircraft/i.test(t)};
+        const entry={p:center,cause:Evidence.active,delay,fromRat,vehicle,air,wreck,large:/truck|bus|transformer|substationTransformer|fuelTank|fuelPump|aircraft/i.test(t)};
         delayed.push(entry);
         if(wreck){wreck.burning=delay;wreck.delayEntry=entry;}
         if(isPump && typeof TideFire!=='undefined' && TideFire.spillFuel){
@@ -436,7 +437,8 @@ const CITYDAMAGE=(()=>{
     }
     if(key){lost.add(key);wounds.delete(key);}
     health.delete(o);
-    const realShards=CITYPARTS.extractShards(o,parked(t)?7:5,p,floor);
+    const close=p.scope===WRECK3.layer()&&Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)<=30;
+    const realShards=close?CITYPARTS.extractShards(o,parked(t)?7:5,p,floor):null;
     CITYPARTS.remove(o,temp);
     if(o.family==='room'){
       o.solid=false;erase(plan,o);
@@ -595,7 +597,7 @@ const CITYDAMAGE=(()=>{
     WRECK3.plume(p,explode||burning?'fire':'dust',explode?1.95:burning?1.95:1.35,explode?1.6:burning?.85:1.1);
     if(explode){
       const vr=blastR??4.9;
-      WRECK3.carBlast(p,vr);
+      WRECK3.carBlast(p,vr,trafficWreckPose(c));
       WRECK3.scar(p,'blast');
       if(typeof CL3!=='undefined' && CL3.markHazard)CL3.markHazard(p.x,p.z,Math.max(5.4,vr*1.15),p.base);
     }else if(typeof CL3!=='undefined' && CL3.markHazard){
@@ -835,7 +837,7 @@ const CITYDAMAGE=(()=>{
       WRECK3.explodeCarWreck(e.wreck);
     }
     if(e.air)TIDE_WRECKAGE.ignite(e.air);
-    else WRECK3.carBlast(p,roll.r*.95,e.wheels);
+    else WRECK3.carBlast(p,roll.r*.95,e.wreck??null);
     WRECK3.scatter(p,'metal',Math.round(20*roll.scale),1.82*roll.scale);
     WRECK3.scatter(p,'fire',Math.round(34*roll.scale),2.0*roll.scale);
     WRECK3.plume(p,'wreck',6.2*(.92+Math.random()*.22),(large?2.25:1.58)*roll.scale);
