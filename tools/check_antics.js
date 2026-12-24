@@ -95,7 +95,7 @@
   Antics.meal(n);Antics.meal(n);
   assert.equal(G.foods.length,1);
   assert.ok(G.foods[0].sandwich&&G.foods[0].type==='cheese');
-  const bread=Antics.sandwich(G.foods[0]);bread.update();finite(bread);bread.dispose();
+  const bread=sandwichModel(G.foods[0]);bread.update();finite(bread);bread.dispose();
   Antics.mopped(n,p);Antics.dropped(p);assert.equal(n.annoyedAt,G.t);
 
   const u={role:'agent',floor:0,x,y,ang:0,slipT:0,state:'chase',vx:0,vy:0,path:[]};
