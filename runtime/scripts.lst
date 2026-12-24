@@ -37,7 +37,13 @@ src/app/buildings/structure.js
 src/render/buildings/shared/glass.js
 src/render/buildings/shared/fracture.js
 src/sim/damage/panels.js
-game/citybreach3d.js
+src/worldgen/buildings/shared/walls.js
+src/sim/buildings/walls.js
+src/sim/buildings/collapse.js
+src/app/buildings/openings.js
+src/app/buildings/collapse.js
+src/app/buildings/pressure.js
+src/app/buildings/breaches.js
 src/sim/damage/fields.js
 src/sim/npc/field-contact.js
 src/app/damage/utilities.js

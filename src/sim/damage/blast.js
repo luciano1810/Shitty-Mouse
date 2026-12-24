@@ -72,8 +72,8 @@ function blastResponse({policeTargets,disengage,ignite,killEnt,crashCar,sameLeve
         killEnt(o, opts.from === 'lightning' ? 'lightning' : 'blast', { quiet: true });
         out.owners++;
       } else {
-        o.launched = { vx: (o.x - x) * 2.2, vy: (o.y - y) * 2.2, vz: 3.4,
-                       z: 0.2, spin: rnd(-5, 5), rot: 0, t: 0 };
+        launchImpulse(o,{ vx: (o.x - x) * 2.2, vy: (o.y - y) * 2.2, vz: 3.4,
+                       z: 0.2, spin: rnd(-5, 5), rot: 0, t: 0 });
         o.state = 'downed'; o.downT = 2.4; o.t = 0;
         o.torch = 0;
         out.owners++;

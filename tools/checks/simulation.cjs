@@ -133,6 +133,35 @@ function simulate(){
     assert.ok(Math.abs(slab.y-(w>2?.2:-.7))<1e-6);
   }
   assert.equal(impacts,2);
+
+  // The same collapsing tower must hit the same sites exactly once when simulated
+  // across frames or settled off camera. Only people on the struck level are thrown.
+  const tower={w:12,d:18,height:48,floors:Array(15)};
+  function corridor(dt){
+    const block=CollapseMotion.begin(tower,{x:32,z:20},{nx:-1,nz:0});
+    const hits=[];
+    const record=(_,at)=>hits.push(at);
+    if(dt)for(let pose;(pose=CollapseMotion.advance(block,dt));)
+      CollapseMotion.corridor(block,pose.progress,record);
+    CollapseMotion.corridor(block,1,record);
+    return hits;
+  }
+  const path=corridor(1/30);
+  assert.deepEqual(path,corridor(0));
+  assert.ok(path.length>=4&&path.every((p,i)=>p.z===20&&p.x<(i?path[i-1].x:26)));
+  const spot=path[0];
+  const walker={x:(spot.x+1)*TILE,y:spot.z*TILE,deckY:0};
+  const passenger={...walker,vehicleSeat:{}},above={...walker,deckY:7};
+  G.npcs=[walker,passenger,above];
+  G.cats=G.owners=[];
+  const sameLevel=(n,p,r)=>sameSurface(p,'street',n.deckY,r);
+  CollapseMotion.shock(spot,3,0,7,sameLevel);
+  const first=walker.launched;
+  first.z=1.2;
+  const speed=first.vx;
+  CollapseMotion.shock(spot,3,0,7,sameLevel);
+  assert.ok(walker.launched.vx>speed&&walker.launched.z===1.2);
+  assert.ok(!passenger.launched&&!above.launched);
 }
 vm.runInContext('('+simulate.toString()+')()',context,{filename:'simulation'});
 console.log('PASS standalone simulation, frame clocks, suspended rail service, evacuation and restart');
