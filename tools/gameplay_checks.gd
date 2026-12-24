@@ -309,7 +309,8 @@ func run_checks():
 			tick([["inspect",shot]],2)
 			await save_frame(shot,12)
 		tick([["inspect","slots"]])
-		for shot in ["groceries","store-old","store-inside","store","vitrine"]:
+		for shot in ["groceries","store-old","store-inside","store","vitrine",
+				"rat-idle","rat-old","rat-close","rat-run","rat-leap","rat-duck","rat-lookAround","rat-slip"]:
 			tick([["inspect",shot]],2)
 			await save_frame(shot,12)
 		await finish_checks(info.check.count)

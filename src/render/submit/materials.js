@@ -71,7 +71,7 @@ function surfaceUpload(gpu,world){
     if(core?.packed){
       // 图集的第二张图为线性法线 XY、粗糙度和遮蔽。表面编号与 UV 分离。
       u[20]=2;
-      u[24]=core.normal;u[25]=core.rough;u[26]=core.ao;
+      u[24]=core.normal;u[25]=core.rough;u[26]=core.ao;u[27]=core.family;
     }
     if(feather)u[21]=1;
     if(un.halfArc){u[20]=un.progress.value;u[21]=un.phase.value;u[22]=un.halfArc.value;u[23]=un.suction.value;}

@@ -6,9 +6,9 @@
   let count=0,stage,plan,target,materials,night;
   const lens=new THREE.PerspectiveCamera(42,1.6,.02,150);
   function expect(ok,what){if(ok)count++;else errors.push(what);}
-  function backdrop(){
+  function backdrop(wall=-.4){
     stage=new THREE.Scene();
-    for(const [x,y,z,w,h,d,color] of [[1,-.06,0,50,.12,50,0xdbcfb6],[1,3,-.4,50,6,.1,0x859896]]){
+    for(const [x,y,z,w,h,d,color] of [[1,-.06,0,50,.12,50,0xdbcfb6],[1,3,wall,50,6,.1,0x859896]]){
       const box=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color}));
       box.position.set(x,y,z);box.receiveShadow=true;stage.add(box);
     }
@@ -90,7 +90,70 @@
     lens.lookAt(x,p.floorY+1.07,z);
     expect(glass.fragments.some(f=>f.geometry?.name==='paneRail'),'vitrine hardware belongs to the transparent panel');
   }
+  let pair;
+  function ratStudy(name){
+    if(!pair){
+      pair=[true,false].map(classic=>{
+        Tide.prefs.classicModels=classic;
+        const rig=playerModel('rat'),find=n=>rig.group.getObjectByName(n);
+        return {rig,joints:[...rig.feet.soles,find('rat:coat'),find('rat:face'),find('jaw'),find('nose')]};
+      });
+      const body=pair[1].rig.feet.shell[0];
+      expect(body.geometry.lods.length===3&&body.material[0].tideSurface.family===SURFACE3.codes.fur,
+        'rat material uses the original weather response and three surface levels');
+    }
+    const pose=name.slice(4);
+    if(pose!=='old'&&pose!=='close'){
+      const input={x:rat.x,y:rat.y,vx:pose==='run'?224:0,vy:0,ang:0,slipT:pose==='slip'?.24:0};
+      const origin=new THREE.Vector3(rat.x/TILE,CITYGAME.groundYAt(rat.x,rat.y),rat.y/TILE);
+      const frames={idle:27,duck:21,leap:25,run:22,slip:32,lookAround:46};
+      const rest=new THREE.Vector3(),now=new THREE.Vector3();
+      let drift=0,outline=0;
+      for(const {rig} of pair)rig.preview(pose);
+      for(let i=0;i<frames[pose];i++){
+        for(const {rig} of pair){
+          const root=rig.group;
+          root.position.copy(origin);root.rotation.set(0,0,0);
+          rig.update(input,1/60);
+          CONTACT3.fitStreet(root,rig.feet);
+          rig.fitTail(CONTACT3.fitTail);
+          root.position.sub(origin);
+          root.updateMatrixWorld(true);
+        }
+        const [before,after]=pair;
+        for(let j=0;j<before.joints.length;j++){
+          rest.setFromMatrixPosition(before.joints[j].matrixWorld);
+          now.setFromMatrixPosition(after.joints[j].matrixWorld);
+          drift=Math.max(drift,now.distanceTo(rest));
+        }
+      }
+      const boxes=pair.map(({rig})=>{
+        const bb=new THREE.Box3(),p=new THREE.Vector3();
+        for(const o of rig.feet.shell){
+          const a=o.geometry.attributes.position;
+          for(let i=0;i<a.count;i++)bb.expandByPoint(p.fromBufferAttribute(a,i).applyMatrix4(o.matrixWorld));
+        }
+        return bb;
+      });
+      for(const v of ['min','max'])outline=Math.max(outline,boxes[0][v].distanceTo(boxes[1][v]));
+      expect(drift<.001&&outline<.001,pose+' joint and support envelope drift '+drift+' / '+outline);
+      console.log('rat '+pose+' joint and silhouette delta in mm '+(drift*1000).toFixed(3)+' '+(outline*1000).toFixed(3));
+    }
+    backdrop(-1.2);
+    const side=pose==='run'||pose==='leap';
+    const group=pair[pose==='old'?0:1].rig.group;
+    stage.add(group);
+    if(pose==='close'){
+      lens.position.set(.273,.19,.443);
+      lens.lookAt(0,.138,.161);
+    }else{
+      lens.position.set(...(side?[1.13,.31,.139]:[.511,.271,.491]));
+      lens.lookAt(0,side?.151:.123,side?-.117:.026);
+    }
+  }
   function sample(name){
+    if(name.startsWith('rat-'))return ratStudy(name);
+
     if(name==='groceries')return groceries();
     if(name.startsWith('store'))return storefront(name);
     if(name==='vitrine')return windowDisplay();

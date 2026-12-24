@@ -340,6 +340,7 @@ void fragment() {
 #ifdef TIDE_ATLAS
     rough*=mix(1.,surface_data.b,room_area.y);
     ao=mix(1.,surface_data.a,room_area.z);
+    if(room_area.w>.5)family=int(room_area.w+.5);
 #endif
     float rim=0.;
     float relief=0.;
@@ -358,7 +359,7 @@ void fragment() {
         }
         if(family==7)grain_uv=p.yx*vec2(2.6,.64);
         if(family==11||family==12)grain_uv=p.yx*vec2(.7,1.3);
-        bool has_detail=warning.x>.5;
+        bool has_detail=warning.x>.5 && warning.x<1.5;
         bool need_detail_tex=has_detail && family!=8 && family!=9 && family!=22 && detail>.01;
         vec4 g=need_detail_tex ? texture(light_map,grain_uv)-.5 : vec4(0.);
         float film=detail>.015 ? fast_grain(p*2.17,has_detail)-.5 : 0.;
@@ -473,23 +474,26 @@ void fragment() {
             relief=.00038*fibres-.0006*pjoint;
             coat=.16;
         }else if(family==5 || family==6){
-            // Plush matte cartoon fur & woven cloth: tactile micro-tuft grain, zero oily specular sheen.
-            float nap=family==6?g.a:g.b;
-            variation+=nap*(family==6?.22:.15)*detail;
-            relief=0.;
-            rough=.92;
-            gloss=.06;
-            rim=0.;
+            // Authored fur and cloth use UV-space fibres. The old recipes
+            // retain their object-space grain. Both respond to the same rain.
+#ifdef TIDE_ATLAS
+            variation=0.;
+#else
             if(family==6){
-                float wet=exterior;
                 float tuft=detail>.01 ? fast_grain(grain_uv*vec2(13.5,4.8),has_detail)-.5 : 0.;
-                float pile=tuft*.085+nap*.19;
-                variation=pile*detail-.10*wet;
-                rough=.91-.07*wet;
+                variation=(tuft*.085+g.a*.19)*detail;
+                rough=.91;
+            }else{
+                variation+=(g.b*.15+.028*film)*detail;
+                rough=.92;
+            }
+#endif
+            if(family==6){
+                variation-=.10*exterior;
+                rough-=.07*exterior;
                 gloss=.065;
             }else{
-                variation+=.028*film*detail;
-                rough=.92-.05*exterior;
+                rough-=.05*exterior;
                 gloss=.055;
             }
         }else if(family==7){

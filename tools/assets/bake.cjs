@@ -66,7 +66,9 @@ function pages({doc,image}){
   const slots=doc.materials.map(m=>{
     const {baseColorFactor=[1,1,1,1],metallicFactor=1,roughnessFactor=1}=m.pbrMetallicRoughness;
     assert(!m.emissiveTexture&&(!m.alphaMode||m.alphaMode==='OPAQUE')&&baseColorFactor[3]===1);
-    return {name:m.name,color:baseColorFactor.slice(0,3),metal:metallicFactor,rough:roughnessFactor,
+    const finish=m.extras?.finish;
+    assert(!finish||finish==='fur'||finish==='cloth',m.name+': unsupported textile');
+    return {name:m.name,finish,color:baseColorFactor.slice(0,3),metal:metallicFactor,rough:roughnessFactor,
       glow:m.emissiveFactor,normal:m.normalTexture.scale??1,ao:m.occlusionTexture.strength??1};
   });
   return {width,height,color:enc(color),surface:enc(PNG.sync.write({data,width,height})),slots};

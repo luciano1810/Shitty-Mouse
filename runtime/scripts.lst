@@ -94,6 +94,7 @@ src/render/surfaces.js
 src/render/rigs/kit.js
 src/render/rigs/pets.js
 src/render/rigs/rat/motion.js
+src/render/rigs/rat/coat.js
 src/render/rigs/rat/body.js
 src/render/rigs/rat.js
 src/render/rigs/human/motion.js
@@ -110,6 +111,7 @@ src/render/items/food.js
 src/render/items/equipment.js
 src/render/environment/foliage.js
 src/render/data/market.js
+src/render/data/fancyRat.js
 src/render/assets/library.js
 src/render/assets/instances.js
 src/render/assets/market.js

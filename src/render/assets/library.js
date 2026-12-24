@@ -17,7 +17,7 @@ function modelLibrary(library){
       m.name=s.name;
       m.color.fromArray(s.color);
       if(s.glow)m.emissive.fromArray(s.glow);
-      m.tideSurface={kind:'atlas',packed,normal:s.normal,rough:1,ao:s.ao,local:true};
+      m.tideSurface={kind:'atlas',packed,normal:s.normal,rough:1,ao:s.ao,family:SURFACE3.codes[s.finish]||0,local:true};
       m.__keep=true;
       return m;
     });
@@ -39,6 +39,7 @@ function modelLibrary(library){
     }
     const index=new Uint16Array(bytes.buffer,n*20);
     const g=MeshKit.geometry({position,normal,color,uv,index,box:true});
+    g.__keep=true;
     g.setAttribute('tangent',new THREE.BufferAttribute(tangent,4));
     for(const [slot,start,count] of groups)g.addGroup(start,count,slot);
     return g;
@@ -65,3 +66,4 @@ function modelLibrary(library){
 }
 
 const MarketModels=modelLibrary(marketLibrary);
+const FancyRatModels=modelLibrary(fancyRatLibrary);
