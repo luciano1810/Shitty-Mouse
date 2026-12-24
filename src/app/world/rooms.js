@@ -1,5 +1,5 @@
 // 本局人物、物品与损毁不属于模型缓存。只接收离场后脱离场景的模型和导航栅格。
-function interiorCache(disposeBuilt){
+const CityRooms=(()=>{
   const cache=new Map(),capacity=12;
   const key=(id,level)=>id+':'+level;
   function signature(b){
@@ -12,37 +12,59 @@ function interiorCache(disposeBuilt){
     const entry=cache.get(k);
     if(!entry)return;
     cache.delete(k);
-    disposeBuilt(entry.built);
+    entry.built.dispose();
   }
-  function put(b,level,plan,built,grid){
-    if(CITYBREACH.ruined(b.id))return disposeBuilt(built);
+  function put(room){
+    const {building:b,level,plan,built,grid,sig}=room;
+    if(!built){
+      room.advance?.cancel();
+      return;
+    }
+    if(CITYBREACH.ruined(b.id)||sig!==signature(b))return built.dispose();
     const k=key(b.id,level);
     built.group.removeFromParent();
-    if(cache.get(k)?.built!==built)discard(k);
-    else cache.delete(k);
-    cache.set(k,{building:b,level,plan,built,grid,sig:signature(b)});
+    built.setActive(false);
+    if(plan.lift)plan.aperture=0;
+    discard(k);
+    cache.set(k,{building:b,level,plan,built,grid,sig});
     if(cache.size>capacity)discard(cache.keys().next().value);
   }
-  function take(b,level){
-    const k=key(b.id,level),entry=cache.get(k);
-    if(!entry)return null;
-    cache.delete(k);
-    if(CITYBREACH.ruined(b.id)||entry.sig!==signature(b)){
-      disposeBuilt(entry.built);
-      return null;
+
+  // 所有入口独占取出同一份房间。准备中的楼梯、轿厢、门外预览不再占缓存槽。
+  function acquire(building,level){
+    const k=key(building.id,level),room=cache.get(k),sig=signature(building);
+    if(room){
+      cache.delete(k);
+      if(room.sig===sig){
+        CITYBREACH.applyRoom(room.plan);
+        if(room.plan.marina&&(level===0||level===2))TIDE_MARINA_FERRY.attach(room.built.group,room.plan);
+        return room;
+      }
+      room.built.dispose();
     }
-    return entry;
+    const plan=CITYDAMAGE.roomPlan(FloorPlans.generate(building,level));
+    return {building,level,plan,built:null,grid:null,sig};
   }
-  function warm(findBuilding){
+
+  function build(room,finish=true){
+    if(!room.built){
+      room.advance??=CI3.prepare(room.building,room.plan);
+      room.built=room.advance(finish);
+      if(!room.built)return;
+      room.advance=null;
+    }
+    DamagedRooms.bind(room.plan,room.built);
+    return room.built;
+  }
+
+  function warm(){
     const targets=[['bld-downtown-016',0],['marina-tod',0],['marina-tod',3],[TIDE_SITE.terminal.id,1]];
     for(const [id,level] of targets){
       if(cache.has(key(id,level))||CITYBREACH.ruined(id))continue;
-      const b=findBuilding(id);
-      const plan=CITYDAMAGE.roomPlan(FloorPlans.generate(b,level));
-      const grid=interiorGrid(plan);
-      const built=CI3.build(b,plan);
-      SceneSubmit.prewarmGpu(built.group);
-      put(b,level,plan,built,grid);
+      const room=acquire(CITY3D.getBuilding(id),level);
+      room.grid=interiorGrid(room.plan);
+      SceneSubmit.prewarmGpu(build(room).group);
+      put(room);
     }
   }
   function invalidate(id,level){
@@ -51,5 +73,5 @@ function interiorCache(disposeBuilt){
         (level==null||Math.abs(entry.level-level)<=1))discard(k);
   }
   function clear(){for(const k of cache.keys())discard(k);}
-  return {put,take,clear,warm,invalidate};
-}
+  return {acquire,build,put,clear,warm,invalidate};
+})();

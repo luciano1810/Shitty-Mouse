@@ -43,7 +43,7 @@ const StructuralDamage=(()=>{
     }
     if(b.legacy)OldTownDamage.apply(rec,job,change);
     else{
-      CITYGAME.invalidateRooms(b.id,level);
+      CityRooms.invalidate(b.id,level);
       CITYBREACH.applyStructure(rec,change);
     }
     CITYUI.invalidateDamage();

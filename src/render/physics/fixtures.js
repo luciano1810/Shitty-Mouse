@@ -77,23 +77,13 @@ function fixtureTransforms({pieces,record,fixtures,sliders,project}){
     let i=0;
     for(const sign of [-1,1]){
       const off=sign*(rig.W/2-.05);
-      updateBox(sliders,i++,group.position.x+c*off,group.position.z-s*off,.10,.12,yaw,0,2.36);
+      updateBox(sliders,i++,group.position.x+c*off,group.position.z-s*off,.10,.12,yaw,0,rig.H);
     }
     const frame=i;
-    if(rig.colliders){
-      for(let k=0;k<rig.colliders.length;k++){
-        const col=rig.colliders[k];
-        if(!col||!col.visible||col.high-col.low<.04)continue;
-        updateBox(sliders,i++,group.position.x+c*col.lx+s*col.lz,group.position.z-s*col.lx+c*col.lz,
-          col.w,col.d,yaw+(col.dyaw||0),col.low,col.high);
-      }
-    }else{
-      for(const leaf of [rig.left,rig.right]){
-        if(!leaf?.visible)continue;
-        const off=leaf.position.x;
-        updateBox(sliders,i++,group.position.x+c*off+.035*s,group.position.z-s*off+.035*c,
-          rig.W*.47,.055,yaw,.04,2.26);
-      }
+    for(const col of rig.colliders){
+      if(!col.visible)continue;
+      updateBox(sliders,i++,group.position.x+c*col.lx+s*col.lz,group.position.z-s*col.lx+c*col.lz,
+        col.w,col.d,yaw+col.dyaw,col.low,col.high);
     }
     for(let j=0;j<i;j++)sliders[j].owner=j<frame?null:rig.leafOwner;
     sliders.length=i;

@@ -60,7 +60,7 @@
   CITYDAMAGE.addFloorBreach(id,1,fall.x+.5,fall.y+.5,1.35,false,true);
   assert.equal(G.pursuit.paid.get(rec),cost,'重复命中已塌区域不会重复收费');
   CITYGAME.leaveBuilding();
-  CITYGAME.invalidateRooms(id);
+  CityRooms.invalidate(id);
   assert.ok(CITYGAME.enterBuilding(id,1));
   const rebuilt=CITYGAME.current().plan;
   assert.ok(rebuilt!==plan&&rebuilt.objs[slot].broken&&rebuilt.loss.lost(fall.x,fall.y));
@@ -219,6 +219,7 @@
   for(const thin of [true,false]){
     const home=CITY3D.allBuildings.find(q=>q.thin===thin&&q.kind==='house'&&q.floorCount===2&&ROOFS3.hatch(q));
     assert.ok(CITYGAME.enterBuilding(home.id,0),home.name);
+    const ground=CITYGAME.current().built;
     for(const dir of [1,-1]){
       const {plan, built}=CITYGAME.current(),s=plan.flight;
       assert.ok(!CITYGAME.elevatorRig()&&!built.group.getObjectByName('ci3:lift-shell')&&
@@ -242,7 +243,7 @@
         ROOFS3.use(hatch);
         assert.equal(G.inBuilding.level,1);
         assert.ok(rat.x===x*TILE&&rat.y===z*TILE&&ROOFS3.entry(),'检修口原地返回 '+home.name);
-      }
+      }else assert.ok(CITYGAME.current().built===ground,'楼梯折返应复用完好的首层 '+home.name);
     }
     CITYGAME.leaveBuilding();
   }

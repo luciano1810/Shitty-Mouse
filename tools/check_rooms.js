@@ -69,6 +69,9 @@
   assert.ok(CITYDAMAGE.damage(bench,99,false,true)&&npcSeatBroken(passenger),'同一名乘客响应重建后的长椅损毁');
   const departure=enter(terminal,1);
   assert.ok(departure.built!==t1.built&&G.npcs.filter(n=>n===traveler).length===1);
+  const car=departure.built.group.getObjectByName('ci3:lift-shell');
+  assert.ok(car&&!car.visible&&departure.built.group.getObjectByName('T1 · 交通核心').visible,
+    '机场活动轿厢应替换固定层门，保留两座楼梯');
   assert.ok([trip.desk,trip.reader,trip.seat].every(o=>departure.plan.objs.includes(o)));
   assert.ok(trip.seat.occupied&&traveler.post.seat===trip.seat&&traveler.vehicleSeat.seat===trip.seat&&
     Passengers.riding(traveler)===aircraft,'旅客的岗位、行程与车辆共用新座椅');

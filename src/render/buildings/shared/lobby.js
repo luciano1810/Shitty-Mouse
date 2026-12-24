@@ -1,15 +1,23 @@
 function lobbyView(group,plan,owned,release,lights,animate,furniture){
   group.userData.lights=lights;
   group.userData.plan=plan;
+  const shell=plan.lift&&group.getObjectByName('ci3:lift-shell');
   let disposed=false;
   return {
     group,plan,
     update(dt){if(!disposed)animate(dt);},
-    setVisible(v){group.visible=v;},
+    // 室内使用活动轿厢；街面和相邻楼层看到闭合的层门。
+    setActive(active){
+      group.visible=true;
+      if(shell)shell.visible=!active;
+      if(group.userData.gallery)group.userData.gallery.group.visible=true;
+      for(const light of lights)light.visible=true;
+    },
     dispose(){
       if(disposed)return;
       disposed=true;
       group.removeFromParent();
+      if(plan.sectionCuts)BuildingCuts.release(plan.sectionCuts);
       // 模板由所有房间复用，实例矩阵只属于本楼层。
       if(furniture)for(const mesh of furniture.children)if(mesh.isInstancedMesh)mesh.dispose();
       release(owned);

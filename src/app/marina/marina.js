@@ -123,29 +123,23 @@ const TIDE_MARINA=(()=>{
     return root;
   }
   function clearPreview(){
-    if(loaded?.built)loaded.built.dispose();
+    if(loaded)CityRooms.put(loaded);
     loaded=null;
   }
   function stage(level,finish){
-    if(loaded?.plan.level!==level){
+    if(loaded?.level!==level){
       clearPreview();
-      const b=CITY3D.getBuilding(m.id),plan=CITYDAMAGE.roomPlan(FloorPlans.generate(b,level));
-      loaded={plan,built:null,advance:CI3.prepare(b,plan),prewarm:null};
-      if(!finish)return loaded;
+      loaded=CityRooms.acquire(CITY3D.getBuilding(m.id),level);
+      if(!finish&&!loaded.built)return loaded;
     }
-    if(!loaded.built){
-      loaded.built=loaded.advance(finish);
-      if(loaded.built){
-        DamagedRooms.bind(loaded.plan,loaded.built);
-        R3.scene.add(loaded.built.group);
-        loaded.built.group.visible=true;
-        if(!finish){
-          loaded.prewarm=SceneSubmit.createPrewarmer(loaded.built.group);
-        }
+    if(!loaded.built?.group.parent){
+      const built=CityRooms.build(loaded,finish);
+      if(built){
+        R3.scene.add(built.group);
+        built.group.visible=true;
+        if(!finish)loaded.prewarm=SceneSubmit.createPrewarmer(built.group);
       }
-    }else if(loaded.prewarm){
-      if(loaded.prewarm(1.6))loaded.prewarm=null;
-    }
+    }else if(loaded.prewarm&&loaded.prewarm(1.6))loaded.prewarm=null;
     return loaded;
   }
   function into(level){

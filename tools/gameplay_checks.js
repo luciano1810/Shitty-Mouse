@@ -242,7 +242,7 @@
     task('cart');C3.snap();
   }
   function mallExit(){
-    const g=CITYGAME.current().plan.lift,dt=1/60;
+    const ground=CITYGAME.current().built,g=CITYGAME.current().plan.lift,dt=1/60;
     move(g.x+.036,g.front+.42);rat.ang=-Math.PI/2;
     check(!CITYGAME.enterFloor(1)&&CITYGAME.useLift(),'lift requires physical boarding');
     for(let i=0;i<110;i++)CITYGAME.updateVertical(dt);
@@ -259,6 +259,8 @@
       }
       check(G.inBuilding?.level===lv&&mid&&delta<.26&&rat.x===x&&rat.y===y,'continuous lift '+lv,[last,delta,rat.x-x,rat.y-y]);
     }
+    check(CITYGAME.current().built===ground&&!ground.group.getObjectByName('ci3:lift-shell').visible,
+      'lift reuses the ground floor without a closed landing across the open car');
     const b=CITYGAME.current().building,dir=b.entrance.dir,d=CITYGAME.doorState().inside;
     const nx=(dir==='E')-(dir==='W'),nz=(dir==='S')-(dir==='N');
     move(d.x+.5,d.y+.5);rat.ang=Math.atan2(nz,nx);

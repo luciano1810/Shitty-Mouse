@@ -17,7 +17,7 @@ Tide.command=cmd=>{
       break;
     case 'start_ai':
       CITYACT.prewarm(rat.x,rat.y,24);
-      CITYGAME.warmLandmarks();
+      CityRooms.warm();
       warmScene(false);
       break;
     case 'hero':{

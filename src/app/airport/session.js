@@ -15,7 +15,11 @@ const AirportSession=(()=>{
   }
   function state(){if(!s)reset();return s;}
   function clearPreview(){
-    preview?.wrap?.removeFromParent();preview?.built?.dispose();preview=null;
+    if(!preview)return;
+    preview.wrap.removeFromParent();
+    if(preview.plan.sectionCuts)SectionView.terminal(preview.plan.sectionCuts,false);
+    CityRooms.put(preview);
+    preview=null;
   }
   function streetLevel(){return rat.deck?.h?.id==='fy-dep'?1:0;}
   function point(){
@@ -25,13 +29,10 @@ const AirportSession=(()=>{
   function stage(level){
     if(preview?.plan.level===level)return;
     clearPreview();
-    const building=CITY3D.getBuilding(t.id);
-    const plan=CITYDAMAGE.roomPlan(FloorPlans.generate(building,level));
-    const built=CI3.build(building,plan);
-    DamagedRooms.bind(plan,built);
-    if(plan.sectionCuts)SectionView.terminal(plan.sectionCuts,true);
-    const wrap=TIDE_FRAME.stage(R3.scene,built.group);
-    preview={plan,built,wrap};
+    preview=CityRooms.acquire(CITY3D.getBuilding(t.id),level);
+    const built=CityRooms.build(preview);
+    if(preview.plan.sectionCuts)SectionView.terminal(preview.plan.sectionCuts,true);
+    preview.wrap=TIDE_FRAME.stage(R3.scene,built.group);
   }
   function toggle(index){
     const d=doors[index];

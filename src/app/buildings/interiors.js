@@ -11,17 +11,25 @@ const CI3=(()=>{
   const {buildFurnitureSteps}=roomFurniture(kit,OldFixtures,CONTACT3,roomProps(kit));
 
   function prepare(building,plan){
-    const steps=assemble(building,plan);
-    return function advance(finish=false){
+    const owned={geos:[],texs:[],mats:[]};
+    const steps=assemble(building,plan,owned);
+    function advance(finish=false){
       let result;
       do{result=steps.next();}while(finish&&!result.done);
       return result.value;
-    };
+    }
+    // 中途离开入口时只释放这次生成的资源，公共模板继续复用。
+    advance.cancel=()=>{steps.return();kit.release(owned);};
+    return advance;
   }
 
-  function* assemble(building,plan){
+  function mountLanding(group,plan,owned){
+    const doors=new Batch();
+    buildLanding(plan.lift,doors);
+    group.add(finishBatch(doors,'ci3:lift-shell',owned));
+  }
+  function* assemble(building,plan,owned){
     kit.ensureMats();
-    const owned={geos:[],texs:[],mats:[]};
     const group=new THREE.Group();
     group.name='ci3:'+plan.buildingId+':f'+plan.level;
     group.position.y=plan.floorY;
@@ -31,8 +39,8 @@ const CI3=(()=>{
     plan.slabs=[];
     if(plan.airport){
       yield;
+      mountLanding(group,plan,owned);
       const landing=new Batch();
-      buildLanding(plan.lift,landing);
       buildStairs(plan,group,landing,owned);
       buildStairs(plan,group,landing,owned,plan.arrivalFlight);
       group.add(finishBatch(landing,'T1 · 交通核心',owned));
@@ -66,9 +74,7 @@ const CI3=(()=>{
     else if(plan.atrium)yield* buildAtrium(plan,group,batch,owned);
     else buildCeiling(plan,batch);
     if(plan.elevator){
-      const doors=new Batch();
-      buildLanding(plan.lift,doors);
-      group.add(finishBatch(doors,'ci3:lift-shell',owned));
+      mountLanding(group,plan,owned);
       if(plan.ceiling)buildLiftTransom(plan,batch);
     }
     if(plan.flight)buildStairs(plan,group,batch,owned);

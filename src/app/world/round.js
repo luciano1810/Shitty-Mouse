@@ -69,7 +69,7 @@ function startWorld(origin,staged){
   Tide.beginRun(origin);
   if(staged)CB3.prewarm(rat.x/TILE,rat.y/TILE,84);
   else{
-    CITYGAME.warmLandmarks();
+    CityRooms.warm();
     warmScene(true);
   }
   if(Tide.replacedBuildings?.length)applyReplacements();

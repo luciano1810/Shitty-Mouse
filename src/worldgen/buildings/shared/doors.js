@@ -124,5 +124,13 @@ const BuildingDoors = (() => {
     return spec;
   }
 
-  return {doorSpec};
+  function threshold(b){
+    const {dir,x,y}=b.entrance;
+    const nx=(dir==='E')-(dir==='W'),nz=(dir==='S')-(dir==='N');
+    const tx=nx>0?b.x1:nx<0?b.x0:x,tz=nz>0?b.y1:nz<0?b.y0:y;
+    const cx=tx+.5+nx*.5,cz=tz+.5+nz*.5;
+    return {id:b.id,x:tx,z:tz,cx,cz,nx,nz,main:true};
+  }
+
+  return {doorSpec,threshold};
 })();
