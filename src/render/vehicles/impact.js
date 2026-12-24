@@ -34,7 +34,7 @@ const ImpactModels=(()=>{
   // 以 10 厘米见方的小格保留三个轴向的极点，后续支撑求解不访问网格。
   function hull(model){
     const cells=new Map();
-    const basis=new THREE.Matrix4(),instance=new THREE.Matrix4(),point=new THREE.Vector3();
+    const instance=new THREE.Matrix4(),point=new THREE.Vector3();
     const scale=new THREE.Matrix4().makeScale(model.scale.x,model.scale.y,model.scale.z);
     function include(g,m){
       const pos=g.attributes.position;
@@ -51,15 +51,19 @@ const ImpactModels=(()=>{
         }
       }
     }
-    for(const obj of model.children){
+    function visit(obj,parent){
+      if(!obj.visible||obj.userData.effect)return;
       obj.updateMatrix();
-      basis.multiplyMatrices(scale,obj.matrix);
-      if(!obj.isInstancedMesh)include(obj.geometry,basis);
-      else for(let i=0;i<obj.count;i++){
-        obj.getMatrixAt(i,instance);
-        include(obj.geometry,instance.premultiply(basis));
-      }
+      const basis=new THREE.Matrix4().multiplyMatrices(parent,obj.matrix);
+      if(obj.isInstancedMesh){
+        for(let i=0;i<obj.count;i++){
+          obj.getMatrixAt(i,instance);
+          include(obj.geometry,instance.premultiply(basis));
+        }
+      }else if(obj.isMesh)include(obj.geometry,basis);
+      for(const child of obj.children)visit(child,basis);
     }
+    for(const obj of model.children)visit(obj,scale);
     return [...new Set([...cells.values()].flat())];
   }
   return {place,hull,carModel,retire};

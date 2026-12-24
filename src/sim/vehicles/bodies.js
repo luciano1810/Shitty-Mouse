@@ -21,7 +21,7 @@ function roadBodies(unit,measurements,terrain,player){
     const p=w.tow||w.rest;
     const {len,wid,kind}=w.tow?.from??w.chassis;
     const low=w.chassis?.bottom??p.bottom;
-    const high=RoadFleet.carHeight(kind,wid)*(w.exploded?.66:1);
+    const high=w.chassis?.roof??RoadFleet.carHeight(kind,wid)*(w.exploded?.66:1);
     return bodyBox(boxes,n,p,0,0,wid,len,low,high,ref);
   }
   function car(car,mesh,yaw){
@@ -93,6 +93,10 @@ function roadBodies(unit,measurements,terrain,player){
   function pose(v,body){
     const {profile,parts}=body;
     if(!profile)return parts;
+    if(v.towWreck){
+      wreckBox(parts,0,v.towWreck,v);
+      return parts;
+    }
     const yaw=v.heading??v.yaw,dx=Math.sin(yaw),dz=Math.cos(yaw);
     const fallen=v.crashed&&!v.righted&&profile.fallen;
     const shape=fallen||profile;
@@ -102,7 +106,7 @@ function roadBodies(unit,measurements,terrain,player){
     b.carRef=v;
     if(profile.trailers){
       for(let i=0;i<profile.trailers.length;i++){
-        const trailer=profile.trailers[i],d=v.crashed?trailer.crash:trailer.back;
+        const trailer=profile.trailers[i],d=trailer.back;
         const part=updateBox(parts,i+1,x-dx*d,z-dz*d,trailer.wid,trailer.len,yaw,h,h+trailer.roof);
         part.carRef=v;
       }

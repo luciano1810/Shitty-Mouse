@@ -133,45 +133,13 @@ const WorldEncounters=Encounters.register({
     else apply();
     return at;
   }
-  // 统一接入 Response3 板车救援拖车机制：所有奇遇/巡游车辆（洒水车、环卫车、反诈车、花车、货车、教练车、婚车队、无人配送车）出事故后都会由板车吊装拖走
-  function dispatchEncounterTow(target,opts={}){
-    if(target.towWreck)return null;
-    const w={
-      x:target.x,y:target.y,deckY:target.baseY||0,
-      yaw:target.yaw||0,vx:0,vy:0,
-      w:(opts.len||4.4)*T,h:(opts.wid||1.68)*T,
-      kind:opts.kind||target.id||'sedan',
-      crashed:true,burning:0,exploded:false,
-      tow:null,towed:false,responding:false,ratCrash:true
-    };
-    target.towWreck=w;
-    Response3.crash(w,target.mesh);
-    return w;
-  }
-  function syncEncounterTow(target,mesh,restPitch,restRoll,evForExpire){
-    const w=target?.towWreck;
-    if(!w||!mesh)return false;
-    if(w.towed){
-      target.towed=true;
-      mesh.visible=false;
-      if(evForExpire)evForExpire.expire=Math.min(evForExpire.expire,now());
-      return true;
-    }
-    if(w.tow)return true;
-    target.x=w.x;target.y=w.y;target.baseY=w.deckY;target.yaw=w.yaw;
-    w.restRoll=restRoll;
-    mesh.position.set(target.x/T,target.baseY+.06,target.y/T);
-    mesh.rotation.set(restPitch,target.yaw||0,restRoll);
-    return false;
-  }
-  // 统一流动车辆物理驱动：正常巡航礼让前车不穿模；触发失控后高速盲冲、撞飞沿途目标、撞墙/撞车真实破坏并冒烟翻停，随后由板车统一拖走
+  // 统一流动车辆物理驱动，正常巡航礼让前车不穿模；触发失控后高速盲冲、撞飞沿途目标、撞墙/撞车真实破坏并冒烟翻停，随后由板车统一拖走
   function tickRovingVehicle(ev,dt,opts={}){
     const m=ev.mesh;
     if(!m)return;
     const t=now();
     if(ev.crashed){
-      const restRoll=(ev.runDrift>=0?1:-1)*.32;
-      syncEncounterTow(ev,m,-.14,restRoll,ev);
+      EncounterFleet.place(ev);
       if(!ev.towWreck?.towed&&!ev.towWreck?.tow&&t-ev.crashAt<4.5&&t>=ev.smokeT){
         ev.smokeT=t+.68;
         if(typeof WRECK3!=='undefined'&&WRECK3.plume){
@@ -259,15 +227,12 @@ const WorldEncounters=Encounters.register({
       ev.crashed=true;ev.crashAt=t;ev.smokeT=t+.4;
       if(hitWall||hitCar){ev.x-=Math.sin(ev.yaw)*.35*T;ev.y-=Math.cos(ev.yaw)*.35*T;}
       ev.baseY=groundAt(ev.x,ev.y);
-      m.position.set(ev.x/T,ev.baseY+.06,ev.y/T);
-      m.rotation.set(-.14,ev.yaw,(ev.runDrift>=0?1:-1)*.32);
       triggerImpact(ev,nx,ny,{
         r:opts.radius||2.5,amount:opts.amount||14,blast:true,glass:true,shake:.55,
         hitCar,hitMesh,label:opts.label||ev.name
       });
       if(opts.crashMsg)tell(ev,opts.crashMsg,'#ff9c5a',17);
-      const tw=dispatchEncounterTow(ev,{len:opts.len||4.5,wid:opts.wid||1.68,kind:opts.kind||ev.id});
-      if(tw&&tw.responding)ev.expire=Math.max(ev.expire,t+48);
+      EncounterFleet.wreck(ev,ev.vehicle,(ev.runDrift>=0?1:-1)*.32);
       if(opts.onCrash)opts.onCrash(ev);
       return;
     }
@@ -306,6 +271,7 @@ const WorldEncounters=Encounters.register({
     beacon.add(new THREE.Mesh(RoadModels.bakeTrim(bTrim),RoadModels.vehicleFinish()),new THREE.Mesh(RIG.bake(bGlow),RIG.matGlow()));
     beacon.position.set(0,(truck.userData.roof||1.92)+.18,1.42);
     const spray=new THREE.Group();
+    spray.userData.effect=true;
     const mistMat=new THREE.MeshBasicMaterial({color:0x8be4ff,transparent:true,opacity:.38,side:THREE.DoubleSide,depthWrite:false});
     const fanL=new THREE.Mesh(new THREE.ConeGeometry(1.4,4.2,10,1,true),mistMat);
     fanL.position.set(-2.3,.55,-2.15);fanL.rotation.z=-P/2-.22;
@@ -788,12 +754,7 @@ const WorldEncounters=Encounters.register({
   function removeOutdoorAt(idx){
     const ev=outdoorEvts[idx];
     if(!ev)return;
-    CONTACT3.vehicles.detach(ev);
-    if(ev.towWreck){ev.towWreck.lost=true;ev.towWreck.towed=true;}
-    if(ev.bots)for(const b of ev.bots){
-      CONTACT3.vehicles.detach(b);
-      if(b.towWreck){b.towWreck.lost=true;b.towWreck.towed=true;}
-    }
+    EncounterFleet.release(ev);
     api.remove(ev);
     outdoorEvts.splice(idx,1);
   }
@@ -831,7 +792,7 @@ const WorldEncounters=Encounters.register({
     const ev={
       id:spec.id,kind:spec.kind,name:spec.name,label:spec.label,
       x:spot.x,y:spot.y,baseY,yaw:spot.yaw||0,
-      speed:spec.speed||0,mesh,entry:spot.entry,
+      speed:spec.speed||0,mesh,entry:spot.entry,vehicle:spec.vehicle,
       born:now(),expire:now()+(isIndoor?90:62),
       disrupted:false,disruptAt:0,nextPulse:0,shoutCd:now()+2
     };
@@ -961,8 +922,7 @@ const WorldEncounters=Encounters.register({
       case 'roving_wedding_convoy':{
         triggerImpact(ev,ev.x,ev.y,{r:2.6,amount:12,blast:true,glass:true,crashCars:true,shake:.5,col:'#ff8fa8',label:'租借婚车连环追尾'});
         ev.crashed=true;ev.crashAt=now();
-        const tw=dispatchEncounterTow(ev,{len:4.2,wid:1.65,kind:'z4'});
-        if(tw&&tw.responding)ev.expire=Math.max(ev.expire,now()+48);
+        EncounterFleet.pileup(ev,[ev.mesh.lead,ev.mesh.car2,ev.mesh.car3]);
         tell(ev,'租来的婚车急刹连环追尾！新郎第一句话问的不是新娘，而是“押金还能退吗”！','#ff8fa8',18);
         for(let i=0;i<3;i++)dropFood(ev.x+(Math.random()-.5)*130,ev.y+(Math.random()-.5)*130,i%2?'milk':'cheese');
         for(const n of people)knockPerson(n,ev,'租车超时每分钟加收五百啊！！',2.8);
@@ -1081,11 +1041,11 @@ const WorldEncounters=Encounters.register({
   function tickOne(ev,dt){
     if(!ev||!ev.mesh)return;
     const t=now(),m=ev.mesh;
-    StreetModels.detail(m,gap(ev,rat)/T);
+    if(!ev.crashed&&!ev.bots)StreetModels.detail(m,gap(ev,rat)/T);
     if(ev.id==='roving_sprinkler'){
       if(m.beacon)m.beacon.rotation.y+=dt*10;
       tickRovingVehicle(ev,dt,{
-        runSpeed:8.6,radius:2.7,amount:14,maxRun:2.4,len:4.6,wid:1.68,kind:'waterTruck',
+        runSpeed:8.6,radius:2.7,amount:14,maxRun:2.4,
         label:'失控洒水车撞毁路产',
         crashMsg:'洒水车撞毁路边设施翻停，水箱彻底决堤：“今日洒水 KPI 超额完成！”'
       });
@@ -1115,8 +1075,6 @@ const WorldEncounters=Encounters.register({
           b.x-=Math.sin(b.yaw)*.28*T;b.y-=Math.cos(b.yaw)*.28*T;
           b.baseY=groundAt(b.x,b.y);
           if(b.mesh){
-            b.mesh.position.set(b.x/T,b.baseY+.08,b.y/T);
-            b.mesh.rotation.set(-.22,b.yaw,b.tiltSign*.52);
             if(b.mesh.lid)b.mesh.lid.rotation.x=-.68;
           }
           sound(b,'boom');
@@ -1141,13 +1099,12 @@ const WorldEncounters=Encounters.register({
           const foods=['coffee','cheese','rice','banana'];
           for(let k=0;k<2;k++)dropFood(b.x+(Math.random()-.5)*75,b.y+(Math.random()-.5)*75,foods[Math.floor(Math.random()*foods.length)]);
           tell(b,reason==='car'?'失控无人车撞上轿车：“抱歉，已送达！”':reason==='wall'?'失控无人车撞毁墙体设施：“已为您破墙配送，请给五星！”':'无人车过热翻车：“配送完成，谢谢惠顾。”','#ffae52',16);
-          const tw=dispatchEncounterTow(b,{len:1.8,wid:1.1,kind:'deliveryBot'});
-          if(tw&&tw.responding)ev.expire=Math.max(ev.expire,t+48);
+          EncounterFleet.wreck(b,RoadFleet.variants.deliveryBot,b.tiltSign*.52);
         };
         for(const b of ev.bots){
           if(!b.mesh)continue;
           if(b.crashed){
-            syncEncounterTow(b,b.mesh,-.22,b.tiltSign*.52,null);
+            EncounterFleet.place(b);
             if(!b.towWreck?.towed&&!b.towWreck?.tow&&t-b.crashAt<4.5&&t>=b.smokeT){
               b.smokeT=t+.65;
               if(typeof WRECK3!=='undefined'&&WRECK3.plume){
@@ -1196,17 +1153,13 @@ const WorldEncounters=Encounters.register({
           b.mesh.rotation.set(0,b.yaw,Math.sin(t*18)*.06);
           if(b.life>=2.8)wreckBot(b,b.x,b.y,'burnout',null,null);
         }
-        if(ev.bots.length&&ev.bots.every(b=>b.towWreck?.towed))ev.expire=Math.min(ev.expire,t);
       }
     }else if(ev.id==='roving_wedding_convoy'){
       if(!ev.disrupted){
         tickRovingVehicle(ev,dt,{cruiseSpeed:ev.speed});
         if(m.groom)m.groom.position.y=Math.abs(Math.sin(t*5))*.12;
       }else{
-        if(m.car2)m.car2.position.z+=(-RoadFleet.variants.wedding.trailers[0].crash-m.car2.position.z)*Math.min(1,dt*12);
-        if(m.car3)m.car3.position.z+=(-RoadFleet.variants.wedding.trailers[1].crash-m.car3.position.z)*Math.min(1,dt*10);
-        if(m.groom)m.groom.rotation.x+=(.65-m.groom.rotation.x)*Math.min(1,dt*10);
-        syncEncounterTow(ev,m,0,0,ev);
+        for(const v of ev.convoy)EncounterFleet.place(v);
       }
     }else if(ev.id==='roving_sofa_movers'){
       if(!ev.disrupted){
@@ -1378,8 +1331,8 @@ const WorldEncounters=Encounters.register({
         }
         for(let i=outdoorEvts.length-1;i>=0;i--){
           const ev=outdoorEvts[i];
-          const awaitingTow=(ev.towWreck&&!ev.towWreck.towed)||ev.bots?.some(b=>b.towWreck&&!b.towWreck.towed);
-          if(!awaitingTow&&(ev.part?.broken||t>=ev.expire||ev.towWreck?.towed||gap(ev,rat)>78*T)){
+          const awaitingTow=EncounterFleet.awaiting(ev);
+          if(!awaitingTow&&(ev.part?.broken||t>=ev.expire||EncounterFleet.cleared(ev)||gap(ev,rat)>78*T)){
             removeOutdoorAt(i);
             nextOutT=Math.max(nextOutT,t+8+Math.random()*6);
           }else{
@@ -1393,14 +1346,18 @@ const WorldEncounters=Encounters.register({
 
   function blocks(users){
     if(G.inBuilding||G.floor)return;
+    function block(v){
+      if(v.towWreck?.towed||v.towWreck?.tow)return;
+      const yaw=v.heading??v.yaw,s=Math.sin(yaw),c=Math.cos(yaw);
+      const speed=v.crashed?0:(v.speed||0)*T,vx=s*speed,vy=c*speed;
+      for(const offset of [-1.2*T,1.2*T]){
+        users.push({x:v.x+s*offset,y:v.y+c*offset,vx,vy,radius:1.25*T,height:v.baseY});
+      }
+    }
     for(const ev of outdoorEvts){
-      if(!ev||!ev.mesh||ev.part?.broken||ev.towWreck?.towed)continue;
-      if(!(ev.speed>0)&&!ev.crashed&&!ev.disrupted)continue;
-      const yaw=ev.yaw||0,s=Math.sin(yaw),c=Math.cos(yaw);
-      const vx=ev.crashed?0:s*(ev.speed||0)*T, vy=ev.crashed?0:c*(ev.speed||0)*T;
-      const h=ev.baseY||0;
-      users.push({x:ev.x+s*1.2*T,y:ev.y+c*1.2*T,vx,vy,radius:1.25*T,height:h});
-      users.push({x:ev.x-s*1.2*T,y:ev.y-c*1.2*T,vx,vy,radius:1.25*T,height:h});
+      if(ev.part?.broken)continue;
+      if(ev.convoy)for(const v of ev.convoy)block(v);
+      else if(ev.speed>0||ev.crashed||ev.disrupted)block(ev);
     }
   }
   return {

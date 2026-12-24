@@ -8,9 +8,19 @@ const RecoveryLoad=(()=>{
     const sx=shape.wid/geometry.wid,sy=sx*(shape.exploded?.66:.91);
     const sz=shape.len/geometry.len*(shape.exploded?.91:1);
     const floor=points.map(p=>({x:p.x*sx,y:p.y*sy,z:p.z*sz}));
+    const roll=(shape.exploded?.17:.085)*(shape.side||1);
+    frame(owner,shape,floor,roll,sx,sy,sz);
+  }
+  function frame(owner,shape,floor,roll,sx=1,sy=1,sz=1){
     let bottom=Infinity;
     for(const q of floor)bottom=min(bottom,q.y);
-    owner.chassis={sx,sy,sz,floor,bottom,len:shape.len,wid:shape.wid,kind:shape.kind,roll:(shape.exploded?.17:.085)*(shape.side||1)};
+    owner.chassis={sx,sy,sz,floor,bottom,len:shape.len,wid:shape.wid,kind:shape.kind,roll,roof:shape.roof};
+  }
+  function settle(owner,surface,roll=owner.chassis.roll,falling=false){
+    const p=owner.rest;
+    if(!falling&&p.roll===roll&&p.revision===RoadCuts.revision)return;
+    p.roll=roll;p.revision=RoadCuts.revision;
+    RigidSupport.fit(p,owner.chassis.floor,surface,.42);
   }
   function connect(car){
     const p=car.z==null?trafficWreckPose(car):car;
@@ -41,7 +51,7 @@ const RecoveryLoad=(()=>{
     const delta=truck.yaw-from.yaw;
     const turn=Flatbed.ease(a/.56);
     p.yaw=from.yaw+Math.atan2(sin(delta),cos(delta))*turn;
-    p.roll=(car.chassis?.roll||car.restRoll||0)*(1-turn);
+    p.roll=(car.chassis?.roll||0)*(1-turn);
     p.x=from.x+(dest.x-from.x)*a;
     p.z=from.z+(dest.z-from.z)*a;
     fit(j,p,floor);
@@ -64,7 +74,7 @@ const RecoveryLoad=(()=>{
   function release(j,car,dt){
     const p=car.tow;
     const y=p.y;
-    const roll=car.chassis?.roll||car.restRoll||0;
+    const roll=car.chassis?.roll||0;
     p.roll+=(roll-p.roll)*min(1,dt*6);
     fit(j,p,p.floor);
     const vy=(p.vy||0)-IMPACT_GRAVITY*dt;
@@ -93,5 +103,5 @@ const RecoveryLoad=(()=>{
     if(car.rest)Object.assign(car.rest,{x,z,yaw,revision:-1});
     car.tow=null;
   }
-  return {load,chassis,release,detach};
+  return {load,chassis,frame,settle,release,detach};
 })();

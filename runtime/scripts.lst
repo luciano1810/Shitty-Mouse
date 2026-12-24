@@ -564,6 +564,7 @@ src/app/encounters/rail.js
 runtime/district_events.js
 runtime/world_encounters_extra.js
 runtime/world_encounters_more.js
+src/app/vehicles/encounters.js
 runtime/world_encounters.js
 src/content/systems/world.js
 src/render/items/cash.js

@@ -65,7 +65,10 @@ function recoveryJobs(world,events){
     }
     if(!car&&world.sanctuary(x,z))return;
     if(!Number.isFinite(x+z+base)||G.over||!world.started())return;
-    let j=jobs.find(a=>!a.swept&&!a.truckSkid&&G.t-a.at<5&&Math.abs(a.base-base)<.46&&Math.hypot(x-a.x,z-a.z)<(road?2.32:1.49));
+    // 同一事故的多辆车按顺序清运。第一辆拖走以后，下一辆按自己的落点重新进场。
+    let j=jobs.find(a=>!a.swept&&!a.truckSkid&&G.t-a.at<5&&Math.abs(a.base-base)<.46&&
+      (Math.hypot(x-a.x,z-a.z)<(road?2.32:1.49)||
+       car?.convoy&&a.cars.some(c=>c.convoy===car.convoy)));
     if(!j){
       if(jobs.length>=24){
         if(car)waiting.set(car,{x,z,base,fire});

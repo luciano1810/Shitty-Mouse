@@ -19,8 +19,8 @@ const RoadFleet=(()=>{
     drivingSchool:{kind:'sedan',len:3.65,wid:1.58,roof:1.3},
     water:{kind:'waterTruck',len:4.6,wid:1.68,roof:2.3},
     wedding:{kind:'z4',len:3.65,wid:1.60,roof:1.22,trailers:[
-      {back:4.4,crash:3.15,len:3.45,wid:1.54,roof:1.3},
-      {back:8.5,crash:6.1,len:3.45,wid:1.54,roof:1.3}
+      {kind:'sedan',back:4.4,len:3.45,wid:1.54,roof:1.3},
+      {kind:'sedan',back:8.5,len:3.45,wid:1.54,roof:1.3}
     ]},
     deliveryBot:{kind:'deliveryBot',len:1.18,wid:.8,roof:1.03},
     botPair:{kind:'deliveryBot',len:3.08,wid:.8,roof:1.03},

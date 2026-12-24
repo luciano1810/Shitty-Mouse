@@ -759,36 +759,57 @@
         assert.ok(pickup.towed,'off-camera tow completed');
       }finally{CL3.inView=inView;Response3.reset();}
 
-      // 8b. 奇遇市政洒水车 (roving_sprinkler) & 迎检环卫车 (roving_street_sweeper) & 婚车队 (roving_wedding_convoy) 均接入板车拖走
-      if(typeof WorldEncounters!=='undefined' && WorldEncounters.debugSpawn){
-        for(const evId of ['roving_sprinkler','roving_street_sweeper','roving_wedding_convoy']){
-          resetState('rat');
-          Response3.reset();
-          WorldEncounters.reset();
-          const ev=WorldEncounters.debugSpawn(evId,{x:baseX*TILE,y:baseZ*TILE,yaw:0});
-          assert.ok(ev,'should spawn '+evId);
-          rat.x=ev.x; rat.y=ev.y;
-          assert.equal(WorldEncounters.use({ref:ev}),true,'should disrupt '+evId);
-          // 推进直至撞毁并接入 Response3 板车
-          let dispatched=false,lifted=false,towed=false;
-          for(let i=0;i<600;i++){
-            const dt=0.1;
-            G.t+=dt;
-            WorldEncounters.update(dt);
-            Response3.update(dt);
-            if(ev.towWreck && ev.towWreck.responding) dispatched=true;
-            if(ev.towWreck && ev.towWreck.tow && ev.towWreck.tow.align===1&&ev.towWreck.tow.y>ev.towWreck.deckY+.1) lifted=true;
-            if(ev.towWreck && ev.towWreck.towed){ towed=true; break; }
+      // 同一车队每件残骸都有独立落点。直接读取装车后的轮胎/车身顶点，排除水雾。
+      for(const evId of ['roving_sprinkler','roving_street_sweeper','roving_wedding_convoy']){
+        resetState('rat');
+        Response3.reset();
+        WorldEncounters.reset();
+        const ev=WorldEncounters.debugSpawn(evId,{x:baseX*TILE,y:baseZ*TILE,yaw:0});
+        rat.x=ev.x;rat.y=ev.y;
+        assert.equal(WorldEncounters.use({ref:ev}),true,'should disrupt '+evId);
+        const units=ev.convoy||[ev],lifted=new Set();
+        assert.equal(units.length,evId==='roving_wedding_convoy'?3:1);
+        for(let i=0;i<600*units.length;i++){
+          G.t+=.1;
+          WorldEncounters.update(.1);
+          Response3.update(.1);
+          const cargo=units.filter(v=>v.towWreck?.tow&&!v.towWreck.towed);
+          assert.ok(cargo.length<=1,'the same pileup must not stack vehicles');
+          const unit=cargo[0];
+          if(unit?.towWreck.tow.align===1&&!lifted.has(unit)){
+            const truck=R3.scene.getObjectByName('service:flatbed');
+            truck.updateWorldMatrix(true,true);
+            unit.mesh.updateWorldMatrix(true,true);
+            const inv=new THREE.Matrix4().copy(truck.matrixWorld).invert(),vertex=new THREE.Vector3();
+            let gap=Infinity;
+            function measure(part){
+              if(!part.visible||part.userData.effect)return;
+              if(part.isMesh){
+                const pos=part.geometry.attributes.position;
+                const base=new THREE.Matrix4().multiplyMatrices(inv,part.matrixWorld),rel=new THREE.Matrix4();
+                for(let k=0;k<(part.isInstancedMesh?part.count:1);k++){
+                  if(part.isInstancedMesh){part.getMatrixAt(k,rel);rel.premultiply(base);}
+                  else rel.copy(base);
+                  for(let i=0;i<pos.count;i++){
+                    vertex.fromBufferAttribute(pos,i).applyMatrix4(rel);
+                    if(vertex.z>=-3.51&&vertex.z<=1.07&&Math.abs(vertex.x)<1.07)gap=Math.min(gap,vertex.y-.713);
+                  }
+                }
+              }
+              part.children.forEach(measure);
+            }
+            measure(unit.mesh);
+            assert.ok(Math.abs(gap)<.004,evId+' bed gap '+gap);
+            lifted.add(unit);
           }
-          assert.ok(dispatched,evId+' crash must dispatch Response3 flatbed');
-          assert.ok(lifted,evId+' must be lifted onto flatbed tow truck');
-          assert.ok(towed,evId+' must be towed away by flatbed');
-          // 拖走后下一帧自动清理，不再残留现场
-          G.t+=0.1; WorldEncounters.update(0.1);
-          assert.equal(WorldEncounters.activeList().includes(ev),false,evId+' must be removed once towed away');
-          WorldEncounters.reset();
-          Response3.reset();
+          if(units.every(v=>v.towWreck?.towed))break;
         }
+        assert.equal(lifted.size,units.length,evId+' must carry each vehicle separately');
+        assert.ok(units.every(v=>v.towWreck.towed),evId+' must be cleared');
+        G.t+=.1;WorldEncounters.update(.1);
+        assert.equal(WorldEncounters.activeList().includes(ev),false,evId+' must be removed once towed away');
+        WorldEncounters.reset();
+        Response3.reset();
       }
 
       // 8c. 停放重型车/巴士/洒水车 (CITYDAMAGE) 损毁后也生成可拖残骸并被板车拖走

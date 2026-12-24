@@ -53,8 +53,7 @@ const RecoveryView = (() => {
     for(const car of j.cars){
       const mesh=loads.get(car),p=car.tow;
       if(!mesh||!p)continue;
-      mesh.position.set(p.x,p.y,p.z);
-      mesh.rotation.set(-p.slope,p.yaw,p.roll,'YXZ');
+      ImpactModels.place(mesh,p);
     }
     const truckOn=!j.truckSkid?.exploded;
     const tPhase=(t*3.8)%1;
