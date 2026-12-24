@@ -3499,7 +3499,7 @@ function build(scene, c) {
     var site = null;
     try {
       if(ff.meta?.project && ff.meta.project===cityRef.worksite?.id){
-        site=SITE3.build(root,cityRef.worksite);
+        site=SITE3.build(root);
       }else{
         site = new Site(ff);
         GEN[ff.kind](site);
@@ -3562,7 +3562,7 @@ function update(dt, cam, state) {
   if (!root) return;
   var p = resolveCam(cam, state);
   if (!p) return;
-  SITE3.update(dt,p);
+  SITE3.visible(p);
   lastCam = { x: +p.x, y: +p.y || 0, z: +p.z };
   var dx = p.x - lastCamX, dz = p.z - lastCamZ;
   var moved = Math.abs(dx) + Math.abs(dz);

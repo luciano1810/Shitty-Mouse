@@ -136,7 +136,9 @@
     move(b.x1+.66,o.z0);
     check(SITE3.operate(o),'operate the rotated loader',[b,o.z0]);
     const cause=Evidence.of(o);
-    for(let i=0;i<213;i++)SITE3.update(1/60,{x:o.x0,z:o.z0});
+    SITE3.visible({x:o.x0+250,z:o.z0});
+    for(let i=0;i<213;i++)SITE3.advance(1/60);
+    check(!SITE3.state().root.visible&&!o.run,'loader completes after leaving the camera');
     check(cause?.count>=2&&Casebook.snapshot().challenges.find(q=>q[0]==='site')[3],'South Wharf challenge still works',cause?.count);
   }
   function dock(i){

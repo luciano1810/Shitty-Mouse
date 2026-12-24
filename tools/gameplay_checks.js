@@ -290,7 +290,7 @@
     check(SITE3.operate(o),'start loader');
     check(!SITE3.operate(o),'no duplicate activation');
     const root=Evidence.of(o);
-    for(let i=0;i<210;i++)SITE3.update(1/60,{x:o.x0,z:o.z0});
+    for(let i=0;i<210;i++)SITE3.advance(1/60);
     check(root?.count>=2&&district('site'),'load strikes two assets',root);
     check(badge('link.site').value===1&&badge('link.site').pair.challengeDone,'previous run task cannot count');
     task('machines');Assignments.tick('machine');Assignments.tick('machine');

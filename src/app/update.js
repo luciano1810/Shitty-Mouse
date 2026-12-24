@@ -95,6 +95,7 @@ function update(rawDt){
     CITY_NEWS.update();
   }
   profile?.mark('u.pursuit');
+  SITE3.advance(dt);
   Response3.update(dt);
   profile?.mark('u.response');
   ageTrails(dt);

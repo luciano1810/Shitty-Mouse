@@ -386,7 +386,15 @@ src/worldgen/buildings/standard/interiors.js
 game/cityinteriors3d.js
 game/cityprops3d.js
 game/citygreen3d.js
-game/site3d.js
+src/worldgen/buildings/special/yard/layout.js
+src/sim/player/worksite.js
+src/sim/vehicles/machinery.js
+src/render/buildings/special/yard/grounds.js
+src/render/buildings/special/yard/frame.js
+src/render/vehicles/machinery.js
+src/render/buildings/special/yard/crane.js
+src/render/buildings/special/yard/model.js
+src/app/vehicles/worksite.js
 game/cityworks3d.js
 src/app/world/surfaces.js
 game/citywater3d.js
