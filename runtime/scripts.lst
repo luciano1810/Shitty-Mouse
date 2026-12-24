@@ -59,8 +59,14 @@ src/app/physics/contact.js
 src/render/surfaces.js
 src/render/rigs/kit.js
 src/render/rigs/pets.js
+src/render/rigs/rat/motion.js
+src/render/rigs/rat/body.js
 src/render/rigs/rat.js
+src/render/rigs/human/motion.js
+src/render/rigs/human/body.js
 src/render/rigs/human.js
+src/render/rigs/cat/motion.js
+src/render/rigs/cat/body.js
 src/render/rigs/cat.js
 src/render/data/z4_mesh.js
 src/render/vehicles/road.js
