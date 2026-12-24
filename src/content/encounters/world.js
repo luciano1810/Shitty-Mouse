@@ -292,7 +292,7 @@ function CityEncounters(api){
         label:'失控洒水车撞毁路产',
         crashMsg:'洒水车撞毁路边设施翻停，水箱彻底决堤：“今日洒水 KPI 超额完成！”'
       });
-      if(m.wheels&&!ev.crashed)m.wheels.forEach(w=>{w.rotation.x+=dt*(ev.disrupted?8.6:ev.speed)*3;});
+      if(!ev.crashed)m.rollWheels(dt*(ev.disrupted?8.6:ev.speed));
       if(m.spray){
         m.spray.visible=!ev.towWreck?.tow&&!ev.towWreck?.towed;
         const sc=ev.crashed?2.2:(ev.disrupted?(1.8+Math.sin(t*14)*.4):(1+Math.sin(t*8)*.12));

@@ -833,10 +833,7 @@ function createChapter2Arcade(services){
           }
         }
       }
-      if(vanWheelMesh){
-        RoadModels.writeWheels(vanWheelMesh,vanWheelSpec,0,van.wheelRoll||0,null,van.steer||0);
-        vanWheelMesh.instanceMatrix.needsUpdate=true;
-      }
+      if(vanWheelMesh)RoadModels.writeWheels(vanWheelMesh,vanWheelSpec,van.wheelRoll||0,van.steer||0);
       if(vanStrobe){
         const flash=Math.sin(now*12)>0;
         vanStrobe.material.color.setHex(flash?0xff3822:0xffe44d);

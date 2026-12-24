@@ -265,21 +265,14 @@ const FlatbedModel = (() => {
     const group=new THREE.Group();
     const parts=template??=buildFlatbed();
     const [paintMesh,trimMesh,lightMesh,beacon,beaconB,ramp]=parts.map(m=>m.clone());
-    const wheelMesh=new THREE.InstancedMesh(RoadModels.roadWheel(true),RoadModels.vehicleFinish(),wheels.length);
+    const wheelMesh=RoadModels.wheelBatch(wheels.length);
     group.name='service:flatbed';
     ramp.name='service:ramp';
     wheelMesh.name='service:tires';
-    wheelMesh.castShadow=wheelMesh.receiveShadow=true;
-    wheelMesh.frustumCulled=false;
-    wheelMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    const wm=new THREE.Matrix4(),ws=new THREE.Vector3();
     function spinWheels(roll){
       for(let i=0;i<wheels.length;i++){
         const w=wheels[i];
-        ws.set(w.tire,w.radius,w.radius);
-        wm.makeRotationX(roll/w.radius).scale(ws);
-        wm.setPosition(w.x,w.y,w.z);
-        wheelMesh.setMatrixAt(i,wm);
+        RoadModels.placeWheel(wheelMesh,i,w.x,w.y,w.z,w.radius,w.tire,roll/w.radius);
       }
       wheelMesh.instanceMatrix.needsUpdate=true;
     }

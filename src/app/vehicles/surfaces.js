@@ -19,7 +19,8 @@ const VehicleRoad=(()=>{
     return newBayRoads.grade(x,z);
   }
 
-  const street=(u,v)=>CR3.pavingYAt(u,v)??0;
+  // 轮轴也会驶离铺面。路肩、广场和人行道沿用同一层的地表高度。
+  const street=(u,v)=>CITYGAME.groundYAt(u*TILE,v*TILE);
   function update(S,dt){
     CONTACT3.vehicles.beginCars();
     const {lerp}=CityMath;
@@ -86,5 +87,5 @@ const VehicleRoad=(()=>{
       if(d2<52*52)CONTACT3.vehicles.car(car,set,yaw);
     }
   }
-  return {surface,elevatedAt,tunnelHeight,update};
+  return {surface,street,elevatedAt,tunnelHeight,update};
 })();

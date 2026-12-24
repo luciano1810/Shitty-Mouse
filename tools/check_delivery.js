@@ -63,14 +63,17 @@
     G.t+=1/30;DeliveryTraffic.update(1/30);updateNPCs(1/30);
   }
   assert.equal(Passengers.riding(courier),eb1,'保洁完成后原骑手重新上车');
+  assert.equal(eb1.mesh.lid.rotation.x,0,'扶正复骑后保温箱盖合拢');
   // 路尽头允许先掉头，转向过程车轮静止。观察到行驶一米再结束。
   const wheel=eb1.mesh.frontWheel.rotation.x,bx=eb1.x,by=eb1.y;
+  const seat=RoadFleet.dimensions.ebike.saddle,local=new THREE.Vector3();
   let distance=0;
   for(let i=0;i<90&&distance<TILE;i++){
     G.t+=1/30;DeliveryTraffic.update(1/30);updateNPCs(1/30);
     distance=Math.hypot(eb1.x-bx,eb1.y-by);
-    assert.ok(Math.abs(Math.hypot(courier.x-eb1.x,courier.y-eb1.y)-.12*TILE)<1e-6,
-      '复骑后转向和前进全程保持车座偏移');
+    eb1.mesh.worldToLocal(local.set(courier.x/TILE,courier.vehicleSeat.y,courier.y/TILE));
+    assert.ok(Math.hypot(local.x,local.y+Passengers.seatedHip-seat.hip,local.z-seat.z)<1e-6,
+      '复骑后转向、侧倾和前进全程保持车座对齐');
   }
   assert.ok(distance>=TILE&&eb1.mesh.frontWheel.rotation.x>wheel,'原人原车复骑后继续行驶');
   DeliveryTraffic.reset();

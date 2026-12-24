@@ -2,7 +2,7 @@ const Response3=(()=>{
   const {TRUCK_SPEC,serviceWorldCenter,jobWorld}=Flatbed;
   const {elevatedAt,surface}=VehicleRoad;
   const world={
-    elevatedAt,scene:()=>R3.scene,walkHeightAt:(x,z)=>CITY3D.walkHeightAt(x,z),
+    elevatedAt,scene:()=>R3.scene,walkHeightAt:VehicleRoad.street,
     surface,footprint:FlatbedModel.footprint,
     started:()=>G3.started,outdoor,
     gap:(...args)=>RoadDamage.gap(...args),

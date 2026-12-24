@@ -20,10 +20,7 @@ const ImpactModels=(()=>{
       if(src===mesh.paintMesh)obj.setColorAt(0,new THREE.Color(car.colorHex));
       group.add(obj);
     }
-    const wheels=new THREE.InstancedMesh(RoadModels.roadWheel(),RoadModels.vehicleFinish(),mesh.wheel.axles.length*2);
-    RoadModels.writeWheels(wheels,mesh.wheel,0,car.wheelRoll||0);
-    wheels.frustumCulled=false;
-    group.add(wheels);
+    group.add(RoadModels.runningGear(mesh.wheel,car.wheelRoll||0));
     group.scale.setScalar(car.scale);root.add(group);
     group.position.set(car.x,car.y,car.z);group.rotation.y=car.yaw;
     group.name='impact:'+car.type;

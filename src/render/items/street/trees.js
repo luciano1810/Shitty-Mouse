@@ -1,12 +1,25 @@
+function streetTreeCrown(bc,C){
+  const cols = [C.greenD, C.green, C.greenL, C.leaf, C.green];
+  for(let i=0;i<12;i++){
+    const a=i*2.3999,ring=i<7;
+    const dist=ring?.69+hash(i,8)*.19:.22+hash(i,6)*.32;
+    const size=ring?.594+hash(i,7)*.16:.711;
+    bc.add(leafyCrown(i%2),cols[(i+2)%cols.length],'rough',
+      Math.cos(a)*dist,(ring?3.29:3.96)+hash(i,11)*.41,Math.sin(a)*dist,
+      i*.21,a,0,size*1.13,size*.972,size);
+  }
+  bc.add(leafyCrown(1),0x517543,'rough',-.04,4.353,0,0,.43,0,.758,.689,.65);
+}
+
 function streetTrees(kit,emitBits){
-  const {Bake, C, PI, _c, _e, _m4, _p, _q, _s, firstGeo, initPoolMesh, mLeaves, mWood} = kit;
+  const {Bake, C, PI, _c, _e, _m4, _p, _q, _s, firstGeo, initPoolMesh, mLeaves} = kit;
   /* =========================================================
-     树：所有树共用 2 个 InstancedMesh，炸到会摇、会掉叶
+     树干与树冠独立摆动，受冲击时会掉叶
      ========================================================= */
   const TREE = { group: null, list: [], trunk: null, canopy: null, t: 0 };
 
   // 保存全量姿态供相机射线查询。仅将视锥或阴影范围内的实例按原顺序
-  // 写进绘制缓冲，保持两次绘制，树木摇动时也按实际姿态更新包围球。
+  // 写进绘制缓冲，树木摇动时也按实际姿态更新包围球。
   function treeBatch(mesh){
     const matrices = mesh.instanceMatrix.clone(), colors = mesh.instanceColor.clone();
     const bounds = Array.from({length: mesh.count}, () => new THREE.Sphere());
@@ -64,43 +77,14 @@ function streetTrees(kit,emitBits){
     }
     if (!trees.length) return null;
 
-    const bt = new Bake(); bt.solid = true; bt.origin(0, 0, 0);
-    const trunkShape=FORM3.loft('y',[
-      [0,.199,.183],[.073,.168,.153],[.165,.139,.14],[.34,.11,.11,.01],
-      [.91,.098,.1,.017,-.015],[1.67,.087,.09,-.018,-.016],
-      [2.28,.076,.08,-.025,.019],[2.83,.063,.064,.07,.011],[3.68,.024,.027,.12]
-    ],12);
-    bt.add(trunkShape,C.woodD,'rough',0,0,0);
-    for(let i=0;i<7;i++){
-      const a=i*2.3999,c=Math.cos(a),s=Math.sin(a),y=1.8+i*.169;
-      const v=(r,h,b=0)=>new THREE.Vector3(c*r-s*b,h,s*r+c*b);
-      const branch=FORM3.tube([v(0,y),v(.21,y+.32),v(.47,y+.51,.06),
-        v(.683,y+.776,.126),v(.875,y+1.223,.219)],[.062,.054,.045,.028,.01],7);
-      bt.add(branch,i%3?C.woodD:0x563d2b,'rough');
-      bt.add(FORM3.tube([v(.446,y+.49,.05),v(.57,y+.78,-.14),v(.654,y+1,-.24)],
-        [.035,.021,.009],6),C.woodD,'rough');
-      bt.add(FORM3.tube([v(.071,.136),v(.142,.068),v(.26,.022),v(.395,.007)],
-        [.057,.054,.029,.005],7),C.woodD,'rough');
-    }
-    const gt = bt.finish('treebody');
-    const trunkGeo = firstGeo(gt);
-
-    const bc = new Bake(); bc.solid = true; bc.origin(0, 0, 0);
-    const cols = [C.greenD, C.green, C.greenL, C.leaf, C.green];
-    for(let i=0;i<12;i++){
-      const a=i*2.3999,ring=i<7;
-      const dist=ring?.69+hash(i,8)*.19:.22+hash(i,6)*.32;
-      const size=ring?.594+hash(i,7)*.16:.711;
-      bc.add(leafyCrown(i%2),cols[(i+2)%cols.length],'rough',
-        Math.cos(a)*dist,(ring?3.29:3.96)+hash(i,11)*.41,Math.sin(a)*dist,
-        i*.21,a,0,size*1.13,size*.972,size);
-    }
-    bc.add(leafyCrown(1),0x517543,'rough',-.04,4.353,0,0,.43,0,.758,.689,.65);
+    const timber=KerbModels.model('planeTree');
+    const bc=new Bake();
+    bc.solid=true;
+    bc.origin(0,0,0);
+    streetTreeCrown(bc,C);
     const gc = bc.finish('treecanopy');
     const canopyGeo = firstGeo(gc);
-    if (!trunkGeo || !canopyGeo) return null;
-
-    const trunk = new THREE.InstancedMesh(trunkGeo, mWood, trees.length);
+    const trunk=new THREE.InstancedMesh(timber.geometry,timber.material,trees.length);
     trunk.name = 'p3:treeTrunk';
     trunk.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     trunk.frustumCulled = false; trunk.castShadow = true; trunk.receiveShadow = false;

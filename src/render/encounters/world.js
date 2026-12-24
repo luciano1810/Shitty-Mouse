@@ -15,19 +15,12 @@ const WorldScene = (() => {
     const g=new THREE.Group();
     g.name='全城奇遇 · 市政洒水车';
     const truck=StreetModels.vehicle('waterTruck','#2b88cc',RoadFleet.variants.water);
-    if(truck.userData.wheelMesh)truck.userData.wheelMesh.visible=false;
-    const wheels=[];
-    const wSpec=truck.userData.wheel;
-    const wheelGeo=RoadModels.roadWheel(true),wheelMat=RoadModels.vehicleFinish();
-    for(const wz of wSpec.axles){
-      for(const s of [-1,1]){
-        const w=new THREE.Mesh(wheelGeo,wheelMat);
-        w.scale.set(wSpec.tire,wSpec.R,wSpec.R);
-        w.position.set(s*wSpec.track,wSpec.R,wz);
-        w.castShadow=w.receiveShadow=true;
-        wheels.push(w);g.add(w);
-      }
-    }
+    const {wheel,wheelMesh}=truck.userData;
+    let angle=0;
+    g.rollWheels=distance=>{
+      angle=(angle+distance/wheel.R)%(P*2);
+      RoadModels.writeWheels(wheelMesh,wheel,angle);
+    };
     const beacon=makeBeacon();
     beacon.position.set(0,(truck.userData.roof||1.92)+.18,1.42);
     const spray=new THREE.Group();
@@ -37,7 +30,7 @@ const WorldScene = (() => {
     const fanR=mist();
     fanR.position.set(2.3,.55,-2.15);fanR.rotation.z=P/2+.22;
     spray.add(fanL,fanR);
-    g.truck=truck;g.beacon=beacon;g.wheels=wheels;g.spray=spray;g.fanL=fanL;g.fanR=fanR;
+    g.truck=truck;g.beacon=beacon;g.spray=spray;g.fanL=fanL;g.fanR=fanR;
     g.add(truck,beacon,spray);
     return g;
   }

@@ -585,5 +585,5 @@ const HumanMotion = (() => {
     return hip;
   }
 
-  return {rise, fall, bump, ACTIONS, ACT, SEQ_PUBLIC, PET_POSE, SEQ_OWNER, ANIM, IDLE_WALK, IDLE_STAND, gaitPose};
+  return {rise, fall, bump, ACTIONS, ACT, SEQ_PUBLIC, PET_POSE, SEQ_OWNER, ANIM, IDLE_WALK, IDLE_STAND, gaitPose, solveLeg};
 })();

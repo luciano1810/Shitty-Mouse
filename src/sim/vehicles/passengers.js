@@ -10,5 +10,5 @@ const Passengers=(()=>{
   function riding(n){
     return n.vehicleSeat?.vehicle;
   }
-  return {board,leave,riding};
+  return {board,leave,riding,seatedHip:.52};
 })();

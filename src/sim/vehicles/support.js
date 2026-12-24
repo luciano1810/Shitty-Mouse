@@ -32,12 +32,20 @@ const VehicleSupport=(()=>{
   }
   function tires(wheel,scale=1){
     const points=[];
+    const row=wheel.track?[-wheel.track,wheel.track]:[0];
     for(const axle of wheel.axles){
-      for(const side of [-1,1])points.push({x:side*wheel.track*scale,y:wheel.R*scale,z:axle*scale,
+      for(const x of row)points.push({x:x*scale,y:wheel.R*scale,z:axle*scale,
         radius:wheel.R*scale,tire:wheel.tire*scale});
     }
     return points;
   }
 
-  return {road,story,tires,mounted,wreckRoof};
+  // 两轮车侧倾时以车身中心维持原来的道路占位。翻倒和扶正沿同一组外壳支点求高。
+  function lean(p,x,z,yaw,roll,profile,points,surface){
+    const lateral=Math.sin(roll)*profile.roof*.5;
+    p.x=x+Math.cos(yaw)*lateral;p.z=z-Math.sin(yaw)*lateral;
+    p.yaw=yaw;p.roll=roll;
+    return RigidSupport.fit(p,points,surface);
+  }
+  return {road,story,tires,lean,mounted,wreckRoof};
 })();

@@ -85,14 +85,7 @@ const SatireScene = (() => {
     }
     RIG.addPart(trim,RIG.cylG(.13,.15,.06,12),'#252c34',0,1.80,.44);
     RIG.addPart(lights,RIG.cylG(.10,.11,.15,12),'#ffae24',0,1.90,.44);
-    const wMesh=new THREE.InstancedMesh(RoadModels.roadWheel(true),RoadModels.vehicleFinish(),4);
-    const wm=new THREE.Matrix4(),ws=new THREE.Vector3(.18,.26,.26);
-    let wi=0;
-    for(const wz of [.54,-.58])for(const s of [-1,1]){
-      wm.identity().scale(ws).setPosition(s*.60,.26,wz);
-      wMesh.setMatrixAt(wi++,wm);
-    }
-    wMesh.instanceMatrix.needsUpdate=true;
+    const wMesh=RoadModels.runningGear({tire:.18,R:.26,axles:[-.58,.54],track:.60});
     body.add(RIG.meshOf(paint,RIG.matGloss()),new THREE.Mesh(RoadModels.bakeTrim(trim,glass),RoadModels.vehicleFinish()),
       new THREE.Mesh(RIG.bake(lights),RIG.matGlow()),wMesh);
     return body;

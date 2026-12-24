@@ -43,7 +43,7 @@ function sceneSubmission(world){
     }
     send(o,plane,m,0,0,0,6,o.matrixWorld,ct,data.matrix,data.color,4);
   }
-  function send(o,g,m,slot,mode,from,len,world,instCount=0,matrices=null,colors=null,channels=3,castOverride=-1){
+  function send(o,g,m,slot,mode,from,len,world,instCount=0,matrices=null,colors=null,channels=3,castOverride=-1,instances=o){
     if(!m||!m.visible||m.opacity===0||len<(mode?2:3))return;
     const useColor=vertexPaint(g,m);
     // Budget cold distant geometry/texture uploads per frame so entering a dense district
@@ -62,7 +62,7 @@ function sceneSubmission(world){
       }
     }
     const mesh=geometry(g,mode,slot,from,len,useColor);
-    const e=batch(o,g,slot,mesh,instCount,matrices,colors,channels);
+    const e=batch(instances,g,slot,mesh,instCount,matrices,colors,channels);
     const mat=material(m,useColor,o.renderOrder||0,!!colors,feathered(g,m,useColor),roadSurface(o,m));
     if(o.isSkinnedMesh&&o.skeleton)skinJobs.push(o,e);
     if(count+20>queue.length){const bigger=new Float32Array(queue.length*2);bigger.set(queue);queue=bigger;}
@@ -248,6 +248,28 @@ function sceneSubmission(world){
       }
     }
   }
+  function drawMesh(o,g,instances=o){
+    const m=o.material;
+    if(o.name==='coat:guard-hairs'){
+      const quality=nowCamera.isOrthographicCamera?2:Tide.fur??[0,0,1,2][Graphics.level];
+      if(!quality)return;
+      g.setDrawRange(0,2*Math.floor((quality===2?.50:.19)*g.attributes.position.count));
+    }
+    const first=g.drawRange.start||0;
+    const last=Math.min(g.index?.count??g.attributes.position.count,first+g.drawRange.count);
+    const mode=o.isLineSegments?1:o.isLine?2:0;
+    if(last>first){
+      const n=o.isInstancedMesh?instances.count:0;
+      const matrices=instances.instanceMatrix?.array,colors=instances.instanceColor?.array;
+      if(o.isPoints)points(o,m,first,last);
+      else if(Array.isArray(m)){
+        for(let i=0;i<g.groups.length;i++){
+          const sub=g.groups[i],from=Math.max(first,sub.start),to=Math.min(last,sub.start+sub.count);
+          send(o,g,m[sub.materialIndex],i,mode,from,to-from,o.matrixWorld,n,matrices,colors,3,-1,instances);
+        }
+      }else send(o,g,m,0,mode,first,last-first,o.matrixWorld,n,matrices,colors,3,-1,instances);
+    }
+  }
   // Mirror Object3D.updateMatrixWorld while submitting. Hidden subtrees pay
   // nothing per descendant. Remember an ancestor's move for their first
   // visible frame and leave precomputed static city transforms untouched.
@@ -353,24 +375,8 @@ function sceneSubmission(world){
              !o.geometry.drawRange.start&&o.geometry.drawRange.count>=o.geometry.index.count){
       cells(o);
     }else if((o.isMesh||o.isLine||o.isPoints)&&visible(o)){
-      const g=o.geometry.lods?projectedGeometry(o,nowCamera):o.geometry,m=o.material;
-      if(o.name==='coat:guard-hairs'){
-        const quality=nowCamera.isOrthographicCamera?2:Tide.fur??[0,0,1,2][Graphics.level];
-        if(!quality)return;
-        g.setDrawRange(0,2*Math.floor((quality===2?.50:.19)*g.attributes.position.count));
-      }
-      const first=g.drawRange.start||0;
-      const last=Math.min(g.index?.count??g.attributes.position.count,first+g.drawRange.count);
-      const mode=o.isLineSegments?1:o.isLine?2:0;
-      if(last>first){
-        if(o.isPoints)points(o,m,first,last);
-        else if(Array.isArray(m)){
-          for(let i=0;i<g.groups.length;i++){
-            const sub=g.groups[i],from=Math.max(first,sub.start),to=Math.min(last,sub.start+sub.count);
-            send(o,g,m[sub.materialIndex],i,mode,from,to-from,o.matrixWorld,o.isInstancedMesh?o.count:0,o.instanceMatrix?.array,o.instanceColor?.array);
-          }
-        }else send(o,g,m,0,mode,first,last-first,o.matrixWorld,o.isInstancedMesh?o.count:0,o.instanceMatrix?.array,o.instanceColor?.array);
-      }
+      if(o.geometry.lods&&!o._tideWheels)ModelProjection.draw(o,nowCamera,drawMesh);
+      else drawMesh(o,o.geometry);
     }
     const children=o.children;
     for(let i=0;i<children.length;i++){

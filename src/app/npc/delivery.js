@@ -76,7 +76,6 @@ const DeliveryCrew = (() => {
   function releaseTempNpc(n,force=false){
     if(Passengers.riding(n))Passengers.leave(n);
     n.returnBike=n.ebikeCleaner=null;
-    n.prankLift=0;
     if(force||(!isVisibleToPlayer(n)&&!isRiderBusy(n))){
       detachStreetNpc(n);
     }else if(!strayTempNpcs.includes(n)){

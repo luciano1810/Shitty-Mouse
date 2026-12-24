@@ -13,7 +13,14 @@ const RoadFleet=(()=>{
     return W*({sedan:.812,taxi:.901,z4:.701,van:1.041,ambulance:1.12,truck:1.45,pickup:.93,fuelTruck:1.45,concreteMixer:1.48,waterTruck:1.42,fireTruck:1.48}[kind]||.812);
   }
   const dimensions={...fleet,
-    ebike:{len:1.76,wid:.78,roof:1.3,axles:[.64,-.52],fallen:{len:1.76,wid:1.18,roof:.55}},
+    ebike:{
+      len:1.76,wid:.78,roof:1.3,axles:[.64,-.52],R:.24,tire:.12,
+      // 手掌落在握把的上缘，脚底落在踏板表面。
+      saddle:{hip:.855,z:-.105,grip:{x:.314,y:1.064,z:.557},foot:{y:.439,z:.12}},
+      // 车架、鞍座、转向柱、车把、保温箱。每件按局部 z、宽、深、下沿、上沿定义。
+      parts:[[.068,.41,.687,.30,.45],[-.22,.414,.69,.38,.77],
+        [.55,.439,.337,.36,1.07],[.557,.78,.09,.994,1.064],[-.54,.52,.50,.721,1.30]]
+    },
     bus:{len:5.15,wid:1.08},container:{len:4.15,wid:1.04}};
   const variants={
     drivingSchool:{kind:'sedan',len:3.65,wid:1.58,roof:1.3},

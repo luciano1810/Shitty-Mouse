@@ -233,7 +233,7 @@ const CITYIMPACT=(function(){
   function ground(p){
     const deck=CITYDECK.below(p.x,p.z,p.y+.32);
     const wet=city.isSea(p.x,p.z);
-    const h=wet?-.48:(CR3.pavingYAt(p.x,p.z)??city.walkHeightAt(p.x,p.z)??0);
+    const h=wet?-.48:VehicleRoad.street(p.x,p.z);
     if(deck && deck.y>h+.12)return {y:deck.y,deck:true,deckInfo:deck};
     return {y:h,wet};
   }

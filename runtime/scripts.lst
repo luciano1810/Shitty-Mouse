@@ -116,6 +116,8 @@ src/render/data/fancyRat.js
 src/render/data/living.js
 src/render/data/uniform.js
 src/render/data/frontage.js
+src/render/data/kerb.js
+src/render/data/mobility.js
 src/render/assets/library.js
 src/render/assets/instances.js
 src/render/assets/market.js
@@ -556,6 +558,7 @@ src/sim/roads/signals.js
 src/worldgen/roads/lanes.js
 src/sim/roads/traffic.js
 src/render/roads/instances.js
+src/render/vehicles/traffic-wheels.js
 src/render/vehicles/traffic.js
 src/render/npc/street.js
 src/render/roads/furniture.js

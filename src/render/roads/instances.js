@@ -138,7 +138,7 @@ function streetInstances(S, {streetActors, clock, contact, inHall}) {
       if(o.geometry)geometry.add(o.geometry);
       if(o.material)for(const m of [].concat(o.material))materials.add(m);
     });
-    for(const resource of [...geometry,...materials,...S.textures])resource.dispose();
+    for(const resource of [...geometry,...materials,...S.textures])if(!resource.__keep)resource.dispose();
   }
 
   const writeCars = trafficInstances(S, inView);

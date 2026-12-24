@@ -6,22 +6,23 @@ const DeliveryRide=(()=>{
   }
   function sync(eb,unit){
     const r=eb.rider,yaw=eb.heading;
-    r.x=eb.x-Math.sin(yaw)*.12*unit;
-    r.y=eb.y-Math.cos(yaw)*.12*unit;
+    const mount=r.vehicleSeat,{hip,z}=mount.seat;
+    RigidSupport.point(eb.roadPose,0,hip-Passengers.seatedHip,z,mount);
+    r.x=mount.x*unit;
+    r.y=mount.z*unit;
     r.ang=Math.PI/2-yaw;
     r.vx=r.vy=r.walkSpeed=0;
-    r.seatMix=1;r.prankLift=.24;
+    r.seatMix=1;
     r.state='walk';r.activity=null;
   }
   function board(eb,r,unit){
-    Passengers.board(r,eb,'saddle');
+    Passengers.board(r,eb,RoadFleet.dimensions.ebike.saddle);
     r.returnBike=null;
     sync(eb,unit);
   }
   function fall(eb){
     const r=eb.rider;
     Passengers.leave(r);
-    r.prankLift=0;
     r.returnBike=eb;
   }
   function usable(eb,n){

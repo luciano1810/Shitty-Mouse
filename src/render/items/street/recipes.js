@@ -6,30 +6,8 @@ function streetModels(kit,CONTACT3,registerOverhang){
   const STREET = {};
   STREET.tree = function(K){
     K.shadow(1.25, 1.25);
-    const h = 5.0 + K.r() * 2.0;
-    const base = 0.15 + K.r() * 0.04;
-    /* 根盘 + 树干 */
-    K.cyl(base * 1.7, 0.16, C.woodD, 0, 0.08, 0, { seg: 6 });
-    K.cyl(base * 1.15, h * 0.54, C.woodD, 0, h * 0.27, 0, { seg: 6 });
-    /* 三根斜枝 */
-    for (let i = 0; i < 3; i++){
-      const a = (i / 3) * PI * 2 + K.r() * .5;
-      K.cyl(base * 0.45, h * 0.26, C.woodD,
-        Math.cos(a) * 0.28, h * 0.52, Math.sin(a) * 0.28,
-        { seg: 5, rx: Math.sin(a) * 0.55, rz: -Math.cos(a) * 0.55 });
-    }
-    /* 树冠：几团错开的低多边形球，5~7 格高 */
-    const cols = [C.greenD, C.green, C.greenL, C.leaf, C.green];
-    const top = h * 0.80;
-    for (let i = 0; i < 5; i++){
-      const a = (i / 5) * PI * 2 + K.r() * 0.7;
-      const rad = i === 0 ? 0 : 0.5 + K.r() * 0.45;
-      const rr = 0.82 + K.r() * 0.52;
-      K.ico(rr, cols[i % cols.length],
-        Math.cos(a) * rad, top + (K.r() - 0.42) * 0.85, Math.sin(a) * rad,
-        { sx: 1.08, sy: 0.88, sz: 1.08, low: i === 4 });
-    }
-    K.ico(1.12, C.green, 0, top + 0.55, 0, { sy: 0.86, low: true });
+    K.lmodel(KerbModels.model('planeTree'),0,0,0);
+    streetTreeCrown(K.b,C);
   };
 
   STREET.hedge = function(K){
@@ -81,27 +59,7 @@ function streetModels(kit,CONTACT3,registerOverhang){
 
   STREET.bench = function(K){
     K.shadow(K.w - 0.10, K.h - 0.10);
-    const L=Math.min(K.L-.14,2.16),D=.49;
-    /* 铸铁椅腿 */
-    for (const t of [-L * 0.36, L * 0.36]){
-      K.lbox(.051,.051,.416,C.metalD,t,.148,.208,{fin:'metal'});
-      K.lbox(.051,.051,.416,C.metalD,t,-.148,.208,{fin:'metal'});
-      K.lbox(.097,.412,.024,C.metalD,t,0,.012,{fin:'metal'});
-      K.lbox(.057,.488,.044,C.metalD,t,0,.412,{fin:'metal'});
-    }
-    /* 座板三条 */
-    for (let i = 0; i < 3; i++){
-      K.lbox(L, D / 3 - 0.035, 0.06, i === 1 ? C.woodL : C.wood,
-        0, -D / 2 + D / 6 + i * (D / 3), 0.46);
-    }
-    /* 靠背两条 */
-    for (let i = 0; i < 2; i++){
-      K.lbox(L, 0.06, 0.13, i ? C.wood : C.woodL, 0, -D / 2 + 0.03, 0.62 + i * 0.18);
-    }
-    /* 椅背立柱 */
-    for (const t of [-L * 0.36, L * 0.36]){
-      K.lbox(0.07, 0.07, 0.42, C.metalD, t, -D / 2 + 0.05, 0.70);
-    }
+    K.lmodel(KerbModels.model('esplanade'),0,0,0,Math.min(K.L-.14,2.16)/2);
   };
 
   STREET.fence = function(K){
@@ -127,16 +85,7 @@ function streetModels(kit,CONTACT3,registerOverhang){
 
   STREET.trash = function(K){
     K.shadow(0.55, 0.55);
-    K.cyl(0.26, 0.68, C.metal, 0, 0.34, 0, { seg: 10 });
-    K.cyl(0.28, 0.05, C.metalL, 0, 0.70, 0, { seg: 10 });
-    K.cyl(0.27, 0.05, C.metalD, 0, 0.05, 0, { seg: 10 });
-    for(const side of [-1,1]){
-      K.box(.13,.12,.018,C.cream,0,.41,side*.255);
-      K.box(.09,.025,.02,C.green,0,.41,side*.257);
-      K.box(.05,.10,.14,C.metalD,side*.265,.56,0);
-    }
-    /* 盖缝：桶口下沿一圈暗缝，让人一眼看出“上面那块是能掀的盖子” */
-    K.cyl(0.284, 0.016, C.seam, 0, 0.668, 0, { seg: 10 });
+    K.lmodel(KerbModels.model('litterBin'),0,0,0);
     /* 桶口露出来的垃圾袋：盖子掀开后能看见 */
     K.ico(0.20, C.black, 0.03, 0.72, 0.02, { sy: .40, low: true });
     K.box(0.10, 0.05, 0.14, C.cream, -0.10, 0.74, 0.06, { ry: 0.4 });
@@ -167,13 +116,7 @@ function streetModels(kit,CONTACT3,registerOverhang){
   };
   STREET.hydrant = function(K){
     K.shadow(0.45, 0.45);
-    K.cyl(0.20, 0.10, C.red, 0, 0.05, 0, { seg: 8 });
-    K.cyl(0.13, 0.46, C.red, 0, 0.30, 0, { seg: 8 });
-    K.ico(0.135, C.red, 0, 0.56, 0, { sy: .8 });
-    K.cyl(0.055, 0.10, C.metalD, 0, 0.63, 0, { seg: 6 });
-    K.cyl(0.07, 0.09, C.metalL, 0.16, 0.35, 0, { seg: 6, rz: PI / 2 });
-    K.cyl(0.07, 0.09, C.metalL, -0.16, 0.35, 0, { seg: 6, rz: PI / 2 });
-    K.box(0.10, 0.05, 0.06, C.metalL, 0, 0.24, 0.12);
+    K.lmodel(KerbModels.model('standpipe'),0,0,0);
   };
 
   STREET.rock = function(K){

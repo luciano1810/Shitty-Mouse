@@ -590,6 +590,7 @@ const RIGHUMAN = (function(){
       const walkSpeed=forcedState || forced?.id==='panicRun' ? (runState?132:state==='walk'?55:0):num(a.walkSpeed,sp);
       const moving=walkSpeed>4;
       const seated=lying?0:clamp(num(a.seatMix,0),0,1);
+      const saddle=seated&&a.vehicleSeat?.seat?.grip?a.vehicleSeat.seat:null;
       const narrow=a.railFall?.body;
       const confined=!lying && a.rail && a.aisle;
       const doorway=confined?num(a.doorway,0):0;
@@ -1029,7 +1030,7 @@ const RIGHUMAN = (function(){
         }
       }
       if(seated){
-        P.poseY+=(.52/S-.84-P.poseY)*seated;
+        P.poseY+=(Passengers.seatedHip/S-.84-P.poseY)*seated;
         P.bob*=1-seated;
         // 双手落在膝边，视线和上身仍能跟随靠近的玩家。
         const flinch=panic?clamp(1-num(a.t,0)/.83,0,1):0;
@@ -1040,6 +1041,10 @@ const RIGHUMAN = (function(){
           P[AZ[i]]+=(-arms[i].s*.135-P[AZ[i]])*seated;
           P[AY[i]]+=(.7*flinch-P[AY[i]])*seated;
         }
+      }
+      if(saddle){
+        P.upperX=.446;P.upperY=P.upperZ=P.twist=P.umb=P.phone=0;
+        P.headX-=.34;
       }
       if(a.rail && ordinary){
         if(confined){
@@ -1163,7 +1168,15 @@ const RIGHUMAN = (function(){
         const leg=legs[i],q=leg.step;
         leg.pivot.position.set(leg.x+hipShift,hip,0);
         leg.pivot.rotation.z=damp(leg.pivot.rotation.z,special?P[LZ[i]]:-hipShift/.76,R_LIMB,dt);
-        if(special){
+        if(saddle){
+          q.pitch=0;
+          q.y=hip+(saddle.foot.y-saddle.hip)/S+.085;
+          q.z=(saddle.foot.z-saddle.z)/S;
+          HumanMotion.solveLeg(q,hip);
+          leg.pivot.rotation.set(q.thigh,0,0);
+          leg.knee.rotation.x=q.knee;
+          leg.ankle.rotation.x=q.ankle;
+        }else if(special){
           leg.pivot.rotation.x=damp(leg.pivot.rotation.x,P[LX[i]],R_LIMB,dt);
           leg.knee.rotation.x=damp(leg.knee.rotation.x,.18,R_LIMB,dt);
           leg.ankle.rotation.x=damp(leg.ankle.rotation.x,0,R_LIMB,dt);
@@ -1237,7 +1250,7 @@ const RIGHUMAN = (function(){
 
       upper.position.x=hipShift;
       upper.position.y = damp(upper.position.y, hip + P.bob + P.upperY, R_TORSO, dt);
-      upper.rotation.x = damp(upper.rotation.x, P.upperX, R_TORSO, dt);
+      upper.rotation.x = saddle ? P.upperX : damp(upper.rotation.x, P.upperX, R_TORSO, dt);
       upper.rotation.y = damp(upper.rotation.y, P.twist, R_TORSO, dt);
       upper.rotation.z = damp(upper.rotation.z, P.upperZ, R_TORSO, dt);
 
@@ -1258,7 +1271,12 @@ const RIGHUMAN = (function(){
 
       /* 整体（躺 / 坐 / 前扑）：倾斜绕脚底，位移在 posed 坐标里加 */
       pose.position.x = 0;
-      if(narrow&&lying){
+      if(saddle){
+        pose.rotation.set(0,0,0);
+        pose.position.set(0,P.poseY,0);
+        const {grip}=saddle;
+        for(let i=0;i<2;i++)gripAt(i,arms[i].s*grip.x/S,.84+(grip.y-saddle.hip)/S,(grip.z-saddle.z)/S,1,true);
+      }else if(narrow&&lying){
         const pitch=narrow.tilt*Math.PI*.5,along=Math.sin(pitch);
         pose.rotation.set(-pitch,0,0);
         pose.position.set(0,.004+.166*along,hip*along);
@@ -1344,7 +1362,7 @@ const RIGHUMAN = (function(){
           const mouse=i===1 && cue==='mouse',phase=t*19+i*2.7+seedOff;
           const x=mouse?.286+.015*Math.sin(t*4):arms[i].s*.107+.019*Math.sin(phase*.28);
           const y=.824+(mouse?.004:.016)*Math.sin(phase);
-          gripAt(i,x/S,.84+(y-.52)/S,(mouse?.511:.49+.02*Math.cos(phase*.4))/S,seated,true);
+          gripAt(i,x/S,.84+(y-Passengers.seatedHip)/S,(mouse?.511:.49+.02*Math.cos(phase*.4))/S,seated,true);
         }
       }else if(ordinary && seated && a.post?.office && (cue==='listen'||cue==='explain')){
         const beat=cue==='explain'?bump(a.activityPhase,.06,.92):0;
@@ -1479,7 +1497,7 @@ const RIGHUMAN = (function(){
       }
 
       // 天气动作只使用空着的手。按各自的节奏搓手、掩口，不占用跑步和握物的动作。
-      const weatherHands=ordinary && !panic && !rage && !mopState && !a.role && !a.brace &&
+      const weatherHands=ordinary && !saddle && !panic && !rage && !mopState && !a.role && !a.brace &&
         !crate && !cup?.visible && !snack?.visible && !shooting && !phoneMesh.visible && !P.torch;
       if((weatherHands || curAct==='coverMouth' || ordinary && a.role==='police' && a.stinkUntil>now) && P.cover>.02 && P.umb<.1){
         const i=carrying?1-handIndex:1;

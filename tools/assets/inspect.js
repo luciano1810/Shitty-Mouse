@@ -260,7 +260,121 @@
     expect(!glassVisible()&&!data.subarray(0,16).some(Boolean)&&data.subarray(16).some(Boolean),
       'wall breach clears the frame, sill and broken glass but not neighbouring frames');
   }
+  function pavement(){
+    backdrop(-1.65);
+    for(const [kind,w,x,z] of [['bench',2,-.24,0],['trash',1,1.274,.02],
+      ['hydrant',1,2.061,.32],['tree',1,-1.694,-.44]]){
+      const g=OldFixtures.template(kind,w,1,true);
+      g.position.set(x,0,z);stage.add(g);
+    }
+    lens.position.set(2.39,1.08,3.62);
+    lens.lookAt(.45,.735,0);
+    // 镜头移动时档内数量保持不变，成员交换。侧边已拆除的实例不可再次出现。
+    const part=KerbModels.model('standpipe');
+    const row=new THREE.InstancedMesh(part.geometry,part.material,3);
+    for(let i=0;i<3;i++){
+      row.setMatrixAt(i,new THREE.Matrix4().makeTranslation(i*42,0,0));
+      row.setColorAt(i,new THREE.Color().setRGB(1,i/2,0));
+    }
+    const tier=x=>{
+      const eye=lens.clone();
+      eye.position.set(x,.4,1.02);
+      let shown=0,near;
+      ModelProjection.draw(row,eye,(mesh,g,b)=>{
+        shown+=b.count;
+        if(g===part.geometry)near=b;
+      });
+      return shown===2&&near.instanceMatrix.array[12]===x&&near.instanceColor.array[1]===x/84;
+    };
+    row.setMatrixAt(2,new THREE.Matrix4().makeScale(0,0,0));
+    expect(tier(0)&&tier(42)&&tier(0),'unchanged counts, new members keep correct tint, pose and damaged slot');
+  }
+  function wheels(name){
+    backdrop(-3.3);
+    const spec={R:.332,tire:.223,track:.76,axles:[-1.12,-.43,1.133]};
+    const p={x:.1,y:.361,z:.161,yaw:-.47,slope:.12,roll:-.177},scale=1.06,turn=-.27,roll=1.61;
+    lens.position.set(3.82,1.16,2.57);lens.lookAt(.15,.69,.03);
+    if(name==='axles-batch'){
+      const batch=trafficWheels(stage,1);
+      batch.begin();
+      batch.add(lens,spec,p.x,p.y,p.z,p.yaw,p.slope,p.roll,scale,roll,turn);
+      batch.finish();
+    }else{
+      const m=RoadModels.wheelBatch(spec.axles.length*2);
+      RoadModels.writeWheels(m,spec,roll,turn);
+      m.castShadow=false;
+      m.scale.setScalar(scale);
+      ImpactModels.place(m,p);
+      stage.add(m);
+    }
+  }
+  function sprinkler(){
+    backdrop(-3.95);
+    const a=WorldScene.makeWaterTruckMesh(),b=WorldScene.makeWaterTruckMesh();
+    const {wheelMesh,wheel}=a.truck.userData;
+    a.rollWheels(wheel.R*Math.PI/2);
+    expect(wheelMesh.count===wheel.axles.length*2&&Math.abs(wheelMesh.instanceMatrix.array[5])<.001&&
+      b.truck.userData.wheelMesh.instanceMatrix.array[5]>.1,'original wheel batch spins independently on each sprinkler');
+    a.spray.visible=false;stage.add(a);
+    lens.position.set(-3.82,1.32,4.08);lens.lookAt(0,.86,.391);
+  }
+  function scooter(name){
+    backdrop(-2.3);
+    const fallen=name==='scooter-fallen';
+    const bike=makeEbikeMesh(fallen?'blue':'yellow');
+    const spec=RoadFleet.dimensions.ebike;
+    const shell=ImpactModels.hull(bike);
+    const p={};
+    stage.add(bike);
+    if(fallen){
+      bike.lid.rotation.x=-1.65;
+      let gap=0;
+      for(const roll of [0,.33,.68,1.04,1.245,1.42]){
+        VehicleSupport.lean(p,0,0,0,roll,spec,shell,()=>0);
+        ImpactModels.place(bike,p);
+        bike.updateMatrixWorld(true);
+        const v=new THREE.Vector3();
+        let min=Infinity;
+        bike.traverse(m=>{
+          if(!m.isMesh)return;
+          const a=m.geometry.attributes.position;
+          for(let i=0;i<a.count;i++)min=Math.min(min,v.fromBufferAttribute(a,i).applyMatrix4(m.matrixWorld).y);
+        });
+        gap=Math.max(gap,Math.abs(min));
+      }
+      expect(gap<.005,'scooter chassis, tyres and open lid stay on the ground, max error '+gap);
+      lens.position.set(-1.43,1.44,2.13);lens.lookAt(0,.194,0);
+      return;
+    }
+    const human=RIGHUMAN.create({seed:42,shirt:'#ffc333',hatKind:'helmet',hat:'#ffc333',top:'jacket',phone:true,scale:.98});
+    stage.add(human.group);
+    const n={},eb={type:'ebike',rider:n,roadPose:p,heading:0};
+    const point=new THREE.Vector3();
+    let miss=0;
+    for(const bank of [.18,0]){
+      VehicleSupport.lean(p,0,0,0,bank,spec,shell,(x,z)=>bank*z+.12*Math.abs(bank));
+      ImpactModels.place(bike,p);
+      DeliveryRide.board(eb,n,TILE);
+      for(let i=0;i<30;i++)human.update(n,1/60);
+      human.group.position.set(n.x/TILE,n.vehicleSeat.y,n.y/TILE);
+      VehicleFrame.face(human.group,bike,eb.heading);
+      const {legs,leftElbow,rightElbow}=human.joints;
+      const {grip,foot}=spec.saddle;
+      for(const [i,elbow] of [leftElbow,rightElbow].entries()){
+        bike.worldToLocal(elbow.localToWorld(point.set(0,-.3,.07)));
+        miss=Math.max(miss,Math.hypot(Math.abs(point.x)-grip.x,point.y-grip.y,point.z-grip.z));
+        bike.worldToLocal(legs[i].ankle.localToWorld(point.set(0,-.085,0)));
+        miss=Math.max(miss,Math.hypot(point.y-foot.y,point.z-foot.z));
+      }
+    }
+    expect(miss<.006,'slope, bank, rider grips and footrest, max error '+miss);
+    lens.position.set(2.87,1.298,2.073);lens.lookAt(0,.875,0);
+  }
   function sample(name){
+    if(name==='pavement')return pavement();
+    if(name.startsWith('axles-'))return wheels(name);
+    if(name==='sprinkler')return sprinkler();
+    if(name==='scooter'||name==='scooter-fallen')return scooter(name);
     if(name==='outfit'||name==='helmet')return uniform(name);
     if(name==='tea-door')return doorStudy();
     if(name==='sash'||name==='sash-open')return oldWindow(name);
@@ -277,7 +391,7 @@
       const tiers=new Set();
       for(const d of [2.5,12,70]){
         lens.position.set(1,1,d);
-        tiers.add(projectedGeometry(target,lens));
+        ModelProjection.draw(target,lens,(mesh,geometry)=>tiers.add(geometry));
       }
       expect(tiers.size===target.geometry.lods.length,'projected size selects all shelf levels');
       damage();

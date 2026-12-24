@@ -1,6 +1,6 @@
 // 日常配送车流。车辆始终归载具系统，骑手下车后由 NPC 更新驱动。
 const DeliveryTraffic=(()=>{
-  const {gap,now,tell,emitNews,available,groundAt,openSpot,isRoad,playing,visible}=StreetScene;
+  const {gap,now,tell,emitNews,available,openSpot,isRoad,playing,visible}=StreetScene;
   const {spawnDeliveryNpc, spawnCleanerFor, isVisibleToPlayer, isRiderBusy, releaseTempNpc, releaseRider, dismount} = DeliveryCrew;
   const makeModel=StreetModels.modelFactory('街头配送 · ');
   let root;
@@ -8,7 +8,18 @@ const DeliveryTraffic=(()=>{
     gain:.58,foodLimit:90,scatter:70,fxLimit:96
   });
   const T=TILE,P=Math.PI,TAU2=P*2;
-  const makeEbikeMesh=deliveryModel(makeModel);
+  const profile=RoadFleet.dimensions.ebike;
+  const wheels=VehicleSupport.tires(profile);
+  let shell;
+  function place(eb,roll){
+    const x=eb.x/T,z=eb.y/T;
+    eb.baseY=VehicleRoad.street(x,z);
+    const surface=VehicleRoad.surface({x,z,base:eb.baseY});
+    eb.roadPose.revision=RoadCuts.revision;
+    const pose=VehicleSupport.lean(eb.roadPose,x,z,eb.heading,roll,profile,
+      eb.crashed||eb.skidT>0?shell:wheels,surface);
+    ImpactModels.place(eb.mesh,pose);
+  }
   const {pickEbikeTurn,ebikePathClear,yieldEbike,rideClear,chooseRide}=
     deliveryRoute(T,isRoad,openSpot,npcPassable);
   const ebikes=[];
@@ -29,14 +40,12 @@ const DeliveryTraffic=(()=>{
   // 先在人行道一侧起步，抵达外侧车道后接续原有的骑行状态机。
   const bikeSpace={left:-.51,right:.51,back:-1.05,front:1.05,top:1.95};
   function spawnEbike(opts){
-    const spot=opts||SpawnSites.pullout(bikeSpace,RoadFleet.dimensions.ebike);
+    const spot=opts||SpawnSites.pullout(bikeSpace,profile);
     if(!spot)return null;
     const brand=opts?.brand||(Math.random()<.5?'yellow':'blue');
     const id=++ebikeSeq;
     const mesh=makeEbikeMesh(brand);
-    const baseY=groundAt(spot.x,spot.y);
-    mesh.position.set(spot.x/T,baseY,spot.y/T);
-    mesh.rotation.y=spot.yaw||0;
+    shell??=ImpactModels.hull(mesh);
     if(!root){
       root=new THREE.Group();
       root.name='潮湾街道 · 外卖配送';
@@ -49,7 +58,7 @@ const DeliveryTraffic=(()=>{
     const rider=spawnDeliveryNpc('rider',brand,spot.x,spot.y,88000+id*97);
     const eb={
       id,type:'ebike',hp:CITYDAMAGE.strength('scooter'),brand,reckless,heading:spot.yaw||0,destroyed:false,retired:false,
-      x:spot.x,y:spot.y,baseY,
+      x:spot.x,y:spot.y,roadPose:{},
       yaw:spot.yaw||0,
       speed:baseSpeed,curSpeed:baseSpeed,turnYaw:null,retryAt:0,pass:null,blockedTime:0,
       route:spot.entry||null,nextRoute:now()+.35,junction:false,mergeAt:0,
@@ -62,7 +71,8 @@ const DeliveryTraffic=(()=>{
       cleanerPhase:null,cleanerStartX:0,cleanerStartY:0,cleanerArriveAt:0,
       cleanedFood:false,righted:false,rightedAt:0,resumed:false
     };
-    CONTACT3.vehicles.attach(eb,RoadFleet.dimensions.ebike,impact);
+    place(eb,0);
+    CONTACT3.vehicles.attach(eb,profile,impact);
     DeliveryRide.board(eb,rider,T);
     ebikes.push(eb);
     return eb;
@@ -96,7 +106,7 @@ const DeliveryTraffic=(()=>{
     const fx=Math.sin(eb.yaw),fz=Math.cos(eb.yaw);
     eb.slideVx=fx*eb.curSpeed*T*.35;
     eb.slideVy=fz*eb.curSpeed*T*.35;
-    if(eb.mesh?.lid)eb.mesh.lid.rotation.x=-1.65;
+    eb.mesh.lid.rotation.x=-1.65;
     const line=EBIKE_LINES[eb.id%EBIKE_LINES.length];
     dismount(eb,line,fx,fz);
     const nearPlayer=gap(eb,rat)<40*T;
@@ -160,7 +170,6 @@ const DeliveryTraffic=(()=>{
     }
     for(let i=ebikes.length-1;i>=0;i--){
       const eb=ebikes[i];
-      StreetModels.detail(eb.mesh,gap(eb,rat)/T);
       if(eb.crashed&&eb.rider&&isRiderBusy(eb.rider)){
         eb.expire=Math.max(eb.expire,t+8);
       }
@@ -178,27 +187,27 @@ const DeliveryTraffic=(()=>{
         const nx=eb.x+eb.slideVx*dt*(1-u),ny=eb.y+eb.slideVy*dt*(1-u);
         if(openSpot(nx,ny,12,eb)){eb.x=nx;eb.y=ny;}
         else{eb.slideVx=0;eb.slideVy=0;}
-        eb.baseY=groundAt(eb.x,eb.y);
-        eb.mesh.position.set(eb.x/T,eb.baseY,eb.y/T);
-        const targetRoll=eb.righted?0:1.42;
-        const targetLift=eb.righted?0:.18;
-        eb.mesh.frame.rotation.z+=(targetRoll-eb.mesh.frame.rotation.z)*Math.min(1,dt*8);
-        eb.mesh.frame.position.y+=(targetLift-eb.mesh.frame.position.y)*Math.min(1,dt*8);
-        if(eb.righted&&eb.mesh.lid)eb.mesh.lid.rotation.x+=(0-eb.mesh.lid.rotation.x)*Math.min(1,dt*8);
+        const k=Math.min(1,dt*8);
+        const target=eb.righted?0:1.42;
+        const roll=eb.roadPose.roll;
+        if(u<1||roll!==target||eb.roadPose.revision!==RoadCuts.revision){
+          const next=Math.abs(target-roll)<.001?target:roll+(target-roll)*k;
+          place(eb,next);
+          if(eb.righted)eb.mesh.lid.rotation.x=next?eb.mesh.lid.rotation.x*(1-k):0;
+        }
         continue;
       }
 
-      // 正常/赶单巡航或踩屎打滑（含扶正重新骑行后车身与箱盖平滑归位）
-      if(eb.mesh.frame.position.y)eb.mesh.frame.position.y+=(0-eb.mesh.frame.position.y)*Math.min(1,dt*8);
-      if(eb.mesh.lid&&eb.mesh.lid.rotation.x)eb.mesh.lid.rotation.x+=(0-eb.mesh.lid.rotation.x)*Math.min(1,dt*8);
+      // 正常骑行、打滑和重新上车共用轮轴挂点。
+      let roll;
       if(eb.skidT>0){
         eb.turnYaw=null;eb.retryAt=0;eb.pass=null;eb.blockedTime=0;eb.route=null;eb.mergeAt=0;
         eb.skidT-=dt;
         eb.yaw+=eb.skidDir*dt*4.8;
-        eb.mesh.frame.rotation.z=Math.sin(t*24)*.42;
+        roll=Math.sin(t*24)*.42;
         if(eb.skidT<=0){crashEbike(eb,'poop',null,null,true);continue;}
       }else{
-        eb.mesh.frame.rotation.z=Math.sin(t*2.2+eb.phase)*.05*Math.min(1,eb.curSpeed/3);
+        roll=Math.sin(t*2.2+eb.phase)*.05*Math.min(1,eb.curSpeed/3);
       }
 
       // 主动检测前方车辆：正常骑手会刹车避让，只有极少赶单失误（且满足冷却）才会撞车
@@ -309,12 +318,10 @@ const DeliveryTraffic=(()=>{
           eb.curSpeed=0;
         }
       }
-      eb.baseY=groundAt(eb.x,eb.y);
-      eb.mesh.position.set(eb.x/T,eb.baseY,eb.y/T);
       eb.heading=eb.yaw+steer;
-      eb.mesh.rotation.y=eb.heading;
-      eb.mesh.frontWheel.rotation.x+=dt*eb.curSpeed*4.2;
-      eb.mesh.rearWheel.rotation.x+=dt*eb.curSpeed*4.2;
+      place(eb,roll);
+      eb.mesh.frontWheel.rotation.x+=dt*eb.curSpeed/profile.R;
+      eb.mesh.rearWheel.rotation.x=eb.mesh.frontWheel.rotation.x;
       DeliveryRide.sync(eb,T);
       if(eb.reckless&&t>=eb.shoutCd&&gap(eb,rat)<18*T){
         eb.shoutCd=t+11;

@@ -62,15 +62,19 @@ function modelLibrary(library){
       const {groups}=result.geometry;
       result.material=result.material.slice();
       for(const {materialIndex:i} of groups){
-        const source=result.material[i];
-        const m=result.material[i]=source.clone();
-        m.tideSurface=source.tideSurface;
+        const m=result.material[i]=copySurface(result.material[i]);
         customize(m,i===groups[0].materialIndex);
       }
     }
     return result;
   }
   return {model,mesh};
+}
+
+function copySurface(source){
+  const m=source.clone();
+  m.tideSurface=source.tideSurface;
+  return m;
 }
 
 function modelMesh({geometry,material,name,castShadow,receiveShadow}){
@@ -81,6 +85,8 @@ function modelMesh({geometry,material,name,castShadow,receiveShadow}){
   return m;
 }
 
+const MobilityModels=modelLibrary(mobilityLibrary);
+const KerbModels=modelLibrary(kerbLibrary);
 const FrontageModels=modelLibrary(frontageLibrary);
 const UniformModels=modelLibrary(uniformLibrary);
 const LivingModels=modelLibrary(livingLibrary);

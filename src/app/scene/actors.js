@@ -205,11 +205,11 @@ const ActorModels=(()=>{
       /* 位置必须最后写：骨架更新可能改内部姿态，不能让根组回到原点 */
       mdl.group.visible = true;
       let y = 0;
+      const bike=DeliveryRide.bike(o);
       if (yBaseFor){
-        const bike=DeliveryRide.bike(o);
         if (bike){
           // 骑手随车座升降，避免单独采样路沿高度或复用上一帧的地面高度。
-          y=bike.baseY+(o.prankLift||0);
+          y=o.vehicleSeat.y;
         } else if (yBaseFor === yOf && !o.launched && !o.rail && o.deckY === undefined && !G.inBuilding && G.floor === 0){
           if (mdl._yVal !== undefined && Math.abs(o.x - mdl._yX) + Math.abs(o.y - mdl._yY) < 10){
             y = mdl._yVal;
@@ -229,8 +229,9 @@ const ActorModels=(()=>{
           R3.camera && mdl.group.position.distanceTo(R3.camera.position)<.22)mdl.group.visible=false;
       if (o.ang !== undefined && !mdl.ownRotation){
         const yaw=Math.PI/2-(o.ang||0);
-        if(o.rail&&o.railCar&&o.aisle)VehicleFrame.face(mdl.group,o.railCar,yaw);
-        else if(o.rail)mdl.group.rotation.set(0,yaw,0);
+        if(bike)VehicleFrame.face(mdl.group,bike.mesh,yaw);
+        else if(o.rail&&o.railCar&&o.aisle)VehicleFrame.face(mdl.group,o.railCar,yaw);
+        else if(o.rail||map===tracked.npcs)mdl.group.rotation.set(0,yaw,0);
         else mdl.group.rotation.y=yaw;
       }
       if(map===tracked.cats && (didUpdatePose || d<6.5) && d<11 && o.floor===G.floor && !o.launched && !o.rail && !Capture.active() &&

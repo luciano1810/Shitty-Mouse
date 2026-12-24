@@ -280,7 +280,7 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
             band:l.top==='reflective'?'vest':null,bandColor:new THREE.Color(0xd8e030)}};
         S.proxies.set(n,p);
       }
-      p.x=x;p.z=z;p.y=y+(n.prankLift||0)+(n.launched?.z||0);
+      p.x=x;p.z=z;p.y=n.vehicleSeat?.y??(y+(n.prankLift||0)+(n.launched?.z||0));
       p.source=n;
       p.yaw=PI/2-(n.ang||0);p.phase=n.stepPhase||0;
       p.moving=(n.walkSpeed??Math.hypot(n.vx,n.vy))>8;

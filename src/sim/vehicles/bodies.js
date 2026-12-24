@@ -98,11 +98,14 @@ function roadBodies(unit,measurements,terrain,player){
       return parts;
     }
     const yaw=v.heading??v.yaw,dx=Math.sin(yaw),dz=Math.cos(yaw);
-    const fallen=v.crashed&&!v.righted&&profile.fallen;
-    const shape=fallen||profile;
+    if(profile.parts){
+      let index=0;
+      for(const [z,w,d,lo,hi] of profile.parts)bodyBox(parts,index++,v.roadPose,0,z,w,d,lo,hi,v);
+      for(const axle of profile.axles)bodyBox(parts,index++,v.roadPose,0,axle,profile.tire,profile.R*2,0,profile.R*2,v);
+      return parts;
+    }
     const x=v.x/unit,z=v.y/unit,h=v.baseY;
-    const w=shape.wid,l=shape.len;
-    const b=updateBox(parts,0,x,z,w,l,yaw,h,h+shape.roof);
+    const b=updateBox(parts,0,x,z,profile.wid,profile.len,yaw,h,h+profile.roof);
     b.carRef=v;
     if(profile.trailers){
       for(let i=0;i<profile.trailers.length;i++){

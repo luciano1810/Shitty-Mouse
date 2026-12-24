@@ -113,7 +113,7 @@ const RecoveryView = (() => {
   function drawWorker(n,i,dt,world){
     const worker=workers[i]??=makeWorker(i,world.scene());
     const x=n.x/TILE,z=n.y/TILE;
-    const ground=n.deckY??world.walkHeightAt(x,z)??0;
+    const ground=n.deckY??world.walkHeightAt(x,z);
     worker.group.visible=true;
     worker.group.position.set(x,ground+.017,z);
     if(n.boarding)worker.group.position.y+=.46*ease(n.boarding);

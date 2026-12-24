@@ -20,51 +20,53 @@ const RoadModels = (() => {
     for(const part of panes)part.finish=SURFACE3.codes.glass;
     return bake(parts.concat(panes));
   }
-  // 轮径与胎宽分开缩放。七种车流车型共用一个轮组批次，停放的车直接烘入静态网格。
-  function roadWheel(detail=false){
-    return cachedGeo('rim:'+detail,()=>{
-      const parts=[],n=detail?24:12;
-      const rows=detail
-        ?[[-.50,.836],[-.478,.937],[-.367,1],[.367,1],[.478,.937],[.50,.836]]
-        :[[-.50,.84],[-.40,1],[.40,1],[.50,.84]];
-      if(detail)for(const offset of [.22,0,-.22]){
-        rows.splice(3,0,[offset-.033,1],[offset,.968],[offset+.033,1]);
-      }
-      addPart(parts,FORM3.loft('x',rows.map(([x,r])=>[x,r,r]),n,1,
-        i=>rows[i][1]===.968?[.36,.36,.36]:[1,1,1]),'#20242a');
+  // 静止车辆将简化车轮和车窗一起烘焙，保留原来的 UV 表面编号。
+  function parkedWheel(){
+    return cachedGeo('rim:parked',()=>{
+      const parts=[];
+      const rows=[[-.50,.84],[-.40,1],[.40,1],[.50,.84]];
+      addPart(parts,FORM3.loft('x',rows.map(([x,r])=>[x,r,r]),12),'#20242a');
       parts[0].finish=SURFACE3.codes.rubber;
-      const hub=(r,width,tint,count=n)=>addPart(parts,new THREE.CylinderGeometry(r,r,width,count),tint,0,0,0,0,0,Math.PI/2);
-      hub(.662,1.018,'#b5bcc1',n);
-      hub(.565,1.034,'#363b41',detail?n:10);
-      const spokeGeo=detail?boxG(1.073,.456,.114):new THREE.BoxGeometry(1.073,.456,.114);
+      const hub=(r,width,tint,n)=>addPart(parts,new THREE.CylinderGeometry(r,r,width,n),tint,0,0,0,0,0,Math.PI/2);
+      hub(.662,1.018,'#b5bcc1',12);
+      hub(.565,1.034,'#363b41',10);
+      const spokeGeo=new THREE.BoxGeometry(1.073,.456,.114);
       for(let j=0;j<5;j++){
         const a=j*TAU3/5;
         addPart(parts,spokeGeo,'#a3acb2',0,.355*Math.cos(a),.355*Math.sin(a),a+.12);
-        if(detail)addPart(parts,new THREE.CylinderGeometry(.032,.032,1.116,6),'#252a31',0,.151*Math.cos(a),
-          .151*Math.sin(a),0,0,Math.PI/2);
       }
-      hub(.216,1.092,'#858e98',detail?12:8);
-      if(detail)hub(.104,1.115,'#c2c9cb',10);
+      hub(.216,1.092,'#858e98',8);
       return bakeTrim(parts);
     });
   }
+  // 车轮以 X 为轮轴，胎宽和半径各自缩放。行驶、事故和装载使用同一套贴图网格。
+  function wheelBatch(count){
+    const tyre=MobilityModels.model('roadTyre');
+    const mesh=new THREE.InstancedMesh(tyre.geometry,tyre.material,count);
+    mesh.frustumCulled=false;
+    mesh.castShadow=mesh.receiveShadow=true;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    return mesh;
+  }
   const rimMatrix=new M4(),rimSteer=new M4(),rimScale=new V3();
-  function writeWheels(mesh,wheel,offset,roll,parent,steer=0){
+  function placeWheel(mesh,i,x,y,z,radius,tire,roll,steer=0){
+    rimMatrix.makeRotationX(roll).scale(rimScale.set(tire,radius,radius));
+    if(steer)rimMatrix.premultiply(rimSteer.makeRotationY(steer));
+    mesh.setMatrixAt(i,rimMatrix.setPosition(x,y,z));
+  }
+  function writeWheels(mesh,wheel,roll,steer=0){
     const {axles,R,tire,track}=wheel;
-    const front=steer?axles.length-1:-1;
-    rimScale.set(tire,R,R);
-    if(front>=0)rimSteer.makeRotationY(steer);
     for(let i=0;i<axles.length;i++){
-      const z=axles[i];
-      for(let s=-1;s<=1;s+=2){
-        rimMatrix.makeRotationX(roll).scale(rimScale);
-        if(i===front)rimMatrix.premultiply(rimSteer);
-        rimMatrix.setPosition(s*track,R,z);
-        if(parent)rimMatrix.premultiply(parent);
-        mesh.setMatrixAt(offset++,rimMatrix);
-      }
+      const turn=i===axles.length-1?steer:0;
+      placeWheel(mesh,i*2,-track,R,axles[i],R,tire,roll,turn);
+      placeWheel(mesh,i*2+1,track,R,axles[i],R,tire,roll,turn);
     }
-    return offset;
+    mesh.instanceMatrix.needsUpdate=true;
+  }
+  function runningGear(spec,roll=0){
+    const wheels=wheelBatch(spec.axles.length*2);
+    writeWheels(wheels,spec,roll);
+    return wheels;
   }
   // 2012 款宝马 Z4 (E89 sDrive35is) 实模解码器（原模作者：MindFluX Studios）
   let z4UnitGeos=null;
@@ -561,7 +563,7 @@ const RoadModels = (() => {
     const v=vehicle(kind,L,W,'#ffffff',true);
     const {axles,track,tire,R}=v.wheel;
     if(!rolling)for(const z of axles)for(const s of [-1,1])
-      addPart(v.trim,roadWheel(false),'#ffffff',s*track,R,z,0,0,0,tire,R,R);
+      addPart(v.trim,parkedWheel(),'#ffffff',s*track,R,z,0,0,0,tire,R,R);
     return {paint:bake(v.body),trim:bakeTrim(v.trim,v.glass),lights:bake(v.lights.concat(v.tail)),
       mount:headMount(L,W,v.lightY),len:L,wid:W,roof:kind==='container'?1.56:carHeight(kind,W),wheel:v.wheel};
   }
@@ -577,11 +579,7 @@ const RoadModels = (() => {
     trimMesh.castShadow=trimMesh.receiveShadow=true;
     const lightMesh=meshOf(v.lights.concat(v.tail),matGlow());
     lightMesh.castShadow=false;
-    const wheelMesh=new THREE.InstancedMesh(roadWheel(true),vehicleFinish(),v.wheel.axles.length*2);
-    wheelMesh.frustumCulled=false;wheelMesh.castShadow=wheelMesh.receiveShadow=true;
-    wheelMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    writeWheels(wheelMesh,v.wheel,0,0);
-    wheelMesh.instanceMatrix.needsUpdate=true;
+    const wheelMesh=runningGear(v.wheel);
     g.add(bodyMesh,trimMesh,lightMesh,wheelMesh);
     g.userData.mount=headMount(L,W,v.lightY);
     g.userData.wheel=v.wheel;
@@ -650,5 +648,5 @@ const RoadModels = (() => {
     return {side:W*.305,y:y+.006*W,nose:L*.505};
   }
 
-  return {carGeometry, vehicleMesh, roadWheel, writeWheels, bicycle, vehicleFinish, bakeTrim};
+  return {carGeometry, vehicleMesh, runningGear, wheelBatch, placeWheel, writeWheels, bicycle, vehicleFinish, bakeTrim};
 })();

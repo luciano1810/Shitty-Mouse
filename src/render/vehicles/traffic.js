@@ -81,10 +81,6 @@ function trafficInstances(S, inView) {
   }
   function buildCarMeshes(group){
     const geos = buildCarGeos();
-    const wheels=S.meshes.roadWheels=new THREE.InstancedMesh(RoadModels.roadWheel(),RoadModels.vehicleFinish(),MAX_CARS*6);
-    wheels.name='cars-wheels';wheels.frustumCulled=false;
-    wheels.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    wheels.count=0;group.add(wheels);
     const paintMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.265,metalness:.17});
     const trimMat=RoadModels.vehicleFinish();
     SURFACE3.apply(paintMat,'gloss',true);
@@ -111,6 +107,7 @@ function trafficInstances(S, inView) {
     }
     return carGeo;
   }
+  const wheels=trafficWheels(S.group,MAX_CARS);
   const paint = new THREE.Color();
   function writeCars(dt=0){
     const m = S.meshes;
@@ -118,9 +115,9 @@ function trafficInstances(S, inView) {
     const counts = {};
     const lit={};
     for (const t in m.carGeo) counts[t] = lit[t] = 0;
-    let shadowCount = 0, wheelCount = 0, wheelCars = 0;
+    let shadowCount=0;
     let headCount = 0, tailCount = 0;
-    const wBuf = m.roadWheels._tideWheels || (m.roadWheels._tideWheels = new Float32Array(MAX_CARS * 16));
+    wheels.begin();
     const tCarShadow = trsBuf(m.carShadow, MAX_CARS);
     const tHeadPool = trsBuf(m.headPool, MAX_CARS);
     const tTailPool = trsBuf(m.tailPool, MAX_CARS);
@@ -157,19 +154,8 @@ function trafficInstances(S, inView) {
       const baseY=y-4.9*(car.drop||0)**2;
       if (!car.effect?.crashed) car.wheelRoll = ((car.wheelRoll || 0) + car.speed * dt / (set.wheel.R * car.scale)) % TAU;
       const steer = d2 < STEER_D2 ? (car.steer || 0) : 0;
-      const wh = set.wheel, ax = wh.axles, nAx = ax.length;
-      const wo = wheelCars * 16;
-      wBuf[wo] = baseX; wBuf[wo+1] = baseY; wBuf[wo+2] = baseZ;
-      wBuf[wo+3] = heading; wBuf[wo+4] = slopeEff; wBuf[wo+5] = car.scale;
-      wBuf[wo+6] = car.wheelRoll || 0; wBuf[wo+7] = steer;
-      wBuf[wo+8] = wh.track; wBuf[wo+9] = wh.R; wBuf[wo+10] = wh.tire;
-      wBuf[wo+11] = nAx;
-      wBuf[wo+12] = nAx > 0 ? ax[0] : 0;
-      wBuf[wo+13] = nAx > 1 ? ax[1] : 0;
-      wBuf[wo+14] = nAx > 2 ? ax[2] : 0;
-      wBuf[wo+15] = tow ? bRoll : 0; // 悬架侧倾只作用于车壳，绑在车板上时整车跟随。
-      wheelCars++;
-      wheelCount += nAx * 2;
+      // 悬架侧倾只作用于车壳，绑在车板上时整车跟随。
+      wheels.add(S.camera,set.wheel,baseX,baseY,baseZ,heading,slopeEff,tow?bRoll:0,car.scale,car.wheelRoll||0,steer);
       setTrs(trsBuf(set.paintMesh, MAX_CARS), idx, baseX, baseY, baseZ, heading, -slopeEff, bRoll, car.scale, car.scale, car.scale);
       setTrs(trsBuf(set.trimMesh, MAX_CARS), idx, baseX, baseY, baseZ, heading, -slopeEff, bRoll, car.scale, car.scale, car.scale);
       car.lightIndex = lit[type]++;
@@ -208,11 +194,7 @@ function trafficInstances(S, inView) {
       }
       set._prevN = n; set._prevLit = lit[t];
     }
-    m.roadWheels.count=wheelCount;
-    m.roadWheels.visible=wheelCount>0;
-    m.roadWheels._tideWheelCars = wheelCars;
-    if (wheelCount > 0 || S._prevWheels > 0) m.roadWheels._tideWheelsVer = (m.roadWheels._tideWheelsVer || 0) + 1;
-    S._prevWheels=wheelCount;
+    wheels.finish();
     m.carShadow.count = shadowCount;
     m.carShadow.visible = shadowCount > 0;
     if(shadowCount>0 || S._prevCarShadow>0){ bumpTrs(m.carShadow); }
