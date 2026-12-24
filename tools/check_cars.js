@@ -89,6 +89,45 @@
       assert.ok(Math.hypot(rat.x/TILE-q.x,rat.y/TILE-q.z,rat.jumpY+playerGround()-q.y)<1e-5,
         '乘客与车身同帧转弯并跨过坡顶');
     }
+    // 出租车直接在路网控制下打滑，检查全程净空与停车后的二次碰撞。
+    {
+      resetState();
+      const mesh=RoadFleet.fleet.taxi;
+      const car=makeTrafficCar(0,0,4.5,Math.PI/2,'taxi');
+      car.mode='drive';
+      activeTraffic=[{car,mesh}];
+      const body={speed:car.speed*TILE*1.15,w:mesh.len*TILE,h:mesh.wid*TILE};
+      outer:for(const [first] of CITY.roadsY){
+        body.y=laneY(first,1);
+        for(let i=7;i<91;i++){
+          body.x=i*TILE;
+          if(isRoadPoint(body.x,body.y)&&TaxiParking.enter(car,body))break outer;
+        }
+      }
+      const q=body.park;
+      assert.ok(q,'有足够净空的真实街道');
+      car.x=q.x/TILE;car.z=q.y/TILE;
+      body.park=null;
+      rat.x=q.x+q.dx;rat.y=q.y+q.dy;
+      assert.ok(!TaxiParking.enter(car,body),'玩家所在的车位不可用');
+      rat.x=q.x-6*TILE;rat.y=q.y;
+      const obstruction=makeTrafficCar((q.x+q.dx*.75)/TILE,(q.y+q.dy*.75)/TILE,0);
+      activeTraffic.push({car:obstruction,mesh:sedanMesh});
+      assert.ok(!TaxiParking.enter(car,body),'不穿过邻车入库');
+      activeTraffic.pop();
+      const p={x:q.x,y:q.y,floor:0,type:'cheese',r:15,grip:1,slipChance:1,fromRat:true};
+      G.poops=[p];
+      for(let i=0;i<60;i++){
+        G.t+=1/60;
+        CONTACT3.vehicles.beginCars();CONTACT3.vehicles.car(car,mesh,car.yaw);
+        assert.ok(TrafficContact.traffic(car,mesh,1/60),'入库时车道驾驶不能接管位置');
+      }
+      assert.ok(car.effect.park.arrived&&car.speed===0&&p.flat&&!SpawnSites.road(car.x,car.z));
+      assert.ok(Math.hypot(car.x*TILE-q.x-q.dx,car.z*TILE-q.y-q.dy)<.001);
+      TrafficContact.crashTraffic(car,mesh,true);
+      assert.ok(car.effect.crashed&&!car.effect.park,'停车后仍能在原位撞毁');
+    }
+
     // 1. 静止/低速车绝不碾死任何主角
     // ---------------------------------------------------------
     for(const hero of ['rat','hamster','capybara']){

@@ -144,7 +144,7 @@ function trafficStep(S,gapGrid,world){
       const car = cars[i];
       if (!car.active || !car._stepNow) continue;
       const stepDt = car._stepDt;
-      if (car.effect?.crashed && (G.inBuilding || world.inRail() || G.inPipe)) continue;
+      if ((car.effect?.crashed || car.effect?.park) && (G.inBuilding || G.floor || world.inRail() || G.inPipe)) continue;
       if (hasDamage){
         const hole = RoadCuts.gap(car.x, car.z, car.y);
         if (hole){

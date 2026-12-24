@@ -290,6 +290,10 @@ const TrafficContact=(()=>{
         nudgeActor(o,yawNow);
       }
     }
+    if(body.park){
+      TaxiParking.advance(car,body,dt);
+      return true;
+    }
     if(body.slipT>0 && !body.crashed){
       const ratCaused=!!(body.ratCrash || playerSkid(body));
       // 每次打滑按车速与诱因掷一次失控概率：并非每次打滑都必撞，可控摆尾会减速回正，失控侧滑才会甩偏撞墙/撞车

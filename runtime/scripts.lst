@@ -540,7 +540,10 @@ src/content/encounters/pranks/hotel.js
 src/content/satire.js
 src/render/buildings/special/airport/luggage.js
 src/content/airport/luggage.js
-runtime/commute.js
+src/sim/vehicles/taxi.js
+src/render/vehicles/commute.js
+src/audio/commute.js
+src/app/vehicles/commute.js
 src/sim/vehicles/lanes.js
 src/sim/world/placement.js
 src/render/world/placement.js
@@ -644,6 +647,7 @@ src/app/tasks/stages.js
 src/app/npc/antics.js
 src/app/settlement/satire.js
 src/app/encounters/pranks.js
+src/app/vehicles/taxi.js
 src/app/actions.js
 src/app/audio.js
 src/app/update.js

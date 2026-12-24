@@ -1,6 +1,6 @@
 function pooVsCar(c,p,vehicle=c){
   if(!canSkidOn(vehicle,p))return;
-  if(rollVehicleSkid(c,p,vehicle))carSlip(c,p);
+  if(rollVehicleSkid(c,p,vehicle))carSlip(c,p,vehicle);
   else carSquash(p);
 }
 
@@ -11,9 +11,9 @@ function carSquash(p){
   burst(p.x, p.y, 3, POO[p.type].light, 90);
 }
 
-function carSlip(c, p){
+function carSlip(c,p,vehicle=c){
   skidOnStain(c,p);
-  if(Commute.tryBay(c))c.slipT=.92;
+  if(c.kind==='taxi')TaxiParking.enter(vehicle,c);
   c.ratIncidentUntil=G.t+c.slipT+.1;
   if(spicyStain(p)){
     c.chiliSlip=true;

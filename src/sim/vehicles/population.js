@@ -362,7 +362,6 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
     if (car.type === 'pickup') car.cruise *= 0.94;
     if (car.type === 'taxi') car.cruise *= 1.08;
     car.wait = 0;
-    car.park = 0;
     car.grace = .8;
     car.outOfSight = 0;
     car.speed = Math.max(1.8, car.cruise * (.45 + S.rng() * .42));

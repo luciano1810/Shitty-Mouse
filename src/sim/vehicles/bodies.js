@@ -129,7 +129,7 @@ function roadBodies(unit,measurements,terrain,player){
     let n=0;
     for(const c of story){
       if(c.tow||c.towed)continue;
-      if(!c._storyCar && ((!c.crashed && (c.speed>10||c.park&&c.park.arrived==null)) || c.launched?.z>.29))continue;
+      if(!c._storyCar && ((!c.crashed && c.speed>10) || c.launched?.z>.29))continue;
       const x=c.x/unit,z=c.y/unit;
       if(x<x0-3||x>x1+3||z<z0-3||z>z1+3)continue;
       const y=terrain(x,z,0)+(c.launched?.z||0);

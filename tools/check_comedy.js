@@ -104,24 +104,6 @@
   for(let i=0;i<55;i++)tick();
   assert.equal(guest.bubble?.txt,'我的外卖？');
   G.npcs=[];G.cars=[];
-  const cab={kind:'taxi',dir:0,speed:180,w:T*RoadFleet.fleet.taxi.len,h:T*RoadFleet.fleet.taxi.wid};
-  G.cars=[cab];
-  outer: for(const [first] of CITY.roadsY){
-    cab.y=laneY(first,1);
-    for(let a=5;a<91;a++){
-      cab.x=a*T;
-      if(isRoadPoint(cab.x,cab.y)&&Commute.tryBay(cab))break outer;
-    }
-  }
-  assert.ok(cab.park,'a real street has clearance for a taxi');
-  const q=cab.park;
-  cab.park=null;
-  Object.assign(rat,{x:q.x+q.dx,y:q.y+q.dy});
-  assert.ok(!Commute.tryBay(cab),'reject occupied spot');
-  Object.assign(rat,{x,y});
-  assert.ok(Commute.tryBay(cab));
-  for(let i=0;i<60;i++){G.t+=step;Commute.park(cab,step);}
-  assert.ok(cab.park?.arrived&&!cab.crashed&&!cab.speed&&!isRoadPoint(cab.x,cab.y));
   const b=TideBoard.site();
   assert.ok(b&&b.watchZ>b.z&&Math.hypot(b.x-b.watchX,b.z-b.watchZ)<34);
   assert.equal(TideBoard.frame(),null);
