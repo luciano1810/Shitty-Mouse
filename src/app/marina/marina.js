@@ -69,7 +69,8 @@ const TIDE_MARINA=(()=>{
   }
   // The exterior and interior use the same batched facade. Only its opaque
   // backing is switched off in live rooms. No second pane behind a breach.
-  function innerShell(group,b,level,plan){
+  function roomContacts(plan){
+    const {level}=plan;
     for(const o of panes[level]){
       const h=o.pane;
       CONTACT3.wall(plan,h.cx,1.568,h.cz,h.w+.012,3.136,.099,h.yaw,o);
@@ -129,7 +130,7 @@ const TIDE_MARINA=(()=>{
     if(loaded?.plan.level!==level){
       clearPreview();
       const b=CITY3D.getBuilding(m.id),plan=CITYDAMAGE.roomPlan(FloorPlans.generate(b,level));
-      loaded={plan,built:null,advance:CI3.prepare(b,level,plan),prewarm:null};
+      loaded={plan,built:null,advance:CI3.prepare(b,plan),prewarm:null};
       if(!finish)return loaded;
     }
     if(!loaded.built){
@@ -243,6 +244,6 @@ const TIDE_MARINA=(()=>{
     return {open:open(),panes:panes.map(list=>list.length),doors:doors.map(d=>[d.g.role,d.k]),
       rails:rails.length,entries:opening.length,preview:loaded?.plan.level};
   }
-  return {build,step,update,innerShell,open,inHall,shelter,enterBridge,previewBridge,reset,aperture,closest,
+  return {build,step,update,roomContacts,open,inHall,shelter,enterBridge,previewBridge,reset,aperture,closest,
     strike,panels,broken,corner,section,collapse,stats};
 })();

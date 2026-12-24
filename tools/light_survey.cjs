@@ -1,7 +1,7 @@
 // Read-only floor survey. Run with node tools/light_survey.cjs.
 'use strict';
-const c=require('./checks/plans.cjs');
-require('../game/cityinteriors3d.js');
+const {run}=require('./checks/replay.cjs').open(require('node:path').resolve(__dirname,'..'));
+const {c,CI3,FloorPlans,TIDE_T1}=run('({c:CITY3D,CI3,FloorPlans,TIDE_T1})');
 
 const results=new Map();
 function survey(name,p,lamps,depth=p.h){

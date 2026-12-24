@@ -33,14 +33,14 @@ function interiorCache(disposeBuilt){
     }
     return entry;
   }
-  function warm(scene,findBuilding){
+  function warm(findBuilding){
     const targets=[['bld-downtown-016',0],['marina-tod',0],['marina-tod',3],[TIDE_SITE.terminal.id,1]];
     for(const [id,level] of targets){
       if(cache.has(key(id,level))||CITYBREACH.ruined(id))continue;
       const b=findBuilding(id);
       const plan=CITYDAMAGE.roomPlan(FloorPlans.generate(b,level));
       const grid=interiorGrid(plan);
-      const built=CI3.build(scene,b,level,plan);
+      const built=CI3.build(b,plan);
       SceneSubmit.prewarmGpu(built.group);
       put(b,level,plan,built,grid);
     }

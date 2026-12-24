@@ -384,7 +384,7 @@ const CITYGAME = (function(){
   let preview=null,staged=null;
   const opened=new Set();
   const rooms=interiorCache(disposeBuilt);
-  api.warmLandmarks=()=>{if(api.ready)rooms.warm(scene,findBuilding);};
+  api.warmLandmarks=()=>{if(api.ready)rooms.warm(findBuilding);};
   api.invalidateRooms=rooms.invalidate;
   api.refreshStructure=(rec,level)=>{
     if(staged?.building===rec.b&&!staged.built)staged=null;
@@ -484,7 +484,7 @@ const CITYGAME = (function(){
         staged={building:b,plan:cached.plan,grid:cached.grid,advance:null,built:cached.built,warm:null,warmed:true};
       }else{
         const plan=CITYDAMAGE.roomPlan(FloorPlans.generate(b,b.streetLevel||0));
-        staged={building:b,plan,grid:null,advance:CI3.prepare(b,plan.level,plan),built:null,warm:null,warmed:false};
+        staged={building:b,plan,grid:null,advance:CI3.prepare(b,plan),built:null,warm:null,warmed:false};
       }
     }
     if(!staged.built && staged.advance)staged.built=staged.advance(finish);
@@ -878,7 +878,7 @@ const CITYGAME = (function(){
   }
 
   function showInterior(building, level, plan, grid, opts){
-    const built=CI3.build(scene,building,level,plan);
+    const built=CI3.build(building,plan);
     addInteriorGroup(building, level, plan, built);
     showOutdoorGroups(false);
     applyFloorState(building, level, plan, grid, built, opts);
@@ -922,7 +922,7 @@ const CITYGAME = (function(){
 
     api.mode = 'indoor';
     if(opts?.passage&&b.newBay){
-      const built=cached?.built||CI3.build(scene,b,lv,plan);
+      const built=cached?.built||CI3.build(b,plan);
       addInteriorGroup(b,lv,plan,built);
       setIndoorVisible(true);
       applyFloorState(b,lv,plan,grid,built,{walk:true});
@@ -963,7 +963,7 @@ const CITYGAME = (function(){
     const cached=rooms.take(b,to);
     const lower=cached?.plan||CITYDAMAGE.roomPlan(FloorPlans.generate(b,to));
     if(cached)CITYBREACH.applyRoom(lower);
-    const grid=cached?.grid||interiorGrid(lower),built=cached?.built||CI3.build(scene,b,to,lower);
+    const grid=cached?.grid||interiorGrid(lower),built=cached?.built||CI3.build(b,lower);
     addInteriorGroup(b,to,lower,built);
     applyFloorState(b,to,lower,grid,built,{walk:true});
     if(vent){rat.x=wx*TILE;rat.y=wz*TILE;}
@@ -1266,7 +1266,7 @@ const CITYGAME = (function(){
   };
 
   function prepareFloor(t){
-    const built=CI3.build(scene,current.building,t.to,t.plan);
+    const built=CI3.build(current.building,t.plan);
     addInteriorGroup(current.building,t.to,t.plan,built);
     t.built=built;
     return built;
@@ -1364,7 +1364,7 @@ const CITYGAME = (function(){
       let built;
       try{
         const plan=CITYDAMAGE.roomPlan(FloorPlans.generate(b,level));
-        built=CI3.build(scene,b,level,plan);
+        built=CI3.build(b,plan);
         built.group.traverse(collect);
       }finally{disposeBuilt(built);}
     }

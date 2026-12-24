@@ -27,7 +27,7 @@ const AirportSession=(()=>{
     clearPreview();
     const building=CITY3D.getBuilding(t.id);
     const plan=CITYDAMAGE.roomPlan(FloorPlans.generate(building,level));
-    const built=CI3.build(R3.scene,building,level,plan);
+    const built=CI3.build(building,plan);
     DamagedRooms.bind(plan,built);
     if(plan.sectionCuts)SectionView.terminal(plan.sectionCuts,true);
     const wrap=TIDE_FRAME.stage(R3.scene,built.group);
