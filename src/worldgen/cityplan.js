@@ -566,7 +566,7 @@ function createCityPlan(region, deeds, lotsSource, planning){
   var usedStyleSeeds = new Set();
   var entranceSet = new Set();
 
-  const {themeFor, makeStyle, registerFloors} =
+  const {themeFor, makeStyle, registerFloors, placeCore} =
     buildingPrograms({FLOOR_H,districtById,catalog,usedStyleSeeds,entranceSet});
   const failures=[],blocks=[],infill=[],infillOcc=new Int16Array(COLS*ROWS);
   infillOcc.fill(-1);
@@ -645,6 +645,7 @@ function createCityPlan(region, deeds, lotsSource, planning){
   const homeAddresses=new Set();
   const unnumbered=[];
   for(const b of allBuildings){
+    placeCore(b);
     if(b.kind!=='house'&&b.kind!=='apartment')continue;
     const match=b.name.match(/^(.+?)(?:街屋)?\s*(\d+)\s*号?$/);
     if(!match){unnumbered.push(b);continue;}
@@ -682,19 +683,6 @@ function createCityPlan(region, deeds, lotsSource, planning){
       Object.assign(b,{x0,x1,y0,y1,w,d,dir,district,cx:(x0+x1)/2,cy:(y0+y1)/2,
         footprint:[{x:x0,z:y0},{x:x1+1,z:y0},{x:x1+1,z:y1+1},{x:x0,z:y1+1}],
         entrance:{x:ex,y:ey,dir,wx:(ex+.5)*TILE,wz:(ey+.5)*TILE},path:span});
-      const thin=b.thin=b.airport||b.complex||b.w<16||b.d<18||b.floorCount===1;
-      const sy=thin?0:Math.max(1,Math.floor((d-1)/2)-4);
-      const sx=thin?(dir==='E'?0:w-2):1;
-      const ex0=thin?w-2-sx:w-3;
-      function shaft(gx,gy,width,depth){
-        const x=x0+gx+width/2,y=y0+gy+depth/2;
-        return {x,y,wx:x*TILE,wz:y*TILE,w:width,h:depth,gx,gy};
-      }
-      b.core=b.newBay?{elevator:shaft(37,25,3,2),stairs:shaft(42,23,3,4)}:
-        b.marina?{elevator:shaft(22,10,3,3),stairs:shaft(28,8,3,5)}:
-        b.airport?{elevator:shaft(20,9,3,3),stairs:shaft(30,7,3,5)}:
-        b.floorCount>1?{elevator:shaft(ex0,sy,2,2),stairs:shaft(sx,sy,2,Math.min(4,d-2))}:null;
-      b.elevator=b.core?.elevator||null;
       if(!b.fringe&&!b.infill)blocks.push({id:'lot-'+String(blocks.length+1).padStart(3,'0'),
         district,kind:b.kind,x0,y0,x1,y1,w,d,area:w*d,zone:'lot',buildingId:b.id});
       const index=(b.infill?infill:buildings).indexOf(b);

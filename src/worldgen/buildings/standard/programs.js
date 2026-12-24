@@ -234,19 +234,6 @@ function buildingPrograms({FLOOR_H,districtById,catalog,usedStyleSeeds,entranceS
     b.complex=b.kind==='mall' && (b.marina || b.district==='downtown' ||
       b.district==='sail-city' && b.use==='mall' && b.floorCount>=5);
     b.floors=makeFloors(b,b.floorCount,b.kind,b.use);
-    // 楼层平面和建筑资料都以井道中心定位。单层街铺没有虚构的电梯或楼梯。
-    var thin=b.infill || b.complex || b.w<8 || b.d<8;
-    var size=thin && !b.complex?1:2;
-    var top=thin?0:Math.max(1,Math.min(b.d-5,Math.floor(b.d/2)-3));
-    function coreAt(gx){
-      var x=b.x0+gx+size/2,y=b.y0+top+size/2;
-      return {x:x,y:y,wx:x*TILE,wz:y*TILE,w:size,h:size,gx:gx,gy:top};
-    }
-    b.core=b.floorCount>1?{
-      elevator:coreAt(thin?0:b.w-3),
-      stairs:coreAt(thin?b.w-size:1)
-    }:null;
-    b.elevator=b.core && b.core.elevator;
     b.floors.forEach(function (f) {
       f.height=FLOOR_H; f.y=f.level*FLOOR_H; f.buildingId=b.id; f.buildingName=b.name;
     });
@@ -254,6 +241,25 @@ function buildingPrograms({FLOOR_H,districtById,catalog,usedStyleSeeds,entranceS
     e.wx=(e.x+.5)*TILE;e.wz=(e.y+.5)*TILE;
     entranceSet.add(e.x+','+e.y);
   }
-  return {themeFor,makeStyle,registerFloors};
+  // 地块定址之后只布置一次井道。普通楼最多两层时靠楼梯往返，专属建筑按自己的图纸。
+  function placeCore(b){
+    const {w,d,x0,y0,dir}=b;
+    const thin=b.thin=b.airport||b.complex||w<16||d<18||b.floorCount===1;
+    function shaft(gx,gy,width,depth){
+      const x=x0+gx+width/2,y=y0+gy+depth/2;
+      return {x,y,wx:x*TILE,wz:y*TILE,w:width,h:depth,gx,gy};
+    }
+    if(b.production==='special'){
+      const {stairs,elevator}=b.shafts;
+      b.core={stairs:shaft(...stairs),elevator:shaft(...elevator)};
+    }else if(b.floorCount>1){
+      const sy=thin?0:Math.max(1,Math.floor((d-1)/2)-4);
+      const sx=thin?(dir==='E'?0:w-2):1;
+      b.core={stairs:shaft(sx,sy,2,Math.min(4,d-2)),
+        elevator:b.floorCount>2?shaft(thin?w-2-sx:w-3,sy,2,2):null};
+    }else b.core=null;
+    b.elevator=b.core?.elevator||null;
+  }
+  return {themeFor,makeStyle,registerFloors,placeCore};
 }
 if(typeof module!=='undefined')module.exports=buildingPrograms;

@@ -4,6 +4,7 @@ function newBayDefinition(FLOOR_H, makeStyle, registerFloors){
     x0:585,y0:203,x1:653,y1:238,w:69,d:36,streetLevel:2,floorCount:7,
     floorHeight:FLOOR_H,height:5*FLOOR_H,baseY:0,landmark:true,entrance:{x:624,y:202,dir:'N'}};
   bay.style={...makeStyle(bay,bay.kind,bay.district,710),facade:'stone'};
+  bay.shafts={stairs:[42,23,3,4],elevator:[37,25,3,2]};
   registerFloors(bay,'special','newBay');
   const tenants=[
     ['B2','retail','海风超市'],

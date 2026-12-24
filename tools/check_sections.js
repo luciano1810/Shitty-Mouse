@@ -206,6 +206,26 @@
   ranges.forEach((a,i)=>assert.deepEqual(a.attr.array.slice(a.first===0?16:0,a.first===0?32:16),other[i]));
   CITYGAME.leaveBuilding();
 
+  // 临街薄墙小楼与分隔户型都须从实体楼梯折返，不可依赖隐藏的电梯传送。
+  for(const thin of [true,false]){
+    const home=CITY3D.allBuildings.find(q=>q.thin===thin&&q.kind==='house'&&q.floorCount===2);
+    assert.ok(CITYGAME.enterBuilding(home.id,0),home.name);
+    for(const dir of [1,-1]){
+      const {plan, built}=CITYGAME.current(),s=plan.flight;
+      assert.ok(!CITYGAME.elevatorRig()&&!built.group.getObjectByName('ci3:lift-shell')&&
+        !CITYACT.indoorRecs().some(r=>r.type==='elevatorButton')&&!CITYGAME.useLift(),home.name);
+      Object.assign(rat,{x:(s.x-dir*s.mid)*TILE,y:(s.front+.022)*TILE,ang:-Math.PI/2,vx:0,vy:-2*TILE});
+      const walk=(x,y)=>CITYGAME.moveVertical(.02,{x,y});
+      walk(0,-1);
+      assert.ok(CITYGAME.onStairs(),'楼梯入口 '+home.name);
+      for(let i=0;i<200&&rat.y/TILE>s.turn-.32;i++)walk(0,-1);
+      for(let i=0;i<80&&dir*(rat.x/TILE-s.x)<s.mid;i++)walk(dir,0);
+      for(let i=0;i<200&&CITYGAME.onStairs();i++)walk(0,1);
+      assert.ok(!CITYGAME.onStairs()&&G.inBuilding.level===(dir===1?1:0),'楼梯折返 '+home.name);
+    }
+    CITYGAME.leaveBuilding();
+  }
+
   const ledger=Ledger.create(),asset={b:{w:10,d:10,floorCount:4},structure:{ratio:.25}};
   const charge=(key,kind)=>Ledger.charge(ledger,key,kind,asset,...VALUATION3.quote(key,kind,asset));
   assert.deepEqual([charge('wallsBroken','wall'),charge('broken','section'),charge('broken','section'),

@@ -241,7 +241,7 @@ const FloorPlans=(()=>{
   });
   function standardLayout(plan,building,rec,rng){
     plan.kit=rec.publicKit||floorKit(plan,building.complex);
-    if(building.thin||building.complex||plan.w<8||plan.h<8||building.floorCount===1){
+    if(building.thin){
       planOpenRoom(plan,building,rng);
     }else{
       buildLayout(plan,building,rec,rng);
@@ -302,29 +302,6 @@ const FloorPlans=(()=>{
       meta: {}
     };
 
-    if (w < 3 || h < 3){
-      /* 极端小的 footprint：至少保证外层 '#'、可走中心、电梯与楼梯。
-         正常城市不会走到这里，但接口不能抛错。 */
-      plan.grid = newGrid(Math.max(1, w), Math.max(1, h), floorChar);
-      const cx = Math.max(0, Math.floor(w / 2));
-      const cy = Math.max(0, Math.floor(h / 2));
-      plan.elevator = {
-        x: bb.x0 + cx + 0.5, y: bb.y0 + cy + 0.5,
-        wx: (bb.x0 + cx + 0.5) * CELL, wz: (bb.y0 + cy + 0.5) * CELL,
-        gx: cx, gy: cy, w: 1, h: 1, front: 'S'
-      };
-      plan.stairs = {
-        x: bb.x0 + cx + 0.5, y: bb.y0 + Math.min(h - 1, cy + 1) + 0.5,
-        wx: (bb.x0 + cx + 0.5) * CELL, wz: (bb.y0 + Math.min(h - 1, cy + 1) + 0.5) * CELL,
-        gx: cx, gy: Math.min(h - 1, cy + 1), w: 1, h: 1
-      };
-      plan.spawn = { x: (bb.x0 + cx + 0.5) * CELL, y: (bb.y0 + cy + 0.5) * CELL,
-        gx: cx, gy: cy };
-      plan.meta = { seed: seed, openPlan: true, kinds: 2, coverage: 1 };
-      count++;
-      PLAN_CACHE.set(cacheKey, plan);
-      return plan;
-    }
     layouts.get(id)(plan,building,rec,rng);
     if(plan.kit)fitActivities(plan);
     if(!building.airport)finishPlan(plan);
@@ -351,6 +328,22 @@ const FloorPlans=(()=>{
     if(obj.solid)for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)p.grid[j][i]='X';
     return obj;
   }
+  function installCore(plan,b){
+    if(!b.core)return;
+    for(const kind of ['elevator','stairs']){
+      const q=b.core[kind];
+      if(!q)continue;
+      plan[kind]={...q,front:'S',name:kind.toUpperCase()};
+      const attrs={core:true};
+      if(!plan.meta.thinWalls)attrs.seed=kind==='stairs'?2:1;
+      fitRoom(plan,kind,q.gx,q.gy,q.w,q.h,attrs);
+    }
+  }
+  function entranceCell(plan){
+    if(plan.exit)return plan.exit;
+    const q=plan.elevator||plan.stairs;
+    return {gx:q.gx,gy:q.gy+q.h};
+  }
   function openRoom(p,b){
     const {w,h}=p, mall=b.complex;
     const ent=p.entrance=entranceInfo(p,b);
@@ -362,14 +355,7 @@ const FloorPlans=(()=>{
     const n=b.core?.stairs?.w||2;
     const front=b.core?b.core.stairs.gy+b.core.stairs.h:Math.floor(h/2);
     p._corridor={y0:front,y1:Math.min(h-1,front+1),walkY:front,walkY2:Math.min(h-1,front+1)};
-    if(b.floorCount>1 || !b.floorCount){
-      for(const kind of ['elevator','stairs']){
-        const q=b.core?.[kind]||{gx:kind==='stairs'?w-n:0,gy:0,w:n,h:kind==='stairs'?Math.min(4,h-2):2};
-        const x=p.x0+q.gx+q.w/2,y=p.y0+q.gy+q.h/2;
-        p[kind]={...q,x,y,wx:x*CELL,wz:y*CELL,front:'S',name:kind.toUpperCase()};
-        fitRoom(p,kind,q.gx,q.gy,q.w,q.h,{core:true});
-      }
-    }
+    installCore(p,b);
     return {ent,dx,dy,front,n};
   }
   function planOpenRoom(p,b,rng){
@@ -387,7 +373,7 @@ const FloorPlans=(()=>{
         y>=q.gy+q.h && y<=q.gy+q.h+1);
       if(vestibule||shaft)return true;
       if(mall)return false;
-      // 一条两米主通道连接两座井道，过厅与主通道相接，避免十字网格切碎房间。
+      // 过厅通过两米宽的主通道连接实际存在的楼梯或电梯。
       const transverse=p.stairs?front:my;
       if(p.stairs && (y===front || y===front+1) && x>0 && x<w-1)return true;
       if(!p.level){
@@ -1145,9 +1131,9 @@ const FloorPlans=(()=>{
     const main=furnishing(p,publicArea,rng),all=furnishing(p,whole,rng);
     const left=rng()<.5?0:1;
     const style=(p.seed>>>8)%3;
-    const arrival=p.exit || (p.elevator && {gx:p.elevator.gx,gy:p.elevator.gy+p.elevator.h});
-    const entry=arrival?clamp((arrival.gy-margin)/Math.max(1,whole.h-1),0,1):1;
-    const receive=arrival?clamp((arrival.gx-margin)/Math.max(1,whole.w-1),0,1):left;
+    const arrival=entranceCell(p);
+    const entry=clamp((arrival.gy-margin)/Math.max(1,whole.h-1),0,1);
+    const receive=clamp((arrival.gx-margin)/Math.max(1,whole.w-1),0,1);
     for(const bath of features)if(bath.kind==='bath')furnishing(p,bath,rng).bathroom();
     if((program==='retail'||program==='restaurant')&&fitHaijiao(p,main))return;
     if(program==='apartment'||program==='hotel'||program==='medical'){
@@ -1186,7 +1172,7 @@ const FloorPlans=(()=>{
         main.waiting(.5,1,true);main.put('locker',1-receive,0);
       }else if(hotel){
         // 客房层只在电梯厅一侧设等候区，房门之间不摆成排沙发。
-        const liftSide=p.elevator?.gx<w/2?0:1;
+        const liftSide=(p.elevator||p.stairs)?.gx<w/2?0:1;
         main.waiting(liftSide,.5);
         if(publicArea.w>=14)main.seating(1-liftSide,.5);
       }else{
@@ -1310,7 +1296,7 @@ const FloorPlans=(()=>{
     const hotel=p.kind==='hotel'||p.use==='hotel';
     const clinic=p.kind==='hospital'||p.use==='clinic'||p.use==='health';
     const school=p.kind==='school',residential=p.kind==='apartment';
-    const side=door.side==='W'?0:door.side==='E'?1:Number(p.elevator?.gx>=p.w/2);
+    const side=door.side==='W'?0:door.side==='E'?1:Number((p.elevator||p.stairs)?.gx>=p.w/2);
     const positions=[];
     const wide=area.w>=15?3:2;
     for(let y=area.y+1;y<area.y+area.h-1;y++)for(let x=area.x;x+wide<area.x+area.w;x++){
@@ -1372,7 +1358,7 @@ const FloorPlans=(()=>{
         if(!large || !room.seating(u,1-front,true))room.seating(u,1-front);
       }
       if(large){
-        const liftSide=p.elevator?.gx<p.w/2?0:1;
+        const liftSide=(p.elevator||p.stairs)?.gx<p.w/2?0:1;
         room.waiting(liftSide,.5);
         if(p.work){
           room.conference(.5,1-front,false);
@@ -1573,7 +1559,7 @@ const FloorPlans=(()=>{
       const gx=k.gx,gy=k.gy+k.h;
       k.approach={gx,gy,x:k.wx,y:(p.y0+gy+.5)*CELL};
     }
-    const origin=p.exit || p.elevator?.approach;
+    const origin=p.exit || (p.elevator||p.stairs).approach;
     p.spawn={gx:origin.gx,gy:origin.gy,x:origin.wx??origin.x,y:origin.wz??origin.y};
     const kinds=Array.from(new Set(p.objs.map(o=>o.kind))).sort();
     Object.assign(p.meta,{kinds:kinds.length,kindList:kinds,objects:p.objs.length,
@@ -1587,10 +1573,8 @@ const FloorPlans=(()=>{
     const ent = entranceInfo(plan, building);
     plan.entrance = ent;
 
-    // 两座井道分居走廊两端，门前通道正对东西入口，中央通道贯通南北。
-    const cy0=building.core?.stairs?.gy ?? clamp(Math.floor(h/2)-4,1,h-7);
-    // 两跑楼梯比电梯多用两米，门外并排留出两米通行带。
-    const stairH=building.core?.stairs?.h??4;
+    // 折返楼梯前留出两米通行带。没有电梯的一侧照常安排房门和家具。
+    const {gy:cy0,h:stairH}=building.core.stairs;
     const corridorBottom = Math.min(h - 2, cy0 + stairH + 1);
     plan._corridor = {
       y0: cy0, y1: corridorBottom,
@@ -1602,37 +1586,7 @@ const FloorPlans=(()=>{
       for (let x = 1; x <= w - 2; x++) g[y][x] = 'c';
     }
 
-    const ew=2,sh=2,stairW=2;
-    const ex=building.core?.elevator?.gx ?? w-3,sx=building.core?.stairs?.gx ?? 1,ey=cy0,sy=cy0;
-    plan._core={ex,ey};
-
-    for (let y = ey; y < ey + sh; y++)
-      for (let x = ex; x < ex + ew; x++) if (g[y] && g[y][x] !== undefined) g[y][x] = 'c';
-    for (let y = sy; y < sy + stairH; y++)
-      for (let x = sx; x < sx + stairW; x++) if (g[y] && g[y][x] !== undefined) g[y][x] = 'c';
-
-    plan.elevator = {
-      x: plan.x0 + ex + ew / 2, y: plan.y0 + ey + sh / 2,
-      wx: (plan.x0 + ex + ew / 2) * CELL, wz: (plan.y0 + ey + sh / 2) * CELL,
-      gx: ex, gy: ey, w: ew, h: sh, front: 'S',
-      name: 'ELEVATOR'
-    };
-    plan.stairs = {
-      x: plan.x0 + sx + stairW / 2, y: plan.y0 + sy + stairH / 2,
-      wx: (plan.x0 + sx + stairW / 2) * CELL, wz: (plan.y0 + sy + stairH / 2) * CELL,
-      gx: sx, gy: sy, w: stairW, h: stairH
-    };
-    const coreMinX = Math.min(ex, sx) - 1;
-    const coreMaxX = Math.max(ex + ew, sx + stairW) + 1;
-    plan._coreRect = { x: coreMinX, y: ey - 1, w: coreMaxX - coreMinX, h: stairH + 3 };
-    plan.objs.push({
-      kind: 'elevator', x: plan.x0 + ex, y: plan.y0 + ey, w: ew, h: sh,
-      floor: plan.level, solid: true, core: true, seed: 1
-    });
-    plan.objs.push({
-      kind: 'stairs', x: plan.x0 + sx, y: plan.y0 + sy, w: stairW, h: stairH,
-      floor: plan.level, solid: true, core: true, seed: 2
-    });
+    installCore(plan,building);
 
     /* 南/北房间：仅住宅化 program；开敞 program 用家具岛和局部房间。 */
     plan._rooms = [];plan._featureRooms=[];
@@ -1652,7 +1606,8 @@ const FloorPlans=(()=>{
       for (let y = 2; y <= h - 3; y += 6){
         for (let x = 3; x <= w - 4; x += 5){
           if (Math.abs(y - cy0) <= 2) continue;
-          if (x >= ex - 2 && x <= ex + 4 && y >= ey - 1 && y <= ey + sh + 1) continue;
+          const e=plan.elevator;
+          if (e&&x>=e.gx-2&&x<=e.gx+e.w+2&&y>=e.gy-1&&y<=e.gy+e.h+1)continue;
           if (g[y][x] === '.') g[y][x] = '#';
         }
       }
@@ -1780,7 +1735,7 @@ const FloorPlans=(()=>{
       const wetW=wet?(b-a+1>=14?4:3):0;
       const end=wet?b-wetW-1:b;
       const lo=side==='N'?Math.max(a+1,plan.stairs.gx+plan.stairs.w):a+1;
-      const hi=side==='N'?Math.min(end-2,plan.elevator.gx-2):end-2;
+      const hi=side==='N'&&plan.elevator?Math.min(end-2,plan.elevator.gx-2):end-2;
       if(lo>hi)continue;
       let doorX=clamp(Math.round((a+end-1)/2)+ri(rng,-1,1),lo,hi);
       if(plan.program==='hotel'){
@@ -1796,7 +1751,7 @@ const FloorPlans=(()=>{
       innerDoor(plan,doorX,wallY,'h',2,side);
       if(wet){
         for(let y=top;y<=bot;y++)g[y][end+1]='#';
-        const wetDoor=Math.min(end+3,side==='N'?plan.elevator.gx-1:b);
+        const wetDoor=Math.min(end+3,side==='N'&&plan.elevator?plan.elevator.gx-1:b);
         innerDoor(plan,wetDoor,wallY,'h',1,'bath');
         plan._featureRooms.push({x:end+2,y:top,w:wetW,h:depth,kind:'bath',feature:true,side});
       }
@@ -1853,7 +1808,7 @@ const FloorPlans=(()=>{
         // 北排的门只能朝向两井道之间的开间。
         const span=rw>=5?2:1;
         const lo=top?Math.max(x,plan.stairs.gx+plan.stairs.w):x;
-        const hi=top?Math.min(x+rw-span,plan.elevator.gx-span):x+rw-span;
+        const hi=top&&plan.elevator?Math.min(x+rw-span,plan.elevator.gx-span):x+rw-span;
         if(lo>hi)continue;
         const doorX=clamp(x+Math.floor((rw-span)/2),lo,hi);
         for(let i=rect.x;i<rect.x+rect.w;i++)g[wallY][i]='#';
@@ -1975,7 +1930,7 @@ const FloorPlans=(()=>{
     const pitch=w+2, open=new Uint8Array(pitch*(h+2));
     const queue=new Int32Array(w*h),seen=new Uint8Array(open.length);
     const cell=(x,y)=>x+1+(y+1)*pitch;
-    const origin=plan.exit||{gx:plan.elevator.gx,gy:plan.elevator.gy+plan.elevator.h};
+    const origin=entranceCell(plan);
     const start=cell(origin.gx,origin.gy);
     let free=0;
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -2341,7 +2296,7 @@ const FloorPlans=(()=>{
     // 家具与通行网格在同一笔布局提交里更新。缓存只保留楼层数据，不持有寻路工作区。
     delete p._place;delete p._group;
     const core=q=>({x:q.gx,y:q.gy,w:q.w,h:q.h});
-    p.meta.core=p.elevator?{elevator:core(p.elevator),stairs:core(p.stairs)}:null;
+    p.meta.core=p.stairs?{elevator:p.elevator&&core(p.elevator),stairs:core(p.stairs)}:null;
     p.rooms=[...(p._rooms||[]),...(p._featureRooms||[]).filter(r=>r.feature)];
     p.meta.roomCount=p.rooms.length;
     p.meta.openPlan=!p.rooms.length;

@@ -273,8 +273,11 @@ for(const b of c.allBuildings){
     if(a.count<a.total*.945)access.push([name,a.count,a.total,mode,p.w,p.h]);
     check(a.has(p.spawn.gx,p.spawn.gy),'spawn',name,p.spawn);
     if(lv===(b.streetLevel||0))check(p.exit&&a.has(p.exit.gx,p.exit.gy),'exit',name,p.exit);
+    const lift=b.production==='special'||b.floorCount>2;
+    check(!!b.elevator===lift&&!!p.elevator===lift&&!!p.stairs===(b.floorCount>1),'vertical access',name);
+    if(!lift)check(!p.objs.some(o=>o.kind==='elevator'||o.kind==='elevatorButton'),'phantom elevator',name);
     if(b.floorCount>1){
-      for(const q of ['stairs','elevator']){
+      for(const q of lift?['stairs','elevator']:['stairs']){
         city.landings++;
         const k=p[q],source=b.core[q];
         check(k&&k.w===source.w&&k.h===source.h&&k.x===source.x&&k.y===source.y,'alignment',name,q);
