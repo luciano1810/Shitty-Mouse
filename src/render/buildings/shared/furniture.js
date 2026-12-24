@@ -2,11 +2,11 @@ function roomFurniture({Batch,finishBatch},OldFixtures,CONTACT3,{dedicated,build
   const matrix=new THREE.Matrix4();
   const streetModels={car:'parkedcar',bench:'bench',crate:'crate'};
   const furnitureTemplates=new Map();
-  function furnitureTemplate(kind,w,h,streetModel){
-    const key=(streetModel?'street:'+streetModel:kind)+'|'+w+'|'+h;
+  function furnitureTemplate(kind,w,h,streetModel,retail=false){
+    const key=(retail?'retail:':'')+(streetModel?'street:'+streetModel:kind)+'|'+w+'|'+h;
     let template=furnitureTemplates.get(key);
     if(!template){
-      template=OldFixtures.template(streetModel||kind,w,h,!!streetModel);
+      template=OldFixtures.template(streetModel||kind,w,h,!!streetModel,retail);
       template.updateMatrixWorld(true);
       furnitureTemplates.set(key,template);
     }
@@ -34,7 +34,8 @@ function roomFurniture({Batch,finishBatch},OldFixtures,CONTACT3,{dedicated,build
       const w = Math.max(1, o.w || 1), h = Math.max(1, o.h || 1);
       const streetModel=streetModels[o.kind],kind=o.kind==='planter'?'plantbig':o.kind;
       if(!dedicated(o) && (streetModel || OldFixtures.has(kind))){
-        const template=furnitureTemplate(kind,w,h,streetModel);
+        const retail=plan.program==='retail'&&kind==='shelf'&&!Tide.prefs.classicModels;
+        const template=furnitureTemplate(kind,w,h,streetModel,retail);
         const x=o.seatX??o.centerX??o.x+w/2,z=o.seatZ??o.centerZ??o.y+h/2;
         const model=template.userData.bake.collider;
         OldFixtures.placeEmitter(o,model,x,z);
@@ -59,27 +60,18 @@ function roomFurniture({Batch,finishBatch},OldFixtures,CONTACT3,{dedicated,build
       group.add(own);
       yield;
     }
-    let instStepT=performance.now();
-    for (const [template, items] of used){
-      template.traverse(obj => {
-        if (!obj.isMesh || !obj.geometry) return;
-        const im = new THREE.InstancedMesh(obj.geometry, obj.material, items.length);
-        for (let i = 0; i < items.length; i++){
-          const it = items[i];
-          if(it.o.flip)matrix.makeRotationY(Math.PI).setPosition(it.x,0,it.z);
-          else matrix.makeTranslation(it.x,0,it.z);
-          matrix.multiply(obj.matrixWorld);
-          im.setMatrixAt(i, matrix);
-          CITYPARTS.bind(it.o,im.instanceMatrix,i*16,i*16+16,null,obj.geometry);
+    const instances=new FixtureInstances();
+    for(const [template,items] of used){
+      template.traverse(obj=>{
+        if(!obj.isMesh)return;
+        for(const {o,x,z} of items){
+          if(o.flip)matrix.makeRotationY(Math.PI).setPosition(x,0,z);
+          else matrix.makeTranslation(x,0,z);
+          instances.add(obj,o,matrix.multiply(obj.matrixWorld));
         }
-        im.instanceMatrix.needsUpdate = true;
-        im.castShadow=obj.castShadow;
-        im.receiveShadow=obj.receiveShadow;
-        im.frustumCulled = false;
-        group.add(im);
       });
-      if (performance.now() - instStepT >= 2.5){ yield; instStepT = performance.now(); }
     }
+    yield* instances.build(group);
     for(const o of plan.objs)if(o.fragments?.length){
       o.roomBounds=CONTACT3.bounds(o);
       if(o.dent)CITYPARTS.deform(o,o.dent,1-o.hp/o.maxHp,true);

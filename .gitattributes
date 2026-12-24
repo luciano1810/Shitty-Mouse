@@ -4,3 +4,5 @@
 *.dll binary
 *.so binary
 *.gz binary
+
+*.glb binary

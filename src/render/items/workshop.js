@@ -259,6 +259,19 @@ function propWorkshop(CONTACT3){
       arr.push({ fin: fk, start: startV, count: pa.count, index:firstIndex, length:bucket.indices.length-firstIndex });
     }
   };
+  const proxy=new THREE.Matrix4();
+  Bake.prototype.model=function(id,x,y,z,yaw,sx,sy,sz){
+    const mesh=MarketModels.mesh(id);
+    mesh.position.set(this.ox+x,this.oy+y,this.oz+z);
+    mesh.rotation.y=yaw;
+    mesh.scale.set(sx,sy,sz);
+    mesh.updateMatrix();
+    for(const [u,v,w,a,b,c] of MarketModels.model(id).boxes){
+      proxy.makeScale(a,b,c).setPosition(u,v,w).premultiply(mesh.matrix);
+      CONTACT3.capture(this._cur||this.collider,proxy);
+    }
+    (this.models??=[]).push(mesh);
+  };
   Bake.prototype.addGlow = function(x, y, z, color, size){
     this.glow.push({ x: x, y: y, z: z, c: color, s: size || 2.2 });
   };
@@ -338,6 +351,7 @@ function propWorkshop(CONTACT3){
     group.userData.ranges = this.ranges;
     group.userData.hiddenRanges = new Map();
     group.userData.bake = this;
+    if(this.models)group.add(...this.models);
     for (const k in FIN){
       const b = this.b[k];
       if (!b.pos.length) continue;

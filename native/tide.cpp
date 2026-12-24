@@ -153,7 +153,7 @@ class Scene {
     Table<Item> items;
     Table<Ref<Shader>> shaders;
     String source;
-    std::vector<float> positions,uv,rgb,normals,params,holes,matrices,colors,fades,queue,planes,pose_data;
+    std::vector<float> positions,uv,rgb,normals,tangents,params,holes,matrices,colors,fades,queue,planes,pose_data;
     std::vector<uint16_t> narrow,joints;
     std::vector<uint32_t> wide;
     std::vector<uint8_t> pixels,weights;
@@ -206,7 +206,7 @@ class Scene {
         if(flags&64)pre+="#define TIDE_COAT\n";
         if(flags&128)pre+="#define TIDE_RIM\n";
         if(spec)pre+="#define TIDE_FAMILY "+String::num_int64(spec-1)+"\n";
-        if(spec==25)pre+="#define TIDE_MIXED\n";
+        if(spec==26)pre+="#define TIDE_ATLAS\n";
         s->set_code(pre+source);
         return s;
     }
@@ -217,14 +217,16 @@ class Scene {
     static int specialise(int flags,const float *u){
         const float family=u[11];
         const int f=int(std::lround(family));
-        const bool known=f>=0&&f<=24&&float(f)==family;
+        const bool known=f>=0&&f<=25&&float(f)==family;
         const bool unlit=u[16]>.5f;
         const bool is_ocean=known&&f==19;
         const bool discard=u[10]>0.f||u[38]>.5f||!known||f==15||is_ocean;
         const bool coat=!unlit&&(!known||f==2||f==3||f==4||f==8||f==13||f==22||f==24);
         const bool toon=!unlit&&!is_ocean;
         const int low=(flags&31)|(discard?32:0)|(coat?64:0)|(toon?256:0);
-        return is_ocean?(low|(20<<9)):low;
+        // Only baked assets require a tangent frame. Other props keep the
+        // shared shader without an extra vertex stream.
+        return is_ocean||f==25 ? low|((f+1)<<9) : low;
     }
 public:
 #ifndef TIDE_PORTABLE
@@ -302,6 +304,11 @@ public:
             PackedVector3Array nor;nor.resize(n);
             memcpy(nor.ptrw(),normals.data(),sizeof(float)*n*3);
             arrays[Mesh::ARRAY_NORMAL]=nor;
+        }
+        if(a.copy(14,tangents)&&tangents.size()==size_t(n)*4){
+            PackedFloat32Array basis;basis.resize(n*4);
+            memcpy(basis.ptrw(),tangents.data(),sizeof(float)*n*4);
+            arrays[Mesh::ARRAY_TANGENT]=basis;
         }
         if(has_uv){
             PackedVector2Array coord;coord.resize(n);
@@ -428,25 +435,37 @@ public:
         const int id=a.num(1),w=a.num(2),h=a.num(3),ink=a.num(4);
         const bool flip=a.num(5)!=0;
         if(w<1||h<1||w>8192||h>8192)return;
-        PackedByteArray data;data.resize(4*w*h);
-        auto *p=data.ptrw();
-#ifndef TIDE_PORTABLE
-        if(ink>0){
-            if(!painter.rgba(ink,p,w,h,flip))return;
-        }else
-#endif
-        {
+        Ref<Image> img;
+        if(a.num(6)>0){
+            // The baker writes top-left RGBA8 PNGs. Keep normal, roughness and
+            // occlusion linear; the shader decodes only the albedo sampler.
             if(!a.copy(4,pixels))return;
-            const int stride=int(pixels.size())/(w*h);
-            if(stride<1||stride>4)return;
-            if(!flip&&stride==4)memcpy(p,pixels.data(),w*h*4);
-            else for(int y=0;y<h;y++)for(int x=0;x<w;x++){
-                int j=((flip?h-y-1:y)*w+x)*stride,i=(y*w+x)*4;
-                p[i]=pixels[j];p[i+1]=pixels[j+(stride>1)];p[i+2]=pixels[j+(stride>2?2:0)];
-                p[i+3]=stride>3?pixels[j+3]:255;
+            PackedByteArray png;png.resize(pixels.size());
+            memcpy(png.ptrw(),pixels.data(),pixels.size());
+            img.instantiate();
+            if(img->load_png_from_buffer(png)!=OK)return;
+            if(img->get_format()!=Image::FORMAT_RGBA8)img->convert(Image::FORMAT_RGBA8);
+        }else{
+            PackedByteArray data;data.resize(4*w*h);
+            auto *p=data.ptrw();
+#ifndef TIDE_PORTABLE
+            if(ink>0){
+                if(!painter.rgba(ink,p,w,h,flip))return;
+            }else
+#endif
+            {
+                if(!a.copy(4,pixels))return;
+                const int stride=int(pixels.size())/(w*h);
+                if(stride<1||stride>4)return;
+                if(!flip&&stride==4)memcpy(p,pixels.data(),w*h*4);
+                else for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+                    int j=((flip?h-y-1:y)*w+x)*stride,i=(y*w+x)*4;
+                    p[i]=pixels[j];p[i+1]=pixels[j+(stride>1)];p[i+2]=pixels[j+(stride>2?2:0)];
+                    p[i+3]=stride>3?pixels[j+3]:255;
+                }
             }
+            img=Image::create_from_data(w,h,false,Image::FORMAT_RGBA8,data);
         }
-        auto img=Image::create_from_data(w,h,false,Image::FORMAT_RGBA8,data);
         const bool mip=(ink>0||a.num(7)>0)&&w*h>=1024;
         if(mip)img->generate_mipmaps();
         auto &e=images[id];e.seen=epoch;

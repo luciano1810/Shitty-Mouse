@@ -11,9 +11,10 @@ function surfaceUpload(gpu,world){
     if(a.version!==t.version||a.last<gpu.frame-gpu.clean){
       const t0=gpu.nowCamera?performance.now():0;
       const canvas=portableInk && img.getContext;
-      const data=canvas?img.getContext('2d').getImageData(0,0,img.width,img.height).data:img.data||img.ink;
+      const data=canvas?img.getContext('2d').getImageData(0,0,img.width,img.height).data:img.png||img.data||img.ink;
       if(!data)return 0;
-      __bridge(3,a.id,img.width,img.height,data,+t.flipY,+(t.encoding===THREE.sRGBEncoding),canvas||(t.isDataTexture||t.isCanvasTexture)&&t.generateMipmaps?1:0);
+      const mip=canvas||(img.png||t.isDataTexture||t.isCanvasTexture)&&t.generateMipmaps;
+      __bridge(3,a.id,img.width,img.height,data,+t.flipY,+!!img.png,+!!mip);
       a.version=t.version;
       if(t._releaseCanvas&&releaseInk(img))t._released=true;
       if(t0)gpu.coldUploadMs+=performance.now()-t0;
@@ -56,7 +57,7 @@ function surfaceUpload(gpu,world){
     // Atlas and emission are mutually exclusive, floor codes stay unfiltered.
     const detail=((type>0&&type<=13)||type===24||type===23||type===21)&&!m.emissiveMap;
     const map=m.map||un.uMap?.value,tex=texture(map),floor=texture(core?.plan?.tex);
-    const emit=texture(type===19?m.normalMap:detail?SURFACE3.detail():m.emissiveMap);
+    const emit=texture(type===19?m.normalMap:detail?SURFACE3.detail():core?.packed||m.emissiveMap);
     const c=m.color||un.uColor?.value||white,glow=m.emissive||black;
     const u=knobs;
     u.fill(0);
@@ -67,6 +68,11 @@ function surfaceUpload(gpu,world){
     u[16]=+(m.isMeshBasicMaterial||m.isSpriteMaterial||m.isLineBasicMaterial||m.isPointsMaterial||m.isShaderMaterial||false);
     u[17]=+(vertex||extra);u[18]=+(map?.encoding===THREE.sRGBEncoding);u[19]=+(core?.local??!core);
     if(detail)u[20]=1;
+    if(core?.packed){
+      // 图集的第二张图为线性法线 XY、粗糙度和遮蔽。表面编号与 UV 分离。
+      u[20]=2;
+      u[24]=core.normal;u[25]=core.rough;u[26]=core.ao;
+    }
     if(feather)u[21]=1;
     if(un.halfArc){u[20]=un.progress.value;u[21]=un.phase.value;u[22]=un.halfArc.value;u[23]=un.suction.value;}
     if(type===18)u[3]=.64;
@@ -121,7 +127,7 @@ function surfaceUpload(gpu,world){
       entry.flags=flags;entry.prev.set(u);entry.holes=cut?holes.slice():holes;
     }
     if(Tide.frameFinishes)Tide.frameFinishes[type]=(Tide.frameFinishes[type]||0)+1;
-    if(!Tide.frameFinishes&&!m.uniforms&&!mask&&type!==19&&m.sewerSurface!=='water'&&!m.tideSurface?.plan){
+    if(!Tide.frameFinishes&&!m.uniforms&&!mask&&type!==19&&m.sewerSurface!=='water'&&!core?.plan&&!core?.packed){
       entry.fast=true;
       entry.mv=m.version||0;entry.tv=m.map?m.map.version:-1;entry.ev=m.emissiveMap?m.emissiveMap.version:-1;
       entry.rdc=road?world.roads.count:0;
@@ -137,6 +143,7 @@ function surfaceUpload(gpu,world){
     texture(m.emissiveMap);
     texture(m.normalMap);
     texture(m.tideSurface?.plan?.tex);
+    texture(m.tideSurface?.packed);
   }
   return {texture,material,warm};
 }

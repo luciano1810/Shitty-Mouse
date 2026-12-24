@@ -11,7 +11,7 @@ function shaderPipelines(texture){
       [3,1,0,0],[7,1,0,0],
       [4,1,0,0],[4,8,0,0],[4,15,0,0],[4,1,0,.5],[4,8,0,.5],
       [5,1,0,0],[5,8,0,0],[5,15,0,0],[5,1,0,.5],[5,8,0,.5],
-      [0,19,0,0],[16,19,0,0],
+      [0,19,0,0],[16,19,0,0],[0,25,0,0],
       [0,0,1,0],[0,0,1,.5],[1,0,1,0],[1,0,1,.5],[3,0,1,0],[4,0,1,0],[4,0,1,.5],[5,0,1,0],[5,0,1,.5],[7,0,1,0],[9,0,1,0],[13,0,1,0],
       [16,1,0,0],[16,8,0,0],[16,1,0,.5],[16,8,0,.5],[16,0,1,0],[16,0,1,.5],[17,1,0,0],[17,8,0,0],[17,0,1,.5],[20,1,0,0],[20,8,0,0],[20,1,0,.5],[20,8,0,.5],[20,0,1,0],[20,0,1,.5],[20,15,0,0]
     ];
@@ -39,7 +39,7 @@ function shaderPipelines(texture){
       return;
     }
     texture(SURFACE3.detail());
-    const G_VC=900100,G_NOVC=900101,G_SKIN=900102,G_LINE=900103,G_VC_NOUV=900104,G_NOVC_NOUV=900105,G_SKIN_NOUV=900106,G_STRIP=900107;
+    const G_VC=900100,G_NOVC=900101,G_SKIN=900102,G_LINE=900103,G_VC_NOUV=900104,G_NOVC_NOUV=900105,G_SKIN_NOUV=900106,G_STRIP=900107,G_ATLAS=900108;
     const idMat=new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
     if(!warmGeoReady){
       warmGeoReady=true;
@@ -53,6 +53,7 @@ function shaderPipelines(texture){
       const lineNor=new Float32Array([0,0,1, 0,0,1]);
       const lineCol=new Float32Array([1,1,1, 1,1,1]);
       __bridge(1,G_VC,0,triPos,triNor,triCol,triUv,null,0,3,0,0,null,null);
+      __bridge(1,G_ATLAS,0,triPos,triNor,triCol,triUv,null,0,3,0,0,null,null,new Float32Array([1,0,0,1,1,0,0,1,1,0,0,1]));
       __bridge(1,G_NOVC,0,triPos,triNor,null,triUv,null,0,3,0,0,null,null);
       __bridge(1,G_SKIN,0,triPos,triNor,triCol,triUv,null,0,3,0,0,joints,weights);
       __bridge(1,G_LINE,1,linePos,lineNor,lineCol,null,null,0,2,0,0,null,null);
@@ -75,6 +76,11 @@ function shaderPipelines(texture){
       if(p.flags&8){
         items.push([instId++,G_NOVC,p.mid,0]);
         items.push([instId++,G_VC,p.mid,0]);
+        continue;
+      }
+      if(p.family===25){
+        items.push([instId++,G_ATLAS,p.mid,1]);
+        pushBatch(G_ATLAS,p.mid,1);
         continue;
       }
       if(p.family===19){

@@ -353,7 +353,7 @@ function sceneSubmission(world){
              !o.geometry.drawRange.start&&o.geometry.drawRange.count>=o.geometry.index.count){
       cells(o);
     }else if((o.isMesh||o.isLine||o.isPoints)&&visible(o)){
-      const g=o.geometry,m=o.material;
+      const g=o.geometry.lods?projectedGeometry(o,nowCamera):o.geometry,m=o.material;
       if(o.name==='coat:guard-hairs'){
         const quality=nowCamera.isOrthographicCamera?2:Tide.fur??[0,0,1,2][Graphics.level];
         if(!quality)return;

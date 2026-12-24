@@ -56,8 +56,9 @@ function fixtureAssembly(kit,state,CONTACT3,recipes,hinges,lights,trees){
     return group;
   }
 
-  function template(kind,w,h,streetModel){
+  function template(kind,w,h,streetModel,retail=false){
     const bake=new Bake(),draw=streetModel?STREET[kind]:FURN[kind];
+    bake.retail=retail;
     const obj=bake.collider={kind,x:-w/2,y:-h/2,w,h};
     bake.origin(0,0,streetModel?0:setBack(kind,h,w));
     (draw||STREET.__fallback)(new Kit(bake,w,h,obj));

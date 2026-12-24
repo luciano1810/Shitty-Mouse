@@ -85,7 +85,7 @@ function sceneBuffers(gpu){
         pos.usage===THREE.DynamicDrawUsage||normal?.usage===THREE.DynamicDrawUsage||color?.usage===THREE.DynamicDrawUsage);
       const t0=gpu.nowCamera?performance.now():0;
       __bridge(1,b.id,mode,p,nArr,unpack(color,3),coords,idx?.array||null,from,len,
-        idx?.array?.BYTES_PER_ELEMENT||0,+dynamic,a.skinIndex?.array||null,a.skinWeight?.array||null);
+        idx?.array?.BYTES_PER_ELEMENT||0,+dynamic,a.skinIndex?.array||null,a.skinWeight?.array||null,a.tangent?.array||null);
       if(t0)gpu.coldUploadMs+=performance.now()-t0;
       Object.assign(b,{p:pos,pv,color,cv,uv,uvv,normal,nv,idx,iv,len,from,dynamic,hasNormal});
     }

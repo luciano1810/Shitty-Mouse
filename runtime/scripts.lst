@@ -6,10 +6,12 @@ src/render/submit/pipelines.js
 src/render/submit/materials.js
 src/render/submit/buffers.js
 src/render/submit/prewarm.js
+src/render/submit/lod.js
 src/render/submit.js
 src/app/scene/submission.js
 src/render/kit.js
 src/core/units.js
+src/core/binary.js
 src/core/math.js
 src/core/color.js
 src/core/game-math.js
@@ -107,6 +109,10 @@ src/render/player/stains.js
 src/render/items/food.js
 src/render/items/equipment.js
 src/render/environment/foliage.js
+src/render/data/market.js
+src/render/assets/library.js
+src/render/assets/instances.js
+src/render/assets/market.js
 src/render/items/workshop.js
 src/render/items/furniture/rest.js
 src/render/items/furniture/seating.js

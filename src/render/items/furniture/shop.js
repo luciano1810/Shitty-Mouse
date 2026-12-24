@@ -1,5 +1,10 @@
 function shopModels({C, FURN, dim, shelfSlots}){
   FURN.shelf = function(K){
+    if(K.b.retail){
+      marketShelf(K,shelfSlots);
+      K.spill(0,.33,(K.L-.12)*.70,1.15,dim(C.neonTeal,.45));
+      return;
+    }
     const L = K.L - 0.12, D = Math.min(K.S - 0.10, 0.62), H = 1.68;
     /* 背板 + 两侧立板 */
     K.lbox(L, 0.05, H, C.metalD, 0, -D / 2 + .025, H / 2);

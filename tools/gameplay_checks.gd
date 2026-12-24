@@ -298,6 +298,19 @@ func run_checks():
 	boot({})
 	if halted:
 		return
+	if args.has("--assets"):
+		tick([["start","home"]],3)
+		ui.visible=false
+		for shot in ["shelf-old","shelf","shelf-night","detail","detail-again","detail-no-color","detail-no-normal","detail-no-roughness","detail-no-ao","detail-cel"]:
+			tick([["inspect",shot]],2)
+			if capture:
+				for i in 12:
+					await RenderingServer.frame_post_draw
+				var img=root.get_texture().get_image()
+				expect(img.save_png(capture.path_join(shot+".png"))==OK,shot)
+		tick([["inspect","slots"]])
+		await finish_checks(info.check.count)
+		return
 	if args.has("--newbay"):
 		tick([["start","home"]],5)
 		tick([["inspect","newBay"]])

@@ -69,21 +69,7 @@ const RoadModels = (() => {
   // 2012 款宝马 Z4 (E89 sDrive35is) 实模解码器（原模作者：MindFluX Studios）
   let z4UnitGeos=null;
   function decodeZ4Bucket(b64){
-    const alpha='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-    let pad=0;
-    if(b64.endsWith('=='))pad=2;else if(b64.endsWith('='))pad=1;
-    const len=(b64.length*3>>2)-pad;
-    const bytes=new Uint8Array(len);
-    const lut=new Uint8Array(128);
-    for(let i=0;i<64;i++)lut[alpha.charCodeAt(i)]=i;
-    for(let i=0,j=0;i<b64.length;i+=4){
-      const a=lut[b64.charCodeAt(i)],b=lut[b64.charCodeAt(i+1)];
-      const c=lut[b64.charCodeAt(i+2)],d=lut[b64.charCodeAt(i+3)];
-      const n=(a<<18)|(b<<12)|(c<<6)|d;
-      if(j<len)bytes[j++]=(n>>16)&255;
-      if(j<len)bytes[j++]=(n>>8)&255;
-      if(j<len)bytes[j++]=n&255;
-    }
+    const bytes=decodeBase64(b64);
     const dv=new DataView(bytes.buffer);
     let o=0;
     const vc=dv.getUint32(o,true);o+=4;

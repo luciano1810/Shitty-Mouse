@@ -48,8 +48,8 @@ vec4 aperture_at(int index) {
 #endif
 // The renderer may compile a variant per surface family (TIDE_FAMILY) so
 // the GPU compiler folds the family branches away. The maths of each family
-// is unchanged. Merged meshes (24) take the family from UV.x per primitive and
-// can only hold families 1-10 and 20-23, so TIDE_MIXED drops the rest.
+// is unchanged. Only merged meshes (24) take the family from UV.x. Baked
+// materials (25) use the same full UVs for the albedo and surface samplers.
 #ifdef TIDE_FAMILY
 #define SURFACE_CODE float(TIDE_FAMILY)
 #else
@@ -301,6 +301,14 @@ void fragment() {
     }else if(maps.y>.5 && warning.x<.5 && SURFACE_CODE!=19.){
         radiance*=texture(light_map,st).rgb*(1.-far_frame);
     }
+#ifdef TIDE_ATLAS
+    // glTF TEXCOORD_0 and tangent.w keep mirrored islands and instancing
+    // independent of the view direction. The PNG's alpha contains occlusion.
+    vec4 surface_data=texture(light_map,st);
+    vec2 normal_xy=(surface_data.rg*2.-1.)*room_area.x;
+    float normal_z=sqrt(max(.0,1.-dot(normal_xy,normal_xy)));
+    NORMAL=normalize(NORMAL*normal_z+TANGENT*normal_xy.x+BINORMAL*normal_xy.y);
+#endif
     float rough=finish.x;
     float metal=finish.y;
     int family=int(SURFACE_CODE+.5);
@@ -329,6 +337,10 @@ void fragment() {
     float facing=0.;
 #endif
     float ao=1.;
+#ifdef TIDE_ATLAS
+    rough*=mix(1.,surface_data.b,room_area.y);
+    ao=mix(1.,surface_data.a,room_area.z);
+#endif
     float rim=0.;
     float relief=0.;
     float coat=0.;
@@ -527,7 +539,7 @@ void fragment() {
             rim=0.;
             gloss=.09;
             rough=.86-.08*tide_climate.x;
-#ifndef TIDE_MIXED
+#ifndef TIDE_ATLAS
         }else if(family==11 || family==12){
             float y=mod(point.y,3.2);
             float top=family==12?2.45:2.70;
@@ -603,7 +615,7 @@ void fragment() {
         }
         base.rgb*=max(.18,1.+variation);
         relief*=detail;
-#ifndef TIDE_MIXED
+#ifndef TIDE_ATLAS
 #ifndef TIDE_NO_OCEAN
     }else if(family==19){
         vec2 q = wpos.xz;
@@ -795,7 +807,7 @@ void fragment() {
     // + single-tap world-space gouache pigment variation + delicate static paper-tooth grain.
 #ifndef TIDE_UNLIT
     if(options.x<.5 && family!=9 && family!=19){
-        bool painterly = distance_to_eye < 72. && (family==1 || family==2 || family==3 || family==4 || family==10 || family==11 || family==12 || family==13 || family==20);
+        bool painterly = distance_to_eye < 72. && (family==1 || family==2 || family==3 || family==4 || family==10 || family==11 || family==12 || family==13 || family==20 || family==25);
         if(painterly){
             float pv_fade = 1. - smoothstep(48., 72., distance_to_eye);
             float pv = mix(.5, grain(wpos.xz * 0.58 + vec2(wpos.y * 0.42, -wpos.y * 0.31)), pv_fade);
