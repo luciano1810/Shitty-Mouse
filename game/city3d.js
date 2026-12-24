@@ -1951,7 +1951,7 @@ const CITYGAME = (function(){
       if(message)UI3.toast(message,'info',4);
       return !!message;
     }
-    if(t.ref?.newBay)return NEWBAY.use(t.ref.newBay);
+    if(t.ref?.newBay)return !t.ref.fixture?.broken && NEWBAY.use(t.ref.newBay);
     if(t.kind==='airportService')return TIDE_AIRPORT.use(t.ref);
     if(t.kind==='street' && t.ref?.machine)return SITE3.operate(t.ref.machine);
     if(t.kind==='street' && t.ref?.column)return SITE3.smashColumn(t.ref.column);

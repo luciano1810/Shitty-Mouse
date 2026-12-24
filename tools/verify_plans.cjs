@@ -251,7 +251,7 @@ for(const b of c.allBuildings){
     city.reachable+=a.count;city.usable+=a.total;
     // The frozen ordinary-room survey predates this purpose-built complex.
     if(b.newBay)for(const point of p.bayPoints){
-      check(point.object&&a.touches(point.object),'unreachable new bay service',name,point.key);
+      check(p.objs[point.slot]?.bayKey===point.key&&a.touches(p.objs[point.slot]),'unreachable new bay service',name,point.key);
     }
     const plate=b.newBay?null:rooms.inspect(b,lv,p,a);
     const mode=p.airport?'airport':p.program;

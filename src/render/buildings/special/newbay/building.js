@@ -475,7 +475,7 @@ function newBayBuilding({layout,cityPart,actions,jobs}){
     const refresh=()=>{
       for(const {lamp,a,index,step,status} of indicators){
         const n=G.newBay?.steps?.[index]||0;
-        lamp.visible=!a.object?.broken&&status===(n===step?1:n>step?2:0);
+        lamp.visible=!p.objs[a.slot].broken&&status===(n===step?1:n>step?2:0);
       }
     };
     refresh();return refresh;

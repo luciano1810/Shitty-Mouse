@@ -368,11 +368,12 @@ const CityPopulation=(()=>{
       ][l];
       for(const [key,title,text] of hosts){
         const a=plan.bayPoints.find(q=>q.key===key);
-        if(!a?.object||a.object.broken)continue;
+        const fixture=plan.objs[a.slot];
+        if(fixture.broken)continue;
         for(const side of [1,-1]){
           const chef=key==='cook',kind=chef?'chef':'staff';
           const n=place(a.gx+side*1.2,a.gz,half*a.front+side*a.front*.5,kind,title,text,kind);
-          if(n){n.post.fixture=a.object;break;}
+          if(n){n.post.fixture=fixture;break;}
         }
       }
       // Place people from the same local frame as each shop. Narrow

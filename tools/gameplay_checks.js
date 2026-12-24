@@ -997,7 +997,7 @@
       const order=lv===1?[3,0,2,1]:lv===6?[2,0,1]:null;
       for(const a of order?order.map(i=>p.bayPoints[i]):p.bayPoints){
         const x=p.x0+a.gx,z=p.y0+a.gz+a.front;
-        check(a.object&&free.some(f=>f.x===Math.floor(x)&&f.y===Math.floor(z)),'reachable '+a.label);
+        check(p.objs[a.slot].bayKey===a.key&&free.some(f=>f.x===Math.floor(x)&&f.y===Math.floor(z)),'reachable '+a.label);
         if(!a.key||a.key==='exit'||a.key==='southExit'||a.key.endsWith('Hall'))continue;
         move(x,z);use(a.key);
       }
@@ -1238,6 +1238,23 @@
       return;
     }
     Tide.inspectionCamera=null;Tide.editorPreview=false;
+    CITYGAME.goto(624,196);
+    CITYGAME.enterBuilding(b.id,2);
+    const lobby=CITYGAME.current().plan;
+    const lost=lobby.bayPoints.find(a=>a.key==='lost'),desk=lobby.objs[lost.slot];
+    move(lobby.x0+lost.gx,lobby.y0+lost.gz+lost.front);
+    const service=()=>CITYGAME.interactables().find(t=>t.ref?.newBay==='lost');
+    const target=service();
+    check(target?.ref.fixture===desk&&!CITYGAME.current().citySources.some(s=>s.obj===desk),
+      'lost property shares one counter with the active floor');
+    check(CITYDAMAGE.damage(desk,99)&&!service()&&!CITYGAME.useTarget(target),
+      'a destroyed counter cancels the service, including the pending action');
+    CITYGAME.leaveBuilding();
+    CITYGAME.enterBuilding(b.id,2);
+    move(lobby.x0+lost.gx,lobby.y0+lost.gz+lost.front);
+    check(!service()&&CITYGAME.current().plan.objs[lost.slot].broken&&!lobby.template.objs[lost.slot].broken,
+      'service damage survives re-entry without changing the floor template');
+    CITYGAME.leaveBuilding();
     CITYGAME.goto(624,196);
     check(CITYBREACH.hit(b,635,203,100,true,false)&&CITYBREACH.open(b.id,0,635,203),'local breach');
     check(!CITYBREACH.ruined(b.id),'local damage preserves building');

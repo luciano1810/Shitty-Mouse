@@ -60,7 +60,7 @@ const CitySources=(()=>{
     const list = [];
     let n = 0;
     for (const [slot,o] of plan.objs.entries()){
-      if(o.broken||plan.bayPoints?.some(a=>a.key&&a.object===o))continue;
+      if(o.broken||o.bayKey)continue;
       if(plan.work && ['server','tank','rack'].includes(o.kind))continue;
       const m = (o.store && SHOP_SRC_KINDS[o.kind]) || CITY_SRC_KINDS[o.kind];
       if (!m) continue;

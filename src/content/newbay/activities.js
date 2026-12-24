@@ -13,9 +13,9 @@ function newBayActivities({ruined,onStairs,times,toast,addNoise,eatIngredient}){
   function nearby(p){
     if(G.floor||G.inPipe||rat.deck||ruined(id)||onStairs())return [];
     const out=[];
-    function add(key,label,x,z,r){
+    function add(key,label,x,z,r,fixture){
       const dist=Math.hypot(rat.x-TILE*x,rat.y-TILE*z);
-      if(dist<=r*TILE)out.push({kind:'street',ref:{newBay:key},label,verb:label,x:x*TILE,y:z*TILE,r:r*TILE,dist,
+      if(dist<=r*TILE)out.push({kind:'street',ref:{newBay:key,fixture},label,verb:label,x:x*TILE,y:z*TILE,r:r*TILE,dist,
         anchor:{x,z,base:p?.floorY||0,h:1.55,hx:.42,hz:.35}});
     }
     if(p)for(const b of newBayShops.bays)if(b.level===p.level){
@@ -34,10 +34,11 @@ function newBayActivities({ruined,onStairs,times,toast,addNoise,eatIngredient}){
     }
     if(p)for(const a of p.bayPoints){
       const x=p.x0+a.gx,z=p.y0+a.gz;
-      if(!a.key||a.object?.broken||(rat.y/TILE-z)*a.front<.3)continue;
+      const fixture=p.objs[a.slot];
+      if(fixture.broken||(rat.y/TILE-z)*a.front<.3)continue;
       const label=a.key==='dispatch'&&G.newBay?.steps?.[3]===5?'查两线到站时间':
         a.key==='mix'&&G.newBay?.steps?.[2]===3?'回放进站曲':actions[a.key];
-      add(a.key,label||a.label,x,z+a.front*.68,1.18);
+      add(a.key,label||a.label,x,z+a.front*.68,1.18,fixture);
     }
     return out;
   }

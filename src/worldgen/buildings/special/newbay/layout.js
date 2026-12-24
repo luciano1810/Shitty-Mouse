@@ -75,7 +75,8 @@ function newBayLayout(p,building,fitRoom,openRoom){
     const [x,z]=stations[i],front=z>228?-1:1;
     const o=put(kind,x,z,1,1,{front,flip:front<0,store:label,bayKey:key});
     p._featureRooms.push({feature:true,kind:'bay',label,x:x-p.x0-2,y:z-p.y0-1,w:5,h:3});
-    p.bayPoints.push({label,key,gx:x-p.x0+.5,gz:z-p.y0+.5,front,object:o});
+    // 房间模板可反复实例化，服务点只记家具槽位。
+    p.bayPoints.push({label,key,gx:x-p.x0+.5,gz:z-p.y0+.5,front,slot:p.objs.indexOf(o)});
   });
   if(l>=2&&l<=4)p.shopDevices=newBayShops.devices(p);
   if(l===2){
