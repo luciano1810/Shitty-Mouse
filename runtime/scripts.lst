@@ -132,7 +132,6 @@ src/sim/items/beds.js
 src/render/fx.js
 src/sim/environment/profiles.js
 src/render/environment/weather.js
-src/render/kit-fill.js
 src/worldgen/buildings/special/marina/form.js
 src/worldgen/geography.js
 src/worldgen/roads/airport.js
@@ -433,7 +432,16 @@ src/worldgen/buildings/special/newbay/panels.js
 src/render/buildings/shared/lobby.js
 src/app/buildings/interiors.js
 game/cityprops3d.js
-game/citygreen3d.js
+src/worldgen/parks.js
+src/render/parks/kit.js
+src/render/parks/paving.js
+src/render/parks/fixtures.js
+src/render/parks/gardens.js
+src/render/parks/sports.js
+src/render/parks/arts.js
+src/render/parks/markets.js
+src/render/green.js
+src/app/world/parks.js
 src/worldgen/buildings/special/yard/layout.js
 src/sim/player/worksite.js
 src/sim/vehicles/machinery.js

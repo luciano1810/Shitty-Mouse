@@ -12,7 +12,7 @@
      · 地面铺装 / 地面标线 / 污渍与桥下阴影 / 地面光池：全局按材质合并。
      · 夜间只用 emissive 顶点色 / 标牌与加色地面光池，不创建任何 Light。
      · 桥下 4 类严格限高 < deckY - 1，并避开桥墩 'V' 格。
-     · 贴图全部 canvas 程序化（文字图集 + FILLKIT 程序化地面贴图）。
+     · 贴图全部 canvas 程序化（文字图集和地面贴图）。
 
    接口：
      CW3.build(scene, city?) -> THREE.Group   （返回组，由调用方 add）
@@ -39,7 +39,6 @@ var UNDER_KINDS = { underparking: 1, understorage: 1, underskate: 1, undergreen:
 var PROTECTED = { '#': 1, '=': 1, 'y': 1, 'w2': 1, 'V': 1 };
 var GROUND_THEMES = ['asphalt', 'paving', 'dirt', 'gravel', 'grass'];
 
-const FK=FILLKIT;
 
 /* ---------- 颜色 ---------- */
 var HEXCACHE = {}, SRGBCACHE = {};
@@ -735,7 +734,7 @@ function Site(f) {
   this.baseY = 0;
   this.pad = {along:this.along};
   this.maxTop = this.under ? Math.min(this.deckY - 1.02, 5.6) : 999;
-  this.rng = FK ? FK.rng(f.seed || 1) : (function () { var a = 1; return function () { a = (a * 16807) % 2147483647; return a / 2147483647; }; })();
+  this.rng = CityMath.mulberry32(f.seed || 1);
   this.cx = this.wx(this.L / 2, this.S / 2);
   this.cz = this.wz(this.L / 2, this.S / 2);
   this.ch = chunkAt(this.cx, this.cz);

@@ -1419,7 +1419,6 @@ const CITYGAME = (function(){
     CITYACT.init(scene,city);
     // 远处桥面和侧壁由 CR3 的常驻网格补全，栏杆和标线随近景分块加载。
     CR3.setViewDistance(66);
-    CG3.setDetail(46);
     CR3.setBridgeDistance(172);
     CITYPARTS.commit();
     CitySources.street(city);
@@ -1820,7 +1819,7 @@ const CITYGAME = (function(){
     if(!slow||(tick&1))CL3.update(slow?dt*2:dt,camera,street);
     if(_bp){const _n=performance.now();Tide.prof.add('c.cl3',_n-_bt);_bt=_n;}
     CWATER.update(dt);
-    CG3.update(dt,eye,street);
+    CG3.update(dt,eye);
     if(_bp){const _n=performance.now();Tide.prof.add('c.water_green',_n-_bt);_bt=_n;}
     CW3.update(dt,camera,street);
     CITYACT.update(dt,{player:p,indoor:state.indoor});

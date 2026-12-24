@@ -1,0 +1,352 @@
+function parkKit(cityPart,plan,batch){
+  const {Y_DECAL, Y_PAINT, apronCircle, apronHit}=plan;
+  const PAL = {
+    paveA: '#66635f', paveB: '#716e69', paveC: '#54524f', paveD: '#474541',
+    paveWarm: '#7c6d5c', paveLight: '#807d78', curb: '#8c919a', gravel: '#4d5258',
+    grassA: '#386c45', grassB: '#42784d', grassC: '#2d5839',
+    soil: '#654b34', soilB: '#76593d', soilC: '#523c2b',
+    wood: '#7d5836', woodB: '#614327', woodL: '#98724b',
+    hedge: '#3f6d47', hedgeB: '#4c7d52', hedgeTop: '#5a8f5f',
+    leafA: '#4a8354', leafB: '#58955f', leafC: '#3f6f4a', leafWarm: '#8a9a52',
+    trunk: '#5b4330', trunkB: '#48331f',
+    metal: '#9aa4ad', metalB: '#78838c', metalD: '#555f66',
+    white: '#eef2f5', line: '#f3f6f8',
+    red: '#c25a51', redB: '#a84942', orange: '#d18a4c', yellow: '#d8bc63',
+    teal: '#4f9c96', blue: '#4a7fb0', blueD: '#35608a', purple: '#8a6fb0', pink: '#cf7a93',
+    glowWarm: '#ffd08a', glowCool: '#a8e6ff', glowPink: '#ff8fa8', glowLime: '#c8ff8a',
+    water: '#2f6b80', waterDeep: '#1d4b5e', waterLight: '#4f9bb2',
+    sand: '#c9b487', rubber1: '#a8544f', rubber2: '#4f86a0', rubber3: '#b09a4e', rubber4: '#5c8f62',
+    courtA: '#33657a', courtB: '#3c7488', tennisA: '#3a6b57', tennisB: '#3f6f8f',
+    concrete: '#73787f', concreteD: '#60656c', rubberD: '#39424a'
+  };
+
+  /* ---------------- 颜色 ---------------- */
+  const COL_CACHE = {};
+  const finishByColor=new Map();
+  for(const [key,color] of Object.entries(PAL)){
+    const kind=/^(wood|trunk)/.test(key)?'wood':/^(leaf|grass|hedge)/.test(key)?'foliage':
+      /^metal/.test(key)?'metal':/^rubber/.test(key)?'rubber':
+      /^(pave|curb|concrete|gravel)/.test(key)?'stone':'matte';
+    finishByColor.set(color,SURFACE3.codes[kind]);
+  }
+  function C(hex) {
+    let c = COL_CACHE[hex];
+    if (!c) {
+      const t = new THREE.Color(hex);
+      /* 顶点色按线性空间喂给 shader，输出时再转 sRGB；
+         不做这一步，木色 / 铺装会整片发白（实测）。 */
+      if (t.convertSRGBToLinear) t.convertSRGBToLinear();
+      c = [t.r, t.g, t.b];
+      c.finish=finishByColor.get(hex);
+      COL_CACHE[hex] = c;
+    }
+    return c;
+  }
+  function shade(c, k) {
+    const rgb=[c[0]*k,c[1]*k,c[2]*k];
+    rgb.finish=c.finish;
+    return rgb;
+  }
+  function mix(a, b, t) {
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  }
+
+  /* ---------------- 缓冲：每块每材质一段 ---------------- */
+  function Buf(rgba,mixed=false) {
+    this.p = new Float32Array(6144);
+    this.n = new Float32Array(6144);
+    this.c = new Float32Array(rgba ? 8192 : 6144);
+    this.i = 0;
+    this.rgba = !!rgba;
+    if(mixed)this.finish=new Uint8Array(this.p.length/3);
+  }
+  Buf.prototype.need = function (k) {
+    if (this.i + k <= this.p.length) return;
+    let cap = this.p.length;
+    while (cap < this.i + k) cap *= 2;
+    const p = new Float32Array(cap), n = new Float32Array(cap);
+    const c = new Float32Array(this.rgba ? cap / 3 * 4 : cap);
+    p.set(this.p); n.set(this.n); c.set(this.c);
+    if(this.finish){
+      const next=new Uint8Array(cap/3);
+      next.set(this.finish);this.finish=next;
+    }
+    this.p = p; this.n = n; this.c = c;
+  };
+  Buf.prototype.v = function (x, y, z, nx, ny, nz, col, alpha) {
+    const i = this.i;
+    if(!this.local)CITYPARTS.mark(this,i);
+    if(this.finish)this.finish[i/3]=col.finish??SURFACE3.codes.matte;
+    this.p[i] = x; this.p[i + 1] = y; this.p[i + 2] = z;
+    this.n[i] = nx; this.n[i + 1] = ny; this.n[i + 2] = nz;
+    if (this.rgba) {
+      const j = i / 3 * 4;
+      this.c[j] = col[0]; this.c[j + 1] = col[1]; this.c[j + 2] = col[2];
+      this.c[j + 3] = alpha == null ? 1 : alpha;
+    } else {
+      this.c[i] = col[0]; this.c[i + 1] = col[1]; this.c[i + 2] = col[2];
+    }
+    this.i = i + 3;
+  };
+  Buf.prototype.geo = function () {
+    if (!this.i) return null;
+    const count=this.i/3, channels=this.rgba?4:3;
+    const uv=this.finish?new Float32Array(count*2):null;
+    if(uv)for(let i=0;i<count;i++)uv[2*i]=this.finish[i];
+    this.finish=null;
+    const g=MeshKit.geometry({position:this.p.slice(0,this.i),normal:this.n.slice(0,this.i),
+      color:this.c.slice(0,count*channels),channels,uv});
+    CITYPARTS.finish(this,g.attributes.position);
+    this.p = this.n = this.c = null;
+    return g;
+  };
+
+  /* 四点面（自动法线；DoubleSide 材质，绕序不敏感但法线要合理） */
+  function quad(B, p0, p1, p2, p3, col) {
+    const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2];
+    const vx = p2[0] - p0[0], vy = p2[1] - p0[1], vz = p2[2] - p0[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    nx /= l; ny /= l; nz /= l;
+    B.need(18);
+    B.v(p0[0], p0[1], p0[2], nx, ny, nz, col);
+    B.v(p1[0], p1[1], p1[2], nx, ny, nz, col);
+    B.v(p2[0], p2[1], p2[2], nx, ny, nz, col);
+    B.v(p0[0], p0[1], p0[2], nx, ny, nz, col);
+    B.v(p2[0], p2[1], p2[2], nx, ny, nz, col);
+    B.v(p3[0], p3[1], p3[2], nx, ny, nz, col);
+  }
+  function tri(B, p0, p1, p2, col) {
+    const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2];
+    const vx = p2[0] - p0[0], vy = p2[1] - p0[1], vz = p2[2] - p0[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    nx /= l; ny /= l; nz /= l;
+    B.need(9);
+    B.v(p0[0], p0[1], p0[2], nx, ny, nz, col);
+    B.v(p1[0], p1[1], p1[2], nx, ny, nz, col);
+    B.v(p2[0], p2[1], p2[2], nx, ny, nz, col);
+  }
+
+  /* 轴对齐盒子（跳过底面） */
+  function box(B, x0, z0, x1, z1, y0, h, col) {
+    if (x1 < x0) { const t = x0; x0 = x1; x1 = t; }
+    if (z1 < z0) { const t = z0; z0 = z1; z1 = t; }
+    if (apronHit(x0, z0, x1, z1)) return;
+    cityPart((x0+x1)*.5,(z0+z1)*.5,x1-x0,z1-z0,y0,h);
+    const y1 = y0 + h;
+    if (y1 <= y0 + 0.002) return;
+    const ct = shade(col, 1.06), cs = shade(col, 0.95), cs2 = shade(col, 0.88);
+    /* 顶 */
+    quad(B, [x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], ct);
+    /* -z / +z */
+    quad(B, [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [x1, y0, z0], cs);
+    quad(B, [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [x0, y0, z1], cs2);
+    /* -x / +x */
+    quad(B, [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [x0, y0, z0], cs2);
+    quad(B, [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1], cs);
+    return CITYPARTS.current();
+  }
+  function rotBox(B, cx, cz, w, d, y0, h, ang, col) {
+    const rr = Math.hypot(w, d) / 2;
+    if (apronCircle(cx, cz, rr)) return;
+    cityPart(cx,cz,w,d,y0,h,-ang);
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    const hw = w / 2, hd = d / 2, y1 = y0 + h;
+    const p = [
+      [cx + ca * hw - sa * hd, cz + sa * hw + ca * hd],
+      [cx + ca * hw + sa * hd, cz + sa * hw - ca * hd],
+      [cx - ca * hw + sa * hd, cz - sa * hw - ca * hd],
+      [cx - ca * hw - sa * hd, cz - sa * hw + ca * hd]
+    ];
+    const ct = shade(col, 1.06), cs = shade(col, 0.95), cs2 = shade(col, 0.88);
+    quad(B, [p[0][0], y1, p[0][1]], [p[1][0], y1, p[1][1]], [p[2][0], y1, p[2][1]], [p[3][0], y1, p[3][1]], ct);
+    for (let i = 0; i < 4; i++) {
+      const a = p[i], b = p[(i + 1) % 4];
+      quad(B, [a[0], y0, a[1]], [a[0], y1, a[1]], [b[0], y1, b[1]], [b[0], y0, b[1]], i % 2 ? cs : cs2);
+    }
+  }
+  /* 平铺面（朝上） */
+  function top(B, x0, z0, x1, z1, y, col) {
+    if (x1 < x0) { const t = x0; x0 = x1; x1 = t; }
+    if (z1 < z0) { const t = z0; z0 = z1; z1 = t; }
+    if (apronHit(x0, z0, x1, z1)) return;
+    flatQuad(B, [x0, z0], [x1, z0], [x1, z1], [x0, z1], y, col);
+  }
+  /* 平铺三角形：法线永远朝上，绕序不影响观感 */
+  function flatTri(B, x0, z0, x1, z1, x2, z2, y, col) {
+    B.need(9);
+    B.v(x0, y, z0, 0, 1, 0, col);
+    B.v(x1, y, z1, 0, 1, 0, col);
+    B.v(x2, y, z2, 0, 1, 0, col);
+  }
+  function flatQuad(B, a, b, c, d, y, col) {
+    const xa = Math.min(a[0], b[0], c[0], d[0]), xb = Math.max(a[0], b[0], c[0], d[0]);
+    const za = Math.min(a[1], b[1], c[1], d[1]), zb = Math.max(a[1], b[1], c[1], d[1]);
+    if (apronHit(xa, za, xb, zb)) return;
+    B.need(18);
+    B.v(a[0], y, a[1], 0, 1, 0, col);
+    B.v(b[0], y, b[1], 0, 1, 0, col);
+    B.v(c[0], y, c[1], 0, 1, 0, col);
+    B.v(a[0], y, a[1], 0, 1, 0, col);
+    B.v(c[0], y, c[1], 0, 1, 0, col);
+    B.v(d[0], y, d[1], 0, 1, 0, col);
+  }
+  /* 带逐顶点 alpha 的平铺四边形（只给全局地贴用） */
+  function flatQuadA(B, a, b, c, d, y, col, aa, ab, ac, ad) {
+    const xa = Math.min(a[0], b[0], c[0], d[0]), xb = Math.max(a[0], b[0], c[0], d[0]);
+    const za = Math.min(a[1], b[1], c[1], d[1]), zb = Math.max(a[1], b[1], c[1], d[1]);
+    if (apronHit(xa, za, xb, zb)) return;
+    if(y===Y_PAINT && (aa||ab||ac||ad)){
+      const tiles=batch.plot.paved??=new Uint8Array(batch.plot.w*batch.plot.h);
+      for(let z=za;z<zb;z++)for(let x=xa;x<xb;x++)
+        tiles[(z-batch.plot.z0)*batch.plot.w+x-batch.plot.x0]=1;
+    }
+    B.need(18);
+    B.v(a[0], y, a[1], 0, 1, 0, col, aa);
+    B.v(b[0], y, b[1], 0, 1, 0, col, ab);
+    B.v(c[0], y, c[1], 0, 1, 0, col, ac);
+    B.v(a[0], y, a[1], 0, 1, 0, col, aa);
+    B.v(c[0], y, c[1], 0, 1, 0, col, ac);
+    B.v(d[0], y, d[1], 0, 1, 0, col, ad);
+  }
+  /* 圆盘 */
+  function disc(B, cx, cz, r, y, col, seg) {
+    if (apronCircle(cx, cz, r)) return;
+    seg = seg || 12;
+    for (let i = 0; i < seg; i++) {
+      const a0 = i / seg * TAU, a1 = (i + 1) / seg * TAU;
+      /* 逆序：从上方看是 CCW，配合 DoubleSide 才不会把法线翻成朝下 */
+      flatTri(B, cx, cz, cx + Math.cos(a1) * r, cz + Math.sin(a1) * r,
+        cx + Math.cos(a0) * r, cz + Math.sin(a0) * r, y, col);
+    }
+  }
+  /* 渐变光圈：中心亮、边缘黑，加色混合下自然衰减（不需要贴图） */
+  function glowDisc(B, cx, cz, r, y, col, seg) {
+    if (apronCircle(cx, cz, r)) return;
+    if(y<=.13)y=Y_DECAL+.002;
+    seg = seg || 10;
+    const dark = [0, 0, 0];
+    const mid = [col[0] * 0.42, col[1] * 0.42, col[2] * 0.42];
+    for (let i = 0; i < seg; i++) {
+      const a0 = i / seg * TAU, a1 = (i + 1) / seg * TAU;
+      const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+      /* center -> mid ring */
+      B.need(9);
+      B.v(cx, y, cz, 0, 1, 0, col);
+      B.v(cx + c0 * r * 0.46, y, cz + s0 * r * 0.46, 0, 1, 0, mid);
+      B.v(cx + c1 * r * 0.46, y, cz + s1 * r * 0.46, 0, 1, 0, mid);
+      /* mid ring -> rim */
+      B.need(18);
+      B.v(cx + c0 * r * 0.46, y, cz + s0 * r * 0.46, 0, 1, 0, mid);
+      B.v(cx + c0 * r, y, cz + s0 * r, 0, 1, 0, dark);
+      B.v(cx + c1 * r, y, cz + s1 * r, 0, 1, 0, dark);
+      B.v(cx + c0 * r * 0.46, y, cz + s0 * r * 0.46, 0, 1, 0, mid);
+      B.v(cx + c1 * r, y, cz + s1 * r, 0, 1, 0, dark);
+      B.v(cx + c1 * r * 0.46, y, cz + s1 * r * 0.46, 0, 1, 0, mid);
+    }
+  }
+  /* 圆环（平铺） */
+  function ringFlat(B, cx, cz, r0, r1, y, col, seg, a0, a1) {
+    seg = seg || 20; a0 = a0 == null ? 0 : a0; a1 = a1 == null ? TAU : a1;
+    for (let i = 0; i < seg; i++) {
+      const b0 = a0 + (a1 - a0) * i / seg, b1 = a0 + (a1 - a0) * (i + 1) / seg;
+      const c0 = Math.cos(b0), s0 = Math.sin(b0), c1 = Math.cos(b1), s1 = Math.sin(b1);
+      flatQuad(B, [cx + c0 * r0, cz + s0 * r0], [cx + c1 * r0, cz + s1 * r0],
+        [cx + c1 * r1, cz + s1 * r1], [cx + c0 * r1, cz + s0 * r1], y, col);
+    }
+  }
+  /* 圆柱 / 圆台（带顶盖） */
+  function cyl(B, cx, cz, r0, r1, y0, h, col, seg) {
+    if (apronCircle(cx, cz, Math.max(r0, r1))) return;
+    const diameter=2*Math.max(r0,r1);
+    cityPart(cx,cz,diameter,diameter,y0,h,0,true);
+    seg = seg || 8;
+    if (h <= 0.002) return;
+    const y1 = y0 + h, cs = shade(col, 0.96), ct = shade(col, 1.05);
+    for (let i = 0; i < seg; i++) {
+      const a0 = i / seg * TAU, a1 = (i + 1) / seg * TAU;
+      const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+      quad(B, [cx + c0 * r0, y0, cz + s0 * r0], [cx + c0 * r1, y1, cz + s0 * r1],
+        [cx + c1 * r1, y1, cz + s1 * r1], [cx + c1 * r0, y0, cz + s1 * r0], i % 2 ? cs : col);
+    }
+    disc(B, cx, cz, r1, y1, ct, seg);
+  }
+  function cone(B, cx, cz, r, y0, h, col, seg) {
+    if (apronCircle(cx, cz, r)) return;
+    seg = seg || 6;
+    if (h <= 0.002) return;
+    const y1 = y0 + h;
+    for (let i = 0; i < seg; i++) {
+      const a0 = i / seg * TAU, a1 = (i + 1) / seg * TAU;
+      tri(B, [cx, y1, cz], [cx + Math.cos(a1) * r, y0, cz + Math.sin(a1) * r],
+        [cx + Math.cos(a0) * r, y0, cz + Math.sin(a0) * r], i % 2 ? shade(col, 0.95) : col);
+    }
+  }
+  // 错开的冠层轮廓。底层颜色压暗，顶端向受光方向倾斜。
+  function blob(B,cx,cz,y0,r,h,col){
+    if(apronCircle(cx,cz,r))return;
+    const start=TAU*hash2(cx*10,cz*10),seg=8;
+    const low=[],belt=[],high=[];
+    for(let i=0;i<seg;i++){
+      const a=start+TAU*i/seg,c=Math.cos(a),s=Math.sin(a);
+      const k=hash2(cx*10+i*3,cz*12-i*7),m=.87+k*.18;
+      low.push([cx+r*.67*m*c,y0+h*(.1+.17*k),cz+r*.71*s]);
+      belt.push([cx+r*m*c,y0+h*(.57-.12*k),cz+r*m*s]);
+      high.push([cx+r*(.635*m*c+.095),y0+h*(.736+.159*k),cz+r*.625*s]);
+    }
+    for(let i=0;i<seg;i++){
+      const j=(i+1)%seg;
+      const k=.99+.11*Math.sin(start+3*i);
+      tri(B,[cx,y0,cz],low[i],low[j],shade(col,.68*k));
+      quad(B,low[i],belt[i],belt[j],low[j],shade(col,.857*k));
+      quad(B,belt[i],high[i],high[j],belt[j],shade(col,k));
+      tri(B,[cx+r*.11,y0+h,cz],high[j],high[i],shade(col,1.13*k));
+    }
+  }
+  function hash2(x, y) {
+    let h = Math.imul((x | 0) + 374761393, 668265263) ^ Math.imul((y | 0) + 1442695040, 2246822519);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+  box=CITYPARTS.wrap('park','fixture',box);
+  rotBox=CITYPARTS.wrap('park','fixture',rotBox);
+  cyl=CITYPARTS.wrap('park','fixture',cyl);
+  cone=CITYPARTS.wrap('park','fixture',cone);
+  blob=CITYPARTS.wrap('park','fixture',blob);
+  return {Buf, C, PAL, blob, box, cone, cyl, disc, flatQuad, flatQuadA, glowDisc, hash2, mix, quad,
+    ringFlat, rotBox, shade, top, tri};
+}
+
+function parkMaterials() {
+  const M = {};
+  M.solid = new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: 0.88, metalness: 0.02, side: THREE.DoubleSide
+  });
+  M.metal = new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: 0.38, metalness: 0.55, side: THREE.DoubleSide
+  });
+  M.flat = new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: 0.8, metalness: 0.0, side: THREE.DoubleSide
+  });
+  /* 全局地贴：逐顶点 alpha 渐隐，transparent + depthWrite:false，不会切出硬边 */
+  M.paint = new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: 0.86, metalness: 0.0, side: THREE.DoubleSide,
+    transparent: true, depthWrite: false
+  });
+  M.water = new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: 0.16, metalness: 0.25, transparent: true, opacity: 0.82,
+    side: THREE.DoubleSide, depthWrite: true
+  });
+  M.glow = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  SURFACE3.group(M,{solid:'mixedProp',metal:'metal',flat:'mixedProp',paint:'plaster',water:'water'});
+  M.mesh = new THREE.MeshBasicMaterial({
+    vertexColors: true, transparent: true, opacity: 0.15, side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  M.add = new THREE.MeshBasicMaterial({
+    vertexColors: true, transparent: true, opacity: 0.62, side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  return M;
+}
