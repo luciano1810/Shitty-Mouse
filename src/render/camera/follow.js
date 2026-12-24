@@ -667,6 +667,7 @@ function chaseCamera(world){
     get: () => pitch,
     set: v => { if (isFinite(v)) pitch = cl(v, VIEW_PITCH[0], VIEW_PITCH[1]); }
   });
+  Object.defineProperty(api, 'dist', { get: () => settings.dist });
   Object.defineProperty(api, 'camera', { get: () => camera });
 
   return api;

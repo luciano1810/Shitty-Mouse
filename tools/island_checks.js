@@ -357,7 +357,15 @@
   }
   function measure(){
     const a=m.passenger(),b=m.boat();
-    if(lens&&a&&!G3.paused&&!TIDE_CAPSIZE.active())measureLens(b);
+    if(lens&&a&&!G3.paused){
+      const accident=TIDE_CAPSIZE.accident();
+      if(!accident)measureLens(b);
+      else if(accident.t>1.7&&!accident.charged){
+        // 镜头拉开以后，船体正上方的水线应始终留在画面中部。
+        const p=eye.set(b.x,0,b.z).project(R3.camera);
+        lens.waterline=Math.max(lens.waterline??0,Math.abs(p.x),Math.abs(p.y));
+      }
+    }
     if(sailing&&!G3.paused){
       const pos={x:rat.x/TILE,z:rat.y/TILE,a:a?{u:a.u,v:a.v}:null,heading:C3.yaw};
       const s=sailing,last=s.prev;
@@ -398,6 +406,7 @@
     delete s.prev;samples.passage=s;
   }
   function wreck(){
+    check(lens.waterline<.35,'shipwreck camera keeps the waterline in frame',lens);
     finishLens('aisleLens',200);
     const entry=Casebook.snapshot().challenges.find(q=>q[0]==='shipwreck');
     check(TIDE_CAPSIZE.complete()&&TIDE_CAPSIZE.fatal()&&G.over&&G.lives===0&&G.deathBy==='shipwreck','fatal submersion');
