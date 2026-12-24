@@ -64,7 +64,7 @@ const ROOFS3=(()=>{
   }
   function entry(){
     if(!G.inBuilding){
-      if(G.floor||G.inPipe||G.inHole||G.fall||rat.deck||rat.stairway||rat.jumpY>.2||
+      if(G.floor||G.inHole||G.fall||rat.deck||rat.stairway||rat.jumpY>.2||
          BAYRAIL.active()||TideSewer.active()||TIDE_FERRY.riding())return null;
       const x=rat.x/TILE,z=rat.y/TILE;
       for(const r of W3.oldRoofs){

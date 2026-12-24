@@ -56,7 +56,7 @@ function powerPlant(api){
     if(onDuty)guard=onDuty();
     blocks=[];broken=total=completed=0;legacy=false;show=cause=null;
   }
-  const near=()=>!G.inBuilding&&!G.floor&&!G.inPipe&&!rat.deck&&TIDE_SITE.plantZone(rat.x/TILE,rat.y/TILE);
+  const near=()=>!G.inBuilding&&!G.floor&&!rat.deck&&TIDE_SITE.plantZone(rat.x/TILE,rat.y/TILE);
   const inRoom=(i,x,z)=>{
     const [u,v,,w,d]=rooms[i];
     return Math.abs(x-u)<w*.5&&Math.abs(z-v)<d*.5;

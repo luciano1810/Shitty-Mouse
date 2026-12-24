@@ -7,7 +7,7 @@
   const away={x:downtown.labelX,z:downtown.labelY};
   const move=({x,z})=>{rat.x=x*TILE;rat.y=z*TILE;};
   function start(){
-    Object.assign(G,{running:true,over:false,t:10,floor:0,inPipe:false,inHole:false,inBuilding:null,
+    Object.assign(G,{running:true,over:false,t:10,floor:0,inHole:false,inBuilding:null,
       cats:[],owners:[],npcs:[],poops:[],lives:1});
     Object.assign(rat,{hidden:0,inv:0,deck:null,siteY:null,jetLift:0});
     G3.started=true;
@@ -153,7 +153,12 @@
   p=start();heat(p,6);p.markUntil=G.t+3;move(away);tick(.1);
   assert.equal(p.level,6);
   p=start();heat(p,5);regions.spot(p);
-  G.inPipe=true;tick(5);move(away);G.inPipe=false;tick(.1);
+  const active=TideSewer.active;
+  try{
+    TideSewer.active=()=>true;
+    tick(5);move(away);
+  }finally{TideSewer.active=active;}
+  tick(.1);
   assert.equal(p.level,1);
   p=start();regions.record(p,20000,null,false,'broken');
   regions.record(p,20000,null,false,'broken');

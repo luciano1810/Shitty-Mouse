@@ -27,7 +27,7 @@ function createDrop(force,escaping,onRail,changingFloor,overEdge,dropAt){
   rat.slack = clamp((rat.slack||0) + loose, 0, 1);
   rat.tired = clamp((rat.tired||0) + 0.06 + runny*0.04, 0, 1);
   // 空中跳跃拉屎：起跳上升期提供强力喷射推进跳得更高；下落期反推减速并开启噗噗缓降！
-  const airborne = !escaping && !onRail && !changingFloor && !G.inPipe && !G.inHole && !rat.onCar && ((rat.jumpY || 0) > 0.12 || (rat.jumpVy || 0) > 0.6);
+  const airborne = !escaping && !onRail && !changingFloor && !G.inHole && !rat.onCar && ((rat.jumpY || 0) > 0.12 || (rat.jumpVy || 0) > 0.6);
   const poo = {
     x: dropAt.x, y: dropAt.y, type: kind, r: slipR * (overEdge ? 1.15 : airborne ? 1.42 : 1), life: 0,
     slipLife:life, runny, seed: Math.random()*TAU, smear: 0, fresh: 1, fromRat:true,

@@ -596,7 +596,7 @@ const CITYGAME = (function(){
   // The north and south arcades stay open. Crossing changes only the active
   // collision map. The same built lobby is retained on both sides of the sill.
   function bayPassage(){
-    if(ride||climb||G.floor||G.inPipe||rat.deck||BAYRAIL.active())return;
+    if(ride||climb||G.floor||rat.deck||BAYRAIL.active())return;
     const x=rat.x/TILE,z=rat.y/TILE;
     if(rat.bayTunnel){
       if(!newBayRoads.project(x,z)){rat.bayTunnel=false;return;}
@@ -610,7 +610,7 @@ const CITYGAME = (function(){
   }
   function bayDoor(){
     const inside=current?.plan.newBay;
-    if(rat.bayTunnel||ride||climb||G.floor||G.inPipe||rat.deck||BAYRAIL.active()||G.inBuilding&&(!inside||current.level!==2))return false;
+    if(rat.bayTunnel||ride||climb||G.floor||rat.deck||BAYRAIL.active()||G.inBuilding&&(!inside||current.level!==2))return false;
     const x=rat.x/TILE,z=rat.y/TILE;
     if(!inside&&(x<578||x>661||z<193||z>249))return false;
     const b=findBuilding('xinwancheng');
@@ -641,7 +641,7 @@ const CITYGAME = (function(){
     const d=doorState;
     // 首层仍在视野内时，保留大堂对街面外壳的开孔。提前清除开孔会让
     // 商场的橱窗背板重新盖住平台。通行时由 updateApertures 单独停用门槛。
-    if(rat.bayTunnel || G.floor || G.inBuilding?.level || TIDE_FRAME.inside() || rat.deck || G.inPipe || BAYRAIL.active()){
+    if(rat.bayTunnel || G.floor || G.inBuilding?.level || TIDE_FRAME.inside() || rat.deck || BAYRAIL.active()){
       if(d.building||preview)forgetDoor();
       return;
     }
@@ -697,7 +697,7 @@ const CITYGAME = (function(){
   api.doorTarget=function(){
     const d=doorState,b=d.building;
     if(!b || !d.near || !doorRig?.group.visible || doorRig.leafOwner?.broken ||
-       G.floor || rat.deck || G.inPipe || BAYRAIL.active() || ride || climb ||
+       G.floor || rat.deck || BAYRAIL.active() || ride || climb ||
        G.inBuilding && (G.inBuilding.id!==b.id || G.inBuilding.level) || CITYBREACH.ruined(b.id))return null;
     const h=d.opening,gap=doorGap(h);
     if(Math.abs(gap)>1.82||Math.abs(doorSide(h))>1.07||d.target&&Math.abs(gap)<.69)return null;

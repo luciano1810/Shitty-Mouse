@@ -11,7 +11,7 @@
 
   R3.init();
   Object.assign(G3,{started:true,paused:false});
-  Object.assign(G,{running:true,over:false,t:20,livedTime:20,floor:0,inBuilding:null,inHole:false,inPipe:false,
+  Object.assign(G,{running:true,over:false,t:20,livedTime:20,floor:0,inBuilding:null,inHole:false,
     news:[],killfeed:[],fires:[],foods:[],cars:[],npcs:[],cats:[],owners:[],poops:[],items:[],quest:null});
   Object.assign(rat,{x:50*TILE,y:47*TILE,ang:0,hero:'rat',deck:null,hidden:0,inv:2,dashT:0,gut:80});
 

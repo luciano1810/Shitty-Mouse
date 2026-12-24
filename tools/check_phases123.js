@@ -23,7 +23,7 @@
     R3.init();
     G3.started = true; G3.paused = false;
     Object.assign(G, {
-      running: true, over: false, t: 10, floor: 0, inBuilding: null, inPipe: false, inHole: false, fall: false,
+      running: true, over: false, t: 10, floor: 0, inBuilding: null, inHole: false, fall: false,
       poops: [], npcs: [], owners: [], items: [], cats: [], foods: [], cars: [], fires: [], news: [],
       killfeed: [], parts: [], texts: [], rings: [], total: 0, chain: 0, evt: null, quest: null,
       washT: 0, quietT: 0, weather: { rain: 0, wetness: 0, wind: { x: 0, y: 0 } }

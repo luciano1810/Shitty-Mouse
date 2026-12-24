@@ -4,7 +4,7 @@
   'use strict';
   const start=()=>{
     Object.assign(G3,{started:true,paused:false});
-    Object.assign(G,{running:true,over:false,t:0,livedTime:0,floor:0,inBuilding:null,inHole:false,inPipe:false,
+    Object.assign(G,{running:true,over:false,t:0,livedTime:0,floor:0,inBuilding:null,inHole:false,
       news:[],killfeed:[],fires:[],npcPanics:0,quest:null,npcs:[],cats:[],owners:[],poops:[]});
     Object.assign(rat,{x:12*TILE,y:13*TILE,hero:'rat',deck:null,stairway:null,jetLift:null});
     PURSUIT.reset();Casebook.reset();

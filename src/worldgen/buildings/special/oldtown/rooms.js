@@ -50,13 +50,11 @@ function buildHouseGround(g){
     { kind:'sink',     x:HX(9),  y:HY(9),  w:1, h:1 },
     { kind:'bin',      x:HX(9),  y:HY(13), w:1, h:1, src:'bin' },
     { kind:'stairs',   x:HX(3),  y:HY(12), w:1, h:2, solid:false, to:1, label:'上楼' },
-    { kind:'pipe',     x:HX(6),  y:HY(11), w:1, h:1, solid:false, pair:'A', label:'管道' },
 
     { kind:'sofa',     x:HX(13), y:HY(9),  w:3, h:1 },
     { kind:'tv',       x:HX(19), y:HY(9),  w:2, h:1 },
     { kind:'coffee',   x:HX(16), y:HY(11), w:2, h:1, solid:false, src:'coffee' },
     { kind:'planter',  x:HX(23), y:HY(13), w:1, h:1 },
-    { kind:'pipe',     x:HX(22), y:HY(13), w:1, h:1, solid:false, pair:'B', label:'管道' },
 
     /* ---- 院子 ---- */
     { kind:'hedge',    x:HX(2),  y:HY(16), w:2, h:1 },
@@ -114,8 +112,6 @@ function buildHouseAttic(g){
     { kind:'junk',      x:HX(18), y:HY(6),  w:2, h:1 },
 
     { kind:'stairs', x:HX(3),  y:HY(12), w:1, h:2, solid:false, to:0, label:'下楼' },
-    { kind:'pipe',   x:HX(6),  y:HY(11), w:1, h:1, solid:false, pair:'A', label:'管道' },
-    { kind:'pipe',   x:HX(22), y:HY(13), w:1, h:1, solid:false, pair:'B', label:'管道' },
 
     { kind:'bed',      x:HX(20), y:HY(10), w:4, h:3 },
     { kind:'wardrobe', x:HX(13), y:HY(10), w:2, h:1 },

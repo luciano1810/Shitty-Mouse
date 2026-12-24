@@ -43,7 +43,7 @@ function timedEventClock(EVENTS,eventScene,inDriveway,locked){
       return;
     }
     G.evtNext -= dt;
-    if (G.evtNext>0 || G.over || G.inHole || G.inPipe || G.inBuilding?.riding || locked()) return;
+    if (G.evtNext>0 || G.over || G.inHole || G.inBuilding?.riding || locked()) return;
     const scene = eventScene();
     const e = chooseEvent(scene);
     G.evt=e; G.evtT=e.dur; G.evtNext=rnd(11,18);

@@ -28,7 +28,6 @@ const PlayerMotion = (() => {
     { id: 'nibble',    label: '啃食',     desc: '前爪捧着，一口一口点头啃', dur: 1.2 },
     { id: 'leap',      label: '扑击',     desc: '蹲伏蓄力、腾空、落地压扁', dur: 0.9 },
     { id: 'climb',     label: '爬楼梯',   desc: '身体立起，四肢交替往上够', dur: 1.0 },
-    { id: 'squeeze',   label: '钻管道',   desc: '身体压扁拉长，屁股一拱挤进去', dur: 0.9 },
     { id: 'duck',      label: '钻洞',     desc: '整只蹲低、头先探进去', dur: 0.7 },
     { id: 'startle',   label: '受惊',     desc: '向后一弹、耳朵后压、尾巴炸毛', dur: 0.6 },
     { id: 'caught',    label: '被叼住',   desc: '身体被提起、四爪交替乱蹬、尾巴上卷（根位移由抓取演出独占）', dur: 0.95 },
@@ -257,20 +256,6 @@ const PlayerMotion = (() => {
         T.flEB = -0.55; T.frEB = -0.55;
         T.hRX = -0.38;
         T.tARX = 0.52;
-        break;
-      }
-      case 'squeeze': {
-        const a = S(clamp(k / 0.7, 0, 1) * PI * 0.5);
-        T.bsy = 1 - 0.45 * a;
-        T.bsx = 1 - 0.12 * a;
-        T.bsz = 1 + 0.28 * a;
-        T.prx = 0.16 * a;
-        T.hRX = -0.16 * a;
-        T.flRX = 0.55 * a; T.frRX = 0.55 * a;
-        T.flRZ = 0.6 * a; T.frRZ = -0.6 * a;
-        T.rlRX = -0.5 * a; T.rrRX = -0.5 * a;
-        T.tARX = 0.18 * a;
-        T.by = S(tt * 20) * 0.003 * a;
         break;
       }
       case 'duck': {

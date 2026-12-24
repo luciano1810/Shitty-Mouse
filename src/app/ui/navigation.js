@@ -133,7 +133,7 @@ const CITYUI=(()=>{
   function updateNorth(x,z,r){
     const m=TIDE_MARINA_FORM;
     let level=-1;
-    if(!inside&&!G.inBuilding&&!G.floor&&!G.inPipe&&!G.inHole&&!rat.deck&&m.inWing(x,z)&&TIDE_MARINA.open()){
+    if(!inside&&!G.inBuilding&&!G.floor&&!G.inHole&&!rat.deck&&m.inWing(x,z)&&TIDE_MARINA.open()){
       if(!r)level=0;
       else if(r.mode==='lobby'&&r.st?.id==='marina'){
         const landing=r.st.accessLevels[r.level];

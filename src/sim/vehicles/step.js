@@ -144,7 +144,7 @@ function trafficStep(S,gapGrid,world){
       const car = cars[i];
       if (!car.active || !car._stepNow) continue;
       const stepDt = car._stepDt;
-      if ((car.effect?.crashed || car.effect?.park) && (G.inBuilding || G.floor || world.inRail() || G.inPipe)) continue;
+      if ((car.effect?.crashed || car.effect?.park) && (G.inBuilding || G.floor || world.inRail())) continue;
       if (hasDamage){
         const hole = RoadCuts.gap(car.x, car.z, car.y);
         if (hole){
@@ -168,7 +168,7 @@ function trafficStep(S,gapGrid,world){
       if(users?.length&&car._d2<140*140&&!car.effect?.slipT)gapAhead(car);
       move(car,stepDt,player);
     }
-    if(!S.seeding&&S.brokenSignalNodes?.length&&!(G.over||G.inBuilding||G.floor||G.inPipe))crossTraffic();
+    if(!S.seeding&&S.brokenSignalNodes?.length&&!(G.over||G.inBuilding||G.floor))crossTraffic();
   }
   // 红绿灯失灵路口：检测交叉抢行车辆并触发连环碰撞
   function crossTraffic(){

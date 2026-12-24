@@ -97,7 +97,7 @@ const PlayInput=(()=>{
     return {drive:Math.max(-1,Math.min(1,drive)),turn:Math.max(-1,Math.min(1,turn))};
   }
   function movement(){
-    if(!G3.started||G3.paused||G.inPipe||Capture.active()||CITYUI.isOpen()||
+    if(!G3.started||G3.paused||Capture.active()||CITYUI.isOpen()||
        G.inBuilding?.riding&&!CITYGAME.onStairs())return {x:0,y:0};
     const f=C3.forward(),r=C3.right();
     let mx = 0, mz = 0;

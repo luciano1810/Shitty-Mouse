@@ -1,7 +1,7 @@
 // 工作地点固定在街面，玩家进屋时也不用屋内的碰撞层推移厂区值班员。
 function avoidOnShift(n,dt){
   const x=n.x,y=n.y;
-  const street=!G.inBuilding&&!G.floor&&!BAYRAIL.active()&&!G.inPipe;
+  const street=!G.inBuilding&&!G.floor&&!BAYRAIL.active();
   if(street&&npcAvoidFire(n,dt)){
     n.returnPoint??={x,y};
     n.yaw=Math.atan2(n.vx,n.vy);

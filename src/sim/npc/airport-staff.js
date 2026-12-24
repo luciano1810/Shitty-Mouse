@@ -32,7 +32,7 @@ function airportStaff(config,world,actions){
     // A quiet walk through departures does not cause an interception.
     // Apron patrols and responses to actual incidents remain in place.
     const visible=world.active() && (!G.inBuilding||G.inBuilding.level!==1||(G.pursuit.region?.heat||0)>0) &&
-      !G.inHole && !G.inPipe && !rat.stairway && !rat.jetLift &&
+      !G.inHole && !rat.stairway && !rat.jetLift &&
       rat.hidden<=0 && !world.held();
     if(!visible && !anyIntercept)return;
     anyIntercept=false;

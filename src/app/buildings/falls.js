@@ -46,7 +46,7 @@ const StructuralFalls=(()=>{
   }
   function player(){
     if(G.inBuilding)return CITYGAME.dropFloor();
-    if(!G.floor||G.inPipe||G.inHole||G.fall||rat.stairway||rat.jumpVy>0||rat.jumpY>.2||rat.onCar)return false;
+    if(!G.floor||G.inHole||G.fall||rat.stairway||rat.jumpVy>0||rat.jumpY>.2||rat.onCar)return false;
     const x=rat.x/TILE,z=rat.y/TILE;
     if(!BuildingDamage.missing(OldTownBuildings.home.id,1,x,z))return false;
     const height=FLOOR1_Y+CONTACT3.footing(x,z,1)+rat.jumpY;

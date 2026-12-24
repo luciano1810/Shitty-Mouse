@@ -130,7 +130,7 @@ function createOpeningScene(services){
 
   // 接入现有下方 HUD 提示（result.hud.prompt）：随第 1 章 6 幕剧情自然弹出，做完即切换/消失，绝不锁操作！
   function tutorialPrompt(){
-    if(!G.running||G.over||G.inPipe||G.inHole||G.inBuilding||G.floor!==0)return '';
+    if(!G.running||G.over||G.inHole||G.inBuilding||G.floor!==0)return '';
     if(tutDone.plaza)return '';
     if(TideStory.chapter>=2)return '';
     const now=G.t||0;
@@ -190,7 +190,7 @@ function createOpeningScene(services){
   }
 
   function activeMarker(){
-    if((!G.running||G.over||G.inBuilding||G.floor!==0||G.inHole||G.inPipe))return null;
+    if((!G.running||G.over||G.inBuilding||G.floor!==0||G.inHole))return null;
     if(tutDone.plaza)return null;
     if(inOldHouseNow())return null; // 屋内极近，全靠电视/果盘/房东自然引导，不需要浮标
     const rx=rat.x/T,rz=rat.y/T;
@@ -439,7 +439,7 @@ function createOpeningScene(services){
 
   // [E] 扑翻老宅门外「零鼠患」地推摊，或到老城东广场后踢翻查勘箱与拒赔档案！
   function offer(){
-    if(G.inBuilding||G.floor!==0||G.over||G.inHole||G.inPipe)return null;
+    if(G.inBuilding||G.floor!==0||G.over||G.inHole)return null;
 
     if(built&&!knocked){
       const bx=BOOTH.x*T,bz=(BOOTH.z-0.15)*T;

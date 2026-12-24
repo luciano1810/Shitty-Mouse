@@ -8,7 +8,7 @@ function stairMotion({shape,local,point},world){
   function hint(){
     const a=rat.stairway;
     if(a)return a.s.mall?(a.u>=a.s.run?'商场夹层 · 沿原路下楼':'扶梯 · 通往商场夹层'):'木梯 · 一楼与阁楼';
-    if(G.inBuilding || G.inPipe || rat.deck || world.railActive())return '';
+    if(G.inBuilding || rat.deck || world.railActive())return '';
     for(const s of routes){
       if(s.o.broken || s.mall && G.floor)continue;
       const {u,v}=local(s,rat.x/TILE,rat.y/TILE);
@@ -47,7 +47,7 @@ function stairMotion({shape,local,point},world){
     else if(!s.mall && u>=s.run && du>0)exit(a,1);
   }
   function move(dt,input){
-    if(G.inBuilding || G.inPipe || rat.deck)return false;
+    if(G.inBuilding || rat.deck)return false;
     const a=rat.stairway;
     if(a){
       const {s}=a;
@@ -101,7 +101,7 @@ function stairMotion({shape,local,point},world){
   }
   function view(x,z){
     if(rat.stairway)return rat.stairway;
-    if(G.inBuilding || G.inPipe || rat.deck || world.railActive())return null;
+    if(G.inBuilding || rat.deck || world.railActive())return null;
     for(const s of routes){
       if(s.o.broken || s.mall && G.floor)continue;
       const {u,v}=local(s,x,z),gap=G.floor?u-s.run:-u;

@@ -10,7 +10,7 @@
   const shown=(model,name)=>!!model.group.getObjectByName(name)?.visible;
   const x=HX(6.5)*TILE,y=HY(4.5)*TILE;
   Object.assign(G3,{started:true,paused:false});
-  Object.assign(G,{running:true,over:false,t:10,livedTime:10,floor:0,inBuilding:null,inHole:false,inPipe:false,
+  Object.assign(G,{running:true,over:false,t:10,livedTime:10,floor:0,inBuilding:null,inHole:false,
     news:[],killfeed:[],fires:[],foods:[],cars:[],npcs:[],cats:[],owners:[],poops:[],items:[],quest:null});
   Object.assign(rat,{x,y,hero:'rat',deck:null,hidden:0,inv:2,dashT:0});
   PURSUIT.reset();Casebook.reset();

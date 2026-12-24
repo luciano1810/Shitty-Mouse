@@ -34,7 +34,7 @@ const Response3=(()=>{
   });
   const repairable=/^(streetlamp|trafficlight|wayfinding|crosswalkSign|parkingMeter|busStop|taxiStand|gardenLamp|lotLamp|cornerLamp|bench|trashBin|bollard|streetBin|planter|hydrant|lamp|signpost)$/i;
   function outdoor(){
-    return !G.inBuilding&&!G.floor&&!G.inPipe&&!BAYRAIL.active();
+    return !G.inBuilding&&!G.floor&&!BAYRAIL.active();
   }
   function fixture(o,p){
     if(o.family!=='props'||!o.box||!o.indexed||!repairable.test(o.type)||!o.fragments?.length||o._hidden||o.wreckKey||o.core)return;

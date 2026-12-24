@@ -15,7 +15,7 @@ const G = {
   noise:0, lamp:0, lampOn:false, lampGlow:0, owner:null, owners:[],
   mess:0, messGrow:0,            // 屋子脏乱度 0..100
 
-  inPipe:false, pipe:null, fall:null,
+  fall:null,
   tvT:0, washT:0, quietT:0, lampBoost:0,
   hitStop:0, chainBonus:0,
   evt:null, evtT:0, evtNext:22,

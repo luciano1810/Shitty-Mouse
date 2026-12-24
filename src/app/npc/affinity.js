@@ -34,7 +34,7 @@ const NPC_PET_MAX=2;
 function npcCanPet(n){
   return npcAdoresHero() && !n.dead && !n.rail && !(n.seatMix>0) && !n.post?.office && !n.airportStaff &&
     !n.role && !n.burning && !n.onFire && !n.launched && n.deckY==null && !(n.grudge>0) && !(n.culpritT>0) &&
-    n.fear<.3 && n.floor===G.floor && rat.hidden<=0 && !G.inPipe && !G.inHole && !rat.deck && !rat.bayTunnel &&
+    n.fear<.3 && n.floor===G.floor && rat.hidden<=0 && !G.inHole && !rat.deck && !rat.bayTunnel &&
     !(rat.dashT>0) && !rat.charging && !rat.spray && !(Capture.active());
 }
 function npcStartPet(n){
@@ -107,7 +107,7 @@ function npcPetting(n,d,dt){
 // 花枝鼠贴到脚边：没被吓到的人先退开半步，再接着走自己的路。
 function npcShyOfRat(n,d,dt){
   if(npcAdoresHero() || n.rail || n.seatMix>0 || n.post?.office || n.airportStaff || n.role ||
-     n.persona.oblivious || n.floor!==G.floor || rat.hidden>0 || G.inPipe || G.inHole)return false;
+     n.persona.oblivious || n.floor!==G.floor || rat.hidden>0 || G.inHole)return false;
   const keep=n.persona.key==='cold'?32:n.persona.key==='hothead'?38:56;
   if(!(n.shyT>0)){
     if(!n.seesRat || d>keep)return false;

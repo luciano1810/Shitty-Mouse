@@ -11,7 +11,7 @@ function burrowMotion(world){
     crate=active=waiting=disarmed=held=null;offset=null;emerged=-1;
     G.inHole=false;G.campT=G.holeSaves=G.holeDwell=0;
   }
-  const street=()=>!G.inBuilding&&!G.inPipe&&!G.fall&&!rat.stairway&&!rat.deck&&!world.onRail();
+  const street=()=>!G.inBuilding&&!G.fall&&!rat.stairway&&!rat.deck&&!world.onRail();
   const distance=h=>Math.hypot(rat.x-h.x,rat.y-h.y);
   const moving=m=>Math.hypot(m.x,m.y)>.12;
   function atDoor(h){
@@ -56,7 +56,7 @@ function burrowMotion(world){
   }
   function box(o){
     if(active||crate||!o||o.broken||!G.items.includes(o)||o.floor!==G.floor||
-      G.inPipe||G.fall||G.inBuilding?.riding||rat.stairway||rat.deck||world.onRail()||
+      G.fall||G.inBuilding?.riding||rat.stairway||rat.deck||world.onRail()||
       dist(o.x,o.y,rat.x,rat.y)>1.36*TILE||!world.contact.sight(rat.x,rat.y,o.x,o.y,o))return false;
     crate={o,entryX:rat.x,entryY:rat.y,elapsed:0};
     rat.vx=rat.vy=rat.dashT=0;rat.pushed=null;
@@ -67,7 +67,7 @@ function burrowMotion(world){
   }
   function inBox(m,dt){
     const c=crate,o=c.o;
-    if(o.floor!==G.floor||o.broken||!G.items.includes(o)||G.inPipe||rat.deck||rat.stairway){
+    if(o.floor!==G.floor||o.broken||!G.items.includes(o)||rat.deck||rat.stairway){
       crate=null;return false;
     }
     c.elapsed+=dt;

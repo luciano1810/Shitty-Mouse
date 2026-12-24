@@ -2,7 +2,7 @@
 // 仅在读写旧城对象、剧情车辆和玩家位置时换算像素。
 const RidingSurface=(()=>{
   function street(){
-    return !G.inBuilding&&!G.floor&&!G.inHole&&!G.inPipe&&!G.fall&&!BAYRAIL.active();
+    return !G.inBuilding&&!G.floor&&!G.inHole&&!G.fall&&!BAYRAIL.active();
   }
   function nearby(wx,wz,base,visit){
     CL3.nearCars(wx,wz,7.5,(c,mesh)=>{

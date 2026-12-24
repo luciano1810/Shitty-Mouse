@@ -78,7 +78,7 @@ function jetIntake({active,collect,policeList,heldByGuard,move,die,accident}){
   }
   function update(dt){
     if(!dt || G.over || G.paused)return;
-    if(!active()||G.inBuilding||G.floor||G.inPipe||G.inHole||rat.deck||rat.stairway){
+    if(!active()||G.inBuilding||G.floor||G.inHole||rat.deck||rat.stairway){
       reset();return;
     }
     nearby.length=0;

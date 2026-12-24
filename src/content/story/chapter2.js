@@ -1494,7 +1494,7 @@ function createChapter2Arcade(services){
 
   // [E] 交互提示：室外 2-2 茶铺直播台 / 2-3 贴车往车轮塞屎；室内 2-4 星光影城放映厅光束！
   function offer(){
-    if((G.over||G.inHole||G.inPipe))return null;
+    if((G.over||G.inHole))return null;
     if(G.inBuilding){
       if(inCinema()&&cinHallPos&&!cinDone){
         const x=cinHallPos.projX*T,y=cinHallPos.projZ*T,d=Math.hypot(rat.x-x,rat.y-y);
@@ -1542,7 +1542,7 @@ function createChapter2Arcade(services){
 
   // 间接引导原则：只在玩家感知范围内（正在眼前逃跑的组长 / 附近响着大喇叭的宣传车 / 已走进星光影城后的放映厅）给出克制近景标点，绝不跨全城强塞 GPS 任务点！
   function activeMarker(){
-    if((!G.running||G.over||G.inHole||G.inPipe))return null;
+    if((!G.running||G.over||G.inHole))return null;
     if(G.inBuilding){
       if(inCinema()&&!cinDone){
         if(cinHallPos)return {x:cinHallPos.projX,z:cinHallPos.projZ,y:2.1,label:'放映机光束'};
@@ -1587,7 +1587,7 @@ function createChapter2Arcade(services){
 
   // 情境化玩法提示：离目标远了自动消失，靠近目标时显示当前场景玩法与实时进度
   function tutorialPrompt(){
-    if((!G.running||G.over||G.inHole||G.inPipe))return '';
+    if((!G.running||G.over||G.inHole))return '';
     if(G.inBuilding){
       if(inCinema()){
         if(cinDone){

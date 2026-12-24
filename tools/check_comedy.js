@@ -3,7 +3,7 @@
   'use strict';
   const T=TILE,x=15*T,y=23.5*T,step=.016;
   Object.assign(G3,{started:true,paused:false});
-  Object.assign(G,{running:true,over:false,t:10,livedTime:10,floor:0,inBuilding:null,inHole:false,inPipe:false,
+  Object.assign(G,{running:true,over:false,t:10,livedTime:10,floor:0,inBuilding:null,inHole:false,
     news:[],killfeed:[],fires:[],foods:[],cars:[],npcs:[],cats:[],owners:[],poops:[],items:[],quest:null,
     evt:null,total:0,chain:0,weather:{rain:0,type:'clear'}});
   PURSUIT.reset();Casebook.reset();Stains.reset();Senses.reset();Evidence.reset();

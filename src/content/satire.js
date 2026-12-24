@@ -135,7 +135,7 @@ function satireClaims(api){
     if(b.airport&&here.level===1&&key==='poops'&&Luggage.vip(root.x-b.x0,root.z-b.y0))ask('lounge');
   }
   function nearby(a){
-    return a&&a.scope===WorldManager.layer()&&!G.inHole&&!G.inPipe&&
+    return a&&a.scope===WorldManager.layer()&&!G.inHole&&
       Math.hypot(rat.x/TILE-a.x,rat.y/TILE-a.z)<=12;
   }
   function watching(a){

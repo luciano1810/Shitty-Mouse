@@ -17,7 +17,7 @@ const TideBoard=(()=>{
   function near(){
     const room=G.inBuilding;
     if(room&&!(room.building.newBay&&room.level===room.building.streetLevel))return null;
-    if(!G3.started||G.over||G.floor||G.inPipe||G.fall||rat.bayTunnel||BAYRAIL.active())return null;
+    if(!G3.started||G.over||G.floor||G.fall||rat.bayTunnel||BAYRAIL.active())return null;
     const b=site();
     if(!b||Math.abs(b.x-rat.x/TILE)>110||Math.abs(b.z-rat.y/TILE)>110||CITYBREACH.ruined(id))return null;
     return b;

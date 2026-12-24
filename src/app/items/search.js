@@ -49,7 +49,7 @@ function updateFoods(dt){
     const close=ItemStore.tickFood(f,dt);
     if(!close||f.floor!==G.floor)continue;
     if(f.deckY!=null&&Math.abs(f.deckY-ratBaseGroundY()-(rat.jumpY||0))>.32)continue;
-    if (!G.inHole && !G.inPipe && !G.fall && !G.over){
+    if (!G.inHole && !G.fall && !G.over){
       eat(f, i);
     }
   }

@@ -275,7 +275,7 @@ function createPressConference(services){
 
   // 供 game/game3d.js 拾取的 [E] 交互提示：走到演讲台话筒前即弹出
   function offer(){
-    if((!active()||!built)||G.inBuilding||G.floor!==0||G.over||G.inHole||G.inPipe)return null;
+    if((!active()||!built)||G.inBuilding||G.floor!==0||G.over||G.inHole)return null;
 
     const p=site();
     if(!p)return null;

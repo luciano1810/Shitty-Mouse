@@ -305,7 +305,7 @@ function catTerritories(places,site,query){
     const next=pressure(run);
     const inSewer = query.inSewer();
     if(inSewer && routes){ routes=null; }
-    if(!inSewer && !G.inPipe && !G.inHole && !query.capturing() && rat.hidden<=0 &&
+    if(!inSewer && !G.inHole && !query.capturing() && rat.hidden<=0 &&
         (grid!==MAP[G.floor].grid || next!==wave || G.t>=refresh || range(rat,origin)>4 ||
          forbidden(rat.x/TILE,rat.y/TILE)!==lastForbidden)){
       origin={x:rat.x,y:rat.y};

@@ -159,7 +159,7 @@ function actorAntics(api){
       }
     }
     if(c.strikeAt!=null){
-      if(G.t-c.strikeAt>.48||!c.hunt||G.inHole||G.inPipe)c.strikeAt=null;
+      if(G.t-c.strikeAt>.48||!c.hunt||G.inHole)c.strikeAt=null;
       else if(d>76||rat.dashT>0||rat.spray){
         // At the bedroom slipper give the local prop priority. Elsewhere the
         // same cat gets a different prize on each miss, without rolling RNG.
@@ -341,7 +341,7 @@ function actorAntics(api){
     }
   }
   function incident(key,kind,amount,at,source){
-    if(!G.pursuit||amount<10000||G.over||G.inPipe||BAYRAIL.active())return;
+    if(!G.pursuit||amount<10000||G.over||BAYRAIL.active())return;
     ensure();
     const point=at&&Number.isFinite(at.x+at.z)?{x:at.x*TILE,y:at.z*TILE}:
       source&&Number.isFinite(source.x+source.y)?source:rat;
@@ -372,7 +372,7 @@ function actorAntics(api){
     }else if(!u.inquest&&u.coverCase!=null&&G.t-u.coverCase<.5){
       u.inquest={type:'protect',at:G.t,until:u.coverCase+.53};
     }
-    if(!u.inquest&&!(u.scanAfter>G.t)&&!G.inHole&&!G.inPipe){
+    if(!u.inquest&&!(u.scanAfter>G.t)&&!G.inHole){
       u.scanAfter=G.t+.32;
       const p=G.poops.find(p=>p!==u.sampled&&p.fromRat&&!p.trail&&!p.debris&&p.floor===u.floor&&
         p.deckY==null&&p.grip>0&&visible(u,p,TILE*1.7));

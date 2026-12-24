@@ -8,7 +8,7 @@ function interactionPose(env){
     const g = groupOf();
     const p = c.t;
     let ox = 0, oz = 0, oy = 0;
-    let sx = 1, sy = 1, sz = 1;
+    let sy=1;
     let rx = 0, rz = 0;
 
     if (c.kind === 'source'){
@@ -82,14 +82,6 @@ function interactionPose(env){
         const k = clamp01((p - 0.18) / 0.20);
         sy = 1 - 0.10 * Math.sin(k * PI);
       }
-    } else if (c.kind === 'pipe'){
-      const k = clamp01(p / 0.28);
-      sy = 1 - 0.45 * k;
-      sz = 1 + 0.35 * k;
-      sx = 1 + 0.10 * k;
-      const fwd = 0.32 * k;
-      ox = c.dirX * fwd; oz = c.dirY * fwd;
-      rx = c.baseRotX - 0.10 * k;
     } else if (c.kind === 'hole'){
       const k = Math.sin(clamp01(p / 0.32) * PI * 0.5);
       sy = 1 - 0.38 * k;
@@ -127,7 +119,7 @@ function interactionPose(env){
     g.position.x += ox;
     g.position.z += oz;
     g.position.y += oy;
-    g.scale.set(c.baseScale * sx, c.baseScale * sy, c.baseScale * sz);
+    g.scale.set(c.baseScale,c.baseScale*sy,c.baseScale);
     g.rotation.x = rx;
     g.rotation.z = c.baseRotZ + rz;
     /* 面向目标：不写 rat.ang，只把模型转过去 */

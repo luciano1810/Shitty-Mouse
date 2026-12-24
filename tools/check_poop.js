@@ -3,7 +3,7 @@
   'use strict';
   const x=15*TILE,y=23.5*TILE;
   G3.started=true;
-  Object.assign(G,{running:true,over:false,t:10,floor:0,inBuilding:null,inPipe:false,inHole:false,
+  Object.assign(G,{running:true,over:false,t:10,floor:0,inBuilding:null,inHole:false,
     poops:[],cats:[],npcs:[],owners:[],cars:[],foods:[],evt:null,quest:null,total:0,chain:0,weather:{rain:0}});
   PURSUIT.reset();Casebook.reset();Senses.reset();Stains.reset();
   FX3.init(new THREE.Scene(),new THREE.PerspectiveCamera());

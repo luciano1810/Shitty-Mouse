@@ -30,10 +30,6 @@ const Gestures = (() => {
       dur: 0.38, impact: 0.18,
       phases: [{ t: 0.00, id: 'climb', dur: 0.38 }]
     },
-    pipe: {
-      dur: 0.38, impact: 0.28,
-      phases: [{ t: 0.00, id: 'squeeze', dur: 0.38 }]
-    },
     hole: {
       dur: 0.32, impact: -1,
       phases: [{ t: 0.00, id: 'duck', dur: 0.32 }]
@@ -58,10 +54,10 @@ const Gestures = (() => {
   /* 会挡住 E 的交互：看得见“正在做事”的这段时间不接受重复触发。
      吃/钻洞/拉屎/冲刺是表现叠加，不挡操作。 */
   const BLOCKING = {
-    source: 1, item: 1, npc: 1, stairs: 1, pipe: 1
+    source: 1, item: 1, npc: 1, stairs: 1
   };
   const FEED_NAME = {
-    source: 'flip', item: 'pickup', npc: 'pounce', stairs: 'land', pipe: 'flip'
+    source: 'flip', item: 'pickup', npc: 'pounce', stairs: 'land'
   };
 
   return {SHOW, BLOCKING, FEED_NAME};

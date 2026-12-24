@@ -2,7 +2,7 @@
 const sturdyFixtures = new Set(['desk','sofa','wardrobe','cabinet','tv','fridge','washer','tree','hydrant',
   'freezer','vending','trafficlight','parkedcar','parkedcar2','container','bus','forklift','truck',
   'boxcar','building','beacon','gantry','transformer','turnstile','lamp']);
-const fixedFixtures=new Set(['hole','stairs','pipe','sewer','elevator','manhole','parkingline','pond','pitmark','sand']);
+const fixedFixtures=new Set(['hole','stairs','sewer','elevator','manhole','parkingline','pond','pitmark','sand']);
 function prepareDurability(objects){
   for(const o of objects){
     if(fixedFixtures.has(o.kind)){

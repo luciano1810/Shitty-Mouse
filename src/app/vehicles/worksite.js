@@ -123,7 +123,7 @@ const SITE3=(()=>{
           CITYDAMAGE.area(p,r,fromRat,{blast:2.2,facades:3,guards:true});
           // 玩家如果在砸落线上被气浪安全掀飞，不直接秒杀
           const rdx=rat.x/TILE-ix,rdz=rat.y/TILE-iz,rd=Math.hypot(rdx,rdz);
-          if(!G.inHole&&!G.inPipe&&rd<r+2.2&&sameSurface(p,WorldManager.layer(),WorldManager.playerBase(),1.3)){
+          if(!G.inHole&&rd<r+2.2&&sameSurface(p,WorldManager.layer(),WorldManager.playerBase(),1.3)){
             const a=rd>.1?Math.atan2(rdz,rdx):ang+Math.PI/2;
             rat.vx=Math.cos(a)*340;rat.vy=Math.sin(a)*340;
             rat.dazed=Math.max(rat.dazed||0,.75);

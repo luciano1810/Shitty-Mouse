@@ -18,8 +18,8 @@ function releasePile(force, escaping=false){
   }
   // 站在二楼露台最南边：这一坨直接越过栏杆掉到马路上
   const onRail=BAYRAIL.active(),changingFloor=onPassage();
-  const overEdge=!onRail && !changingFloor && !G.inPipe && terraceDrop();
-  const dropAt=overEdge || (onRail || changingFloor || G.inPipe || G.inHole ?
+  const overEdge=!onRail && !changingFloor && terraceDrop();
+  const dropAt=overEdge || (onRail || changingFloor || G.inHole ?
     {x:rat.x,y:rat.y}:rearPoint(rat.x,rat.y,rat.ang));
   const {poo,noiseK}=createDrop(force,escaping,onRail,changingFloor,overEdge,dropAt);
   const {type:kind,airdrop:airborne,runny}=poo,base=POO[kind];
@@ -34,7 +34,7 @@ function releasePile(force, escaping=false){
     Assignments.tick('carover', 1);
   } else if (rat.deck?.roof){
     Assignments.tick('terrace',1);
-  } else if (!onRail && !G.floor && !G.inBuilding && !G.inPipe && (rat.deck || onRoad(dropAt.x, dropAt.y))){
+  } else if (!onRail && !G.floor && !G.inBuilding && (rat.deck || onRoad(dropAt.x, dropAt.y))){
     Assignments.tick('carover', 1);
   }
   G.total++;

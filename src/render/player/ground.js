@@ -6,7 +6,7 @@ function playerGroundContact(world,body){
   // 把交互动作叠加的探身、起跳、转头限制在当前可用空间里。
   // 只修正模型根节点，不把演出时的偏移写回游戏坐标。
   function fitPose(root){
-    if(!world.ready() || G.inPipe || G.inHole || G.inBuilding?.riding || rat.stairway || rat.deck ||
+    if(!world.ready() || G.inHole || G.inBuilding?.riding || rat.stairway || rat.deck ||
        inCover() || world.railActive() ||
        world.sewer())return;
     const mouse=world.body();
@@ -122,7 +122,7 @@ function playerGroundContact(world,body){
     const activePlan=world.plan();
     const floating=world.riding();
     if(!world.ready() || !feet || (G.inBuilding&&(!activePlan?.airport||G.inBuilding.riding||world.stairs())) ||
-       G.floor || G.inPipe || G.inHole || G.pipe ||
+       G.floor || G.inHole ||
        G.fall || rat.stairway || rat.jetLift || aboveYard() || rat.hidden>0 || inCover() ||
        (floating&&world.capsizing()) || world.railActive() ||
        world.sewer())return;
@@ -273,8 +273,8 @@ function playerGroundContact(world,body){
     const floating=hero&&world.riding();
     if(floating&&world.capsizing())return;
     if(!stairs&&!frame&&!deck&&!floating&&!tailSpace(root.position.x,root.position.z))return;
-    const outdoor=hero&&!frame&&!stairs&&(!G.inBuilding||activePlan?.airport&&!G.inBuilding.riding)&&!G.floor&&!G.pipe&&!G.fall&&!rat.jetLift&&!aboveYard()&&
-      !G.inHole&&!G.inPipe&&nodes.length<=tailSupport.length;
+    const outdoor=hero&&!frame&&!stairs&&(!G.inBuilding||activePlan?.airport&&!G.inBuilding.riding)&&!G.floor&&!G.fall&&!rat.jetLift&&!aboveYard()&&
+      !G.inHole&&nodes.length<=tailSupport.length;
     parent.updateWorldMatrix(true,false);
     inverse.copy(parent.matrixWorld).invert();
     const base=G.inBuilding?world.floorY():G.floor===1?FLOOR1_Y:0;

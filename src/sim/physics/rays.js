@@ -51,7 +51,7 @@ function contactRays(world){
     }else if(max(from.y,to.y)+pad+.036>=world.wallHeight()){
       earliest=slabFraction(world.slabs(),from,to,pad+.036);
     }
-    if(rat.stairway||G.inPipe&&G.pipe.height>1.75)return earliest;
+    if(rat.stairway)return earliest;
     const x=from.x,y=from.y-base,z=from.z,dx=to.x-x,dy=to.y-from.y,dz=to.z-z;
     near(min(x,to.x)-pad,min(z,to.z)-pad,max(x,to.x)+pad,max(z,to.z)+pad,
       min(y,to.y-base)-pad,max(y,to.y-base)+pad);

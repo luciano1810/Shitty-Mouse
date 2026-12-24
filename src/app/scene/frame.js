@@ -120,7 +120,7 @@ const G3 = (function(){
     profile?.mark('r.bayrail');
     C3.update(dt);
     TIDE_ISLES.camera(R3.camera);
-    const base=G.pipe?G.pipe.height:G.fall?G.fall.height:G.floor===1?FLOOR1_Y:
+    const base=G.fall?G.fall.height:G.floor===1?FLOOR1_Y:
       G.inBuilding?CITYGAME.floorBaseY():CITYGAME.ratGroundY();
     R3.setFocus(rat.x,rat.y,base);
     if (!G.inBuilding) W3.sync(dt);
@@ -140,11 +140,6 @@ const G3 = (function(){
       else if(TIDE_FERRY.riding()){
         if(TIDE_CAPSIZE.active())ShipwreckView.hero(ratModel.group,TIDE_FERRY.boat());
         else CONTACT3.fitStreet(ratModel.group,ratModel.feet);
-      }
-      else if(G.pipe){
-        const f=Math.sin(Math.PI*G.pipe.height/FLOOR1_Y);
-        ratModel.group.rotateX((G.pipe.to?-.83:.71)*f);
-        ratModel.group.position.y+=HERO3.active.body.back*.6*f;
       }
       else if(!TIDE_FRAME.inside()||!TIDE_AIRPORT.state().rest){
         CONTACT3.fitPose(ratModel.group);

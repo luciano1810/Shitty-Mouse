@@ -62,14 +62,11 @@ function spawnHouse(world,check){
     const expected=grid(w,h,'#');
     for(const [x,y,a,b,ch] of [...old.tiles,...old.doors])cells(x,y,a,b,(i,j)=>expected[j][i]=ch);
     for(const [,x,y,a,b,,solid] of old.objects)if(solid)cells(x,y,a,b,(i,j)=>expected[j][i]='X');
-    const placed=now.objs.filter(o=>o.kind!=='pipe').map(o=>
+    const placed=now.objs.map(o=>
       [o.kind,o.x-dx,o.y-dy,o.w,o.h,o.src||'',Number(o.solid!==false)]);
     check(same(old.objects,placed),'legacy spawn objects',level);
     for(let y=0;y<h;y++)check(same(now.g[dy+y].slice(dx,dx+w),expected[y]),'legacy spawn floor',level,y);
-    // Pipes are transit points, and are checked against both ends of each pair.
-    const pipes=now.objs.filter(o=>o.kind==='pipe').map(o=>[o.pair,o.x-dx,o.y-dy,o.solid===false]).sort();
-    check(same(pipes,[['A',6,11,true],['B',22,13,true]]),'legacy spawn pipes',level,pipes);
-    stats[level]={objects:now.objs.length,doors:old.doors.length,pipes:pipes.length};
+    stats[level]={objects:now.objs.length,doors:old.doors.length};
   }
   return stats;
 }

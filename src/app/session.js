@@ -162,7 +162,7 @@ function tideSnapshot(presentMap=true){
     const recentFeed=p.recent.filter(r=>r.at!=null&&G.t-r.at<4.2).slice(0,2)
       .map(r=>({amount:r.amount,label:r.label,count:r.count||1,age:+(G.t-r.at).toFixed(3),big:!!r.big,chain:r.chain||1}));
     const threats=[];
-    if(!G.inHole&&!G.inPipe&&!G.over&&!paused&&!catcher&&!TideSewer.active()){
+    if(!G.inHole&&!G.over&&!paused&&!catcher&&!TideSewer.active()){
       const rx=rat.x/TILE,rz=rat.y/TILE;
       const pushThreat=(x,z,kind,urg)=>{
         if(!Number.isFinite(x+z)||urg<=.05)return;
@@ -208,7 +208,7 @@ function tideSnapshot(presentMap=true){
       if(threats.length>4)threats.length=4;
     }
     let storyMarker=null;
-    if(typeof TideStory!=='undefined'&&TideStory.activeMarker&&typeof rat!=='undefined'&&!G.inPipe&&!G.over&&!catcher&&!TideSewer.active()){
+    if(typeof TideStory!=='undefined'&&TideStory.activeMarker&&typeof rat!=='undefined'&&!G.over&&!catcher&&!TideSewer.active()){
       const m=TideStory.activeMarker();
       if(m&&Number.isFinite(m.x+m.z)){
         const dist=Math.hypot(m.x-rat.x/TILE,m.z-rat.y/TILE);
@@ -240,7 +240,7 @@ function tideSnapshot(presentMap=true){
       }
     }
     const speechBubbles=[];
-    if(typeof C3!=='undefined'&&C3.camera&&typeof THREE!=='undefined'&&typeof innerWidth!=='undefined'&&!G.over&&!G.inPipe&&!catcher&&!TideSewer.active()){
+    if(typeof C3!=='undefined'&&C3.camera&&typeof THREE!=='undefined'&&typeof innerWidth!=='undefined'&&!G.over&&!catcher&&!TideSewer.active()){
       const cam=C3.camera;
       const cx=cam.position.x,cz=cam.position.z;
       const baseFloorY=G.inBuilding?(typeof CITYGAME!=='undefined'&&CITYGAME.floorBaseY?CITYGAME.floorBaseY():0):(G.floor&&typeof FLOOR1_Y!=='undefined'?FLOOR1_Y:0);

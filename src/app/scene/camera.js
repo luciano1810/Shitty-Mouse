@@ -4,7 +4,7 @@ const C3=chaseCamera({
   ground(){
     if(TideSewer.active())return TideSewer.height();
     if(TIDE_RUNAWAY.active())return TIDE_RUNAWAY.state().y;
-    if(G.pipe||G.fall)return (G.pipe||G.fall).height;
+    if(G.fall)return G.fall.height;
     if(rat.stairway)return rat.stairway.y;
     if(!G.inBuilding)return playerGround()+(G.floor===1?FLOOR1_Y:0);
     const y=CITYGAME.floorBaseY();

@@ -157,8 +157,8 @@ function steerAround(x, y, wantX, wantY, r){
 function useSpotFor(t, r){
   const ref = t.ref;
   let box = null;
-  if (t.kind === 'stairs' || t.kind === 'pipe' || t.kind === 'hole'){
-    // 有实体几何的楼梯和管道要站在边沿，原俯视版仍以中心为使用位。
+  if (t.kind === 'stairs' || t.kind === 'hole'){
+    // 有实体踏步时站在楼梯边沿。
     if(contactWorld.ready)box=contactWorld.sourceBox(ref);
     if(!box)return { x: t.x, y: t.y };
   }

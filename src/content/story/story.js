@@ -412,7 +412,7 @@ function createStory({chapters,StoryKit,StoryRoutes,archive,TideBoard,BAYRAIL,CI
 
   // 统一主线标点：若玩家在任务本锁定了某个主线任务，室外全城持续显示该锁定方向标记；未锁定时按近景感知距离自动显示/隐藏
   function activeMarker(){
-    if(!G.running||G.over||G.inHole||G.inPipe)return null;
+    if(!G.running||G.over||G.inHole)return null;
     const s=sync();
     if(s.interrupted)return null;
     // 1. 室内优先给出当前所在剧情楼层的电梯/目标标点

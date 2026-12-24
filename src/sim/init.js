@@ -13,7 +13,7 @@ function resetSimulation(burrow,weather){
   G.mess = 0; G.messGrow = 0;
 
   burrow.reset();
-  G.inPipe = false; G.pipe = G.fall = null;
+  G.fall=null;
   G.tvT = 0; G.washT = 0; G.quietT = 0; G.lampBoost = 0;
   G.hitStop = 0; G.chainBonus = 0;
   G.shake = 0; G.shakeT = 0; G.flash = 0;

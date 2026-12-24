@@ -212,7 +212,7 @@ buildings/
 | `poop.js` | `src/sim/player/` | 排泄归玩家内部模块，冲刺回到移动模块，受影响对象自行响应 |
 | `spray.js` | `src/sim/player/spray.js` | 主次污迹共用来源 |
 | `stains.js` | `src/sim/player/stains.js` | 维护污迹寿命、耐久和接触范围 |
-| `interact.js` | `src/app/interact-registry.js` + `src/sim/items/` | 分离目标选择和物品使用，换层、管道等交给原处理方 |
+| `interact.js` | `src/app/interact-registry.js` + `src/sim/items/` | 分离目标选择和物品使用，换层、地漏等交给原处理方 |
 | `quest.js` | `src/sim/tasks/` + `src/content/quests.js` | 分开短任务进度与定义 |
 | `scores.js` | `src/sim/settlement/scores.js` | 保留历史记录和旧键兼容 |
 | `settle.js` | `src/sim/settlement/settle.js` | 结局与赔付只生成一次 |
@@ -705,6 +705,8 @@ P0 先记录现有行为，按 §29 保存可复查的场景。线路停运与�
 - **范围**　保留程序化生成和装配，不做全城手摆或全量 GLB 替换。画质试点、几何整理和目录迁移分别提交，可独立回退。
 
 ## 12. 建筑生产方式与迁移
+
+出生屋拆除 A、B 两条跨层管道，原管口恢复为可通行、可破坏的楼板。保留通往阁楼的木梯、院中鼠洞及全城下水道网络。
 
 ### 12.1 每栋建筑只选一种生产方式
 

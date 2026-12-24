@@ -85,41 +85,6 @@ function passagesModels({C, FURN, PI, dim, emitter, stairMetal, stairTimber, sta
     }
   };
 
-  FURN.pipe = function(K){
-    // 铆钉边框同楼板孔配合。竖井在一楼建一次，阁楼只装两扇格栅。
-    const loft=K.o.floor===1;
-    for(const s of [-1,1]){
-      K.box(.065,.047,.99,C.metalD,s*.467,.024,0,{fin:'metal'});
-      K.box(.873,.047,.065,C.metalD,0,.024,s*.467,{fin:'metal'});
-      K.box(.01,.006,.82,C.metalL,s*.442,.049,0,{fin:'metal'});
-      for(const t of [-1,1])K.cyl(.02,.014,C.metalL,s*.462,.054,t*.462,{seg:6,fin:'metal'});
-    }
-    if(loft)return;
-    K.cyl(.405,.019,C.metalD,0,.009,0,{seg:24,fin:'metal'});
-    for(let i=-4;i<=4;i++){
-      const len=Math.sqrt(.389**2-(i*.079)**2)*2;
-      K.box(len,.013,.045,C.metalL,0,.023,i*.079,{fin:'metal'});
-    }
-    for(const side of [-1,1]){
-      const x=side*.434;
-      for(const z of [-.426,.426]){
-        K.box(.043,FLOOR1_Y-.53,.043,C.metal,x,(FLOOR1_Y+.53)*.5,z,{fin:'metal'});
-        K.box(.01,1.91,.015,C.metalL,x+.021,.96+.955,z);
-      }
-      for(let i=0;i<10;i++)
-        K.box(.03,.022,.855,C.metalD,x,.73+i*.254,0,{fin:'metal'});
-    }
-    for(const y of [.55,1.33,2.1,2.89,FLOOR1_Y-.051]){
-      for(const s of [-1,1]){
-        K.box(.925,.069,.044,C.metalD,0,y,s*.443,{fin:'metal'});
-        K.box(.044,.069,.925,C.metalD,s*.443,y,0,{fin:'metal'});
-        for(const t of [-1,1])K.box(.063,.036,.012,C.gold,s*.38,y,t*.468,{fin:'metal'});
-      }
-    }
-    K.cyl(.12,.045,C.rust,.472,1.325,0,{seg:12,rz:PI/2,fin:'metal'});
-    K.box(.037,.156,.024,C.gold,.5,1.325,0);
-  };
-
   FURN.stairs = function(K){
     if(K.o.to!==0){stairFlight(K,false);return;}
     const {run:L,width:D}=OldStairs.shape(K.o);

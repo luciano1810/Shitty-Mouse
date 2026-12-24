@@ -107,7 +107,7 @@ function ferryMotion(plan,service,incident,world){
   function move(r,dt){
     if(dt<=0)return !!passenger;
     if(!passenger){
-      if(!canCross(boat)||r.deck||G.inBuilding||G.floor||r.stairway||G.inHole||G.inPipe||world.occupied())return false;
+      if(!canCross(boat)||r.deck||G.inBuilding||G.floor||r.stairway||G.inHole||world.occupied())return false;
       const p=service.ports[boat.berth],x=r.x/TILE,z=r.y/TILE;
       if(Math.abs(x-p.x)>deck.gate||z>p.z+.05||z+r.vy*dt/TILE<p.z+deck.lip-deck.release||r.vy<=0)return false;
       const [u,v]=local(x,z);

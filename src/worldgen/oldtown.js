@@ -231,7 +231,7 @@ const PROP_HP = {
 };
 const PASSABLE = new Set([
   'tree','bench','trash','hydrant','parkedcar','parkedcar2','rail','beam','rug',
-  'hole','sewer','lamp','stairs','pipe','cart','parkingline','escalator',
+  'hole','sewer','lamp','stairs','cart','parkingline','escalator',
   'coffee','garden','freezer','sand','pond','pitmark','rug','stool','plantlittle','trashcan',
   'mirror','bathmat','papers','hood','frame','nightstand','tvstand','bookshelf','washer','basin'
 ]);

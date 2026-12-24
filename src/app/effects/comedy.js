@@ -4,7 +4,7 @@ const Comedy=(()=>{
   let run,s;
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const floor=()=>G.inBuilding?CITYGAME.floorBaseY():G.floor?FLOOR1_Y:0;
-  const ground=()=>!rat.deck&&!rat.stairway&&!G.inBuilding?.riding&&!G.inPipe&&!G.fall&&!BAYRAIL.active();
+  const ground=()=>!rat.deck&&!rat.stairway&&!G.inBuilding?.riding&&!G.fall&&!BAYRAIL.active();
   function sync(){
     if(s&&run===G.pursuit)return;
     run=G.pursuit;

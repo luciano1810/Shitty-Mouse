@@ -29,7 +29,7 @@ const Capture=(()=>{
     return tracked.owners.get(ref);
   }
   function beginCatch(by, ref){
-    if (catchSeq || G3.paused || !G3.started || G.inHole || G.inPipe || G.fall || rat.hidden>0 || rat.inv>0 ||
+    if (catchSeq || G3.paused || !G3.started || G.inHole || G.fall || rat.hidden>0 || rat.inv>0 ||
         rat.jetLift || ref?.jetLift || ((TideSewer.active() || TideSewer.transitioning()))) return false;
     if (G.over) return false;
 

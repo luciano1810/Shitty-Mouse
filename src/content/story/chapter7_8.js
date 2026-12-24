@@ -345,7 +345,7 @@ function createChapter78PortCape(services){
   }
 
   function offer(){
-    if(((activeStage<1||activeStage>=3)||G.over||G.inHole||G.inPipe))return null;
+    if(((activeStage<1||activeStage>=3)||G.over||G.inHole))return null;
     // 室外湿地公园观测点（8-1）
     if(activeStage===2&&!wetlandDone&&!G.inBuilding&&G.floor===0&&wetlandBuilt){
       const d=Math.hypot(rat.x-WETLAND.x*T,rat.y-WETLAND.z*T);

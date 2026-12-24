@@ -17,7 +17,7 @@
   }
   function resetState(hero='rat'){
     Object.assign(G,{running:true,over:false,deathBy:null,t:20,livedTime:20,floor:0,
-      inBuilding:null,inHole:false,inPipe:false,fall:null,hitStop:0,shake:0,shakeT:0,
+      inBuilding:null,inHole:false,fall:null,hitStop:0,shake:0,shakeT:0,
       cars:[],poops:[],npcs:[],cats:[],owners:[],items:[],foods:[],fires:[],
       weather:{rain:0,type:'clear',grip:1,wetness:0,snow:0}});
     PURSUIT.reset();Casebook.reset();Evidence.reset();CITYDAMAGE.reset();

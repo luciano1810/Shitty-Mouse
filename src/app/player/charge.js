@@ -29,7 +29,7 @@ function updateGut(dt,event){
 }
 
 function canDribble(){
-  return rat.slack>CFG.leakThreshold && rat.gut>4 && !G.inHole && !G.inPipe &&
+  return rat.slack>CFG.leakThreshold && rat.gut>4 && !G.inHole &&
     !G.fall && !rat.stairway && !G.inBuilding?.riding && !BAYRAIL.active() &&
     !rat.charging && !rat.spray && !G.over && !Capture.active() && !TIDE_RUNAWAY.active() && !TIDE_ISLES.locked();
 }

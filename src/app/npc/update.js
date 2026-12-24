@@ -167,7 +167,7 @@ function updateNPCs(dt,background=false){
 
   if(background)return;
   /* 靠近时自动抢：老鼠跑过手边，顺手就叼走了 */
-  if (!G.inHole && !G.inPipe && rat.hidden <= 0 && !rat.deck && !rat.bayTunnel && (rat.dashT > 0 || Math.hypot(rat.vx, rat.vy) > 120)){
+  if (!G.inHole && rat.hidden <= 0 && !rat.deck && !rat.bayTunnel && (rat.dashT > 0 || Math.hypot(rat.vx, rat.vy) > 120)){
     for (const n of G.npcs){
       if (n.dead || n.rail || n.stolen > 0 || (n.floor || 0) !== (G.floor || 0)) continue;
       if (!n.carries) continue;

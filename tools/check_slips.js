@@ -2,7 +2,7 @@
 (()=>{
   'use strict';
   const dt=1/60;
-  Object.assign(G,{running:true,over:false,t:10,floor:0,inBuilding:null,inPipe:false,inHole:false,npcs:[],cars:[],
+  Object.assign(G,{running:true,over:false,t:10,floor:0,inBuilding:null,inHole:false,npcs:[],cars:[],
     npcSlips:0,foods:[],poops:[],quest:null});
   G3.started=true;
   PURSUIT.reset();

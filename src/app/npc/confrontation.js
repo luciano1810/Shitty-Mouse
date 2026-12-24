@@ -1,5 +1,5 @@
 function ratHitNPCs(){
-  if (rat.dashT <= 0 || G.inHole || G.inPipe || rat.hidden > 0 || rat.deck || rat.bayTunnel) return;
+  if (rat.dashT <= 0 || G.inHole || rat.hidden > 0 || rat.deck || rat.bayTunnel) return;
   if (rat.smashCool > 0) return;
   for (const n of G.npcs || []){
     if (n.dead || n.rail || (n.floor || 0) !== (G.floor || 0)) continue;
@@ -66,7 +66,7 @@ function npcSteal(n){
 
 /* 点到人：老鼠扑过去 */
 function npcPounce(n){
-  if (!n || n.dead || (n.floor || 0) !== (G.floor || 0) || G.inHole || G.inPipe || rat.deck || rat.bayTunnel) return;
+  if (!n || n.dead || (n.floor || 0) !== (G.floor || 0) || G.inHole || rat.deck || rat.bayTunnel) return;
   const d = dist(rat.x, rat.y, n.x, n.y);
   if (d < 34){
     if (!lineOfSight(rat.x, rat.y, n.x, n.y)) return;
@@ -100,7 +100,7 @@ function npcPounce(n){
    ========================================================= */
 
 function npcSwat(n, d){
-  if (rat.hidden>0 || rat.inv>0 || G.inPipe) return;
+  if (rat.hidden>0 || rat.inv>0) return;
   const cooldown = n.persona.key === 'hothead' ? 1.5 : 2.4;
   n.grudge = Math.min(3, n.grudge + 1);
   n.culpritT = Math.max(n.culpritT, 6);
@@ -142,7 +142,7 @@ function npcSwat(n, d){
 
 // 踢击消耗体力、击退并短暂眩晕，保留单命制下的无敌窗口。
 function npcKickRat(n,cooldown=2.6){
-  if (rat.hidden>0 || rat.inv>0 || G.inPipe || Capture.active()) return;
+  if (rat.hidden>0 || rat.inv>0 || Capture.active()) return;
   if (n.kickCd > 0) return;
   n.kickCd = cooldown;
 

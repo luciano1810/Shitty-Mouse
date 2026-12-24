@@ -184,7 +184,7 @@ const TIDE_MARINA=(()=>{
   function step(dt){
     if(!root||block)return;
     const x=rat.x/TILE,z=rat.y/TILE,here=inside(),l=here?G.inBuilding.level:bridge?2:0;
-    if(!here&&(!extent(x,z)||G.inBuilding||G.floor||rat.stairway||rat.deck||G.inPipe||G.inHole||
+    if(!here&&(!extent(x,z)||G.inBuilding||G.floor||rat.stairway||rat.deck||G.inHole||
       TIDE_FERRY.riding()||BAYRAIL.active()&&!bridge)){
       if(loaded)clearPreview();
       CONTACT3.marinas([]);

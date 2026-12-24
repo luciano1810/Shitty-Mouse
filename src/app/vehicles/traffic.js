@@ -104,7 +104,7 @@ const TrafficContact=(()=>{
     return true;
   }
   function traffic(car,mesh,dt){
-    if(!mesh || !G3.started || G3.paused || !G.running || G.over || G.floor!==0 || G.inBuilding || BAYRAIL.active() || G.inPipe) return false;
+    if(!mesh || !G3.started || G3.paused || !G.running || G.over || G.floor!==0 || G.inBuilding || BAYRAIL.active()) return false;
     if(car.effect && car.effect.generation!==generation) car.effect=null;
     let body=car.effect;
     if(body && body.fireHeat>0 && !(body.burning>0)){

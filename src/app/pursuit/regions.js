@@ -52,11 +52,11 @@ const PursuitRegions=(()=>{
     }
   }
   function hidden(){
-    return rat.bayTunnel||G.inHole||G.inPipe||rat.hidden>0||TideSewer.active();
+    return rat.bayTunnel||G.inHole||rat.hidden>0||TideSewer.active();
   }
   function place(p){
     const x=rat.x/TILE,z=rat.y/TILE,b=G.inBuilding?.building;
-    if(TideSewer.active()||G.inPipe)return {kind:'drain',d:p.region};
+    if(TideSewer.active())return {kind:'drain',d:p.region};
     if(BAYRAIL.active()){
       const s=Tide.railState();
       if(s.mode==='train')return {kind:'train',d:{id:'train:'+s.train.line.id+':'+s.train.phase,name:'列车',train:s.train}};

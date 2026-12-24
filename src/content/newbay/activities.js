@@ -11,7 +11,7 @@ function newBayActivities({ruined,onStairs,times,toast,addNoise,eatIngredient}){
     sync:'同步客流数据',dispatch:'发布疏导图',review:'校对站台方向'
   };
   function nearby(p){
-    if(G.floor||G.inPipe||rat.deck||ruined(id)||onStairs())return [];
+    if(G.floor||rat.deck||ruined(id)||onStairs())return [];
     const out=[];
     function add(key,label,x,z,r,fixture){
       const dist=Math.hypot(rat.x-TILE*x,rat.y-TILE*z);

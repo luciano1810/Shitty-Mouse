@@ -27,9 +27,8 @@ function update(rawDt){
   const dt=advanceSimulation(rawDt,roundSystems);
   let aboard=TIDE_ISLES.tick(dt);
   const runaway=TIDE_RUNAWAY.active();
-  if(rat.poopTrail && (runaway || G.inPipe || G.fall || aboard))stopSpray();
+  if(rat.poopTrail && (runaway || G.fall || aboard))stopSpray();
   if(runaway)TIDE_RUNAWAY.update(dt);
-  else if(G.inPipe)updatePipe(dt);
   else if(G.fall)updateFall(dt);
   else if(!aboard||TIDE_FERRY.riding()&&!TIDE_CAPSIZE.active())moveRat(dt);
   // 同一帧踏上舷梯时已经切换了活动空间。
@@ -47,7 +46,7 @@ function update(rawDt){
   const room = G.inBuilding && !G.inBuilding.riding && WorldManager.inside();
   // 先结算主动冲撞，再计算行车伤害。建筑、桥面和车站各自查询这一层的物件。
   rat.smashCool = Math.max(0, (rat.smashCool||0) - dt);
-  if(!runaway&&!inDrain&&!aboard&&!rat.deck?.roof&&!rat.stairway&&!G.inPipe&&!G.fall&&(!G.inBuilding || room))ratSmashCheck();
+  if(!runaway&&!inDrain&&!aboard&&!rat.deck?.roof&&!rat.stairway&&!G.fall&&(!G.inBuilding || room))ratSmashCheck();
   if(runaway&&!G.inBuilding){
     updateNPCs(dt,true);
     if(TIDE_RUNAWAY.fatal())CX.update(dt);

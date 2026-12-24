@@ -94,7 +94,7 @@ const PATROL3=(()=>{
   // 只惊动脚边的执勤者，不改变全城等级，也不派出增援。
   function provoke(atFeet){
     const p=G.pursuit;
-    if(!p?.watch || G.inPipe || G.inHole || rat.hidden>0 || rat.deck || rat.siteY!=null || TideSewer.active() || Capture.active())return;
+    if(!p?.watch || G.inHole || rat.hidden>0 || rat.deck || rat.siteY!=null || TideSewer.active() || Capture.active())return;
     for(const u of p.watch.local){
       if(u.altitude || NpcRoster.incapacitated(u) || u.jetLift || u.slipT>0 || !atFeet(u) || !sees(u))continue;
       u.provokedUntil=G.t+7;
@@ -201,7 +201,7 @@ const PATROL3=(()=>{
   // 目击路人/保安向附近巡逻警员或警犬指认玩家位置，引导其赶往核查。
   function witnessTip(x,y,teller){
     const p=G.pursuit;
-    if(!p?.watch || rat.bayTunnel || G.inBuilding || G.floor!==0 || G.inHole || G.inPipe || rat.hidden>0 || Capture.active())return false;
+    if(!p?.watch || rat.bayTunnel || G.inBuilding || G.floor!==0 || G.inHole || rat.hidden>0 || Capture.active())return false;
     let best=null,bd=16*TILE;
     for(const u of p.watch.local){
       if(u.altitude || NpcRoster.incapacitated(u) || u.jetLift || u.slipT>0)continue;

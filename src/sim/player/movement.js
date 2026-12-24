@@ -18,7 +18,7 @@ function beginDash(direction,input,record){
 }
 
 function pushMouse(angle,distance){
-  if(G.inHole||G.inPipe||G.fall||rat.stairway||G.inBuilding?.riding)return;
+  if(G.inHole||G.fall||rat.stairway||G.inBuilding?.riding)return;
   rat.pushed={x:Math.cos(angle),y:Math.sin(angle),distance,time:.18};
 }
 

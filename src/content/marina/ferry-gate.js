@@ -62,7 +62,7 @@ function ferryGate({view,ruined,open,rail,arcade,glasshouse,world,place,waypoint
     display(board);
   }
   function currentServices(){
-    if(!root||G.floor||G.inPipe||G.inHole||rat.deck||rat.stairway)return null;
+    if(!root||G.floor||G.inHole||rat.deck||rat.stairway)return null;
     if(!G.inBuilding){
       // Before the shop threshold the player is in the street coordinate
       // system, even when standing under the station's indoor ceiling.

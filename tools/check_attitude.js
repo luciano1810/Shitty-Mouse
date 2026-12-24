@@ -4,7 +4,7 @@
   'use strict';
   const dt=1/60,T=TILE;
   Object.assign(G3,{started:true,paused:false});
-  Object.assign(G,{running:true,over:false,t:10,floor:0,inBuilding:null,inPipe:false,inHole:false,npcs:[],cars:[],
+  Object.assign(G,{running:true,over:false,t:10,floor:0,inBuilding:null,inHole:false,npcs:[],cars:[],
     foods:[],poops:[],quest:null,npcPets:0});
   PURSUIT.reset();
   const hero0=rat.hero;

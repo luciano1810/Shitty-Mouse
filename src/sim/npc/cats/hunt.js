@@ -302,7 +302,7 @@ function catHunt(territory,query){
     }
   }
   function checkCatch(){
-    if (G.over || G.inHole || G.inPipe || rat.inv > 0 || rat.hidden > 0 || rat.rideCar || (rat.jumpY || 0) > 0.48 || rat.dashT>0) return;
+    if (G.over || G.inHole || rat.inv > 0 || rat.hidden > 0 || rat.rideCar || (rat.jumpY || 0) > 0.48 || rat.dashT>0) return;
     const ratY = rat.siteY ?? query.floorAt(rat.x, rat.y);
     for (const c of G.cats){
       if (c.floor !== G.floor) continue;

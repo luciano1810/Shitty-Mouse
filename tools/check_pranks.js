@@ -8,7 +8,7 @@
   const tick=(count=1)=>{for(let i=0;i<count;i++){G.t+=1/60;Pranks.update(1/60);}};
   function run(){
     G3.started=true;G3.paused=false;
-    Object.assign(G,{running:true,over:false,t:5,floor:0,inBuilding:null,inPipe:false,inHole:false,fall:false,
+    Object.assign(G,{running:true,over:false,t:5,floor:0,inBuilding:null,inHole:false,fall:false,
       poops:[],npcs:[],owners:[],items:[],cats:[],foods:[],cars:[],news:[],killfeed:[],parts:[],texts:[],rings:[],
       total:0,chain:0,evt:null,quest:null,weather:{rain:0}});
     Object.assign(rat,{hero:'rat',stairway:null,deck:null,pushed:null,spray:null,charging:false,dashT:0,slipT:0,hidden:0});

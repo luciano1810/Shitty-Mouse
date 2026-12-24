@@ -38,8 +38,6 @@ const sfx = {
   eat(){ AU.emit('eat', Object.assign({ kind:'?' }, auXY())); },
   dash(){ AU.emit('dash', auXY()); },
   stairs(){ AU.emit('stairs', auXY()); },
-  pipeIn(){ AU.emit('pipe', Object.assign({ dir:'in' }, auXY())); },
-  pipeOut(){ AU.emit('pipe', Object.assign({ dir:'out' }, auXY())); },
   click(){ AU.emit('ui', { name:'click' }); },
   quest(){ AU.emit('quest', { done:true }); },
   warn(){ AU.emit('warn', {}); },

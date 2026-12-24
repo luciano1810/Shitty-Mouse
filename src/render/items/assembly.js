@@ -1,7 +1,7 @@
 function fixtureAssembly(kit,state,CONTACT3,recipes,hinges,lights,trees){
   const {Bake, Kit, PI, mEmit, mPool, mSpill} = kit;
   const {FURN,emitters,setBack}=recipes;
-  const {addHingedParts,addPipeFlap}=hinges;
+  const {addHingedParts}=hinges;
   const overhangs=[];
   function registerOverhang(key,x,z,y,hw,hd){
     overhangs.push({key,owner:key.o,x,z,y,hw,hd,hidden:false});
@@ -39,7 +39,6 @@ function fixtureAssembly(kit,state,CONTACT3,recipes,hinges,lights,trees){
       bake.add(geo,color,fin,-x,y,-z,-rx,(ry||0)+PI,rz,sx,sy,sz,soft);
     };
     const list=MAP[floor].objs;
-    hinges.reset(floors[floor]);
     for(const o of list){
       const draw=FURN[o.kind]||(floor===1&&(STREET[o.kind]||STREET.__fallback));
       if(!draw)continue;
@@ -53,7 +52,6 @@ function fixtureAssembly(kit,state,CONTACT3,recipes,hinges,lights,trees){
     const group=floors[floor]=bake.finish('furn'+floor);
     for(const o of list){
       if(FURN[o.kind])addHingedParts(group,o);
-      if(o.kind==='pipe')addPipeFlap(group,o);
     }
     return group;
   }
@@ -93,7 +91,6 @@ function fixtureAssembly(kit,state,CONTACT3,recipes,hinges,lights,trees){
     lights.update(dt);
     trees.update(dt,wind);
     signage.update(dt,wind);
-    hinges.update(state.t);
   }
   return {STREET,overhangs,signs:signage,buildStreet,buildInterior,template,update,
     group:(o,floor)=>floor||FURN[o.kind]?floors[floor]:street};

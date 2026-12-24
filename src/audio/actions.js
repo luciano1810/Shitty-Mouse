@@ -514,7 +514,7 @@
   }
 
   /* =========================================================
-     10. door / stairs / pipe
+     10. door / stairs
      ========================================================= */
   function a_door(o){
     const v = voice(o, 'sfx');
@@ -572,18 +572,6 @@
     nz(v, 0.31, 0.07, 700, 520, 'lowpass', 0.6, amp(v, 0.003), 0.006);
     tone(v, 0.31, 200, 120, 0.09, 'sine', amp(v, 0.002), 0.006);
     tone(v, 0.02, 160, 95, 0.20, 'sine', amp(v, 0.003), 0.01);
-  }
-
-  function a_pipe(o){
-    const v = voice(o, 'sfx');
-
-    /* 气流：带通噪声在管子里拐一下 */
-    nz(v, 0, 0.42, 520, 900, 'bandpass', 2.2, amp(v, 0.024), 0.03);
-    nz(v, 0.02, 0.28, 3200, 2600, 'highpass', 0.6, amp(v, 0.010), 0.04);
-    /* 管壁的低频共鸣（上移、减薄） */
-    tone(v, 0.02, 170, 140, 0.45, 'sine', amp(v, 0.009), 0.03);
-    tone(v, 0.02, 198, 176, 0.30, 'triangle', amp(v, 0.006), 0.03);
-    nz(v, 0.30, 0.22, 640, 420, 'lowpass', 0.6, amp(v, 0.004), 0.05);
   }
 
   /* =========================================================
@@ -878,7 +866,6 @@
     a_caught: a_caught,
     a_door: a_door,
     a_stairs: a_stairs,
-    a_pipe: a_pipe,
     a_ui_click: a_ui_click,
     a_ui_hover: a_ui_hover,
     a_ui_confirm: a_ui_confirm,
@@ -917,8 +904,7 @@
     slip: 'a_slip',
     caught: 'a_caught',
     door: 'a_door',
-    stairs: 'a_stairs',
-    pipe: 'a_pipe'
+    stairs: 'a_stairs'
   };
 
   function onEvent(name){

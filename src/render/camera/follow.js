@@ -431,7 +431,7 @@ function chaseCamera(world){
     const passage=inSewer?null:world.passage(tx,tz);
     if(!passage?.s)stairReach=Infinity;
     const atSteps=passage?.s && (passage.gap??0)<=.16;
-    const cap=inSewer||atSteps||G.inPipe||G.fall?Infinity:contacts.clearance(tx,tz)??Infinity;
+    const cap=inSewer||atSteps||G.fall?Infinity:contacts.clearance(tx,tz)??Infinity;
     const under=Number.isFinite(cap);
     const hero=HERO3.active;
     // 踏面高于模拟用的连续斜坡，尤其是短梯的第一级。
@@ -528,15 +528,6 @@ function chaseCamera(world){
       camera.position.lerp(_to.set(tx+ux*length,baseY+y,tz+uz*length),blend);
       arm=armTarget=camera.position.distanceTo(pivot);
       lastPitchEff=Math.atan2(camera.position.y-pivot.y,length);
-    }
-    if(G.pipe){
-      // 进入管井前收拢相机，避免镜头隔着楼板看角色。
-      const p=G.pipe;
-      const u=cl((p.height-.4)/.87,0,1)*p.open;
-      const blend=u*u*(3-2*u);
-      const rise=Math.max(.92,hero.body.height*2.78);
-      camera.position.lerp(_to.set(tx+.317*Math.sin(yaw),pivot.y+rise,tz+.317*Math.cos(yaw)),blend);
-      arm=armTarget=camera.position.distanceTo(pivot);
     }
     // 楼板限高和受击位移可能再次把相机推入墙内。
     const residual=contactFraction(pivot,camera.position);

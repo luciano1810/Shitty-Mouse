@@ -11,7 +11,7 @@
 
   Object.assign(G3,{started:true,paused:false});
   Object.assign(G,{
-    t:30,livedTime:30,running:true,over:false,inBuilding:null,inPipe:false,inHole:false,
+    t:30,livedTime:30,running:true,over:false,inBuilding:null,inHole:false,
     floor:0,cats:[],poops:[],fires:[],washT:0,lives:1,broken:0,wallsBroken:0,carCrashes:0,
     deathBy:'',weather:{rain:0,wetness:0,type:'clear',wind:{x:1,y:0}}
   });

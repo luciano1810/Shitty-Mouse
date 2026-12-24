@@ -97,7 +97,7 @@ function pedestrianMotion(query){
     }
     // 看见花枝鼠的人从旁边绕过去，离得越近让得越开。
     if(n.state==='walk' && !npcAdoresHero() && (n.seenT>0||n.seesRat) && !n.persona.oblivious &&
-       n.floor===G.floor && rat.hidden<=0 && !G.inPipe && !G.inHole){
+       n.floor===G.floor && rat.hidden<=0 && !G.inHole){
       const x=rat.x-n.x,y=rat.y-n.y,front=x*dx+y*dy,lat=y*dx-x*dy;
       const room=n.persona.key==='cold'?34:n.kind==='kid'?42:58;
       if(front>-12 && front<room+64 && Math.abs(lat)<room){

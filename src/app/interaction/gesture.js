@@ -6,8 +6,6 @@ const I3=(()=>{
   const num = (v, d) => (typeof v === 'number' && isFinite(v)) ? v : d;
   let env;
   let cur = null;          // 当前演出
-  let heldPipe = false;    // 管道演出结束后仍压扁，直到 G.inPipe 结束
-  let heldScale = 1.05;
 
   let view;
   function setPose(id,dur){
@@ -36,7 +34,7 @@ const I3=(()=>{
       door: cur.door ? +cur.door.state().toFixed(3) : null,
       /* 离地高度（米）：验收 leap/stairs 的弧线用，平时 0 */
       y: +(cur.liftY || 0).toFixed(3),
-      /* 竖向缩放：pipe 压扁、落地缓冲的可观测值（1 = 原尺寸） */
+      /* 竖向缩放：落地缓冲的可观测值（1 = 原尺寸） */
       scaleY: +(cur.scaleY || 1).toFixed(3)
     };
   };
@@ -63,12 +61,6 @@ const I3=(()=>{
     }
 
     const g = view.groupOf();
-    /* 上一轮管道压扁还没恢复就又触发交互：先把尺寸还原，
-       否则会把压扁后的 scale 当成 baseScale 记下来。 */
-    if (heldPipe && g){
-      g.scale.set(heldScale, heldScale, heldScale);
-      heldPipe = false;
-    }
     const tx = target ? num(target.x, 0) : 0;
     const ty = target ? num(target.y, 0) : 0;
     const rpx = rat.x;
@@ -76,8 +68,6 @@ const I3=(()=>{
     const dx = (tx - rpx) / TILE, dy = (ty - rpy) / TILE;
     const dist = Math.hypot(dx, dy) || 0;
     const face = target ? (PI / 2 - Math.atan2(ty - rpy, tx - rpx)) : (g ? g.rotation.y : 0);
-
-    heldPipe = false;
 
     cur = {
       kind: kind,
@@ -117,7 +107,7 @@ const I3=(()=>{
     if(cur!==action)return;
     const {kind,tx:x,ty:y}=action;
     if(kind==='source'||kind==='item')env.sfx('pickup');
-    else if(kind==='stairs'||kind==='pipe')env.sfx(kind);
+    else if(kind==='stairs')env.sfx(kind);
     if(FEED_NAME[kind])env.feed(FEED_NAME[kind],{x,y});
     if(kind==='dash'){
       env.shake(.30);
@@ -134,33 +124,14 @@ const I3=(()=>{
     if (c.itemMoved && c.itemRef) env.itemFx(c.itemRef, 0, 1);
     const g = view.groupOf();
     if (g){
-      if (c.kind === 'pipe' && G.inPipe){
-        /* 还在管道里：保持压扁，等 G.inPipe 结束再恢复 */
-        heldPipe = true;
-        heldScale = c.baseScale;
-        g.scale.set(heldScale * 1.10, heldScale * 0.55, heldScale * 1.35);
-      } else {
-        view.restore(g,c);
-        g.rotation.y=PI/2-rat.ang;
-      }
+      view.restore(g,c);
+      g.rotation.y=PI/2-rat.ang;
     }
     cur = null;
   }
 
-  function updateHeldPipe(){
-    const g = view.groupOf();
-    if (!g){ heldPipe = false; return; }
-    if (G.inPipe){
-      g.scale.set(heldScale * 1.10, heldScale * 0.55, heldScale * 1.35);
-    } else {
-      g.scale.set(heldScale, heldScale, heldScale);
-      heldPipe = false;
-    }
-  }
-
   api.update = function(dt){
     dt = Math.min(0.05, num(dt, 0.016));
-    if (heldPipe) updateHeldPipe();
     if (!cur) return;
 
     const c = cur;
@@ -192,12 +163,10 @@ const I3=(()=>{
   // A movement cancel commits at the original target. A world reset must not.
   api.discard = function(){
     if(cur){cur.committed=true;finish();}
-    heldPipe=false;
   };
 
   api.cancel = function(){
     if(cur)finish();
-    if(heldPipe && !G.inPipe)updateHeldPipe();
   };
 
   /* =========================================================

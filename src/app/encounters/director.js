@@ -86,7 +86,7 @@ const Encounters=(()=>{
   function reset(){readyAt=Infinity;}
   function update(dt){
     // 进门、出站和远距离传送后留出观察时间。原有现场照常推进。
-    if(G.inPipe||G.inHole||G.fall||!visible())reset();
+    if(G.inHole||G.fall||!visible())reset();
     else{
       const space=WorldManager.layer();
       if(readyAt===Infinity||arrived(space))readyAt=now()+(G.inBuilding?6:4);

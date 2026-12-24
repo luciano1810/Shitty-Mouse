@@ -3,7 +3,7 @@ function contactSurfaces(grid,current){
   const {min,max,abs}=Math;
   const {shape}=ContactMath;
   const {Grid,key,begin,candidates}=grid;
-  const passage=new Set(['hole','pipe','elevator','manhole','railEntrance']);
+  const passage=new Set(['hole','elevator','manhole','railEntrance']);
   const floorCover=new Set(['rug','bathmat','mat','carpet','papers']);
   const pieces=new WeakMap(), rooms=new WeakMap(), retained=new WeakSet();
   const tileBox={x:0,z:0,hw:.5,hd:.5,c:1,s:0,low:0,high:3,disc:false,owner:null,tile:true};

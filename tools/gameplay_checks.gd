@@ -458,22 +458,7 @@ func run_checks():
 	expect(not info.check.hide and world.player.collision_layer==4,"move out of burrow")
 	tick([["key","KeyD",false],["inspect","catalog"]])
 	tick([["inspect","flavors"]])
-	for pair in ["A","B"]:
-		var rising=pair=="A"
-		tick([["inspect","pipeStart",pair]])
-		var prior_y=info.check.y
-		tick([["key","KeyE",true],["key","KeyE",false]])
-		expect(info.check.pipe,"enter shaft "+pair)
-		var delta_y=0.
-		for i in 115:
-			tick()
-			delta_y=maxf(delta_y,absf(info.check.y-prior_y))
-			prior_y=info.check.y
-			if i==49:
-				expect(info.check.y>.55 and info.check.y<2.65,"in mid-shaft "+pair)
-				await sample("shaft_"+pair)
-		expect(not info.check.pipe and info.hud.floor==(1 if rising else 0) and delta_y<.13,"continuous climb "+pair+" "+str(delta_y))
-	outcome("tasks, food, burrow, shafts, pursuit and causal accounting")
+	outcome("tasks, food, burrow, pursuit and causal accounting")
 	ui._key(KEY_J,true)
 	tick()
 	expect(info.mode=="pause" and ui.panel=="journal" and ui.journal_quick,"pause to journal")

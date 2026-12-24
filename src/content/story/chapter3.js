@@ -440,7 +440,7 @@ function createChapter3CBD(services){
 
   // ==================== [E] 交互分发 ====================
   function offer(){
-    if((G.over||G.inHole||G.inPipe))return null;
+    if((G.over||G.inHole))return null;
     if(activeStage<=0||activeStage>=4)return null;
 
     if(G.inBuilding&&roomStage.state&&roomStage.state.level>=1){
@@ -515,7 +515,7 @@ function createChapter3CBD(services){
   }
 
   function activeMarker(){
-    if((!G.running||G.over||G.inHole||G.inPipe))return null;
+    if((!G.running||G.over||G.inHole))return null;
     if(activeStage<=0||activeStage>=4)return null;
     if(G.inBuilding&&roomStage.state){
       const k=roomStage.state.siteKey;
@@ -556,7 +556,7 @@ function createChapter3CBD(services){
   }
 
   function tutorialPrompt(){
-    if((!G.running||G.over||G.inHole||G.inPipe))return '';
+    if((!G.running||G.over||G.inHole))return '';
     if(activeStage<=0||activeStage>=4)return '';
     if(BAYRAIL.active()){
       if(activeStage===1)return StoryRoutes.running('blue')?'蓝线「中央线」行驶中 · 到海湾中央站下车出站，直奔北侧 12 米大屏八十万剪彩台！':'蓝线本局停运，请从地面前往海湾中央站北侧大屏。';

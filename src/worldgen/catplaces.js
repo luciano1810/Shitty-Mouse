@@ -70,7 +70,7 @@ function catPlaces(city,carriageAt,belowDeck){
     for(const b of RESIDENCES)entrance(b.bx0,b.bx1,b.by1);
     for(const b of SUPERMARKETS)entrance(b.bx0,b.bx1,b.by1,b.y1);
     for(const o of MAP.ground.objs){
-      if(!['stairs','sewer','hole','pipe','escalator','parkingline','parkedcar'].includes(o.kind))continue;
+      if(!['stairs','sewer','hole','escalator','parkingline','parkedcar'].includes(o.kind))continue;
       const pad=o.kind==='stairs' || o.kind==='escalator' ? 1 : 0;
       for(let z=o.y-pad;z<o.y+o.h+pad;z++)for(let x=o.x-pad;x<o.x+o.w+pad;x++)legacy[z*old.w+x]=-1;
     }

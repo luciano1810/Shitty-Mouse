@@ -1,7 +1,7 @@
 // node tools/verify_wildlife.cjs tools/check_patrol.js
 (()=>{
   'use strict';
-  Object.assign(G,{t:10,running:true,over:false,inBuilding:null,inPipe:false,inHole:false,floor:0,
+  Object.assign(G,{t:10,running:true,over:false,inBuilding:null,inHole:false,floor:0,
     cats:[],poops:[],washT:0,lives:1});
   G3.started=true;
   const dt=.03,roles=['police','dog','drone'],near=PATROL_POSTS.near;

@@ -23,7 +23,7 @@ const WorldManager=(()=>{
 
   const visible=(x,z)=>CL3.inView(x,z,CITY3D.walkHeightAt(x,z)||0);
   function update(){
-    if(G.floor!==0||G.inBuilding||G.inPipe||rat.bayTunnel||BAYRAIL.height()<-2)return;
+    if(G.floor!==0||G.inBuilding||rat.bayTunnel||BAYRAIL.height()<-2)return;
     DistrictPopulation.update(G,rat.x/TILE,rat.y/TILE,TILE,Tide.strictVerify,CityPopulation,DAILY3,visible);
   }
   // The city uses MAP[0] for every interior. Switch the *whole* spatial state

@@ -4,7 +4,7 @@ function oldTownFrame(b){
   const home=b.kind==='house',z1=home?TERRACE.r1+1:b.z1;
   const w=x1-x0,d=z1-z0;
   const platforms=home?MAP.attic.objs:MAP.ground.objs;
-  const links=platforms.filter(o=>['stairs','pipe','escalator','hole'].includes(o.kind)&&
+  const links=platforms.filter(o=>['stairs','escalator','hole'].includes(o.kind)&&
     o.x>=x0&&o.x<x1&&o.y>=z0&&o.y<z1);
   const floors=b.floors.map(({level,y:base,mezzanine})=>{
     const slab=new Uint8Array(w*d);
@@ -16,7 +16,7 @@ function oldTownFrame(b){
       }
     }else{
       slab.fill(1);
-      // 原有竖井和管道口不是一块可重复炸穿的地板，楼梯使用独立碰撞。
+      // 梯井和鼠洞保留原有开口，楼梯使用独立碰撞。
       for(const o of links)for(let j=o.y;j<o.y+o.h;j++)for(let i=o.x;i<o.x+o.w;i++)
         slab[(j-z0)*w+i-x0]=level?0:2;
     }

@@ -15,7 +15,7 @@
   CITYPARTS.commit();
 
   Object.assign(G3,{started:true,paused:false});
-  Object.assign(G,{running:true,over:false,t:20,livedTime:20,floor:0,inBuilding:null,inHole:false,inPipe:false,
+  Object.assign(G,{running:true,over:false,t:20,livedTime:20,floor:0,inBuilding:null,inHole:false,
     hitStop:0,shake:0,shakeT:0,weather:{rain:0,type:'clear',wind:{x:2,y:1}}});
   PURSUIT.reset();Casebook.reset();Evidence.reset();CITYDAMAGE.reset();TideDynamics.reset();
 

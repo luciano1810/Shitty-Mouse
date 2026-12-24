@@ -14,7 +14,7 @@ function pursuitSenses(world){
   }
   function noise(x,y,power,kind='sound'){
     if(!G.pursuit||!G.running||!world.started()||G.over||power<=0||!Number.isFinite(x+y)||
-      G.inPipe||rat.deck||world.rail()||rat.stairway||G.inBuilding?.riding||
+      rat.deck||world.rail()||rat.stairway||G.inBuilding?.riding||
       world.sewer())return;
     const reach=Math.min(16,1.1+power*.36)*TILE;
     signals.push({x,y,kind,id:++serial,reach,t:G.t,grid:MAP[G.floor].grid});
@@ -40,7 +40,7 @@ function pursuitSenses(world){
     return best;
   }
   function sees(a,d,human=false){
-    if(G.inHole||G.inPipe||rat.hidden>0||rat.inv>0||a.floor!==G.floor||world.sewer())return false;
+    if(G.inHole||rat.hidden>0||rat.inv>0||a.floor!==G.floor||world.sewer())return false;
     const chase=a.state==='chase'||!!a.attack,light=G.lampGlow>.35||G.tvT>0||G.lampBoost>0;
     const earlyCat=!human&&world.earlyGrace();
     const radius=(human?humanSight(a):a.def.sight*1.44)*(chase?1.35:1)*(G.evt?.mist ? .66 : 1)*
@@ -149,7 +149,7 @@ function pursuitSenses(world){
     return false;
   }
   function status(){
-    if(G.inPipe||rat.deck||world.rail()||G.over||world.capturing()||world.sewer())return '';
+    if(rat.deck||world.rail()||G.over||world.capturing()||world.sewer())return '';
     let search='',chase=0;
     for(const a of [...G.cats,...G.pursuit.units]){
       if(a.floor!==G.floor||a.dead||a.stun>0||a.slideT>0||dist(a.x,a.y,rat.x,rat.y)>10*TILE)continue;

@@ -284,12 +284,12 @@ const TideDynamics=(()=>{
         footprints.set(o,b);
         bounds.push(b);
       }
-      if(!TIDE_RUNAWAY.active()&&!G.inHole&&!G.inPipe&&!G.fall&&distance<h.front+Math.min(.23,o.size[0]*.55)+.09&&Math.hypot(rat.vx,rat.vy)>14&&o.y<base+h.height+.11){
+      if(!TIDE_RUNAWAY.active()&&!G.inHole&&!G.fall&&distance<h.front+Math.min(.23,o.size[0]*.55)+.09&&Math.hypot(rat.vx,rat.vy)>14&&o.y<base+h.height+.11){
         if(rat.dashT>0)kick(o,true);
         if(!(o.charged>G.t)){startPush(o);Assignments.tick('kick');o.charged=G.t+1.2;o.secondary=false;}
       }
     });
-    const msg={serial,scope,base,burrow:!!(G.inHole||G.inPipe||G.fall||TIDE_RUNAWAY.active()||CONTACT3.inCover()),player:[x,z,rat.ang,h.height,h.waist,h.head,h.hip],dynamic,
+    const msg={serial,scope,base,burrow:!!(G.inHole||G.fall||TIDE_RUNAWAY.active()||CONTACT3.inCover()),player:[x,z,rat.ang,h.height,h.waist,h.head,h.hip],dynamic,
       effects:effects.splice(0),pushes:pushes.splice(0),removed:removed.splice(0),fires:TIDE_WRECKAGE.burning(TideFire.nearby()),
       wind:[G.weather?.wind?.x||0,G.weather?.wind?.y||0],wet:DAY3.view.wet,
       hitStop:G.hitStop>.015,

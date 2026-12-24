@@ -1,8 +1,8 @@
 function assignmentArea(){
   const here=G.inBuilding,rail=Tide.railState(),x=rat.x/TILE,z=rat.y/TILE;
-  const street=!here&&!G.floor&&!rail&&!rat.deck&&!G.inPipe;
+  const street=!here&&!G.floor&&!rail&&!rat.deck;
   const home=street&&x<99&&z<94&&x>=0&&z>=0;
-  const walk=!rail&&!G.inPipe&&!here?.riding&&!rat.deck;
+  const walk=!rail&&!here?.riding&&!rat.deck;
   const [ax,az]=TIDE_SITE.terminal.entrance;
   const airport=here?.building?.airport||street&&Math.hypot(x-ax,z-az)<58;
   const air=airport&&TIDE_T1.gates.some(g=>TIDE_STRUCTURE.available(g.id));

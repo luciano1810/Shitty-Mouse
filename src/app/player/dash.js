@@ -12,7 +12,7 @@ function tryDash(direction){
 
 function dash(direction){
   if(TIDE_ISLES.locked())return;
-  if (!G.running || G.over || G.inPipe || TIDE_RUNAWAY.active()) return;
+  if (!G.running || G.over || TIDE_RUNAWAY.active()) return;
   if(!beginDash(direction,PlayInput.movement,()=>Evidence.begin('dash','冲刺撞击',rat)))return;
   Senses.noise(rat.x,rat.y,16*(G.evt?.noise??1)*(G.quietT>0?.45:1));
   sfx.dash();

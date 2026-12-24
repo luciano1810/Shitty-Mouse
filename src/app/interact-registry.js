@@ -52,7 +52,7 @@ const Interactions=(()=>{
       const list=interactables();
       hit=view.nearestTarget(260,true,list)||view.nearestTarget(70,false,list);
     }
-    if(!G.inPipe&&!G.fall&&!G.inBuilding?.riding&&!rat.stairway){
+    if(!G.fall&&!G.inBuilding?.riding&&!rat.stairway){
       if(!hit||!reachable(hit.t)||hit.t.ref?.service==='cart'){
         const loose=TideDynamics.target();
         if(loose&&(!hit||!reachable(hit.t)||loose.ref.airportCart&&
@@ -114,7 +114,7 @@ const Interactions=(()=>{
     return I3.play(kind,t,commit);
   }
   function use(){
-    if(!G3.started||G3.paused||G.over||CITYUI.isOpen()||G.inPipe||G.fall)return;
+    if(!G3.started||G3.paused||G.over||CITYUI.isOpen()||G.fall)return;
     if(TIDE_RUNAWAY.active())return TIDE_RUNAWAY.interact();
     if(TIDE_ISLES.locked())return TIDE_FERRY.interact();
     if(BAYRAIL.active())return BAYRAIL.interact();
@@ -131,7 +131,6 @@ const Interactions=(()=>{
   register(['roofEntry'],{use:t=>ROOFS3.visit(t.ref)});
   register(['roofAction'],{use:t=>ROOFS3.use(t)});
   register(['hole'],{use:t=>Burrow.interact(t,PlayInput.movement(0))});
-  register(['pipe'],{use:t=>usePipe(t.ref)});
   register(['loose'],{use:t=>animated(t,'item',a=>TideDynamics.kick(a.ref))});
   register(['npc'],{use:t=>t.talk?CityFixtures.talk(t.ref):animated(t,t.kind,a=>npcPounce(a.ref))});
   register(['source'],{use:t=>animated(t,t.kind,a=>searchSource(a.ref))});

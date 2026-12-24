@@ -3,7 +3,7 @@ const Commute=(()=>{
   'use strict';
   const T=TILE,pi=Math.PI;
   let owner,group,models,bikes,bag,rack,fall,parcel,scan,jam,tune;
-  const paved=()=>!G.floor&&!G.inBuilding&&!G.inPipe&&!BAYRAIL.active();
+  const paved=()=>!G.floor&&!G.inBuilding&&!BAYRAIL.active();
   function init(){
     if(owner===G.pursuit&&group)return;
     if(group)RIG.disposeModel(group);

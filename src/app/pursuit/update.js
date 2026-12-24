@@ -71,15 +71,15 @@ const PURSUIT=(()=>{
       PATROL3.recall(p,true);
       p.map=map; p.units.length=0; p.spawnIn=1; p.nextAttack=0;
     }
-    const hidden=rat.bayTunnel || G.inPipe || G.inHole || rat.hidden>0 || TideSewer.active();
+    const hidden=rat.bayTunnel || G.inHole || rat.hidden>0 || TideSewer.active();
     if(hidden)p.response=null;
     if(map && !hidden && !Capture.active())p.spawnIn=Math.max(0,p.spawnIn-dt);
     const handedOver=PATROL3.update(p,dt,!!map && !G.inBuilding && !G.floor,hidden);
-    if (!map || G.inPipe || Capture.active() || TideSewer.active()){
+    if (!map || Capture.active() || TideSewer.active()){
       for (const u of p.units){
         if (u.slipT>0 || NpcRoster.incapacitated(u) || u.attack?.hit && Capture.active()) continue;
         stop(u); u.state='idle'; u.attack=null;
-        if (!map || G.inPipe || TideSewer.active()) u.shell=null;
+        if (!map || TideSewer.active()) u.shell=null;
         u.routine=DAILY3.at('guard',u.seed);
         u.activity=u.routine.id==='report'?'listen':u.routine.id==='watch'?'lookAround':'survey';
         u.activityPhase=((CityTime.elapsed+(u.slot??u.seed))%4)/4;

@@ -102,12 +102,6 @@
     }
     rat.gutTypes=['cheese'];
   }
-  function pipeStart(pair){
-    const o=MAP[G.floor].objs.find(o=>o.kind==='pipe'&&o.pair===pair);
-    clean();move(o.x+.5,o.y+.95);PlayInput.clear();
-    rat.ang=-Math.PI/2;C3.yaw=0;C3.pitch=.36;C3.snap();
-    check(!!pipeRoute(o),'open pipe '+pair,{floor:G.floor,x:o.x,y:o.y});
-  }
   function senses(){
     clean();rat.inv=0;
     const testCat=()=>({x:rat.x-7,y:rat.y,ang:0,def:CATS.orange,floor:0,seed:2,idx:9812,path:[],hunt:true,
@@ -1300,7 +1294,7 @@
     for(const x of [591,592,593])CITYBREACH.hit(b,x,203,100,true,false);
   }
   const tests={newBay,bayHallView,bayOverview,bayDamage,roadDamage,clearRoadFire,downtown,venue,delivered,sprayStart,sprayWall,sprayVerify,drum,revisit,inspectFX,chain,catalog,senses,hidden,food,caught,clean,finish,mall,mallExit,site,response,rail,airport,releaseCart,impact,
-    board,unseat,stash,flavors,pipeStart,section,collapse,ruins,cutWall,trackFlight,fly,land,verifyRestart};
+    board,unseat,stash,flavors,section,collapse,ruins,cutWall,trackFlight,fly,land,verifyRestart};
   Tide.inspect=(id,a)=>{
     try{tests[id](a);}
     catch(e){errors.push(id+' '+e.message+' '+String(e.stack).slice(0,650));}
@@ -1310,7 +1304,7 @@
     const result={errors,count:seen.length,cart_id:cart?.id||0,hero:rat.hero,loss:G.pursuit?.loss||0,gut:rat.gut,
       drops:G.total,spray:!!rat.spray,cd:rat.cd,
       quest:G.quest?.id||'',hide:G.inHole,entries:G.holeSaves,caught:!!Capture.state(),escapes:G.pursuit?.escapes||0,work:Response3.stats(),
-      correct:!G.pursuit||correctLedger(),pouch:rat.pouch||0,pipe:!!G.inPipe,y:ActorModels.ratPose()?.y||0,
+      correct:!G.pursuit||correctLedger(),pouch:rat.pouch||0,
       stage:TIDE_RUNAWAY.state()?.stage||'',airY:TIDE_RUNAWAY.state()?.pose?.height||0,
       crash:!!G.pursuit&&district('crash')};
     errors=[];return result;

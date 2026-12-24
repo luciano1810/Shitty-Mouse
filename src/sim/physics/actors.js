@@ -16,7 +16,7 @@ function actorContacts(world){
     b.disc=false;b.owner=o;candidates.push(b);
   }
   function actorBodies(x,z,dx,dz,f){
-    if(rat.hidden>0 || G.inPipe || G.inHole || rat.deck)return;
+    if(rat.hidden>0 || G.inHole || rat.deck)return;
     const x0=x+min(dx,0)-1,x1=x+max(dx,0)+1,z0=z+min(dz,0)-1,z1=z+max(dz,0)+1;
     let n=0;
     for(const list of [G.npcs,G.owners,G.cats,G.pursuit?.units]){
@@ -46,7 +46,7 @@ function actorContacts(world){
   }
   // 暂停时只探测候选轮廓。即使换角失败也不移动角色、不挤开路人或门扇。
   function canFit(mouse){
-    if(G.inPipe || G.inHole || G.inBuilding?.riding || rat.stairway || inCover())return false;
+    if(G.inHole || G.inBuilding?.riding || rat.stairway || inCover())return false;
     const a=rat.ang||0;
     if(world.railActive()){
       const frame=world.railFrame();
@@ -72,7 +72,7 @@ function actorContacts(world){
     const f=G.inBuilding?0:(player?G.floor:(o.floor===1?1:0));
     const dx=(o.x-fromX)/unit,dz=(o.y-fromZ)/unit;
     let x=fromX/unit,z=fromZ/unit;
-    if(player&&!f&&!G.inBuilding&&!o.deck&&!G.inPipe&&!world.railActive()&&
+    if(player&&!f&&!G.inBuilding&&!o.deck&&!world.railActive()&&
        world.driveway(o,x,z,dx,dz))return;
     if(!player&&restrictedFootway(x+dx,z+dz,f)&&!restrictedFootway(x,z,f)){
       o.x=fromX;o.y=fromZ;o.vx=o.vy=0;

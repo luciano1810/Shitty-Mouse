@@ -36,7 +36,7 @@ const DamageUtilities=(()=>{
     }
   }
   function skid(p,radius,margin,minSpeed,message){
-    if(p.scope!=='street'||G.inPipe)return;
+    if(p.scope!=='street')return;
     CL3.impactCars(p.x,p.base,p.z,radius+margin,(car,mesh)=>{
       if(car.effect?.crashed||car.effect?.slipT>0||car.speed<minSpeed)return;
       if(Math.hypot(car.x-p.x,car.z-p.z)>radius)return;
@@ -160,7 +160,7 @@ const DamageUtilities=(()=>{
     if(G.inBuilding)pulse(crossFloorLeaks,dt,scope,.48,leak);
     pulse(cementZones,dt,scope,0,people.cement);
     pulse(fallenObstacles,dt,scope,0,obstacle);
-    if(scope==='street'&&!G.inPipe&&seawallGaps.length){
+    if(scope==='street'&&seawallGaps.length){
       for(const n of G.npcs)checkPlunge(n,'路人');
       for(const c of G.cats)checkPlunge(c,'猫');
       for(const o of G.owners)checkPlunge(o,'路人');

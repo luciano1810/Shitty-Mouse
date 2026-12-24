@@ -34,7 +34,7 @@ const ComedyArt = (() => {
     T.red=clamp(s.hot-now,0,1);
     T.bsx+=.2*full;T.bsy+=.11*full;
     T.brz+=Math.sin(now*12)*full*.1*clamp(speed/110,0,1);
-    if(action==='duck'||action==='squeeze'||G.inHole){
+    if(action==='duck'||G.inHole){
       T.bsx*=1-full*.28;T.pry+=full*.15*Math.sin(now*24);return;
     }
     if(react.stop>0){T.pry+=.22*react.stop;T.tARY+=1.1*react.stop;}

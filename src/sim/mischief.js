@@ -43,7 +43,7 @@ function mischief(api){
   }
   function drop(p){
     if(!G.pursuit||!G.running||G.over||!G3.started||!p.fromRat||p.trail||p.leak||
-       !local(p)||G.inHole||G.inPipe||G.fall)return;
+       !local(p)||G.inHole||G.fall)return;
     const x=p.x/TILE,z=p.y/TILE,r=poopRadius3(p)+.18;
     let nearest=null;
     for(const o of nearby(x,z,r)){

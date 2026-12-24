@@ -105,10 +105,10 @@
   assert.ok(!covered(px,pz)&&W3.ceilingAt(px,pz,0)===Infinity&&W3.ceilingAt(px,pz,1)===Infinity);
   assert.ok(!MAP.attic.free.some(p=>old.structure.floors[1].lost(p.x,p.y)));
   assert.ok(covered(home.x0+20,home.z0+12)&&!BuildingDamage.roofMissing(home,home.x0+20,home.z0+12));
-  const pipe=MAP.attic.objs.find(o=>o.kind==='pipe');
-  CITYDAMAGE.addFloorBreach(home.id,1,pipe.x+.5,pipe.y+.5,1.5,false,true);
-  assert.ok(!BuildingDamage.missing(home.id,1,pipe.x,pipe.y)&&!pipe.broken);
-  assert.ok(Number.isFinite(W3.ceilingAt(pipe.x+1,pipe.y,1)),'炸穿阁楼地面不连带拆掉屋顶');
+  const fx=home.x0+18.5,fz=home.z0+11.5;
+  CITYDAMAGE.addFloorBreach(home.id,1,fx,fz,1.5,false,true);
+  assert.ok(BuildingDamage.missing(home.id,1,fx,fz),'阁楼楼板单独受损');
+  assert.ok(Number.isFinite(W3.ceilingAt(fx,fz,1)),'炸穿阁楼地面不连带拆掉屋顶');
   for(const kind of ['residence','supermarket','mall']){
     const lot=OldTownBuildings.buildings.find(b=>b.kind===kind);
     assert.ok(damageWall(lot.x0+1,lot.z0,9,false,true)&&damageWall(lot.x0,lot.z0+1,9,false,true));

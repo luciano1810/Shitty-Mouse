@@ -279,7 +279,7 @@ function createChapter910SailFinale(services){
   }
 
   function offer(){
-    if((activeStage<1||G.over||G.inHole||G.inPipe))return null;
+    if((activeStage<1||G.over||G.inHole))return null;
     if(activeStage===1&&artDone&&!tankDone&&!G.inBuilding&&G.floor===0&&tankBuilt){
       const d=Math.hypot(rat.x-TANK_SPOT.x*T,rat.y-TANK_SPOT.z*T);
       if(d<=4.2*T){

@@ -37,7 +37,7 @@ const CollapseMotion=(()=>{
   }
   function shock(at,r,dir,playerBase,sameLevel){
     const {x:ax,z:az}=at;
-    if(!G.over&&!G.inHole&&!G.inPipe&&sameSurface(at,'street',playerBase,1.3)){
+    if(!G.over&&!G.inHole&&sameSurface(at,'street',playerBase,1.3)){
       const rdx=rat.x/TILE-ax,rdz=rat.y/TILE-az,rd=Math.hypot(rdx,rdz);
       if(rd<r+1.6){
         const a=rd>.05?Math.atan2(rdz,rdx):dir;

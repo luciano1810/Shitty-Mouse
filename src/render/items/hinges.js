@@ -2,53 +2,6 @@ function fixtureHinges(kit,CONTACT3,{fridgeSize,cabinetWidth,setBack,shelfSlots}
   const {Bake, C, GEO, PI} = kit;
   const ANIM = new WeakMap();
 
-  /* =========================================================
-     管道口的风动贴片
-     ---------------------------------------------------------
-     管道口能把人吹上二楼，所以口子上挂一片贴片，空气一动它就抖。
-     每片只有 1 个四边形 + 共享材质，抖动只改 rotation，
-     不新建几何、不产生新材质。
-     ========================================================= */
-  const FLAPS = [];
-  let flapGeo = null;
-  const flapMat = new THREE.MeshStandardMaterial({
-    color: 0xa89b7e, roughness: 0.95, metalness: 0.0, side: THREE.DoubleSide
-  });
-  SURFACE3.apply(flapMat,'cloth',true);
-
-  function addPipeFlap(group, o){
-    if(o.floor===1){
-      for(const side of [-1,1]){
-        const mesh=hingePart(b=>{
-          for(let i=-4;i<=4;i++)
-            b.add(GEO.box,C.metal,'metal',0,.01,i*.094,0,0,0,.432,.022,.053);
-          for(const t of [-1,1])
-            b.add(GEO.box,C.metalD,'metal',.195*t,.017,0,0,0,0,.031,.03,.863);
-          b.add(GEO.box,C.gold,'metal',-.195*side,.037,0,0,0,0,.034,.01,.12);
-        });
-        mesh.userData.owner=o;
-        mesh.position.set(o.x+.5+side*.218,0,o.y+.5);
-        group.add(mesh);
-        FLAPS.push({mesh,side,o});
-      }
-      return;
-    }
-    if (!flapGeo){
-      flapGeo = new THREE.PlaneGeometry(0.21, 0.15, 1, 1);
-      flapGeo.__keep = flapMat.__keep = true;
-      flapGeo.translate(0.105, -0.075, 0);     // 以左上角为铰链
-    }
-    const {x,z}=fixtureCenter(o);
-    const m = new THREE.Mesh(flapGeo, flapMat);
-    m.userData.owner = o;
-    m.position.set(x+.158,1.3,z+.47);
-    m.rotation.y = -0.55;
-    m.rotation.z = -0.20;
-    m.castShadow = false;
-    m.receiveShadow = false;
-    group.add(m);
-    FLAPS.push({ mesh: m, ph: FLAPS.length * 1.9 });
-  }
   function hingePart(build){
     const b = new Bake();
     build(b);
@@ -259,26 +212,5 @@ function fixtureHinges(kit,CONTACT3,{fridgeSize,cabinetWidth,setBack,shelfSlots}
     const anim=ANIM.get(o);
     if(anim)for(const g of anim.parts)g.visible=false;
   }
-  function reset(floorGroup){
-    for(let i=FLAPS.length-1;i>=0;i--){
-      const parent=FLAPS[i].mesh.parent;
-      if(!parent||parent===floorGroup)FLAPS.splice(i,1);
-    }
-  }
-  function update(t){
-    for (let i = 0; i < FLAPS.length; i++){
-      const f = FLAPS[i];
-      const m = f.mesh;
-      if (!m || !m.parent) continue;
-      if(f.side){
-        const open=G.pipe?.o.pair===f.o.pair?G.pipe.open:0;
-        m.position.x=f.o.x+.5+f.side*(.218+.464*open);
-        m.position.y=-.063*open;
-        continue;
-      }
-      m.rotation.z = -0.20 + Math.sin(t * 3.6 + f.ph) * 0.30;
-      m.rotation.x = Math.sin(t * 2.7 + f.ph * 1.4) * 0.42;
-    }
-  }
-  return {addHingedParts,addPipeFlap,hide,reset,update,anim:o=>ANIM.get(o)};
+  return {addHingedParts,hide,anim:o=>ANIM.get(o)};
 }

@@ -28,7 +28,7 @@ function householdBehavior(world,actions){
   /* 主人是否看得见老鼠：取决于他朝向的扇形 + 手电 + 视线 */
   function ownerSeesRat(o){
     if (o.floor !== G.floor) return false;
-    if (G.inHole || G.inPipe || rat.hidden > 0) return false;
+    if (G.inHole || rat.hidden > 0) return false;
 
     const d = dist(o.x, o.y, rat.x, rat.y);
     const sight = CFG.owner.sight * (0.55 + o.torch*0.55) * (G.tvT > 0 ? 1.2 : 1);
@@ -687,7 +687,7 @@ function householdBehavior(world,actions){
     if (o.floor !== G.floor) return;
     const reach=world.reach(o);
     if (dist(o.x, o.y, rat.x, rat.y) > reach) return;
-    if(!G.inPipe&&lineOfSight(o.x,o.y,rat.x,rat.y))actions.capture(o);
+    if(lineOfSight(o.x,o.y,rat.x,rat.y))actions.capture(o);
   }
 
   function ownerHouseFire(o){

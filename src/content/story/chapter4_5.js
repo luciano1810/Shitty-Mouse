@@ -193,7 +193,7 @@ function createChapter45MirrorMetro(services){
   }
 
   function offer(){
-    if((G.over||G.inHole||G.inPipe))return null;
+    if((G.over||G.inHole))return null;
     if(activeStage!==1||!G.inBuilding||!roomStage.state||roomStage.state.level<1)return null;
     const k=roomStage.state.siteKey;
     const mx=roomStage.state.mainX*T,mz=roomStage.state.mainZ*T,d=Math.hypot(rat.x-mx,rat.y-mz);
@@ -237,7 +237,7 @@ function createChapter45MirrorMetro(services){
   }
 
   function activeMarker(){
-    if((!G.running||G.over||G.inHole||G.inPipe))return null;
+    if((!G.running||G.over||G.inHole))return null;
     if(activeStage<=0||activeStage>=5||(TideStory.revealed))return null;
     const inRail=BAYRAIL.active();
     const maxR=165;
@@ -271,7 +271,7 @@ function createChapter45MirrorMetro(services){
   }
 
   function tutorialPrompt(){
-    if((!G.running||G.over||G.inHole||G.inPipe))return '';
+    if((!G.running||G.over||G.inHole))return '';
     if(activeStage<=0||activeStage>=5||(TideStory.revealed))return '';
     const inRail=BAYRAIL.active();
     if(activeStage===1){

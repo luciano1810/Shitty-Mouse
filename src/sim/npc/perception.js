@@ -28,7 +28,7 @@ function npcObserve(n,d,dt,available){
   if(n.familiar && n.unseen>.95)n.familiar=false;
   const p=n.persona,alert=n.state!=='walk' || n.grudge>0;
   const range=Math.max(38,p.reactR*(alert?1.32:1)*(1-.32*n.squint));
-  if(available && rat.hidden<=0 && !G.inPipe && d<range){
+  if(available && rat.hidden<=0 && d<range){
     const dx=rat.x-n.x,dy=rat.y-n.y;
     const gaze=n.ang+(n.gazeOffset||0);
     const facing=(dx*Math.cos(gaze)+dy*Math.sin(gaze))/(d||1);

@@ -16,7 +16,6 @@ const FocusView=(()=>{
   function i3Sfx(name){
     if(name==='door'||name==='search'||name==='pickup')AU.emit(name,auXY());
     else if(name==='stairs')sfx.stairs();
-    else if(name==='pipe')sfx.pipeIn();
     else sfx.click();
   }
   function useSpotNear(t){
@@ -25,7 +24,7 @@ const FocusView=(()=>{
     if (t.kind==='street') return {x:t.x,y:t.y};
     if (t.kind === 'hole') return { x: t.x, y: t.y };
     let box = null;
-    if (t.kind === 'stairs' || t.kind === 'pipe'){
+    if (t.kind === 'stairs'){
       box=CONTACT3.sourceBox(t.ref);
       if(!box)return {x:t.x,y:t.y};
     }
@@ -188,8 +187,8 @@ const FocusView=(()=>{
     }
     return {
       x: w3x(t.x), z: w3z(t.y), base: baseFloor,
-      r: (t.kind === 'stairs' || t.kind === 'pipe' || t.kind === 'hole') ? 0.62 : 0.5,
-      height: ['hole','stairs','pipe'].includes(t.kind) ? .45 : 1.65, h: 2.4
+      r: (t.kind === 'stairs' || t.kind === 'hole') ? 0.62 : 0.5,
+      height: ['hole','stairs'].includes(t.kind) ? .45 : 1.65, h: 2.4
     };
   }
 
@@ -230,7 +229,6 @@ const FocusView=(()=>{
       case 'source':return (/冰箱|冷柜/.test(name)?'打开':name==='果盘'?'偷吃':'翻找')+name;
       case 'item':return t.ref?.verb || ('使用'+name);
       case 'npc':return t.talk?t.label:t.verb?.startsWith('顺走')?t.verb:(t.verb||'扑向')+t.ref.name;
-      case 'pipe':return '钻进管道';
       case 'hole':return G.inHole?'钻出鼠洞':'钻进鼠洞';
       case 'station':return '呼叫电梯';
       case 'street':return (t.ref?.machine||t.ref?.column) ? t.label+' · '+t.verb : t.label;

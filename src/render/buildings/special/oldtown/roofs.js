@@ -1,15 +1,10 @@
 // 天花板、屋面设施与阁楼脚下的开口来自同一份楼板。
 function oldTownRoofs({WALL_H,ATTIC_H,OUTDOOR,isWallChar,building,partition}){
   let root,atticFloor,roofMat,ceilingLightMat;
-  // 楼板两面、相机和碰撞使用同一组梯井和管道开口。
+  // 阁楼仅在实际木梯上方留出贯通梯井。
   function stairOpening(){
-    const o=MAP[1].objs.find(o=>o.kind==='stairs');
-    const gaps=MAP[1].objs.filter(p=>p.kind==='pipe').map(p=>[p.x+.048,p.y+.048,p.x+.952,p.y+.952]);
-    if(o){
-      const s=OldStairs.shape(o);
-      gaps.push([s.x-s.width/2,s.z,s.x+s.width/2,s.z+s.run]);
-    }
-    return gaps;
+    const s=OldStairs.shape(MAP.attic.objs.find(o=>o.kind==='stairs'));
+    return [[s.x-s.width/2,s.z,s.x+s.width/2,s.z+s.run]];
   }
   function atticSurface(w,h,gaps){
     const pos=[],uv=[],idx=[],{dx,dy}=HOUSE;

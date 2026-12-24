@@ -7,7 +7,7 @@ function stopSpray(){
 function sprayMotion(query){
   function sprayBlocked(){
     const rail=query.rail();
-    return G.inHole || G.inPipe || G.fall || rat.jetLift || rat.pushed || G.over ||
+    return G.inHole || G.fall || rat.jetLift || rat.pushed || G.over ||
       query.locked() ||
       rail?.mode==='choose' || rail?.mode==='lift' || query.inLift();
   }
