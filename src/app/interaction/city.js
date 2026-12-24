@@ -1,7 +1,7 @@
-function cityActions(space,entry,landing,ride){
+function cityActions(space,entry,landing,journey){
   const {doorTarget,toggleDoor}=entry;
   const {liftTarget}=landing;
-  const {useLift}=space.ride;
+  const {useLift}=journey;
   function interactables(){
     if (!space.view) return [];
     if (G.inBuilding && G.inBuilding.riding) return [];
