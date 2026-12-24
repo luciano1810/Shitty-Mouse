@@ -268,7 +268,11 @@
       const row=CBAY.shellFor(b.id),part=row?.[0];
       const tower=CB3.buildingAt(b.id);
       let visible=false;
-      if(part){
+      if(b.newBay){
+        const {newBay}=CITYGAME.groups(),mall=newBay.userData.mall;
+        visible=newBay.visible&&mall.visible&&mall.children.some(m=>m.isMesh&&m.visible);
+        if(Math.abs(mall.matrix.elements[13])>.002)sample.moving++;
+      }else if(part){
         sample.houses++;
         if(Math.hypot(x-rat.x/TILE,z-rat.y/TILE)>194)sample.distant++;
         part.mesh.getMatrixAt(part.index,lotMatrix);

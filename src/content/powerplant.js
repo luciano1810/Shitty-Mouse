@@ -283,7 +283,7 @@ function powerPlant(api){
     if(CITYBREACH.ruined(p.b.id)){account(p);return;}
     const dir=Math.atan2(p.z-origin[1],p.x-origin[0]);
     const duration=.76+Math.min(.91,p.height*.012)+.14*(.5+.5*Math.sin(p.x*7+p.z));
-    falling.push({p,view:BuildingFall.begin(p.b.id),born:G.t,dir,duration});
+    falling.push({p,view:BuildingFall.begin(p.b),born:G.t,dir,duration});
     if(Math.hypot(show.x-p.x,show.z-p.z)<248)
       burst(p.x,p.z,Math.min(10,p.height*.39),p.size,false,[p.b.w,p.b.d,p.height,duration]);
   }

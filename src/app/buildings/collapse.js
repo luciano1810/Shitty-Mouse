@@ -58,7 +58,7 @@ function buildingCollapse({point,domino}){
     const motion=CollapseMotion.begin(b,centre,h);
     const {topple}=motion,p=point(b,h);
     const nearPlayer=WorldManager.layer()==='street' && Math.hypot(centre.x-rat.x/TILE,centre.z-rat.y/TILE)<165;
-    const view=nearPlayer?BuildingFall.begin(b.id):null;
+    const view=nearPlayer?BuildingFall.begin(b):null;
     const job={...motion,rec,p,view,chainDepth,fromRat,cause:Evidence.active};
     if(!view){finalize(job);return;}
     collapsing.push(job);

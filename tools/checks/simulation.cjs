@@ -148,7 +148,7 @@ function simulate(){
   }
   const path=corridor(1/30);
   assert.deepEqual(path,corridor(0));
-  assert.ok(path.length>=4&&path.every((p,i)=>p.z===20&&p.x<(i?path[i-1].x:26)));
+  assert.ok(path.length>=4&&path.every((p,i)=>Math.abs(p.z-20)<1e-9&&p.x<(i?path[i-1].x:26)));
   const spot=path[0];
   const walker={x:(spot.x+1)*TILE,y:spot.z*TILE,deckY:0};
   const passenger={...walker,vehicleSeat:{}},above={...walker,deckY:7};

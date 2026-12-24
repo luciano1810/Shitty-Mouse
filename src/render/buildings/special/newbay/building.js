@@ -268,6 +268,7 @@ function newBayBuilding({layout,cityPart,actions,jobs}){
 
   function build(){
     const root=new THREE.Group(),mall=new THREE.Group(),k=new Kit(mall,0),T=THREE;
+    mall.matrixAutoUpdate=false;
     root.userData.mall=mall;root.add(mall);
     facade=new T.Group();mall.add(facade);
     const skin=new Kit(facade,0);

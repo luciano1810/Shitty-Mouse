@@ -1797,15 +1797,16 @@ const CITYGAME = (function(){
     TIDE_AIRFIELD.update(dt, eye, !previewing && !!G.inBuilding);
     if(groups.islands)TIDE_ISLES.draw(eye);
     TIDE_MARINA.update(eye);
-    if(groups.newBay)groups.newBay.visible=(!G.inBuilding||current?.plan.newBay) &&
-      Math.abs(eye.x-628)<360 && Math.abs(eye.z-215)<360;
+    const wave=previewing||TIDE_DISTRICT.show();
+    if(groups.newBay)groups.newBay.visible=(!G.inBuilding||current?.plan.newBay)&&
+      (!!wave||Math.abs(eye.x-628)<360&&Math.abs(eye.z-215)<360);
     if(groups.newBay?.userData.mall)groups.newBay.userData.mall.visible=!CITYBREACH.ruined('xinwancheng');
     if(groups.quay)TIDE_MARINA_FERRY.update(dt,eye);
     if(_bp){const _n=performance.now();Tide.prof.add('c.air_marina',_n-_bt);_bt=_n;}
     const state = {
       player: { x:streetXY[0], z:streetXY[1] },
       // 角色留在南门。街区的可见范围要跟随冲击波镜头，不能改动角色坐标。
-      wave: previewing || TIDE_DISTRICT.show(),
+      wave,
       rat: p,
       camera: camera,
       cameraYaw: C3.yaw,
