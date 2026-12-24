@@ -20,12 +20,16 @@ function inspect(file, source) {
   const uses = new Map();
   const parents = new WeakMap(), eager = new Set([tree]), calls = new Map(), bindings = new Map();
   const frames = new WeakMap([[tree,tree]]);
+  const functions=new Map();
   const isFunction = n => n && (/Function(Expression|Declaration)$/.test(n.type));
   // Discover direct calls to locally declared initializers as well as IIFEs.
   for (const s of collectScopes(scope)) for (const variable of s.variables) {
     const def = variable.defs[0]?.node;
     const fn = def?.type === 'VariableDeclarator' ? def.init : def;
-    if (isFunction(fn)) for (const ref of variable.references) bindings.set(ref.identifier,fn);
+    if (isFunction(fn)) {
+      if (s===scope) functions.set(variable.name,fn);
+      for (const ref of variable.references) bindings.set(ref.identifier,fn);
+    }
   }
   function* collectScopes(s) {
     yield s;
@@ -58,12 +62,32 @@ function inspect(file, source) {
     walk.base[type](node,null,(child,_,override)=>visit(child,node,frame,override));
   }
   visit(tree,null,tree);
-  for (const frame of eager) for (const callee of calls.get(frame)||[]) eager.add(callee);
+  function reachable(start) {
+    for (const frame of start) for (const callee of calls.get(frame)||[]) start.add(callee);
+    return start;
+  }
+  reachable(eager);
+  // Capture direct calls into another file. Only the factory body runs at
+  // construction. References inside returned methods stay deferred.
+  const frameRefs=new Map();
+  function dependencies(frames) {
+    const deps=new Set(),called=new Set();
+    for (const frame of frames) for (const {name,call} of frameRefs.get(frame)||[]) {
+      deps.add(name);
+      if (call) called.add(name);
+    }
+    return {deps:[...deps].sort(),calls:[...called].sort()};
+  }
 
   function use(name, node) {
     if (globals.has(name)) return;
     const parent = parents.get(node);
     const check = parent?.type==='UnaryExpression' && parent.operator==='typeof';
+    if (!check) {
+      const frame=frames.get(node);
+      if (!frameRefs.has(frame)) frameRefs.set(frame,[]);
+      frameRefs.get(frame).push({name,call:parent?.callee===node});
+    }
     const weight = check ? 0 : eager.has(frames.get(node)) ? 2 : 1;
     if ((uses.get(name) ?? -1) < weight) uses.set(name,weight);
   }
@@ -78,6 +102,12 @@ function inspect(file, source) {
     }
     use(node.name,node);
   }
-  return {exports:[...exports].sort(),uses:[...uses].filter(([n])=>!exports.has(n)).sort()};
+  const factories={};
+  for (const [name,fn] of functions) {
+    const refs=dependencies(reachable(new Set([fn])));
+    if (refs.deps.length) factories[name]=refs;
+  }
+  return {exports:[...exports].sort(),uses:[...uses].filter(([n])=>!exports.has(n)).sort(),
+    calls:dependencies(eager).calls,factories};
 }
 module.exports={inspect};

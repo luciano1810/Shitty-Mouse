@@ -406,6 +406,7 @@ src/sim/transit/rail.js
 src/sim/transit/rail/section.js
 src/sim/physics/falling-panels.js
 src/sim/transit/rail/track.js
+src/sim/vehicles/train.js
 src/sim/vehicles/train-contacts.js
 src/sim/transit/rail/skids.js
 src/render/transit/rail/track.js
@@ -424,7 +425,6 @@ src/render/buildings/special/airport/station-link.js
 src/app/airport/station-link.js
 src/content/marina/station.js
 src/render/buildings/special/marina/station.js
-src/sim/vehicles/train.js
 src/render/buildings/shared/platforms.js
 src/render/vehicles/train.js
 src/render/npc/commuters.js

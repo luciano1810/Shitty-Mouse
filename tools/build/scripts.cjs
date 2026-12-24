@@ -35,6 +35,25 @@ function validate(m) {
       'Release depends on editor diagnostic '+label+' ('+dep.path+')');
     return dep;
   }
+  function checkCalls(record) {
+    const visited=new Set();
+    function call(name,chain) {
+      if (visited.has(name) || m.external.includes(name)) return;
+      visited.add(name);
+      const source=provider(record,name,[record]);
+      const factory=source.factories?.[name];
+      if (!factory) return;
+      const step=chain.concat(source.path+'#'+name);
+      for (const ref of factory.deps) {
+        if (m.external.includes(ref)) continue;
+        const dep=provider(record,ref,[source]);
+        requireOk(index.get(dep)<index.get(record),
+          'Initialization order: '+step.concat(ref,dep.path).join(' -> '));
+      }
+      for (const ref of factory.calls) call(ref,step);
+    }
+    for (const name of record.calls||[]) call(name,[record.path]);
+  }
   // Same-layer imports are allowed. Data goes into the app before world assembly.
   const layers = {
     core: ['core'],
@@ -71,6 +90,7 @@ function validate(m) {
       const dep = providers.get(name);
       requireOk(index.get(dep)<index.get(record),'Initialization order: '+record.path+' -> '+name+' -> '+dep.path);
     }
+    checkCalls(record);
     for (const name of record.runtime) provider(record,name,[record]);
     for (const name of record.optional) {
       requireOk(m.external.includes(name)||providers.has(name),'Unclassified capability: '+record.path+' -> '+name);
@@ -105,7 +125,11 @@ function check({sync=false,refresh=false}={}) {
     const source=fs.readFileSync(file,'utf8').replace(/\r\n/g,'\n');
     const stamp=digest(source);
     if (sync && (refresh || r.sha256!==stamp)) {
-      const {exports,uses}=inspect(r.path,source);
+      const {exports,uses,calls=[],factories={}}=inspect(r.path,source);
+      if (calls.length) r.calls=calls;
+      else delete r.calls;
+      if (Object.keys(factories).length) r.factories=factories;
+      else delete r.factories;
       r.provides=exports;
       r.deps=[];r.runtime=[];r.optional=[];
       for (const [name,weight] of uses) {
