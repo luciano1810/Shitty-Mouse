@@ -29,7 +29,7 @@ const CityPopulation=(()=>{
   }
   // 连续的可走地面，避开行车道、桥墩、车站出入口和建筑门前的通道。
   function streetSpot(x,z){
-    if(typeof newBayRoads!=='undefined'&&newBayRoads.site(x+.5,z+.5))return false;
+    if(newBayRoads.site(x+.5,z+.5)||SpawnSites.disrupted(x,z))return false;
     // 工地有自己的班组和物料点，不能在车辆、梯井或进场通道上随机摆摊。
     if(CITY3D.worksite?.contains(x,z,1) || CITY3D.worksite?.access(x,z) || CITY3D.site.designed(x,z))return false;
     if (isOld(x,z) || CityFixtures.occupied(x,z) || !spawnableCell(x,z)) return false;
@@ -148,23 +148,21 @@ const CityPopulation=(()=>{
     }
     const group = {i,j,npcs:[],items:[]};
     siteCrew(group,random);
-    if(CITY3D.site&&typeof newBayRoads!=='undefined'){
-      // Use live townspeople, with the same reactions and daily shifts as other
-      // street roles. Each route returns along the promenade, never diagonally
-      // across the road mouth or through the building.
-      newBayRoads.walks.forEach((path,index)=>{
-        const [a,b]=path[0],last=path.at(-1);
-        const [px,pz]=index%2?last:[a,b];
-        if(Math.floor(px/SIDE)!==i||Math.floor(pz/SIDE)!==j)return;
-        if(!npcPassable(px*TILE,pz*TILE,11))return;
-        const pts=index%2?path.slice().reverse():path;
-        const points=pts.concat(pts.slice(1,-1).reverse()).map(([u,v])=>({x:u*TILE,y:v*TILE}));
-        const n=person(['commuter','shopper','tourist','walker'][index%4],{x:px-.5,y:pz-.5},random);
-        n.post={type:'stroll',group:'xinwancheng',index:1,pace:39+index%5*3,
-          x:n.x,y:n.y,ang:n.ang,clock:0,duration:9,points};
-        group.npcs.push(n);
-      });
-    }
+    // Use live townspeople, with the same reactions and daily shifts as other
+    // street roles. Each route returns along the promenade, never diagonally
+    // across the road mouth or through the building.
+    newBayRoads.walks.forEach((path,index)=>{
+      const [a,b]=path[0],last=path.at(-1);
+      const [px,pz]=index%2?last:[a,b];
+      if(Math.floor(px/SIDE)!==i||Math.floor(pz/SIDE)!==j)return;
+      if(!npcPassable(px*TILE,pz*TILE,11))return;
+      const pts=index%2?path.slice().reverse():path;
+      const points=pts.concat(pts.slice(1,-1).reverse()).map(([u,v])=>({x:u*TILE,y:v*TILE}));
+      const n=person(['commuter','shopper','tourist','walker'][index%4],{x:px-.5,y:pz-.5},random);
+      n.post={type:'stroll',group:'xinwancheng',index:1,pace:39+index%5*3,
+        x:n.x,y:n.y,ang:n.ang,clock:0,duration:9,points};
+      group.npcs.push(n);
+    });
     TIDE_STAFF.outside(group,SIDE);
     const anchored=placeCrew(group);
     if(!spots.length) return group;

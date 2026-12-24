@@ -24,9 +24,8 @@ const Ruins=(()=>{
   }
   function broken(o){
     const site=sites.get(o.site);
-    if(o.type==='stonePier'&&!site.parts.some(q=>q.type==='stonePier'&&!q.broken)){
-      const beam=site.parts.find(q=>q.name==='lintel');
-      CITYPARTS.remove(beam,true);
+    for(const piece of site.parts){
+      if(!piece.broken&&piece.supportedBy?.every(support=>support.broken))CITYPARTS.remove(piece,true);
     }
     RubbleView.damage(site);
     TideDynamics.invalidate();

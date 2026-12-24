@@ -5,9 +5,15 @@ const SpawnSites=(()=>{
   const road=(x,z)=>isRoadCell(Math.floor(x),Math.floor(z))||CR3.carriageAt(x,z);
   const walkable=(x,z,r)=>CONTACT3.ready?!CONTACT3.blocked(x*TILE,z*TILE,r,G.floor,1.65):
     !isBlockedAt(x*TILE,z*TILE,r);
+  // 破口会把原有墙格改成可走地面，但这里仍是受损地块，不能用来补放街具、行人或奇遇。
+  function disrupted(x,z){
+    if(!BuildingDamage.states.size)return false;
+    const b=CITY3D.buildingAt(x,z);
+    return !!b&&(BuildingDamage.ruined(b.id)||BuildingDamage.open(b.id,0,x,z));
+  }
   const street={
     visible:SpawnView.visible,
-    cell:(x,z)=>ground.has(tileFloorKind(x,z))&&!isRoadCell(x,z)&&
+    cell:(x,z)=>ground.has(tileFloorKind(x,z))&&!isRoadCell(x,z)&&!disrupted(x,z)&&
       !newBayRoads.site(x+.5,z+.5)&&!TIDE_SITE.sanctuary(x+.5,z+.5),
     open:(x,z,h)=>safeSurface(x,z,h,'street')&&!CR3.carriageAt(x,z,-2,.16)&&!CITY3D.isSea(x,z)&&walkable(x,z,12)&&
       Math.abs(CITYGAME.groundYAt(x*TILE,z*TILE)-h)<.35
@@ -100,6 +106,6 @@ const SpawnSites=(()=>{
     }
     return points;
   }
-  return {road,interior,pullout,samples,street:shape=>fits(shape,street,14),
+  return {disrupted,road,interior,pullout,samples,street:shape=>fits(shape,street,14),
     pedestrian:()=>fits({left:-.28,right:.28,back:-.28,front:.28,top:1.9},street,5)};
 })();

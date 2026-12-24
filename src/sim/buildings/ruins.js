@@ -22,7 +22,12 @@ function ruinStructure(b,x,z,yaw,base){
   const depth=halfD-gap,back=-(halfD+gap)*.5;
   const wallDepth=Math.min(.46,depth*.42);
   part('wall','stoneWall',-left,-back,span,wallDepth,0,Math.min(3.5,1.61+height*.32));
-  part('east','stonePile',-left,back,span,depth,0,height*.62);
+  const core=part('east','stonePile',-left,back,span,depth,0,height*.62);
+  if(span>2.5&&depth>3.2){
+    const crown=part('crown','stonePile',-left+span*(.11-size*.19),back-depth*.14,
+      span*(.52+.16*size),depth*.49,height*.62,height*.93);
+    crown.supportedBy=[core];
+  }
   if(w>=4&&d>=4){
     const run=Math.min(5.6,halfD-crest),rise=run*.19;
     const deck=rise+.035;
@@ -31,9 +36,9 @@ function ruinStructure(b,x,z,yaw,base){
     // 净空按实际身体高度判定。身材较小的动物能从倾倒的梁底穿行。
     const post=Math.min(.265,aisle*.23),clear=aisle-post;
     const length=Math.min(2.45,depth*.83);
-    part('lintel','stoneLintel',0,-back,2*aisle,length,.343,.838);
-    for(const sign of [-1,1])
-      part('cheek'+sign,'stonePier',sign*(clear+post*.5),-back,post,length,0,.344);
+    const lintel=part('lintel','stoneLintel',0,-back,2*aisle,length,.343,.838);
+    lintel.supportedBy=[-1,1].map(sign=>
+      part('cheek'+sign,'stonePier',sign*(clear+post*.5),-back,post,length,0,.344));
   }
   return {id:b.id,x,z,w,d,high,height,parts,point,yaw,base,old:b.district==='oldtown'};
 }

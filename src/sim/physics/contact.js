@@ -88,10 +88,10 @@ const ContactMath=(()=>{
   }
   // 四个相交圆覆盖鼻、颈、腹和胯。各空间只负责取样高度与具体碰撞。
   function probeBody(mouse,x,z,dx,dz,probe,context,low,high,mantle=0){
-    probe(x+dx*mouse.head,z+dz*mouse.head,mouse.snout,context,low,high,mantle);
-    probe(x+dx*mouse.neck,z+dz*mouse.neck,mouse.shoulder,context,low,high,mantle);
-    probe(x,z,mouse.waist,context,low,high,mantle);
-    probe(x-dx*mouse.hip,z-dz*mouse.hip,mouse.rump,context,low,high,mantle);
+    probe(x+dx*mouse.head,z+dz*mouse.head,mouse.snout,context,low,high,mantle,mouse);
+    probe(x+dx*mouse.neck,z+dz*mouse.neck,mouse.shoulder,context,low,high,mantle,mouse);
+    probe(x,z,mouse.waist,context,low,high,mantle,mouse);
+    probe(x-dx*mouse.hip,z-dz*mouse.hip,mouse.rump,context,low,high,mantle,mouse);
   }
   return {shape,distanceSq,contact,ray,updateBox,overlap,probeBody,skin:.0025};
 })();

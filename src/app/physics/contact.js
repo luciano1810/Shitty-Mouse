@@ -328,7 +328,7 @@ const CONTACT3 = (function(){
     if(ch==='#' && (obj===true||obj?.ranges))return false;
     return true;
   }
-  function probe(x,z,r,f,low,high,mantle=0){
+  function probe(x,z,r,f,low,high,mantle=0,mouse=null){
     for(let j=Math.floor(z-r);j<=Math.floor(z+r);j++)for(let i=Math.floor(x-r);i<=Math.floor(x+r);i++){
       if(!solidTile(i,j,f))continue;
       // 薄墙天台的矮墙正好在地图边界，跳过墙顶后鼻尖可以先探出地图。
@@ -339,7 +339,9 @@ const CONTACT3 = (function(){
     for(let i=0;i<candidates.length;i++){
       const b=candidates[i];
       const effLow=(mantle && (b.owner?.parapet || b.carRef || b.owner?._carPose || b.owner?.vehiclePose || b.owner?.parkedWreck)) ? low+mantle : low;
-      if(b.low<high && b.high>effLow+(b.tread||0) && !b.owner?.cameraOnly)contact(hit,b,x,z,r);
+      // 只有带前伸吻部、会实际攀上斜面的角色需要坡面探针余量。
+      const tread=mouse&&b.tread?b.tread:0;
+      if(b.low<high && b.high>effLow+tread && !b.owner?.cameraOnly)contact(hit,b,x,z,r);
     }
   }
   function vehicleBlocked(px,py,r,height=1.8,selfCar=null){

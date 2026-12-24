@@ -10,8 +10,10 @@
     Object.assign(rat,{x:x*TILE,y:z*TILE,vx:0,vy:0,ang:-Math.PI/2,jumpY:0,jumpVy:0});
     playerSupport();
   };
-  CITYGAME.goto(b.x0+3,b.y0-3);
   CITYBREACH.sweep(b);
+  CITYGAME.goto(b.x0+3,b.y0-3);
+  WorldManager.update();
+  assert.ok(!G.items.some(o=>o.city&&CITY3D.buildingAt(o.tx,o.ty)===b),'首次激活街区时不在废墟中生成街具');
   const list=parts(),find=name=>list.find(o=>o.name===name);
   const beam=find('lintel'),wall=find('wall'),ramp=find('ramp'),land=find('landing');
   const paid=G.pursuit.loss;
@@ -59,6 +61,9 @@
   place(beam.x,beam.z);
   for(const o of list.filter(o=>o.type==='stonePier'))CITYDAMAGE.damage(o,10,true,true);
   assert.ok(beam.broken&&CONTACT3.canFit(big)&&CONTACT3.overheadClear(beam.x,beam.z,2.1,beam.x,beam.z));
+  const cap=find('crown');
+  CITYDAMAGE.damage(find('east'),12,true,true);
+  assert.ok(cap.broken&&!parts().includes(cap),'砸碎下层后上层残板不能悬空');
   gameOver('cat');step(['again',false]);
   assert.ok(!parts().length&&!CITYBREACH.ruined(b.id)&&CITYGAME.enterBuilding(b.id,0),'新局没有残留的废墟碰撞或资产');
 })();
