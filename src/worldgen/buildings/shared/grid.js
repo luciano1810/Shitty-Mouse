@@ -21,7 +21,7 @@ function interiorGrid(plan){
   const free=[], seen=new Uint8Array(w*h);
   function visit(x,y){
     if(x<0 || y<0 || x>=w || y>=h || seen[x+y*w] || BLOCK.has(plan.grid[y][x]))return;
-    if(plan.loss?.suspended&&plan.loss.lost(x+x0,y+y0))return;
+    if(plan.loss?.gap(x+x0,y+y0))return;
     seen[x+y*w]=1;
     free.push({x:x+x0,y:y+y0});
   }

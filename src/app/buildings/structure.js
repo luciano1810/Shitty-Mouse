@@ -6,7 +6,7 @@ const StructuralDamage=(()=>{
     return rec.structure??=buildingStructure(buildingFrame(rec.b));
   }
   function supported(b){
-    return b.production==='standard'&&b.floors?.length>1&&b.w>=6&&b.d>=6;
+    return b.newBay||b.production==='standard'&&b.floors?.length>1&&b.w>=6&&b.d>=6;
   }
   function warn(rec,info,h,indirect,fromRat){
     const level=h.lv+(rec.b.streetLevel||0);
@@ -74,12 +74,13 @@ const StructuralDamage=(()=>{
     const near=breaches.find(h=>h.buildingId===id&&h.level===level&&h.atrium===atrium&&Math.hypot(h.x-x,h.z-z)<1.2);
     if(near&&near.r>=r)return near;
     const h=near||{buildingId:id,level,x,z,r,scope:id+':'+level,atrium};
+    if(!atrium){
+      const change=frame(rec).blast(level,h.x,h.z,r);
+      if(!change)return near||null;
+      apply(rec,{fromRat,indirect:true},change);
+    }
     h.r=r;
     if(!near)breaches.push(h);
-    if(!atrium){
-      const change=frame(rec).blast(level,h.x,h.z,h.r);
-      if(change)apply(rec,{fromRat,indirect:true},change);
-    }
     if(!near&&G.inBuilding?.id===id&&G.inBuilding.level===level)
       addText(x*TILE,z*TILE-32,atrium?'中庭护栏破口！可抛落！':'楼板被炸穿了！','#ffcf7a',16);
     return h;
@@ -88,9 +89,8 @@ const StructuralDamage=(()=>{
     const zones=[],seen=new Set();
     for(const rec of BuildingDamage.states.values()){
       if(rec.ruined||!rec.structure)continue;
-      const footprint=rec.b.legacy?rec.structure.floors.flatMap(f=>f.sections.filter(s=>s.bay)):rec.shellCuts?.map(c=>c.region);
-      if(!footprint)continue;
-      for(const r of footprint){
+      for(const floor of rec.structure.floors)for(const r of floor.sections){
+        if(!r.bay)continue;
         const {x0,z0,x1,z1}=r;
         const key=x0+','+z0+':'+x1+','+z1;
         if(seen.has(key))continue;

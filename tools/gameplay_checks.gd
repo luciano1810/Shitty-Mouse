@@ -336,6 +336,7 @@ func run_checks():
 				tick([["inspect","bayOverview",view]],12)
 				await sample("newbay_"+view)
 		tick([["inspect","bayDamage"]],65)
+		tick([["inspect","bayDamage","wing"]],65)
 		tick([["inspect","bayDamage",true]])
 		await finish_checks(info.check.count)
 		return

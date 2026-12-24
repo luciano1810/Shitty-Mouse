@@ -1190,13 +1190,40 @@
   }
   function bayDamage(verify){
     const b=CITY3D.getBuilding('xinwancheng');
-    if(verify){check(CITYBREACH.ruined(b.id),'bearing collapse');return;}
+    if(verify===true){check(CITYBREACH.ruined(b.id),'bearing collapse');return;}
+    if(verify==='wing'){
+      const frame=BuildingDamage.states.get(b.id).structure;
+      const [market,garage,lobby,retail,dining,office,control]=frame.floors;
+      check(lobby.removed&&retail.removed&&dining.removed&&!office.removed&&!control.removed,
+        'north wing stops at the stepped office setback');
+      check(!market.removed&&!garage.removed&&!lobby.exposed(585,203),'curved corner and separate basement supports');
+      check(!lobby.gap(591,218)&&lobby.exposed(591,218)&&lobby.gap(600,218),'only the supported B1 span drops');
+      check(!lobby.lost(607,218)&&!dining.lost(607,218),'gallery landing retained');
+      CITYGAME.enterBuilding(b.id,2);
+      move(591.5,218.5);rat.jumpY=rat.jumpVy=0;
+      check(!StructuralFalls.player()&&G.inBuilding.level===2,'grade at the west facade');
+      move(600.5,218.5);
+      check(StructuralFalls.player()&&G.inBuilding.level===1&&rat.jumpY>3.4,'fall to the basement only above its actual footprint');
+      rat.jumpY=rat.jumpVy=0;
+      for(const lv of [0,6]){
+        CITYGAME.enterBuilding(b.id,lv);
+        move(lv?newBayTree.x:newBayMarketSteps.x,lv?225.3:229.2);
+        walkBay(0,-1,48);
+        check(Tide.railState()?.st.id===(lv?'central':'central-b'),'independent station passage after collapse '+lv);
+        walkBay(0,1,48);
+        check(G.inBuilding?.level===lv,'passage back to intact core '+lv);
+      }
+      CITYGAME.leaveBuilding();
+      CITYGAME.goto(624,196);
+      for(const x of [592,646])for(const z of [203,238])CITYBREACH.hit(b,x,z,100,true,false);
+      check(CITYBREACH.bearingStatus(b).broken===4,'four bearing zones');
+      return;
+    }
     Tide.inspectionCamera=null;Tide.editorPreview=false;
     CITYGAME.goto(624,196);
     check(CITYBREACH.hit(b,635,203,100,true,false)&&CITYBREACH.open(b.id,0,635,203),'local breach');
     check(!CITYBREACH.ruined(b.id),'local damage preserves building');
-    for(const x of [592,646])for(const z of [203,238])CITYBREACH.hit(b,x,z,100,true,false);
-    check(CITYBREACH.bearingStatus(b).broken===4,'four bearing zones');
+    for(const x of [591,592,593])CITYBREACH.hit(b,x,203,100,true,false);
   }
   const tests={newBay,bayHallView,bayOverview,bayDamage,roadDamage,clearRoadFire,downtown,venue,delivered,sprayStart,sprayWall,sprayVerify,drum,revisit,inspectFX,chain,catalog,senses,hidden,food,caught,clean,finish,mall,mallExit,site,response,rail,airport,releaseCart,impact,
     board,unseat,stash,flavors,pipeStart,section,collapse,trackFlight,fly,land,verifyRestart};

@@ -15,6 +15,7 @@ src/render/part-geometry.js
 game/wreck3d.js
 src/sim/buildings/structure.js
 src/worldgen/buildings/special/oldtown/structure.js
+src/worldgen/buildings/special/newbay/structure.js
 src/worldgen/buildings/shared/structure.js
 src/render/buildings/shared/cuts.js
 src/render/buildings/shared/sections.js

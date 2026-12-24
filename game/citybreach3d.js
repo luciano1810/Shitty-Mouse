@@ -69,7 +69,7 @@ const CITYBREACH=(()=>{
       if(rec?.shellCuts)for(const cut of rec.shellCuts)aperture(m,cut);
       if(lobby)aperture(m,portal);
       if(rec)for(const h of rec.holes.values())
-        if(!rec.structure?.floors[h.lv+(rec.b.streetLevel||0)]?.exposed(h.x,h.z))aperture(m,h);
+        if(!rec.structure?.floors[h.lv+(rec.b.streetLevel||0)]?.cleared(h.x,h.z))aperture(m,h);
     });
   }
 
@@ -144,24 +144,30 @@ const CITYBREACH=(()=>{
     DamagedRooms.apply(plan);
     if(plan.marina)return;
     const rec=states.get(plan.buildingId);
-    if(rec)for(const h of rec.holes.values())if(plan.level===h.lv+(plan.newBay?2:0))clearPanel(plan,h);
+    if(rec)for(const h of rec.holes.values())if(plan.level===h.lv+(rec.b.streetLevel||0))clearPanel(plan,h);
   }
   function applyStructure(rec,change){
     const {b}=rec,{level,region}=change;
     const floor=rec.structure.floors[level];
-    if(region.bay){
-      const cut=SectionView.building(rec,change);
+    const cut=region.bay?SectionView.building(rec,change):null;
+    if(b.newBay){
+      const restore=NEWBAY.section(cut,floor);
+      if(restore)restores.push(restore);
+    }else if(cut){
       const shell=CBAY.shellFor(b.id);
       if(shell)for(const it of shell)aperture(it.mesh,cut);
       else{
         const model=CB3.buildingAt(b.id);
         if(model)sync(b.id,model.group);
       }
+    }
+    if(cut){
       if(level===(b.streetLevel||0)){
         // 倒下的外墙沿原门槛进出。地块内部仍归室内，不能在街层穿入剩余半栋。
         for(let z=region.z0;z<region.z1;z++)for(let x=region.x0;x<region.x1;x++){
           if(x!==b.x0&&x!==b.x1&&z!==b.y0&&z!==b.y1)continue;
-          if(!floor.exposed(x,z))continue;
+          // 新湾城的曲面退进街面地块。门槛仍在原地块边缘，穿过后沿实测内衬通行。
+          if(!b.newBay&&!floor.exposed(x,z))continue;
           const h=edge(b,x,z,0);
           if(h.x!==x||h.z!==z||rec.holes.has(key(0,x,z)))continue;
           clearTile(x,z);
@@ -169,13 +175,13 @@ const CITYBREACH=(()=>{
         }
         CITYDAMAGE.dirtyFloor(0,region.x0,region.z0,region.x1-1,region.z1-1);
       }
-      for(const h of rec.holes.values())if(h.lv+(b.streetLevel||0)===level&&floor.exposed(h.x,h.z))unpatch(h);
+      for(const h of rec.holes.values())if(h.lv+(b.streetLevel||0)===level&&floor.cleared(h.x,h.z))unpatch(h);
     }
     invalidate();
     CITYGAME.refreshStructure(rec,level);
   }
   function point(b,h){
-    const inside=G.inBuilding?.id===b.id && G.inBuilding.level===h.lv+(b.newBay?2:0);
+    const inside=G.inBuilding?.id===b.id && G.inBuilding.level===h.lv+(b.streetLevel||0);
     // 碎片要从命中面弹回。厚墙室内侧比地块边界退进约 65 厘米。
     const offset=inside?(b.thin?-.13:-.73):.086,side=inside?-1:1;
     const p={x:h.cx+h.nx*offset,y:h.base+.42,z:h.cz+h.nz*offset,base:h.base,
@@ -480,8 +486,8 @@ const CITYBREACH=(()=>{
   function hit(b,x,z,amount,indirect,fromRat,lv=0,planSpace=false,opts=null){
     if(!b||ruined(b.id)||states.get(b.id)?.pending?.collapse||!(amount>0))return false;
     if(b.airport&&!planSpace&&!TIDE_FRAME.inside())[x,z]=TIDE_FRAME.plan(x,z);
-    // Damage layers count up from the pavement. Commercial plans also include B2 and B1.
-    if(b.newBay&&G.inBuilding?.id===b.id&&lv===G.inBuilding.level)lv-=b.streetLevel;
+    // 外墙层号始终相对街面。室内命中在调用处换算，避免站在地下时把街面爆破错记为 B2。
+    if(b.newBay&&lv<0)return false;
     const h=edge(b,x,z,lv);
     if(b.newBay)h.base=b.floors[lv+b.streetLevel]?.y??h.base;
     const tag=key(lv,h.x,h.z),rec=state(b);
@@ -489,7 +495,7 @@ const CITYBREACH=(()=>{
     const bearing=isBearingPanel(b,lv,h.x,h.z);
     const maxHp=durability(b,bearing);
     const previous=rec.wounds.get(tag),beforeHp=previous?.hp??maxHp;
-    const t=G.inBuilding?.id===b.id && G.inBuilding.level===lv+(b.newBay?2:0);
+    const t=G.inBuilding?.id===b.id && G.inBuilding.level===lv+(b.streetLevel||0);
     const pos=point(b,h),material=(b.airport||b.marina)?'glass':'stone';
     const thin=isThinWall(b);
     // 所有主角都可以撞穿外墙；卡皮巴拉对现代钢筋混凝土外墙享受 1.8 倍拆墙加成。
@@ -646,7 +652,8 @@ const CITYBREACH=(()=>{
     }
     if(indoor){
       if(!G.inBuilding || p.scope!==WRECK3.layer())return 0;
-      return strike(G.inBuilding.building,p.x,p.z,G.inBuilding.level);
+      const {building,level}=G.inBuilding;
+      return strike(building,p.x,p.z,level-(building.streetLevel||0));
     }
     const seen=new Set(),y=p.y??p.base??0;
     let count=0;
@@ -655,7 +662,8 @@ const CITYBREACH=(()=>{
       if(!b || seen.has(b.id) || y>b.height+.32 || y<-.52)continue;
       seen.add(b.id);
       const [x,z]=b.airport?TIDE_FRAME.plan(p.x,p.z):[p.x,p.z];
-      const lv=clamp(Math.floor(y/(b.floorHeight||3.2)),0,b.floors.length-1);
+      const lv=b.newBay?Math.max(0,b.floors.findLastIndex(f=>f.y<=y)-b.streetLevel):
+        clamp(Math.floor(y/(b.floorHeight||3.2)),0,b.floors.length-1);
       count+=strike(b,x,z,lv);
     }
     return count;

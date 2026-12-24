@@ -1,13 +1,20 @@
 // 断墙和楼板共用近处断面实例。尺寸取自结构边界，随机外观只依赖坐标与层号。
 const BreachTrim=(()=>{
   let trim,dirty=false,lastLayer='',trimX=0,trimZ=0;
-  function fracture(h,part,inside,close){
+  function fracture(h,part,rec,inside,close){
     const {cx,cz,level}=h;
     const a=cx*2,b=cz*2+level*457;
     const drift=hash(a,b),rust=drift>.35?0x653a26:0x47372f;
-    if(level){
+    // 剖开整跨后，非当前楼层没有室内模型。把保留一侧的楼板接到本层顶，露出梁底和柱缝。
+    if(h.bay&&rec.b.production==='standard'&&level>(inside?.level??0)){
+      const top=rec.structure.floors[level+1]?.base??rec.b.height;
+      const height=top-h.base;
+      part(0,height*.5,-.072,1.004,height,.13,drift<.32?0x423c39:0x393533);
+      part(0,height-.188,-.355,1.008,.37,.805,0x726860);
+      if(close&&Math.floor(cx+cz)%4===0)part(0,height*.49,-.148,.235,height*.98,.353,0x81796d);
+    }
+    if(h.suspended){
       part(0,-.132,-.035,1.009,.215,.09,0x615750);
-      if(!inside&&h.bay)part(0,-1.56,-.69,1.01,2.98,.045,0x272729);
       if(!close)return;
       for(let i=-1;i<=1;i++){
         const grain=hash(a+i,b+81),height=.113+.103*grain;
@@ -20,8 +27,10 @@ const BreachTrim=(()=>{
       part(.25-drift*.54,-.097-.12*Math.sin(tilt),.28+.12*Math.cos(tilt),.032,.034,.24,rust,0,tilt);
     }else if(close){
       for(let i=0;i<4;i++){
-        const k=hash(a+i+13,b+153),size=.06+.094*k;
-        part((i-1.5)*.26,.016,.22+k*.67,size,.63*size,.11+k*.06,i%2?0x766557:0xa29786,k-1);
+        const k=hash(a+i+13,b+153),size=.072+.216*k*drift;
+        const q=hash(a+i+76,b+311);
+        part((i-1.5)*.26+q*.14,.18*size,.072+q*q*1.85,size,.58*size,.1+k*.15,
+          i%2?0x766557:0xa29786,q-.5);
       }
     }
   }
@@ -51,17 +60,18 @@ const BreachTrim=(()=>{
       if(rec.ruined||inside&&inside.id!==rec.b.id||scope==='attic'&&!rec.b.legacy)continue;
       function collect(h,limit){
         const [x,z]=rec.b.airport&&!inside?TerminalFrame.at(h.cx,h.cz):[h.cx,h.cz];
-        const d=(px-x)**2+(pz-z)**2;
+        const dy=h.base-(inside?rec.structure?.floors[inside.level]?.base??h.base:0);
+        const d=(px-x)**2+(pz-z)**2+dy*dy;
         if(d<limit*limit)nearby.push({rec,h,d});
       }
       if(rec.structure)for(const floor of rec.structure.floors){
-        if(!floor.removed||inside&&(floor.level<inside.level||floor.level>inside.level+1))continue;
-        for(const h of floor.outline)if(inside||rec.b.legacy||h.bay)collect(h,36);
+        if(!floor.removed||inside&&floor.level<inside.level)continue;
+        for(const h of floor.outline)if(h.bay||rec.b.legacy||inside&&floor.level<=inside.level+1)collect(h,36);
       }
       if(rec.b.legacy)continue;
       for(const entries of [rec.holes,rec.wounds])for(const h of entries.values()){
         const level=h.lv+(rec.b.streetLevel||0);
-        if(inside&&level!==inside.level||rec.structure?.floors[level]?.exposed(h.x,h.z))continue;
+        if(inside&&level!==inside.level||rec.structure?.floors[level]?.cleared(h.x,h.z))continue;
         collect(h,h.hp?22:48);
       }
     }
@@ -87,7 +97,7 @@ const BreachTrim=(()=>{
           trim.setColorAt(trim.count++,c.setHex(color));
         };
         if(h.slab){
-          fracture(h,part,inside||rec.b.legacy,d<14*14);
+          fracture(h,part,rec,inside,d<14*14);
           continue;
         }
         if(h.hp){

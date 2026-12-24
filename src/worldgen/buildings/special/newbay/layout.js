@@ -30,8 +30,7 @@ function newBayLayout(p,building,fitRoom,openRoom){
     const x=p.x0+i+.5,z=p.y0+j+.5,a=x-newBayTree.x,b=z-221;
     let wall=false;
     if(l<2){
-      const {left,right,north,south}=newBayRoads.basement;
-      wall=x<left||x>=right||z<north||z>=(l?south:newBayRoads.basement.marketSouth);
+      wall=!newBayRoads.underground(l,x,z);
       if(!l){
         const m=newBayMarketSteps;
         if(Math.abs(x-m.x)<m.half&&z>=m.top-m.run-.4&&z<m.top-1)wall=true;
@@ -40,12 +39,7 @@ function newBayLayout(p,building,fitRoom,openRoom){
     else if(l>=5){
       // Keep the tile mask outside the wall. Precise contact is provided by
       // the same angled panels as the visible perimeter.
-      const edge=newBayOffice[l-5];
-      wall=x<597||x>642||z<224;
-      if(!wall){
-        const i=edge.findIndex(pt=>pt[0]>x),[u,v]=edge[i-1],[r,t]=edge[i];
-        wall=z>v+(t-v)*(x-u)/(r-u)+1;
-      }
+      wall=!newBayFrame.office(l,x,z,1);
     }
     else{
       // Upper levels have an open void. At grade the seat, soil and
@@ -65,8 +59,6 @@ function newBayLayout(p,building,fitRoom,openRoom){
     }
     if(newBayShops.bayCell(l,x,z))wall=true;
     if(l===1&&z>=newBayRoads.basement.south){
-      const {garageLeft,garageRight}=newBayRoads.basement;
-      wall=z<233?x<garageLeft||x>=garageRight:x<613||x>=643;
       if(z<237&&z>=233&&(Math.abs(x-621.25)<.4||Math.abs(x-625.75)<.4))wall=true;
       if(!wall&&newBayRoads.parked.some(([a,b])=>Math.abs(x-a)<.95&&Math.abs(z-b)<2.16))wall=true;
     }

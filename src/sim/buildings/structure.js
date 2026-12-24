@@ -15,7 +15,7 @@ const BuildingDamage=(()=>{
   const floor=(id,level)=>states.get(id)?.structure?.floors[level];
   function missing(id,level,x,z){
     const f=floor(id,level);
-    return !!f&&f.suspended&&f.lost(x,z);
+    return !!f&&f.gap(x,z);
   }
   function roofMissing(b,x,z){
     const fs=b.floors;
@@ -23,8 +23,9 @@ const BuildingDamage=(()=>{
   }
   function open(id,level,x,z){
     const rec=states.get(id);
-    return !!rec&&(rec.holes.has(key(level,x,z))||
-      !!rec.structure?.floors[level+(rec.b.streetLevel||0)]?.exposed(x,z));
+    if(!rec)return false;
+    const floor=rec.structure?.floors[level+(rec.b.streetLevel||0)];
+    return rec.holes.has(key(level,x,z))||!!floor?.cleared(x,z);
   }
   const beside=(h,k)=>key(h.lv,h.x+h.nz*k,h.z+h.nx*k);
   return {states,state,key,ruined,floor,missing,open,beside,roofMissing};
@@ -39,7 +40,11 @@ function structuralFloor(layout){
   const index=(x,z)=>(Math.floor(z)-z0)*w+Math.floor(x)-x0;
   const inside=(x,z)=>x>=x0&&z>=z0&&x<x1&&z<z1;
   const lost=(x,z)=>inside(x,z)&&damage[index(x,z)]!==0;
+  // 3 是直接落在地基上的部分。例如新湾城首层只有部分面积跨在地下室上。
+  const gap=(x,z)=>suspended&&lost(x,z)&&slab[index(x,z)]!==3;
   const exposed=(x,z)=>inside(x,z)&&damage[index(x,z)]===2;
+  const bays=[];
+  const cleared=(x,z)=>bays.some(r=>x>=r.x0&&x<r.x1&&z>=r.z0&&z<r.z1);
   let area=0,removed=0,sections=[],outline=[];
   for(const cell of slab)if(cell)area++;
   function consolidate(){
@@ -49,13 +54,13 @@ function structuralFloor(layout){
       while(x<x1){
         const kind=damage[index(x,z)];
         if(!kind){x++;continue;}
-        const left=x;
-        do{x++;}while(x<x1&&damage[index(x,z)]===kind);
-        const id=left+':'+x+':'+kind;
+        const left=x,unsupported=gap(x,z);
+        do{x++;}while(x<x1&&damage[index(x,z)]===kind&&gap(x,z)===unsupported);
+        const id=left+':'+x+':'+kind+':'+unsupported;
         const prior=ends.get(id);
         if(prior?.z1===z)prior.z1++;
         else{
-          const span={x0:left,z0:z,x1:x,z1:z+1,level,bay:kind===2};
+          const span={x0:left,z0:z,x1:x,z1:z+1,level,bay:kind===2,suspended:unsupported};
           spans.push(span);ends.set(id,span);
         }
       }
@@ -66,7 +71,7 @@ function structuralFloor(layout){
     function edge(x,z,nx,nz){
       const a=x-nx,b=z-nz;
       if(!inside(a,b)||lost(a,b)||!slab[index(a,b)])return;
-      outline.push({cx:x+.5-.5*nx,cz:z+.5-.5*nz,nx,nz,base,level,bay:exposed(x,z),slab:true});
+      outline.push({cx:x+.5-.5*nx,cz:z+.5-.5*nz,nx,nz,base,level,bay:exposed(x,z),suspended:gap(x,z),slab:true});
     }
     for(const span of spans){
       const {x0:l,x1:r,z0:t,z1:b}=span;
@@ -81,7 +86,7 @@ function structuralFloor(layout){
     for(let z=Math.max(z0,t);z<Math.min(z1,b);z++){
       for(let x=Math.max(x0,l);x<Math.min(x1,r);x++){
         const i=index(x,z);
-        if(slab[i]!==1||damage[i]>=kind)continue;
+        if(damage[i]>=kind||slab[i]!==1&&!(region.bay&&slab[i]===3))continue;
         if(!region.bay&&Math.hypot(x+.5-region.x,z+.5-region.z)>region.r)continue;
         if(!damage[i])delta++;
         damage[i]=kind;
@@ -89,11 +94,12 @@ function structuralFloor(layout){
       }
     }
     if(!changed)return null;
+    if(region.bay)bays.push(region);
     removed+=delta;
     consolidate();
     return {level,delta,region};
   }
-  return {level,base,area,suspended,cut,exposed,lost,get outline(){return outline;},get sections(){return sections;},get removed(){return removed;}};
+  return {level,base,area,suspended,cut,exposed,cleared,lost,gap,get outline(){return outline;},get sections(){return sections;},get removed(){return removed;}};
 }
 
 // 一次失稳只沿该跨的承重连接向上扩展。命中同一楼板或先有爆破孔再塌落，面积不会重复累计。

@@ -140,7 +140,10 @@ const CITYDAMAGE=(()=>{
   function roomWall(x,z,amount,indirect=false,fromRat=!indirect){
     const plan=CITYGAME.current()?.plan,panel=plan?.panels?.get(x+','+z);
     if(!panel || panel.broken)return false; // 楼梯井、挑空和门洞不当成墙。
-    if(panel.outer)return CITYBREACH.hit(G.inBuilding.building,x,z,amount,indirect,fromRat,plan.level);
+    if(panel.outer){
+      const b=G.inBuilding.building;
+      return CITYBREACH.hit(b,x,z,amount,indirect,fromRat,plan.level-(b.streetLevel||0));
+    }
     const key=plan.buildingId+':'+plan.level+':wall:'+x+','+z;
     const hp=(wounds.get(key)??4)-amount;
     if(hp>0){

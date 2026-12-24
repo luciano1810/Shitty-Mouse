@@ -25,6 +25,12 @@ const newBayOffice=[
 ]
 const newBayFrame={
  x:619.464737,z:221,heights:[-7.2,-3.6,0,3.6,7.2,11.355,16.25],
+ office(level,x,z,margin=0){
+   if(x<597||x>=642||z<224.2)return false
+   const edge=newBayOffice[level-5]
+   const i=edge.findIndex(pt=>pt[0]>x),[u,v]=edge[i-1],[r,t]=edge[i]
+   return z<=v+(t-v)*(x-u)/(r-u)+margin
+ },
  // 局部 +X 向西、+Z 向北，旋转 180°。正反变换相同。
  point(x,z){return [this.x-x,this.z-z]}
 }

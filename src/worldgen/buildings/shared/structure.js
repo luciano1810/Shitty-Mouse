@@ -1,4 +1,4 @@
-// 从楼层模板提取结构，0 为挑空或井道，1 为楼板，2 为保留的交通核心和设备基础。
+// 从楼层模板提取结构，0 为挑空或井道，1 为楼板，2 为交通核心和设备基础，3 为直接落地的楼面。
 function floorLayout(plan,shape){
   const {w,h:d,x0,y0:z0,level}=plan;
   const slab=new Uint8Array(w*d);
@@ -30,6 +30,7 @@ function cornerBays({x0,z0,x1,z1},linked=()=>true){
 }
 function buildingFrame(b){
   if(b.legacy)return oldTownFrame(b);
+  if(b.newBay)return newBayStructure(b);
   const floors=b.floors.map((_,i)=>floorLayout(FloorPlans.generate(b,i)));
   return {floors,bays:cornerBays({x0:b.x0,x1:b.x1+1,z0:b.y0,z1:b.y1+1})};
 }

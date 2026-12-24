@@ -5,6 +5,13 @@ const newBayRoads=(()=>{
   const plaza=(x,z)=>x>=577&&x<658&&z>=187&&z<249;
   // Only the portions of these two streets between their portals went below grade.
   const replaced=(id,x,z)=>id==='st-n7'?x>=545&&x<=674:id==='st-n9'&&z>=143&&z<=268;
+  function underground(level,x,z){
+    const {left,right,north,south,marketSouth,garageLeft,garageRight}=basement;
+    if(!level)return x>=left&&x<right&&z>=north&&z<marketSouth;
+    if(z<south)return x>=left&&x<right&&z>=north;
+    if(z<233)return x>=garageLeft&&x<garageRight;
+    return x>=613&&x<643&&z<249;
+  }
   const pavingAreas=[
     [577,187,658,203],[577,239,658,247],
     [577,203,585,239],[654,203,658,213.8],[654,219.2,658,239],
@@ -121,6 +128,6 @@ const newBayRoads=(()=>{
     if(!underground&&!ramp(x,z))return null;
     return grade(x,z);
   }
-  return {basement,pavingAreas,paving,walks,site,plaza,replaced,noFoot,customers,routes,portals,cover,grade,network,parked,ground,project,ramp};
+  return {basement,underground,pavingAreas,paving,walks,site,plaza,replaced,noFoot,customers,routes,portals,cover,grade,network,parked,ground,project,ramp};
 })();
 if(typeof module!=='undefined')module.exports=newBayRoads;

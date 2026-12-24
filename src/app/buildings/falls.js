@@ -2,7 +2,7 @@
 const StructuralFalls=(()=>{
   const arriving=new Map();
   function unsupported(plan,x,z){
-    return !!(plan.loss?.suspended&&plan.loss.lost(x,z)||
+    return !!(plan.loss?.gap(x,z)||
       plan.newBay&&plan.level>=3&&plan.level<=4&&newBayAtrium.contains(x,z));
   }
   function descend(plan,list,key,base,scope){
@@ -71,9 +71,10 @@ const StructuralFalls=(()=>{
     const base=plan.loss.base,scope=WRECK3.layer();
     for(const key of ['npcs','cats','owners'])descend(plan,G[key],key,base,scope);
     for(const r of plan.loss.sections){
+      if(!r.suspended)continue;
       const radius=Math.hypot(r.x1-r.x0,r.z1-r.z0)*.5;
       for(const p of TideDynamics.nearProps((r.x0+r.x1)*.5,base,(r.z0+r.z1)*.5,radius,scope)){
-        if(!plan.loss.lost(p.x,p.z))continue;
+        if(!plan.loss.gap(p.x,p.z))continue;
         WRECK3.plume({x:p.x,z:p.z,base,y:base+.2,scope},'dust',.9,1);
         TideDynamics.destroy(p);
       }

@@ -45,6 +45,15 @@ function newBayBuilding({layout,cityPart,actions,jobs}){
     }
     return ()=>{for(const e of removed)e.broken=false;for(const [attr,j,tri] of changes){attr.array.set(tri,j);attr.needsUpdate=true;}};
   }
+  function section(cut,floor){
+    SectionView.floorCuts(facade.parent,floor,floor.level!==2);
+    if(!cut)return;
+    facade.parent.traverse(mesh=>BuildingCuts.aperture(mesh,cut));
+    const gone=lining.filter(e=>!e.broken&&e.level===floor.level&&
+      e.x>=cut.region.x0&&e.x<cut.region.x1&&e.z>=cut.region.z0&&e.z<cut.region.z1);
+    for(const e of gone)e.broken=true;
+    return ()=>{for(const e of gone)e.broken=false;};
+  }
   function stationLobby(k){
     const oak=0xba804a,edge=0xebbe83,light=0xffebba,frame=0x18373b;
     k.at(newBayTree.x,16.25,224.2,0,()=>{
@@ -471,5 +480,5 @@ function newBayBuilding({layout,cityPart,actions,jobs}){
     };
     refresh();return refresh;
   }
-  return {build,decorate,breach,workbench};
+  return {build,decorate,breach,section,workbench};
 }

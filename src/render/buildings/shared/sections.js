@@ -7,7 +7,7 @@ const SectionView=(()=>{
   function building(rec,change){
     const {b,structure}=rec,{level,region}=change;
     const cuts=rec.shellCuts??=[];
-    const low=structure.floors[level].base-.26;
+    const low=structure.floors[level].base+(b.newBay&&level===b.streetLevel?.052:-.26);
     const high=structure.floors[level+1]?.base??Math.max(b.height||0,low+3.2)+13;
     const column=cuts.find(c=>c.region===region);
     if(column){
@@ -18,13 +18,25 @@ const SectionView=(()=>{
       extents.y=(top-bottom)*.5;
       return column;
     }
+    const pad=b.newBay?2.45:.67;
     const cut=extent({
-      x0:region.x0-(region.x0===b.x0?.67:0),z0:region.z0-(region.z0===b.y0?.67:0),
-      x1:region.x1+(region.x1===b.x1+1?.67:0),z1:region.z1+(region.z1===b.y1+1?.67:0)
+      x0:region.x0-(region.x0===b.x0?pad:0),z0:region.z0-(region.z0===b.y0?pad:0),
+      x1:region.x1+(region.x1===b.x1+1?pad:0),z1:region.z1+(region.z1===b.y1+1?pad:0)
     },low,high);
     cut.region=region;
     cuts.push(cut);
     return cut;
+  }
+  // 直接拼合在常驻外景中的楼板也要扣除洞口。按受损层重建，重叠的爆破不会重复占用槽位。
+  function floorCuts(group,floor,ignoreBays){
+    const cuts=floor.viewCuts??=[];
+    BuildingCuts.release(cuts);
+    for(const r of floor.sections){
+      if(r.suspended&&!(ignoreBays&&r.bay))cuts.push(extent(r,floor.base-.39,floor.base+.094,.004));
+    }
+    if(cuts.length)group.traverse(mesh=>{
+      for(const cut of cuts)BuildingCuts.aperture(mesh,cut);
+    });
   }
   function room(plan,group){
     const {buildingId,level,floorY}=plan;
@@ -35,12 +47,14 @@ const SectionView=(()=>{
     BuildingCuts.release(cuts);
     const high=upper?.base??floorY+3.6;
     for(const r of lost.sections){
-      const bottom=lost.suspended?floorY-.34:floorY+.035;
+      const bottom=r.suspended?floorY-.34:floorY+.035;
       cuts.push(extent(r,bottom,r.bay?high+.015:floorY+.094,.004));
     }
     const openings=[];
+    const ceiling=Math.min(plan.ceilY-.02,high-.61);
     for(const r of upper?.sections||[]){
-      cuts.push(extent(r,high-.61,high+.06,.004));
+      if(!r.suspended)continue;
+      cuts.push(extent(r,ceiling,high+.06,.004));
       openings.push([r.x0,r.z0,r.x1,r.z1]);
     }
     group.traverse(mesh=>{
@@ -48,8 +62,8 @@ const SectionView=(()=>{
     });
     if(openings.length&&plan.slabs?.length){
       plan.intactSlabs??=plan.slabs;
-      plan.slabs=trimSlabs3(plan.intactSlabs,openings,s=>s.high>=high-.61);
+      plan.slabs=trimSlabs3(plan.intactSlabs,openings,s=>s.high>=ceiling);
     }
   }
-  return {building,room};
+  return {building,floorCuts,room};
 })();
