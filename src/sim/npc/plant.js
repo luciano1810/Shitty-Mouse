@@ -10,12 +10,13 @@ function plantDuty({rooms,gate},{stopPlayer,slipped,resetConsole,repair,avoid,cl
     routeLen+=len;
   }
   const WALK_SPEED=5.4,NOTICE_T=.65,REPAIR_T=17;
-  function freshGuard(){
+  function staffPost(){
     const n=spawnNPC('guard',0,0,{seed:npcHash32('tidebay-plant-duty')});
     Object.assign(n.look,{top:'uniform',shirt:'#215368',pants:'#182c3a',hatKind:'guardcap',
       hat:'#e8a82e',hatColor:'#e8a82e',hasUmb:false,prop:'none',pattern:'solid',phone:false,scale:1});
     n.look.sig=npcLookKey(n.look);
-    return Object.assign(n,{phase:'watch',x:post[0]*TILE,y:post[1]*TILE,yaw:.24,dist:0,speed:0,
+    // 固定岗位沿用同一身份和外观。局内的目标、路径和计时器由当班对象持有。
+    return ()=>({...n,path:[],phase:'watch',x:post[0]*TILE,y:post[1]*TILE,yaw:.24,dist:0,speed:0,
       age:0,away:false,slipCd:0,lookDown:.12,state:'idle'});
   }
   function sampleRoute(s){
@@ -95,5 +96,5 @@ function plantDuty({rooms,gate},{stopPlayer,slipped,resetConsole,repair,avoid,cl
     g.state=g.phase==='panic'||g.returnPoint?'panic':g.slipT>0?'slip':
       g.phase==='repair'?'watch':g.speed>.15?'walk':'idle';
   }
-  return {freshGuard,advance};
+  return {staffPost,advance};
 }

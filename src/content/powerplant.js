@@ -38,6 +38,11 @@ function powerPlant(api){
       if(near())hint('值班员修好了叶轮，正返回值班室！','warn');
     }
   });
+  let onDuty;
+  function staffPost(){
+    onDuty=shift.staffPost();
+    guard=onDuty();
+  }
   function reset(){
     for(const item of falling)BuildingFall.restore(item.view);
     queue=[];falling=[];bursts=[];cursor=serial=nextSound=shock=0;
@@ -48,7 +53,7 @@ function powerPlant(api){
     consoleDirty=false;consoleAt=-10;
     overridePulled=false;overrideAt=-10;
     previous=null;started=0;escapeAt=0;nextAlarm=0;nextSpray=0;warnAt=-10;
-    guard=shift.freshGuard();
+    if(onDuty)guard=onDuty();
     blocks=[];broken=total=completed=0;legacy=false;show=cause=null;
   }
   const near=()=>!G.inBuilding&&!G.floor&&!G.inPipe&&!rat.deck&&TIDE_SITE.plantZone(rat.x/TILE,rat.y/TILE);
@@ -423,6 +428,6 @@ function powerPlant(api){
   }
   function camera(cam){waveCamera(cam,show,shock,opening,westCut);}
   reset();
-  return {tick,reset,drop,nearby,use,status,plant:plantState,hud,summary,target,near,camera,gone,fx,
+  return {tick,reset,staffPost,drop,nearby,use,status,plant:plantState,hud,summary,target,near,camera,gone,fx,
     active:()=>phase==='wave',fatal:()=>fatal,done:()=>phase==='done',show:()=>show};
 }

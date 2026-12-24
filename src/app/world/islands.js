@@ -10,7 +10,11 @@ const TIDE_ISLES=(()=>{
   const locked=()=>TIDE_FERRY.riding()||TIDE_DISTRICT.active()||TIDE_SWARM.active();
   const clear=()=>!locked()&&!G.floor&&!G.inBuilding&&!G.inPipe&&!G.inHole&&!rat.stairway;
   function reset(){TIDE_FERRY.reset();TIDE_DISTRICT.reset();TIDE_SWARM.reset();}
-  function build(){art=buildCoast({CONTACT3,TIDE_FERRY,TIDE_CAPSIZE,TIDE_DISTRICT,inView:CL3.inView});return art.root;}
+  function build(){
+    TIDE_DISTRICT.staffPost();
+    art=buildCoast({CONTACT3,TIDE_FERRY,TIDE_CAPSIZE,TIDE_DISTRICT,inView:CL3.inView});
+    return art.root;
+  }
   function ground(x,z){
     if(!art)return null;
     return art.paving.at(x,z)??(TIDE_DISTRICT.gone()?null:art.campus.at(x,z));
