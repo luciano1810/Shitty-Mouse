@@ -21,7 +21,7 @@ function ruinStructure(b,x,z,yaw,base,direction){
     const o={id,site:b.id,name,type,family:'ruin',scope:'street',broken:false,fragments:[],
       x:wx,z:wz,w:width,d:depth,low:base+low,top:base+top,yaw:angle+turn,rise};
     o.solidShape=ContactMath.shape(o,wx,wz,width,depth,o.low,o.top,o.yaw,false);
-    if(type==='stonePile'||type==='stoneSlab'){
+    if(type==='stonePile'||type==='stoneSlab'||type==='stoneLintel'){
       const fracture=CityMath.mulberry32(CityMath.hashStr(id+'|section'));
       o.crushed=type==='stonePile'&&(name==='mass'||name!=='crown'&&fracture()<.63);
       o.edges=fracturedEdges(o,fracture);
@@ -33,17 +33,20 @@ function ruinStructure(b,x,z,yaw,base,direction){
     part('wall','stoneWall',0,0,w*.68,.38,0,1.8);
     return site;
   }
-  const gap=min(1.27,w*.115),post=min(.32,gap*.28),clear=gap-post;
+  const compact=min(1,high/11,min(w,d)/16);
+  const gap=min(.84+.43*compact,w*.115),post=min(.32,gap*.28),clear=gap-post;
   const tunnelZ=halfD*between(.41,.7),length=min(between(1.28,2.66),halfD*.55);
-  const slab=part('lintel','stoneLintel',0,tunnelZ,2*gap,length,.343,between(.62,.84));
+  const clearance=.31+(seed%9)*.01;
+  const slab=part('lintel','stoneLintel',0,tunnelZ,2*gap,length,clearance,
+    clearance+between(.32,.51),0,.165);
   slab.supportedBy=[-1,1].map(sign=>
-    part('cheek'+sign,'stonePier',sign*(clear+post*.5),tunnelZ,post,length,0,.344));
+    part('cheek'+sign,'stonePier',sign*(clear+post*.5),tunnelZ,post,length,0,clearance));
 
   // 一块贴地的斜板搭在折断的平台上，两者接缝等高，进出端不堆放大件。
-  const width=min(between(1.55,2.72),(halfW-gap)*.77);
+  const width=min(between(1.18,1.67)+.47*compact,(halfW-gap)*.77);
   const lane=side*between(gap+width*.56,halfW-width*.55);
-  const deep=min(between(1.35,3.05),halfD*.51);
-  const crest=max(-halfD+deep,min(-.18*d,halfD-6.8)),run=min(between(5.35,6.12),halfD-crest-.55);
+  const deep=min(between(1.22,2.74)*(.71+.29*compact),halfD*.51);
+  const run=between(2.87,3.64)+2.48*compact,crest=max(-halfD+deep,min(-.18*d,halfD-run-.8));
   const deck=run*.19+.035;
   const landing=part('landing','stoneSlab',lane,crest-deep*.5,min(width*1.13,halfW-gap),deep,0,deck);
   const ramp=part('ramp','stoneSlab',lane,crest+run*.5,width,run,0,deck,0,deck-.035);
@@ -108,12 +111,12 @@ function ruinStructure(b,x,z,yaw,base,direction){
 function fracturedEdges(o,rand){
   const pile=o.type==='stonePile',half=o.w*.5;
   const n=clamp(Math.ceil(o.d/.56),4,13),edges=[];
-  const a=pile?rand()*.55:.07,b=pile?rand()*.7:.08;
+  const a=pile?rand()*.55:.136,b=pile?rand()*.7:.15;
   const crest=Math.round((.31+.34*rand())*n);
   for(let i=0;i<=n;i++){
     const k=i/n,v=(k-.5)*o.d;
     const taper=a*Math.max(0,1-k*3)+b*Math.max(0,k*3-2);
-    const offset=()=>half*(1-taper-rand()*(pile?.26:.067));
+    const offset=()=>half*(1-taper-rand()*(pile?.26:.124));
     const edge={v,left:-offset(),right:offset()};
     if(o.crushed){
       const climb=i<=crest?i/crest:(n-i)/(n-crest);

@@ -39,10 +39,10 @@ function rubbleSkin(){
   function slab(o,palette){
     const {x,z,edges,solidShape:{c,s}}=o;
     const rand=CityMath.mulberry32(CityMath.hashStr(o.id));
-    const pile=o.type==='stonePile';
+    const pile=o.type==='stonePile',beam=o.type==='stoneLintel';
     const thick=pile?.125+rand()*.192:.162;
     const stone=()=>palette.rock[Math.floor(rand()*palette.rock.length)];
-    const face=pile?palette.plates[Math.floor(rand()*palette.plates.length)]:0x988d7b;
+    const face=palette.plates[Math.floor(rand()*palette.plates.length)];
     const joint=rand()*.2+.38;
     const cut=(u,v)=>{
       const y=rubbleHeight(o,v),h=y-o.low;
@@ -54,7 +54,7 @@ function rubbleSkin(){
         top:rim(u,v,y),
         torn:rim(u*.98,v,edgeY),
         neck:rim(u*mid,v*mid,edgeY-.15*d),
-        foot:rim(u*(.91+rand()*.13),v*(.94+rand()*.09),o.low-.008)
+        foot:beam?rim(u,v,o.low):rim(u*(.91+rand()*.13),v*(.94+rand()*.09),o.low-.008)
       };
     };
     function edge(a,b){
@@ -79,6 +79,10 @@ function rubbleSkin(){
         // 斜向贯穿裂缝，两边留出一条深色断面。只沿横向偏移，保持踏面标高。
         const p=prev;
         for(const [a,b,d,f,bias] of [[p.l,l,p.m,m,.98],[p.m,m,p.r,r,.87]]){
+          if(beam){
+            triangle(a.foot,f.foot,b.foot,0x60574d,.83);
+            triangle(a.foot,d.foot,f.foot,0x60574d,.83);
+          }
           const tint=o.crushed?stone():face;
           triangle(a.top,b.top,f.top,tint,bias);
           triangle(a.top,f.top,d.top,tint,bias);

@@ -17,6 +17,7 @@ function drawRemains(site,boxes,chips,detail){
   const {w,d,point,base,yaw}=site;
   const random=CityMath.mulberry32(site.seed);
   const count=Math.min(328,Math.ceil(.75*w*d));
+  let windows=steel&&site.high>16?2:1;
   const select=(list,r)=>list[Math.floor(r()*list.length)];
   // 烟熏的地坪仍能辨认原楼边界。砖片与玻璃在旧墙脚聚集，散入过道的部分低于步高。
   for(let i=0;i<count;i++){
@@ -28,7 +29,7 @@ function drawRemains(site,boxes,chips,detail){
       else chips.push([x,base+.022,z,size,thickness,size*.74,tone,angle,.09]);
       if(detail&&i%4===2){
         const length=size*(steel?4.3:2.72);
-        boxes.push([x,base+.029,z,.06+size*.25,.05,length,i%8===2?trim:0x4a3832,yaw+angle*.27,.031]);
+        boxes.push([x,base+.029,z,.06+size*.25,.05,length,i%8===2?0x767371:0x4a3832,yaw+angle*.27,.031]);
       }
     }
   }
@@ -132,7 +133,12 @@ function drawRemains(site,boxes,chips,detail){
             range(-.41,.41),range(-.41,.41));
         }
       }
-      if(pile&&!o.crushed&&h>1.3&&rand()<(steel?.52:.24)){
+      if(o.type==='stoneLintel'){
+        bars(a*.62,-b*.59,surface(-b*.59),2,.62);
+        crack(-a*.72,b*.48,.56,.2,7);
+      }
+      if(windows&&pile&&!o.crushed&&h>1.3&&rand()<(steel?.52:.24)){
+        windows--;
         // 倒下的窗带或扭曲的工字钢，保留建筑原本的配色。
         const v=b*range(-.42,.32),u=a*range(-.16,.16),span=a*range(.82,1.3);
         const length=b*range(.44,.85)/Math.cos(pitch),y=surface(v);
@@ -161,12 +167,12 @@ function drawRemains(site,boxes,chips,detail){
     }
 
     // 断墙、窗洞和跨在两根断柱上的低梁都有独立的支撑关系。
-    const upright=o.type==='stoneWall',header=o.name==='header'||o.name==='lintel';
+    const upright=o.type==='stoneWall',header=o.name==='header';
     const frame=steel?0x515154:brick?0x773f32:0x817971;
     block(0,h*.5,0,o.w,h,o.d,header?0x776e64:frame);
     if(header){
       block(0,h-.048,0,o.w+.043,.096,o.d+.047,steel?trim:0x948b7e);
-      if(upright&&steel){
+      if(steel){
         for(const sign of [-1,1]){
           block(0,.045,b*sign,o.w+.06,.07,.103,0x404045);
           block(0,h-.057,b*sign,o.w+.06,.082,.127,wall);
@@ -179,7 +185,6 @@ function drawRemains(site,boxes,chips,detail){
             chip(u,h*.62,b*sign,.31,.173,.119,stone(),range(-1,1),range(-.6,.6));
           }
         }
-        if(!upright)crack(-a*.8,b*.48,.56,.2,7);
       }
     }else if(upright){
       if(steel){
@@ -206,6 +211,13 @@ function drawRemains(site,boxes,chips,detail){
       if(o.name!=='sill')bars(0,0,h,3,steel?1.4:.68);
       for(let j=0;j<Math.ceil(a*5);j++){
         chip(range(-a,a),h,range(-b,b)*.68,.37,range(.16,.48),.28,stone(),range(0,2),range(-.5,.5));
+      }
+    }
+    if(o.type==='stonePier'){
+      const sign=o.name==='cheek1'?1:-1;
+      for(let i=0;i<8;i++){
+        const v=range(-b,b),width=range(.31,.57);
+        chip(sign*(a+.052),h*.46,v,width,h*range(.74,1.67),width,stone(),range(0,2),range(-.47,.47));
       }
     }
     if(detail&&!header)for(let j=0;j<12;j++){
