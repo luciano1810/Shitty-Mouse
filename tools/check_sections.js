@@ -182,7 +182,7 @@
 
   // 在真实二层击毁共用模板的一件家具。其余实例保持原位，物理碎片出现在本层。
   assert.ok(CITYGAME.enterBuilding(id,1));
-  const object=CITYGAME.current().plan.objs.find(o=>o.breakable&&o.roomBounds&&
+  const object=CITYGAME.current().plan.objs.find(o=>o.kind==='chair'&&o.desk!=null&&o.roomBounds&&
     o.fragments.some(a=>a.geometry?.attributes.color&&a.attr.count>1));
   assert.ok(object,'当前层应包含多件同款家具');
   const ranges=object.fragments.filter(a=>a.geometry&&a.attr.count>1);
@@ -190,9 +190,16 @@
   const baseY=CITYGAME.floorBaseY();
   const ox=object.x+(object.w||1)*.5,oz=object.y+(object.h||1)*.5;
   rat.x=ox*TILE;rat.y=oz*TILE;
+  const clerk=spawnNPC('commuter',object.x,object.y);
+  Object.assign(clerk,{x:(object.seatX??ox)*TILE,y:(object.seatZ??oz)*TILE,seatMix:1,post:{office:true,seat:object}});
+  G.npcs=[clerk];
   const hit={x:ox,z:oz,y:baseY+.5,base:baseY,dx:0,dz:1,scope:WRECK3.layer()};
   assert.ok(!CITYDAMAGE.damage(object,1,false,true,hit)&&object._dented);
+  assert.ok(Pranks.chairNpc()===clerk,'原位实例隐藏后才允许漂移');
   assert.ok(CITYDAMAGE.damage(object,99,false,true,hit));
+  Pranks.update(.016);
+  assert.ok(!Pranks.chairNpc()&&ranges.every(a=>a.attr.array.subarray(a.first,a.end).every(v=>v===0)),
+    '漂移期间撞毁座椅，停止动画也不恢复原位实例');
   const event=TideDynamics.snapshot().effects.find(e=>e[0].startsWith('real_'));
   assert.ok(event[9].length>1&&event[9].some(p=>p[6].startsWith('#')));
   assert.ok(event[9].every(p=>p[1]>=baseY-.01&&Math.hypot(p[0]-ox,p[2]-oz)<3));

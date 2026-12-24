@@ -536,12 +536,7 @@ const Pranks=(()=>{
     if(!n||world.chair||gap(rat,n)>1.56*T||!once('轮子'+o.seed))return;
     const m=position(stool(),n);
     // 本层座椅采用实例合批。滑行时仅隐藏本椅，原工位仍然保留，损坏的椅子不还原。
-    const fragments=[];
-    for(const {attr,first,end} of o.fragments||[]){
-      if(attr.itemSize!==16||!attr.array||o.broken)continue;
-      fragments.push({attr,first,data:attr.array.slice(first,end)});
-      attr.array.fill(0,first,end);attr.needsUpdate=true;
-    }
+    const release=CITYPARTS.holdInstances(o);
     // 选择通往过道的方向，避免坐着的人正面撞向自己的桌板。
     const aim=Math.atan2(n.y-rat.y,n.x-rat.x);
     let a=aim,score=-1;
@@ -553,7 +548,7 @@ const Pranks=(()=>{
       const rank=i+.6*Math.cos(angle-aim);
       if(rank>score){score=rank;a=angle;}
     }
-    world.chair={o,m,n,a,fragments,speed:11.5};
+    world.chair={o,m,n,a,release,speed:11.5};
     n.post.docked=false;n.post.returning=true;
     n.bubble={txt:'刹车失灵我去隔壁开会！！',max:2.2,life:2.2};
     {
@@ -565,9 +560,7 @@ const Pranks=(()=>{
   function endChair(){
     const b=world.chair;
     if(!b)return;
-    if(!b.o.broken)for(const {attr,first,data} of b.fragments){
-      attr.array.set(data,first);attr.needsUpdate=true;
-    }
+    b.release();
     b.n.seatMix=0;
     if(b.n.post){b.n.post.docked=false;b.n.post.returning=true;}
     world.root.remove(b.m);world.chair=null;

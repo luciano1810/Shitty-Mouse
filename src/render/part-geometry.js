@@ -99,16 +99,36 @@ const CITYPARTS = (() => {
     }
     bag.push(undo);
   }
+  // 动画借走实例时保留源姿态。变形更新保留的矩阵，不会在原位多画一把椅子。
+  function holdInstances(o){
+    const held=[];
+    for(const a of o.fragments||[]){
+      if(a.attr.itemSize!==16)continue;
+      const view=fragmentBuffer(a);
+      a.held=view.slice();
+      view.fill(0);a.attr.needsUpdate=true;
+      held.push(a);
+    }
+    return ()=>{
+      for(const a of held){
+        if(!o.broken){
+          a.attr.array.set(a.held,a.first);
+          a.attr.needsUpdate=true;
+        }
+        a.held=null;
+      }
+    };
+  }
   // 首次半损变形或移除前只拷贝一次原始几何快照，确保清障车修复与重开局完全无损还原。
   function ensureSaved(o,temporary=false){
     const list=o?.fragments;
     if(!list?.length)return false;
-    for(const a of list)if(!a.orig)a.orig=a.attr.array.slice(a.first,a.end);
+    for(const a of list)if(!a.orig)a.orig=fragmentBuffer(a).slice();
     if(temporary || o._savedOrig)return true;
     o._savedOrig=true;
     const undo=()=>{
       for(const a of list)if(a.orig){
-        a.attr.array.set(a.orig,a.first);
+        fragmentBuffer(a).set(a.orig);
         a.attr.needsUpdate=true;
         a.orig=null;
       }
@@ -153,21 +173,19 @@ const CITYPARTS = (() => {
     };
     const buckle=sev*Math.min(.095,Math.min(b.x1-b.x0,b.z1-b.z0,H)*.16);
     for(const a of o.fragments){
-      const src=a.orig,dst=a.attr.array,itemSize=a.attr.itemSize||3;
-      if(!src)continue;
+      const src=a.orig,dst=fragmentBuffer(a),itemSize=a.attr.itemSize;
       if(a.geometry){
         // 所有材质批次采用同一个、以底座为轴的剪切。铰链跟着主体走，别的实例保持原样。
         const lean=sev*.11,k=1-sev*.048;
         for(let i=0;i<16;i+=4){
-          const h=src[i+1]-(i===12?b.y0:0),j=a.first+i;
-          dst[j]=src[i]+ux*lean*h;
-          dst[j+1]=src[i+1]+(k-1)*h;
-          dst[j+2]=src[i+2]+uz*lean*h;
+          const h=src[i+1]-(i===12?b.y0:0);
+          dst[i]=src[i]+ux*lean*h;
+          dst[i+1]=src[i+1]+(k-1)*h;
+          dst[i+2]=src[i+2]+uz*lean*h;
         }
       }else if(itemSize===16){
         for(let off=0;off<src.length;off+=16){
-          const base=a.first+off;
-          for(let k=0;k<16;k++)dst[base+k]=src[off+k];
+          for(let k=0;k<16;k++)dst[off+k]=src[off+k];
           const hy=Math.hypot(src[off+4],src[off+5],src[off+6]);
           const hx=Math.hypot(src[off],src[off+1],src[off+2]);
           const hz=Math.hypot(src[off+8],src[off+9],src[off+10]);
@@ -176,20 +194,20 @@ const CITYPARTS = (() => {
           if(h<.05 && src.length===16){
             // 贴地整件实例（如停放车辆）：底部锚定地面，受击时车身顺冲击方向微倾并略微压塌悬挂。
             const lean=sev*.095;
-            dst[base+4]=src[off+4]+ux*hy*lean;
-            dst[base+5]=src[off+5]*(1-sev*.065);
-            dst[base+6]=src[off+6]+uz*hy*lean;
-            dst[base+12]=src[off+12]+ux*sev*.05;
-            dst[base+14]=src[off+14]+uz*sev*.05;
+            dst[off+4]=src[off+4]+ux*hy*lean;
+            dst[off+5]=src[off+5]*(1-sev*.065);
+            dst[off+6]=src[off+6]+uz*hy*lean;
+            dst[off+12]=src[off+12]+ux*sev*.05;
+            dst[off+14]=src[off+14]+uz*sev*.05;
             continue;
           }
           const shift=maxBend*h*h+buckle*Math.sin(h*Math.PI)*(.32+local(src[off+12],src[off+13],src[off+14]));
           const tilt=maxBend*1.55*h/H;
-          dst[base+4]=src[off+4]+ux*hy*tilt;
-          dst[base+6]=src[off+6]+uz*hy*tilt;
-          dst[base+12]=src[off+12]+ux*shift;
-          dst[base+13]=src[off+13]-.45*shift*shift/H;
-          dst[base+14]=src[off+14]+uz*shift;
+          dst[off+4]=src[off+4]+ux*hy*tilt;
+          dst[off+6]=src[off+6]+uz*hy*tilt;
+          dst[off+12]=src[off+12]+ux*shift;
+          dst[off+13]=src[off+13]-.45*shift*shift/H;
+          dst[off+14]=src[off+14]+uz*shift;
         }
       }else{
         for(let off=0;off+2<src.length;off+=3){
@@ -197,13 +215,12 @@ const CITYPARTS = (() => {
           const h=clamp((y-b.y0)/H,0,1);
           const dent=buckle*local(x,y,z)*Math.min(1,h*6);
           const shift=maxBend*h*h+dent;
-          const base=a.first+off;
-          dst[base]=x+ux*shift;
-          dst[base+1]=y-.45*shift*shift/H;
-          dst[base+2]=z+uz*shift;
+          dst[off]=x+ux*shift;
+          dst[off+1]=y-.45*shift*shift/H;
+          dst[off+2]=z+uz*shift;
         }
       }
-      a.attr.needsUpdate=true;
+      if(!a.held)a.attr.needsUpdate=true;
     }
     return true;
   }
@@ -241,5 +258,5 @@ const CITYPARTS = (() => {
     dynamicByGroup.clear();
   }
 
-  return {...parts, finish, deform, extractShards, remove, repair, reset, registerGroup, unregisterGroup, updateGroups, dynamicSolids:()=>dynamicList};
+  return {...parts, finish, holdInstances, deform, extractShards, remove, repair, reset, registerGroup, unregisterGroup, updateGroups, dynamicSolids:()=>dynamicList};
 })();

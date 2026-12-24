@@ -1,4 +1,8 @@
 // 在合批缓冲清零前，按实际顶点、实例姿态和原色取出可交给 Jolt 的主要构件。
+function fragmentBuffer(a){
+  return a.held??a.attr.array.subarray(a.first,a.end);
+}
+
 function fragmentBounds(o){
   const b=o.roomBounds;
   return b?{x0:b.x0,x1:b.x1,z0:b.z0,z1:b.z1,y0:b.low,y1:b.high}:o.box;
@@ -69,7 +73,7 @@ const extractShards=(()=>{
       }
     }
     for(const a of o.fragments){
-      const src=a.attr.array.subarray(a.first,a.end);
+      const src=fragmentBuffer(a);
       const itemSize=a.attr.itemSize||3;
       if(a.geometry){
         // 模板按几何索引读取，叠加属于这件家具的实例变换。每个实例最多采样 180 个三角形。
