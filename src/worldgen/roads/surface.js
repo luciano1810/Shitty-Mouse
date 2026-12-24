@@ -106,7 +106,6 @@ const RoadSurface = (() => {
       _locSpans.push(sp);
     }
   }
-  function invalidateLocalHeight(){_locX0=1;_locX1=-1;}
   function topAt(bins,x,z,local=false){
     const list=bins?.get(local?Math.floor(x)+Math.floor(z)*TOP_STRIDE:topKey(x,z));
     if(!list)return null;
@@ -264,12 +263,7 @@ const RoadSurface = (() => {
   }
 
   let plaza;
-  function reset(){
-    streetFaces.clear();streetTops.clear();deckTops.clear();cutouts.clear();
-    lowerSpans.length=0;
-    _locCuts=_locSpans=plaza=null;
-    invalidateLocalHeight();
-  }
-
-  return {CAR, ENTRY, RESERVED, TOP_SIZE, WALK, beginLocalHeight, carriageAt, deckTops, faceKey, footprint, indexFace, invalidateLocalHeight, lowerSpans, nearTop, onFace, rectFace, streetFaces, streetHeight, streetTops, topAt, indexTriangles, walkLayer, reset, start(fn){plaza=fn;}};
+  const deckYAt=(h,x,z)=>topAt(deckTops.get(typeof h==='string'?h:h?.id),x,z);
+  const walkCeiling=(x,z,r,deck)=>nearTop(deck?deckTops.get(deck.h?.id):streetTops,x,z,r,TOP_SIZE);
+  return {deckYAt,walkCeiling,CAR, ENTRY, RESERVED, WALK, beginLocalHeight, carriageAt, faceKey, footprint, indexFace, lowerSpans, onFace, rectFace, streetFaces, streetHeight, indexTriangles, walkLayer, start(fn){plaza=fn;}};
 })();

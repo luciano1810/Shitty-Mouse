@@ -759,8 +759,7 @@
       if(out.samples.length<10)out.samples.push({x,z,y,observed,label});
       out.bad++;
     };
-    const debug=CR3._debug;
-    debug.visitTops((geo,material,first,end,deckId)=>{
+    CR3.visitTops((geo,material,first,end,deckId)=>{
       const p=geo.attributes.position.array,n=geo.attributes.normal.array,idx=geo.index.array;
       const label=(deckId?'deck/':'street/')+material;
       let used=0;
@@ -790,7 +789,7 @@
       for(let i=0;i<Math.round(b.length/step);i++){
         const s=(i+.5)*step,y=(b.height(s-step/2-.016)+b.height(s+step/2+.016))/2;
         for(const side of [-1,1])for(const off of [-.7,.075,.85]){
-          if(off>0 && Math.min(s,b.length-s)<CR3.bridgeJoint(b))continue;
+          if(off>0 && Math.min(s,b.length-s)<RoadDesign.bridgeJoint(b))continue;
           const {x,z}=b.point(s,side*(b.roadWidth/2+off));
           out.bridges++;
           check(x,z,y+(off<0?0:off<.142?.113:.105),at(x,z),b.id);

@@ -148,7 +148,7 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
   function forecourt(k){
     // The plaza leads to arrivals. On the east the train platform shares
     // a doorway and floor level with the upstairs departures hall.
-    // These are the same surveyed top faces as CR3.indexStreetFaces.
+    // These are the same surveyed top faces as roadPlan.indexStreetFaces.
     // Paint has no side faces or unmodelled step at mouse height.
     const plaza=.0415,arrivals=.1125,departures=TIDE_SITE.terminal.storey;
     const plane=new THREE.PlaneGeometry(1,1).rotateX(-PI/2);

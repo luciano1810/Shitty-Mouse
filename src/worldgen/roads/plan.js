@@ -1,90 +1,14 @@
 // Normalise each segment once, keeping the existing ground, ramp and overhead layers.
 function roadPlan(city,stats,surface){
-  const {ARRIVAL_STREETS, ARRIVAL_Y, BANK_LIMIT, CLASS_ORDER, COLS_DEF, DECK_T, EPS, KIND_STYLE, NEW_X, NEW_Y, PAINT_LIFT, ROWS_DEF, classOf, classStyle, deckMinimum, newClassStats} = RoadDesign;
-  const {CAR, RESERVED, WALK, carriageAt, footprint, indexFace, rectFace, streetFaces} = surface;
+  const {ARRIVAL_STREETS, ARRIVAL_Y, BANK_LIMIT, CLASS_ORDER, DECK_T, KIND_STYLE, NEW_X, NEW_Y, PAINT_LIFT, classOf, classStyle, deckMinimum, newClassStats} = RoadDesign;
+  const {CAR, RESERVED, WALK, footprint, indexFace, rectFace, streetFaces} = surface;
   const {clamp,lerp,num}=CityMath;
-  let COLS = COLS_DEF, ROWS = ROWS_DEF;
-  let roadMask = null, walkMask = null, buildingMask = null, districtGrid = null;
-  let districtList = [];
-  let roadParts = [], rawRoadCount = 0, highwayList = [], interchangeList = [];
-  let polyRoads = [], polyRoadMask = null, polyWalkMask = null, gridRoadMask = null, polyIxList = [];
-
+  const {COLS,ROWS,districts:districtList,districtGrid}=city;
+  const streets=[],junctions=[];
+  const roadMask=new Uint8Array(COLS*ROWS),walkMask=new Uint8Array(COLS*ROWS);
+  const buildingMask=new Uint8Array(COLS*ROWS);
+  let highwayList,interchangeList;
   function isNewCell(x, z){ return x >= NEW_X || z >= NEW_Y; }
-
-  function cityDims(c){
-    let cols = num(c.COLS, 0);
-    let rows = num(c.ROWS, 0);
-    if (!cols && c.bounds){ cols = num(c.bounds.w, 0); rows = num(c.bounds.h, 0); }
-    if (!cols && c.LEGACY){ cols = num(c.LEGACY.w, COLS_DEF); rows = num(c.LEGACY.h, ROWS_DEF); }
-    // 该宽度也是 CITY3D 各个栅格的行跨度。扩岛后仍裁到 1024 会读到上一行的地块。
-    return [Math.max(Math.round(cols || COLS_DEF), NEW_X + 8),
-            Math.max(Math.round(rows || ROWS_DEF), NEW_Y + 8)];
-  }
-
-  function normRoad(r, i){
-    if (!r || r.legacy) return null;
-    let x0 = num(r.x0, r.x);
-    let x1 = num(r.x1, x0);
-    let z0 = num(r.y0, r.z0);
-    let z1 = num(r.y1, r.z1);
-    if (!isFinite(x0) || !isFinite(z0)) return null;
-    if (!isFinite(x1)) x1 = x0;
-    if (!isFinite(z1)) z1 = z0;
-    if (x1 < x0){ const t = x0; x0 = x1; x1 = t; }
-    if (z1 < z0){ const t = z0; z0 = z1; z1 = t; }
-    // CITY3D 的 x0..x1 / y0..y1 是含端格索引 -> 世界边界 +1
-    let ax0 = x0, ax1 = x1 + 1, az0 = z0, az1 = z1 + 1;
-    let axis = r.axis === 'y' ? 'y' : (r.axis === 'x' ? 'x' : ((ax1 - ax0) >= (az1 - az0) ? 'x' : 'y'));
-    let width = num(r.width, axis === 'x' ? az1 - az0 : ax1 - ax0);
-    width = clamp(width, 1.4, 24);
-    if (axis === 'x' && az1 - az0 < width - 0.02){
-      const c = (az0 + az1) / 2; az0 = c - width / 2; az1 = c + width / 2;
-    } else if (axis === 'y' && ax1 - ax0 < width - 0.02){
-      const c = (ax0 + ax1) / 2; ax0 = c - width / 2; ax1 = c + width / 2;
-    }
-    return {
-      id: r.id || ('road-' + i), name: r.name || '',
-      kind: r.kind === 'avenue' ? 'avenue' : (r.kind === 'highway' ? 'highway' : 'street'),
-      axis, x0: ax0, x1: ax1, z0: az0, z1: az1, width,
-      span: !!r.span, legacy: false, order: i, inter: []
-    };
-  }
-
-  function clipNew(r){
-    const out = [];
-    if (r.x1 > NEW_X + EPS){
-      out.push(Object.assign({}, r, { x0: Math.max(r.x0, NEW_X) }));
-    }
-    const maxX = Math.min(r.x1, NEW_X);
-    if (r.z1 > NEW_Y + EPS && maxX > r.x0 + EPS){
-      out.push(Object.assign({}, r, { x1: maxX, z0: Math.max(r.z0, NEW_Y) }));
-    }
-    return out.filter(p => p.x1 - p.x0 > 0.25 && p.z1 - p.z0 > 0.25);
-  }
-
-  function roadKey(r){
-    return r.axis + ':' + Math.round(r.x0 * 2) + ':' + Math.round(r.z0 * 2) + ':' + Math.round(r.x1 * 2) + ':' + Math.round(r.z1 * 2);
-  }
-
-
-  /* ---------- 非网格层级路网：class + points ---------- */
-  function rawPolyPoints(r){
-    const src = Array.isArray(r.points) ? r.points : (Array.isArray(r.path) ? r.path : (Array.isArray(r.centerline) ? r.centerline : []));
-    const out = [];
-    for (const p of src){
-      let x, z, y;
-      if (Array.isArray(p)){
-        x = num(p[0], NaN); z = num(p[1], NaN); y = num(p[2], NaN);
-      } else if (p && typeof p === 'object'){
-        x = num(p.x, NaN);
-        z = num(p.z !== undefined ? p.z : p.y, NaN);
-        y = num(p.h !== undefined ? p.h : (p.elev !== undefined ? p.elev : (p.z !== undefined ? p.y : NaN)), NaN);
-      }
-      if (isFinite(x) && isFinite(z)) out.push({ x, z, y: isFinite(y) ? y : NaN });
-    }
-    return out;
-  }
-
   function smoothPolyline(raw, yDefault, closedHint){
     if (raw.length < 2) return null;
     const closed = !!closedHint || Math.hypot(raw[0].x - raw[raw.length - 1].x, raw[0].z - raw[raw.length - 1].z) < 0.6;
@@ -117,41 +41,21 @@ function roadPlan(city,stats,surface){
     return { samples, length: cum, closed };
   }
 
-  function normalizePolyRoad(r, i){
-    if (!r || r.legacy) return null;
-    const raw = rawPolyPoints(r);
-    if (raw.length < 2) return null;
-    const cls = classOf(r);
-    const cs = classStyle(cls);
-    let width = num(r.width, NaN);
-    if (!isFinite(width)){
-      let sw = 0, swc = 0;
-      for (const p of (r.points || [])){ const w = Array.isArray(p) ? p[3] : (p && p.w); if (isFinite(w)){ sw += +w; swc++; } }
-      width = swc ? sw / swc : cs.width;
-    }
-    width = clamp(width, 2.2, 16);
-    const yDefault = num(r.deckY, num(r.height, 0));
-    let maxY = -Infinity, minY = Infinity, ySeen = false;
-    for (const p of raw){ if (isFinite(p.y)){ maxY = Math.max(maxY, p.y); minY = Math.min(minY, p.y); ySeen = true; } }
-    if (!ySeen){ maxY = minY = yDefault; }
-    const elevated = !!(r.elevated || r.bridge || r.flyover || yDefault > 0.5 || maxY > 0.5);
-    const sm = smoothPolyline(raw, yDefault, r.closed);
-    if (!sm) return null;
+  function groundStreet(r,i){
+    const cls=classOf(r),cs=classStyle(cls);
+    const sm=smoothPolyline(r.points,0,r.closed);
+    if(!sm)return null;
     let district = r.district;
     if (!district){ const mid = sm.samples[Math.floor(sm.samples.length / 2)]; district = districtKindAt(mid.x, mid.z); }
-    let dx = 0, dz = 0;
-    for (let k = 1; k < raw.length; k++){ dx += Math.abs(raw[k].x - raw[k - 1].x); dz += Math.abs(raw[k].z - raw[k - 1].z); }
     return {
-      id: r.id || ('proad-' + i), name: r.name || '', idx: i,
-      class: cls, kind: cls === 'ramp' ? 'ramp' : 'deck', axis: dx >= dz ? 'x' : 'y',
-      width, lanes: clamp(Math.round(num(r.lanes, cs.lanes)), 1, 8),
+      id:r.id,class:cls,width:clamp(r.width,2.2,16),
+      lanes: clamp(Math.round(num(r.lanes, cs.lanes)), 1, 8),
       walk: clamp(num(r.sidewalk, cs.walk), 0, 4),
       verge: clamp(num(r.verge, cs.verge), 0, 6),
       curb: clamp(num(r.curb, 0.18), 0.08, 0.4),
       lamps: num(r.lamps, cs.lamps),
-      crossing:!!r.crossing, seam:!!r.seam, mouths:r.mouths, junctions:[], elevated, deckY: maxY, minY, maxY, district,
-      points: raw, samples: sm.samples, length: sm.length, closed: sm.closed,
-      inter: [], isLower: false,
+      crossing:!!r.crossing,seam:!!r.seam,mouths:r.mouths,junctions:[],district,
+      points:r.points,samples:sm.samples,length:sm.length,closed:sm.closed,
       // 到达厅前的斑马线由航站楼装配，基准不能随道路数组顺序变化。
       surfaceY: city.site&&ARRIVAL_STREETS.has(r.id) ? ARRIVAL_Y : 0.028 + (i % 7) * 0.0011
     };
@@ -191,26 +95,19 @@ function roadPlan(city,stats,surface){
     }
     return arms;
   }
-  function buildPolyIntersections(){
-    polyIxList = [];
-    const byId = new Map(polyRoads.map(r=>[r.id,r]));
+  function buildJunctions(){
+    const byId = new Map(streets.map(r=>[r.id,r]));
     for(const it of city.intersections){
-      const roads=it.roads.map(id=>byId.get(id)).filter(r=>r&&!r.elevated);
+      const roads=it.roads.map(id=>byId.get(id)).filter(Boolean);
       if(roads.length<2)continue;
       const arms=junctionApproaches(roads,it.x,it.z);
-      polyIxList.push({x:it.x,z:it.z,arms});
+      junctions.push({x:it.x,z:it.z,arms});
       for(const arm of arms)arm.road.junctions.push(arm);
     }
   }
-
-  function buildPolyRoadMasks(){
-    /* 共用一个带所属路段编号的掩码。-1 表示交叉处，0 表示非路面。 */
-    streetFaces.clear();
-    polyRoadMask = new Uint8Array(COLS * ROWS);
-    polyWalkMask = new Uint8Array(COLS * ROWS);
-    for (let ri = 0; ri < polyRoads.length; ri++){
-      const road = polyRoads[ri];
-      if(road.elevated)continue;
+  function buildRoadMasks(){
+    for (let ri = 0; ri < streets.length; ri++){
+      const road = streets[ri];
       const half = road.width / 2;
       const outR = half + (.2 + road.walk + road.verge);
       for (let si = 0; si < road.samples.length; si += 1){
@@ -224,41 +121,22 @@ function roadPlan(city,stats,surface){
           const d2 = dx * dx + dz * dz;
           const idx = z * COLS + x;
           if (d2 <= half * half) {
-            polyRoadMask[idx]=1;
+            roadMask[idx]=1;
           }
-          if (d2 <= outR * outR) polyWalkMask[idx] = 1;
+          if (d2 <= outR * outR) walkMask[idx] = 1;
         }
       }
     }
     let rc = 0, wc = 0;
-    for (let i = 0; i < polyRoadMask.length; i++){ if (polyRoadMask[i]) rc++; else if (polyWalkMask[i]) wc++; }
-    stats.polyRoadCells = rc; stats.polyWalkCells = wc;
-    stats.roadCells += rc; stats.sidewalkCells += wc;
-  }
-
-  function nearOtherRoad(self,x,z,pad){
-    return carriageAt(x,z,self,pad);
+    for (let i = 0; i < roadMask.length; i++){ if (roadMask[i]) rc++; else if (walkMask[i]) wc++; }
+    stats.roadCells=rc;
+    stats.sidewalkCells=wc;
   }
 
   function inOldCity(x, z){ return x >= 0 && z >= 0 && x < NEW_X && z < NEW_Y; }
-
   function normalizeCity(c){
-    const dims = cityDims(c);
-    COLS = dims[0]; ROWS = dims[1];
-    districtList = Array.isArray(c.districts) ? c.districts.slice() : [];
-    districtGrid = c.districtGrid || new Uint8Array(COLS * ROWS);
-    if(!c.districtGrid) for (let i = 0; i < districtList.length; i++){
-      const d = districtList[i];
-      const x0 = clamp(Math.floor(num(d.x0, 0)), 0, COLS), x1 = clamp(Math.ceil(num(d.x1, COLS - 1)) + 1, 0, COLS);
-      const z0 = clamp(Math.floor(num(d.y0, 0)), 0, ROWS), z1 = clamp(Math.ceil(num(d.y1, ROWS - 1)) + 1, 0, ROWS);
-      for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) districtGrid[z * COLS + x] = i + 1;
-    }
-
     // 建筑 footprint：人行道不要铺到楼里
-    buildingMask = new Uint8Array(COLS * ROWS);
-    const bs = c.allBuildings || c.buildings || [];
-    for (const b of bs){
-      if (!b) continue;
+    for(const b of c.allBuildings){
       // T1 的 x0/y0 是室内寻址原点。街面使用斜摆后的真实占地。
       if(b.airport && b.groundCells){
         for(const [x,z] of b.groundCells)buildingMask[z*COLS+x]=1;
@@ -268,85 +146,31 @@ function roadPlan(city,stats,surface){
       const z0 = clamp(Math.floor(num(b.y0, 0)), 0, ROWS), z1 = clamp(Math.ceil(num(b.y1, 0)) + 1, 0, ROWS);
       for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) buildingMask[z * COLS + x] = 1;
     }
-
-    // 道路：优先用 roads；缺失时从 roadSpans 兜底
-    let rs = Array.isArray(c.roads) ? c.roads : [];
-    if (c.fringe) rs=rs.concat(c.fringe.roads);
-    polyRoads = [];
-    for (let i = 0; i < rs.length; i++){
-      if (rs[i] && !rs[i].legacy && rawPolyPoints(rs[i]).length >= 2){
-        if (rs[i].elevated) continue;
-        const pr = normalizePolyRoad(rs[i], i);
-        if (pr){ pr.polyIndex = polyRoads.length; polyRoads.push(pr); }
+    // 沿用原始顺序确定铺面标高。旧城街道由旧城地块提供，高架统一取 highways。
+    const roads=c.roads.concat(c.fringe.roads);
+    for(let i=0;i<roads.length;i++){
+      const r=roads[i];
+      if(r.legacy||r.elevated)continue;
+      const street=groundStreet(r,i);
+      if(street){
+        street.index=streets.length;
+        streets.push(street);
       }
     }
-    let norms = [];
-    for (let i = 0; i < rs.length; i++){
-      if (rs[i] && !rs[i].legacy && rawPolyPoints(rs[i]).length >= 2) continue;
-      const n = normRoad(rs[i], i);
-      if (n) norms.push(n);
-    }
-    buildPolyIntersections();
-    rawRoadCount = norms.length + polyRoads.length;
-    if (!norms.length && !polyRoads.length){
-      const sx = Array.isArray(c.roadSpansX) ? c.roadSpansX : [];
-      const sy = Array.isArray(c.roadSpansY) ? c.roadSpansY : [];
-      let k = 0;
-      for (const s of sx){
-        if (!s || s.length < 2) continue;
-        const a = Math.min(s[0], s[1]), b = Math.max(s[0], s[1]);
-        norms.push({ id: 'sx-' + (k++), name: '', kind: 'avenue', axis: 'y', x0: a, x1: b + 1, z0: 0, z1: ROWS, width: b - a + 1, span: true, legacy: false, order: k, inter: [] });
-      }
-      for (const s of sy){
-        if (!s || s.length < 2) continue;
-        const a = Math.min(s[0], s[1]), b = Math.max(s[0], s[1]);
-        norms.push({ id: 'sy-' + (k++), name: '', kind: 'avenue', axis: 'x', x0: 0, x1: COLS, z0: a, z1: b + 1, width: b - a + 1, span: true, legacy: false, order: k, inter: [] });
-      }
-    }
-
-    // 去掉旧城内部 legacy 道路；所有记录裁到 L 形新区
-    const seen = new Set();
-    roadParts = [];
-    for (const r of norms){
-      if (r.legacy) continue;
-      for (const p of clipNew(r)){
-        const key = roadKey(p);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        p.district = districtKindAt((p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2);
-        p.class = r.class || (r.kind === 'avenue' ? 'arterial' : (r.kind === 'highway' ? 'highway' : 'street'));
-        roadParts.push(p);
-      }
-    }
-
-    // 若 city.roads 已把高速放进 class=highway/expressway，避免和 city.highways 同 id 重复
-    const polyIds = new Set(polyRoads.map(r => r.id));
-    highwayList = normalizeHighways(c).filter(h => !polyIds.has(h.id));
-    const allDecks = highwayList.concat(polyRoads.filter(r => r.elevated));
-    interchangeList = normalizeInterchanges(c, allDecks);
-    stats.roads = rawRoadCount;
-    stats.roadParts = roadParts.length;
+    buildJunctions();
+    highwayList=normalizeHighways(c);
+    interchangeList=normalizeInterchanges(c,highwayList);
+    stats.roads=streets.length;
     stats.highways = highwayList.filter(h => h.kind !== 'ramp').length;
     stats.ramps = highwayList.filter(h => h.kind === 'ramp').length;
     stats.interchanges = interchangeList.length;
-    stats.polyRoads = polyRoads.length;
-    stats.elevatedRoads = polyRoads.filter(r => r.elevated).length;
-    stats.polyLength = +polyRoads.reduce((a, r) => a + r.length, 0).toFixed(1);
+    stats.polyLength = +streets.reduce((a, r) => a + r.length, 0).toFixed(1);
     stats.byClass = newClassStats();
-    stats.polyIntersections = polyIxList.length;
+    stats.intersections=junctions.length;
     let totalLen = 0;
-    const counted = new Set();
-    for (const r of norms){
-      if (counted.has(r.id)) continue;
-      counted.add(r.id);
-      const cls = classOf(r);
-      const len = r.axis === 'x' ? Math.abs(r.x1 - r.x0) : Math.abs(r.z1 - r.z0);
-      stats.byClass[cls].count++; stats.byClass[cls].length += len; totalLen += len;
-    }
-    for (const r of polyRoads){
+    for (const r of streets){
       stats.byClass[r.class].count++; stats.byClass[r.class].length += r.length; totalLen += r.length;
     }
-    // city.highways 也纳入 class 统计（旧数据里高速不在 roads 中）
     for (const h of highwayList){
       const cls = h.kind === 'ramp' ? 'ramp' : 'highway';
       let hl = 0;
@@ -355,14 +179,10 @@ function roadPlan(city,stats,surface){
     }
     for (const c2 of CLASS_ORDER) stats.byClass[c2].length = +stats.byClass[c2].length.toFixed(1);
     stats.roadLength = +totalLen.toFixed(1);
-
-    buildMasks();
-    gridRoadMask = roadMask;
-    buildPolyRoadMasks();
+    buildRoadMasks();
   }
 
   function districtIdxAt(x, z){
-    if (!districtGrid) return 0;
     const ix = clamp(Math.floor(x), 0, COLS - 1), iz = clamp(Math.floor(z), 0, ROWS - 1);
     return districtGrid[iz * COLS + ix] || 0;
   }
@@ -374,74 +194,27 @@ function roadPlan(city,stats,surface){
   function styleAt(x, z){
     return KIND_STYLE[districtKindAt(x, z)] || KIND_STYLE.downtown;
   }
-
   function normalizeHighways(c){
-    const out = [];
-    const arr = Array.isArray(c.highways) ? c.highways : [];
-    for (let i = 0; i < arr.length; i++){
-      const h = arr[i];
-      if (!h) continue;
-      let pts = Array.isArray(h.points) ? h.points : (Array.isArray(h.path) ? h.path : []);
-      const pp = [];
-      for (const p of pts){
-        let x, z, y, w;
-        if (Array.isArray(p)){ x = num(p[0], NaN); z = num(p[1], NaN); y = num(p[2], h.deckY || 6); w = num(p[3], h.width || 4); }
-        else {
-          x = num(p.x, NaN);
-          z = num(p.z, NaN);
-          y = num(p.y, h.deckY || 6);
-          w = num(p.w, p.width !== undefined ? p.width : h.width || 4);
-          if (!isFinite(z) && isFinite(p.y)){ z = +p.y; y = num(h.deckY, 6); }
-        }
-        if (isFinite(x) && isFinite(z)) pp.push({ x, z, y: clamp(y, deckMinimum(h), 80), w: clamp(w, 1.2, 14) });
+    return c.highways.map(h=>{
+      const minimum=deckMinimum(h);
+      const pp=h.points.map(p=>({x:p.x,z:p.z,y:clamp(p.y,minimum,80),w:clamp(p.w??h.width,1.2,14)}));
+      let dx=0,dz=0;
+      for(let i=1;i<pp.length;i++){
+        dx+=Math.abs(pp[i].x-pp[i-1].x);
+        dz+=Math.abs(pp[i].z-pp[i-1].z);
       }
-      if (pp.length < 2) continue;
-      let dx = 0, dz = 0;
-      for (let k = 1; k < pp.length; k++){ dx += Math.abs(pp[k].x - pp[k - 1].x); dz += Math.abs(pp[k].z - pp[k - 1].z); }
-      out.push({
-        id: h.id || ('hw-' + i), name: h.name || ('高速 ' + (i + 1)),
-        kind: h.kind === 'ramp' ? 'ramp' : 'deck',
-        deckY: num(h.deckY, 6), width: num(h.width, 4),
-        axis: dx >= dz ? 'x' : 'y',
-        points: pp, order: i, inter: [], dip: null, isLower: false,
-        oneWay:h.oneWay, crossing:h.crossing, piers:h.piers, links:h.links, class:h.class, landing:h.landing, access:h.access
-      });
-    }
-    return out;
+      return {...h,points:pp,axis:dx>=dz?'x':'y',inter:[],isLower:false};
+    });
   }
 
-  function normalizeInterchanges(c, hws){
-    let arr = Array.isArray(c.interchanges) ? c.interchanges : [];
-    if (!arr.length){
-      // 兜底：找两条高架在 XZ 上的交叉段
-      const found = [];
-      for (let i = 0; i < hws.length; i++){
-        for (let j = i + 1; j < hws.length; j++){
-          const pts = crossings(hws[i].points, hws[j].points);
-          for (const p of pts) found.push({ id: 'ix-' + found.length, x: p.x, z: p.z, highways: [hws[i].id, hws[j].id] });
-        }
-      }
-      arr = found;
-    }
-    const out = [];
-    for (const it of arr){
-      if (!it) continue;
-      const x = num(it.x, NaN), z = num(it.z, NaN);
-      if (!isFinite(x) || !isFinite(z)) continue;
-      out.push({
-        id: it.id || ('ix-' + out.length), x, z,
-        deckY: num(it.deckY, 6),
-        highways: Array.isArray(it.highways) ? it.highways.slice() : [],
-        ramps: Array.isArray(it.ramps) ? it.ramps.slice() : [],
-        label: it.name || '', number:it.number||''
-      });
-    }
+  function normalizeInterchanges(c,hws){
+    const out=c.interchanges.map(ix=>({...ix,label:ix.name,number:ix.number||''}));
     // 指定上下层：优先按实际高度（polyline points 的 y / deckY），同高再按横纵轴
     for (const ix of out){
       const hs = ix.highways.map(id => hws.find(h => h.id === id)).filter(Boolean);
       if(hs.length===1){hs[0].inter.push(ix); ix.upper=hs[0].id;}
       if (hs.length < 2) continue;
-      const hh = h => num(h.maxY, num(h.deckY, 0));
+      const hh=h=>h.deckY;
       const sorted = hs.slice().sort((a, b) => hh(b) - hh(a));
       let upper = sorted[0], lower = sorted[1];
       if (Math.abs(hh(upper) - hh(lower)) < 0.2){
@@ -456,97 +229,9 @@ function roadPlan(city,stats,surface){
       ix.lower = lower.id;
       ix.deckY = Math.max(num(ix.deckY, 6), hh(upper));
     }
-    // 数据仍只有 2 个立交时，为高速补一个真实的下地出入口（synthetic，仅兜底）
-    if (out.length < 3 && hws.length){
-      const deck = hws.find(h => h.kind !== 'ramp') || hws[0];
-      const pts = deck.points || [];
-      if (pts.length){
-        let x = 0; for (const p of pts) x += p.x; x /= pts.length;
-        let best = null, bestD = 1e9;
-        for (const r of roadParts){
-          if (!r || r.axis !== 'x') continue;
-          if (x < r.x0 - 2 || x > r.x1 + 2) continue;
-          const z = (r.z0 + r.z1) / 2;
-          let dmin = 1e9;
-          for (const ix of out) dmin = Math.min(dmin, Math.hypot(ix.x - x, ix.z - z));
-          if (dmin < 30) continue;
-          const dz = Math.min(...pts.map(p => Math.abs(p.z - z)));
-          if (dz < bestD){ bestD = dz; best = { x, z }; }
-        }
-        if (best && bestD < 80){
-          out.push({
-            id: 'ix-exit-' + (out.length + 1), x: best.x, z: best.z,
-            deckY: num(deck.deckY, 6), highways: [deck.id], ramps: [],
-            label: '高速下地出入口', synthetic: true, upper: deck.id
-          });
-          deck.inter.push(out[out.length - 1]);
-        }
-      }
-    }
     return out;
   }
-
-  /* 2D 线段交叉（供无 interchanges 时兜底） */
-  function crossings(a, b){
-    const out = [];
-    for (let i = 0; i < a.length - 1; i++){
-      for (let j = 0; j < b.length - 1; j++){
-        const p = a[i], p2 = a[i + 1], q = b[j], q2 = b[j + 1];
-        const r = [p2.x - p.x, p2.z - p.z], s = [q2.x - q.x, q2.z - q.z];
-        const den = r[0] * s[1] - r[1] * s[0];
-        if (Math.abs(den) < 1e-6) continue;
-        const t = ((q.x - p.x) * s[1] - (q.z - p.z) * s[0]) / den;
-        const u = ((q.x - p.x) * r[1] - (q.z - p.z) * r[0]) / den;
-        if (t > 0.001 && t < 0.999 && u > 0.001 && u < 0.999){
-          out.push({ x: p.x + r[0] * t, z: p.z + r[1] * t });
-        }
-      }
-    }
-    return out;
-  }
-
-  /* ---------- 掩码与地面 ---------- */
   function maskIndex(x, z){ return z * COLS + x; }
-  function markMaskRect(mask, x0, z0, x1, z1, value){
-    const ix0 = clamp(Math.floor(x0 + 0.001), 0, COLS), ix1 = clamp(Math.ceil(x1 - 0.001), 0, COLS);
-    const iz0 = clamp(Math.floor(z0 + 0.001), 0, ROWS), iz1 = clamp(Math.ceil(z1 - 0.001), 0, ROWS);
-    for (let z = iz0; z < iz1; z++){
-      const row = z * COLS;
-      for (let x = ix0; x < ix1; x++) mask[row + x] = value;
-    }
-  }
-
-  function buildMasks(){
-    roadMask = new Uint8Array(COLS * ROWS);
-    walkMask = new Uint8Array(COLS * ROWS);
-    if(!roadParts.length)return;
-    for (const r of roadParts){
-      markMaskRect(roadMask, r.x0, r.z0, r.x1, r.z1, 1);
-    }
-    // 人行道：每条路两侧各 1 格，避开路面与建筑
-    for (const r of roadParts){
-      if (r.width < 1.5) continue;
-      const s = 1.0;
-      const bands = r.axis === 'x'
-        ? [[r.x0, r.x1, r.z0 - s, r.z0], [r.x0, r.x1, r.z1, r.z1 + s]]
-        : [[r.x0 - s, r.x0, r.z0, r.z1], [r.x1, r.x1 + s, r.z0, r.z1]];
-      for (const b of bands){
-        const ix0 = clamp(Math.floor(b[0] + 0.001), 0, COLS), ix1 = clamp(Math.ceil(b[1] - 0.001), 0, COLS);
-        const iz0 = clamp(Math.floor(b[2] + 0.001), 0, ROWS), iz1 = clamp(Math.ceil(b[3] - 0.001), 0, ROWS);
-        for (let z = iz0; z < iz1; z++){
-          for (let x = ix0; x < ix1; x++){
-            if (x < NEW_X && z < NEW_Y) continue;
-            const i = z * COLS + x;
-            if (roadMask[i] || buildingMask[i] || walkMask[i]) continue;
-            walkMask[i] = 1;
-          }
-        }
-      }
-    }
-    let rc = 0, wc = 0;
-    for (let i = 0; i < roadMask.length; i++){ if (roadMask[i]) rc++; if (walkMask[i]) wc++; }
-    stats.roadCells = rc; stats.sidewalkCells = wc;
-  }
   function shorePoint(p,off){return {x:p.x+p.nx*off,z:p.z+p.nz*off};}
   function laneFace(a,b,lo,hi){
     return footprint([shorePoint(a,lo),shorePoint(a,hi),shorePoint(b,hi),shorePoint(b,lo)]);
@@ -602,8 +287,7 @@ function roadPlan(city,stats,surface){
     return {...p,x:p.x-p.nx*side*p.quayInset,z:p.z-p.nz*side*p.quayInset};
   }
   function indexStreetFaces(){
-    for(const r of polyRoads){
-      if(r.elevated)continue;
+    for(const r of streets){
       prepareQuayEnd(r);
       const half=r.width/2,outer=half+(r.crossing?0:.2)+r.walk+r.verge,edge=taperFor(r);
       const pts=r.samples,last=pts.at(-1);
@@ -618,10 +302,10 @@ function roadPlan(city,stats,surface){
         const b=pts[i-1];
         if(inOldCity((a.x+b.x)/2,(a.z+b.z)/2))continue;
         b.carriage=footprint([b.right,b.left,a.left,a.right]);
-        indexFace(b.carriage,CAR,r.polyIndex,b,a,r.crossing ? .041 : r.surfaceY);
+        indexFace(b.carriage,CAR,r.index,b,a,r.crossing ? .041 : r.surfaceY);
         if(r.walk>.04||r.verge>.04)for(const sign of [-1,1]){
           const from=quayShoulder(b,sign),to=quayShoulder(a,sign);
-          indexFace(laneFace(from,to,sign*half,sign*outer),WALK,r.polyIndex,b,a);
+          indexFace(laneFace(from,to,sign*half,sign*outer),WALK,r.index,b,a);
         }
       }
     }
@@ -713,59 +397,6 @@ function roadPlan(city,stats,surface){
     }
     return next;
   }
-  let intersectionList = [];
-
-  function computeIntersections(){
-    const out = [], seen = new Set();
-    for (let i = 0; i < roadParts.length; i++){
-      const a = roadParts[i];
-      for (let j = i + 1; j < roadParts.length; j++){
-        const b = roadParts[j];
-        if (a.axis === b.axis) continue;
-        const x0 = Math.max(a.x0, b.x0), x1 = Math.min(a.x1, b.x1);
-        const z0 = Math.max(a.z0, b.z0), z1 = Math.min(a.z1, b.z1);
-        if (x1 - x0 < 0.6 || z1 - z0 < 0.6) continue;
-        const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-        const key = Math.round(cx * 2) + ':' + Math.round(cz * 2);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        out.push({ x0, x1, z0, z1, cx, cz, roads: [a, b] });
-      }
-    }
-    intersectionList = out;
-    for (const r of roadParts) r.inter = [];
-    for (const it of out){
-      for (const r of roadParts){
-        if (r.axis === 'x'){
-          if (it.z1 > r.z0 + 0.1 && it.z0 < r.z1 - 0.1 && it.x1 > r.x0 && it.x0 < r.x1){
-            r.inter.push([Math.max(r.x0, it.x0 - 0.8), Math.min(r.x1, it.x1 + 0.8)]);
-          }
-        } else {
-          if (it.x1 > r.x0 + 0.1 && it.x0 < r.x1 - 0.1 && it.z1 > r.z0 && it.z0 < r.z1){
-            r.inter.push([Math.max(r.z0, it.z0 - 0.8), Math.min(r.z1, it.z1 + 0.8)]);
-          }
-        }
-      }
-    }
-    for (const r of roadParts){
-      r.inter.sort((p, q) => p[0] - q[0]);
-      const merged = [];
-      for (const seg of r.inter){
-        if (seg[1] - seg[0] < 0.01) continue;
-        const last = merged[merged.length - 1];
-        if (last && seg[0] <= last[1] + 0.01) last[1] = Math.max(last[1], seg[1]);
-        else merged.push(seg.slice());
-      }
-      r.inter = merged;
-    }
-    return out;
-  }
-  function inGridRoad(x, z){
-    const ix = Math.floor(x), iz = Math.floor(z);
-    if (ix < 0 || iz < 0 || ix >= COLS || iz >= ROWS) return false;
-    const m = gridRoadMask || roadMask;
-    return !!(m && m[iz * COLS + ix]);
-  }
   function sampleDistance(h){
     let d = 0;
     h.cum = [0];
@@ -774,6 +405,17 @@ function roadPlan(city,stats,surface){
       h.cum.push(d);
     }
     h.length = d;
+  }
+  function streetSample(road,d){
+    const pts=road.samples;
+    d=road.closed?(d%road.length+road.length)%road.length:clamp(d,0,road.length);
+    let lo=0,hi=pts.length-1;
+    while(hi>lo+1){
+      const mid=(hi+lo)>>1;
+      if(pts[mid].d<d)lo=mid;else hi=mid;
+    }
+    const a=pts[lo],b=pts[hi],u=(d-a.d)/(b.d-a.d||1);
+    return {x:lerp(a.x,b.x,u),z:lerp(a.z,b.z,u),nx:lerp(a.nx,b.nx,u),nz:lerp(a.nz,b.nz,u),d};
   }
   function sampleAt(h, d){
     const s = h.samples;
@@ -823,9 +465,8 @@ function roadPlan(city,stats,surface){
       let tl = Math.hypot(tx, tz);
       if (tl < 1e-5){ tx = 1; tz = 0; tl = 1; }
       tx /= tl; tz /= tl;
-      let y = p.y;
       out.push({
-        x: p.x, z: p.z, y: Math.max(deckMinimum(h), y), w: p.w,
+        x: p.x, z: p.z, y:p.y, w: p.w,
         tx, tz, nx: -tz, nz: tx,
         full: fullWidth(h, p.w)
       });
@@ -834,6 +475,7 @@ function roadPlan(city,stats,surface){
     sampleDistance(h);
     if (h.kind === 'deck'){
       for (const s of out){
+        if(s.y<4)continue;
         const clear = s.y - DECK_T;
         if (stats.minClearance === null || clear < stats.minClearance) stats.minClearance = clear;
       }
@@ -881,11 +523,7 @@ function roadPlan(city,stats,surface){
   }
 
   normalizeCity(city);
-  computeIntersections();
-  return {COLS, ROWS, buildHighwaySamples, buildingMask, edgePoint, highwayList,
-    inGridRoad, inOldCity, indexOverhead, indexStreetFaces, interchangeList, intersectionList,
-    isNewCell, junctionApproaches, laneFace, maskIndex, nearOtherRoad, overheadBlocked,
-    polyIxList, polyRoadMask, polyRoads, polyWalkMask, quayShoulder, rawRoadCount,
-    roadMask, roadParts, sampleAt, shorePoint, styleAt, subtractFace,
-    surfaceCuts, taperFor, walkMask};
+  return {COLS,ROWS,buildHighwaySamples,buildingMask,edgePoint,highwayList,
+    inOldCity,indexOverhead,indexStreetFaces,interchangeList,isNewCell,laneFace,maskIndex,overheadBlocked,
+    junctions,streets,roadMask,walkMask,quayShoulder,streetSample,sampleAt,shorePoint,styleAt,subtractFace,surfaceCuts,taperFor};
 }

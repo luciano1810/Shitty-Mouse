@@ -1418,8 +1418,6 @@ const CITYGAME = (function(){
     addGroup('life',CL3.build);
     CITYACT.init(scene,city);
     // 远处桥面和侧壁由 CR3 的常驻网格补全，栏杆和标线随近景分块加载。
-    CR3.setViewDistance(66);
-    CR3.setBridgeDistance(172);
     CITYPARTS.commit();
     CitySources.street(city);
     WRECK3.build(scene);

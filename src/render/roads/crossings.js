@@ -7,7 +7,7 @@ function seaCrossings(city,kit,roads,bridges){
     const surface=(s,o,y)=>pos(s,o,b.height(s)+y);
     const upper=(s,o,y)=>pos(s,o,b.roadY(s)+y);
     const n=Math.ceil(L/1.38),step=L/n;
-    const joint=roads.bridgeJoint(b)||0;
+    const joint=RoadDesign.bridgeJoint(b);
     const dark='#394551',concrete='#88969b',accent=b.color;
     for(let i=0;i<n;i++){
       const a=i*step,z=(i+1)*step;

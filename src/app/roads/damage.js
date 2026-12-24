@@ -5,11 +5,6 @@ const RoadDamage=(()=>{
   function insert(s){
     RoadRubble.insert(s,RoadCuts.insert(s));
   }
-  function isProtectedApron(h,x,z){
-    if(h?.id!=='fy-dep')return false;
-    const t=TIDE_SITE.terminal;
-    return Math.abs(x-t.origin[0])<t.d+12&&Math.abs(z-t.origin[1])<t.d+12;
-  }
   function severDeck({x,y,z,dx,dz,half,r,fromRat=false,highway=null,seaBridge=null,upperSea=false,bridgeAlong=0}){
     if(!R3?.scene||gap(x,z,y))return null;
     const mag=Math.hypot(dx,dz)||1;
@@ -85,7 +80,7 @@ const RoadDamage=(()=>{
       return;
     }
     const deck=base>=1.4?CITYDECK.below(x,z,base+1.45):null;
-    if(deck&&deck.y>=2.2&&Math.abs(base-deck.y)<1.45&&!isProtectedApron(deck.h,x,z)){
+    if(deck&&deck.y>=2.2&&Math.abs(base-deck.y)<1.45&&!RoadDesign.protectedApron(deck.h,x,z)){
       if(gap(x,z,deck.y))return;
       const cx=x+deck.tz*deck.lateral,cz=z-deck.tx*deck.lateral;
       const s=severDeck({x:cx,y:deck.y,z:cz,dx:deck.tx,dz:deck.tz,half:deck.w+.55,

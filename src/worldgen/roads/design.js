@@ -1,7 +1,7 @@
 // 旧城街区边界、道路等级、桥面与街区样式。单位为米。
 const RoadDesign = (() => {
   'use strict';
-  const COLS_DEF = 495, ROWS_DEF = 376;
+  const Y_BASE=.010;
   const NEW_X = 99, NEW_Y = 94;
   const PAINT_LIFT = .003;    // 薄层路漆，不给每条分道线另垫一块高台
   const BANK_LIMIT = .38;     // 与城市规划的实心路堤起点一致
@@ -9,8 +9,6 @@ const RoadDesign = (() => {
   const ARRIVAL_STREETS = new Set(['air-curb','air-arrive','airlink','sail-09']);
   const deckMinimum = h => h.access?.group==='fy-airport' ? ARRIVAL_Y : .04;
   const DECK_T = 0.72;
-  const DECK_W = 9;           // 桥面总宽兜底（cityplan 的 w 已是总宽）
-  const EPS = 0.001;
   /* 地区街景：路面/人行道色、车道线密度、排水口、路灯密度 */
   const KIND_STYLE = {
     downtown: {
@@ -84,5 +82,12 @@ const RoadDesign = (() => {
     return o;
   }
 
-  return {ARRIVAL_STREETS, ARRIVAL_Y, BANK_LIMIT, CLASS_ORDER, COLS_DEF, DECK_T, DECK_W, EPS, KIND_STYLE, NEW_X, NEW_Y, PAINT_LIFT, ROWS_DEF, classOf, classStyle, deckMinimum, newClassStats};
+  // 路网与滨海桥板共用六个接地节间，路面和人行道在同一位置开口。
+  function bridgeJoint(b){return 6*b.length/Math.ceil(b.length/1.38);}
+  function protectedApron(h,x,z){
+    if(h.id!=='fy-dep')return false;
+    const t=TIDE_SITE.terminal;
+    return Math.abs(x-t.origin[0])<t.d+12&&Math.abs(z-t.origin[1])<t.d+12;
+  }
+  return {Y_BASE,bridgeJoint,protectedApron,ARRIVAL_STREETS, ARRIVAL_Y, BANK_LIMIT, CLASS_ORDER, DECK_T, KIND_STYLE, NEW_X, NEW_Y, PAINT_LIFT, classOf, classStyle, deckMinimum, newClassStats};
 })();
