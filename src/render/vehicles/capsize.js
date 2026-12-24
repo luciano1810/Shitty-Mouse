@@ -26,7 +26,7 @@ const ShipwreckView=(()=>{
     const {sailor:makeSailor,duty,guard,v,delay,walk,tidy,back}=incident.crew;
     const worker=makeSailor(ferry);
     const yellow=0xffb821,cream=0xfff3d5,red=0xed5b2d,blue=0x0c3d51;
-    const sailor=RIGHUMAN.createHuman(worker.look);
+    const sailor=RIGHUMAN.create(worker.look);
     const stance=branch(g,'潮声号 · 值班船员');
     stance.add(sailor.group);
     const shadow=new Kit(stance,0);

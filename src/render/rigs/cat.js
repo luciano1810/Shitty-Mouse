@@ -1,43 +1,16 @@
-/* =========================================================
-   RIGCAT —— 猫：骨架化（头 / 耳 / 下颌 / 眼睑 / 两段尾 / 前爪）
-   ---------------------------------------------------------
-   只摆姿态，不写模拟数据；group 的位置与 rotation.y 由 game3d 负责。
-
-   为什么要拆骨：原来头、口鼻、耳、下颌全烘在 bodyMesh 里，只能整体晃，
-   眨眼、抖单只耳、哈气张嘴这些动作根本做不出来。现在轴心都落在关节处：
-   颈根（headPivot）、耳根（earL/earR）、下颌铰链（jawPivot）、
-   髋（frontL/frontR/hindL/hindR）、尾根与尾中（tailA/tailB）。
-
-   画质与预算的折中：拆出这么多轴心，如果每块各一个 Mesh，
-   单猫会到 13~14 个 draw call，超过契约的 ≤10。所以：
-     · 四条腿、两只耳、两段尾用 InstancedMesh 合批（同几何同材质，1 次画完）
-     · 两只眼睛的辉光合成一个 Points（屏幕上永远是朝向相机的加法光点，等价于精灵）
-     · 眼睑只有闭合时才显示，平时那次 draw call 也省掉
-   合起来单猫 9~10 次 draw call，和重构前持平。
-   ========================================================= */
+// 耳、髋和尾巴分关节运动。左右眼合批，尾巴在摆姿后贴地。
 const RIGCAT = (function(){
-  const R = RIG;
-  const { V3, Q4, M4, TAU3, clamp, num, hexOf, colorOf, cachedGeo,
-          boxG, sphG, sphCapG, cylG, coneG, torusG,
-          addPart, addSeg, bake, meshOf,
-          matFur, matCloth, matMetal, matGloss, matGlow, matSteam,
-          makeModel, shadeHex, damp, pulse, rand, blink, lag1, wrapPi } = R;
+  const {
+    V3, Q4, M4, TAU3, clamp, num, boxG, sphG, cylG,
+    coneG, addPart, bake, meshOf, matFur, matGlow, makeModel, shadeHex, damp,
+    rand, blink, lag1, wrapPi
+  }=RIG;
 
   const TAU = TAU3;
 
   /* =========================================================
      猫：身长 0.62 / 发光眼 / 竖瞳 / 花色 / 两段尾
      ========================================================= */
-
-  const CAT_FALLBACK = {
-    orange: { body: '#e39a4c', dark: '#b3722e', eye: '#edd36b' },
-    black:  { body: '#454152', dark: '#2b2736', eye: '#ebdc5e' },
-    kitten: { body: '#ebe1d0', dark: '#bfaF99', eye: '#96c6db' },
-    tabby:  { body: '#9e9583', dark: '#6e6759', eye: '#d9be5f' },
-    white:  { body: '#ece8df', dark: '#bab5aa', eye: '#88b8d4' },
-    fat:    { body: '#db9146', dark: '#a36829', eye: '#f2ca63' },
-    gray:   { body: '#8c8a96', dark: '#615f6b', eye: '#b5cf67' }
-  };
 
   function catScale(id){
     if (id === 'fat') return 1.14;
@@ -482,7 +455,7 @@ const RIGCAT = (function(){
   function warnNaN(where){
     if (_nanWarn >= 3) return;
     _nanWarn++;
-    try { console.warn('[RIGCAT] 姿态字段非法，已归零：' + where); } catch (e) {}
+    console.warn('[RIGCAT] 姿态字段非法，已归零：' + where);
   }
 
   function sanitizePose(P){
@@ -499,8 +472,8 @@ const RIGCAT = (function(){
      ========================================================= */
   function create(cat){
     const c = cat || {};
-    const breed=typeof c.id==='string' && CAT_FALLBACK[c.id]?c.id:c.idx;
-    const def = c.def || (typeof CATS !== 'undefined' && CATS[breed]) || CAT_FALLBACK[breed] || CAT_FALLBACK.orange;
+    const breed=CATS[c.id]?c.id:c.idx;
+    const def = c.def || CATS[breed] || CATS.orange;
     const bodyC = def.body || '#c98a4a';
     const darkC = def.dark || '#9d6830';
     const eyeC = def.eye || '#e0c86a';
@@ -520,7 +493,7 @@ const RIGCAT = (function(){
 
     /* ---------------- 躯干 ---------------- */
     const body = [];
-    const loft=FORM3.loft,fur=R.colorOf(bodyC),stripe=R.colorOf(darkC);
+    const loft=FORM3.loft,fur=RIG.colorOf(bodyC),stripe=RIG.colorOf(darkC);
     const shade=['r','g','b'].map(k=>clamp(stripe[k]/Math.max(.001,fur[k]),.19,.96));
     const trunk=[
       [-.238,.016,.025,0,.167],[-.227,.053,.058,0,.164],[-.203,.081,.08,0,.161],
@@ -534,7 +507,7 @@ const RIGCAT = (function(){
     // 斑纹随体表和脊柱起伏，腹部柔和过渡到浅毛色。
     const patterned=({tabby:1,orange:.77,fat:.77,kitten:.59})[breed]??.18;
     const bibTint=[.34,.52,.67];
-    const tabby=R.trunk(trunk,32,1,(i,x,y,j)=>{
+    const tabby=RIG.trunk(trunk,32,1,(i,x,y,j)=>{
       const phase=i*2.48+y*1.82+Math.sin(i*.89+x*3)+.8*x;
       const n=clamp((Math.cos(phase)-.22)*1.52,0,1)*clamp(y+.59+.16*Math.sin(x*5+i),0,1);
       const k=patterned*Math.max(n,clamp((y-.69)*2.4,0,.72));
@@ -629,12 +602,12 @@ const RIGCAT = (function(){
       addPart(eyes,sphG(1,16,9),eyeC,s*.031,.054,.119,0,s*.27,s*.15,.016,.013,.011);
       const iris=[];
       addPart(iris,sphG(1,10,7),'#110e0e',0,0,0,0,0,0,.0046,.011,.003);
-      const slit=meshOf(iris,R.matCornea());
+      const slit=meshOf(iris,RIG.matCornea());
       slit.castShadow=false;slit.position.set(s*.031,.054,.129);slit.rotation.y=s*.2;
       headPivot.add(slit);pupils.push(slit);
       addPart(eyes,sphG(.0027,6,4),'#eaf7ef',s*.027,.059,.131);
     }
-    const eyeMesh = meshOf(eyes,R.matCornea());
+    const eyeMesh = meshOf(eyes,RIG.matCornea());
     eyeMesh.castShadow = false;
     eyeMesh.receiveShadow = false;
     headPivot.add(eyeMesh);
@@ -722,7 +695,7 @@ const RIGCAT = (function(){
     pose.add(legMesh);
 
     // 复用顶点缓冲，以截面颜色表现尾环，末梢由圆弧收束。
-    const knots=[],radii=[],bands=[],aCol=R.colorOf(bodyC),bCol=R.colorOf(darkC);
+    const knots=[],radii=[],bands=[],aCol=RIG.colorOf(bodyC),bCol=RIG.colorOf(darkC);
     for(let i=0;i<21;i++){
       knots.push(new V3(0,.19+.014*i,-.212));radii.push(i===20?.0005:i===19?.011:.024-.00048*i);
       const ink=aCol.clone().lerp(bCol,(i>=17||i%5===0||i%5===1)?patterned:0);
@@ -1239,7 +1212,7 @@ const RIGCAT = (function(){
       addPart(parts,boxG(.061,.008,.561),'#ebca89',0,.395,.03);
       addPart(parts,boxG(.143,.085,.012),'#fff4d6',.074,.206,.31);
       for(let i=0;i<6;i++)addPart(parts,boxG(.006+i%3*.003,.044,.006),'#3c2c2b',.025+i*.019,.205,.32);
-      carton=meshOf(parts,R.matBody());carton.name='cat:carton';root.add(carton);
+      carton=meshOf(parts,RIG.matBody());carton.name='cat:carton';root.add(carton);
     }
     function makeFish(){
       const parts=[];
@@ -1257,7 +1230,7 @@ const RIGCAT = (function(){
       addPart(parts,sphG(.043,10,6),'#fff04a',.053,-.011,0);
       addPart(parts,boxG(.045,.013,.041),'#ff8142',.098,-.016,0);
       for(const s of [-1,1])addPart(parts,sphG(.008,6,4),'#281814',.07,-.003,s*.037);
-      duck=meshOf(parts,R.matBody());duck.name='cat:wrong-catch';
+      duck=meshOf(parts,RIG.matBody());duck.name='cat:wrong-catch';
       duck.position.set(0,-.016,.148);headPivot.add(duck);
     }
     function makeSlipper(){
@@ -1269,7 +1242,7 @@ const RIGCAT = (function(){
       addPart(parts,sphG(1,12,7),'#df493a',.078,.026,0,0,0,0,.073,.046,.057);
       addPart(parts,sphG(1,10,6),'#842f32',.016,.025,0,0,0,0,.026,.024,.048);
       addPart(parts,boxG(.019,.013,.113),'#ffe9cf',.041,.063,0,0,0,.35);
-      slipper=meshOf(parts,R.matBody());slipper.name='cat:slipper';
+      slipper=meshOf(parts,RIG.matBody());slipper.name='cat:slipper';
       slipper.position.set(.015,-.045,.165);headPivot.add(slipper);
     }
     function makeSock(){
@@ -1278,7 +1251,7 @@ const RIGCAT = (function(){
       for(const h of [-.011,-.032])addPart(parts,cylG(.032,.032,.011,10),'#da514b',0,h,0);
       addPart(parts,sphG(1,12,7),'#faf3df',-.032,-.109,0,0,0,-.11,.067,.029,.031);
       addPart(parts,sphG(1,10,6),'#507fbf',-.084,-.104,0,0,0,0,.027,.025,.029);
-      sock=meshOf(parts,R.matBody());sock.name='cat:sock';
+      sock=meshOf(parts,RIG.matBody());sock.name='cat:sock';
       sock.position.set(0,-.008,.166);headPivot.add(sock);
     }
     function comicPose(k,ctx,forced,dt){
@@ -1489,13 +1462,12 @@ const RIGCAT = (function(){
         }
 
         let gazeTarget = null;
-        const ratG = (typeof rat !== 'undefined') ? rat : null;
-        if (ratG && !dead && !stun && !slipOn && !slide && state !== 'lured' && !ctx.dead &&
+        if (!dead && !stun && !slipOn && !slide && state !== 'lured' && !ctx.dead &&
             burnK < 0.2 && launchK < 0.2){
-          const dx = num(ratG.x, 0) - num(k.x, 0);
-          const dy = num(ratG.y, 0) - num(k.y, 0);
+          const dx = num(rat.x, 0) - num(k.x, 0);
+          const dy = num(rat.y, 0) - num(k.y, 0);
           const dCells = Math.sqrt(dx * dx + dy * dy) / 40;
-          if (dCells > 0.35 && dCells < 20 && num(ratG.hidden, 0) <= 0){
+          if (dCells > 0.35 && dCells < 20 && num(rat.hidden, 0) <= 0){
             /* 模型局部 +Z 是朝向：世界角 t 对应局部 yaw = ang - t */
             gazeTarget = clamp(-wrapPi(Math.atan2(dy, dx) - num(k.ang, 0)), -1.22, 1.22);
           }
@@ -1648,7 +1620,7 @@ const RIGCAT = (function(){
 
     return makeModel(root, update, {
       preview, playOnce, playing, poseId, actionIds, debugParts, reactInfo,
-      fitTail(){CONTACT3.fitTail(root,spine,knots,radii,hide,tailThickness,.016);},
+      fitTail(fit){fit(root,spine,knots,radii,hide,tailThickness,.016);},
       joints: { headPivot, jawPivot, earMesh, lidMesh, eyeMesh, legMesh, tailMesh, spine }
     });
   }
@@ -1658,5 +1630,5 @@ const RIGCAT = (function(){
     return (mdl && mdl.debugParts) ? mdl.debugParts() : [];
   }
 
-  return { create, CAT_FALLBACK, ACTIONS, debugParts };
+  return { create, ACTIONS, debugParts };
 })();

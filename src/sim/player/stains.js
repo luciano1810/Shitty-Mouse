@@ -1,3 +1,4 @@
+const TRAIL_WIDTH=.62;
 const POOP_MAX = 190;   // 地上同时存在的屎的上限
 // 触顶时批量清理，优先留下正在起作用的污迹。
 function prunePoops(){
@@ -15,7 +16,6 @@ function prunePoops(){
 function createStains({puddleAt,grade,daylight}){
   const exposedCells=new Set(['=','y','c','a','z','g','o','t','w2','pit','x']);
   const rugs=new WeakMap();
-  const trailWidth=.62;
   const duration=seconds=>seconds*CFG.poopDurabilityPct/100;
   // 踩踏按整次结算。零头在本局内累积，避免给每一小滴都向上取整。
   let gripRemainder=0;
@@ -29,7 +29,7 @@ function createStains({puddleAt,grade,daylight}){
     if(!(dx*dx+dy*dy<=(r+extraPx)**2))return false;
     if(p.trail&&!p.pellet){
       const angle=p.trailAngle||0,c=Math.cos(angle),s=Math.sin(angle);
-      if(((dx*c+dy*s)/(r+extraPx))**2+((dy*c-dx*s)/(r*trailWidth+extraPx))**2>1)return false;
+      if(((dx*c+dy*s)/(r+extraPx))**2+((dy*c-dx*s)/(r*TRAIL_WIDTH+extraPx))**2>1)return false;
     }
     return !sameFloorGeometry || lineOfSight(p.x,p.y,actor.x,actor.y);
   }
@@ -137,7 +137,7 @@ function createStains({puddleAt,grade,daylight}){
     }
   }
   function reset(){away.clear();gripRemainder=0;}
-  return {prepare,add,contact,trailWidth,age,park,resume,tick,reset,duration};
+  return {prepare,add,contact,age,park,resume,tick,reset,duration};
 }
 
 function updateMess(dt){

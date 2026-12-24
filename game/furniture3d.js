@@ -1344,7 +1344,7 @@ const F3 = (function(){
   FURN.bike=function(K){
     const b=K.b,yaw=K.alongX?PI/2:0;
     shadowAlong(K,1.84,.505);
-    K.form(A3.bicycle(C.red,b._cur||b.collider,b.ox,b.oz,yaw),0xffffff,0,0,0,'metal',yaw);
+    K.form(RoadModels.bicycle(C.red,CONTACT3.record,b._cur||b.collider,b.ox,b.oz,yaw),0xffffff,0,0,0,'metal',yaw);
   };
 
   FURN.laundrybasket = function(K){

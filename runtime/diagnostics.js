@@ -916,7 +916,7 @@
     const line=roadPoint(CITY3D.roads.find(r=>r.id==='art-core-ns'),72);
     try{
       for(const id of ['rat','hamster','capybara']){
-        const model=A3.createPlayer(id),root=model.group;
+        const model=playerModel(id),root=model.group;
         rat.hero=id;
         const info={id,poses:0,vertices:0,feet:0,coat:0,tail:0,worst:0,case:null};
         for(const turn of [0,Math.PI+.44]){
@@ -928,7 +928,7 @@
             root.rotation.set(0,Math.PI/2-ang,0);
             model.update(pose,.023);
             CONTACT3.fitStreet(root,model.feet);
-            model.fitTail?.();
+            model.fitTail?.(CONTACT3.fitTail);
             const m=streetClearance(root);
             info.poses++;info.vertices+=m.count;
             info.feet=Math.max(info.feet,m.worst);

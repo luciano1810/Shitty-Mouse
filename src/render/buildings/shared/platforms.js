@@ -3,7 +3,7 @@ function buildStationPlatforms(env,serviceInfo){
   const {city,root,pt,box,segment,post,panel,railContact,captureStation}=env;
   const {marina,bayCab,board,pendingPiers,onStationBearingBroken,stationFault,stairPoint,
     pos,ink,service,ready,number,routeTitle,lineNames,stationCode}=serviceInfo;
-  const {parts,buildTerminalLink}=serviceInfo;
+  const {parts,buildTerminalLink,localSpace}=serviceInfo;
   const {stops,lines,hubOf,lineOf,levelFor}=city.stationIndex;
   const {islandSeats,platformY,start,end,stairV,stringer,beamWidth}=RailSection.station;
   const {spacing}=RailSection.profile;
@@ -66,8 +66,8 @@ function buildStationPlatforms(env,serviceInfo){
     const approach=(u,side,pad)=>side===st.side && link.cut(u-pad,u+pad);
     st.hallLeft=left;
     // 各层独立的局部接触面，纵向是沿轨道里程，横向是站台偏移。
-    const hall=st.hallSpace=CONTACT3.localSpace();
-    const platform=st.platformSpace=CONTACT3.localSpace();
+    const hall=st.hallSpace=localSpace();
+    const platform=st.platformSpace=localSpace();
     if(attached)st.terminalLink=buildTerminalLink(root,platform,p0,p0.y+platformY);
     const floorCut=attached?7.83-hallEdge:0,capCut=attached?8.325-hallEdge:0;
     if(attached)hall.box((left+start)/2,hallEdge-.13,start-left,.14,0,1.16);

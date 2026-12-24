@@ -1,7 +1,7 @@
 /* =========================================================
    火 / 爆炸 / 天气 / 屋檐
    ---------------------------------------------------------
-   这里只写模拟层字段，姿态交给 game/rig-human.js：
+   这里只写模拟层字段，姿态交给 src/render/rigs/human.js：
      · onFire / burning / burnT / burnDur / charred / burnedOut
      · launched = { vx, vy, vz, z, spin, rot, bounces, power, fatal }
      · wet / snow / umb / umbFlipped / shiver / cover / squint / windLean

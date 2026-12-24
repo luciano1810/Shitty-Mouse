@@ -1,11 +1,4 @@
-/* =========================================================
-   rigkit —— 角色绑骨/烘焙小工具（老鼠、猫、人共用）
-   ---------------------------------------------------------
-   从 actors3d.js 抽出的公共部分：几何缓存、按颜色烘焙、材质、阴影、
-   摆姿态用的缓动。各 rig 文件直接用 RIG.xxx，不要在别处再抄一份。
-
-   约定：1 单位 = 1 格 = 40px；模型默认面朝 +Z；脚底 y = 0。
-   ========================================================= */
+// 骨架、关节动画与材质缓存。局部 +Z 为前方，脚底 y=0。
 const RIG = (function(){
 
   const V3 = THREE.Vector3;
@@ -15,15 +8,14 @@ const RIG = (function(){
 
   /* ---------------- 小工具 ---------------- */
 
-  function clamp(v, a, b){ return v < a ? a : (v > b ? b : v); }
+  const {clamp}=CityMath;
   function num(v, d){ return (typeof v === 'number' && isFinite(v)) ? v : d; }
   function hexOf(c, fallback){
     if (c === undefined || c === null || c === '') return fallback;
     return c;
   }
   function colorOf(c, fallback){
-    try { return new THREE.Color(hexOf(c, fallback)).convertSRGBToLinear(); }
-    catch (e){ return new THREE.Color(fallback).convertSRGBToLinear(); }
+    return new THREE.Color(hexOf(c, fallback)).convertSRGBToLinear();
   }
 
   /* 几何缓存：同名同尺寸只建一次，烘焙时再克隆 */
@@ -246,15 +238,6 @@ const RIG = (function(){
     }
     return MATS.glow;
   }
-  function matSteam(){
-    if (!MATS.steam){
-      MATS.steam = new THREE.MeshBasicMaterial({
-        color: 0xd8d2c4, transparent: true, opacity: .16, depthWrite: false
-      });
-      MATS.steam.__keep = true;
-    }
-    return MATS.steam;
-  }
 
   /* 实体销毁：只销毁自己的几何与精灵材质，共享材质留着 */
   function disposeModel(group){
@@ -263,18 +246,12 @@ const RIG = (function(){
   }
 
   function makeModel(group, update, extra){
-    const mdl = { group, update: update || function(){}, dispose(){ disposeModel(group); } };
-    if (extra) for (const k in extra) mdl[k] = extra[k];
-    return mdl;
+    return {group,update,dispose(){disposeModel(group);},...extra};
   }
 
   /* 颜色乘系数：给同一块布料做明暗 */
   function shadeHex(hex, k){
-    try {
-      const c = new THREE.Color(hex);
-      c.multiplyScalar(k);
-      return '#' + c.getHexString();
-    } catch (e){ return hex; }
+    return '#' + new THREE.Color(hex).multiplyScalar(k).getHexString();
   }
 
   /* ---------------- 动作层公用小工具 ---------------- */
@@ -297,27 +274,6 @@ const RIG = (function(){
     let s = (seed | 0) || 1;
     s ^= s << 13; s ^= s >>> 17; s ^= s << 5;
     return ((s >>> 0) % 100000) / 100000;
-  }
-
-  /* 待机小动作调度器：每隔 gap 秒挑一个动作，返回当前动作与进度 */
-  function idleScheduler(seed, gaps){
-    let t = rand(seed) * 3;
-    let cur = null, curT = 0, curDur = 0, next = 0.6 + rand(seed + 7) * 1.6;
-    return {
-      update(dt, actions){
-        t += dt; curT += dt;
-        if (cur && curT >= curDur){ cur = null; next = gaps[0] + rand((seed + (t * 97)) | 0) * (gaps[1] - gaps[0]); }
-        if (!cur){
-          next -= dt;
-          if (next <= 0 && actions && actions.length){
-            cur = actions[(rand((seed + (t * 131)) | 0) * actions.length) | 0];
-            curT = 0; curDur = cur.dur || 1.2;
-          }
-        }
-        return { name: cur ? cur.id : null, k: cur ? clamp(curT / curDur, 0, 1) : 0, t: curT };
-      },
-      reset(){ cur = null; curT = 0; next = 0.8; }
-    };
   }
 
   /* 眨眼：返回 0..1 的眼皮闭合量 */
@@ -402,9 +358,9 @@ const RIG = (function(){
     V3, Q4, M4, TAU3, clamp, num, hexOf, colorOf, cachedGeo,
     boxG, sphG, sphCapG, cylG, coneG, torusG, trunk, matCornea,
     addPart, addSeg, bake, meshOf, skinOf,
-    matBody, matSkin, matFur, matCloth, matMetal, matGloss, matGlow, matSteam,
+    matBody, matSkin, matFur, matCloth, matMetal, matGloss, matGlow,
     disposeModel, makeModel, shadeHex,
-    damp, pulse, rand, idleScheduler, blink,
+    damp, pulse, rand, blink,
     wrapPi, lag1, motionMeter
   };
 })();

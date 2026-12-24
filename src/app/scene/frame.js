@@ -151,7 +151,7 @@ const G3 = (function(){
         CONTACT3.fitStreet(ratModel.group,ratModel.feet);
       }
       Capture.landing(dt,ratModel.group);
-      ratModel.fitTail?.();
+      ratModel.fitTail?.(CONTACT3.fitTail);
       const depth=Burrow.depth();
       ratModel.group.position.y-=depth*(HERO3.active.body.height+.085);
       if(depth>=.999)ratModel.group.visible=false;
@@ -187,7 +187,7 @@ const G3 = (function(){
       const gy=G.inBuilding?CITYGAME.floorBaseY():CITYGAME.groundYAt(rat.x,rat.y);
       const y = rat.deck ? rat.deck.y : gy;
       ratModel.group.position.set(w3x(rat.x), rat.jetLift || (y + (rat.prankLift || 0) + (rat.jumpY || 0)), w3z(rat.y));
-      ratModel.fitTail?.();
+      ratModel.fitTail?.(CONTACT3.fitTail);
     }
     profile?.mark('r.citygame');
 

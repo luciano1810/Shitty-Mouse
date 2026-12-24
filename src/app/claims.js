@@ -10,7 +10,7 @@ const Claims=(()=>{
     PursuitRegions.record(p,amount,at,indirect,key);
     p.loss += amount;
     CITY_NEWS.claim(key,kind,amount,label,at);
-    presentClaim(key,kind,amount,at);
+    presentClaim(key,kind,amount,at,C3.kick);
     Evidence.record(key,kind,amount,source,at,indirect,asset);
     Ledger.recent(p,amount,label,indirect,Evidence.live()?.[1]||1,G.t,G.livedTime);
     return amount;

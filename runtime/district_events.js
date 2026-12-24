@@ -511,7 +511,7 @@ const DistrictPlay=Encounters.register({
     g.name='区域奇遇 · 潮湾直播车';
     const van=new THREE.Group();
     van.name='潮湾直播车车身';
-    const base=A3.vehicleMesh('van','#f2f6fa',{len:4.05,wid:1.72});
+    const base=RoadModels.vehicleMesh('van','#f2f6fa',{len:4.05,wid:1.72});
     base.position.z=-.72;
     van.add(base);
     const rig=[],glow=[];
@@ -522,7 +522,7 @@ const DistrictPlay=Encounters.register({
     RIG.addPart(rig,RIG.sphCapG(.52,18,8,1.05),'#d4dde6',0,2.45,-1.15,-2.35,0,0);
     RIG.addPart(rig,RIG.cylG(.04,.04,.24,8),'#28303a',0,2.38,-1.02,.7,0,0);
     RIG.addPart(glow,RIG.cylG(.05,.05,.09,8),'#ff3428',0,2.44,-.92);
-    van.add(new THREE.Mesh(A3.bakeTrim(rig),A3.vehicleFinish()),new THREE.Mesh(RIG.bake(glow),RIG.matGlow()));
+    van.add(new THREE.Mesh(RoadModels.bakeTrim(rig),RoadModels.vehicleFinish()),new THREE.Mesh(RIG.bake(glow),RIG.matGlow()));
     const cam=makeModel('直播摄像机',(box,cyl)=>{
       cyl(0x232830,0,.58,0,.04,1.15);
       box(0x252d38,0,1.24,0,.28,.24,.48);

@@ -129,7 +129,7 @@ const Commute=(()=>{
     if(!bikes){
       bikes=new THREE.Group();group.add(bikes);
       for(let i=0;i<5;i++){
-        const mesh=new THREE.Mesh(A3.bicycle(i%2?'#19ada8':'#ffc233',null,0,0),RIG.matMetal());
+        const mesh=new THREE.Mesh(RoadModels.bicycle(i%2?'#19ada8':'#ffc233'),RIG.matMetal());
         mesh.position.x=(i-2)*.39;mesh.castShadow=mesh.receiveShadow=true;bikes.add(mesh);
       }
     }

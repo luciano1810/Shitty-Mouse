@@ -186,7 +186,7 @@
   dribble();
   const droppedDrip=G.poops[0];
   assert.ok(droppedDrip&&droppedDrip.drip===1&&droppedDrip.moving);
-  const dripModel=A3.createPoop(droppedDrip);
+  const dripModel=StainModel.createPoop(droppedDrip);
   assert.ok(dripModel.group.children.length>=2,'drip should include base mesh and wet gloss sheen');
   dripModel.update(droppedDrip,.016);
   droppedDrip.fresh=.2;dripModel.update(droppedDrip,.016);

@@ -11,7 +11,7 @@ const BridgeCatModels={
     for(const c of cats){
       if(c.dead || G.inBuilding || G.floor){if(c.transitModel)c.transitModel.group.visible=false;continue;}
       if(!c.transitModel){
-        c.transitModel=A3.createCat(c);
+        c.transitModel=RIGCAT.create(c);
         R3.add(c.transitModel.group);
       }
       const m=c.transitModel,g=m.group;

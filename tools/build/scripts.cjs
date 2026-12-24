@@ -40,7 +40,9 @@ function validate(m) {
     core: ['core'],
     sim: ['core','sim'],
     worldgen: ['core','sim','worldgen'],
-    audio: ['core','sim','audio']
+    audio: ['core','sim','audio'],
+    render: ['core','sim','worldgen','render'],
+    content: ['core','sim','worldgen','render','audio','content']
   };
   // Check deferred references as well as initializers, including typeof probes.
   for (const r of records) {
@@ -49,6 +51,7 @@ function validate(m) {
     for (const name of [...r.deps,...r.runtime,...r.optional]) {
       if (name==='module' || r.path===m.bootstrap && name==='__canvas') continue;
       const dep=providers.get(name)?.path;
+      if (name==='THREE' && dep?.endsWith('/three.min.js') && layers[layer[1]].includes('render')) continue;
       requireOk(layers[layer[1]].some(dir=>dep?.startsWith('src/'+dir+'/')),
         'Forbidden layer dependency '+r.path+' -> '+name+' ('+(dep||'external')+')');
     }

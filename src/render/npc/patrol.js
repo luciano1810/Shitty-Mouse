@@ -1,5 +1,5 @@
 /* 巡逻队。根节点在地面，+Z 为朝向。探照灯和扑击圈只跟随本次预警锁定的地点。 */
-const PATROL_ART=(function(){
+const patrolModel=(function(){
   'use strict';
   const {V3,Q4,TAU3,clamp,num,damp,addPart,addSeg,boxG,cylG,torusG,sphG,
     meshOf,skinOf,matBody,matFur,matGlow,matMetal,makeModel}=RIG;
@@ -37,7 +37,7 @@ const PATROL_ART=(function(){
 
   // 与警犬背心、无人机外壳共用配色。盾徽、肩部反光带随原有行人骨架活动。
   function police(root,u){
-    const human=A3.createHuman({seed:u.seed,top:'uniform',hatKind:'guardcap',hat:navy,
+    const human=RIGHUMAN.create({seed:u.seed,top:'uniform',hatKind:'guardcap',hat:navy,
       shirt:'#315f99',pants:'#20375c',shoe:'#202636',hairStyle:'buzz',hair:'#272334'});
     root.add(human.group);
     const {upper,head,left,right,leftElbow,rightElbow,legs}=human.joints;
@@ -325,11 +325,11 @@ const PATROL_ART=(function(){
     return {update,height:3.5};
   }
 
-  function create(u){
+  function create(u,warning){
     const group=new THREE.Group(),fan=u.role==='police',air=u.role==='drone';
     group.name='pursuit-'+u.role;
     const model=air?drone(group):fan?police(group,u):dog(group);
-    const mark=PURSUIT_ART.warning(u.role),target=new V3();
+    const mark=warning(u.role),target=new V3();
     const arrow=[];
     addPart(arrow,cylG(.097,0,.125,4),'#ff5542',0,0,0,0,pi/4);
     addPart(arrow,cylG(.096,.096,.021,4),'#ffe1a8',0,.071,0,0,pi/4);
@@ -364,5 +364,5 @@ const PATROL_ART=(function(){
     }
     return makeModel(group,update,{holdPoint:model.holdPoint});
   }
-  return {create};
+  return create;
 })();

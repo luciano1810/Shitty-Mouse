@@ -409,7 +409,7 @@ function TIDE_PLANT_ART(root,p){
   Object.assign(dutyNpc.look,{top:'uniform',shirt:'#215368',pants:'#182c3a',hatKind:'guardcap',
     hat:'#e8a82e',hatColor:'#e8a82e',hasUmb:false,prop:'none',pattern:'solid',phone:false,scale:1});
   dutyNpc.look.sig=npcLookKey(dutyNpc.look);
-  const officer=RIGHUMAN.createHuman(dutyNpc.look);
+  const officer=RIGHUMAN.create(dutyNpc.look);
   const duty=branch(campus,'白帆核电站 · 值班员');
   duty.add(officer.group);
   const dutyShadow=new Kit(duty,0);

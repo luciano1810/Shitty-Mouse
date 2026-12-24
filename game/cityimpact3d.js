@@ -131,8 +131,8 @@ const CITYIMPACT=(function(){
       if(src===mesh.paintMesh)obj.setColorAt(0,new THREE.Color(car.colorHex));
       group.add(obj);
     }
-    const wheels=new THREE.InstancedMesh(A3.roadWheel(),A3.vehicleFinish(),mesh.wheel.axles.length*2);
-    A3.writeWheels(wheels,mesh.wheel,0,car.wheelRoll||0);
+    const wheels=new THREE.InstancedMesh(RoadModels.roadWheel(),RoadModels.vehicleFinish(),mesh.wheel.axles.length*2);
+    RoadModels.writeWheels(wheels,mesh.wheel,0,car.wheelRoll||0);
     wheels.frustumCulled=false;
     group.add(wheels);
     group.scale.setScalar(car.scale);root.add(group);

@@ -1920,7 +1920,7 @@ const BAYRAIL = (function(){
     for(const hub of hubs.values())cabins.set(hub.id,StationEntryModel.build(hub,env,onEntryBearingBroken));
     buildBayCab(env);
     makeTrains(trainCarModel(env));
-    buildStationPlatforms(env,{stationInterior:TIDE_MARINA_STATION.stationInterior,parts:CITYPARTS,buildTerminalLink:TIDE_STATION_LINK.build,marina,bayCab,board,pendingPiers,onStationBearingBroken,
+    buildStationPlatforms(env,{localSpace:CONTACT3.localSpace,stationInterior:TIDE_MARINA_STATION.stationInterior,parts:CITYPARTS,buildTerminalLink:TIDE_STATION_LINK.build,marina,bayCab,board,pendingPiers,onStationBearingBroken,
       stationFault:BAYTRACK.stationFault,stairPoint,pos,ink,service,ready,number,routeTitle,lineNames,stationCode});
     update(0,{player:{x:0,z:0},paused:true});
   }

@@ -261,11 +261,11 @@ function wreckView(layer,vehicleModel,surface){
   function wreckGeometry(w){
     const kind=w.kind;
     const model=w.model||vehicleModel(kind);
-    const key=model?.paintMesh||A3.fleet[kind]?kind:kind==='flatbed'?'truck':'sedan';
+    const key=model?.paintMesh||RoadFleet.fleet[kind]?kind:kind==='flatbed'?'truck':'sedan';
     let batch=wreckBatches.get(key);
     if(!batch){
       const geo=model?.paintMesh ? {paint:model.paintMesh.geometry,trim:model.trimMesh.geometry,len:model.len,wid:model.wid}
-        : A3.carGeometry(key,A3.fleet[key].len,A3.fleet[key].wid,true);
+        : RoadModels.carGeometry(key,RoadFleet.fleet[key].len,RoadFleet.fleet[key].wid,true);
       batch={key,geo,pairs:[],count:0};
       wreckBatches.set(key,batch);
     }

@@ -34,12 +34,12 @@
   }
 
   const sedanMesh={
-    len:A3.fleet.sedan.len,
-    wid:A3.fleet.sedan.wid,
-    roof:A3.carHeight('sedan',A3.fleet.sedan.wid),
-    wheel:{axles:[-A3.fleet.sedan.len*.307,A3.fleet.sedan.len*.309],
-      R:A3.fleet.sedan.wid*.171,tire:A3.fleet.sedan.wid*.119,
-      track:A3.fleet.sedan.wid*.5-A3.fleet.sedan.wid*.119*.552}
+    len:RoadFleet.fleet.sedan.len,
+    wid:RoadFleet.fleet.sedan.wid,
+    roof:RoadFleet.carHeight('sedan',RoadFleet.fleet.sedan.wid),
+    wheel:{axles:[-RoadFleet.fleet.sedan.len*.307,RoadFleet.fleet.sedan.len*.309],
+      R:RoadFleet.fleet.sedan.wid*.171,tire:RoadFleet.fleet.sedan.wid*.119,
+      track:RoadFleet.fleet.sedan.wid*.5-RoadFleet.fleet.sedan.wid*.119*.552}
   };
   function makeTrafficCar(x,z,speed,yaw=0,type='sedan'){
     return {active:true,type,x,y:0,z,yaw,speed,cruise:Math.max(speed,7),scale:1,grace:0,highway:false,effect:null,color:new THREE.Color(0x888888)};
@@ -492,9 +492,9 @@
         rat.x=(baseX+14)*TILE; rat.y=baseZ*TILE; // 远离爆炸半径避免主角被炸死中断局内模拟
         Response3.reset();
         const mesh={
-          len:(A3.fleet[vType]?.len)||4.2,
-          wid:(A3.fleet[vType]?.wid)||1.35,
-          roof:A3.carHeight(vType,(A3.fleet[vType]?.wid)||1.35),
+          len:(RoadFleet.fleet[vType]?.len)||4.2,
+          wid:(RoadFleet.fleet[vType]?.wid)||1.35,
+          roof:RoadFleet.carHeight(vType,(RoadFleet.fleet[vType]?.wid)||1.35),
           wheel:sedanMesh.wheel
         };
         const c=makeTrafficCar(baseX,baseZ,6.5,0,vType);
@@ -520,7 +520,7 @@
         resetState();
         Response3.reset();
         rat.x=(baseX+18)*TILE;
-        const mesh=A3.fleet[kind]||{len:5.15,wid:1.08};
+        const mesh=RoadFleet.fleet[kind]||{len:5.15,wid:1.08};
         const car=makeTrafficCar(baseX,baseZ,6,0,kind);
         activeTraffic=[{car,mesh}];
         TrafficContact.crashTraffic(car,mesh,true,'boom');

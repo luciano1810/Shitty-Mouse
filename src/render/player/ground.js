@@ -175,7 +175,7 @@ function playerGroundContact(world,body){
     }
     const radius=body.reach+extra;
     if(G.inBuilding)edge=max(edge,world.floorY()+
-      TerminalTreads.peak(activePlan,p.x-activePlan.x0,p.z-activePlan.y0,radius));
+      world.roomPeak(p.x,p.z,radius));
     else if(floating)edge=max(edge,world.shipCeiling(p.x,p.z,radius));
     else{
       edge=max(edge,world.walkCeiling(p.x,p.z,radius,deck)??-Infinity);

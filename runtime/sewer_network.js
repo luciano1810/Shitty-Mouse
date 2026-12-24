@@ -709,7 +709,7 @@ const TideSewer = (() => {
 
     // 与玩家共用角色造型和动画，伙伴不参与玩家输入与碰撞。
     for (const b of sewerBuddies) {
-      b.model = A3.createPlayer(b.hero.id);
+      b.model = playerModel(b.hero.id);
       const group = b.model.group;
       group.name = 'sewerBuddy:' + b.hero.id;
       group.position.set(b.lx, .08, b.lz);

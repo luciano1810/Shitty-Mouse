@@ -133,7 +133,7 @@ Tide.checkGround=({move,frame,check,samples})=>{
     try{
       for(const id of ['rat','hamster','capybara']){
         rat.hero=id;
-        const model=A3.createPlayer(id),root=model.group,log=results[id]={};
+        const model=playerModel(id),root=model.group,log=results[id]={};
         try{
           for(const [x,z,heading,at,label] of paths){
             const s=log[label]=stat();
@@ -144,7 +144,7 @@ Tide.checkGround=({move,frame,check,samples})=>{
                 root.position.set(u,street(u,v),v);
                 root.rotation.set(0,Math.PI/2-ang,0);
                 model.update({x:u*TILE,y:v*TILE,vx:dx*87,vy:dz*87,ang},.021);
-                CONTACT3.fitStreet(root,model.feet);model.fitTail?.();
+                CONTACT3.fitStreet(root,model.feet);model.fitTail?.(CONTACT3.fitTail);
                 assess(root,at,s);
               }
             }

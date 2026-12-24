@@ -837,7 +837,7 @@ const P3 = (function(){
     const L=Math.min(4.39,K.L-(K.L>=4 ? .35:.105)),W=Math.min(1.82,K.S-.105,L/2.26);
     const yaw=K.alongX?PI/2:0,key=L+'|'+W;
     let car=parkedTemplates.get(key);
-    if(!car){car=A3.carGeometry('sedan',L,W);parkedTemplates.set(key,car);}
+    if(!car){car=RoadModels.carGeometry('sedan',L,W);parkedTemplates.set(key,car);}
     const palette=[0x8a8a90,0x4f6274,0x7a6a58,0x5a6a58,0x7a4a44,0x3f4652];
     const paint=K.o.color||palette[Math.floor(K.r()*palette.length)];
     K.form(car.paint,paint,0,0,0,'metal',yaw);

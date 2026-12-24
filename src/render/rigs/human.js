@@ -1,33 +1,16 @@
-/* =========================================================
-   RIGHUMAN —— 人 / 主人：1.72 高，肤色衣服头发帽子眼镜围裙挎包
-   ---------------------------------------------------------
-   只摆姿态，不写模拟数据；group 的位置与 rotation.y 由 game3d 负责。
-
-   足底按行程接地，膝盖由两段腿长反解。手、手持物和前臂一起绕肘关节转动。
-     · 眼皮：每只眼前面一片肤色薄片，眨眼时从上往下盖住眼球；
-     · 下颌：嘴和下巴单独一个转轴，喊叫/打哈欠/说话时能张开；
-     · 手指：右手掌前端三根短指 + 一根拇指单独成网格，握手机/手电/拖把时收拢；
-     · 肩：两臂的 pivot 可以整体上顶，做耸肩。
-
-   动作层的写法：每帧先把「基础姿态」（走路摆臂、发怒、逃跑、躺下…）
-   算进一个复用对象 P，再把当前动作叠加成同一套通道，最后每个关节
-   用 RIG.damp 逼近目标值——这样切动作、切状态都不会瞬跳。
-   ========================================================= */
+// 人物与住户共用关节。按行程解算腿部，手和道具随前臂转动。
 const RIGHUMAN = (function(){
-  const R = RIG;
-  const { V3, Q4, M4, TAU3, clamp, num, hexOf, colorOf, cachedGeo,
-          boxG, sphG, sphCapG, cylG, coneG, torusG,
-          addPart, addSeg, bake, meshOf, skinOf,
-          matBody, matCloth, matMetal, matGloss, matGlow, matSteam,
-          makeModel, shadeHex, damp, pulse, rand, idleScheduler, blink,
-          lag1, wrapPi } = R;
+  const {
+    V3, Q4, TAU3, clamp, num, hexOf, boxG, sphG, sphCapG,
+    cylG, coneG, torusG, addPart, addSeg, meshOf, skinOf, matCloth, matMetal,
+    matGlow, makeModel, shadeHex, damp, rand, blink, lag1, wrapPi
+  }=RIG;
 
 
   /* =========================================================
      人：1.72 高；肤色 / 衣服 / 头发 / 帽子 / 眼镜 / 围裙 / 挎包
      ========================================================= */
 
-  const SKIN_TONES = ['#ebbFA0', '#dbae8e', '#c79a76', '#f2cfb4', '#ad825e'];
   const OWNER_SHIRTS = ['#4b72ad', '#85589e', '#4b8f63', '#c97848', '#3c7a8c'];
 
   function ownerLook(o){
@@ -860,7 +843,6 @@ const RIGHUMAN = (function(){
       shadeHex(shirt,.76),0,0,.003);
 
     /* ---- 12 类上衣的辨识特征 ---- */
-    const darkShirt = shadeHex(shirt, 0.80);
     const lightShirt = shadeHex(shirt, 1.16);
 
     if (topKind === 'suit'){
@@ -2911,8 +2893,8 @@ const RIGHUMAN = (function(){
 
       /* ---- 距离 LOD：远处的小部件不画（draw call 留给近处） ----
          手指/下颌/影子/手持道具/积雪/伞在 7–24 格之外基本只有几个像素。 */
-      const rxp = (typeof rat !== 'undefined' && rat) ? num(rat.x, 0) : num(a.x, 0);
-      const ryp = (typeof rat !== 'undefined' && rat) ? num(rat.y, 0) : num(a.y, 0);
+      const rxp = num(rat.x, 0);
+      const ryp = num(rat.y, 0);
       const dTile = Math.hypot(num(a.x, 0) - rxp, num(a.y, 0) - ryp) / 40;
       if (handPivot) handPivot.visible = dTile < 7 || P.grip1 > 0.05;
       if (jawMesh) jawMesh.visible = dTile < 10 || P.jaw > 0.05;
@@ -3013,10 +2995,8 @@ const RIGHUMAN = (function(){
     return makeModel(b.root, function(ow, dt){ b.update(ow, dt, true); }, b.api);
   }
 
-  const createHuman = create;
-
   return {
-    create, createHuman, createOwner, buildHuman, ownerLook, gaitPose,
+    create, createOwner, gaitPose,
     ACTIONS,
     actionIds(ownerOnly){
       const out = [];

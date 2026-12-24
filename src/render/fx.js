@@ -1278,7 +1278,7 @@ const FX3 = (function(){
       const yaw=carYaw(c);
       const fdx=Math.sin(yaw),fdz=Math.cos(yaw);
       const lx = -fdz, lz = fdx;   // 侧向
-      const mount=A3.carMount(c);
+      const mount=c.mount;
       if(!mount||c.launched)continue;
       const {nose:half,side:offset,y}=mount;
       const baseY=(c.deckY||0)+y;

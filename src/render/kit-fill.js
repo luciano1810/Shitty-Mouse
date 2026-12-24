@@ -257,7 +257,7 @@ const FILLKIT = (function () {
   };
   /** 斜坡：沿 +x 抬升的楔形（滑板场/台阶用） */
   api.ramp = function (x0, z0, x1, z1, y0, h) {
-    const w = Math.max(0.02, x1 - x0), d = Math.max(0.02, z1 - z0), hh = Math.max(0.02, h);
+    const hh = Math.max(0.02, h);
     const g = new THREE.BufferGeometry();
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     const xa = x0 - cx, xb = x1 - cx, za = z0 - cz, zb = z1 - cz;

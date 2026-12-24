@@ -287,7 +287,7 @@ const WorldEncounters=Encounters.register({
     if(truck.userData.wheelMesh)truck.userData.wheelMesh.visible=false;
     const wheels=[];
     const wSpec=truck.userData.wheel;
-    const wheelGeo=A3.roadWheel(true),wheelMat=A3.vehicleFinish();
+    const wheelGeo=RoadModels.roadWheel(true),wheelMat=RoadModels.vehicleFinish();
     for(const wz of wSpec.axles){
       for(const s of [-1,1]){
         const w=new THREE.Mesh(wheelGeo,wheelMat);
@@ -302,7 +302,7 @@ const WorldEncounters=Encounters.register({
     RIG.addPart(bTrim,RIG.cylG(.15,.17,.06,12),'#262c34',0,0,0);
     RIG.addPart(bGlow,RIG.cylG(.11,.13,.16,12),'#ffb422',0,.11,0);
     RIG.addPart(bGlow,RIG.boxG(.06,.11,.18),'#fff2b2',0,.11,.05);
-    beacon.add(new THREE.Mesh(A3.bakeTrim(bTrim),A3.vehicleFinish()),new THREE.Mesh(RIG.bake(bGlow),RIG.matGlow()));
+    beacon.add(new THREE.Mesh(RoadModels.bakeTrim(bTrim),RoadModels.vehicleFinish()),new THREE.Mesh(RIG.bake(bGlow),RIG.matGlow()));
     beacon.position.set(0,(truck.userData.roof||1.92)+.18,1.42);
     const spray=new THREE.Group();
     const mistMat=new THREE.MeshBasicMaterial({color:0x8be4ff,transparent:true,opacity:.38,side:THREE.DoubleSide,depthWrite:false});

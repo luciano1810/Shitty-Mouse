@@ -37,10 +37,10 @@
   for(const id of ['banana','durian','soda','rainbow','ice']){
     seed(id);
     assert.ok([...PANTRY.coffee,...PANTRY.fridge].includes(id));
-    valid(A3.createFood(id));
+    valid(FoodModel.createFood(id));
     const before=G.total;
     assert.ok(doPoop(0));
-    const p=G.poops[0],m=A3.createPoop(p);
+    const p=G.poops[0],m=StainModel.createPoop(p);
     assert.equal(p.type,id);assert.equal(G.total,before+1);
     m.update(p,step);valid(m.group);
     const r=p.r;
@@ -72,7 +72,7 @@
   assert.equal(G.pursuit.ledger.poops.count,5);
   for(const hero of ['rat','hamster','capybara']){
     seed('chili',hero);
-    const rig=A3.createPlayer(hero);
+    const rig=playerModel(hero,PlayerAnimation);
     eatIngredient('chili',20);rat.gut=CFG.gutMax;
     for(const speed of [175,0]){
       rat.vx=speed;tick();rig.update(rat,step);valid(rig.group);
@@ -104,7 +104,7 @@
   for(let i=0;i<55;i++)tick();
   assert.equal(guest.bubble?.txt,'我的外卖？');
   G.npcs=[];G.cars=[];
-  const cab={kind:'taxi',dir:0,speed:180,w:T*A3.fleet.taxi.len,h:T*A3.fleet.taxi.wid};
+  const cab={kind:'taxi',dir:0,speed:180,w:T*RoadFleet.fleet.taxi.len,h:T*RoadFleet.fleet.taxi.wid};
   G.cars=[cab];
   outer: for(const [first] of CITY.roadsY){
     cab.y=laneY(first,1);

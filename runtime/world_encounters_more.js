@@ -27,7 +27,7 @@ const WorldEncountersMore=(()=>{
       RIG.addPart(kit,FORM3.bevel(.84,.05,.20,.01),'#242b33',0,1.71,.92);
       RIG.addPart(glow,FORM3.bevel(.34,.11,.16,.02),'#288cff',-.22,1.79,.92);
       RIG.addPart(glow,FORM3.bevel(.34,.11,.16,.02),'#ff3228',.22,1.79,.92);
-      van.add(new THREE.Mesh(A3.bakeTrim(kit),A3.vehicleFinish()),new THREE.Mesh(RIG.bake(glow),RIG.matGlow()));
+      van.add(new THREE.Mesh(RoadModels.bakeTrim(kit),RoadModels.vehicleFinish()),new THREE.Mesh(RIG.bake(glow),RIG.matGlow()));
       const flyers=makeModel('车尾贷款小广告墙',(box)=>{
         for(let i=-2;i<=2;i++)box(i%2?0xffe159:0xff7896,i*.26,.92,-1.89,.22,.32,.03);
       });
@@ -43,7 +43,7 @@ const WorldEncountersMore=(()=>{
       van.add(StreetModels.vehicle('pickup','#1e3758',RoadFleet.variants.cheque));
       const trim=[];
       for(const s of [-1,1])RIG.addPart(trim,RIG.boxG(.03,.10,3.6),'#e0ae38',s*.83,.72,-.04);
-      van.add(new THREE.Mesh(A3.bakeTrim(trim),A3.vehicleFinish()));
+      van.add(new THREE.Mesh(RoadModels.bakeTrim(trim),RoadModels.vehicleFinish()));
       const check=makeModel('两米巨型泡沫支票',(box)=>{
         box(0xd9a834,0,1.78,-.88,.18,1.42,2.82); // 金色支票外框
         box(0xfcf6e3,0,1.78,-.88,.19,1.32,2.70);
@@ -92,7 +92,7 @@ const WorldEncountersMore=(()=>{
       }
       RIG.addPart(trim,RIG.cylG(.13,.15,.06,12),'#252c34',0,1.80,.44);
       RIG.addPart(lights,RIG.cylG(.10,.11,.15,12),'#ffae24',0,1.90,.44);
-      const wMesh=new THREE.InstancedMesh(A3.roadWheel(true),A3.vehicleFinish(),4);
+      const wMesh=new THREE.InstancedMesh(RoadModels.roadWheel(true),RoadModels.vehicleFinish(),4);
       const wm=new THREE.Matrix4(),ws=new THREE.Vector3(.18,.26,.26);
       let wi=0;
       for(const wz of [.54,-.58])for(const s of [-1,1]){
@@ -100,7 +100,7 @@ const WorldEncountersMore=(()=>{
         wMesh.setMatrixAt(wi++,wm);
       }
       wMesh.instanceMatrix.needsUpdate=true;
-      body.add(RIG.meshOf(paint,RIG.matGloss()),new THREE.Mesh(A3.bakeTrim(trim,glass),A3.vehicleFinish()),
+      body.add(RIG.meshOf(paint,RIG.matGloss()),new THREE.Mesh(RoadModels.bakeTrim(trim,glass),RoadModels.vehicleFinish()),
         new THREE.Mesh(RIG.bake(lights),RIG.matGlow()),wMesh);
       const sign=makeModel('行政区分界牌',(box,cyl)=>{
         cyl(0x4f5a66,1.45,.85,0,.05,1.7);

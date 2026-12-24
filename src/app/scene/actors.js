@@ -1,4 +1,9 @@
 // 世界切换时只换挂载列表。角色的状态、车辆座位和车厢局部坐标始终归模拟对象。
+const PlayerAnimation={
+  clearance:(x,z)=>CONTACT3.clearance(x,z),
+  resting:()=>BAYRAIL.resting(),
+  pose:(...args)=>Comedy.pose(...args)
+};
 const ActorModels=(()=>{
   const api={};
   const itemLift=new Map();
@@ -27,7 +32,7 @@ const ActorModels=(()=>{
     return g ? { y: +g.position.y.toFixed(3), rx: +g.rotation.x.toFixed(3), rz: +g.rotation.z.toFixed(3) } : null;
   };
   function replacePlayer(hero){
-    const next=A3.createPlayer(hero.id);
+    const next=playerModel(hero.id,PlayerAnimation);
     const previous=ratModel;
     next.group.position.set(w3x(rat.x),G3.paused&&previous?previous.group.position.y:0,w3z(rat.y));
     next.group.rotation.y=ratVisYaw;
@@ -48,7 +53,7 @@ const ActorModels=(()=>{
   };
   function newFood(f){
     if(f.sandwich)return Antics.sandwich(f);
-    return RIG.makeModel(A3.createFood(f.type||f.kind));
+    return RIG.makeModel(FoodModel.createFood(f.type||f.kind));
   }
   function clearModels(){
     for (const k in tracked){
@@ -197,7 +202,7 @@ const ActorModels=(()=>{
           didUpdatePose = true;
         }
       }
-      /* 位置必须最后写：A3 的 update 可能改内部姿态，不能让根组回到原点 */
+      /* 位置必须最后写：骨架更新可能改内部姿态，不能让根组回到原点 */
       mdl.group.visible = true;
       let y = 0;
       if (yBaseFor){
@@ -229,7 +234,7 @@ const ActorModels=(()=>{
         else mdl.group.rotation.y=yaw;
       }
       if(map===tracked.cats && (didUpdatePose || d<6.5) && d<11 && o.floor===G.floor && !o.launched && !o.rail && !Capture.active() &&
-          G.cats.includes(o))mdl.fitTail?.();
+          G.cats.includes(o))mdl.fitTail?.(CONTACT3.fitTail);
       if(bed){
         // 床模型直接建在楼层基准上，不叠加床边地毯、门垫的高度。
         mdl.group.position.set(bed.x,(o.floor===1?FLOOR1_Y:CITYGAME.floorBaseY())+bed.y,bed.z);
@@ -359,16 +364,16 @@ const ActorModels=(()=>{
     if (G.inBuilding && (G.inBuilding.riding || !WorldManager.inside())){
       hideTrackedExceptRat();
       if(G.inBuilding.riding){
-        syncList(CITYGAME.transitCats().concat(CITYGAME.arrivalCats()),tracked.cats,A3.createCat,32,CITYGAME.landingCatY);
-        syncList(CITYGAME.transitPiles(),tracked.poops,A3.createPoop,26,yOf);
+        syncList(CITYGAME.transitCats().concat(CITYGAME.arrivalCats()),tracked.cats,RIGCAT.create,32,CITYGAME.landingCatY);
+        syncList(CITYGAME.transitPiles(),tracked.poops,StainModel.createPoop,26,yOf);
       }
       return;
     }
 
     const transit=BAYRAIL.actors();
-    syncList(transit.people, tracked.riders, o=>A3.createHuman(o.look,null), Infinity, yOf);
+    syncList(transit.people, tracked.riders, o=>RIGHUMAN.create(o.look,null), Infinity, yOf);
     syncList(transit.foods, tracked.railFoods, newFood, 24, yOf);
-    syncList(transit.poops, tracked.railPoops, A3.createPoop, 26, yOf);
+    syncList(transit.poops, tracked.railPoops, StainModel.createPoop, 26, yOf);
     const streetRange=(Tide.strictVerify)?26:(BAYRAIL.active()?14:18);
     // Keep nearby street actors on their full models while looking out
     // through New Bay's open doors. They still simulate on the outdoor map.
@@ -376,7 +381,7 @@ const ActorModels=(()=>{
     const outside=arcade?WorldManager.streetActors().npcs.filter(n=>
       Math.hypot(n.x-rat.x,n.y-rat.y)<=streetRange*TILE):[];
     const streetSet=outside.length?new Set(outside):null;
-    syncList(streetSet?G.npcs.concat(outside):G.npcs,tracked.npcs,o=>A3.createHuman(o.look,null),
+    syncList(streetSet?G.npcs.concat(outside):G.npcs,tracked.npcs,o=>RIGHUMAN.create(o.look,null),
       G.inBuilding?34:streetRange,streetSet?n=>streetSet.has(n)?
         (n.deckY??CITYGAME.groundYAt(n.x,n.y))+(n.prankLift||0):yOf(n):yOf,hideUpstairs);
     if(G.pursuit && !rat.stairway)CITYCATS.ensureArea();
@@ -386,15 +391,15 @@ const ActorModels=(()=>{
     const previewSet=preview.length?new Set(preview):null;
     if(preview.length)cats=cats.concat(preview);
     // 门对面的猫不能取当前房间的地毯、街道或台阶高度。
-    syncList(cats,tracked.cats,A3.createCat,32,previewSet?c=>!previewSet.has(c)?yOf(c):
+    syncList(cats,tracked.cats,RIGCAT.create,32,previewSet?c=>!previewSet.has(c)?yOf(c):
       G.inBuilding?(c.deckY??CITY3D.walkHeightAt(c.x/TILE,c.y/TILE)??0):0:yOf,hideUpstairs);
     // 车流已统一由 CL3 以 InstancedMesh 渲染，不再用 G.cars 逐车建模。
     const stains=G.inBuilding || rat.stairway?G.poops.concat(CITYGAME.transitPiles()):G.poops;
-    syncList(stains, tracked.poops, A3.createPoop, 26, yOf, hideUpstairs);
+    syncList(stains, tracked.poops, StainModel.createPoop, 26, yOf, hideUpstairs);
     CONTACT3.beginItems();
-    syncList(G.items, tracked.items, A3.createItem, 26, yOf, hideUpstairs);
+    syncList(G.items, tracked.items, EquipmentModel.createItem, 26, yOf, hideUpstairs);
     if(ratModel)ratModel.group.visible=!TIDE_DISTRICT.fatal()&&!TIDE_CAPSIZE.fatal()&&!CONTACT3.inCover();
-    syncList(G.owners, tracked.owners, A3.createOwner, 34, yOf, hideUpstairs);
+    syncList(G.owners, tracked.owners, RIGHUMAN.createOwner, 34, yOf, hideUpstairs);
     const p=G.pursuit;
     syncList(PATROL3.visible(p), tracked.pursuers, PURSUIT_ART.create, 42, yOf, hideUpstairs);
     syncList(G.foods, tracked.foods, newFood, 22, yOf, hideUpstairs);

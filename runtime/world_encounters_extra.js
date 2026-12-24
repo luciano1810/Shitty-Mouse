@@ -152,7 +152,7 @@ const WorldEncountersExtra=(()=>{
       }
       RIG.addPart(kit,FORM3.bevel(.78,.05,.32,.01),'#252c34',0,1.30,-.06);
       RIG.addPart(glow,FORM3.bevel(.72,.20,.26,.03),'#ffdf4f',0,1.42,-.06); // 驾校发光顶灯
-      car.add(new THREE.Mesh(A3.bakeTrim(kit),A3.vehicleFinish()),new THREE.Mesh(RIG.bake(glow),RIG.matGlow()));
+      car.add(new THREE.Mesh(RoadModels.bakeTrim(kit),RoadModels.vehicleFinish()),new THREE.Mesh(RIG.bake(glow),RIG.matGlow()));
       g.car=car;g.add(car);
       return g;
     }

@@ -1,6 +1,6 @@
 function createChapter2Arcade(services){
   'use strict';
-  const {A3,C3,CITYGAME,CL3,CONTACT3,Casebook,EventNPCs,PURSUIT,R3,RIG,StoryKit,StoryRoutes,TideStory,TideWorldSystems,UI3,WorldManager,npcMakeCrowd}=services;
+  const {C3,CITYGAME,CL3,CONTACT3,Casebook,EventNPCs,PURSUIT,R3,RIG,StoryKit,StoryRoutes,TideStory,TideWorldSystems,UI3,WorldManager,npcMakeCrowd}=services;
   const {spawnStreet:spawnUnified,disposeGroup,clearOwner}=StoryKit;
   const T=TILE;
   const PI=Math.PI;
@@ -33,7 +33,7 @@ function createChapter2Arcade(services){
   let teaVictims=new Set();
   let prAgent=null,teaCrowd=[];
 
-  // 2-3 潮湾保险「零鼠患」大喇叭洗地宣传车（接入真实 A3.vehicleMesh('pickup') + G.cars 车辆系统）
+  // 2-3 潮湾保险「零鼠患」大喇叭洗地宣传车（接入真实 RoadModels.vehicleMesh('pickup') + G.cars 车辆系统）
   let van=null; // {x,y,ang,wpIdx,state:'patrol'|'skid'|'wrecked',skidT,vx,vy,spin,nextBark,nextHorn,lastFlyer,wheelRoll,steer}
   let vanCar=null;
   let vanRoot=null,vanBody=null,vanWheelMesh=null,vanWheelSpec=null,vanStrobe=null,vanWaveRing=null,vanDriver=null;
@@ -530,7 +530,7 @@ function createChapter2Arcade(services){
     }
     vanStrobe=new THREE.Mesh(FORM3.bevel(.2,.076,.118,.016),new THREE.MeshBasicMaterial({color:0xff4422}));
     vanStrobe.position.set(0,roof+.093,.672);
-    const trim=new THREE.Mesh(A3.bakeTrim(kit),A3.vehicleFinish());
+    const trim=new THREE.Mesh(RoadModels.bakeTrim(kit),RoadModels.vehicleFinish());
     trim.castShadow=trim.receiveShadow=true;
     body.add(trim,new THREE.Mesh(RIG.bake(glow),RIG.matGlow()),vanStrobe);
     vanWaveRing=new THREE.Mesh(
@@ -571,15 +571,16 @@ function createChapter2Arcade(services){
       AU.tone(t0,392,523,0.16,'triangle',0.045);
       AU.tone(t0+0.18,523,659,0.20,'triangle',0.045);
     }
-    // 2. 复用真实城市高精车型 A3.vehicleMesh('pickup')（车漆光泽 + 曲面玻璃 + 镀铬件 + 自发光车灯 + 可转可打方向真轮胎）
+    // 2. 复用真实城市高精车型 RoadModels.vehicleMesh('pickup')（车漆光泽 + 曲面玻璃 + 镀铬件 + 自发光车灯 + 可转可打方向真轮胎）
     if(R3.scene){
       const root=new THREE.Group();
       root.name='story:ch2_propaganda_van';
       const body=new THREE.Group();
 
       {
-        const base=A3.vehicleMesh('pickup','#e8b328',{len:4.15,wid:1.66});
+        const base=RoadModels.vehicleMesh('pickup','#e8b328',{len:4.15,wid:1.66});
         body.add(base);
+        vanCar.mount=base.userData.mount;
         vanWheelMesh=base.userData.wheelMesh||null;
         vanWheelSpec=base.userData.wheel||null;
         fitBroadcastKit(body,base.userData.roof||1.55);
@@ -831,8 +832,8 @@ function createChapter2Arcade(services){
           }
         }
       }
-      if((vanWheelMesh&&vanWheelSpec)&&A3.writeWheels){
-        A3.writeWheels(vanWheelMesh,vanWheelSpec,0,van.wheelRoll||0,null,van.steer||0);
+      if(vanWheelMesh){
+        RoadModels.writeWheels(vanWheelMesh,vanWheelSpec,0,van.wheelRoll||0,null,van.steer||0);
         vanWheelMesh.instanceMatrix.needsUpdate=true;
       }
       if(vanStrobe){

@@ -176,6 +176,7 @@ const CONTACT3 = (function(){
     },
     sewer:()=>TideSewer.active(),capsizing:()=>TIDE_CAPSIZE.active(),
     riding:()=>TIDE_FERRY.riding(),shipFloor:(x,z)=>TIDE_FERRY.supportAt(x,z),
+    roomPeak:(x,z,r)=>TerminalTreads.peak(activePlan,x-activePlan.x0,z-activePlan.y0,r),
     shipCeiling:(x,z,r)=>TIDE_FERRY.ceiling(x,z,r),
     deckY:(h,x,z)=>CR3.deckYAt(h,x,z),bankLimit:()=>CITYDECK.bankLimit,
     siteRaised:()=>SITE3.elevated(),sitePeak:(x,z,r)=>SITE3.pavingPeak(x,z,r),

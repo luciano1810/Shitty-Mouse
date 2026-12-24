@@ -253,7 +253,7 @@ const TIDE_FERRY_ART=(()=>{
   function travelers(g,ferry,inView){
     const guests=people.map((seat,i)=>{
       const n=ferryGuest(ferry,seat,i);
-      const body=RIGHUMAN.createHuman(n.look),place=branch(g,'潮声号 · 旅客 '+(i+1),seat.u,
+      const body=RIGHUMAN.create(n.look),place=branch(g,'潮声号 · 旅客 '+(i+1),seat.u,
         (seat.level?d.roof:d.y)+.003,seat.v,seat.yaw);
       place.add(body.group);
       const floor=new Kit(place,0);

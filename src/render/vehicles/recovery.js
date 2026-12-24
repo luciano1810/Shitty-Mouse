@@ -8,7 +8,7 @@ const RecoveryView = (() => {
   function makeCrew(index,scene){
     const group=new THREE.Group(),barrier=new THREE.Group();
     group.name='市政抢修';group.add(barrier);scene.add(group);
-    const worker=A3.createHuman({seed:413+index,shirt:'#de6726',accent:'#ffdc40',pants:'#264059',
+    const worker=RIGHUMAN.create({seed:413+index,shirt:'#de6726',accent:'#ffdc40',pants:'#264059',
       hat:'#edaa2d',top:'reflective',hairStyle:'short'},{});
     group.add(worker.group);
     const pieces=[],lights=[];
@@ -76,7 +76,7 @@ const RecoveryView = (() => {
     water.visible=spraying;
     if(spraying){
       const sc=fc.scale||1;
-      const spec=A3.fleet.fireTruck;
+      const spec=RoadFleet.fleet.fireTruck;
       const nozY=spec.wid*1.59*sc,nozZ=spec.len*.27*sc;
       const fSin=Math.sin(fc.yaw),fCos=Math.cos(fc.yaw);
       const wx0=fc.x+fSin*nozZ,wy0=fc.y+nozY,wz0=fc.z+fCos*nozZ;

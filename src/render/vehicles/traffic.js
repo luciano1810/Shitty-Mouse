@@ -71,23 +71,23 @@ function trafficInstances(S, inView) {
       if(part.c===dark)part.finish=SURFACE3.codes.glass;
       else if(part.c===rubber)part.finish=SURFACE3.codes.rubber;
     }
-    return {paint:RIG.bake(paint),trim:A3.bakeTrim(trim),lights:RIG.bake(lights),len:L,wid:W,mount:{side:.368,y:.521,nose:2.541},roof:1.91,wheel};
+    return {paint:RIG.bake(paint),trim:RoadModels.bakeTrim(trim),lights:RIG.bake(lights),len:L,wid:W,mount:{side:.368,y:.521,nose:2.541},roof:1.91,wheel};
   }
 
   function buildCarGeos(){
     const {len,wid}=RoadFleet.dimensions.container;
-    const types={bus:buildBusGeo(),container:A3.carGeometry('container',len,wid,true)};
-    for(const [k,g] of Object.entries(RoadFleet.fleet))types[k]=A3.carGeometry(k,g.len,g.wid,true);
+    const types={bus:buildBusGeo(),container:RoadModels.carGeometry('container',len,wid,true)};
+    for(const [k,g] of Object.entries(RoadFleet.fleet))types[k]=RoadModels.carGeometry(k,g.len,g.wid,true);
     return types;
   }
   function buildCarMeshes(group){
     const geos = buildCarGeos();
-    const wheels=S.meshes.roadWheels=new THREE.InstancedMesh(A3.roadWheel(),A3.vehicleFinish(),MAX_CARS*6);
+    const wheels=S.meshes.roadWheels=new THREE.InstancedMesh(RoadModels.roadWheel(),RoadModels.vehicleFinish(),MAX_CARS*6);
     wheels.name='cars-wheels';wheels.frustumCulled=false;
     wheels.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     wheels.count=0;group.add(wheels);
     const paintMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.265,metalness:.17});
-    const trimMat=A3.vehicleFinish();
+    const trimMat=RoadModels.vehicleFinish();
     SURFACE3.apply(paintMat,'gloss',true);
     const lightMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, toneMapped: false, fog: true });
     const carGeo = {};
@@ -206,7 +206,7 @@ function trafficInstances(S, inView) {
       // 车轮与阴影保持贴地矩阵，车身叠加柔和的过弯悬架侧倾
       _m.compose(_v, _qYaw, _sv);
       const steer = d2 < STEER_D2 ? (car.steer || 0) : 0;
-      wheelCount = A3.writeWheels(m.roadWheels, set.wheel, wheelCount, car.wheelRoll || 0, _m, steer);
+      wheelCount = RoadModels.writeWheels(m.roadWheels, set.wheel, wheelCount, car.wheelRoll || 0, _m, steer);
 
       if (bRoll){
         _qSwing.copy(_qYaw).multiply(_qTmp.setFromAxisAngle(Z_AXIS, bRoll));

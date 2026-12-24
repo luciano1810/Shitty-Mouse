@@ -227,7 +227,7 @@ const FlatbedModel = (() => {
       if(part.c===rubber||part.c===dark)part.finish=SURFACE3.codes.rubber;
     }
     const paintMesh=RIG.meshOf(paint,RIG.matGloss());
-    const trimMesh=new THREE.Mesh(A3.bakeTrim(trim,glass),A3.vehicleFinish());
+    const trimMesh=new THREE.Mesh(RoadModels.bakeTrim(trim,glass),RoadModels.vehicleFinish());
     trimMesh.castShadow=trimMesh.receiveShadow=true;
     const lightMesh=new THREE.Mesh(RIG.bake(lights),RIG.matGlow());
     lightMesh.castShadow=false;
@@ -245,7 +245,7 @@ const FlatbedModel = (() => {
     const group=new THREE.Group();
     const parts=template??=buildFlatbed();
     const [paintMesh,trimMesh,lightMesh,beacon,beaconB,ramp]=parts.map(m=>m.clone());
-    const wheelMesh=new THREE.InstancedMesh(A3.roadWheel(true),A3.vehicleFinish(),wheels.length);
+    const wheelMesh=new THREE.InstancedMesh(RoadModels.roadWheel(true),RoadModels.vehicleFinish(),wheels.length);
     group.name='service:flatbed';
     ramp.name='service:ramp';
     wheelMesh.name='service:tires';

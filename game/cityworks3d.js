@@ -957,7 +957,7 @@ function car(s, u, v, dir, color, opts={}) {
   const yaw=((dir==='u')===!!s.along?Math.PI/2:0)+(opts.reverse?Math.PI:0);
   const x=s.wx(u,v),z=s.wz(u,v),y=LOT_Y+.002;
   if(!parkedModel){
-    const model=A3.carGeometry('sedan',2.4,1),trim=[];
+    const model=RoadModels.carGeometry('sedan',2.4,1),trim=[];
     RIG.addPart(trim,model.trim,'#ffffff');
     RIG.addPart(trim,model.lights,'#e4d6c9');
     parkedModel={paint:model.paint,trim:RIG.bake(trim),roof:model.roof};

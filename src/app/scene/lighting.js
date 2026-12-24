@@ -48,7 +48,7 @@ const SceneLights=(()=>{
         const x=c.x/TILE,z=c.y/TILE;
         if(Math.abs(x-p.x)>15||Math.abs(z-p.z)>15)continue;
         const a=carYaw(c);
-        const mount=A3.carMount(c);
+        const mount=c.mount;
         if(mount&&Math.abs((c.deckY||0)-p.y)<1.12)
           cars.push({id:c,x,z,y:c.deckY||0,a,mount});
       }

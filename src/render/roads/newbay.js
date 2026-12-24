@@ -107,7 +107,7 @@ function buildNewBayRoads(k,cityPart){
     }
   }
   for(const [x,z,kind,paint] of parked){
-    const car=A3.vehicleMesh(kind,paint);
+    const car=RoadModels.vehicleMesh(kind,paint);
     car.position.set(x,-3.584,z);car.rotation.y=z<241?0:Math.PI;
     car.scale.setScalar(1.16);
     car.name='新湾城 B1 · '+kind;

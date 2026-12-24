@@ -245,7 +245,7 @@
   G.cars.length=0;
 
   // 三种特殊车型几何注册检查
-  assert.ok(A3.fleet.fuelTruck && A3.fleet.concreteMixer && A3.fleet.waterTruck,'A3.fleet 应注册油罐车、搅拌车、洒水车');
+  assert.ok(RoadFleet.fleet.fuelTruck && RoadFleet.fleet.concreteMixer && RoadFleet.fleet.waterTruck,'RoadFleet.fleet 应注册油罐车、搅拌车、洒水车');
 
   // 油罐车：撞击即起火且泄漏燃油，爆炸为重型大爆
   const ft={kind:'fuelTruck',x:70*TILE,y:70*TILE,w:170,h:54,deckY:0,dir:0,yaw:0,speed:4*TILE,ratCrash:true};

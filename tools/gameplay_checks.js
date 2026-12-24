@@ -93,7 +93,7 @@
     check(Casebook.snapshot().history.unlocked.includes('menu'),'all three ingredients');
     for(const type of ['fish','rice','coffee']){
       let vertices=0,ok=true;
-      A3.createFood(type).traverse(o=>{
+      FoodModel.createFood(type).traverse(o=>{
         if(!o.geometry)return;
         vertices+=o.geometry.attributes.position.count;
         for(const a of Object.values(o.geometry.attributes))if(!a.array.every(Number.isFinite))ok=false;

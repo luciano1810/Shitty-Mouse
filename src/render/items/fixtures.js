@@ -1,5 +1,5 @@
 // 街具在首帧或进入视距时建模，模型与部件索引使用同一组变换。
-function fixtureModels({capture,fixture,releaseFixture}){
+function fixtureModels({capture,fixture,releaseFixture,record}){
   const GB = {};
   function baseGeo(){
     if (GB.box) return GB;
@@ -266,7 +266,7 @@ function fixtureModels({capture,fixture,releaseFixture}){
 
   function buildBike(rec, P){
     const s=P.solid,g=P.glow,v=rec.variant.tint;
-    s.add(A3.bicycle(v,s,.12,0),.12,0,0,1,1,1,0,0,0,0xffffff);
+    s.add(RoadModels.bicycle(v,record,s,.12,0),.12,0,0,1,1,1,0,0,0,0xffffff);
     // 车筐和座杆之间留出前轮的转向空间。
     s.box(.304,.019,.25,.12,.708,.525,0x475451);
     for(const k of [-1,1]){

@@ -1,7 +1,7 @@
 /* =========================================================
    RIGRAT —— 老鼠：四足、长尾、粉鼻
    ---------------------------------------------------------
-   只摆姿态，不写模拟数据；group 的位置与 rotation.y 由 game3d 负责。
+   只摆姿态，不写模拟数据；group 的位置与 rotation.y 由 ActorModels 负责。
 
    骨架（2026-12 扩充）：
      pose ─┬ bodyMesh      躯干 + 臀部
@@ -17,12 +17,10 @@
    再叠 preview / playOnce 的强制动作；所有通道都走 damp 过渡。
    ========================================================= */
 const RIGRAT = (function(){
-  const R = RIG;
   const {
-    clamp, num, sphG, boxG, coneG, addPart, addSeg, meshOf,
-    makeModel, matFur, matGlow, damp, pulse, rand, idleScheduler,
-    lag1, motionMeter
-  } = R;
+    clamp, num, sphG, addPart, meshOf, makeModel, matFur, matGlow, damp,
+    pulse, rand, lag1, motionMeter
+  }=RIG;
 
   const S = Math.sin, C = Math.cos, PI = Math.PI;
 
@@ -466,7 +464,7 @@ const RIGRAT = (function(){
     const {loft,tube}=FORM3, V=THREE.Vector3;
     // 蓝灰头巾花枝鼠：柔润蓝灰头巾披肩 + 奶白圆滚身躯，鼻吻浅银绒毛、粉嫩花瓣耳与小粉爪。
     const hoodHex='#5f6878',deepHex='#485161',whiteHex='#eaecef';
-    const rgb=c=>R.colorOf(c).toArray();
+    const rgb=c=>RIG.colorOf(c).toArray();
     const hoodCol=rgb(hoodHex),hoodDeep=rgb(deepHex),light=rgb(whiteHex);
     const muzzleSilver=rgb('#bfc3cb'),bellyTint=rgb('#cfd4dc');
     const sat=v=>clamp(v,0,1);
@@ -482,7 +480,7 @@ const RIGRAT = (function(){
       [.094,.086,.086,0,.117],[.114,.084,.085,0,.119],[.134,.081,.083,0,.121],
       [.154,.076,.078,0,.123],[.174,.065,.067,0,.124],[.192,.044,.046,0,.125]
     ];
-    addPart(body,R.trunk(rows,56,1,(i,x,y,j)=>{
+    addPart(body,RIG.trunk(rows,56,1,(i,x,y,j)=>{
       const grain=(rand(i*73+j*97+1)-.5)*.024;
       // 柔和圆滑的蓝灰头巾披肩（胸前微垂如小斗篷，背脊收出柔顺的蓝灰短背纹）。
       const shoulder=sat((i-10.0-.52*y+.82*bell(y+.18,.58))*1.8);
@@ -579,7 +577,7 @@ const RIGRAT = (function(){
       addPart(glints,sphG(.00145,8,6),'#c8e6f5',.0044,-.0028,.0102);
       const sparkle=meshOf(glints,matGlow());
       sparkle.castShadow=false;
-      eye.add(meshOf(rim,R.matSkin()),meshOf(iris,R.matCornea()),sparkle);
+      eye.add(meshOf(rim,RIG.matSkin()),meshOf(iris,RIG.matCornea()),sparkle);
       headPivot.add(eye);lids.push(eye);
 
       // 娇俏微立的浅粉郁金香花瓣耳，位置偏高偏侧，轻薄透粉。
@@ -602,14 +600,14 @@ const RIGRAT = (function(){
       shell.computeVertexNormals();
       addPart(parts,shell,'#ffffff',0,0,0,-.18,s*.52,-s*.26);
       addPart(parts,sphG(1,12,6),'#7a808d',-s*.003,.002,-.004,-.22,s*.44,-s*.20,.009,.008,.008);
-      ear.add(meshOf(parts,R.matSkin()));headPivot.add(ear);ears.push(ear);
+      ear.add(meshOf(parts,RIG.matSkin()));headPivot.add(ear);ears.push(ear);
       const flush=[];
       addPart(flush,sphG(1,12,8),'#ff473d',0,.034,.010,0,0,0,.021,.027,.004);
       const blush=meshOf(flush,matGlow());blush.castShadow=false;
       ear.add(blush);ear.userData.blush=blush;
     }
-    const tip=meshOf(wet,R.matCornea());tip.name='nose';nose.add(tip);
-    headPivot.add(nose,meshOf(detail,R.matBody()));
+    const tip=meshOf(wet,RIG.matCornea());tip.name='nose';nose.add(tip);
+    headPivot.add(nose,meshOf(detail,RIG.matBody()));
 
     function paw(parts,y,z,k,hind=false){
       addPart(parts,sphG(1,12,7),'#eca49a',0,y,z,0,0,0,.0165*k,.0095,.022*k);
@@ -687,7 +685,7 @@ const RIGRAT = (function(){
     }
     const skin=tube(tp,tailR,sides,true);
     skin.setAttribute('color',new THREE.Float32BufferAttribute(tints,3));
-    const tailMesh=new THREE.Mesh(skin,R.matSkin());
+    const tailMesh=new THREE.Mesh(skin,RIG.matSkin());
     tailMesh.name='rat:tail';tailMesh.castShadow=tailMesh.receiveShadow=true;
     tailMesh.frustumCulled=false;pose.add(tailMesh);
     const step=new V();
@@ -708,8 +706,8 @@ const RIGRAT = (function(){
       skin.reshape(tp,thickness);
     }
     const rollAxis=new V(0,0,1);
-    function fitTail(){
-      CONTACT3.fitTail(root,pose,tp,tailR,skin,thickness,.0142);
+    function fitTail(fit){
+      fit(root,pose,tp,tailR,skin,thickness,.0142);
     }
 
     /* ---- 脚下软阴影 ---- */
@@ -792,10 +790,10 @@ const RIGRAT = (function(){
   }
 
   // 所有可玩角色共享动作时序、交互事件与惯性，具体关节幅度由各骨架解释。
-  function create(id='rat'){
+  function create(id='rat',scene){
     const root=new THREE.Group(),pose=new THREE.Group();
     root.add(pose);
-    const rig=id==='rat'?buildRat(root,pose):RIGPETS.build(id,root,pose);
+    const rig=id==='rat'?buildRat(root,pose):RIGPETS.build(id,root,pose,scene);
     const {bodyMesh,headPivot,fitTail}=rig;
     for(const mesh of rig.soles)mesh.userData.sole=true;
     const shell=[bodyMesh,...[id+':face','jaw','nose'].map(n=>headPivot.getObjectByName(n))].filter(o=>o?.geometry);
@@ -893,9 +891,8 @@ const RIGRAT = (function(){
 
       const sp = Math.hypot(num(r.vx, 0), num(r.vy, 0));
       const speedK = clamp(sp / 380, 0, 1);
-      const runK = clamp(sp / 380, 0, 1.35);
       const dash = num(r.dashT, 0) > 0 || !!r.spray;
-      const live=typeof rat!=='undefined'&&r===rat;
+      const live=r===rat;
       const charge=live&&r.charging?poopChargeInfo():null;
       const chargeK = charge ? charge.force : r.charging ? clamp(num(r.charge, 0) / .85, 0, 1) : 0;
       const visCharge = r.charging ? Math.max(chargeK, 0.28) : chargeK;
@@ -992,9 +989,9 @@ const RIGRAT = (function(){
           if (idleDue(dt)){
             let id = IDLE_MOVES[(rand((seed + (t * 97)) | 0) * IDLE_MOVES.length) | 0];
             // 低矮桌椅下只做低头动作，站起时耳朵不会探出桌面。
-            if(root.userData.hero && CONTACT3 && r===rat){
-              const h=CONTACT3.clearance(r.x/TILE,r.y/TILE);
-              if(h<CONTACT3.mouse.height+CONTACT3.mouse.reach*.76)id='sniff';
+            if(live){
+              const h=scene.clearance(r.x/TILE,r.y/TILE);
+              if(h<HERO3.active.body.height+HERO3.active.body.reach*.76)id='sniff';
             }
             oneShot = { id, t: 0, dur: ACT[id].dur, idle:true };
           }
@@ -1006,7 +1003,7 @@ const RIGRAT = (function(){
         }
       }
 
-      if(!forced&&root.userData.hero&&typeof rat!=='undefined'&&r===rat&&typeof BAYRAIL!=='undefined'&&BAYRAIL.resting()){
+      if(!forced&&live&&scene.resting()){
         actId='sitUp';actK=.5;actT=t;
       }
       if (actId) act(tgt, actId, actK, actT);
@@ -1049,10 +1046,9 @@ const RIGRAT = (function(){
       const mo = meter.step(num(r.x, 0), num(r.y, 0), num(r.vx, 0), num(r.vy, 0),
                             num(r.ang, 0), dt);
 
-      /* 被抓时 game3d 独占根节点高度与俯仰：这期间只保持 caught 关节姿态，
+      /* 被抓时 Capture 独占根节点高度与俯仰：这期间只保持 caught 关节姿态，
          不再叠急停/回弹/落地，避免和抓取演出打架。 */
-      const baseY = (typeof G !== 'undefined' && G && G.floor === 1 &&
-                     typeof FLOOR1_Y !== 'undefined') ? FLOOR1_Y : 0;
+      const baseY = G.floor === 1 ? FLOOR1_Y : 0;
       const rootY = num(root.position.y, 0);
       // 实机角色在站台、高架和楼内也会离地。抓取由游戏显式标识，独立预览仍可直接抬根节点。
       const held = actId === 'caught' || (root.userData.hero
@@ -1145,7 +1141,7 @@ const RIGRAT = (function(){
         : actId || (slipK > 0.1 ? 'slip' : dazed > 0.1 ? 'daze' :
                  (r.charging || chargeK > 0.01) ? 'charge' : dash ? 'dash' : sp > 60 ? 'run' : 'idle');
 
-      if(live&&!forced)Comedy.pose(tgt,react,sp,chargeK,act,actId);
+      if(live&&!forced)scene.pose(tgt,react,sp,chargeK,act,actId);
       /* ---- 3) 统一阻尼 ---- */
       const chargeBoost = r.charging && chargeK < 0.25 ? 2.2 : 1;
       for (const k of KEYS){
@@ -1157,7 +1153,6 @@ const RIGRAT = (function(){
     }
 
     /* 低频眨眼：不同实例相位不同 */
-    let blinkT = -1;
     function blinkAmt(tt, speedK, dazed){
       const period = 3.0 + (seed % 1000) / 400;
       const ph = (tt + (seed % 700) / 100) % period;

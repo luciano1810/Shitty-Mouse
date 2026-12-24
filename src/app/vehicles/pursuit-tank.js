@@ -173,7 +173,7 @@ const PursuitTank=(()=>{
     const arc=Math.min(1.75,dM*.065);
     const ev=Evidence.begin('tank','坦克炮击误损',null,{x:a.x/TILE,z:a.y/TILE});
     u.shell={
-      x:sx, y:sy, z:sz,
+      x:sx, y:sy, z:sz, base:gY,
       x0:sx, y0:sy, z0:sz,
       tx:a.x, ty:a.y, tz,
       t:0, dur, arc, ang,
@@ -241,6 +241,7 @@ const PursuitTank=(()=>{
   function stepShell(u,dt){
     const s=u.shell;
     if(!s)return;
+    s.base=tankGroundY(u.x,u.y);
     const prevT=s.t;
     s.t=Math.min(s.dur,s.t+dt);
     const steps=Math.max(1,Math.ceil(dist(s.tx,s.ty,s.x0,s.y0)*(s.t-prevT)/(s.dur*26)));
