@@ -217,4 +217,4 @@
 
 从零定损起算，严重出轨的列车和轨道维修合计 25 万元，仍为一级。假设一辆巴士报废，连带六栋普通楼坍塌，每栋按最高 60 万元的三成入账，合计 120 万元，升至二级。再造成 30 万元损失才会进入三级。
 
-暂停可看最近三笔报案。结案单按物品列出小计，同种物品出现不同入账金额时显示「多种单价」。[完整定损表](../src/sim/settlement/valuation.js) · [追捕规则](../src/sim/pursuit/rules.js) · [称号与评语](../src/sim/settlement/close.js) · [数值检查](../tools/check_balance.js)
+暂停可看最近三笔报案。结案单按物品列出小计，同种物品出现不同入账金额时显示「多种单价」。[完整定损表](../src/sim/settlement/valuation.js) · [追捕规则](../src/sim/pursuit/rules.js) · [称号与评语](../src/sim/settlement/close.js) · [数值检查](../tools/checks/check_balance.js)

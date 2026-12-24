@@ -481,27 +481,32 @@ P0 先记录现有行为，按 §29 保存可复查的场景。线路停运与�
 
 ### 8.1 按改动选择检查
 
-以下命令使用当前仓库路径。P0 记录代表性基线，之后按变更范围选择相关项目，在完成修改和自查后集中执行。路径变化时当批更新命令。下表只列已有入口，§6–7 要求的依赖校验、轨迹对照和纯模拟检查需要在相应阶段补齐。
+以下命令使用当前仓库路径。P0 记录代表性基线，之后按变更范围选择相关项目，在完成修改和自查后集中执行。路径变化时当批更新命令。固定输入和原始对照见[验收记录](REFACTOR_PROGRESS.md#固定输入和随机序列)。
 
 | 覆盖范围 | 当前命令 |
 |---|---|
-| 脚本解析、城市规划、户型与老城区房间 | `node tools/verify_plans.cjs` |
-| 机场、频道 | `node tools/verify_wildlife.cjs tools/check_airport.js tools/check_channel.js` |
-| 分区追捕、屋顶 | `node tools/verify_wildlife.cjs tools/check_pursuit_regions.js tools/check_roofs.js` |
-| 定损、连带损失与警戒 | `node tools/verify_wildlife.cjs tools/check_balance.js` |
-| 追兵与 HUD 预警 | `node tools/verify_wildlife.cjs tools/check_patrol.js tools/check_tank.js` |
-| 几何变形、碎片、修复与损毁规则 | `node tools/verify_wildlife.cjs tools/check_destruction.js tools/check_balance_destruction.js tools/check_enhanced_destruction.js` |
-| 猫、车流与相关碰撞场景 | `node tools/verify_wildlife.cjs tools/check_cats.js tools/check_cars.js` |
-| 人物反应、滑倒与外卖骑手 | `node tools/verify_wildlife.cjs tools/check_humans.js tools/check_attitude.js tools/check_slips.js tools/check_districts.js` |
-| 高架与道路事故救援 | `node tools/verify_wildlife.cjs tools/check_viaduct.js`、`python3 tools/check_gameplay.py --response` |
-| 客轮登船、返程与航空 | `python3 tools/check_islands.py --parts boarding return flight` |
-| 跑道撞击与火灾 | `python3 tools/check_gameplay.py --impact` |
-| 海面与昼夜对照 | `python3 tools/check_islands.py --parts ocean --capture verification/ocean` |
-| 新湾城商铺与换乘 | `python3 tools/check_gameplay.py --newbay` |
+| 清单、初始化依赖和分层 | `node tools/build/scripts.cjs` |
+| 无渲染模拟 | `node tools/checks/simulation.cjs` |
+| 近景资产、贴图和交互 | `python3 tools/checks/check_gameplay.py --assets --capture verification/models` |
+| 输入、中断和重开 | `node tools/checks/verify_wildlife.cjs tools/checks/check_input.js tools/checks/check_story_routes.js` |
+| 楼层淘汰、局部坍塌和废墟 | `node tools/checks/verify_wildlife.cjs tools/checks/check_rooms.js tools/checks/check_sections.js tools/checks/check_ruins.js` |
+| 脚本解析、城市规划、户型与老城区房间 | `node tools/checks/verify_plans.cjs` |
+| 机场、频道 | `node tools/checks/verify_wildlife.cjs tools/checks/check_airport.js tools/checks/check_channel.js` |
+| 分区追捕、屋顶 | `node tools/checks/verify_wildlife.cjs tools/checks/check_pursuit_regions.js tools/checks/check_roofs.js` |
+| 定损、连带损失与警戒 | `node tools/checks/verify_wildlife.cjs tools/checks/check_balance.js` |
+| 追兵与 HUD 预警 | `node tools/checks/verify_wildlife.cjs tools/checks/check_patrol.js tools/checks/check_tank.js` |
+| 几何变形、碎片、修复与损毁规则 | `node tools/checks/verify_wildlife.cjs tools/checks/check_destruction.js tools/checks/check_balance_destruction.js tools/checks/check_enhanced_destruction.js` |
+| 猫、车流与相关碰撞场景 | `node tools/checks/verify_wildlife.cjs tools/checks/check_cats.js tools/checks/check_cars.js` |
+| 人物反应、滑倒与外卖骑手 | `node tools/checks/verify_wildlife.cjs tools/checks/check_humans.js tools/checks/check_attitude.js tools/checks/check_slips.js tools/checks/check_delivery.js tools/checks/check_rail_falls.js tools/checks/check_districts.js` |
+| 高架与道路事故救援 | `node tools/checks/verify_wildlife.cjs tools/checks/check_viaduct.js`、`python3 tools/checks/check_gameplay.py --response` |
+| 客轮登船、返程与航空 | `python3 tools/checks/check_islands.py --parts boarding return flight` |
+| 跑道撞击与火灾 | `python3 tools/checks/check_gameplay.py --impact` |
+| 海面与昼夜对照 | `python3 tools/checks/check_islands.py --parts ocean --capture verification/ocean` |
+| 新湾城商铺与换乘 | `python3 tools/checks/check_gameplay.py --newbay` |
 
 帆影汇在 Godot 验证场景中分别传入用户参数 `--verify --harbour-only`、`--verify --harbour-services`、`--verify --harbour-return`。建筑各项检查的覆盖范围见 §12.4。若 `verify_plans.cjs` 在进入 `room_survey.cjs` 前中断，老城区房间检查记为未执行。
 
-`verify_wildlife.cjs` 按完整路径筛选，路径未命中可能执行零项。核对请求的检查与实际 `PASS` 名单，迁移时让未命中明确报错。该工具会加载 THREE，不能单独证明模拟层已解耦。HUD 迁移时将读取假 DOM 的断言同步改为验证快照，保留原有预警内容检查。
+`verify_wildlife.cjs` 只执行指定的完整路径，找不到文件时会报错。未指定路径时对全部 `check_*.js` 逐个创建新进程。它会加载 THREE，无渲染检查使用 `simulation.cjs`。HUD 检查直接读取快照。
 
 ### 8.2 行为、画面与结构
 
@@ -749,7 +754,7 @@ P0 先记录现有行为，按 §29 保存可复查的场景。线路停运与�
 
 - `newbay.js` 的 `solid` 当前按绘制分组推算楼层。改为显式传入楼层标识，读取实际标高，统一处理局部坐标到世界坐标的 180° 旋转与平移。调整绘制顺序后碰撞仍应落在原楼层。
 - 外墙破洞依赖非索引三角形区间，保留隐藏和修复规则。`newbay_interiors.js` 中湾角便利的陈设与互动设备分别核对。
-- `tools/xinwancheng.cjs`、`tools/wanxinli.cjs` 在拆分参数后同步更新引用。`ui/new_bay_map.gd` 可保留示意图坐标，按楼层与入口标识核对点击目标和实机落点。
+- `tools/preview/xinwancheng.cjs`、`tools/preview/wanxinli.cjs` 在拆分参数后同步更新引用。`ui/new_bay_map.gd` 可保留示意图坐标，按楼层与入口标识核对点击目标和实机落点。
 
 **帆影汇（`marina-tod`）由同一份轮廓驱动建筑和通行。** 以 `runtime/marina_form.js` 的五层轮廓、北翼、门轴与层高为依据。把 `marina_layout.js` 的平面数据与壳体、内装分开，保留 `marina_skin.js` 的曲面幕墙。
 
@@ -768,7 +773,7 @@ P0 先记录现有行为，按 §29 保存可复查的场景。线路停运与�
 | 验收对象 | 必查结果 |
 |---|---|
 | 普通建筑 | 固定输入下逐栋核对数量、地址、楼层和入口。抽查住宅、商铺及海角里街屋，换层、进出和 LOD 切换后物件无重复、交互仍可用 |
-| 老城区 | 用 `tools/old_town_rooms.cjs` 所读的住宅和商铺参考数据核对八户、超市与商场。实机从出生屋上阁楼并返回，检查房间可达性、翻找库存、商场扶梯及老城外缘通行 |
+| 老城区 | 用 `tools/data/old_town_rooms.cjs` 所读的住宅和商铺参考数据核对八户、超市与商场。实机从出生屋上阁楼并返回，检查房间可达性、翻找库存、商场扶梯及老城外缘通行 |
 | 新湾城 | 从南北入口进入，检查中庭、湾角便利和 B1 停车场。分别走通 5F 海湾线站厅与 B2 通往 B3 中央线站厅的路线，核对客梯和付费区电梯、破洞与修复 |
 | 帆影汇 | 从 3F 共用站厅到 1F 轮渡入口并返回，检查 4F 花园、预加载交接与重复进出。打破并修复同一块玻璃，从内外两侧验证可见性与通行 |
 | 白帆机场 T1 | 结合 §8 的机场检查与实机路线，核对旋转后的入口、候机区、登机口与登机桥 |
@@ -911,7 +916,7 @@ P0 先记录现有行为，按 §29 保存可复查的场景。线路停运与�
 3. **分发结果。** 追捕、新闻、金额提示和报告使用实际入账值。沿用区域规则，物件破坏、破墙、车辆报废、列车和轨道损毁这五类直接事件，在同一区域内相隔不足 8 秒时，后一次按实收金额的 1.5 倍增加热度。连带损失不触发该倍率，账本金额始终不乘警戒倍率。
 4. **结案。** 沿用现有评级、排行、结案原因与历史记录。本局定损低于 ¥150,000 时一次抽取 2%–20% 的赔付比例，达到或超过该值时拒赔。重看报告或切换页面复用既有结果。存档兼容见 §10。
 
-**数值基线。** 按 `tools/check_balance.js` 的独立场景验收。轿车先收 ¥400 打滑费，报废再补 ¥31,600。三辆轿车报废，其中两辆为连带损失，合计 ¥96,000，达到二级。列车与轨道合计 ¥250,000，另计现有加班餐费，达到三级。`docs/PLAY.md` 中连带按三成、三车合计 ¥51,200 和出轨仍为一级的旧示例与当前实现不符，后续同步玩法说明时修正。重构沿用当前实现和检查值。
+**数值基线。** 按 `tools/checks/check_balance.js` 的独立场景验收。轿车先收 ¥400 打滑费，报废再补 ¥31,600。三辆轿车报废，其中两辆为连带损失，合计 ¥96,000，达到二级。列车与轨道合计 ¥250,000，另计现有加班餐费，达到三级。`docs/PLAY.md` 中连带按三成、三车合计 ¥51,200 和出轨仍为一级的旧示例与当前实现不符，后续同步玩法说明时修正。重构沿用当前实现和检查值。
 
 ## 19. 破坏系统
 

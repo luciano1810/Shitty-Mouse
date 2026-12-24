@@ -25,10 +25,12 @@
 | [shaders/](shaders/) | 天空、海面、场景材质及特效 |
 | [ui/](ui/) | Godot 菜单、地图、结案单与图形资源 |
 | [native/](native/) 和 [bin/](bin/) | TideRuntime 的 GDExtension 源码、平台库与注册文件 |
-| [tools/](tools/) | 构建、检查、户型分析和界面素材生成工具 |
+| [tools/build/](tools/build/) 和 [tools/checks/](tools/checks/) | 清单、打包、隔离运行与玩法检查 |
+| [tools/data/](tools/data/) 和 [tools/preview/](tools/preview/) | 离线地契、户型测绘、旧版参考数据和概念模型 |
+| [assets/source/](assets/source/) 和 [tools/assets/](tools/assets/) | 近景模型原件与[烘焙流程](docs/CLOSE_UP_ASSETS.md)，游戏只加载生成的资源 |
 | [docs/](docs/) | 玩法、设计实现和桌面构建说明 |
 
-[脚本清单](tools/build/manifest.json)记录加载顺序和直接依赖。修改脚本后运行 `npm ci --prefix tools` 安装本地开发依赖，再用 `node tools/build/scripts.cjs --sync` 更新清单和 [scripts.lst](runtime/scripts.lst)。仅检查已提交的清单可直接运行 `node tools/build/scripts.cjs`，无需安装依赖。
+[脚本清单](tools/build/manifest.json)记录加载顺序和直接依赖。首次开发或运行近景资产检查时，用 `npm ci --prefix tools` 安装本地开发依赖。修改游戏脚本后，用 `node tools/build/scripts.cjs --sync` 更新清单和 [scripts.lst](runtime/scripts.lst)。仅检查已提交的清单可直接运行 `node tools/build/scripts.cjs`，无需安装依赖。
 
 项目用 Forward+ 渲染、Jolt 处理物理。JavaScript 负责模拟和场景生成，经 TideRuntime 交给 Godot。运行游戏无需浏览器。导出应用、本机依赖、检查截图和编辑器缓存由本地生成，不进入版本库。
 
@@ -36,19 +38,21 @@
 
 ## 按需检查
 
-从根目录执行所需的单项检查。前三条使用 Node.js，后两条还需要 Python 3 和可用的 Godot 4.8 图形环境。
+从根目录执行所需的单项检查。脚本检查使用 Node.js。实机检查还需要 Python 3 和可用的 Godot 4.8 图形环境。
 
 ```sh
-node tools/verify_plans.cjs
-node tools/verify_wildlife.cjs tools/check_airport.js tools/check_channel.js
-node tools/verify_wildlife.cjs tools/check_pursuit_regions.js tools/check_roofs.js
-python3 tools/check_islands.py --parts ocean --capture verification/ocean
-python3 tools/check_gameplay.py --newbay
+node tools/checks/verify_plans.cjs
+node tools/checks/simulation.cjs
+node tools/checks/verify_wildlife.cjs tools/checks/check_airport.js tools/checks/check_channel.js
+node tools/checks/verify_wildlife.cjs tools/checks/check_pursuit_regions.js tools/checks/check_roofs.js
+python3 tools/checks/check_islands.py --parts ocean --capture verification/ocean
+python3 tools/checks/check_gameplay.py --newbay
+python3 tools/checks/check_gameplay.py --assets --capture verification/models
 ```
 
-海面检查会在临时工程中采集码头、低机位、晴雨、昼夜和往返尾流。加入 `--film` 可把连续帧和混音事件写到同一目录。取 `--parts coast` 检查航行，`--parts soles` 检查人物接地。用 `--parts boarding --capture verification/boarding` 记录旅客进舱后，可执行 `node tools/check_doors.cjs verification/boarding/report.json` 复查两道门的通行条件。设定环境变量 `GODOT` 可指定编辑器路径。
+海面检查会在临时工程中采集码头、低机位、晴雨、昼夜和往返尾流。加入 `--film` 可把连续帧和混音事件写到同一目录。取 `--parts coast` 检查航行，`--parts soles` 检查人物接地。用 `--parts boarding --capture verification/boarding` 记录旅客进舱后，可执行 `node tools/checks/check_doors.cjs verification/boarding/report.json` 复查两道门的通行条件。设定环境变量 `GODOT` 可指定编辑器路径。
 
-分区追捕和室外屋顶检查经 `verify_wildlife.cjs` 加载。`check_gameplay.py --newbay` 在临时工程和独立存档环境中检查新湾城的商铺与两座岛式站台换乘，其他子集如 `--response`、`--screen`、`--spray` 同样可用。概念模型用 `node tools/xinwancheng.cjs` 或 `node tools/wanxinli.cjs` 生成到 `docs/xinwancheng/` 与 `docs/wanxinli/`，输出 3D 网页和 GLB。
+分区追捕和室外屋顶检查经 `verify_wildlife.cjs` 加载。`check_gameplay.py --newbay` 在临时工程和独立存档环境中检查新湾城的商铺与两座岛式站台换乘，其他子集如 `--response`、`--screen`、`--spray` 同样可用。概念模型用 `node tools/preview/wanxinli.cjs` 生成到 `docs/xinwancheng/` 与 `docs/wanxinli/`，输出 3D 网页和 GLB。只生成新湾城时加 `--central`。
 
 [界面素材工具](tools/ui_art/)使用 Node.js、Python Playwright 和本地 Chrome。素材已经包含在 [ui/art/](ui/art/) 中。仅在改稿时执行 `python3 tools/ui_art/export_art.py` 或 `python3 tools/ui_art/export_loading.py`，前者可加 `--map` 单独更新地图字图。角色图取自当前项目，站名和底图取自城市数据。
 

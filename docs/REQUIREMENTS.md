@@ -352,7 +352,7 @@
 
 ## C15　区域猫群、机场工作人员与追捕分布
 
-[地面猫](../src/app/npc/cats.js) · [车站](../src/sim/npc/cats/station.js) · [交通](../src/app/npc/cats/rail.js) · [追捕](../src/app/pursuit/update.js) · [机场运行](../src/content/airport/ops.js) · [栖息地检查](../tools/verify_wildlife.cjs)
+[地面猫](../src/app/npc/cats.js) · [车站](../src/sim/npc/cats/station.js) · [交通](../src/app/npc/cats/rail.js) · [追捕](../src/app/pursuit/update.js) · [机场运行](../src/content/airport/ops.js) · [栖息地检查](../tools/checks/verify_wildlife.cjs)
 
 | 编号 | 用户要求 | 状态 | 当前情况和边界 |
 |---|---|---|---|
@@ -482,7 +482,7 @@
 
 ## C24　新湾城与海湾中央站
 
-[总说明](central-tod.md) · [商场与站厅](../src/app/newbay/building.js) · [模型](../src/render/buildings/special/newbay/model.js) · [室内](../src/render/buildings/special/newbay/interiors.js) · [道路](../src/worldgen/roads/newbay.js) · [外观](../src/render/buildings/special/newbay/roof.js) · [专项检查](../tools/check_gameplay.py)
+[总说明](central-tod.md) · [商场与站厅](../src/app/newbay/building.js) · [模型](../src/render/buildings/special/newbay/model.js) · [室内](../src/render/buildings/special/newbay/interiors.js) · [道路](../src/worldgen/roads/newbay.js) · [外观](../src/render/buildings/special/newbay/roof.js) · [专项检查](../tools/checks/check_gameplay.py)
 
 | 编号 | 目标 | 状态 | 实现 |
 |---|---|---|---|
@@ -491,17 +491,17 @@
 | 24.3 | 楼层玩法与委托 | 工程 | 1F 问讯台显示本局四项委托；B1 书市修复手册、B2 鲜市取货称重、2F 声光工坊混音、3F 夜航食集备餐、4F 共享工位与图纸、5F 运行中心调度。 |
 | 24.4 | 金融街与光华路下穿 | 工程 | 两条路从四个坡口下到地下约 3.6 米，原地面交叉口并入步行广场；B1 地下停车场可经地下路口进入。 |
 | 24.5 | 外立面与室内店铺分开 | 工程 | 外立面只保留新湾城名称和出入口导向，店铺招牌设置在室内；普通顾客在商业区活动，车道和客梯通道不布置随机促销摊位。 |
-| 24.6 | 概念模型与专项检查 | 工程 | [central-tod.md](central-tod.md)记录分层设计与标高；`node tools/xinwancheng.cjs` 生成[3D 模型](xinwancheng/index.html)与 GLB；`python3 tools/check_gameplay.py --newbay` 检查商铺与两座岛式站台换乘。 |
+| 24.6 | 概念模型与专项检查 | 工程 | [central-tod.md](central-tod.md)记录分层设计与标高；`node tools/preview/wanxinli.cjs --central` 生成[3D 模型](xinwancheng/index.html)与 GLB；`python3 tools/checks/check_gameplay.py --newbay` 检查商铺与两座岛式站台换乘。 |
 
 <a id="c25"></a>
 
 ## C25　分区追捕
 
-[分区规则](../src/app/pursuit/regions.js) · [追捕系统](../src/app/pursuit/update.js) · [玩法](PLAY.md#claims) · [检查](../tools/check_pursuit_regions.js)
+[分区规则](../src/app/pursuit/regions.js) · [追捕系统](../src/app/pursuit/update.js) · [玩法](PLAY.md#claims) · [检查](../tools/checks/check_pursuit_regions.js)
 
 | 编号 | 目标 | 状态 | 实现 |
 |---|---|---|---|
-| 25.1 | 追捕改为按城区独立警戒 | 检查 | 全城 16 个辖区各自计算警戒值，2–6 级起点为 5 万、18 万、45 万、80 万、160 万元。`node tools/verify_wildlife.cjs tools/check_pursuit_regions.js` 通过。 |
+| 25.1 | 追捕改为按城区独立警戒 | 检查 | 全城 16 个辖区各自计算警戒值，2–6 级起点为 5 万、18 万、45 万、80 万、160 万元。`node tools/checks/verify_wildlife.cjs tools/checks/check_pursuit_regions.js` 通过。 |
 | 25.2 | 高级别扩散与跨区传递 | 检查 | 升到 5 级时直接相邻辖区同步升至 5 级；升到 6 级时全城 16 个辖区同步升至 6 级。未被发现跨区保持原等级，被目击时至少升至原区低一级，无人机锁定时全额传递；原追兵最多越界追 10 秒；被目击登车或登船，目的地至少升至二级。 |
 | 25.3 | 丢失目标后逐级降警 | 检查 | 追兵先找最后目击点再扩大搜索；2–6 级在持续未被发现 15、20、25、30、35 秒后各降一级，离开原区域后以 75% 速度降级，降级不扣定损。 |
 | 25.4 | 连续破坏与回流规则 | 检查 | 8 秒内连续直接破坏，后续警戒增量乘 1.5；降级后 30 秒内被认出最多回升一级；六级会让相邻区增派巡逻 30 秒。 |
@@ -512,11 +512,11 @@
 
 ## C26　室外屋顶
 
-[屋顶系统](../src/app/player/roofs.js) · [检查](../tools/check_roofs.js)
+[屋顶系统](../src/app/player/roofs.js) · [检查](../tools/checks/check_roofs.js)
 
 | 编号 | 目标 | 状态 | 实现 |
 |---|---|---|---|
-| 26.1 | 上屋顶与离开 | 检查 | 老城独立建筑旁设黄色检修梯，靠近按 E 上屋顶；室内顶层可打开屋顶检修口；跳过屋沿可离开屋顶并落回街面。`node tools/verify_wildlife.cjs tools/check_roofs.js` 通过。 |
+| 26.1 | 上屋顶与离开 | 检查 | 老城独立建筑旁设黄色检修梯，靠近按 E 上屋顶；室内顶层可打开屋顶检修口；跳过屋沿可离开屋顶并落回街面。`node tools/checks/verify_wildlife.cjs tools/checks/check_roofs.js` 通过。 |
 | 26.2 | 屋顶表面与建筑范围 | 检查 | 街屋、大楼和斜瓦屋顶按实际坡面取高，可落地、停留和再起跳；机场、码头、综合体与已损坏建筑不开放屋顶。 |
 | 26.3 | 屋顶设备互动 | 工程 | 检修口下楼、风机借上升气流起跳、水阀与歇脚点恢复体力、翻找食物、太阳能板给冲刺充能、风铃与停机坪警报会引来街上的注意。 |
 

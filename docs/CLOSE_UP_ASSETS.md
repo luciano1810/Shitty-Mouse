@@ -20,7 +20,7 @@
 2. 单个网格最多 65,535 顶点。按材质划分带索引的三角图元。位置、法线、UV0、可选顶点色和切线分别存放。顶点色与调色乘数均为线性。图集内的不同商品、价签、木板与漆面使用独立区域，边界留出采样间隙。所有槽共享颜色、法线和遮蔽粗糙度图。模型内单个材质槽用常量金属度，金属度贴图的蓝通道为白。
 3. `npm ci --prefix tools` 安装构建依赖。`node tools/assets/bake.cjs` 生成 [渲染数据](../src/render/data)。构建时优先保留原切线，缺省时按 UV、法线和索引计算。位置精度 1/4096 米，UV 分量各 16 位，切线 w 保留镜像方向。运行时按部件首次使用解码。颜色采样按 sRGB 转线性。第二张图的 RG 存法线 XY，B 存粗糙度，A 存环境遮蔽，四通道均为线性。材质 25 单独使用切线和副切线。旧的混合材质 24 继续以 UV.x 表示表面编号。
 4. 更新脚本后运行 `node tools/build/scripts.cjs --sync`。若新增库，先在 [清单](../tools/build/manifest.json) 里把相应脚本放到首次取用之前。模型与碰撞代理共用一次局部变换。各精度档的网格只在提交时切换，`CITYPARTS` 始终保留原部件和实例区间。旧城区陈列、普通建筑库存与新湾城设备沿用各自的关卡数据。
-5. `python3 tools/check_gameplay.py --assets --capture verification/models` 在临时项目里重建并核对烘焙输出，实际启动 Godot，输出固定机位的图像。`shelf-old` 与 `shelf` 为新旧配方，`shelf-night` 为夜景。`detail` 和 `detail-again` 用来测量未改动时的像素变化，再与逐项关闭贴图的画面对照。以三通道中最大的绝对变化计，8 个色阶内忽略。原配方开关 `classicModels` 由检查宿主启动时注入，不需要改玩家存档。
+5. `python3 tools/checks/check_gameplay.py --assets --capture verification/models` 在临时项目里重建并核对烘焙输出，实际启动 Godot，输出固定机位的图像。`shelf-old` 与 `shelf` 为新旧配方，`shelf-night` 为夜景。`detail` 和 `detail-again` 用来测量未改动时的像素变化，再与逐项关闭贴图的画面对照。以三通道中最大的绝对变化计，8 个色阶内忽略。原配方开关 `classicModels` 由检查宿主启动时注入，不需要改玩家存档。
 
 ## A3 便利店与花枝鼠
 

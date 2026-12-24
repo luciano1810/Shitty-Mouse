@@ -5,19 +5,19 @@
 ## 在编辑器中运行
 
 - **macOS 13 及以上，Apple Silicon**　用 Godot 4.8 导入工程，首次资源导入完成后按 F5。脚本通过系统 JavaScriptCore 运行。
-- **Linux x86-64**　先在根目录执行 `python3 tools/build_desktop.py --target linux --editor`，再用 Godot 打开工程。
-- **Windows x86-64**　先在根目录执行 `py -3 tools/build_desktop.py --target windows --editor`，再用 Godot 打开工程。
+- **Linux x86-64**　先在根目录执行 `python3 tools/build/build_desktop.py --target linux --editor`，再用 Godot 打开工程。
+- **Windows x86-64**　先在根目录执行 `py -3 tools/build/build_desktop.py --target windows --editor`，再用 Godot 打开工程。
 
-Windows 和 Linux 首次准备运行环境需要联网。[下载工具](../tools/fetch_desktop.py)校验各依赖的 SHA-256，并将脚本运行环境、绘图库和中文字体装进本机的 `engine/`。发布时一起打包，启动游戏时无需下载依赖。
+Windows 和 Linux 首次准备运行环境需要联网。[下载工具](../tools/build/fetch_desktop.py)校验各依赖的 SHA-256，并将脚本运行环境、绘图库和中文字体装进本机的 `engine/`。发布时一起打包，启动游戏时无需下载依赖。
 
 ## 导出
 
-安装与编辑器版本匹配的 Godot 导出模板，在项目根目录运行对应命令。产物写入本机 `delivery/`。
+安装与编辑器版本匹配的 Godot 导出模板，在项目根目录运行对应命令。构建前用 Node 校验脚本清单。三个桌面预设共用[工程装配](../tools/build/project.py)与 [PCK 核对](../tools/build/pck.py)，按包内实际路径比对脚本、着色器、扩展注册及导入资源，排除诊断和检查文件。产物写入本机 `delivery/`。
 
 ```sh
-bash tools/build_macos.sh
-python3 tools/build_desktop.py --target linux
-py -3 tools/build_desktop.py --target windows
+bash tools/build/build_macos.sh
+python3 tools/build/build_desktop.py --target linux
+py -3 tools/build/build_desktop.py --target windows
 ```
 
 macOS 构建脚本接受 `GODOT` 和 `MACOS_TEMPLATE` 环境变量。设置 `TIDE_CHECK_EXPORT=1` 可在替换本地应用前进行启动和地图检查。已有签名有效的同版本 Apple Silicon 应用时，可用 `TIDE_REUSE_EXPORT=1` 复用引擎，重新打包资源和扩展并做本地签名。签名供本机使用，未做公证。
@@ -26,7 +26,7 @@ Windows 和 Linux 构建脚本接受 `--godot` 和 `--template` 参数。解压�
 
 ## 重建原生扩展
 
-需要 CMake 3.22 或更新版本和 C++17 编译器。macOS 用 `bash tools/build_bridge.sh`，可设置 `GODOT_CPP` 指向已有的 godot-cpp 4.5 源码。Windows 和 Linux 请在目标平台运行以下命令。
+需要 CMake 3.22 或更新版本和 C++17 编译器。macOS 用 `bash tools/build/build_bridge.sh`，可设置 `GODOT_CPP` 指向已有的 godot-cpp 4.5 源码。Windows 和 Linux 请在目标平台运行以下命令。
 
 ```sh
 cmake -S native -B ../tide-build -DCMAKE_BUILD_TYPE=Release
@@ -54,20 +54,20 @@ Windows x64 预览包使用 [rtx-godot 4.8 stable](https://github.com/bailaiOWO/
 - **DLSS** 接管抗锯齿。在「显示与帧率」将渲染比例调至 67% 可测试超分。实际比例受动态分辨率和窗口缩放影响，最低为 50%。100% 原生输入使用 DLAA。
 - **DLSS + 路径追踪** 同时启用硬件路径追踪和 DLSS 光线重建，暂停 SSAO、SSR 和 SSIL。关闭后恢复原有抗锯齿与屏幕空间设置。
 
-运行 Check-Game.cmd 自动进入机场、开关地图并等待光追着色器编译。日志中的 RTX TLAS instances 应大于零，pending 应为零，最后应显示 Release PASS。首次进入光追场景会显示「正在准备光追场景」，等待模型提交和光线重建稳定后再开始计时。若渲染器持续没有可用场景，等待达到 15 秒后会临时切换至 DLSS，保留原有的磁盘设置。同步编译期间渲染线程可能暂时阻塞。运行 Check-RTX.cmd 单独检查显卡和引擎。脚本用一个立方体依次测试关闭、超分、路径追踪、恢复 MSAA，要求路径追踪时 TLAS 实例数大于零。普通 Godot 下可运行 `godot --script tools/check_rtx.gd` 测试回退。
+运行 Check-Game.cmd 自动进入机场、开关地图并等待光追着色器编译。日志中的 RTX TLAS instances 应大于零，pending 应为零，最后应显示 Release PASS。首次进入光追场景会显示「正在准备光追场景」，等待模型提交和光线重建稳定后再开始计时。若渲染器持续没有可用场景，等待达到 15 秒后会临时切换至 DLSS，保留原有的磁盘设置。同步编译期间渲染线程可能暂时阻塞。运行 Check-RTX.cmd 单独检查显卡和引擎。脚本用一个立方体依次测试关闭、超分、路径追踪、恢复 MSAA，要求路径追踪时 TLAS 实例数大于零。普通 Godot 下可运行 `godot --script tools/checks/check_rtx.gd` 测试回退。
 
 ### 重新打包
 
 下载上述发行页的原始编辑器 ZIP，运行以下命令。构建脚本校验 SHA-256 并使用本机 Godot 4.8 导入资源。
 
 ```sh
-python3 tools/build_rtx_preview.py rtx-godot_v4.8-stable_win64.zip
+python3 tools/build/build_rtx_preview.py rtx-godot_v4.8-stable_win64.zip
 ```
 
 正式 Windows RTX 包需要按分支说明自行编译开启 Streamline 的 x86_64 发布模板。使用同一版本的编辑器、模板及运行库。在 Windows 上执行以下命令，路径按本机实际位置替换。发布前需一并提供所用 SDK 的许可文件。
 
 ```powershell
-py -3 tools/build_desktop.py --target windows --godot C:/RTX/editor.exe --template C:/RTX/template_release.exe --streamline C:/RTX/bin/x64
+py -3 tools/build/build_desktop.py --target windows --godot C:/RTX/editor.exe --template C:/RTX/template_release.exe --streamline C:/RTX/bin/x64
 ```
 
 ### Windows 启动回归检查

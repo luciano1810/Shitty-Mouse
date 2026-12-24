@@ -12,4 +12,4 @@
 
 ## 检查
 
-在项目根目录运行 `node tools/verify_wildlife.cjs tools/check_antics.js`。聚焦检查覆盖动作切换、道具显隐及变换、取样不消耗滑度、纸箱房间计数、双车厢隔离、下车准备、急刹恢复和关门时的追兵通路。广播音量、视线方向及不同镜头下的遮挡需在游戏中观察。
+在项目根目录运行 `node tools/checks/verify_wildlife.cjs tools/checks/check_antics.js`。聚焦检查覆盖动作切换、道具显隐及变换、取样不消耗滑度、纸箱房间计数、双车厢隔离、下车准备、急刹恢复和关门时的追兵通路。广播音量、视线方向及不同镜头下的遮挡需在游戏中观察。
