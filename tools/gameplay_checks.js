@@ -364,19 +364,27 @@
     check(!!p,'old street found');
     if(!p)return;
     CITYGAME.goto(p.x,p.z);
-    const car={x:(p.x-1.52)*TILE,y:p.z*TILE,exploded:true,vx:0,vy:20};
-    const trap={x:p.x*TILE,y:p.z*TILE,type:'normal',r:24,grip:2,floor:0,fromRat:true,fresh:1};
-    const upper={...trap,deckY:6},before=G.npcSlips||0;
+    // 拖车会根据周围障碍改向。施工人员真正下车后才在脚下放置污迹。
+    // 上一段已验证消防车，单独用无火抛锚车检查滑倒打断装载。
+    Response3.reset();
+    const car={x:p.x*TILE,y:p.z*TILE,crashed:true,vx:0,vy:20};
     Response3.crash(car);
     const step=()=>{G.t+=1/60;Response3.update(1/60);};
-    G.t+=23;G.poops.push(upper);
+    G.t+=Flatbed.flatbedWindow({fire:false}).loadT-.2;
+    step();step();
+    const worker=Tide.crewAt(car);
+    check(!!worker&&!car.tow,'crew reaches the wreck before loading',Response3.stats());
+    if(!worker)return;
+    const trap={x:worker.x,y:worker.y,type:'normal',r:24,grip:2,floor:0,fromRat:true,fresh:1};
+    const upper={...trap,deckY:6},before=G.npcSlips||0;
+    G.poops.push(upper);
     step();
     check(!Response3.stats().slipping&&upper.grip===2,'crew ignores elevated stain');
     G.poops.push(trap);
     const random=Math.random;
     try{Math.random=()=>.12;step();}finally{Math.random=random;}
     check(Response3.stats().slipping===1&&G.npcSlips===before+1&&trap.grip===1&&trap.smear>0,
-      'crew uses pedestrian slip, grip and scoring');
+      'crew uses pedestrian slip, grip and scoring',[worker.state,worker.x-trap.x,worker.y-trap.y,trap.grip]);
     for(let i=0;i<90;i++)step();
     check(!car.tow&&Response3.stats().slipping===1,'loading suspended during fall');
     trap.expired=true;

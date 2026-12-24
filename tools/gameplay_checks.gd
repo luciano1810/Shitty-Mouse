@@ -353,6 +353,7 @@ func run_checks():
 			tick([["inspect","clearRoadFire"]],196)
 		await sample("road_damage")
 		tick([["inspect","section"]])
+		tick([],72)
 		await sample("section")
 		tick([["inspect","collapse"]])
 		await finish_checks(info.check.count)

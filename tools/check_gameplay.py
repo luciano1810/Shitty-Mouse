@@ -49,6 +49,14 @@ def main():
             traffic = dest / "game/citylife3d.js"
             traffic.write_text(traffic.read_text().replace("    debug: debug,",
                 "    debug: debug, bayTraffic:()=>({edges:S.net.edges,paths:S.sites.walkPaths}),"))
+        # In the isolated build, observe the deployed worker after the truck selects its approach.
+        recovery = dest / "src/sim/vehicles/recovery/jobs.js"
+        source = recovery.read_text()
+        hook = "  return {reset,crash,dispatch,"
+        if source.count(hook) != 1:
+            raise SystemExit("recovery crew hook changed")
+        recovery.write_text(source.replace(hook,
+            "  Tide.crewAt = car => jobs.find(j=>j.cars.includes(car))?.worker;\n"+hook))
         # Exercise a full public route with cat movement enabled. The regular
         # editor route helper steps the rail world in isolation from the normal game clock.
         route = (src / "runtime/rail_inspect.js").read_text()
