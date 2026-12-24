@@ -199,7 +199,7 @@ const CITYBREACH=(()=>{
         const q=point(b,opening);
         if(q.scope===p.scope)WRECK3.plume({...q,y:q.base+1.56},'dust',1.45,1.75);
       }
-      window.TideDynamics?.emit(b.airport?'panel_glass':'panel_stone',{...p,y:p.base+2.42},8,1.88);
+      TideDynamics.emit(b.airport?'panel_glass':'panel_stone',{...p,y:p.base+2.42},8,1.88);
       G.shake=Math.max(G.shake,.62);G.shakeT=.32;
       sfx.crashBreak();
     }
@@ -458,7 +458,7 @@ const CITYBREACH=(()=>{
             WRECK3.plume({x:px,z:pz,y:.34,base:0,scope:'street'},'dust',2.15,2.25);
             WRECK3.scatter({x:px,z:pz,y:1.2,base:0,scope:'street',dx:Math.cos(a),dz:Math.sin(a)},k%2?'glass':'stone',8,1.45);
           }
-          window.TideDynamics?.emit('collapse',{x:job.cx+Math.cos(job.dir)*w*.38,y:Math.max(1.4,job.height-drop)*.45,
+          TideDynamics.emit('collapse',{x:job.cx+Math.cos(job.dir)*w*.38,y:Math.max(1.4,job.height-drop)*.45,
             z:job.cz+Math.sin(job.dir)*d*.38,base:0,scope:'street',dx:Math.cos(job.dir),dz:Math.sin(job.dir)},12,Math.min(9,w));
           if(Math.hypot(job.cx-rat.x/TILE,job.cz-rat.y/TILE)<36)G.shake=Math.max(G.shake,.55);
         }
@@ -566,8 +566,8 @@ const CITYBREACH=(()=>{
     WRECK3.scatter({...pos,y:h.base+1.14},'glass',b.airport?26:14,1.72);
     WRECK3.scatter(pos,b.airport?'metal':'stone',b.airport?10:21,1.52);
     WRECK3.scatter({...pos,y:h.base+.85},'wood',7,1.45);
-    window.TideDynamics?.emit('panel_'+material,{...pos,y:h.base+1.87},5,1.42);
-    if(pos.scope==='street' && lv<=1)window.TideDynamics?.ejectFromBreach?.(pos,b.id+':'+tag,fromRat);
+    TideDynamics.emit('panel_'+material,{...pos,y:h.base+1.87},5,1.42);
+    if(pos.scope==='street' && lv<=1)TideDynamics.ejectFromBreach(pos,b.id+':'+tag,fromRat);
     WRECK3.plume(pos,'dust',1.45,1.32);
     WRECK3.scar(pos,material);
     CITYDAMAGE.record('wall',pos,indirect,fromRat,rec);

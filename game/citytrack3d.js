@@ -70,7 +70,7 @@ const BAYTRACK=(function(){
   function build(env,trains){
     liveTrains=trains;
     root=env.root;
-    city=env.city||city||globalThis.CITY3D;
+    city=env.city||city||CITY3D;
     const batch=(shape,mat,n)=>{
       const mesh=new THREE.InstancedMesh(shape,mat,n);
       mesh.name='track:effects';mesh.visible=false;mesh.frustumCulled=false;mesh.count=0;
@@ -407,7 +407,7 @@ const BAYTRACK=(function(){
       WRECK3.scatter(footAt,'stone',34,1.68);
       WRECK3.plume(footAt,'dust',2.6,2.55);
     }
-    window.TideDynamics?.emit('collapse',{x:p.x,y:Math.min(5.5,p.y*.72),z:p.z,base:0,scope:'street'},22,4.5);
+    TideDynamics.emit('collapse',{x:p.x,y:Math.min(5.5,p.y*.72),z:p.z,base:0,scope:'street'},22,4.5);
     collapseSpan(rail,support.s,8.1,{fromRat});
     return ()=>{
       for(const [row,gx,ch] of saved)if(row[gx]==='c')row[gx]=ch;
@@ -431,7 +431,7 @@ const BAYTRACK=(function(){
     score.stationsCollapsed++;
     score.broken++;
     breakTrack({line:rail,d:st.s,lane:1,p:center,at:clock,hit:true,viaduct:!st.atGrade,station:st.id},fromRat);
-    const groundY=city?.isSea?.(center.x,center.z)?-.42:(window.CR3?.rawPaving?.(center.x,center.z)??city?.walkHeightAt?.(center.x,center.z)??0);
+    const groundY=city?.isSea?.(center.x,center.z)?-.42:(CR3.rawPaving(center.x,center.z)??city?.walkHeightAt?.(center.x,center.z)??0);
     const yaw=Math.atan2(-center.dz,center.dx);
     addStationRuin({x:center.x,y:groundY,z:center.z},yaw,34,14);
     for(const endS of [lo,hi]){
@@ -646,7 +646,7 @@ const BAYTRACK=(function(){
       c.x+=c.vx*dt;c.y+=c.vy*dt;c.z+=c.vz*dt;
       c.roll+=c.spin*dt;c.pitch+=c.pitchSpin*dt;
       const sea=city?.isSea?.(c.x,c.z);
-      const groundY=sea?-.42:(window.CR3?.rawPaving?.(c.x,c.z)??city?.walkHeightAt?.(c.x,c.z)??0);
+      const groundY=sea?-.42:(CR3.rawPaving(c.x,c.z)??city?.walkHeightAt?.(c.x,c.z)??0);
       if(c.y<=groundY+c.h*.34&&c.vy<0){
         if(sea){
           const at={x:c.x,y:0,z:c.z,base:-.42,scope:'street'};

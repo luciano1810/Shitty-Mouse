@@ -30,7 +30,6 @@ const CITYGAME = (function(){
   }
   let root = null;              // 室外城市根组
   let indoorRoot = null;        // 室内根组
-  let standbyLights = null;
   let groups = {};              // CR3/CB3/CP3/CL3 返回的组
   let current = null;           // { building, level, plan, grid, built }
   let saved = null;             // 进入建筑前的室外状态
@@ -40,7 +39,6 @@ const CITYGAME = (function(){
   // 楼梯进度只由脚下位置决定。到达另一跑的出口才交接楼层。
   let climb = null;
   let climbLift = 0;
-  let uiMounted = false;
   let lastOccluderT = -9;
 
   /* 临近入口共用一副实体滑门。每户的开合状态与破坏记录按建筑 ID 隔离。 */
@@ -51,7 +49,7 @@ const CITYGAME = (function(){
   };
 
   function warn(msg, e){
-    try { console.warn('[city3d] ' + msg, e || ''); } catch (_){}
+    console.warn('[city3d] '+msg,e);
   }
 
   function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
@@ -59,38 +57,7 @@ const CITYGAME = (function(){
   function disposeBuilt(built){
     if (!built) return;
     if(built.plan?.sectionCuts)BuildingCuts.release(built.plan.sectionCuts);
-    try {
-      if (built.dispose) built.dispose();
-      else if (built.group && built.group.parent) built.group.parent.remove(built.group);
-    } catch (e){ warn('dispose interior 失败', e); }
-  }
-
-  function fallbackRoom(building, level, plan){
-    const g = new THREE.Group();
-    const w = building.x1 - building.x0 + 1;
-    const h = building.y1 - building.y0 + 1;
-    const y = level * FLOOR_H;
-    const floor = new THREE.Mesh(
-      new THREE.BoxGeometry(w - 0.8, 0.12, h - 0.8),
-      new THREE.MeshStandardMaterial({ color: 0x4c4740, roughness: 0.92 })
-    );
-    floor.position.set(building.x0 + w / 2, y - 0.06, building.y0 + h / 2);
-    floor.receiveShadow = true;
-    g.add(floor);
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x6a6258, roughness: 0.95 });
-    const wh = 2.6;
-    const walls = [
-      [building.x0 + w / 2, y + wh / 2, building.y0 + 0.45, w - 0.8, wh, 0.18],
-      [building.x0 + w / 2, y + wh / 2, building.y1 - 0.45, w - 0.8, wh, 0.18],
-      [building.x0 + 0.45, y + wh / 2, building.y0 + h / 2, 0.18, wh, h - 0.8],
-      [building.x1 - 0.45, y + wh / 2, building.y0 + h / 2, 0.18, wh, h - 0.8]
-    ];
-    for (const a of walls){
-      const m = new THREE.Mesh(new THREE.BoxGeometry(a[3], a[4], a[5]), wallMat);
-      m.position.set(a[0], a[1], a[2]);
-      g.add(m);
-    }
-    return { group: g, update(){}, setVisible(v){ g.visible = !!v; }, dispose(){ g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } };
+    built.dispose();
   }
 
   function makeIndoorRoot(){
@@ -98,13 +65,7 @@ const CITYGAME = (function(){
     if (!indoorRoot){
       indoorRoot = new THREE.Group();
       indoorRoot.name = 'city20:interior';
-      // Three 按可见灯数生成整套着色器。大堂收起时给 CI3 的两盏灯留位，
-      // 占位灯强度为零，开门时换回楼层自带的两盏灯。
-      standbyLights = new THREE.Group();
-      standbyLights.name = 'city20:standby-lights';
-      standbyLights.position.y = -1000;
-      standbyLights.add(new THREE.PointLight(0xffffff,0,1),new THREE.PointLight(0xffffff,0,1));
-      scene.add(indoorRoot,standbyLights);
+      scene.add(indoorRoot);
       setIndoorVisible(false);
     }
   }
@@ -112,7 +73,6 @@ const CITYGAME = (function(){
   function setIndoorVisible(visible){
     if(!indoorRoot)return;
     indoorRoot.visible=visible;
-    standbyLights.visible=!visible;
   }
 
   /* ---------- 一层入口（8 种建筑门型，启动时一次性建好，切换零分配） ---------- */
@@ -918,7 +878,7 @@ const CITYGAME = (function(){
       built: built || null,
       citySources: []
     };
-    window.CONTACT3?.setRoom(plan);
+    CONTACT3.setRoom(plan);
     if(!ride)parkLift();
     CitySources.install(current,plan,building,level);
     if (built && built.group) built.group.visible = true;
@@ -951,21 +911,11 @@ const CITYGAME = (function(){
     if (typeof W3 !== 'undefined' && W3.setVisible) { try { W3.setVisible(false); } catch (e){} }
     if (typeof CBAY!=='undefined') CBAY.setIndoor(level?building.id:null);
     if (typeof CB3 !== 'undefined' && CB3.setIndoor) { try { CB3.setIndoor(level?building.id:null); } catch (e){} }
-    if (uiMounted && typeof CITYUI !== 'undefined'){
-      try {
-        CITYUI.setIndoor({ building: building, level: level, plan: plan });
-        CITYUI.setVisible(true);
-      } catch (e){}
-    }
+    CITYUI.setIndoor({building,level,plan});
   }
 
   function showInterior(building, level, plan, grid, opts){
-    let built = null;
-    if (typeof CI3 !== 'undefined' && CI3.build){
-      try { built = CI3.build(scene, building, level, plan); }
-      catch (e){ warn('室内构建失败，退回简易房间', e); }
-    }
-    if (!built) built = fallbackRoom(building, level, plan);
+    const built=CI3.build(scene,building,level,plan);
     addInteriorGroup(building, level, plan, built);
     showOutdoorGroups(false);
     applyFloorState(building, level, plan, grid, built, opts);
@@ -1167,7 +1117,7 @@ const CITYGAME = (function(){
     }
     WorldManager.leave();
     G.inBuilding = null;
-    window.CONTACT3?.setRoom(null);
+    CONTACT3.setRoom(null);
     api.mode = 'outdoor';
     api.baseY = 0;
     saved = null;
@@ -1186,9 +1136,7 @@ const CITYGAME = (function(){
         if(!walk&&!opts?.curb&&!opts?.collapse)C3.snap();
       } catch (e){}
     }
-    if (uiMounted && typeof CITYUI !== 'undefined'){
-      try { CITYUI.setIndoor(null); CITYUI.setVisible(true); } catch (e){}
-    }
+    CITYUI.setIndoor(null);
     return true;
   };
 
@@ -1372,7 +1320,6 @@ const CITYGAME = (function(){
       UI3.toast('走到电梯前按 E 开门，走进轿厢后按 E 选层');
       return false;
     }
-    if(!uiMounted || typeof CITYUI==='undefined')return false;
     const {building,level,plan}=current;
     PlayInput.clear(true);
     rat.vx=rat.vy=rat.dashT=0;
@@ -1405,10 +1352,7 @@ const CITYGAME = (function(){
   };
 
   function prepareFloor(t){
-    let built;
-    try{built=CI3.build(scene,current.building,t.to,t.plan);}
-    catch(e){warn('目标层构建失败',e);}
-    if(!built)built=fallbackRoom(current.building,t.to,t.plan);
+    const built=CI3.build(scene,current.building,t.to,t.plan);
     addInteriorGroup(current.building,t.to,t.plan,built);
     t.built=built;
     return built;
@@ -1463,19 +1407,17 @@ const CITYGAME = (function(){
   }
 
   function addGroup(name, fn){
-    try {
-      const g = fn(scene, city);
-      if (g){
-        groups[name] = g;
-        root.add(g);
-        // 这些层的变动只涉及可见性、材质、顶点或实例缓冲。
-        // 门、电梯、列车、喷泉和船保留逐帧变换。
-        if (name === 'roads' || name === 'works' || name === 'props' || name === 'buildings'){
-          g.updateMatrixWorld(true);
-          g.matrixWorldAutoUpdate = false;
-        }
+    const g = fn(scene, city);
+    if (g){
+      groups[name] = g;
+      root.add(g);
+      // 这些层的变动只涉及可见性、材质、顶点或实例缓冲。
+      // 门、电梯、列车、喷泉和船保留逐帧变换。
+      if (name === 'roads' || name === 'works' || name === 'props' || name === 'buildings'){
+        g.updateMatrixWorld(true);
+        g.matrixWorldAutoUpdate = false;
       }
-    } catch (e){ warn(name + ' 构建失败', e); }
+    }
   }
 
   function prewarmInterior(){
@@ -1495,8 +1437,6 @@ const CITYGAME = (function(){
       for(const mat of Array.isArray(o.material)?o.material:[o.material]){
         if(set.has(mat))continue;
         const copy=mat.clone();
-        copy.onBeforeCompile=mat.onBeforeCompile;
-        copy.customProgramCacheKey=mat.customProgramCacheKey;
         if(copy.map?.isCanvasTexture)copy.map=sign;
         set.set(mat,copy);
       }
@@ -1512,8 +1452,7 @@ const CITYGAME = (function(){
         const plan=CITYDAMAGE.roomPlan(FloorPlans.generate(b,level));
         built=CI3.build(scene,b,level,plan);
         built.group.traverse(collect);
-      }catch(e){warn('室内预热失败',e);}
-      finally{disposeBuilt(built);}
+      }finally{disposeBuilt(built);}
     }
     const geo=new THREE.BufferGeometry();
     samples.add(new THREE.Mesh(geo,[...plain.values()]),
@@ -1522,17 +1461,9 @@ const CITYGAME = (function(){
 
   api.build = function(sc){
     if (api.ready) return true;
-    scene = sc || (typeof R3 !== 'undefined' && R3.scene);
-    if (!scene) return false;
-    if (!city){
-      city = (typeof CITY3D !== 'undefined') ? CITY3D : null;
-    }
-    if (!city){
-      warn('CITY3D 不存在，城市层留空');
-      api.ready = true;
-      return false;
-    }
-    totalFloors=(city.allBuildings||city.buildings).reduce((n,b)=>n+b.floors.length,0);
+    scene=sc;
+    city=CITY3D;
+    totalFloors=city.allBuildings.reduce((n,b)=>n+b.floors.length,0);
     root = new THREE.Group();
     root.name = 'city20:outdoor';
     root.matrixAutoUpdate = false;
@@ -1541,21 +1472,21 @@ const CITYGAME = (function(){
     buildDoorRig();
 
     // 护栏开口和角色通行共用同一份桥面索引。
-    if(typeof CITYDECK!=='undefined' && city.highways)CITYDECK.build(city);
+    CITYDECK.build(city);
     if(Tide.loading)__bridge(8,10);
-    addGroup('roads', (s, c) => (typeof CR3 !== 'undefined' && CR3.build) ? CR3.build(s, c) : null);
+    addGroup('roads',CR3.build);
     if(Tide.loading)__bridge(8,18);
     addGroup('buildings', (s, c) => CB3.build(s,c,facadeQueue()));
     if(Tide.loading)__bridge(8,35);
-    addGroup('props', (s, c) => (typeof CP3 !== 'undefined' && CP3.build) ? CP3.build(s, c) : null);
+    addGroup('props',CP3.build);
     if(Tide.loading)__bridge(8,51);
-    addGroup('water', (s, c) => (typeof CWATER !== 'undefined' && CWATER.build) ? CWATER.build(s, c) : null);
+    addGroup('water',CWATER.build);
     if(Tide.loading)__bridge(8,56);
-    addGroup('green', (s, c) => (typeof CG3 !== 'undefined' && CG3.build) ? CG3.build(s, c) : null);
+    addGroup('green',CG3.build);
     if(Tide.loading)__bridge(8,60);
-    addGroup('works', (s, c) => (typeof CW3 !== 'undefined' && CW3.build) ? CW3.build(s, c) : null);
+    addGroup('works',CW3.build);
     if(Tide.loading)__bridge(8,68);
-    addGroup('bay', (s, c) => typeof CBAY !== 'undefined' ? CBAY.build(s,c) : null);
+    addGroup('bay',CBAY.build);
     const landmarks=city.allBuildings.filter(b=>b.production==='special');
     const shells=city.catalog.generators(landmarks,null,{
       terminal:TIDE_TERMINAL.build,marina:TIDE_MARINA.build,newBay:NEWBAY.build
@@ -1570,21 +1501,13 @@ const CITYGAME = (function(){
     }
     addGroup('quay',TIDE_MARINA_FERRY.build);
     if(Tide.loading)__bridge(8,78);
-    addGroup('life', (s, c) => (typeof CL3 !== 'undefined' && CL3.build) ? CL3.build(s, c) : null);
+    addGroup('life',CL3.build);
     CITYACT.init(scene,city);
     // 远处桥面和侧壁由 CR3 的常驻网格补全，栏杆和标线随近景分块加载。
-    if (typeof CR3 !== 'undefined' && CR3.setViewDistance){
-      try { CR3.setViewDistance(66); } catch (e){}
-    }
-    if (typeof CG3 !== 'undefined' && CG3.setDetail){
-      try { CG3.setDetail(46); } catch (e){}
-    }
-    if (typeof CW3 !== 'undefined' && CW3.setDetailRadius){
-      try { CW3.setDetailRadius(72); } catch (e){}
-    }
-    if (typeof CR3 !== 'undefined' && CR3.setBridgeDistance){
-      try { CR3.setBridgeDistance(172); } catch (e){}
-    }
+    CR3.setViewDistance(66);
+    CG3.setDetail(46);
+    CW3.setDetailRadius(72);
+    CR3.setBridgeDistance(172);
     CITYPARTS.commit();
     CitySources.street(city);
     WRECK3.build(scene);
@@ -1593,22 +1516,8 @@ const CITYGAME = (function(){
     prewarmInterior();
     CityFixtures.register();
 
-    if (typeof CITYUI !== 'undefined' && CITYUI.mount){
-      try {
-        CITYUI.mount(city);
-        uiMounted = true;
-        CITYUI.setVisible(false);
-      } catch (e){ warn('CITYUI 挂载失败', e); }
-    }
-
     api.ready = true;
     return true;
-  };
-
-  api.onStart = function(){
-    if (uiMounted && typeof CITYUI !== 'undefined'){
-      try { CITYUI.setVisible(true); } catch (e){}
-    }
   };
 
   // The terminal has a second, airside stair. Select the shaft at the
@@ -2062,9 +1971,7 @@ const CITYGAME = (function(){
       CITYACT.update(dt,{player:p,indoor:true});
     }
 
-    if (uiMounted && typeof CITYUI !== 'undefined' && CITYUI.update){
-      try { CITYUI.update(dt, state); } catch (e){}
-    }
+    CITYUI.update(dt,state);
   };
 
   /* 天气系统每帧最后写入雾；这里再放宽一次，保证高楼可见但近处仍有夜雾 */
@@ -2193,7 +2100,7 @@ const CITYGAME = (function(){
       if (ride?.built && ride.built!==current?.built) disposeBuilt(ride.built);
       if (climb?.built && climb.built!==current?.built) disposeBuilt(climb.built);
       climb=null;climbLift=0;
-      window.CONTACT3?.setRoom(null);
+      CONTACT3.setRoom(null);
       current = null;
       ride = null;
       if (elevatorRig){ try { elevatorRig.dispose(); } catch (e){} elevatorRig = null; }
@@ -2314,5 +2221,3 @@ const CITYGAME = (function(){
 
   return api;
 })();
-
-if (typeof window !== 'undefined') window.CITYGAME = CITYGAME;

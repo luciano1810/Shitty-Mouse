@@ -476,4 +476,3 @@ const CONTACT3 = (function(){
     }
   };
 })();
-window.CONTACT3=CONTACT3;

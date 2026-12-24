@@ -116,10 +116,10 @@ const CI3 = (function(){
       _s.set(sx === undefined ? 1 : sx, sy === undefined ? 1 : sy, sz === undefined ? 1 : sz)
     );
     if(!decorative && this.collider && fin!=='emit' && geo!==GEO.plane && geo!==GEO.ico){
-      window.CONTACT3?.capture(this.collider,M,geo===GEO.box?0:1);
+      CONTACT3.capture(this.collider,M,geo===GEO.box?0:1);
     }
     if(!decorative && this.shellPlan && geo===GEO.box && fin!=='emit'){
-      window.CONTACT3?.wall(this.shellPlan,x,y,z,sx,sy,sz,ry,this.partition);
+      CONTACT3.wall(this.shellPlan,x,y,z,sx,sy,sz,ry,this.partition);
     } else if(fin!=='emit' && geo===GEO.box && Math.min(sx,sy,sz)>=.048 && Math.max(sx,sy,sz)>.14 && Math.max(sx,sy,sz)<3.5){
       geo=FORM3.bevel(sx,sy,sz);
       M.compose(_v,_q,_s.set(1,1,1));
@@ -841,12 +841,12 @@ const CI3 = (function(){
       if(basin){
         basin.fragments=[];
         batch.collider=basin;
-        window.CONTACT3?.resetParts(basin);
+        CONTACT3.resetParts(basin);
       }
       mallFountain(p,X,Z,Y(0),gallery,batch,owned);
       if(basin){
         batch.collider=null;
-        window.CONTACT3?.room(p).object(basin);
+        CONTACT3.room(p).object(basin);
       }
     }
     yield;
@@ -1576,7 +1576,7 @@ const CI3 = (function(){
           const x=o.seatX??o.centerX??o.x+w/2,z=o.seatZ??o.centerZ??o.y+h/2;
           const model=rec.template.userData.bake.collider;
           F3.placeEmitter(o,model,x,z);
-          window.CONTACT3?.room(plan).object(o,model,x,z,!!o.flip);
+          CONTACT3.room(plan).object(o,model,x,z,!!o.flip);
           let list = used.get(rec);
           if (!list){ list = []; used.set(rec, list); }
           list.push({o,x,z});
@@ -1586,10 +1586,10 @@ const CI3 = (function(){
       }
       if (!done){
         batch.collider=o;
-        window.CONTACT3?.resetParts(o);
+        CONTACT3.resetParts(o);
         try {
           buildOwnFurniture(o, batch); ownCount++;
-          window.CONTACT3?.room(plan).object(o);
+          CONTACT3.room(plan).object(o);
         } catch(e){ console.warn('家具生成失败',o.kind,e); }
         finally { batch.collider=null; }
       }
@@ -2308,5 +2308,3 @@ const CI3 = (function(){
 
   return api;
 })();
-
-window.CI3 = CI3;

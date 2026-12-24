@@ -13,7 +13,7 @@
      CB3.FLOOR_H / CB3.LOD
 
    原则：
-     · 只消费传入 city 或 window.CITY3D，不生成第二套正式城市。
+     · 只消费传入 city 或 CITY3D，不生成第二套正式城市。
      · 所有窗格进 canvas 图集，按建筑合并成一个窗面片 Mesh；
        没有“一扇窗一个 Mesh”，也没有每栋一个 PointLight。
      · 每栋：LOD0 完整立面 + 街面层 + 屋顶层（墙/玻璃/窗/招牌/霓虹/
@@ -41,11 +41,11 @@ const CB3 = (function(){
   /* 300+ 栋时仍要 <400 draw call 同屏：LOD0 只保留最近的若干栋，
      其余近/中景用 1–2 个 Mesh 的 LOD1，远景用全局 InstancedMesh。 */
   const LOD0_CAP = 10;
-  const detailCap=()=>[3,6,LOD0_CAP,14][globalThis.Graphics.level??2];
+  const detailCap=()=>[3,6,LOD0_CAP,14][Graphics.level];
   const lodRanges=(elev=0)=>{
     const bonus=elev>6?Math.min(55,(elev-6)*5):0;
-    if(globalThis.Tide?.strictVerify)return [LOD_NEAR,LOD_MID+bonus,CHUNK_VIEW+bonus];
-    const lv=globalThis.Graphics.level??2;
+    if(Tide.strictVerify)return [LOD_NEAR,LOD_MID+bonus,CHUNK_VIEW+bonus];
+    const lv=Graphics.level;
     const base=[[50,150,180],[62,175,205],[LOD_NEAR,LOD_MID,CHUNK_VIEW],[82,225,255]][lv]||[LOD_NEAR,LOD_MID,CHUNK_VIEW];
     return bonus?[base[0],base[1]+bonus,base[2]+bonus]:base;
   };
@@ -4042,7 +4042,7 @@ const CB3 = (function(){
     geo.setAttribute('color',new THREE.BufferAttribute(tones,3));
     geo.computeBoundingSphere();
     const farTex = makeFarFacadeTexture();
-    const lamps = globalThis.DAY3.view.lamps ?? 1;
+    const lamps = DAY3.view.lamps;
     const bodyMat = new THREE.MeshStandardMaterial({
       color: 0x828282,
       map: farTex.map,
@@ -4144,7 +4144,7 @@ const CB3 = (function(){
   }
   function prepareShadows(){
     if(!caster||!state.root?.visible)return;
-    const dmg = globalThis.Tide?.damageSerial || 0;
+    const dmg = Tide.damageSerial || 0;
     if (caster.lastDmg === dmg && caster.lastIndoor === state.indoorId) return;
     caster.lastDmg = dmg;
     caster.lastIndoor = state.indoorId;
@@ -4496,9 +4496,9 @@ const CB3 = (function(){
       ? { x: st.player.x, z: num(st.player.z, num(st.player.y, 0)) }
       : readCamPos(camera, st);
     const camY = (camera?.position && isFinite(camera.position.y)) ? camera.position.y : num(st?.player?.y, 0);
-    const lv = globalThis.Graphics.level ?? 2;
+    const lv = Graphics.level;
     const moved = Math.abs(p.x - state.lastCamX) + Math.abs(p.z - state.lastCamZ) > 2.2 || Math.abs(camY - state.lastCamY) > 2.0;
-    const dmgSerial = globalThis.Tide?.damageSerial || 0;
+    const dmgSerial = Tide.damageSerial || 0;
     if (state.detailDirty || moved || state.lastCamX > 1e8 || sweepRange !== state.sweepRange || dmgSerial !== state.lastDmgSerial || lv !== state.lastLevel ||
         (state.details.size > 0 && state.time - state.chunkT > 0.28)){
       state.detailDirty=false;
@@ -4515,7 +4515,7 @@ const CB3 = (function(){
 
     /* 霓虹/信标呼吸：共享材质统一脉动，不增加 draw call，也不是 PointLight */
     if (state.mats){
-      const lamps=globalThis.DAY3.view.lamps??1;
+      const lamps=DAY3.view.lamps;
       const mats=state.mats;
       if (state.lastLamps == null || Math.abs(lamps - state.lastLamps) > 5e-4){
         state.lastLamps = lamps;
@@ -5028,5 +5028,4 @@ const CB3 = (function(){
   return api;
 })();
 
-if (typeof window !== 'undefined') window.CB3 = CB3;
 if (typeof module !== 'undefined' && module.exports) module.exports = CB3;

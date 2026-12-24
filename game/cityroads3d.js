@@ -15,7 +15,7 @@
      CR3.deckYAt(h,x,z) -> 指定高架或匝道的绝对高度，越出边界返回 null
      CR3.stats()
    ========================================================= */
-(function(){
+const CR3=(function(){
 'use strict';
 
 const {COLS_DEF, DECK_T, DECK_W, EPS, KIND_STYLE, NEW_X, NEW_Y, PAINT_LIFT, ROWS_DEF, newClassStats} = RoadDesign;
@@ -556,7 +556,7 @@ function addOrientedRect(name, cx, cz, len, wid, y0, y1, angle, col, uvScale){
   if(owner && y1-y0>1 && len<1.35 && wid<1.35)
     (owner.feet??=[]).push({x:cx,z:cz,r:Math.max(len,wid)*.5});
   if(name==='walk' && y0<.22 && y1>.42)
-    window.CONTACT3?.cityPart(cx,cz,len,wid,y0,y1-y0,-angle);
+    CONTACT3.cityPart(cx,cz,len,wid,y0,y1-y0,-angle);
   const b = streetSurfaces && name==='mark'?streetBucket(cx,cz,name):bucketOf(
     clamp(Math.floor(cx / CHUNK), 0, CHUNKS_X - 1),
     clamp(Math.floor(cz / CHUNK), 0, CHUNKS_Y - 1),
@@ -2240,5 +2240,5 @@ api.dispose = function(){
 
 api.getWidthAssumption = function(){ return stats.widthMode; };
 
-window.CR3 = api;
+return api;
 })();

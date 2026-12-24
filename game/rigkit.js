@@ -408,5 +408,3 @@ const RIG = (function(){
     wrapPi, lag1, motionMeter
   };
 })();
-
-window.RIG = RIG;

@@ -1,5 +1,5 @@
 const CITYUI=(()=>{
-  let visible=false,map=false,inside=null,north=null,picker=null,waypoint=null,zone=null,banner=null,dirty=1;
+  let map=false,inside=null,north=null,picker=null,waypoint=null,zone=null,banner=null,dirty=1;
   const labels={lobby:'大堂',office:'办公',apartment:'公寓',hotel:'酒店',retail:'零售',
     restaurant:'餐饮',gym:'健身',data:'机房',parking:'停车',mechanical:'设备层',roof:'屋顶',industrial:'工业',
     medical:'医疗',school:'教学',club:'会所',observatory:'观景',cinema:'影院',market:'集市',studio:'工作室'};
@@ -9,7 +9,7 @@ const CITYUI=(()=>{
     if(wasOpen)C3.resumeLook();
   }
   function openMap(){
-    if(!visible||!G3.started||G.over||G3.paused)return false;
+    if(!G3.started||G.over||G3.paused)return false;
     picker=null;map=true;PlayInput.clear();return true;
   }
   // The conservatory is continuous with the north terrace but lies outside
@@ -169,7 +169,7 @@ const CITYUI=(()=>{
     return train.stop?train.line.code+' · '+train.stop.name:'下一站 '+train.next.name;
   }
   function update(dt,state){
-    if(!visible||!G3.started||G.over)return;
+    if(!G3.started||G.over)return;
     let x=inside?rat.x/TILE:state.player.x,z=inside?rat.y/TILE:state.player.z;
     const d=CITY3D.districtAt(x,z),r=Tide.railState();
     updateNorth(x,z,r);
@@ -289,7 +289,7 @@ const CITYUI=(()=>{
     dirty++;Tide.damageSerial=(Tide.damageSerial||0)+1;
   }
   return {update,openMap,close,showFloorPicker,setIndoor,room,floorPicker,key,confirm,state,invalidateDamage,
-    mount(){},setVisible(v){visible=v;},isOpen:()=>map||!!picker,isPickerOpen:()=>!!picker,
+    isOpen:()=>map||!!picker,isPickerOpen:()=>!!picker,
     setWaypoint,getWaypoint:()=>waypoint,clearWaypoint(){waypoint=null;},
     reset(){zone=banner=waypoint=inside=north=picker=null;map=false;wingParts=[];dirty++;}};
 })();

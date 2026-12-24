@@ -164,7 +164,7 @@ const WRECK3=(()=>{
     return {...p,x,y,z,base:y-(p.y-p.base)};
   }
   function scatter(p,kind='stone',n=12,strength=1){
-    if(!p.car)window.TideDynamics?.emit(kind,p,n,strength);
+    if(!p.car)TideDynamics.emit(kind,p,n,strength);
     p=relative(p);
     n=Math.max(1,Math.round(n*(.48+.52*Graphics.preset.detail)));
     const palette=colors[kind]||colors.stone;
@@ -190,8 +190,8 @@ const WRECK3=(()=>{
   function carBlast(p,power=4.3,vehicle=true){
     const base=p.base??p.y,seed=p.x*7+p.z*13+time,scope=p.scope??'street';
     const origin={...p,scope,base,y:Math.max(base+.43,p.y)};
-    window.TideDynamics?.emit('blast',origin,24,power);
-    if(vehicle)window.TideDynamics?.emit('wreck_car',origin,14,power*.86);
+    TideDynamics.emit('blast',origin,24,power);
+    if(vehicle)TideDynamics.emit('wreck_car',origin,14,power*.86);
     if(scope===layer()){
       FINISH3.shimmer(p.x,base+1.32,p.z,1.45,Math.min(1.35,.55+power*.18));
       FINISH3.shock?.(p.x,base+.22,p.z,3.6+power*1.65,power);
@@ -213,9 +213,9 @@ const WRECK3=(()=>{
   }
   function aircraftBlast(lip,hull,bridge,skidding=false){
     const [center,nose,tail,left,right]=hull,scale=7.25;
-    window.TideDynamics?.emit('blast',{...lip,shockRadius:24},32,scale);
-    window.TideDynamics?.emit('wreck_aircraft',lip,18,4.4);
-    window.TideDynamics?.emit('wreck_aircraft',center,14,3.6);
+    TideDynamics.emit('blast',{...lip,shockRadius:24},32,scale);
+    TideDynamics.emit('wreck_aircraft',lip,18,4.4);
+    TideDynamics.emit('wreck_aircraft',center,14,3.6);
     FINISH3.shimmer(lip.x,lip.y,lip.z,4.8,1.35);
     FINISH3.shock?.(lip.x,lip.base??0,lip.z,22,scale);
     if(typeof C3!=='undefined'&&C3.kick)C3.kick(1.85,.46);

@@ -709,7 +709,7 @@ const RIGRAT = (function(){
     }
     const rollAxis=new V(0,0,1);
     function fitTail(){
-      window.CONTACT3?.fitTail(root,pose,tp,tailR,skin,thickness,.0142);
+      CONTACT3.fitTail(root,pose,tp,tailR,skin,thickness,.0142);
     }
 
     /* ---- 脚下软阴影 ---- */
@@ -992,7 +992,7 @@ const RIGRAT = (function(){
           if (idleDue(dt)){
             let id = IDLE_MOVES[(rand((seed + (t * 97)) | 0) * IDLE_MOVES.length) | 0];
             // 低矮桌椅下只做低头动作，站起时耳朵不会探出桌面。
-            if(root.userData.hero && window.CONTACT3 && r===rat){
+            if(root.userData.hero && CONTACT3 && r===rat){
               const h=CONTACT3.clearance(r.x/TILE,r.y/TILE);
               if(h<CONTACT3.mouse.height+CONTACT3.mouse.reach*.76)id='sniff';
             }
@@ -1208,5 +1208,3 @@ const RIGRAT = (function(){
 
   return { create, ACTIONS, ACT };
 })();
-
-window.RIGRAT = RIGRAT;

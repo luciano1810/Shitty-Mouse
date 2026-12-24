@@ -100,7 +100,7 @@ const CITYDAMAGE=(()=>{
   }
   function chip(p,mat,hp,indirect){
     WRECK3.scatter(p,mat,6,.68);
-    window.TideDynamics?.dent(p,mat,hp);
+    TideDynamics.dent(p,mat,hp);
     if(indirect)return;
     addNoise(8,p.x*TILE,p.z*TILE);
     addText(p.x*TILE,p.z*TILE-22,'再撞 '+Math.ceil(hp/(G.pursuit?2:1))+' 次','#f2d5ab',13);
@@ -109,7 +109,7 @@ const CITYDAMAGE=(()=>{
     G.hitStop=Math.max(G.hitStop||0,.018);
   }
   function record(t,p,indirect,fromRat,asset){
-    window.TideDynamics?.invalidate();
+    TideDynamics.invalidate();
     const wall=t==='wall',k=wall?'wallsBroken':'broken';
     const fee=bookIncident(fromRat && k,t,{indirect,asset,at:p});
     G[k]=(G[k]||0)+1;
@@ -271,7 +271,7 @@ const CITYDAMAGE=(()=>{
     }else if(/^(bike|bicycle|tricycle|beltLoader|trolley|cart|tractor|rickshaw)$/i.test(t)||o.kind==='trolley'){
       TideDynamics.emit('wreck_car',p,7,1.65);
     }
-    window.TideDynamics?.breakParts(o,p,mat,realShards);
+    TideDynamics.breakParts(o,p,mat,realShards);
     const isCapy = rat.hero === 'capybara';
     const car=o.box && o.indexed && !craft;
     const center=car?{...p,x:(o.box.x0+o.box.x1)/2,z:(o.box.z0+o.box.z1)/2}:p;
@@ -660,7 +660,7 @@ const CITYDAMAGE=(()=>{
     const scope=p.scope||WRECK3.layer(),street=scope==='street';
     const y=p.base??p.y,at={...p,scope,base:y};
     let n=0;
-    if(street&&opts.blast&&r>=3&&window.CR3?.carriageAt(p.x,p.z))Response3.obstruction({...at,fire:true});
+    if(street&&opts.blast&&r>=3&&CR3.carriageAt(p.x,p.z))Response3.obstruction({...at,fire:true});
     for(const o of targets(at,r,opts)){
       if(opts.skipLegacy && (o.family==='room'||!o.family&&!o.__act&&o.breakable))continue;
       if(!canBreak(o)||opts.facades&&o.family==='curtain')continue;

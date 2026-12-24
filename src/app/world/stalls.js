@@ -312,4 +312,3 @@ const TideStreetEcology=(()=>{
     destroyed:key=>destroyed.has(key),activeVignettes: () => activeVignettes
   };
 })();
-window.TideStreetEcology=TideStreetEcology;

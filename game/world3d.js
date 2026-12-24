@@ -208,7 +208,7 @@ const W3 = (function(){
       }
     }
     // 薄墙仅占格子的中段，木地板与瓷砖铺到墙脚。
-    if(window.CONTACT3)for(let z=HOUSE.dy+1;z<=HOUSE.dy+15;z++)for(let x=HOUSE.dx+1;x<HOUSE.dx+25;x++){
+    if(CONTACT3)for(let z=HOUSE.dy+1;z<=HOUSE.dy+15;z++)for(let x=HOUSE.dx+1;x<HOUSE.dx+25;x++){
       if(grid[z]?.[x]!=='#')continue;
       const {w,d}=CONTACT3.partition(x,z);
       if(w===1 && d===1)continue;
@@ -479,7 +479,7 @@ const W3 = (function(){
         const ch = row[x];
         if (!isWallChar(ch)) continue;
         if (filter && !filter(x, y)) continue;
-        const dims=window.CONTACT3?.partition(x,y);
+        const dims=CONTACT3.partition(x,y);
         out.push({x,y,ch,w:dims?.w||1,d:dims?.d||1});
       }
     }

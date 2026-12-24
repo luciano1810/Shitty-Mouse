@@ -1,7 +1,7 @@
 /* =========================================================
    citywater3d —— 20× 城市滨水层（水面 / 岸线 / 码头 / 船 / 水产市场）
    ---------------------------------------------------------
-   · 只读 window.CITY3D：waterRects + _ground（或 minimapData）
+   · 只读 CITY3D：waterRects + _ground（或 minimapData）
    · 水面在世界坐标中着色，近景由相机附近的网格承载浪峰，远处与岸线沿用静态水面
    · 至岸距离控制波幅和浅滩颜色，船只航迹和雨天风浪由 Godot 材质实时计算
    · 岸线石质压顶（宽 1.2 / 高 0.45）+ 立柱双横杆护栏 + 下水台阶
@@ -11,7 +11,7 @@
      只做 rotation.z 正弦 ±1.5°、位置 ±0.05 的随浪起伏
    · 最大 waterRect 西岸：湿地面水产市场（5 摊 + 冰柜 + 水箱 + 吊灯）
    · 不新增 PointLight；发光全部 emissive / MeshBasic + 加色贴片
-   · classic script：window.CWATER；无 import/export、无外部资源
+   · classic script：CWATER；无 import/export、无外部资源
 
    接口：
      CWATER.build(scene, city) -> THREE.Group
@@ -20,7 +20,7 @@
      CWATER.stats()
      CWATER.audit()
    ========================================================= */
-(function (root) {
+const CWATER=(function () {
   'use strict';
 
   const VERSION = '1.0.0';
@@ -504,7 +504,7 @@
     // 船在自己的局部空间建模，只有岸上五金、堆货、围挡才属于世界坐标。
     if((b===batches.crate || b===batches.iron || b===batches.wood && sy>.21 ||
         b===batches.stone && sy>.34) && !rx && !rz)
-      window.CONTACT3?.cityPart(cx,cz,sx,sz,cy-hy,sy,ry||0);
+      CONTACT3.cityPart(cx,cz,sx,sz,cy-hy,sy,ry||0);
     const sc = uvScale == null ? 1 : uvScale;
     let p;
     function P(x, y, z) { return xf(b, x, y, z); }
@@ -532,7 +532,7 @@
     setBatch(b,cx,cy,cz,rx,ry,rz);
     if((b===batches.iron || b===batches.wood || b===batches.solid) && !rx && !rz){
       const d=Math.max(r0,r1)*2;
-      window.CONTACT3?.cityPart(cx,cz,d,d,cy,h,0,true);
+      CONTACT3.cityPart(cx,cz,d,d,cy,h,0,true);
     }
     const slope=(r0-r1)/h,scale=1/Math.hypot(1,slope);
     for(let i=0;i<=seg;i++){
@@ -1874,7 +1874,7 @@
     anim.t += d;
     const t = anim.t;
 
-    const daylight=globalThis.DAY3.view.day??0;
+    const daylight=DAY3.view.day;
     map.pool.opacity = (.62 + Math.sin(t*1.15+1.2)*.05)*(1-daylight);
 
     /* 船：rotation.z 正弦 ±1.5°、位置 ±0.05，不开动 */
@@ -2001,5 +2001,5 @@
     charAt: cellAt
   };
 
-  root.CWATER = api;
-})(typeof window !== 'undefined' ? window : globalThis);
+  return api;
+})();

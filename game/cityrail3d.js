@@ -64,7 +64,7 @@ const BAYRAIL = (function(){
       stationRestores.push(()=>{cab.frame.visible=prevVis;});
     }
     const center=city.entryPoint(hub,2.2,.8);
-    const groundY=window.CR3?.rawPaving?.(center.x,center.z)??city.walkHeightAt?.(center.x,center.z)??0;
+    const groundY=CR3.rawPaving(center.x,center.z)??city.walkHeightAt?.(center.x,center.z)??0;
     const yaw=Math.atan2(hub.facing.x,hub.facing.z);
     BAYTRACK.addStationRuin({x:center.x,y:groundY,z:center.z},yaw,7.5,6.2);
     const fxAt={x:center.x,y:groundY+.8,z:center.z,base:groundY,scope:'street'};
@@ -73,7 +73,7 @@ const BAYRAIL = (function(){
       WRECK3.scatter(fxAt,'glass',20,1.55);
       WRECK3.plume(fxAt,'dust',2.6,2.7);
     }
-    window.TideDynamics?.emit('collapse',{...fxAt,y:groundY+2.4},18,4.6);
+    TideDynamics.emit('collapse',{...fxAt,y:groundY+2.4},18,4.6);
     if(typeof CITYDAMAGE!=='undefined')CITYDAMAGE.record('stationEntryCollapse',fxAt,true,fromRat);
     if(active && active.st?.hubId===hub.id && ['lobby','lift','choose','flight'].includes(active.mode) && active.y>-2){
       const out=city.entryPoint(hub,5.2,0);
@@ -128,7 +128,7 @@ const BAYRAIL = (function(){
     }
     const center=rail.at(st.s);
     const fxAt={x:center.x,y:center.y+.8,z:center.z,base:Math.max(0,center.y),scope:'street'};
-    window.TideDynamics?.emit('collapse',{x:center.x,y:Math.max(2.5,center.y+2.5),z:center.z,base:0,scope:'street'},26,7.5);
+    TideDynamics.emit('collapse',{x:center.x,y:Math.max(2.5,center.y+2.5),z:center.z,base:0,scope:'street'},26,7.5);
     if(typeof CITYDAMAGE!=='undefined')CITYDAMAGE.record('stationCollapse',fxAt,true,fromRat);
     if(active && (active.st===st || active.st?.id===st.id)){
       const h=active.y;

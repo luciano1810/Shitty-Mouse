@@ -840,5 +840,4 @@ const CL3 = (function(){
   };
 })();
 
-if (typeof window !== 'undefined') window.CL3 = CL3;
 if (typeof module !== 'undefined' && module.exports) module.exports = CL3;

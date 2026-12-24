@@ -54,7 +54,7 @@ const PursuitTank=(()=>{
     return Math.atan2(Math.sin(a),Math.cos(a));
   }
   function tankGroundY(x,y){
-    return window.CITYGAME?.groundYAt?.(x,y) ?? CITY3D.walkHeightAt?.(x/TILE,y/TILE) ?? 0;
+    return CITYGAME.groundYAt(x,y) ?? CITY3D.walkHeightAt?.(x/TILE,y/TILE) ?? 0;
   }
   function tankSees(u,d){
     if(G.inHole || G.inPipe || rat.hidden>0 || rat.inv>0 || u.floor!==G.floor)return false;

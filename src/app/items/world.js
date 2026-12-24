@@ -272,5 +272,3 @@ const TideWorldSystems=(()=>{
     addAttract, setBudget, stats, ACTIVITY_PROFILE
   };
 })();
-
-if (typeof window !== 'undefined') window.TideWorldSystems = TideWorldSystems;

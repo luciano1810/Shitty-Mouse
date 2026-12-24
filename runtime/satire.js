@@ -138,7 +138,7 @@ const Satire=(()=>{
   function watching(a){
     if(!nearby(a))return false;
     const p=C3.screenOf(a.x*TILE,a.z*TILE,a.y+.45);
-    return p&&p.z>=-1&&p.z<=1&&p.x>=0&&p.x<=window.innerWidth&&p.y>=0&&p.y<=window.innerHeight;
+    return p&&p.z>=-1&&p.z<=1&&p.x>=0&&p.x<=innerWidth&&p.y>=0&&p.y<=innerHeight;
   }
   function major(root,key,asset,at){
     const car=key==='carCrashes'&&Number.isFinite(asset?.x+asset?.y);

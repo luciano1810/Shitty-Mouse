@@ -753,5 +753,3 @@ const CITYACT=(()=>{
 
   return api;
 })();
-
-if (typeof window !== 'undefined') window.CITYACT = CITYACT;

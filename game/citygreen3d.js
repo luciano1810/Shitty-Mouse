@@ -1,7 +1,7 @@
 /* =========================================================
    citygreen3d —— 20× 城市绿色 / 公共 / 娱乐填充物渲染层
    ---------------------------------------------------------
-   只消费 window.CITY3D.fillers，不生成城市、不改 CITY3D。
+   只消费 CITY3D.fillers，不生成城市、不改 CITY3D。
    24 类 kind 全部有专属布局，没有「贴图方块」式兜底：
 
      plaza squares steps        双色铺装分格 / 台地高差 / 树池 / 坐凳 / 灯柱 / 小卖亭
@@ -34,7 +34,7 @@
      CG3.stats() / CG3.audit()
      CG3.preview                       // 验收页用的只读数据
    ========================================================= */
-(function (root) {
+const CG3=(function () {
   'use strict';
 
   const VERSION = '1.0.0';
@@ -206,7 +206,7 @@
     if (x1 < x0) { const t = x0; x0 = x1; x1 = t; }
     if (z1 < z0) { const t = z0; z0 = z1; z1 = t; }
     if (apronHit(x0, z0, x1, z1)) return;
-    window.CONTACT3?.cityPart((x0+x1)*.5,(z0+z1)*.5,x1-x0,z1-z0,y0,h);
+    CONTACT3.cityPart((x0+x1)*.5,(z0+z1)*.5,x1-x0,z1-z0,y0,h);
     const y1 = y0 + h;
     if (y1 <= y0 + 0.002) return;
     const ct = shade(col, 1.06), cs = shade(col, 0.95), cs2 = shade(col, 0.88);
@@ -227,7 +227,7 @@
   function rotBox(B, cx, cz, w, d, y0, h, ang, col) {
     const rr = Math.hypot(w, d) / 2;
     if (apronCircle(cx, cz, rr)) return;
-    window.CONTACT3?.cityPart(cx,cz,w,d,y0,h,-ang);
+    CONTACT3.cityPart(cx,cz,w,d,y0,h,-ang);
     const ca = Math.cos(ang), sa = Math.sin(ang);
     const hw = w / 2, hd = d / 2, y1 = y0 + h;
     const p = [
@@ -337,7 +337,7 @@
   function cyl(B, cx, cz, r0, r1, y0, h, col, seg) {
     if (apronCircle(cx, cz, Math.max(r0, r1))) return;
     const diameter=2*Math.max(r0,r1);
-    window.CONTACT3?.cityPart(cx,cz,diameter,diameter,y0,h,0,true);
+    CONTACT3.cityPart(cx,cz,diameter,diameter,y0,h,0,true);
     seg = seg || 8;
     if (h <= 0.002) return;
     const y1 = y0 + h, cs = shade(col, 0.96), ct = shade(col, 1.05);
@@ -486,14 +486,14 @@
       const hard=!tileOpen(x,z)||STREET_SPACE.clearway(x+.5,z+.5)||cityRef.isReserved?.(x,z)||
         checkPlot&&(cityRef.fillAt(x,z)!==f||cityRef.railMarginAt?.(x,z)||
           cityRef.railBedAt?.(x,z)||(raised ?
-            window.CR3?.pavingYAt?.(x+.5,z+.5)!=null || window.CR3?.carriageAt?.(x+.02,z+.02) ||
-            window.CR3?.carriageAt?.(x+.98,z+.02) || window.CR3?.carriageAt?.(x+.02,z+.98) ||
-            window.CR3?.carriageAt?.(x+.98,z+.98) : window.CR3?.carriageAt?.(x+.5,z+.5)));
+            CR3.pavingYAt(x+.5,z+.5)!=null || CR3.carriageAt(x+.02,z+.02) ||
+            CR3.carriageAt(x+.98,z+.02) || CR3.carriageAt(x+.02,z+.98) ||
+            CR3.carriageAt(x+.98,z+.98) : CR3.carriageAt(x+.5,z+.5)));
       if(hard)(F.noPave??=new Uint8Array(w*h))[j*w+i]=1;
       // CP3 的城市占地数组从 0 行开始。北岸使用实测街具圆和车道多边形。
       if(!hard&&!f.northWalk&&
-         !(f.northQuay?window.CP3?.roomFor?.(x+.5,z+.5,.55)===false:window.CP3?.occupiedCell?.(x,z))&&
-         !((F.arcade||f.northQuay)&&window.CR3?.overheadBlocked?.(x+.5,z+.5,0,24,.68)))continue;
+         !(f.northQuay?CP3.roomFor(x+.5,z+.5,.55)===false:CP3.occupiedCell(x,z))&&
+         !((F.arcade||f.northQuay)&&CR3.overheadBlocked(x+.5,z+.5,0,24,.68)))continue;
       (F.blocked??=new Uint8Array(w*h))[j*w+i]=1;
     }
     return F;
@@ -521,7 +521,7 @@
     const c=Math.abs(Math.cos(angle)),s=Math.abs(Math.sin(angle));
     const a=(c*w+s*d)*.5,b=(s*w+c*d)*.5;
     if(!freeRect(u-a,v-b,u+a,v+b))return false;
-    return h<.3||!window.CR3?.overheadBlocked?.(WX(u,v),WZ(u,v),.026,h,Math.min(6,Math.hypot(a,b)));
+    return h<.3||!CR3.overheadBlocked(WX(u,v),WZ(u,v),.026,h,Math.min(6,Math.hypot(a,b)));
   }
   function tileFreeAt(u, v) {
     return tileOpen(Math.floor(WX(u, v)), Math.floor(WZ(u, v)));
@@ -771,7 +771,7 @@
   let stride=0;
   function roomFor(x,z,r,kind='',crown=0){
     const tx=Math.floor(x/6),tz=Math.floor(z/6);
-    if(STREET_SPACE.clearway(x,z)||window.CP3?.roomFor?.(x,z,r)===false)return false;
+    if(STREET_SPACE.clearway(x,z)||CP3.roomFor(x,z,r)===false)return false;
     for(let j=tz-1;j<=tz+1;j++)for(let i=tx-1;i<=tx+1;i++){
       const group=fixtures.get(j*stride+i);
       if(!group)continue;
@@ -863,7 +863,7 @@
     s *= Math.min(1, Math.max(0.6, Math.min(F.L, F.S) / 8));
     if (apronCircle(WX(u, v), WZ(u, v), 1.0 * s)) return;
     if (!fits(u,v,s*1.13,s*1.13,s*.96)||!roomFor(WX(u,v),WZ(u,v),s*.53,'shrub'))return;
-    window.CONTACT3?.cityPart(WX(u,v),WZ(u,v),s*.86,s*.86,.03,.74*s,0,true);
+    CONTACT3.cityPart(WX(u,v),WZ(u,v),s*.86,s*.86,.03,.74*s,0,true);
     crownAt(WX(u, v), WZ(u, v), -.066*s, .62*s, .99*s, C(col || PAL.hedgeB),1);
     crownAt(WX(u+.3*s,v-.2*s),WZ(u+.3*s,v-.2*s),-.055*s,.44*s,.72*s,C(PAL.hedge));
   }
@@ -1487,7 +1487,7 @@
     top(CUR.mark,e.x+.36,f.y0+.16,e.x+.64,0,Y_PATH+.005,guide);
     for(let z=0;z<=e.y;z++)for(let x=e.x-1;x<=e.x+1;x++){
       if(!cityRef.stationApproachAt(x,z)||!['y','z','c'].includes(GRID[z]?.[x])||
-         cityRef.railBedAt(x,z)||window.CR3?.pavingYAt?.(x+.5,z+.5)!=null)continue;
+         cityRef.railBedAt(x,z)||CR3.pavingYAt(x+.5,z+.5)!=null)continue;
       top(CUR.mark,x,z,x+1,z+1,Y_PATH+.002,(x+z)%2?stone:warm);
       stationWalk.add(z*cityRef.COLS+x);
       if(x===e.x)top(CUR.mark,x+.36,z,x+.64,z+1,Y_PATH+.005,guide);
@@ -2428,7 +2428,7 @@
     if(!fits(u,(v0+v1)/2,.14,v1-v0+.14,h+.25))return;
     const post = C(PAL.metalD);
     const x0=WX(u,v0),z0=WZ(u,v0),x1=WX(u,v1),z1=WZ(u,v1);
-    window.CONTACT3?.cityPart((x0+x1)/2,(z0+z1)/2,Math.abs(x1-x0)+.04,
+    CONTACT3.cityPart((x0+x1)/2,(z0+z1)/2,Math.abs(x1-x0)+.04,
       Math.abs(z1-z0)+.04,.1,h-.1);
     bxC(u, v0, 0.12, 0.12, 0, h + 0.25, post);
     bxC(u, v1, 0.12, 0.12, 0, h + 0.25, post);
@@ -2782,7 +2782,7 @@
     const au=u-s*reach,av=v+c*reach;
     if(!fits(au,av,.72,.72,1.25))return;
     const x=WX(u,v),z=WZ(u,v),ax=WX(au,av),az=WZ(au,av);
-    if(window.CP3?.roomFor?.(ax,az,.33)===false)return;
+    if(CP3.roomFor(ax,az,.33)===false)return;
     const du=(Math.abs(c)*w+Math.abs(s)*d)*.5,dv=(Math.abs(s)*w+Math.abs(c)*d)*.5;
     const cells=[];
     for(let j=Math.floor(v-dv);j<Math.ceil(v+dv);j++)
@@ -2868,7 +2868,7 @@
     const x=WX(u,v),z=WZ(u,v),reach=d*.5+.52;
     if(!fits(u,v,w+.12,d+.12,canopy?2.82:1.68)||
        !fits(u,v+sign*reach,.74,.74,1.4)||
-       window.CP3?.roomFor?.(WX(u,v+sign*reach),WZ(u,v+sign*reach),.34)===false||
+       CP3.roomFor(WX(u,v+sign*reach),WZ(u,v+sign*reach),.34)===false||
        !roomFor(x,z,w*.482,'stall'))return false;
     CITYPARTS.group('foodStall',()=>{
       const paint=C(goods==='flowers'?'#76516e':goods==='drinks'?'#386c76':
@@ -3494,7 +3494,7 @@
       for (let k = 0; k < rec.items.length; k++) {
         const f = rec.items[k];
         if (!SPEC[f.kind]) { emptyFillers.push({ id: f.id, kind: f.kind, reason: 'no-spec' }); continue; }
-        RND = (root.FILLKIT && root.FILLKIT.rng) ? root.FILLKIT.rng(f.seed || 1) : mulberry32(f.seed || 1);
+        RND = FILLKIT.rng(f.seed || 1);
         frame(f);
         FID = 0;
         const before = bucketVerts(rec.b);
@@ -3531,7 +3531,7 @@
     }
     if (paintMesh.children.length) group.add(paintMesh);
     buildJets();
-    window.CP3?.setMarketFixtures?.(marketFixtures);
+    CP3.setMarketFixtures(marketFixtures);
     group.matrixAutoUpdate = false;
     group.updateMatrix();
     if (sceneRef) sceneRef.add(group);
@@ -3581,7 +3581,7 @@
     /* 串灯 / 霓虹呼吸 */
     const glowPulse = 0.86 + 0.14 * (0.5 + 0.5 * Math.sin(t * 1.6));
     M.glow.color.setScalar(glowPulse);
-    M.add.opacity=(.55+.05*Math.sin(t*1.1+.6))*(globalThis.DAY3.view.lamps??1);
+    M.add.opacity=(.55+.05*Math.sin(t*1.1+.6))*(DAY3.view.lamps);
     /* 水面轻微呼吸 */
     M.water.opacity = 0.79 + 0.05 * (0.5 + 0.5 * Math.sin(t * 0.9));
     /* 水柱上下起伏 */
@@ -3753,7 +3753,7 @@
       if (group && group.parent) group.parent.remove(group);
       marketFixtures=[];
       flowerCourts.clear();
-      window.CP3?.setMarketFixtures?.(marketFixtures);
+      CP3.setMarketFixtures(marketFixtures);
       group = null; sceneRef = null; cityRef = null; built = false;
       groundLots=new WeakMap();
       stationWalk.clear();
@@ -3769,5 +3769,5 @@
       };
     }
   };
-  root.CG3 = api;
-})(typeof window !== 'undefined' ? window : globalThis);
+  return api;
+})();

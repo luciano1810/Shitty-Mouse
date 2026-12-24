@@ -1648,7 +1648,7 @@ const RIGCAT = (function(){
 
     return makeModel(root, update, {
       preview, playOnce, playing, poseId, actionIds, debugParts, reactInfo,
-      fitTail(){window.CONTACT3?.fitTail(root,spine,knots,radii,hide,tailThickness,.016);},
+      fitTail(){CONTACT3.fitTail(root,spine,knots,radii,hide,tailThickness,.016);},
       joints: { headPivot, jawPivot, earMesh, lidMesh, eyeMesh, legMesh, tailMesh, spine }
     });
   }
@@ -1660,5 +1660,3 @@ const RIGCAT = (function(){
 
   return { create, CAT_FALLBACK, ACTIONS, debugParts };
 })();
-
-window.RIGCAT = RIGCAT;

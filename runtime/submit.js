@@ -9,9 +9,7 @@
 // synchronously on the main thread the first time it appears, which would
 // otherwise land in the middle of the first explosion. Build those variants
 // once at boot while the loading screen is still up.
-(function warmAllShaders(){
-  if(typeof __bridge!=='function'||globalThis.__tideWarm)return;
-  globalThis.__tideWarm=true;
+const warmProbes=(function warmAllShaders(){
   const params=new Float32Array(40),holes=new Float32Array(256);
   let id=900000;
   // Pre-compile every unique unified surface.txt shader variant (opaque, coated,
@@ -36,7 +34,7 @@
     __bridge(2,mid,flags,params,(flags&16)?holes:null);
     entries.push({mid,flags,family,unlit,clip});
   }
-  globalThis.__tideWarmProbes=entries;
+  return entries;
 })();
 const VISIBILITY3=(()=>{
   function register(mesh,parts,finish){
@@ -784,9 +782,7 @@ Tide.framebuffer=()=>({
   // compiles every MTLRenderPipelineState (static, instanced, skinned, lines, shadow, depth)
   // before the player enters the house.
   Tide.warmPipelines=(active)=>{
-    if(typeof __bridge!=='function')return;
-    const probes=globalThis.__tideWarmProbes;
-    if(!probes?.length)return;
+    const probes=warmProbes;
     if(!active){
       __bridge(5,new Float32Array(0),0,warmPlanes);
       return;

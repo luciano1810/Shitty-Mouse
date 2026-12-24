@@ -366,4 +366,3 @@ const PATROL_ART=(function(){
   }
   return {create};
 })();
-window.PATROL_ART=PATROL_ART;

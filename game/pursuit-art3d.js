@@ -581,7 +581,7 @@ const PURSUIT_ART = (function(){
       const sh = actor.shell;
       shellGroup.visible = !!sh;
       if (sh){
-        const baseY = window.CITYGAME?.groundYAt?.(actor.x, actor.y) ?? 0;
+        const baseY = CITYGAME.groundYAt(actor.x, actor.y) ?? 0;
         const sdx = (sh.x - actor.x) / TILE, sdz = (sh.y - actor.y) / TILE;
         shellGroup.position.set(sdx * s - sdz * c, sh.z - baseY, sdx * c + sdz * s);
         const svx = (sh.vx || 0) / TILE, svz = (sh.vy || 0) / TILE, svy = sh.vz || 0;
@@ -735,4 +735,3 @@ const PURSUIT_ART = (function(){
   }
   return {create,warning};
 })();
-window.PURSUIT_ART = PURSUIT_ART;

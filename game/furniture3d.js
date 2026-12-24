@@ -126,7 +126,7 @@ const F3 = (function(){
       g.userData.sign = p.sign === undefined ? 1 : p.sign;
       g.userData.owner = obj;
       group.add(g);
-      if(axis==='y' && kind==='door') window.CONTACT3?.hinge(obj,g);
+      if(axis==='y' && kind==='door') CONTACT3.hinge(obj,g);
       gs.push(g);
       if (group.userData.hinges) group.userData.hinges.push({ o: obj, g: g });
     }
@@ -162,7 +162,7 @@ const F3 = (function(){
   const bedsByFloor=new WeakMap();
   function usableBed(o){
     return !o.broken && !o.thrown && !o.destroyed && !o.toppled && !o.collapsed &&
-      (!window.CONTACT3 || CONTACT3.active(o));
+      (!CONTACT3 || CONTACT3.active(o));
   }
   api.restPlace=function(owner,floor=owner.floor||0){
     const list=MAP[floor]?.objs;
@@ -586,7 +586,7 @@ const F3 = (function(){
     for(let i=1;i<rows.length;i++){
       const lo=rows[i-1],hi=rows[i];
       if(hi[0]<=lo[0])continue;
-      window.CONTACT3?.record(b._cur||b.collider,b.ox,b.oz,2*Math.max(lo[1],hi[1]),0,
+      CONTACT3.record(b._cur||b.collider,b.ox,b.oz,2*Math.max(lo[1],hi[1]),0,
         lo[0]+b.oy,hi[0]+b.oy,0,true);
     }
   }
@@ -961,9 +961,9 @@ const F3 = (function(){
     for(const [lo,hi,k] of [[bottom,bottom+H*.51,.915],[bottom+H*.51,top,1]]){
       const r=Math.min(a,b)*k*(power>.8?.87:.49);
       const x=bke.ox,cz=bke.oz+z,u=a*k-r,v=b*k-r;
-      window.CONTACT3?.record(owner,x,cz,2*u,2*b*k,lo,hi);
-      window.CONTACT3?.record(owner,x,cz,2*a*k,2*v,lo,hi);
-      for(const sx of [-1,1])for(const sz of [-1,1])window.CONTACT3?.record(owner,x+sx*u,cz+sz*v,2*r,2*r,lo,hi,0,true);
+      CONTACT3.record(owner,x,cz,2*u,2*b*k,lo,hi);
+      CONTACT3.record(owner,x,cz,2*a*k,2*v,lo,hi);
+      for(const sx of [-1,1])for(const sz of [-1,1])CONTACT3.record(owner,x+sx*u,cz+sz*v,2*r,2*r,lo,hi,0,true);
     }
   }
   function faucet(K,x,y,z){
@@ -1698,7 +1698,7 @@ const F3 = (function(){
     if (!g) return false;
     let ok = false;
     try { ok = (typeof P3 !== 'undefined' && P3.hideRange) ? P3.hideRange(g, o) : false; } catch (e){}
-    if(ok)window.CONTACT3?.remove(o);
+    if(ok)CONTACT3.remove(o);
     const hs = g.userData.hinges || [];
     for (let i = 0; i < hs.length; i++){
       if (hs[i].o === o && hs[i].g) hs[i].g.visible = false;
@@ -1743,7 +1743,7 @@ const F3 = (function(){
     st = st || {}; st.broken = true; HANDLED_F.set(o, st);
     if (CASES.has(o.kind)){
       /* 冰箱/柜子被打坏：保留柜体，双门炸开 + 烧黑，读起来更清楚 */
-      window.CONTACT3?.keepShell(o);
+      CONTACT3.keepShell(o);
       openFurn(o, floor);
       charFurn(o, floor, 0.35);
       furnBits(o, floor, 5, 1.2);
@@ -1972,5 +1972,3 @@ const F3 = (function(){
 
   return api;
 })();
-
-window.F3 = F3;

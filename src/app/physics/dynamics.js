@@ -322,4 +322,3 @@ const TideDynamics=(()=>{
         {startPush(o);impulse(o,o.kind==='apple'?-.59:.72,.37,1.09,3.7);}
     }};
 })();
-window.TideDynamics=TideDynamics;

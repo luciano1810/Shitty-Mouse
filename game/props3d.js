@@ -234,7 +234,7 @@ const P3 = (function(){
     if ((!this.solid || this.collider) && (FIN[fk].shadow || fk==='glass')){
       if (owner && geo!==GEO.plane) {
         if (geo===GEO.box || geo.type==='CylinderGeometry')
-          window.CONTACT3?.capture(owner,M,geo===GEO.box?0:1);
+          CONTACT3.capture(owner,M,geo===GEO.box?0:1);
       }
     }
     if ((FIN[fk].shadow || fk==='glass') && geo===GEO.box && (soft || (Math.min(sx,sy,sz)>=.045 && Math.max(sx,sy,sz)>.14))){
@@ -786,8 +786,8 @@ const P3 = (function(){
     K.shadow(0.7, 0.7);
     const b=K.b,o=b._cur||b.collider;
     K.b.add(FORM3.crown(1),C.concrete,'rough',0,.176,0,0,.27,0,.417,.238,.352);
-    window.CONTACT3?.record(o,b.ox,b.oz,.722,0,.01,.399,0,true);
-    window.CONTACT3?.record(o,b.ox+.201,b.oz-.163,.39,0,.026,.29,0,true);
+    CONTACT3.record(o,b.ox,b.oz,.722,0,.01,.399,0,true);
+    CONTACT3.record(o,b.ox+.201,b.oz-.163,.39,0,.026,.29,0,true);
     K.ico(0.22, C.concreteD, 0.22, 0.16, -0.15, { sy: .6, low: true });
     K.ico(0.14, C.concreteL, -0.20, 0.13, 0.14, { sy: .55, low: true });
   };
@@ -847,11 +847,11 @@ const P3 = (function(){
     const b=K.b,owner=b._cur||b.collider;
     if(K.o)K.o._carPose={x:b.ox,y:0,z:b.oz,yaw,wid:W,len:L,color:paint,kind:'sedan'};
     const underY=Math.min(.34,Math.max(.28,.22*W));
-    window.CONTACT3?.record(owner,b.ox,b.oz,W,L,underY,.495*W,yaw);
-    window.CONTACT3?.record(owner,b.ox,b.oz,.863*W,L*.56,.495*W,car.roof,yaw);
+    CONTACT3.record(owner,b.ox,b.oz,W,L,underY,.495*W,yaw);
+    CONTACT3.record(owner,b.ox,b.oz,.863*W,L*.56,.495*W,car.roof,yaw);
     for(const sx of [-1,1])for(const sz of [-1,1]){
       const u=sx*.435*W,v=sz*.308*L;
-      window.CONTACT3?.record(owner,b.ox+(K.alongX?v:u),b.oz+(K.alongX?-u:v),.125*W,.34*W,0,.341*W,yaw);
+      CONTACT3.record(owner,b.ox+(K.alongX?v:u),b.oz+(K.alongX?-u:v),.125*W,.34*W,0,.341*W,yaw);
     }
   };
 
@@ -2111,8 +2111,8 @@ const P3 = (function(){
   function dynRemove(item){
     if (!item || item.dead) return;
     item.dead = true;
-    window.TideDynamics?.detach(item);
-    window.CONTACT3?.removeMovable(item);
+    TideDynamics.detach(item);
+    CONTACT3.removeMovable(item);
     const C0 = item.C0;
     if (C0){
       const zero = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -2204,13 +2204,13 @@ const P3 = (function(){
     C0.items[slot] = item;
     DYN.items.push(item);
     DYN.byObj.set(o, item);
-    if(item.mode!=='sway')window.TideDynamics?.launch(item);
+    if(item.mode!=='sway')TideDynamics.launch(item);
     DYN.total++;
 
     _p.set(item.x, item.y, item.z);
     _s.set(item.sx, item.sy, item.sz);
     _m4.compose(_p, item.q, _s);
-    window.CONTACT3?.movable(item,_m4);
+    CONTACT3.movable(item,_m4);
     C0.mesh.setMatrixAt(slot, _m4);
     _c.setRGB(1, 1, 1);
     C0.mesh.setColorAt(slot, _c);
@@ -2280,7 +2280,7 @@ const P3 = (function(){
       _p.set(it.x, it.y, it.z);
       _s.set(it.sx, it.sy, it.sz);
       _m4.compose(_p, it.q, _s);
-      window.CONTACT3?.movable(it,_m4);
+      CONTACT3.movable(it,_m4);
       const th=it.o?.thrown;
       if(th){
         th.x=it.x*40;th.y=it.z*40;
@@ -2953,7 +2953,7 @@ const P3 = (function(){
   function hideStreetObj(o){
     if (!STREET_GROUP) return false;
     let ok = hideRange(STREET_GROUP, o);
-    if(ok)window.CONTACT3?.remove(o);
+    if(ok)CONTACT3.remove(o);
     const lid = LIDS.get(o);
     if (lid) lid.visible = false;
     return ok;
@@ -3431,5 +3431,3 @@ const P3 = (function(){
 
   return api;
 })();
-
-window.P3 = P3;

@@ -1,5 +1,5 @@
 /* =========================================================
-   cityworks3d —— 20× 城市「服务与工业」填充物渲染层（window.CW3）
+   cityworks3d —— 20× 城市「服务与工业」填充物渲染层（CW3）
    ---------------------------------------------------------
    负责 15 类硬核填充物：
      parking / construction / loading / busterminal / wastetransfer /
@@ -7,7 +7,7 @@
      compost / underparking / understorage / underskate / undergreen
 
    约定：
-     · classic script，只读 window.CITY3D.fillers，不生成 / 改写城市数据。
+     · classic script，只读 CITY3D.fillers，不生成 / 改写城市数据。
      · 32×32 分块 + 按材质族合并（顶点色）：每块最多 5 个 mesh。
      · 地面铺装 / 地面标线 / 污渍与桥下阴影 / 地面光池：全局按材质合并。
      · 夜间只用 emissive 顶点色 / 标牌与加色地面光池，不创建任何 Light。
@@ -22,7 +22,7 @@
      CW3.counts()                             各 kind 数据数 vs 渲染数
      CW3.dispose()
    ========================================================= */
-(function () {
+const CW3=(function () {
 'use strict';
 
 var VERSION = '1.0.0';
@@ -40,7 +40,7 @@ var PROTECTED = { '#': 1, '=': 1, 'y': 1, 'w2': 1, 'V': 1 };
 var GROUND_THEMES = ['asphalt', 'paving', 'dirt', 'gravel', 'grass'];
 var DETAIL_RADIUS_DEFAULT = DETAIL_RADIUS;
 
-var FK = (typeof window !== 'undefined' && window.FILLKIT) ? window.FILLKIT : null;
+const FK=FILLKIT;
 
 /* ---------- 颜色 ---------- */
 var HEXCACHE = {}, SRGBCACHE = {};
@@ -291,7 +291,7 @@ Painter.prototype.boxC = function (cx, cy, cz, w, h, d, color, opt) {
   var rx = opt.rx || 0, ry = opt.ry || 0, rz = opt.rz || 0;
   var buf = this.b(family);
   var base = asC(color);
-  if(family!=='glow' && !rx && !rz)window.CONTACT3?.cityPart(cx,cz,w,d,cy-h/2,h,ry);
+  if(family!=='glow' && !rx && !rz)CONTACT3.cityPart(cx,cz,w,d,cy-h/2,h,ry);
   var hx = w / 2, hy = h / 2, hz = d / 2;
   var flat = family === 'glow' || opt.flatColor;
   for (var fi = 0; fi < 6; fi++) {
@@ -319,7 +319,7 @@ Painter.prototype.cylC = function (cx, cy, cz, r, h, color, opt) {
   var seg = opt.seg || 8;
   var rx = opt.rx || 0, ry = opt.ry || 0, rz = opt.rz || 0;
   var rt = opt.rTop == null ? r : opt.rTop;
-  if(family!=='glow' && !rx && !rz)window.CONTACT3?.cityPart(cx,cz,2*r,2*r,cy-h/2,h,0,true);
+  if(family!=='glow' && !rx && !rz)CONTACT3.cityPart(cx,cz,2*r,2*r,cy-h/2,h,0,true);
   var buf = this.b(family);
   var base = asC(color);
   var flat = family === 'glow' || opt.flatColor;
@@ -851,7 +851,7 @@ Site.prototype.note = function (h, y0) {
 Site.prototype.ground = function (theme) {
   var x0 = this.ox, z0 = this.oz, x1 = this.ox + this.f.w, z1 = this.oz + this.f.h;
   var tint = this.under ? 0.62 : 1;
-  const roads=window.CR3;
+  const roads=CR3;
   for (let z=z0;z<z1;z++)for(let x=x0;x<x1;x++) {
     if(protectedAt(x,z) || cityRef.fillAt(x,z)!==this.f || cityRef.isReserved?.(x,z) ||
        STREET_SPACE.clearway(x+.5,z+.5) || roads?.pavingYAt?.(x+.5,z+.5)!=null ||
@@ -974,11 +974,11 @@ function car(s, u, v, dir, color, opts={}) {
   s.ch.parked.push({pose,owner,tint});
   const top=y+wid*parkedModel.roof;
   const underY=Math.min(.34,Math.max(.28,.22*wid));
-  window.CONTACT3?.cityPart(x,z,wid*.987,len*.991,y+underY,Math.max(.12,.522*wid-underY),yaw);
-  window.CONTACT3?.cityPart(x,z,wid*.848,len*.57,y+.508*wid,top-y-.508*wid,yaw);
+  CONTACT3.cityPart(x,z,wid*.987,len*.991,y+underY,Math.max(.12,.522*wid-underY),yaw);
+  CONTACT3.cityPart(x,z,wid*.848,len*.57,y+.508*wid,top-y-.508*wid,yaw);
   for(const a of [-1,1])for(const b of [-1,1]){
     const q=a*wid*.432,r=b*len*.308;
-    window.CONTACT3?.cityPart(x+q*Math.cos(yaw)+r*Math.sin(yaw),
+    CONTACT3.cityPart(x+q*Math.cos(yaw)+r*Math.sin(yaw),
       z-q*Math.sin(yaw)+r*Math.cos(yaw),.125*wid,.336*wid,y,.342*wid,yaw);
   }
   s.note(top-y,y);
@@ -3472,7 +3472,7 @@ function buildGlobalMeshes() {
 
 function build(scene, c) {
   resetAll();
-  cityRef = c || (typeof window !== 'undefined' ? window.CITY3D : null);
+  cityRef = c;
   root = new THREE.Group();
   root.name = 'cw3:root';
   countsData = {};
@@ -3748,7 +3748,7 @@ function dispose() {
 }
 
 /* ---------- 公共接口 ---------- */
-var CW3 = {
+return {
   VERSION: VERSION,
   KINDS: KINDS.slice(),
   build: build,
@@ -3774,8 +3774,5 @@ var CW3 = {
     tile: TILE
   }
 };
-
-if (typeof window !== 'undefined') window.CW3 = CW3;
-if (typeof globalThis !== 'undefined') globalThis.CW3 = CW3;
 
 })();

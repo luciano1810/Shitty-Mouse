@@ -152,13 +152,9 @@ const TrafficContact=(()=>{
     if(!body && !(car.highway && rat.deck) && Math.abs(car.y-surface(rat))>1.3 && car.y>1.2 && !G.poops.some(p=>
       p.deckY!=null && Math.abs(car.y-p.deckY)<.46 && Math.abs(car.x-p.x/TILE)<6 && Math.abs(car.z-p.y/TILE)<6))return false;
     body=vehicleBody(car,mesh);
-    const {x,y,w,h}=body,ux=Math.sin(car.yaw),uy=Math.cos(car.yaw);
-    const hit=(a,r)=>{
-      const dx=a.x-x, dy=a.y-y;
-      if(Math.abs(car.y-surface(a))>=.48)return false;
-      return window.CONTACT3 ? CONTACT3.carActor(car,a,x,y,w,h,car.yaw+(body.skid||0),r)
-        : Math.abs(dx*ux+dy*uy)<w*.49+r && Math.abs(dx*uy-dy*ux)<h*.47+r;
-    };
+    const {x,y,w,h}=body;
+    const hit=(a,r)=>Math.abs(car.y-surface(a))<.48&&
+      CONTACT3.carActor(car,a,x,y,w,h,car.yaw+(body.skid||0),r);
     const nudgeActor=(a,yawNow)=>{
       const sy=Math.sin(yawNow),cy=Math.cos(yawNow);
       const dx=a.x-x,dy=a.y-y;
@@ -180,7 +176,7 @@ const TrafficContact=(()=>{
         }
       }
     }
-    const safeSpd=window.CONTACT3?.CAR_SAFE_SPEED ?? 2.2;
+    const safeSpd=CONTACT3.CAR_SAFE_SPEED;
     const ratGroundY=surface(rat);
     const ratWorldY=ratGroundY+(rat.jumpY||0);
     if(car.speed>.05 && !G.inHole && rat.inv<=0 && rat.hidden<=0){
@@ -189,9 +185,7 @@ const TrafficContact=(()=>{
       const dxM=rat.x/TILE-car.x,dzM=rat.y/TILE-car.z;
       const sy=Math.sin(yawNow),cy=Math.cos(yawNow);
       const lzM=dxM*sy+dzM*cy,lxM=dxM*cy-dzM*sy;
-      const localTop=window.CONTACT3?.carSurfaceHeight
-        ? CONTACT3.carSurfaceHeight(car.type,mesh.len,mesh.wid,mesh.roof,sc,lxM,lzM,!!body.exploded)
-        : (mesh.roof||1.2)*sc;
+      const localTop=CONTACT3.carSurfaceHeight(car.type,mesh.len,mesh.wid,mesh.roof,sc,lxM,lzM,!!body.exploded);
       const apexY=ratWorldY+Math.max(0,rat.jumpVy||0)**2/32.4;
       const activeVault=!rat.carFling && (rat.jumpVy||0)>.45 && (rat.jumpY||0)>.06 && apexY>=car.y+localTop-.18;
       const onOrAboveCar=rat.rideCar===car || activeVault ||
@@ -203,9 +197,7 @@ const TrafficContact=(()=>{
           if(Math.abs(car.y-ratGroundY)<.48){
             const isCapy=rat.hero==='capybara';
             const touched=isCapy ? hit(rat,CFG.car.hitR)
-              : (window.CONTACT3?.carWheelHit
-                ? CONTACT3.carWheelHit(car,rat,x,y,w,h,yawNow,mesh.wheel,sc)
-                : false);
+              : CONTACT3.carWheelHit(car,rat,x,y,w,h,yawNow,mesh.wheel,sc);
             if(touched) nudgeRatFromSlowCar(x,y,yawNow,lxM,lzM);
           }
         }else if(rat.hero==='capybara'){
@@ -217,9 +209,7 @@ const TrafficContact=(()=>{
           // 花枝鼠/金丝熊可钻车下，只有高速转动的轮子接地碾压才会致死，轴间底盘安全。
           const wheelR=mesh.wheel ? mesh.wheel.R*sc : W*.171;
           if(Math.abs(car.y-ratGroundY)<.48 && ratWorldY<car.y+Math.max(.14,wheelR*.75)){
-            const wheeled=window.CONTACT3?.carWheelHit
-              ? CONTACT3.carWheelHit(car,rat,x,y,w,h,yawNow,mesh.wheel,sc)
-              : hit(rat,CFG.car.hitR);
+            const wheeled=CONTACT3.carWheelHit(car,rat,x,y,w,h,yawNow,mesh.wheel,sc);
             if(wheeled){
               ratDies('car');
               return true;
@@ -338,7 +328,7 @@ const TrafficContact=(()=>{
         if(gap && typeof CITYIMPACT!=='undefined' && CITYIMPACT.plungeSea(car,mesh,body,gap))return true;
       }
       if(ratCaused && body.spinout && !car.highway){
-        const hasVBlk=CONTACT3.ready && CONTACT3.vehicleBlocked;
+        const hasVBlk=CONTACT3.ready;
         const probePts=[
           [bx+sa*w*.52, by+ca*w*.52],
           [bx+sa*w*.44+ca*h*.42, by+ca*w*.44-sa*h*.42],
@@ -561,7 +551,7 @@ const TrafficContact=(()=>{
     if(Number.isFinite(dYaw)) rat.ang-=dYaw;
     const baseY=rat.deck ? rat.deck.y : (typeof CITYGAME!=='undefined' && CITYGAME.groundYAt ? (CITYGAME.groundYAt(rat.x,rat.y)||0) : 0);
     const sc=car.scale||1;
-    const localTop=window.CONTACT3?.carSurfaceHeight && mesh
+    const localTop=mesh
       ? CONTACT3.carSurfaceHeight(car.type,mesh.len,mesh.wid,mesh.roof,sc,lx,lz,!!car.effect?.exploded)
       : (mesh?.roof||1.2)*sc;
     const relTop=Math.max(0,car.y+localTop-baseY);

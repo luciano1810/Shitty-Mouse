@@ -33,7 +33,6 @@ Tide.command=cmd=>{
       if(a)returnToMenu();
       else{
         Tide.resetRound();
-        CITYGAME.onStart();
         Tide.beginRun(Tide.origin);
         warmScene(true);
         musicBank.start();

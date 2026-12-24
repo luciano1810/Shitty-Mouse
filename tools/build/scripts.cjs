@@ -1,5 +1,5 @@
 // manifest.json owns the order. Never topologically sort side-effectful scripts.
-// Edit path/alias/late in that file; --sync derives the other fields and list.
+// Edit path/late in that file; --sync derives the other fields and list.
 // The fast check (default) needs only built-in Node modules, even in a clean tree.
 'use strict';
 const fs = require('node:fs');
@@ -42,7 +42,7 @@ function validate(m) {
     worldgen: ['core','sim','worldgen'],
     audio: ['core','sim','audio']
   };
-  // Check deferred references as well as initializers, including typeof/window probes.
+  // Check deferred references as well as initializers, including typeof probes.
   for (const r of records) {
     const layer=r.path.split('/');
     if (layer[0]!=='src' || !layers[layer[1]]) continue;
@@ -103,7 +103,7 @@ function check({sync=false,refresh=false}={}) {
     const stamp=digest(source);
     if (sync && (refresh || r.sha256!==stamp)) {
       const {exports,uses}=inspect(r.path,source);
-      r.provides=[...new Set([...exports,...r.alias||[]])].sort();
+      r.provides=exports;
       r.deps=[];r.runtime=[];r.optional=[];
       for (const [name,weight] of uses) {
         if (r.provides.includes(name)) continue;

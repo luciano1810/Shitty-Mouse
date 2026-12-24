@@ -10,8 +10,8 @@ function carSpawnVisible(x, y){
   if (dx * fx + dz * fz < 1) return false;
   const sp = C3.screenOf(x, y, 0.6);
   if (!sp) return false;
-  return sp.x > 40 && sp.x < window.innerWidth - 40 &&
-         sp.y > 20 && sp.y < window.innerHeight - 20;
+  return sp.x > 40 && sp.x < innerWidth - 40 &&
+         sp.y > 20 && sp.y < innerHeight - 20;
 }
 
 /* 车道方向上的前向单位向量 */

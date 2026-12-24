@@ -11,7 +11,7 @@ const CITYIMPACT=(function(){
   const near=p=>typeof rat==='undefined'||Math.hypot(p.x-rat.x/40,p.z-rat.y/40)<78;
   const trainVisible=p=>typeof rat==='undefined'||Math.hypot(p.x-rat.x/40,p.z-rat.y/40)<148||!!(typeof CL3!=='undefined'&&CL3.inView?.(p.x,p.z,p.y));
   function build(env,boom){
-    city=env.city||city||globalThis.CITY3D;root=env.root;impactFx=boom;
+    city=env.city||city||CITY3D;root=env.root;impactFx=boom;
   }
   function blast(p,train,power=4.3){
     const at={...p,scope:'street',y:p.base+(train?.68:.44)};
@@ -25,7 +25,7 @@ const CITYIMPACT=(function(){
     }else{
       if(typeof RoadDamage!=='undefined')RoadDamage.blast(at,roll.r,roll.power);
       if(typeof TideFire!=='undefined')TideFire.burstAt(at,3.6*roll.scale,!!p.fromRat);
-      window.TideDynamics?.emit('blast',{...at,shockRadius:12*roll.scale},26,4.8*roll.scale);
+      TideDynamics.emit('blast',{...at,shockRadius:12*roll.scale},26,4.8*roll.scale);
     }
     impactFx?.(p,train);
   }
@@ -309,7 +309,7 @@ const CITYIMPACT=(function(){
   function ground(p){
     const deck=typeof CITYDECK!=='undefined'?CITYDECK.below(p.x,p.z,p.y+.32):null;
     const wet=city?.isSea?.(p.x,p.z);
-    const h=wet?-.48:(window.CR3?.pavingYAt?.(p.x,p.z)??city?.walkHeightAt?.(p.x,p.z)??0);
+    const h=wet?-.48:(CR3.pavingYAt(p.x,p.z)??city?.walkHeightAt?.(p.x,p.z)??0);
     if(deck && deck.y>h+.12)return {y:deck.y,deck:true,deckInfo:deck};
     return {y:h,wet};
   }

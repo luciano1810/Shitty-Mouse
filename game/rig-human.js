@@ -3025,5 +3025,3 @@ const RIGHUMAN = (function(){
     }
   };
 })();
-
-window.RIGHUMAN = RIGHUMAN;

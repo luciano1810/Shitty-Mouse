@@ -910,5 +910,3 @@ const CX = (function(){
 
   return api;
 })();
-
-window.CX = CX;

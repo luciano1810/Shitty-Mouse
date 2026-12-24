@@ -496,7 +496,7 @@ const RIGPETS = (function(){
       const wobble=sin(phi)*travel*(big?.021:.042);
       pose.position.y=cur.py*(big?1.58:.8);
       let sit=big?0:cur.feed*(1-travel*.8);
-      if(sit>.01 && root.userData.hero && window.CONTACT3){
+      if(sit>.01 && root.userData.hero && CONTACT3){
         const headroom=CONTACT3.clearance(root.position.x,root.position.z)-HERO3.active.body.height;
         sit*=sat(headroom/.06);
       }

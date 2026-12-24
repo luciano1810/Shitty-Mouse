@@ -1,7 +1,7 @@
 /* =========================================================
    cityprops3d —— 20× 城市街道 / 工业道具层
    ---------------------------------------------------------
-   · 只消费 window.CITY3D 或传入的 city，绝不生成建筑 / 道路
+   · 只消费 CITY3D 或传入的 city，绝不生成建筑 / 道路
    · 支持新路网 roads[].class + points 折线，也兼容旧矩形 roads
    · 32×32 格分块；静态道具按材质合并，灯泡按 chunk 实例化
    · 路灯 = 发光球 + 地面暖色光池贴片；不新增任何 PointLight
@@ -22,13 +22,12 @@
      CP3.interactables()    // 可交互街具锚点（wx/wz 为 40px 模拟坐标）
      CP3.nearestInteractive(px, pz, maxDist)
    ========================================================= */
-(function () {
+const CP3=(function () {
 'use strict';
 
 const VERSION = '1.2.0';
 const CHUNK = 32;
 const PX_PER_TILE = 40;      // 模拟层 40px/格
-const COLS_DEF = 495, ROWS_DEF = 376;
 const LEGACY_X1 = 98, LEGACY_Y1 = 93;
 /* 东港鱼市临水步道：CWATER 独占布景，CP3 任何道具（含树/长椅/灯/报刊亭）都不落进去 */
 const {east,south,market:MARKET_APRON,inMarket:inMarketApron}=STREET_SPACE;
@@ -1005,7 +1004,7 @@ ChunkBuilder.prototype.localM = function (x, y, z, sx, sy, sz, ry, rx, rz){
 ChunkBuilder.prototype.box = function (name, x, y, z, sx, sy, sz, color, ry, rx, rz){
   const m=this.localM(x,y,z,sx,sy,sz,ry,rx,rz),e=m.elements;
   if(name!=='glow' && name!=='leaf' && !rx && !rz)
-    window.CONTACT3?.cityPart(e[12],e[14],sx,sz,e[13]-sy/2,sy,(this.item.rot||0)+(ry||0),false,this.item);
+    CONTACT3.cityPart(e[12],e[14],sx,sz,e[13]-sy/2,sy,(this.item.rot||0)+(ry||0),false,this.item);
   const small=Math.min(sx,sy,sz);
   const round=small>.125 && Math.max(sx,sy,sz)<small*5.5 && (name==='solid'||name==='metal');
   emit(this.bucket(name),round?bases().rounded:bases().box,m,color,null);
@@ -1015,10 +1014,10 @@ ChunkBuilder.prototype.cyl = function (name, x, y, z, r, h, color, seg, ry, rx, 
   const g=bases().cyl[n] || bases().cyl[12];
   const m=this.localM(x,y,z,r,h,r,ry,rx,rz),e=m.elements;
   if(name!=='glow'){
-    if(!rx && !rz)window.CONTACT3?.cityPart(e[12],e[14],2*r,2*r,e[13]-h/2,h,0,true,this.item);
+    if(!rx && !rz)CONTACT3.cityPart(e[12],e[14],2*r,2*r,e[13]-h/2,h,0,true,this.item);
     else if(r>.071 && (Math.abs(Math.cos(rx||0))<.001 || Math.abs(Math.cos(rz||0))<.001)){
       const alongX=Math.abs(Math.cos(rz||0))<.001;
-      window.CONTACT3?.cityPart(e[12],e[14],alongX?h:2*r,alongX?2*r:h,e[13]-r,2*r,
+      CONTACT3.cityPart(e[12],e[14],alongX?h:2*r,alongX?2*r:h,e[13]-r,2*r,
         (this.item.rot||0)+(ry||0),false,this.item);
     }
   }
@@ -1281,8 +1280,8 @@ BUILDERS.tree = function (B, it){
   const stem=.118*s,pose=B.localM(0,0,0,stem,h,stem);
   emit(B.bucket('solid'),bases().trunk,pose,trunk,null);
   const e=pose.elements;
-  window.CONTACT3?.cityPart(e[12],e[14],2.56*stem,2.56*stem,e[13],.12*h,0,true,it);
-  window.CONTACT3?.cityPart(e[12],e[14],1.92*stem,1.92*stem,e[13]+.12*h,.88*h,0,true,it);
+  CONTACT3.cityPart(e[12],e[14],2.56*stem,2.56*stem,e[13],.12*h,0,true,it);
+  CONTACT3.cityPart(e[12],e[14],1.92*stem,1.92*stem,e[13]+.12*h,.88*h,0,true,it);
   if (kind === 'waterfront' && itR(it, 8) < 0.4){
     /* 滨水棕榈：高干 + 放射叶 */
     for(let j=0;j<5;j++)B.cyl('solid',0,h*(.14+j*.153),0,stem*(1.085-j*.069),.023,shade(trunk,.79),9);
@@ -2337,8 +2336,7 @@ const _projScreen = new THREE.Matrix4();
 const _sphere = new THREE.Sphere(new THREE.Vector3(), 23);
 
 /* 世界尺寸以 CITY3D 为准。 */
-const COLS = (typeof window !== 'undefined' && window.CITY3D && window.CITY3D.COLS) || COLS_DEF;
-const ROWS = (typeof window !== 'undefined' && window.CITY3D && window.CITY3D.ROWS) || ROWS_DEF;
+const {COLS,ROWS}=CITY3D;
 
 function getCity(){
   if (city) return city;
@@ -2526,7 +2524,7 @@ function distSeg(px, pz, s, out){
 // 网格已按半幅路宽再加 2 米扩边。判断占地时单格即可覆盖所有
 // 可能命中的路面。保留 roadAtPoint 原有的路口归属规则供外部查询。
 function onCarriage(px, pz, pad=.03){
-  if(window.CR3?.carriageAt?.(px,pz))return true;
+  if(CR3.carriageAt(px,pz))return true;
   const arr = roadGrid.get(Math.floor(px / ROAD_CELL) + ',' + Math.floor(pz / ROAD_CELL));
   if (!arr) return false;
   const q = {};
@@ -2626,7 +2624,7 @@ function nearestRoad(cx, cz){ return nearestRoadPoint(cx, cz); }
 function baseYAt(cx, cz){
   // 灯座、道具本体、碰撞体共用实铺高度；规划图的门前净空也可能是平地。
   const c=getCity();
-  return (c?.walkHeightAt ? c.walkHeightAt(cx,cz) : window.CR3?.pavingYAt?.(cx,cz)) ?? .013;
+  return (c?.walkHeightAt ? c.walkHeightAt(cx,cz) : CR3.pavingYAt(cx,cz)) ?? .013;
 }
 
 function computeEntrances(){
@@ -2797,7 +2795,7 @@ function streetRoom(cx,cz,type,r){
 // 在现有的桥面、匝道及轨道空间索引上检查净空。边缘细杆用悬臂的
 // 长度，树木用树冠宽度，宽大图板采用实际外框而非两根立柱之间的距离。
 function overhead(x,z,y,h,r){
-  if(window.CR3?.overheadBlocked?.(x,z,y,h,r))return true;
+  if(CR3.overheadBlocked(x,z,y,h,r))return true;
   return typeof CITYDECK!=='undefined' && !!CITYDECK.below(x,z,y+h+1);
 }
 function raisedPartBlocked(x,z,r){
@@ -4146,7 +4144,7 @@ function buildAll(){
   streetSpace.clear();
   // 完整的球场、园林、车场和工地由各自模块一次布置。
   designedLots.clear();
-  for(const layer of [window.CG3,window.CW3]){
+  for(const layer of [CG3,CW3]){
     for(const kind of layer?.KINDS||[])designedLots.add(kind);
   }
   const t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
@@ -4260,7 +4258,7 @@ function billboardOffset(t, phase, cycle){
 }
 
 function animate(speed){
-  const lamps=globalThis.DAY3.view.lamps??1;
+  const lamps=DAY3.view.lamps;
   if(poolMat)poolMat.opacity=.62*lamps;
   if(mats?.glow)mats.glow.color.setScalar(.48+.8*lamps);
   time += speed;
@@ -4984,7 +4982,7 @@ function audit(){
 }
 
 /* ---------------- 公共接口 ---------------- */
-const CP3 = {
+return {
   // Replacing the previous list keeps repeated loads from duplicating
   // interactions. No second geometry, collision or breakable is created.
   setMarketFixtures(fixtures){
@@ -5100,8 +5098,5 @@ const CP3 = {
     palettes: PALETTES
   }
 };
-
-if (typeof window !== 'undefined') window.CP3 = CP3;
-if (typeof globalThis !== 'undefined') globalThis.CP3 = CP3;
 
 })();

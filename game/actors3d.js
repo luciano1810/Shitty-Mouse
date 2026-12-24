@@ -146,10 +146,10 @@ const A3 = (function(){
     return g;
   }
   function buildZ4(L,W,paint){
-    if(!z4UnitGeos && typeof window!=='undefined' && window.Z4_MESH_DATA){
+    if(!z4UnitGeos){
       z4UnitGeos={};
       for(const k of ['body','metal','glass','rubber','lights','tail']){
-        if(window.Z4_MESH_DATA[k])z4UnitGeos[k]=decodeZ4Bucket(window.Z4_MESH_DATA[k]);
+        if(Z4_MESH_DATA[k])z4UnitGeos[k]=decodeZ4Bucket(Z4_MESH_DATA[k]);
       }
     }
     const body=[],glass=[],trim=[],lights=[],tail=[];
@@ -652,7 +652,7 @@ const A3 = (function(){
     const rim=0x959da2,tire=0x292c31,iron=0x42484b,wheel=.322,axle=.506;
     const co=Math.cos(yaw),si=Math.sin(yaw);
     function part(t,d,w,l,low,high){
-      window.CONTACT3?.record(owner,x+co*t+si*d,z-si*t+co*d,w,l,low,high,yaw);
+      CONTACT3.record(owner,x+co*t+si*d,z-si*t+co*d,w,l,low,high,yaw);
     }
     for(const sign of [-1,1]){
       part(0,sign*axle,.052,.514,.008,.151);
@@ -806,7 +806,7 @@ const A3 = (function(){
         bodyMesh.scale.z*=.91;
       }
       const live = !burned && (!crashed || num(o.crashT, 0) < 1.2);
-      const lamps=globalThis.DAY3.view.lamps??1;
+      const lamps=DAY3.view.lamps;
       if(signGlow)signGlow.visible=live&&lamps>.02;
       lightMesh.visible = live;
       tailMesh.visible = live;
@@ -1691,5 +1691,3 @@ const A3 = (function(){
     }
   };
 })();
-
-window.A3 = A3;

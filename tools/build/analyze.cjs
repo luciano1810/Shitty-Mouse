@@ -70,12 +70,11 @@ function inspect(file, source) {
   for (const node of references) {
     const p=parents.get(node);
     if (!p) continue;
-    if (['window','globalThis','self'].includes(node.name) && p.type==='MemberExpression' &&
-        p.object===node && !p.computed) {
-      const a = parents.get(p);
-      if (a?.type==='AssignmentExpression' && a.left===p && a.operator==='=' &&
-          eager.has(frames.get(p))) exports.add(p.property.name);
-      else use(p.property.name,p);
+    // A lexical binding is visible to the following scripts, but need not be a
+    // property of the host object. Reject a stale global lookup during sync.
+    if (['window','globalThis','self'].includes(node.name) &&
+        p.type==='MemberExpression' && p.object===node) {
+      throw new Error(file+': use a declared dependency instead of '+source.slice(p.start,p.end));
     }
     use(node.name,node);
   }

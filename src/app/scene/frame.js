@@ -52,7 +52,6 @@ const G3 = (function(){
     api.paused=false;
     UI3.hideStart();
     UI3.setPaused(false);
-    CITYGAME.onStart();
     musicBank.start();
     C3.resumeLook();
     const touch=Tide.mobile;

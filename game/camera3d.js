@@ -267,12 +267,12 @@ const C3 = (function(){
   function contactFraction(from,to){
     if(typeof TIDE_FERRY!=='undefined'&&TIDE_FERRY.riding())
       return TIDE_FERRY.cameraFraction(from,to,lensRadius());
-    return window.CONTACT3?.ready
+    return CONTACT3.ready
       ? CONTACT3.cameraFraction(from,to,(G.inBuilding||G.floor===1)?baseY:0,lensRadius()) : 1;
   }
   function safeOrbit(from,to,walls){
     // 有碰撞分区时，墙体已经通过相同尺寸的局部查询覆盖，无需再遍历整城实例。
-    const d=window.CONTACT3?.ready?Infinity:castSafe(from,to,walls),f=contactFraction(from,to);
+    const d=CONTACT3.ready?Infinity:castSafe(from,to,walls),f=contactFraction(from,to);
     return f<1?Math.min(d,from.distanceTo(to)*f):d;
   }
 
@@ -311,8 +311,8 @@ const C3 = (function(){
 
     for (let i = 0; i < list.length; i++){
       const o = list[i];
-      if (!o || o.solid === false || (window.CONTACT3 && !CONTACT3.active(o))) continue;
-      const rect=window.CONTACT3?.bounds(o);
+      if (!o || o.solid === false || (CONTACT3 && !CONTACT3.active(o))) continue;
+      const rect=CONTACT3.bounds(o);
       const h = FURN_H[o.kind] && (rect?.high||FURN_H[o.kind]);
       if (!h) continue;
 
@@ -350,7 +350,7 @@ const C3 = (function(){
     propNear = 999;
     propBlocked = false;
 
-    if (window.CONTACT3?.ready){
+    if (CONTACT3.ready){
       orbitPos(basePitch() + lift, baseDist(), _to);
       _from.copy(pivot);
       propCasts = 1;
@@ -543,7 +543,7 @@ const C3 = (function(){
     /* 有空间碰撞网格时每帧探测（单次局部查询，消除 8Hz 阶梯抽动）；旧网格兜底保留 8Hz */
     propAge += dt;
     if(under){propSafe=Infinity;propAge=PROBE_GAP;}
-    else if (window.CONTACT3?.ready || propAge >= PROBE_GAP) probeProps();
+    else if (CONTACT3.ready || propAge >= PROBE_GAP) probeProps();
 
     /* ---- 用当前抬角算最终机位 ---- */
     orbitPos(pEff, d0, _to);
@@ -674,7 +674,7 @@ const C3 = (function(){
       rat.siteY!=null?SITE3.stairView(tx,tz):OLDSTAIRS3.view(tx,tz);
     if(!passage?.s)stairReach=Infinity;
     const atSteps=passage?.s && (passage.gap??0)<=.16;
-    const cap=inSewer||atSteps||G.inPipe||G.fall?Infinity:window.CONTACT3?.clearance(tx,tz)??Infinity;
+    const cap=inSewer||atSteps||G.inPipe||G.fall?Infinity:CONTACT3.clearance(tx,tz)??Infinity;
     const under=Number.isFinite(cap);
     const hero=HERO3.active;
     // 踏面高于模拟用的连续斜坡，尤其是短梯的第一级。
@@ -950,7 +950,7 @@ const C3 = (function(){
   /* 屏幕 → 地面（像素坐标） */
   api.groundPoint = function(clientX, clientY){
     if (!camera) return null;
-    const w = window.innerWidth, h = window.innerHeight;
+    const w = innerWidth, h = innerHeight;
     _ndc.set(clientX / w * 2 - 1, -(clientY / h) * 2 + 1);
     const rc = new THREE.Raycaster();
     rc.setFromCamera(_ndc, camera);
@@ -981,8 +981,8 @@ const C3 = (function(){
     const v = new THREE.Vector3(w3x(px), yWorld || 0, w3z(py));
     v.project(camera);
     return {
-      x: (v.x * 0.5 + 0.5) * window.innerWidth,
-      y: (-v.y * 0.5 + 0.5) * window.innerHeight,
+      x: (v.x * 0.5 + 0.5) * innerWidth,
+      y: (-v.y * 0.5 + 0.5) * innerHeight,
       z: v.z
     };
   };

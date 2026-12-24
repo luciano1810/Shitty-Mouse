@@ -1,5 +1,5 @@
 /* =========================================================
-   fillkit3d —— 城市填充物渲染的共用底座（window.FILLKIT）
+   fillkit3d —— 城市填充物渲染的共用底座（FILLKIT）
    ---------------------------------------------------------
    为什么单独一层：
      green / works 两套填充物渲染分头写，如果各写一套几何拼装，
@@ -20,7 +20,7 @@
      kit.flush();                       // 每块每材质一个 mesh
      kit.update(camera.position);       // 远块只留 base 层
    ========================================================= */
-window.FILLKIT = (function () {
+const FILLKIT = (function () {
   'use strict';
 
   const api = {};

@@ -1131,5 +1131,3 @@ const TideSewer = (() => {
     exits: () => exits
   };
 })();
-
-if (typeof window !== 'undefined') window.TideSewer = TideSewer;

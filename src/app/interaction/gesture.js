@@ -214,5 +214,3 @@ const I3=(()=>{
 
   return api;
 })();
-
-window.I3 = I3;

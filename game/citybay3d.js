@@ -86,7 +86,7 @@ const CBAY = (function () {
   function plant(x,y,z,w,h,c){leafy.push({x,y,z,w,h,c,owner:CITYPARTS.current()});}
   // 给镜头射线用的简化体块不进渲染队列，也不用逐个检测实例中的窗与招牌。
   function solid(x,z,w,h,d,base=0,angle=0){
-    window.CONTACT3?.cityPart(x,z,w,d,base,h,angle);
+    CONTACT3.cityPart(x,z,w,d,base,h,angle);
     const mesh=new THREE.Mesh(cube,body);
     mesh.position.set(x,base+h/2,z);
     mesh.scale.set(w,h,d);
@@ -136,7 +136,7 @@ const CBAY = (function () {
     if(owner && y1-y0>.3)(owner.feet??=[]).push({x:p.x,z:p.z,r:w*.55});
     const item=y1>y0?box(p.x,(y0+y1)/2,p.z,w,y1-y0,w,col,lamp,detail):null;
     if(!lamp && y0<.33 && y1>.23 && y1>y0)
-      window.CONTACT3?.cityPart(p.x,p.z,w,w,y0,y1-y0);
+      CONTACT3.cityPart(p.x,p.z,w,w,y0,y1-y0);
     return item;
   }
   function flush() {
@@ -309,10 +309,10 @@ const CBAY = (function () {
     function blocked(u,v){
       const p=at(u,v,0), X=p.x,Z=p.z;
       const tile=X<0||Z<0?city.fringe.cell(X,Z):city._ground[Math.floor(Z)]?.[Math.floor(X)];
-      if(window.CR3?.carriageAt?.(X,Z) || tile==='=' ||
+      if(CR3.carriageAt(X,Z) || tile==='=' ||
          city.buildingAt(X,Z) || city.fillAt(X,Z) || city.stationApproachAt(X,Z) ||
-         city.railBedAt(X,Z) || window.CR3?.overheadBlocked?.(X,Z,2.18,.94,.32) ||
-         window.CP3?.roomFor?.(X,Z,.32)===false)return true;
+         city.railBedAt(X,Z) || CR3.overheadBlocked(X,Z,2.18,.94,.32) ||
+         CP3.roomFor(X,Z,.32)===false)return true;
       for(const s of stations){
         const q=city.entryLocal(s,X,Z);
         if(Math.abs(q.a)<2.02 && q.b> -1.85 && q.b<8.65)return true;
@@ -817,7 +817,7 @@ const CBAY = (function () {
     const surface=(s,o,y)=>pos(s,o,b.height(s)+y);
     const upper=(s,o,y)=>pos(s,o,b.roadY(s)+y);
     const n=Math.ceil(L/1.38),step=L/n;
-    const joint=window.CR3?.bridgeJoint?.(b)||0;
+    const joint=CR3.bridgeJoint(b)||0;
     const dark='#394551',concrete='#88969b',accent=b.color;
     for(let i=0;i<n;i++){
       const a=i*step,z=(i+1)*step;
@@ -869,7 +869,7 @@ const CBAY = (function () {
     const rampPts=city.highways.filter(h=>h.access).flatMap(h=>h.points);
     function clearPier(s,off){
       const p=pos(s,off,0);
-      if(window.CR3?.carriageAt(p.x,p.z)||city.buildingAt(p.x,p.z))return false;
+      if(CR3.carriageAt(p.x,p.z)||city.buildingAt(p.x,p.z))return false;
       return !rampPts.some(q=>Math.abs(q.x-p.x)<q.w/2+1.32&&Math.hypot(q.x-p.x,q.z-p.z)<q.w/2+1.32);
     }
     const first=7,last=L-7;
@@ -1271,11 +1271,11 @@ const CBAY = (function () {
       const p=seq[i],q=seq[i-1];
       if(p.s<target||p.s>h.length-2)continue;
       const d=p.s-q.s;
-      if(d<.01||window.CR3?.overheadBlocked?.(p.x,p.z,p.y,4.09,p.w*.5))continue;
+      if(d<.01||CR3.overheadBlocked(p.x,p.z,p.y,4.09,p.w*.5))continue;
       const dx=(p.x-q.x)/d,dz=(p.z-q.z)/d,edge=p.w*.5-.18;
       const v=(o,y)=>pt(p.x-dz*o,p.y+y,p.z+dx*o);
       if(h.airport&&p.y<.6&&[-edge,edge].some(o=>{
-        const a=v(o,0);return window.CR3?.carriageAt?.(a.x,a.z);
+        const a=v(o,0);return CR3.carriageAt(a.x,a.z);
       }))continue;
       if(typeof CITYDECK!=='undefined'&&[-edge,0,edge].some(o=>{
         const a=v(o,0);return CITYDECK.inMerge(h,a.x,a.y,a.z);
@@ -1356,7 +1356,7 @@ const CBAY = (function () {
   let sweeping=false;
   function update(dt,state){
     if(!root)return;
-    if(globalThis.DAY3)luminous.color.setScalar(.37+.72*DAY3.view.lamps);
+    luminous.color.setScalar(.37+.72*DAY3.view.lamps);
     sweeping=!!state.wave;
     const p=state.player;
     // 高位镜头能越过几排街屋。此时用完整的相机视锥，窗、檐和主体一起保留。

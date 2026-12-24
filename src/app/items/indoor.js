@@ -162,5 +162,3 @@ const TideIndoorSystems=(()=>{
     PROGRAM_HOOKS, activeLandmark: () => activeLandmark
   };
 })();
-
-if (typeof window !== 'undefined') window.TideIndoorSystems = TideIndoorSystems;

@@ -248,7 +248,6 @@ const TideFire=(()=>{
     wetSpots.length=fuelPools.length=cursor=nextSweep=0;burnt.clear();
   }};
 })();
-window.TideFire=TideFire;
 
 function addFire(x,y,floor,size=20,fromRat=false){
   const scope=WRECK3.layer();
