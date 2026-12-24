@@ -35,8 +35,7 @@ const TIDE_LOBBY=terminalRooms({
   shellWalls(p){
     function panel(x,z,gx,gz,w,d){
       const tx=gx+p.x0,tz=gz+p.y0;
-      const item={outer:true,tx,tz,ranges:[],broken:CITYBREACH.open(TIDE_SITE.terminal.id,p.level,tx,tz)};
-      p.panels.set(tx+','+tz,item);
+      const item=PartIndex.recordPanel(p,tx,tz,true,CITYBREACH.open(TIDE_SITE.terminal.id,p.level,tx,tz));
       CONTACT3.wall(p,p.x0+x,2.21,p.y0+z,w,4.42,d,0,item);
     }
     TerminalEnvelope.cells(p,panel);

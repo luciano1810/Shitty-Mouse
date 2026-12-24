@@ -2,7 +2,7 @@
 const CI3=(()=>{
   const kit=interiorKit(CONTACT3,OldFixtures.kit.partFinish);
   const {Batch,finishBatch}=kit;
-  const {recordPanel,buildThinEnvelope,buildWalls,buildDoorFrames}=interiorWalls(kit);
+  const {buildThinEnvelope,buildWalls,buildDoorFrames}=interiorWalls(kit);
   const {buildFloor,buildCeiling,ceilingPanels}=interiorFloors(kit);
   const {buildAtrium,mallFountain}=interiorAtrium(kit,CONTACT3);
   const {buildLanding,buildStairs}=interiorStairs(kit);
@@ -54,10 +54,10 @@ const CI3=(()=>{
     batch.shellPlan=plan;
     if(plan.newBay){
       NEWBAY.contacts(plan);
-      newBayWallPanels(plan,recordPanel);
+      newBayWallPanels(plan);
     }else if(plan.marina){
       TIDE_MARINA.roomContacts(plan);
-      MarinaInterior.shell(plan,batch,recordPanel);
+      MarinaInterior.shell(plan,batch);
     }else{
       if(plan.meta.thinWalls)buildThinEnvelope(plan,batch);
       if(!plan.meta.thinWalls || (!plan.atrium&&plan.doors.length)){

@@ -85,7 +85,7 @@ function interiorKit(CONTACT3,partFinish){
     MeshKit.append(b,geo,M,color,{linear:true,mode:'paint',surface,
       shade:key!=='emit'&&key!=='floor'&&key!=='glass'});
     if(this.partition||this.collider){
-      (b.cuts??=[]).push({panel:this.partition,o:this.collider,start,end:b.pos.length});
+      (b.cuts??=[]).push({owner:this.collider||this.partition,start,end:b.pos.length});
     }
   };
   Batch.prototype.box = function(color, bw, bh, bd, x, y, z, fin, ry, rx, rz){
@@ -107,11 +107,7 @@ function interiorKit(CONTACT3,partFinish){
       const b = batch.b[k];
       if (!b.pos.length) continue;
       const geo=MeshKit.geometry({position:b.pos,normal:b.nor,uv:b.uv,color:b.col});
-      if(b.cuts)for(const cut of b.cuts){
-        const {panel,start,end}=cut;
-        if(cut.o)CITYPARTS.bind(cut.o,geo.attributes.position,start,end,geo.attributes.color);
-        else panel.ranges.push({positions:geo.attributes.position,start,end});
-      }
+      CITYPARTS.finish(b,geo.attributes.position,geo.attributes.color,false);
       const mat = k==='floor' ? batch.floorMat : mats[k];
       if(k==='floor')owned.mats.push(mat);
       const mesh = new THREE.Mesh(geo, mat);

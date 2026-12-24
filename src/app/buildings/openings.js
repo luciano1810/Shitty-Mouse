@@ -59,12 +59,7 @@ const Openings=(()=>{
   }
   function clearPanel(plan,h){
     const panel=plan.panels?.get(h.x+','+h.z);
-    if(panel){
-      for(const {positions,start,end} of panel.ranges){
-        positions.array.fill(0,start,end);positions.needsUpdate=true;
-      }
-      panel.broken=true;
-    }
+    if(panel)CITYPARTS.remove(panel,true);
     if(h.lv===0){
       const row=plan.grid[h.z-plan.y0];
       if(row[h.x-plan.x0]==='#'){

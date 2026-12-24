@@ -230,7 +230,7 @@ const CITYPARTS = (() => {
   // 撤销以被改写的范围为单位，不替换缓冲。既不丢失相邻物件动画，也不新增绘制。
   function remove(o,temporary=false){
     if(o.broken)return false;
-    ensureSaved(o,temporary);
+    if(!temporary)ensureSaved(o);
     const release=o.beforeBreak?.();
     o.broken=true;
     const group=o.group;
@@ -240,11 +240,14 @@ const CITYPARTS = (() => {
       release?.();
       if(group&&!o._hidden)group.visible=true;
     });
+    clear(o);
+    return true;
+  }
+  function clear(o){
     for(const a of o.fragments||[]){
       a.attr.array.fill(0,a.first,a.end);
       a.attr.needsUpdate=true;
     }
-    return true;
   }
   function repair(o){
     const undo=repairs.get(o);
@@ -261,5 +264,5 @@ const CITYPARTS = (() => {
     dynamicByGroup.clear();
   }
 
-  return {...parts, finish, holdInstances, deform, extractShards, remove, repair, reset, registerGroup, unregisterGroup, updateGroups, dynamicSolids:()=>dynamicList};
+  return {...parts, finish, holdInstances, deform, extractShards, clear, remove, repair, reset, registerGroup, unregisterGroup, updateGroups, dynamicSolids:()=>dynamicList};
 })();

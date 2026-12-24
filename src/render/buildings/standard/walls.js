@@ -1,11 +1,7 @@
 function interiorWalls({mixHex,shade,ensureGeo}){
   const {PROGRAMS,hashStr}=FloorPlans;
   // 街屋墙线沿真实地块边缘收口，不再用一整格厚的墙挤占小户型。
-  function recordPanel(p,x,z,outer){
-    const panel={tx:x,tz:z,outer,ranges:[]};
-    p.panels.set(x+','+z,panel);
-    return panel;
-  }
+  const {recordPanel}=PartIndex;
   function buildThinEnvelope(p,batch,put){
     const {x0,y0,w,h,exit:e}=p;
     const mall=!!p.atrium, oak=mall?0x9c6038:0x805d47,edge=mall?0xb89155:0x605246;
@@ -352,5 +348,5 @@ function interiorWalls({mixHex,shade,ensureGeo}){
       }
     }
   }
-  return {recordPanel,buildThinEnvelope,buildWalls,buildDoorFrames};
+  return {buildThinEnvelope,buildWalls,buildDoorFrames};
 }

@@ -137,7 +137,7 @@ function marinaInterior({contacts,destroyed,ferry,garden,market}){
       bar(warm,0,-.205,n,.034,.109,'emit');
     }
   }
-  function shell(p,batch,recordPanel){
+  function shell(p,batch){
     const bounds=edges(p.level,.025),verticalTrim=.065,detail=local(p,batch);
     const ceiling=p.storey-.23;
     for(const line of p.partitions){
@@ -151,7 +151,7 @@ function marinaInterior({contacts,destroyed,ferry,garden,market}){
         const a=Math.max(base+i,limit[0]),b=Math.min(base+i+1,limit[1]);
         if(b-a<.004||openings.some(([s,w])=>i>=s&&i<s+w))continue;
         const tx=p.x0+x+(v?0:i),tz=p.y0+z+(v?i:0),u=(a+b)/2,w=b-a;
-        batch.partition=recordPanel(p,tx,tz,false);
+        batch.partition=PartIndex.recordPanel(p,tx,tz,false);
         if(material==='stone'){
           box(p.work?0xccc8bd:0xe1d6c3,u,ceiling/2,w,ceiling,.118,'plaster');
           box(0x6a6159,u,.078,w,.14,.131,'stone');

@@ -12,7 +12,7 @@ const TideDynamics=(()=>{
   function layerHeight(){return G.inBuilding?CITYGAME.floorBaseY():G.floor?FLOOR1_Y:0;}
   function own(o,i,j){
     // Thin room panels carry the same tile coordinates as their grid walls.
-    if(o?.ranges && Number.isInteger(o.tx) && Number.isInteger(o.tz))return own(null,o.tx,o.tz);
+    if(o?.panel)return own(null,o.tx,o.tz);
     if(!o){
       const n=-(1+(i+96)+(j+96)*2048);
       owners.set(n,{wall:true,i,j});return n;

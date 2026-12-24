@@ -1,5 +1,6 @@
 // 地下市场、裙楼与上层办公塔的标高不同，按楼层提供天花板和临街破坏面。
-function newBayWallPanels(plan,recordPanel){
+function newBayWallPanels(plan){
+  const {recordPanel}=PartIndex;
   if(plan.level>=2&&plan.level<=4){
     for(let x=plan.x0+1;x<plan.x1;x++)for(const z of [plan.y0,plan.y1]){
       if(plan.exit&&Math.abs(x-(z===plan.y0?624:619))<2)continue;

@@ -324,7 +324,7 @@ const CONTACT3 = (function(){
     const layer=local(f);
     const obj=layer?.cells.get(key(x,z));
     if(ch==='X' && obj)return false;
-    if(ch==='#' && (obj===true||obj?.ranges))return false;
+    if(ch==='#' && (obj===true||obj?.panel))return false;
     return true;
   }
   function probe(x,z,r,f,low,high,mantle=0,mouse=null){
@@ -414,27 +414,13 @@ const CONTACT3 = (function(){
     rat.smashCool=.35;
     rat.dashT=0;rat.vx*=-.45;rat.vy*=-.45;
   }
-  function breach(i,j){
-    if(!G.inBuilding){
-      W3.invalidateWalls();
-      return;
-    }
-    const panel=activeRoom?.cells.get(key(i,j));
-    if(!panel?.ranges)return;
-    panel.broken=true;
-    for(const {positions,start,end} of panel.ranges){
-      // 只把对应三角形退化为同一个点，保持周围的位置和索引完整。
-      positions.array.fill(0,start,end);
-      positions.needsUpdate=true;
-    }
-  }
   function stats(){
     return {city:city.count,street:street?.count||0,ground:old[0]?.count||0,attic:old[1]?.count||0,
       fixtures:outdoorFixtures.count,indoorFixtures:indoorFixtures.get(activePlan)?.count||0,
       room:activeRoom?.count||0,movable:debris.size,layer:activePlan?.level??null};
   }
   return {wreckParts:measurements.wreckParts,physicalScene,ruins,get mouse(){return HERO3.active.body;},canFit,nearOwners,touches,cityPart,trackingPart,streetFurniture,record,capture,fixture,releaseFixture,syncFixture,hinge,bindLegacy,room,setRoom,blocked,occupied,resolve,move,aiBlocked,
-    active,partition,wallFace,fitPose,fitStreet,clearance,cameraFraction,carHit,carWheelHit,carSurfaceHeight,roofPoint,carUnderClearance,carBeltHeight,carWheelSpec,CAR_SAFE_SPEED,remember,carActor,fitTail,floorKind,stats,smash,sight,airClear,overheadClear,wall,breach,roomBlocked,
+    active,partition,wallFace,fitPose,fitStreet,clearance,cameraFraction,carHit,carWheelHit,carSurfaceHeight,roofPoint,carUnderClearance,carBeltHeight,carWheelSpec,CAR_SAFE_SPEED,remember,carActor,fitTail,floorKind,stats,smash,sight,airClear,overheadClear,wall,roomBlocked,
     bayFixture(plan,x,z,w,d,low,high,yaw,disc,owner=null){
       room(plan).add(shape(owner,x,z,w,d,low,high,yaw,disc));
     },

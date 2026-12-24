@@ -39,7 +39,7 @@ const RoomDamage=(()=>{
     }
     plan.grid[z-plan.y0][x-plan.x0]=MAP[0].grid[z][x]='x';
     MAP[0].free.push({x,y:z});
-    CONTACT3.breach(x,z);
+    CITYPARTS.remove(panel,true);
     CITYDAMAGE.record('wall',wallDust(x,z),indirect,fromRat);
     return true;
   }

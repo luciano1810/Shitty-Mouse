@@ -9,6 +9,11 @@ const PartIndex = (() => {
   function asset(type,family='street'){
     return {type,family,fragments:[],broken:false};
   }
+  function recordPanel(plan,tx,tz,outer,broken=false){
+    const panel={panel:true,tx,tz,outer,broken,fragments:[]};
+    plan.panels.set(tx+','+tz,panel);
+    return panel;
+  }
   function frame(o,fn,ctx,args){
     const old=current;
     current=o;
@@ -119,5 +124,5 @@ const PartIndex = (() => {
     return result;
   }
 
-  return {asset, frame, group, wrap, searchable, bounds, mark, bind, commit, query, attach, unindex, current:()=>current, counts:()=>Object.fromEntries(catalog)};
+  return {asset, recordPanel, frame, group, wrap, searchable, bounds, mark, bind, commit, query, attach, unindex, current:()=>current, counts:()=>Object.fromEntries(catalog)};
 })();

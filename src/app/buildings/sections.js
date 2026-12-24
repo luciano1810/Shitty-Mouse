@@ -31,7 +31,7 @@ const DamagedRooms=(()=>{
       if(r.bay||row[i]==='X')row[i]='x';
       if(r.bay){
         const panel=plan.panels?.get(x+','+z);
-        if(panel)panel.broken=true;
+        if(panel)CITYPARTS.remove(panel,true);
       }
     }
   }

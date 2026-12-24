@@ -94,7 +94,7 @@ function damageWall(cx, cy, amount, indirect, fromRat = !indirect, at=null){
   g[cy][cx] = 'x';
   TideDynamics.invalidate();
   CITYDAMAGE.wallDust(cx,cy);
-  if(CONTACT3.ready)CONTACT3.breach(cx,cy);
+  if(CONTACT3.ready)W3.invalidateWalls();
   delete G.wallHp[key];
   CITYDAMAGE.dirtyFloor(G.floor,cx,cy,cx,cy);
   const fee=CITYDAMAGE.charge('wall',{x:px/TILE,z:py/TILE},indirect,fromRat,asset);
