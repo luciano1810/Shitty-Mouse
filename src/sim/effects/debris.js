@@ -1,7 +1,6 @@
 // 小碎屑只参与视觉反弹，承重的结构与 Jolt 物件分别保存在各自的物理空间。
 const DEBRIS_CAP=240;
 const impactDebris=(()=>{
-  const MAX_SCORCH = 28;
   const DEBRIS_KINDS = {
     wood:  { colors: ['#8a6238', '#6a4a2a', '#a87a48'], size: [0.05, 0.16] },
     glass: { colors: ['#bfe0ee', '#8fc4d8', '#e8f6ff'], size: [0.03, 0.08] },
@@ -40,11 +39,6 @@ const impactDebris=(()=>{
     }
     return n;
   }
-  function scorch(x, y, floor, r, kind){
-    G.scorch.push({ x: x, y: y, floor: floor || 0, r: r || 40,
-                    kind: kind || 'fire', life: 26, max: 26 });
-    while (G.scorch.length > MAX_SCORCH) G.scorch.shift();
-  }
 
   function update(dt){
     const wet = G.weather.wetness;
@@ -80,10 +74,6 @@ const impactDebris=(()=>{
     }
 
     /* ---- 焦痕寿命 ---- */
-    for (let i = G.scorch.length - 1; i >= 0; i--){
-      G.scorch[i].life -= dt;
-      if (G.scorch[i].life <= 0) G.scorch.splice(i, 1);
-    }
   }
-  return {blastDebris,scorch,update};
+  return {blastDebris,update};
 })();

@@ -792,7 +792,7 @@ const CG3=(function () {
   // 保留每个树丛的分块和破坏区间，叶片使用现有的植被批次。
   function crownAt(x,z,base,r,h,col,variant=2){
     if(apronCircle(x,z,r))return;
-    const attrs=P3.kit.leafyCrown(variant).attributes;
+    const attrs=leafyCrown(variant).attributes;
     const p=attrs.position.array,n=attrs.normal.array,k=attrs.color.array;
     const angle=TAU*hash2(x*23,z*17),c=Math.cos(angle),s=Math.sin(angle);
     const B=CUR.mark,shadeColor=[0,0,0];

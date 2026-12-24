@@ -31,7 +31,7 @@ const G = {
   weather:{ type:'clear', prev:'clear', blend:1, intensity:0.12,
             wind:{ x:0.35, y:0.12 }, windSpeed:0.35, wetness:0.04,
             snow:0, temp:20, label:'晴天' },
-  killfeed:[], news:[], debris:[], scorch:[], blasts:[],
+  killfeed:[], news:[], debris:[], blasts:[],
   incidentSequence:0, fireContactT:0, chaosKills:0, chaosLevel:0, chaosLevelF:0, steamPuff:0,
   livedTime:0, deathBy:''
 };

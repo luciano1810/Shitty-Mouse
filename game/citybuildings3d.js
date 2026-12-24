@@ -2577,7 +2577,7 @@ const CB3 = (function(){
         const u = side * 2.53;
         boxC(W, px(u, 0.51), 0.25, pz(u, 0.51), 1.03, 0.46, 0.52, 0x7d6653, 1, e.rot);
         boxC(W, px(u,.51),.486,pz(u,.51),.96,.022,.454,0x362922,1,e.rot);
-        const plant=P3.kit.leafyCrown(2).attributes;
+        const plant=leafyCrown(2).attributes;
         for(let j=-1;j<=1;j++){
           const r=.195+.024*((b.seed+j+4)%3),cx=px(u+j*.298,.505),cz=pz(u+j*.298,.505);
           const c=col3(j===0?0x527246:0x354c37,1);

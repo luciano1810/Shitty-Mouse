@@ -12,17 +12,17 @@ const SceneLights=(()=>{
         if(o.broken||o.thrown||o.gardenRole)continue;
         if(!inside){
           if(o.kind==='lamp'){
-            const l=P3.lampState(o);
+            const l=OldFixtures.lampState(o);
             if(l&&!l.off)add(o,l.headX,l.headY,l.headZ,0xffbc6a,3.04*lampK*l.k,10,true);
           }else if(o.kind==='sign'){
             add(o,o.x+(o.w||1)/2,2.18,o.y+(o.h||1)/2,0x65dcd1,.97*lampK,5.3);
           }
           continue;
         }
-        const a=F3.emitter(o);
+        const a=OldFixtures.emitter(o);
         if(!a)continue;
         let power=a.power;
-        if(o.kind==='fridge')power*=F3.anim(o)?.state()||0;
+        if(o.kind==='fridge')power*=OldFixtures.anim(o)?.state()||0;
         else if(o.kind==='tv')power*=.75+.21*Math.sin(t*4.15)+.11*Math.sin(t*13.7);
         else power*=.66+.44*v.lamps;
         add(o,a.x,base+a.y,a.z,a.col,power,rt?Math.min(4,a.reach):a.reach,false,a.beam);

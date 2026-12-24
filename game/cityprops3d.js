@@ -1024,7 +1024,7 @@ ChunkBuilder.prototype.cyl = function (name, x, y, z, r, h, color, seg, ry, rx, 
   emit(this.bucket(name),g,m,color,null);
 };
 ChunkBuilder.prototype.sphere = function (name, x, y, z, rx, ry, rz, color, detail){
-  const g = name==='foliage' ? P3.kit.leafyCrown(detail===1?1:2) :
+  const g = name==='foliage' ? leafyCrown(detail===1?1:2) :
     detail===1 ? bases().sphere1 : bases().sphere0;
   emit(this.bucket(name), g, this.localM(x, y, z, rx, ry, rz, 0, 0, 0), color, null);
 };
@@ -1303,10 +1303,10 @@ BUILDERS.tree = function (B, it){
     const start=h-s*(.49-.079*i);
     B.cyl('solid',run*c/2,start+rise/2,run*q/2,.05*s,Math.hypot(run,rise),
       trunk,5,-angle,0,-Math.atan2(run,rise));
-    emit(B.bucket('foliage'),P3.kit.leafyCrown(2),B.localM(run*c,start+rise+.24*s,run*q,
+    emit(B.bucket('foliage'),leafyCrown(2),B.localM(run*c,start+rise+.24*s,run*q,
       .789*s,.683*s,.753*s,-angle),i===1?c2:c1,null);
   }
-  emit(B.bucket('foliage'),P3.kit.leafyCrown(0),B.localM(.12*s,h+1.04*s,-.09*s,
+  emit(B.bucket('foliage'),leafyCrown(0),B.localM(.12*s,h+1.04*s,-.09*s,
     .93*s,.894*s,.91*s,-a),shade(c2,1.15),null);
   if (kind !== 'industrial') B.box('solid', 0, 0.02, 0, 0.95, 0.025, 0.95, [0.12, 0.12, 0.11], 0, 0, 0);
 };

@@ -20,7 +20,7 @@
      · plan.spawn 是 40px 世界坐标，落在电梯/入口旁的可走格。
      · build 的 group 使用绝对世界 X/Z，group.y = level*3.2；
        不弹加载层/黑幕，不依赖网络图片。
-     · 家具优先复用 F3.furnitureMesh（共享材质），缺失的在本文件
+     · 家具优先复用 公共家具模板（共享材质），缺失的在本文件
        用程序化低模补齐；同一层所有自建家具合并成 5 个大网格。
    ========================================================= */
 
@@ -107,7 +107,7 @@ const CI3 = (function(){
   }
   Batch.prototype.add = function(geo, color, fin, x, y, z, rx, ry, rz, sx, sy, sz, decorative=false){
     const key = this.b[fin] ? fin : 'rough';
-    const surface=key==='rough' ? P3.kit.partFinish(fin,color,SURFACE3.codes.plaster) : 0;
+    const surface=key==='rough' ? OldFixtures.kit.partFinish(fin,color,SURFACE3.codes.plaster) : 0;
     const b = this.b[key];
     const M = _m4.compose(
       _v.set(x || 0, y || 0, z || 0),
@@ -1455,7 +1455,7 @@ const CI3 = (function(){
   }
 
   /* =========================================================
-     家具：优先 F3，缺失/特殊件用本文件的低模
+     家具：优先共享配方，缺失/特殊件用本文件的低模
      ========================================================= */
   // 楼层模板和旧城区使用同一套家具尺寸、材质和零件碰撞，保留车库管线等专用模型。
   const OWN_KINDS={ivStand:1,fossilStand:1,cinemaScreen:1,cinemaBank:1,displayCase:1,rug:1,pipe:1,stairs:1,elevator:1};
@@ -1465,14 +1465,14 @@ const CI3 = (function(){
     const key=(streetModel?'street:'+streetModel:kind)+'|'+w+'|'+h;
     let template=furnitureTemplates.get(key);
     if(!template){
-      template=streetModel?P3.propMesh(streetModel,w,h):F3.furnitureMesh(kind,w,h);
+      template=OldFixtures.template(streetModel||kind,w,h,!!streetModel);
       template.updateMatrixWorld(true);
       furnitureTemplates.set(key,template);
     }
     return template;
   }
 
-  /* 把最常用的 F3 室内家具在模块加载/后台准备阶段预热模板，
+  /* 把最常用的 共享室内家具在模块加载/后台准备阶段预热模板，
      避免首次开门时在主线程临时构建常见家具几何而卡顿。 */
   (function prewarmF3Furniture(){
     const specs = [
@@ -1482,7 +1482,7 @@ const CI3 = (function(){
       ['fridge', 1, 1], ['cabinet', 1, 1], ['sink', 1, 1], ['tv', 2, 1],
       ['plantbig', 1, 1], ['boxes', 1, 1]
     ];
-    for(const [kind,w,h] of specs)if(F3.FURN[kind])furnitureTemplate(kind,w,h);
+    for(const [kind,w,h] of specs)if(OldFixtures.has(kind))furnitureTemplate(kind,w,h);
   })();
 
   const NEWBAY_WORKBENCH=new Set(['weigh','sound','listen','mix','print','review','draft','dispatch','bind','map','brew','cook','meal','prep']);
@@ -1496,11 +1496,11 @@ const CI3 = (function(){
       o.fragments=[];
       const w = Math.max(1, o.w || 1), h = Math.max(1, o.h || 1);
       const streetModel=streetModels[o.kind],kind=o.kind==='planter'?'plantbig':o.kind;
-      if(!o.showcase && !NEWBAY_WORKBENCH.has(o.bayKey) && !OWN_KINDS[kind] && (streetModel || F3.FURN[kind])){
+      if(!o.showcase && !NEWBAY_WORKBENCH.has(o.bayKey) && !OWN_KINDS[kind] && (streetModel || OldFixtures.has(kind))){
         const template=furnitureTemplate(kind,w,h,streetModel);
         const x=o.seatX??o.centerX??o.x+w/2,z=o.seatZ??o.centerZ??o.y+h/2;
         const model=template.userData.bake.collider;
-        F3.placeEmitter(o,model,x,z);
+        OldFixtures.placeEmitter(o,model,x,z);
         CONTACT3.room(plan).object(o,model,x,z,!!o.flip);
         let list=used.get(template);
         if(!list)used.set(template,list=[]);

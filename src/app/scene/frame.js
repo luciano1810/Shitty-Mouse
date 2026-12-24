@@ -18,7 +18,7 @@ const G3 = (function(){
     sun.shadow.updateMatrices(sun);
     const shadow=sun.shadow.getFrustum();
     CB3.prepareShadows(shadow);
-    P3.cullTrees(view,shadow);
+    OldFixtures.cullTrees(view,shadow);
   }
   function locateLight(){
     DAY3.locate(CITY3D.districtAt(rat.x/TILE,rat.y/TILE),BAYRAIL.active()&&BAYRAIL.height()<-1||TideSewer.active());
@@ -162,15 +162,14 @@ const G3 = (function(){
       if(I3.busy())I3.cancel();
     }
 
-    P3.update(dt);
-    F3.update(dt);
+    OldFixtures.update(dt);
     profile?.mark('r.pose_pf3');
     const fxPolice=PATROL3.policeList();
     const fxNpcs = fxPolice.length ? (G.npcs || []).concat(fxPolice) : G.npcs;
     FX3.update(dt, {
       rat, owners: G.owners, cars: G.cars, npcs: fxNpcs, cats: G.cats,
       fires:G.fires,localFire:TideFire.local, parts: G.parts, texts: G.texts, rings: G.rings,
-      debris: G.debris, scorch: G.scorch, blasts: G.blasts,
+      debris: G.debris,
       weather: G.weather, killfeed: G.killfeed,
       floor: G.floor, roomY: G.inBuilding ? CITYGAME.floorBaseY() : undefined
     });

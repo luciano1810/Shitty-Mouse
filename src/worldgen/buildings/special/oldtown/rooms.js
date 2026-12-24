@@ -319,7 +319,7 @@ function makeMall(g,building){
   const midX = bx0 + (w>>1);
 
   // 中庭扶梯沿原方向上到 2.15 米夹层。水平行程从 1.88 米增至 3.88 米，
-  // 扶梯坡度约 29°。OLDSTAIRS3 与 F3 使用同一占地计算踏步和夹层。
+  // 扶梯坡度约 29°。OLDSTAIRS3 与 室内家具 使用同一占地计算踏步和夹层。
   const left=bx0+1,top=by0+1,right=bx1-1;
   const ay0=by0+Math.max(2,Math.floor(h*.22));
   carve(g,midX-4,ay0,10,5,'a');

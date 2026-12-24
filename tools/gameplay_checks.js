@@ -782,7 +782,7 @@
       if(o)indexed.set(o,(indexed.get(o)||0)+1);
     }
     check(old.length&&old.every(o=>indexed.get(o)===1),'one source per old town bin',old.length);
-    check(old.filter(o=>o.kind==='trash').every(o=>P3.anim(o)?.kind==='lid'),'street lids');
+    check(old.filter(o=>o.kind==='trash').every(o=>OldFixtures.anim(o)?.kind==='lid'),'street lids');
     check(props.length&&props.every(o=>o.fragments?.length&&indexed.get(o)===1),'street bin meshes and sources',props.length);
     check(fixed.length&&fixed.every(o=>o.fragments.length&&indexed.get(o)===1),'park and terminal bin meshes and sources',fixed.length);
     check(!SOURCES.some(s=>s.key==='outdoorBin'&&!s.obj),'no detached bin target');

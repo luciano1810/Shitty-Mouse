@@ -3,7 +3,7 @@ const FocusView=(()=>{
   const {tracked}=ActorModels;
   function doorFor(t){
     const o=t?.kind==='source'&&t.ref.obj;
-    return o?(F3.anim(o)||P3.anim(o)):null;
+    return o?OldFixtures.anim(o):null;
   }
 
   function itemFx(ref, lift, scale){

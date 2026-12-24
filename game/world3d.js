@@ -53,7 +53,6 @@ const W3 = (function(){
   let signAtlasTex = null, signMat = null, signGeos = null;
   let windowSets = null;
   let lastBlastT = 0;
-  let BLAST_SEEN = new Set();
   let wallDamageCount = 0, wallHoleCount = 0, windowShatterCount = 0;
   let snowGround = null, snowRoof = null, snowTex = null;
   let lastWetV = -1, lastSnowV = -1;
@@ -937,14 +936,13 @@ const W3 = (function(){
   }
 
   function ensureSignChannel(){
-    if (typeof P3 === 'undefined' || !P3.kit || !P3.kit.FIN) return false;
     if (!signMat){
       signMat = new THREE.MeshBasicMaterial({
         map: makeSignAtlas(), vertexColors: true, alphaTest: 0.10,
         side: THREE.DoubleSide, toneMapped: false
       });
     }
-    if (!P3.kit.FIN.sign) P3.kit.FIN.sign = { mat: signMat, shadow: false, receive: false };
+    if (!OldFixtures.kit.FIN.sign) OldFixtures.kit.FIN.sign = { mat: signMat, shadow: false, receive: false };
     buildSignGeos();
     return true;
   }
@@ -952,8 +950,8 @@ const W3 = (function(){
   function buildFacades(tiles){
     facadeStats = { count: 0, signs: 0, awnings: 0, tanks: 0, escapes: 0, clothes: 0 };
     FACADE_OVERHANGS = [];
-    if (typeof P3 === 'undefined' || !P3.kit || !P3.kit.Bake || !ensureSignChannel()) return null;
-    const B = P3.kit.Bake, GEO = P3.kit.GEO, C = P3.kit.C;
+    if (!ensureSignChannel()) return null;
+    const B = OldFixtures.kit.Bake, GEO = OldFixtures.kit.GEO, C = OldFixtures.kit.C;
     const b = new B();
     b.origin(0, 0, 0);
     const S = buildSignGeos();
@@ -1369,7 +1367,6 @@ const W3 = (function(){
 
   function updateFacadeOccluders(){
     if (!FACADE_OVERHANGS.length || !facadeGroup) return;
-    if (typeof P3 === 'undefined' || !P3.hideRange) return;
     let cam = null;
     try { cam = (typeof R3 !== 'undefined' && R3.camera) ? R3.camera.position : null; } catch (e){}
     if (!cam) return;
@@ -1386,10 +1383,10 @@ const W3 = (function(){
       const under = cam.y < it.y + 0.65 && cam.y > it.y - 1.7;
       const near = inXZ && under;
       if (near && !it.hidden){
-        if (P3.hideRange(facadeGroup, it.key)) it.hidden = true;
+        if (OldFixtures.kit.hideRange(facadeGroup, it.key)) it.hidden = true;
       } else if (!near && it.hidden){
         const far = cam.y > it.y + 0.95 || dx > it.hw + 0.85 || dz > it.hd + 0.85;
-        if (far && P3.showRange && P3.showRange(facadeGroup, it.key)) it.hidden = false;
+        if (far && OldFixtures.kit.showRange(facadeGroup, it.key)) it.hidden = false;
       }
     }
   }
@@ -1404,11 +1401,6 @@ const W3 = (function(){
     _wc.copy(t.col).multiplyScalar(nd);
     t.mesh.setColorAt(t.slot, _wc);
     if (t.mesh.instanceColor) t.mesh.instanceColor.needsUpdate = true;
-  }
-
-  function hMeters(R){
-    if (!(Number(R) > 0)) return 1.6;
-    return Number(R) > 12 ? Number(R) / 40 : Number(R);
   }
 
   function damageWallsNear(x, z, R, power){
@@ -1436,24 +1428,20 @@ const W3 = (function(){
       if (!best) continue;
       const fx = cx + best.nx * 0.512, fz = cz + best.nz * 0.512;
       const rad = 0.9 + hash(t.x, t.y) * 0.75;
-      if (typeof P3 !== 'undefined' && P3.wallDecal){
-        const slot = P3.wallDecal(fx, 1.18 + hash(t.x + 2, t.y) * 1.05, fz, best.ry, rad, power);
-        if (slot !== undefined && slot >= 0){
-          if (!t.decals) t.decals = [];
-          t.decals.push(slot);
-        }
+      const slot = OldFixtures.fx.wallDecal(fx, 1.18 + hash(t.x + 2, t.y) * 1.05, fz, best.ry, rad, power);
+      if (slot !== undefined && slot >= 0){
+        if (!t.decals) t.decals = [];
+        t.decals.push(slot);
       }
       darkenTile(t, 0.62 + hash(t.x, t.y + 3) * 0.18);
       n++;
       wallDamageCount++;
     }
     /* 墙皮/砖块碎片：在爆点附近的地面飞出来 */
-    if (typeof P3 !== 'undefined' && P3.emitBits){
-      P3.emitBits(x, 0.6, z, 8 + Math.round(Math.min(8, R * 2)), {
-        colors: [0x9a8a76, 0x8e5a48, 0x6a3f32, 0x5e5c56, 0xaaa69a],
-        speed: 2.2 + power * 0.9, up: 2.6 + power * 1.1, size: 0.085
-      });
-    }
+    OldFixtures.fx.emitBits(x, 0.6, z, 8 + Math.round(Math.min(8, R * 2)), {
+      colors: [0x9a8a76, 0x8e5a48, 0x6a3f32, 0x5e5c56, 0xaaa69a],
+      speed: 2.2 + power * 0.9, up: 2.6 + power * 1.1, size: 0.085
+    });
   }
 
   function shatterWindow(it, power, hideOnly){
@@ -1477,9 +1465,7 @@ const W3 = (function(){
       windowSets.broken.visible = true;
       windowSets.broken.instanceMatrix.needsUpdate = true;
     }
-    if (typeof P3 !== 'undefined' && P3.emitGlass){
-      P3.emitGlass(it.wx, it.wy, it.wz, it.nx, it.nz, 6 + Math.round(power * 3), power);
-    }
+    OldFixtures.fx.emitGlass(it.wx, it.wy, it.wz, it.nx, it.nz, 6 + Math.round(power * 3), power);
     windowShatterCount++;
   }
 
@@ -1513,59 +1499,35 @@ const W3 = (function(){
     }
   }
 
-  function processBlasts(){
-    let list = null;
-    try { list = (typeof G !== 'undefined' && G.blasts) || null; } catch (e){}
-    if (!list || !list.length) return;
-    let maxT = lastBlastT;
-    for (let i = 0; i < list.length; i++){
-      const b = list[i];
-      if (!b) continue;
-      const key = (b.id !== undefined && b.id !== null) ? ('i' + b.id) : b;
-      if (BLAST_SEEN.has(key)) continue;
-      BLAST_SEEN.add(key);
-      if (b.t !== undefined) maxT = Math.max(maxT, b.t);
-      if (b.floor !== undefined && b.floor !== 0) continue;
-      const x = (Number(b.x) || 0) / 40;
-      const z = (Number(b.y) || 0) / 40;
-      const R = hMeters(b.R);
-      const power = Number(b.power) || 1;
-      damageWallsNear(x, z, R, power);
-      shatterWindowsNear(x, z, R, power);
-      if (typeof P3 !== 'undefined' && P3.groundDecal) P3.groundDecal(x, z, Math.max(0.8, R), 0xffffff);
-    }
-    if (BLAST_SEEN.size > 160) BLAST_SEEN = new Set();
-    if (maxT > lastBlastT) lastBlastT = maxT;
-  }
+  api.blast=function(x,z,r,power,t){
+    lastBlastT=t;
+    damageWallsNear(x,z,r,power);
+    shatterWindowsNear(x,z,r,power);
+  };
 
   function onWallBroken(t, mesh){
     if (!t) return;
     wallHoleCount++;
     const cx = t.x + 0.5, cz = t.y + 0.5;
-    if (typeof P3 !== 'undefined' && P3.emitBits){
-      P3.emitBits(cx, 1.0, cz, 9, {
-        colors: [0x9a8a76, 0x8e5a48, 0x6a3f32, 0x5e5c56, 0xaaa69a, 0x3a2d24],
-        speed: 2.6, up: 3.0, size: 0.10
-      });
-      if (P3.groundDecal) P3.groundDecal(cx, cz, 1.0, 0xffffff);
-    }
+    OldFixtures.fx.emitBits(cx, 1.0, cz, 9, {
+      colors: [0x9a8a76, 0x8e5a48, 0x6a3f32, 0x5e5c56, 0xaaa69a, 0x3a2d24],
+      speed: 2.6, up: 3.0, size: 0.10
+    });
+    OldFixtures.fx.groundDecal(cx, cz, 1.0, 0xffffff);
     /* 这一格的立面小件和墙上的焦痕一起藏掉，别让招牌/藤蔓悬空 */
     try {
-      if (facadeGroup && typeof P3 !== 'undefined' && P3.hideRange) P3.hideRange(facadeGroup, t);
-      if (t.decals && typeof P3 !== 'undefined' && P3.hideDecal){
-        for (let i = 0; i < t.decals.length; i++) P3.hideDecal(t.decals[i]);
+      if (facadeGroup) OldFixtures.kit.hideRange(facadeGroup, t);
+      if (t.decals){
+        for (let i = 0; i < t.decals.length; i++) OldFixtures.fx.hideDecal(t.decals[i]);
       }
     } catch (e){}
     try { shatterWindowsAtTile(t); } catch (e){}
     hideRoofSnow(t);
     /* 不在最近爆点里的墙（老鼠挖穿等）：也震碎附近窗户 */
-    let recent = false;
-    try { recent = lastBlastT > 0 && (typeof G !== 'undefined' && G.t - lastBlastT < 2.0); } catch (e){}
+    const recent=lastBlastT>0&&G.t-lastBlastT<2;
     if (!recent){
       if (windowSets) shatterWindowsNear(cx, cz, 2.2, 0.8);
-      if (typeof P3 !== 'undefined' && P3.emitGlass){
-        P3.emitGlass(cx, 1.5, cz, 0, 1, 4, 0.7);
-      }
+      OldFixtures.fx.emitGlass(cx, 1.5, cz, 0, 1, 4, 0.7);
     }
   }
 
@@ -1904,7 +1866,6 @@ const W3 = (function(){
     applyStyles(wallTiles);
     applyStyles(houseWallTiles);
     lastBlastT = 0;
-    BLAST_SEEN = new Set();
     wallDamageCount = 0; wallHoleCount = 0; windowShatterCount = 0;
     lastWetV = -1; lastSnowV = -1;
 
@@ -2028,8 +1989,6 @@ const W3 = (function(){
       updateWeather(d);
       updateFacadeOccluders();
     } catch (e) {}
-    /* 爆点：墙皮焦黑、窗玻璃碎裂。每帧检查一次，按 t 去重 */
-    try { processBlasts(); } catch (e) {}
     if (!wallMesh && !atticWallMesh) return;
     const t = now === undefined ? (typeof G !== 'undefined' ? G.t : 0) : now;
     if (lastSyncT >= 0 && t - lastSyncT < 0.18) return;

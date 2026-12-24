@@ -14,7 +14,7 @@ const WorldManager=(()=>{
   const rooms=new Map();
   let outdoor,currentFloor;
   const arrays = ['npcs','cats','items','owners','cars','foods','poops','fires','debris',
-                  'scorch','blasts','parts','texts','rings'];
+                  'blasts','parts','texts','rings'];
   // 街面和楼层在同一帧各更新一次。各自保留降频计数，否则六帧轮转会永久跳过一半角色。
   const clocks=['_npcTick','npcSpreadT'];
   const background=['npcs','owners','cats','cars','foods','poops','items','fires',...clocks];

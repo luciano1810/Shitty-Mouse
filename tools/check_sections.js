@@ -75,6 +75,15 @@
   assert.ok(!BuildingDamage.states.has(id)&&!StructuralDamage.mapSections().length);
   assert.ok(CITYGAME.enterBuilding(id,1)&&!CITYGAME.current().plan.objs[slot].broken);
   CITYGAME.leaveBuilding();
+  // 新城房间退出后，老城烘焙的主体和独立动画件要同时退场。
+  const shelf=MAP.ground.objs.find(o=>o.kind==='shelf'&&!o.broken);
+  const drawer=OldFixtures.anim(shelf);
+  drawer.set(1);
+  assert.ok(drawer.parts[0].visible);
+  damageOldObject(shelf,shelf.hp,false,true);
+  rat.x=(shelf.x+1)*TILE;rat.y=(shelf.y+1)*TILE;
+  OldFixtures.update(.13);
+  assert.ok(shelf.broken&&drawer.parts.every(part=>!part.visible),'货架被摧毁后抽出的商品不能悬空');
   const home=OldTownBuildings.home;
   const px=home.x0+7.5,pz=home.z0+5.5;
   const covered=(x,z)=>W3.slabs.some(s=>Math.abs(x-s.x)<s.hw&&Math.abs(z-s.z)<s.hd);

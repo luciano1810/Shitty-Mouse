@@ -1,6 +1,6 @@
 const CX=(()=>{
   const MAX_BLASTS=12;
-  const {blastDebris,scorch}=impactDebris;
+  const {blastDebris}=impactDebris;
   const {deathText,pushKill,advance}=disasterBulletins(()=>performance.now());
   function policeTargets(){
     const out=PATROL3.policeList();
@@ -91,13 +91,12 @@ const CX=(()=>{
     const hitCars=hitActors(x,y,floor,R,power,opts,out,p);
     affectWorld(p,R/TILE,power,opts,out,hitCars?'traffic':false,false);
 
-    /* ---- 碎片 与 焦痕 ---- */
+    OldFixtures.blast(p,floor,R/TILE,power);
     out.debris = blastDebris(x, y, floor, {
       n: Math.round(14 + 22 * power), power: power,
       kind: opts.debrisKind
     });
     AU.emit('debris',{x,y,n:out.debris,power});
-    scorch(x, y, floor, Math.max(24, R * 0.55), opts.from === 'lightning' ? 'lightning' : 'blast');
 
     if(reachesPlayer)blastRat(x,y,R,power,opts);
 
@@ -134,7 +133,6 @@ const CX=(()=>{
     G.hitStop = Math.max(G.hitStop || 0, 0.09);
     impactShake(2.4);
     addNoise(95, x, y);
-    scorch(x, y, floor, 52, 'lightning');
     AU.emit('thunder', { x: x, y: y, dist: 0 });
     AU.emit('lightning', { x: x, y: y });
     const hit = blast(x, y, floor, {

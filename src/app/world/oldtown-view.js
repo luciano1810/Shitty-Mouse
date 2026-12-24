@@ -10,11 +10,11 @@ const OldTownView=(()=>{
     }
     streetGroup = furn0 = furn1 = null;
 
-    streetGroup=P3.buildStreet(R3.scene);
+    streetGroup=OldFixtures.buildStreet(R3.scene);
     R3.add(streetGroup);
-    furn0=F3.buildInterior(R3.scene,0);
+    furn0=OldFixtures.buildInterior(0);
     R3.add(furn0);
-    furn1=F3.buildInterior(R3.scene,1);
+    furn1=OldFixtures.buildInterior(1);
     furn1.position.y=FLOOR1_Y;
     R3.add(furn1);
   }
