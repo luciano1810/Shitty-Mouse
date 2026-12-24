@@ -104,17 +104,19 @@
   assert.equal(last.state,'walk','不应隔层、踩碎片或远离污迹时滑倒');
 
   // 清扫者在大摊污迹外沿收步，能顺利完成清扫。
-  const cleaner=Object.assign(person(),{state:'mop',mopTarget:wide,x:x-42,vx:60});
+  const edge=x-humanSlipRadius(wide)-5;
+  const cleaner=Object.assign(person(),{state:'mop',mopTarget:wide,x:edge,vx:60});
   G.npcs=[cleaner];G.poops=[wide];
   // 作业者在完好的一侧，只有目标位于坑内。返回安全地面后同一人可以继续清理。
   const base=CITYGAME.groundYAt(x,y);
   RoadCuts.insert(RoadCuts.crater(x/TILE,base,y/TILE,.56,.4));
   RoadCuts.settle(.52);
-  tick();
+  withRoll(0,tick);
+  assert.ok(!Stains.contact(wide,cleaner,6),'清扫者从鞋底判定范围外停步');
   assert.ok(!cleaner.mopTarget&&G.poops.includes(wide),'不能站在坑外隔空清扫坑里的目标');
   RoadDamage.reset();
-  Object.assign(cleaner,{state:'mop',mopTarget:wide,x:x-42,y,vx:60});
-  for(let j=0;j<95 && G.poops.length;j++)tick();
+  Object.assign(cleaner,{state:'mop',mopTarget:wide,x:edge,y,vx:60});
+  withRoll(0,()=>{for(let j=0;j<95 && G.poops.length;j++)tick();});
   assert.equal(G.poops.length,0);
   assert.equal(wide.grip,2);
   const guard=Object.assign(person(),{duty:{x,y},airportStaff:true});

@@ -168,7 +168,7 @@ function smashImpact(x, y, car, radius){
     const ox = o.x*TILE, oy = o.y*TILE, ow = o.w*TILE, oh = o.h*TILE;
     if (x < ox - R || x > ox + ow + R) continue;
     if (y < oy - R || y > oy + oh + R) continue;
-    damageObject(o, 99, true, fromRat);
+    CITYDAMAGE.damage(o, 99, true, fromRat);
     hitAny = true;
   }
 

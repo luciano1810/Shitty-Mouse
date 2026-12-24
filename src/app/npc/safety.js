@@ -89,8 +89,8 @@ const NpcSafety=(()=>{
     const space=spaceAt(n);
     return (x,y)=>!safeSurface(x,y,floorAt(x*TILE,y*TILE,floor),space);
   }
-  function sameLevel(n,point){
-    return TideFire.same(point,spaceAt(n),heightAt(n));
+  function sameLevel(n,point,range){
+    return sameSurface(point,spaceAt(n),heightAt(n),range);
   }
   function touchingLevel(a,b){
     return spaceAt(a)===spaceAt(b)&&Math.abs(heightAt(a)-heightAt(b))<.86;

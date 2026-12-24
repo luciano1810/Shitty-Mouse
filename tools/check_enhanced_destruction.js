@@ -241,6 +241,15 @@
   assert.ok(lower.onFire&&!upper.onFire,'玩家在桥上时，桥下地面人物正常触火');
   TideFire.douse(140,6,140,3,'street');
   assert.ok(TideFire.hotAt(140,0,140,'street')&&!TideFire.hotAt(140,6,140,'street'),'桥上灭火不影响桥下');
+  const spill=CITYDAMAGE.addOilZone({x:140,z:140,base:6,scope:'street'},true,{flammable:true});
+  const floorNpc=Object.assign(spawnNPC('walker',140,140),{x:rat.x,y:rat.y,floor:0,vx:70,vy:0});
+  const bridgeNpc=Object.assign(spawnNPC('walker',140,140),{x:rat.x,y:rat.y,floor:0,deckY:6,vx:70,vy:0,slipVx:-20,slipVy:100});
+  G.npcs=[floorNpc,bridgeNpc];
+  CITYDAMAGE.update(.03);
+  assert.ok(!spill.lit&&floorNpc.state!=='slip','油污与点火源、行人应按实际高度接触');
+  assert.ok(bridgeNpc.state==='slip'&&bridgeNpc.slipVx>0&&bridgeNpc.slipVy===0&&bridgeNpc.vx===0,'新击退接管滑行动量，不重复积分旧速度');
+  CITYDAMAGE.detonate({x:140,z:140,base:0,scope:'street',fromRat:false},2.5,1.2);
+  assert.ok(floorNpc.dead&&!bridgeNpc.dead&&!G.over,'桥下引爆时仅桥下人物受伤，桥上玩家和行人安全');
   Object.assign(rat,beforeFire);
   cleanRun();
   G.t=60;

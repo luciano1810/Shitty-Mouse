@@ -71,6 +71,10 @@ const RECIPES = {
 };
 const BLENDS=Object.keys(RECIPES).filter(id=>RECIPES[id].length===2);
 
+function spicyStain(p){
+  return RECIPES[p.type]?.includes('chili');
+}
+
 const POO = {
   banana:{name:'香蕉',slip:32,life:16,dark:'#b47224',light:'#ffe16a',chaos:0,glow:0,smell:1,effect:'滑得更远'},
   durian:{name:'榴莲',slip:23,life:22,dark:'#767223',light:'#d0df66',chaos:0,glow:0,smell:3,effect:'路人绕行'},

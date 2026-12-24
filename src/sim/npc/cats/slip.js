@@ -1,3 +1,11 @@
+function beginCatSlide(c,duration,direction,speed){
+  c.slideT=duration;
+  c.slideVX=Math.cos(direction)*speed;
+  c.slideVY=Math.sin(direction)*speed;
+  c.slideHits=0;
+  c.slideGroups=new Set();
+}
+
 // 第一次踩中和连滑一起消耗滑度。单次滑行最多再撞四摊，每条喷迹只命中一次。
 function catSlides(contact,slipCat){
   function wear(c,p){
@@ -14,14 +22,10 @@ function catSlides(contact,slipCat){
     const power = strength <= 0 ? 0.35 : (0.55 + strength*0.30);
     const speed = (300 + 240*power) * wet * (def.sticky?.41:1);
 
-    c.slideT = (0.42 + power*0.30)*(G.evt?.slide || 1);
+    beginCatSlide(c,(.42+power*.30)*(G.evt?.slide||1),dir,speed);
     if(p.fromRat)c.ratIncidentUntil=Math.max(c.ratIncidentUntil||0,G.t+c.slideT);
     G.evt?.onSlip?.(c);
-    c.slideVX = Math.cos(dir)*speed;
-    c.slideVY = Math.sin(dir)*speed;
     slipCat(c,p);
-    c.slideHits = 0;
-    c.slideGroups=new Set();
     if(p.trailGroup!=null)c.slideGroups.add(p.trailGroup);
     // 滑倒后的缓冲：屋子越脏，猫越"习惯"脚下，越难连续带倒
     c.slipCd = 1.1 + clamp(G.mess/100,0,1)*1.4;

@@ -235,10 +235,6 @@ const PASSABLE = new Set([
   'coffee','garden','freezer','sand','pond','pitmark','rug','stool','plantlittle','trashcan',
   'mirror','bathmat','papers','hood','frame','nightstand','tvstand','bookshelf','washer','basin'
 ]);
-const FLAMMABLE = new Set([
-  'tree','fence','crate','barrel','bench','trash','vending','building','scaffold',
-  'dumpster','planter','shelf','freezer','cart','container','hedge'
-]);
 
 /* =========================================================
    二楼：只有房子 + 露台，外面是空的

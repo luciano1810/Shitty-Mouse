@@ -1,0 +1,60 @@
+// 可卸载物件保留稳定键和局部凹陷，常驻物件只在本局按引用记住耐久。
+const AssetDamage=(()=>{
+  const {strength,heavyConcrete,core}=DamageMaterial;
+  const lost=new Set(),wounds=new Map();
+  let health=new WeakMap();
+  function remove(key){
+    lost.add(key);
+    wounds.delete(key);
+  }
+  function wall(key,amount){
+    const hp=(wounds.get(key)?.hp??4)-amount;
+    if(hp>0)wounds.set(key,{hp});else remove(key);
+    return hp;
+  }
+  function hit(o,t,amount,direct,at,floor){
+    const key=o.wreckKey;
+    const maxHp=strength(t);
+    const before=(key?wounds.get(key)?.hp:health.get(o))??maxHp;
+    const boost=direct&&heavyConcrete(t)&&rat.hero==='capybara';
+    const hp=before-amount*(boost?1.8:1);
+    if(o.family==='room')o.hp=hp;
+    if(hp<=0){
+      if(key)remove(key);else health.delete(o);
+      return null;
+    }
+    const dent={...hitDirection(at),x:at.x,z:at.z,y:at.y-floor};
+    if(key)wounds.set(key,{hp,dent});else health.set(o,hp);
+    return {hp,dent,severity:1-hp/maxHp};
+  }
+  // 沿坐标轴的冲击保留另一轴上的零分量，不引入主角朝向的偏转。
+  function hitDirection(p){
+    if(p.dx||p.dz)return {dx:p.dx,dz:p.dz};
+    const dx=p.x-rat.x/TILE,dz=p.z-rat.y/TILE;
+    return dx||dz?{dx,dz}:{dx:Math.cos(rat.ang),dz:Math.sin(rat.ang)};
+  }
+  function roomPlan(source,erase){
+    const p={...source,template:source,grid:source.grid.map(row=>Array.from(row))};
+    const prefix=p.buildingId+':'+p.level+':';
+    p.objs=source.objs.map((obj,i)=>{
+      const o={...obj};
+      if(o.core||core.has(o.kind))return o;
+      o.wreckKey=o.fixture && o.kind==='fountain'?p.buildingId+':pool':prefix+i+':'+o.kind+':'+o.x+','+o.y;
+      o.family='room';o.breakable=true;o.maxHp=strength(o.kind);
+      const wound=wounds.get(o.wreckKey);
+      o.hp=wound?.hp??o.maxHp;
+      if(wound)o.dent=wound.dent;
+      if(lost.has(o.wreckKey)){
+        o.broken=true;o.solid=false;erase(p,o);
+      }
+      return o;
+    });
+    for(let z=1;z<p.h-1;z++)for(let x=1;x<p.w-1;x++)
+      if(p.grid[z][x]==='#' && lost.has(prefix+'wall:'+(p.x0+x)+','+(p.y0+z)))p.grid[z][x]='x';
+    return p;
+  }
+  function reset(){
+    lost.clear();wounds.clear();health=new WeakMap();
+  }
+  return {hitDirection,wall,hit,remove,roomPlan,reset,destroyed:key=>lost.has(key),roomDamage:()=>lost.size};
+})();

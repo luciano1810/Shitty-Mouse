@@ -1,3 +1,19 @@
+// 倒地后由滑行速度接管位移，不能把上一次倒地的速度带到下一次。
+function beginHumanSlip(n,duration,vx=0,vy=0){
+  n.state='slip';
+  n.slipT=duration;
+  n.t=n.vx=n.vy=0;
+  n.slipVx=vx;
+  n.slipVy=vy;
+}
+function slideImpulse(n,dt,drag){
+  const damping=Math.pow(drag,dt);
+  n.slipVx*=damping;
+  n.slipVy*=damping;
+  n.x+=n.slipVx*dt;
+  n.y+=n.slipVy*dt;
+}
+
 // 以髋为中心，沿通道纵轴给头、肩、手和脚留出空间。按实际体型取样，单位为米。
 const FallBody=(()=>{
   function size(n){

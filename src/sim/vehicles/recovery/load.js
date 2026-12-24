@@ -67,7 +67,7 @@ const RecoveryLoad=(()=>{
     const roll=car.chassis?.roll||car.restRoll||0;
     p.roll+=(roll-p.roll)*min(1,dt*6);
     fit(j,p,p.floor);
-    const vy=(p.vy||0)-18*dt;
+    const vy=(p.vy||0)-IMPACT_GRAVITY*dt;
     if(p.y<y+vy*dt){
       p.vy=vy;p.y=y+vy*dt;
       return false;

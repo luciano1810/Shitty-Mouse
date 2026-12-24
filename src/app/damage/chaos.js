@@ -14,7 +14,7 @@ const CX=(()=>{
       const info=deathText(ent,cause);
       advanceCombo();
       const claimKey = cause === 'fire' ? 'casualtyFire' : cause === 'blast' ? 'casualtyBlast' : cause === 'crush' ? 'casualtyCrush' : 'casualtyOther';
-      const fee = bookIncident(claimKey, null, { at: { x: ent.x / TILE, z: ent.y / TILE, base: ent.deckY || 0 } });
+      const fee = bookIncident(claimKey, null, { at: { x: ent.x / TILE, z: ent.y / TILE, base: NpcSafety.heightAt(ent) } });
       if (fee) popText(ent.x, ent.y - 48, fee, info.color, 24);
       pushKill(info.text, cause === 'fire' ? '烧死' : (cause === 'blast' ? '炸死' : '横死'),
                    info.color, cause || 'blast', ent.x, ent.y, ent.floor || 0);
@@ -39,14 +39,12 @@ const CX=(()=>{
     }
   });
   const hitActors=blastResponse({policeTargets,disengage:PATROL3.disengage,crashCar,
-    ignite:actors.ignite,killEnt:actors.killEnt});
+    ignite:actors.ignite,killEnt:actors.killEnt,sameLevel:NpcSafety.sameLevel});
   // 地面和高架共用同一套致死圈与外围冲击波。坐标、半径均为像素。
   function blastRat(x,y,R,power,opts){
     if(G.over||G.inHole)return;
     const d=dist(x,y,rat.x,rat.y);
     if(d>=R*1.8)return;
-    if(opts.from==='car'&&opts.base!=null&&WorldManager.layer()==='street'&&
-       Math.abs(WorldManager.playerBase()-opts.base)>1.3)return;
     const lethal=opts.lethal??R*(opts.from==='car'?.8:.95);
     const evaded=opts.from==='tank' && (rat.dashT||0)>0;
     if(d<=lethal&&(rat.inv||0)<=0&&!evaded){
@@ -58,15 +56,25 @@ const CX=(()=>{
     rat.vy+=Math.sin(a)*220*power;
     rat.dazed=Math.max(rat.dazed||0,.45);
   }
-  function blast(x, y, floor, opts){
-    opts = opts || {};
-    floor = floor || 0;
+  function blast(x,y,floor=0,opts={}){
     const fromRat = !!opts.source?.ratCrash;
     const R = opts.R || 120;
     const power = opts.power || 1;
+    const base=opts.base??(G.inBuilding?CITYGAME.floorBaseY():floor?FLOOR1_Y:streetGround(x,y));
+    const p={x:x/TILE,z:y/TILE,y:base+.42,base,scope:opts.scope??WorldManager.layer(),fromRat};
+    const here=G.floor===floor&&p.scope===WorldManager.layer()&&p.scope!=='metro'&&!G.inBuilding?.riding;
+    const separate=p.scope==='street'&&Math.abs(base)>=.55;
+    const reachesPlayer=here&&(p.scope!=='street'||Math.abs(WorldManager.playerBase()-base)<=1.3);
     const out = { npcs: 0, cats: 0, owners: 0, cars: 0, objs: 0, walls: 0, debris: 0 };
 
-    /* 爆点事件：破坏/装饰层每帧轮询这个队列，只做视觉，不重复算物理 */
+    // 立交和隧道使用对应车身已有的世界空间特效。桥面被炸断前，按起爆一刻的位置结算。
+    if(!here||separate){
+      if(here)hitActors(x,y,floor,R,power,opts,out,p);
+      if(reachesPlayer)blastRat(x,y,R,power,opts);
+      affectWorld(p,R/TILE,power,opts,out,here?'traffic':true,true);
+      return out;
+    }
+    // 旧城区的格子、装饰与家具还需同步同层的焦痕与动效。
     const blastRec = {
       id: ++G.incidentSequence, x: x, y: y, floor: floor, R: R, power: power,
       t: G.t, from: opts.from || 'blast'
@@ -80,22 +88,8 @@ const CX=(()=>{
     addNoise(40 + power * 40, x, y);
     ring(x, y, '#ffd9a0', 8, R * 1.6, 0.7);
     burst(x, y, Math.round(18 + 18 * power), '#ffb060', 380);
-    const hitCars=hitActors(x,y,floor,R,power,opts,out);
-    // The same damage path owns the old grid, streamed props and walls.
-    // Its return value also feeds the news ticker. A renderer never bills.
-    if(floor===G.floor){
-      const base=opts.base??(G.inBuilding?CITYGAME.floorBaseY():floor?FLOOR1_Y:streetGround(x,y));
-      const p={x:x/TILE,z:y/TILE,y:base+.42,base,scope:WorldManager.layer(),fromRat};
-      // Only the detonation owns terrain damage. Lightning also uses the
-      // area damage routine but has no ground-level explosion.
-      if(opts.from!=='lightning')RoadDamage.blast(p,R/TILE,power);
-      const objects=G.broken,walls=G.wallsBroken,cars=G.carCrashes;
-      CITYDAMAGE.area(p,R/TILE,fromRat,{blast:power,source:opts.source,
-        facades:opts.from==='lightning'?0:power>=1.85?3:power>=1.5?2:1,cars:hitCars?'traffic':false});
-      out.objs=G.broken-objects;out.walls=G.wallsBroken-walls;
-      out.cars+=G.carCrashes-cars;
-      if(opts.ignite!==false)TideFire.burstAt(p,R/TILE,fromRat);
-    }
+    const hitCars=hitActors(x,y,floor,R,power,opts,out,p);
+    affectWorld(p,R/TILE,power,opts,out,hitCars?'traffic':false,false);
 
     /* ---- 碎片 与 焦痕 ---- */
     out.debris = blastDebris(x, y, floor, {
@@ -105,7 +99,7 @@ const CX=(()=>{
     AU.emit('debris',{x,y,n:out.debris,power});
     scorch(x, y, floor, Math.max(24, R * 0.55), opts.from === 'lightning' ? 'lightning' : 'blast');
 
-    if(G.floor===floor)blastRat(x,y,R,power,opts);
+    if(reachesPlayer)blastRat(x,y,R,power,opts);
 
     /* ---- 连坐播报：一次炸死/炸飞多个人时给一条汇总，避免刷屏 ---- */
     const victimCount = out.npcs + out.cats + out.owners;
@@ -120,12 +114,19 @@ const CX=(()=>{
       CITY_NEWS.blast(x,y,floor,out,opts.from==='lightning');
     npcBlastShock(x,y,floor,R,power);
     AU.emit('blast', { x: x, y: y, power: power, R: R });
-    FX3.blast(x, y, floor, {
-      R: R, power: power, ignite: opts.ignite !== false,
-      from: opts.from || 'blast', source: opts.source || null
-    });
+    FX3.blast(x,y,base,R,power);
     hud();
     return out;
+  }
+  function affectWorld(p,r,power,opts,out,cars,guards){
+    const bolt=opts.from==='lightning';
+    if(!bolt)RoadDamage.blast(p,r,power);
+    const objects=G.broken,walls=G.wallsBroken,crashes=G.carCrashes;
+    CITYDAMAGE.area(p,r,p.fromRat,{blast:power,source:opts.source,guards,cars,
+      facades:bolt?0:power>=1.85?3:power>=1.5?2:1});
+    out.objs=G.broken-objects;out.walls=G.wallsBroken-walls;
+    out.cars+=G.carCrashes-crashes;
+    if(opts.ignite!==false)TideFire.burstAt(p,r,p.fromRat);
   }
   function lightning(x, y, floor){
     floor = floor || 0;
@@ -160,5 +161,5 @@ const CX=(()=>{
       AU.emit('siren',{level:G.chaosLevel});
     }
   }
-  return {ignite:actors.ignite,blast,blastRat,lightning,update,get lastBlast(){return G.blasts.at(-1);}};
+  return {ignite:actors.ignite,blast,lightning,update,get lastBlast(){return G.blasts.at(-1);}};
 })();

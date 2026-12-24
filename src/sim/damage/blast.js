@@ -1,16 +1,16 @@
-function blastResponse({policeTargets,disengage,ignite,killEnt,crashCar}){
-  function apply(x,y,floor,R,power,opts,out){
+function blastResponse({policeTargets,disengage,ignite,killEnt,crashCar,sameLevel}){
+  function apply(x,y,floor,R,power,opts,out,point){
     const fromRat=!!opts.source?.ratCrash;
     /* ---- 人（普通 NPC + 执勤警察） ---- */
     const humans = policeTargets();
     const peopleGroups=[{list:G.npcs,police:false},{list:humans,police:true}];
     for (const grp of peopleGroups){
       for (const n of grp.list){
-        if (n.dead || (n.floor||0)!==floor || n.deckY>.55) continue;
+        if (n.dead || (n.floor||0)!==floor || n.vehicleSeat) continue;
         // 坦克炮弹的友军误伤由 detonateTankShell 统一按冲击波掀翻（slipT）处理，避免直接秒杀跳过掀翻。
         if (opts.from === 'tank' && grp.police && n.role && n.role !== 'police') continue;
         const d = dist(x, y, n.x, n.y);
-        if (d > R * 1.45) continue;
+        if (d > R * 1.45 || !sameLevel(n,point,1.3)) continue;
         const a = Math.atan2(n.y - y, n.x - x);
         const k = 1 - Math.min(1, d / (R * 1.45));
         if(grp.police)disengage(n);
@@ -41,9 +41,9 @@ function blastResponse({policeTargets,disengage,ignite,killEnt,crashCar}){
 
     /* ---- 猫 ---- */
     for (const c of G.cats){
-      if (c.dead || (c.floor||0)!==floor || c.deckY>.55) continue;
+      if (c.dead || (c.floor||0)!==floor || c.vehicleSeat) continue;
       const d = dist(x, y, c.x, c.y);
-      if (d > R * 1.35) continue;
+      if (d > R * 1.35 || !sameLevel(c,point,1.3)) continue;
       const a = Math.atan2(c.y - y, c.x - x);
       const k = 1 - Math.min(1, d / (R * 1.35));
       if (d < R * 0.58){
@@ -65,9 +65,9 @@ function blastResponse({policeTargets,disengage,ignite,killEnt,crashCar}){
     }
     // 住户
     for (const o of G.owners){
-      if (!o || o.dead || (o.floor||0)!==floor || o.deckY>.55) continue;
+      if (!o || o.dead || (o.floor||0)!==floor || o.vehicleSeat) continue;
       const d = dist(x, y, o.x, o.y);
-      if (d > R * 1.2) continue;
+      if (d > R * 1.2 || !sameLevel(o,point,1.3)) continue;
       if (d < R * 0.55){
         killEnt(o, opts.from === 'lightning' ? 'lightning' : 'blast', { quiet: true });
         out.owners++;
@@ -81,9 +81,9 @@ function blastResponse({policeTargets,disengage,ignite,killEnt,crashCar}){
     }
     /* 在写入抛飞和清零车速前检查来源。环境爆炸不能借二次碰撞引发车祸。 */
     const hitCars=opts.from!=='lightning' && (!G.pursuit || fromRat);
-    if (!floor && !G.inBuilding && hitCars){
+    if(point.scope==='street'&&hitCars){
       for (const c of G.cars){
-        if (c === opts.source || c.crashed || c.dead || c.exploded || c.deckY>.55) continue;
+        if (c === opts.source || c.crashed || c.dead || c.exploded || c.tow || c.towed || Math.abs((c.deckY??0)-point.base)>1.3) continue;
         const d = dist(x, y, c.x, c.y);
         if (d > R * 1.15) continue;
         const a = Math.atan2(c.y - y, c.x - x);

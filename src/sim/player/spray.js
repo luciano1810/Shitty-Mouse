@@ -30,7 +30,7 @@ function sprayMotion(query){
     if(full){
       rat.spray=trail;
       rat.dashT=rat.slipT=0;
-      const spicy=p.type==='chili'||p.type==='chilmilk'||p.type==='hotfish';
+      const spicy=spicyStain(p);
       trail.spicy=spicy;
       if(spicy)trail.time=CFG.sprayTime*1.35;
       query.dash();

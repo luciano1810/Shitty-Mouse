@@ -313,7 +313,7 @@ const FX3 = (function(){
 
       // WRECK3 supplies the flame volume. Keep a faint hot root, drifting
       // smoke, sparks, local light and wet extinction on this surface.
-      flameSys.push(fx,floorY+.12,fz,1,.31,.061,
+      flameSys.push(fx,f.base+.12,fz,1,.31,.061,
         .17*flick*(1-.5*wet),size*2.9);
 
       /* 烟：跟着风走，越高偏得越多 */
@@ -321,7 +321,7 @@ const FX3 = (function(){
         const ph = (t * 0.42 + k / Math.max(1, smokePer) + f.x * 0.005 + f.y * 0.004) % 1;
         const px = fx + Math.sin(t * 1.1 + k * 2.6 + f.x * 0.02) * (0.30 + ph * 0.80) * size + wind.x * ph * 5.2;
         const pz = fz + Math.cos(t * 0.9 + k * 1.9 + f.y * 0.02) * (0.28 + ph * 0.72) * size + wind.z * ph * 5.2;
-        const py = floorY + 0.55 + ph * (4.4 + size * 1.2);
+        const py = f.base + 0.55 + ph * (4.4 + size * 1.2);
         const a = (1 - ph) * 0.16 * (0.55 + size) * (0.85 + wet * 0.35);
         const smoke = wet > 0.35 ? 0.42 : 0.30;
         smokeSys.push(px, py, pz, smoke, smoke * 0.97, smoke * 0.93, a * 1.15, (0.9 + ph * 2.4) * size);
@@ -332,7 +332,7 @@ const FX3 = (function(){
         const ph = (t * (1.05 + k * 0.22) + k * 0.47 + f.x * 0.013) % 1;
         const px = fx + Math.sin(t * 4.2 + k * 3.1 + f.y * 0.04) * (0.15 + ph * 1.05) + wind.x * ph * 6.5;
         const pz = fz + Math.cos(t * 3.7 + k * 1.7 + f.x * 0.03) * (0.15 + ph * 0.95) + wind.z * ph * 6.5;
-        const py = floorY + 0.30 + ph * (3.0 + size);
+        const py = f.base + 0.30 + ph * (3.0 + size);
         sparkSys.push(px, py, pz, 1.0, 0.62 - ph * 0.24, 0.22,
           (1 - ph) * 0.85, 0.045 + (1 - ph) * 0.04);
       }
@@ -340,7 +340,7 @@ const FX3 = (function(){
       /* 热浪 / 焦痕：只给近处几团火 */
       if (!lowEnd && heatN < MAX_HEAT && d2 < 24 * 24){
         const h = heatList[heatN++];
-        h.x = fx; h.z = fz; h.gy = floorY;
+        h.x = fx; h.z = fz; h.gy = f.base;
         h.w = 0.80 + size * 0.85;
         h.h = 1.30 + size * 0.95;
         h.seed = f.x * 0.013 + f.y * 0.007;
@@ -348,7 +348,7 @@ const FX3 = (function(){
       }
       if (d2 < 20 * 20 && t - lastScorchT > 1.4 && (f.floor || 0) === 0 && wet < 0.55){
         lastScorchT = t;
-        addScorch(fx, fz, floorY, 0.55 + size * 0.8, 7.5);
+        addScorch(fx, fz, f.base, 0.55 + size * 0.8, 7.5);
       }
     }
 
@@ -358,14 +358,14 @@ const FX3 = (function(){
     /* 火光照亮附近：一盏共享点光，找最近的火 / 燃烧实体 */
     // 光源数参与着色器编译。熄火时将共享点光强度归零，避免切换整场景的程序。
     if (nearest && nearestD < 28 * 28 && !(burnN>0 && nearestBurnD2<Math.max(nearestD,100))){
-      fxLight.position.set(w3x(nearest.x), floorY + 0.9, w3z(nearest.y));
+      fxLight.position.set(w3x(nearest.x), nearest.base + 0.9, w3z(nearest.y));
       fxLight.color.setRGB(1.0, 0.52, 0.20);
       fxLight.intensity = (1.75 + Math.sin(t * 13.7) * 0.32 + Math.sin(t * 6.9) * 0.24) *
         clamp(1.25 - Math.sqrt(nearestD) / 34, 0.35, 1.25);
       // Near fires already own a Godot flame light. Keep only the distant proxy.
       fxLight.intensity*=THREE.MathUtils.smoothstep(nearestD,10*10,15*15);
       fxLight.distance = 18;
-      if(nearestD<16*16) FINISH3.shimmer(fxLight.position.x,floorY+1.16,fxLight.position.z,.21,.4);
+      if(nearestD<16*16) FINISH3.shimmer(fxLight.position.x,nearest.base+1.16,fxLight.position.z,.21,.4);
     } else if (burnN > 0 && nearestBurnD2 < 24 * 24){
       fxLight.position.set(nearestBurnX, nearestBurnY + 0.45, nearestBurnZ);
       fxLight.color.setRGB(1.0, 0.55, 0.22);
@@ -1555,7 +1555,7 @@ const FX3 = (function(){
      与 CX（game/chaos.js）的分工（已与主控确认）：
        · CX 负责 G.debris 的物理积分、落地反弹与寿命；FX3 只渲染，
          在“落地/反弹”的那一帧补扬尘与玻璃反光，绝不再积分一次。
-       · CX.blast 结算后调用 FX3.blast(px, py, floor, {R,power})；
+       · CX.blast 结算后调用 FX3.blast(px,py,base,R,power)；
          FX3 只做视觉，不改模拟数据。
      固定池：爆炸 6 / 冲击波 20 / 热浪 12 / 漫画字 4 / 焦痕 24 /
              碎片 240（五类 InstancedMesh）/ 速度线 120 段 / 燃烧实体 48。
@@ -2532,8 +2532,7 @@ const FX3 = (function(){
     return b;
   }
 
-  function fireBlast(wx, wz, floor, R, power){
-    const gy = floor===simFloor ? floorY : floor===1 ? FLOOR1_Y : 0;
+  function fireBlast(wx,wz,gy,R,power){
     const b = allocBlast();
     b.x = wx; b.z = wz; b.gy = gy;
     b.R = R; b.power = power;
@@ -2652,7 +2651,7 @@ const FX3 = (function(){
       const f = prevFireRefs[i];
       if (f.__fxSeen === t) continue;
       const fx = w3x(f.x), fz = w3z(f.y);
-      const gy = (f.floor === 1) ? FLOOR1_Y : 0;
+      const gy = f.base;
       const wetK = wet > 0.25;
       const n = wetK ? 5 : 1;
       for (let k = 0; k < n; k++){
@@ -3061,29 +3060,10 @@ const FX3 = (function(){
   };
 
   /* =========================================================
-     FX3.blast(px, py, floor, opts)
-     ---------------------------------------------------------
-     与 CX.blast 同参：px / py 是模拟层像素坐标，floor 0/1。
-     opts = { R, power, ignite, from, source }（ignite/from 只做记录）
-     返回本次实际用的参数（复用对象，可直接读，勿长期持有）。
-     只做视觉：火球三层 + 冲击波 + 尘环 + 火星拖尾 + 玻璃反光 +
-     漫画“轰!” + 速度线 + 闪光 + 热浪 + 焦痕。
+     爆点的平面位置和半径用模拟像素，支撑面高度用世界米。
      ========================================================= */
-  const _blastOut = { x: 0, y: 0, floor: 0, R: 0, power: 0 };
-  api.blast = function(px, py, floor, opts){
-    if (!ready || !camera) return _blastOut;
-    const o = (opts && typeof opts === 'object') ? opts : {};
-    const sx = (typeof px === 'number' && isFinite(px)) ? px : 0;
-    const sy = (typeof py === 'number' && isFinite(py)) ? py : 0;
-    const fl = (floor === 1) ? 1 : 0;
-    let Rm = fnum(o.R, 110);
-    if (Rm > 20) Rm /= 40;                   /* 兼容像素半径 */
-    Rm = clamp(Rm, 1.0, 9.0);
-    const power = clamp(fnum(o.power, 0.42 + Rm * 0.09), 0.2, 1.5);
-    fireBlast(w3x(sx), w3z(sy), fl, Rm, power);
-    _blastOut.x = sx; _blastOut.y = sy; _blastOut.floor = fl;
-    _blastOut.R = Rm * 40; _blastOut.power = power;
-    return _blastOut;
+  api.blast=function(px,py,base,radius,power){
+    if(ready&&camera)fireBlast(w3x(px),w3z(py),base,clamp(radius/TILE,1,9),clamp(power,.2,1.5));
   };
 
   /* 混沌统计：验收直接读 FX3.stats().chaos 或 FX3.chaosStats() */

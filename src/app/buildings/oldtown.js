@@ -23,8 +23,7 @@ const OldTownDamage=(()=>{
     }
     for(const o of layer.objs){
       if(!o.breakable||o.broken||!floor.lost(o.x+o.w*.5,o.y+o.h*.5))continue;
-      damageObject(o,o.hp,true,job.fromRat);
-      ItemStore.detach(o);
+      CITYDAMAGE.damage(o,o.hp,true,job.fromRat);
     }
     if(level)layer.free=layer.free.filter(p=>!floor.lost(p.x,p.y));
     CITYDAMAGE.dirtyFloor(level,region.x0,region.z0,region.x1-1,region.z1-1);

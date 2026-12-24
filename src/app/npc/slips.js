@@ -2,9 +2,7 @@
    踩屎滑倒（人也滑）
    ========================================================= */
 function npcSlide(n,dt,stepPX,stepPY,background=false){
-  const damping=Math.pow(.03,dt);
-  n.slipVx*=damping;n.slipVy*=damping;
-  n.x+=n.slipVx*dt;n.y+=n.slipVy*dt;
+  slideImpulse(n,dt,.03);
   if(n.deckY==null){
     resolveTile(n,11,stepPX,stepPY);
     if(!background)Mischief.slideHuman(n,stepPX,stepPY);
@@ -21,12 +19,9 @@ function npcSlipCheck(n, dt, piles=G.poops){
   p.smear = clamp((p.smear||0) + 0.24, 0, 1);
 
   const a = Math.hypot(n.vx,n.vy) > 30 ? Math.atan2(n.vy, n.vx) : n.ang;
-  n.vx = n.vy = 0;  // 滑行期间只积算滑动速度，避免叠加原来的跑速
   Antics.humanSlip(n,p);
-  n.state = 'slip'; n.t = 0;
-  n.slipT = POO[p.type]?.sticky ? 2.55 : 1.9;
-  n.slipVx = Math.cos(a) * (260 + (p.runny||0)*140);
-  n.slipVy = Math.sin(a) * (260 + (p.runny||0)*140);
+  const speed=260+(p.runny||0)*140;
+  beginHumanSlip(n,POO[p.type]?.sticky?2.55:1.9,Math.cos(a)*speed,Math.sin(a)*speed);
   Comedy.slip(n,p);
   n.culpritT = Math.max(n.culpritT, 10);
   n.grudge = Math.min(3, n.grudge + 1);

@@ -19,3 +19,7 @@ function dash(direction){
   burst(rat.x, rat.y, 5, '#c8b79c', 70);
   return true;
 }
+
+function ratSmashCheck(){
+  if(rat.dashT>0&&rat.smashCool<=0&&CONTACT3.ready)CONTACT3.smash();
+}

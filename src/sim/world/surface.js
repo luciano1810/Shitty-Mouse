@@ -1,3 +1,8 @@
+// 区域和高度必须同时相同。按火焰、冲击或水面的厚度取容差。
+function sameSurface(point,space,base,range=.86){
+  return point.scope===space&&Math.abs(point.base-base)<range;
+}
+
 /* 地块字符 → 契约里的 surface 词表（wood/tile/carpet/grass/asphalt/water） */
 function surfaceAt(x, y, floor){
   const f = (floor === undefined) ? G.floor : floor;

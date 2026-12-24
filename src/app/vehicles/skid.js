@@ -15,7 +15,7 @@ function carSlip(c, p){
   skidOnStain(c,p);
   if(Commute.tryBay(c))c.slipT=.92;
   c.ratIncidentUntil=G.t+c.slipT+.1;
-  if(p.type==='chili'||p.type==='chilmilk'||p.type==='hotfish'){
+  if(spicyStain(p)){
     c.chiliSlip=true;
     c.chiliUntil=G.t+c.slipT+1.2;
   }

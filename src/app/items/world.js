@@ -139,7 +139,7 @@ const TideWorldSystems=(()=>{
     const baseY = currentBase();
     const px = p.x / T, pz = p.y / T;
     const isWet = p.type === 'milk' || p.type === 'chilmilk' || p.type === 'glowmilk' || p.type === 'latte' || (p.runny || 0) >= 0.65;
-    const isChili = p.type === 'chili' || p.type === 'chilmilk' || p.type === 'hotfish';
+    const isChili = spicyStain(p);
     const isDurian = p.type === 'durian';
     const isSticky = p.type === 'rice' || p.type === 'fishrice';
 

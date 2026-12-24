@@ -138,13 +138,10 @@ function householdBehavior(world,actions){
     p.smear = clamp((p.smear||0) + 0.28, 0, 1);
 
     const a = (Math.hypot(o.vx, o.vy) > 30) ? Math.atan2(o.vy, o.vx) : o.ang;
-    o.vx = o.vy = 0;
     actions.beginSlip(o,p);
-    o.state = 'slip'; o.t = 0;
-    o.slipT = CFG.owner.slipStun*(POO[p.type]?.sticky?1.33:1);
-    if(p.fromRat)o.ratIncidentUntil=G.t+o.slipT;
-    o.slipVx = Math.cos(a) * 340;
-    o.slipVy = Math.sin(a) * 340;
+    const duration=CFG.owner.slipStun*(POO[p.type]?.sticky?1.33:1);
+    beginHumanSlip(o,duration,Math.cos(a)*340,Math.sin(a)*340);
+    if(p.fromRat)o.ratIncidentUntil=G.t+duration;
     actions.slip(o,p);
     o.torch = 0.2;
     o.path = [];
@@ -432,10 +429,8 @@ function householdBehavior(world,actions){
 
       case 'slip': {
         o.t += dt;
-        o.slipVx *= Math.pow(0.02, dt);
-        o.slipVy *= Math.pow(0.02, dt);
-        o.x += o.slipVx*dt; o.y += o.slipVy*dt;
-        resolveTile(o, 13, o.x-o.slipVx*dt, o.y-o.slipVy*dt);
+        slideImpulse(o,dt,.02);
+        resolveTile(o,13,stepPX,stepPY);
         actions.slide(o,stepPX,stepPY);
         o.x = clamp(o.x, minWorldX()+13, W-TILE-13);
         o.y = clamp(o.y, minWorldY()+13, H-TILE-13);

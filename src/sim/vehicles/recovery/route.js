@@ -181,7 +181,7 @@ function recoveryRoute(jobs,world,events){
       const hitLz=clamp(lz,Math.min(prevZ,curZ),Math.max(prevZ,curZ));
       const wp=jobWorld(j,0,hitLz);
       const side=Math.random()<.5?-1:1;
-      const chili=p.type==='chili'||p.type==='chilmilk'||p.type==='hotfish';
+      const chili=spicyStain(p);
       const dirZ=curZ>=prevZ?1:-1;
       const sk=j.truckSkid={
         kind:'flatbed',at:G.t,t:0,lz:hitLz,curLx:0,curLz:hitLz,curYaw:0,roll:0,dirZ,side,

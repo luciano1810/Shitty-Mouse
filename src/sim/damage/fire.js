@@ -4,11 +4,10 @@ function fireField({layer,level,isSea,deckBelow,wetAt,exposed,impact,damage,caus
   const wetSpots=[],fuelPools=[],burnt=new Map();
   const MAX_FIRES=56, MAX_SPREAD=3, MAX_FUEL=48;
   let cursor=0,nextSweep=0;
-  const same=(f,scope,base)=>f.scope===scope && Math.abs(f.base-base)<.86;
-  const danger=(f,scope,base)=>f.life>0&&!f.sceneryOnly&&same(f,scope,base);
-  const local=f=>same(f,layer(),level());
+  const danger=(f,scope,base)=>f.life>0&&!f.sceneryOnly&&sameSurface(f,scope,base);
+  const local=f=>sameSurface(f,layer(),level());
   const key=(scope,base,x,z)=>scope+'/'+Math.round(base)+'/'+Math.floor(x)+','+Math.floor(z);
-  const soaked=(x,z,base,scope)=>wetSpots.some(w=>w.until>G.t && same(w,scope,base) &&
+  const soaked=(x,z,base,scope)=>wetSpots.some(w=>w.until>G.t && sameSurface(w,scope,base) &&
     (x-w.x)**2+(z-w.z)**2<w.r*w.r);
 
   const hotRadius=f=>.65+f.r/65;
@@ -20,7 +19,7 @@ function fireField({layer,level,isSea,deckBelow,wetAt,exposed,impact,damage,caus
   }
   function hotAt(x,base,z,scope){
     for(const f of G.fires){
-      if(f.life>0&&same(f,scope,base)&&(x-f.x/TILE)**2+(z-f.y/TILE)**2<=hotRadius(f)**2)return true;
+      if(f.life>0&&sameSurface(f,scope,base)&&(x-f.x/TILE)**2+(z-f.y/TILE)**2<=hotRadius(f)**2)return true;
     }
     return false;
   }
@@ -30,13 +29,13 @@ function fireField({layer,level,isSea,deckBelow,wetAt,exposed,impact,damage,caus
     let out=0;
     for(let i=G.fires.length-1;i>=0;i--){
       const f=G.fires[i];
-      if(!same(f,scope,base)||Math.hypot(f.x/TILE-x,f.y/TILE-z)>r)continue;
+      if(!sameSurface(f,scope,base)||Math.hypot(f.x/TILE-x,f.y/TILE-z)>r)continue;
       f.life=0;G.fires.splice(i,1);out++;
     }
     // 水柱/洒水车可以冲散未引燃的燃油油迹
     for(let i=fuelPools.length-1;i>=0;i--){
       const fp=fuelPools[i];
-      if(same(fp,scope,base) && Math.hypot(fp.x-x,fp.z-z)<=r+fp.r*.5){
+      if(sameSurface(fp,scope,base) && Math.hypot(fp.x-x,fp.z-z)<=r+fp.r*.5){
         fuelPools.splice(i,1);
       }
     }
@@ -48,7 +47,7 @@ function fireField({layer,level,isSea,deckBelow,wetAt,exposed,impact,damage,caus
     if(!Number.isFinite(x+base+z)||soaked(x,z,base,scope))return null;
     if(scope==='street'&&base<.5&&isSea(x,z))return null;
     for(const fp of fuelPools){
-      if(same(fp,scope,base) && Math.hypot(fp.x-x,fp.z-z)<.95){
+      if(sameSurface(fp,scope,base) && Math.hypot(fp.x-x,fp.z-z)<.95){
         fp.r=Math.max(fp.r,r);fp.life=Math.max(fp.life,36);
         fp.fromRat ||= fromRat;
         return fp;
@@ -59,7 +58,7 @@ function fireField({layer,level,isSea,deckBelow,wetAt,exposed,impact,damage,caus
     if(fuelPools.length>MAX_FUEL)fuelPools.shift();
     // 若附近已有明火，立刻点燃这摊新流出的燃油
     for(const f of G.fires){
-      if(same(f,scope,base) && Math.hypot(f.x/TILE-x,f.y/TILE-z)<=r+1.5){
+      if(sameSurface(f,scope,base) && Math.hypot(f.x/TILE-x,f.y/TILE-z)<=r+1.5){
         fp.lit=true;fp.burnDelay=.06;fp.fromRat ||= !!f.fromRat;break;
       }
     }
@@ -68,7 +67,7 @@ function fireField({layer,level,isSea,deckBelow,wetAt,exposed,impact,damage,caus
   function igniteFuelAt(x,base,z,r=2.0,scope=layer(),fromRat=false){
     let n=0;
     for(const fp of fuelPools){
-      if(fp.lit || !same(fp,scope,base))continue;
+      if(fp.lit || !sameSurface(fp,scope,base))continue;
       const d=Math.hypot(fp.x-x,fp.z-z);
       if(d<=r+fp.r){
         fp.lit=true;
@@ -89,7 +88,7 @@ function fireField({layer,level,isSea,deckBelow,wetAt,exposed,impact,damage,caus
     const px=x*TILE,py=z*TILE;
     const life=blast?(sceneryOnly?16:7.4)+size*.052:Math.min(8.4,3.1+size*.14);
     for(const f of G.fires){
-      if(!same(f,scope,base)||(f.x-px)**2+(f.y-py)**2>31*31)continue;
+      if(!sameSurface(f,scope,base)||(f.x-px)**2+(f.y-py)**2>31*31)continue;
       // A new explosion can reflash a patch. Fire cannot keep itself alive.
       if(blast){
         f.r=Math.max(f.r,size);f.life=f.max=Math.max(f.max,sceneryOnly && f.sceneryOnly?life:7.5);
@@ -229,7 +228,7 @@ function fireField({layer,level,isSea,deckBelow,wetAt,exposed,impact,damage,caus
     }
     G.fireGlow=Math.min(1,Math.max(glow,G.fireGlow-dt*.8));
   }
-  return {local,same,danger,hotAt,clearPath,light,burstAt,spillFuel,igniteFuelAt,fuelCount:()=>fuelPools.length,fuelPools:()=>fuelPools,near,tick,douse,reset(){
+  return {local,danger,hotAt,clearPath,light,burstAt,spillFuel,igniteFuelAt,fuelCount:()=>fuelPools.length,fuelPools:()=>fuelPools,near,tick,douse,reset(){
     wetSpots.length=fuelPools.length=cursor=nextSweep=0;burnt.clear();
   }};
 }

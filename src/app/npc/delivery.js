@@ -221,11 +221,7 @@ const DeliveryCrew = (() => {
       r.ang=P/2-eb.heading;
       r.vx=0;r.vy=0;
       if(!r.dead&&!r.launched){
-        r.state='slip';
-        r.slipT=Math.max(r.slipT||0,1.9);
-        r.slipVx=fx*145;
-        r.slipVy=fz*145;
-        r.t=0;
+        beginHumanSlip(r,Math.max(r.slipT||0,1.9),fx*145,fz*145);
       }
       npcSpeak(r,line,3.2);
     }

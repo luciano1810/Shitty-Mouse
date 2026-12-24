@@ -50,8 +50,8 @@ function splashActors(poo,dropAt,police,onSlide){
     if (!n || n.dead || n.floor !== G.floor || n.rail || n.altitude || n.role === 'tank') continue;
     if (dist(n.x, n.y, dropAt.x, dropAt.y) > splashR) continue;
     const a = Math.atan2(n.y - dropAt.y, n.x - dropAt.x);
-    n.state = 'slip'; n.slipT = 2.0; n.vx = n.vy = 0; n.path = [];
-    n.slipVx = Math.cos(a) * 280; n.slipVy = Math.sin(a) * 280;
+    beginHumanSlip(n,2,Math.cos(a)*280,Math.sin(a)*280);
+    n.path=[];
     n.ratIncidentUntil = G.t + 2.2;
     n.poopCoat = 1; n.stinkUntil = Math.max(n.stinkUntil || 0, G.t + 4.2);
     if (n.bubble !== undefined) n.bubble = { txt: pick(['天上掉下来什么东西？！','谁在上面拉屎！！','我头发全糊住了！！']), life: 2.3, max: 2.3 };
@@ -63,7 +63,7 @@ function splashActors(poo,dropAt,police,onSlide){
     if (!c || c.dead || c.floor !== G.floor) continue;
     if (dist(c.x, c.y, dropAt.x, dropAt.y) > splashR) continue;
     const a = Math.atan2(c.y - dropAt.y, c.x - dropAt.x);
-    c.slideT = 0.65; c.slideVX = Math.cos(a) * 330; c.slideVY = Math.sin(a) * 330;
+    beginCatSlide(c,.65,a,330);
     c.stun = 1.5; c.ratIncidentUntil = G.t + 1.2;
     onSlide(c,poo);
     airHits++;
