@@ -31,8 +31,7 @@ const FallBody=(()=>{
   }
   // 位置和动作由同一段模拟时间控制。远近模型切换后仍从同一姿势接续。
   function tilt(elapsed,remaining){
-    const t=clamp(Math.min((elapsed-.08)/.37,remaining/.4),0,1);
-    return t*t*(3-2*t);
+    return CityMath.smooth01(Math.min((elapsed-.08)/.37,remaining/.4));
   }
   function pose(body,time,left){
     body.tilt=tilt(time,left);

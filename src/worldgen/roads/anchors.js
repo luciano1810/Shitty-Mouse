@@ -79,19 +79,12 @@ function streetSites(city, net, {ground, roomFor, space, rng, OPEN_Y}) {
     p.closed = true;
     return p;
   }
-  function lineLoop(x0, z0, x1, z1){
-    if (!segClear(x0, z0, x1, z1, openAt)) return null;
+  function lineLoop(clearAt, x0, z0, x1, z1){
+    if (!segClear(x0, z0, x1, z1, clearAt)) return null;
     const p = makePath([{ x: x0, z: z0 }, { x: x1, z: z1 }]);
     p.closed = false;
     return p;
   }
-  function lineLoopWork(x0, z0, x1, z1){
-    if (!segClear(x0, z0, x1, z1, workAt)) return null;
-    const p = makePath([{ x: x0, z: z0 }, { x: x1, z: z1 }]);
-    p.closed = false;
-    return p;
-  }
-
   function buildPlaceAnchors(city){
     const out = [];
     const fillers = (city && city.fillers) || [];
@@ -185,7 +178,7 @@ function streetSites(city, net, {ground, roomFor, space, rng, OPEN_Y}) {
           }
         }
         if (kind === 'fishmarket' && alongX && ax1 - ax0 > 5){
-          const p = lineLoop(ax0 + 0.6, cz + 0.9, ax1 - 0.6, cz + 0.9);
+          const p = lineLoop(openAt, ax0 + 0.6, cz + 0.9, ax1 - 0.6, cz + 0.9);
           if (p) push({
             type: 'wharf', postType: 'carry', identity: 'fisher',
             x: p.pts[0].x, z: p.pts[0].z, yaw: 0, pose: 'carry', crate: true,
@@ -220,7 +213,7 @@ function streetSites(city, net, {ground, roomFor, space, rng, OPEN_Y}) {
           const x = clamp(mx + (i - 1) * 0.95, ax0, ax1);
           const z = clamp(az1 - 0.4, az0, az1);
           if (!workAt(x, z)) continue;
-          const loop = i === 1 ? lineLoopWork(clamp(x - 1.2, ax0, ax1), z, clamp(x + 1.2, ax0, ax1), z) : null;
+          const loop = i === 1 ? lineLoop(workAt, clamp(x - 1.2, ax0, ax1), z, clamp(x + 1.2, ax0, ax1), z) : null;
           push({
             type: 'site', postType: i === 2 ? 'vendor' : (i === 1 ? 'carry' : 'work'),
             identity: 'worker', x: x, z: z, yaw: PI, pose: 'stand',
@@ -235,7 +228,7 @@ function streetSites(city, net, {ground, roomFor, space, rng, OPEN_Y}) {
         if (ax1 - ax0 < 1.0 || az1 - az0 < 0.9) continue;
         const mx = (ax0 + ax1) * 0.5;
         const mz = (az0 + az1) * 0.5;
-        const loop = lineLoopWork(clamp(mx - 1.1, ax0, ax1), mz, clamp(mx + 1.1, ax0, ax1), mz);
+        const loop = lineLoop(workAt, clamp(mx - 1.1, ax0, ax1), mz, clamp(mx + 1.1, ax0, ax1), mz);
         for (let i = 0; i < 2; i++){
           const x = clamp(mx + (i ? 0.55 : -0.55), ax0, ax1);
           const z = clamp(az1 - 0.3, az0, az1);
@@ -256,8 +249,8 @@ function streetSites(city, net, {ground, roomFor, space, rng, OPEN_Y}) {
         const alongX = (ax1 - ax0) >= (az1 - az0);
         const cx2 = (ax0 + ax1) * 0.5, cz2 = (az0 + az1) * 0.5;
         const loop = alongX
-          ? lineLoopWork(ax0 + 0.6, cz2, ax1 - 0.6, cz2)
-          : lineLoopWork(cx2, az0 + 0.6, cx2, az1 - 0.6);
+          ? lineLoop(workAt, ax0 + 0.6, cz2, ax1 - 0.6, cz2)
+          : lineLoop(workAt, cx2, az0 + 0.6, cx2, az1 - 0.6);
         if (!loop) continue;
         push({
           type: kind === 'boardwalk' ? 'boardwalk' : 'wharf',

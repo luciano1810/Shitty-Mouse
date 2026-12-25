@@ -6,7 +6,7 @@ const Flatbed = (() => {
     if(!j.fire)return {arriveT,loadT:arriveT+10,leaveT:arriveT+15,endT:arriveT+24+extra};
     return {arriveT,loadT:arriveT+11,leaveT:arriveT+17,endT:arriveT+26+extra};
   }
-  const ease=t=>{const u=clamp(t,0,1);return u*u*(3-2*u);};
+  const {smooth01:ease}=CityMath;
   // 板面取防滑筋上沿，前端留出绞盘。后铰链是斜板、装载面与模型的共同基准。
   const bed={rear:-3.51,front:1.07,stop:.74,half:1.07,top:.713,reach:1.7,toe:.24,thickness:.084};
   const wheels=[

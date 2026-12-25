@@ -1,4 +1,5 @@
 // Concept massing in metres. +Z faces the plaza. Run with node tools/preview/wanxinli.cjs
+global.CityMath=require('../../src/core/math.js')
 Object.assign(global,require('../../src/worldgen/buildings/special/newbay/form.js'))
 const T=require('../../vendor/three.min.js'), fs=require('fs'),path=require('path')
 for(const central of (process.argv.includes('--central')?[true]:[false,true])){

@@ -8,7 +8,7 @@ function marinaStation({assets,localSpace,open,makeVisitors,lightBar}){
   const fixtures=[];
   const xyz=p=>[p.x,p.y,p.z];
   const up=(p,h)=>({x:p.x,y:p.y+h,z:p.z});
-  const lerp=(a,b,t)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t});
+  const {lerp3:lerp}=CityMath;
   const mid=(a,b)=>lerp(a,b,.5);
 
   function build(env,hub){

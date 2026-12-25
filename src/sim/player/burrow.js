@@ -108,8 +108,7 @@ function burrowMotion(world){
   }
   function depth(){
     if(!active&&G.t-emerged>=.15)return 0;
-    const p=clamp(active?G.campT/.29:1-(G.t-emerged)/.15,0,1);
-    return p*p*(3-2*p);
+    return CityMath.smooth01(active?G.campT/.29:1-(G.t-emerged)/.15);
   }
   return {reset,focus,atDoor,interact,rest,step,depth,box,enteringBox:o=>crate?.o===o};
 }

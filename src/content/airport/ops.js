@@ -7,8 +7,7 @@ const TIDE_AIRFIELD_OPS=(()=>{
   const ink=0x203743,steel=0x82989e,trim=0xdce2de,amber=0xeeb03e,teal=0x187e89;
   const red=0xd64f39,white=0xf1eddf,black=0x222d31,green=0x71f2a6;
   const cases=[0x1e626f,0xb75643,0xe3a43b,0x355479,0x7a4357,0xa9bbb7];
-  const clamp=n=>Math.max(0,Math.min(1,n));
-  const ease=n=>{n=clamp(n);return n*n*(3-2*n);};
+  const {clamp01:clamp,smooth01:ease}=CityMath;
   const near=(eye,x,z,r)=>(eye.x-x)**2+(eye.z-z)**2<r*r;
   const north=runway.links[0];
   const centre=world(34,65);

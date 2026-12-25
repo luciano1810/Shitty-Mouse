@@ -6,9 +6,8 @@ const DAY3=(()=>{
     underground=below;
   }
   let jumped=true;
-  const mix=(a,b,k)=>a+(b-a)*k;
-  const sat=x=>Math.min(1,Math.max(0,x));
-  function ease(a,b,x){ const k=sat((x-a)/(b-a));return k*k*(3-2*k); }
+  const {lerp:mix,clamp01:sat,smooth01}=CityMath;
+  function ease(a,b,x){ return smooth01((x-a)/(b-a)); }
   const solar=new THREE.Vector3(), lightDir=new THREE.Vector3(), districtColor=new THREE.Color(0xffc387);
   const skies={
     oldtown:0xffba79, downtown:0x82c4ff, commercial:0xff8b75, industrial:0xbacf9a,

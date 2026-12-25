@@ -2,10 +2,7 @@
 const RoadCuts=(()=>{
   let revision=0;
   const sites=[],capacity=32;
-  const clamp01=x=>Math.min(1,Math.max(0,x));
-  function smooth(x){
-    x=clamp01(x);return x*x*(3-2*x);
-  }
+  const {clamp01,smooth01:smooth}=CityMath;
   function noise(i,j){
     const f=Math.sin(i*34.57+j*17.71)*43758.5453;
     return f-Math.floor(f);

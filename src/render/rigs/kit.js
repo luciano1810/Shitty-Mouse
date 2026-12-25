@@ -8,8 +8,7 @@ const RIG = (function(){
 
   /* ---------------- 小工具 ---------------- */
 
-  const {clamp}=CityMath;
-  function num(v, d){ return (typeof v === 'number' && isFinite(v)) ? v : d; }
+  const {clamp,finite:num}=CityMath;
   function hexOf(c, fallback){
     if (c === undefined || c === null || c === '') return fallback;
     return c;

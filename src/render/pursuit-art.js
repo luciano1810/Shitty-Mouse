@@ -18,10 +18,7 @@ const PURSUIT_ART = (function(){
             hairStyle:'buzz', glasses:true, glassesKind:'sun', girth:1.24, scale:1.08 }
   };
 
-  function ease(v){
-    const t = clamp(v, 0, 1);
-    return t*t*(3 - 2*t);
-  }
+  const {smooth01:ease}=CityMath;
 
   /* 单张贴地平面。虚线以内为作用范围，细线由中心扫向边界，到边即生效。
      扇形夹角和半径随当次攻击变化；吸尘器启动后改成向内流动的弧线。 */

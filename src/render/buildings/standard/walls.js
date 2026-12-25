@@ -1,5 +1,6 @@
 function interiorWalls({mixHex,shade,ensureGeo}){
-  const {PROGRAMS,hashStr}=FloorPlans;
+  const {PROGRAMS}=FloorPlans;
+  const {hashStr}=CityMath;
   // 街屋墙线沿真实地块边缘收口，不再用一整格厚的墙挤占小户型。
   const {recordPanel}=PartIndex;
   function buildThinEnvelope(p,batch,put){

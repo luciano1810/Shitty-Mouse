@@ -19,12 +19,8 @@ function worksMaterials(){
     HEXCACHE[hex] = l;
     return l;
   }
-  function shadeC(hex, f) {
-    var c = hexRGB(hex);
-    return [Math.min(1, c[0] * f), Math.min(1, c[1] * f), Math.min(1, c[2] * f)];
-  }
   function asC(col) { return typeof col === 'string' ? hexRGB(col) : col; }
-  function mulC(col, f) {
+  function shadeC(col, f) {
     var c = asC(col);
     return [Math.min(1, c[0] * f), Math.min(1, c[1] * f), Math.min(1, c[2] * f)];
   }
@@ -340,6 +336,6 @@ function worksMaterials(){
     _adaTex = t;
     return t;
   }
-  return {C, CAR_COLS, CONTAINER_SIZE, CONT_COLS, GROUND_THEMES, SIGN, asC, getMaterials, mulC, shadeC,
+  return {C, CAR_COLS, CONTAINER_SIZE, CONT_COLS, GROUND_THEMES, SIGN, asC, getMaterials, shadeC,
     tileUV};
 }

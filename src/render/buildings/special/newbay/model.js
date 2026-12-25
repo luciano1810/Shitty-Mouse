@@ -34,7 +34,7 @@ function curvedPanel(geo,vertical=false){
 }
 // The two plaza elevations lean along X only. Fade to zero before the rail portals.
 function plazaOffset(x,y,z){
- const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
+ const {smooth01:smooth}=CityMath
  const weight=smooth((Math.abs(z)-7)/7)*smooth((30-Math.abs(x))/7)
  const shift=y<10.5?.16*y:y<16.2?1.68-.34*(y-10.5):-.258+.17*(y-16.2)
  return Math.sign(z)*weight*shift

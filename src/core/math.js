@@ -1,8 +1,12 @@
 const CityMath = (() => {
   'use strict';
   function clamp(v, a, b){ return v < a ? a : (v > b ? b : v); }
+  function clamp01(v){ return clamp(v, 0, 1); }
+  function lerp3(a,b,t){ return {x:lerp(a.x,b.x,t), y:lerp(a.y,b.y,t), z:lerp(a.z,b.z,t)}; }
   function lerp(a, b, t){ return a + (b - a) * t; }
-  function num(v, fb){ const n = +v; return isFinite(n) ? n : fb; }
+  // 资源元数据允许数值字符串，骨骼姿态和天气帧只接收实际数值。
+  function finite(v, fb){ return Number.isFinite(v) ? v : fb; }
+  function num(v, fb){ return finite(+v, fb); }
   function dist2(ax, az, bx, bz){ const dx = ax - bx, dz = az - bz; return dx * dx + dz * dz; }
   function dist(ax, az, bx, bz){ return Math.sqrt(dist2(ax, az, bx, bz)); }
   function wrap(v, m){ v %= m; return v < 0 ? v + m : v; }
@@ -28,7 +32,7 @@ const CityMath = (() => {
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
-  function smooth01(t){ t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
+  function smooth01(t){ t = clamp01(t); return t * t * (3 - 2 * t); }
 
   function gridNoise(x, z) {
     let h = (x * 374761393 + z * 668265263) | 0;
@@ -36,6 +40,6 @@ const CityMath = (() => {
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
   }
 
-  return {gridNoise, angleDiff, angleLerp, clamp, dist, dist2, hashStr, lcg, lerp, mulberry32, num, smooth01, wrap};
+  return {gridNoise, angleDiff, angleLerp, clamp, clamp01, dist, dist2, finite, hashStr, lcg, lerp, lerp3, mulberry32, num, smooth01, wrap};
 })();
 if (typeof module !== 'undefined') module.exports = CityMath;

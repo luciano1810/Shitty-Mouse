@@ -148,7 +148,7 @@ const TIDE_SITE=(()=>{
   }
   function shores(lands,lakes,round=points=>points){
     for(const s of [...lands,...lakes])s.points=s.points.map(project);
-    const fade=d=>{const t=Math.max(0,Math.min(1,d));return t*t*(3-2*t);};
+    const {smooth01:fade}=CityMath;
     // Leave a continuous public strip on the fishing village and resort
     // shores. The narrower northern channel keeps the rail portals fixed.
     lands[2].points=widenBank(lands[2].points,(u,v)=>4.5+2*fade((v-850)/50));

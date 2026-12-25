@@ -213,8 +213,7 @@ const WX3 = (function(){
   /* =========================================================
      小工具
      ========================================================= */
-  function num(v, d){ return (typeof v === 'number' && isFinite(v)) ? v : d; }
-  function clamp01(v){ return v < 0 ? 0 : (v > 1 ? 1 : v); }
+  const {finite:num,clamp01}=CityMath;
   function smoothTo(cur, target, dt, rate){
     const k = 1 - Math.exp(-Math.max(0, dt) * (rate || 4));
     return cur + (target - cur) * k;

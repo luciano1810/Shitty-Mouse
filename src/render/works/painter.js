@@ -1,5 +1,5 @@
 function worksPainter(cityPart,materials){
-  const {asC, mulC, tileUV}=materials;
+  const {asC, shadeC, tileUV}=materials;
   var CHUNK = 32;
   /* ---------- 几何缓冲 ---------- */
   function Buf() { this.p = []; this.n = []; this.c = []; this.u = []; this.i = []; this.v = 0; }
@@ -56,7 +56,7 @@ function worksPainter(cityPart,materials){
     var flat = family === 'glow' || opt.flatColor;
     for (var fi = 0; fi < 6; fi++) {
       var face = BOX_FACES[fi];
-      var col = flat ? base : mulC(base, face.f);
+      var col = flat ? base : shadeC(base, face.f);
       var n = rotXYZ(face.n[0], face.n[1], face.n[2], rx, ry, rz);
       var idx = [];
       for (var vi = 0; vi < 4; vi++) {
@@ -84,9 +84,9 @@ function worksPainter(cityPart,materials){
     var base = asC(color);
     var flat = family === 'glow' || opt.flatColor;
     var sideF = opt.sideF == null ? 1.0 : opt.sideF;
-    var topC = flat ? base : mulC(base, 1.1);
-    var sideC = flat ? base : mulC(base, sideF);
-    var botC = flat ? base : mulC(base, 0.7);
+    var topC = flat ? base : shadeC(base, 1.1);
+    var sideC = flat ? base : shadeC(base, sideF);
+    var botC = flat ? base : shadeC(base, 0.7);
     var hh = h / 2;
     var i, a0, a1, c0, s0, c1, s1, n0, n1;
     var ring = [];
@@ -100,10 +100,10 @@ function worksPainter(cityPart,materials){
       var pt2 = rotXYZ(c1 * rt, hh, s1 * rt, rx, ry, rz);
       ring.push({pb,pt});
       /* 侧面：bottom a -> top a -> top b -> bottom b */
-      var ia = buf.vtx(cx + pb[0], cy + pb[1], cz + pb[2], n0[0], n0[1], n0[2], mulC(sideC, 0.88), i / seg, 0);
+      var ia = buf.vtx(cx + pb[0], cy + pb[1], cz + pb[2], n0[0], n0[1], n0[2], shadeC(sideC, 0.88), i / seg, 0);
       var ib = buf.vtx(cx + pt[0], cy + pt[1], cz + pt[2], n0[0], n0[1], n0[2], sideC, i / seg, 1);
       var ic = buf.vtx(cx + pt2[0], cy + pt2[1], cz + pt2[2], n1[0], n1[1], n1[2], sideC, (i + 1) / seg, 1);
-      var id = buf.vtx(cx + pb2[0], cy + pb2[1], cz + pb2[2], n1[0], n1[1], n1[2], mulC(sideC, 0.88), (i + 1) / seg, 0);
+      var id = buf.vtx(cx + pb2[0], cy + pb2[1], cz + pb2[2], n1[0], n1[1], n1[2], shadeC(sideC, 0.88), (i + 1) / seg, 0);
       buf.quadIdx(ia, ib, ic, id);
     }
     /* 顶盖、底盖 */
@@ -160,7 +160,7 @@ function worksPainter(cityPart,materials){
       var fc = faces[fi];
       var nn = rn(fc.n); var ln = Math.hypot(nn[0], nn[1], nn[2]) || 1;
       nn = [nn[0] / ln, nn[1] / ln, nn[2] / ln];
-      var col = mulC(base, fc.f);
+      var col = shadeC(base, fc.f);
       var idx = [];
       for (var i = 0; i < fc.p.length; i++) {
         var q = rp(fc.p[i]);

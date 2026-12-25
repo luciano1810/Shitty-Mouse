@@ -1,7 +1,7 @@
 // Sweep the street envelope around fixed transit clearances. X points west.
 function newBaySweep(x,y,z){
- const {sin,cos,abs,max,min}=Math
- const ease=t=>{t=min(1,max(0,t));return t*t*(3-2*t)}
+ const {sin,cos,abs}=Math
+ const {smooth01:ease}=CityMath
  const side=ease((abs(x)-8)/24)
  const upper=ease((y-9)/11)
  const reach=ease((abs(z)-8)/10)

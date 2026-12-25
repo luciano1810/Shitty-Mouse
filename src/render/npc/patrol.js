@@ -6,7 +6,7 @@ const patrolModel=(function(){
   const {loft,tube}=FORM3;
   const pi=Math.PI,navy='#193454',blue='#236aba',ice='#b2eafd',gold='#ffcc59';
   const sides=[-1,1];
-  function smooth(t){t=clamp(t,0,1);return t*t*(3-2*t);}
+  const {smooth01:smooth}=CityMath;
   function joint(parent,x=0,y=0,z=0){
     const g=new THREE.Group();
     g.position.set(x,y,z);parent.add(g);return g;

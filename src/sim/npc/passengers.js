@@ -6,10 +6,9 @@ function railPassengers(queries){
   const {entry,held,routine,say,canTransfer}=queries;
   const {carFloor}=RailSection.carriage;
   const {islandSpan}=RailSection.station;
-  const pi=Math.PI, clamp=x=>Math.max(0,Math.min(1,x));
-  const smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
+  const pi=Math.PI;
+  const {clamp01:clamp,smooth01:smooth,lerp3:mix}=CityMath;
   const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
-  const mix=(a,b,f)=>({x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,z:a.z+(b.z-a.z)*f});
   const angle=(a,b,f)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*f;
 
   // 先离座走进过道，才沿车厢纵向挪动。返程倒着走这段曲线，

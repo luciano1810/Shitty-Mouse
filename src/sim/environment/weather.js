@@ -1,6 +1,7 @@
 // 每局天气时钟、过渡、积雪和落雷。查询和命中回调由场景装配层提供。
 // 只写入本局天气、降雨事件、闪光和玩家打滑时间。
 function createWeather(G, rat, {TILE, ROWS, COLS, outdoorAt, inYard, isRoadPoint, forward, lightning}){
+  const {lerp:mix,clamp01,mulberry32}=CityMath;
   const api = {};
   const TYPES = Object.keys(WeatherProfiles);
   const LABELS = {
@@ -62,17 +63,6 @@ function createWeather(G, rat, {TILE, ROWS, COLS, outdoorAt, inYard, isRoadPoint
   /* =========================================================
      小工具
      ========================================================= */
-  function mulberry32(a){
-    a = a >>> 0;
-    return function(){
-      a |= 0; a = (a + 0x6D2B79F5) | 0;
-      let t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-  function clamp01(v){ return v < 0 ? 0 : (v > 1 ? 1 : v); }
-  const {lerp:mix}=CityMath;
   const {blend:mixHex}=ColorHex;
   function setSeed(s){
     seed = (s >>> 0) || 1;

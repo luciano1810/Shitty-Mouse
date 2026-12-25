@@ -1,5 +1,6 @@
 function interiorFloors({C,mixHex,shade,ensureGeo}){
-  const {FLOOR_H,PROGRAMS,hashStr}=FloorPlans;
+  const {FLOOR_H,PROGRAMS}=FloorPlans;
+  const {hashStr}=CityMath;
   const floorColors={'.':0x6e5438,',':0x8a8a80,r:0x665660,c:0x707876,a:0x3e464a,g:0x5c5e54};
   function floorColor(plan,ch,x,y){
     const p=plan.program,base=floorColors[ch]??floorColors['.'];

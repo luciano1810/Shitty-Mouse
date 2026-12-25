@@ -1,6 +1,6 @@
 function worksFixtures(cityPart,layout,materials,paving){
   const {LOT_Y}=layout;
-  const {C, CONTAINER_SIZE, SIGN, asC, mulC, shadeC}=materials;
+  const {C, CONTAINER_SIZE, SIGN, asC, shadeC}=materials;
   const {addAdaDecal, markY}=paving;
   function lamp(s, u, v, h, opts) {
     opts = opts || {};
@@ -358,15 +358,15 @@ function worksFixtures(cityPart,layout,materials,paving){
     var col = color || C.green;
     var cl = h > 1.2 ? 2 : 1;
     s.cone(u, v, r, 0.02, h * 0.72, col, { seg: 6 });
-    s.boxC(u, v, r * 1.25, r * 1.25, h * 0.52, h * 0.45, mulC(col, 0.9), { ry: Math.PI / 4 });
-    if (cl > 1) s.boxC(u + r * 0.2, v - r * 0.1, r * 0.85, r * 0.85, h * 0.86, h * 0.36, mulC(col, 1.08), { ry: Math.PI / 4 });
+    s.boxC(u, v, r * 1.25, r * 1.25, h * 0.52, h * 0.45, shadeC(col, 0.9), { ry: Math.PI / 4 });
+    if (cl > 1) s.boxC(u + r * 0.2, v - r * 0.1, r * 0.85, r * 0.85, h * 0.86, h * 0.36, shadeC(col, 1.08), { ry: Math.PI / 4 });
   }
   function tree(s, u, v, h, color) {
     s.cyl(u, v, 0.11, 0.02, h * 0.58, C.wood, { seg: 5 });
     s.cyl(u, v, 0.07, h * 0.38, 0.09, C.woodL, { seg: 5 });
     s.boxC(u, v, h * 0.36, h * 0.36, h * 0.62, h * 0.34, color || C.green, { ry: Math.PI / 4 });
-    s.boxC(u + 0.1, v - 0.1, h * 0.27, h * 0.27, h * 0.86, h * 0.28, mulC(color || C.green, 1.1), { ry: Math.PI / 4 });
-    s.boxC(u - 0.12, v + 0.08, h * 0.24, h * 0.24, h * 0.74, h * 0.22, mulC(color || C.green, 0.88), { ry: Math.PI / 4 });
+    s.boxC(u + 0.1, v - 0.1, h * 0.27, h * 0.27, h * 0.86, h * 0.28, shadeC(color || C.green, 1.1), { ry: Math.PI / 4 });
+    s.boxC(u - 0.12, v + 0.08, h * 0.24, h * 0.24, h * 0.74, h * 0.22, shadeC(color || C.green, 0.88), { ry: Math.PI / 4 });
   }
   function bollard(s, u, v, h, color, glow) {
     s.cyl(u, v, 0.11, 0.02, h, color || C.steel, { seg: 6, family: 'metal' });
