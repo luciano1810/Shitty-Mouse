@@ -18,46 +18,7 @@ const FocusView=(()=>{
     else if(name==='stairs')sfx.stairs();
     else sfx.click();
   }
-  function useSpotNear(t){
-    if (!t) return null;
-    if (t.handle && (t.kind==='building'||t.kind==='exit')) return t.handle;
-    if (t.kind==='street') return {x:t.x,y:t.y};
-    if (t.kind === 'hole') return { x: t.x, y: t.y };
-    let box = null;
-    if (t.kind === 'stairs'){
-      box=CONTACT3.sourceBox(t.ref);
-      if(!box)return {x:t.x,y:t.y};
-    }
-    if (t.kind === 'source') box = sourceBox(t.ref);
-    else if (t.kind === 'item') box = { x0: t.ref.x - TILE/2, y0: t.ref.y - TILE/2, x1: t.ref.x + TILE/2, y1: t.ref.y + TILE/2 };
-    else if (t.kind === 'npc') box = { x0: t.ref.x - 20, y0: t.ref.y - 20, x1: t.ref.x + 20, y1: t.ref.y + 20 };
-    if (!box) box = { x0: t.x - TILE/2, y0: t.y - TILE/2, x1: t.x + TILE/2, y1: t.y + TILE/2 };
-
-    const pad = 17, steps = 6;
-    let best = null, bd = 1e9;
-    for (let i = 0; i <= steps; i++){
-      const k = i / steps;
-      const xs = box.x0 + (box.x1 - box.x0) * k;
-      const ys = box.y0 + (box.y1 - box.y0) * k;
-      const cands = [
-        { x: xs, y: box.y0 - pad }, { x: xs, y: box.y1 + pad },
-        { x: box.x0 - pad, y: ys }, { x: box.x1 + pad, y: ys }
-      ];
-      for (const c of cands){
-        if (!canStand(c.x, c.y, 11)) continue;
-        if (!lineOfSight(rat.x, rat.y, c.x, c.y)) continue;
-        const d = dist(rat.x, rat.y, c.x, c.y);
-        if (d < bd){ bd = d; best = c; }
-      }
-    }
-    return best || useSpotFor(t, 11);
-  }
-
-  /* 交互位缓存
-     ---------------------------------------------------------
-     useSpotNear 每次要做 24 次站立/视线检查，而 nearestTarget 对每个
-     候选都要问一次「看不看得见」，直接每帧全算会白烧 CPU。
-     按 ref + 楼层 + 玩家所在的 8px 格子缓存：玩家不动就不重算。 */
+  // 以玩家所在的 8 像素单元缓存。目标移动时立即重算。
   const spotCache = new WeakMap();
   function focusSpotFor(t){
     if(t?.kind==='loose' || t?.kind==='prank' || t?.kind==='district' || t?.kind==='ebike' || t?.kind==='marinaService' || t?.ref?.machine || t?.ref?.column || t?.ref?.isle)return {x:t.x,y:t.y};
@@ -70,9 +31,9 @@ const FocusView=(()=>{
     const rx = Math.round(rat.x / 8) * 8;
     const ry = Math.round(rat.y / 8) * 8;
     const rec=spotCache.get(t.ref);
-    if(rec&&rec.fl===G.floor&&rec.rx===rx&&rec.ry===ry)return rec.sp;
-    const sp=useSpotNear(t)||{x:t.x,y:t.y};
-    if(t.ref&&typeof t.ref==='object')spotCache.set(t.ref,{fl:G.floor,rx,ry,sp});
+    if(rec&&rec.fl===G.floor&&rec.rx===rx&&rec.ry===ry&&rec.x===t.x&&rec.y===t.y)return rec.sp;
+    const sp=interactionSpot(t);
+    if(t.ref&&typeof t.ref==='object')spotCache.set(t.ref,{fl:G.floor,rx,ry,x:t.x,y:t.y,sp});
     return sp;
   }
   function visibleTarget(t){

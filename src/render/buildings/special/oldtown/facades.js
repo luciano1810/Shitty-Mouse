@@ -13,7 +13,7 @@ function oldTownFacades(OUTDOOR,kit){
   function makeSignAtlas(){
     if (signAtlasTex) return signAtlasTex;
     const S = 512, H = 256, T = 128;
-    const c = canvas3(S, H), g = c.getContext('2d');
+    const c = inkCanvas(S, H), g = c.getContext('2d');
     g.clearRect(0, 0, S, H);
     const glyph = (g, x, y, w, h, col) => {
       g.fillStyle = col;

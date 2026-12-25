@@ -17,7 +17,6 @@ src/core/color.js
 src/core/game-math.js
 src/sim/physics/slabs.js
 src/sim/player/stain-radius.js
-src/render/materials.js
 src/render/primitives.js
 src/render/form.js
 src/worldgen/parts.js
@@ -209,7 +208,7 @@ src/sim/items/household.js
 src/sim/init.js
 src/sim/physics/collision.js
 src/sim/navigation/path.js
-src/sim/navigation/steer.js
+src/sim/interaction/approach.js
 src/sim/items/store.js
 src/sim/items/equipment.js
 src/app/interaction/targets.js

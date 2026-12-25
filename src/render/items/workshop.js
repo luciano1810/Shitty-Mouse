@@ -94,7 +94,7 @@ function propWorkshop(CONTACT3){
   let _spillTex = null;
   function spillTexture(){
     if (_spillTex) return _spillTex;
-    const c = canvas3(64, 128), g = c.getContext('2d');
+    const c = inkCanvas(64, 128), g = c.getContext('2d');
     const gr = g.createLinearGradient(0, 0, 0, 128);
     gr.addColorStop(0.00, 'rgba(255,255,255,.95)');
     gr.addColorStop(0.28, 'rgba(255,255,255,.50)');

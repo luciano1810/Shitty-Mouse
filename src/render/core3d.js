@@ -1,6 +1,7 @@
 /* 渲染器、光源与天气合成。WX3 提供天气。 */
 const R3 = (function(){
   const api = {};
+  const initialFog=0x0c0f18;
 
   let renderer, scene, camera;
   let sun, hemi, ambient;
@@ -18,7 +19,7 @@ const R3 = (function(){
     // 相机、灯光和运动物体仍由 Three.js 正常更新世界矩阵。
     scene.matrixAutoUpdate = false;
     if(prepareInstances)scene.onBeforeRender=()=>prepareInstances(camera,sun);
-    scene.fog = new THREE.FogExp2(PAL3.fog, 0.020);
+    scene.fog = new THREE.FogExp2(initialFog, 0.020);
 
     camera = new THREE.PerspectiveCamera(48, 1, 0.052, 320);
     camera.position.set(50, 12, 60);
@@ -65,7 +66,7 @@ const R3 = (function(){
 
   function initMood(){
     mood = {
-      fogColor: new THREE.Color(PAL3.fog),
+      fogColor: new THREE.Color(initialFog),
       fogDensity: (scene && scene.fog && scene.fog.density) || 0.020,
       hemiSky: new THREE.Color(0x46547a),
       hemiGround: new THREE.Color(0x0c0c10),

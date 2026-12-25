@@ -39,8 +39,6 @@ function installTerrain({cols,rows,coast,legacy,ground,roadsX,roadsY},contact){
 const HOUSE = { dx:4, dy:4, iw:33, ih:15 };
 /* 二楼露台：局部 y16..17 */
 const TERRACE = { r0: 20, r1: 21, x0: 5, x1: 37 };
-/* 房子南边那条马路（东西向第 2 条），车道线由 laneY() 统一算 */
-const SIDEWALK = { r0: 21, r1: 21 };
 
 const BLOCK = new Set(['#','X','V','~']);  // 外海不可涉水，老城的 w2 仍是浅水
 
@@ -73,8 +71,6 @@ function tileFloorKind(cx, cy){
   if (cx<0||cy<0||cy>=g.length||cx>=COLS||cy>=ROWS) return '#';
   return g[cy]?.[cx] ?? '#';
 }
-
-const FLOOR_NAME = ['一层 · 街上', '二层 · 阁楼'];
 
 /* =========================================================
    路面判定

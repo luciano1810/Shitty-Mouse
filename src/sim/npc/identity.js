@@ -149,8 +149,6 @@ const TOP_TYPES = {
 const HAT_KINDS = ['cap','beanie','sunhat','helmet','toque','guardcap'];
 const HAT_TONES = ['#8a4a3a','#3a4a6a','#4a4a4a','#6a5a3a','#2f5a48','#8a2f3a','#c8b070'];
 const UMB_TONES = ['#2f3a52','#8a3a42','#3a5a48','#6a5a3a','#4a4a5a','#8a6a2f','#b8b0a0'];
-const PROP_TYPES = ['none','bag','briefcase','shopping','camera','headphones','umbrella',
-                    'cane','bottle','deliverybox'];
 
 /* =========================================================
    确定性随机：同一个 (身份, 格子, 序号) 永远长成同一个人
@@ -189,10 +187,6 @@ function npcLookKey(n){
           L.prop || '-', L.beard || '-', L.mask ? 'mask' : '-',
           L.glasses ? 'g' : '-',
           Math.round((L.scale || 1) * 100)].join('|');
-}
-
-function npcScaleOf(look){
-  return clamp((look && look.scale) || 1, 0.78, 1.22);
 }
 
 /* =========================================================

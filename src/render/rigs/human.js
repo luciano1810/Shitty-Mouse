@@ -44,7 +44,7 @@ const RIGHUMAN = (function(){
   let _sharedSleepZTex = null;
   function getSleepZTex(){
     if (_sharedSleepZTex) return _sharedSleepZTex;
-    const zc = canvas3(256, 128), zg = zc.getContext('2d');
+    const zc = inkCanvas(256, 128), zg = zc.getContext('2d');
     zg.clearRect(0, 0, 256, 128);
     zg.font = '700 64px -apple-system, "PingFang SC", sans-serif';
     zg.textAlign = 'center'; zg.textBaseline = 'middle';

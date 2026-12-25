@@ -3,7 +3,7 @@ function oldTownEffects(kit,state){
   /* ---------- 程序化贴图 ---------- */
   function burnTexture(){
     const S = 128;
-    const c = canvas3(S, S), g = c.getContext('2d');
+    const c = inkCanvas(S, S), g = c.getContext('2d');
     g.clearRect(0, 0, S, S);
     /* 不规则烟熏：中心最黑，外圈破碎 */
     const blobs = [
@@ -59,7 +59,7 @@ function oldTownEffects(kit,state){
   }
   function ringTexture(){
     const S = 128;
-    const c = canvas3(S, S), g = c.getContext('2d');
+    const c = inkCanvas(S, S), g = c.getContext('2d');
     g.clearRect(0, 0, S, S);
     g.strokeStyle = 'rgba(190,225,255,.62)';
     g.lineWidth = 4;
@@ -107,7 +107,7 @@ function oldTownEffects(kit,state){
 
   function groundTexture(){
     const S = 128;
-    const c = canvas3(S, S), g = c.getContext('2d');
+    const c = inkCanvas(S, S), g = c.getContext('2d');
     g.clearRect(0, 0, S, S);
     /* 地面焦痕：比墙上的烟熏浅一档，带一圈被水冲开的灰边 */
     const blobs = [

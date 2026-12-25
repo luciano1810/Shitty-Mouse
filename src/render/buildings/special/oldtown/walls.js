@@ -117,8 +117,39 @@ function oldTownWalls(partition,WALL_H,ATTIC_H){
     for (let i = 0; i < tiles.length; i++) tiles[i].style = styleAt(tiles[i].x, tiles[i].y);
   }
 
+  // 老城街墙共用原抹灰纹理。整个街区只生成一次。
+  let stucco;
+  function plaster(){
+    if(stucco)return stucco;
+    const c = inkCanvas(256, 256), g = c.getContext('2d');
+    g.fillStyle = '#8a7d70'; g.fillRect(0,0,256,256);
+    for (let i=0;i<5200;i++){
+      const v = 0.92 + Math.random()*0.16;
+      g.fillStyle = `rgba(${(138*v)|0},${(125*v)|0},${(112*v)|0},.5)`;
+      g.fillRect(Math.random()*256, Math.random()*256, 1, 1);
+    }
+    // 极淡的抹灰痕
+    g.strokeStyle = 'rgba(255,255,255,.02)';
+    for (let i=0;i<22;i++){
+      const y = Math.random()*256;
+      g.beginPath(); g.moveTo(0,y);
+      g.bezierCurveTo(80,y+6,170,y-6,256,y+2); g.stroke();
+    }
+    g.fillStyle = 'rgba(40,34,28,.05)';
+    for (let i=0;i<9;i++){
+      g.beginPath();
+      g.ellipse(Math.random()*256, Math.random()*256, 20+Math.random()*40, 14+Math.random()*30, Math.random()*3, 0, Math.PI*2);
+      g.fill();
+    }
+    stucco=new THREE.CanvasTexture(c);
+    stucco.wrapS=stucco.wrapT=THREE.RepeatWrapping;
+    stucco.encoding=THREE.sRGBEncoding;
+    stucco.anisotropy=8;
+    return stucco;
+  }
+
   function build(root){
-    const wallMat=new THREE.MeshStandardMaterial({map:TX3.tiled('stucco',1,1),color:0xcbbba8,roughness:.93});
+    const wallMat=new THREE.MeshStandardMaterial({map:plaster(),color:0xcbbba8,roughness:.93});
     const houseMat=new THREE.MeshStandardMaterial({color:0xd3c7ad,roughness:.88});
     SURFACE3.apply(wallMat,'plaster');
     SURFACE3.apply(houseMat,'interior');

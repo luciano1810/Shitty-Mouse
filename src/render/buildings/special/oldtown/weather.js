@@ -146,7 +146,7 @@ function oldTownWeather(OUTDOOR){
   function makeSnowTex(){
     if (snowTex) return snowTex;
     const S = 64;
-    const c = canvas3(S, S), g = c.getContext('2d');
+    const c = inkCanvas(S, S), g = c.getContext('2d');
     g.clearRect(0, 0, S, S);
     /* 斑驳的薄雪：不是一整张白纸，而是许多软边雪团 + 露出的深色缝隙 */
     for (let i = 0; i < 26; i++){
