@@ -207,9 +207,10 @@
       data.water=TideFire.douse(f.x,0,f.z,.25,f.scope)===1 && a.life===0 && upper.life>0 &&
         !TideFire.light(f,21,true);
       TideFire.douse(f.x,5,f.z,.25,f.scope);
-      // Isolated small fire within reach of the bedroom desk. It cannot
-      // reach the oil drums through the intervening solid partitions.
-      TideFire.light({x:7.5,z:11.4,base:0,scope:'street'},24,true);
+      // Place a spreading flame beyond direct burn range of the wooden desk.
+      // The yard explosion is independent and never crosses the bedroom wall.
+      TideFire.light({x:7.5,z:11.4,base:0,scope:'street'},28,true);
+      data.propagated=false;
       data.drums=TideDynamics.nearProps(15,0,20,4,'street').filter(o=>o.kind==='drum').length;
     }else if(step==='ignite'){
       const o=yard();
@@ -221,7 +222,6 @@
     }else if(step==='fire'){
       data.chained=G.blasts.filter(q=>q.from==='car').map(q=>[q.x/TILE,q.y/TILE,q.t]);
       data.fronts=G.fires.length;data.broken=G.broken;data.walls=G.wallsBroken;
-      data.propagated=G.fires.some(f=>f.generation>0&&f.fromRat);
       data.loss=G.pursuit.loss;
       data.sum=Object.values(G.pursuit.ledger).reduce((sum,q)=>sum+q.amount,0);
     }else if(step==='lot'){
@@ -250,7 +250,7 @@
       const after=G.pursuit.loss;
       data.noRepeat=!CITYBREACH.impact(p,1.4,true,3)&&G.pursuit.loss===after;
     }else if(step==='boat'){
-      const {x,z}=CWATER.boats[0];
+      const {x,z}=CWATER.group.getObjectByName('cwater:boat:1').position;
       CITYGAME.goto(x,z);rat.inv=999;view(x,z,-4,3,8);
       const o=CITYPARTS.query(x,-.55,z,.48,2).find(q=>q.family==='boat');
       data.boat=!!o&&CITYDAMAGE.damage(o,99,false,true);
@@ -1306,6 +1306,11 @@
   Tide.readback=()=>{
     const playing=G3.started&&G.pursuit;
     if(!playing)return {location};
+    const demolition=indicators.demolition;
+    if(demolition && !demolition.propagated){
+      demolition.propagated=G.fires.some(f=>f.fromRat&&f.generation>0&&
+        f.x/TILE>=6&&f.x/TILE<=8&&f.y/TILE>=9&&f.y/TILE<=10);
+    }
     if(Tide.benchMode){
       Tide.prof.n++;
       return {location,times:Tide.envTimings,benchDist:+benchState.dist.toFixed(1),

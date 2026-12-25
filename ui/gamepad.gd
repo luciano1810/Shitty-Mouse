@@ -559,11 +559,9 @@ func _choices() -> Array:
 	return result
 
 func _signature(command: Array) -> Array:
-	# Toggles and spawn change their trailing boolean argument after dispatch.
+	# Toggles change their trailing boolean argument after dispatch.
 	if command.size()==3 and command.back() is bool:
 		return command.slice(0,2)
-	if command.size()==2 and command[0]=="spawn":
-		return ["spawn"]
 	return command
 
 func _selection(hits: Array) -> Dictionary:

@@ -1,6 +1,5 @@
 extends "res://ui/settings.gd"
 
-var airport_start = false
 const NOTES = ["尾巴露在外面，也算藏好了。","能挤进去的门，才是好门。","腮帮子够大，缝隙够小。"]
 
 func duration(seconds) -> String:

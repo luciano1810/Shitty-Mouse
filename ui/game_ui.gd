@@ -235,8 +235,6 @@ func _dispatch(command: Array) -> void:
 	if command[0]=="hero" and (modal!="title" or panel):
 		return
 	match command[0]:
-		"spawn":
-			airport_start=false
 		"start":
 			game.enqueue(["start","home"])
 		"panel":

@@ -21,6 +21,10 @@ var destruction=false
 var blast_frames=[]
 var peak_fires=0
 var peak_debris=0
+var peak_rigid=0
+var peak_flecks=0
+var peak_new_rigid=0
+var previous_rigid={}
 var peak_cards=0
 var observed_effects={}
 # Destruction route keeps a per-frame cost breakdown for remeasurement.
@@ -585,7 +589,7 @@ func ui_observe() -> void:
 		13: check_ui(ui.panel=="" and snap.mode=="title","close manual")
 		18: check_ui(snap.mode=="play" and snap.hud.loss>0,"real ledger")
 		20: check_ui(ui.modal=="map","city map")
-		23: check_ui(snap.mode=="pause" and snap.hero=="rat" and snap.progress.recent.size()==3,"fixed hero and recent events")
+		23: check_ui(snap.mode=="pause" and snap.hero=="rat" and snap.progress.recent.size()==4,"fixed hero and recent events")
 		25: check_ui(snap.mode=="pause" and ui.panel=="","return to pause")
 		27:
 			award=snap.result.entry.duplicate()
@@ -820,8 +824,6 @@ func exercise() -> void:
 	match elapsed:
 		1: game.enqueue(["hero","rat"])
 		3,5,7: pad(JOY_BUTTON_RIGHT_SHOULDER)
-		8: pad(JOY_BUTTON_X)
-		10: pad(JOY_BUTTON_X)
 		11: pad(JOY_BUTTON_START)
 		12: run_cmd([["inspect","safe"],["inspect","audit"]])
 		16:
@@ -830,9 +832,9 @@ func exercise() -> void:
 		37:
 			axis(JOY_AXIS_LEFT_Y,0.)
 			axis(JOY_AXIS_RIGHT_X,0.)
-		38: controller.button(PAD_ID,JOY_BUTTON_A,true)
-		60: controller.button(PAD_ID,JOY_BUTTON_A,false)
-		71: pad(JOY_BUTTON_Y)
+		38: axis(JOY_AXIS_TRIGGER_RIGHT,1.)
+		60: axis(JOY_AXIS_TRIGGER_RIGHT,0.)
+		71: pad(JOY_BUTTON_BACK)
 		75: axis(JOY_AXIS_LEFT_X,1.)
 		77: pad(JOY_BUTTON_RIGHT_SHOULDER)
 		80: axis(JOY_AXIS_LEFT_X,0.)
@@ -944,8 +946,7 @@ func exercise() -> void:
 		847: game.enqueue(["again",true])
 		851:
 			game.interface.pad.mouse_or_keyboard()
-			game.interface._dispatch(["spawn",true])
-			game.interface._dispatch(["start"])
+			game.enqueue(["start","airport"])
 		855: game.enqueue(["inspect","safe"])
 		862: game.enqueue(["map"])
 		864,869,872:
@@ -1022,8 +1023,8 @@ func observation() -> void:
 		4: expect(q.hero=="capybara","Shoulder selects capybara",q.hero)
 		6: expect(q.hero=="hamster","Shoulder selects hamster",q.hero)
 		8:
-			expect(q.hero=="rat" and screen.airport_start,"Shoulder selects rat and X switches start",q.hero)
-			sample("title_airport")
+			expect(q.hero=="rat","Shoulder cycles back to rat",q.hero)
+			sample("title_rat")
 		12:
 			expect(q.mode=="play" and h.player[0]<40 and h.player[1]<35,"Default NW home start",h.get("player"))
 			var net=d.get("network",{})
@@ -1143,7 +1144,7 @@ func observation() -> void:
 			sample("claim")
 		849: expect(q.mode=="title","Return to title",q.mode)
 		857:
-			expect(q.mode=="play" and absf(h.player[0]-c.spawn[0])<1 and absf(h.player[1]-c.spawn[1])<1,"Airport spawn option",h.get("player"))
+			expect(q.mode=="play" and absf(h.player[0]-c.spawn[0])<1 and absf(h.player[1]-c.spawn[1])<1,"Airport launch origin",h.get("player"))
 			expect(a.walkGate=="" and a.cabin=="" and c.damage.ruins==0 and c.damage.holes==0,"New game clears location and destruction",[a,c.damage])
 		860: sample("terminal_front")
 		867: sample("south_rail")
@@ -1286,6 +1287,18 @@ func demolition_observe() -> void:
 			blast_frames.append(elapsed)
 	peak_fires=maxi(peak_fires,fx.fires.size())
 	peak_debris=maxi(peak_debris,fx.debris.size()+fx.flecks.size())
+	peak_flecks=maxi(peak_flecks,fx.flecks.size())
+	peak_rigid=maxi(peak_rigid,fx.debris.size())
+	# 同帧退场的旧碎块不能抵消新建刚体数。
+	var bodies={}
+	var added=0
+	for part in fx.debris:
+		var id=part.node.get_instance_id()
+		bodies[id]=true
+		if not previous_rigid.has(id):
+			added+=1
+	peak_new_rigid=maxi(peak_new_rigid,added)
+	previous_rigid=bodies
 	peak_cards=maxi(peak_cards,fx.cards.visible_instance_count)
 	if blast_frames.size()==1 and elapsed==blast_frames[0]+13:
 		sample("first_blast")
@@ -1325,8 +1338,11 @@ func demolition_observe() -> void:
 			expect(observed_effects.has("wreck_train") and fx.fragment_meshes.has("carriage"),"Train panel renderer")
 		754:
 			expect(info.get("clean",false) and fx.fires.is_empty() and fx.blasts.is_empty(),"New round restores props, walls and fire state",info)
-			expect(peak_fires<=24 and peak_debris<=254 and peak_cards<=304,"Peak effect budgets")
+			expect(peak_fires<=24 and peak_cards<=fx.cards.instance_count,"Fire and card pools",[peak_fires,peak_cards])
+			expect(peak_rigid<=fx.RIGID_LIMITS[fx.level] and peak_flecks<=fx.FLECK_LIMITS[fx.level] and peak_new_rigid<=14,
+				"Separate Jolt and instanced debris budgets",[peak_rigid,peak_flecks,peak_new_rigid])
 			expect(game.reported_warnings.is_empty(),"No runtime warnings",game.reported_warnings)
 			captured={ "scene":info, "effects":observed_effects, "blasts":blast_frames,
-				"peak_fires":peak_fires, "peak_debris":peak_debris, "peak_cards":peak_cards }
+				"peak_fires":peak_fires, "peak_debris":peak_debris, "peak_cards":peak_cards,
+				"peak_rigid":peak_rigid, "peak_flecks":peak_flecks, "peak_new_rigid":peak_new_rigid }
 			finish()

@@ -37,6 +37,8 @@ var sim_time = 0.0
 const FIRE_LIMIT = 24
 const BLAST_LIMIT = 8
 const FLECK_LIMIT = 320
+const RIGID_LIMITS = [52,96,156,232]
+const FLECK_LIMITS = [80,140,220,FLECK_LIMIT]
 enum Plume { RING, CORE, FLAME, SOOT, EMBER }
 const PAL = {
 	"glass":["#93c5cdf1","#c3e4e8aa","#8cc6c3b0","#e6ede6c4"],
@@ -483,7 +485,7 @@ func _submit_shards() -> void:
 			else:
 				continue
 		pending_shards = deferred
-	while flecks.size() > [80,140,220,FLECK_LIMIT][level]:
+	while flecks.size() > FLECK_LIMITS[level]:
 		flecks.pop_front()
 	var counts = {}
 	for part in flecks:
@@ -530,7 +532,7 @@ func _move_flecks(dt: float) -> void:
 			part.life = minf(part.life,3.2)
 
 func _rigid_shard(kind: String, pos: Vector3, vel: Vector3, dimensions: Vector3, life: float, tint_hex: String = "", yaw: float = -99.0, family_hint: String = "") -> void:
-	var limit = [52,96,156,232][level]
+	var limit = RIGID_LIMITS[level]
 	while debris.size() >= limit:
 		var old = debris.pop_front()
 		old.node.queue_free()
