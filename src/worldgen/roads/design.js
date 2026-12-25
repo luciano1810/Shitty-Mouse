@@ -1,8 +1,10 @@
 // 旧城街区边界、道路等级、桥面与街区样式。单位为米。
 const RoadDesign = (() => {
   'use strict';
-  const Y_BASE=.010;
-  const NEW_X = 99, NEW_Y = 94;
+  const Y_BASE=.010,Y_COARSE=.013;
+  const NEW_X=WORLD_W,NEW_Y=WORLD_H;
+  const inOldCity=(x,z)=>x>=0&&z>=0&&x<NEW_X&&z<NEW_Y;
+  const terrainY=(x,z)=>inOldCity(x,z)?0:Y_COARSE;
   const PAINT_LIFT = .003;    // 薄层路漆，不给每条分道线另垫一块高台
   const BANK_LIMIT = .38;     // 与城市规划的实心路堤起点一致
   const ARRIVAL_Y = .032;
@@ -89,5 +91,5 @@ const RoadDesign = (() => {
     const t=TIDE_SITE.terminal;
     return Math.abs(x-t.origin[0])<t.d+12&&Math.abs(z-t.origin[1])<t.d+12;
   }
-  return {Y_BASE,bridgeJoint,protectedApron,ARRIVAL_STREETS, ARRIVAL_Y, BANK_LIMIT, CLASS_ORDER, DECK_T, KIND_STYLE, NEW_X, NEW_Y, PAINT_LIFT, classOf, classStyle, deckMinimum, newClassStats};
+  return {Y_BASE,Y_COARSE,inOldCity,terrainY,bridgeJoint,protectedApron,ARRIVAL_STREETS, ARRIVAL_Y, BANK_LIMIT, CLASS_ORDER, DECK_T, KIND_STYLE, NEW_X, NEW_Y, PAINT_LIFT, classOf, classStyle, deckMinimum, newClassStats};
 })();

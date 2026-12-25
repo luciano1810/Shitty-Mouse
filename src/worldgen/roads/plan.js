@@ -1,6 +1,6 @@
 // Normalise each segment once, keeping the existing ground, ramp and overhead layers.
 function roadPlan(city,stats,surface){
-  const {ARRIVAL_STREETS, ARRIVAL_Y, BANK_LIMIT, CLASS_ORDER, DECK_T, KIND_STYLE, NEW_X, NEW_Y, PAINT_LIFT, classOf, classStyle, deckMinimum, newClassStats} = RoadDesign;
+  const {ARRIVAL_STREETS, ARRIVAL_Y, BANK_LIMIT, CLASS_ORDER, DECK_T, KIND_STYLE, NEW_X, NEW_Y, inOldCity, PAINT_LIFT, classOf, classStyle, deckMinimum, newClassStats} = RoadDesign;
   const {CAR, RESERVED, WALK, footprint, indexFace, rectFace, streetFaces} = surface;
   const {clamp,lerp,num}=CityMath;
   const {COLS,ROWS,districts:districtList,districtGrid}=city;
@@ -133,7 +133,6 @@ function roadPlan(city,stats,surface){
     stats.sidewalkCells=wc;
   }
 
-  function inOldCity(x, z){ return x >= 0 && z >= 0 && x < NEW_X && z < NEW_Y; }
   function normalizeCity(c){
     // 建筑 footprint：人行道不要铺到楼里
     for(const b of c.allBuildings){

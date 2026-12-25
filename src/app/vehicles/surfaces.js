@@ -57,7 +57,7 @@ const VehicleRoad=(()=>{
         if (needSlope && (d2 <= 676 || !isFinite(car._paveY) || ((i + carFrame) & 1) === 0)){
           car._paveX = car.x; car._paveZ = car.z;
           const sample=(x,z)=>tunnelHeight(car,x,z)??CR3.rawPaving(x,z);
-          const mid = sample(car.x,car.z) ?? (car.x >= 0 && car.z >= 0 && car.x < 99 && car.z < 94 ? 0 : .013);
+          const mid = sample(car.x,car.z) ?? RoadDesign.terrainY(car.x,car.z);
           if (d2 > SLOPE_D2){
             car._paveSlope = 0;
             car._paveY = mid + .0015;

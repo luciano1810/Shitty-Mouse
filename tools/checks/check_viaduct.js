@@ -178,7 +178,7 @@
         }else matrix.copy(mesh.matrixWorld);
         for(let i=0;i<pos.count;i++){
           v.fromBufferAttribute(pos,i).applyMatrix4(matrix);
-          gap=Math.min(gap,v.y-(CR3.pavingYAt(v.x,v.z)??0));
+          gap=Math.min(gap,v.y-CITYGAME.groundYAt(v.x*TILE,v.z*TILE));
         }
       }
     }

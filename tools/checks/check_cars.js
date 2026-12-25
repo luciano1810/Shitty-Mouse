@@ -688,14 +688,14 @@
           matrix.premultiply(wheels.matrixWorld);
           v.setFromMatrixPosition(matrix);
           const radius=Math.hypot(...matrix.elements.slice(4,7));
-          const ground=CR3.pavingYAt(v.x,v.z)??0;
+          const ground=CITYGAME.groundYAt(v.x*TILE,v.z*TILE);
           lowest=Math.min(lowest,v.y-radius-ground);
           if(ground<-.45&&wreck.tow?.align===1)crossed++;
         }
         const ramp=truck.getObjectByName('service:ramp'),rampPos=ramp.geometry.attributes.position;
         for(let i=0;i<rampPos.count;i++){
           v.fromBufferAttribute(rampPos,i).applyMatrix4(ramp.matrixWorld);
-          if(v.y<0)rampLow=Math.min(rampLow,v.y-(CR3.pavingYAt(v.x,v.z)??0));
+          if(v.y<0)rampLow=Math.min(rampLow,v.y-CITYGAME.groundYAt(v.x*TILE,v.z*TILE));
         }
         if(!wreck.tow||wreck.towed)continue;
         rideWreck();
@@ -710,7 +710,7 @@
             part.getMatrixAt(0,matrix);
             for(let i=0;i<pos.count;i++){
               v.fromBufferAttribute(pos,i).applyMatrix4(matrix);
-              if(v.y<.05)gap=Math.min(gap,v.y-(CR3.pavingYAt(v.x,v.z)??0));
+              if(v.y<.05)gap=Math.min(gap,v.y-CITYGAME.groundYAt(v.x*TILE,v.z*TILE));
               local.copy(v).applyMatrix4(toBed);
               if(local.z>=-3.51&&local.z<=1.07&&Math.abs(local.x)<=1.07)gap=Math.min(gap,local.y-.713);
               local.copy(v).applyMatrix4(toRamp);

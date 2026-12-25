@@ -1,6 +1,5 @@
 function roadPalette(){
-  const {Y_BASE}=RoadDesign;
-  const Y_COARSE = 0.013;
+  const {Y_BASE,Y_COARSE}=RoadDesign;
   const Y_WALK = 0.14;
   function hexRGB(hex){
     if (Array.isArray(hex)) return hex;

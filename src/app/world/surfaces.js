@@ -14,7 +14,7 @@ function streetGround(px,py,tunnel=false){
   const tread=TIDE_ISLES.ground(x,z);
   if(tread!=null)return Math.max(y??tread,tread);
   if(y!=null)return y;
-  return x>=0&&z>=0&&x<99&&z<94?0:.013;
+  return RoadDesign.terrainY(x,z);
 }
 function playerGround(){
   if(G.inBuilding)return 0;
