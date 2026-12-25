@@ -111,8 +111,6 @@ func label(key: String) -> String:
 func hint(text: String) -> String:
 	if not active:
 		return text
-	if text.begins_with("左键锁定鼠标") or text.begins_with("左键 / 空格") or text.begins_with("空格跳跃") or text.begins_with("左半屏移动"):
-		return "左摇杆移动 · %s 跳跃 · %s 拉屎/蓄满喷射 · %s 冲刺 · %s 任务 · %s 地图"%[label("A"),label("RT"),label("LT"),label("Y"),label("Back")]
 	var s=text.replace("空格 / 左键",label("A")+" / "+label("RT")).replace("轻点屏幕挣脱",label("RT")+" 挣脱")
 	s=s.replace("左键",label("RT")).replace("空格键",label("A")).replace("空格",label("A")).replace("Shift",label("LT"))
 	s=s.replace("点按跟随","L3 跟随").replace("点按返回","L3 返回")

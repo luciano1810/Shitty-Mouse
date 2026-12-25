@@ -19,8 +19,13 @@ function readWorld(){
   const context=vm.createContext({G:{floor:0,inBuilding:false},
     CITY3D:{COLS:99,ROWS:94,roadSpansX:[],roadSpansY:[],allBuildings:[],LEGACY:{x1:98,y1:93},catalog:new (require('../../src/worldgen/buildings/catalog.js'))()},CONTACT3:{}, // Select the actual 3D forecourt, parking and entrance rules.
     clamp:(v,lo,hi)=>Math.min(hi,Math.max(lo,v))});
-  for(const file of ['../../src/core/units.js','../../src/sim/world/grid.js','../../src/app/world/terrain.js','../../src/worldgen/oldtown.js','../../src/worldgen/buildings/special/oldtown/designs.js','../../src/worldgen/buildings/special/oldtown/rooms.js','../../src/worldgen/buildings/special/oldtown/blocks.js','../../src/worldgen/buildings/special/oldtown/stairs.js']){
-    const filename=path.join(__dirname,file);
+  const sources=[
+    'core/units','sim/world/grid','app/world/terrain','sim/world/reachability','worldgen/oldtown',
+    'worldgen/buildings/special/oldtown/designs','worldgen/buildings/special/oldtown/rooms',
+    'worldgen/buildings/special/oldtown/blocks','worldgen/buildings/special/oldtown/stairs'
+  ];
+  for(const file of sources){
+    const filename=path.join(__dirname,'../../src',file+'.js');
     vm.runInContext(fs.readFileSync(filename,'utf8'),context,{filename});
   }
   return vm.runInContext(`(()=>{
