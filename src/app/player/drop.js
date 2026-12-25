@@ -56,7 +56,7 @@ function releasePile(force, escaping=false){
     if(rising)AU.tone(AU.now(),210,740,.14,'sawtooth',.055);
     else AU.tone(AU.now(),440,195,.13,'triangle',.062);
     FX3.spray(rat.x/TILE,rat.y/TILE,rat.ang,rat.jumpY+.16,base.light);
-    const airHits=hitByDrop(poo,dropAt);
+    const airHits=hitByDrop(poo);
     if (airHits > 0){
       const hitFee = bookIncident('airdropHit', null, { source: poo, at: { x: dropAt.x / TILE, z: dropAt.y / TILE } });
       popText(dropAt.x, dropAt.y - 44, '天降正义空投命中！ ' + hitFee, '#ffda52', 28);

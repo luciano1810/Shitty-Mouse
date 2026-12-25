@@ -231,6 +231,30 @@
     CL3.nearCars=nearCars;
     playerSupport();rat.jumpY=0;rat.deck=null;
   }
+  // 同一平面坐标下，桥面空投只命中桥上行人。桥下的行人、猫、脚印不随玩家上桥。
+  prepare();
+  const below=spawnNPC('walker',15,23),above=spawnNPC('walker',15,23);
+  Object.assign(below,{x,y,state:'walk'});
+  Object.assign(above,{x,y,state:'walk',deckY:6});
+  G.npcs=[below,above];
+  const streetCat={x,y,floor:0,stun:0};
+  G.cats=[streetCat];
+  Object.assign(rat,{deck:{y:6},jumpY:.4,jumpVy:1});
+  const hits=()=>G.pursuit.ledger.airdropHit?.count||0;
+  const beforeHit=hits();
+  assert.ok(doPoop(0));
+  const high=G.poops[0];
+  near(high.deckY,6);
+  assert.ok(high.airdrop&&above.state==='slip'&&below.state==='walk'&&!streetCat.stun);
+  assert.ok(npcPoopAt(above,x,y,80)===high&&!npcPoopAt(below,x,y,80));
+  assert.equal(hits(),beforeHit+1);
+  const footprint=Stains.add({...pile(),trail:true,prank:true});
+  assert.equal(footprint.deckY,undefined);
+  assert.strictEqual(npcPoopAt(below,x,y,80),footprint);
+  G.npcs=[below];rat.cd=0;
+  assert.ok(doPoop(0));
+  assert.equal(hits(),beforeHit+1,'桥下只有人和猫，不产生额外空投赔付');
+  G.cats=[];G.npcs=[];rat.deck=null;rat.jumpY=rat.jumpVy=0;
   // 轨道积污按线路时钟清除。
   BAYTRACK.build({root:new THREE.Group(),cube:new THREE.BoxGeometry(),body:new THREE.MeshBasicMaterial(),
     luminous:new THREE.MeshBasicMaterial()},[]);

@@ -1,6 +1,6 @@
 function passageViewpoint(space,passage,landing){
   const {floorAt,floorLabel}=passage;
-  const {byLift,canChoose}=landing;
+  const {byLift}=landing;
   // 航站楼另有到达层楼梯。在入口选定梯段，转弯时保持原路径。
   function flightAt(plan,x,z){
     if(space.climb)return space.climb.s;
@@ -23,16 +23,12 @@ function passageViewpoint(space,passage,landing){
         return '半层平台 · 横穿平台，沿另一侧折返';
       return (space.climb.to>level?'上楼':'下楼')+' · '+floorLabel(level)+' → '+floorLabel(space.climb.to);
     }
-    if(s && z>s.front-.04 && z<s.front+.94 && Math.abs(x-s.x)<s.half+.15){
-      if(s.arrivals)return level?'到达旅客 · 右侧下楼到行李提取厅':'到达单向出口 · 出发请走公共大厅';
-      const up=level<plan.storeys-1;
-      return '楼梯 · '+(up?'左侧上楼':'')+(up && level?'，':'')+(level?'右侧下楼':'');
-    }
+    if(s?.arrivals && z>s.front-.04 && z<s.front+.94 && Math.abs(x-s.x)<s.half+.15)
+      return level?'到达旅客 · 右侧下楼到行李提取厅':'到达单向出口 · 出发请走公共大厅';
     const g=plan.lift;
     if(g && (byLift() || Math.abs(x-g.x)<g.inner && z>g.rear && z<g.front)){
       if(space.lift?.phase==='calling')return '已呼梯 · 电梯在 '+floorLabel(space.elevatorRig.level);
       if(space.lift?.phase==='opening')return '电梯开门中';
-      if(space.lift?.phase==='open' && !canChoose())return '走进轿厢后按 E 选层';
     }
     return '';
   }

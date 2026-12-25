@@ -56,7 +56,7 @@ function slideChain(c){
 
 function checkCatChain(poo){
   for(const c of G.cats){
-    if (c.floor !== G.floor) continue;
+    if (!sameWalkLayer(c,poo)) continue;
     if (!c.dead && c.slipClaimUntil>G.t && (c.slideT>0 || c.stun>0.1) &&
         dist(c.x,c.y,poo.x,poo.y)<56 && lineOfSight(poo.x,poo.y,c.x,c.y)){
       G.chain++; G.chainT = 3.2;

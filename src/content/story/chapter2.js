@@ -1,7 +1,7 @@
 function createChapter2Arcade(services){
   'use strict';
-  const {C3,CITYGAME,ScriptedTraffic,Casebook,EventNPCs,Claims,R3,StoryKit,StoryRoutes,TideStory,TideWorldSystems,UI3,WorldManager,npcMakeCrowd}=services;
-  const {spawnStreet:spawnUnified,disposeGroup,clearOwner,hasPoopNear}=StoryKit;
+  const {C3,CITYGAME,Stains,ScriptedTraffic,Casebook,EventNPCs,Claims,R3,StoryKit,StoryRoutes,TideStory,TideWorldSystems,UI3,WorldManager,npcMakeCrowd}=services;
+  const {spawnStreet:spawnUnified,disposeGroup,clearOwner,goalDrop,hasPoopNear}=StoryKit;
   const T=TILE;
   const PI=Math.PI;
 
@@ -29,7 +29,7 @@ function createChapter2Arcade(services){
 
   // 2-2 山海茶铺「紧急辟谣直播间」
   let teaRoot=null,teaBoard=null,teaLed=null,teaBuilt=false,teaDone=false,teaDoneAt=-99;
-  let teaTableKicked=false,teaAirdropKO=false,teaPoopCount=0,teaRefillT=0,teaNextBark=0;
+  let teaTableKicked=false,teaSoiled=false,teaRefillT=0,teaNextBark=0;
   let teaVictims=new Set();
   let prAgent=null,teaCrowd=[];
 
@@ -103,8 +103,8 @@ function createChapter2Arcade(services){
     teaDoneAt=cinDoneAt=-99;
     vanOldPoops=new Set();
     cinemaHeard=false;
-    teaTableKicked=teaAirdropKO=false;
-    teaPoopCount=0;teaRefillT=0;teaNextBark=0;
+    teaTableKicked=teaSoiled=false;
+    teaRefillT=0;teaNextBark=0;
     teaVictims=new Set();
   }
 
@@ -197,7 +197,7 @@ function createChapter2Arcade(services){
       teaVictims.add(prAgent);
     }
     spawnTeaFreeFoods();
-    if(teaVictims.size>=3||teaPoopCount>=1){
+    if(teaVictims.size>=3||teaSoiled){
       completeTeaLivestream('booth');
     }else {
       UI3.toast('掀翻了直播台！顺手吃口榴莲/香蕉往人群里拉一坨，彻底搞崩直播间！','good',3.4);
@@ -265,40 +265,30 @@ function createChapter2Arcade(services){
     }
 
     const tx=TEA.x*T,tz=TEA.z*T;
-    // 1. 扫描玩家在直播广场拉的屎（尤其是空中空投直接砸主播/直播台！）
-    if(Array.isArray(G.poops)){
-      let count=0;
-      for(const p of G.poops){
-        if(!p||!p.fromRat||p.floor)continue;
-        const d=Math.hypot(p.x-tx,p.y-tz);
-        if(d<6.5*T)count++;
-        if(p.airdrop&&d<3.4*T){
-          teaAirdropKO=true;
-        }
-      }
-      teaPoopCount=Math.max(teaPoopCount,count);
+    let airdrop=false;
+    for(const p of G.poops){
+      if(!goalDrop(p))continue;
+      const d=Math.hypot(p.x-tx,p.y-tz);
+      if(d<6.5*T)teaSoiled=true;
+      if(p.airdrop&&d<3.4*T)airdrop=true;
     }
-    // 2. 统计真实受影响社死的围观群众/主播/组长（滑倒 / 榴莲熏晕 / 埋屎）；若有屎落在脚边，松开定岗让他们惊慌四散踩屎打滑！
-    if(Array.isArray(G.npcs)){
-      for(const n of G.npcs){
-        if(!n||n.dead||n.floor)continue;
-        if(Math.hypot(n.x-tx,n.y-tz)>11.5*T)continue;
-        if(n.post&&n.post._ch2&&Array.isArray(G.poops)&&G.poops.some(p=>p&&p.fromRat&&!p.floor&&Math.hypot(p.x-n.x,p.y-n.y)<2.6*T)){
-          n.post=null;
-        }
-        const victim=n.state==='slip'||n.state==='downed'||n.state==='poopBuried'||(n.stinkUntil&&n.stinkUntil>now);
-        if(victim&&!teaVictims.has(n)){
-          teaVictims.add(n);
-          n.flash=1;
-          if(!n.bubble||n.bubble.life<0.6){
-            n.bubble={txt:n.stinkUntil>now?'呕——谁放的榴莲味毒气弹！！直播间要炸了！！':'啊我踩屎滑倒了！！别拍我！！',life:2.8,max:2.8};
-          }
+    // 统计真实受影响的围观群众和主播。
+    for(const n of G.npcs){
+      if(n.dead||n.floor||n.deckY!=null||n.rail)continue;
+      if(Math.hypot(n.x-tx,n.y-tz)>11.5*T)continue;
+      if(n.post?._ch2&&hasPoopNear(n.x/T,n.y/T,2.6))n.post=null;
+      const victim=n.state==='slip'||n.state==='downed'||n.state==='poopBuried'||(n.stinkUntil&&n.stinkUntil>now);
+      if(victim&&!teaVictims.has(n)){
+        teaVictims.add(n);
+        n.flash=1;
+        if(!n.bubble||n.bubble.life<0.6){
+          n.bubble={txt:n.stinkUntil>now?'呕——谁放的榴莲味毒气弹！！直播间要炸了！！':'啊我踩屎滑倒了！！别拍我！！',life:2.8,max:2.8};
         }
       }
     }
-    if(teaAirdropKO){
+    if(airdrop){
       completeTeaLivestream('airdrop');
-    }else if(teaVictims.size>=3||(teaTableKicked&&teaPoopCount>=1)){
+    }else if(teaVictims.size>=3||(teaTableKicked&&teaSoiled)){
       completeTeaLivestream('domino');
     }
   }
@@ -370,7 +360,8 @@ function createChapter2Arcade(services){
 
     // 若是按 E 贴车塞屎，顺手在车轮下留下一坨真实屎！
     if(mode==='sabotage'){
-      G.poops.push({x:van.x,y:van.y,size:20,type:'banana',slipLife:18,fresh:1,fromRat:true,floor:0,seed:Math.random()*6.28});
+      Stains.add({x:van.x,y:van.y,r:26,type:'banana',slipLife:18,runny:0,smear:0,
+        fromRat:true,floor:0,seed:Math.random()*TAU});
     }
 
     {
@@ -493,18 +484,16 @@ function createChapter2Arcade(services){
       dropBreadcrumb(van.x-Math.cos(van.ang)*1.8*T,van.y-Math.sin(van.ang)*1.8*T,0xfff6dc);
     }
     // 检测车轮踩中玩家新设的车道屎陷阱 / 空中空投砸中挡风玻璃！
-    if(Array.isArray(G.poops)){
-      for(const p of G.poops){
-        if(!p||!p.fromRat||p.floor||vanOldPoops.has(p))continue;
-        const d=Math.hypot(p.x-van.x,p.y-van.y);
-        if(p.airdrop&&d<2.8*T){
-          wreckVan('airdrop');
-          break;
-        }
-        if(d<2.15*T&&(p.slipLife>0||p.fresh>0)){
-          wreckVan('poop');
-          break;
-        }
+    for(const p of G.poops){
+      if(!goalDrop(p)||vanOldPoops.has(p))continue;
+      const d=Math.hypot(p.x-van.x,p.y-van.y);
+      if(p.airdrop&&d<2.8*T){
+        wreckVan('airdrop');
+        break;
+      }
+      if(d<2.15*T&&(p.slipLife>0||p.fresh>0)){
+        wreckVan('poop');
+        break;
       }
     }
     if(!van.crashed)vanView.drive(now,van.wheelRoll,van.steer);

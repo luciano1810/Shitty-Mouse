@@ -98,16 +98,16 @@ function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldH
     const inHouseNow=inOldHouse(rat.x,rat.y,G.floor||0);
     if(os&&!os.plazaKnocked&&!(c2&&c2.stage>=1)&&s.chapter<=1){
       ch=1;
-      const tut=os.tutDone||{};
+      const home=os.home;
       if(inHouseNow&&!os.knocked&&!os.fleeActive){
         arcTitle='第 1 章 · 七年零鼠患';
-        if(!tut.poop){
+        if(!home.poop){
           story='客厅电视正循环播报潮湾保险的专题广告：「连续七年零鼠患，市民放心敞开放果盘」。你正蹲在客厅地毯上盯着电视屏幕，肚子里的料已经攒满了。';
           add('ch1_home_poop','在客厅地毯上留下第一坨','按左键拉屎（长按蓄力可以拉出大坨）',HX(19.5),HY(11.6),0.8,'客厅地毯');
-        }else if(!tut.ownerStormed&&!tut.ownerInRoom){
+        }else if(!home.ownerStormed&&!home.ownerInRoom){
           story='客厅地毯上已经留下了一坨醒目的「纪念品」，电视里却仍在吹嘘「连续七年零鼠患」。旁边茶几果盘上摆着水果，扫地机器人也在客厅里晃悠。';
           add('ch1_home_eat','偷吃茶几果盘补料（或逗扫地机）','靠近茶几果盘按 E 补料，把客厅动静再闹大一点',HX(19.5),HY(10.6),0.9,'茶几果盘');
-        }else if(!tut.ownerInRoom){
+        }else if(!home.ownerInRoom){
           story='客厅里的气味和动静已经飘进了里屋，老宅房东正皱着眉头朝客厅走来查看！趁他还没堵住客厅，先往南门溜出去。';
           add('ch1_home_exit','趁房东走来前溜出南门','朝客厅南侧房门方向移动，先离开屋子',HX(20.0),HY(15.2),1.2,'老宅南门');
         }else{
@@ -116,9 +116,9 @@ function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldH
         }
       }else if(!os.knocked&&!os.fleeActive){
         arcTitle='第 1 章 · 街对面的「零鼠患」摊';
-        story=tut.ownerInRoom
+        story=home.ownerInRoom
           ?'你刚甩开抄着扫把的老宅房东冲出南门，抬头就看见街对面摆着潮湾保险的「连续七年零鼠患」地推摊，推销员正拿喇叭向街坊兜售防鼠险。'
-          :tut.poop
+          :home.poop
             ?'你在老宅客厅地毯留下一坨后溜出了南门，街对面正好摆着潮湾保险的「连续七年零鼠患」地推摊，推销员还在跟街坊吹牛。'
             :'你溜出老宅南门来到老街上，街对面正摆着潮湾保险的「连续七年零鼠患」地推摊，推销员拿着喇叭向街坊兜售防鼠险。';
         add('ch1_booth','扑翻老街「零鼠患」地推摊','靠近街对面地推摊按 E 扑翻，或空格+左键空中空投砸翻立牌',os.BOOTH.x,os.BOOTH.z,2.0,'零鼠患地推摊');

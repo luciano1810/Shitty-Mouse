@@ -1,3 +1,13 @@
+// 普通地面和桥面即便投影重合也不能互相踩到。车厢、站台和升降设备由轨交核对各自空间。
+function sameWalkLayer(a,b,tolerance=.46){
+  if(a.floor!==b.floor || a.rail || b.rail)return false;
+  return a.deckY==null ? b.deckY==null : b.deckY!=null && Math.abs(a.deckY-b.deckY)<=tolerance;
+}
+
+function stainOnLayer(n,p,tolerance){
+  return !p.debris && !p.expired && sameWalkLayer(n,p,tolerance);
+}
+
 function stainContact(contact,sameSpace,onShoe){
   const HUMAN_SLIP_CHANCE = 0.60;
 
@@ -17,12 +27,7 @@ function stainContact(contact,sameSpace,onShoe){
     let next=null;
     for(const p of piles){
       if (p.debris || p.expired) continue;
-      if(n.rail){
-        if(!sameSpace(n,p))continue;
-      }else{
-        if(p.floor!==n.floor||p.rail)continue;
-        if(n.deckY==null ? p.deckY!=null : p.deckY==null||Math.abs(p.deckY-n.deckY)>.46)continue;
-      }
+      if(n.rail ? !sameSpace(n,p) : !sameWalkLayer(n,p))continue;
       if (!contact(p,n,6,!n.rail&&n.deckY==null)) continue;
       const key=p.trailGroup??p;
       here.add(key);
@@ -42,14 +47,18 @@ function stainContact(contact,sameSpace,onShoe){
   return {stepOnPoop, humanSlipRadius};
 }
 
-function splashActors(poo,dropAt,police,onSlide){
+function splashActors(poo,police,onSlide){
   let airHits = 0;
   const splashR = TILE * 2.4;
-  const targets = [...new Set([...G.npcs, ...G.owners, ...(G.pursuit?.map === MAP[G.floor] ? (G.pursuit.units || []) : []), ...police])];
+  const units=G.pursuit?.map===MAP[poo.floor]?G.pursuit.units:[];
+  const targets=new Set([...G.npcs,...G.owners,...units,...police]);
+  function hit(actor){
+    return !actor.dead && !actor.vehicleSeat && sameWalkLayer(actor,poo) &&
+      dist(actor.x,actor.y,poo.x,poo.y)<=splashR;
+  }
   for (const n of targets){
-    if (!n || n.dead || n.floor !== G.floor || n.rail || n.altitude || n.role === 'tank') continue;
-    if (dist(n.x, n.y, dropAt.x, dropAt.y) > splashR) continue;
-    const a = Math.atan2(n.y - dropAt.y, n.x - dropAt.x);
+    if (n.altitude || n.role==='tank' || !hit(n))continue;
+    const a = Math.atan2(n.y - poo.y, n.x - poo.x);
     beginHumanSlip(n,2,Math.cos(a)*280,Math.sin(a)*280);
     n.path=[];
     n.ratIncidentUntil = G.t + 2.2;
@@ -59,10 +68,9 @@ function splashActors(poo,dropAt,police,onSlide){
     onSlide(n,poo);
     airHits++;
   }
-  for (const c of G.cats || []){
-    if (!c || c.dead || c.floor !== G.floor) continue;
-    if (dist(c.x, c.y, dropAt.x, dropAt.y) > splashR) continue;
-    const a = Math.atan2(c.y - dropAt.y, c.x - dropAt.x);
+  for (const c of G.cats){
+    if (!hit(c))continue;
+    const a = Math.atan2(c.y - poo.y, c.x - poo.x);
     beginCatSlide(c,.65,a,330);
     c.stun = 1.5; c.ratIncidentUntil = G.t + 1.2;
     onSlide(c,poo);

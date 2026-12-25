@@ -39,7 +39,7 @@ function catSlides(contact,slipCat){
   function chain(c){
     if(c.slideHits>=4)return null;
     for(const p of G.poops){
-      if (p.floor !== G.floor || p.debris || p.deckY!=null || p.grip<=0) continue;
+      if (!stainOnLayer(c,p) || p.grip<=0) continue;
       if (p.cool && p.cool[c.idx] > G.t) continue;
       if (c.slideGroups?.has(p.trailGroup)||!contact(p,c,9))continue;
       if(p.trailGroup!=null)c.slideGroups?.add(p.trailGroup);

@@ -107,37 +107,25 @@ function npcPoopKO(n, p){
 function npcAvoidPoop(n,dt){
   if(!n || n.dead || n.burning || n.onFire || n.launched || n.jetLift || n.rail)return false;
   if(isCleaningPoop(n) || (n.airportStaff && n.intercept))return false;
-  const hasPoops = !!(G.poops && G.poops.length);
-  if(!hasPoops && !_stinkyNpcs.length)return false;
+  if(!G.poops.length && !_stinkyNpcs.length)return false;
   const isDrunk=!!(n.persona?.stagger || n.kind==='drunk');
   let rx=0,ry=0,closest=null,minD=Infinity,fromStinkyPeer=false;
-  if(hasPoops)for(let i=0;i<G.poops.length;i++){
-    const p=G.poops[i];
-    if(p.floor!==n.floor || p.debris || p.expired || p.rail)continue;
-    if(n.deckY==null ? p.deckY!=null : p.deckY==null || Math.abs(p.deckY-n.deckY)>.46)continue;
-    // 缩短绕屎半径（且不对榴莲提前远距离绕行，方便路人走进毒气圈触发喜剧踩踏）
-    const avoidR=isDrunk?48:(p.type==='durian'?54:68);
-    const dx=n.x-p.x,dy=n.y-p.y;
-    if(Math.abs(dx)>=avoidR || Math.abs(dy)>=avoidR)continue;
+  function repel(source,radius,peer){
+    const dx=n.x-source.x,dy=n.y-source.y;
+    if(Math.abs(dx)>=radius || Math.abs(dy)>=radius)return;
     const d=Math.hypot(dx,dy);
-    if(d>=avoidR || !lineOfSight(n.x,n.y,p.x,p.y))continue;
-    const w=1/Math.max(14,d);
+    if(d>=radius || !lineOfSight(n.x,n.y,source.x,source.y))return;
+    const w=1/Math.max(peer?16:14,d);
     if(d>1){rx+=(dx/d)*w;ry+=(dy/d)*w;}
     else{const a=n.ang+Math.PI;rx+=Math.cos(a)*w;ry+=Math.sin(a)*w;}
-    if(d<minD){minD=d;closest=p;}
+    if(d<minD){minD=d;closest=source;fromStinkyPeer=peer;}
   }
-  // 满身是屎狂奔的社死路人也构成移动臭源，周围路人会捂鼻退避吐槽。
-  for(let i=0;i<_stinkyNpcs.length;i++){
-    const o=_stinkyNpcs[i];
-    if(o===n || o.dead || o.floor!==n.floor || !((o.poopCoat||0)>=0.7 && (o.poopShameUntil||0)>G.t))continue;
-    const dx=n.x-o.x,dy=n.y-o.y;
-    if(Math.abs(dx)>=115 || Math.abs(dy)>=115)continue;
-    const d=Math.hypot(dx,dy);
-    if(d>=115 || !lineOfSight(n.x,n.y,o.x,o.y))continue;
-    const w=1/Math.max(16,d);
-    if(d>1){rx+=(dx/d)*w;ry+=(dy/d)*w;}
-    else{const a=n.ang+Math.PI;rx+=Math.cos(a)*w;ry+=Math.sin(a)*w;}
-    if(d<minD){minD=d;closest=o;fromStinkyPeer=true;}
+  // 醉汉反应慢，榴莲不提前远距离绕行。移动臭源只影响同一层的路人。
+  for(const p of G.poops){
+    if(stainOnLayer(n,p))repel(p,isDrunk?48:p.type==='durian'?54:68,false);
+  }
+  for(const o of _stinkyNpcs){
+    if(o!==n && !o.dead && sameWalkLayer(n,o) && o.poopCoat>=.7 && o.poopShameUntil>G.t)repel(o,115,true);
   }
   if(!closest)return false;
   // 醉汉反应慢半拍且摇晃，保留喜剧滑倒空间

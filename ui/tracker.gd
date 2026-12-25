@@ -406,27 +406,21 @@ func interaction(h: Dictionary) -> void:
 	var mid=hud_size.x/2
 	var foot=hud_size.y-62.
 	var max_bar_w=maxf(420.,hud_size.x-500.)
-	# 底部居中只留 1 条清晰大号提示栏（临时反馈优先，消失后无缝接回情境玩法提示，绝不上下叠两条黑框）
-	if data.note:
-		var msg=control_hint(data.note[0])
-		var pt: int=24
+	# 操作结果和警告优先，随后再显示当前目标。两者共用底部一行。
+	if data.note or (h.prompt and not h["catch"]):
+		var msg=control_hint(data.note[0] if data.note else h.prompt)
+		var pt=24
 		while pt>19 and tw(msg,pt,2)+68.>max_bar_w:
 			pt-=1
 		var width=minf(tw(msg,pt,2)+68.,max_bar_w)
 		var row=Rect2(mid-width*.5,foot-31.,width,62.)
-		var tone=GOLD if data.note[1] in ["warn","bad"] else MINT if data.note[1]=="good" else TEXT
-		box(row,HUD,8,Color(tone,.35),1.5,true)
+		var tone=TEXT
+		var border=Color(GOLD,.58)
+		if data.note:
+			tone=GOLD if data.note[1] in ["warn","bad"] else MINT if data.note[1]=="good" else TEXT
+			border=Color(tone,.35)
+		box(row,HUD,8,border,1.5,true)
 		center(msg,row,pt,tone,2)
-		foot-=74.
-	elif h.prompt and not h["catch"]:
-		var hint=control_hint(h.prompt)
-		var pt: int=24
-		while pt>19 and tw(hint,pt,2)+68.>max_bar_w:
-			pt-=1
-		var w=minf(tw(hint,pt,2)+68.,max_bar_w)
-		var r=Rect2(mid-w*.5,foot-31.,w,62.)
-		box(r,HUD,8,Color(GOLD,.58),1.5,true)
-		center(hint,r,pt,TEXT,2)
 		foot-=74.
 	if h["catch"]:
 		var bar=Rect2(mid-265,hud_size.y*.68,530,118)

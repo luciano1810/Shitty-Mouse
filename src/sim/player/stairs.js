@@ -8,14 +8,6 @@ function stairMotion({shape,local,point},world){
   function hint(){
     const a=rat.stairway;
     if(a)return a.s.mall?(a.u>=a.s.run?'商场夹层 · 沿原路下楼':'扶梯 · 通往商场夹层'):'木梯 · 一楼与阁楼';
-    if(G.inBuilding || rat.deck || world.railActive())return '';
-    for(const s of routes){
-      if(s.o.broken || s.mall && G.floor)continue;
-      const {u,v}=local(s,rat.x/TILE,rat.y/TILE);
-      const d=G.floor?u-s.run:-u;
-      if(d>-.018 && d<.91 && Math.abs(v)<s.side+.13)
-        return s.mall?'走上扶梯 · 通往夹层':G.floor?'沿木梯走下一楼':'沿木梯走上阁楼';
-    }
     return '';
   }
   function exit(a,to){

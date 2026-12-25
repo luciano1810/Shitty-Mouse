@@ -64,6 +64,12 @@
     const first=OpeningScene,market=Chapter2Arcade,cbd=Chapter3CBD,metro=Chapter45MirrorMetro;
     const cape=Chapter78PortCape,finale=Chapter910SailFinale;
     yield* chapter(1);
+    yield* waitFor(()=>G.t>=1.2,'first morning at home');
+    check(!StoryKit.prompt()&&TideStory.questList().some(q=>q.id==='ch1_home_poop'),'quiet home and first journal goal');
+    yield 'home';
+    check(doPoop(0),'carpet drop');
+    yield* waitFor(()=>first.home.ownerStormed||first.home.ownerInRoom,'landlord response');
+    check(TideStory.questList().some(q=>q.id==='ch1_home_exit'),'journal follows the landlord');
     yield* street('openingBooth',first.BOOTH);
     yield* street('openingPlaza',first.EAST_PLAZA);
     yield* chapter(2);

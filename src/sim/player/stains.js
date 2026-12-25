@@ -77,23 +77,17 @@ function createStains({puddleAt,grade,daylight}){
     p.bonusGrip=p.grip-baseGrip;
     return p;
   }
-  /* 车道上的屎单独记一层标识：车只认落在路上的 */
-  function markRoadPoop(p){
-    if(p.onSupport){p.onRoad=false;return p;}
-    if(rat.deck && Math.hypot(rat.x-p.x,rat.y-p.y)<TILE)p.deckY=rat.deck.y;
-    if(rat.bayTunnel&&p.fromRat&&p.deckY==null)p.deckY=grade(p.x/TILE,p.y/TILE);
-    p.onRoad = !rat.deck?.roof && (p.floor === 0) && (p.deckY!=null || isRoadPoint(p.x, p.y));
-    if(rat.siteY>.31 && Math.hypot(rat.x-p.x,rat.y-p.y)<TILE)p.deckY=rat.siteY;
-    // 落在路上：给它一个初始打滑概率（越稀越滑）
-    if (p.onRoad && p.slipChance === undefined && !p.debris){
-      p.slipChance = initialCarSlipChance(p);
-    }
-    return p;
-  }
-
-  function add(p){
+  // 只有从玩家身上直接落下的污迹继承脚下高度。路人的脚印和街头道具可能正好在桥下。
+  function add(p,source){
     if(!p.debris){
-      markRoadPoop(p);
+      if(p.onSupport)p.onRoad=false;
+      else{
+        if(source?.deck)p.deckY=source.deck.y;
+        else if(source?.bayTunnel)p.deckY=grade(p.x/TILE,p.y/TILE);
+        p.onRoad = !source?.deck?.roof && p.floor===0 && (p.deckY!=null || isRoadPoint(p.x,p.y));
+        if(source?.siteY>.31)p.deckY=source.siteY;
+        if(p.onRoad)p.slipChance??=initialCarSlipChance(p);
+      }
       prepare(p);
     }
     G.poops.push(p);
@@ -140,7 +134,7 @@ function createStains({puddleAt,grade,daylight}){
   return {prepare,add,contact,age,park,resume,tick,reset,duration};
 }
 
-function updateMess(dt){
+function updateMess(){
   // 按实际铺开的面积算，稀的占得更大
   let area = 0;
   for (const p of G.poops){

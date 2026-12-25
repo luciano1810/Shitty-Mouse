@@ -10,8 +10,7 @@ function poopCoverDowned(p, isSpray){
   for(const o of G.owners||[])targets.push({a:o,owner:true});
   for(const u of PATROL3.policeList())targets.push({a:u,owner:false});
   for(const {a,owner} of targets){
-    if(!a || a.dead || a.burning || a.onFire || a.launched || a.jetLift || a.rail)continue;
-    if(a.floor!==p.floor)continue;
+    if(!a || a.dead || a.burning || a.onFire || a.launched || a.jetLift || !sameWalkLayer(a,p))continue;
     if(a.state!=='slip' && a.state!=='downed' && a.state!=='poopBuried' && a.state!=='poopFaint')continue;
     // 仰躺时头部位于脚底锚点沿 -ang 方向约 44px 处，同时判定躯干与头部。
     const sc=a.look?.scale||1;
@@ -97,7 +96,7 @@ function poopLandedAtFeet(p, skip){
   for(const n of G.npcs||[]){
     if(!n || n===skip || n.dead || n.burning || n.onFire || n.launched || n.jetLift) continue;
     if(n.state==='slip' || n.state==='downed' || n.state==='poopBuried' || n.state==='poopFaint') continue;
-    if(n.rail || n.deckY!=null || n.floor!==p.floor) continue;
+    if(!sameWalkLayer(n,p))continue;
     const d=Math.hypot(n.x-p.x,n.y-p.y);
     const feet=atFeet(n);
     if(!feet && (d>nearR || !lineOfSight(p.x,p.y,n.x,n.y))) continue;
@@ -112,11 +111,7 @@ function poopLandedAtFeet(p, skip){
     else if(readyGross)npcSay(n,'gross',true);
     if(!feet){
       // 1～3 格内拉屎：立刻打断站桩/聊天/围观并给一个向外的初速度，不等下一帧慢热。
-      if(n.meeting)npcEndMeeting(n);
-      if(['notice','curious','watch'].includes(n.state)){
-        n.state='walk';n.t=0;n.watchPt=n.watchSource=null;n.cameraman=false;
-      }
-      n.restT=0;n.activity=null;n.path=[];n.pathT=0;
+      npcLeaveActivity(n);
       if(!n.seatMix && d>1 && n.state==='walk'){
         const ux=(n.x-p.x)/d,uy=(n.y-p.y)/d;
         if(npcPassable(n.x+ux*20,n.y+uy*20,11)){
@@ -139,8 +134,8 @@ function poopLandedAtFeet(p, skip){
   }
 }
 
-function hitByDrop(poo,dropAt){
-  return splashActors(poo,dropAt,PATROL3.policeList(),(actor,p)=>{
+function hitByDrop(poo){
+  return splashActors(poo,PATROL3.policeList(),(actor,p)=>{
     Evidence.attach(actor,p);
     Mischief.beginSlide(actor,p);
   });

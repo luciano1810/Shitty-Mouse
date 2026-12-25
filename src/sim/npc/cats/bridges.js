@@ -80,7 +80,7 @@ function bridgeCats(territory,station,query,models){
 
   function slip(c,z){
     for(const p of G.poops){
-      if(p.deckY==null || Math.abs(c.deckY-p.deckY)>.35 || p.debris || p.grip<=0)continue;
+      if(!stainOnLayer(c,p,.35) || p.grip<=0)continue;
       if(!query.contact(p,c,9,false))continue;
       if(p.cool?.[c.idx]>G.t)continue;
       query.slide(c,p,c.ang);

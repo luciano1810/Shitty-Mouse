@@ -13,7 +13,7 @@ const OpeningScene=createOpeningScene({
 StoryKit.register(OpeningScene,{kinds:['openingBooth', 'openingPlaza'],priority:1,marker:false});
 
 const Chapter2Arcade=createChapter2Arcade({
-  ...stageServices,ScriptedTraffic,Casebook,EventNPCs,TideWorldSystems,WorldManager,npcMakeCrowd
+  ...stageServices,Stains,ScriptedTraffic,Casebook,EventNPCs,TideWorldSystems,WorldManager,npcMakeCrowd
 });
 StoryKit.register(Chapter2Arcade,{kinds:['ch2Tea', 'ch2Van', 'ch2Cinema'],priority:2});
 

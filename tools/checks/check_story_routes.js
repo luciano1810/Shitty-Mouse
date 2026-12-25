@@ -158,9 +158,15 @@
   function launchTour(){
     TideStory.state.chapter=2;
     arcade.startFromEastPlaza(null);
-    const drop={fromRat:true,floor:0,fresh:1};
-    G.poops.push({...drop,x:148*TILE,y:21.5*TILE},
-      {...drop,airdrop:true,x:arcade.TEA.x*TILE,y:arcade.TEA.z*TILE});
+    const drop={fromRat:true,floor:0,r:20,runny:0,type:'normal',smear:0};
+    const atTea={...drop,x:arcade.TEA.x*TILE,y:arcade.TEA.z*TILE};
+    Stains.add({...drop,x:148*TILE,y:21.5*TILE});
+    Stains.add({...atTea,airdrop:true,deckY:6});
+    Stains.add({...atTea,trail:true});
+    arcade.update(.016);
+    assert.ok(arcade.stage===2&&!StoryKit.hasPoopNear(arcade.TEA.x,arcade.TEA.z,3.4),
+      '上层空投和附属拖痕不能直接完成街面主线');
+    Stains.add({...atTea,airdrop:true});
     arcade.update(.016);
     assert.equal(arcade.stage,3);
     return arcade.van;
@@ -179,6 +185,10 @@
   const initial=G.pursuit.ledger.satire.amount;
   const sabotage=arcade.offer();
   assert.ok(arcade.use(sabotage)&&!arcade.use(sabotage));
+  const trap=G.poops.at(-1);
+  updateMess();
+  assert.ok(trap.type==='banana'&&trap.grip>0&&trap.stainSurface&&Number.isFinite(G.mess),
+    '车轮下的陷阱可踩踏并参与本局环境脏污计算');
   for(let i=0;i<25;i++)arcade.update(.05);
   assert.ok(arcade.stage===4&&van.responding&&van.rest.roll>1&&speaker.deckY==null);
   assert.equal(G.pursuit.ledger.satire.amount-initial,11800);

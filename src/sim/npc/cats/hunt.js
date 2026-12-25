@@ -249,7 +249,7 @@ function catHunt(territory,query){
     }
     if (!alarm && c.state === 'patrol' && G.poops && G.poops.length){
       for (const p of G.poops){
-        if (p.floor !== c.floor || p.debris || p.expired || p.rail || p.deckY != null) continue;
+        if (!stainOnLayer(c,p)) continue;
         const pdx = c.x - p.x, pdy = c.y - p.y, pd = Math.hypot(pdx, pdy);
         if (pd >= 52 || !lineOfSight(c.x, c.y, p.x, p.y)) continue;
         const pl = pd > 1 ? pd : 1;
@@ -287,7 +287,7 @@ function catHunt(territory,query){
     if (c.slideT <= 0){
       for (let i=0;i<G.poops.length;i++){
         const p = G.poops[i];
-        if (p.floor !== G.floor || p.debris || p.deckY!=null || p.grip<=0) continue;
+        if (!stainOnLayer(c,p) || p.grip<=0) continue;
         if (c.slipCd > 0) break;                  // 猫刚滑过，短时间内不会再被同一类东西带倒
         if (p.cool && p.cool[c.idx] > G.t) continue;
 

@@ -133,9 +133,14 @@ const StoryKit = (()=>{
     }
     room.state={...site,level:0,baseY,mainX:cx/TILE,mainZ:cy/TILE};
   }
+  // 拖痕和鞋印可以让人滑倒，但一次喷射只有主落点直接推进任务。
+  function goalDrop(p){
+    if(!p.fromRat||p.trail||p.gone||p.expired||p.rail||p.floor!==G.floor)return false;
+    return p.deckY==null || !!(p.onSupport&&G.inBuilding);
+  }
   function hasPoopNear(x,z,radius){
-    return G.poops.some(p=>p&&!p.gone&&p.fromRat&&Math.hypot(p.x/TILE-x,p.y/TILE-z)<=radius);
+    return G.poops.some(p=>goalDrop(p)&&Math.hypot(p.x/TILE-x,p.y/TILE-z)<=radius);
   }
   return {register,reset,update,prompt,activeMarker,spawnUnified,spawnStreet,clearOwner,
-    disposeGroup:StoryProps.dispose,outdoor,indoor,lobby,hasPoopNear};
+    disposeGroup:StoryProps.dispose,outdoor,indoor,lobby,goalDrop,hasPoopNear};
 })();

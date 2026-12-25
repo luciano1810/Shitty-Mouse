@@ -44,4 +44,3 @@ function sourceBox(src){
     x1:(o.x+(o.w||1))*TILE,y1:(o.y+(o.h||1))*TILE
   };
 }
-

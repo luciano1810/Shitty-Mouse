@@ -10,7 +10,6 @@ const {nearestThreatOwner,ownerAlertFromWitness,ownerPoopKO,ownerSeesRat,ownerSl
   wake(o){
     Assignments.tick('wake',1);
     TideStory.onAction('ownerWake',o.x,o.y,o.floor||0,{wokeOwner:true});
-    if(o.houseLabel==='你自己的窝')OpeningScene.onPlayerEvent('ownerWake');
     sfx.ownerWake();
   },
   beginSlip:(o,p)=>Antics.humanSlip(o,p),

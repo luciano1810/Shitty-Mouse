@@ -61,7 +61,7 @@ function householdBehavior(world,actions){
     const x0 = o.box.x0*TILE - 60, x1 = (o.box.x1+1)*TILE + 60;
     const y0 = o.box.y0*TILE - 60, y1 = (o.box.y1+1)*TILE + 60;
     for (const p of G.poops){
-      if (p.floor !== (o.floor || 0) || p.debris || p.expired || p.deckY != null) continue;
+      if (!stainOnLayer(o,p)) continue;
       if (!G.inBuilding && isRoadPoint(p.x, p.y)) continue;
       if (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) continue;
       const sp = p.r*(0.85 + (p.runny||0)*0.55);
@@ -644,7 +644,7 @@ function householdBehavior(world,actions){
       const ddx=gx-o.x, ddy=gy-o.y, dn=Math.hypot(ddx,ddy)||1;
       const ux=ddx/dn, uy=ddy/dn;
       for (const stain of G.poops){
-        if (stain.floor!==o.floor || stain.debris || stain.expired || stain.rail || stain.deckY!=null) continue;
+        if (!stainOnLayer(o,stain)) continue;
         const sx=stain.x-o.x, sy=stain.y-o.y, d=Math.hypot(sx,sy);
         if (d>96 || !lineOfSight(o.x,o.y,stain.x,stain.y)) continue;
         o.stinkUntil=Math.max(o.stinkUntil||0,G.t+.8);

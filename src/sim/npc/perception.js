@@ -117,8 +117,7 @@ function npcPoopAt(n,x,y,radius){
   if(!G.poops || !G.poops.length)return null;
   let best=null,bd=radius;
   for(const p of G.poops){
-    if(p.floor!==n.floor || p.debris || p.expired || p.rail)continue;
-    if(n.deckY==null ? p.deckY!=null : p.deckY==null || Math.abs(p.deckY-n.deckY)>.46)continue;
+    if(!stainOnLayer(n,p))continue;
     const d=Math.hypot(p.x-x,p.y-y);
     const lim=p.type==='durian'?Math.max(bd,radius*1.32):bd;
     if(d<lim && lineOfSight(x,y,p.x,p.y)){bd=d;best=p;}

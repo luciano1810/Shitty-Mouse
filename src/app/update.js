@@ -99,7 +99,7 @@ function update(rawDt){
   profile?.mark('u.response');
   ageTrails(dt);
   updatePoops(dt);
-  updateMess(dt);
+  updateMess();
   if (!runaway && !offStreet && !(G.inBuilding && G.inBuilding.riding)){
     updateFoods(dt);
     ItemStore.tickItems(dt);

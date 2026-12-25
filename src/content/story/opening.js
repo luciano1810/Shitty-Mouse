@@ -60,7 +60,7 @@ function createOpeningScene(services){
   let talkStep=0;
   let nextHorn=0;
   let outsideCuePlayed=false;
-  let tutDone={poop:false,eat:false,ownerStormed:false,ownerInRoom:false,exited:false,booth:false,car:false,plaza:false};
+  const home={};
   let houseActionAt=-99;
   let boothNpcOwner=null;
   let plazaNpcOwner=null;
@@ -102,22 +102,14 @@ function createOpeningScene(services){
     talkStep=0;
     nextHorn=7.5;
     outsideCuePlayed=false;
-    tutDone={poop:false,eat:false,ownerStormed:false,ownerInRoom:false,exited:false,booth:false,car:false,plaza:false};
+    home.poop=home.eat=home.ownerStormed=home.ownerInRoom=false;
     houseActionAt=-99;
   }
 
   function onPlayerEvent(kind){
-    const now=(G.t)||0;
-    if(kind==='drop'||kind==='poop'){
-      tutDone.poop=true;
-      if(houseActionAt<0&&inOldHouseNow())houseActionAt=now;
-    }
-    if(kind==='eat'){
-      tutDone.eat=true;
-      if(inOldHouseNow())houseActionAt=Math.min(houseActionAt<0?now:houseActionAt,now);
-    }
-    if(kind==='ownerSlip')tutDone.ownerInRoom=true;
-    if(kind==='carSlip'||kind==='carCrash'||kind==='carExplode')tutDone.car=true;
+    if(kind==='drop')home.poop=true;
+    if(kind==='eat')home.eat=true;
+    if(houseActionAt<0&&inOldHouseNow())houseActionAt=G.t;
   }
 
   function inOldHouseNow(){
@@ -126,45 +118,10 @@ function createOpeningScene(services){
     return rx>=HX(0)&&rx<=HX(HOUSE.iw)&&rz>=HY(0)&&rz<=HY(HOUSE.ih);
   }
 
-  // 接入现有下方 HUD 提示（result.hud.prompt）：随第 1 章 6 幕剧情自然弹出，做完即切换/消失，绝不锁操作！
+  // 老宅里的目标保留在任务档案。离开后展示附近的剧情进度。
   function tutorialPrompt(){
-    if(!G.running||G.over||G.inHole||G.inBuilding||G.floor!==0)return '';
-    if(tutDone.plaza)return '';
-    if(TideStory.chapter>=2)return '';
-    const now=G.t||0;
-    if(now<1.0)return '';
-
-    const inHouse=inOldHouseNow();
-    if(!inHouse&&rat.y/T>=21.2)tutDone.exited=true;
-    if(G.total>0||(Array.isArray(G.poops)&&G.poops.some(p=>p.fromRat)))tutDone.poop=true;
-    if(G.carSlips>0||G.carCrashes>0||G.carExplodes>0)tutDone.car=true;
-    const homeOwner=Array.isArray(G.owners)?G.owners.find(o=>o&&o.houseLabel==='你自己的窝'):null;
-    // 严格同步真实房东位置：只有房东真的踏进客厅或进入 chase 追击状态，才显示“房东抄起扫把冲出来了！”
-    if(homeOwner&&!homeOwner.dead){
-      const inLiving=homeOwner.x>=HX(12.2)*T&&homeOwner.y>=HY(8.0)*T;
-      if(homeOwner.state==='chase'||(tutDone.ownerStormed&&inLiving)){
-        tutDone.ownerInRoom=true;
-      }
-    }
-
-    // 1-1：客厅正对电视播报《七年零鼠患》时，引导拉出第一坨！
-    if(inHouse&&!tutDone.poop){
-      return '左键拉屎 · 长按蓄力拉大坨';
-    }
-    // 1-2：拉完第一坨后，引导靠近茶几果盘按 E 找吃的
-    if(inHouse&&!tutDone.eat&&!tutDone.ownerInRoom&&!(G.pursuit&&G.pursuit.loss>=1000)){
-      return '去茶几果盘按 E 找点吃的，吃多拉多';
-    }
-    // 1-3：房东真的冲进客厅追击时提示冲刺跳跃逃出门口；房东还在走来途中则提示从门口溜出去！
-    if(inHouse){
-      if(tutDone.ownerInRoom){
-        return '房东闻着味冲出来了！Shift 冲刺 · 空格跳出门口';
-      }
-      if(tutDone.ownerStormed){
-        return '房东闻着味冲出来了！ · 从门口溜出去';
-      }
-      return '出去看看街对面的地推摊';
-    }
+    if(!G.running||G.over||G.inHole||G.inBuilding||G.floor!==0||inOldHouseNow()||
+       plazaKnocked||TideStory.chapter>=2||G.t<1)return '';
     const rx=rat.x/T,rz=rat.y/T;
     // 1-4：出门第一眼正对「七年零鼠患」地推摊，离远了(>24m)自动隐藏提示
     if(!knocked&&!fleeActive){
@@ -174,7 +131,7 @@ function createOpeningScene(services){
     // 1-5：推销员掉着传单往东逃窜，离推销员远了(>36m)自动隐藏提示
     if(fleeActive&&!fleeArrived){
       if(!promoter||promoter.dead||Math.hypot(promoter.x/T-rx,promoter.y/T-rz)>36)return '';
-      if(!tutDone.car){
+      if(!G.carSlips&&!G.carCrashes&&!G.carExplodes){
         return '追上推销员！';
       }
       return '顺着白色传单继续往东追进老城东广场';
@@ -189,7 +146,7 @@ function createOpeningScene(services){
 
   function activeMarker(){
     if((!G.running||G.over||G.inBuilding||G.floor!==0||G.inHole))return null;
-    if(tutDone.plaza)return null;
+    if(plazaKnocked)return null;
     if(inOldHouseNow())return null; // 屋内极近，全靠电视/果盘/房东自然引导，不需要浮标
     const rx=rat.x/T,rz=rat.y/T;
     if(!knocked&&!fleeActive){
@@ -210,34 +167,27 @@ function createOpeningScene(services){
   }
 
 
+  function queueActor(owner,baseKind,look,x,z,ang,seed,name){
+    const n=spawnUnified(owner,{baseKind,look,x:x*T,y:z*T,ang,seed,name});
+    if(n){
+      n._openingBooth=true;
+      n.post={x:n.x,y:n.y,ang,type:'queue',clock:0,duration:9999,_opening:true};
+    }
+    return n;
+  }
+  function spectators(owner,x,z,spots){
+    return spots.map(([kind,look,u,v,seed])=>queueActor(owner,kind,look,u,v,Math.atan2(z-v,x-u),seed))
+      .filter(Boolean);
+  }
+
   function spawnNormalNpcs(){
     boothNpcOwner={x:BOOTH.x*T,y:BOOTH.z*T};
-
-    // 1. 潮湾保险地推员：100% 接入统一 EventNPCs + G.npcs 系统，站在地推桌东侧开阔人行道上（避开桌体碰撞与车道），绝不会被车提前撞走或卡墙！
-    promoter=spawnUnified(boothNpcOwner,{
-      baseKind:'commuter',look:'sales',name:'保险地推员',
-      x:(BOOTH.x+1.05)*T,y:25.48*T,ang:-PI/2,seed:1001
-    });
-    if(promoter){
-      promoter._openingBooth=true;
-      promoter.post={x:(BOOTH.x+1.05)*T,y:25.48*T,ang:-PI/2,type:'queue',clock:0,duration:9999,_opening:true};
-    }
-
-    // 2. 两名围观听吹牛的正常老街街坊：站在地推摊西侧听讲，把东侧逃跑通道完全留空！
-    const spots=[
-      {kind:'walker',look:'elder',x:BOOTH.x-1.65,z:25.38,seed:1002},
-      {kind:'shopper',look:'shopper',x:BOOTH.x-0.65,z:25.25,seed:1003}
-    ];
-    for(const sp of spots){
-      const look=Math.atan2((BOOTH.z-0.38)-sp.z,BOOTH.x-sp.x);
-      const n=spawnUnified(boothNpcOwner,{
-        baseKind:sp.kind,look:sp.look,x:sp.x*T,y:sp.z*T,ang:look,seed:sp.seed
-      });
-      if(!n)continue;
-      n._openingBooth=true;
-      n.post={x:sp.x*T,y:sp.z*T,ang:look,type:'queue',clock:0,duration:9999,_opening:true};
-      neighbors.push(n);
-    }
+    promoter=queueActor(boothNpcOwner,'commuter','sales',BOOTH.x+1.05,25.48,-PI/2,1001,'保险地推员');
+    // 街坊在西侧围观，东侧留给推销员逃跑。
+    neighbors=spectators(boothNpcOwner,BOOTH.x,BOOTH.z-.38,[
+      ['walker','elder',BOOTH.x-1.65,25.38,1002],
+      ['shopper','shopper',BOOTH.x-.65,25.25,1003]
+    ]);
   }
 
   function ensureBuilt(){
@@ -277,29 +227,13 @@ function createOpeningScene(services){
       }));
     }
 
-    plazaNpcOwner={x:EAST_PLAZA.x*T,y:EAST_PLAZA.z*T};
-    adjuster=spawnUnified(plazaNpcOwner,{
-      baseKind:'commuter',look:'boss',name:'老城查勘组长',
-      x:EAST_PLAZA.x*T,y:(EAST_PLAZA.z-0.65)*T,ang:PI,seed:1051
-    });
-    if(adjuster){
-      adjuster._openingBooth=true;
-      adjuster.post={x:EAST_PLAZA.x*T,y:(EAST_PLAZA.z-0.65)*T,ang:PI,type:'queue',clock:0,duration:9999,_opening:true};
-    }
-    const spots=[
-      {kind:'walker',look:'worker',x:EAST_PLAZA.x-1.9,z:EAST_PLAZA.z+0.8,seed:1052},
-      {kind:'shopper',look:'shopper',x:EAST_PLAZA.x+1.7,z:EAST_PLAZA.z+0.6,seed:1053}
-    ];
-    for(const sp of spots){
-      const look=Math.atan2(EAST_PLAZA.z-sp.z,EAST_PLAZA.x-sp.x);
-      const n=spawnUnified(plazaNpcOwner,{
-        baseKind:sp.kind,look:sp.look,x:sp.x*T,y:sp.z*T,ang:look,seed:sp.seed
-      });
-      if(!n)continue;
-      n._openingBooth=true;
-      n.post={x:sp.x*T,y:sp.z*T,ang:look,type:'queue',clock:0,duration:9999,_opening:true};
-      plazaCrowd.push(n);
-    }
+    const {x,z}=EAST_PLAZA;
+    plazaNpcOwner={x:x*T,y:z*T};
+    adjuster=queueActor(plazaNpcOwner,'commuter','boss',x,z-.65,PI,1051,'老城查勘组长');
+    plazaCrowd=spectators(plazaNpcOwner,x,z,[
+      ['walker','worker',x-1.9,z+.8,1052],
+      ['shopper','shopper',x+1.7,z+.6,1053]
+    ]);
   }
 
   function startPromoterFlee(){
@@ -392,7 +326,6 @@ function createOpeningScene(services){
     ItemStore.gift('cheese',(BOOTH.x+0.6)*T,(BOOTH.z-0.45)*T,0);
     Claims.record('satire','openingBooth',{at:{x:BOOTH.x,z:BOOTH.z},asset:{quote:[3200,'老街「零鼠患」地推摊遭掀翻']}});
     TideStory.onAction('openingBooth',bx,bz,0,{forcedWitness:true,camera:true});
-    tutDone.booth=true;
     return true;
   }
 
@@ -400,7 +333,6 @@ function createOpeningScene(services){
     if(!plazaBuilt||plazaKnocked)return false;
     plazaKnocked=true;
     plazaKnockedAt=G.t||0;
-    tutDone.plaza=true;
     const px=EAST_PLAZA.x*T,pz=EAST_PLAZA.z*T;
     burst(px,pz,18,'#fff6dc',165);
     {
@@ -460,12 +392,12 @@ function createOpeningScene(services){
       });
     }
 
-    // 玩家在客厅拉了屎并吃料/惹了扫地机后，真正驱动老宅房东从卧室/厨房抄起扫把冲进客厅查看并追击！
-    const roomMessy=tutDone.poop&&(tutDone.eat||(G.pursuit&&G.pursuit.loss>=1000)||(houseActionAt>=0&&now-houseActionAt>=4.0));
-    if(inOldHouseNow()&&roomMessy&&!tutDone.ownerStormed){
-      const homeOwner=Array.isArray(G.owners)?G.owners.find(o=>o&&!o.dead&&o.houseLabel==='你自己的窝'):null;
-      if(homeOwner){
-        tutDone.ownerStormed=true;
+    const inHouse=inOldHouseNow();
+    if(inHouse&&(!home.ownerStormed||!home.ownerInRoom)){
+      const homeOwner=G.owners.find(o=>!o.dead&&o.houseLabel==='你自己的窝');
+      const roomMessy=home.poop&&(home.eat||G.pursuit.loss>=1000||houseActionAt>=0&&now-houseActionAt>=4);
+      if(homeOwner&&roomMessy&&!home.ownerStormed){
+        home.ownerStormed=true;
         homeOwner.state='patrol';
         homeOwner.t=0;
         homeOwner.awakeT=0;
@@ -474,14 +406,15 @@ function createOpeningScene(services){
         homeOwner.torch=1;
         homeOwner.scriptGoal={x:HX(18.5)*T,y:HY(11.5)*T};
         homeOwner.bubble={txt:'客厅什么味道这么冲？！谁把我家地毯弄脏了？！',life:3.8,max:3.8};
-        if(sfx.ownerWake)sfx.ownerWake();
+        sfx.ownerWake();
         TideStory.onAction('ownerWake',homeOwner.x,homeOwner.y,0,{wokeOwner:true});
+      }
+      if(homeOwner&&(homeOwner.state==='chase'||home.ownerStormed&&homeOwner.x>=HX(12.2)*T&&homeOwner.y>=HY(8)*T)){
+        home.ownerInRoom=true;
       }
     }
 
-    // 若玩家还在老宅客厅里迟迟没出门（>=7.5s 或刚碰过屋里东西），门外地推员自然隔空吆喝一声，把视线温柔引向南门
-    const inHouse=!G.inBuilding&&G.floor===0&&
-      rx>=HX(0)&&rx<=HX(HOUSE.iw)&&rz>=HY(0)&&rz<=HY(HOUSE.ih);
+    // 地推员在门外招呼街坊。
     if(!knocked&&inHouse&&!outsideCuePlayed&&now>=nextHorn){
       outsideCuePlayed=true;
       if(promoter&&!promoter.dead){
@@ -642,6 +575,6 @@ function createOpeningScene(services){
     get promoter(){return promoter;},
     get adjuster(){return adjuster;},
     get neighbors(){return neighbors;},
-    get tutDone(){return tutDone;}
+    home
   };
 }

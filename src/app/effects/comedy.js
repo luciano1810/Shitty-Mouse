@@ -83,9 +83,6 @@ const Comedy=(()=>{
       key==='building'||key==='buildings'?'building':key.startsWith('prank')?'prank':key;
     const indoorCam=!!G.inBuilding||key.startsWith('prank')||key==='building';
     TideStory.onAction(mapKey,bx,bz,G.floor||0,{camera:indoorCam});
-    if((key==='carSlips'||key==='carCrashes'||key==='carExplodes')){
-      OpeningScene.onPlayerEvent(mapKey);
-    }
     if(root.count>=2&&G.t>=s.nextNote){
       const hz=330*Math.pow(2,Math.min(19,root.count-2)/12);
       AU.tone(AU.now(),hz,hz,.167,'triangle',.067);
