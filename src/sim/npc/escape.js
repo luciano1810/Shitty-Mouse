@@ -1,4 +1,4 @@
-function pedestrianEscape({safety,npcPassable,npcMakeRoom,npcEndMeeting}){
+function pedestrianEscape({safety,npcPassable,npcSteer,npcEndMeeting}){
   function npcFlee(n,dt){
     if(n.fleeWait){
       n.vx*=Math.exp(-10*dt);n.vy*=Math.exp(-10*dt);
@@ -45,9 +45,7 @@ function pedestrianEscape({safety,npcPassable,npcMakeRoom,npcEndMeeting}){
       ? Math.sqrt(n.fleeGoal ? 3200*Math.max(n.escapeFree,16) : 700*Math.max(n.escapeFree,14))
       : 0;
     const speed=Math.min(baseFlee,freeCap);
-    const u=speed?npcMakeRoom(n,Math.cos(n.escapeAngle),Math.sin(n.escapeAngle),speed):null;
-    const k=1-Math.exp(-dt*10);
-    n.vx+=((u?u.x*speed:0)-n.vx)*k;n.vy+=((u?u.y*speed:0)-n.vy)*k;
+    npcSteer(n,Math.cos(n.escapeAngle),Math.sin(n.escapeAngle),speed,1-Math.exp(-dt*10));
   }
 
   function npcLeaveActivity(n,urgent=false){

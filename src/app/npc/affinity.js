@@ -78,19 +78,8 @@ function npcPetGo(n,d,dt){
     n.vx*=.3;n.vy*=.3;
     return;
   }
-  let gx=rat.x,gy=rat.y;
-  if(!npcClearPath(n,{x:gx,y:gy})){
-    n.pathT-=dt;
-    if(n.pathT<=0){n.path=npcFindPath(n,gx,gy,0,.6);}
-    while(n.path.length && dist(n.x,n.y,n.path[0].x,n.path[0].y)<14)n.path.shift();
-    if(!n.path.length){npcEndPet(n,null);return;}
-    gx=n.path[0].x;gy=n.path[0].y;
-  }else n.path=[];
-  const ux=gx-n.x,uy=gy-n.y,l=Math.hypot(ux,uy)||1;
   const speed=Math.min(n.def.speed*(n.persona.speedK||1)*.85,Math.sqrt(520*Math.max(0,dd-stop)));
-  const u=npcMakeRoom(n,ux/l,uy/l,speed);
-  const k=1-Math.exp(-8*dt);
-  n.vx+=(u.x*speed-n.vx)*k;n.vy+=(u.y*speed-n.vy)*k;
+  if(!npcApproach(n,rat,dt,0,speed,8))npcEndPet(n,null);
 }
 function npcPetting(n,d,dt){
   const stop=npcPetReach(n);
@@ -126,9 +115,7 @@ function npcShyOfRat(n,d,dt){
     else if(npcPassable(n.x+uy*s*20,n.y-ux*s*20)){const t=ux;ux=uy*s;uy=-t*s;}
     else{n.shyT=0;return false;}
   }
-  const u=npcMakeRoom(n,ux,uy,speed);
-  const k=1-Math.exp(-10*dt);
-  n.vx+=(u.x*speed-n.vx)*k;n.vy+=(u.y*speed-n.vy)*k;
+  npcSteer(n,ux,uy,speed,1-Math.exp(-10*dt));
   npcLook(n,rat.x,rat.y,.45,.3);
   return true;
 }

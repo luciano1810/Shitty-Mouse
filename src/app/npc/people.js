@@ -1,5 +1,5 @@
 // 核心步行和社交使用同一套路面、车流、可通行区与语音查询。
-const {steerNpcToward,integrateWalk,npcClearPath,npcCross,npcCrossDir,npcFollowPath,npcMakeRoom,
+const {steerNpcToward,integrateWalk,npcClearPath,npcCross,npcCrossDir,npcFollowPath,npcSteer,
     npcNearestSidewalk,npcGroundClear,npcPassable}=pedestrianMotion({
   allowed(x,z){
     if(!G.inBuilding)return !newBayRoads.ramp(x,z,.4)&&!CITY3D.stationApproachAt(x,z);
@@ -13,6 +13,6 @@ const {npcEndMeeting,npcBeginMeeting,npcTryMeeting,npcTalk}=pedestrianSocial({
   people:()=>BAYRAIL.actors().people,sameSpace:BAYRAIL.sameSpace,speak:TideSpeech.npc
 });
 const {npcFlee,npcAvoidPursuit,npcLeaveActivity,npcWithdraw}=pedestrianEscape({
-  safety:NpcSafety,npcPassable,npcMakeRoom,npcEndMeeting
+  safety:NpcSafety,npcPassable,npcSteer,npcEndMeeting
 });
 const {npcShelterPoint,npcWeather}=pedestrianWeather(TIDE_MARINA.inHall,npcPassable);

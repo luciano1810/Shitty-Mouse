@@ -25,13 +25,9 @@ function tickMop(n,dt,background){
   }
   // 在污迹边缘停下伸手清扫，避免为了擦大摊污迹而走进中心。
   if (dist(n.x, n.y, tgt.x, tgt.y) > Math.max(26, humanSlipRadius(tgt)+6)){
-    if (!n.path.length && n.pathT <= 0){
-      n.path = npcFindPath(n, tgt.x, tgt.y, n.floor || 0, 0.9);
-      if (!n.path.length){
-        n.mopTarget = null; n.mopT = 0; n.state = 'walk'; n.t = 0; return;
-      }
+    if(!npcFollowTo(n,tgt,dt,92)){
+      n.mopTarget=null;n.mopT=0;n.state='walk';n.t=0;return;
     }
-    npcFollowPath(n, dt, 92);
   } else {
     n.vx = n.vy = 0;
     n.mopT += dt;

@@ -15,11 +15,9 @@ function tickShelter(n,dt,background){
     return;
   }
   if (dist(n.x, n.y, pt2.x, pt2.y) > 18){
-    if (!n.path.length && n.pathT <= 0){
-      n.path = npcFindPath(n, pt2.x, pt2.y, n.floor || 0, 0.9);
-      if (!n.path.length){ n.state = 'walk'; n.t = 0; n.shelter = null; n.shelterCd = rnd(5, 10); return; }
+    if(!npcFollowTo(n,pt2,dt,n.def.speed*1.45*(n.persona.speedK||1))){
+      n.state='walk';n.t=0;n.shelter=null;n.shelterCd=rnd(5,10);return;
     }
-    npcFollowPath(n, dt, n.def.speed * 1.45 * (n.persona.speedK || 1));
   } else {
     const damp = Math.exp(-14 * dt);
     n.vx *= damp; n.vy *= damp;

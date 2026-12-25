@@ -196,9 +196,7 @@ function tickRage(n,dt,background){
   } else n.path = [];
   const sp = 212 * (n.persona.speedK || 1);
   const dx = gx - n.x, dy = gy - n.y, nn = Math.hypot(dx,dy)||1;
-  const mv = npcMakeRoom(n, dx/nn, dy/nn, sp);
-  n.vx += (mv.x*sp - n.vx) * Math.min(1, 8*dt);
-  n.vy += (mv.y*sp - n.vy) * Math.min(1, 8*dt);
+  npcSteer(n,dx/nn,dy/nn,sp,Math.min(1,8*dt));
   if(n.seesRat && d<21)npcKickRat(n);
 }
 

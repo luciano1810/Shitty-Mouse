@@ -49,18 +49,9 @@ function npcRecoverFood(n,dt){
     n.vx*=Math.exp(-12*dt);n.vy*=Math.exp(-12*dt);
     return true;
   }
-  let gx=f.x,gy=f.y;
-  if(!npcClearPath(n,{x:gx,y:gy})){
-    n.pathT-=dt;
-    if(n.pathT<=0){n.path=npcFindPath(n,gx,gy,n.floor,.6);}
-    while(n.path.length && dist(n.x,n.y,n.path[0].x,n.path[0].y)<14)n.path.shift();
-    if(!n.path.length){n.droppedFood=null;n.recoveringFood=false;return false;}
-    gx=n.path[0].x;gy=n.path[0].y;
-  }else n.path=[];
-  const ux=gx-n.x,uy=gy-n.y,l=Math.hypot(ux,uy)||1;
   const speed=clamp(n.def.speed*(n.persona.speedK||1)*.95,62,110);
-  const u=npcMakeRoom(n,ux/l,uy/l,speed);
-  const k=1-Math.exp(-9*dt);
-  n.vx+=(u.x*speed-n.vx)*k;n.vy+=(u.y*speed-n.vy)*k;
+  if(!npcApproach(n,f,dt,n.floor,speed,9)){
+    n.droppedFood=null;n.recoveringFood=false;return false;
+  }
   return true;
 }

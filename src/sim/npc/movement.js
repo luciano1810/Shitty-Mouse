@@ -127,6 +127,12 @@ function pedestrianMotion(query){
     return {x:(dx*pace+rightX*side)*k,y:(dy*pace+rightY*side)*k};
   }
 
+  // 行为给出方向、目标速度与响应系数，近邻避让和速度更新只解算一次。
+  function npcSteer(n,ux,uy,speed,k){
+    const v=speed?npcMakeRoom(n,ux,uy,speed):null;
+    n.vx+=((v?v.x*speed:0)-n.vx)*k;
+    n.vy+=((v?v.y*speed:0)-n.vy)*k;
+  }
   function npcFollowPath(n,dt,speed){
     while(n.path.length && dist(n.x,n.y,n.path[0].x,n.path[0].y)<(n.path.length>1?12:6))n.path.shift();
     const p=n.path[0];
@@ -156,10 +162,7 @@ function pedestrianMotion(query){
       n.ang+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-7*dt));
       speed=Math.min(speed,9);
     }
-    const want=npcMakeRoom(n,ux,uy,speed);
-    const k=1-Math.exp(-7.5*dt);
-    n.vx+=(want.x*speed-n.vx)*k;
-    n.vy+=(want.y*speed-n.vy)*k;
+    npcSteer(n,ux,uy,speed,1-Math.exp(-7.5*dt));
   }
 
   /* 先找确实存在的对侧落脚点。马路过宽、前方是围墙或水面就沿街继续走。 */
@@ -315,5 +318,5 @@ function pedestrianMotion(query){
     else if(n.walkSpeed>8 && !['slip','notice','curious'].includes(n.state))facing=Math.atan2(my,mx);
     n.ang+=Math.atan2(Math.sin(facing-n.ang),Math.cos(facing-n.ang))*(1-Math.exp(-dt*9));
   }
-  return {steerNpcToward,integrateWalk,npcClearPath,npcCross,npcCrossDir,npcFollowPath,npcMakeRoom,npcNearestSidewalk,npcGroundClear,npcPassable};
+  return {steerNpcToward,integrateWalk,npcClearPath,npcCross,npcCrossDir,npcFollowPath,npcSteer,npcNearestSidewalk,npcGroundClear,npcPassable};
 }

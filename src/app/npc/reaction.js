@@ -166,10 +166,7 @@ function tickCurious(n,dt,background){
   if(shy && !speed && !n.seatMix && d>0.01 && d<near-14 && npcPassable(n.x-dx/d*20,n.y-dy/d*20)){
     speed=Math.min(n.def.speed*.8,(near-d)*2.4);back=-1;
   }
-  const k=1-Math.exp(-7*dt);
-  const move=speed?npcMakeRoom(n,back*dx/d,back*dy/d,speed):null;
-  n.vx+=((move?move.x*speed:0)-n.vx)*k;
-  n.vy+=((move?move.y*speed:0)-n.vy)*k;
+  npcSteer(n,back*dx/d,back*dy/d,speed,1-Math.exp(-7*dt));
   if(!n.seatMix)npcFaceRat(n,dt);
   if (!n.seenT || n.t>3.2+(n.seed%11)*.12 || d<26){
     // 凑太近了才怕。卡皮巴拉和金丝熊看够了，也许就上手摸。
