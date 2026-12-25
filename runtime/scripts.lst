@@ -844,6 +844,17 @@ src/app/effects/comedy.js
 src/app/news/board.js
 src/content/story/venues.js
 src/app/tasks/routes.js
+src/render/story/props.js
+src/render/story/downtown.js
+src/render/story/mirror.js
+src/render/story/coast.js
+src/render/story/sail.js
+src/render/story/oldtown.js
+src/render/story/press.js
+src/render/story/arcade.js
+src/render/story/campaign-van.js
+src/render/story/movie.js
+src/render/story/cinema.js
 src/app/tasks/story-kit.js
 src/app/records/story.js
 src/sim/tasks/story.js

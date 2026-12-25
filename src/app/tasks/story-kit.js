@@ -55,16 +55,11 @@ const StoryKit = (()=>{
     owner._removed=true;
     EventNPCs.clear(owner);
   }
-  function disposeGroup(group){
-    if(!group)return;
-    group.traverse(child=>CITYPARTS.unregisterGroup(child));
-    RIG.disposeModel(group);
-  }
   // 同一楼层只挂一次剧情。失去支撑时清理交互、模型和演员，不在其他楼层补造任务。
   function indoor(welcome,perform){
     const room={fxAt:-99,clear,sync};
     function clear(){
-      disposeGroup(room.root);
+      StoryProps.dispose(room.root);
       clearOwner(room.owner);
       room.root=room.fx=room.ring=room.owner=room.state=room.copier=room.main=null;
       room.actors=[];room.guards=[];room.key='';room.fxAt=-99;
@@ -105,22 +100,6 @@ const StoryKit = (()=>{
   function hasPoopNear(x,z,radius){
     return G.poops.some(p=>p&&!p.gone&&p.fromRat&&Math.hypot(p.x/TILE-x,p.y/TILE-z)<=radius);
   }
-  function signPainter({stripe=16,header=64,title=84,caption=46,ink='#fff9eb',accent='#ffd858',baseline=418}={}){
-    return (bg,topBg,topTxt,mainTxt,subTxt)=>{
-      const cv=inkCanvas(1024,512);
-      const ctx=cv.getContext('2d');
-      ctx.fillStyle=bg;ctx.fillRect(0,0,1024,512);
-      ctx.fillStyle=topBg;ctx.fillRect(0,0,1024,148);
-      ctx.fillStyle='#ffcb38';ctx.fillRect(0,148,1024,stripe);
-      ctx.fillStyle='#ffffff';ctx.font='900 '+header+'px sans-serif';
-      ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(topTxt,512,76);
-      ctx.fillStyle=ink;ctx.font='900 '+title+'px sans-serif';ctx.fillText(mainTxt,512,286);
-      ctx.fillStyle=accent;ctx.font='800 '+caption+'px sans-serif';ctx.fillText(subTxt,512,baseline);
-      const tex=new THREE.CanvasTexture(cv);
-      tex.encoding=THREE.sRGBEncoding;tex.generateMipmaps=true;tex._releaseCanvas=true;
-      return new THREE.MeshBasicMaterial({map:tex});
-    };
-  }
   return {register,reset,update,prompt,activeMarker,spawnUnified,spawnStreet,clearOwner,
-    disposeGroup,indoor,lobby,hasPoopNear,signPainter};
+    disposeGroup:StoryProps.dispose,indoor,lobby,hasPoopNear};
 })();

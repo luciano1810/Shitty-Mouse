@@ -32,10 +32,12 @@ const ScreenProjection=(()=>{
     if(margin!==undefined&&!(Math.abs(v.x)<=margin&&Math.abs(v.y)<=margin))return null;
     return {sx:+((1+v.x)*innerWidth*.5).toFixed(1),sy:+((1-v.y)*innerHeight*.5).toFixed(1),behind:false};
   }
-  function visible(camera,x,y,z){
+  function visible(camera,x,y,z,margin=1,near=0){
     if(!camera)return false;
-    const v=viewPoint.set(x,y,z).project(camera);
-    return Math.abs(v.x)<=1&&Math.abs(v.y)<=1&&Math.abs(v.z)<=1;
+    const v=viewPoint.set(x,y,z).applyMatrix4(camera.matrixWorldInverse);
+    if(v.z>=-near)return false;
+    v.applyMatrix4(camera.projectionMatrix);
+    return Math.abs(v.x)<=margin&&Math.abs(v.y)<=margin&&Math.abs(v.z)<=1;
   }
   return {box,point,visible};
 })();

@@ -1,6 +1,6 @@
 function createChapter2Arcade(services){
   'use strict';
-  const {C3,CITYGAME,CL3,CONTACT3,Casebook,EventNPCs,Claims,R3,RIG,StoryKit,StoryRoutes,TideStory,TideWorldSystems,UI3,WorldManager,npcMakeCrowd}=services;
+  const {C3,CITYGAME,CL3,CONTACT3,Casebook,EventNPCs,Claims,R3,StoryKit,StoryRoutes,TideStory,TideWorldSystems,UI3,WorldManager,npcMakeCrowd}=services;
   const {spawnStreet:spawnUnified,disposeGroup,clearOwner}=StoryKit;
   const T=TILE;
   const PI=Math.PI;
@@ -36,13 +36,12 @@ function createChapter2Arcade(services){
   // 2-3 潮湾保险「零鼠患」大喇叭洗地宣传车（接入真实 RoadModels.vehicleMesh('pickup') + G.cars 车辆系统）
   let van=null; // {x,y,ang,wpIdx,state:'patrol'|'skid'|'wrecked',skidT,vx,vy,spin,nextBark,nextHorn,lastFlyer,wheelRoll,steer}
   let vanCar=null;
-  let vanRoot=null,vanBody=null,vanWheelMesh=null,vanWheelSpec=null,vanStrobe=null,vanWaveRing=null,vanDriver=null;
+  let vanView=null,vanDriver=null;
   let vanBuilt=false,vanDone=false,vanOldPoops=new Set(),cinemaHeard=false;
 
   // 2-4 星光影城：门外红毯爆米花车（绝不在雨里搭露天白板！）+ 真正进入星光影城室内 F1 大堂 → F2/F3 真放映厅巨幕首映！
   let cinEntryRoot=null,cinEntryBuilt=false;
-  let cinHallRoot=null,cinHallProjGroup=null,cinHallMovieScreen=null,cinHallBeam=null,cinHallPopcorn=null;
-  let cinMovieCanvas=null,cinMovieTex=null,cinMovieLastT=-99,cinMovieForce=true,cinHallBeamDwell=0;
+  let projector=null,cinHallBeamDwell=0;
   let cinHallKey='',cinHallPos=null; // {projX,projZ,screenX,screenZ,screenW,baseY,level,scope}
   let cinDone=false,cinDoneAt=-99,cinMovieSeen=false;
   let cinEntryCrowd=[],cinGuards=[],cinLobbyActors=[],cinHallCrowd=[];
@@ -61,13 +60,9 @@ function createChapter2Arcade(services){
   }
 
   function clearProjector(){
-    if(cinMovieCanvas)releaseInk(cinMovieCanvas);
-    disposeGroup(cinHallProjGroup);
-    disposeGroup(cinHallRoot);
-    cinMovieTex?.dispose();
-    cinHallRoot=cinHallProjGroup=cinHallMovieScreen=cinHallBeam=cinHallPopcorn=null;
-    cinMovieCanvas=cinMovieTex=null;
-    cinMovieLastT=-99;cinMovieForce=true;cinHallBeamDwell=0;
+    projector?.dispose();
+    projector=null;
+    cinHallBeamDwell=0;
   }
 
   function cleanupIndoorCinema(){
@@ -89,8 +84,8 @@ function createChapter2Arcade(services){
   }
   function cleanup(){
     clearEntrance();
-    disposeGroup(dropGroup);disposeGroup(teaRoot);disposeGroup(vanRoot);
-    dropGroup=teaRoot=teaBoard=teaLed=vanRoot=vanBody=vanWheelMesh=vanWheelSpec=vanStrobe=vanWaveRing=null;
+    disposeGroup(dropGroup);disposeGroup(teaRoot);disposeGroup(vanView?.root);
+    dropGroup=teaRoot=teaBoard=teaLed=vanView=null;
     if(vanCar&&Array.isArray(G.cars)){
       const ci=G.cars.indexOf(vanCar);
       if(ci>=0)G.cars.splice(ci,1);
@@ -121,18 +116,7 @@ function createChapter2Arcade(services){
 
   // 沿途掉落红章拒赔单 / 宣传车洗地传单作为物理面包屑
   function dropBreadcrumb(x,y,color=0xffd2cc){
-    if(!R3.scene)return;
-    if(!dropGroup){
-      dropGroup=new THREE.Group();
-      dropGroup.name='story:ch2_breadcrumbs';
-      R3.add(dropGroup);
-    }
-    if(dropGroup.children.length>=72)return;
-    const gy=(CITYGAME.groundYAt(x,y)||0);
-    const m=new THREE.Mesh(RIG.boxG(0.26,0.005,0.18),new THREE.MeshLambertMaterial({color}));
-    m.position.set(x/T+(Math.random()-0.5)*0.45,gy+0.016,y/T+(Math.random()-0.5)*0.45);
-    m.rotation.y=Math.random()*PI;
-    dropGroup.add(m);
+    if(R3.scene)dropGroup=StoryProps.receipt(dropGroup,x,y,CITYGAME.groundYAt(x,y),color);
   }
 
   // 由第 1 章东广场收官无缝调用：唯一一次跟人跑，把玩家带进骑楼「山海茶铺」开启第 2 章三大事件！
@@ -170,114 +154,12 @@ function createChapter2Arcade(services){
     if(teaBuilt)return;
     teaBuilt=true;
     if(R3.scene){
-      const g=new THREE.Group();
-      g.name='story:ch2_tea_booth';
-      const gy=(CITYGAME.groundYAt(TEA.x*T,TEA.z*T)||0);
-      g.position.set(TEA.x,gy,TEA.z);
-      const parts=[];
-      const box=(c,x,y,z,w,h,d,rx=0,ry=0)=>RIG.addPart(parts,RIG.boxG(w,h,d),c,x,y,z,rx,ry,0);
-      const cyl=(c,x,y,z,r,h)=>RIG.addPart(parts,RIG.cylG(r,r,h,10),c,x,y,z);
-      // 醒目的红金直播地毯舞台区
-      box(0xa62632,-0.65,0.015,0,2.55,0.025,3.35);
-      box(0xffcb38,-0.65,0.018,-1.64,2.55,0.028,0.08);
-      box(0xffcb38,-0.65,0.018,1.64,2.55,0.028,0.08);
-      // 亮色应急辟谣直播桌 + 专业大麦克风 + 免费榴莲/香蕉/汽水赠品筐
-      box(0xd93030,-0.15,0.40,0,0.68,0.76,1.82);
-      box(0xfff7e2,-0.15,0.80,0,0.74,0.06,1.88);
-      box(0xffcb38,-0.50,0.52,0,0.04,0.24,1.56);
-      cyl(0x1f2429,-0.26,0.96,0,0.025,0.30);     // 桌面电容麦支架
-      cyl(0x2a323c,-0.26,1.14,0,0.06,0.12);      // 话筒防喷海绵
-      box(0x9a6b3b,-0.15,0.93,0.56,0.46,0.24,0.48);
-      cyl(0xffe047,-0.23,1.08,0.50,0.08,0.14);   // 香蕉
-      cyl(0x88b83c,-0.07,1.09,0.62,0.10,0.16);    // 榴莲
-      cyl(0x3ab8e8,-0.15,0.98,-0.56,0.07,0.20);   // 汽水罐
-      // 直播间背后高挑龙门桁架 + 顶部横梁（架高到人物头顶上方，前后面看都绝不遮挡主播！）
-      for(const sz of [-1.50,1.50])box(0x252d36,0.72,1.62,sz,0.12,3.24,0.12);
-      box(0x252d36,0.72,3.20,0,0.16,0.16,3.16);
-      // 两组高大三脚架专业直播机位 + 双侧柔光灯架
-      for(const [lx,lz] of [[-1.35,-0.95],[-1.35,0.95]]){
-        cyl(0x1f252c,lx,0.82,lz,0.035,1.64);
-        box(0x1a1f26,lx,1.66,lz,0.16,0.44,0.44);
-      }
-      cyl(0x1f252c,-1.45,0.72,0.0,0.04,1.44);    // 主机位三脚架
-      box(0x14181e,-1.42,1.46,0.0,0.24,0.18,0.16);// 专业摄像机机身
-      cyl(0x323c48,-1.28,1.46,0.0,0.06,0.16);     // 摄像机镜头
-      const m=RIG.meshOf(parts,RIG.matBody());
-      m.castShadow=true;m.receiveShadow=true;
-      g.add(m);
-
-      // 自发光双环形补光灯（纯白亮环，隔一条街就能一眼认出是网红直播间！）
-      const ringMat=new THREE.MeshBasicMaterial({color:0xfffef4,side:THREE.DoubleSide});
-      for(const [lx,lz] of [[-1.26,-0.95],[-1.26,0.95],[-1.34,0.0]]){
-        const ring=new THREE.Mesh(new THREE.RingGeometry(0.18,0.28,20),ringMat);
-        ring.rotation.y=PI/2;
-        ring.position.set(lx,lz===0?1.66:1.68,lz);
-        g.add(ring);
-      }
-
-      // 背后高位自发光《● LIVE 紧急辟谣直播间》高清双面横幅（PlaneGeometry 保证文字绝对正立，1024×512 + sRGB + Mipmaps 清晰锐利，下沿抬高至 y=1.82 绝不遮挡主播！）
-      const cv=inkCanvas(1024,512);
-      const ctx=cv.getContext('2d');
-      ctx.fillStyle='#102a3d';ctx.fillRect(0,0,1024,512);
-      ctx.fillStyle='#d42222';ctx.fillRect(0,0,1024,158);
-      ctx.fillStyle='#ffcf3d';ctx.fillRect(0,158,1024,16);
-      ctx.fillStyle='#ffffff';
-      ctx.beginPath();ctx.arc(108,79,24,0,PI*2);ctx.fill();
-      ctx.font='900 76px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
-      ctx.fillStyle='#5c0808';ctx.fillText('LIVE  紧急辟谣直播间',156,86);
-      ctx.fillStyle='#ffffff';ctx.fillText('LIVE  紧急辟谣直播间',152,82);
-      ctx.textAlign='center';
-      ctx.font='900 96px sans-serif';
-      ctx.fillStyle='#06141f';ctx.fillText('潮湾连续七年零鼠患',515,296);
-      ctx.fillStyle='#fffcf2';ctx.fillText('潮湾连续七年零鼠患',512,292);
-      ctx.font='800 54px sans-serif';
-      ctx.fillStyle='#06141f';ctx.fillText('现场免费试吃 · 绝无鼠患',514,424);
-      ctx.fillStyle='#ffdc5e';ctx.fillText('现场免费试吃 · 绝无鼠患',512,421);
-      const tex=new THREE.CanvasTexture(cv);
-      tex.encoding=THREE.sRGBEncoding;
-      tex.generateMipmaps=true;
-      tex._releaseCanvas=true;
-      const signMat=new THREE.MeshBasicMaterial({map:tex});
-      // 黑色金属背板 + 前后双面正立 PlaneGeometry 高清画面（抬高到 y=2.48，绝不旋转90度发糊、也不遮挡主播！）
-      const backPlate=new THREE.Mesh(RIG.boxG(0.10,1.38,2.98),new THREE.MeshLambertMaterial({color:0x1b232b}));
-      backPlate.position.set(0.72,2.48,0);
-      g.add(backPlate);
-      const frontSign=new THREE.Mesh(new THREE.PlaneGeometry(2.90,1.32),signMat);
-      frontSign.rotation.y=-PI/2;
-      frontSign.position.set(0.66,2.48,0);
-      g.add(frontSign);
-      const rearSign=new THREE.Mesh(new THREE.PlaneGeometry(2.90,1.32),signMat);
-      rearSign.rotation.y=PI/2;
-      rearSign.position.set(0.78,2.48,0);
-      g.add(rearSign);
-
-      // 顶部巨大闪烁红球 ON AIR 直播提示灯
-      teaLed=new THREE.Mesh(RIG.sphG(0.20,10,8),new THREE.MeshBasicMaterial({color:0xff2424}));
-      teaLed.position.set(0.72,3.44,0.0);
-      g.add(teaLed);
-
-      // 可扑倒的「全是P图 · 紧急辟谣直播」立牌
-      const bp=[];
-      RIG.addPart(bp,RIG.boxG(0.08,1.26,0.92),0x163d59,0,0.64,0);
-      RIG.addPart(bp,RIG.boxG(0.04,1.04,0.80),0xfff5db,-0.04,0.66,0);
-      RIG.addPart(bp,RIG.boxG(0.04,0.24,0.74),0xc93b3b,-0.05,0.96,0);
-      teaBoard=RIG.meshOf(bp,RIG.matBody());
-      teaBoard.position.set(0.05,0,-1.18);
-      teaBoard.castShadow=true;
-      g.add(teaBoard);
-
-      R3.add(g);
-      teaRoot=g;
-      g.updateMatrixWorld?.(true);
-      CITYPARTS.registerGroup(g,{type:'booth',scope:'street',beforeBreak:()=>{
-        {
-          TideWorldSystems.dropRealFood(TEA.x*T,TEA.z*T,'banana',1);
-          TideWorldSystems.dropRealFood(TEA.x*T,TEA.z*T,'durian',1);
-          TideWorldSystems.dropRealFood(TEA.x*T,TEA.z*T,'soda',1);
-          TideWorldSystems.spawnLoose('can',TEA.x,gy,TEA.z,'street',2,3.2);
-        }
+      const gy=CITYGAME.groundYAt(TEA.x*T,TEA.z*T);
+      ({teaRoot,teaBoard,teaLed}=ArcadeStage.tea(TEA,gy,()=>{
+        for(const kind of ['banana','durian','soda'])TideWorldSystems.dropRealFood(TEA.x*T,TEA.z*T,kind,1);
+        TideWorldSystems.spawnLoose('can',TEA.x,gy,TEA.z,'street',2,3.2);
         if(!teaTableKicked&&!teaDone)kickTeaTable();
-      }});
+      }));
     }
 
     teaNpcOwner={x:TEA.x*T,y:TEA.z*T};
@@ -431,116 +313,6 @@ function createChapter2Arcade(services){
   // 进场拐弯路径：先从广场西北侧真马路拐角外 (148, 21.5) 沿真马路驶来，转入 x=179.5 停在广场马路边播音，再沿真马路一路开到星光影城正门口！
   const VAN_ENTRY=[[179.5,21.5],[179.5,39.5]];
 
-  // 两侧与尾门共用一张画布，文字始终朝外，追车时也能看到任务标识。
-  function campaignPanelMaterial(){
-    const cv=inkCanvas(768,256);
-    const ctx=cv.getContext('2d');
-    ctx.fillStyle='#fff5d9';
-    ctx.fillRect(0,0,768,256);
-    ctx.fillStyle='#bd2825';
-    ctx.fillRect(246,0,522,256);
-    ctx.fillStyle='#ffd04b';
-    ctx.fillRect(246,0,12,256);
-    const circle=(x,y,r,color)=>{
-      ctx.fillStyle=color;
-      ctx.beginPath();ctx.arc(x,y,r,0,2*PI);ctx.fill();
-    };
-    const ink='#192b39';
-    circle(120,134,49,ink);
-    circle(82,98,26,ink);
-    circle(158,98,26,ink);
-    for(const x of [104,136])circle(x,132,6,'#fff5d9');
-    circle(120,155,8,'#ffac80');
-    ctx.strokeStyle='#da3025';ctx.lineWidth=17;
-    ctx.beginPath();ctx.arc(120,128,94,0,2*PI);ctx.stroke();
-    ctx.beginPath();ctx.moveTo(54,62);ctx.lineTo(186,194);ctx.stroke();
-    ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.fillStyle='#ffdf80';ctx.font='bold 48px sans-serif';
-    ctx.fillText('潮 湾 保 险',513,41);
-    ctx.fillStyle='#fff9eb';ctx.font='900 148px sans-serif';
-    ctx.fillText('零鼠患',513,154);
-    const map=new THREE.CanvasTexture(cv);
-    map.encoding=THREE.sRGBEncoding;
-    map.generateMipmaps=true;
-    map._releaseCanvas=true;
-    const material=new THREE.MeshBasicMaterial({map});
-    function releasePoster(){
-      material.removeEventListener('dispose',releasePoster);
-      map.dispose();
-    }
-    material.addEventListener('dispose',releasePoster);
-    return material;
-  }
-
-  function fitBroadcastKit(body,roof){
-    const kit=[],glow=[];
-    const navy='#1c303f',cream='#fff4d8',red='#d62c25',steel='#a6b4b8';
-    const part=(w,h,d,c,x,y,z,r=.012)=>RIG.addPart(kit,FORM3.bevel(w,h,d,r),c,x,y,z);
-    const poster=campaignPanelMaterial();
-    const panel=(x,z,yaw)=>{
-      const face=new THREE.Mesh(new THREE.PlaneGeometry(1.38,.46),poster);
-      face.position.set(x,1.245,z);
-      face.rotation.y=yaw;
-      body.add(face);
-    };
-    // 货斗围板下沿咬合原车护边，留出中间的广播员站位。
-    for(const s of [-1,1]){
-      part(.084,.54,1.54,navy,s*.756,1.245,-1.19,.025);
-      panel(s*.801,-1.19,s*PI/2);
-      part(.09,.035,1.53,steel,s*.756,1.515,-1.19);
-      for(const z of [-1.92,-.46]){
-        part(.096,.57,.054,cream,s*.756,1.247,z);
-        for(const y of [1.06,1.44])RIG.addPart(kit,RIG.cylG(.015,.015,.012),navy,s*.806,y,z,0,0,PI/2);
-      }
-      // 腰线收在轮拱之间，避免切过轮胎。
-      part(.106,.156,1.72,red,s*.784,.694,0);
-      part(.108,.042,1.72,cream,s*.785,.788,0);
-      for(let i=0;i<3;i++)RIG.addPart(kit,RIG.boxG(.014,.13,.076),cream,s*.841,.694,.38+i*.15,-.42);
-    }
-    part(1.51,.54,.082,navy,0,1.245,-1.948,.024);
-    panel(0,-1.992,PI);
-    part(1.5,.035,.086,steel,0,1.515,-1.948);
-
-    // +Z 为车头。双横梁架在驾驶室顶，号筒由外壳、内壁和中心相位塞组成。
-    for(const z of [-.05,.45]){
-      for(const s of [-1,1])part(.12,.09,.115,navy,s*.447,roof+.022,z);
-      part(1.15,.054,.09,steel,0,roof+.08,z);
-    }
-    const hornY=roof+.407;
-    const shell=points=>new THREE.LatheGeometry(points.map(([r,z])=>new THREE.Vector2(r,z)),24);
-    const outer=shell([[.089,0],[.108,.18],[.152,.32],[.267,.5]]);
-    const inner=shell([[.254,.5],[.136,.32],[.092,.18],[.073,0]]);
-    for(const s of [-1,1]){
-      const x=s*.319;
-      part(.12,.055,.62,navy,x,roof+.123,.2);
-      part(.079,.21,.105,steel,x,roof+.239,.104);
-      const axial=(geo,c,z)=>RIG.addPart(kit,geo,c,x,hornY,z,PI/2);
-      axial(RIG.cylG(.12,.104,.21,14),navy,-.014);
-      axial(RIG.cylG(.126,.126,.048,14),red,.052);
-      axial(outer,cream,.086);
-      axial(inner,'#774036',.086);
-      axial(RIG.cylG(.047,.067,.35,14),navy,.26);
-      axial(RIG.cylG(.03,.048,.046,14),steel,.456);
-      RIG.addPart(kit,RIG.torusG(.26,.023,8,24),red,x,hornY,.586);
-    }
-    // 前檐分段灯条，中央灯沿用巡游和翻车的闪烁时序。
-    part(1.09,.06,.14,navy,0,roof+.027,.672);
-    for(const s of [-1,1])for(let i=0;i<3;i++){
-      RIG.addPart(glow,FORM3.bevel(.124,.074,.115,.016),i===1?'#fff3b4':'#ff791a',s*(.18+i*.137),roof+.092,.672);
-    }
-    vanStrobe=new THREE.Mesh(FORM3.bevel(.2,.076,.118,.016),new THREE.MeshBasicMaterial({color:0xff4422}));
-    vanStrobe.position.set(0,roof+.093,.672);
-    const trim=new THREE.Mesh(RoadModels.bakeTrim(kit),RoadModels.vehicleFinish());
-    trim.castShadow=trim.receiveShadow=true;
-    body.add(trim,new THREE.Mesh(RIG.bake(glow),RIG.matGlow()),vanStrobe);
-    vanWaveRing=new THREE.Mesh(
-      new THREE.RingGeometry(.35,.41,40),
-      new THREE.MeshBasicMaterial({color:0xffe46b,transparent:true,opacity:.55,side:THREE.DoubleSide,depthWrite:false})
-    );
-    vanWaveRing.rotation.x=-PI/2;
-    vanWaveRing.position.set(0,hornY,.63);
-    body.add(vanWaveRing);
-  }
 
   function ensurePropagandaVan(){
     if(vanBuilt)return;
@@ -573,25 +345,8 @@ function createChapter2Arcade(services){
     }
     // 2. 复用真实城市高精车型 RoadModels.vehicleMesh('pickup')（车漆光泽 + 曲面玻璃 + 镀铬件 + 自发光车灯 + 可转可打方向真轮胎）
     if(R3.scene){
-      const root=new THREE.Group();
-      root.name='story:ch2_propaganda_van';
-      const body=new THREE.Group();
-
-      {
-        const base=RoadModels.vehicleMesh('pickup','#e8b328',{len:4.15,wid:1.66});
-        body.add(base);
-        vanCar.mount=base.userData.mount;
-        vanWheelMesh=base.userData.wheelMesh||null;
-        vanWheelSpec=base.userData.wheel||null;
-        fitBroadcastKit(body,base.userData.roof||1.55);
-      }
-
-      root.add(body);
-      const gy=(CITYGAME.groundYAt(van.x,van.y)||0);
-      root.position.set(van.x/T,gy,van.y/T);
-      R3.add(root);
-      vanRoot=root;
-      vanBody=body;
+      vanView=CampaignVan.build(vanCar,CITYGAME.groundYAt(van.x,van.y));
+      vanCar.mount=vanView.mount;
     }
 
     // 真实 EventNPCs 宣传车广播员：站在真实皮卡敞篷货斗内，持大喇叭持续发出高清 2D 气泡播报电影首映信息！
@@ -765,7 +520,7 @@ function createChapter2Arcade(services){
         van.speed+=(wantSp-(van.speed||0))*Math.min(1,dt*6);
         van.x+=Math.cos(van.ang)*van.speed*dt;
         van.y+=Math.sin(van.ang)*van.speed*dt;
-        if(vanWheelSpec)van.wheelRoll=(van.wheelRoll||0)+(van.speed/T)*dt/Math.max(0.2,vanWheelSpec.R);
+        if(vanView?.wheel)van.wheelRoll+=van.speed/T*dt/Math.max(.2,vanView.wheel.R);
       }
       // 同步真实 G.cars 车辆状态（大灯、空间引擎声、碰撞箱、车顶落脚、路人避让）
       if(vanCar){
@@ -778,18 +533,10 @@ function createChapter2Arcade(services){
       if(!cinemaHeard){
         const dVan=Math.hypot(van.x-rat.x,van.y-rat.y);
         let seenVan=dVan<5.5*T;
-        if(((!seenVan&&dVan<52*T)&&C3.camera)){
-          const v=new THREE.Vector3(van.x/T,1.45,van.y/T).applyMatrix4(C3.camera.matrixWorldInverse);
-          if(v.z<-0.5){
-            v.applyMatrix4(C3.camera.projectionMatrix);
-            if(Math.abs(v.x)<=0.88&&Math.abs(v.y)<=0.88){
-              // 射线终点停在宣传车外表面（提前 2.6m 收束），避免被宣传车自身的实心碰撞盒挡住视线！
-              const frac=Math.max(0.1,(dVan-2.6*T)/Math.max(1,dVan));
-              const tx=rat.x+(van.x-rat.x)*frac,ty=rat.y+(van.y-rat.y)*frac;
-              const losOk=lineOfSight(rat.x,rat.y,tx,ty);
-              if(losOk)seenVan=true;
-            }
-          }
+        if(!seenVan&&dVan<52*T&&ScreenProjection.visible(C3.camera,van.x/T,1.45,van.y/T,.88,.5)){
+          // 射线留在车身外侧，避免把宣传车自己的碰撞盒算成遮挡物。
+          const frac=Math.max(.1,(dVan-2.6*T)/dVan);
+          seenVan=lineOfSight(rat.x,rat.y,rat.x+(van.x-rat.x)*frac,rat.y+(van.y-rat.y)*frac);
         }
         if(seenVan){
           cinemaHeard=true;
@@ -833,19 +580,8 @@ function createChapter2Arcade(services){
           }
         }
       }
-      if(vanWheelMesh)RoadModels.writeWheels(vanWheelMesh,vanWheelSpec,van.wheelRoll||0,van.steer||0);
-      if(vanStrobe){
-        const flash=Math.sin(now*12)>0;
-        vanStrobe.material.color.setHex(flash?0xff3822:0xffe44d);
-      }
-      if(vanWaveRing){
-        const u=(now*1.15)%1;
-        vanWaveRing.visible=true;
-        vanWaveRing.scale.setScalar(0.8+u*4.2);
-        vanWaveRing.material.opacity=(1-u)*0.65;
-      }
+      vanView?.drive(now,van.wheelRoll,van.steer);
     }else if(van.state==='skid'){
-      if(vanWaveRing)vanWaveRing.visible=false;
       van.skidT-=dt;
       const damp=Math.max(0,van.skidT/1.15);
       const nx=van.x+van.vx*damp*dt;
@@ -860,14 +596,10 @@ function createChapter2Arcade(services){
       }
       van.ang+=van.spin*damp*dt;
       if(vanCar){vanCar.x=van.x;vanCar.y=van.y;vanCar.turnYaw=PI/2-van.ang;vanCar.slipT=van.skidT;}
-      if(vanBody){
-        const u=1-damp;
-        vanBody.rotation.z=u*1.28; // 侧翻倒地！
-        vanBody.position.y=Math.sin(u*PI)*0.45+u*0.22;
-      }
+      vanView?.skid(1-damp);
       if(van.skidT<=0)van.state='wrecked';
     }else if(van.state==='wrecked'){
-      if(vanStrobe)vanStrobe.visible=Math.sin(now*3)>0.5;
+      vanView?.wreck(now);
     }
 
     // 实时车身 OBB 推离：即使直播/宣传车行驶中撞向静止老鼠或路人/猫/屋主，也平滑推到车身外侧，绝不吞进车底穿模！
@@ -901,12 +633,7 @@ function createChapter2Arcade(services){
       }
     }
 
-    if(vanRoot){
-      const gy=(CITYGAME.groundYAt(van.x,van.y)||0);
-      vanRoot.position.set(van.x/T,gy,van.y/T);
-      // vanBody 朝 +Z，2D 世界角 ang=0 朝 +X、ang=PI/2 朝 +Z → rotation.y = PI/2 - ang
-      vanRoot.rotation.y=PI/2-van.ang;
-    }
+    vanView?.place(CITYGAME.groundYAt(van.x,van.y));
   }
 
   // ==================== Event 2-4: 甩开增援保安 · 冲进星光影城「十米巨鼠首映」 ====================
@@ -951,34 +678,7 @@ function createChapter2Arcade(services){
     // 门外红毯与售票厅门口只布置写实入口氛围（绝不在雨里支露天白板！），引导玩家顺着红毯和爆米花人流真正走进星光影城室内！
     if(cinEntryBuilt||!StoryRoutes.canVisit(CINEMA))return;
     cinEntryBuilt=true;
-    if(R3.scene){
-      const g=new THREE.Group();
-      g.name='story:ch2_starlight_entry';
-      const gy=(CITYGAME.groundYAt(CINEMA.x*T,CINEMA.z*T)||0);
-      g.position.set(CINEMA.x,gy,CINEMA.z);
-      const parts=[];
-      const box=(c,x,y,z,w,h,d,rx=0,ry=0)=>RIG.addPart(parts,RIG.boxG(w,h,d),c,x,y,z,rx,ry,0);
-      const cyl=(c,x,y,z,r,h)=>RIG.addPart(parts,RIG.cylG(r,r,h,10),c,x,y,z);
-      // 通往星光影城玻璃正门 (z=98) 的写实红毯 + 镀金礼宾隔离柱
-      box(0x9e2431,0,0.015,-0.55,1.85,0.025,2.55);
-      box(0xd9a838,-0.88,0.018,-0.55,0.08,0.028,2.55);
-      box(0xd9a838,0.88,0.018,-0.55,0.08,0.028,2.55);
-      for(const sx of [-1.05,1.05])for(const sz of [-1.55,-0.35]){
-        cyl(0xd9a838,sx,0.44,sz,0.04,0.88);
-        cyl(0x2a2420,sx,0.04,sz,0.14,0.08);
-      }
-      // 门边红白爆米花推车 + 洒落进门口的爆米花碎粒
-      box(0xc93b3b,-2.1,0.50,-0.6,0.86,0.98,0.62);
-      box(0xfff1a8,-2.1,1.10,-0.6,0.72,0.22,0.50);
-      for(let i=0;i<6;i++){
-        box(0xfff0a4,-1.4+i*0.26,0.04,-0.5+i*0.18,0.10,0.06,0.10);
-      }
-      const m=RIG.meshOf(parts,RIG.matBody());
-      m.castShadow=true;m.receiveShadow=true;
-      g.add(m);
-      R3.add(g);
-      cinEntryRoot=g;
-    }
+    if(R3.scene)cinEntryRoot=ArcadeStage.cinema(CINEMA,CITYGAME.groundYAt(CINEMA.x*T,CINEMA.z*T));
 
     if(!cinNpcOwner)cinNpcOwner={x:CINEMA.x*T,y:CINEMA.z*T};
     // 门口排队的 2 位观影市民自然聊起「二楼放映厅免费放零鼠患公益大片、送奶酪爆米花」作为纯间接引导！
@@ -1030,260 +730,6 @@ function createChapter2Arcade(services){
     ItemStore.gift('soda',cx+1.4*T,cy+0.8*T,0);
   }
 
-  // 绘制回收加载界面 (boot_splash.png) 伏笔的「奶酪月亮 + 跃起巨鼠剪影」核心图形！
-  function drawCheeseMoon(ctx,mx,my,r,bgCol){
-    const grad=ctx.createRadialGradient(mx-r*0.22,my-r*0.24,r*0.1,mx,my,r);
-    grad.addColorStop(0,'#ffe47a');
-    grad.addColorStop(0.68,'#f8c648');
-    grad.addColorStop(1,'#e5a32e');
-    ctx.fillStyle=grad;
-    ctx.beginPath();ctx.arc(mx,my,r,0,PI*2);ctx.fill();
-    // 奶酪孔洞
-    ctx.fillStyle='rgba(202,126,24,0.34)';
-    for(const [ox,oy,cr] of [[-0.36,-0.34,0.12],[0.18,-0.52,0.07],[-0.56,0.22,0.09],[0.34,0.44,0.14],[0.02,0.58,0.08],[-0.16,0.34,0.06]]){
-      ctx.beginPath();ctx.arc(mx+ox*r,my+oy*r,cr*r,0,PI*2);ctx.fill();
-    }
-    // 标志性右上角被咬掉一大口的锯齿缺口（100% 呼应加载画面 boot_splash.png！）
-    ctx.fillStyle=bgCol;
-    for(const [bx,by,br] of [[0.66,-0.62,0.26],[0.86,-0.38,0.20],[0.48,-0.82,0.18]]){
-      ctx.beginPath();ctx.arc(mx+bx*r,my+by*r,br*r,0,PI*2);ctx.fill();
-    }
-  }
-
-  function drawLeapingRatSilhouette(ctx,cx,cy,scale,hop,flipX){
-    ctx.save();
-    ctx.translate(cx,cy);
-    if(flipX)ctx.scale(-1,1);
-    ctx.scale(scale,scale);
-    ctx.rotate(-0.08+hop*0.08);
-    // 柔和放映机边缘投影晕染
-    ctx.fillStyle='rgba(7,19,20,0.96)';
-    ctx.strokeStyle='rgba(7,19,20,0.96)';
-    ctx.lineCap='round';ctx.lineJoin='round';
-
-    // 标志性打圈翘起的细长鼠尾（与加载界面同款卷曲弧线！）
-    ctx.lineWidth=7.5;
-    ctx.beginPath();
-    ctx.moveTo(-64,12);
-    ctx.bezierCurveTo(-102,16,-126,-16,-106,-34);
-    ctx.bezierCurveTo(-88,-48,-76,-12,-104,4);
-    ctx.bezierCurveTo(-124,14,-144,10,-156,0);
-    ctx.stroke();
-
-    // 流线型飞跃鼠身
-    ctx.beginPath();
-    ctx.ellipse(-6,4,66,33,-0.14,0,PI*2);
-    ctx.fill();
-    // 饱满后胯与前探肩颈
-    ctx.beginPath();
-    ctx.ellipse(-36,12,34,26,-0.25,0,PI*2);
-    ctx.fill();
-
-    // 前伸尖吻头部
-    ctx.beginPath();
-    ctx.moveTo(34,-22);
-    ctx.quadraticCurveTo(78,-26,108,-14);
-    ctx.quadraticCurveTo(92,8,44,12);
-    ctx.closePath();
-    ctx.fill();
-
-    // 一大一小两只标志性大圆耳（与 boot_splash.png 一致）
-    ctx.beginPath();ctx.arc(14,-36,24,0,PI*2);ctx.fill();
-    ctx.beginPath();ctx.arc(54,-32,17,0,PI*2);ctx.fill();
-
-    // 飞跃舒展的四肢（后腿向后蹬、前爪向前扑）
-    ctx.lineWidth=13;
-    ctx.beginPath();ctx.moveTo(-44,24);ctx.quadraticCurveTo(-72,46,-96,52);ctx.stroke();
-    ctx.beginPath();ctx.moveTo(-26,26);ctx.quadraticCurveTo(-48,54,-66,64);ctx.stroke();
-    ctx.lineWidth=11;
-    ctx.beginPath();ctx.moveTo(38,14);ctx.quadraticCurveTo(70,22,96,12);ctx.stroke();
-    ctx.beginPath();ctx.moveTo(30,22);ctx.quadraticCurveTo(64,36,88,26);ctx.stroke();
-
-    // 三根锐利鼠须
-    ctx.lineWidth=3.2;
-    ctx.beginPath();
-    ctx.moveTo(94,-16);ctx.lineTo(126,-26);
-    ctx.moveTo(96,-11);ctx.lineTo(130,-10);
-    ctx.moveTo(92,-6);ctx.lineTo(122,4);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  function renderCinemaMovie(now,liveProj){
-    if(!cinMovieCanvas||!cinMovieTex)return;
-    const ctx=cinMovieCanvas.getContext('2d');
-    const W=1920,H=800; // 严格 2.40:1 CinemaScope 电影宽银幕比例，与 5.28m × 2.20m 物理银幕 1:1 正方像素（364 px/m 超清无拉伸！）
-    const bgDeep='#0c2a27';
-
-    ctx.fillStyle='#050f0f';
-    ctx.fillRect(0,0,W,H);
-
-    const drawSubtitleBar=(txt,bg='rgba(5,16,18,0.90)',col='#fff9eb')=>{
-      ctx.fillStyle=bg;
-      ctx.fillRect(0,664,W,92);
-      ctx.fillStyle='#ffcf40';
-      ctx.fillRect(0,660,W,5);
-      ctx.textAlign='center';ctx.textBaseline='middle';
-      ctx.font='900 44px sans-serif';
-      ctx.fillStyle='#040c0d';ctx.fillText(txt,W*0.5+3,713);
-      ctx.fillStyle=col;ctx.fillText(txt,W*0.5,710);
-    };
-
-    if(cinDone){
-      const rg=ctx.createRadialGradient(W*0.5,342,60,W*0.5,342,840);
-      rg.addColorStop(0,'#184d46');rg.addColorStop(0.58,bgDeep);rg.addColorStop(1,'#051614');
-      ctx.fillStyle=rg;ctx.fillRect(0,44,W,H-88);
-
-      // 夜空星点
-      ctx.fillStyle='rgba(255,242,190,0.65)';
-      for(let i=0;i<36;i++){
-        const sx=((i*197+83)%(W-120))+60,sy=((i*113+67)%520)+64;
-        const sr=2.4+((i+Math.floor(now*4))%3)*1.2;
-        ctx.beginPath();ctx.arc(sx,sy,sr,0,PI*2);ctx.fill();
-      }
-
-      // 完美正圆的被咬一口金色奶酪月亮（100% 还原加载画面 boot_splash.png！）
-      drawCheeseMoon(ctx,W*0.5,332,232,bgDeep);
-
-      // 左右两侧高对比复古影院标语
-      ctx.textBaseline='middle';
-      ctx.textAlign='left';
-      ctx.font='900 50px sans-serif';
-      ctx.fillStyle='#ffcf40';ctx.fillText('● 首映实拍爆场！',72,190);
-      ctx.font='900 76px sans-serif';
-      ctx.fillStyle='#a8221e';ctx.fillText('鼠害理赔案',76,294);
-      ctx.fillStyle='#fff9eb';ctx.fillText('鼠害理赔案',72,290);
-      ctx.font='800 36px sans-serif';
-      ctx.fillStyle='#9fe3cf';ctx.fillText('十米巨鼠剪影惊现月亮银幕',72,380);
-
-      ctx.textAlign='right';
-      ctx.font='900 48px sans-serif';
-      ctx.fillStyle='#ff6b57';ctx.fillText('总部紧急公关中 ▶',W-72,190);
-      ctx.font='900 68px sans-serif';
-      ctx.fillStyle='#fff9eb';ctx.fillText('海湾新城 CBD',W-72,290);
-      ctx.font='800 36px sans-serif';
-      ctx.fillStyle='#ffdf66';ctx.fillText(central.brief,W-72,380,W*.6);
-
-      // 触发后前 4.5 秒定格回放经典跃月剪影；之后跳进光束才会实时映出跃起剪影！
-      const freezeReplay=(now-cinDoneAt)<4.5;
-      if(liveProj){
-        drawLeapingRatSilhouette(ctx,liveProj.x,liveProj.y,Math.max(1.35,Math.min(2.35,liveProj.scale)),liveProj.hop,liveProj.flipX);
-      }else if(freezeReplay){
-        drawLeapingRatSilhouette(ctx,W*0.5,332+Math.sin(now*6)*8,1.95,0.55,false);
-      }
-
-      // 底部滚动红底紧急公关播报条：引导玩家坐地铁去大闹海湾新城 CBD！
-      ctx.fillStyle='#c91e24';ctx.fillRect(0,664,W,92);
-      ctx.fillStyle='#ffd24c';ctx.fillRect(0,660,W,5);
-      ctx.font='900 42px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
-      const ticker='● 紧急公关插播：海湾中央站北侧 12 米大屏「八十万剪彩盛典」照常举办！'+central.text+' · 铁港大厦 / 都会广场 / 南湾酒店同步盛典！    ';
-      const span=2960;
-      const scroll=(now*170)%span;
-      ctx.fillStyle='#fff9eb';
-      ctx.fillText(ticker,W-scroll,712);
-      ctx.fillText(ticker,W-scroll+span,712);
-    }else{
-      // 未触发前：循环播放《潮湾保险 · 零鼠患公益大片》2.40:1 超清三幕电影！
-      const scene=Math.floor((now/6.0)%3);
-      if(scene===0){
-        // 第一幕：加载画面同款金色奶酪月亮夜空（等你跳进光束补齐月亮上的飞鼠剪影！）
-        const rg=ctx.createRadialGradient(W*0.5,328,60,W*0.5,328,840);
-        rg.addColorStop(0,'#174842');rg.addColorStop(0.62,bgDeep);rg.addColorStop(1,'#051614');
-        ctx.fillStyle=rg;ctx.fillRect(0,44,W,H-88);
-        ctx.fillStyle='rgba(255,244,196,0.58)';
-        for(let i=0;i<32;i++){
-          const sx=((i*227+59)%(W-120))+60,sy=((i*109+73)%510)+64;
-          ctx.beginPath();ctx.arc(sx,sy,2.8,0,PI*2);ctx.fill();
-        }
-        drawCheeseMoon(ctx,W*0.5,326,224,bgDeep);
-
-        ctx.textBaseline='middle';
-        ctx.textAlign='left';
-        ctx.fillStyle='#ffdf72';ctx.font='900 44px sans-serif';
-        ctx.fillText('潮湾影业 · 公益首映大片',74,210);
-        ctx.fillStyle='#fff9eb';ctx.font='900 68px sans-serif';
-        ctx.fillText('《七年零鼠患》',66,312);
-        ctx.fillStyle='#9fe3cf';ctx.font='800 36px sans-serif';
-        ctx.fillText('权威认证 · 全城无鼠安眠',74,404);
-
-        ctx.textAlign='right';
-        ctx.fillStyle='#ffdf72';ctx.font='900 44px sans-serif';
-        ctx.fillText('下站盛典预告 ▶',W-74,210);
-        ctx.fillStyle='#fff9eb';ctx.font='900 64px sans-serif';
-        ctx.fillText('海湾新城 12 米大屏',W-74,312);
-        ctx.fillStyle='#ffd24c';ctx.font='800 36px sans-serif';
-        ctx.fillText('八十万剪彩 · 副总裁亲临',W-74,404);
-
-        drawSubtitleBar('「今夜月明无鼠——'+central.text+'，见证八十万大屏剪彩！」');
-      }else if(scene===1){
-        // 第二幕：全景海湾新城 CBD 天际线 + 12 米大屏剪彩盛典 + 地铁直达路线！
-        const sky=ctx.createLinearGradient(0,44,0,660);
-        sky.addColorStop(0,'#0c2033');sky.addColorStop(1,'#1b425e');
-        ctx.fillStyle=sky;ctx.fillRect(0,44,W,H-88);
-        const sweep=Math.sin(now*2.2)*180;
-        ctx.fillStyle='rgba(255,216,96,0.16)';
-        ctx.beginPath();ctx.moveTo(390,660);ctx.lineTo(240+sweep,44);ctx.lineTo(500+sweep,44);ctx.closePath();ctx.fill();
-        ctx.beginPath();ctx.moveTo(W-390,660);ctx.lineTo(W-500-sweep,44);ctx.lineTo(W-240-sweep,44);ctx.closePath();ctx.fill();
-        const towers=[[48,118,410],[188,136,485],[346,112,360],[W-458,112,360],[W-324,136,485],[W-166,118,410]];
-        for(const [bx,bw,bh] of towers){
-          ctx.fillStyle='#0a1724';ctx.fillRect(bx,660-bh,bw,bh);
-          ctx.fillStyle='rgba(255,226,142,0.45)';
-          for(let wy=660-bh+32;wy<620;wy+=42)for(let wx=bx+18;wx<bx+bw-22;wx+=28)ctx.fillRect(wx,wy,14,22);
-        }
-        // 中央发光 12 米巨幕大屏
-        ctx.fillStyle='#d42228';ctx.fillRect(510,126,900,310);
-        ctx.strokeStyle='#ffcf40';ctx.lineWidth=10;ctx.strokeRect(510,126,900,310);
-        ctx.textAlign='center';ctx.textBaseline='middle';
-        ctx.fillStyle='#fff9eb';ctx.font='900 72px sans-serif';ctx.fillText('海湾中央站 · 12 米大屏',W*0.5,232);
-        ctx.fillStyle='#ffdf66';ctx.font='900 54px sans-serif';ctx.fillText('潮湾保险豪掷八十万 · 剪彩盛典',W*0.5,350);
-        // 地铁直达提示条
-        ctx.fillStyle='#196eb8';ctx.fillRect(410,486,1100,114);
-        ctx.strokeStyle='#7cc8ff';ctx.lineWidth=5;ctx.strokeRect(410,486,1100,114);
-        ctx.fillStyle='#ffffff';ctx.font='900 46px sans-serif';
-        ctx.fillText(central.text,W*0.5,544,W-140);
-
-        drawSubtitleBar('「下站狂欢：海湾中央站北侧 12 米大屏广场，副总裁携全城媒体现场剪彩！」');
-      }else{
-        // 第三幕：海湾新城 CBD 三大庆典分会场导览！
-        ctx.fillStyle='#102433';ctx.fillRect(0,44,W,H-88);
-        ctx.textAlign='center';ctx.textBaseline='middle';
-        ctx.fillStyle='#ffcf40';ctx.font='900 62px sans-serif';
-        ctx.fillText('海湾新城 CBD · 零鼠患狂欢三大分会场',W*0.5,122);
-        const cards=[
-          ['铁港大厦 F2','投资者涨停路演','复印机 / 股价 PPT','#1d8a5a'],
-          ['都会广场 F2','¥9,999 黄金防鼠展','限量纯金防鼠盲盒','#c92d2d'],
-          ['南湾酒店 F2','高管零鼠患庆功宴','三层蛋糕香槟金字塔','#b52e56']
-        ];
-        cards.forEach(([t1,t2,t3,col],idx)=>{
-          const cx=90+idx*595;
-          ctx.fillStyle='#0a1924';ctx.fillRect(cx,198,550,398);
-          ctx.fillStyle=col;ctx.fillRect(cx,198,550,126);
-          ctx.strokeStyle='#ffcf40';ctx.lineWidth=6;ctx.strokeRect(cx,198,550,398);
-          ctx.fillStyle='#ffffff';ctx.font='900 52px sans-serif';ctx.fillText(t1,cx+275,262);
-          ctx.fillStyle='#ffe68c';ctx.font='900 46px sans-serif';ctx.fillText(t2,cx+275,408);
-          ctx.fillStyle='#a8d8d0';ctx.font='800 36px sans-serif';ctx.fillText(t3,cx+275,508);
-        });
-        drawSubtitleBar('「'+central.text+'，海湾新城三场零鼠患盛典同步开启！」');
-      }
-
-      // 实时光学投影：只有老鼠在光束内「跳起来」时，银幕上才会实时映出跃起黑鼠剪影！
-      if(liveProj){
-        drawLeapingRatSilhouette(ctx,liveProj.x,liveProj.y,liveProj.scale,liveProj.hop,liveProj.flipX);
-      }
-    }
-
-    // 影院宽银幕胶片黑边与场次字样
-    ctx.fillStyle='#050d0d';
-    ctx.fillRect(0,0,W,44);
-    ctx.fillRect(0,H-44,W,44);
-    ctx.fillStyle='rgba(255,244,210,0.55)';
-    ctx.font='700 24px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
-    ctx.fillText('STARLIGHT CINEMA · HALL 01 · 2.40:1 SCOPE',36,22);
-    ctx.textAlign='right';
-    ctx.fillText(cinDone?'LIVE ALERT · CBD 12M SCREEN':'REEL 02 · TIDE BAY INSURANCE',W-36,22);
-
-    cinMovieTex.needsUpdate=true;
-  }
 
   // 真正进入星光影城 F2 / F3 室内放映厅：复用建筑真实 10 米 cinemaScreen + 红绒 cinemaBank 座椅！
   function syncIndoorCinemaHall(b,plan,lv,hall){
@@ -1294,94 +740,17 @@ function createChapter2Arcade(services){
     cinHallCrowd=[];
     cinHallKey=key;
 
-    const {screenX,screenZ,screenW,projX,projZ}=hall;
+    const {projX,projZ,screenX,screenZ}=hall;
     const banks=plan.objs.filter(o=>o.kind==='cinemaBank'&&!o.broken);
     const baseY=CITYGAME.floorBaseY();
     const scope=WorldManager.layer();
-    cinHallPos={projX,projZ,screenX,screenZ,screenW,baseY,level:lv,scope};
+    cinHallPos={...hall,baseY,scope};
     cinMovieSeen=true;
 
     if(R3.scene){
-      // 1) 独立实体放映机台（加入 CITYPARTS 室内实体碰撞箱，老鼠撞上去绝不穿模，还可直接跳上机顶！）
-      const pg=new THREE.Group();
-      pg.name='story:ch2_cinema_projector';
-      pg.position.set(projX,baseY,projZ);
-      const pParts=[];
-      const pBox=(c,x,y,z,w,h,d,rx=0,ry=0,rz=0)=>RIG.addPart(pParts,RIG.boxG(w,h,d),c,x,y,z,rx,ry,rz);
-      const pCyl=(c,x,y,z,r,h,rx=0,ry=0,rz=0)=>RIG.addPart(pParts,RIG.cylG(r,r,h,12),c,x,y,z,rx,ry,rz);
-      pBox(0x28313b,0,0.46,0,0.84,0.92,0.66);        // 放映台底座
-      pBox(0x3a4654,0,0.94,0,0.90,0.05,0.72);        // 金属台面
-      pBox(0x181e26,0,1.18,0,0.52,0.40,0.56);        // 35mm 放映机机身
-      pCyl(0xcbd6e0,-0.30,1.52,-0.08,0.18,0.05,0,0,PI*0.5); // 左后胶片盘
-      pCyl(0xcbd6e0,-0.30,1.52,0.14,0.16,0.05,0,0,PI*0.5);  // 左前胶片盘
-      pCyl(0x303a45,0,1.22,0.34,0.095,0.18,PI*0.5,0,0);     // 镜头筒（朝向 +Z 银幕）
-      const pm=RIG.meshOf(pParts,RIG.matBody());
-      pm.castShadow=true;pm.receiveShadow=true;
-      pg.add(pm);
-      const lensGlow=new THREE.Mesh(RIG.cylG(0.075,0.075,0.02,12),new THREE.MeshBasicMaterial({color:0xfff4c2}));
-      lensGlow.rotation.x=PI*0.5;
-      lensGlow.position.set(0,1.22,0.435);
-      pg.add(lensGlow);
-      R3.add(pg);
-      pg.updateMatrixWorld?.(true);
-      cinHallProjGroup=pg;
-      CITYPARTS.registerGroup(pg,{
-        type:'kiosk',
-        scope,
-        beforeBreak:()=>{if(!cinDone&&StoryRoutes.screenReady(hall))triggerCinema('indoor');}
+      projector=CinemaHall.build(cinHallPos,central,G.t,cinDone,cinDoneAt,()=>{
+        if(!cinDone&&StoryRoutes.screenReady(hall))triggerCinema('indoor');
       });
-
-      // 2) 非碰撞视觉组（光束 + 正在播映的 10 米动态电影画面 + 爆米花特效，保证放映机与银幕之间 0 空气墙！）
-      const g=new THREE.Group();
-      g.name='story:ch2_indoor_cinema_hall';
-      g.position.set(0,baseY,0);
-
-      // 2.40:1 标准 CinemaScope 电影宽银幕（5.28m × 2.20m，匹配 1920×800 正方像素）+ 两侧影院红绒遮幅帷幕盖住原白板多余宽度！
-      const movieW=Math.min(5.28,Math.max(4.2,screenW-0.6));
-      const movieH=movieW/2.4;
-      const maskParts=[];
-      // 完整深色背框盖住原建筑 9.36×1.90 狭长白板，左右配经典影院红绒遮幅帘
-      RIG.addPart(maskParts,RIG.boxG(Math.max(movieW+0.2,screenW-0.25),2.34,0.03),0x10131a,screenX,1.38,screenZ-0.165);
-      const sideW=Math.max(0.25,(screenW-0.30-movieW)*0.5);
-      for(const s of [-1,1]){
-        const cx=screenX+s*(movieW*0.5+sideW*0.5);
-        RIG.addPart(maskParts,RIG.boxG(sideW,2.38,0.08),0x6b1824,cx,1.38,screenZ-0.175);
-        RIG.addPart(maskParts,RIG.boxG(0.08,2.38,0.10),0xd6a638,screenX+s*(movieW*0.5+0.04),1.38,screenZ-0.185);
-      }
-      const maskMesh=RIG.meshOf(maskParts,RIG.matBody());
-      g.add(maskMesh);
-
-      cinMovieCanvas=inkCanvas(1920,800);
-      cinMovieTex=new THREE.CanvasTexture(cinMovieCanvas);
-      cinMovieTex.encoding=THREE.sRGBEncoding;
-      cinMovieTex.generateMipmaps=true;
-      const screenMat=new THREE.MeshBasicMaterial({map:cinMovieTex});
-      renderCinemaMovie(G.t||0,null);
-      cinHallMovieScreen=new THREE.Mesh(new THREE.PlaneGeometry(movieW,movieH),screenMat);
-      cinHallMovieScreen.rotation.y=PI; // 正面朝北 (-Z) 面向观众席与放映机，2.40:1 比例完全端正不拉伸！
-      cinHallMovieScreen.position.set(screenX,1.38,screenZ-0.195);
-      g.add(cinHallMovieScreen);
-      cinHallPos.movieW=movieW;cinHallPos.movieH=movieH;
-
-      // 轻透暖白放映光束（在银幕前 0.65m 柔和收束，绝不像白雾一样糊住高清电影画面！）
-      const beamLen=Math.max(2.0,(screenZ-0.85)-(projZ+0.44));
-      const beamMat=new THREE.MeshBasicMaterial({color:0xfff3c8,transparent:true,opacity:0.06,depthWrite:false});
-      cinHallBeam=new THREE.Mesh(RIG.cylG(0.10,1.38,beamLen,14),beamMat);
-      cinHallBeam.position.set(projX,1.36,projZ+0.44+beamLen*0.5);
-      cinHallBeam.rotation.x=PI*0.5;
-      g.add(cinHallBeam);
-
-      // 整个放映厅爆米花雪崩特效组
-      cinHallPopcorn=new THREE.Group();
-      cinHallPopcorn.visible=false;
-      for(let i=0;i<22;i++){
-        const p=new THREE.Mesh(RIG.sphG(0.09,6,5),new THREE.MeshLambertMaterial({color:0xfff0a4}));
-        cinHallPopcorn.add(p);
-      }
-      g.add(cinHallPopcorn);
-
-      R3.add(g);
-      cinHallRoot=g;
     }
 
     // 在真实红绒座椅上入座 6 位观影市民（闲聊 + 爆场对白全程自然引导玩家坐地铁去大闹海湾新城 CBD！）
@@ -1425,18 +794,13 @@ function createChapter2Arcade(services){
     ItemStore.gift('durian',(projX+1.0)*T,(projZ+1.2)*T,0);
   }
 
-  function ensureCinemaScene(){
-    ensureCinemaEntryScene();
-  }
-
   function triggerCinema(via='indoor',screen){
     if(cinDone)return false;
     cinDone=true;cinDoneAt=G.t||0;
     activeStage=5;
-    cinMovieForce=true;
     const tx=screen?screen.x:cinHallPos.projX*T;
     const ty=screen?screen.y:cinHallPos.projZ*T;
-    renderCinemaMovie(G.t||0,null);
+    projector?.premiere(cinDoneAt);
     burst(tx,ty,26,'#fff0a4',185);
     AU.tone(AU.now(),110,55,0.45,'triangle',0.11);
     AU.noise(AU.now()+0.05,0.25,1800,0.10,'bandpass');
@@ -1712,7 +1076,7 @@ function createChapter2Arcade(services){
         if(airborne&&dz>=-0.35&&dz<=beamLen-0.15&&Math.abs(dx)<=halfCone){
           const normDist=Math.max(0.18,Math.min(1.0,Math.max(0.18,dz)/beamLen));
           const projWorldX=cinHallPos.projX+dx/normDist;
-          const halfScr=Math.max(2.0,(cinHallPos.movieW||5.28)*0.5);
+          const halfScr=cinHallPos.movieW*.5;
           const canvasX=Math.max(180,Math.min(1740,960-((projWorldX-cinHallPos.screenX)/halfScr)*820));
           const canvasY=Math.max(165,Math.min(540,490-jumpH*225/Math.sqrt(normDist)));
           const silScale=Math.max(0.75,Math.min(2.45,0.88/normDist));
@@ -1732,12 +1096,7 @@ function createChapter2Arcade(services){
           cinHallBeamDwell=Math.max(0,cinHallBeamDwell-(dt||0.016)*3);
         }
         // 电影画面与跳起实时剪影平滑刷新
-        const interval=liveProj?0.05:0.10;
-        if(cinMovieForce||now-cinMovieLastT>=interval){
-          cinMovieLastT=now;
-          cinMovieForce=false;
-          renderCinemaMovie(now,liveProj);
-        }
+        projector?.refresh(now,liveProj,cinDone,cinDoneAt);
       }
       // 玩家在真实室内放映机旁拉屎同样直接投出十米巨鼠剪影！
       if(cinHallPos&&!cinDone&&Array.isArray(G.poops)){
@@ -1750,23 +1109,7 @@ function createChapter2Arcade(services){
           }
         }
       }
-      if(cinHallBeam){
-        cinHallBeam.visible=true;
-        if(cinHallBeam.material)cinHallBeam.material.opacity=(cinDone?0.075:0.055)+Math.sin(now*6)*0.015;
-      }
-      if(cinDone&&cinHallPopcorn&&cinHallPos){
-        const age=now-cinDoneAt;
-        cinHallPopcorn.visible=age>=0&&age<3.8;
-        if(cinHallPopcorn.visible){
-          const u=age/3.8;
-          cinHallPopcorn.children.forEach((p,i)=>{
-            const a=i*0.38;
-            const r=0.5+u*(3.2+(i%4)*0.8);
-            const h=1.2+Math.sin(Math.min(1,u*1.35)*PI)*(1.9+(i%3)*0.4)-u*1.2;
-            p.position.set(cinHallPos.projX+Math.cos(a)*r,Math.max(0.08,h),cinHallPos.projZ+2.0+Math.sin(a)*r);
-          });
-        }
-      }
+      projector?.animate(now,cinDone,cinDoneAt);
     }else if(cinHallKey||cinLobbyKey){
       cleanupIndoorCinema();
     }
@@ -1780,7 +1123,7 @@ function createChapter2Arcade(services){
         if(Math.hypot(rx-TEA.x,rz-TEA.z)<85){ensureTeaScene();activeStage=2;}
         else{
           const screen=StoryRoutes.cinema();
-          if(screen&&Math.hypot(rx-screen.x,rz-screen.z)<75){ensureCinemaScene();activeStage=4;}
+          if(screen&&Math.hypot(rx-screen.x,rz-screen.z)<75){ensureCinemaEntryScene();activeStage=4;}
         }
       }
     }
@@ -1804,7 +1147,7 @@ function createChapter2Arcade(services){
 
     const outVis=!G.inBuilding&&G.floor===0;
     if(teaRoot)teaRoot.visible=outVis;
-    if(vanRoot)vanRoot.visible=outVis;
+    if(vanView)vanView.root.visible=outVis;
     if(cinEntryRoot)cinEntryRoot.visible=outVis;
     if(dropGroup)dropGroup.visible=outVis;
 

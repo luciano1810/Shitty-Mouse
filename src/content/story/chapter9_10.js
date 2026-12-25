@@ -1,8 +1,7 @@
 function createChapter910SailFinale(services){
   'use strict';
-  const {BAYRAIL,C3,CITYGAME,Chapter78PortCape,Claims,R3,RIG,StoryKit,StoryRoutes,TideStory,UI3}=services;
+  const {BAYRAIL,C3,CITYGAME,Chapter78PortCape,Claims,R3,StoryKit,StoryRoutes,TideStory,UI3}=services;
   const {spawnUnified,disposeGroup,clearOwner,hasPoopNear}=StoryKit;
-  const makeSignMat=StoryKit.signPainter();
   const roomStage=StoryKit.indoor(buildLobby,buildF2);
   const T=TILE;
   const PI=Math.PI;
@@ -51,27 +50,7 @@ function createChapter910SailFinale(services){
   function ensureTank(){
     if(tankBuilt)return;
     const gy=(CITYGAME.groundYAt(TANK_SPOT.x*T,TANK_SPOT.z*T)||0);
-    if(R3.scene){
-      const g=new THREE.Group();
-      g.name='story:ch9_riot_tank';
-      g.position.set(TANK_SPOT.x,gy,TANK_SPOT.z);
-      const parts=[];
-      const box=(c,x,y,z,w,h,d,rx=0,ry=0,rz=0)=>RIG.addPart(parts,RIG.boxG(w,h,d),c,x,y,z,rx,ry,rz);
-      const cyl=(c,x,y,z,r,h)=>RIG.addPart(parts,RIG.cylG(r,r,h,12),c,x,y,z);
-      // 履带 + 橄榄军绿装甲车体 + 旋转炮塔 + 长炮管 + 警示灯
-      box(0x222629,-1.05,0.34,0,0.48,0.68,3.4);
-      box(0x222629,1.05,0.34,0,0.48,0.68,3.4);
-      box(0x3a4d34,0,0.82,0,2.1,0.72,3.1);
-      box(0x2f402a,0,1.42,-0.1,1.35,0.58,1.55);
-      box(0x263423,0,1.46,1.45,0.18,0.18,1.95);
-      cyl(0xff4422,0,1.82,-0.25,0.14,0.22);
-      const m=RIG.meshOf(parts,RIG.matBody());m.castShadow=true;m.receiveShadow=true;g.add(m);
-      const sign=new THREE.Mesh(RIG.boxG(2.9,1.35,0.04),makeSignMat('#222e1d','#cc2b2b','● 潮湾保险特雇防暴坦克','全岛戒严清场专车','在履带前拉屎或按 E 看它原地漂移！'));
-      sign.position.set(0,2.65,-0.2);
-      g.add(sign);
-      R3.add(g);
-      tankGroup=g;
-    }
+    if(R3.scene)tankGroup=SailStage.tank(TANK_SPOT,gy);
     tankOwner={x:TANK_SPOT.x*T,y:TANK_SPOT.z*T};
     const rep=spawnUnified(tankOwner,{
       indoor:false,baseKind:'commuter',look:'reporter',name:'战地直播记者',ai:'photographer',
@@ -133,60 +112,7 @@ function createChapter910SailFinale(services){
     roomStage.state={siteKey:sk,level:1,baseY,mainX:mx,mainZ:mz};
     roomStage.owner={x:mx*T,y:mz*T};
 
-    if(R3.scene){
-      const g=new THREE.Group();
-      g.name='story:ch9_indoor_'+sk;
-      g.position.set(mx,baseY,mz);
-      const parts=[];
-      const box=(c,x,y,z,w,h,d,rx=0,ry=0,rz=0)=>RIG.addPart(parts,RIG.boxG(w,h,d),c,x,y,z,rx,ry,rz);
-      const cyl=(c,x,y,z,r,h)=>RIG.addPart(parts,RIG.cylG(r,r,h,12),c,x,y,z);
-
-      if(sk==='art'){
-        // 金边红丝绒隔离展台 + 五百万空白画布
-        box(0x22262c,0,0.42,0,2.2,0.84,1.6);
-        box(0xfcfaf2,0,0.88,0,1.75,0.08,1.25);
-        box(0xd9a734,0,0.87,0,1.88,0.05,1.38);
-        const m=RIG.meshOf(parts,RIG.matBody());m.castShadow=true;m.receiveShadow=true;g.add(m);
-        const sign=new THREE.Mesh(RIG.boxG(3.5,1.72,0.04),makeSignMat('#1d1d22','#a87d1a','● 海风美术馆 · 顶级拍卖','¥500万极简空白画布','按 E 或拉屎现场创作《零赔付的凝视》！'));
-        sign.position.set(0,2.45,-1.05);g.add(sign);
-        const fx=new THREE.Group();fx.visible=false;
-        for(let i=0;i<14;i++){
-          const cf=new THREE.Mesh(RIG.boxG(0.22,0.22,0.02),new THREE.MeshBasicMaterial({color:i%2?0xffd540:0xffffff}));
-          fx.add(cf);
-        }
-        g.add(fx);roomStage.fx=fx;
-      }else if(sk==='starbank'){
-        // 全球卫星转播导播台
-        box(0x1f2b38,0,0.58,0,2.8,1.16,1.1);
-        box(0x18a0e8,0,1.35,-0.25,2.4,0.85,0.12);
-        cyl(0xe63946,0.9,1.22,0.2,0.18,0.14);
-        const m=RIG.meshOf(parts,RIG.matBody());m.castShadow=true;m.receiveShadow=true;g.add(m);
-        const sign=new THREE.Mesh(RIG.boxG(3.5,1.72,0.04),makeSignMat('#12263a','#cc2233','● 全球卫星直播总控室','锁定防暴坦克漂移画面','按 E 或拉屎把坦克出丑发向全世界！'));
-        sign.position.set(0,2.55,-0.75);g.add(sign);
-        const fx=new THREE.Group();fx.visible=false;
-        for(let i=0;i<12;i++){
-          const sp=new THREE.Mesh(RIG.boxG(0.24,0.08,0.24),new THREE.MeshBasicMaterial({color:0x44ccff}));
-          fx.add(sp);
-        }
-        g.add(fx);roomStage.fx=fx;
-      }else if(sk==='gate'){
-        // 潮湾保险终极董事会金色圆桌 + 纯金零赔付巨印
-        box(0x881e2a,0,0.02,0,4.8,0.04,3.4);
-        box(0x3a2417,0,0.52,0,3.2,0.92,1.5);
-        cyl(0xf0bd32,0,1.22,0,0.38,0.44);
-        const m=RIG.meshOf(parts,RIG.matBody());m.castShadow=true;m.receiveShadow=true;g.add(m);
-        const sign=new THREE.Mesh(RIG.boxG(3.6,1.76,0.04),makeSignMat('#3a1016','#b81d28','● 潮湾保险 · 最终董事会','绝不赔付五十块誓师大会','按 E 或拉屎砸碎纯金零赔付巨印！'));
-        sign.position.set(0,2.48,-1.15);g.add(sign);
-        const fx=new THREE.Group();fx.visible=false;
-        for(let i=0;i<16;i++){
-          const gd=new THREE.Mesh(RIG.boxG(0.26,0.16,0.22),new THREE.MeshBasicMaterial({color:i%2?0xffd23a:0xfff6dc}));
-          fx.add(gd);
-        }
-        g.add(fx);roomStage.fx=fx;
-      }
-      R3.add(g);
-      roomStage.root=g;
-    }
+    if(R3.scene)Object.assign(roomStage,SailStage.room(sk,roomStage.state));
 
     if(sk==='art'){
       const cur=spawnUnified(roomStage.owner,{indoor:true,baseKind:'walker',look:'artist',name:'策展大师',ai:'boss_lecture',x:mx*T,y:(mz-1.1)*T,ang:PI/2,seed:9301,idleLines:['各位顶级藏家，这幅价值五百万的纯白画布，就差一笔直击灵魂的当代注解！']});
@@ -422,20 +348,7 @@ function createChapter910SailFinale(services){
           else if(sk==='gate')completeBoardroom();
         }
       }
-      if(roomStage.fx){
-        const age=(G.t||0)-roomStage.fxAt;
-        roomStage.fx.visible=age>=0&&age<3.4;
-        if(roomStage.fx.visible){
-          const u=age/3.4;
-          roomStage.fx.children.forEach((b,i)=>{
-            const ang=i*0.48+0.25;
-            const r=0.45+u*(2.3+(i%3)*0.45);
-            const h=1.05+Math.sin(Math.min(1,u*1.3)*PI)*1.1-u*0.9;
-            b.position.set(Math.cos(ang)*r,Math.max(0.15,h),Math.sin(ang)*r);
-            b.rotation.set(age*3+i,age*2.2,age*3.5);
-          });
-        }
-      }
+      if(roomStage.fx)StoryProps.burst(roomStage.fx,G.t-roomStage.fxAt,.48,.25,2.3);
     }
   }
 

@@ -104,6 +104,14 @@ const RIG = (function(){
     list.push({ g: geo, c: color, m });
   }
 
+  // 颜色、中心、尺寸，末尾可选 XYZ 局部旋转。各组可以独立烘焙和挂接。
+  function partList(sides=12){
+    const parts=[];
+    const box=(c,x,y,z,w,h,d,rx,ry,rz)=>addPart(parts,boxG(w,h,d),c,x,y,z,rx,ry,rz);
+    const cyl=(c,x,y,z,r,h,rx,ry,rz)=>addPart(parts,cylG(r,r,h,sides),c,x,y,z,rx,ry,rz);
+    return {parts,box,cyl};
+  }
+
   /* 两点之间一根锥形管（尾巴 / 拖把杆 / 关节） */
   function addSeg(list, p0, p1, r0, r1, color, seg){
     const dx = p1.x - p0.x, dy = p1.y - p0.y, dz = p1.z - p0.z;
@@ -356,7 +364,7 @@ const RIG = (function(){
   return {
     V3, Q4, M4, TAU3, clamp, num, hexOf, colorOf, cachedGeo,
     boxG, sphG, sphCapG, cylG, coneG, torusG, trunk, matCornea,
-    addPart, addSeg, bake, meshOf, skinOf,
+    addPart, addSeg, partList, bake, meshOf, skinOf,
     matBody, matSkin, matFur, matCloth, matMetal, matGloss, matGlow,
     disposeModel, makeModel, shadeHex,
     damp, pulse, rand, blink,

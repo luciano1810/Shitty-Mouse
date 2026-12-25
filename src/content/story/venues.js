@@ -19,7 +19,8 @@ const StoryVenue=(()=>{
     const screenX=scr?scr.x+scr.w*.5:plan.x0+plan.w*.5;
     const screenZ=scr?scr.y+.5:plan.y0+plan.h-2.5;
     const screenKey=scr&&AssetDamage.fixtureKey(plan,scr,index);
-    return {id:plan.buildingId,level:plan.level,screenKey,screenX,screenZ,screenW,
+    const movieW=Math.min(5.28,Math.max(4.2,screenW-.6));
+    return {id:plan.buildingId,level:plan.level,screenKey,screenX,screenZ,screenW,movieW,movieH:movieW/2.4,
       projX:screenX,projZ:Math.max(plan.y0+12.2,screenZ-8)};
   }
   return {position,auditorium};

@@ -1,8 +1,7 @@
 function createChapter45MirrorMetro(services){
   'use strict';
-  const {BAYRAIL,C3,CITYGAME,EventNPCs,METRO_CATS,Claims,R3,RIG,StoryKit,StoryRoutes,TideStory,UI3}=services;
+  const {BAYRAIL,C3,CITYGAME,EventNPCs,METRO_CATS,Claims,R3,StoryKit,StoryRoutes,TideStory,UI3}=services;
   const {spawnUnified,clearOwner}=StoryKit;
-  const makeSignMat=StoryKit.signPainter({header:66,title:88,caption:48});
   const roomStage=StoryKit.indoor(buildLobby,buildF2);
   const T=TILE;
   const PI=Math.PI;
@@ -54,56 +53,7 @@ function createChapter45MirrorMetro(services){
     roomStage.state={siteKey:sk,level:1,baseY,mainX:mx,mainZ:mz};
     roomStage.owner={x:mx*T,y:mz*T};
 
-    if(R3.scene){
-      const g=new THREE.Group();
-      g.name='story:ch4_indoor_'+sk;
-      g.position.set(0,baseY,0);
-      const parts=[];
-      const box=(col,x,y,z,w,h,d,rx=0,ry=0)=>RIG.addPart(parts,RIG.boxG(w,h,d),col,x,y,z,rx,ry,0);
-      const cyl=(col,x,y,z,r,h)=>RIG.addPart(parts,RIG.cylG(r,r,h,10),col,x,y,z);
-
-      if(sk==='museum'){
-        // 4-1 自然博物馆 F2：巨型恐龙化石骨架多米诺 + 国际专家鉴定台
-        box(0x283542,mx,0.02,mz,5.0,0.03,4.0);
-        box(0x5c4738,mx,0.35,mz-0.6,3.4,0.68,1.15); // 化石展台
-        for(let i=-3;i<=3;i++){
-          box(0xf4ead2,mx+i*0.36,1.35+Math.cos(i*0.4)*0.32,mz-0.6,0.22,0.18,0.18); // 脊柱骨
-          box(0xe8dcc0,mx+i*0.36,1.02,mz-0.6,0.09,0.52,0.58);                      // 肋骨
-        }
-        box(0xf4ead2,mx+1.45,1.88,mz-0.6,0.68,0.44,0.38);                          // 恐龙头骨
-        const m=RIG.meshOf(parts,RIG.matBody());m.castShadow=true;m.receiveShadow=true;g.add(m);
-        const scr=new THREE.Mesh(RIG.boxG(4.1,1.38,0.14),makeSignMat('#1a2c3a','#c97a24','国际鼠害专家团 · 权威鉴定会','此乃史前翼龙 · 绝非老鼠','保险公司：不在理赔范围内'));
-        scr.position.set(mx,2.35,mz-1.8);g.add(scr);
-      }else if(sk==='archive'){
-        // 4-2 市政档案馆 F2：红章密封《七年零鼠患》铁皮档案柜阵
-        box(0x2d3844,mx,0.02,mz,4.8,0.03,3.8);
-        for(const ox of [-1.4,0,1.4]){
-          box(0x475666,mx+ox,0.92,mz-0.7,0.95,1.84,0.62);
-          box(0xd93030,mx+ox,1.32,mz-0.38,0.72,0.22,0.04); // 绝密红封条
-        }
-        const m=RIG.meshOf(parts,RIG.matBody());m.castShadow=true;m.receiveShadow=true;g.add(m);
-        const scr=new THREE.Mesh(RIG.boxG(4.0,1.32,0.14),makeSignMat('#242024','#c93030','市政档案馆 · 绝密封存区','七年零鼠患真实拒赔底档','严禁鼠类与记者翻阅'));
-        scr.position.set(mx,2.38,mz-1.75);g.add(scr);
-      }else if(sk==='concert'){
-        // 4-3 城市音乐厅 F2：指挥台 + 巨型金色低音大号（往喇叭口塞榴莲/汽水屎！）
-        box(0x6e1f2c,mx,0.02,mz,5.0,0.03,4.0);
-        box(0x3a2820,mx,0.28,mz-0.7,2.4,0.54,1.4);  // 指挥台
-        cyl(0xffcb38,mx,1.25,mz-0.7,0.55,0.24);     // 巨型大号喇叭口
-        cyl(0xd9a838,mx,0.82,mz-0.7,0.22,0.68);     // 铜管身
-        const m=RIG.meshOf(parts,RIG.matBody());m.castShadow=true;m.receiveShadow=true;g.add(m);
-        const scr=new THREE.Mesh(RIG.boxG(4.1,1.35,0.14),makeSignMat('#2a1524','#d99b38','潮湾保险 · 市民定心音乐会','和平安宁交响曲','请勿在场内发出任何吱吱声'));
-        scr.position.set(mx,2.35,mz-1.8);g.add(scr);
-      }
-
-      roomStage.fx=new THREE.Group();roomStage.fx.visible=false;
-      const fxCol=sk==='museum'?0xf4ead2:sk==='archive'?0xfff6dc:0x9ae85c;
-      for(let i=0;i<20;i++){
-        roomStage.fx.add(new THREE.Mesh(RIG.boxG(0.24,0.08,0.20),new THREE.MeshBasicMaterial({color:i%3?fxCol:0xff5a5a})));
-      }
-      g.add(roomStage.fx);
-      R3.add(g);
-      roomStage.root=g;
-    }
+    if(R3.scene)Object.assign(roomStage,MirrorStage.room(roomStage.state));
 
     if(sk==='museum'){
       const exp=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'therapist',name:'首席鼠害专家',ai:'boss_lecture',x:mx*T,y:(mz+0.2)*T,ang:PI/2,seed:4201,idleLines:['经本专家团严谨鉴定，糊图里的是史前翼龙，不是老鼠！'],disruptLines:['恐龙骨塌了！！这他妈就是只大老鼠，潮湾保险你们快赔钱！！']});
@@ -336,18 +286,7 @@ function createChapter45MirrorMetro(services){
           }
         }
       }
-      if(roomStage.fx&&roomStage.fxAt>0){
-        const age=now-roomStage.fxAt;
-        roomStage.fx.visible=age>=0&&age<3.5;
-        if(roomStage.fx.visible&&roomStage.state){
-          const u=age/3.5;
-          roomStage.fx.children.forEach((p,i)=>{
-            const a=i*0.34,r=0.5+u*(3.2+(i%4)*0.6);
-            p.position.set(roomStage.state.mainX+Math.cos(a)*r,Math.max(0.08,1.2+Math.sin(Math.min(1,u*1.3)*PI)*1.5-u*1.1),roomStage.state.mainZ+Math.sin(a)*r);
-            p.rotation.set(age*4+i,age*3,age*5);
-          });
-        }
-      }
+      if(roomStage.fx&&roomStage.fxAt>0)StoryProps.papers(roomStage.fx,now-roomStage.fxAt,roomStage.state,true);
     }
 
     // 第 5 章：真实地铁突围（镜湖站上车 → 地铁真大橘猫紧追但追不上 → 回到海湾中央站冲进第 6 章澄清发布会！）
