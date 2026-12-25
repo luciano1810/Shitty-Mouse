@@ -12,7 +12,7 @@ function catTerritories(places,site,query){
   const hunters=[1,2,2,3,3,4];
   function huntLimit(p){return hunters[p.level-1];}
   function pressure(p){
-    // 一级内只扩大常住猫的索敌范围，不增派猫。二级之前分三次升温。
+    // 当地警戒值分三次扩大常住猫的索敌范围，追击名额仍按等级计算。
     const heat=p.region?.heat??p.loss;
     return p.level-1 + Number(heat>=15000) + Number(heat>=70000) + Number(heat>=150000);
   }
