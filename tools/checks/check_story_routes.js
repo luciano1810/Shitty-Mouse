@@ -93,12 +93,15 @@
   TideStory.state.chapter=3;
   CITYGAME.goto(cbd.PLAZA.x,cbd.PLAZA.z);
   advance();
-  assert.ok(cbd.use(cbd.offer()));
+  const host=G.npcs.find(n=>n.name==='潮湾公关副总裁');
+  assert.ok(host&&cbd.use(cbd.offer()));
   assert.ok(CITYGAME.enterBuilding(finance.id,1));advance();
   assert.match(cbd.activeMarker().label,/复印机/);
   rat.x=podium.subX*TILE;rat.y=podium.subZ*TILE;
   assert.ok(cbd.use(cbd.offer())&&cbd.financeDone);
   CITYGAME.leaveBuilding();advance();
+  const returning=G.npcs.filter(n=>n.name===host.name);
+  assert.ok(returning.length===1&&returning[0]===host,'回到街面仍是同一位剪彩演员');
   assert.ok(CITYGAME.enterBuilding(tower.id,2));advance();
   assert.ok(!cbd.indoorState&&!cbd.offer(),'上一层不能再生成导播室');
   CITYGAME.leaveBuilding();advance();
@@ -107,6 +110,7 @@
   knock(tower,consoleDesk.x,consoleDesk.z);
   assert.ok(!CITYBREACH.ruined(tower.id)&&TideStory.state.interrupted.chapter===3);
   assert.ok(!cbd.offer()&&!cbd.activeMarker()&&!cbd.indoorState);
+  assert.ok(!host.eventNpc&&!WorldManager.streetActors().npcs.includes(host),'在楼里中断也从原街面移除演员');
   reset();
 
   // 一次真实的茶铺空投带出巡游车。旧陷阱不能替玩家完成车辆伏击。
@@ -222,6 +226,13 @@
   suspend('red');
   assert.match(hints(),/沿地面前往白帆岛/);
   assert.doesNotMatch(hints(),/海湾线|红线/);
+  // 直接抵达导播室时，室外现场还没创建，也能通过备用路线完成直播。
+  const finale=Chapter910SailFinale;
+  assert.ok(CITYGAME.enterBuilding(finale.sites.starbank.id,1));
+  finale.update(.016);
+  const broadcast=finale.activeMarker();
+  rat.x=broadcast.x*TILE;rat.y=broadcast.z*TILE;
+  assert.ok(finale.use(finale.offer())&&finale.tankDone);
   reset();
 
   TideStory.state.chapter=11;

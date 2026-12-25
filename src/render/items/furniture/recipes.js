@@ -67,7 +67,7 @@ function furnitureModels(kit,CONTACT3){
   shopModels({C, FURN, dim});
   bathModels({C, CONTACT3, FURN, PI});
   storageModels({C, FURN, PI, emitter, roundProfile, shadowAlong});
-  passagesModels({C, FURN, PI, dim, emitter, stairMetal, stairTimber, stairWood});
+  passagesModels({C, FURN, dim, emitter, stairMetal, stairTimber, stairWood});
   householdModels({C, CONTACT3, FURN, PI, shadowAlong});
   return {FURN,fridgeSize,cabinetWidth,setBack,emitters,placeEmitter};
 }

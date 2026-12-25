@@ -449,12 +449,6 @@ const RIGHUMAN = (function(){
       return forcedState || lastState;
     }
 
-    function actionIds(){
-      const out = [];
-      for (const a of ACTIONS) if (!a.ownerOnly || owner) out.push(a.id);
-      return out;
-    }
-
     let poopMat = null, poopChest = null, poopShoulders = null, poopFace = null, poopCrown = null, poopDome = null, dizzyStars = null, stinkGlow = null;
     function ensurePoopOverlay(){
       if (poopMat) return;
@@ -1676,13 +1670,19 @@ const RIGHUMAN = (function(){
     return {
       root, update, S, style,
       api: {
-        preview, playOnce, playing, poseId, actionIds, reactInfo, info, isOwner: owner,
+        preview, playOnce, playing, poseId, actionIds:()=>actionIds(owner), reactInfo, info, isOwner: owner,
         // 追兵的道具和动作直连骨架，不依赖 children 的排列顺序。
         joints: { upper, head: headPivot, left: arms[0].pivot, right: arms[1].pivot,
           leftElbow:arms[0].elbow,rightElbow:arms[1].elbow,legs,gear:handGear,gripAt,
           syncGear(){ if(handGear.visible)alignGear(prop==='cane'?0:carrySwing); } }
       }
     };
+  }
+
+  function actionIds(owner){
+    const out = [];
+    for (const a of ACTIONS) if (!a.ownerOnly || owner) out.push(a.id);
+    return out;
   }
 
   function create(look, opts){
@@ -1700,11 +1700,6 @@ const RIGHUMAN = (function(){
 
   return {
     create, createOwner, gaitPose,
-    ACTIONS,
-    actionIds(ownerOnly){
-      const out = [];
-      for (const a of ACTIONS) if (!a.ownerOnly || ownerOnly) out.push(a.id);
-      return out;
-    }
+    ACTIONS, actionIds
   };
 })();

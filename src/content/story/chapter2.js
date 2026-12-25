@@ -1,7 +1,7 @@
 function createChapter2Arcade(services){
   'use strict';
   const {C3,CITYGAME,ScriptedTraffic,Casebook,EventNPCs,Claims,R3,StoryKit,StoryRoutes,TideStory,TideWorldSystems,UI3,WorldManager,npcMakeCrowd}=services;
-  const {spawnStreet:spawnUnified,disposeGroup,clearOwner}=StoryKit;
+  const {spawnStreet:spawnUnified,disposeGroup,clearOwner,hasPoopNear}=StoryKit;
   const T=TILE;
   const PI=Math.PI;
 
@@ -984,16 +984,7 @@ function createChapter2Arcade(services){
         projector?.refresh(now,liveProj,cinDone,cinDoneAt);
       }
       // 玩家在真实室内放映机旁拉屎同样直接投出十米巨鼠剪影！
-      if(cinHallPos&&!cinDone&&Array.isArray(G.poops)){
-        const px=cinHallPos.projX*T,py=cinHallPos.projZ*T;
-        for(const p of G.poops){
-          if(!p||!p.fromRat)continue;
-          if(Math.hypot(p.x-px,p.y-py)<2.4*T){
-            triggerCinema('poop');
-            break;
-          }
-        }
-      }
+      if(cinHallPos&&!cinDone&&hasPoopNear(cinHallPos.projX,cinHallPos.projZ,2.4))triggerCinema('poop');
       projector?.animate(now,cinDone,cinDoneAt);
     }else if(cinHallKey||cinLobbyKey){
       cleanupIndoorCinema();

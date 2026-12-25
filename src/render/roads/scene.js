@@ -12,7 +12,7 @@ function roadScene(city,plan,stats,barriers,cityPart,decks,collapsePier){
   const palette=roadPalette();
   const materials=roadMaterials();
   const batches=roadBatches(city,plan,chunkList,stats,barriers,indexTops,cityPart,CHUNK,materials);
-  const terrain=roadTerrain(city,plan,stats,indexTops,palette,materials,batches);
+  const terrain=roadTerrain(city,plan,indexTops,palette,materials,batches);
   const strips=roadStrips(batches);
   const paths=roadPaths(city,plan,stats,palette,batches,strips);
   const crosswalks=roadCrosswalks(city,plan,stats,strips);

@@ -18,7 +18,7 @@ const SailStage = (() => {
     sign.position.set(0,2.65,-0.2);
     g.add(sign);
     R3.add(g);
-    return g;
+    return {root:g};
   }
   function room(key,{mainX:mx,baseY,mainZ:mz}){
     const g=new THREE.Group();

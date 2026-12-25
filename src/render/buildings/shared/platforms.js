@@ -343,16 +343,16 @@ function buildStationPlatforms(env,serviceInfo){
       // 北端半米伸出幕墙，防坠护墙从端栏接回 T1 转角。
       if(sharedWall && half>st.terminalLink.centre)
         span(-half,-st.terminalLink.centre,terminalEdge-.172,1.2,.14,1.11,teal);
+      const band=(i,o,y,w,t,c,emit=false)=>span(i-lip,i+1+lip,o*side,y,w,t,c,emit);
       // 两侧站台与轨道同步取样。支撑横梁落在轨道梁上；外侧雨棚与侧墙按 4m 分段可独立爆破。
       for(let chunk=-half;chunk<half;chunk+=4){
         const chunkEnd=Math.min(half,chunk+4);
         const drawOuter=()=>{
           for(let i=chunk;i<chunkEnd;i++){
-            const band=(o,y,w,t,c,emit=false)=>span(i-lip,i+1+lip,o*side,y,w,t,c,emit);
             if(!sharedWall){
-              band(7.69,1.18,.17,1.11,'#ab9982');
-              band(7.71,1.78,.15,.09,ivory);
-              band(7.73,.24,.17,.49,teal);
+              band(i,7.69,1.18,.17,1.11,'#ab9982');
+              band(i,7.71,1.78,.15,.09,ivory);
+              band(i,7.73,.24,.17,.49,teal);
             }
           }
         };
@@ -365,13 +365,12 @@ function buildStationPlatforms(env,serviceInfo){
             }
           }
           for(let i=chunk;i<chunkEnd;i++){
-            const band=(o,y,w,t,c,emit=false)=>span(i-lip,i+1+lip,o*side,y,w,t,c,emit);
             if(hub!==marina?.hub && (i<left || i>=16)){
               const edge=sharedWall?hallEdge:side===st.side?Math.min(8.105,link.edge(i-lip,i+1+lip)):8.105;
-              band((edge+2.295)*.5,4.03,edge-2.295,.24,dark);
-              band(edge-.095,3.95,.17,.31,teal);
-              band(edge-.015,3.87,.065,.09,ac,true);
-              band(4.26,3.85,.22,.08,'#ffefc8',true);
+              band(i,(edge+2.295)*.5,4.03,edge-2.295,.24,dark);
+              band(i,edge-.095,3.95,.17,.31,teal);
+              band(i,edge-.015,3.87,.065,.09,ac,true);
+              band(i,4.26,3.85,.22,.08,'#ffefc8',true);
               if(i%5===-3 || i===17){
                 const p=v(i,side*6.88,0);
                 post(p,p.y+.59,p.y+4.01,.22,ivory);
@@ -379,8 +378,8 @@ function buildStationPlatforms(env,serviceInfo){
                 segment(v(i,side*6.88,3.09),v(i,side*2.65,3.91),.14,.17,ivory);
               }
             }else if(hub!==marina?.hub && i>=6){
-              band(3.65,4.08,2.36,.18,dark);
-              band(3.28,3.94,.12,.09,ivory,true);
+              band(i,3.65,4.08,2.36,.18,dark);
+              band(i,3.28,3.94,.12,.09,ivory,true);
             }
           }
         };
@@ -391,17 +390,16 @@ function buildStationPlatforms(env,serviceInfo){
           drawOuter();drawCanopy();
         }
         for(let i=chunk;i<chunkEnd;i++){
-          const band=(o,y,w,t,c,emit=false)=>span(i-lip,i+1+lip,o*side,y,w,t,c,emit);
           const recess=RailSection.recesses.some(u=>i===u-1||i===u);
           // 街面的边缘碰撞直接读取站台板，不能把两端外侧的空地圈起来。
-          const slab=recess?band((recessEdge+3.83)/2,.255,recessEdge-3.83,.80,'#cdc8bb'):
-            band(5.18,.255,5.19,.80,'#cdc8bb');
+          const slab=recess?band(i,(recessEdge+3.83)/2,.255,recessEdge-3.83,.80,'#cdc8bb'):
+            band(i,5.18,.255,5.19,.80,'#cdc8bb');
           if(st.atGrade)railContact(slab);
           if(recess){
-            band(3.92,.683,.12,.047,'#ffba42',true);
+            band(i,3.92,.683,.12,.047,'#ffba42',true);
           }else{
-            band(2.78,.68,.24,.038,'#ffc255',true);
-            band(3.10,.674,.073,.029,'#dfddd0');
+            band(i,2.78,.68,.24,.038,'#ffc255',true);
+            band(i,3.10,.674,.073,.029,'#dfddd0');
           }
           // T1 东墙本身是站台背墙，沿墙只保留踢脚和扶手。门洞处两者同时断开。
           if(sharedWall){

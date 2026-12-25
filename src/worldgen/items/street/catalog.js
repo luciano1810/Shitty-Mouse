@@ -1,6 +1,5 @@
 function streetCatalog(city){
   const CHUNK = 32;
-  const LEGACY_X1=WORLD_W-1,LEGACY_Y1=WORLD_H-1;
   /* 东港鱼市临水步道：CWATER 独占布景，CP3 任何道具（含树/长椅/灯/报刊亭）都不落进去 */
   const {east,south,market:MARKET_APRON,inMarket:inMarketApron}=STREET_SPACE;
   /* 鱼市两侧窄带：小物可放，但码头灯/系缆桩归 CWATER，CP3 不重复 */
@@ -331,10 +330,8 @@ function streetCatalog(city){
     const row = ground[z];
     return row[x];
   }
-  function inLegacy(x, z){ return x >= 0 && x <= LEGACY_X1 && z >= 0 && z <= LEGACY_Y1; }
-  function inNew(x, z){ return x >= 0 && x < COLS && z >= 0 && z < ROWS && !inLegacy(x, z); }
   function idx(x, z){ return z * COLS + x; }
   return {CHUNK, CHUNK_LIMITS, COLS, DEFS, DENSITY, INTERACTIVE, PALETTES, POOLS, ROWS, charAt,
     chunkLimits, districtColours, districtPalettes, districtStreet, east, hash2, idx,
-    inDockFixtureBand, inMarketApron, inNew, limitKey, propHeight, rng, south};
+    inDockFixtureBand, inMarketApron, inNew:city.isNew, limitKey, propHeight, rng, south};
 }

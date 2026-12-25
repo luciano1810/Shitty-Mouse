@@ -5,7 +5,7 @@ const StationEntryModel=(()=>{
   const ivory='#f4eee0',stone='#cfc8bb',steel='#9c9c98',wood='#a27550';
   const brass='#edbd6e',graphite='#413e3b',glow='#fff4d7';
   function build(hub,env,onBearingBroken){
-    const {city,root,cube,body,luminous,segment,post,panel,solid,color,captureStation}=env;
+    const {city,segment,post,panel,solid,captureStation}=env;
     const levels=hub.accessLevels,ground=levels.findIndex(q=>q.id==='street');
     const {facing:f,stairSide:k}=hub;
     const at=(a,b,y)=>({...city.entryPoint(hub,a,b),y});

@@ -1,7 +1,7 @@
 function createChapter78PortCape(services){
   'use strict';
   const {BAYRAIL,C3,CITYGAME,Claims,R3,StoryKit,StoryRoutes,TideStory,UI3}=services;
-  const {spawnUnified,disposeGroup,clearOwner,hasPoopNear}=StoryKit;
+  const {spawnUnified,hasPoopNear}=StoryKit;
   const roomStage=StoryKit.indoor(buildLobby,buildEventFloor);
   const T=TILE;
   const PI=Math.PI;
@@ -23,16 +23,12 @@ function createChapter78PortCape(services){
   const {done:cleared}=venues;
   let wetlandDone=false;
 
-  let wetlandBuilt=false,wetlandGroup=null,wetlandOwner=null,wetlandActors=[],wetlandTalkAt=0,wetlandTalkIdx=0;
+  const wetland=StoryKit.outdoor(WETLAND,CoastStage.wetland,populateWetland);
+  let wetlandTalkAt=0,wetlandTalkIdx=0;
 
-  function cleanupWetland(){
-    disposeGroup(wetlandGroup);wetlandGroup=null;
-    clearOwner(wetlandOwner);wetlandOwner=null;
-    wetlandActors=[];wetlandBuilt=false;
-  }
   function cleanup(){
     roomStage.clear();
-    cleanupWetland();
+    wetland.clear();
   }
   function reset(){
     cleanup();
@@ -50,24 +46,18 @@ function createChapter78PortCape(services){
   }
 
   // ===== 第 8 章 8-1：室外清岬湿地公园观鸟观测点 =====
-  function ensureWetland(){
-    if(wetlandBuilt)return;
-    const gy=(CITYGAME.groundYAt(WETLAND.x*T,WETLAND.z*T)||0);
-    if(R3.scene)wetlandGroup=CoastStage.wetland(WETLAND,gy);
-    wetlandOwner={x:WETLAND.x*T,y:WETLAND.z*T};
+  function populateWetland(spawn){
     const spots=[[-1.9,1.8],[-0.6,2.1],[0.7,2.1],[1.9,1.8]];
     for(let i=0;i<spots.length;i++){
       const [ox,oz]=spots[i];
       const ang=Math.atan2(-oz,-ox);
-      const ph=spawnUnified(wetlandOwner,{
-        indoor:false,baseKind:'walker',look:'photographer',name:i===0?'生态科考队队长':'湿地观鸟大爷',
+      spawn({
+        baseKind:'walker',look:'photographer',name:i===0?'生态科考队队长':'湿地观鸟大爷',
         ai:'photographer',x:(WETLAND.x+ox)*T,y:(WETLAND.z+oz)*T,ang,seed:8100+i,
         idleLines:['快调焦！听说清岬湿地惊现百年难遇的黄金水鼠！','只要拍清正脸就能立刻上报为国家一级保护动物！']
       });
-      if(ph)wetlandActors.push(ph);
     }
     ItemStore.gift('banana',(WETLAND.x-1.2)*T,(WETLAND.z+0.2)*T,0);
-    wetlandBuilt=true;
   }
 
   function triggerWetland(){
@@ -75,8 +65,8 @@ function createChapter78PortCape(services){
     wetlandDone=true;
     burst(WETLAND.x*T,WETLAND.z*T,24,'#ffd84a',170);
     C3.kick(0.24,0.18);
-    for(let i=0;i<wetlandActors.length;i++){
-      const a=wetlandActors[i];
+    for(let i=0;i<wetland.actors.length;i++){
+      const a=wetland.actors[i];
       if(!a||a.dead)continue;
       a.flash=1;
       a.bubble={txt:i===0?'天呐！！真是国家一级保护「黄金水鼠」！！立刻护送它去望潮剧院授勋！！':'拍到了！！谁敢动这只国宝鼠就是违法！！',life:4.8,max:4.8};
@@ -240,7 +230,7 @@ function createChapter78PortCape(services){
   function offer(){
     if(((activeStage<1||activeStage>=3)||G.over||G.inHole))return null;
     // 室外湿地公园观测点（8-1）
-    if(activeStage===2&&!wetlandDone&&!G.inBuilding&&G.floor===0&&wetlandBuilt){
+    if(activeStage===2&&!wetlandDone&&!G.inBuilding&&G.floor===0&&wetland.owner){
       const d=Math.hypot(rat.x-WETLAND.x*T,rat.y-WETLAND.z*T);
       if(d<=3.8*T){
         return {kind:'ch8Wetland',label:'摆拍冒充一级保护「黄金水鼠」',name:WETLAND.name,x:WETLAND.x*T,y:WETLAND.z*T,d,anchor:{x:WETLAND.x,z:WETLAND.z,base:1.1,r:0.9,h:0.8}};
@@ -343,28 +333,20 @@ function createChapter78PortCape(services){
       if(TideStory.state.chapter<7)TideStory.state.chapter=7;
     }
     if(activeStage<1||activeStage>=3){
-      if(roomStage.root||wetlandBuilt)cleanup();
+      if(roomStage.key||wetland.owner)cleanup();
       return;
     }
 
     // 第 8 章室外湿地公园观测点管理
-    if((activeStage===2&&!G.inBuilding&&G.floor===0)){
+    if(activeStage===2&&wetland.sync()&&!wetlandDone){
       const dw=Math.hypot(rat.x/T-WETLAND.x,rat.y/T-WETLAND.z);
-      if(dw<120&&!wetlandBuilt)ensureWetland();
-      if(wetlandBuilt){
-        if(wetlandGroup)wetlandGroup.visible=true;
-        if(!wetlandDone){
-          if(hasPoopNear(WETLAND.x,WETLAND.z,3.8))triggerWetland();
-          const now=G.t||0;
-          if(dw<30&&now>=wetlandTalkAt){
-            wetlandTalkAt=now+4.2;
-            const a=wetlandActors[wetlandTalkIdx++%Math.max(1,wetlandActors.length)];
-            if(a&&!a.dead)a.bubble={txt:wetlandTalkIdx%2?'长焦镜头架好了！快看湿地里是不是绝迹的黄金水鼠！':'拍到它就是国家一级保护动物，谁都不敢抓它！',life:3.2,max:3.2};
-          }
-        }
+      if(hasPoopNear(WETLAND.x,WETLAND.z,3.8))triggerWetland();
+      const now=G.t||0;
+      if(dw<30&&now>=wetlandTalkAt){
+        wetlandTalkAt=now+4.2;
+        const a=wetland.actors[wetlandTalkIdx++%wetland.actors.length];
+        if(a&&!a.dead)a.bubble={txt:wetlandTalkIdx%2?'长焦镜头架好了！快看湿地里是不是绝迹的黄金水鼠！':'拍到它就是国家一级保护动物，谁都不敢抓它！',life:3.2,max:3.2};
       }
-    }else if(wetlandGroup){
-      wetlandGroup.visible=false;
     }
 
     // 室内建筑同步

@@ -20,7 +20,7 @@ const CoastStage = (() => {
     sign.position.set(0,1.55,-1.48);
     g.add(sign);
     R3.add(g);
-    return g;
+    return {root:g};
   }
   function room(key,{mainX:mx,baseY,mainZ:mz}){
     const g=new THREE.Group();

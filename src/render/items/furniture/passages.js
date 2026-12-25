@@ -1,4 +1,4 @@
-function passagesModels({C, FURN, PI, dim, emitter, stairMetal, stairTimber, stairWood}){
+function passagesModels({C, FURN, dim, emitter, stairMetal, stairTimber, stairWood}){
   function stairFlight(K,metal){
     const {run:L,width:D,steps:n,rise:H,deck,span}=OldStairs.shape(K.o);
     const step=L/n,rise=H/n,slope=Math.atan2(H,L),length=Math.hypot(H,L);

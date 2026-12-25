@@ -1,7 +1,7 @@
 function createChapter45MirrorMetro(services){
   'use strict';
   const {BAYRAIL,C3,CITYGAME,EventNPCs,METRO_CATS,Claims,R3,StoryKit,StoryRoutes,TideStory,UI3}=services;
-  const {spawnUnified,clearOwner}=StoryKit;
+  const {spawnUnified,clearOwner,hasPoopNear}=StoryKit;
   const roomStage=StoryKit.indoor(buildLobby,buildF2);
   const T=TILE;
   const PI=Math.PI;
@@ -266,18 +266,8 @@ function createChapter45MirrorMetro(services){
     // 第 4 章：3 栋真实室内文化建筑
     const sk=activeStage===1&&venues.keyOf(G.inBuilding?.building);
     if(roomStage.sync(SITES[sk],sk)){
-      if(roomStage.state.level===1){
-        const mx=roomStage.state.mainX*T,mz=roomStage.state.mainZ*T;
-        for(const p of G.poops){
-          if(!p||!p.fromRat)continue;
-          if(Math.hypot(p.x-mx,p.y-mz)<3.2*T){
-            if(!cleared[sk]){
-              completeCh4Site(sk,'poop');
-              break;
-            }
-          }
-        }
-      }
+      const {level,mainX,mainZ}=roomStage.state;
+      if(level===1&&!cleared[sk]&&hasPoopNear(mainX,mainZ,3.2))completeCh4Site(sk,'poop');
       if(roomStage.fx&&roomStage.fxAt>0)StoryProps.papers(roomStage.fx,now-roomStage.fxAt,roomStage.state,true);
     }
 

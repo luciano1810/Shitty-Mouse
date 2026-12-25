@@ -1,4 +1,4 @@
-function roadTerrain(city,plan,stats,indexTops,palette,materials,batches){
+function roadTerrain(city,plan,indexTops,palette,materials,batches){
   const {Y_BASE, Y_COARSE}=palette;
   const {mats}=materials;
   const {Bucket, baseGroup}=batches;

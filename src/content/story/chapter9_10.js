@@ -1,7 +1,7 @@
 function createChapter910SailFinale(services){
   'use strict';
   const {BAYRAIL,C3,CITYGAME,Chapter78PortCape,Claims,R3,StoryKit,StoryRoutes,TideStory,UI3}=services;
-  const {spawnUnified,disposeGroup,clearOwner,hasPoopNear}=StoryKit;
+  const {spawnUnified,hasPoopNear}=StoryKit;
   const roomStage=StoryKit.indoor(buildLobby,buildF2);
   const T=TILE;
   const PI=Math.PI;
@@ -23,16 +23,12 @@ function createChapter910SailFinale(services){
   const venues=StoryVenue.progress(CH9_SITES);
   const {done:cleared}=venues;
 
-  let tankBuilt=false,tankGroup=null,tankOwner=null,tankActors=[],tankSpinAt=-99;
+  const tank=StoryKit.outdoor(TANK_SPOT,SailStage.tank,populateTank);
+  let tankSpinAt=-99;
 
-  function cleanupTank(){
-    disposeGroup(tankGroup);tankGroup=null;
-    clearOwner(tankOwner);tankOwner=null;
-    tankActors=[];tankBuilt=false;
-  }
   function cleanup(){
     roomStage.clear();
-    cleanupTank();
+    tank.clear();
   }
   function reset(){
     cleanup();
@@ -43,26 +39,19 @@ function createChapter910SailFinale(services){
 
 
   // ===== 室外：星岸中心门前退役防暴装甲车/坦克 =====
-  function ensureTank(){
-    if(tankBuilt)return;
-    const gy=(CITYGAME.groundYAt(TANK_SPOT.x*T,TANK_SPOT.z*T)||0);
-    if(R3.scene)tankGroup=SailStage.tank(TANK_SPOT,gy);
-    tankOwner={x:TANK_SPOT.x*T,y:TANK_SPOT.z*T};
-    const rep=spawnUnified(tankOwner,{
-      indoor:false,baseKind:'commuter',look:'reporter',name:'战地直播记者',ai:'photographer',
+  function populateTank(spawn){
+    spawn({
+      baseKind:'commuter',look:'reporter',name:'战地直播记者',ai:'photographer',
       x:(TANK_SPOT.x-2.4)*T,y:(TANK_SPOT.z+2.2)*T,ang:Math.atan2(-2.2,2.4),seed:9201,
       idleLines:['天呐！保险公司把退役防暴坦克开上白帆岛了！！','快看！SHITTY MOUSE 正往坦克履带前冲过去！！']
     });
-    const gd=spawnUnified(tankOwner,{
-      indoor:false,baseKind:'commuter',look:'guard',name:'坦克指挥官',ai:'story_guard',
+    spawn({
+      baseKind:'commuter',look:'guard',name:'坦克指挥官',ai:'story_guard',
       x:(TANK_SPOT.x+2.4)*T,y:(TANK_SPOT.z+1.5)*T,ang:PI,seed:9202,
       guardReach:8.5*T,guardChaseSpeed:2.35*T,guardAlertLine:'不许那只老鼠往我履带前拉香蕉屎！！',
       idleLines:['装甲坦克碾压一切！绝不会踩屎打滑！']
     });
-    if(rep)tankActors.push(rep);
-    if(gd)tankActors.push(gd);
     ItemStore.gift('banana',(TANK_SPOT.x-1.6)*T,(TANK_SPOT.z+2.6)*T,0);
-    tankBuilt=true;
   }
 
   function triggerTankDrift(source){
@@ -73,7 +62,7 @@ function createChapter910SailFinale(services){
     const mz=source==='indoor'&&roomStage.state?roomStage.state.mainZ:TANK_SPOT.z;
     burst(mx*T,mz*T,28,'#ffdd44',190);
     C3.kick(0.28,0.22);
-    for(const a of tankActors){
+    for(const a of tank.actors){
       if(!a||a.dead)continue;
       if(a.eventNpc)a.eventNpc.ai='native';
       beginHumanSlip(a,3.0);
@@ -201,7 +190,7 @@ function createChapter910SailFinale(services){
 
   function offer(){
     if((activeStage<1||G.over||G.inHole))return null;
-    if(activeStage===1&&cleared.art&&!cleared.starbank&&!G.inBuilding&&G.floor===0&&tankBuilt){
+    if(activeStage===1&&cleared.art&&!cleared.starbank&&!G.inBuilding&&G.floor===0&&tank.owner){
       const d=Math.hypot(rat.x-TANK_SPOT.x*T,rat.y-TANK_SPOT.z*T);
       if(d<=4.2*T){
         return {kind:'ch9Tank',label:'塞香蕉屎让防暴坦克原地漂移！',name:TANK_SPOT.name,x:TANK_SPOT.x*T,y:TANK_SPOT.z*T,d,anchor:{x:TANK_SPOT.x,z:TANK_SPOT.z,base:1.4,r:1.2,h:0.8}};
@@ -291,29 +280,20 @@ function createChapter910SailFinale(services){
       activeStage=TideStory.chapter>=11&&cleared.gate?2:1;
     }
     if(activeStage<1){
-      if(roomStage.root||tankBuilt)cleanup();
+      if(roomStage.key||tank.owner)cleanup();
       return;
     }
 
     // 室外防暴坦克管理
-    if((activeStage===1&&!G.inBuilding&&G.floor===0)){
-      const dtank=Math.hypot(rat.x/T-TANK_SPOT.x,rat.y/T-TANK_SPOT.z);
-      if(dtank<120&&!tankBuilt)ensureTank();
-      if(tankBuilt&&tankGroup){
-        tankGroup.visible=true;
-        if(!cleared.starbank&&cleared.art&&hasPoopNear(TANK_SPOT.x,TANK_SPOT.z,4.2)){
-          triggerTankDrift('outdoor');
-        }
-        if(cleared.starbank&&tankSpinAt>0){
-          const age=(G.t||0)-tankSpinAt;
-          if(age>=0&&age<5.0){
-            tankGroup.rotation.y=age*5.4;
-          }
-        }
+    if(activeStage===1&&tank.sync()){
+      if(!cleared.starbank&&cleared.art&&hasPoopNear(TANK_SPOT.x,TANK_SPOT.z,4.2)){
+        triggerTankDrift('outdoor');
       }
-    }else if(tankGroup){
-      tankGroup.visible=false;
-    }
+      if(tank.view&&cleared.starbank&&tankSpinAt>0){
+        const age=G.t-tankSpinAt;
+        if(age>=0&&age<5.0)tank.view.root.rotation.y=age*5.4;
+      }
+    }else if(activeStage===2&&tank.owner)tank.clear();
 
     // 室内三栋楼同步
     const bObj=G.inBuilding?(G.inBuilding.building||G.inBuilding):null;

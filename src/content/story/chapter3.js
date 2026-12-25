@@ -1,7 +1,7 @@
 function createChapter3CBD(services){
   'use strict';
   const {BAYRAIL,C3,CITYGAME,Chapter2Arcade,EventNPCs,Claims,R3,StoryKit,StoryRoutes,TideBoard,TideStory,UI3,npcMakeCrowd}=services;
-  const {spawnUnified,disposeGroup,clearOwner}=StoryKit;
+  const {spawnUnified,hasPoopNear}=StoryKit;
   const roomStage=StoryKit.indoor(buildIndoorLobby,buildIndoorF2);
   const T=TILE;
   const PI=Math.PI;
@@ -24,15 +24,10 @@ function createChapter3CBD(services){
   let towerCopyDone=false; // 广播塔内两步法（踩复印机搅乱编辑部 / 劫持大屏总控台）
 
   // 室外大屏剪彩舞台 + 门外引导标牌
-  let plazaRoot=null,plazaRibbon=null,plazaLed=null,plazaBuilt=false;
-  let plazaNpcOwner=null,plazaActors=[];
+  const plaza=StoryKit.outdoor(PLAZA,DowntownStage.plaza,populatePlaza,125);
 
   function cleanup(){
-    disposeGroup(plazaRoot);
-    plazaRoot=plazaRibbon=plazaLed=null;
-    clearOwner(plazaNpcOwner);
-    plazaNpcOwner=null;plazaActors=[];
-    plazaBuilt=false;
+    plaza.clear();
     roomStage.clear();
   }
 
@@ -53,32 +48,18 @@ function createChapter3CBD(services){
   const indoorCount=()=>venues.count(stops);
 
   // ==================== Event 3-1: 12米大屏广场「八十万广告剪彩盛典」 ====================
-  function ensurePlazaScene(){
-    if(plazaBuilt)return;
-    plazaBuilt=true;
-    const site=TideBoard.site();
-    const px=site?site.watchX:PLAZA.x;
-    const pz=site?site.watchZ:PLAZA.z;
-    PLAZA.x=px;PLAZA.z=pz;
-
-    if(R3.scene){
-      ({plazaRoot,plazaRibbon,plazaLed}=DowntownStage.plaza(px,pz,CITYGAME.groundYAt(px*T,pz*T)));
-    }
-
-    plazaNpcOwner={x:px*T,y:pz*T};
-    const vp=spawnUnified(plazaNpcOwner,{
-      indoor:false,baseKind:'commuter',look:'boss',name:'潮湾公关副总裁',
+  function populatePlaza(spawn){
+    const {x:px,z:pz}=PLAZA;
+    const vp=spawn({
+      baseKind:'commuter',look:'boss',name:'潮湾公关副总裁',
       x:px*T,y:(pz-0.45)*T,ang:PI/2,seed:3101,
       idleLines:[
         '八十万大屏正式亮屏！今晚我们在铁港大厦办路演、都会广场开快闪、南湾酒店办庆功婚宴！',
         '大屏总控就在东边中央广播塔二楼新闻部，绝对稳如泰山！'
       ]
     });
-    if(vp){
-      vp.post={x:px*T,y:(pz-0.45)*T,ang:PI/2,type:'queue',clock:0,duration:9999,_ch3:true};
-      vp.bubble={txt:'八十万大屏亮屏剪彩！铁港路演、都会展台、南湾婚宴今晚全城同庆！',life:4.4,max:4.4};
-      plazaActors.push(vp);
-    }
+    vp.post={x:px*T,y:(pz-0.45)*T,ang:PI/2,type:'queue',clock:0,duration:9999,_ch3:true};
+    vp.bubble={txt:'八十万大屏亮屏剪彩！铁港路演、都会展台、南湾婚宴今晚全城同庆！',life:4.4,max:4.4};
     const crowdSpecs=[
       [-1.5,1.2,'reporter','commuter',3110],
       [-0.5,1.5,'reporter','walker',3111],
@@ -86,15 +67,12 @@ function createChapter3CBD(services){
       [1.6,1.1,'shopper','shopper',3113]
     ];
     for(const [ox,oz,lk,bk,sd] of crowdSpecs){
-      const n=spawnUnified(plazaNpcOwner,{
-        indoor:false,baseKind:bk,look:lk,
+      const n=spawn({
+        baseKind:bk,look:lk,
         x:(px+ox)*T,y:(pz+oz)*T,ang:-PI/2,seed:sd
       });
-      if(n){
-        n.cameraman=lk==='reporter';
-        n.post={x:(px+ox)*T,y:(pz+oz)*T,ang:-PI/2,type:'queue',clock:0,duration:9999,_ch3:true};
-        plazaActors.push(n);
-      }
+      n.cameraman=lk==='reporter';
+      n.post={x:(px+ox)*T,y:(pz+oz)*T,ang:-PI/2,type:'queue',clock:0,duration:9999,_ch3:true};
     }
     // 广场点心桌旁放免费香蕉/榴莲/辣椒，方便进广场直接开演！
     ItemStore.gift('durian',(px+1.6)*T,(pz+0.35)*T,0);
@@ -114,19 +92,19 @@ function createChapter3CBD(services){
     AU.noise(AU.now(),0.20,1450,0.13,'lowpass');
     AU.tone(AU.now()+0.02,320,90,0.28,'triangle',0.09);
     C3.kick(0.22,0.16);
-    for(const a of plazaActors){
-      if(!a||a.dead)continue;
-      if(a.post&&a.post._ch3)a.post=null;
+    const {actors}=plaza;
+    for(const a of actors){
+      if(!a.dead&&a.post?._ch3)a.post=null;
     }
     npcMakeCrowd(x,y,15*T,'cbdRibbon',0.9);
-    if(plazaActors[0]&&!plazaActors[0].dead){
-      const vp=plazaActors[0];
+    if(!actors[0].dead){
+      const vp=actors[0];
       beginHumanSlip(vp,2.2);
       vp.bubble={txt:'剪彩绸带被大老鼠啃断了！！快护住铁港大厦路演、都会广场展台和南湾酒店婚宴！！',life:4.6,max:4.6};
     }
-    for(let i=1;i<plazaActors.length;i++){
-      const n=plazaActors[i];
-      if(!n||n.dead)continue;
+    for(let i=1;i<actors.length;i++){
+      const n=actors[i];
+      if(n.dead)continue;
       n.cameraman=true;n.flash=1;
       n.bubble={txt:i%2?'八十万大屏剪彩当场翻车！！快拍下来！！':'听副总裁喊，铁港大厦、都会广场和南湾酒店二楼全有活动！',life:4.2,max:4.2};
     }
@@ -306,7 +284,7 @@ function createChapter3CBD(services){
       return null;
     }
 
-    if(!G.inBuilding&&G.floor===0&&plazaBuilt&&!ribbonDone){
+    if(!G.inBuilding&&G.floor===0&&plaza.owner&&!ribbonDone){
       const px=PLAZA.x*T,pz=PLAZA.z*T,d=Math.hypot(rat.x-px,rat.y-pz);
       if(d<=3.4*T){
         return {kind:'ch3Ribbon',label:'冲断八十万大屏剪彩红绸',name:'大屏剪彩台',x:px,y:pz,d,anchor:{x:PLAZA.x,z:PLAZA.z,base:1.0,r:0.9,h:0.6}};
@@ -453,15 +431,6 @@ function createChapter3CBD(services){
     return '';
   }
 
-  function checkPoopTriggerAt(px,pz,rad,cb){
-    if(!Array.isArray(G.poops))return false;
-    for(const p of G.poops){
-      if(!p||!p.fromRat)continue;
-      if(Math.hypot(p.x-px,p.y-pz)<rad){cb();return true;}
-    }
-    return false;
-  }
-
   function update(dt){
     // 严格因果解锁：完成星光影城首映或进入第 3 章后立刻无延迟启动 CBD 5 幕主线（绝不出现 11 秒 HUD 空白！）
     if(activeStage===0){
@@ -469,29 +438,30 @@ function createChapter3CBD(services){
       const ch3Ready=ch2Done||((TideStory.chapter>=3||TideStory.state.facts.cbdAdBought));
       if(ch3Ready&&!(TideStory.state.ch3AdFlipped)){
         activeStage=1;
+        const site=TideBoard.site();
+        if(site){PLAZA.x=site.watchX;PLAZA.z=site.watchZ;}
       }else{
         return;
       }
     }
-    if(activeStage>=4)return;
+    if(activeStage>=4){
+      if(plaza.owner)plaza.clear();
+      const room=G.inBuilding;
+      if(roomStage.key&&(room?.building.id!==SITES.tower.id||room.level!==SITES.tower.targetLevel))roomStage.clear();
+      return;
+    }
 
-    const now=G.t||0;
-    // 1. 室外 12 米大屏剪彩舞台（靠近 120 格即构建）
-    if((!G.inBuilding&&G.floor===0)){
-      if(!plazaBuilt&&Math.hypot(rat.x/T-PLAZA.x,rat.y/T-PLAZA.z)<125)ensurePlazaScene();
-      if(plazaRoot)plazaRoot.visible=true;
-      if(plazaLed)plazaLed.visible=Math.sin(now*8)>0;
-      if(plazaRibbon&&ribbonDone){
+    const now=G.t;
+    if(plaza.sync()){
+      const {led,ribbon}=plaza.view||{};
+      if(led)led.visible=Math.sin(now*8)>0;
+      if(ribbon&&ribbonDone){
         const u=Math.min(1,(now-ribbonDoneAt)/0.35);
-        plazaRibbon.scale.y=Math.max(0.05,1-u);
-        plazaRibbon.position.y=-u*0.85;
-        plazaRibbon.visible=u<0.95;
+        ribbon.scale.y=Math.max(0.05,1-u);
+        ribbon.position.y=-u*0.85;
+        ribbon.visible=u<0.95;
       }
-      if(plazaBuilt&&!ribbonDone){
-        checkPoopTriggerAt(PLAZA.x*T,PLAZA.z*T,3.2*T,()=>triggerPlazaRibbon('poop'));
-      }
-    }else if(plazaRoot){
-      plazaRoot.visible=false;
+      if(!ribbonDone&&hasPoopNear(PLAZA.x,PLAZA.z,3.2))triggerPlazaRibbon('poop');
     }
 
     // 2. 四栋真实 CBD 室内大楼动态接管（F1 接待引导 / F2 高能实景玩法）
@@ -504,11 +474,8 @@ function createChapter3CBD(services){
         s.copyReady=StoryRoutes.copyReady(SITES[sk]);
         if(roomStage.main)roomStage.main.visible=s.mainReady;
         if(roomStage.copier)roomStage.copier.visible=s.copyReady;
-        const mx=s.mainX*T,mz=s.mainZ*T;
-        if(sk==='finance'&&!cleared.finance&&s.mainReady)checkPoopTriggerAt(mx,mz,3.2*T,()=>completeIndoorSite('finance','poop'));
-        else if(sk==='mall'&&!cleared.mall)checkPoopTriggerAt(mx,mz,3.2*T,()=>completeIndoorSite('mall','poop'));
-        else if(sk==='hotel'&&!cleared.hotel)checkPoopTriggerAt(mx,mz,3.4*T,()=>completeIndoorSite('hotel','poop'));
-        else if(sk==='tower'&&!cleared.tower)checkPoopTriggerAt(mx,mz,3.0*T,()=>completeIndoorSite('tower','poop'));
+        const radius=sk==='hotel'?3.4:sk==='tower'?3:3.2;
+        if(!cleared[sk]&&s.mainReady&&hasPoopNear(s.mainX,s.mainZ,radius))completeIndoorSite(sk,'poop');
       }
       if(roomStage.ring)DowntownStage.mark(roomStage,cleared[sk],now);
       if(roomStage.fx&&roomStage.fxAt>0)StoryProps.papers(roomStage.fx,now-roomStage.fxAt,roomStage.state);
@@ -520,7 +487,7 @@ function createChapter3CBD(services){
     PLAZA,SITES,directTower,financeTargets,
     owns:b=>activeStage>0&&activeStage<4&&!!venues.keyOf(b),
     get stage(){return activeStage;},
-    get plazaBuilt(){return plazaBuilt;},
+    get plazaBuilt(){return !!plaza.owner;},
     get ribbonDone(){return ribbonDone;},
     get financeDone(){return cleared.finance;},
     get mallDone(){return cleared.mall;},

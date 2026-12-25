@@ -972,7 +972,7 @@ function createCityPlan(region, deeds, lotsSource, planning){
     roadSpansX: roadSpansX, roadSpansY: roadSpansY, roadSpanInfo: roadSpanInfo,
     blocks: blocks, waterRects: waterRects, fillers: fillers, worksite: worksite,
     fillAt: fillAt, fillKinds: fillKinds, vacancy: vacancy,
-    catalog, buildingAt: buildingAt, districtAt: districtAt, getBuilding: getBuilding, entrancesNear: entrancesNear,
+    catalog, isNew, buildingAt: buildingAt, districtAt: districtAt, getBuilding: getBuilding, entrancesNear: entrancesNear,
     roadAt: roadAt, distanceToRoad: distanceToRoad,
     paintGround: paintGround, stats: stats, minimapData: minimapData,
     _ground: ground, _entranceList: entranceList, _failures: failures, _publicBuildingCount: buildings.length

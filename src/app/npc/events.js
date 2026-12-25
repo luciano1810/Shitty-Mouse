@@ -180,6 +180,6 @@ const EventNPCs=(()=>{
       NpcRoster.join(targetPeople,n);
     }
   }
-  return {spawn,spawnGroup,disrupt,clear,clearAll,move,speak:npcSpeak,syncRail,syncVehicle,
+  return {spawn,spawnGroup,actors:owner=>byOwner.get(owner)??[],disrupt,clear,clearAll,move,speak:npcSpeak,syncRail,syncVehicle,
     aiModes:()=>[...Object.keys(roles),'native']};
 })();

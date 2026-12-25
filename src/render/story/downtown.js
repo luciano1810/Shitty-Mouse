@@ -2,7 +2,7 @@ const DowntownStage = (() => {
   'use strict';
   const makeSignMat=StoryProps.signPainter({stripe:18,header:62,ink:'#fff9e8',accent:'#ffd65a',baseline:416});
   const PI=Math.PI;
-  function plaza(px,pz,gy){
+  function plaza({x:px,z:pz},gy){
     const g=new THREE.Group();
     g.name='story:ch3_jumbotron_ceremony';
     g.position.set(px,gy,pz);
@@ -41,7 +41,7 @@ const DowntownStage = (() => {
     g.add(plazaLed);
 
     R3.add(g);
-    return {plazaRoot:g,plazaRibbon,plazaLed};
+    return {root:g,ribbon:plazaRibbon,led:plazaLed};
   }
   function room({siteKey,baseY,mainX:mx,mainZ:mz,subX,subZ},site,alreadyDone){
     const g=new THREE.Group(),view={root:g};

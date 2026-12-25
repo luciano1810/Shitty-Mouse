@@ -55,6 +55,28 @@ const StoryKit = (()=>{
     owner._removed=true;
     EventNPCs.clear(owner);
   }
+  // 章节现场首次接近时挂载。临时进楼只隐藏布景，结束章节或中断才撤掉原班演员。
+  function outdoor(site,build,populate,radius=120){
+    const stage={owner:null,view:null,sync,clear,get actors(){return EventNPCs.actors(stage.owner);}};
+    function clear(){
+      StoryProps.dispose(stage.view?.root);
+      clearOwner(stage.owner);
+      stage.view=stage.owner=null;
+    }
+    function sync(){
+      const outside=!G.inBuilding&&G.floor===0;
+      if(!stage.owner){
+        if(!outside||Math.hypot(rat.x/TILE-site.x,rat.y/TILE-site.z)>=radius)return false;
+        const x=site.x*TILE,y=site.z*TILE;
+        stage.owner={x,y};
+        if(R3.scene)stage.view=build(site,CITYGAME.groundYAt(x,y));
+        populate(opts=>spawnStreet(stage.owner,opts));
+      }
+      if(stage.view)stage.view.root.visible=outside;
+      return outside;
+    }
+    return stage;
+  }
   // 同一楼层只挂一次剧情。失去支撑时清理交互、模型和演员，不在其他楼层补造任务。
   function indoor(welcome,perform){
     const room={fxAt:-99,clear,sync};
@@ -101,5 +123,5 @@ const StoryKit = (()=>{
     return G.poops.some(p=>p&&!p.gone&&p.fromRat&&Math.hypot(p.x/TILE-x,p.y/TILE-z)<=radius);
   }
   return {register,reset,update,prompt,activeMarker,spawnUnified,spawnStreet,clearOwner,
-    disposeGroup:StoryProps.dispose,indoor,lobby,hasPoopNear};
+    disposeGroup:StoryProps.dispose,outdoor,indoor,lobby,hasPoopNear};
 })();
