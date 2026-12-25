@@ -1,14 +1,9 @@
 function districtActions(api){
   'use strict';
   const P=Math.PI, TAU2=TAU, T=TILE;
-  const {Casebook, EventNPCs, addFX, addNoise, dropFood, emitNews, emitQuote, knockPerson, nearbyCats, nearbyPeople, nearbyPursuers, now, registerCommercialHit, slowPursuer, sound, stunCat, tell} = api;
+  const {Casebook, addFX, addNoise, dropFood, emitNews, emitQuote, knockPerson, nearbyCats, nearbyPeople, nearbyPursuers, now, registerCommercialHit, slowPursuer, sound, stunCat, tell} = api;
   function disruptEvent(ev,trigger='use'){
-    if(!ev||ev.part?.broken||ev.disrupted)return false;
-    ev.disrupted=true;
-    ev.disruptAt=now();
-    ev.expire=now()+11;
-    ev.mode=trigger;
-    EventNPCs.disrupt(ev,trigger);
+    if(!api.beginDisruption(ev,trigger,true))return false;
     const spot={x:ev.x,y:ev.y,floor:G.floor};
     const people=nearbyPeople(ev.x,ev.y,5.2*T);
     const cats=nearbyCats(ev.x,ev.y,5.5*T);

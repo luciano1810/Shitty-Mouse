@@ -330,18 +330,17 @@ function createChapter3CBD(services){
       const k=roomStage.state.siteKey;
       if(cleared[k])return null;
       if(roomStage.state.level===0)return {x:roomStage.state.mainX,z:roomStage.state.mainZ,y:1.8,label:`上二楼 · 破坏${SITES[k].obj}`};
-      if(k==='tower'&&!towerCopyDone&&roomStage.state.copyReady){
-        const dSub=Math.hypot(roomStage.state.subX-rat.x/T,roomStage.state.subZ-rat.y/T);
-        const dMain=Math.hypot(roomStage.state.mainX-rat.x/T,roomStage.state.mainZ-rat.y/T);
-        if(dSub<=dMain+2.5)return {x:roomStage.state.subX,z:roomStage.state.subZ,y:2.0,label:'破坏：编辑部复印机（糊晕保安）',destroy:true};
-      }
-      if(k==='finance'&&roomStage.state.copyReady){
-        const dSub=Math.hypot(roomStage.state.subX-rat.x/T,roomStage.state.subZ-rat.y/T);
-        const dMain=Math.hypot(roomStage.state.mainX-rat.x/T,roomStage.state.mainZ-rat.y/T);
-        if(!roomStage.state.mainReady||dSub<dMain)return {x:roomStage.state.subX,z:roomStage.state.subZ,y:2.0,label:'破坏：金融部复印机',destroy:true};
+      const {copyReady,mainReady,subX,subZ,mainX,mainZ}=roomStage.state;
+      if(copyReady&&(k==='finance'||k==='tower'&&!towerCopyDone)){
+        const dSub=Math.hypot(subX-rat.x/T,subZ-rat.y/T);
+        const dMain=Math.hypot(mainX-rat.x/T,mainZ-rat.y/T);
+        if(k==='tower'?dSub<=dMain+2.5:!mainReady||dSub<dMain){
+          const label=k==='tower'?'破坏：编辑部复印机（糊晕保安）':'破坏：金融部复印机';
+          return {x:subX,z:subZ,y:2.0,label,destroy:true};
+        }
       }
       const lbl=k==='finance'?'破坏：投资者路演台':k==='mall'?'破坏：¥9,999 黄金防鼠盒展台':k==='hotel'?'破坏：三层婚礼蛋糕香槟塔':'破坏：12米大屏导播总控台';
-      return {x:roomStage.state.mainX,z:roomStage.state.mainZ,y:2.3,label:lbl,destroy:true};
+      return {x:mainX,z:mainZ,y:2.3,label:lbl,destroy:true};
     }
     const inRail=BAYRAIL.active();
     const t=nextUnfinishedSite();

@@ -29,6 +29,18 @@ const Encounters=(()=>{
     if(owner.part)CITYPARTS.unregisterGroup(owner.part.group);
     owner.mesh?.removeFromParent();
   }
+  // 一次触发只通知原班角色一次。城区现场从触发时重新计时，车厢和全城现场只缩短余时。
+  function beginDisruption(ev,via,districtEvent=false){
+    if(!ev||ev.part?.broken||ev.disrupted)return false;
+    ev.disrupted=true;
+    ev.disruptAt=now();
+    if(districtEvent){
+      ev.expire=ev.disruptAt+11;
+      ev.mode=via;
+    }else ev.expire=Math.min(ev.expire,ev.disruptAt+16);
+    EventNPCs.disrupt(ev,via);
+    return true;
+  }
   function register({district=false,gain,foodLimit,scatter,slip,push,fxLimit},registerContent){
     const {sound,dropFood,addFX,updateFX,clear}=StreetScene.effects(()=>content.root(),{gain,foodLimit,scatter,fxLimit});
     let run;
@@ -43,7 +55,7 @@ const Encounters=(()=>{
       if(run!==G.pursuit||!content.root())reset();
     }
     const content=registerContent({gap,now,tell,sound,emitNews,available,visible,groundAt,openSpot,streetReady,
-      isRoad,addFX,updateFX,dropFood,nearbyPeople,nearbyCats,nearbyPursuers,...reactions,sync,prop,remove,ready,
+      isRoad,addFX,updateFX,dropFood,nearbyPeople,nearbyCats,nearbyPursuers,...reactions,sync,prop,remove,ready,beginDisruption,
       triggerImpact:encounterImpact(sound,district),
       emitQuote:(key,at)=>Comedy.emit('quote',{key,at})});
     return {

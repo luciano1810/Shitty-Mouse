@@ -52,9 +52,7 @@ function metroEncounters(api){
     return metroEvt;
   }
   function disruptMetroEvent(ev,via='use'){
-    if(!ev||ev.disrupted)return false;
-    ev.disrupted=true;ev.disruptAt=now();ev.expire=Math.min(ev.expire,now()+16);
-    EventNPCs.disrupt(ev,via);
+    if(!api.beginDisruption(ev,via))return false;
     const spot={x:ev.x,y:ev.y,floor:0};
     const space=spaceOf(ev);
     const nearRail=BAYRAIL.actors().people.filter(n=>BAYRAIL.sameSpace(n,space)&&gap(n,ev)<5.5*T);

@@ -1,6 +1,6 @@
 function actorAntics(api){
   const {BAYRAIL, CITYCATS, CITYGAME, CONTACT3, Capture, Claims, Evidence, Senses, beginSlide,
-    boxRustle, humanSlipRadius, notify, popText, prank, robotOnFloor, sfx, slipped} = api;
+    boxRustle, humanSlipRadius, notify, popText, prank, robotOnFloor, safety, sfx, slipped} = api;
   let run,ride=null,hushUntil=0,screamUntil=0;
   const mops=[],echoes=[];
   const near=(a,b,r)=>(a.x-b.x)**2+(a.y-b.y)**2<r*r;
@@ -282,6 +282,18 @@ function actorAntics(api){
     n.backed=true;n.cameraman=true;n.backUntil=G.t+.83;
     say(n,'往后退一点……');
   }
+  // 后退、跺脚和上前理论共用一步的通行、落脚与步幅。单脚跳保留演出姿势。
+  function shortStep(n,x,y,dt,hop=false){
+    if(isBlockedAt(x,y,12)||!G.inBuilding&&!G.floor&&onRoad(x,y))return false;
+    const px=n.x,py=n.y;
+    safety.move(n,x-px,y-py);
+    if(!hop){
+      n.vx=(n.x-px)/dt;n.vy=(n.y-py)/dt;
+      n.walkSpeed=Math.hypot(n.vx,n.vy);
+      humanStride(n,n.walkSpeed*dt/TILE,dt);
+    }
+    return true;
+  }
   function step(n,dt){
     if(!(dt>0)||!live(n)||['slip','downed','sleep','rage','chase','wake','cross'].includes(n.state))return false;
     if(n.complain&&n.complain.until<=G.t)n.complain=null;
@@ -296,12 +308,8 @@ function actorAntics(api){
         const ax=n.x-from.x,ay=n.y-from.y,l=Math.hypot(ax,ay)||1;
         const len=dt*155*(1-t/.30*.45);
         const x=n.x+(l>1?ax/l:Math.cos(n.ang+Math.PI))*len,y=n.y+(l>1?ay/l:Math.sin(n.ang+Math.PI))*len;
-        if(!isBlockedAt(x,y,12)&&(G.inBuilding||G.floor||!onRoad(x,y))){
-          const px=n.x,py=n.y;n.x=x;n.y=y;resolveTile(n,11,px,py);
-          walking=true;
-          n.vx=(n.x-px)/dt;n.vy=(n.y-py)/dt;n.walkSpeed=Math.hypot(n.vx,n.vy);
-          humanStride(n,n.walkSpeed*dt/TILE,dt);
-        }else n.recoilFrom=null;
+        walking=shortStep(n,x,y,dt);
+        if(!walking)n.recoilFrom=null;
       }else if(from)n.recoilFrom=null;
     }else if(n.recoilFrom){n.recoilFrom=null;return false;
     }else if(n.hushAt!=null&&G.t-n.hushAt<.81){
@@ -315,14 +323,7 @@ function actorAntics(api){
         const dx=Math.cos(facing),dy=Math.sin(facing);
         const len=dt*(hop?48:57);
         const x=n.x+dx*len,y=n.y+dy*len;
-        if(!isBlockedAt(x,y,12)&&(G.inBuilding||G.floor||!onRoad(x,y))){
-          const px=n.x,py=n.y;n.x=x;n.y=y;resolveTile(n,11,px,py);
-          if(!hop){
-            walking=true;
-            n.vx=(n.x-px)/dt;n.vy=(n.y-py)/dt;n.walkSpeed=Math.hypot(n.vx,n.vy);
-            humanStride(n,n.walkSpeed*dt/TILE,dt);
-          }
-        }
+        walking=shortStep(n,x,y,dt,hop)&&!hop;
       }
     }else return false;
     const turn=facing-n.ang;

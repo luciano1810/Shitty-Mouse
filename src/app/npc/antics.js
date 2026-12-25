@@ -1,6 +1,6 @@
 const Antics=actorAntics({
   BAYRAIL, CITYCATS, CITYGAME, CONTACT3, Capture, Claims, Evidence, Senses,
-  beginSlide:(v,p)=>Mischief.beginSlide(v,p), boxRustle, humanSlipRadius,
+  safety:NpcSafety,beginSlide:(v,p)=>Mischief.beginSlide(v,p), boxRustle, humanSlipRadius,
   notify:(kind,data)=>Comedy.emit(kind,data), popText,
   prank:(kind,data)=>Pranks.emit(kind,data), robotOnFloor:()=>Pranks.robot(), sfx,
   slipped:(c,p)=>Comedy.slip(c,p)

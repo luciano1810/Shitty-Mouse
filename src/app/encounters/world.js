@@ -114,11 +114,7 @@ const WorldEncounters=Encounters.register({
   }
 
   function disrupt(ev,via='use'){
-    if(!ev||ev.part?.broken||ev.disrupted)return false;
-    ev.disrupted=true;
-    ev.disruptAt=now();
-    ev.expire=Math.min(ev.expire,now()+16);
-    EventNPCs.disrupt(ev,via);
+    if(!api.beginDisruption(ev,via))return false;
     const spot={x:ev.x,y:ev.y,floor:G.floor};
     const people=nearbyPeople(ev.x,ev.y,6.5*T);
     const cats=nearbyCats(ev.x,ev.y,6.5*T);
