@@ -112,6 +112,18 @@ const CITYIMPACT=(function(){
     b.rest=0;b.scrapeTick=0;
     model.visible=true;bodies.push(b);
   }
+  // 失去路面支撑时将同一辆车交给坠落模拟。先取原模型与事故来源，再释放车流名额。
+  function launchCar(car,mesh,asset,motion){
+    const b={p:{x:car.x,y:car.y,z:car.z},asset:asset||{claimAsset:car.claimAsset,kind:car.type},
+      train:false,yaw:car.yaw,dir:1,delay:0,launch:0,
+      color:'#'+car.colorHex.toString(16).padStart(6,'0'),length:mesh.len*car.scale,width:mesh.wid*car.scale,
+      ...motion};
+    start(b,carModel(root,car,mesh));
+    if(b.airborne&&car.effect)car.effect.lost=true;
+    car.active=false;car.drop=0;car.effect=null;
+    stats.cars++;
+    return b;
+  }
   function skid(car,mesh,body){
     if(G.pursuit && !playerSkid(body))return false;
     if(!root || !car.highway || car.y<2.6 || car.speed<6 || bodies.length>18)return false;
@@ -127,12 +139,9 @@ const CITYIMPACT=(function(){
       edge={x,y:d.y,z};
     }
     if(!edge || t>.83 || Math.abs(lateral)<4.9)return false;
-    const b={p:{x:car.x,y:car.y,z:car.z},vx,vz,edge,
-      fromRat:body.ratIncidentUntil>G.t,asset:body,
-      train:false,yaw:car.yaw,yawRate:-angle/Math.max(.18,t),flip:Math.sign(angle)||1,
-      side:Math.sign(angle)||1,dir:1,delay:0,launch:t,
-      color:'#'+car.colorHex.toString(16).padStart(6,'0'),length:mesh.len*car.scale,width:mesh.wid*car.scale};
-    start(b,carModel(root,car,mesh));car.active=false;car.effect=null;stats.cars++;watch(b);
+    const b=launchCar(car,mesh,body,{vx,vz,edge,fromRat:body.ratIncidentUntil>G.t,
+      yawRate:-angle/Math.max(.18,t),side:Math.sign(angle)||1,launch:t});
+    watch(b);
     return true;
   }
   // 高架桥面或跨海桥被炸出断口时，落入缺口的车流以真实俯冲姿态坠向桥下街道或海面。
@@ -141,18 +150,10 @@ const CITYIMPACT=(function(){
     const ux=Math.sin(car.yaw),uz=Math.cos(car.yaw);
     const spd=Math.max(2.6,car.speed||0);
     const fromRat=!!(car.effect?.ratIncidentUntil>G.t||Evidence.active);
-    const body=car.effect||{claimAsset:car.claimAsset,kind:car.type};
     const side=(car.x-(hole?.x??car.x))*(hole?.dz??0)-(car.z-(hole?.z??car.z))*(hole?.dx??1)>=0?1:-1;
-    const b={p:{x:car.x,y:car.y,z:car.z},
-      vx:ux*spd,vz:uz*spd,vy:-.85,fromRat,asset:body,
-      train:false,droppedGap:true,yaw:car.yaw,yawRate:side*.32,
-      flip:side,side,dir:1,delay:0,launch:0,airborne:true,
-      pitch:.14,pitchRate:1.45,rollRate:side*1.35,
-      color:'#'+car.colorHex.toString(16).padStart(6,'0'),length:mesh.len*car.scale,width:mesh.wid*car.scale};
-    start(b,carModel(root,car,mesh));
-    if(car.effect)car.effect.lost=true;
-    car.active=false;car.drop=0;car.effect=null;
-    stats.cars++;stats.droppedCars++;
+    launchCar(car,mesh,car.effect,{vx:ux*spd,vz:uz*spd,vy:-.85,fromRat,side,
+      droppedGap:true,airborne:true,yawRate:side*.32,pitch:.14});
+    stats.droppedCars++;
     return true;
   }
   // 滨海海堤护栏破口：失控车辆从海堤缺口直冲入海，溅起大水花并沉没。
@@ -161,16 +162,9 @@ const CITYIMPACT=(function(){
     const ux=gap?gap.seaX:Math.sin(car.yaw),uz=gap?gap.seaZ:Math.cos(car.yaw);
     const spd=Math.max(5.5,car.speed||6.5);
     const fromRat=!!(body?.ratCrash||body?.ratIncidentUntil>G.t||Evidence.active);
-    const b={p:{x:car.x,y:Math.max(.35,car.y+.25),z:car.z},
-      vx:ux*spd,vz:uz*spd,vy:1.35,fromRat,asset:body||{claimAsset:car.claimAsset,kind:car.type},
-      train:false,droppedGap:true,yaw:car.yaw,yawRate:.45,
-      flip:1,side:1,dir:1,delay:0,launch:0,airborne:true,
-      pitch:.18,pitchRate:1.6,rollRate:1.25,
-      color:'#'+car.colorHex.toString(16).padStart(6,'0'),length:mesh.len*car.scale,width:mesh.wid*car.scale};
-    start(b,carModel(root,car,mesh));
-    if(car.effect)car.effect.lost=true;
-    car.active=false;car.effect=null;
-    stats.cars++;watch(b,'冲破海堤坠海');
+    const b=launchCar(car,mesh,body,{p:{x:car.x,y:Math.max(.35,car.y+.25),z:car.z},
+      vx:ux*spd,vz:uz*spd,vy:1.35,fromRat,side:1,droppedGap:true,airborne:true,yawRate:.45,pitch:.18});
+    watch(b,'冲破海堤坠海');
     return true;
   }
 
@@ -201,7 +195,7 @@ const CITYIMPACT=(function(){
         x0:q.x,z0:q.z,nx:-dz,nz:dx,carIndex:i,mileage:carS,
         train:true,car,intoGap,gap:opts.gap||f.intoGap||null,
         fromRat:opts.fromRat??true,color:f.line.color,
-        side,dir,flip:side,
+        side,dir,
         length:RailSection.carriage.length,width:RailSection.carriage.width,
         yaw:car.rotation.y,
         yawRate:intoGap?-buckle*dir*(.22+.12*i):-side*dir*(flying?.44-.07*i:.28),

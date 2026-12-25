@@ -37,7 +37,8 @@ function npcSafety(unit,query){
     person:{fire:155,peer:145,car:220,step:26},
     owner:{fire:135,peer:125,step:28,house:true},
     cat:{fire:105,step:20},
-    visitor:{fire:155,step:26}
+    visitor:{fire:155,step:26},
+    sidewalk:{step:24}
   };
   const turns=[0,.42,-.42,.85,-.85,1.3,-1.3,1.75,-1.75,2.35,-2.35,Math.PI];
   function warning(n,x,y,pad=0,role='person'){
@@ -57,22 +58,26 @@ function npcSafety(unit,query){
   }
   function escape(n,role='person',x=n.x,y=n.y){
     const threat=warning(n,x,y,0,role);
-    if(!threat)return null;
-    const {rx,ry,closest,fires}=threat;
+    return threat&&direction(n,threat,role,x,y);
+  }
+  // 反方向、转向代价和阻挡查询共用。不同威胁只补充自己的角度范围或落点评分。
+  function direction(n,threat,role='sidewalk',x=n.x,y=n.y){
+    const {rx,ry,closest,fires,offsets=turns,scoreAt}=threat;
     const angle=Math.hypot(rx,ry)>.0001?Math.atan2(ry,rx):n.ang+Math.PI;
     const {step}=profiles[role];
     let best=-Infinity,dx=0,dy=0;
-    for(const turn of turns){
+    for(const turn of offsets){
       const ux=Math.cos(angle+turn),uy=Math.sin(angle+turn);
       const tx=x+ux*step,ty=y+uy*step;
       let score=Math.hypot(tx-closest.x,ty-closest.y)-Math.abs(turn)*14;
       if(fires)for(const f of fires){
         score-=Math.max(0,110-Math.hypot(tx-f.x,ty-f.y))*1.5;
       }
+      if(scoreAt)score=scoreAt(tx,ty,angle+turn,score);
       if(score<=best||!query.passable(n,tx,ty,role))continue;
       dx=ux;dy=uy;best=score;
     }
     return {closest,minD:threat.minD,dx,dy};
   }
-  return {safePoint,canStand,canApproach,canWorkOn,canBoard,warning,escape,enteringDanger,finishStep};
+  return {safePoint,canStand,canApproach,canWorkOn,canBoard,warning,escape,direction,enteringDanger,finishStep};
 }

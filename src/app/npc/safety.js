@@ -61,6 +61,7 @@ const NpcSafety=(()=>{
       const base=floorAt(x,y,0);
       if(RoadCuts.gap(x/TILE,y/TILE,base)||RoadCuts.craterAt(x/TILE,y/TILE,base))return false;
     }
+    if(role==='sidewalk')return npcPassable(x,y,11);
     if(role==='cat')return !CITYCATS.forbidden(x/TILE,y/TILE)&&!isBlockedAt(x,y,8);
     if(role==='visitor')return !contactWorld.ready||!contactWorld.blocked(x,y,11,0,1.65);
     // 送货、碰撞和过街会让人置身车道。允许在原车道内撤离，路边的人仍按人行道选路。

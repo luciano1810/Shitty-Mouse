@@ -110,7 +110,7 @@ function npcAvoidPoop(n,dt){
   const hasPoops = !!(G.poops && G.poops.length);
   if(!hasPoops && !_stinkyNpcs.length)return false;
   const isDrunk=!!(n.persona?.stagger || n.kind==='drunk');
-  let rx=0,ry=0,closest=null,minD=Infinity,hits=0,fromStinkyPeer=false;
+  let rx=0,ry=0,closest=null,minD=Infinity,fromStinkyPeer=false;
   if(hasPoops)for(let i=0;i<G.poops.length;i++){
     const p=G.poops[i];
     if(p.floor!==n.floor || p.debris || p.expired || p.rail)continue;
@@ -124,7 +124,6 @@ function npcAvoidPoop(n,dt){
     const w=1/Math.max(14,d);
     if(d>1){rx+=(dx/d)*w;ry+=(dy/d)*w;}
     else{const a=n.ang+Math.PI;rx+=Math.cos(a)*w;ry+=Math.sin(a)*w;}
-    hits++;
     if(d<minD){minD=d;closest=p;}
   }
   // 满身是屎狂奔的社死路人也构成移动臭源，周围路人会捂鼻退避吐槽。
@@ -138,10 +137,9 @@ function npcAvoidPoop(n,dt){
     const w=1/Math.max(16,d);
     if(d>1){rx+=(dx/d)*w;ry+=(dy/d)*w;}
     else{const a=n.ang+Math.PI;rx+=Math.cos(a)*w;ry+=Math.sin(a)*w;}
-    hits++;
     if(d<minD){minD=d;closest=o;fromStinkyPeer=true;}
   }
-  if(!hits || !closest)return false;
+  if(!closest)return false;
   // 醉汉反应慢半拍且摇晃，保留喜剧滑倒空间
   if(isDrunk){
     if(!n._drunkPoopSeen || G.t-n._drunkPoopSeen>2.2)n._drunkPoopSeen=G.t;
@@ -150,11 +148,7 @@ function npcAvoidPoop(n,dt){
   n.stinkUntil=Math.max(n.stinkUntil||0,G.t+1.4);
   n.stinkFrom={x:closest.x,y:closest.y};
   n.avoidingPoop=true;
-  if(n.meeting)npcEndMeeting(n);
-  if(n.state==='watch' || n.state==='curious' || n.state==='notice'){
-    n.state='walk';n.t=0;n.watchPt=n.watchSource=null;n.cameraman=false;
-  }
-  n.restT=0;n.activity=null;n.path=[];n.pathT=0;
+  npcLeaveActivity(n);
   if(!n.attention)npcLook(n,closest.x,closest.y,.45,.45);
   if((n.avoidPoopSayCd||0)<G.t){
     n.avoidPoopSayCd=G.t+5;
@@ -185,33 +179,21 @@ function npcAvoidPoop(n,dt){
       }
     }
   }
-  if(n.seatMix>0){
-    n.seatMix=Math.max(0,n.seatMix-6.5*dt);
-    if(n.seatMix>.38){n.vx*=Math.exp(-16*dt);n.vy*=Math.exp(-16*dt);return true;}
-  }
-  const baseAng=Math.hypot(rx,ry)>.0001?Math.atan2(ry,rx):(n.ang+Math.PI);
-  let bestAng=null,bestScore=-1e9;
-  for(const off of [0,.42,-.42,.85,-.85,1.3,-1.3,1.75,-1.75,2.35,-2.35,Math.PI]){
-    const a=baseAng+off,tx=n.x+Math.cos(a)*24,ty=n.y+Math.sin(a)*24;
-    if(!npcPassable(tx,ty,11))continue;
-    let score=Math.hypot(tx-closest.x,ty-closest.y)-Math.abs(off)*14;
+  function scoreAt(tx,ty,a,score){
     if(toParentAng!=null)score+=28*Math.cos(a-toParentAng);
     for(const p of G.poops){
       if(p===closest || p.floor!==n.floor || p.debris || p.expired || p.rail)continue;
       const d2=Math.hypot(tx-p.x,ty-p.y);
       if(d2<95)score-=(95-d2)*1.1;
     }
-    if(score>bestScore){bestScore=score;bestAng=a;}
+    return score;
   }
-  const k=1-Math.exp(-dt*(isDrunk?10:22));
-  if(bestAng==null){
-    n.vx*=1-k;n.vy*=1-k;
-    return true;
+  const direction=NpcSafety.direction(n,{closest,rx,ry,scoreAt});
+  if(isDrunk&&(direction.dx||direction.dy)){
+    const a=Math.atan2(direction.dy,direction.dx)+Math.sin(G.t*6.5+(n.seed||0))*.45;
+    direction.dx=Math.cos(a);direction.dy=Math.sin(a);
   }
-  if(isDrunk)bestAng+=Math.sin(G.t*6.5+(n.seed||0))*.45;
   const sp=isDrunk?clamp(n.def.speed*.92,52,74):
     minD<68?clamp(n.def.speed*1.55,112,165):clamp(n.def.speed*1.32,88,138);
-  n.vx+=(Math.cos(bestAng)*sp-n.vx)*k;
-  n.vy+=(Math.sin(bestAng)*sp-n.vy)*k;
-  return true;
+  return npcWithdraw(n,dt,direction,sp,isDrunk?10:22);
 }

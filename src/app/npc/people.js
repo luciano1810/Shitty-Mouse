@@ -1,18 +1,18 @@
 // 核心步行和社交使用同一套路面、车流、可通行区与语音查询。
-const {integrateWalk,npcClearPath,npcCross,npcCrossDir,npcFollowPath,npcMakeRoom,
+const {steerNpcToward,integrateWalk,npcClearPath,npcCross,npcCrossDir,npcFollowPath,npcMakeRoom,
     npcNearestSidewalk,npcGroundClear,npcPassable}=pedestrianMotion({
   allowed(x,z){
     if(!G.inBuilding)return !newBayRoads.ramp(x,z,.4)&&!CITY3D.stationApproachAt(x,z);
     return G.inBuilding.id!=='xinwancheng'||newBayRoads.customers(G.inBuilding.level,x,z);
   },
   crossingBusy:CL3.crossingBusy,eachCarNear:CL3.eachCarNear,walkHeight:CITY3D.walkHeightAt,
-  finishStep:NpcSafety.finishStep,speak:TideSpeech.npc
+  safety:NpcSafety,speak:TideSpeech.npc
 });
 const {npcEndMeeting,npcBeginMeeting,npcTryMeeting,npcTalk}=pedestrianSocial({
   clearPath:npcClearPath,hour:()=>CityTime.hour,
   people:()=>BAYRAIL.actors().people,sameSpace:BAYRAIL.sameSpace,speak:TideSpeech.npc
 });
-const {npcFlee,npcAvoidPursuit}=pedestrianEscape({
-  fireNear:NpcSafety.fireNear,npcPassable,npcMakeRoom,npcEndMeeting
+const {npcFlee,npcAvoidPursuit,npcLeaveActivity,npcWithdraw}=pedestrianEscape({
+  safety:NpcSafety,npcPassable,npcMakeRoom,npcEndMeeting
 });
 const {npcShelterPoint,npcWeather}=pedestrianWeather(TIDE_MARINA.inHall,npcPassable);

@@ -1,4 +1,4 @@
-function pedestrianEscape({fireNear,npcPassable,npcMakeRoom,npcEndMeeting}){
+function pedestrianEscape({safety,npcPassable,npcMakeRoom,npcEndMeeting}){
   function npcFlee(n,dt){
     if(n.fleeWait){
       n.vx*=Math.exp(-10*dt);n.vy*=Math.exp(-10*dt);
@@ -24,7 +24,7 @@ function pedestrianEscape({fireNear,npcPassable,npcMakeRoom,npcEndMeeting}){
         for(let t=12;t<=144;t+=12){
           const x=n.x+dx*t,y=n.y+dy*t;
           if((onRoad||n.fleeGoal)?isBlockedAt(x,y,11):!npcPassable(x,y))break;
-          if(!firePen&&fireNear(n,x,y,76))firePen=170;
+          if(!firePen&&safety.fireNear(n,x,y,76))firePen=170;
           room=t;
         }
         if(!room)continue;
@@ -50,13 +50,37 @@ function pedestrianEscape({fireNear,npcPassable,npcMakeRoom,npcEndMeeting}){
     n.vx+=((u?u.x*speed:0)-n.vx)*k;n.vy+=((u?u.y*speed:0)-n.vy)*k;
   }
 
+  function npcLeaveActivity(n,urgent=false){
+    if(n.meeting)npcEndMeeting(n);
+    if(n.state==='watch'||n.state==='curious'||n.state==='notice'||
+       urgent&&(n.state==='mop'||n.state==='petgo'||n.state==='pet'||n.state==='shelter')){
+      n.state='walk';n.t=0;n.watchPt=n.watchSource=null;n.cameraman=false;
+      if(urgent)n.mopTarget=n.shelter=null;
+    }
+    n.restT=0;n.activity=null;n.path=[];n.pathT=0;
+  }
+  function npcWithdraw(n,dt,direction,speed,rate=22,urgent=false){
+    if(n.seatMix>0){
+      n.seatMix=Math.max(0,n.seatMix-(urgent?7.5:6.5)*dt);
+      if(n.seatMix>(urgent ? .35 : .38)){
+        n.vx*=Math.exp(-16*dt);n.vy*=Math.exp(-16*dt);
+        return true;
+      }
+    }
+    const k=1-Math.exp(-dt*rate);
+    n.vx+=(direction.dx*speed-n.vx)*k;
+    n.vy+=(direction.dy*speed-n.vy)*k;
+    return true;
+  }
+
+  const pursuitTurns=[0,.45,-.45,.9,-.9,1.35,-1.35,2.0,-2.0,Math.PI];
   // 追捕警车/警犬/坦克逼近时，沿街普通路人主动靠边让路避险。
   function npcAvoidPursuit(n,dt){
     if(!G.pursuit || G.pursuit.level<2 || G.floor!==0 || G.inBuilding)return false;
     if(!n || n.dead || n.rail || n.airportStaff || n.burning || n.launched)return false;
     const units=G.pursuit.units;
     if(!units || !units.length)return false;
-    let rx=0,ry=0,closest=null,minD=Infinity,hits=0;
+    let rx=0,ry=0,closest=null,minD=Infinity;
     for(const u of units){
       if(u.dead || u.altitude)continue;
       if(!u.engaged && Math.hypot(u.vx||0,u.vy||0)<=35)continue;
@@ -66,40 +90,19 @@ function pedestrianEscape({fireNear,npcPassable,npcMakeRoom,npcEndMeeting}){
       const w=1/Math.max(20,d);
       rx+=(d>1?dx/d:-Math.cos(n.ang))*w;
       ry+=(d>1?dy/d:-Math.sin(n.ang))*w;
-      hits++;
       if(d<minD){minD=d;closest=u;}
     }
-    if(!hits || !closest)return false;
+    if(!closest)return false;
     n.avoidingHazard=true;
-    if(n.meeting)npcEndMeeting(n);
-    if(n.state==='watch'||n.state==='curious'||n.state==='notice'){
-      n.state='walk';n.t=0;n.watchPt=n.watchSource=null;n.cameraman=false;
-    }
-    n.restT=0;n.activity=null;n.path=[];n.pathT=0;
+    npcLeaveActivity(n);
     if((n._pursuitSayCd||0)<G.t){
       n._pursuitSayCd=G.t+7;
       const txt=closest.role==='tank'?'坦克开过来了，快跑！':
         pick(['警车来了，快让路！','有追捕，大家靠边！','快闪开，别挡道！']);
       n.bubble={txt,life:2.0,max:2.0};
     }
-    if(n.seatMix>0){
-      n.seatMix=Math.max(0,n.seatMix-6.5*dt);
-      if(n.seatMix>.38){n.vx*=Math.exp(-16*dt);n.vy*=Math.exp(-16*dt);return true;}
-    }
-    const baseAng=Math.hypot(rx,ry)>1e-4?Math.atan2(ry,rx):(n.ang+Math.PI);
-    let bestAng=null,bestScore=-1e9;
-    for(const off of [0,.45,-.45,.9,-.9,1.35,-1.35,2.0,-2.0,Math.PI]){
-      const a=baseAng+off,tx=n.x+Math.cos(a)*24,ty=n.y+Math.sin(a)*24;
-      if(!npcPassable(tx,ty,11))continue;
-      const sc=Math.hypot(tx-closest.x,ty-closest.y)-Math.abs(off)*14;
-      if(sc>bestScore){bestScore=sc;bestAng=a;}
-    }
-    const k=1-Math.exp(-dt*18);
-    if(bestAng==null){n.vx*=1-k;n.vy*=1-k;return true;}
-    const sp=clamp(n.def.speed*1.55,108,158);
-    n.vx+=(Math.cos(bestAng)*sp-n.vx)*k;
-    n.vy+=(Math.sin(bestAng)*sp-n.vy)*k;
-    return true;
+    const direction=safety.direction(n,{closest,rx,ry,offsets:pursuitTurns});
+    return npcWithdraw(n,dt,direction,clamp(n.def.speed*1.55,108,158),18);
   }
-  return {npcFlee,npcAvoidPursuit};
+  return {npcFlee,npcAvoidPursuit,npcLeaveActivity,npcWithdraw};
 }

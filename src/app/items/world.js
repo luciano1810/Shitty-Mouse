@@ -32,7 +32,7 @@ const TideWorldSystems=(()=>{
   const drops=fixtureDrops(BUDGET,()=>++seq);
   const {dropRealFood,spawnLoose}=drops;
   const {moveNpc,releaseTask}=npcService({repairTasks,cashPiles,attractZones,evacScopes,currentScope,
-    getPlan:()=>CITYGAME.current()?.plan,safety:NpcSafety,completeRepair});
+    getPlan:()=>CITYGAME.current()?.plan,safety:NpcSafety,steerNpcToward,completeRepair});
   const {triggerElectricShort,onCityActUse}=fixtureActions({tell,sfxAt,bookClaim,queueRepair,spawnCashRush,
     dropRealFood,spawnLoose,addAttract,evacScopes,currentBase,currentScope,onWetSpread});
 

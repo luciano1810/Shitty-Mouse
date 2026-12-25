@@ -105,14 +105,8 @@ const DeliveryCrew = (() => {
       const aimX=eb.x+Math.cos(eb.yaw)*offset,aimY=eb.y-Math.sin(eb.yaw)*offset;
       if(eb.cleanerPhase!=='leave'&&!NpcSafety.canApproach(n,aimX,aimY,eb.baseY,'street'))return false;
       if(eb.cleanerPhase==='approach'){
-        const dx=aimX-n.x,dy=aimY-n.y,d=Math.hypot(dx,dy);
-        if(d>18){
-          const sp=2.8*T;
-          if(!NpcSafety.canApproach(n,n.x+dx/d*sp*dt,n.y+dy/d*sp*dt,eb.baseY,'street'))return false;
-          n.vx=dx/d*sp;n.vy=dy/d*sp;n.walkSpeed=sp;
-          n.x+=n.vx*dt;n.y+=n.vy*dt;
-          n.ang=Math.atan2(dy,dx);
-          n.stepPhase=(n.stepPhase||0)+dt*7.5;
+        if(Math.hypot(aimX-n.x,aimY-n.y)>18){
+          if(steerNpcToward(n,aimX,aimY,2.8*T,dt,11,eb.baseY)===Infinity)return false;
           n.state='walk';n.activity=null;
         }else{
           eb.cleanerPhase='sweep';eb.cleanerArriveAt=t;
@@ -138,14 +132,8 @@ const DeliveryCrew = (() => {
           eb.expire=Math.max(eb.expire,t+12);
         }
       }else if(eb.cleanerPhase==='leave'){
-        const dx=eb.cleanerStartX-n.x,dy=eb.cleanerStartY-n.y,d=Math.hypot(dx,dy)||1;
-        const sp=2.4*T;
-        const px0=n.x,py0=n.y;
-        n.vx=dx/d*sp;n.vy=dy/d*sp;n.walkSpeed=sp;
-        n.x+=n.vx*dt;n.y+=n.vy*dt;
-        resolveTile(n,11,px0,py0);
-        n.ang=Math.atan2(dy,dx);
-        n.stepPhase=(n.stepPhase||0)+dt*6.5;
+        const d=steerNpcToward(n,eb.cleanerStartX,eb.cleanerStartY,2.4*T,dt,11);
+        if(d===Infinity)return false;
         n.state='walk';n.activity=null;
         if(d<12||gap(n,eb)>10*T&&!isVisibleToPlayer(n)){
           eb.cleaner=null;
@@ -167,18 +155,11 @@ const DeliveryCrew = (() => {
         n.activity='phoneCheck';n.activityPhase=((t-eb.crashAt)*.35)%1;
       }else{
         // 从落地一侧接近，不要求骑手穿过已扶正的实心车身。
-        const dx=eb.x-n.x,dy=eb.y-n.y,d=Math.hypot(dx,dy);
+        const dx=eb.x-n.x,dy=eb.y-n.y;
         const side=dx*Math.cos(eb.heading)-dy*Math.sin(eb.heading);
         const along=dx*Math.sin(eb.heading)+dy*Math.cos(eb.heading);
         if(Math.abs(side)>.95*T||Math.abs(along)>1.27*T){
-          const sp=2.2*T;
-          if(!NpcSafety.canApproach(n,n.x+dx/d*sp*dt,n.y+dy/d*sp*dt,eb.baseY,'street'))return false;
-          const px0=n.x,py0=n.y;
-          n.vx=dx/d*sp;n.vy=dy/d*sp;n.walkSpeed=sp;
-          n.x+=n.vx*dt;n.y+=n.vy*dt;
-          resolveTile(n,11,px0,py0);
-          n.ang=Math.atan2(dy,dx);
-          n.stepPhase=(n.stepPhase||0)+dt*6;
+          if(steerNpcToward(n,eb.x,eb.y,2.2*T,dt,11,eb.baseY)===Infinity)return false;
           n.activity=null;
         }else if(t-eb.rightedAt>=2.2&&NpcSafety.canBoard(n,n.x+dx*.5,n.y+dy*.5,eb.baseY,'street')&&
                  openSpot(n.x+dx*.5,n.y+dy*.5,10,eb)&&

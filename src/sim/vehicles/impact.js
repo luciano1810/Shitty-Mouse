@@ -189,7 +189,7 @@ function impactMotion({scatter,effects,impactCars,street,facade,guard,deckBelow,
       b.pitch=clamp(b.pitch+b.pitchRate*dt*.65+(velPitch*.78-b.pitch)*(1-Math.exp(-3.2*dt)),-.95,1.28);
       b.roll=clamp(b.roll+b.rollRate*dt,-1.58,1.58);
     }else{
-      b.roll+=dt*b.flip*3.45;
+      b.roll+=dt*b.side*3.45;
       b.pitch=Math.atan2(-b.vy,Math.max(.5,Math.hypot(b.vx,b.vz)));
     }
     if(b.air<.05 && !b.droppedGap && !b.train)return false;

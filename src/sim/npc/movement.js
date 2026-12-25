@@ -252,6 +252,27 @@ function pedestrianMotion(query){
     }
   }
 
+  // 维修、清场与复骑沿任务指定的方向走，速度和步幅按碰撞后的实际位移计算。
+  function steerNpcToward(n, tx, ty, speed, dt, radius=12, base) {
+    const dx = tx - n.x, dy = ty - n.y, d = Math.hypot(dx, dy);
+    if (d < 4) { n.vx=n.vy=n.walkSpeed=0;return d; }
+    const step = Math.min(d, speed * dt);
+    if(!query.safety.canApproach(n,n.x+dx/d*step,n.y+dy/d*step,base)){
+      n.vx=n.vy=n.walkSpeed=0;
+      return Infinity;
+    }
+    const vx = (dx / d) * speed, vy = (dy / d) * speed;
+    n.vx = vx; n.vy = vy;
+    n.ang = Math.atan2(dy, dx);
+    const x=n.x,y=n.y;
+    stepPedestrian(n,dx/d*step,dy/d*step,radius);
+    query.safety.finishStep(n,x,y);
+    const travelled=Math.hypot(n.x-x,n.y-y);
+    n.walkSpeed=dt>0?travelled/dt:0;
+    humanStride(n,travelled/TILE,dt);
+    return Math.hypot(tx-n.x,ty-n.y);
+  }
+
   function integrateWalk(n,dt,stepPX,stepPY){
     /* ---- 平时不上马路，但过马路 / 慌张 / 被打滑的车撞飞时不管 ----
        注意：这里以前用 nearestFreeSpot，而它可能返回路面本身，
@@ -294,7 +315,7 @@ function pedestrianMotion(query){
     stepPedestrian(n,n.vx*dt,n.vy*dt,11);
     n.x = clamp(n.x, minWorldX()+12, W-TILE-12);
     n.y = clamp(n.y, minWorldY()+12, H-TILE-12);
-    query.finishStep(n,stepPX,stepPY);
+    query.safety.finishStep(n,stepPX,stepPY);
     const mx=n.x-stepPX,my=n.y-stepPY;
     n.walkSpeed=dt>0?Math.hypot(mx,my)/dt:0;
     humanStride(n,n.state==='slip'||n.state==='downed'?0:Math.hypot(mx,my)/TILE,dt);
@@ -313,5 +334,5 @@ function pedestrianMotion(query){
     else if(n.walkSpeed>8 && !['slip','notice','curious'].includes(n.state))facing=Math.atan2(my,mx);
     n.ang+=Math.atan2(Math.sin(facing-n.ang),Math.cos(facing-n.ang))*(1-Math.exp(-dt*9));
   }
-  return {integrateWalk,npcClearPath,npcCross,npcCrossDir,npcFollowPath,npcMakeRoom,npcNearestSidewalk,npcGroundClear,npcPassable};
+  return {steerNpcToward,integrateWalk,npcClearPath,npcCross,npcCrossDir,npcFollowPath,npcMakeRoom,npcNearestSidewalk,npcGroundClear,npcPassable};
 }

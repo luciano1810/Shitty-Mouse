@@ -4,15 +4,10 @@ function npcAvoidFire(n,dt){
   if(n.airportStaff && n.intercept)return false;
   const threat=NpcSafety.escape(n);
   if(!threat)return false;
-  const {dx,dy,minD,closest}=threat;
+  const {minD,closest}=threat;
   n.avoidingHazard=true;
   n.fear=Math.max(n.fear||0,.58);
-  if(n.meeting)npcEndMeeting(n);
-  if(n.state==='watch'||n.state==='curious'||n.state==='notice'||n.state==='mop'||
-     n.state==='petgo'||n.state==='pet'||n.state==='shelter'){
-    n.state='walk';n.t=0;n.mopTarget=null;n.watchPt=n.watchSource=null;n.cameraman=false;n.shelter=null;
-  }
-  n.restT=0;n.activity=null;n.path=[];n.pathT=0;
+  npcLeaveActivity(n,true);
   if(!n.attention)npcLook(n,closest.x,closest.y,.15,.45);
   if((n.avoidFireSayCd||0)<G.t){
     n.avoidFireSayCd=G.t+6;
@@ -23,15 +18,8 @@ function npcAvoidFire(n,dt){
     n.bubble={txt,life:2.0,max:2.0};
     if(n.role!=='dog')TideSpeech.npc(n,txt,'panic');
   }
-  if(n.seatMix>0){
-    n.seatMix=Math.max(0,n.seatMix-7.5*dt);
-    if(n.seatMix>.35){n.vx*=Math.exp(-16*dt);n.vy*=Math.exp(-16*dt);return true;}
-  }
-  const k=1-Math.exp(-dt*22);
   // 警犬等巡逻单位使用岗位配置，没有行人的 def。
   const speed=n.def?.speed??PursuitRules.speed[n.role]?.speed??90;
   const sp=minD<90?clamp(speed*1.85,132,180):clamp(speed*1.55,108,155);
-  n.vx+=(dx*sp-n.vx)*k;
-  n.vy+=(dy*sp-n.vy)*k;
-  return true;
+  return npcWithdraw(n,dt,threat,sp,22,true);
 }
