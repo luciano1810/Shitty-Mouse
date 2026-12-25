@@ -18,7 +18,7 @@ function createChapter910SailFinale(services){
     {id:'plant',   x:1472,  z:143,name:'东北角核电站红按钮（白帆北岛主路）',       short:'禁地C · 核电站红按钮'}
   ];
 
-  // 0=未开启, 1=第9章白帆岛(海风美术馆→星岸中心坦克/编辑部→白帆之门董事会), 2=第10章三大终极禁地自由总攻
+  // 0 未开启，1 白帆岛和重装戒严，2 董事会崩盘后的三处终局。
   let activeStage=0;
   const venues=StoryVenue.progress(CH9_SITES);
   const {done:cleared}=venues;
@@ -168,9 +168,9 @@ function createChapter910SailFinale(services){
     Claims.record('satire','buildingCollapse',{at:{x:mx,z:mz},asset:{quote:[60000,'白帆之门最终董事会崩盘 · 纯金零赔付巨印粉碎']}});
     {
       TideStory.state.martialActive=true;
-      TideStory.state.chapter=11;
+      TideStory.advanceTo(11);
       TideStory.onAction('buildingCollapse',mx*T,mz*T,0,{camera:true});
-      TideStory.pushNews('第 10 章 · 最终总攻：终极禁地全面拉响警报！','法务总监漏嘴！任选一处终结这笔五十块理赔案。'+StoryRoutes.finaleHint(),9.0);
+      TideStory.pushNews('第 11 章 · 三大终极禁地全面拉响警报！','法务总监漏嘴！任选一处终结这笔五十块理赔案。'+StoryRoutes.finaleHint(),9.0);
     }
     UI3.toast('最终章开启！任选禁地总攻：帆影码头 / '+(StoryRoutes.flightPossible()?'白帆机场 T1 / ':'')+'东北角核电站！','good',5.5);
     return true;
@@ -277,7 +277,7 @@ function createChapter910SailFinale(services){
     // 严格因果门禁：只有在完成第 8 章（或进入第 10 章自由高危态）后才激活！
     const ch8Done=Chapter78PortCape.activeStage>=3;
     if(activeStage===0&&(ch8Done||TideStory.chapter>=10)){
-      activeStage=TideStory.chapter>=11&&cleared.gate?2:1;
+      activeStage=TideStory.chapter>=11?2:1;
     }
     if(activeStage<1){
       if(roomStage.key||tank.owner)cleanup();

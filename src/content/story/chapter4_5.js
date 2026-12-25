@@ -112,8 +112,8 @@ function createChapter45MirrorMetro(services){
     // 完成博物馆 + 至少 1 处其他文化点（或任意 >=2 处），正式引爆第 5 章全城地面封锁与地铁突围！
     if(activeStage===1&&ch4Count()>=2){
       activeStage=2;
-      TideStory.state.groundLockdown=true;
-      if(TideStory.state.chapter<5)TideStory.state.chapter=5;
+      TideStory.state.facts.groundLockdown=1;
+      TideStory.advanceTo(5);
       UI3.toast(groundRoute()?groundHint:'全城地面宣布封锁！'+press.text+'！','good',5.0);
     }
     return true;

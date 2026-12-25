@@ -7,7 +7,6 @@ function storyProgress({DEED_META,districtAt,reached,breaking}){
     return {
       chapter:1,interrupted:null,
       rumorChapter:0,
-      mediaChapter:0,
       seenScore:0,
       stealthScore:0,
       revealed:false,           // 是否已完成第 6 章发布会高清亮相
@@ -28,7 +27,6 @@ function storyProgress({DEED_META,districtAt,reached,breaking}){
       pending:[],               // 异步传播队列：{at, kind, chapter, key, onFire}
       unseen:[],                // 无人目击的潜伏现场
       gossipCooldown:0,
-      lastChapterAt:0,
       homeCuePlayed:false,      // 老宅门外街道轻度声景牵引
       finaleHints:{},           // 三大终局现场 NPC 自曝 Flag 台词（每处最多 1 次）
       pinnedQuestId:'',         // 玩家在任务本中手动锁定的主线任务 ID（锁定后全城持续显示方向标记）
@@ -84,10 +82,18 @@ function storyProgress({DEED_META,districtAt,reached,breaking}){
     actor.bubble={txt,life:dur,max:dur};
   }
 
-  // 异步因果入队
+  // 现场完成和稍后抵达的媒体消息共用一个进度。迟来的消息不能倒退章节。
+  function advanceTo(chapter){
+    const s=sync();
+    if(chapter<=s.chapter||s.interrupted)return;
+    s.chapter=chapter;
+    reached(chapter);
+  }
   function enqueueEvent(opts){
     const s=sync();
     if(opts.dedupeKey&&s.pending.some(j=>j.dedupeKey===opts.dedupeKey))return;
+    // 传闻保留事件发生时的章节。只有主线节点可以在媒体确认时推进任务。
+    const chapter=opts.nextChapter??s.chapter;
     const now=G.t||0;
     const rumorDelay=opts.rumorDelay??5.0;
     const mediaDelay=opts.mediaDelay??11.0;
@@ -101,7 +107,7 @@ function storyProgress({DEED_META,districtAt,reached,breaking}){
       kind:'rumor',
       dedupeKey:opts.dedupeKey?opts.dedupeKey+':r':null,
       onFire:()=>{
-        if(opts.chapter)s.rumorChapter=Math.max(s.rumorChapter,opts.chapter);
+        s.rumorChapter=Math.max(s.rumorChapter,chapter);
       }
     });
 
@@ -110,14 +116,7 @@ function storyProgress({DEED_META,districtAt,reached,breaking}){
       kind:'media',
       dedupeKey:opts.dedupeKey||null,
       onFire:()=>{
-        if(opts.chapter){
-          s.mediaChapter=Math.max(s.mediaChapter,opts.chapter);
-          if(opts.chapter>s.chapter){
-            s.chapter=opts.chapter;
-            s.lastChapterAt=G.t||0;
-            reached(opts.chapter);
-          }
-        }
+        if(opts.nextChapter)advanceTo(opts.nextChapter);
         if(opts.onCommit)opts.onCommit(s);
         if(opts.headline){
 
@@ -209,11 +208,11 @@ function storyProgress({DEED_META,districtAt,reached,breaking}){
 
   function stop(chapter,reason){
     const s=sync();
+    advanceTo(chapter);
     s.interrupted={chapter,reason};
     s.pending.length=s.unseen.length=0;
     s.pressOpen=s.pressScheduled=false;
     s.cinema=null;s.flashAlpha=0;
-    reached(chapter);
     return s;
   }
   function advance(s,dt,now){
@@ -233,5 +232,5 @@ function storyProgress({DEED_META,districtAt,reached,breaking}){
     }
     if(s.flashAlpha>0)s.flashAlpha=Math.max(0,s.flashAlpha-dt*2.4);
   }
-  return {reset, sync, recordFact, inOldHouse, style, classifyDeed, advance, stop, enqueueEvent, speak, claimMultiplier, startCinema, cinemaSnapshot};
+  return {reset, sync, recordFact, inOldHouse, style, classifyDeed, advance, advanceTo, stop, enqueueEvent, speak, claimMultiplier, startCinema, cinemaSnapshot};
 }

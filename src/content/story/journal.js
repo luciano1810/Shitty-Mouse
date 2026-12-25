@@ -244,14 +244,14 @@ function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldH
         if(!c78.theatreDone)story='望潮剧院已毁。生态局与潮湾保险的对质宴仍在灯塔酒店二楼进行。';
         add('ch8_hotpot','灯塔酒店 F2 · 掀翻直播对质火锅宴','灯塔酒店二楼港湾火锅，按 E 或拉屎引爆生态局与保险副总直播互殴',1007,728,2.4,'灯塔酒店 F2');
       }
-    }else if(c910&&c910.activeStage===1){
-      ch=9;
+    }else if(c910.activeStage===1&&s.chapter<11){
+      ch=s.chapter===10?10:9;
       if(!c910.artDone&&StoryRoutes.canVisit(c910.sites.art)){
-        arcTitle='第 9 章 · 白帆岛戒严与艺术馆';
+        arcTitle=`第 ${ch} 章 · 白帆岛戒严与艺术馆`;
         story='火锅宴直播互殴后，失控的潮湾保险副总自费雇来退役防暴坦克封锁白帆岛！'+trips.sail.text+'，海风美术馆二楼正拍卖一幅 ¥500 万的纯白画布。';
         add('ch9_art','海风美术馆 F2 · 空白画布拍卖会',trips.sail.text+'，在海风美术馆二楼空白画布按 E 或拉屎留作',1266,316,2.6,'海风美术馆 F2');
       }else if(!c910.tankDone&&c910.tankReachable()){
-        arcTitle='第 9 章 · 星岸中心防暴坦克';
+        arcTitle=`第 ${ch} 章 · 星岸中心防暴坦克`;
         story='你在海风美术馆留下的《零赔付的凝视》已当场拍出八百万天价！潮湾保险雇来的 40 吨退役防暴坦克正停在星岸中心门前耀武扬威。';
         if(!c910.artDone){
           story='海风美术馆已毁，星岸中心二楼的导播室仍可切断直播。';
@@ -262,23 +262,24 @@ function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldH
           add('ch9_tank','星岸中心 · 让防暴坦克原地漂移','在星岸中心门前坦克履带前拉屎或按 E'+choice,1197,327,2.8,'星岸中心坦克');
         }
       }else{
-        arcTitle='第 9 章 · 终极董事会清算';
+        arcTitle=`第 ${ch} 章 · 终极董事会清算`;
         story='防暴坦克踩屎大漂移已登上全球热搜第一！潮湾保险董事长与法务总监正躲在白帆之门二楼召开最后保命董事会，仍死守着「纯金零赔付巨印」。';
         if(!c910.tankDone)story='美术馆与导播室已毁，仍可直接进入白帆之门的董事会。';
         add('ch9_gate','白帆之门 F2 · 砸碎纯金零赔付巨印','进白帆之门上二楼最终董事会，按 E 或拉屎砸碎巨印',1191,389,2.6,'白帆之门 F2');
       }
-    }else if((c910&&c910.activeStage>=2)||s.chapter>=11){
-      ch=10;
-      arcTitle='第 10 章 · 三大终极禁地总攻';
-      story=c910&&c910.boardDone
+    }else if(c910.activeStage>=2||s.chapter>=11){
+      ch=11;
+      arcTitle='第 11 章 · 三大终极禁地总攻';
+      story=c910.boardDone
         ?'白帆之门董事会崩盘，纯金零赔付巨印已被砸碎！法务总监慌乱中喊漏了嘴：全城只剩帆影码头潮声号、白帆机场 T1 与东北角核电站三处终极禁地还在死守。'
         :'全城已拉响最高级别戒严，市民纷纷议论帆影码头潮声号、白帆机场 T1 与东北角核电站已全面进入战备状态。';
+      // 沿用地图已锁定的任务 ID，章节标题以本局的实际进度为准。
       add('ch10_marina','禁地 A · 帆影码头潮声号客轮',trips.marina.text+'，登船撞翻货箱偏转船舵（真结局 A）',1289.5,636,3.2,'帆影码头潮声号');
       if(StoryRoutes.flightPossible())add('ch10_airport','禁地 B · 白帆机场 T1 客机',trips.airport.text+'，收齐四张飞行笔记驾机冲天（真结局 B）',1370,574,3.2,'白帆机场 T1');
       if(!StoryRoutes.flightPossible())story='机场已无法起飞，仍可前往帆影码头或核电站。';
       add('ch10_plant','禁地 C · 东北角核电站红按钮','白帆北岛主路直冲东北角核电站，踩下红色终极按钮（真结局 C）',1472,143,3.2,'东北角核电站');
     }else{
-      ch=Math.min(10,Math.max(1,s.chapter));
+      ch=s.chapter;
       arcTitle=`第 ${ch} 章 · 潮湾风暴进行中`;
       story='潮湾市的街巷暗流涌动，看看电视新闻或打开大地图追踪最新热点事件！';
     }

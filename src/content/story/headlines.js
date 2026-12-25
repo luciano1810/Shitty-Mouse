@@ -15,7 +15,6 @@ function storyHeadlines({chapters,StoryRoutes,checkPressConferenceEligibility,en
       const boothHit=deedKey==='openingBooth'||!!s.facts.openingBooth;
       enqueueEvent({
         dedupeKey:'ch1_spark',
-        chapter:1,
         witness:w.owner||w.npc,
         immediateBubble:messedHome&&w.owner
           ?'我的地毯！！喂，潮湾保险吗，我要赔五十块清洗费！'
@@ -43,7 +42,7 @@ function storyHeadlines({chapters,StoryRoutes,checkPressConferenceEligibility,en
       const label='老城东广场查勘站失守';
       enqueueEvent({
         dedupeKey:'ch2_ignite',
-        chapter:2,
+        nextChapter:2,
         witness:w.npc,
         immediateBubble:'老城防线彻底炸锅了！快发同城群，骑楼和市中心全要听说了！！',
         rumorDelay:4.5,
@@ -62,7 +61,7 @@ function storyHeadlines({chapters,StoryRoutes,checkPressConferenceEligibility,en
       const deedLabel=DEED_META[deedKey].short;
       enqueueEvent({
         dedupeKey:'ch3_cbd_ad',
-        chapter:3,
+        nextChapter:3,
         witness:w.npc,
         immediateBubble:'银幕上怎么爬过去一只十米巨鼠影子？！快拍！',
         rumorDelay:5.0,
@@ -89,7 +88,7 @@ function storyHeadlines({chapters,StoryRoutes,checkPressConferenceEligibility,en
           :`市中心突发「${deedLabel}」，潮湾保险口碑崩盘股价大跌`;
         enqueueEvent({
           dedupeKey:'ch4_cbd_flip',
-          chapter:4,
+          nextChapter:4,
           witness:w.npc,
           immediateBubble:`全拍进直播间了！！「${deedLabel}」直接把潮湾保险脸打肿了！！`,
           rumorDelay:4.0,
@@ -103,7 +102,6 @@ function storyHeadlines({chapters,StoryRoutes,checkPressConferenceEligibility,en
       }else{
         enqueueEvent({
           dedupeKey:'cbd_early_'+deedKey,
-          chapter:Math.max(s.chapter,2),
           witness:w.npc,
           immediateBubble:`天呐！「${deedLabel}」全被手机拍下来了！`,
           rumorDelay:4.5,
@@ -124,7 +122,6 @@ function storyHeadlines({chapters,StoryRoutes,checkPressConferenceEligibility,en
       const hired=!!s.facts.expertsHired;
       enqueueEvent({
         dedupeKey:'ch5_academic',
-        chapter:hired?5:s.chapter,
         witness:w.npc,
         immediateBubble:isFossil
           ?(hired?'天呐！！白垩纪灭绝巨鼠活化石！！保险公司你们骗我！！':'天呐！！博物馆展台上趴着一只白垩纪活化石！！')
@@ -137,9 +134,8 @@ function storyHeadlines({chapters,StoryRoutes,checkPressConferenceEligibility,en
           ?(isFossil?'镜湖鉴定会大翻车！保险请的专家现场反水封其为活化石':'镜湖艺术圈沸腾！保险请的专家当众反水盛赞创作者')
           :(isFossil?'镜湖奇闻！自然博物馆惊现活体白垩纪巨鼠，教授连夜写论文':'镜湖雕塑台惊现神秘先锋作品，艺术圈估价三百万'),
         detail:hired
-          ?'潮湾保险气急败坏，紧急联合物业封锁海湾新城地面路口'
-          :'围观市民纷纷掏出手机连拍，消息迅速传遍主城',
-        onCommit:stObj=>{if(hired)stObj.facts.groundLockdown=1;}
+          ?'潮湾保险气急败坏，要求物业封锁海湾新城地面路口'
+          :'围观市民纷纷掏出手机连拍，消息迅速传遍主城'
       });
     }
 
@@ -147,11 +143,10 @@ function storyHeadlines({chapters,StoryRoutes,checkPressConferenceEligibility,en
     //    因果分流：只有【真处于第 5 章地面封锁（groundLockdown）】才推进第 5 章“封锁破产”；
     //    平时坐一趟地铁（即使带追击）绝不跳章！
     if(deedKey==='metroEscape'){
-      const ch5Lockdown=!!s.facts.groundLockdown&&s.chapter>=4;
+      const ch5Lockdown=s.facts.groundLockdown;
       if(ch5Lockdown){
         enqueueEvent({
           dedupeKey:'metro_cctv',
-          chapter:Math.max(s.chapter,5),
           witness:w.npc,
           rumorDelay:4.0,
           mediaDelay:9.5,
@@ -165,7 +160,6 @@ function storyHeadlines({chapters,StoryRoutes,checkPressConferenceEligibility,en
       }else{
         enqueueEvent({
           dedupeKey:'metro_casual',
-          chapter:s.chapter,
           witness:w.npc,
           rumorDelay:4.5,
           mediaDelay:9.5,
@@ -189,7 +183,6 @@ function storyHeadlines({chapters,StoryRoutes,checkPressConferenceEligibility,en
         const who=s.revealed?'SHITTY MOUSE':'神秘嫌犯';
         enqueueEvent({
           dedupeKey:'ch8_port_short',
-          chapter:s.revealed?Math.max(s.chapter,8):Math.max(s.chapter,7),
           witness:w.npc,
           immediateBubble:`「${deedLabel}」全崩了！！财经台说 ${who} 正在做空潮湾港股！！`,
           rumorDelay:4.5,
@@ -203,7 +196,6 @@ function storyHeadlines({chapters,StoryRoutes,checkPressConferenceEligibility,en
       }else{
         enqueueEvent({
           dedupeKey:'port_local_'+deedKey,
-          chapter:s.chapter,
           witness:w.npc,
           immediateBubble:`不好了！「${deedLabel}」全乱套了！！`,
           rumorDelay:4.5,
@@ -224,7 +216,6 @@ function storyHeadlines({chapters,StoryRoutes,checkPressConferenceEligibility,en
         :'追兵听闻广播立正敬礼，生态局与潮湾保险在电视上分屏对骂';
       enqueueEvent({
         dedupeKey:'ch9_protected',
-        chapter:Math.max(s.chapter,s.revealed?8:4),
         witness:w.npc,
         immediateBubble:`快通知生态局！是全球仅存一只${who}国家一级保护水鼠！！`,
         rumorDelay:3.8,
@@ -247,7 +238,7 @@ function storyHeadlines({chapters,StoryRoutes,checkPressConferenceEligibility,en
       const deedLabel=DEED_META[deedKey]?.short||'全城失控';
       enqueueEvent({
         dedupeKey:'ch10_tanks',
-        chapter:Math.max(s.chapter,10),
+        nextChapter:s.chapter===9?10:null,
         witness:w.npc,
         immediateBubble:`「${deedLabel}」彻底引爆高层！保险总裁掏空小金库雇坦克上街了！！`,
         rumorDelay:4.5,
@@ -263,7 +254,6 @@ function storyHeadlines({chapters,StoryRoutes,checkPressConferenceEligibility,en
       const deedLabel=DEED_META[deedKey].short;
       enqueueEvent({
         dedupeKey:'island_local_'+deedKey,
-        chapter:s.chapter,
         witness:w.npc,
         immediateBubble:`离谱！「${deedLabel}」刚在外岛发生，快拍下来！`,
         rumorDelay:4.5,
@@ -281,7 +271,6 @@ function storyHeadlines({chapters,StoryRoutes,checkPressConferenceEligibility,en
     if(heavyEscalation&&(s.martialActive||level>=5||loss>=400000)){
       enqueueEvent({
         dedupeKey:'ch11_panic',
-        chapter:11,
         witness:w.npc,
         immediateBubble:'完了！专家说它要去帆影码头、白帆机场或白帆岛东北角核电站！！',
         rumorDelay:3.5,

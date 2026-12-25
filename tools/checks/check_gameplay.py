@@ -47,12 +47,17 @@ def main():
     subset.add_argument("--impact", action="store_true", help="Check only the first stand, runway impact and fire effects")
     subset.add_argument("--book", action="store_true", help="Check only the standalone achievements, title, pause and report UI")
     subset.add_argument("--spray", action="store_true", help="Check charge, spray movement, collision, input buffering and escapes")
+    subset.add_argument("--story", action="store_true", help="Follow chapter handoffs in a single round, including delayed news and a restart")
     subset.add_argument("--screen", action="store_true", help="Check the downtown broadcast on its real facade and the map marker")
     subset.add_argument("--newbay", action="store_true", help="Check New Bay City shops and both island transfers")
     subset.add_argument("--assets", action="store_true", help="Check close-up models, material channels and destruction")
     args = cli.parse_args()
     with check_project() as (dest, run):
-        if args.assets:
+        if args.story:
+            shutil.copy2(CHECKS / "story_checks.js", dest)
+            with (dest / "runtime/scripts.lst").open("a") as scripts:
+                scripts.write("\nstory_checks.js\n")
+        elif args.assets:
             subprocess.run(["node", ROOT / "tools/assets/bake.cjs", "--check"], check=True)
             shutil.copy2(ROOT / "tools/assets/inspect.js", dest / "assets.js")
             with (dest / "runtime/scripts.lst").open("a") as scripts:

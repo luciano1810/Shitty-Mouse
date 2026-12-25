@@ -187,7 +187,7 @@ function createChapter78PortCape(services){
     }
     if(ch7Count()>=2&&activeStage<2){
       activeStage=2;
-      TideStory.state.chapter=Math.max(TideStory.state.chapter,8);
+      TideStory.advanceTo(8);
       TideStory.pushNews('第 8 章 · 清岬湿地惊现绝迹「黄金水鼠」？',StoryRoutes.trips.cape.text+'，前往湿地公园观鸟观测点，借生态认证摇身变国宝！',7.4);
     }
     return true;
@@ -214,7 +214,7 @@ function createChapter78PortCape(services){
       Claims.record('satire','hotpotSpill',{at:{x:mx,z:mz},asset:{quote:[34000,'灯塔酒店生态局与潮湾保险直播对质火锅宴互殴']}});
       {
         TideStory.onAction('hotpotSpill',mx*T,mz*T,0,{});
-        TideStory.state.chapter=Math.max(TideStory.state.chapter,9);
+        TideStory.advanceTo(9);
         TideStory.pushNews('第 9 章 · 潮湾保险雇退役防暴坦克封锁白帆岛！',StoryRoutes.trips.sail.text+'，突破封锁，闯进白帆之门董事会！',7.8);
       }
       for(const a of roomStage.actors){
@@ -330,7 +330,7 @@ function createChapter78PortCape(services){
     // 严格因果门禁：只有在第 6 章喊出「I AM SHITTY MOUSE.」（TideStory.revealed === true）后才激活第 7 章！
     if(activeStage===0&&TideStory.revealed){
       activeStage=1;
-      if(TideStory.state.chapter<7)TideStory.state.chapter=7;
+      TideStory.advanceTo(7);
     }
     if(activeStage<1||activeStage>=3){
       if(roomStage.key||wetland.owner)cleanup();

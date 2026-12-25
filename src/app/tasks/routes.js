@@ -78,7 +78,7 @@ const StoryRoutes=(()=>{
     const c2=Chapter2Arcade,c3=Chapter3CBD,c45=Chapter45MirrorMetro;
     const c78=Chapter78PortCape,c9=Chapter910SailFinale;
     if(c9.activeStage===1){
-      if(!c9.boardDone&&!canVisit(c9.sites.gate))return [9,'白帆之门董事会已毁'];
+      if(!c9.boardDone&&!canVisit(c9.sites.gate))return [TideStory.chapter,'白帆之门董事会已毁'];
     }else if(c78.activeStage===2){
       if(!c78.hotpotDone&&!canVisit(c78.cape.hotpot))return [8,'灯塔酒店的对质宴会厅已毁'];
     }else if(c78.activeStage===1){

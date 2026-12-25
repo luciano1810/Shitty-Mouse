@@ -282,6 +282,36 @@ func check_screen():
 	tick([["inspect","delivered"]])
 	outcome("usable room placements and T1 transfer")
 
+func check_story():
+	boot({"shittyMouse.hero.v1":"hamster","sm3.cam":'{"sens":1.5}',"sm.audio.music":"0.3",
+		"sm3.visual.v1":'{"level":0,"start":13.75,"cycle":24}'})
+	if halted:
+		return
+	expect(info.hero=="hamster" and info.settings.camera.sens==1.5,"hero and camera before first frame")
+	expect(info.settings.audio.music==.3 and info.settings.visual.start==13.75,"audio and city time before first frame")
+	frame_time=.033
+	tick([["start","home"]],4)
+	for i in 2100:
+		tick([["inspect","story"]])
+		if failures or halted or info.check.finished:
+			break
+		if info.check.shot:
+			print("[STORY] ",info.check.chapter," ",info.check.shot," @ ",info.time)
+			await save_frame(info.check.shot,3)
+		elif i%15==0:
+			await process_frame
+	if halted:
+		return
+	expect(info.check.finished and info.mode=="over" and info.check.chapter==11,"complete campaign and settle")
+	var total=info.check.count
+	if not failures:
+		var archive=JSON.parse_string(prefs["sm3.story.archive.v1"])
+		expect(archive.bestChapter==11 and archive.pressReveals==1,"archive after settlement")
+		tick([["again",false]],3)
+		expect(info.mode=="play" and info.check.chapter==1 and info.hud.loss==0,"restart from home, empty ledger")
+		expect(JSON.parse_string(prefs["sm3.story.archive.v1"])==archive,"restart preserves historical chapter")
+	await finish_checks(total)
+
 func run_checks():
 	var args=OS.get_cmdline_user_args()
 	if args.size() and not args[0].begins_with("--") and DisplayServer.get_name()!="headless":
@@ -299,6 +329,9 @@ func run_checks():
 	overlay.add_child(ui)
 	ui.setup(self)
 	ui.set_process_input(false)
+	if args.has("--story"):
+		await check_story()
+		return
 	boot({})
 	if halted:
 		return

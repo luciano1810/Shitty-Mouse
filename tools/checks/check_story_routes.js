@@ -80,8 +80,17 @@
   assert.equal(TideStory.state.interrupted.chapter,3);
   reset();
 
-  // 没有进楼时就打穿展台，实际剧情与任务本要选同一个剩余目标。
+  // 提前引发高额事故可以播报戒严，不能替玩家完成老城到董事会的主线。
+  CITYGAME.goto(1266,316);
+  Claims.record('satire','artSwap',{asset:{quote:[510000,'美术馆藏品受损']}});
+  TideStory.onAction('artSwap',rat.x,rat.y,0,{camera:true,forcedWitness:true});
+  G.t+=12;
+  advance();
+  assert.ok(TideStory.state.martialActive&&TideStory.state.timeline.some(entry=>entry.text.includes('最高级别戒严')));
+  assert.ok(TideStory.chapter===1&&Chapter910SailFinale.activeStage===0&&StoryArchive.loadArchive().bestChapter<10);
   reset();
+
+  // 没有进楼时就打穿展台，实际剧情与任务本要选同一个剩余目标。
   const cbd=Chapter3CBD,{finance,tower}=cbd.SITES;
   const knock=(site,x,z)=>{
     assert.ok(CITYDAMAGE.addFloorBreach(site.id,site.targetLevel,x,z,1.2));

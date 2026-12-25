@@ -3,7 +3,7 @@
 function createStory({chapters,StoryKit,StoryRoutes,archive,TideBoard,BAYRAIL,CITYUI,UI3,breaking,Senses}){
   const {loadArchive,saveArchive,reached}=archive;
   const {DEED_META,CHAPTERS}=StoryScript;
-  const {reset,sync,recordFact,inOldHouse,style,classifyDeed,advance,stop,enqueueEvent,
+  const {reset,sync,recordFact,inOldHouse,style,classifyDeed,advance,advanceTo,stop,enqueueEvent,
     speak,claimMultiplier,startCinema,cinemaSnapshot}=storyProgress({DEED_META,districtAt:CITY3D.districtAt,reached,breaking});
   const {mapNote,storyJournal,questList}=storyJournalView({
     chapters,StoryRoutes,sync,recentDeedText,style,inOldHouse,dirPhrase,TideBoard
@@ -122,7 +122,7 @@ function createStory({chapters,StoryKit,StoryRoutes,archive,TideBoard,BAYRAIL,CI
     const summary=recentDeedText(2)||'多起离奇事故';
     enqueueEvent({
       dedupeKey:'open_press',
-      chapter:6,
+      nextChapter:6,
       witness:w?.npc||null,
       rumorDelay:4.0,
       mediaDelay:9.5,
@@ -130,10 +130,7 @@ function createStory({chapters,StoryKit,StoryRoutes,archive,TideBoard,BAYRAIL,CI
       topic:'influence',
       headline:`舆论彻底失控！潮湾保险宣布召开澄清发布会`,
       get detail(){return `针对「${summary}」引发的退保潮，将于海湾中央站北侧大屏下直播辟谣。${StoryRoutes.trips.press.text}。`;},
-      onCommit:stObj=>{
-        stObj.pressOpen=true;
-        if(stObj.chapter<6)stObj.chapter=6;
-      }
+      onCommit:stObj=>{stObj.pressOpen=true;}
     });
   }
 
@@ -151,8 +148,7 @@ function createStory({chapters,StoryKit,StoryRoutes,archive,TideBoard,BAYRAIL,CI
     if(s.revealed)return;
     s.pressScheduled=true;
     s.pressOpen=true;
-    if(s.chapter<6)s.chapter=6;
-    if(s.mediaChapter<6)s.mediaChapter=6;
+    advanceTo(6);
     const summary=recentDeedText(2)||'连环丑闻';
     pushNews('突发直播：潮湾保险在中央站北侧 12 米大屏下召开最终澄清发布会！',
       `针对「${summary}」引发全城退保潮，首席拒赔官正坚持零赔付！立即冲上红毯演讲台抢麦亮相！`,7.2,'海湾中央站','influence');
@@ -171,14 +167,12 @@ function createStory({chapters,StoryKit,StoryRoutes,archive,TideBoard,BAYRAIL,CI
       s.seenScore+=6;
       const arc=loadArchive();
       arc.pressReveals++;
-      if(7>arc.bestChapter)arc.bestChapter=7;
       saveArchive();
       const protestDetail=s.facts.homeMess
         ?'首席拒赔官当场滑倒晕厥，老宅房东台下高喊赔我五十块'
         :`首席拒赔官当场滑倒晕厥，台下苦主高喊「${s.firstClaimDesc||'街头大案'}」赔钱`;
       enqueueEvent({
         dedupeKey:'press_revealed',
-        chapter:7,
         rumorDelay:2.2,
         mediaDelay:3.0,
         where:'海湾中央站',
@@ -444,7 +438,7 @@ function createStory({chapters,StoryKit,StoryRoutes,archive,TideBoard,BAYRAIL,CI
   }
 
   return {
-    reset,sync,update,onAction,onDiscover,guideNpc,
+    reset,sync,update,advanceTo,onAction,onDiscover,guideNpc,
     cbdAdBroadcast,claimMultiplier,pressDialogues,dirPhrase,dirTo,
     startCinema,cinemaSnapshot,mapNote,resolveEnding,isEarlyQuestGrace,activeMarker,
     storyJournal,questList,pinQuest,refreshPin,interrupt,
