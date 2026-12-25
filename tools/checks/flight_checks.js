@@ -89,7 +89,7 @@
     if(leaves?.length!==2)return {width:null,green:false};
     const [left,right]=leaves;
     const width=right.position.x-left.position.x-(id?2.549:2.93)*.5;
-    return {width:+width.toFixed(3),green:!!gate.getObjectByName('通行')?.visible};
+    return {z:gate.position.z,width:+width.toFixed(3),green:!!gate.getObjectByName('通行')?.visible};
   }
   // Each leaf travels 25.4% of the frame width. Measure the resulting
   // clear span with 1 mm tolerance, and allow for the inner stiles and bag.
@@ -98,12 +98,14 @@
     return p.green&&Math.abs(p.width-full)<.001&&Math.abs(u-center)+.34<p.width*.5;
   }
   Tide.clearsDoor=clearsDoor;
-  function through(n,id,x,u,v){
+  function through(n,id,x,u,v,last){
     const p=passage(id,x),key=id?'reader':'security';
+    // 以门模型所在平面截取这一步的轨迹。远处乘客一次低频更新可能已经越过门几厘米。
+    const f=(p.z-last.v)/(v-last.v),cross=last.u+(u-last.u)*f;
     const log=watch.crossed.get(n)||{};
-    log[key]={...p,x:+u.toFixed(2),z:+v.toFixed(2)};
+    log[key]={...p,x:cross,from:[last.u,last.v],to:[u,v]};
     watch.crossed.set(n,log);
-    fail(clearsDoor(p,!!id,x,u),'NPC clears open '+key,log);
+    fail(f>=0&&f<=1&&clearsDoor(p,!!id,x,cross),'NPC clears open '+key,log);
   }
   function walkFrame(result){
     const s=TIDE_AIRPORT.state(),x=rat.x/TILE-t.x0,z=rat.y/TILE-t.y0;
@@ -152,11 +154,11 @@
         if(watch.jump<jump){watch.jump=jump;watch.positions=[q.gate,q.index,u,v];}
         if(last.v<22.5&&v>=22.5){
           fail(q.ticket===q.gate&&q.screened,'pass issued and screened before crossing');
-          through(n,null,q.lane,u,v);
+          through(n,null,q.lane,u,v,last);
         }
         if(last.v<41.415&&v>=41.415){
           fail(q.ticket===q.gate&&q.verified,'pass verified before boarding');
-          through(n,q.gate,TIDE_T1.gates.find(g=>g.id===q.gate).x,u,v);
+          through(n,q.gate,TIDE_T1.gates.find(g=>g.id===q.gate).x,u,v,last);
         }
       }
       watch.last.set(n,{u,v});

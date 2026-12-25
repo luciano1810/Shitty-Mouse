@@ -22,7 +22,10 @@ for (const person of record.samples.travelers) {
   for (const [name, sample] of Object.entries(doors)) {
     const boarding = name === 'reader';
     const center = boarding ? (gate === '01' ? 12.5 : 44.5) : (gate === '01' ? 18.5 : 42.5);
-    assert(Math.abs(sample.z - (boarding ? 41.415 : 22.5)) < .06);
+    const {from:[x0,z0],to:[x1,z1]} = sample;
+    assert(Math.abs(sample.z - (boarding ? 41.415 : 22.5)) < .001);
+    assert(z0 < sample.z && sample.z <= z1 && Math.hypot(x1-x0,z1-z0) < .24);
+    assert(Math.abs((sample.x-x0)*(z1-z0) - (sample.z-z0)*(x1-x0)) < 1e-6);
     assert(Tide.clearsDoor(sample, boarding, center, sample.x));
     assert(!Tide.clearsDoor({...sample, green:false}, boarding, center, sample.x));
     assert(!Tide.clearsDoor({...sample, width:sample.width*.5}, boarding, center, sample.x));
