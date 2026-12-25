@@ -83,7 +83,7 @@ const CL3 = (function(){
     S = {
       group: new THREE.Group(),
       city: city,
-      rng: mulberry32(hashStr('citylife|' + (city.stats ? JSON.stringify(city.stats().seed || 0) : '') + '|2.0') || 0x9e3779b9),
+      rng: mulberry32(hashStr('citylife|'+city.seed+'|2.0')),
       simTime: 0,
       wf: 1,
       ready: false,

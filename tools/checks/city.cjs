@@ -18,6 +18,9 @@ global.buildingPrograms=require('../../src/worldgen/buildings/standard/programs.
 global.terminalDefinition=require('../../src/worldgen/buildings/special/airport/definition.js');
 global.marinaDefinition=require('../../src/worldgen/buildings/special/marina/definition.js');
 global.newBayDefinition=require('../../src/worldgen/buildings/special/newbay/definition.js');
+global.surveyDistricts=require('../../src/worldgen/planning/districts.js');
+global.PlotUses=require('../../src/worldgen/planning/uses.js');
+global.planOpenSpaces=require('../../src/worldgen/planning/open-space.js');
 global.createCityPlan=require('../../src/worldgen/cityplan.js');
 
 function city(planning){
