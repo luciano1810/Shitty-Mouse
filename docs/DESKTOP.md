@@ -33,6 +33,12 @@ cmake -S native -B ../tide-build -DCMAKE_BUILD_TYPE=Release
 cmake --build ../tide-build --config Release --target tide
 ```
 
+### Linux 启动与退出检查
+
+在解压目录执行 `./ShittyMouse.x86_64 --headless --audio-driver Dummy --log-file "$PWD/release.log" -- --release-check`。须同时看到 `[Tide] Release PASS` 和进程退出码 0。去掉 `--headless --audio-driver Dummy` 另查本机显卡和声音。无窗口运行只能验证引擎、脚本和场景切换。
+
+本轮使用 Zig 0.14.1（`x86_64-linux-gnu.2.31`）交叉链接。用同一目标架构的 GCC 13 `crtbeginS.o` 和 `crtendS.o` 包住原生对象及 godot-cpp 静态库，保留共享库的 C++ 析构入口。裸 Zig 链接在扩展卸载后仍回调失效地址。目标机常规 GCC 构建由编译器自动引入这些启动文件，无需重复添加。
+
 ## 画质
 
 在「游戏设置 → 画质设置 → 图形质量」中有 19 项设置。将鼠标放在右侧列表上滚动，或使用触控板、拖动滚动条、触屏滑动、PgUp / PgDn、Home / End。手柄用方向键或 X / Y。点「应用」保存，Esc 放弃草稿。预设保留曝光、锐度、饱和度和对比度，恢复默认会同时重置这些值。
@@ -72,6 +78,6 @@ py -3 tools/build/build_desktop.py --target windows --godot C:/RTX/editor.exe --
 
 ### Windows 启动回归检查
 
-两个 Windows 包共用 `bin/tide.dll`。本次使用 MinGW-w64 GCC 13.2 POSIX 和 godot-cpp 4.5 stable 静态链接 C++ 运行库。更新 DLL 后需重新生成并分别解压测试两个包。普通版在解压目录运行 `ShittyMouse.exe -- --release-check`，RTX 预览版运行 `Check-Game.cmd`。默认日志在 `%APPDATA%\Tide Bay\Shitty Mouse\logs\godot.log`。
+两个 Windows 包共用 `bin/tide.dll`。本轮普通版使用 Zig 0.14.1（`x86_64-windows-gnu`）和 godot-cpp 4.5 stable，静态链接 C++ 运行库。更新 DLL 后需重新生成并分别解压测试两个包。普通版在解压目录运行 `ShittyMouse.exe -- --release-check`，RTX 预览版运行 `Check-Game.cmd`。默认日志在 `%APPDATA%\Tide Bay\Shitty Mouse\logs\godot.log`。
 
 若出现 `Cannot find instance binding callbacks` 并提到 World3D 或 FileAccess，请检查是否混用了旧版 DLL。普通版 DLL 在 EXE 旁，RTX 预览版在 `game\bin`。此时即使 engine 目录完整也可能出现加载失败提示。
