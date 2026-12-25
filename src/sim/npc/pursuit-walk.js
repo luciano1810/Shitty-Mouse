@@ -1,5 +1,5 @@
 // 增援的步行追兵在同一条移动路径上追踪或避险，使用碰撞后的实际步幅。
-function createPursuitWalk({npcClearPath,route,forbidden,finishStep}){
+function createPursuitWalk({npcClearPath,route,forbidden,move}){
   const {stand:stop}=PursuitRules;
   function chase(u, def, dt, clear, d){
     if(clear)u.state = 'chase';
@@ -43,12 +43,10 @@ function createPursuitWalk({npcClearPath,route,forbidden,finishStep}){
   }
   function step(u,dt,def,dx,dy,response){
     const px=u.x, py=u.y;
-    u.x += u.vx*dt; u.y += u.vy*dt;
-    resolveTile(u,12,px,py);
+    move(u,u.vx*dt,u.vy*dt,12);
     if(!G.inBuilding && !G.floor && forbidden(u.x/TILE,u.y/TILE)){
       u.x=px; u.y=py;
     }
-    finishStep(u,px,py);
     const distance=dist(px,py,u.x,u.y);
     u.stuck=distance<def.speed*dt*.2?u.stuck+dt:0;
     u.walkSpeed=distance/dt;

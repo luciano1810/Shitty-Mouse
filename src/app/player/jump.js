@@ -4,15 +4,9 @@ function canRatJump(){
     !Capture.active()&&!TIDE_RUNAWAY.active()&&!TIDE_ISLES.locked()&&
     !G.inBuilding?.riding&&!CITYUI.isPickerOpen();
 }
-function ratBaseGroundY(){
-  if(rat.deck)return rat.deck.y;
-  if(G.inBuilding)return CITYGAME.floorBaseY();
-  if(G.floor===1)return FLOOR1_Y;
-  return playerGround();
-}
 function queryCarSupport(curY, vy, x=rat.x, y=rat.y){
   if (rat.deck?.roof || TideSewer.active()) return null;
-  const ground=ratBaseGroundY();
+  const ground=WorldManager.playerBase();
   let sup=TrafficContact.carSupportAt(x/TILE,y/TILE,ground,curY,vy,rat.ride?.car);
   const ecoSup=TideStreetEcology.supportAt(x/TILE,y/TILE,ground,curY,vy);
   if (ecoSup && (!sup || ecoSup.top > sup.top)) sup = ecoSup;

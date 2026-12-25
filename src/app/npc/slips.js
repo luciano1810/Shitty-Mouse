@@ -3,10 +3,8 @@
    ========================================================= */
 function npcSlide(n,dt,stepPX,stepPY,background=false){
   slideImpulse(n,dt,.03);
-  if(n.deckY==null){
-    resolveTile(n,11,stepPX,stepPY);
-    if(!background)Mischief.slideHuman(n,stepPX,stepPY);
-  }
+  resolveTile(n,11,stepPX,stepPY);
+  if(!background&&n.deckY==null)Mischief.slideHuman(n,stepPX,stepPY);
   n.x=clamp(n.x,minWorldX()+12,W-TILE-12);
   n.y=clamp(n.y,minWorldY()+12,H-TILE-12);
   if(n.flop?.suit&&!n.flop.shoe&&G.t-n.flop.time>=.76)

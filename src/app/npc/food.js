@@ -41,7 +41,7 @@ function npcRecoverFood(n,dt){
     }
   }
   npcLook(n,f.x,f.y,.45,.3);
-  if(d<=22){
+  if(d<=22&&canPickUpFood(n,f)){
     ItemStore.take(f,G.foods,idx);
     n.carries=true;n.dropped=false;n.carry=f.type;
     n.droppedFood=null;n.recoveringFood=false;

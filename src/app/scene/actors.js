@@ -271,14 +271,7 @@ const ActorModels=(()=>{
         Math.abs(o.x - o._yOfX) < 1.2 && Math.abs(o.y - o._yOfY) < 1.2){
       return o._yOfV;
     }
-    const lift=CONTACT3.footing(w3x(o.x),w3z(o.y),fl)||0;
-    let res;
-    if (fl === 1) res = FLOOR1_Y+lift;
-    else if (G.inBuilding) res = CITYGAME.floorBaseY()+lift;
-    else {
-      const ground=CITYGAME.groundYAt(o.x,o.y)||0;
-      res = lift ? Math.max(lift,ground):ground;
-    }
+    const res=WorldManager.standingHeight(o);
     o._yOfX = o.x; o._yOfY = o.y; o._yOfF = fl; o._yOfB = bld; o._yOfAt = syncFrame; o._yOfV = res;
     return res;
   }

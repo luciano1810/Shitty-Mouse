@@ -8,6 +8,20 @@ const WorldManager=(()=>{
   }
   // 室内碰撞层以本层地面为零。街道层使用绝对海拔，和角色脚下道路高度分开。
   const layerHeight=()=>G.inBuilding?CITYGAME.floorBaseY():G.floor?FLOOR1_Y:0;
+  // 普通地面按位置取样，显式承载面由车厢、桥面等运动控制方提供。
+  function groundAt(x,y,floor=G.floor){
+    return G.inBuilding?CITYGAME.floorBaseY():floor?FLOOR1_Y:streetGround(x,y);
+  }
+  function standingHeight(o){
+    if(o.deckY!=null)return o.deckY;
+    if(o===rat){
+      if(rat.stairway)return rat.stairway.y;
+      if(rat.deck||rat.siteY!=null||rat.bayTunnel)return playerBase();
+    }
+    const floor=o===rat?G.floor:o.floor??0;
+    const offset=floor?FLOOR1_Y:G.inBuilding?CITYGAME.floorBaseY():0;
+    return offset+CONTACT3.heightAt(o.x/TILE,o.y/TILE,floor);
+  }
   function playerBase(){
     if(G.inBuilding)return CITYGAME.floorBaseY();
     if(G.floor)return FLOOR1_Y;
@@ -150,5 +164,5 @@ const WorldManager=(()=>{
       G.inBuilding=savedInBuilding; G.floor=savedFloor; MAP[0]=savedMap0;
     }
   }
-  return {layer,layerHeight,playerBase,playerSurface,reset,update,enter,leave,previewCats,inside:()=>!!outdoor,streetActors,addVehicle,removeVehicle,tickOutdoor};
+  return {layer,layerHeight,groundAt,standingHeight,playerBase,playerSurface,reset,update,enter,leave,previewCats,inside:()=>!!outdoor,streetActors,addVehicle,removeVehicle,tickOutdoor};
 })();

@@ -6,6 +6,7 @@ const Response3=(()=>{
     surface,footprint:FlatbedModel.footprint,
     started:()=>G3.started,outdoor,
     gap:(...args)=>RoadDamage.gap(...args),
+    hasFire:(x,z,base)=>TideFire.hotAt(x,base,z,'street',3.1),
     water:(x,z)=>CITY3D.isSea(x,z),
     hasDeck(x,z,base){
       const bridge=CITY3D.bridgeAt(x,z);

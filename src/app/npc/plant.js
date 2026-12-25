@@ -5,8 +5,7 @@ function avoidOnShift(n,dt){
   if(street&&npcAvoidFire(n,dt)){
     n.returnPoint??={x,y};
     n.yaw=Math.atan2(n.vx,n.vy);
-    stepPedestrian(n,n.vx*dt,n.vy*dt,10);
-    NpcSafety.finishStep(n,x,y);
+    NpcSafety.move(n,n.vx*dt,n.vy*dt,10);
     return true;
   }
   const target=n.returnPoint;
@@ -14,8 +13,7 @@ function avoidOnShift(n,dt){
   if(!street||!NpcSafety.canApproach(n,target.x,target.y,0))return true;
   const dx=target.x-x,dy=target.y-y,step=dt*165/Math.max(dt*165,Math.hypot(dx,dy));
   n.yaw=Math.atan2(dx,dy);
-  stepPedestrian(n,dx*step,dy*step,10);
-  NpcSafety.finishStep(n,x,y);
+  NpcSafety.move(n,dx*step,dy*step,10);
   if(Math.hypot(target.x-n.x,target.y-n.y)<.5)n.returnPoint=null;
   return true;
 }

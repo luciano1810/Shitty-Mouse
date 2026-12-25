@@ -12,7 +12,7 @@ const {sprayBlocked,beginSpray,sprayInput,advanceSpray}=sprayMotion({
     else if(!rail && !passage)burst(point.x,point.y,2,POO[p.type].light,64);
     if(t.spicy && !rail && !passage){
       const scope=WorldManager.layer();
-      const base=point.deckY??ratBaseGroundY();
+      const base=point.deckY??WorldManager.playerBase();
       const pt={x:point.x/TILE,z:point.y/TILE,base,y:base+.25,scope};
       TideFire.light(pt,22,true,0,true);
       TideFire.igniteFuelAt(pt.x,base,pt.z,2.2,scope,true);

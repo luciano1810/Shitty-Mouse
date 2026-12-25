@@ -88,6 +88,11 @@
   }
   const fan=ROOFS3.roof(home).items.find(o=>o.kind==='fan');
   assert.ok(ROOFS3.land(fan.x,fan.z,fan.top+.1,fan.top-.1));
+  const below=ItemStore.gift('cheese',rat.x,rat.y);
+  updateFoods(.03);
+  assert.ok(G.foods.includes(below),'站在屋顶不能隔层吃掉正下方的食物');
+  assert.ok(canPickUpFood(rat,{...below,deckY:rat.deck.y}),'同一屋面上的掉落物可拾取');
+  ItemStore.take(below);
   const action=ROOFS3.offer();
   assert.equal(action.ref.kind,'fan');
   ROOFS3.use(action);
@@ -98,7 +103,7 @@
   // 从外侧越过屋檐，脚底世界高度不能突变。
   rat.x=(home.x0-.2)*TILE;rat.y=(home.y0+.5)*TILE;
   rat.vx=4*TILE;rat.vy=0;rat.jumpY=home.height+2;
-  const feet=ratBaseGroundY()+rat.jumpY;
+  const feet=WorldManager.playerBase()+rat.jumpY;
   assert.ok(CITYDECK.move(rat,.1));
   assert.equal(rat.deck?.roof?.b.id,home.id);
   assert.ok(!rat.deck.air && Math.abs(rat.jumpY+rat.deck.y-feet)<.001);

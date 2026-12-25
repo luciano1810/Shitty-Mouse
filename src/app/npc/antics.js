@@ -6,7 +6,7 @@ const Antics=actorAntics({
   slipped:(c,p)=>Comedy.slip(c,p)
 });
 const Mischief=mischief({
-  Antics, BAYRAIL, CITYDAMAGE, CITYGAME, CONTACT3, Capture, Claims, Evidence, G3,
+  Antics, BAYRAIL, CITYDAMAGE, CONTACT3, Capture, Claims, Evidence, G3,
   TideDynamics, TideFire, WRECK3, WorldManager, addNoise, npcDropFood, npcEndMeeting, npcSay,
   npcStartle, popText, sfx, splat:p=>AU.emit('splat',{x:p.x,y:p.y}), wakeOwner
 });

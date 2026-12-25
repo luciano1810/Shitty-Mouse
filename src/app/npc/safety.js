@@ -14,7 +14,7 @@ const NpcSafety=(()=>{
   }
   // 跨层通路和载具使用角色当前承载面。普通步行沿目的地地形取样。
   function heightAt(n,x=n.x,y=n.y,floor=n.floor){
-    return n.deckY??n.deck?.y??(G.inBuilding?CITYGAME.floorBaseY():floor?FLOOR1_Y:CITYGAME.groundYAt(x,y));
+    return n.deckY??n.deck?.y??WorldManager.groundAt(x,y,floor);
   }
   function location(n){
     return {scope:spaceAt(n),base:heightAt(n)};
@@ -53,14 +53,10 @@ const NpcSafety=(()=>{
       profile.car&&!n.floor&&(crashed.length||hasTraffic);
   }
   function passable(n,x,y,role){
-    if(G.inBuilding||n.floor){
-      const room=G.inBuilding;
-      if(BuildingDamage.missing(room?.id??OldTownBuildings.home.id,room?.level??1,x/TILE,y/TILE))return false;
-    }
-    if(RoadCuts.sites.length&&spaceAt(n)==='street'){
-      const base=heightAt(n,x,y);
-      if(RoadCuts.gap(x/TILE,y/TILE,base)||RoadCuts.craterAt(x/TILE,y/TILE,base))return false;
-    }
+    if(role==='cat'&&n.deck)return !!CITYDECK.catPoint(n,x,y);
+    // 允许从火圈内部逐步撤出，断口和缺失楼板始终不可用。
+    if((G.inBuilding||n.floor||RoadCuts.sites.length)&&
+       !supportsSurface(x/TILE,y/TILE,heightAt(n,x,y),spaceAt(n)))return false;
     if(role==='sidewalk')return npcPassable(x,y,11);
     if(role==='cat')return !CITYCATS.forbidden(x/TILE,y/TILE)&&!isBlockedAt(x,y,8);
     if(role==='visitor')return !contactWorld.ready||!contactWorld.blocked(x,y,11,0,1.65);

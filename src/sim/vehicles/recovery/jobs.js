@@ -21,8 +21,7 @@ function recoveryJobs(world,events){
     waiting.clear();leaving.length=0;
     jobs.length=0;cleared=fixed=evacuated=skiddedEngines=skiddedTrucks=explodedResponse=0;
   }
-  const hasFire=(x,z,base)=>G.fires.some(f=>f.scope==='street'&&Math.abs(f.base-base)<.86&&
-    f.life>0&&Math.hypot(f.x/TILE-x,f.y/TILE-z)<3.1);
+  const {hasFire}=world;
   function dispatchFireEngine(j){
     if(!j.road||!j.fire||j.fireDispatched)return;
     const ok=world.callFireTruck(j.x,j.z,j.base,{

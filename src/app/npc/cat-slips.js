@@ -35,6 +35,28 @@ function startSlide(c, p, dir){
   addNoise(4,p.x,p.y,NpcSafety.location(c));
 }
 
+// 街面看视线，车站看车厢或站层，高架与楼梯看脚下高度。只结算第一个命中点。
+function catStepOnStain(c,piles=G.poops){
+  const transit=c.deckY!=null;
+  if(!transit&&c.slipCd>0)return false;
+  for(const p of piles){
+    if(p.expired||p.debris||!(p.grip>0)||p.cool?.[c.idx]>G.t)continue;
+    if(c.rail){
+      if(!BAYRAIL.sameSpace(c,p)||Math.abs(c.deckY-p.deckY)>.35)continue;
+    }else if(transit&&!c.deck){
+      if(Math.abs(c.deckY-p.deckY)>.31)continue;
+    }else if(!sameWalkLayer(c,p,transit?.35:undefined))continue;
+    if(!Stains.contact(p,c,9,!transit))continue;
+    const route=c.path;
+    const dir=!transit&&Math.hypot(c.vx,c.vy)>30?Math.atan2(c.vy,c.vx):c.ang;
+    startSlide(c,p,dir);
+    if(c.rail)c.path=route;
+    if(transit)c.stun=POO[p.type]?.sticky?2.65:1.65;
+    return true;
+  }
+  return false;
+}
+
 /* 滑行中的连锁：还在滑，又撞上一坨 */
 function slideChain(c){
   const p=catSlip.chain(c);

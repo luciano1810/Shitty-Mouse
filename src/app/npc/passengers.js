@@ -1,7 +1,9 @@
 const BAYCOMMUTERS=railPassengers({
   entry:StationEntry,
   held:BAYTRACK.hold, routine:DAILY3.rail, say:npcSay,
-  canTransfer:(n,from,to,space)=>NpcSafety.canBoard(n,to.x*TILE,to.z*TILE,to.y,space,from)
+  // 远处降频客流也检查实际站层。没有站内火场时跳过逐人取样。
+  floorCheck:()=>G.fires.some(f=>f.scope==='metro'&&f.life>0)?NpcSafety.safePoint:null,
+  canTransfer:(n,from,to)=>NpcSafety.canBoard(n,to.x*TILE,to.z*TILE,to.y,'metro',from)
 });
 
 const BAYFALL=platformSlip({

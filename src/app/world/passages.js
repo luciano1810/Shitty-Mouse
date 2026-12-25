@@ -68,13 +68,8 @@ function floorPassages(space){
     if(Math.hypot(dx,dy)>.01)c.ang=Math.atan2(dy,dx);
     c.vx=dx/(dt||1);c.vy=dy/(dt||1);
     c.x=x;c.y=y;c.deckY=h;
-    c.stun=Math.max(0,c.stun-dt);c.slideT=Math.max(0,c.slideT-dt);
-    if(c.stun || !dt || Capture.active())return;
-    for(const p of transitPiles()){
-      if(p.grip<=0 || p.cool?.[c.idx]>G.t || Math.abs(p.deckY-h)>.31)continue;
-      if(!Stains.contact(p,c,9,false))continue;
-      startSlide(c,p,c.ang);c.stun=transitSlipTime(p);return;
-    }
+    tickTransitCat(c,dt);
+    if(c.stun || !dt || Capture.active() || catStepOnStain(c,transitPiles()))return;
     c.state='chase';
     if(rat.inv<=0 && Math.abs((rat.stairway?.y??floorBaseY())-h)<.34 &&
         Math.hypot(x-rat.x,y-rat.y)<HERO3.catchRange(c,19))Capture.catchCat(c);

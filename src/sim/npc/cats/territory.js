@@ -185,7 +185,7 @@ function catTerritories(places,site,query){
     household(G.cats,b?.building,b?.level,b?.plan,MAP[G.floor]);
   }
   function take(radius,filter){
-    const list=G.cats.filter(c=>c.floor===G.floor && chasing(c) && range(c,rat)<=radius && (!filter || filter(c)) &&
+    const list=G.cats.filter(c=>c.floor===G.floor && chasing(c) && range(c,rat)<=radius && (!filter || filter(c)) && query.canStep(c,rat.x,rat.y) &&
       direct(c,rat.x,rat.y)).sort((a,b)=>range(a,rat)-range(b,rat)).slice(0,huntLimit(G.pursuit));
     for(const c of list)NpcRoster.remove(G.cats,c);
     return list;
@@ -214,7 +214,7 @@ function catTerritories(places,site,query){
   // 只有猫不能走的地面才需要为人另算一份路径。
   function explore(cats, maxSteps=26){
     const start={x:tile(rat.x),y:tile(rat.y),steps:0};
-    const paths=new Map();
+    const paths=new Map(),avoid=query.avoidCells();
     if(cats && forbidden(rat.x/TILE,rat.y/TILE))return paths;
     if(cats)unitRoutes=paths;
     const q=[start];
@@ -224,7 +224,8 @@ function catTerritories(places,site,query){
       if(a.steps>=maxSteps)continue;
       for(const [dx,dy] of offsets){
         const x=a.x+dx,y=a.y+dy,k=key(x,y);
-        if(paths.has(k) || isBlockedTile(x,y) || contactWorld.aiBlocked(x,y,G.floor))continue;
+        if(paths.has(k) || isBlockedTile(x,y) || contactWorld.aiBlocked(x,y,G.floor) ||
+           avoid&&avoid(x+.5,y+.5))continue;
         if(cats && forbidden(x+.5,y+.5)){unitRoutes=null;continue;}
         const cell={x,y,steps:a.steps+1,prev:a};
         paths.set(k,cell);q.push(cell);

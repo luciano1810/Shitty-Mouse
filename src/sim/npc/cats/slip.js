@@ -9,6 +9,11 @@ function startCatSlide(c,duration,vx,vy){
   c.slideGroups=new Set();
 }
 
+function tickTransitCat(c,dt){
+  c.stun=Math.max(0,c.stun-dt);
+  c.slideT=Math.max(0,c.slideT-dt);
+}
+
 // 第一次踩中和连滑一起消耗滑度。单次滑行最多再撞四摊，每条喷迹只命中一次。
 function catSlides(contact,slipCat){
   function wear(c,p){

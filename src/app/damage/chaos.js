@@ -60,7 +60,7 @@ const CX=(()=>{
     const fromRat = !!opts.source?.ratCrash;
     const R = opts.R || 120;
     const power = opts.power || 1;
-    const base=opts.base??(G.inBuilding?CITYGAME.floorBaseY():floor?FLOOR1_Y:streetGround(x,y));
+    const base=opts.base??WorldManager.groundAt(x,y,floor);
     const p={x:x/TILE,z:y/TILE,y:base+.42,base,scope:opts.scope??WorldManager.layer(),fromRat};
     const here=G.floor===floor&&p.scope===WorldManager.layer()&&p.scope!=='metro'&&!G.inBuilding?.riding;
     const separate=p.scope==='street'&&Math.abs(base)>=.55;

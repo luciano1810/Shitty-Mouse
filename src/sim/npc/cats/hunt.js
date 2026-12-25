@@ -1,3 +1,15 @@
+// 方向和可达性由 NPC 安全查询给出。街猫与桥上的同一只猫共用撤离速度和叫声冷却。
+function catEscape(c,query){
+  const alarm=query.escape(c);
+  c.avoidingFire=!!alarm;
+  if(!alarm)return null;
+  if((c._fireHissCd||0)<G.t){
+    c._fireHissCd=G.t+5;
+    addText(c.x,c.y-26,'哈——！','#ffaa7a',12);
+  }
+  const speed=c.def.speed*1.35;
+  return {vx:alarm.dx*speed,vy:alarm.dy*speed};
+}
 // 街面和房间共用感知与追猎，专属演出接管时本帧不再推进普通移动。
 function catHunt(territory,query){
   function updateCat(c, dt){
@@ -236,16 +248,10 @@ function catHunt(territory,query){
     const n = Math.hypot(dirX,dirY)||1;
     let tvx = dirX/n*speed, tvy = dirY/n*speed;
     // 猫主动绕开明火；巡逻状态下也会避开脚前的污迹（追击/被引诱时保留踩滑玩法）。
-    const alarm=query.escape(c);
-    c.avoidingFire=!!alarm;
+    const alarm=catEscape(c,query);
     if(alarm){
-      const speedAway=c.def.speed*1.35;
-      tvx=alarm.dx*speedAway;tvy=alarm.dy*speedAway;
+      tvx=alarm.vx;tvy=alarm.vy;
       c.path=[];
-      if((c._fireHissCd||0)<G.t){
-        c._fireHissCd=G.t+5;
-        addText(c.x,c.y-26,'哈——！','#ffaa7a',12);
-      }
     }
     if (!alarm && c.state === 'patrol' && G.poops && G.poops.length){
       for (const p of G.poops){
@@ -283,23 +289,7 @@ function catHunt(territory,query){
     } else c.stuck = 0;
 
     if (Math.hypot(c.vx,c.vy) > 14) c.ang = Math.atan2(c.vy, c.vx);
-    // 踩屎 → 滑出去。滑行途中撞到别的屎会接着滑，形成连锁
-    if (c.slideT <= 0){
-      for (let i=0;i<G.poops.length;i++){
-        const p = G.poops[i];
-        if (!stainOnLayer(c,p) || p.grip<=0) continue;
-        if (c.slipCd > 0) break;                  // 猫刚滑过，短时间内不会再被同一类东西带倒
-        if (p.cool && p.cool[c.idx] > G.t) continue;
-
-        if (query.contact(p,c,9)){
-          // 顺着猫当前的移动方向甩出去（不是从屎心往外弹），才会一路撞下去
-          const sp = Math.hypot(c.vx, c.vy);
-          const dir = sp > 30 ? Math.atan2(c.vy, c.vx) : c.ang;
-          query.slide(c, p, dir);
-          break;
-        }
-      }
-    }
+    if(c.slideT<=0)query.slip(c);
   }
   function checkCatch(){
     if (G.over || G.inHole || rat.inv > 0 || rat.hidden > 0 || rat.ride || (rat.jumpY || 0) > 0.48 || rat.dashT>0) return;

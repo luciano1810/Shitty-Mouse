@@ -440,6 +440,14 @@ function railPassengers(queries){
       samplePoint.yaw=b.bearing;
       return samplePoint;
     }
+    // 车厢带动和受力滑倒有自己的局部坐标。自主步行只提交安全的落脚点和对应里程。
+    let safePoint;
+    function blocked(p,q,delta){
+      if(!safePoint||!p.placed||safePoint(q.x*TILE,q.z*TILE,q.y,'metro'))return false;
+      p.d-=delta;
+      p.walk=p.pace=0;
+      return true;
+    }
     function leaveStation(p,exitD){
       p.d=exitD;p.gone=true;p.visible=false;p.pace=0;p.walk=0;
       if(p.bailout)p.bailoutWait=16;
@@ -480,6 +488,7 @@ function railPassengers(queries){
       const step=Math.min(left,pace*dt);
       p.d+=p.outward?step:-step;
       const q=sample(p,path);
+      if(blocked(p,q,p.outward?step:-step))return;
       let yaw=q.yaw+(p.outward?0:pi);
       if(p.wait || p.sit)yaw=p.outward?homeYaw:awayYaw;
       else if(!fast)yaw=angle(yaw,p.outward?awayYaw:homeYaw,smooth(1-(left-step)/.53));
@@ -501,9 +510,11 @@ function railPassengers(queries){
       const diff=exitD-p.d,distLeft=Math.abs(diff),dir=Math.sign(diff)||1;
       const speed=stopped?0:Math.min(p.pace+dt*3.2,Math.max(p.pace-dt*4.5,Math.min(p.speed*1.2,Math.sqrt(5*distLeft))));
       const step=Math.min(distLeft,speed*dt);
-      p.d+=dir*step;p.st=stationAt(f,p.d);
-      if(!stopped&&distLeft-step<.45)return leaveStation(p,exitD);
+      p.d+=dir*step;
       const q=sample(p,f.path);
+      if(blocked(p,q,dir*step))return;
+      p.st=stationAt(f,p.d);
+      if(!stopped&&distLeft-step<.45)return leaveStation(p,exitD);
       p.stage='walking';p.threshold=0;
       if(p.d>1.08)p.departing=null;
       const yaw=dir>0?q.yaw:q.yaw+pi;
@@ -556,68 +567,73 @@ function railPassengers(queries){
         const target=fast?raw:paceLimit(p,f,raw);
         const speed=stopped?0:Math.min(p.pace+dt*2.8,Math.max(p.pace-dt*4.5,target));
         const step=Math.min(left,speed*dt);
-        p.d+=step;ahead=p.d;p.st=stationAt(f,p.d);
-        const q=sample(p,path);
+        p.d+=step;
+        const q=sample(p,path),st=stationAt(f,p.d);
+        let face=left<.52?f.face:q.yaw,moveSpeed=dt>0?step/dt:p.pace;
+        const lastMix=p.switchMix;
+        if(!fast){
+          face=angle(q.yaw,f.face,smooth(1-left/.52));
+          const aheadPoint=path[Math.min(path.length-1,p.seg+1)];
+          p.actor.turnAhead=-angle(0,aheadPoint.bearing-q.yaw,1)*smooth(1-(path[p.seg].d-p.d)/.74);
+          if(p.from && p.d<.8){
+            // 车厢在曲线上的弦线和站台弧线之间存在少许误差，出门时逐渐消除。
+            const delta=1-smooth(p.d/.8);
+            q.x+=(p.from.x-path[0].x)*delta;q.y+=(p.from.y-path[0].y)*delta;q.z+=(p.from.z-path[0].z)*delta;
+          }
+          // 换车厢候车时，按真实步行速度平滑走向邻近车门，避免 20m/s 瞬移穿柱。
+          if(p.switchFrom && p.switchMix>0){
+            const swDist=Math.max(1.2,Math.hypot(q.x-p.switchFrom.x,q.z-p.switchFrom.z));
+            const swRate=stopped?0:Math.min(1.1,(p.speed*1.35)/swDist);
+            p.switchMix=Math.max(0,p.switchMix-dt*swRate);
+            const s=smooth(p.switchMix);
+            const ox=q.x,oz=q.z;
+            q.x+=(p.switchFrom.x-q.x)*s;
+            q.y+=(p.switchFrom.y-q.y)*s;
+            q.z+=(p.switchFrom.z-q.z)*s;
+            if(Math.hypot(ox-p.switchFrom.x,oz-p.switchFrom.z)>.15){
+              face=Math.atan2(ox-p.switchFrom.x,oz-p.switchFrom.z);
+              moveSpeed=stopped?0:Math.max(moveSpeed,p.speed*1.1);
+            }
+          }
+          // 在候车区被惊动、车内有屎拒乘、或刚下车门口附近有屎时，走出门框(>1.25m)后再小幅绕开，避免穿入门柱与轨道。
+          const nearPoop=platformPoopNear(st,q.x,q.y,q.z);
+          let latTarget=0;
+          if(nearPoop){
+            p.actor.stinkUntil=Math.max(p.actor.stinkUntil||0,G.t+.65);
+            p.actor.stinkFrom={x:nearPoop.x,y:nearPoop.y};
+            if(p.d<4 && p.d>=1.25){
+              const px=nearPoop.x/40-q.x,pz=nearPoop.y/40-q.z;
+              const sideDot=px*Math.cos(q.yaw)-pz*Math.sin(q.yaw);
+              latTarget=(sideDot>=0?-1:1)*.42;
+              if(p.visible && (!p.alightGrossAt || G.t-p.alightGrossAt>6)){
+                p.alightGrossAt=G.t;
+                const lines=['刚下车就差点踩到！','车门外怎么有这个！','呕，快绕开！'];
+                p.actor.bubble={txt:lines[p.id%lines.length],life:2.2,max:2.2};
+              }
+            }
+          }
+          p.latAvoid=(p.latAvoid||0)+(latTarget-(p.latAvoid||0))*(1-Math.exp(-dt*(latTarget?14:6)));
+          if(Math.abs(p.latAvoid)>.005){
+            q.x+=Math.cos(q.yaw)*p.latAvoid;
+            q.z-=Math.sin(q.yaw)*p.latAvoid;
+          }
+          const retreat=p.refused && f.length-p.d<2.4?.42:nearPoop && f.length-p.d<2.4?.42:state==='flee' && f.length-p.d<1.9?.32:0;
+          p.sidestep+=(retreat-p.sidestep)*(1-Math.exp(-dt*(retreat?12:5)));
+          q.x-=Math.sin(f.face)*p.sidestep;q.z-=Math.cos(f.face)*p.sidestep;
+        }
+        if(blocked(p,q,step)){
+          p.switchMix=lastMix;
+          ahead=p.d;
+          continue;
+        }
+        ahead=p.d;p.st=st;
         p.stage=p.d<3.2?'alighting':left<.03?'waiting':'walking';
         p.threshold=p.stage==='alighting'?p.d:0;
         if(p.d>1.08)p.departing=null;
-        if(fast){
-          p.switchMix=0;p.switchFrom=null;
-          locate(p,q.x,q.y,q.z,left<.52?f.face:q.yaw,dt>0?step/dt:p.pace,dt,true);
-          continue;
-        }
-        let face=angle(q.yaw,f.face,smooth(1-left/.52));
-        const aheadPoint=path[Math.min(path.length-1,p.seg+1)];
-        p.actor.turnAhead=-angle(0,aheadPoint.bearing-q.yaw,1)*smooth(1-(path[p.seg].d-p.d)/.74);
-        if(p.from && p.d<.8){
-          // 车厢在曲线上的弦线和站台弧线之间存在少许误差，出门时逐渐消除。
-          const delta=1-smooth(p.d/.8);
-          q.x+=(p.from.x-path[0].x)*delta;q.y+=(p.from.y-path[0].y)*delta;q.z+=(p.from.z-path[0].z)*delta;
-        }
-        // 换车厢候车时，按真实步行速度平滑走向邻近车门，避免 20m/s 瞬移穿柱。
-        let moveSpeed=dt>0?step/dt:p.pace;
-        if(p.switchFrom && p.switchMix>0){
-          const swDist=Math.max(1.2,Math.hypot(q.x-p.switchFrom.x,q.z-p.switchFrom.z));
-          const swRate=stopped?0:Math.min(1.1,(p.speed*1.35)/swDist);
-          p.switchMix=Math.max(0,p.switchMix-dt*swRate);
-          const s=smooth(p.switchMix);
-          const ox=q.x,oz=q.z;
-          q.x+=(p.switchFrom.x-q.x)*s;
-          q.y+=(p.switchFrom.y-q.y)*s;
-          q.z+=(p.switchFrom.z-q.z)*s;
-          if(Math.hypot(ox-p.switchFrom.x,oz-p.switchFrom.z)>.15){
-            face=Math.atan2(ox-p.switchFrom.x,oz-p.switchFrom.z);
-            moveSpeed=stopped?0:Math.max(moveSpeed,p.speed*1.1);
-          }
-          if(p.switchMix<=0)p.switchFrom=null;
-        }
-        // 在候车区被惊动、车内有屎拒乘、或刚下车门口附近有屎时，走出门框(>1.25m)后再小幅绕开，避免穿入门柱与轨道。
-        const nearPoop=platformPoopNear(p.st,q.x,q.y,q.z);
-        let latTarget=0;
-        if(nearPoop){
-          p.actor.stinkUntil=Math.max(p.actor.stinkUntil||0,G.t+.65);
-          p.actor.stinkFrom={x:nearPoop.x,y:nearPoop.y};
-          if((p.stage==='alighting' || p.d<4.0) && p.d>=1.25){
-            const px=nearPoop.x/40-q.x,pz=nearPoop.y/40-q.z;
-            const sideDot=px*Math.cos(q.yaw)-pz*Math.sin(q.yaw);
-            latTarget=(sideDot>=0?-1:1)*.42;
-            if(p.visible && (!p.alightGrossAt || G.t-p.alightGrossAt>6)){
-              p.alightGrossAt=G.t;
-              const lines=['刚下车就差点踩到！','车门外怎么有这个！','呕，快绕开！'];
-              p.actor.bubble={txt:lines[p.id%lines.length],life:2.2,max:2.2};
-            }
-          }
-        }
-        p.latAvoid=(p.latAvoid||0)+(latTarget-(p.latAvoid||0))*(1-Math.exp(-dt*(latTarget?14:6)));
-        if(Math.abs(p.latAvoid)>.005){
-          q.x+=Math.cos(q.yaw)*p.latAvoid;
-          q.z-=Math.sin(q.yaw)*p.latAvoid;
-        }
-        const retreat=p.refused && f.length-p.d<2.4?.42:nearPoop && f.length-p.d<2.4?.42:state==='flee' && f.length-p.d<1.9?.32:0;
-        p.sidestep+=(retreat-p.sidestep)*(1-Math.exp(-dt*(retreat?12:5)));
-        q.x-=Math.sin(f.face)*p.sidestep;q.z-=Math.cos(f.face)*p.sidestep;
-        locate(p,q.x,q.y,q.z,face,moveSpeed,dt,false);
-        track(p);
+        if(fast)p.switchMix=0;
+        if(p.switchMix<=0)p.switchFrom=null;
+        locate(p,q.x,q.y,q.z,face,moveSpeed,dt,fast);
+        if(!fast)track(p);
       }
     }
     // 从车门中心沿过道走到座位后转身坐下。下车前反向走同一段，先起身，
@@ -699,6 +715,7 @@ function railPassengers(queries){
     let stepSerial=0;
     function update(dt){
       if(!dt && !initial)return;
+      safePoint=queries.floorCheck();
       const turn=++stepSerial;
       for(let ci=0;ci<cars.length;ci++){
         const c=cars[ci],{t,i,slots}=c;
@@ -723,7 +740,7 @@ function railPassengers(queries){
             }
             const first=f.list.find(q=>!q.gone && !q.leaving && !q.bailout),board=3.55+((i+2*t.leg.index)%3)*.31;
             if(open && !trainHalted && !slots[k] && first && f.length-first.d<.01 && age>=board && (initial || t.left>4.75) &&
-               canTransfer(first.actor,first,world(c.car,1.14*t.leg.st.orient,carFloor,sideOf(t)*1.83),'metro')){
+               canTransfer(first.actor,first,world(c.car,1.14*t.leg.st.orient,carFloor,sideOf(t)*1.83))){
               let refused=false;
               if(!initial && carHasPoop(c.car,t.stop,f) && !first.actor.persona?.mop){
                 const rkey=t.cycle+':'+t.leg.index+':'+c.i;

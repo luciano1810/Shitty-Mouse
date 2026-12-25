@@ -6,15 +6,16 @@ function npcSafety(unit,query){
     return clear(x/unit,y/unit,base,space);
   }
   // 班次的路线坐标以米计，在屏幕外也持续推进。其他角色直接使用当前脚下的像素坐标。
-  function canStand(n,origin){
-    if(!query.hazards())return true;
+  function standing(n,origin){
     const space=spaceAt(n);
     if(origin)return clear(origin.x,origin.z,origin.y,space);
     return safePoint(n.x,n.y,heightAt(n),space);
   }
+  function canStand(n){
+    return !query.hazards()||standing(n);
+  }
   function canApproach(n,x,y,base,space=spaceAt(n),origin){
-    if(!query.hazards())return true;
-    return canStand(n,origin)&&safePoint(x,y,base??heightAt(n,x,y),space);
+    return !query.hazards()||standing(n,origin)&&safePoint(x,y,base??heightAt(n,x,y),space);
   }
   function canWorkOn(n,vehicle){
     return canStand(n)&&query.supported(vehicle,clear);
@@ -24,13 +25,19 @@ function npcSafety(unit,query){
   }
   // 碰撞滑移可能把角色推离路线。只撤销主动迈入危险区的一步，避险和受力位移仍能离开。
   function enteringDanger(n,fromX,fromY){
-    if(!query.hazards()||canStand(n))return false;
+    if(canStand(n))return false;
     return safePoint(fromX,fromY,heightAt(n,fromX,fromY),spaceAt(n));
   }
   function finishStep(n,fromX,fromY){
     if(!NpcRoster.mobile(n)||!enteringDanger(n,fromX,fromY))return;
     n.x=fromX;n.y=fromY;n.vx=n.vy=0;
     n.path=[];n.pathT=0;
+  }
+  // 专属路线也使用同一套碰撞与落脚检查。受力和载具带动由各自的物理步骤处理。
+  function move(n,dx,dy,r=11){
+    const x=n.x,y=n.y;
+    stepPedestrian(n,dx,dy,r);
+    finishStep(n,x,y);
   }
   // 距离均使用现有行为的像素单位。前探距离与体型有关，选路和受阻时的处理一致。
   const profiles={
@@ -79,5 +86,5 @@ function npcSafety(unit,query){
     }
     return {closest,minD:threat.minD,dx,dy};
   }
-  return {safePoint,canStand,canApproach,canWorkOn,canBoard,warning,escape,direction,enteringDanger,finishStep};
+  return {safePoint,canStand,canApproach,canWorkOn,canBoard,warning,escape,direction,enteringDanger,finishStep,move};
 }

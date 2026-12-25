@@ -1,5 +1,5 @@
 function mischief(api){
-  const {Antics, BAYRAIL, CITYDAMAGE, CITYGAME, CONTACT3, Capture, Claims, Evidence, G3,
+  const {Antics, BAYRAIL, CITYDAMAGE, CONTACT3, Capture, Claims, Evidence, G3,
     TideDynamics, TideFire, WRECK3, WorldManager, addNoise, npcDropFood, npcEndMeeting, npcSay,
     npcStartle, popText, sfx, splat, wakeOwner} = api;
   const stains=new WeakMap(),slides=new WeakMap();
@@ -10,7 +10,7 @@ function mischief(api){
   };
   const small=new Set(['chair','stool','barstool','bin','boxes','bottle','vase','bucket',
     'cone','trafficCone','pot','plantPot','deskLamp','lamp','planter','trashcan']);
-  const base=()=>G.inBuilding?CITYGAME.floorBaseY():G.floor?FLOOR1_Y:0;
+  const base=WorldManager.layerHeight;
   function local(a){
     return a.floor===G.floor&&a.deckY==null&&!a.rail&&!BAYRAIL.active()&&
       !rat.deck&&!rat.stairway&&!G.inBuilding?.riding;

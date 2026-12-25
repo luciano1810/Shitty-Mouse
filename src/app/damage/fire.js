@@ -33,6 +33,6 @@ const TideFire=(()=>{
 function addFire(x,y,floor,size=20,fromRat=false){
   const scope=WorldManager.layer();
   if(floor!==G.floor)return null;
-  const base=G.inBuilding?CITYGAME.floorBaseY():floor?FLOOR1_Y:streetGround(x,y);
+  const base=WorldManager.groundAt(x,y,floor);
   return TideFire.light({x:x/TILE,z:y/TILE,base,scope},size,fromRat);
 }

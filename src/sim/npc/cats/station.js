@@ -22,7 +22,7 @@ function stationCats(territory,rail,query){
     for(const c of cats)if(c.hunt)rest(c);
   }
   function mark(z,x=rat.x,y=rat.y,h=z.y){
-    const p={x,y,h,mode:z.mode,key:z.key,u:z.u,v:z.v,
+    const p={x,y,h,st:z.st,mode:z.mode,key:z.key,u:z.u,v:z.v,
       car:z.car||null,train:z.train||null,lift:z.lift||null,onTrack:z.onTrack};
     if(p.car)p.local=RailTrain.local(p.car,x/TILE,h,y/TILE,{});
     return p;
@@ -47,7 +47,7 @@ function stationCats(territory,rail,query){
       if(p.car)Passengers.board(c,p.car,null);
       else Passengers.leave(c);
     }
-    c.railLift=p.lift;c.onTrack=p.onTrack;
+    c.railStation=p.st;c.railLift=p.lift;c.onTrack=p.onTrack;
   }
   function distance(a,b){
     return Math.hypot(a.x-b.x,a.y-b.y,(a.h-b.h)*TILE);
@@ -86,7 +86,7 @@ function stationCats(territory,rail,query){
         const u=a.u+(z.u-a.u)*i/steps,v=a.v+(z.v-a.v)*i/steps;
         const q=z.point(u,v);
         if(!q)return false;
-        path.push(mark({mode:z.mode,key:z.key,u,v,onTrack:z.onTrack},q.x*TILE,q.z*TILE,q.y));
+        path.push(mark({st:z.st,mode:z.mode,key:z.key,u,v,onTrack:z.onTrack},q.x*TILE,q.z*TILE,q.y));
       }
     }else if(distance(a,target)>1.5*TILE)return false;
     path.push(target);c.path=path;c.hunt=true;c.state='chase';
@@ -114,25 +114,17 @@ function stationCats(territory,rail,query){
         if(a.key===b.key && a.u!=null && b.u!=null){
           p.u=a.u+(b.u-a.u)*k;p.v=a.v+(b.v-a.v)*k;
         }
-        place(c,p);break;
+        if(query.canStep(c,p.x,p.y,p.h))place(c,p);
+        else c.waiting=true;
+        break;
       }
+      if(!query.canStep(c,b.x,b.y,b.h)){c.waiting=true;break;}
       place(c,b);
       if(!c.path.length)break;
       left-=d;c.path.shift();
     }
     c.vx=(c.x-oldX)/dt;c.vy=(c.y-oldY)/dt;
     if(!c.waiting&&Math.hypot(c.vx,c.vy)>1)c.ang=Math.atan2(c.vy,c.vx);
-  }
-  function slip(c){
-    for(const p of rail.actors().poops){
-      if(p.expired || !p.grip || p.cool?.[c.idx]>G.t || c.railCar!==(p.railCar||null) ||
-          c.railLift!==(p.railLift||null) || Math.abs(c.deckY-p.deckY)>.35)continue;
-      if(!query.contact(p,c,9,false))continue;
-      const route=c.path;
-      query.slide(c,p,c.ang);
-      c.path=route;c.stun=query.slipTime(p);
-      return;
-    }
   }
   function update(dt){
     const z=rail.catZone(),target=mark(z);
@@ -142,7 +134,7 @@ function stationCats(territory,rail,query){
       const ground=c=>query.ground(c.x/TILE,c.y/TILE)||0;
       for(const c of territory.take(9,c=>Math.abs(ground(c)-.13)<.35 && lineOfSight(c.x,c.y,target.x,target.y))){
         c.rail=true;c.hunt=true;c.path=[target];c.pathT=0;
-        place(c,mark({mode:'street',key:z.key},c.x,c.y,ground(c)));cats.add(c);
+        place(c,mark({mode:'street',st:z.st,key:z.key},c.x,c.y,ground(c)));cats.add(c);
       }
     }
     // 小动物能钻进低踏板下方时，猫只跟到最近能站住的脚印，出来后继续追踪。
@@ -162,7 +154,7 @@ function stationCats(territory,rail,query){
         if(!c.stun && distanceToRat<6.5)ready.push(c);
         continue;
       }
-      c.stun=Math.max(0,c.stun-dt);c.slideT=Math.max(0,c.slideT-dt);
+      tickTransitCat(c,dt);
       c.vx=c.vy=0;
       if(distanceToRat>19 || moved && c.path.length>=220 ||
           c.waiting && !sameRide(c.stepOn,target) && distanceToRat>4){
@@ -181,7 +173,7 @@ function stationCats(territory,rail,query){
       if(c.stun)continue;
       c.state='chase';
       step(c,dt,hold?last:target);
-      slip(c);
+      query.slip(c,rail.actors().poops);
       if(!c._storyChaser && !c.stun && !z.crossing && !c.waiting && rat.inv<=0 && rat.dashT<=0 && (rat.jumpY||0)<=.48 &&
           sameRide(c.stepOn,target) && Math.abs(c.deckY-z.y)<.31 &&
           Math.hypot(c.x-rat.x,c.y-rat.y)<query.range(c))query.capture(c);
@@ -200,7 +192,7 @@ function stationCats(territory,rail,query){
     for(const c of cats){
       if(c.dead || c.hunt)continue;
       c.vx=c.vy=0;
-      c.stun=Math.max(0,c.stun-dt);c.slideT=Math.max(0,c.slideT-dt);
+      tickTransitCat(c,dt);
       if(c.stun)continue;
       if(c.onTrack && c.railBack?.length){
         const next=c.railBack.at(-1);
@@ -246,7 +238,7 @@ function stationCats(territory,rail,query){
       for(const c of cats){
         if(!c.hunt || c.stepOn.key!==last.key || c.railLift || Math.abs(c.deckY-.13)>.33 ||
            Math.hypot(c.x-rat.x,c.y-rat.y)>9*TILE || territory.forbidden(c.x/TILE,c.y/TILE) || isBlockedAt(c.x,c.y,6))continue;
-        remove(c);c.rail=false;c.stepOn=null;c.waiting=false;
+        remove(c);c.rail=false;c.railStation=null;c.stepOn=null;c.waiting=false;
         territory.arrive(c);
       }
     }

@@ -17,9 +17,10 @@ function fireField({layer,level,isSea,deckBelow,wetAt,exposed,impact,damage,caus
     }
     return false;
   }
-  function hotAt(x,base,z,scope){
+  // 救援按火点中心派车，人物和物体按实际火面接触。两者都看所在层与存续时间。
+  function hotAt(x,base,z,scope,radius){
     for(const f of G.fires){
-      if(f.life>0&&sameSurface(f,scope,base)&&(x-f.x/TILE)**2+(z-f.y/TILE)**2<=hotRadius(f)**2)return true;
+      if(f.life>0&&sameSurface(f,scope,base)&&(x-f.x/TILE)**2+(z-f.y/TILE)**2<=(radius??hotRadius(f))**2)return true;
     }
     return false;
   }

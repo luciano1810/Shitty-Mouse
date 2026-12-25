@@ -1,7 +1,6 @@
 // 主动远离明火、着火的同伴、即将爆炸的事故车：打断围观/拖地/撸鼠/坐姿，快速撤离。
 function npcAvoidFire(n,dt){
   if(!n || n.dead || n.burning || n.onFire || n.launched || n.jetLift || n.rail)return false;
-  if(n.airportStaff && n.intercept)return false;
   const threat=NpcSafety.escape(n);
   if(!threat)return false;
   const {minD,closest}=threat;

@@ -17,9 +17,7 @@ function roadCrew(leaving,{elevatedAt,visible,safety,slide,avoidFire,slipCheck})
       n.state='walk';
       n.vx=Math.cos(n.ang)*68;n.vy=Math.sin(n.ang)*68;
     }
-    n.x+=n.vx*dt;n.y+=n.vy*dt;
-    resolveTile(n,11,x,y);
-    safety.finishStep(n,x,y);
+    safety.move(n,n.vx*dt,n.vy*dt);
     if(Math.hypot(n.x-x,n.y-y)<24*dt)n.ang+=Math.PI*.5;
     return true;
   }
@@ -85,14 +83,10 @@ function roadCrew(leaving,{elevatedAt,visible,safety,slide,avoidFire,slipCheck})
       const d=Math.hypot(x-n.x,y-n.y),k=Math.min(1,dt*65/Math.max(.01,d));
       n.ang=Math.atan2(y-n.y,x-n.x);
       n.vx=(x-n.x)*k/dt;n.vy=(y-n.y)*k/dt;
-      n.x+=n.vx*dt;n.y+=n.vy*dt;
-      resolveTile(n,11,ox,oy);
-      safety.finishStep(n,ox,oy);
+      safety.move(n,n.vx*dt,n.vy*dt);
       n.recovering=Math.hypot(x-n.x,y-n.y)>4 && Math.hypot(n.x-ox,n.y-oy)>.15;
     }else if(avoidFire(n,dt)){
-      const ox=n.x,oy=n.y;
-      n.x+=n.vx*dt;n.y+=n.vy*dt;
-      resolveTile(n,11,ox,oy);
+      safety.move(n,n.vx*dt,n.vy*dt);
     }else{
       const ox=n.x,oy=n.y;
       const d=Math.hypot(x-ox,y-oy);
@@ -100,9 +94,7 @@ function roadCrew(leaving,{elevatedAt,visible,safety,slide,avoidFire,slipCheck})
         const step=Math.min(d,(returning?102:72)*dt);
         const nx=ox+(x-ox)/d*step,ny=oy+(y-oy)/d*step;
         if(!safety.canApproach(n,nx,ny,j.base,'street'))return;
-        n.x=nx;n.y=ny;
-        resolveTile(n,11,ox,oy);
-        safety.finishStep(n,ox,oy);
+        safety.move(n,nx-ox,ny-oy);
       }
       n.state=walk>0?'walk':'mop';
       n.ang=returning?Math.atan2(y-oy,x-ox):(t>=leave?Math.PI/2:walk>0?-Math.PI/2:Math.PI)-yaw;

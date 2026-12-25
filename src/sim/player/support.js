@@ -1,13 +1,13 @@
-function stainSupport(ratBaseGroundY,queryCarSupport,stallBroken){
+function stainSupport(playerBase,queryCarSupport,stallBroken){
   // 跳上物体后 jumpY 是相对脚下地面的高度，deckY 则是渲染用的世界高度。
   const pileSupports=new WeakMap();
   function samePoopSurface(p){
-    if(rat.bayTunnel&&!rat.onCar)return p.deckY!=null&&Math.abs(p.deckY-ratBaseGroundY())<=.35;
-    if(rat.onCar)return !!p.onSupport && Math.abs(p.deckY-ratBaseGroundY()-rat.jumpY)<=.35;
+    if(rat.bayTunnel&&!rat.onCar)return p.deckY!=null&&Math.abs(p.deckY-playerBase())<=.35;
+    if(rat.onCar)return !!p.onSupport && Math.abs(p.deckY-playerBase()-rat.jumpY)<=.35;
     return !p.onSupport && Math.abs((p.deckY??0)-(rat.deck?.y??rat.siteY??0))<=.35;
   }
   function landOnSupport(p){
-    const base=ratBaseGroundY();
+    const base=playerBase();
     let sup=queryCarSupport(rat.jumpY,0,p.x,p.y);
     // 尾巴伸出窄台面时收回到脚下，避免悬空。
     if(!sup || Math.abs(sup.top-rat.jumpY)>.18){

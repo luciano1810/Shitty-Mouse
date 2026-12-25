@@ -66,8 +66,7 @@ function airportStaff(config,world,actions){
   }
   function step(n,dt){
     const px=n.x,py=n.y;
-    world.move(n,n.vx*dt,n.vy*dt,11);
-    world.finishStep(n,px,py);
+    world.move(n,n.vx*dt,n.vy*dt);
     const travel=Math.hypot(n.x-px,n.y-py);
     n.walkSpeed=dt>0?travel/dt:0;
     humanStride(n,travel/TILE,dt);

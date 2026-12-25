@@ -143,4 +143,3 @@ function updateMess(){
   // 两层都算：整栋房子一起脏
   G.mess = Math.min(100, area*0.55 + G.poops.length*0.30);
 }
-function transitSlipTime(p){return POO[p.type]?.sticky?2.65:1.65;}

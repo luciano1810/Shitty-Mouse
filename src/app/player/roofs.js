@@ -2,7 +2,7 @@
 const ROOFS3=(()=>{
   const {small}=RoofPlan;
   const {roofFixture}=BuildingDamage;
-  const {surface,stand,move,approach,land}=roofMotion({at,available,ground:()=>ratBaseGroundY(),
+  const {surface,stand,move,approach,land}=roofMotion({at,available,ground:WorldManager.playerBase,
     wallHeight:()=>W3.wallHeight,body:()=>HERO3.active.body});
   const cooldowns=new Map();
   const labels={hatch:'从检修口下楼',fan:'借上升气流起跳',tank:'拧开水阀降温',food:'翻找食物',

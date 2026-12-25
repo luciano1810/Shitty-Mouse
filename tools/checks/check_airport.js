@@ -22,6 +22,10 @@
   for(let i=0;i<100 && !Capture.state();i++)TIDE_STAFF.move(n,dt,false);
   assert.equal(Capture.state()?.by,'airportStaff','地勤应能在一级发起抓捕');
   Capture.releaseCaptor(n);
+  G.fires.push({x:n.x+78,y:n.y,base:NpcSafety.heightAt(n),scope:'street',life:2,r:18});
+  TIDE_STAFF.move(n,dt,false);
+  assert.ok(n.intercept&&n.avoidingHazard,'地勤正在拦截时也应先响应同层火场');
+  G.fires.pop();
   rat.hidden=1;
   TIDE_STAFF.assign();
   assert.ok(!n.intercept,'躲藏时停止追击');

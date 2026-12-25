@@ -6,7 +6,7 @@ const PATROL3=(()=>{
   const capacity=p=>PursuitRules.capacity(p,G.t);
   const {member,initPoliceFields,scent,sniff,ground,distance,onDuty,evade,recoil,chase,pounce}=patrolTeam({
     walkable:PATROL_POSTS.walkable,flyable:PATROL_POSTS.flyable,
-    finishStep:(u,x,y)=>NpcSafety.finishStep(u,x,y),spot:PursuitRegions.spot
+    move:(u,dx,dy,r)=>NpcSafety.move(u,dx,dy,r),spot:PursuitRegions.spot
   });
   function disengage(u){
     u.attack=null;u.engaged=false;u.localResponse=false;u.borderUntil=null;

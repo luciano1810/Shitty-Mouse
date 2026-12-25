@@ -187,7 +187,7 @@ const CONTACT3 = (function(){
   };
   const {debris,project,movable,physicalScene}=projectedBodies(world);
   const {capture,captureModel,hinge,syncFixture,door}=fixtureTransforms({pieces,record,fixtures,sliders,project});
-  const {body,canFit,resolve,move,facing}=actorContacts(world);
+  const {body,canFit,resolve,move,facing,feet}=actorContacts(world);
   const {overheadClear,sight,clearance,airClear,cameraFraction}=contactRays(world);
   const {fitPose,fitStreet,fitTail}=playerGroundContact(world,body);
 
@@ -328,13 +328,20 @@ const CONTACT3 = (function(){
     if(ch==='#' && (obj===true||obj?.panel))return false;
     return true;
   }
+  // 格墙、横向探针和车体扫掠使用同一个高度区间。网格只提供候选位置。
+  function solidAt(i,j,f,low,high){
+    if(!solidTile(i,j,f))return null;
+    const b=atTile(i,j,f);
+    return b.high>low&&b.low<high?b:null;
+  }
   function probe(x,z,r,f,low,high,mantle=0,mouse=null){
     for(let j=Math.floor(z-r);j<=Math.floor(z+r);j++)for(let i=Math.floor(x-r);i<=Math.floor(x+r);i++){
-      if(!solidTile(i,j,f))continue;
+      const tile=solidAt(i,j,f,low,high);
+      if(!tile)continue;
       // 薄墙天台的矮墙正好在地图边界，跳过墙顶后鼻尖可以先探出地图。
       if(mantle && activePlan?.program==='roof' && activePlan.meta.thinWalls &&
          (i<activePlan.x0 || i>activePlan.x1 || j<activePlan.y0 || j>activePlan.y1))continue;
-      contact(hit,atTile(i,j,f),x,z,r);
+      contact(hit,tile,x,z,r);
     }
     for(let i=0;i<candidates.length;i++){
       const b=candidates[i];
@@ -362,9 +369,8 @@ const CONTACT3 = (function(){
     let count=0;
     for(let j=Math.floor(z0);j<=Math.floor(z1);j++)for(let i=Math.floor(x0);i<=Math.floor(x1);i++){
       // 海面由海堤破口、坠海和桥面支撑处理，不在岸边额外竖一道隐形墙。
-      if(!solidTile(i,j,0)||cell(i,j,0)==='~')continue;
-      const b=atTile(i,j,0);
-      if(b.high<=low||b.low>=high)continue;
+      const b=solidAt(i,j,0,low,high);
+      if(!b||cell(i,j,0)==='~')continue;
       candidates.push(updateBox(sweptTiles,count++,b.x,b.z,b.hw*2,b.hd*2,0,b.low,b.high));
     }
     return sweepVehicle(candidates,from,to,length,width,height);
@@ -418,7 +424,7 @@ const CONTACT3 = (function(){
     const dx=Math.cos(a),dz=Math.sin(a);
     let contact=null;
     if(!rat.deck && !BAYRAIL.active()){
-      const y=terrain(x,z,G.floor)+(rat.onPlatform?rat.jumpY:0),mouse=HERO3.active.body,r=mouse.reach+.062;
+      const y=feet(rat,x,z,G.floor),mouse=HERO3.active.body,r=mouse.reach+.062;
       near(x-r,z-r,x+r,z+r,y+mouse.step,y+mouse.height);
       hit.depth=0;
       body(x+dx*.052,z+dz*.052,dx,dz,G.floor,y+mouse.step,y+mouse.height);
@@ -468,7 +474,7 @@ const CONTACT3 = (function(){
     resetParts(o){pieces.delete(o);},
     marinas(leaves){marinaLeaves=leaves;},
     threshold,door,vehicles,vehicleBlocked,vehicleTravel,beginItems,item,inCover,hideIn(box){cover=box;},
-    heightAt(x,z){return terrain(x,z,G.floor);},
+    heightAt(x,z,floor=G.floor){return terrain(x,z,floor);},
     bounds(o){return bounds.get(o);},
     sourceBox(o){
       const b=bounds.get(o);

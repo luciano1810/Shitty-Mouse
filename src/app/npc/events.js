@@ -162,7 +162,7 @@ const EventNPCs=(()=>{
     }
     if(!background&&(npcAvoidFire(n,dt)||npcAvoidPursuit(n,dt))){
       const ox=n.x,oy=n.y;
-      stepPedestrian(n,n.vx*dt,n.vy*dt,11);
+      NpcSafety.move(n,n.vx*dt,n.vy*dt);
       const moved=Math.hypot(n.x-ox,n.y-oy);
       n.walkSpeed=dt?moved/dt:0;
       if(moved>.1)n.ang=Math.atan2(n.y-oy,n.x-ox);

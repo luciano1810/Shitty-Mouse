@@ -8,10 +8,15 @@ function actorContacts(world){
   function body(x,z,dx,dz,f,low,high,mouse=world.body(),mantle=0){
     probeBody(mouse,x,z,dx,dz,probe,f,low,high,mantle);
   }
+  // 碰撞层内部用相对高度。街面的承载面使用绝对高度，人物和探针随同一载具移动。
+  function feet(o,x,z,f){
+    const fixed=o===rat?o.siteY:!f&&!G.inBuilding?o.deckY:null;
+    return (fixed??terrain(x,z,f))+(o===rat?o.jumpY||0:0);
+  }
   // 只对实际在场的角色做接触。行人按双脚站距留出空间，躲藏和扑抓演出除外。
   const actors=[];
   function tank(o,index,x,z,f){
-    const base=terrain(x,z,f);
+    const base=feet(o,x,z,f);
     const b=updateBox(actors,index,x,z,3.3,4.9,Math.PI/2-(o.ang||0),base,base+2.25);
     b.disc=false;b.owner=o;candidates.push(b);
   }
@@ -24,7 +29,7 @@ function actorContacts(world){
       if(list===G.pursuit?.units && G.pursuit.map!==MAP[f])continue;
       for(const o of list){
         if(o.altitude || (o.engaged && o.duty && (rat.inv>0 || rat.dashT>0)))continue;
-        if(o.dead||o.launched||o.rail||o.deckY!=null||o.state==='sleep'||o.state==='downed'||
+        if(o.dead||o.launched||o.rail||o.state==='sleep'||o.state==='downed'||
           o.state==='slip'||(o.floor||0)!==f)continue;
         const u=o.x/unit,v=o.y/unit;
         if(o.role==='tank'){
@@ -37,7 +42,7 @@ function actorContacts(world){
         // 只有正在追击的猫会拦路，巡逻、打滑和眩晕的猫都让玩家通过。
         if(cat && G.pursuit && (rat.inv>0 || !world.chasing(o)))continue;
         const r=cat?.116:clamp(.19*(o.look?.scale||1),.14,.215);
-        const base=terrain(u,v,f);
+        const base=feet(o,u,v,f);
         const b=updateBox(actors,n++,u,v,2*r,2*r,0,base,base+(cat?.38:o.role==='dog'?.66:1.64));
         b.disc=true;b.owner=o;
         candidates.push(b);
@@ -59,7 +64,7 @@ function actorContacts(world){
     // CITYDECK 在道路两边各留了 .56 格护栏净距，足够放下三只角色。
     if(rat.deck)return mouse.reach<=world.deckMargin();
     const x=rat.x/unit,z=rat.y/unit,f=G.inBuilding?0:G.floor;
-    const y=terrain(x,z,f)+(rat.onPlatform?rat.jumpY:0),low=y+mouse.step,high=y+mouse.height,r=mouse.reach+.015;
+    const y=feet(rat,x,z,f),low=y+mouse.step,high=y+mouse.height,r=mouse.reach+.015;
     near(x-r,z-r,x+r,z+r,low,high,f);
     actorBodies(x,z,0,0,f);
     hit.depth=0;
@@ -93,8 +98,9 @@ function actorContacts(world){
     // 最大步长小于最小圆半径。每一步只沿法向退出，保留切向位移。
     const steps=max(1,Math.ceil(Math.hypot(dx,dz)/(player ? min(.078,mouse.snout*.87):radius*.62)));
     const pad=max(.56,player?mouse.reach+.13:radius+.22);
-    const maxY=player?max(12,(o.siteY||0)+(o.jumpY||0)+2):12;
-    near(x+min(dx,0)-pad,z+min(dz,0)-pad,x+max(dx,0)+pad,z+max(dz,0)+pad,-1,maxY,f);
+    const y0=feet(o,x,z,f);
+    near(x+min(dx,0)-pad,z+min(dz,0)-pad,x+max(dx,0)+pad,z+max(dz,0)+pad,
+      min(-1,y0-1),max(12,y0+height+1),f);
     if(player)actorBodies(x,z,dx,dz,f);
     else if(!f && !G.inBuilding && G.pursuit?.units?.length && o.role!=='tank'){
       let tn=0;
@@ -119,8 +125,7 @@ function actorContacts(world){
     for(let i=0;i<steps;i++){
       const prevX=x,prevZ=z;
       x+=dx/steps;z+=dz/steps;
-      const base=(player ? o.siteY : null)??terrain(x,z,f);
-      const y=base+(player?(o.jumpY||0):0),low=y+(player?mouse.step:.098),high=y+height;
+      const y=feet(o,x,z,f),low=y+(player?mouse.step:.098),high=y+height;
       const mantle=(player && (o.jumpY||0)>.14) ? .14 : 0;
       for(let pass=0;pass<8;pass++){
         hit.depth=0;
@@ -144,5 +149,5 @@ function actorContacts(world){
   function move(o,dx,dz,r,entering){
     const x=o.x,z=o.y;o.x+=dx;o.y+=dz;resolve(o,r,x,z,entering);
   }
-  return {body, canFit, resolve, move, facing};
+  return {body, canFit, resolve, move, facing, feet};
 }

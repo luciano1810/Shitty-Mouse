@@ -43,15 +43,16 @@ function finishSearch(src){
   sfx.click();
   if (src.stock === 0) addText(src.x, src.y-46, '见底了', '#9c9080', 11);
 }
+// 食物的楼层已由所在列表筛选。显式承载高度和无标记的普通地面都按实际落点比较。
+function canPickUpFood(actor,food){
+  const feet=WorldManager.standingHeight(actor)+(actor.jumpY||0);
+  return Math.abs(WorldManager.standingHeight(food)-feet)<=.32;
+}
 function updateFoods(dt){
   for (let i=G.foods.length-1;i>=0;i--){
     const f = G.foods[i];
     const close=ItemStore.tickFood(f,dt);
-    if(!close||f.floor!==G.floor)continue;
-    if(f.deckY!=null&&Math.abs(f.deckY-ratBaseGroundY()-(rat.jumpY||0))>.32)continue;
-    if (!G.inHole && !G.fall && !G.over){
-      eat(f, i);
-    }
+    if(close&&f.floor===G.floor&&!G.inHole&&!G.fall&&!G.over&&canPickUpFood(rat,f))eat(f,i);
   }
   // 只推进正在翻找的容器。切换楼层不能把街上的掉落结算到室内。
   const room=G.inBuilding;

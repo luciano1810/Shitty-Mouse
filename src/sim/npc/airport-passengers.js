@@ -88,7 +88,7 @@ function airportPassengers(t,layout,world){
   // 正常行进和遇险退避均经过当前楼层的碰撞，不沿路径强制吸附。
   function walk(n,dt,goal){
     const px=n.x,py=n.y;
-    if((n.seatMix||0)<=.38)world.move(n,n.vx*dt,n.vy*dt,11);
+    if((n.seatMix||0)<=.38)world.move(n,n.vx*dt,n.vy*dt);
     const walked=Math.hypot(n.x-px,n.y-py);
     if(goal) n.tripT1.stuck=walked<goal*.16?n.tripT1.stuck+dt:0;
     n.walkSpeed=walked/dt;
@@ -117,7 +117,7 @@ function airportPassengers(t,layout,world){
       if(!o||o.broken||o._hidden)return leave(n);
       const sx=TILE*layout.aisleSeat(o),sy=TILE*(o.y+.499);
       const distance=Math.hypot(sx-n.x,sy-n.y);
-      if(distance>1.4*TILE)return leave(n);
+      if(distance>1.4*TILE||!canApproach(n,sx,sy))return leave(n);
       const f=Math.min(1,(n.seatMix||0)+dt*1.61);
       n.seatMix=f;n.ang=-Math.PI/2;
       const cycle=(G.t+q.seat.row*2.72)%17;
@@ -125,7 +125,7 @@ function airportPassengers(t,layout,world){
       n.activityPhase=cycle<5.4?cycle/5.4:(cycle-11)/6;
       // 降频更新的一步也不能超过旅客本身的步速。
       const ease=Math.min(1,dt*7,distance?q.speed*TILE*dt/distance:1);
-      world.move(n,(sx-n.x)*ease,(sy-n.y)*ease,11);
+      world.move(n,(sx-n.x)*ease,(sy-n.y)*ease);
       return wait();
     }
     const [u,v,stage,seconds=0]=q.path[q.index];

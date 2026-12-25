@@ -163,7 +163,12 @@
   rat.x=van.x;rat.y=van.y;
   assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered newsVan');
   rat.x=art.x;rat.y=art.y;
+  const guard={x:art.x,y:art.y,floor:0,role:'police',cooldown:0};
+  G.pursuit.units.push(guard);
   assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered artPedestal');
+  assert.ok(PURSUIT.checkSlip(guard,.25)&&guard.slipT===3.75&&guard.cooldown===5,
+    '城区机关命中后，追捕循环应暂停行动并保留额外冷却');
+  NpcRoster.remove(G.pursuit.units,guard);
   rat.x=sign.x;rat.y=sign.y;
   assert.ok(DistrictPlay.use(DistrictPlay.offer()),'triggered insSign');
   assert.ok(sign.mesh.bad.visible,'insSign flipped to 绝不赔付');
@@ -585,7 +590,14 @@
   const echoElder=treeEv.npcs[0];
   assert.equal(echoElder.eventNpc.ai,'elder_echo','morning tree elder uses elder_echo AI');
   rat.x=treeEv.x;rat.y=treeEv.y;
+  Object.assign(guard,{x:treeEv.x,y:treeEv.y,cooldown:0,slipT:0});
+  G.pursuit.units.push(guard);
   WorldEncounters.use(WorldEncounters.offer());
+  assert.ok(PURSUIT.checkSlip(guard,.8)&&guard.slipT===3&&guard.cooldown===0,
+    '全城奇遇与城区机关使用同一行动计时，保留各自的恢复条件');
+  PURSUIT.checkSlip(guard,3);
+  assert.equal(guard.slipT,0,'受阻时间结束后允许追捕');
+  NpcRoster.remove(G.pursuit.units,guard);
   G.t+=5;echoElder.eventNpc.nextTalk=0;
   updateNPCs(1/30);
   assert.ok(echoElder.bubble&&echoElder.bubble.txt.includes('我健康'),'elder_echo AI emitted satirical echo bubble');

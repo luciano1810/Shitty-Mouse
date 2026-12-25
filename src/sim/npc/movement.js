@@ -247,8 +247,7 @@ function pedestrianMotion(query){
     n.vx = vx; n.vy = vy;
     n.ang = Math.atan2(dy, dx);
     const x=n.x,y=n.y;
-    stepPedestrian(n,dx/d*step,dy/d*step,radius);
-    query.safety.finishStep(n,x,y);
+    query.safety.move(n,dx/d*step,dy/d*step,radius);
     const travelled=Math.hypot(n.x-x,n.y-y);
     n.walkSpeed=dt>0?travelled/dt:0;
     humanStride(n,travelled/TILE,dt);

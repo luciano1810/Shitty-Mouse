@@ -84,8 +84,7 @@ const FocusView=(()=>{
 
   function anchorOf(t){
     if(t.anchor)return t.anchor;
-    const baseFloor = G.inBuilding ? CITYGAME.floorBaseY() : G.floor===1 ? FLOOR1_Y :
-      (CITYGAME.groundYAt(t.x,t.y) || 0);
+    const baseFloor=WorldManager.groundAt(t.x,t.y);
     if (t.kind==='cityact' && t.ref.group) return modelAnchor(t) ||
       {x:w3x(t.x),z:w3z(t.y),base:baseFloor,r:.45,h:1.6};
     if (t.kind==='elevator'){

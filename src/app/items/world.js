@@ -1,7 +1,7 @@
 // 协调场所交互、环境连锁和本局维修任务。
 const TideWorldSystems=(()=>{
   const T=TILE,now=()=>G.t,currentScope=WorldManager.layer;
-  const currentBase=()=>G.inBuilding?CITYGAME.floorBaseY():G.floor===1?FLOOR1_Y:playerGround();
+  const currentBase=WorldManager.playerBase;
   const {ACTIVITY_PROFILE,isElectricalRec}=WorldActivities;
   const tell = (x, y, s, col = '#ffe192', sz = 14) => {
     if (Math.hypot(x - rat.x, y - rat.y) < 26 * T) {

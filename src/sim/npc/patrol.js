@@ -1,5 +1,5 @@
 // 既有岗位上的人和警犬在原地接管任务，速度与步态采用碰撞后的实际位移。
-function patrolTeam({walkable,flyable,finishStep,spot}){
+function patrolTeam({walkable,flyable,move,spot}){
   const {roles,stand}=PursuitRules;
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const ground=(x,y)=>walkable(x/TILE,y/TILE);
@@ -64,15 +64,13 @@ function patrolTeam({walkable,flyable,finishStep,spot}){
       if(u.role==='dog' && dist>1e-4){
         u.vx=dx*k/dt;u.vy=dy*k/dt;
       }
-      u.x+=dx*k;u.y+=dy*k;
-      resolveTile(u,u.role==='dog'?9:12,x,y);
+      move(u,dx*k,dy*k,u.role==='dog'?9:12);
       if(!ground(u.x,u.y)){
         // 若此前已因滑倒/燃烧被推到 publicGround 外，允许往更靠近岗亭的方向脱困，避免永久锁死。
         const wasOff=!ground(x,y);
         const closerHome=wasOff && u.home && Math.hypot(u.x-u.home.x,u.y-u.home.y)<Math.hypot(x-u.home.x,y-u.home.y)-.5;
         if(!closerHome){u.x=x;u.y=y;}
       }
-      finishStep(u,x,y);
     }
     const mx=u.x-x,my=u.y-y;
     const progress=dist>1e-4?(mx*dx+my*dy)/dist:0;

@@ -11,5 +11,9 @@ const CITYDECK=(()=>{
     if(r===rat&&ROOFS3.approach(dt))return true;
     return advance(r,dt);
   }
-  return {...deck,move};
+  function catPoint(c,x,y){
+    const p=deck.surface(x/TILE,y/TILE,{h:c.deck,s:c.u,y:c.deckY});
+    return p?.h===c.deck&&supportsSurface(p.x,p.z,p.y,'street')?p:null;
+  }
+  return {...deck,move,catPoint};
 })();

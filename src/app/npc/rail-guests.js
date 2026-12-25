@@ -1,5 +1,6 @@
 // 演出角色在站内只能使用本层通道。车内活动固定在车厢局部坐标。
 function railGuestStep(n,x,y){
+  if(!NpcSafety.canApproach(n,x,y))return false;
   const st=n.railStation;
   const {u,v}=platformPoint(x/TILE,y/TILE,st,CITY3D.stationIndex.lineOf(st));
   const hall=n.eventNpc.owner.mode==='hall';
