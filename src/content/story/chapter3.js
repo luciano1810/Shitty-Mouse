@@ -132,7 +132,7 @@ function createChapter3CBD(services){
     roomStage.owner={x:mx*T,y:mz*T};
 
     if(R3.scene){
-      Object.assign(roomStage,DowntownStage.room(roomStage.state,SITES[siteKey],cleared[siteKey]));
+      roomStage.mount(DowntownStage.room(roomStage.state,SITES[siteKey],cleared[siteKey]));
     }
 
     // 只剩复印机仍能完成路演时，不再给失去支撑的展台补人、补货。
@@ -478,7 +478,7 @@ function createChapter3CBD(services){
         if(!cleared[sk]&&s.mainReady&&hasPoopNear(s.mainX,s.mainZ,radius))completeIndoorSite(sk,'poop');
       }
       if(roomStage.ring)DowntownStage.mark(roomStage,cleared[sk],now);
-      if(roomStage.fx&&roomStage.fxAt>0)StoryProps.papers(roomStage.fx,now-roomStage.fxAt,roomStage.state);
+      if(roomStage.fx&&roomStage.fxAt>0)StoryProps.papers(roomStage.fx,now-roomStage.fxAt);
     }
   }
 

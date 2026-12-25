@@ -13,17 +13,31 @@
       yield;
     }
   }
-  function use(kind,{x,z}){
-    rat.x=x*TILE;rat.y=z*TILE;
+  function standNear(kind,{x,z},side=0){
+    // 从道具外的可站立位置操作。保留同一楼层的墙体、家具和实际交互距离。
     rat.vx=rat.vy=0;
-    const focus=Interactions.scan();
-    check(focus?.reach&&focus.t.kind===kind,kind+' lost focus to '+focus?.t.kind);
+    for(const d of [1.63,1.35,1.1]){
+      for(const offset of [0,1,-1,2,-2,3,-3,4]){
+        const yaw=side+offset*Math.PI/4;
+        const px=(x+Math.sin(yaw)*d)*TILE,py=(z+Math.cos(yaw)*d)*TILE;
+        if(isBlockedAt(px,py,11))continue;
+        rat.x=px;rat.y=py;rat.ang=-Math.PI/2-yaw;
+        const focus=Interactions.scan();
+        if(!focus?.reach||focus.t.kind!==kind)continue;
+        C3.yaw=yaw;C3.pitch=.27;C3.snap();
+        return true;
+      }
+    }
+    return false;
+  }
+  function use(kind,point,side){
+    check(standNear(kind,point,side),'no walkable approach to '+kind+' at '+point.x+','+point.z);
     Interactions.use();
   }
-  function* street(kind,point){
+  function* street(kind,point,side){
     CITYGAME.goto(point.x,point.z);
     yield;
-    use(kind,point);
+    use(kind,point,side);
     yield kind;
   }
   function* room(kind,site){
@@ -58,7 +72,7 @@
     yield* waitFor(()=>market.van&&!I3.busy(),'street tour');
     const van=market.van;
     CITYGAME.goto(van.x/TILE,van.y/TILE);
-    use('ch2Van',{x:van.x/TILE,z:van.y/TILE+1.5});
+    use('ch2Van',{x:van.x/TILE,z:van.y/TILE},van.yaw+Math.PI/2);
     yield 'ch2Van';
     check(market.vanDone,'tour stopped');
     const cinema=StoryRoutes.starlight;
@@ -100,7 +114,7 @@
     yield* room('ch9Art',finale.sites.art);
     yield* chapter(10);
     const [tx,tz]=finale.currentSpot();
-    yield* street('ch9Tank',{x:tx,z:tz});
+    yield* street('ch9Tank',{x:tx,z:tz},Math.PI/2);
     check(finale.tankDone,'outdoor tank');
     yield* room('ch9Board',finale.sites.gate);
     yield* chapter(11);

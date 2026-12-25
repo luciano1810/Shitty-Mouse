@@ -44,12 +44,12 @@ const StoryProps = (() => {
     const u=age/duration,lift=Math.sin(Math.min(1,u*1.3)*Math.PI);
     group.children.forEach((p,i)=>pose(p,i,u,lift));
   }
-  function papers(group,age,{mainX,mainZ},mirror=false){
+  function papers(group,age,mirror=false){
     scatter(group,age,3.5,(p,i,u,lift)=>{
       const a=i*(mirror?.34:.32);
       const r=(mirror?.5:.4)+u*((mirror?3.2:3)+(i%4)*.6);
       const h=(mirror?1.2:1.1)+lift*(mirror?1.5:1.6+(i%3)*.3)-u*1.1;
-      p.position.set(mainX+Math.cos(a)*r,Math.max(.08,h),mainZ+Math.sin(a)*r);
+      p.position.set(Math.cos(a)*r,Math.max(.08,h),Math.sin(a)*r);
       p.rotation.set(age*4+i,age*3,age*5);
     });
   }

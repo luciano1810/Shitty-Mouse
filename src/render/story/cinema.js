@@ -22,7 +22,7 @@ const CinemaHall = (() => {
     pg.add(lensGlow);
     R3.add(pg);
     pg.updateMatrixWorld(true);
-    CITYPARTS.registerGroup(pg,{type:'kiosk',scope,beforeBreak});
+    CITYPARTS.registerGroup(pg,{type:'kiosk',scope,layerY:baseY,pieces:pParts,wreckKey:spot.projectorKey,beforeBreak});
 
     // 2) 非碰撞视觉组（光束 + 正在播映的 10 米动态电影画面 + 爆米花特效，保证放映机与银幕之间 0 空气墙！）
     const g=new THREE.Group();

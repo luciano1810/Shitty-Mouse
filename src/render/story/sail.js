@@ -56,7 +56,7 @@ const SailStage = (() => {
       fx=StoryProps.fragments(g,16,0.26,0.16,0.22,i=>i%2?0xffd23a:0xfff6dc);
     }
     R3.add(g);
-    return {root:g,fx};
+    return {root:g,fx,parts};
   }
 
   return {tank, room};

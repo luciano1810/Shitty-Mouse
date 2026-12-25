@@ -49,7 +49,7 @@ function createChapter45MirrorMetro(services){
     roomStage.state={siteKey:sk,level:1,baseY,mainX:mx,mainZ:mz};
     roomStage.owner={x:mx*T,y:mz*T};
 
-    if(R3.scene)Object.assign(roomStage,MirrorStage.room(roomStage.state));
+    if(R3.scene)roomStage.mount(MirrorStage.room(roomStage.state));
 
     if(sk==='museum'){
       const exp=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'therapist',name:'首席鼠害专家',ai:'boss_lecture',x:mx*T,y:(mz+0.2)*T,ang:PI/2,seed:4201,idleLines:['经本专家团严谨鉴定，糊图里的是史前翼龙，不是老鼠！'],disruptLines:['恐龙骨塌了！！这他妈就是只大老鼠，潮湾保险你们快赔钱！！']});
@@ -268,7 +268,7 @@ function createChapter45MirrorMetro(services){
     if(roomStage.sync(SITES[sk],sk)){
       const {level,mainX,mainZ}=roomStage.state;
       if(level===1&&!cleared[sk]&&hasPoopNear(mainX,mainZ,3.2))completeCh4Site(sk,'poop');
-      if(roomStage.fx&&roomStage.fxAt>0)StoryProps.papers(roomStage.fx,now-roomStage.fxAt,roomStage.state,true);
+      if(roomStage.fx&&roomStage.fxAt>0)StoryProps.papers(roomStage.fx,now-roomStage.fxAt,true);
     }
 
     // 第 5 章：真实地铁突围（镜湖站上车 → 地铁真大橘猫紧追但追不上 → 回到海湾中央站冲进第 6 章澄清发布会！）

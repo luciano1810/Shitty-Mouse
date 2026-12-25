@@ -29,6 +29,27 @@ const CITYPARTS = (() => {
   // 避免细长摊位旋转后把相邻的可行走三角区也堵住。
   const envelope=new THREE.Box3(),toLocal=new THREE.Matrix4();
   const centre=new THREE.Vector3();
+  const partBox=new THREE.Box3(),parentMatrix=new THREE.Matrix4();
+  // 合批前的实体零件保持分离，避免把地毯、标牌和展示柜之间的空位并成一面墙。
+  function pieceShapes(o,yaw){
+    const c=Math.cos(yaw),s=Math.sin(yaw);
+    parentMatrix.multiplyMatrices(toLocal,o.group.matrixWorld);
+    envelope.makeEmpty();
+    o.contacts=[];
+    for(const {g,m} of o.pieces){
+      if(!g.boundingBox)g.computeBoundingBox();
+      partBox.copy(g.boundingBox).applyMatrix4(m);
+      const {min,max}=partBox;
+      // 先排除薄饰面，不能因受击倾斜把整块地毯变成障碍。
+      if(max.y-min.y<.055||Math.max(max.x-min.x,max.z-min.z)<.12)continue;
+      partBox.applyMatrix4(parentMatrix);
+      envelope.union(partBox);
+      const w=max.x-min.x,d=max.z-min.z,x=(min.x+max.x)*.5,z=(min.z+max.z)*.5;
+      const round=g.type==='CylinderGeometry'&&Math.abs(m.elements[5])>.99;
+      o.contacts.push(ContactMath.shape(o,c*x+s*z,c*z-s*x,w,d,
+        min.y-o.layerY,max.y-o.layerY,yaw,round));
+    }
+  }
   function groupShape(o){
     // 触地的实体可以只是模型的一部分。网面、悬空装饰和特效不扩大占地，
     // 场景组仍是唯一的损毁、隐藏、恢复和注销对象。
@@ -36,7 +57,8 @@ const CITYPARTS = (() => {
     const e=group.matrixWorld.elements;
     const yaw=Math.atan2(e[8],e[10]);
     toLocal.makeRotationY(-yaw);
-    MeshKit.bounds(group,envelope,toLocal);
+    if(o.pieces)pieceShapes(o,yaw);
+    else MeshKit.bounds(group,envelope,toLocal);
     if(envelope.isEmpty())return null;
     const {min,max}=envelope;
     envelope.getCenter(centre).applyMatrix4(toLocal.transpose());
@@ -47,14 +69,22 @@ const CITYPARTS = (() => {
     return ContactMath.shape(o,(b.x0+b.x1)/2,(b.z0+b.z1)/2,
       Math.max(.22,b.x1-b.x0),Math.max(.22,b.z1-b.z0),b.y0,b.y1,0,false);
   }
-  function registerGroup(group,{type='booth',scope='street',box,solid=true,beforeBreak}={}){
+  function indexGroup(o,body){
+    // 破坏、碎屑和特效保留世界高度，碰撞只取当前层的相对高度。
+    attach(o,body);
+    if(!o.pieces)o.contacts=[o.layerY?{...body,low:body.low-o.layerY,high:body.high-o.layerY}:body];
+  }
+  function activeSolid(o,scope){
+    return o.scope===scope&&o.solid&&!o.broken&&!o._hidden&&o.group.visible&&o.group.parent;
+  }
+  function registerGroup(group,{type='booth',scope='street',box,solid=true,beforeBreak,layerY=0,pieces,wreckKey}={}){
     if(dynamicByGroup.has(group))return dynamicByGroup.get(group);
     group.updateWorldMatrix(true,true);
-    const o={...PartIndex.asset(type,'dynamic'),scope,group,breakable:true,solid,beforeBreak,
+    const o={...PartIndex.asset(type,'dynamic'),scope,group,layerY,pieces,wreckKey,breakable:true,solid,beforeBreak,
       rotation:group.rotation.clone(),transform:box?null:group.matrixWorld.clone()};
     const body=box?fixedShape(o,box):groupShape(o);
     if(!body||body.high-body.low<.16||body.hw>7||body.hd>7)return null;
-    attach(o,body);
+    indexGroup(o,body);
     dynamicList.push(o);
     dynamicByGroup.set(group,o);
     return o;
@@ -77,7 +107,7 @@ const CITYPARTS = (() => {
     if(!next)return;
     transform.copy(group.matrixWorld);
     unindex(o);
-    attach(o,next);
+    indexGroup(o,next);
   }
   function updateGroups(scene){
     for(let i=dynamicList.length-1;i>=0;i--){
@@ -260,5 +290,5 @@ const CITYPARTS = (() => {
     dynamicByGroup.clear();
   }
 
-  return {...parts, finish, animateInstances, deform, extractShards, clear, remove, repair, reset, registerGroup, unregisterGroup, updateGroups, dynamicSolids:()=>dynamicList};
+  return {...parts, finish, animateInstances, deform, extractShards, clear, remove, repair, reset, registerGroup, unregisterGroup, updateGroups, activeSolid, dynamicSolids:()=>dynamicList};
 })();

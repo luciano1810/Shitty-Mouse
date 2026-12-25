@@ -36,7 +36,6 @@ const {tryJump,syncCarSupportAfterMove,updateJump}=jumpMotion({
     AU.tone(AU.now(), toneHz, 64, 0.075, 'triangle', 0.06);
   },
   rumble(){
-    const baseY = G.inBuilding ? CITYGAME.floorBaseY() : G.floor ? FLOOR1_Y : 0;
-    TideDynamics.rumble({ x: rat.x, y: rat.y }, baseY);
+    TideDynamics.rumble({ x: rat.x, y: rat.y }, WorldManager.layerHeight());
   }
 });

@@ -17,7 +17,7 @@ const Encounters=(()=>{
   function prop(owner,type='booth'){
     if(!type||!owner.mesh)return;
     const scope=WorldManager.layer();
-    owner.part=CITYPARTS.registerGroup(owner.mesh,{type,scope,beforeBreak(){
+    owner.part=CITYPARTS.registerGroup(owner.mesh,{type,scope,layerY:WorldManager.layerHeight(),beforeBreak(){
       const b=owner.part.box;
       TideWorldSystems.spawnLoose('carton',(b.x0+b.x1)/2,b.y0,(b.z0+b.z1)/2,scope,2,3);
       if(!owner.disrupted)EventNPCs.disrupt(owner,'damage');

@@ -79,11 +79,25 @@ const StoryKit = (()=>{
   }
   // 同一楼层只挂一次剧情。失去支撑时清理交互、模型和演员，不在其他楼层补造任务。
   function indoor(welcome,perform){
-    const room={fxAt:-99,clear,sync};
+    const room={clear,sync,mount};
+    function mount({parts,copyParts,...view}){
+      Object.assign(room,view);
+      const {site,key:scope,state:{baseY:layerY}}=room;
+      function place(group,pieces,name,type,ready){
+        group.visible=ready;
+        if(!ready)return;
+        const wreckKey=StoryRoutes.equipmentKey(site,name);
+        const asset=CITYPARTS.registerGroup(group,{type,scope,pieces,layerY,wreckKey});
+        const wound=AssetDamage.wound(wreckKey);
+        if(wound)CITYPARTS.deform(asset,wound.dent,1-wound.hp/DamageMaterial.strength(type),true);
+      }
+      place(view.main||view.root,parts,'main','counter',StoryRoutes.mainReady(site));
+      if(view.copier)place(view.copier,copyParts,'copier','copier',StoryRoutes.copyReady(site));
+    }
     function clear(){
       StoryProps.dispose(room.root);
       clearOwner(room.owner);
-      room.root=room.fx=room.ring=room.owner=room.state=room.copier=room.main=null;
+      room.site=room.root=room.fx=room.ring=room.owner=room.state=room.copier=room.main=null;
       room.actors=[];room.guards=[];room.key='';room.fxAt=-99;
     }
     function sync(site,key){
@@ -95,7 +109,7 @@ const StoryKit = (()=>{
       const id=site.id+':'+level;
       if(room.key!==id){
         clear();
-        room.key=id;
+        room.key=id;room.site=site;
         if(level===site.targetLevel)perform(key,StoryRoutes.position(site),level);
         else welcome(key,CITYGAME.current().plan);
       }

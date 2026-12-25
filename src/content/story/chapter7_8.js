@@ -96,7 +96,7 @@ function createChapter78PortCape(services){
     roomStage.state={ch:info.ch,key:info.key,level:lvl,baseY,mainX:mx,mainZ:mz};
     roomStage.owner={x:mx*T,y:mz*T};
 
-    if(R3.scene)Object.assign(roomStage,CoastStage.room(info.key,roomStage.state));
+    if(R3.scene)roomStage.mount(CoastStage.room(info.key,roomStage.state));
 
     // 统一 EventNPCs 角色
     if(info.key==='crab'){

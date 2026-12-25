@@ -107,7 +107,7 @@ const Pranks=(()=>{
     const b=G.inBuilding?.building,p=G.inBuilding?CITYGAME.current()?.plan:null;
     const root=new THREE.Group();root.name='潮湾现场';
     if(R3.scene)R3.scene.add(root);
-    root.position.y=p?CITYGAME.floorBaseY():G.floor?FLOOR1_Y:0;
+    root.position.y=WorldManager.layerHeight();
     state.world={root,key:(b?.id||'home')+'/'+(p?.level??G.floor),building:b,plan:p,map:MAP[G.floor],floor:G.floor,
       devices:[],dispensers:[],landings:[],lifted:new Set()};
     if(!p||!b||p.airport||!p.objs||!p.spawn||!MAP[0].free?.length)return;

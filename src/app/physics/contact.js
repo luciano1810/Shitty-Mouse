@@ -252,10 +252,11 @@ const CONTACT3 = (function(){
     }
     // 动态物品保留自身朝向。破坏查询和碰撞使用同一个实体与高度。
     for(const o of CITYPARTS.dynamicSolids()){
-      if(o.broken||o._hidden||!o.solid||o.scope!==scope||!o.group.visible||!o.group.parent)continue;
-      const b=o.solidShape;
-      if(b.x1<x0||b.x0>x1||b.z1<z0||b.z0>z1||b.high<=low||b.low>=high)continue;
-      candidates.push(b);
+      if(!CITYPARTS.activeSolid(o,scope))continue;
+      for(const b of o.contacts){
+        if(b.x1<x0||b.x0>x1||b.z1<z0||b.z0>z1||b.high<=low||b.low>=high)continue;
+        candidates.push(b);
+      }
     }
   }
   function footing(x,z,f){

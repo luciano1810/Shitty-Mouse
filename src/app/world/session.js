@@ -6,6 +6,8 @@ const WorldManager=(()=>{
     if(G.floor)return 'attic';
     return BAYRAIL.active()?'metro':'street';
   }
+  // 室内碰撞层以本层地面为零。街道层使用绝对海拔，和角色脚下道路高度分开。
+  const layerHeight=()=>G.inBuilding?CITYGAME.floorBaseY():G.floor?FLOOR1_Y:0;
   function playerBase(){
     if(G.inBuilding)return CITYGAME.floorBaseY();
     if(G.floor)return FLOOR1_Y;
@@ -133,5 +135,5 @@ const WorldManager=(()=>{
       G.inBuilding=savedInBuilding; G.floor=savedFloor; MAP[0]=savedMap0;
     }
   }
-  return {layer,playerBase,reset,update,enter,leave,previewCats,inside:()=>!!outdoor,streetActors,tickOutdoor};
+  return {layer,layerHeight,playerBase,reset,update,enter,leave,previewCats,inside:()=>!!outdoor,streetActors,tickOutdoor};
 })();

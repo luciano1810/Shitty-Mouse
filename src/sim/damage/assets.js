@@ -62,5 +62,5 @@ const AssetDamage=(()=>{
   function reset(){
     lost.clear();wounds.clear();health=new WeakMap();
   }
-  return {hitDirection,wall,hit,remove,fixtureKey,roomPlan,reset,destroyed:key=>lost.has(key),roomDamage:()=>lost.size};
+  return {hitDirection,wall,hit,remove,wound:key=>wounds.get(key),fixtureKey,roomPlan,reset,destroyed:key=>lost.has(key),roomDamage:()=>lost.size};
 })();

@@ -11,14 +11,16 @@ const StoryRoutes=(()=>{
     }
     return spot;
   }
+  const equipmentKey=(site,name)=>StoryVenue.equipmentKey(site.id,site.targetLevel,name);
   function mainReady(site){
+    if(AssetDamage.destroyed(equipmentKey(site,'main')))return false;
     const floor=BuildingDamage.floor(site.id,site.targetLevel);
     if(!floor?.removed)return true;
     const {x,z}=position(site);
     return !floor.lost(x,z);
   }
   function copyReady(site){
-    if(!site.copier)return false;
+    if(!site.copier||AssetDamage.destroyed(equipmentKey(site,'copier')))return false;
     const {subX,subZ}=position(site);
     return !BuildingDamage.floor(site.id,site.targetLevel)?.lost(subX,subZ);
   }
@@ -39,7 +41,8 @@ const StoryRoutes=(()=>{
     airport:journey('sail','airport','白帆机场 T1')
   };
   const isCinema=b=>b.name==='星光影城'||b.use==='cinema';
-  function screenReady(hall){
+  const screenReady=hall=>!AssetDamage.destroyed(hall.projectorKey)&&screenIntact(hall);
+  function screenIntact(hall){
     const {id,level,screenKey,projX,projZ,screenX,screenZ}=hall;
     if(AssetDamage.destroyed(screenKey))return false;
     const floor=BuildingDamage.floor(id,level);
@@ -92,5 +95,5 @@ const StoryRoutes=(()=>{
     }
     return null;
   }
-  return {position,mainReady,copyReady,screenReady,cinemaAt,blocked,reserved,flightPossible,finaleHint,canVisit,trips,entrance,isCinema,cinema,outdoor,starlight};
+  return {position,equipmentKey,mainReady,copyReady,screenReady,screenIntact,cinemaAt,blocked,reserved,flightPossible,finaleHint,canVisit,trips,entrance,isCinema,cinema,outdoor,starlight};
 })();

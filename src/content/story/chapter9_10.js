@@ -97,7 +97,7 @@ function createChapter910SailFinale(services){
     roomStage.state={siteKey:sk,level:1,baseY,mainX:mx,mainZ:mz};
     roomStage.owner={x:mx*T,y:mz*T};
 
-    if(R3.scene)Object.assign(roomStage,SailStage.room(sk,roomStage.state));
+    if(R3.scene)roomStage.mount(SailStage.room(sk,roomStage.state));
 
     if(sk==='art'){
       const cur=spawnUnified(roomStage.owner,{indoor:true,baseKind:'walker',look:'artist',name:'策展大师',ai:'boss_lecture',x:mx*T,y:(mz-1.1)*T,ang:PI/2,seed:9301,idleLines:['各位顶级藏家，这幅价值五百万的纯白画布，就差一笔直击灵魂的当代注解！']});

@@ -48,6 +48,7 @@ const StoryVenue=(()=>{
     const z=y0+h*(elevator?.y>y0+h*.5?v:1-v);
     return site.copier?{x,z,subX:x-2.4,subZ:z+1.8}:{x,z};
   }
+  const equipmentKey=(id,level,part)=>id+':'+level+':stage:'+part;
   function auditorium(plan){
     const index=plan.objs.findIndex(o=>o.kind==='cinemaScreen');
     const scr=plan.objs[index];
@@ -56,8 +57,9 @@ const StoryVenue=(()=>{
     const screenZ=scr?scr.y+.5:plan.y0+plan.h-2.5;
     const screenKey=scr&&AssetDamage.fixtureKey(plan,scr,index);
     const movieW=Math.min(5.28,Math.max(4.2,screenW-.6));
-    return {id:plan.buildingId,level:plan.level,screenKey,screenX,screenZ,screenW,movieW,movieH:movieW/2.4,
+    const projectorKey=equipmentKey(plan.buildingId,plan.level,'projector');
+    return {id:plan.buildingId,level:plan.level,screenKey,projectorKey,screenX,screenZ,screenW,movieW,movieH:movieW/2.4,
       projX:screenX,projZ:Math.max(plan.y0+12.2,screenZ-8)};
   }
-  return {progress,roomMarker,streetMarker,spot,position,auditorium};
+  return {progress,roomMarker,streetMarker,spot,position,equipmentKey,auditorium};
 })();

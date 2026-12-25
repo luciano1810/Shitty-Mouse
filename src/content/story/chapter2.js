@@ -634,7 +634,8 @@ function createChapter2Arcade(services){
 
     if(R3.scene){
       projector=CinemaHall.build(cinHallPos,central,G.t,cinDone,cinDoneAt,()=>{
-        if(!cinDone&&StoryRoutes.screenReady(hall))triggerCinema('indoor');
+        // 击碎放映机本身也是原有触发方式，此时检查银幕和两处楼板。
+        if(!cinDone&&StoryRoutes.screenIntact(hall))triggerCinema('indoor');
       });
     }
 

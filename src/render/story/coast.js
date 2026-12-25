@@ -78,7 +78,7 @@ const CoastStage = (() => {
       fx=StoryProps.fragments(g,12,0.24,0.14,0.24,i=>i%2?0xff3b20:0xffaa20);
     }
     R3.add(g);
-    return {root:g,fx};
+    return {root:g,fx,parts};
   }
 
   return {wetland, room};

@@ -28,7 +28,14 @@ const TideIndoorSystems=(()=>{
         if(curJumpY>=top-.075&&jumpVy<=.8)return {top,moving:false,platform:true};
       }
     }
-    let best = null;
+    let best=null;
+    for(const o of CITYPARTS.dynamicSolids()){
+      if(!o.pieces||!CITYPARTS.activeSolid(o,ctx.scope))continue;
+      for(const b of o.contacts){
+        if((!best||b.high>best.top)&&ItemPlatforms.canLand(curJumpY,jumpVy,b.high)&&
+           ContactMath.distanceSq(b,wx,wz)<=.14*.14)best={top:b.high,moving:false,platform:o};
+      }
+    }
     for (const o of ctx.plan.objs) {
       if (o.broken) continue;
       const topY = FURNITURE_TOP[o.kind];
@@ -83,7 +90,7 @@ const TideIndoorSystems=(()=>{
     R3.scene.add(landmarkRoot);
     CITYPARTS.registerGroup(landmarkRoot,{
       type:lm.type,
-      scope:ctx.scope,
+      scope:ctx.scope,layerY:ctx.baseY,
       beforeBreak(){
         if(!lm.used)triggerLandmark(lm,ctx);
         lm.broken=true;

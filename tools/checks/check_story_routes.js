@@ -20,7 +20,7 @@
     assert.ok(CITYGAME.enterBuilding(site.id,1));
     advance();
     const p=ch.indoorState;
-    rat.x=p.mainX*TILE;rat.y=p.mainZ*TILE;
+    rat.x=p.mainX*TILE;rat.y=(p.mainZ+1.3)*TILE;
     assert.ok(ch.use(ch.offer()));
     CITYGAME.leaveBuilding();
     advance();
@@ -106,7 +106,7 @@
   assert.ok(host&&cbd.use(cbd.offer()));
   assert.ok(CITYGAME.enterBuilding(finance.id,1));advance();
   assert.match(cbd.activeMarker().label,/复印机/);
-  rat.x=podium.subX*TILE;rat.y=podium.subZ*TILE;
+  rat.x=podium.subX*TILE;rat.y=(podium.subZ+1.25)*TILE;
   assert.ok(cbd.use(cbd.offer())&&cbd.financeDone);
   CITYGAME.leaveBuilding();advance();
   const returning=G.npcs.filter(n=>n.name===host.name);
@@ -121,6 +121,37 @@
   assert.ok(!cbd.offer()&&!cbd.activeMarker()&&!cbd.indoorState);
   assert.ok(!host.eventNpc&&!WorldManager.streetActors().npcs.includes(host),'在楼里中断也从原街面移除演员');
   reset();
+
+  // 楼板完好，舞台道具单独受损。重访保留凹陷，主台损毁仍可用复印机。
+  const stageAsset=site=>CITYPARTS.dynamicSolids().find(o=>o.wreckKey===StoryRoutes.equipmentKey(site,'main'));
+  TideStory.state.chapter=3;
+  CITYGAME.goto(cbd.PLAZA.x,cbd.PLAZA.z);
+  advance();
+  assert.ok(cbd.use(cbd.offer()));
+  assert.ok(CITYGAME.enterBuilding(finance.id,1));advance();
+  const first=stageAsset(finance);
+  assert.ok(CONTACT3.nearOwners(podium.x,0,podium.z-1.2,.12,.5).has(first),'舞台讲台在本层有实体');
+  assert.ok(!CONTACT3.nearOwners(podium.x,0,podium.z+.65,.12,.5).has(first),'地毯不扩大讲台占地');
+  assert.equal(CITYDAMAGE.damage(first,1,false,true),false);
+  CITYGAME.leaveBuilding();advance();
+  assert.ok(!CITYPARTS.dynamicSolids().includes(first));
+  assert.ok(CITYGAME.enterBuilding(finance.id,1));advance();
+  const again=stageAsset(finance);
+  assert.ok(again!==first&&again._dented===first._dented&&Math.abs(again.box.x0-first.box.x0)<.001);
+  assert.ok(CITYDAMAGE.damage(again,99,false,true));advance();
+  assert.ok(!StoryRoutes.mainReady(finance)&&StoryRoutes.copyReady(finance)&&!TideStory.state.interrupted);
+  assert.match(cbd.activeMarker().label,/复印机/);
+  CITYGAME.leaveBuilding();advance();
+  assert.ok(CITYGAME.enterBuilding(finance.id,1));advance();
+  assert.ok(!stageAsset(finance),'退场再入不补造已毁设备');
+  rat.x=podium.subX*TILE;rat.y=(podium.subZ+1.25)*TILE;
+  assert.ok(cbd.use(cbd.offer())&&cbd.financeDone);
+  assert.ok(CITYGAME.enterBuilding(tower.id,1));advance();
+  assert.ok(CITYDAMAGE.damage(stageAsset(tower),99,false,true));advance();
+  assert.ok(TideStory.state.interrupted.chapter===3&&!G.over&&StoryRoutes.copyReady(tower),
+    '选做复印机不能代替已被毁的导播台');
+  reset();
+  assert.ok(StoryRoutes.mainReady(finance)&&StoryRoutes.mainReady(tower));
 
   // 一次真实的茶铺空投带出巡游车。旧陷阱不能替玩家完成车辆伏击。
   const arcade=Chapter2Arcade;
@@ -183,8 +214,16 @@
   CITYGAME.leaveBuilding();advance();
   assert.ok(CITYGAME.enterBuilding(screen.id,2));advance();
   const booth=Chapter2Arcade.cinHallPos;
-  rat.x=booth.projX*TILE;rat.y=booth.projZ*TILE;
-  assert.ok(Chapter2Arcade.use(Chapter2Arcade.offer())&&Chapter2Arcade.cinDone);
+  const projector=Array.from(CONTACT3.nearOwners(booth.projX,0,booth.projZ,.12,.5))
+    .find(o=>o.group?.name==='story:ch2_cinema_projector');
+  assert.ok(projector&&projector.box.y0>=booth.baseY-.001&&projector.contacts[0].low<.001,
+    '放映机机座按室内层高碰撞，破坏保留正确的世界高度');
+  rat.x=booth.projX*TILE;rat.y=(booth.projZ+1.32)*TILE;
+  assert.ok(Chapter2Arcade.offer()&&CITYDAMAGE.damage(projector,99,false,true)&&Chapter2Arcade.cinDone);
+  CITYGAME.leaveBuilding();advance();
+  assert.ok(CITYGAME.enterBuilding(screen.id,2));advance();
+  assert.ok(!Chapter2Arcade.cinHallPos&&!StoryRoutes.screenReady(booth),'破坏机台仍触发剧情，离场再进不补造');
+
   reset();
 
   const {hubs,lines}=CITY3D.stationIndex;
