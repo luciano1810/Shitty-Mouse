@@ -94,7 +94,7 @@ const CX=(()=>{
     OldFixtures.blast(p,floor,R/TILE,power);
     out.debris = blastDebris(x, y, floor, {
       n: Math.round(14 + 22 * power), power: power,
-      kind: opts.debrisKind
+      kind:opts.debrisKind,base,scope:p.scope
     });
     AU.emit('debris',{x,y,n:out.debris,power});
 

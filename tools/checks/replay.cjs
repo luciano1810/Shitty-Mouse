@@ -30,7 +30,7 @@ function open(root, seed = 73591, prefs = {}, trace = false, isolateGraphics = f
     const __artRandom=()=>((__artSeed=(Math.imul(1664525,__artSeed)+1013904223)>>>0)/4294967296);`);
   for (const [index, file] of files.entries()) {
     let code = read(file);
-    if (isolateGraphics && /\/(three\.min|fx3d|fx)\.js$/.test(file))
+    if (isolateGraphics && /\/(three\.min|fx3d|fx|effects\/(?:particles|fire|hits|beams|labels))\.js$/.test(file))
       code = code.replace(/\bMath\.random\b/g,'__artRandom');
     if (trace && !file.endsWith('three.min.js')) {
       // 旧轨迹包含模拟、户外声场和厂区三次 update。按文件和入口定位，避免缩进或同名方法干扰。

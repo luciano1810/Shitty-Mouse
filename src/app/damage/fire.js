@@ -6,6 +6,7 @@ const TideFire=(()=>{
     isSea:CITY3D.isSea,deckBelow:CITYDECK.below,wetAt:surfaceWetness,exposed:streetExposed,
     causes:Evidence,damage:CITYDAMAGE,noise:addNoise,
     impact:{
+      extinguished(f){FX3.extinguished(f);},
       steam(x,base,z,scope){
         AU.emit('steam',{x:x*TILE,y:z*TILE});
         WRECK3.plume({x,y:base+.18,z,base,scope},'dust',1.25,1.3);

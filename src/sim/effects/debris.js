@@ -33,7 +33,7 @@ const impactDebris=(()=>{
         kind: kind,
         color: pick(def.colors),
         life: rnd(7, 12), max: 12,
-        floor: floor || 0,
+        floor,base:opts.base,scope:opts.scope,
         dead: false
       });
     }
@@ -72,8 +72,6 @@ const impactDebris=(()=>{
         p.y = Math.max(40, Math.min(H - 40, p.y));
       }
     }
-
-    /* ---- 焦痕寿命 ---- */
   }
   return {blastDebris,update};
 })();

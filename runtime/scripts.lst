@@ -144,6 +144,12 @@ src/sim/items/fixture-center.js
 src/sim/damage/oldtown.js
 src/app/world/old-fixtures.js
 src/sim/items/beds.js
+src/sim/effects/debris.js
+src/render/effects/particles.js
+src/render/effects/fire.js
+src/render/effects/hits.js
+src/render/effects/beams.js
+src/render/effects/labels.js
 src/render/fx.js
 src/sim/environment/profiles.js
 src/render/environment/weather.js
@@ -198,7 +204,6 @@ src/worldgen/buildings/special/oldtown/blocks.js
 src/sim/damage/fire.js
 src/app/settlement/incident.js
 src/sim/physics/airborne.js
-src/sim/effects/debris.js
 src/sim/npc/injuries.js
 src/sim/news/incidents.js
 src/sim/damage/blast.js
@@ -278,7 +283,6 @@ src/app/player/food.js
 src/app/items/search.js
 src/sim/encounters/timed.js
 src/content/encounters/timed.js
-src/app/encounters/timed.js
 src/sim/environment/weather.js
 src/app/weather.js
 src/sim/world/surface.js
@@ -757,6 +761,7 @@ src/sim/world/placement.js
 src/render/world/placement.js
 src/render/world/models.js
 src/app/damage/fire.js
+src/app/encounters/timed.js
 src/app/world/safety.js
 src/sim/npc/safety.js
 src/app/npc/safety.js

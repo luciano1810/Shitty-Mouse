@@ -23,6 +23,13 @@ function fireField({layer,level,isSea,deckBelow,wetAt,exposed,impact,damage,caus
     }
     return false;
   }
+  // 主动扑灭与自然燃尽共用一次退场。换层只影响可见性，不会冒出余烟。
+  function extinguish(f,index=G.fires.indexOf(f)){
+    if(index<0)return;
+    f.life=0;
+    G.fires.splice(index,1);
+    if(local(f))impact.extinguished(f);
+  }
   function douse(x,base,z,r,scope=layer()){
     wetSpots.push({x,z,r,base,scope,until:G.t+4.5});
     if(wetSpots.length>24)wetSpots.shift();
@@ -30,7 +37,7 @@ function fireField({layer,level,isSea,deckBelow,wetAt,exposed,impact,damage,caus
     for(let i=G.fires.length-1;i>=0;i--){
       const f=G.fires[i];
       if(!sameSurface(f,scope,base)||Math.hypot(f.x/TILE-x,f.y/TILE-z)>r)continue;
-      f.life=0;G.fires.splice(i,1);out++;
+      extinguish(f,i);out++;
     }
     // 水柱/洒水车可以冲散未引燃的燃油油迹
     for(let i=fuelPools.length-1;i>=0;i--){
@@ -211,7 +218,7 @@ function fireField({layer,level,isSea,deckBelow,wetAt,exposed,impact,damage,caus
       const wet=here?wetAt(f.x,f.y,f.base,scope):0;
       const drain=f.rainProof ? 1 + wet * 0.65 : 1 + wet * wet * 2.8;
       f.life-=dt*drain;
-      if(f.life<=0){G.fires.splice(i,1);continue;}
+      if(f.life<=0){extinguish(f,i);continue;}
       if(!here)continue;
       f.wet=wet;f.spread-=dt;
       if(local(f)&&Math.hypot(f.x-rat.x,f.y-rat.y)<TILE*12)glow+=.14;
@@ -228,7 +235,7 @@ function fireField({layer,level,isSea,deckBelow,wetAt,exposed,impact,damage,caus
     }
     G.fireGlow=Math.min(1,Math.max(glow,G.fireGlow-dt*.8));
   }
-  return {local,danger,hotAt,clearPath,light,burstAt,spillFuel,igniteFuelAt,fuelCount:()=>fuelPools.length,fuelPools:()=>fuelPools,near,tick,douse,reset(){
+  return {local,danger,hotAt,clearPath,light,burstAt,spillFuel,igniteFuelAt,fuelCount:()=>fuelPools.length,fuelPools:()=>fuelPools,near,tick,douse,extinguish,reset(){
     wetSpots.length=fuelPools.length=cursor=nextSweep=0;burnt.clear();
   }};
 }

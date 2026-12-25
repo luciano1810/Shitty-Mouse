@@ -1,6 +1,6 @@
 // 现场只在抽取时采集。食物、噪音、行人动作仍由原本的系统处理。
 function timedEffects({locked,eventTransit,addNoise,npcDropFood,npcMakeCrowd,npcPanic,
-  stunLocalCats,canFollowLaser,lureCats}){
+  stunLocalCats,canFollowLaser,lureCats,extinguish}){
   function hasStock(s){ return s.sources.some(src=>src.stock>0); }
   function hasSnack(s){ return s.foods.length || s.people.length || hasStock(s); }
   function canScatter(s){ return s.spots.length>=2; }
@@ -121,7 +121,7 @@ function timedEffects({locked,eventTransit,addNoise,npcDropFood,npcMakeCrowd,npc
     {id:'strike',group:'chase',label:'换班时间 · 下一批追兵推迟到场',dur:9,when:s=>s.units.length,
       apply(){ G.pursuit.spawnIn+=this.dur; }},
     {id:'sprinkler',group:'fire',label:'喷淋开启 · 附近明火熄灭',dur:6,when:s=>s.fires.length,
-      apply(s){ for (const f of s.fires) G.fires.splice(G.fires.indexOf(f),1); }},
+      apply(s){ for (const f of s.fires) extinguish(f); }},
     {id:'firebreak',group:'fire',label:'防火毯铺开 · 附近火点暂停蔓延',dur:6,when:s=>s.fires.length,
       apply(s){ for (const f of s.fires) f.spread=this.dur; }},
     {id:'raincoat',group:'weather',label:'雨声掩护 · 跑动时噪音快速消退',dur:12,when:s=>s.rain,

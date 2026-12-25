@@ -154,8 +154,11 @@
   assert.ok(arcade.stage===4&&hit.x>x0&&hit.exploded&&hit.responding);
   assert.ok(Math.abs(hit.rest.x-hit.x/TILE)<.001,'残骸停在实际落点，巡游脚本不再写回');
   assert.equal(G.pursuit.ledger.satire.amount,before,'车辆事故不重复结算剧情伏击');
+  assert.ok(FX3.chaosStats().blasts>0);
   reset();
   assert.ok(!G.cars.length&&!arcade.van&&!G.npcs.includes(speaker));
+  const fresh=FX3.chaosStats();
+  assert.equal(fresh.blasts+fresh.shock+fresh.scorch+fresh.booms+fresh.fireball,0,'重开不残留上一局爆炸、冲击波、焦痕及漫画字');
 
   const screen=StoryRoutes.starlight;
   assert.ok(CITYGAME.enterBuilding(screen.id,1));advance();
