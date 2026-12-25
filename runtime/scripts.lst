@@ -152,6 +152,12 @@ src/render/effects/beams.js
 src/render/effects/labels.js
 src/render/fx.js
 src/sim/environment/profiles.js
+src/render/environment/weather/lighting.js
+src/render/environment/weather/materials.js
+src/render/environment/weather/precipitation.js
+src/render/environment/weather/wind.js
+src/render/environment/weather/clouds.js
+src/render/environment/weather/lightning.js
 src/render/environment/weather.js
 src/worldgen/buildings/special/marina/form.js
 src/worldgen/geography.js

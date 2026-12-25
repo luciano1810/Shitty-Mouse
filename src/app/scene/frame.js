@@ -71,6 +71,7 @@ const G3 = (function(){
     /* 如果上一局在楼里/电梯里，先把城市状态复位到室外。 */
     CITYGAME.afterReset();
     FX3.reset();
+    WX3.reset();
     Comedy.emit('reset');
     TideSpeech.reset();
     /* 重开时把被抓演出与镜头偏移一起清掉，避免停在半路 */
@@ -159,7 +160,9 @@ const G3 = (function(){
     profile?.mark('r.pose_pf3');
     const fxPolice=PATROL3.policeList();
     const fxNpcs = fxPolice.length ? (G.npcs || []).concat(fxPolice) : G.npcs;
-    FX3.update(dt, {
+    // 仅重绘时两组视觉效果仍沿用一帧的步长，镜头和模拟保留零步长。
+    const effectDt=dt||1/60;
+    FX3.update(effectDt, {
       owners: G.owners, cars: G.cars, npcs: fxNpcs, cats: G.cats,
       fires:G.fires,localFire:TideFire.local, parts: G.parts, texts: G.texts, rings: G.rings,
       debris:G.debris,scope:WorldManager.layer(),
@@ -167,7 +170,7 @@ const G3 = (function(){
     });
     profile?.mark('r.fx3');
     locateLight();
-    WX3.update(dt,{rat,floor:G.floor,weather:G.weather,flash:G.flash,fxQuality:FX3.quality});
+    WX3.update(effectDt,{rat,floor:G.floor,weather:G.weather,flash:G.flash,fxQuality:FX3.quality});
     profile?.mark('r.wx3');
     CITYGAME.applyAtmosphere();
 

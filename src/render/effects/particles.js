@@ -163,7 +163,7 @@ function particleKit(frame){
   const FONT_STACK = '-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif';
 
   function project(){
-    const pixels=(R3.renderer?.height??innerHeight)/(2*Math.tan(frame.camera.fov*Math.PI/360));
+    const pixels=(R3.renderer?.height??innerHeight)/ScreenProjection.height(frame.camera);
     for(const sys of systems){
       sys.mat.uniforms.uScale.value=pixels;
       sys.mat.uniforms.uTime.value=frame.time;

@@ -30,8 +30,7 @@ const FX3=(()=>{
     frame.flashAmt = Math.max(frame.flashAmt, G.flash);
     frame.flashAmt = Math.max(0, frame.flashAmt - dt * 2.2);
     if (!flashPlate) return;
-    const fov = frame.camera.fov * Math.PI / 180;
-    const h = 2 * Math.tan(fov / 2) * 0.5;
+    const h=ScreenProjection.height(frame.camera,.5);
     flashPlate.scale.set(h * frame.camera.aspect * 1.02, h * 1.02, 1);
     flashPlate.material.opacity = clamp(frame.flashAmt * 0.38, 0, 0.5);
     flashPlate.visible = frame.flashAmt > 0.005;
@@ -58,8 +57,6 @@ const FX3=(()=>{
 
   function update(dt, state){
     if (!frame.ready || !frame.camera) return;
-    if (!isFinite(dt) || dt <= 0) dt = 1 / 60;
-    dt = Math.min(dt, 0.05);
     frame.time += dt;
 
     // 城市各层都使用模拟层 0，世界高度随电梯和楼梯单独变化。

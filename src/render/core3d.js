@@ -7,8 +7,6 @@ const R3 = (function(){
   let sun, hemi, ambient;
   let W = 1, H = 1;
   let pixelRatio = 1;
-  /* ---------- 天气氛围（WX3 每帧写入） ---------- */
-  let mood = null, moodTarget = null;
 
   api.init = function(prepareInstances){
     renderer={width:innerWidth,height:innerHeight,info:{render:{calls:0,triangles:0}}};
@@ -48,166 +46,12 @@ const R3 = (function(){
 
     LIGHT3.init(scene);
     api.applyQuality();
-    initMood();
+    const climate=weatherLighting(scene,hemi,ambient,sun);
+    api.setMood=climate.apply;
+    api.getMood=climate.snapshot;
     return api;
   };
 
-
-  /* =========================================================
-     天气氛围
-     ---------------------------------------------------------
-     snap=true 用于 WX.set(type,{instant:true}) 的验收截图。
-     ========================================================= */
-  const MOOD_NUMS = [
-    'fogDensity', 'hemiIntensity', 'ambientIntensity',
-    'moonIntensity', 'exposure', 'stars', 'moonOpacity', 'moonHaloOpacity'
-  ];
-  const MOOD_COLORS = ['fogColor', 'hemiSky', 'hemiGround', 'ambientColor', 'moonColor', 'skyTint'];
-
-  function initMood(){
-    mood = {
-      fogColor: new THREE.Color(initialFog),
-      fogDensity: (scene && scene.fog && scene.fog.density) || 0.020,
-      hemiSky: new THREE.Color(0x46547a),
-      hemiGround: new THREE.Color(0x0c0c10),
-      hemiIntensity: 0.78,
-      ambientColor: new THREE.Color(0x28324a),
-      ambientIntensity: 0.56,
-      moonColor: new THREE.Color(0xb6c8ee),
-      moonIntensity: 1.06,
-      exposure: 1.03,
-      skyTint: new THREE.Color(0xffffff),
-      stars: 0.75,
-      moonOpacity: 0.95,
-      moonHaloOpacity: 0.22
-    };
-    moodTarget = {
-      fogColor: mood.fogColor.clone(),
-      fogDensity: mood.fogDensity,
-      hemiSky: mood.hemiSky.clone(),
-      hemiGround: mood.hemiGround.clone(),
-      hemiIntensity: mood.hemiIntensity,
-      ambientColor: mood.ambientColor.clone(),
-      ambientIntensity: mood.ambientIntensity,
-      moonColor: mood.moonColor.clone(),
-      moonIntensity: mood.moonIntensity,
-      exposure: mood.exposure,
-      skyTint: mood.skyTint.clone(),
-      stars: mood.stars,
-      moonOpacity: mood.moonOpacity,
-      moonHaloOpacity: mood.moonHaloOpacity
-    };
-    applyMood();
-  }
-
-  function setColor(dst, v){
-    if (dst === undefined || v === undefined || v === null) return;
-    if (typeof v === 'number' || typeof v === 'string'){
-      try { dst.set(v); } catch (e) {}
-    } else if (v && typeof v === 'object' && typeof v.r === 'number'){
-      dst.copy(v);
-    } else if (v && typeof v === 'object' && typeof v.hex === 'number'){
-      try { dst.setHex(v.hex); } catch (e) {}
-    }
-  }
-
-  /* 支持扁平字段，也接受 {fog:{color,density},hemi:{...}} 这种分组写法 */
-  function readMood(m){
-    if (!m) return;
-    const t = moodTarget;
-    for (const k of MOOD_NUMS){
-      if (typeof m[k] === 'number' && isFinite(m[k])) t[k] = m[k];
-    }
-    for (const k of MOOD_COLORS){
-      if (m[k] !== undefined) setColor(t[k], m[k]);
-    }
-    if (m.fog){
-      if (m.fog.density !== undefined) t.fogDensity = m.fog.density;
-      if (m.fog.color !== undefined) setColor(t.fogColor, m.fog.color);
-    }
-    if (m.hemi){
-      if (m.hemi.sky !== undefined) setColor(t.hemiSky, m.hemi.sky);
-      if (m.hemi.ground !== undefined) setColor(t.hemiGround, m.hemi.ground);
-      if (m.hemi.intensity !== undefined) t.hemiIntensity = m.hemi.intensity;
-    }
-    if (m.ambient){
-      if (m.ambient.color !== undefined) setColor(t.ambientColor, m.ambient.color);
-      if (m.ambient.intensity !== undefined) t.ambientIntensity = m.ambient.intensity;
-    }
-    if (m.moon){
-      if (m.moon.color !== undefined) setColor(t.moonColor, m.moon.color);
-      if (m.moon.intensity !== undefined) t.moonIntensity = m.moon.intensity;
-    }
-    if (m.sky){
-      if (typeof m.sky === 'number' || typeof m.sky === 'string') setColor(t.skyTint, m.sky);
-      else {
-        if (m.sky.tint !== undefined) setColor(t.skyTint, m.sky.tint);
-        if (m.sky.stars !== undefined) t.stars = m.sky.stars;
-      }
-    }
-    if (m.stars !== undefined) t.stars = m.stars;
-    if (m.moonOpacity !== undefined) t.moonOpacity = m.moonOpacity;
-  }
-
-  function applyMood(){
-    if (!mood) return;
-    if (scene && scene.fog){
-      scene.fog.color.copy(mood.fogColor);
-      scene.fog.density = mood.fogDensity;
-    }
-    if (hemi){
-      hemi.color.copy(mood.hemiSky);
-      hemi.groundColor.copy(mood.hemiGround);
-      hemi.intensity = mood.hemiIntensity;
-    }
-    if (ambient){
-      ambient.color.copy(mood.ambientColor);
-      ambient.intensity = mood.ambientIntensity;
-    }
-    if (sun){
-      sun.color.copy(mood.moonColor);
-      sun.intensity = mood.moonIntensity;
-    }
-  }
-
-  api.setMood = function(m, dt, snap, weather, indoor, flash){
-    if (!m) return api;
-    if (!mood) initMood();
-    if (!mood) return api;
-    readMood(m);
-
-    const step = (typeof dt === 'number' && isFinite(dt)) ? Math.max(0, Math.min(0.1, dt)) : 1 / 60;
-    const jump=DAY3.climate(moodTarget, weather, indoor, step, snap, flash);
-    const k = snap || jump ? 1 : (1 - Math.exp(-step * 4.2));
-
-    for (const key of MOOD_NUMS){
-      mood[key] += (moodTarget[key] - mood[key]) * k;
-    }
-    for (const key of MOOD_COLORS){
-      mood[key].lerp(moodTarget[key], k);
-    }
-    applyMood();
-    return api;
-  };
-
-  api.getMood = function(){
-    if (!mood) return null;
-    return {
-      fogColor: mood.fogColor.getHex(),
-      fogDensity: +mood.fogDensity.toFixed(4),
-      hemiSky: mood.hemiSky.getHex(),
-      hemiGround: mood.hemiGround.getHex(),
-      hemiIntensity: +mood.hemiIntensity.toFixed(3),
-      ambientColor: mood.ambientColor.getHex(),
-      ambientIntensity: +mood.ambientIntensity.toFixed(3),
-      moonColor: mood.moonColor.getHex(),
-      moonIntensity: +mood.moonIntensity.toFixed(3),
-      exposure: +mood.exposure.toFixed(3),
-      skyTint: mood.skyTint.getHex(),
-      stars: +mood.stars.toFixed(3),
-      moonOpacity: +mood.moonOpacity.toFixed(3)
-    };
-  };
 
   api.resize = function(){
     W = Math.max(1,innerWidth);

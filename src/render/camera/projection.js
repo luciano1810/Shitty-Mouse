@@ -39,5 +39,16 @@ const ScreenProjection=(()=>{
     v.applyMatrix4(camera.projectionMatrix);
     return Math.abs(v.x)<=margin&&Math.abs(v.y)<=margin&&Math.abs(v.z)<=1;
   }
-  return {box,point,visible};
+  // 透视镜头在给定距离处覆盖的世界高度。屏幕雨幕、闪电和粒子共用同一换算。
+  function height(camera,depth=1){
+    return 2*Math.tan(camera.fov*Math.PI/360)*depth;
+  }
+  function layer(mesh,camera,depth,scale=1){
+    mesh.position.copy(camera.position);
+    mesh.quaternion.copy(camera.quaternion);
+    mesh.translateZ(-depth);
+    const h=height(camera,depth)*scale;
+    mesh.scale.set(Math.max(.1,h*camera.aspect),Math.max(.1,h),1);
+  }
+  return {box,point,visible,height,layer};
 })();
