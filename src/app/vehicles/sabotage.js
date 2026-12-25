@@ -32,7 +32,7 @@ function vehicleSabotage(vehicleBody,bind,updateVehicleDamage){
       body.sabotageCount=(body.sabotageCount||0)+1;
       const p={x:body.x/TILE,z:body.y/TILE,base:body.deckY,y:body.deckY+.22,scope:'street'};
       sfx.hitBreak();
-      addNoise(24,body.x,body.y);
+      addNoise(24,body.x,body.y,p);
       G.shake=Math.max(G.shake||0,.42); G.shakeT=.12;
       if(body.burning>0){
         body.burning=Math.max(.35,body.burning-.75);
@@ -69,7 +69,7 @@ function vehicleSabotage(vehicleBody,bind,updateVehicleDamage){
       const p={x:pose.x,z:pose.z,base:pose.y||0,y:(pose.y||0)+.24,scope:'street'};
       sfx.hitBreak();
       sfx.horn();
-      addNoise(28,pose.x*TILE,pose.z*TILE);
+      addNoise(28,pose.x*TILE,pose.z*TILE,p);
       G.shake=Math.max(G.shake||0,.45); G.shakeT=.12;
       if(o._sabotageCount>=2){
         o._fuelPunctured=true;

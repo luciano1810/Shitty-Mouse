@@ -186,7 +186,7 @@ const PursuitTank=(()=>{
     WRECK3.plume(mAt,'dust',1.45,1.4);
     burst(sx,sy,14,'#ffb84d',260);
     sfx.tankFire(u.x,u.y);
-    addNoise(72,u.x,u.y);
+    addNoise(72,u.x,u.y,mAt);
     if(dist(u.x,u.y,rat.x,rat.y)<30*TILE){
       G.shake=Math.max(G.shake||0,.82);G.shakeT=Math.max(G.shakeT||0,.22);
       C3.kick(.72,.22);

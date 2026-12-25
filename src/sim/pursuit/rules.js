@@ -62,6 +62,11 @@ const PursuitRules=(()=>{
     // 额外名额随当事者离开而消失，不能用于普通增援。
     return normal+p.units.filter(u=>u.localResponse||u.borderUntil>now).length;
   }
+  // 追捕与岗位移动只推进这一份行动受阻计时。带冷却的机关还会推迟下次攻击。
+  function delay(u,seconds,recovery){
+    u.slipT=Math.max(u.slipT||0,seconds);
+    if(recovery)u.cooldown=Math.max(u.cooldown||0,seconds+recovery);
+  }
   function fresh(){
     return {
       ...Ledger.create(), regions:new Map(), peak:1, incidents:[], level:1, tier:tiers[0], next:tiers[1],
@@ -69,5 +74,5 @@ const PursuitRules=(()=>{
       units:[], map:null, spawnIn:0, nextAttack:0, markUntil:0, tankAnnounced:false
     };
   }
-  return {roles,tiers,extras,speed,info,label,unlocked,serves,stand,capacity,fresh};
+  return {roles,tiers,extras,speed,info,label,unlocked,serves,stand,capacity,delay,fresh};
 })();

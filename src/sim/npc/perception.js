@@ -91,11 +91,11 @@ function npcTickEmotion(n,dt){
   tickNpcBubble(n,dt);
 }
 
-function npcCrowdCount(x, y, r){
+function npcCrowdCount(x,y,r,present){
   let n = 0;
   for (const p of G.npcs){
     if (p.dead) continue;
-    if (p.state === 'watch' && dist(p.x,p.y,x,y)<=r) n++;
+    if (p.state==='watch'&&dist(p.x,p.y,x,y)<=r&&present(p)) n++;
   }
   return n;
 }

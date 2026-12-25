@@ -45,7 +45,7 @@ function pedestrianMotion(query){
       const bucket=npcNeighbours.get(cell+a+b*4096);
       if(!bucket)continue;
       for(const o of bucket){
-        if(o===n || o.floor!==n.floor || !Number.isFinite(o.x+o.y+o.vx+o.vy))continue;
+        if(o===n || !sameWalkLayer(n,o) || !Number.isFinite(o.x+o.y+o.vx+o.vy))continue;
         const x=o.x-n.x,y=o.y-n.y,front=x*dx+y*dy,lat=dx*y-dy*x;
         const dNow=Math.hypot(x,y);
         const minSep=10*((n.look?.scale||1)+(o.look?.scale||1))+2;
@@ -84,7 +84,7 @@ function pedestrianMotion(query){
     // 眼前看得见的污迹全部主动绕行（清理者除外）；连扁平旧污迹也要避开。
     if(n.state==='walk' && !isCleaningPoop(n) && n.fear<.4 && G.poops.length){
       for(const p of G.poops){
-        if(p.floor!==n.floor || p.deckY!=null || p.debris || p.expired || p.rail)continue;
+        if(!stainOnLayer(n,p))continue;
         const x=p.x-n.x,y=p.y-n.y,front=x*dx+y*dy,lat=y*dx-x*dy;
         if(front<-12 || front>98 || Math.abs(lat)>46 || !lineOfSight(n.x,n.y,p.x,p.y))continue;
         side=(n.yieldT?n.yieldSide:lat>0?-1:1)*1.18;

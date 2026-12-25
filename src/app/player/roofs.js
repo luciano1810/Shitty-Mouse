@@ -99,7 +99,7 @@ const ROOFS3=(()=>{
     switch(o.kind){
       case 'fan':rat.jumpY=.04;rat.jumpVy=10.8;msg='风机把你吹上了天';break;
       case 'food':rat.gut=Math.min(CFG.gutMax,rat.gut+CFG.eatGain);msg='找到一份屋顶加餐';break;
-      case 'bell':case 'signal':addNoise(24,o.x*TILE,o.z*TILE);msg='响声传到了街上';break;
+      case 'bell':case 'signal':addNoise(24,o.x*TILE,o.z*TILE,{scope:'street',base:CITYGAME.groundYAt(o.x*TILE,o.z*TILE)});msg='响声传到了街上';break;
       case 'solar':rat.dashCd=0;rat.stamina=CFG.staminaMax;msg='冲刺已就绪';break;
       default:rat.stamina=CFG.staminaMax;msg='体力已恢复';
     }

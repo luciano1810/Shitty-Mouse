@@ -51,11 +51,11 @@ function damageContacts(damage,cars,chains){
       for(const o of CONTACT3.nearOwners(p.x,street?y-.22:-.1,p.z,r,1.94))objects.add(o);
       if(!G.floor)for(const o of CITYACT.nearFixtures(p.x,p.z,r,!!G.inBuilding))objects.add(o);
       for(const it of G.items)if(it.floor===G.floor && Math.hypot(it.x/TILE-p.x,it.y/TILE-p.z)<=r+.24)objects.add(it);
-      if(!opts.skipLegacy && (!street||p.x-r<100&&p.z-r<95))for(const o of MAP[G.floor].objs){
+      if(!street||p.x-r<legacyEdge.w&&p.z-r<legacyEdge.h)for(const o of MAP[G.floor].objs){
         // 已装配的家具由实际零件命中，滑行期间原地图格不再代表家具的位置。
         if(!o.breakable||o.broken||o.roomBounds)continue;
         const dx=Math.max(0,o.x-p.x,p.x-o.x-(o.w||1)),dz=Math.max(0,o.y-p.z,p.z-o.y-(o.h||1));
-        if(dx*dx+dz*dz<=r*r)objects.add(o);
+        if(opts.crash?Math.max(dx,dz)<=r:dx*dx+dz*dz<=r*r)objects.add(o);
       }
     }
     return objects;
@@ -103,8 +103,7 @@ function damageContacts(damage,cars,chains){
     let n=0;
     if(street&&opts.blast&&r>=3&&CR3.carriageAt(p.x,p.z))Response3.obstruction({...at,fire:true});
     for(const o of targets(at,r,opts)){
-      if(opts.skipLegacy && (o.family==='room'||!o.family&&!o.__act&&o.breakable))continue;
-      if(!canBreak(o)||opts.facades&&o.family==='curtain')continue;
+      if(!canBreak(o)||opts.crash&&o.family==='room'||opts.facades&&o.family==='curtain')continue;
       let force=opts.amount??99,hit=at;
       if(opts.blast){
         // Loose bodies receive momentum first, then land, break or catch fire.
@@ -146,6 +145,8 @@ function damageContacts(damage,cars,chains){
     }
     if((street||G.inBuilding&&scope===WorldManager.layer())&&opts.facades)n+=CITYBREACH.impact(at,r,fromRat,opts.facades);
     if(opts.blast)n+=gridWalls(at,r,fromRat,opts.blast*4.5,10);
+    // 车辆撞毁仍处理撞击所在格及八邻格。普通楼归外壳，老城墙格沿用相同的空间过滤。
+    else if(opts.crash)n+=gridWalls({...at,x:Math.floor(p.x)+.5,z:Math.floor(p.z)+.5},1.5,fromRat,99,9);
     if(street && opts.guards)n+=CITYIMPACT.guard(p.x,y,p.z,r,fromRat);
     return n;
   }

@@ -4,7 +4,7 @@
 function npcVsCars(n){
   if (n.dead || n.launched || n.floor>0 || !isRoadPoint(n.x,n.y)) return;
   for (const c of G.cars){
-    if (!trafficImpact(c,n)||!NpcSafety.sameLevel(n,{scope:'street',base:c.deckY},1.25))continue;
+    if (!trafficImpact(c,n)||!NpcSafety.sameLevel(n,{scope:'street',base:c.deckY??0},1.25))continue;
     if (!carOverPoint(c, n.x, n.y, 9,n)) continue;
     npcGetHitByCar(n, c);
     return;
@@ -45,8 +45,9 @@ function npcGetHitByCar(n, car){
   burst(n.x, n.y, 6, '#e8dcc0', 180);
   sfx.npcHit();
   if (car) crashCar(car, 'npc');
-  addNoise(30, n.x, n.y);
-  npcMakeCrowd(n.x, n.y, 300, 'hit', 0.95);
+  const at=NpcSafety.location(n);
+  addNoise(30,n.x,n.y,at);
+  npcMakeCrowd(n.x, n.y, 300, 'hit', 0.95,at);
 }
 
 // 路沿只要头或后腿已经进入车道就参与车身检测，尾巴留在人行道上不算。
@@ -82,7 +83,7 @@ function catGetHit(c, car, train=false){
   G.shake = 1.25; G.shakeT = 0.18;
   G.hitStop = 0.05;
   G.flash = Math.max(G.flash, 0.18);
-  if(!train)addNoise(18, c.x, c.y);
+  if(!train)addNoise(18,c.x,c.y,NpcSafety.location(c));
   // 正常行驶的车撞猫后继续行驶。失控车辆仍会撞毁，避免普通碰撞引发整街连爆。
   if (car && (!G.pursuit || car.slipT>0)){
     if (mine) car.ratCrash=true;
@@ -114,6 +115,6 @@ function ownerGetHit(o, car){
   G.shake = 1.6; G.shakeT = 0.24;
   G.hitStop = 0.08;
   G.flash = Math.max(G.flash, 0.28);
-  addNoise(46, o.x, o.y);
+  addNoise(46,o.x,o.y,NpcSafety.location(o));
   if (car) crashCar(car, 'owner');
 }

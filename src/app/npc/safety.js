@@ -7,26 +7,26 @@ const NpcSafety=(()=>{
     hasTraffic=!G.inBuilding&&CL3.hasCrashedCars();
     for(const c of G.cars)if(!c.tow&&!c.towed&&((c.crashed&&!c.exploded)||c.burning||c.onFire))crashed.push(c);
   }
-  function floorAt(x,y,floor){
-    if(G.inBuilding)return CITYGAME.floorBaseY();
-    return floor?FLOOR1_Y:CITYGAME.groundYAt(x,y);
-  }
   function spaceAt(n){
     if(n.rail)return 'metro';
     if(G.inBuilding)return WorldManager.layer();
     return n.floor?'attic':'street';
   }
-  function heightAt(n){
-    return n.deckY??n.deck?.y??floorAt(n.x,n.y,n.floor);
+  // 跨层通路和载具使用角色当前承载面。普通步行沿目的地地形取样。
+  function heightAt(n,x=n.x,y=n.y,floor=n.floor){
+    return n.deckY??n.deck?.y??(G.inBuilding?CITYGAME.floorBaseY():floor?FLOOR1_Y:CITYGAME.groundYAt(x,y));
+  }
+  function location(n){
+    return {scope:spaceAt(n),base:heightAt(n)};
   }
   function fireNear(n,x,y,margin){
     if(!G.fires.length)return false;
-    const space=spaceAt(n),base=x===n.x&&y===n.y?heightAt(n):floorAt(x,y,n.floor);
+    const space=spaceAt(n),base=heightAt(n,x,y);
     return TideFire.near(x,y,base,space,margin);
   }
   function warningSources(n,x,y,profile,visit){
     const floor=n.floor??0;
-    const base=x===n.x&&y===n.y?heightAt(n):floorAt(x,y,floor);
+    const base=heightAt(n,x,y);
     const space=spaceAt(n);
     for(const f of G.fires){
       if(!TideFire.danger(f,space,base))continue;
@@ -58,7 +58,7 @@ const NpcSafety=(()=>{
       if(BuildingDamage.missing(room?.id??OldTownBuildings.home.id,room?.level??1,x/TILE,y/TILE))return false;
     }
     if(RoadCuts.sites.length&&spaceAt(n)==='street'){
-      const base=floorAt(x,y,0);
+      const base=heightAt(n,x,y);
       if(RoadCuts.gap(x/TILE,y/TILE,base)||RoadCuts.craterAt(x/TILE,y/TILE,base))return false;
     }
     if(role==='sidewalk')return npcPassable(x,y,11);
@@ -77,18 +77,18 @@ const NpcSafety=(()=>{
       BuildingDamage.floor(OldTownBuildings.home.id,1)?.removed;
   }
   const safety=npcSafety(TILE,{
-    floorAt,heightAt,spaceAt,clear:safeSurface,alerts,warningSources,passable,
+    heightAt,spaceAt,clear:safeSurface,alerts,warningSources,passable,
     hazards,
     supported:CONTACT3.vehicles.supported
   });
   function unsafeGoal(n,x,y,pad=0){
     if(safety.warning(n,x,y,pad))return true;
-    return !!hazards()&&!safety.safePoint(x,y,floorAt(x,y,n.floor),spaceAt(n));
+    return !!hazards()&&!safety.safePoint(x,y,heightAt(n,x,y),spaceAt(n));
   }
   function avoidCells(n,floor){
     if(!hazards())return null;
     const space=spaceAt(n);
-    return (x,y)=>!safeSurface(x,y,floorAt(x*TILE,y*TILE,floor),space);
+    return (x,y)=>!safeSurface(x,y,heightAt(n,x*TILE,y*TILE,floor),space);
   }
   function sameLevel(n,point,range){
     return sameSurface(point,spaceAt(n),heightAt(n),range);
@@ -102,5 +102,5 @@ const NpcSafety=(()=>{
   function route(n,x,y,floor=n.floor){
     return findPath(n.x,n.y,x,y,floor,true,avoidCells(n,floor))||[];
   }
-  return {...safety,spaceAt,heightAt,begin,burning,passable,unsafeGoal,avoidCells,sameLevel,touchingLevel,localFire,fireNear,route};
+  return {...safety,spaceAt,heightAt,location,begin,burning,passable,unsafeGoal,avoidCells,sameLevel,touchingLevel,localFire,fireNear,route};
 })();

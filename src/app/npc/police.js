@@ -11,7 +11,7 @@ function npcAlertAuthorities(n,x,y){
   if(G.owners && G.owners.length){
     let best=null,bd=320;
     for(const o of G.owners){
-      if(o.dead || o.floor!==n.floor)continue;
+      if(o.dead || !sameWalkLayer(n,o))continue;
       const d=dist(n.x,n.y,o.x,o.y);
       if(d<bd){bd=d;best=o;}
     }
@@ -26,14 +26,14 @@ function npcAlertAuthorities(n,x,y){
   return false;
 }
 // 爆炸震波：附近尚未倒地/抛飞的路人立刻惊慌四散，执勤警察也会被冲击波震慑并呼救增援。
-function npcBlastShock(x,y,floor,R,power){
+function npcBlastShock(x,y,point,R){
   const rad=Math.max(380,(R||120)*2.8);
   let shouted=0;
   if(G.npcs && G.npcs.length)for(const n of G.npcs){
-    if(n.dead || n.launched || n.burning || n.floor!==floor || n.rail || n.airportStaff)continue;
+    if(n.dead || n.launched || n.burning || n.vehicleSeat || n.airportStaff)continue;
     if(n.state==='slip' || n.state==='downed')continue;
     const d=dist(n.x,n.y,x,y);
-    if(d>rad)continue;
+    if(d>rad||!NpcSafety.sameLevel(n,point,1.3))continue;
     if(n.meeting)npcEndMeeting(n);
     n.watchPt=n.watchSource=null;n.cameraman=false;n.mopTarget=null;n.shelter=null;
     if(n.seatMix>0)n.seatMix=Math.min(n.seatMix,.3);
@@ -48,12 +48,12 @@ function npcBlastShock(x,y,floor,R,power){
       TideSpeech.npc(n,txt,'panic');
     }
   }
-  if(!floor){
+  if(point.scope==='street'){
     for(const u of PATROL3.policeList()){
       if(u.dead || u.launched || u.burning || u.onFire)continue;
       if(u.state==='slip' || u.state==='downed' || u.state==='poopBuried' || u.state==='poopFaint')continue;
       const d=dist(u.x,u.y,x,y);
-      if(d>rad)continue;
+      if(d>rad||!NpcSafety.sameLevel(u,point,1.3))continue;
       u.ang=Math.atan2(y-u.y,x-u.x);
       u.recoilUntil=Math.max(u.recoilUntil||0,G.t+.45);
       u.fear=Math.max(u.fear||0,.9);

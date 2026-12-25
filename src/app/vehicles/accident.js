@@ -1,3 +1,8 @@
+// 撞击、听觉、起火与爆炸共享车体落点，不能随玩家换层改变高度。
+function trafficPoint(c,h=.49){
+  const base=c.deckY??0;
+  return {x:c.x/TILE,z:c.y/TILE,base,y:base+h,scope:'street',fromRat:!!c.ratCrash};
+}
 function igniteCar(c, cause, delay){
   if (!c || c.exploded || c.dead) return false;
   const burn = delay ?? (cause === 'boom' ? rnd(0.85, 1.45) : cause === 'fire' ? rnd(2.0, 3.0) : rnd(2.2, 3.2));
@@ -11,8 +16,9 @@ function igniteCar(c, cause, delay){
   c.douseT = 0;
   c.rainProof = Math.random() < 0.62;
   c.extinguished = false;
-  CITYDAMAGE.trafficFx(c, false, true);
-  TideFire.light({x:c.x/TILE, z:c.y/TILE, base:c.deckY||0, scope:'street'}, 18, !!c.ratCrash);
+  const p=trafficPoint(c);
+  CITYDAMAGE.trafficFx(c,p,false);
+  TideFire.light(p,18,p.fromRat);
   Response3.crash(c);
   if (cause !== 'boom') addText(c.x, c.y - 54, '起火了！要炸了！', '#ff9a42', 15);
   return true;
@@ -32,7 +38,7 @@ function tickCrashedCar(body,dt){
     body.burning-=dt;
     if(body.burning<1.1&&!body.warned){
       body.warned=true;
-      WRECK3.scatter({x:body.x/TILE,z:body.y/TILE,base:body.deckY,y:body.deckY+.52,scope:'street'},'fire',12,1.2);
+      WRECK3.scatter(trafficPoint(body,.52),'fire',12,1.2);
     }
   }
   if(body.burning<=0)explodeCar(body);
@@ -44,7 +50,7 @@ function extinguishCar(c){
   c.warned = false;
   c.douseT = 0;
   c.extinguished = true;
-  WRECK3.plume({x:c.x/TILE, z:c.y/TILE, y:(c.deckY||0)+.45, base:c.deckY||0, scope:'street'}, 'dust', 1.25, 1.3);
+  WRECK3.plume(trafficPoint(c,.45), 'dust', 1.25, 1.3);
   addText(c.x, c.y - 40, '火灭了', '#bdeaff', 14);
   return true;
 }
@@ -93,12 +99,14 @@ function crashImpact(c,cause,other,fromRat){
   G.shake = 1.3; G.shakeT = 0.20;
   G.hitStop = 0.06;
   G.flash = Math.max(G.flash, shouldIgnite ? 0.20 : 0.10);
-  addNoise(38, c.x, c.y);
-
   // 撞毁当刻就把身边的东西撞烂；只有起火事故才点火并触发爆炸预警
-  CITYDAMAGE.trafficFx(c,false,shouldIgnite);
-  carSmashAt(c.x, c.y, c, 30);
-  const wx = c.x / TILE, wz = c.y / TILE, wy = c.deckY || 0;
+  const p=trafficPoint(c);
+  addNoise(38,c.x,c.y,p);
+  CITYDAMAGE.trafficFx(c,p,false,shouldIgnite);
+  if(CITYDAMAGE.area(p,30/TILE,fromRat,{crash:true,cars:false,facades:1,guards:p.base>.55})&&p.base<=.55){
+    G.shake=Math.max(G.shake,.9);G.shakeT=.14;
+  }
+  const {x:wx,z:wz,base:wy}=p;
   if (isFuelTruck){
     // 油罐车事故泄漏长条燃油带
     const ang = c.yaw || 0;
@@ -166,52 +174,17 @@ function explodeImpact(c){
   G.shake = 1.9; G.shakeT = 0.30;
   G.hitStop = 0.10;
   G.flash = Math.max(G.flash, 0.38);
-  addNoise(70, c.x, c.y);
-
-  const p=CITYDAMAGE.trafficFx(c,true,true,roll.r*.94);
+  const p=trafficPoint(c);
+  addNoise(70,c.x,c.y,p);
+  CITYDAMAGE.trafficFx(c,p,true,true,roll.r*.94);
   CITYDAMAGE.detonate(p,roll.r,roll.power,c);
-  if(!G.floor && !G.inBuilding && !(c.deckY>.55)){
+  if(WorldManager.layer()===p.scope){
     for(const n of G.npcs){
-      if(n.dead||n.launched||n.floor||n.deckY>.55)continue;
+      if(n.dead||n.launched||!NpcSafety.sameLevel(n,p,1.3))continue;
       const d=dist(c.x,c.y,n.x,n.y);
       if(d>=roll.r*TILE*1.45&&d<600)npcPanic(n,d<340?3:2,true,c);
     }
-    npcMakeCrowd(c.x,c.y,450,'boom',.85);
+    npcMakeCrowd(c.x,c.y,450,'boom',.85,p);
     sfx.scream();
   }
-}
-
-/* 车打滑撞到东西：把周围物件/墙都撞烂一些 */
-function carSmashAt(x,y,car,radius){return Evidence.within(car,smashImpact,x,y,car,radius);}
-function smashImpact(x, y, car, radius){
-  const R = radius || (car ? car.w*0.55 : 26);
-  const fromRat = !!(car?.ratCrash || playerSkid(car));
-  const p={x:x/TILE,z:y/TILE,y:car?.deckY||0,scope:'street'};
-  let hitAny=CITYDAMAGE.area(p,R/TILE,fromRat,{skipLegacy:true,cars:false,facades:1,guards:p.y>.55})>0;
-  if(p.y>.55)return hitAny;
-
-  for (const o of MAP[0].objs){
-    if (o.broken) continue;
-    if (!o.breakable) continue;
-    const ox = o.x*TILE, oy = o.y*TILE, ow = o.w*TILE, oh = o.h*TILE;
-    if (x < ox - R || x > ox + ow + R) continue;
-    if (y < oy - R || y > oy + oh + R) continue;
-    CITYDAMAGE.damage(o, 99, true, fromRat);
-    hitAny = true;
-  }
-
-  // 撞墙
-  const cx = Math.floor(x/TILE), cy = Math.floor(y/TILE);
-  for (let dy=-1; dy<=1; dy++) for (let dx=-1; dx<=1; dx++){
-    if (tileFloorKind(cx+dx, cy+dy) !== '#') continue;
-    if (CITY3D.buildingAt(cx+dx,cy+dy))continue;
-    if (G.floor===0) damageWall(cx+dx, cy+dy, 99, true, fromRat);
-    hitAny = true;
-  }
-
-  if (hitAny && car){
-    car.slipT = Math.min(car.slipT, 0.12);
-    G.shake = Math.max(G.shake, 0.9); G.shakeT = 0.14;
-  }
-  return hitAny;
 }

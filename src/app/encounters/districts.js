@@ -1,8 +1,8 @@
 const DistrictPlay=Encounters.register({
-  gain:.58,foodLimit:90,scatter:70,slip:2.4,push:155,fxLimit:96
+  district:true,gain:.58,foodLimit:90,scatter:70,slip:2.4,push:155,fxLimit:96
 },function register(api){
   'use strict';
-  const {gap,now,tell,sound,available,groundAt,openSpot,isRoad,sync,updateFX}=api;
+  const {gap,now,available,groundAt,openSpot,isRoad,sync,updateFX}=api;
   const P=Math.PI, T=TILE;
   const px=(x,z)=>({x:x*T,y:z*T});
   const allowed=available;
@@ -18,7 +18,7 @@ const DistrictPlay=Encounters.register({
 
   const metro=metroEncounters(api);
   const services={...api,Casebook,EventNPCs,addNoise,npcMakeCrowd,Stains,allowed,
-    districtImpact:encounterImpact(sound,true),registerCommercialHit,stunCat,slowPursuer,
+    registerCommercialHit,
     onOutdoorCinema:p=>Chapter2Arcade.onOutdoorCinema(p),impactCars:CL3.impactCars};
   const {triggerProp}=venueActions(services);
   const {tickProps}=venueMotion({...services,triggerProp});
@@ -40,19 +40,6 @@ const DistrictPlay=Encounters.register({
       commercialChainCount++;
     }
     if(commercialChainCount>=3)Casebook.event('commercialChain',commercialChainCount);
-  }
-  function stunCat(c,dur=3.2,msg){
-    if(!c||c.dead)return;
-    c.stun=Math.max(c.stun||0,dur);
-    c.state='patrol';c.hunt=false;
-    Antics.hit(c,false);
-    if(msg)tell(c,msg,'#a9e8ff',14);
-  }
-  function slowPursuer(u,dur=3.2,msg){
-    if(!u||u.dead)return;
-    u.slipT=Math.max(u.slipT||0,dur);
-    u.cooldown=Math.max(u.cooldown||0,dur+1);
-    if(msg)tell(u,msg,'#ffb699',14);
   }
   function findAnchor(distId,preferredKinds,fits){
     const rx=rat.x/T,rz=rat.y/T;

@@ -1,15 +1,15 @@
 /* =========================================================
    围观 / 拍视频
    ========================================================= */
-function npcMakeCrowd(x, y, radius, cause, chance){
-  chance = chance === undefined ? 0.75 : chance;
+function npcMakeCrowd(x,y,radius,cause,chance=.75,at=WorldManager.playerSurface()){
+  const present=p=>NpcSafety.sameLevel(p,at,1.3);
   let n = 0;
   for (const p of G.npcs){
     if (p.floor!==G.floor||p.rail||p.airportStaff||p.seatMix||p.state==='mop'||p.dead || p.state==='downed' || p.state==='slip' || p.state==='poopBuried' || p.state==='poopFaint' || p.state==='rage' || p.state==='cross') continue;
     if(p.state==='flee' && (p.persona.flee>.6 || p.fear>1.2))continue;
     if (p.burning || p.launched || p.charred) continue;
     if (p.state === 'watch') continue;
-    if (dist(p.x, p.y, x, y) > radius) continue;
+    if(dist(p.x,p.y,x,y)>radius||!present(p))continue;
     if(!lineOfSight(p.x,p.y,x,y))continue;
     // 冷漠的人懒得凑热闹
     if (p.persona.key === 'cold' && Math.random() < 0.7) continue;
@@ -59,7 +59,7 @@ function npcMakeCrowd(x, y, radius, cause, chance){
   }
   if (n >= 2){
     Comedy.emit('crowd',{x,y,count:n});
-    const nowWatching=npcCrowdCount(x,y,240);
+    const nowWatching=npcCrowdCount(x,y,240,present);
     G.crowdPeak = Math.max(G.crowdPeak || 0, nowWatching);
     addText(x, y - 58, n + ' 个人围过来了', '#c8d8ff', 12);
     if (nowWatching >= 3) Assignments.tick('crowd', 1);

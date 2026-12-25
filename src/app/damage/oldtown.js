@@ -1,13 +1,12 @@
 // 旧城物件沿用格子占用、命中闪光和碎片，计价与损毁都从城市入口执行。
-function damageOldObject(o,amount,indirect,fromRat){
+function damageOldObject(o,amount,indirect,fromRat,at){
   o.hp -= amount;
   o.hitFlash = 0.22;
-  if(o.hp>0 && !indirect)TideDynamics.dent({x:o.x+o.w/2,z:o.y+o.h/2,y:(o.floor?FLOOR1_Y:0)+.37},o.kind==='parkedcar'||o.kind==='parkedcar2'?'metal':'wood',o.hp);
+  if(o.hp>0 && !indirect)TideDynamics.dent({...at,y:at.base+.37},o.kind==='parkedcar'||o.kind==='parkedcar2'?'metal':'wood',o.hp);
 
-  const px = (o.x + o.w/2)*TILE;
-  const py = (o.y + o.h/2)*TILE;
+  const px=at.x*TILE,py=at.z*TILE;
   burst(px, py, 6, '#c8b596', 150);
-  addNoise(9, px, py);
+  addNoise(9,px,py,at);
 
   if (o.hp > 0){
     if(indirect)return false;
@@ -23,12 +22,13 @@ function damageOldObject(o,amount,indirect,fromRat){
   const name = o.floor === 1 ? 'attic' : 'ground';
   if (!G.pursuit || wasSolid) unmarkObj(MAP[name].grid, o);
   if(wasSolid)CITYDAMAGE.dirtyFloor(o.floor||0,o.x,o.y,o.x+(o.w||1)-1,o.y+(o.h||1)-1);
-  breakReward(o, px, py, indirect, fromRat);
+  breakReward(o,indirect,fromRat,at);
   return true;
 }
 
-function breakReward(o, px, py, indirect, fromRat){
-  const fee=CITYDAMAGE.charge(o.kind,{x:px/TILE,z:py/TILE},indirect,fromRat);
+function breakReward(o,indirect,fromRat,at){
+  const px=at.x*TILE,py=at.z*TILE;
+  const fee=CITYDAMAGE.charge(o.kind,at,indirect,fromRat);
 
   if (!G.pursuit && !indirect) popText(px, py - 20, '砸烂 ' + fee, '#ffd08a', 22);
   burst(px, py, 16, '#b8a288', 260);
@@ -37,7 +37,7 @@ function breakReward(o, px, py, indirect, fromRat){
   sfx.crashBreak();
   G.shake = Math.max(G.shake, 0.7); G.shakeT = 0.12;
   G.hitStop = 0.03;
-  addNoise(14, px, py);
+  addNoise(14,px,py,at);
 
   // 碎片
   for (let i=0;i<6;i++){

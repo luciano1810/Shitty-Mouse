@@ -39,5 +39,5 @@ function carSlip(c,p,vehicle=c){
   G.shake = Math.max(G.shake, 0.75); G.shakeT = 0.14;
   G.hitStop = 0.03;
   G.flash = Math.max(G.flash, 0.10);
-  addNoise(22, c.x, c.y);
+  addNoise(22,c.x,c.y,{scope:'street',base:c.deckY??0});
 }

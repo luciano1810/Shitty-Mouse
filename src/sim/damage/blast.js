@@ -58,7 +58,7 @@ function blastResponse({policeTargets,disengage,ignite,killEnt,crashCar,sameLeve
         };
         launchImpulse(c,imp);
         c.state = 'launched';
-        c.stun = Math.max(c.stun || 0, 1.6);
+        stunNPC(c,1.6);
         c.deathKind = 'blast';
         out.cats++;
       }

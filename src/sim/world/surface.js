@@ -14,6 +14,12 @@ function sameSurface(point,space,base,range=.86){
   return point.scope===space&&Math.abs(point.base-base)<range;
 }
 
+// 普通地面和桥面即便投影重合也不能互相踩到。车厢、站台和升降设备由轨交核对各自空间。
+function sameWalkLayer(a,b,tolerance=.46){
+  if(a.floor!==b.floor || a.rail || b.rail)return false;
+  return a.deckY==null ? b.deckY==null : b.deckY!=null && Math.abs(a.deckY-b.deckY)<=tolerance;
+}
+
 /* 地块字符 → 契约里的 surface 词表（wood/tile/carpet/grass/asphalt/water） */
 function surfaceAt(x, y, floor){
   const f = (floor === undefined) ? G.floor : floor;

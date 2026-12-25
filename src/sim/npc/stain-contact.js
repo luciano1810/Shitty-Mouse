@@ -1,9 +1,3 @@
-// 普通地面和桥面即便投影重合也不能互相踩到。车厢、站台和升降设备由轨交核对各自空间。
-function sameWalkLayer(a,b,tolerance=.46){
-  if(a.floor!==b.floor || a.rail || b.rail)return false;
-  return a.deckY==null ? b.deckY==null : b.deckY!=null && Math.abs(a.deckY-b.deckY)<=tolerance;
-}
-
 function stainOnLayer(n,p,tolerance){
   return !p.debris && !p.expired && sameWalkLayer(n,p,tolerance);
 }

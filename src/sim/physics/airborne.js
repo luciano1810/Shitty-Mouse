@@ -40,7 +40,7 @@ function landActor(e,dt){
       if (L.t > 1.5 && Math.hypot(L.vx, L.vy) < 26){
         e.launched = null;
         if(e.state==='launched')e.state='downed';
-        e.stun=Math.max(e.stun||0,1.2);
+        stunNPC(e,1.2);
         e.t=0;
         e.downT=1.6;
         if (Math.random() < 0.45){

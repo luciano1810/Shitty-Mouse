@@ -1,6 +1,6 @@
 // 住户按自家边界选目标，街面清洁工按可达范围选目标。工作中持续核对原污迹。
 function cleanable(n,p){
-  return p && p.floor===n.floor && !p.debris && !p.expired && p.deckY==null &&
+  return p && stainOnLayer(n,p) &&
     (G.inBuilding || n.floor!==0 || !isRoadPoint(p.x,p.y)) &&
     NpcSafety.canApproach(n,p.x,p.y);
 }

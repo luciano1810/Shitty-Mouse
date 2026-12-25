@@ -13,6 +13,9 @@ const WorldManager=(()=>{
     if(G.floor)return FLOOR1_Y;
     return rat.siteY??playerGround();
   }
+  function playerSurface(){
+    return {scope:layer(),base:playerBase()};
+  }
   const rooms=new Map();
   let outdoor,currentFloor;
   const arrays = ['npcs','cats','items','owners','cars','foods','poops','fires','debris',
@@ -147,5 +150,5 @@ const WorldManager=(()=>{
       G.inBuilding=savedInBuilding; G.floor=savedFloor; MAP[0]=savedMap0;
     }
   }
-  return {layer,layerHeight,playerBase,reset,update,enter,leave,previewCats,inside:()=>!!outdoor,streetActors,addVehicle,removeVehicle,tickOutdoor};
+  return {layer,layerHeight,playerBase,playerSurface,reset,update,enter,leave,previewCats,inside:()=>!!outdoor,streetActors,addVehicle,removeVehicle,tickOutdoor};
 })();

@@ -2,7 +2,7 @@ const WorldEncounters=Encounters.register({
   gain:.6,foodLimit:95,scatter:65,slip:2.5,push:150,fxLimit:64
 },function register(api){
   'use strict';
-  const {now,sound,gap,tell,available,sync,updateFX,nearbyPeople,nearbyCats,nearbyPursuers}=api;
+  const {now,gap,available,sync,updateFX,nearbyPeople,nearbyCats,nearbyPursuers}=api;
   const T=TILE, P=Math.PI;
   const driveway=()=>NewBayDrive.inDriveway();
   const allowed=()=>!driveway()&&available();
@@ -24,19 +24,7 @@ const WorldEncounters=Encounters.register({
     root=null;
     lastIndoorKey='';
   }
-  function stunCat(c,dur=3.8,msg){
-    if(!c||c.dead)return;
-    c.stun=Math.max(c.stun||0,dur);
-    c.hunt=0;c.alertT=0;
-    if(msg)tell(c,msg,'#8fe8ff',14);
-  }
-  function slowPursuer(u,dur=3.6,msg){
-    if(!u||u.dead)return;
-    u.stun=Math.max(u.stun||0,dur);
-    if(msg)tell(u,msg,'#ffba75',14);
-  }
-  const shared={...api,stunCat,slowPursuer,triggerImpact:encounterImpact(sound)};
-  const content={...shared,...rovingTraffic(shared)};
+  const content={...api,...rovingTraffic(api)};
   const SPECS={},programs={};
   const city=CityEncounters({...content,vehicles:CONTACT3.vehicles,EncounterFleet,Evidence,hitBot,
     impactCars:CL3.impactCars});

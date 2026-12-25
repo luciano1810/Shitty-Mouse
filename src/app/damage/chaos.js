@@ -4,7 +4,7 @@ const CX=(()=>{
   const {deathText,pushKill,advance}=disasterBulletins(()=>performance.now());
   function policeTargets(){
     const out=PATROL3.policeList();
-    if(G.pursuit)for(const u of G.pursuit.units){
+    if(G.pursuit?.map===MAP[G.floor])for(const u of G.pursuit.units){
       if(u.role!=='tank'&&!u.altitude&&!out.includes(u))out.push(u);
     }
     return out;
@@ -85,7 +85,7 @@ const CX=(()=>{
     G.flash = Math.max(G.flash || 0, Math.min(1, 0.24 + power * 0.28));
     G.hitStop = Math.max(G.hitStop || 0, Math.min(0.14, 0.04 + power * 0.06));
     impactShake(1.1 + power * 0.7);
-    addNoise(40 + power * 40, x, y);
+    addNoise(40+power*40,x,y,p);
     ring(x, y, '#ffd9a0', 8, R * 1.6, 0.7);
     burst(x, y, Math.round(18 + 18 * power), '#ffb060', 380);
     const hitCars=hitActors(x,y,floor,R,power,opts,out,p);
@@ -111,7 +111,7 @@ const CX=(()=>{
     }
     if(power>=1.2 || victimCount>=2 || opts.from==='lightning')
       CITY_NEWS.blast(x,y,floor,out,opts.from==='lightning');
-    npcBlastShock(x,y,floor,R,power);
+    npcBlastShock(x,y,p,R);
     AU.emit('blast', { x: x, y: y, power: power, R: R });
     FX3.blast(x,y,base,R,power);
     hud();

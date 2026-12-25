@@ -80,7 +80,7 @@ const TrafficContact=(()=>{
     Evidence.attach(body,root);
     sfx.horn();
     if(car){
-      addNoise(14,body.x,body.y);
+      addNoise(14,body.x,body.y,p);
       G.shake=Math.max(G.shake,.38);G.shakeT=.1;
       if(car.type==='fuelTruck')TideFire.spillFuel(p.x,p.base,p.z,'street',1.65,fromRat);
     }

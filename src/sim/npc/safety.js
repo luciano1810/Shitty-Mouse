@@ -1,7 +1,7 @@
 // 行动前先看脚下和目标，避险时再根据角色的警戒距离选择撤离方向。
 // 地面危险由当前空间查询，职业逻辑只决定任务目标与后续动作。
 function npcSafety(unit,query){
-  const {floorAt,spaceAt,clear,warningSources}=query;
+  const {heightAt,spaceAt,clear,warningSources}=query;
   function safePoint(x,y,base,space){
     return clear(x/unit,y/unit,base,space);
   }
@@ -10,11 +10,11 @@ function npcSafety(unit,query){
     if(!query.hazards())return true;
     const space=spaceAt(n);
     if(origin)return clear(origin.x,origin.z,origin.y,space);
-    return safePoint(n.x,n.y,query.heightAt(n),space);
+    return safePoint(n.x,n.y,heightAt(n),space);
   }
   function canApproach(n,x,y,base,space=spaceAt(n),origin){
     if(!query.hazards())return true;
-    return canStand(n,origin)&&safePoint(x,y,base??floorAt(x,y,n.floor),space);
+    return canStand(n,origin)&&safePoint(x,y,base??heightAt(n,x,y),space);
   }
   function canWorkOn(n,vehicle){
     return canStand(n)&&query.supported(vehicle,clear);
@@ -25,7 +25,7 @@ function npcSafety(unit,query){
   // 碰撞滑移可能把角色推离路线。只撤销主动迈入危险区的一步，避险和受力位移仍能离开。
   function enteringDanger(n,fromX,fromY){
     if(!query.hazards()||canStand(n))return false;
-    return safePoint(fromX,fromY,floorAt(fromX,fromY,n.floor),spaceAt(n));
+    return safePoint(fromX,fromY,heightAt(n,fromX,fromY),spaceAt(n));
   }
   function finishStep(n,fromX,fromY){
     if(!NpcRoster.mobile(n)||!enteringDanger(n,fromX,fromY))return;

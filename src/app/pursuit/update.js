@@ -51,7 +51,7 @@ const PURSUIT=(()=>{
       u.slipT=Math.max(0,u.slipT-dt);
       return true;
     }
-    return slip(u);
+    return !u.altitude && u.role!=='tank' && slip(u);
   }
   function update(dt, walkable){
     const p=G.pursuit;
@@ -111,7 +111,7 @@ const PURSUIT=(()=>{
         continue;
       }
       u.cooldown-=dt;
-      if(!u.altitude && !isTank && checkSlip(u,dt))continue;
+      if(checkSlip(u,dt))continue;
       if(u.duty && PATROL3.recoil(u,dt))continue;
       u.activity=null;
       if(G.inHole||rat.hidden>0)u.attack=null;

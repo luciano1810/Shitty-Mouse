@@ -27,7 +27,7 @@ function tickShelter(n,dt,background){
     // 同在屋檐下躲雨的路人互相吐槽天气
     if ((G._shelterChatAt || 0) <= G.t && dist(n.x, n.y, rat.x, rat.y) < 360){
       for (const o of G.npcs){
-        if (o === n || o.dead || o.state !== 'shelter' || o.floor !== n.floor) continue;
+        if (o === n || o.dead || o.state !== 'shelter' || !sameWalkLayer(n,o)) continue;
         if (dist(n.x, n.y, o.x, o.y) > 95) continue;
         G._shelterChatAt = G.t + 10;
         n.bubble = { txt: pick(['这雨下得太大了，先挤挤！','没带伞真是失策……','等雨小点再走吧。']), life: 2.4, max: 2.4 };

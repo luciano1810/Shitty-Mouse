@@ -178,8 +178,7 @@ function vehicleDamage(chains){
     }
     return out;
   }
-  function trafficFx(c,explode,burning=true,blastR=null){
-    const p={x:c.x/TILE,z:c.y/TILE,base:c.deckY||0,y:(c.deckY||0)+.49,scope:'street',fromRat:!!c.ratCrash};
+  function trafficFx(c,p,explode,burning=true,blastR=null){
     WRECK3.scatter(p,explode?'fire':'glass',explode?35:17,1.58);
     WRECK3.plume(p,explode||burning?'fire':'dust',explode?1.95:burning?1.95:1.35,explode?1.6:burning?.85:1.1);
     if(explode){
@@ -190,7 +189,6 @@ function vehicleDamage(chains){
     }else{
       CL3.markHazard(p.x,p.z,3.8,p.base);
     }
-    return p;
   }
   function update(elapsed,scope){
     for(let i=parkedWrecks.length-1;i>=0;i--){

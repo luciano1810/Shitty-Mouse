@@ -120,7 +120,7 @@ const DamageUtilities=(()=>{
     a.x=(g.x-g.seaX*2.4)*TILE;a.y=(g.z-g.seaZ*2.4)*TILE;
     a.launched=null;
     a.vx=a.vy=0;
-    if(a.def){a.slideT=0;a.stun=Math.max(a.stun,2.2);}
+    if(a.def){a.slideT=0;stunNPC(a,2.2);}
     else{a.state='downed';a.downT=Math.max(a.downT||0,2.2);}
   }
   function geyser(g){

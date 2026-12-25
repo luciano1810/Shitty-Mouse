@@ -106,7 +106,7 @@ const PATROL3=(()=>{
     }
   }
   function offDuty(u,dt){
-    if(!u.altitude && PURSUIT.checkSlip(u,dt)){
+    if(PURSUIT.checkSlip(u,dt)){
       u.waypoint=0;u.direction=1;
       return;
     }

@@ -113,7 +113,7 @@ const Response3=(()=>{
       burst(p.x,p.y,14,'#e8d0a0',260);
       sfx.carSkid();
       G.shake=Math.max(G.shake,.85);G.shakeT=.16;
-      addNoise(28,wp.x*TILE,wp.z*TILE);
+      addNoise(28,wp.x*TILE,wp.z*TILE,{scope:'street',base:j.base});
       WRECK3.scatter({x:wp.x,z:wp.z,base:j.base,y:j.base+.45,scope:'street'},sk.chiliSlip?'fire':'dust',14,1.35);
     });
   }

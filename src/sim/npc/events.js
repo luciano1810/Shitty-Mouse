@@ -62,7 +62,7 @@ function eventBehaviors({passable,speak,npcKickRat}){
         if(cat){
           walkToward(n,cat.x,cat.y,2.8,dt);
           n.activity='explain';n.activityPhase=(t*.9)%1;
-          if(gap(n,cat)<1.8*TILE)cat.stun=Math.max(cat.stun||0,1.2);
+          if(gap(n,cat)<1.8*TILE)stunNPC(cat,1.2);
         }else{
           walkAway(n,ev.x,ev.y,3.2,dt);
         }
@@ -104,7 +104,7 @@ function eventBehaviors({passable,speak,npcKickRat}){
         if(cat&&t-r.disruptAt<5.5){
           walkToward(n,cat.x,cat.y,3.1,dt);
           n.activity='greet';n.activityPhase=(t*1.1)%1;
-          if(gap(n,cat)<1.7*TILE)cat.stun=Math.max(cat.stun||0,1.4);
+          if(gap(n,cat)<1.7*TILE)stunNPC(cat,1.4);
         }else{
           walkAway(n,ev.x,ev.y,2.9,dt);
           n.activity='greet';n.activityPhase=(t*.9)%1;
@@ -158,7 +158,7 @@ function eventBehaviors({passable,speak,npcKickRat}){
         if(cat&&t-r.disruptAt<6.5){
           walkToward(n,cat.x,cat.y,4.0,dt);
           if(gap(n,cat)<1.7*TILE){
-            cat.stun=Math.max(cat.stun||0,1.6);
+            stunNPC(cat,1.6);
             cat.hunt=0;
           }
         }else{
@@ -245,7 +245,7 @@ function eventBehaviors({passable,speak,npcKickRat}){
         const cat=nearestCat(n.x,n.y,14*TILE);
         if(r.tag==='hr'&&cat){
           walkToward(n,cat.x,cat.y,3.3,dt);
-          if(gap(n,cat)<1.7*TILE)cat.stun=Math.max(cat.stun||0,1.5);
+          if(gap(n,cat)<1.7*TILE)stunNPC(cat,1.5);
         }else{
           const px=ev.x+Math.cos(t*3.2+r.phase)*2.2*TILE, py=ev.y+Math.sin(t*3.2+r.phase)*2.2*TILE;
           walkToward(n,px,py,2.6,dt);
@@ -272,7 +272,7 @@ function eventBehaviors({passable,speak,npcKickRat}){
       }else if(r.tag==='giant'){
         walkAway(n,ev.x,ev.y,4.3,dt);
         const cat=nearestCat(n.x,n.y,2.2*TILE);
-        if(cat)cat.stun=Math.max(cat.stun||0,2.5);
+        if(cat)stunNPC(cat,2.5);
       }else if(r.targetNpc&&!r.targetNpc.dead){
         walkToward(n,r.targetNpc.x,r.targetNpc.y,3.9,dt);
       }else{

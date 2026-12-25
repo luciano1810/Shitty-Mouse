@@ -1,3 +1,7 @@
+// 连续受击延长已有的眩晕。固定时长的演出与滑行动画仍由各自的动作负责。
+function stunNPC(n,duration){
+  n.stun=Math.max(n.stun||0,duration);
+}
 // 倒地后由滑行速度接管位移，不能把上一次倒地的速度带到下一次。
 function beginHumanSlip(n,duration,vx=0,vy=0){
   n.state='slip';

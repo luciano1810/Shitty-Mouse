@@ -49,7 +49,7 @@ function pedestrianSocial(query){
       const near=npcNeighbours.get(cell+i+j*4096);
       if(!near)continue;
       for(const o of near){
-        if(o===n || o.floor!==n.floor || !npcAvailable(o))continue;
+        if(o===n || !sameWalkLayer(n,o) || !npcAvailable(o))continue;
         const dx=o.x-n.x,dy=o.y-n.y,d=Math.hypot(dx,dy);
         if(d<48 || d>78 || dx*Math.cos(n.ang)+dy*Math.sin(n.ang)<d*.27)continue;
         const familiar=n.kind===o.kind || n.persona.watch || o.persona.watch ||
@@ -67,7 +67,7 @@ function pedestrianSocial(query){
     if(!o || o.meeting?.partner!==n.seed || o.state!=='walk' || o.dead || o.launched ||
         n.seesRat || o.seesRat || n.fear || o.fear || n.wxType==='storm' || m.t>=m.dur ||
         Math.hypot(o.x-n.x,o.y-n.y)>92 ||
-        (n.rail?!n.canChat || !o.canChat || !query.sameSpace(n,o):!lineOfSight(n.x,n.y,o.x,o.y))){
+        (n.rail?!n.canChat || !o.canChat || !query.sameSpace(n,o):!sameWalkLayer(n,o)||!lineOfSight(n.x,n.y,o.x,o.y))){
       npcEndMeeting(n);return false;
     }
     m.t+=dt;

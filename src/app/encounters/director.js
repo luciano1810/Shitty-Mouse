@@ -29,15 +29,10 @@ const Encounters=(()=>{
     if(owner.part)CITYPARTS.unregisterGroup(owner.part.group);
     owner.mesh?.removeFromParent();
   }
-  function register({gain,foodLimit,scatter,slip,push,fxLimit},registerContent){
+  function register({district=false,gain,foodLimit,scatter,slip,push,fxLimit},registerContent){
     const {sound,dropFood,addFX,updateFX,clear}=StreetScene.effects(()=>content.root(),{gain,foodLimit,scatter,fxLimit});
     let run;
-    function knockPerson(n,src,msg,dur=slip){
-      if(NpcRoster.incapacitated(n))return;
-      const a=Math.atan2(n.y-src.y,n.x-src.x);
-      beginHumanSlip(n,Math.max(n.slipT||0,dur),Math.cos(a)*push,Math.sin(a)*push);
-      if(msg)tell(n,msg,'#ffd582',14);
-    }
+    const reactions=EventNPCs.reactions({district,slip,push},tell);
     function reset(){
       content.clearRoot();
       clear();
@@ -48,7 +43,8 @@ const Encounters=(()=>{
       if(run!==G.pursuit||!content.root())reset();
     }
     const content=registerContent({gap,now,tell,sound,emitNews,available,visible,groundAt,openSpot,streetReady,
-      isRoad,addFX,updateFX,dropFood,nearbyPeople,nearbyCats,nearbyPursuers,knockPerson,sync,prop,remove,ready,
+      isRoad,addFX,updateFX,dropFood,nearbyPeople,nearbyCats,nearbyPursuers,...reactions,sync,prop,remove,ready,
+      triggerImpact:encounterImpact(sound,district),
       emitQuote:(key,at)=>Comedy.emit('quote',{key,at})});
     return {
       ...content.api,reset,

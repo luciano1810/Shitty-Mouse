@@ -1,7 +1,7 @@
 function venueActions(api){
   'use strict';
   const P=Math.PI, TAU2=TAU, T=TILE;
-  const {Casebook, EventNPCs, addFX, addNoise, districtImpact, dropFood, emitNews, emitQuote, gap, knockPerson, nearbyCats, nearbyPeople, nearbyPursuers, now, npcMakeCrowd, onOutdoorCinema, openSpot, registerCommercialHit, slowPursuer, sound, stunCat, tell} = api;
+  const {Casebook, EventNPCs, addFX, addNoise, triggerImpact, dropFood, emitNews, emitQuote, gap, knockPerson, nearbyCats, nearbyPeople, nearbyPursuers, now, npcMakeCrowd, onOutdoorCinema, openSpot, registerCommercialHit, slowPursuer, sound, stunCat, tell} = api;
   function triggerProp(p){
     if(!p||p.part?.broken||p.cool>now())return false;
     const t=now();
@@ -269,7 +269,7 @@ function venueActions(api){
           for(const c of nearbyCats(hx,hy,2.2*T)){stunCat(c,3.6,'顺路送去宠物急诊！');hitTarget=true;}
           for(const u of nearbyPursuers(hx,hy,2.2*T)){slowPursuer(u,3.6,'躺平直达急诊科！');hitTarget=true;}
         }
-        districtImpact(p,p.x+Math.cos(dir)*maxD*T,p.y+Math.sin(dir)*maxD*T,{r:1.9,amount:8,glass:true,crashCars:true,shake:.32,label:'暴走医院推床撞毁'});
+        triggerImpact(p,p.x+Math.cos(dir)*maxD*T,p.y+Math.sin(dir)*maxD*T,{r:1.9,amount:8,glass:true,crashCars:true,shake:.32,label:'暴走医院推床撞毁'});
         emitNews('hospitalBed',spot);
         if(hitTarget)Casebook.event('mirrorTrick');
         return true;
@@ -378,7 +378,7 @@ function venueActions(api){
         addNoise(36,p.x,p.y);
         tell(p,'24 米塔吊 360° 狂甩水泥袋砸毁沿边设施！！','#ffae4c',18);
         burst(p.x,p.y,30,'#e8e4d8',175);
-        districtImpact(p,p.x,p.y,{r:2.6,amount:14,blast:true,crashCars:true,shake:.55,col:'#e8e4d8',scatter:'stone',label:'塔吊水泥袋坠落砸毁'});
+        triggerImpact(p,p.x,p.y,{r:2.6,amount:14,blast:true,crashCars:true,shake:.55,col:'#e8e4d8',scatter:'stone',label:'塔吊水泥袋坠落砸毁'});
         dropFood(p.x+35,p.y+25,'rice');dropFood(p.x-35,p.y-25,'cheese');
         for(let i=0;i<8;i++){
           const hat=encounterPart('飞天安全帽',(box,cyl,sph)=>{sph(0xf5ae29,0,0,0,.2,.14,.2);});
@@ -581,7 +581,7 @@ function venueActions(api){
           for(const c of nearbyCats(hx,hy,2.4*T))stunCat(c,3.8,'被铲进救生艇兜风！');
           for(const u of nearbyPursuers(hx,hy,2.4*T))slowPursuer(u,3.8,'快停船！晕船啦！');
         }
-        districtImpact(p,p.x+Math.cos(dir)*maxD*T,p.y+Math.sin(dir)*maxD*T,{r:2.2,amount:11,crashCars:true,shake:.4,label:'失控救生艇撞毁路产'});
+        triggerImpact(p,p.x+Math.cos(dir)*maxD*T,p.y+Math.sin(dir)*maxD*T,{r:2.2,amount:11,crashCars:true,shake:.4,label:'失控救生艇撞毁路产'});
         emitNews('lifeboatSled',spot);
         Casebook.event('sailNorthTrick');
         return true;

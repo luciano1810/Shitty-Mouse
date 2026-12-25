@@ -117,7 +117,7 @@ const TideDynamics=(()=>{
     impulse(o,Math.cos(a)*speed,cart?.03:drum?.32:o.mass>.6?.89:1.59,
       Math.sin(a)*speed,cart?.04:drum?6.5:5.1);
     AU.emit(o.kind==='bottle'?'clank':'hit',{what:o.kind,x:o.x*TILE,y:o.z*TILE,gain:.44});
-    addNoise(o.mass>.5?9:5,o.x*TILE,o.z*TILE);
+    addNoise(o.mass>.5?9:5,o.x*TILE,o.z*TILE,o);
     G.shake=Math.max(G.shake||0,.13);G.shakeT=.063;
   }
   function scopeMismatch(o){return o.gone||o.scope!==current()||rat.deck||rat.stairway||G.inBuilding?.riding;}

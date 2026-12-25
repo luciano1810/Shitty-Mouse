@@ -28,7 +28,7 @@ const Detonation=(()=>{
     const dist=Math.hypot(rat.x/TILE-p.x,rat.y/TILE-p.z);
     if(dist<26){
       const prox=1-dist/26;
-      sfx.carExplode();addNoise(40,p.x*TILE,p.z*TILE);
+      sfx.carExplode();addNoise(40,p.x*TILE,p.z*TILE,p);
       G.shake=Math.max(G.shake,1.15+.38*prox);G.shakeT=.28;
       G.hitStop=Math.max(G.hitStop||0,(.026+.028*prox)*(large?1.25:1));
       C3.kick((.82+.95*prox)*(large?1.2:1),.34);

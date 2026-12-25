@@ -43,7 +43,7 @@ function prankRides(api){
     const dest=step(b,b.angle+P/3,.61*T),d=gap(a,dest),f=Math.min(1,dt*T*7.5/Math.max(.001,d));
     CONTACT3.move(a,(dest.x-a.x)*f,(dest.y-a.y)*f,11);
     a.ang=b.angle+P*.83;
-    if(a.def?.eye!=null||a.stray!=null)a.stun=Math.max(a.stun||0,.075);
+    if(a.def?.eye!=null||a.stray!=null)stunNPC(a,.075);
     if(a.role){a.attack=null;a.cooldown=Math.max(a.cooldown||0,.4);}
   }
 

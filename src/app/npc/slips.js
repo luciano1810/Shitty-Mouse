@@ -45,7 +45,7 @@ function npcSlipCheck(n, dt, piles=G.poops){
   G.shake = Math.max(G.shake, 0.55); G.shakeT = 0.11;
 
   if(!n.flop?.cup||n.carry!=='coffee')npcDropFood(n,24);
-  if(n.rail)BAYRAIL.witness(n);else npcMakeCrowd(n.x,n.y,230,'slip',.5);
+  if(n.rail)BAYRAIL.witness(n);else npcMakeCrowd(n.x,n.y,230,'slip',.5,NpcSafety.location(n));
   Assignments.tick('npcslip', 1);
 }
 
@@ -80,7 +80,7 @@ function npcTriggerPoopBuried(n, p){
   G.shake=Math.max(G.shake||0,0.65);G.shakeT=0.12;
   sfx.npcSlip();
   Comedy.emit('buried',{x:n.x,y:n.y,actor:n});
-  if(!n.rail)npcMakeCrowd(n.x,n.y,260,'buried',0.9);
+  if(!n.rail)npcMakeCrowd(n.x,n.y,260,'buried',0.9,NpcSafety.location(n));
   const txt=n.headBuried?pick(['喘…喘不过气了！！','眼睛鼻子全埋住了！！','救命啊好臭要晕了！！']):
     pick(['我嘴里进了！！','救命啊我睁不开眼了！！','全糊在脸上了呕——！']);
   n.bubble={txt,life:2.0,max:2.0};
@@ -150,7 +150,7 @@ function npcAvoidPoop(n,dt){
   let parent=null,toParentAng=null;
   if(n.post?.type==='play' && n.post.group!=null){
     for(const o of G.npcs||[]){
-      if(o.post?.type==='parent' && o.post.group===n.post.group && !o.dead && o.floor===n.floor){
+      if(o.post?.type==='parent' && o.post.group===n.post.group && !o.dead && sameWalkLayer(n,o)){
         parent=o;break;
       }
     }
@@ -170,7 +170,7 @@ function npcAvoidPoop(n,dt){
   function scoreAt(tx,ty,a,score){
     if(toParentAng!=null)score+=28*Math.cos(a-toParentAng);
     for(const p of G.poops){
-      if(p===closest || p.floor!==n.floor || p.debris || p.expired || p.rail)continue;
+      if(p===closest || !stainOnLayer(n,p))continue;
       const d2=Math.hypot(tx-p.x,ty-p.y);
       if(d2<95)score-=(95-d2)*1.1;
     }

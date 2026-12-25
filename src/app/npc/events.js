@@ -180,6 +180,31 @@ const EventNPCs=(()=>{
       NpcRoster.join(targetPeople,n);
     }
   }
-  return {spawn,spawnGroup,actors:owner=>byOwner.get(owner)??[],disrupt,clear,clearAll,move,speak:npcSpeak,syncRail,syncVehicle,
+  // 奇遇只给出持续时间、推力和台词。状态更改集中在对应角色系统。
+  function reactions({district,slip,push},tell){
+    function knockPerson(n,src,msg,dur=slip){
+      if(NpcRoster.incapacitated(n))return;
+      const a=Math.atan2(n.y-src.y,n.x-src.x);
+      beginHumanSlip(n,Math.max(n.slipT||0,dur),Math.cos(a)*push,Math.sin(a)*push);
+      if(msg)tell(n,msg,'#ffd582',14);
+    }
+    function stunCat(c,dur,msg){
+      if(c.dead)return;
+      stunNPC(c,dur);
+      c.hunt=false;
+      if(district){
+        c.state='patrol';
+        Antics.hit(c,false);
+      }else c.alert=0;
+      if(msg)tell(c,msg,district?'#a9e8ff':'#8fe8ff',14);
+    }
+    function slowPursuer(u,dur,msg){
+      if(u.dead)return;
+      PursuitRules.delay(u,dur,district?1:0);
+      if(msg)tell(u,msg,district?'#ffb699':'#ffba75',14);
+    }
+    return {knockPerson,stunCat,slowPursuer};
+  }
+  return {reactions,spawn,spawnGroup,actors:owner=>byOwner.get(owner)??[],disrupt,clear,clearAll,move,speak:npcSpeak,syncRail,syncVehicle,
     aiModes:()=>[...Object.keys(roles),'native']};
 })();

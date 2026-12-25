@@ -24,7 +24,7 @@ const CITYDAMAGE=(()=>{
     WRECK3.scatter(p,mat,6,.68);
     TideDynamics.dent(p,mat,hp);
     if(indirect)return;
-    addNoise(8,p.x*TILE,p.z*TILE);
+    addNoise(8,p.x*TILE,p.z*TILE,p);
     addText(p.x*TILE,p.z*TILE-22,'再撞 '+Math.ceil(hp/(G.pursuit?2:1))+' 次','#f2d5ab',13);
     sfx.hitBreak();
     G.shake=Math.max(G.shake,.32);G.shakeT=.08;
@@ -37,7 +37,7 @@ const CITYDAMAGE=(()=>{
     if(!indirect){
       const x=p.x*TILE,y=p.z*TILE;
       if(!G.pursuit)popText(x,y-20,fee,'#ffd08a',21);
-      sfx.crashBreak();addNoise(wall?20:14,x,y);
+      sfx.crashBreak();addNoise(wall?20:14,x,y,p);
       G.shake=Math.max(G.shake,.78);G.shakeT=.14;
       G.hitStop=Math.max(G.hitStop||0,wall?.042:.034);
       C3.kick(wall?.62:.38,.18);
@@ -149,9 +149,9 @@ const CITYDAMAGE=(()=>{
     }
     if(o.family==='curtain'||o.portal!=null&&o.family==='terminal')return TIDE_STRUCTURE.strike(o,amount,indirect,fromRat,at);
     if(!o.family&&!o.__act&&o.breakable&&(o.floor?MAP.attic:MAP.ground).objs.includes(o)){
-      if(!damageOldObject(o,amount,indirect,fromRat))return false;
       const base=o.floor?FLOOR1_Y:0;
       const position={x:o.x+o.w/2,z:o.y+o.h/2,y:base+.33,base,scope:o.floor?'attic':'street'};
+      if(!damageOldObject(o,amount,indirect,fromRat,position))return false;
       finish(o,position,fromRat,indirect);
       return true;
     }

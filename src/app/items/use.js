@@ -29,7 +29,7 @@ function useItem(it){
       affect(c => {
         if (dist(c.x,c.y,it.x,it.y) < 340){
           nFan++;
-          c.stun = Math.max(c.stun, 1.0);
+          stunNPC(c,1.0);
           const a = Math.atan2(c.y-it.y, c.x-it.x) || rnd(0,TAU);
           if(CONTACT3.ready)CONTACT3.move(c,Math.cos(a)*80,Math.sin(a)*80,13);
           else { c.x += Math.cos(a)*80; c.y += Math.sin(a)*80; }
@@ -61,7 +61,7 @@ function useItem(it){
       affect(c => {
         if (dist(c.x,c.y,it.x,it.y) < 300){
           nYarn++;
-          c.stun = Math.max(c.stun, 1.8);
+          stunNPC(c,1.8);
           c.ang = Math.atan2(it.y-c.y, it.x-c.x);
           c.path = [];
         }
@@ -135,7 +135,7 @@ function useItem(it){
       it.cd = 11;
       let nPot = 0;
       affect(c => {
-        if (dist(c.x,c.y,it.x,it.y) < 340){ nPot++; c.stun = Math.max(c.stun, 0.8); }
+        if (dist(c.x,c.y,it.x,it.y) < 340){ nPot++; stunNPC(c,0.8); }
       });
       addNoise(26, it.x, it.y);
       G.shake = 0.9; G.shakeT = 0.12;
@@ -154,7 +154,7 @@ function useItem(it){
       it.cd = 15;
       G.lampBoost = 7;
       affect(c => {
-        if (dist(c.x,c.y,it.x,it.y) < 320){ c.stun = Math.max(c.stun, 1.0); c.path = []; }
+        if (dist(c.x,c.y,it.x,it.y) < 320){ stunNPC(c,1.0); c.path = []; }
       });
       addText(it.x, it.y-30, '灯芯亮了', '#f0d08a', 13);
       ring(it.x, it.y, '#f0d08a', 10, 220, 0.8);

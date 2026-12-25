@@ -56,7 +56,7 @@ const StructuralDamage=(()=>{
       if(region.bay){
         TideDynamics.emit('panel_stone',{...p,y:base+1.85},6,1.46);
         G.shake=Math.max(G.shake,.74);G.shakeT=.22;
-        sfx.crashBreak();addNoise(22,p.x*TILE,p.z*TILE);
+        sfx.crashBreak();addNoise(22,p.x*TILE,p.z*TILE,p);
       }
     }
   }

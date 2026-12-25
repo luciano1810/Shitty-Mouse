@@ -55,7 +55,7 @@ const CollapseMotion=(()=>{
       launchImpulse(e,{vx:Math.cos(a)*260,vy:Math.sin(a)*260,vz:4.6,z:.2,spin:5,rot:0,t:0});
       e.state=e.houseId!==undefined?'downed':'launched';
       if(e.downT!==undefined)e.downT=Math.max(e.downT,2.6);
-      if(e.stun!==undefined)e.stun=Math.max(e.stun,1.8);
+      if(e.stun!==undefined)stunNPC(e,1.8);
     }
   }
   return {heightOf,begin,advance,corridor,shock};

@@ -27,7 +27,7 @@ function catHunt(territory,query){
     /* 着火：炸毛、乱窜、撞墙换方向；烧够时间由 CX 判死并留焦尸 */
     if (c.onFire){
       if (c.state !== 'burn'){ c.state = 'burn'; c.path = []; c.ang = rnd(0, TAU); }
-      c.stun = Math.max(c.stun || 0, 0.2);
+      stunNPC(c,0.2);
       const fsp = 150 + Math.sin((c.burnT || 0) * 18) * 60;
       c.x += Math.cos(c.ang) * fsp * dt;
       c.y += Math.sin(c.ang) * fsp * dt;

@@ -112,7 +112,7 @@ function stainDamage(targets,damage,cars){
         }
         for(const c of G.cats){
           if(c.dead||!NpcSafety.sameLevel(c,pt))continue;
-          if(Math.hypot(c.x-p.x,c.y-p.y)<2.8*TILE){c.stun=Math.max(c.stun||0,1.2);triggered++;}
+          if(Math.hypot(c.x-p.x,c.y-p.y)<2.8*TILE){stunNPC(c,1.2);triggered++;}
         }
         if(triggered>0){
           WRECK3.scatter(pt,'water',10,1.2);

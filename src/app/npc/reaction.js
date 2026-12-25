@@ -126,7 +126,7 @@ function npcStartle(n, power){
   popText(n.x, n.y - 34, '吓到了 ' + fee, '#ffd08a', 18);
   burst(n.x, n.y, 8, '#c8b8a0', 170);
   sfx.startle();
-  addNoise(14, n.x, n.y, n.rail);
+  addNoise(14,n.x,n.y,NpcSafety.location(n));
   Assignments.tick('npcscream', 1);
 
   if ((n.persona.chase || n.persona.key !== 'timid') && n.grudge >= 2){

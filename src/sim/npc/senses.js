@@ -12,12 +12,12 @@ function pursuitSenses(world){
     }
     return m;
   }
-  function noise(x,y,power,kind='sound'){
+  function noise(x,y,power,kind='sound',at=world.playerSurface()){
     if(!G.pursuit||!G.running||!world.started()||G.over||power<=0||!Number.isFinite(x+y)||
-      rat.deck||world.rail()||rat.stairway||G.inBuilding?.riding||
+      world.rail()||rat.stairway||G.inBuilding?.riding||
       world.sewer())return;
     const reach=Math.min(16,1.1+power*.36)*TILE;
-    signals.push({x,y,kind,id:++serial,reach,t:G.t,grid:MAP[G.floor].grid});
+    signals.push({x,y,kind,scope:at.scope,base:at.base,id:++serial,reach,t:G.t,grid:MAP[G.floor].grid});
     if(signals.length>18)signals.shift();
   }
   function steps(sp){
@@ -32,7 +32,7 @@ function pursuitSenses(world){
       if(s.id<=m.heard||G.t-s.t>1.1)break;
       if(s.grid!==m.grid)continue;
       const d=Math.hypot(a.x-s.x,a.y-s.y);
-      if(d>s.reach)continue;
+      if(d>s.reach||!world.sameLevel(a,s,1.3))continue;
       const value=s.reach*(lineOfSight(a.x,a.y,s.x,s.y)?1:.58)-d;
       if(value>score&&value>0){score=value;best=s;}
     }
@@ -57,7 +57,7 @@ function pursuitSenses(world){
   function sniff(c){
     let best=null,margin=0;
     for(const p of G.poops){
-      if(p.floor!==c.floor||p.deckY!=null||!p.fromRat||!p.grip||!p.fresh||p.debris||p.cool?.[c.idx]>G.t)continue;
+      if(!stainOnLayer(c,p)||!p.fromRat||!p.grip||!p.fresh||p.cool?.[c.idx]>G.t)continue;
       const d=Math.hypot(p.x-c.x,p.y-c.y);
       const range=(POO[p.type]?.smell||1)*p.fresh*(3.6+p.runny)*TILE;
       if(range-d>margin&&lineOfSight(c.x,c.y,p.x,p.y)){best=p;margin=range-d;}

@@ -1,4 +1,5 @@
 const Senses=pursuitSenses({
+  playerSurface:WorldManager.playerSurface,sameLevel:(a,s,r)=>NpcSafety.sameLevel(a,s,r),
   started:()=>G3.started,sewer:()=>TideSewer.active(),rail:()=>BAYRAIL.active(),
   capturing:()=>Capture.active(),earlyGrace:()=>TideStory.isEarlyQuestGrace(),
   forbidden:(x,y)=>CITYCATS.forbidden(x,y),chasing:c=>CITYCATS.chasing(c),

@@ -32,7 +32,7 @@ function catSlides(contact,slipCat){
     if(p.trailGroup!=null)c.slideGroups.add(p.trailGroup);
     // 滑倒后的缓冲：屋子越脏，猫越"习惯"脚下，越难连续带倒
     c.slipCd = 1.1 + clamp(G.mess/100,0,1)*1.4;
-    c.stun = Math.max(c.stun, c.slideT*.75+(def.sticky?.88:0));
+    stunNPC(c,c.slideT*.75+(def.sticky?.88:0));
     c.state = 'patrol'; c.path = []; c.pathT = 0;
     return power;
   }

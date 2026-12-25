@@ -29,7 +29,7 @@ function streetParticipants(){
         const crossing=a.state==='cross' && a.crossDir?.committed;
         const vx=a.vx||0,vy=a.vy||0;
         if(!crossing && !isRoadPoint(a.x,a.y) && !isRoadPoint(a.x+vx*.32,a.y+vy*.32))continue;
-        const height=a.deckY ?? (CITY3D.walkHeightAt(a.x/TILE,a.y/TILE) || 0);
+        const height=NpcSafety.heightAt(a);
         list.push({x:a.x,y:a.y,vx,vy,radius,height});
       }
     }
@@ -40,7 +40,7 @@ function streetParticipants(){
       if(u.role==='police'||u.dead||u.launched||u.altitude||u.floor>0)continue;
       const dx=u.x-rx,dy=u.y-ry;
       if(dx*dx+dy*dy>maxD2)continue;
-      const height=u.deckY ?? (CITY3D.walkHeightAt(u.x/TILE,u.y/TILE) || 0);
+      const height=NpcSafety.heightAt(u);
       if(u.role==='tank'){
         const ca=Math.cos(u.ang||0),sa=Math.sin(u.ang||0);
         const vx=u.vx||0,vy=u.vy||0;

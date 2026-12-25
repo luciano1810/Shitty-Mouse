@@ -29,7 +29,7 @@ function stunLocalCats(x,y,range,seconds,except){
   if (eventTransit()) return;
   for (const c of G.cats){
     if (c!==except && !c.dead && c.floor===G.floor && dist(x,y,c.x,c.y)<range*TILE && lineOfSight(x,y,c.x,c.y)){
-      c.stun=Math.max(c.stun,seconds);
+      stunNPC(c,seconds);
     }
   }
   ring(x,y,'#ffc976',5,range*TILE,.38);

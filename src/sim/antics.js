@@ -64,7 +64,7 @@ function actorAntics(api){
     for(const o of CONTACT3.nearOwners(c.x/TILE,0,c.y/TILE,.55,.5)){
       if(o.type!=='glassDoor'||o.broken)continue;
       c.glassAt=G.t;c.slideT=0;c.chaos=0;
-      c.stun=Math.max(c.stun,1.05);c.vx=c.vy=c.slideVX=c.slideVY=0;
+      stunNPC(c,1.05);c.vx=c.vy=c.slideVX=c.slideVY=0;
       c.ang=Math.atan2(o.z-d.inside.y-.5,
         o.x-d.inside.x-.5)+(G.inBuilding?0:Math.PI);
       c.state='patrol';c.path=[];
@@ -115,7 +115,7 @@ function actorAntics(api){
       Evidence.attach(b,c);beginSlide(b,c);
       const fee=Claims.record('catSlips',null,{source:b,at:{x:b.x/TILE,z:b.y/TILE}});
       popText(b.x,b.y-28,'猫撞猫 x'+(n+1)+(fee?' +¥'+fee:''),'#fff2b7',19);
-      c.stun=Math.max(c.stun,1.52);b.stun=1.45;
+      stunNPC(c,1.52);b.stun=1.45;
       b.hissAt=c.hissAt=G.t+.78;b.rival=c;c.rival=b;
       tease(b);sfx.catHit();ring(b.x,b.y,'#fff2b7',3,38,.26);
       return;

@@ -4,7 +4,7 @@ function ratHitNPCs(){
   for (const n of G.npcs || []){
     if (n.dead || n.rail || (n.floor || 0) !== (G.floor || 0)) continue;
     if (n.state === 'slip' || n.state === 'downed' || n.state === 'poopBuried' || n.state === 'poopFaint' || n.launched || n.burning) continue;
-    if (dist(n.x, n.y, rat.x, rat.y) > 23) continue;
+    if(dist(n.x,n.y,rat.x,rat.y)>23||!NpcSafety.sameLevel(n,WorldManager.playerSurface()))continue;
     if(contactWorld.ready && !contactWorld.sight(rat.x,rat.y,n.x,n.y))continue;
     rat.smashCool = 0.4;
     rat.dashT = 0;
@@ -33,7 +33,7 @@ function npcKnockDown(n, ang){
   popText(n.x, n.y - 46, '撞倒了 ' + fee, '#ffd08a', 20);
   G.shake = Math.max(G.shake, 0.4); G.shakeT = 0.09;
   sfx.npcKick();
-  if(n.rail)BAYRAIL.witness(n);else npcMakeCrowd(n.x, n.y, 200, 'bump', 0.35);
+  if(n.rail)BAYRAIL.witness(n);else npcMakeCrowd(n.x, n.y, 200, 'bump', 0.35,NpcSafety.location(n));
 }
 
 /* =========================================================

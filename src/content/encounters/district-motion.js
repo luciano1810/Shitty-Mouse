@@ -1,7 +1,7 @@
 function districtMotion(api){
   'use strict';
   const P=Math.PI, T=TILE;
-  const {allowed, disruptEvent, districtImpact, gap, groundAt, impactCars, nearbyCats, openSpot} = api;
+  const {allowed, disruptEvent, triggerImpact, gap, groundAt, impactCars, nearbyCats, openSpot} = api;
   function perform(ev,m,t,dt){
     // 动态演出
     if(ev.id==='hygiene_award'){
@@ -68,7 +68,7 @@ function districtMotion(api){
         m.drone.rotation.z+=dt*9;
         if(m.drone.position.y<=.28){
           ev.droneCrashed=true;
-          districtImpact(ev,ev.x,ev.y,{r:1.7,amount:8,blast:true,glass:true,shake:.3,label:'送餐无人机坠毁'});
+          triggerImpact(ev,ev.x,ev.y,{r:1.7,amount:8,blast:true,glass:true,shake:.3,label:'送餐无人机坠毁'});
         }
       }
     }else if(ev.id==='school_balloons'&&ev.disrupted&&m.bunch){
@@ -85,7 +85,7 @@ function districtMotion(api){
         if(!openSpot(nx,ny,14)||ev.topLife>=2.4){
           ev.topStopped=true;
           m.top.rotation.z=.72;
-          districtImpact(ev,nx,ny,{r:2.0,amount:10,crashCars:true,shake:.4,scatter:'stone',label:'巨型失控陀螺撞毁设施'});
+          triggerImpact(ev,nx,ny,{r:2.0,amount:10,crashCars:true,shake:.4,scatter:'stone',label:'巨型失控陀螺撞毁设施'});
         }else{
           ev.x=nx;ev.y=ny;m.position.set(ev.x/T,groundAt(ev.x,ev.y),ev.y/T);
         }
@@ -118,7 +118,7 @@ function districtMotion(api){
         if(!openSpot(nx,ny,18)||hitCar||ev.forkLife>=2.0){
           ev.forkCrashed=true;
           m.lift.rotation.set(-.18,0,.38);
-          districtImpact(ev,nx,ny,{r:2.6,amount:14,blast:true,glass:true,crashCars:true,shake:.55,label:'货场失控叉车撞毁'});
+          triggerImpact(ev,nx,ny,{r:2.6,amount:14,blast:true,glass:true,crashCars:true,shake:.55,label:'货场失控叉车撞毁'});
         }else{
           ev.x=nx;ev.y=ny;m.position.set(ev.x/T,groundAt(ev.x,ev.y),ev.y/T);
           m.rotation.y=ev.forkYaw;
@@ -163,7 +163,7 @@ function districtMotion(api){
         const wx=ev.x+Math.sin(m.rotation.y||0)*nz*T,wy=ev.y+Math.cos(m.rotation.y||0)*nz*T;
         if(nz>=4.8||!openSpot(wx,wy,14)){
           ev.matStopped=true;
-          districtImpact(ev,wx,wy,{r:1.7,amount:7,shake:.28,label:'充气床垫弹射撞毁'});
+          triggerImpact(ev,wx,wy,{r:1.7,amount:7,shake:.28,label:'充气床垫弹射撞毁'});
         }else{
           m.mat.position.z=nz;
           m.mat.position.y=.4+Math.abs(Math.sin(t*14))*.45;
@@ -203,7 +203,7 @@ function districtMotion(api){
           ev.botDown=true;
           m.bot.rotation.set(1.38,0,.45);
           m.bot.position.y=.22;
-          districtImpact(ev,ev.x,ev.y,{r:1.9,amount:9,blast:true,glass:true,shake:.35,label:'发布会防摔机器人失控砸毁舞台'});
+          triggerImpact(ev,ev.x,ev.y,{r:1.9,amount:9,blast:true,glass:true,shake:.35,label:'发布会防摔机器人失控砸毁舞台'});
         }else{
           m.bot.rotation.z=Math.sin(t*14)*1.15;
           m.bot.rotation.y+=dt*12;

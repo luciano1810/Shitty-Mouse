@@ -25,7 +25,7 @@ function timedEffects({locked,eventTransit,addNoise,npcDropFood,npcMakeCrowd,npc
     {id:'sticky', group:'trap', label:'糯米吃多了 · 新便便更耐踩', dur:14, grip:2},
     {id:'pepper', group:'gut', label:'辣劲上来 · 连拉间隔减半', dur:10, cooldown:2},
     {id:'snore', group:'cat', label:'集体打盹 · 附近的猫睡着了', dur:4,
-      when:s=>s.cats.length, apply(s){ for (const c of s.cats) c.stun=this.dur; }},
+      when:s=>s.cats.length, apply(s){ for (const c of s.cats) stunNPC(c,this.dur); }},
     {id:'alarm', group:'sound', label:'防盗铃响 · 噪音飙升', dur:6,
       when:s=>s.cats.length && G.noise<55, apply(){ addNoise(46,rat.x,rat.y); }},
     {id:'crumbs', group:'food', label:'纸袋破了 · 路人掉了吃的', dur:6,

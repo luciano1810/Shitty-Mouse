@@ -32,7 +32,7 @@ function startSlide(c, p, dir){
     sfx.chaos();
   }
   Assignments.tick('slip', 1);
-  addNoise(4, p.x, p.y);
+  addNoise(4,p.x,p.y,NpcSafety.location(c));
 }
 
 /* 滑行中的连锁：还在滑，又撞上一坨 */

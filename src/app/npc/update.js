@@ -38,6 +38,7 @@ function updateNPCs(dt,background=false){
   const spreadNow = G.npcSpreadT <= 0;
   if (spreadNow) G.npcSpreadT = 0.22;
 
+  const player=background?null:WorldManager.playerSurface();
   const baseDt = dt;
   G._npcTick = ((G._npcTick || 0) + 1) & 1023;
 
@@ -122,7 +123,7 @@ function updateNPCs(dt,background=false){
       n.alarm=null;
       if(n.post){n.post.returning=true;n.post.retry=0;}
     }
-    const playerD=background || G.floor!==n.floor || G.inHole?Infinity:
+    const playerD=background || G.floor!==n.floor || G.inHole || !NpcSafety.sameLevel(n,player,1.3)?Infinity:
       Math.hypot(n.x-rat.x,n.y-rat.y);
     n.avoidingPoop=false;
     n.avoidingHazard=false;
@@ -135,7 +136,7 @@ function updateNPCs(dt,background=false){
     /* ---- 惊慌传染 ---- */
     if (!background && spreadNow && n.fear > 0.75 && n.persona.spread > 0.5){
       for (const o of G.npcs){
-        if (o===n || o.dead || o.floor!==n.floor || o.state!=='walk' || o.alarm || o.fear>.3 || o.noticeCd>0)continue;
+        if (o===n || o.dead || !sameWalkLayer(n,o) || o.state!=='walk' || o.alarm || o.fear>.3 || o.noticeCd>0)continue;
         if (dist(o.x, o.y, n.x, n.y) > 105 * n.persona.spread) continue;
         if (Math.random() > 0.32) continue;
         if(lineOfSight(n.x,n.y,o.x,o.y))npcWitness(o,n);
@@ -171,7 +172,7 @@ function updateNPCs(dt,background=false){
     for (const n of G.npcs){
       if (n.dead || n.rail || n.stolen > 0 || (n.floor || 0) !== (G.floor || 0)) continue;
       if (!n.carries) continue;
-      if (!(dist(n.x, n.y, rat.x, rat.y) <= 19)) continue;
+      if(dist(n.x,n.y,rat.x,rat.y)>19||!NpcSafety.sameLevel(n,player))continue;
       if (!lineOfSight(rat.x, rat.y, n.x, n.y)) continue;
       n.stolen = 6;
       npcSteal(n);

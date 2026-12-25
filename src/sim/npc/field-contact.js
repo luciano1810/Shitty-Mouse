@@ -35,14 +35,14 @@ function fieldContacts(touches){
         if(Math.hypot(n.x-rat.x,n.y-rat.y)<18*TILE)addText(n.x,n.y-28,'咳咳！全是粉尘！','#f0e6d2',12);
       }
     });
-    visit(G.cats,p,p.r,c=>{c.stun=Math.max(c.stun,.45);});
+    visit(G.cats,p,p.r,c=>{stunNPC(c,.45);});
   }
   function flash(p){
     visit(G.npcs,p,p.r+1.5,(n,dx,dy)=>{
       const a=Math.atan2(dy,dx);
       beginHumanSlip(n,1.5,Math.cos(a)*165,Math.sin(a)*165);
     });
-    visit(G.cats,p,p.r+1.5,c=>{c.stun=Math.max(c.stun,1.6);});
+    visit(G.cats,p,p.r+1.5,c=>{stunNPC(c,1.6);});
   }
   function cement(p,dt){
     const damp=Math.exp(-5.5*dt);
@@ -68,7 +68,7 @@ function fieldContacts(touches){
     visit(G.cats,p,2.8,(c,dx,dy)=>{
       if(c.slideT>0)return;
       beginCatSlide(c,.15,impulse(dx,dy),125);
-      c.stun=Math.max(c.stun,.9);
+      stunNPC(c,.9);
     });
   }
   function shock(p,r){
@@ -78,7 +78,7 @@ function fieldContacts(touches){
       beginHumanSlip(n,1.35,Math.cos(a)*130,Math.sin(a)*130);
       if(Math.hypot(n.x-rat.x,n.y-rat.y)<22*TILE)addText(n.x,n.y-28,'触电了！','#7ee8ff',13);
     });
-    visit(G.cats,p,r,c=>{c.stun=Math.max(c.stun,1.6);});
+    visit(G.cats,p,r,c=>{stunNPC(c,1.6);});
     visit(G.owners,p,r,o=>{
       if(o.state!=='downed'){o.state='downed';o.downT=Math.max(o.downT||0,1.6);}
     });
