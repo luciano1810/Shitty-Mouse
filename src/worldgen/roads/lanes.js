@@ -1,7 +1,6 @@
 // 折线、直街、匝道和接机路共用节点、车道偏移与路口里程。
 const LaneGraph = (() => {
   'use strict';
-  const PI = Math.PI;
   const {clamp, dist2, hashStr, lerp, num, smooth01, wrap} = CityMath;
   /* =========================================================
      4b. 通用折线路网（新城市：roads[].class + points）
@@ -113,11 +112,13 @@ const LaneGraph = (() => {
     }
     return out;
   }
-  function cumLine(pts){
+  function cumLine(pts,closed=false){
     const cum = [0];
     let total = 0;
-    for (let i = 1; i < pts.length; i++){
-      total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+    const segments=closed?pts.length:pts.length-1;
+    for(let i=0;i<segments;i++){
+      const a=pts[i],b=pts[(i+1)%pts.length];
+      total+=Math.hypot(b.x-a.x,b.z-a.z);
       cum.push(total);
     }
     return { cum: cum, total: total };
@@ -128,15 +129,19 @@ const LaneGraph = (() => {
     out = out || {};
     if (n === 0) return out;
     if (n === 1){ out.x = pts[0].x; out.z = pts[0].z; out.dx = 0; out.dz = 1; out.yaw = 0; return out; }
-    const total = cum[n - 1];
-    s = clamp(s, 0, total);
-    let i=0,end=n-1;
+    return sampleLine(pts,cum,clamp(s,0,cum[n-1]),out,false);
+  }
+
+  // 普通道路在折点保留驶入方向，高架取驶出方向。闭环多一个末段，终点是第一个采样点。
+  function sampleLine(pts,cum,s,out,outgoing){
+    let i=0,end=cum.length-1;
     while(i+1<end){
       const middle=(i+end)>>1;
-      if(cum[middle]<s)i=middle;
+      if(outgoing?cum[middle]<=s:cum[middle]<s)i=middle;
       else end=middle;
     }
-    const a = pts[i], b = pts[i + 1];
+    const a=pts[i],b=pts[i+1]??pts[0];
+    if(outgoing)out.seg=i;
     const seg = cum[i + 1] - cum[i] || 1;
     const t = clamp((s - cum[i]) / seg, 0, 1);
     out.x = lerp(a.x, b.x, t);
@@ -637,7 +642,7 @@ const LaneGraph = (() => {
     return out;
   }
   /* =========================================================
-     6. 高架闭环（两条车道 + 端部掉头，全部在 deckY 上）
+     6. 高架车流（环路、地面接线与机场车道）
      ========================================================= */
   // 按车行顺序定位接机路的三个路口。中间路口去程向南、回程向西，
   // 在同一条闭环上经过两次，必须各自保留里程并共享同一个信号节点。
@@ -681,268 +686,44 @@ const LaneGraph = (() => {
   }
 
   function buildHighwayLoops(city, nodes){
-    if(city.highwayRoutes && city.highwayRoutes.length){
-      const bay=city.site?.terminal&&TIDE_INTERCHANGE.berth;
-      const pullIn=bay && Math.min(bay.pullIn,bay.walkU-bay.lane-1.03);
-      let front=null;
-      if(bay){
-        const [x,z]=city.site.world(bay.lane+pullIn,bay.door);
-        front={x,z};
-      }
-      const routes = city.highwayRoutes.map(function(line){
-        // 同一排航站楼门对应两层路缘。沿接客侧车道靠边，进出时逐渐并回循迹线。
-        const curb=line.airport && front;
-        const arrivals=curb && line.sections?.includes('air-arrive') && arrivalsPath(city,line,pullIn,nodes);
-        const pts=arrivals?arrivals.pts:curb?line.points.map(p=>{
-          if(dist2(p.x,p.z,front.x,front.z)>22*22)return p;
-          const [u,v]=city.site.local(p.x,p.z);
-          if(Math.abs(u-bay.lane)>1)return p;
-          const t=clamp((21-Math.abs(v-bay.door))/9,0,1);
-          if(!t)return p;
-          const [x,z]=city.site.world(u+pullIn*t*t*(3-2*t),v);
-          return {...p,x,z};
-        }):line.points;
-        const cum=[0];
-        let total=0,curbS=null,nearest=Infinity;
+    const bay=city.site?.terminal&&TIDE_INTERCHANGE.berth;
+    const pullIn=bay && Math.min(bay.pullIn,bay.walkU-bay.lane-1.03);
+    let front=null;
+    if(bay){
+      const [x,z]=city.site.world(bay.lane+pullIn,bay.door);
+      front={x,z};
+    }
+    return city.highwayRoutes.map(line=>{
+      // 同一排航站楼门对应两层路缘。沿接客侧车道靠边，进出时逐渐并回循迹线。
+      const curb=line.airport && front;
+      const arrivals=curb && line.sections?.includes('air-arrive') && arrivalsPath(city,line,pullIn,nodes);
+      const pts=arrivals?arrivals.pts:curb?line.points.map(p=>{
+        if(dist2(p.x,p.z,front.x,front.z)>22*22)return p;
+        const [u,v]=city.site.local(p.x,p.z);
+        if(Math.abs(u-bay.lane)>1)return p;
+        const t=clamp((21-Math.abs(v-bay.door))/9,0,1);
+        if(!t)return p;
+        const [x,z]=city.site.world(u+pullIn*t*t*(3-2*t),v);
+        return {...p,x,z};
+      }):line.points;
+      const {cum,total}=cumLine(pts,!line.open);
+      let curbS=null;
+      if(curb){
+        let nearest=Infinity;
         for(let i=0;i<pts.length;i++){
-          const a=pts[i],b=pts[(i+1)%pts.length];
-          if(curb){
-            const d=dist2(a.x,a.z,front.x,front.z);
-            if(d<nearest){nearest=d;curbS=total;}
-          }
-          total+=Math.hypot(a.x-b.x,a.z-b.z);
-          cum.push(total);
-        }
-        const gates=arrivals?.gates;
-        if(gates)for(const gate of gates)gate.s=cum[gate.index];
-        const path={pts,cum,total,n:pts.length};
-        return {id:line.id,name:line.name,pts,cum,total,n:pts.length,through:true,path,y:pts[0].y,
-          airport:!!curb,local:!!(line.access && line.access.length),curbS,curb,gates};
-      });
-      // 补齐西侧落地高架（港城高架西段与西港接线/南港高架西段）双向贯通高速引流线，消除老城南侧高架无车空档
-      const hMap = new Map(((city && city.highways) || []).map(h => [h.id, h]));
-      const buildOpenCorridor = (id, name, specs) => {
-        if (!specs.every(s => hMap.has(s[0]))) return null;
-        const nearestIdx = (arr, x, z) => {
-          let bi = 0, bd = 1e9;
-          for (let i = 0; i < arr.length; i++){
-            const d = Math.hypot(arr[i].x - x, arr[i].z - z);
-            if (d < bd){ bd = d; bi = i; }
-          }
-          return bi;
-        };
-        const offPt = (arr, i, off) => {
-          const a = arr[Math.max(0, i - 1)], b = arr[Math.min(arr.length - 1, i + 1)];
-          const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
-          return { x: arr[i].x - (dz / l) * off, z: arr[i].z + (dx / l) * off, y: arr[i].y };
-        };
-        const pts = [];
-        for (let k = 0; k < specs.length; k++){
-          const [hid, dir, sPt, ePt] = specs[k];
-          const h = hMap.get(hid), arr = h.points;
-          const up = k > 0 ? hMap.get(specs[k - 1][0]) : null;
-          const down = k + 1 < specs.length ? hMap.get(specs[k + 1][0]) : null;
-          let first = sPt ? nearestIdx(arr, sPt[0], sPt[1]) : (dir > 0 ? 0 : arr.length - 1);
-          let last = ePt ? nearestIdx(arr, ePt[0], ePt[1]) : (dir > 0 ? arr.length - 1 : 0);
-          if (!h.oneWay){
-            if (up && up.oneWay && sPt){
-              const upDir = specs[k - 1][1];
-              const p0 = up.points[upDir === 1 ? up.points.length - 1 : 0];
-              first = nearestIdx(arr, p0.x, p0.z);
-            }
-            if (down && down.oneWay && ePt){
-              const dnDir = specs[k + 1][1];
-              const p1 = down.points[dnDir === 1 ? 0 : down.points.length - 1];
-              last = nearestIdx(arr, p1.x, p1.z);
-            }
-          }
-          for (let i = first; i >= 0 && i < arr.length; i += dir){
-            const p = offPt(arr, i, h.oneWay ? 0 : dir * (arr[i].w || h.width || 8.6) * 0.347);
-            const q = pts[pts.length - 1];
-            if (!q || Math.hypot(q.x - p.x, q.z - p.z) > 0.35) pts.push(p);
-            if (i === last) break;
-          }
-        }
-        if (pts.length < 4) return null;
-        const cum = [0];
-        let total = 0;
-        for (let i = 0; i < pts.length - 1; i++){
-          total += Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z);
-          cum.push(total);
-        }
-        return { id, name, pts, cum, total, n: pts.length, through: true, open: true,
-          path: { pts, cum, total, n: pts.length }, y: pts[0].y || 0, airport: false, local: true };
-      };
-      const out = routes;
-      const westToPort = buildOpenCorridor('west-to-port', '港城西引线南行', [
-        ['hw-cross', 1, null, [221, 333]],
-        ['market-ws', 1],
-        ['hw-west', -1, [286, 393], [286, 457]],
-        ['port-nw', 1],
-        ['hw-south', 1, [239, 533], null],
-        ['ramp-port', 1]
-      ]);
-      const portToWest = buildOpenCorridor('port-to-west', '西港北行引线', [
-        ['ramp-port', -1],
-        ['hw-south', -1],
-        ['hw-east', -1],
-        ['hw-west', -1, null, [287, 274]],
-        ['market-nw', 1],
-        ['hw-cross', -1, [251, 327], null]
-      ]);
-      if (westToPort) out.push(westToPort);
-      if (portToWest) out.push(portToWest);
-      return out;
-    }
-    const decks = [];
-    const hs = (city && city.highways) || [];
-    for (let i = 0; i < hs.length; i++){
-      const h = hs[i];
-      if (!h || h.kind !== 'deck' || !h.points || h.points.length < 2) continue;
-      const pts = [];
-      for (let k = 0; k < h.points.length; k++){
-        const p = h.points[k];
-        const x = num(p.x, NaN), z = num(p.z, NaN);
-        if (!isFinite(x) || !isFinite(z)) continue;
-        if (pts.length && Math.hypot(pts[pts.length - 1].x - x, pts[pts.length - 1].z - z) < 0.5) continue;
-        pts.push({ x: x, z: z });
-      }
-      if (pts.length < 2) continue;
-      const OFF = 2.35;
-      const loopPts = [];
-      let slowStart = 0, slowEnd = 0;
-
-      /* 正向：沿折线右侧车道 */
-      for (let k = 0; k < pts.length - 1; k++){
-        const a = pts[k], b = pts[k + 1];
-        let dx = b.x - a.x, dz = b.z - a.z;
-        const len = Math.hypot(dx, dz) || 1;
-        dx /= len; dz /= len;
-        const nx = -dz * OFF, nz = dx * OFF;
-        loopPts.push({ x: a.x + nx, z: a.z + nz });
-        loopPts.push({ x: b.x + nx, z: b.z + nz });
-      }
-      /* 末端掉头：从右车道弯到左车道，向终点外鼓 0.7×OFF */
-      {
-        const a = pts[pts.length - 2], b = pts[pts.length - 1];
-        let dx = b.x - a.x, dz = b.z - a.z;
-        const len = Math.hypot(dx, dz) || 1;
-        dx /= len; dz /= len;
-        const nx = -dz * OFF, nz = dx * OFF;
-        const endSlow0 = loopPts.length;
-        for (let k = 1; k <= 7; k++){
-          const ang = PI * k / 8;
-          loopPts.push({
-            x: b.x + nx * Math.cos(ang) + dx * OFF * 0.72 * Math.sin(ang),
-            z: b.z + nz * Math.cos(ang) + dz * OFF * 0.72 * Math.sin(ang)
-          });
-        }
-        slowStart = endSlow0 - 1;
-        slowEnd = loopPts.length;
-      }
-      /* 反向：沿折线左侧车道 */
-      for (let k = pts.length - 2; k >= 0; k--){
-        const a = pts[k + 1], b = pts[k];
-        let dx = b.x - a.x, dz = b.z - a.z;
-        const len = Math.hypot(dx, dz) || 1;
-        dx /= len; dz /= len;
-        const nx = -dz * OFF, nz = dx * OFF;
-        loopPts.push({ x: a.x + nx, z: a.z + nz });
-        loopPts.push({ x: b.x + nx, z: b.z + nz });
-      }
-      /* 起点掉头：回到正向车道 */
-      {
-        const a = pts[0], b = pts[1];
-        let dx = b.x - a.x, dz = b.z - a.z;
-        const len = Math.hypot(dx, dz) || 1;
-        dx /= len; dz /= len;
-        const nx = -dz * OFF, nz = dx * OFF;
-        for (let k = 1; k <= 7; k++){
-          const ang = PI * k / 8;
-          loopPts.push({
-            x: a.x - nx * Math.cos(ang) - dx * OFF * 0.72 * Math.sin(ang),
-            z: a.z - nz * Math.cos(ang) - dz * OFF * 0.72 * Math.sin(ang)
-          });
+          const p=pts[i],d=dist2(p.x,p.z,front.x,front.z);
+          if(d<nearest){nearest=d;curbS=cum[i];}
         }
       }
-      /* 去掉相邻重复点，建累计长度 */
-      const clean = [];
-      for (let k = 0; k < loopPts.length; k++){
-        const p = loopPts[k];
-        const q = clean[clean.length - 1];
-        if (q && Math.hypot(p.x - q.x, p.z - q.z) < 0.05) continue;
-        clean.push(p);
-      }
-      const first = clean[0], last = clean[clean.length - 1];
-      if (Math.hypot(first.x - last.x, first.z - last.z) < 0.15) clean.pop();
-
-      const cum = [0];
-      let total = 0;
-      for (let k = 0; k < clean.length; k++){
-        const a = clean[k], b = clean[(k + 1) % clean.length];
-        total += Math.hypot(b.x - a.x, b.z - a.z);
-        cum.push(total);
-      }
-      const loop = {
-        pts: clean, cum: cum, total: total, n: clean.length,
-        y: num(h.deckY, 6),
-        id: h.id, name: h.name || h.id,
-        slowStart: slowStart, slowEnd: slowEnd
-      };
-      loop.path = { pts: clean, cum: cum, total: total, n: clean.length };
-      decks.push(loop);
-    }
-    return decks;
+      const gates=arrivals?.gates;
+      if(gates)for(const gate of gates)gate.s=cum[gate.index];
+      return {id:line.id,name:line.name,pts,cum,total,open:!!line.open,
+        airport:!!curb,local:!!(line.open||line.access?.length),curbS,curb,gates};
+    });
   }
-
-  function highwayAt(loop, s, out){
-    if (loop.open){
-      s = clamp(s, 0, loop.total);
-      let i = 0, hi = loop.n - 1;
-      while (hi > i + 1){
-        const mid = (i + hi) >> 1;
-        if (loop.cum[mid] <= s) i = mid; else hi = mid;
-      }
-      const a = loop.pts[i], b = loop.pts[Math.min(i + 1, loop.n - 1)];
-      const segLen = loop.cum[i + 1] - loop.cum[i] || 1;
-      const t = clamp((s - loop.cum[i]) / segLen, 0, 1);
-      out = out || {};
-      out.x = lerp(a.x, b.x, t);
-      out.z = lerp(a.z, b.z, t);
-      if (a.y != null && b.y != null) out.y = lerp(a.y, b.y, t);
-      else if (a.y != null) out.y = a.y;
-      else if (b.y != null) out.y = b.y;
-      else out.y = 0;
-      let dx = b.x - a.x, dz = b.z - a.z;
-      const l = Math.hypot(dx, dz) || 1;
-      out.dx = dx / l; out.dz = dz / l;
-      out.yaw = Math.atan2(out.dx, out.dz);
-      out.seg = i;
-      return out;
-    }
-    s = wrap(s, loop.total);
-    let i = 0;
-    let hi=loop.n;
-    while(hi>i+1){
-      const mid=(i+hi)>>1;
-      if(loop.cum[mid]<=s)i=mid;else hi=mid;
-    }
-    const a = loop.pts[i], b = loop.pts[(i + 1) % loop.n];
-    const segLen = loop.cum[i + 1] - loop.cum[i] || 1;
-    const t = clamp((s - loop.cum[i]) / segLen, 0, 1);
-    out = out || {};
-    out.x = lerp(a.x, b.x, t);
-    out.z = lerp(a.z, b.z, t);
-    if (a.y != null && b.y != null) out.y = lerp(a.y, b.y, t);
-    else if (a.y != null) out.y = a.y;
-    else if (b.y != null) out.y = b.y;
-    else out.y = 0;
-    let dx = b.x - a.x, dz = b.z - a.z;
-    const l = Math.hypot(dx, dz) || 1;
-    out.dx = dx / l; out.dz = dz / l;
-    out.yaw = Math.atan2(out.dx, out.dz);
-    out.seg = i;
-    return out;
+  function highwayAt(loop,s,out={}){
+    const d=loop.open?clamp(s,0,loop.total):wrap(s,loop.total);
+    return sampleLine(loop.pts,loop.cum,d,out,true);
   }
 
   return {ROAD_CLASS_INFO, buildHighwayLoops, buildPolyNetwork, buildWalkPaths, highwayAt, laneOf, lanePos, polyAt, projectOnLine};

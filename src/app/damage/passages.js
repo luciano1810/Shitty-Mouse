@@ -10,10 +10,29 @@ const DamagedPassages=(()=>{
   function update(){
     if(!changes.size||G.t<next||G.inBuilding)return;
     for(const [floor,rects] of changes){
-      if(rects)expandFree(floor,rects);
-      else refreshFree(floor);
+      const slab=floor?BuildingDamage.floor(OldTownBuildings.home.id,1):null;
+      refreshFree(floor,rects,slab);
     }
     changes.clear();next=G.t+1.25;
   }
-  return {dirtyFloor,update,reset(){changes.clear();next=0;}};
+  // 道路逐个登记桥脚，铁路和站厅登记承重柱中心。只撤回本次打开的格子。
+  function releasePiers(feet,radius=0){
+    const saved=[],grid=MAP.ground.grid;
+    const margin=Math.floor(radius);
+    for(const p of feet){
+      const gx=Math.floor(p.x),gz=Math.floor(p.z);
+      for(let z=gz-margin;z<=gz+margin;z++){
+        const row=grid[z];
+        for(let x=gx-margin;x<=gx+margin;x++){
+          if(row?.[x]!=='V'||radius&&Math.hypot(x+.5-p.x,z+.5-p.z)>=radius)continue;
+          saved.push([row,x]);row[x]='c';
+          dirtyFloor(0,x,z);
+        }
+      }
+    }
+    return ()=>{
+      for(const [row,x] of saved)if(row[x]==='c')row[x]='V';
+    };
+  }
+  return {dirtyFloor,releasePiers,update,reset(){changes.clear();next=0;}};
 })();

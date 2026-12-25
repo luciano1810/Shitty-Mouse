@@ -401,22 +401,23 @@ function highwayAlignments({region, east, south, roads, addPath, bridges, projec
   /* 贯通车流按主线和匝道的实际里程拼接。正反向在南港和东埠各走自己的
      外侧车道和转向匝道，不在一座桥或单段高架的端头掉头。 */
   var highwayRoutes=[];
-  function throughRoute(id,parts){
+  function throughRoute(id,parts,{name='环湾高速',open=false}={}){
     var line=[];
     parts.forEach(function(spec,k){
       var h=hById[spec[0]],dir=spec[1],pts=h.points;
       // Cloverleaf radii stay in metres when the map grows. Snap through
       // lanes to the real ends of their ramps instead of scaling a tangent.
       var prev=parts[(k+parts.length-1)%parts.length],next=parts[(k+1)%parts.length];
-      var upstream=hById[prev[0]],downstream=hById[next[0]];
+      const upstream=open&&k===0?null:hById[prev[0]];
+      const downstream=open&&k===parts.length-1?null:hById[next[0]];
       var first=spec[2]?nearestIndex(pts,east(spec[2][0]),south(spec[2][1])):dir>0?0:pts.length-1;
       var last=spec[3]?nearestIndex(pts,east(spec[3][0]),south(spec[3][1])):dir>0?pts.length-1:0;
-      if(region&&!h.oneWay){
-        if(upstream.oneWay && spec[2]){
+      if(!h.oneWay){
+        if(upstream?.oneWay && (open || region&&spec[2])){
           var p0=upstream.points[prev[1]===1?upstream.points.length-1:0];
           first=nearestIndex(pts,p0.x,p0.z);
         }
-        if(downstream.oneWay && spec[3]){
+        if(downstream?.oneWay && (open || region&&spec[3])){
           var p1=downstream.points[next[1]===1?0:downstream.points.length-1];
           last=nearestIndex(pts,p1.x,p1.z);
         }
@@ -427,7 +428,7 @@ function highwayAlignments({region, east, south, roads, addPath, bridges, projec
         if(i===last) break;
       }
     });
-    highwayRoutes.push({id:id,name:'环湾高速',points:line,sections:parts.map(function(p){return p[0];})});
+    highwayRoutes.push({id,name,open,points:line,sections:parts.map(p=>p[0])});
   }
   var islandSpine=[sailSpan,sailHighway,straitSpan,capeHighway,capeSpan];
   throughRoute('bay-clockwise',[
@@ -494,6 +495,13 @@ function highwayAlignments({region, east, south, roads, addPath, bridges, projec
   })();
 
   if(region)TIDE_INTERCHANGE.connect(highwayRoutes,airportPaths,nearestIndex);
+  // 西侧引线从一个坡脚驶向另一个坡脚，在地面路网交接。匝道端点与闭环用相同的测量线。
+  throughRoute('west-to-port',[
+    ['hw-cross',1],['market-ws',1],['hw-west',-1],['port-nw',1],['hw-south',1],['ramp-port',1]
+  ],{name:'港城西引线南行',open:true});
+  throughRoute('port-to-west',[
+    ['ramp-port',-1],['hw-south',-1],['hw-east',-1],['hw-west',-1],['market-nw',1],['hw-cross',-1]
+  ],{name:'西港北行引线',open:true});
   return {highways, interchanges, southDeck, approaches, sailSpan, capeSpan, offsetAt, nearestIndex,
     highwayRoutes, islandSpine};
 }

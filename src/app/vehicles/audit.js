@@ -86,7 +86,7 @@ function cityTrafficAudit(read,VERSION){
       speedN[cc] = (speedN[cc] || 0) + 1;
       if (c.highway){
         out.deck.cars++;
-        const dy = c.deckY != null ? c.deckY : (c.loop ? c.loop.y : c.y);
+        const dy = c.deckY ?? c.y;
         const dev = Math.abs(c.y - dy);
         if (dev > out.deck.maxDeviation) out.deck.maxDeviation = dev;
         if (c.y < out.deck.minY) out.deck.minY = c.y;
@@ -184,7 +184,7 @@ function cityTrafficAudit(read,VERSION){
     const S=read();
     const out = {
       stats: stats(),
-      highways: S ? S.highways.map(function(h){ return { id: h.id, total: +h.total.toFixed(1), points: h.n, cars: h._n || 0 }; }) : [],
+      highways: S ? S.highways.map(function(h){ return { id: h.id, total: +h.total.toFixed(1), points: h.pts.length, cars: h._n || 0 }; }) : [],
       player: S && S.playerRef ? { x: +S.playerRef.x.toFixed(2), z: +S.playerRef.z.toFixed(2) } : null,
       anchors: S ? S.sites.anchors.map(function(a){ return { id: a.id, type: a.type, post: a.postType, identity: a.identity, x: +a.x.toFixed(1), z: +a.z.toFixed(1), yaw: +(a.yaw || 0).toFixed(2), filler: a.fillerId, district: a.district, bench: !!a.bench }; }) : [],
       busStops: S ? S.sites.busStops.map(function(s){ return { id: s.id, x: +s.x.toFixed(1), z: +s.z.toFixed(1), yaw: +s.yaw.toFixed(2), district: s.district, arrival: +(s.arrival||0).toFixed(2) }; }) : [],
@@ -208,7 +208,7 @@ function cityTrafficAudit(read,VERSION){
           const ln = laneOf(c.edge, c.dir);
           nd = Math.min(c.s || 0, ln.total - (c.s || 0));
         }
-        out.carAll.push({ id: c.id, x: +c.x.toFixed(2), y: +c.y.toFixed(2), z: +c.z.toFixed(2), deckY: c.deckY != null ? +c.deckY.toFixed(2) : (c.loop ? +c.loop.y.toFixed(2) : null), yaw: +c.yaw.toFixed(3), speed: +(c.speed || 0).toFixed(2), cruise: +(c.cruise || 0).toFixed(2), mode: c.mode || '', type: c.type, color: c.colorHex || 0, dkind: c.dkind || '', zone: c.edge ? c.edge._zone : (c.zone || null), lineId: c.edge ? c.edge.roadId : (c.lineId || null), homeDistrict: c.homeDistrict || null, cls: c.cls || '', nodeDist: +nd.toFixed(1), highway: !!c.highway, deck: c.loop ? c.loop.id : null, active: !!c.active, busHold: +(c.busHold || 0).toFixed(2) });
+        out.carAll.push({ id: c.id, x: +c.x.toFixed(2), y: +c.y.toFixed(2), z: +c.z.toFixed(2), deckY: c.deckY != null ? +c.deckY.toFixed(2) : null, yaw: +c.yaw.toFixed(3), speed: +(c.speed || 0).toFixed(2), cruise: +(c.cruise || 0).toFixed(2), mode: c.mode || '', type: c.type, color: c.colorHex || 0, dkind: c.dkind || '', zone: c.edge ? c.edge._zone : (c.zone || null), lineId: c.edge ? c.edge.roadId : (c.lineId || null), homeDistrict: c.homeDistrict || null, cls: c.cls || '', nodeDist: +nd.toFixed(1), highway: !!c.highway, deck: c.loop ? c.loop.id : null, active: !!c.active, busHold: +(c.busHold || 0).toFixed(2) });
       }
       out.carDists.sort(function(a, b){ return a - b; });
       const liveNpcs = WorldManager.streetActors().npcs;

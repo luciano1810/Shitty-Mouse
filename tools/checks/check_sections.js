@@ -101,6 +101,7 @@
   OldFixtures.update(.1);
   assert.ok(relative().elements.every((v,i)=>Math.abs(v-center.elements[i])<.0001),'刚体运动中货架和所有商品共享一次变换');
   const home=OldTownBuildings.home;
+  const upstairsBefore=MAP.attic.free.slice();
   const px=home.x0+7.5,pz=home.z0+5.5;
   const covered=(x,z)=>W3.slabs.some(s=>Math.abs(x-s.x)<s.hw&&Math.abs(z-s.z)<s.hd);
   assert.ok(covered(px,pz)&&Number.isFinite(W3.ceilingAt(px,pz,0)));
@@ -125,6 +126,13 @@
   CITYDAMAGE.addFloorBreach(home.id,1,fx,fz,1.5,false,true);
   assert.ok(BuildingDamage.missing(home.id,1,fx,fz),'阁楼楼板单独受损');
   assert.ok(Number.isFinite(W3.ceilingAt(fx,fz,1)),'炸穿阁楼地面不连带拆掉屋顶');
+  for(const full of [false,true]){
+    if(full)CITYDAMAGE.dirtyFloor(1);
+    after(1.3);
+    DamagedPassages.update();
+    assert.ok(MAP.attic.free.length&&MAP.attic.free.every(p=>!old.structure.floors[1].lost(p.x,p.y)),
+      '破坏后仍有落点，局部和全层更新都避开缺口');
+  }
   for(const kind of ['residence','supermarket','mall']){
     const lot=OldTownBuildings.buildings.find(b=>b.kind===kind);
     assert.ok(damageWall(lot.x0+1,lot.z0,9,false,true)&&damageWall(lot.x0,lot.z0+1,9,false,true));
@@ -135,6 +143,7 @@
   gameOver('cat');
   step(['again',false]);
   assert.ok(covered(px,pz)&&MAP.ground.grid[home.z0][home.x0+1]==='#'&&!BuildingDamage.states.has(home.id));
+  assert.deepEqual(MAP.attic.free,upstairsBefore,'新一局恢复阁楼原有可达格和顺序');
 
   function breakWing(b,corner){
     const zone=CITYBREACH.bearingStatus(b).zones.find(q=>q.id===corner);

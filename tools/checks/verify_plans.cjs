@@ -806,7 +806,11 @@ city.marina={joins:quays,clearances,exchange};
 city.trafficLoops=[];
 for(const route of c.highwayRoutes){
   let gap=0,grade=0;
-  for(let i=0;i<route.points.length;i++){
+  const segments=route.open?route.points.length-1:route.points.length;
+  if(route.open){
+    check(route.points[0].y<.1 && route.points.at(-1).y<.1,'street ramp height',route.id);
+  }
+  for(let i=0;i<segments;i++){
     const a=route.points[i],b=route.points[(i+1)%route.points.length],d=Math.hypot(a.x-b.x,a.z-b.z);
     gap=Math.max(gap,d);
     grade=Math.max(grade,Math.abs((a.y??0)-(b.y??0))/Math.max(.01,d));

@@ -31,6 +31,8 @@ const STREET_SPACE=(()=>{
   return {east,south,market,clearway,inMarket,reservedLot};
 })();
 
+const refreshFree=cityReachability(STREET_SPACE.clearway);
+
 function blankGrid(){
   const g = [];
   for (let y=0;y<ROWS;y++) g.push(new Array(COLS).fill('#'));
@@ -131,7 +133,7 @@ function buildGround(){
 
   MAP.ground.grid = g;
   MAP.ground.objs = prepareDurability(CITY_OBJS);
-  makeFree('ground');
+  refreshFree(0);
 }
 
 /* 单个街区的内容 */
@@ -244,127 +246,5 @@ function buildAttic(){
   OldTownBuildings.stamp(blankGrid(),OldTownBuildings.home,1);
   MAP.attic.grid = ATTIC_GRID.slice();
   MAP.attic.objs = prepareDurability(ATTIC_OBJS);
-  makeFree('attic');
-}
-
-/* =========================================================
-   可达格
-   ========================================================= */
-/* 可达格。BFS 每 1.25 秒会在受损后重算一次，整张 1920×1024 网格要扫两遍：
-   一次查可达，一次查街道净空。净空只取决于城市静态规划（机场、港区、站口、
-   步道），所以按格缓存；栈与 visited 复用，遍历顺序保持原来的后进先出，
-   MAP.free 的内容与顺序和原来逐项一致。 */
-const FREE_BLOCK_CODE=new Uint8Array(128);
-for(const ch of BLOCK)if(ch.charCodeAt(0)<128)FREE_BLOCK_CODE[ch.charCodeAt(0)]=1;
-const FREE_CELLS=COLS*ROWS;
-let freeSeenMap={ground:new Uint8Array(FREE_CELLS),attic:new Uint8Array(FREE_CELLS)};
-let freeStack=new Int32Array(1<<20),freeClear=null,freeProps=new Set();
-let freeCellObj=null,freeObjPool=[];
-function makeFree(name){
-  const g = MAP[name].grid;
-  const seed = name === 'ground'
-    ? [HOUSE.dx + 18, HOUSE.dy + 12]
-    : [HOUSE.dx + 18, HOUSE.dy + 11];
-  let freeSeen = freeSeenMap[name];
-  if(!freeSeen||freeSeen.length!==FREE_CELLS)freeSeen=freeSeenMap[name]=new Uint8Array(FREE_CELLS);
-  else freeSeen.fill(0);
-  let sp=0;
-  freeStack[sp++]=seed[1]*COLS + seed[0];
-  const out = [];
-  const outdoor=name==='ground';
-  const props=freeProps;
-  props.clear();
-  if(outdoor){
-    for(const o of CITY_OBJS){
-      if(o.solid || o.broken || o.floor || o.kind==='parkingline')continue;
-      for(let j=o.y;j<o.y+o.h;j++)for(let i=o.x;i<o.x+o.w;i++)props.add(j*COLS+i);
-    }
-    if(!freeClear||freeClear.length!==FREE_CELLS)freeClear=new Uint8Array(FREE_CELLS);
-  }
-  while (sp>0){
-    const cur = freeStack[--sp];
-    const y = (cur / COLS) | 0, x = cur - y * COLS;
-    if (x<1||y<1||x>COLS-2||y>ROWS-2) continue;
-    if (freeSeen[cur]) continue;
-    const ch = g[y][x];
-    if (ch && (ch.charCodeAt(0)<128 ? FREE_BLOCK_CODE[ch.charCodeAt(0)] : BLOCK.has(ch))) continue;
-    freeSeen[cur] = 1;
-    let take = !outdoor;
-    if(outdoor && !props.has(cur)){
-      // 1 = 街道净空（原 clearway 为真），2 = 可作落点。净空只取决于静态城市规划。
-      let v=freeClear[cur];
-      if(v===0){v=STREET_SPACE.clearway(x,y)?1:2;freeClear[cur]=v;}
-      take = v!==1;
-    }
-    if(take){
-      // 同一格复用同一个 {x,y} 对象，避免每次重算分配十万个短命对象。
-      let oi=freeCellObj?freeCellObj[cur]:0;
-      if(oi){out.push(freeObjPool[oi-1]);}
-      else{
-        if(!freeCellObj)freeCellObj=new Int32Array(FREE_CELLS);
-        const o={x,y};freeObjPool.push(o);freeCellObj[cur]=freeObjPool.length;out.push(o);
-      }
-    }
-    if(sp+4>freeStack.length){const bigger=new Int32Array(freeStack.length*2);bigger.set(freeStack);freeStack=bigger;}
-    freeStack[sp++]=cur+1;freeStack[sp++]=cur-1;freeStack[sp++]=cur+COLS;freeStack[sp++]=cur-COLS;
-  }
-  MAP[name].free = out;
-}
-
-function expandFree(floor, rects){
-  const name = floor === 1 ? 'attic' : 'ground';
-  const freeSeen = freeSeenMap[name];
-  const out = MAP[name]?.free;
-  const g = MAP[name]?.grid;
-  if(!freeSeen||!out||!g||!rects||!rects.length){makeFree(name);return;}
-  const outdoor=name==='ground';
-  if(outdoor && (!freeClear||freeClear.length!==FREE_CELLS))freeClear=new Uint8Array(FREE_CELLS);
-  let sp=0;
-  for(let ri=0;ri<rects.length;ri++){
-    const [x0,y0,x1,y1]=rects[ri];
-    const ax=Math.max(1,x0|0),ay=Math.max(1,y0|0),bx=Math.min(COLS-2,x1|0),by=Math.min(ROWS-2,y1|0);
-    for(let y=ay;y<=by;y++){
-      const row=y*COLS;
-      for(let x=ax;x<=bx;x++){
-        const cur=row+x;
-        if(freeSeen[cur])continue;
-        if(freeSeen[cur-1]||freeSeen[cur+1]||freeSeen[cur-COLS]||freeSeen[cur+COLS]){
-          freeStack[sp++]=cur;
-        }
-      }
-    }
-  }
-  while(sp>0){
-    const cur=freeStack[--sp];
-    const y=(cur/COLS)|0,x=cur-y*COLS;
-    if(x<1||y<1||x>COLS-2||y>ROWS-2)continue;
-    if(freeSeen[cur])continue;
-    const ch=g[y][x];
-    if(ch&&(ch.charCodeAt(0)<128?FREE_BLOCK_CODE[ch.charCodeAt(0)]:BLOCK.has(ch)))continue;
-    freeSeen[cur]=1;
-    if(!outdoor&&BuildingDamage.missing(OldTownBuildings.home.id,1,x,y))continue;
-    let take=!outdoor;
-    if(outdoor){
-      let v=freeClear[cur];
-      if(v===0){v=STREET_SPACE.clearway(x,y)?1:2;freeClear[cur]=v;}
-      take=v!==1;
-    }
-    if(take){
-      let oi=freeCellObj?freeCellObj[cur]:0;
-      if(oi){out.push(freeObjPool[oi-1]);}
-      else{
-        if(!freeCellObj)freeCellObj=new Int32Array(FREE_CELLS);
-        const o={x,y};freeObjPool.push(o);freeCellObj[cur]=freeObjPool.length;out.push(o);
-      }
-    }
-    if(sp+4>freeStack.length){const bigger=new Int32Array(freeStack.length*2);bigger.set(freeStack);freeStack=bigger;}
-    if(!freeSeen[cur+1])freeStack[sp++]=cur+1;
-    if(!freeSeen[cur-1])freeStack[sp++]=cur-1;
-    if(!freeSeen[cur+COLS])freeStack[sp++]=cur+COLS;
-    if(!freeSeen[cur-COLS])freeStack[sp++]=cur-COLS;
-  }
-}
-
-function refreshFree(floor){
-  makeFree(floor === 1 ? 'attic' : 'ground');
+  refreshFree(1);
 }

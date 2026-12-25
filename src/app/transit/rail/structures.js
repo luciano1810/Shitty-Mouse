@@ -133,26 +133,14 @@ function railStructures(data,{hideItem,hideTrackRange,gapAt,breakTrack,blast,bra
 
   function collapsePier(rail,support){
     const p=rail.at(support.s,support.offset||0);
-    const saved=[];
-    const grid=MAP.ground.grid;
-    if(grid){
-      const gx=Math.floor(p.x),gz=Math.floor(p.z);
-      for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){
-        const row=grid[gz+dz];
-        if(row?.[gx+dx]==='V'&&Math.hypot(gx+dx+.5-p.x,gz+dz+.5-p.z)<1.6){
-          saved.push([row,gx+dx,'V']);row[gx+dx]='c';
-        }
-      }
-    }
+    const restore=DamagedPassages.releasePiers([p],1.6);
     const fromRat=!!(Evidence.active);
     const footAt={x:p.x,y:Math.min(2.4,p.y*.42),z:p.z,base:0,scope:'street'};
     WRECK3.scatter(footAt,'stone',34,1.68);
     WRECK3.plume(footAt,'dust',2.6,2.55);
     TideDynamics.emit('collapse',{x:p.x,y:Math.min(5.5,p.y*.72),z:p.z,base:0,scope:'street'},22,4.5);
     collapseSpan(rail,support.s,8.1,{fromRat});
-    return ()=>{
-      for(const [row,gx,ch] of saved)if(row[gx]==='c')row[gx]=ch;
-    };
+    return restore;
   }
 
   function addStationRuin(p,yaw,w,d){

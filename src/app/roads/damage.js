@@ -42,12 +42,7 @@ const RoadDamage=(()=>{
     return s;
   }
   function collapsePier(h,pier){
-    const saved=[];
-    const grid=MAP.ground.grid;
-    for(const f of pier.feet||[]){
-      const gx=Math.floor(f.x),gz=Math.floor(f.z),row=grid[gz];
-      if(row?.[gx]==='V'){saved.push([row,gx,'V']);row[gx]='c';}
-    }
+    const restore=DamagedPassages.releasePiers(pier.feet);
     const fromRat=!!Evidence.active;
     const deck=CITYDECK.below(pier.x,pier.z,(pier.y||6)+1.6);
     const y=deck?.y??pier.y??6;
@@ -65,9 +60,7 @@ const RoadDamage=(()=>{
       CITY_NEWS.breaking((h?.name||'城市高架')+'桥墩损毁，高架桥面坍塌！',
         '高架道路中断，过往车辆请立即绕行',{topic:'broken',where:h?.name||'城市高架'});
     }
-    return ()=>{
-      for(const [row,gx,ch] of saved)if(row[gx]==='c')row[gx]=ch;
-    };
+    return restore;
   }
   function blast(p,r,power){
     if(p.scope!=='street'||r<1.6||power<.65||!R3.scene)return;

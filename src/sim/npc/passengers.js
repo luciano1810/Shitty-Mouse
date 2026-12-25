@@ -440,6 +440,10 @@ function railPassengers(queries){
       samplePoint.yaw=b.bearing;
       return samplePoint;
     }
+    function leaveStation(p,exitD){
+      p.d=exitD;p.gone=true;p.visible=false;p.pace=0;p.walk=0;
+      if(p.bailout)p.bailoutWait=16;
+    }
     function visitAmenity(v,dt,fast=false){
       const {p,path,bench,homeYaw,awayYaw}=v,n=p.actor;
       if(n.railFall)return;
@@ -479,15 +483,8 @@ function railPassengers(queries){
       let yaw=q.yaw+(p.outward?0:pi);
       if(p.wait || p.sit)yaw=p.outward?homeYaw:awayYaw;
       else if(!fast)yaw=angle(yaw,p.outward?awayYaw:homeYaw,smooth(1-(left-step)/.53));
-      if(p.leaving && left<=.05){
-        p.d=end;p.gone=true;p.visible=false;p.pace=0;p.walk=0;
-        return;
-      }
+      if(!stopped&&p.leaving&&(left<=.05||step>=left))return leaveStation(p,end);
       if(step && step>=left){
-        if(p.leaving){
-          p.d=end;p.gone=true;p.visible=false;p.pace=0;p.walk=0;
-          return;
-        }
         p.d=p.outward?end:0;
         p.wait=p.outward?4+p.id%6:18+p.id%11;
         // 仅在前方确实无屎时才折返，防止在短路径上反复往屎堆来回折返
@@ -499,11 +496,24 @@ function railPassengers(queries){
       locate(p,q.x,q.y,q.z,yaw,dt?step/dt:0,dt,fast);
       if(!fast)track(p);
     }
+    function walkToHall(f,p,exitD,dt,fast){
+      const stopped=!NpcRoster.mobile(p.actor);
+      const diff=exitD-p.d,distLeft=Math.abs(diff),dir=Math.sign(diff)||1;
+      const speed=stopped?0:Math.min(p.pace+dt*3.2,Math.max(p.pace-dt*4.5,Math.min(p.speed*1.2,Math.sqrt(5*distLeft))));
+      const step=Math.min(distLeft,speed*dt);
+      p.d+=dir*step;p.st=stationAt(f,p.d);
+      if(!stopped&&distLeft-step<.45)return leaveStation(p,exitD);
+      const q=sample(p,f.path);
+      p.stage='walking';p.threshold=0;
+      if(p.d>1.08)p.departing=null;
+      const yaw=dir>0?q.yaw:q.yaw+pi;
+      locate(p,q.x,q.y,q.z,yaw,dt>0?step/dt:p.pace,dt,fast);
+      if(!fast)track(p);
+    }
     function walk(f,dt,fast=false){
       const path=f.path;
-      const halted=lineHalted(f.st,f.side);
-      if(halted){
-        const exitD=f.hallD ?? f.length*.5;
+      const exitD=f.hallD ?? f.length*.5;
+      if(lineHalted(f.st,f.side)){
         for(const p of f.list){
           if(p.gone || p.actor.railFall)continue;
           if(!p.leaving){
@@ -512,21 +522,7 @@ function railPassengers(queries){
               p.actor.bubble={txt:'本线停运了，白等了……',life:2.6,max:2.6};
             }
           }
-          const stopped=!NpcRoster.mobile(p.actor);
-          const diff=exitD-p.d,distLeft=Math.abs(diff),dir=Math.sign(diff)||1;
-          const speed=stopped?0:Math.min(p.pace+dt*3.2,Math.max(p.pace-dt*4.5,Math.min(p.speed*1.2,Math.sqrt(5*distLeft))));
-          const step=Math.min(distLeft,speed*dt);
-          p.d+=dir*step;p.st=stationAt(f,p.d);
-          if(distLeft-step<.45){
-            p.d=exitD;p.gone=true;p.visible=false;p.pace=0;p.walk=0;
-            continue;
-          }
-          const q=sample(p,path);
-          p.stage='walking';p.threshold=0;
-          if(p.d>1.08)p.departing=null;
-          const yaw=dir>0?q.yaw:q.yaw+pi;
-          locate(p,q.x,q.y,q.z,yaw,dt>0?step/dt:p.pace,dt,fast);
-          if(!fast)track(p);
+          walkToHall(f,p,exitD,dt,fast);
         }
         return;
       }
@@ -535,32 +531,18 @@ function railPassengers(queries){
       for(let si=1;si<f.list.length;si++){if(f.list[si].d>f.list[si-1].d){needSort=true;break;}}
       if(needSort)f.list.sort((a,b)=>b.d-a.d);
       let ahead=f.length+.78;
-      const exitD=f.hallD ?? f.length*.5;
       for(const p of f.list){
+        if(p.actor.railFall){ahead=p.d;continue;}
         if(p.bailout){
           if(p.gone){
             p.bailoutWait=(p.bailoutWait||0)-dt;
             if(p.bailoutWait<=0){p.bailout=false;p.gone=false;p.d=exitD;p.refused=false;}
             continue;
           }
-          const stopped=!NpcRoster.mobile(p.actor);
-          const diff=exitD-p.d,distLeft=Math.abs(diff),dir=Math.sign(diff)||1;
-          const speed=stopped?0:Math.min(p.pace+dt*3.2,Math.max(p.pace-dt*4.5,Math.min(p.speed*1.2,Math.sqrt(5*distLeft))));
-          const step=Math.min(distLeft,speed*dt);
-          p.d+=dir*step;p.st=stationAt(f,p.d);
-          if(distLeft-step<.45){
-            p.d=exitD;p.gone=true;p.visible=false;p.pace=0;p.walk=0;p.bailoutWait=16;
-            continue;
-          }
-          const q=sample(p,path);
-          p.stage='walking';p.threshold=0;
-          const yaw=dir>0?q.yaw:q.yaw+pi;
-          locate(p,q.x,q.y,q.z,yaw,dt>0?step/dt:p.pace,dt,fast);
-          if(!fast)track(p);
+          walkToHall(f,p,exitD,dt,fast);
           continue;
         }
         if(p.gone || p.leaving){p.gone=false;p.leaving=false;}
-        if(p.actor.railFall){ahead=p.d;continue;}
         const left=Math.max(0,ahead-.78-p.d);
         if(fast && left<.001 && p.placed && p.stage==='waiting' && !p.refused && !(p.switchMix>0)){
           ahead=p.d;p.pace=0;p.walk=0;p.idleTime+=dt;

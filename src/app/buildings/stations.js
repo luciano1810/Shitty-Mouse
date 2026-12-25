@@ -112,19 +112,7 @@ function stationFailures({session,cabins,pendingPiers,stationRestores,stopMoving
 
   function onStationBearingBroken(stationId,o,p,support=null){
     const st=levels.get(stationId);
-    const saved=[];
-    if(support && p){
-      const grid=MAP.ground.grid;
-      if(grid){
-        const gx=Math.floor(p.x),gz=Math.floor(p.z);
-        for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){
-          const row=grid[gz+dz];
-          if(row?.[gx+dx]==='V'&&Math.hypot(gx+dx+.5-p.x,gz+dz+.5-p.z)<1.6){
-            saved.push([row,gx+dx,'V']);row[gx+dx]='c';
-          }
-        }
-      }
-    }
+    const restore=support&&p?DamagedPassages.releasePiers([p],1.6):null;
     if(st){
       st._brokenBearings??=new Set();
       st._brokenBearings.add(o);
@@ -137,7 +125,7 @@ function stationFailures({session,cabins,pendingPiers,stationRestores,stopMoving
       }
     }
     return ()=>{
-      for(const [row,gx,ch] of saved)if(row[gx]==='c')row[gx]=ch;
+      restore?.();
       st?._brokenBearings?.delete(o);
     };
   }

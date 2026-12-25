@@ -482,9 +482,8 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
       for (let k = 0; k < 10; k++){
         const s = wrap(baseS + k * 28, loop.total);
         const p = highwayAt(loop, s, _pA);
-        const y = loop.through ? p.y : loop.y;
         if (dist(p.x, p.z, player.x, player.z) < 20) continue;
-        if (!highwaySpace(car, p, y)) continue;
+        if (!highwaySpace(car, p)) continue;
         return placeHighwayCar(car, loop, s);
       }
     }
@@ -494,11 +493,10 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
     for (let k = 0; k < 28; k++){
       const s = (loop.open && k < 6) ? (k * 16) : (S.rng() * maxS);
       const p = highwayAt(loop, s, _pA);
-      const y = loop.through ? p.y : loop.y;
       const d = dist(p.x, p.z, player.x, player.z);
       if (d < TRAFFIC_MIN_SPAWN_DIST) continue;
-      if (!S.viewValid ? d < TRAFFIC_MIN_SPAWN_DIST + 42 : inView(p.x, p.z, TRAFFIC_SPAWN_VIEW_PAD + .5, y + 1.4)) continue;
-      if (!highwaySpace(car, p, y)) continue;
+      if (!S.viewValid ? d < TRAFFIC_MIN_SPAWN_DIST + 42 : inView(p.x, p.z, TRAFFIC_SPAWN_VIEW_PAD + .5, p.y + 1.4)) continue;
+      if (!highwaySpace(car, p)) continue;
       const toward = (player.x - p.x) * p.dx + (player.z - p.z) * p.dz;
       const sc = d - toward * 0.45;
       if (sc < bestScore){ bestScore = sc; bestS = s; }
@@ -700,12 +698,9 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
     car.s = s;
     car.x = p.x;
     car.z = p.z;
-    car.y = loop.through ? p.y : loop.y;
-    car.deckY = loop.through && p.y != null ? p.y : loop.y;
-    if (loop.through){
-      const next = loop.pts[(p.seg + 1) % loop.n], cur = loop.pts[p.seg];
-      car.slope = Math.atan2((next.y || 0) - (cur.y || 0), Math.hypot(next.x - cur.x, next.z - cur.z));
-    }
+    car.y = car.deckY = p.y;
+    const next=loop.pts[(p.seg+1)%loop.pts.length],cur=loop.pts[p.seg];
+    car.slope=Math.atan2((next.y||0)-(cur.y||0),Math.hypot(next.x-cur.x,next.z-cur.z));
     car.yaw = p.yaw;
     car.yawRate = 0;
     car.steer = 0;
@@ -729,8 +724,8 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
     recordCar(p.x,p.z,S.playerRef||p,car.y);
     return true;
   }
-  function highwaySpace(car,p,y){
-    return !S.cars.some(c=>c!==car && c.active && Math.abs(c.y-y)<1.9 &&
+  function highwaySpace(car,p){
+    return !S.cars.some(c=>c!==car && c.active && Math.abs(c.y-p.y)<1.9 &&
       dist2(c.x,c.z,p.x,p.z)<90 && Math.abs((c.x-p.x)*p.dz-(c.z-p.z)*p.dx)<2.05);
   }
   for (let i = 0; i < STREET_CARS; i++){

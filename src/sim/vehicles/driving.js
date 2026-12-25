@@ -62,6 +62,31 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
       car.stuckT = (car.stuckT || 0) + dt;
     }
   }
+  const TURN_STEPS=8, turnSample={x:0,z:0};
+  function turnPoint(conn,u,out){
+    const m = 1 - u, m2 = m * m, u2 = u * u;
+    const b0 = m2 * m, b1 = 3 * m2 * u, b2 = 3 * m * u2, b3 = u2 * u;
+    out.x = b0 * conn.x0 + b1 * conn.x1 + b2 * conn.x2 + b3 * conn.x3;
+    out.z = b0 * conn.z0 + b1 * conn.z1 + b2 * conn.z2 + b3 * conn.z3;
+  }
+  // 掉头、路口转弯和匝道汇入共用切线与弧长表。表跟随车辆，只有下一次转弯才会改写。
+  function turnCurve(car,start,end,lead,tail){
+    const conn=car._conn??={lut:new Float32Array(TURN_STEPS+1)};
+    conn.x0=start.x;conn.z0=start.z;
+    conn.x1=start.x+start.dx*lead;conn.z1=start.z+start.dz*lead;
+    conn.x2=end.x-end.dx*tail;conn.z2=end.z-end.dz*tail;
+    conn.x3=end.x;conn.z3=end.z;
+    conn.y0=start.y;conn.y1=end.y;
+    let px=start.x,pz=start.z,total=0;
+    for(let i=1;i<=TURN_STEPS;i++){
+      turnPoint(conn,i/TURN_STEPS,turnSample);
+      total+=Math.hypot(turnSample.x-px,turnSample.z-pz);
+      conn.lut[i]=total;
+      px=turnSample.x;pz=turnSample.z;
+    }
+    conn.total=total;
+    return conn;
+  }
   function makeMidEdgeUturn(car, maxForward = 3.6){
     const edge = car.edge, dir = car.dir;
     const fromLane = laneOf(edge, dir);
@@ -71,35 +96,14 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
     const p3 = polyAt(toLane.pts, toLane.cum, oppS, _pB);
     const chord = dist(p0.x, p0.z, p3.x, p3.z);
     const h = clamp(Math.min(chord * 1.15, maxForward), 1.0, 3.6);
-    const x1 = p0.x + p0.dx * h, z1 = p0.z + p0.dz * h;
-    const x2 = p3.x - p3.dx * h, z2 = p3.z - p3.dz * h;
-    const lut = car._turnLut || (car._turnLut = new Float32Array(9));
-    lut[0] = 0;
-    let px = p0.x, pz = p0.z, total = 0;
-    for (let i = 1; i <= 8; i++){
-      const u = i * 0.125, m = 1 - u, m2 = m * m, u2 = u * u;
-      const b0 = m2 * m, b1 = 3 * m2 * u, b2 = 3 * m * u2, b3 = u2 * u;
-      const nx = b0 * p0.x + b1 * x1 + b2 * x2 + b3 * p3.x;
-      const nz = b0 * p0.z + b1 * z1 + b2 * z2 + b3 * p3.z;
-      total += Math.hypot(nx - px, nz - pz);
-      lut[i] = total;
-      px = nx; pz = nz;
-    }
-    const conn = car._conn || (car._conn = {});
-    conn.x0 = p0.x; conn.z0 = p0.z;
-    conn.x1 = x1; conn.z1 = z1;
-    conn.x2 = x2; conn.z2 = z2;
-    conn.x3 = p3.x; conn.z3 = p3.z;
-    conn.lut = lut; conn.total = Math.max(0.5, total);
+    const conn=turnCurve(car,p0,p3,h,h),total=conn.total;
+    conn.total=Math.max(.5,total);
     conn.toEdge = edge; conn.toDir = -dir;
     conn.trimOut = oppS;
-    conn.y0 = p0.y; conn.y1 = p3.y;
     conn.turn = 'U';
     conn.maxSpeed = clamp(Math.min(Math.sqrt(total * 2.0), 1.25 * total / PI), 1.5, 3.6);
     releaseNode(car);
     car.mode = 'turn';
-    car.fromY = edgeY(edge);
-    car.toY = edgeY(edge);
     car.conn = conn;
     car.connS = 0;
     car.next = null;
@@ -274,14 +278,12 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
     const lut = conn.lut;
     const clamped = clamp(s, 0, conn.total);
     let idx = 0;
-    while (idx < 7 && lut[idx + 1] < clamped) idx++;
+    while (idx+1 < TURN_STEPS && lut[idx + 1] < clamped) idx++;
     const segLen = lut[idx + 1] - lut[idx];
     const frac = segLen > 1e-5 ? (clamped - lut[idx]) / segLen : 0;
-    const u = (idx + frac) * 0.125;
-    const m = 1 - u, m2 = m * m, u2 = u * u;
-    const b0 = m2 * m, b1 = 3 * m2 * u, b2 = 3 * m * u2, b3 = u2 * u;
-    out.x = b0 * conn.x0 + b1 * conn.x1 + b2 * conn.x2 + b3 * conn.x3;
-    out.z = b0 * conn.z0 + b1 * conn.z1 + b2 * conn.z2 + b3 * conn.z3;
+    const u=(idx+frac)/TURN_STEPS;
+    turnPoint(conn,u,out);
+    const m=1-u,m2=m*m,u2=u*u;
     const dx = 3 * m2 * (conn.x1 - conn.x0) + 6 * m * u * (conn.x2 - conn.x1) + 3 * u2 * (conn.x3 - conn.x2);
     const dz = 3 * m2 * (conn.z1 - conn.z0) + 6 * m * u * (conn.z2 - conn.z1) + 3 * u2 * (conn.z3 - conn.z2);
     const l = Math.hypot(dx, dz) || 1;
@@ -335,20 +337,7 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
         h0 = h; h3 = h;
       }
     }
-    const x1 = p0.x + p0.dx * h0, z1 = p0.z + p0.dz * h0;
-    const x2 = p3.x - p3.dx * h3, z2 = p3.z - p3.dz * h3;
-    const lut = car._turnLut || (car._turnLut = new Float32Array(9));
-    lut[0] = 0;
-    let px = p0.x, pz = p0.z, total = 0;
-    for (let i = 1; i <= 8; i++){
-      const u = i * 0.125, m = 1 - u, m2 = m * m, u2 = u * u;
-      const b0 = m2 * m, b1 = 3 * m2 * u, b2 = 3 * m * u2, b3 = u2 * u;
-      const nx = b0 * p0.x + b1 * x1 + b2 * x2 + b3 * p3.x;
-      const nz = b0 * p0.z + b1 * z1 + b2 * z2 + b3 * p3.z;
-      total += Math.hypot(nx - px, nz - pz);
-      lut[i] = total;
-      px = nx; pz = nz;
-    }
+    const conn=turnCurve(car,p0,p3,h0,h3),total=conn.total;
     if (total < 0.18){
       car.edge = next.edge;
       car.dir = next.dir;
@@ -358,15 +347,8 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
       car.next = null;
       return;
     }
-    const conn = car._conn || (car._conn = {});
-    conn.x0 = p0.x; conn.z0 = p0.z;
-    conn.x1 = x1; conn.z1 = z1;
-    conn.x2 = x2; conn.z2 = z2;
-    conn.x3 = p3.x; conn.z3 = p3.z;
-    conn.lut = lut; conn.total = total;
     conn.toEdge = next.edge; conn.toDir = next.dir;
     conn.trimOut = trimOut;
-    conn.y0 = p0.y; conn.y1 = p3.y;
     conn.turn = next.turn;
     const turnAngle = next.turn === 'U' ? PI : Math.abs(angleDiff(p0.yaw, p3.yaw));
     // 按弯道弧长与真实最大角速度（~1.25 rad/s）限速，窄街急弯柔和慢过、宽路大弯顺畅通过
@@ -375,8 +357,6 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
       (next.turn === 'U' ? clamp(Math.min(Math.sqrt(total * 2.1), maxByOmega), 1.4, 4.0) :
         clamp(Math.min(Math.sqrt(total * 3.4), maxByOmega), 1.6, Math.min(car.cruise * 0.80, 7.6)));
     car.mode = 'turn';
-    car.fromY = edgeY(edge);
-    car.toY = edgeY(next.edge);
     car.conn = conn;
     car.connS = 0;
     car.s = Math.max(0, fromLane.total - trimIn);
@@ -426,8 +406,7 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
         const p = evalBezierTurn(conn, car.connS, _pA);
         car.x = p.x; car.z = p.z;
         const frac = clamp(car.connS / conn.total, 0, 1);
-        const yy = (conn.y0 != null && conn.y1 != null) ? lerp(conn.y0, conn.y1, frac) : lerp(car.fromY || 0, car.toY || 0, frac);
-        car.y = STREET_Y + yy;
+        car.y = STREET_Y + lerp(conn.y0,conn.y1,frac);
         // C1 解析切线严格无滞后，避免出弯斜角扫刮对向等待车
         car.yaw = frac > 0.12 ? p.yaw : angleLerp(car.yaw, p.yaw, Math.min(1, dt * 36));
         car.speed = speed;
@@ -678,8 +657,6 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
       }
       if (!junctionBlocked){
         car.next = null;
-        car.fromY = edgeY(edge);
-        car.toY = edgeY(n.edge);
         makeConnectorPoly(car, n);
         if (car.mode === 'turn'){
           updateSteerAndRoll(car, prevYaw, dt, near);
@@ -815,35 +792,14 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
     }
     // 用 C1 三次贝塞尔曲线从下匝道当前位姿平滑拐入目标街面车道，无跳变无瞬移
     const h = clamp(chord * 0.45, 0.8, 4.2);
-    const x1 = cx + fx * h, z1 = cz + fz * h;
-    const x2 = pick.tp.x - pick.tp.dx * h, z2 = pick.tp.z - pick.tp.dz * h;
-    const lut = car._turnLut || (car._turnLut = new Float32Array(9));
-    lut[0] = 0;
-    let px = cx, pz = cz, total = 0;
-    for (let i = 1; i <= 8; i++){
-      const u = i * 0.125, m = 1 - u, m2 = m * m, u2 = u * u;
-      const b0 = m2 * m, b1 = 3 * m2 * u, b2 = 3 * m * u2, b3 = u2 * u;
-      const nx = b0 * cx + b1 * x1 + b2 * x2 + b3 * pick.tp.x;
-      const nz = b0 * cz + b1 * z1 + b2 * z2 + b3 * pick.tp.z;
-      total += Math.hypot(nx - px, nz - pz);
-      lut[i] = total;
-      px = nx; pz = nz;
-    }
-    const conn = car._conn || (car._conn = {});
-    conn.x0 = cx; conn.z0 = cz;
-    conn.x1 = x1; conn.z1 = z1;
-    conn.x2 = x2; conn.z2 = z2;
-    conn.x3 = pick.tp.x; conn.z3 = pick.tp.z;
-    conn.lut = lut; conn.total = Math.max(0.5, total);
+    const start={x:cx,z:cz,dx:fx,dz:fz,y:Math.max(0,(car.y||0)-STREET_Y)};
+    const conn=turnCurve(car,start,pick.tp,h,h),total=conn.total;
+    conn.total=Math.max(.5,total);
     conn.toEdge = pick.edge; conn.toDir = pick.dir;
     conn.trimOut = pick.targetS;
-    conn.y0 = Math.max(0, (car.y || 0) - STREET_Y);
-    conn.y1 = pick.tp.y != null ? pick.tp.y : edgeY(pick.edge);
     conn.turn = pick.dot > 0.72 ? 'S' : ((fx * pick.tp.dz - fz * pick.tp.dx) > 0 ? 'R' : 'L');
     conn.maxSpeed = clamp(Math.min(car.cruise, Math.sqrt(total * 3.4)), 2.5, 7.6);
     car.mode = 'turn';
-    car.fromY = conn.y0;
-    car.toY = conn.y1;
     car.conn = conn;
     car.connS = 0;
     car.s = pick.s;
@@ -884,13 +840,13 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
         target = 0;
       }
     }
-    if (loop.through){
-      const p = highwayAt(loop, s, _pA), q = highwayAt(loop, loop.open ? Math.min(loop.total, s + 14) : s + 14, _pB);
+    {
+      const p = highwayAt(loop, s, _pA), q = highwayAt(loop, s + 14, _pB);
       const dot = p.dx * q.dx + p.dz * q.dz;
       // 高速车整体大幅提速，只在急弯或落地接驳段减速
       if (dot < .92) target = Math.min(target, dot < .75 ? 19 : 29);
       if ((loop.airport || loop.open) && Math.min(p.y, q.y) < 2.7) target = Math.min(target, 12);
-    } else if ((s > loop.total - 12) || (s < 12)) target = Math.min(target, 12);
+    }
     if (S.hazards && S.hazards.length && (car.y || 0) < 2.0){
       const fx = car._fx !== undefined ? car._fx : Math.sin(car.yaw);
       const fz = car._fz !== undefined ? car._fz : Math.cos(car.yaw);
@@ -946,8 +902,7 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
     const p = highwayAt(loop, car.s, _pA);
     car.x = p.x;
     car.z = p.z;
-    car.y = loop.through ? p.y : loop.y;
-    car.deckY = loop.through && p.y != null ? p.y : loop.y;
+    car.y = car.deckY = p.y;
     // 辅路/立交出口下匝道落地（新城北、白帆、望潮街、鹭湾、镜湖南）：约半数车辆及玩家骑乘的车辆真正驶下高速进入地面路网！
     if (loop.local && !loop.open && !loop.airport && (car.y || 0) < 0.35 && !car.effect){
       const nowT = S.simTime;
@@ -958,16 +913,14 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
       }
     }
     let wantYaw = p.yaw;
-    if (loop.through){
-      const half = Math.min(1.4, (car.length3 || 4.2) * 0.34);
-      const p0 = highwayAt(loop, car.s - half, _pB);
-      const p1 = highwayAt(loop, car.s + half, _pC);
-      const hdx = p1.x - p0.x, hdz = p1.z - p0.z, hl = Math.hypot(hdx, hdz);
-      if (hl > 0.3){
-        wantYaw = Math.atan2(hdx, hdz);
-        const wantSlope = Math.atan2((p1.y || 0) - (p0.y || 0), hl);
-        car.slope = lerp(car.slope || 0, wantSlope, Math.min(1, dt * 12));
-      }
+    const half = Math.min(1.4, (car.length3 || 4.2) * 0.34);
+    const p0 = highwayAt(loop, car.s - half, _pB);
+    const p1 = highwayAt(loop, car.s + half, _pC);
+    const hdx = p1.x - p0.x, hdz = p1.z - p0.z, hl = Math.hypot(hdx, hdz);
+    if (hl > 0.3){
+      wantYaw = Math.atan2(hdx, hdz);
+      const wantSlope = Math.atan2((p1.y || 0) - (p0.y || 0), hl);
+      car.slope = lerp(car.slope || 0, wantSlope, Math.min(1, dt * 12));
     }
     car.yaw = angleLerp(car.yaw, wantYaw, Math.min(1, dt * 14));
     const hLat = car.effect?.latOff || 0;
