@@ -50,7 +50,6 @@ function prankStains(api){
     }
     if(!--q.left)state.dirty.delete(n);
   }
-  const isMallHub=b=>!!(b&&(b.complex||(b.kind==='mall'&&(b.district==='commercial'||b.district==='cape-strand')&&b.floorCount>=4)));
   function enterMall(plan,street){
     if(!street||!state.dirty||state.run!==G.pursuit||(!plan.atrium&&!isMallHub(plan.building))||plan.level||!plan.spawn)return;
     const end=plan.spawn;
@@ -165,5 +164,5 @@ function prankStains(api){
       announce('fanSplat',{p});
     }
   }
-  return {soil, print, isMallHub, enterMall, exitMall, cleaner, sweep, sprayWall};
+  return {soil, print, enterMall, exitMall, cleaner, sweep, sprayWall};
 }

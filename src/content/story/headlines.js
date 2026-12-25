@@ -1,5 +1,5 @@
 'use strict';
-function storyHeadlines({chapters,StoryRoutes,checkPressConferenceEligibility,enqueueEvent,recentDeedText,sync}){
+function storyHeadlines({chapters,StoryRoutes,checkPressConferenceEligibility,enqueueEvent,sync}){
   const {DEED_META}=StoryScript;
   function evaluateCausalBeats(kind,deedKey,x,y,w,st){
     const s=sync();

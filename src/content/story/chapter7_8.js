@@ -19,8 +19,9 @@ function createChapter78PortCape(services){
 
   // 0=未开启, 1=第7章东埠港(完成>=2处即开第8章), 2=第8章清岬岛(湿地→望潮剧院→灯塔酒店), 3=完结(开第9章)
   let activeStage=0;
-  let crabDone=false,cryoDone=false,hotelDone=false;
-  let wetlandDone=false,theatreDone=false,hotpotDone=false;
+  const venues=StoryVenue.progress({...CH7_SITES,...CH8_SITES});
+  const {done:cleared}=venues;
+  let wetlandDone=false;
 
   let wetlandBuilt=false,wetlandGroup=null,wetlandOwner=null,wetlandActors=[],wetlandTalkAt=0,wetlandTalkIdx=0;
 
@@ -36,17 +37,16 @@ function createChapter78PortCape(services){
   function reset(){
     cleanup();
     activeStage=0;
-    crabDone=cryoDone=hotelDone=false;
-    wetlandDone=theatreDone=hotpotDone=false;
+    venues.reset();
+    wetlandDone=false;
     wetlandTalkAt=0;wetlandTalkIdx=0;
   }
 
-  function ch7Count(){return (crabDone?1:0)+(cryoDone?1:0)+(hotelDone?1:0);}
+  const ch7Count=()=>venues.count(CH7_SITES);
   function siteInfoOf(b){
-    if(!b)return null;
-    for(const k of Object.keys(CH7_SITES))if(b.id===CH7_SITES[k].id||b.name===CH7_SITES[k].name)return {ch:7,key:k,site:CH7_SITES[k]};
-    for(const k of Object.keys(CH8_SITES))if(b.id===CH8_SITES[k].id||b.name===CH8_SITES[k].name)return {ch:8,key:k,site:CH8_SITES[k]};
-    return null;
+    const key=venues.keyOf(b);
+    if(!key)return null;
+    return CH7_SITES[key]?{ch:7,key,site:CH7_SITES[key]}:{ch:8,key,site:CH8_SITES[key]};
   }
 
   // ===== 第 8 章 8-1：室外清岬湿地公园观鸟观测点 =====
@@ -95,7 +95,7 @@ function createChapter78PortCape(services){
   function buildLobby(info,plan){
     const s=info.site;
     const msg=info.key==='hotel'?'东港大酒店二楼正在举办「万亿港务零鼠患签约晚宴」，快上二楼！'
-      :info.key==='theatre'?'尊敬的国宝「黄金水鼠」驾到！荣誉授勋表彰大会在二楼放映厅，请乘电梯！'
+      :info.key==='theatre'?'尊敬的国宝「黄金水鼠」驾到！荣誉授勋表彰大会在二楼放映厅，请上二楼！'
       :'生态局和潮湾保险正在二楼港湾火锅直播对质吵翻天了，快上二楼！';
     StoryKit.lobby(roomStage,plan,{site:{ch:info.ch,key:info.key},line:msg,name:s.name+'迎宾员',seed:7100+info.key.length*11});
   }
@@ -172,19 +172,19 @@ function createChapter78PortCape(services){
     burst(mx*T,mz*T,24,key==='cryo'?'#99eeff':'#ffaa33',170);
     C3.kick(0.24,0.18);
     if(key==='crab'){
-      crabDone=true;
+      cleared.crab=true;
       releaseGuards('帝王蟹全跑出来夹我裤腿了！！救命！！');
       Claims.record('satire','fishTankBreak',{at:{x:mx,z:mz},asset:{quote:[26000,'东埠港帝王蟹霸权水箱连环爆缸']}});
       TideStory.onAction('fishTankBreak',mx*T,mz*T,0,{});
       UI3.toast('帝王蟹水箱爆缸！几十只八千元帝王蟹满地横行！','good',4.0);
     }else if(key==='cryo'){
-      cryoDone=true;
+      cleared.cryo=true;
       releaseGuards('零下30度结冰了！站不住脚全漂移了！！');
       Claims.record('satire','cryoFreeze',{at:{x:mx,z:mz},asset:{quote:[28000,'东埠港冷链主阀泄压全仓冰面漂移']}});
       TideStory.onAction('cryoFreeze',mx*T,mz*T,0,{});
       UI3.toast('冷链主阀泄压！整个仓库结成溜冰场！','good',4.0);
     }else if(key==='hotel'){
-      hotelDone=true;
+      cleared.hotel=true;
       releaseGuards('万亿港务合同被盖了鼠王大印！！完了！！');
       Claims.record('satire','crabAuction',{at:{x:mx,z:mz},asset:{quote:[32000,'东港大酒店万亿港务合同遭鼠王签字作废']}});
       TideStory.onAction('crabAuction',mx*T,mz*T,0,{});
@@ -210,7 +210,7 @@ function createChapter78PortCape(services){
     burst(mx*T,mz*T,24,key==='theatre'?'#ffd84a':'#ff4422',175);
     C3.kick(0.24,0.18);
     if(key==='theatre'){
-      theatreDone=true;
+      cleared.theatre=true;
       Claims.record('satire','birdMasters',{at:{x:mx,z:mz},asset:{quote:[30000,'望潮剧院国宝「黄金水鼠」授勋礼现场拉屎留念']}});
       TideStory.onAction('birdMasters',mx*T,mz*T,0,{});
       for(const a of roomStage.actors){
@@ -219,7 +219,7 @@ function createChapter78PortCape(services){
       }
       UI3.toast('授勋礼圆满封神！生态局和潮湾保险正在隔壁灯塔酒店 F2 直播对质！','good',4.5);
     }else if(key==='hotpot'){
-      hotpotDone=true;
+      cleared.hotpot=true;
       activeStage=3;
       Claims.record('satire','hotpotSpill',{at:{x:mx,z:mz},asset:{quote:[34000,'灯塔酒店生态局与潮湾保险直播对质火锅宴互殴']}});
       {
@@ -250,8 +250,7 @@ function createChapter78PortCape(services){
     const st=roomStage.state;
     const info=siteInfoOf(G.inBuilding.building||G.inBuilding);
     if(!info||st.level!==info.site.targetLevel)return null;
-    const done=(st.key==='crab'&&crabDone)||(st.key==='cryo'&&cryoDone)||(st.key==='hotel'&&hotelDone)||(st.key==='theatre'&&theatreDone)||(st.key==='hotpot'&&hotpotDone);
-    if(done)return null;
+    if(cleared[st.key])return null;
     const d=Math.hypot(rat.x-st.mainX*T,rat.y-st.mainZ*T);
     if(d>3.6*T)return null;
     const map={
@@ -277,9 +276,9 @@ function createChapter78PortCape(services){
   }
 
   function nextCh7Site(){
-    if(!crabDone&&StoryRoutes.canVisit(CH7_SITES.crab))return CH7_SITES.crab;
-    if(!cryoDone&&StoryRoutes.canVisit(CH7_SITES.cryo))return CH7_SITES.cryo;
-    if(!hotelDone&&StoryRoutes.canVisit(CH7_SITES.hotel))return CH7_SITES.hotel;
+    if(!cleared.crab&&StoryRoutes.canVisit(CH7_SITES.crab))return CH7_SITES.crab;
+    if(!cleared.cryo&&StoryRoutes.canVisit(CH7_SITES.cryo))return CH7_SITES.cryo;
+    if(!cleared.hotel&&StoryRoutes.canVisit(CH7_SITES.hotel))return CH7_SITES.hotel;
     return null;
   }
 
@@ -290,8 +289,8 @@ function createChapter78PortCape(services){
     }
     if(activeStage===2){
       if(!wetlandDone)return {x:WETLAND.x,z:WETLAND.z,y:2.3,label:'清岬湿地·国宝观测点'};
-      if(!theatreDone&&StoryRoutes.canVisit(CH8_SITES.theatre))return {x:CH8_SITES.theatre.entX,z:CH8_SITES.theatre.entZ,y:2.4,label:CH8_SITES.theatre.short};
-      if(!hotpotDone)return {x:CH8_SITES.hotpot.entX,z:CH8_SITES.hotpot.entZ,y:2.4,label:CH8_SITES.hotpot.short};
+      if(!cleared.theatre&&StoryRoutes.canVisit(CH8_SITES.theatre))return {x:CH8_SITES.theatre.entX,z:CH8_SITES.theatre.entZ,y:2.4,label:CH8_SITES.theatre.short};
+      if(!cleared.hotpot)return {x:CH8_SITES.hotpot.entX,z:CH8_SITES.hotpot.entZ,y:2.4,label:CH8_SITES.hotpot.short};
     }
     return null;
   }
@@ -299,30 +298,13 @@ function createChapter78PortCape(services){
   function activeMarker(){
     if(activeStage<1||activeStage>=3)return null;
     if(G.inBuilding&&roomStage.state){
-      const info=siteInfoOf(G.inBuilding.building||G.inBuilding);
-      if(info){
-        const done=(info.key==='crab'&&crabDone)||(info.key==='cryo'&&cryoDone)||(info.key==='hotel'&&hotelDone)||(info.key==='theatre'&&theatreDone)||(info.key==='hotpot'&&hotpotDone);
-        if(!done){
-          if(roomStage.state.level!==info.site.targetLevel)return {x:roomStage.state.mainX,z:roomStage.state.mainZ,y:roomStage.state.baseY+1.6,label:'上二楼'};
-          return {x:roomStage.state.mainX,z:roomStage.state.mainZ,y:roomStage.state.baseY+1.9,label:'破坏：'+info.site.short,destroy:true};
-        }
-      }
-      return null;
+      const {key,ch}=roomStage.state;
+      const site=(ch===7?CH7_SITES:CH8_SITES)[key];
+      return cleared[key]?null:StoryVenue.roomMarker(roomStage.state,site);
     }
-    const inRail=BAYRAIL.active();
-    const t=outdoorTarget();
-    if(inRail)return t?{...t,maxDist:9999,destroy:true}:null;
-    if(G.floor!==0)return null;
-    const maxR=165;
-    if(!t||Math.hypot(t.x-rat.x/T,t.z-rat.y/T)>maxR)return null;
-    return {...t,maxDist:maxR,destroy:true};
+    return StoryVenue.streetMarker(outdoorTarget(),BAYRAIL.active());
   }
-
-  function currentSpot(){
-    const t=outdoorTarget();
-    if(!t)return null;
-    return [t.x,t.z,t.label];
-  }
+  const currentSpot=()=>StoryVenue.spot(outdoorTarget());
 
   function tutorialPrompt(){
     if(activeStage<1||activeStage>=3)return '';
@@ -337,19 +319,19 @@ function createChapter78PortCape(services){
       return '靠近入口进入 '+s.short+'（'+ch7Count()+'/2）';
     }
     if(activeStage===2){
-      if(G.inBuilding&&roomStage.state&&siteInfoOf(G.inBuilding.building||G.inBuilding)){
-        const info=siteInfoOf(G.inBuilding.building||G.inBuilding);
+      const info=G.inBuilding&&roomStage.state&&siteInfoOf(G.inBuilding.building||G.inBuilding);
+      if(info){
         if(roomStage.state.level!==info.site.targetLevel)return '上二楼：'+info.site.short;
-        if(info.key==='theatre'&&!theatreDone)return '望潮剧院 F2：按 E 或拉屎登台领取「黄金水鼠」金牌！';
-        if(info.key==='hotpot'&&!hotpotDone)return '灯塔酒店 F2：按 E 或拉屎掀翻生态局与潮湾保险的直播对质宴！';
+        if(info.key==='theatre'&&!cleared.theatre)return '望潮剧院 F2：按 E 或拉屎登台领取「黄金水鼠」金牌！';
+        if(info.key==='hotpot'&&!cleared.hotpot)return '灯塔酒店 F2：按 E 或拉屎掀翻生态局与潮湾保险的直播对质宴！';
         return '';
       }
       if(G.inBuilding||G.floor!==0)return '';
       const t=outdoorTarget();
       if(!t||Math.hypot(t.x-rat.x/T,t.z-rat.y/T)>45)return '';
       if(!wetlandDone)return '清岬湿地公园观鸟镜头前按 E 或拉屎，认证国家一级保护水鼠！';
-      if(!theatreDone&&StoryRoutes.canVisit(CH8_SITES.theatre))return '已获评国宝「黄金水鼠」！仪仗保安护送：进望潮剧院 F2 按 E 或拉屎登台授勋！';
-      if(!hotpotDone)return '进灯塔酒店 F2 港湾火锅：按 E 或拉屎掀翻生态局与潮湾保险的直播对质宴！';
+      if(!cleared.theatre&&StoryRoutes.canVisit(CH8_SITES.theatre))return '已获评国宝「黄金水鼠」！仪仗保安护送：进望潮剧院 F2 按 E 或拉屎登台授勋！';
+      if(!cleared.hotpot)return '进灯塔酒店 F2 港湾火锅：按 E 或拉屎掀翻生态局与潮湾保险的直播对质宴！';
     }
     return '';
   }
@@ -393,8 +375,7 @@ function createChapter78PortCape(services){
 
     // 拉屎也可自动引爆当前室内节点
     if(roomStage.state.level===info.site.targetLevel){
-      const done=(info.key==='crab'&&crabDone)||(info.key==='cryo'&&cryoDone)||(info.key==='hotel'&&hotelDone)||(info.key==='theatre'&&theatreDone)||(info.key==='hotpot'&&hotpotDone);
-      if(!done&&hasPoopNear(roomStage.state.mainX,roomStage.state.mainZ,3.4)){
+      if(!cleared[info.key]&&hasPoopNear(roomStage.state.mainX,roomStage.state.mainZ,3.4)){
         if(info.ch===7)completeCh7Site(info.key);
         else completeCh8Indoor(info.key);
       }
@@ -406,13 +387,14 @@ function createChapter78PortCape(services){
   return {
     cleanup,reset,update,offer,use,activeMarker,currentSpot,tutorialPrompt,
     port:CH7_SITES,cape:CH8_SITES,
+    possible:()=>venues.count(CH7_SITES,StoryRoutes.canVisit),
     owns:b=>activeStage>0&&activeStage<3&&!!siteInfoOf(b),
     get activeStage(){return activeStage;},
-    get crabDone(){return crabDone;},
-    get cryoDone(){return cryoDone;},
-    get hotelDone(){return hotelDone;},
+    get crabDone(){return cleared.crab;},
+    get cryoDone(){return cleared.cryo;},
+    get hotelDone(){return cleared.hotel;},
     get wetlandDone(){return wetlandDone;},
-    get theatreDone(){return theatreDone;},
-    get hotpotDone(){return hotpotDone;}
+    get theatreDone(){return cleared.theatre;},
+    get hotpotDone(){return cleared.hotpot;}
   };
 }

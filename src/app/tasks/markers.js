@@ -1,4 +1,3 @@
-const challengeMall=b=>!!(b&&(b.complex||(b.kind==='mall'&&(b.district==='commercial'||b.district==='cape-strand')&&b.floorCount>=4)));
 function markChallenge(id,run,cleared){
   if(!G3.paused||G.over)return;
   const x=rat.x/TILE,z=rat.y/TILE,p=CITYGAME.current()?.plan;
@@ -19,7 +18,7 @@ function markChallenge(id,run,cleared){
   }else if(DistrictGoals[id]){
     target=DistrictPlay.target(id);
   }else if(id==='mall'){
-    if(challengeMall(G.inBuilding?.building)){
+    if(isMallHub(G.inBuilding?.building)){
       if(cleared(p.buildingId)>=2&&p.level===0){
         const b=G.inBuilding.building;
         target=[b.entrance.x+.5,b.entrance.y+.5,'商场出口',p.buildingId,0];
@@ -29,7 +28,7 @@ function markChallenge(id,run,cleared){
       }
       if(!target&&p.elevator)target=[p.x0+p.elevator.gx+.5,p.y0+p.elevator.gy+.5,'商场电梯',p.buildingId,p.level];
     }
-    if(!target)target=nearest(CITY3D.allBuildings.filter(b=>challengeMall(b)&&b.entrance&&!CITYBREACH.ruined(b.id))
+    if(!target)target=nearest(CITY3D.allBuildings.filter(b=>isMallHub(b)&&b.entrance&&!CITYBREACH.ruined(b.id))
       .map(b=>[b.entrance.x+.5,b.entrance.y+.5,b.name]));
   }else if(p?.airport&&TIDE_T1.gates.some(g=>TIDE_STRUCTURE.available(g.id))){
     const s=TIDE_AIRPORT.state();

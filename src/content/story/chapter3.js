@@ -19,7 +19,8 @@ function createChapter3CBD(services){
   // 0=未开启, 1=前往/正在大屏广场剪彩, 2=三大室内据点自由大闹(完成>=2处解锁广播塔), 3=中央广播塔劫持12米大屏, 4=第3章完结
   let activeStage=0;
   let ribbonDone=false,ribbonDoneAt=-99,metroEntered=false;
-  let financeDone=false,mallDone=false,hotelDone=false,towerDone=false;
+  const venues=StoryVenue.progress(SITES);
+  const {done:cleared}=venues;
   let towerCopyDone=false; // 广播塔内两步法（踩复印机搅乱编辑部 / 劫持大屏总控台）
 
   // 室外大屏剪彩舞台 + 门外引导标牌
@@ -39,7 +40,7 @@ function createChapter3CBD(services){
     cleanup();
     activeStage=0;
     ribbonDone=false;ribbonDoneAt=-99;metroEntered=false;
-    financeDone=mallDone=hotelDone=towerDone=false;
+    venues.reset();
     towerCopyDone=false;
   }
 
@@ -48,21 +49,8 @@ function createChapter3CBD(services){
     if(!StoryRoutes.mainReady(SITES.finance))return '按 E 踩爆复印机';
     return (StoryRoutes.copyReady(SITES.finance)?'踩复印机或':'')+'冲上路演台';
   }
-  function directTower(){
-    return (financeDone||StoryRoutes.canVisit(stops.finance))+
-      (mallDone||StoryRoutes.canVisit(stops.mall))+(hotelDone||StoryRoutes.canVisit(stops.hotel))<2;
-  }
-  function indoorCount(){
-    return (financeDone?1:0)+(mallDone?1:0)+(hotelDone?1:0);
-  }
-
-  function siteKeyOfBuilding(b){
-    if(!b)return null;
-    for(const k of Object.keys(SITES)){
-      if(b.id===SITES[k].id||b.name===SITES[k].name)return k;
-    }
-    return null;
-  }
+  const directTower=()=>venues.count(stops,StoryRoutes.canVisit)<2;
+  const indoorCount=()=>venues.count(stops);
 
   // ==================== Event 3-1: 12米大屏广场「八十万广告剪彩盛典」 ====================
   function ensurePlazaScene(){
@@ -166,8 +154,7 @@ function createChapter3CBD(services){
     roomStage.owner={x:mx*T,y:mz*T};
 
     if(R3.scene){
-      const alreadyDone=(siteKey==='finance'&&financeDone)||(siteKey==='mall'&&mallDone)||(siteKey==='hotel'&&hotelDone)||(siteKey==='tower'&&towerDone);
-      Object.assign(roomStage,DowntownStage.room(roomStage.state,SITES[siteKey],alreadyDone));
+      Object.assign(roomStage,DowntownStage.room(roomStage.state,SITES[siteKey],cleared[siteKey]));
     }
 
     // 只剩复印机仍能完成路演时，不再给失去支撑的展台补人、补货。
@@ -244,20 +231,20 @@ function createChapter3CBD(services){
       gd.state='slip';gd.slipT=2.0;
     }
 
-    if(siteKey==='finance'&&!financeDone){
-      financeDone=true;
+    if(siteKey==='finance'&&!cleared.finance){
+      cleared.finance=true;
       Claims.record('satire','ch3Finance',{at:{x:x/T,z:y/T},asset:{quote:[16800,'铁港大厦路演会遭复印机狂印百份鼠臀 K 线图']}});
       TideStory.onAction('copy',x,y,0,{forcedWitness:true,camera:true});
-    }else if(siteKey==='mall'&&!mallDone){
-      mallDone=true;
+    }else if(siteKey==='mall'&&!cleared.mall){
+      cleared.mall=true;
       Claims.record('satire','ch3Mall',{at:{x:x/T,z:y/T},asset:{quote:[15400,'都会广场 ¥9,999 防鼠黄金盒快闪展当众翻车']}});
       TideStory.onAction('shopping',x,y,0,{forcedWitness:true,camera:true});
-    }else if(siteKey==='hotel'&&!hotelDone){
-      hotelDone=true;
+    }else if(siteKey==='hotel'&&!cleared.hotel){
+      cleared.hotel=true;
       Claims.record('satire','ch3Hotel',{at:{x:x/T,z:y/T},asset:{quote:[21000,'南湾酒店高管零鼠患庆功婚宴蛋糕塔当众崩塌']}});
       TideStory.onAction('wedding',x,y,0,{forcedWitness:true,camera:true});
-    }else if(siteKey==='tower'&&!towerDone){
-      towerDone=true;
+    }else if(siteKey==='tower'&&!cleared.tower){
+      cleared.tower=true;
       activeStage=4;
       Claims.record('satire','ch3Tower',{at:{x:x/T,z:y/T},asset:{quote:[28000,'中央广播塔 12 米大屏总控台遭劫持 · 八十万洗地广告秒变鼠臀特写']}});
       TideStory.onAction('liveHijack',x,y,0,{forcedWitness:true,camera:true});
@@ -298,17 +285,17 @@ function createChapter3CBD(services){
       const mx=roomStage.state.mainX*T,mz=roomStage.state.mainZ*T,dm=Math.hypot(rat.x-mx,rat.y-mz);
       const {subX,subZ,copyReady}=roomStage.state;
       const ds=copyReady?Math.hypot(rat.x-subX*T,rat.y-subZ*T):Infinity;
-      if(k==='finance'&&!financeDone){
+      if(k==='finance'&&!cleared.finance){
         if(ds<=3.0*T)return {kind:'ch3Finance',copier:true,label:'踩爆复印机 · 狂印百份鼠臀 K 线图',name:'金融部复印机',x:subX*T,y:subZ*T,d:ds,anchor:{x:roomStage.state.subX,z:roomStage.state.subZ,base:roomStage.state.baseY+0.9,r:0.7,h:0.5}};
         if(roomStage.state.mainReady&&dm<=3.2*T)return {kind:'ch3Finance',label:'冲上路演台 · 搅翻涨停 PPT',name:'投资者路演台',x:mx,y:mz,d:dm,anchor:{x:roomStage.state.mainX,z:roomStage.state.mainZ,base:roomStage.state.baseY+0.9,r:0.8,h:0.5}};
       }
-      if(k==='mall'&&!mallDone&&dm<=3.4*T){
+      if(k==='mall'&&!cleared.mall&&dm<=3.4*T){
         return {kind:'ch3Mall',label:'掀翻 ¥9,999 黄金防鼠盒展台',name:'奢华防鼠快闪展',x:mx,y:mz,d:dm,anchor:{x:roomStage.state.mainX,z:roomStage.state.mainZ,base:roomStage.state.baseY+1.0,r:0.9,h:0.5}};
       }
-      if(k==='hotel'&&!hotelDone&&dm<=3.4*T){
+      if(k==='hotel'&&!cleared.hotel&&dm<=3.4*T){
         return {kind:'ch3Hotel',label:'扑倒三层婚礼蛋糕与香槟塔',name:'庆功婚宴蛋糕塔',x:mx,y:mz,d:dm,anchor:{x:roomStage.state.mainX,z:roomStage.state.mainZ,base:roomStage.state.baseY+1.1,r:0.9,h:0.6}};
       }
-      if(k==='tower'&&!towerDone){
+      if(k==='tower'&&!cleared.tower){
         if(!towerCopyDone&&ds<=3.0*T){
           return {kind:'ch3TowerCopy',label:'踩爆编辑部复印机 · 糊晕值班保安',name:'编辑部复印机',x:subX*T,y:subZ*T,d:ds,anchor:{x:roomStage.state.subX,z:roomStage.state.subZ,base:roomStage.state.baseY+0.9,r:0.7,h:0.5}};
         }
@@ -341,14 +328,14 @@ function createChapter3CBD(services){
 
   function nextUnfinishedSite(){
     if(activeStage===1)return {x:PLAZA.x,z:PLAZA.z,y:3.6,label:'破坏：12米大屏剪彩台',destroy:true,site:null};
-    if((activeStage===3||activeStage===2&&directTower())&&!towerDone)return {x:SITES.tower.entX,z:SITES.tower.entZ,y:2.9,label:SITES.tower.short,destroy:true,site:SITES.tower};
+    if((activeStage===3||activeStage===2&&directTower())&&!cleared.tower)return {x:SITES.tower.entX,z:SITES.tower.entZ,y:2.9,label:SITES.tower.short,destroy:true,site:SITES.tower};
     if(activeStage===2){
       const rx=(rat.x/T);
       const rz=(rat.y/T);
       const cands=[];
-      if(!financeDone&&StoryRoutes.canVisit(SITES.finance))cands.push(SITES.finance);
-      if(!mallDone&&StoryRoutes.canVisit(SITES.mall))cands.push(SITES.mall);
-      if(!hotelDone&&StoryRoutes.canVisit(SITES.hotel))cands.push(SITES.hotel);
+      if(!cleared.finance&&StoryRoutes.canVisit(SITES.finance))cands.push(SITES.finance);
+      if(!cleared.mall&&StoryRoutes.canVisit(SITES.mall))cands.push(SITES.mall);
+      if(!cleared.hotel&&StoryRoutes.canVisit(SITES.hotel))cands.push(SITES.hotel);
       if(cands.length){
         cands.sort((a,b)=>Math.hypot(a.entX-rx,a.entZ-rz)-Math.hypot(b.entX-rx,b.entZ-rz));
         const pick=cands[0];
@@ -361,8 +348,7 @@ function createChapter3CBD(services){
 
   function currentSpot(){
     if(activeStage<=0||activeStage>=4)return null;
-    const t=nextUnfinishedSite();
-    return t?[t.x,t.z,t.label]:null;
+    return StoryVenue.spot(nextUnfinishedSite());
   }
 
   function activeMarker(){
@@ -370,8 +356,7 @@ function createChapter3CBD(services){
     if(activeStage<=0||activeStage>=4)return null;
     if(G.inBuilding&&roomStage.state){
       const k=roomStage.state.siteKey;
-      const done=(k==='finance'&&financeDone)||(k==='mall'&&mallDone)||(k==='hotel'&&hotelDone)||(k==='tower'&&towerDone);
-      if(done)return null;
+      if(cleared[k])return null;
       if(roomStage.state.level===0)return {x:roomStage.state.mainX,z:roomStage.state.mainZ,y:1.8,label:`上二楼 · 破坏${SITES[k].obj}`};
       if(k==='tower'&&!towerCopyDone&&roomStage.state.copyReady){
         const dSub=Math.hypot(roomStage.state.subX-rat.x/T,roomStage.state.subZ-rat.y/T);
@@ -415,8 +400,7 @@ function createChapter3CBD(services){
     }
     if(G.inBuilding&&roomStage.state){
       const k=roomStage.state.siteKey;
-      const done=(k==='finance'&&financeDone)||(k==='mall'&&mallDone)||(k==='hotel'&&hotelDone)||(k==='tower'&&towerDone);
-      if(done){
+      if(cleared[k]){
         if(activeStage===2){
           const rem=2-indoorCount();
           const nxt=nextUnfinishedSite();
@@ -426,10 +410,10 @@ function createChapter3CBD(services){
         return '';
       }
       if(roomStage.state.level===0)return `${SITES[k].name}大堂 · 跟着标点上二楼，去破坏【${SITES[k].obj}】！`;
-      if(k==='finance'&&!financeDone)return '铁港大厦 F2 · '+financeTargets()+'！';
-      if(k==='mall'&&!mallDone)return '都会广场 F2 · 跟着红金准星掀翻【¥9,999 黄金防鼠盒展台】（按 E 或拉屎破坏）！';
-      if(k==='hotel'&&!hotelDone)return '南湾酒店 F2 · 跟着红金准星扑倒【三层婚礼蛋糕与香槟塔】（按 E 或拉屎破坏）！';
-      if(k==='tower'&&!towerDone){
+      if(k==='finance'&&!cleared.finance)return '铁港大厦 F2 · '+financeTargets()+'！';
+      if(k==='mall'&&!cleared.mall)return '都会广场 F2 · 跟着红金准星掀翻【¥9,999 黄金防鼠盒展台】（按 E 或拉屎破坏）！';
+      if(k==='hotel'&&!cleared.hotel)return '南湾酒店 F2 · 跟着红金准星扑倒【三层婚礼蛋糕与香槟塔】（按 E 或拉屎破坏）！';
+      if(k==='tower'&&!cleared.tower){
         if(!roomStage.state.copyReady)return '中央广播塔 F2 · 直接冲上 12 米大屏导播总控台，按 E 劫持直播！';
         if(!towerCopyDone)return '中央广播塔 F2 · 先按 E 踩复印机糊晕保安，再冲向红金准星劫持 12 米大屏总控台！';
         return '保安被糊晕了！冲向红金准星【12米大屏导播总控台】，按 E 或拉屎劫持全城直播！';
@@ -511,7 +495,7 @@ function createChapter3CBD(services){
     }
 
     // 2. 四栋真实 CBD 室内大楼动态接管（F1 接待引导 / F2 高能实景玩法）
-    const sk=activeStage>=2&&siteKeyOfBuilding(G.inBuilding?.building);
+    const sk=activeStage>=2&&venues.keyOf(G.inBuilding?.building);
     if(roomStage.sync(SITES[sk],sk)){
       // 在 F2 主场景直接拉屎/特种屎同样触发高能收尾！
       if(roomStage.state.level===1){
@@ -521,16 +505,12 @@ function createChapter3CBD(services){
         if(roomStage.main)roomStage.main.visible=s.mainReady;
         if(roomStage.copier)roomStage.copier.visible=s.copyReady;
         const mx=s.mainX*T,mz=s.mainZ*T;
-        if(sk==='finance'&&!financeDone&&s.mainReady)checkPoopTriggerAt(mx,mz,3.2*T,()=>completeIndoorSite('finance','poop'));
-        else if(sk==='mall'&&!mallDone)checkPoopTriggerAt(mx,mz,3.2*T,()=>completeIndoorSite('mall','poop'));
-        else if(sk==='hotel'&&!hotelDone)checkPoopTriggerAt(mx,mz,3.4*T,()=>completeIndoorSite('hotel','poop'));
-        else if(sk==='tower'&&!towerDone)checkPoopTriggerAt(mx,mz,3.0*T,()=>completeIndoorSite('tower','poop'));
+        if(sk==='finance'&&!cleared.finance&&s.mainReady)checkPoopTriggerAt(mx,mz,3.2*T,()=>completeIndoorSite('finance','poop'));
+        else if(sk==='mall'&&!cleared.mall)checkPoopTriggerAt(mx,mz,3.2*T,()=>completeIndoorSite('mall','poop'));
+        else if(sk==='hotel'&&!cleared.hotel)checkPoopTriggerAt(mx,mz,3.4*T,()=>completeIndoorSite('hotel','poop'));
+        else if(sk==='tower'&&!cleared.tower)checkPoopTriggerAt(mx,mz,3.0*T,()=>completeIndoorSite('tower','poop'));
       }
-      if(roomStage.ring&&roomStage.state){
-        const skNow=roomStage.state.siteKey;
-        const isDoneNow=(skNow==='finance'&&financeDone)||(skNow==='mall'&&mallDone)||(skNow==='hotel'&&hotelDone)||(skNow==='tower'&&towerDone);
-        DowntownStage.mark(roomStage,isDoneNow,now);
-      }
+      if(roomStage.ring)DowntownStage.mark(roomStage,cleared[sk],now);
       if(roomStage.fx&&roomStage.fxAt>0)StoryProps.papers(roomStage.fx,now-roomStage.fxAt,roomStage.state);
     }
   }
@@ -538,14 +518,14 @@ function createChapter3CBD(services){
   return {
     cleanup,reset,update,offer,use,tutorialPrompt,activeMarker,currentSpot,
     PLAZA,SITES,directTower,financeTargets,
-    owns:b=>activeStage>0&&activeStage<4&&!!siteKeyOfBuilding(b),
+    owns:b=>activeStage>0&&activeStage<4&&!!venues.keyOf(b),
     get stage(){return activeStage;},
     get plazaBuilt(){return plazaBuilt;},
     get ribbonDone(){return ribbonDone;},
-    get financeDone(){return financeDone;},
-    get mallDone(){return mallDone;},
-    get hotelDone(){return hotelDone;},
-    get towerDone(){return towerDone;},
+    get financeDone(){return cleared.finance;},
+    get mallDone(){return cleared.mall;},
+    get hotelDone(){return cleared.hotel;},
+    get towerDone(){return cleared.tower;},
     get indoorCount(){return indoorCount();},
     get indoorState(){return roomStage.state;}
   };

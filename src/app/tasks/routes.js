@@ -73,11 +73,6 @@ const StoryRoutes=(()=>{
     return isCinema(b)||Chapter3CBD.owns(b)||Chapter45MirrorMetro.owns(b)||
       Chapter78PortCape.owns(b)||Chapter910SailFinale.owns(b);
   }
-  function possible(stage,sites){
-    let count=0;
-    for(const key in sites)if(stage[key+'Done']||canVisit(sites[key]))count++;
-    return count;
-  }
   // 导播塔、火锅宴和董事会原本就能直接触发。只影响提示顺序的前置地点不设为硬门槛。
   function blocked(){
     const c2=Chapter2Arcade,c3=Chapter3CBD,c45=Chapter45MirrorMetro;
@@ -87,9 +82,9 @@ const StoryRoutes=(()=>{
     }else if(c78.activeStage===2){
       if(!c78.hotpotDone&&!canVisit(c78.cape.hotpot))return [8,'灯塔酒店的对质宴会厅已毁'];
     }else if(c78.activeStage===1){
-      if(possible(c78,c78.port)<2)return [7,'东埠港可完成的现场已不足两处'];
+      if(c78.possible()<2)return [7,'东埠港可完成的现场已不足两处'];
     }else if(c45.stage===1){
-      if(possible(c45,c45.SITES)<2)return [4,'镜湖文化区可完成的现场已不足两处'];
+      if(c45.possible()<2)return [4,'镜湖文化区可完成的现场已不足两处'];
     }else if(c3.stage>0&&c3.stage<4){
       if(!c3.towerDone&&!canVisit(c3.SITES.tower))return [3,'中央广播塔总控台已毁'];
     }else if(c2.stage>0&&!c2.cinDone&&!cinema()){

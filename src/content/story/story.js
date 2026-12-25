@@ -10,7 +10,7 @@ function createStory({chapters,StoryKit,StoryRoutes,archive,TideBoard,BAYRAIL,CI
   });
   const {pressDialogues,guideNpc}=storyDialogue({chapters,sync,recentDeedText,speak,style,dirTo,TideBoard});
   const {resolveEnding}=storyEndings({loadArchive,saveArchive,recentDeedText,style,sync});
-  const {evaluateCausalBeats}=storyHeadlines({chapters,StoryRoutes,checkPressConferenceEligibility,enqueueEvent,recentDeedText,sync});
+  const {evaluateCausalBeats}=storyHeadlines({chapters,StoryRoutes,checkPressConferenceEligibility,enqueueEvent,sync});
   const T=TILE;
 
   // 发布会召开的硬性因果门槛：没有前面真实破坏、定损和至少 2 起不同丑闻，潮湾保险绝不会搭台开发布会！
@@ -415,7 +415,7 @@ function createStory({chapters,StoryKit,StoryRoutes,archive,TideBoard,BAYRAIL,CI
     if(!G.running||G.over||G.inHole)return null;
     const s=sync();
     if(s.interrupted)return null;
-    // 1. 室内优先给出当前所在剧情楼层的电梯/目标标点
+    // 1. 优先显示当前室内任务或上楼通道
     if(G.inBuilding)return StoryKit.activeMarker();
     // 2. 室外若玩家在「主线任务」面板手动锁定了某个任务，全城无视距离持续锁定方向标点（完成后自动解锁）！
     if(s.pinnedQuestId&&G.floor===0){

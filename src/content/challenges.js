@@ -1,3 +1,8 @@
+// 跨层挑战、地图和泥脚印都按同一组商场判定。
+function isMallHub(b){
+  return !!b&&(!!b.complex||b.kind==='mall'&&b.floorCount>=4&&(b.district==='commercial'||b.district==='cape-strand'));
+}
+
 const DistrictChallenges=[
   ['old','老城 · 尾巴差一点','让追来的猫滑倒，再钻进鼠洞'],
   ['mall','商场 · 跨层作案','同一商场两层各翻出食物并闯祸，再离开'],

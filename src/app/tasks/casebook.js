@@ -71,7 +71,7 @@ const Casebook=(()=>{
   }
   function mall(action){
     const here=G.inBuilding;
-    if(!challengeMall(here?.building)||here.riding||rat.stairway)return;
+    if(!isMallHub(here?.building)||here.riding||rat.stairway)return;
     run.lastMall=here.id;
     const floors=shopProgress(here.id),flags=floors.get(here.level)||0;
     if(flags&action)return;
@@ -82,7 +82,7 @@ const Casebook=(()=>{
     }
   }
   function cleared(id){return [...(run?.shops.get(id)?.values()||[])].filter(n=>n===3).length;}
-  function outside(b){if(challengeMall(b)&&cleared(b.id)>=2)complete('mall');}
+  function outside(b){if(isMallHub(b)&&cleared(b.id)>=2)complete('mall');}
   function catSlip(chased){
     if(!chased||G.floor>1||G.inBuilding||BAYRAIL.active()||rat.x>=99*TILE||rat.y>=94*TILE)return;
     if(!run.hide&&!run.done.has('old'))tell('尾巴差一点','钻进鼠洞');
@@ -117,7 +117,7 @@ const Casebook=(()=>{
       Assignments.tick('combo');
       if(root.kind==='drop')award('triple');
     }
-    if(challengeMall(G.inBuilding?.building)&&root.scope===WorldManager.layer()&&(!at?.scope||at.scope===root.scope))mall(2);
+    if(isMallHub(G.inBuilding?.building)&&root.scope===WorldManager.layer()&&(!at?.scope||at.scope===root.scope))mall(2);
     if(k==='broken'||k==='wallsBroken'){
       if(root.kind==='machine'&&root.count>=2)complete('site');
     }
@@ -175,7 +175,7 @@ const Casebook=(()=>{
   function region(r){
     const x=rat.x/TILE,z=rat.y/TILE;
     if(r)return 'rail';
-    if(challengeMall(G.inBuilding?.building))return 'mall';
+    if(isMallHub(G.inBuilding?.building))return 'mall';
     if(G.inBuilding?.building?.district==='commercial'&&(G.inBuilding.building.name==='星光影城'||G.inBuilding.building.use==='cinema'))return 'commercial';
     if(TIDE_RUNAWAY.active())return 'crash';
     if(TIDE_FERRY.riding())return 'shipwreck';

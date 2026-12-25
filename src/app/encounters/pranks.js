@@ -78,7 +78,7 @@ const Pranks=(()=>{
     diningSeat, moveRoomFurniture, once, open, place, position, px, saffron, scatter, sound, state, step, teal, tell, visible, white,
     CITYDAMAGE, CITYGAME, CONTACT3, Capture, Evidence, Mischief, Stains, addNoise, bookIncident,
     npcDropFood, npcPanic, npcStartle};
-  const {soil, print, isMallHub, enterMall, exitMall, cleaner, sweep, sprayWall}=prankStains(tools);
+  const {soil, print, enterMall, exitMall, cleaner, sweep, sprayWall}=prankStains(tools);
   const {walkway, oldBelt, beltTick}=prankConveyors(tools);
   const {vend, dispense, officeChair, endChair, roll}=prankEquipment(tools);
   const {revolving, spin, shopping, cartTick}=prankRides(tools);

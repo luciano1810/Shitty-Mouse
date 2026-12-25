@@ -20,7 +20,8 @@ function createChapter910SailFinale(services){
 
   // 0=未开启, 1=第9章白帆岛(海风美术馆→星岸中心坦克/编辑部→白帆之门董事会), 2=第10章三大终极禁地自由总攻
   let activeStage=0;
-  let artDone=false,tankDone=false,boardDone=false;
+  const venues=StoryVenue.progress(CH9_SITES);
+  const {done:cleared}=venues;
 
   let tankBuilt=false,tankGroup=null,tankOwner=null,tankActors=[],tankSpinAt=-99;
 
@@ -36,15 +37,10 @@ function createChapter910SailFinale(services){
   function reset(){
     cleanup();
     activeStage=0;
-    artDone=tankDone=boardDone=false;
+    venues.reset();
     tankSpinAt=-99;
   }
 
-  function siteKeyOf(b){
-    if(!b)return null;
-    for(const k of Object.keys(CH9_SITES))if(b.id===CH9_SITES[k].id||b.name===CH9_SITES[k].name)return k;
-    return null;
-  }
 
   // ===== 室外：星岸中心门前退役防暴装甲车/坦克 =====
   function ensureTank(){
@@ -70,8 +66,8 @@ function createChapter910SailFinale(services){
   }
 
   function triggerTankDrift(source){
-    if(tankDone)return false;
-    tankDone=true;
+    if(cleared.starbank)return false;
+    cleared.starbank=true;
     tankSpinAt=G.t||0;
     const mx=source==='indoor'&&roomStage.state?roomStage.state.mainX:TANK_SPOT.x;
     const mz=source==='indoor'&&roomStage.state?roomStage.state.mainZ:TANK_SPOT.z;
@@ -139,8 +135,8 @@ function createChapter910SailFinale(services){
   }
 
   function completeArt(){
-    if(artDone)return false;
-    artDone=true;
+    if(cleared.art)return false;
+    cleared.art=true;
     roomStage.fxAt=G.t||0;
     const mx=roomStage.state?roomStage.state.mainX:CH9_SITES.art.entX;
     const mz=roomStage.state?roomStage.state.mainZ:CH9_SITES.art.entZ;
@@ -161,8 +157,8 @@ function createChapter910SailFinale(services){
   }
 
   function completeBoardroom(){
-    if(boardDone)return false;
-    boardDone=true;
+    if(cleared.gate)return false;
+    cleared.gate=true;
     activeStage=2;
     roomStage.fxAt=G.t||0;
     const mx=roomStage.state?roomStage.state.mainX:CH9_SITES.gate.entX;
@@ -205,7 +201,7 @@ function createChapter910SailFinale(services){
 
   function offer(){
     if((activeStage<1||G.over||G.inHole))return null;
-    if(activeStage===1&&artDone&&!tankDone&&!G.inBuilding&&G.floor===0&&tankBuilt){
+    if(activeStage===1&&cleared.art&&!cleared.starbank&&!G.inBuilding&&G.floor===0&&tankBuilt){
       const d=Math.hypot(rat.x-TANK_SPOT.x*T,rat.y-TANK_SPOT.z*T);
       if(d<=4.2*T){
         return {kind:'ch9Tank',label:'塞香蕉屎让防暴坦克原地漂移！',name:TANK_SPOT.name,x:TANK_SPOT.x*T,y:TANK_SPOT.z*T,d,anchor:{x:TANK_SPOT.x,z:TANK_SPOT.z,base:1.4,r:1.2,h:0.8}};
@@ -213,8 +209,7 @@ function createChapter910SailFinale(services){
     }
     if(activeStage===1&&G.inBuilding&&roomStage.state&&roomStage.state.level>=1){
       const sk=roomStage.state.siteKey;
-      const done=(sk==='art'&&artDone)||(sk==='starbank'&&tankDone)||(sk==='gate'&&boardDone);
-      if(done)return null;
+      if(cleared[sk])return null;
       const d=Math.hypot(rat.x-roomStage.state.mainX*T,rat.y-roomStage.state.mainZ*T);
       if(d>3.6*T)return null;
       if(sk==='art')return {kind:'ch9Art',label:'在 ¥500 万空白画布创作《零赔付的凝视》',name:'空白画布展台',x:roomStage.state.mainX*T,y:roomStage.state.mainZ*T,d,anchor:{x:roomStage.state.mainX,z:roomStage.state.mainZ,base:roomStage.state.baseY+1.1,r:0.9,h:0.6}};
@@ -234,13 +229,13 @@ function createChapter910SailFinale(services){
   }
 
   // 正门前的坦克不依赖楼体。原有室内导播台也能独立完成这一段。
-  const tankReachable=()=>artDone||StoryRoutes.canVisit(CH9_SITES.starbank);
+  const tankReachable=()=>cleared.art||StoryRoutes.canVisit(CH9_SITES.starbank);
   function outdoorTarget(){
     if(activeStage===1){
-      if(!artDone&&StoryRoutes.canVisit(CH9_SITES.art))return {x:CH9_SITES.art.entX,z:CH9_SITES.art.entZ,y:2.6,label:CH9_SITES.art.short};
-      if(!tankDone&&!artDone&&tankReachable())return {x:CH9_SITES.starbank.entX,z:CH9_SITES.starbank.entZ,y:2.8,label:'星岸中心导播室'};
-      if(!tankDone&&artDone)return {x:TANK_SPOT.x,z:TANK_SPOT.z,y:2.8,label:'星岸中心 · 退役防暴坦克'};
-      if(!boardDone)return {x:CH9_SITES.gate.entX,z:CH9_SITES.gate.entZ,y:2.6,label:CH9_SITES.gate.short};
+      if(!cleared.art&&StoryRoutes.canVisit(CH9_SITES.art))return {x:CH9_SITES.art.entX,z:CH9_SITES.art.entZ,y:2.6,label:CH9_SITES.art.short};
+      if(!cleared.starbank&&!cleared.art&&tankReachable())return {x:CH9_SITES.starbank.entX,z:CH9_SITES.starbank.entZ,y:2.8,label:'星岸中心导播室'};
+      if(!cleared.starbank&&cleared.art)return {x:TANK_SPOT.x,z:TANK_SPOT.z,y:2.8,label:'星岸中心 · 退役防暴坦克'};
+      if(!cleared.gate)return {x:CH9_SITES.gate.entX,z:CH9_SITES.gate.entZ,y:2.6,label:CH9_SITES.gate.short};
     }
     if(activeStage===2){
       const f=nearestFinale();
@@ -252,28 +247,12 @@ function createChapter910SailFinale(services){
   function activeMarker(){
     if(activeStage<1)return null;
     if(activeStage===1&&G.inBuilding&&roomStage.state){
-      const sk=roomStage.state.siteKey;
-      const done=(sk==='art'&&artDone)||(sk==='starbank'&&tankDone)||(sk==='gate'&&boardDone);
-      if(!done){
-        if(roomStage.state.level===0)return {x:roomStage.state.mainX,z:roomStage.state.mainZ,y:roomStage.state.baseY+1.6,label:'上二楼'};
-        return {x:roomStage.state.mainX,z:roomStage.state.mainZ,y:roomStage.state.baseY+1.9,label:'破坏：'+CH9_SITES[sk].short,destroy:true};
-      }
-      return null;
+      const {siteKey}=roomStage.state;
+      return cleared[siteKey]?null:StoryVenue.roomMarker(roomStage.state,CH9_SITES[siteKey]);
     }
-    const inRail=BAYRAIL.active();
-    const t=outdoorTarget();
-    if(inRail)return t?{...t,maxDist:9999,destroy:true}:null;
-    if(G.inBuilding||G.floor!==0)return null;
-    const maxR=165;
-    if(!t||Math.hypot(t.x-rat.x/T,t.z-rat.y/T)>maxR)return null;
-    return {...t,maxDist:maxR,destroy:true};
+    return StoryVenue.streetMarker(outdoorTarget(),BAYRAIL.active());
   }
-
-  function currentSpot(){
-    const t=outdoorTarget();
-    if(!t)return null;
-    return [t.x,t.z,t.label];
-  }
+  const currentSpot=()=>StoryVenue.spot(outdoorTarget());
 
   function tutorialPrompt(){
     if(activeStage<1)return '';
@@ -281,20 +260,20 @@ function createChapter910SailFinale(services){
       if(G.inBuilding&&roomStage.state){
         const sk=roomStage.state.siteKey;
         if(roomStage.state.level===0)return CH9_SITES[sk].name+'大堂 · 上二楼！';
-        if(sk==='art'&&!artDone)return '海风美术馆 F2：按 E 或拉屎在 ¥500 万空白画布封神！';
-        if(sk==='starbank'&&!tankDone)return '星岸中心 F2：按 E 或拉屎锁死全球防暴坦克漂移直播！';
-        if(sk==='gate'&&!boardDone)return '白帆之门 F2：按 E 或拉屎砸碎纯金零赔付巨印！';
+        if(sk==='art'&&!cleared.art)return '海风美术馆 F2：按 E 或拉屎在 ¥500 万空白画布封神！';
+        if(sk==='starbank'&&!cleared.starbank)return '星岸中心 F2：按 E 或拉屎锁死全球防暴坦克漂移直播！';
+        if(sk==='gate'&&!cleared.gate)return '白帆之门 F2：按 E 或拉屎砸碎纯金零赔付巨印！';
         return '';
       }
       if(G.inBuilding||G.floor!==0)return '';
       const t=outdoorTarget();
       if(!t||Math.hypot(t.x-rat.x/T,t.z-rat.y/T)>45)return '';
-      if(!artDone&&StoryRoutes.canVisit(CH9_SITES.art))return '进入海风美术馆 F2：按 E 或拉屎在 ¥500 万空白画布封神！';
-      if(!tankDone&&tankReachable()){
-        if(!artDone)return '进入星岸中心 F2 导播室锁死直播！';
+      if(!cleared.art&&StoryRoutes.canVisit(CH9_SITES.art))return '进入海风美术馆 F2：按 E 或拉屎在 ¥500 万空白画布封神！';
+      if(!cleared.starbank&&tankReachable()){
+        if(!cleared.art)return '进入星岸中心 F2 导播室锁死直播！';
         return '在星岸中心防暴坦克履带前拉屎或按 E'+(StoryRoutes.canVisit(CH9_SITES.starbank)?'（也可去 F2 导播室）':'')+'！';
       }
-      if(!boardDone)return '进入白帆之门 F2 最终董事会：按 E 或拉屎砸碎纯金零赔付巨印！';
+      if(!cleared.gate)return '进入白帆之门 F2 最终董事会：按 E 或拉屎砸碎纯金零赔付巨印！';
     }
     if(activeStage===2){
       if(G.inBuilding||G.floor!==0)return '';
@@ -309,7 +288,7 @@ function createChapter910SailFinale(services){
     // 严格因果门禁：只有在完成第 8 章（或进入第 10 章自由高危态）后才激活！
     const ch8Done=Chapter78PortCape.activeStage>=3;
     if(activeStage===0&&(ch8Done||TideStory.chapter>=10)){
-      activeStage=TideStory.chapter>=11&&boardDone?2:1;
+      activeStage=TideStory.chapter>=11&&cleared.gate?2:1;
     }
     if(activeStage<1){
       if(roomStage.root||tankBuilt)cleanup();
@@ -322,10 +301,10 @@ function createChapter910SailFinale(services){
       if(dtank<120&&!tankBuilt)ensureTank();
       if(tankBuilt&&tankGroup){
         tankGroup.visible=true;
-        if(!tankDone&&artDone&&hasPoopNear(TANK_SPOT.x,TANK_SPOT.z,4.2)){
+        if(!cleared.starbank&&cleared.art&&hasPoopNear(TANK_SPOT.x,TANK_SPOT.z,4.2)){
           triggerTankDrift('outdoor');
         }
-        if(tankDone&&tankSpinAt>0){
+        if(cleared.starbank&&tankSpinAt>0){
           const age=(G.t||0)-tankSpinAt;
           if(age>=0&&age<5.0){
             tankGroup.rotation.y=age*5.4;
@@ -338,11 +317,10 @@ function createChapter910SailFinale(services){
 
     // 室内三栋楼同步
     const bObj=G.inBuilding?(G.inBuilding.building||G.inBuilding):null;
-    const sk=bObj?siteKeyOf(bObj):null;
+    const sk=venues.keyOf(bObj);
     if(roomStage.sync(activeStage===1&&CH9_SITES[sk],sk)){
       if(roomStage.state.level===1){
-        const done=(sk==='art'&&artDone)||(sk==='starbank'&&tankDone)||(sk==='gate'&&boardDone);
-        if(!done&&hasPoopNear(roomStage.state.mainX,roomStage.state.mainZ,3.4)){
+        if(!cleared[sk]&&hasPoopNear(roomStage.state.mainX,roomStage.state.mainZ,3.4)){
           if(sk==='art')completeArt();
           else if(sk==='starbank')triggerTankDrift('indoor');
           else if(sk==='gate')completeBoardroom();
@@ -355,10 +333,10 @@ function createChapter910SailFinale(services){
   return {
     cleanup,reset,update,offer,use,activeMarker,currentSpot,tutorialPrompt,FINALES,
     sites:CH9_SITES,tankReachable,
-    owns:b=>activeStage===1&&!!siteKeyOf(b),
+    owns:b=>activeStage===1&&!!venues.keyOf(b),
     get activeStage(){return activeStage;},
-    get artDone(){return artDone;},
-    get tankDone(){return tankDone;},
-    get boardDone(){return boardDone;}
+    get artDone(){return cleared.art;},
+    get tankDone(){return cleared.starbank;},
+    get boardDone(){return cleared.gate;}
   };
 }

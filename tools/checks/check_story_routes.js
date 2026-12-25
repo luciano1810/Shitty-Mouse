@@ -143,6 +143,14 @@
 
   Object.assign(TideStory.state,{chapter:7,revealed:true,ch3AdFlipped:true});
   advance();
+  assert.ok(CITYGAME.enterBuilding(port.hotel.id,1));advance();
+  const banquet=Chapter78PortCape.activeMarker();
+  const view=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.035,340);
+  view.position.set(banquet.x,CITYGAME.floorBaseY()+1.9,banquet.z+4);
+  view.updateMatrixWorld(true);
+  const mark=storyTarget(view);
+  assert.ok(mark.destroy&&Math.abs(mark.sy-innerHeight*.5)<.1,'东港酒店二楼目标只加一次楼层高度');
+  CITYGAME.leaveBuilding();advance();
   for(const site of [port.crab,port.cryo]){
     assert.ok(CITYGAME.enterBuilding(site.id,0));advance();
     const target=Chapter78PortCape.activeMarker();
