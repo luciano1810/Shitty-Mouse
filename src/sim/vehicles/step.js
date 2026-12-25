@@ -118,16 +118,24 @@ function trafficStep(S,gapGrid,world){
   function move(car,stepDt,player){
     const live=!S.seeding;
     const riding=live&&rat.ride?.car===car;
-    const x=car.x,z=car.z,yaw=car.yaw+(car.effect?.skid||0);
+    const x=car.x,y=car.y,z=car.z,yaw=car.yaw+(car.effect?.skid||0);
+    const slide=car.effect?.slipT>0||car.effect?.latOff;
     const interact=live&&(car._d2<24*24||car.effect||riding||car.fireJob||car.ambJob);
     if(!interact||!world.contact(car,stepDt)){
       if(live&&car._d2<32*32)world.remember(car,x*TILE,z*TILE,yaw);
-      if(car.highway)S.driving.stepHighwayCar(car,stepDt,car._near);
+      if(car.effect?.brakeFailed){
+        // 断线后车辆沿惯性方向滑出，不能在路口重新追踪车道或自动入库。
+        S.junctions.releaseNode(car);
+        const heading=car.yaw+car.effect.skid*.62;
+        car.x+=Math.sin(heading)*car.speed*stepDt;
+        car.z+=Math.cos(heading)*car.speed*stepDt;
+      }else if(car.highway)S.driving.stepHighwayCar(car,stepDt,car._near);
       else{
         S.driving.stepStreetTraffic(car,stepDt,player);
         const tunnelY=world.tunnelHeight(car,car.x,car.z);
         if(tunnelY!=null)car.y=tunnelY+.0015;
       }
+      if(car.active&&car.effect&&(slide||car.effect.slipT>0))world.finishSlide(car,x,y,z,yaw);
       car.grace=Math.max(0,(car.grace||0)-stepDt);
     }
   }
@@ -144,7 +152,7 @@ function trafficStep(S,gapGrid,world){
       const car = cars[i];
       if (!car.active || !car._stepNow) continue;
       const stepDt = car._stepDt;
-      if ((car.effect?.crashed || car.effect?.park) && (G.inBuilding || G.floor || world.inRail())) continue;
+      if ((car.effect?.crashed || car.effect?.park || car.effect?.slipT>0 || car.effect?.latOff) && (G.inBuilding || G.floor || world.inRail())) continue;
       if (hasDamage){
         const hole = RoadCuts.gap(car.x, car.z, car.y);
         if (hole){

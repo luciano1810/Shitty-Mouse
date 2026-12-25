@@ -251,8 +251,8 @@ const DeliveryTraffic=(()=>{
           if(!c||c.crashed||c.floor||Math.abs((c.deckY||0)-eb.baseY)>1.12)continue;
           const dx=(c.x-eb.x)/T,dz=(c.y-eb.y)/T;
           if(dx*dx+dz*dz>49)continue;
-          const dir=DIRV[c.dir];
-          inspect(c,null,dx,dz,dir?.[0]??fx,dir?.[1]??fz,dir?(c.speed||0)/T:0,
+          const heading=vehicleHeading(c);
+          inspect(c,null,dx,dz,Math.sin(heading),Math.cos(heading),(c.speed||0)/T,
             c.w/T||3.8,c.h/T||1.8,2);
         }
       }

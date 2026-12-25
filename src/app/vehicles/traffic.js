@@ -84,6 +84,7 @@ const TrafficContact=(()=>{
       G.shake=Math.max(G.shake,.38);G.shakeT=.1;
       if(car.type==='fuelTruck')TideFire.spillFuel(p.x,p.base,p.z,'street',1.65,fromRat);
     }
+    if(body.brakeFailed)return true;
     const brakeBelow=body._storyCar?4.8:body.kind==='ambulance'||body.kind==='fireTruck'?2:2.8;
     p.y=p.base+.36;
     if(spd<brakeBelow){
@@ -273,83 +274,11 @@ const TrafficContact=(()=>{
         nudgeActor(o,yawNow);
       }
     }
-    if(body.park){
+    if(body.park&&!body.brakeFailed){
       TaxiParking.advance(car,body,dt);
       return true;
     }
-    if(body.slipT>0 && !body.crashed){
-      const ratCaused=!!(body.ratCrash || playerSkid(body));
-      // 每次打滑按车速与诱因掷一次失控概率：并非每次打滑都必撞，可控摆尾会减速回正，失控侧滑才会甩偏撞墙/撞车
-      if(body.spinout===undefined){
-        const spdNow=car.speed||0;
-        const volatile=car.type==='ambulance'||car.type==='fireTruck'||car.type==='fuelTruck';
-        const spinChance=body.brakeFailed ? .85
-          : (volatile || body.chiliSlip || spdNow>=8.5) ? .62
-          : clamp(.24+(spdNow-3.5)*.055,.22,.52);
-        body.spinout=ratCaused && Math.random()<spinChance;
-      }
-      body.impactSpeed=Math.max(body.impactSpeed||0,car.speed*TILE);
-      body.slipT=Math.max(0,body.slipT-dt);
-      car.speed*=Math.exp((body.spinout ? -1.12 : -1.55)*dt);
-      body.skid=.77*body.turn*Math.sin(Math.PI*body.slipT/CFG.car.slipTime);
-      const ahead=car.yaw+body.skid;
-      const sa=Math.sin(ahead),ca=Math.cos(ahead);
-      // 失控侧滑产生大幅横向偏移，可控摆尾只小幅晃动并迅速减速回正
-      const latMax=body.spinout ? (car.highway && (car.y||0)>=1.8 ? 2.2 : 3.2) : .72;
-      const latGain=body.spinout ? .62 : .20;
-      const prevLat=body.latOff||0;
-      const latSpd=Math.max(2.0,car.speed)*Math.sin(body.skid)*latGain;
-      const nextLat=clamp(prevLat+latSpd*dt,-latMax,latMax);
-      const dLat=nextLat-prevLat;
-      body.latOff=nextLat;
-      if(dLat){
-        const cy0=Math.cos(car.yaw),sy0=Math.sin(car.yaw);
-        car.x+=cy0*dLat;
-        car.z-=sy0*dLat;
-        body.x=car.x*TILE;
-        body.y=car.z*TILE;
-      }
-      const bx=body.x,by=body.y;
-      const ax=(bx+sa*w*.53)/TILE,az=(by+ca*w*.53)/TILE;
-      if(ratCaused && !car.highway && CITY3D.isSea(ax,az)){
-        const gap=CITYDAMAGE.seawallGapNear(ax,az,4.8);
-        if(gap && CITYIMPACT.plungeSea(car,mesh,body,gap))return true;
-      }
-      if(ratCaused && body.spinout && !car.highway){
-        const hasVBlk=CONTACT3.ready;
-        const probePts=[
-          [bx+sa*w*.52, by+ca*w*.52],
-          [bx+sa*w*.44+ca*h*.42, by+ca*w*.44-sa*h*.42],
-          [bx+sa*w*.44-ca*h*.42, by+ca*w*.44+sa*h*.42]
-        ];
-        for(const [px,py] of probePts){
-          const hitWall=hasVBlk ? CONTACT3.vehicleBlocked(px,py,5.0,1.65,car) : isBlockedAt(px,py,6);
-          if(hitWall){ crashCar(body,'wall'); break; }
-        }
-      }else if(ratCaused && body.spinout && car.highway && Math.abs(body.skid)>.42 && car.speed>3.5){
-        // 高架打滑未飞出桥面时，车身偏移加甩尾宽度触及护栏即判撞护栏停车，不再穿模。
-        const cornerLat=Math.abs(body.latOff||0)+Math.abs(Math.sin(body.skid))*(w*.5/TILE)+Math.cos(body.skid)*(h*.5/TILE);
-        if(cornerLat>2.05) crashCar(body,'wall');
-      }
-      if(ratCaused && !body.crashed){
-        const lenM=w/TILE, widM=h/TILE;
-        CL3.nearCars(car.x,car.z,lenM+4.8,(other,om)=>{
-          if(other===car || body.crashed || !other.active || !om || Math.abs((other.y||0)-car.y)>=1.12)return;
-          const osc=other.scale||1, oLen=om.len*osc, oWid=om.wid*osc, oYaw=other.yaw+(other.effect?.skid||0);
-          if(!ContactMath.overlap(car.x,car.z,lenM,widM,ahead,other.x,other.z,oLen,oWid,oYaw))return;
-          crashCar(body,'car');
-          crashTraffic(other,om,true,'car');
-        });
-      }
-      if(!(body.slipT>0)) body.spinout=undefined;
-    }else if(body && !body.crashed){
-      body.spinout=undefined;
-      if(body.latOff){
-        // 若打滑结束仍未撞毁，平滑回正到车道中心线，避免单帧瞬移
-        body.latOff*=Math.exp(-3.2*dt);
-        if(Math.abs(body.latOff)<.02) body.latOff=0;
-      }
-    }
+    if(!body.crashed)advanceRoadSkid(car,body,dt);
     if(body.crashed){
       car.speed=0; bind(car,body);
       return true;
@@ -359,23 +288,63 @@ const TrafficContact=(()=>{
     return false;
   }
 
+  // 车道步进只提出本帧的目标姿态。侧滑、转向、回正和正常前进一起检查，
+  // 在交给乘客、残骸、救援和模型之前先把车退到最后一个没有穿入的姿态。
+  function finishSlide(car,mesh,x,y,z,yaw){
+    const body=car.effect;
+    const len=mesh.len*car.scale,wid=mesh.wid*car.scale;
+    const to={x:car.x,y:car.y,z:car.z,yaw:car.yaw+(body.skid||0)};
+    const height=(mesh.roof||RoadFleet.carHeight(car.type,mesh.wid))*car.scale;
+    const hit=CONTACT3.vehicleTravel({x,y,z,yaw},to,len,wid,height,car)<1;
+    if(hit){
+      car.x=to.x;car.y=to.y;car.z=to.z;
+      car.yaw=to.yaw;body.skid=0;
+    }
+    vehicleBody(car,mesh);
+    const caused=!!(body.ratCrash||playerSkid(body));
+    if(hit){
+      car.speed=0;
+      if(caused||!G.pursuit)crashCar(body,'wall');
+      return;
+    }
+    if(!caused)return;
+    const ax=to.x+Math.sin(to.yaw)*len*.53,az=to.z+Math.cos(to.yaw)*len*.53;
+    if(!car.highway&&CITY3D.isSea(ax,az)){
+      const gap=CITYDAMAGE.seawallGapNear(ax,az,4.8);
+      if(gap&&CITYIMPACT.plungeSea(car,mesh,body,gap))return;
+    }
+    if(body.spinout&&car.highway&&Math.abs(body.skid)>.42&&car.speed>3.5){
+      const corner=Math.abs(body.latOff||0)+Math.abs(Math.sin(body.skid))*len*.5+Math.cos(body.skid)*wid*.5;
+      if(corner>2.05){car.speed=0;crashCar(body,'wall');return;}
+    }
+    for(const c of G.cars){
+      if(c.tow||c.towed||c.exploded||Math.abs(to.y-c.deckY)>=1.12)continue;
+      if(!ContactMath.overlap(to.x,to.z,len,wid,to.yaw,c.x/TILE,c.y/TILE,c.w/TILE,c.h/TILE,carYaw(c)))continue;
+      car.speed=0;
+      crashCar(body,'car',c);
+      return;
+    }
+    CL3.nearCars(to.x,to.z,len+4.8,(other,om)=>{
+      if(other===car||body.crashed||!other.active||!om||Math.abs((other.y||0)-to.y)>=1.12)return;
+      const scale=other.scale||1;
+      if(!ContactMath.overlap(to.x,to.z,len,wid,to.yaw,other.x,other.z,om.len*scale,om.wid*scale,
+        other.yaw+(other.effect?.skid||0)))return;
+      car.speed=0;
+      crashCar(body,'car');
+      crashTraffic(other,om,true,'car');
+    });
+  }
   function updateVehicleDamage(body,dt,car,mesh){
     if(body.fireHeat>0&&!(body.burning>0))body.fireHeat=Math.max(0,body.fireHeat-dt*.45);
-    if(body.crashed||!body.brakeCut||body.brakeFailed||body.slipT>0)return false;
-    if((car?car.speed:body.speed/TILE)<3.2)return false;
-    return triggerBrakeFailureSkid(body,car,mesh);
-  }
-
-  function triggerBrakeFailureSkid(body,car,mesh){
-    body.brakeFailed=true;
+    if(body.crashed||!body.brakeCut||body.brakeFailed)return false;
     const spd=car?car.speed:body.speed/TILE;
+    // 清障车倒车和起步时也能触发，不能等到超过其装卸区巡行速度。
+    if(spd<(body.kind==='flatbed'?.15:3.2))return false;
+    body.brakeFailed=true;body.spinout=true;body.park=null;
     speedSkid(body,spd,clamp(.95+(spd-3.2)*.12,1,CFG.car.slipTime),.5,.95,.5);
-    if(!body.brakeSlipBooked){
-      body.brakeSlipBooked=true;
-      const root=Evidence.of(body)||Evidence.active||Evidence.begin('impact','车底咬断刹车线',body,{x:body.x/TILE,z:body.y/TILE});
-      Evidence.attach(body,root);
-      Evidence.within(root,()=>bookIncident('carSlips',null,{asset:body}));
-    }
+    const root=Evidence.of(body)||Evidence.active||Evidence.begin('impact','车底咬断刹车线',body,{x:body.x/TILE,z:body.y/TILE});
+    Evidence.attach(body,root);
+    Evidence.within(root,recordVehicleSkid,body);
     if(car?.highway && spd>=8.2 && CITYIMPACT.skid(car,mesh,body))return true;
     sfx.horn();
     sfx.carSkid();
@@ -460,7 +429,7 @@ const TrafficContact=(()=>{
     return true;
   }
 
-  const actions=vehicleSabotage(vehicleBody,bind,triggerBrakeFailureSkid);
-  return {reset:()=>generation++,relocate,traffic,updateVehicleDamage,crashTraffic,nudgeTraffic,nudgeBody,skidTraffic,vehicleBody,
+  const actions=vehicleSabotage(vehicleBody,bind,updateVehicleDamage);
+  return {reset:()=>generation++,relocate,traffic,finishSlide,updateVehicleDamage,crashTraffic,nudgeTraffic,nudgeBody,skidTraffic,vehicleBody,
     ...RidingSurface,...actions,launchCapybaraFromCar,nudgeRatFromSlowCar};
 })();

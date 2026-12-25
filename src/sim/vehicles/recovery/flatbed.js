@@ -18,12 +18,12 @@ const Flatbed = (() => {
     const yaw=j.yaw||0,s=Math.sin(yaw),c=Math.cos(yaw);
     return {x:j.x+lx*c+lz*s,z:j.z-lx*s+lz*c};
   }
+  const centerZ=-.55;
   const TRUCK_SPEC={
-    centerZ:-.55,hl:3.45,hw:.96,len:7.0,wid:2.18,roof:2.35,slideX:3.6,slideZ:4.2,
-    wheels,bed,
-    burnLabel:'板车马上要炸了！',fireLabel:'板车液压油起火！要炸了！',
-    crashLabel:'板车撞墙起火！要炸了！',carCrashLabel:'板车打滑撞车了！要炸了！',
-    blastLabel:'板车爆炸',blastR:6.0,blastPow:1.9
+    centerZ,hl:3.45,hw:.96,len:7.0,wid:2.18,roof:2.35,slideX:3.6,slideZ:4.2,
+    // 车架以模型原点定位，行人接触以碰撞盒中心定位。
+    wheels,tires:wheels.map(w=>({...w,z:w.z-centerZ})),bed,
+    cab:{z:2.1,depth:1.88,bottom:.34}
   };
   function serviceWorldCenter(j,lx,lz,localYaw,spec){
     const ap=jobWorld(j,lx,lz),wy=(j.yaw||0)+localYaw;
@@ -57,19 +57,31 @@ const Flatbed = (() => {
     }
     return bed.reach-bed.rear+extent+.15;
   }
+  // 任务只记录进退计划。活动车身从进场到退场保持同一身份，碰撞、搭乘和破坏不引用渲染对象。
+  function create(j,lx,lz){
+    const {len,wid}=TRUCK_SPEC;
+    const truck={kind:'flatbed',w:len*TILE,h:wid*TILE,lx,lz,angle:0,roll:0,
+      speed:0,yaw:j.yaw,deckY:j.base,slipT:0,burning:0,parts:[]};
+    locate(j,truck,0);
+    return truck;
+  }
+  function locate(j,v,speed){
+    const center=serviceWorldCenter(j,v.lx,v.lz,v.angle,TRUCK_SPEC);
+    v.x=center.x*TILE;v.y=center.z*TILE;v.yaw=center.yaw;
+    v.speed=Math.abs(speed)*TILE;
+    v.vx=Math.sin(v.yaw)*speed*TILE;v.vy=Math.cos(v.yaw)*speed*TILE;
+  }
   function place(j,t,footprint){
-    const sk=j.truckSkid;
-    if(j.truckZ==null||sk?.exploded)return null;
-    const lx=sk?sk.curLx:0,lz=sk?sk.curLz:j.truckZ;
-    const angle=sk?sk.curYaw:0;
-    const truck={...jobWorld(j,lx,lz),yaw:j.yaw+angle,lx,lz,angle,roll:sk?sk.roll:0};
+    const v=j.truck;
+    const truck=v.pose={...jobWorld(j,v.lx,v.lz),yaw:v.yaw,roll:v.roll};
     const rough=RoadCuts.near(truck.x,truck.z,bed.reach-bed.rear);
     RigidSupport.fit(truck,rough?footprint():wheels,j.surface);
     truck.center=RigidSupport.point(truck,0,0,TRUCK_SPEC.centerZ);
     truck.center.yaw=truck.yaw;
+    v.x=truck.center.x*TILE;v.y=truck.center.z*TILE;v.deckY=truck.center.y;
 
     const {loadT,leaveT}=flatbedWindow(j);
-    const unfold=sk?0:ease(t-loadT+1)*ease(leaveT-t);
+    const unfold=v.sliding||v.crashed?0:ease(t-loadT+1)*ease(leaveT-t);
     const hinge=RigidSupport.point(truck,0,bed.top,bed.rear);
     const run=.9+(bed.reach-.9)*unfold;
     const s=Math.sin(truck.yaw),c=Math.cos(truck.yaw);
@@ -89,8 +101,8 @@ const Flatbed = (() => {
       }
     }
     drop=Math.min(drop,.48+(drop-.48)*unfold);
+    Object.assign(hinge,{yaw:truck.yaw,slope:Math.atan2(drop,run),roll:truck.roll});
     truck.ramp={hinge,run,drop};
-    return truck;
   }
   function blocks(jobs,users){
     for(const j of jobs){
@@ -98,10 +110,10 @@ const Flatbed = (() => {
       if(!j.boarded||j.cars.some(c=>!c.tow&&!c.towed)){
         users.push({x:j.x*TILE,y:j.z*TILE,height:j.base,radius:1.34*TILE,vx:0,vy:0});
       }
-      const truck=j.truck;
-      if(!truck)continue;
-      const p=truck.center;
-      if(j.truckSkid){
+      const v=j.truck;
+      if(!v||v.lost)continue;
+      const p=v.pose.center;
+      if(v.sliding||v.crashed){
         users.push({x:p.x*TILE,y:p.z*TILE,height:p.y,radius:2.2*TILE,vx:0,vy:0});
       }else{
         const s=Math.sin(p.yaw),c=Math.cos(p.yaw);
@@ -110,5 +122,5 @@ const Flatbed = (() => {
     }
   }
 
-  return {TRUCK_SPEC, ease, jobWorld, serviceWorldCenter, serviceHullPoints, flatbedWindow, truckLocalZ, stopDistance, place, blocks};
+  return {TRUCK_SPEC, ease, jobWorld, serviceWorldCenter, serviceHullPoints, flatbedWindow, truckLocalZ, stopDistance, create, locate, place, blocks};
 })();

@@ -10,7 +10,7 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
   const _pC = { x: 0, z: 0, y: 0, dx: 0, dz: 1, yaw: 0, seg: 0 };
   function stepStreetTraffic(car,dt,player){
     const nearby=car._nearBodies;
-    if(!nearby.length || car.effect?.brakeFailed || car.effect?.slipT>0){
+    if(!nearby.length || car.effect?.slipT>0){
       stepPolyCar(car,dt,player,car._near);
       car.stuckT = (car.speed || 0) < 0.18 && (car.mode === 'turn' || car._inNode) ? (car.stuckT || 0) + dt : 0;
       return;
@@ -613,11 +613,7 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
       if (distance >= -.25) stopS = Math.min(stopS ?? Infinity, car.s + Math.max(0, distance));
     }
     const skidding = !!(car.effect?.slipT > 0 && car.effect?.spinout);
-    const outOfControl = !!(car.effect?.brakeFailed || skidding);
-    if (car.effect?.brakeFailed){
-      stopS = null;
-      target = Math.max(target, (car.cruise || 7) * 1.35);
-    } else if (skidding){
+    if (skidding){
       // 踩屎/水滑失控期间失去精准刹车：不再自动停在红灯/前车后方，保留惯性滑行
       stopS = null;
     } else if (stopS != null && car.s + car.speed * dt > stopS) target = 0;
@@ -626,17 +622,17 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
       if (lim < target) target = lim;
     }
 
-    if (!skidding || car.effect?.brakeFailed){
-      const accel = car.effect?.brakeFailed ? 9.5 : 5.8, brake = car.effect?.brakeFailed ? 0.5 : 13.5;
+    if (!skidding){
+      const accel = 5.8, brake = 13.5;
       if (car.speed < target) car.speed = Math.min(target, car.speed + accel * dt);
       else car.speed = Math.max(target, car.speed - brake * dt);
     }
 
-    if (dt > 0 && !outOfControl) car.speed = Math.min(car.speed, Math.max(0, gap - .178) / dt);
+    if (dt > 0 && !skidding) car.speed = Math.min(car.speed, Math.max(0, gap - .178) / dt);
     // 停止线或短接缝已在车后时只刹停，不倒退到上一帧之前。
     const startS=car.s;
     car.s += car.speed * dt;
-    if (stopS != null && !outOfControl && car.s > stopS){
+    if (stopS != null && !skidding && car.s > stopS){
       car.s = Math.max(startS,stopS);
       car.speed = 0;
     }
@@ -644,7 +640,7 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
     const trim = car.next ? (car.next.trim || 0) : 0;
     if (!junctionBlocked && car.s >= lane.total - trim - 0.02){
       const n = car.next || chooseNextPoly(car, player);
-      if (!outOfControl && (isJunction || n.turn === 'U') && !node.airportSignal && car._inNode !== node){
+      if (!skidding && (isJunction || n.turn === 'U') && !node.airportSignal && car._inNode !== node){
         const inYaw = polyAt(lane.pts, lane.cum, lane.total - 0.02, _pB).yaw;
         if ((isJunction && !emergencyEnroute && !signalGreenPoly(node, edge, dir)) || !canEnterNode(car, node, n, inYaw)){
           car.next = n;
@@ -866,19 +862,18 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
       if (isFinite(stop)) target = Math.min(target, Math.sqrt(7.5 * stop), 1.9 * stop);
     }
     const hSkidding = !!(car.effect?.slipT > 0 && car.effect?.spinout);
-    const hOut = !!(car.effect?.brakeFailed || hSkidding);
-    if (!hOut && car.gap != null){
+    if (!hSkidding && car.gap != null){
       const brakeDist = Math.max(26, car.speed * car.speed / 24 + 8);
       if (car.gap < brakeDist){
         const safeGap = Math.max(0, car.gap - 2.6);
         target = Math.min(target, Math.sqrt(20 * safeGap), safeGap * 1.45);
       }
     }
-    if (!hSkidding || car.effect?.brakeFailed){
+    if (!hSkidding){
       if (car.speed < target) car.speed = Math.min(target, car.speed + 11.5 * dt);
       else car.speed = Math.max(target, car.speed - 17 * dt);
     }
-    if (dt > 0 && !hOut) car.speed = Math.min(car.speed, Math.max(0, car.gap - .35) / dt, stop / dt);
+    if (dt > 0 && !hSkidding) car.speed = Math.min(car.speed, Math.max(0, car.gap - .35) / dt, stop / dt);
     if (loop.open){
       car.s += car.speed * dt;
       // 港城高架西口 / 西港接线落地时无缝汇入地面街道（不再凭空消失），仅在出口长期被堵死且视锥外才回收

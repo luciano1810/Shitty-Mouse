@@ -63,7 +63,7 @@ const VehicleRoad=(()=>{
             car._paveY = mid + .0015;
           } else {
             const axles = set.wheel.axles, back = axles[0] * car.scale, front = axles[axles.length - 1] * car.scale;
-            const dx = car._fx ?? Math.sin(car.yaw), dz = car._fz ?? Math.cos(car.yaw);
+            const dx=Math.sin(yaw),dz=Math.cos(yaw);
             const a = sample(car.x + dx * back, car.z + dz * back) ?? mid;
             const b = sample(car.x + dx * front, car.z + dz * front) ?? mid;
             const grade = Math.abs(b - a) < (front - back) * .22 ? (b - a) / (front - back) : 0;

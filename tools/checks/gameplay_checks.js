@@ -382,8 +382,9 @@
     const car={x:p.x*TILE,y:p.z*TILE,crashed:true,vx:0,vy:20};
     Response3.crash(car);
     const step=()=>{G.t+=1/60;Response3.update(1/60);};
-    G.t+=Flatbed.flatbedWindow({fire:false}).loadT-.2;
-    step();step();
+    // 从视野外驶入并靠停，不能直接跳过进场路段。
+    for(let i=0;i<60*18&&!Tide.crewAt(car);i++)step();
+    for(let i=0;i<225;i++)step();
     const worker=Tide.crewAt(car);
     check(!!worker&&!car.tow,'crew reaches the wreck before loading',Response3.stats());
     if(!worker)return;

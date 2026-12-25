@@ -27,15 +27,15 @@ function roadCrew(leaving,{elevatedAt,visible,safety,slide,avoidFire,slipCheck})
     const win=j.road?flatbedWindow(j):null;
     const t=G.t-j.at,start=j.road?(win.arriveT+6):2,leave=j.road?(win.leaveT-4):j.fixAt-j.at;
     if(!j.road&&t>=leave+4){walkAway(j);return;}
-    if(j.road&&(j.truckSkid||j.swept||j.boarded||j.truckZ==null||j.truckZ>j.stopZ+.25)){
+    if(j.road&&(!j.truck||j.truck.sliding||j.truck.crashed||j.swept||j.boarded||j.truck.lz>j.stopZ+.25)){
       walkAway(j);return;
     }
     if(t<=start||(!j.worker&&t>=leave))return;
     const yaw=j.yaw||0,s=Math.sin(yaw),c=Math.cos(yaw);
     const returning=j.road&&t>=leave;
     const walk=1-ease((t-start)/4)+ease((t-leave)/4);
-    const door=j.road?j.truckZ+2.2:9;
-    const side=j.road?1.52:.86,along=returning?door:walk*door;
+    const door=j.road?j.truck.lz+2.2:9;
+    const side=j.road?j.truck.lx+1.52:.86,along=returning?door:walk*door;
     const x=(j.x+c*side+s*along)*TILE,y=(j.z-s*side+c*along)*TILE;
     if(returning && j.worker){
       const n=j.worker,remaining=Math.hypot(x-n.x,y-n.y);
@@ -61,7 +61,7 @@ function roadCrew(leaving,{elevatedAt,visible,safety,slide,avoidFire,slipCheck})
     if(returning&&(n.boarding||Math.hypot(x-n.x,y-n.y)<.48*TILE)&&
        safety.canBoard(n,x,y,j.base,'street')){
       n.boarding=Math.min(1,(n.boarding||0)+dt/.6);
-      const seat=jobWorld(j,.46,door),u=ease(n.boarding);
+      const seat=jobWorld(j,j.truck.lx+.46,door),u=ease(n.boarding);
       n.x=x+(seat.x*TILE-x)*u;n.y=y+(seat.z*TILE-y)*u;
       n.ang=Math.PI-yaw;n.vx=n.vy=0;
       if(n.boarding===1){j.boarded=true;j.worker=null;}

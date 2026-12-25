@@ -21,7 +21,8 @@ const VehicleSupport=(()=>{
     if(traffic&&(!car.active||car.drop))return null;
     const body=traffic?car.effect:car;
     if(body?.towed||body?.lost||body?.dead||body?.exploded&&!s.exploded)return null;
-    const p=body?.tow||body?.rest||(traffic?road(car):source==='story'?story(car):null);
+    const p=body?.tow||body?.rest||(s.hinge?car.pose.ramp.hinge:
+      source==='service'?car.pose:traffic?road(car):source==='story'?story(car):null);
     if(!p)return null;
     return {...RigidSupport.point(p,lx,h,lz),yaw:p.yaw};
   }

@@ -192,33 +192,15 @@ function pedestrianMotion(query){
       const a=rx+dx*t,b=ry+dy*t;
       return Math.abs(a*ux+b*uy)<w*.5+17+v*.32 && Math.abs(a*uy-b*ux)<h*.5+21;
     }
-    for(const c of G.cars){
-      if(c.tow||c.towed||Math.abs((c.deckY||0)+(c.launched?.z||0)-height)>1.25)continue;
-      const yaw=carYaw(c),ux=Math.sin(yaw),uy=Math.cos(yaw);
-      if(conflict(c.x,c.y,ux,uy,c.crashed?0:c.speed,c.w,c.h))return true;
-    }
     const searchRad=Math.hypot(tx-x,ty-y)/TILE+Math.max(22,duration*13);
-    return !!query.crossingBusy(conflict, x/TILE, y/TILE, searchRad, height);
+    return query.crossingTraffic(conflict, x/TILE, y/TILE, searchRad, height);
   }
   function npcCrossDanger(n){
-    for(const c of G.cars){
-      if(c.crashed || !(c.speed>95))continue;
-      const yaw=carYaw(c),ux=Math.sin(yaw),uy=Math.cos(yaw);
-      const rx=n.x-c.x,ry=n.y-c.y,along=rx*ux+ry*uy,lat=Math.abs(rx*uy-ry*ux);
-      if((c.skid>0 || c.speed>130) && along>-20 && along<Math.max(150,c.speed*1.35) && lat<(c.h||24)*.6+44)return true;
-    }
-    if(!G.inBuilding){
-      let danger=false;
-      const nh=n.deckY ?? query.walkHeight(n.x/TILE,n.y/TILE) ?? 0;
-      query.eachCarNear(n.x/TILE,n.y/TILE,9,p=>{
-        if(danger || p.crashed || !(p.speed>95) || Math.abs((p.ref?.y||0)-nh)>1.25)return;
-        const yaw=p.ref?.yaw||0,ux=Math.sin(yaw),uy=Math.cos(yaw);
-        const rx=n.x-p.x,ry=n.y-p.y,along=rx*ux+ry*uy,lat=Math.abs(rx*uy-ry*ux);
-        if(((p.ref?.effect?.skid||0)>0 || p.speed>130) && along>-20 && along<Math.max(150,p.speed*1.35) && lat<64)danger=true;
-      });
-      if(danger)return true;
-    }
-    return false;
+    return query.crossingTraffic((x,y,ux,uy,speed,w,h,skidding)=>{
+      if(speed<=95||!skidding&&speed<=130)return false;
+      const dx=n.x-x,dy=n.y-y,ahead=dx*ux+dy*uy;
+      return ahead>-20&&ahead<Math.max(150,speed*1.35)&&Math.abs(dx*uy-dy*ux)<h*.6+44;
+    },n.x/TILE,n.y/TILE,9,query.safety.heightAt(n));
   }
   function npcCross(n,dt){
     const d=n.crossDir;
@@ -229,7 +211,7 @@ function pedestrianMotion(query){
       n.crossWait+=dt;
       n.vx*=Math.exp(-14*dt);n.vy*=Math.exp(-14*dt);
       n.lookBoth=Math.sin(n.crossWait*5);
-      const nh=n.deckY ?? query.walkHeight(n.x/TILE,n.y/TILE) ?? 0;
+      const nh=query.safety.heightAt(n);
       if(n.crossWait>.53 && !npcCrossingBusy(n.x,n.y,d.tx,d.ty,speed,nh))d.committed=true;
     }else{
       n.lookBoth=0;

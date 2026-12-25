@@ -39,10 +39,10 @@ const RecoveryView = (() => {
     const needFire=j.road&&j.fire;
     const win=flatbedWindow(j);
     const {arriveT,leaveT}=win;
-    const pose=j.truck;
+    const pose=j.truck?.pose;
     truck.group.visible=!!pose;
     if(pose){
-      const {lx,lz,angle,roll,slope,ramp}=pose;
+      const {lx,lz,angle}=j.truck,{roll,slope,ramp}=pose;
       truck.group.position.set(lx,pose.y-j.base,lz);
       truck.group.rotation.set(-slope,angle,roll,'YXZ');
       truck.ramp.rotation.x=slope-Math.atan2(ramp.drop,ramp.run);
@@ -53,7 +53,7 @@ const RecoveryView = (() => {
       if(!mesh||!p)continue;
       ImpactModels.place(mesh,p);
     }
-    const truckOn=!j.truckSkid?.exploded;
+    const truckOn=!!pose;
     const tPhase=(t*3.8)%1;
     truck.beacon.visible=truckOn && tPhase<.52;
     truck.beaconB.visible=truckOn && tPhase>=.48;
@@ -99,7 +99,7 @@ const RecoveryView = (() => {
       water.instanceMatrix.needsUpdate=true;
     }
     const barStart=arriveT+6,barEnd=leaveT;
-    barrier.visible=j.road&&t>barStart&&t<barEnd;
+    barrier.visible=!!pose&&!j.truck.sliding&&!j.truck.crashed&&j.truck.lz<=j.stopZ+.25&&t>barStart&&t<barEnd;
     barrier.scale.setScalar(Math.min(ease(t-barStart),ease(barEnd-t)));
     c.lamp.visible=(t*2)%1<.57;
   }

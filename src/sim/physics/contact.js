@@ -166,15 +166,26 @@ const ContactMath=(()=>{
   const underside=(b,x,z)=>faceHeight(b,x,z,true);
   const upperSide=(b,x,z)=>b.section?
     b.midY+b.rise*clamp((x-b.x)*b.s+(z-b.z)*b.c,-b.hd,b.hd):faceHeight(b,x,z,false);
+  // 分离轴投影。正数是最小穿入量，负数是分离距离，单位由传入的坐标决定。
+  function axisDepth(dx,dz,l,w,fx,fz,ol,ow,ox,oz){
+    const c=abs(fx*ox+fz*oz),s=abs(fx*oz-fz*ox);
+    return min(l+c*ol+s*ow-abs(dx*fx+dz*fz),
+      w+s*ol+c*ow-abs(dx*fz-dz*fx),
+      ol+c*l+s*w-abs(dx*ox+dz*oz),
+      ow+s*l+c*w-abs(dx*oz-dz*ox));
+  }
+  function boxDepth(ax,az,aLen,aWid,aYaw,bx,bz,bLen,bWid,bYaw){
+    return axisDepth(bx-ax,bz-az,aLen*.5,aWid*.5,Math.sin(aYaw),Math.cos(aYaw),
+      bLen*.5,bWid*.5,Math.sin(bYaw),Math.cos(bYaw));
+  }
   function overlap(ax,az,aLen,aWid,aYaw,bx,bz,bLen,bWid,bYaw){
-    const dx=bx-ax,dz=bz-az;
-    const fx=Math.sin(aYaw),fz=Math.cos(aYaw),ox=Math.sin(bYaw),oz=Math.cos(bYaw);
-    const c=Math.abs(fx*ox+fz*oz),s=Math.abs(fx*oz-fz*ox);
-    const l=aLen*.5,w=aWid*.5,ol=bLen*.5,ow=bWid*.5;
-    return l+c*ol+s*ow-Math.abs(dx*fx+dz*fz)>0 &&
-           w+s*ol+c*ow-Math.abs(dx*fz-dz*fx)>0 &&
-           ol+c*l+s*w-Math.abs(dx*ox+dz*oz)>0 &&
-           ow+s*l+c*w-Math.abs(dx*oz-dz*ox)>0;
+    return boxDepth(ax,az,aLen,aWid,aYaw,bx,bz,bLen,bWid,bYaw)>0;
+  }
+  function footprintDepth(x,z,hl,hw,s,c,b){
+    const dx=b.x-x,dz=b.z-z;
+    if(!b.disc)return axisDepth(dx,dz,hl,hw,s,c,b.hd,b.hw,b.s,b.c);
+    const u=abs(dx*c-dz*s)-hw,v=abs(dx*s+dz*c)-hl;
+    return b.hw-(u>0&&v>0?Math.hypot(u,v):max(u,v));
   }
   // 站内、路侧和室内的整组占地检查。窄墙或立柱即使落在格心之间也要挡住生成。
   function occupied(boxes,x0,z0,x1,z1,low,high){
@@ -184,10 +195,7 @@ const ContactMath=(()=>{
       const a=b.grade?(max(b.x0,x0)-b.x)*b.grade:0;
       const e=b.grade?(min(b.x1,x1)-b.x)*b.grade:0;
       if(b.low+min(a,e)>=high||b.high+max(a,e)<=low)continue;
-      if(b.disc){
-        const dx=max(x0-b.x,0,b.x-x1),dz=max(z0-b.z,0,b.z-z1);
-        if(dx*dx+dz*dz<b.hw*b.hw)return true;
-      }else if(overlap(x,z,z1-z0,x1-x0,0,b.x,b.z,b.hd*2,b.hw*2,Math.atan2(b.s,b.c)))return true;
+      if(footprintDepth(x,z,(z1-z0)*.5,(x1-x0)*.5,0,1,b)>0)return true;
     }
     return false;
   }
@@ -198,5 +206,5 @@ const ContactMath=(()=>{
     probe(x,z,mouse.waist,context,low,high,mantle,mouse);
     probe(x-dx*mouse.hip,z-dz*mouse.hip,mouse.rump,context,low,high,mantle,mouse);
   }
-  return {shape,extents,wedge,distanceSq,contact,ray,updateBox,inclinedBox,underside,upperSide,overlap,occupied,probeBody,skin:.0025};
+  return {shape,extents,wedge,distanceSq,contact,ray,updateBox,inclinedBox,underside,upperSide,boxDepth,footprintDepth,overlap,occupied,probeBody,skin:.0025};
 })();

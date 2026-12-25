@@ -11,18 +11,22 @@ function carSquash(p){
   burst(p.x, p.y, 3, POO[p.type].light, 90);
 }
 
+function recordVehicleSkid(c,p){
+  G.carSlips++;
+  Assignments.tick('carslip',1);
+  if(p)Evidence.attach(c,p);
+  return bookIncident('carSlips',null,{asset:c,source:p,at:{x:c.x/TILE,z:c.y/TILE,base:c.deckY,scope:'street'}});
+}
+
 function carSlip(c,p,vehicle=c){
   skidOnStain(c,p);
-  if(c.kind==='taxi')TaxiParking.enter(vehicle,c);
+  if(c.kind==='taxi'&&!c.brakeCut)TaxiParking.enter(vehicle,c);
   c.ratIncidentUntil=G.t+c.slipT+.1;
   if(spicyStain(p)){
     c.chiliSlip=true;
     c.chiliUntil=G.t+c.slipT+1.2;
   }
-  G.carSlips++;
-  Assignments.tick('carslip', 1);
-  Evidence.attach(c,p);
-  const fee=bookIncident('carSlips',null,{asset:c,source:p,at:{x:c.x/TILE,z:c.y/TILE,scope:'street'}});
+  const fee=recordVehicleSkid(c,p);
   const slipLabel = (c.kind==='ambulance'||c.type==='ambulance') ? '救护车打滑 '
     : (c.kind==='fireTruck'||c.type==='fireTruck') ? '消防车打滑 ' : '打滑 ';
   popText(c.x, c.y - 44, slipLabel + fee, '#ffe08a', 26);

@@ -14,6 +14,9 @@ function runCase(file) {
   const {open} = require('./replay.cjs');
   const {run} = open(root);
   run('buildGround();buildAttic();G.npcs=[];G.owners=[];PURSUIT.reset();','setup');
+  if (/\/check_(cars|recovery)\.js$/.test(file)) {
+    run(fs.readFileSync(path.join(__dirname,'vehicle_scene.js'),'utf8'),'vehicle_scene.js');
+  }
   run(fs.readFileSync(path.join(root,file),'utf8'),file);
 }
 

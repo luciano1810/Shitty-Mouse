@@ -23,6 +23,18 @@ const WorldManager=(()=>{
   const local = arrays.concat(clocks,['owner','wokeHouse','lampOn','lampGlow','fireGlow','wallHp']);
   const streetActors=()=>outdoor || G;
 
+  // 剧情车和作业车由各自的行程驱动，实体只登记在所属街面，进楼期间退场也能找到原清单。
+  function addVehicle(car){
+    streetActors().cars.push(car);
+    return car;
+  }
+  function removeVehicle(car){
+    const {cars}=streetActors();
+    const i=cars.indexOf(car);
+    if(i>=0)cars.splice(i,1);
+    car.lost=true;
+  }
+
   const visible=(x,z)=>CL3.inView(x,z,CITY3D.walkHeightAt(x,z)||0);
   function update(){
     if(G.floor!==0||G.inBuilding||rat.bayTunnel||BAYRAIL.height()<-2)return;
@@ -135,5 +147,5 @@ const WorldManager=(()=>{
       G.inBuilding=savedInBuilding; G.floor=savedFloor; MAP[0]=savedMap0;
     }
   }
-  return {layer,layerHeight,playerBase,reset,update,enter,leave,previewCats,inside:()=>!!outdoor,streetActors,tickOutdoor};
+  return {layer,layerHeight,playerBase,reset,update,enter,leave,previewCats,inside:()=>!!outdoor,streetActors,addVehicle,removeVehicle,tickOutdoor};
 })();

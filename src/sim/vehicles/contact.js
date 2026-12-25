@@ -2,6 +2,11 @@ function carYaw(o){
   return (o.turnYaw ?? o.yaw ?? (Math.PI/2-(o.dir||0)*Math.PI/2))+(o.slipT>0?Math.sin((o.slipSpin||0)*1.6)*.28:0);
 }
 
+// 倒车时车头与行进方向相反，行人和相邻车辆都按实际速度判断来车。
+function vehicleHeading(c){
+  return c.vx||c.vy?Math.atan2(c.vx,c.vy):carYaw(c);
+}
+
 // 车身、底盘、轮胎和上一帧轨迹。传入像素比例、本局时钟和玩家体型，不持有模型。
 function vehicleContacts(unit,now,playerActor,playerBody){
   const min=Math.min,max=Math.max,abs=Math.abs,clamp=(t,a,b)=>min(b,max(a,t));
@@ -146,8 +151,7 @@ function vehicleContacts(unit,now,playerActor,playerBody){
     const steps=Math.ceil((Math.hypot(mx,mz)+abs(turn)*len*.5)/(.09*unit));
     const mouse=playerBody();
     const ux=Math.cos(a.ang||0)*unit,uz=Math.sin(a.ang||0)*unit;
-    const ws=carWheelSpec(wid/unit,len/unit,wheel,wheel?scale:1);
-    const hw=ws.tire*unit*.55,hl=ws.R*unit*.92,track=ws.track*unit,axScale=(ws.scale||1)*unit;
+    const tires=Array.isArray(wheel)?wheel:VehicleSupport.tires(wheel||carWheelSpec(wid/unit,len/unit),wheel?scale:1);
     const pts=[
       [0,0,unit*mouse.waist],
       [mouse.neck*ux,mouse.neck*uz,unit*mouse.shoulder],
@@ -160,11 +164,10 @@ function vehicleContacts(unit,now,playerActor,playerBody){
       for(let p=0;p<pts.length;p++){
         const px=cx+pts[p][0],pz=cz+pts[p][1],r=pts[p][2];
         const lx=px*c-pz*s,lz=px*s+pz*c;
-        for(let ai=0;ai<ws.axles.length;ai++){
-          const az=ws.axles[ai]*axScale;
-          const dzW=max(0,abs(lz-az)-hl);
+        for(const w of tires){
+          const dzW=max(0,abs(lz-w.z*unit)-w.radius*unit*.92);
           if(dzW>r)continue;
-          const dxW=max(0,abs(abs(lx)-track)-hw);
+          const dxW=max(0,abs(lx-w.x*unit)-w.tire*unit*.55);
           if(dxW*dxW+dzW*dzW<=r*r)return true;
         }
       }
@@ -181,4 +184,49 @@ function trafficWreckPose(body){
   return {kind,x:body.x/TILE,z:body.y/TILE,base:body.deckY||0,
     yaw:(body.yaw??carYaw(body))+(body.skid||0),
     len:body.w/TILE||spec.len,wid:body.h/TILE||spec.wid,wheel:body.wheel,scale:body.scale};
+}
+
+// 先收集整段行程内的障碍，再按车角的最大行程细分。平移、甩尾和原地转向
+// 用同一条轨迹。返回实际可提交的比例，碰撞后不再用已经穿过墙的终点。
+function sweepVehicle(boxes,from,to,length,width,height){
+  const hl=length*.5,hw=width*.5;
+  const dx=to.x-from.x,dy=to.y-from.y,dz=to.z-from.z;
+  const turn=CityMath.angleDiff(from.yaw,to.yaw);
+  const reach=Math.hypot(dx,dz)+Math.abs(turn)*Math.hypot(hl,hw);
+  const steps=Math.max(1,Math.ceil(reach/.09));
+  let limit=1;
+  for(const b of boxes){
+    if(!limit)break;
+    if(b.owner?.cameraOnly||b.carRef&&!b.carRef.tow)continue;
+    const depth=t=>{
+      const y=from.y+dy*t;
+      if(b.high<=y+.098||b.low>=y+height)return -Infinity;
+      const yaw=from.yaw+turn*t;
+      return ContactMath.footprintDepth(from.x+dx*t,from.z+dz*t,hl,hw,Math.sin(yaw),Math.cos(yaw),b);
+    };
+    const start=depth(0);
+    if(start===-Infinity?dy===0:start < -reach)continue;
+    if(!reach&&!dy&&start>0)return 0;
+    // 已贴住障碍时允许脱离，禁止继续挤入。装卸车辆起步也走这里。
+    let allowed=Math.max(0,start),lo=0;
+    for(let i=1;lo<limit;i++){
+      let hi=Math.min(limit,i/steps);
+      const pen=depth(hi);
+      if(pen>allowed+1e-7){
+        for(let j=0;j<7;j++){
+          const mid=(lo+hi)*.5;
+          if(depth(mid)>allowed)hi=mid;
+          else lo=mid;
+        }
+        limit=lo;
+        break;
+      }
+      lo=hi;allowed=Math.max(0,pen);
+    }
+  }
+  if(limit<1){
+    to.x=from.x+dx*limit;to.y=from.y+dy*limit;to.z=from.z+dz*limit;
+    to.yaw=from.yaw+turn*limit;
+  }
+  return limit;
 }

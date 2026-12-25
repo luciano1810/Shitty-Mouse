@@ -121,7 +121,11 @@ function crashImpact(c,cause,other,fromRat){
   }
   if (shouldIgnite){
     TideFire.light({x:wx,z:wz,base:wy,scope:'street'},18,c.ratCrash);
-    if (cause !== 'boom' && !isFuelTruck) addText(c.x, c.y - 62, kind === 'ambulance' ? '救护车氧气瓶起火！要炸了！' : kind === 'fireTruck' ? '消防车撞毁起火！要炸了！' : hotSkid ? '辣油打滑起火！要炸了！' : '起火了！要炸了！', '#ff9a42', 15);
+    if(cause!=='boom'&&!isFuelTruck){
+      const warning={ambulance:'救护车氧气瓶起火！',fireTruck:'消防车撞毁起火！',flatbed:'板车液压油起火！'};
+      const reason=warning[kind]??(hotSkid?'辣油打滑起火！':'起火了！');
+      addText(c.x,c.y-62,reason+'要炸了！','#ff9a42',15);
+    }
   }
 
   if (big && other) crashCar(other, 'car');
@@ -135,8 +139,11 @@ function explodeImpact(c){
   c.burning = 0;
   // 爆炸后由同一副残骸车架计算弹跳、落地和装载。
   c.launched=null;
-  WRECK3.trafficWreck(c);
-  Response3.crash(c);
+  // 清障车的原车架由所属作业转交给残骸库，不能再生成第二份路网车壳。
+  if(c.kind!=='flatbed'){
+    WRECK3.trafficWreck(c);
+    Response3.crash(c);
+  }
 
   const fee = bookIncident(c.ratCrash && 'carExplodes', null, { at: { x: c.x / TILE, z: c.y / TILE, base: c.deckY || 0 } });
   G.carExplodes = (G.carExplodes || 0) + 1;

@@ -35,9 +35,9 @@ function vehicleDamage(chains){
     WRECK3.parkCarWreck(w);
     return w;
   }
-  function serviceWreck(pose,fromRat){
+  function serviceWreck(pose,fromRat,exploded){
     const center={...pose,scope:'street'};
-    const wreck=spawnParkedWreck({...pose,y:pose.base,kind:'flatbed'},center,fromRat,true);
+    const wreck=spawnParkedWreck({...pose,y:pose.base,kind:'flatbed'},center,fromRat,exploded);
     Response3.obstruction({...center,wreck});
   }
   function igniteParkedWreck(w,fromRat,cause='impact',delayOverride=null){

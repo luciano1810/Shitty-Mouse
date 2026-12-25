@@ -351,6 +351,24 @@ const CONTACT3 = (function(){
     near(x0,z0,x1,z1,y+.098,y+top);
     return ContactMath.occupied(candidates,x0,z0,x1,z1,y+.098,y+top);
   }
+  // 车体按米制姿态查询道路实体和实墙。车辆之间另按路网中的原车处理。
+  const sweptTiles=[];
+  function vehicleTravel(from,to,length,width,height,self){
+    const r=Math.hypot(length,width)*.5;
+    const x0=min(from.x,to.x)-r,z0=min(from.z,to.z)-r;
+    const x1=max(from.x,to.x)+r,z1=max(from.z,to.z)+r;
+    const low=min(from.y,to.y)+.098,high=max(from.y,to.y)+height;
+    near(x0,z0,x1,z1,low,high,0,self,!self||self.kind==='flatbed');
+    let count=0;
+    for(let j=Math.floor(z0);j<=Math.floor(z1);j++)for(let i=Math.floor(x0);i<=Math.floor(x1);i++){
+      // 海面由海堤破口、坠海和桥面支撑处理，不在岸边额外竖一道隐形墙。
+      if(!solidTile(i,j,0)||cell(i,j,0)==='~')continue;
+      const b=atTile(i,j,0);
+      if(b.high<=low||b.low>=high)continue;
+      candidates.push(updateBox(sweptTiles,count++,b.x,b.z,b.hw*2,b.hd*2,0,b.low,b.high));
+    }
+    return sweepVehicle(candidates,from,to,length,width,height);
+  }
   function vehicleBlocked(px,py,r,height=1.8,selfCar=null){
     return blocked(px,py,r,0,height,selfCar,selfCar===null);
   }
@@ -449,7 +467,7 @@ const CONTACT3 = (function(){
     },
     resetParts(o){pieces.delete(o);},
     marinas(leaves){marinaLeaves=leaves;},
-    threshold,door,vehicles,vehicleBlocked,beginItems,item,inCover,hideIn(box){cover=box;},
+    threshold,door,vehicles,vehicleBlocked,vehicleTravel,beginItems,item,inCover,hideIn(box){cover=box;},
     heightAt(x,z){return terrain(x,z,G.floor);},
     bounds(o){return bounds.get(o);},
     sourceBox(o){

@@ -35,16 +35,8 @@ const RoadFlow = (() => {
   }
   // 两辆车各自的纵横轴都要检查。正值为最小穿入深度，负值表示仍有间隔。
   function bodyDepth(car,x,z,yaw,o){
-    const dx=o.x-x,dz=o.z-z;
-    const a=o.yaw+(o.effect?.skid||0);
-    const fx=Math.sin(yaw),fz=Math.cos(yaw),ox=Math.sin(a),oz=Math.cos(a);
-    const c=Math.abs(fx*ox+fz*oz),s=Math.abs(fx*oz-fz*ox);
-    const l=car.length3*.5,w=car.width3*.5,ol=o.length3*.5,ow=o.width3*.5;
-    return Math.min(
-      l+c*ol+s*ow-Math.abs(dx*fx+dz*fz),
-      w+s*ol+c*ow-Math.abs(dx*fz-dz*fx),
-      ol+c*l+s*w-Math.abs(dx*ox+dz*oz),
-      ow+s*l+c*w-Math.abs(dx*oz-dz*ox));
+    return ContactMath.boxDepth(x,z,car.length3,car.width3,yaw,
+      o.x,o.z,o.length3,o.width3,o.yaw+(o.effect?.skid||0));
   }
 
   function normDistrict(k) {

@@ -5,7 +5,7 @@ function roadBodies(unit,measurements,player){
   const {updateBox,inclinedBox}=ContactMath;
   const {CAR_SAFE_SPEED,carUnderClearance,carBeltHeight,carCabinSpan,carWheelSpec,carHit}=measurements;
   const parked=[],serviceBoxes=[],storyBoxes=[],controlled=new Map();
-  let carCount=0,serviceCount=0;
+  let carCount=0;
   function far(x,z){
     const p=player();
     return abs(x-p.x/unit)>36||abs(z-p.y/unit)>36;
@@ -62,20 +62,25 @@ function roadBodies(unit,measurements,player){
       }
     }
   }
-  function serviceVehicle(truck,spec,cargo){
-    if(cargo&&!far(cargo.tow.x,cargo.tow.z))wreckBox(serviceBoxes,serviceCount++,cargo);
-    if(!truck||far(truck.x,truck.z))return;
-    const box=(x,z,w,d,low,high)=>bodyBox(serviceBoxes,serviceCount++,truck,x,z,w,d,low,high);
-    const {bed,wheels}=spec;
-    box(0,2.1,spec.wid,1.88,.34,spec.roof);
+  function serviceVehicle(vehicle,spec,cargo){
+    if(cargo&&!far(cargo.tow.x,cargo.tow.z)){
+      const b=wreckBox(cargo.tow.parts??=[],0,cargo);
+      serviceBoxes.push(b);
+    }
+    if(!vehicle)return;
+    const {pose:p,parts}=vehicle;
+    if(far(p.x,p.z))return;
+    let i=0;
+    const box=(x,z,w,d,low,high)=>bodyBox(parts,i++,p,x,z,w,d,low,high,vehicle);
+    const {bed,wheels,cab}=spec;
+    box(0,cab.z,spec.wid,cab.depth,cab.bottom,spec.roof);
     box(0,(bed.front+bed.rear)*.5,2*bed.half,bed.front-bed.rear,.3,bed.top);
+    const {hinge,run,drop}=p.ramp;
+    const length=Math.hypot(run,drop);
+    const ramp=bodyBox(parts,i++,hinge,0,-length*.5,2*bed.half,length,-bed.thickness,0,vehicle);
+    ramp.hinge=true;
     for(const w of wheels)box(w.x,w.z,w.tire,w.radius*2,0,2*w.radius);
-    const {hinge,run,drop}=truck.ramp;
-    const length=Math.hypot(run,drop),slope=Math.atan2(drop,run);
-    const center=RigidSupport.point({...hinge,yaw:truck.yaw,slope},0,-bed.thickness*.5,-length*.5);
-    const b=inclinedBox(serviceBoxes,serviceCount++,center,2*bed.half,bed.thickness,
-      length,truck.yaw,slope,0);
-    b.carRef=null;
+    serviceBoxes.push(...parts);
   }
   function overturned(car,pose){
     let body=controlled.get(car);
@@ -124,14 +129,14 @@ function roadBodies(unit,measurements,player){
       if(b.high>low&&b.low<high&&b.x>=x0-r&&b.x<=x1+r&&b.z>=z0-r&&b.z<=z1+r)candidates.push(b);
     }
     for(let i=0;i<carCount;i++)if(!parked[i].carRef.effect?.tow)include(parked[i]);
-    if(!ignoreService)for(let i=0;i<serviceCount;i++)include(serviceBoxes[i]);
+    if(!ignoreService)for(const b of serviceBoxes)include(b);
     for(const [v,body] of controlled){
       if(v===ignoreCar||!present(v))continue;
       for(const b of pose(v,body))include(b);
     }
     let n=0;
     for(const c of story){
-      if(c.tow||c.towed||c===ignoreCar)continue;
+      if(c.kind==='flatbed'||c.tow||c.towed||c===ignoreCar)continue;
       if(!c._storyCar&&(!c.crashed&&c.speed>10||c.launched?.z>.29))continue;
       const x=c.x/unit,z=c.y/unit;
       if(x<x0-3||x>x1+3||z<z0-3||z>z1+3)continue;
@@ -167,5 +172,5 @@ function roadBodies(unit,measurements,player){
     return n;
   }
   return {attach,overturned,detach,supported,impact,collect,car,wreckBox,serviceVehicle,
-    beginCars(){carCount=0;},beginService(){serviceCount=0;}};
+    beginCars(){carCount=0;},beginService(){serviceBoxes.length=0;}};
 }

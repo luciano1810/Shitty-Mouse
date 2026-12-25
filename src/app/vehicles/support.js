@@ -10,9 +10,13 @@ const RidingSurface=(()=>{
       visit('traffic',c,c.effect?.rest||VehicleSupport.road(c),mesh,c.type,c.scale||1,c.effect);
     });
     for(const c of G.cars){
-      if(c.dead||c.tow||c.towed)continue;
-      visit('story',c,c.rest||VehicleSupport.story(c),{len:c.w/TILE,wid:c.h/TILE},c.kind||'sedan',1,c);
+      if(c.dead||c.tow||c.towed||Math.abs(c.x/TILE-wx)>7.5||Math.abs(c.y/TILE-wz)>7.5)continue;
+      if(c.kind==='flatbed')visit('service',c,c.pose,Flatbed.TRUCK_SPEC,c.kind,1,c);
+      else visit('story',c,c.rest||VehicleSupport.story(c),{len:c.w/TILE,wid:c.h/TILE},c.kind||'sedan',1,c);
     }
+    Response3.visitLoads((c,p)=>{
+      if(Math.abs(p.x-wx)<7.5&&Math.abs(p.z-wz)<7.5)visit('wreck',c,p,p.from,p.from.kind,1,c);
+    });
     for(const o of MAP[0].objs){
       const p=o._carPose;
       if(!p||o.broken||Math.abs(p.x-wx)>6||Math.abs(p.z-wz)>6)continue;
@@ -28,6 +32,19 @@ const RidingSurface=(()=>{
     }
   }
   const wreckProbe=[];
+  // 侧翻车身、车板与斜板都从同一批实体截面求顶面。斜板上的落点相对铰链保存。
+  function section(parts,p,x,z,base){
+    let best;
+    for(const b of parts){
+      if(b.high<base-.1)continue;
+      const dy=b.low-b.high,t=ContactMath.ray(b,x,b.high,z,0,dy,0,0);
+      if(t===Infinity)continue;
+      const y=b.high+dy*t;
+      if(best&&y<=best.y)continue;
+      best={...RigidSupport.local(b.hinge?p.ramp.hinge:p,x,y,z),y,hinge:b.hinge};
+    }
+    return best;
+  }
   function carSupportAt(wx,wz,baseY,curJumpY=0,jumpVy=0,currentRide=null){
     if(!street())return null;
     let best=null;
@@ -37,32 +54,29 @@ const RidingSurface=(()=>{
       const wreck=body?.chassis||body?.tow;
       if(!riding&&(curJumpY<=.06&&jumpVy<=0||!wreck&&Math.abs(RigidSupport.top(p,wx,wz,0)-baseY)>1.35))return;
       let q;
-      if(wreck){
-        // 侧翻的车身可能先接触侧板。只接受碰撞体真实截面上的落脚点。
-        const b=CONTACT3.vehicles.wreckBox(wreckProbe,0,body);
-        const dy=b.low-b.high;
-        const t=ContactMath.ray(b,wx,b.high,wz,0,dy,0,0);
-        if(t===Infinity||b.high<baseY-.1)return;
-        const y=b.high+dy*t;
-        q={...RigidSupport.local(p,wx,y,wz),y};
-      }else q=CONTACT3.roofPoint(p,wx,wz,kind,mesh,scale,exploded);
-      const pad=riding?.14:.08;
-      if(Math.abs(q.lz)>mesh.len*scale*.5+pad||Math.abs(q.lx)>mesh.wid*scale*.5+pad)return;
+      if(wreck||source==='service'){
+        if(wreck)CONTACT3.vehicles.wreckBox(wreckProbe,0,body);
+        q=section(wreck?wreckProbe:car.parts,p,wx,wz,baseY);
+        if(!q)return;
+      }else{
+        q=CONTACT3.roofPoint(p,wx,wz,kind,mesh,scale,exploded);
+        const pad=riding?.14:.08;
+        if(Math.abs(q.lz)>mesh.len*scale*.5+pad||Math.abs(q.lx)>mesh.wid*scale*.5+pad)return;
+      }
       const top=Math.max(0,q.y-baseY);
       const margin=riding?.32:jumpVy<=1.2?.22:.06;
       if(curJumpY<top-margin||best&&top<=best.top)return;
-      best={top,absTop:q.y,car,lx:q.lx,lz:q.lz,h:q.h,yaw:p.yaw,source,exploded,
-        moving:source==='traffic'||source==='story'||source==='wreck'};
+      best={top,absTop:q.y,car,lx:q.lx,lz:q.lz,h:q.h,hinge:q.hinge,yaw:p.yaw,source,exploded,
+        moving:source==='traffic'||source==='story'||source==='service'||source==='wreck'};
     }
     nearby(wx,wz,baseY,consider);
-    Response3.visitLoads((body,p)=>consider('wreck',body,p,p.from,p.from.kind,1,body));
     return best;
   }
   // 在实际承运者更新姿态后调用，接力拖运时不重算落脚点。
   function carryRider(source){
     const s=rat.ride;
     if(!s)return;
-    const carrier=(s.car.effect||s.car).tow?'wreck':s.source;
+    const carrier=(s.car.effect||s.car).tow||s.source==='wreck'||s.source==='service'?'recovery':s.source;
     if(carrier!==source)return;
     const q=VehicleSupport.mounted(s);
     if(!q||G.over||!street()){
@@ -81,13 +95,13 @@ const RidingSurface=(()=>{
     if(rat.hero==='capybara'||!street()||rat.onCar||rat.jumpY>.12)return null;
     const wx=rat.x/TILE,wz=rat.y/TILE,base=playerGround();
     nearby(wx,wz,base,(kind,ref,p,mesh,type,scale,body)=>{
-      if(rat.underCar||body?.exploded)return;
+      if(rat.underCar||body?.exploded||body?.tow)return;
       const baseY=RigidSupport.top(p,wx,wz,0);
       if(Math.abs(baseY-base)>.68)return;
       const {lx,lz}=RigidSupport.local(p,wx,baseY,wz);
-      if(Math.abs(lz)>mesh.len*scale*.49||Math.abs(lx)>mesh.wid*scale*.47)return;
+      if(Math.abs(lz-(mesh.centerZ||0))>mesh.len*scale*.49||Math.abs(lx)>mesh.wid*scale*.47)return;
       const target={kind,x:p.x*TILE,y:p.z*TILE,baseY,burning:body?.burning>0};
-      if(kind==='traffic'||kind==='story'){
+      if(kind==='traffic'||kind==='story'||kind==='service'){
         rat.underCar={...target,car:ref,mesh,crashed:!!body?.crashed,
           sabotaged:body?.sabotageCount||0,cooldown:body?.sabotageCool||0};
       }else{

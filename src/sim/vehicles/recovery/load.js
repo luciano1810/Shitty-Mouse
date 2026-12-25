@@ -41,7 +41,7 @@ const RecoveryLoad=(()=>{
   function load(j,car,progress){
     const p=car.tow??=connect(car);
     const {from,stop,bottom,floor}=p;
-    const a=p.align=max(progress,p.align),truck=j.truck;
+    const a=p.align=max(progress,p.align),truck=j.truck.pose;
     const dest=RigidSupport.point(truck,0,bed.top-bottom,stop);
     if(a===1){
       p.x=dest.x;p.y=dest.y;p.z=dest.z;
@@ -57,7 +57,7 @@ const RecoveryLoad=(()=>{
     fit(j,p,floor);
   }
   function fit(j,p,floor){
-    const truck=j.truck;
+    const truck=j.truck?.pose;
     if(!truck)return RigidSupport.fit(p,floor,j.surface,.42);
     const {hinge,run,drop}=truck.ramp;
     const s=sin(truck.yaw),c=cos(truck.yaw);
@@ -84,7 +84,7 @@ const RecoveryLoad=(()=>{
     }
     p.vy=0;
     if(j.truck){
-      const {x,z,yaw}=j.truck.center;
+      const {x,z,yaw}=j.truck.pose.center;
       const {len,wid}=p.from;
       const spec=Flatbed.TRUCK_SPEC;
       if(ContactMath.overlap(x,z,spec.len,spec.wid,yaw,p.x,p.z,len,wid,p.yaw))return false;

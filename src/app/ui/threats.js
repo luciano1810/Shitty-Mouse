@@ -33,12 +33,13 @@ function nearbyThreats(p){
     if(d>1.1&&d<10)pushThreat(n.x/TILE,n.y/TILE,'npc',(1-d/10)*.85);
   }
   if(!G.inBuilding&&G.floor===0){
+    const base=WorldManager.playerBase();
     for(const c of G.cars){
       if(!c||c.crashed||!(c.speed>4.2*TILE))continue;
       const cx=c.x/TILE,cz=c.y/TILE,dx=rx-cx,dz=rz-cz,d=Math.hypot(dx,dz);
       if(d<2||d>14)continue;
-      const dv=DIRV[c.dir];
-      if(dv&&(dx*dv[0]+dz*dv[1])/d<.45)continue;
+      const heading=vehicleHeading(c);
+      if(Math.abs(base-c.deckY)>1.25||(dx*Math.sin(heading)+dz*Math.cos(heading))/d<.45)continue;
       pushThreat(cx,cz,'car',(1-d/14)*.9);
     }
   }

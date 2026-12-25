@@ -5,7 +5,7 @@ const {steerNpcToward,integrateWalk,npcClearPath,npcCross,npcCrossDir,npcFollowP
     if(!G.inBuilding)return !newBayRoads.ramp(x,z,.4)&&!CITY3D.stationApproachAt(x,z);
     return G.inBuilding.id!=='xinwancheng'||newBayRoads.customers(G.inBuilding.level,x,z);
   },
-  crossingBusy:CL3.crossingBusy,eachCarNear:CL3.eachCarNear,walkHeight:CITY3D.walkHeightAt,
+  crossingTraffic:CL3.crossingTraffic,
   safety:NpcSafety,speak:TideSpeech.npc
 });
 const {npcEndMeeting,npcBeginMeeting,npcTryMeeting,npcTalk}=pedestrianSocial({

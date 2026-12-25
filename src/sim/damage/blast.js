@@ -93,7 +93,8 @@ function blastResponse({policeTargets,disengage,ignite,killEnt,crashCar,sameLeve
           vz: 2.0 + 4.4 * power * (1 - Math.min(1, d / (R * 1.5))),
           z: 0.1, spin: rnd(-3, 3), rot: 0, t: 0
         };
-        launchImpulse(c,imp);
+        // 处在清障任务中的板车仍由其车架解支撑，载荷在拖带解除后独立落地。
+        if(c.kind!=='flatbed')launchImpulse(c,imp);
         if (fromRat) c.ratCrash=true;
         c.speed = 0; c.baseSpeed = 0;
         out.cars++;

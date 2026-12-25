@@ -128,7 +128,7 @@ const CITYIMPACT=(function(){
     if(G.pursuit && !playerSkid(body))return false;
     if(!root || !car.highway || car.y<2.6 || car.speed<6 || bodies.length>18)return false;
     const ux=Math.sin(car.yaw),uz=Math.cos(car.yaw);
-    const angle=body.slipA-Math.atan2(DIRV[body.dir][1],DIRV[body.dir][0]);
+    const angle=body.slipAngle;
     const lateral=car.speed*Math.sin(angle),forward=car.speed*Math.cos(angle);
     const vx=ux*forward-uz*lateral,vz=uz*forward+ux*lateral;
     let t=0,edge;

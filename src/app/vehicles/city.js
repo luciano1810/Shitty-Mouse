@@ -139,6 +139,7 @@ const CL3 = (function(){
     S.traffic=trafficStep(S,gapGrid,{
       inView:S.instances.inView,inRail:BAYRAIL.active,users:streetParticipants(),
       contact:(car,dt)=>TrafficContact.traffic(car,model(car),dt),
+      finishSlide:(car,x,y,z,yaw)=>TrafficContact.finishSlide(car,model(car),x,y,z,yaw),
       drop:(car,hole)=>CITYIMPACT.dropCar(car,model(car),hole),
       remember:CONTACT3.remember,tunnelHeight:VehicleRoad.tunnelHeight,crossCrash
     });
@@ -258,14 +259,20 @@ const CL3 = (function(){
     peopleGeometry: ()=>S?.meshes?.pedGeo,
     inView: (x,z,y=0,radius=1.6)=>!!S && S.instances.inView(x,z,radius,y+1),
     setActorModels(models){ if(S)S.models=models; },
-    crossingBusy(conflict, ox, oz, rad, height = 0){
-      if(!S)return false;
+    crossingTraffic(test,ox,oz,rad,height){
+      for(const c of G.cars){
+        if(c.tow||c.towed||Math.abs((c.deckY||0)+(c.launched?.z||0)-height)>1.25)continue;
+        if(Math.abs(c.x/TILE-ox)>rad||Math.abs(c.y/TILE-oz)>rad)continue;
+        const yaw=vehicleHeading(c);
+        if(test(c.x,c.y,Math.sin(yaw),Math.cos(yaw),c.crashed?0:c.speed,c.w,c.h,c.slipT>0))return true;
+      }
+      if(!S||G.inBuilding)return false;
       for(const c of S.cars){
-        if(!c.active || c.effect?.tow || Math.abs((c.y || 0) - height) > 1.25)continue;
-        if(ox != null && rad != null && (Math.abs(c.x-ox)>rad || Math.abs(c.z-oz)>rad))continue;
-        const g=model(c);
-        if(conflict(c.x*TILE,c.z*TILE,Math.sin(c.yaw),Math.cos(c.yaw),c.speed*TILE,
-            g.len*(c.scale||1)*TILE,g.wid*(c.scale||1)*TILE))return true;
+        if(!c.active||c.effect?.tow||Math.abs(c.y-height)>1.25||
+           Math.abs(c.x-ox)>rad||Math.abs(c.z-oz)>rad)continue;
+        const yaw=c.yaw+(c.effect?.skid||0);
+        if(test(c.x*TILE,c.z*TILE,Math.sin(yaw),Math.cos(yaw),c.effect?.crashed?0:c.speed*TILE,
+            c.length3*TILE,c.width3*TILE,c.effect?.slipT>0))return true;
       }
       return false;
     },

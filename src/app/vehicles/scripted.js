@@ -10,14 +10,7 @@ const ScriptedTraffic=(()=>{
       slipT:0,crashT:0,crashed:false,burning:0,exploded:false,
       state:'patrol',wheelRoll:0,steer:0
     };
-    WorldManager.streetActors().cars.push(c);
-    return c;
-  }
-  function remove(c){
-    const {cars}=WorldManager.streetActors();
-    const i=cars.indexOf(c);
-    if(i>=0)cars.splice(i,1);
-    c.lost=true;
+    return WorldManager.addVehicle(c);
   }
   function roadActors(c,visit){
     const street=WorldManager.streetActors();
@@ -84,13 +77,12 @@ const ScriptedTraffic=(()=>{
     c.slipT=Math.max(0,c.slipT-dt);
     const damp=c.slipT/c.duration;
     const x=c.x+c.vx*damp*dt,y=c.y+c.vy*damp*dt;
-    if(CONTACT3.vehicleBlocked(x,y,1.05*TILE,1.8,c)){
-      c.vx*=-.25;c.vy*=-.25;
-    }else{
-      c.x=x;c.y=y;
+    const from={x:c.x/TILE,y:c.deckY,z:c.y/TILE,yaw:c.yaw};
+    const to={x:x/TILE,y:CITYGAME.groundYAt(x,y),z:y/TILE,yaw:c.yaw-c.spin*damp*dt};
+    if(CONTACT3.vehicleTravel(from,to,c.w/TILE,c.h/TILE,c.chassis.roof,c)<1){
+      c.vx*=-.25;c.vy*=-.25;c.spin*=-.25;
     }
-    c.ang+=c.spin*damp*dt;
-    c.deckY=CITYGAME.groundYAt(c.x,c.y);
+    c.x=to.x*TILE;c.y=to.z*TILE;c.yaw=to.yaw;c.deckY=to.y;
     Object.assign(c.rest,{x:c.x/TILE,z:c.y/TILE,yaw:c.yaw});
     RecoveryLoad.settle(c,c.surface,(1-damp)*c.chassis.roll,true);
     c.rest.y+=Math.sin(damp*Math.PI)*.45;
@@ -123,5 +115,5 @@ const ScriptedTraffic=(()=>{
     ImpactModels.place(model,p);
     if(!c.launched&&c.state!=='wrecked')separate(c,p);
   }
-  return {enter,remove,drive,patrol,topple,place};
+  return {enter,remove:WorldManager.removeVehicle,drive,patrol,topple,place};
 })();

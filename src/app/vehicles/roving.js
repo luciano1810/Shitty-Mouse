@@ -1,7 +1,7 @@
 function rovingTraffic(api){
   'use strict';
   const P=Math.PI, T=TILE;
-  const {gap, groundAt, knockPerson, nearbyCats, nearbyPeople, nearbyPursuers, now, openSpot, slowPursuer, sound, stunCat, tell, triggerImpact} = api;
+  const {groundAt, knockPerson, nearbyCats, nearbyPeople, nearbyPursuers, now, openSpot, slowPursuer, sound, stunCat, tell, triggerImpact} = api;
   // 路面车辆和配送机器人各有运动轨迹。失控期间沿途只命中同一个人一次。
   function runawayContacts(v,x,y,opts,bot=false){
     const hit=v.hitSet??=new WeakSet();
@@ -31,10 +31,11 @@ function rovingTraffic(api){
       if(hitCar||car.effect?.exploded)return;
       hitCar=car;hitMesh=mesh;
     });
-    // 章节宣传车保留原有的像素位置与朝向。
+    // 对独立行程的车也检查实际车身范围。
     if(!hitCar){
       for(const car of G.cars){
-        if(!car.crashed&&!car.floor&&gap(car,{x,y})<(bot?2:2.4)*T){hitCar=car;break;}
+        if(!car.crashed&&!car.floor&&Math.abs(car.deckY-v.baseY)<1.15&&
+           carOverPoint(car,x,y,(bot?.55:.9)*T)){hitCar=car;break;}
       }
     }
     return {hitCar,hitMesh};

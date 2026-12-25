@@ -3,17 +3,21 @@ function recoveryJobs(world,events){
   const jobs=[],leaving=[],waiting=new Map();
   const {ease,flatbedWindow}=Flatbed;
   const {walkAway,stepWorker,stepLeaving}=roadCrew(leaving,world);
-  const {bestApproachPath,stepTruck,retryApproach}=recoveryRoute(jobs,world,{
-    ...events,walkAway,skid(...args){skiddedTrucks++;events.skid(...args);},
-    tickSkidBurn(...args){if(events.tickSkidBurn(...args))explodedResponse++;}
+  function leaveTruck(j){
+    world.removeVehicle(j.truck);
+    j.truck=null;
+  }
+  const {stepTruck,retryApproach}=recoveryRoute(world,{
+    ...events,walkAway,leaveTruck,skid(...args){skiddedTrucks++;events.skid(...args);}
   });
   let cleared=0,fixed=0,evacuated=0,skiddedEngines=0,skiddedTrucks=0,explodedResponse=0;
   function reset(){
     for(const j of jobs){
+      if(j.truck)leaveTruck(j);
       for(const c of j.cars){c.tow=null;c.responding=false;}
       if(j.fireCar&&j.fireCar.fireJob){j.fireCar.fireJob=null;j.fireCar.fireLeave=null;}
     }
-    events.hide();
+    events.beginService();events.hide();
     waiting.clear();leaving.length=0;
     jobs.length=0;cleared=fixed=evacuated=skiddedEngines=skiddedTrucks=explodedResponse=0;
   }
@@ -48,10 +52,10 @@ function recoveryJobs(world,events){
     j.safe=j.wet=false;j.fireDispatched=false;j.fireDispatchMode=null;j.fireCar=null;
     j.fireDone=false;j.fireFailed=false;j.fireSlipped=false;
     // Escalating an incident must not despawn an approaching flatbed.
-    j.truckStartAt=j.truckZ==null?null:0;
-    j.truckSkid=null;j.boarded=false;j.exitDelay=0;j.dockZ=null;
+    j.truckStartAt=j.truck?0:null;
+    j.boarded=false;j.exitDelay=0;j.dockZ=null;
     // A secondary fire can interrupt winching. Keep the existing load in place.
-    if(j.cars.some(c=>c.tow))j.dockZ=j.truckZ;
+    if(j.cars.some(c=>c.tow))j.dockZ=j.truck.lz;
     dispatchFireEngine(j);
   }
   function dispatch(x,z,base,road,car=null,prop=null,fire=false){
@@ -59,14 +63,14 @@ function recoveryJobs(world,events){
     if(car?.responding){
       const current=jobs.find(j=>j.cars.includes(car));
       if(current){
-        if(fire&&!current.fire&&!current.truckSkid)escalateFire(current);
+        if(fire&&!current.fire&&!current.truck?.sliding&&!current.truck?.crashed)escalateFire(current);
         return;
       }
     }
     if(!car&&world.sanctuary(x,z))return;
     if(!Number.isFinite(x+z+base)||G.over||!world.started())return;
     // 同一事故的多辆车按顺序清运。第一辆拖走以后，下一辆按自己的落点重新进场。
-    let j=jobs.find(a=>!a.swept&&!a.truckSkid&&G.t-a.at<5&&Math.abs(a.base-base)<.46&&
+    let j=jobs.find(a=>!a.swept&&!a.truck?.sliding&&!a.truck?.crashed&&G.t-a.at<5&&Math.abs(a.base-base)<.46&&
       (Math.hypot(x-a.x,z-a.z)<(road?2.32:1.49)||
        car?.convoy&&a.cars.some(c=>c.convoy===car.convoy)));
     if(!j){
@@ -81,11 +85,7 @@ function recoveryJobs(world,events){
       const needsFire=!!(fire||car?.burning>0||car?.exploded||hasFire(x,z,base));
       if(!j.road){
         j.at=G.t;
-        const rawYaw=(car&&Math.hypot(car.vx||0,car.vy||0)>1)?Math.atan2(car.vx,car.vy):(car?.yaw??0);
-        const app=bestApproachPath(x,z,base,rawYaw);
-        j.yaw=app.yaw;
-        j.approach=app.maxZ;
-        j.truckZ=null;
+        j.yaw=(car&&Math.hypot(car.vx||0,car.vy||0)>1)?Math.atan2(car.vx,car.vy):(car?.yaw??0);
         j.fire=needsFire;
         j.clearAt=j.at+(j.fire?39:25);j.road=true;j.swept=false;
         if(j.fire)dispatchFireEngine(j);
@@ -99,7 +99,6 @@ function recoveryJobs(world,events){
       }
       j.surface=world.surface(j);
       j.stopZ=Flatbed.stopDistance(j);
-      j.truckMaxZ=Math.max(0,j.approach-j.stopZ);
     }
     if(prop){
       j.props.push(prop);j.fixAt=G.t+26;
@@ -109,13 +108,13 @@ function recoveryJobs(world,events){
   function crash(c){dispatch(c.x/TILE,c.y/TILE,c.deckY||0,true,c,null,!!(c.burning>0||c.exploded));}
 
   function evacuate(j){
-    if(j.base>.6||G.t>j.at+5.5||G.t<j.next)return;
+    if(G.t>j.at+5.5||G.t<j.next)return;
     j.next=G.t+.44;
-    const x=j.x*TILE,y=j.z*TILE,r=j.road?4.1:2.08;
+    const x=j.x*TILE,y=j.z*TILE,r=j.road?4.1:2.08,at={scope:'street',base:j.base};
     for(const n of G.npcs){
       if(n.floor||n.rail||n.dead||n.burning||n.launched||j.scared.has(n)||
         ['slip','downed','rage','flee'].includes(n.state)||dist(x,y,n.x,n.y)>r*TILE)continue;
-      if(!lineOfSight(n.x,n.y,x,y))continue;
+      if(!world.safety.sameLevel(n,at,1.25)||!lineOfSight(n.x,n.y,x,y))continue;
       j.scared.add(n);events.panic(n,2,false,{x,y});evacuated++;
     }
   }
@@ -167,7 +166,7 @@ function recoveryJobs(world,events){
         if(fj.wet)j.wet=true;
         if(fj.safe)j.safe=true;
         if(fj.state==='done')j.fireDone=true;
-        if(j.truckZ==null&&fc.active&&(fj.state==='enroute'||fj.state==='spraying')&&t<30){
+        if(!j.truck&&fc.active&&(fj.state==='enroute'||fj.state==='spraying')&&t<30){
           const want=t+1.4;
           if(j.truckStartAt==null||j.truckStartAt<want)j.truckStartAt=want;
           const win=flatbedWindow(j);
@@ -182,11 +181,21 @@ function recoveryJobs(world,events){
     const t=G.t-j.at;
     const activeFire=hasFire(j.x,j.z,j.base)||j.cars.some(c=>c.burning>0||c.exploded);
     stepTruck(j,dt);
-    j.truck=Flatbed.place(j,t,world.footprint);
-    if(j.truckSkid){
+    const v=j.truck;
+    if(v)Flatbed.place(j,t,world.footprint);
+    if(v?.sliding||v?.crashed){
+      if(v.crashed)events.tickCrash(v,dt);
+      if(v.exploded||v.extinguished){
+        if(v.exploded)explodedResponse++;
+        events.retire(v);
+        leaveTruck(j);
+      }
       const cargo=j.cars.find(c=>c.tow);
       if(cargo&&RecoveryLoad.release(j,cargo,dt))detach(j,cargo);
-      if(!j.truckSkid.exploded||cargo?.tow)j.end=Math.max(j.end,G.t+1);
+      if(!j.truck){
+        j.swept=true;
+        j.end=Math.max(j.fixAt+1,G.t+1);
+      }else j.end=Math.max(j.end,G.t+1);
       return;
     }
     if(!j.fire){
@@ -208,12 +217,12 @@ function recoveryJobs(world,events){
     const {loadT,endT}=flatbedWindow(j);
     if(t<loadT)return;
     const car=j.cars.find(c=>!c.lost&&!c.towed);
-    if(car&&!car.tow&&(!j.truck||j.truckZ>j.stopZ+.25)){
+    if(j.truck&&j.dockZ==null&&j.truck.lz>j.stopZ+.25){
       retryApproach(j,t);
       return;
     }
     if(j.truck){
-      j.dockZ??=j.truckZ;
+      j.dockZ??=j.truck.lz;
       if(car&&(!car.burning||car.exploded||t>=45))RecoveryLoad.load(j,car,ease((t-loadT)/4));
     }
     if(t>=endT)removeWrecks(j);
@@ -238,6 +247,7 @@ function recoveryJobs(world,events){
               if(!world.gap(p.x,p.z,p.base))retry(car);
             }
           }
+          if(j.truck)leaveTruck(j);
           walkAway(j);jobs.splice(i,1);continue;
         }
         if(dt>0){
@@ -250,6 +260,7 @@ function recoveryJobs(world,events){
               if(car.tow)detach(j,car);
               if(!car.towed&&!car.lost)retry(car);
             }
+            if(j.truck)leaveTruck(j);
             walkAway(j);jobs.splice(i,1);continue;
           }
         }
@@ -273,10 +284,12 @@ function recoveryJobs(world,events){
     fireJobs:jobs.filter(j=>j.road&&j.fire).length,
     flatbedJobs:jobs.filter(j=>j.road&&!j.fire).length,
     engineSkids:jobs.filter(j=>!!(j.fireSlipped||j.fireFailed||j.fireCar?.effect?.crashed||(j.fireCar?.effect?.slipT>0))).length,
-    truckSkids:jobs.filter(j=>!!j.truckSkid).length,
+    truckSkids:jobs.filter(j=>j.truck?.sliding).length,
     fireTrucks:jobs.map(j=>j.fireCar?{active:j.fireCar.active,x:j.fireCar.x,y:j.fireCar.y,z:j.fireCar.z,yaw:j.fireCar.yaw,speed:j.fireCar.speed,mode:j.fireCar.mode,state:j.fireCar.fireJob?.state||(j.fireDone?'done':'free'),crashed:!!j.fireCar.effect?.crashed,slipT:j.fireCar.effect?.slipT||0}:null),
     skidStates:jobs.map(j=>({
-      truck:j.truckSkid?{curLx:j.truckSkid.curLx,curLz:j.truckSkid.curLz,curYaw:j.truckSkid.curYaw,stopped:j.truckSkid.stopped,hitObstacle:j.truckSkid.hitObstacle,hitKind:j.truckSkid.hitKind,endPos:j.truckSkid.endPos}:null,
+      truck:j.truck?.sliding?{curLx:j.truck.lx,curLz:j.truck.lz,curYaw:j.truck.angle,
+        stopped:!!j.truck.crashed,hitObstacle:!!j.truck.hitKind,hitKind:j.truck.hitKind,
+        endPos:j.truck.crashed?j.truck.pose.center:null}:null,
       engine:j.fireCar?{x:j.fireCar.x,z:j.fireCar.z,yaw:j.fireCar.yaw,crashed:!!j.fireCar.effect?.crashed,slipT:j.fireCar.effect?.slipT||0}:null
     })),
     workers:jobs.filter(j=>j.worker).length,walkingAway:leaving.length,boarding:jobs.filter(j=>j.worker?.boarding).length,boarded:jobs.filter(j=>j.boarded).length,
