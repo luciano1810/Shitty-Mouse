@@ -6,13 +6,15 @@
 
 用 **Godot 4.8** 导入根目录的 [project.godot](project.godot)，资源导入完成后按 **F5**。主场景是 [main.tscn](main.tscn)。macOS 使用 Apple Silicon 原生扩展。Windows 和 Linux x86-64 首次打开前，请按[桌面运行与导出](docs/DESKTOP.md)准备本机运行环境。
 
-**WASD** 移动，**Shift** 奔跑，**E** 交互，**空格** 轻按或蓄力，**M** 看地图，**J** 打开任务档案，**Esc** 暂停。列车开门、客轮跳板放平或廊桥开放后，自己走过去即可。
+**WASD** 移动，**Shift** 奔跑，**E** 交互，**空格** 跳跃，**鼠标左键** 轻按或蓄力，**M** 看地图，**J** 打开任务档案，**Esc** 暂停。列车开门、客轮跳板放平或廊桥开放后，自己走过去即可。
 
-想看海，可在选角页按 **Tab** 选白帆机场 T1，乘 A 机场快线到帆影码头站。坐共用电梯到一楼，沿绿色地线穿过商场，从南门走向栈桥。近岸的浪会放缓，船开动后可以看到船侧分开的浪和双体船尾的泡沫。
+想看海，可以从老城出发，乘 R 海湾线到帆影码头站。若沿途有线路停运，先在地图或站内导乘机确认可用路线。坐共用电梯到一楼，沿绿色地线穿过商场，从南门走向栈桥。近岸的浪会放缓，船开动后可以看到船侧分开的浪和双体船尾的泡沫。
 
 [游玩指南](docs/PLAY.md) · [海湾中央站与新湾城](docs/central-tod.md) · [连锁破坏](docs/DESTRUCTION.md) · [喜剧与食谱](docs/COMEDY.md) · [角色和地铁](docs/ANTICS.md) · [恶作剧](docs/PRANKS.md) · [隐藏成就](docs/SATIRE.md) · [功能记录](docs/REQUIREMENTS.md)
 
 ## 工程结构
+
+[架构与代码入口](docs/ARCHITECTURE.md) · [重构方案](docs/REFACTOR_PLAN.md) · [实施与验收](docs/REFACTOR_PROGRESS.md) · [重构复查清单](docs/REFACTOR_ISSUES.md)
 
 | 路径 | 内容 |
 | --- | --- |
@@ -47,6 +49,7 @@ node tools/checks/verify_wildlife.cjs tools/checks/check_airport.js tools/checks
 node tools/checks/verify_wildlife.cjs tools/checks/check_pursuit_regions.js tools/checks/check_roofs.js
 python3 tools/checks/check_islands.py --parts ocean --capture verification/ocean
 python3 tools/checks/check_gameplay.py --newbay
+python3 tools/checks/check_gameplay.py --story --capture verification/story
 python3 tools/checks/check_gameplay.py --assets --capture verification/models
 ```
 
