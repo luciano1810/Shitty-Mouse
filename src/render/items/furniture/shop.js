@@ -81,6 +81,6 @@ function shopModels({C, FURN, dim}){
     K.lbox(L * 0.30, 0.26, 0.05, C.metalD, -L * 0.16, D / 2 + 0.008, H * 0.72);
     K.lbox(L * 0.26, 0.18, 0.02, signCol, -L * 0.16, D / 2 + 0.018, H * 0.72, { fin: 'emit' });
     K.spill(-L * 0.16, D / 2 + 0.02, L * 0.30, 1.45, signCol);
-    K.glow(-L * 0.16, H * 0.72, D / 2 + 0.12, signCol, 0.9);
+    K.glow(-L * 0.16, H * 0.72, D / 2 + 0.12, signCol);
   };
 }

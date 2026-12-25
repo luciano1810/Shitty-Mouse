@@ -22,8 +22,14 @@ const OldTownDamage=(()=>{
       delete G.wallHp[level*ROWS*COLS+z*COLS+x];
     }
     for(const o of layer.objs){
-      if(!o.breakable||o.broken||!floor.lost(o.x+o.w*.5,o.y+o.h*.5))continue;
-      CITYDAMAGE.damage(o,o.hp,true,job.fromRat);
+      if(!o.breakable)continue;
+      const x=o.x+o.w*.5,z=o.y+o.h*.5;
+      if(x<region.x0||x>=region.x1||z<region.z0||z>=region.z1)continue;
+      if(!(o.support==='ceiling'?floor.cleared(x,z):floor.lost(x,z)))continue;
+      // 结构件随本跨计价，家具仍按原件定损。已打开的柜壳也要失去支撑。
+      if(o.support)o.broken=true;
+      else if(!o.broken)CITYDAMAGE.damage(o,o.hp,true,job.fromRat);
+      if(o.broken)OldFixtures.collapse(o,level);
     }
     if(level)layer.free=layer.free.filter(p=>!floor.lost(p.x,p.y));
     CITYDAMAGE.dirtyFloor(level,region.x0,region.z0,region.x1-1,region.z1-1);

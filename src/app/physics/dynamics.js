@@ -55,15 +55,26 @@ const TideDynamics=(()=>{
     serial++;seed();
   }
   function launch(it){
-    if(it.dead || Math.hypot(it.x-rat.x/TILE,it.z-rat.y/TILE)>14)return;
+    const scope=it.floor?'attic':'street';
+    if(it.dead||scope!==current()||Math.hypot(it.x-rat.x/TILE,it.z-rat.y/TILE)>14)return;
     const id=++sequence;
-    it.jolt=id;it.joltScope=current();it.charged=it.o?.thrown?.fromRat?G.t+3.5:0;
+    it.jolt=id;it.joltScope=scope;it.charged=it.o?.thrown?.fromRat?G.t+3.5:0;
     Evidence.attach(it,it.o);
     launched.set(id,it);dirty=true;
   }
   function detach(it){
     if(!it.jolt)return;
     launched.delete(it.jolt);removed.push(it.jolt);it.jolt=false;dirty=true;
+  }
+  // 已落稳的家具也会再次失去支撑。保持世界位置和速度，改由下层接收碰撞。
+  function checkFloor(it){
+    if(loftSupports(it.x,it.z))return;
+    it.floor=0;
+    it.landed=false;
+    if(it.o.thrown)it.o.thrown.landed=false;
+    detach(it);
+    it.baseY=CITYGAME.groundYAt(it.x*TILE,it.z*TILE);
+    launch(it);
   }
   function spill(o){
     if(o.poured)return;
@@ -306,7 +317,7 @@ const TideDynamics=(()=>{
     }
     return msg;
   }
-  return {hasTargets:()=>active.some(o=>!o.broken&&!scopeMismatch(o)),spawn,airportLoose,ejectFromBreach,reset,emit,launch,detach,colliders,kick,knockLoose,impulse,target,receive,snapshot,destroy,release,dent,collapse,breakParts,nearProps,
+  return {hasTargets:()=>active.some(o=>!o.broken&&!scopeMismatch(o)),spawn,airportLoose,ejectFromBreach,reset,emit,launch,detach,checkFloor,colliders,kick,knockLoose,impulse,target,receive,snapshot,destroy,release,dent,collapse,breakParts,nearProps,
     invalidate(){dirty=true;},stats:()=>({loose:objects.size,visible:active.length,airborne:launched.size,serial}),
     rumble(p,base){
       for(const o of nearProps(p.x/TILE,base,p.y/TILE,2.3)){

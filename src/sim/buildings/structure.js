@@ -19,7 +19,9 @@ const BuildingDamage=(()=>{
   }
   function roofMissing(b,x,z){
     const fs=b.floors;
-    return !!floor(b.id,fs.at(-1)?.mezzanine?0:fs.length-1)?.exposed(x,z);
+    const top=floor(b.id,fs.at(-1)?.mezzanine?0:fs.length-1);
+    // 老城顶棚跨过梯井，落掉整跨时井口上方的顶棚也要撤掉。
+    return !!top&&(b.legacy?top.cleared(x,z):top.exposed(x,z));
   }
   function open(id,level,x,z){
     const rec=states.get(id);
@@ -27,8 +29,14 @@ const BuildingDamage=(()=>{
     const floor=rec.structure?.floors[level+(rec.b.streetLevel||0)];
     return rec.holes.has(key(level,x,z))||!!floor?.cleared(x,z);
   }
+  function roofFixture(r,o){
+    if(o.wall?.dead||roofMissing(r.b,o.x,o.z))return false;
+    if(!r.ladder||o.kind!=='hatch')return true;
+    const x=Math.floor(o.x),z=Math.floor(o.z);
+    return !r.b.floors.some(f=>!f.mezzanine&&open(r.b.id,f.level,x,z));
+  }
   const beside=(h,k)=>key(h.lv,h.x+h.nz*k,h.z+h.nx*k);
-  return {states,state,key,ruined,floor,missing,open,beside,roofMissing};
+  return {states,state,key,ruined,floor,missing,open,beside,roofMissing,roofFixture};
 })();
 
 // 一楼与地基分开。贴地楼面可以计损、拆墙，地形仍可踩踏。
@@ -99,7 +107,7 @@ function structuralFloor(layout){
     consolidate();
     return {level,delta,region};
   }
-  return {level,base,area,suspended,cut,exposed,cleared,lost,gap,get outline(){return outline;},get sections(){return sections;},get removed(){return removed;}};
+  return {level,base,area,suspended,cut,exposed,cleared,lost,gap,bays,get outline(){return outline;},get sections(){return sections;},get removed(){return removed;}};
 }
 
 // 一次失稳只沿该跨的承重连接向上扩展。命中同一楼板或先有爆破孔再塌落，面积不会重复累计。

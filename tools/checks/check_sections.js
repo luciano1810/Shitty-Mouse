@@ -133,6 +133,38 @@
     assert.ok(MAP.attic.free.length&&MAP.attic.free.every(p=>!old.structure.floors[1].lost(p.x,p.y)),
       '破坏后仍有落点，局部和全层更新都避开缺口');
   }
+  // 露台长栏横跨左右两个承重区。右半边保持可见和实体，梯井顶盖不能单独飘在半空。
+  const rails=MAP.attic.objs.filter(o=>o.kind==='rail');
+  const onRail=o=>CONTACT3.nearOwners(o.x+.5,.47,o.y+.5,.16,.22,1).has(o);
+  const railMesh=R3.scene.getObjectByName('furn1').userData;
+  const drawn=o=>railMesh.ranges.get(o).some(r=>
+    railMesh.meshes[r.fin].geometry.attributes.position.getY(r.start)>-1);
+  const west=rails[0],east=rails.at(-1);
+  const hatch=ROOFS3.hatch(home);
+  assert.ok(hatch&&onRail(west)&&onRail(east)&&drawn(west)&&drawn(east));
+  const ladder=R3.scene.getObjectByName('w3:roof-access');
+  function hasHatch(){
+    const p=ladder.instanceMatrix.array;
+    for(let j=0;j<ladder.count*16;j+=16){
+      if(Math.hypot(p[j+12]-hatch.x,p[j+13]-hatch.top,p[j+14]-hatch.z)<.05)return true;
+    }
+    return false;
+  }
+  assert.ok(hasHatch());
+  assert.ok(damageWall(Math.floor(hatch.x),Math.floor(hatch.z),8,false,true));
+  W3.sync(.02);
+  assert.ok(!ROOFS3.hatch(home)&&!ROOFS3.visit(home)&&!hasHatch(),'固定墙被破坏后不能看见或使用检修梯');
+  rat.x=46*TILE;rat.y=34*TILE;
+  for(const cell of old.support[0].zones.get('sw')){
+    const [x,z]=cell.split(':')[1].split(',').map(Number);
+    if(MAP.ground.grid[z][x]==='#')damageWall(x,z,8,false,true);
+  }
+  after(1);
+  assert.ok(!covered(HX(3)+.5,HY(12)+.5)&&!onRail(west)&&!drawn(west)&&onRail(east)&&drawn(east));
+  for(let i=0;i<110;i++)OldFixtures.update(.016);
+  const pots=R3.scene.children.filter(m=>m.visible&&m.name.startsWith('p3:dyn:planter@2x1:'));
+  assert.ok(pots.some(m=>Math.abs(m.instanceMatrix.array[12]-HX(4))<2&&
+    Math.abs(m.instanceMatrix.array[13])<1.1),'露台花盆脱落后落回地面');
   for(const kind of ['residence','supermarket','mall']){
     const lot=OldTownBuildings.buildings.find(b=>b.kind===kind);
     assert.ok(damageWall(lot.x0+1,lot.z0,9,false,true)&&damageWall(lot.x0,lot.z0+1,9,false,true));
@@ -143,6 +175,7 @@
   gameOver('cat');
   step(['again',false]);
   assert.ok(covered(px,pz)&&MAP.ground.grid[home.z0][home.x0+1]==='#'&&!BuildingDamage.states.has(home.id));
+  assert.ok(ROOFS3.hatch(home)&&onRail(MAP.attic.objs.find(o=>o.kind==='rail')));
   assert.deepEqual(MAP.attic.free,upstairsBefore,'新一局恢复阁楼原有可达格和顺序');
 
   function breakWing(b,corner){

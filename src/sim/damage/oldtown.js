@@ -146,7 +146,7 @@ function oldFixtureDamage(view,fire){
     }
     blastFurniture(floor,x,z,R,power);
   }
-  function damaged(o,floor){
+  function damaged(o,floor,collapse=false){
     if(o.kind==='tree'){
       if(o.hitFlash>0){
         o.hitFlash=0;
@@ -156,10 +156,18 @@ function oldFixtureDamage(view,fire){
     }
     if(!o.thrown&&!o.broken)return;
     const status=o.thrown?'thrown':'broken';
-    if(handled.get(o)===status||handled.get(o)==='thrown')return;
+    if(o.support||collapse&&handled.has(o)){
+      // 楼板撤掉后连柜壳一起撤，已抛出的物件只移动原件。
+      if(handled.get(o)!=='collapsed'){
+        hide(o,floor);
+        handled.set(o,'collapsed');
+      }
+      return;
+    }
+    if(handled.get(o)===status||handled.get(o)==='thrown'||handled.get(o)==='collapsed')return;
     handled.set(o,status);
     if(o.kind==='lamp')return;
-    if(FURN[o.kind])breakFurniture(o,floor,!!o.thrown);
+    if(FURN[o.kind])breakFurniture(o,floor,collapse||!!o.thrown);
     else breakStreet(o,floor,!!o.thrown);
   }
 
@@ -184,5 +192,5 @@ function oldFixtureDamage(view,fire){
       }
     }
   }
-  return {blast,update,reset};
+  return {blast,update,reset,collapse:(o,floor)=>damaged(o,floor,true)};
 }

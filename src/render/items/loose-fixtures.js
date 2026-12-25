@@ -166,7 +166,7 @@ function looseFixtures(kit,state,CONTACT3,STREET,FURN){
     _q.setFromEuler(_e.set(0, yaw, 0));
     const item = {
       o: o, C0: C0, slot: slot, cat: cat,
-      x: x, z: z, y: y, baseY: baseY,
+      x,z,y,baseY,floor:o.floor||0,
       vx: vx, vy: vy, vz: vz,
       q: new THREE.Quaternion(_q.x, _q.y, _q.z, _q.w),
       wx: (hash(slot + 3, 7) - 0.5) * spin * 2,
@@ -200,6 +200,7 @@ function looseFixtures(kit,state,CONTACT3,STREET,FURN){
     swing(it,ax,az){it.q.setFromEuler(_e.set(ax,it.yaw,az));},
     spin(it,dt){it.q.multiply(_q.setFromEuler(_e.set(it.wx*dt,it.wy*dt,it.wz*dt))).normalize();},
     settle(it,t){it.q.slerp(it.rest,t);},
+    checkFloor:it=>state.dynamics.checkFloor(it),
     restRotation,supportY
   });
   function updateDyn(dt, wind){

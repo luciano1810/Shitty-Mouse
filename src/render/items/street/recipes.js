@@ -109,7 +109,7 @@ function streetModels(kit,CONTACT3,registerOverhang){
       K.ico(0.15, C.metalD, 0.44, H - 0.30, 0, { fin: 'gloss', sy: 1.1 });
     } else {
       K.ico(0.15, C.warm, 0.44, H - 0.30, 0, { fin: 'emit', sy: 1.1 });
-      K.glow(0.44, H - 0.30, 0, C.warm, 3.0);
+      K.glow(0.44, H - 0.30, 0, C.warm);
       K.pool(0.30, 0, 3.6, 0xffa850);
     }
     K.box(0.30, 0.04, 0.30, C.metalD, 0.44, H - 0.10, 0);
@@ -371,7 +371,7 @@ function streetModels(kit,CONTACT3,registerOverhang){
     K.box(0.24, 0.16, 0.16, C.metalD, 4.5, topY - 2.24, 0);
     /* 顶灯 */
     K.ico(0.10, C.red, 0, topY + 0.24, 0, { fin: 'emit' });
-    K.glow(0, topY + 0.24, 0, 0xff5f5f, 1.4);
+    K.glow(0, topY + 0.24, 0, 0xff5f5f);
   };
 
   STREET.dumpster = function(K){
@@ -448,7 +448,7 @@ function streetModels(kit,CONTACT3,registerOverhang){
     /* 门口壁灯 */
     for (const s of [-1, 1]){
       K.box(0.14, 0.26, 0.12, C.warm, doorX + s * 1.02, 2.02, d / 2 + 0.10, { fin: 'emit' });
-      K.glow(doorX + s * 1.02, 2.02, d / 2 + 0.20, 0xffc07a, 1.1);
+      K.glow(doorX + s * 1.02, 2.02, d / 2 + 0.20, 0xffc07a);
     }
     K.box(1.30, 0.14, 0.16, C.metalD, doorX, 1.98, d / 2 + 0.06, { fin: 'metal' });
     const ovKey = { ov: 'awning', o: K.o };
@@ -469,14 +469,14 @@ function streetModels(kit,CONTACT3,registerOverhang){
     if(!K.b.collider){
       registerOverhang(ovKey, K.b.ox + doorX, K.b.oz + d / 2 + 0.48, 2.17, 1.34, 0.60);
     }
-    K.glow(doorX - 0.7, 2.10, d / 2 + 0.92, 0xffc07a, 1.2);
-    K.glow(doorX + 0.7, 2.10, d / 2 + 0.92, 0xffc07a, 1.2);
-    K.glow(doorX, 2.05, d / 2 + 0.65, 0xffb45e, 1.6);
+    K.glow(doorX - 0.7, 2.10, d / 2 + 0.92, 0xffc07a);
+    K.glow(doorX + 0.7, 2.10, d / 2 + 0.92, 0xffc07a);
+    K.glow(doorX, 2.05, d / 2 + 0.65, 0xffb45e);
     /* 门上招牌：一块青色灯箱 */
     K.box(1.62, 0.46, 0.10, C.metalD, doorX, 2.72, d / 2 + 0.03, { fin: 'metal' });
     K.box(1.46, 0.30, 0.05, C.neonTeal, doorX, 2.72, d / 2 + 0.09, { fin: 'emit' });
     K.box(1.02, 0.06, 0.03, C.white, doorX - 0.14, 2.72, d / 2 + 0.12, { fin: 'gloss' });
-    K.glow(doorX, 2.72, d / 2 + 0.32, C.neonTeal, 2.2);
+    K.glow(doorX, 2.72, d / 2 + 0.32, C.neonTeal);
     /* 竖向霓虹招牌：从墙面挑出的刀旗，街上看得到 */
     const nx = w / 2 - 0.02, nz = d / 2 + 0.48;
     K.box(0.14, 0.14, 0.96, C.metalD, nx - 0.06, 5.95, d / 2 + 0.46, { fin: 'metal' });
@@ -489,7 +489,7 @@ function streetModels(kit,CONTACT3,registerOverhang){
       K.box(0.05, 0.42, 0.70, neon[i], nx - 0.19, y, nz, { fin: 'emit' });
     }
     K.box(0.40, 0.06, 0.92, C.white, nx, 6.12, nz, { fin: 'gloss' });
-    K.glow(nx, 4.80, nz, C.neonPink, 3.8);
+    K.glow(nx, 4.80, nz, C.neonPink);
     /* 霓虹在湿地面上的溢色：从墙根往街心铺一条（静态几何，不逐帧重建） */
     K.spill(nx, d / 2 + 0.06, 1.15, 3.6, C.neonPink);
     K.spill(doorX, d / 2 + 0.06, 1.30, 2.5, C.neonTeal);
@@ -516,7 +516,7 @@ function streetModels(kit,CONTACT3,registerOverhang){
     K.box(0.50, 0.06, 0.30, C.metalD, -w * 0.24, H + 0.55, -d * 0.10, { fin: 'metal' });
     K.cyl(0.025, 2.4, C.metalD, -w * 0.30, H + 1.2, d * 0.22, { seg: 4, fin: 'metal' });
     K.ico(0.06, C.red, -w * 0.30, H + 2.42, d * 0.22, { fin: 'emit' });
-    K.glow(-w * 0.30, H + 2.42, d * 0.22, 0xff4a4a, 1.0);
+    K.glow(-w * 0.30, H + 2.42, d * 0.22, 0xff4a4a);
     /* 侧墙消防梯（高楼才有） */
     if (H > 10.5){
       for (let f = 0; f < 3; f++){
@@ -556,7 +556,7 @@ function streetModels(kit,CONTACT3,registerOverhang){
     K.box(.46,.116,.014,0x181d21,-.087,.348,.344);
     K.box(.141,.216,.029,C.metalD,.286,.466,.344);
     K.box(.09,.036,.013,0x539879,.286,.517,.36,{fin:'emit'});
-    K.glow(0,1.2,.389,0x8fc8ff,.693);
+    K.glow(0,1.2,.389,0x8fc8ff);
   };
 
   STREET.trafficlight = function(K){
@@ -570,7 +570,7 @@ function streetModels(kit,CONTACT3,registerOverhang){
       K.cyl(0.08, 0.03, lights[i][0], 0.96, H - 0.40 + lights[i][1], 0.13,
         { seg: 8, rx: PI / 2, fin: lit ? 'emit' : 'gloss' });
     }
-    K.glow(0.96, H - 0.10, 0.18, 0xff4a4a, 1.0);
+    K.glow(0.96, H - 0.10, 0.18, 0xff4a4a);
   };
 
   STREET.cart=function(K){
@@ -625,7 +625,7 @@ function streetModels(kit,CONTACT3,registerOverhang){
       K.lbox(L - 0.20, 0.03, 0.24, panels[i], 0, -0.075, y, { fin: 'emit' });
     }
     K.lbox(L - 0.34, 0.06, 0.06, C.white, 0, 0, H + 0.38, { fin: 'gloss' });
-    K.glow(0, H - 0.10, 0, C.neonPink, 3.0);
+    K.glow(0, H - 0.10, 0, C.neonPink);
     K.pool(0, 0, 1.6, 0xff5f7a);
     K.spill(0, -0.20, L * 0.92, 2.2, C.neonPink);
   };

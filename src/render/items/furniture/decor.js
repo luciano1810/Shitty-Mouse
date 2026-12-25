@@ -77,7 +77,7 @@ function decorModels({C, FURN, PI, lampShade, roundProfile}){
   FURN.lampitem = function(K){
     const x=(K.r()-.5)*(K.w-.4),z=(K.r()-.5)*(K.h-.4);
     lampShade(K,x,0,z);
-    K.glow(x,.276,z,0xffc07a,.55);
+    K.glow(x,.276,z,0xffc07a);
   };
   function plantPot(K,big){
     const r=Math.min(K.S*.26,big?.237:.132),h=big?.363:.203;

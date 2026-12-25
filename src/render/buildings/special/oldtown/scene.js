@@ -83,6 +83,7 @@ function oldTownScene({kit,fx},partition,building){
     /* 这一格的立面小件和墙上的焦痕一起藏掉，别让招牌/藤蔓悬空 */
 
     facades.remove(t);
+    roofs.syncFixtures(roofs.roofAt(t.x,t.y));
     if(t.decals)for(const slot of t.decals)fx.hideDecal(slot);
     windows.shatterWindowsAtTile(t);
     weather.hideRoofSnow(t);
@@ -131,7 +132,10 @@ function oldTownScene({kit,fx},partition,building){
     const {street,house}=groundWalls;
     walls.sync(street,MAP[0].grid,onWallBroken);
     walls.sync(house,MAP[0].grid,onWallBroken);
-    walls.sync(upperWalls,MAP[1].grid,t=>floors.breakTile(upper,t,1));
+    walls.sync(upperWalls,MAP[1].grid,t=>{
+      roofs.syncFixtures(roofs.roofAt(t.x,t.y));
+      floors.breakTile(upper,t,1);
+    });
   }
   function setVisible(v){
     root.visible=v;

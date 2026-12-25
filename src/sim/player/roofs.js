@@ -5,7 +5,7 @@ function roofMotion({available,at,ground,wallHeight,body}){
     if(lostRoof(r.b,x,z))return null;
     let y=r.shape(x,z);
     if(y==null)return null;
-    for(const o of r.items)if(!o.wall?.dead && Math.abs(x-o.x)<o.w/2+radius && Math.abs(z-o.z)<o.d/2+radius)y=Math.max(y,o.top);
+    for(const o of r.items)if(Math.abs(x-o.x)<o.w/2+radius && Math.abs(z-o.z)<o.d/2+radius && BuildingDamage.roofFixture(r,o))y=Math.max(y,o.top);
     return y;
   }
   function stand(r,x,z,y){

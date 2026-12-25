@@ -273,8 +273,8 @@ function propWorkshop(CONTACT3){
       (this.models??=[]).push(mesh);
     }
   };
-  Bake.prototype.addGlow = function(x, y, z, color, size){
-    this.glow.push({ x: x, y: y, z: z, c: color, s: size || 2.2 });
+  Bake.prototype.addGlow = function(x, y, z, color){
+    this.glow.push({owner:this._cur,x,y,z,c:color});
   };
   Bake.prototype.addPool = function(x, y, z, r, color){
     /* 地面光池：一张水平加法片，合并后仍是一个 draw call */
@@ -399,6 +399,7 @@ function propWorkshop(CONTACT3){
       pts.renderOrder = 4;
       group.add(pts);
       this.glowMat = mat;
+      this.glowColors=geo.attributes.color;
     }
     return group;
   };
@@ -452,9 +453,9 @@ function propWorkshop(CONTACT3){
   Kit.prototype.form = function(geo,color,x=0,y=0,z=0,fin='rough',ry=0){
     this.b.add(geo,color,fin,x,y,z,0,ry,0,1,1,1);
   };
-  Kit.prototype.glow = function(x, y, z, color, size){
+  Kit.prototype.glow = function(x, y, z, color){
     if (this.b.solid) return;                 // 动态模板不要辉光点
-    this.b.addGlow(this.b.ox + x, this.b.oy + y, this.b.oz + z, color, size);
+    this.b.addGlow(this.b.ox + x, this.b.oy + y, this.b.oz + z, color);
   };
   Kit.prototype.pool = function(x, z, r, color){
     if (this.b.solid) return;                 // 动态模板不要地面光池
@@ -503,7 +504,7 @@ function propWorkshop(CONTACT3){
       if(it.hidden){
         if((y>pad+.6||x>pad+.5||z>pad+.5)&&showRange(group,it.key))it.hidden=false;
       }else if(x<pad&&z<pad&&y<pad+.3&&y>pad-2.05){
-        it.hidden=hideRange(group,it.key);
+        it.hidden=hideRange(group,it.key,true);
       }
     }
   }
@@ -511,51 +512,39 @@ function propWorkshop(CONTACT3){
     for(let i=overhangs.length-1;i>=0;i--){
       const it=overhangs[i];
       if(it.owner!==owner)continue;
-      if(!it.hidden)hideRange(group,it.key);
+      if(it.hidden)group.userData.hiddenRanges.delete(it.key);
+      else hideRange(group,it.key);
       overhangs.splice(i,1);
+    }
+    const bake=group?.userData.bake;
+    if(bake?.glowColors)for(let i=0;i<bake.glow.length;i++){
+      if(bake.glow[i].owner!==owner)continue;
+      bake.glowColors.setXYZ(i,0,0,0);
+      bake.glowColors.needsUpdate=true;
     }
     CITYPARTS.clear(owner);
     return hideRange(group,owner)||!!owner.fragments?.length;
   }
-  function hideRange(group, key){
+  function hideRange(group,key,temporary=false){
     if (!group || !key) return false;
     const ranges = group.userData && group.userData.ranges;
     const meshes = group.userData && group.userData.meshes;
     if (!ranges || !meshes) return false;
     const arr = ranges.get(key);
     if (!arr || !arr.length) return false;
-    if (!group.userData.hiddenRanges) group.userData.hiddenRanges = new Map();
-    const hid = group.userData.hiddenRanges;
-    let store = hid.get(key);
-    if (!store){
-      store = [];
-      for (let r = 0; r < arr.length; r++){
-        const it = arr[r];
-        const mesh = meshes[it.fin];
-        if (!mesh || !mesh.geometry) continue;
-        const attr = mesh.geometry.attributes.position;
-        if (!attr) continue;
-        const a = attr.array;
-        const copy = new Float32Array(it.count * 3);
-        copy.set(a.subarray(it.start * 3, (it.start + it.count) * 3));
-        store.push({ fin: it.fin, start: it.start, count: it.count, pos: copy });
-      }
-      hid.set(key, store);
-    }
-    const touched = [];
-    for (let r = 0; r < store.length; r++){
-      const it = store[r];
-      const mesh = meshes[it.fin];
-      if (!mesh || !mesh.geometry) continue;
-      const attr = mesh.geometry.attributes.position;
-      if (!attr) continue;
-      const a = attr.array;
-      for (let i = it.start; i < it.start + it.count; i++){
-        const o = i * 3;
-        a[o] = 0; a[o + 1] = -420; a[o + 2] = 0;
+    // 相机暂时遮挡才保存坐标。永久损毁只改合批顶点，不留整套副本。
+    const store=temporary?[]:null,touched=[];
+    for(const it of arr){
+      const mesh=meshes[it.fin];
+      const a=mesh.geometry.attributes.position.array;
+      const first=it.start*3,last=first+it.count*3;
+      if(store)store.push({fin:it.fin,start:it.start,pos:a.slice(first,last)});
+      for(let i=first;i<last;i+=3){
+        a[i]=0;a[i+1]=-420;a[i+2]=0;
       }
       touched.push(mesh);
     }
+    if(store)group.userData.hiddenRanges.set(key,store);
     changedRanges(touched, key, 'position');
     return touched.length > 0;
   }

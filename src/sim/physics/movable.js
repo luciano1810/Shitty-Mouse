@@ -55,12 +55,13 @@ function projectedBodies({pieces,candidates,atTile,near,cell,solidTile,railActiv
         parts.push({x0:p.x-tpl.cx,y0:p.low+h-tpl.cy,z0:p.z-tpl.cz,
           w:p.w/2,h,d:p.d/2,cos:Math.cos(p.yaw),sin:Math.sin(p.yaw),round:p.disc});
       }
-      b={parts,floor:it.baseY>=2.9?1:0};
+      b={parts};
       b.dynamicDebris=true;
       for(const p of parts)p.dynamicDebris=true;
       debris.set(it,b);
     }
-    const y=it.y-it.baseY;
+    b.floor=it.floor;
+    const y=it.y-(b.floor?FLOOR1_Y:0);
     project(b,e,it.x,y,it.z,a.x,a.y,a.z,1,0);
     const rx=abs(b.c)*b.hw+abs(b.s)*b.hd,rz=abs(b.c)*b.hd+abs(b.s)*b.hw;
     if(it.mode!=='sway' && !it.jolt)for(let pass=0;pass<3;pass++)if(!stopAtWalls(it,b,rx,rz))break;

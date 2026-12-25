@@ -44,35 +44,28 @@ function passagesModels({C, FURN, dim, emitter, stairMetal, stairTimber, stairWo
       K.box(.063,.066,2*span,C.gold,hi-.029,H+.773,0,stairMetal);
       for(const v of [-.74,0,.74])K.box(.052,.773,.046,C.metal,hi-.029,H+.387,v,stairMetal);
     }
-    K.glow(0,H-.227,0,metal?0x6ea8ff:0xffb45e,.79);
+    K.glow(0,H-.227,0,metal?0x6ea8ff:0xffb45e);
   }
   FURN.escalator=K=>stairFlight(K,true);
   FURN.beam = function(K){
-    const L = K.L - 0.10, D = Math.min(K.S, 0.30);
-    K.lbox(L, D, 0.24, C.woodD, 0, 0, 2.55);
-    K.lbox(L, D + 0.06, 0.06, C.wood, 0, 0, 2.40);
-    for (const s of [-1, 1]){
-      K.lbox(0.35, 0.14, 0.16, C.woodD, s * (L / 2 - .20), 0, 2.25, { rz: s * 0.55 });
-    }
-    /* 吊着的一盏裸灯 */
-    if (L > 4){
-      K.cyl(0.013, 0.39, C.metalD, 0, 2.211, 0, { seg: 4, fin: 'metal' });
-      K.ico(0.071, C.warm, 0, 1.961, 0, { fin: 'emit', sy: 1.2 });
-      K.cyl(.045,.074,C.metalD,0,2.039,0,{fin:'metal'});
-      emitter(K,0,1.953,0,0xffc07a,1.12,5.7,1.38);
-      K.glow(0, 1.953, 0, 0xffc07a, .73);
+    const {edge,lamp}=K.o;
+    K.lbox(1,.30,.24,C.woodD,0,0,2.33);
+    K.lbox(1,.36,.06,C.wood,0,0,2.18);
+    if(edge)K.lbox(.35,.14,.16,C.woodD,edge*.24,0,2.03,{rz:edge*.55});
+    if(K.o.y===TERRACE.r0)K.box(.095,.15,.92,C.woodD,0,2.3,-.51);
+    if(lamp){
+      K.cyl(.013,.39,C.metalD,0,1.991,0,{seg:4,fin:'metal'});
+      K.ico(.071,C.warm,0,1.741,0,{fin:'emit',sy:1.2});
+      K.cyl(.045,.074,C.metalD,0,1.819,0,{fin:'metal'});
+      emitter(K,0,1.733,0,0xffc07a,1.12,5.7,1.38);
+      K.glow(0,1.733,0,0xffc07a);
     }
   };
 
   FURN.rail = function(K){
-    const L = K.L - 0.10, H = 1.05;
-    K.lbox(L, 0.08, 0.08, C.woodD, 0, 0, H);
-    K.lbox(L, 0.055, 0.055, C.wood, 0, 0, H * 0.52);
-    const n = Math.max(2, Math.round(L / 0.55));
-    for (let i = 0; i < n; i++){
-      const t = -L / 2 + (i + .5) * L / n;
-      K.lbox(0.07, 0.07, H, C.woodD, t, 0, H / 2);
-    }
+    K.lbox(1,.08,.08,C.woodD,0,0,1.05);
+    K.lbox(1,.055,.055,C.wood,0,0,.546);
+    for(const t of [-.25,.25])K.lbox(.07,.07,1.05,C.woodD,t,0,.525);
   };
 
   FURN.hole = function(K){

@@ -100,13 +100,19 @@ function buildHouseAttic(g){
   ];
   for (const d of doors) carve(g, HX(d[0]), HY(d[1]), d[2], d[3], d[4]);
 
+  // 长栏和梁按原图纸连续装配，每个支点只归自己脚下的一格。仍共用楼层合批。
+  function row(kind,x,y,length){
+    return Array.from({length},(_,i)=>({kind,x:HX(x+i),y:HY(y),w:1,h:1,solid:false,
+      support:kind==='beam'?'ceiling':'floor',edge:i===0?-1:i===length-1?1:0,
+      lamp:kind==='beam'&&i===Math.floor(length/2)}));
+  }
   const objs = [
     { kind:'atticShelf', x:HX(4), y:HY(3), w:1, h:1, solid:false, src:'atticShelf' },
     { kind:'boxes', x:HX(2),  y:HY(6),  w:2, h:1 },
     { kind:'crate', x:HX(9),  y:HY(2),  w:1, h:2, breakable:true, hp:4 },
     { kind:'junk',  x:HX(6),  y:HY(6),  w:2, h:1 },
 
-    { kind:'beam',      x:HX(13), y:HY(3),  w:9, h:1, solid:false },
+    ...row('beam',13,3,9),
     { kind:'boxes',     x:HX(20), y:HY(5),  w:2, h:2 },   // 让开北侧那道横梁
     { kind:'atticChest',x:HX(15), y:HY(6),  w:1, h:1, solid:false, src:'atticChest' },
     { kind:'junk',      x:HX(18), y:HY(6),  w:2, h:1 },
@@ -119,9 +125,9 @@ function buildHouseAttic(g){
     { kind:'jar',      x:HX(23), y:HY(13), w:1, h:1, solid:false, src:'jar' },
 
     // 露台在世界行 20..21（TERRACE），南边第 22 行是街面：栏杆放 21
-    { kind:'rail',      x:HX(1),  y:HY(17), w:33, h:1, solid:false },
+    ...row('rail',1,17,33),
     { kind:'planter',   x:HX(3),  y:HY(16), w:2, h:1, breakable:true, hp:4 },
-    { kind:'beam',      x:HX(12), y:HY(16), w:8, h:1, solid:false },
+    ...row('beam',12,16,8),
     { kind:'crate',     x:HX(26), y:HY(16), w:2, h:1, breakable:true, hp:5 },  // 高度收成 1，避开y17的栏杆
     { kind:'trunk',     x:HX(31), y:HY(16), w:1, h:1, solid:false, src:'trunk' }
   ];

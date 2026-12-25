@@ -27,6 +27,19 @@ function oldTownRoofs({WALL_H,ATTIC_H,OUTDOOR,isWallChar,building,partition}){
   const roofHeight=new Float32Array(WORLD_W*WORLD_H);
   const slabs=[];
   const oldRoofs=[];
+  const fixtures=new Map();
+  let accessMesh;
+  const hidden=new THREE.Matrix4().makeScale(0,0,0);
+  function syncFixtures(r){
+    if(!r)return;
+    for(const o of r.items){
+      const range=fixtures.get(o);
+      if(!range||BuildingDamage.roofFixture(r,o))continue;
+      for(let i=range.start;i<range.end;i++)accessMesh.setMatrixAt(i,hidden);
+      accessMesh.instanceMatrix.needsUpdate=true;
+      fixtures.delete(o);
+    }
+  }
   const roofCells=new Array(WORLD_W*WORLD_H);
   const roofAt=(x,z)=>x>=0&&x<WORLD_W&&z>=0&&z<WORLD_H?roofCells[Math.floor(z)*WORLD_W+Math.floor(x)]:null;
   function registerRoof(b,y){
@@ -38,6 +51,7 @@ function oldTownRoofs({WALL_H,ATTIC_H,OUTDOOR,isWallChar,building,partition}){
   // 从临街实墙上选一处可站立的梯脚。梯顶、上楼提示和下楼落点共用这组坐标。
   function buildRoofAccess(){
     const boxes=[];
+    fixtures.clear();
     function box(x,y,z,w,h,d,color){boxes.push({x,y,z,w,h,d,color});}
     for(const r of oldRoofs){
       const {x0,z0,x1,z1,shop}=r.b,y=r.base;
@@ -54,7 +68,8 @@ function oldTownRoofs({WALL_H,ATTIC_H,OUTDOOR,isWallChar,building,partition}){
           if(MAP[0].objs.some(o=>!o.broken&&i+dx>=o.x&&i+dx<o.x+(o.w||1)&&
               j+dz>=o.y&&j+dz<o.y+(o.h||1)))continue;
           r.ladder={x:x+dx,z:z+dz};
-          RoofPlan.item(r,'hatch',x,z,.7,.7,y+.055);
+          const hatch=RoofPlan.item(r,'hatch',x,z,.7,.7,y+.055);
+          const start=boxes.length;
           const section=partition(i,j);
           const offset=(dx?section.w:section.d)*.5+.13;
           const rail=(u,v,h,w,d,t,col)=>box(x+dz*u+dx*v,h,z+dx*u+dz*v,dx?d:w,t,dx?w:d,col);
@@ -67,10 +82,16 @@ function oldTownRoofs({WALL_H,ATTIC_H,OUTDOOR,isWallChar,building,partition}){
           for(let a=1;a<=count;a++)rail(0,offset,y*a/count,.56,.085,.054,0xf5d165);
           rail(0,0,y+.025,.74,.78,.05,0x39444c);
           for(let a=-1;a<=1;a++)rail(0,a*.22,y+.055,.49,.065,.012,0xffbc24);
+          fixtures.set(hatch,{start,end:boxes.length});
           break search;
         }
       }
-      RoofFixtures.furnish(r,r.b,box,shop?['fan','food']:['food','bell','fan']);
+      const types=shop?['fan','food']:['food','bell','fan'];
+      for(const item of RoofPlan.furnish(r,r.b,types)){
+        const start=boxes.length;
+        RoofFixtures.drawFixture(item,box);
+        fixtures.set(item.part,{start,end:boxes.length});
+      }
     }
     const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshStandardMaterial({roughness:.71}),boxes.length);
     const matrix=new THREE.Matrix4(),color=new THREE.Color();
@@ -78,11 +99,12 @@ function oldTownRoofs({WALL_H,ATTIC_H,OUTDOOR,isWallChar,building,partition}){
       mesh.setMatrixAt(i,matrix.makeScale(w,h,d).setPosition(x,y,z));
       mesh.setColorAt(i,color.setHex(c).convertSRGBToLinear());
     });
+    accessMesh=mesh;
     mesh.name='w3:roof-access';mesh.castShadow=mesh.receiveShadow=true;
     root.add(mesh);
   }
   function ceilingAt(x,z,level=0){
-    if(level===1)return !BuildingDamage.floor(OldTownBuildings.home.id,1)?.exposed(x,z)&&x>=HOUSE.dx && x<HOUSE.dx+HOUSE.iw+1 &&
+    if(level===1)return !BuildingDamage.roofMissing(OldTownBuildings.home,x,z)&&x>=HOUSE.dx && x<HOUSE.dx+HOUSE.iw+1 &&
       z>=HOUSE.dy && z<HOUSE.dy+HOUSE.ih+1 ? FLOOR1_Y+ATTIC_H : Infinity;
     if(x<0 || z<0 || x>=WORLD_W || z>=WORLD_H)return Infinity;
     return roofHeight[Math.floor(z)*WORLD_W+Math.floor(x)]||Infinity;
@@ -116,8 +138,10 @@ function oldTownRoofs({WALL_H,ATTIC_H,OUTDOOR,isWallChar,building,partition}){
   function removeFloor(b,floor){
     if(!slabMesh||b.kind==='house'&&!floor.level)return;
     const home=b.kind==='house';
+    syncFixtures(roofAt(b.x0,b.z0));
     const all=[],roof=[];
-    for(const r of floor.sections){
+    // 顶棚与实际楼板的开口不同。整跨裁切覆盖井道边缘，局部爆破只影响楼板。
+    for(const r of floor.bays.concat(floor.sections.filter(s=>!s.bay))){
       const gap=[r.x0,r.z0,r.x1,r.z1];
       all.push(gap);
       if(r.bay)roof.push(gap);
@@ -134,10 +158,9 @@ function oldTownRoofs({WALL_H,ATTIC_H,OUTDOOR,isWallChar,building,partition}){
     slabMesh.removeFromParent();
     slabMesh.dispose();
     slabMesh=mountSlabs(geo);
-    const hidden=new THREE.Matrix4().makeScale(0,0,0);
     ceilingPanels.lightBars.forEach((light,i)=>{
       if(light.disabled)return;
-      if(light.legacyFloor?floor.exposed(light.x,light.z):floor.lost(light.x,light.z)){
+      if(floor.cleared(light.x,light.z)||!light.legacyFloor&&floor.lost(light.x,light.z)){
         light.disabled=true;
         ceilingPanels.setMatrixAt(i,hidden);
       }
@@ -227,5 +250,5 @@ function oldTownRoofs({WALL_H,ATTIC_H,OUTDOOR,isWallChar,building,partition}){
     atticFloor=floors.loft(atticSurface(HOUSE.iw+1,TERRACE.r1+1-HOUSE.dy,gaps));
     return atticFloor;
   }
-  return {build,loft,buildRoofAccess,slabs,oldRoofs,ceilingAt,roofAt,roofTop,removeFloor};
+  return {build,loft,buildRoofAccess,slabs,oldRoofs,ceilingAt,roofAt,roofTop,removeFloor,syncFixtures};
 }

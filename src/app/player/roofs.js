@@ -1,7 +1,7 @@
 // 屋面由所在建筑维护。控制切换只持有脚下的屋面和本局设备冷却记录。
 const ROOFS3=(()=>{
   const {small}=RoofPlan;
-  const {roofMissing:lostRoof}=BuildingDamage;
+  const {roofFixture}=BuildingDamage;
   const {surface,stand,move,approach,land}=roofMotion({at,available,ground:()=>ratBaseGroundY(),
     wallHeight:()=>W3.wallHeight,body:()=>HERO3.active.body});
   const cooldowns=new Map();
@@ -25,7 +25,8 @@ const ROOFS3=(()=>{
     return b&&roof(b);
   }
   function hatch(b){
-    return roof(b)?.items.find(o=>o.kind==='hatch'&&!lostRoof(b,o.x,o.z));
+    const r=roof(b);
+    return r?.items.find(o=>o.kind==='hatch'&&roofFixture(r,o));
   }
   function access(b,plan){
     if(plan.elevator||plan.level!==plan.storeys-1)return null;
@@ -51,7 +52,7 @@ const ROOFS3=(()=>{
     let near=null,dist=1.06;
     for(const o of p.roof.items){
       if(Math.abs(p.y-p.roof.shape(o.x,o.z))>1.2 && Math.abs(p.y-o.top)>.5)continue;
-      if(lostRoof(p.roof.b,o.x,o.z)||o.wall?.dead || !labels[o.kind] || (cooldowns.get(o.key)||0)>G.t)continue;
+      if(!roofFixture(p.roof,o) || !labels[o.kind] || (cooldowns.get(o.key)||0)>G.t)continue;
       const d=Math.hypot(Math.max(0,Math.abs(p.x-o.x)-o.w/2),Math.max(0,Math.abs(p.z-o.z)-o.d/2));
       if(d>=dist)continue;
       dist=d;near=o;
@@ -82,6 +83,7 @@ const ROOFS3=(()=>{
   }
   function use(t){
     const o=t.ref,b=rat.deck.roof.b;
+    if(!roofFixture(rat.deck.roof,o))return;
     if(o.kind==='hatch'){
       const prev=rat.deck;rat.deck=null;
       if(prev.roof.ladder){
