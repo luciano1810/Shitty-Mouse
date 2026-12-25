@@ -1259,7 +1259,7 @@ func profile_summary() -> Dictionary:
 # Focused editor route. The release package excludes all inspection commands.
 func demolition_command() -> void:
 	var order={5:"yard",21:"ignite",322:"fire",330:"lot",553:"wall",593:"fall",
-		681:"ruin",688:"boat",709:"plane",736:"parts",751:"clean"}
+		681:"ruin",688:"boat",709:"plane",836:"parts",851:"clean"}
 	if order.has(elapsed):
 		game.enqueue(["inspect","demolition",order[elapsed]])
 	match elapsed:
@@ -1267,8 +1267,8 @@ func demolition_command() -> void:
 		4:
 			game.interface.visible=false
 			game.enqueue(["inspect","safe"])
-		746: game.enqueue(["inspect","close"])
-		748: game.enqueue(["again",false])
+		846: game.enqueue(["inspect","close"])
+		848: game.enqueue(["again",false])
 
 func demolition_observe() -> void:
 	if elapsed<4 or game.snapshot.mode!="play":
@@ -1333,10 +1333,12 @@ func demolition_observe() -> void:
 		705:
 			expect(info.get("boat",false) and observed_effects.has("wreck_boat") and fx.fragment_meshes.has("hull"),"Moored boat hull fragments",info)
 		729:
-			expect(info.get("plane",false) and observed_effects.has("wreck_aircraft") and fx.fragment_meshes.has("cabin"),"Aircraft skin fragments",info)
-		742:
+			expect(info.get("plane",false) and q.check.damage.waiting>0 and not observed_effects.has("wreck_aircraft"),"Aircraft stays on stand until ignition",info)
+		829:
+			expect(observed_effects.has("wreck_aircraft") and fx.fragment_meshes.has("cabin"),"Aircraft skin fragments",info)
+		842:
 			expect(observed_effects.has("wreck_train") and fx.fragment_meshes.has("carriage"),"Train panel renderer")
-		754:
+		854:
 			expect(info.get("clean",false) and fx.fires.is_empty() and fx.blasts.is_empty(),"New round restores props, walls and fire state",info)
 			expect(peak_fires<=24 and peak_cards<=fx.cards.instance_count,"Fire and card pools",[peak_fires,peak_cards])
 			expect(peak_rigid<=fx.RIGID_LIMITS[fx.level] and peak_flecks<=fx.FLECK_LIMITS[fx.level] and peak_new_rigid<=14,

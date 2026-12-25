@@ -9,7 +9,7 @@ ctx.tideTick(.016,JSON.stringify([['start','home']]));
 run(`
   assert.ok(CONTACT3.ready && CR3.pavingReady() && CL3.stats().edges>0);
   const rides = new Map();
-  const saddle=RoadFleet.dimensions.ebike.saddle,seat=new THREE.Vector3();
+  const {saddle,roof}=RoadFleet.dimensions.ebike,seat=new THREE.Vector3(),center=new THREE.Vector3();
   function observeDelivery(){
     for (const bike of DeliveryTraffic.ebikes) {
       const {id, x, y, rider, mesh, crashed} = bike;
@@ -23,7 +23,12 @@ run(`
       mesh.localToWorld(seat.set(0,saddle.hip-Passengers.seatedHip,saddle.z));
       assert.ok(Math.hypot(rider.x/TILE-seat.x,rider.vehicleSeat.y-seat.y,rider.y/TILE-seat.z)<1e-6,
         'rider follows the seat during traffic turns and changes of grade');
-      assert.ok(mesh.parent && Math.hypot(mesh.position.x-x/TILE,mesh.position.z-y/TILE)<1e-6);
+      // The rolling shell pivots about its mid-height. A grade only moves that point longitudinally.
+      mesh.localToWorld(center.set(0,roof*.5,0));
+      const s=Math.sin(bike.heading),c=Math.cos(bike.heading);
+      const lateral=(center.x-x/TILE)*c-(center.z-y/TILE)*s;
+      const forward=(mesh.position.x-x/TILE)*s+(mesh.position.z-y/TILE)*c;
+      assert.ok(mesh.parent && Math.hypot(lateral,forward)<1e-6,'bike tracks its lane while leaning');
       assert.ok(!CITYPARTS.dynamicSolids().some(o=>o.group===mesh),'vehicle also in the prop index');
       if (!obs.body && CONTACT3.blocked(x,y,12,0,.55) && !CONTACT3.vehicleBlocked(x,y,12,.55,bike)) {
         obs.body = true;

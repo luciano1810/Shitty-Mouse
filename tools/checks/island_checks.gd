@@ -366,16 +366,18 @@ func ferry_accident():
 func t1_move(key:String,axis:String,goal:float,record:bool):
 	var direction=signf(goal-float(info.check.foot[axis]))
 	var still=0
+	var stride=0.
 	for i in 230:
 		var previous=float(info.check.foot[axis])
-		# Brake at the same rate as a standard keyboard release.
-		if (goal-previous)*direction<=.357:
+		# Let go roughly one stride before the goal. Tired players coast less.
+		if (goal-previous)*direction<=stride*1.15:
 			break
 		tick([["key",key,true]] if i==0 else [])
 		if record: await film_frame("boarding")
 		if not info.check.has("foot") or halted or info.mode!="play":
 			break
-		still=still+1 if absf(previous-float(info.check.foot[axis]))<.001 else 0
+		stride=absf(previous-float(info.check.foot[axis]))
+		still=still+1 if stride<.001 else 0
 		if still>12: break
 	for j in 5:
 		tick([["key",key,false]] if j==0 else [])

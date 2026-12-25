@@ -102,6 +102,7 @@
     const podium=PressConference.site();
     yield* street('pressConference',{x:podium.podiumX,z:podium.podiumZ});
     yield* chapter(7);
+    yield* waitFor(()=>!G.hitStop&&!TideStory.state.cinema&&rat.jumpY<=.01,'landing after the press broadcast');
     check(TideStory.revealed&&StoryArchive.loadArchive().pressReveals===1,'live microphone once');
     yield* room('ch7Crab',cape.port.crab);
     yield* room('ch7Contract',cape.port.hotel);
