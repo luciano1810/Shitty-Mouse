@@ -289,7 +289,7 @@ function survey(c,check,ferry){
     const source=template.match(/<script>([\s\S]*?)<\/script>/)?.[1];
     if(!source?.includes('/*ROOMS*/null'))throw Error('Missing floor atlas data slot');
     new (require('node:vm').Script)(source,{filename:'../preview/floor_atlas.html'});
-    fs.writeFileSync(path.join(dir,'../preview/floor_atlas.html'),template.replace('/*ROOMS*/null',()=>JSON.stringify(atlas).replaceAll('<','\\u003c')));
+    fs.writeFileSync(path.join(dir,'floor_atlas.html'),template.replace('/*ROOMS*/null',()=>JSON.stringify(atlas).replaceAll('<','\\u003c')));
     console.log('Ordinary rooms',JSON.stringify(stats.ordinary),'houses',stats.houseFootprints.count,'legacy',legacy.length,'new market',stats.addedMarket.buildings);
     return {buildings:books.length,levels:all.length+extensions.length+hub.length,legacy:legacy.length,inventory};
   }
