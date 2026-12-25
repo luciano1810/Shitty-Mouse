@@ -403,7 +403,7 @@ src/worldgen/transit/air/runway.js
 src/worldgen/vehicles/aircraft-cabin.js
 src/render/vehicles/airframe.js
 src/render/vehicles/impact-site.js
-src/content/airport/broken-airframe.js
+src/render/vehicles/broken-airframe.js
 src/sim/vehicles/aircraft-wreck.js
 src/render/vehicles/aircraft-wreck.js
 src/app/airport/wreck.js
@@ -423,13 +423,13 @@ src/sim/npc/airport-passengers.js
 src/app/npc/airport-passengers.js
 src/sim/transit/air/boarding-gate.js
 src/render/buildings/special/airport/rooms.js
-src/content/airport/ops.js
+src/render/transit/air/operations.js
 src/sim/transit/air/timetable.js
 src/sim/transit/air/dispatch.js
 src/sim/vehicles/aircraft.js
 src/sim/vehicles/baggage-tug.js
 src/render/vehicles/aircraft.js
-src/content/airport/airfield.js
+src/render/transit/air/airfield.js
 src/app/airport/airfield.js
 src/app/airport/session.js
 src/content/airport/airport.js

@@ -287,11 +287,11 @@ buildings/
 | `newbay_interiors.js` | `src/worldgen/buildings/special/newbay/` + `src/render/buildings/special/newbay/`（商铺与设备点位、陈设表现） |
 | `airport.js` | `src/content/airport/airport.js` |
 | `airport_staff.js` | `src/content/airport/staff.js`（岗位配置，地勤与安保行为归 `src/sim/npc/`） |
-| `airfield.js` | `src/content/airport/airfield.js`（航班和跑道调度归 `src/sim/transit/air/`，滑行与起降归 `src/sim/vehicles/`） |
-| `airfield_ops.js` | `src/content/airport/ops.js` |
+| `airfield.js` | `src/render/transit/air/airfield.js`（航班和跑道调度归 `src/sim/transit/air/`，滑行与起降归 `src/sim/vehicles/`） |
+| `airfield_ops.js` | `src/render/transit/air/operations.js` |
 | `aircraft.js` | `src/render/vehicles/aircraft.js`（机体与客舱装配，客舱空间数据归 `src/worldgen/vehicles/`） |
 | `aircraft_wreck.js` | `src/sim/vehicles/aircraft-wreck.js` + `src/render/vehicles/`（解体、落点与残骸表现） |
-| `broken_airframe.js` | `src/content/airport/broken-airframe.js` |
+| `broken_airframe.js` | `src/render/vehicles/broken-airframe.js` |
 | `jet_hazard.js` | `src/content/airport/jet-hazard.js` |
 | `runaway.js` | `src/content/airport/runaway.js` |
 | `terminal.js` | `src/content/airport/terminal.js` |

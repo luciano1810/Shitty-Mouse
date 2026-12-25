@@ -352,7 +352,7 @@
 
 ## C15　区域猫群、机场工作人员与追捕分布
 
-[地面猫](../src/app/npc/cats.js) · [车站](../src/sim/npc/cats/station.js) · [交通](../src/app/npc/cats/rail.js) · [追捕](../src/app/pursuit/update.js) · [机场运行](../src/content/airport/ops.js) · [栖息地检查](../tools/checks/verify_wildlife.cjs)
+[地面猫](../src/app/npc/cats.js) · [车站](../src/sim/npc/cats/station.js) · [交通](../src/app/npc/cats/rail.js) · [追捕](../src/app/pursuit/update.js) · [机场运行](../src/render/transit/air/operations.js) · [栖息地检查](../tools/checks/verify_wildlife.cjs)
 
 | 编号 | 用户要求 | 状态 | 当前情况和边界 |
 |---|---|---|---|
