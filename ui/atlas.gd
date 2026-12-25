@@ -1378,9 +1378,11 @@ func local(rect: Rect2) -> void:
 		plane_rect(rect,player,rect.size.x/42.)
 		_city(true)
 	ui.box(rect,Color("#0113211e"),5,Color("#72939d8a"))
-	var pin=Rect2(rect.end.x-34,rect.position.y+7,27,24)
+	var key: String=ui.pad_map_key()
+	var key_width=maxf(27.,ceilf(ui.tw(key,12,3))+12.)
+	var pin=Rect2(rect.end.x-key_width-7,rect.position.y+7,key_width,24)
 	ui.box(pin,PARCHMENT,5)
-	ui.center(ui.pad_map_key(),pin,12,WHITE,3)
+	ui.center(key,pin,12,WHITE,3)
 	ui.register(rect,["map"])
 	if room:
 		var label=Rect2(rect.position.x+6,rect.position.y+6,45,22)

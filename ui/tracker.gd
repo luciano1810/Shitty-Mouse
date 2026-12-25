@@ -517,10 +517,11 @@ func cascade_tracker(event: Dictionary) -> void:
 	if event.fatal:
 		box(Rect2(x+166,y+10,83,29),RED,3)
 		center("已遇难",Rect2(x+166,y+10,83,29),18,TEXT,2)
-	ink(event.text,x+254,y+32,19,TEXT,3,width-344.,R)
-	var key=pad.label("Y") if pad_active() else "M"
-	ink(key+" 地图",x+width-84,y+32,16,MINT,1,70,R)
-	register(Rect2(x+width-88,y,88,58),["map"])
+	var key=pad_map_key()+" 地图"
+	var key_width=maxf(88.,ceilf(tw(key,16,1))+18.)
+	ink(event.text,x+254,y+32,19,TEXT,3,width-256.-key_width,R)
+	ink(key,x+width-key_width+4,y+32,16,MINT,1,key_width-18.,R)
+	register(Rect2(x+width-key_width,y,key_width,58),["map"])
 	var total=maxi(1,int(event.regions))
 	for i in total:
 		var segment=(width-42.)/total

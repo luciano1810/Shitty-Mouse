@@ -1,6 +1,7 @@
 extends Node2D
 # Original editorial broadcast illustrations, drawn live for both indoor TVs
 # and the 12-metre downtown Tide Bay News screen.
+const Typefaces = preload("res://ui/typefaces.gd")
 const INK=Color("#10263b")
 const DEEP=Color("#122236")
 const SKY=Color("#2a6a8f")
@@ -21,15 +22,7 @@ var reduced=false
 var face: Font
 
 func _ready() -> void:
-	var base=SystemFont.new()
-	base.font_names=PackedStringArray(["PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Microsoft YaHei"])
-	base.font_weight=800
-	base.subpixel_positioning=TextServer.SUBPIXEL_POSITIONING_AUTO
-	base.allow_system_fallback=true
-	var v=FontVariation.new()
-	v.base_font=base
-	v.variation_embolden=0.14
-	face=v
+	face=Typefaces.make(["PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Microsoft YaHei"],800,.14)
 
 func panel(x: float,y: float,w: float,h: float,tint: Color) -> void:
 	draw_rect(Rect2(x,y,w,h),tint)

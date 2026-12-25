@@ -1,6 +1,7 @@
 extends Control
 ## All input regions are built from the same logical coordinates as the ink.
 ## 3D resolution may change during a frame without scaling this canvas.
+const Typefaces = preload("res://ui/typefaces.gd")
 const INK = Color("#172F2B")
 const PAPER = Color("#F7ECCA")
 const MINT = Color("#A8D3B6")
@@ -26,7 +27,6 @@ const C = HORIZONTAL_ALIGNMENT_CENTER
 var game
 var data: Dictionary = {}
 var options: Dictionary = {}
-var bundled_font: FontFile
 var font_body: Font
 var font_strong: Font
 var font_heavy: Font
@@ -62,7 +62,7 @@ func focused(command: Array) -> bool:
 	return pad_active() and pad.is_focused(command)
 
 func pad_map_key() -> String:
-	return pad.label("Y") if pad_active() else "M"
+	return pad.label("Back") if pad_active() else "M"
 
 func pad_map_guide(indoor: bool) -> String:
 	var action="左摇杆移光标    ·    %s 标记"%pad.label("A")
@@ -74,38 +74,16 @@ func pad_map_guide(indoor: bool) -> String:
 func control_hint(value) -> String:
 	return pad.hint(str(value)) if pad_active() else str(value)
 
-func system_type(names: Array,weight: int) -> Font:
-	var base = SystemFont.new()
-	base.font_names = PackedStringArray(names)
-	base.font_weight = weight
-	base.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
-	base.allow_system_fallback = true
-	if bundled_font:
-		base.fallbacks = [bundled_font]
-	if weight >= 700:
-		var variety = FontVariation.new()
-		variety.base_font = base
-		variety.variation_embolden = .38 if weight >= 850 else .16
-		return variety
-	return base
-
 func make_paper() -> void:
 	texture_repeat=CanvasItem.TEXTURE_REPEAT_DISABLED
-	if OS.get_name() in ["Windows","Linux"]:
-		var root = ProjectSettings.globalize_path("res://") if OS.has_feature("editor") else OS.get_executable_path().get_base_dir()
-		var path = root.path_join("engine/NotoSansCJKsc-Regular.otf")
-		if FileAccess.file_exists(path):
-			var face = FontFile.new()
-			if face.load_dynamic_font(path) == OK:
-				bundled_font = face
 	var local_type = ["Avenir Next", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", "Arial Unicode MS"]
-	font_body = system_type(local_type,500)
-	font_strong = system_type(local_type,700)
-	font_heavy = system_type(local_type,900)
-	font_mono = system_type(["Menlo","PingFang SC","Noto Sans Mono"],700)
+	font_body = Typefaces.make(local_type,500)
+	font_strong = Typefaces.make(local_type,700,.16)
+	font_heavy = Typefaces.make(local_type,900,.38)
+	font_mono = Typefaces.make(["Menlo","PingFang SC","Noto Sans Mono"],700,.16)
 	for id in ["rat","capybara","hamster"]:
 		pictures[id] = load("res://ui/"+id+".png")
-	display_font = system_type(["Impact","Menlo","PingFang SC"],700)
+	display_font = Typefaces.make(["Impact","Menlo","PingFang SC"],700,.16)
 
 func art(key: String,rect: Rect2,tint: Color=Color.WHITE) -> void:
 	if not art_cache.has(key):
