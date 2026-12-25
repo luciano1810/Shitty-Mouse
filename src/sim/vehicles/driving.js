@@ -2,7 +2,7 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
   const {angleDiff,angleLerp,clamp,dist,dist2,lerp,wrap} = CityMath;
   const {ROAD_CLASS_INFO, highwayAt, laneOf, lanePos, polyAt} = lanes;
   const {PHASE_DENSITY,STREET_Y,edgeY,laneClearance,normDensityKind,bodyDepth} = RoadFlow;
-  const {airportStop,releaseNode,hasExitedNode,claimNode,exitLaneClear,canEnterNode,
+  const {streetNeighbor,rightOfWay,airportStop,releaseNode,hasExitedNode,claimNode,exitLaneClear,canEnterNode,
          turnSpeed,vehicleGap,hazardAheadOnLane,signalGreenPoly} = intersections;
   const PI = Math.PI;
   const _pA = { x: 0, z: 0, y: 0, dx: 0, dz: 1, yaw: 0, seg: 0 };
@@ -37,11 +37,9 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
       // 2. 已在路口转弯的车被停止线外静止车角擦边卡死（如老城窄路公交右转 vs 等待面包车）：超时后让转弯车清空路口
       if(mode==='turn' && conn && (car.stuckT||0)>1.4 && (o.speed||0)<0.25 &&
          !(o.mode==='drive' && o.edge===conn.toEdge && o.dir===conn.toDir))continue;
-      // 3. 通用双向卡死破局：与 leaderGap 使用完全一致的优先级（弯内 > 正在驶离路口 > 持锁 > id大），避免两处决胜不一致导致永久僵持
+      // 通用卡死让行沿用前车预判的通行权。超时只解除本次等待。
       if(!sameLaneAhead && (o.speed||0)<0.25 && (car.stuckT||0)>1.8){
-        const cPri = (mode === 'turn' ? 8 : 0) + (mode === 'drive' && !next && s < 18 ? 4 : 0) + (car._inNode ? 2 : 0);
-        const oPri = (o.mode === 'turn' ? 8 : 0) + (o.mode === 'drive' && !o.next && o.s < 18 ? 4 : 0) + (o._inNode ? 2 : 0);
-        if (cPri > oPri || (cPri === oPri && car.id > o.id) || (car.stuckT || 0) > 4.5) continue;
+        if(rightOfWay(car,o,mode,next,s)||(car.stuckT||0)>4.5)continue;
       }
       if(prevDepth>-.025 && (o.speed||0)<.35 && Math.abs(Math.cos(yaw-o.yaw))<.72 &&
          dist2(car.x,car.z,o.x,o.z)>dist2(x,z,o.x,o.z)+.0004 &&
@@ -454,8 +452,7 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
       for(const list of gapGrid.around(car.x,car.z)){
         for (let k = 0; k < list.length; k++){
           const o = list[k];
-          if (o === car || !o.active || o.highway) continue;
-          if (Math.abs((o.y || 0) - (car.y || 0)) > 1.75) continue;
+          if(!streetNeighbor(car,o,car.y||0,1.75))continue;
           const d2 = dist2(o.x, o.z, car.x, car.z);
           if (o.edge === edge && o.dir === -dir && d2 < 16 * 16){
             const dsOpp = o.s - oppS;
@@ -744,8 +741,7 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
         if(!clear)break;
         for (let j = 0; j < list.length; j++){
           const o = list[j];
-          if (o === car || !o.active || o.highway) continue;
-          if (Math.abs((o.y || 0) - STREET_Y) > 1.6) continue;
+          if(!streetNeighbor(car,o,STREET_Y))continue;
           const minSep = (carL + (o.length3 || 3.8)) * 0.5 + 1.0;
           if (dist2(o.x, o.z, tp.x, tp.z) < minSep * minSep){ clear = false; break; }
         }

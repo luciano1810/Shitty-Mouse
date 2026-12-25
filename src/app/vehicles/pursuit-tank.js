@@ -215,7 +215,7 @@ const PursuitTank=(()=>{
     for(const v of G.pursuit?.units||[]){
       if(v===u || v.altitude || v.role==='tank' || v.dead || v.launched || v.burning || v.onFire)continue;
       const d=dist(px,py,v.x,v.y);
-      if(d>215)continue;
+      if(d>215||!NpcSafety.sameLevel(v,at,1.3))continue;
       const a=Math.atan2(v.y-py,v.x-px);
       stop(v);
       beginHumanSlip(v,2.5,Math.cos(a)*290,Math.sin(a)*290);

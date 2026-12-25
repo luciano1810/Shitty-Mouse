@@ -11,7 +11,7 @@ const CatQueries={
   deckPoint:CITYDECK.catPoint,
   walk:(c,dx,dy)=>NpcSafety.move(c,dx,dy,15),
   canStep:(c,x,y,h)=>NpcSafety.canApproach(c,x,y,h),
-  avoidCells:()=>NpcSafety.avoidCells({floor:G.floor},G.floor),
+  route:NpcSafety.route,avoidCells:()=>NpcSafety.avoidCells({floor:G.floor},G.floor),
   hit:catGetHit,onRoad:catOnRoad,crossing:chasingAcrossRoad,trafficImpact,playerSkid,
   slip:catStepOnStain,chain:slideChain,
   escape:c=>NpcSafety.escape(c,'cat'),
@@ -26,3 +26,20 @@ const CITYCATS=catTerritories(CATPLACES,CITY3D.site,CatQueries);
 const METRO_CATS=stationCats(CITYCATS,BAYRAIL,CatQueries);
 const TRANSIT_CATS=bridgeCats(CITYCATS,METRO_CATS,CatQueries,BridgeCatModels);
 const {updateCat,checkCatch}=catHunt(CITYCATS,CatQueries);
+
+// 激光点沿直线跟随。物品声源允许主动过街，仍要沿实际可走的路线前进。
+function lureCat(c,x,y,duration,laser=false){
+  const path=laser?[{x,y}]:NpcSafety.route(c,x,y,c.floor,!G.pursuit,G.pursuit?CITYCATS.forbidden:null);
+  if(!path.length)return false;
+  Senses.decoy(c);c.state='lured';c.laser=laser;c.lureT=duration;c.path=path;
+  if(!laser&&G.pursuit)c.ratIncidentUntil=G.t+duration;
+  return true;
+}
+function lureNearbyCats(at,range,duration,alertOnly=false){
+  const x=at.x*TILE,y=at.z*TILE;
+  for(const c of G.cats){
+    if(c.dead||c.floor!==G.floor||alertOnly&&c.stun>0)continue;
+    const d=Math.hypot(c.x-x,c.y-y);
+    if((alertOnly?d<=range*TILE:d<range*TILE)&&NpcSafety.sameLevel(c,at))lureCat(c,x,y,duration);
+  }
+}

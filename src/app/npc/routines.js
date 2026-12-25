@@ -1,6 +1,6 @@
 const restPlace=householdBeds(CONTACT3.active);
 const DAILY3=dailyRoutines({
-  restPlace,
+  restPlace,route:NpcSafety.route,
   landmark:(...args)=>CityFixtures.landmark(...args),
   entrances:(...args)=>CITY3D.entrancesNear(...args),
   blocked:(...args)=>CONTACT3.ready&&CONTACT3.blocked(...args),

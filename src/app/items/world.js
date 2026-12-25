@@ -33,7 +33,7 @@ const TideWorldSystems=(()=>{
   const {dropRealFood,spawnLoose}=drops;
   const {moveNpc,releaseTask}=npcService({repairTasks,cashPiles,attractZones,evacScopes,currentScope,
     getPlan:()=>CITYGAME.current()?.plan,safety:NpcSafety,steerNpcToward,completeRepair});
-  const {triggerElectricShort,onCityActUse}=fixtureActions({tell,sfxAt,bookClaim,queueRepair,spawnCashRush,
+  const {triggerElectricShort,onCityActUse,openHydrant,signal}=fixtureActions({tell,sfxAt,bookClaim,queueRepair,spawnCashRush,
     dropRealFood,spawnLoose,addAttract,evacScopes,currentBase,currentScope,onWetSpread});
 
   function forgetPile(p){
@@ -251,11 +251,6 @@ const TideWorldSystems=(()=>{
     if (kind === 'drop' && data.p) onPoop(data.p);
   }
 
-  function setBudget(patch = {}) {
-    Object.assign(BUDGET, patch);
-    return { ...BUDGET };
-  }
-
   function stats() {
     return {
       repairTasks: repairTasks.length,
@@ -269,6 +264,6 @@ const TideWorldSystems=(()=>{
   return {
     onCityActUse, onWetSpread, onPoop, moveNpc, releaseTask, update, emit, reset,
     spawnCashRush, spawnLoose, queueRepair, triggerElectricShort, dropRealFood,
-    addAttract, setBudget, stats, ACTIVITY_PROFILE
+    openHydrant, signal, stats, ACTIVITY_PROFILE
   };
 })();

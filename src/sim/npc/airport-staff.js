@@ -100,7 +100,6 @@ function airportStaff(config,world,actions){
       if(!held && !background)actions.slip(n,dt);
       return;
     }
-    const px=n.x,py=n.y;
     n.pathT-=dt;
     // 视线可越过低矮柜台/行李车/护栏，若连续受阻则必须切换寻路绕行，绝不死顶低障碍。
     const directClear=(n._staffStuck||0)<.25 && lineOfSight(n.x,n.y,goal.x,goal.y) &&
@@ -108,7 +107,7 @@ function airportStaff(config,world,actions){
     if(directClear){
       n.path=[goal];
     }else if(n.pathT<=0 || !n.path.length || n.path[0]===goal){
-      n.path=chase?world.chaseRoute(n):findPath(px,py,goal.x,goal.y,0,false,world.avoidCells(n,0))||[];
+      n.path=chase?world.chaseRoute(n):world.route(n,goal.x,goal.y,0,false);
       n.pathT=chase?.33:1.2;
       if(n.path.length)n._staffStuck=0;
     }

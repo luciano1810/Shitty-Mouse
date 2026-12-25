@@ -280,7 +280,7 @@ function catTerritories(places,site,query){
   }
   function homePath(c){
     const avoid=c.displaced?forbidden:(x,y)=>!canPatrol(c,x,y);
-    return findPath(c.x,c.y,c.home.x,c.home.y,G.floor,false,avoid)||[];
+    return query.route(c,c.home.x,c.home.y,G.floor,false,avoid);
   }
   // 自发疯跑、让路和惯性也要守住边界。道具、扑追和撞击允许越区，水面始终不可走。
   function finishMoves(inView){

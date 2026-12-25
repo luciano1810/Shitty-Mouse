@@ -182,7 +182,7 @@ function dailyRoutines(world){
         const bed=world.restPlace(o);
         if(bed){
           const spot=standNear(o,{x:bed.x*TILE,y:bed.z*TILE});
-          if(spot){o.home=spot;o.x=spot.x;o.y=spot.y;}
+          if(spot){o.home={x:spot.x,y:spot.y};o.x=spot.x;o.y=spot.y;}
         }
       }
     }
@@ -285,7 +285,9 @@ function dailyRoutines(world){
     }
     best.sort((a,b)=>a.d-b.d);
     for(const q of best.slice(0,6)){
-      if(Math.hypot(q.x-o.x,q.y-o.y)<8||findPath(o.x,o.y,q.x,q.y,o.floor,true)?.length)return q;
+      if(Math.hypot(q.x-o.x,q.y-o.y)<8)return q;
+      q.path=world.route(o,q.x,q.y);
+      if(q.path.length)return q;
     }
     return null;
   }
@@ -318,7 +320,7 @@ function dailyRoutines(world){
       const q=standNear(o,g)||o.home;
       o.goal={x:g.x,y:g.y,sx:q.x,sy:q.y,ref:g.ref};
       o.lastStop=g.ref;
-      o.path=findPath(o.x,o.y,q.x,q.y,o.floor,true)||[];
+      o.path=q.path||world.route(o,q.x,q.y);
       o.t=0;
     }
     if(o.path.length){

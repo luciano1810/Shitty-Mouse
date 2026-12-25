@@ -40,7 +40,7 @@ function canFollowLaser(c,x,y){
 function lureCats(s,x,y){
   for (const c of s.cats){
     if (!canFollowLaser(c,x,y)) continue;
-    Senses.decoy(c);c.state='lured'; c.laser=true; c.lureT=5; c.path=[{x,y}];
+    lureCat(c,x,y,5,true);
   }
   ring(x,y,'#ff6655',5,42,.55);
 }

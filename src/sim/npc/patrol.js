@@ -1,5 +1,5 @@
 // 既有岗位上的人和警犬在原地接管任务，速度与步态采用碰撞后的实际位移。
-function patrolTeam({walkable,flyable,move:stepOnFoot,spot}){
+function patrolTeam({walkable,flyable,route:planRoute,move:stepOnFoot,spot}){
   const {roles,stand}=PursuitRules;
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   const ground=(x,y)=>walkable(x/TILE,y/TILE);
@@ -102,7 +102,7 @@ function patrolTeam({walkable,flyable,move:stepOnFoot,spot}){
           // 目标和岗亭相距最多一个街区，限制搜索范围，避免隔水追人。
           const avoid=(x,z)=>Math.abs(x-u.home.x/TILE)>27 || Math.abs(z-u.home.y/TILE)>27 ||
             !walkable(x,z);
-          u.path=findPath(u.x,u.y,goal.x,goal.y,0,false,avoid)||[];
+          u.path=planRoute(u,goal.x,goal.y,0,false,avoid);
         }else{
           u.path=drone.detour(u,goal);
         }

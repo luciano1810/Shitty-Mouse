@@ -368,22 +368,17 @@
     check(!early,'delayed collection');
     check(moved,'wreck travels with truck',{road,service:Response3.stats()});
     check(car.towed,'wreck removal');
-  }
-  function roadDamage(){
-    const grid=MAP[0].grid;
-    let p;
-    for(let z=1;z<94&&!p;z++)for(let x=1;x<99;x++)if(grid[z][x]==='='){p={x:x+.5,z:z+.5};break;}
-    check(!!p,'old street found');
-    if(!p)return;
-    CITYGAME.goto(p.x,p.z);
-    // 拖车会根据周围障碍改向。施工人员真正下车后才在脚下放置污迹。
-    // 上一段已验证消防车，单独用无火抛锚车检查滑倒打断装载。
+    // 沿用已验证能停靠的事故路段。路网和救援同步运动，避免把交通冻结在板车进场路线上。
     Response3.reset();
-    const car={x:p.x*TILE,y:p.z*TILE,crashed:true,vx:0,vy:20};
+    interruptedLoad(road,player);
+    Response3.reset();
+  }
+  function interruptedLoad({x,z,yaw,base},player){
+    const car={x:x*TILE,y:z*TILE,w:3.8*TILE,h:1.65*TILE,yaw,deckY:base,crashed:true};
     Response3.crash(car);
-    const step=()=>{G.t+=1/60;Response3.update(1/60);};
+    const step=()=>{G.t+=1/60;CL3.update(1/60,null,{player});Response3.update(1/60);};
     // 从视野外驶入并靠停，不能直接跳过进场路段。
-    for(let i=0;i<60*18&&!Tide.crewAt(car);i++)step();
+    for(let i=0;i<60*80&&!Tide.crewAt(car);i++)step();
     for(let i=0;i<225;i++)step();
     const worker=Tide.crewAt(car);
     check(!!worker&&!car.tow,'crew reaches the wreck before loading',Response3.stats());
@@ -404,7 +399,14 @@
     for(let i=0;i<420;i++)step();
     check(car.tow?.align===1&&!Response3.stats().slipping&&trap.grip===1,'worker recovers and resumes once');
     G.poops=G.poops.filter(q=>q!==trap&&q!==upper);
-    Response3.reset();
+  }
+  function roadDamage(){
+    const grid=MAP[0].grid;
+    let p;
+    for(let z=1;z<94&&!p;z++)for(let x=1;x<99;x++)if(grid[z][x]==='='){p={x:x+.5,z:z+.5};break;}
+    check(!!p,'old street found');
+    if(!p)return;
+    CITYGAME.goto(p.x,p.z);
     const at={...p,y:.4,base:0,scope:'street'};
     RoadDamage.reset();
     check(CR3.pavingYAt(p.x,p.z)==null,'flat road before detonation');

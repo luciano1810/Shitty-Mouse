@@ -81,10 +81,10 @@ const NpcSafety=(()=>{
     if(safety.warning(n,x,y,pad))return true;
     return !!hazards()&&!safety.safePoint(x,y,heightAt(n,x,y),spaceAt(n));
   }
-  function avoidCells(n,floor){
-    if(!hazards())return null;
+  function avoidCells(n,floor,excluded){
+    if(!hazards())return excluded;
     const space=spaceAt(n);
-    return (x,y)=>!safeSurface(x,y,heightAt(n,x*TILE,y*TILE,floor),space);
+    return (x,y)=>excluded?.(x,y)||!safeSurface(x,y,heightAt(n,x*TILE,y*TILE,floor),space);
   }
   function sameLevel(n,point,range){
     return sameSurface(point,spaceAt(n),heightAt(n),range);
@@ -95,8 +95,9 @@ const NpcSafety=(()=>{
   function localFire(n,f){
     return TideFire.danger(f,spaceAt(n),heightAt(n));
   }
-  function route(n,x,y,floor=n.floor){
-    return findPath(n.x,n.y,x,y,floor,true,avoidCells(n,floor))||[];
+  // 岗位、领地或任务可以再限制通行范围，不能替掉火场和缺口的过滤。
+  function route(n,x,y,floor=n.floor,avoidRoad=true,excluded,budget){
+    return findPath(n.x,n.y,x,y,floor,avoidRoad,avoidCells(n,floor,excluded),budget)||[];
   }
   return {...safety,spaceAt,heightAt,location,begin,burning,passable,unsafeGoal,avoidCells,sameLevel,touchingLevel,localFire,fireNear,route};
 })();

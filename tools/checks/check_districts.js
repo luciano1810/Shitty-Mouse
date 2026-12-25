@@ -505,6 +505,16 @@
   assert.equal(WorldEncounters.activeList().length,3,'3 outdoor encounters run under chaos_overload');
   assert.ok(sim3,'3rd concurrent encounter spawned under chaos_overload');
   const prevInB=G.inBuilding;
+  // 用独立行程车辆的真实车身横放在路线前方。和正式运行一样从所在街面登记、移除。
+  function crossTraffic(v,distance,frames){
+    const {len,wid}=RoadFleet.dimensions.sedan;
+    const car=ScriptedTraffic.enter({
+      kind:'sedan',w:len*TILE,h:wid*TILE,ang:-v.yaw,
+      x:v.x+Math.sin(v.yaw)*distance*TILE,y:v.y+Math.cos(v.yaw)*distance*TILE
+    });
+    step(frames);
+    ScriptedTraffic.remove(car);
+  }
   for(const id of weIds){
     const isIndoor=id.startsWith('indoor_');
     G.inBuilding=isIndoor?{id:'b-test',level:0,building:{use:'restaurant',kind:'shop',name:'测试店'}}:null;
@@ -520,17 +530,13 @@
     assert.ok(wev.disrupted,'WorldEncounter disrupted: '+id);
     if(id==='roving_bots_deadlock'){
       assert.ok(Array.isArray(wev.bots)&&wev.bots.length===2,'roving_bots_deadlock spawns 2 physics-driven runaway bots');
-      G.cars=[{x:wev.bots[0].x+Math.sin(wev.bots[0].yaw)*1.5*TILE,y:wev.bots[0].y+Math.cos(wev.bots[0].yaw)*1.5*TILE,floor:0,crashed:false,speed:0,wait:2}];
-      step(15);
+      crossTraffic(wev.bots[0],1.5,15);
       assert.ok(wev.bots[0].crashed,'runaway delivery bot physically crashes on collision instead of clipping');
       assert.ok(wev.bots[0].mesh.eyesErr.visible,'blinded bot displays red error eyes');
-      G.cars=[];
     }
     if(id==='street_driving_school'||id==='roving_sprinkler'||id==='roving_armored_cash'){
-      G.cars=[{x:wev.x+Math.sin(wev.yaw)*1.6*TILE,y:wev.y+Math.cos(wev.yaw)*1.6*TILE,floor:0,crashed:false,speed:0,wait:2}];
-      step(18);
+      crossTraffic(wev,1.6,18);
       assert.ok(wev.crashed,'runaway vehicle physically crashes on collision: '+id);
-      G.cars=[];
     }
     step(8);
     finite(wev.mesh);

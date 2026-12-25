@@ -1,6 +1,6 @@
 function createChapter3CBD(services){
   'use strict';
-  const {BAYRAIL,C3,CITYGAME,Chapter2Arcade,EventNPCs,Claims,R3,StoryKit,StoryRoutes,TideBoard,TideStory,UI3,npcMakeCrowd}=services;
+  const {BAYRAIL,C3,Chapter2Arcade,EventNPCs,Claims,StoryKit,StoryRoutes,TideBoard,TideStory,UI3,npcMakeCrowd}=services;
   const {spawnUnified,hasPoopNear}=StoryKit;
   const roomStage=StoryKit.indoor(buildIndoorLobby,buildIndoorF2);
   const T=TILE;
@@ -126,14 +126,8 @@ function createChapter3CBD(services){
       look:siteKey==='tower'?'reporter':'worker',seed:3200+siteKey.length*11});
   }
 
-  function buildIndoorF2(siteKey,{x:mx,z:mz,subX,subZ}){
-    const baseY=CITYGAME.floorBaseY();
-    roomStage.state={siteKey,level:1,baseY,mainX:mx,mainZ:mz,subX,subZ};
-    roomStage.owner={x:mx*T,y:mz*T};
-
-    if(R3.scene){
-      roomStage.mount(DowntownStage.room(roomStage.state,SITES[siteKey],cleared[siteKey]));
-    }
+  function buildIndoorF2(siteKey){
+    const {x:mx,z:mz,subX,subZ}=roomStage.mount({siteKey},state=>DowntownStage.room(state,SITES[siteKey],cleared[siteKey]));
 
     // 只剩复印机仍能完成路演时，不再给失去支撑的展台补人、补货。
     if(!StoryRoutes.mainReady(SITES[siteKey]))return;

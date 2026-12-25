@@ -1,6 +1,6 @@
 function createChapter45MirrorMetro(services){
   'use strict';
-  const {BAYRAIL,C3,CITYGAME,EventNPCs,METRO_CATS,Claims,R3,StoryKit,StoryRoutes,TideStory,UI3}=services;
+  const {BAYRAIL,C3,EventNPCs,METRO_CATS,Claims,StoryKit,StoryRoutes,TideStory,UI3}=services;
   const {spawnUnified,clearOwner,hasPoopNear}=StoryKit;
   const roomStage=StoryKit.indoor(buildLobby,buildF2);
   const T=TILE;
@@ -43,13 +43,8 @@ function createChapter45MirrorMetro(services){
     StoryKit.lobby(roomStage,plan,{site:{siteKey:sk},line:msg,name:s.name+'导览员',seed:4100+sk.length*7});
   }
 
-  function buildF2(sk,c){
-    const baseY=CITYGAME.floorBaseY();
-    const mx=c.x,mz=c.z;
-    roomStage.state={siteKey:sk,level:1,baseY,mainX:mx,mainZ:mz};
-    roomStage.owner={x:mx*T,y:mz*T};
-
-    if(R3.scene)roomStage.mount(MirrorStage.room(roomStage.state));
+  function buildF2(sk){
+    const {x:mx,z:mz}=roomStage.mount({siteKey:sk},MirrorStage.room);
 
     if(sk==='museum'){
       const exp=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'therapist',name:'首席鼠害专家',ai:'boss_lecture',x:mx*T,y:(mz+0.2)*T,ang:PI/2,seed:4201,idleLines:['经本专家团严谨鉴定，糊图里的是史前翼龙，不是老鼠！'],disruptLines:['恐龙骨塌了！！这他妈就是只大老鼠，潮湾保险你们快赔钱！！']});

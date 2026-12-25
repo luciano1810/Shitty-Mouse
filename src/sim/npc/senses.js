@@ -66,7 +66,7 @@ function pursuitSenses(world){
   }
   function path(a,goal){
     if(lineOfSight(a.x,a.y,goal.x,goal.y))return [{x:goal.x,y:goal.y}];
-    return findPath(a.x,a.y,goal.x,goal.y,a.floor,false,a.def&&G.pursuit?world.forbidden:null,520)||[];
+    return world.route(a,goal.x,goal.y,a.floor,false,a.def&&G.pursuit?world.forbidden:null,520);
   }
   function lead(a,m,spot,kind){
     m.travel={x:spot.x,y:spot.y,kind};

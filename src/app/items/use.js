@@ -1,13 +1,3 @@
-// 玩具、响铃和设备是玩家主动操作，可以引猫过街，仍需沿实际可走的路前进。
-function lureCat(c,x,y,duration){
-  const path=G.pursuit ? findPath(c.x,c.y,x,y,c.floor,false,CITYCATS.forbidden) :
-    findPath(c.x,c.y,x,y,c.floor,true);
-  if(!path?.length)return false;
-  Senses.decoy(c);c.state='lured';c.laser=false;c.lureT=duration;c.path=path;
-  if(G.pursuit)c.ratIncidentUntil=G.t+duration;
-  return true;
-}
-
 function useItem(it){
   if(!ItemStore.usable(it))return;
   it.flash = 1;

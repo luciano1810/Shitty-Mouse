@@ -183,7 +183,7 @@ function catHunt(territory,query){
         if(free && free.length){
           const spot=pick(free);
           const gx=spot.x*TILE+TILE/2, gy=spot.y*TILE+TILE/2;
-          c.path=findPath(c.x,c.y,gx,gy,G.floor,true)||[];
+          c.path=query.route(c,gx,gy,G.floor);
         }
         c.pathT=2.4;
       }

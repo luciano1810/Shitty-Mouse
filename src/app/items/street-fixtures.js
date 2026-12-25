@@ -7,7 +7,7 @@ const CITYACT=(()=>{
   const COOLDOWN = 1.5;          // 每件冷却（秒）
   const VIEW_TILES = 53;        // 超过这个距离整件隐藏（格）
 
-  const api = { version: VERSION, focusRangePx: FOCUS_PX, reachRangePx: REACH_PX };
+  const api = {};
 
   let scene = null;
   let city = null;
@@ -130,7 +130,6 @@ const CITYACT=(()=>{
     if(result!==rec.label && !['飞了','纸片飞了','水柱喷出来了','土撒了','又踢了一脚','大堂门已打开','小纸箱','叮'].includes(result)){
       UI3.toast(result,kind||'info');
     }
-    api.onFeedback?.(text,kind||'info',rec);
   }
   function prank(rec){
     const {key,effect,tint}=rec.variant;

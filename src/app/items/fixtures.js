@@ -86,27 +86,21 @@ const CityFixtures=(()=>{
     }else if(kind==='hide'){
       rat.hidden=Math.max(rat.hidden,4);
       msg='藏好了 · 暂时安全';
-    }else if(kind==='hydrant'){
-      const pt={x:a.wx/TILE,z:a.wz/TILE,base:0,scope:'street'};
-      CITYDAMAGE.addGeyser(pt,true,15);
-      CITYDAMAGE.addWetZone(pt,6.0,22);
-      TideWorldSystems.onWetSpread(pt.x,pt.z,0,6.0,'street',true);
-      G.washT=Math.max(G.washT||0,8);
-      bookIncident('hydrantFlood',null,{at:pt});
-      msg='消防栓爆喷！路面水滑且冲飞追兵！';
-    }else if(kind==='phone'){
-      TideWorldSystems.addAttract(a.wx/TILE,a.wz/TILE,'street','phone',18,12,'电话亭铃声大作');
-      signal(kind,a.wx,a.wz);
-      msg='叮铃铃——吸引附近路人与猫走来！';
-    }else if(kind==='cone' || kind==='bike'){
-      const pt={x:a.wx/TILE,z:a.wz/TILE,base:0,scope:'street'};
-      CITYDAMAGE.addFallenObstacle(pt,true,{r:kind==='bike'?1.55:1.15,heavy:false,life:120});
-      TideWorldSystems.spawnLoose(kind==='bike'?'can':'cone',pt.x,0,pt.z,'street',1,3.2);
-      signal(kind,a.wx,a.wz);
-      msg=kind==='bike'?'整排单车哗啦倒下挡住通道！':'路锥踢飞挡在路边！';
     }else{
-      signal(kind,a.wx,a.wz);
-
+      const pt={x:a.wx/TILE,z:a.wz/TILE,base:0,scope:'street'};
+      if(kind==='hydrant'){
+        TideWorldSystems.openHydrant(pt,15,6,22);
+        bookIncident('hydrantFlood',null,{at:pt});
+        msg='消防栓爆喷！路面水滑且冲飞追兵！';
+      }else{
+        if(kind==='phone')msg='叮铃铃——吸引附近路人与猫走来！';
+        if(kind==='cone'||kind==='bike'){
+          CITYDAMAGE.addFallenObstacle(pt,true,{r:kind==='bike'?1.55:1.15,heavy:false,life:120});
+          TideWorldSystems.spawnLoose(kind==='bike'?'can':'cone',pt.x,0,pt.z,'street',1,3.2);
+          msg=kind==='bike'?'整排单车哗啦倒下挡住通道！':'路锥踢飞挡在路边！';
+        }
+        TideWorldSystems.signal(kind,pt,true);
+      }
     }
     if(msg)addText(a.wx,a.wz-22,msg,'#9ee3d5',13);
     ring(a.wx,a.wz,kind==='hydrant'?'#8cdcff':'#ffda87',8,kind==='hydrant'?145:52,.5);
@@ -148,21 +142,6 @@ const CityFixtures=(()=>{
     UI3.toast((plan.level+1)+'F '+role+'「'+line+'」','info');
     return true;
   }
-  function signal(type,x,y){
-    if(type==='phone'||type==='bike'||type==='doorButton'||type==='elevatorButton'){
-      for(const c of G.cats){
-        if(c.floor!==0||c.stun>0||c.dead||dist(c.x,c.y,x,y)>520)continue;
-        lureCat(c,x,y,4);
-      }
-      addNoise(15,x,y);
-      return;
-    }
-    if(type==='cone')Claims.record('cleanup');
-    addNoise(22,x,y);
-    for(const n of G.npcs){
-      if(!n.dead&&dist(n.x,n.y,x,y)<135&&lineOfSight(x,y,n.x,n.y))npcStartle(n,1);
-    }
-  }
-  return {register,nearby,landmark,use,signal,talk,occupied:(x,z)=>reserved.has(x+','+z),
+  return {register,nearby,landmark,use,talk,occupied:(x,z)=>reserved.has(x+','+z),
     reset:()=>cooldown.clear()};
 })();

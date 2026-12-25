@@ -1,6 +1,6 @@
 function createChapter910SailFinale(services){
   'use strict';
-  const {BAYRAIL,C3,CITYGAME,Chapter78PortCape,Claims,R3,StoryKit,StoryRoutes,TideStory,UI3}=services;
+  const {BAYRAIL,C3,Chapter78PortCape,Claims,StoryKit,StoryRoutes,TideStory,UI3}=services;
   const {spawnUnified,hasPoopNear}=StoryKit;
   const roomStage=StoryKit.indoor(buildLobby,buildF2);
   const T=TILE;
@@ -91,13 +91,8 @@ function createChapter910SailFinale(services){
     StoryKit.lobby(roomStage,plan,{site:{siteKey:sk},line:msg,name:s.name+'接待员',seed:9100+sk.length*9});
   }
 
-  function buildF2(sk,c){
-    const baseY=CITYGAME.floorBaseY();
-    const mx=c.x,mz=c.z;
-    roomStage.state={siteKey:sk,level:1,baseY,mainX:mx,mainZ:mz};
-    roomStage.owner={x:mx*T,y:mz*T};
-
-    if(R3.scene)roomStage.mount(SailStage.room(sk,roomStage.state));
+  function buildF2(sk){
+    const {x:mx,z:mz}=roomStage.mount({siteKey:sk},state=>SailStage.room(sk,state));
 
     if(sk==='art'){
       const cur=spawnUnified(roomStage.owner,{indoor:true,baseKind:'walker',look:'artist',name:'策展大师',ai:'boss_lecture',x:mx*T,y:(mz-1.1)*T,ang:PI/2,seed:9301,idleLines:['各位顶级藏家，这幅价值五百万的纯白画布，就差一笔直击灵魂的当代注解！']});

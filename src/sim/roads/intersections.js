@@ -3,6 +3,18 @@ function intersections(S,{lanes,state,gapGrid}){
   const {dist2} = CityMath;
   const {laneOf, polyAt} = lanes;
   const _pC={}, _pD={};
+  function streetNeighbor(car,other,height=car.y||0,tolerance=1.6){
+    return other!==car&&other.active&&!other.highway&&Math.abs((other.y||0)-height)<=tolerance;
+  }
+  // 前车预判使用当前车道。提交位移时按迈步前的车道和刚取得的路口占用权决胜。
+  function rank(car,mode,next,s){
+    return (mode==='turn'?8:mode==='drive'&&!next&&s<18?4:0)+(car._inNode?2:0);
+  }
+  function rightOfWay(car,other,mode,next,s,fwd=0,otherFwd=0){
+    const diff=rank(car,mode,next,s)-rank(other,other.mode,other.next,other.s);
+    if(diff)return diff>0;
+    return otherFwd>fwd+.20||Math.abs(otherFwd-fwd)<=.20&&car.id>other.id;
+  }
   // 两套车流共享停止线。已越线的车辆先清空路口，换相后再放横向车辆，
   // 也避免左转车与同相位直行车抢占同一块路面。只锁定已经到线的车辆。
   function airportStop(car,node,axis,rem,dt){
@@ -112,8 +124,7 @@ function intersections(S,{lanes,state,gapGrid}){
     for(const list of gapGrid.around(p3.x,p3.z)){
       for (let k = 0; k < list.length; k++){
         const o = list[k];
-        if (o === car || !o.active || o.highway) continue;
-        if (Math.abs((o.y || 0) - (car.y || 0)) > 1.6) continue;
+        if(!streetNeighbor(car,o))continue;
         if (o.edge === next.edge && o.dir === next.dir && o.mode === 'drive'){
           if (isShort) return false;
           const oRear = o.s - (o.length3 || 3.8) * 0.5;
@@ -155,8 +166,7 @@ function intersections(S,{lanes,state,gapGrid}){
     for(const list of gapGrid.around(node.x,node.z)){
       for (let k = 0; k < list.length; k++){
         const o = list[k];
-        if (o === car || !o.active || o.highway) continue;
-        if (Math.abs((o.y || 0) - (car.y || 0)) > 1.6) continue;
+        if(!streetNeighbor(car,o))continue;
         const d2 = dist2(o.x, o.z, node.x, node.z);
         const lim2 = o.mode === 'turn' ? turnBoxR2 : boxR2;
         if (d2 > lim2) continue;
@@ -262,13 +272,7 @@ function intersections(S,{lanes,state,gapGrid}){
         if (carExiting && oWaiting && (cosA < -0.25 || gap < 0.5)) continue;
         if (cosA < 0.55 && car._inNode && !o._inNode && (gap > 0.35 || ((car.speed || 0) < 0.35 && (o.speed || 0) < 0.35))) continue;
         if (oFwd > minFwd && (gap > 0.35 || ((car.speed || 0) < 0.35 && (o.speed || 0) < 0.35))){
-          const cPri = (car.mode === 'turn' ? 8 : 0) + (carExiting ? 4 : 0) + (car._inNode ? 2 : 0);
-          const oPri = (o.mode === 'turn' ? 8 : 0) + (o.mode === 'drive' && !o.next && o.s < 18 ? 4 : 0) + (o._inNode ? 2 : 0);
-          if (cPri > oPri) continue;
-          if (cPri === oPri){
-            if (oFwd > fwd + 0.20) continue;
-            if (Math.abs(oFwd - fwd) <= 0.20 && car.id > o.id) continue;
-          }
+          if(rightOfWay(car,o,car.mode,car.next,car.s,fwd,oFwd))continue;
         }
       }
       if (gap < best) best = gap;
@@ -335,5 +339,5 @@ function intersections(S,{lanes,state,gapGrid}){
     const hotRush=RoadSignals.rush(node,S.planRush);
     return RoadSignals.green(S.simTime, node, ns, hotRush);
   }
-  return {airportStop,releaseNode,hasExitedNode,claimNode,exitLaneClear,canEnterNode,leaderGap,turnSpeed,vehicleGap,hazardAheadOnLane,signalGreenPoly};
+  return {streetNeighbor,rightOfWay,airportStop,releaseNode,hasExitedNode,claimNode,exitLaneClear,canEnterNode,leaderGap,turnSpeed,vehicleGap,hazardAheadOnLane,signalGreenPoly};
 }

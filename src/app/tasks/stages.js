@@ -3,17 +3,17 @@ const storyScenes={};
 const TideStory=createStory({chapters:storyScenes,StoryKit,StoryRoutes,archive:StoryArchive,
   TideBoard,BAYRAIL,CITYUI,UI3,breaking:CITY_NEWS.breaking,Senses});
 
-const stageServices={C3,CITYGAME,Claims,R3,StoryKit,TideStory,UI3,StoryRoutes,BAYRAIL};
-const PressConference=createPressConference({...stageServices,TideBoard});
+const stageServices={C3,Claims,StoryKit,TideStory,UI3,StoryRoutes,BAYRAIL};
+const PressConference=createPressConference({...stageServices,CITYGAME,R3,TideBoard});
 StoryKit.register(PressConference,{kinds:['pressConference'],priority:5,marker:false});
 
 const OpeningScene=createOpeningScene({
-  ...stageServices,WorldManager,npcMakeCrowd,startArcade:runner=>Chapter2Arcade.startFromEastPlaza(runner)
+  ...stageServices,CITYGAME,R3,WorldManager,npcMakeCrowd,startArcade:runner=>Chapter2Arcade.startFromEastPlaza(runner)
 });
 StoryKit.register(OpeningScene,{kinds:['openingBooth', 'openingPlaza'],priority:1,marker:false});
 
 const Chapter2Arcade=createChapter2Arcade({
-  ...stageServices,Stains,ScriptedTraffic,Casebook,EventNPCs,TideWorldSystems,WorldManager,npcMakeCrowd
+  ...stageServices,CITYGAME,R3,Stains,ScriptedTraffic,Casebook,EventNPCs,TideWorldSystems,WorldManager,npcMakeCrowd
 });
 StoryKit.register(Chapter2Arcade,{kinds:['ch2Tea', 'ch2Van', 'ch2Cinema'],priority:2});
 

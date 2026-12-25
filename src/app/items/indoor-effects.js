@@ -30,9 +30,7 @@ function indoorEffects({used,mark,recordCeilingDrop}){
       CITYDAMAGE.addGeyser(pt, true, 12);
       CITYDAMAGE.addWetZone(pt, 6.5, 25);
       TideWorldSystems.dropRealFood(lm.x, lm.y, 'fish', 5);
-      for (const c of G.cats) {
-        if (!c.dead && c.floor === G.floor) lureCat(c, lm.x, lm.y, 7);
-      }
+      lureNearbyCats(pt,Infinity,7);
       bookIncident('hydrantFlood', null, { at: pt });
       addText(lm.x, lm.y - 40, '活鱼池泄洪！满地蹦跳活鱼把猫全引来了！', '#7ee8ff', 17);
     } else if (lm.effect === 'cryo_valve') {

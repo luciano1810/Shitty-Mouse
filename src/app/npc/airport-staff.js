@@ -5,7 +5,7 @@ const TIDE_STAFF=airportStaff(airportStaffPosts(TIDE_SITE),{
   },
   held:Capture.state,catchRange:HERO3.catchRange,move:NpcSafety.move,
   clearPath:npcClearPath,chaseRoute:CITYCATS.humanRoute,
-  avoidCells:NpcSafety.avoidCells,unsafeGoal:NpcSafety.unsafeGoal
+  route:NpcSafety.route,unsafeGoal:NpcSafety.unsafeGoal
 },{
   luggage:Luggage.staff,endMeeting:npcEndMeeting,
   alert:n=>UI3.toast(n.kindName+'发现了你，绕开追捕！','warn',2),

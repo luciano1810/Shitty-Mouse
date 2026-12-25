@@ -82,7 +82,7 @@
   const grip=drawer.parts[0],rest=grip.position.clone();
   drawer.set(1);
   assert.ok(grip.visible&&Math.abs(grip.position.distanceTo(rest)-Math.hypot(.354,.039))<.0001);
-  damageOldObject(shelf,shelf.hp,false,true);
+  assert.ok(CITYDAMAGE.damage(shelf,shelf.hp,false,true));
   rat.x=(shelf.x+1)*TILE;rat.y=(shelf.y+1)*TILE;
   OldFixtures.update(.13);
   assert.ok(shelf.broken&&drawer.parts.every(part=>!part.visible),'货架被摧毁后抽出的商品不能悬空');

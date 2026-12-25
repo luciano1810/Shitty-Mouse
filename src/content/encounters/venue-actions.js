@@ -2,6 +2,27 @@ function venueActions(api){
   'use strict';
   const P=Math.PI, TAU2=TAU, T=TILE;
   const {Casebook, EventNPCs, addFX, addNoise, triggerImpact, dropFood, emitNews, emitQuote, gap, knockPerson, nearbyCats, nearbyPeople, nearbyPursuers, now, npcMakeCrowd, onOutdoorCinema, openSpot, registerCommercialHit, slowPursuer, sound, stunCat, tell} = api;
+  // 沿当前方向推走道具。路径、沿途命中和终点撞击都使用同一个可达距离。
+  function slideProp(p,mesh,{length,width,reach,range,seconds,person,cat,pursuer,impact}){
+    const dir=rat.ang,dx=Math.cos(dir)*T,dy=Math.sin(dir)*T;
+    let distance=length,hit=false;
+    for(let s=1;s<=length;s+=.75){
+      if(!openSpot(p.x+dx*s,p.y+dy*s,width)){distance=Math.max(1.2,s-.5);break;}
+    }
+    addFX(mesh,1.4,(m,u)=>{
+      const d=distance*Math.min(1,u*1.25);
+      m.position.set((p.x+dx*d)/T,p.baseY||0,(p.y+dy*d)/T);
+      m.rotation.y=-dir;
+    });
+    for(let s=1.5;s<=distance;s+=2.2){
+      const x=p.x+dx*s,y=p.y+dy*s;
+      for(const n of nearbyPeople(x,y,reach*T))knockPerson(n,{x,y},person,2.8);
+      for(const c of nearbyCats(x,y,range*T)){stunCat(c,seconds,cat);hit=true;}
+      for(const u of nearbyPursuers(x,y,range*T)){slowPursuer(u,seconds,pursuer);hit=true;}
+    }
+    triggerImpact(p,p.x+dx*distance,p.y+dy*distance,{...impact,glass:true,crashCars:true});
+    return hit;
+  }
   function triggerProp(p){
     if(!p||p.part?.broken||p.cool>now())return false;
     const t=now();
@@ -255,21 +276,12 @@ function venueActions(api){
         p.cool=t+11;
         sound(p,'whoosh');addNoise(26,p.x,p.y);
         tell(p,'空推床自动接诊！！直达急诊科！','#87e4ff',18);
-        const dir=rat.ang;
-        let maxD=12;
-        for(let s=1.0;s<=12;s+=.75){
-          if(!openSpot(p.x+Math.cos(dir)*s*T,p.y+Math.sin(dir)*s*T,14)){maxD=Math.max(1.2,s-.5);break;}
-        }
         const flying=encounterPart('暴走推床',(box,cyl)=>{box(0xdbe8f0,0,.65,0,1.95,.18,.88);box(0xffffff,-.68,.8,0,.42,.12,.72);});
-        addFX(flying,1.4,(m,u)=>{m.position.set(p.x/T+Math.cos(dir)*maxD*Math.min(1,u*1.25),p.baseY||0,p.y/T+Math.sin(dir)*maxD*Math.min(1,u*1.25));m.rotation.y=-dir;});
-        let hitTarget=false;
-        for(let s=1.5;s<=maxD;s+=2.2){
-          const hx=p.x+Math.cos(dir)*s*T,hy=p.y+Math.sin(dir)*s*T;
-          for(const n of nearbyPeople(hx,hy,2*T))knockPerson(n,{x:hx,y:hy},'我没挂号啊！！',2.8);
-          for(const c of nearbyCats(hx,hy,2.2*T)){stunCat(c,3.6,'顺路送去宠物急诊！');hitTarget=true;}
-          for(const u of nearbyPursuers(hx,hy,2.2*T)){slowPursuer(u,3.6,'躺平直达急诊科！');hitTarget=true;}
-        }
-        triggerImpact(p,p.x+Math.cos(dir)*maxD*T,p.y+Math.sin(dir)*maxD*T,{r:1.9,amount:8,glass:true,crashCars:true,shake:.32,label:'暴走医院推床撞毁'});
+        const hitTarget=slideProp(p,flying,{
+          length:12,width:14,reach:2,range:2.2,seconds:3.6,
+          person:'我没挂号啊！！',cat:'顺路送去宠物急诊！',pursuer:'躺平直达急诊科！',
+          impact:{r:1.9,amount:8,shake:.32,label:'暴走医院推床撞毁'}
+        });
         emitNews('hospitalBed',spot);
         if(hitTarget)Casebook.event('mirrorTrick');
         return true;
@@ -568,20 +580,12 @@ function venueActions(api){
         p.cool=t+13;
         sound(p,'whoosh');addNoise(28,p.x,p.y);
         tell(p,'教学救生艇顺坡狂滑！一路撞毁沿街护栏把追兵铲进船里！','#ff7a3b',18);
-        const dir=rat.ang;
-        let maxD=10.5;
-        for(let s=1.0;s<=10.5;s+=.75){
-          if(!openSpot(p.x+Math.cos(dir)*s*T,p.y+Math.sin(dir)*s*T,16)){maxD=Math.max(1.2,s-.5);break;}
-        }
         const sled=encounterPart('狂滑救生艇',(box,cyl,sph)=>{sph(0xff6b2b,0,.35,0,.78,.32,1.35);});
-        addFX(sled,1.4,(m,u)=>{m.position.set(p.x/T+Math.cos(dir)*maxD*Math.min(1,u*1.25),p.baseY||0,p.y/T+Math.sin(dir)*maxD*Math.min(1,u*1.25));m.rotation.y=-dir;});
-        for(let s=1.5;s<=maxD;s+=2.2){
-          const hx=p.x+Math.cos(dir)*s*T,hy=p.y+Math.sin(dir)*s*T;
-          for(const n of nearbyPeople(hx,hy,2.2*T))knockPerson(n,{x:hx,y:hy},'我怎么上船了？！',2.8);
-          for(const c of nearbyCats(hx,hy,2.4*T))stunCat(c,3.8,'被铲进救生艇兜风！');
-          for(const u of nearbyPursuers(hx,hy,2.4*T))slowPursuer(u,3.8,'快停船！晕船啦！');
-        }
-        triggerImpact(p,p.x+Math.cos(dir)*maxD*T,p.y+Math.sin(dir)*maxD*T,{r:2.2,amount:11,crashCars:true,shake:.4,label:'失控救生艇撞毁路产'});
+        slideProp(p,sled,{
+          length:10.5,width:16,reach:2.2,range:2.4,seconds:3.8,
+          person:'我怎么上船了？！',cat:'被铲进救生艇兜风！',pursuer:'快停船！晕船啦！',
+          impact:{r:2.2,amount:11,shake:.4,label:'失控救生艇撞毁路产'}
+        });
         emitNews('lifeboatSled',spot);
         Casebook.event('sailNorthTrick');
         return true;

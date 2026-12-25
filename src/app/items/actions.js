@@ -3,6 +3,34 @@ function fixtureActions({tell,sfxAt,bookClaim,queueRepair,spawnCashRush,dropReal
                         evacScopes,currentBase,currentScope,onWetSpread}){
   const T=TILE,now=()=>G.t;
   const {ACTIVITY_PROFILE,foodForCityAct}=WorldActivities;
+  // 街景设施和可维修设施有自己的冷却、收费与维修流程，实际影响只应用一次。
+  function openHydrant(pt,jet,radius,life){
+    CITYDAMAGE.addGeyser(pt,true,jet);
+    CITYDAMAGE.addWetZone(pt,radius,life);
+    onWetSpread(pt.x,pt.z,pt.base,radius,pt.scope,true);
+    G.washT=Math.max(G.washT||0,8);
+  }
+  function signal(type,pt,street=false){
+    const x=pt.x*T,y=pt.z*T;
+    if(type==='phone'){
+      addAttract(pt.x,pt.z,pt.scope,'phone',18,12,'电话亭铃声大作');
+      if(!street){
+        addNoise(20,x,y,pt);
+        lureNearbyCats(pt,13,4.5);
+        return;
+      }
+    }
+    if(type==='phone'||type==='bike'||type==='doorButton'||type==='elevatorButton'){
+      lureNearbyCats(pt,13,4,true);
+      addNoise(15,x,y,pt);
+      return;
+    }
+    if(type==='cone')Claims.record('cleanup');
+    addNoise(22,x,y,pt);
+    for(const n of G.npcs){
+      if(!n.dead&&dist(n.x,n.y,x,y)<135&&NpcSafety.sameLevel(n,pt)&&lineOfSight(x,y,n.x,n.y))npcStartle(n,1);
+    }
+  }
   function triggerElectricShort(rec, wx, baseY, wz, scope, reason = '电器短路漏电！') {
     if(rec.shorted)return false;
     rec.shorted=true;
@@ -153,9 +181,7 @@ function fixtureActions({tell,sfxAt,bookClaim,queueRepair,spawnCashRush,dropReal
           }
         } else {
           addAttract(wx, wz, scope, 'music', 15, 12, prof.label);
-          for (const c of G.cats) {
-            if (!c.dead && c.floor === G.floor && Math.hypot(c.x - rec.px, c.y - rec.py) < 14 * T) lureCat(c, rec.px, rec.py, 5);
-          }
+          lureNearbyCats(pt,14,5);
         }
         bookClaim('broken', prof.label, rec, wx, baseY, wz, scope);
         tell(rec.px, rec.py, prof.label, '#ffd978', 15);
@@ -196,10 +222,7 @@ function fixtureActions({tell,sfxAt,bookClaim,queueRepair,spawnCashRush,dropReal
           return { msg: '消防栓持续喷涌中' };
         }
         rec.flooding = true;
-        CITYDAMAGE.addGeyser(pt, true, 16);
-        CITYDAMAGE.addWetZone(pt, 6.2, 24);
-        onWetSpread(wx, wz, baseY, 6.2, scope, true);
-        G.washT = Math.max(G.washT || 0, 8);
+        openHydrant(pt,16,6.2,24);
         const fee = bookClaim('hydrantFlood', '拧爆街头消防栓', rec, wx, baseY, wz, scope);
         queueRepair(rec, 'hydrant', '关闭消防栓阀门', 4.6);
         tell(rec.px, rec.py, '消防栓爆喷！路面水滑且冲飞追兵！' + (fee ? ' ' + fee : ''), '#7ee8ff', 16);
@@ -313,9 +336,7 @@ function fixtureActions({tell,sfxAt,bookClaim,queueRepair,spawnCashRush,dropReal
           rec.obstacleId = ob.id;
         }
         addAttract(wx, wz, scope, 'bell', 14, 7, '车铃叮当乱响');
-        for (const c of G.cats) {
-          if (!c.dead && c.floor === G.floor && Math.hypot(c.x - rec.px, c.y - rec.py) < 13 * T) lureCat(c, rec.px, rec.py, 4.5);
-        }
+        lureNearbyCats(pt,13,4.5);
         bookClaim('broken', '撞倒路边共享单车', rec, wx, baseY, wz, scope);
         queueRepair(rec, 'cleanup', '扶起共享单车', 3.0);
         return { msg: '车铃狂响 · 单车倒地挡路' };
@@ -360,11 +381,7 @@ function fixtureActions({tell,sfxAt,bookClaim,queueRepair,spawnCashRush,dropReal
       }
 
       case 'phone': {
-        addAttract(wx, wz, scope, 'phone', 18, 12, '电话亭铃声大作');
-        addNoise(20, rec.px, rec.py);
-        for (const c of G.cats) {
-          if (!c.dead && c.floor === G.floor && Math.hypot(c.x - rec.px, c.y - rec.py) < 13 * T) lureCat(c, rec.px, rec.py, 4.5);
-        }
+        signal('phone',pt);
         tell(rec.px, rec.py, '叮铃铃——附近路人和猫正循声走来接电话！', '#ffe08a', 14);
         return { msg: '铃声引来路人与猫' };
       }
@@ -372,9 +389,7 @@ function fixtureActions({tell,sfxAt,bookClaim,queueRepair,spawnCashRush,dropReal
       case 'piano': {
         addAttract(wx, wz, scope, 'music', 20, 14, '街头独奏');
         addNoise(26, rec.px, rec.py);
-        for (const c of G.cats) {
-          if (!c.dead && c.floor === G.floor && Math.hypot(c.x - rec.px, c.y - rec.py) < 15 * T) lureCat(c, rec.px, rec.py, 5.5);
-        }
+        lureNearbyCats(pt,15,5.5);
         tell(rec.px, rec.py, '叮咚乱弹一曲！路人停步围观，猫也凑过来了！', '#ffe8a8', 14);
         return { msg: '吸引人群围观与猫' };
       }
@@ -413,18 +428,16 @@ function fixtureActions({tell,sfxAt,bookClaim,queueRepair,spawnCashRush,dropReal
       case 'manhole':
       case 'doorButton':
       case 'elevatorButton':
-        if(opts.earned)CityFixtures.signal(rec.type,rec.px,rec.py);
+        if(opts.earned)signal(rec.type,pt);
         break;
       case 'deskBell': {
         addAttract(wx, wz, scope, 'bell', 14, 9, '前台狂按铃');
         addNoise(22, rec.px, rec.py);
-        for (const c of G.cats) {
-          if (!c.dead && c.floor === G.floor && Math.hypot(c.x - rec.px, c.y - rec.py) < 13 * T) lureCat(c, rec.px, rec.py, 4.5);
-        }
+        lureNearbyCats(pt,13,4.5);
         return { msg: '铃声引来值班员和猫' };
       }
     }
     return null;
   }
-  return {triggerElectricShort,onCityActUse};
+  return {triggerElectricShort,onCityActUse,openHydrant,signal};
 }

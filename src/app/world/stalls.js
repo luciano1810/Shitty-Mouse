@@ -295,11 +295,6 @@ const TideStreetEcology=(()=>{
     taken.clear();destroyed.clear();disturbed.clear();
     root?.removeFromParent();root=null;
   }
-  function setBudget(patch = {}) {
-    Object.assign(BUDGET, patch);
-    return { ...BUDGET };
-  }
-
   function stats() {
     return {
       activeVignettes: activeVignettes.size,
@@ -309,7 +304,7 @@ const TideStreetEcology=(()=>{
   }
 
   return {
-    update, reset, offer, use, supportAt, setBudget, stats,
+    update, reset, offer, use, supportAt, stats,
     destroyed:key=>destroyed.has(key),activeVignettes: () => activeVignettes
   };
 })();

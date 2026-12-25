@@ -99,7 +99,7 @@ const Capture=(()=>{
     const ref = s.ref;
     if(ref && s.by!=='cat' && s.by!=='dog' && !ref.altitude)Antics.humanSlip(ref,pile);
     if (s.by === 'cat' && ref){
-      ref.stun = Math.max(ref.stun??0, 2.2);
+      stunNPC(ref,2.2);
       ref.state = 'patrol'; ref.path = []; ref.pathT = 0; ref.alert = 0;
     } else if (ref){
       const staff=s.by==='owner'||s.by==='airportStaff';

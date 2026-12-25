@@ -223,6 +223,9 @@ src/sim/items/household.js
 src/sim/init.js
 src/sim/physics/collision.js
 src/sim/navigation/path.js
+src/app/world/safety.js
+src/sim/npc/safety.js
+src/app/npc/safety.js
 src/sim/interaction/approach.js
 src/sim/items/store.js
 src/sim/items/equipment.js
@@ -778,9 +781,6 @@ src/render/world/placement.js
 src/render/world/models.js
 src/app/damage/fire.js
 src/app/encounters/timed.js
-src/app/world/safety.js
-src/sim/npc/safety.js
-src/app/npc/safety.js
 src/app/damage/chaos.js
 src/app/vehicles/surfaces.js
 src/app/vehicles/recovery.js

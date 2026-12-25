@@ -1,6 +1,6 @@
 function createChapter78PortCape(services){
   'use strict';
-  const {BAYRAIL,C3,CITYGAME,Claims,R3,StoryKit,StoryRoutes,TideStory,UI3}=services;
+  const {BAYRAIL,C3,Claims,StoryKit,StoryRoutes,TideStory,UI3}=services;
   const {spawnUnified,hasPoopNear}=StoryKit;
   const roomStage=StoryKit.indoor(buildLobby,buildEventFloor);
   const T=TILE;
@@ -90,13 +90,8 @@ function createChapter78PortCape(services){
     StoryKit.lobby(roomStage,plan,{site:{ch:info.ch,key:info.key},line:msg,name:s.name+'迎宾员',seed:7100+info.key.length*11});
   }
 
-  function buildEventFloor(info,c,lvl){
-    const baseY=CITYGAME.floorBaseY();
-    const mx=c.x,mz=c.z;
-    roomStage.state={ch:info.ch,key:info.key,level:lvl,baseY,mainX:mx,mainZ:mz};
-    roomStage.owner={x:mx*T,y:mz*T};
-
-    if(R3.scene)roomStage.mount(CoastStage.room(info.key,roomStage.state));
+  function buildEventFloor(info){
+    const {x:mx,z:mz}=roomStage.mount({ch:info.ch,key:info.key},state=>CoastStage.room(info.key,state));
 
     // 统一 EventNPCs 角色
     if(info.key==='crab'){

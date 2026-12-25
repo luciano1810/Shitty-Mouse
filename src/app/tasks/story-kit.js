@@ -80,9 +80,15 @@ const StoryKit = (()=>{
   // 同一楼层只挂一次剧情。失去支撑时清理交互、模型和演员，不在其他楼层补造任务。
   function indoor(welcome,perform){
     const room={clear,sync,mount};
-    function mount({parts,copyParts,...view}){
+    function mount(identity,build){
+      const {site,key:scope}=room;
+      const pos=StoryRoutes.position(site),layerY=CITYGAME.floorBaseY();
+      const {x,z,subX,subZ}=pos;
+      room.owner={x:x*TILE,y:z*TILE};
+      room.state={...identity,level:site.targetLevel,baseY:layerY,mainX:x,mainZ:z,subX,subZ};
+      if(!R3.scene)return pos;
+      const {parts,copyParts,...view}=build(room.state);
       Object.assign(room,view);
-      const {site,key:scope,state:{baseY:layerY}}=room;
       function place(group,pieces,name,type,ready){
         group.visible=ready;
         if(!ready)return;
@@ -93,6 +99,7 @@ const StoryKit = (()=>{
       }
       place(view.main||view.root,parts,'main','counter',StoryRoutes.mainReady(site));
       if(view.copier)place(view.copier,copyParts,'copier','copier',StoryRoutes.copyReady(site));
+      return pos;
     }
     function clear(){
       StoryProps.dispose(room.root);
@@ -110,7 +117,7 @@ const StoryKit = (()=>{
       if(room.key!==id){
         clear();
         room.key=id;room.site=site;
-        if(level===site.targetLevel)perform(key,StoryRoutes.position(site),level);
+        if(level===site.targetLevel)perform(key);
         else welcome(key,CITYGAME.current().plan);
       }
       return true;
