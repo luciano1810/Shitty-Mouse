@@ -61,7 +61,6 @@ function createOpeningScene(services){
   let nextHorn=0;
   let outsideCuePlayed=false;
   let tutDone={poop:false,eat:false,ownerStormed:false,ownerInRoom:false,exited:false,booth:false,car:false,plaza:false};
-  let tutToastStage=0;
   let houseActionAt=-99;
   let boothNpcOwner=null;
   let plazaNpcOwner=null;
@@ -104,7 +103,6 @@ function createOpeningScene(services){
     nextHorn=7.5;
     outsideCuePlayed=false;
     tutDone={poop:false,eat:false,ownerStormed:false,ownerInRoom:false,exited:false,booth:false,car:false,plaza:false};
-    tutToastStage=0;
     houseActionAt=-99;
   }
 
@@ -462,14 +460,6 @@ function createOpeningScene(services){
       });
     }
 
-    // 第 1 章 1-1 / 1-2 轻度反馈提示（绝不刷屏）
-    if(tutToastStage===0&&tutDone.poop&&inOldHouseNow()){
-      tutToastStage=1;
-      UI3.toast('干得漂亮！第一坨留在地毯上了','good',2.2);
-    }else if(tutToastStage===1&&tutDone.eat&&inOldHouseNow()){
-      tutToastStage=2;
-      UI3.toast('吃饱补料了！味道正飘进卧室…','good',2.4);
-    }
     // 玩家在客厅拉了屎并吃料/惹了扫地机后，真正驱动老宅房东从卧室/厨房抄起扫把冲进客厅查看并追击！
     const roomMessy=tutDone.poop&&(tutDone.eat||(G.pursuit&&G.pursuit.loss>=1000)||(houseActionAt>=0&&now-houseActionAt>=4.0));
     if(inOldHouseNow()&&roomMessy&&!tutDone.ownerStormed){

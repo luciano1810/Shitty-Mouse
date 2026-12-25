@@ -33,7 +33,6 @@ function railActions({
     s.scenic={entered:session.time};
     placeInCar(s);
     sfx.click();
-    UI3.toast('拖动旋转镜头 · 滚轮缩放 · 按 E / Esc / 移动退出','info',4);
   }
   // 车门只供步行通行，交互键留给电梯、乘客和站内设施。
   function target(){

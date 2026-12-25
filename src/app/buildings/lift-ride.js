@@ -4,11 +4,7 @@ function liftRide(space,passage,landing,transfer){
   const {prepareFloor,activate}=transfer;
   function useLift(){
     if(!space.lift || space.ride || space.climb)return false;
-    if(!canChoose()){
-      if(byLift())return requestLift();
-      UI3.toast('走到电梯前按 E 开门，走进轿厢后按 E 选层');
-      return false;
-    }
+    if(!canChoose())return byLift()&&requestLift();
     const {building,level,plan}=space.current;
     PlayInput.clear(true);
     rat.vx=rat.vy=rat.dashT=0;

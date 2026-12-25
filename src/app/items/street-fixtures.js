@@ -312,7 +312,7 @@ const CITYACT=(()=>{
         emit(rec, 0xffb45e, 6, 30, 'up');
         ring(rec, 0xffb45e, 0.1, 0.5, 0.3);
         cue(rec, 'door');
-        if(CITYGAME.callLift(rec))UI3.toast('已呼梯 · 进入轿厢后按 E 选层');
+        CITYGAME.callLift(rec);
         break;
       case 'plantPot':
         startAnim(rec, 'topple', 0.55, { dir: playerKnown && player.x < rec.px ? 1 : -1 });

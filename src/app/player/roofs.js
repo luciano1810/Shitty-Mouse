@@ -43,7 +43,6 @@ const ROOFS3=(()=>{
     if(G.inBuilding)CITYGAME.leaveBuilding({curb:true});
     stand(r,gate.x,gate.z,surface(r,gate.x,gate.z));
     stop();
-    UI3.toast('室外屋顶 · 靠近设备按 E，跳过屋沿可离开');
     return true;
   }
   function offer(){
