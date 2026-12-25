@@ -84,7 +84,7 @@ function metroEncounters(api){
     const ev=metroEvt;
     if(!ev?.car)return;
     if(ev.car.derailed){despawnMetroEvent();return;}
-    const pos=BAYRAIL.carFloorPoint(ev.car,ev.localX,ev.localZ,ev.mesh.position);
+    const pos=RailTrain.floorPoint(ev.car,ev.localX,ev.localZ,ev.mesh.position);
     ev.mesh.quaternion.copy(VehicleFrame.orientation(ev.car));
     ev.x=pos.x*T;ev.y=pos.z*T;ev.baseY=pos.y;
   }

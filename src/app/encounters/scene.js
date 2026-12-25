@@ -27,7 +27,7 @@ const EncounterScene=(()=>{
       if(ev.railRef){
         let deckY=ev.baseY;
         if(car){
-          const p=RailTrain.world(car,dx,RailSection.carriage.carFloor,dz);
+          const p=RailTrain.floorPoint(car,dx,dz);
           nx=p.x*TILE;ny=p.z*TILE;deckY=p.y;
         }
         return {...person,rail:true,indoor:false,x:nx,y:ny,deckY,

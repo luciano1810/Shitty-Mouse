@@ -109,12 +109,15 @@ const BAYRAIL = (function(){
     nearby,interior,buildBayCab,bayInside,newBayTimes,choose,keydown
   }=access;
   const ride=carriageRide({session,pos,place,cabin,localPoint,...access});
-  const {atDoor,cabinHit}=ride;
-  const belongings=railBelongings({session,cabins,announce,pos,transit,localPoint,...access,...ride});
-  const {sameSpace,reachable,dropFood,drop,carFloorPoint}=belongings;
+  const {atDoor,cabinHit,currentCar}=ride;
+  const {liftAt}=access;
+  const {sameSpace,reachable}=railSpace({pos,liftAt,currentCar});
+  const {dropFood,drop,moveBelongings}=railBelongings({
+    session,announce,transit,localPoint,currentCar,liftAt,reachable
+  });
   const seating=stationSeating({session,pos,place,...ride});
   const crowd=railPeople({
-    session,trains,service,announce,pos,stairPoint,cabin,transit,farPeople,...ride,...belongings,
+    session,trains,service,announce,pos,stairPoint,cabin,transit,farPeople,sameSpace,reachable,moveBelongings,...ride,
     ...seating
   });
   const {witness,renderCrowd,updateCrowd}=crowd;
@@ -122,7 +125,7 @@ const BAYRAIL = (function(){
     session,cabins,pos,stopMoving,localPoint,supplies,...access,...ride,...seating,...crowd
   });
   const {target,interact}=actions;
-  const {catZone,catLiftExit}=railCatZone({session,pos,...access,...ride,...belongings});
+  const {catZone,catLiftExit}=railCatZone({session,pos,...access,currentCar});
   const {nearDrain,fromDrain,move,animateTrip,contactFrame}=stationWalk({
     session,cabins,pos,place,stopMoving,stairPoint,cabin,arrival,...access,...ride,...seating
   });
@@ -253,7 +256,7 @@ const BAYRAIL = (function(){
   function rideFrame(){
     return session.active?.bayOrigin&&session.active.mode==='lift'&&session.bayCab.phase==='travel'?session.bayCab.frame:null;
   }
-  return {rideFrame,resting:()=>session.active?.bench?.t===1,newBayTimes,carFloorPoint,nearLights,build,update,reset,nearby,enter,move,interact,keydown,camera,state,departure,catZone,contactFrame,cabinHit,active:()=>!!session.active,
+  return {rideFrame,resting:()=>session.active?.bench?.t===1,newBayTimes,nearLights,build,update,reset,nearby,enter,move,interact,keydown,camera,state,departure,catZone,contactFrame,cabinHit,active:()=>!!session.active,
     registerStationPier,onStationBearingBroken,onEntryBearingBroken,collapseStation,collapseHubEntry,
     stationStatus:id=>{
       const st=levels.get(id),hub=hubs.get(id)||st&&hubOf(st);

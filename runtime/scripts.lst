@@ -614,6 +614,7 @@ src/app/buildings/stations.js
 src/render/transit/rail/boards.js
 src/app/transit/rail/access.js
 src/app/vehicles/carriage.js
+src/sim/transit/rail/space.js
 src/app/items/rail.js
 src/app/transit/rail/seats.js
 src/app/npc/rail.js

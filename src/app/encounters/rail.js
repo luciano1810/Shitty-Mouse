@@ -14,7 +14,7 @@ function metroEncounterSite(spec,state,shape){
   if(state.mode==='train'){
     for(const car of state.train.cars){
       if(car.derailed||!clear(RailCabin.space(car),0,0,1))continue;
-      const p=RailTrain.world(car,0,RailSection.carriage.carFloor,0);
+      const p=RailTrain.floorPoint(car,0,0);
       if(hidden(p,car.rotation.y))return {x:p.x*TILE,y:p.z*TILE,baseY:p.y,car};
     }
     return null;

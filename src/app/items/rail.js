@@ -1,26 +1,5 @@
 // 物品在车厢或站台保留原容器，车内落点按每帧车身姿态换算。
-function railBelongings({session,cabins,announce,pos,transit,localPoint,interior,bayInside,currentCar}){
-  const {platformY}=RailSection.station;
-  const {carFloor}=RailSection.carriage;
-  const {hubOf}=CITY3D.stationIndex;
-  function sameSpace(a,b){
-    if(a.railLift || b.railLift)return a.railLift===b.railLift;
-    if(a.onTrack || b.onTrack)return !!a.onTrack===!!b.onTrack && Math.abs(a.deckY-b.deckY)<.35;
-    if(a.railCar || b.railCar)return a.railCar===b.railCar;
-    return a.railStation===b.railStation && Math.abs(a.deckY-b.deckY)<.44;
-  }
-  function reachable(s,a){
-    if(!s || !['hall','platform','stairs','train'].includes(s.mode))return false;
-    if(s.train || a.railCar)return currentCar(s)===a.railCar;
-    if(a.railLift)return a.railLift===liftAt(s);
-    if(s.st!==a.railStation || Math.abs(s.y-a.deckY)>.44)return false;
-    // 站台上不能隔着两股轨道互相影响。
-    if(s.mode==='platform'&&!s.st.island){
-      const track=pos(s.st,s.u,0,platformY);
-      if(((a.y/TILE-track.z)*track.dx-(a.x/TILE-track.x)*track.dz)*s.dir<2.38)return false;
-    }
-    return true;
-  }
+function railBelongings({session,announce,transit,localPoint,currentCar,liftAt,reachable}){
   function attach(item,car,st,y){
     item.railCar=car;item.railStation=st;item.deckY=y;
     if(car){
@@ -33,13 +12,6 @@ function railBelongings({session,cabins,announce,pos,transit,localPoint,interior
     food.x=n.x;food.y=n.y;
     attach(food,n.railCar,n.railStation,n.deckY);
     ItemStore.dropFood(food,transit.foods);
-  }
-  function liftAt(s){
-    if(s.bayOrigin||bayInside(s))return session.bayCab;
-    if(s.mode==='lift' || s.mode==='choose' || s.mode==='lobby' && interior(s)){
-      return cabins.get(hubOf(s.st).id);
-    }
-    return null;
   }
   function drop(poo){
     const s=session.active;
@@ -81,9 +53,6 @@ function railBelongings({session,cabins,announce,pos,transit,localPoint,interior
       if(d<65)npcStartle(n,1);
     }
   }
-  function carFloorPoint(car,x,z,out){
-    return RailTrain.world(car,x,carFloor,z,out);
-  }
   function moveBelongings(dt){
     for(const list of [transit.poops,transit.foods]){
       for(let i=list.length-1;i>=0;i--){
@@ -91,7 +60,7 @@ function railBelongings({session,cabins,announce,pos,transit,localPoint,interior
         if(o.expired){list.splice(i,1);continue;}
         if(o.railLift)o.deckY=o.railLift.y;
         if(car){
-          carFloorPoint(car,o.localX,o.localZ,localPoint);
+          RailTrain.floorPoint(car,o.localX,o.localZ,localPoint);
           o.x=localPoint.x*TILE;o.y=localPoint.z*TILE;o.deckY=localPoint.y;
         }
         if(list===transit.poops){
@@ -102,5 +71,5 @@ function railBelongings({session,cabins,announce,pos,transit,localPoint,interior
       }
     }
   }
-  return {sameSpace,reachable,dropFood,liftAt,drop,carFloorPoint,moveBelongings};
+  return {dropFood,drop,moveBelongings};
 }

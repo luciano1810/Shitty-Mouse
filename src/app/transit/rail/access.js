@@ -5,6 +5,13 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
   const hubFloor=(hub,id)=>hub.accessLevels.findIndex(v=>v.id===id);
   const lobby=(s,a,b)=>{s.a=a;s.b=b;s.mode='lobby';};
   const ready=(cab,i)=>cab.level===i && cab.phase==='open';
+  function liftAt(s){
+    if(s.bayOrigin||bayInside(s))return session.bayCab;
+    if(s.mode==='lift' || s.mode==='choose' || s.mode==='lobby' && interior(s)){
+      return cabins.get(hubOf(s.st).id);
+    }
+    return null;
+  }
   function signal(hub,i){
     const cab=cabins.get(hub.id);
     if(cab.phase==='open' && cab.level!==i)cab.go(i);
@@ -385,7 +392,7 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
     place({...p,y:s.y});
   }
   return {
-    hubFloor,lobby,ready,signal,bayLobby,stepInside,enter,terminalOpen,fromTerminal,toTerminal,inConcourse,
+    hubFloor,lobby,ready,liftAt,signal,bayLobby,stepInside,enter,terminalOpen,fromTerminal,toTerminal,inConcourse,
     marinaBridgeOpen,previewMarina,marinaBridge,nearby,interior,buildBayCab,bayInside,enterBayPassage,
     walkBayPassage,newBayTimes,bayTarget,useBay,requestLift,choose,keydown,reachLevel,inVestibule,
     entryMove

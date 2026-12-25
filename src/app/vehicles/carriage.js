@@ -80,7 +80,7 @@ function carriageRide({session,pos,place,cabin,localPoint,hubFloor,terminalOpen}
       u=q.x;v=q.z;
     }
     const slot='seat:'+Math.sign(u-nearestGate(u))+':'+Math.sign(v);
-    const car=t.cars[1-Math.round(u/spacing)];
+    const car=RailTrain.carAt(t,u);
     const width=offset<.74?.79:offset>3.10?.356:car?.fittings[slot]?.broken?.76:.362;
     if(s.entering || canExit && v*side>0){
       s.cross=v;
@@ -92,7 +92,7 @@ function carriageRide({session,pos,place,cabin,localPoint,hubFloor,terminalOpen}
     placeInCar(s);
   }
   function currentCar(s){
-    return s.train?.cars[1-Math.round(s.along/spacing)] || null;
+    return RailTrain.carAt(s.train,s.along);
   }
   function cabinHit(at,amount){
     const s=session.active;

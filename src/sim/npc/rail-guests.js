@@ -23,7 +23,7 @@ function followRailGuest(p,dt){
       p.localX=q.x;p.localZ=q.z;
     }else CabinSlip.advance(p,dt);
   }
-  const at=RailTrain.world(p.car,p.localX,RailSection.carriage.carFloor,p.localZ);
+  const at=RailTrain.floorPoint(p.car,p.localX,p.localZ);
   n.x=at.x*TILE;n.y=at.z*TILE;n.deckY=at.y;
   n.ang=(n.railFall?Math.PI/2-fall.yaw:p.angle)-p.car.rotation.y;
 }

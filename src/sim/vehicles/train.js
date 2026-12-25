@@ -3,6 +3,12 @@
 const RailTrain=(()=>{
   const {dwell,accel}=RailService;
   const sideOf=t=>(t.stop?.island?-1:1)*(t.leg.turn?-t.dir:t.dir);
+  function carAt(train,along){
+    return train?.cars[1-Math.round(along/RailSection.profile.spacing)]||null;
+  }
+  function floorPoint(car,x,z,out){
+    return world(car,x,RailSection.carriage.carFloor,z,out);
+  }
   function runningTime(t,dt,clock,f){
     if(t.approachingGap&&!t.disabled)return t.stop?0:dt*.78;
     if(f)return t.stop?0:dt*clamp(1-(clock-f.at)/1.18,0,1);
@@ -91,5 +97,5 @@ const RailTrain=(()=>{
     t.disabled=true;t.open=false;t.door=0;t.stop=t.slide=t.approachingGap=null;
     for(const car of t.cars)car.door=0;
   }
-  return {car,world,local,advance,sideOf,place,sway,disable};
+  return {car,carAt,world,floorPoint,local,advance,sideOf,place,sway,disable};
 })();
