@@ -52,7 +52,6 @@ const FocusView=(()=>{
     }
     return best || useSpotFor(t, 11);
   }
-  function targetSpot(t){ return focusSpotFor(t); }
 
   /* 交互位缓存
      ---------------------------------------------------------
@@ -83,30 +82,11 @@ const FocusView=(()=>{
     if(t.ref?.column)return !CONTACT3.ready||CONTACT3.sight(rat.x,rat.y,t.x,t.y,t.ref.column);
     if(t.ref?.service==='seat'&&TIDE_AIRPORT.seated()?.self===t.ref.owner)return true;
     if(t.talk)return lineOfSight(rat.x,rat.y,t.x,t.y);
-    const sp = targetSpot(t);
+    const sp = focusSpotFor(t);
     return lineOfSight(rat.x, rat.y, sp.x, sp.y);
   }
 
-  // 投影包围盒的八个角，取画面内的可见部分。俯视时物体高度不会直接变成屏幕高度。
-  const viewPoint = new THREE.Vector3();
-  function projectAnchor(a){
-    const camera=C3.camera;
-    if (!camera) return null;
-    let left=innerWidth, right=0, top=innerHeight, bottom=0;
-    for (let i=0;i<8;i++){
-      viewPoint.set(a.x+(i&1?1:-1)*(a.hx??a.r),a.base+(i&2?(a.height??a.h):0),
-        a.z+(i&4?1:-1)*(a.hz??a.r)).applyMatrix4(camera.matrixWorldInverse);
-      if (-viewPoint.z<camera.near || -viewPoint.z>camera.far) continue;
-      viewPoint.applyMatrix4(camera.projectionMatrix);
-      const x=(1+viewPoint.x)*innerWidth*.5, y=(1-viewPoint.y)*innerHeight*.5;
-      left=Math.min(left,x); right=Math.max(right,x);
-      top=Math.min(top,y); bottom=Math.max(bottom,y);
-    }
-    left=Math.max(0,left); right=Math.min(innerWidth,right);
-    top=Math.max(0,top); bottom=Math.min(innerHeight,bottom);
-    if (!(right>left && bottom>top)) return null;
-    return {x:(left+right)/2,y:(top+bottom)/2,rx:(right-left)/2,ry:(bottom-top)/2};
-  }
+  const projectAnchor=a=>ScreenProjection.box(C3.camera,a);
 
   const _aimBox = new THREE.Box3(), _aimInv = new THREE.Matrix4();
   function modelAnchor(t, map){

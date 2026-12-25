@@ -652,16 +652,6 @@ function chaseCamera(world){
     kickDur = Math.max(0.08, Math.min(0.5, +dur || 0.2));
     kickT = kickDur;
   };
-  api.screenOf = function(px, py, yWorld){
-    if (!camera) return null;
-    const v = new THREE.Vector3(w3x(px), yWorld || 0, w3z(py));
-    v.project(camera);
-    return {
-      x: (v.x * 0.5 + 0.5) * innerWidth,
-      y: (-v.y * 0.5 + 0.5) * innerHeight,
-      z: v.z
-    };
-  };
   Object.defineProperty(api, 'yaw', { get: () => yaw, set: v => { if (isFinite(v)) yaw = v; } });
   Object.defineProperty(api, 'pitch', {
     get: () => pitch,

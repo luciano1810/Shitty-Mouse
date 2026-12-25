@@ -337,7 +337,7 @@ func _play_button(key: int) -> void:
 			ui.game.enqueue(["pad_center"])
 		JOY_BUTTON_LEFT_STICK:
 			var story=ui.data.get("hud",{}).get("news")
-			if (ui.data.note and ui.data.note[3]) or (story is Array and story.size()>=6 and bool(story[5])):
+			if story is Array and story.size()>=6 and bool(story[5]):
 				ui._dispatch(["follow"])
 
 func _play_step(left: Vector2,right: Vector2,dt: float) -> void:

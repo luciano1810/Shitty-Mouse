@@ -415,10 +415,8 @@ func interaction(h: Dictionary) -> void:
 		var width=minf(tw(msg,pt,2)+68.,max_bar_w)
 		var row=Rect2(mid-width*.5,foot-31.,width,62.)
 		var tone=GOLD if data.note[1] in ["warn","bad"] else MINT if data.note[1]=="good" else TEXT
-		box(row,HUD,8,EDGE if data.note[3] else Color(tone,.35),1.5,true)
+		box(row,HUD,8,Color(tone,.35),1.5,true)
 		center(msg,row,pt,tone,2)
-		if data.note[3]:
-			register(row,["follow"])
 		foot-=74.
 	elif h.prompt and not h["catch"]:
 		var hint=control_hint(h.prompt)
@@ -654,34 +652,12 @@ func split_bubble_lines(txt: String, pt: int, max_w: float) -> Array[String]:
 	return [l1, l2]
 
 func speech_bubbles(items: Array) -> void:
-	if items.is_empty():
-		return
 	var placed: Array[Rect2] = []
 	for b in items:
-		if not (b is Dictionary):
-			continue
-		var txt := str(b.get("txt", "")).strip_edges()
-		if txt.is_empty():
-			continue
-		var raw_a: Variant = b.get("alpha", 1.0)
-		if raw_a == null or not (raw_a is float or raw_a is int):
-			continue
-		var a := clampf(float(raw_a), 0.0, 1.0)
-		if is_nan(a) or is_inf(a) or a <= 0.03:
-			continue
-		var loud := bool(b.get("loud", false))
-		var raw_dist: Variant = b.get("dist", 8.0)
-		var dist := float(raw_dist) if (raw_dist is float or raw_dist is int) else 8.0
-		if is_nan(dist) or is_inf(dist):
-			dist = 8.0
-		var raw_sx: Variant = b.get("sx", null)
-		var raw_sy: Variant = b.get("sy", null)
-		if not (raw_sx is float or raw_sx is int) or not (raw_sy is float or raw_sy is int):
-			continue
-		var sx_f := float(raw_sx)
-		var sy_f := float(raw_sy)
-		if is_nan(sx_f) or is_inf(sx_f) or is_nan(sy_f) or is_inf(sy_f):
-			continue
+		var txt: String = b.txt
+		var loud: bool = b.loud
+		var a: float = b.alpha
+		var dist: float = b.dist
 		var pt := int(roundf(clampf((19.0 if loud else 18.0) - dist * 0.10, 15.0 if loud else 14.0, 19.0 if loud else 18.0)))
 		var max_line_w := 320.0 if loud else (300.0 if pt >= 16 else 260.0)
 		var lines := split_bubble_lines(txt, pt, max_line_w)
@@ -694,7 +670,7 @@ func speech_bubbles(items: Array) -> void:
 		var bw := clampf(text_w + pad_x * 2.0, 68.0, 380.0)
 		var bh := pad_y * 2.0 + line_h * float(lines.size())
 		var tail_h := 9.0
-		var anchor: Vector2 = Vector2(sx_f, sy_f) / float(factor)
+		var anchor: Vector2 = Vector2(b.sx, b.sy) / float(factor)
 		var bx: float = clampf(anchor.x - bw * 0.5, 22.0, hud_size.x - bw - 22.0)
 		var by: float = clampf(anchor.y - bh - tail_h, above + 10.0, hud_size.y - bh - 110.0)
 		var rect := Rect2(bx, by, bw, bh)
@@ -839,7 +815,7 @@ func playing() -> void:
 				threat_arrows(h.threats,h.player)
 		tracker(h)
 		bulletin(h)
-		if h.has("bubbles") and h.bubbles is Array and not h.get("catch"):
+		if not h.bubbles.is_empty():
 			speech_bubbles(h.bubbles)
 		if h.get("storyMarker") and not h.get("catch"):
 			story_marker(h.storyMarker)

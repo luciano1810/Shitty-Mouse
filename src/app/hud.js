@@ -40,7 +40,39 @@ const HUD=(()=>{
     const title=warning(p,now);
     if(title!==fields.notice?.[0])fields.notice=title?[title,'']:null;
   }
-  return {fields,update};
+  function snapshot(ui,p,catcher,paused){
+    const news=CITY_NEWS.snapshot(),urgent=G.killfeed.at(-1);
+    const rail=Tide.railState();
+    const charge=rat.charging?poopChargeInfo():null;
+    const spare=charge&&rat.hero==='hamster'&&charge.remaining<CFG.gutEmpty?rat.pouch||0:0;
+    const recentFeed=p.recent.filter(r=>r.at!=null&&G.t-r.at<4.2).slice(0,2)
+      .map(r=>({amount:r.amount,label:r.label,count:r.count||1,age:+(G.t-r.at).toFixed(3),big:!!r.big,chain:r.chain||1}));
+    const inSewer=TideSewer.active(),show=!G.over&&!catcher&&!inSewer;
+    const threats=show&&!G.inHole&&!paused?nearbyThreats(p):[];
+    const storyMarker=show?storyTarget(C3.camera):null;
+    const speechBubbles=show&&C3.camera?visibleSpeech(C3.camera):[];
+    return {task:Assignments.card(),banner:Casebook.banner(),medal:Casebook.medal(),chain:Evidence.live(),
+      recent:recentFeed,threats,storyMarker,bubbles:speechBubbles,
+      cinema:TideStory.cinemaSnapshot(),
+      sewer:TideSewer.mapData(),
+      sewerFade:+TideSewer.fadeAlpha().toFixed(3),
+      storyMap:TideStory.mapNote(),
+      effect:eventHint(),pouch:rat.pouch||0,senses:Senses.status(),
+      flightDeck:TIDE_DECK.hud(),isles:TIDE_ISLES.hud(),jet:TIDE_JET_HAZARD.warning(),loss:p.loss,level:p.level,district:p.region?.name||ui.zone,lives:G.lives,stamina:rat.stamina/CFG.staminaMax,
+      aircraft:!paused&&!G.over&&(ui.map||!G.inBuilding)?TIDE_AIRFIELD.mapAircraft(ui.map,rat.x/TILE,rat.y/TILE):undefined,
+      gut:rat.gut/CFG.gutMax,slack:rat.slack||0,empty:rat.gut<=0,
+      minGut:CFG.gutEmpty/CFG.gutMax,leakAt:CFG.leakThreshold,charge:charge?.force??-1,
+      budget:charge&&{limit:charge.limit,over:charge.over,cost:charge.cost/CFG.gutMax,blocked:!!sprayBlocked(),
+        reload:spare>0,remaining:(spare+(charge.remaining<1e-8?0:charge.remaining))/CFG.gutMax},
+      ...fields,
+      flash:urgent&&G.t-urgent.t<3.6?[urgent.text,urgent.sub]:null,
+      news,focus:Tide.focus,
+      prompt:inSewer ? '' : (Tide.prompt || StoryKit.prompt()),
+      catch:catcher,struggle:catcher?Tide.struggle:null,pulse:Tide.pulse?.until>Tide.time?Tide.pulse.kind:'',
+      player:[rat.x/TILE,rat.y/TILE,rat.ang,C3.yaw],floor:G.floor,
+      rail:rail?.mode||'',deck:!!rat.deck,inv:rat.inv,run:!!rat.sprinting};
+  }
+  return {fields,update,snapshot};
 })();
 
 function hud(){

@@ -13,109 +13,6 @@ Tide.prof={
   add(k,ms){this.sum[k]=(this.sum[k]||0)+ms;if(ms>(this.max[k]||0))this.max[k]=ms;},
   report(){const out={};for(const k in this.sum)out[k]=[+(this.sum[k]/Math.max(1,this.n)).toFixed(2),+(this.max[k]||0).toFixed(1)];return out;}
 };
-// A neighbourhood-scale plan, aligned with the rail axes and entrance plazas.
-function bayLandmark(b,path){
-  return {id:b.id,name:b.name,center:[618,219],width:51,
-    north:[b.entrance.x+.5,b.entrance.y+.5],south:[newBayTree.x,239.5],
-    parking:path(newBayRoads.routes['bay-park'])};
-}
-function tideMap(){
-  const c=CITY3D,round=n=>Math.round(n*100)/100;
-  function path(points){return points.map(p=>[round(p.x??p[0]),round(p.z??p.y??p[1])]);}
-  const footprints=c.allBuildings.filter(b=>!b.airport&&!b.marina&&!b.newBay).map(b=>[b.x0,b.y0,b.w??b.x1-b.x0+1,b.d??b.y1-b.y0+1,
-    b.complex?3:b.landmark?2:b.infill?0:1,b.name,b.entrance?.x+.5,b.entrance?.y+.5,b.id,b.kind,
-    (b.district==='commercial'&&b.infill||b.fringe&&b.marketShop)?b.entrance?.dir:null]);
-  // The same plots are used by the map, the stall inventory and the 3D
-  // scene. Do not paint the whole block just because its centre is empty.
-  const plots=[],marketGates=[];
-  const roofs=new Set(['market','nightmarket','tempmarket','fishmarket']);
-  const games=new Set(['tennis','basketball','skate','playground']);
-  for(const f of c.fillers){
-    if(f.under||f.over||f.painted<.85*f.area||Math.min(f.w,f.h)<3||STREET_SPACE.reservedLot(f))continue;
-    const town=f.district==='commercial',kind=f.kind;
-    if(f.area<(town?20:64)&&!f.marketCourt)continue;
-    let type=roofs.has(kind)?1:kind==='pool'||kind==='fountain'?2:games.has(kind)?3:
-      f.theme==='grass'||kind==='communitygarden'?4:kind==='plaza'||kind==='courtyard'?5:
-      kind==='parking'||kind==='busterminal'?6:0;
-    if(!type)continue;
-    plots.push([f.x0,f.y0,f.w,f.h,type]);
-    if(f.marketEntry&&type===1)marketGates.push([f.x0,f.y0,f.w,f.h,...f.marketEntry,f.label]);
-  }
-  const base=MAP[0]?.objs||[];
-  for(const q of base)if(q.kind==='wall')footprints.push([q.x,q.y,q.w||1,q.h||1,0,'',null,null,'','wall']);
-  const oldGrid=MAP[0]?.grid||[];
-  // One name and entrance per interchange. Each distinct platform location
-  // remains selectable, including the combined R/G deck over the B tunnel.
-  const services=new Map();
-  for(const line of c.railways)for(const s of line.stations)services.set(s.id,line.id);
-  // Follow the same curved station edges as BAYRAIL, including both end walls.
-  const {half,wall}=c.railSection;
-  const sites=h=>c.railStops.filter(s=>s.hubId===h.id).map(s=>{
-    const line=c.railways.find(l=>l.id===s.lineId),outline=[];
-    for(const side of [-1,1]){
-      for(let u=-half;u<=half;u++)outline.push(line.at(s.s-side*u,side*wall));
-    }
-    return [s.x,s.z,s.platforms.map(id=>services.get(id)),path(outline)];
-  });
-  // The mall and station share one footprint. Only the ring-road door and
-  // the pier exit are exterior destinations. The join at y0 is indoors.
-  const m=c.site.marina,quay=c.site.ports[0];
-  const shaft=m.trackWorld;
-  const core=(lo,hi)=>path([shaft(-1.5,lo),shaft(1.5,lo),shaft(1.5,hi),shaft(-1.5,hi)]);
-  const gate=(m.gardenGate[0]+m.gardenGate[1])*.5;
-  const landing=shaft(4,0),pierLeft=quay.x-quay.half,pierRight=quay.x+quay.half;
-  const marina={service:RailGuide.board('marina'),names:RailGuide.board('marina',true),
-    id:m.id,name:m.name,axis:m.axis,north:m.streetZ,streetX:m.streetX,seam:m.y0,south:m.y0+m.d,
-    base:path(m.outline),wing:path(m.wing),office:path(m.contour(3).map(([x,z])=>[x+m.x0,z+m.y0])),
-    transit:path(m.transitHull),ribs:m.roofLine.slice(1,-1).map(([a])=>
-      path([shaft(a,-m.eave(a)+.45),shaft(a,m.eave(a)-.45)])),
-    garden:path(m.garden),gardenNorth:Math.min(...m.garden.map(v=>v[1])),gardenGate:m.gardenGate,
-    gardenStops:m.gardenStops,gardenGuide:[[m.axis,m.y0+14.5],[m.axis,m.y0+2.5],[gate,m.y0+2.5],[gate,m.y0]],
-    pier:[[pierLeft,quay.land],[pierRight,quay.land],[pierRight,quay.z],[pierLeft,quay.z]],
-    shaft:m.shaft,lift:core(-1.38,1.38),stairs:core(2.99,8.19),liftFront:landing,
-    gates:[[m.streetX,m.streetZ,'street'],[m.axis,m.y0+m.d,'pier']],
-    spine:[[m.streetX,m.streetZ],[m.streetX,landing[1]],landing,[m.axis,m.y0+m.d],
-      [quay.x,quay.land+5],[quay.x,quay.z-1.7]],
-    walks:[[[m.streetX,598],[m.streetX,m.streetZ]],
-      [[1248,610],[1248,679.5],[1331,679.5],[1331,632.8],[1318,632.8],[1318,610]]]};
-  return JSON.stringify({cols:c.COLS,rows:c.ROWS,plots,marketGates,marina,newBay:bayLandmark(c.getBuilding('xinwancheng'),path),screen:TideBoard.site(),
-    // 全图只标三块主要陆地，放大后再读下方的行政区名。
-    mapLabels:[['mainland',244,183],['sail',618,185],['cape',312,501]].map(([id,u,v])=>
-      [c.site.x(u),c.site.z(v),c.landforms.find(land=>land.id===id).name]),
-    bayLabel:c.site.quay(775,750),
-    isles:TIDE_ISLES.map(),
-    airport:{...c.site.runway,building:{...c.site.terminal,gates:TIDE_T1.gates.map(g=>[g.x,g.axis]),
-      cargo:TIDE_T1.apronRoute(),feeds:TIDE_T1.feeds,ramp:TIDE_T1.ramp}},
-    coast:c.landforms.map(l=>path(l.outline||l.points)),lakes:c.lagoons.map(l=>path(l.points)),
-    shorePaths:c.shoreRoutes.map(r=>[r.w,path(r.points)]),
-    piers:c.piers.map(p=>[p.x0,p.y0,p.x1+1-p.x0,p.y1+1-p.y0,p.name]),
-    lights:c.beacons.map(b=>[b.x,b.z,b.name,b.color,b.id==='cape-light'?-3:3]),
-    pursuitAreas:PursuitRegions.mapAreas(),
-    districts:c.districts.map(d=>[d.labelX??(d.x0+d.x1)/2,d.labelY??(d.y0+d.y1)/2,d.name,d.kind]),
-    road:(c.drivingRoads||c.roads).concat(c.fringe.roads).filter(r=>!r.elevated&&r.id!=='bay-park'&&r.points?.length>1).map(r=>[r.width,r.class||r.kind,path(r.points),r.name]),
-    deck:c.highways.map(r=>[r.width,r.kind,path(r.points),r.name]),
-    junctions:c.interchanges.map(t=>[t.x,t.z,t.name,t.number]),buildings:footprints,
-    old:oldGrid.slice(0,94).map(r=>Array.from(r).slice(0,99).map(k=>k==='#'?'#':k==='='?'=':'.').join('')),
-    lines:c.railways.map(l=>({id:l.id,name:l.name,color:l.color,code:l.code,
-      stops:l.stations.map(s=>s.name),path:path(l.points.filter(p=>p.s>=l.stations[0].s&&p.s<=l.stations.at(-1).s)),
-      tunnel:l.underground?1:l.portal?(l.portal-l.stations[0].s)/(l.stations.at(-1).s-l.stations[0].s):0})),
-    stations:c.stations.map(h=>[h.x,h.z,h.name,h.lines,
-      h.id==='marina'?m.streetX:h.entrance.x+.5,h.id==='marina'?m.streetZ-.5:h.entrance.y+.5,sites(h)])});
-}
-function tidePortrait(index){
-  const hero=HERO3.roster[index];
-  const [size,y,z,yaw,pitch]=[[.42,.111,-.087,.88,.212],[.58,.231,.05,.91,.145],[.246,.086,.013,.78,.189]][index];
-  const scene=new THREE.Scene(),aspect=496/244,cam=new THREE.OrthographicCamera(-size*aspect/2,size*aspect/2,size/2,-size/2,.02,8);
-  const model=playerModel(hero.id);
-  scene.add(model.group);model.preview('idle');model.update({},0);
-  model.group.traverse(o=>{if(o.material?.transparent&&o.name!=='coat:guard-hairs')o.visible=false;});
-  cam.position.set(-2*Math.sin(yaw),y+2*Math.tan(pitch),z+2*Math.cos(yaw));
-  cam.lookAt(0,y,z);cam.updateProjectionMatrix();
-  SceneSubmit.draw(scene,cam);
-  Object.assign(Tide.lighting,{portrait:index,ortho:size,light:1.9,dir:[-3,5,4],
-    day:1,night:0,lamps:0,room:0,cloud:0,wet:0,flash:0});
-  Tide.lastPhoto=model;
-}
 function tideOptions(){
   return {visual:VisualSettings.config,clock:CityTime.hour,phase:CityTime.phase(),camera:C3.getSettings(),
     heroes:HERO3.roster.map(h=>[h.id,h.name,h.trait]),audio:{...Object.fromEntries(soundNames.map(k=>[k,AU.vol(k)])),muted:AU.muted}};
@@ -140,202 +37,15 @@ function tideSnapshot(presentMap=true){
   result.physicsSerial=TideDynamics.stats().serial;
   if(Tide.changed){result.prefs=Tide.prefs;Tide.changed=false;}
   if(p&&playing){
-    const ui=CITYUI.state();
-    ui.emptyStands=TIDE_STRUCTURE.emptyStands();
-    ui.missingBridges=TIDE_STRUCTURE.missingBridges();
-    if(presentMap&&Tide.roomSerial!==ui.dirty){ui.room=CITYUI.room();Tide.roomSerial=ui.dirty;}
-    if(presentMap&&Tide.sentDamage!==Tide.damageSerial){
-      ui.ruins=CITY3D.allBuildings.filter(b=>CITYBREACH.ruined(b.id)).map(b=>b.id);
-      ui.damaged=StructuralDamage.mapSections();
-      Tide.sentDamage=Tide.damageSerial;
-    }
-    ui.down=CITY3D.railways.filter(l=>BAYTRACK.hold(l)).map(l=>l.id);
-    if(ui.map){
-      ui.marinaLines=RailGuide.board('marina');
-      ui.marinaNames=RailGuide.board('marina',true);
-    }
-    if(Tide.strictVerify)ui.ferry=TIDE_FERRY.status();
-    ui.challenge=TIDE_DISTRICT.status();
-    if(ui.map)ui.hotspots=PursuitRegions.hotspots(p);
-    result.city=ui;
+    result.city=citySnapshot(presentMap,p);
     if(!G.over&&!paused)result.physics=TideDynamics.snapshot();
-    const news=CITY_NEWS.snapshot(),urgent=G.killfeed.at(-1);
-    const rail=Tide.railState();
-    const charge=rat.charging?poopChargeInfo():null;
-    const spare=charge&&rat.hero==='hamster'&&charge.remaining<CFG.gutEmpty?rat.pouch||0:0;
     if(paused)result.progress={recent:p.recent,pursuer:PURSUIT.label(p.tier)};
-    const recentFeed=p.recent.filter(r=>r.at!=null&&G.t-r.at<4.2).slice(0,2)
-      .map(r=>({amount:r.amount,label:r.label,count:r.count||1,age:+(G.t-r.at).toFixed(3),big:!!r.big,chain:r.chain||1}));
-    const threats=[];
-    if(!G.inHole&&!G.over&&!paused&&!catcher&&!TideSewer.active()){
-      const rx=rat.x/TILE,rz=rat.y/TILE;
-      const pushThreat=(x,z,kind,urg)=>{
-        if(!Number.isFinite(x+z)||urg<=.05)return;
-        threats.push([+x.toFixed(2),+z.toFixed(2),kind,+Math.min(1,urg).toFixed(2)]);
-      };
-      for(const c of G.cats||[]){
-        if(!c||c.dead||c.floor!==G.floor||c.slideT>0||c.stun>0||c.state!=='chase')continue;
-        const d=Math.hypot(c.x/TILE-rx,c.y/TILE-rz);
-        if(d>1.1&&d<14)pushThreat(c.x/TILE,c.y/TILE,'cat',1-d/14);
-      }
-      if(p.map===MAP[G.floor]){
-        for(const u of p.units||[]){
-          if(!u||u.dead||u.slipT>0)continue;
-          const d=Math.hypot(u.x/TILE-rx,u.y/TILE-rz);
-          const maxD=u.role==='tank'?24:15;
-          if(d>1.2&&d<maxD){
-            const windup=u.attack?.phase==='windup'?.35:0;
-            pushThreat(u.x/TILE,u.y/TILE,u.role==='tank'?'tank':'unit',Math.min(1,1-d/maxD+windup));
-          }
-        }
-      }
-      for(const o of G.owners||[]){
-        if(!o||o.dead||o.floor!==G.floor||o.state!=='chase')continue;
-        const d=Math.hypot(o.x/TILE-rx,o.y/TILE-rz);
-        if(d>1.1&&d<12)pushThreat(o.x/TILE,o.y/TILE,'npc',1-d/12);
-      }
-      for(const n of G.npcs||[]){
-        if(!n||n.dead||n.floor!==G.floor||n.state!=='rage')continue;
-        const d=Math.hypot(n.x/TILE-rx,n.y/TILE-rz);
-        if(d>1.1&&d<10)pushThreat(n.x/TILE,n.y/TILE,'npc',(1-d/10)*.85);
-      }
-      if(!G.inBuilding&&G.floor===0){
-        for(const c of G.cars||[]){
-          if(!c||c.crashed||!(c.speed>4.2*TILE))continue;
-          const cx=c.x/TILE,cz=c.y/TILE,dx=rx-cx,dz=rz-cz,d=Math.hypot(dx,dz);
-          if(d<2||d>14)continue;
-          const dv=typeof DIRV!=='undefined'&&DIRV[c.dir]?DIRV[c.dir]:null;
-          if(dv&&(dx*dv[0]+dz*dv[1])/d<.45)continue;
-          pushThreat(cx,cz,'car',(1-d/14)*.9);
-        }
-      }
-      threats.sort((a,b)=>b[3]-a[3]);
-      if(threats.length>4)threats.length=4;
-    }
-    let storyMarker=null;
-    if(typeof TideStory!=='undefined'&&TideStory.activeMarker&&typeof rat!=='undefined'&&!G.over&&!catcher&&!TideSewer.active()){
-      const m=TideStory.activeMarker();
-      if(m&&Number.isFinite(m.x+m.z)){
-        const dist=Math.hypot(m.x-rat.x/TILE,m.z-rat.y/TILE);
-        const maxD=G.inBuilding?999:(m.maxDist||45);
-        if(dist<=maxD){
-          const alpha=G.inBuilding?1:Math.max(0,Math.min(1,(maxD-dist)/6));
-          if(alpha>0.04){
-            const gy=G.inBuilding?CITYGAME.floorBaseY():streetGround(m.x*TILE,m.z*TILE);
-            const wy=gy+(m.y||1.8);
-            let sx=null,sy=null,behind=false;
-            const cam=typeof C3!=='undefined'?C3.camera:null;
-            if(cam&&typeof THREE!=='undefined'&&typeof innerWidth!=='undefined'){
-              const v=new THREE.Vector3(m.x,wy,m.z).applyMatrix4(cam.matrixWorldInverse);
-              behind=v.z>-0.15;
-              if(behind){
-                const len=Math.hypot(v.x,-v.y);
-                const dx=len>0.001?v.x/len:0,dy=len>0.001?(-v.y)/len:1;
-                sx=+(innerWidth*.5+dx*2400).toFixed(1);
-                sy=+(innerHeight*.5+dy*2400).toFixed(1);
-              }else{
-                v.applyMatrix4(cam.projectionMatrix);
-                sx=+((1+v.x)*innerWidth*.5).toFixed(1);
-                sy=+((1-v.y)*innerHeight*.5).toFixed(1);
-              }
-            }
-            storyMarker={x:+m.x.toFixed(2),z:+m.z.toFixed(2),label:m.label||'目标',dist:Math.max(1,Math.round(dist)),alpha:+alpha.toFixed(2),pinned:!!m.pinned,destroy:!!m.destroy,sx,sy,behind};
-          }
-        }
-      }
-    }
-    const speechBubbles=[];
-    if(typeof C3!=='undefined'&&C3.camera&&typeof THREE!=='undefined'&&typeof innerWidth!=='undefined'&&!G.over&&!catcher&&!TideSewer.active()){
-      const cam=C3.camera;
-      const cx=cam.position.x,cz=cam.position.z;
-      const baseFloorY=G.inBuilding?(typeof CITYGAME!=='undefined'&&CITYGAME.floorBaseY?CITYGAME.floorBaseY():0):(G.floor&&typeof FLOOR1_Y!=='undefined'?FLOOR1_Y:0);
-      const speakers=[];
-      if(Array.isArray(G.npcs))for(const n of G.npcs)speakers.push(n);
-      if(Array.isArray(G.owners))for(const o of G.owners)speakers.push(o);
-      if(typeof BAYRAIL!=='undefined'&&BAYRAIL.active&&BAYRAIL.active()&&Array.isArray(BAYRAIL.riders?.())){
-        for(const r of BAYRAIL.riders())speakers.push(r);
-      }
-      for(let i=0;i<speakers.length;i++){
-        const n=speakers[i];
-        if(!n||n.dead||!n.bubble||n._vanBubbleSuppressed||n.state==='dead'||(n.rail&&!n.railCanSee))continue;
-        if(typeof n.floor==='number'&&n.floor!==G.floor)continue;
-        const life=Number(n.bubble.life);
-        const txt=String(n.bubble.txt||n.bubble.text||'').trim();
-        if(!Number.isFinite(life)||life<=0.02||!txt)continue;
-        if(!Number.isFinite(n.x)||!Number.isFinite(n.y))continue;
-        const wx=n.x/TILE,wz=n.y/TILE;
-        const dist=Math.hypot(wx-cx,wz-cz);
-        const maxR=n._megaphone?46:26;
-        if(!Number.isFinite(dist)||dist>maxR)continue;
-        if(!n._megaphone&&dist>9&&typeof rat!=='undefined'&&typeof lineOfSight==='function'&&!lineOfSight(rat.x,rat.y,n.x,n.y))continue;
-        const gy=n.deckY!=null?n.deckY:(G.inBuilding||G.floor?baseFloorY:streetGround(n.x,n.y));
-        const sc=(n.look&&n.look.scale)||1;
-        const wy=gy+1.88*sc-(n.seatMix||0)*0.34+0.18;
-        if(!Number.isFinite(wy))continue;
-        const v=new THREE.Vector3(wx,wy,wz).applyMatrix4(cam.matrixWorldInverse);
-        if(!Number.isFinite(v.z)||v.z>-0.25)continue;
-        v.applyMatrix4(cam.projectionMatrix);
-        if(!Number.isFinite(v.x)||!Number.isFinite(v.y)||Math.abs(v.x)>1.08||Math.abs(v.y)>1.08)continue;
-        const sx=+((1+v.x)*innerWidth*.5).toFixed(1);
-        const sy=+((1-v.y)*innerHeight*.5).toFixed(1);
-        const alpha=Math.min(1,life/0.38)*Math.max(0,Math.min(1,(maxR-dist)/6));
-        if(!Number.isFinite(sx)||!Number.isFinite(sy)||!Number.isFinite(alpha)||alpha<=0.04)continue;
-        speechBubbles.push({txt,sx,sy,dist:+dist.toFixed(1),alpha:+alpha.toFixed(2),loud:!!n._megaphone});
-      }
-      // 宣传车自身大喇叭直出电影免费看广播气泡（最高优先级，绝不被周围路人气泡挤掉！）
-      if(typeof Chapter2Arcade!=='undefined'&&Chapter2Arcade.vanBubble){
-        const vb=Chapter2Arcade.vanBubble();
-        if(vb&&Number.isFinite(vb.x)&&Number.isFinite(vb.y)&&Number.isFinite(vb.z)){
-          const dist=Math.hypot(vb.x-cx,vb.z-cz);
-          const maxR=vb.maxR||52;
-          if(Number.isFinite(dist)&&dist<=maxR){
-            const v=new THREE.Vector3(vb.x,vb.y,vb.z).applyMatrix4(cam.matrixWorldInverse);
-            if(Number.isFinite(v.z)&&v.z<-0.25){
-              v.applyMatrix4(cam.projectionMatrix);
-              if(Number.isFinite(v.x)&&Number.isFinite(v.y)&&Math.abs(v.x)<=1.15&&Math.abs(v.y)<=1.15){
-                const sx=+((1+v.x)*innerWidth*.5).toFixed(1);
-                const sy=+((1-v.y)*innerHeight*.5).toFixed(1);
-                const alpha=Math.max(0,Math.min(1,(maxR-dist)/6));
-                if(Number.isFinite(sx)&&Number.isFinite(sy)&&Number.isFinite(alpha)&&alpha>0.04)speechBubbles.push({txt:vb.txt,sx,sy,dist:+dist.toFixed(1),alpha:+alpha.toFixed(2),loud:true});
-              }
-            }
-          }
-        }
-      }
-      if(speechBubbles.length>8){
-        speechBubbles.sort((a,b)=>(b.loud?1:0)-(a.loud?1:0)||(a.dist-b.dist));
-        speechBubbles.length=8;
-      }
-      speechBubbles.sort((a,b)=>(a.loud?1:0)-(b.loud?1:0)||(b.dist-a.dist));
-    }
-    const inSewer=TideSewer.active();
-    result.hud={task:Assignments.card(),banner:Casebook.banner(),medal:Casebook.medal(),chain:Evidence.live(),
-      recent:recentFeed,threats,storyMarker,bubbles:speechBubbles,
-      cinema:typeof TideStory!=='undefined'&&TideStory.cinemaSnapshot?TideStory.cinemaSnapshot():null,
-      sewer:TideSewer.mapData(),
-      sewerFade:+TideSewer.fadeAlpha().toFixed(3),
-      storyMap:typeof TideStory!=='undefined'&&TideStory.mapNote?TideStory.mapNote():null,
-      effect:eventHint(),pouch:rat.pouch||0,senses:Senses.status(),
-      flightDeck:TIDE_DECK.hud(),isles:TIDE_ISLES.hud(),jet:TIDE_JET_HAZARD.warning(),loss:p.loss,level:p.level,district:p.region?.name||ui.zone,lives:G.lives,stamina:rat.stamina/CFG.staminaMax,
-      aircraft:!paused&&!G.over&&(ui.map||!G.inBuilding)?TIDE_AIRFIELD.mapAircraft(ui.map,rat.x/TILE,rat.y/TILE):undefined,
-      gut:rat.gut/CFG.gutMax,slack:rat.slack||0,empty:rat.gut<=0,
-      minGut:CFG.gutEmpty/CFG.gutMax,leakAt:CFG.leakThreshold,charge:charge?.force??-1,
-      budget:charge&&{limit:charge.limit,over:charge.over,cost:charge.cost/CFG.gutMax,blocked:!!sprayBlocked(),
-        reload:spare>0,remaining:(spare+(charge.remaining<1e-8?0:charge.remaining))/CFG.gutMax},
-      ...HUD.fields,
-      flash:urgent&&G.t-urgent.t<3.6?[urgent.text,urgent.sub]:null,
-      news,focus:Tide.focus,
-      prompt:inSewer ? '' : (Tide.prompt || StoryKit.prompt()),
-      catch:catcher,struggle:catcher?Tide.struggle:null,pulse:Tide.pulse?.until>Tide.time?Tide.pulse.kind:'',
-      player:[rat.x/TILE,rat.y/TILE,rat.ang,C3.yaw],floor:G.floor,
-      rail:rail?.mode||'',deck:!!rat.deck,inv:rat.inv,run:!!rat.sprinting};
+    result.hud=HUD.snapshot(result.city,p,catcher,paused);
   }
   if(Tide.diagnostics.length)result.warnings=Tide.diagnostics.splice(0);
   if(Tide.editorHover)result.editor=Tide.editorHover;
   result.speech_mute=!!(Tide.quiet||AU.muted||!playing||paused||G.over||AU.vol('master')*AU.vol('sfx')<0.04);
-  if(typeof TideSpeech!=='undefined'&&TideSpeech.tv){
-    result.tv=TideSpeech.tv;
-  }
+  if(TideSpeech.tv)result.tv=TideSpeech.tv;
   if(Tide.readback)result.check=Tide.readback();
   if(Tide.benchMode){
     const s0=performance.now();
@@ -352,7 +62,7 @@ function tidePrepare(){
 function tideBoot(){
   // 分段装载时只在第一次进入宿主入口处检查脚本边界。
   for(const [name,fn,file] of [
-    ['tideTick',tideTick,'session'],['tidePrepare',tidePrepare,'session'],['tideMap',tideMap,'session'],
+    ['tideTick',tideTick,'session'],['tidePrepare',tidePrepare,'session'],['tideMap',tideMap,'ui/atlas'],
     ['Tide.command',Tide.command,'controls'],['Tide.resetRound',Tide.resetRound,'world/round']
   ]){
     if(typeof fn!=='function')throw new Error('src/app/'+file+'.js -> '+name+' missing');
@@ -376,7 +86,7 @@ function tideTick(seconds,commands){
   if(Tide.photo>=0){
     if(Tide.currentPhoto!==Tide.photo){
       Tide.lastPhoto?.dispose();
-      tidePortrait(Tide.photo);Tide.currentPhoto=Tide.photo;
+      Tide.lastPhoto=heroPortrait(Tide.photo,HERO3.roster[Tide.photo],SceneSubmit.draw);Tide.currentPhoto=Tide.photo;
     }
   }else if(G3.started&&!G.over&&(!G3.paused||Tide.redraw)){
     const measure=!!(Tide.readback||Tide.benchMode);

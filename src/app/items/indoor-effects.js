@@ -66,7 +66,7 @@ function indoorEffects({used,mark,recordCeilingDrop}){
         for (const n of G.npcs) {
           if (!n.dead && n.floor === G.floor && Math.hypot(n.x - px, n.y - py) < 10 * T) {
             npcStartle(n, 1.0);
-            n.bubble = { text: Math.random() < 0.5 ? '我写了一天的文档没保存！！' : '整排电脑都蓝屏了谁咬的线？！', life: 3.4, max: 3.4 };
+            n.bubble = { txt: Math.random() < 0.5 ? '我写了一天的文档没保存！！' : '整排电脑都蓝屏了谁咬的线？！', life: 3.4, max: 3.4 };
           }
         }
         addText(px, py - 36, '咬断工位总电源！整排电脑集体蓝屏！', '#7ee8ff', 16);

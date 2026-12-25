@@ -75,7 +75,7 @@ const SatireText=(()=>{
 
 function satireClaims(api){
   const {CITY_NEWS, Casebook, Claims, Evidence, G3, Luggage, WorldManager, factor, railState,
-    screenOf} = api;
+    onScreen} = api;
   const {quotes,excuses,mishaps,roomCare}=SatireText;
   let run;
   function sync(){
@@ -139,9 +139,7 @@ function satireClaims(api){
       Math.hypot(rat.x/TILE-a.x,rat.y/TILE-a.z)<=12;
   }
   function watching(a){
-    if(!nearby(a))return false;
-    const p=screenOf(a.x*TILE,a.z*TILE,a.y+.45);
-    return p&&p.z>=-1&&p.z<=1&&p.x>=0&&p.x<=innerWidth&&p.y>=0&&p.y<=innerHeight;
+    return nearby(a)&&onScreen(a.x,a.y+.45,a.z);
   }
   function major(root,key,asset,at){
     const car=key==='carCrashes'&&Number.isFinite(asset?.x+asset?.y);

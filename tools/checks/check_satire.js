@@ -1,5 +1,5 @@
 // node tools/checks/verify_wildlife.cjs tools/checks/check_satire.js
-// Runs in an isolated simulation. No disk-backed preferences or live camera.
+// Runs in an isolated simulation. Uses an in-memory camera and preferences.
 (()=>{
   'use strict';
   const start=()=>{
@@ -18,7 +18,7 @@
   };
   const badge=id=>Casebook.snapshot().badges.find(r=>r.id===id);
   const cleared=id=>assert.ok(badge(id).unlocked,id);
-  const rail=Tide.railState,screen=C3.screenOf;
+  const rail=Tide.railState;
   try{
     start();
     const rows=Casebook.snapshot().badges;
@@ -69,7 +69,10 @@
     G.inBuilding={id:air.id,building:air,level:1};
     rat.x=(air.x0+59)*TILE;rat.y=(air.y0+33)*TILE;drop();
     G.inBuilding=null;rat.x=source.x;rat.y=source.y;
-    C3.screenOf=()=>({x:100,y:100,z:0});
+    const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.035,340);
+    C3.init(camera);
+    camera.position.set(source.x/TILE,.45,source.y/TILE+4);
+    camera.updateMatrixWorld(true);
     Satire.update(.016);
     const bill=k=>PURSUIT.record(k,null,{source});
     bill('catSlips');bill('npcSlips');
@@ -97,7 +100,7 @@
     assert.ok(fresh.badges.filter(row=>row.group==='奇闻轶事').every(row=>row.unlocked&&!row.fresh));
     Satire.emit('boxRooms',{c:{}});
     assert.equal(Casebook.snapshot().newBadges.length,0,'never announce an old award twice');
-  }finally{Tide.railState=rail;C3.screenOf=screen;}
+  }finally{Tide.railState=rail;}
 
   // Exercise T1's real service targets, locally rendered props and a collision
   // adapter that records each incremental move without a running 3D stage.

@@ -701,6 +701,7 @@ src/app/player/capture.js
 src/content/channel.js
 src/sim/news/channel.js
 src/app/news/channel.js
+src/render/camera/projection.js
 src/app/interaction/focus.js
 src/app/world/oldtown-view.js
 src/app/scene/frame.js
@@ -868,4 +869,8 @@ src/app/world/coast.js
 src/app/actions.js
 src/app/audio.js
 src/app/update.js
+src/app/ui/atlas.js
+src/render/player/portrait.js
+src/app/ui/threats.js
+src/app/ui/callouts.js
 src/app/session.js

@@ -412,6 +412,7 @@
           fakeCar.position.x+=.32;
           fakeCar.position.z+=.12;
           DistrictPlay.syncMetroCar();
+          EventNPCs.syncRail(dt,railBuf);
           rat.x=mev.x;rat.y=mev.y;
           cam.position.set(mev.x/TILE,mev.baseY+.65,mev.y/TILE+3);
           cam.updateMatrixWorld(true);
@@ -437,6 +438,18 @@
     const offer=DistrictPlay.metroOffer();
     assert.ok(offer&&offer.isMetroEvent,'metroOffer returns prompt for '+mId);
     if(mode==='train'){
+      const guest=mev.npcs[1],saved=guest.bubble;
+      guest.bubble={txt:'到站了！',life:2};
+      Object.assign(neighbor,{rail:true,x:guest.x,y:guest.y,deckY:guest.deckY});
+      neighbor.railCanSee=BAYRAIL.reachable(Tide.railState(),neighbor);
+      neighbor.bubble={txt:'隔壁车厢',life:2};
+      C3.camera.position.set(guest.x/TILE,guest.deckY+1.7,guest.y/TILE+3);
+      C3.camera.updateMatrixWorld(true);
+      const speech=visibleSpeech(C3.camera);
+      assert.ok(speech.some(b=>b.txt===guest.bubble.txt&&Math.abs(b.sx-innerWidth/2)<.1),
+        '移动后同车厢乘客的对白仍跟随本人');
+      assert.ok(!speech.some(b=>b.txt===neighbor.bubble.txt),'相邻车厢不能串出对白');
+      guest.bubble=saved;
       DistrictPlay.emit('drop',{p:{...wrongSpace,railCar:mev.car}});
       assert.ok(!DistrictPlay.metroOffer(),'同车厢污迹触发后不再显示交互');
     }else assert.ok(DistrictPlay.metroUse(),'metroUse disrupts '+mId);

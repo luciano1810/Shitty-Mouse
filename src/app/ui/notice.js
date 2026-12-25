@@ -12,9 +12,8 @@ const UI3=(()=>{
     pulse(kind){Tide.pulse={kind,until:Tide.time+.22};},
     note(){
       if(!notice)return null;
-      const left=notice.until-Tide.time;
-      if(left<=0){notice=null;return null;}
-      return [notice.text,notice.kind,left,false];
+      if(notice.until<=Tide.time){notice=null;return null;}
+      return [notice.text,notice.kind];
     },
     follow(){CITY_NEWS.follow();},
     reset(){notice=null;Tide.focus=null;Tide.prompt='';Tide.pulse=null;}
