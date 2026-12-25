@@ -1,7 +1,7 @@
 // Surveyed centre lines [east, south, elevation]. Both tunnels bypass the
 // B1/B2 retail box on its north and west sides, above the deep rail tunnels.
 const newBayRoads=(()=>{
-  const basement={left:594,right:644,north:213,south:232,marketSouth:238,garageLeft:621,garageRight:626};
+  const basement={left:594,right:644,north:213,south:232,marketSouth:238,garageLeft:621,garageRight:626,garageSouth:249};
   const plaza=(x,z)=>x>=577&&x<658&&z>=187&&z<249;
   // Only the portions of these two streets between their portals went below grade.
   const replaced=(id,x,z)=>id==='st-n7'?x>=545&&x<=674:id==='st-n9'&&z>=143&&z<=268;
@@ -10,7 +10,7 @@ const newBayRoads=(()=>{
     if(!level)return x>=left&&x<right&&z>=north&&z<marketSouth;
     if(z<south)return x>=left&&x<right&&z>=north;
     if(z<233)return x>=garageLeft&&x<garageRight;
-    return x>=613&&x<643&&z<249;
+    return x>=613&&x<643&&z<basement.garageSouth;
   }
   const plazaY=.038;
   const pavingAreas=[

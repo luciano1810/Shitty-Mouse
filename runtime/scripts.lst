@@ -479,7 +479,13 @@ src/sim/npc/cats/ambush.js
 src/render/camera/islands.js
 src/app/world/islands.js
 src/worldgen/buildings/special/newbay/layout.js
+src/worldgen/buildings/shared/layout.js
+src/worldgen/buildings/standard/furniture.js
+src/worldgen/buildings/standard/shops.js
+src/worldgen/buildings/standard/workplaces.js
+src/worldgen/buildings/standard/suites.js
 src/worldgen/buildings/standard/interiors.js
+src/worldgen/buildings/shared/floors.js
 src/render/buildings/shared/interior-kit.js
 src/render/buildings/standard/walls.js
 src/render/buildings/standard/floors.js

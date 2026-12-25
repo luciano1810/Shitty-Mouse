@@ -25,11 +25,11 @@ const TIDE_MARINA_LAYOUT = (() => {
     l?[[0,11],[12,21],[22,33],[42,52],[53,63],[64,75]]:[[0,11],[12,21],[22,33]]
   ];
 
-  function layout(p,b,point,fit,entranceInfo){
+  function layout(p,b){
+    const {roomPoint:point,fitRoom:fit,entranceInfo,finishPlan}=RoomLayout;
     const {w,h,level:l}=p, mall=l<levels;
     p.marina=true;
-    p.storey=b.floorHeight||3.2;
-    p.floorY=l*p.storey;
+    p.storey=b.floorHeight;
     p.ceilY=p.floorY+p.storey-.23;
     p.programLabel=b.floors[l].theme||p.programLabel;
     p.meta={thinWalls:true,marina:true,seed:p.seed};
@@ -115,6 +115,7 @@ const TIDE_MARINA_LAYOUT = (() => {
     // 每层只登记前十八个可搜寻容器。各店首件商品优先，其次是候船厅三组寄存柜。
     const priority=o=>o.store?2:o.ferryLocker?1:0;
     p.objs.sort((a,b)=>priority(b)-priority(a));
+    finishPlan(p);
   }
 
   function retail({p,l,put,zone,lane,wall,plaque}){

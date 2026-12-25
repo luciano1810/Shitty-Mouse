@@ -43,9 +43,10 @@ const TIDE_T1=(()=>{
   }
   const pier={z:(hall+landing-1.6)/2,top:-drop*.5-.16,base:-4.55};
   const screening=[18.5,26.5,34.5,42.5];
-  function layout(p,b,roomPoint,fitRoom,entranceInfo){
+  function layout(p,b){
+    const {roomPoint,fitRoom,entranceInfo}=RoomLayout;
     p.airport=true;p.storey=b.floorHeight;
-    p.floorY=p.level*p.storey;p.ceilY=p.floorY+(p.level?5.52:4.48);
+    p.ceilY=p.floorY+(p.level?5.52:4.48);
     p.programLabel=b.floors[p.level].theme;
     p.meta={thinWalls:true,airport:true,openPlan:true,roomCount:0,seed:p.seed};
     const e=p.entrance=entranceInfo(p,b);

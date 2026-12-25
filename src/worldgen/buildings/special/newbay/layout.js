@@ -1,8 +1,7 @@
-function newBayLayout(p,building,fitRoom,openRoom){
-  const rec=building.floors[p.level];
+function newBayLayout(p,building,rec){
+  const {fitRoom,openRoom,finishPlan}=RoomLayout;
   p.newBay=true;
   p.directoryLabels=building.floors.map(f=>f.label);
-  p.floorY=rec.y;
   p.ceilY=rec.y+[3.18,3.18,3.3,3.3,3.855,4.13,3.05][p.level];
   p.programLabel=rec.theme;
   openRoom(p,building);
@@ -97,5 +96,6 @@ function newBayLayout(p,building,fitRoom,openRoom){
     for(const x of [600,614,636])put('planter',x,228);
     if(l===6)put('whiteboard',620,233,3,1,{front:-1,flip:true});
   }
+  finishPlan(p);
 }
 if(typeof module!=='undefined')module.exports=newBayLayout;

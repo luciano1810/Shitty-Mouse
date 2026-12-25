@@ -20,6 +20,8 @@ function newBayDefinition(FLOOR_H, makeStyle, registerFloors){
     Object.assign(f,{label,program,theme,tenant:theme,y:newBayFrame.heights[i],shops:undefined,
       work:i<5?undefined:{type:i===5?'desks':'meeting',sector:'tech',program,theme,tenant:theme}});
   });
+  // B1 还包含南侧车库，其他楼层沿用地上外轮廓。
+  bay.floors[1].y1=newBayRoads.basement.garageSouth-1;
   return bay;
 }
 if(typeof module!=='undefined')module.exports=newBayDefinition;
