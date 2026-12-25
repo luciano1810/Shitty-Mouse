@@ -76,12 +76,12 @@ function createChapter910SailFinale(services){
     for(const a of tankActors){
       if(!a||a.dead)continue;
       if(a.eventNpc)a.eventNpc.ai='native';
-      a.state='slip';a.slipT=3.0;
+      beginHumanSlip(a,3.0);
       a.bubble={txt:a.name==='坦克指挥官'?'卧槽！！四十吨履带踩屎原地三百六十度大漂移了！！':'全球热搜第一！！防暴坦克踩屎漂移撞倒路灯！！',life:4.8,max:4.8};
     }
     for(const a of roomStage.actors){
       if(!a||a.dead)continue;
-      a.state='slip';a.slipT=2.4;
+      beginHumanSlip(a,2.4);
       a.bubble={txt:'卫星直播信号锁死了！全球十亿人都在看坦克踩屎漂移！！',life:4.5,max:4.5};
     }
     Claims.record('satire','liveHijack',{at:{x:mx,z:mz},asset:{quote:[50000,'退役防暴坦克踩屎原地漂移全球直播']}});
@@ -168,12 +168,12 @@ function createChapter910SailFinale(services){
     for(const g of roomStage.guards){
       if(!g||g.dead)continue;
       if(g.eventNpc)g.eventNpc.ai='native';
-      g.state='slip';g.slipT=3.2;
+      beginHumanSlip(g,3.2);
       g.bubble={txt:'纯金零赔付巨印被炸飞了！！',life:4.2,max:4.2};
     }
     for(const a of roomStage.actors){
       if(!a||a.dead||roomStage.guards.includes(a))continue;
-      a.state='slip';a.slipT=3.0;
+      beginHumanSlip(a,3.0);
       a.bubble={txt:a.name==='法务总监'?'完了！！快锁死帆影码头潮声号、白帆机场 T1 和东北角核电站红按钮！！':'绝不能让它碰到那三座终极禁地！！',life:5.2,max:5.2};
     }
     Claims.record('satire','buildingCollapse',{at:{x:mx,z:mz},asset:{quote:[60000,'白帆之门最终董事会崩盘 · 纯金零赔付巨印粉碎']}});

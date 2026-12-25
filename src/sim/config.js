@@ -113,13 +113,3 @@ const CATS = {
   gray:   { name:'灰猫', body:'#7a7880', dark:'#53515a', eye:'#a8c060',
             speed:168, patrol:92,  sight:204, fov:1.08 }
 };
-
-/* ---- 车 ----
-   每个车型给一组尺寸、颜色、速度区间。
-   车宽按像素算，跑在行号上。                       */
-const CARS = {
-  sedan: { w:58, h:27, speed:[172, 216], colors:['#b8443a','#3f5f8a','#8a7a52','#4a4a52','#7a3f62'] },
-  taxi:  { w:60, h:28, speed:[150, 186], colors:['#d8a83a'] },
-  truck: { w:92, h:33, speed:[122, 148], colors:['#7c7468','#5e6a72'] },
-  van:   { w:78, h:31, speed:[138, 168], colors:['#c8c2b4','#6e7a5e'] }
-};

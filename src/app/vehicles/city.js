@@ -226,7 +226,7 @@ const CL3 = (function(){
     S.population.planTraffic(dt,player,false);
     S.traffic.advance(dt,player);
     VehicleRoad.update(S,dt);
-    TrafficContact.carryRider(true);
+    TrafficContact.carryRider('traffic');
     S.instances.draw(dt);
   }
   function focus(player){

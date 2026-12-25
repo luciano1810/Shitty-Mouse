@@ -1,6 +1,6 @@
 // 道路载具的实心车身。普通车按底盘、车窗和车轮分件，受独立控制的车辆
 // 直接读取原对象的姿态。探路只排除同一辆车，模型合批、隐藏与切换精度不改变判定。
-function roadBodies(unit,measurements,terrain,player){
+function roadBodies(unit,measurements,player){
   const {abs,min,max}=Math;
   const {updateBox,inclinedBox}=ContactMath;
   const {CAR_SAFE_SPEED,carUnderClearance,carBeltHeight,carCabinSpan,carWheelSpec,carHit}=measurements;
@@ -131,14 +131,16 @@ function roadBodies(unit,measurements,terrain,player){
     }
     let n=0;
     for(const c of story){
-      if(c.tow||c.towed)continue;
-      if(!c._storyCar && ((!c.crashed && c.speed>10) || c.launched?.z>.29))continue;
+      if(c.tow||c.towed||c===ignoreCar)continue;
+      if(!c._storyCar&&(!c.crashed&&c.speed>10||c.launched?.z>.29))continue;
       const x=c.x/unit,z=c.y/unit;
       if(x<x0-3||x>x1+3||z<z0-3||z>z1+3)continue;
-      const y=terrain(x,z,0)+(c.launched?.z||0);
-      const b=updateBox(storyBoxes,n++,x,z,c.h/unit,c.w/unit,carYaw(c),y+.055,y+RoadFleet.carHeight(c.kind,c.h/unit));
-      b.owner=c._storyCar?{_carPose:true}:null;
-      b.carRef=c;
+      if(c.rest){
+        include(wreckBox(storyBoxes,n++,c));
+        continue;
+      }
+      const p=VehicleSupport.story(c);
+      const b=bodyBox(storyBoxes,n++,p,0,0,c.h/unit,c.w/unit,.055,RoadFleet.carHeight(c.kind,c.h/unit),c);
       include(b);
     }
   }

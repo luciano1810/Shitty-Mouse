@@ -5,7 +5,7 @@ const NpcSafety=(()=>{
   function begin(){
     burning.length=crashed.length=0;
     hasTraffic=!G.inBuilding&&CL3.hasCrashedCars();
-    for(const c of G.cars)if((c.crashed&&!c.exploded)||c.burning||c.onFire)crashed.push(c);
+    for(const c of G.cars)if(!c.tow&&!c.towed&&((c.crashed&&!c.exploded)||c.burning||c.onFire))crashed.push(c);
   }
   function floorAt(x,y,floor){
     if(G.inBuilding)return CITYGAME.floorBaseY();

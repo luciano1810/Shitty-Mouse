@@ -866,6 +866,7 @@ src/content/story/headlines.js
 src/content/story/story.js
 src/content/story/press-conference.js
 src/content/story/opening.js
+src/app/vehicles/scripted.js
 src/content/story/chapter2.js
 src/content/story/chapter3.js
 src/content/story/chapter4_5.js

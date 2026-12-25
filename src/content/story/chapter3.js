@@ -121,7 +121,7 @@ function createChapter3CBD(services){
     npcMakeCrowd(x,y,15*T,'cbdRibbon',0.9);
     if(plazaActors[0]&&!plazaActors[0].dead){
       const vp=plazaActors[0];
-      vp.state='slip';vp.slipT=2.2;
+      beginHumanSlip(vp,2.2);
       vp.bubble={txt:'剪彩绸带被大老鼠啃断了！！快护住铁港大厦路演、都会广场展台和南湾酒店婚宴！！',life:4.6,max:4.6};
     }
     for(let i=1;i<plazaActors.length;i++){
@@ -228,7 +228,7 @@ function createChapter3CBD(services){
     for(const gd of roomStage.guards){
       if(!gd||gd.dead)continue;
       if(gd.eventNpc)gd.eventNpc.ai='native';
-      gd.state='slip';gd.slipT=2.0;
+      beginHumanSlip(gd,2.0);
     }
 
     if(siteKey==='finance'&&!cleared.finance){
@@ -268,7 +268,7 @@ function createChapter3CBD(services){
     AU.noise(AU.now(),0.18,1600,0.11,'bandpass');
     for(const gd of roomStage.guards){
       if(!gd||gd.dead)continue;
-      gd.state='slip';gd.slipT=2.4;
+      beginHumanSlip(gd,2.4);
       gd.bubble={txt:'哎哟满天飞的鼠臀头条糊眼睛了！！',life:3.2,max:3.2};
     }
     UI3.toast('复印机喷出满屋鼠臀头条糊晕了保安！趁现在冲上 12 米大屏导播总控台！','good',3.8);

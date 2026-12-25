@@ -66,15 +66,11 @@ function landVehicles(dt,crash){
         } else {
           L.z = 0; L.vz = 0;
           c.launched = null;
-          c.landedT = 0.01;
-          c.landTiltX = rnd(0.06, 0.24);
-          c.landTiltZ = rnd(-0.45, 0.45);
           if(!c.crashed)crash(c,'boom');
         }
       }
       c.x = Math.max(60, Math.min(W - 60, c.x));
       c.y = Math.max(60, Math.min(H - 60, c.y));
     }
-    if(c.landedT>0)c.landedT+=dt;
   }
 }

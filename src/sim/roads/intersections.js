@@ -284,14 +284,14 @@ function intersections(S,{lanes,state,gapGrid}){
       const halfLen = (car.length3 || 4.0) * 0.5;
       for (let si = 0; si < state.cars.length; si++){
         const sc = state.cars[si];
-        if (!sc || !sc._storyCar) continue;
-        const dx = sc.x / 40 - car.x, dz = sc.y / 40 - car.z;
+        if (!sc._storyCar || sc.tow || sc.towed || Math.abs((sc.deckY||0)+(sc.launched?.z||0)-car.y)>1.5) continue;
+        const dx = sc.x / TILE - car.x, dz = sc.y / TILE - car.z;
         if (dx * dx + dz * dz > 225) continue;
         const ahead = dx * fx + dz * fz;
         const side = Math.abs(dx * fz - dz * fx);
-        const scYaw = sc.turnYaw ?? (Math.PI / 2 - (sc.dir || 0) * Math.PI / 2);
+        const scYaw = carYaw(sc);
         const scCos = Math.abs(Math.cos(scYaw - car.yaw)), scSin = Math.abs(Math.sin(scYaw - car.yaw));
-        const scLen = (sc.w || 166) / 40, scWid = (sc.h || 72) / 40;
+        const scLen = sc.w / TILE, scWid = sc.h / TILE;
         const scHalfLat = 0.5 * (scCos * scWid + scSin * scLen);
         const scHalfFwd = 0.5 * (scCos * scLen + scSin * scWid);
         if (ahead > 0.2 && side < (car.width3 || 1.7) * 0.5 + scHalfLat + 0.28){

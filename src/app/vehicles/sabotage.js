@@ -23,14 +23,14 @@ function vehicleSabotage(vehicleBody,bind,triggerBrakeFailureSkid){
     const u=RidingSurface.underCar();
     if(!u||u.cooldown>G.t)return false;
     if(target&&(target.car||target.obj)!==(u.car||u.obj))return false;
-    if(u.kind==='traffic'){
-      const car=u.car,mesh=u.mesh;
-      const body=vehicleBody(car,mesh);
-      bind(car,body);
+    if(u.kind==='traffic'||u.kind==='story'){
+      const car=u.kind==='traffic'?u.car:null;
+      const body=car?vehicleBody(car,u.mesh):u.car;
+      if(car)bind(car,body);
       body.ratCrash=true;
       body.sabotageCool=G.t+.45;
       body.sabotageCount=(body.sabotageCount||0)+1;
-      const p={x:car.x,z:car.z,base:car.y,y:car.y+.22,scope:'street'};
+      const p={x:body.x/TILE,z:body.y/TILE,base:body.deckY,y:body.deckY+.22,scope:'street'};
       sfx.hitBreak();
       addNoise(24,body.x,body.y);
       G.shake=Math.max(G.shake||0,.42); G.shakeT=.12;
@@ -41,23 +41,23 @@ function vehicleSabotage(vehicleBody,bind,triggerBrakeFailureSkid){
           addText(body.x,body.y-36,'油管爆裂！火势猛增！','#ff8a42',15);
         }else{
           body.fuelLeaking=true;
-          TideFire.spillFuel(car.x,car.y,car.z,'street',1.85,true);
+          TideFire.spillFuel(p.x,p.base,p.z,'street',1.85,true);
           WRECK3.scatter(p,'water',10,.85);
           addText(body.x,body.y-36,'油箱咬破漏油了！拉辣椒屎或引明火即可点燃！','#ffae5c',15);
         }
         return true;
       }
       if(body.sabotageCount===1 && !body.brakeCut && !body.brakeFailed){
-        const root=Evidence.active||Evidence.of(body)||Evidence.begin('impact','车底咬断刹车线',body,{x:car.x,z:car.z});
+        const root=Evidence.active||Evidence.of(body)||Evidence.begin('impact','车底咬断刹车线',body,p);
         Evidence.attach(body,root);
         WRECK3.scatter(p,'glass',10,.9);
-        if(car.type==='fuelTruck'){
+        if(body.kind==='fuelTruck'){
           body.fuelLeaking=true;
-          TideFire.spillFuel(car.x,car.y,car.z,'street',1.65,true);
+          TideFire.spillFuel(p.x,p.base,p.z,'street',1.65,true);
         }
         body.brakeCut=true;
-        if((car.speed||0)>=3.2){
-          triggerBrakeFailureSkid(car,mesh,body);
+        if(body.speed>=3.2*TILE){
+          triggerBrakeFailureSkid(body,car,u.mesh);
         }else{
           // 静止或刚起步的车被咬断刹车线后不会原地冲出，等它正常加速跑起来才会刹车失灵打滑！
           addText(body.x,body.y-36,'刹车线已咬断！等它跑起来就会失控！','#ffd67a',15);
@@ -66,38 +66,11 @@ function vehicleSabotage(vehicleBody,bind,triggerBrakeFailureSkid){
       }
       // 第二次钻车底破坏：咬破油箱漏油（需辣椒屎或明火点燃，不再直接秒燃）
       body.fuelLeaking=true;
-      car.speed=0; body.brakeCut=false; body.brakeFailed=false;
-      TideFire.spillFuel(car.x,car.y,car.z,'street',1.85,true);
+      if(car)car.speed=0;
+      body.speed=0;body.brakeCut=false; body.brakeFailed=false;
+      TideFire.spillFuel(p.x,p.base,p.z,'street',1.85,true);
       WRECK3.scatter(p,'water',10,.85);
       addText(body.x,body.y-40,'油箱咬破漏油了！拉辣椒屎或引明火即可点燃！','#ffae5c',16);
-      return true;
-    }
-    if(u.kind==='story'){
-      const c=u.car;
-      c.sabotageCool=G.t+.45;
-      c.sabotageCount=(c.sabotageCount||0)+1;
-      c.ratCrash=true;
-      sfx.hitBreak();
-      addNoise(24,c.x,c.y);
-      if(c.crashed || c.sabotageCount>=2){
-        c.fuelLeaking=true;
-        c.speed=0;
-        TideFire.spillFuel(c.x/TILE,c.deckY||0,c.y/TILE,'street',1.85,true);
-        addText(c.x,c.y-36,'油箱咬破漏油了！拉辣椒屎或引明火即可点燃！','#ffae5c',15);
-      }else{
-        c.brakeCut=true;
-        if((c.speed||0)>=3.2*TILE){
-          const side=Math.random()<.5?-1:1;
-          c.brakeFailed=true;
-          c.slipT=clamp(1.2,1.0,CFG.car.slipTime);
-          c.slipA=Math.atan2(DIRV[c.dir||0][1],DIRV[c.dir||0][0])+side*rnd(.5,.9);
-          c.ratIncidentUntil=G.t+c.slipT+.5;
-          sfx.carSkid();
-          addText(c.x,c.y-36,'刹车失灵！失控打滑！','#ffae5c',16);
-        }else{
-          addText(c.x,c.y-36,'刹车线已咬断！等它跑起来就会失控！','#ffd67a',15);
-        }
-      }
       return true;
     }
     if(u.kind==='parkedObj' || u.kind==='parkedPart'){

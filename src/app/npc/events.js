@@ -71,7 +71,7 @@ const EventNPCs=(()=>{
     if(isRail){
       rec.passenger=boardRailGuest(n,owner,rec.followOffset);
       railList.add(n);
-    }
+    }else if(rec.followOffset)follow(n,rec);
     rec.roster=activeListFor(isIndoor,isRail);
     rec.roster.push(n);
     let arr=byOwner.get(owner);
@@ -125,24 +125,36 @@ const EventNPCs=(()=>{
     }
     byOwner.clear();seq=0;
   }
+  // 在车辆完成本帧转向和位移之后更新乘员，避免人物落后一个车身步长。
+  function follow(n,r){
+    const ev=r.owner,yaw=ev.heading??ev.yaw??0;
+    const {dx,dz}=r.followOffset;
+    const sy=Math.sin(yaw),cy=Math.cos(yaw);
+    n.x=ev.x+(cy*dx+sy*dz)*TILE;
+    n.y=ev.y+(-sy*dx+cy*dz)*TILE;
+    n.ang=Math.PI/2-yaw;
+    if(r.deckY!=null)n.deckY=typeof r.deckY==='function'?r.deckY(ev):r.deckY;
+    n.vx=n.vy=n.walkSpeed=0;
+    if(r.seated)n.seatMix=1;
+    if(r.idleActivity){n.activity=r.idleActivity;n.activityPhase=(G.t*.65)%1;}
+  }
+  function syncVehicle(owner){
+    const group=byOwner.get(owner);
+    if(!group)return;
+    for(const n of group){
+      const r=n.eventNpc;
+      if(r.followOffset&&!r.disrupted&&NpcRoster.mobile(n)&&!released(n,r))follow(n,r);
+    }
+  }
+  function released(n,r){
+    return r.ai==='native'||n.fleeGoal||n.state==='flee'||n.state==='rage';
+  }
   function move(n,dt,background){
     const r=n.eventNpc,ev=r.owner;
     if(ev._removed){clear(ev);return false;}
-    if(r.ai==='native'||n.fleeGoal||n.state==='flee'||n.state==='rage')return false;
+    if(released(n,r))return false;
     if(n.stun>0){n.vx=0;n.vy=0;n.walkSpeed=0;return true;}
-    const t=G.t;
-    // 若绑定到流动载具（如婚车新郎、洒水车/宣传车广播员）且未扰乱，跟随载具（地铁车厢由 syncRail 同步）
-    if(r.followOffset&&!r.disrupted){
-      const sy=Math.sin(ev.yaw||0),cy=Math.cos(ev.yaw||0);
-      n.x=ev.x+(cy*r.followOffset.dx+sy*r.followOffset.dz)*TILE;
-      n.y=ev.y+(-sy*r.followOffset.dx+cy*r.followOffset.dz)*TILE;
-      n.ang=Math.PI/2-(ev.yaw||0);
-      if(r.deckY!=null)n.deckY=typeof r.deckY==='function'?r.deckY(ev):r.deckY;
-      n.vx=0;n.vy=0;n.walkSpeed=0;
-      if(r.seated)n.seatMix=1;
-      if(r.idleActivity){n.activity=r.idleActivity;n.activityPhase=(t*.65)%1;}
-      return true;
-    }
+    if(r.followOffset&&!r.disrupted)return true;
     if(r.followOffset && r.disrupted && !r._unstuckAfterDrop){
       r._unstuckAfterDrop=true;
       n.deckY=null;
@@ -168,6 +180,6 @@ const EventNPCs=(()=>{
       NpcRoster.join(targetPeople,n);
     }
   }
-  return {spawn,spawnGroup,disrupt,clear,clearAll,move,speak:npcSpeak,syncRail,
+  return {spawn,spawnGroup,disrupt,clear,clearAll,move,speak:npcSpeak,syncRail,syncVehicle,
     aiModes:()=>[...Object.keys(roles),'native']};
 })();

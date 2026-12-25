@@ -12,7 +12,7 @@ const VehicleSupport=(()=>{
     return p;
   }
   function story(car){
-    return {x:car.x/TILE,y:car.deckY||0,z:car.y/TILE,yaw:carYaw(car),slope:0};
+    return {x:car.x/TILE,y:(car.deckY||0)+(car.launched?.z||0),z:car.y/TILE,yaw:carYaw(car),slope:0};
   }
   // 支撑点只记在原车的局部空间。道路行驶、绞盘牵引和绑牢后的姿态来自同一车身。
   function mounted(s){

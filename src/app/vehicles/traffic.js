@@ -42,9 +42,13 @@ const TrafficContact=(()=>{
   function nudgeTraffic(car,mesh,fromRat){
     if(!car.active || !mesh || G.pursuit && !fromRat)return false;
     const body=vehicleBody(car,mesh);
+    if(!body.crashed)bind(car,body);
+    return nudgeBody(body,fromRat,car,mesh);
+  }
+  function nudgeBody(body,fromRat,car,mesh){
+    if(body.exploded)return false;
+    const p={x:body.x/TILE,z:body.y/TILE,base:body.deckY,y:body.deckY+.45,scope:'street'};
     if(body.crashed){
-      if(body.exploded)return false;
-      const p={x:car.x,z:car.z,base:car.y,y:car.y+.45,scope:'street'};
       sfx.hitBreak();
       if(body.burning>0){
         body.burning=Math.max(.35,body.burning-.45);
@@ -52,42 +56,52 @@ const TrafficContact=(()=>{
         addText(body.x,body.y-32,'火势加大！','#ff8a42',13);
         return true;
       }
-      // 纯靠冲撞绝不引爆已抛锚车辆：仅刮擦凹陷，提示钻车底咬破油箱再拉辣椒屎引燃
       body.bashHits=(body.bashHits||0)+1;
-      WRECK3.scatter(p,'glass',6,.88);
-      if(body.fuelLeaking){
-        addText(body.x,body.y-30,'油箱正在漏油！拉辣椒屎或引明火即可点燃！','#ffae5c',13);
+      // 剧情车原有的连续砸击门槛。路网车辆仍需漏油和火源。
+      if(body._storyCar){
+        const need=rat.hero==='capybara'?3:5;
+        WRECK3.scatter(p,body.bashHits>=need-1?'fire':'glass',7,.92);
+        if(body.bashHits>=need){
+          body.ratCrash||=fromRat;
+          const root=Evidence.active||Evidence.of(body)||Evidence.begin('impact','砸车引燃',body,p);
+          Evidence.attach(body,root);
+          Evidence.within(root,igniteCar,body,'impact');
+        }else addText(body.x,body.y-30,'再撞 '+(need-body.bashHits)+' 次引燃','#ffbe76',13);
       }else{
-        addText(body.x,body.y-30,'纯撞击引不燃！钻车底咬破油箱再拉辣椒屎！','#e0d2bc',13);
+        WRECK3.scatter(p,'glass',6,.88);
+        if(body.fuelLeaking)addText(body.x,body.y-30,'油箱正在漏油！拉辣椒屎或引明火即可点燃！','#ffae5c',13);
+        else addText(body.x,body.y-30,'纯撞击引不燃！钻车底咬破油箱再拉辣椒屎！','#e0d2bc',13);
       }
       return true;
     }
-    const spd=car.speed||0;
-    bind(car,body);
+    const spd=body.speed/TILE;
     body.ratCrash=!!(fromRat||body.ratCrash);
-    const root=Evidence.active||Evidence.begin('impact','冲撞车辆',body,{x:car.x,z:car.z});
+    const root=Evidence.active||Evidence.begin('impact','冲撞车辆',body,p);
     Evidence.attach(body,root);
     sfx.horn();
-    addNoise(14,body.x,body.y);
-    G.shake=Math.max(G.shake,.38);G.shakeT=.1;
-    if(car.type==='fuelTruck'){
-      TideFire.spillFuel(car.x,car.y,car.z,'street',1.65,fromRat);
+    if(car){
+      addNoise(14,body.x,body.y);
+      G.shake=Math.max(G.shake,.38);G.shakeT=.1;
+      if(car.type==='fuelTruck')TideFire.spillFuel(p.x,p.base,p.z,'street',1.65,fromRat);
     }
-    // 极低速车惊吓急刹，常规行驶车被撞立刻急打方向失控打滑
-    if(spd<(car.type==='ambulance'||car.type==='fireTruck'?2.0:2.8)){
-      car.speed=Math.max(0,spd*.22);
-      car.grace=Math.max(car.grace||0,.4);
-      body.brakeCool=G.t+.6;
+    const brakeBelow=body._storyCar?4.8:body.kind==='ambulance'||body.kind==='fireTruck'?2:2.8;
+    p.y=p.base+.36;
+    if(spd<brakeBelow){
+      body.speed=Math.max(0,body.speed*.22);
+      if(car){
+        car.speed=body.speed/TILE;
+        car.grace=Math.max(car.grace||0,.4);
+        body.brakeCool=G.t+.6;
+        WRECK3.scatter(p,'glass',5,.72);
+      }
       addText(body.x,body.y-34,'叭！急刹！','#ffe0a0',14);
-      WRECK3.scatter({x:car.x,z:car.z,base:car.y,y:car.y+.36,scope:'street'},'glass',5,.72);
       return true;
     }
-    // 中高速车急打方向打滑，车速越快越容易失控撞墙、撞车甚至冲下高架
     speedSkid(body,spd,clamp(.82+(spd-4.8)*.15,.85,CFG.car.slipTime),.55,1.02,.35);
-    if(car.highway && spd>=8.2 && CITYIMPACT.skid(car,mesh,body))return true;
+    if(car?.highway&&spd>=8.2&&CITYIMPACT.skid(car,mesh,body))return true;
     sfx.carSkid();
     addText(body.x,body.y-42,'急刹打滑！','#ffd67a',16);
-    WRECK3.scatter({x:car.x,z:car.z,base:car.y,y:car.y+.36,scope:'street'},'stone',7,.82);
+    if(car)WRECK3.scatter(p,'stone',7,.82);
     return true;
   }
   function skidTraffic(car,mesh,fromRat,label='水滑打滑！'){
@@ -107,39 +121,9 @@ const TrafficContact=(()=>{
     if(!mesh || !G3.started || G3.paused || !G.running || G.over || G.floor!==0 || G.inBuilding || BAYRAIL.active()) return false;
     if(car.effect && car.effect.generation!==generation) car.effect=null;
     let body=car.effect;
-    if(body && body.fireHeat>0 && !(body.burning>0)){
-      body.fireHeat=Math.max(0,body.fireHeat-dt*.45);
-    }
-    const BRAKE_SLIP_SPEED=3.2;
-    if(body && body.brakeCut && !body.brakeFailed && !body.crashed && !(body.slipT>0)){
-      if((car.speed||0)>=BRAKE_SLIP_SPEED){
-        if(triggerBrakeFailureSkid(car,mesh,body)) return true;
-      }
-    }
+    if(body&&updateVehicleDamage(body,dt,car,mesh))return true;
     if(body && body.crashed){
-      body.crashT+=dt;
-      if(!body.exploded && body.burning>0){
-        const wet=surfaceWetness(body.x,body.y,body.deckY);
-        if(body.rainProof===undefined)body.rainProof=Math.random()<.62;
-        if(wet>.55 && !body.rainProof){
-          body.douseT=(body.douseT||0)+dt*wet*.72;
-          body.burning-=dt*.55;
-          if(body.douseT>=2.2)extinguishCar(body);
-          else if(body.burning<=0){
-            explodeCar(body);
-          }
-        }else{
-          body.douseT=Math.max(0,(body.douseT||0)-dt*.4);
-          body.burning-=dt;
-          if(body.burning<1.1 && !body.warned){
-            body.warned=true;
-            WRECK3.scatter({x:car.x,z:car.z,base:car.y,y:car.y+.52,scope:'street'},'fire',12,1.2);
-          }
-          if(body.burning<=0){
-            explodeCar(body);
-          }
-        }
-      }
+      tickCrashedCar(body,dt);
       if(body.towed){
         car.active=false;car.effect=null;
       }
@@ -264,9 +248,8 @@ const TrafficContact=(()=>{
           if(!hit(u,8)) continue;
           if(!skidding && !onRoad(u.x,u.y)) continue;
           if(skidding){
-            u.slipT=Math.max(u.slipT||0,2.4); u.state='slip';
-            const sx=Math.cos(yawNow),sz=-Math.sin(yawNow);
-            u.vx=sx*120; u.vy=sz*120;
+            beginHumanSlip(u,Math.max(u.slipT||0,2.4),Math.cos(yawNow)*120,-Math.sin(yawNow)*120);
+            if(body.ratCrash||playerSkid(body))u.ratIncidentUntil=G.t+u.slipT;
             sfx.carHit();
           }else{
             car.speed=Math.min(car.speed,.4);
@@ -376,20 +359,27 @@ const TrafficContact=(()=>{
     return false;
   }
 
-  function triggerBrakeFailureSkid(car,mesh,body){
+  function updateVehicleDamage(body,dt,car,mesh){
+    if(body.fireHeat>0&&!(body.burning>0))body.fireHeat=Math.max(0,body.fireHeat-dt*.45);
+    if(body.crashed||!body.brakeCut||body.brakeFailed||body.slipT>0)return false;
+    if((car?car.speed:body.speed/TILE)<3.2)return false;
+    return triggerBrakeFailureSkid(body,car,mesh);
+  }
+
+  function triggerBrakeFailureSkid(body,car,mesh){
     body.brakeFailed=true;
-    const spd=car.speed||0;
+    const spd=car?car.speed:body.speed/TILE;
     speedSkid(body,spd,clamp(.95+(spd-3.2)*.12,1,CFG.car.slipTime),.5,.95,.5);
     if(!body.brakeSlipBooked){
       body.brakeSlipBooked=true;
-      const root=Evidence.of(body)||Evidence.active||Evidence.begin('impact','车底咬断刹车线',body,{x:car.x,z:car.z});
+      const root=Evidence.of(body)||Evidence.active||Evidence.begin('impact','车底咬断刹车线',body,{x:body.x/TILE,z:body.y/TILE});
       Evidence.attach(body,root);
       Evidence.within(root,()=>bookIncident('carSlips',null,{asset:body}));
     }
-    if(car.highway && spd>=8.2 && mesh && CITYIMPACT.skid(car,mesh,body))return true;
+    if(car?.highway && spd>=8.2 && CITYIMPACT.skid(car,mesh,body))return true;
     sfx.horn();
     sfx.carSkid();
-    if(Math.hypot(car.x-rat.x/TILE,car.z-rat.y/TILE)<36){
+    if(Math.hypot(body.x-rat.x,body.y-rat.y)<36*TILE){
       addText(body.x,body.y-40,'刹车失灵！打滑失控！','#ffae5c',17);
     }
     return true;
@@ -471,6 +461,6 @@ const TrafficContact=(()=>{
   }
 
   const actions=vehicleSabotage(vehicleBody,bind,triggerBrakeFailureSkid);
-  return {reset:()=>generation++,relocate,traffic,crashTraffic,nudgeTraffic,skidTraffic,vehicleBody,
+  return {reset:()=>generation++,relocate,traffic,updateVehicleDamage,crashTraffic,nudgeTraffic,nudgeBody,skidTraffic,vehicleBody,
     ...RidingSurface,...actions,launchCapybaraFromCar,nudgeRatFromSlowCar};
 })();

@@ -7,11 +7,9 @@ const EncounterFleet=(()=>{
       w:profile.len*TILE,h:profile.wid*TILE,kind:profile.kind,
       crashed:true,burning:0,exploded:false,tow:null,towed:false,ratCrash:true,convoy
     };
-    w.rest={x:v.x/TILE,z:v.y/TILE,yaw};
-    w.surface=VehicleRoad.surface({...w.rest,base:v.baseY});
-    RecoveryLoad.frame(w,profile,ImpactModels.hull(v.mesh),roll);
+    Response3.frame(w,v.mesh,profile,roll);
     place(v);
-    Response3.crash(w,v.mesh);
+    Response3.crash(w);
   }
   function place(v){
     const w=v.towWreck;

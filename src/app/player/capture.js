@@ -101,25 +101,23 @@ const Capture=(()=>{
     if (s.by === 'cat' && ref){
       ref.stun = Math.max(ref.stun??0, 2.2);
       ref.state = 'patrol'; ref.path = []; ref.pathT = 0; ref.alert = 0;
-    } else if ((s.by === 'owner' || s.by==='airportStaff') && ref){
-      ref.state = 'slip'; ref.t = 0;
-      ref.slipT = 1.9;
-      ref.torch = 0.2;
-      ref.path = [];
-      if(s.by==='airportStaff')G.npcSlips++;else G.ownerSlips++;
     } else if (ref){
-      ref.attack = null;
-      ref.state = 'slip';
-      ref.slipT = 2; ref.cooldown = 2.6;
-    }
-    if(ref && ref.state==='slip' && s.by!=='dog' && !ref.altitude){
-      const a=Math.atan2(ref.y-rat.y,ref.x-rat.x);
-      ref.slipVx=Math.cos(a)*300;
-      ref.slipVy=Math.sin(a)*300;
-      ref.ratIncidentUntil=G.t+ref.slipT;
-      Evidence.attach(ref,pile);
-      Mischief.beginSlide(ref,pile);
-      Comedy.slip(ref,pile);
+      const staff=s.by==='owner'||s.by==='airportStaff';
+      const slide=s.by!=='dog'&&!ref.altitude;
+      const a=Math.atan2(ref.y-rat.y,ref.x-rat.x),speed=slide?300:0;
+      beginHumanSlip(ref,staff?1.9:2,Math.cos(a)*speed,Math.sin(a)*speed);
+      if(staff){
+        ref.torch=.2;ref.path=[];
+        if(s.by==='airportStaff')G.npcSlips++;else G.ownerSlips++;
+      }else{
+        ref.attack=null;ref.cooldown=2.6;
+      }
+      if(slide){
+        ref.ratIncidentUntil=G.t+ref.slipT;
+        Evidence.attach(ref,pile);
+        Mischief.beginSlide(ref,pile);
+        Comedy.slip(ref,pile);
+      }
     }
 
     rat.slipT = 0;

@@ -160,7 +160,7 @@ function createChapter78PortCape(services){
     for(const g of roomStage.guards){
       if(!g||g.dead)continue;
       if(g.eventNpc)g.eventNpc.ai='native';
-      g.state='slip';g.slipT=2.8;
+      beginHumanSlip(g,2.8);
       g.bubble={txt:msg,life:3.8,max:3.8};
     }
   }
@@ -192,7 +192,7 @@ function createChapter78PortCape(services){
     }
     for(const a of roomStage.actors){
       if(!a||a.dead||roomStage.guards.includes(a))continue;
-      a.state='slip';a.slipT=2.2;
+      beginHumanSlip(a,2.2);
       a.bubble={txt:key==='crab'?'帝王蟹全跑啦！！':'SHITTY MOUSE 连东埠港也拿下了！！',life:3.6,max:3.6};
     }
     if(ch7Count()>=2&&activeStage<2){
@@ -229,7 +229,7 @@ function createChapter78PortCape(services){
       }
       for(const a of roomStage.actors){
         if(!a||a.dead)continue;
-        a.state='slip';a.slipT=2.4;
+        beginHumanSlip(a,2.4);
         a.bubble={txt:a.name==='潮湾保险副总'?'忍无可忍！我自费雇退役防暴坦克去白帆岛清场！！':'直播全拍下来了！保险副总把火锅扣局长头上了！！',life:4.6,max:4.6};
       }
       UI3.toast('直播互殴引爆全城！'+StoryRoutes.trips.sail.text+'！','good',5.0);

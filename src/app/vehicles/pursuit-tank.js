@@ -218,8 +218,8 @@ const PursuitTank=(()=>{
       if(d>215)continue;
       const a=Math.atan2(v.y-py,v.x-px);
       stop(v);
-      v.state='slip';v.slipT=2.5;v.attack=null;v.cooldown=3.0;
-      v.slipVx=Math.cos(a)*290;v.slipVy=Math.sin(a)*290;
+      beginHumanSlip(v,2.5,Math.cos(a)*290,Math.sin(a)*290);
+      v.attack=null;v.cooldown=3.0;
       v.ratIncidentUntil=G.t+v.slipT;
       if(dist(v.x,v.y,rat.x,rat.y)<24*TILE)popText(v.x,v.y-28,'友军误伤！','#ffe08a',17);
     }

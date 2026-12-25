@@ -109,6 +109,54 @@
   assert.ok(!cbd.offer()&&!cbd.activeMarker()&&!cbd.indoorState);
   reset();
 
+  // 一次真实的茶铺空投带出巡游车。旧陷阱不能替玩家完成车辆伏击。
+  const arcade=Chapter2Arcade;
+  function launchTour(){
+    TideStory.state.chapter=2;
+    arcade.startFromEastPlaza(null);
+    const drop={fromRat:true,floor:0,fresh:1};
+    G.poops.push({...drop,x:148*TILE,y:21.5*TILE},
+      {...drop,airdrop:true,x:arcade.TEA.x*TILE,y:arcade.TEA.z*TILE});
+    arcade.update(.016);
+    assert.equal(arcade.stage,3);
+    return arcade.van;
+  }
+  const van=launchTour();
+  const speaker=G.npcs.find(n=>n.eventNpc?.owner===van);
+  assert.ok(speaker&&G.cars.includes(van));
+  const following={x:van.x/TILE-6,z:van.y/TILE,y:van.deckY,yaw:van.yaw,length3:4,width3:1.7};
+  const road=intersections(null,{lanes:LaneGraph,state:G});
+  assert.ok(road.vehicleGap(following)<2,'路网车辆按宣传车车尾保留车距');
+  const roof=TrafficContact.carSupportAt(van.x/TILE,van.y/TILE,van.deckY,2.5,-1);
+  assert.equal(roof.car,van);
+  const {lx,lz}=RigidSupport.local(VehicleSupport.story(van),speaker.x/TILE,speaker.deckY,speaker.y/TILE);
+  assert.ok(Math.abs(lx)<.001&&Math.abs(lz+1.14)<.001,'广播员保持在移动中的货斗上');
+  rat.x=van.x;rat.y=van.y+1.5*TILE;
+  const initial=G.pursuit.ledger.satire.amount;
+  const sabotage=arcade.offer();
+  assert.ok(arcade.use(sabotage)&&!arcade.use(sabotage));
+  for(let i=0;i<25;i++)arcade.update(.05);
+  assert.ok(arcade.stage===4&&van.responding&&van.rest.roll>1&&speaker.deckY==null);
+  assert.equal(G.pursuit.ledger.satire.amount-initial,11800);
+  const box=CONTACT3.vehicles.wreckBox([],0,van);
+  const stand=TrafficContact.carSupportAt(box.x,box.z,van.deckY,4,-1);
+  assert.ok(stand.car===van&&Math.abs(stand.absTop-ContactMath.upperSide(box,box.x,box.z))<.001);
+  reset();
+
+  const hit=launchTour();
+  const before=G.pursuit.ledger.satire.amount,x0=hit.x;
+  CX.blast(hit.x-TILE,hit.y,0,{R:2*TILE,power:1,base:hit.deckY,source:{ratCrash:true}});
+  assert.ok(hit.launched&&hit.crashed&&hit.burning>0);
+  for(let i=0;i<40;i++){
+    landVehicles(.05,crashCar);
+    arcade.update(.05);
+  }
+  assert.ok(arcade.stage===4&&hit.x>x0&&hit.exploded&&hit.responding);
+  assert.ok(Math.abs(hit.rest.x-hit.x/TILE)<.001,'残骸停在实际落点，巡游脚本不再写回');
+  assert.equal(G.pursuit.ledger.satire.amount,before,'车辆事故不重复结算剧情伏击');
+  reset();
+  assert.ok(!G.cars.length&&!arcade.van&&!G.npcs.includes(speaker));
+
   const screen=StoryRoutes.starlight;
   assert.ok(CITYGAME.enterBuilding(screen.id,1));advance();
   const canvas=CITYGAME.current().plan.objs.find(o=>o.kind==='cinemaScreen');

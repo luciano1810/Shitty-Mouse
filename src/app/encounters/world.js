@@ -142,6 +142,7 @@ const WorldEncounters=Encounters.register({
   function tickOne(ev,dt){
     if(!ev.crashed&&!ev.bots)StreetModels.detail(ev.mesh,gap(ev,rat)/T);
     programs[ev.id].tick(ev,dt);
+    if(ev.kind==='roving'&&!ev.disrupted)EventNPCs.syncVehicle(ev);
     if(!ev.disrupted&&rat.dashT>0&&allowed()&&gap(rat,ev)<2.1*T){
       disrupt(ev,'dash');
     }

@@ -1,5 +1,5 @@
 function carYaw(o){
-  return (o.turnYaw ?? (Math.PI/2-(o.dir||0)*Math.PI/2))+(o.slipT>0?Math.sin((o.slipSpin||0)*1.6)*.28:0);
+  return (o.turnYaw ?? o.yaw ?? (Math.PI/2-(o.dir||0)*Math.PI/2))+(o.slipT>0?Math.sin((o.slipSpin||0)*1.6)*.28:0);
 }
 
 // 车身、底盘、轮胎和上一帧轨迹。传入像素比例、本局时钟和玩家体型，不持有模型。

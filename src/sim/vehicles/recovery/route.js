@@ -47,7 +47,7 @@ function recoveryRoute(jobs,world,events){
     });
     if(trafficHit)return trafficHit;
     for(const car of G.cars){
-      if(car.dead||Math.abs((car.deckY||0)-j.base)>=1.15||j.cars.includes(car))continue;
+      if(car.dead||car.tow||car.towed||Math.abs((car.deckY||0)-j.base)>=1.15||j.cars.includes(car))continue;
       const x=car.x/TILE,z=car.y/TILE;
       if(meets(x,z,car.w/TILE,car.h/TILE,carYaw(car)))return {...hit('car',x,z),legacy:car};
     }

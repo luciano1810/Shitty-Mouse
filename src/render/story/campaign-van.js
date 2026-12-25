@@ -102,16 +102,16 @@ const CampaignVan = (() => {
     body.add(vanWaveRing);
     return {vanStrobe,vanWaveRing};
   }
-  function build(car,ground){
+  function build(car){
     const root=new THREE.Group();
     root.name='story:ch2_propaganda_van';
-    const body=new THREE.Group();
     const base=RoadModels.vehicleMesh(car.kind,car.color,{len:car.w/TILE,wid:car.h/TILE});
-    body.add(base);
+    root.add(base);
     const {mount,wheelMesh,wheel,roof}=base.userData;
-    const {vanStrobe,vanWaveRing}=fitBroadcastKit(body,roof||1.55);
-    root.add(body);
-    root.position.set(car.x/TILE,ground,car.y/TILE);
+    const {vanStrobe,vanWaveRing}=fitBroadcastKit(root,roof);
+    vanWaveRing.userData.effect=true;
+    root.position.set(car.x/TILE,car.deckY,car.y/TILE);
+    root.rotation.y=car.yaw;
     R3.add(root);
     function drive(now,roll,steer){
       if(wheelMesh)RoadModels.writeWheels(wheelMesh,wheel,roll,steer);
@@ -121,17 +121,11 @@ const CampaignVan = (() => {
       vanWaveRing.scale.setScalar(.8+u*4.2);
       vanWaveRing.material.opacity=(1-u)*.65;
     }
-    function skid(u){
+    function wreck(now){
       vanWaveRing.visible=false;
-      body.rotation.z=u*1.28;
-      body.position.y=Math.sin(u*PI)*.45+u*.22;
+      vanStrobe.visible=Math.sin(now*3)>.5;
     }
-    function wreck(now){vanStrobe.visible=Math.sin(now*3)>.5;}
-    function place(y){
-      root.position.set(car.x/TILE,y,car.y/TILE);
-      root.rotation.y=car.turnYaw;
-    }
-    return {root,mount,wheel,drive,skid,wreck,place};
+    return {root,mount,wheel,drive,wreck};
   }
 
   return {build};

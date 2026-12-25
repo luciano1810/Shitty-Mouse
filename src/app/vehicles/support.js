@@ -27,16 +27,23 @@ const RidingSurface=(()=>{
       visit('wreck',w,w.rest,w,w.kind,1,w);
     }
   }
+  const wreckProbe=[];
   function carSupportAt(wx,wz,baseY,curJumpY=0,jumpVy=0,currentRide=null){
     if(!street())return null;
     let best=null;
     function consider(source,car,p,mesh,kind,scale,body){
       const riding=currentRide===car||body&&(currentRide===body||currentRide?.effect===body);
       const exploded=!!body?.exploded;
-      if(!riding&&(curJumpY<=.06&&jumpVy<=0||Math.abs(RigidSupport.top(p,wx,wz,0)-baseY)>1.35))return;
+      const wreck=body?.chassis||body?.tow;
+      if(!riding&&(curJumpY<=.06&&jumpVy<=0||!wreck&&Math.abs(RigidSupport.top(p,wx,wz,0)-baseY)>1.35))return;
       let q;
-      if(body?.chassis||body?.tow){
-        const y=RigidSupport.top(p,wx,wz,VehicleSupport.wreckRoof(body));
+      if(wreck){
+        // 侧翻的车身可能先接触侧板。只接受碰撞体真实截面上的落脚点。
+        const b=CONTACT3.vehicles.wreckBox(wreckProbe,0,body);
+        const dy=b.low-b.high;
+        const t=ContactMath.ray(b,wx,b.high,wz,0,dy,0,0);
+        if(t===Infinity||b.high<baseY-.1)return;
+        const y=b.high+dy*t;
         q={...RigidSupport.local(p,wx,y,wz),y};
       }else q=CONTACT3.roofPoint(p,wx,wz,kind,mesh,scale,exploded);
       const pad=riding?.14:.08;
@@ -52,11 +59,11 @@ const RidingSurface=(()=>{
     return best;
   }
   // 在实际承运者更新姿态后调用，接力拖运时不重算落脚点。
-  function carryRider(roadTraffic){
+  function carryRider(source){
     const s=rat.ride;
     if(!s)return;
-    const onRoad=s.source==='traffic'&&!s.car.effect?.tow;
-    if(onRoad!==roadTraffic)return;
+    const carrier=(s.car.effect||s.car).tow?'wreck':s.source;
+    if(carrier!==source)return;
     const q=VehicleSupport.mounted(s);
     if(!q||G.over||!street()){
       playerSupport();

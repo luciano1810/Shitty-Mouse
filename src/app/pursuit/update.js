@@ -18,10 +18,10 @@ const PURSUIT=(()=>{
     const angle=Math.hypot(u.vx,u.vy)>30?Math.atan2(u.vy,u.vx):u.ang||0;
     Antics.humanSlip(u,poo);
     stop(u);
-    u.state='slip'; u.slipT=POO[poo.type]?.sticky?2.75:2; u.attack=null; u.cooldown=2.6;
-    if(poo.fromRat&&u.role!=='dog'){
-      const speed=260+(poo.runny||0)*140;
-      u.slipVx=Math.cos(angle)*speed;u.slipVy=Math.sin(angle)*speed;
+    const speed=poo.fromRat&&u.role!=='dog'?260+(poo.runny||0)*140:0;
+    beginHumanSlip(u,POO[poo.type]?.sticky?2.75:2,Math.cos(angle)*speed,Math.sin(angle)*speed);
+    u.attack=null;u.cooldown=2.6;
+    if(speed){
       u.ratIncidentUntil=G.t+u.slipT;
       Mischief.beginSlide(u,poo);
     }
@@ -43,9 +43,8 @@ const PURSUIT=(()=>{
   function checkSlip(u,dt){
     if (u.slipT>0){
       if(u.ratIncidentUntil>G.t&&Math.hypot(u.slipVx,u.slipVy)>1){
-        const px=u.x,py=u.y,drag=Math.pow(.03,dt);
-        u.slipVx*=drag;u.slipVy*=drag;
-        u.x+=u.slipVx*dt;u.y+=u.slipVy*dt;
+        const px=u.x,py=u.y;
+        slideImpulse(u,dt,.03);
         resolveTile(u,12,px,py);
         Mischief.slideHuman(u,px,py);
       }

@@ -375,10 +375,7 @@ function createOpeningScene(services){
       npcMakeCrowd(bx,bz-0.5*T,12*T,'booth',0.85);
     }
     if(promoter&&!promoter.dead){
-      promoter.state='slip';
-      promoter.slipT=1.05;
-      promoter.slipVx=85;  // 顺着人行道往东滑倒（绝不滑进北侧机动车道被车撞飞），起身立刻向东狂奔！
-      promoter.slipVy=0;
+      beginHumanSlip(promoter,1.05,85,0); // 顺着人行道向东滑倒。
       promoter.bubble={txt:'我的零鼠患立牌！！快往东边老城广场找查勘组长救命！！',life:3.8,max:3.8};
       startPromoterFlee();
     }
@@ -422,9 +419,7 @@ function createOpeningScene(services){
     }
     npcMakeCrowd(px,pz,14*T,'plaza',0.85);
     if(adjuster&&!adjuster.dead){
-      adjuster.state='slip';
-      adjuster.slipT=1.05;
-      adjuster.slipVx=0;adjuster.slipVy=-55; // 顺势朝北侧主干道摔去，起身立刻沿大路向东狂奔，全程在玩家视野内
+      beginHumanSlip(adjuster,1.05,0,-55); // 朝北侧主干道摔去。
       adjuster.bubble={txt:'我的拒赔档案全飞了！！快往北上大路逃进东边骑楼找外派公关！！',life:4.2,max:4.2};
     }
     for(const n of plazaCrowd){

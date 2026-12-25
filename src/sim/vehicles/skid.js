@@ -39,10 +39,10 @@ function rollVehicleSkid(c,p,vehicle){
 }
 
 function steerSkid(c,duration,minAngle,maxAngle){
-  const [dx,dy]=DIRV[c.dir];
+  const angle=c.ang??Math.atan2(DIRV[c.dir][1],DIRV[c.dir][0]);
   c.turn=Math.random()<.5?-1:1;
   c.slipT=duration;
-  c.slipA=Math.atan2(dy,dx)+c.turn*rnd(minAngle,maxAngle);
+  c.slipA=angle+c.turn*rnd(minAngle,maxAngle);
 }
 function speedSkid(c,speed,duration,minAngle,maxAngle,liability){
   steerSkid(c,duration,minAngle,maxAngle);

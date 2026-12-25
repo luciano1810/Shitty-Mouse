@@ -80,9 +80,7 @@ function rovingTraffic(api){
             }
             ev._turnGoal=pickYaw;
           }
-          let diff=ev._turnGoal-ev.yaw;
-          while(diff>P)diff-=2*P;
-          while(diff<-P)diff+=2*P;
+          const diff=CityMath.angleDiff(ev.yaw,ev._turnGoal);
           const stepYaw=Math.max(-3.0*dt,Math.min(3.0*dt,diff));
           ev.yaw+=stepYaw;
           if(Math.abs(diff)<.08)ev._turnGoal=null;

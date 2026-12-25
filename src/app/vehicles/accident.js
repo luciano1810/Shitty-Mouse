@@ -18,6 +18,26 @@ function igniteCar(c, cause, delay){
   return true;
 }
 
+function tickCrashedCar(body,dt){
+  body.crashT+=dt;
+  if(body.exploded||!(body.burning>0))return;
+  const wet=surfaceWetness(body.x,body.y,body.deckY);
+  if(body.rainProof===undefined)body.rainProof=Math.random()<.62;
+  if(wet>.55&&!body.rainProof){
+    body.douseT=(body.douseT||0)+dt*wet*.72;
+    body.burning-=dt*.55;
+    if(body.douseT>=2.2)return extinguishCar(body);
+  }else{
+    body.douseT=Math.max(0,(body.douseT||0)-dt*.4);
+    body.burning-=dt;
+    if(body.burning<1.1&&!body.warned){
+      body.warned=true;
+      WRECK3.scatter({x:body.x/TILE,z:body.y/TILE,base:body.deckY,y:body.deckY+.52,scope:'street'},'fire',12,1.2);
+    }
+  }
+  if(body.burning<=0)explodeCar(body);
+}
+
 function extinguishCar(c){
   if (!c || c.exploded || !(c.burning > 0)) return false;
   c.burning = 0;
@@ -113,6 +133,8 @@ function explodeImpact(c){
   if(c.exploded)return;
   c.exploded = true;
   c.burning = 0;
+  // 爆炸后由同一副残骸车架计算弹跳、落地和装载。
+  c.launched=null;
   WRECK3.trafficWreck(c);
   Response3.crash(c);
 
@@ -140,7 +162,6 @@ function explodeImpact(c){
   addNoise(70, c.x, c.y);
 
   const p=CITYDAMAGE.trafficFx(c,true,true,roll.r*.94);
-  if(!(c.deckY>.55))c.launched={auto:false,vx:0,vy:0,vz:6.8,z:.1,spin:rnd(-4,4),rot:0,t:0};
   CITYDAMAGE.detonate(p,roll.r,roll.power,c);
   if(!G.floor && !G.inBuilding && !(c.deckY>.55)){
     for(const n of G.npcs){

@@ -193,16 +193,17 @@ function pedestrianMotion(query){
       return Math.abs(a*ux+b*uy)<w*.5+17+v*.32 && Math.abs(a*uy-b*ux)<h*.5+21;
     }
     for(const c of G.cars){
-      const [ux,uy]=c.turnYaw==null?DIRV[c.dir]:[Math.sin(c.turnYaw),Math.cos(c.turnYaw)];
+      if(c.tow||c.towed||Math.abs((c.deckY||0)+(c.launched?.z||0)-height)>1.25)continue;
+      const yaw=carYaw(c),ux=Math.sin(yaw),uy=Math.cos(yaw);
       if(conflict(c.x,c.y,ux,uy,c.crashed?0:c.speed,c.w,c.h))return true;
     }
     const searchRad=Math.hypot(tx-x,ty-y)/TILE+Math.max(22,duration*13);
     return !!query.crossingBusy(conflict, x/TILE, y/TILE, searchRad, height);
   }
   function npcCrossDanger(n){
-    for(const c of G.cars||[]){
+    for(const c of G.cars){
       if(c.crashed || !(c.speed>95))continue;
-      const [ux,uy]=c.turnYaw==null?DIRV[c.dir]:[Math.sin(c.turnYaw),Math.cos(c.turnYaw)];
+      const yaw=carYaw(c),ux=Math.sin(yaw),uy=Math.cos(yaw);
       const rx=n.x-c.x,ry=n.y-c.y,along=rx*ux+ry*uy,lat=Math.abs(rx*uy-ry*ux);
       if((c.skid>0 || c.speed>130) && along>-20 && along<Math.max(150,c.speed*1.35) && lat<(c.h||24)*.6+44)return true;
     }

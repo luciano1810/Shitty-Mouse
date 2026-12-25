@@ -197,13 +197,21 @@ const Response3=(()=>{
       WRECK3.scatter({x:wp.x,z:wp.z,base:j.base,y:j.base+.45,scope:'street'},sk.chili?'fire':'dust',14,1.35);
     });
   }
-  function crash(car,model){
-    if(model)RecoveryView.bind(car,model);
-    service.crash(car);
+  // 有独立模型的车辆仍使用原来的外壳和轮子，姿态交给清障车架。
+  function frame(car,model,profile,roll){
+    const {x,y,yaw,deckY}=car;
+    car.rest={x:x/TILE,z:y/TILE,yaw};
+    car.surface=VehicleRoad.surface({...car.rest,base:deckY});
+    RecoveryLoad.frame(car,profile,ImpactModels.hull(model),roll);
+    RecoveryView.bind(car,model);
+  }
+  function crash(car){
+    // 在空中登记会把拖车派到起飞点。落地或爆炸时再按最终车架位置派车。
+    if(!car.launched)service.crash(car);
   }
   function update(dt){
     service.update(dt);
-    TrafficContact.carryRider(false);
+    TrafficContact.carryRider('wreck');
   }
-  return {...service,crash,fixture,obstruction,update};
+  return {...service,crash,frame,fixture,obstruction,update};
 })();

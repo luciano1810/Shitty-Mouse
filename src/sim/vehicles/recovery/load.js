@@ -96,7 +96,8 @@ const RecoveryLoad=(()=>{
     const {x,z,yaw}=p,base=surface(x,z);
     if(car.z==null){
       car.x=x*TILE;car.y=z*TILE;car.deckY=base;
-      car.skid=0;car.yaw=car.turnYaw=yaw;
+      car.skid=0;car.yaw=yaw;
+      if(car.turnYaw!=null)car.turnYaw=yaw;
     }else{
       car.x=x;car.z=z;car.y=car.base=base;car.yaw=yaw;
     }

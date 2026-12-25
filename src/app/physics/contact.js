@@ -8,7 +8,7 @@ const CONTACT3 = (function(){
   const measurements=vehicleContacts(unit,()=>G.t,()=>rat,()=>HERO3.active.body);
   const {CAR_SAFE_SPEED,carUnderClearance,carBeltHeight,carSurfaceHeight,roofPoint,
     carWheelSpec,carHit,remember,carActor,carWheelHit}=measurements;
-  const vehicles=roadBodies(unit,measurements,terrain,()=>rat);
+  const vehicles=roadBodies(unit,measurements,()=>rat);
   const {min,max,abs}=Math;
   const grid=collisionGrid(active,updateHinge);
   const ruins=ruinContacts(grid);

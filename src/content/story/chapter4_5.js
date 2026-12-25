@@ -93,7 +93,7 @@ function createChapter45MirrorMetro(services){
     C3.kick(0.24,0.18);
     if(roomStage.owner)EventNPCs.disrupt(roomStage.owner,via);
     for(const n of roomStage.actors){if(n&&!n.dead){n.seatMix=0;n.cameraman=true;n.flash=1;}}
-    for(const gd of roomStage.guards){if(gd&&!gd.dead){if(gd.eventNpc)gd.eventNpc.ai='native';gd.state='slip';gd.slipT=2.0;}}
+    for(const gd of roomStage.guards){if(gd&&!gd.dead){if(gd.eventNpc)gd.eventNpc.ai='native';beginHumanSlip(gd,2.0);}}
 
     if(sk==='museum'&&!cleared.museum){
       cleared.museum=true;

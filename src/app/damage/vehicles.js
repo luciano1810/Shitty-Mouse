@@ -107,41 +107,7 @@ function vehicleDamage(chains){
     if(cars!=='traffic')for(const c of G.cars){
       if(c===source || c.dead || c.towed || c.tow || c.exploded || Math.abs((c.deckY||0)-y)>1.07)continue;
       if(!carOverPoint(c,p.x*TILE,p.z*TILE,r*TILE))continue;
-      if(single){
-        if(c.crashed){
-          const cp={x:c.x/TILE,z:c.y/TILE,base:c.deckY||0,y:(c.deckY||0)+.45,scope:'street'};
-          sfx.hitBreak();
-          if(c.burning>0){
-            c.burning=Math.max(.35,c.burning-.45);
-            WRECK3.scatter(cp,'fire',8,1.0);
-            addText(c.x,c.y-32,'火势加大！','#ff8a42',13);
-            return 1;
-          }
-          const need=rat.hero==='capybara'?3:5;
-          c.bashHits=(c.bashHits||0)+1;
-          WRECK3.scatter(cp,c.bashHits>=need-1?'fire':'glass',7,.92);
-          if(c.bashHits>=need){
-            c.ratCrash=!!(c.ratCrash||fromRat);
-            const root=Evidence.active||Evidence.of(c)||Evidence.begin('impact','砸车引燃',c,{x:cp.x,z:cp.z});
-            Evidence.attach(c,root);
-            Evidence.within(root,igniteCar,c,'impact');
-          }else{
-            addText(c.x,c.y-30,'再撞 '+(need-c.bashHits)+' 次引燃','#ffbe76',13);
-          }
-          return 1;
-        }
-        c.ratCrash=!!(c.ratCrash||fromRat);
-        if(c.speed<4.8*TILE){
-          c.speed*=.22;sfx.horn();addText(c.x,c.y-34,'叭！急刹！','#ffe0a0',14);
-        }else{
-          const side=Math.random()<.5?-1:1;
-          c.slipT=clamp(.82+(c.speed/TILE-4.8)*.15,.85,CFG.car.slipTime);
-          c.slipA=Math.atan2(DIRV[c.dir][1],DIRV[c.dir][0])+side*rnd(.55,1.02);
-          c.ratIncidentUntil=G.t+c.slipT+.35;
-          sfx.carSkid();addText(c.x,c.y-42,'急刹打滑！','#ffd67a',16);
-        }
-        return 1;
-      }
+      if(single)return Number(TrafficContact.nudgeBody(c,fromRat));
       c.ratCrash=!!(c.ratCrash||fromRat);crashCar(c,'boom');
       n++;
     }

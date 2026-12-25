@@ -226,10 +226,7 @@ function createPressConference(services){
     if(denier&&!denier.dead){
       denier.pressActor=false;
       denier.post=null;
-      denier.state='slip';
-      denier.slipT=3.2;
-      denier.slipVx=75;
-      denier.slipVy=-95;
+      beginHumanSlip(denier,3.2,75,-95);
       denier.bubble={txt:'切画面！！快把直播信号掐了！！',life:4.2,max:4.2};
     }
     const dlg=TideStory.pressDialogues();
@@ -252,7 +249,7 @@ function createPressConference(services){
       if(a.pressRole==='guard'){
         a.pressActor=false;
         if(a.eventNpc)a.eventNpc.ai='native';
-        a.state='slip';a.slipT=2.4;
+        beginHumanSlip(a,2.4);
         a.bubble={txt:'完了！它已经抢到麦宣布名字了！！',life:3.6,max:3.6};
         continue;
       }

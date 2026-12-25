@@ -47,4 +47,5 @@ function updateWorldSystems(dt){
   TideSewer.update(dt);
   TideIndoorSystems.update(dt);
   StoryKit.update(dt);
+  TrafficContact.carryRider('story');
 }

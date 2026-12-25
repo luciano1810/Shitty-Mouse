@@ -83,7 +83,7 @@
       rat.x=q.x*TILE;rat.y=q.z*TILE;rat.jumpY=q.y-playerGround();
       playerSupport(sup);
       c.yaw+=.16;c.z+=.4;c.slope=-.11;c.roll=.073;
-      TrafficContact.carryRider(true);
+      TrafficContact.carryRider('traffic');
       q=roof();
       assert.ok(Math.hypot(rat.x/TILE-q.x,rat.y/TILE-q.z,rat.jumpY+playerGround()-q.y)<1e-5,
         '乘客与车身同帧转弯并跨过坡顶');
@@ -278,7 +278,7 @@
       // 车向前移动 + 转向，玩家应随车一起移动
       const beforeX=rat.x,beforeY=rat.y;
       car.z+=1.2; car.yaw+=0.15;
-      TrafficContact.carryRider(true);
+      TrafficContact.carryRider('traffic');
       assert.ok(rat.y>beforeY+30,hero+' should be carried forward with moving car');
 
       // 在车顶上方 clearance 必须为 Infinity（不能被车底净空误压低）
