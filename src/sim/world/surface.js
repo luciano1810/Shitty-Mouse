@@ -1,3 +1,14 @@
+// 路面细节、天气和选址使用同一套地块字符。水面和坑洞受雨淋，不铺街面杂物。
+// x 既用于旧城露天地面，也用于独立房间的裸地，遮蔽和室内布置各按所在场景判断。
+const SurfaceTiles=(()=>{
+  const footway=new Set(['y','c','a','z','g','o','t']);
+  const street=new Set([...footway,'=']);
+  const outdoor=new Set([...street,'w2','pit']);
+  const exposed=new Set([...outdoor,'x']);
+  const interior=new Set(['.',',','r','*','w','b','c2','k2','b2','h2','x']);
+  return {footway,street,outdoor,exposed,interior};
+})();
+
 // 区域和高度必须同时相同。按火焰、冲击或水面的厚度取容差。
 function sameSurface(point,space,base,range=.86){
   return point.scope===space&&Math.abs(point.base-base)<range;

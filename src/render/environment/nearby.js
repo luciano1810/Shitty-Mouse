@@ -102,27 +102,30 @@ const NEAR3=(()=>{
     m.compose(pos.set(x,y,z),q,scale.set(s,sy,sz));
     a.setMatrixAt(a.count++,m);
   }
-  const outdoor=new Set(['=','y','c','a','z','g','o','t']);
-  const inner=new Set(['.',',','r','*','w','b','c2','k2','b2','h2','x']);
   const home=['crumb','crumb','paper','coin','ant'];
   const street=['leaf','leaf','butt','cap','paper','can','ant'];
-  function refresh(p,floor,indoor,world){
+  function refresh(p,world,slab){
     bits.length=0;drips.length=0;
     const grid=MAP[G.floor]?.grid;
     if(!grid||G.inBuilding?.building?.newBay)return;
     const tx=Math.floor(p.x),tz=Math.floor(p.z),r=[4,6,8,10][Graphics.level];
-    const b=G.inBuilding?.building, density=Graphics.preset.detail;
+    const b=G.inBuilding?.building,base=world.base(),density=Graphics.preset.detail;
+    const outside=!G.inBuilding&&!G.floor;
     for(let j=tz-r;j<=tz+r;j++)for(let i=tx-r;i<=tx+r;i++){
-      if((i-tx)**2+(j-tz)**2>r*r)continue;
+      // 只剔除整格都在淡出圈以外的地块，跨格时不能删掉仍在圈内的物件。
+      if(Math.max(0,Math.abs(i-tx)-1)**2+Math.max(0,Math.abs(j-tz)-1)**2>r*r)continue;
       if(b && (i<=b.x0||j<=b.y0||i>=b.x1||j>=b.y1))continue;
       const tile=grid[j]?.[i];
-      if(!tile || !(indoor?inner:outdoor).has(tile))continue;
+      // 老城的室内和街道在同一网格。光照按镜头渐变，静物只认各自脚下的格子。
+      const indoor=SurfaceTiles.interior.has(tile);
+      if(!indoor&&(!outside||!SurfaceTiles.street.has(tile)))continue;
       // Hand-built surfaces have their own details. No upstairs litter,
       // ants on the remote beach or grass coming through a concrete floor.
       if(!indoor&&(TIDE_SITE.designed(i+.5,j+.5)||TIDE_SITE.airfield(i+.5,j+.5)))continue;
       const h=(a)=>hash(i*19+seed+a,j*47+a*31);
       const x=i+.16+.68*h(7),z=j+.16+.68*h(9);
-      const y=(indoor?floor:world.height(x,z))+.005;
+      if(slab?.gap(x,z))continue;
+      const y=(indoor?base:world.height(x,z))+.005;
       const walls=[grid[j-1]?.[i],grid[j]?.[i+1],grid[j+1]?.[i],grid[j]?.[i-1]];
       const edge=walls.indexOf('#');
       const outer=edge>=0;
@@ -147,10 +150,13 @@ const NEAR3=(()=>{
       if(h(11)>(indoor?.105:.175)*density*(outer?2.35:1))continue;
       const options=indoor?home:street;
       const name=options[Math.min(options.length-1,Math.floor(h(12)*options.length))];
-      bits.push({name,x,y,z,a:h(13)*6.28,s:.72+h(14)*.61});
+      bits.push({name,x,y,z,a:h(13)*6.28,s:.72+h(14)*.61,wind:!indoor&&(name==='leaf'||name==='paper')});
     }
+    // 实例池满时先舍弃远端的点，不能因视野北侧多了一排草而删掉脚边的植被。
+    const distance=b=>(b.x-p.x)**2+(b.z-p.z)**2;
+    bits.sort((a,b)=>distance(a)-distance(b));
   }
-  let random=rng3(15878);
+  const random=rng3(15878);
   function spit(x,y,z,vx,vy,vz,life){
     if(spray.length<124)spray.push({x,y,z,vx,vy,vz,life,max:life});
   }
@@ -201,27 +207,26 @@ const NEAR3=(()=>{
     if(!root)build(scene);
     const pausedTransit=world.inTransit();
     root.visible=!pausedTransit;
-    if(pausedTransit){last='';spray.length=prints.length=0;return;}
+    if(pausedTransit){reset();return;}
     const t=CityTime.elapsed,indoor=near.indoor>.5, floor=G.inBuilding?G.inBuilding.level:G.floor;
     seed=floor*213+35;
-    const dmg=world.damage();
-    const id=[Math.floor(p.x),Math.floor(p.z),Math.round(p.y*20),floor,indoor,G.inBuilding?.id,Graphics.level,dmg].join('/');
+    const slab=world.floor(),dmg=world.damage(p.x,p.z);
+    const id=[Math.floor(p.x),Math.floor(p.z),floor,G.inBuilding?.id,Graphics.level,dmg,G.wallsBroken,slab?.removed].join('/');
     if(last!==id){
       last=id;
-      refresh(p,p.y,indoor,world);
+      refresh(p,world,slab);
     }
     const wind=(G.weather?.windSpeed||0)*.07;
     const windy=wind>1e-4;
     const rebuildStatic=lastStaticKey!==id||Math.abs(p.x-lastPx)>.015||Math.abs(p.z-lastPz)>.015;
     if(rebuildStatic){lastStaticKey=id;lastPx=p.x;lastPz=p.z;}
-    const isDynPool=name=>name==='ant'||name==='print'||name==='spray'||(windy&&(name==='leaf'||(!indoor&&name==='paper')));
+    const isDynPool=name=>name==='ant'||name==='print'||name==='spray'||(windy&&(name==='leaf'||name==='paper'));
     for(const [name,mesh] of kinds){
       if(rebuildStatic||isDynPool(name)){mesh.count=0;mesh._dirtyNow=true;}
       else mesh._dirtyNow=false;
     }
     for(const b of bits){
-      const dyn=b.name==='ant'||(windy&&(b.name==='leaf'||(!indoor&&b.name==='paper')));
-      if(!rebuildStatic&&!dyn)continue;
+      if(!kinds.get(b.name)._dirtyNow)continue;
       const d=Math.hypot(p.x-b.x,p.z-b.z);
       const fade=Math.min(1,Math.max(0,[3.7,5.6,7.6,9.6][Graphics.level]-d));
       if(fade<=0)continue;
@@ -232,7 +237,7 @@ const NEAR3=(()=>{
           const a=f-j*.47;
           instance('ant',b.x+.124*Math.sin(a),b.y,b.z+.124*Math.cos(a),a+PI*.5,s);
         }
-      }else if(b.name==='leaf'||(!indoor&&b.name==='paper')){
+      }else if(b.wind){
         const lift=wind*Math.pow(Math.max(0,Math.sin(t*2.27+b.a)),5);
         instance(b.name,b.x+.13*lift,b.y+.008+.18*lift,b.z+.1*Math.sin(t*3+b.a)*lift,b.a+lift*2,s,.43*lift);
       }else instance(b.name,b.x,b.y,b.z,b.a,s);

@@ -5,7 +5,7 @@ function oldTownScene({kit,fx},partition,building){
   let lastSyncT = -1;
   let lastBlastT = 0;
   const _wc = new THREE.Color();
-  const OUTDOOR = new Set(['=','y','c','a','z','g','o','t','w2','pit','x']);
+  const OUTDOOR=SurfaceTiles.exposed;
 
   const floors=oldTownFloors(partition);
   const walls=oldTownWalls(partition,WALL_H,ATTIC_H);

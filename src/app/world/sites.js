@@ -1,7 +1,6 @@
 // 生成坐标使用原游戏像素，路面和模型查询统一在米制下进行。
 const SpawnSites=(()=>{
   const {bounds,free}=SpawnArea;
-  const ground=new Set(['y','c','a','z','g','o','t']);
   const road=(x,z)=>isRoadCell(Math.floor(x),Math.floor(z))||CR3.carriageAt(x,z);
   const walkable=(x,z,r)=>CONTACT3.ready?!CONTACT3.blocked(x*TILE,z*TILE,r,G.floor,1.65):
     !isBlockedAt(x*TILE,z*TILE,r);
@@ -13,7 +12,7 @@ const SpawnSites=(()=>{
   }
   const street={
     visible:SpawnView.visible,
-    cell:(x,z)=>ground.has(tileFloorKind(x,z))&&!isRoadCell(x,z)&&!disrupted(x,z)&&
+    cell:(x,z)=>SurfaceTiles.footway.has(tileFloorKind(x,z))&&!isRoadCell(x,z)&&!disrupted(x,z)&&
       !newBayRoads.site(x+.5,z+.5)&&!TIDE_SITE.sanctuary(x+.5,z+.5),
     open:(x,z,h,pad)=>safeSurface(x,z,h,'street')&&!CR3.carriageAt(x,z,-2,pad)&&!CITY3D.isSea(x,z)&&walkable(x,z,12)&&
       Math.abs(CITYGAME.groundYAt(x*TILE,z*TILE)-h)<.35

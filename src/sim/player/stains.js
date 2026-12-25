@@ -14,7 +14,6 @@ function prunePoops(){
 // 模型、鞋底、猫爪共用同一个外沿。车厢、桥面与楼梯有各自的空间判定，
 // 不查询投影位置下方的街道墙体。
 function createStains({puddleAt,grade,daylight}){
-  const exposedCells=new Set(['=','y','c','a','z','g','o','t','w2','pit','x']);
   const rugs=new WeakMap();
   const duration=seconds=>seconds*CFG.poopDurabilityPct/100;
   // 踩踏按整次结算。零头在本局内累积，避免给每一小滴都向上取整。
@@ -48,7 +47,7 @@ function createStains({puddleAt,grade,daylight}){
     const ch=map?.grid?.[Math.floor(z)]?.[Math.floor(x)];
     p.exposed=!G.inBuilding && (override ?
       ['asphalt','puddle','water','grass'].includes(override):
-      p.deckY!=null || exposedCells.has(ch) || x<0 || z<0 || x>=COLS || z>=ROWS);
+      p.deckY!=null || SurfaceTiles.exposed.has(ch) || x<0 || z<0 || x>=COLS || z>=ROWS);
     if(override)return override;
     if(p.deckY!=null)return 'asphalt';
     if(onRug(map,x,z))return 'carpet';

@@ -1,5 +1,4 @@
 // 天气按实际遮蔽判断。雨雪、地面积水、火焰和打滑共用同一地点查询。
-const outdoorTiles = new Set(['=','y','c','a','z','g','o','t','w2','pit']);
 function weatherOutside(x,z,floor=0,actor=null){
   if(!MAP.ground.grid)return false;
   if(!floor){
@@ -13,7 +12,7 @@ function weatherOutside(x,z,floor=0,actor=null){
   }
   if(Number.isFinite(W3.ceilingAt(x,z,floor)))return false;
   if(floor)return true;
-  return outdoorTiles.has(tileFloorKindStatic(Math.floor(x),Math.floor(z)));
+  return SurfaceTiles.outdoor.has(tileFloorKindStatic(Math.floor(x),Math.floor(z)));
 }
 function streetExposed(x,y){
   return !G.inBuilding&&!G.floor&&weatherOutside(x/TILE,y/TILE);
