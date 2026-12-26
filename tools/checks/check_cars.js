@@ -189,7 +189,7 @@
       for(let i=0;i<200;i++){
         G.t+=1/30;
         TrafficContact.traffic(car,sedanMesh,1/30);
-        assert.ok(car.effect.brakeFailed&&car.effect.slipT>0&&car.effect.fuelLeaking);
+        assert.ok(car.effect.brakeFailed&&car.effect.slipT>0&&car.effect.fuelLeaking&&!car.effect.burning&&!car.effect.crashed);
       }
       assert.ok(Math.abs(car.effect.skid)>.5&&!car.effect.park,'咬破油箱后超过三轮普通打滑时长仍然失控');
 
@@ -412,6 +412,64 @@
       assert.equal(G.over,false,'capybara recovers after battered window and survives new 1st hit');
     }
 
+    // 一次高速甩尾扫过两车和薄墙的候选位置。交换登记次序并从相反方向再撞一次。
+    for(const sign of [-1,1]){
+      resetState();
+      Response3.reset();
+      const y=36,z=baseZ+5,at=(dx,speed=0)=>Object.assign(makeTrafficCar(baseX+sign*dx,z,speed),{y});
+      const car=at(0,23),front=at(sedanMesh.wid+.32),back=at(2*sedanMesh.wid+.56);
+      activeTraffic=(sign>0?[car,back,front]:[front,back,car]).map(car=>({car,mesh:sedanMesh}));
+      const wall=baseX+sign*(3*sedanMesh.wid+.9);
+      CONTACT3.cityPart(wall,z,.07,8,y,3,0,false,{family:'site'});
+      assert.ok(TrafficContact.skidTraffic(car,sedanMesh,true));
+      car.effect.brakeCut=car.effect.brakeFailed=true;
+      car.effect.skid=sign*2.6;
+      car.x=wall+sign*1.5;
+      TrafficContact.finishSlide(car,sedanMesh,baseX,y,z,0);
+      assert.ok(car.effect.crashed&&front.effect?.crashed&&!back.effect?.crashed,'侧滑先撞最近车辆');
+      const depth=ContactMath.boxDepth(car.x,z,sedanMesh.len,sedanMesh.wid,car.yaw,
+        front.x,z,sedanMesh.len,sedanMesh.wid,0);
+      assert.ok(depth<=1e-6&&depth>-.002,'停止在前车接触面 '+depth);
+      // 后车从另一侧撞向同一堆积点，中车不得被重复推入原车。
+      assert.ok(TrafficContact.skidTraffic(Object.assign(back,{speed:16}),sedanMesh,true));
+      const start=back.x;
+      back.x=baseX;back.effect.skid=-sign*1.55;
+      TrafficContact.finishSlide(back,sedanMesh,start,y,z,0);
+      assert.ok(back.effect.crashed&&ContactMath.boxDepth(back.x,z,sedanMesh.len,sedanMesh.wid,back.yaw,
+        front.x,z,sedanMesh.len,sedanMesh.wid,0)<=1e-6);
+    }
+    // 同一条侧滑轨迹穿过上层车的投影、两辆同层车及护栏。夹缝另一侧的车只允许脱离。
+    {
+      resetState('rat');
+      const a={x:baseX,y:18,z:baseZ,yaw:0},end={...a,x:baseX+12};
+      const wall={family:'guardrail'};
+      CONTACT3.cityPart(baseX+8,baseZ,.12,9,a.y,2.5,0,false,wall);
+      const row=offset=>{
+        const car=makeTrafficCar(baseX+offset,baseZ,0);
+        car.y=a.y;
+        return {car,mesh:sedanMesh};
+      };
+      const behind=row(-sedanMesh.wid),front=row(3),far=row(6),above=row(1.5);
+      above.car.y+=4;
+      const slide=to=>TrafficContact.travel(null,a,to,sedanMesh.len,sedanMesh.wid,sedanMesh.roof);
+      for(const order of [[behind,above,front,far],[far,front,above,behind]]){
+        activeTraffic=order;
+        const to={...end},hit=slide(to);
+        assert.equal(hit.first,front.car,'近车必须先于远车和墙截停，异层车不得截停');
+        assert.ok(Math.abs(to.x-baseX-3+sedanMesh.wid)<.001,'夹击仍然保留最早接触点');
+      }
+      activeTraffic=[above,behind];
+      const obstacle={x:(baseX+4)*TILE,y:baseZ*TILE,baseY:a.y,yaw:0};
+      CONTACT3.vehicles.attach(obstacle,{wid:1.5,len:4,roof:1.6});
+      const to={...end};
+      assert.ok(slide(to)&&to.x<baseX+4,'独立控制的车体不能被车流扫掠忽略');
+      CONTACT3.vehicles.detach(obstacle);
+      const barrier={...end};
+      assert.ok(slide(barrier)&&Math.abs(barrier.x-baseX-8+.06+sedanMesh.wid/2)<.001,'前车清场后由护栏截停');
+      CONTACT3.remove(wall);
+      activeTraffic=[];
+    }
+
     // 穿过一整面薄墙的目标姿态，在生成事故和派车之前必须被截断。
     resetState();
     Response3.reset();
@@ -585,6 +643,41 @@
       assert.ok(siteFire2.life>0,'打滑中的消防车不得扑灭现场明火');
       Response3.reset();
       CL3.clearHazards();
+    }
+
+    // 高速旋转、墙角、斜撞与撞停后状态清理。
+    {
+      const wallBox=ContactMath.shape(null,12,0,2,10,0,3,0,false);
+      const cornerA=ContactMath.shape(null,12,6,2,8,0,3,0,false);
+      const cornerB=ContactMath.shape(null,7,10,10,2,0,3,0,false);
+      const angled=ContactMath.shape(null,11,0,1.5,10,0,3,Math.PI/4,false);
+      for(const [name,boxes,from,to] of [
+        ['flat-wall',[wallBox],{x:9.2,y:0,z:0,yaw:0},{x:13.2,y:0,z:0,yaw:.9}],
+        ['corner',[cornerA,cornerB],{x:8.6,y:0,z:6.6,yaw:.3},{x:13,y:0,z:11,yaw:1.4}],
+        ['oblique',[angled],{x:7.6,y:0,z:0,yaw:.6},{x:12.5,y:0,z:.4,yaw:1.3}]
+      ]){
+        const lim=sweepVehicle(boxes,from,to,4,1.6,1.45);
+        assert.ok(lim<1,name+' 高速打滑必须被挡停');
+        for(const b of boxes){
+          const d=ContactMath.boxDepth(to.x,to.z,4,1.6,to.yaw,b.x,b.z,b.hd*2,b.hw*2,Math.atan2(b.s,b.c));
+          assert.ok(d<=.01,name+' 停止姿态穿墙深度应 <= 0.01m，实得 '+d);
+        }
+      }
+      // finishSlide 撞墙后必须清零 latOff、slipT、skid
+      resetState('rat');
+      let wrX=null,wrZ=null;
+      findW:for(let j=8;j<MAP[0].grid.length-8;j++)for(let i=8;i<MAP[0].grid[j].length-8;i++){
+        if(MAP[0].grid[j][i]==='='&&MAP[0].grid[j][i+2]==='#'){wrX=i+.5;wrZ=j+.5;break findW;}
+      }
+      assert.ok(wrX!=null);
+      const sc=makeTrafficCar(wrX+2.4,wrZ,14,Math.PI/2);
+      sc.effect={generation:0,kind:'sedan',slipT:.9,spinout:true,latOff:2.1,skid:.65,ratCrash:true,ratIncidentUntil:G.t+2};
+      activeTraffic=[{car:sc,mesh:sedanMesh}];
+      TrafficContact.finishSlide(sc,sedanMesh,wrX,0,wrZ,Math.PI/2);
+      assert.equal(sc.effect.latOff,0,'撞墙后 latOff 应清零');
+      assert.equal(sc.effect.slipT,0,'撞墙后 slipT 应清零');
+      assert.equal(sc.effect.skid,0,'撞墙后 skid 应清零');
+      assert.equal(sc.speed,0,'撞墙后速度应归零');
     }
   }finally{
     CL3.dispose();

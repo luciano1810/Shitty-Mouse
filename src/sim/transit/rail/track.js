@@ -24,12 +24,12 @@ function railRightOfWay(index,viaductGaps,now){
     }
     return p;
   }
-  function gapAt(rail,d){
+  function gapAt(rail,d,end=d){
     if(!rail||!viaductGaps.length)return null;
-    for(const g of viaductGaps)if(g.line.id===rail.id&&d>=g.lo&&d<=g.hi)return g;
+    for(const g of viaductGaps)if(g.line.id===rail.id&&end>=g.lo&&d<=g.hi)return g;
     return null;
   }
-  function walk(s,dx,dz){
+  function walk(s,dx,dz,airFeet=-Infinity){
     const t=s.track.at(s.mileage),du=dx*t.dx+dz*t.dz,dv=dz*t.dx-dx*t.dz;
     const l=s.track;
     let d=s.mileage+du,off=s.offset+dv;
@@ -43,7 +43,10 @@ function railRightOfWay(index,viaductGaps,now){
     const near=nearest(s.track,s.mileage),st=index.physical(near);
     s.st=st;s.line=s.track;s.dir=lane(off)*near.orient;
     s.u=(s.mileage-near.s)*near.orient;
-    const {trackEdge}=profile;
+    // 常规边界留在护墙内。明挖段腾空且脚底越过地面栏杆后，可连续跨越墙厚。
+    const cut=s.track.cut;
+    const over=cut && s.mileage>s.track.portal && s.mileage<cut.end && airFeet>=cut.guard;
+    const trackEdge=over?cut.half+cut.wall:profile.trackEdge;
     const flare=spread(s.track,s.mileage);
     if(flare||previousFlare){
       // Carry the transverse distance along the same eased track as the bogies.
@@ -61,7 +64,9 @@ function railRightOfWay(index,viaductGaps,now){
     }
     s.offset=clamp(off,-trackEdge,trackEdge);
     s.v=s.offset*near.orient;
-    return position(s);
+    const p=position(s);
+    if(over && Math.abs(s.offset)>=trackEdge)p.streetExit=true;
+    return p;
   }
   // 望潮街共站时两线同向里程相反，按实际站台股道确定停运线路。
   function location(s,d=s.mileage){

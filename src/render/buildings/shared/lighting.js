@@ -4,7 +4,10 @@ function interiorLights(buildThinEnvelope,ceilingPanels){
   function lightLayout(p,marina){
     const out=[];
     function put(x,z,height,range,power,gate,owner,outdoor=false,dx=0,dz=0){
-      out.push({x,z,height,range,power,gate,owner,outdoor,dx,dz});
+      const fixture={x,z,height,range,power,gate,owner,outdoor,dx,dz};
+      if(dx||dz)fixture.drop=height+.35;
+      out.push(fixture);
+      return fixture;
     }
     if(p.airport){
       const {rows,centers,ceiling}=TIDE_T1.hallLights;
@@ -14,7 +17,13 @@ function interiorLights(buildThinEnvelope,ceilingPanels){
       for(const z of rows)for(const x of centers){
         out.push({x,z,height,range:12,power:p.level?.86:.68,downBeam:1.26,stripLength:TIDE_T1.hallLights.length});
       }
-      if(p.level)for(const g of TIDE_T1.gates){
+      if(!p.level){
+        // The enclosed arrivals belt sits below the hall's overhead strips.
+        const {baggage,feeds,hall}=TIDE_T1;
+        const throat=feeds[1]+1.4;
+        for(const s of [-1,1])put(baggage+s*.65,(hall+throat)/2,2.225,4,.44,
+          null,null,false,0,hall-throat);
+      }else for(const g of TIDE_T1.gates){
         const {hall,landing,drop}=TIDE_T1;
         for(const t of [.16,.5,.84])
           put(g.x,hall+(landing-1.6-hall)*t,2.39-drop*t,5,.52,g.id);
@@ -23,6 +32,8 @@ function interiorLights(buildThinEnvelope,ceilingPanels){
         put(g.x+2,landing,2.33-drop,5,.51,g.id);
         for(const z of [59.5,65,71,77,82.5])put(g.axis,z,1.96-drop,4.3,.42,g.id);
       }
+    }else if(p.newBay){
+      BAY_INTERIORS.lighting(p,put);
     }else if(p.marina){
       marina.lighting(p,put);
     }else if(p.atrium){
@@ -33,7 +44,7 @@ function interiorLights(buildThinEnvelope,ceilingPanels){
       }
     }else if(p.ceiling){
       ceilingPanels(p,null,put);
-      if(p.meta.thinWalls&&!p.newBay)buildThinEnvelope(p,null,put);
+      if(p.meta.thinWalls)buildThinEnvelope(p,null,put);
     }
     if(!p.airport&&out.length){
       // Tighten overlapping ranges while retaining the nearest light at every
@@ -44,8 +55,9 @@ function interiorLights(buildThinEnvelope,ceilingPanels){
         let best,d2=Infinity;
         for(const l of out){
           if(p.terrace&&terrace!==l.outdoor)continue;
-          const d=Math.max(0,Math.abs(l.x-x-.5)-l.dx/2)**2+
-            Math.max(0,Math.abs(l.z-z-.5)-l.dz/2)**2+l.height**2;
+          const u=x+.5-l.x,v=z+.5-l.z,len2=l.dx*l.dx+l.dz*l.dz;
+          const t=len2?Math.max(-.5,Math.min(.5,(u*l.dx+v*l.dz)/len2)):0;
+          const d=(u-t*l.dx)**2+(v-t*l.dz)**2+l.height**2;
           if(d<d2){best=l;d2=d;}
         }
         if(best)best.range=Math.max(best.range,Math.sqrt(d2)+1.6);
@@ -58,8 +70,10 @@ function interiorLights(buildThinEnvelope,ceilingPanels){
     const list = [];
     const color = PROGRAMS[plan.program].light;
     for(const fixture of lightLayout(plan,marina)){
+      if(fixture.road)continue; // Already mounted on the permanent garage.
       if(fixture.dx||fixture.dz){
-        LIGHT3.bar(group,plan.x0+fixture.x,fixture.height,plan.y0+fixture.z,fixture.dx,fixture.dz,fixture.power);
+        LIGHT3.bar(group,plan.x0+fixture.x,fixture.height,plan.y0+fixture.z,
+          fixture.dx,fixture.dz,fixture.power,null,fixture.owner,fixture.drop).color=color;
         continue;
       }
       const l = new THREE.PointLight(color,fixture.power,fixture.range,2);

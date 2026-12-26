@@ -23,8 +23,10 @@ function movingJetModel(parent,index,airframe,H){
     vehicle.rotation.set(a.pitch,a.yaw,a.roll,'YXZ');
     const tick=(t*1.17+index*.271)%1;
     blink.visible=tick<.065||tick>.157&&tick<.201;
-    if(a.height<8&&lampsOn>.16&&close<129*129){
-      beam.intensity=1.78*lampsOn;
+    if(a.height<8&&lampsOn>.01&&close<129*129){
+      const fade=(1-THREE.MathUtils.smoothstep(a.height,4,8))*
+        (1-THREE.MathUtils.smoothstep(close,95**2,129**2));
+      beam.intensity=2.24*lampsOn*fade;
       // Apply the same pitch and roll as the nose mesh on rotation and flare.
       beam.position.set(0,.05,-13.828).applyQuaternion(vehicle.quaternion).add(vehicle.position);
       beam.target.position.set(a.x-sn*25.34,H,a.z-cs*25.34);

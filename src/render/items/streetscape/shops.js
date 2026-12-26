@@ -1,5 +1,5 @@
 function fixtureShops(kit){
-  const {BUILDERS, itPhase, itR}=kit;
+  const {BUILDERS, itPhase, itR, bases, emit}=kit;
   BUILDERS.bikeRack = function (B, it){
     const P = it.pal;
     for (let i = 0; i < 2; i++){
@@ -9,14 +9,34 @@ function fixtureShops(kit){
       B.cyl('metal', x, 0.76, 0, 0.035, 0.62, P.metal, 7, 0, 0, Math.PI / 2);
     }
     if (itR(it, 2) > 0.45){
-      const x = 0.1;
-      B.torus('solid', x - 0.46, 0.36, 0, 0.31, [0.10, 0.11, 0.12], 0, 0, 0);
-      B.torus('solid', x + 0.46, 0.36, 0, 0.31, [0.10, 0.11, 0.12], 0, 0, 0);
-      B.box('solid', x, 0.42, 0, 0.82, 0.035, 0.035, P.accent, 0, 0, 0.25);
-      B.box('solid', x - 0.10, 0.62, 0, 0.035, 0.42, 0.035, P.accent, 0, 0, -0.28);
-      B.box('solid', x + 0.32, 0.58, 0, 0.035, 0.36, 0.035, P.accent, 0, 0, 0.18);
-      B.box('solid', x + 0.05, 0.72, 0, 0.34, 0.03, 0.03, P.accent, 0, 0, 0);
-      B.box('solid', x, 0.70, 0, 0.20, 0.035, 0.10, [0.08, 0.08, 0.08], 0, 0, 0);
+      // 骑行点车架与栏杆错开，沿用原站位和可互动边界。装饰件只写入现有批次。
+      const {box,cycleTire,cycleRim,cyl}=bases();
+      const dark=[.08,.113,.135],silver=[.72,.775,.79],paint=P.accent,z=-.267;
+      const part=(shape,x,y,d,w,h,l,c,a=0,rx=0)=>emit(B.bucket('solid'),shape,
+        B.localM(x,y,z+d,w,h,l,0,rx,a),c,null);
+      function tube(x,y,u,v,t,col,d=0){
+        part(cyl[5],(x+u)/2,(y+v)/2,d,t,Math.hypot(y-v,x-u),t,col,Math.atan2(x-u,v-y));
+      }
+      for(const x of [-.36,.56]){
+        part(cycleTire,x,.355,0,1,1,1,dark);
+        part(cycleRim,x,.355,0,1,1,1,silver);
+        part(cyl[7],x,.355,0,.044,.106,.044,dark,0,Math.PI/2);
+        for(let i=0;i<6;i++)part(box,x,.355,i%2?.008:-.008,.571,.009,.008,silver,i*Math.PI/6);
+      }
+      for(const [x,y,u,v] of [[-.36,.355,.07,.31],[.07,.31,-.06,.807],[-.36,.355,-.04,.746],
+        [.07,.31,.444,.728],[-.04,.736,.444,.728],[.56,.355,.39,.935]])tube(x,y,u,v,.021,paint);
+      tube(-.06,.8,-.083,.894,.017,silver);
+      tube(.39,.935,.485,.979,.017,silver);
+      // 保留原座位的交互代理，坐垫和手把的外观独立装配。
+      B.boxContact(.15,.72,0,.34,.03,.03);
+      B.boxContact(.1,.70,0,.20,.035,.10);
+      part(bases().rounded,-.056,.887,0,.245,.061,.139,dark);
+      part(cyl[7],.485,.979,0,.015,.415,.015,silver,0,Math.PI/2);
+      for(const s of [-1,1])part(cyl[7],.485,.979,s*.169,.022,.11,.022,dark,0,Math.PI/2);
+      part(cyl[10],.07,.31,.043,.081,.037,.081,dark,0,Math.PI/2);
+      tube(-.362,.425,.07,.392,.012,silver,.054);
+      tube(-.362,.289,.07,.23,.009,dark,.054);
+      for(const s of [-1,1])part(box,.07+s*.065,.31+s*.057,.08*s,.086,.025,.084,dark);
     }
   };
 
@@ -81,29 +101,31 @@ function fixtureShops(kit){
     const P = it.pal;
     const w = it.kind === 'industrial' ? 5.4 : 4.8;
     const h = it.kind === 'industrial' ? 3.0 : 2.75;
-    B.box('metal', -w * 0.34, 2.2, -0.10, 0.16, 4.4, 0.16, P.metal2, 0, 0, 0);
-    B.box('metal', w * 0.34, 2.2, -0.10, 0.16, 4.4, 0.16, P.metal2, 0, 0, 0);
-    B.box('metal', 0, 4.42, -0.14, w * 0.72, 0.14, 0.14, P.metal2, 0, 0, 0);
-    B.box('metal', 0, 2.05, -0.14, w * 0.72, 0.12, 0.12, P.metal2, 0, 0, 0);
+    B.box('metal', -w * 0.34, 2.2, -0.22, 0.16, 4.4, 0.12, P.metal2, 0, 0, 0);
+    B.box('metal', w * 0.34, 2.2, -0.22, 0.16, 4.4, 0.12, P.metal2, 0, 0, 0);
+    B.box('metal', 0, 4.42, -0.22, w * 0.72, 0.14, 0.12, P.metal2, 0, 0, 0);
+    B.box('metal', 0, 2.05, -0.22, w * 0.72, 0.12, 0.12, P.metal2, 0, 0, 0);
     B.box('solid', 0, 4.30, -0.22, w + 0.28, h + 0.28, 0.16, [0.15, 0.16, 0.17], 0, 0, 0);
     const bucket = it.variant % 2 === 0 ? 'bb0' : 'bb1';
     const backBucket = bucket === 'bb0' ? 'bb1' : 'bb0';
     const v0 = (it.variant % 4) * 0.25;
     const vb = ((it.variant + 2) % 4) * 0.25;
-    B.panel(bucket, 0, 4.30, -0.12, w, h, [1, 1, 1], 0, [0, v0, 1, v0 + 0.25]);
-    B.panel(backBucket, 0, 4.30, -0.305, w, h, [1, 1, 1], Math.PI, [0, vb, 1, vb + 0.25]);
+    // 768 × 448 的每一格仅裁去上下色边，城市与工业灯箱不拉伸同一幅广告。
+    const pad=(1-768*h/(448*w))*.125;
+    B.panel(bucket, 0, 4.30, -0.12, w, h, [1, 1, 1], 0, [0, v0+pad, 1, v0 + 0.25-pad]);
+    B.panel(backBucket, 0, 4.30, -0.305, w, h, [1, 1, 1], Math.PI, [0, vb+pad, 1, vb + 0.25-pad]);
     B.box('metal', -w / 2 - 0.12, 4.30, -0.20, 0.10, h + 0.3, 0.14, P.metal, 0, 0, 0);
     B.box('metal', w / 2 + 0.12, 4.30, -0.20, 0.10, h + 0.3, 0.14, P.metal, 0, 0, 0);
-    B.box('metal', 0, 5.72, -0.20, w + 0.3, 0.10, 0.16, P.metal, 0, 0, 0);
-    B.box('metal', 0, 2.88, -0.20, w + 0.3, 0.10, 0.16, P.metal, 0, 0, 0);
+    B.box('metal', 0, 4.35+h*.5, -0.20, w + 0.3, 0.10, 0.16, P.metal, 0, 0, 0);
+    B.box('metal', 0, 4.25-h*.5, -0.20, w + 0.3, 0.10, 0.16, P.metal, 0, 0, 0);
     for (let i = 0; i < 4; i++){
       const x = -w / 2 + 0.55 + i * (w - 1.1) / 3;
-      B.box('metal', x, 5.86, 0.20, 0.12, 0.10, 0.46, P.metal2, 0, 0, 0);
-      B.box('glow', x, 5.78, 0.36, 0.16, 0.035, 0.12, [1.0, 0.90, 0.72], 0, 0, 0);
-      B.bulb(x, 5.78, 0.40, [1.0, 0.86, 0.64], itPhase(it, i + 7), 0.075);
+      B.box('metal', x, 4.485+h*.5, 0.20, 0.12, 0.10, 0.46, P.metal2, 0, 0, 0);
+      B.box('glow', x, 4.405+h*.5, 0.36, 0.16, 0.035, 0.12, [1.0, 0.90, 0.72], 0, 0, 0);
+      B.bulb(x, 4.405+h*.5, 0.40, [1.0, 0.86, 0.64], itPhase(it, i + 7), 0.075);
     }
-    B.box('metal', w * 0.42, 3.9, -0.28, 0.06, 2.4, 0.06, P.metal, 0, 0, 0);
-    for (let i = 0; i < 5; i++) B.box('metal', w * 0.42, 3.0 + i * 0.42, -0.28, 0.28, 0.035, 0.035, P.metal, 0, 0, 0);
+    B.box('metal', w * 0.42, 3.9, -0.24, 0.06, 2.4, 0.06, P.metal, 0, 0, 0);
+    for (let i = 0; i < 5; i++) B.box('metal', w * 0.42, 3.0 + i * 0.42, -0.24, 0.28, 0.035, 0.035, P.metal, 0, 0, 0);
     B.box('solid', 0, 0.08, 0, w * 0.78, 0.16, 0.8, [0.22, 0.22, 0.20], 0, 0, 0);
     B.pool(0, 0, 2.4, [1.0, 0.72, 0.34]);
   };
@@ -118,7 +140,7 @@ function fixtureShops(kit){
     B.box('solid', 0, 1.80, -0.06, w - 0.02, h, 0.10, [0.05, 0.06, 0.07], 0, 0, 0);
     const nu = (it.variant % 4) * 0.25;
     B.panel('neon', 0, 1.80, 0.015, w - 0.08, h - 0.10, [1, 1, 1], 0, [nu, 0, nu + 0.25, 1]);
-    B.panel('neon', 0, 1.80, -0.115, w - 0.08, h - 0.10, [1, 1, 1], Math.PI, [nu + 0.25, 0, nu, 1]);
+    B.panel('neon', 0, 1.80, -0.115, w - 0.08, h - 0.10, [1, 1, 1], Math.PI, [nu, 0, nu + 0.25, 1]);
     B.box('metal', -w / 2, 1.80, 0, 0.055, h, 0.14, P.metal, 0, 0, 0);
     B.box('metal', w / 2, 1.80, 0, 0.055, h, 0.14, P.metal, 0, 0, 0);
     B.box('glow', 0, 0.46, 0, w * 0.62, 0.035, 0.03, [1.0, 0.30, 0.62], 0, 0, 0);

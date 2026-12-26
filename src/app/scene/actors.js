@@ -85,7 +85,7 @@ const ActorModels=(()=>{
   function stashActor(o, mdl, map){
     const cacheable = map === tracked.npcs || map === tracked.owners || map === tracked.cats ||
       map === tracked.pursuers || map === tracked.riders || map === tracked.items;
-    if (!cacheable) return false;
+    if (!cacheable || map===tracked.items&&o.broken) return false;
     R3.remove(mdl.group);
     mdl.group.visible = mdl.group.matrixWorldAutoUpdate = false;
     const prev = actorCache.get(o);
@@ -108,7 +108,7 @@ const ActorModels=(()=>{
       entry.mdl.dispose?.();
     }
   }
-  function syncList(list, map, factory, maxDist, yBaseFor, shouldHide){
+  function syncList(list, map, factory, maxDist, yBaseFor, shouldHide, viewBase){
     if (!list) return;
     const pass = ++syncPass;
     const isHeavy = map === tracked.npcs || map === tracked.riders || map === tracked.cats ||
@@ -117,14 +117,31 @@ const ActorModels=(()=>{
     const maxDistPx2 = maxDist === Infinity ? Infinity : (maxDist * TILE) * (maxDist * TILE);
     const invTile = 1 / TILE;
     const rx = rat.x, ry = rat.y;
+    // 镜头离开玩家时，街面仍由同一批居民的关节实例接替。室内、过场抓取、
+    // 交互者和座位保持原有绑定，临界处用两个阈值避免来回切换。
+    const streetView=map===tracked.npcs&&!G.inBuilding&&!G.floor&&!rat.stairway&&
+      !Capture.active()&&!G.over&&!G3.paused&&(Tide.inspectionCamera||R3.camera);
+    const interacting=streetView&&I3.busy();
+    const lens=streetView&&innerHeight*.5*streetView.projectionMatrix.elements[5];
     for (let li = 0; li < list.length; li++){
       const o = list[li];
+      const base=o.deckY??viewBase?.(o)??0;
       let mdl = map.get(o);
       const hidden = shouldHide && shouldHide(o);
       let d = 0;
       if (!hidden){
         const ddx = o.x - rx, ddy = o.y - ry, d2 = ddx * ddx + ddy * ddy;
-        if (maxDistPx2 !== Infinity && d2 > maxDistPx2){
+        // 看台另一侧仍在场内视野中。就座者已有固定标高，无需再采样远处地面。
+        const reach2=o.eventNpc?.seatAnchor?(64*TILE)**2:maxDistPx2;
+        let distant=reach2!==Infinity&&d2>reach2;
+        if(!distant&&streetView&&!o.eventNpc&&!o.vehicleSeat&&!o.launched&&
+           !o.prankLift&&(!interacting||d2>9*TILE*TILE)){
+          const eye=streetView.position;
+          const dx=w3x(o.x)-eye.x,dy=base+.84-eye.y,dz=w3z(o.y)-eye.z;
+          const reach=lens*1.7*(o.look?.scale||1)/(mdl?.group.visible?49:56);
+          distant=(streetView.isOrthographicCamera?1:dx*dx+dy*dy+dz*dz)>reach*reach;
+        }
+        if (distant){
           if (mdl){
             mdl.syncPass = pass;
             mdl.group.visible = mdl.group.matrixWorldAutoUpdate = false;
@@ -149,8 +166,9 @@ const ActorModels=(()=>{
         } else {
           // Time-budget heavy SkinnedMesh creation so district traversal or transitions
           // never stall 30-60ms in a single frame. Always allow at least 1 close actor per frame.
-          if (isHeavy && !noBudget){
-            if (d > 7 && !CL3.inView(w3x(o.x), w3z(o.y), (o.deckY || 0) + 1)) continue;
+          // 坦克由共享刚性部件装配，不占人形骨骼的逐帧生成名额。
+          if (isHeavy && !noBudget && o.role!=='tank'){
+            if (d > 7 && !CL3.inView(w3x(o.x), w3z(o.y), base + 1)) continue;
             if (d > 6.5 && (heavySpawnBudget <= 0 || heavySpawnMs >= 1.2)) continue;
             if (d <= 6.5 && nearSpawned >= 1 && heavySpawnMs >= 3.2) continue;
           }
@@ -173,20 +191,28 @@ const ActorModels=(()=>{
         }
       }
       mdl.syncPass = pass;
-      if (map === tracked.npcs && d > 10 && !noBudget && !CL3.inView(w3x(o.x), w3z(o.y), (o.deckY || 0) + 1)){
+      if (map === tracked.npcs && d > 10 && !noBudget && !CL3.inView(w3x(o.x), w3z(o.y), base + 1)){
         mdl.group.visible = mdl.group.matrixWorldAutoUpdate = false;
         continue;
       }
       mdl.group.matrixWorldAutoUpdate = true;
+      // 只在坐稳时缩短乘客轮廓的投影参考高度。离座、起身和失去座椅立即还原。
+      if(map===tracked.npcs)mdl.cabinSeated=o.vehicleSeat?.seat?.terminal==='cabinSeat'&&
+        !o.vehicleSeat.seat.broken&&o.seatMix>.96&&!o.launched;
       // 床在本帧被移走时，作息可能还没更新。只有床垫和睡姿都在时才显示被子。
       const sleeping=map===tracked.owners && o.state==='sleep';
       const bed=sleeping && restPlace(o);
       let didUpdatePose = false;
       if (mdl.update){
         let stride = 1;
-        if (isHeavy && mdl._poseTick !== undefined && d > 4.0 &&
+        // 炮弹和预警圈与追击单位共用根节点。开火、回弹和归零这一帧必须同步。
+        if(mdl.fitRoad)mdl.roadY=mdl.fitRoad(o,VehicleRoad.align,VehicleRoad.street);
+        const firing=o.role==='tank'&&!!(o.attack||o.shell||o.recoil||o.pitchKick||o.muzzleT||o.walkSpeed);
+        const followShot=firing||mdl._firing;
+        if(o.role==='tank')mdl._firing=firing;
+        if (isHeavy && !followShot && !mdl.fitRoad && mdl._poseTick !== undefined && d > 4.0 &&
             !(o.railFall || o.state === 'slip' || o.state === 'downed' || o.state === 'burn' || o.launched || o.onFire || o.burning || (o.hopUntil && o.hopUntil > G.t))){
-          const outOfView = !CL3.inView(w3x(o.x), w3z(o.y), (o.deckY || 0) + 1);
+          const outOfView = !CL3.inView(w3x(o.x), w3z(o.y), base + 1);
           if (outOfView) stride = 16;
           else if (d > 12) stride = 4;
           else if (d > 7) stride = 2;
@@ -207,16 +233,11 @@ const ActorModels=(()=>{
       let y = 0;
       const bike=DeliveryRide.bike(o);
       if (yBaseFor){
-        if (bike){
+        if(mdl.fitRoad)y=mdl.roadY;
+        else if (o.vehicleSeat?.vehicle?.bus)y=o.vehicleSeat.y;
+        else if (bike){
           // 骑手随车座升降，避免单独采样路沿高度或复用上一帧的地面高度。
           y=o.vehicleSeat.y;
-        } else if (yBaseFor === yOf && !o.launched && !o.rail && o.deckY === undefined && !G.inBuilding && G.floor === 0){
-          if (mdl._yVal !== undefined && Math.abs(o.x - mdl._yX) + Math.abs(o.y - mdl._yY) < 10){
-            y = mdl._yVal;
-          } else {
-            y = mdl._yVal = yBaseFor(o);
-            mdl._yX = o.x; mdl._yY = o.y;
-          }
         } else {
           y = yBaseFor(o);
         }
@@ -230,7 +251,16 @@ const ActorModels=(()=>{
       if (o.ang !== undefined && !mdl.ownRotation){
         const yaw=Math.PI/2-(o.ang||0);
         if(bike)VehicleFrame.face(mdl.group,bike.mesh,yaw);
-        else if(o.rail&&o.railCar&&o.aisle)VehicleFrame.face(mdl.group,o.railCar,yaw);
+        else if(o.vehicleSeat?.vehicle?.bus){
+          const p=o.vehicleSeat.vehicle.roadPose;
+          mdl.group.rotation.set(-p.slope,p.yaw,p.roll,'YXZ');
+          mdl.group.rotateY(yaw-p.yaw);
+        }
+        else if(o.eventNpc?.platformY!=null){
+          const p=VehicleSupport.story(o.eventNpc.owner);
+          mdl.group.rotation.set(-p.slope,p.yaw,p.roll,'YXZ');
+        }
+        else if(o.rail&&o.railCar&&(o.aisle||map===tracked.cats))VehicleFrame.face(mdl.group,o.railCar,yaw);
         else if(o.rail||map===tracked.npcs)mdl.group.rotation.set(0,yaw,0);
         else mdl.group.rotation.y=yaw;
       }
@@ -258,17 +288,34 @@ const ActorModels=(()=>{
     }
   }
 
+  // 手持清扫工具只调整末端落点。脚下高度、寻路和判定体仍由原有系统负责。
+  function toolGround(o,h,s,half){
+    if(o.rail||o.deckY!=null||o.floor!==G.floor)return 0;
+    const r=Math.PI/2-(o.ang||0),sin=Math.sin(r)*s,cos=Math.cos(r)*s;
+    const x=o.x/TILE+h.x*cos+h.z*sin,z=o.y/TILE-h.x*sin+h.z*cos;
+    const sample=t=>CONTACT3.heightAt(x+cos*t,z-sin*t,o.floor);
+    const y=Math.max(sample(0),sample(-half),sample(half))+WorldManager.layerHeight();
+    const delta=y-yOf(o);
+    return Math.abs(delta)<.25?delta/s:0;
+  }
   function yOf(o){
     return baseYOf(o)+(o.prankLift||0);
   }
   function baseYOf(o){
     if(o.jetLift)return o.jetLift;
+    const seat=o.eventNpc?.seatAnchor;
+    if(seat&&o.seatMix&&seat.row&&!seat.row.broken&&!seat.row._hidden&&!o.dead&&!o.launched)return seat.y;
     if(o.deckY!=null)return o.deckY;
     if (o && itemLift.has(o)) return itemLift.get(o);
-    const fl = o.floor || 0;
+    if(o.id==='remote'&&o.city&&Televisions.receiver(o))return CITYGAME.floorBaseY()+.407;
+    const fl = G.inBuilding?.level??o.floor??0;
     const bld = G.inBuilding ? G.inBuilding.id : '';
+    // 地面采样只缓存一次，切层、移动超过阈值或超过刷新间隔都会重新检查支撑。
+    // 近处角色一小步就可能从路面跨上路沿。只对位置没变的角色沿用上次采样。
+    const movingActor=tracked.npcs.has(o)||tracked.cats.has(o)||tracked.owners.has(o);
+    const tolerance=movingActor?.001:!bld&&!fl&&!o.launched&&!o.rail?10:1.2;
     if (o._yOfB === bld && o._yOfF === fl && (syncFrame - (o._yOfAt || -99)) < 16 &&
-        Math.abs(o.x - o._yOfX) < 1.2 && Math.abs(o.y - o._yOfY) < 1.2){
+        Math.abs(o.x-o._yOfX)+Math.abs(o.y-o._yOfY)<tolerance){
       return o._yOfV;
     }
     const res=WorldManager.standingHeight(o);
@@ -375,9 +422,16 @@ const ActorModels=(()=>{
     const outside=arcade?WorldManager.streetActors().npcs.filter(n=>
       Math.hypot(n.x-rat.x,n.y-rat.y)<=streetRange*TILE):[];
     const streetSet=outside.length?new Set(outside):null;
-    syncList(streetSet?G.npcs.concat(outside):G.npcs,tracked.npcs,o=>RIGHUMAN.create(o.look,null),
-      G.inBuilding?34:streetRange,streetSet?n=>streetSet.has(n)?
-        (n.deckY??CITYGAME.groundYAt(n.x,n.y))+(n.prankLift||0):yOf(n):yOf,hideUpstairs);
+    BusPassengers.append(outside,streetRange);
+    const gallery=WorldManager.concourse();
+    const shops=gallery?new Set(gallery.state.npcs):null;
+    if(shops)outside.push(...shops);
+    const floor=G.inBuilding?CITYGAME.floorBaseY():0;
+    // 模型与视锥剔除取同一层的标高。站厅一侧只显示商街人群，不并入当前的碰撞、互动名单。
+    const viewBase=n=>shops?.has(n)?gallery.plan.floorY:streetSet?.has(n)?0:floor;
+    syncList(outside.length?G.npcs.concat(outside):G.npcs,tracked.npcs,o=>RIGHUMAN.create(o.look,{toolGround}),
+      G.inBuilding?34:streetRange,n=>shops?.has(n)?gallery.plan.floorY:streetSet?.has(n)?
+        (n.deckY??CITYGAME.groundYAt(n.x,n.y))+(n.prankLift||0):yOf(n),hideUpstairs,viewBase);
     if(G.pursuit && !rat.stairway)CITYCATS.ensureArea();
     let cats=rat.stairway?G.cats.concat(rat.stairway.cats):
       G.pursuit && !G.floor && !G.inBuilding?G.cats.concat(METRO_CATS.visible()):G.cats;
@@ -393,7 +447,7 @@ const ActorModels=(()=>{
     CONTACT3.beginItems();
     syncList(G.items, tracked.items, EquipmentModel.createItem, 26, yOf, hideUpstairs);
     if(ratModel)ratModel.group.visible=!TIDE_DISTRICT.fatal()&&!TIDE_CAPSIZE.fatal()&&!CONTACT3.inCover();
-    syncList(G.owners, tracked.owners, RIGHUMAN.createOwner, 34, yOf, hideUpstairs);
+    syncList(G.owners, tracked.owners, o=>RIGHUMAN.createOwner(o,toolGround), 34, yOf, hideUpstairs);
     const p=G.pursuit;
     syncList(PATROL3.visible(p), tracked.pursuers, PURSUIT_ART.create, 42, yOf, hideUpstairs);
     syncList(G.foods, tracked.foods, newFood, 22, yOf, hideUpstairs);

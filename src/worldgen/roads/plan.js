@@ -194,9 +194,20 @@ function roadPlan(city,stats,surface){
     return KIND_STYLE[districtKindAt(x, z)] || KIND_STYLE.downtown;
   }
   function normalizeHighways(c){
+    const joints=new Map();
     return c.highways.map(h=>{
       const minimum=deckMinimum(h);
       const pp=h.points.map(p=>({x:p.x,z:p.z,y:clamp(p.y,minimum,80),w:clamp(p.w??h.width,1.2,14)}));
+      // 桥头两段即使端点重合，各自取单侧法向仍会留下楔形缝。
+      // 相同位置、高度、宽度的顺接端，沿两侧邻点的连线共用同一横断面。
+      for(const start of [true,false]){
+        const p=pp[start?0:pp.length-1],q=pp[start?1:pp.length-2];
+        const key=[p.x,p.z,p.y,p.w].map(v=>v.toFixed(4)).join('/');
+        const peer=joints.get(key);
+        if(!peer){joints.set(key,{p,q});continue;}
+        if((q.x-p.x)*(peer.q.x-p.x)+(q.z-p.z)*(peer.q.z-p.z)>=0)continue;
+        p.beyond=peer.q;peer.p.beyond=q;
+      }
       let dx=0,dz=0;
       for(let i=1;i<pp.length;i++){
         dx+=Math.abs(pp[i].x-pp[i-1].x);
@@ -285,6 +296,25 @@ function roadPlan(city,stats,surface){
     if(!p.quayInset)return p;
     return {...p,x:p.x-p.nx*side*p.quayInset,z:p.z-p.nz*side*p.quayInset};
   }
+  // 两条街同时在拐角终止时，垂直端面之间会漏掉一个扇区。
+  // 取两条实际外缘封角。独立登记，连同两侧街道自己的路缘一起裁掉。
+  function paveBends(){
+    for(const {arms} of junctions){
+      if(arms.length!==2||arms.some(a=>a.road.closed||Math.min(a.d,a.road.length-a.d)>.04))continue;
+      const [a,b]=arms.map(({road,d})=>{
+        const sign=d<.04?1:-1;
+        return {road,p:road.samples.at(sign>0?0:-1),sign};
+      });
+      const cross=(a.p.tx*b.p.tz-a.p.tz*b.p.tx)*a.sign*b.sign;
+      if(Math.abs(cross)<.01||Math.hypot(a.p.x-b.p.x,a.p.z-b.p.z)>.04)continue;
+      const [u,v]=cross>0?[a,b]:[b,a];
+      const o=u.p,p=u.sign>0?o.right:o.left,q=v.sign>0?v.p.left:v.p.right;
+      const points=[o,p,{x:o.x+(p.x+q.x-2*o.x)*Math.SQRT1_2,z:o.z+(p.z+q.z-2*o.z)*Math.SQRT1_2},q];
+      const road=a.road.crossing?b.road:a.road,face=footprint(points);
+      indexFace(face,CAR,streets.length,p,q,road.surfaceY);
+      (road.bends??=[]).push({points,face});
+    }
+  }
   function indexStreetFaces(){
     for(const r of streets){
       prepareQuayEnd(r);
@@ -308,6 +338,7 @@ function roadPlan(city,stats,surface){
         }
       }
     }
+    paveBends();
     for(const h of highwayList){
       if(!h.landing&&!h.access)continue;
       for(let i=1;i<h.samples.length;i++){
@@ -316,6 +347,11 @@ function roadPlan(city,stats,surface){
         indexFace(footprint([shorePoint(a,-a.full/2),shorePoint(a,a.full/2),
           shorePoint(b,b.full/2),shorePoint(b,-b.full/2)]),CAR,-1,a,b,Math.min(a.y,b.y));
       }
+    }
+    // 电厂门前回车坪由厂区铺设。路缘在回车坪边界收口，脚下高度也取同一块面。
+    if(city.site){
+      const {apron,gate:[x]}=city.site.plant;
+      indexFace(rectFace(x-apron.width/2,apron.z0,x+apron.width/2,apron.z1),RESERVED,-1,null,null,apron.top);
     }
     // T1 到达层的实体站台和触感边带由航站楼模块绘制。上层只保留 fy-dep 的平直桥面。
     const t=city.site?.terminal;
@@ -459,7 +495,7 @@ function roadPlan(city,stats,surface){
     const out = [];
     for (let i = 0; i < raw.length; i++){
       const p = raw[i];
-      const a = raw[Math.max(0, i - 1)], b = raw[Math.min(raw.length - 1, i + 1)];
+      const a=raw[i-1]||pts[0].beyond||p,b=raw[i+1]||last.beyond||p;
       let tx = b.x - a.x, tz = b.z - a.z;
       let tl = Math.hypot(tx, tz);
       if (tl < 1e-5){ tx = 1; tz = 0; tl = 1; }

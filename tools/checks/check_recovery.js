@@ -49,6 +49,36 @@
       Response3.reset();
       assert.ok(v.lost&&!G.cars.includes(v),'重置时释放清障车和支撑关系');
     }
+
+    // B03 & B04: 坡道免跳走入、驾驶室边角不滑落、且在 SpawnView 1.6s 扫视历史内延迟派车
+    {
+      resetState();
+      Response3.reset();
+      const origVis=SpawnView.visible;
+      SpawnView.visible=()=>true;
+      const wreck={x:baseX*TILE,y:baseZ*TILE,w:120,h:50,yaw:0,crashed:true};
+      Response3.crash(wreck);
+      try{
+        for(let i=0;i<90;i++){G.t+=1/30;Response3.update(1/30);}
+        assert.ok(!G.cars.some(c=>c.kind==='flatbed'),'镜头近期扫过的路口应延迟派发板车');
+      }finally{
+        SpawnView.visible=origVis;
+      }
+      for(let i=0;i<90&&!G.cars.some(c=>c.kind==='flatbed');i++){G.t+=1/30;Response3.update(1/30);}
+      const fb=G.cars.find(c=>c.kind==='flatbed');
+      assert.ok(fb,'离开扫视区后应正常派出板车');
+      for(let i=0;i<420;i++){G.t+=1/30;Response3.update(1/30);if(fb.speed===0&&fb.pose.ramp.run>1.4)break;}
+      assert.ok(fb.speed===0&&fb.pose.ramp.run>1.4,'板车应在 14 秒内停稳并展开斜坡');
+      // 1. 免跳走上斜坡脚部（curJumpY = 0, jumpVy = 0）
+      const rampPt=RigidSupport.point(fb.pose.ramp.hinge,0,0,-fb.pose.ramp.run*.92);
+      const rSup=TrafficContact.carSupportAt(rampPt.x,rampPt.z,playerGround(),0,0,null);
+      assert.ok(rSup?.car===fb&&rSup.hinge,'无需跳跃即可踏上展开的板车斜坡');
+      // 2. 驾驶室边角（lz = bed.front, lx = ±bed.half）不应被驾驶室顶遮蔽而丢失板面支撑
+      const cornerPt=RigidSupport.point(fb.pose,Flatbed.TRUCK_SPEC.bed.half-.05,Flatbed.TRUCK_SPEC.bed.top,Flatbed.TRUCK_SPEC.bed.front-.02);
+      const cSup=TrafficContact.carSupportAt(cornerPt.x,cornerPt.z,playerGround(),cornerPt.y-playerGround(),0,null);
+      assert.ok(cSup?.car===fb&&Math.abs(cSup.absTop-cornerPt.y)<.03,'驾驶室边角仍应稳固落在车板高度而非驾驶室顶');
+      Response3.reset();
+    }
     // 板车打滑碰撞检测：撞墙/撞车/撞残骸时立刻碰撞停住，绝不穿模
     // ---------------------------------------------------------
     {
@@ -251,11 +281,11 @@
       let lowest=1,worst=0,carried=0,travel=0,crossed=0,boardY,contactGap;
       let rampLow=1,press=0,air=0,loading=0;
       let pile,ridden=0;
-      const top=wreck.chassis.roof;
+      const topAt=(x,z)=>wreck.chassis.sections.find(b=>Math.abs(x-b.x)<=b.w*.5&&Math.abs(z-b.z)<=b.d*.5).high;
       function rideWreck(){
         const pose=wreck.tow;
         if(!pile){
-          const p=RigidSupport.point(pose,.14,top,-.18),tail=RigidSupport.point(pose,-.11,top,-.28);
+          const p=RigidSupport.point(pose,.14,topAt(.14,-.18),-.18),tail=RigidSupport.point(pose,-.11,topAt(-.11,-.28),-.28);
           rat.x=p.x*TILE;rat.y=p.z*TILE;rat.jumpY=p.y-playerGround();
           syncCarSupportAfterMove();
           assert.equal(rat.ride?.car,wreck,'牵引时可以落在残骸顶面');
@@ -265,12 +295,12 @@
         followPileSupport(pile);
         const boxes=[];
         CONTACT3.vehicles.collect(boxes,[],pose.x-1,pose.z-1,pose.x+1,pose.z+1,-2,6);
-        const shell=boxes.find(b=>b.carRef===wreck);
-        assert.ok(shell,'装载中的残骸保留独立碰撞');
+        const shell=boxes.filter(b=>b.carRef===wreck);
+        assert.ok(shell.length,'装载中的残骸保留独立碰撞');
         function attached(x,y,z,u,v){
           const {lx,h,lz}=RigidSupport.local(pose,x,y,z);
-          assert.ok(Math.hypot(lx-u,h-top,lz-v)<.001,'承载点相对车架发生漂移');
-          assert.ok(Math.abs(ContactMath.upperSide(shell,x,z)-y)<.001,'落脚面和碰撞面必须重合');
+          assert.ok(Math.hypot(lx-u,h-topAt(u,v),lz-v)<.001,'承载点相对车架发生漂移');
+          assert.ok(shell.some(b=>Math.abs(ContactMath.upperSide(b,x,z)-y)<.001),'落脚面和碰撞面必须重合');
         }
         attached(pile.x/TILE,pile.deckY,pile.y/TILE,-.11,-.28);
         if(!rat.ride)return;
@@ -362,37 +392,69 @@
       activeTraffic=[];
       Response3.reset();
       // 已离开原地后板车打滑。车壳不能跳回出事点，也不能悬停在空中。
-      resetState();
-      RoadDamage.reset();
-      rat.x=(baseX+9)*TILE;
-      const lostCar=makeTrafficCar(baseX,baseZ,3);
-      activeTraffic=[{car:lostCar,mesh:sedanMesh}];
-      TrafficContact.crashTraffic(lostCar,sedanMesh,true,'boom');
-      const lostLoad=lostCar.effect;
-      explodeCar(lostLoad);G.fires=[];
-      let released=null,dropY,landed=false;
-      for(let i=0;i<1500&&!landed;i++){
-        G.t+=1/30;
-        Response3.update(1/30);WRECK3.update(1/30);
-        const p=lostLoad.tow;
-        if(!G.poops.length&&p?.align===1&&Math.hypot(p.x-baseX,p.z-baseZ)>10){
-          G.poops.push({x:p.x*TILE,y:(p.z+1.3)*TILE,r:24,grip:2,fresh:1,floor:0,fromRat:true,type:'normal'});
+      for(const retire of [false,true]){
+        resetState();
+        RoadDamage.reset();
+        rat.x=(baseX+9)*TILE;
+        const lostCar=makeTrafficCar(baseX,baseZ,3);
+        activeTraffic=[{car:lostCar,mesh:sedanMesh}];
+        TrafficContact.crashTraffic(lostCar,sedanMesh,true,'boom');
+        const lostLoad=lostCar.effect;
+        explodeCar(lostLoad);G.fires=[];
+        let released=null,dropY,landed=false,retiredAt;
+        for(let i=0;i<1500&&!landed;i++){
+          G.t+=1/30;
+          Response3.update(1/30);WRECK3.update(1/30);
+          const p=lostLoad.tow;
+          if(!G.poops.length&&p?.align===1&&Math.hypot(p.x-baseX,p.z-baseZ)>10){
+            G.poops.push({x:p.x*TILE,y:(p.z+1.3)*TILE,r:24,grip:2,fresh:1,floor:0,fromRat:true,type:'normal'});
+          }
+          if(!released&&p&&Response3.stats().truckSkids){
+            released={x:p.x,z:p.z};dropY=p.y;
+          }
+          if(!released)continue;
+          if(retire&&retiredAt==null){
+            const truck=G.cars.find(v=>v.kind==='flatbed');
+            if(Math.abs(truck.angle)>.05||truck.crashed){
+              if(!truck.crashed)crashCar(truck,'car');
+              explodeCar(truck);
+              retiredAt=i;
+            }
+          }
+          const current=p||lostLoad.rest;
+          assert.ok(Math.hypot(current.x-released.x,current.z-released.z)<.1,'打滑时车壳跳回了出事点');
+          if(!p){
+            assert.ok(Math.hypot(current.x-lostCar.x,current.z-lostCar.z)<.01,'路网与车壳必须使用同一落点');
+            landed=true;
+          }
         }
-        if(!released&&p&&Response3.stats().truckSkids){
-          released={x:p.x,z:p.z};dropY=p.y;
+        assert.ok(landed&&!lostLoad.towed,'打滑后应在新落点重新等待救援');
+        // 自然打滑也可能撞墙爆炸。按现场有无承托区分落地和叠放，主动撞毁必须覆盖叠放。
+        const carrier=lostLoad.underWreck;
+        if(retire)assert.ok(retiredAt!=null&&carrier?.exploded,'带载转向后二次撞毁，载荷仍在承运车上方');
+        if(!carrier)assert.ok(lostLoad.rest.y<dropY-.4,'板车滑出后残骸应落地');
+        else{
+          assert.ok(carrier.kind==='flatbed'&&carrier.rest,'承托来自实际留在现场的板车残骸');
+          let contact=-Infinity;
+          for(let i=0;i<60;i++){
+            WRECK3.update(1/30);
+            const lower=VehicleSupport.wreckParts(carrier,[]);
+            contact=-Infinity;
+            for(const a of VehicleSupport.wreckParts(lostLoad,[]))for(const b of lower)
+              contact=Math.max(contact,ContactMath.verticalLift(a,b));
+            assert.ok(contact<.0001,'爆炸弹跳和回落时两副车壳不能穿透 '+contact);
+          }
+          assert.ok(Math.abs(contact)<.001,'停稳后上车应由下车实际承载 '+contact);
+          const start=lostLoad.rest.y;
+          carrier.towed=true;
+          WRECK3.update(1/30);
+          assert.ok(lostLoad.rest.y<start&&lostLoad.rest.y>start-.1,'下层拖走后上层从原高度开始下落');
+          for(let i=0;i<30;i++)WRECK3.update(1/30);
+          assert.ok(!lostLoad.underWreck&&lostLoad.rest.y<dropY-.4,'失去承托的上车应落地');
         }
-        if(!released)continue;
-        const current=p||lostLoad.rest;
-        assert.ok(Math.hypot(current.x-released.x,current.z-released.z)<.1,'打滑时车壳跳回了出事点');
-        if(!p){
-          assert.ok(current.y<dropY-.4,'板车离开后残骸应落地');
-          assert.ok(Math.hypot(current.x-lostCar.x,current.z-lostCar.z)<.01,'路网与车壳必须使用同一落点');
-          landed=true;
-        }
+        activeTraffic=[];
+        Response3.reset();
       }
-      assert.ok(landed&&!lostLoad.towed,'打滑后应在新落点重新等待救援');
-      activeTraffic=[];
-      Response3.reset();
       // If traffic blocks the approach, the load timer alone must not move the wreck.
       resetState();
       const stranded={x:baseX*TILE,y:baseZ*TILE,crashed:true,exploded:true,w:120,h:50,yaw:0};
@@ -528,6 +590,82 @@
       }
       assert.ok(pwLifted && pw.towed,'destroyed parked waterTruck must be lifted and towed away by flatbed');
       Response3.reset();
+
+      // 老城三格宽街道（贴路缘斜停 / 甩上人行道）与新城斜路：正常进退全程轮胎不得压上人行道
+      {
+        if(!CR3.pavingReady())CR3.build(R3.scene,CITY3D);
+        if(!CL3.roadAxes(baseX,baseZ,0).length)CL3.build(R3.scene,CITY3D);
+        assert.ok(CL3.roadAxes(baseX,baseZ,0).length>0,'路网就绪后应能查询老城道路中线');
+        const checkAllTiresOnRoad=(v,base,label)=>{
+          const p=v.pose,s=Math.sin(p.yaw),c=Math.cos(p.yaw);
+          for(const w of Flatbed.TRUCK_SPEC.wheels){
+            const edge=w.x+Math.sign(w.x)*w.tire*.5;
+            const wx=p.x+c*edge+s*w.z,wz=p.z-s*edge+c*w.z;
+            assert.ok(VehicleRoad.carriage(wx,wz,base),
+              label+' 轮胎越出车行道: '+JSON.stringify({wx,wz,base,yaw:p.yaw,lx:v.lx,lz:v.lz}));
+          }
+        };
+        for(const [label,offset,yaw] of [
+          ['老城贴路缘斜停',-1.35,.35],
+          ['老城甩上人行道',-1.85,-.5]
+        ]){
+          resetState('rat');
+          Response3.reset();
+          rat.x=(baseX+18)*TILE;rat.y=baseZ*TILE;
+          const curbWreck={kind:'sedan',x:(baseX+offset)*TILE,y:baseZ*TILE,w:3.2*TILE,h:1.3*TILE,deckY:0,yaw,crashed:true};
+          Response3.crash(curbWreck);
+          let frames=0;
+          for(let i=0;i<900&&!curbWreck.towed;i++){
+            G.t+=1/15;Response3.update(1/15);
+            const fb=G.cars.find(c=>c.kind==='flatbed');
+            if(fb&&!fb.sliding&&!fb.crashed){
+              frames++;
+              checkAllTiresOnRoad(fb,0,label);
+            }
+          }
+          assert.ok(frames>40&&curbWreck.towed,label+' 应在不压人行道的前提下完成清障: '+[frames,curbWreck.towed]);
+          Response3.reset();
+        }
+
+        // 新城斜向道路：对齐路网真实切向，全程轮胎保持在 CR3 车行道内
+        let mx=null,mz=null,myaw=0,mwidth=0;
+        outerAngled: for(const r of CITY3D.roads){
+          if(r.legacy||r.elevated||r.closed||!r.points||r.points.length<2||(r.width||0)<3.2)continue;
+          const mid=r.points[r.points.length>>1];
+          if(RoadDesign.inOldCity(mid.x,mid.z)||!CR3.carriageAt(mid.x,mid.z))continue;
+          const ny=CITYGAME.groundYAt(mid.x*TILE,mid.z*TILE);
+          const ax=CL3.roadAxes(mid.x,mid.z,ny)[0];
+          if(!ax||Math.abs(Math.sin(ax.yaw*2))<=.35)continue;
+          const s=Math.sin(ax.yaw),c=Math.cos(ax.yaw);
+          const clear=dir=>{
+            for(let d=0;d<=24;d+=3)if(!VehicleRoad.carriage(ax.x+s*d*dir,ax.z+c*d*dir,ny))return false;
+            return true;
+          };
+          if(clear(1)||clear(-1)){mx=ax.x;mz=ax.z;myaw=ax.yaw;mwidth=ax.width;break outerAngled;}
+        }
+        assert.ok(mx!=null,'应找到新城斜向路段用于测试');
+        {
+          resetState('rat');
+          Response3.reset();
+          const ny=CITYGAME.groundYAt(mx*TILE,mz*TILE);
+          const off=mwidth*.5-.4;
+          const wx=mx+Math.cos(myaw)*off,wz=mz-Math.sin(myaw)*off;
+          rat.x=(mx+26)*TILE;rat.y=(mz+26)*TILE;
+          const angledWreck={kind:'sedan',x:wx*TILE,y:wz*TILE,w:3.2*TILE,h:1.3*TILE,deckY:ny,yaw:myaw+.4,crashed:true};
+          Response3.crash(angledWreck);
+          let frames=0;
+          for(let i=0;i<900&&!angledWreck.towed;i++){
+            G.t+=1/15;Response3.update(1/15);
+            const fb=G.cars.find(c=>c.kind==='flatbed');
+            if(fb&&!fb.sliding&&!fb.crashed){
+              frames++;
+              checkAllTiresOnRoad(fb,ny,'新城斜路');
+            }
+          }
+          assert.ok(frames>40&&angledWreck.towed,'新城斜路应沿真实切向完成清障且不压人行道: '+[frames,angledWreck.towed]);
+          Response3.reset();
+        }
+      }
     }
   } finally {
     restore();

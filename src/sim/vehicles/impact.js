@@ -63,6 +63,10 @@ function impactMotion({scatter,effects,impactCars,street,facade,guard,deckBelow,
       // 触地以后犁地滑行减速，持续刨起碎石与擦地火花，不允许残骸穿墙或悬空。
       const k=Math.exp((b.train?-3.6:-5)*dt),x=p.x+b.vx*dt,z=p.z+b.vz*dt;
       const q=ground({x,y:p.y+.35,z});
+      if(b.onDeck&&q.y<p.y-.55){
+        b.rest=0;b.airborne=true;b.vy=-.4;b.surface=null;
+        return false;
+      }
       if(Math.abs(q.y-p.y)<.42 && !buildingAt(x,z)){p.x=x;p.z=z;p.y=q.y;}
       b.vx*=k;b.vz*=k;b.yaw+=b.yawRate*dt*.45;b.yawRate*=k;
       b.rest-=dt;

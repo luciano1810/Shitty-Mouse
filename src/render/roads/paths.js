@@ -128,7 +128,7 @@ function roadPaths(city,plan,stats,palette,batches,strips){
         return;
       }
       addChunkQuad(name,...face,gradeNormal(inner,p,0,h),
-        [0,0,(r-l)/scale,0,(right-left)/scale,1/scale,0,1/scale],
+        name==='asphalt'?[0,0,1,0,1,1/scale,0,1/scale]:[0,0,(r-l)/scale,0,(right-left)/scale,1/scale,0,1/scale],
         color,inner.x+dx*.5,inner.z+dz*.5);
     }
     strip('asphalt',-1.5,1.5,-half,half,road.surfaceY,asphalt,6);
@@ -168,20 +168,20 @@ function roadPaths(city,plan,stats,palette,batches,strips){
     }
   }
 
-  // 桥两端各六个落地节间，由路网批次裁出人行道和横街开口。
+  // 桥两端实际落地节间，由路网批次裁出人行道和横街开口。
   // 桥梁主体仍由 CBAY 沿原有纵断面生成。
   function buildBridgeEnds(r){
     const bridge=city.bridges.find(b=>b.id===r.id);
     if(!bridge)return;
-    const reach=RoadDesign.bridgeJoint(bridge),half=bridge.roadWidth/2,edge=bridge.half;
+    const half=bridge.roadWidth/2,edge=bridge.half;
     const end=bridge.point(bridge.length);
-    lowerSpans.push({b:bridge,step:reach/6,joint:reach,
+    lowerSpans.push({b:bridge,
       x0:Math.min(bridge.x,end.x)-edge,x1:Math.max(bridge.x,end.x)+edge,
       z0:Math.min(bridge.z,end.z)-edge,z1:Math.max(bridge.z,end.z)+edge});
     const stone=hexRGB(0x9fa49e),curb=hexRGB(0xc9c9bb);
     for(const p of r.samples)p.walkY=bridge.height(p.d)+.105;
-    for(const side of [-1,1])for(const start of [0,r.length-reach]){
-      const a=plan.streetSample(r,start),b=plan.streetSample(r,start+reach);
+    for(const side of [-1,1])for(const [start,finish] of [[0,bridge.start],[bridge.end,r.length]]){
+      const a=plan.streetSample(r,start),b=plan.streetSample(r,finish);
       const shape=plan.laneFace(a,b,side*half,side*edge);
       const cuts=plan.surfaceCuts(shape,r.index,WALK),h=bridge.height(start);
       const kerb=side*(half+.071),inn=side*(half+.142),out=side*edge;

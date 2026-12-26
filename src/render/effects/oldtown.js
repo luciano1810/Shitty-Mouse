@@ -1,62 +1,33 @@
+// 抛落碎屑和原地留痕复用断面、材质与颜色，不额外消费模拟随机数。
+const FixtureChips=(()=>{
+  const fresh={
+    wood:{surface:'wood',scale:[2.03,.246,.6],color:[0x845234,0xb98254,0xe0b986,0x996944]},
+    cloth:{surface:'cloth',scale:[1.8,.43,.79],color:[0x934c45,0x693b39,0xd3b891,0x5e474e]},
+    paper:{surface:'cloth',scale:[1.53,.24,1.07],color:[0xe7d5b1,0xbc9667,0x8f5546,0x466075]},
+    ceramic:{surface:'ceramic',scale:[1.12,.36,.86],color:[0xebe1bc,0x53849a,0xdbceb3,0xaed0c8]},
+    metal:{surface:'metal',scale:[1.64,.32,.63],color:[0x849199,0xc4b7a0,0x415061,0x59636d]},
+    stone:{surface:'stone',scale:[1.26,.63,.93],color:[0x9a8d7e,0x6b6056,0xb0a086,0xcbbaaa]}
+  };
+  const burnt={
+    wood:{surface:'wood',scale:[2.37,.295,.69],color:[0x47302a,0x784a33,0x533527,0x8c6b51]},
+    cloth:{surface:'cloth',scale:[1.55,.55,1.21],color:[0x916b5e,0x594746,0x9c9283,0x635859]},
+    ceramic:{surface:'ceramic',scale:[.97,.375,.72],color:[0xb7aa96,0xc4bfb2,0x578993,0xa2a39a]}
+  };
+  function look(style,i,scorched){
+    if(style==='upholstery'||style==='coffee')
+      style=i%3!==1?'wood':style==='coffee'?'ceramic':'cloth';
+    return (scorched&&burnt[style])||fresh[style]||fresh.stone;
+  }
+  function geometry(surface){
+    if(surface==='stone')return FORM3.fracture();
+    return FORM3.tornPiece(surface==='metal'?'ceramic':surface);
+  }
+  return {look,geometry};
+})();
+
 function oldTownEffects(kit,state){
   const {PI, _c, _e, _m4, _p, _q, _s, initPoolMesh} = kit;
   /* ---------- 程序化贴图 ---------- */
-  function burnTexture(){
-    const S = 128;
-    const c = inkCanvas(S, S), g = c.getContext('2d');
-    g.clearRect(0, 0, S, S);
-    /* 不规则烟熏：中心最黑，外圈破碎 */
-    const blobs = [
-      [0.50, 0.50, 0.42], [0.38, 0.44, 0.24], [0.62, 0.56, 0.26],
-      [0.55, 0.38, 0.18], [0.44, 0.63, 0.17]
-    ];
-    for (const b of blobs){
-      const gr = g.createRadialGradient(b[0] * S, b[1] * S, 1, b[0] * S, b[1] * S, b[2] * S);
-      gr.addColorStop(0.00, 'rgba(14,10,8,.78)');
-      gr.addColorStop(0.55, 'rgba(20,15,12,.56)');
-      gr.addColorStop(0.86, 'rgba(28,20,16,.22)');
-      gr.addColorStop(1.00, 'rgba(30,22,18,0)');
-      g.fillStyle = gr;
-      g.beginPath(); g.arc(b[0] * S, b[1] * S, b[2] * S, 0, PI * 2); g.fill();
-    }
-    /* 裂纹：从中心向外分叉 */
-    g.lineCap = 'round';
-    for (let i = 0; i < 9; i++){
-      let x = S * 0.5, y = S * 0.5;
-      let a = (i / 9) * PI * 2 + 0.3;
-      g.strokeStyle = 'rgba(8,6,6,' + (0.55 + (i % 3) * 0.1) + ')';
-      g.lineWidth = i % 3 === 0 ? 2.2 : 1.15;
-      g.beginPath(); g.moveTo(x, y);
-      const steps = 5 + (i % 4);
-      for (let k = 0; k < steps; k++){
-        a += (hash(i * 7 + k, k * 11 + 3) - 0.5) * 1.15;
-        const len = 5 + hash(k + 2, i + 9) * 9;
-        x += Math.cos(a) * len; y += Math.sin(a) * len;
-        g.lineTo(x, y);
-        if (k === 2 || k === 4){
-          g.moveTo(x, y);
-          g.lineTo(x + Math.cos(a + 0.9) * (5 + hash(i, k) * 7),
-                   y + Math.sin(a + 0.9) * (5 + hash(i, k) * 7));
-          g.moveTo(x, y);
-        }
-      }
-      g.stroke();
-      /* 裂缝里翻出来的灰白墙灰：没有这一层，裂纹会被烟熏黑吃掉 */
-      g.strokeStyle = 'rgba(216,205,190,.40)';
-      g.lineWidth = 1.0;
-      g.stroke();
-    }
-    /* 一点灰白灰烬，避免整块死黑 */
-    for (let i = 0; i < 40; i++){
-      g.fillStyle = 'rgba(190,180,168,' + (0.025 + hash(i, 5) * 0.05) + ')';
-      g.fillRect(hash(i, 1) * S, hash(i, 2) * S, 1 + (i % 3), 1);
-    }
-    const t = new THREE.CanvasTexture(c);
-    t.encoding = THREE.sRGBEncoding;
-    t.anisotropy = 4;
-    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-    return t;
-  }
   function ringTexture(){
     const S = 128;
     const c = inkCanvas(S, S), g = c.getContext('2d');
@@ -83,28 +54,11 @@ function oldTownEffects(kit,state){
   }
 
   /* ---------- 固定实例池 ---------- */
-  const DECAL = { mesh: null, cap: 128, head: 0, n: 0 };
+  const scars=new Set();
   const GROUND= { mesh: null, cap: 64, head: 0, n: 0 };
-  const BITS  = { mesh: null, cap: 96,  items: new Array(96).fill(null),  head: 0, n: 0 };
+  const BITS  = { cap: 96,  items: new Array(96).fill(null),  head: 0, n: 0 };
   const GLASS = { mesh: null, cap: 64, items: new Array(64).fill(null), head: 0, n: 0 };
   const SPLASH= { mesh: null, cap: 28, items: new Array(28).fill(null), head: 0, n: 0 };
-  function ensureDecal(){
-    if (DECAL.mesh || !state.scene) return;
-    const geo = new THREE.PlaneGeometry(1, 1);
-    const mat = new THREE.MeshBasicMaterial({
-      map: burnTexture(), transparent: true, depthWrite: false,
-      side: THREE.DoubleSide, toneMapped: false, opacity: 0.82,
-      polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3
-    });
-    const mesh = new THREE.InstancedMesh(geo, mat, DECAL.cap);
-    mesh.name = 'p3:decals';
-    mesh.renderOrder = 2;
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    initPoolMesh(mesh, DECAL.cap);
-    state.scene.add(mesh);
-    DECAL.mesh = mesh;
-  }
-
   function groundTexture(){
     const S = 128;
     const c = inkCanvas(S, S), g = c.getContext('2d');
@@ -123,19 +77,14 @@ function oldTownEffects(kit,state){
       g.fillStyle = gr;
       g.beginPath(); g.ellipse(b[0] * S, b[1] * S, b[2] * S * 1.15, b[2] * S * 0.82, 0.5, 0, PI * 2); g.fill();
     }
-    /* 几道放射状裂痕，颜色偏灰白 */
-    for (let i = 0; i < 7; i++){
-      let x = 64, y = 64, a = (i / 7) * PI * 2 + 0.2;
-      g.strokeStyle = 'rgba(186,172,154,.30)';
-      g.lineWidth = 1.1;
-      g.beginPath(); g.moveTo(x, y);
-      for (let k = 0; k < 4; k++){
-        a += (hash(i, k) - 0.5) * 0.8;
-        x += Math.cos(a) * (6 + hash(k, i) * 8);
-        y += Math.sin(a) * (6 + hash(k, i) * 8);
-        g.lineTo(x, y);
+    // Dust follows a few interrupted shear lines instead of a radial stamp.
+    for(let i=0;i<4;i++){
+      let x=22+hash(i,2)*18,y=36+hash(i,5)*50;
+      for(let j=0;j<10;j++){
+        const u=x+3+hash(i,j)*7,v=y+(hash(j,i+4)-.5)*14;
+        g.strokeStyle='rgba(39,30,25,.48)';g.lineWidth=1.7-j*.14;
+        g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke();x=u;y=v;
       }
-      g.stroke();
     }
     for (let i = 0; i < 30; i++){
       g.fillStyle = 'rgba(170,158,142,' + (0.03 + hash(i, 4) * 0.06) + ')';
@@ -185,37 +134,26 @@ function oldTownEffects(kit,state){
     return slot;
   }
 
-  function addDecal(x, y, z, rx, ry, rz, sx, sy, tint){
-    if (!DECAL.mesh) return false;
-    const slot = DECAL.head % DECAL.cap;
-    DECAL.head++;
-    _p.set(x, y, z);
-    _q.setFromEuler(_e.set(rx, ry, rz));
-    _s.set(sx, sy, 1);
-    _m4.compose(_p, _q, _s);
-    DECAL.mesh.setMatrixAt(slot, _m4);
-    _c.setHex(tint === undefined ? 0xffffff : tint).convertSRGBToLinear();
-    DECAL.mesh.setColorAt(slot, _c);
-    DECAL.mesh.instanceMatrix.needsUpdate = true;
-    if (DECAL.mesh.instanceColor) DECAL.mesh.instanceColor.needsUpdate = true;
-    DECAL.mesh.visible = true;
-    if (DECAL.n < DECAL.cap) DECAL.n++;
-    return slot;
-  }
-
-  function ensureBits(){
-    if (BITS.mesh || !state.scene) return;
-    const geo = new THREE.IcosahedronGeometry(1, 0);
-    const mat = new THREE.MeshStandardMaterial({
-      roughness: 0.94, metalness: 0.03, flatShading: true
+  // 保持一个 96 槽的生命周期和原抛射速度。显示批次只提交还在用的实例。
+  const bitMeshes=new Map();
+  function bitMesh(finish){
+    let mesh=bitMeshes.get(finish);
+    if(mesh||!state.scene)return mesh;
+    const geo=finish?FixtureChips.geometry(finish):new THREE.IcosahedronGeometry(1,0);
+    const mat=new THREE.MeshStandardMaterial({
+      vertexColors:!!finish,roughness:finish==='ceramic'?.32:finish==='metal'?.48:.94,
+      metalness:finish==='metal'?.55:.03,flatShading:!finish
     });
-    const mesh = new THREE.InstancedMesh(geo, mat, BITS.cap);
-    mesh.name = 'p3:bits';
+    if(finish)SURFACE3.apply(mat,finish,true);
+    mesh=new THREE.InstancedMesh(geo,mat,BITS.cap);
+    mesh.name=finish?'p3:bits:'+finish:'p3:bits';
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.castShadow = false; mesh.receiveShadow = false;
-    initPoolMesh(mesh, BITS.cap);
+    mesh.castShadow=false;mesh.receiveShadow=!!finish;
+    initPoolMesh(mesh,BITS.cap);
+    mesh.count=0;
     state.scene.add(mesh);
-    BITS.mesh = mesh;
+    bitMeshes.set(finish,mesh);
+    return mesh;
   }
 
   function ensureGlass(){
@@ -252,8 +190,7 @@ function oldTownEffects(kit,state){
   }
 
   function emitBits(x, y, z, count, opts){
-    ensureBits();
-    if (!BITS.mesh) return;
+    if(!state.scene)return;
     opts = opts || {};
     const palette = opts.colors || [0x8a7a68, 0x6a5a4a, 0x9a8a76];
     const rnd = rng3(((x * 977 + z * 131 + state.t * 97) | 0) >>> 0 || 7);
@@ -282,13 +219,20 @@ function oldTownEffects(kit,state){
         life: life, age: 0, settled: false,
         color: palette[(rnd() * palette.length) | 0]
       };
+      // 保留原有弹跳半径。地毯和纸张单独折叠，焦木与瓷片仍走原有批次。
+      const style=opts.remnant?(i%3===1?opts.remnant:'wood'):opts.chips;
+      const look=style?FixtureChips.look(style,i,!!opts.remnant):null;
+      if(look){
+        item.scale=look.scale;
+        item.color=look.color[(i+(BITS.head>>2))%look.color.length];
+        item.deck=opts.deck||0;
+      }
+      item.tint=new THREE.Color(item.color).convertSRGBToLinear();
+      item.pool=bitMesh(look?.surface??null);
       BITS.items[slot] = item;
-      _c.setHex(item.color).convertSRGBToLinear();
-      BITS.mesh.setColorAt(slot, _c);
     }
     BITS.n = Math.min(BITS.cap, BITS.n + count);
-    BITS.mesh.visible = true;
-    if (BITS.mesh.instanceColor) BITS.mesh.instanceColor.needsUpdate = true;
+
   }
 
   function emitGlass(x, y, z, nx, nz, count, power){
@@ -334,21 +278,23 @@ function oldTownEffects(kit,state){
     SPLASH.mesh.visible = true;
   }
 
+  const upBit=new THREE.Vector3(0,1,0),restBit=new THREE.Quaternion();
   function updateBits(dt, wind){
-    if (!BITS.mesh) return;
+    if (!BITS.n) return;
+    for(const mesh of bitMeshes.values())mesh.count=0;
     let alive = 0;
     for (let i = 0; i < BITS.cap; i++){
       const b = BITS.items[i];
       if (!b){ continue; }
       b.age += dt;
-      if (b.age > b.life){ BITS.items[i] = null; _m4.makeScale(0, 0, 0); BITS.mesh.setMatrixAt(i, _m4); continue; }
+      if(b.age>b.life){BITS.items[i]=null;continue;}
       if (!b.settled){
         b.vy -= 18 * dt;
         b.vx += (wind ? wind.x : 0) * 0.16 * dt;
         b.vz += (wind ? wind.y : 0) * 0.16 * dt;
         b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
         b.rx += b.wx * dt; b.ry += b.wy * dt; b.rz += b.wz * dt;
-        const floor = 0.02 + b.sy;
+        const floor = (b.deck||0) + 0.02 + b.sy;
         if (b.y <= floor){
           b.y = floor;
           if (Math.abs(b.vy) > 1.2){ b.vy = -b.vy * 0.34; b.vx *= 0.66; b.vz *= 0.66; b.wx *= 0.55; b.wz *= 0.55; }
@@ -360,18 +306,32 @@ function oldTownEffects(kit,state){
         if (b.z > ROWS - 1) { b.z = ROWS - 1; b.vz = -Math.abs(b.vz) * 0.4; }
       }
       const fade = b.life < 900 ? Math.max(0, Math.min(1, (b.life - b.age) / 1.2)) : 1;
-      _p.set(b.x, b.y, b.z);
-      _q.setFromEuler(_e.set(b.rx, b.ry, b.rz));
-      _s.set(b.sx * fade, b.sy * fade, b.sz * fade);
-      _m4.compose(_p, _q, _s);
-      BITS.mesh.setMatrixAt(i, _m4);
+      _p.set(b.x,b.y,b.z);
+      _s.set(b.sx*fade,b.sy*fade,b.sz*fade);
+      _q.setFromEuler(_e.set(b.rx,b.ry,b.rz));
+      if(b.scale){
+        _s.set(_s.x*b.scale[0],_s.y*b.scale[1],_s.z*b.scale[2]);
+        // 飞行时保留自旋，贴地时按扁片的真实底边摆正，避免原球体半径造成悬空。
+        const gap=Math.max(0,b.y-b.deck-.02-b.sy);
+        const k=1-Math.min(1,gap/.18);
+        if(k>0){
+          _q.slerp(restBit.setFromAxisAngle(upBit,b.ry),k);
+          const e=_m4.makeRotationFromQuaternion(_q).elements;
+          const height=.5*(Math.abs(e[1])*_s.x+Math.abs(e[5])*_s.y+Math.abs(e[9])*_s.z);
+          _p.y+=k*(height+.003-.02-b.sy);
+        }
+      }
+      const m=b.pool,at=m.count++;
+      m.setMatrixAt(at,_m4.compose(_p,_q,_s));
+      m.setColorAt(at,b.tint);
       alive++;
     }
-    if (alive){
-      BITS.mesh.instanceMatrix.needsUpdate = true;
-      BITS.mesh.visible = true;
-    } else {
-      BITS.mesh.visible = false;
+    BITS.n=alive;
+    for(const mesh of bitMeshes.values()){
+      mesh.visible=mesh.count>0;
+      if(!mesh.visible)continue;
+      mesh.instanceMatrix.needsUpdate=true;
+      mesh.instanceColor.needsUpdate=true;
     }
   }
 
@@ -432,20 +392,31 @@ function oldTownEffects(kit,state){
     } else SPLASH.mesh.visible = false;
   }
   /* ---------- 对外效果接口 ---------- */
-  function wallDecal(x, y, z, ry, scale, power, tint){
-    ensureDecal();
-    const s = scale || 1.1;
-    return addDecal(x, y, z, 0, ry, 0, s, s * 0.9, tint);
-  };
-  function hideDecal(slot){
-    if (!DECAL.mesh || slot === undefined || slot < 0) return;
-    const m = new THREE.Matrix4().makeScale(0, 0, 0);
-    DECAL.mesh.setMatrixAt(slot, m);
-    DECAL.mesh.instanceMatrix.needsUpdate = true;
-  };
+  function wallDecal(tile,face,y,scale,power,point){
+    // Old partitions have different depths. Evaluate on the actual wall
+    // polygons, including both thin partitions and street-facing returns.
+    const {nx,nz}=face;
+    const mx=tile.x+.5,mz=tile.y+.5;
+    const x=nx?mx+nx*tile.w*.5:mx+clamp((point?.x??mx)-mx,-tile.w*.49,tile.w*.49);
+    const z=nz?mz+nz*tile.d*.5:mz+clamp((point?.z??mz)-mz,-tile.d*.49,tile.d*.49);
+    const prior=tile.decals?.find(mark=>mark.nx===nx&&mark.nz===nz);
+    if(prior)hideDecal(prior);
+    if(scars.size>=128)hideDecal(scars.values().next().value);
+    const scar=BuildingCuts.scar(tile.mesh,x,y,z,!!nx,Math.min(.84,.39*scale+.055*(power||1)));
+    scar.nx=nx;scar.nz=nz;scar.tile=tile;
+    scars.add(scar);
+    (tile.decals??=[]).push(scar);
+  }
+  function hideDecal(mark){
+    if(!scars.delete(mark))return;
+    BuildingCuts.unpatch(mark);
+    mark.tile.decals=mark.tile.decals.filter(s=>s!==mark);
+  }
 
   function reset(){
-    for(const pool of [DECAL,GROUND,BITS,GLASS,SPLASH]){
+    for(const mark of scars)hideDecal(mark);
+    for(const mesh of bitMeshes.values()){mesh.visible=false;mesh.count=0;}
+    for(const pool of [GROUND,BITS,GLASS,SPLASH]){
       pool.head=pool.n=0;
       if(pool.mesh)initPoolMesh(pool.mesh,pool.cap);
       pool.items?.fill(null);

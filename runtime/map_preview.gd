@@ -321,15 +321,15 @@ func _apply_lighting(view: Dictionary, delta: float) -> void:
 	var cloud := float(view.get("cloud", 0.0))
 	var night := float(view.get("night", 0.0))
 	var flash := float(view.get("flash", 0.0))
-	_sunlight.light_color = direct.lerp(Color("#ffe3b1"), 0.16 * day)
-	_sunlight.light_energy = maxf(0.0, float(view.get("light", 1.8))) * 1.35
+	_sunlight.light_color = direct
+	_sunlight.light_energy = maxf(0.0, float(view.get("light", 1.8)))
 	_sunlight.shadow_enabled = float(view.get("light", 1.8)) > 0.045
 
 	var horizon := _vec3(view.get("horizon", [0.6, 0.8, 0.92]))
 	var zenith := _vec3(view.get("top", [0.2, 0.45, 0.8]))
 	var solar := _vec3(view.get("solar", [0.0, 1.0, 0.0]))
 	var sky_climate := Vector4(day, cloud, night, flash)
-	RenderingServer.global_shader_parameter_set("tide_key", live_dir)
+	RenderingServer.global_shader_parameter_set("tide_key", live_dir * smoothstep(.0, 1.2, _sunlight.light_energy))
 	RenderingServer.global_shader_parameter_set("tide_climate", Vector4(wet, day, cloud, 0.0))
 	RenderingServer.global_shader_parameter_set("tide_sky_horizon", horizon)
 	RenderingServer.global_shader_parameter_set("tide_sky_zenith", zenith)
@@ -343,9 +343,10 @@ func _apply_lighting(view: Dictionary, delta: float) -> void:
 		_sky_material.set_shader_parameter("climate", sky_climate)
 		_sky_material.set_shader_parameter("phase", _sky_time)
 
-	var ambient := _srgb(view.get("ambient", [1.0, 0.87, 0.73])).lerp(_srgb(view.get("hemi", [1.0, 0.9, 0.86])), 0.44).lerp(Color("#b4e5f7"), 0.24 * day)
+	var ambient := _srgb(view.get("ambient", [1.0, 0.87, 0.73])).lerp(_srgb(view.get("hemi", [1.0, 0.9, 0.86])), 0.44)
 	_env.ambient_light_color = ambient
-	_env.ambient_light_energy = 0.52 + 0.12 * day + 0.06 * cloud
+	_env.ambient_light_energy = view.get("ambientEnergy", .48)
+	_env.tonemap_exposure = view.get("exposure", 1.05)
 	_env.fog_enabled = show_fog and float(view.get("density", 0.0)) > 0.0001
 	_env.fog_light_color = _srgb(view.get("fog", [0.6, 0.8, 0.92])).lerp(Color("#9edbdc"), 0.19 * day)
 	_env.fog_density = maxf(0.0, float(view.get("density", 0.0)) * 0.2)

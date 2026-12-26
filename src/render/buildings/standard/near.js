@@ -1,5 +1,5 @@
 function facadeDetail(state,syncOpenings,geometry,glazing,panels,facilities,fronts,roofs,galleries){
-  const {Bucket, boxC, facadeQuad, makeMesh, prism, ringY}=geometry;
+  const {Bucket, facadeQuad, makeMesh, ringY}=geometry;
   const {addFacadeWindows}=glazing;
   const {addSignBoard}=panels;
   const {addOfficeStrips, addResidentialDetails}=facilities;
@@ -14,41 +14,44 @@ function facadeDetail(state,syncOpenings,geometry,glazing,panels,facilities,fron
     const rng = rngFor((b.seed ^ 0xA53C9E1) >>> 0);
     const W = new Bucket(), G = new Bucket(), M = new Bucket();
     const WIN = new Bucket(), N = new Bucket(), S = new Bucket();
+    // The shell keeps the cut mask and indoor visibility of its parent.
+    W.fittings=new FixtureInstances();
     const R = {
       wall: new Bucket(), metal: new Bucket(), glass: new Bucket(), neon: new Bucket(),
       sign: new Bucket(), beacon: new Bucket(), bill: new Bucket()
     };
-    const roofHex = shade(b.style.base, 0.34);
-    const wallTint = shade(b.style.base, b.style.facade === 'glass' ? 0.9 : 0.98);
+    const frame=facadeFrame(b,W,geometry);
+    W.opening=frame.opening;
 
     if(b.raw.complex){
       retailGallery(b,W,M,WIN,N,S,G,rng);
     }else if (b.kind === 'parking'){
       addParkingShell(b, W, M, N, S, rng);
     } else {
-      /* 主体：每段退台一个棱柱；顶盖就是露台 */
-      for (let ti = 0; ti < b.tiers.length; ti++){
-        const tier = b.tiers[ti];
-        const kk = 0.92 + ti * 0.045;
-        prism(W, tier.poly, tier.y0, tier.y1, wallTint, kk,
-          ti === b.tiers.length - 1 ? roofHex : shade(wallTint, 0.58), 0.9);
-        /* 楼层檐口 / 腰线 */
-        if (ti > 0 || b.tiers.length > 1){
-          ringY(W, tier.poly, tier.y1 - 0.15, 0.14, 0.16, b.style.trim, 0.42);
+      for(const [ti,tier] of b.tiers.entries()){
+        // Follow the actual setback contour. The cornice sits below the
+        // parapet and the downpipe is inset from the corner pilaster.
+        for(const e of edgeList(tier.poly)){
+          if(e.len<.7)continue;
+          const yaw=Math.atan2(e.nx,e.nz);
+          W.fittings.place(AtelierModels.model('cornice'),e.mx,tier.y1-.163,e.mz,e.len,1,1,yaw);
+          if(b.cat==='residential'){
+            for(let f=tier.floor0+1;f<tier.floor1;f++)
+              W.fittings.place(AtelierModels.model('cornice'),e.mx,f*FLOOR1_Y-.12,e.mz,e.len,.71,.74,yaw);
+          }
+          if(ti===0&&e.len>4&&b.cat==='residential'&&
+              (e.nx!==b.entranceEdge.nx||e.nz!==b.entranceEdge.nz)){
+            const u=.39/e.len,high=tier.y1-.18;
+            if(high>.3)W.fittings.place(AtelierModels.model('spout'),e.x0+e.dx*u+e.nx*.19,
+              (high+.12)/2,e.z0+e.dz*u+e.nz*.19,1,high-.12,1,yaw);
+          }
         }
         /* 底层勒脚 */
         if (ti === 0){
           ringY(W, tier.poly, 0.02, 0.46, 0.15, shade(b.style.trim, 0.55), 0.9, b);
         }
-        /* 砖混角柱 */
-        if (b.style.facade === 'brick' || b.style.facade === 'concrete'){
-          for (const p of tier.poly){
-            boxC(W, p[0], (tier.y0 + tier.y1) * 0.5, p[1],
-              0.42, tier.y1 - tier.y0 - 0.06, 0.42, b.style.trim, 0.72, 0);
-          }
-        }
         /* 窗格 */
-        addFacadeWindows(b, WIN, W, tier, rng);
+        addFacadeWindows(b, WIN, W, tier, rng, M);
       }
 
       /* 写字楼竖向灯带 */
@@ -75,6 +78,8 @@ function facadeDetail(state,syncOpenings,geometry,glazing,panels,facilities,fron
       }
     }
 
+    if(b.kind!=='parking'||b.raw.complex)frame.build();
+
     /* 屋顶体量 */
     if(!b.raw.complex)buildRoof(b, R, rng);
 
@@ -98,6 +103,11 @@ function facadeDetail(state,syncOpenings,geometry,glazing,panels,facilities,fron
     const winMesh = makeMesh(WIN, state.mats.win, 'cb3-windows:' + b.id, true);
     if (winMesh){
       shell.add(winMesh);
+      if(b.windowRows){
+        shell.windowView={rows:b.windowRows,pane:winMesh};
+        delete b.windowRows;
+      }
+      b.flickers=b.flickers.filter(f=>!f.steady);
       if (b.flickers.length && winMesh.geometry.attributes.color){
         winMesh.geometry.attributes.color.setUsage(THREE.DynamicDrawUsage);
       }
@@ -106,8 +116,24 @@ function facadeDetail(state,syncOpenings,geometry,glazing,panels,facilities,fron
         f.attr = winMesh.geometry.attributes.color;
       }
     }
-    const wallMesh = makeMesh(W, state.mats.wall, 'cb3-wall:' + b.id, false);
-    if (wallMesh) shell.add(wallMesh);
+    if(b.entranceEdge){
+      const {px,pz,nx,nz}=BuildingDoors.mounting(b.raw);
+      const model=EntryPanels.model(b.raw);
+      const mount=W.fittings.place(model,px,0,pz,1,1,1,Math.atan2(nx,nz));
+      for(const {source,matrix} of model.markings)
+        W.fittings.add(source,null,mount.clone().multiply(matrix));
+    }
+    W.fittings.finish(shell);
+    // The silhouette caster is built separately. Trim is visual only.
+    for(const child of shell.children)if(child.isInstancedMesh){
+      child.castShadow=false;
+      child.raycast=()=>{};
+    }
+    const wallMesh = makeMesh(W, b.style.facade==='brick'?state.mats.brick:state.mats.wall, 'cb3-wall:' + b.id, false);
+    if (wallMesh){
+      b.frameWall=wallMesh;
+      shell.add(wallMesh);
+    }
     const glassMesh = makeMesh(G, state.mats.glass, 'cb3-glass:' + b.id, true);
     if (glassMesh) shell.add(glassMesh);
     const metalMesh = makeMesh(M, state.mats.metal, 'cb3-metal:' + b.id, false);
@@ -127,8 +153,12 @@ function facadeDetail(state,syncOpenings,geometry,glazing,panels,facilities,fron
       if (signMesh) shell.add(signMesh);
     }
 
+    R.fittings?.finish(roof);
+    for(const child of roof.children)child.raycast=()=>{};
     const rw = makeMesh(R.wall, state.mats.wall, 'cb3-roofwall:' + b.id, false);
     if (rw) roof.add(rw);
+    // 墙体按开口留空，窗面和幕墙必须同帧补齐。
+    for(const mesh of [wallMesh,winMesh,glassMesh,rw])if(mesh)mesh.userData.buildingShell=true;
     const rm = makeMesh(R.metal, state.mats.metal, 'cb3-roofmetal:' + b.id, false);
     if (rm) roof.add(rm);
     const rg = makeMesh(R.glass, state.mats.glass, 'cb3-roofglass:' + b.id, true);
@@ -161,6 +191,14 @@ function facadeDetail(state,syncOpenings,geometry,glazing,panels,facilities,fron
     b.group.add(b.lod0);
     // 近景是按需挂到静态建筑层上的，挂载时同步一次世界矩阵。
     b.lod0.updateMatrixWorld(true);
+    // 在装配时只统计一次静态外壳上界，包含同一构件的重复实例。
+    b.shellTriangles=0;
+    b.lod0.traverse(o=>{
+      if(!o.isMesh)return;
+      const geo=o.geometry;
+      const faces=(geo.index?.count??geo.attributes.position.count)/3;
+      b.shellTriangles+=faces*(o.isInstancedMesh?o.count:1);
+    });
     b.lod0Built = true;
     syncOpenings(b.id,b.lod0);
     return b.lod0;

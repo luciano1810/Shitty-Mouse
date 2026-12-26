@@ -1,0 +1,9 @@
+[gd_resource type="AudioBusLayout" format=3 uid="uid://r3gffisw6ygs"]
+
+[sub_resource type="AudioEffectHighPassFilter" id="AudioEffectHighPassFilter_j3pel"]
+resource_name = "HighPassFilter"
+
+[resource]
+bus/0/volume_db = 0.7627468
+bus/0/effect/0/effect = SubResource("AudioEffectHighPassFilter_j3pel")
+bus/0/effect/0/enabled = false

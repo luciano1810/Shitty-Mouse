@@ -56,24 +56,15 @@ function streetAvenues(city,catalog,curbs,sites,junctions){
   }
 
   function placeBusStops(){
-    const c = city;
-    for (let ri = 0; ri < roadRects.length; ri++){
-      const r = roadRects[ri];
-      if (!r.walkable || !r.major || r.total < 70) continue;
-      for (const frac of [0.28, 0.68]){
-        const s = r.total * frac + hash2(ri, frac * 100) * 8 - 4;
-        const p = sampleRoadAt(r, s);
-        if (!p) continue;
-        const d0 = c.districtAt(p.x, p.z);
-        if (!d0 || d0.kind === 'oldtown' || d0.kind === 'industrial') continue;
-        const side = (ri + Math.floor(frac * 10)) % 2 === 0 ? -1 : 1;
-        for (const extra of [0.55, 1.3, 2.1]){
-          const q = sidePoint(p, r, side, extra);
-          const rot = Math.atan2(p.x-q.x,p.z-q.z);
-          if (tryPlaceCenter('busStop', q.x, q.z, rot, { allow: 'cyzao' })) break;
-        }
+    // 有余地才在站杆侧后方配候车亭。两层航站楼站台使用已有的连廊。
+    BUS_PLAN.stops.forEach(([,x,z,,height,yaw],i)=>{
+      if(height)return;
+      const s=Math.sin(yaw),c=Math.cos(yaw);
+      for(const away of [1.15,1.72,2.15])for(const along of [3.1,-3.1]){
+        const shelter=tryPlaceCenter('busStop',x+c*along-s*away,z-s*along-c*away,yaw,{allow:'cyzao'});
+        if(shelter){shelter.platform=i;return;}
       }
-    }
+    });
   }
 
   /* 沿折线两侧补街具：长椅/花坛/垃圾桶/停车表/导览/霓虹等 */

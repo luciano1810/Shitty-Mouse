@@ -11,12 +11,6 @@ function createChapter2Arcade(services){
   // 唯一一段进区引导路径（逐点验证 100% 无建筑阻挡的主干道走廊 → 山海茶铺南侧广场）
   const PATH_TO_TEA=[[86.2,22.5],[135.0,22.5],[179.5,22.5],[179.5,39.5],[189.5,40.5]];
 
-  // 潮湾保险「零鼠患」大喇叭宣传车 100% 真实柏油马路直达路线（逐格校验 0 偏离，从广场旁马路一路沿真马路开到星光影城正门口停靠！）
-  const VAN_LOOP=[
-    [181.5,41.5],[186.5,44.5],[193.5,47.5],[200.5,50.5],[207.5,53.5],
-    [213.5,56.5],[216.0,60.0],[216.0,76.5],[327.0,76.5],[327.0,95.5],[356.0,95.5]
-  ];
-
   // 0=未开启, 1=组长进区引子, 2=山海茶铺直播间(特效屎多米诺), 3=街头伏击洗地宣传车, 4=甩保安冲星光影城首映, 5=第2章完结
   let activeStage=0;
 
@@ -34,7 +28,7 @@ function createChapter2Arcade(services){
   let prAgent=null,teaCrowd=[];
 
   // 2-3 车辆本身是广播员的宿主。路线游标和广播时序仅在本章使用。
-  let van=null,vanView=null,vanDriver=null;
+  let van=null,vanView=null,vanDriver=null,nextDispatch=0;
   let vanOldPoops=new Set(),cinemaHeard=false;
 
   // 2-4 星光影城：门外红毯爆米花车（绝不在雨里搭露天白板！）+ 真正进入星光影城室内 F1 大堂 → F2/F3 真放映厅巨幕首映！
@@ -91,7 +85,7 @@ function createChapter2Arcade(services){
     releaseList([runner,prAgent,...teaCrowd,vanDriver]);
     runner=prAgent=vanDriver=null;
     teaCrowd=[];
-    van=null;
+    van=null;nextDispatch=0;
     teaBuilt=false;
   }
 
@@ -232,8 +226,6 @@ function createChapter2Arcade(services){
       asset:{quote:[6800,mode==='airdrop'?'骑楼辟谣直播遭天降空投一坨封神':'骑楼「紧急辟谣」直播间遭特种屎团灭']}
     });
     TideStory.onAction(mode==='airdrop'?'airdropHit':'streetChaos',x,y,0,{forcedWitness:true,camera:true});
-    // 不再追逃跑者！立刻派出 2-3「洗地宣传车」沿骑楼大道大喇叭巡游！
-    ensurePropagandaVan();
     activeStage=3;
     UI3.toast('辟谣直播全网社死！潮湾保险气急败坏派出了「零鼠患」大喇叭宣传车！','good',4.4);
   }
@@ -294,19 +286,16 @@ function createChapter2Arcade(services){
   }
 
   // ==================== Event 2-3: 街头伏击「零鼠患」大喇叭洗地宣传车 ====================
-  // 进场拐弯路径：先从广场西北侧真马路拐角外 (148, 21.5) 沿真马路驶来，转入 x=179.5 停在广场马路边播音，再沿真马路一路开到星光影城正门口！
-  const VAN_ENTRY=[[179.5,21.5],[179.5,39.5]];
-
+  // 停在广场西侧路口的停止线前，第二程沿路网到影城正门。
+  const stops=[{x:179,z:35},{x:356,z:95.5}];
   function ensurePropagandaVan(){
-    if(van)return;
-    // 不触发茶铺直播期间已经留在路面的旧陷阱。
-    vanOldPoops=new Set(WorldManager.streetActors().poops);
     van=ScriptedTraffic.enter({
-      kind:'pickup',color:'#e8b328',w:4.15*T,h:1.66*T,
-      x:148*T,y:21.5*T,ang:0,entryIdx:0,wpIdx:0,holdT:0,
-      greeted:false,arrivedCinema:false,nextBark:0,nextHorn:0,
-      lastFlyer:{x:148*T,y:21.5*T}
-    });
+      kind:'pickup',color:'#e8b328',x:148*T,y:21.5*T,holdT:0,
+      greeted:false,arrivedCinema:false,nextBark:0,nextHorn:0
+    },stops);
+    if(!van){nextDispatch=G.t+.5;return;}
+    van.lastFlyer={x:van.x,y:van.y};
+    vanOldPoops=new Set(WorldManager.streetActors().poops);
     // 远处先响起一阵渐近的大喇叭号角，告诉玩家宣传车正从街角开过来
     {
       const t0=AU.now();
@@ -315,12 +304,13 @@ function createChapter2Arcade(services){
     }
     vanView=CampaignVan.build(van);
     van.mount=vanView.mount;van.wheel=vanView.wheel;
+    const platform=vanView.platform;
     vanDriver=spawnUnified(van,{
       baseKind:'commuter',look:'sales',name:'洗地宣传车广播员',
       ai:'pitchman',idleActivity:'explain',
       x:van.x,y:van.y,ang:van.ang,seed:2250,
-      followOffset:{dx:0,dz:-1.14},
-      deckY:ev=>ev.deckY+.95
+      followOffset:{dx:platform.dx,dz:platform.dz},
+      deckY:ev=>ev.deckY+platform.y
     });
     vanDriver._ch2Actor=true;
     vanDriver._vanBubbleSuppressed=true;
@@ -385,8 +375,9 @@ function createChapter2Arcade(services){
     ItemStore.gift('cheese',van.x,van.y-1.4*T,0);
 
     // 广播员通过统一 EventNPCs.disrupt 解除载具绑定并甩落地面翻滚喊救命！
+    const aboard=vanDriver.eventNpc?.platformY!=null;
     EventNPCs.disrupt(van);
-    if(!vanDriver.dead&&!vanDriver.launched){
+    if(aboard&&!vanDriver.dead&&!vanDriver.launched){
       if(vanDriver.eventNpc)vanDriver.eventNpc.ai='native';
       if(vanDriver.post&&vanDriver.post._ch2)vanDriver.post=null;
       vanDriver.x=van.x+Math.cos(van.ang+PI/2)*2.1*T;
@@ -417,39 +408,21 @@ function createChapter2Arcade(services){
   }
 
   function patrol(dt,now){
-    const entering=van.entryIdx<VAN_ENTRY.length;
-    const wp=entering?VAN_ENTRY[van.entryIdx]:VAN_LOOP[Math.min(van.wpIdx,VAN_LOOP.length-1)];
-    const gx=wp[0]*T,gy=wp[1]*T;
-    const dx=gx-van.x,dy=gy-van.y;
-    const dist=Math.hypot(dx,dy);
-    if(van.arrivedCinema){
-      // 已沿真马路开到星光影城门口停靠，原地继续播音（仍可按 E 或拉屎搞翻，或直接进影城）
-      van.speed=0;van.steer*=Math.max(0,1-dt*8);
-    }else if(van.holdT>0){
-      // 首次从街角沿真马路开到广场旁停 3.2 秒狂喊免费电影广播撒传单，再沿真马路开往星光影城！
-      van.holdT-=dt;
-      van.speed=0;van.steer*=Math.max(0,1-dt*8);
-    }else if(dist<1.8*T){
-      van.speed=0;
-      if(entering){
-        van.entryIdx++;
-        if(van.entryIdx>=VAN_ENTRY.length&&!van.greeted){
-          van.greeted=true;
-          van.holdT=3.2;
-          if(!vanDriver.dead)announceMovie();
-          for(let i=0;i<5;i++)dropBreadcrumb(van.x+(Math.random()-0.5)*2.6*T,van.y+(Math.random()-0.5)*2.6*T,0xfff6dc);
-        }
-      }else if(van.wpIdx<VAN_LOOP.length-1){
-        van.wpIdx++;
+    if(!van.brakeFailed&&(van.holdT>0||van.arrivedCinema)){
+      van.holdT=Math.max(0,van.holdT-dt);
+      van.steer*=Math.max(0,1-dt*8);
+    }else if(ScriptedTraffic.drive(van,dt,van.greeted?210:270)){
+      if(!van.greeted){
+        van.greeted=true;
+        van.holdT=3.2;
+        if(!vanDriver.dead)announceMovie();
+        for(let i=0;i<5;i++)dropBreadcrumb(van.x+(Math.random()-.5)*2.6*T,van.y+(Math.random()-.5)*2.6*T,0xfff6dc);
       }else{
-        // 抵达星光影城正门口 (356, 95.5) 靠边停稳！
         van.arrivedCinema=true;
-        van.ang=0;
         ensureCinemaEntryScene();
       }
-    }else{
-      ScriptedTraffic.drive(van,dt,Math.atan2(dy,dx),entering?270:210);
     }
+    if(van.crashed)return;
     // 必须玩家视角真正看到宣传车（镜头视野内且无建筑遮挡，或近到贴身 <5.5m）才触发「看到宣传车后」切换影城引导！
     if(!cinemaHeard){
       const dVan=Math.hypot(van.x-rat.x,van.y-rat.y);
@@ -499,12 +472,15 @@ function createChapter2Arcade(services){
     if(!van.crashed)vanView.drive(now,van.wheelRoll,van.steer);
   }
   function updatePropagandaVan(dt){
-    if(!van||van.lost)return;
+    if(!van&&activeStage===3&&G.t>=nextDispatch&&WorldManager.layer()==='street')ensurePropagandaVan();
+    if(!van)return;
+    if(van.lost||van.towed||van.tow)EventNPCs.syncVehicle(van);
+    if(van.lost)return;
     if(van.towed){ScriptedTraffic.remove(van);return;}
     if(WorldManager.layer()!=='street')return;
     if(van.state==='patrol'){
       if(ScriptedTraffic.patrol(van,dt))patrol(dt,G.t);
-      else wreckVan('impact');
+      if(van.crashed&&van.state==='patrol')wreckVan('impact');
     }
     if(van.crashed)vanView.wreck(G.t);
     ScriptedTraffic.place(van,vanView.root,dt);
@@ -622,7 +598,7 @@ function createChapter2Arcade(services){
     cinMovieSeen=true;
 
     if(R3.scene){
-      projector=CinemaHall.build(cinHallPos,central,G.t,cinDone,cinDoneAt,()=>{
+      projector=CinemaHall.build(cinHallPos,G.t,cinDone,cinDoneAt,()=>{
         // 击碎放映机本身也是原有触发方式，此时检查银幕和两处楼板。
         if(!cinDone&&StoryRoutes.screenIntact(hall))triggerCinema('indoor');
       });
@@ -633,7 +609,8 @@ function createChapter2Arcade(services){
     {
       const seats=[];
       for(const bk of banks.slice(0,6)){
-        seats.push({x:bk.x+(bk.w||5)*0.5,z:bk.y+0.45,tier:bk.tier||0});
+        // Even-width rows have an armrest at the bank centre.
+        seats.push({x:bk.x+Math.floor(((bk.w||5)-1)*.5)+.5,z:bk.y+.48,tier:bk.tier||0,row:bk});
       }
       if(!seats.length){
         seats.push({x:screenX-2.2,z:screenZ-3.2,tier:0},{x:screenX+2.2,z:screenZ-3.2,tier:0},
@@ -657,11 +634,15 @@ function createChapter2Arcade(services){
           indoor:true,floor:0,baseKind:i%2?'shopper':'walker',look:i%3===0?'elder':i%2?'shopper':'worker',
           ai:'seated_victim',seated:true,
           x:st.x*T,y:st.z*T,ang:PI/2,seed:2370+i,
-          deckY:baseY+0.12+st.tier*0.12,
           idleLines:[cinDone?panicLines[i%panicLines.length]:chatLines[i%chatLines.length]],
           disruptLines:[panicLines[i%panicLines.length],panicLines[(i+1)%panicLines.length]]
         });
-        if(n){n._ch2Actor=true;cinHallCrowd.push(n);}
+        if(n){
+          n._ch2Actor=true;
+          n.eventNpc.seatAnchor={row:st.row,y:baseY+.10+st.tier*.12};
+          if(!st.row)n.seatMix=0;
+          cinHallCrowd.push(n);
+        }
       }
     }
     // 过道旁留几份影院零食（榴莲/香蕉/芝士），方便玩家在暗黑放映厅搞特种屎或补充材料！
@@ -934,6 +915,12 @@ function createChapter2Arcade(services){
       }else{
         if(cinLobbyKey||cinHallPos&&cinHallPos.scope!==WorldManager.layer())cleanupIndoorCinema();
         syncIndoorCinemaHall(site,plan,lv,hall);
+        // A missing seat affects only the pose. Do not change the screening
+        // trigger, dialogue, NPC route or physical floor for this spectator.
+        for(const n of cinHallCrowd){
+          const seat=n.eventNpc?.seatAnchor;
+          if(seat&&(!seat.row||seat.row.broken||seat.row._hidden))n.seatMix=0;
+        }
       }
       // 实时光学计算：只有老鼠「跳起来」穿过高处放映光束，大银幕上才会映出实时跃起黑鼠剪影（地上走绝不出影子！）
       let liveProj=null;
@@ -974,7 +961,7 @@ function createChapter2Arcade(services){
         projector?.refresh(now,liveProj,cinDone,cinDoneAt);
       }
       // 玩家在真实室内放映机旁拉屎同样直接投出十米巨鼠剪影！
-      if(cinHallPos&&!cinDone&&hasPoopNear(cinHallPos.projX,cinHallPos.projZ,2.4))triggerCinema('poop');
+      if(cinHallPos&&!cinDone&&hasPoopNear(cinHallPos.projX,cinHallPos.projZ,cinHallPos.dropRadius))triggerCinema('poop');
       projector?.animate(now,cinDone,cinDoneAt);
     }else if(cinHallKey||cinLobbyKey){
       cleanupIndoorCinema();
@@ -1013,7 +1000,13 @@ function createChapter2Arcade(services){
 
     const outVis=!G.inBuilding&&G.floor===0;
     if(teaRoot)teaRoot.visible=outVis;
-    if(vanView)vanView.root.visible=outVis&&!van.exploded&&!van.towed&&!van.lost&&WorldManager.layer()==='street';
+    if(vanView){
+      // 商场首层从开启的店门能看到街上的随车角色，车体沿用相同的可见范围。
+      const room=G.inBuilding;
+      const street=outVis&&WorldManager.layer()==='street'||
+        room?.building?.newBay&&room.level===room.building.streetLevel;
+      vanView.root.visible=!!street&&!van.exploded&&!van.towed&&!van.lost;
+    }
     if(cinEntryRoot)cinEntryRoot.visible=outVis;
     if(dropGroup)dropGroup.visible=outVis;
 
@@ -1026,7 +1019,7 @@ function createChapter2Arcade(services){
 
   return {
     cleanup,reset,update,offer,use,startFromEastPlaza,onOutdoorCinema,tutorialPrompt,activeMarker,currentSpot,vanBubble,
-    TEA,CINEMA,VAN_LOOP,
+    TEA,CINEMA,
     get stage(){return activeStage;},
     get teaBuilt(){return teaBuilt;},
     get teaDone(){return teaDone;},

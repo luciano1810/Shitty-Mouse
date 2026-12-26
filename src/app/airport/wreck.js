@@ -4,7 +4,15 @@
 const TIDE_WRECKAGE=(()=>{
   'use strict';
   const view=AircraftWreckView,slots=[];
-  let count=0;
+  let count=0,warmed=0;
+  // 机身断段与坠机现场共享几何。滑行、进近期间逐件预热，碰撞当帧
+  // 不用再把整架飞机的网格挤到火花和弹坑之后。
+  function prepareSection(){
+    const parts=TIDE_BROKEN_JET.designs;
+    if(warmed>=parts.length)return;
+    if(!TIDE_RUNAWAY.active()&&!TIDE_SITE.airfield(rat.x/TILE,rat.y/TILE))return;
+    SceneSubmit.prewarmGpu(parts[warmed++].group);
+  }
   function prepare(parent){view.prepare(parent,TIDE_BROKEN_JET);}
   function bounce(a,hit,box){
     if(WorldManager.layer()!=='street')return;
@@ -43,6 +51,7 @@ const TIDE_WRECKAGE=(()=>{
   }
   function rupture(frame,lip,options){return ignite(hold(frame,lip,options));}
   function update(dt){
+    if(dt>0)prepareSection();
     const outside=WorldManager.layer()==='street';
     for(let i=0;i<count;i++){
       const a=slots[i],o=a.root.position;

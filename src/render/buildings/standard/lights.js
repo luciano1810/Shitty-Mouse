@@ -35,8 +35,8 @@ function facadeLamps(state){
     if (state.lastLamps == null || Math.abs(lamps - state.lastLamps) > 5e-4){
       state.lastLamps = lamps;
       mats.win.color.setRGB(.32+.85*lamps,.58+.53*lamps,.84+.16*lamps);
-      for(const k in mats.lod1)mats.lod1[k].emissiveIntensity=(k.startsWith('glass')?1.15:.95)*(.04+.96*lamps);
-      if(state.farBody)state.farBody.material.emissiveIntensity=.92*(.04+.96*lamps);
+      for(const k in mats.lod1)mats.lod1[k].emissiveIntensity=(k.startsWith('glass')?.86:.73)*(.04+.96*lamps);
+      for(const batch of state.farBatches)batch.mesh.material.emissiveIntensity=.77*(.04+.96*lamps);
     }
     const pulse = (.51+.73*lamps) * (1+Math.sin(state.time*2.1)*.065);
     state.mats.neon.color.setRGB(pulse, pulse * 0.97, pulse * 0.94);

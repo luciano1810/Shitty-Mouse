@@ -53,6 +53,7 @@ const CONTACT3 = (function(){
       tag(p,'busstop');
       street.add(shape(p,p.x,p.z,.124,.124,y,y+.173,0,true));
       street.add(shape(p,p.x,p.z,.084,.084,y+.173,y+2.55,0,true));
+      street.add(shape(p,p.x,p.z,1.09,.112,y+1.29,y+1.925,p.yaw,false));
       street.add(shape(p,p.x,p.z,.62,.062,y+2.15,y+2.53,p.yaw,false));
     }
   }
@@ -89,7 +90,7 @@ const CONTACT3 = (function(){
   }
   function cityPart(x,z,w,d,low,h,yaw=0,disc=false,owner=null){
     // 与可走的铺面、马路标线、雨棚及纯装饰分离。远景中不登记小五金。
-    if((low>1.98 && !['site','curtain','terminal'].includes(owner?.family)) || low+h<.155 || h<.026 || min(w,d)<.022 || (h<.19 && min(w,d)>1.25) ||
+    if((low>1.98 && !['site','curtain','terminal','guardrail'].includes(owner?.family)) || low+h<.155 || h<.026 || min(w,d)<.022 || (h<.19 && min(w,d)>1.25) ||
       (h<.115 && max(w,d)<.15) || max(w,d)>55)return;
     owner=owner||CITYPARTS.current();
     const part=shape(owner,x,z,w,d,low,low+h,yaw,disc);
@@ -137,7 +138,7 @@ const CONTACT3 = (function(){
       landings.add(key(h.x+h.nx,h.z+h.nz));
     }
   }
-  const wrecks=[],gear=[];
+  const gear=[];
   let gearCount=0,gearList=null,cover=null;
   function beginItems(){
     gearCount=0;gearList=G.items;
@@ -185,17 +186,30 @@ const CONTACT3 = (function(){
     carTop:(...args)=>TrafficContact.carSupportAt(...args),
     stairTail:(p,r)=>OLDSTAIRS3.tail(p,r),roomTail:(p,r)=>CITYGAME.stairTail(p,r)
   };
-  const {debris,project,movable,physicalScene}=projectedBodies(world);
+  const {debris,project,movable,physicalScene:bodyScene}=projectedBodies(world);
+  function physicalScene(x,z,r,base,register,movers){
+    const solids=bodyScene(x,z,r,base,register,movers);
+    if(!G.inBuilding&&!G.floor&&!rat.deck&&!rat.bayTunnel&&!BAYRAIL.active()&&old[0]?.mounds){
+      for(const b of old[0].mounds){
+        if(!active(b.owner)||distanceSq(b,x,z)>r*r)continue;
+        const p=b.profile;
+        // 第 2 类是固定的地形网格。原点在地面，只有上方坡面参与局部刚体碰撞。
+        solids.push([p.x,0,p.z,p.w,p.high,p.h,0,2,0,p.levels,p.stride]);
+      }
+    }
+    return solids;
+  }
   const {capture,captureModel,hinge,syncFixture,door}=fixtureTransforms({pieces,record,fixtures,sliders,project});
   const {body,canFit,resolve,move,facing,feet}=actorContacts(world);
   const {overheadClear,sight,clearance,airClear,cameraFraction}=contactRays(world);
   const {fitPose,fitStreet,fitTail}=playerGroundContact(world,body);
 
-  function near(x0,z0,x1,z1,low,high,floor=G.floor,ignoreCar=null,ignoreService=false){
+  function near(x0,z0,x1,z1,low,high,floor=G.floor,ignoreCar=null,ignoreService=false,story=G.cars){
     begin();
     if(floor===G.floor)
       TideDynamics.colliders(candidates,x0,z0,x1,z1,low,high);
     local(floor)?.collect(x0,z0,x1,z1,low,high);
+    if(!G.inBuilding)HomeDoors.collect(candidates,x0,z0,x1,z1,low,high,floor);
     if(!floor&&(!G.inBuilding||activePlan?.marina))for(const b of marinaLeaves){
       if(active(b.owner)&&b.high>low&&b.low<high&&b.x>=x0-1.22&&b.x<=x1+1.22&&
          b.z>=z0-1.22&&b.z<=z1+1.22)candidates.push(b);
@@ -226,7 +240,6 @@ const CONTACT3 = (function(){
       if(!b.parts.length)candidates.push(b);
       else for(const p of b.parts)if(p.high>low && p.low<high)candidates.push(p);
     }
-    let n=0;
     if(!G.inBuilding && !floor){
       city.collect(x0,z0,x1,z1,low,high);
       ruins.collect(x0,z0,x1,z1,low,high);
@@ -237,22 +250,24 @@ const CONTACT3 = (function(){
       }
       outdoorFixtures.collect(x0,z0,x1,z1,low,high);
       street?.collect(x0,z0,x1,z1,low,high);
-      vehicles.collect(candidates,G.cars,x0,z0,x1,z1,low,high,ignoreCar,ignoreService);
+      vehicles.collect(candidates,story,x0,z0,x1,z1,low,high,ignoreCar,ignoreService);
     }
     const scope=WorldManager.layer(),list=CITYDAMAGE.parkedWrecks();
     if(list.length){
       for(const w of list){
         if(w.towed || w.tow || w.scope!==scope)continue;
-        if(w.x<x0-3||w.x>x1+3||w.z<z0-3||w.z>z1+3)continue;
-        const b=vehicles.wreckBox(wrecks,n++,w);
-        if(b.high<=low || b.low>=high)continue;
-        b.owner=w;
-        candidates.push(b);
+        const r=(w.len+w.wid)*.5;
+        if(w.x<x0-r||w.x>x1+r||w.z<z0-r||w.z>z1+r)continue;
+        for(const b of VehicleSupport.wreckParts(w,w.parts??=[])){
+          if(b.high<=low || b.low>=high)continue;
+          b.owner=w;
+          candidates.push(b);
+        }
       }
     }
     // 动态物品保留自身朝向。破坏查询和碰撞使用同一个实体与高度。
-    for(const o of CITYPARTS.dynamicSolids()){
-      if(!CITYPARTS.activeSolid(o,scope))continue;
+    for(const o of CITYPARTS.solidsAt(scope,x0,z0,x1,z1)){
+      if(o===ignoreCar)continue; // 移动机关查询前方时沿用车辆的自身排除，不影响其他物体
       for(const b of o.contacts){
         if(b.x1<x0||b.x0>x1||b.z1<z0||b.z0>z1||b.high<=low||b.low>=high)continue;
         candidates.push(b);
@@ -267,6 +282,8 @@ const CONTACT3 = (function(){
       const u=x-activePlan.x0,v=z-activePlan.y0;
       lift+=TerminalTreads.tread(activePlan,u,v);
     }
+    if(G.inBuilding&&!G.inBuilding.riding&&activePlan?.stadium&&activePlan.level===3)
+      lift+=JinghuForm.rise(x,z);
     const g=G.inBuilding && activePlan?.lift;
     if(g && !CITYGAME.onStairs() && x>g.left && x<g.right && z>g.rear && z<g.front)
       lift=Math.max(lift,.020);
@@ -274,9 +291,18 @@ const CONTACT3 = (function(){
     if(mat && !G.inBuilding.riding && abs(x-mat.x)<.625 && abs(z-mat.y)<.39)
       lift=max(lift,abs(x-mat.x)<.525 && abs(z-mat.y)<.30 ? .03:.028);
     if(bin)for(const b of bin){
-      if(active(b.owner) && b.high>lift && !distanceSq(b,x,z))lift=b.high;
+      if(!active(b.owner)||b.high<=lift||distanceSq(b,x,z))continue;
+      lift=b.profile?max(lift,b.profile.sample(x-b.x,z-b.z)):b.high;
     }
     return lift;
+  }
+  // 只提升贴着沙坡的角色和跟随镜头，保持周围铺装、刚体基准面不动。
+  function playerSupport(y){
+    if(G.inBuilding||G.floor||rat.deck||rat.bayTunnel||rat.ride||rat.siteY!=null||BAYRAIL.active())return y;
+    const x=rat.x/unit,z=rat.y/unit;
+    const bin=old[0]?.covers.get(key(Math.floor(x),Math.floor(z)));
+    if(bin)for(const b of bin)if(b.profile&&active(b.owner))y=max(y,b.profile.sample(x-b.x,z-b.z));
+    return y;
   }
   function touches(o,x,y,z,r,up){
     // 屋檐、树冠和灯臂不能把远下方的整块地面都变成冲撞目标。
@@ -302,6 +328,7 @@ const CONTACT3 = (function(){
     return MAP[f].grid[z]?.[x]??'#';
   }
   function solidTile(x,z,f){
+    if(!f&&activePlan?.jinghuParking&&activePlan.level===2&&z===454&&x>=653&&x<656)return false;
     if(!f&&activePlan?.newBay&&activePlan.level===1&&x===612&&z>=239&&z<=242)return false;
     if(!f&&G.inBuilding&&activePlan?.marina&&TIDE_MARINA.aperture(x,z,activePlan.level))return false;
     if(!f&&G.inBuilding&&activePlan?.airport){
@@ -341,6 +368,10 @@ const CONTACT3 = (function(){
       // 薄墙天台的矮墙正好在地图边界，跳过墙顶后鼻尖可以先探出地图。
       if(mantle && activePlan?.program==='roof' && activePlan.meta.thinWalls &&
          (i<activePlan.x0 || i>activePlan.x1 || j<activePlan.y0 || j>activePlan.y1))continue;
+      if(mantle && activePlan?.roofEdges?.some(e=>{
+        const horizontal=e.axis==='z',u=horizontal?i:j,v=horizontal?j:i;
+        return u>=e.min&&u<e.max&&v===e.at-(e.dir<0?1:0);
+      }))continue;
       contact(hit,tile,x,z,r);
     }
     for(let i=0;i<candidates.length;i++){
@@ -365,7 +396,7 @@ const CONTACT3 = (function(){
     const x0=min(from.x,to.x)-r,z0=min(from.z,to.z)-r;
     const x1=max(from.x,to.x)+r,z1=max(from.z,to.z)+r;
     const low=min(from.y,to.y)+.098,high=max(from.y,to.y)+height;
-    near(x0,z0,x1,z1,low,high,0,self,!self||self.kind==='flatbed');
+    near(x0,z0,x1,z1,low,high,0,self,!self||self.kind==='flatbed',null);
     let count=0;
     for(let j=Math.floor(z0);j<=Math.floor(z1);j++)for(let i=Math.floor(x0);i<=Math.floor(x1);i++){
       // 海面由海堤破口、坠海和桥面支撑处理，不在岸边额外竖一道隐形墙。
@@ -467,7 +498,7 @@ const CONTACT3 = (function(){
       }
       // The metre grid is for planning. The gallery has its own curved
       // lining, shop fittings and balustrades at their actual coordinates.
-      if(plan.bayReserved)for(const [x,z] of plan.bayReserved)next.cells.set(key(x,z),true);
+      for(const [x,z] of plan.reservedContacts||plan.bayReserved||[])next.cells.set(key(x,z),true);
       if(plan===activePlan)activeRoom=next;
       return next;
     },
@@ -482,7 +513,7 @@ const CONTACT3 = (function(){
     },
     get ready(){return !!old[0];},
     facing,
-    localSpace,footing,movable(it,m){movable(it,m.elements);},removeMovable(it){debris.delete(it);},
+    localSpace,footing,playerSupport,movable(it,m){movable(it,m.elements);},removeMovable(it){debris.delete(it);},
     keepShell(o){retained.add(o);},
     remove(o){retired.add(o);},
     clearLegacy(){

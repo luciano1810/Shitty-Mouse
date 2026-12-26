@@ -64,7 +64,8 @@ const RIGPETS = (function(){
       [.106,.063,.052,0,.080],[.114,.040,.034,0,.078]
     ];
     const skin=RIG.trunk(rings,48,big?.94:.98,(i,x,y,j)=>{
-      const grain=(rand(i*58+j*13+17)-.5)*.045;
+      const nap=cos(j*Math.PI/3+.66*i+1.6*x);
+      const grain=(rand(i*58+j*13+17)-.5)*.066+.046*nap*sat(.6+y);
       if(big){
         // 真实水豚的沉稳灰褐胡桃棕（去橙去艳）：脊背深褐、侧腹与胸颈温润大地灰棕。
         const warm=blend('#654a39','#453125',sat(y*.65+.12*cos(i*.55)));

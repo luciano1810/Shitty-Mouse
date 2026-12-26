@@ -1,10 +1,15 @@
 // 近景由角色系统渲染。远景按可见人数写入实例，不另建人群。
 function railCrowdModels(crowd,geo,{cube,body,root,color}){
   const group=new THREE.Group(),meshes={},mat=new THREE.Matrix4();
+  const poseLod=new Uint8Array(crowd.people.length);
   const head=body.clone();head.vertexColors=true;
   for(const name of ['torso','hair','head','leg','thigh','arm','bag']){
     const count=crowd.people.length*(['leg','thigh','arm'].includes(name)?2:1);
     const mesh=new THREE.InstancedMesh(geo[name]||cube,name==='head'?head:body,count);
+    if(mesh.geometry.lods){
+      mesh._poseLod=poseLod;
+      mesh._poseSize=['leg','thigh','arm'].includes(name)?2:1;
+    }
     mesh.frustumCulled=false;mesh.name='metro:'+name;mesh.count=0;group.add(mesh);meshes[name]=mesh;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   }
@@ -25,6 +30,8 @@ function railCrowdModels(crowd,geo,{cube,body,root,color}){
     const yaw=Math.PI/2-n.ang;
     const swing=Math.cos(p.phase-.19)*.41*(n.stepWeight||0);
     const {shirt:c,pants,scale:s,hair,skin}=p.actor.look;
+    const eye=Tide.inspectionCamera||R3.camera;
+    poseLod[meshes.torso.count]=eye?ModelProjection.level(geo.torso.lods,eye,x,p.y+.85*s,z,.85*s):0;
     const hip=RIGHUMAN.gaitPose(farLeft,farRight,p.phase,n.stepLength||.54,n.runMix||0,
       n.stepWeight||0,p.grade,0);
     const y=p.y+(.47-.86*s)*sit+(hip-.832)*s*(1-sit)+.003*Math.sin(time*1.8+id);

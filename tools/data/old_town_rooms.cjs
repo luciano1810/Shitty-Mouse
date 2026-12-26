@@ -67,8 +67,16 @@ function spawnHouse(world,check){
     const expected=grid(w,h,'#');
     for(const [x,y,a,b,ch] of [...old.tiles,...old.doors])cells(x,y,a,b,(i,j)=>expected[j][i]=ch);
     for(const [,x,y,a,b,,solid] of old.objects)if(solid)cells(x,y,a,b,(i,j)=>expected[j][i]='X');
-    const placed=now.objs.map(o=>
-      [o.kind,o.x-dx,o.y-dy,o.w,o.h,o.src||'',Number(o.solid!==false)]);
+    const placed=[];
+    for(const o of now.objs){
+      const entry=[o.kind,o.x-dx,o.y-dy,o.w,o.h,o.src||'',Number(o.solid!==false)];
+      const prev=placed.at(-1);
+      if(prev&&(entry[0]==='beam'||entry[0]==='rail')&&prev[0]===entry[0]&&
+         prev[2]===entry[2]&&prev[4]===1&&entry[4]===1&&prev[5]===''&&entry[5]===''&&
+         prev[6]===0&&entry[6]===0&&prev[1]+prev[3]===entry[1]){
+        prev[3]+=entry[3];
+      }else placed.push(entry);
+    }
     check(same(old.objects,placed),'legacy spawn objects',level);
     for(let y=0;y<h;y++)check(same(now.g[dy+y].slice(dx,dx+w),expected[y]),'legacy spawn floor',level,y);
     stats[level]={objects:now.objs.length,doors:old.doors.length};

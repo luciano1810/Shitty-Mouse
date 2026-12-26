@@ -56,7 +56,11 @@ const DamagedRooms=(()=>{
     for(const room of rooms){
       if(room?.plan?.buildingId!==rec.b.id||!room.built)continue;
       const {plan,built}=room;
-      if(plan.level>level||plan.level<level-1)continue;
+      if(plan.level>level||plan.level<level-1){
+        // 远层只有回廊模型需要刷新，避免重置当前层接触面和寻路。
+        if(plan.atrium&&!plan.marina)SectionView.room(plan,built.group);
+        continue;
+      }
       bind(plan,built);
       if(room!==CITYGAME.current())room.grid=interiorGrid(plan);
     }

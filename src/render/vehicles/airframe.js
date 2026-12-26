@@ -33,11 +33,25 @@ const TIDE_JET=(()=>{
     geo.setIndex(index);
     k.piece(geo,new THREE.Matrix4(),tint,material);
   }
-  // Each bay spans exactly one seat pitch. All three rings follow the same
-  // cylinder as the fuselage; the transparent pane sits inside a deep reveal.
-  const windows=new Map();
-  function windowBay(k,side,z){
-    if(!windows.has(side)){
+  // Each bay spans exactly one seat pitch. Interior and exterior reveals
+  // converge at the same pane and use the same curved panel perimeter.
+  const windows=new Map(),liner=1.652,ivory=0xe9e7d9;
+  const pane=[1.642,.103,.142],centre=.3785;
+  const blind=[1.618,.104,.145],blindOutside=0x91a9b0;
+  const sillX=pane[0]*Math.cos(centre+pane[1])-.03;
+  const sillY=.65+pane[0]*1.052*Math.sin(centre-pane[1])-.04;
+  function belowSill(eye,g){
+    const t=TIDE_SITE.terminal,x=Math.abs(eye.x-t.x0-g.axis),z=eye.z-t.y0,y=eye.y-floor;
+    if(z<=63||z>=82||x>=1.1||y<=.03||y>=2.1)return false;
+    // The upper, outboard corner of a conservative pod envelope also
+    // encloses every wheel and axle. At the closest possible glass, even
+    // this ray must pass beneath the opening. Keep the wing and pylon.
+    const radius=.9,reach=engine.x+radius,high=engine.y+radius;
+    return y+(high-y)*(sillX-x)/(reach-x)<sillY;
+  }
+  function windowBay(k,side,z,inside=false){
+    const key=inside?side*2:side;
+    if(!windows.has(key)){
       const pieces=[];
       const layer=(profiles,c,finish,cap=false)=>{
         const p=[],idx=[],n=16;
@@ -45,31 +59,82 @@ const TIDE_JET=(()=>{
           for(let j=0;j<n;j++){
             const a=PI/4+2*PI*j/n,u=Math.cos(a),v=Math.sin(a);
             const round=x=>Math.sign(x)*Math.pow(Math.abs(x),.695);
-            const scale=Math.max(Math.abs(u),Math.abs(v));
-            const t=.3785+h*(w===.5?v/scale:round(v));
-            p.push(side*r*Math.cos(t),.65+r*1.052*Math.sin(t),w*(w===.5?u/scale:round(u)));
+            // Match all four subdivisions of the blank panel at each end.
+            const edge=x=>Math.round(2*x/Math.max(Math.abs(u),Math.abs(v)))*.5;
+            const shape=w===.5?edge:round,t=centre+h*shape(v);
+            p.push(side*r*Math.cos(t),.65+r*1.052*Math.sin(t),w*shape(u));
             const l=i*n+j,m=i*n+(j+1)%n;
             if(i)idx.push(l-n,m-n,l,l,m-n,m);
           }
         }
         if(cap){
+          const r=profiles[0][0];
           const i=p.length/3;
-          p.push(side*1.642*Math.cos(.3785),.65+1.642*1.052*Math.sin(.3785),0);
+          p.push(side*r*Math.cos(centre),.65+r*1.052*Math.sin(centre),0);
           for(let j=0;j<n;j++)idx.push(i,j,(j+1)%n);
         }
+        // Mirroring X reverses winding. The liner faces the aisle, the
+        // painted aircraft skin faces the apron. Both use single-sided paint.
+        if(inside?side<0:side>0)idx.reverse();
         const geo=new THREE.BufferGeometry();
         geo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
         geo.setIndex(idx);geo.computeVertexNormals();
         pieces.push({geo,c,finish});
+        return geo;
       };
-      layer([[1.69,.1495,.5],[1.69,.132,.191],[1.679,.123,.179]],white,'gloss');
-      layer([[1.679,.123,.179],[1.631,.111,.153],[1.642,.103,.142]],trim,'metal');
-      layer([[1.642,.103,.142]],0x74a7b7,'tint',true);
-      windows.set(side,pieces);
+      if(inside){
+        layer([[liner,.1495,.5],[1.645,.136,.193],[1.613,.122,.178]],ivory,'matte');
+        layer([[1.613,.122,.178],[1.606,.108,.151]],0xb9c8c9,'gloss');
+        // 不透明遮光板卡进窗套凹槽。正面沿机身曲率起伏，拉手位于下缘。
+        layer([[1.606,.108,.151],blind],0x647982,'rubber');
+        const lip=[1.613,.098,.135];
+        layer([blind,lip],0xc6c7ba,'plastic');
+        const face=layer([lip],0xebe6d5,'matte',true);
+        const colors=[],pos=face.attributes.position;
+        for(let j=0;j<pos.count;j++){
+          const light=j===pos.count-1?1:.88+.065*Math.cos((j+2)*PI/8);
+          colors.push(light,light,light);
+        }
+        face.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+      }else{
+        layer([[1.69,.1495,.5],[1.69,.132,.191],[1.679,.123,.179]],white,'gloss');
+        layer([[1.679,.123,.179],[1.631,.111,.153],pane],trim,'metal');
+        // 机坪和廊桥一侧，玻璃后仍有同一块关闭的遮光板。
+        layer([pane,blind],0x3e535e,'rubber');
+        layer([blind],blindOutside,'matte',true);
+        layer([pane],0x74a7b7,'tint',true);
+      }
+      windows.set(key,pieces);
     }
-    for(const {geo,c,finish} of windows.get(side)){
+    for(const {geo,c,finish} of windows.get(key)){
       k.piece(geo,new THREE.Matrix4().makeTranslation(0,0,z),c,finish);
     }
+    if(inside){
+      const t=centre-.069,roll=side*Math.atan(Math.tan(t)/1.052);
+      const handle=(r,w,h,d,c)=>k.piece(FORM3.bevel(w,h,d,.004),
+        localFrame(side*r*Math.cos(t),.65+r*1.052*Math.sin(t),z,0,0,roll),c,'plastic');
+      handle(1.606,.012,.03,.112,0xa19e91);
+      handle(1.597,.016,.017,.098,0xeeeade);
+    }
+  }
+  function cabinLining(k,side){
+    // Descending +Z stations turn the existing fuselage ribbons inward.
+    // The upper and lower bands meet the ceiling and floor behind the bins
+    // and kickboards. Leave the port boarding door clear from 59.66 to 61.34.
+    const arc=(profile,a,b,n)=>ring(k,profile,side>0?a:PI-b,side>0?b:PI-a,ivory,n,'matte');
+    const wall=(...z)=>z.map(v=>[v,liner,.65]);
+    const crown=PI-2.156,contour=[[83.57,1.57,.696],...wall(82,63,side<0?61.34:59)];
+    arc(contour,-.457,.229,6);
+    arc(contour,.528,crown,4);
+    arc([...contour.slice(0,3),...wall(59)],crown,1.229,3);
+    arc(contour.slice(0,2),.229,.528,4);
+    arc(contour.slice(2),.229,.528,4);
+    if(side<0)arc(wall(59.66,59),-.457,crown,14);
+    // Close the ledge behind the existing sill, following the taper aft.
+    const ledge=[[1.49,61.59],[1.49,83.55],[1.566,83.55],[1.632,82],[1.632,61.59]];
+    if(side<0)ledge.reverse();
+    k.panel(ledge.map(([x,z])=>[x*side,.953,z]),[0,1,0],.036,ivory,'matte');
+    for(let j=0;j<19;j++)windowBay(k,side,63.5+j,true);
   }
   function nacelle(k,color,simple){
     const n=simple?20:36;
@@ -119,6 +184,24 @@ const TIDE_JET=(()=>{
     geo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
     geo.setIndex(indices);geo.computeVertexNormals();
     k.piece(geo,new THREE.Matrix4(),0xb9c5ca,'metal');
+  }
+  // 滑行、停机与断裂的轮组都以同一轮轴为基准。横截面保留胎肩、侧壁和轮圈凹槽。
+  const gearStock=new Map();
+  function landingWheel(kit,x,z,r,width){
+    let stock=gearStock.get(r);
+    if(!stock){
+      const spin=rows=>new THREE.LatheGeometry(rows.map(([u,v])=>new THREE.Vector2(r*u,width*v)),20);
+      const tire=spin([[.45,-.475],[.74,-.50],[.88,-.46],[.961,-.37],[1,-.239],[1,.239],
+        [.961,.37],[.88,.46],[.74,.50],[.45,.475]]);
+      const rim=spin([[.01,-.54],[.179,-.54],[.219,-.476],[.354,-.439],[.39,-.512],[.47,-.512],
+        [.47,.512],[.39,.512],[.354,.439],[.219,.476],[.179,.54],[.01,.54]]);
+      const disc=spin([[.202,-.484],[.338,-.463],[.338,.463],[.202,.484]]);
+      stock={tire,rim,disc};gearStock.set(r,stock);
+    }
+    const at=()=>localFrame(x,-floor+r,z,0,0,PI/2);
+    kit.piece(stock.tire,at(),rubber,'rubber');
+    kit.piece(stock.rim,at(),0xced5d1,'metal');
+    kit.piece(stock.disc,at(),0x435361,'metal');
   }
   function airframe(k,color=teal,open=false,simple=false,parts=null){
     const gear=parts?.gear||k;
@@ -205,7 +288,7 @@ const TIDE_JET=(()=>{
         }else{
           const bay=z>4?aft:k;
           bay.ellipse(c*.947,1.283,z,.108,.454,.316,trim,'metal',0,0,side*.369);
-          bay.ellipse(c*.962,1.283,z,.095,.357,.226,0x164663,'pane',0,0,side*.369);
+          bay.ellipse(c*.962,1.283,z,.095,.357,.226,blindOutside,'pane',0,0,side*.369);
         }
       }
       // Emergency outlines, door hinges and polished leading edges.
@@ -215,7 +298,7 @@ const TIDE_JET=(()=>{
         door.box(c,.821,z,.057,.066,.245,0xbe7032);
       }
       // Swept wing spar with a genuinely tapered, upswept winglet.
-      const wing=parts?.wings[side]||k;
+      const wing=parts?.wings?.[side]||k;
       sweptWing(wing,side);
       wing.panel([[13.9*side,.69,5.11],[14.53*side,2.173,5.891],[14.634*side,2.16,6.529],
         [14.392*side,.89,6.54]],[side,0,0],.091,color);
@@ -238,12 +321,8 @@ const TIDE_JET=(()=>{
       axle.beam([x,-2.598,2.038],[x,-2.367,2.292],.039,pale);
       axle.beam([x,-2.367,2.292],[x,-2.122,2.038],.039,pale);
       axle.beam([x,-2.454,2.029],[side*1.409,-.67,1.167],.073,trim);
-      for(const v of [-1,1]){
-        axle.cyl(x+v*.229,-floor+.449,2.029,.449,.319,rubber,'rubber',0,PI/2);
-        axle.cyl(x+v*.229,-floor+.449,2.029,.201,.341,pale,'metal',0,PI/2);
-      }
-      gear.cyl(.163*side,-floor+.304,-9.572,.304,.191,rubber,'rubber',0,PI/2);
-      gear.cyl(.163*side,-floor+.304,-9.572,.137,.213,pale,'metal',0,PI/2);
+      for(const v of [-1,1])landingWheel(axle,x+v*.229,2.029,.449,.319);
+      landingWheel(gear,.163*side,-9.572,.304,.191);
       if(!simple&&!parts?.nose)k.sign(1.7*side,.549,-3.84,5.662,.615,'潮湾航空   TIDE AIR','',
         side*PI/2,'#edf3f1','#116065',null);
     }
@@ -391,8 +470,43 @@ const TIDE_JET=(()=>{
       g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(index);
       g.computeVertexNormals();rowDigits.set(n,g);
     }
-    k.box(x,1.669,z,.039,.106,.173,blue,'metal');
-    k.piece(rowDigits.get(n),localFrame(x-side*.022,1.669,z,-side*PI/2),0xffffdc,'emit');
+    k.box(x,1.813,z,.039,.106,.173,blue,'metal');
+    k.piece(rowDigits.get(n),localFrame(x-side*.022,1.813,z,-side*PI/2),0xffffdc,'emit');
+  }
+  // 客舱的遮光板全部关闭。保留登机口和驾驶舱门，机体受损时停用整段遮挡。
+  const sightByGate=new Map();
+  function cabinSight(g,opening){
+    const t=TIDE_SITE.terminal,x=t.x0+g.axis;
+    let room=sightByGate.get(g.id);
+    if(!room){
+      const z=t.y0;
+      const box=(a,b,c,d,e,f)=>new THREE.Box3(
+        new THREE.Vector3(x+a,floor+b,z+c),new THREE.Vector3(x+d,floor+e,z+f));
+      const ports=[];
+      // 左舷的廊桥仍能透视，按真实弧面分段，保留顶部收窄的部分。
+      const start=-.457,end=PI-2.156;
+      for(let i=0;i<5;i++){
+        const a=start+(end-start)*i/5,b=start+(end-start)*(i+1)/5;
+        const left=-liner*Math.cos(Math.max(a,Math.min(0,b)))-.04;
+        const right=-liner*Math.min(Math.cos(a),Math.cos(b))+.04;
+        ports.push(box(left,.65+liner*1.052*Math.sin(a)-.04,59.64,
+          right,.65+liner*1.052*Math.sin(b)+.04,61.36));
+      }
+      room={
+        inside:box(-1.335,.065,62.04,1.335,1.54,82.91),
+        // 抬高镜头时只接受过道中心，避开向内收拢的顶棚和尾锥。
+        upper:box(-.73,1.54,62.04,.73,2.11,82.91),
+        bounds:box(-1.82,-.22,58.42,1.82,2.55,83.95),
+        ports,closedCount:ports.length,door:box(-.52,-.02,58.91,.52,2.02,59.09)
+      };
+      sightByGate.set(g.id,room);
+    }
+    // 驾驶舱门沿 -X 平移。只留下门扇退开后的空隙。
+    if(opening>0){
+      room.door.min.x=x+Math.max(-.52,.495-1.04*opening);
+      room.ports[room.closedCount]=room.door;
+    }else room.ports.length=room.closedCount;
+    return room;
   }
   function cabin(k,p,g,record){
     const x=g.axis,base=-TIDE_T1.drop;
@@ -404,28 +518,35 @@ const TIDE_JET=(()=>{
       k.box(0,.008,60.38,3.139,.012,2.59,0x66818a,'stone');
       k.box(0,.014,61.697,3.06,.012,.056,cold,'metal');
       k.box(0,2.282,71.145,2.009,.136,25.247,0xf6f3e7,'stone');
-      const bin=FORM3.bevel(.664,.489,1.983,.055);
+      const bin=FORM3.bevel(.648,.321,1.983,.046);
       for(const side of [-1,1]){
+        cabinLining(k,side);
         k.box(side*.472,.011,72.5,.013,.007,22.1,0xeca95f,'emit');
         k.box(side*.404,.017,72.5,.011,.004,21.69,0x4a6b79,'cloth');
         for(const dx of [.805,1.336])k.box(side*dx,.014,72.5,.043,.027,19.575,cold,'metal');
-        k.box(side*1.471,.493,72.555,.116,.968,21.922,0xe9e7d9);
+        k.box(side*1.471,.493,72.555,.116,.968,21.922,ivory);
         k.box(side*1.402,.132,72.555,.056,.228,21.922,oldGrey,'metal');
-        k.box(side*.943,1.934,71.69,.544,.428,23.05,trim,'metal',0,0,.244*side);
+        // 入口 59–62 米是廊桥到过道的横向通行区。行李架和服务条仅覆盖座位排。
+        k.box(side*.943,1.945,72.7,.544,.291,20.644,trim,'metal',0,0,-.246*side);
         k.box(side*.568,2.089,71.431,.136,.069,24.162,0xffe6b6,'emit');
-        k.box(side*.888,1.638,71.711,.399,.073,23.112,0x9caeb2,'metal');
-        for(let r=0;r<11;r++){
-          k.at(side*.961,1.929,61+r*2,0,()=>{
+        k.section('sill','z',side*.888,1.782,72.645,.399,.073,20.45,0x9caeb2,'metal');
+        for(let r=0;r<10;r++){
+          k.at(side*.961,1.965,63.401+r*2,0,()=>{
             k.piece(bin,new THREE.Matrix4(),0xdfe5df,'gloss');
-            k.box(-side*.332,-.101,0,.016,.07,.269,0x657c89,'metal');
-            k.box(-side*.343,-.085,0,.026,.029,.205,pale,'metal');
-          },0,.244*side);
+            k.box(-side*.324,-.073,0,.016,.07,.269,0x657c89,'metal');
+            k.box(-side*.335,-.057,0,.026,.029,.205,pale,'metal');
+          },0,-.246*side);
         }
         for(let i=0;i<19;i++){
           const z=63.5+i;
           k.box(side*1.46,.979,z,.159,.039,.388,0xd6e0e1,'gloss');
-          k.box(side*.885,1.599,z,.285,.026,.39,0xc6cfca,'gloss');
-          k.box(side*.885,1.582,z,.121,.018,.143,i%4?white:light,'emit');
+          k.box(side*.885,1.743,z,.285,.026,.39,0xc6cfca,'gloss');
+          k.box(side*.885,1.726,z,.121,.018,.143,i%4?white:light,'emit');
+          // Paired overhead air nozzles and a recessed service plate.
+          for(const offset of [-.099,.099]){
+            k.cyl(side*.885,1.724,z+offset,.036,.018,oldGrey,'metal');
+            k.cyl(side*.885,1.713,z+offset,.023,.009,0x284459,'matte');
+          }
           rowMark(k,i+1,side*.686,z,side);
         }
       }
@@ -434,11 +555,18 @@ const TIDE_JET=(()=>{
         k.box(side*.967,1.204,59.05,.849,.043,.028,teal,'metal');
         k.box(side*.884,.827,83.515,.097,1.57,.031,teal,'metal');
       }
-      k.box(0,1.048,83.588,3.24,2.102,.118,oldGrey);
+      // Taper the rear bulkhead into the shoulder and tuck it above the
+      // ceiling, keeping the WC plate and its original contact plane.
+      const aft=[];
+      for(const side of [1,-1])for(let i=0;i<=18;i++){
+        const t=-.457+1.686*(side>0?i:18-i)/18;
+        aft.push([side*1.584*Math.cos(t),.696+1.584*1.052*Math.sin(t),83.588]);
+      }
+      k.panel(aft,[0,0,1],.118,oldGrey,'stone');
       k.sign(0,1.642,83.505,.828,.26,'洗手间  WC','',PI);
       k.sign(0,1.865,61.947,1.022,.266,'← 出口   EXIT','',0,'#18584a','#f7fff6',null);
       k.sign(0,1.866,61.936,1.022,.266,'欢迎登机','WELCOME',PI,'#145a62','#fffffb',null);
     });
   }
-  return {airframe,cabin,bridge,floor,engine,parked};
+  return {airframe,cabin,cabinSight,bridge,floor,engine,parked,belowSill};
 })();

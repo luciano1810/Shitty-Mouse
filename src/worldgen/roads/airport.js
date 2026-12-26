@@ -89,14 +89,14 @@ const TIDE_INTERCHANGE=(()=>{
     road('air-curb','航站楼路','street',forecourt(alignment).map(xy),5.8);
     road('sail-09','帆厂路','street',returnSlip(alignment).map(xy),4.8);
   }
-  function build(main,alignment,elevated,offsetAt,interchanges){
+  function build(main,alignment,elevated,lanePoint,interchanges){
     // Match the asphalt beneath the two ramp toes and the arrivals loop.
     const routes=[],upper=TIDE_SITE.terminal.storey,ground=.032;
     const lane=(s,dir)=>{
       const pts=main.points;
       let i=1;
       while(i<pts.length-2 && pts[i].s<s)i++;
-      const p=offsetAt(pts,i,dir*pts[i].w*.347);
+      const p=lanePoint(pts,i,dir);
       const a=pts[i-dir],b=pts[i+dir],dx=b.x-a.x,dz=b.z-a.z;
       const d=Math.hypot(dx,dz);
       return {xy:[p.x,p.z],move:t=>[p.x+t*dx/d,p.z+t*dz/d],y:p.y};
@@ -124,6 +124,21 @@ const TIDE_INTERCHANGE=(()=>{
       straight(berth.lane,berth.end,berth.end-2),
       [...world(berth.lane,-29),...quay(993,430),...quay(993,410)],
       [...quay(993,381),...ne.move(-26),...ne.xy]],.75),upper,ne.y,platform.id,main.id);
+    // 在出发层末端分流。公交沿两幅路之间的空地回转下坡，与地面接机车同向合流。
+    // 上方岔口和下方并道段保持平坡，转弯外缘给 7.5 米车的前后悬留出扫掠宽度。
+    const u=berth.lane,v=-13,r=5.35,k=4/3*Math.tan(Math.PI/8)*r,inner=u-2*r;
+    const link=ramp('fy-curb-link','T1 · 到达层回转',alignment(world(u,berth.end),[
+      straight(u,berth.end,v),
+      [...world(u,v-k),...world(u-r+k,v-r),...world(u-r,v-r)],
+      [...world(u-r-k,v-r),...world(inner,v-k),...world(inner,v)],
+      straight(inner,v,19),
+      [...world(inner,29),...world(-26,32),...world(-26,berth.start+1)]
+    ],.48),upper,ground,platform.id,'air-curb',3.72,11,11);
+    link.access={exit:true,side:1,number:'06',street:'T1 到达层',group:'fy-airport'};
+    for(const p of link.points){
+      const t=Math.max(0,Math.min(1,(32-p.s)/8));
+      p.w+=1.22*t*t*(3-2*t);
+    }
     // The curb widens to two lanes before the first drop-off and narrows
     // gradually on departure, preserving both the deck and guardrail edges.
     for(const r of [up,down])for(const p of r.points){

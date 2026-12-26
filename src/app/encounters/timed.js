@@ -47,7 +47,7 @@ function lureCats(s,x,y){
 
 const eventLocked=()=>TIDE_RUNAWAY.active()||Capture.active();
 const EVENTS=timedEffects({
-  locked:eventLocked,extinguish:TideFire.extinguish,eventTransit,stunLocalCats,canFollowLaser,lureCats,
+  playerSurface:()=>WorldManager.playerSurface(),locked:eventLocked,extinguish:TideFire.extinguish,eventTransit,stunLocalCats,canFollowLaser,lureCats,
   addNoise,npcDropFood,npcMakeCrowd,npcPanic
 });
 const updateEvents=timedEventClock(EVENTS,eventScene,()=>NewBayDrive.inDriveway(),eventLocked);

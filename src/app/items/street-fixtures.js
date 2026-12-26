@@ -259,12 +259,6 @@ const CITYACT=(()=>{
         cue(rec, 'mail');
         say(rec, pts ? rec.label + ' · 油墨味' : rec.label + ' · 卖完了');
         break;
-      case 'busStop':
-        ring(rec, 0x9cc2ff, 0.2, 1.3, 0.5);
-        emit(rec, 0x9cc2ff, 8, 40, 'up');
-        cue(rec, 'bus');
-        say(rec, pts ? rec.label + ' · 末班 23:40' : rec.label + ' · 末班已经走了');
-        break;
       case 'manhole':
         startAnim(rec, 'cover', 3.2, {});
         emit(rec, 0x7dffb0, 16, 70, 'up');
@@ -678,7 +672,7 @@ const CITYACT=(()=>{
       ['foodStall', 1], ['foodStall', 2], ['foodStall', 3], ['trash', 0],
       ['mailbox', 0], ['parcel', 0], ['bike', 0], ['hydrant', 0],
       ['cone', 0], ['phone', 0], ['atm', 0], ['piano', 0],
-      ['newsstand', 0], ['busStop', 0], ['manhole', 0], ['barrier', 0]
+      ['newsstand', 0], ['manhole', 0], ['barrier', 0]
     ];
     for (let i = 0; i < seq.length; i++){
       const def = TYPE_BY_KEY[seq[i][0]];

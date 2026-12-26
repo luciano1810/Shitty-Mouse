@@ -28,7 +28,7 @@ function encounterImpact(sound,permanent=false){
           if(car.active&&!car.effect?.crashed)TrafficContact.crashTraffic(car,mesh,true,'impact');
         });
       }
-      CITYDAMAGE.area(at,r,true,{amount,cars:false,blast});
+      CITYDAMAGE.area(at,r,true,{amount,cars:false,blast,exclude:opts.exclude});
     });
   };
 }

@@ -32,12 +32,7 @@ function worksFixtures(cityPart,layout,materials,paving){
     if(!s.free(u,v,dir==='u'?len:wid,dir==='u'?wid:len))return false;
     const yaw=((dir==='u')===!!s.along?Math.PI/2:0)+(opts.reverse?Math.PI:0);
     const x=s.wx(u,v),z=s.wz(u,v),y=LOT_Y+.002;
-    if(!parkedModel){
-      const model=RoadModels.carGeometry('sedan',2.4,1),trim=[];
-      RIG.addPart(trim,model.trim,'#ffffff');
-      RIG.addPart(trim,model.lights,'#e4d6c9');
-      parkedModel={paint:model.paint,trim:RIG.bake(trim),roof:model.roof};
-    }
+    parkedModel??=RoadModels.lotSedan();
     const pose=new THREE.Matrix4().makeRotationY(yaw);
     pose.scale(new THREE.Vector3(wid,wid,len/2.4));
     pose.setPosition(x,y,z);
@@ -61,11 +56,22 @@ function worksFixtures(cityPart,layout,materials,paving){
     if(opts.pool)s.pool(u,v,1.5,'#8a6a3e','warm');
     return true;
   }
+  let leafMat=null;
   function parkInstances(ch,g,material){
+    if(ch.clusters?.length){
+      leafMat??=SURFACE3.apply(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.88}),'foliage',true);
+      const mesh=new THREE.InstancedMesh(leafyCrown.lod(1),leafMat,ch.clusters.length);
+      mesh.name='cw3:leaf';mesh.frustumCulled=false;
+      ch.clusters.forEach(({owner,pose,color},i)=>{
+        mesh.setMatrixAt(i,pose);mesh.setColorAt(i,color);
+        CITYPARTS.bind(owner,mesh.instanceMatrix,i*16,(i+1)*16,mesh.instanceColor);
+      });
+      g.add(mesh);ch.meshes.push(mesh);ch.clusters=null;
+    }
     if(!ch.parked)return;
     for(const part of ['paint','trim']){
       const geo=parkedModel[part];
-      const cars=new THREE.InstancedMesh(geo,material,ch.parked.length);
+      const cars=new THREE.InstancedMesh(geo,part==='trim'?RoadModels.vehicleFinish():material,ch.parked.length);
       cars.name='cw3:sedan:'+part;
       for(let i=0;i<ch.parked.length;i++){
         const rec=ch.parked[i];
@@ -155,30 +161,33 @@ function worksFixtures(cityPart,layout,materials,paving){
     s.decal(u, v, du + 0.6, dv + 0.6, '#0a0c0f', 0.058);
     if (opts.pool) s.pool(u, v, 3.4, '#8d7446', 'warm');
   }
-  function pallet(s, u, v, dir, rng, opts) {
-    opts = opts || {};
-    var len = opts.len || 1.25, wid = opts.wid || 1.05;
-    var du = dir === 'u' ? len : wid, dv = dir === 'u' ? wid : len;
-    var y = 0.04;
-    /* 托盘 */
-    s.box(u, v, du, dv, y, 0.12, C.wood);
-    for (var i = -1; i <= 1; i++) {
-      s.box(u + (dir === 'u' ? i * len * 0.3 : 0), v + (dir === 'u' ? 0 : i * wid * 0.3),
-        dir === 'u' ? 0.12 : du * 0.92, dir === 'u' ? dv * 0.92 : 0.12, y + 0.12, 0.03, C.woodL);
+  function pallet(s,u,v,dir,rng,opts={}){
+    const len=opts.len||1.25,wid=opts.wid||1.05,along=dir==='u';
+    const du=along?len:wid,dv=along?wid:len;
+    const trim={trim:true};
+    // 保留薄底托的占地，板条与叉孔共用同一破坏区间。
+    cityPart(s.wx(u,v),s.wz(u,v),s.along?du:dv,s.along?dv:du,.04,.12);
+    s.box(u,v,du,dv,.04,.023,C.wood,trim);
+    for(const k of [-1,0,1]){
+      const d=k*wid*.393;
+      s.box(u+(along?0:d),v+(along?d:0),along?len:.117,along?.117:len,.063,.088,C.wood,trim);
     }
-    if (opts.empty) return;
-    var stack = opts.stack == null ? (rng() > 0.44 ? 2 : 1) : opts.stack;
-    var hgt = 0.46;
-    for (var l = 0; l < stack; l++) {
-      var ly = 0.16 + l * hgt;
-      var cw = (opts.boxW || len) * (0.82 - l * 0.06);
-      var cd = (opts.boxD || wid) * (0.82 - l * 0.05);
-      s.box(u, v, cw, cd, ly, hgt - 0.06, l === 0 ? C.cardboard : shadeC(C.cardboard, 0.9));
-      s.box(u, v, cw * 0.94, cd * 1.01, ly + hgt * 0.3, 0.035, '#6f5a3a');
-      s.box(u, v, cw * 1.01, cd * 0.94, ly + hgt * 0.62, 0.035, '#6f5a3a');
+    for(let i=0;i<5;i++){
+      const d=(i-2)*len/5;
+      s.box(u+(along?d:0),v+(along?0:d),along?len*.184:wid,along?wid:len*.184,.151,.036,
+        i%2?C.woodL:C.wood,trim);
     }
-    if (opts.wrap) {
-      s.box(u, v, du * 0.88, dv * 0.88, 0.16, hgt * stack * 0.9, '#c9c3b2', { family: 'glass' });
+    if(opts.empty)return;
+    const stack=opts.stack??(rng()>.44?2:1),h=.414;
+    for(let j=0;j<stack;j++){
+      const y=.187+h*j,w=(opts.boxW||du)*(.82-.06*j),d=(opts.boxD||dv)*(.82-.05*j);
+      const gap=.009;
+      s.box(u,v,w,d,y,h-gap,j?shadeC(C.cardboard,.925):C.cardboard);
+      s.box(u,v,w+.004,d+.004,y+h-gap,gap,'#856342',trim);
+      s.box(u,v,.071,d+.013,y+h*.51,h*.51,'#cab28a',trim);
+      s.box(u,v,.071,d+.013,y+h,.003,'#d3bb93',trim);
+      s.box(u+w*.25,v+d*.5+.002,w*.252,.006,y+.193,.121,'#e6e1c9',trim);
+      if(opts.wrap)s.box(u,v,w+.023,d+.027,y+h*.106,h*.805,'#bccac9',{family:'glass',trim:true});
     }
   }
   function barrel(s, u, v, color, lying, opts) {
@@ -194,60 +203,41 @@ function worksFixtures(cityPart,layout,materials,paving){
       s.cyl(u, v, r * 0.8, h, 0.04, shadeC(color, 1.14), { seg: 10, family: 'metal' });
     }
   }
-  function container(s, u, v, dir, color, opts) {
-    opts = opts || {};
-    var len = opts.len || CONTAINER_SIZE.L, wid = opts.wid || CONTAINER_SIZE.W, hgt = opts.h || CONTAINER_SIZE.H;
-    var du = dir === 'u' ? len : wid, dv = dir === 'u' ? wid : len;
-    var base = color || C.cont1;
-    s.box(u, v, du, dv, 0.08, hgt, base);
-    /* 上下包边 */
-    s.box(u, v, dir === 'u' ? len + 0.08 : wid + 0.05, dir === 'u' ? wid + 0.05 : len + 0.08, 0.08, 0.12, shadeC(base, 0.55), { family: 'metal' });
-    s.box(u, v, dir === 'u' ? len + 0.08 : wid + 0.05, dir === 'u' ? wid + 0.05 : len + 0.08, 0.08 + hgt - 0.12, 0.12, shadeC(base, 0.55), { family: 'metal' });
-    /* 四角柱 */
-    for (var su = -1; su <= 1; su += 2) for (var sv = -1; sv <= 1; sv += 2) {
-      var cu = u + su * (du / 2 - 0.07), cv = v + sv * (dv / 2 - 0.07);
-      s.box(cu, cv, 0.14, 0.14, 0.08, hgt, shadeC(base, 0.65), { family: 'metal' });
+  function container(s,u,v,dir,base,{len,wid,h,floor}){
+    const along=dir==='u',edge=shadeC(base,.61),trim={family:'metal',trim:true};
+    function panel(x,z,y,w,d,thick,tint,body=false){
+      return s.box(u+(along?x:z),v+(along?z:x),along?w:d,along?d:w,floor+y,thick,tint,body?{family:'metal'}:trim);
     }
-    /* 瓦楞：两侧长边竖肋 */
-    var ribN = Math.max(5, Math.floor(len / 0.38));
-    for (var ri = 0; ri < ribN; ri++) {
-      var off = -len / 2 + 0.35 + ri * (len - 0.7) / Math.max(1, ribN - 1);
-      for (var sd = -1; sd <= 1; sd += 2) {
-        if (dir === 'u') s.box(u + off, v + sd * (wid / 2 + 0.012), 0.09, 0.035, 0.2, hgt - 0.24, shadeC(base, 1.14));
-        else s.box(u + sd * (wid / 2 + 0.012), v + off, 0.035, 0.09, 0.2, hgt - 0.24, shadeC(base, 1.14));
+    const owner=panel(0,0,.013,len,wid,h-.026,base,true);
+    owner.workPaint=asC(base);
+    for(const y of [0,h-.104])panel(0,0,y,len+.043,wid+.067,.104,edge);
+    const count=Math.max(5,Math.floor(len/.415));
+    for(const side of [-1,1]){
+      for(const end of [-1,1])panel(end*(len/2-.043),side*(wid/2-.031),.104,.13,.133,h-.208,edge);
+      for(let j=0;j<count;j++){
+        const x=(j/(count-1)-.5)*(len-.68);
+        panel(x,side*(wid/2+.013),.104,.094,.039,h-.208,shadeC(base,1.13));
+      }
+      panel(len*.12,side*(wid/2+.035),h*.664,.94,.016,.238,shadeC(base,.72));
+      panel(len*.12,side*(wid/2+.046),h*.689,.75,.011,.082,C.offwhite);
+      panel(len/2+.011,side*wid*.235,.117,.026,wid*.452,h-.234,shadeC(base,.89));
+      for(const y of [.177,h-.274])panel(len/2+.034,side*(wid/2-.101),y,.046,.171,.113,C.steelL);
+      for(const z of [side*wid*.113,side*wid*.347]){
+        const x=len/2+.052;
+        s.cyl(u+(along?x:z),v+(along?z:x),.026,floor+.143,h-.286,'#bdb29e',{seg:6,...trim});
+        panel(x+.021,z-side*.046,.835,.05,.149,.046,'#e0d8c3');
       }
     }
-    /* 端门 + 锁杆 */
-    var endU = dir === 'u' ? u + len / 2 : u, endV = dir === 'u' ? v : v + len / 2;
-    s.box(endU, endV, dir === 'u' ? 0.05 : wid - 0.22, dir === 'u' ? wid - 0.22 : 0.05, 0.2, hgt - 0.24, shadeC(base, 0.9));
-    for (var li = 0; li < 4; li++) {
-      var lo = -0.72 + li * 0.48;
-      var lu = dir === 'u' ? endU + 0.04 : u + lo;
-      var lv = dir === 'u' ? v + lo : endV + 0.04;
-      s.cyl(lu, lv, 0.028, 0.3, hgt - 0.42, '#b9b29f', { seg: 5, family: 'metal' });
-    }
-    /* 编号 / 标识 */
-    if (dir === 'u') {
-      s.box(u + len * 0.12, v + wid / 2 + 0.03, 0.9, 0.015, 1.55, 0.12, C.offwhite, { family: 'glow', flatColor: true });
-      s.box(u + len * 0.12, v - wid / 2 - 0.03, 0.9, 0.015, 1.55, 0.12, C.offwhite, { family: 'glow', flatColor: true });
-    } else {
-      s.box(u + wid / 2 + 0.03, v + len * 0.12, 0.015, 0.9, 1.55, 0.12, C.offwhite, { family: 'glow', flatColor: true });
-      s.box(u - wid / 2 - 0.03, v + len * 0.12, 0.015, 0.9, 1.55, 0.12, C.offwhite, { family: 'glow', flatColor: true });
-    }
+    return owner;
   }
-  function containerStack(s, u, v, dir, layers, baseCol, opts) {
-    opts = opts || {};
-    var hgt = opts.h || CONTAINER_SIZE.H, clen = opts.len || CONTAINER_SIZE.L;
-    for (var l = 0; l < layers; l++) {
-      var off = l === 0 ? 0 : (l % 2 ? 0.55 : -0.35);
-      var col = shadeC(baseCol, 1 - l * 0.06);
-      var uu = dir === 'u' ? u + off : u;
-      var vv = dir === 'u' ? v : v + off;
-      container(s, uu, vv, dir, col, { h: hgt, len: clen });
-      /* 层间阴影 */
-      if (l < layers - 1) s.box(uu, vv, dir === 'u' ? clen - 0.2 : CONTAINER_SIZE.W - 0.2,
-        dir === 'u' ? CONTAINER_SIZE.W - 0.2 : clen - 0.2, 0.08 + (l + 1) * hgt - 0.04, 0.06, '#0b0e11');
-
+  function containerStack(s,u,v,dir,layers,baseCol,opts={}){
+    const h=opts.h||CONTAINER_SIZE.H,len=opts.len||CONTAINER_SIZE.L,wid=opts.wid||CONTAINER_SIZE.W;
+    let lower;
+    for(let i=0;i<layers;i++){
+      // 角件竖直对正。原侧移量只影响原点，导致所有箱体重合在底层，夹缝悬空。
+      const box=container(s,u,v,dir,shadeC(baseCol,1-i*.06),{len,wid,h,floor:.064+i*h});
+      if(lower&&lower!==box)lower.beforeBreak=()=>{CITYPARTS.remove(box);};
+      lower=box;
     }
   }
   function fence(s, u0, v0, u1, v1, h, opts) {
@@ -354,19 +344,42 @@ function worksFixtures(cityPart,layout,materials,paving){
     }
     s.box(u, v, dir === 'u' ? 1.8 : 0.45, dir === 'u' ? 0.45 : 1.8, 0.88, 0.08, shadeC(color || C.wood, 0.9));
   }
-  function bush(s, u, v, r, h, color) {
-    var col = color || C.green;
-    var cl = h > 1.2 ? 2 : 1;
-    s.cone(u, v, r, 0.02, h * 0.72, col, { seg: 6 });
-    s.boxC(u, v, r * 1.25, r * 1.25, h * 0.52, h * 0.45, shadeC(col, 0.9), { ry: Math.PI / 4 });
-    if (cl > 1) s.boxC(u + r * 0.2, v - r * 0.1, r * 0.85, r * 0.85, h * 0.86, h * 0.36, shadeC(col, 1.08), { ry: Math.PI / 4 });
+  function leafGroup(s,u,v,y,r,h,aspect,yaw,tint){
+    const owner=CITYPARTS.current(),x=s.wx(u,v),z=s.wz(u,v);
+    const pose=new THREE.Matrix4().makeRotationY(yaw);
+    pose.scale(new THREE.Vector3(r,h,r*aspect)).setPosition(x,y,z);
+    (s.ch.clusters??=[]).push({owner,pose,color:new THREE.Color().setRGB(...asC(tint))});
+    if(owner)CITYPARTS.bounds(owner,x,y-h,z,2*r,2*h,2*r);
   }
-  function tree(s, u, v, h, color) {
-    s.cyl(u, v, 0.11, 0.02, h * 0.58, C.wood, { seg: 5 });
-    s.cyl(u, v, 0.07, h * 0.38, 0.09, C.woodL, { seg: 5 });
-    s.boxC(u, v, h * 0.36, h * 0.36, h * 0.62, h * 0.34, color || C.green, { ry: Math.PI / 4 });
-    s.boxC(u + 0.1, v - 0.1, h * 0.27, h * 0.27, h * 0.86, h * 0.28, shadeC(color || C.green, 1.1), { ry: Math.PI / 4 });
-    s.boxC(u - 0.12, v + 0.08, h * 0.24, h * 0.24, h * 0.74, h * 0.22, shadeC(color || C.green, 0.88), { ry: Math.PI / 4 });
+  function bush(s,u,v,r,h,color){
+    const col=color||C.green,x=s.wx(u,v),z=s.wz(u,v),phase=x*3.17+z*8.12;
+    // 接触形状仍沿用原底座与修剪范围。叶隙和伸出的细枝不扩大碰撞。
+    cityPart(x,z,r*2,r*2,.02,h*.72,0,true);
+    cityPart(x,z,r*1.25,r*1.25,h*.295,h*.45,Math.PI/4);
+    if(h>1.2)cityPart(s.wx(u+r*.2,v-r*.1),s.wz(u+r*.2,v-r*.1),r*.85,r*.85,h*.68,h*.36,Math.PI/4);
+    const tall=.095*Math.cos(phase),base=h*.423;
+    leafGroup(s,u,v,base,r*.817,h*(.53+tall),.897,phase,col);
+    for(let j=0;j<3;j++){
+      const a=phase+j*2.4;
+      leafGroup(s,u+.405*r*Math.cos(a),v+.398*r*Math.sin(a),h*(.32+.088*j),
+        r*(.57-.038*j),h*(.334+j*.055),.856,a,shadeC(col,.803+.178*j));
+    }
+  }
+  function tree(s,u,v,h,color){
+    const col=color||C.green,phase=s.wx(u,v)*7.83+s.wz(u,v)*4.912;
+    s.cyl(u,v,.11,.02,h*.58,C.wood,{seg:8,rTop:.069});
+    s.cyl(u,v,.07,h*.38,.09,C.woodL,{seg:5});
+    for(const [du,dv,w,b,t] of [[0,0,.36,.45,.34],[.1,-.1,.27,.72,.28],[-.12,.08,.24,.63,.22]])
+      cityPart(s.wx(u+du,v+dv),s.wz(u+du,v+dv),w*h,w*h,b*h,t*h,Math.PI/4);
+    const spread=.114+.023*Math.sin(phase);
+    for(let j=0;j<3;j++){
+      const a=phase+j*2.183,dx=Math.cos(a),dz=Math.sin(a);
+      bar3(s,u,v,.294,u+.257*dx,v+.257*dz,.056,.071,C.wood);
+      const x=u+h*spread*dx,z=v+h*spread*dz;
+      bar3(s,u,v,h*(.357+j*.066),x,z,h*(.613+j*.041),.068,C.wood);
+      leafGroup(s,x,z,h*(.613+j*.061),h*(.166-.009*j),h*.164,.923,a,shadeC(col,.77+j*.119));
+    }
+    leafGroup(s,u,v,h*.816,h*(.152+.025*Math.sin(phase)),h*.185,.967,phase,shadeC(col,1.211));
   }
   function bollard(s, u, v, h, color, glow) {
     s.cyl(u, v, 0.11, 0.02, h, color || C.steel, { seg: 6, family: 'metal' });
@@ -391,14 +404,18 @@ function worksFixtures(cityPart,layout,materials,paving){
     return true;
   }
   function signPost(s, u, v, h, tile, face, w) {
-    s.cyl(u, v, 0.075, 0.02, h, C.steel, { seg: 6, family: 'metal' });
-    s.box(u, v, w || 2.1, 0.12, h - 0.55, 1.05, C.dark, { family: 'metal' });
-    var off = 0.075, ox = 0, oz = 0;
+    const side=face.endsWith('u'),width=w||2.1,height=width*.5,trim={family:'metal',trim:true};
+    s.cyl(u,v,.075,.02,h,C.steel,{seg:8,family:'metal'});
+    s.cyl(u,v,.159,.037,.113,C.steelL,{...trim,seg:8});
+    s.cyl(u,v,.107,.148,.443,C.steelL,{...trim,seg:8});
+    s.box(u,v,side?.172:width+.084,side?width+.084:.172,h-height*.5-.037,height+.114,C.dark,{family:'metal'});
+    s.box(u,v,side?.222:width+.108,side?width+.108:.222,h+height*.5+.064,.043,C.steelL,trim);
+    var off = 0.092, ox = 0, oz = 0;
     if (face === '+u') ox = off; else if (face === '-u') ox = -off;
     else if (face === '+v') oz = off; else oz = -off;
     var opp = face === '+u' ? '-u' : face === '-u' ? '+u' : face === '+v' ? '-v' : '+v';
-    s.sign(u + ox, v + oz, h + 0.02, w || 2.1, 1.0, face, tile);
-    s.sign(u - ox, v - oz, h + 0.02, w || 2.1, 1.0, opp, tile);
+    s.sign(u + ox, v + oz, h + 0.02, width, height, face, tile);
+    s.sign(u - ox, v - oz, h + 0.02, width, height, opp, tile);
   }
   /* 局部轴（u/v）对齐到世界后的圆柱轴向 */
   function axisOpt(s, localAxis) {

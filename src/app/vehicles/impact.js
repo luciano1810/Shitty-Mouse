@@ -11,7 +11,7 @@ const CITYIMPACT=(function(){
   const models=new WeakMap();
   const retire=b=>ImpactModels.retire(models.get(b),b.train);
   const near=p=>Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)<78;
-  const trainVisible=p=>Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)<148||CL3.inView(p.x,p.z,p.y);
+  const trainVisible=p=>!G.inBuilding&&!G.floor&&(Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)<148||CL3.inView(p.x,p.z,p.y));
   const view=impactEffects(near);
   const scatter=(...args)=>view.scatter(time,...args);
   const render=(part,smoke,debris)=>view.render(time,wrecks,part,smoke,debris);
@@ -226,7 +226,7 @@ const CITYIMPACT=(function(){
   }
   function ground(p){
     const deck=CITYDECK.below(p.x,p.z,p.y+.32);
-    const wet=city.isSea(p.x,p.z);
+    const wet=RoadDamage.sea(p.x,p.z);
     const h=wet?-.48:VehicleRoad.street(p.x,p.z);
     if(deck && deck.y>h+.12)return {y:deck.y,deck:true,deckInfo:deck};
     return {y:h,wet};
@@ -272,22 +272,41 @@ const CITYIMPACT=(function(){
       position.x=q.x;position.y=q.y;position.z=q.z;
       rotation.x=-q.slope;rotation.y=q.yaw;rotation.z=q.roll;
     }
-    if(b.surface){
-      b.revision=RoadCuts.revision;
-      if(b.train)CONTACT3.vehicles.overturned(b,q);
+    if(b.surface)b.revision=RoadCuts.revision;
+    if(b.train){
+      if(b.surface||b._done)b.contact=CONTACT3.vehicles.overturned(b,q);
+      else if(b.contact){
+        CONTACT3.vehicles.detach(b);
+        b.contact=null;
+      }
     }
   }
   function settle(b){
     b.points=hull(models.get(b));
-    b.surface=VehicleRoad.surface({...b.p,base:b.p.y});
+    const baseSurface=b.onBuilding?()=>b.p.y:VehicleRoad.surface({...b.p,base:b.p.y});
+    b.surface=(u,v)=>{
+      let h=baseSurface(u,v);
+      if(b.train)for(const other of restingTrains){
+        // 只有先落定的车厢能托住后来的车厢，坑底变化时也不能反向托举。
+        if(other===b)break;
+        const box=other.contact;
+        if(!other.surface||box.high<=h||ContactMath.distanceSq(box,u,v)>0)continue;
+        const dy=box.low-box.high;
+        const t=ContactMath.ray(box,u,box.high,v,0,dy,0,0);
+        if(t!==Infinity)h=Math.max(h,box.high+dy*t);
+      }
+      return h;
+    };
   }
   function roofImpact(b){
     const p=b.p;
+    b.onBuilding=city.buildingAt(p.x,p.z);
+    b.onDeck=false;
     facade(p,b.train?3.1:1.65,b.fromRat);
     if(!b.train)wreckCar(b.fromRat,b.asset,p);
     scatter(p,'#a7a396',16,1.15);
     blast({...p,base:p.y,fromRat:b.fromRat},b);
-    if(b.train)models.get(b).userData.open(.32*b.side);
+    if(b.train)TrainModels.impact(b.car,.32*b.side);
     settle(b);
     stats.landings++;
   }
@@ -307,6 +326,8 @@ const CITYIMPACT=(function(){
       }
     }
     p.y=floor.y;
+    b.onDeck=!!floor.deck;
+    b.onBuilding=null;
     if(!b.train)wreckCar(b.fromRat,b.asset,p);
     if(floor.wet){
       stats.splashes++;scatter(p,'#b3e5ea',42,1.55,true);b.wet=true;
@@ -328,7 +349,7 @@ const CITYIMPACT=(function(){
     impactCars(p.x,p.y,p.z,r+.6,b.fromRat);
     if(b.train){
       // 触地瞬间车门受挤压变形半开，转向架碎件飞散，保留翻滚倾角进入犁地滑行。
-      models.get(b).userData.open(.38*b.side);
+      TrainModels.impact(b.car,.38*b.side);
       b.rest=1.18;
       b.vx*=.46;b.vz*=.46;
       b.targetRoll=clamp(b.roll+(Math.abs(b.roll)<.38?b.side*.52:b.side*.18),-1.48,1.48);
@@ -366,8 +387,8 @@ const CITYIMPACT=(function(){
           if(b.flying&&p.y<2.5)Response3.obstruction({...p,base:p.y,scope:'street'});
           markTrainHazard(p,b.yaw,b.length,b.width);
           restingTrains.push(b);
-          wrecks.push({p:{...p},train:true,length:b.length,width:b.width,
-            yaw:b.yaw,color:b.color,spin:.18*b.side,at:time});
+          b.spin=.18*b.side;
+          wrecks.push(b);
           WRECK3.plume({x:p.x,y:p.y+1.05,z:p.z,base:p.y,scope:'street'},'wreck',16,1.75);
         }else{
           registerWreck(p,b.yaw,b.asset?.kind||'sedan',b.length,b.width);
@@ -379,9 +400,32 @@ const CITYIMPACT=(function(){
       }
       bodies.splice(i,1);
     }
-    for(const b of restingTrains){
+    // 按落地顺序更新底层支撑，再更新压在其上的车厢。
+    let supportLost=false;
+    for(let i=0;i<restingTrains.length;){
+      const b=restingTrains[i];
+      const {x,y,z}=b.p,roof=b.onBuilding;
+      const roofGone=roof&&(CITYBREACH.ruined(roof.id)||BuildingDamage.roofMissing(roof,x,z));
+      const deckGone=b.onDeck&&RoadCuts.gap(x,z,y);
+      if(roofGone||deckGone){
+        restingTrains.splice(i,1);
+        supportLost=true;
+        const marker=wrecks.indexOf(b);
+        if(marker>=0)wrecks.splice(marker,1);
+        b._done=false;b.rest=0;b.airborne=true;b.surface=null;
+        // 静止车体失去支撑时从当前位置自由落下，不恢复触顶前的冲量。
+        b.vx=b.vz=b.pitchRate=b.rollRate=b.yawRate=0;
+        b.onBuilding=null;b.onDeck=false;b.vy=0;b.wall=!!roofGone;
+        CONTACT3.vehicles.detach(b);b.contact=null;
+        bodies.push(b);
+        continue;
+      }
       models.get(b).visible=trainVisible(b.p);
-      if(b.surface&&b.revision!==RoadCuts.revision)syncPose(b);
+      if(b.surface&&(supportLost||b.revision!==RoadCuts.revision)){
+        if(!b.onDeck&&!b.onBuilding)b.p.y=VehicleRoad.street(x,z);
+        syncPose(b);
+      }
+      i++;
     }
     for(let i=wrecks.length-1;i>=0;i--)
       if(wrecks[i].wreck?.towed)

@@ -1,6 +1,6 @@
 function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batch){
   const {WX, WZ, apronCircle, apronHit, fits, roomFor}=plan;
-  const {C, PAL, blob, box, cone, cyl, flatQuad, glowDisc, hash2, quad, shade, tri}=kit;
+  const {C, PAL, blob, box, cone, cyl, flatQuad, glowDisc, hash2, mix, quad, shade, tri}=kit;
   const {bxC, cylL, pick, rotBoxL}=paving;
   function marketService(u,v,theta,w,d,reach,stock){
     const owner=CITYPARTS.current();
@@ -58,7 +58,15 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
     }
     if(!roomFor(x,z,.55*s,'tree',s))return false;
     if(batch.plot.zone==='cape-park'&&hash2(x,z)>.52)kind=3;
-    const wood=C(PAL.trunk),thick=.116*s;
+    const wood=shade(C(PAL.trunk),.83+.28*hash2(x*19,z*7)),thick=.116*s;
+    const detail=batch.fine(x,z),turn=TAU*hash2(x,z);
+    for(let k=0;k<4;k++){
+      const a=turn+k*1.611,D=.23+.104*hash2(x+k,z-k);
+      const at=(r,t,y)=>[x+s*(r*Math.cos(a)-t*Math.sin(a)),y*s+.018,z+s*(r*Math.sin(a)+t*Math.cos(a))];
+      const tip=at(D,0,.019),bark=at(.088,0,.33);
+      tri(detail,at(.102,-.067,0),bark,tip,wood);
+      tri(detail,bark,at(.102,.067,0),tip,shade(wood,.82));
+    }
     cyl(batch.detail.solid,x,z,1.36*thick,thick,.014,.19*s,wood,9);
     cyl(batch.detail.solid,x,z,thick,.58*thick,.18*s,trunkH,shade(wood,1.05),9);
     const col=C(batch.plot.shore?'#396f60':batch.plot.grove?PAL.leafC:kind===2?PAL.leafC:kind===1?PAL.leafWarm:PAL.leafA);
@@ -77,7 +85,7 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
         }
       }
     }else{
-      const a=hash2(x*10,z*10)*TAU;
+      const a=hash2(x*10,z*10)*TAU,spread=.43+.215*hash2(x+82,z-37);
       for(let i=0;i<3;i++){
         const t=a+TAU*i/3,dx=Math.cos(t)*s,dz=Math.sin(t)*s;
         // 斜枝从干上分出，插到相应冠团内部。高度在角色通行空间以上。
@@ -85,7 +93,7 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
         const point=(run,rise,side)=>[x+run*dx-side*dz,y+rise*s,z+run*dz+side*dx];
         const foot=[point(0,0,-.052),point(.05,-.04,0),point(0,0,.052),point(-.05,.04,0)];
         for(let j=0;j<4;j++)tri(batch.detail.solid,foot[j],point(.57,.97,0),foot[(j+1)%4],wood);
-        crownAt(x+.564*dx,z+.564*dz,trunkH+(.06+i*.178)*s,
+        crownAt(x+spread*dx,z+spread*dz,trunkH+(.06+i*.178)*s,
           (.729+i*.042)*s,(1.435-i*.065)*s,shade(col,.875+.083*i));
       }
       crownAt(x,z,trunkH+.596*s,.914*s,1.507*s,shade(col,1.121),0);
@@ -102,7 +110,71 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
     crownAt(WX(u, v), WZ(u, v), -.066*s, .62*s, .99*s, C(col || PAL.hedgeB),1);
     crownAt(WX(u+.3*s,v-.2*s),WZ(u+.3*s,v-.2*s),-.055*s,.44*s,.72*s,C(PAL.hedge));
   }
-  function flowersAt(u0, v0, u1, v1, n, base=0) {
+  const proxy={contactOnly:true};
+  // Visual pieces are written to the current object's ranges. Proxy boxes
+  // retain the original gameplay footprint without drawing another shell.
+  function leaf(B,x,y,z,a,r,lift,color){
+    const c=Math.cos(a)*r,s=Math.sin(a)*r;
+    const left=[x+.48*c-.29*s,y+.35*lift,z+.48*s+.29*c];
+    const right=[x+.48*c+.29*s,y+.35*lift,z+.48*s-.29*c];
+    const tip=[x+c,y+lift,z+s],ridge=[x+.46*c,y+.48*lift+r*.094,z+.46*s];
+    quad(B,[x,y,z],left,tip,ridge,color);
+    quad(B,[x,y,z],ridge,tip,right,shade(color,.73));
+  }
+  function flowerBox(u0,v0,u1,v1,base,h,du,dv,n){
+    const x=WX(u0,v0),z=WZ(u0,v0),w=WX(u1,v1)-x,d=WZ(u1,v1)-z;
+    const wood=C(PAL.woodB),rim=C(PAL.woodL),soil=C(PAL.soilC);
+    const owner=box(proxy,x,z,x+w,z+d,base,h,wood);
+    const B=batch.detail.solid;
+    function slab(x0,z0,x1,z1,low,thick,c){
+      const q=[[x0,z0],[x0,z1],[x1,z1],[x1,z0]];
+      const cap=q.map(([u,v])=>[u,low+thick,v]);
+      quad(B,...cap,c);
+      for(let i=0;i<4;i++){
+        const k=(i+1)%4;
+        quad(B,[q[i][0],low,q[i][1]],[q[k][0],low,q[k][1]],cap[k],cap[i],shade(c,i%2?.82:.67));
+      }
+    }
+    if(owner){
+      owner.flowerBox=true;
+      const y=base+h;
+      slab(x+.016,z+.016,x+w-.016,z+d-.016,base,h-.041,wood);
+      slab(x+.044,z+.044,x+w-.044,z+d-.044,y-.043,.034,soil);
+      // 屋檐下的窄花槽也保留木板底缝。金属抱箍与木口在不同深度，避免侧看时闪烁。
+      function planks(a,b,len,dx,dz){
+        const boards=Math.max(1,Math.round((h-.072)/.096)),spans=Math.ceil(len/1.26);
+        const height=(h-.077)/boards;
+        const p=(u,v,depth)=>[a+dx*u+dz*depth,base+v,b+dz*u-dx*depth];
+        for(let i=0;i<spans;i++){
+          const lo=.061+(len-.072)*i/spans,hi=.011+(len-.072)*(i+1)/spans;
+          const [u,,v]=p((lo+hi)*.5,0,0),detail=batch.fine(u,v);
+          for(let j=0;j<boards;j++){
+            const low=.018+j*height,top=low+height-.006;
+            const grain=shade(C(PAL.wood),.85+.28*hash2(u+11*j,v+i*17));
+            quad(detail,p(lo,low,.009),p(hi,low,.009),p(hi,top,.009),p(lo,top,.009),grain);
+            quad(detail,p(lo,top,.009),p(hi,top,.009),p(hi,top+.004,.016),p(lo,top+.004,.016),shade(grain,1.24));
+          }
+        }
+      }
+      planks(x,z,d,0,1);planks(x+w,z+d,d,0,-1);
+      planks(x+w,z,w,-1,0);planks(x,z+d,w,1,0);
+      for(const side of [0,1]){
+        const a=x+side*(w-.054),b=z+side*(d-.054);
+        slab(a,z,a+.054,z+d,y-.057,.057,rim);
+        slab(x+.054,b,x+w-.054,b+.054,y-.057,.057,rim);
+        for(let j=0;j<=Math.ceil(w/1.26);j++){
+          const u=x+.036+(w-.072)*j/Math.ceil(w/1.26);
+          slab(u-.025,b,u+.025,b+.054,base,h-.058,C(PAL.metalD));
+        }
+        for(let j=0;j<=Math.ceil(d/1.26);j++){
+          const v=z+.036+(d-.072)*j/Math.ceil(d/1.26);
+          slab(a,v-.025,a+.054,v+.025,base,h-.058,C(PAL.metalD));
+        }
+      }
+    }
+    flowersAt(u0+du,v0+dv,u1-du,v1-dv,n,base+h-.014,!owner);
+  }
+  function flowersAt(u0, v0, u1, v1, n, base=0,omit=false) {
     const cols = [PAL.pink, PAL.yellow, PAL.red, PAL.purple, PAL.white];
     for (let i = 0; i < n; i++) {
       const u = u0 + batch.random() * (u1 - u0), v = v0 + batch.random() * (v1 - v0);
@@ -110,12 +182,22 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
       const h = base + 0.16 + batch.random() * 0.16;
       // 细茎和花瓣能被踩过，不再把每朵花登记成一堵小墙。
       const x=WX(u,v),z=WZ(u,v);
-      if(apronCircle(x,z,.082))continue;
+      if(omit||apronCircle(x,z,.082))continue;
       tri(batch.detail.solid,[x-.01,base,z],[x+.01,base,z],[x,h,z],C(PAL.leafA));
-      for(let j=0;j<5;j++){
-        const a=j*TAU/5;
-        tri(batch.detail.solid,[x,h,z],[x+.071*Math.cos(a),h+.025,z+.071*Math.sin(a)],
-          [x+.064*Math.cos(a-.97),h+.019,z+.064*Math.sin(a-.97)],c);
+      const fine=batch.fine(x,z);
+      tri(fine,[x,base,z-.009],[x,base,z+.009],[x,h,z],C(PAL.leafC));
+      for(let j=0;j<6;j++)leaf(fine,x,base+.01,z,i+j*2.4,.09+.032*(j%3),
+        .052+(j%2)*.064,C(j%2?PAL.leafA:PAL.leafB));
+      const seed=hash2(17*x,z+4),petals=seed<.23?4:seed>.63?6:5;
+      const span=TAU/petals,inner=C(PAL.yellow),scale=.716+.479*hash2(z*3,x-28);
+      for(let j=0;j<petals;j++){
+        const a=j*span+seed*4.3;
+        const petal=(r,t,y)=>[x+r*Math.cos(t),h+y,z+r*Math.sin(t)];
+        const r0=.055*scale,height=(.018+.026*seed)*scale;
+        const l=petal(r0,a+span*.43,height),r=petal(r0,a-span*.43,height-.004),tip=petal(.082*scale,a,height+.009);
+        tri(batch.detail.solid,[x,h,z],l,r,shade(c,.78+.12*seed));
+        tri(batch.detail.solid,l,tip,r,c);
+        tri(batch.detail.solid,[x,h+.017,z],petal(.021,a,.009),petal(.021,a-span,.009),inner);
       }
     }
   }
@@ -210,12 +292,56 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
     if (len < 0.2) return;
     const th0 = Math.atan2(dv, du);
     const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
-    rotBoxL(cu, cv, len, th || 0.62, 0, h, th0, C(opt.col || PAL.hedge));
-    /* 顶面起伏：小方块比球冠省 3 倍面数，轮廓一样能读成修剪绿篱 */
-    const n = Math.max(2, Math.round(len / 0.92));
-    for (let i = 0; i <= n; i++) {
-      const t = i / n, u = u0 + du * t, v = v0 + dv * t;
-      bxC(u, v, 0.5, 0.5, h, 0.16, C(i % 2 ? PAL.hedgeTop : PAL.hedgeB));
+    const width=th||.62,green=C(opt.col||PAL.hedge);
+    rotBoxL(cu,cv,len,width,0,h,th0,green,proxy);
+    const n=Math.max(2,Math.round(len/.92));
+    for(let i=0;i<=n;i++)bxC(u0+du*i/n,v0+dv*i/n,.5,.5,h,.16,green,proxy);
+    // The trimmed crown grows from the darker inner foliage. End caps
+    // bevel back into the sides. Use a position seed independent of layout.
+    const x=WX(u0,v0),z=WZ(u0,v0),dx=(WX(u1,v1)-x)/len,dz=(WZ(u1,v1)-z)/len;
+    const point=(t,r,y)=>[x+dx*t-dz*r,y,z+dz*t+dx*r];
+    const seed=hash2(x*17,z*23)*1e5,sections=Math.max(3,Math.ceil(len/.36)),B=batch.detail.solid;
+    const contour=[];
+    const tone=hash2(x+54,z-62);
+    const foliage=mix(green,C(tone>.58?PAL.leafWarm:PAL.leafB),.09+.32*Math.abs(tone-.51));
+    foliage.finish=green.finish;
+    let prev;
+    for(let i=0;i<=sections;i++){
+      const end=i===0||i===sections,t=i*len/sections+(i===0?-.143:i===sections?.143:0);
+      const r=width*(end?.397:.419+.126*hash2(i,seed));
+      const y=h+(end?-.038:.057+.112*hash2(seed,i)+.036*Math.sin(4.65*t+seed));
+      contour.push({r,y});
+      const row=[point(t,-r*.78,.008),point(t,-r,y*.47),point(t,-r*.96,y-.11),
+        point(t,-r*.63,y-.022),point(t,.03*r,y),point(t,r*.69,y-.036),
+        point(t,r,y-.143),point(t,r*.95,y*.36),point(t,r*.74,.008)];
+      if(prev)for(let k=0;k<8;k++){
+        const value=[.43,.76,.96,1.13,1.16,.98,.78,.48][k]*(.86+.26*hash2(seed+i,k));
+        quad(B,prev[k],prev[k+1],row[k+1],row[k],shade(foliage,value));
+      }
+      if(end)for(let k=1;k<8;k++)tri(B,row[0],row[k],row[k+1],shade(green,.76));
+      prev=row;
+    }
+    for(const end of [0,sections]){
+      const outward=Math.atan2(dz,dx)+(end?0:Math.PI),cap=contour[end];
+      for(let i=0;i<9;i++){
+        const v=hash2(seed+end,i+16),a=outward+(v-.5)*1.2;
+        const [u,y,w]=point(end?len+.096:-.096,(v-.5)*cap.r*1.38,cap.y*(.21+.084*i));
+        leaf(batch.fine(u,w),u,y,w,a,.113+.035*v,.04+.084*v,shade(foliage,.65+.073*i));
+      }
+    }
+    const shoots=Math.ceil(len*18);
+    for(let j=0;j<shoots;j++){
+      const a=hash2(j,seed+71),b=hash2(seed+37,j),s=j%2?1:-1;
+      const t=len*(j+.05+.9*b)/shoots,seg=t/len*sections,k=Math.floor(seg),f=seg-k;
+      const r=contour[k].r*(1-f)+contour[k+1].r*f;
+      const top=contour[k].y*(1-f)+contour[k+1].y*f;
+      const flank=j%3!==0,drop=flank?.18+(top-.26)*a:.064+.026*a;
+      const [u,y,v]=point(t,s*r*(flank?.946:.59*b),top-drop);
+      const fine=batch.fine(u,v),hue=C(b>.85?PAL.leafWarm:b>.47?PAL.leafB:PAL.leafA);
+      for(const turn of [-1,1]){
+        const angle=Math.atan2(dz,dx)+s*1.57+turn*(.264+.415*b)+(a-.5)*.65;
+        leaf(fine,u,y,v,angle,.103+.071*b,flank?.138*a+.059*turn:.095+.079*a,shade(hue,.54+.586*y/h));
+      }
     }
   }
 
@@ -418,13 +544,42 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
     opt = opt || {};
     if (apronCircle(WX(u, v), WZ(u, v), Math.hypot(w, d) * 0.6 + 0.7)) return;
     h=Math.max(h,2.42);
-    const body = C(opt.col || PAL.hedge);
+    const body=mix(C(opt.col||PAL.hedge),C('#324852'),.4);
+    body.finish=SURFACE3.codes.metal;
     const ca = Math.cos(theta), sa = Math.sin(theta);
     if(!fits(u-.16*sa,v+.16*ca,w+.40,d+.72,h+.49,theta)||
        !roomFor(WX(u,v),WZ(u,v),Math.max(w,d)*.52,'kiosk'))return false;
     function P(a, c) { return [u + ca * a - sa * c, v + sa * a + ca * c]; }
-    /* 亭身 + 屋顶挑檐 */
-    rotBoxL(u, v, w, d, 0, h, theta, body);
+    const kiosk=CITYPARTS.current();
+    if(kiosk)kiosk.panelPaint=body;
+    // 沿用整亭的接触和破坏记录。窗洞里的陈列和背面门板只写入所属亭子的绘制批次。
+    rotBoxL(u,v,w,d,0,h,theta,body,proxy);
+    const decor=b=>({local:true,need:b.need.bind(b),v:b.v.bind(b)});
+    const solid=decor(batch.detail.solid),lamp=decor(batch.detail.glow);
+    const fit=(a,c,width,depth,y,height,color,buf=solid)=>
+      rotBoxL(...P(a,c),width,depth,y,height,theta,color,buf);
+    const edge=C('#253940'),white=C('#f3e5c6'),brass=C('#d7aa61');
+    const face=d/2,depth=Math.min(.33,d*.32),inset=face-depth,lintel=h-.52;
+    fit(0,-depth*.5,w,d-depth,0,h,body);
+    fit(0,face-depth*.5,w,depth,0,.84,body);
+    fit(0,face-depth*.5,w,depth,lintel,h-lintel,body);
+    fit(0,0,w+.026,d+.028,.034,.139,edge);
+    for(const s of [-1,1]){
+      fit(s*w*.433,face-depth*.5,w*.134,depth,.84,lintel-.84,body);
+      for(const t of [-1,1])fit(s*(w*.5-.024),t*(face-.02),.066,.069,.142,h-.17,edge);
+      fit(s*w*.37,face+.004,.055,.063,.837,lintel-.77,white);
+      fit(s*w*.501,0,.019,d*.71,1.06,.851,edge);
+      fit(s*(w*.5+.014),0,.014,d*.62,1.121,.726,C('#50737b'));
+      fit(s*(w*.5+.031),0,.023,.036,1.111,.748,white);
+      fit(s*(w*.5+.026),0,.055,d*.734,1.03,.057,brass);
+      fit(s*w*.312,-face-.012,.036,.032,.165,h-.201,shade(body,.52));
+    }
+    fit(0,face+.027,w*.88,.19,.803,.054,C(PAL.woodL));
+    fit(0,face+.014,w*.87,.048,.748,.054,edge);
+    fit(0,face+.016,w*.75,.042,lintel-.036,.064,brass);
+    fit(0,face+.009,w*.82,.024,.25,.424,shade(body,.67));
+    for(let j=-3;j<=3;j++)fit(w*j*.112,face+.023,w*.091,.021,.263,.399,body);
+    /* 屋顶挑檐 */
     rotBoxL(u, v, w + 0.32, d + 0.32, h, 0.12, theta, C(PAL.metalD));
     rotBoxL(u, v, w * 0.9, d * 0.9, h + 0.12, 0.06, theta, shade(body, 0.85));
     /* 屋顶压边 + 通风帽，避免看起来只是一个盒子 */
@@ -434,15 +589,60 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
       rotBoxL(...vent,.26,.26,h+.18,.22,theta,C(PAL.metalB));
       rotBoxL(...vent,.34,.34,h+.4,.05,theta,C(PAL.metalD));
     }
-    /* 背面小门 */
-    const bd = P(0, -d / 2 - 0.02);
-    rotBoxL(bd[0], bd[1], w * 0.34, 0.04, 0.02, h * 0.62, theta, C(PAL.paveD));
-    /* 正面橱窗：深色内凹 + 发光片（贴在正面外沿） */
-    const f = P(0, d / 2 + 0.03);
-    const dark = P(0.02, d / 2 + 0.05);
-    rotBoxL(dark[0], dark[1], w * 0.74, 0.05, 0.62, h * 0.5, theta, C(PAL.paveD));
-    rotBoxL(f[0], f[1], w * 0.64, 0.035, 0.72, h * 0.34, theta,
-      C(opt.cool ? PAL.glowCool : PAL.glowWarm), batch.detail.glow);
+    const rear=-face-.025,door=w*.403;
+    const bd=P(0,-face-.02),f=P(0,face+.03),dark=P(.02,face+.05);
+    rotBoxL(...bd,w*.34,.04,.02,h*.62,theta,edge,proxy);
+    rotBoxL(...dark,w*.74,.05,.62,h*.5,theta,edge,proxy);
+    rotBoxL(...f,w*.64,.035,.72,h*.34,theta,white,proxy);
+    fit(0,rear,door+.091,.042,.02,1.974,edge);
+    fit(0,rear-.024,door,.022,.045,1.906,C(PAL.woodB));
+    fit(0,rear-.04,door-.089,.013,.193,.781,C(PAL.wood));
+    fit(0,rear-.04,door-.081,.015,1.133,.681,C('#3d606b'));
+    fit(0,rear-.05,.027,.019,1.124,.71,brass);
+    fit(0,rear-.05,door-.078,.019,1.462,.026,brass);
+    fit(door*.326,rear-.06,.036,.042,.817,.185,brass);
+    fit(door*.258,rear-.082,.128,.036,.923,.022,white);
+    fit(0,rear,door+.161,.12,2.044,.052,white);
+    fit(0,inset+.009,w*.73,.028,.84,lintel-.84,edge);
+    fit(0,inset+.036,w*.671,.027,lintel-.116,.068,C(opt.cool?PAL.glowCool:PAL.glowWarm),lamp);
+    const papers=[PAL.redB,PAL.yellow,PAL.teal,PAL.orange,PAL.blueD,PAL.white];
+    for(const y of [.87,1.324]){
+      fit(0,inset+depth*.33,w*.7,depth*.6,y,.042,C(PAL.woodL));
+      for(let j=0;j<5;j++){
+        const a=w*(j-2)*.131,t=.265+.038*((j+Math.floor(y*2))%3);
+        fit(a,inset+depth*.41,w*.116,.056,y+.042,t,C(papers[j+(y>1?1:0)]));
+        fit(a,inset+depth*.41+.031,w*.094,.009,y+t-.027,.039,white);
+        if(j%2)fit(a,inset+depth*.41+.031,w*.072,.009,y+.111,.072,edge);
+        else for(const line of [.117,.148,.18])
+          fit(a,inset+depth*.41+.031,w*(line===.18?.06:.09),.009,y+line,.012,edge);
+      }
+      fit(0,inset+depth*.64,w*.7,.022,y+.092,.021,brass);
+    }
+    if(opt.magazineRows){
+      // 陈列、灯晕和接触盒都随这一座亭子回收。曾经画在亭外的单色杂志改用同一排托架。
+      for(let j=0;j<opt.magazineRows;j++){
+        const y=.95+j*.4;
+        fit(0,face+.075,w*.737,.119,y-.039,.039,C(PAL.woodB));
+        fit(0,face+.132,w*.748,.021,y+.017,.022,brass);
+        for(let i=-1;i<=1;i++){
+          const a=i*w*.28;
+          rotBoxL(...P(a,face+.08),.2,.04,y,.26,theta,white,proxy);
+          fit(a,face+.081,.192,.036,y,.258,C(papers[j*3+i+1]));
+          fit(a,face+.101,.154,.006,y+.197,.036,white);
+          fit(a-.031,face+.101,.091,.006,y+.071,.094,edge);
+          for(let k=0;k<3;k++)fit(a+.054,face+.101,.041,.006,y+.086+.031*k,.011,white);
+        }
+      }
+      if(opt.newspapers){
+        const x=-w*.32,z=d*.62;
+        rotBoxL(...P(x,z),.4,.3,0,.32,theta,white,proxy);
+        rotBoxL(...P(x,z),.34,.24,.32,.06,theta,white,proxy);
+        for(let j=0;j<6;j++)fit(x,z,.394-(j%2)*.014,.29,j*.053,.052,j%2?white:C('#c9b190'));
+        fit(x,z,.338,.24,.318,.059,C('#74817e'));
+        fit(x,z,.025,.304,.004,.377,C('#9d5733'));
+        fit(x-.068,z,.081,.161,.377,.003,white);
+      }
+    }
     /* 暖光从窗口落到地面 */
     glowDisc(batch.detail.add, WX(f[0], f[1]), WZ(f[0], f[1]), 1.5, 0.12,
       opt.cool ? [0.12, 0.3, 0.4] : [0.42, 0.27, 0.1], 10);
@@ -463,11 +663,31 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
         i % 2 ? shade(A, 0.9) : shade(B, 0.9));
     }
     /* 招牌：立在雨棚上方的发光横条 */
+    for(const s of [-1,1])fit(s*w*.283,face+.293,.039,.042,h-.17,.378,edge);
     const sf = P(0, d / 2 + 0.3);
     rotBoxL(sf[0], sf[1], w * 0.72, 0.1, h + 0.18, 0.3, theta, C(PAL.paveD));
     rotBoxL(sf[0], sf[1], w * 0.56, 0.14, h + 0.23, 0.2, theta,
       C(opt.sign || PAL.glowWarm), batch.detail.glow);
     return true;
+  }
+
+  // 菜心留在远景批次，近景补上内卷的嫩叶。每株沿用原有损毁区间。
+  function cropAt(u,v,base,size,color){
+    const x=WX(u,v),z=WZ(u,v);
+    if(apronCircle(x,z,size))return;
+    const seed=hash2(x*120,z*140),a=TAU*seed,r=size*(.84+seed*.21);
+    const B=batch.detail.solid,fine=batch.fine(x,z),top=[x,base+r*(1.28+seed*.4),z];
+    const tone=shade(color,.81+.34*hash2(z*91,x*61)),bud=shade(tone,1.26);
+    const at=(i,h,w)=>[x+r*w*Math.cos(i),base+r*h,z+r*w*Math.sin(i)];
+    for(let i=0;i<5;i++){
+      const dir=a+i*TAU/5,next=dir+TAU/5;
+      const p=at(dir,1.03,.62),q=at(next,1.03,.62);
+      quad(B,at(dir,.011,.24),p,q,at(next,.011,.24),tone);
+      tri(B,p,top,q,bud);
+      leaf(B,x,base+.025,z,dir+.38,r*1.27,r*(.61+.117*(i%3)),shade(tone,.73+.1*(i%3)));
+      leaf(fine,x,base+.034,z,dir,r*(.75+.096*(i%2)),r*1.24,shade(tone,1.03+.125*(i%3)));
+    }
+    return CITYPARTS.current();
   }
 
   /* 抬升种植槽：木边 + 土面 + 菜行 */
@@ -490,7 +710,7 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
       for (let i = 0; i < n; i++) {
         const a = (i - (n - 1) / 2) * (w / (n + 0.4));
         const uu = p[0] + ca * a, vv = p[1] + sa * a;
-        blob(batch.detail.solid, WX(uu, vv), WZ(uu, vv), h + 0.04, 0.15, 0.3, crop);
+        cropAt(uu,vv,h+.048,.148,crop);
       }
     }
   }
@@ -539,13 +759,18 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
     const owner=CITYPARTS.current();
     if(owner?.type==='bin')owner.sourceKind='trash';
     const rim=shade(c,.58);
-    cylL(u,v,.29,0,.07,rim,null,12);
-    cylL(u,v,.27,.07,.62,c,null,12);
+    const x=WX(u,v),z=WZ(u,v);
+    // Keep the existing foot, opening and cover clearances for collection.
+    cylL(u,v,.29,0,.07,rim,proxy);
+    cylL(u,v,.27,.07,.62,c,proxy);
     cylL(u,v,.28,.69,.14,shade(c,.22),null,12);
     for(const side of [-1,1])bxC(u+side*.25,v,.05,.12,.69,.14,c);
-    cylL(u,v,.31,.83,.07,rim,null,12);
+    cylL(u,v,.31,.83,.07,rim,null,16);
     bxC(u,v,.17,.06,.90,.045,c);
-    for(const side of [-1,1])bxC(u,v+side*.27,.15,.018,.42,.12,C(PAL.white));
+    for(const side of [-1,1])bxC(u,v+side*.27,.15,.018,.42,.12,C(PAL.white),proxy);
+    const fittings=batch.fittings??=new FixtureInstances();
+    fittings.place(KerbModels.model('litterBin'),x,0,z,1.044,.96,1.044,batch.plot.t?Math.PI/2:0,null,owner);
+    CITYPARTS.bounds(owner,x,0,z,.62,.945,.62);
   }
   function barrelAt(u, v, opt) {
     opt = opt || {};
@@ -570,25 +795,98 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
     if(!fits(u,v,1.66,.45,1.1,theta)||!roomFor(WX(u,v),WZ(u,v),.76,'bike'))return;
     const ca = Math.cos(theta), sa = Math.sin(theta);
     function P(a) { return [u + ca * a, v + sa * a]; }
-    const dark = C(PAL.metalD);
-    const frame = C(PAL.red);
-    const wheelR = 0.3;
-    for (let s = -1; s <= 1; s += 2) {
-      const p = P(s * 0.52);
-      vRing(p[0],p[1],ca,sa,wheelR,wheelR-.047,.028,dark);
+    const dark=C(PAL.metalD),steel=C(PAL.metal),rubber=shade(C('#18242c'),.84);
+    rubber.finish=SURFACE3.codes.rubber;
+    const x=WX(u,v),z=WZ(u,v),dx=batch.plot.t?sa:ca,dz=batch.plot.t?ca:sa;
+    const paint=[PAL.red,PAL.yellow,PAL.teal,PAL.blue][Math.floor(hash2(31*x,37*z)*4)];
+    const frame=C(paint);
+    const bike=CITYPARTS.current();
+    if(bike?.type==='bike')bike.framePaint=paint;
+    for(const [t,w,d,low,h,turn] of [[0,1.02,.06,.42,.06,0],[-.18,.72,.05,.6,.05,.32],
+        [.34,.5,.05,.5,.42,-.08],[.55,.42,.04,.98,.05,Math.PI/2],[-.32,.26,.12,1.02,.07,0],[.6,.26,.2,.78,.2,0]])
+      rotBoxL(...P(t),w,d,low,h,theta+turn,frame,proxy);
+    const B=batch.detail.solid,fine=batch.fine(x,z);
+    const pt=(a,y,b=0)=>[x+dx*a-dz*b,y,z+dz*a+dx*b];
+    function pipe(col,r,a,b,bucket=B,sides=5,caps=false){
+      const A=new THREE.Vector3(...pt(...a)),D=new THREE.Vector3(...pt(...b)).sub(A);
+      const N=new THREE.Vector3().crossVectors(D,Math.abs(D.y)>.92*D.length()?new THREE.Vector3(1,0,0):new THREE.Vector3(0,1,0)).normalize();
+      const V=new THREE.Vector3().crossVectors(D,N).normalize();
+      let p,q;
+      for(let i=0;i<=sides;i++){
+        const t=TAU*i/sides,k=A.clone().addScaledVector(N,r*Math.cos(t)).addScaledVector(V,r*Math.sin(t));
+        const s=k.toArray(),e=k.add(D).toArray();
+        if(i){
+          quad(bucket,p,s,e,q,col);
+          if(caps){
+            tri(bucket,A.toArray(),s,p,col);
+            tri(bucket,pt(...b),q,e,col);
+          }
+        }
+        p=s;q=e;
+      }
     }
-    /* 车架：斜梁 / 上管 / 座管 */
-    rotBoxL(u, v, 1.02, 0.06, 0.42, 0.06, theta, frame);
-    const p1 = P(-0.18); rotBoxL(p1[0], p1[1], 0.72, 0.05, 0.6, 0.05, theta + 0.32, frame);
-    const p2 = P(0.34); rotBoxL(p2[0], p2[1], 0.5, 0.05, 0.5, 0.42, theta - 0.08, C(PAL.metalB));
-    /* 车把 + 鞍座 */
-    const ph = P(0.55);
-    rotBoxL(ph[0], ph[1], 0.42, 0.04, 0.98, 0.05, theta + Math.PI / 2, C(PAL.metalB));
-    const ps = P(-0.32);
-    rotBoxL(ps[0], ps[1], 0.26, 0.12, 1.02, 0.07, theta, dark);
-    /* 车篮 */
-    const pb=P(.6);
-    rotBoxL(pb[0],pb[1],.26,.2,.78,.2,theta,C(PAL.woodL));
+    const crank=[-.07,.318],saddle=[-.262,.859],head=[.378,.778];
+    for(const s of [-1,1]){
+      const a=.52*s;
+      const wheel=(t,r,b)=>pt(a+r*Math.cos(t),.315+r*Math.sin(t),b);
+      let last;
+      for(let i=0;i<=20;i++){
+        const t=i*TAU/20;
+        const rim=[wheel(t,.26,-.014),wheel(t,.29,-.026),wheel(t,.314,0),
+          wheel(t,.29,.026),wheel(t,.26,.014),wheel(t,.26,-.014)];
+        if(i)for(let j=0;j<5;j++)quad(j===4?fine:B,last[j],last[j+1],rim[j+1],rim[j],j===4?steel:rubber);
+        if(i>1&&i<10){
+          const start=t-TAU/20;
+          quad(fine,wheel(start,.341,-.039),wheel(t,.341,-.039),wheel(t,.341,.039),wheel(start,.341,.039),dark);
+          for(const b of [-.039,.039])quad(fine,wheel(start,.341,b),wheel(t,.341,b),
+            wheel(t,.326,b),wheel(start,.326,b),steel);
+        }
+        if(i%2===0&&i<20){
+          const side=i%4?.013:-.013;
+          quad(fine,pt(a,.312,-side),pt(a,.319,-side),wheel(t+.015,.269,side),wheel(t-.015,.269,side),steel);
+        }
+        last=rim;
+      }
+      pipe(steel,.036,[a,.315,-.056],[a,.315,.056]);
+      for(const k of [-1,1]){
+        const axle=[a,.315,k*.047];
+        if(s===1)pipe(frame,.018,axle,head);
+        else{pipe(dark,.012,axle,saddle);pipe(dark,.014,axle,crank);}
+      }
+      pipe(rubber,.026,[.453,.997,.128*s],[.437,.997,.224*s],B,6,true);
+      pipe(steel,.008,[-.718,.709,.064*s],[-.347,.709,.064*s],fine,4);
+      pipe(dark,.009,[-.52,.315,.049*s],[-.704,.707,.064*s],fine,4);
+      pipe(dark,.008,[.43,.964,.132*s],[.314,.937,.124*s],fine,4);
+      pipe(rubber,.006,[.314,.937,.124*s],[.255,.824,.082*s],fine,3);
+      pipe(rubber,.006,[.255,.824,.082*s],[.392,.71,.043*s],fine,3);
+      pipe(steel,.016,[.371,.992],[.453,.997,.157*s]);
+      pipe(steel,.015,[-.07,.318,.063*s],[-.07,.318+.125*s,.063*s],fine);
+      pipe(rubber,.024,[-.07,.318+.125*s,.063*s],[-.07,.318+.125*s,.147*s],fine);
+      pipe(steel,.014,[-.34,.948,.043*s],[-.17,.948,.018*s],fine);
+      for(let j=0;j<5;j++){
+        const t=.485+j*.055;
+        pipe(dark,.006,[t,.761,s*.079],[t,.927,s*.117],fine,4);
+      }
+      pipe(dark,.012,[.472,.928,s*.117],[.721,.928,s*.117]);
+      pipe(dark,.009,[.477,.766,s*.08],[.71,.766,s*.08]);
+      pipe(dark,.006,[.474,.842,s*.103],[.714,.842,s*.103],fine,4);
+      for(let i=0;i<3;i++)pipe(dark,.006,[.711,.766,s*i*.029],[.721,.928,s*i*.039],fine,4);
+      pipe(dark,.011,[.721,.928,s*.117],[.721,.928,0]);
+    }
+    pipe(frame,.027,crank,head);pipe(frame,.023,crank,saddle);pipe(frame,.022,saddle,head);
+    pipe(steel,.017,saddle,[-.293,.967]);
+    pipe(rubber,.046,[-.35,.978],[-.225,.973],B,7,true);
+    pipe(rubber,.029,[-.237,.973],[-.143,.968],B,6,true);
+    for(let i=0;i<4;i++)pipe(dark,.008,[-.716+i*.117,.709,-.065],[-.716+i*.117,.709,.065],fine,4);
+    pipe(C(PAL.red),.032,[-.733,.686],[-.709,.686],fine,8,true);
+    pipe(steel,.035,[.412,.987,.094],[.412,1.035,.094],fine,8,true);
+    pipe(dark,.036,[.698,.748],[.735,.748],fine,8,true);
+    pipe(C(PAL.glowWarm),.028,[.732,.748],[.746,.748],fine,8,true);
+    pipe(steel,.023,[.407,.671],[.369,1.003]);
+    pipe(dark,.019,[.371,.759],[.694,.759]);
+    pipe(dark,.068,[-.07,.318,-.053],[-.07,.318,.053],fine,10);
+    for(const h of [.267,.358])pipe(rubber,.008,[-.52,.318+(h-.315)*.44,.048],[-.07,h,.048],fine,4);
+    pipe(dark,.014,[-.138,.31],[-.164,.008,.192]);
     return true;
   }
   /* 竖立圆环（车轮）：沿 dir 的垂直平面内、以 across 为法线 */
@@ -610,6 +908,7 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
   treeAt=CITYPARTS.wrap('park','tree',treeAt);
   shrubAt=CITYPARTS.wrap('park','shrub',shrubAt);
   flowersAt=CITYPARTS.wrap('park','flowers',flowersAt);
+  flowerBox=CITYPARTS.wrap('park','fixture',flowerBox);
   benchAt=CITYPARTS.wrap('park','bench',benchAt);
   lampAt=CITYPARTS.wrap('park','lamp',lampAt);
   parkLampAt=CITYPARTS.wrap('park','parkLamp',parkLampAt);
@@ -623,12 +922,13 @@ function parkFixtures(cityRef,props,cityPart,marketFixtures,plan,kit,paving,batc
   lightPoles=CITYPARTS.wrap('park','lightPoles',lightPoles);
   kioskAt=CITYPARTS.wrap('park','kiosk',kioskAt);
   bedAt=CITYPARTS.wrap('park','bed',bedAt);
+  cropAt=CITYPARTS.wrap('park','fixture',cropAt);
   shedAt=CITYPARTS.wrap('park','shed',shedAt);
   binAt=CITYPARTS.wrap('park','bin',binAt);
   barrelAt=CITYPARTS.wrap('park','barrel',barrelAt);
   crateAt=CITYPARTS.wrap('park','crate',crateAt);
   bikeAt=CITYPARTS.wrap('park','bike',bikeAt);
-  return {barrelAt, bedAt, benchAt, bikeAt, binAt, cafeTableAt, chainFence, crateAt, fenceSeg, flowersAt,
+  return {barrelAt, bedAt, flowerBox, benchAt, bikeAt, binAt, cafeTableAt, chainFence, crateAt, fenceSeg, flowersAt,
     hedgeSeg, kioskAt, lampAt, lightPoles, marketService, parkLampAt, shedAt, shrubAt, stallAt,
-    treeAt, umbrellaAt, vRing};
+    treeAt, umbrellaAt, vRing, cropAt};
 }

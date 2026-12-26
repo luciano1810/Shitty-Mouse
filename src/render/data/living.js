@@ -10,6 +10,7 @@ const livingLibrary={
   "slots": [
     {
       "name": "oiled ash",
+      "finish": "wood",
       "color": [
         1,
         1,
@@ -35,6 +36,7 @@ const livingLibrary={
     },
     {
       "name": "porcelain",
+      "finish": "ceramic",
       "color": [
         1,
         1,
@@ -47,6 +49,7 @@ const livingLibrary={
     },
     {
       "name": "nickel and brass",
+      "finish": "metal",
       "color": [
         1,
         1,
@@ -59,6 +62,7 @@ const livingLibrary={
     },
     {
       "name": "moulded case",
+      "finish": "plastic",
       "color": [
         1,
         1,
@@ -71,6 +75,7 @@ const livingLibrary={
     },
     {
       "name": "desk display",
+      "finish": "glass",
       "color": [
         1,
         1,

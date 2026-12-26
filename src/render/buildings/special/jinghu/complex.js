@@ -1,0 +1,107 @@
+// 楼板常驻外景，室内只装配当前楼层的家具、灯光和门梯。停车楼顶板收在连续檐口内。
+function jinghuComplex(city,park,contacts,shell){
+  const form=JinghuForm,garage=city.getBuilding(JinghuSite.garage);
+  const b=park?garage:city.getBuilding(JinghuSite.stadium);
+  const colors={glass:'9edade',light:'ffda90',wood:'8e4f37',brass:'c88c46',gold:'d4994a',
+    ink:'143946',porcelain:'fff9e9'};
+  const kit=landmarkKit(b.name,'镜湖 · '+b.design,colors);
+  const {T,box,mesh,sign,layer}=kit;
+  const half=Math.PI/2,ink='143946',stone='e8dcc3',jade='205a5c',gold='d4994a';
+  const {x0:L,y0:N,x1:xr,y1:zb}=garage,R=xr+1,S=zb+1;
+  const rect=(l,t,r,s)=>[[l,t],[r,t],[r,s],[l,s]];
+  const holes=building=>[building.core.stairs,building.core.elevator].map(({x,y,w,h})=>[x-w/2,y-h/2,x+w/2,y+h/2]);
+  function slab(poly,y,gaps,depth=.245,c='d3d1c4'){
+    const points=rows=>rows.map(([x,z])=>new T.Vector2(x-b.cx,b.cy-z));
+    const shape=new T.Shape(points(poly));
+    for(const g of gaps){
+      const hole=new T.Path(points(rect(...g).reverse()));
+      hole.closePath();shape.holes.push(hole);
+    }
+    const geo=new T.ExtrudeGeometry(shape,{bevelEnabled:false,depth}).rotateX(-half);
+    mesh(geo,c,b.cx,y+.012-depth,b.cy);
+  }
+  if(park){
+    for(let l=0;l<=4;l++){
+      layer('p'+l);
+      const y=l*3.2;
+      if(l!==2)slab(rect(L,N,R,S),y,l&&l<4?holes(b):[], .235,l===4?ink:'bbbdb4');
+      if(l===4)break;
+      // 三楼北侧是球场接驳口，西侧首层对准原停车楼的门扇。
+      function face(x,z,len,yaw,gap=null){
+        const c=Math.cos(yaw),s=Math.sin(yaw);
+        const bar=(color,u,h,w,t,d)=>box(color,x+u*c,y+h,z-u*s,w,t,d,yaw);
+        for(const [a,e] of gap?[[0,gap[0]],[gap[1],len]]:[[0,len]]){
+          const m=(a+e)/2,w=e-a,n=Math.ceil(w/2.7);
+          bar(ink,m,.23,w,.44,.22);
+          for(const h of [.62,.84,1.06])bar(h>1?gold:jade,m,h,w,.052,.09);
+          for(let i=0;i<=n;i++){
+            const u=a+i*w/n;
+            bar(stone,u,1.59,.154,3.18,.247);
+            bar(jade,u,.55,.217,1.1,.29);
+            if(l===3&&i<n)for(let j=0;j<9;j++)bar('578181',u+w/n*.5,1.24+j*.16,w/n,.107,.11);
+          }
+        }
+        bar(jade,len/2,2.94,len,.49,.27);
+        bar(gold,len/2,2.71,len,.055,.31);
+        bar('ffda90',len/2,2.79,len-.16,.038,.303);
+      }
+      face(L,N,R-L,0,l===2?[13,16]:null);face(L,S,R-L,0);
+      face(L,N,S-N,-half,!l?[9,10]:null);face(R,N,S-N,-half);
+      if(l<3){
+        for(const [z,d] of [[455.5,4.6],[468.85,4.75]])for(let i=0;i<=5;i++){
+          if(z<460&&i>4)continue;
+          box('fff9e9',641+3*i,y+.022,z+d*.5,.056,.018,d);
+        }
+        for(const x of [645.5,649.5,653.5]){
+          box('ffda90',x,y+2.867,465,.19,.05,3);
+          box(stone,x,y+2.93,465,.235,.081,3.09);
+        }
+        for(const z of [456,459,462,465])box(gold,654.5,y+.025,z,.12,.02,2.1);
+        for(const s of [-1,1])box(gold,654.5+s*.26,y+.026,455.89,.109,.02,.81,-s*.77);
+      }
+    }
+    sign('P   镜湖足球场',639.803,2.56,464.5,3.67,.66,-half);
+    sign('P3   ↑   球场东厅',654.5,8.89,455.22,3.36,.53);
+    sign('停车楼   P3',654.5,8.89,454.78,3.36,.53,Math.PI);
+  }else{
+    jinghuStadium(kit);
+    for(const level of [0,1,2]){
+      layer('floor'+level);
+      const gaps=level?holes(b):[];
+      if(level===2)gaps.push(...holes(garage),[645.34,435.29,648.66,445]);
+      slab(level===2?form.outline:form.lower,b.floors[level].y,gaps,level===2?.55:.25,level===1?'b6c4bc':'e2daca');
+    }
+    // 西门交通核的外护板和顶棚常驻。南向门洞及踏步由共用楼梯、客梯装配。
+    layer('westStand');
+    const deck=b.floors[3].y,h=form.coreHeight;
+    for(const [x,z,r,s] of [form.stairs,form.lift]){
+      const w=r-x,d=s-z;
+      box(ink,(x+r)/2,deck+h+.055,(z+s)/2,w+.28,.128,d+.26);
+      box(gold,(x+r)/2,deck+h-.035,(z+s)/2,w+.29,.057,d+.27);
+      box(jade,(x+r)/2,deck+h*.5,z-.01,w,h,.052);
+      for(const u of [x-.018,r+.018]){
+        box(jade,u,deck+h*.5,(z+s)/2,.049,h,d);
+        for(let j=0;j<d*5;j++)
+          box(stone,u+(u>r?.04:-.04),deck+h*.55,z+.09+j*.2,.06,h*.78,.08);
+      }
+      if(x===form.lift[0])box(jade,(x+r)/2,deck+(h+2.46)*.5,s-.04,w,h-2.46,.09);
+    }
+    const [[west,north],[east],[,south]]=form.hall;
+    for(const z of [north,south])contacts.cityPart((west+east)/2,z,east-west,.25,.13,5.74,0,false,shell);
+    for(const x of [west,east]){
+      let a=north;
+      for(const [z,r] of [...form.streetDoors,[south,south]]){
+        contacts.cityPart(x,(z+a)*.5,.25,z-a,.13,5.74,0,false,shell);a=r;
+      }
+    }
+    // 比分控制箱在西侧检修位，避开客梯和楼梯的南向出入口。
+    const [x,z]=form.world(-28.85,-.76);
+    kit.part('control',[x,11.2,z],()=>{
+      box(ink,x,11.75,z,.45,1.1,.51,form.angle);
+      box('ffda90',x+.232,12.08,z,.026,.18,.34,form.angle);
+      for(let i=0;i<3;i++)box(gold,x+.237,11.85,z-.12+i*.12,.066,.055,.055);
+    });
+  }
+  kit.finish();
+  return kit;
+}

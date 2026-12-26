@@ -11,7 +11,7 @@ function fixtureEffects(getScene,baseGeo){
     const geo=MeshKit.geometry({position:pos,color:col,sphere:false});
     geo.setDrawRange(0, 0);
     const mat = new THREE.PointsMaterial({
-      size: 0.11, vertexColors: true, transparent: true, opacity: 0.95,
+      map:glowTexture(),size:.104,vertexColors:true,transparent:true,opacity:.88,
       depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true,
       toneMapped: false
     });
@@ -99,8 +99,7 @@ function fixtureEffects(getScene,baseGeo){
   function dgeo(kind){
     if (debrisGeo[kind]) return debrisGeo[kind];
     baseGeo();
-    if (kind === 'disc') debrisGeo[kind]=new THREE.CylinderGeometry(.174,.174,.018,14);
-    else if(kind==='lid')debrisGeo[kind]=new THREE.CylinderGeometry(.26,.26,.052,14);
+    if(kind==='lid')debrisGeo[kind]=new THREE.CylinderGeometry(.26,.26,.052,14);
     else if(kind==='petal')debrisGeo[kind]=new THREE.SphereGeometry(.051,5,4);
     else if (kind === 'can') debrisGeo[kind] = new THREE.CylinderGeometry(0.045, 0.045, 0.13, 8);
     else if (kind === 'paper') debrisGeo[kind] = new THREE.PlaneGeometry(0.18, 0.24);
@@ -123,20 +122,33 @@ function fixtureEffects(getScene,baseGeo){
     opts = opts || {};
     const wx=w3x(rec.px),wz=w3z(rec.py),base=rec.baseY||0,wy=base+(opts.height??.5);
     for (let i = 0; i < n && debris.length < 26; i++){
-      const mesh = new THREE.Mesh(dgeo(kind), dmat(color));
+      const mesh=kind==='disc'?modelMesh(ReadingRoomModels.disc()):new THREE.Mesh(dgeo(kind),dmat(color));
       mesh.position.set(wx + (Math.random() - 0.5) * 0.3, wy, wz + (Math.random() - 0.5) * 0.3);
       mesh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
       mesh.scale.setScalar(0.9 + Math.random() * 0.5);
       mesh.renderOrder = 2;
       getScene().add(mesh);
       const spread=opts.spread||1.2;
-      debris.push({
-        mesh: mesh, ground:base+.03, t: 0, life: opts.life || 1.5,
+      const bit={
+        mesh,ground:base+.03,t:0,life:opts.life||1.5,
         vx: (opts.vx || 0) + (Math.random() - 0.5) * spread,
         vy: 1.8 + Math.random() * 2.2,
         vz: (opts.vz || 0) + (Math.random() - 0.5) * spread,
-        spin: (Math.random() - 0.5) * 9
-      });
+        spin:(Math.random()-.5)*9
+      };
+      if(kind==='disc'){
+        // 朝柜子正前方散落。后方通常紧靠实墙，飞片不能从墙的另一边出现。
+        const rot=rec.rot||0,c=Math.cos(rot),s=Math.sin(rot);
+        const offset=i/(n-1||1)-.5,side=offset*.34,forward=.11+.04*i;
+        const vx=offset*1.91,vz=1.08+.112*i;
+        mesh.position.set(wx+side*c+forward*s,wy+.029*i,wz-side*s+forward*c);
+        mesh.rotation.set(.97,rot+.18*i,.32*Math.sin(i));
+        mesh.scale.setScalar(.85+i*.035);
+        bit.vx=vx*c+vz*s;bit.vz=-vx*s+vz*c;
+        bit.radius=.174*mesh.scale.x;
+        bit.ground=base+.008;
+      }
+      debris.push(bit);
     }
   }
   function updateDebris(dt){
@@ -149,8 +161,16 @@ function fixtureEffects(getScene,baseGeo){
       d.mesh.position.z += d.vz * dt;
       d.mesh.rotation.x += d.spin * dt;
       d.mesh.rotation.z += d.spin * 0.7 * dt;
-      if (d.mesh.position.y < d.ground){
-        d.mesh.position.y = d.ground;
+      // 盘沿先触地，余转期间逐渐放平。锚点是唱片中心，跟随倾角补足底部高度。
+      let rest=d.ground;
+      if(d.radius){
+        const r=d.mesh.rotation,k=Math.min(1,dt*12*Math.max(0,d.t-.61)*3.1);
+        r.x*=1-k;r.z*=1-k;
+        const q=d.mesh.quaternion,ny=1-2*(q.x*q.x+q.z*q.z);
+        rest+=d.radius*Math.sqrt(Math.max(0,1-ny*ny));
+      }
+      if(d.mesh.position.y<rest){
+        d.mesh.position.y=rest;
         d.vy = Math.abs(d.vy) * 0.28;
         d.vx *= 0.72; d.vz *= 0.72;
       }

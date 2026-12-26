@@ -24,7 +24,7 @@ const DistrictPopulation=(()=>{
     }
     for(let i=state.npcs.length-1;i>=0;i--){
       const n=state.npcs[i];
-      if(n.airportStaff||n.fromCrowd||n.ebikeTemp||n.eventTemp||n.state!=='walk'||n.dead||n.meeting||n.onFire||n.burning||n.launched||n.alarm||n.fear>0)continue;
+      if(n.airportStaff||n.fromCrowd||n.ebikeTemp||n.busVisitor||n.eventTemp||n.state!=='walk'||n.dead||n.meeting||n.onFire||n.burning||n.launched||n.alarm||n.fear>0)continue;
       daily.assign(n);
       if(away(n) && hidden(n)){offDuty.add(n);state.npcs.splice(i,1);}
     }
@@ -52,13 +52,17 @@ const DistrictPopulation=(()=>{
       for(let j=Math.floor((z-WAKE)/SIDE);j<=Math.floor((z+WAKE)/SIDE);j++){
         const d=Math.hypot((i+.5)*SIDE-x,(j+.5)*SIDE-z);
         if(d>WAKE) continue;
-        if(isOld(i*SIDE,j*SIDE) && isOld((i+1)*SIDE-1,(j+1)*SIDE-1)) continue;
+        if(isOld(i*SIDE,j*SIDE) && isOld((i+1)*SIDE-1,(j+1)*SIDE-1)&&!population.hasQueue(i,j))continue;
         const key=i+','+j;
         let g=districts.get(key);
         if(!g){
           toBuild.push({i,j,key,d});
         } else if(!awake.has(g)){
           for(const k of ['npcs','items']) state[k].push(...g[k].filter(o=>!o.broken&&!o.prankVisitor));
+          if(g.queueVacancies){
+            population.placeCrew(g,g.queueVacancies);
+            g.queueVacancies=null;
+          }
           awake.add(g);
         }
       }
@@ -75,5 +79,17 @@ const DistrictPopulation=(()=>{
     streetMinute=-1;
     streetHours(state,x,z,unit,daily,visible);
   }
-  return {SIDE,update,invalidate,reset};
+  // 过车门时将人从原街区交给车辆，避免再次唤醒时复制一名候车人。
+  function board(n,street){
+    const key=Math.floor(n.cityHome.x/SIDE)+','+Math.floor(n.cityHome.y/SIDE);
+    const g=districts.get(key);
+    if(g){
+      NpcRoster.remove(g.npcs,n);
+      (g.queueVacancies??=new Set()).add(n.anchorId);
+      n.anchorId=null;
+    }
+    offDuty.delete(n);
+    NpcRoster.remove(street,n);
+  }
+  return {SIDE,update,invalidate,reset,board};
 })();

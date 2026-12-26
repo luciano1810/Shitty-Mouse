@@ -1,6 +1,6 @@
 const Response3=(()=>{
   const {TRUCK_SPEC}=Flatbed;
-  const {elevatedAt,surface}=VehicleRoad;
+  const {elevatedAt,surface,carriage,elevatedAxes}=VehicleRoad;
   const world={
     elevatedAt,scene:()=>R3.scene,walkHeightAt:VehicleRoad.street,
     surface,footprint:FlatbedModel.footprint,
@@ -8,18 +8,14 @@ const Response3=(()=>{
     gap:(...args)=>RoadDamage.gap(...args),
     hasFire:(x,z,base)=>TideFire.hotAt(x,base,z,'street',3.1),
     water:(x,z)=>CITY3D.isSea(x,z),
-    hasDeck(x,z,base){
-      const bridge=CITY3D.bridgeAt(x,z);
-      const y=CITYDECK.below(x,z,base+2)?.y??bridge?.roadY(bridge.along(x,z));
-      return y!=null&&!RoadCuts.gap(x,z,y);
-    },
-    travel:CONTACT3.vehicleTravel,remember:CONTACT3.remember,
+    carriage,
+    roadAxes:(x,z,base)=>elevatedAt(x,z,base)?elevatedAxes(x,z,base):CL3.roadAxes(x,z,base),
+    travel:TrafficContact.travel,remember:CONTACT3.remember,
     addVehicle:WorldManager.addVehicle,removeVehicle:WorldManager.removeVehicle,
-    road:isRoadPoint,sanctuary:TIDE_SITE.sanctuary,
+    sanctuary:TIDE_SITE.sanctuary,
     visible:(...args)=>CL3.inView(...args),
-    nearCars:(...args)=>CL3.nearCars(...args),
+    recentVisible:(b,base)=>SpawnView.visible(b,base),
     callFireTruck:(...args)=>CL3.callFireTruck(...args),
-    parkedWrecks:()=>CITYDAMAGE.parkedWrecks(),
     safety:NpcSafety,slide:npcSlide,avoidFire:npcAvoidFire,slipCheck:npcSlipCheck
   };
   const {dispatch,...service}=recoveryJobs(world,{
@@ -64,12 +60,11 @@ const Response3=(()=>{
     return fixed;
   }
   function retire(v){
-    CITYDAMAGE.serviceWreck({...v.pose.center,model:RecoveryView.truckModel(),base:v.deckY,
+    return CITYDAMAGE.serviceWreck({...v.pose.center,model:RecoveryView.truckModel(),base:v.deckY,
       len:TRUCK_SPEC.len,wid:TRUCK_SPEC.wid},v.ratCrash,v.exploded);
   }
   function hitActorsDuringSkid(v){
-    const at={scope:'street',base:v.deckY};
-    const hit=(a,r)=>NpcSafety.sameLevel(a,at,.55)&&carOverPoint(v,a.x,a.y,r*TILE,a);
+    const hit=(a,r)=>carHitsActor(v,a,r*TILE,.55);
     for(const list of [G.npcs,PATROL3.policeList()])for(const n of list){
       if(!n.dead&&!n.launched&&hit(n,.22))npcGetHitByCar(n,v);
     }

@@ -1,4 +1,8 @@
-function buildNewBayRoads(k,cityPart){
+function newBayGarageLights(draw){
+  for(const s of [-1,1])draw(628,-.55,241+s*2.35,29,1.16);
+}
+
+function buildNewBayRoads(k,cityPart,liner=k){
   const {routes,parked}=newBayRoads;
   const white=0xe8dfc8,concrete=0x918e87,asphalt=0x424950,amber=0xe9aa46;
   const box=(...v)=>k.box(...v);
@@ -7,6 +11,26 @@ function buildNewBayRoads(k,cityPart){
   const junction=(x,z)=>Math.abs(x-587)<2.71&&Math.abs(z-198)<2.71||
     Math.abs(x-608.6)<2.71&&Math.abs(z-241)<2.71;
   for(const [id,path] of Object.entries(routes)){
+    // Join adjacent short facets on bends, preserving the actual breaks at
+    // junctions. Only the enclosed sections have a luminous ceiling.
+    const tracks=new Map();
+    function flush(side){
+      const run=tracks.get(side);
+      if(!run)return;
+      const {a,b}=run;
+      LIGHT3.bar(liner.root,(a[0]+b[0])/2,a[1]-.065,(a[2]+b[2])/2,
+        b[0]-a[0],b[2]-a[2],1.02,null,null,3.48).color=white;
+      tracks.delete(side);
+    }
+    function track(side,a,b){
+      const run=tracks.get(side);
+      if(run&&(Math.hypot(a[0]-run.b[0],a[2]-run.b[2])>.01||
+        Math.hypot(b[0]-a[0],b[2]-a[2])>=3.5))flush(side);
+      if(tracks.has(side))run.b=b;
+      else tracks.set(side,{a,b});
+      const start=tracks.get(side).a;
+      if(Math.hypot(b[0]-start[0],b[2]-start[2])>=3.5)flush(side);
+    }
     const frames=path.map(([x,z,h],i)=>{
       const a=path[i-1]||path[i],b=path[i+1]||path[i];
       const angle=(p,q)=>Math.atan2(q[1]-p[1],q[0]-p[0]);
@@ -27,7 +51,8 @@ function buildNewBayRoads(k,cityPart){
         if(ramp&&a===b&&h<0&&g>h){v[2][1]=v[3][1]=.74;}
         const n=new THREE.Vector3().subVectors(new THREE.Vector3(...v[1]),new THREE.Vector3(...v[0]))
           .cross(new THREE.Vector3(...v[3]).sub(new THREE.Vector3(...v[0]))).normalize();
-        k.panel(v,n.toArray(),thick,c,kind);
+        const out=!ramp&&A.h+3.31<0?liner:k;
+        out.panel(v,n.toArray(),thick,c,kind);
       };
       span(-2.73,2.73,-.062,-.062,asphalt,'stone',0,1,.124);
       if(!ramp)span(-2.78,2.78,3.36,3.36,concrete,'stone',0,1,.23);
@@ -49,33 +74,55 @@ function buildNewBayRoads(k,cityPart){
         box(x,-.32,z,.32,.08,5.54,amber,'stone',yaw);
         cityPart(x,z,.28,5.58,0,.74,yaw);
       }
+      // 仍按原有采样决定交叉口边界。同一直线连续的墙、标线和拱脚只提交一次。
       const steps=Math.ceil(d/.48);
-      for(let j=0;j<steps;j++){
-        const s=j/steps,t=(j+1)/steps,m=(s+t)/2;
-        const [x,,z]=at(m,0,0);
-        if(!junction(x,z))span(-.043,.043,.008,.008,amber,'stone',s,t,.008);
-        for(const side of [-1,1]){
-
-          const gap=id==='st-n7'&&Math.abs(x-587)<2.7&&Math.abs(z-198)<.1||
+      const run=(side,write)=>{
+        let first=-1;
+        for(let j=0;j<=steps;j++){
+          const [x,,z]=at((j+.5)/steps,0,0);
+          const gap=!side?junction(x,z):
+            id==='st-n7'&&Math.abs(x-587)<2.7&&Math.abs(z-198)<.1||
             id==='st-n9'&&Math.abs(x-587)<.1&&Math.abs(z-198)<2.7||
             Math.abs(x-608.6)<2.7&&z===241&&side===1||
             id==='st-n9'&&A.z>=241&&A.x===608.6&&z<243.7;
-          if(gap)continue;
-          const q=side*2.7;
-          span(side*2.32,side*2.4,.009,.009,white,'stone',s,t,.009);
-          span(q,q,-.13,ramp?.74:2.94,concrete,'stone',s,t,.16);
-          span(q*.967,q*.967,.52,.68,amber,'stone',s,t);
-          if(!ramp){
-            for(let l=0;l<4;l++){
-              const pt=n=>[side*(2.26+.44*Math.cos(n*Math.PI/8)),2.83+.44*Math.sin(n*Math.PI/8)];
-              const [a,h]=pt(l),[b,g]=pt(l+1);
-              span(a,b,h,g,concrete,'stone',s,t,.08);
-            }
-            span(side*1.7,side*1.83,3.19,3.19,white,'emit',s,t);
+          if(j<steps&&!gap){
+            if(first<0)first=j;
+          }else if(first>=0){
+            write(first/steps,j/steps);
+            first=-1;
           }
         }
-      }
+      };
+      run(0,(s,t)=>span(-.043,.043,.008,.008,amber,'stone',s,t,.008));
+      for(const side of [-1,1])run(side,(s,t)=>{
+        const q=side*2.7;
+        span(side*2.32,side*2.4,.009,.009,white,'stone',s,t,.009);
+        span(q,q,-.13,ramp?.74:2.94,concrete,'stone',s,t,.16);
+        span(q*.967,q*.967,.52,.68,amber,'stone',s,t);
+        span(side*2.59,side*2.59,.014,.167,0x485355,'stone',s,t,.066);
+        if(!ramp){
+          const pt=n=>[side*(2.26+.44*Math.cos(n*Math.PI/8)),2.83+.44*Math.sin(n*Math.PI/8)];
+          for(let l=0;l<4;l++){
+            const [a,h]=pt(l),[b,g]=pt(l+1);
+            span(a,b,h,g,concrete,'stone',s,t,.08);
+          }
+          span(side*1.7,side*1.83,3.19,3.19,white,'emit',s,t);
+          track(side,at(s,side*1.765,3.19),at(t,side*1.765,3.19));
+        }
+        // 沿沉降缝分组的反光片，避开岔口、挡土墙顶部与连续腰线。
+        const n=Math.floor((t-s)*d/3.35);
+        for(let j=0;j<n;j++){
+          const f=s+(j+.5)*(t-s)/n;
+          const top=ramp?.68-at(f,0,0)[1]:2.87;
+          if(top>.83){
+            span(side*2.607,side*2.607,.698,top,0x656961,'stone',f-.015/d,f+.015/d,.014);
+          }
+          span(side*2.591,side*2.591,.496,.708,0x394044,'metal',f-.136/d,f+.136/d,.024);
+          span(side*2.574,side*2.574,.535,.672,side>0?0xffce66:0xfff0cd,'emit',f-.08/d,f+.08/d,.016);
+        }
+      });
     }
+    for(const side of [-1,1])flush(side);
   }
   // A/B rows flank a six metre aisle. The two central bays on the north
   // side are reserved for the commercial lift and the marked crossing.
@@ -86,6 +133,10 @@ function buildNewBayRoads(k,cityPart){
   box(623.5,-3.735,232.5,5,.25,1.05,concrete);
   box(623.5,-.31,232.5,5,.2,1.1,concrete);
   for(const x of [620.9,626.1])box(x,-1.96,232.5,.2,3.4,1.1,concrete);
+  newBayGarageLights((x,y,z,w,power)=>{
+    box(x,y,z,w,.11,.14,white,'emit');
+    LIGHT3.bar(k.root,x,y-.105,z,w,0,power,null,null,y-.105+3.6+.35).color=white;
+  });
   for(const s of [-1,1]){
     const c=s<0?teal:0xaf642e;
     const wall=(x,w)=>{
@@ -94,7 +145,6 @@ function buildNewBayRoads(k,cityPart){
     };
     if(s<0){wall(617,8);wall(634.5,17);}else wall(628,30);
     box(613,-1.95,241+s*5.5,.21,3.32,5,concrete);
-    box(628,-.55,241+s*2.35,29,.11,.14,white,'emit');
     box(628,-3.579,241+s*3,29,.024,.09,white);
     for(let j=0;j<11;j++){
       const x=613+j*3;

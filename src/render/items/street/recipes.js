@@ -272,12 +272,64 @@ function streetModels(kit,CONTACT3,registerOverhang){
     }
   };
 
+  // 铁锹的锹头、加强筋和 D 形握把只造一次，随街面道具合批。
+  let spade,pebble;
+  function shovel(K,p){
+    if(!spade){
+      const blade=FORM3.loft('y',[
+        [-.113,.022,.003,0,.018],[-.074,.085,.005,0,.01],
+        [-.023,.114,.006],[.143,.116,.009],[.17,.102,.008]
+      ],16,.35,(row,u)=>row<2?[1.22,1.19,1.16]:[.78+.22*u*u,.81+.19*u*u,.86+.14*u*u]);
+      const pos=blade.attributes.position;
+      for(let i=0;i<pos.count;i++)pos.setZ(i,pos.getZ(i)+2.26*pos.getX(i)**2);
+      blade.computeVertexNormals();
+      const hoop=FORM3.tube([[-.076,.943],[-.074,.895],[-.046,.868],[0,.847],
+        [.046,.868],[.074,.895],[.076,.943]].map(([x,y])=>new THREE.Vector3(x,y,0)),.012,7);
+      const rib=FORM3.loft('y',[[.035,.006,.005],[.143,.026,.021],[.25,.023,.022]],9);
+      spade={blade,hoop,rib};
+    }
+    const x=p.w*.217,z=-p.h*.102,y=p.sample(x,z),a=.255;
+    const local=(u,h)=>[x+u*Math.cos(a)+h*Math.sin(a),y-u*Math.sin(a)+h*Math.cos(a),z];
+    for(const [g,c,fin] of [[spade.blade,0x697d88,'metal'],[spade.rib,0x47545f,'metal'],[spade.hoop,0xbe4225,'rough']])
+      K.b.add(g,c,fin,x,y,z,0,0,-a,1,1,1);
+    // 把手按轴向分段捕获，避免一整根斜柄产生过宽的包围盒。
+    for(let j=0;j<4;j++)K.cyl(.018,.151,C.woodL,...local(0,.325+j*.15),{rz:-a});
+    K.cyl(.023,.058,0xa9311a,...local(0,.846),{rz:-a,seg:12});
+    K.cyl(.018,.176,0xe75823,...local(0,.943),{rz:PI/2-a,seg:12});
+    K.cyl(.019,.113,0x373538,...local(0,.943),{rz:PI/2-a,seg:12});
+    for(const s of [-1,1])K.box(.088,.017,.03,C.steel,...local(s*.063,.163),{rz:-a,fin:'metal'});
+    if(K.b._cur)CONTACT3.record(K.o,p.x+x+.021,p.z+z+.012,.228,.052,y-.065,y+.18,0,false);
+  }
   STREET.sand = function(K){
-    const R = Math.min(K.w, K.h) * 0.46;
-    K.ico(R, C.sand, 0, 0.10, 0, { sx: K.w / (R * 2) * 0.92, sy: 0.30, sz: K.h / (R * 2) * 0.92, low: true });
-    K.ico(R * 0.55, C.concreteL, -K.w * 0.20, 0.16, K.h * 0.12, { sy: .35, low: true });
-    /* 小铲子 */
-    K.box(0.05, 0.02, 0.34, C.metalL, K.w * 0.22, 0.18, -K.h * 0.10, { ry: 0.6 });
+    const p=sandProfile(K.o),{w,h,nx,nz,stride,levels}=p;
+    const position=[],color=[],index=[];
+    for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
+      const k=j*stride+i,x=i/10-w/2,z=j/10-h/2,y=levels[k];
+      position.push(x,y,z);
+      const ash=.79+.15*K.r()+.29*y+.052*Math.sin(28*y+3*x);
+      color.push(ash,ash*(.89+.22*y),ash*(.74+.38*y));
+      if(i<nx&&j<nz){
+        const b=k+1,c=k+stride;
+        if(Math.max(y,levels[b],levels[c])>0)index.push(k,c,b);
+        if(Math.max(levels[b],levels[c],levels[c+1])>0)index.push(b,c,c+1);
+      }
+    }
+    const bed=MeshKit.geometry({position,color,index});
+    bed.computeVertexNormals();
+    K.form(bed,0xb78b50,0,0,0,'sand');
+    // 聚在坡脚的粗粒和散石沿各自的落点取高，不给砂砾单独加阻挡。
+    pebble??=new THREE.IcosahedronGeometry(1,0);
+    const gravel=[0x896849,0xaa8560,0xb9a281,0x716354,0xc79659];
+    for(let i=0;i<14;i++){
+      const a=i*2.4+K.r()*.6,r=i%4?.78+K.r()*.13:.36+K.r()*.24;
+      for(let j=0;j<4;j++){
+        const x=.5*w*r*Math.cos(a)+(K.r()-.5)*.151,z=.5*h*r*Math.sin(a)+(K.r()-.5)*.147;
+        const size=(.028+K.r()*.044)/(1+j*.78),base=p.sample(x,z);
+        K.b.add(pebble,gravel[Math.floor(K.r()*gravel.length)],'rough',x,base+.002,z,
+          .16,a+K.r(),.11,size,size*(.44+K.r()*.24),size*(.62+K.r()*.28));
+      }
+    }
+    shovel(K,p);
   };
 
   STREET.junk = function(K){

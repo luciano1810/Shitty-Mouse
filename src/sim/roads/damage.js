@@ -1,7 +1,7 @@
 // 路面沉降、桥面缺口和桥板的运动状态。高度和断口查询均使用实际标高。
 const RoadCuts=(()=>{
   let revision=0;
-  const sites=[],capacity=32;
+  const sites=[];
   const {clamp01,smooth01:smooth}=CityMath;
   function noise(i,j){
     const f=Math.sin(i*34.57+j*17.71)*43758.5453;
@@ -54,10 +54,23 @@ const RoadCuts=(()=>{
     }
     return null;
   }
+  function crossing(b){
+    let low=true,high=true;
+    for(const s of sites){
+      if(!s.bridge)continue;
+      const d=b.along(s.x,s.z);
+      if(d<=0||d>=b.length)continue;
+      const p=b.point(d);
+      if(!inside(s,p.x,p.z))continue;
+      if(Math.abs(s.y-b.height(d))<1.9)low=false;
+      if(Math.abs(s.y-b.roadY(d))<1.9)high=false;
+      if(!low&&!high)return null;
+    }
+    return {bridge:b,upper:!low};
+  }
   function insert(s){
     revision++;
     sites.push(s);
-    return sites.length>capacity?sites.shift():null;
   }
   function crater(x,y,z,r,depth){
     return {x,y,z,dx:noise(x,z)*6.28,dz:noise(z,x)*6.28,r,depth,age:0,front:.2,sink:.04};
@@ -98,5 +111,5 @@ const RoadCuts=(()=>{
     return parts;
   }
   function reset(){sites.length=0;revision++;}
-  return {sites,near,reset,get revision(){return revision;},capacity,insert,crater,craterAt,height,gap,inside,settle,bridgeCut,slabs,distance,profile,smooth,noise};
+  return {sites,near,reset,get revision(){return revision;},insert,crater,craterAt,height,gap,inside,crossing,settle,bridgeCut,slabs,distance,profile,smooth,noise};
 })();

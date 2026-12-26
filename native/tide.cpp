@@ -2,6 +2,7 @@
 #ifndef TIDE_PORTABLE
 #import <Foundation/Foundation.h>
 #include <pthread/qos.h>
+#include "macos_mouse.h"
 #endif
 #include "bridge.h"
 #include "sound.h"
@@ -72,21 +73,20 @@ uint32_t oct_encode_normal(float nx,float ny,float nz){
 Transform3D world_transform(const float *p){
     return Transform3D(Basis(Vector3(p[0],p[1],p[2]), Vector3(p[4],p[5],p[6]), Vector3(p[8],p[9],p[10])),Vector3(p[12],p[13],p[14]));
 }
-struct Entry { int seen=0; };
-struct Surface:Entry {
+struct Surface {
     Ref<ArrayMesh> mesh;
     AABB local;
     int vertices=0;
     bool dynamic=false,custom_bounds=false;
 };
-struct Atlas:Entry { Ref<ImageTexture> tex; bool mip=false; };
-struct Paint:Entry {
+struct Atlas { Ref<ImageTexture> tex; bool mip=false; };
+struct Paint {
     Ref<ShaderMaterial> material;
     Ref<ImageTexture> extra_cuts;
     int flags=-1,images[3]={};
     float last[40]={};
 };
-struct Batch:Entry {
+struct Batch {
     Ref<MultiMesh> mm, shadow_mm;
     int capacity=0,mesh=0,visible=-1;
     int shadow_cap=0,shadow_mesh=0,shadow_visible=-1;
@@ -96,7 +96,8 @@ struct Batch:Entry {
     std::vector<int> slots,shadow_slots;
     PackedFloat32Array values,shadow_values;
 };
-struct Item:Entry {
+struct Item {
+    int seen=0;
     RID rid,base,material,skeleton;
     RID shadow_rid,shadow_base,shadow_mat;
     int bits=-1,joints=0,main_seen=0,shadow_seen=0;
@@ -170,14 +171,6 @@ class Scene {
         if(item.rid.is_valid())rs->free_rid(item.rid);
         if(item.shadow_rid.is_valid())rs->free_rid(item.shadow_rid);
         if(item.skeleton.is_valid())rs->free_rid(item.skeleton);
-    }
-    template<class T> void purge(Table<T> &entries){
-        for(auto it=entries.begin();it!=entries.end();){
-            if(epoch-it->second.seen>186000){
-                if constexpr(std::is_same_v<T,Item>)release(it->second);
-                it=entries.erase(it);
-            }else ++it;
-        }
     }
     Ref<Shader> shader(int key){
         auto &s=shaders[key];
@@ -341,7 +334,7 @@ public:
         }
         if(mode==0)for(int i=0;i<used;i+=3)std::swap(idx[i+1],idx[i+2]);
         arrays[Mesh::ARRAY_INDEX]=indices;
-        auto &e=meshes[id];e.seen=epoch;
+        auto &e=meshes[id];
         if(!e.mesh.is_valid())e.mesh.instantiate();else e.mesh->clear_surfaces();
         if(e.custom_bounds){e.mesh->set_custom_aabb(AABB());e.custom_bounds=false;}
         e.dynamic=a.num(11)!=0;e.vertices=n;
@@ -468,7 +461,7 @@ public:
         }
         const bool mip=(ink>0||a.num(7)>0)&&w*h>=1024;
         if(mip)img->generate_mipmaps();
-        auto &e=images[id];e.seen=epoch;
+        auto &e=images[id];
         if(e.tex.is_null())e.tex=ImageTexture::create_from_image(img);
         else if(e.tex->get_width()!=w||e.tex->get_height()!=h||e.mip!=mip)e.tex->set_image(img);
         else e.tex->update(img);
@@ -480,7 +473,6 @@ public:
         const int key=specialise(flags,params.data());
         auto &e=paints[id];
         const bool fresh=key!=e.flags;
-        e.seen=epoch;
         auto &m=e.material;
         if(m.is_null())m.instantiate();
         if(key!=e.flags){m->set_shader(shader(key));e.flags=key;}
@@ -531,7 +523,7 @@ public:
         const bool rgb=(stride==3||stride==4)&&a.copy(5,colors,n*stride)&&colors.size()>=n*stride;
         const bool faded=a.copy(7,fades,n)&&fades.size()>=n;
         auto mi=meshes.find(gid);if(mi==meshes.end())return;
-        auto &b=batches[id];b.seen=epoch;
+        auto &b=batches[id];
         if(b.mm.is_null()){
             b.mm.instantiate();
             b.mm->set_transform_format(MultiMesh::TRANSFORM_3D);b.mm->set_use_colors(true);
@@ -586,7 +578,7 @@ public:
         const bool rgb=(stride==3||stride==4)&&a.copy(5,colors,n*stride)&&colors.size()>=size_t(n)*stride;
         const bool faded=a.copy(7,fades,n)&&fades.size()>=size_t(n);
         auto mi=meshes.find(gid);if(mi==meshes.end())return;
-        auto &b=batches[id];b.seen=epoch;
+        auto &b=batches[id];
         if(b.mm.is_null()){
             b.mm.instantiate();
             b.mm->set_transform_format(MultiMesh::TRANSFORM_3D);b.mm->set_use_colors(true);
@@ -618,7 +610,7 @@ public:
         const int id=a.num(1),gid=a.num(2),cars=a.num(3),total=a.num(5);
         if(cars<1||total<1||total>1000000||!a.copy(4,matrices,cars*16)||matrices.size()<size_t(cars)*16)return;
         auto mi=meshes.find(gid);if(mi==meshes.end())return;
-        auto &b=batches[id];b.seen=epoch;
+        auto &b=batches[id];
         if(b.mm.is_null()){
             b.mm.instantiate();
             b.mm->set_transform_format(MultiMesh::TRANSFORM_3D);b.mm->set_use_colors(true);
@@ -897,17 +889,11 @@ public:
             auto ma=paints.find(mid);auto gi=meshes.find(gid);
             if(ma==paints.end()||gi==meshes.end())continue;
             auto &mat=ma->second;
-            if(mat.seen!=epoch){
-                mat.seen=epoch;
-                for(auto key:mat.images)if(key)images[key].seen=epoch;
-            }
-            gi->second.seen=epoch;
             RID base;
             PackResult pr;
             bool is_batch=(bits&2)!=0;
             if(is_batch){
                 auto bi=batches.find(id);if(bi==batches.end())continue;
-                bi->second.seen=epoch;
                 pr=pack(bi->second,gi->second,r+4,bits);
                 if(!pr.main_vis&&!pr.shadow_vis)continue;
                 base=bi->second.mm->get_rid();
@@ -973,7 +959,25 @@ public:
             }
         }
         active.swap(previous);
-        if(epoch%1800==0){purge(items);purge(batches);}
+    }
+    // The old visible list is consumed by submit before these handles are retired.
+    // IDs are per resource kind, just like the upload operations (1 through 4).
+    void retire(const Args &a){
+        if(!a.copy(1,wide))return;
+        for(size_t i=0;i+1<wide.size();i+=2){
+            const int id=wide[i+1];
+            switch(wide[i]){
+                case 1:meshes.erase(id);break;
+                case 2:paints.erase(id);break;
+                case 3:images.erase(id);break;
+                case 4:{
+                    auto it=items.find(id);
+                    if(it!=items.end()){release(it->second);items.erase(it);}
+                    batches.erase(id);
+                    break;
+                }
+            }
+        }
     }
 };
 } // namespace
@@ -984,6 +988,11 @@ class TideRuntime:public Node3D {
     String problem;
     std::atomic<int> progress{0};
     std::thread loader;
+    std::atomic<bool> audio_running{false};
+    std::thread audio_thread;
+#ifndef TIDE_PORTABLE
+    CapturedMouse mouse;
+#endif
     bool dispatch(const Args &a){
         Scene &scene=*backend;
         switch(int(a.num(0))){
@@ -1005,6 +1014,7 @@ class TideRuntime:public Node3D {
             case 12:scene.patch(a,true);break;
             case 13:scene.batch_trs(a);break;
             case 14:scene.batch_wheels(a);break;
+            case 15:scene.retire(a);break;
         }
         return true;
     }
@@ -1064,8 +1074,12 @@ protected:
         ClassDB::bind_method(D_METHOD("load_progress"),&TideRuntime::load_progress);
         ClassDB::bind_method(D_METHOD("last_error"),&TideRuntime::last_error);
         ClassDB::bind_method(D_METHOD("metrics"),&TideRuntime::metrics);
-        ClassDB::bind_method(D_METHOD("mix_audio","playback"),&TideRuntime::mix_audio);
+        ClassDB::bind_method(D_METHOD("start_audio","playback"),&TideRuntime::start_audio);
+        ClassDB::bind_method(D_METHOD("stop_audio"),&TideRuntime::stop_audio);
         ClassDB::bind_method(D_METHOD("set_game_input","active"),&TideRuntime::set_game_input);
+#ifndef TIDE_PORTABLE
+        ClassDB::bind_method(D_METHOD("macos_left_edges","captured"),&TideRuntime::macos_left_edges);
+#endif
         ClassDB::bind_method(D_METHOD("shutdown"),&TideRuntime::shutdown);
     }
 public:
@@ -1171,23 +1185,49 @@ public:
     }
     String last_error()const{return problem;}
     Dictionary metrics()const{return backend?backend->metrics():Dictionary();}
-    void mix_audio(Ref<AudioStreamGeneratorPlayback> playback){
+    void start_audio(Ref<AudioStreamGeneratorPlayback> playback){
+        stop_audio();
         if(!backend||playback.is_null())return;
-        int n=std::min(8000,playback->get_frames_available());
-        if(n<16)return;
-        PackedVector2Array audio;
-        audio.resize(n);
-        backend->sound.generate(reinterpret_cast<float*>(audio.ptrw()),n);
-        playback->push_buffer(audio);
+        // Never wait for a render frame, or for the world loader, to feed the
+        // generator. Only this thread writes to the playback's ring buffer.
+        audio_running=true;
+        audio_thread=std::thread([this,playback,mixer=&backend->sound](){
+#ifndef TIDE_PORTABLE
+            pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED,0);
+#endif
+            constexpr int frames=256; // 8 ms at 32 kHz
+            PackedVector2Array block;
+            block.resize(frames);
+            while(audio_running.load(std::memory_order_relaxed)){
+                if(playback->get_frames_available()>=frames){
+                    mixer->generate(reinterpret_cast<float*>(block.ptrw()),frames);
+                    playback->push_buffer(block);
+                }else{
+                    std::this_thread::sleep_for(std::chrono::milliseconds(3));
+                }
+            }
+        });
     }
+    void stop_audio(){
+        audio_running=false;
+        if(audio_thread.joinable())audio_thread.join();
+    }
+#ifndef TIDE_PORTABLE
+    int macos_left_edges(bool captured){return mouse.poll(captured);}
+#endif
     void set_game_input(bool active){
 #ifndef TIDE_PORTABLE
+        if(!active)mouse.stop();
         set_macos_game_input(active);
 #else
         (void)active;
 #endif
     }
     void shutdown(){
+#ifndef TIDE_PORTABLE
+        mouse.stop();
+#endif
+        stop_audio();
         if(loader.joinable())loader.join();
         progress.store(0);
 #ifdef TIDE_PORTABLE

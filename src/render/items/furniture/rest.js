@@ -1,4 +1,4 @@
-function restModels({C, FURN, PI, cabinetWidth, dim, shadowAlong}){
+function restModels({C, FURN, PI, cabinetShell, dim, shadowAlong}){
   FURN.bed = function(K){
     const {L,D,t}=bedSize(K.w,K.h),wood=K.o.wood||C.wood;
     const cover=K.o.cover||0x91514b;
@@ -55,20 +55,8 @@ function restModels({C, FURN, PI, cabinetWidth, dim, shadowAlong}){
   };
 
   FURN.wardrobe = function(K){
-    const L=cabinetWidth(K.L,'wardrobe'), D=Math.min(K.S-.12,.62), H = 2.02;
-    if (!K.alongX){
-      /* 数据里没有竖着摆的衣柜；真遇到就退回整块柜体，别做半截 */
-      K.lbox(L, D, H, C.wood, 0, 0, H / 2);
-      K.lbox(L, 0.03, H - 0.22, C.woodD, 0, D / 2 + 0.01, H / 2);
-      K.lbox(L, D, 0.08, C.woodD, 0, 0, 0.04);
-      return;
-    }
-    /* 外壳：背板 + 两侧 + 顶底，前面留给两扇可动门 */
-    K.box(L, H, 0.06, C.woodD, 0, H / 2, -D / 2 + 0.03);
-    K.box(0.06, H, D, C.wood, -L / 2 + 0.03, H / 2, 0);
-    K.box(0.06, H, D, C.wood,  L / 2 - 0.03, H / 2, 0);
-    K.box(L, 0.07, D, C.woodD, 0, H - 0.035, 0);
-    K.box(L, 0.08, D, C.woodD, 0, 0.04, 0);
+    const {L,D,H}=cabinetShell(K,'wardrobe');
+    if(!K.alongX)return;
     // 背板与搁板之间留空，开门后能看到衣架、挂杆和外套的肩线。
     K.cyl(.014,L-.11,C.metal,0,H-.26,-D*.08,{rz:PI/2,fin:'metal'});
     const coat=FORM3.loft('y',[[0,.07,.203],[.037,.074,.209],[.48,.055,.181],

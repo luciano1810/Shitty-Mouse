@@ -1,6 +1,7 @@
 // 居民的感知、状态和移动由模拟层推进。现场查询及跨系统反馈在这里接线。
 const {nearestThreatOwner,ownerAlertFromWitness,ownerPoopKO,ownerSeesRat,ownerSlipCheck,
     ownerTriggerPoopBuried,ownerWalkAlongPath,setOwnerState,updateOwner,wakeOwner}=householdBehavior({
+  ownerPass:HomeDoors.ownerPass,
   safety:NpcSafety, stepOnPoop, humanSlipRadius, cleanable, nearestPoop:nearestPoopTo,
   clearPath:npcClearPath,sidewalk:npcNearestSidewalk,restPlace,
   inSewer:()=>TideSewer.active(), reach:o=>HERO3.catchRange(o,CFG.owner.catchR),

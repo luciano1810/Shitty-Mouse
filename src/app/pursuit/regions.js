@@ -70,7 +70,8 @@ const PursuitRegions=(()=>{
       return {kind:'plane',d:{...airport,id:'plane:'+cabin,name:'客舱'}};
     if(b?.airport)return {kind:'ground',d:airport};
     // 地籍上的建筑风格分区不参与追击，室内用建筑在地面的实际位置。
-    const d=b?district(b.x0+b.w*.5,b.y0+b.d*.5)||district(b.entrance?.x,b.entrance?.y):district(x,z);
+    const hub=b?.wanxinli&&CITY3D.stationIndex.hubs.get(b.stationId);
+    const d=hub?district(hub.x,hub.z):b?district(b.x0+b.w*.5,b.y0+b.d*.5)||district(b.entrance?.x,b.entrance?.y):district(x,z);
     return {kind:'ground',d};
   }
   const vehicle=k=>['train','boat','plane'].includes(k);
@@ -162,7 +163,7 @@ const PursuitRegions=(()=>{
     }
     if(hidden())p.markUntil=0;
     if(!hidden()&&(p.markUntil>G.t||
-      r.id==='airport'&&G.npcs.some(n=>n.airportStaff&&n.intercept&&lineOfSight(n.x,n.y,rat.x,rat.y))))spot(p);
+      r.id==='airport'&&G.npcs.some(n=>n.airportStaff&&n.intercept&&actorSeesRat(n))))spot(p);
   }
   const advance=(p,dt)=>RegionalHeat.advance(p,dt,G.t);
   // Static atlas geometry. Keep coastlines, lakes and the negative-coordinate

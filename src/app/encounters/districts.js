@@ -140,6 +140,9 @@ const DistrictPlay=Encounters.register({
       if(def.ang)def.mesh.rotation.y=-def.ang;
       root.add(def.mesh);
       api.prop(def,def.propType);
+      // 坐姿自带髋高。与影院座椅共用支撑记录，不能再把马扎顶面叠到角色脚下。
+      if(def.kind==='anglerBucket'&&def.part&&def.npcs?.[0]?.eventNpc)
+        def.npcs[0].eventNpc.seatAnchor={row:def.part,y:def.baseY};
     }
   }
   // 固定场所和工作人员随本局街面保存。进楼只切换显示，不重建或清除冷却。
@@ -253,8 +256,13 @@ const DistrictPlay=Encounters.register({
       if(cin)return [cin.x,cin.z,cin.name];
     }
     if(id==='west'){
-      const f=CITY3D.fillers.find(x=>x.district==='residential-west'&&x.kind==='allotment');
-      if(f)return [f.x0+(f.w||6)*.5,f.y0+(f.h||6)*.5,'西关里菜园洒水器'];
+      const sprinkler=props.find(p=>p.kind==='sprinkler');
+      if(sprinkler)return [sprinkler.x/T,sprinkler.y/T,'西关里菜园洒水器'];
+      const f=PlotSurface.sprinklerSites(CITY3D)[0];
+      if(f){
+        const at=PlotSurface.allotment(f);
+        return [at.x,at.z,'西关里菜园洒水器'];
+      }
       if(sewerHoles[0])return [sewerHoles[0].x/T,sewerHoles[0].y/T,sewerHoles[0].name];
     }
     if(id==='downtown'){

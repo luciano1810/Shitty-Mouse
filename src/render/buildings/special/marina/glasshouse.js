@@ -107,7 +107,7 @@ function railGarden(assets,wallContact){
 
   function build(shell,owners){
     room=branch(shell,'4F 列车花园 · 帆影汇与机场快线共享玻璃顶',-F.x0,0,-F.y0);
-    const k=new Kit(room,0);
+    const k=new Kit(room,0,true);
     function piece(type,x,z,w,d,yaw,h,draw,solid=true){
       const a=assets.asset(type,'city');
       a.bypassTile=true;

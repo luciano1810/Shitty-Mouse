@@ -66,7 +66,7 @@ func _recycle_shape(node: CollisionShape3D) -> void:
 		if cyl_pool.size() < 96:
 			cyl_pool.append(node)
 			return
-	elif box_pool.size() < 384:
+	elif node.shape is BoxShape3D and box_pool.size() < 384:
 		box_pool.append(node)
 		return
 	node.queue_free()
@@ -108,6 +108,38 @@ func _solid_key(a: Array) -> int:
 	h = (h * 31) ^ int(a[8])
 	return h
 
+# Walkable piles have a fixed local triangle grid. Keep its diagonals in sync
+# with sandProfile.sample(). Only construct faces on a static cache miss.
+func _mound_shape(a: Array, size: Vector3) -> ConcavePolygonShape3D:
+	var heights: Array = a[9]
+	var cols := int(a[10])
+	var rows := int(float(heights.size()) / cols)
+	var vertices := PackedVector3Array()
+	vertices.resize(heights.size())
+	for j in rows:
+		for i in cols:
+			var k := j * cols + i
+			vertices[k] = Vector3(size.x * (float(i)/(cols-1)-.5), heights[k], size.z * (float(j)/(rows-1)-.5))
+	var faces := PackedVector3Array()
+	for j in range(rows-1):
+		for i in range(cols-1):
+			var k := j * cols + i
+			var p := vertices[k]
+			var q := vertices[k+1]
+			var r := vertices[k+cols]
+			var s := vertices[k+cols+1]
+			if maxf(p.y,maxf(q.y,r.y)) > 0.0:
+				faces.append(p)
+				faces.append(q)
+				faces.append(r)
+			if maxf(s.y,maxf(q.y,r.y)) > 0.0:
+				faces.append(q)
+				faces.append(s)
+				faces.append(r)
+	var mesh := ConcavePolygonShape3D.new()
+	mesh.set_faces(faces)
+	return mesh
+
 func _scenery(data: Array, player_pos: Vector3) -> void:
 	var remain = {}
 	var dirty = false
@@ -129,7 +161,10 @@ func _scenery(data: Array, player_pos: Vector3) -> void:
 			far_budget -= 1
 		dirty = true
 		var node: CollisionShape3D
-		if a[7]:
+		if a[7] == 2:
+			node = CollisionShape3D.new()
+			node.shape = _mound_shape(a,size)
+		elif a[7]:
 			if not cyl_pool.is_empty():
 				node = cyl_pool.pop_back()
 				var cylinder := node.shape as CylinderShape3D
@@ -328,7 +363,9 @@ func sync(data: Dictionary, level: int, dt: float) -> void:
 		suspend(true)
 		return
 	suspend(false)
-	var pos = _avatar(data.player,data.base)
+	var pos = _avatar(data.player,data.get("playerY",data.base))
+	# The mouse can climb a mound without lifting the street under nearby bodies.
+	pos.y = data.base
 	if data.get("burrow",false):
 		player.collision_layer = 0
 		proxy_valid = false

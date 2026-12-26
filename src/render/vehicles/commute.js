@@ -29,8 +29,20 @@ function commuteModels(group){
     const bikes=new THREE.Group();group.add(bikes);
     for(let i=0;i<5;i++){
       const mesh=new THREE.Mesh(RoadModels.bicycle(i%2?'#19ada8':'#ffc233'),RIG.matMetal());
-      mesh.position.x=(i-2)*.39;mesh.castShadow=mesh.receiveShadow=true;bikes.add(mesh);
+      // 两侧握把宽于车位，错开前轮而不挤进后侧的常驻单车。
+      mesh.position.set((i-2)*.39,0,i%2?.122:0);
+      mesh.castShadow=mesh.receiveShadow=true;bikes.add(mesh);
     }
+    // 共用同一套车身尺寸，预采样倾倒时轮胎、踏板和握把构成的最低轮廓。
+    const pos=bikes.children[0].geometry.attributes.position;
+    const support=new Float32Array(49);
+    for(let j=0;j<support.length;j++){
+      const a=j*Math.PI/96,sa=Math.sin(a),ca=Math.cos(a);
+      let low=Infinity;
+      for(let k=0;k<pos.count;k++)low=Math.min(low,ca*pos.getY(k)-sa*pos.getX(k));
+      support[j]=-low;
+    }
+    bikes.userData.support=support;
     return bikes;
   }
   function wiper(index,x,y,z,yaw,L,W,kind){

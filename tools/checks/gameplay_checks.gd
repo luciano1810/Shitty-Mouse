@@ -291,26 +291,92 @@ func check_story():
 	expect(info.settings.audio.music==.3 and info.settings.visual.start==13.75,"audio and city time before first frame")
 	frame_time=.033
 	tick([["start","home"]],4)
-	for i in 2100:
-		tick([["inspect","story"]])
-		if failures or halted or info.check.finished:
+	var total=0
+	for round_index in 2:
+		for i in 2100:
+			tick([["inspect","story"]])
+			if failures or halted or info.check.finished:
+				break
+			if info.check.shot:
+				print("[STORY] ",info.check.chapter," ",info.check.shot," @ ",info.time)
+				await save_frame(("alternate-" if round_index else "")+info.check.shot,3)
+			elif i%15==0:
+				await process_frame
+		if halted:
+			return
+		expect(info.check.finished and info.mode=="over" and info.check.chapter==11,"complete campaign and settle")
+		total=info.check.count
+		if not failures:
+			var archive=JSON.parse_string(prefs["sm3.story.archive.v1"])
+			expect(archive.bestChapter==11 and archive.pressReveals==round_index+1,"archive after settlement")
+			tick([["again",false]],3)
+			expect(info.mode=="play" and info.check.chapter==1 and info.hud.loss==0,"restart from home, empty ledger")
+			expect(JSON.parse_string(prefs["sm3.story.archive.v1"])==archive,"restart preserves historical chapter")
+		else:
 			break
-		if info.check.shot:
-			print("[STORY] ",info.check.chapter," ",info.check.shot," @ ",info.time)
-			await save_frame(info.check.shot,3)
-		elif i%15==0:
-			await process_frame
-	if halted:
-		return
-	expect(info.check.finished and info.mode=="over" and info.check.chapter==11,"complete campaign and settle")
-	var total=info.check.count
-	if not failures:
-		var archive=JSON.parse_string(prefs["sm3.story.archive.v1"])
-		expect(archive.bestChapter==11 and archive.pressReveals==1,"archive after settlement")
-		tick([["again",false]],3)
-		expect(info.mode=="play" and info.check.chapter==1 and info.hud.loss==0,"restart from home, empty ledger")
-		expect(JSON.parse_string(prefs["sm3.story.archive.v1"])==archive,"restart preserves historical chapter")
 	await finish_checks(total)
+
+func render_steps(count):
+	for i in count:
+		tick()
+		await RenderingServer.frame_post_draw
+
+func restart_scene():
+	tick([["inspect","settle"]])
+	expect(info.mode=="over","accident settlement")
+	tick([["again",false]],5)
+
+func await_recovery(phase):
+	for i in 360:
+		if info.check.recovery==phase:
+			return true
+		if info.check.recovery=="premature":
+			break
+		await render_steps(1)
+	expect(false,"expected "+phase+", got "+info.check.recovery)
+	return false
+
+func check_accidents():
+	ui.visible=false
+	await render_steps(6)
+	await save_frame("loaded")
+	if await await_recovery("sliding"):
+		await save_frame("skid")
+		tick([["inspect","slipping"]])
+		if await await_recovery("burning"):
+			tick([["inspect","struck"]])
+			await save_frame("collision")
+			if await await_recovery("blast"):
+				await render_steps(2)
+				tick([["inspect","clearance","release"]])
+				await render_steps(16)
+				tick([["inspect","clearance","bounce"]])
+				await save_frame("secondary_blast")
+				await render_steps(22)
+				tick([["inspect","clearance","landing"]])
+				await render_steps(196)
+				await save_frame("released_overhead")
+				tick([["inspect","dropped"]])
+				await save_frame("released")
+	restart_scene()
+	tick([["inspect","breakSpan"]])
+	await render_steps(62)
+	await save_frame("gap")
+	await render_steps(300)
+	tick([["inspect","landed"]])
+	await save_frame("derailed")
+	tick([["inspect","inside"]])
+	await render_steps(30)
+	tick([["inspect","outside"]])
+	await render_steps(40)
+	tick([["inspect","landed"]])
+	await save_frame("revisit")
+	tick([["inspect","streetView"]])
+	await render_steps(10)
+	await save_frame("bridge_street")
+	restart_scene()
+	tick([["inspect","reopened"]])
+	ui.visible=true
 
 func run_checks():
 	var args=OS.get_cmdline_user_args()
@@ -335,6 +401,22 @@ func run_checks():
 	boot({})
 	if halted:
 		return
+	if args.has("--soak"):
+		await load("res://native_soak.gd").new().run(self,1800)
+		return
+	if args.has("--frontages"):
+		tick([["start","home"]],3)
+		ui.visible=false
+		for subject in ["parkade","arcade","works","bureau","stepback","retail"]:
+			var views=["near","mid","far","night","rain"]
+			if subject in ["parkade","arcade","stepback"]:
+				views.append("deck")
+			for view in views:
+				var label="proof-"+subject+"-"+view
+				tick([["inspect",label]],4)
+				await save_frame(label,3)
+		await finish_checks(info.check.count)
+		return
 	if args.has("--assets"):
 		tick([["start","home"]],3)
 		ui.visible=false
@@ -348,6 +430,90 @@ func run_checks():
 				"scooter","scooter-fallen","sash","sash-open"]:
 			tick([["inspect",shot]],2)
 			await save_frame(shot,12)
+		if capture:
+			for subject in ["vignettenight_stall","vignetteproduce_stall","vignettealley_clutter","vignettecargo_bay",
+					"vignettefish_stand","vignettecbd_corner","vignetteplaza_node","bedroom","bath","dining","groceries","store","pavement","outfit","rat","capybara","hamster","pets","dogs","snacks","fan","auto","truck","tank","wreck","steamer","coffee","chess","countdown",
+					"scooter","train","salon","jet","cabin","ship","sash","rack","locker","gym","breakfast","booth","plaza",
+					"airport","rail","marina","coast","bay","plant","yard","viaduct","patrol","house"]:
+				var views=["near","mid","far","night","rain"]
+				if subject=="house":
+					views.append_array(["roof","terrace","front","jamb","broken","settled","inside","roomcorner"])
+				if subject=="patrol":
+					views.append("firing")
+				if subject=="tank":
+					views.append_array(["links","turret","rear","firing"])
+				if subject=="countdown":
+					views.append("broken")
+				if subject=="booth":
+					views.append_array(["low","toppled"])
+				for view in views:
+					var label="proof-"+subject+"-"+view
+					tick([["inspect",label]],125 if view=="settled" else 25 if view=="toppled" else 3)
+					await save_frame(label,3)
+		await finish_checks(info.check.count)
+		return
+	if args.has("--jinghu"):
+		frame_time=.033
+		tick([["start","home"]],5)
+		tick([["map"]])
+		ui.atlas.zoom=5.
+		ui.atlas.focus=Vector2(691,436)
+		await sample("jinghu_map")
+		tick([["map"]])
+		overlay.visible=false
+		for i in 340:
+			tick([["inspect","jinghu"]])
+			if halted:
+				return
+			if info.check.finished:
+				break
+			if info.check.shot:
+				print("[JINGHU] ",info.check.shot," people=",info.check.people)
+				await save_frame("jinghu_"+info.check.shot,5)
+			elif i%8==0:
+				await process_frame
+		expect(info.check.finished and info.mode=="play","complete Jinghu visits")
+		outcome("Jinghu venues")
+		await finish_checks(info.check.count)
+		return
+	if args.has("--wanxinli"):
+		frame_time=.033
+		tick([["start","home"]],5)
+		tick([["inspect","wanxinli",args.has("--workshop")]])
+		tick([["map"]])
+		ui.atlas.zoom=15.
+		ui.atlas.focus=Vector2(218,92)
+		await sample("wanxinli_map")
+		var west=ui.atlas._wanxinli_target(Vector2(203.5,85))
+		expect(not west.is_empty() and west[1]=="湾心里","map routes to the west arcade")
+		var streets=ui.atlas.streets.map(func(road): return road[2])
+		expect("油坊街" in streets and "中街" in streets and "南门街" in streets,"signed west approaches use the city road names")
+		expect(ui.atlas._wanxinli_target(Vector2(223.5,91)).is_empty(),"tower keeps the metro entrance separate")
+		tick([["map"]])
+		overlay.visible=false
+		for i in 1400:
+			tick([["inspect","wanxinli"]])
+			if halted:
+				return
+			if info.check.finished:
+				break
+			if info.check.shot:
+				var shot_name=info.check.shot
+				print("[WANXINLI] ",shot_name," @ ",info.time," people=",info.check.people)
+				var plan_view=info.check.shot.begins_with("plan_")
+				overlay.visible=plan_view or info.check.shot.begins_with("play_")
+				if plan_view:
+					tick([["map"]])
+				await save_frame("wanxinli_"+shot_name,5)
+				if plan_view:
+					tick([["map"]])
+				overlay.visible=false
+			elif i%15==0 or (capture and info.check.repairing):
+				# 维修现场的碎片由 Jolt 模拟，拍摄时同步推进引擎物理帧。
+				await process_frame
+		expect(info.check.finished and info.mode=="play","complete the Wanxinli route")
+		print("[WANXINLI] camera and fare lanes ",info.check.survey)
+		outcome("Wanxinli floors, Xiguan station and clock damage")
 		await finish_checks(info.check.count)
 		return
 	if args.has("--newbay"):
@@ -398,7 +564,9 @@ func run_checks():
 		return
 	if args.has("--response"):
 		tick([["start","home"]],5)
-		tick([["inspect","response"]])
+		tick([["inspect","response",not capture.is_empty()]])
+		if capture and not failures:
+			await check_accidents()
 		tick([["inspect","roadDamage"]])
 		# 爆炸停帧期间碎片保留在物理队列里。等首个实际模拟帧再检查碰撞形状。
 		tick([],9)
@@ -701,8 +869,13 @@ func fly_plane(gate: int, safe: bool, archive: bool):
 	await sample("cockpit")
 	if archive:
 		tick([["inspect","trackFlight"]])
-	tick([["interact"]],12)
-	expect(info.check.air.stage=="panel","dashboard waits for input")
+	ui._key(KEY_E,true)
+	tick([],12)
+	for hold in 12:
+		ui._key(KEY_E,true,true)
+		tick()
+	ui._key(KEY_E,false)
+	expect(info.check.air.stage=="panel","held interact opens the dashboard once")
 	if info.check.air.stage!="panel":
 		frame_time=before
 		return

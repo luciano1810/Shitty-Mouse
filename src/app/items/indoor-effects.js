@@ -49,7 +49,7 @@ function indoorEffects({used,mark,recordCeilingDrop}){
     return true;
   }
 
-  // 执行 16 类室内业态专属家具机制
+  // 执行各室内业态专属家具机制
   function triggerProgramObject(o, hook, ctx) {
     if (o.broken || used(o)) return false;
     mark(o);
@@ -78,31 +78,6 @@ function indoorEffects({used,mark,recordCeilingDrop}){
         }
         bookIncident('electricShort', null, { at: pt });
         addText(px, py - 38, '机房服务器连锁短路炸响！天价账单！', '#6be0ff', 17);
-        break;
-      }
-      case 'retail_domino': {
-        if (o.kind === 'freezer' || o.kind === 'fridge') {
-          CITYDAMAGE.addWetZone(pt, 3.8, 20);
-          TideWorldSystems.dropRealFood(px, py, 'ice', 2);
-          addText(px, py - 34, '冰柜大开！化冰水洼淹了过道！', '#8ee6ff', 15);
-        } else {
-          // 货架多米诺：顺带掀翻邻近 3.5m 内的同类货架并滚落刚体和食材！
-          let chain = 1;
-          for (const other of ctx.plan.objs) {
-            if (other === o || other.broken || used(other) || other.kind !== 'shelf') continue;
-            const ox = other.x + (other.w || 1) * 0.5, oz = other.y + (other.h || 1) * 0.5;
-            if (Math.hypot(ox - wx, oz - wz) <= 3.6) {
-              mark(other);
-              chain++;
-              CITYDAMAGE.damage(other, 6, true, true, { x: ox, z: oz, base: ctx.baseY, scope: ctx.scope });
-            }
-          }
-          CITYDAMAGE.damage(o, 6, false, true, pt);
-          TideWorldSystems.spawnLoose('can', wx, ctx.baseY, wz, ctx.scope, Math.min(4, chain + 1), 3.4);
-          TideWorldSystems.dropRealFood(px, py, Math.random() < 0.5 ? 'banana' : 'soda', 2);
-          bookIncident('shelfDomino', null, { at: pt });
-          addText(px, py - 36, '货架多米诺！连倒 ' + chain + ' 排商品滚满地！', '#ffba5a', 16);
-        }
         break;
       }
       case 'kitchen_oil': {

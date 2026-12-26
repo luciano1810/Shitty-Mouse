@@ -7,7 +7,11 @@ function tickDowned(n,dt){
   }
   n.vx *= 0.80; n.vy *= 0.80;
   n.downT = Math.max(0, (n.downT || 0) - dt);
+  const riseDur = (n.kind === 'elder' || n.look?.gait === 'old') ? 0.96 : 0.78;
+  n.getUp = (n.downT > 0 && n.downT < riseDur && !(n.poopStruggleUntil > G.t))
+    ? clamp(1 - n.downT / riseDur, 0, 1) : 0;
   if (n.downT <= 0){
+    n.getUp = 0;
     n.state = n.fear > 0.9 ? 'flee' : 'walk';
     n.t = 0; n.path = []; n.pathT = 0;
     n.fear = Math.max(n.fear, 0.8);
@@ -17,8 +21,19 @@ function tickDowned(n,dt){
 }
 
 function tickSlip(n,dt,background,stepPX,stepPY){
+  const riseDur = (n.kind === 'elder' || n.look?.gait === 'old') ? 0.92 : (n.persona?.chase ? 0.68 : 0.76);
+  const rem = (n.slipT || 0) - n.t;
+  const rising = n.slipT > riseDur + 0.35 && rem > 0 && rem < riseDur && !(n.poopStruggleUntil > G.t);
+  if (rising){
+    const k = Math.exp(-18 * dt);
+    n.slipVx *= k; n.slipVy *= k;
+    n.getUp = clamp(1 - rem / riseDur, 0, 1);
+  } else {
+    n.getUp = 0;
+  }
   npcSlide(n,dt,stepPX,stepPY,background);
   if (n.t > n.slipT){
+    n.getUp = 0;
     n.fear = 1.0;
     n.state = 'flee'; n.t = 0;
     n.grudge = Math.min(3, n.grudge + 1);
@@ -78,8 +93,12 @@ function tickPoopBuried(n,dt){
       burst(n.x, n.y, 6, '#96cf62', 75);
     }
   }
+  // 阶段二末尾：从跪坐撑起，衔接逃亡或追杀
+  n.getUp = (!n.poopWillFaint && n.poopBuriedT >= 2.82 && n.poopBuriedT < 3.5)
+    ? clamp((n.poopBuriedT - 2.82) / 0.68, 0, 1) : 0;
   // 阶段三：社死爬起逃亡（暴躁型则满身屎进入狂暴追杀）
   if (n.poopBuriedT >= 3.5){
+    n.getUp = 0;
     n.poopShameUntil = G.t + 15;
     n.poopCoat = 1;
     n.poopHits = 0;
@@ -99,7 +118,11 @@ function tickPoopFaint(n,dt){
   n.vx *= Math.exp(-16 * dt); n.vy *= Math.exp(-16 * dt);
   n.poopFaintT = (n.poopFaintT || 0) + dt;
   n.stinkUntil = Math.max(n.stinkUntil || 0, G.t + 2.5);
-  if (n.poopFaintT >= (n.poopFaintDur || 7.5)){
+  const faintDur = n.poopFaintDur || 7.5;
+  const rem = faintDur - n.poopFaintT;
+  n.getUp = (rem > 0 && rem < 1.05) ? clamp(1 - rem / 1.05, 0, 1) : 0;
+  if (n.poopFaintT >= faintDur){
+    n.getUp = 0;
     n.state = 'flee'; n.t = 0; n.fear = 1.4; n.mood = 3;
     n.poopShameUntil = G.t + 15; n.poopHits = 0; n.headPoopHits = 0;
     n.headBuried = false; n.poopWillFaint = false;

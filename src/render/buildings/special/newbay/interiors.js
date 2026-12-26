@@ -18,7 +18,7 @@ const BAY_INTERIORS=(()=>{
     const n=type==='cover'?4:7;
     for(let j=0;j<3;j++){
       const h=y+.37*j;
-      k.box(u,h,v,w,.044,.33,ash);
+      k.section('sill','x',u,h,v,w,.044,.33,ash,'wood');
       k.box(u,h,v+.158,w,.048,.025,brass);
       for(let a=0;a<n;a++){
         const x=u+w*((a+.5)/n-.5),idx=(a+j*3+seed)%6;
@@ -38,20 +38,25 @@ const BAY_INTERIORS=(()=>{
       }
     }
   }
+  // Two recessed tracks per shop. The market uses four modular fittings
+  // per track, with the same centre and a slightly deeper housing.
+  function shopTracks(high,draw){
+    for(const side of [-1,1])draw(side*1.94,high-.12,.2,7.38);
+  }
   function fitShop(k,l,i,c,style,high){
     k.box(0,.007,0,6.43,.014,8.93,l===1?0x81766c:0xbc9c74);
     k.box(0,high/2,-4.45,6.6,high,.16,metal);
     k.box(0,high-.052,0,6.65,.1,9,milk);
+    shopTracks(high,(x,y,z,d)=>k.box(x,y,z,.1,.036,d,lamp,'emit'));
     for(const side of [-1,1]){
       k.box(side*3.23,high/2,0,.14,high,9,0xe0d8c9);
-      k.box(side*1.94,high-.12,.2,.1,.036,7.38,lamp,'emit');
       // Recessed retail displays flank the opening. Leave the centre clear
       // from the gallery to the usable machine near the rear counter.
       const u=side*2.29;
       k.box(u,1.05,4.04,1.75,2.1,.086,c);
       k.box(u,.31,4.32,1.75,.61,.57,c);
       k.box(u,.1,4.613,1.75,.083,.036,metal);
-      k.box(u,1.989,4.35,1.75,.068,.49,oak);
+      k.section('sill','x',u,1.989,4.35,1.75,.068,.49,oak,'wood');
       k.box(u,1.94,4.37,1.56,.026,.18,lamp,'emit');
       for(const a of [-.84,.84])k.box(u+a,1.11,4.34,.059,2.22,.59,oak);
       if(!l&&i===0){
@@ -101,10 +106,12 @@ const BAY_INTERIORS=(()=>{
     }
     place('ceramic',0,0,-4.45);
     k.box(0,high-.052,0,6.65,.1,9,milk);
+    shopTracks(high,(x,y,z)=>{
+      for(let j=-1.5;j<2;j++)place('fixture',x,y-.02,z+j*1.85,1,1,1,-Math.sign(x)*pi*.5);
+    });
     for(const s of [-1,1]){
       const turn=-s*pi*.5;
       place('ceramic',s*3.23,0,0,9/6.6,1,.875,turn);
-      for(let j=-1.5;j<2;j++)place('fixture',1.94*s,high-.14,.2+j*1.85,1,1,1,turn);
       place('offer',s*3.135,1.69,1,1.28,1.28,1,turn);
       // 橱窗第一层货板仍在 0.677 m，玻璃和柱脚全部留在原来的壁龛内。
       const u=2.29*s;
@@ -128,14 +135,14 @@ const BAY_INTERIORS=(()=>{
     set.finish(k.root);
   }
 
-  function shop(k,l,i,solid){
-    const {x,z,s,style:[name,en,c],market}=store(l,i),y=newBayFrame.heights[l+2]+(l?0:.038);
-    const high=l===2?2.54:3.16;
+  const shopHeight=l=>l===2?2.54:3.16;
+  function shop(k,l,i,solid,tenant=store(l,i)){
+    const {x,z,s,style:[name,en,c],market}=tenant,y=newBayFrame.heights[l+2]+(l?0:.038);
+    const high=shopHeight(l);
     const style=l===1||!l&&i===2?'cover':l===2||i===3?'bakery':'box';
     const block=(u,v,w,d,h)=>solid(ox-x-s*v,y+h/2,oz-z+s*u,d,h,w);
     k.at(x,y,z,s*pi/2,()=>{
-      const updated=market&&!Tide.prefs.classicModels;
-      if(updated)fitMarket(k,high);
+      if(market)fitMarket(k,high);
       else fitShop(k,l,i,c,style,high);
       block(0,-4.45,6.6,.16,high);
       for(const side of [-1,1]){
@@ -147,6 +154,8 @@ const BAY_INTERIORS=(()=>{
       if(l===2)block(0,1,1.5,1.5,.91);
       block(0,-2.68,4.31,1.23,1.12);
       k.box(0,(high+2.1)/2,4.38,6.64,high-2.1,.54,c);
+      k.section('sill','x',0,2.16,4.628,6.64,.105,.123,brass);
+      k.section('beam','x',0,high-.17,4.609,6.64,.23,.18,metal);
       const top=l===2?2.325:2.61;
       k.box(0,top,4.683,3.38,l===2?.43:.67,.091,metal);
       k.sign(0,top,4.741,3.25,l===2?.397:.604,name,l===2?'':en,0,'#173841','#fff3d5');
@@ -327,10 +336,6 @@ const BAY_INTERIORS=(()=>{
         k.sign(0,1.477,.241,2.03,.47,'←  楼梯至 5F 站厅','',0,'#24565d','#fff2cb',null);
         k.sign(0,.928,.241,2.03,.47,'乘客梯至 B2 转中央线','',0,'#24565d','#fff2cb',null);
       });
-      for(const x of [610.8,619.4,628]){
-        k.box(x,4.05,234.16,8.44,.129,.34,metal);
-        k.box(x,3.973,234.16,8.28,.027,.192,lamp,'emit');
-      }
     }
     if(level===6)k.at(642,0,228.87,-pi/2,()=>{
       // End wall above the dispatch desks, with the actual stop sequence.
@@ -349,69 +354,134 @@ const BAY_INTERIORS=(()=>{
       }
     });
   }
-  function common(k){
-    // Trim and lighting follow the existing gallery void and avoid the two
-    // stair holes. The coloured borders sit outside the walking surface.
-    for(const y of [.038,3.6]){
+  // The permanent shell and the active room use the same surveyed fixtures.
+  // The shell is built in world space. Only lighting() converts to floor space.
+  function ceiling(level,k,emit){
+    const y=newBayFrame.heights[level]+(level===2?.038:0);
+    function strip(x,h,z,w,t,d,power,yaw=0){
+      k?.box(x,h,z,w,t,d,level<2?0xfff0c7:lamp,'emit',yaw);
+      const dx=w>d?w*Math.cos(yaw):0,dz=w>d?-w*Math.sin(yaw):d;
+      emit?.(x,h-t/2-.045,z,dx,dz,power);
+    }
+    if(level<2){
+      // Cross-aisle lights stop before the stair and lift openings.
+      for(const x of [597,603,609,615,621,626,633,637,641])
+        strip(x,y+3.14,221.15,.19,.07,14.5,1.19);
+      for(const x of [597,609,621,633,641])strip(x,y+3.14,230.75,.16,.07,2.18,.65);
+      for(const x of [608,633.5])strip(x,y+3.12,231,20.3,.085,.18,.92);
+      if(!level)for(const z of [233.15,236.65])strip(619,y+3.118,z,48,.1,.15,1.02);
+      return;
+    }
+    if(level<=4){
+      // Recessed rails over the outer loop. The narrower top floor stops
+      // at the soffit of the elevated line, below the track slab.
+      const top=level===4?9.917:newBayFrame.heights[level+1]-.3;
+      const entry=newBayEntry();
+      for(const z of [207.8,234.5]){
+        const track=(l,r)=>{
+          if(r-l<.6)return;
+          const x=(l+r)/2;
+          k?.box(x,top-.036,z,r-l,.079,.22,metal);
+          strip(x,top-.091,z,r-l-.14,.029,.14,1.08);
+        };
+        track(ox-27.25,ox-11.75);
+        track(ox+11.75,ox+27.25);
+        const half=level===2&&z>oz?6.5:11.25;
+        const l=ox-half,r=ox+half;
+        if(Math.abs(z-entry.z)<entry.d/2+.25){
+          track(l,Math.min(r,entry.x-entry.w/2-.25));
+          track(Math.max(l,entry.x+entry.w/2+.25),r);
+        }else track(l,r);
+      }
+    }
+    if(level===2||level===3){
       for(const s of [-1,1]){
         const edge=newBayGallery.offset+newBayGallery.half+.17;
         const width=22.7-edge,x=ox+s*(edge+width/2);
-        k.box(x,y+3.12,oz,width,.175,7.91,ash);
+        k?.box(x,y+3.12,oz,width,.175,7.91,ash);
         for(let j=-4;j<=4;j++){
-          k.box(x,y+3.002,oz+j*.82,width,.11,.129,oak);
-          if(j%2===0)k.box(x, y+2.937,oz+j*.82,width-.45,.024,.054,lamp,'emit');
+          k?.box(x,y+3.002,oz+j*.82,width,.11,.129,oak);
+          if(j%2===0)strip(x,y+2.937,oz+j*.82,width-.45,.024,.054,.52);
         }
         for(const side of [-1,1]){
-          k.box(x,y+.011,oz+side*3.42,width,.013,.134,0x8c7858);
-          k.box(x,y+.012,oz+side*3.24,width,.014,.038,0x336961);
+          k?.box(x,y+.011,oz+side*3.42,width,.013,.134,0x8c7858);
+          k?.box(x,y+.012,oz+side*3.24,width,.014,.038,0x336961);
         }
       }
-      for(let i=0;i<52;i++){
-        const a=(i+.5)*pi/26;
-        const dx=10.14*Math.cos(a),dz=6.16*Math.sin(a);
+      // Integrate longer arcs for lighting so a tessellated ring does not
+      // occupy every nearby slot. Keep the same tangent and flux per metre.
+      const n=k?52:16,step=2*pi/n;
+      for(let i=0;i<n;i++){
+        const a=(i+.5)*step,dx=10.14*Math.cos(a),dz=6.16*Math.sin(a);
         const yaw=Math.atan2(-6.16*Math.cos(a),-10.14*Math.sin(a));
-        const length=Math.hypot(10.14*Math.sin(a),6.16*Math.cos(a))*pi/26;
-        k.box(ox+dx,y+3.199,oz+dz,length+.03,.14,.243,oak,'stone',yaw);
-        k.box(ox+dx,y+3.119,oz+dz,length,.021,.116,lamp,'emit',yaw);
+        const length=Math.hypot(10.14*Math.sin(a),6.16*Math.cos(a))*step;
+        k?.box(ox+dx,y+3.199,oz+dz,length+.03,.14,.243,oak,'stone',yaw);
+        strip(ox+dx,y+3.119,oz+dz,length,.021,.116,1.13,yaw);
       }
-    }
-    // Street-level waiting area and the landing by the south arcade.
-    for(const x of [610.8,628.2]){
-      k.box(x,.047,234.5,.112,.012,6.67,brass);
-      for(const dx of [-.46,.46])k.box(x+dx,3.134,234.5,.095,.06,6.49,lamp,'emit');
-    }
-    // Baffle ceiling below the elevated structure. Keep the rail bed,
-    // bearings and service shaft intact, with open stair headroom below.
-    slabPanels3(ox-23.825,209.88,ox+23.825,223.12,[[627.91,215.26,630.39,217.74]],
-      (l,t,r,b)=>k.box((l+r)/2,9.846,(t+b)/2,r-l,.064,b-t,0xe0d1b7));
-    for(const z of [210.61,212.05,214.75,218.25,220.95,222.34]){
-      k.box(ox,9.766,z,47.24,.1,.235,oak);
-      k.box(ox,9.71,z,46.95,.019,.12,lamp,'emit');
-    }
-    for(const [i,u] of [-9,-4.5,0,4.5,9].entries()){
-      const x=ox-u;
-      setting(k,x,7.2,210.7,i);
-      k.cyl(x,9.65,210.7,.021,.345,metal);
-      k.cyl(x,9.413,210.7,.303,.158,brass,'metal',0,0,.46);
-      k.cyl(x,9.326,210.7,.279,.028,lamp,'emit');
-    }
-    for(const y of [11.355,16.25]){
-      const top=y===11.355?15.46:19.12;
+      if(level===2)for(const x of [610.8,628.2]){
+        k?.box(x,.047,234.5,.112,.012,6.67,brass);
+        for(const dx of [-.46,.46])strip(x+dx,3.134,234.5,.095,.06,6.49,.61);
+      }
+    }else if(level===4){
+      // Baffle ceiling below the elevated structure and the service shaft.
+      if(k)slabPanels3(ox-23.825,209.88,ox+23.825,223.12,[[627.91,215.26,630.39,217.74]],
+        (l,t,r,b)=>k.box((l+r)/2,9.846,(t+b)/2,r-l,.064,b-t,0xe0d1b7));
+      for(const z of [210.61,212.05,214.75,218.25,220.95,222.34]){
+        // End the channels at the shop soffits. Each tenancy has its own pair.
+        const width=2*(store(2,z<oz-4?0:1).x-ox-4.66);
+        k?.box(ox,9.766,z,width,.1,.235,oak);
+        strip(ox,9.71,z,width-.29,.019,.12,.71);
+      }
+      for(const [i,u] of [-9,-4.5,0,4.5,9].entries()){
+        const x=ox-u;
+        if(k)setting(k,x,y,210.7,i);
+        k?.cyl(x,9.65,210.7,.021,.345,metal);
+        k?.cyl(x,9.413,210.7,.303,.158,brass,'metal',0,0,.46);
+        k?.cyl(x,9.326,210.7,.279,.028,lamp,'emit');
+        emit?.(x,9.261,210.7,.558,0,.78);
+      }
+    }else{
+      const top=level===5?15.46:19.12;
       for(const [i,u] of [-19,-13,8,14,20].entries()){
-        setting(k,ox-u,y,226.2,i);
-        k.cyl(ox-u,top-.496,226.2,.016,1.01,metal);
-        k.cyl(ox-u,top-1.058,226.2,.269,.186,0x336064,'metal',0,0,.52);
-        k.cyl(ox-u,top-1.16,226.2,.24,.026,lamp,'emit');
+        if(k)setting(k,ox-u,y,226.2,i);
+        k?.cyl(ox-u,top-.496,226.2,.016,1.01,metal);
+        k?.cyl(ox-u,top-1.058,226.2,.269,.186,0x336064,'metal',0,0,.52);
+        k?.cyl(ox-u,top-1.16,226.2,.24,.026,lamp,'emit');
+        emit?.(ox-u,top-1.22,226.2,.48,0,level===5?1.65:.84);
       }
       for(const x of [605,635]){
-        k.box(x>630?635.4:x,y+.013,230.78,x>630?10.6:11.4,.021,3.51,0x7b8581);
+        // The west end of the top storey is cut back over the coffee bar.
+        const west=level===6&&x===605,center=west?606:x,width=west?8.7:10.7;
+        k?.box(x>630?635.4:x,y+.013,230.78,x>630?10.6:11.4,.021,3.51,0x7b8581);
         for(const offset of [-.29,.29]){
-          k.box(x,top-.032,230.6+offset,10.86,.073,.149,metal);
-          k.box(x,top-.075,230.6+offset,10.7,.024,.084,lamp,'emit');
+          k?.box(center,top-.032,230.6+offset,width+.16,.073,.149,metal);
+          strip(center,top-.075,230.6+offset,width,.024,.084,level===5?.87:.63);
         }
-        for(const u of [-4.83,0,4.83])k.box(x+u,top+.244,230.6,.03,.57,.64,metal);
+        for(const s of [-1,0,1])k?.box(center+s*(width/2-.52),top+.244,230.6,.03,.57,.64,metal);
+      }
+      if(level===5)for(const x of [610.8,619.4,628]){
+        k?.box(x,y+4.05,234.16,8.44,.129,.34,metal);
+        strip(x,y+3.973,234.16,8.28,.027,.192,1.31);
       }
     }
   }
-  return {shop,counter,common,wallBays};
+  function lighting(p,put){
+    const emit=(x,y,z,dx,dz,power)=>put(x-p.x0,z-p.y0,y-p.floorY,5.6,power,null,null,false,dx,dz);
+    ceiling(p.level,null,emit);
+    if(p.level===1)newBayGarageLights((x,y,z,w,power)=>{
+      emit(x,y-.105,z,w,0,power).road=true;
+    });
+    if(p.level>=2&&p.level<=4){
+      const l=p.level-2,floor=p.floorY+(l?0:.038);
+      for(let i=0;i<6;i++){
+        const {x,z,s,market}=store(l,i);
+        shopTracks(shopHeight(l),(u,h,v,length)=>
+          emit(x+s*v,floor+h-(market?.105:.065),z-s*u,length,0,.92));
+        emit(x-s*5.19,floor+2.19,z,0,5.25,.62);
+      }
+    }
+    if(p.level===6)for(const j of [3,13])emit(ox,p.floorY+2.78,224.33+j*.15,10.61,0,.58);
+    for(const b of bays)if(b.level===p.level)emit(b.x,p.floorY+2.33,b.z-.603,4.72,0,.59);
+  }
+  return {shop,counter,ceiling,wallBays,lighting,racks,plant};
 })();

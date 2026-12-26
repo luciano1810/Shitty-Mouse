@@ -21,7 +21,7 @@
      tile     3.6k 高频点击 + 2.3k 短音 + 36/78ms 两下短混响 + 微量托底
      carpet   200Hz 低通闷噪，无低频正弦，几乎无声
      grass    3.1k / 1.5k 带通沙沙，无低频层
-     asphalt  3.1k 硬起音 + 4.9k 细砂，无低频层
+     asphalt  短促落地 + 3.1k 硬起音 + 4.9k 细砂
      water    900Hz 带通水花 + 2.3k 水沫 + 720→250Hz 下滑
 
    EQ 取向（主线已有 -7dB@130Hz / +2.6dB@3.2kHz）：
@@ -35,7 +35,6 @@ const {clamp:cl,lerp}=CityMath;
 const rndSign = () => (Math.random() * 2 - 1);
 
 const SURFACES = ['wood', 'tile', 'carpet', 'grass', 'asphalt', 'water'];
-const FADE = 0.35;                    // 室内外交叉淡化
 
 const LVL = {
   ambOut: 0.012, ambIn: 0.008,
@@ -156,11 +155,11 @@ function stepSynth(surface, t, out, rate){
   if (surface === 'wood'){
     oscHit(out, t, 200, 105, 0.085, 'sine', 0.085 * g, r);
     oscHit(out, t, 430, 300, 0.045, 'triangle', 0.048 * g, r);
-    nzHit(nbuf, out, t, 0.055, 'bandpass', 2500, 1.1, 0.260 * g, r);
-    nzHit(nbuf, out, t, 0.025, 'highpass', 6200, 0.8, 0.030 * g, r);
+    nzHit(nbuf, out, t, 0.055, 'bandpass', 2500, 1.1, 0.162 * g, r);
+    nzHit(nbuf, out, t, 0.025, 'highpass', 6200, 0.8, 0.019 * g, r);
   } else if (surface === 'tile'){
-    nzHit(nbuf, out, t, 0.026, 'highpass', 3600, 0.7, 0.090 * g, r);
-    oscHit(out, t, 2300, 1900, 0.022, 'sine', 0.034 * g, r);
+    nzHit(nbuf, out, t, 0.026, 'highpass', 3600, 0.7, 0.068 * g, r);
+    oscHit(out, t, 2300, 1900, 0.022, 'sine', 0.023 * g, r);
     /* 短混响：两下逐渐变弱的反射 */
     nzHit(nbuf, out, t, 0.030, 'bandpass', 2700, 1.4, 0.027 * g, r, 0.036);
     nzHit(nbuf, out, t, 0.040, 'bandpass', 2300, 1.4, 0.015 * g, r, 0.078);
@@ -171,7 +170,8 @@ function stepSynth(surface, t, out, rate){
     nzHit(nbuf, out, t, 0.055, 'bandpass', 3100, 0.7, 0.052 * g, r);
     nzHit(nbuf, out, t, 0.075, 'bandpass', 1500, 0.6, 0.030 * g, r, 0.012);
   } else if (surface === 'asphalt'){
-    nzHit(nbuf, out, t, 0.018, 'highpass', 3100, 0.6, 0.060 * g, r);
+    oscHit(out, t, 235, 126, 0.056, 'sine', 0.037 * g, r);
+    nzHit(nbuf, out, t, 0.022, 'highpass', 3100, 0.6, 0.049 * g, r);
     nzHit(nbuf, out, t, 0.075, 'bandpass', 4900, 0.9, 0.018 * g, r, 0.006);
   } else { /* water */
     nzHit(nbuf, out, t, 0.160, 'bandpass', 900, 0.9, 0.090 * g, r);
@@ -281,8 +281,6 @@ function init(a){
   W.cars.pool.length = 0;
   for (let i = 0; i < 6; i++) W.cars.pool.push(buildCarVoice(a, amb, i));
 
-  indoorMix(W.indoor,.05);
-  setFade(W.rain.gain.gain,.0001,.05);
   updateWeather(.016);
 }
 
@@ -528,30 +526,18 @@ function buildCarVoice(a, amb, i){
 /* =========================================================
    5. 参数平滑
    ========================================================= */
-function setFade(param, target, dur){
-  if (!param || !W.a) return;
-  try{
-    const t = W.a.currentTime;
-    param.cancelScheduledValues(t);
-    param.setValueAtTime(Math.max(0.0001, param.value), t);
-    param.linearRampToValueAtTime(Math.max(0.0001, target), t + (dur || FADE));
-  }catch(e){}
-}
 function glide(param, target, tc){
   if (!param || !W.a) return;
   try{ param.setTargetAtTime(target, W.a.currentTime, tc || 0.12); }catch(e){}
 }
 
-/* 室内外对拉：底噪两路 + 嘈杂嘶声两路，一起 0.35s 交叉 */
-function indoorMix(v, dur){
-  const out = v ? 0.0001 : LVL.ambOut;
-  const inn = v ? LVL.ambIn : 0.0001;
-  const hOut = v ? 0.0001 : LVL.hissOut;
-  const hInn = v ? LVL.hissIn : 0.0001;
-  setFade(W.base.gOut.gain, out, dur);
-  setFade(W.base.gIn.gain, inn, dur);
-  setFade(W.base.hgOut.gain, hOut, dur);
-  setFade(W.base.hgIn.gain, hInn, dur);
+/* 每次按场景时间趋近目标，快速出入时从当前电平继续。 */
+function indoorMix(indoor){
+  W.indoor=indoor?1:0;
+  glide(W.base.gOut.gain, indoor ? .0001 : LVL.ambOut, .14);
+  glide(W.base.gIn.gain, indoor ? LVL.ambIn : .0001, .14);
+  glide(W.base.hgOut.gain, indoor ? .0001 : LVL.hissOut, .14);
+  glide(W.base.hgIn.gain, indoor ? LVL.hissIn : .0001, .14);
 }
 
 /* =========================================================
@@ -621,22 +607,6 @@ function onSiren(d){
     if (lv >= 3) W.siren.boostT = Math.max(W.siren.boostT || 0, 12);
   }catch(e){}
 }
-function onNight(d){
-  try{
-    W.night.level = (d && isFinite(+d.v)) ? cl(+d.v, 0, 1) : 0;
-  }catch(e){}
-}
-function onIndoor(d){
-  try{
-    if (!d) return;
-    const v = d.indoor ? 1 : 0;
-    if (v !== W.indoor){
-      W.indoor = v;
-      indoorMix(v, FADE);
-    }
-  }catch(e){}
-}
-
 /* =========================================================
    7. 夜间：虫鸣 / 远处狗叫（每 4~9s 一次，极低音量）
    ========================================================= */
@@ -893,10 +863,7 @@ function updateWeather(dt){
    11. 环境底噪 + 雨
    ========================================================= */
 function updateAmbient(indoor, dt){
-  if((indoor?1:0)!==W.indoor){
-    W.indoor=indoor?1:0;
-    indoorMix(W.indoor,FADE);
-  }
+  indoorMix(indoor);
   /* 增益在 updateWeather 里按小雨/暴雨两层分配；这里只做室内滤波 */
   glide(W.rain.hp.frequency, indoor ? 520 : 1200, 0.3);
   glide(W.rain.lp.frequency, indoor ? 2100 : 7800, 0.3);
@@ -928,6 +895,7 @@ function update(dt){
   updateWeather(dt);
   updateCars();
   updateCrowd(indoor);
+  W.night.level=AU.scene.night()?(indoor?.25:1):0;
   nightTick(dt);
 }
 
@@ -1006,8 +974,6 @@ AU.bank({
 });
 
 AU.on('footstep',onFootstep);
-AU.on('night',onNight);
-AU.on('indoor',onIndoor);
 AU.on('thunder',onThunder);
 AU.on('siren',onSiren);
 })();

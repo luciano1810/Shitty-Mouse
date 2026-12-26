@@ -194,11 +194,12 @@ function roadMaterials(){
       map: null, side: THREE.FrontSide, transparent: false
     }),
     glow: new THREE.MeshBasicMaterial({
-      color: 0xffb45e, transparent: true, opacity: 0.92,
+      vertexColors: true, transparent: true, opacity: 0.92,
       blending: THREE.AdditiveBlending, depthWrite: false
     })
   };
   SURFACE3.group(mats,{asphalt:'asphalt',deck:'asphalt',walk:'stone',curb:'stone',
     mark:'stone',paint:'metal',base:'plaster',leaf:'foliage'});
+  mats.asphalt.tideSurface.gutter=true;
   return {mats};
 }

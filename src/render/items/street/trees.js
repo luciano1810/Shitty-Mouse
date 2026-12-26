@@ -1,14 +1,18 @@
-function streetTreeCrown(bc,C){
+function streetTreeCrown(bc,C,level=0){
+  const leaf=i=>level===0?leafyCrown(i%2):level===1?FORM3.crown(i%2):far;
+  const far=level===2?new THREE.IcosahedronGeometry(1,0):null;
   const cols = [C.greenD, C.green, C.greenL, C.leaf, C.green];
   for(let i=0;i<12;i++){
     const a=i*2.3999,ring=i<7;
     const dist=ring?.69+hash(i,8)*.19:.22+hash(i,6)*.32;
     const size=ring?.594+hash(i,7)*.16:.711;
-    bc.add(leafyCrown(i%2),cols[(i+2)%cols.length],'rough',
+    if(level===2&&i>=7)continue;
+    bc.add(leaf(i),cols[(i+2)%cols.length],'rough',
       Math.cos(a)*dist,(ring?3.29:3.96)+hash(i,11)*.41,Math.sin(a)*dist,
       i*.21,a,0,size*1.13,size*.972,size);
   }
-  bc.add(leafyCrown(1),0x517543,'rough',-.04,4.353,0,0,.43,0,.758,.689,.65);
+  if(level===2)bc.add(far,0x517543,'rough',-.04,4.09,0,0,.43,0,1.22,.92,1.18);
+  else bc.add(leaf(1),0x517543,'rough',-.04,4.353,0,0,.43,0,.758,.689,.65);
 }
 
 function streetTrees(kit,emitBits){
@@ -78,12 +82,16 @@ function streetTrees(kit,emitBits){
     if (!trees.length) return null;
 
     const timber=KerbModels.model('planeTree');
-    const bc=new Bake();
-    bc.solid=true;
-    bc.origin(0,0,0);
-    streetTreeCrown(bc,C);
-    const gc = bc.finish('treecanopy');
-    const canopyGeo = firstGeo(gc);
+    const canopies=[0,1,2].map(level=>{
+      const bc=new Bake();
+      bc.solid=true;
+      bc.origin(0,0,0);
+      streetTreeCrown(bc,C,level);
+      return firstGeo(bc.finish('treecanopy'));
+    });
+    const canopyGeo=canopies[0];
+    canopyGeo.computeBoundingSphere();
+    canopyGeo.lods=canopies.map((geometry,i)=>({pixels:[113,38,0][i],geometry}));
     const trunk=new THREE.InstancedMesh(timber.geometry,timber.material,trees.length);
     trunk.name = 'p3:treeTrunk';
     trunk.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -106,12 +114,14 @@ function streetTrees(kit,emitBits){
       const T = {
         o: o, i: i, x: (Number(o.x) || 0) + sw / 2, z: (Number(o.y) || 0) + sh / 2,
         s: 0.86 + hash((o.x | 0) + 3, (o.y | 0) + 9) * 0.30,
+        span:.91+.178*hash(o.x+7,o.y+21),depth:.91+.148*hash(o.x+13,o.y+3),
         yaw: hash((o.x | 0) + 7, (o.y | 0) + 1) * PI * 2,
         amp: 0, t: 0, phase: hash(i, 5) * PI * 2
       };
       TREE.list.push(T);
       trunk.setMatrixAt(i, zero); canopy.setMatrixAt(i, zero);
-      _c.setRGB(0.92 + hash(i, 2) * 0.16, 0.92 + hash(i, 4) * 0.16, 0.92 + hash(i, 6) * 0.14);
+      const warm=hash(o.x+37,o.y+17);
+      _c.setRGB(.787+warm*.52,.87+hash(i,4)*.218,1.153-warm*.425);
       canopy.setColorAt(i, _c);
     }
     trunk.instanceMatrix.needsUpdate = true;
@@ -184,7 +194,8 @@ function streetTrees(kit,emitBits){
       } else {
         _p.set(T.x, 0, T.z);
         _q.setFromEuler(_e.set(shake * 0.92, T.yaw + shake * 0.30, shake * 0.70));
-        _s.set(T.s * (1 + Math.abs(shake) * 0.10), T.s, T.s * (1 + Math.abs(shake) * 0.10));
+        const r=T.s*(1+Math.abs(shake)*.1);
+        _s.set(r*T.span,T.s,r*T.depth);
         _m4.compose(_p, _q, _s);
         TREE.canopy.setMatrixAt(i, _m4);
       }

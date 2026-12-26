@@ -35,13 +35,13 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
   };
 
   const CAR_TYPE_WEIGHTS = {
-    downtown: [['sedan', 0.32], ['taxi', 0.28], ['z4', 0.08], ['van', 0.12], ['bus', 0.06], ['truck', 0.07], ['pickup', 0.04], ['container', 0.03]],
-    commercial: [['sedan', 0.18], ['taxi', 0.10], ['z4', 0.05], ['van', 0.29], ['truck', 0.22], ['bus', 0.08], ['pickup', 0.06], ['container', 0.02]],
-    residential: [['sedan', 0.35], ['taxi', 0.04], ['z4', 0.03], ['van', 0.24], ['truck', 0.08], ['bus', 0.10], ['pickup', 0.14], ['container', 0.02]],
-    industrial: [['sedan', 0.08], ['taxi', 0.02], ['van', 0.18], ['truck', 0.28], ['bus', 0.04], ['pickup', 0.10], ['container', 0.30]],
-    waterfront: [['sedan', 0.07], ['taxi', 0.03], ['z4', 0.07], ['van', 0.22], ['truck', 0.16], ['bus', 0.04], ['pickup', 0.31], ['container', 0.10]],
-    civic: [['sedan', 0.27], ['taxi', 0.12], ['z4', 0.04], ['van', 0.17], ['truck', 0.06], ['bus', 0.24], ['pickup', 0.06], ['container', 0.04]],
-    oldtown: [['sedan', 0.38], ['taxi', 0.08], ['z4', 0.02], ['van', 0.24], ['truck', 0.08], ['bus', 0.08], ['pickup', 0.10], ['container', 0.02]]
+    downtown: [['sedan', 0.32], ['taxi', 0.28], ['z4', 0.08], ['van', 0.12], ['truck', 0.07], ['pickup', 0.04], ['container', 0.03]],
+    commercial: [['sedan', 0.18], ['taxi', 0.10], ['z4', 0.05], ['van', 0.29], ['truck', 0.22], ['pickup', 0.06], ['container', 0.02]],
+    residential: [['sedan', 0.35], ['taxi', 0.04], ['z4', 0.03], ['van', 0.24], ['truck', 0.08], ['pickup', 0.14], ['container', 0.02]],
+    industrial: [['sedan', 0.08], ['taxi', 0.02], ['van', 0.18], ['truck', 0.28], ['pickup', 0.10], ['container', 0.30]],
+    waterfront: [['sedan', 0.07], ['taxi', 0.03], ['z4', 0.07], ['van', 0.22], ['truck', 0.16], ['pickup', 0.31], ['container', 0.10]],
+    civic: [['sedan', 0.27], ['taxi', 0.12], ['z4', 0.04], ['van', 0.17], ['truck', 0.06], ['pickup', 0.06], ['container', 0.04]],
+    oldtown: [['sedan', 0.38], ['taxi', 0.08], ['z4', 0.02], ['van', 0.24], ['truck', 0.08], ['pickup', 0.10], ['container', 0.02]]
   };
 
   const Z4_COLORS = [0xf0f2f4, 0xd44f1a, 0x1e4c8a, 0xb52424, 0x22262e, 0xb2b8be];
@@ -86,21 +86,20 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
       if (pick < 0.28) return 'van';
       if (pick < 0.48) return 'truck';
     } else if (dk === 'civic'){
-      if (pick < 0.20) return 'bus';
       if (pick < 0.42) return 'sedan';
     }
     const table = CAR_TYPE_WEIGHTS[dk] || CAR_TYPE_WEIGHTS.downtown;
-    const w = { sedan: 0, taxi: 0, van: 0, truck: 0, bus: 0, pickup: 0, container: 0 };
+    const w = { sedan: 0, taxi: 0, van: 0, truck: 0, pickup: 0, container: 0 };
     for (let i = 0; i < table.length; i++) w[table[i][0]] = table[i][1];
 
-    /* 道路等级决定车型：高架多箱货/卡车，支路多皮卡/面包，主干多公交/出租 */
+    /* 道路等级决定车型：高架多箱货/卡车，支路多皮卡/面包，主干多出租 */
     if (cls === 'highway' || cls === 'expressway'){
       w.container += 0.15; w.truck += 0.08; w.van += 0.04;
-      w.taxi *= 0.18; w.bus *= 0.22; w.sedan *= 0.55; w.pickup *= 0.4;
+      w.taxi *= 0.18; w.sedan *= 0.55; w.pickup *= 0.4;
     } else if (cls === 'arterial'){
-      w.bus += 0.06; w.taxi += 0.04; w.container *= 1.1;
+      w.taxi += 0.04; w.container *= 1.1;
     } else if (cls === 'local'){
-      w.pickup += 0.07; w.van += 0.05; w.truck *= 0.55; w.container *= 0.35; w.bus *= 0.7;
+      w.pickup += 0.07; w.van += 0.05; w.truck *= 0.55; w.container *= 0.35;
     } else if (cls === 'street'){
       w.van += 0.03; w.container *= 0.75;
     }
@@ -108,9 +107,9 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
     if (dk === 'industrial'){ w.container += 0.10; w.truck += 0.06; w.sedan *= 0.6; }
     if (dk === 'waterfront'){ w.pickup += 0.10; w.truck *= 0.8; w.container *= 0.8; }
     if (dk === 'downtown'){ w.taxi += 0.08; w.container *= 0.3; w.pickup *= 0.3; }
-    if (dk === 'civic'){ w.bus += 0.10; w.container *= 0.4; }
+    if (dk === 'civic'){ w.container *= 0.4; }
     if (dk === 'commercial'){ w.van += 0.05; w.truck += 0.03; }
-    if (dk === 'residential'){ w.sedan += 0.06; w.bus += 0.03; w.container *= 0.25; }
+    if (dk === 'residential'){ w.sedan += 0.06; w.container *= 0.25; }
 
     for (const k in w) if (w[k] < 0) w[k] = 0;
     let sum = 0;
@@ -133,9 +132,7 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
     if (type === 'waterTruck') return 0x2f8cc4;
     if (type === 'taxi') return 0xd8a83a;
     if (type === 'container') return CONTAINER_COLORS[(S.rng() * CONTAINER_COLORS.length) | 0];
-    if (type === 'bus'){
-      return ({ downtown: 0x2a6a8a, commercial: 0xd07a2a, residential: 0x4a7a5a, industrial: 0x6a6a62, waterfront: 0x2a7a8a, civic: 0x3a6aa8, oldtown: 0x7a5a3a }[normDistrict(dkind)] || 0x3a6aa8);
-    }
+    if (type === 'bus') return 0xffffff;
     if (type === 'pickup'){
       return ({ waterfront: 0xd8d8d0, industrial: 0x8a6a3a, residential: 0x6a7a8a, commercial: 0xc8c0b0 }[normDistrict(dkind)] || 0xd8d8d0);
     }
@@ -150,7 +147,7 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
     const clr=maxClearance!=null?Math.min(laneClearance(edge),maxClearance):laneClearance(edge);
     const wide=car.highway||clr>=1.74;
     const special=car.type==='bus'||car.type==='container'||car.type==='fuelTruck'||car.type==='concreteMixer'||car.type==='waterTruck'||car.type==='ambulance'||car.type==='fireTruck';
-    const nominal=special?(wide?1.457:1.205):car.highway?1.34:wide?1.19:1;
+    const nominal=special?(wide?RoadFleet.heavyScale:1.205):car.highway?1.34:wide?1.19:1;
     const maxWidth=car.highway?1.84:(clr-.065)/1.062;
     car.scale=Math.min(variation*nominal,maxWidth/g.wid);
     car.length3=g.len*car.scale;
@@ -161,6 +158,9 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
     // A car park is a destination. Keep moving traffic out of the lift crossing.
     if(edge.roadId==='bay-park')return false;
     const p = lanePos(edge, dir, s, _pD);
+    for(const body of G.cars){
+      if(body.lane&&dist2(body.lane.x,body.lane.z,p.x,p.z)<5.2*5.2)return false;
+    }
     const airport = edge.a.airportSignal || edge.b.airportSignal;
     if (airport){
       const lane = laneOf(edge, dir);
@@ -313,7 +313,7 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
     for (let i = 0; i < extra - given; i++) remainders[i % remainders.length].z.target++;
     S.targetStreet = S.zones.reduce((n, z) => n + z.target, 0);
   }
-  function placeStreetCar(car, edge, dir, s, p, line, dispType=null, maxClearance=null){
+  function position(car,edge,dir,s,p){
     releaseNode(car);
     car.active = true;
     car.effect = null;
@@ -337,6 +337,9 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
     car._paveZ = NaN;
     car._paveY = NaN;
     car._paveSlope = NaN;
+  }
+  function placeStreetCar(car, edge, dir, s, p, line, dispType=null, maxClearance=null){
+    position(car,edge,dir,s,p);
     car.dkind = edge.dkind;
     car.cls = edge.cls || 'street';
     car.lineId = edge.roadId;
@@ -344,6 +347,7 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
     car.type = dispType || pickCarType(edge.dkind, edge.cls);
     car.colorHex = pickCarColor(edge.dkind, car.type);
     sizeTraffic(car, edge, dispType ? 1 : .962 + S.rng() * .076, maxClearance);
+    if(!dispType&&!RoadFlow.canContinue(edge,dir,car)){car.active=false;return false;}
     // 固定的生成间距不足以覆盖长车，车型确定后再核对实际轮廓。
     for(const o of S.cars){
       if(o===car || !o.active || Math.abs(o.y-car.y)>1.75 || dist2(o.x,o.z,car.x,car.z)>14*14)continue;
@@ -358,7 +362,6 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
     if (car.type === 'truck' || car.type === 'fuelTruck' || car.type === 'concreteMixer' || car.type === 'waterTruck') car.cruise *= 0.80;
     if (car.type === 'fireTruck') car.cruise *= 0.86;
     if (car.type === 'container') car.cruise *= 0.76;
-    if (car.type === 'bus') car.cruise *= 0.68;
     if (car.type === 'pickup') car.cruise *= 0.94;
     if (car.type === 'taxi') car.cruise *= 1.08;
     car.wait = 0;
@@ -366,9 +369,6 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
     car.outOfSight = 0;
     car.speed = Math.max(1.8, car.cruise * (.45 + S.rng() * .42));
     car.deckY = null;
-    car.busHold = 0;
-    car.busCooldown = 0;
-    car.busStop = null;
     car.ambJob = null;
     car.fireJob = null;
     car.fireLeave = null;
@@ -561,7 +561,7 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
     for (let i = 0; i < STREET_CARS; i++){
       const car = S.cars[i];
       if (!car || car.highway) continue;
-      if (!car.active){ inactive.push(car); continue; }
+      if (!car.active){ if(!car.bus)inactive.push(car); continue; }
       if (car.effect?.crashed) continue;
       activeTotal++;
       const e = car.edge;
@@ -642,7 +642,7 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
         let farCar = null, farD2 = -1;
         for (let i = 0; i < STREET_CARS; i++){
           const car = S.cars[i];
-          if (!car.active || car.highway || car.effect || car.ambJob || car.fireJob) continue;
+          if (!car.active || car.highway || car.bus || car.effect || car.ambJob || car.fireJob) continue;
           const d2 = dist2(car.x, car.z, player.x, player.z);
           if (d2 <= farD2 || d2 < TRAFFIC_MIN_SPAWN_DIST * TRAFFIC_MIN_SPAWN_DIST) continue;
           if (!S.viewValid ? d2 < (TRAFFIC_MIN_SPAWN_DIST + 42) ** 2 : inView(car.x, car.z, TRAFFIC_SPAWN_VIEW_PAD, car.y + 1)) continue;
@@ -676,6 +676,7 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
     }
     S.planReady = false; S.planT = 0; S.planRush = null; S.planPhase = null;
     S.hwQuota = allocateHighwayQuota();
+    S.buses.start();
     planTraffic(0.016, player, true);
   }
 
@@ -712,13 +713,13 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
     sizeTraffic(car, null, .973 + S.rng() * .072);
     // 高速路车速显著高于地面：轿车/出租 40–47 格/秒，皮卡/面包 34–41，卡车/箱货/公交 27–35。
     const base = car.type === 'container' ? 29.0 : (car.type === 'truck' || car.type === 'fuelTruck' || car.type === 'concreteMixer' || car.type === 'waterTruck') ? 31.0 :
-      car.type === 'bus' ? 30.0 : car.type === 'van' ? 36.0 : car.type === 'pickup' ? 38.0 : 43.0;
+      car.type === 'van' ? 36.0 : car.type === 'pickup' ? 38.0 : 43.0;
     car.cruise = base * (0.93 + S.rng() * 0.16);
     car.speed = car.cruise * (0.85 + S.rng() * 0.14);
     if (loop.gates && p.y < 2.7) car.speed = 6.5;
     car.gap = 999;
     car.grace = .8; car.outOfSight = 0;
-    car.busHold = 0; car.busCooldown = 0; car.busStop = null;
+    car.curbHold = 0;
     car.curbPassed = false;
     car.stuckT = 0;
     recordCar(p.x,p.z,S.playerRef||p,car.y);
@@ -732,8 +733,7 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
     S.cars.push({
       id: i, active: false, highway: false, type: 'sedan', colorHex: 0xffffff,
       x: 0, z: 0, y: STREET_Y, yaw: 0, speed: 0, cruise: 8, scale: 1, gap: 999,
-      lineId: null, zone: null, stuckT: 0,
-      busHold: 0, busCooldown: 0, busStop: null
+      lineId: null, zone: null, stuckT: 0
     });
   }
   for (let i = 0; i < HIGHWAY_CARS; i++){
@@ -744,5 +744,5 @@ function trafficPopulation(S,{lanes,hour,riding,inView,districtKindAt,releaseNod
     });
   }
 
-  return {buildLineBuckets, initTraffic, planTraffic, polySpawnClear, placeStreetCar};
+  return {buildLineBuckets, initTraffic, planTraffic, polySpawnClear, position, placeStreetCar};
 }

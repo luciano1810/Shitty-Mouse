@@ -7,7 +7,55 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
     frame=0x668996,blue=0x306885,teal=0x168d8b,glass=0x77bbd2,amber=0xf1bb4d,warm=0xffe3ad;
   const id=TIDE_SITE.terminal.id;
   let root,envelope,outer,planes,curb,shades;
-  const leaves=[],facilityOwners=new Map();
+  const leaves=[],facilityOwners=new Map(),bridgeEnds=new Map();
+  // Only the fixed collar and the fractured foot remain after the
+  // retractable sleeve has been lost. They do not support the player.
+  function damagedBridge(g){
+    const root=branch(planes,g.id+' / 廊桥断座'),k=new Kit(root,0);
+    const metal=0x435d65,edge=0x97734d,core=0x233239,coat=0xabb9ba;
+    const z=TIDE_T1.hall;
+    k.at(g.x,TIDE_SITE.terminal.storey,z,0,()=>{
+      k.box(0,-.113,.16,2.88,.176,.34,metal,'metal');
+      k.box(0,2.705,.118,2.86,.194,.256,coat,'metal');
+      for(const s of [-1,1]){
+        k.box(s*1.315,1.31,.123,.128,2.658,.232,metal,'metal');
+        k.box(s*1.315,.453,.295,.097,.183,.38,core,'rubber');
+        for(const h of [0,2.55]){
+          const a=[s*1.294,h,.22],b=[s*1.268,h-.055,.454];
+          k.beam(a,b,.067,edge,'metal',true);
+          k.beam(b,[s*1.187,h-.221,.56+s*.106],.056,metal,'metal',true);
+        }
+        for(const i of [0,1]){
+          const a=[s*(.65+i*.164),2.734,.157],b=[a[0]-.043,2.62,.423+i*.054];
+          k.beam(a,b,.022,core,'rubber');
+          k.beam(b,[b[0]+s*.132,2.27+i*.13,.446],.021,core,'rubber');
+        }
+      }
+      for(let i=0;i<9;i++){
+        const a=i*.29-1.3,h=.093+Math.cos(i*2)*.06;
+        k.panel([[a,.005,.166],[a+.293,.005,.166],[a+.23,-h*.79,.425],[a+.041,-h,.32+h*1.31]],
+          [0,1,0],.035,i%3===1?metal:coat,'metal');
+      }
+    });
+    // Squashed sheet metal stays below the original bearing. The broken
+    // post has no ownership or collision record of its own.
+    k.at(g.x,.036,TIDE_T1.pier.z,0,()=>{
+      k.box(0,.042,0,.804,.086,.84,core,'metal');
+      k.cyl(0,.118,0,.291,.126,coat,'metal');
+      k.cyl(.012,.229,-.015,.194,.14,core,'metal');
+      for(let i=0;i<9;i++){
+        const a=i*2*PI/9,b=a+.694,h=.173+Math.cos(i*2.7)*.085;
+        const x=Math.cos(a),v=Math.sin(a);
+        k.panel([[.193*x,.173,.193*v],[.193*Math.cos(b),.173,.193*Math.sin(b)],
+          [.24*Math.cos(a+.41),.293+h,.24*Math.sin(a+.41)],[.222*x,.235+h,.222*v]],
+          [x,0,v],.024,i%3?metal:edge,'metal');
+      }
+      for(const s of [-1,1])for(const r of [-1,1])
+        k.cyl(.312*s,.103,.314*r,.038,.042,edge,'metal');
+    });
+    k.finish();
+    return root;
+  }
   function curtain(k){
     // Four-metre structural rhythm with intermediate aluminium transoms.
     function side(span,edge){
@@ -29,7 +77,7 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
           if(cut)glazed();
           else structure.pane(k,level,edge,x,w,glazed);
           if(!(a%2)&&!breaks.some(r=>a>r[0]+.01&&a<r[1]-.01))
-            k.box(a,base+h/2,0,a%4===0?.125:.069,h,.185,ink,'metal');
+            k.section('mullion','y',a,base+h/2,0,a%4===0?.125:.069,h,.185,ink,'metal');
         }
         k.box(span/2,base+2.796,0,span,.121,.174,ink,'metal');
         k.box(span/2,base+h-.14,0,span,.29,.219,ash,'metal');
@@ -64,7 +112,7 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
       }
     }
     for(const z of [-4.064,46.064]){
-      k.box(32,y(z)-.167,z,72.054,.556,.154,teal,'metal');
+      k.section('beam','x',32,y(z)-.167,z,72.054,.556,.154,teal,'metal');
       k.box(32,y(z)-.357,z,72.055,.06,.169,warm,'emit');
     }
     for(let i=0;i<6;i++){
@@ -175,8 +223,8 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
       },true);
     }
     k.box(25.5,4.221,-5.202,15.28,.135,10.405,glass,'glass');
-    for(let i=0;i<=9;i++)k.box(18+i*1.6667,4.113,-5.2,.088,.182,10.418,frame,'metal');
-    k.box(25.5,4.142,-10.346,15.233,.249,.172,ash,'metal');
+    for(let i=0;i<=9;i++)k.section('beam','z',18+i*1.6667,4.113,-5.2,.088,.182,10.418,frame,'metal');
+    k.section('sill','x',25.5,4.142,-10.346,15.233,.249,.172,ash,'metal');
     signBoard(k,'T1  侧门   ·   西北服务区','SERVICE COURT    /    SIDE ENTRANCE',25.5,3.391,-9.214,6.452,1.04);
     signBoard(k,'←  寄存     机场巴士  →','LEFT LUGGAGE    /    AIRPORT BUS',25.5,3.391,-8.991,6.452,1.04,0);
     leaves[2]=[];
@@ -263,7 +311,7 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
     root=branch(parent,'白帆机场 · T1',t.origin[0],0,t.origin[1],TerminalFrame.theta);
     outer=branch(root,'航站楼');
     envelope=branch(outer,'玻璃幕墙及大跨屋面');
-    const k=new Kit(envelope,23);
+    const k=new Kit(envelope,23,true);
     curtain(k);k.finish();
     curb=branch(outer,'到达广场与双层路侧');
     const cover=new Kit(curb,18);forecourt(cover);cover.finish();
@@ -272,7 +320,7 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
     shades=[];
     for(const lv of [0,1]){
       const inner=branch(outer,'候机楼透景 '+lv,0,lv*b.floorHeight,0);
-      const k=new Kit(inner,24);
+      const k=new Kit(inner,24,true);
       k.box(34,-.143,21,68,.26,42,0x9ba8a8);
       // The view through the glass still includes the other storey.
       // End its pillars inside its own ceiling, clear of the slab above.
@@ -290,14 +338,23 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
       // Keep the bridge on a separate pivot fixed to its terminal end.
       const parked=branch(planes,g.flight+' / 靠桥'),sleeve=branch(planes,g.id+' / 廊桥');
       const jets=new Kit(parked,18),bridge=new Kit(sleeve,18);
+      // Engines and gear lie entirely below the wing. Only the docked
+      // aircraft combines them. Its flying and wrecked versions retain
+      // their separate pivots. No additional batch per engine.
+      const belly=new Kit(branch(parked,'靠桥发动机与起落架'),0);
       const {jet,link}=structure.aircraft(g,parked,sleeve);
+      bridgeEnds.set(g,{link,trim:null,belly:belly.root});
       jets.object(jet,()=>{
-        jets.at(g.axis,TIDE_JET.floor,69,0,()=>TIDE_JET.airframe(jets,g.id==='01'?teal:blue,true));
+        jets.at(g.axis,TIDE_JET.floor,69,0,()=>{
+          belly.matrix.copy(jets.matrix);
+          const parts={gear:belly,pods:{[-1]:belly,1:belly}};
+          belly.object(jet,()=>TIDE_JET.airframe(jets,g.id==='01'?teal:blue,true,false,parts));
+        });
         jets.ellipse(g.axis,.031,69,5.8,.002,31.5,0x182430,'shadow');
         jets.ellipse(g.axis,.0315,71.44,27.4,.002,5.14,0x182430,'shadow');
       });
       bridge.object(link,()=>bridge.at(0,b.floorHeight,0,0,()=>TIDE_JET.bridge(bridge,g)));
-      jets.finish();indexBridge(g,bridge,b.floorHeight);
+      jets.finish();belly.finish();indexBridge(g,bridge,b.floorHeight);
     }
     buildPilot(parent);
     outer.updateMatrixWorld(true);
@@ -318,6 +375,14 @@ function terminalExterior({structure,indexBridge,buildPilot,opening,preview,onSt
     root.visible=near<329;
     if(!root.visible)return;
     outer.visible=!ruined(id);
+    const cam=Tide.editorPreview&&Tide.inspectionCamera||R3.camera;
+    const local=TerminalFrame.inside()&&!cam?.isOrthographicCamera&&cam?.position;
+    for(const [g,end] of bridgeEnds){
+      end.belly.visible=!(local&&TIDE_JET.belowSill(local,g)&&structure.available(g.id));
+      const lost=outer.visible&&end.link.broken;
+      if(lost&&!end.trim)end.trim=damagedBridge(g);
+      if(end.trim)end.trim.visible=lost;
+    }
     for(let lv=0;lv<2;lv++)for(let j=0;j<2;j++)
       leaves[lv][j].position.z=20.5+(2*j-1)*(.792+opening(lv)*1.545);
     for(let j=0;j<2;j++)leaves[2][j].position.x=26.5+(2*j-1)*(.433+opening(2)*.91);

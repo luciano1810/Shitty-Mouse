@@ -173,7 +173,7 @@ function tickWalk(n,dt,background,playerD,spreadNow){
   if(!background && n.seesRat && n.familiar && playerD<150 && npcAdoresHero() &&
      !(n.petCd>G.t) && Math.random()<dt*.6 && npcStartPet(n))return;
   if(!background && n.pet)npcPetDog(n,playerD,dt);
-  if(n.post?.office){npcAtPost(n,dt);return;}
+  if(n.post?.office&&!n.shiftExit){npcAtPost(n,dt);return;}
   DAILY3.assign(n);
   if(n.shiftExit){npcAtPost(n,dt,n.shiftExit);return;}
   if(!background && npcRecoverFood(n,dt))return;

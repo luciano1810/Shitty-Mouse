@@ -146,7 +146,8 @@
     const o=SITE3.state().vehicles.find(o=>o.type==='wheelLoader');
     if(!o)return;
     const b=o.chassis;
-    move(b.x1+.66,o.z0);
+    // 从驾驶室侧面操作。车头一侧有随动铲斗，不能用底盘前端当作可站位置。
+    move(o.x0,b.z1+.66);
     check(SITE3.operate(o),'operate the rotated loader',[b,o.z0]);
     const cause=Evidence.of(o);
     SITE3.visible({x:o.x0+250,z:o.z0});
@@ -285,7 +286,10 @@
       let visible=false;
       if(b.newBay){
         const {newBay}=CITYGAME.groups(),mall=newBay.userData.mall;
-        visible=newBay.visible&&mall.visible&&mall.children.some(m=>m.isMesh&&m.visible);
+        // 远处只保留外壳，近处由地上主体接管。商铺或地下停车场仍在也不能代替楼体。
+        if(newBay.visible)mall.traverseVisible(m=>{
+          if(m.isMesh&&(m.userData.farLOD||m.parent.name==='新湾城 · 地上主体')&&m.geometry.drawRange.count)visible=true;
+        });
         if(Math.abs(mall.matrix.elements[13])>.002)sample.moving++;
       }else if(part){
         sample.houses++;
@@ -293,6 +297,10 @@
         part.mesh.getMatrixAt(part.index,lotMatrix);
         visible=part.mesh.visible&&part.mesh.parent.visible&&Math.abs(lotMatrix.determinant())>.00001;
         if(Math.abs(lotMatrix.elements[13]-part.m[13])>.002)sample.moving++;
+      }else if(tower?.lod===2){
+        const {mesh}=tower.farBatch;
+        mesh.getMatrixAt(tower.bodySlot,lotMatrix);
+        visible=mesh.visible&&mesh.parent.visible&&Math.abs(lotMatrix.determinant())>.00001;
       }else if(tower){
         visible=tower.group.visible&&tower.chunk.visible&&tower.lod<=1;
         if(Math.abs(tower.group.matrix.elements[13])>.002)sample.moving++;

@@ -56,7 +56,7 @@ const Capture=(()=>{
     } else if (by === 'owner' && ref){
       G.ownerCatches++; ref.caughtCd = 2.4;
       ref.state = 'patrol'; ref.t = 0; ref.path = [];
-      G.noise=Math.min(CFG.noiseMax,G.noise+20);
+      recordSurfaceNoise(20,WorldManager.playerSurface());
       if(G.pursuit)G.pursuit.noiseUntil=G.t+1.15;
     }
 
@@ -131,6 +131,31 @@ const Capture=(()=>{
   }
 
   const patrolHold = new THREE.Vector3();
+  // 抓捕期间 AI 仍能转身巡逻。手部表演独立朝向抓获点，扭头、寻路和门扇开合
+  // 均不能把主角带到另一面房间。仅操作本帧的显示矩阵，不写回两方位置或寻路状态。
+  const turnSteps=[0,.314,-.314,.628,-.628,1.048,-1.048,1.571,-1.571,2.094,-2.094,Math.PI];
+  function handReach(s,root,x,z){
+    const {id,body}=HERO3.active;
+    if(!s.hand){
+      const min=id==='capybara'?.454:id==='hamster'?.295:.363;
+      const max=id==='capybara'?.595:id==='hamster'?.478:.537;
+      const dx=x-root.position.x,dz=z-root.position.z,d=Math.hypot(dx,dz);
+      s.hand={angle:d>.015?Math.atan2(dx,dz):root.rotation.y,reach:clamp(d,min,max)};
+    }
+    const {angle,reach}=s.hand;
+    const blocked=(a,b,r)=>CONTACT3.blocked(a*TILE,b*TILE,r*TILE,G.floor,1.29,s.ref);
+    // 门可能在抬手期间移动。缓存方位和臂长，支点始终取本帧受约束后的主角位置。
+    for(const turn of turnSteps){
+      const a=angle+turn,u=Math.sin(a),v=Math.cos(a);
+      if(blocked(x-u*reach,z-v*reach,.138)||blocked(x+u*body.hip,z+v*body.hip,body.rump)||
+        blocked(x-u*body.head,z-v*body.head,body.snout))continue;
+      s.hand.angle=a;break;
+    }
+    root.position.x=x-Math.sin(s.hand.angle)*reach;
+    root.position.z=z-Math.cos(s.hand.angle)*reach;
+    root.rotation.y=s.hand.angle;
+    return reach;
+  }
   function updateCatch(dt){
     const s = catchSeq;
     if (!s) return;
@@ -164,10 +189,13 @@ const Capture=(()=>{
       if(hm?.holdPoint){
         // 主角和追兵共用同一父组，手掌或前爪的局部抓取点只需乘追兵的根变换。
         const root=hm.group;
-        const grip=hm.holdPoint(patrolHold,HERO3.active.id).multiply(root.scale).applyQuaternion(root.quaternion).add(root.position);
-        px+=(grip.x-px)*env;
-        pz+=(grip.z-pz)*env;
-        lift=Math.max(0,grip.y-g.position.y)*env;
+        const reach=s.by==='owner'||s.by==='airportStaff'?handReach(s,root,px,pz):undefined;
+        const grip=hm.holdPoint(patrolHold,HERO3.active.id,reach,s.t).multiply(root.scale).applyQuaternion(root.quaternion).add(root.position);
+        // 住户先蹲到掌心贴上主角，再抬离地面，避免伸手时主角先悬空。
+        const contact=s.hand?clamp((s.t-.102)/.046,0,1):env;
+        px+=(grip.x-px)*contact;
+        pz+=(grip.z-pz)*contact;
+        lift=Math.max(0,grip.y-g.position.y)*contact;
         g.rotation.y=Math.atan2(root.position.x-grip.x,root.position.z-grip.z);
       } else if (hm && hm.group){
         // 猫和住户沿被捕那一刻的连线抓取，避免镜头推近时主角滑到背后。
@@ -193,6 +221,7 @@ const Capture=(()=>{
       C3.setTargetOffset((px - w3x(rat.x)) * env, (pz - w3z(rat.y)) * env);
       g.rotation.z = Math.sin(s.t * 27) * 0.14 * env;
       g.rotation.x = (s.by==='owner' || s.by==='police' ? .18 : s.by==='dog' ? 0 : .10) * env + Math.sin(s.t * 33) * .04 * env;
+      if(s.hand)ActorModels.player.fitTail?.(CONTACT3.fitTail);
     }
 
     /* 镜头：先推近看清是谁，挣脱或判死后退回去 */

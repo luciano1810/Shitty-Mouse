@@ -1,6 +1,6 @@
-function fixtureHinges(kit,CONTACT3,{fridgeSize,cabinetWidth,setBack}){
+function fixtureHinges(kit,CONTACT3,{fridgeSize,cabinetSize,setBack}){
   const {Bake, C, GEO, PI} = kit;
-  const ANIM = new WeakMap();
+  const ANIM = new WeakMap(),jointOf=new WeakMap();
 
   function hingePart(build){
     const b = new Bake();
@@ -17,6 +17,10 @@ function fixtureHinges(kit,CONTACT3,{fridgeSize,cabinetWidth,setBack}){
       g.position.set(cx + p.x, p.y, cz + p.z);
       g.userData.sign = p.sign === undefined ? 1 : p.sign;
       g.userData.owner = obj;
+      // Every material of an articulated part is baked around that pivot.
+      // Room instances reuse the geometry, never the template's animation.
+      const joint={kind,angle:g.userData.sign*angle,axis};
+      g.traverse(m=>{if(m.isMesh)jointOf.set(m.geometry,joint);});
       group.add(g);
       if(axis==='y' && kind==='door') CONTACT3.hinge(obj,g);
       gs.push(g);
@@ -61,32 +65,41 @@ function fixtureHinges(kit,CONTACT3,{fridgeSize,cabinetWidth,setBack}){
       const loH = H * 0.62 - 0.045;
       const upH = H - (H * 0.62 + 0.02) - 0.02;
       const xH = -w / 2 + 0.02;
+      const pull=FORM3.tube([[-.184,.026],[-.181,.048],[-.166,.063],[-.14,.067],
+        [.14,.067],[.166,.063],[.181,.048],[.184,.026]].map(([v,u])=>new THREE.Vector3(0,v,u)),.011,9);
       const door = (dh, top) => function(b){
         const dw = w - 0.03;
-        b.add(GEO.box, C.metalL, 'gloss', dw / 2, dh / 2, 0, 0, 0, 0, dw, dh, 0.055);
+        b.add(FORM3.bevel(dw,dh,.055,.019),C.metalL,'gloss',dw/2,dh/2,0);
+        b.add(FORM3.bevel(dw-.028,dh-.036,.013,.006),0xd4e2dc,'gloss',dw/2,dh/2,.025);
         /* 门内胆：白塑料面 + 一圈深色密封条，开门时才看得见 */
         b.add(GEO.box, C.white, 'rough', dw / 2, dh / 2, -0.032, 0, 0, 0, dw - 0.06, dh - 0.06, 0.012);
         for (const e of [-1, 1]){
           b.add(GEO.box, C.black, 'rough', dw / 2 + e * (dw / 2 - 0.022), dh / 2, -0.038, 0, 0, 0, 0.03, dh - 0.03, 0.015);
           b.add(GEO.box, C.black, 'rough', dw / 2, e < 0 ? 0.022 : dh - 0.022, -0.038, 0, 0, 0, dw - 0.03, 0.03, 0.015);
         }
-        /* 竖向把手靠自由端 */
-        b.add(GEO.box, C.metal, 'metal', dw-.09, dh * 0.55, 0.055, 0, 0, 0, 0.045, 0.34, 0.045);
-        b.add(GEO.box, C.metal, 'metal', dw-.09, dh * 0.55 - 0.19, 0.03, 0, 0, 0, 0.045, 0.05, 0.06);
-        b.add(GEO.box, C.metal, 'metal', dw-.09, dh * 0.55 + 0.19, 0.03, 0, 0, 0, 0.045, 0.05, 0.06);
-        /* 把手外侧面的一道暗光：可交互件只有一个识别点，不跟着全柜发光 */
-        b.add(GEO.box, C.hintWarm, 'emit', dw-.069, dh * 0.55, 0.056, 0, 0, 0, 0.004, 0.30, 0.030);
-        /* 门板内缩缝：把门从一整块钢板里读出来 */
-        b.add(GEO.box, C.seam, 'rough', dw / 2, dh - 0.045, 0.034, 0, 0, 0, dw - 0.07, 0.010, 0.006);
-        b.add(GEO.box, C.seam, 'rough', dw / 2, 0.045, 0.034, 0, 0, 0, dw - 0.07, 0.010, 0.006);
-        b.add(GEO.box, C.seam, 'rough', 0.030, dh / 2, 0.034, 0, 0, 0, 0.010, dh - 0.07, 0.006);
-        b.add(GEO.box, C.seam, 'rough', dw - 0.030, dh / 2, 0.034, 0, 0, 0, 0.010, dh - 0.07, 0.006);
-        if (top){
-          /* 冰箱贴 / 便签：跟着门一起转 */
-          b.add(GEO.box, C.red, 'rough', dw * 0.62, dh * 0.72, 0.032, 0, 0, 0, 0.07, 0.09, 0.012);
-          b.add(GEO.box, C.gold, 'rough', dw * 0.78, dh * 0.80, 0.032, 0, 0, 0, 0.07, 0.09, 0.012);
-        } else {
-          b.add(GEO.box, C.cream, 'rough', dw * 0.55, dh * 0.45, 0.032, 0, 0, 0, 0.16, 0.20, 0.008);
+        // 门皮、密封条、拉手和小物都随原双铰链运动，保留原铰链包围范围。
+        const rail=dh*.55;
+        b.add(pull,C.metalL,'metal',dw-.09,rail,0);
+        for(const s of [-1,1]){
+          b.add(GEO.box,0x657779,'metal',dw-.09,rail+.181*s,.036,0,0,0,.046,.034,.022);
+          b.add(GEO.box,0x9badab,'metal',.025,dh/2+s*(dh*.5-.052),-.026,0,0,0,.045,.083,.033);
+        }
+        b.add(GEO.box,C.hintWarm,'emit',dw-.081,rail,.072,0,0,0,.004,.259,.005);
+        if(top){
+          b.add(FORM3.bevel(.179,.105,.017,.007),0x365667,'gloss',dw*.215,dh*.745,.038);
+          for(let j=0;j<3;j++)b.add(GEO.box,j===1?C.cold:0x64918f,'emit',dw*.215+(j-1)*.044,
+            dh*.745,.047,0,0,0,.026,j===1?.036:.011,.003);
+          for(const [i,tint] of [0xb95546,C.gold].entries()){
+            const x=dw*(.544+i*.136),y=dh*(.629+i*.134);
+            b.add(FORM3.bevel(.068,.078,.013,.006),tint,'plastic',x,y,.037,0,0,.16-i*.25);
+            b.add(GEO.box,0xf2dda3,'matte',x,y,.044,0,0,.16-i*.25,.042,.013,.004);
+          }
+        }else{
+          const x=dw*.457,y=dh*.678;
+          b.add(GEO.box,0xebd9ad,'rough',x,y,.035,0,0,.068,.146,.197,.009);
+          for(let i=0;i<4;i++)b.add(GEO.box,0x927d66,'matte',x+(i-1.5)*.0019,y+.037-.023*i,.041,
+            0,0,.068,i===3?.052:.094,.005,.004);
+          b.add(GEO.cyl,0x458779,'gloss',x-.004,y+.082,.047,PI/2,0,0,.022,.014,.022);
         }
       };
       addHinges(group, o, 'door', 'y', -100 * PI / 180, [
@@ -97,7 +110,7 @@ function fixtureHinges(kit,CONTACT3,{fridgeSize,cabinetWidth,setBack}){
     }
 
     if (kind === 'cabinet' && sw >= sh){
-      const L=cabinetWidth(sw,'cabinet'), D=Math.min(sh-.12,.52), H = 1.86;
+      const {L,D,H}=cabinetSize(sw,sh,kind);
       const dh = 0.92 - 0.02;
       const dw = L / 2 - 0.03;
       const zf = D / 2 + 0.02;
@@ -125,7 +138,7 @@ function fixtureHinges(kit,CONTACT3,{fridgeSize,cabinetWidth,setBack}){
     }
 
     if (kind === 'wardrobe' && sw >= sh){
-      const L=cabinetWidth(sw,'wardrobe'), D=Math.min(sh-.12,.62);
+      const {L,D}=cabinetSize(sw,sh,kind);
       const dh = 1.95;
       const dw = L / 2 - 0.03;
       const zf = D / 2 + 0.03;
@@ -192,6 +205,7 @@ function fixtureHinges(kit,CONTACT3,{fridgeSize,cabinetWidth,setBack}){
         b.add(GEO.box,0x538779,'rough',0,.01,.078,0,0,0,.103,.06,.005);
       });
       g.userData.owner=o;
+      g.traverse(m=>{if(m.isMesh)jointOf.set(m.geometry,{kind:'drawer'});});
       g.rotation.y=along?0:PI/2;
       group.add(g);
       g.position.set(x+(along?t:.115),.94,z+(along?.115:t));
@@ -214,19 +228,45 @@ function fixtureHinges(kit,CONTACT3,{fridgeSize,cabinetWidth,setBack}){
       }
     });
   }
-  function bindDrawer(o){
-    const f=o.fragments.find(a=>a.geometry?.name==='berry');
-    if(!f)return;
-    // 按实例自身的上方、前方移动。旋转、翻面、受损倾斜后仍沿货架抽出。
-    drawer(o,[],(rise,out)=>{
-      const m=fragmentBuffer(f);
-      for(let i=0;i<3;i++)m[12+i]+=m[4+i]*rise+m[8+i]*out;
-      if(!f.held)f.attr.needsUpdate=true;
+  const mat=new THREE.Matrix4(),turn=new THREE.Matrix4();
+  function bindRoom(o){
+    const moving=o.fragments.filter(a=>jointOf.has(a.geometry));
+    if(!moving.length)return;
+    let k=0;
+    const kind=jointOf.get(moving[0].geometry).kind;
+    let empty=false;
+    ANIM.set(o,{kind,parts:[],state:()=>k,
+      take(){
+        if(kind!=='drawer'||empty)return;
+        empty=true;
+        for(const f of moving){
+          fragmentBuffer(f).fill(0);
+          f.orig?.fill(0);
+          if(!f.held)f.attr.needsUpdate=true;
+        }
+      },
+      set(v){
+        const next=clamp(v,0,1),delta=next-k;
+        if(!delta||o.broken||empty)return;
+        k=next;
+        for(const f of moving){
+          const joint=jointOf.get(f.geometry);
+          if(joint.kind==='drawer')turn.makeTranslation(0,.039*delta,.354*delta);
+          else if(joint.axis==='y')turn.makeRotationY(joint.angle*delta);
+          else turn.makeRotationX(joint.angle*delta);
+          // Apply in local space, even on the opposite wall or after a hit.
+          // Keep the pristine pose in sync for subsequent lean/deformation.
+          const dst=fragmentBuffer(f);
+          mat.fromArray(dst).multiply(turn).toArray(dst);
+          if(f.orig)mat.fromArray(f.orig).multiply(turn).toArray(f.orig);
+          if(!f.held)f.attr.needsUpdate=true;
+        }
+      }
     });
   }
   function hide(o){
     const anim=ANIM.get(o);
     if(anim)for(const g of anim.parts)g.visible=false;
   }
-  return {addHingedParts,bindDrawer,hide,anim:o=>ANIM.get(o)};
+  return {addHingedParts,bindRoom,hide,anim:o=>ANIM.get(o)};
 }

@@ -68,6 +68,13 @@ function worksScene(cityRef,roads,cityPart,worksite){
       }
       if (!box.isEmpty()) box.expandByScalar(3.5);
     }
+    if(ch.clusters){
+      for(const {pose} of ch.clusters){
+        const a=pose.elements,r=Math.hypot(a[0],a[2])*1.21,h=a[5]*1.19;
+        box.expandByPoint(new THREE.Vector3(a[12]-r,a[13]-h,a[14]-r));
+        box.expandByPoint(new THREE.Vector3(a[12]+r,a[13]+h,a[14]+r));
+      }
+    }
     parkInstances(ch,g,m.metal);
     // 破坏与修复已经绑定到几何属性，不再保留每个街区的构建数组。
     ch.painter = null;

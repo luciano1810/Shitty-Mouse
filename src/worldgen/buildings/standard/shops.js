@@ -1,8 +1,9 @@
 // 商铺及公共服务设备，包括活动点、街铺和放映厅。
 const ShopLayout = (() => {
   'use strict';
-  const {inRect}=RoomLayout;
-  const {furnishing}=RoomFurnishing;
+  const {inRect,entranceCell}=RoomLayout;
+  const {furnishing,bayRect,furnishFeatureRoom}=RoomFurnishing;
+  const clamp=(v,a,b)=>v<a?a:v>b?b:v;
   // 各类场所独立可用的设备，分布在不同区域。
   const floorKits={
     分区训练馆:'pulse sport bell air',校务厅:'bell chalk copy stamp',普通教室:'chalk bell books copy',美术教室:'paint clay chalk books',
@@ -262,9 +263,16 @@ const ShopLayout = (() => {
     const screen=p._place('cinemaScreen',mid-width,bottom,width*2,1,{access:[0,-1]});
     if(!screen)return false;
     for(let y=top;y<bottom;y++)for(const x of [mid-1,mid])p.lanes[y*p.w+x]=1;
-    for(let y=bottom-3;y>=top;y-=2){
+    // 音乐厅、望潮剧院给讲台和人物单独留出台口，剧情未开始时同样保留净空。
+    const stage=p.level===1&&p.buildingId==='bld-cape-strand-261';
+    // 短厅把台口贴近横廊边缘，银幕前留一整格过道，仍能容纳两排和台下观众。
+    const compact=stage&&bottom-top<10;
+    const first=bottom-(compact?2:3);
+    if(stage)p.stageCenter={x:p.x0+mid,z:p.y0+top+(compact?1.35:2)};
+    const last=top+(stage?(compact?4:5):0);
+    for(let y=first;y>=last;y-=2){
       for(const x of [mid-width-1,mid+1]){
-        p._place('cinemaBank',x,y,width,1,{access:[0,1],extra:{tier:(bottom-3-y)/2}});
+        p._place('cinemaBank',x,y,width,1,{access:[0,1],extra:{tier:(first-y)/2}});
       }
     }
     const foyer=furnishing(p,{...area,h:p._corridor.walkY-area.y},rng);
@@ -277,6 +285,99 @@ const ShopLayout = (() => {
     return true;
   }
 
-  return {quayKits, floorKit, fitActivities, fitShopFloor, shopDevice, fitHaijiao, fitAuditorium};
+  // 无双后场首层街铺：沿三面墙成排立面，中部按面积对称排货架、餐桌或试听岛。
+  function fitShopFloorGround(p,area,rng,singleBack){
+    const f=furnishing(p,area,rng),arrival=entranceCell(p);
+    const receive=clamp((arrival.gx-area.x)/Math.max(1,area.w-1),0,1);
+    const entry=clamp((arrival.gy-area.y)/Math.max(1,area.h-1),0,1);
+    const left=(p.seed>>7)&1,right=1-left;
+    const nearWall=entry>.5?1:0,farWall=1-nearWall;
+    const farFlip=!!farWall,farAcc=farWall?[0,-1]:[0,1];
+    const nearFlip=!!nearWall,nearAcc=nearWall?[0,-1]:[0,1];
+    if(singleBack)furnishFeatureRoom(p,singleBack,rng);
+    f.put(p.program==='restaurant'?'hoststand':'counter',receive,entry,2,1,nearAcc,nearFlip)||
+      f.put('counter',receive,nearWall,2,1,nearAcc,nearFlip);
+    if(p.kit!=='花店')f.wallDevice('deskBell',receive,nearWall,nearFlip);
+    const isCafe=['茶室','咖啡馆','面包房','冰室'].includes(p.kit);
+    if(p.program==='restaurant'||isCafe){
+      if(!singleBack||singleBack.kind!=='kitchen')f.kitchen(left,farWall);
+      f.put(p.kit==='面包房'?'stove':'sideboard',right,farWall,2,1,farAcc,farFlip);
+      f.put('cabinet',.5,farWall,2,1,farAcc,farFlip);
+      f.sideRun(0,.5,'sideboard',2);f.sideRun(1,.5,'shelf',2);
+      const cols=Math.max(2,Math.floor((area.w-1)/4)),rows=Math.max(2,Math.floor((area.h-2)/4));
+      const shared=['火锅店','早茶','茶室'].includes(p.kit);
+      for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+        const bay=furnishing(p,bayRect(area,i,j,cols,rows),rng);
+        if(isCafe&&i===cols-1&&j===0)bay.loungeIsland(.5,.5,false)||bay.table(.5,.5,true);
+        else bay.table(.5,.5,shared||(i+j)%2===0);
+      }
+      f.framedWaiting(1-receive,nearWall,false,nearFlip);
+      f.wallDevice('waterDispenser',1-receive,farWall,farFlip);
+      return;
+    }
+    switch(p.kit){
+      case '书屋':
+        for(const u of [0,.5,1])f.put('bookshelf',u,farWall,3,1,farAcc,farFlip);
+        f.sideRun(0,.35,'bookshelf',3);f.sideRun(1,.35,'bookshelf',3);
+        f.sideRun(0,.75,'bookshelf',2);f.sideRun(1,.75,'bookshelf',2);
+        f.readingNook(right,.5,farFlip);f.table(left,.5,true);
+        f.put('bookshelf',left,.32,3,1,[0,1]);
+        f.wallConsole(1-receive,nearWall,'bookshelf',2,nearFlip);
+        f.wallDevice('newsRack',1-receive,nearWall,nearFlip);
+        break;
+      case '唱片行':case '放映厅':
+        f.put('tv',.5,farWall,2,1,farAcc,farFlip);
+        f.wallConsole(left,farWall,'shelf',2,farFlip);
+        f.wallConsole(right,farWall,'sideboard',2,farFlip);
+        f.sideRun(0,.4,'shelf',3);f.sideRun(1,.4,'shelf',3);
+        f.sideRun(0,.8,'shelf',2);f.sideRun(1,.8,'shelf',2);
+        f.loungeIsland(.72,.56,area.h>=12)||f.near(.72,.56,[
+          {kind:'rug',x:0,y:0,w:3,h:1},{kind:'sofa',x:0,y:1,w:3,h:1,access:[0,-1],extra:{flip:true}}
+        ],true,3);
+        f.near(.22,.45,[{kind:'shelf',x:0,y:0,w:3,h:1,access:[0,1]}],true,2);
+        f.near(.22,.72,[{kind:'shelf',x:0,y:0,w:3,h:1,access:[0,1]}],true,2);
+        f.wallDevice('powerBank',1-receive,nearWall,nearFlip);
+        break;
+      case '花店':
+        f.put('sideboard',.5,farWall,3,1,farAcc,farFlip);
+        for(const u of [0,1]){
+          f.wallDevice('plantPot',u,.25,false,u?'rose':'daisy');
+          f.wallDevice('plantPot',u,.65,true,u?'daisy':'rose');
+          f.sideRun(u,.45,'shelf',3);
+          f.put('plantbig',u,farWall);f.put('plantbig',u,nearWall);
+        }
+        f.near(.5,.45,[{kind:'counter',x:0,y:0,w:2,h:1},{kind:'plantlittle',x:2,y:0,w:1,h:1}],true,3);
+        f.near(.5,.72,[{kind:'table',x:0,y:0,w:2,h:1},{kind:'plantbig',x:2,y:0,w:1,h:1}],true,3);
+        break;
+      case '裁缝店':case '文具店':{
+        const tall=p.kit==='裁缝店'?'wardrobe':'bookshelf';
+        f.desk(left,farWall,2);f.put(tall,right,farWall,2,1,farAcc,farFlip);
+        f.put(tall,.5,farWall,2,1,farAcc,farFlip);
+        f.sideRun(0,.5,'shelf',3);f.sideRun(1,.5,tall,3);
+        f.near(.5,.5,[{kind:'counter',x:0,y:0,w:3,h:1,access:[0,1]}],true,3);
+        f.framedWaiting(1-receive,nearWall,false,nearFlip);
+        f.put('boxes',right,nearWall);
+        break;
+      }
+      default:{
+        f.near(left,farWall,['fridge','freezer'].map((kind,x)=>({kind,x,y:0,w:1,h:1,access:farAcc,extra:farFlip?{flip:true}:null})),false,3);
+        f.put('shelf',right,farWall,3,1,farAcc,farFlip);
+        f.sideRun(0,.5,'shelf',3);f.sideRun(1,.5,'shelf',3);
+        const cols=area.w>=14?2:1,span=area.w>=14?3:2;
+        for(let y=area.y+2;y<=area.y+area.h-3;y+=3){
+          if(cols===2){
+            const lx=area.x+2,rx=area.x+area.w-2-span;
+            p._place('shelf',lx,y,span,1,{access:[0,1]});
+            if(rx>=lx+span+2)p._place('shelf',rx,y,span,1,{access:[0,1]});
+          }else p._place('shelf',area.x+Math.floor((area.w-span)/2),y,span,1,{access:[0,1]});
+        }
+        f.wallDevice('vendingIndoor',1-receive,nearWall,nearFlip);
+        f.wallDevice('powerBank',receive,farWall,farFlip);
+        f.framedWaiting(1-receive,nearWall,false,nearFlip);
+      }
+    }
+  }
+
+  return {quayKits, floorKit, fitActivities, fitShopFloor, fitShopFloorGround, shopDevice, fitHaijiao, fitAuditorium};
 })();
 if (typeof module !== 'undefined') module.exports = ShopLayout;

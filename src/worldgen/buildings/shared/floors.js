@@ -3,17 +3,19 @@ const FloorPlans=(()=>{
   const {hashStr,mulberry32}=CityMath;
   const {PROGRAMS,newGrid,placeLandings}=RoomLayout;
   const layouts=CITY3D.catalog.generators(CITY3D.allBuildings,StandardLayout.generate,{
-    terminal:TIDE_T1.layout,marina:TIDE_MARINA_LAYOUT.layout,newBay:newBayLayout
+    terminal:TIDE_T1.layout,marina:TIDE_MARINA_LAYOUT.layout,newBay:newBayLayout,wanxinli:wanxinliLayout,
+    musicHall:musicHallLayout,stadium:jinghuLayout,parkingWing:jinghuLayout
   });
   // 缓存只保留已登记楼层的原始图纸。可变的房间、副本和当前损毁另由世界管理。
   const templates=new Map();
   function generate(building,level=0){
-    const {id,x0,y0,x1,floors}=building;
+    const {id,floors}=building;
     const rec=floors[level];
     if(templates.has(rec))return templates.get(rec);
 
     const {program,tenant,label,layout,y:floorY}=rec;
-    const y1=rec.y1??building.y1,w=x1-x0+1,h=y1-y0+1;
+    const {x0=building.x0,y0=building.y0,x1=building.x1,y1=building.y1}=rec;
+    const w=x1-x0+1,h=y1-y0+1;
     const seed=(hashStr(id+':'+level+':'+program)^layout^
       Math.imul(x0+13,73856093)^Math.imul(y0+7,19349663))>>>0;
     const palette=PROGRAMS[program];

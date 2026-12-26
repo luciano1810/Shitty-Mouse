@@ -143,6 +143,25 @@ function oldTownFacades(OUTDOOR,kit){
     kit.FIN.sign = { mat: signMat, shadow: false, receive: false };
   }
 
+  // Fold the linen over the cord. A visible back and a hem survive a grazing view.
+  function towel(){
+    const position=[],index=[],color=[];
+    const rows=[[.57,-.032],[0,-.008],[-.034,0],[0,.008],[.83,.022],[.9,.025],[.96,.028],[1,.029]];
+    for(let j=0;j<rows.length;j++){
+      const [drop,z]=rows[j];
+      for(let i=0;i<=8;i++){
+        const u=i/8-.5,v=position.length/3;
+        position.push(u,-drop+.035*Math.sin(i*1.4)*drop,z+.019*Math.cos(i*1.75)*drop);
+        const k=j===5?.5:.92+.08*Math.cos(i*1.6);
+        color.push(k,k,k);
+        if(i&&j)index.push(v-10,v-1,v,v-10,v,v-9);
+      }
+    }
+    const g=MeshKit.geometry({position,color,index});
+    g.computeVertexNormals();
+    return g;
+  }
+
   function buildFacades(tiles,openings,{roofAt,roofTop}){
 
     let count=0;
@@ -163,6 +182,55 @@ function oldTownFacades(OUTDOOR,kit){
       b.add(GEO.box, color, fin || 'rough', x, y, z, rx || 0, ry || 0, rz || 0, w, h, d);
     const sign = (idx, x, y, z, ry, w, h) =>
       b.add(S[idx], 0xffffff, 'sign', x, y, z, 0, ry, 0, w, h, 1);
+    const cloth=towel(),tube=(r,path)=>FORM3.tube(path.map(p=>new THREE.Vector3(...p)),r,6);
+    const brace=tube(.014,[[0,1.535,.014],[0,1.727,.245]]);
+    const drain=tube(.013,[[.09,1.855,.095],[.156,1.855,.095],[.192,1.81,.04],
+      [.192,1.205,.04],[.192,1.16,.063],[.192,1.148,.112]]);
+    const elbow=tube(.032,[[0,.12,.048],[0,.074,.048],[0,.058,.071],[0,.058,.145]]);
+    const supply=tube(.018,[[.09,1.967,.13],[.159,1.967,.13],[.209,1.994,.088],[.209,1.994,-.006]]);
+    // Distance v is measured from the masonry face, not from the centre of a grid cell.
+    // All ranges stay on the current wall tile (or its occludable balcony).
+    function hardware(x,z,d){
+      const p=(u,y,v)=>[x+d.nz*u+d.nx*(v-.015),y,z-d.nx*u+d.nz*(v-.015)];
+      const bar=(u,y,v,w,h,depth,col=C.metalD,finish='metal')=>
+        put(w,h,depth,col,finish,...p(u,y,v),d.ry);
+      const part=(g,col,u=0,y=0,v=0)=>b.add(g,col,'metal',...p(u,y,v),0,d.ry,0,1,1,1);
+      function unit(){
+        b.model(AtelierModels.model('condenser'),...p(-.12,1.92,.144),d.ry,.58,.57,.59);
+        for(const s of [-1,1]){
+          const u=-.12+s*.1653;
+          bar(u,1.637,.011,.047,.263,.026);
+          bar(u,1.735,.145,.044,.025,.293);
+          part(brace,C.metal,u);
+          for(const h of [1.546,1.697])bar(u,h,.027,.017,.017,.011,C.metalL);
+        }
+        part(supply,0xae8b5e);
+        part(drain,0xb6b4a2);
+        for(const h of [1.27,1.71])bar(.192,h,.027,.043,.022,.061);
+      }
+      function line(height,depth,towels){
+        for(const s of [-1,1]){
+          bar(.425*s,height-.039,.009,.054,.13,.025);
+          bar(.425*s,height-.021,depth/2,.024,.024,depth+.031);
+          bar(.425*s,height,depth,.031,.057,.037,C.metal);
+        }
+        bar(0,height,depth,.85,.01,.01,0xc8b89a,'rough');
+        for(const [u,w,h,col] of towels){
+          b.add(cloth,col,'cloth',...p(u,height,depth),0,d.ry,0,w,h,1);
+          for(const s of [-1,1]){
+            const pin=u+s*w*.345;
+            bar(pin,height+.002,depth,.013,.061,.024,C.wood,'wood');
+            bar(pin,height+.004,depth,.015,.01,.029,C.metal);
+          }
+        }
+      }
+      function spout(){
+        b.model(AtelierModels.model('spout'),...p(-.38,1.30,.048),d.ry,.52,2.42,.52);
+        for(const h of [.405,2.195])bar(-.38,h,.012,.094,.074,.031);
+        part(elbow,C.metalD,-.38);
+      }
+      return {unit,line,spout};
+    }
     const windows=new Map();
     for(const it of openings){
       windows.set((it.y*WORLD_W+it.x)*4+dirs.findIndex(d=>d.nx===it.nx && d.nz===it.nz),it);
@@ -229,15 +297,10 @@ function oldTownFacades(OUTDOOR,kit){
 
         /* 空调外机 + 支架 + 落水管 */
         if (r < 0.055){
-          put(0.46, 0.30, 0.24, C.metalL, 'metal', fx + ox * 0.12, 1.92, fz + oz * 0.12, d.ry);
-          put(0.40, 0.22, 0.02, C.metalD, 'metal', fx + ox * 0.12 + d.nx * 0.125, 1.92, fz + oz * 0.12 + d.nz * 0.125, d.ry);
-          put(0.05, 0.04, 0.26, C.metalD, 'metal', fx + ox * 0.12, 1.74, fz + oz * 0.12, d.ry);
-          put(0.026, 0.86, 0.026, C.metalD, 'metal', fx + ox * 0.33, 1.33, fz + oz * 0.33, d.ry);
+          hardware(fx,fz,d).unit();
           count++;
         } else if (r < 0.075){
-          put(0.055, 2.42, 0.055, C.metalD, 'metal', fx + ox * 0.38, 1.30, fz + oz * 0.38, d.ry);
-          put(0.10, 0.04, 0.10, C.metalD, 'metal', fx + ox * 0.38, 0.62, fz + oz * 0.38, d.ry);
-          put(0.10, 0.04, 0.10, C.metalD, 'metal', fx + ox * 0.38, 1.88, fz + oz * 0.38, d.ry);
+          hardware(fx,fz,d).spout();
           count++;
         } else if (r < 0.098 && style !== 'shop' && style !== 'neon'){
           /* 阳台：板 + 栏杆 + 晾衣绳 + 花箱 */
@@ -249,11 +312,7 @@ function oldTownFacades(OUTDOOR,kit){
               fx + d.nx * 0.34 + ox * (-0.42 + k * 0.21), 1.86, fz + d.nz * 0.34 + oz * (-0.42 + k * 0.21), d.ry);
           }
           put(0.96, 0.035, 0.035, C.metalD, 'metal', fx + d.nx * 0.34, 2.04, fz + d.nz * 0.34, d.ry);
-          put(0.72, 0.012, 0.012, 0xc8b89a, 'rough', fx + d.nx * 0.38, 2.12, fz + d.nz * 0.38, d.ry);
-          put(0.18, 0.28, 0.012, k3hashC(t.x * 3 + 1, t.y * 5 + 2), 'cloth',
-            fx + d.nx * 0.38 + ox * -0.18, 1.98, fz + d.nz * 0.38 + oz * -0.18, d.ry);
-          put(0.16, 0.24, 0.012, C.clothR, 'rough',
-            fx + d.nx * 0.38 + ox * 0.22, 2.00, fz + d.nz * 0.38 + oz * 0.22, d.ry);
+          hardware(fx,fz,d).line(2.18,.413,[[.18,.185,.29,k3hashC(t.x*3+1,t.y*5+2)],[-.22,.161,.24,C.clothR]]);
           put(0.46, 0.16, 0.18, C.woodD, 'rough', fx + d.nx * 0.20, 1.70, fz + d.nz * 0.20, d.ry);
           for (let k = 0; k < 3; k++){
             b.add(GEO.ico0, C.green, 'foliage',
@@ -316,7 +375,9 @@ function oldTownFacades(OUTDOOR,kit){
         /* 店面/霓虹：大玻璃、雨棚、店招、霓虹条。用独立哈希稀疏化，
            否则一条街会变成连排大排档 */
         const shopR = hash(t.x * 29 + di * 7, t.y * 31 + di * 13);
-        if ((style === 'shop' || style === 'neon') && road && shopR < 0.24){
+        // Keep wall-mounted racks, condensers and drains clear of the blind and sign.
+        const occupied=r<.098||r>=.212&&r<.232;
+        if (!occupied && (style === 'shop' || style === 'neon') && road && shopR < 0.24){
           const warm = style === 'neon' ? 0x59e0c0 : 0xffc07a;
           /* 店面：黑框 + 暖光橱窗 + 竖棂 + 柜台剪影 + 雨棚 + 店招 */
           put(0.96, 1.30, 0.055, 0x15171d, 'rough', fx + d.nx * 0.035, 1.00, fz + d.nz * 0.035, d.ry);
@@ -347,12 +408,7 @@ function oldTownFacades(OUTDOOR,kit){
 
         /* 屋顶/阳台晾衣绳 */
         if (r >= 0.212 && r < 0.232){
-          put(0.86, 0.014, 0.014, 0xc8b89a, 'rough', fx + d.nx * 0.26, 2.18, fz + d.nz * 0.26, d.ry);
-          for (let k = 0; k < 3; k++){
-            const col = [C.cloth, C.clothR, C.cream][k % 3];
-            put(0.16, 0.26, 0.010, col, 'rough',
-              fx + d.nx * 0.26 + ox * (-0.28 + k * 0.28), 2.04, fz + d.nz * 0.26 + oz * (-0.28 + k * 0.28), d.ry);
-          }
+          hardware(fx,fz,d).line(2.18,.275,[[.27,.175,.277,C.cloth],[0,.211,.21,C.clothR],[-.27,.162,.296,C.cream]]);
           count++;
         }
       }

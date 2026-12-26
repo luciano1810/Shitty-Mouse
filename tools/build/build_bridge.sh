@@ -18,7 +18,7 @@ if [[ ! -f "$build/CMakeCache.txt" && -z "${CMAKE_GENERATOR:-}" ]] && command -v
     export CMAKE_GENERATOR=Ninja
 fi
 cmake -S "$root/native" -B "$build" \
-    -DGODOT_CPP="$cpp" -DCMAKE_BUILD_TYPE=Release \
+    -DGODOT_CPP="$cpp" -DTIDE_BIN="$root/bin" -DTIDE_PORTABLE=OFF -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0
 cmake --build "$build" --config Release --target tide --parallel "${BUILD_JOBS:-5}"
 lipo -verify_arch arm64 "$root/bin/libtide.dylib"

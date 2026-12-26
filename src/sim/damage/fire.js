@@ -142,7 +142,7 @@ function fireField({layer,level,isSea,deckBelow,wetAt,exposed,impact,damage,caus
     return true;
   }
   function advance(f,wet){
-    const p={x:f.x/TILE,y:f.base+.34,z:f.y/TILE,base:f.base,scope:f.scope,sceneryOnly:f.sceneryOnly};
+    const p={x:f.x/TILE,y:f.base+.34,z:f.y/TILE,base:f.base,scope:f.scope,sceneryOnly:f.sceneryOnly,fireHit:true};
     const outside=f.scope==='street' && (f.base>.55||exposed(f.x,f.y));
     const wind=outside?G.weather.wind:null;
     const wx=wind?.x||0,wz=wind?.y||0,speed=Math.hypot(wx,wz);
@@ -236,7 +236,7 @@ function fireField({layer,level,isSea,deckBelow,wetAt,exposed,impact,damage,caus
     }
     G.fireGlow=Math.min(1,Math.max(glow,G.fireGlow-dt*.8));
   }
-  return {local,danger,hotAt,clearPath,light,burstAt,spillFuel,igniteFuelAt,fuelCount:()=>fuelPools.length,fuelPools:()=>fuelPools,near,tick,douse,extinguish,reset(){
+  return {local,danger,hotRadius,hotAt,clearPath,light,burstAt,spillFuel,igniteFuelAt,fuelCount:()=>fuelPools.length,fuelPools:()=>fuelPools,near,tick,douse,extinguish,reset(){
     wetSpots.length=fuelPools.length=cursor=nextSweep=0;burnt.clear();
   }};
 }

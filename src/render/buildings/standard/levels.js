@@ -24,11 +24,15 @@ function facadeLevels(state,options,detail,far){
       if (b.lod0) b.lod0.visible = false;
       b.lod1.visible = false;
     }
+    if((b.lod===0)!==(lod===0)&&b.kind!=='parking')BreachTrim.shell(b.raw,lod===0,b.shell);
+    if(b.lod!==lod&&(b.collapsing||b.group._cullCast||BuildingCuts.pierced(b.lod1)))state.shadowDirty=true;
     b.lod = lod;
   }
 
   function updateVisibility(camX, camZ, sweepRange=0, camY=0){
-    const [lodNear, lodMid, chunkView] = lodRanges(camY);
+    const ranges=lodRanges(camY);
+    const rampView=newBayRoads.roadView(camX,camY,camZ);
+    const [lodNear,lodMid,chunkView]=rampView?[Math.min(28,ranges[0]),Math.min(96,ranges[1]),ranges[2]]:ranges;
     for (const c of state.chunks.values()){
       const vis = pointToChunk(c, camX, camZ) <= (sweepRange || chunkView);
       c.visible = vis;
@@ -43,6 +47,8 @@ function facadeLevels(state,options,detail,far){
         continue;
       }
       if (!b.chunk.visible){
+        // 快速移开相机时也注销近处窗景，重新进入区块再按距离选档。
+        if(b.lod===0&&!b.indoor)applyLOD(b,2);
         b.group.visible = false;
         const farD = pointRectDist(camX, camZ, b.x0, b.z0, b.x1c, b.z1c);
         b._dist = farD;
@@ -51,13 +57,13 @@ function facadeLevels(state,options,detail,far){
         continue;
       }
       b.group.visible = true;
-      const d = pointRectDist(camX, camZ, b.x0, b.z0, b.x1c, b.z1c);
+      const d=Math.hypot(pointRectDist(camX,camZ,b.x0,b.z0,b.x1c,b.z1c),Math.max(0,camY-b.height-6));
       b._dist = d;
       let lod;
       if (b.indoor){
         lod = 0;
-      } else if (sweepRange || b.collapsing){
-        // 远景共用的方盒不会跟随每栋楼的变换，保留有立面且可倾倒的楼体。
+      } else if (b.collapsing || (sweepRange && d <= lodMid + 8)){
+        // 扫视只扩大可见范围。正在倾倒的楼体始终保留独立变换。
         if (!b.lod0Built && d <= lodNear + 8) state.details.request(b);
         lod = b.lod0Built && d < lodNear ? 0 : 1;
       } else if (!b.lod0Built){
@@ -74,22 +80,27 @@ function facadeLevels(state,options,detail,far){
           if (d <= lodMid - 8) lod = d <= lodNear - 4 ? 0 : 1;
         }
       }
-      const wasLod0 = b.lod === 0;
-      applyLOD(b, lod);
-      if (b.lod === 0 && !b.indoor){
-        b._lod0Score = b._dist - (wasLod0 ? 4 : 0);
+      if(lod===0&&!b.indoor){
+        b._lod0Score=d-(b.lod===0?4:0);
         lod0Cands.push(b);
+        continue;
       }
+      applyLOD(b,lod);
       setFarMatrix(b,b.lod===2);
     }
-    /* LOD0 预算：超出上限时把最远的降回 LOD1（室内建筑始终保留完整外壳） */
-    const cap=detailCap();
-    if (lod0Cands.length > cap){
-      lod0Cands.sort(function(a, b){ return (a._lod0Score) - (b._lod0Score); });
-      for (let i = cap; i < lod0Cands.length; i++){
-        const b = lod0Cands[i];
-        applyLOD(b, 1);
-      }
+    // 先选楼再更新破口、入口与可见组。近身立面保留完整洞口，远处大楼受面数预算约束。
+    const cap=rampView?Math.min(detailCap(),3):detailCap();
+    let remaining=cap*54000;
+    lod0Cands.sort((a,b)=>a._lod0Score-b._lod0Score);
+    for(const [i,b] of lod0Cands.entries()){
+      const detailed=i<cap&&(i===0||b._dist<=13||b.shellTriangles<=remaining);
+      if(detailed)remaining-=b.shellTriangles;
+      applyLOD(b,detailed?0:1);
+      setFarMatrix(b,false);
+    }
+    state.opaque.length=0;
+    for(const b of state.buildings){
+      if(b.lod===1&&b.opaqueTier&&b._dist<155&&b.group.visible)state.opaque.push(b);
     }
     flushSkyline();
     state.chunkT = state.time;

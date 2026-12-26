@@ -198,8 +198,18 @@ function railPeople({
     moveBelongings(dt);
     let nearest=1.31;
     const x=rat.x/TILE,z=rat.y/TILE;
+    const gallery=G.inBuilding?.building?.wanxinli&&!G.inBuilding.riding&&[3,4].includes(G.inBuilding.level);
+    const base=gallery?CITYGAME.floorBaseY():(session.active?.y??0);
     for(const p of people){
-      if(p.gone){p.visible=false;p.detail=false;continue;}
+      // A shared stop can have the reverse line's mileage while its floor
+      // and canopy belong to another physical stop. Never display waiting
+      // passengers in mid-air during the service shutdown. Riders stay on
+      // the moving cars and follow their own accident state.
+      if(p.gone||!p.car&&p.st&&CITY3D.stationIndex.physical(p.st)?._ruined){
+        p.visible=false;p.detail=false;
+        p.actor.railCanSee=false;
+        continue;
+      }
       const dx=x-p.x,dz=z-p.z,d2=dx*dx+dz*dz;
       p.visible=p.car?(!p.car.derailed && p.car.visible && d2<210*210):
         (!p.st || p.st._near) && (p.y>=-2 || (session.active?.y??1)<1) && d2<185*185 && ((session.active && d2<42*42) || d2<24*24 || CL3.inView(p.x,p.z,p.y,4.5));
@@ -213,8 +223,11 @@ function railPeople({
       }
       tickPassenger(p,dt,p.visible);
       // 同一帧只用一个模型。近景和地面 NPC 使用同一套服装、骨架和动作。
-      const h=(session.active?.y??0)-p.y;
-      p.detail=!!(p.visible && !G.inBuilding && (n.railFall||d2+h*h<(p.detail?15*15:12*12)));
+      const h=base-p.y;
+      // 商街和站厅同高，门对面的乘客照常显示。互动仍由铁路的 reachable 判断。
+      p.detail=!!(p.visible && (G.inBuilding?
+        gallery&&Math.abs(h)<1.6&&d2<(p.detail?11*11:9*9):
+        n.railFall||d2+h*h<(p.detail?15*15:12*12)));
       if(!p.detail && n.meeting)npcEndMeeting(n);
       if(!p.visible)continue;
       if(p.detail)transit.people.push(n);

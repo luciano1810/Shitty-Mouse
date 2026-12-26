@@ -64,7 +64,8 @@ function warmScene(nearby){
 }
 
 function startWorld(origin,staged){
-  sfx.click();
+  // 分帧开局在按下按钮时已由宿主播放确认音。
+  if(!staged)sfx.click();
   G3.start();
   Tide.beginRun(origin);
   if(staged)CB3.prewarm(rat.x/TILE,rat.y/TILE,84);

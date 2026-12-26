@@ -9,7 +9,7 @@ function plantModel(root,p,district,CONTACT3){
   const X=x=>x+TIDE_SITE.moveX;
   // X() is for the hand-surveyed details only. Gate, paths, rooms and
   // every other point provided by TIDE_SITE already use world coordinates.
-  const {gate:[gateX],towers,domes,paths,rooms,valves,rotors:rotorSpots,console:panel}=TIDE_SITE.plant;
+  const {gate:[gateX],apron,towers,domes,paths,rooms,valves,rotors:rotorSpots,console:panel}=TIDE_SITE.plant;
   const campus=branch(root,'白帆核电站'),k=new Kit(campus,30);
   const concrete=0xb6bcb9,alloy=0x91a5ab,blue=0x296488,orange=0xeb7033;
   const mist=[],beacons=[],roofs=[],rotors=[],valveRig=[],rotorLamps=[];
@@ -31,7 +31,8 @@ function plantModel(root,p,district,CONTACT3){
     }
   }
   for(const q of paths)road(k,q,5.4,0x818c8d,.03);
-  road(k,[[gateX,146],[gateX,141]],6.6,0x858d90,.031);
+  const {gateHalf,z0,z1,width,top}=apron;
+  k.box(gateX,top-.006,(z0+z1)*.5,width,.012,z1-z0,0x858d90,'stone');
   for(let j=0;j<12;j++){
     const x=gateX-2.22+j*.42;
     k.box(x,.043,145.6,.245,.012,1.78,pale,'matte');
@@ -41,12 +42,12 @@ function plantModel(root,p,district,CONTACT3){
     k.box(gateX+s*2.52,.043,106.5+2.45*j,.094,.012,1.82,gold,'matte');
   for(const s of [-1,1])for(let j=0;j<16;j++)
     k.box(X(1101)+2.65*j,.045,120+s*2.4,1.85,.01,.1,cream);
-  arch(k,gateX,144.4,8,4.6,'白帆核电站','BAIFAN NUCLEAR POWER STATION','#103d56',solid);
-  fence([X(1093),144.4],[gateX-4,144.4]);fence([gateX+4,144.4],[X(1163),144.4]);
+  arch(k,gateX,144.4,gateHalf*2,4.6,'白帆核电站','BAIFAN NUCLEAR POWER STATION','#103d56',solid);
+  fence([X(1093),144.4],[gateX-gateHalf,144.4]);fence([gateX+gateHalf,144.4],[X(1163),144.4]);
   fence([X(1093),98],[X(1093),144.4]);fence([X(1163),144.4],[X(1170),137]);
   fence([X(1170),137],[X(1172),100]);fence([X(1093),98],[X(1098),72]);
   for(const s of [-1,1]){
-    const x=gateX+s*5;
+    const x=gateX+s*(gateHalf+.5);
     wall(x,143.5,1.3,.87,2.95,concrete,'stone');
     k.box(x,.93,143.5,1.33,.15,3.02,sea);
     for(let i=0;i<6;i++)k.box(x,.48,142.4+i*.44,1.34,.49,.2,gold,'metal',0,.35);
@@ -105,7 +106,14 @@ function plantModel(root,p,district,CONTACT3){
     const a=idx?X(1160):X(1170),b=93;
     wall(a,b,8.4,9.5,12.2,concrete,'stone');
     k.box(a,9.58,b,8.68,.32,12.57,blue);
-    for(let n=0;n<5;n++)k.box(a-3.2+n*1.6,7.53,b+6.12,1.42,1.75,.12,ink,'pane');
+    for(let n=0;n<5;n++){
+      const cx=a-3.2+n*1.6;
+      k.box(cx,7.53,b+6.12,1.42,1.75,.12,ink,'pane');
+      k.section('mullion','y',cx,7.53,b+6.19,.069,1.75,.12,alloy);
+      k.section('sill','x',cx,6.61,b+6.2,1.56,.12,.36,alloy);
+    }
+    for(let i=0;i<6;i++)k.section('beam','y',a+(i-2.5)*1.6,4.75,b+6.125,.16,9.48,.23,blue);
+    for(const h of [.44,6.22,8.77])k.section('beam','x',a,h,b+6.168,8.4,.21,.21,alloy);
   }
   for(const [i,[x,z]] of domes.entries()){
     const dome=shellBatch(x,z,i,false);
@@ -191,6 +199,9 @@ function plantModel(root,p,district,CONTACT3){
     r.finish();
   }
   for(const [i,[x,z,,w,d]] of rooms.entries())shed(x,z,w,d,i?10.15:4.35,i?4.5:4,!i);
+  const duct=(batch,points,r,col,finish='rubber',n=7)=>
+    batch.piece(FORM3.tube(points.map(p=>new THREE.Vector3(...p)),r,n),TIDE_KIT.frame(0,0,0),col,finish);
+  const trimRing=new THREE.TorusGeometry(.942,.089,7,32);
   for(const [x,hubZ] of rotorSpots){
     wall(x,119,2.19,.68,12.72,concrete,'stone');
     for(let j=0;j<4;j++){
@@ -198,10 +209,28 @@ function plantModel(root,p,district,CONTACT3){
       k.cyl(x,1.62,z,1.01,2.72,j%2?steel:teal,'metal',PI/2);
       for(const d of [-1.31,1.31])k.cyl(x,1.62,z+d,1.09,.11,pale,'metal',PI/2);
       k.box(x,2.56,z,.63,.24,.71,steel);
+      if(j<3)k.cyl(x,1.62,z+1.475,.89,.246,deep,'metal',PI/2);
+      for(const side of [-1,1])k.box(x+side*.766,.923,z,.242,.531,1.658,steel,'metal');
     }
     const g=branch(campus,'旋转叶轮',x,1.64,hubZ),f=new Kit(g,0);
-    for(let j=0;j<9;j++)f.box(.42*Math.cos(j*.698),.42*Math.sin(j*.698),0,.75,.18,.07,alloy,'metal',0,0,j*.698+.29);
-    f.cyl(0,0,0,.2,.14,gold,'metal',PI/2);f.finish();rotors.push({g,baseX:x});
+    k.cyl(x,1.64,hubZ-.071,.955,.091,deep,'metal',PI/2);
+    k.piece(trimRing,TIDE_KIT.frame(x,1.64,hubZ),pale,'metal');
+    const scorch=branch(g,'叶轮卡滞',0,0,.081),fault=new Kit(scorch,0);
+    for(let j=0;j<10;j++){
+      const a=j*PI/5,c=Math.cos(a),s=Math.sin(a);
+      const turn=([u,v,w])=>[u*c-v*s,u*s+v*c,w];
+      const face=[[.143,-.064,.021],[.518,-.106,.016],[.812,-.029,.029],[.78,.185,.065],
+        [.608,.153,.071],[.173,.039,.042]].map(turn);
+      f.panel(face,[0,0,1],.035,j%2?alloy:0xb7c6c6,'metal');
+      f.beam(face[1],face[2],.021,pale);
+      k.cyl(x+.948*c,1.64+.948*s,hubZ+.083,.044,.044,steel,'metal',PI/2);
+      if(j<3)fault.panel(face.map(([u,v,w])=>[u,v,w-.033]),[0,0,1],.037,j?0x453936:0x674129,'metal');
+    }
+    f.cyl(0,0,0,.21,.21,gold,'metal',PI/2);
+    f.cyl(0,0,.112,.125,.05,alloy,'metal',PI/2);
+    f.cyl(0,0,.147,.066,.028,steel,'metal',PI/2);
+    fault.finish();scorch.visible=false;f.finish();rotors.push({g,baseX:x,scorch});
+    k.box(x,2.666,hubZ-.027,.233,.29,.184,steel,'metal');
     const rl=branch(campus,'叶轮告警灯',x,2.85,hubZ),rm=new Kit(rl,0);
     rm.cyl(0,0,0,.16,.28,red,'emit');rm.finish();rl.visible=false;rotorLamps.push(rl);
   }
@@ -211,21 +240,24 @@ function plantModel(root,p,district,CONTACT3){
     const h=i===0?.74:.68;
     wall(vx,vz,.82,h,1.24,steel);
     k.box(vx,h+.03,vz,.88,.07,1.3,gold);
-    k.cyl(vx+1.1,.34,vz,.21,1.9,i===0?ink:teal,'metal',0,0,PI/2);
-    k.cyl(vx+.56,.34,vz,.27,.1,pale,'metal',0,0,PI/2);
-    k.sign(vx-.42,h*.68,vz,.98,.32,i===0?'01 冷却电箱':'02 冷却软管','',-PI/2,'#164666','#fff2c8');
+    k.cyl(vx+1.1,.34,vz,.21,1.9,i===0?ink:teal,'metal',0,PI/2);
+    k.cyl(vx+.56,.34,vz,.27,.1,pale,'metal',0,PI/2);
+    k.sign(vx-.42,h-.169,vz,.98,.282,i===0?'01 冷却电箱':'02 冷却软管','',-PI/2,'#164666','#fff2c8');
     const intact=branch(campus,i===0?'冷却电缆':'冷却软管',vx-.48,0,vz),im=new Kit(intact,0);
     const cut=branch(campus,i===0?'断线端':'破管口',vx-.48,0,vz),cm=new Kit(cut,0);
     let fxGroup=null;
     if(i===0){
       // Three exposed rodent-height insulated cables looping along the west slot.
       for(const [off,col] of [[-.18,orange],[0,gold],[.18,teal]]){
-        im.beam([.08,.36,off],[-.12,.29,off*.9],.038,col,'rubber');
-        im.beam([-.12,.29,off*.9],[-.12,.14,off*.9],.038,col,'rubber');
-        im.beam([-.12,.14,off*.9],[.08,.11,off],.038,col,'rubber');
-        cm.beam([.08,.36,off],[-.09,.28,off*1.2],.036,col,'rubber');
-        cm.beam([-.09,.28,off*1.2],[-.15,.08,off*1.35],.034,col,'rubber');
-        cm.beam([.08,.11,off],[-.07,.06,off*.7],.034,col,'rubber');
+        for(const y of [.11,.36])k.cyl(vx-.443,y,vz+off,.058,.084,deep,'metal',0,PI/2);
+        duct(im,[[.078,.36,off],[-.041,.35,off],[-.129,.274,off*.94],[-.14,.19,off*.92],
+          [-.091,.125,off*.95],[.085,.11,off]],.038,col);
+        duct(cm,[[.08,.36,off],[-.078,.317,off*1.19],[-.119,.215,off*1.26],[-.151,.169,off*1.38]],.036,col);
+        duct(cm,[[.08,.11,off],[-.03,.103,off*.94],[-.081,.067,off*.812]],.034,col);
+        for(const j of [-1,1]){
+          cm.beam([-.146,.181,off*1.373],[-.186,.124,off*1.36+j*.021],.01,0xaa6433);
+          cm.beam([-.077,.068,off*.81],[-.144,.049,off*.78+j*.013],.009,0xb87843);
+        }
       }
       fxGroup=branch(campus,'电弧火花',vx-.61,.22,vz);
       const sm=new Kit(fxGroup,0);
@@ -236,22 +268,26 @@ function plantModel(root,p,district,CONTACT3){
       sm.finish();fxGroup.visible=false;
     }else{
       // Flexible teal rubber cooling hose with brass clamps at rodent height.
-      im.cyl(-.08,.26,0,.095,.92,teal,'rubber',PI/2);
+      duct(im,[[.084,.26,-.45],[-.064,.256,-.44],[-.121,.233,-.372],[-.149,.179,-.191],
+        [-.153,.165,0],[-.149,.179,.191],[-.121,.233,.372],[-.064,.256,.44],[.084,.26,.45]],.091,teal,'rubber',10);
       for(const s of [-1,1]){
-        im.beam([.08,.26,s*.45],[-.08,.26,s*.45],.095,teal,'rubber');
-        im.cyl(-.08,.26,s*.36,.115,.08,gold,'metal',PI/2);
-        cm.beam([.08,.26,s*.45],[-.12,.24,s*.42],.092,teal,'rubber');
-        cm.beam([-.12,.24,s*.42],[-.24,.15,s*.32],.082,teal,'rubber');
-        cm.cyl(-.06,.26,s*.4,.115,.07,gold,'metal',PI/2);
+        k.cyl(vx-.471,.26,vz+s*.45,.117,.113,gold,'metal',0,PI/2);
+        duct(cm,[[.08,.26,s*.45],[-.074,.257,s*.445],[-.159,.212,s*.406],[-.236,.151,s*.317]],
+          [.093,.092,.089,.08],teal,'rubber',10);
+        cm.beam([-.216,.166,s*.34],[-.24,.148,s*.314],.069,deep);
       }
-      fxGroup=branch(campus,'高压水柱',vx-.62,.25,vz);
+      fxGroup=branch(campus,'高压水柱',vx-.72,.149,vz);
       const jm=new Kit(fxGroup,0);
-      for(let j=0;j<5;j++){
-        const u=j/4;
-        jm.ellipse(-.18-u*1.15,.08+Math.sin(u*PI)*.42-u*.22,0,.38+.18*u,.18+.09*u,.18+.11*u,
-          j%2?0xd8f8ff:0x7dd6e6,'glass');
+      for(const side of [-1,1]){
+        const stream=[];
+        for(let j=0;j<=10;j++){
+          const u=j/10,h=1.61*u*(1-u)-.151*u;
+          stream.push([-u*(1.08+side*.176),h,side*(.314+.071*u)]);
+          if(j%3===1)jm.ellipse(-u*(1.08+side*.176),h+.045,side*(.38+.121*u),.043,.036,.029,0xb9eaf6,'glass');
+        }
+        duct(jm,stream,[.053,.05,.045,.041,.039,.04,.042,.046,.055,.067,.081],0x7dd6e6,'glass');
+        cm.ellipse(-1.29-side*.178,.024,side*.318,.931,.019,.795,0x64b9cc,'glass');
       }
-      jm.cyl(-1.25,-.22,0,.62,.02,0x64b9cc,'glass');
       jm.finish();fxGroup.visible=false;
     }
     im.finish();cm.finish();cut.visible=false;
@@ -335,7 +371,7 @@ function plantModel(root,p,district,CONTACT3){
     k.box(x,5.97,z,2.26,.07,.14,ink);
     for(const s of [-1,1]){
       k.box(x+s*.91,5.9,z,.64,.13,.39,light,'emit');
-      LIGHT3.fixture(campus,x+s*.91,5.77,z,1.85,12,true,1.06);
+      LIGHT3.fixture(campus,x+s*.91,5.77,z,LIGHT3.downlight(5.77,.19),12,true,1.06);
     }
     const g=branch(campus,'厂区灯',x,6.25,z),m=new Kit(g,0);
     m.cyl(0,0,0,.09,.21,red,'emit');m.finish();beacons.push(g);
@@ -394,9 +430,11 @@ function plantModel(root,p,district,CONTACT3){
     }
     for(const q of roofs)q.group.visible=Math.abs(rat.x/TILE-q.x)>q.w/2+.43||Math.abs(rat.y/TILE-q.z)>q.d/2+.61;
     for(let i=0;i<rotors.length;i++){
-      const {g,baseX}=rotors[i],hit=st.rotors[i]||st.phase==='escape';
-      g.rotation.z=gone?0:t*(st.phase==='escape'?18:hit?13:3.65);
-      g.position.x=baseX+(hit&&!gone?.055*Math.sin(t*52+i):0);
+      const {g,baseX,scorch}=rotors[i],hit=st.rotors[i]||st.phase==='escape';
+      const jam=st.rotors[i]?Math.max(0,t-st.rotorAt[i]):0;
+      scorch.visible=!gone&&hit;
+      if(!gone)g.rotation.z+=dt*(st.phase==='escape'?18:hit?3.65*Math.max(0,1-2.4*jam):3.65);
+      g.position.x=baseX+(hit&&!gone?.022*Math.sin(t*52+i):0);
       rotorLamps[i].visible=!gone&&hit&&(t%.38<.22);
     }
     for(let i=0;i<valveRig.length;i++){
@@ -406,7 +444,7 @@ function plantModel(root,p,district,CONTACT3){
       if(fxGroup){
         fxGroup.visible=!gone&&shut&&(isHose||t%.42<.18);
         if(fxGroup.visible){
-          if(isHose)fxGroup.scale.set(1+.12*Math.sin(t*19),1+.16*Math.sin(t*23+1),1+.1*Math.cos(t*17));
+          if(isHose)fxGroup.scale.set(1+.095*Math.sin(t*19),1+.078*Math.sin(t*23+1),1);
           else fxGroup.rotation.set(t*17,t*13,t*11);
         }
       }

@@ -42,6 +42,20 @@ const VALUATION3 = (()=>{
   function item(price,label,keys){
     for(const key of keys.split(' '))property[key]=[price,label];
   }
+  // 西关站骑楼、印坊与钟楼
+  item(420,'茶票补印','billRoll');
+  item(780,'蒸笼与点心','bambooSteam');
+  item(4200,'套色木版','printingPlate');
+  item(950,'洇墨纸张','inkTub');
+  item(6800,'茶楼瓷器','dimSum');
+  item(2400,'点心推车','dimSumTrolley');
+  item(1600,'春茶货损','teaTin');
+  item(3200,'盆栽老茶树','teaPlanter');
+  item(1600,'铜壳座钟返修','watchCase');
+  item(260,'竹编点心笼','snackBox');
+  item(7900,'报时锤','clockHammer');
+  item(18600,'钟楼齿轮组','clockGear');
+  item(12800,'走时重锤与缆绳','clockWeight');
   // 随身小物和可推动的散件
   item(5,'水果','apple orange');
   item(5,'汽水罐','sodaCan');

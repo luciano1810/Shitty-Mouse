@@ -27,6 +27,10 @@ const RoomLayout = (() => {
       label: '餐饮', floor: '.', light: 0xffb46a,
       wall: 0x6a4e3e, outer: 0x8a6a50, accent: 0xb07040
     },
+    pitch: {
+      label: '足球场', floor: 'a', light: 0xfff5d9,
+      wall: 0x246c69, outer: 0x143946, accent: 0xd4994a
+    },
     gym: {
       label: '健身', floor: 'a', light: 0xcfe8ff,
       wall: 0x4e565c, outer: 0x6e7880, accent: 0x59b0a0
@@ -280,10 +284,15 @@ const RoomLayout = (() => {
     }
 
     const decal=new Uint8Array(w*h);
-    const caps=rooms.map(r=>Math.max(6,Math.floor(.25*(r.w*r.h-(r.enSuite?16:0)))+(r.enSuite?4:0)));
-    const ratio={apartment:.21,hotel:.22,restaurant:.21,school:.21,
-      medical:.19,lobby:.16,industrial:.17,parking:.29,observatory:.15,roof:.15};
+    const caps=rooms.map(r=>Math.max(6,Math.floor(.26*(r.w*r.h-(r.enSuite?16:0)))+(r.enSuite?4:0)));
+    const ground=plan.level===0;
+    const ratio={apartment:ground?.24:.21,hotel:.22,restaurant:ground?.25:.21,retail:ground?.25:.20,
+      school:.21,medical:.19,lobby:ground?.26:.16,industrial:.17,parking:ground?.35:.29,observatory:.15,roof:.15};
     let capacity=plan.work||plan.atrium?free:Math.ceil(free*(plan.shopSuite ? .26 : ratio[plan.program]||.20));
+    if(ground&&!plan.atrium){
+      const minWalkable=Math.max(64,Math.ceil(.54*w*h));
+      capacity=Math.min(capacity,Math.max(0,free-minWalkable));
+    }
     // 单独记住每件实物的一个操作面，未指定时优先共享已有走道。
     // 不把冰箱或桌椅转向墙壁，也不让后放的小件占住唯一可用的那一面。
     function accessOf(item){
@@ -386,7 +395,7 @@ const RoomLayout = (() => {
   // face is only 10–17 cm from the centre line. Align the back of a cabinet
   // with that face. Keep grid coordinates stable for paths and saved damage.
   const wallDepth={fridge:.32,stove:.32,counter:.32,sink:.31,washer:.4,
-    wardrobe:.4,cabinet:.4,bookshelf:.42,tv:.44,basin:.31};
+    wardrobe:.4,cabinet:.4,bookshelf:.42,tv:.44,basin:.31,sideboard:.36,shoerack:.4,shelf:.3};
   function alignBacks(p){
     const g=p.grid;
     for(const o of p.objs){
@@ -401,7 +410,15 @@ const RoomLayout = (() => {
         continue;
       }
       const inset=wallDepth[o.kind];
-      if(!inset||o.h!==1)continue;
+      if(!inset)continue;
+      if(o.w===1&&o.h>1){
+        const back=o.flip?1:-1;
+        let flush=true;
+        for(let j=y;j<y+o.h;j++)if(g[j]?.[x+back]!=='#')flush=false;
+        if(flush)o.centerX=o.x+.5+back*inset;
+        continue;
+      }
+      if(o.h!==1)continue;
       const dz=o.flip?1:-1;
       if(o.kind==='bookshelf'&&g[y-1]?.[x]!=='#'&&g[y+1]?.[x]==='#')o.flip=true;
       const back=o.flip?1:dz;
@@ -436,6 +453,6 @@ const RoomLayout = (() => {
       coverage:1,gridCount:p.w*p.h,corridor:{y0:p._corridor.y0,y1:p._corridor.y1}});
   }
 
-  return {PROGRAMS, newGrid, inRect, rectsOverlap, roomPoint, fitRoom, installCore, entranceCell, openRoom, placeLandings, innerDoor, entranceInfo, carveEntrance, buildOcc, finishPlan};
+  return {PROGRAMS, newGrid, inRect, rectsOverlap, roomPoint, furnishingRecord, fitRoom, installCore, entranceCell, openRoom, placeLandings, innerDoor, entranceInfo, carveEntrance, buildOcc, finishPlan};
 })();
 if (typeof module !== 'undefined') module.exports = RoomLayout;

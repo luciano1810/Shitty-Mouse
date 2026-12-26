@@ -261,6 +261,179 @@
     assert.ok(crateObj.visible,'NPC 起身稳定后货箱应正常恢复显示');
     umbModel.dispose();
   }
+  // 多样化起身动作验证：所有起身动作都应有真实屈膝、撑地/扶膝和无跳变回站，且按角色与状态自动挑出不同风格。
+  {
+    const getUpIds=['getUp','getUpScramble','getUpSlow','getUpKip','getUpKneel'];
+    for(const id of getUpIds){
+      const gm=RIGHUMAN.create({seed:41});
+      const act=RIGHUMAN.ACTIONS.find(a=>a.id===id);
+      assert.ok(act,'应注册起身动作 '+id);
+      assert.ok(gm.preview(id),'应支持预览起身动作 '+id);
+      const {leftElbow,rightElbow,legs}=gm.joints;
+      let maxKnee=0,minHandY=Infinity,maxRoll=0;
+      const frames=Math.max(24,Math.round(act.dur/dt));
+      for(let j=0;j<frames;j++){
+        gm.update({state:'idle',walkSpeed:0},dt);
+        gm.group.updateMatrixWorld(true);
+        const lh=palm(leftElbow),rh=palm(rightElbow);
+        assert.ok(Number.isFinite(lh.y)&&Number.isFinite(rh.y),id+' 手掌坐标有效');
+        minHandY=Math.min(minHandY,lh.y,rh.y);
+        maxKnee=Math.max(maxKnee,legs[0].knee.rotation.x,legs[1].knee.rotation.x);
+        maxRoll=Math.max(maxRoll,Math.abs(gm.group.children[0].rotation.z));
+      }
+      assert.ok(maxKnee>1.15,id+' 起身过程必须明显屈膝（当前 '+maxKnee.toFixed(2)+'）');
+      assert.ok(minHandY>-0.06,id+' 撑地手掌不应深穿地面（当前 '+minHandY.toFixed(3)+'）');
+      if(id==='getUp'||id==='getUpScramble'||id==='getUpKip'){
+        assert.ok(minHandY<0.28,id+' 撑地起身手掌应探近地面支撑（当前 '+minHandY.toFixed(3)+'）');
+      }
+      assert.ok(maxRoll>0.08,id+' 起身应带有自然侧倾发力而非直板翻起');
+      gm.dispose();
+    }
+    // 自动挑选风格：老人/熏晕走 getUpSlow，暴躁/追击走 getUpKip，慌张走 getUpScramble，埋屎跪坐走 getUpKneel
+    const cases=[
+      [{seed:11,gait:'old'},{state:'slip',slipT:1.9,t:1.4,getUp:.45,kind:'elder'},'getUpSlow'],
+      [{seed:12},{state:'poopFaint',poopFaintT:6.9,poopFaintDur:7.5,getUp:.45},'getUpSlow'],
+      [{seed:13},{state:'slip',slipT:1.9,t:1.4,getUp:.45,persona:{key:'hothead',chase:true}},'getUpKip'],
+      [{seed:14},{state:'slip',slipT:1.9,t:1.4,getUp:.45,fear:1.2,persona:{key:'timid'}},'getUpScramble'],
+      [{seed:15},{state:'poopBuried',poopBuriedT:3.1,getUp:.45,poopWillFaint:false},'getUpKneel']
+    ];
+    for(const [look,actor,want] of cases){
+      const cm=RIGHUMAN.create(look);
+      for(let j=0;j<10;j++)cm.update(actor,dt);
+      assert.equal(cm.poseId(),want,'应按角色/状态自动选择 '+want);
+      cm.dispose();
+    }
+    // 埋屎阶段二跪坐应真实屈膝，不再锁死 0.18 直腿
+    const bm=RIGHUMAN.create({seed:19});
+    for(let j=0;j<30;j++)bm.update({state:'poopBuried',poopBuriedT:2.0,poopWillFaint:false,poopCoat:1},dt);
+    assert.ok(bm.joints.legs[0].knee.rotation.x>1.4 && bm.joints.legs[1].knee.rotation.x>1.4,'埋屎阶段二跪坐应明显屈膝');
+    bm.dispose();
+    // 滑倒经 pre-rise 站起衔接逃跑时，膝盖角不应出现单帧硬跳变
+    const sm=RIGHUMAN.create({seed:29});
+    const sa={x:rat.x,y:rat.y,state:'slip',slipT:1.9,t:0,vx:0,vy:0,walkSpeed:0,stepWeight:0,runMix:0,getUp:0};
+    for(let j=0;j<70;j++){sa.t+=dt;sm.update(sa,dt);}
+    let prevK0=sm.joints.legs[0].knee.rotation.x,maxJump=0;
+    for(let j=0;j<45;j++){
+      sa.t+=dt;sa.getUp=Math.min(1,(j+1)/45);
+      sm.update(sa,dt);
+      const k0=sm.joints.legs[0].knee.rotation.x;
+      maxJump=Math.max(maxJump,Math.abs(k0-prevK0));
+      prevK0=k0;
+    }
+    Object.assign(sa,{state:'flee',getUp:0,t:0,walkSpeed:140,vx:140,stepWeight:1,runMix:1,stepLength:.9});
+    for(let j=0;j<20;j++){
+      sa.t+=dt;sa.stepPhase=(sa.stepPhase||0)+dt*9;
+      sm.update(sa,dt);
+      const k0=sm.joints.legs[0].knee.rotation.x;
+      maxJump=Math.max(maxJump,Math.abs(k0-prevK0));
+      prevK0=k0;
+    }
+    assert.ok(maxJump<0.35,'起立衔接奔跑时膝盖不应单帧硬跳变（最大跳变 '+maxJump.toFixed(3)+'）');
+    sm.dispose();
+
+    // 全动作 3D 防穿模与防双腿交叉回归检查（仰躺/炸死/烧死/埋屎/炸飞/前扑/跺脚/坐台阶/惊醒）
+    const V=new THREE.Vector3(),inv=new THREE.Matrix4();
+    const minSkinnedY=model=>{
+      const mesh=model.group.getObjectByName('human:body');
+      const pos=mesh.geometry.attributes.position,si=mesh.geometry.attributes.skinIndex,bones=mesh.skeleton.bones;
+      let lo=Infinity;
+      for(let i=0;i<pos.count;i++){
+        V.fromBufferAttribute(pos,i).applyMatrix4(bones[si.getX(i)].matrixWorld);
+        if(V.y<lo)lo=V.y;
+      }
+      return lo;
+    };
+    // 1) 仰躺姿态双腿不得交叉穿模且脚不深插地下
+    for(const actor of [
+      {state:'slip',slipT:2,t:.8,walkSpeed:0},
+      {state:'dead',dead:true,deathKind:'blast',walkSpeed:0},
+      {state:'dead',dead:true,deathKind:'fire',charred:true,walkSpeed:0},
+      {state:'poopFaint',poopFaintT:2,poopCoat:1,headBuried:true},
+      {state:'poopBuried',poopBuriedT:.7,poopCoat:1,poopWillFaint:false}
+    ]){
+      const lm=RIGHUMAN.create({seed:23});
+      for(let j=0;j<40;j++)lm.update(actor,dt);
+      lm.group.updateMatrixWorld(true);
+      const lo=minSkinnedY(lm);
+      assert.ok(lo>-0.035,actor.state+'('+(actor.deathKind||'')+') 仰躺不应深穿地面（minY='+lo.toFixed(3)+'）');
+      inv.copy(lm.group.children[0].matrixWorld).invert();
+      const lk=new THREE.Vector3().setFromMatrixPosition(lm.joints.legs[0].knee.matrixWorld).applyMatrix4(inv);
+      const rk=new THREE.Vector3().setFromMatrixPosition(lm.joints.legs[1].knee.matrixWorld).applyMatrix4(inv);
+      assert.ok(lk.x<rk.x-0.08,actor.state+' 双腿不应交叉穿模（lKnee.x='+lk.x.toFixed(3)+', rKnee.x='+rk.x.toFixed(3)+'）');
+      lm.dispose();
+    }
+    // 2) 炸飞/坐台阶/前扑/跺脚/踉跄/惊醒不得插地，且前扑/跺脚/踉跄应真实屈膝
+    for(const [id,ownerOnly,needKnee] of [
+      ['launched',false,false],['sitDown',false,true],['angryStomp',false,true],
+      ['stumble',false,true],['rageLunge',true,true],['wakeJolt',true,true]
+    ]){
+      const am=ownerOnly?RIGHUMAN.createOwner({houseId:1}):RIGHUMAN.create({seed:23});
+      am.preview(id);
+      let lo=Infinity,maxK=0;
+      for(let j=0;j<120;j++){
+        am.update({state:'idle',walkSpeed:0},dt);
+        am.group.updateMatrixWorld(true);
+        if(j>=10)lo=Math.min(lo,minSkinnedY(am));
+        maxK=Math.max(maxK,am.joints.legs[0].knee.rotation.x,am.joints.legs[1].knee.rotation.x);
+      }
+      assert.ok(lo>-0.04,id+' 动作不应穿入地面（minY='+lo.toFixed(3)+'）');
+      if(needKnee)assert.ok(maxK>0.65,id+' 动作应有明显屈膝缓冲（maxKnee='+maxK.toFixed(2)+'）');
+      am.dispose();
+    }
+    // 3) 拖地、市政清理现场扫地与扫帚追兵：双手拉开握杆不穿胸、不插地、赶路离地斜拎、帚头宽幅清扫
+    for(const [label,actor,isCrew] of [
+      ['mop_scrub',{state:'mop',walkSpeed:0,vx:0,vy:0},false],
+      ['crew_sweep',{state:'mop',serviceCrew:true,walkSpeed:0,vx:0,vy:0},true],
+      ['mop_carry',{state:'mop',walkSpeed:80,vx:80,vy:0,stepWeight:1},false]
+    ]){
+      const mm=RIGHUMAN.create({seed:23});
+      let minY=Infinity,minHandDist=Infinity,maxHandDist=0,minX=Infinity,maxX=-Infinity,torsoClips=0,maxHeadY=0;
+      const mopName=isCrew?'crew:broom':'human:mop';
+      for(let j=0;j<120;j++){
+        mm.update({...actor,t:j*dt,stepPhase:(j*dt*6)%(Math.PI*2)},dt);
+        mm.group.updateMatrixWorld(true);
+        if(j<15)continue;
+        minY=Math.min(minY,minSkinnedY(mm));
+        const tool=mm.group.getObjectByName(mopName);
+        assert.ok(tool&&tool.visible,label+' 应显示工具 '+mopName);
+        minX=Math.min(minX,tool.position.x);maxX=Math.max(maxX,tool.position.x);
+        maxHeadY=Math.max(maxHeadY,tool.position.y);
+        const lh=palm(mm.joints.leftElbow),rh=palm(mm.joints.rightElbow);
+        const hd=lh.distanceTo(rh);
+        minHandDist=Math.min(minHandDist,hd);maxHandDist=Math.max(maxHandDist,hd);
+        inv.copy(mm.joints.upper.matrixWorld).invert();
+        for(const h of [lh,rh]){
+          V.copy(h).applyMatrix4(inv);
+          if(Math.abs(V.x)<0.12&&V.y>0.04&&V.y<0.50&&Math.abs(V.z)<0.085)torsoClips++;
+        }
+      }
+      assert.ok(minY>-0.035,label+' 脚部不应穿地（minY='+minY.toFixed(3)+'）');
+      assert.equal(torsoClips,0,label+' 手部不应穿胸（'+torsoClips+' 帧）');
+      if(label==='mop_carry'){
+        assert.ok(maxHeadY>0.18,'赶路拿拖把时拖把头应离地提起（y='+maxHeadY.toFixed(2)+'）');
+      }else{
+        assert.ok(minHandDist>0.24,label+' 双手握杆应拉开距离（minDist='+minHandDist.toFixed(2)+'）');
+        assert.ok(maxX-minX>(isCrew?0.55:0.42),label+' 应有明显宽幅清扫行程（span='+(maxX-minX).toFixed(2)+'）');
+        if(isCrew)assert.ok(maxHeadY>0.05,'现场清扫回拉时应略微抬起帚头');
+      }
+      mm.dispose();
+    }
+    // 扫帚追兵双手握杆且不拉伸成橡皮筋
+    {
+      const bu={role:'broom',floor:0,x:400,y:400,ang:0,vx:60,vy:0,walkSpeed:60,stepWeight:1,runMix:.5,state:'chase',slipT:0,bob:0,t:0,seed:7};
+      const bm=PURSUIT_ART.create(bu);
+      let maxScaleY=0;
+      for(let j=0;j<60;j++){
+        bu.t+=dt;bu.bob+=dt*8;
+        bu.attack={phase:j<30?'wind':'active',progress:(j%30)/30,x:440,y:400,radius:48,range:64,halfAngle:1};
+        bm.update(bu,dt);
+        bm.group.updateMatrixWorld(true);
+        bm.group.traverse(o=>{if(o.name==='pursuit-shaft'&&o.scale.y>maxScaleY)maxScaleY=o.scale.y;});
+      }
+      assert.ok(maxScaleY>0.6&&maxScaleY<1.38,'扫帚追兵挥扫时杆身不应过度拉伸（scale.y='+maxScaleY.toFixed(2)+'）');
+      bm.dispose();
+    }
+  }
   const owner=RIGHUMAN.createOwner({houseId:1});
   for(const id of owner.actionIds()){
     assert.ok(owner.preview(id),id);

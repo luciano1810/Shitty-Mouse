@@ -13,7 +13,7 @@ function interiorElevator({Batch,finishBatch,C,ensureGeo,ensureMats,release}){
      无缝电梯：轿厢 / 双开门 / 楼层数码牌
      ---------------------------------------------------------
      rig.group 放在 plan.elevator 的世界格中心，y 基准 0；
-     主控在门关后调用 setCarY(level*3.2) + setLevel(n)，再开门。
+     主控在门关后按楼层实际标高调用 setCarY(y) 和 setLevel(n)，再开门。
      不弹加载层、不黑幕。
      ========================================================= */
   const SEG7 = {
@@ -84,6 +84,22 @@ function interiorElevator({Batch,finishBatch,C,ensureGeo,ensureMats,release}){
       batch.box(0xfff1d6,.031,2.038,.016,sign*(inner-.028),1.252,-deep+wall+.009,'emit');
     }
     const rear=-deep+wall;
+    const warm=['hotel','apartment','lobby'].includes(plan.program);
+    const lining=warm?0x965637:0x45616b,edge=warm?0xe0b369:0x9ab3b8;
+    // 分缝与后壁显示器齐平。扶手支座均在轿厢内部，门轨和门扇保留原净空。
+    for(const s of [-1,1]){
+      batch.box(lining,inner*.34,2.19,.022,s*inner*.783,1.253,rear+.011,warm?'wood':'metal');
+      batch.box(edge,.018,2.214,.03,s*inner*.61,1.253,rear+.015,'metal');
+      batch.box(edge,.031,.036,.072,s*inner*.74,.899,rear+.036,'metal');
+      for(const z of [-1,1])batch.box(edge,.062,.038,.032,s*(inner-.031),.9,z*deep*.65,'metal');
+      batch.box(edge,.031,.005,1.67*deep,s*inner*.84,.022,0,'metal');
+      batch.box(edge,1.71*inner,.005,.031,0,.022,s*deep*.836,'metal');
+      batch.box(0x24323a,.179*inner,.02,1.3*deep,s*inner*.835,carH-.064,0,'metal');
+      for(let i=-3;i<=3;i++)
+        batch.box(edge,.148*inner,.018,.024,s*inner*.835,carH-.078,i*deep*.155,'metal');
+    }
+    for(const y of [1.41,1.65])batch.box(edge,.559,.019,.022,0,y,rear+.011,'metal');
+    batch.box(0x25343a,inner*1.442,.029,deep*1.304,0,carH-.064,0,'metal');
     batch.box(0x354445,2*inner,.112,.014,0,.068,rear+.007,'metal');
     batch.add(G.cyl,0xbda16d,'metal',0,.914,rear+.051,0,0,Math.PI/2,.024,carW-.246,.024);
     for(const k of [-1,0,1])batch.box(0x4b5252,.009,2.28,.009,k*inner*.61,1.231,rear+.004,'metal');
@@ -95,13 +111,13 @@ function interiorElevator({Batch,finishBatch,C,ensureGeo,ensureMats,release}){
     const buttonX=(half+gap)*.5;
     batch.box(0x1b292d,.092,.272,.024,buttonX,.879,frontZ+.063,'metal');
     for(const dy of [-1,1])batch.box(0xffce83,.047,.045,.012,buttonX,.879+dy*.05,frontZ+.079,'emit');
-    batch.box(0x263236,.017,.522,.139,inner-.008,1.158,deep*.55,'metal');
-    for(let i=0;i<5;i++)for(const k of [-1,1])
-      batch.box(0xe1d3ab,.008,.032,.032,inner-.019,1.01+.068*i,deep*.55+k*.031,'emit');
+    batch.model(AtelierModels.model('callPanel'),inner-.008,1.158,deep*.55,1,1,1,-Math.PI/2);
+    batch.box(0xffcd85,.007,.016,.072,inner-.025,1.379,deep*.55,'emit');
     batch.box(0x7cd9bb,2*gap,.006,.024,0,.018,frontZ+.118,'emit');
     const carBody=finishBatch(batch,'ci3:elevator-body',owned);
     group.add(carBody);
-    // 电梯沿用楼层井道灯，打开厅门无需重新编译全场材质。
+    // 灯板随轿厢升降，光到轿厢地板为止。
+    LIGHT3.bar(group,0,carH-.14,0,inner*1.37,0,1.24,null,null,carH+.24).color=0xffefd9;
 
     const doorMat=new THREE.MeshStandardMaterial({color:0x959d9e,roughness:.36,metalness:.59});
     SURFACE3.apply(doorMat,'metal',true);
@@ -150,9 +166,9 @@ function interiorElevator({Batch,finishBatch,C,ensureGeo,ensureMats,release}){
       cx2.lineWidth = 2;
       cx2.strokeRect(1, 1, 126, 38);
       const txt = String(Math.max(1, Math.min(99, Math.round(level)+1)));
-      if(building.newBay){
+      if(plan.directoryLabels){
         cx2.fillStyle='#ffb45e';cx2.font='bold 30px sans-serif';
-        cx2.fillText(building.floors[level]?.label||'',24,31);
+        cx2.fillText(plan.directoryLabels[level]||'',24,31);
       }else drawSevenSeg(cx2, txt, txt.length > 1 ? 12 : 32, 6, 32, 28, '#ffb45e');
       /* 方向小三角 */
       cx2.fillStyle = '#59e0c0';

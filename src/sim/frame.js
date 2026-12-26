@@ -34,13 +34,34 @@ function advanceSimulation(rawDt,systems){
   systems.gut(rawDt,event);
   if (!event?.cold || rat.still<.3) refill(CFG.staminaRegen*dt*(event?.stamina || 1));
 
-  // 噪音衰减
-  G.noise = Math.max(0, G.noise - CFG.noiseDecay*dt);
+  for(let i=G.surfaceNoise.length-1;i>=0;i--){
+    const e=G.surfaceNoise[i];
+    e.level-=CFG.noiseDecay*dt;
+    if(e.level<=0)G.surfaceNoise.splice(i,1);
+  }
   G.tvT = Math.max(0, G.tvT - dt);
   G.washT = Math.max(0, G.washT - dt);
   G.quietT = Math.max(0, G.quietT - dt);
   G.lampBoost = Math.max(0, G.lampBoost - dt);
   return dt;
+}
+
+// 听觉事件按人物传播。环境响度按空间和脚下高度累计，静音类效果只衰减所在面。
+function surfaceNoiseBand(scope,base){
+  let nearest,range=1.35;
+  for(const e of G.surfaceNoise){
+    if(!sameSurface(e,scope,base,range))continue;
+    nearest=e;range=Math.abs(e.base-base);
+  }
+  return nearest;
+}
+function surfaceNoiseAt(scope,base){
+  return surfaceNoiseBand(scope,base)?.level??0;
+}
+function recordSurfaceNoise(amount,{scope,base}){
+  const e=surfaceNoiseBand(scope,base);
+  if(e)e.level=clamp(e.level+amount,0,CFG.noiseMax);
+  else if(amount>0)G.surfaceNoise.push({scope,base,level:Math.min(CFG.noiseMax,amount)});
 }
 
 function ageTrails(dt){

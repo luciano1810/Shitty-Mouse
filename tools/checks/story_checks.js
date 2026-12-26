@@ -1,6 +1,6 @@
-// One real round. Skip travel between venues, not interactions, queues, stage updates or media delays.
+// Two real rounds with different venues. Skip travel between venues, not interactions, queues, stage updates or media delays.
 (()=>{
-  let count=0,shot='',finished=false;
+  let count=0,shot='',finished=false,alternate=false;
   const errors=[];
   function check(ok,reason){
     if(!ok)throw new Error('Chapter '+TideStory.chapter+' · '+reason);
@@ -58,18 +58,18 @@
     const journal=TideStory.storyJournal();
     check(TideStory.chapter===n&&TideStory.mapNote().chapter===n&&journal.chapter===n,
       'expected '+n+', journal '+journal.title);
-    check(StoryArchive.loadArchive().bestChapter===n,'archive should record chapter '+n);
+    check(StoryArchive.loadArchive().bestChapter===(alternate?11:n),'historic chapter must never go backwards at '+n);
   }
   function* route(){
     const first=OpeningScene,market=Chapter2Arcade,cbd=Chapter3CBD,metro=Chapter45MirrorMetro;
     const cape=Chapter78PortCape,finale=Chapter910SailFinale;
     yield* chapter(1);
     yield* waitFor(()=>G.t>=1.2,'first morning at home');
-    check(!StoryKit.prompt()&&TideStory.questList().some(q=>q.id==='ch1_home_poop'),'quiet home and first journal goal');
+    check(StoryKit.prompt().includes('左键拉屎')&&TideStory.questList().some(q=>q.id==='ch1_home_poop'),'opening home prompt and first journal goal');
     yield 'home';
     check(doPoop(0),'carpet drop');
     yield* waitFor(()=>first.home.ownerStormed||first.home.ownerInRoom,'landlord response');
-    check(TideStory.questList().some(q=>q.id==='ch1_home_exit'),'journal follows the landlord');
+    check(StoryKit.prompt().includes('房东')&&TideStory.questList().some(q=>q.id==='ch1_home_exit'),'prompt and journal follow the landlord');
     yield* street('openingBooth',first.BOOTH);
     yield* street('openingPlaza',first.EAST_PLAZA);
     yield* chapter(2);
@@ -91,17 +91,24 @@
     yield* chapter(3);
     yield* street('ch3Ribbon',cbd.PLAZA);
     yield* room('ch3Finance',cbd.SITES.finance);
-    yield* room('ch3Mall',cbd.SITES.mall);
+    if(alternate)yield* room('ch3Hotel',cbd.SITES.hotel);
+    else yield* room('ch3Mall',cbd.SITES.mall);
     check(cbd.indoorCount===2,'two CBD sites');
     yield* room('ch3Tower',cbd.SITES.tower);
     yield* chapter(4);
     check(!cbd.indoorState&&!cbd.plazaBuilt,'completed stage released after leaving tower');
-    yield* room('ch4Museum',metro.SITES.museum);
+    if(alternate)yield* room('ch4Concert',metro.SITES.concert);
+    else yield* room('ch4Museum',metro.SITES.museum);
     yield* room('ch4Archive',metro.SITES.archive);
     yield* chapter(5);
+    if(alternate){
+      const blue=CITY3D.stationIndex.lines.get('blue');
+      BAYTRACK.stationFault(blue,blue.stations[0]);
+      check(!BAYTRACK.running(blue.id)&&metro.groundRoute(),'damaged blue line stays out of service');
+    }
     CITYGAME.goto(metro.MIRROR_ST.x,metro.MIRROR_ST.z);
     yield;
-    check(metro.metroBoarded&&!TideStory.pressOpen,'station approach before press');
+    check(metro.metroBoarded===!alternate&&!TideStory.pressOpen,'station approach respects the current service');
     CITYGAME.goto(metro.CENTRAL_ST.x,metro.CENTRAL_ST.z);
     yield;
     yield* chapter(6);
@@ -109,8 +116,9 @@
     yield* street('pressConference',{x:podium.podiumX,z:podium.podiumZ});
     yield* chapter(7);
     yield* waitFor(()=>!G.hitStop&&!TideStory.state.cinema&&rat.jumpY<=.01,'landing after the press broadcast');
-    check(TideStory.revealed&&StoryArchive.loadArchive().pressReveals===1,'live microphone once');
-    yield* room('ch7Crab',cape.port.crab);
+    check(TideStory.revealed&&StoryArchive.loadArchive().pressReveals===(alternate?2:1),'live microphone once');
+    if(alternate)yield* room('ch7Cryo',cape.port.cryo);
+    else yield* room('ch7Crab',cape.port.crab);
     yield* room('ch7Contract',cape.port.hotel);
     yield* chapter(8);
     const [x,z]=cape.currentSpot();
@@ -120,9 +128,12 @@
     yield* chapter(9);
     yield* room('ch9Art',finale.sites.art);
     yield* chapter(10);
-    const [tx,tz]=finale.currentSpot();
-    yield* street('ch9Tank',{x:tx,z:tz},Math.PI/2);
-    check(finale.tankDone,'outdoor tank');
+    if(alternate)yield* room('ch9Broadcast',finale.sites.starbank);
+    else{
+      const [tx,tz]=finale.currentSpot();
+      yield* street('ch9Tank',{x:tx,z:tz},Math.PI/2);
+    }
+    check(finale.tankDone,'tank or control room');
     yield* room('ch9Board',finale.sites.gate);
     yield* chapter(11);
     const ids=TideStory.questList().map(q=>q.id);
@@ -130,12 +141,16 @@
     check(G.pursuit.loss===Evidence.report().accounted,'story settlement');
     gameOver('cat');
   }
-  const play=route();
+  let play=route();
   Tide.inspect=()=>{
     // Keep the route independent of the active pursuit while following dialogue and announcements.
     rat.inv=3;
     try{
       if(TideStory.state.interrupted)throw new Error(TideStory.state.interrupted.reason);
+      if(finished){
+        alternate=true;
+        play=route();
+      }
       const result=play.next();
       shot=result.value||'';
       finished=result.done;

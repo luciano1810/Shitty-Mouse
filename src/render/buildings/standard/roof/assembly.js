@@ -25,6 +25,53 @@ function facadeRoofs(geometry,equipment,crowns,terraces,features){
     }
   }
 
+  function reserveSign(b,top,bb,occupied){
+    const sign = (b.isHotel || b.cat === 'office' && b.floorCount >= 8) && (b.seed & 3) === 0;
+    if(!((b.wantBillboard && b.billSlot)||sign))return false;
+    const edge = edgeForDir(edgeList(top.poly), b.entrance.dir);
+    const signWidth = Math.min(edge.len * 0.76 + 0.4, 8.5);
+    const depth = b.wantBillboard ? 1.55 : 0.6;
+    const x = edge.mx - edge.nx * 1.05, z = edge.mz - edge.nz * 1.05;
+    return reserveRoof(bb, occupied, x, z, edge.nx ? depth : signWidth, edge.nx ? signWidth : depth);
+  }
+  // 普通平屋顶在两个精度档按同一套检修口、标牌和水塔净空选位，不创建额外承载点。
+  function accessPreview(b,top,bb){
+    const occupied=[];
+    if(b.style.roof==='tank'){
+      const width=clamp(Math.min(bb.w,bb.d)*.17,.52,1.3)*2.4+1.2;
+      reserveRoof(bb,occupied,(bb.x0+bb.x1)/2,(bb.z0+bb.z1)/2,width,width);
+    }else reserveSign(b,top,bb,occupied);
+    return terraces.locateAccess(b,bb,occupied);
+  }
+  function membrane(R,bb,y,roofHex){
+    // Offset lap joints and a continuous gravel verge. Bake the courses
+    // into the same wall buffer, with the original roof showing at seams.
+    const {x0,z0,x1,z1,w,d}=bb;
+    const along=w>=d,n=clamp(Math.round(Math.min(w,d)/1.48),2,19);
+    const length=Math.max(w,d),step=(Math.min(w,d)-.86)/n;
+    const tint=ColorHex.mixHex(roofHex,0x79827c,.44);
+    for(let i=0;i<n;i++){
+      const v=.43+i*step,end=length-.43;
+      let u=.43;
+      for(let col=0;u<end;col++){
+        let e=Math.min(end,u+(!col&&i%2?2.66:5.32));
+        if(end-e<.75)e=end;
+        const l=x0+(along?u:v),r=x0+(along?e:v+step)-.034;
+        const a=z0+(along?v:u),b=z0+(along?v+step:e)-.034;
+        capPoly(R.wall,[[l,a],[r,a],[r,b],[l,b]],y+.022,tint,.81+.046*((i*7+col*3)%5));
+        u=e;
+      }
+    }
+    for(const s of [-1,1]){
+      const x=(x0+x1)*.5,z=(z0+z1)*.5;
+      boxC(R.metal,x+s*(w*.5-.319),y+.018,z,.071,.016,d-.86,0x616865,1);
+      boxC(R.metal,x,y+.018,z+s*(d*.5-.319),w-.86,.016,.071,0x616865,1);
+    }
+    for(const x of [x0+.34,x1-.34])for(const z of [z0+.34,z1-.34]){
+      boxC(R.metal,x,y+.017,z,.29,.014,.28,0x313c40,1);
+      for(let i=-2;i<=2;i++)boxC(R.metal,x+.053*i,y+.029,z,.025,.013,.257,0x88928e,1);
+    }
+  }
   function buildRoof(b, R, rng){
     const top = b.tiers[b.tiers.length - 1];
     const topY = top.y1;
@@ -37,6 +84,20 @@ function facadeRoofs(geometry,equipment,crowns,terraces,features){
     /* 女儿墙 + 压顶 + 屋面；每栋楼都要有明确的屋顶边界 */
     ringY(R.wall, top.poly, topY - 0.05, 0.58, 0.22, trim, 0.66);
     ringY(R.metal, top.poly, topY + 0.5, 0.09, 0.3, trim, 0.9);
+    // Low houses retain a flat traversable roof. Only the outward coping
+    // receives pantiles, so neither walk height nor roof access changes.
+    if(b.kind==='house'){
+      const tiles=new FixtureInstances();
+      for(const e of edgeList(top.poly)){
+        const n=Math.max(1,Math.round(e.len/.26));
+        for(let i=0;i<n;i++){
+          const u=(i+.5)/n;
+          tiles.place(AtelierModels.model('pantile'),e.x0+u*e.dx+e.nx*.15,
+            topY+.59,e.z0+u*e.dz+e.nz*.15,e.len/n,1,1,Math.atan2(e.nx,e.nz));
+        }
+      }
+      R.fittings=tiles;
+    }
     capPoly(R.wall, top.poly, topY + 0.01, shade(roofHex, 0.78), 0.95);
 
     /* 退台露台栏杆 + 小花园/花箱 */
@@ -81,6 +142,7 @@ function facadeRoofs(geometry,equipment,crowns,terraces,features){
           9 + rng() * 10, 0.8 + rng() * 0.3, 0x8c877b);
       }
     } else {
+      if(!tiny&&top.poly.length===4&&!b.raw.complex)membrane(R,bb,topY,roofHex);
       const minDim = Math.min(bb.w, bb.d);
       const crown = (b.landmark && b.highrise && b.floorCount >= 8) || b.use === 'observation';
       const service = type === 'tank' || b.kind === 'factory';
@@ -98,9 +160,9 @@ function facadeRoofs(geometry,equipment,crowns,terraces,features){
         const baseR = minDim * 0.3;
         RoofPlan.item(r,null,cx,cz,baseR*2,baseR*2,topY+2.7);
         reserveRoof(bb, occupied, cx, cz, baseR * 2, baseR * 2);
-        cylY(R.glass, cx, topY + 0.12, cz, baseR, baseR * 0.62, 2.2, 0x3f5d6a, 0.8, 8);
-        cylY(R.metal, cx, topY + 2.2, cz, baseR * 0.66, baseR * 0.48, 0.5, trim, 0.75, 8);
-        addAntenna(R, cx, topY + 2.7, cz, Math.min(38, 12 + b.height * 0.17), rng, 0xff6a3a);
+        lanternShell(cylY,R,'spire',cx,topY,cz,baseR,trim);
+        const mast=roofMast(b,'spire');
+        addAntenna(R,cx,topY+mast.base,cz,mast.h,rng,mast.color);
       } else if (b.isHotel){
         reserveRoof(bb, occupied, cx, cz, minDim * 0.6, minDim * 0.6);
         addHotelCrown(b, R, top);
@@ -113,16 +175,9 @@ function facadeRoofs(geometry,equipment,crowns,terraces,features){
         b.roofFeature += '+industrial';
       }
       if (!service && !crown && type !== 'spire'){
-        const sign = (b.isHotel || b.cat === 'office' && b.floorCount >= 8) && (b.seed & 3) === 0;
-        if ((b.wantBillboard && b.billSlot) || sign){
-          const edge = edgeForDir(edgeList(top.poly), b.entrance.dir);
-          const signWidth = Math.min(edge.len * 0.76 + 0.4, 8.5);
-          const depth = b.wantBillboard ? 1.55 : 0.6;
-          const x = edge.mx - edge.nx * 1.05, z = edge.mz - edge.nz * 1.05;
-          if (reserveRoof(bb, occupied, x, z, edge.nx ? depth : signWidth, edge.nx ? signWidth : depth)){
-            if (b.wantBillboard && b.billSlot) b.hasBillboard = addRooftopBillboard(b, R, top, rng);
-            else addRooftopSign(b, R, top);
-          }
+        if(reserveSign(b,top,bb,occupied)){
+          if (b.wantBillboard && b.billSlot) b.hasBillboard = addRooftopBillboard(b, R, top, rng);
+          else addRooftopSign(b, R, top);
         }
       }
       addRoofAccess(b, R, bb, topY + 0.04, occupied);
@@ -142,5 +197,5 @@ function facadeRoofs(geometry,equipment,crowns,terraces,features){
     RoofFixtures.furnish(r,bb,(x,y,z,w,h,d,c)=>boxC(R.metal,x,y,z,w,h,d,c,1,0),
       type==='garden'||b.kind==='house'?['bell','food']:['fan','food']);
   }
-  return {buildRoof};
+  return {buildRoof,accessPreview,groundCover:terraces.groundCover};
 }

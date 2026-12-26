@@ -261,7 +261,7 @@ function pedestrianMotion(query){
     /* ---- 平时不上马路，但过马路 / 慌张 / 被打滑的车撞飞时不管 ----
        注意：这里以前用 nearestFreeSpot，而它可能返回路面本身，
        于是人被"顶"在原地不动，看起来就是一道空气墙。 */
-    const onRoadNow = isRoadPoint(n.x, n.y);
+    const onRoadNow = !n.deck&&isRoadPoint(n.x, n.y);
     const allowRoad = (onRoadNow&&n.avoidingHazard || n.state === 'cross' || n.fear >= 1.0 ||
                        (n.state === 'flee' && n.fear >= 0.5) ||
                        n.state === 'slip' || n.state === 'rage' ||
@@ -293,10 +293,13 @@ function pedestrianMotion(query){
     if(n.avoidingHazard)maxSp=Math.max(maxSp,180);
     if(n.fleeGoal)maxSp=Math.max(maxSp,CFG.runSpeed*1.06);
     if(sp2>maxSp){n.vx*=maxSp/sp2;n.vy*=maxSp/sp2;}
-    if(!allowRoad && !onRoadNow && isRoadPoint(n.x+n.vx*dt,n.y+n.vy*dt)){
+    if(!n.deck&&!allowRoad && !onRoadNow && isRoadPoint(n.x+n.vx*dt,n.y+n.vy*dt)){
       n.vx=n.vy=0;n.path=[];n.pathT=0;
     }
-    stepPedestrian(n,n.vx*dt,n.vy*dt,11);
+    if(n.deck){
+      query.walkDeck(n,dt);
+      n.deckY=n.deck?.y;
+    }else stepPedestrian(n,n.vx*dt,n.vy*dt,11);
     n.x = clamp(n.x, minWorldX()+12, W-TILE-12);
     n.y = clamp(n.y, minWorldY()+12, H-TILE-12);
     query.safety.finishStep(n,stepPX,stepPY);

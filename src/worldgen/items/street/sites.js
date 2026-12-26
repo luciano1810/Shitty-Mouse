@@ -104,6 +104,12 @@ function streetFixtureSites(city,roads,below,items,catalog,curbs){
   // 约束最后的空地补放过程，避免刚刚清开的路口再次被填满。
   const streetSpace=new Map();
   const streetStride=Math.ceil(COLS/8)+5;
+  function reserveSpace(x,z,type,r){
+    const key=Math.floor(z/8)*streetStride+Math.floor(x/8);
+    if(!streetSpace.has(key))streetSpace.set(key,[]);
+    streetSpace.get(key).push({x,z,type,r});
+  }
+  for(const [,x,z,,height] of BUS_PLAN.stops)if(!height)reserveSpace(x,z,'busPole',.6);
   const designedLots=new Set();
   const freightEquipment=new Set(['railCar','crane','container','siloPipe','pipeRack']);
   const margins={streetlamp:2.75,trafficlight:1.55,crosswalkSign:1.52,busStop:2.6,bench:1.53,
@@ -202,9 +208,7 @@ function streetFixtureSites(city,roads,below,items,catalog,curbs){
       const lk = limitKey(type, cx, cz);
       chunkLimits.set(lk, (chunkLimits.get(lk) || 0) + 1);
     }
-    const key=Math.floor(cz/8)*streetStride+Math.floor(cx/8);
-    if(!streetSpace.has(key))streetSpace.set(key,[]);
-    streetSpace.get(key).push({x:cx,z:cz,type,r:space});
+    reserveSpace(cx,cz,type,space);
     items.push(it);
     return it;
   }

@@ -166,38 +166,53 @@ function railPassengers(queries){
       p.st=st;
       visits.push({p,st,path:walkway(points),homeYaw,awayYaw,bench});
     }
-    // 帆影码头和望潮街的跨层客流共享玩家能够走的双跑楼梯。
-    // 同一层的闸机从中间净空穿过，过转角平台后才切换所属车站。
+    const conc=(s,u,v)=>({...pos(s,u,v,0),y:s.hallHeight});
+    // 旅客穿过整段机身以后再转向。岛式站梯中央进站，两边按来车方向出站。
+    function throughGate(s,side,inbound){
+      const g=(s.gates??RailSection.fareGates(s)).find(g=>!g.side||g.side===side);
+      const v=inbound?g.entry:s.island?side*g.exit:g.exit;
+      const du=(inbound?1:-1)*(s.island?-1:1)*1.03;
+      return [conc(s,g.u-du,v),conc(s,g.u+du,v)];
+    }
+    // 跨层客流经过共用梯厅和双跑楼梯，过转角平台后才切换所属车站。
     function interchange(pts,st,dest,up,down){
       const hub=city.stationIndex.hubOf(st);
       const floor=s=>hub.accessLevels.findIndex(l=>l.id===s.id);
-      const conc=(s,u,v)=>({...pos(s,u,v,0),y:s.hallHeight});
       const land=(a,b,y)=>({...city.entryPoint(hub,a,b),y});
-      const lobby=(s,v)=>{
+      // 每跑宽 1.5 米。两股客流分靠内外侧，平层与半层的转弯也分开。
+      const lane=.28,corner=entry.passage.center;
+      const landing=(s,k)=>2.24+entry.layout(city,s).face*k;
+      const lobby=(s,v,k)=>{
         const {face,axial}=entry.layout(city,s),y=s.hallHeight;
-        const corner=axial?[land(face*2.14,0,y)]:[land(0,-2.14,y),land(-2.14,-2.14,y)];
-        return [conc(s,0,v),conc(s,0,s.side*6.03),conc(s,s.exitOffset,s.side*6.03),
-          conc(s,s.exitOffset,s.side*6.74),...corner,land(face*2.14,2.24,y)];
+        const a=face*corner+k;
+        const bend=axial?[land(a,face*k,y)]:[land(k,-corner+k,y),land(a,-corner+k,y)];
+        const bypass=RailSection.gateBypass(s);
+        const aisle=bypass?.v??s.side*6.03;
+        if(!bypass)bend.unshift(conc(s,s.exitOffset,s.side*6.74));
+        return [conc(s,0,v),conc(s,0,aisle),conc(s,s.exitOffset,aisle),
+          ...bend,land(a,landing(s,k),y)];
       };
-      pts.push(...lobby(st,up));
+      pts.push(...lobby(st,up,lane));
       const first=floor(st),last=floor(dest),dir=Math.sign(last-first);
       const {bottom,turn}=entry;
       let mid;
       for(let i=first;i!==last;i+=dir){
         const y=hub.accessLevels[i].y,Y=hub.accessLevels[i+dir].y,half=(y+Y)*.5;
-        const a=dir*.77;
-        pts.push(land(a,2.24,y),land(a,bottom,y),land(a,turn,half),land(a,7.29,half));
+        const a=dir*.77+lane,b=7.29+dir*lane;
+        const start=i===first?landing(st,lane):2.24-dir*lane;
+        const end=i+dir===last?landing(dest,-lane):2.24-dir*lane;
+        pts.push(land(a,start,y),land(a,bottom,y),land(a,turn,half),land(a,b,half));
         const centre=(st.hallHeight+dest.hallHeight)*.5;
-        if(!mid || Math.abs(half-centre)<Math.abs(mid.y-centre))mid=land(0,7.29,half);
-        pts.push(land(-a,7.29,half),land(-a,turn,half),land(-a,bottom,Y),land(-a,2.24,Y));
+        if(!mid || Math.abs(half-centre)<Math.abs(mid.y-centre))mid=land(0,b,half);
+        pts.push(land(-a,b,half),land(-a,turn,half),land(-a,bottom,Y),land(-a,end,Y));
       }
-      pts.push(...lobby(dest,down).reverse());
+      pts.push(...lobby(dest,down,-lane).reverse());
       return mid;
     }
     function route(st,from,to,gate,dest=st){
       const platform=(u,v)=>pos(st,u,st.island?Math.sign(v)*(islandSpan-Math.abs(v)):v,platformY);
       const hall=(u,v)=>({...pos(st,u,v,0),y:st.hallHeight});
-      const up=from*(st.island?.43:stairV+.43),down=to*(dest.island?-.43:stairV-.43);
+      const up=from*(st.island?.62:stairV-.56),down=to*(dest.island?0:stairV+.15);
       const pts=[platform(gate,from*1.36),platform(gate,from*4.37)];
       // 进出站两股人流分侧走。回程从扶手外端绕回，避开 17 米处的检修梯。
       if(st.island){
@@ -208,18 +223,20 @@ function railPassengers(queries){
       pts.push(platform(16.86,from*4.37),pos(st,16.86,up,platformY),
         stairPoint(st,end,up),stairPoint(st,start,up));
       }
+      pts.push(...throughGate(st,from,false));
       let mid=null;
       if(st!==dest){
         mid=interchange(pts,st,dest,up,down);
         st=dest;
       }else if(from!==to){
-        // 从不同的闸机空档穿过站厅。
-        const lane=from>0?2.74:0;
+        // 两股对向换乘客流在公共区错开。
+        const lane=from>0?2.15:0;
         pts.push(hall(lane,up),hall(lane,down));
       }else{
         // 单侧始发站绕到信息屏前再回站台。
         pts.push(hall(-2.4,up),hall(-2.4,from*4.85),hall(1.3,from*4.85),hall(2.6,down));
       }
+      pts.push(...throughGate(st,to,true));
       if(st.island){
         pts.push(stairPoint(st,st.hallLeft,down),stairPoint(st,-end,down),
           pos(st,-16.7,down,platformY),platform(-16.7,to*3.76),
@@ -238,10 +255,11 @@ function railPassengers(queries){
       concourse.set(st,[]);
       const q=pos(st,0,0,0),yaw=Math.atan2(q.dx,q.dz);
       const hall=(u,v)=>({...pos(st,u,v,0),y:st.hallHeight});
-      // 休息的人也有去处。分别沿后墙到售货机、从闸机空档到信息屏。
-      visit(st,[hall(-2.06,-1.27),hall(-3.28,-1.27),hall(st.hallLeft+1.8,.45),
-        hall(st.hallLeft+1.8,3.74)],yaw+.68,yaw+pi,st.id+':hall');
-      visit(st,[hall(3.65,2.91),hall(3.65,-1.47),hall(3.39,-4.46)],yaw+2.8,yaw);
+      // 售货机和信息屏都在公共区，候客不横穿闸机。
+      const vendFront=(st.vendU??st.hallLeft+.48)+1.32;
+      visit(st,[hall(-2.06,-1.27),hall(st.island?-2.06:-3.28,2.36),hall(vendFront,2.36),
+        hall(vendFront,3.74)],yaw+.68,yaw+pi,st.id+':hall');
+      visit(st,[hall(2.49,2.91),hall(2.49,-1.47),hall(2.37,-4.46)],yaw+2.8,yaw);
       for(const side of [-1,1]){
         const leg=service(st,side);
         if(!leg)continue;
@@ -275,7 +293,7 @@ function railPassengers(queries){
       target.length=target.path.at(-1).d;
       target.hallD=target.path.changeAt ?? target.length*.5;
     }
-    for(const [base,branch] of [['marina','marina-a'],['tide','tide-b']]){
+    for(const [base,branch] of [['marina','marina-a'],['tide','tide-b'],['west','west-g']]){
       const dock=stops.find(s=>s.id===base),other=stops.find(s=>s.id===branch);
       if(!dock || !other || dock.hubId!==other.hubId)continue;
       for(const a of flows){

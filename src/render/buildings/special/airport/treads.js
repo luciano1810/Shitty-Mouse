@@ -14,6 +14,7 @@ function terminalTreads({deck,hall,arrivalsFloor},available){
       geo.dispose();
     }
     paving.set(p,layer);
+    return layer;
   }
   function indexBridge(g,k,height){
     const layer=Treads.layer((u,v)=>height+deck(v,u));

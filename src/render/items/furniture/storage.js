@@ -1,3 +1,32 @@
+// 旧城和楼层共用同一组屏幕与指示灯实例。熄屏只收起本机的两个实例，
+// 留下后面的深色玻璃。关机期间的受损形变仍会更新 held 里的姿态。
+const TvDisplay=(()=>{
+  const geometry=new THREE.BoxGeometry(1,1,1);
+  geometry.__keep=true;
+  function part(name,material){
+    material.__keep=true;
+    return {name,geometry,material,boxes:[],castShadow:false,receiveShadow:false};
+  }
+  const screen=part('tvScreen',SURFACE3.television());
+  const led=part('tvPower',new THREE.MeshBasicMaterial({color:0x59e0c0,toneMapped:false}));
+  function sync(o){
+    const on=Televisions.on(o);
+    for(const f of o.fragments||[]){
+      if(f.geometry!==geometry)continue;
+      const dst=placedBuffer(f);
+      if(!on&&!f.held){
+        f.held=dst.slice();
+        dst.fill(0);
+      }else if(on&&f.held){
+        dst.set(f.held);
+        f.held=null;
+      }else continue;
+      f.attr.needsUpdate=true;
+    }
+  }
+  return {screen,led,geometry,sync};
+})();
+
 function storageModels({C, FURN, PI, emitter, roundProfile, shadowAlong}){
   /* =========================================================
      客厅 / 杂物 / 阁楼
@@ -31,38 +60,20 @@ function storageModels({C, FURN, PI, emitter, roundProfile, shadowAlong}){
     K.lbox(.106,.065,.164,C.metalD,0,off-.029,.505,{fin:'metal'});
     K.lbox(sw*.61,.07,sh*.56,C.black,0,off-.046,y-.052);
     K.lbox(sw+.032,.039,sh+.049,0x1a1e24,0,off,y-.006,{fin:'metal'});
-    K.lbox(sw,.006,sh,0x233746,0,off+.022,y,{fin:'gloss'});
-    K.lbox(sw-.004,.002,sh-.004,0x6f8698,0,off+.026,y,{fin:'tv'});
+    K.lbox(sw,.006,sh,0x101820,0,off+.022,y,{fin:'gloss'});
+    if(!K.b.solid){
+      K.lmodel(TvDisplay.screen,0,y,off+.026,sw-.004,sh-.004,.002);
+      K.lmodel(TvDisplay.led,sw/2-.019,.487,off+.021,.008,.006,.004);
+    }
     emitter(K,K.alongX?0:off+.045,y,K.alongX?off+.045:0,0x7cbcff,.55,3.6);
     K.lbox(.044,.003,.005,0xb3b2a8,0,off+.021,.487,{fin:'metal'});
-    K.lbox(.008,.004,.006,C.neonTeal,sw/2-.019,off+.021,.487,{fin:'emit'});
   };
 
   FURN.bookshelf = function(K){
-    const L = K.L - 0.12, D = Math.min(K.S - 0.10, 0.36), H = 1.88;
-    K.lbox(L, 0.04, H, C.woodD, 0, -D / 2 + .02, H / 2);
-    K.lbox(0.05, D, H, C.woodD, -L / 2 + .025, 0, H / 2);
-    K.lbox(0.05, D, H, C.woodD, L / 2 - .025, 0, H / 2);
-    const books = [C.red, C.blue, C.gold, C.greenD, C.cream, C.rust, C.cloth];
-    for (let s = 0; s < 4; s++){
-      const y = 0.20 + s * 0.42;
-      K.lbox(L - 0.04, D, 0.04, C.wood, 0, 0, y);
-      let t = -L / 2 + 0.12;
-      let i = 0;
-      while (t < L / 2 - 0.14){
-        const bw = 0.055 + (i % 3) * 0.012;
-        const bh = 0.26 + (i % 4) * 0.03;
-        K.lbox(bw, D * 0.62, bh, books[(i + s) % books.length], t, -D * .05, y + 0.02 + bh / 2);
-        t += bw + 0.008;
-        i++;
-        if (i > 26) break;
-      }
-      /* 一层横放的书 */
-      if (s % 2 === 0){
-        K.lbox(0.22, D * 0.6, 0.06, C.cream, L / 2 - 0.24, 0, y + 0.10);
-      }
-    }
-    K.lbox(L + 0.02, D + 0.01, 0.05, C.woodD, 0, 0, H);
+    const L=K.L-.12,D=Math.min(K.S-.1,.36);
+    const style=K.b._cur?K.seed%3:0;
+    K.lmodel(ReadingRoomModels.shelf(L,D,style,K.alongX?1:-1),0,0,0);
+    shadowAlong(K,L+.065,D+.094);
   };
 
   FURN.sideboard = function(K){

@@ -1,8 +1,7 @@
 // 近场由 Jolt 驱动。远离玩家、离开原空间后，用交接瞬间的位姿和速度继续。
-function looseFixtureMotion({swing,spin,restRotation,settle,supportY,checkFloor}){
+function looseFixtureMotion({swing,spin,restRotation,settle,supportY}){
   return function advance(it,dt,wind){
     it.age += dt;
-    if(it.floor)checkFloor(it);
     if (it.jolt){
       if(it.landed)it.char=Math.min(1,it.char+dt*.5);
     }else if (it.mode === 'sway'){
@@ -14,7 +13,7 @@ function looseFixtureMotion({swing,spin,restRotation,settle,supportY,checkFloor}
       swing(it,ax,az);
       it.y=it.baseY+supportY(it.q,it.half);
     } else if (!it.landed){
-      it.vy -= 18 * dt;
+      it.vy -= IMPACT_GRAVITY * dt;
       it.vx += wind.x * 0.12 * dt;
       it.vz += wind.y * 0.12 * dt;
       it.x += it.vx * dt; it.y += it.vy * dt; it.z += it.vz * dt;

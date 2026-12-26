@@ -1,6 +1,6 @@
 // 生成坐标使用原游戏像素，路面和模型查询统一在米制下进行。
 const SpawnSites=(()=>{
-  const {bounds,free}=SpawnArea;
+  const {bounds,free,distanceSq}=SpawnArea;
   const road=(x,z)=>isRoadCell(Math.floor(x),Math.floor(z))||CR3.carriageAt(x,z);
   const walkable=(x,z,r)=>CONTACT3.ready?!CONTACT3.blocked(x*TILE,z*TILE,r,G.floor,1.65):
     !isBlockedAt(x*TILE,z*TILE,r);
@@ -23,12 +23,16 @@ const SpawnSites=(()=>{
     open:(x,z,h)=>safeSurface(x,z,h,WorldManager.layer())&&walkable(x,z,12)
   };
   const viewer=()=>({x:rat.x/TILE,z:rat.y/TILE});
-  function occupied(b,h){
-    if(CONTACT3.ready&&CONTACT3.occupied(b,h))return true;
-    const inside=n=>!n.dead&&n.floor===G.floor&&!n.rail&&
-      n.x/TILE>b.x0-.25&&n.x/TILE<b.x1+.25&&n.y/TILE>b.z0-.25&&n.y/TILE<b.z1+.25&&
-      Math.abs(NpcSafety.heightAt(n)-h)<1.7;
-    return G.npcs.some(inside)||G.owners.some(inside)||G.cats.some(inside);
+  function occupied(b,h,rail){
+    const inside=n=>!n.dead&&n.x/TILE>b.x0-.25&&n.x/TILE<b.x1+.25&&n.y/TILE>b.z0-.25&&n.y/TILE<b.z1+.25&&
+      (rail?BAYRAIL.sameSpace(n,rail):n.floor===G.floor&&!n.rail&&Math.abs(NpcSafety.heightAt(n)-h)<1.7);
+    if(rail)return BAYRAIL.somePassenger(inside)||METRO_CATS.visible().some(inside);
+    return CONTACT3.ready&&CONTACT3.occupied(b,h)||G.npcs.some(inside)||G.owners.some(inside)||G.cats.some(inside);
+  }
+  function railSite(b,location){
+    const h=location.deckY;
+    if(distanceSq(b,rat.x/TILE,rat.y/TILE)<=3.2**2||SpawnView.visible(b,h)||occupied(b,h,location))return false;
+    return !G.fires.some(f=>TideFire.danger(f,'metro',h)&&distanceSq(b,f.x/TILE,f.y/TILE)<=TideFire.hotRadius(f)**2);
   }
   function fits(shape,space,margin){
     const v=viewer();
@@ -68,9 +72,22 @@ const SpawnSites=(()=>{
         for(const u of [-wid/2,wid/2])for(const v of [-len/2,len/2]){
           if(!valid(cx+c*u+s*v,cz+c*v-s*u))return false;
         }
-        if(CONTACT3.ready){
-          const box=bounds({left:-wid/2,right:wid/2,back:-len/2,front:len/2,top:roof},cx,cz,yaw);
-          if(CONTACT3.occupied(box,base))return false;
+        const box=bounds({left:-wid/2,right:wid/2,back:-len/2,front:len/2,top:roof},cx,cz,yaw);
+        if(SpawnView.visible(box,base))return false;
+        if(occupied(box,base))return false;
+        const hitTraffic=other=>{
+          if(!other||other.lost||other.crashed||other.active===false)return false;
+          const oy=other.deckY??(other.z!=null?other.y:0);
+          if(Math.abs(oy-base)>1.4)return false;
+          const ox=other.z!=null?other.x:other.x/TILE;
+          const oz=other.z!=null?other.z:other.y/TILE;
+          return Math.hypot(ox-cx,oz-cz)<Math.max(len,wid)*.75+2.0;
+        };
+        if(typeof G!=='undefined'&&G.cars?.some(hitTraffic))return false;
+        if(typeof CL3!=='undefined'&&CL3.nearCars){
+          let busy=false;
+          CL3.nearCars(cx,cz,6,o=>{if(!busy&&hitTraffic(o))busy=true;});
+          if(busy)return false;
         }
       }
       return true;
@@ -132,6 +149,6 @@ const SpawnSites=(()=>{
     }
     return points;
   }
-  return {disrupted,road,interior,pullout,samples,street:shape=>fits(shape,street,14),
+  return {disrupted,road,interior,pullout,samples,railSite,street:shape=>fits(shape,street,14),
     pedestrian:()=>fits({left:-.28,right:.28,back:-.28,front:.28,top:1.9},street,5)};
 })();

@@ -42,6 +42,11 @@ const PURSUIT=(()=>{
 
   function checkSlip(u,dt){
     if (u.slipT>0){
+      const rising = u.slipT < 0.66 && !(u.poopStruggleUntil > G.t);
+      if(rising){
+        const k=Math.exp(-18*dt);
+        u.slipVx=(u.slipVx||0)*k;u.slipVy=(u.slipVy||0)*k;
+      }
       if(u.ratIncidentUntil>G.t&&Math.hypot(u.slipVx,u.slipVy)>1){
         const px=u.x,py=u.y;
         slideImpulse(u,dt,.03);
@@ -49,8 +54,10 @@ const PURSUIT=(()=>{
         Mischief.slideHuman(u,px,py);
       }
       u.slipT=Math.max(0,u.slipT-dt);
+      u.getUp=(u.slipT>0&&u.slipT<0.66&&!(u.poopStruggleUntil>G.t))?clamp(1-u.slipT/0.66,0,1):0;
       return true;
     }
+    u.getUp=0;
     return !u.altitude && u.role!=='tank' && slip(u);
   }
   function update(dt, walkable){
@@ -104,6 +111,8 @@ const PURSUIT=(()=>{
         updateTurret(u,dt);
         if(u.shell)stepShell(u,dt);
         if(G.over)return;
+        // 近处落弹可能当场炸毁发射车，不能继续碾压和移动。
+        if(u.dead){p.units.splice(i,1);continue;}
       }
       if (!eligible(u) || d>(isTank?36:26)*TILE || u.stuck>(isTank?7:3)){
         if(u.duty)PATROL3.release(u);
@@ -133,8 +142,9 @@ const PURSUIT=(()=>{
         continue;
       }
       const aimed=!isTank || PursuitTank.aimed(u);
+      const reachable=u.role==='drone' || isTank || !((rat.jumpY||0)>.48 || rat.ride);
       const inRange=d<def.range && (!def.minRange || d>def.minRange);
-      if (clear && inRange && aimed && u.cooldown<=0 && !u.shell && (isTank || p.nextAttack<=0) && rat.inv<=0){
+      if (clear && reachable && inRange && aimed && u.cooldown<=0 && !u.shell && (isTank || p.nextAttack<=0) && rat.inv<=0){
         windup(u,def,p);
       } else if(u.duty){
         if(!PATROL3.chase(u,p,dt,clear,d)){

@@ -1,5 +1,5 @@
 function hitEffects(frame,kit){
-  const {_col, _dummy, canvas2, col3, counts, ensureWhiteColors, makePoints, smokeTexture} = kit;
+  const {_col, _dummy, canvas2, col3, counts, particlePool, integrate, ensureWhiteColors, makePoints, smokeTexture} = kit;
   const MAX_RING   = 24;
   /* 命中辉光贴图：中心实、边缘收得快，读起来是一颗颗水珠 / 火星 */
   let _hitDotTex = null;
@@ -163,14 +163,9 @@ function hitEffects(frame,kit){
       settled: 0
     };
   }
-  function makeHitPool(cap){
-    const items = [];
-    for (let i = 0; i < cap; i++) items.push(hitRecord());
-    return { items: items, n: 0, peak: 0, cap: cap, dropped: 0 };
-  }
-  const poolGlow = makeHitPool(MAX_HIT_GLOW);
-  const poolSoft = makeHitPool(MAX_HIT_SOFT);
-  const poolChip = makeHitPool(MAX_HIT_CHIP);
+  const poolGlow = particlePool(MAX_HIT_GLOW,hitRecord);
+  const poolSoft = particlePool(MAX_HIT_SOFT,hitRecord);
+  const poolChip = particlePool(MAX_HIT_CHIP,hitRecord);
 
   let hitGlowSys = null, hitSoftSys = null, chipMesh = null;
   let ringPeak = 0;
@@ -197,14 +192,6 @@ function hitEffects(frame,kit){
         soft: kd.colSoft ? kd.colSoft.map(function(c){ return new THREE.Color(c); }) : null
       };
     }
-  }
-
-  /* 取一个空槽；满了就丢（绝不覆盖正在飞的粒子，也绝不扩容） */
-  function takeHit(pool){
-    if (pool.n >= pool.cap){ pool.dropped++; return null; }
-    const rec = pool.items[pool.n++];
-    if (pool.n > pool.peak) pool.peak = pool.n;
-    return rec;
   }
 
   /* ---------- 参数规划（纯计算，验收脚本可直接读） ---------- */
@@ -240,7 +227,7 @@ function hitEffects(frame,kit){
     a: 0.9, grav: 12, drag: 0.4, sticky: 0, ground: 0, core: 0
   };
   function spawnPoint(pool, x, y, z, vx, vy, vz, t){
-    const r = takeHit(pool);
+    const r = pool.take();
     if (!r) return null;
     r.x = x; r.y = y; r.z = z;
     r.vx = vx; r.vy = vy; r.vz = vz;
@@ -321,7 +308,7 @@ function hitEffects(frame,kit){
     const cone = useDir ? k.cone : Math.PI;
 
     /* --- 冲击核心：速度 0，永远钉在精确落点上 --- */
-    const core = takeHit(poolGlow);
+    const core = poolGlow.take();
     if (core){
       const cc = CORE_COL[kind];
       core.x = sx; core.y = sy; core.z = sz;
@@ -396,7 +383,7 @@ function hitEffects(frame,kit){
     if (spec.chips > 0){
       const shape = CHIP_SHAPE[surfKey] || CHIP_SHAPE.glass;
       for (let i = 0; i < spec.chips; i++){
-        const rec = takeHit(poolChip);
+        const rec = poolChip.take();
         if (!rec) break;
         const a = baseAng + (Math.random() * 2 - 1) * cone;
         const el = Math.min(1.25, k.elev[0] + 0.28 + Math.random() * 0.55);
@@ -449,7 +436,7 @@ function hitEffects(frame,kit){
       if (!lowEnd){
         const nC = 2 + Math.round(power * 2);
         for (let i = 0; i < nC; i++){
-          const rec = takeHit(poolChip);
+          const rec = poolChip.take();
           if (!rec) break;
           const col = softCols[(Math.random() * softCols.length) | 0];
           rec.x = sx; rec.y = sy; rec.z = sz;
@@ -548,28 +535,15 @@ function hitEffects(frame,kit){
   /* ---------- 每帧推进：先画后积分，出生帧就画在精确落点上 ---------- */
   function updateHitPoints(pool, sys, dt){
     sys.begin();
-    const it = pool.items;
     for (let i = 0; i < pool.n; i++){
-      const p = it[i];
-      p.life -= dt;
-      if (p.life <= 0){
-        pool.n--;
-        it[i] = it[pool.n];
-        it[pool.n] = p;
-        i--;
-        continue;
-      }
+      const p=pool.age(i,dt);
+      if(!p){i--;continue;}
       const f = p.life / p.max;
       const a = p.a * Math.pow(f, 0.8);
       const sz = p.size + (p.size1 - p.size) * (1 - f);
       sys.push(p.x, p.y, p.z, p.r, p.g, p.b, a, sz);
 
-      p.vy -= p.grav * dt;
-      if (p.drag > 0){
-        const k = 1 / (1 + p.drag * dt);
-        p.vx *= k; p.vz *= k;
-      }
-      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      integrate(p,dt);
 
       if (p.y < p.ground){
         p.y = p.ground;
@@ -588,18 +562,10 @@ function hitEffects(frame,kit){
 
   function updateHitChips(dt){
     const pool = poolChip;
-    const it = pool.items;
     let n = 0;
     for (let i = 0; i < pool.n; i++){
-      const p = it[i];
-      p.life -= dt;
-      if (p.life <= 0){
-        pool.n--;
-        it[i] = it[pool.n];
-        it[pool.n] = p;
-        i--;
-        continue;
-      }
+      const p=pool.age(i,dt);
+      if(!p){i--;continue;}
       const f = p.life / p.max;
       const dim = 0.55 + 0.45 * f;
       _dummy.position.set(p.x, p.y, p.z);
@@ -611,12 +577,7 @@ function hitEffects(frame,kit){
       chipMesh.setColorAt(n, _col.setRGB(p.r * dim, p.g * dim, p.b * dim));
       n++;
 
-      p.vy -= p.grav * dt;
-      if (p.drag > 0){
-        const kd = 1 / (1 + p.drag * dt);
-        p.vx *= kd; p.vz *= kd;
-      }
-      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      integrate(p,dt);
       p.rx += p.wx * dt; p.ry += p.wy * dt; p.rz += p.wz * dt;
 
       const bottom = p.ground + p.sy * 0.5;

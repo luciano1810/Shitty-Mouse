@@ -32,7 +32,9 @@ const FX3=(()=>{
     if (!flashPlate) return;
     const h=ScreenProjection.height(frame.camera,.5);
     flashPlate.scale.set(h * frame.camera.aspect * 1.02, h * 1.02, 1);
-    flashPlate.material.opacity = clamp(frame.flashAmt * 0.38, 0, 0.5);
+    // 小幅受击仍沿用原强度。连续爆炸时压低整屏泛白，火球和局部光照保持原亮度。
+    const glow=frame.flashAmt*.38;
+    flashPlate.material.opacity=glow<=.06?glow:.06+.043*(1-Math.exp(-((glow-.06)/.043)));
     flashPlate.visible = frame.flashAmt > 0.005;
   }
   function init(sc, cam){

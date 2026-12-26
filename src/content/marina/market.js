@@ -46,9 +46,7 @@ const TIDE_MARINA_MARKET=(()=>{
     face(gate.ink,0,.994,-.183,.948,1.722,.039,'gloss');
     face(bronze,0,.171,.039,.96,.108,.037,'metal');
     face(gold,0,1.891,-.097,.96,.074,.227,'metal');
-    if(!Tide.prefs.classicModels){
-      b.fitting('glider',p.x0+u-.347*Math.sign(u-center),.858,p.y0+axis,1,s===1?0:pi);
-    }
+    b.fitting('glider',p.x0+u-.347*Math.sign(u-center),.858,p.y0+axis,1,s===1?0:pi);
     for(const side of [-1,1])face(bronze,.455*side,1.037,-.106,.042,1.653,.158,'metal');
     const shell=b.shellPlan;
     b.shellPlan=null;

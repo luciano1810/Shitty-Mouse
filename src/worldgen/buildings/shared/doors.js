@@ -127,10 +127,15 @@ const BuildingDoors = (() => {
   function threshold(b){
     const {dir,x,y}=b.entrance;
     const nx=(dir==='E')-(dir==='W'),nz=(dir==='S')-(dir==='N');
-    const tx=nx>0?b.x1:nx<0?b.x0:x,tz=nz>0?b.y1:nz<0?b.y0:y;
+    const tx=nx>0?b.x1:nx<0?b.x0:x,tz=b.stadium?y-1:nz>0?b.y1:nz<0?b.y0:y;
     const cx=tx+.5+nx*.5,cz=tz+.5+nz*.5;
     return {id:b.id,x:tx,z:tz,cx,cz,nx,nz,main:true};
   }
 
-  return {doorSpec,threshold};
+  function mounting(b){
+    const {cx,cz,nx,nz}=threshold(b);
+    const inset=(b.thin||b.infill||b.fringe||b.complex) ? .045:.157;
+    return {px:cx+nx*inset,pz:cz+nz*inset,nx,nz};
+  }
+  return {doorSpec,threshold,mounting};
 })();

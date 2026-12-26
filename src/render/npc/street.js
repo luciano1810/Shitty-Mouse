@@ -63,40 +63,48 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
       hatParts.push(paintGeo(g, WHITE));
     })();
     hatParts.push(cylGeo(0.188, 0.022, 10, 0xd8d8d8, 0, 1.636, 0, false));
-    /* 宠物狗：全部顶点色，不参与实例换色 */
+    // 以奶油色底毛承接种子染色，颈带和面部细节与身体共享变换，保持独立本色。
     const dogParts=[
       RIG.trunk([[-.238,.033,.052,0,.314],[-.196,.095,.107,0,.318],
         [-.092,.084,.093,0,.342],[-.036,.088,.104,0,.325],[.105,.103,.123,0,.321],
         [.164,.098,.121,0,.36],[.21,.066,.088,0,.407]],14,1,(i,x,y)=>{
           const k=1-.42*Math.max(0,y)+.51*Math.max(0,-y);
-          return [.29*k,.128*k,.059*k];
+          return [.785*k,.69*k,.552*k];
         }).toNonIndexed(),
       form('z',[[.153,.045,.048,0,.442],[.209,.089,.089,0,.464],
-        [.267,.081,.073,0,.466],[.312,.047,.039,0,.43],[.372,.033,.03,0,.429]],10,1,0x69391c),
+        [.267,.081,.073,0,.466],[.312,.047,.039,0,.43],[.372,.033,.03,0,.429]],10,1,0xd8c6ad),
       form('z',[[.25,.041,.024,0,.409],[.316,.045,.019,0,.4],
-        [.363,.031,.014,0,.403]],10,1,0x855739),
+        [.363,.031,.014,0,.403]],10,1,0xffefd8)];
+    const fittings=[
       form('z',[[.344,.018,.014,0,.441],[.368,.031,.022,0,.445],
         [.385,.024,.015,0,.445]],10,.8,0x110c0a),
-      cylGeo(.099,.031,12,0x952319,0,.396,.163,false),
-      paintGeo(FORM3.tube([new THREE.Vector3(0,.36,-.199),new THREE.Vector3(.017,.402,-.295),
-        new THREE.Vector3(.029,.486,-.345),new THREE.Vector3(.02,.53,-.304)],[.025,.023,.019,.006],7).toNonIndexed(),0x381908)
+      form('y',[[.375,.102,.101],[.383,.108,.106],[.404,.105,.102],[.411,.103,.099]],16,1,0x8d251d).translate(0,0,.153),
+      form('y',[[.401,.107,.105],[.406,.106,.104]],16,1,0xd2a06d).translate(0,0,.153),
+      paintGeo(FORM3.bevel(.047,.036,.014,.004).clone().translate(0,.388,.258).toNonIndexed(),0xb78a47),
+      sphereGeo(.007,7,4,0x9e7844,0,.369,.26),
+      sphereGeo(.019,9,6,0xd7a460,0,.349,.258)
     ];
+    const tail=paintGeo(FORM3.tube([new THREE.Vector3(0,0,0),new THREE.Vector3(.017,.042,-.096),
+      new THREE.Vector3(.029,.126,-.146),new THREE.Vector3(.02,.17,-.105),
+      new THREE.Vector3(.015,.169,-.086)],[.026,.023,.019,.011,.003],8).toNonIndexed(),0xd5b18b);
     for(const s of [-1,1]){
-      dogParts.push(sphereGeo(.013,8,5,0x0c0806,s*.049,.483,.296));
-      dogParts.push(sphereGeo(.0034,5,4,0xe2d4bc,s*.047,.488,.307));
-      dogParts.push(sphereGeo(.005,6,4,0x030203,s*.013,.447,.384));
-      dogParts.push(paintGeo(FORM3.tube([new THREE.Vector3(s*.042,.41,.305),new THREE.Vector3(s*.037,.406,.336),
+      fittings.push(sphereGeo(.013,8,5,0x0c0806,s*.049,.483,.296));
+      fittings.push(sphereGeo(.0034,5,4,0xe2d4bc,s*.047,.488,.307));
+      fittings.push(sphereGeo(.005,6,4,0x030203,s*.013,.447,.384));
+      fittings.push(paintGeo(FORM3.tube([new THREE.Vector3(s*.042,.41,.305),new THREE.Vector3(s*.037,.406,.336),
         new THREE.Vector3(s*.024,.409,.37)],[.002,.003,.0018],5).toNonIndexed(),0x190c0b));
       dogParts.push(form('y',[[.39,.011,.026,s*.089,-.215],[.46,.024,.047,s*.083,-.209],
-        [.523,.023,.043,s*.062,-.221]],8,.94,0x28140c));
-      for(const f of [-1,1]){
-        const z=f*.15;
-        dogParts.push(form('y',[[.021,.02,.024,s*.062,-z],[.068,.016,.019,s*.062,-z+.009],
-          [.112,.022,.023,s*.067,-z+(f<0?.038:.016)],[.174,.024,.028,s*.069,-z+.016],
-          [.237,.036,.045,s*.065,-z+(f<0?-.025:.018)],[.307,.041,.058,s*.062,-z]],10,1,0x482314));
-        dogParts.push(form('z',[[z-.022,.017,.016,s*.062,.026],[z+.005,.026,.021,s*.062,.023],
-          [z+.037,.029,.017,s*.062,.019],[z+.052,.021,.012,s*.062,.014]],8,.8,0x6c3920));
-      }
+        [.523,.023,.043,s*.062,-.221]],8,.94,0x5d4132));
+    }
+    // 腿以肩关节为原点，前后肢共用各自的网格。足趾朝向与狗鼻一致。
+    function limb(front){
+      const parts=[form('y',[[.021,.02,.024],[.068,.016,.019,0,-.009],
+        [.112,.022,.023,0,front?-.014:-.038],[.174,.024,.028,0,-.016],
+        [.237,.036,.045,0,front?-.018:.025],[.307,.041,.058]],10,1,0xc2b49d),
+        form('z',[[-.022,.017,.016,0,.026],[.005,.026,.021,0,.023],
+          [.037,.029,.017,0,.019],[.052,.021,.012,0,.014]],8,.8,0xfce5cb)];
+      for(const s of [-1,1])parts.push(sphereGeo(.009,6,4,0x39231c,s*.012,.014,.043));
+      return mergeGeos(parts).translate(0,-.281,0);
     }
     const dog=mergeGeos(dogParts);
     const ucone=FORM3.loft('y',[[1.929,.484,.484],[1.97,.454,.454],[2.052,.334,.334],
@@ -122,18 +130,33 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
     }
     const bench=mergeGeos(rails.map(p=>paintGeo(FORM3.bevel(p.w,p.h,p.d,.009)
       .clone().translate(p.x,p.y,p.z).toNonIndexed(),p.color)));
+    // 远街居民保留相同肩宽、腰线、发际线和足底。每条肢体沿用本帧姿态。
+    // 整个人只占三十多个像素时，鞋底和面部小五官已不足一个像素。
+    const distancePair=(body,distant)=>{
+      body.computeBoundingSphere();
+      body.lods=[{geometry:body,pixels:35},{geometry:distant,pixels:0}];
+      return body;
+    };
     return {
-      torso: mergeGeos(torsoParts),
-      head: head,
-      hair: hair,
-      hat: mergeGeos(hatParts),
-      thigh,bag:FORM3.bevel(1,1,1,.105).clone(),
-      leg: mergeGeos(legParts),
-      arm: mergeGeos(armParts),
+      torso:distancePair(mergeGeos(torsoParts),
+        form('y',[[.812,.161,.103],[1.019,.16,.104],[1.317,.204,.114],[1.47,.064,.065]],6,.68)),
+      head:distancePair(head,form('y',[[1.434,.054,.069,0,-.016],[1.556,.103,.111],
+        [1.618,.094,.096],[1.67,.034,.04]],6,.83)),
+      hair:distancePair(hair,form('y',[[1.561,.108,.097,0,.012],[1.623,.111,.114],
+        [1.676,.047,.051]],6,.9)),
+      hat:mergeGeos(hatParts),
+      thigh:distancePair(thigh,form('y',[[-.5,.411,.432],[.5,.518,.52]],6,.83)),
+      bag:FORM3.bevel(1,1,1,.105).clone(),
+      leg:distancePair(mergeGeos(legParts),mergeGeos([
+        form('y',[[-.765,.053,.061],[.018,.062,.07]],6,.82),
+        form('z',[[-.087,.056,.074,0,-.778],[.046,.064,.066,0,-.789],[.174,.042,.033,0,-.814]],5,.65,0x554f4a)
+      ])),
+      arm:distancePair(mergeGeos(armParts),form('y',[[-.638,.028,.023,0,-.081],
+        [-.28,.046,.049],[.044,.058,.063]],5,.88)),
       acc: boxGeo(1, 1, 1, WHITE, 0, 0, 0),
       band: boxGeo(1, 1, 1, WHITE, 0, 0, 0),
       phone: boxGeo(1, 1, 1, 0xd9fbff, 0, 0, 0),
-      dog: dog,
+      dog,dogFront:limb(true),dogHind:limb(false),dogTail:tail,dogCollar:mergeGeos(fittings),
       bench,benchParts:rails,
       umbrella: umbrella
     };
@@ -170,7 +193,8 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
     const geos = buildPedGeos();
     const lambert = new THREE.MeshLambertMaterial({ color: 0xffffff });
     const lambertVC = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
-    SURFACE3.group({lambert,lambertVC},{lambert:'cloth',lambertVC:'plaster'},true);
+    const skin=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true});
+    SURFACE3.group({lambert,lambertVC,skin},{lambert:'cloth',lambertVC:'cloth',skin:'skin'},true);
     const basic = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: true });
     const partDefs = [
       ['pedTorso', geos.torso, PED_CAPACITY],
@@ -183,11 +207,17 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
     ];
     const parts = {};
     const meshes = {};
+    // 一个居民只有一个投影档，双臂、双腿与躯干不会分别跳档。
+    const poseLod=S.poseLod=new Uint8Array(PED_CAPACITY);
     for (let i = 0; i < partDefs.length; i++){
       const name = partDefs[i][0];
-      const mat=name==='pedAcc'?basic:(name==='pedHead'||name==='pedLegs'?lambertVC:lambert);
+      const mat=name==='pedHead'?skin:name==='pedLegs'?lambertVC:lambert;
       const mesh = new THREE.InstancedMesh(partDefs[i][1], mat, partDefs[i][2]);
       mesh.name = name;
+      if(mesh.geometry.lods){
+        mesh._poseLod=poseLod;
+        mesh._poseSize=partDefs[i][2]/PED_CAPACITY;
+      }
       mesh.frustumCulled = false;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.count = 0;
@@ -225,17 +255,18 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
     group.add(phoneMesh);
     meshes.pedPhone = phoneMesh;
 
-    /* 宠物狗：顶点色，1 个 draw call */
     const dogMat = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.91});
     SURFACE3.apply(dogMat,'fur',true);
-    const dogMesh = new THREE.InstancedMesh(geos.dog, dogMat, MAX_PETS);
-    dogMesh.name = 'pedDog';
-    dogMesh.castShadow=dogMesh.receiveShadow=true;
-    dogMesh.frustumCulled = false;
-    dogMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    dogMesh.count = 0;
-    group.add(dogMesh);
-    meshes.pedDog = dogMesh;
+    for(const [name,g,n] of [['pedDog',geos.dog,1],['pedDogFront',geos.dogFront,2],
+        ['pedDogHind',geos.dogHind,2],['pedDogTail',geos.dogTail,1],['pedDogCollar',geos.dogCollar,1]]){
+      const mesh=new THREE.InstancedMesh(g,dogMat,MAX_PETS*n);
+      mesh.name=name;mesh.castShadow=mesh.receiveShadow=true;
+      mesh.frustumCulled=false;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.count=0;
+      group.add(mesh);
+      meshes[name]=mesh;
+    }
 
     const umbMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     const umbMesh = new THREE.InstancedMesh(geos.umbrella, umbMat, PED_CAPACITY);
@@ -271,16 +302,19 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
       let p=S.proxies.get(n);
       if(!p){
         const l=n.look||{};
-        const hat=l.hatKind==='helmet'?'helmet':(l.hatKind==='cap'||l.hatKind==='guardcap'?'cap':null);
-        const acc=hat||(l.prop==='briefcase'?'briefcase':l.prop==='camera'?'camera':l.bag?'bag':null);
+        const hat=headwearOf(l);
+        const acc=packOf(l)||(l.prop==='briefcase'?'briefcase':l.prop==='camera'?'camera':l.bag||l.prop==='bag'?'bag':null);
         p={active:true,id:n.seed||0,scale:l.scale||1,pose:'stand',idleSeed:n.bob||0,
-          look:{shirt:new THREE.Color(l.shirt||0x95634e),pants:new THREE.Color(l.pants||0x394554),
-            hair:new THREE.Color(l.hair||0x382d28),skin:new THREE.Color(l.skin||0xe1b28b),
-            accColor:new THREE.Color(hat?(l.hatColor||l.hat||0xf2c94c):(l.bagColor||0x4a362e)),acc,
-            band:l.top==='reflective'?'vest':null,bandColor:new THREE.Color(0xd8e030)}};
+          // 角色蒙皮与实例着色都读线性值。行人配置（含奇遇）提供的是 sRGB。
+          look:{shirt:RIG.colorOf(l.shirt,0x95634e),pants:RIG.colorOf(l.pants,0x394554),
+            hair:RIG.colorOf(l.hair,0x382d28),skin:RIG.colorOf(l.skin,0xe1b28b),
+            hat,hatColor:hat?RIG.colorOf(hat==='toque'?0xefe8d8:l.hat||l.hatColor,0x4a4a4a):null,
+            accColor:RIG.colorOf(acc==='deliverybox'?0xcf8c38:l.bagColor,0x6a4c38),acc,
+            band:['vest','reflective'].includes(l.top)?'vest':null,bandColor:RIG.colorOf(0xd8e030)}};
         S.proxies.set(n,p);
       }
-      p.x=x;p.z=z;p.y=n.vehicleSeat?.y??(y+(n.prankLift||0)+(n.launched?.z||0));
+      p.carrier=n.eventNpc?.platformY!=null?n.eventNpc.owner.roadPose:n.vehicleSeat?.vehicle?.roadPose;
+      p.x=x;p.z=z;p.y=n.vehicleSeat?.y??n.eventNpc?.platformY??(y+(n.prankLift||0)+(n.launched?.z||0));
       p.source=n;
       p.yaw=PI/2-(n.ang||0);p.phase=n.stepPhase||0;
       p.moving=(n.walkSpeed??Math.hypot(n.vx,n.vy))>8;
@@ -289,7 +323,12 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
       p.crate=!n.dropped && n.look?.prop==='crate';
       p.phone=n.activity==='phoneCheck';p.gesture=n.activity==='greet' || n.activity==='explain' || n.activity==='browse';
       p.lying=n.dead || n.state==='downed' || n.state==='slip' || n.state==='poopBuried' || n.state==='poopFaint';
+      p.lieFrac=p.lying ? (n.dead ? 1 : Math.max(0, 1 - (n.getUp || 0))) : 0;
       p.umbrella=n.umb>.35;
+      const camera=S.camera;
+      const band=S.viewValid?ModelProjection.level(S.meshes.pedTorso.geometry.lods,camera,
+        p.x,p.y+.85*p.scale,p.z,.85*p.scale*(p.band===0?1.075:.945)):0;
+      S.poseLod[list.length]=p.band=band;
       setPedColors(p.look,list.length);
       list.push(p);
     }
@@ -297,6 +336,7 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
   }
 
   const farLeft={},farRight={};
+  const kennel=[0xb27547,0x685044,0xeac389,0x495262,0xbb6937,0x8f8b86].map(c=>RIG.colorOf(c));
   function writePeds(){
     const m = S.meshes;
     const peds = peopleToDraw();
@@ -319,7 +359,9 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
     const tBand = trsBuf(m.pedBand, pCap);
     const tHat = trsBuf(m.pedHat, pCap);
     const tPhone = trsBuf(m.pedPhone, pCap);
-    const tDog = trsBuf(m.pedDog, MAX_PETS);
+    const tDog=trsBuf(m.pedDog,MAX_PETS),tCollar=trsBuf(m.pedDogCollar,MAX_PETS);
+    const tTail=trsBuf(m.pedDogTail,MAX_PETS);
+    const tFront=trsBuf(m.pedDogFront,MAX_PETS*2),tHind=trsBuf(m.pedDogHind,MAX_PETS*2);
     const tUmb = trsBuf(m.pedUmbrella, pCap);
 
     // 宠物狗跟随带狗的真实 G.npcs（近景骨骼与远景简模统一渲染）。
@@ -338,8 +380,10 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
         const ds = 0.78 * (0.85 + s * 0.15);
         let bx = px - sinY * 0.62 * s + cosY * 0.30 * s;
         let bz = pz - cosY * 0.62 * s - sinY * 0.30 * s;
-        let hop = Math.abs(Math.sin((n.stepPhase || 0) * 1.4)) * 0.02;
-        if (n.dogReact && n.dogReact.until > clock()){
+        const phase=(n.travel||0)*TAU/(ds*.65),weight=n.stepWeight||0;
+        let hop = Math.abs(Math.sin(phase)) * .009 * weight;
+        const leaping=n.dogReact&&n.dogReact.until>clock();
+        if(leaping){
           const rdx = n.dogReact.x / 40 - bx, rdz = n.dogReact.y / 40 - bz;
           const rd = Math.hypot(rdx, rdz) || 1;
           yaw = Math.atan2(rdx, rdz);
@@ -356,7 +400,44 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
           else { bx = lerp(px, bx, 0.25); bz = lerp(pz, bz, 0.25); }
         }
         const by = S.city.walkHeightAt?.(bx, bz) ?? py;
-        setTrs(tDog, dogCount++, bx, by + hop, bz, yaw, 0, 0, ds, ds, ds);
+        const slot=dogCount++,sn=Math.sin(yaw),cs=Math.cos(yaw);
+        const seed=n.look?.seed??n.seed??0;
+        const color=kennel[(seed>>>0)%kennel.length];
+        m.pedDog.setColorAt(slot,color);
+        m.pedDogTail.setColorAt(slot,color);
+        const near=dist2(px,pz,S.playerRef.x,S.playerRef.z)<15*15;
+        const pavement=(x,z)=>{
+          const h=S.city.walkHeightAt?.(x,z)??by;
+          return Math.abs(h-by)>.18?by:h;
+        };
+        const stride=.15*ds,front=near?pavement(bx+sn*stride,bz+cs*stride):by;
+        const rear=near?pavement(bx-sn*stride,bz-cs*stride):by;
+        const pitch=Math.atan2(rear-front,2*stride);
+        const sa=Math.sin(pitch),ca=Math.cos(pitch);
+        const cy=(front+rear)*.5+hop,dy=cy+ds*.32*(1-ca);
+        // 躯干绕背脊俯仰，项圈、尾根、肩髋在同一坐标系。扑动时独立收起前脚。
+        const tx=bx-sn*ds*.32*sa,tz=bz-cs*ds*.32*sa;
+        setTrs(tDog,slot,tx,dy,tz,yaw,pitch,0,ds,ds,ds);
+        setTrs(tCollar,slot,tx,dy,tz,yaw,pitch,0,ds,ds,ds);
+        const tailZ=(sa*.04-ca*.199)*ds,tailY=(ca*.04+sa*.199+.32)*ds;
+        const wag=(leaping?.88:.33+.24*weight)*Math.sin(clock()*(leaping?18:7.4)+phase*.1+seed);
+        setTrs(tTail,slot,bx+sn*tailZ,cy+tailY,bz+cs*tailZ,yaw+wag,pitch,.33*wag,ds,ds,ds);
+        for(let i=0;i<4;i++){
+          const side=i%2?1:-1,f=i<2?1:-1;
+          const a=weight*side*f*.45*Math.sin(phase)-(leaping?hop*(f>0?9:-5):0);
+          const lift=.042*weight*Math.max(0,side*f*Math.cos(phase))+(leaping?hop:0);
+          const u=side*.062*ds,v=ca*f*stride-sa*ds*.039;
+          const lx=bx+u*cs+v*sn,lz=bz+v*cs-u*sn;
+          const ly=cy+ds*(.32-.039*ca)-f*sa*stride;
+          const toe=ds*(.048*Math.cos(a)-.279*Math.sin(a));
+          const heel=toe-ds*.066*Math.cos(a);
+          const floor=near?Math.max(pavement(lx+sn*toe,lz+cs*toe),pavement(lx+sn*heel,lz+cs*heel)):by;
+          const h=clamp((ly-floor-lift-.002+Math.max(.052*Math.sin(a),-.022*Math.sin(a))*ds)/
+            (.279*Math.cos(a)),.27*ds,ds*1.64);
+          const idx=2*slot+i%2;
+          (f>0?m.pedDogFront:m.pedDogHind).setColorAt(idx,color);
+          setTrs(f>0?tFront:tHind,idx,lx,ly,lz,yaw,a,0,ds,h,ds);
+        }
       }
     }
 
@@ -405,7 +486,9 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
       const n=p.source||p;
       const hip=RIGHUMAN.gaitPose(farLeft,farRight,p.phase,n.stepLength||.54,
         n.runMix||0,n.stepWeight||0,0,0);
-      const baseY=p.y+lerp((hip-.832)*s+(p.moving?0:p.bob),.46-.86*s,p.seatMix||0);
+      const saddle=n.vehicleSeat?.seat?.grip?n.vehicleSeat.seat:null;
+      const seatY=saddle?Passengers.seatedHip:.46;
+      const baseY=p.y+lerp((hip-.832)*s+(p.moving?0:p.bob),seatY-.86*s,p.seatMix||0);
       const sinY = Math.sin(p.yaw), cosY = Math.cos(p.yaw);
 
       /* 头：等待时左右张望，坐下时略低头看手机 */
@@ -453,11 +536,19 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
       for (let side = 0; side < 2; side++){
         const sign = side === 0 ? -1 : 1;
         const foot = side === 0 ? farLeft : farRight;
-        const ang = lerp(foot.thigh, -1.48, sit);
+        if(saddle){
+          foot.pitch=0;
+          foot.y=(saddle.foot.y-saddle.hip)/s+.085;
+          foot.z=(saddle.foot.z-saddle.z)/s;
+          HumanMotion.solveLeg(foot,0);
+        }
+        const rest=sit&&!saddle?(side?(p.seatRight??=HumanMotion.seatedLeg({},s,side)):
+          (p.seatLeft??=HumanMotion.seatedLeg({},s,side))):foot;
+        const ang = saddle?foot.thigh:lerp(foot.thigh,rest.thigh,sit);
         const lx = p.x + cosY * legOff * sign, lz = p.z - sinY * legOff * sign;
-        const shift = -.409 * s * Math.sin(ang), drop = .409 * s * Math.cos(ang);
+        const thigh=(saddle?.384:lerp(.409,.384,sit))*s,shift=-thigh*Math.sin(ang),drop=thigh*Math.cos(ang);
         setTrs(tThigh, i * 2 + side, lx + sinY * shift * .5, hipY - drop * .5, lz + cosY * shift * .5, p.yaw, ang, 0, .15 * s, .441 * s, .17 * s);
-        const bend = lerp(foot.thigh + foot.knee + .18 * foot.ankle, .114, sit);
+        const bend=saddle?foot.thigh+foot.knee:lerp(foot.thigh+foot.knee+.18*foot.ankle,rest.thigh+rest.knee,sit);
         setTrs(tLegs, i * 2 + side, lx + sinY * shift, hipY - drop, lz + cosY * shift, p.yaw, bend, 0, s, .524 * s, s);
       }
       /* 臂 */
@@ -465,6 +556,15 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
         const sign = side === 0 ? -1 : 1;
         let ang = -sign * swing * 0.72;
         let zRot = sign * 0.10;
+        if(saddle){
+          const reach=saddle.grip.z-saddle.z,lower=saddle.hip+shY-hipY-saddle.grip.y;
+          const lateral=saddle.grip.x-armOff,length=Math.hypot(reach,lower,lateral);
+          const scale=length/.613;
+          ang=-Math.atan2(reach,lower)+.118;
+          zRot=sign*Math.asin(lateral/length);
+          setTrs(tArms,2*i+side,p.x+cosY*armOff*sign,shY,p.z-sinY*armOff*sign,p.yaw,ang,zRot,s,scale,s);
+          continue;
+        }
         if (isSit){ ang = -0.55 + sign * 0.06; zRot = sign * 0.10; }
         if (p.crate){ ang = -1.28; zRot = sign * 0.18; }
         else if (p.phone && side === 1){ ang = -1.10; zRot = -0.30; }
@@ -474,17 +574,23 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
         setTrs(tArms, i * 2 + side, p.x + cosY * armOff * sign, shY, p.z - sinY * armOff * sign, p.yaw, ang, zRot, s, s, s);
       }
       /* 配件 */
-      if (accOn === 'helmet' || accOn === 'cap' || accOn === 'sou'){
-        setTrs(tHat, hatCount, hx, hy, hz, hYaw, headPitch, 0, s, s, s);
-        m.pedHat.setColorAt(hatCount, p.look.accColor);
-        hatCount++;
-        zeroTrs(tAcc, i);
-      } else if (accOn){
+      // 帽子和随身物分属各自实例池，远景不再二选一。沿颈部旋转轴调整帽冠。
+      const kind=!p.lying&&p.look?.hat;
+      if(kind){
+        const width=s*(kind==='sunhat'?1.09:kind==='helmet'?.937:kind==='beret'?.95:.854);
+        const height=kind==='toque'?1.32:kind==='beanie'?1:kind==='beret'?.57:.74;
+        const delta=1.636*s*(1-height);
+        setTrs(tHat,hatCount,hx+Math.sin(hYaw)*shP*delta,hy+chP*delta,
+          hz+Math.cos(hYaw)*shP*delta,hYaw,headPitch,0,width,height*s,width);
+        m.pedHat.setColorAt(hatCount++,p.look.hatColor);
+      }
+      if(accOn){
         let ax = 0, ay = 0, az = 0, sx = 0, sy = 0, sz = 0;
         if (accOn === 'bag'){ ax = 0.275; ay = 1.02; az = -0.02; sx = 0.20; sy = 0.30; sz = 0.13; }
         else if (accOn === 'briefcase'){ ax = 0.305; ay = 0.92; az = 0.02; sx = 0.24; sy = 0.22; sz = 0.10; }
         else if (accOn === 'camera'){ ax = 0; ay = takingPhoto ? 1.31 : 1.14; az = takingPhoto ? .554 : .172; sx = 0.19; sy = 0.12; sz = 0.10; }
-        else if (accOn === 'backpack'){ ax = 0; ay = 1.16; az = -0.24; sx = 0.29; sy = 0.34; sz = 0.15; }
+        else if(accOn==='backpack'){ay=1.094;az=-.197;sx=.29;sy=.38;sz=.168;}
+        else if(accOn==='deliverybox'){ay=1.105;az=-.236;sx=.394;sy=.407;sz=.235;}
         else if (accOn === 'headband'){ ay = 1.625; sx = 0.245; sy = 0.04; sz = 0.245; }
         else if (accOn === 'beanie'){ ay = 1.66; sx = 0.245; sy = 0.10; sz = 0.245; }
         setTrs(tAcc, i, p.x + cosY * ax * s + sinY * az * s, baseY + ay * s, p.z - sinY * ax * s + cosY * az * s, p.yaw, 0, 0, sx * s, sy * s, sz * s);
@@ -513,22 +619,36 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
         m.pedUmbrella.setColorAt(umbCount, _umbCols[p.id & 3]);
         umbCount++;
       }
-      p._skipSafe = !p.lying && !isSit && _b0 === bandCount && _h0 === hatCount && _ph0 === phoneCount && _u0 === umbCount;
-      if (p.lying){
+      p._skipSafe = !p.carrier && !p.lying && !isSit && _b0 === bandCount && _h0 === hatCount && _ph0 === phoneCount && _u0 === umbCount;
+      if (p.lieFrac > 0.02){
+        const f = p.lieFrac;
         const oy = p.y + .86 * s, dy = p.y + .19 * s;
-        lieTrs(tTorso, i, p.x, oy, p.z, dy, sinY, cosY);
-        lieTrs(tHead, i, p.x, oy, p.z, dy, sinY, cosY);
-        lieTrs(tHair, i, p.x, oy, p.z, dy, sinY, cosY);
-        lieTrs(tArms, i * 2, p.x, oy, p.z, dy, sinY, cosY);
-        lieTrs(tArms, i * 2 + 1, p.x, oy, p.z, dy, sinY, cosY);
-        lieTrs(tLegs, i * 2, p.x, oy, p.z, dy, sinY, cosY);
-        lieTrs(tLegs, i * 2 + 1, p.x, oy, p.z, dy, sinY, cosY);
-        lieTrs(tThigh, i * 2, p.x, oy, p.z, dy, sinY, cosY);
-        lieTrs(tThigh, i * 2 + 1, p.x, oy, p.z, dy, sinY, cosY);
+        lieTrs(tTorso, i, p.x, oy, p.z, dy, sinY, cosY, f);
+        lieTrs(tHead, i, p.x, oy, p.z, dy, sinY, cosY, f);
+        lieTrs(tHair, i, p.x, oy, p.z, dy, sinY, cosY, f);
+        lieTrs(tArms, i * 2, p.x, oy, p.z, dy, sinY, cosY, f);
+        lieTrs(tArms, i * 2 + 1, p.x, oy, p.z, dy, sinY, cosY, f);
+        lieTrs(tLegs, i * 2, p.x, oy, p.z, dy, sinY, cosY, f);
+        lieTrs(tLegs, i * 2 + 1, p.x, oy, p.z, dy, sinY, cosY, f);
+        lieTrs(tThigh, i * 2, p.x, oy, p.z, dy, sinY, cosY, f);
+        lieTrs(tThigh, i * 2 + 1, p.x, oy, p.z, dy, sinY, cosY, f);
       }
       /* 影子 */
       const shS = (isSit ? 0.72 : 0.62) * s;
       setTrs(tShadow, i, p.x, p.y + 0.004, p.z, p.yaw, 0, 0, shS, 1, shS);
+      if(p.carrier&&(p.carrier.slope||p.carrier.roll)){
+        VehicleFrame.incline(p.carrier);
+        const fit=VehicleFrame.inclinePart;
+        fit(tTorso,i,p);fit(tHead,i,p);fit(tHair,i,p);fit(tShadow,i,p);
+        for(let j=i*2;j<i*2+2;j++){
+          fit(tThigh,j,p);fit(tLegs,j,p);fit(tArms,j,p);
+        }
+        if(_h0!==hatCount)fit(tHat,_h0,p);
+        if(accOn)fit(tAcc,i,p);
+        if(_u0!==umbCount)fit(tUmb,_u0,p);
+        if(_b0!==bandCount)fit(tBand,_b0,p);
+        if(_ph0!==phoneCount)fit(tPhone,_ph0,p);
+      }
       if (isSit) sitting++;
     }
 
@@ -544,7 +664,11 @@ function streetPeople(S, inView, streetActors, clock, inHall, contact) {
     syncSub(m.pedBand,bandCount,'_prevBand',true);
     syncSub(m.pedHat,hatCount,'_prevHat',true);
     syncSub(m.pedPhone,phoneCount,'_prevPhone',false);
-    syncSub(m.pedDog,dogCount,'_prevDog',false);
+    syncSub(m.pedDog,dogCount,'_prevDog',true);
+    syncSub(m.pedDogFront,dogCount*2,'_prevDogFront',true);
+    syncSub(m.pedDogHind,dogCount*2,'_prevDogHind',true);
+    syncSub(m.pedDogTail,dogCount,'_prevDogTail',true);
+    syncSub(m.pedDogCollar,dogCount,'_prevDogCollar',false);
     syncSub(m.pedUmbrella,umbCount,'_prevUmb',true);
 
     const prevSlots = S._prevPedSlots || 0;

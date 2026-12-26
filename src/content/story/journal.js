@@ -10,9 +10,10 @@ function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldH
       area:'自由探索',note:s.interrupted.reason+'。下局可重新挑战。',style:style(),revealed:s.revealed,pressOpen:false,spot:null};
     const ch=CHAPTERS[Math.max(0,Math.min(CHAPTERS.length-1,s.chapter-1))];
     let note='老城一片平静，电视正播报潮湾保险连续七年零鼠患。';
+    const routes=[];
     let spot=null;
     if(s.pressOpen&&!s.revealed){
-      note=`全城直播：潮湾保险因「${recentDeedText(2)||'近期丑闻'}」在海湾中央站北侧大屏下召开澄清发布会。${trips.press.text}。`;
+      note=`全城直播：潮湾保险因「${recentDeedText(2)||'近期丑闻'}」在海湾中央站北侧大屏下召开澄清发布会。${trips.press.explain(routes)}。`;
       {
         const p=chapters.PressConference.site();
         if(p)spot=[+p.x.toFixed(1),+p.z.toFixed(1),'澄清发布会'];
@@ -22,27 +23,27 @@ function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldH
       spot=chapters.Chapter910SailFinale.currentSpot();
     }else if(chapters.Chapter910SailFinale.activeStage===1){
       spot=chapters.Chapter910SailFinale.currentSpot();
-      note=`白帆岛戒严！${trips.sail.text}。${spot?.[2]||'直奔白帆之门董事会'}`;
+      note=`白帆岛戒严！${trips.sail.explain(routes)}。${spot?.[2]||'直奔白帆之门董事会'}`;
     }else if(chapters.Chapter78PortCape.activeStage===2){
       spot=chapters.Chapter78PortCape.currentSpot();
       note=s.protectedActive?'国宝反转！'+(spot?.[2]||'前往灯塔酒店 F2 掀翻直播对质火锅宴！'):
-        `清岬湿地普查：${trips.cape.text}，前往清岬湿地公园观鸟镜头前认证国家一级保护水鼠！`;
+        `清岬湿地普查：${trips.cape.explain(routes)}，前往清岬湿地公园观鸟镜头前认证国家一级保护水鼠！`;
     }else if(chapters.Chapter78PortCape.activeStage===1){
-      note=`全城皆知 SHITTY MOUSE！${trips.docks.text}，大闹东埠港任意两处现场！`;
+      note=`全城皆知 SHITTY MOUSE！${trips.docks.explain(routes)}，大闹东埠港任意两处现场！`;
       spot=chapters.Chapter78PortCape.currentSpot();
     }else if(chapters.Chapter45MirrorMetro.stage>=1&&chapters.Chapter45MirrorMetro.stage<=4){
       note=chapters.Chapter45MirrorMetro.stage===1
-        ?`专家鉴定会：${trips.mirror.text}，大闹镜湖文化区任意两处现场！`
-        :chapters.Chapter45MirrorMetro.groundRoute()?chapters.Chapter45MirrorMetro.groundHint:trips.press.text+'，杀进 12 米大屏下方最终澄清发布会！';
+        ?`专家鉴定会：${trips.mirror.explain(routes)}，大闹镜湖文化区任意两处现场！`
+        :chapters.Chapter45MirrorMetro.groundRoute()?chapters.Chapter45MirrorMetro.groundHint:trips.press.explain(routes)+'，杀进 12 米大屏下方最终澄清发布会！';
       spot=chapters.Chapter45MirrorMetro.currentSpot();
     }else if(s.protectedActive){
       note='生态反转：清岬湿地已将主角封为国家一级保护水鼠，保险公司与生态局正电视对骂';
     }else if(s.revealed){
-      note=`全城皆知 SHITTY MOUSE！此前「${recentDeedText(2)||'发布会亮相'}」令保险股价暴跌。${trips.docks.text}。`;
+      note=`全城皆知 SHITTY MOUSE！此前「${recentDeedText(2)||'发布会亮相'}」令保险股价暴跌。${trips.docks.explain(routes)}。`;
     }else if(s.chapter>=4){
-      note=`舆论失控：「${recentDeedText(2)||'市中心丑闻'}」刷屏热搜，${trips.mirror.text}迎战国际专家团。`;
+      note=`舆论失控：「${recentDeedText(2)||'市中心丑闻'}」刷屏热搜，${trips.mirror.explain(routes)}迎战国际专家团。`;
     }else if(s.chapter===3){
-      note=`公关洗地：潮湾保险砸八十万包下海湾中央站 12 米大屏。${trips.central.text}。`;
+      note=`公关洗地：潮湾保险砸八十万包下海湾中央站 12 米大屏。${trips.central.explain(routes)}。`;
       if(chapters.Chapter3CBD.currentSpot&&chapters.Chapter3CBD.currentSpot()){
         spot=chapters.Chapter3CBD.currentSpot();
       }else {
@@ -59,7 +60,7 @@ function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldH
       note=`老城小报：「${recentDeedText(1)||'老城异动'}」引发街坊热议，保险公司派公关进骑楼紧急辟谣`;
     }
     return {chapter:s.chapter,total:CHAPTERS.length,title:ch.title,area:ch.area,
-      note,style:style(),revealed:s.revealed,pressOpen:s.pressOpen,spot};
+      note,style:style(),revealed:s.revealed,pressOpen:s.pressOpen,spot,routes};
   }
   // 供任务本「主线任务」Tab 使用的【仅当前阶段 + 沉浸故事卷宗】快照
   // 严格只返回玩家当前正在经历的章节故事与当前 1~3 个活跃目标，绝不剧透后续章节，也绝不把未做过的事标成已完成！
@@ -89,6 +90,9 @@ function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldH
         done:false,active:true,pinned:s.pinnedQuestId===id
       });
     };
+    function addVenue(id,title,desc,site,y,label,destroy){
+      add(id,title,desc,site.entrance.x,site.entrance.y,y,label,destroy);
+    }
 
     let ch=1,arcTitle='七年零鼠患',story='',recap='';
     const recent=recentDeedText(1);
@@ -178,23 +182,24 @@ function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldH
         const rem=Math.max(1,2-c3.indoorCount);
         arcTitle='第 3 章 · 闹翻海湾新城 CBD';
         story=`12 米大屏剪彩台被你当众冲垮！副总裁仍在周边写字楼办着路演、黄金防鼠展与庆功婚宴——再破坏任意 ${rem} 处（当前 ${c3.indoorCount}/2）即可解锁东边中央广播塔总攻！点击下方任务可锁定 3D 方向标记。`;
-        if(!c3.financeDone&&StoryRoutes.canVisit(c3.SITES.finance))add('ch3_finance','铁港大厦 F2 · '+c3.financeTargets(),'铁港大厦北门进大堂 → 上二楼 → '+c3.financeTargets(),c3.SITES.finance.entX,c3.SITES.finance.entZ,2.8,'铁港大厦北门 · '+c3.financeTargets(),true);
-        if(!c3.mallDone&&StoryRoutes.canVisit(c3.SITES.mall))add('ch3_mall','都会广场 F2 · 破坏黄金防鼠盲盒展','都会广场西门进大堂 → 上二楼 → 按 E 或拉屎掀翻 ¥9,999 黄金防鼠盒展台',c3.SITES.mall.entX,c3.SITES.mall.entZ,2.8,'都会广场西门 · 破坏黄金防鼠展',true);
-        if(!c3.hotelDone&&StoryRoutes.canVisit(c3.SITES.hotel))add('ch3_hotel','南湾酒店 F2 · 破坏高管庆功婚宴','南湾酒店东门进大堂 → 上二楼 → 按 E 或拉屎扑倒三层婚礼蛋糕香槟塔',c3.SITES.hotel.entX,c3.SITES.hotel.entZ,2.8,'南湾酒店东门 · 破坏婚宴蛋糕塔',true);
+        if(!c3.financeDone&&StoryRoutes.canVisit(c3.SITES.finance))addVenue('ch3_finance','铁港大厦 F2 · '+c3.financeTargets(),'铁港大厦北门进大堂 → 上二楼 → '+c3.financeTargets(),c3.SITES.finance,2.8,'铁港大厦北门 · '+c3.financeTargets(),true);
+        if(!c3.mallDone&&StoryRoutes.canVisit(c3.SITES.mall))addVenue('ch3_mall','都会广场 F2 · 破坏黄金防鼠盲盒展','都会广场西门进大堂 → 上二楼 → 按 E 或拉屎掀翻 ¥9,999 黄金防鼠盒展台',c3.SITES.mall,2.8,'都会广场西门 · 破坏黄金防鼠展',true);
+        if(!c3.hotelDone&&StoryRoutes.canVisit(c3.SITES.hotel))addVenue('ch3_hotel','南湾酒店 F2 · 破坏高管庆功婚宴','南湾酒店东门进大堂 → 上二楼 → 按 E 或拉屎扑倒三层婚礼蛋糕香槟塔',c3.SITES.hotel,2.8,'南湾酒店东门 · 破坏婚宴蛋糕塔',true);
       }else{
         arcTitle='第 3 章 · 劫持 12 米全城大屏';
         story=c3.directTower()?'已有多处会场被毁，中央广播塔总控台仍可直接进入。':'海湾新城接连出丑，潮湾保险却仍死霸着 12 米大屏滚动播放「绝对零鼠患」。东边中央广播塔东门进二楼新闻编辑部正是大屏的直播信号中枢！';
-        add('ch3_tower','中央广播塔 F2 · 破坏 12 米大屏总控','中央广播塔东门进大堂 → 上二楼 → '+(StoryRoutes.copyReady(c3.SITES.tower)?'先踩复印机糊晕保安，再':'')+'按 E 劫持导播台！',
-          c3.SITES.tower.entX,c3.SITES.tower.entZ,2.9,'中央广播塔东门 · 劫持 12 米大屏',true);
+        addVenue('ch3_tower','中央广播塔 F2 · 破坏 12 米大屏总控','中央广播塔东门进大堂 → 上二楼 → '+(StoryRoutes.copyReady(c3.SITES.tower)?'先踩复印机糊晕保安，再':'')+'按 E 劫持导播台！',
+          c3.SITES.tower,2.9,'中央广播塔东门 · 劫持 12 米大屏',true);
       }
     }else if(c45&&c45.stage>=1&&c45.stage<4&&!s.revealed){
       if(c45.stage===1){
         ch=4;
         arcTitle='第 4 章 · 国际鼠害专家团反水';
         story=`八十万 12 米大屏已当众翻车，潮湾保险股价腰斩，首席拒赔官连夜高薪请来「国际专家团」赴镜湖文化区辟谣。${trips.mirror.text}（已完成 ${c45.ch4Count}/2 处）。`;
-        if(!c45.museumDone&&StoryRoutes.canVisit(c45.SITES.museum))add('ch4_museum','自然博物馆 F2 · 恐龙骨架鉴定会','自然博物馆二楼，推倒恐龙骨架逼专家改口',c45.SITES.museum.entX,c45.SITES.museum.entZ,2.8,'自然博物馆 F2');
-        if(!c45.archiveDone&&StoryRoutes.canVisit(c45.SITES.archive))add('ch4_archive','市政档案馆 F2 · 曝光七年拒赔底档','市政档案馆二楼业务运营部，滑倒保安炸开绝密假档案柜',c45.SITES.archive.entX,c45.SITES.archive.entZ,2.8,'市政档案馆 F2');
-        if(!c45.concertDone&&StoryRoutes.canVisit(c45.SITES.concert))add('ch4_concert','城市音乐厅 F2 · 塞爆交响乐低音大号','城市音乐厅二楼，往巨型低音大号里塞屎搅翻定心音乐会',c45.SITES.concert.entX,c45.SITES.concert.entZ,2.8,'城市音乐厅 F2');
+        if(!c45.museumDone&&StoryRoutes.canVisit(c45.SITES.museum))addVenue('ch4_museum','自然博物馆 F2 · 恐龙骨架鉴定会','自然博物馆二楼，推倒恐龙骨架逼专家改口',c45.SITES.museum,2.8,'自然博物馆 F2');
+        if(!c45.archiveDone&&StoryRoutes.canVisit(c45.SITES.archive))addVenue('ch4_archive','市政档案馆 F2 · 曝光七年拒赔底档','市政档案馆二楼业务运营部，滑倒保安炸开绝密假档案柜',c45.SITES.archive,2.8,'市政档案馆 F2');
+        if(!c45.concertDone&&StoryRoutes.canVisit(c45.SITES.concert))addVenue('ch4_concert','城市音乐厅 F2 · 塞爆交响乐低音大号',
+          (trips.mirror.usable?'从镜湖站音乐厅口出站，穿过西门上二楼，':'到北岸城市音乐厅二楼，')+'往巨型低音大号里塞屎搅翻定心音乐会',c45.SITES.concert,2.8,'城市音乐厅 F2');
       }else{
         ch=5;
         if(c45.groundRoute()){
@@ -205,12 +210,12 @@ function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldH
         }else{
           arcTitle='第 5 章 · 地铁甩猫突围';
           const toCentral=c45.stage>=3;
+          const goal=toCentral?c45.CENTRAL_ST:c45.MIRROR_ST;
           story='镜湖文化区的专家全线反水，潮湾保险联合物业封锁了地面路口！'+trips.press.text+'，冲出闸机重返地面。';
           add('ch5_metro',
             toCentral?'前往海湾中央站冲出地面':'钻进镜湖站乘地铁突围',
             trips.press.text+'，冲出闸机重返地面',
-            toCentral?c45.CENTRAL_ST.x:c45.MIRROR_ST.x,toCentral?c45.CENTRAL_ST.z:c45.MIRROR_ST.z,2.9,
-            toCentral?'海湾中央站':c45.MIRROR_ST.name);
+            goal.x,goal.z,2.9,toCentral?'海湾中央站':goal.name);
         }
       }
     }else if(s.pressOpen&&!s.revealed){
@@ -225,47 +230,50 @@ function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldH
       arcTitle='第 7 章 · 东埠港冷链与海鲜霸权';
       const cnt=(c78.crabDone?1:0)+(c78.cryoDone?1:0)+(c78.hotelDone?1:0);
       story=`你在澄清发布会上那句「I AM SHITTY MOUSE.」已传遍全城！潮湾保险急忙把重心转往东埠港靠海鲜与冷链保单回血。${trips.docks.text}（已完成 ${cnt}/2 处）。`;
-      if(!c78.crabDone&&StoryRoutes.canVisit(c78.port.crab))add('ch7_crab','水产品冷库 F1 · 爆缸放生帝王蟹',trips.docks.text+'，进水产品冷库一楼踹爆帝王蟹霸权水箱',970,554,2.4,'水产品冷库 F1');
-      if(!c78.cryoDone&&StoryRoutes.canVisit(c78.port.cryo))add('ch7_cryo','冷链物流仓 F1 · 冰封全仓大漂移','东埠港冷链物流仓一楼，扳开零下 30℃ 主阀让保镖全员冰面漂移',1031,70,2.4,'冷链物流仓 F1');
-      if(!c78.hotelDone&&StoryRoutes.canVisit(c78.port.hotel))add('ch7_hotel','东港大酒店 F2 · 万亿港务签约宴','进东港大酒店上二楼，在万亿零鼠患合同上盖下鼠王大印',1045,63,2.4,'东港大酒店 F2');
+      if(!c78.crabDone&&StoryRoutes.canVisit(c78.port.crab))addVenue('ch7_crab','水产品冷库 F1 · 爆缸放生帝王蟹',trips.docks.text+'，进水产品冷库一楼踹爆帝王蟹霸权水箱',c78.port.crab,2.4,'水产品冷库 F1');
+      if(!c78.cryoDone&&StoryRoutes.canVisit(c78.port.cryo))addVenue('ch7_cryo','冷链物流仓 F1 · 冰封全仓大漂移','东埠港冷链物流仓一楼，扳开零下 30℃ 主阀让保镖全员冰面漂移',c78.port.cryo,2.4,'冷链物流仓 F1');
+      if(!c78.hotelDone&&StoryRoutes.canVisit(c78.port.hotel))addVenue('ch7_hotel','东港大酒店 F2 · 万亿港务签约宴','进东港大酒店上二楼，在万亿零鼠患合同上盖下鼠王大印',c78.port.hotel,2.4,'东港大酒店 F2');
     }else if(c78&&c78.activeStage===2){
       ch=8;
       if(!c78.wetlandDone){
         arcTitle='第 8 章 · 清岬湿地生态普查';
         story='东埠港接连失守，西装理赔员正满城追捕 SHITTY MOUSE。清岬湿地公园的科考队正在寻访绝迹的「黄金水鼠」。'+trips.cape.text+'。';
-        add('ch8_wetland','前往清岬湿地观测点认证国宝',trips.cape.text+'，在观鸟长焦镜头前按 E 或拉屎获封国家一级保护水鼠',746,800,2.3,'清岬湿地观测点');
+        add('ch8_wetland','前往清岬湿地观测点认证国宝',trips.cape.text+'，在观鸟长焦镜头前按 E 或拉屎获封国家一级保护水鼠',c78.wetlandSite.x,c78.wetlandSite.z,2.3,'清岬湿地观测点');
       }else if(!c78.theatreDone&&StoryRoutes.canVisit(c78.cape.theatre)){
         arcTitle='第 8 章 · 国家一级保护水鼠授勋';
         story='神反转！生态局已正式盖章你是全球仅存一只国家一级保护「黄金水鼠」，还反手罚了潮湾保险两千万！望潮剧院二楼正举办荣誉市民授勋大会，保安也已改为仪仗护卫。';
-        add('ch8_theatre','望潮剧院 F2 · 登台领取荣誉金牌','望潮剧院二楼放映厅，仪仗护卫列队敬礼，按 E 或拉屎上台受勋',979,745,2.4,'望潮剧院 F2');
+        addVenue('ch8_theatre','望潮剧院 F2 · 登台领取荣誉金牌','望潮剧院二楼放映厅，仪仗护卫列队敬礼，按 E 或拉屎上台受勋',c78.cape.theatre,2.4,'望潮剧院 F2');
       }else{
         arcTitle='第 8 章 · 生态局 VS 潮湾保险直播对质';
         story='望潮剧院授勋礼刚刚落幕，气急败坏的潮湾保险副总正和生态局局长在隔壁灯塔酒店二楼港湾火锅开直播对质，两方已经快吵翻天了。';
         if(!c78.theatreDone)story='望潮剧院已毁。生态局与潮湾保险的对质宴仍在灯塔酒店二楼进行。';
-        add('ch8_hotpot','灯塔酒店 F2 · 掀翻直播对质火锅宴','灯塔酒店二楼港湾火锅，按 E 或拉屎引爆生态局与保险副总直播互殴',1007,728,2.4,'灯塔酒店 F2');
+        addVenue('ch8_hotpot','灯塔酒店 F2 · 掀翻直播对质火锅宴','灯塔酒店二楼港湾火锅，按 E 或拉屎引爆生态局与保险副总直播互殴',c78.cape.hotpot,2.4,'灯塔酒店 F2');
       }
     }else if(c910.activeStage===1&&s.chapter<11){
       ch=s.chapter===10?10:9;
       if(!c910.artDone&&StoryRoutes.canVisit(c910.sites.art)){
         arcTitle=`第 ${ch} 章 · 白帆岛戒严与艺术馆`;
         story='火锅宴直播互殴后，失控的潮湾保险副总自费雇来退役防暴坦克封锁白帆岛！'+trips.sail.text+'，海风美术馆二楼正拍卖一幅 ¥500 万的纯白画布。';
-        add('ch9_art','海风美术馆 F2 · 空白画布拍卖会',trips.sail.text+'，在海风美术馆二楼空白画布按 E 或拉屎留作',1266,316,2.6,'海风美术馆 F2');
+        addVenue('ch9_art','海风美术馆 F2 · 空白画布拍卖会',trips.sail.text+'，在海风美术馆二楼空白画布按 E 或拉屎留作',c910.sites.art,2.6,'海风美术馆 F2');
       }else if(!c910.tankDone&&c910.tankReachable()){
         arcTitle=`第 ${ch} 章 · 星岸中心防暴坦克`;
         story='你在海风美术馆留下的《零赔付的凝视》已当场拍出八百万天价！潮湾保险雇来的 40 吨退役防暴坦克正停在星岸中心门前耀武扬威。';
         if(!c910.artDone){
           story='海风美术馆已毁，星岸中心二楼的导播室仍可切断直播。';
           const booth=c910.sites.starbank;
-          add('ch9_tank','星岸中心 · 锁死直播','进入二楼导播室锁死直播',booth.entX,booth.entZ,2.8,'星岸中心导播室');
+          addVenue('ch9_tank','星岸中心 · 锁死直播','进入二楼导播室锁死直播',booth,2.8,'星岸中心导播室');
         }else{
           const choice=StoryRoutes.canVisit(c910.sites.starbank)?'（也可进 F2 导播室锁死直播）':'';
-          add('ch9_tank','星岸中心 · 让防暴坦克原地漂移','在星岸中心门前坦克履带前拉屎或按 E'+choice,1197,327,2.8,'星岸中心坦克');
+          if(c910.tankWrecked){
+            story='星岸中心门前的退役防暴坦克已被炸毁，现场画面尚未公开。';
+            add('ch9_tank','星岸中心 · 直播坦克残骸','在星岸中心门前的残骸旁按 E'+choice,c910.TANK_SPOT.x,c910.TANK_SPOT.z,2.8,'星岸中心坦克');
+          }else add('ch9_tank','星岸中心 · 让防暴坦克原地漂移','在星岸中心门前坦克履带前拉屎或按 E'+choice,c910.TANK_SPOT.x,c910.TANK_SPOT.z,2.8,'星岸中心坦克');
         }
       }else{
         arcTitle=`第 ${ch} 章 · 终极董事会清算`;
-        story='防暴坦克踩屎大漂移已登上全球热搜第一！潮湾保险董事长与法务总监正躲在白帆之门二楼召开最后保命董事会，仍死守着「纯金零赔付巨印」。';
+        story=(c910.tankWrecked?'防暴坦克爆炸现场登上全球热搜！':'防暴坦克踩屎大漂移已登上全球热搜第一！')+'潮湾保险董事长与法务总监正躲在白帆之门二楼召开最后保命董事会，仍死守着「纯金零赔付巨印」。';
         if(!c910.tankDone)story='美术馆与导播室已毁，仍可直接进入白帆之门的董事会。';
-        add('ch9_gate','白帆之门 F2 · 砸碎纯金零赔付巨印','进白帆之门上二楼最终董事会，按 E 或拉屎砸碎巨印',1191,389,2.6,'白帆之门 F2');
+        addVenue('ch9_gate','白帆之门 F2 · 砸碎纯金零赔付巨印','进白帆之门上二楼最终董事会，按 E 或拉屎砸碎巨印',c910.sites.gate,2.6,'白帆之门 F2');
       }
     }else if(c910.activeStage>=2||s.chapter>=11){
       ch=11;
@@ -274,10 +282,10 @@ function storyJournalView({chapters,StoryRoutes,sync,recentDeedText,style,inOldH
         ?'白帆之门董事会崩盘，纯金零赔付巨印已被砸碎！法务总监慌乱中喊漏了嘴：全城只剩帆影码头潮声号、白帆机场 T1 与东北角核电站三处终极禁地还在死守。'
         :'全城已拉响最高级别戒严，市民纷纷议论帆影码头潮声号、白帆机场 T1 与东北角核电站已全面进入战备状态。';
       // 沿用地图已锁定的任务 ID，章节标题以本局的实际进度为准。
-      add('ch10_marina','禁地 A · 帆影码头潮声号客轮',trips.marina.text+'，登船撞翻货箱偏转船舵（真结局 A）',1289.5,636,3.2,'帆影码头潮声号');
-      if(StoryRoutes.flightPossible())add('ch10_airport','禁地 B · 白帆机场 T1 客机',trips.airport.text+'，收齐四张飞行笔记驾机冲天（真结局 B）',1370,574,3.2,'白帆机场 T1');
+      add('ch10_marina','禁地 A · 帆影码头潮声号客轮',trips.marina.text+'，登船撞翻货箱偏转船舵（真结局 A）',c910.FINALES[0].x,c910.FINALES[0].z,3.2,'帆影码头潮声号');
+      if(StoryRoutes.flightPossible())add('ch10_airport','禁地 B · 白帆机场 T1 客机',trips.airport.text+'，收齐四张飞行笔记驾机冲天（真结局 B）',c910.FINALES[1].x,c910.FINALES[1].z,3.2,'白帆机场 T1');
       if(!StoryRoutes.flightPossible())story='机场已无法起飞，仍可前往帆影码头或核电站。';
-      add('ch10_plant','禁地 C · 东北角核电站红按钮','白帆北岛主路直冲东北角核电站，踩下红色终极按钮（真结局 C）',1472,143,3.2,'东北角核电站');
+      add('ch10_plant','禁地 C · 东北角核电站红按钮','白帆北岛主路直冲东北角核电站，踩下红色终极按钮（真结局 C）',c910.FINALES[2].x,c910.FINALES[2].z,3.2,'东北角核电站');
     }else{
       ch=s.chapter;
       arcTitle=`第 ${ch} 章 · 潮湾风暴进行中`;

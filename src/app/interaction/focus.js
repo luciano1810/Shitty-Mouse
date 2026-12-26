@@ -21,8 +21,9 @@ const FocusView=(()=>{
   // 以玩家所在的 8 像素单元缓存。目标移动时立即重算。
   const spotCache = new WeakMap();
   function focusSpotFor(t){
+    if(t?.kind==='homeDoor')return {x:t.x,y:t.y};
     if(t?.kind==='loose' || t?.kind==='prank' || t?.kind==='district' || t?.kind==='ebike' || t?.kind==='marinaService' || t?.ref?.machine || t?.ref?.column || t?.ref?.isle)return {x:t.x,y:t.y};
-    if(t?.ref?.airport){
+    if(t?.ref?.jinghu||t?.ref?.wanxinli||t?.ref?.airport){
       const d=dist(rat.x,rat.y,t.x,t.y);
       const k=Math.max(0,1-(t.ref.owner?26:4)/Math.max(d,.01));
       return {x:rat.x+(t.x-rat.x)*k,y:rat.y+(t.y-rat.y)*k};
@@ -39,6 +40,11 @@ const FocusView=(()=>{
   function visibleTarget(t){
     if(t.kind==='district'||t.kind==='ebike')return true;
     if(t.kind==='marinaService')return CONTACT3.sight(rat.x,rat.y,t.x,t.y,t.ref.owner);
+    if(t.ref?.jinghu||t.ref?.wanxinli)return CONTACT3.sight(rat.x,rat.y,t.x,t.y,t.ref.owner,1.03,t.anchor.h);
+    if(t.kind==='source'&&t.ref.obj?.anchor){
+      const o=t.ref.obj;
+      return CONTACT3.sight(rat.x,rat.y,t.x,t.y,o,1.03,o.anchor.y);
+    }
     if(t.ref?.machine)return !CONTACT3.ready||CONTACT3.sight(rat.x,rat.y,t.x,t.y,t.ref.machine);
     if(t.ref?.column)return !CONTACT3.ready||CONTACT3.sight(rat.x,rat.y,t.x,t.y,t.ref.column);
     if(t.ref?.service==='seat'&&TIDE_AIRPORT.seated()?.self===t.ref.owner)return true;
@@ -199,8 +205,11 @@ const FocusView=(()=>{
     const f=Interactions.update();
     const t = f ? f.t : null;
 
-    const off = G3.paused || G.over || Capture.active() || CITYUI.isOpen();
-    const info=!off&&t?focusInfo(t,f):null;
+    const off = G3.paused || G.over || Capture.active() || CITYUI.isOpen() ||
+      TIDE_RUNAWAY.active() || TIDE_ISLES.locked() || BusRide.active();
+    // 站牌自带显示屏，浮动交互标签会遮住线路。仍可在牌前查图。
+    const sign=t?.kind==='busSign'||t?.ref?.type==='busStop';
+    const info=!off&&!sign&&t&&Interactions.valid(t)?focusInfo(t,f):null;
     UI3.setFocus(info&&f.screen&&(f.reach||info.focus.busy)?info.focus:null);
     const underground=TideSewer.active();
     const hint=off||underground||TIDE_RUNAWAY.active()?'':CITYGAME.passageHint();

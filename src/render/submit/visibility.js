@@ -36,6 +36,33 @@ const VISIBILITY3=(()=>{
     }
     // Never drop unowned details if a painter adds decoration outside a range.
     if(indices!==g.index.count||vertices!==g.attributes.position.count||buckets.size<2)return;
+    install(mesh,buckets,owners,size);
+  }
+  // 室内壳体按三角形展开，没有索引。位置、颜色与破坏区间保留在原批次。
+  // 只给足够大的房间划分空间，细长墙面仍由三个实际顶点提供完整边界。
+  function registerRoom(mesh){
+    const g=mesh.geometry,pos=g.attributes.position.array;
+    if(g.index||pos.length<9*9000||!g.attributes.uv)return;
+    const buckets=new Map(),size=13;
+    for(let i=0;i<pos.length;i+=9){
+      const x=Math.floor((pos[i]+pos[i+3]+pos[i+6])/(3*size));
+      const z=Math.floor((pos[i+2]+pos[i+5]+pos[i+8])/(3*size));
+      const key=x+4096*z;
+      let cell=buckets.get(key);
+      if(!cell){
+        cell={bounds:new THREE.Box3(),runs:[],n:0,count:0,last:0,dirty:0};
+        buckets.set(key,cell);
+      }
+      const prev=cell.runs.at(-1),start=i/3;
+      if(prev&&prev.start+prev.count===start){
+        prev.count+=3;prev.length+=3;
+      }else cell.runs.push({start,count:3,index:start,length:3});
+      cell.n+=3;cell.count+=3;
+    }
+    if(buckets.size>1)install(mesh,buckets,new Map(),size);
+  }
+  function install(mesh,buckets,owners,size){
+    const g=mesh.geometry,pos=g.attributes.position.array;
     const cells=Array.from(buckets.values());
     const superMap=new Map();
     for(const c of cells){
@@ -57,18 +84,19 @@ const VISIBILITY3=(()=>{
       grp.cells.push(c);
     }
     const groups=superMap.size>=2&&cells.length>=12?Array.from(superMap.values()):null;
-    mesh._tideSplit={cells,groups,owners,source:g,p:g.attributes.position.version,c:g.attributes.color.version};
+    mesh._tideSplit={cells,groups,owners,source:g,p:g.attributes.position.version,c:g.attributes.color.version,u:g.attributes.uv.version};
   }
   function changed(mesh,owner,attr){
     const split=mesh._tideSplit;
     if(!split)return;
     const c=split.owners.get(owner);
     if(!c)return;
-    const field=attr==='position'?'p':'c',mask=field==='p'?1:2;
+    const field=attr==='position'?'p':attr==='uv'?'u':'c',mask=field==='p'?1:field==='c'?2:4;
     const version=mesh.geometry.attributes[attr].version;
     if(version!==split[field]+1)for(const other of split.cells)other.dirty|=mask;
     c.dirty|=mask;split[field]=version;
   }
+  const updates=Array.from({length:8},(_,mask)=>['position','color','uv'].filter((_,i)=>mask&(1<<i)));
   function compact(c,source){
     const fresh=!c.g;
     if(!fresh&&!c.dirty)return c.g;
@@ -81,9 +109,9 @@ const VISIBILITY3=(()=>{
       }
       c.g={attributes,index:new THREE.BufferAttribute(indices,1)};
     }
-    const a=c.g.attributes,idx=c.g.index.array,src=source.index.array;
+    const a=c.g.attributes,idx=c.g.index.array,src=source.index?.array;
     let base=0,at=0;
-    const keys=fresh?['position','normal','color','uv']:c.dirty===3?['position','color']:c.dirty===2?['color']:['position'];
+    const keys=fresh?['position','normal','color','uv']:updates[c.dirty];
     for(const r of c.runs){
       for(const k of keys){
         const n=a[k].itemSize,d=source.attributes[k].array;
@@ -91,7 +119,8 @@ const VISIBILITY3=(()=>{
       }
       if(fresh){
         const delta=base-r.start;
-        for(let i=r.index,end=i+r.length;i<end;i++)idx[at++]=src[i]+delta;
+        if(src)for(let i=r.index,end=i+r.length;i<end;i++)idx[at++]=src[i]+delta;
+        else for(let i=0;i<r.count;i++)idx[at++]=base+i;
       }
       base+=r.count;
     }
@@ -104,5 +133,122 @@ const VISIBILITY3=(()=>{
     c.dirty=0;
     return c.g;
   }
-  return {register,changed,compact};
+  // 对不透光的中景墙计算视锥。只在目标整个包围盒都落在同一面墙背后时剔除。
+  // 不从近景窗洞、切除过的立面或中空停车楼推测遮挡。
+  const cover=[],cameraPoint=new THREE.Vector3();
+  let camera=null,count=0;
+  const decks=[],ports=[];
+  let enclosure=null;
+  const axes=['x','y','z'];
+  // t 表示镜头到目标包围盒的比例。在同一个 t 上，三个方向都必须能穿过开口。
+  // 只排除整盒都无法穿过任一开口的批次。检查阴影时调用方传入完整投影扫掠盒。
+  function reaches(box,port,p){
+    let near=0,far=1;
+    for(const k of axes){
+      const a=box.min[k]-p[k],b=box.max[k]-p[k];
+      const u=port.min[k]-p[k],v=port.max[k]-p[k];
+      if(a>0)far=Math.min(far,v/a);
+      else if(a<0)near=Math.max(near,v/a);
+      else if(v<0)return false;
+      if(b>0)near=Math.max(near,u/b);
+      else if(b<0)far=Math.min(far,u/b);
+      else if(u>0)return false;
+      if(near>far)return false;
+    }
+    return true;
+  }
+  function insideRoom(room,view){
+    if(!camera||camera.isOrthographicCamera)return;
+    if(!room.inside.containsPoint(cameraPoint)&&!room.upper?.containsPoint(cameraPoint))return;
+    enclosure=room;
+    ports.length=0;
+    // 先淘汰完全位于画面外的开口，再看目标是否有任何部分能从开口看到。
+    for(const port of room.ports)if(view.intersectsBox(port))ports.push(port);
+  }
+  function enclosed(eye){return eye===camera&&!!enclosure;}
+  function outsideView(box){
+    if(enclosure.bounds.intersectsBox(box))return false;
+    for(const port of ports)if(reaches(box,port,cameraPoint))return false;
+    return true;
+  }
+  // 只登记实际铺设的凸楼板。梯井由建模时的裁切保留，不使用建筑外包矩形。
+  function slab(points){
+    const box=new THREE.Box3(),center=new THREE.Vector3();
+    for(const [x,y,z] of points)box.expandByPoint(center.set(x,y,z));
+    center.set(0,0,0);
+    for(const [x,y,z] of points)center.add(new THREE.Vector3(x,y,z));
+    center.divideScalar(points.length);
+    const edges=[];
+    let prev=points.at(-1);
+    for(const next of points){
+      const [x,,z]=prev,dx=next[0]-x,dz=next[2]-z;
+      prev=next;
+      const length=Math.hypot(dx,dz);
+      if(length<.0001)continue;
+      const k=Math.sign(dx*(center.z-z)-dz*(center.x-x))/length;
+      edges.push({x,z,a:-dz*k,c:dx*k,b:0});
+    }
+    return {box,y:center.y,edges};
+  }
+  function blockSlab(s,view){
+    if(!camera||camera.isOrthographicCamera||!view.intersectsBox(s.box))return;
+    const p=cameraPoint,d=s.y-p.y;
+    if(Math.abs(d)<.27||s.edges.length<3)return;
+    for(const e of s.edges)e.b=(e.a*(p.x-e.x)+e.c*(p.z-e.z)-.025)/d;
+    decks.push(s);
+  }
+  function behindSlab(s,lo,hi,p){
+    if(s.y>p.y?lo.y<=s.y+.08:hi.y>=s.y-.08)return false;
+    // 取每个视锥侧面最不利的角，完全在板内才算遮住。
+    for(const {a,b,c} of s.edges)
+      if(a*((a>0?lo:hi).x-p.x)+b*((b>0?lo:hi).y-p.y)+c*((c>0?lo:hi).z-p.z)<=0)return false;
+    return true;
+  }
+  function beginFrame(eye){
+    camera=eye;count=0;decks.length=0;enclosure=null;
+    if(eye)cameraPoint.copy(eye.position);
+  }
+  function plane(xAxis,sign,d,u0,u1,v0,v1){
+    if(d<1||d>135||u1-u0<1||v1-v0<1)return;
+    // 同一帧优先保留覆盖角度大的面。较小的面退化为正常提交。
+    const score=(u1-u0)*(v1-v0)/(d*d+.36*(u0+u1)**2+.36*(v0+v1)**2);
+    let j=Math.min(count,17);
+    if(count===18&&score<=cover[17].score)return;
+    const rec=cover[j]??={};
+    while(j>0&&score>cover[j-1].score){cover[j]=cover[j-1];j--;}
+    rec.xAxis=xAxis;rec.sign=sign;rec.d=d+.035;rec.score=score;
+    rec.left=u0/d;rec.right=u1/d;rec.bottom=v0/d;rec.top=v1/d;
+    cover[j]=rec;
+    if(count<18)count++;
+  }
+  function block(box){
+    if(!camera||camera.isOrthographicCamera)return;
+    const lo=box.min,hi=box.max,p=cameraPoint;
+    const x0=lo.x-p.x,x1=hi.x-p.x,z0=lo.z-p.z,z1=hi.z-p.z,y0=lo.y-p.y,y1=hi.y-p.y;
+    if(x0>0)plane(true,1,x0,z0,z1,y0,y1);
+    else if(x1<0)plane(true,-1,-x1,z0,z1,y0,y1);
+    if(z0>0)plane(false,1,z0,x0,x1,y0,y1);
+    else if(z1<0)plane(false,-1,-z1,x0,x1,y0,y1);
+  }
+  function covered(box,eye){
+    if(eye!==camera)return false;
+    if(enclosure&&outsideView(box))return true;
+    if(!count&&!decks.length)return false;
+    const lo=box.min,hi=box.max,p=cameraPoint;
+    for(const s of decks)if(behindSlab(s,lo,hi,p))return true;
+    const x0=lo.x-p.x,x1=hi.x-p.x,z0=lo.z-p.z,z1=hi.z-p.z,y0=lo.y-p.y,y1=hi.y-p.y;
+    for(let i=0;i<count;i++){
+      const a=cover[i];
+      const l=a.xAxis?x0:z0,r=a.xAxis?x1:z1;
+      const near=a.sign>0?l:-r;
+      if(near<=a.d)continue;
+      const far=a.sign>0?r:-l;
+      // 角点满足全部四个半空间的最坏情形，才可能整块不可见。
+      if(y0<a.bottom*(a.bottom>0?far:near)||y1>a.top*(a.top<0?far:near))continue;
+      const left=a.xAxis?z0:x0,right=a.xAxis?z1:x1;
+      if(left>a.left*(a.left>0?far:near)&&right<a.right*(a.right<0?far:near))return true;
+    }
+    return false;
+  }
+  return {register,registerRoom,changed,compact,beginFrame,block,slab,blockSlab,insideRoom,enclosed,covered};
 })();

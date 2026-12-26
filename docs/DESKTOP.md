@@ -22,6 +22,8 @@ py -3 tools/build/build_desktop.py --target windows
 
 macOS 构建脚本接受 `GODOT` 和 `MACOS_TEMPLATE` 环境变量。设置 `TIDE_CHECK_EXPORT=1` 可在替换本地应用前进行启动和地图检查。已有签名有效的同版本 Apple Silicon 应用时，可用 `TIDE_REUSE_EXPORT=1` 复用引擎，重新打包资源和扩展并做本地签名。签名供本机使用，未做公证。
 
+macOS 独立包在前台游玩并锁定鼠标时，通过 TideRuntime 读取左键的 HID 状态。窗口事件可能晚于实际按键到达，界面会按顺序过滤已处理的按下与松开。暂停、打开地图、失焦或退出时停止采样。编辑器和菜单沿用 Godot 输入。两种打包路径都先[检查原生接口和事件顺序](../tools/build/check_macos_input.gd)，将同一份扩展写入应用再签名。
+
 Windows 和 Linux 构建脚本接受 `--godot` 和 `--template` 参数。解压后保留可执行文件旁的 PCK、原生库和 `engine/`。Linux 若丢失执行权限，可在解压目录执行 `chmod +x ShittyMouse.x86_64 engine/node`。
 
 ## 重建原生扩展

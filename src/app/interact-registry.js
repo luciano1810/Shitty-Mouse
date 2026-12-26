@@ -2,8 +2,13 @@
 // independent of which offer wins. Pranks and encounters are lazy probes.
 const Interactions=(()=>{
   'use strict';
-  const handlers=new Map(),probes=[];
-  let view,focus=null,tick=0,space,level;
+  const handlers=new Map(),probes=[],reach=70;
+  let view,focus=null,tick=0,space,level,mode='';
+  function modeKey(){
+    return [WorldManager.layer(),TIDE_RUNAWAY.active()?1:0,TIDE_ISLES.locked()?1:0,
+      TIDE_FERRY.riding()?1:0,BusRide.active()?1:0,BAYRAIL.active()?1:0,TideSewer.active()?1:0,
+      rat.deck?.roof?1:0,G.inBuilding?.riding?1:0,rat.stairway?1:0].join('|');
+  }
   function register(kinds,{scan,use,priority=0,force=false,lazy=false}){
     const entry={scan,use,priority,force,lazy};
     for(const kind of kinds){
@@ -25,10 +30,10 @@ const Interactions=(()=>{
   function reachable(t){
     if(!t)return false;
     if(t.kind==='hole')return Burrow.atDoor(t);
-    if(t.kind==='loose'||t.kind==='marinaService'||t.kind==='district'||t.kind==='ebike'||t.ref?.airport||
-       t.ref?.machine||t.ref?.column||t.ref?.isle)return dist(rat.x,rat.y,t.x,t.y)<=t.r;
+    if(t.kind==='homeDoor'||t.kind==='loose'||t.kind==='marinaService'||t.kind==='district'||t.kind==='ebike'||t.ref?.airport||
+       t.ref?.jinghu||t.ref?.wanxinli||t.ref?.machine||t.ref?.column||t.ref?.isle)return dist(rat.x,rat.y,t.x,t.y)<=t.r;
     const sp=view.focusSpotFor(t);
-    return dist(rat.x,rat.y,sp.x,sp.y)<34||dist(rat.x,rat.y,t.x,t.y)<70;
+    return dist(rat.x,rat.y,sp.x,sp.y)<34||dist(rat.x,rat.y,t.x,t.y)<reach;
   }
   function projected(t,anchor=view.anchorOf(t)){
     return {t,anchor,screen:view.projectAnchor(anchor)};
@@ -37,7 +42,8 @@ const Interactions=(()=>{
     return t&&{...projected(t,t.anchor),spot:{x:t.x,y:t.y},reach:true};
   }
   function choose(){
-    if(TIDE_RUNAWAY.active()||TIDE_ISLES.locked())return null;
+    if(TIDE_RUNAWAY.active()||TIDE_ISLES.locked()||BusRide.active())return null;
+    const bus=BusRide.offer();
     const roof=ROOFS3.entry();
     if(rat.deck?.roof||roof)return exclusive(roof||ROOFS3.offer());
     if(TideSewer.active())return exclusive(TideSewer.offer());
@@ -50,7 +56,7 @@ const Interactions=(()=>{
     if(lift)hit=projected(lift);
     else if(!G.inBuilding||!CITYGAME.atLiftGate()){
       const list=interactables();
-      hit=view.nearestTarget(260,true,list)||view.nearestTarget(70,false,list);
+      hit=view.nearestTarget(260,true,list)||view.nearestTarget(reach,false,list);
     }
     if(!G.fall&&!G.inBuilding?.riding&&!rat.stairway){
       if(!hit||!reachable(hit.t)||hit.t.ref?.service==='cart'){
@@ -69,29 +75,56 @@ const Interactions=(()=>{
         }
       }
     }
+    if(bus&&(!hit||!reachable(hit.t)||hit.t.kind==='street'||hit.t.kind==='npc'))return exclusive(bus);
     if(!hit)return null;
     const t=hit.t;
     const spot=t.kind==='elevator'?{x:t.x,y:t.y}:view.focusSpotFor(t);
     return {...hit,spot,reach:reachable(t)};
   }
   function valid(t){
+    if(!t)return false;
     const r=t.ref;
-    if(r?.broken||r?.gone||r?._removed||r?.dead||r?.owner?.broken)return false;
+    if(r?.broken||r?.gone||r?._removed||r?.dead||r?.owner?.broken||r?.owner?._hidden||r?.owner?.destroyed||r?.part?.broken)return false;
     if(t.kind==='cityact')return !r._hidden;
     if(t.kind==='ebike')return !r.retired&&!r.crashed;
     if(t.kind==='item')return ItemStore.usable(r)&&G.items.includes(r);
     if(t.kind==='source')return ItemStore.searchable(r);
     if(t.kind==='npc')return !r.rail&&G.npcs.includes(r);
+    if(t.kind==='loose')return r?.scope===WorldManager.layer();
+    if(t.kind==='carSabotage'){
+      if(!rat.underCar)return false;
+      if(r?.car)return !r.car.effect?.exploded&&!r.car.effect?.towed&&!r.car.towed&&!r.car.lost&&!r.car.dead;
+      return !!r&&!r.obj?.broken;
+    }
+    if(t.kind==='roofEntry')return !!r&&!CITYBREACH.ruined(r.id)&&!!ROOFS3.hatch(r);
+    if(t.kind==='roofAction')return !!rat.deck?.roof&&!!r&&BuildingDamage.roofFixture(rat.deck.roof,r);
+    if(t.kind==='building'||t.kind==='exit'||t.kind==='elevator')return !CITYBREACH.ruined(r?.building?.id);
+    if(t.kind==='street')return !r?.machine?.broken&&!r?.column?.broken&&!r?.owner?.broken;
+    if(t.kind==='marinaService'||t.kind==='airportService')return !r?.owner?.broken&&!r?.owner?._hidden;
+    if(t.kind==='district'||t.kind==='worldEncounter')return !r?.part?.broken&&!r?._removed;
     return true;
   }
   function scan(){
     space=G.inBuilding;
     level=space?.level??G.floor;
+    const nextMode=modeKey();
+    if(mode&&mode!==nextMode){
+      if(I3.state())I3.discard();
+      focus=null;
+    }
+    mode=nextMode;
     focus=choose();
     return focus;
   }
   function update(){
     tick++;
+    const nextMode=modeKey();
+    const cur=I3.state();
+    if(mode!==nextMode||cur?.target&&!valid(cur.target)){
+      if(cur)I3.discard();
+      focus=null;
+      return scan();
+    }
     if(BAYRAIL.active()||tick%3===0||!focus||space!==G.inBuilding||
        level!==(G.inBuilding?.level??G.floor)||!valid(focus.t))return scan();
     focus.screen=view.projectAnchor(focus.anchor);
@@ -99,25 +132,29 @@ const Interactions=(()=>{
   }
   function reset(){
     focus=space=null;
-    tick=0;
+    tick=0;mode='';
     UI3.setFocus(null);UI3.setPrompt('');
     I3.discard();
   }
   function animated(t,kind,apply){
     // Moving may finish a gesture early. A different room/run or a destroyed
     // object invalidates the original command even if another object is close.
-    const run=G.pursuit,room=G.inBuilding,floor=room?.level??G.floor;
+    const run=G.pursuit,startMode=modeKey();
     const commit=()=>{
-      if(!G.over&&!Capture.active()&&run===G.pursuit&&room===G.inBuilding&&
-         floor===(room?.level??G.floor)&&valid(t))apply(t);
+      if(!G.over&&!Capture.active()&&run===G.pursuit&&modeKey()===startMode&&valid(t))apply(t);
     };
     return I3.play(kind,t,commit);
   }
   function use(){
     if(!G3.started||G3.paused||G.over||CITYUI.isOpen()||G.fall)return;
-    if(TIDE_RUNAWAY.active())return TIDE_RUNAWAY.interact();
-    if(TIDE_ISLES.locked())return TIDE_FERRY.interact();
-    if(BAYRAIL.active())return BAYRAIL.interact();
+    const exclusiveActive=TIDE_RUNAWAY.active()||TIDE_ISLES.locked()||BAYRAIL.active();
+    if(exclusiveActive){
+      if(I3.state())I3.discard();
+      focus=null;
+      if(TIDE_RUNAWAY.active())return TIDE_RUNAWAY.interact();
+      if(TIDE_ISLES.locked())return TIDE_FERRY.interact();
+      return BAYRAIL.interact();
+    }
     if(Capture.active()||I3.busy())return;
     const hit=scan();
     if(!hit?.reach)return;
@@ -133,11 +170,12 @@ const Interactions=(()=>{
   register(['hole'],{use:t=>Burrow.interact(t,PlayInput.movement(0))});
   register(['loose'],{use:t=>animated(t,'item',a=>TideDynamics.kick(a.ref))});
   register(['npc'],{use:t=>t.talk?CityFixtures.talk(t.ref):animated(t,t.kind,a=>npcPounce(a.ref))});
+  register(['homeDoor'],{use:t=>HomeDoors.use(t)});
   register(['source'],{use:t=>animated(t,t.kind,a=>searchSource(a.ref))});
   register(['item'],{use:t=>animated(t,t.kind,a=>useItem(a.ref))});
   const city=t=>CITYGAME.useTarget(t);
-  register(['street'],{use:t=>t.ref.newBay||t.ref.machine||t.ref.column||t.ref.isle?city(t):animated(t,'item',city)});
+  register(['street'],{use:t=>t.ref.jinghu||t.ref.wanxinli||t.ref.newBay||t.ref.machine||t.ref.column||t.ref.isle?city(t):animated(t,'item',city)});
   register(['cityact'],{use:t=>CITYACT.use(t)});
   register(['elevator','station','marinaService','airportService','building','exit'],{use:city});
-  return {register,probe,scan,update,reset,use,animated,reachable,connect(v){view=v;},get focus(){return focus;}};
+  return {register,probe,scan,update,reset,use,valid,animated,reachable,reach,connect(v){view=v;},get focus(){return focus;}};
 })();

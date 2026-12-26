@@ -4,8 +4,7 @@
 function npcVsCars(n){
   if (n.dead || n.launched || n.floor>0 || !isRoadPoint(n.x,n.y)) return;
   for (const c of G.cars){
-    if (!trafficImpact(c,n)||!NpcSafety.sameLevel(n,{scope:'street',base:c.deckY??0},1.25))continue;
-    if (!carOverPoint(c, n.x, n.y, 9,n)) continue;
+    if(!trafficImpact(c,n)||!carHitsActor(c,n,9,1.25))continue;
     npcGetHitByCar(n, c);
     return;
   }

@@ -67,16 +67,16 @@ function facadeFronts(state,options,geometry,panels,entries,facilities){
       if (span < 0.62) continue;
       const n = Math.max(1, Math.round(span / (shop ? 2.18 : 1.67)));
       const step = span / n, w = step - 0.095, center = side * (start + span / 2);
-      facadeQuad(W, px(center, 0.04), mid, pz(center, 0.04), e.nx, e.nz,
-        span + 0.12, h + 0.15, null, 0x162429, 1);
       for (let i = 0; i < n; i++){
         const u = side * (start + (i + 0.5) * step), post = u + side * step * 0.5;
+        W.opening(e,a.left+u,mid,w,h);
+        if(two)W.opening(e,a.left+u,4.74,w,2.75);
         const uv = state.win.uv(pick(rng, cells));
-        facadeQuad(WIN, px(u, 0.063), mid, pz(u, 0.063), e.nx, e.nz, w, h,
+        facadeQuad(WIN, px(u, -.105), mid, pz(u, -.105), e.nx, e.nz, w, h,
           null, b.style.lit, 0.94, uv.u0, uv.v0, uv.u1, uv.v1);
         if (two){
           const upper = state.win.uv(pick(rng, b.isHotel ? WIN_LIT_WARM : WIN_RIBBON_LIT));
-          facadeQuad(WIN, px(u, 0.063), 4.74, pz(u, 0.063), e.nx, e.nz, w, 2.75,
+          facadeQuad(WIN, px(u, -.105), 4.74, pz(u, -.105), e.nx, e.nz, w, 2.75,
             null, b.style.lit, 0.79, upper.u0, upper.v0, upper.u1, upper.v1);
         }
         const postH = two ? 6.12 - base : h + 0.1;
@@ -111,9 +111,10 @@ function facadeFronts(state,options,geometry,panels,entries,facilities){
       }
     }
     if (two){
+      W.opening(e,a.left,4.81,2.07,2.59);
       // 跨门的上亮窗，下沿与门框、上沿与大堂横梁对齐。
       const upper = state.win.uv(pick(rng, cells));
-      facadeQuad(WIN, px(0, 0.063), 4.81, pz(0, 0.063), e.nx, e.nz,
+      facadeQuad(WIN, px(0, -.105), 4.81, pz(0, -.105), e.nx, e.nz,
         2.07, 2.59, null, b.style.lit, 0.86, upper.u0, upper.v0, upper.u1, upper.v1);
       boxC(M, e.mx + e.nx * 0.08, FLOOR1_Y, e.mz + e.nz * 0.08,
         e.len - 0.26, 0.17, 0.2, b.style.trim, 0.72, e.rot);

@@ -1,7 +1,36 @@
 // 48 米一块做近景，96 米一块铺地面。喷泉使用单独的动画挂点。
 function parkScene(cityRef,props,roads,cityPart){
   const marketFixtures=[],chunks=[],jetGroups=[];
-  const batch={jets:[]};
+  const batch={jets:[],close:new Map()};
+  // Keep leaf clusters, spokes and small fittings local to their own plot.
+  // The main 48 m batches retain the silhouette beyond the close-up range.
+  batch.fine=(x,z)=>{
+    const i=Math.floor(x/12),j=Math.floor(z/12),key=i+j*2048;
+    let item=batch.close.get(key);
+    if(!item){item={buf:new kit.Buf(false,true)};batch.close.set(key,item);}
+    return item.buf;
+  };
+  // 细节按最大可见范围入桶，使用成品包围球而非地块原点。镜头越界或换区
+  // 时旧桶也要更新一次，重叠部分仍保留 11/14 米的进入和离开阈值。
+  const closeBins=new Map(),empty=[];
+  let close=empty;
+  function indexDetail(mesh){
+    const {center,radius}=mesh.geometry.boundingSphere,r=radius+14;
+    for(let i=Math.floor((center.x-r)/48);i<=Math.floor((center.x+r)/48);i++)
+      for(let j=Math.floor((center.z-r)/48);j<=Math.floor((center.z+r)/48);j++){
+        const key=i+j*2048;
+        let bin=closeBins.get(key);
+        if(!bin)closeBins.set(key,bin=[]);
+        bin.push(mesh);
+      }
+  }
+  function showDetails(bin,eye){
+    for(const mesh of bin){
+      const sphere=mesh.geometry.boundingSphere;
+      const r=sphere.radius+(mesh.visible?14:11);
+      mesh.visible=sphere.center.distanceToSquared(eye)<r*r;
+    }
+  }
   let M,group,clock=0;
   const plan=parkPlots(cityRef,props,roads);
   const kit=parkKit(cityPart,plan,batch);
@@ -55,8 +84,11 @@ function parkScene(cityRef,props,roads,cityPart){
       if (!geo) continue;
       const mat = M[MAT_KEY[key] || key];
       const mesh = buildMesh(geo, mat, MAT_ORDER[key], 'cg:' + key);
+      if(rec.forecourt&&(key==='solid'||key==='mark'))mesh.userData.farLOD=true;
       grp.add(mesh);
     }
+    batch.fittings?.finish(grp);
+    batch.fittings=null;
     group.add(grp);
     // 静态绿地按块固定变换，独立的喷泉组仍逐帧缩放。
     grp.updateMatrixWorld(true);
@@ -75,7 +107,7 @@ function parkScene(cityRef,props,roads,cityPart){
       );
       grp._cullCast=false;
     }
-    chunks.push({group:grp,x0,x1,z0,z1});
+    chunks.push({group:grp,x0,x1,z0,z1,reach:rec.forecourt?128:46});
   }
 
   function buildJets() {
@@ -119,9 +151,10 @@ function parkScene(cityRef,props,roads,cityPart){
     group.name='citygreen3d';
     const paintBuckets=new Map();
     for(const rec of chunksFor(SPEC)){
-      const key=(rec.cx>>1)+'|'+(rec.cz>>1);
+      const key=rec.forecourt||(rec.cx>>1)+'|'+(rec.cz>>1);
       if(!paintBuckets.has(key))paintBuckets.set(key,new Buf(true));
       batch.paint=paintBuckets.get(key);
+      if(rec.forecourt)batch.paint.forecourt=true;
       batch.detail=rec.b=newBuckets();
       for(const f of rec.items){
         batch.random=CityMath.mulberry32(f.seed||1);
@@ -134,6 +167,15 @@ function parkScene(cityRef,props,roads,cityPart){
       flushChunk(rec);
     }
     batch.detail=batch.paint=batch.plot=null;
+    closeBins.clear();close=empty;
+    for(const item of batch.close.values()){
+      const geo=item.buf.geo();
+      if(!geo)continue;
+      const mesh=buildMesh(geo,M.solid,0,'cg:foliage-and-fittings');
+      mesh.visible=false;group.add(mesh);
+      indexDetail(mesh);
+    }
+    batch.close.clear();
     /* 分块地贴：按 96×96m 空间分格视锥剔除，远景仍然完整保留 */
     const paintMesh=new THREE.Group();
     paintMesh.name = 'cg:paint';
@@ -143,6 +185,7 @@ function parkScene(cityRef,props,roads,cityPart){
       const pgeo = pb.geo();
       if (!pgeo) continue;
       const pm = buildMesh(pgeo, M.paint, -3, 'cg:paint:' + pkey);
+      if(pb.forecourt)pm.userData.farLOD=true;
       pm.castShadow = false;
       pm.receiveShadow = true;
       paintMesh.add(pm);
@@ -171,11 +214,14 @@ function parkScene(cityRef,props,roads,cityPart){
       jg.group.scale.set(1, s, 1);
     }
     /* 分块可见性：细节只留近景，远景只剩全局地贴 */
-    const R2=46*46;
+    const next=closeBins.get(Math.floor(eye.x/48)+Math.floor(eye.z/48)*2048)||empty;
+    if(close!==next)showDetails(close,eye);
+    close=next;
+    showDetails(close,eye);
     for (let i = 0; i < chunks.length; i++) {
       const c = chunks[i];
       const dx=Math.max(c.x0-eye.x,0,eye.x-c.x1),dz=Math.max(c.z0-eye.z,0,eye.z-c.z1);
-      const vis = dx * dx + dz * dz < R2;
+      const vis = dx * dx + dz * dz < c.reach*c.reach;
       if (c.group.visible !== vis) c.group.visible = vis;
     }
     for (let i = 0; i < jetGroups.length; i++) {

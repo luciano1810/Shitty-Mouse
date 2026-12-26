@@ -3,7 +3,7 @@
 const LIGHT3=(()=>{
   'use strict';
   const bulbs=[],keepers=[],pick=[];
-  const beams=[], cars=[];
+  const cars=[];
   const headlights=[];
   let shafts, anchor, spotOwner=null;
   const mat4=new THREE.Matrix4();
@@ -13,7 +13,7 @@ const LIGHT3=(()=>{
       l.name='tide:practical';scene.add(l);bulbs.push(l);keepers.push(null);
     }
     for(let i=0;i<2;i++){
-      const spot=new THREE.SpotLight(0xffe0ae,0,10,.48,.6,1.3);
+      const spot=new THREE.SpotLight(0xffefd2,0,11,.405,.6,1.3);
       spot.name='tide:beam';scene.add(spot,spot.target);headlights.push(spot);
     }
     const geo=new THREE.CylinderGeometry(.065,1,1,20,1,true);
@@ -39,13 +39,13 @@ const LIGHT3=(()=>{
     shafts.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     scene.add(shafts);
   }
-  function add(id,x,y,z,col,power,reach,beam=false,cone=0){
+  function add(id,x,y,z,col,power,reach,beam=false,cone=0,target=null){
     const d2=(anchor.x-x)**2+(anchor.z-z)**2+(anchor.y-y)**2;
-    if(power<.015||d2>reach*reach*1.75)return;
-    const score=power*(keepers.includes(id)?1.23:1)/(4+d2)*(beam?1.65:1);
-    const obj={id,x,y,z,col,power,reach,score,beam,cone};
-    pick.push(obj);
-    if(beam)beams.push(obj);
+    if(power<.015||d2>reach*reach*1.75||beam&&anchor.y>y+.35)return;
+    const ground=id?.ground??id?.owner?.gy??0;
+    const score=power*(keepers.includes(id)?1.23:1)/(4+d2)*(beam?1.45:1);
+    power*=1-THREE.MathUtils.smoothstep(d2,.84*reach*reach,1.75*reach*reach);
+    pick.push({id,x,y,z,col,power,reach,score,beam,cone,target,ground});
   }
   // Parented lamps use the same transform and visibility as their fixture.
   function fixture(parent,x,y,z,power,range,nightOnly=true,beam=0){
@@ -62,16 +62,28 @@ const LIGHT3=(()=>{
     (group.lightBars??=[]).push(light);
     return light;
   }
-  function headlightsGain(v){
-    return Math.max(v.lamps,Math.max(0,v.cloud-.76)*1.6,THREE.MathUtils.smoothstep(v.haze,.16,.65)*.76);
+  // 按灯头到目标的距离补偿 Godot 聚光灯衰减。道路、码头、厂区与机坪共用。
+  const spotFalloff=1.48;
+  function downlight(height,level=.40){
+    return level*Math.pow(Math.max(.5,height),spotFalloff);
+  }
+  function headlightsGain(v,height=0){
+    return height<-1?1:v.headlights;
+  }
+  function roadLightsOn(c){
+    return !c.drop&&!c.effect?.tow&&!c.effect?.exploded&&!c.effect?.crashed&&c.effect?.pressedAt==null;
   }
   const carMatrix=new THREE.Matrix4();
+  const carPosition=new THREE.Vector3(),carScale=new THREE.Vector3(),carRotation=new THREE.Quaternion();
+  const carAngles=new THREE.Euler(0,0,0,'YXZ');
+  const down=new THREE.Vector3(0,-1,0),axis=new THREE.Vector3(),rotation=new THREE.Quaternion();
+  const center=new THREE.Vector3(),scale=new THREE.Vector3();
   function update(dt,p,collect){
     const v=DAY3.view, fade=dt?1-Math.exp(-12*dt):1;
     anchor=p;
-    pick.length=beams.length=cars.length=0;
+    pick.length=cars.length=0;
     const inside=v.indoor>.5;
-    const lampK=Math.max(v.lamps,Math.max(0,v.cloud-.76)*1.6);
+    const lampK=v.street;
     collect(p,add,cars,lampK);
     pick.sort((a,b)=>b.score-a.score);
     // 室内同区家具不扎堆叠灯，把 5 个灯位分散到客厅、厨房、门厅与邻房等不同功能区。
@@ -80,7 +92,7 @@ const LIGHT3=(()=>{
       if(chosen.length>=bulbs.length)break;
       const accent=cand.id?.kind==='tv'||cand.id?.kind==='fridge'||cand.id?.kind==='freezer';
       const minGap=inside?(accent?1.4:2.5):2.0;
-      if(chosen.some(c=>(c.x-cand.x)**2+(c.z-cand.z)**2<minGap*minGap))continue;
+      if(chosen.some(c=>(c.x-cand.x)**2+(c.y-cand.y)**2+(c.z-cand.z)**2<minGap*minGap))continue;
       chosen.push(cand);
     }
     for(let i=0;i<bulbs.length;i++){
@@ -89,9 +101,14 @@ const LIGHT3=(()=>{
       const b=chosen.find(c=>c.id===keepers[i])||chosen.find(c=>!keepers.includes(c.id));
       if(!b||keepers[i]!==b.id)l.intensity=0;
       keepers[i]=b?.id;
+      l.userData.emitter=b?.id;
       if(b){
-        l.userData.downBeam=b.beam?1.09:b.id?.owner?.type==='billboard'?1.03:b.cone;
-        l.color.set(b.col);
+        l.userData.downBeam=b.beam?1.01:b.cone;
+        l.userData.aim=b.target;
+        l.userData.streetLamp=b.beam;
+        l.userData.linearColor=Array.isArray(b.col);
+        if(l.userData.linearColor)l.color.fromArray(b.col);
+        else l.color.set(b.col);
         l.position.set(b.x,b.y,b.z);
         l.distance=b.reach;
       }
@@ -100,19 +117,17 @@ const LIGHT3=(()=>{
     // 只为最近车辆的前照灯投射真光束，其余车辆共用原有的实例化灯池。
     let best=null, dist=15*15;
     for(const c of cars){
-      const d=((c.x-p.x)**2+(c.z-p.z)**2)*(spotOwner===c.id?.75:1);
+      const d=((c.x-p.x)**2+(c.z-p.z)**2+4*(c.y-p.y)**2)*(spotOwner===c.id?.75:1);
       if(d<dist){dist=d;best=c;}
     }
-    const gain=headlightsGain(v);
+    const gain=headlightsGain(v,best?.y);
     if(best && gain>.01){
       // The instance matrix includes road grade, suspension, yaw and scale.
       if(best.mesh && best.mesh._tideTrs){
         const trs=best.mesh._tideTrs, o=best.id.lightIndex*9;
-        const _p=best._hlP||(best._hlP=new THREE.Vector3());
-        const _s=best._hlS||(best._hlS=new THREE.Vector3());
-        const _q=best._hlQ||(best._hlQ=new THREE.Quaternion());
-        const _e=best._hlE||(best._hlE=new THREE.Euler(0,0,0,'YXZ'));
-        carMatrix.compose(_p.set(trs[o],trs[o+1],trs[o+2]),_q.setFromEuler(_e.set(trs[o+4],trs[o+3],trs[o+5],'YXZ')),_s.set(trs[o+6],trs[o+7],trs[o+8]));
+        carMatrix.compose(carPosition.set(trs[o],trs[o+1],trs[o+2]),
+          carRotation.setFromEuler(carAngles.set(trs[o+4],trs[o+3],trs[o+5])),
+          carScale.set(trs[o+6],trs[o+7],trs[o+8]));
       }else if(best.mesh)best.mesh.getMatrixAt(best.id.lightIndex,carMatrix);
       else carMatrix.makeRotationY(best.a).setPosition(best.x,best.y,best.z);
       const {side,y,nose}=best.mount;
@@ -121,24 +136,31 @@ const LIGHT3=(()=>{
         spot.position.set(offset,y,nose).applyMatrix4(carMatrix);
         spot.target.position.set(offset,.05,nose+6).applyMatrix4(carMatrix);
         if(spotOwner!==best.id)spot.intensity=0;
-        spot.intensity+=(gain*.925-spot.intensity)*fade;
+        spot.intensity+=(gain*1.42-spot.intensity)*fade;
       }
       spotOwner=best.id;
     }else{
       for(const spot of headlights)spot.intensity=0;
       spotOwner=null;
     }
-    const n=Graphics.level>0?Math.min(beams.length,Graphics.level*3,8):0;
+    // 只显示已入选灯头的雾锥。锥底落在灯座所在路面，撞歪的旧街灯沿灯杆方向投射。
+    const beams=chosen.filter(b=>b.beam);
+    const n=Math.min(beams.length,Graphics.level*3);
     shafts.visible=!!n;shafts.count=n;
     if(n){
-      shafts.material.uniforms.gain.value=lampK*(.045+.16*v.haze);
+      shafts.material.uniforms.gain.value=lampK*(.024+.18*v.haze);
       for(let i=0;i<n;i++){
-        const b=beams[i],h=Math.max(.01,b.y-p.y);
-        mat4.makeScale(h*.43,h,h*.43).setPosition(b.x,p.y+h*.5,b.z);
+        const b=beams[i];
+        axis.set((b.target?.x??b.x)-b.x,b.ground-b.y,(b.target?.z??b.z)-b.z);
+        const h=Math.max(.01,axis.length());
+        center.set(b.x,b.y,b.z).addScaledVector(axis,.5);
+        rotation.setFromUnitVectors(down,axis.normalize());
+        mat4.compose(center,rotation,scale.set(h*.49,h,h*.49));
         shafts.setMatrixAt(i,mat4);
       }
       shafts.instanceMatrix.needsUpdate=true;
     }
   }
-  return {init,update,cars,fixture,bar,headlightsGain,stats:()=>({bulbs:bulbs.map(b=>b.intensity),shafts:shafts.count,headlight:headlights[0].intensity*2})};
+  return {init,update,cars,fixture,bar,downlight,spotFalloff,headlightsGain,roadLightsOn,
+    stats:()=>({bulbs:bulbs.map(b=>b.intensity),shafts:shafts.count,headlight:headlights[0].intensity*2})};
 })();

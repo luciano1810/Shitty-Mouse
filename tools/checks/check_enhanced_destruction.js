@@ -244,20 +244,30 @@
   Object.assign(rat,beforeFire);
   cleanRun();
   G.t=60;
+  // 同一投影连续引爆。上层和室内的油池留在原地，地面燃油只能顺同层传播。
+  const overhead=TideFire.spillFuel(142.2,6,140,'street',1.6,true);
+  const indoors=TideFire.spillFuel(142.2,0,140,'bld-commercial-061:0',1.6,true);
   // 连续 3 摊油迹作为导火索
   TideFire.spillFuel(140,0,140,'street',1.6,true);
   TideFire.spillFuel(142.2,0,140,'street',1.6,true);
   TideFire.spillFuel(144.4,0,140,'street',1.6,true);
-  assert.equal(TideFire.fuelCount(),3,'应生成 3 节连续燃油油迹');
+  assert.equal(TideFire.fuelCount(),5,'三处同层油迹与两个隔层对照组');
   const endCar={kind:'sedan',x:145*TILE,y:140*TILE,w:96,h:48,deckY:0,dir:0,speed:0,ratCrash:true};
   G.cars.push(endCar);
   Evidence.within(Evidence.begin('test','点燃燃油导火索',null,{x:140,z:140}),()=>{
     TideFire.igniteFuelAt(140,0,140,1.5,'street',true);
     for(let k=0;k<25;k++){G.t+=.08;TideFire.tick(.08);}
   });
-  assert.equal(TideFire.fuelCount(),0,'燃油导火索应逐节快速烧完并消耗全部油迹');
+  assert.equal(TideFire.fuelCount(),2,'燃油导火索应逐节烧完同层油迹');
   assert.ok(endCar.crashed && endCar.burning>0,'燃油火蛇烧到尽头应引燃停在末端的车辆');
   G.cars.length=0;
+  CITYDAMAGE.detonate({x:142.2,z:140,base:0,scope:'street',fromRat:true},3,1.3);
+  assert.ok(!overhead.lit&&!indoors.lit&&!TideFire.hotAt(142.2,6,140,'street'));
+  TideFire.douse(142.2,0,140,6,'street');
+  assert.equal(TideFire.fuelCount(),2,'灭火也不能冲掉其他层的燃油');
+  TideFire.douse(142.2,6,140,3,'street');
+  TideFire.douse(142.2,0,140,3,indoors.scope);
+  assert.equal(TideFire.fuelCount(),0);
 
   // 三种特殊车型几何注册检查
   assert.ok(RoadFleet.fleet.fuelTruck && RoadFleet.fleet.concreteMixer && RoadFleet.fleet.waterTruck,'RoadFleet.fleet 应注册油罐车、搅拌车、洒水车');

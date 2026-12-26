@@ -3,10 +3,10 @@ function pedestrianSocial(query){
     if(n.rail)return query.people().find(o=>o.seed===n.meeting.partner);
     return npcBySeed.get(n.meeting.partner);
   }
-  function npcEndMeeting(n){
+  function npcEndMeeting(n,people){
     const m=n.meeting;
     if(!m)return;
-    const other=npcPartner(n);
+    const other=people?people.find(o=>o.seed===m.partner):npcPartner(n);
     n.meeting=null;n.activity=null;n.attention=0;
     if(other?.meeting?.partner===n.seed){
       other.meeting=null;other.activity=null;other.attention=0;

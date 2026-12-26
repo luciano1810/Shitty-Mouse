@@ -397,25 +397,10 @@ function parkMarkets(props,plan,kit,paving,fixtures,gardens,batch){
     const cols = [PAL.hedgeB, PAL.blueD, PAL.redB, PAL.teal];
     for (let i = 0; i < n; i++) {
       const u=(i+.5)*L/n,v=Math.min(S/2-.16,.61+kd/2);
-      if(!kioskAt(u,v,0,kw,kd,kh,{
-        col:cols[i%cols.length],a:i%2?PAL.white:batch.plot.accent,b:i%2?PAL.red:PAL.white
-      }))continue;
-      /* 杂志架：小亭一排，大亭两排 */
-      const fv = v + kd / 2 + 0.08;
-      const rackRows = (kd >= 1.25 && n <= 2) ? 2 : 1;
-      for (let r = 0; r < rackRows; r++) {
-        for (let c = 0; c < 3; c++) {
-          const uu = u - kw * 0.28 + c * kw * 0.28;
-          const cc = C([PAL.red, PAL.yellow, PAL.blue, PAL.teal, PAL.pink, PAL.orange][(r * 3 + c) % 6]);
-          rotBoxL(uu, fv, 0.2, 0.04, 0.95 + r * 0.4, 0.26, 0, cc);
-        }
-      }
-      /* 报堆 */
-      if (S >= 4) {
-        bxC(u - kw * 0.32, v + kd * 0.62, 0.4, 0.3, 0, 0.32, C(PAL.white));
-        bxC(u - kw * 0.32, v + kd * 0.62, 0.34, 0.24, 0.32, 0.06, C(PAL.paveC));
-      }
-      glowDisc(batch.detail.add, WX(u, fv), WZ(u, fv), 1.4, 0.12, [0.7, 0.5, 0.22], 9);
+      kioskAt(u,v,0,kw,kd,kh,{
+        col:cols[i%cols.length],a:i%2?PAL.white:batch.plot.accent,b:i%2?PAL.red:PAL.white,
+        magazineRows:kd>=1.25&&n<=2?2:1,newspapers:S>=4
+      });
     }
     /* 前场有足够进深时用两端立柱撑住灯串，给报刊架留出取阅面。 */
     if(n>=2&&S>=4){

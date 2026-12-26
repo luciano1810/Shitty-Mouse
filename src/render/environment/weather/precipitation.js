@@ -262,7 +262,7 @@ function precipitation(frame){
   }
 
   function screenRainCount(){
-    return frame.indoor ? 0 : Math.round(MAX_SCREEN_RAIN * CityMath.clamp01(frame.rainAmt) * (frame.curType === 'storm' ? 1 : 0.95) * frame.quality);
+    return frame.indoor || frame.cabin ? 0 : Math.round(MAX_SCREEN_RAIN * CityMath.clamp01(frame.rainAmt) * (frame.curType === 'storm' ? 1 : 0.95) * frame.quality);
   }
 
   function updateRain(dt,screenCount){
@@ -320,6 +320,7 @@ function precipitation(frame){
         const len = (0.85 + d.seed * 1.10) * (1 + near * 0.35);
         const vl = Math.sqrt(vx*vx + vy*vy + vz*vz) || 1;
         const k = len / vl;
+        if(frame.sheltered(d,-vx*k,-vy*k,-vz*k))continue;
         const j = n * 6;
         arr[j]     = d.x;
         arr[j + 1] = d.y;
@@ -382,7 +383,7 @@ function precipitation(frame){
       }
       if (i < target){
         const dx = d.x - cx, dy = d.y - cy, dz = d.z - cz;
-        if (dx * dx + dy * dy + dz * dz < 5.29) continue;
+        if (dx * dx + dy * dy + dz * dz < 5.29 || frame.sheltered(d)) continue;
         const j = n * 3;
         arr[j] = d.x; arr[j + 1] = d.y; arr[j + 2] = d.z;
         n++;
@@ -497,7 +498,7 @@ function precipitation(frame){
         s.z = cz + (Math.random() * 2 - 1) * SNOW_R;
       }
 
-      if (i < target){
+      if (i < target && !frame.sheltered(s)){
         const j = n * 3;
         arr[j] = s.x; arr[j + 1] = s.y; arr[j + 2] = s.z;
         n++;
@@ -594,7 +595,7 @@ function precipitation(frame){
   }
 
   function updatePrints(dt,rat){
-    if (!frame.indoor && frame.floorNow === 0 && frame.snowAmt > 0.18 && frame.snowCover > 0.08){
+    if (!frame.indoor && !frame.cabin && frame.floorNow === 0 && frame.snowAmt > 0.18 && frame.snowCover > 0.08){
       printAcc += dt;
       if (printAcc >= 0.19){
         printAcc = 0;

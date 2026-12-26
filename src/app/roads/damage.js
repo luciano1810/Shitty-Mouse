@@ -2,8 +2,40 @@
 const RoadDamage=(()=>{
   const {sites,inside,gap,height}=RoadCuts;
   const falling=[];
+  let lowerGaps=false;
   function insert(s){
-    RoadRubble.insert(s,RoadCuts.insert(s));
+    RoadCuts.insert(s);
+    RoadRubble.insert(s,CR3.visitTops);
+  }
+  // 海面格原本被桥面遮盖，静态海岸图仍标为道路。只有下层桥板已断且确无
+  // 陆地、码头支撑的落点才按既有落水分支处理。上层单独破坏时保留下层通行。
+  const sea=(x,z)=>CITY3D.isSea(x,z)||openWater(x,z);
+  function openWater(x,z){
+    if(!lowerGaps)return false;
+    const b=CITY3D.bridgeAt(x,z);
+    return !!b&&!CITY3D.landAt(x,z)&&!CITY3D.pierAt(x,z)&&!!gap(x,z,b.height(b.along(x,z)));
+  }
+  // 沿下层步道退到仍然存在的一侧桥板。连续缺口要越过前一块断板。
+  function bridgeEdge(b,along,s,x,z){
+    const initial=Math.sign(b.along(x,z)-along||1),off=b.across(x,z);
+    for(let d=s.r+.65;d<b.length;d+=.75){
+      for(const sign of [initial,-initial]){
+        const u=along+sign*d;
+        if(u<0||u>b.length)continue;
+        const p=b.point(u,off);
+        if(!gap(p.x,p.z,b.height(u))&&!inside(s,p.x,p.z))return p;
+      }
+    }
+    return b.point(along+initial*(s.r+.65),off);
+  }
+  // 后续爆炸抛回缺口、跨路和人群避让绕过首帧撤离的行人也从同一处撤回。
+  function rescueWalker(n){
+    if(!lowerGaps||n.floor||n.rail||n.deck||n.deckY!=null||n.vehicleSeat||n.launched||n.jetLift)return;
+    const x=n.x/TILE,z=n.y/TILE;
+    if(!openWater(x,z))return;
+    const b=CITY3D.bridgeAt(x,z),site=gap(x,z,b.height(b.along(x,z)));
+    const p=bridgeEdge(b,b.along(site.x,site.z),site,x,z);
+    n.x=p.x*TILE;n.y=p.z*TILE;
   }
   function severDeck({x,y,z,dx,dz,half,r,fromRat=false,highway=null,seaBridge=null,upperSea=false,bridgeAlong=0}){
     if(!R3?.scene||gap(x,z,y))return null;
@@ -16,7 +48,11 @@ const RoadDamage=(()=>{
       const edgeOff=side*Math.max(.8,half-.55);
       CITYIMPACT.guard(x-dz*edgeOff,y,z+dx*edgeOff,r+1.05,fromRat,true);
     }
-    RoadRubble.addBridgeStubs(s);
+    // 断面按实际纵坡取高。上下层宽度不同，破坏范围仍使用统一的桥面缺口。
+    const span=seaBridge&&upperSea?CITYDECK.below(x,z,y+.5):null;
+    const level=seaBridge?(u=>upperSea?seaBridge.roadY(bridgeAlong+u):seaBridge.height(bridgeAlong+u)):
+      highway?(u=>CR3.deckYAt(highway,x+u*dx,z+u*dz)??y):()=>y;
+    RoadRubble.addBridgeStubs(s,level,seaBridge?(upperSea?(span?.w??4.3):seaBridge.half):half-.55,!!seaBridge&&!upperSea);
     const cause=Evidence.active;
     for(const piece of RoadCuts.slabs(s,fromRat)){
       RoadRubble.attach(piece);
@@ -27,7 +63,7 @@ const RoadDamage=(()=>{
       rat.deck=null;
       if(!G.fall&&y>.45)G.fall={height:y,speed:0};
     }else if(seaBridge&&!upperSea&&!G.floor&&!G.inBuilding&&!rat.deck&&!BAYRAIL.active()&&inside(s,rat.x/TILE,rat.y/TILE)){
-      const edge=seaBridge.point(bridgeAlong+Math.sign(seaBridge.along(rat.x/TILE,rat.y/TILE)-bridgeAlong||1)*(s.r+.65),seaBridge.across(rat.x/TILE,rat.y/TILE));
+      const edge=bridgeEdge(seaBridge,bridgeAlong,s,rat.x/TILE,rat.y/TILE);
       rat.x=edge.x*TILE;rat.y=edge.z*TILE;
     }
     if(upperSea&&seaBridge.carriesRail(bridgeAlong)){
@@ -35,6 +71,10 @@ const RoadDamage=(()=>{
       BAYTRACK.collapseSpan(rl,seaBridge.railAt(bridgeAlong),Math.min(7.8,s.r+1.2),{fromRat});
     }
     insert(s);
+    if(seaBridge&&!upperSea){
+      lowerGaps=true;
+      for(const n of WorldManager.streetActors().npcs)rescueWalker(n);
+    }
     const fxAt={x,y:y+.25,z,base:y,scope:'street'};
     WRECK3.scatter(fxAt,'stone',42,1.58);
     WRECK3.scatter(fxAt,'metal',14,1.35);
@@ -91,9 +131,9 @@ const RoadDamage=(()=>{
     WRECK3.scatter(p,'stone',17,1.5);
     WRECK3.plume(p,'dust',2,1.3);
   }
-  const ground=(x,z)=>CR3.pavingYAt(x,z)??CITY3D.walkHeightAt(x,z)??0;
+  const ground=(x,z)=>openWater(x,z)?-.12:CR3.pavingYAt(x,z)??CITY3D.walkHeightAt(x,z)??0;
   const advance=fallingPanels({gravity:12.4,water:-.12,sink:2.8,duration:()=>4.8,
-    ground,sea:CITY3D.isSea,land:landSlab});
+    ground,sea,land:landSlab});
   function landSlab(f,groundY){
     const {x,z}=f;
     if(f.sea){
@@ -108,7 +148,8 @@ const RoadDamage=(()=>{
     if(!f.primary)return;
     const hit=()=>{
       CITYDAMAGE.area(at,Math.min(3.9,f.spanR*.68),f.fromRat,{amount:8,facades:3});
-      if(CR3.carriageAt(x,z)&&!gap(x,z,groundY)&&sites.length<RoadCuts.capacity-2){
+      // 仅限制桥板坠落引起的次生坑，已形成的断口整局保留。
+      if(CR3.carriageAt(x,z)&&!gap(x,z,groundY)&&sites.length<30){
         const r=Math.min(2.4,Math.max(1.15,f.spanR*.36));
         insert(RoadCuts.crater(x,groundY,z,r,Math.min(.62,r*.24)));
       }
@@ -134,9 +175,10 @@ const RoadDamage=(()=>{
   function reset(){
     for(const rec of CBAY.seaBridges)rec.collapsed=false;
     RoadRubble.reset();
-    RoadCuts.reset();falling.length=0;
+    RoadCuts.reset();falling.length=0;lowerGaps=false;
   }
-  return {ground,blast,collapsePier,severDeck,height,gap,update,reset,holes:RoadRubble.holes,
+  return {ground,sea,openWater,rescueWalker,get lowerGaps(){return lowerGaps;},blast,collapsePier,severDeck,height,gap,update,reset,
+    get holes(){return RoadRubble.cuts();},
     get count(){return sites.length;},
     stats:()=>({count:sites.length,bridgeGaps:sites.filter(s=>s.bridge).length,
       elevatedGaps:sites.filter(s=>s.elevated).length,falling:falling.length})};

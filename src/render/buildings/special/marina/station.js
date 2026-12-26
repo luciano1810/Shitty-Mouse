@@ -20,11 +20,11 @@ function marinaStation({assets,localSpace,open,makeVisitors,lightBar}){
     floor.id=form.id;floor.marina=true;
     const at=(a,b,y=deck)=>({...city.entryPoint(hub,a,b),y});
     const roofGroup=TIDE_KIT.branch(root,'帆影码头站 · 双翼采光顶');
-    const roof=new TIDE_KIT.Kit(roofGroup,0);
+    const roof=new TIDE_KIT.Kit(roofGroup,0,true);
     canopy(env,hub,at,roof);
     roof.finish();
     const group=TIDE_KIT.branch(root,'帆影汇 · 3F 北翼换乘大厅');
-    const k=new TIDE_KIT.Kit(group,0),space=localSpace();
+    const k=new TIDE_KIT.Kit(group,0,true),space=localSpace();
     function inside(a,b){
       // 轿厢、楼梯平台和二者的门洞由 BAYRAIL 按梯门开合另行判定。
       if(!group.visible || Math.abs(a)<1.83&&b> -1.68&&b<8.54)return false;
@@ -34,6 +34,7 @@ function marinaStation({assets,localSpace,open,makeVisitors,lightBar}){
     }
     // 外墙与梯井并不平行。按梯井的四条边依次切去外侧凸片，余下的
     // 矩形即开口。每块石板的上表面都与商场、梯厅和轿厢齐平。
+    const cover=[];
     let polygon=form.wing.map(([X,Z])=>city.entryLocal(hub,X,Z));
     for(const distance of [p=>p.a-1.56,p=>-1.56-p.a,p=>p.b-8.22,p=>-1.4-p.b]){
       const slab=[],rest=[];
@@ -50,6 +51,7 @@ function marinaStation({assets,localSpace,open,makeVisitors,lightBar}){
       if(slab.length<3)continue;
       const points=slab.reverse().map(p=>xyz(at(p.a,p.b,deck-.15)));
       k.panel(points,[0,1,0],.30,'#dfdaca','stone');
+      cover.push(VISIBILITY3.slab(points));
       joints(k,points);
     }
     // 轿厢与井壁之间的金属门槛嵌入板边，不能留出能看见 1F 的裂缝。
@@ -85,7 +87,12 @@ function marinaStation({assets,localSpace,open,makeVisitors,lightBar}){
       group.visible=visible;
       for(const part of parts)part._hidden=!visible;
     }
-    return {hub,level,x,z,clear,inside,height:()=>deck,space,open,facility,sync};
+    function prepareCover(view){
+      if(!open())return;
+      for(let item=group;item;item=item.parent)if(!item.visible)return;
+      for(const s of cover)VISIBILITY3.blockSlab(s,view);
+    }
+    return {hub,level,x,z,clear,inside,height:()=>deck,space,open,facility,sync,prepareCover};
   }
 
   // 按每片板的边界截取铺装分缝。在斜向梯井和圆角外墙处自然截断，
@@ -622,7 +629,7 @@ function marinaStation({assets,localSpace,open,makeVisitors,lightBar}){
     const express=st.id==='marina-a',accent=express?'#8d72c7':'#bf533a';
     const cedar='#ae794e',cream='#eee6d4',slate='#224653',dark='#122e3a';
     const branch=TIDE_KIT.branch(root,'帆影汇 · '+rail.name+'候车厅');
-    const k=new TIDE_KIT.Kit(branch,0);
+    const k=new TIDE_KIT.Kit(branch,0,true);
     // 与商场一致的波浪金属嵌线。只使用实体分格和灯带，不盖住动态列车屏。
     function tide(a,b,y,v,depth,peak,tint){
       const n=20;

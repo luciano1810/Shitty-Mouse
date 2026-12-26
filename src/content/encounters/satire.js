@@ -132,6 +132,8 @@ function SatireEncounters(api){
       triggerImpact(ev,ev.x,ev.y,{
         r:ev.id==='street_drone_show'?2.1:1.75,amount:ev.id==='street_drone_show'?10:7,
         blast:ev.id==='street_drone_show',glass:ev.id==='indoor_mall_mannequin'||ev.id==='street_drone_show',
+        // 翻牌冲击仍作用于周围物品，翻转中的展牌只排除本次自身命中。
+        exclude:ev.id==='street_treadmill_demo'?ev.part:null,
         shake:.35,col,sfx:sfxId,label:ev.name
       });
     }else{
@@ -191,7 +193,11 @@ function SatireEncounters(api){
       });
       if(m.check&&ev.disrupted)m.check.rotation.y+=(P-m.check.rotation.y)*Math.min(1,dt*8);
       if(m.flyers&&ev.disrupted)m.flyers.visible=false;
-      if(m.sign&&ev.disrupted)m.sign.rotation.z+=(1.35-m.sign.rotation.z)*Math.min(1,dt*9);
+      if(m.sign&&ev.disrupted){
+        const a=m.sign.rotation.z+=(1.35-m.sign.rotation.z)*Math.min(1,dt*9);
+        m.sign.position.x=1.45*(1-Math.cos(a));
+        MeshKit.rest(m.sign);
+      }
       return true;
     }
     if(ev.id==='roving_lion_dance'){
@@ -203,8 +209,12 @@ function SatireEncounters(api){
       m.door.rotation.y+=(-1.45-m.door.rotation.y)*Math.min(1,dt*10);
     }else if(ev.id==='street_fortune_teller'&&m.qr&&ev.disrupted){
       m.qr.rotation.x+=(1.42-m.qr.rotation.x)*Math.min(1,dt*10);
+      MeshKit.rest(m.qr,.88);
     }else if(ev.id==='street_bubble_tea_line'&&ev.disrupted){
-      if(m.sign)m.sign.rotation.x+=(1.45-m.sign.rotation.x)*Math.min(1,dt*10);
+      if(m.sign){
+        m.sign.rotation.x+=(1.45-m.sign.rotation.x)*Math.min(1,dt*10);
+        MeshKit.rest(m.sign);
+      }
     }else if(ev.id==='street_drone_show'&&m.drones){
       m.drones.forEach((d,i)=>{
         const a=t*1.6+i/6*TAU2;
@@ -215,17 +225,23 @@ function SatireEncounters(api){
       m.board.rotation.y+=(P-m.board.rotation.y)*Math.min(1,dt*9);
     }else if(ev.id==='street_cotton_candy'&&m.puff&&ev.disrupted){
       m.puff.scale.set(1,.12,1);
-      m.puff.position.y=.98;
+      m.puff.position.y=1.146;
     }else if(ev.id==='street_manhole_steam'&&m.fence&&ev.disrupted){
       m.fence.rotation.x+=(1.42-m.fence.rotation.x)*Math.min(1,dt*9);
+      MeshKit.rest(m.fence);
     }else if(ev.id==='time_noon_nap_hammock'&&m.chair&&ev.disrupted){
       m.chair.rotation.z+=(.52-m.chair.rotation.z)*Math.min(1,dt*10);
+      MeshKit.rest(m.chair);
     }else if(ev.id==='indoor_mall_mannequin'&&m.dummies&&ev.disrupted){
-      m.dummies.forEach((d,i)=>{d.rotation.z+=(1.35-d.rotation.z)*Math.min(1,dt*(8-i));});
+      m.dummies.forEach((d,i)=>{
+        d.rotation.x+=((i%2?1.413:-1.413)-d.rotation.x)*Math.min(1,dt*(8-i));
+        MeshKit.rest(d);
+      });
     }else if(ev.id==='indoor_gym_yoga_balls'&&m.balls&&ev.disrupted){
       m.balls.forEach((b,i)=>{
         b.position.z=Math.min(2.2+(i%2)*.4,b.position.z+dt*(2.0+(i%2)*.6));
         if(b.position.z<2.1)b.rotation.x+=dt*5;
+        MeshKit.rest(b);
       });
     }
     return true;

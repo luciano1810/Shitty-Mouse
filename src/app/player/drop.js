@@ -34,7 +34,7 @@ function releasePile(force, escaping=false){
     Assignments.tick('carover', 1);
   } else if (rat.deck?.roof){
     Assignments.tick('terrace',1);
-  } else if (!onRail && !G.floor && !G.inBuilding && (rat.deck || onRoad(dropAt.x, dropAt.y))){
+  } else if (!onRail && !BusRide.active() && !G.floor && !G.inBuilding && (rat.deck || onRoad(dropAt.x, dropAt.y))){
     Assignments.tick('carover', 1);
   }
   G.total++;

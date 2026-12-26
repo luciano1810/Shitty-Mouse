@@ -291,7 +291,7 @@ const PURSUIT_ART = (function(){
     const group = new THREE.Group();
     const human = RIGHUMAN.create(looks[role]);
     u.scale=human.group.scale.x;
-    const { left, right, upper, leftElbow, rightElbow, syncGear } = human.joints;
+    const { left, right, upper, leftElbow, rightElbow, gripAt, syncGear } = human.joints;
     const still = Object.create(u);
     still.state = 'idle';
     const kit=role==='agent'?evidenceKit(group,human):null;
@@ -303,7 +303,7 @@ const PURSUIT_ART = (function(){
     group.name = 'pursuit-' + role;
     gear.name = role;
     group.add(human.group,gear,mark);
-    if (shaft) group.add(shaft);
+    if (shaft){ shaft.name = 'pursuit-shaft'; group.add(shaft); }
     if (debris) group.add(debris);
     if (role==='army') uniform(human.joints);
     // 红色箭头只标出追兵，以免与街道上的普通行人弄混。
@@ -358,23 +358,35 @@ const PURSUIT_ART = (function(){
       }
 
       if (role==='broom'){
-        // 先往右蓄力，生效帧横扫正前方，再从左侧收回。
+        // 双手握住扫帚杆：先往右蓄力，生效帧拧腰俯身横扫正前方，再从左侧收回，杆长不橡皮拉伸。
         const t = wind+strike;
         const arc = (ease(t/.72) - 2*ease((t-.77)/.46))*(1-ease((t-1.42)/.58));
-        if (a) upper.rotation.y = .48*arc;
-        right.rotation.set(-.82-.32*k,0,.18+.36*arc);
+        if (a){
+          upper.rotation.y = .56*arc;
+          upper.rotation.x += .18*k;
+        }
+        right.rotation.set(-.86-.28*k,0,.18+.52*arc);
         palm(hand,rightElbow,group);
-        const reach = .94 + k*.84;
-        const yaw = arc*1.06;
-        gear.position.set(.46*(1-k)+reach*Math.sin(yaw),.29+.34*ease(wind/.6)*(1-ease((t-.68)/.32)),
+        const reach = .86 + k*.28;
+        const yaw = arc*.96;
+        gear.position.set(.38*(1-k)+reach*Math.sin(yaw),.22+.26*ease(wind/.6)*(1-ease((t-.68)/.32)),
                           reach*Math.cos(yaw));
         gear.rotation.y = yaw;
         orientPole(shaft,hand,tip.copy(gear.position));
+        // 左手在杆身下移 0.34m 处握杆协同发力，避免单手挥长扫帚、左手空摆
+        const hs = human.group.scale.x || 1;
+        tip.copy(gear.position).sub(hand).normalize().multiplyScalar(.34).add(hand);
+        gripAt(0, tip.x/hs, tip.y/hs, tip.z/hs, 1, true);
       } else if (role==='vacuum'){
-        right.rotation.set(-.73-.25*k,0,.18-.4*k);
+        if (a) upper.rotation.x += .14*k;
+        right.rotation.set(-.73-.25*k,0,.18-.32*k);
         palm(hand,rightElbow,group);
-        gear.position.set(.34*(1-k),.085,.94+.23*k+.04*step);
+        gear.position.set(.32*(1-k),.085,.92+.20*k+.04*step);
         orientPole(shaft,hand,tip.copy(gear.position));
+        // 左手顺杆辅助稳住吸尘器机身
+        const hs = human.group.scale.x || 1;
+        tip.copy(gear.position).sub(hand).normalize().multiplyScalar(.28).add(hand);
+        gripAt(0, tip.x/hs, tip.y/hs, tip.z/hs, .85, true);
       } else if (role==='thrower'){
         // 双手举盆、脱手、沿抛物线飞向预警圆心，落地时碎片散开。
         const lift = ease(wind/.28), release = ease((wind-.28)/.17);

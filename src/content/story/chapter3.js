@@ -10,10 +10,10 @@ function createChapter3CBD(services){
   const ARCADE_ST=StoryRoutes.entrance('market'),central=StoryRoutes.trips.central;
   const CINEMA_OUT={x:356.0,z:97.5};
   const SITES={
-    finance:{targetLevel:1,cbd:true,copier:'alternate',id:'bld-downtown-004',name:'铁港大厦',door:'北门',short:'铁港大厦北门 · 破坏路演台',obj:'投资者路演台 / 复印机',entX:582,entZ:138},
-    mall:   {targetLevel:1,cbd:true,id:'bld-downtown-016',name:'都会广场',door:'西门',short:'都会广场西门 · 破坏黄金防鼠展',obj:'¥9,999 黄金防鼠盒展台',entX:684,entZ:175},
-    hotel:  {targetLevel:1,cbd:true,id:'bld-downtown-006',name:'南湾酒店',door:'东门',short:'南湾酒店东门 · 破坏婚宴蛋糕塔',obj:'三层婚礼蛋糕与香槟塔',entX:673,entZ:112},
-    tower:  {targetLevel:1,cbd:true,copier:'optional',id:'bld-downtown-010',name:'中央广播塔',door:'东门',short:'中央广播塔东门 · 劫持 12 米大屏',obj:'12米大屏导播总控台',entX:737,entZ:195}
+    finance:{targetLevel:1,dropRadius:3.2,cbd:true,copier:'alternate',id:'bld-downtown-004',name:'铁港大厦',door:'北门',short:'铁港大厦北门 · 破坏路演台',obj:'投资者路演台 / 复印机'},
+    mall:   {targetLevel:1,dropRadius:3.2,cbd:true,id:'bld-downtown-016',name:'都会广场',door:'西门',short:'都会广场西门 · 破坏黄金防鼠展',obj:'¥9,999 黄金防鼠盒展台'},
+    hotel:  {targetLevel:1,dropRadius:3.4,cbd:true,id:'bld-downtown-006',name:'南湾酒店',door:'东门',short:'南湾酒店东门 · 破坏婚宴蛋糕塔',obj:'三层婚礼蛋糕与香槟塔'},
+    tower:  {targetLevel:1,dropRadius:3,cbd:true,copier:'optional',id:'bld-downtown-010',name:'中央广播塔',door:'东门',short:'中央广播塔东门 · 劫持 12 米大屏',obj:'12米大屏导播总控台'}
   };
 
   // 0=未开启, 1=前往/正在大屏广场剪彩, 2=三大室内据点自由大闹(完成>=2处解锁广播塔), 3=中央广播塔劫持12米大屏, 4=第3章完结
@@ -300,7 +300,7 @@ function createChapter3CBD(services){
 
   function nextUnfinishedSite(){
     if(activeStage===1)return {x:PLAZA.x,z:PLAZA.z,y:3.6,label:'破坏：12米大屏剪彩台',destroy:true,site:null};
-    if((activeStage===3||activeStage===2&&directTower())&&!cleared.tower)return {x:SITES.tower.entX,z:SITES.tower.entZ,y:2.9,label:SITES.tower.short,destroy:true,site:SITES.tower};
+    if((activeStage===3||activeStage===2&&directTower())&&!cleared.tower)return {x:SITES.tower.entrance.x,z:SITES.tower.entrance.y,y:2.9,label:SITES.tower.short,destroy:true,site:SITES.tower};
     if(activeStage===2){
       const rx=(rat.x/T);
       const rz=(rat.y/T);
@@ -309,11 +309,11 @@ function createChapter3CBD(services){
       if(!cleared.mall&&StoryRoutes.canVisit(SITES.mall))cands.push(SITES.mall);
       if(!cleared.hotel&&StoryRoutes.canVisit(SITES.hotel))cands.push(SITES.hotel);
       if(cands.length){
-        cands.sort((a,b)=>Math.hypot(a.entX-rx,a.entZ-rz)-Math.hypot(b.entX-rx,b.entZ-rz));
+        cands.sort((a,b)=>Math.hypot(a.entrance.x-rx,a.entrance.y-rz)-Math.hypot(b.entrance.x-rx,b.entrance.y-rz));
         const pick=cands[0];
-        return {x:pick.entX,z:pick.entZ,y:2.9,label:pick.short,destroy:true,site:pick};
+        return {x:pick.entrance.x,z:pick.entrance.y,y:2.9,label:pick.short,destroy:true,site:pick};
       }
-      return {x:SITES.tower.entX,z:SITES.tower.entZ,y:2.9,label:SITES.tower.short,destroy:true,site:SITES.tower};
+      return {x:SITES.tower.entrance.x,z:SITES.tower.entrance.y,y:2.9,label:SITES.tower.short,destroy:true,site:SITES.tower};
     }
     return null;
   }
@@ -467,8 +467,7 @@ function createChapter3CBD(services){
         s.copyReady=StoryRoutes.copyReady(SITES[sk]);
         if(roomStage.main)roomStage.main.visible=s.mainReady;
         if(roomStage.copier)roomStage.copier.visible=s.copyReady;
-        const radius=sk==='hotel'?3.4:sk==='tower'?3:3.2;
-        if(!cleared[sk]&&s.mainReady&&hasPoopNear(s.mainX,s.mainZ,radius))completeIndoorSite(sk,'poop');
+        if(!cleared[sk]&&s.mainReady&&hasPoopNear(s.mainX,s.mainZ,SITES[sk].dropRadius))completeIndoorSite(sk,'poop');
       }
       if(roomStage.ring)DowntownStage.mark(roomStage,cleared[sk],now);
       if(roomStage.fx&&roomStage.fxAt>0)StoryProps.papers(roomStage.fx,now-roomStage.fxAt);

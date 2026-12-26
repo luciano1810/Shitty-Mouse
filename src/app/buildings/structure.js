@@ -6,7 +6,7 @@ const StructuralDamage=(()=>{
     return rec.structure??=buildingStructure(buildingFrame(rec.b));
   }
   function supported(b){
-    return b.newBay||b.airport||b.marina||b.production==='standard'&&b.floors?.length>1&&b.w>=6&&b.d>=6;
+    return b.jinghu||b.newBay||b.wanxinli||b.airport||b.marina||b.production==='standard'&&b.floors?.length>1&&b.w>=6&&b.d>=6;
   }
   function warn(rec,info,h,indirect,fromRat){
     const level=h.lv+(rec.b.streetLevel||0);
@@ -46,6 +46,8 @@ const StructuralDamage=(()=>{
       CityRooms.invalidate(b.id,level);
       CITYBREACH.applyStructure(rec,change);
     }
+    StructuralFalls.contents(b,level);
+    if(level&&!b.legacy)StructuralFalls.contents(b,level-1);
     CITYUI.invalidateDamage();
     TideDynamics.invalidate();
     if(delta)CITYDAMAGE.record('section',spot,job.indirect,job.fromRat,rec);

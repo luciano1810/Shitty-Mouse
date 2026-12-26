@@ -6,7 +6,7 @@ function stunNPC(n,duration){
 function beginHumanSlip(n,duration,vx=0,vy=0){
   n.state='slip';
   n.slipT=duration;
-  n.t=n.vx=n.vy=0;
+  n.t=n.vx=n.vy=n.getUp=0;
   n.slipVx=vx;
   n.slipVy=vy;
 }
@@ -26,7 +26,7 @@ const FallBody=(()=>{
     const arms=.32*s;
     return {length:.69*s,arms,reach:arms,radius:.37*s,tilt:0};
   }
-  function clear(space,body,x,z,c=1,s=0,reach=body.reach){
+  function clear(space,body,x,z,c=body.axisX??1,s=body.axisZ??0,reach=body.reach){
     for(let i=-3;i<=3;i++){
       const d=reach*i/3;
       if(space.blocked(x+c*d,z+s*d,body.radius,.55))return false;

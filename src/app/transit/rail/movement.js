@@ -1,7 +1,8 @@
 // 站台、门槛、检修梯与断口的连续移动。玩家、角色姿态和相机共用接触空间。
 function stationWalk({
   session,cabins,pos,place,stopMoving,stairPoint,cabin,arrival,hubFloor,lobby,ready,signal,bayLobby,
-  stepInside,terminalOpen,toTerminal,inConcourse,enterBayPassage,walkBayPassage,reachLevel,entryMove,
+  stepInside,terminalOpen,toTerminal,inConcourse,enterBayPassage,walkBayPassage,walkWanxinli,reachLevel,entryMove,
+  entries,entryHub,intoBranch,
   nearestGate,crossDoor,placeInCar,leaveOnTrack,carMove,leaveSeat,restOnSeat
 }){
   const {trackEdge,platformEdge,platformEnd}=RailSection.profile;
@@ -19,7 +20,26 @@ function stationWalk({
     session.active={st,track,mode:'track',mileage:door.s+along,offset:-offset,
       level:hubFloor(hubOf(st),st.id),preferred:st.lineId};
     session.previousView=null;
-    place(BAYTRACK.walk(session.active,0,0,0));
+    place(BAYTRACK.walk(session.active,0,0));
+    return true;
+  }
+
+  // 街面求解已核过实体护栏，将实际落入槽内的位置转为轨道里程。
+  // 换支撑面时保留绝对脚高和竖直速度，避免吸到地下或叠加斜坡高度。
+  const cut=CITY3D.railCut;
+  function fromStreet(){
+    const x=rat.x/TILE,z=rat.y/TILE;
+    if(x<cut.x0||x>=cut.x1||z<=cut.z0||z>=cut.z1)return false;
+    const track=lines.get(cut.lineId),mileage=track.portal+x-cut.x0;
+    if(mileage>=cut.end||BAYTRACK.gapAt(track,mileage))return false;
+    const feet=playerGround()+rat.jumpY;
+    const s={mode:'track',track,mileage,offset:z-cut.z0-cut.half,preferred:track.id};
+    const p=BAYTRACK.walk(s,0,0,feet);
+    s.level=hubFloor(hubOf(s.st),s.st.id);
+    session.active=s;session.previousView=null;
+    playerSupport();
+    rat.jumpY=Math.max(0,feet-p.y);
+    place(p);
     return true;
   }
 
@@ -44,15 +64,53 @@ function stationWalk({
     if(s.mode==='trackSteps'){place(BAYTRACK.stair(s,du,dv));return;}
     if(s.mode==='hall'){
       if(st.island&&walkBayPassage(s,dx,dz))return;
-      u=clamp(u,st.hallLeft+(st.island?0:.55),st.hallRight);
-      v=clamp(v,-7.24,st.id==='central-b'?7.39:7.24);
+      let left=st.hallLeft+(st.island?0:.55),low=-7.24,high=st.id==='central-b'?7.39:7.24;
+      const west=st.hubId==='west';
+      const branch=StationEntry.mouth(st,u,v,.31);
+      if(branch&&!branch._entryRuined){
+        if(branch.branch==='stadium')left=st.hallLeft-.08;
+        else low=-7.91;
+      }else if(st.branches){
+        if(s.u<left){v=s.v;left=st.hallLeft;}
+        if(s.v<low){u=s.u;low=-7.83;}
+      }
+      if(west){
+        // 仅在开口范围内越过原栏杆线。位于门边时沿边滑动，不能横穿两端立柱。
+        const {greenNorth,greenWest,redNorth,redWest}=StationEntry.wanxinli;
+        const point=pos(st,u,v,0);
+        if(st.id==='west-g'){
+          if(greenNorth.spans(point.x,point.z)||s.u<left){
+            if(!greenNorth.spans(point.x,point.z))v=s.v;
+            left=st.hallLeft-.12;
+          }
+          if(greenWest.spans(point.x,point.z)||s.v>high){
+            if(!greenWest.spans(point.x,point.z))u=s.u;
+            high=7.82;
+          }
+        }else{
+          const open=redNorth.spans(point.x,point.z)||point.x>=redWest.x&&point.x<redNorth.bridgeEnd;
+          if(open||s.v<low){
+            if(!open)u=s.u;
+            low=-7.82;
+          }
+        }
+      }
+      u=clamp(u,left,st.hallRight);
+      v=clamp(v,low,high);
       const q=st.hallSpace.clip(u,v,rat.ang-Math.atan2(p.dz,p.dx));
       u=q.x;v=q.z;
-      if(v*st.side>=6.86 && dv*st.side>0 && StationEntry.layout(CITY3D,st).fromHall(u)){
-        const hub=hubOf(st),q=pos(st,u,v,0),local=CITY3D.entryLocal(hub,q.x,q.z);
+      const point=pos(st,u,v,0);
+      if(west&&walkWanxinli(s,point.x,point.z,dx,dz))return;
+      if(branch&&(branch.branch==='stadium'?u<=st.hallLeft&&du<0:v<=-7.83&&dv<0)&&
+          intoBranch(s,branch,point.x,point.z))return;
+      const bridge=st.id==='west'?
+        point.z<=StationEntry.wanxinli.redNorth.z&&point.x>=StationEntry.wanxinli.redWest.x&&point.x<StationEntry.wanxinli.redNorth.bridgeEnd:
+        v*st.side>=6.86&&StationEntry.layout(CITY3D,st).fromHall(u);
+      if(dv*st.side>0 && bridge){
+        const hub=hubOf(st),local=CITY3D.entryLocal(hub,point.x,point.z);
         s.level=hubFloor(hub,st.id);
         lobby(s,local.a,local.b);s.u=u;s.v=v;
-        place({...q,y:st.hallHeight});
+        place({...point,y:st.hallHeight});
         signal(hub,s.level);return;
       }
       if((st.island?u<=st.hallLeft&&du<0:u>=start&&du>0) && Math.abs(Math.abs(v)-(st.island?0:stairV))<=lane){
@@ -150,7 +208,7 @@ function stationWalk({
     if(!session.active){
       if(TideSewer.active())return false;
       if(session.reentry>session.time || r.bayTunnel || G.inBuilding&&!bayLobby() || G.floor!==0 || r.deck || !hubs.size)return false;
-      for(const st of hubs.values()){
+      for(const st of entries){
         if(Math.abs(r.x/TILE-st.shaft.x)<6 && Math.abs(r.y/TILE-st.shaft.z)<6 && stepInside(st,r))break;
       }
       if(!session.active)return false;
@@ -160,9 +218,8 @@ function stationWalk({
       leaveSeat(session.active);
     }
     if(session.active.mode==='lift' || session.active.mode==='choose'){stopMoving();return true;}
-    const stride=Math.min(.078,CONTACT3.mouse.snout*.87);
     const scale=onSteps(session.active.mode) && !r.spray && !r.pushed ? CFG.stairSpeedScale : 1;
-    const n=Math.max(1,Math.ceil(Math.max(Math.hypot(r.vx,r.vy)*scale/TILE,4.3)*dt/stride));
+    const n=transitWalkSteps(Math.max(Math.hypot(r.vx,r.vy)*scale/TILE,4.3)*dt);
     for(let i=0;session.active && i<n;i++){
       const s=session.active,step=dt/n*(onSteps(s.mode)?scale:1);
       const dx=r.vx*step/TILE,dz=r.vy*step/TILE;
@@ -177,9 +234,16 @@ function stationWalk({
           session.active=null;session.previousView=null;session.nearPerson=null;session.reentry=session.time+.18;
           return true;
         }
-        const tp=BAYTRACK.walk(s,dx,dz,dt/n);
+        const feet=s.y+rat.jumpY;
+        const tp=BAYTRACK.walk(s,dx,dz,rat.jumpY>0?feet:undefined);
+        if(rat.jumpY>0)rat.jumpY=Math.max(0,feet-tp.y);
         place(tp);
         if(fallThroughGap(s,tp))return true;
+        if(tp.streetExit){
+          session.active=null;session.nearPerson=null;
+          rat.jumpY=Math.max(0,feet-playerGround());
+          return true;
+        }
         jumpToPlatform(s,tp,dx,dz);
       }
       else if(s.mode==='train')carMove(s,dx,dz,dt/n);
@@ -203,7 +267,7 @@ function stationWalk({
       UI3.toast(badge+' '+label+' · 已到达');return;
     }
     if(s.mode==='lift'){
-      const hub=hubOf(s.st),cab=cabins.get(hub.id);
+      const hub=entryHub(s),cab=cabins.get(hub.id);
       // 保留轿厢内的落脚位置，只有真实的轿底标高在变化。
       place({...CITY3D.entryPoint(hub,s.a,s.b),y:cab.y});
       if(ready(cab,cab.goal))reachLevel(s,cab.level);
@@ -221,7 +285,8 @@ function stationWalk({
   function contactFrame(root){
     const s=session.active;
     if(!s)return null;
-    if(inConcourse(s))return {space:session.marina.space,u:root?.x??rat.x/TILE,v:root?.z??rat.y/TILE,c:1,s:0,y:s.y,lift:0};
+    if(inConcourse(s)||s.entry&&s.mode==='lobby'&&s.level===0)
+      return {space:s.entry?.space||session.marina.space,u:root?.x??rat.x/TILE,v:root?.z??rat.y/TILE,c:1,s:0,y:s.y,lift:0};
     const train=s.mode==='train';
     const space=train?cabin:s.mode==='hall'?s.st.hallSpace:s.mode==='platform'?s.st.platformSpace:null;
     if(!space)return null;
@@ -232,5 +297,5 @@ function stationWalk({
     const v0=train?(s.priority?s.priority.z:s.cross):s.v;
     return {space,u:u0+dx*c+dz*si,v:v0+dz*c-dx*si,c,s:si,y:s.y,lift:train&&s.priority?.504:s.bench?.lift||0};
   }
-  return {nearDrain,fromDrain,move,animateTrip,contactFrame};
+  return {nearDrain,fromDrain,fromStreet,move,animateTrip,contactFrame};
 }

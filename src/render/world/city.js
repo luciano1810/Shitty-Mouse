@@ -6,9 +6,13 @@ function cityStage(scene){
   indoorRoot.name='city20:interior';
   scene.add(root,indoorRoot);
   indoorRoot.visible=false;
-  const doorRig=entryDoor();
+  const doorRig=entryDoor(true);
   root.add(doorRig.group);
   const groups={};
+  const surface=TIDE_KIT.branch(root,'街面');
+  // Only layers fully above ground. The rail hall, station shafts, roads
+  // through the basement and the current room retain their own visibility.
+  const above=new Set(['buildings','props','green','life','works','water','roads']);
   let isolatedCar=null;
   function showCarOnly(car){
     if(isolatedCar===car)return;
@@ -33,7 +37,7 @@ function cityStage(scene){
   function mount(name,g){
     if (g){
       groups[name] = g;
-      root.add(g);
+      (above.has(name)?surface:root).add(g);
       // 这些层的变动只涉及可见性、材质、顶点或实例缓冲。
       // 门、电梯、列车、喷泉和船保留逐帧变换。
       if (name === 'roads' || name === 'works' || name === 'props' || name === 'buildings'){
@@ -42,7 +46,7 @@ function cityStage(scene){
       }
     }
   }
-  return {root,scene,groups,doorRig,showCarOnly,addRoom,setIndoorVisible,mount};
+  return {root,scene,groups,surface,doorRig,showCarOnly,addRoom,setIndoorVisible,mount};
 }
 
 function interiorSamples(scene){

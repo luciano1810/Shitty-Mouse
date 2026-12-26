@@ -12,6 +12,7 @@ const CatQueries={
   walk:(c,dx,dy)=>NpcSafety.move(c,dx,dy,15),
   canStep:(c,x,y,h)=>NpcSafety.canApproach(c,x,y,h),
   route:NpcSafety.route,avoidCells:()=>NpcSafety.avoidCells({floor:G.floor},G.floor),
+  noiseLevel:c=>surfaceNoiseAt(NpcSafety.spaceAt(c),NpcSafety.heightAt(c)),
   hit:catGetHit,onRoad:catOnRoad,crossing:chasingAcrossRoad,trafficImpact,playerSkid,
   slip:catStepOnStain,chain:slideChain,
   escape:c=>NpcSafety.escape(c,'cat'),

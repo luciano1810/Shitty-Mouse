@@ -67,6 +67,10 @@ const CX=(()=>{
     const reachesPlayer=here&&(p.scope!=='street'||Math.abs(WorldManager.playerBase()-base)<=1.3);
     const out = { npcs: 0, cats: 0, owners: 0, cars: 0, objs: 0, walls: 0, debris: 0 };
 
+    if(!floor&&opts.from!=='lightning'&&p.scope==='street'){
+      out.tanks=PursuitTank.blast(p,R/TILE);
+      if(Chapter910SailFinale.blastTank(p,R/TILE))out.tanks++;
+    }
     // 立交和隧道使用对应车身已有的世界空间特效。桥面被炸断前，按起爆一刻的位置结算。
     if(!here||separate){
       if(here)hitActors(x,y,floor,R,power,opts,out,p);

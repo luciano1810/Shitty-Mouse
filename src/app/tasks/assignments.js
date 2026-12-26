@@ -9,7 +9,7 @@ function assignmentArea(){
   const shops=walk&&!G.floor&&SOURCES.some(a=>a.city&&a.stock>0&&(!here?!a.buildingId:a.buildingId===here.id&&a.level===here.level));
   const owner=walk,host=owner&&G.owners.some(o=>!o.dead&&o.floor===G.floor&&dist(rat.x,rat.y,o.x,o.y)<26*TILE);
   const metro=rail?(rail.train?!rail.train.disabled&&!BAYTRACK.hold(rail.train.line):BAYTRACK.served(rail.st)):
-    street&&CITY3D.stations.some(st=>BAYTRACK.served(st)&&Math.hypot(st.entrance.x-x,st.entrance.y-z)<22);
+    street&&CITY3D.stationIndex.entries.some(st=>!st._entryRuined&&BAYTRACK.served(st)&&Math.hypot(st.entrance.x-x,st.entrance.y-z)<22);
   return {any:true,home,walk,metro,air,checkin:air&&!TIDE_AIRPORT.state().walkGate,shops,
     food:walk&&!air,road:street||!!rat.deck,oldRoad:home&&host,host,owner,
     attic:!here&&G.floor===1,street,cats:walk,sleep:host&&G.owners.some(o=>o.state==='sleep'),

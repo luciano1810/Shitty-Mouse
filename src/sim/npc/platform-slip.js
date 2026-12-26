@@ -40,10 +40,24 @@ function platformSlip(actions){
     const body=FallBody.size(n);
     const f=n.railFall={line,st,side,u,w,du,dw,homeU:u,homeW:w,hall,island,edge,body,
       space:hall?st.hallSpace:st.platformSpace,elapsed:0,phase:'slide',time:0,base:height,caused:n.ratIncidentUntil>G.t};
-    // 一开始便为躺平后的全身寻找方向，通道窄时沿扶手或长椅侧面落地。
+    // 一开始便为躺平后的全身寻找方向，通道窄时沿扶手或长椅侧面落地；均受阻时向开阔过道微移。
+    let placed=false;
     for(const angle of [0,.52,-.52,1.05,-1.05,Math.PI/2]){
       f.c=Math.cos(angle);f.s=Math.sin(angle);
-      if(clear(f,u,w))break;
+      if(clear(f,u,w)){placed=true;break;}
+    }
+    if(!placed){
+      const wMax=f.island?islandSpan:7.2,uMax=f.hall?f.st.hallRight-.6:platformEnd-.6;
+      const uMin=f.hall?f.st.hallLeft+.6:-platformEnd+.6;
+      search:for(let d=.12;d<=.85;d+=.12){
+        for(const [du0,dw0] of [[0,d],[d,d],[-d,d],[d,0],[-d,0],[0,-d]]){
+          const nu=bound(u+du0,uMin,uMax),nw=bound(w+dw0,f.hall?-7.1:edge,wMax);
+          for(const angle of [0,Math.PI/2,.52,-.52]){
+            f.c=Math.cos(angle);f.s=Math.sin(angle);
+            if(clear(f,nu,nw)){f.u=nu;f.w=nw;placed=true;break search;}
+          }
+        }
+      }
     }
     f.face=(vx*(q.dx*f.c-q.dz*f.s)+vy*(q.dz*f.c+q.dx*f.s))<0?Math.PI:0;
     n.vx=n.vy=n.slipVx=n.slipVy=n.walkSpeed=0;
@@ -114,7 +128,9 @@ function platformSlip(actions){
       f.du*=Math.exp(-.96*dt);
       f.base=height*bound((f.w-edge+.25)/.5,0,1);
       if(a.t>=f.flight){
-        n.launched=null;f.base=height;stage(f,'rest');
+        n.launched=null;
+        if(!f.hall&&f.w<edge){stage(f,'track');}
+        else{f.base=height;stage(f,'rest');}
       }
     }else if(f.phase==='climb'){
       const k=Math.min(1,f.time/.86);
@@ -126,13 +142,27 @@ function platformSlip(actions){
     if(f.phase==='return'){
       const du=f.homeU-f.u,dw=f.homeW-f.w,d=Math.hypot(du,dw);
       const k=d ? Math.min(1,2.04*dt/d) : 1;
-      f.u+=k*du;f.w+=k*dw;
+      const oldU=f.u,oldW=f.w;
+      let nu=f.u+k*du,nw=f.w+k*dw;
+      if(f.space?.blocked(nu,lateral(f,nw),.22)){
+        const steer=2.04*dt;
+        const alts=[
+          [f.u+k*du,f.w],[f.u,f.w+k*dw],
+          [f.u+k*du,f.w+steer],[f.u+k*du,f.w-steer],
+          [f.u+steer,f.w+k*dw],[f.u-steer,f.w+k*dw]
+        ];
+        const ok=alts.find(([tu,tw])=>(f.hall||tw>=edge)&&!f.space.blocked(tu,lateral(f,tw),.22));
+        if(ok){[nu,nw]=ok;}
+        else{nu=f.u;nw=f.w;}
+      }
+      f.u=nu;f.w=nw;
       const q=at();
       const dv=(f.island?-f.side:f.side)*dw;
       n.ang=Math.atan2(q.dz*du+q.dx*dv,q.dx*du-q.dz*dv);
-      n.walkSpeed=2.04*TILE;n.state='flee';
-      humanStride(n,Math.min(d,dt*2.04),dt,0);
-      if(k===1){
+      const moved=Math.hypot(nu-oldU,nw-oldW);
+      n.walkSpeed=dt?moved*TILE/dt:0;n.state='flee';
+      humanStride(n,moved,dt,0);
+      if(Math.hypot(f.homeU-nu,f.homeW-nw)<1e-5){
         n.railFall=null;n.fear=1;n.t=0;n.reactCd=.65;
         n.slipT=n.downT=0;n.ratIncidentUntil=0;
       }

@@ -33,7 +33,7 @@ function npcLoseSeat(n,background){
   else if(j?.seat?.occupied)j.seat.occupied=false;
   n.seatMix=0;
   n.activity=null;n.activityPhase=0;n.restT=0;n.path=[];n.pathT=0;
-  if(j?.office && !j.seat?.marina){
+  if(j?.office && !j.seat?.publicSeat){
     j.type='work';j.seat=null;j.docked=false;j.undock=false;j.returning=true;
   }else if(j?.type==='sit' || j?.benchKey || j?.seat || j?.table){
     n.post=null;
@@ -56,7 +56,7 @@ function npcLoseSeat(n,background){
 function npcPostBroken(n){
   const j=n.post;
   if(!j)return null;
-  if(j.stopKey && CITYDAMAGE.destroyed(j.stopKey))return 'stop';
+  if(j.stopIndex!=null&&!busStopOpen(CL3.busNetwork().stops[j.stopIndex]))return 'stop';
   if(j.fixture && npcObjGone(j.fixture))return 'fixture';
   return null;
 }
@@ -99,8 +99,14 @@ function npcAtPost(n,dt,job=n.post){
   if(job.office && OFFICE3.dock(n,dt))return;
   const gap=Math.hypot(n.x-target.x,n.y-target.y);
   if(n.restT>0){
+    const stop=job.pause;
+    if(stop&&!n.seesRat&&!n.alarm){
+      n.activity=stop.action;n.activityPhase=1-n.restT/stop.wait;
+      if(Number.isFinite(stop.ang))npcLook(n,n.x+Math.cos(stop.ang),n.y+Math.sin(stop.ang),.16,n.restT);
+    }
     n.restT-=dt;n.vx*=Math.exp(-10*dt);n.vy*=Math.exp(-10*dt);return;
   }
+  if(job.pause)job.pause=null;
   if(gap>7){
     if(n.seatMix>0){n.seatMix=Math.max(0,n.seatMix-2.2*dt);return;}
     if(job.returning){n.path=[];job.returning=false;}
@@ -129,6 +135,11 @@ function npcAtPost(n,dt,job=n.post){
   n.path.length=0;job.retry=0;
   if(job===n.shiftExit){n.shiftDone=true;return;}
   if(job.points){
+    if(target.wait!=null){
+      job.index=(job.index+1)%job.points.length;
+      if(target.wait>0){job.pause=target;n.restT=target.wait;}
+      return;
+    }
     if(n.routine && ['break','standby','report','home','study','eat'].includes(n.routine.id)){
       DAILY3.atPost(n);return;
     }
@@ -174,11 +185,12 @@ function npcAtPost(n,dt,job=n.post){
     u/(n.activity==='browse'?3.5:n.activity==='phoneCheck'?3.7:n.activity==='explain'?2.8:2);
 }
 
-function npcLeaveRoom(n){
-  RoomShifts.release(n);
+function npcLeaveRoom(n,state){
+  RoomShifts.release(n,state);
   if(n.tripT1)TIDE_PASSENGERS.leave(n);
   else if(n.post?.seat)n.post.seat.occupied=false;
-  if(n.meeting)npcEndMeeting(n);
+  if(n.meeting)npcEndMeeting(n,state.npcs);
+  n.terminalDesk=null;
   n.post=n.shiftExit=n.cityHome=n.interest=n.activity=n.routine=null;
   n.seatMix=n.restT=0;
 }

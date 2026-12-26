@@ -1,5 +1,5 @@
 function liftRide(space,passage,landing,transfer){
-  const {floorAt,currentFloorY,pitchY,boarding,follow,disembark}=passage;
+  const {floorAt,currentFloorY,boarding,follow,disembark}=passage;
   const {byLift,canChoose,aperture,requestLift,easeInOut}=landing;
   const {prepareFloor,activate}=transfer;
   function useLift(){
@@ -15,12 +15,15 @@ function liftRide(space,passage,landing,transfer){
     });
   }
   function enterFloor(to){
-    if(!G.inBuilding || !canChoose() || !Number.isInteger(to) || !space.current.building.floors[to])return false;
+    if(!G.inBuilding || !canChoose() || !Number.isInteger(to))return false;
+    const stop=space.current.building.floors[to];
+    if(!stop || stop.liftStop===false || stop.enterable===false)return false;
     if(to===space.current.level)return true;
     const {building,level}=space.current;
     const room=CityRooms.acquire(building,to),{plan}=room;
-    const e=plan?.elevator,g=space.current.plan.lift;
-    if(!e || e.x!==g.x || e.y!==g.z || e.w!==space.current.plan.elevator.w || e.h!==space.current.plan.elevator.h){
+    const current=space.current.plan,g=current.lift;
+    if(!BuildingDamage.aligned(current,plan,'elevator')||
+       !BuildingDamage.landing(current,'elevator')||!BuildingDamage.landing(plan,'elevator')){
       CityRooms.put(room);
       return false;
     }
@@ -53,7 +56,13 @@ function liftRide(space,passage,landing,transfer){
       const k=easeInOut(Math.min(1,ride.t/ride.duration));
       ride.y=ride.fromY+(ride.toY-ride.fromY)*k;
       rig.setCarY(ride.y);
-      const number=space.current.plan.newBay?space.current.building.floors.reduce((n,f,i)=>Math.abs(f.y-ride.y)<Math.abs(floorAt(n)-ride.y)?i:n,0):Math.round(ride.y/pitchY())+(space.current.building.streetLevel||0);
+      // 轿厢显示距离当前标高最近的停靠层，跨过的非停靠层不进入显示序列。
+      let number=Math.min(ride.from,ride.to);
+      const last=Math.max(ride.from,ride.to);
+      for(let i=number+1;i<=last;i++){
+        if(space.current.building.floors[i].liftStop===false)continue;
+        if(Math.abs(floorAt(i)-ride.y)<Math.abs(floorAt(number)-ride.y))number=i;
+      }
       if(number!==rig.level)rig.setLevel(number);
       for(const c of ride.cats)follow(c,c.x,c.y,ride.y,dt);
       if(k<1)return;

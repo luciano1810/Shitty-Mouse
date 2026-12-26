@@ -1,10 +1,5 @@
 // 花色、体型和实例化的四肢。
 const catBody=(()=>{
-  function catScale(id){
-    if (id === 'fat') return 1.14;
-    if (id === 'kitten') return 0.82;
-    return 1;
-  }
   function seedOf(c){
     const raw=c.idx??c.id;
     const len = c.id ? String(c.id).length : 3;
@@ -16,7 +11,7 @@ const catBody=(()=>{
     return CityMath.hashStr(raw)%997;
   }
   /* ---------------- 眼辉贴图（模块级，所有猫共用） ---------------- */
-  let _glowTex = null;
+  let _glowTex = null,collarMaterial;
   function glowTex(){
     if (_glowTex) return _glowTex;
     const cv = inkCanvas(64,64);
@@ -86,6 +81,35 @@ const catBody=(()=>{
     const coat=SURFACE3.coat(bodyMesh,.010,2100);
     spine.add(bodyMesh);
 
+    // 颈圈的前后沿分别贴住两排颈毛，跟随弓背和前扑拉长。猫牌偏到一侧，
+    // 低头和舔爪时不会顶进下巴，也不会由标签承担整只猫的地面支承。
+    const collar=[],wide=breed==='fat'?1.09:1,deep=breed==='fat'?1.065:1;
+    const ribbon=({orange:0x286263,black:0x995436,kitten:0x93686d,tabby:0x385561,
+      white:0x934145,fat:0x47685a,gray:0x543d59})[breed]||0x9a5139;
+    const trim=shadeHex(ribbon,.53);
+    addPart(collar,loft('z',[
+      [.124,.093*wide,.097*deep,0,.176],[.129,.094*wide,.098*deep,0,.176],
+      [.144,.09*wide,.094*deep,0,.179],[.151,.085*wide,.091*deep,0,.181]
+    ],18,1,i=>i===0||i===3?[.62,.62,.62]:[1,1,1]),ribbon);
+    collar[0].finish=SURFACE3.codes.cloth;
+    for(const side of [-1,1]){
+      const x=side*.088*wide;
+      addPart(collar,RIG.boxG(.01,.026,.03),trim,x,.162,.135,0,0,side*.22);
+      addPart(collar,sphG(1,9,5),0xddaa56,x*1.054,.162,.135,0,0,0,.003,.005,.005);
+    }
+    const tagX=.064*wide;
+    addPart(collar,RIG.torusG(.009,.0028,5,10),0xd69b51,tagX,.106,.147,0,.74,0);
+    addPart(collar,RIG.cylG(.014,.014,.005,12),0xd6a254,tagX,.09,.15,Math.PI/2,.16,-.76);
+    addPart(collar,sphG(1,9,5),0xf3ca7d,tagX+.003,.09,.153,0,.77,0,.007,.007,.002);
+    for(let i=1;i<collar.length;i++)collar[i].finish=SURFACE3.codes.metal;
+    if(!collarMaterial){
+      collarMaterial=SURFACE3.apply(new THREE.MeshStandardMaterial({vertexColors:true}),'mixedProp',true);
+      collarMaterial.__keep=true;
+    }
+    const band=meshOf(collar,collarMaterial);
+    band.name='cat:collar';
+    bodyMesh.add(band);
+
     /* ---------------- 焦黑外壳 ----------------
        材质是共享的（vertexColors 烘在几何里），不能逐只调色。
        焦尸用一层略大的深色壳：活着时 opacity=0，烧死后淡入。 */
@@ -129,6 +153,9 @@ const catBody=(()=>{
       addPart(head,sphG(1,7,5),'#5b3434',s*.008,.027,.151,0,0,s*.25,.003,.0017,.0014);
       for(let i=0;i<4;i++){
         const y=.004+i*.005;
+        const mx=.028+.005*(i%2);
+        const mz=.122+.024*Math.sqrt(1-((mx-.021)/.029)**2-((y-.013)/.021)**2);
+        addPart(head,sphG(1,6,4),shadeHex(darkC,.87),s*mx,y,mz,0,s*.22,0,.0018,.0015,.001);
         addPart(head,FORM3.tube([new V3(s*.032,y,.137),new V3(s*.055,y+.008,.143),
           new V3(s*.091,y+.01,.154-i*.01),new V3(s*.128,y-.008+i*.007,.167-i*.021)],
           [.0011,.00075,.00048,.00018],4),'#efe4ce');
@@ -249,6 +276,9 @@ const catBody=(()=>{
     addPart(legParts,sphG(1,10,6),muzzleC,0,-.119,.015,0,0,0,.027,.017,.036);
     for(const k of [-1.5,-.5,.5,1.5])addPart(legParts,sphG(1,6,4),muzzleC,k*.011,-.126,.041-.003*k*k,0,k*.14,0,.009,.01,.014);
     addPart(legParts,sphG(1,8,4),shadeHex(darkC,.74),0,-.133,.014,0,0,0,.015,.0032,.013);
+    for(const i of [-1,0,1])addPart(legParts,FORM3.tube([
+      new V3(i*.010,-.112,.042),new V3(i*.011,-.116,.048),new V3(i*.012,-.122,.052)],
+      [.0005,.0013,.0006],4),shadeHex(muzzleC,.66));
     const legMesh = new THREE.InstancedMesh(bake(legParts), matFur(), 4);
     legMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     legMesh.castShadow = true;
@@ -273,7 +303,7 @@ const catBody=(()=>{
     root.add(blob);
     return {
       def, bodyC, darkC, S, seed, HEAD_Y, root, pose,
-      spine, bodyMesh, coat, sootMat, bodySoot, headPivot, headMesh, headSoot,
+      spine, bodyMesh, coat, band, sootMat, bodySoot, headPivot, headMesh, headSoot,
       jawPivot, jawMesh, pupils, eyeMesh, lidMesh, earMesh, glowMat, eyeGlow,
       LEGS, legMesh, knots, radii, hide, tailMesh, blob
     };

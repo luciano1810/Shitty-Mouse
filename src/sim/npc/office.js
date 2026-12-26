@@ -232,7 +232,7 @@ function officeShifts({seatBroken,objGone,loseSeat,coffeeAvailable}){
     const j=n.post,t=j.task;
     if(t==='leave'){j.gone=true;return;}
     if(n.alarm||n.seesRat&&!n.familiar)return;
-    if(j.type==='sit'&&j.seat?.marina&&G.inBuilding?.building?.marina){
+    if(j.type==='sit'&&j.seat?.publicSeat){
       // 同桌两人交错动筷和交谈。候船乘客间歇查看手机、抬头看船期。
       const dining=j.seat.dining,u=(j.clock+(dining&&j.ang<0?6:0))%12;
       if(u<5.5){n.activity=dining?'meal':'phoneCheck';n.activityPhase=u/5.5;}

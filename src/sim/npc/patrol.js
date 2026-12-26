@@ -181,8 +181,10 @@ function patrolTeam({walkable,flyable,route:planRoute,move:stepOnFoot,spot}){
     }
     u.state=clear?'chase':'search';
     const def=roles[u.role];
-    if(clear && d<def.range*(u.altitude ? .79 : .61)){
+    const elevated=clear && !u.altitude && (rat.onCar || (rat.jumpY||0)>.48) && d<3*TILE;
+    if(clear && (d<def.range*(u.altitude ? .79 : .61) || elevated && u.stuck>.35)){
       stand(u);u.ang=Math.atan2(rat.y-u.y,rat.x-u.x);
+      if(elevated)u.stuck=0;
     }else if(u.altitude){
       drone.chase(u,q,dt,def);
     }else steer(u,q,def.speed,dt);

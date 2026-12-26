@@ -6,7 +6,9 @@ function streetFurniture(S, contact) {
   const _colArrival = () => (_colArrival._c ??= new THREE.Color(0x8fffe0));
   const _colIdleSign = () => (_colIdleSign._c ??= new THREE.Color(0xffd68a));
   const _colIdlePool = () => (_colIdlePool._c ??= new THREE.Color(0x5a8aa8));
+  const arrivals=busStationBoards(S);
   function writeStreetFurniture(forceStatic){
+    arrivals(forceStatic);
     const m = S.meshes;
     let brokenBench = 0, brokenStop = 0, anyArrival = false;
     for (let i = 0; i < S.benches.length && i < MAX_BENCH; i++) if (S.benches[i].broken) brokenBench++;
@@ -37,6 +39,7 @@ function streetFurniture(S, contact) {
       for (let i = 0; i < S.sites.busStops.length && si < MAX_STOPS; i++){
         const st = S.sites.busStops[i];
         if(st.broken)continue;
+        st.poleShape=m.busPoleMesh.geometry;
         _qYaw.setFromAxisAngle(Y_AXIS, st.yaw || 0);
         _v.set(st.x, st.y || WALK_Y, st.z);
         _sv.set(1, 1, 1);
@@ -96,11 +99,29 @@ function streetFurniture(S, contact) {
       cylGeo(.062,.173,12,0x343943,0,.0865,0,false),
       cylGeo(.08,.034,12,0x32363f,0,.017,0,false),
       cylGeo(.044,.065,12,0xd0ac51,0,.87,0,false),
-      boxGeo(0.62, 0.38, 0.06, 0xd8d4c8, 0, 2.34, 0),
-      boxGeo(0.10, 0.10, 0.10, 0x2c2e33, 0, 0.05, 0),
-      boxGeo(0.34, 0.05, 0.06, 0x2c2e33, 0, 2.12, 0)
+      boxGeo(.62,.38,.06,0x273f4a,0,2.34,0),
+      boxGeo(.544,.273,.014,0xc8ac69,0,2.34,.034),
+      boxGeo(.522,.248,.012,0x17374b,0,2.34,-.035),
+      boxGeo(.631,.025,.091,0x4e6272,0,2.532,.008),
+      boxGeo(.344,.051,.071,0x2c2e33,0,2.124,0),
+      cylGeo(.054,.13,10,0x303e48,0,2.094,0,false),
+      cylGeo(.049,.059,10,0xeab44c,0,.451,0,false),
+      cylGeo(.048,.057,10,0xeab44c,0,.577,0,false),
+      boxGeo(1.09,.635,.112,0x203439,0,1.607,0),
+      boxGeo(1.117,.032,.148,0x426061,0,1.929,0),
+      boxGeo(1.075,.019,.127,0xdab760,0,1.306,0)
     ];
+    for(const side of [-1,1]){
+      poleParts.push(boxGeo(1.03,.565,.008,0x16292c,0,1.607,side*.058));
+      for(let i=0;i<3;i++)poleParts.push(
+        boxGeo(.138,.065,.005,0xe6b640,side*-.384,1.707-i*.139,side*.064),
+        boxGeo(.441,.024,.005,0x729a96,0,1.707-i*.139,side*.064));
+    }
     const poleGeo = mergeGeos(poleParts);
+    const far=mergeGeos([cylGeo(.045,2.38,6,0x41474d,0,1.19,0,false),
+      boxGeo(.62,.38,.06,0x273f4a,0,2.34,0),boxGeo(1.09,.635,.112,0x203439,0,1.607,0)]);
+    poleGeo.computeBoundingSphere();
+    poleGeo.lods=[{pixels:88,geometry:poleGeo},{pixels:0,geometry:far}];
     const poleMat = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.45,metalness:.41});
     SURFACE3.apply(poleMat,'metal',true);
     const poleMesh = new THREE.InstancedMesh(poleGeo, poleMat, MAX_STOPS);
@@ -110,7 +131,7 @@ function streetFurniture(S, contact) {
     poleMesh.count = 0;
     group.add(poleMesh);
 
-    const signGeo = boxGeo(0.50, 0.22, 0.022, 0xffd68a, 0, 2.34, 0.042);
+    const signGeo=boxGeo(.503,.224,.014,0xffd68a,0,2.34,.046);
     const signMat = new THREE.MeshBasicMaterial({
       color: 0xffffff, vertexColors: true, toneMapped: false, fog: true,
       transparent: true, opacity: 0.96, blending: THREE.AdditiveBlending, depthWrite: false

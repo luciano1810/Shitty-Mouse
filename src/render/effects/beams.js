@@ -104,48 +104,45 @@ function beamEffects(frame,kit){
     return lat < rad;
   }
 
-  function updateBeams({owners,cars}){
+  const lens=new THREE.Vector3(),axis=new THREE.Vector3();
+  function updateBeams({owners,ownerModels,cars}){
     glowSys.begin();
 
     const cam = frame.camera.position;
     let torchCount = 0;
-    let bestTorch = null, bestTorchD = 1e9;
+    const spot=frame.torchLight;
+    spot.intensity=0;
+    let bestTorchD=15*15;
 
-    for (let i = 0; i < owners.length && torchCount < MAX_TORCH; i++){
+    for (let i = 0; i < owners.length; i++){
       const o = owners[i];
       if (!o) continue;
       const torch = clamp(o.torch || 0, 0, 1);
       if (torch < 0.04) continue;
       if (typeof o.floor === 'number' && o.floor !== frame.simFloor) continue;
 
-      const ox = w3x(o.x), oz = w3z(o.y);
-      const d2c = (ox - cam.x) * (ox - cam.x) + (oz - cam.z) * (oz - cam.z);
+      if(!ownerModels.get(o)?.torchPose(lens,axis))continue;
+      const d2c=lens.distanceToSquared(cam);
       if (d2c > 30 * 30) continue;
-      /* 近处只保留实际照明，避免镜头穿过光锥。 */
-      if (d2c < 6 * 6){
-        if (d2c < bestTorchD){ bestTorchD = d2c; bestTorch = o; }
-        continue;
+      // 实时光槽与雾中锥面分开选择，近处看不到锥面时仍能看见落在地面的光。
+      if(d2c<bestTorchD){
+        bestTorchD=d2c;
+        spot.position.copy(lens);
+        spot.target.position.copy(lens).addScaledVector(axis,5);
+        spot.intensity=1.68*torch*(1-THREE.MathUtils.smoothstep(d2c,9*9,15*15));
       }
-
-      let a = (typeof o.ang === 'number' && isFinite(o.ang)) ? o.ang : 0;
-      const dx = Math.cos(a), dz = Math.sin(a);
-      const handY = frame.floorY + 1.22 * ((o.look && o.look.scale) || 1);
-      const bdx = dx, bdy = -0.10, bdz = dz;
-
-      const len = 4.7 + torch * 1.0;
-      if (d2c < bestTorchD){ bestTorchD = d2c; bestTorch = o; }
-      /* 镜头在光锥里只保留实际照明。 */
+      if(d2c<6*6 || torchCount>=MAX_TORCH)continue;
+      const {x:ox,y:oy,z:oz}=lens,{x:dx,y:dy,z:dz}=axis;
+      const len=4.7+torch;
       if (camInBeam(ox, oz, dx, dz, len, 1.15, cam)) continue;
-      beamMatrix(torchWide, torchCount, ox, handY, oz, bdx, bdy, bdz, len, 0.90);
-      beamMatrix(torchCore, torchCount, ox, handY, oz, bdx, bdy, bdz, len * 0.96, 0.44);
+      beamMatrix(torchWide, torchCount, ox, oy, oz, dx, dy, dz, len, 0.90);
+      beamMatrix(torchCore, torchCount, ox, oy, oz, dx, dy, dz, len * 0.96, 0.44);
       torchCount++;
 
-      /* 灯头亮点 + 脚前的一小片光 */
-      glowSys.push(ox + dx * 0.18, handY - 0.02, oz + dz * 0.18,
-        1.0, 0.86, 0.55, 0.70 * torch, 0.28 + 0.18 * torch);
-      glowSys.push(ox + dx * 2.9, frame.floorY + 0.03, oz + dz * 2.9,
-        1.0, 0.82, 0.54, 0.10 * torch, 1.6);
-
+      glowSys.push(ox,oy,oz,1.0,0.86,0.55,0.46*torch,0.28+0.18*torch);
+      const ground=frame.floorY+.03,hit=dy<-.01?(ground-oy)/dy:Infinity;
+      if(hit>0 && hit<len)glowSys.push(ox+dx*hit,ground,oz+dz*hit,
+        1.0,.82,.54,.10*torch*(1-THREE.MathUtils.smoothstep(hit,len*.8,len)),1.6);
     }
 
     torchWide.count = torchCount;
@@ -154,16 +151,6 @@ function beamEffects(frame,kit){
     torchWide.instanceMatrix.needsUpdate = true;
     torchCore.instanceMatrix.needsUpdate = true;
     torchLit = torchCount;
-
-    // The nearest flashlight has its own cone and never steals the fire light.
-    frame.torchLight.intensity=0;
-    if(bestTorch && bestTorchD<15*15){
-      const a=Number.isFinite(bestTorch.ang)?bestTorch.ang:0;
-      const x=w3x(bestTorch.x),z=w3z(bestTorch.y),y=frame.floorY+1.22*(bestTorch.look?.scale||1);
-      frame.torchLight.position.set(x,y,z);
-      frame.torchLight.target.position.set(x+5*Math.cos(a),y-.5,z+5*Math.sin(a));
-      frame.torchLight.intensity=1.68*clamp(bestTorch.torch,0,1)*(1-THREE.MathUtils.smoothstep(bestTorchD,9*9,15*15));
-    }
 
     /* ---------- 车灯 ---------- */
     const gain=LIGHT3.headlightsGain(DAY3.view);

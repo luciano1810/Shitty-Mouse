@@ -166,6 +166,9 @@ function updateNPCs(dt,background=false){
     if (n.state !== 'poopBuried' && n.state !== 'poopFaint') npcSlipCheck(n, dt);
   }
 
+  // 避让和落地都可能在移动后把人挤进断口。统一在本帧位置确定后处理，
+  // 包括本帧跳过步行逻辑的远处行人。完好的桥不额外遍历。
+  if(!G.inBuilding&&RoadDamage.lowerGaps)for(const n of G.npcs)RoadDamage.rescueWalker(n);
   if(background)return;
   /* 靠近时自动抢：老鼠跑过手边，顺手就叼走了 */
   if (!G.inHole && rat.hidden <= 0 && !rat.deck && !rat.bayTunnel && (rat.dashT > 0 || Math.hypot(rat.vx, rat.vy) > 120)){

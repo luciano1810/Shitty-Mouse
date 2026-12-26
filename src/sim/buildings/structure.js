@@ -17,6 +17,28 @@ const BuildingDamage=(()=>{
     const f=floor(id,level);
     return !!f&&f.gap(x,z);
   }
+  // 井道和门前落脚格分开。电梯可能跨两格，楼梯的上下行分别占一侧。
+  function landing(plan,shaft,dir=0){
+    const c=plan[shaft];
+    if(!c)return null;
+    const fd=BuildingDamage.floor(plan.buildingId,plan.level);
+    const z=plan.y0+c.gy+c.h;
+    const x=dir?c.x-dir*(shaft==='stairs'?plan.flight:plan.arrivalFlight).mid:c.x;
+    let left=Math.floor(x),right=left;
+    if(!dir&&Number.isInteger(x))left--;
+    if(fd){
+      for(let j=0;j<c.h;j++)for(let i=0;i<c.w;i++)
+        if(fd.gap(plan.x0+c.gx+i,plan.y0+c.gy+j))return null;
+      if(fd.gap(left,z))left++;
+      if(fd.gap(right,z))right--;
+      if(left>right)return null;
+    }
+    return {left,right,z};
+  }
+  function aligned(from,to,shaft){
+    const a=from[shaft],b=to[shaft];
+    return a&&b&&a.x===b.x&&a.y===b.y&&a.w===b.w&&a.h===b.h;
+  }
   function roofMissing(b,x,z){
     const fs=b.floors;
     const top=floor(b.id,fs.at(-1)?.mezzanine?0:fs.length-1);
@@ -36,7 +58,7 @@ const BuildingDamage=(()=>{
     return !r.b.floors.some(f=>!f.mezzanine&&open(r.b.id,f.level,x,z));
   }
   const beside=(h,k)=>key(h.lv,h.x+h.nz*k,h.z+h.nx*k);
-  return {states,state,key,ruined,floor,missing,open,beside,roofMissing,roofFixture};
+  return {states,state,key,ruined,floor,missing,landing,aligned,open,beside,roofMissing,roofFixture};
 })();
 
 // 一楼与地基分开。贴地楼面可以计损、拆墙，地形仍可踩踏。
@@ -133,10 +155,10 @@ function buildingStructure(layout){
       if(i>level&&!bay.linked(i))break;
       const id=zone+':'+i;
       if(settled.has(id))continue;
-      const at=job.at+(i-level)*.115;
+      const delay=(i-level)*.115,at=job.at+delay;
       const previous=warnings.get(id);
       if(previous&&previous.at<=at)continue;
-      warnings.set(id,{...job,id,at,level:i,region:bay.region(i)});
+      warnings.set(id,{...job,id,at,delay,level:i,region:bay.region(i)});
       queued=true;
     }
     return queued;

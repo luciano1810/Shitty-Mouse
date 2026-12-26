@@ -37,7 +37,7 @@ function scenePrewarm({texture,material,warm},{geometry,batch}){
         }
         return;
       }
-      if(focus&&!o.isInstancedMesh){
+      if(focus&&!o.isInstancedMesh&&!o.userData.farLOD){
         if(!g.boundingSphere)g.computeBoundingSphere();
         const bs=g.boundingSphere;
         const radius=bs.radius*o.matrixWorld.getMaxScaleOnAxis();

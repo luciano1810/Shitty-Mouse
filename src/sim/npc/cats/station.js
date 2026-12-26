@@ -13,6 +13,7 @@ function stationCats(territory,rail,query){
     run=next;last=null;
   }
   function rest(c){
+    c.cabinSlide=null;
     c.hunt=c.waiting=false;c.state='patrol';c.path=[];c.vx=c.vy=0;
   }
   function clear(){
@@ -126,6 +127,74 @@ function stationCats(territory,rail,query){
     c.vx=(c.x-oldX)/dt;c.vy=(c.y-oldY)/dt;
     if(!c.waiting&&Math.hypot(c.vx,c.vy)>1)c.ang=Math.atan2(c.vy,c.vx);
   }
+  const catSlideBody={radius:.19,reach:.26,length:.26,tilt:0};
+  function slideCat(c,z,dt){
+    const vx=c.slideVX||0,vy=c.slideVY||0;
+    let stepOn=c.stepOn;
+    if(c.railCar){
+      const car=c.railCar,yaw=car.rotation.y,co=Math.cos(yaw),si=Math.sin(yaw);
+      let f=c.cabinSlide;
+      if(!f){
+        // 路径脚印还可能被别的追击者使用，滑动只改变本猫的局部坐标。
+        c.stepOn=stepOn={...stepOn,local:{...stepOn.local}};
+        const angle=c.ang+yaw,k=catScale(c.id);
+        f=c.cabinSlide={angle,du:(co*vx-si*vy)/TILE,dv:(si*vx+co*vy)/TILE,
+          body:{axisX:Math.cos(angle),axisZ:Math.sin(angle),radius:.29*k,reach:.28*k,offset:.10*k}};
+      }
+      // 滑倒动画向左侧翻。把碰撞中心随躯干偏移，落脚点仍以四爪中心计。
+      const dx=-f.body.axisZ*f.body.offset,dz=f.body.axisX*f.body.offset;
+      const spot=CabinSlip.slide(RailCabin.space(car),f,stepOn.local.x+dx,stepOn.local.z+dz,dt,3.2);
+      stepOn.local.x=spot.x-dx;stepOn.local.z=spot.z-dz;
+      place(c,stepOn);
+      c.ang=f.angle-yaw;
+      c.slideVX=(co*f.du+si*f.dv)*TILE;c.slideVY=(-si*f.du+co*f.dv)*TILE;
+      return;
+    }
+    const dist=Math.hypot(vx,vy)*dt/TILE;
+    const steps=Math.max(1,Math.ceil(dist/.07)),h=dt/steps;
+    const damp=Math.exp(-3.2*h);
+    const mode=stepOn?.mode;
+    if((mode==='platform'||mode==='hall')&&stepOn.key===z.key&&z.point&&stepOn.u!=null&&stepOn.v!=null){
+      const space=mode==='hall'?stepOn.st?.hallSpace:stepOn.st?.platformSpace;
+      const p0=z.point(stepOn.u,stepOn.v);
+      const duStep=z.point(stepOn.u+.05,stepOn.v)?.05:-.05;
+      const dvStep=z.point(stepOn.u,stepOn.v+.05)?.05:-.05;
+      const pu=z.point(stepOn.u+duStep,stepOn.v),pv=z.point(stepOn.u,stepOn.v+dvStep);
+      if(p0&&pu&&pv){
+        const ux=(pu.x-p0.x)/duStep,uz=(pu.z-p0.z)/duStep;
+        const vxA=(pv.x-p0.x)/dvStep,vzA=(pv.z-p0.z)/dvStep;
+        let du=(vx*ux+vy*uz)/TILE,dv=(vx*vxA+vy*vzA)/TILE;
+        let u=stepOn.u,v=stepOn.v;
+        for(let k=0;k<steps&&(du||dv);k++){
+          du*=damp;dv*=damp;
+          const tu=u+du*h,tv=v+dv*h;
+          const okU=z.point(tu,v)&&(!space||FallBody.clear(space,catSlideBody,tu,v));
+          if(okU)u=tu;else du=0;
+          const okV=z.point(u,tv)&&(!space||FallBody.clear(space,catSlideBody,u,tv));
+          if(okV)v=tv;else dv=0;
+          if(!okU&&!okV){c.slideT=0;break;}
+        }
+        const q=z.point(u,v);
+        if(q){
+          const next=mark(stepOn,q.x*TILE,q.z*TILE,q.y);
+          next.u=u;next.v=v;
+          place(c,next);
+        }
+        c.slideVX=(du*ux+dv*vxA)*TILE;c.slideVY=(du*uz+dv*vzA)*TILE;
+        return;
+      }
+    }
+    let svx=vx,svy=vy,sx=c.x,sy=c.y;
+    for(let k=0;k<steps&&(svx||svy);k++){
+      svx*=damp;svy*=damp;
+      const nx=sx+svx*h,ny=sy+svy*h;
+      const clear=query.canStep(c,nx,ny,c.deckY)&&(mode!=='street'||!isBlockedAt(nx,ny,10));
+      if(clear){sx=nx;sy=ny;}
+      else{svx=svy=0;c.slideT=0;break;}
+    }
+    if(sx!==c.x||sy!==c.y)place(c,mark(stepOn,sx,sy,c.deckY));
+    c.slideVX=svx;c.slideVY=svy;
+  }
   function update(dt){
     const z=rail.catZone(),target=mark(z);
     if(run!==G.pursuit)changeRun(G.pursuit);
@@ -164,12 +233,10 @@ function stationCats(territory,rail,query){
       if(moved)c.path.push(target);
       if(!dt || query.capturing() || rat.hidden>0)continue;
       if(c.slideT>0 && !c.waiting){
-        const sx=c.x+(c.slideVX||0)*dt, sy=c.y+(c.slideVY||0)*dt;
-        const d=Math.exp(-3.2*dt);
-        c.slideVX=(c.slideVX||0)*d; c.slideVY=(c.slideVY||0)*d;
-        if(!isBlockedAt(sx,sy,10))place(c,mark(c.stepOn,sx,sy,c.deckY));
+        slideCat(c,z,dt);
         continue;
       }
+      c.cabinSlide=null;
       if(c.stun)continue;
       c.state='chase';
       step(c,dt,hold?last:target);

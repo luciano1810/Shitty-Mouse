@@ -12,7 +12,7 @@ function eat(f, idx, foods=G.foods){
   eatIngredient(f.type,CFG.eatGain);
   addText(f.x, f.y-16, FOOD[f.type].name + ' 下肚', FOOD[f.type].dark, 12);
   ring(f.x, f.y, FOOD[f.type].hex, 3, 22, 0.3);
-  G.noise = Math.min(CFG.noiseMax, G.noise + 2.5);
+  recordSurfaceNoise(2.5, WorldManager.playerSurface());
   Senses.noise(f.x,f.y,2.5);
   sfx.eat();
   hud();

@@ -119,15 +119,28 @@ const DeliveryTraffic=(()=>{
     const foods=['rice','cheese','coffee','banana','chili'];
     for(let i=0;i<3;i++){
       dropFood(eb.x+(Math.random()-.5)*110,eb.y+(Math.random()-.5)*110,foods[(eb.id+i)%foods.length]);
-      const boxFx=makeModel('飞出外卖盒_'+eb.brand,(box)=>{
-        box(0xf4f4f0,0,0,0,.28,.16,.22);
-        box(eb.brand==='yellow'?0xffc61a:0x1e96ff,0,.09,0,.3,.04,.24);
+      const boxFx=makeModel('飞出外卖盒_'+eb.brand,(box,cyl,sph,form,coat)=>{
+        const brand=eb.brand==='yellow'?0xffc61a:0x1e96ff;
+        coat('plastic',()=>{
+          form(FORM3.loft('y',[[-.076,.121,.091],[-.067,.129,.099],[.055,.143,.108],
+            [.064,.147,.112],[.073,.147,.112]],12,.33),0xe4dbc7,0,0,0);
+          form(FORM3.bevel(.301,.031,.231,.011),brand,0,.086,0);
+          form(FORM3.bevel(.25,.011,.176,.005),0xfff1cf,0,.102,0);
+          form(FORM3.bevel(.056,.018,.019,.005),0x78533e,.042,.071,.116);
+          for(const side of [-1,1])box(0xbe5938,side*.077,.109,0,.012,.004,.174);
+        });
+        coat('wood',()=>{
+          for(const side of [-1,1])cyl(0xcc9254,0,.118,side*.007,.0055,.221,0,Math.PI*.5);
+        });
       });
       const ang=eb.yaw+(i-1)*.75,sp=2.8+Math.random()*1.6;
-      const sx=eb.x/T,sy=eb.baseY+.85,sz=eb.y/T;
+      const socket=RigidSupport.point(eb.roadPose,0,1.18,-.54);
       addFX(boxFx,1.1,(m,u)=>{
-        m.position.set(sx+Math.sin(ang)*sp*u,Math.max(eb.baseY+.1,sy+Math.sin(u*P)*1.6-u*.75),sz+Math.cos(ang)*sp*u);
+        const x=socket.x+Math.sin(ang)*sp*u,z=socket.z+Math.cos(ang)*sp*u;
+        m.position.set(x,0,z);
         m.rotation.set(u*7,u*5,u*6);
+        MeshKit.rest(m,VehicleRoad.street(x,z));
+        m.position.y=Math.max(m.position.y,socket.y+Math.sin(u*P)*1.6-u*1.18);
       });
     }
     // 派出真实 G.npcs 环卫保洁员赶来清理现场

@@ -1,6 +1,7 @@
 // 站序固定，只缓存候选行程。每次导乘按本局运营、实体站台和出入口状态筛选。
 function railDirections({hubs,lines,hubOf,levelFor,platforms},running){
-  const hubRuined=hub=>!!hub&&(hub._entryRuined||platforms(hub).every(s=>s._ruined));
+  const entrancesClosed=hub=>hub._entryRuined&&(!hub.branches||Object.values(hub.branches).every(e=>e._entryRuined));
+  const hubRuined=hub=>!!hub&&(entrancesClosed(hub)||platforms(hub).every(s=>s._ruined));
   const serves=(hub,id)=>running(id)&&!levelFor(hub,id)._ruined;
   const available=hub=>hub.lines.filter(id=>serves(hub,id)).map(id=>lines.get(id));
   function served(st){

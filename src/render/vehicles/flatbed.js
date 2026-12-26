@@ -51,6 +51,7 @@ const FlatbedModel = (() => {
       bev(paint,wCab*.94,roof-belt-.06,.1,.02,bodyCol,0,(belt+roof)*.5-.02,upBack+.04);
       // 左右 A 柱、B 柱与后角柱
       const pillarH=roof-belt-.05;
+      RoadModels.cockpit(trim,wCab,belt+.066,roof-.14,topBack+.07,topFront);
       const aAngle=Math.atan2(upFront-topFront,pillarH);
       const aLen=Math.hypot(upFront-topFront,pillarH);
       for(const s of [-1,1]){
@@ -59,7 +60,8 @@ const FlatbedModel = (() => {
         bev(paint,.08,pillarH,.14,.02,bodyCol,s*(hw-.055),(belt+roof)*.5-.02,upBack+.08);
         // 车窗玻璃（侧窗 + 门框胶条）
         const winL=upFront-upBack-.24,winZ=(upFront+upBack)*.5-.02;
-        box(glass,.035,pillarH*.84,winL,glassCol,s*(hw-.055),(belt+roof)*.5-.03,winZ);
+        const pane=s<0?.27:.84;
+        box(glass,.035,pillarH*pane,winL,glassCol,s*(hw-.055),belt+.06+pillarH*pane*.5,winZ);
         box(trim,.045,.04,winL+.04,rubber,s*(hw-.048),belt+.045,winZ);
         box(trim,.045,.04,winL+.04,rubber,s*(hw-.048),roof-.11,winZ);
         // 门缝、门把手与反光腰线

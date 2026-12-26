@@ -20,6 +20,7 @@ function prewarmInterior(scene){
 function mountCity(space,scene){
   if(space.view)return true;
   const city=CITY3D;
+  Openings.registerPassages(city);
   const view=space.view=cityStage(scene);
   const addGroup=(name,build)=>view.mount(name,build(scene,city));
 
@@ -41,9 +42,10 @@ function mountCity(space,scene){
   addGroup('bay',CBAY.build);
   const landmarks=city.allBuildings.filter(b=>b.production==='special');
   const shells=city.catalog.generators(landmarks,null,{
-    terminal:TIDE_TERMINAL.build,marina:TIDE_MARINA.build,newBay:NEWBAY.build
+    terminal:TIDE_TERMINAL.build,marina:TIDE_MARINA.build,newBay:NEWBAY.build,wanxinli:WANXINLI.build,
+    musicHall:JINGHU.music,parkingWing:JINGHU.garage,stadium:JINGHU.stadium
   });
-  // 延续机场、岛屿和两座商场的装配顺序，保证同一种子下的陈设和人流不变。
+  // 延续机场、岛屿和商场的装配顺序，保证同一种子下的陈设和人流不变。
   for(const building of landmarks){
     addGroup(building.design,shells.get(building.id));
     if(building.airport){

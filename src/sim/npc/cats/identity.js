@@ -1,3 +1,9 @@
+function catScale(id){
+  if (id === 'fat') return 1.14;
+  if (id === 'kitten') return 0.82;
+  return 1;
+}
+
 function makeCat(id, tx, ty, floor){
   const def = CATS[id];
   const c = {

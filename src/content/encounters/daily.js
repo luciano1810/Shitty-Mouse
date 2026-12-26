@@ -352,7 +352,10 @@ function DailyEncounters(api){
         if(m.actors&&ev.disrupted)m.actors.forEach((a,i)=>{a.position.y=Math.abs(Math.sin(t*14+i))*.26;});
         return true;
       case 'time_dusk_crayfish':
-        if(m.table&&ev.disrupted)m.table.rotation.z+=(1.42-m.table.rotation.z)*Math.min(1,dt*10);
+        if(m.table&&ev.disrupted){
+          m.table.rotation.z+=(1.42-m.table.rotation.z)*Math.min(1,dt*10);
+          MeshKit.rest(m.table);
+        }
         return true;
       case 'time_night_drunk':
         if(m.uncle){
@@ -363,12 +366,14 @@ function DailyEncounters(api){
       case 'time_night_snackcart':
         if(ev.disrupted&&m.cart){
           m.cart.rotation.z+=(.24-m.cart.rotation.z)*Math.min(1,dt*8);
+          MeshKit.rest(m.cart);
         }
         return true;
       case 'street_claw_machine':
         if(m.claw){
           if(!ev.disrupted){m.claw.position.x=Math.sin(t*1.8)*.65;m.claw.position.z=Math.cos(t*1.3)*.65;}
-          else{m.claw.position.y=2.55+Math.sin(t*6)*.22;m.claw.rotation.z=Math.sin(t*10)*.28;}
+          else{m.claw.position.x*=Math.max(0,1-dt*7);m.claw.position.z*=Math.max(0,1-dt*7);
+            m.claw.position.y=2.351+Math.sin(t*6)*.065;m.claw.rotation.z=Math.sin(t*10)*.126;}
         }
         return true;
       case 'street_arch_roll':
@@ -406,7 +411,7 @@ function DailyEncounters(api){
       case 'street_barber_stall':
         if(m.cape&&ev.disrupted){
           m.cape.position.z=Math.min(2.2,m.cape.position.z+dt*3.6);
-          m.cape.position.y=Math.max(.18,1.2-(m.cape.position.z*.42));
+          m.cape.position.y=Math.max(.151,1.2-(m.cape.position.z*.49));
         }
         return true;
       case 'street_carwash_foam':
@@ -419,15 +424,24 @@ function DailyEncounters(api){
         if(m.pile&&ev.disrupted){
           m.pile.children.forEach((c,i)=>{
             c.position.x+=((i%2?1:-1)*(1.1+i*.25)-c.position.x)*Math.min(1,dt*7);
-            c.position.y+=(.18-c.position.y)*Math.min(1,dt*8);
+            const u=Math.min(1,Math.max(0,(t-ev.disruptAt)*1.47));
+            c.position.z=(Math.floor(i/2)-1)*.738*u;
             c.rotation.z+=((i%2?1.2:-1.2)-c.rotation.z)*Math.min(1,dt*7);
+            MeshKit.rest(c);
+            c.position.y+=(.456+i*.326-c.position.y)*(1-u*u)+.65*u*(1-u);
           });
         }
         return true;
       case 'indoor_gym_protein':
         if(ev.disrupted){
           if(m.lifter)m.lifter.rotation.x+=(1.42-m.lifter.rotation.x)*Math.min(1,dt*9);
-          if(m.tub){m.tub.position.y=Math.max(.3,m.tub.position.y+dt*2.4);m.tub.rotation.z+=dt*10;}
+          if(m.tub){
+            const u=Math.min(1,Math.max(0,(t-ev.disruptAt)/.863));
+            m.tub.rotation.z=u*2.5*Math.PI;
+            m.tub.position.x=.85+.31*u;
+            m.tub.position.z=.35+.77*u;
+            MeshKit.rest(m.tub,3.8*u*(1-u));
+          }
         }
         return true;
       case 'indoor_hospital_needle':
@@ -440,8 +454,10 @@ function DailyEncounters(api){
         if(m.cabbages&&ev.disrupted){
           m.cabbages.forEach((c,i)=>{
             c.position.z=Math.min(2.2+(i%3)*.3,c.position.z+dt*(2.6+(i%3)*.5));
-            c.position.y+=(.22-c.position.y)*Math.min(1,dt*10);
             if(c.position.z<2.1)c.rotation.x+=dt*8;
+            const u=Math.min(1,Math.max(0,(t-ev.disruptAt)*1.9));
+            c.position.x=((i%3)-1)*.446+(i%2?1:-1)*.533*u;
+            MeshKit.rest(c,.367*Math.floor(i/3)*(1-u*u));
           });
         }
         return true;

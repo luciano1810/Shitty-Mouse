@@ -11,6 +11,15 @@ const TIDE_FRAME = (() => {
     TerminalView.street(root,indoor);
     SectionView.terminalShell(BuildingDamage.states.get(TIDE_SITE.terminal.id),!indoor);
   }
+  function prepareCover(view){
+    if(!TerminalFrame.inside()||G.inBuilding.level!==1||G.inBuilding.riding)return;
+    const {decks}=AirportSession.state();
+    for(const gate of TIDE_T1.gates){
+      if(TIDE_STRUCTURE.available(gate.id)){
+        VISIBILITY3.insideRoom(TIDE_JET.cabinSight(gate,decks[gate.id]?.k||0),view);
+      }
+    }
+  }
   function start(){
     const [x,z]=spawn();
     CITYGAME.goto(x-.5,z-.5);
@@ -18,7 +27,7 @@ const TIDE_FRAME = (() => {
     C3.yaw=-Math.PI/2-yaw;C3.pitch=.25;C3.snap();
   }
 
-  return {...TerminalFrame, ...TerminalView, transfer, street, start};
+  return {...TerminalFrame, ...TerminalView, transfer, street, prepareCover, start};
 })();
 
 const TerminalTreads=terminalTreads(TIDE_T1,id=>TIDE_STRUCTURE.available(id));

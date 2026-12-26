@@ -9,7 +9,7 @@ const TIDE_KIT=(()=>{
   const mat=new Map(),labels=new Map(),corners=new Map();
   // Keep the original transparent glass and lights separate. A painted
   // fuselage, its dark opaque windows and undercarriage can share one pass.
-  const hardParts=new Set(['metal','gloss','matte','rubber','skin','pane']);
+  const hardParts=new Set(['metal','gloss','matte','rubber','skin','pane','ceramic','plastic']);
   function makeMaterial(kind){
     if(mat.has(kind))return mat.get(kind);
     const twoSided=(kind==='glass'||kind==='tint'||kind==='shadow');
@@ -42,7 +42,9 @@ const TIDE_KIT=(()=>{
     c.textAlign='center';c.textBaseline='middle';
     const type=(text,size,y,col)=>{
       c.font='650 '+Math.floor(size*h)+'px "PingFang SC", sans-serif';
-      c.fillStyle=col;c.fillText(text,w/2,h*y,w*.94);
+      const tw=c.measureText(text).width;
+      if(tw>w*.94)c.font='650 '+Math.floor(size*h*w*.94/tw)+'px "PingFang SC", sans-serif';
+      c.fillStyle=col;c.fillText(text,w/2,h*y);
     };
     type(title,sub?.45:.64,sub?.35:.495,fg);
     if(sub)type(sub,.232,.766,'#d3e7ef');
@@ -53,8 +55,64 @@ const TIDE_KIT=(()=>{
   function frame(x,y,z,yaw=0,pitch=0,roll=0){
     return new M().makeRotationFromEuler(new THREE.Euler(pitch,yaw,roll,'YXZ')).setPosition(x,y,z);
   }
+  // 大型场馆原先一次提交整栋楼的栏杆、园林和楼板。按实际零件的
+  // 空间范围装配，弯曲前已使用世界坐标的构件不能只看变换矩阵的原点。
+  // 每个原件只烘焙一次。切口、拾取与损毁在分区之后绑定。
+  function sections(parts){
+    const draws=[];
+    let indices=0;
+    for(const {g} of parts)indices+=g.index?.count??g.attributes.position.count;
+    if(indices<45000||parts.length<24)return [{list:parts}];
+    const main=[],fine=[],space=new THREE.Box3(),point=new V(),scale=new V();
+    let micro=0;
+    for(const p of parts){
+      const {g,m}=p;
+      if(!g.boundingBox)g.computeBoundingBox();
+      space.copy(g.boundingBox).applyMatrix4(m);
+      p.center=space.getCenter(new V());
+      // 斜放的栏杆用本地横截面估算粗细，不能把两端的水平间距算成直径。
+      g.boundingBox.getSize(point).multiply(scale.setFromMatrixScale(m));
+      const {x,y,z}=point,max=Math.max(x,y,z);
+      const breadth=Math.max(Math.min(x,y),Math.min(Math.max(x,y),z));
+      if(max<.285||breadth<.115&&max<6.6){
+        p.breadth=breadth;
+        fine.push(p);
+        micro+=g.index?.count??g.attributes.position.count;
+      }else main.push(p);
+    }
+    function split(list,size,slender){
+      if(!list.length)return;
+      if(size>64500&&list.length>24){
+        space.makeEmpty();
+        for(const p of list)space.expandByPoint(p.center);
+        space.getSize(point);
+        point.y*=2.4;
+        const axis=point.x>=point.z?(point.x>=point.y?'x':'y'):(point.z>=point.y?'z':'y');
+        if(point[axis]>8){
+          const edge=(space.min[axis]+space.max[axis])*.5;
+          const left=[],right=[];
+          let first=0;
+          for(const p of list){
+            if(p.center[axis]<edge){
+              left.push(p);first+=p.g.index?.count??p.g.attributes.position.count;
+            }else right.push(p);
+          }
+          if(first>=6400&&size-first>=6400){
+            split(left,first,slender);split(right,size-first,slender);
+            return;
+          }
+        }
+      }
+      draws.push({list,slender});
+    }
+    if(micro>=9100&&indices-micro>=5400){
+      split(main,indices-micro,false);split(fine,micro,true);
+    }else split(parts,indices,micro===indices);
+    return draws;
+  }
   class Kit{
-    constructor(parent,cell=28){
+    constructor(parent,cell=28,structure=false){
+      this.structure=structure;
       this.root=parent;this.cell=cell;this.matrix=new M();this.groups=new Map();this.owner=null;
     }
     at(x,y,z,yaw,fn,pitch=0,roll=0){
@@ -78,6 +136,12 @@ const TIDE_KIT=(()=>{
     box(x,y,z,w,h,d,c,kind,yaw=0,pitch=0,roll=0){
       if(w<=0||h<=0||d<=0)return;
       this.piece(unit,frame(x,y,z,yaw,pitch,roll).scale(new V(w,h,d)),c,kind);
+    }
+    section(profile,axis,x,y,z,w,h,d,c,kind='metal',yaw=0,pitch=0,roll=0){
+      this.piece(FORM3.section(profile,axis),frame(x,y,z,yaw,pitch,roll).scale(new V(w,h,d)),c,kind);
+    }
+    pad(x,y,z,w,h,d,c,pitch=0){
+      this.piece(FORM3.cushion(w,h,d),frame(x,y,z,0,pitch),c,'cloth');
     }
     glass(x,y,z,w,h,c,yaw=0){
       this.piece(square,frame(x,y,z,yaw).scale(new V(w,h,1)),c,'glass');
@@ -117,7 +181,7 @@ const TIDE_KIT=(()=>{
       this.piece(g,new M(),c,kind);
     }
     sign(x,y,z,w,h,title,sub='',yaw=PI,bg='#102f3d',fg='#f9e3a4',accent='#f3b74a',pitch=0){
-      const m=signMaterial(title,sub,bg,fg,Math.round(w/h*10)/10,accent);
+      const m=signMaterial(title,sub,bg,fg,Math.round(w/h*1000)/1000,accent);
       const label=new THREE.Mesh(square,m);
       label.matrixAutoUpdate=false;
       label.matrix.copy(this.matrix).multiply(frame(x,y,z,yaw,pitch)).scale(new V(w,h,1));
@@ -136,18 +200,34 @@ const TIDE_KIT=(()=>{
       return label;
     }
     finish(walk=null,low=.005,high=.21){
-      for(const {kind,list} of this.groups.values()){
-        if(!list.length)continue;
-        const geometry=RIG.bake(list),mesh=new THREE.Mesh(geometry,makeMaterial(kind));
-        if(walk&&kind!=='shadow'&&kind!=='glass'&&kind!=='tint')walk.addTreads(geometry,low,high);
-        mesh.castShadow=!['glass','tint','emit','shadow'].includes(kind);
-        mesh.receiveShadow=true;mesh.name='T1 / '+kind;
-        mesh._kitBaked=true;mesh.matrixAutoUpdate=false;mesh.updateMatrix();
-        MeshKit.bindOwners(list,geometry);
-        this.root.add(mesh);
+      for(const group of this.groups.values()){
+        const {kind}=group;
+        const batches=this.structure&&!['glass','tint','shadow','emit'].includes(kind)?
+          sections(group.list):[group];
+        for(const {list,slender} of batches)this.mount(list,kind,slender,walk,low,high);
       }
       this.groups.clear();
       return this.root;
+    }
+    mount(list,kind,slender,walk,low,high){
+      if(!list.length)return;
+      const geometry=RIG.bake(list),mesh=new THREE.Mesh(geometry,makeMaterial(kind));
+      if(walk&&kind!=='shadow'&&kind!=='glass'&&kind!=='tint')walk.addTreads(geometry,low,high);
+      mesh.castShadow=!['glass','tint','emit','shadow'].includes(kind);
+      mesh.receiveShadow=true;mesh.name='T1 / '+kind;
+      mesh._kitBaked=true;mesh.matrixAutoUpdate=false;mesh.updateMatrix();
+      MeshKit.bindOwners(list,geometry);
+      if(this.structure&&mesh.castShadow)ProfileLevels.attach(geometry,list);
+      if(kind==='glass'||kind==='tint')for(const part of list){
+        const owner=part.owner;
+        if(owner?.family==='curtain'||owner?.pane)BuildingCuts.bindPane(owner,mesh,part.m);
+      }
+      if(slender){
+        let width=0;
+        for(const p of list)width+=p.breadth*(p.g.index?.count??p.g.attributes.position.count);
+        mesh._fineHardware=Math.max(.026,Math.min(.115,width/geometry.index.count));
+      }
+      this.root.add(mesh);
     }
   }
   return {Kit,branch,frame,PI};

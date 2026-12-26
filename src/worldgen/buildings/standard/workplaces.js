@@ -1,8 +1,8 @@
 // 前台和办公区域。按房间朝向布置工位及专用设备。
 const WorkLayout = (() => {
   'use strict';
-  const {mulberry32}=CityMath;
-  const {furnishing,bayRect}=RoomFurnishing;
+  const {mulberry32,clamp}=CityMath;
+  const {furnishing,bayRect,furnishFeatureRoom}=RoomFurnishing;
   // 前台设在入门通道侧面，留出工作人员、访客和服务铃的操作位。
   function fitLobby(p,area,rng){
     const room=furnishing(p,area,rng),door=p.exit||p.entrance;
@@ -10,7 +10,9 @@ const WorkLayout = (() => {
     const hotel=p.kind==='hotel'||p.use==='hotel';
     const clinic=p.kind==='hospital'||p.use==='clinic'||p.use==='health';
     const school=p.kind==='school',residential=p.kind==='apartment';
+    const museum=p.use==='museum',library=p.use==='library',cinema=p.use==='cinema';
     const side=door.side==='W'?0:door.side==='E'?1:Number((p.elevator||p.stairs)?.gx>=p.w/2);
+    for(const r of p._featureRooms||[])if(r.feature&&r.lobbyRoom)furnishFeatureRoom(p,r,rng);
     const positions=[];
     const wide=area.w>=15?3:2;
     for(let y=area.y+1;y<area.y+area.h-1;y++)for(let x=area.x;x+wide<area.x+area.w;x++){
@@ -39,46 +41,110 @@ const WorkLayout = (() => {
       if(!desk)return false;
     }
     const counterSide=desk.x-p.x0+desk.w/2<p.w/2?0:1;
-    const front=desk.y-p.y0<p.h/2?0:1;
-    const large=area.w*area.h>=240;
+    (p.finishes ||= []).push({x:Math.max(area.x,desk.x-p.x0-1),y:Math.max(area.y,desk.y-p.y0-1),
+      w:desk.w+2,h:3,finish:','});
     if(hotel){
       // 寄存柜靠近前台；接待、行李与客人休息区各自成组。
-      const u=(desk.x-p.x0-area.x)/Math.max(1,area.w-wide);
-      const v=(desk.y-p.y0-area.y)/Math.max(1,area.h-1);
+      const u=clamp((desk.x-p.x0-area.x)/Math.max(1,area.w-wide),0,1);
+      const v=clamp((desk.y-p.y0-area.y)/Math.max(1,area.h-1),0,1);
       room.near(u,v,[{kind:'counter',x:0,y:0,w:2,h:1,access:[0,1]},
         {kind:'luggage',x:2,y:0,w:1,h:1},{kind:'luggage',x:3,y:0,w:1,h:1}],true,3);
-    }else if(p.use==='museum'){
-      room.put(({美术展厅:'easel',音乐展厅:'tv',海图展厅:'bookshelf',自然展厅:'fossilStand'})[p.kit]||'displayCase',counterSide,1-front,p.kit==='美术展厅'?1:2);
-      room.put('sideboard',1-counterSide,1-front,3);
-    }else if(p.use==='school'){
-      room.put('whiteboard',.5,0,3);room.put('bookshelf',counterSide,1,3);
-      room.desk(1-counterSide,.4);
-    }else if(p.kit==='挂号大厅'){
-      room.put('counter',counterSide,1-front,3);
-      room.put('cabinet',counterSide,1-front,2);room.put('files',.5,0,2);
-    }else if(p.use==='cinema'){
-      room.put('counter',counterSide,1-front,3,1,[0,1]);
-      room.put('shelf',counterSide,1-front,2);
-    }else if(school||residential||clinic){
-      room.near(counterSide,front,[{kind:'locker',x:0,y:0,w:2,h:1,access:[0,1]},
-        {kind:residential?'cabinet':'locker',x:2,y:0,w:2,h:1,access:[0,1]}],true,2);
     }
-    room.waiting(1-counterSide,front,large);
-    if(school||clinic){
-      for(const u of [0,1])room.waiting(u,1-front,true);
-      if(clinic && large)room.waiting(.5,1-front,true);
-    }else{
-      for(const u of large?[0,1]:[1-counterSide]){
-        if(!large || !room.seating(u,1-front,true))room.seating(u,1-front);
+    // 按核心走廊将大堂拆为南北两厅，各厅均分开间对称布景，避免中轴大面积空白。
+    const c=p._corridor;
+    const northZone=c.y0-area.y>=4?{x:area.x,y:area.y,w:area.w,h:c.y0-area.y,isSouth:false}:null;
+    const southZone=area.y+area.h-(c.walkY2+1)>=4?
+      {x:area.x,y:c.walkY2+1,w:area.w,h:area.y+area.h-(c.walkY2+1),isSouth:true}:null;
+    const halls=[northZone,southZone].filter(Boolean);
+    if(!halls.length)halls.push({...area,isSouth:false});
+    for(const hZone of halls){
+      const flip=hZone.isSouth,wallV=flip?1:0,acc=flip?[0,-1]:[0,1];
+      const hz=furnishing(p,hZone,rng);
+      const cols=Math.min(3,Math.max(2,Math.floor(hZone.w/6)));
+      const hasDesk=desk.y-p.y0>=hZone.y&&desk.y-p.y0<hZone.y+hZone.h;
+      if(clinic){
+        if(hasDesk){
+          hz.put('counter',counterSide,wallV,3,1,acc,flip);
+          hz.wallDevice('waterDispenser',1-counterSide,wallV,flip);
+        }else{
+          hz.wallConsole(.5,wallV,'files',2,flip);
+          hz.wallDevice('vendingIndoor',0,wallV,flip);
+        }
+        for(let i=0;i<cols;i++){
+          const bay=furnishing(p,bayRect(hZone,i,0,cols,1),rng);
+          if(hZone.h>=8){
+            bay.framedWaiting(.5,.18,true,false);
+            bay.framedWaiting(.5,.52,true,false);
+            bay.framedWaiting(.5,.86,true,true);
+          }else if(hZone.h>=6){
+            bay.framedWaiting(.5,.25,true,false);
+            bay.framedWaiting(.5,.78,true,true);
+          }else bay.framedWaiting(.5,.5,true,flip);
+        }
+      }else if(school){
+        if(hasDesk){
+          hz.put('whiteboard',.5,wallV,3,1,acc,flip);
+          hz.wallDevice('waterDispenser',1-counterSide,wallV,flip);
+        }else hz.wallDevice('vendingIndoor',0,wallV,flip);
+        for(let i=0;i<cols;i++){
+          const bay=furnishing(p,bayRect(hZone,i,0,cols,1),rng);
+          if(p.use==='gym'){
+            if(i===Math.floor(cols/2))bay.exhibitIsland(.5,.5,'displayCase',flip)||bay.framedWaiting(.5,.5,true,flip);
+            else{
+              bay.framedWaiting(.5,.25,true,false);
+              if(hZone.h>=7)bay.framedWaiting(.5,.78,true,true);
+              else bay.wallConsole(.5,wallV,'locker',2,flip);
+            }
+          }else if(i===0)bay.readingNook(.5,.5,flip)||bay.framedWaiting(.5,.5,true,flip);
+          else if(i===cols-1)bay.exhibitIsland(.5,.5,'displayCase',flip)||bay.table(.5,.5,true);
+          else{bay.table(.5,.5,true);bay.wallConsole(.5,wallV,'bookshelf',2,flip);}
+        }
+      }else if(hotel){
+        if(!hasDesk)hz.wallDevice('coffeeCounter',1,wallV,flip,'tea');
+        hz.wallConsole(.5,wallV,'sideboard',2,flip);
+        for(let i=0;i<cols;i++){
+          const bay=furnishing(p,bayRect(hZone,i,0,cols,1),rng);
+          if(cols===3&&i===1)bay.twinLounge(.5,.5)||bay.loungeIsland(.5,.5,hZone.h>=6)||bay.exhibitIsland(.5,.5,'displayCase',flip);
+          else if(!hasDesk&&i===cols-1){bay.table(.5,.35,true);bay.table(.5,.8,true)||bay.loungeIsland(.5,.5,false);}
+          else bay.loungeIsland(.5,.5,hZone.h>=6)||bay.framedWaiting(.5,.5,true,flip);
+        }
+      }else if(residential){
+        if(hasDesk)hz.wallDevice('powerBank',counterSide,wallV,flip);
+        else hz.wallDevice('vendingIndoor',0,wallV,flip);
+        for(let i=0;i<cols;i++){
+          const bay=furnishing(p,bayRect(hZone,i,0,cols,1),rng);
+          if(i===0)bay.readingNook(.5,.5,flip)||bay.framedWaiting(.5,.5,true,flip);
+          else if(i===cols-1){
+            bay.wallConsole(.5,wallV,'locker',2,flip);
+            bay.put('bike',.5,.55,2,1)||bay.framedWaiting(.5,.5,false,flip);
+          }else bay.loungeIsland(.5,.5,hZone.h>=6)||bay.framedWaiting(.5,.5,true,flip);
+        }
+      }else if(museum||library||cinema){
+        const exhibit=({美术展厅:'easel',音乐展厅:'tv',海图展厅:'bookshelf',自然展厅:'fossilStand'})[p.kit]||'displayCase';
+        if(cinema&&hasDesk)hz.put('counter',counterSide,wallV,3,1,acc,flip);
+        if(!hasDesk)hz.wallDevice('vendingIndoor',0,wallV,flip);
+        for(let i=0;i<cols;i++){
+          const bay=furnishing(p,bayRect(hZone,i,0,cols,1),rng);
+          if(museum&&exhibit!=='easel'&&exhibit!=='tv')bay.exhibitIsland(.5,.5,exhibit,flip);
+          else if(library)bay.readingNook(.5,.5,flip);
+          else bay.loungeIsland(.5,.5,hZone.h>=6)||bay.framedWaiting(.5,.5,true,flip);
+        }
+      }else{
+        if(!hasDesk&&!p.work)hz.wallDevice('coffeeCounter',1,wallV,flip,'tea');
+        if(hasDesk)hz.wallDevice('newsRack',1-counterSide,wallV,flip);
+        hz.wallConsole(.5,wallV,'bookshelf',2,flip);
+        for(let i=0;i<cols;i++){
+          const bay=furnishing(p,bayRect(hZone,i,0,cols,1),rng);
+          if(cols===3&&i===1){
+            if(hZone.isSouth&&p.work)bay.conference(.5,.5,false)||bay.twinLounge(.5,.5);
+            else bay.twinLounge(.5,.5)||bay.exhibitIsland(.5,.5,'displayCase',flip)||bay.loungeIsland(.5,.5,false);
+          }else bay.loungeIsland(.5,.5,hZone.h>=6)||bay.readingNook(.5,.5,flip)||bay.framedWaiting(.5,.5,true,flip);
+        }
       }
-      if(large){
-        const liftSide=(p.elevator||p.stairs)?.gx<p.w/2?0:1;
-        room.waiting(liftSide,.5);
-        if(p.work){
-          room.conference(.5,1-front,false);
-          room.deskPair(1-liftSide,.5);
-        }else if(hotel)room.seating(.5,1-front,true);
-        room.seating(1-counterSide,front ? .75 : .25);
+      if(hZone.h>=5){
+        const wallKind=clinic?'cabinet':(school||library)?'bookshelf':'sideboard';
+        hz.sideRun(0,.5,wallKind,2);
+        hz.sideRun(1,.5,wallKind,2);
       }
     }
     return true;

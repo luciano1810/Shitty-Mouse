@@ -9,33 +9,47 @@ function worksLoading(materials,fixtures){
     var len = 1.9, wid = 1.02;
     var du = dir === 'u' ? len : wid, dv = dir === 'u' ? wid : len;
     var y = 0.16;
-    s.box(u, v, du, dv, y, 0.55, col);
+    s.box(u,v,du,dv,y,.55,col).workPaint=shadeC(col,1);
     /* 配重 + 座椅 + 护顶架 */
     var back = dir === 'u' ? -0.55 : 0;
     s.box(u + (dir === 'u' ? back : 0), v + (dir === 'v' ? back : 0), dir === 'u' ? 0.45 : wid, dir === 'u' ? wid : 0.45, y + 0.1, 0.68, shadeC(col, 0.72));
-    s.box(u, v, 0.5, 0.5, y + 0.62, 0.3, C.dark);
+    const trim={family:'metal',trim:true};
+    s.box(u,v,.374,.368,y+.55,.072,C.steel,trim);
+    s.box(u,v,.5,.5,y+.62,.125,C.dark);
+    s.box(u+(dir==='u'?-.215:0),v+(dir==='v'?-.215:0),dir==='u'?.098:.5,dir==='v'?.098:.5,y+.732,.379,'#313c3e',trim);
+    const wheel=axisOpt(s,dir);
+    s.cylC(u+(dir==='u'?.381:0),v+(dir==='v'?.381:0),.146,y+.929,.051,C.dark,{...wheel,seg:12});
+    s.box(u+(dir==='u'?.435:0),v+(dir==='v'?.435:0),.084,.083,y+.533,.413,C.steel,trim);
     /* 四柱顶棚 */
     for (var a = -1; a <= 1; a += 2) for (var b = -1; b <= 1; b += 2) {
       var pu = u + (dir === 'u' ? a * 0.45 : b * wid * 0.42);
       var pv = v + (dir === 'u' ? b * wid * 0.42 : a * 0.45);
       s.box(pu, pv, 0.055, 0.055, y + 0.6, 1.35, C.steel, { family: 'metal' });
     }
-    s.box(u, v, du * 0.86, dv * 0.86, y + 1.92, 0.08, C.steel, { family: 'metal' });
+    s.box(u,v,du*.86,dv*.86,y+1.92,.102,C.steel,{family:'metal'});
     /* 门架 + 货叉（前方 = +u 或 +v） */
     var fu = u + (dir === 'u' ? len / 2 - 0.16 : 0), fv = v + (dir === 'v' ? len / 2 - 0.16 : 0);
-    s.box(fu, fv, dir === 'u' ? 0.16 : wid * 0.8, dir === 'u' ? wid * 0.8 : 0.16, y, 2.35, C.dark, { family: 'metal' });
+    for(const side of [-1,1]){
+      const a=fu+(dir==='u'?0:side*.332),b=fv+(dir==='v'?0:side*.332);
+      s.box(a,b,.16,.148,y,2.35,C.dark,{family:'metal'});
+      s.cyl(a+(dir==='u'?.104:0),b+(dir==='v'?.104:0),.035,y+.08,2.23,C.steelXL,trim);
+      s.box(a+(dir==='u'?.152:0),b+(dir==='v'?.152:0),.102,.108,y+.02,.937,C.steelL,trim);
+    }
+    for(const h of [.06,2.189])s.box(fu,fv,dir==='u'?.15:.772,dir==='v'?.15:.772,y+h,.137,C.steel,trim);
     s.box(fu, fv, dir === 'u' ? 0.1 : wid * 0.74, dir === 'u' ? wid * 0.74 : 0.1, y + 0.9, 0.12, C.steelXL, { family: 'metal' });
     for (var f = -1; f <= 1; f += 2) {
       var ku = u + (dir === 'u' ? len / 2 + 0.42 : f * 0.28);
       var kv = v + (dir === 'v' ? len / 2 + 0.42 : f * 0.28);
-      s.box(ku, kv, dir === 'u' ? 0.78 : 0.11, dir === 'u' ? 0.11 : 0.78, y + 0.02, 0.08, C.steelXL, { family: 'metal' });
+      s.box(ku,kv,dir==='u'?.924:.11,dir==='u'?.11:.924,y+.02,.08,C.steelXL,{family:'metal'});
     }
     /* 轮 */
-    var wopt = axisOpt(s, dir === 'v' ? 'u' : 'v'); wopt.seg = 7;
+    var wopt = axisOpt(s, dir === 'v' ? 'u' : 'v'); wopt.seg = 12;
     for (var q = -1; q <= 1; q += 2) for (var t = -1; t <= 1; t += 2) {
       var wu = u + (dir === 'u' ? q * 0.55 : t * (wid / 2 - 0.03));
       var wv = v + (dir === 'u' ? t * (wid / 2 - 0.03) : q * 0.55);
-      s.cylC(wu, wv, 0.25, 0.27, 0.2, '#14181d', wopt);
+      s.cylC(wu,wv,.25,.27,.2,'#14181d',wopt);
+      s.cylC(wu,wv,.142,.27,.226,C.steelXL,wopt);
+      s.cylC(wu,wv,.083,.27,.254,C.dark,wopt);
     }
     /* 警示灯 */
     var gu = u + (dir === 'u' ? 0.1 : 0), gv = v + (dir === 'v' ? 0.1 : 0);
@@ -49,8 +63,23 @@ function worksLoading(materials,fixtures){
     var vBack = S - 0.25, vp = vBack - pd / 2, vf = vBack - pd;
     /* 月台 */
     s.platform(L/2,vp,L-.5,pd,.92,C.concrete);
-    /* 月台前沿警示条 */
-    hazardBand(s, 0.4, vf - 0.01, L - 0.4, vf + 0.11, 0.78, 0.14, true);
+    const trim={family:'metal',trim:true};
+    const pads=s.pad.tops||[];
+    const supports=new Map();
+    function restOn(pad,part){
+      if(!pad)return;
+      if(!supports.has(pad)){
+        const mounted=[];
+        supports.set(pad,mounted);
+        pad.beforeBreak=()=>{for(const child of mounted)CITYPARTS.remove(child);};
+      }
+      supports.get(pad).push(part);
+    }
+    // 贴合实际裁切后的装卸平台；断开一段月台时只拆除落在该段上的岗门。
+    for(const pad of pads)if(Math.abs(pad.v0-vf)<.01){
+      const a=Math.max(pad.u0,.4),b=Math.min(pad.u1,L-.4);
+      if(b>a)CITYPARTS.frame(pad.owner,()=>hazardBand(s,a,vf-.045,b,vf+.024,.778,.14,true));
+    }
     /* 前方路缘（中间留车道口） */
     var eg = Math.min(4.4, Math.max(2.2, L * 0.35));
     s.curb(0.12, 0.12, L / 2 - eg / 2 - 0.1, 0.12);
@@ -58,7 +87,6 @@ function worksLoading(materials,fixtures){
     s.curb(0.12, 0.12, 0.12, S - 0.2);
     s.curb(L - 0.12, 0.12, L - 0.12, S - 0.2);
     /* 装卸门 */
-    var big = L >= 6.5;
     var doorN = L >= 16 ? 4 : L >= 11 ? 3 : L >= 6.5 ? 2 : 1;
     var span = L - 1.8;
     var pitch = span / doorN;
@@ -67,21 +95,28 @@ function worksLoading(materials,fixtures){
     if (doorH > 3.5) doorH = 3.5;
     for (var d = 0; d < doorN; d++) {
       var du = 0.9 + (d + 0.5) * pitch;
-      /* 门洞与卷帘 */
-      s.box(du, vBack - 0.02, doorW + 0.28, 0.16, 0.9, doorH + 0.24, C.steel, { family: 'metal' });
-      s.box(du, vBack + 0.04, doorW, 0.1, 0.93, doorH, '#22343b');
-      for (var sl = 0; sl < 7; sl++) {
-        s.box(du, vBack + 0.09, doorW - 0.08, 0.04, 1.02 + sl * (doorH - 0.22) / 7, 0.07, '#40606a');
+      const pad=pads.find(p=>du>=p.u0&&du<p.u1&&p.v1>vBack-.15);
+      if(!pad)continue;
+      const jamb=s.box(du,vBack-.02,doorW+.28,.16,.9,doorH+.24,C.steel,{family:'metal'});
+      CITYPARTS.frame(jamb,()=>{
+        s.box(du,vBack-.109,doorW,.029,.93,doorH,'#22343b',trim);
+        const rows=Math.ceil(doorH/.214),pitch=doorH/rows;
+        for(let sl=0;sl<rows;sl++)s.box(du,vBack-.132,doorW-.083,.039,.93+sl*pitch,pitch-.018,
+          sl%3?'#44707d':'#4d7881',trim);
+        for(const k of [-1,1]){
+          s.box(du+k*doorW*.5,vBack-.158,.081,.118,.92,doorH+.061,C.steelXL,trim);
+          s.box(du+k*doorW*.217,vBack-.172,.294,.043,1.215,.053,C.dark,trim);
+        }
+        s.box(du,vBack-.168,doorW-.053,.064,.94,.121,C.steel,trim);
+      });
+      restOn(pad.owner,jamb);
+      for(const sd of [-1,1]){
+        const x=du+sd*(doorW*.5+.34),post=s.box(x,vf-.26,.2,.2,.04,1.15,C.yellow);
+        CITYPARTS.frame(post,()=>{
+          for(const h of [.42,.82])s.box(x,vf-.26,.222,.222,h,.16,'#191c20',trim);
+          s.box(x,vf-.26,.31,.31,.038,.091,C.steel,trim);
+        });
       }
-      /* 门口黄黑柱 */
-      for (var sd = -1; sd <= 1; sd += 2) {
-        s.box(du + sd * (doorW / 2 + 0.34), vf - 0.26, 0.2, 0.2, 0.04, 1.15, C.yellow);
-        s.box(du + sd * (doorW / 2 + 0.34), vf - 0.26, 0.22, 0.22, 0.42, 0.16, '#191c20');
-        s.box(du + sd * (doorW / 2 + 0.34), vf - 0.26, 0.22, 0.22, 0.82, 0.16, '#191c20');
-      }
-      /* 门头灯 + 光池 */
-      s.box(du, vf + 0.1, Math.min(1.5, doorW * 0.7), 0.16, 3.72, 0.12, C.coolW, { family: 'glow', flatColor: true });
-      s.pool(du, vf - 1.15, 2.8, '#bfe0ff', 'cool');
       /* 门前禁止停车黄线 */
       for (var hh = 0; hh < 4; hh++) {
         s.flat(du - doorW / 2 + (hh + 0.5) * doorW / 4, vf - 0.85, doorW / 4 - 0.14, 0.36, 0.074, C.yellow);
@@ -93,42 +128,50 @@ function worksLoading(materials,fixtures){
     var cDepth = Math.max(0.7, cBack - cFront);
     var cv = (cFront + cBack) / 2;
     var canW = L - 0.4;
-    s.box(L / 2, cv, canW, cDepth, 4.18, 0.16, '#2c4a54');
-    s.box(L / 2, cv, canW + 0.04, cDepth + 0.04, 4.1, 0.08, C.dark, { family: 'metal' });
-    /* 雨棚前沿檐口 */
-    s.box(L / 2, cFront + 0.06, canW, 0.14, 4.06, 0.38, '#3d6672');
-    if (canW > 4.5) {
-      s.sign(L / 2, cFront - 0.02, 4.34, Math.min(3.2, canW * 0.45), 0.62, '-v', SIGN.loading);
-    }
-    /* 雨棚柱 */
-    if (S >= 3.2 && canW > 4) {
-      var pn = Math.max(2, Math.round(L / 6));
-      for (var pi = 0; pi <= pn; pi++) {
-        var pu = 0.45 + (L - 0.9) * pi / pn;
-        s.box(pu, cFront + 0.14, 0.14, 0.14, 0.04, 4.1, C.steel, { family: 'metal' });
+    const roof=s.box(L/2,cv,canW,cDepth,4.18,.16,'#2c4a54');
+    CITYPARTS.frame(roof,()=>{
+      s.box(L/2,cv,canW+.04,cDepth+.04,4.1,.08,C.dark,trim);
+      s.box(L/2,cFront+.06,canW,.14,4.06,.38,'#3d6672',trim);
+      if(canW>2.7){
+        const w=Math.min(2.06,canW*.54);
+        s.box(L/2,cFront-.023,w+.086,.096,4.348-w*.25-.038,w*.5+.076,C.dark,trim);
+        s.sign(L/2,cFront-.078,4.348,w,w*.5,'-v',SIGN.loading);
+      }
+      for(let i=0;i<doorN;i++){
+        const x=.9+(i+.5)*pitch,w=Math.min(1.52,doorW*.72);
+        s.box(x,vf+.1,w+.08,.21,3.917,.183,C.steel,trim);
+        s.box(x,vf+.1,w,.156,3.872,.056,C.coolW,{family:'glow',flatColor:true});
+        s.pool(x,vf-.72,2.62,'#bfe0ff','cool');
+      }
+    });
+    const cols=[];
+    if(canW>.9){
+      const pn=Math.max(canW>4?2:1,Math.round(L/6));
+      for(let i=0;i<=pn;i++){
+        const x=.45+(L-.9)*i/pn;
+        const post=s.box(x,cFront+.14,.14,.14,.04,4.1,C.steel,{family:'metal'});
+        cols.push({post,x});
+        post.beforeBreak=()=>{
+          if(cols.every(c=>c.post===post||c.post.broken))CITYPARTS.remove(roof);
+        };
       }
     }
-    /* 雨棚下灯带 */
-    var stripN = big ? Math.min(doorN, 3) : 1;
-    for (var si = 0; si < stripN; si++) {
-      var su = 0.9 + (si + 0.5) * span / stripN;
-      s.box(su, cv - 0.2, Math.min(2.4, doorW * 1.1), 0.16, 4.02, 0.08, C.coolW, { family: 'glow', flatColor: true });
-      s.pool(su, cv - 0.5, 2.6, '#a9d9ff', 'cool');
-    }
-    /* 货盘 */
-    var palN = L >= 10 ? 4 : L >= 5 ? 2 : 1;
-    for (var p = 0; p < palN; p++) {
-      var pu2 = 0.85 + (p + 0.5) * (L - 1.7) / palN;
-      var pv2 = Math.max(0.95, Math.min(vf - 1.4, S * 0.36 + (p % 2) * 0.35));
-      if (s.free(pu2, pv2, 1.35, 1.15, 0.08)) pallet(s, pu2, pv2, r() > 0.5 ? 'u' : 'v', r, { wrap: p % 3 === 0 });
-    }
-    /* 叉车剪影 */
-    if (L >= 5.2 && S >= 3.3) {
-      var fu = L * 0.63, fv2 = Math.max(1.25, vf - 1.05);
-      if (s.free(fu, fv2, 3.0, 1.5, 0.05)) {
-        forklift(s, fu - 0.5, fv2, 'u', C.yellow);
-        s.pool(fu, fv2, 1.9, '#ffcf80', 'warm');
+    // 先保留车架和货叉的完整净空。装货点不得与整面立柱或防撞柱同占一格。
+    const free=(u,v,w,d)=>s.free(u,v,w,d,.06)&&v+d*.5<=vf-.37&&
+      !cols.some(c=>Math.abs(c.x-u)<w*.5+.081&&Math.abs(cFront+.14-v)<d*.5+.081);
+    let lift;
+    if(L>=5.2&&S>=3.3){
+      const fz=Math.max(.99,vf-1.24);
+      for(const x of [L*.63,L*.4,L*.72,L*.3])if(free(x,fz,2.98,1.35)){
+        forklift(s,x-.421,fz,'u',C.yellow);
+        lift={x,z:fz};break;
       }
+    }
+    const available=(x,z)=>free(x,z,1.35,1.15)&&(!lift||Math.abs(x-lift.x)>2.21||Math.abs(z-lift.z)>1.29);
+    const n=L>=10?4:L>=5?2:1;
+    for(let i=0;i<n;i++){
+      const x=.85+(i+.5)*(L-1.7)/n,z=Math.max(.95,Math.min(vf-1.4,S*.36+(i%2)*.35));
+      if(available(x,z))pallet(s,x,z,r()>.5?'u':'v',r,{wrap:i%3===0});
     }
     /* 地面通道线 + 入口箭头 */
     s.flat(L * 0.5, Math.max(0.55, S * 0.14), Math.min(L * 0.8, 8), 0.11, 0.075, C.white);
@@ -137,13 +180,11 @@ function worksLoading(materials,fixtures){
     if (L >= 6) {
       lamp(s, Math.min(L - 0.7, 1.2), Math.max(0.7, vf - 0.7), 4.8, { pool: 3.0 });
       if (L >= 9) signPost(s, L - 0.75, Math.min(1.2, S / 2), 2.9, SIGN.loading, '-v', Math.min(1.9, S - 0.5));
-    } else if (L >= 3.2) {
-      s.sign(L / 2, cFront - 0.06, Math.min(3.9, 1.2 + doorH), Math.min(2.2, L * 0.55), 0.56, '-v', SIGN.loading);
     }
     /* 小件：托盘空堆 + 锥桶 */
     if (L >= 5 && S >= 4) {
       var cu = L - 1.1, cv2 = Math.max(1.0, vf - 1.2);
-      if (s.free(cu, cv2, 1.4, 1.2, 0.05)) pallet(s, cu, cv2, 'u', r, { empty: true });
+      if (available(cu,cv2)) pallet(s, cu, cv2, 'u', r, { empty: true });
       s.cone(Math.max(0.8, L * 0.2), 0.9, 0.2, 0.03, 0.52, C.orange, { seg: 7 });
     }
   }
@@ -158,8 +199,12 @@ function worksLoading(materials,fixtures){
       s.box(u + a * (w / 2 - 0.12), v + b * (d / 2 - 0.1), 0.1, 0.1, 0.22, h, C.steel, { family: 'metal' });
     }
     s.box(u, v, w + 0.35, d + 0.3, h + 0.02, 0.16, C.blue);
-    s.box(u, v, w + 0.48, d + 0.42, h - 0.08, 0.12, '#254b60');
-    s.box(u, v, w * 0.8, 0.16, h - 0.2, 0.08, C.coolW, { family: 'glow', flatColor: true });
+    const frame=s.box(u,v,w+.48,d+.42,h-.08,.12,'#254b60');
+    const trim={family:'metal',trim:true};
+    CITYPARTS.frame(frame,()=>{
+      s.box(u,v,w*.8+.07,.196,h-.142,.067,C.steel,trim);
+      s.box(u,v,w*.8,.16,h-.2,.08,C.coolW,{family:'glow',flatColor:true});
+    });
     s.pool(u, v - 0.3, 2.9, '#a9d9ff', 'cool');
     /* 玻璃背板 + 侧板 */
     s.box(u, v - d / 2 + 0.14, w - 0.3, 0.05, 0.45, h - 0.65, C.glass, { family: 'glass' });
@@ -168,14 +213,36 @@ function worksLoading(materials,fixtures){
     }
     /* 广告灯箱 */
     var adU = u + (r() > 0.5 ? w * 0.28 : -w * 0.28);
-    s.box(adU, v + d / 2 - 0.22, 1.15, 0.1, 0.55, 1.55, C.dark, { family: 'metal' });
-    s.sign(adU, v + d / 2 - 0.16, 1.45, 1.05, 1.2, '+v', tileAd == null ? SIGN.adCity : tileAd);
+    // 灯箱立脚和线路牌都落在 28 cm 高的站台上。附属件只占母件的绘制段。
+    const front=v+d/2-.22;
+    const ad=s.box(adU,front,1.15,.1,.55,1.55,C.dark,{family:'metal'});
+    CITYPARTS.frame(ad,()=>{
+      for(const k of [-1,1]){
+        s.box(adU+k*.386,front,.082,.076,.275,.29,C.steel,trim);
+        s.box(adU+k*.386,front,.152,.152,.279,.028,C.dark,trim);
+        s.box(adU+k*.553,front+.051,.036,.028,.565,1.518,C.steelXL,trim);
+      }
+      s.sign(adU,front+.059,1.615,1.05,.525,'+v',tileAd==null?SIGN.adCity:tileAd);
+      // 保留图集宽高比。底下是分色路网和站点，避免海报被纵向拉长。
+      for(let i=0;i<3;i++){
+        const y=1.14-.16*i;
+        s.box(adU,front+.059,.88,.015,y,.024,[C.yellow,C.green,C.blue][i],trim);
+        for(let j=-1;j<=1;j++)s.box(adU+.35*j+.031*i,front+.071,.052,.016,y-.014,.052,C.coolW,trim);
+      }
+    });
     /* 长椅 */
     bench(s, u, v - d * 0.12, 'u', C.wood);
     /* 站牌小条 */
     var infoU = u - (adU > u ? w * 0.28 : -w * 0.28);
-    s.box(infoU, v + d / 2 - 0.22, 0.95, 0.08, 1.65, 0.72, C.screen, { family: 'glow', flatColor: true });
-    s.box(infoU, v + d / 2 - 0.26, 1.05, 0.06, 1.58, 0.86, C.dark, { family: 'metal' });
+    const info=s.box(infoU,front-.04,1.05,.06,1.58,.86,C.dark,{family:'metal'});
+    CITYPARTS.frame(info,()=>{
+      s.box(infoU,front,.95,.08,1.65,.72,C.screen,{family:'glow',flatColor:true});
+      s.sign(infoU,front+.046,2.01,.914,.457,'+v',SIGN.bus);
+      for(const k of [-1,1]){
+        s.box(infoU+k*.347,front-.036,.063,.058,.275,1.326,C.steel,trim);
+        s.box(infoU+k*.347,front-.036,.127,.126,.279,.031,C.dark,trim);
+      }
+    });
   }
   function genBusTerminal(s) {
     var L = s.L, S = s.S, r = s.rng;
@@ -216,12 +283,13 @@ function worksLoading(materials,fixtures){
     }
     /* 发车显示屏（emissive） */
     var du = L / 2, dv = pBack - 0.55;
+    CITYPARTS.group('signPost',()=>{
     s.box(du - 1.1, dv, 0.14, 0.14, 0.26, 3.0, C.steel, { family: 'metal' });
     s.box(du + 1.1, dv, 0.14, 0.14, 0.26, 3.0, C.steel, { family: 'metal' });
     s.box(du, dv + 0.05, 2.75, 0.18, 2.12, 1.05, C.dark, { family: 'metal' });
     s.box(du, dv - 0.02, 2.5, 0.08, 2.22, 0.86, '#0a3c52', { family: 'glow', flatColor: true });
-    s.sign(du, dv - 0.09, 2.65, 2.38, 0.82, '-v', SIGN.depart);
-    s.sign(du + 0.25, dv - 0.09, 2.3, 1.86, 0.25, '-v', SIGN.bus);
+    for(const side of [-1,1])s.sign(du+side*.608,dv-.092,2.65,1.178,.589,'-v',side<0?SIGN.bus:SIGN.depart);
+    },'works');
     s.pool(du, dv - 0.8, 2.6, '#7fe6ff', 'cool');
     /* 公交泊位 + 巴士 1-2 辆 */
     var busLen = Math.min(6.3, L - 2.2);

@@ -13,8 +13,9 @@ const DAY3=(()=>{
     oldtown:0xffba79, downtown:0x82c4ff, commercial:0xff8b75, industrial:0xbacf9a,
     waterfront:0x70e0ff, residential:0xffda9b, civic:0x99dcca, island:0xd6a4ff
   };
-  const view={day:0, gold:0, dusk:0, night:0, lamps:0, sun:solar, key:lightDir, haze:0,
-    cloud:0, district:districtColor, indoor:0, underground:false, flash:0, wet:0, light:0};
+  const view={day:0, gold:0, dusk:0, night:0, lamps:0, street:0, headlights:0, interior:1,
+    sun:solar, key:lightDir, haze:0,
+    cloud:0, district:districtColor, indoor:0, underground:false, flash:0, wet:0, rain:0, runoff:0, light:0};
   function orient(){
     const a=(CityTime.hour-6)*Math.PI/12, h=Math.sin(a);
     solar.set(Math.cos(a),h*.87,.493*h).normalize();
@@ -23,15 +24,15 @@ const DAY3=(()=>{
     view.dusk=ease(-.27,.025,t)*(1-ease(.04,.43,t));
     view.gold=ease(-.06,.09,t)*(1-ease(.12,.58,t));
     view.night=1-ease(-.30,.025,t);
-    view.lamps=1-ease(-.10,.15,t);
+    view.lamps=1-ease(-.055,.19,t);
     // 换月光时直射光强度降至零。掠射角保留下限，防止近地投影无限伸长。
     lightDir.copy(solar).multiplyScalar(t<0?-1:1);
-    lightDir.y=Math.max(.145,lightDir.y);
+    lightDir.y=Math.max(.115,lightDir.y);
     lightDir.normalize();
   }
   orient();
   function jump(){jumped=true;orient();}
-  function reset(){jump();view.wet=0;view.flash=0;}
+  function reset(){jump();view.wet=view.rain=view.runoff=view.flash=0;}
   const tmp=new THREE.Color(), tint=new THREE.Color(), white=new THREE.Color(0xffffff);
   const zenith=new THREE.Color(), horizon=new THREE.Color(), solarColor=new THREE.Color();
   function color(c){return tmp.setHex(c).convertSRGBToLinear();}
@@ -41,14 +42,25 @@ const DAY3=(()=>{
     const k=jumped||snap?1:1-Math.exp(-4*dt);
     const w=weather||{}, hot=w.ash||0;
     const cloud=sat((w.cloud??.08)+.28*ease(.03,.065,w.fogDensity||0));
-    tint.setHex(skies[/sail|island/.test(district?.id)?'island':district?.kind]||0xb6ccd4);
+    tint.copy(color(skies[/sail|island/.test(district?.id)?'island':district?.kind]||0xb6ccd4));
     districtColor.lerp(tint,k);
     s.underground=underground;
-    s.indoor=mix(s.indoor,inside?1:0,k);
+    s.indoor=mix(s.indoor,inside||underground?1:0,k);
     s.cloud=mix(s.cloud,cloud,k);
     s.haze=sat((w.fogDensity||.01)*11);
-    s.flash=Math.min(1,flash||0);
+    // 路面可见度也控制灯罩、光柱与地面反光，室内装饰灯只跟随时刻。
+    s.street=Math.max(s.lamps,.42*ease(.72,1,s.cloud),.36*ease(.32,.7,s.haze));
+    s.headlights=Math.max(s.street,.76*ease(.16,.65,s.haze));
+    s.interior=underground?1:1-.35*day*(1-.72*s.cloud);
+    s.flash=underground?0:Math.min(1,flash||0)*(1-.78*s.indoor);
     s.wet=mix(s.wet,Math.max(0,(w.wetness||0)-.06),jumped||snap?1:1-Math.exp(-dt*(w.rain>.1?1.2:.25)));
+    // 水膜跟随原有湿度，低处的残水独立蒸发。只供视觉使用，轮胎抓地和灭火读原值。
+    s.rain=sat(w.rain||0);
+    const standing=Math.max(0,s.wet*(1-.86*sat(w.snowCover||0)));
+    const drain=.102+.084*day*(1-cloud)+.006*Math.min(8,w.windSpeed||0);
+    const speed=standing>s.runoff?(jumped||snap?1:1-Math.exp(-dt*1.34)):1-Math.exp(-dt*drain);
+    s.runoff=mix(s.runoff,standing,speed);
+    if(s.runoff<.002)s.runoff=0;
     const sunlit=1-s.cloud*.84, warmth=g*sunlit, veil=day*s.cloud;
     const room=s.indoor, outside=1-room;
     zenith.copy(color(0x08142c)).lerp(color(0x665583),d*.67).lerp(color(0x3986d7),day*(1-.67*d))
@@ -58,23 +70,28 @@ const DAY3=(()=>{
     solarColor.copy(color(CityTime.hour<12?0xffb468:0xff8752)).lerp(color(0xfff3d8),1-g);
     m.fogColor.lerp(horizon,day*.92+(1-day)*(.38+.58*d)).lerp(districtColor,.016*outside*(1-day));
     m.fogDensity*=mix(1,.78,day);
-    m.hemiSky.lerp(color(0xadbde8),.19).lerp(color(0x9ecaff),day).lerp(color(0xb6bacd),veil*.84);
+    m.hemiSky.lerp(color(0xb6caf1),.40).lerp(color(0x9ecaff),day).lerp(color(0xb6bacd),veil*.84);
     m.hemiGround.lerp(color(0x705862),.14).lerp(color(0xcdad92),day*.83);
-    m.ambientColor.lerp(color(0x9dbcf0),.13).lerp(color(0xf1f6ff),day*.92);
+    m.ambientColor.lerp(color(0xa7c5f0),.38).lerp(color(0xf1f6ff),day*.92);
     m.hemiSky.lerp(districtColor,.055*(1-day)).lerp(color(0xffc1a0),warmth*.29);
-    m.ambientColor.lerp(color(0xffd8b4),room*.20).lerp(color(0xdb956b),hot*.33);
-    m.hemiIntensity=mix(m.hemiIntensity+.16,1.02+.25*s.cloud,day)+.20*d;
-    m.ambientIntensity=mix(m.ambientIntensity+.10,.38,day)+room*.18;
-    m.moonColor.lerp(solarColor,ease(-.04,.02,solar.y));
-    const direct=2.26*sunlit*(.58+.42*Math.max(0,solar.y));
-    m.moonIntensity=(solar.y>0?direct:m.moonIntensity+.12)*ease(0,.13,Math.abs(solar.y))*(1-.48*room);
+    // 夜间漫反射保留墙面和角色轮廓。阴天的散射已计入天气表。
+    const nightFill=(1-day)*(1-s.cloud);
+    m.hemiSky.lerp(color(0xffebd7),.19*room*(1-day));
+    m.ambientColor.lerp(color(0xffe5c9),room*(.54-.31*day)).lerp(color(0xdb956b),hot*.33);
+    m.hemiIntensity=mix(m.hemiIntensity+.16,1.02+.25*s.cloud,day)+.20*d+.14*nightFill;
+    m.ambientIntensity=mix(m.ambientIntensity+.10,.38,day)+room*(.18+.17*(1-day))+.10*nightFill;
+    // 日月交替时先收掉直射，避免同一束光在地平线两端翻转。
+    m.moonColor.lerp(solarColor,ease(-.025,.025,solar.y));
+    const direct=2.02*sunlit*(.46+.54*Math.max(0,solar.y));
+    const moon=m.moonIntensity*(1-.76*s.cloud)*(.72+.28*Math.max(0,-solar.y));
+    m.moonIntensity=1.33*(solar.y>0?direct:moon)*ease(.012,.155,Math.abs(solar.y))*(1-.67*room);
     if(s.underground){
       m.moonIntensity=0;
       m.hemiSky.copy(color(0xb4cadb));m.ambientColor.copy(color(0xf5ece1));
       m.hemiIntensity=.78;m.ambientIntensity=.42;
     }
     s.light=m.moonIntensity;
-    m.exposure=mix(Math.max(1,m.exposure),.99,day)+.068*d;
+    m.exposure=underground?1.09:mix(1.09+.16*(m.exposure-1),1.01,day)+.044*d+.045*room;
     m.stars*=s.night;m.moonOpacity*=s.night;m.moonHaloOpacity*=s.night;
     if(s.flash){
       m.hemiIntensity+=s.flash*1.6; m.ambientIntensity+=s.flash*.86;

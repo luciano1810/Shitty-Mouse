@@ -4,7 +4,7 @@ function facadeFeatures(options,geometry,panels,equipment){
   const {addSignSlotPanel}=panels;
   const {addAntenna}=equipment;
   const {clamp} = CityMath;
-  const {shade, warmWhite} = ColorHex;
+  const {shade} = ColorHex;
   const {polyBBox} = FacadeShape;
   /* 屋顶广告牌：钢结构 + 双面发光灯箱（canvas 色块 + 汉字） */
   function addRooftopBillboard(b, R, top, rng){
@@ -14,7 +14,8 @@ function facadeFeatures(options,geometry,panels,equipment){
     if (!e) return false;
     const span = Math.abs(e.nx) > 0.5 ? bb.d : bb.w;
     const boardW = clamp(Math.min(span * 0.72, 7.4), 3.6, 7.4);
-    const boardH = clamp(boardW * 0.46, 1.9, 3.3);
+    // 预留图集边距后的有效图幅决定灯箱宽高。背面法线已经反向。
+    const boardH = boardW*(b.billSlot.v1-b.billSlot.v0)/(b.billSlot.u1-b.billSlot.u0);
     const half = (Math.abs(e.nx) > 0.5 ? bb.w : bb.d) * 0.5;
     const cx = (bb.x0 + bb.x1) * 0.5 + e.nx * (half - 0.72);
     const cz = (bb.z0 + bb.z1) * 0.5 + e.nz * (half - 0.72);
@@ -28,7 +29,7 @@ function facadeFeatures(options,geometry,panels,equipment){
       const oz = cz + tz * s * boardW * 0.32;
       boxC(R.metal, ox, y0 + (lift + boardH) * 0.5, oz, 0.15, lift + boardH, 0.15, 0x4a5156, 1, e.rot);
       cylBetween(R.metal, ox - e.nx * 0.85, y0 + 0.06, oz - e.nz * 0.85,
-        ox, y0 + lift + boardH * 0.5, oz, 0.045, 0x596165, 1, 4);
+        ox, y0 + lift - 0.065, oz, 0.045, 0x596165, 1, 4);
     }
     boxC(R.metal, cx, y0 + lift + 0.1, cz, boardW * 0.86, 0.12, 0.16, 0x4a5156, 1, e.rot);
     boxC(R.metal, cx, y0 + lift + boardH - 0.08, cz, boardW * 0.86, 0.12, 0.16, 0x4a5156, 1, e.rot);
@@ -42,7 +43,7 @@ function facadeFeatures(options,geometry,panels,equipment){
     addSignSlotPanel(R.bill, cx + e.nx * 0.12, cy, cz + e.nz * 0.12, e.nx, e.nz,
       boardW, boardH, b.billSlot, false);
     addSignSlotPanel(R.bill, cx - e.nx * 0.12, cy, cz - e.nz * 0.12, -e.nx, -e.nz,
-      boardW, boardH, b.billSlot, true);
+      boardW, boardH, b.billSlot, false);
     /* 灯箱上下霓虹边 */
     for (const yy of [cy - boardH * 0.5 - 0.1, cy + boardH * 0.5 + 0.1]){
       boxC(R.neon, cx + e.nx * 0.14, yy, cz + e.nz * 0.14, boardW + 0.34, 0.06, 0.05, b.style.signColor, 1, e.rot);
@@ -58,25 +59,31 @@ function facadeFeatures(options,geometry,panels,equipment){
     return true;
   }
 
+  const padRadius=bb=>Math.min(Math.min(bb.w,bb.d)*.426,8.6);
+  function pad(R,cx,cz,height,rr,segments,edgeLights=true){
+    const y = height + .06;
+    cylY(R.wall, cx, y, cz, rr, rr, 0.07, 0xd6dad6, 1, segments);
+    cylY(R.wall, cx, y + 0.07, cz, rr * 0.86, rr * 0.86, 0.035, 0x2a3034, 1, segments);
+    const hw = rr * 0.52, hh = rr * 0.34;
+    boxC(R.neon, cx - hh, y + 0.12, cz, hw * 0.22, 0.05, rr * 1.02, 0xf2f4f0, 1, 0);
+    boxC(R.neon, cx + hh, y + 0.12, cz, hw * 0.22, 0.05, rr * 1.02, 0xf2f4f0, 1, 0);
+    boxC(R.neon, cx, y + 0.12, cz, hh * 2 - hw * .22, 0.05, rr * 0.22, 0xf2f4f0, 1, 0);
+    // 边灯世界尺寸固定，不能随归一化圆盘一起被放大。
+    if(edgeLights)padLights(cx,cz,height,rr,(x,y,z,w,h,d,c)=>boxC(R.neon,x,y,z,w,h,d,c,1,0));
+  }
+  function padLights(cx,cz,height,rr,put){
+    const n=10;
+    for (let i = 0; i < n; i++){
+      const a = i / n * TAU;
+      const lx = cx + Math.cos(a) * (rr + 0.3), lz = cz + Math.sin(a) * (rr + 0.3);
+      put(lx,height+.2,lz,.16,.12,.16,i%2?0xffd36a:0x8dffc0);
+    }
+  }
   /* 直升机坪：圆形 H 标识 + 边缘灯（全部 emissive，无 PointLight） */
   function addHelipad(b, R, top, rng){
     const bb = polyBBox(top.poly);
     const cx = (bb.x0 + bb.x1) * 0.5, cz = (bb.z0 + bb.z1) * 0.5;
-    const rr = Math.min(Math.min(bb.w, bb.d) * 0.426, 8.6);
-    const y = top.y1 + 0.06;
-    cylY(R.wall, cx, y, cz, rr, rr, 0.07, 0xd6dad6, 1, 20);
-    cylY(R.wall, cx, y + 0.07, cz, rr * 0.86, rr * 0.86, 0.035, 0x2a3034, 1, 20);
-    const hw = rr * 0.52, hh = rr * 0.34;
-    boxC(R.neon, cx - hh, y + 0.12, cz, hw * 0.22, 0.05, rr * 1.02, 0xf2f4f0, 1, 0);
-    boxC(R.neon, cx + hh, y + 0.12, cz, hw * 0.22, 0.05, rr * 1.02, 0xf2f4f0, 1, 0);
-    boxC(R.neon, cx, y + 0.12, cz, hh * 2 + hw * 0.16, 0.05, rr * 0.22, 0xf2f4f0, 1, 0);
-    /* 边缘灯 */
-    const n = 10;
-    for (let i = 0; i < n; i++){
-      const a = i / n * TAU;
-      const lx = cx + Math.cos(a) * (rr + 0.3), lz = cz + Math.sin(a) * (rr + 0.3);
-      boxC(R.neon, lx, y + 0.14, lz, 0.16, 0.12, 0.16, i % 2 ? 0xffd36a : 0x8dffc0, 1, 0);
-    }
+    pad(R,cx,cz,top.y1,padRadius(bb),20);
     /* 风向袋 */
     const wx = bb.x0 + 0.75, wz = bb.z0 + 0.75;
     cylY(R.metal, wx, top.y1 + 0.06, wz, 0.06, 0.04, 2.7, 0x8a9094, 1, 5);
@@ -89,12 +96,9 @@ function facadeFeatures(options,geometry,panels,equipment){
     const cx = (bb.x0 + bb.x1) * 0.5, cz = (bb.z0 + bb.z1) * 0.5;
     let y = top.y1;
     const baseW = Math.min(bb.w, bb.d) * 0.84;
-    const fr = [1, 0.76, 0.54, 0.34];
-    const hh = [2.8, 2.4, 2.1, 1.8];
     const color = b.style.signColor;
-    for (let i = 0; i < fr.length; i++){
-      const w = Math.max(0.9, baseW * fr[i]);
-      const h = hh[i];
+    for (const [i,[scale,h]] of observationSteps.entries()){
+      const w = Math.max(0.9, baseW * scale);
       boxC(R.wall, cx, y + h * 0.5, cz, w, h, w, i % 2 ? shade(b.style.base, 0.9) : b.style.base, 1, 0);
       /* 观景层玻璃带 */
       if (i < 2){
@@ -104,16 +108,6 @@ function facadeFeatures(options,geometry,panels,equipment){
             nx2, nz2, w * 0.74, h * 0.4, null, 0xffe2a8, 0.9);
         }
       }
-      /* 轮廓灯带：四边 */
-      for (const e of [[0, 1], [0, -1], [1, 0], [-1, 0]]){
-        const sx = e[0], sz = e[1];
-        boxC(R.neon,
-          cx + sx * (w * 0.5 + 0.05), y + h - 0.07, cz + sz * (w * 0.5 + 0.05),
-          sx ? 0.12 : w + 0.16, 0.11, sz ? 0.12 : w + 0.16, color, 1, 0);
-        boxC(R.neon,
-          cx + sx * (w * 0.5 + 0.05), y + 0.12, cz + sz * (w * 0.5 + 0.05),
-          sx ? 0.1 : w + 0.12, 0.08, sz ? 0.1 : w + 0.12, warmWhite(color, 0.35), 1, 0);
-      }
       /* 四角竖向灯条 */
       for (const sx of [-1, 1]) for (const sz of [-1, 1]){
         boxC(R.neon, cx + sx * (w * 0.5 + 0.04), y + h * 0.5, cz + sz * (w * 0.5 + 0.04),
@@ -122,8 +116,9 @@ function facadeFeatures(options,geometry,panels,equipment){
       y += h;
     }
     /* 顶部桅杆 + 横担 + 红色呼吸障碍灯 */
-    const mh = 6 + Math.max(0, (b.floorCount || 10) - 14) * 0.35;
-    addAntenna(R, cx, y + 0.05, cz, Math.min(24, mh), rng, 0xff3b2f);
+    crownBands(b,'landmark',(x,y,z,w,h,d,c,r)=>boxC(R.neon,x,y,z,w,h,d,c,1,r));
+    const mast=roofMast(b,'landmark');
+    addAntenna(R,cx,top.y1+mast.base,cz,mast.h,rng,mast.color);
   }
-  return {addHelipad, addLandmarkCrown, addRooftopBillboard};
+  return {pad,padLights,padRadius,addHelipad, addLandmarkCrown, addRooftopBillboard};
 }

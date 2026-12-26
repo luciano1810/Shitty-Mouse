@@ -95,15 +95,18 @@ const StreetMesh = (() => {
     a[o+6] = 0; a[o+7] = 0; a[o+8] = 0;
   }
   function bumpTrs(mesh){ mesh._tideTrsVer = (mesh._tideTrsVer || 0) + 1; }
-  function lieTrs(a, idx, ox, oy, oz, destY, sinY, cosY){
+  function lieTrs(a, idx, ox, oy, oz, destY, sinY, cosY, frac=1){
     const o = idx * 9;
     const dx = a[o] - ox, dy = a[o+1] - oy, dz = a[o+2] - oz;
     const lx = cosY * dx - sinY * dz;
     const lz = sinY * dx + cosY * dz;
-    a[o] = ox + cosY * lx - sinY * dy;
-    a[o+1] = destY + lz;
-    a[o+2] = oz - sinY * lx - cosY * dy;
-    a[o+4] -= PI * 0.5;
+    const ang = frac * PI * 0.5, ct = Math.cos(ang), st = Math.sin(ang);
+    const dy2 = dy * ct + lz * st;
+    const lz2 = -dy * st + lz * ct;
+    a[o] = ox + cosY * lx + sinY * lz2;
+    a[o+1] = oy + (destY - oy) * frac + dy2;
+    a[o+2] = oz - sinY * lx + cosY * lz2;
+    a[o+4] -= ang;
   }
 
   return {busSignTexture, radialTex, boxGeo, cylGeo, sphereGeo, mergeGeos, paintGeo, trsBuf, setTrs, zeroTrs, bumpTrs, lieTrs, PI, TAU};

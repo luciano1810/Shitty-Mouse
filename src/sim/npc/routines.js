@@ -187,7 +187,7 @@ function dailyRoutines(world){
       }
     }
     for(const n of members){
-      if(plan.newBay&&n.post&&n.floorRole)continue;
+      if((plan.newBay||plan.hours)&&n.post&&n.floorRole)continue;
       n.dailyRole=n.kind;
       if(area==='school')n.dailyRole=n.kind==='staff'?'teacher':'kid';
       if(area==='medical')n.dailyRole=n.kind==='staff'?'medic':'patient';
@@ -207,6 +207,7 @@ function dailyRoutines(world){
   }
   function offShift(n,area,m){
     const id=n.routine.id;
+    if(n.dutyHours)return !RoomShifts.during(n.dutyHours,m);
     if(n.dailyRole==='guard'||n.dailyRole==='medic'||n.dailyRole==='host')return false;
     if(area==='school')return m<430||m>=1080;
     if(area==='gym')return m<360||m>=1350;
@@ -224,9 +225,15 @@ function dailyRoutines(world){
       }
       for(const n of group.members)if(n.interest){n.interest=null;n.restT=0;}
     }
-    const m=minute();
+    const m=minute(),newDay=enter&&group.day!=null&&group.day!==CityTime.days;
     for(const n of group.members){
-      if(!enter && group.minute===m && !n.shiftDone && !n.deferShift)continue;
+      if(!enter && group.day===CityTime.days && group.minute===m && !n.shiftDone && !n.deferShift)continue;
+      // 跨日重开休眠楼层，先结束昨日的临时反应，再按当日班次落位。
+      // 否则受惊离队者会被 onDuty 跳过，滞留在已结束的场次中。
+      if(newDay && typeof n.dutyHours==='function' && NpcRoster.mobile(n) && NpcRoster.remove(G.npcs,n)){
+        world.resetWalk(n);
+        n.shiftExit=null;n.shiftDone=false;n.bubble=null;
+      }
       if(!RoomShifts.onDuty(n)){n.deferShift=true;continue;}
       n.deferShift=false;
       assign(n);
@@ -237,7 +244,8 @@ function dailyRoutines(world){
         if(enter || n.shiftDone){
           G.npcs.splice(index,1);n.shiftDone=false;n.shiftExit=null;
         }else if(!n.shiftExit){
-          n.shiftExit={...group.door,clock:0};n.path=[];n.restT=0;n.activity=null;
+          if(n.post?.seat)n.post.docked=false;
+          n.shiftExit={...(n.shiftDoor||group.door),clock:0};n.path=[];n.restT=0;n.activity=null;
         }
       }else{
         if(index<0){
@@ -249,7 +257,8 @@ function dailyRoutines(world){
             if(near(rat) || G.npcs.some(near) || G.owners.some(near))return false;
             return !(world.blocked(p.x,p.y,11,0,1.65));
           };
-          let q=enter || !vacant(group.door)?home:group.door;
+          const door=n.shiftDoor||group.door;
+          let q=enter || !vacant(door)?home:door;
           if(!vacant(q)){
             const free=MAP[0].free.find(cell=>{
               const p=point(cell);
@@ -258,6 +267,7 @@ function dailyRoutines(world){
             if(!free){n.deferShift=true;continue;}
             q=point(free);
           }
+          if(n.post?.seat){n.post.docked=false;n.seatMix=0;}
           n.x=q.x;n.y=q.y;n.vx=n.vy=0;
           G.npcs.push(n);
         }
@@ -266,7 +276,7 @@ function dailyRoutines(world){
         }
       }
     }
-    group.minute=m;
+    group.minute=m;group.day=CityTime.days;
   }
 
   // 住户在家具旁的可达地面活动。老城只在自家范围选点，楼内使用由入口连通的格子。

@@ -106,29 +106,9 @@ function clearance(r){
   return k;
 }
 const output={},all=[];
-// Keep the surveyed street frontages clear during a subsequent parcel fit.
-// IDs 101+ belong to the fixed blocks along the realigned highway.
-const fixed={
-  "arcade-101":[234,345,14,13,248,351,"E",2,"residential-mid","榕荫茶室",2,"restaurant"],
-  "arcade-102":[234,362,14,13,248,368,"E",2,"residential-mid","青石书屋",3,"retail"],
-  "arcade-103":[255,359,14,13,254,365,"W",2,"residential-mid","春晓花店",2,"retail"],
-  "arcade-104":[254,373,14,13,253,379,"W",3,"residential-mid","榕记面馆",2,"restaurant"],
-  "arcade-105":[233,388,14,13,239,387,"N",2,"residential-mid","顺安粮油",2,"retail"],
-  "arcade-106":[324,354,13,12,337,359,"E",2,"residential-mid","港城小厨",2,"restaurant"],
-  "arcade-107":[345,353,11,10,344,357,"W",2,"residential-mid","家和裁缝",1,"retail"],
-  "arcade-108":[362,336,10,11,366,335,"N",2,"residential-mid","榕里报刊",1,"retail"],
-  "arcade-109":[432,336,14,13,438,335,"N",2,"residential-mid","东来饼家",2,"restaurant"],
-  "arcade-110":[297,270,12,12,302,269,"N",2,"commercial","新桥文具",2,"retail"],
-  "arcade-111":[1328,443,11,10,1333,442,"N",2,"sail-quay","帆影渔具",1,"retail"],
-  "arcade-112":[-26,27,11,10,-21,37,"S",2,"oldtown","海角早点",1,"restaurant"],
-  "arcade-113":[-27,44,14,11,-20,43,"N",2,"oldtown","堤西书店",2,"retail"],
-  "arcade-114":[-11,44,10,11,-6,43,"N",2,"oldtown","小满花铺",1,"retail"],
-  "arcade-115":[-10,60,10,11,-5,71,"S",2,"oldtown","海风茶楼",2,"restaurant"],
-  "arcade-116":[-10,77,10,11,-5,88,"S",2,"oldtown","阿福杂货",1,"retail"],
-  "arcade-117":[-44,-17,14,12,-30,-11,"E",7,"oldtown","望海冰室",3,"restaurant"],
-  "arcade-118":[145,-22,13,12,151,-23,"N",2,"oldtown","北堤饼家",2,"restaurant"],
-  "arcade-119":[160,-22,14,12,167,-23,"N",2,"oldtown","堤北咖啡",2,"retail"]
-};
+// 101 号起为手工测绘的固定街铺。直接沿用生产地块，重拟合时先留出房屋和门前通路。
+const fixed=Object.fromEntries(Object.entries(require('../../src/content/data/lots.js'))
+  .filter(([id])=>id.startsWith('arcade-')&&Number(id.slice(7))>=101));
 for(const [key,row] of Object.entries(fixed)){
   const [x,y,w,h,ex,ey,dir,span]=row;
   const [,dx,dy]=dirs.find(v=>v[0]===dir);

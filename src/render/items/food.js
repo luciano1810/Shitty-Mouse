@@ -2,17 +2,18 @@
 const FoodModel = (() => {
   'use strict';
   const {TAU3, V3, addPart, addSeg, boxG, cachedGeo, cylG, matBody, matGloss, meshOf, sphG, torusG}=RIG;
-  function createFood(kind){
-    const k = kind || 'cheese';
-    const def = FOOD[k] || FOOD.cheese;
+  const templates=new Map();
+  function buildFood(k){
+    const def=FOOD[k];
     const hex = def.hex;
     const dark = def.dark;
-    const root = new THREE.Group();
     const parts = [];
 
     if(k==='banana'){
       const path=Array.from({length:13},(_,i)=>new V3((i-6)*.018,.028+.00165*(i-6)**2,0));
       addPart(parts,FORM3.tube(path,path.map((_,i)=>.028-.00049*(i-6)**2),9),hex);
+      for(const s of [-1,1])addPart(parts,FORM3.tube(path.map((v,i)=>new V3(v.x,
+        v.y+.002,s*(.027-.00049*(i-6)**2))),.0016,4),'#e6aa33');
       addPart(parts,cylG(.006,.012,.039,8),dark,.113,.101,0,0,0,-.4);
       addPart(parts,sphG(.011,8,5),dark,-.109,.088,0);
     }else if(k==='durian'){
@@ -24,8 +25,11 @@ const FoodModel = (() => {
       }
       addPart(parts,cylG(.01,.014,.039,8),'#825333',0,.168,0);
     }else if(k==='soda'){
-      addPart(parts,cylG(.044,.044,.136,18),hex,0,.07,0);
-      for(const h of [.008,.138])addPart(parts,cylG(.046,.046,.009,18),'#e5e1ce',0,h,0);
+      addPart(parts,FORM3.loft('y',[[.004,.037,.037],[.012,.038,.038],[.018,.044,.044],
+        [.119,.044,.044],[.13,.038,.038],[.136,.037,.037]],18),hex);
+      for(const h of [.008,.138])addPart(parts,cylG(.039,.039,.006,18),'#dad7ca',0,h,0);
+      addPart(parts,torusG(.037,.0024,5,18),'#fff6db',0,.141,0,Math.PI/2);
+      addPart(parts,sphG(1,9,4),'#4a4a44',0,.141,.018,0,0,0,.012,.001,.008);
       for(let j=0;j<6;j++)addPart(parts,sphG(.008,8,5),'#fefced',.044*Math.sin(j),.028+j*.017,.044*Math.cos(j));
       addPart(parts,cylG(.045,.045,.026,18),dark,0,.08,0);
       addPart(parts,torusG(.012,.003,6,12),dark,0,.145,0,Math.PI/2);
@@ -123,7 +127,17 @@ const FoodModel = (() => {
       for(let i=0;i<=12;i++){const t=i/12;rind.push(new V3(-.083+.166*t,.009,-.055-.11*t*(1-t)));}
       addPart(parts,FORM3.tube(rind,.0034,6),dark);
     }
-    root.add(meshOf(parts,k==='chili'||k==='glow'?matGloss():matBody()));
+    const mesh=meshOf(parts,k==='chili'||k==='glow'?matGloss():matBody());
+    const geo=mesh.geometry;
+    geo.computeBoundingBox();
+    geo.translate(0,.001-geo.boundingBox.min.y,0);
+    geo.__keep=true;
+    templates.set(k,mesh);
+    return mesh;
+  }
+  function createFood(kind){
+    const k=Object.hasOwn(FOOD,kind)?kind:'cheese',root=new THREE.Group();
+    root.add((templates.get(k)||buildFood(k)).clone());
     root.add(shadowBlob(k==='milk'?.17:.25,.52));
     if (k === 'glow'){
       const gl = glowSprite(0x6fd8ac, 0.55, .32);

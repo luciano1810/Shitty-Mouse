@@ -22,6 +22,8 @@ function streetMeshKit(cityPart,catalog,curbs,signs){
       sphere1: new THREE.IcosahedronGeometry(1, 1),
       cone: new THREE.ConeGeometry(1, 1, 7, 1),
       torus: new THREE.TorusGeometry(1, 0.18, 5, 14),
+      cycleTire: new THREE.TorusGeometry(.324,.031,5,20),
+      cycleRim: new THREE.TorusGeometry(.291,.013,4,20),
       cyl: {}
     };
     for (const n of [5,6,7,8,9,10,12,14,16]){
@@ -99,6 +101,10 @@ function streetMeshKit(cityPart,catalog,curbs,signs){
     return _m.multiplyMatrices(this.itemM, _lm);
   };
 
+  ChunkBuilder.prototype.boxContact = function(x,y,z,w,h,d){
+    const pos=this.localM(x,y,z,w,h,d).elements;
+    cityPart(pos[12],pos[14],w,d,pos[13]-h/2,h,this.item.rot||0,false,this.item);
+  };
   ChunkBuilder.prototype.box = function (name, x, y, z, sx, sy, sz, color, ry, rx, rz){
     const m=this.localM(x,y,z,sx,sy,sz,ry,rx,rz),e=m.elements;
     if(name!=='glow' && name!=='leaf' && !rx && !rz)

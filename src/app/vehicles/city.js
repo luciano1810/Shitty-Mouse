@@ -9,7 +9,13 @@ const CL3 = (function(){
   const {buildHighwayLoops, buildPolyNetwork, projectOnLine} = LaneGraph;
   const {clamp, dist, dist2, hashStr, mulberry32} = CityMath;
   const {MAX_BENCH, MAX_CARS, PED_CAPACITY} = StreetCapacity;
-  let S = null;
+  let S=null,preview=null;
+  // 编辑器和离线地图允许先读路网。开始游戏时直接把同一套车道和站序交给车流。
+  function layout(city){
+    const net=buildPolyNetwork(city);
+    const highways=buildHighwayLoops(city,net.nodes);
+    return {city,net,highways,busNetwork:buildBusNetwork(city,net,highways)};
+  }
   const {stats,debug}=cityTrafficAudit(()=>S,VERSION);
   const broken=o=>o.broken||CITYDAMAGE.destroyed(o.wreckKey);
 
@@ -35,6 +41,10 @@ const CL3 = (function(){
       S.benches = next;
       S._benchGen = (S._benchGen || 0) + 1;
     }
+  }
+  function occupyingRoad(owner){
+    if(owner.life!=null)return DamageUtilities.lists.fallenObstacles.includes(owner);
+    return !owner.lost&&!owner.towed&&!owner.exploded&&!owner.dead;
   }
   function clearHazards(){
     if (!S) return;
@@ -73,6 +83,7 @@ const CL3 = (function(){
 
   function dispose(){
     if (!S) return;
+    S.buses.clear();
     S.instances.dispose();
     S = null;
   }
@@ -82,7 +93,7 @@ const CL3 = (function(){
 
     S = {
       group: new THREE.Group(),
-      city: city,
+      ...(preview?.city===city?preview:layout(city)),
       rng: mulberry32(hashStr('citylife|'+city.seed+'|2.0')),
       simTime: 0,
       wf: 1,
@@ -93,7 +104,6 @@ const CL3 = (function(){
       camera: null,
       viewValid: false,
       cars: [],
-      highways: [],
       meshes: {},
       textures: [],
       audit: newTrafficAudit(),
@@ -102,10 +112,9 @@ const CL3 = (function(){
     };
 
     S.group.name='city20:life';
-    S.net = buildPolyNetwork(city);
-    S.sites=streetSites(city,S.net,{ground:MAP.ground,roomFor:CG3.roomFor,space:STREET_SPACE,rng:S.rng,OPEN_Y});
+    preview=null;
+    S.sites=streetSites(city,S.net,S.busNetwork.stops,{ground:MAP.ground,roomFor:CG3.roomFor,space:STREET_SPACE,rng:S.rng,OPEN_Y});
     S.obstructions=streetHazards(S,projectOnLine,()=>Evidence.active);
-    S.highways=buildHighwayLoops(city,S.net.nodes);
     const riding=car=>rat.ride?.car===car;
     const inView=(x,z,r,y)=>S.instances.inView(x,z,r,y);
     const gapGrid=trafficCells(20);
@@ -115,6 +124,7 @@ const CL3 = (function(){
       releaseNode:S.junctions.releaseNode
     });
     S.population.buildLineBuckets(city);
+    S.buses=cityBuses(S,{lanes:LaneGraph,closures:WorldManager.busClosures,broken,riders:BusPassengers,riding,inView});
 
     S.instances=streetInstances(S,{
       streetActors:WorldManager.streetActors, clock:()=>G.t, contact:CONTACT3,
@@ -126,7 +136,7 @@ const CL3 = (function(){
     });
     S.driving=streetDriving(S,{
       lanes:LaneGraph, state:G, playerBody:rat, intersections:S.junctions, gapGrid,
-      service, riding, inView:S.instances.inView, stopBroken:broken,
+      service, riding, inView:S.instances.inView, travel:TrafficContact.travel,
       onStreet:()=>!G.inBuilding && !G.floor && !rat.deck && !BAYRAIL.active(),
       marinaX:TIDE_MARINA_FORM.streetX
     });
@@ -146,6 +156,29 @@ const CL3 = (function(){
     return S.group;
   }
 
+  // 独立模型与批量渲染共用车道、路口和跟车。车道状态只在行驶期间持有。
+  function startTrip(body,stops){
+    const {kind}=body,{len,wid}=RoadFleet.dimensions[kind];
+    const plan=S.dispatch.trip(kind,{x:body.x/TILE,z:body.y/TILE},stops);
+    if(!plan)return false;
+    const {edge,dir,s,legs}=plan;
+    const car={body,type:kind,id:S.cars.length+G.cars.length,length3:len,width3:wid,
+      height3:RoadFleet.carHeight(kind,wid),_near:true,_nearBodies:[],speed:0,trip:legs.shift(),legs};
+    const p=LaneGraph.lanePos(edge,dir,s,{});
+    S.population.position(car,edge,dir,s,p);
+    const pose={x:car.x,y:car.y,z:car.z,yaw:car.yaw};
+    if(TrafficContact.travel(body,pose,{...pose},len,wid,car.height3))return false;
+    body.lane=car;
+    body.w=len*TILE;body.h=wid*TILE;
+    return true;
+  }
+  function endTrip(body){
+    if(!body.lane)return;
+    S.junctions.releaseNode(body.lane);
+    body.lane.active=false;
+    body.lane=null;
+  }
+
   function newTrafficAudit(){
     return {carSpawns:0,carInView:0,carMinDist:999,carRecycle:0,carRecycleMin:999};
   }
@@ -156,15 +189,7 @@ const CL3 = (function(){
     S.playerRef=player;
     S.seeding = true;
     S.benches = []; S._benchSig = ''; S._benchGen = (S._benchGen || 0) + 1;
-    clearHazards();
     for(const loop of S.highways)if(loop.gates)for(const g of loop.gates){g.node.clearing=null;g.node.clearingAt=null;g.node.clearingStallAt=null;}
-    for (let i = 0; i < S.cars.length; i++){
-      S.cars[i].active = false;
-      S.cars[i].effect = null;
-      S.cars[i].ambJob = null;
-      S.cars[i].fireJob = null;
-      S.cars[i].fireLeave = null;
-    }
     S.population.initTraffic(player);
     S.lastPlayer = { x: player.x, z: player.z };
     warmup(14,player);
@@ -172,6 +197,7 @@ const CL3 = (function(){
     S.seeding = false;
     syncBenches(player);
     VehicleRoad.update(S,0);
+    for(const car of S.buses.fleet)if(S.buses.available(car))BusPassengers.update(car,0);
     S.instances.draw(0,true);
     S.inited=true;
   }
@@ -182,7 +208,7 @@ const CL3 = (function(){
     for (let i = 0; i < steps; i++){
       S.simTime += dt;
       S.traffic.advance(dt,player);
-      S.traffic.stops(dt);
+      S.buses.advance(dt);
     }
   }
 
@@ -215,20 +241,28 @@ const CL3 = (function(){
     const {player}=st;
     S.wf=weatherFactor(G.weather.type);
     if(!S.inited)return respawnAll(player,camera);
-    S.instances.prepareView(camera);
     S.playerRef=player;
     S.lastPlayer.x=player.x;
     S.lastPlayer.z=player.z;
     S.simTime+=dt;
-    S.traffic.stops(dt);
     if (!S.benchOrigin || dist(player.x, player.z, S.benchOrigin.x, S.benchOrigin.z) > 18){
       syncBenches(player);
     }
+    S.obstructions.refresh(occupyingRoad);
     S.population.planTraffic(dt,player,false);
     S.traffic.advance(dt,player);
     VehicleRoad.update(S,dt);
+    S.buses.advance(dt);
     TrafficContact.carryRider('traffic');
-    S.instances.draw(dt);
+    // 车辆在街区模拟之后移动，提交画面前同步车厢和车顶附着物。
+    for(const p of WorldManager.streetActors().poops)if(p.onSupport)followPileSupport(p);
+    S.pendingFrame=dt;
+  }
+  function present(camera){
+    if(!S?.pendingFrame)return;
+    S.instances.prepareView(camera);
+    S.instances.draw(S.pendingFrame);
+    S.pendingFrame=0;
   }
   function focus(player){
     if (!S || !player) return;
@@ -249,13 +283,39 @@ const CL3 = (function(){
   function nearCars(x,z,r,fn){
     visit(x,z,r,c=>{fn(c,model(c));});
   }
+  // 投影附近同层路网线段，提供真实的道路中线、切向与车行道宽度。
+  function roadAxes(x,z,base=0,radius=8){
+    if(!S?.net?.edges)return [];
+    const out=[],sample={};
+    for(const e of S.net.edges){
+      if(Math.abs(edgeY(e)-base)>2.2)continue;
+      const reach=e.len*.5+radius+2;
+      if(dist2(e.midX,e.midZ,x,z)>reach*reach)continue;
+      const proj=projectOnLine(e,x,z);
+      if(!proj||proj.dist>radius)continue;
+      LaneGraph.polyAt(e.pts,e.cum,proj.t,sample);
+      if(Math.abs((sample.y??edgeY(e))-base)>2.4)continue;
+      out.push({x:proj.x,z:proj.z,yaw:sample.yaw,width:e.width||3,laneOff:e.laneOff||0,dist:proj.dist});
+    }
+    out.sort((a,b)=>a.dist-b.dist);
+    const unique=[];
+    for(const a of out){
+      if(unique.some(b=>Math.abs(Math.sin(a.yaw-b.yaw))<.18&&
+          Math.abs((a.x-b.x)*Math.cos(b.yaw)-(a.z-b.z)*Math.sin(b.yaw))<.45))continue;
+      unique.push(a);
+      if(unique.length>=4)break;
+    }
+    return unique;
+  }
 
   return {
     build: build,
-    update: update,
+    update,present,
     stats: stats,
     debug: debug,
-    placeAnchors: ()=>S ? S.sites.anchors.concat(S.sites.busQueueAnchors(broken)) : [],
+    busNetwork:()=>(S||(preview??=layout(CITY3D))).busNetwork,
+    busArrivals:call=>busArrivals(call,S.buses.available,S.wf),
+    placeAnchors: ()=>S ? S.sites.places : [],
     peopleGeometry: ()=>S?.meshes?.pedGeo,
     inView: (x,z,y=0,radius=1.6)=>!!S && S.instances.inView(x,z,radius,y+1),
     setActorModels(models){ if(S)S.models=models; },
@@ -295,13 +355,23 @@ const CL3 = (function(){
     vehicleModel: kind=>S?.meshes?.carGeo?.[kind],
     hasCrashedCars: ()=>!!(S && S._crashedCount > 0),
     nearCars,
+    roadAxes,startTrip,endTrip,
+    follow:(car,dt)=>S.traffic.follow(car,dt),
     impactCars(x,y,z,r,hit){
       nearCars(x,z,r+.55,(c,mesh)=>{
         if(Math.abs(c.y-y)<1.12)hit(c,mesh);
       });
     },
-    markHazard: (x,z,r,y)=>S?.obstructions.markHazard(x,z,r,y),
-    clearHazards: clearHazards,
+    markHazard: (x,z,r,y,owner)=>S?.obstructions.markHazard(x,z,r,y,owner),
+    clearHazards,
+    // 只有换局才重建整支车流。事故清理后收到的新派车请求必须保留到下一帧。
+    reset(){
+      if(!S)return;
+      S.inited=false;
+      S.pendingFrame=0;
+      S.buses.clear();
+      for(const st of S.busNetwork.stops){st.broken=false;st.rewardAt=0;}
+    },
     callAmbulance: (x,z,victim)=>!!S && S.dispatch.callAmbulance(x,z,victim),
     callFireTruck: (x,z,base,opts)=>!!S && S.dispatch.callFireTruck(x,z,base,opts),
     signal:(lamp,vertical)=>S.obstructions.signal(lamp,vertical),

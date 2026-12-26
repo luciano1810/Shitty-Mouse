@@ -3,6 +3,9 @@ function highwayAlignments({region, east, south, roads, addPath, bridges, projec
   /* 高架使用独立线位。每个三次曲线段共享切线，按实际弧长做竖曲线。
      匝道从外侧车道分出，保留渐变段。平面图、桥墩和车流共用这些采样点。 */
   var highways=[], interchanges=[];
+  // 外车道保留固定的路肩和半车宽。收窄的接地段、匝道切点和运行线共享这个偏移。
+  const outerLane=w=>w*.5-1.55;
+  const lanePoint=(pts,i,dir)=>offsetAt(pts,i,dir*outerLane(pts[i].w??8.6));
   function elevated(id,name,pts,fromY,toY,opt) {
     opt=opt||{};
     var ramp=!!opt.links, w=opt.width || (ramp?3.25:8.6), L=0;
@@ -18,6 +21,22 @@ function highwayAlignments({region, east, south, roads, addPath, bridges, projec
       p.y=fromY+(toY-fromY)*k;
       p.w=w;
     });
+    // 单车道急弯按长车外角扫掠加宽，过渡区也作用于铺装、碰撞和护栏。
+    if(h.oneWay&&!opt.width){
+      for(let i=1;i<pts.length-1;i++){
+        const a=pts[i-1],p=pts[i],b=pts[i+1];
+        const cross=Math.abs((p.x-a.x)*(b.z-p.z)-(p.z-a.z)*(b.x-p.x));
+        const chord=Math.hypot(b.x-a.x,b.z-a.z);
+        const curvature=2*cross/((p.s-a.s)*(b.s-p.s)*chord);
+        // 半长 3.9 米的车身在弯道上的外甩量近似为 L²/(2R)。
+        const extra=Math.min(.55,7.6*curvature-.38);
+        if(extra<=0)continue;
+        for(let j=i;j>=0&&p.s-pts[j].s<10;j--)
+          pts[j].w=Math.max(pts[j].w,w+2*extra*easeGrade(1-(p.s-pts[j].s)/10));
+        for(let j=i+1;j<pts.length&&pts[j].s-p.s<10;j++)
+          pts[j].w=Math.max(pts[j].w,w+2*extra*easeGrade(1-(pts[j].s-p.s)/10));
+      }
+    }
     highways.push(h);
     if(!ramp) {
       var r=addPath({id:id,name:name,class:'highway',width:w,elevated:true,deckY:h.deckY,main:true,smooth:false,
@@ -35,7 +54,7 @@ function highwayAlignments({region, east, south, roads, addPath, bridges, projec
     [345,176.5,399,176.5,445,176.5],
     [454,176.5,459,175.44921875,468,174.5]
   ]),lower,lower);
-  crossDeck.points.forEach(function(p){p.y=grade+(lower-grade)*easeGrade(p.s/86);});
+  crossDeck.points.forEach(function(p){p.y=grade+(lower-grade)*easeGrade(p.s/67);});
   /* 北侧引入后沿东岸转弯，绕过镜湖。与南港段同向同高衔接。 */
   var eastLine=roundBends(projected([233,9],[
     [289,9,393.5,51.5,393.5,109],
@@ -88,12 +107,12 @@ function highwayAlignments({region, east, south, roads, addPath, bridges, projec
       ids.push(link(id,name,path,reverse?'hw-east':'hw-cross',reverse?'hw-cross':'hw-east',
         reverse?upper:lower,reverse?lower:upper,reverse?flatZ:flatX,reverse?flatX:flatZ).id);
     }
-    turn('ramp-nw','北往西',-1,-1,71,66,24,23,14,14);
+    turn('ramp-nw','北往西',-1,-1,74,69,24,23,14,14);
     turn('ramp-ne','东往北',1,-1,51.5,61,26,33,17,21);
-    turn('ramp-sw','西往南',-1,1,64,52,42,30,25,18);
-    turn('ramp-se','南往东',1,1,55,55,16,16,12,12);
+    turn('ramp-sw','西往南',-1,1,64,52,40,30,25,18);
+    turn('ramp-se','南往东',1,1,55,55,15,15,12,12);
     function loop(sign,r,id,name) {
-      var R=r+5.95, k=r*0.55228475,off=crossDeck.width*.347;
+      var R=r+(sign<0?6.33:5.95), k=r*0.55228475,off=outerLane(crossDeck.width);
       var pts=alignment([1,off],[
         [7,off,R-6,R-r,R,R-r],
         [R+k,R-r,R+r,R-k,R+r,R],
@@ -123,7 +142,7 @@ function highwayAlignments({region, east, south, roads, addPath, bridges, projec
   // 在实际桥面取外侧车道和行车切线。转弯半径、渐变段都按米计，
   // 不能跟着周边街坊的横纵向放大倍数一起拉长。
   function laneEnd(pts,x,z,dir){
-    const i=nearestIndex(pts,x,z),p=offsetAt(pts,i,dir*(pts[i].w||8.6)*.347);
+    const i=nearestIndex(pts,x,z),p=lanePoint(pts,i,dir);
     const a=pts[i-dir],b=pts[i+dir],dx=b.x-a.x,dz=b.z-a.z,k=1/Math.hypot(dx,dz);
     const at=t=>[p.x+dx*k*t,p.z+dz*k*t];
     at.y=p.y;
@@ -143,7 +162,7 @@ function highwayAlignments({region, east, south, roads, addPath, bridges, projec
       ids.push(link('market-'+id,name,path,flip?'hw-west':'hw-cross',flip?'hw-cross':'hw-west',
         flip?vertical.y:across.y,flip?across.y:vertical.y,flip?flatZ:flatX,flip?flatX:flatZ).id);
     }
-    corner('nw','北往西',-38,-56,26,25,13,22);
+    corner('nw','北往西',-38,-56,26,24,13,23);
     corner('en','东往北',42,-66,25,23,11,21);
     corner('ws','西往南',-68,63,31,31,18,16);
     corner('se','南往东',39,61,26,23,13,22);
@@ -154,9 +173,10 @@ function highwayAlignments({region, east, south, roads, addPath, bridges, projec
   const gateProfile=projected([182,327],[
     [173.607143,307,170.5,295,170.5,264]
   ]);
+  const portOffset=outerLane(southDeck.width);
   (function portJunction(){
     if(region){
-      const y=south(282.5),x=east(170.5),off=southDeck.width*.347;
+      const y=south(282.5),x=east(170.5),off=portOffset;
       const north='hw-west',port='hw-south',cape='hw-gate',ids=[];
       const quay=(dx,dir)=>laneEnd(southDeck.points,x+dx,y,dir);
       const ring=(dz,dir)=>laneEnd(westRing.points,x,y+dz,dir);
@@ -282,14 +302,14 @@ function highwayAlignments({region, east, south, roads, addPath, bridges, projec
   }
   /* 每组出入口有两个落地点，分别在横街与上下行辅道的交点上。
      先在连续主线上量取渐变段和坡长，再将端点投到横街。桥头允许跨段分流。 */
-  function accessHub(id,no,name,main,local,targets,runs,curves) {
+  function accessHub(id,no,name,main,local,targets,runs,curves,longSplit=false) {
     var pts=[],ids=[],landings=[],mileage=0;
     main.forEach(function(h){
       h.points.forEach(function(p,i){
         if(i===0 && pts.length)return;
         var q=pts[pts.length-1];
         if(q)mileage+=Math.hypot(q.x-p.x,q.z-p.z);
-        pts.push({x:p.x,z:p.z,y:p.y,s:mileage,owner:h.id});
+        pts.push({x:p.x,z:p.z,y:p.y,w:p.w,s:mileage,owner:h.id});
       });
     });
     var street=roads.find(function(r){return r.id===local;});
@@ -321,7 +341,9 @@ function highwayAlignments({region, east, south, roads, addPath, bridges, projec
         // 坡脚朝来车一侧退回；用反向切线会在路口多绕一个小回环。
         var runDir=pts[mid+dir]||pts[mid-dir];
         if((runDir.x-pts[mid].x)*bx+(runDir.z-pts[mid].z)*bz<0){bx=-bx;bz=-bz;}
-        var branch=[],split=Math.min(17,dist*.32),orient=Math.min(17,dist*.3);
+        var start=outerLane(merge.w);
+        // 白帆、望潮的曲线主路用更长的过渡段，避免刚分流就反打方向。
+        var branch=[],split=longSplit?Math.min(35,dist*.62):Math.min(17,dist*.32),orient=Math.min(17,dist*.3);
         var refPts=[];
         // 狭窄街坊单独测设弯道。控制点从坡脚向主线排列，末端
         // 沿真实车道的切线收束，桥头接缝不再被放大的横向偏移拉折。
@@ -338,7 +360,7 @@ function highwayAlignments({region, east, south, roads, addPath, bridges, projec
           for(var i=end;;i-=dir){
             var u=Math.abs(pts[i].s-merge.s),v=dist-u;
             var k=clamp(u/split,0,1),l=clamp(u/(dist*.85),0,1);
-            var spread=2.984+3.46*k*k*(3-2*k)+(off-6.444)*l*l*(3-2*l);
+            var spread=start+3.46*k*k*(3-2*k)+(off-start-3.46)*l*l*(3-2*l);
             var pt=offsetAt(pts,i,side*spread);
             var eta=clamp(1-v/orient,0,1),w=eta*eta*(3-2*eta);
             pt.x+=(foot.x+bx*v-pt.x)*w;
@@ -352,7 +374,7 @@ function highwayAlignments({region, east, south, roads, addPath, bridges, projec
         if(region&&curve?.angle==null){
           branch=roundBends(branch,curve?.path?9:10);
           const next=pts[end-dir];
-          matchTangent(branch,out,next.x-merge.x,next.z-merge.z,11);
+          matchTangent(branch,out,next.x-merge.x,next.z-merge.z,longSplit&&!curve?.path?25:11);
         }
         var h=link(id+'-'+ids.length,name+(out?'出口':'入口'),branch,
           out?merge.owner:local,out?local:merge.owner,out?merge.y:grade,out?grade:merge.y,0,0);
@@ -360,7 +382,7 @@ function highwayAlignments({region, east, south, roads, addPath, bridges, projec
         var runout=curve?.runout??Math.min(h.length*.23,12.5);
         h.points.forEach(function(p,i){
           var u=out?p.s:h.length-p.s,fromFoot=h.length-u;
-          var climb=easeGrade((fromFoot-flat)/(h.length-flat-runout),.12);
+          var climb=easeGrade((fromFoot-flat)/(h.length-flat-runout),curve?.blend??.12);
           // 接坡区顺主线纵坡，之后按匝道实际长度匀速下降。
           var base=curve?.path?merge.y:refPts[i].y+(merge.y-refPts[i].y)*easeGrade((u-runout)/12);
           p.y=grade+(base-grade)*climb;
@@ -376,26 +398,26 @@ function highwayAlignments({region, east, south, roads, addPath, bridges, projec
       ramps:ids,landings:landings,kind:'arterial-highway'});
   }
   accessHub('north-exit','01','新城北',[westRing,eastDeck],'st-n5',[[286,10],[285,region?31:32]],[56,61]);
-  accessHub('sail-exit','02','白帆',[sailHighway],'sail-05',region?[[686,217.5],[655,217.5]]:[[694,217.5],[655,217.5]],[[51,55],[56,57]]);
-  // 青岬西行先平交望潮路，再爬升跨过环海公路。鹭湾西侧匝道在渡口路之前完成大部分爬升。
+  accessHub('sail-exit','02','白帆',[sailHighway],'sail-05',region?[[686,217.5],[655,217.5]]:[[694,217.5],[655,217.5]],[[51,55],[56,57]],null,true);
+  // 将爬坡段向坡脚平移，保持原坡长及坡度。给望潮路、环海公路和村口街外侧车道上的高车留净空。
   accessHub('cape-exit','03','望潮街',[straitSpan,capeHighway],'cape-east',[[481,477],[462,453]],
     region?[[45,55],[45,82]]:[45,48],region&&{
-      0:{flat:6.3,runout:10.2},
+      0:{flat:4.15,runout:15.5,blend:.04},
       1:{flat:12.5,runout:11},
-      3:{path:[[986,801,983,802,983,816],[983,826,970,828,962,837]],last:[954,846],tangent:10,flat:26,runout:18}
-    });
+      3:{path:[[986,801,983,802,983,816],[983,826,970,828,962,837]],last:[954,846],tangent:10,flat:24.8,runout:19.2}
+    },true);
   // 鹭湾东侧两条匝道共用一条斜穿渔人街的切线，坡脚两侧保持平坡。
   const villageAngle=40*Math.PI/180;
   accessHub('village-exit','04','鹭湾',[capeHighway,capeSpan],'cape-01',
     region?[[230,468],[259,474]]:[[232,469],[259,474]],region?[[60,49],[69,61]]:[57,52],region&&{
       0:{path:[[489,829,497,833,512,834]],last:[528,835],tangent:12,flat:5,runout:29},
       1:{path:[[491,802,481,797,480,783]],last:[479,769],tangent:7,flat:5,runout:12},
-      2:{path:[],angle:villageAngle,lead:18,tangent:10,flat:8.1,runout:24.6},
+      2:{path:[],angle:villageAngle,lead:18,tangent:10,flat:6.25,runout:26.8,blend:.08},
       3:{path:[],angle:villageAngle,lead:-37,tangent:13,flat:9,runout:15.4}
     });
   accessHub('mirror-exit','05','镜湖南',[eastDeck,southDeck],'st-m6',[[363,292],[355,266]],
     region?[[74,56],[94,54]]:[[59,56],[79,54]],region&&{3:{runout:11.2}});
-  const airportPaths=region?TIDE_INTERCHANGE.build(sailHighway,alignment,elevated,offsetAt,interchanges):[];
+  const airportPaths=region?TIDE_INTERCHANGE.build(sailHighway,alignment,elevated,lanePoint,interchanges):[];
   highways.forEach(function(h){hById[h.id]=h;});
 
   /* 贯通车流按主线和匝道的实际里程拼接。正反向在南港和东埠各走自己的
@@ -423,11 +445,13 @@ function highwayAlignments({region, east, south, roads, addPath, bridges, projec
         }
       }
       for(var i=first;i>=0 && i<pts.length;i+=dir){
-        var p=offsetAt(pts,i,h.oneWay?0:dir*pts[i].w*.347),q=line[line.length-1];
+        var p=lanePoint(pts,i,h.oneWay?0:dir),q=line[line.length-1];
         if(!q || Math.hypot(q.x-p.x,q.z-p.z)>0.35) line.push(p);
         if(i===last) break;
       }
     });
+    // 闭合边与中间接缝采用相同的合点距离，车轮不会为了几厘米倒走一段。
+    if(!open&&Math.hypot(line[0].x-line.at(-1).x,line[0].z-line.at(-1).z)<=.35)line.pop();
     highwayRoutes.push({id,name,open,points:line,sections:parts.map(p=>p[0])});
   }
   var islandSpine=[sailSpan,sailHighway,straitSpan,capeHighway,capeSpan];
@@ -502,7 +526,7 @@ function highwayAlignments({region, east, south, roads, addPath, bridges, projec
   throughRoute('port-to-west',[
     ['ramp-port',-1],['hw-south',-1],['hw-east',-1],['hw-west',-1],['market-nw',1],['hw-cross',-1]
   ],{name:'西港北行引线',open:true});
-  return {highways, interchanges, southDeck, approaches, sailSpan, capeSpan, offsetAt, nearestIndex,
+  return {highways, interchanges, portOffset, approaches, sailSpan, capeSpan, offsetAt, nearestIndex,
     highwayRoutes, islandSpine};
 }
 if(typeof module!=='undefined')module.exports=highwayAlignments;

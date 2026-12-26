@@ -292,9 +292,102 @@ function terminalRooms(services){
     });
   }
   const blueColor=0x286694;
+  // Keep the terminal seating, each cabin and each bank of four rows in
+  // distinct spatial batches. A long row of windows should never drag the
+  // check-in hall into a seat's shadow pass (or the other way around).
+  function departureBatches(root,p,tasks){
+    const planes=new Map(),lounges=new Map();
+    const kit=(parent,name)=>new Kit(branch(parent,name),0);
+    function shell(g){
+      const node=branch(root,g.flight+' / 客舱');
+      const cabin={g,node,skin:kit(node,'舷墙与行李架'),rows:[]};
+      planes.set(g.id,cabin);
+      return cabin.skin;
+    }
+    function row(o){
+      const cabin=planes.get(o.gate);
+      if(!cabin)return null;
+      const i=Math.floor((o.row-1)/4),start=63+i*4;
+      return cabin.rows[i]??={
+        start,end:Math.min(82,start+4),
+        body:kit(cabin.node,'座位 '+(i*4+1)),
+        back:kit(cabin.node,'椅背屏与桌板 '+(i*4+1)),
+      };
+    }
+    function lounge(o,x,z,w){
+      // Split along the concourse and security lanes, not per chair. All
+      // contact, tread and fragment ranges stay on the original model.
+      const zone=(x<34?0:1)+(z<23?0:2);
+      if(!lounges.has(zone)){
+        const body=kit(root,'候机排椅 '+zone),far=kit(root,'远处候机排椅 '+zone);
+        far.root.visible=false;
+        lounges.set(zone,{body,far,owners:[],left:Infinity,right:-Infinity,front:Infinity,rear:-Infinity});
+      }
+      const bank=lounges.get(zone);
+      bank.owners.push(o);
+      bank.left=Math.min(bank.left,x-w*.5);
+      bank.right=Math.max(bank.right,x+w*.5);
+      bank.front=Math.min(bank.front,z-.5);
+      bank.rear=Math.max(bank.rear,z+.5);
+      return bank;
+    }
+    function finish(layer){
+      for(const bank of lounges.values()){
+        bank.body.finish(layer,-.028,.055);
+        bank.far.finish();
+        for(const mesh of bank.far.root.children)mesh.castShadow=false;
+      }
+      for(const cabin of planes.values()){
+        cabin.skin.finish(layer,-.028,.055);
+        for(const seats of cabin.rows)if(seats){
+          seats.body.finish(layer,-.028,.055);
+          seats.back.finish(layer,-.028,.055);
+          seats.casters=seats.body.root.children.filter(o=>o.castShadow);
+          for(const m of seats.back.root.children)m.castShadow=false;
+          seats.shade=true;
+        }
+      }
+      tasks.push(update);
+    }
+    function update(){
+      const camera=Tide.editorPreview&&Tide.inspectionCamera||R3.camera;
+      if(!camera)return;
+      const eye=camera.position,u=eye.x-p.x0,v=eye.z-p.y0;
+      const focal=innerHeight*.5*camera.projectionMatrix.elements[5];
+      const dy=Math.max(0,Math.abs(eye.y-TIDE_JET.floor-.65)-.65);
+      const local=TerminalFrame.inside()&&!camera.isOrthographicCamera;
+      for(const bank of lounges.values()){
+        const distance=Math.hypot(Math.max(0,bank.left-u,u-bank.right),
+          Math.max(0,bank.front-v,v-bank.rear));
+        // The far batch is visual only. Restore original ranges for the
+        // entire zone if a seat is hit, moved or missing. Never draw both.
+        const distant=local&&distance>14&&.535*focal<distance*(bank.far.root.visible?17:14)&&
+          !bank.owners.some(o=>o.broken||o._hidden||o.group?.visible===false);
+        bank.body.root.visible=!distant;
+        bank.far.root.visible=distant;
+      }
+      for(const {g,rows} of planes.values()){
+        const dx=Math.max(0,Math.abs(u-g.axis)-1.61);
+        for(const s of rows)if(s){
+          const d=Math.hypot(dx,dy,Math.max(0,s.start-v,v-s.end));
+          const scale=camera.isOrthographicCamera?focal:focal/Math.max(.1,d);
+          // Screens face aft. Keep the complete seat silhouette and its
+          // received shadows even where the tray is fully behind that seat.
+          const back=s.back.root;
+          back.visible=(v>s.start-.65||d<1.5)&&.353*scale>(back.visible?8:10);
+          const shade=d<(s.shade?6.8:6)&&.115*scale>(s.shade?5:6);
+          if(shade!==s.shade){
+            s.shade=shade;
+            for(const m of s.casters)m.castShadow=shade;
+          }
+        }
+      }
+    }
+    return {shell,row,lounge,finish};
+  }
   function build(group,p){
     const root=branch(group,'白帆机场 T1 / '+p.programLabel,p.x0,0,p.y0);
-    const k=new Kit(root,24),tasks=[];
+    const k=new Kit(root,24),tasks=[],cabins=p.level?departureBatches(root,p,tasks):null;
     shellWalls(p);
     floor(k,p);signage(k,p);
     if(p.level){
@@ -317,15 +410,16 @@ function terminalRooms(services){
       for(const g of TIDE_T1.gates){
         barrier(k,root,p,tasks,g.x,41.415,2.549,g.id);
         if(available(g.id)){
-          TIDE_JET.cabin(k,p,g,contacts.wall);
+          TIDE_JET.cabin(cabins.shell(g),p,g,contacts.wall);
           deck.build(root,p,g,tasks);
         }
       }
     }
     if(!p.level)luggageRide.arrivals(root,tasks);
-    TIDE_FITTINGS.fixtures(p,root,k,tasks,services);
+    TIDE_FITTINGS.fixtures(p,root,k,tasks,services,cabins);
     if(!p.level)baggagePassage(k,p);
-    indexFloor(p,k);
+    const layer=indexFloor(p,k);
+    cabins?.finish(layer);
     const update=(dt=0)=>{for(const task of tasks)task(G.t,state(),dt);};
     update(.33);
     return update;

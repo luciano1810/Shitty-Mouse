@@ -35,8 +35,14 @@ function mooredBoats(kit,group,map,WATER_Y,specs){
     }
     for (let i = 0; i < 3; i++) {
       const a = secs[i], c = secs[i + 1];
-      addBox(b, (a.x + c.x) / 2, (a.d + c.d) / 2 + 0.035, a.zp + 0.025, Math.abs(c.x - a.x), 0.07, 0.07, colAccent, 0, 0, 0);
-      addBox(b, (a.x + c.x) / 2, (a.d + c.d) / 2 + 0.035, a.zs - 0.025, Math.abs(c.x - a.x), 0.07, 0.07, colAccent, 0, 0, 0);
+      // Let sheer and rubbing strakes follow the actual narrowing bow.
+      for(const side of [-1,1]){
+        const dx=c.x-a.x,dy=c.d-a.d,dz=(c.zp-a.zp)*side;
+        const yaw=-Math.atan2(dz,dx),slope=Math.atan2(dy,Math.hypot(dx,dz));
+        for(const [raise,h,w,col] of [[.035,.07,.07,colAccent],[-.063,.036,.057,0x283842]])
+          addBox(b,(a.x+c.x)/2,(a.d+c.d)/2+raise,side*((a.zp+c.zp)/2+.025),
+            Math.hypot(dx,dy,dz),h,w,col,0,yaw,slope);
+      }
     }
     if (colStripe) {
       for (let i = 0; i < 4; i++) {

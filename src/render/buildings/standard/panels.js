@@ -44,8 +44,7 @@ function facadePanels(geometry){
 
   function addSignPanel(b, bucket, cx, cy, cz, nx, nz, w, h){
     if (!b.signSlot) return false;
-    const s = b.signSlot;
-    facadeQuad(bucket, cx, cy, cz, nx, nz, w, h, null, 0xffffff, 1, s.u0, s.v0, s.u1, s.v1);
+    addSignSlotPanel(bucket, cx, cy, cz, nx, nz, w, h, b.signSlot, false);
     b.signCount++;
     return true;
   }
@@ -64,7 +63,9 @@ function facadePanels(geometry){
 
   function addSignSlotPanel(bucket, cx, cy, cz, nx, nz, w, h, slot, flipU, tintK){
     if (!slot) return false;
-    facadeQuad(bucket, cx, cy, cz, nx, nz, w, h, null, 0xffffff, tintK == null ? 1 : tintK,
+    // 横牌、门牌、竖牌共用方形图集。按有效槽位等比内接，余量露出灯箱底色。
+    const aspect = (slot.u1 - slot.u0) / (slot.v1 - slot.v0);
+    facadeQuad(bucket, cx, cy, cz, nx, nz, Math.min(w,h*aspect), Math.min(h,w/aspect), null, 0xffffff, tintK == null ? 1 : tintK,
       flipU ? slot.u1 : slot.u0, slot.v0, flipU ? slot.u0 : slot.u1, slot.v1);
     return true;
   }

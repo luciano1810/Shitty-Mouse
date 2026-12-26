@@ -18,6 +18,30 @@ function harbourMarket(kit,waterRects,WATER_Y,addPool){
   const backX = front-1.84;
   const stallW = 1.95;
 
+  // 水箱、冰台和奇遇共用两种鱼。直接变换共用顶点，保留原索引和每条鱼的独立受损区间。
+  const catchOfDay=[0,1].map(i=>{
+    const mesh=DistrictModels.marketFish(i);
+    StreetModels.detail(mesh,40);
+    return mesh.geometry;
+  });
+  const q=new THREE.Quaternion(),e=new THREE.Euler(),v=new THREE.Vector3();
+  const fish=CITYPARTS.wrap('water','buoy',(kind,x,y,z,size,yaw,roll=0)=>{
+    const g=catchOfDay[kind],{position,normal,color}=g.attributes;
+    q.setFromEuler(e.set(roll,yaw,0,'YXZ'));
+    CITYPARTS.mark(solid,solid.p.length);
+    const origin=solid.v;
+    for(let i=0;i<position.count;i++){
+      v.fromBufferAttribute(position,i).applyQuaternion(q);
+      solid.p.push(x+size*v.x,y+size*v.y,z+size*v.z);
+      v.fromBufferAttribute(normal,i).applyQuaternion(q);
+      solid.n.push(v.x,v.y,v.z);
+      solid.c.push(color.getX(i),color.getY(i),color.getZ(i));
+      solid.u.push(0,0);
+    }
+    solid.v+=position.count;
+    for(const idx of g.index.array)solid.idx.push(origin+idx);
+  });
+
   /* 湿地面（只铺在 g 地上，保留码头一侧的临水步道） */
   quadUp(wet, front-1.96, mid-8.6, front-0.04, mid+8.6, 0.030,
     [0.82, 0.95, 0.98], [0, 0, 0, 17.2, 1.9, 17.2, 1.9, 0]);
@@ -55,16 +79,17 @@ function harbourMarket(kit,waterRects,WATER_Y,addPool){
     for (let f = 0; f < 6; f++) {
       const fx = rowX - 0.36 + (f % 2) * 0.32;
       const fz = zc - stallW / 2 + 0.28 + Math.floor(f / 2) * 0.48;
-      const silver = f % 3 === 0 ? '#6f8e99' : (f % 3 === 1 ? '#a89474' : '#5f7d8a');
-      addSphere(solid, fx, 1.10, fz, 0.062, 0.042, 0.155, 7, 4, silver);
-      addBox(solid, fx, 1.135, fz, 0.032, 0.012, 0.12, '#31474f');
-      addBox(solid, fx, 1.10, fz + 0.17, 0.018, 0.055, 0.075, silver, 0.45, 0.2, 0);
-      addBox(solid, fx, 1.10, fz + 0.17, 0.018, 0.055, 0.075, silver, -0.45, -0.2, 0);
-      addBox(solid, fx, 1.125, fz - 0.02, 0.012, 0.035, 0.09, '#3c5660');
-      addSphere(solid, fx + 0.025, 1.12, fz - 0.12, 0.012, 0.012, 0.012, 5, 3, '#1a2427');
+      if(i===4&&(f===2||f===3))continue; // 留出活鱼水箱的底座
+      const size=.91+.052*((i+f*2)%4),side=f%2?1:-1;
+      const yaw=(f%3===1?-1:1)*Math.PI*.5+.13*Math.sin(2*i+5*f);
+      fish((i+(f>>1))%3===1?1:0,fx,1.08+size*.059,fz+(i===4&&f<2?-.03:.04),size,yaw,side*Math.PI*.5);
     }
     for (let f = 0; f < 3; f++) {
-      addBox(solid, rowX + 0.14, 1.06, zc - 0.55 + f * 0.55, 0.02, 0.14, 0.22, '#e8e2cf');
+      const t=zc-.55+f*.55;
+      addBox(solid,rowX+.199,1.034,t,.016,.116,.217,'#f6e6bf');
+      addBox(solid,rowX+.209,1.064,t,.006,.022,.217,['#b83e29','#245469','#427a70'][f]);
+      for(let a=0;a<3;a++)addBox(solid,rowX+.211,1.013,t-.048+a*.049,.004,.032,.023,'#564635');
+
     }
     const ay0 = 2.56, ay1 = 2.24;
     quad(awning, [backX - 0.06, ay0, z0 - 0.04], [backX - 0.06, ay0, z1 + 0.04],
@@ -88,7 +113,7 @@ function harbourMarket(kit,waterRects,WATER_Y,addPool){
       addCyl(iron, rowX - 0.22, 1.35, zc - 0.30, 0.225, 0.225, 0.035, 10, '#3b4b4c');
       addCyl(solid, rowX - 0.22, 1.34, zc - 0.30, 0.20, 0.20, 0.02, 10, '#2b7c84');
       for (let f = 0; f < 2; f++) {
-        addSphere(solid, rowX - 0.30 + f * 0.12, 1.16 + f * 0.05, zc - 0.34 + f * 0.10, 0.07, 0.035, 0.032, 6, 4, f ? '#d77a26' : '#c8a46a');
+        fish(f,rowX-.269+f*.098,1.144+f*.105,zc-.3,.61,f?-1.08:1.26);
       }
       for (let b = 0; b < 3; b++) {
         addSphere(solid, rowX - 0.26 + b * 0.04, 1.10 + b * 0.06, zc - 0.30 + b * 0.05, 0.012, 0.012, 0.012, 5, 3, '#c8f0f2');
@@ -112,7 +137,7 @@ function harbourMarket(kit,waterRects,WATER_Y,addPool){
   addCyl(solid, front-1.45, 0.98, mid-6.22, 0.36, 0.36, 0.02, 12, '#2b7c84');
   addCyl(solid, front-1.45, 1.00, mid-6.22, 0.10, 0.10, 0.03, 8, '#71c9cf');
   for (let f = 0; f < 3; f++) {
-    addSphere(solid, front-1.6 + f * 0.13, 0.74 + (f % 2) * 0.10, mid-6.45 + f * 0.12, 0.10, 0.045, 0.04, 6, 4, '#c8a46a');
+    fish(f%2,front-1.51+f*.079,.614+f*.125,mid-6.292+f*.066,.84+.079*f,[-1.22,1.4,-1.87][f]);
   }
   for (let s = 0; s < 2; s++) {
     const z = s ? mid+6.95 : mid-6.95;

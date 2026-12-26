@@ -422,9 +422,6 @@ function fixtureActions({tell,sfxAt,bookClaim,queueRepair,spawnCashRush,dropReal
         return { msg: f ? '翻出' + FOOD[f].name + '与包裹！' : '散落一地' };
       }
 
-      case 'busStop':
-        if(opts.earned)G.quietT=Math.max(G.quietT,5);
-        break;
       case 'manhole':
       case 'doorButton':
       case 'elevatorButton':

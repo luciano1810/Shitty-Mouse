@@ -112,13 +112,21 @@ const LaneGraph = (() => {
     }
     return out;
   }
-  function cumLine(pts,closed=false){
+  function direction(a,b,out,length=Math.hypot(b.x-a.x,b.z-a.z)){
+    const l=length||1;
+    out.dx=(b.x-a.x)/l;out.dz=(b.z-a.z)/l;
+    out.yaw=Math.atan2(out.dx,out.dz);
+    return out;
+  }
+  function cumLine(pts,closed=false,headings){
     const cum = [0];
     let total = 0;
     const segments=closed?pts.length:pts.length-1;
     for(let i=0;i<segments;i++){
       const a=pts[i],b=pts[(i+1)%pts.length];
-      total+=Math.hypot(b.x-a.x,b.z-a.z);
+      const length=Math.hypot(b.x-a.x,b.z-a.z);
+      total+=length;
+      if(headings)headings.push(direction(a,b,{},length));
       cum.push(total);
     }
     return { cum: cum, total: total };
@@ -129,19 +137,19 @@ const LaneGraph = (() => {
     out = out || {};
     if (n === 0) return out;
     if (n === 1){ out.x = pts[0].x; out.z = pts[0].z; out.dx = 0; out.dz = 1; out.yaw = 0; return out; }
-    return sampleLine(pts,cum,clamp(s,0,cum[n-1]),out,false);
+    return sampleLine(pts,cum,clamp(s,0,cum[n-1]),out);
   }
 
   // 普通道路在折点保留驶入方向，高架取驶出方向。闭环多一个末段，终点是第一个采样点。
-  function sampleLine(pts,cum,s,out,outgoing){
+  function sampleLine(pts,cum,s,out,loop){
     let i=0,end=cum.length-1;
     while(i+1<end){
       const middle=(i+end)>>1;
-      if(outgoing?cum[middle]<=s:cum[middle]<s)i=middle;
+      if(loop?cum[middle]<=s:cum[middle]<s)i=middle;
       else end=middle;
     }
     const a=pts[i],b=pts[i+1]??pts[0];
-    if(outgoing)out.seg=i;
+    if(loop)out.seg=i;
     const seg = cum[i + 1] - cum[i] || 1;
     const t = clamp((s - cum[i]) / seg, 0, 1);
     out.x = lerp(a.x, b.x, t);
@@ -150,10 +158,9 @@ const LaneGraph = (() => {
     else if (a.y != null) out.y = a.y;
     else if (b.y != null) out.y = b.y;
     else out.y = 0;
-    let dx = b.x - a.x, dz = b.z - a.z;
-    const l = Math.hypot(dx, dz) || 1;
-    out.dx = dx / l; out.dz = dz / l;
-    out.yaw = Math.atan2(out.dx, out.dz);
+    if(!loop)return direction(a,b,out);
+    const h=loop.headings[i];
+    out.dx=h.dx;out.dz=h.dz;out.yaw=h.yaw;
     return out;
   }
 
@@ -194,8 +201,10 @@ const LaneGraph = (() => {
     const a = polyAt(pts, cum, t0);
     const b = polyAt(pts, cum, t1);
     const out = [{ x: a.x, z: a.z, y: a.y }];
+    // 路口切点代替紧邻它的原采样点。偏移车道时若保留厘米级碎段，
+    // 外端法线与相邻切线的偏差有时会把这一段反向折回路口。
     for (let i = 0; i < pts.length; i++){
-      if (cum[i] > t0 + 0.01 && cum[i] < t1 - 0.01) out.push({ x: pts[i].x, z: pts[i].z, y: pts[i].y });
+      if (cum[i] > t0 + .15 && cum[i] < t1 - .15) out.push({ x: pts[i].x, z: pts[i].z, y: pts[i].y });
     }
     out.push({ x: b.x, z: b.z, y: b.y });
     const clean = [];
@@ -207,7 +216,8 @@ const LaneGraph = (() => {
     return clean;
   }
 
-  function projectOnLine(line, tx, tz){
+  // 同一条行车线可经过同一平面的多层道路。指定高度时只在同层路段内寻找最近点。
+  function projectOnLine(line,tx,tz,level){
     const pts = line.pts, cum = line.cum;
     let best = null, bestD = 1e9;
     for (let i = 0; i < pts.length - 1; i++){
@@ -219,6 +229,7 @@ const LaneGraph = (() => {
       const x = a.x + dx * u, z = a.z + dz * u;
       const d = dist2(x, z, tx, tz);
       if (d < bestD){
+        if(level!=null&&Math.abs(lerp(a.y,b.y,u)-level)>=1.9)continue;
         bestD = d;
         best = { t: cum[i] + u * len, x: x, z: z, dist: Math.sqrt(d) };
       }
@@ -250,7 +261,13 @@ const LaneGraph = (() => {
       let run = [];
       const coastal=coast.includes(r);
       if (r.legacy) {
-        runs.push(raw.slice());
+        // 西、北海堤的窄巷只通行人。车流在最后一条横街转向，
+        // 不驶入不足一辆车长的街口再原地掉头。原铺装与步行图不变。
+        if(city.fringe){
+          if(raw[0].x===0)raw[0].x=r.x0+r.width/2;
+          if(raw[0].z===0)raw[0].z=r.y0+r.width/2;
+        }
+        runs.push(raw);
       } else {
         for (let k = 0; k < raw.length; k++){
           const p = raw[k];
@@ -315,7 +332,7 @@ const LaneGraph = (() => {
         lines.push({
           id: r.id || ('road-' + i), name: r.name || '', cls: cls, width: width, laneOff: laneOff,
           lanes: lanes, walk: walk, verge: verge, walkOff: walkOff, elevated: elevated,
-          pts: dense, cum: c.cum, len: c.total, y: lineY, legacy: !!r.legacy,
+          pts: dense, cum: c.cum, len: c.total, y: lineY, legacy: !!r.legacy, tunnelLimit:r.tunnelLimit,
           dkind: (d && d.kind) || 'downtown',
           district: (d && d.id) || null, region: (d && d.region) || 'mainland',
           weight: info.weight, index: lines.length
@@ -491,7 +508,7 @@ const LaneGraph = (() => {
         const mid = polyAt(sub, c.cum, c.total * 0.5);
         const d = city.districtAt ? city.districtAt(mid.x, mid.z) : null;
         const dkind = (d && d.kind) || L.dkind;
-        // 外侧车道只改变中心线位置，限宽仍取每一条标线车道的宽度。
+        // 接机路的车流靠外行驶。会车净宽、调度和拖运使用同一条实际车道线。
         const lateral=L.id==='air-arrive'?arrivalsOffset(L.width):L.laneOff;
         const laneF = makeLane(sub, lateral);
         const rev = sub.slice().reverse();
@@ -500,7 +517,8 @@ const LaneGraph = (() => {
         const edge = {
           id: edges.length, a: a, b: b, pts: sub, cum: c.cum, len: c.total,
           midX: mid.x, midZ: mid.z,
-          cls: L.cls, width: L.width, laneOff: L.laneOff, roadId: L.id, name: L.name,
+          cls: L.cls, width: L.width, laneOff: lateral, roadId: L.id, name: L.name,
+          maxLength:L.tunnelLimit&&sub.some(p=>p.y<0)?L.tunnelLimit:Infinity,
           dkind: dkind, district: (d && d.id) || L.district || null, region: (d && d.region) || L.region || 'mainland',
           y: L.y, laneF: laneF, laneB: laneB,
           weight: (L.width<3.4?.55:1) * (ROAD_CLASS_INFO[L.cls] || ROAD_CLASS_INFO.street).weight * ({ downtown: 1.55, commercial: 1.35, residential: 0.9, civic: 0.95, industrial: 1.0, waterfront: 1.1, oldtown: 1.1, energy: 0.7, sanctuary: 0.6 }[dkind] || 1)
@@ -511,8 +529,7 @@ const LaneGraph = (() => {
       }
     }
 
-    let edgeCum = 0;
-    for (let i = 0; i < edges.length; i++){ edgeCum += edges[i].weight; edges[i].cum = edgeCum; }
+    const edgeCum=edges.reduce((sum,e)=>sum+e.weight,0);
     for (let i = 0; i < nodes.length; i++){
       const n = nodes[i];
       let maxW = 3;
@@ -664,6 +681,8 @@ const LaneGraph = (() => {
       const node=nodes.find(n=>dist2(n.x,n.z,p.x,p.z)<.1**2);
       if(!node)continue;
       node.airportSignal=true;
+      // 匝道与街道共用路口，给转弯长车的前悬多留半幅路。两股车流在同一条线外停车。
+      node.clearR=Math.max(node.clearR,2*node.crossR);
       gates.push({node,index,axis:Math.abs(b.z-a.z)>Math.abs(b.x-a.x)?'y':'x'});
     }
     // 在单车道坡脚内先向右移半米，落地后逐渐并入接机路的外侧车道。
@@ -706,7 +725,9 @@ const LaneGraph = (() => {
         const [x,z]=city.site.world(u+pullIn*t*t*(3-2*t),v);
         return {...p,x,z};
       }):line.points;
-      const {cum,total}=cumLine(pts,!line.open);
+      // 高架的采样线在路网生成后固定。每帧的前视、轴距和车心共用同一段方向。
+      const headings=[];
+      const {cum,total}=cumLine(pts,!line.open,headings);
       let curbS=null;
       if(curb){
         let nearest=Infinity;
@@ -717,14 +738,14 @@ const LaneGraph = (() => {
       }
       const gates=arrivals?.gates;
       if(gates)for(const gate of gates)gate.s=cum[gate.index];
-      return {id:line.id,name:line.name,pts,cum,total,open:!!line.open,
+      return {id:line.id,name:line.name,pts,cum,total,headings,open:!!line.open,
         airport:!!curb,local:!!(line.open||line.access?.length),curbS,curb,gates};
     });
   }
   function highwayAt(loop,s,out={}){
     const d=loop.open?clamp(s,0,loop.total):wrap(s,loop.total);
-    return sampleLine(loop.pts,loop.cum,d,out,true);
+    return sampleLine(loop.pts,loop.cum,d,out,loop);
   }
 
-  return {ROAD_CLASS_INFO, buildHighwayLoops, buildPolyNetwork, buildWalkPaths, highwayAt, laneOf, lanePos, polyAt, projectOnLine};
+  return {ROAD_CLASS_INFO, cumLine, buildHighwayLoops, buildPolyNetwork, buildWalkPaths, highwayAt, laneOf, lanePos, polyAt, projectOnLine};
 })();

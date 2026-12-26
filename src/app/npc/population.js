@@ -68,15 +68,14 @@ const CityPopulation=(()=>{
   const anchorRoles={child:'kid',office:'commuter',worker:'staff',runner:'jogger',fisher:'courier',resident:'walker'};
   const anchorOrder={vendor:0,carry:1,play:2,parent:3,sit:4,queue:5,work:6,stroll:7,browse:8};
   const anchorFillerCap={market:4,night:4,fish:4,bus:3,playground:2,dogpark:2,park:2,site:2,wharf:2,boardwalk:2};
-  let placeGrid=null, placeCount=-1;
+  let placeGrid=null, places=null;
   function placeAnchorsFor(i,j){
-    if(typeof CL3==='undefined' || !CL3.placeAnchors) return null;
     const all=CL3.placeAnchors();
     if(!all.length) return null;
-    if(!placeGrid || placeCount!==all.length){
-      placeGrid=new Map(); placeCount=all.length;
+    if(places!==all){
+      placeGrid=new Map(); places=all;
       for(const a of all){
-        if(isOld(a.x,a.z) || CITY3D.site.airfield(a.x,a.z) || CITY3D.site.sanctuary(a.x,a.z)) continue;
+        if(!a.stop&&(isOld(a.x,a.z)||CITY3D.site.airfield(a.x,a.z)||CITY3D.site.sanctuary(a.x,a.z)))continue;
         const key=Math.floor(a.x/SIDE)+','+Math.floor(a.z/SIDE);
         if(!placeGrid.has(key)) placeGrid.set(key,[]);
         placeGrid.get(key).push(a);
@@ -87,36 +86,46 @@ const CityPopulation=(()=>{
     }
     return placeGrid.get(i+','+j) || null;
   }
-  function placeCrew(group){
+  function hasQueue(i,j){
+    return placeAnchorsFor(i,j)?.some(a=>a.stop);
+  }
+  // 重新激活街区时只补上已经随车离开的候车位，不能在开门时凭空补人。
+  function placeCrew(group,vacancies){
     const list=placeAnchorsFor(group.i,group.j);
     if(!list || !list.length) return 0;
     const seenFiller=Object.create(null);
     let added=0;
     for(const a of list){
       if(added>=6) break;
+      if(vacancies&&!vacancies.has(a.id))continue;
       const fkey=a.fillerId || a.stop?.id || a.id;
       const cap=anchorFillerCap[a.type] || 2;
       if((seenFiller[fkey]||0)>=cap) continue;
       const px=a.x*TILE, py=a.z*TILE;
-      if(group.npcs.some(o=>Math.hypot(o.x-px,o.y-py)<.85*TILE) ||
-         G.npcs.some(o=>Math.hypot(o.x-px,o.y-py)<.85*TILE)) continue;
-      if(a.pose!=='sit' && !npcPassable(px,py,11)) continue;
-      const rnd=npcRng(npcHash32('anchor|'+a.id+'|'+(a.identity||'')));
+      if(G.npcs.some(o=>Math.hypot(o.x-px,o.y-py)<.85*TILE&&Math.abs((o.deckY??0)-(a.y??0))<1.2))continue;
+      let spot;
+      if(a.stop){
+        if(!busStopOpen(a.stop))continue;
+        spot=BusPassengers.surface(a.x,a.z,a.y);
+        if(!spot||(!spot.deck&&isRoadPoint(px,py)))continue;
+      }else if(a.pose!=='sit'&&!npcPassable(px,py,11))continue;
+      const rnd=npcRng(npcHash32('anchor|'+a.id+'|'+(vacancies?G.t:a.identity||'')));
       const type=anchorRoles[a.identity] || (NPC_KINDS[a.identity]?a.identity:'walker');
       const n=person(type,{x:Math.floor(a.x),y:Math.floor(a.z)},rnd);
       n.anchorId=a.id;
+      if(spot?.deck){n.deck=spot.deck;n.deckY=spot.y;}
       n.dailyRole=a.postType==='vendor'?'staff':(DAILY3.identities[a.identity]||type);
       n.x=px; n.y=py; n.ang=Math.PI/2-(a.yaw||0);
       const loop=a.loop;
       const points=loop?.pts.map(q=>({x:q.x*TILE,y:q.z*TILE}));
       const pace=a.postType==='play'?1.95:(a.postType==='carry'?0.82:0.92);
-      const benchKey=a.bench?.wreckKey,stopKey=a.stop?.wreckKey;
-      if((a.pose==='sit' && benchKey && CITYDAMAGE.destroyed(benchKey)) || (stopKey && CITYDAMAGE.destroyed(stopKey))){
+      const benchKey=a.bench?.wreckKey;
+      if(a.pose==='sit'&&benchKey&&CITYDAMAGE.destroyed(benchKey)){
         n.post=null; n.seatMix=0;
       }else{
         n.post={type:a.postType,x:px,y:py,ang:n.ang,group:fkey,points,
           index:points&&points.length>1?1:0,duration:6+n.seed%7,clock:(n.seed%23)*.21,
-          phone:!!a.phone,pace:pace*TILE,benchKey,stopKey};
+          phone:!!a.phone,pace:pace*TILE,benchKey,stopIndex:a.stop?.index};
         if(a.pose==='sit') n.seatMix=1;
       }
       if(a.pet) n.pet=true;
@@ -322,7 +331,7 @@ const CityPopulation=(()=>{
       place(23,32,Math.PI,'同行旅客',['我在二楼出发厅等人。']);
     }
   }
-  // 两座商业枢纽共用净空检查。工作人员跟着柜台，顾客只走预留通道。
+  // 商业枢纽共用净空检查。工作人员跟着柜台，顾客只走预留通道。
   function stockConcourse(plan,random,places,occupied){
     const {x0,y0,level:l}=plan,half=Math.PI/2;
     const free=new Set(places.map(p=>(p.y-y0)*plan.w+p.x-x0));
@@ -357,6 +366,87 @@ const CityPopulation=(()=>{
         n.post.index=1;n.post.pace=34+n.seed%7;
       }
       return n;
+    }
+    if(plan.musicHall)return jinghuAudience(plan,random,place);
+    if(plan.stadium||plan.jinghuParking){
+      if(plan.program==='pitch'){
+        JinghuMatch.enter(plan,random,person);
+        return jinghuAudience.stands(plan);
+      }
+      for(const [x,z,ang,title,text,staff,walk] of plan.posts){
+        const n=place(x-x0,z-y0,ang,staff?'staff':'shopper',title,text,staff?'staff':'shopper',walk,true);
+        if(n)n.dutyHours=jinghuAudience.shift(plan,n,staff);
+      }
+      return;
+    }
+    if(plan.wanxinli){
+      const point=(x,z)=>({x:x*TILE,y:z*TILE});
+      // 各翼从最近的连通口进出，尤其是隔着站厅的两段 R 线商廊。
+      function arrival(x,z){
+        if(!l)return point(203.5,80.62);
+        if(l===3){
+          if(z>=94)return point(226.48,100.46);
+          if(x>=227)return point(x<235?231.64:238.3,88.15);
+          if(x>214)return point(223.53,88.67);
+        }
+        if(l===4){
+          if(z>=94)return point(222.32,100.75);
+          if(x>227)return point(227.5,93.51);
+          return point(223.53,88.67);
+        }
+      }
+      for(const [x,z,dir,kind,title,text,key,hours,route] of wanxinliPosts[l]){
+        const fixture=key&&plan.objs.find(o=>o.wanxinli===key);
+        if(fixture?.broken)continue;
+        const role=l>=4&&kind==='staff'&&z<94?'technician':kind;
+        const n=place(x-x0,z-y0,dir*half,kind,title,text,role,0,true);
+        if(!n)continue;
+        n.dutyHours=hours||plan.hours;
+        n.shiftDoor=arrival(x,z);
+        if(fixture)n.post.fixture=fixture;
+        if(kind==='staff'){
+          n.look.shirt=['#25635b','#36576a','#804123','#4c7c59','#264045','#46555e'][l];
+          n.look.apron=l<5;
+        }else if(kind==='courier'){
+          n.look.prop='crate';
+        }else if(kind==='tourist'||kind==='shopper'||kind==='commuter'&&n.seed%3){
+          n.look.bag=true;n.look.prop='bag';
+        }
+        n.look.sig=npcLookKey(n.look);
+        if(!route)continue;
+        // 只预留各人的起点。过道可以共享，沿途由普通行人系统实时避让。
+        const action=kind==='commuter'?'phoneCheck':kind==='shopper'?'browse':'survey';
+        const points=[{...point(x,z),ang:n.ang,action,wait:1.6+n.seed%13*.17}];
+        for(const [u,v,wait=0,face,activity='survey'] of route){
+          const p=point(u,v);
+          if(!CONTACT3.blocked(p.x,p.y,11,0,1.65))
+            points.push({...p,wait,ang:face==null?undefined:face*half,action:activity});
+        }
+        if(points.length>1)Object.assign(n.post,{points,index:1,
+          pace:(kind==='commuter'?56:kind==='elder'?29:40)+n.seed%11});
+      }
+      if(plan.waiting)for(const [i,kind,text,hours] of [
+        [0,'elder','这班人多，等下一班。',[573,911]],
+        [2,'commuter','快到了就给我电话。',[395,1182]],
+        [4,'tourist','咱们在饼店旁边碰头。',[692,1308]]
+      ]){
+        const o=plan.waiting[i];
+        const n=sit(o,o.x-x0,o.z-y0,-1,kind,'候车客',text,true);
+        if(n){n.dutyHours=hours;n.shiftDoor=arrival(o.x,o.z);}
+      }
+      // 桌边终点在凳外，最后半步沿椅面方向入座。午市和晚市错开，不整层同时出现。
+      for(const [i,s] of plan.teaSeats.entries()){
+        const [start,end]=[[0,391],[17,345],[226,664],[354,819],[23,422],
+          [153,564],[327,837],[259,759],[8,373],[456,821]][i];
+        const from=plan.hours[0]+start;
+        const n=place(s.x+.72*s.dx-x0,s.z+.72*s.dz-y0,Math.atan2(-s.dz,-s.dx),
+          i%2?'shopper':'elder','茶客',i%2?'水滚了，劳驾添一壶。':'楼下刚出了一笼叉烧包。','shopper',0,true);
+        if(!n)continue;
+        n.dutyHours=[from,Math.min(plan.hours[1],plan.hours[0]+end)];
+        n.shiftDoor=arrival(s.x,s.z);
+        seatGuest(n,{dining:true,obj:s.stool,x:s.x*TILE,y:s.z*TILE});
+      }
+      return;
     }
     if(plan.newBay){
       const hosts=[
@@ -412,15 +502,20 @@ const CityPopulation=(()=>{
     }
     // 采用现有坐下、受惊起身、返回和座椅损毁动作。入口是长椅正前方
     // 或餐椅背后的空地，寻路的终点始终在家具之外。
-    function sit(o,x,z,side,kind,title,text){
+    function sit(o,x,z,side,kind,title,text,assigned=false){
       const table=o.kind==='diningtable',ang=side*half;
       const landing=table?z-side*.893:z+side*.962;
-      const n=place(x,landing,ang,kind,title,text,table?'shopper':'passenger');
+      const n=place(x,landing,ang,kind,title,text,table?'shopper':'passenger',0,assigned);
       if(!n)return;
-      const seat={seed:o.seed,obj:o,wreckKey:o.wreckKey,marina:true,dining:table,x:(x0+x)*TILE,y:(y0+z)*TILE};
-      const home={x:n.x,y:n.y,ang};
+      seatGuest(n,{seed:o.seed,obj:o,wreckKey:o.wreckKey,dining:table,x:(x0+x)*TILE,y:(y0+z)*TILE});
+      return n;
+    }
+    function seatGuest(n,seat){
+      const table=seat.dining;
+      seat.publicSeat=true;
+      const home={x:n.x,y:n.y,ang:n.ang};
       Object.assign(n.post,{office:true,seat,home,docked:true,type:'sit',task:'rest'});
-      if(table)n.post.clock=o.seed%97*.11;
+      if(table)n.post.clock=(seat.seed??n.seed)%97*.11;
       Object.assign(n.look,{phone:!table,hat:null,hatKind:null});
       n.look.sig=npcLookKey(n.look);
       n.x=seat.x;n.y=seat.y;n.seatMix=1;
@@ -483,6 +578,7 @@ const CityPopulation=(()=>{
     const roof=program==='roof';
     // 先登记本层设备的真实碰撞，再从与入口连通的地面里选位置。
     CITYACT.listIndoor(plan);
+    if(plan.musicHall||plan.stadium&&level===3||plan.wanxinli)return stockConcourse(plan,random,[],[]);
     const entries=[plan.elevator?.approach,plan.stairs?.approach,plan.spawn].filter(Boolean);
     const gap=p=>Math.min(cellDistance(p,rat.x/TILE,rat.y/TILE),
       ...entries.map(e=>cellDistance(p,e.x/TILE,e.y/TILE)));
@@ -516,6 +612,19 @@ const CityPopulation=(()=>{
       actor.look.sig=npcLookKey(actor.look);
     }
     const concourse=plan.marina&&level<3;
+    if(plan.stadium||plan.jinghuParking){
+      stockConcourse(plan,random,places,occupied);
+      const count=plan.stadium?[21,10,30][level]:level===3?0:4;
+      let visiting=0;
+      for(const q of places){
+        if(visiting>=count)break;
+        if(gap(q)<1.6||occupied.some(o=>cellDistance(o,q.x+.5,q.y+.5)<1.46))continue;
+        const visitor=person(plan.stadium&&level===1?'jogger':random()>.4?'shopper':'walker',q,random);
+        visitor.dutyHours=jinghuAudience.shift(plan,visitor,false,visiting);
+        occupied.push(q);visiting++;
+      }
+      return;
+    }
     if(concourse||plan.newBay&&level<5)stockConcourse(plan,random,places,occupied);
     function take(distance){
       const p=places.find(q=>gap(q)>=Math.min(distance,1.55) &&
@@ -557,7 +666,7 @@ const CityPopulation=(()=>{
     }
     const lowCeiling=!roof && !concourse && !plan.airport && !plan.marina &&
       plan.ceilY!=null && (plan.ceilY-plan.floorY)<=3.3;
-    const choices=home ? ['slipper','yarn','remote','clock','toy'] : shop ?
+    const choices=home ? ['slipper','yarn','clock','toy'] : shop ?
       ['pot',lowCeiling?'bell':'can','bucket','box'] : roof ? ['pfan','boots','box'] :
       ['fan','box',lowCeiling?'bell':'clock','lamp2'];
     const ids=plan.newBay?[]:[seed%2?'box':'can',choose(choices,random),'toy'];
@@ -578,8 +687,12 @@ const CityPopulation=(()=>{
       }
     }
   }
-  function stockRoom(b,level,plan,key){
-    stockFloor(b,level,plan,key);
+  function stockRoom(b,level,plan,key,preview=false){
+    if(preview)stockConcourse(plan,npcRng(npcHash32(key)),[],[]);
+    else{
+      Equipment.remotes(plan.objs);
+      stockFloor(b,level,plan,key);
+    }
     // 帆影汇的乘客、船员与 T1 固定岗位不能被普通商铺排班替换。
     if(plan.marina&&level<3){
       const duty=[],posts=[];
@@ -597,9 +710,9 @@ const CityPopulation=(()=>{
     if(plan.airport)TIDE_STAFF.inside(plan);
   }
   function reset(){
-    placeGrid=null;placeCount=-1;
+    placeGrid=null;places=null;
   }
-  return {reset,isOld,populate,stockRoom};
+  return {reset,isOld,hasQueue,placeCrew,populate,stockRoom};
 })();
 
 // 开局只补近处人行道空位，保留先检查车辆、再按距离尝试两人的顺序。

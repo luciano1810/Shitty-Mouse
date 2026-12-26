@@ -19,8 +19,9 @@ function tideOptions(){
 }
 function tideSnapshot(presentMap=true){
   const p=G.pursuit,playing=G3.started,paused=G3.paused,catcher=Capture.state();
+  const note=UI3.note();
   const result={mode:G.over?'over':!playing?'title':paused?'pause':'play',time:G.t,hero:G3.hero,
-    booted:G3.booted,note:UI3.note(),locked:PlayInput.locked(),
+    booted:G3.booted,note:playing&&TideSewer.active()&&note?.[1]==='teach'?null:note,locked:PlayInput.locked(),
     scale:Graphics.limits.scale,quality:Graphics.level,clock:CityTime.clock(),phase:CityTime.phase(),weather:G.weather?.type||'clear',
     fps:Tide.fps??0,damageSerial:Tide.damageSerial};
   if(!playing||paused||Tide.settingsDirty){result.settings=tideOptions();Tide.settingsDirty=false;}
@@ -36,6 +37,7 @@ function tideSnapshot(presentMap=true){
   }
   result.physicsSerial=TideDynamics.stats().serial;
   if(Tide.changed){result.prefs=Tide.prefs;Tide.changed=false;}
+  if(playing&&!G.over)result.music=Tide.music;
   if(p&&playing){
     result.city=citySnapshot(presentMap,p);
     if(!G.over&&!paused)result.physics=TideDynamics.snapshot();

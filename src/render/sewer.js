@@ -84,8 +84,9 @@ function sewerView(scene,playerGroup){
         part.moving=mesh(group,moving,.67,-.35);
       }
       mesh(group,fixed,0,0);
-      part.light=new THREE.PointLight(0xff6832,1.35,3.4);
-      part.light.position.set(0,s.h,.57);
+      part.light=new THREE.PointLight(0xff6832,.36,2.1);
+      part.light.position.copy(part.lamp.position);
+      part.light.position.z+=.075;
       group.add(part.light);
     }
   }
@@ -101,7 +102,7 @@ function sewerView(scene,playerGroup){
       if(s.name)mat.flow+=clamp(age/.8,0,1);
       lamp.material.color.setHex(open?0x64ffbb:0xff5b24);
       light.color.copy(lamp.material.color);
-      light.intensity=open?2.4:1.35;
+      light.intensity=open?.60:.36;
     }
   }
   function build({exits,stations,buddies,food:items,remaining}){
@@ -128,9 +129,23 @@ function sewerView(scene,playerGroup){
       }
     }
 
+    // 灯头略低于发光面，圆厅和中心检修区共用一套灯具。
+    function ceilingLamp(group){
+      cyl(0x243936,0,3.52,0,.96,.22);
+      RIG.addPart(glowParts,RIG.cylG(.77,.77,.09,24),0xffedbd,0,3.38,0);
+      const lamp=new THREE.PointLight(0xffedbd,LIGHT3.downlight(3.28,.42),7.8);
+      lamp.position.set(0,3.28,0);
+      lamp.userData.downBeam=1.26;
+      group.add(lamp);
+    }
+    ceilingLamp(root);
     // 东北角返回井口竖井与壁挂铁梯
     cyl(0x1b2120, 3.15, 3.49, -3.15, 0.68, 0.22);
     glowBox(0xc9f5e6, 3.15, 3.37, -3.15, 0.85, 0.06, 0.85);
+    const shaftLamp=new THREE.PointLight(0xc9f5e6,LIGHT3.downlight(3.26,.27),6.8);
+    shaftLamp.position.set(3.15,3.26,-3.15);
+    shaftLamp.userData.downBeam=.84;
+    root.add(shaftLamp);
     for (let ry = 0.28; ry <= 3.35; ry += 0.40) box(metal, 3.15, ry, -3.72, 0.56, 0.05, 0.05);
     box(metal, 2.87, 1.82, -3.72, 0.05, 3.45, 0.05);
     box(metal, 3.43, 1.82, -3.72, 0.05, 3.45, 0.05);
@@ -215,8 +230,8 @@ function sewerView(scene,playerGroup){
           pipe(0x384241, s, side * 1.84, 2.12, 0.155, 0.16);
           pipe(metal, s - 0.06, side * 1.84, 2.12, 0.162, 0.032);
         }
-        const light = new THREE.PointLight(tint, 2.8, 5.4);
-        light.position.set(x(s,-1.48),1.46,z(s,-1.48));
+        const light = new THREE.PointLight(tint, 1.32, 5.1);
+        light.position.set(x(s,-1.76),1.43,z(s,-1.76));
         (tile||root).add(light);
         slab(0x243332, s, -1.99, 1.43, 0.29, 0.14, 0.54);
         slab(tint, s, -1.89, 1.43, 0.17, 0.1, 0.36, 0, glowParts);
@@ -243,6 +258,9 @@ function sewerView(scene,playerGroup){
     }
     for (const [x,z] of [[-1.62,8.6],[1.55,9.2]]) {
       mushroom(glowParts,x,0.08,z,0.18);
+      const bioluminescence=new THREE.PointLight(0x6fd8ac,.22,1.65);
+      bioluminescence.position.set(x,.43,z);
+      root.add(bioluminescence);
       mushroom(glowParts,x-0.19,0.08,z-0.14,0.1);
       mushroom(glowParts,x+0.2,0.08,z-0.1,0.125);
     }
@@ -308,12 +326,14 @@ function sewerView(scene,playerGroup){
       const y=spring+Math.sqrt(bore*bore-inner*inner)+.012;
       for (const x of [trackFace,run-.16]) slab(mortar,x,(y+.95)/2,z,.33,.95-y,bore/10.5+.002);
     }
-    for (const x of [trackFace-.59,run+.64]) {
-      const lamp=new THREE.PointLight(0xf5bc73,.56,2.55);
-      lamp.position.set(x,.77,.52);
+    for (const x of [trackFace,run-.18]) {
+      const h=spring+bore-.1;
+      glowBox(0xf5bc73,x,h,0,.24,.044,.16);
+      const lamp=new THREE.PointLight(0xf5bc73,.38,2.55);
+      lamp.position.set(x,h-.065,0);
       access.add(lamp);
     }
-    access.add(new THREE.Mesh(RIG.bake(parts),lit));
+    access.add(new THREE.Mesh(RIG.bake(parts),lit),new THREE.Mesh(RIG.bake(glowParts),unlit));
     addSection(access,railDoor.x,0,run);
     for (const e of edges) {
       if (!e.a.index) continue;
@@ -367,30 +387,13 @@ function sewerView(scene,playerGroup){
         for (let y=.3;y<3.45;y+=.33) radial(0xd2b582,a,6.81,y,.88,.062,.08);
         radial(0x17272b,a,6.71,2.66,1.54,.48,.14);
         radial(tint,a,6.61,2.66,1.36,.31,.08,glowParts);
-        const light=new THREE.PointLight(tint,5,7);
-        light.position.set(5.2*Math.sin(a),2.3,5.2*Math.cos(a));
+        const light=new THREE.PointLight(tint,1.65,5.6);
+        light.position.set(6.46*Math.sin(a),2.66,6.46*Math.cos(a));
         group.add(light);
       }
-      const lamp=new THREE.PointLight(0xffebc6,6,10);
-      lamp.position.set(0,2.96,0);
-      cyl(0x243936,0,3.52,0,.96,.22);
-      RIG.addPart(glowParts,RIG.cylG(.77,.77,.09,24),0xffedbd,0,3.38,0);
-      group.add(lamp,new THREE.Mesh(RIG.bake(parts),lit),new THREE.Mesh(RIG.bake(glowParts),unlit));
+      ceilingLamp(group);
+      group.add(new THREE.Mesh(RIG.bake(parts),lit),new THREE.Mesh(RIG.bake(glowParts),unlit));
       addSection(group,n.x,n.z,ROOM_R);
-    }
-
-    // 支道末端补光
-    const lights = [
-      [0xffe5bc, 4.2, 8, 0, 2.8, 0],
-      [0x9ef5dc, 3.6, 6, 0, 2.4, -18],
-      [0xffd68e, 3.6, 6, 0, 2.4, 9.5],
-      [0x9cc8ff, 3.6, 6, 20, 2.4, 0],
-      [0xffba82, 3.6, 6, -16, 2.4, 0]
-    ];
-    for (const [col, int, dist, lx, ly, lz] of lights) {
-      const pl = new THREE.PointLight(col, int, dist);
-      pl.position.set(lx, ly, lz);
-      root.add(pl);
     }
 
     // 与玩家共用角色造型和动画，伙伴不参与玩家输入与碰撞。

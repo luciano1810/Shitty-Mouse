@@ -28,7 +28,7 @@ const ImpactModels=(()=>{
   }
 
   // 车头、轮缘、门扇与车顶在侧翻时都可能先接地。只在撞击时读取一次，
-  // 以 10 厘米见方的小格保留三个轴向的极点，后续支撑求解不访问网格。
+  // 以 10 厘米见方的小格保留轴向与斜向支点，后续支撑求解不访问网格。
   function hull(model){
     const cells=new Map();
     const instance=new THREE.Matrix4(),point=new THREE.Vector3();
@@ -45,6 +45,11 @@ const ImpactModels=(()=>{
           const axis=a===0?'x':a===1?'y':'z';
           if(!cell[2*a]||v[axis]<cell[2*a][axis])cell[2*a]=q??={x:v.x,y:v.y,z:v.z};
           if(!cell[2*a+1]||v[axis]>cell[2*a+1][axis])cell[2*a+1]=q??={x:v.x,y:v.y,z:v.z};
+        }
+        // 圆胎滚到斜面时，最低点往往在胎底和侧壁极点之间。
+        for(let j=0;j<4;j++){
+          const axis=j<2?'x':'z',sign=j&1?1:-1,last=cell[6+j];
+          if(!last||v.y-last.y+sign*(v[axis]-last[axis])<0)cell[6+j]=q??={x:v.x,y:v.y,z:v.z};
         }
       }
     }

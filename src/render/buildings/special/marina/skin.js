@@ -15,8 +15,8 @@ const TIDE_MARINA_SKIN=(()=>{
   function storey(parent,level,addPane){
     const y=level*m.storey,office=level>=3;
     const facade=branch(parent,(level+1)+'F · 玻璃幕墙',0,y,0);
-    const lining=branch(facade,'内衬与展窗'),k=new Kit(facade,0),b=new Kit(lining,0);
-    const afterDark=branch(lining,'夜间橱窗'),nights=new Kit(afterDark,0);
+    const lining=branch(facade,'内衬与展窗'),k=new Kit(facade,0,true),b=new Kit(lining,0,true);
+    const afterDark=branch(lining,'夜间橱窗'),nights=new Kit(afterDark,0,true);
     litFloors.push(afterDark);
     spans(level,p=>{
       const {x,z,yaw,width:w,n}=p,o=addPane(p);
@@ -26,7 +26,7 @@ const TIDE_MARINA_SKIN=(()=>{
         [0x1d4658,0x235467,0x194754,0x204757];
       k.object(o,()=>k.at(x,0,z,yaw,()=>{
         k.box(0,MarinaFacade.glassY,0,w-.027,MarinaFacade.glassH,.032,office?0x7baab1:0x70a2b3,entry||office||n%9!==1?'glass':'tint');
-        k.box(-w/2,1.59,0,.054,3.18,.127,spruce,'metal');
+        k.section('mullion','y',-w/2,1.59,0,.054,3.18,.127,spruce,'metal');
         k.box(0,.068,0,w,.115,.093,deep,'metal');
         if(!entry&&!joint){
           // Fins fold gradually toward the water. Slender at the base,
@@ -41,7 +41,7 @@ const TIDE_MARINA_SKIN=(()=>{
         }
         if(!office&&level===0&&n%5===0&&!entry){
           k.box(0,.269,.068,w,.39,.13,stone,'stone');
-          k.box(0,.485,.025,w,.042,.147,brass,'metal');
+          k.section('sill','x',0,.485,.025,w,.042,.147,brass,'metal');
         }
       }));
       const key=Math.floor(n/3)+2*level,mask=(key*13+n*11)%19;
@@ -273,7 +273,7 @@ const TIDE_MARINA_SKIN=(()=>{
     }
   }
   function build(parent,register,rail){
-    const k=new Kit(parent,0),linings=[];
+    const k=new Kit(parent,0,true),linings=[];
     for(let l=0;l<m.floors;l++){
       linings.push(storey(parent,l,register));
       cornice(k,l);

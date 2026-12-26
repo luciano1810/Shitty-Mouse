@@ -2,9 +2,10 @@
 const {steerNpcToward,integrateWalk,npcClearPath,npcCross,npcCrossDir,npcFollowPath,npcSteer,
     npcNearestSidewalk,npcGroundClear,npcPassable}=pedestrianMotion({
   allowed(x,z){
-    if(!G.inBuilding)return !newBayRoads.ramp(x,z,.4)&&!CITY3D.stationApproachAt(x,z);
+    if(!G.inBuilding)return !newBayRoads.ramp(x,z,.4)&&!CITY3D.stationApproachAt(x,z)&&!RoadDamage.openWater(x,z);
     return G.inBuilding.id!=='xinwancheng'||newBayRoads.customers(G.inBuilding.level,x,z);
   },
+  walkDeck:(n,dt)=>CITYDECK.move(n,dt),
   crossingTraffic:CL3.crossingTraffic,
   safety:NpcSafety,speak:TideSpeech.npc
 });

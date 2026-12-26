@@ -91,7 +91,12 @@ function storyProgress({DEED_META,districtAt,reached,breaking}){
   }
   function enqueueEvent(opts){
     const s=sync();
-    if(opts.dedupeKey&&s.pending.some(j=>j.dedupeKey===opts.dedupeKey))return;
+    const queued=opts.dedupeKey&&s.pending.find(j=>j.dedupeKey===opts.dedupeKey);
+    if(queued){
+      // 同一事件可能先由高警戒预告，随后才完成章节目标。沿用原播出时间与唯一播报。
+      if(opts.nextChapter)queued.nextChapter=Math.max(queued.nextChapter||0,opts.nextChapter);
+      return;
+    }
     // 传闻保留事件发生时的章节。只有主线节点可以在媒体确认时推进任务。
     const chapter=opts.nextChapter??s.chapter;
     const now=G.t||0;
@@ -115,8 +120,9 @@ function storyProgress({DEED_META,districtAt,reached,breaking}){
       at:now+mediaDelay,
       kind:'media',
       dedupeKey:opts.dedupeKey||null,
-      onFire:()=>{
-        if(opts.nextChapter)advanceTo(opts.nextChapter);
+      nextChapter:opts.nextChapter,
+      onFire(){
+        if(this.nextChapter)advanceTo(this.nextChapter);
         if(opts.onCommit)opts.onCommit(s);
         if(opts.headline){
 

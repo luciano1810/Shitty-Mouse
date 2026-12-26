@@ -1,5 +1,5 @@
 // 旧城保留单一实景，阁楼和一楼共用墙、窗和屋面遮挡。
-function oldTownScene({kit,fx},partition,building){
+function oldTownScene({kit,fx},partition,building,doorState){
   const WALL_H = 2.70;
   const ATTIC_H = 2.45;
   let lastSyncT = -1;
@@ -24,6 +24,18 @@ function oldTownScene({kit,fx},partition,building){
     _wc.copy(t.col).multiplyScalar(nd);
     t.mesh.setColorAt(t.slot, _wc);
     if (t.mesh.instanceColor) t.mesh.instanceColor.needsUpdate = true;
+  }
+
+  const byCell=[new Map(),new Map()];
+  function strike(x,z,floor,p,hp){
+    const tile=byCell[floor]?.get(z*WORLD_W+x);
+    if(!tile||tile.dead)return false;
+    const across=Math.abs(p.dx)*tile.d>Math.abs(p.dz)*tile.w;
+    const face=across?{nx:Math.sign(p.dx),nz:0}:{nx:0,nz:Math.sign(p.dz)};
+    if(!face.nx&&!face.nz)return false;
+    const y=Math.min(floor*FLOOR1_Y+(floor?ATTIC_H:WALL_H)-.025,p.y);
+    fx.wallDecal(tile,face,y,.51+.087*(5-hp),5-hp,p);
+    return true;
   }
 
   function damageWallsNear(x, z, R, power){
@@ -51,13 +63,8 @@ function oldTownScene({kit,fx},partition,building){
       }
       if (!best) continue;
 
-      const wx=cx+best.nx*.512,wz=cz+best.nz*.512;
-      const rad = 0.9 + hash(t.x, t.y) * 0.75;
-      const slot = fx.wallDecal(wx, 1.18 + hash(t.x + 2, t.y) * 1.05, wz, best.ry, rad, power);
-      if (slot !== undefined && slot >= 0){
-        if (!t.decals) t.decals = [];
-        t.decals.push(slot);
-      }
+      const rad=.9+hash(t.x,t.y)*.75;
+      fx.wallDecal(t,best,1.18+hash(t.x+2,t.y)*1.05,rad,power);
       darkenTile(t, 0.62 + hash(t.x, t.y + 3) * 0.18);
       n++;
     }
@@ -94,6 +101,32 @@ function oldTownScene({kit,fx},partition,building){
     floors.breakTile(ground,t,0);
   }
 
+  const doors=[];
+  function installDoors(){
+    doors.length=0;
+    for(const floor of [0,1]){
+      const make=EntryPanels.houseKit(floor,floor?ATTIC_H:WALL_H);
+      for(const door of doorState.levels[floor]){
+        const group=make();
+        group.rotation.y=door.across?0:Math.PI/2;
+        group.position.set(door.x,floor*FLOOR1_Y,door.z);
+        root.add(group);
+        doors.push({group,door});
+      }
+    }
+    syncDoors();
+  }
+  function syncDoors(){
+    const rx=rat.x/TILE,rz=rat.y/TILE;
+    for(const {group,door} of doors){
+      const {x,z,k}=door;
+      group.visible=(rx-x)**2+(rz-z)**2<80*80&&doorState.supported(door);
+      if(!group.visible)continue;
+      const [,left,right]=group.children;
+      left.position.x=-(right.position.x=.5+k);
+      left.visible=right.visible=k<1;
+    }
+  }
   function build(scene){
     if(ground){
       weather.reset();
@@ -119,29 +152,50 @@ function oldTownScene({kit,fx},partition,building){
     upper=roofs.loft(floors,gaps);
     root.add(upper);
     upperWalls=walls.loft(root,HOUSE.iw+1,TERRACE.r1+1-HOUSE.dy);
+    for(const [i,set] of [groundWalls,upperWalls].entries()){
+      byCell[i].clear();
+      for(const tile of set.tiles)byCell[i].set(tile.y*WORLD_W+tile.x,tile);
+    }
+    installDoors();
     scene.add(root);
     lastBlastT=0;
     lastSyncT=-1;
   }
   function sync(dt){
+    syncDoors();
     weather.update(dt,ground);
     windows.light();
     facades.update();
     if(lastSyncT>=0&&G.t-lastSyncT<.18)return;
+    if(!groundWalls)return;
     lastSyncT=G.t;
     const {street,house}=groundWalls;
     walls.sync(street,MAP[0].grid,onWallBroken);
     walls.sync(house,MAP[0].grid,onWallBroken);
     walls.sync(upperWalls,MAP[1].grid,t=>{
+      if(t.decals)for(const mark of t.decals)fx.hideDecal(mark);
       roofs.syncFixtures(roofs.roofAt(t.x,t.y));
       floors.breakTile(upper,t,1);
     });
   }
+  function clearBayFixtures(floor){
+    if(!floor||!groundWalls)return;
+    for(const list of [groundWalls.street?.tiles,groundWalls.house?.tiles]){
+      if(!list)continue;
+      for(const t of list){
+        if(!floor.cleared(t.x+.5,t.y+.5)&&!floor.exposed(t.x,t.y))continue;
+        facades.remove(t);
+        windows.shatterWindowsAtTile(t);
+        weather.hideRoofSnow(t);
+        if(t.decals){for(const slot of t.decals)fx.hideDecal(slot);t.decals=null;}
+      }
+    }
+  }
   function setVisible(v){
     root.visible=v;
   }
-  return {build,sync,blast,setVisible,invalidateWalls(){lastSyncT=-1;},
+  return {build,sync,blast,strike,setVisible,invalidateWalls(){lastSyncT=-1;},
     wallHeight:WALL_H,puddleAt:weather.puddleAt,nearWindows:windows.nearWindows,
     slabs:roofs.slabs,oldRoofs:roofs.oldRoofs,ceilingAt:roofs.ceilingAt,roofAt:roofs.roofAt,
-    removeFloor:roofs.removeFloor};
+    removeFloor:roofs.removeFloor,syncFixtures:roofs.syncFixtures,clearBayFixtures};
 }

@@ -48,11 +48,11 @@ function createCityPlan(region, deeds, lotsSource, planning){
   function bridgeHeightAt(x,z) {
     var b=bridgeAt(x,z);
     if (!b) return null;
-    var walk=Math.abs(b.across(x,z))>b.roadWidth*0.5;
-    return b.height(b.along(x,z))+(walk?0.105:0);
+    const s=b.along(x,z),walk=b.onSpan(s)&&Math.abs(b.across(x,z))>b.roadWidth*.5;
+    return b.height(s)+(walk ? .105 : 0);
   }
 
-  const {highways, interchanges, southDeck, approaches, sailSpan, capeSpan, offsetAt, nearestIndex,
+  const {highways, interchanges, portOffset, approaches, sailSpan, capeSpan, offsetAt, nearestIndex,
     highwayRoutes, islandSpine} = highwayAlignments({region, east, south, roads, addPath, bridges, projected, alignment, roundBends, easeGrade});
 
   const {railways, stations, railStops, railById, stationById, railCut, railSection, railway} = railNetwork({region, east, south, oldX, oldZ, bridges, projected, alignment, easeGrade, sailSpan,
@@ -121,6 +121,8 @@ function createCityPlan(region, deeds, lotsSource, planning){
     for(var j=1;j<top.length;j++){
       var base=top[j].y,groundRun=line.byGroundStation(top[j].s);
       rasterPath([top[j-1],top[j]],3.85,function(i,d2){
+        // 线段端帽不能穿过洞口，把上方本可行车的隧道顶标为墙。
+        if(line.cut && i%COLS+.5<line.cut.x0)return;
         railClearance[i]=Math.min(railClearance[i]||1e3,base);
         // 低位引道的高度沿轨变化。外沿和能钻入的梁下交给实际梁、挡墙判定。
         if(base>=2.85 || d2>=9)return;
@@ -146,7 +148,7 @@ function createCityPlan(region, deeds, lotsSource, planning){
     });
   });
   for(var cz=railCut.z0;cz<railCut.z1;cz++)for(var cx=railCut.x0;cx<railCut.x1;cx++){
-    bankMask[cz*COLS+cx]=HARD_BANK;reserved[cz*COLS+cx]=1;
+    bankMask[cz*COLS+cx]=RAIL_BED;reserved[cz*COLS+cx]=1;
   }
   // 侧石到门前格中心的净距。以连续的中心线测量，弯道也按实际路宽退界。
   if(region)for(const r of roads){
@@ -194,7 +196,7 @@ function createCityPlan(region, deeds, lotsSource, planning){
   /* 互通内侧留作交通绿岛，不在车道围合的中心塞入楼房。 */
   var islandsInRoad = [[377.05,160.05,10],[407.6,190.6,8],[156.85,266,10]];
   if(region)islandsInRoad=[[east(393.5)-16.45,south(176.5)-16.45,10],
-    [east(393.5)+14.1,south(176.5)+14.1,8],[east(170.5)-southDeck.width*.347-20,south(282.5)-30,13]];
+    [east(393.5)+14.1,south(176.5)+14.1,8],[east(170.5)-portOffset-20,south(282.5)-30,13]];
   islandsInRoad.forEach(function(a){
     var r=Math.ceil(a[2]+2);
     for(var y=Math.floor(a[1])-r;y<=a[1]+r;y++) for(var x=Math.floor(a[0])-r;x<=a[0]+r;x++) {
@@ -294,7 +296,7 @@ function createCityPlan(region, deeds, lotsSource, planning){
       // Only the last, south-facing gangways rise to their decks.
       return b.y===a.y?a.y:a.y+(b.y-a.y)*clamp((y-a.z)/(b.z-a.z),0,1);
     }
-    const court=surfaces?.works.surfaceYAt(x,y)??surfaces?.parks.surfaceYAt(x,y);
+    const court=musicHallDefinition.surfaceYAt(x,y)??surfaces?.works.surfaceYAt(x,y)??surfaces?.parks.surfaceYAt(x,y);
     if(court!=null)return court;
     if(region && (region.designed(x,y)||((x>1016+region.moveX&&y>=446+region.moveZ||
         x>1088+region.moveX&&y>=371+region.moveZ)&&landAt(x,y))))return .03;
@@ -426,7 +428,9 @@ function createCityPlan(region, deeds, lotsSource, planning){
       entrance:{x:Math.round(east(ex)),y:Math.round(south(ey)),dir},dir,landmark,
       infill:rowHouse,style:{...style}};
     usedStyleSeeds.add(style.seed);
-    registerFloors(b,'standard');
+    if(id==='infill-0638')wanxinliDefinition(b,registerFloors,roads);
+    else if(JinghuSite.parcels[id])JinghuSite.register(b,registerFloors);
+    else registerFloors(b,'standard');
     (rowHouse?infill:buildings).push(b);
   }
   // 旧城原有房间保留自己的一套室内系统。外围街屋的门则记在同一份城市索引里。
@@ -507,15 +511,15 @@ function createCityPlan(region, deeds, lotsSource, planning){
   function applyParcels(records){
     entranceSet.clear();
     // Keep the original addresses, relocating four small infill lots west of the plazas.
-    const setback={
+    const setback={...JinghuSite.setback,
       'infill-0704':[563,190,13,14,576,196,'E',3,'downtown'],
       'infill-0650':[562,222,15,13,577,228,'E',3,'downtown'],
       'infill-0642':[563,237,13,13,576,243,'E',3,'downtown'],
       'infill-0419':[562,173,13,13,575,179,'E',2,'downtown']
     };
     for(const b of allBuildings){
-      const r=b.production==='special'?[b.x0,b.y0,b.w,b.d,b.entrance.x,b.entrance.y,
-        b.entrance.dir,b.marina?27:b.newBay?3:7,b.district]:setback[b.id]||records?.[b.id];
+      const r=b.production==='special'&&!b.wanxinli?[b.x0,b.y0,b.w,b.d,b.entrance.x,b.entrance.y,
+        b.entrance.dir,b.jinghu?b.span:b.marina?27:b.newBay?3:7,b.district]:setback[b.id]||records?.[b.id];
       if(!r)throw Error('Missing building parcel '+b.id);
       const [x0,y0,w,d,ex,ey,dir,span,district]=r,x1=x0+w-1,y1=y0+d-1;
       b.originalDistrict=b.district;
@@ -530,6 +534,10 @@ function createCityPlan(region, deeds, lotsSource, planning){
       if(!b.fringe&&!b.infill)blocks.push({id:'lot-'+String(blocks.length+1).padStart(3,'0'),
         district,kind:b.kind,x0,y0,x1,y1,w,d,area:w*d,zone:'lot',buildingId:b.id});
       const index=(b.infill?infill:buildings).indexOf(b);
+      if(b.stadium){
+        b.footprint=JinghuForm.lower.map(([x,z])=>({x,z}));
+        b.groundCells=[];
+      }
       if(b.airport){
         // Room tiles retain their square metre coordinates. Street occupancy,
         // navigation and the public entrance follow the surveyed curtain wall.
@@ -576,6 +584,10 @@ function createCityPlan(region, deeds, lotsSource, planning){
         }
       }
       for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+        if(b.stadium){
+          if(!JinghuSite.contains(JinghuForm.lower,x+.5,y+.5))continue;
+          b.groundCells.push([x,y]);
+        }
         if(b.newBay){
           if(x>=617&&x<=622&&y<=210)continue;
           if((x<591||x>647)&&(y<208||y>233))continue;
@@ -656,6 +668,13 @@ function createCityPlan(region, deeds, lotsSource, planning){
   // Reserve the final concourse AFTER parcel placement, before bridge
   // supports, street stalls and automatic parking lots are allocated.
   if(region){
+    // 只清出步行集散面，车行道、路口、湖岸和站口维持原标高及网格。
+    for(const [l,t,r,b] of [[642,429,651,451],[639,451,657,454],[756,389,789,421]])
+      for(let z=t;z<=b;z++)for(let x=l;x<=r;x++){
+        const i=z*COLS+x;
+        if(roadMask[i]||!landGrid[i]||ground[z][x]==='#'||ground[z][x]==='V')continue;
+        reserved[i]=1;ground[z][x]='y';
+      }
     for(let z=141;z<=269;z++)for(let x=543;x<=675;x++){
       const a=x+.5,b=z+.5;
       if(!newBayRoads.site(a,b))continue;
@@ -676,7 +695,23 @@ function createCityPlan(region, deeds, lotsSource, planning){
      这些支点也直接传给 3D 绘制，避免碰到一根看不见的柱子。 */
   (function placePiers(){
     var occupied=new Uint8Array(COLS*ROWS);
-    function support(x,z,y,h){
+    // 墩身按中心定位，柱脚可能跨过相邻格。整块柱脚（含旋转余量）退出车行道，
+    // 桥头的斜交段和圆弧以最终铺路折线为准。
+    function inCarriage(x,z,foot){
+      // 左转时车尾会扫过两条直车道之外的角落。为长车及整个柱脚留出回转区。
+      const reach=5.5+foot/Math.SQRT2;
+      for(const j of intersections)if((x-j.x)**2+(z-j.z)**2<reach*reach)return true;
+      for(const r of groundRoads){
+        const pad=r.width*.5+foot/Math.SQRT2+.32;
+        if(x<r.x0-pad||x>r.x1+pad||z<r.y0-pad||z>r.y1+pad)continue;
+        for(let i=1;i<r.points.length;i++){
+          const a=r.points[i-1],b=r.points[i];
+          if(dist2Seg(x,z,a.x,a.z,b.x,b.z)<pad*pad)return true;
+        }
+      }
+      return false;
+    }
+    function support(x,z,y,h,cap){
       var i=indexAt(x,z),ch=i<0?null:ground[Math.floor(z)][Math.floor(x)];
       // The interchange is carried by its own perimeter and shared stair core.
       // Keep generic bridge and rail supports out of the public floors.
@@ -691,6 +726,7 @@ function createCityPlan(region, deeds, lotsSource, planning){
         }else if(!railClearance[i])return false;
       }
       if(!ch || ch==='=' || ch==='#' || ch==='V' || ch==='w2' || occupied[i] || bridgeGrid[i]) return false;
+      if(inCarriage(x,z,h ? .88 : 1.6))return false;
       if(railClearance[i] && railClearance[i]<y-1.5)return false;
       if(stations.some(function(st){return Math.hypot(x-st.entrance.x,z-st.entrance.y)<4 || Math.hypot(x-st.shaft.x,z-st.shaft.z)<2.7 || (Math.abs(entryLocal(st,x,z).a)<2.5 && Math.abs(entryLocal(st,x,z).b-4.72)<4.4);})) return false;
       for(var j=0;j<highways.length;j++) {
@@ -699,6 +735,9 @@ function createCityPlan(region, deeds, lotsSource, planning){
         for(var k=0;k<road.points.length;k++){
           var pt=road.points[k];
           if(pt.y>y-0.65) continue;
+          // 偏心立柱的横梁仍在轨道中心，两端不能探入下层大车的净空。
+          if(cap && y-pt.y<1.665+3.15 &&
+             (pt.x-cap.x)**2+(pt.z-cap.z)**2<(pt.w/2+3.05)**2)return false;
           if((pt.x-x)*(pt.x-x)+(pt.z-z)*(pt.z-z)<(pt.w/2+1.4)*(pt.w/2+1.4)) return false;
         }
       }
@@ -734,7 +773,7 @@ function createCityPlan(region, deeds, lotsSource, planning){
     railways.forEach(function(line){
       var next=6;
       line.points.forEach(function(p){
-        if(p.s<next || p.s>line.drawEnd || p.y<2.65 || p.x<railCut.x1 && Math.abs(p.z-109)<.01 ||
+        if(p.s<next || p.s>line.drawEnd || p.y<2.65 || line.cut && p.s<line.portal+line.cut.x1-line.cut.x0 ||
            bridges.some(function(b){return b.railLine===line.id && b.carriesRail((p.s-b.railStart)*b.railDir,1);}))return;
         // Only the independent span off the strait bridge needs marine
         // foundations here. A footing in water must not become a land tile.
@@ -747,7 +786,7 @@ function createCityPlan(region, deeds, lotsSource, planning){
         const baySpan=region&&newBayRoads.site(p.x,p.z);
         for(var side of baySpan?[-4.32,4.32,0,2.85,-2.85]:[0,1.9,-1.9,2.85,-2.85]){
           var q=line.at(p.s,side);
-          if(!support(q.x,q.z,p.y,null))continue;
+          if(!support(q.x,q.z,p.y,null,p))continue;
           line.piers.push({s:p.s,offset:side});
           ground[Math.floor(q.z)][Math.floor(q.x)]='V';
           next=p.s+15;break;

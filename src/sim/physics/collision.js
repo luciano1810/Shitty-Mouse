@@ -85,9 +85,9 @@ function resolveTile(o, r, fromX, fromY){
 }
 
 /* 视线：格子 DDA，墙壁/家具挡视线 */
-function lineOfSight(x0,y0,x1,y1){
+function lineOfSight(x0,y0,x1,y1,fromH=.28,toH=.28){
   if(!Number.isFinite(x0+y0+x1+y1))return false;
-  if (contactWorld.ready) return contactWorld.sight(x0,y0,x1,y1);
+  if (contactWorld.ready) return contactWorld.sight(x0,y0,x1,y1,null,fromH,toH);
   const d = Math.hypot(x1-x0, y1-y0);
   const steps = Math.ceil(d/14);
   for (let i=1;i<steps;i++){
@@ -96,4 +96,19 @@ function lineOfSight(x0,y0,x1,y1){
     if (BLOCK.has(tileFloorKind(Math.floor(x/TILE), Math.floor(y/TILE)))) return false;
   }
   return true;
+}
+
+// 角色看主角时使用真实眼高与主角实际高度（含跳到车顶/高台后的 jumpY），
+// 避免贴地 0.28m 射线被玩家脚下的车身截断。
+function actorEyeHeight(a){
+  if (!a) return .28;
+  if (a.role==='dog') return .52;
+  if (a.def?.eye!=null || a.stray!=null) return .32;
+  return a.seatMix>.5 ? 1.15 : 1.55;
+}
+function ratSightHeight(){
+  return (rat.jumpY || 0) + .28;
+}
+function actorSeesRat(a){
+  return lineOfSight(a.x, a.y, rat.x, rat.y, actorEyeHeight(a), ratSightHeight());
 }

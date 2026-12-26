@@ -17,7 +17,9 @@ function vehicleDamage(chains){
     const maxDim=Math.max(bw,bd),minDim=Math.min(bw,bd);
     const len=clamp(maxDim-(maxDim>=4?.35:.12),2.4,4.39);
     const wid=clamp(Math.min(minDim-.105,len/2.26),1.15,1.82);
-    return {x:center.x,y:center.base??0,z:center.z,yaw,wid,len,color:o.color||0x6f7b86,kind:kind(o)};
+    const model=o.machineModel?.(o);
+    return {x:center.x,y:center.base??0,z:center.z,yaw,wid,len,color:o.color||0x6f7b86,kind:kind(o),
+      model,tint:model?o.workPaint:null};
   }
   function spawnParkedWreck(pose,center,fromRat,exploded=false){
     const w={
@@ -39,6 +41,7 @@ function vehicleDamage(chains){
     const center={...pose,scope:'street'};
     const wreck=spawnParkedWreck({...pose,y:pose.base,kind:'flatbed'},center,fromRat,exploded);
     Response3.obstruction({...center,wreck});
+    return wreck;
   }
   function igniteParkedWreck(w,fromRat,cause='impact',delayOverride=null){
     if(w.exploded||w.towed||w.tow)return false;
@@ -96,7 +99,7 @@ function vehicleDamage(chains){
     return false;
   }
   // 按车身实际长度、宽度、转向、所在桥面反查，不把车辆简化成车心上的一个点。
-  function carsAt(p,r,fromRat,single=false,{source=null,cars,blast,amount=99}={}){
+  function carsAt(p,r,fromRat,single=false,{source=null,cars,blast,tracks=false,amount=99}={}){
     if(p.scope!=='street'||G.inBuilding || G.floor || G.pursuit && !fromRat)return 0;
     let n=0;
     const y=p.base??p.y;
@@ -116,7 +119,11 @@ function vehicleDamage(chains){
       if(single){
         if(TrafficContact.nudgeTraffic(c,mesh,fromRat))n++;
       }else{
-        if(TrafficContact.crashTraffic(c,mesh,fromRat,'boom'))n++;
+        if(TrafficContact.crashTraffic(c,mesh,fromRat,'boom')){
+          // 只记首次碾压的演出时间，车辆仍走同一个撞毁和清障流程。
+          if(tracks&&c.effect)c.effect.pressedAt??=G.t;
+          n++;
+        }
       }
     });
     return n;
@@ -187,7 +194,7 @@ function vehicleDamage(chains){
       WRECK3.scar(p,'blast');
       CL3.markHazard(p.x,p.z,Math.max(5.4,vr*1.15),p.base);
     }else{
-      CL3.markHazard(p.x,p.z,3.8,p.base);
+      CL3.markHazard(p.x,p.z,3.8,p.base,c);
     }
   }
   function update(elapsed,scope){

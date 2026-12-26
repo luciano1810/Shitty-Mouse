@@ -1,7 +1,25 @@
 // 门、墙洞和坍塌区共用宿主的裁切缓冲。只替换实际受影响的网格材质。
 const BuildingCuts=(()=>{
   const patches=new Map(),portalPool=new Map(),poolSize=32;
-  const lobby=new THREE.Vector4();
+  let revision=0;
+  const lobby=new THREE.Vector4(),panes=new WeakMap();
+  // 取玻璃实体在合批缓冲中的局部平面。玻璃和批次一起转换，进出室内无需反算世界偏移。
+  function bindPane(owner,mesh,matrix){
+    const m=matrix.elements,w=Math.hypot(m[0],m[2]);
+    if(w>.01)panes.set(owner,{mesh,x:m[12],y:m[13]+m[5]*.5,z:m[14],tx:m[0]/w,tz:m[2]/w,w});
+  }
+  function paneMark(owner,h){
+    const p=panes.get(owner);
+    if(!p||owner.broken)return null;
+    const {x,y,z,tx,tz,w,mesh}=p;
+    const side=tx*(h.dx??h.nz)+tz*(h.dz??h.nx)<0?-1:1;
+    const edge=Math.max(.01,w*.5-.023);
+    const u=clamp(h.impact.u*side,-edge,edge);
+    const mark={box:true,stage:h.stage,center:new THREE.Vector4(x+tx*u,y+h.impact.y-h.glassTop,z+tz*u,-14-h.stage),
+      extents:new THREE.Vector4(tx,tz,-edge-u,edge-u)};
+    aperture(mesh,mark);
+    return mark;
+  }
   function material(original,mask){
     const copy=original.clone();
     copy.tidePortal=mask;
@@ -49,7 +67,11 @@ const BuildingCuts=(()=>{
     const values=new Float32Array(count*4);
     let i=0;
     for(const cut of mask.cuts){
-      if(cut.box){
+      if(cut.scar){
+        // Negative tags below -2 are purely shading. Never open a passage.
+        values[i++]=cut.x;values[i++]=cut.y;values[i++]=cut.z;
+        values[i++]=-(cut.localAxis!=null?7+cut.localAxis*2:cut.alongZ?5:3)-cut.radius;
+      }else if(cut.box){
         cut.center.toArray(values,i);
         cut.extents.toArray(values,i+4);
         i+=8;
@@ -57,11 +79,16 @@ const BuildingCuts=(()=>{
         values[i++]=cut.cx;
         values[i++]=cut.door?1.19:cut.base+1.22;
         values[i++]=cut.cz;
-        values[i++]=(cut.nx?1:-1)*(cut.door?2:1);
+        values[i++]=(cut.nx?1:-1)*(cut.door?(mask.entry?2.25:cut.openDeck?1.75:2):1);
       }
     }
     mask.data=values;
     return values;
+  }
+  function scar(mesh,x,y,z,alongZ,radius){
+    const mark={scar:true,x,y,z,alongZ,radius:Math.min(1.35,Math.max(.12,radius))};
+    aperture(mesh,mark);
+    return mark;
   }
   function changed(cut){
     for(const mesh of cut.meshes||[])patches.get(mesh).data=null;
@@ -81,10 +108,13 @@ const BuildingCuts=(()=>{
         else dispose(cached);
       }
       if(!mask)mask=create(mesh.material);
+      // 只有原闭门实例需要整副隐藏，门旁橱窗、门垫和挑檐不随之裁掉。
+      mask.entry=/^(?:cb3-|bay:)?entry-/.test(mesh.name);
       patches.set(mesh,mask);
       mesh.material=mask.patched;
     }
     if(mask.cuts.has(cut))return;
+    if(!mask.cuts.size)revision++;
     mask.cuts.add(cut);
     (cut.meshes??=new Set()).add(mesh);
     mask.data=null;
@@ -95,6 +125,7 @@ const BuildingCuts=(()=>{
       mask.cuts.delete(cut);
       mask.data=null;
       if(mask.cuts.size)continue;
+      revision++;
       mesh.material=mask.base;
       patches.delete(mesh);
       if(cut.door){
@@ -108,6 +139,17 @@ const BuildingCuts=(()=>{
     }
     cut.meshes?.clear();
   }
+  // 临时构件离场时只移除它自己的绑定。伤痕和洞口还会作用于原墙及其他开间。
+  function detach(mesh){
+    const mask=patches.get(mesh)||portalPool.get(mesh);
+    if(!mask)return;
+    if(mask.cuts.size)revision++;
+    for(const cut of mask.cuts)cut.meshes.delete(mesh);
+    mesh.material=mask.base;
+    patches.delete(mesh);
+    portalPool.delete(mesh);
+    dispose(mask);
+  }
   function release(cuts){
     for(const cut of cuts)unpatch(cut);
     cuts.length=0;
@@ -119,7 +161,9 @@ const BuildingCuts=(()=>{
       dispose(mask);
     }
     for(const mask of portalPool.values())dispose(mask);
+    if(patches.size)revision++;
     patches.clear();portalPool.clear();
   }
-  return {aperture,unpatch,box,warm,lobby,release,reset,data,changed};
+  return {aperture,unpatch,detach,scar,box,bindPane,paneMark,warm,lobby,release,reset,data,changed,
+    get revision(){return revision;},pierced:mesh=>!!patches.get(mesh)?.cuts.size};
 })();

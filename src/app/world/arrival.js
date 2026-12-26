@@ -2,6 +2,7 @@ function cityArrival(space,entry,passage,landing,transfer){
   const {disembark}=passage;
   const {leaveBuilding}=transfer;
   function goto(tx, tz){
+    playerSupport();
     rat.bayTunnel=false;
     if(rat.stairway){disembark(rat.stairway);rat.stairway=null;}
     rat.deck=null;
@@ -40,6 +41,8 @@ function cityArrival(space,entry,passage,landing,transfer){
     // 特殊入口在重置时可能归还最后一间预览。全部归还后再清空缓存。
     CityRooms.clear();
     G.newBay=null;
+    WANXINLI.reset();
+    JinghuMatch.reset();
     CitySources.ensure();
   }
   return {goto,afterReset};

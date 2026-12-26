@@ -1,17 +1,17 @@
 function createChapter45MirrorMetro(services){
   'use strict';
-  const {BAYRAIL,C3,EventNPCs,METRO_CATS,Claims,StoryKit,StoryRoutes,TideStory,UI3}=services;
+  const {BAYRAIL,C3,CITYGAME,EventNPCs,METRO_CATS,Claims,StoryKit,StoryRoutes,TideStory,UI3}=services;
   const {spawnUnified,clearOwner,hasPoopNear}=StoryKit;
   const roomStage=StoryKit.indoor(buildLobby,buildF2);
   const T=TILE;
   const PI=Math.PI;
 
   const SITES={
-    museum:  {targetLevel:1,id:'bld-civic-park-120',name:'自然博物馆',short:'自然博物馆 F2 鉴定会',entX:638,entZ:567},
-    archive: {targetLevel:1,id:'bld-civic-park-121',name:'市政档案馆',short:'市政档案馆 F2 假档案室',entX:630,entZ:559},
-    concert: {targetLevel:1,id:'bld-civic-park-123',name:'城市音乐厅',short:'城市音乐厅 F2 交响乐',entX:605,entZ:483}
+    museum:  {targetLevel:1,dropRadius:3.2,id:'bld-civic-park-120',name:'自然博物馆',short:'自然博物馆 F2 鉴定会'},
+    archive: {targetLevel:1,dropRadius:3.2,id:'bld-civic-park-121',name:'市政档案馆',short:'市政档案馆 F2 假档案室'},
+    concert: {targetLevel:1,dropRadius:3.2,id:'bld-civic-park-123',name:'城市音乐厅',short:'城市音乐厅 F2 交响乐'}
   };
-  const MIRROR_ST=StoryRoutes.entrance('mirror'),press=StoryRoutes.trips.press;
+  const mirrorEntry=()=>StoryRoutes.entrance('mirror',rat.x/T,rat.y/T),press=StoryRoutes.trips.press;
   const CENTRAL_ST={x:619,z:217,name:'海湾中央站（北侧12米大屏）'};
 
   // 0=未开启, 1=第4章镜湖三处文化建筑(完成>=2处或含博物馆+任意1处即引爆第5章), 2=第5章地面封锁→冲进镜湖站, 3=第5章真实地铁车厢甩猫→海湾中央站, 4=冲出中央站闸机→正式开启第6章澄清发布会, 5=完结
@@ -44,7 +44,9 @@ function createChapter45MirrorMetro(services){
   }
 
   function buildF2(sk){
-    const {x:mx,z:mz}=roomStage.mount({siteKey:sk},MirrorStage.room);
+    const plan=CITYGAME.current().plan;
+    const stageRise=plan.stageCenter?.rise||0;
+    const {x:mx,z:mz}=roomStage.mount({siteKey:sk,completed:cleared[sk],stageRise},MirrorStage.room);
 
     if(sk==='museum'){
       const exp=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'therapist',name:'首席鼠害专家',ai:'boss_lecture',x:mx*T,y:(mz+0.2)*T,ang:PI/2,seed:4201,idleLines:['经本专家团严谨鉴定，糊图里的是史前翼龙，不是老鼠！'],disruptLines:['恐龙骨塌了！！这他妈就是只大老鼠，潮湾保险你们快赔钱！！']});
@@ -67,11 +69,19 @@ function createChapter45MirrorMetro(services){
       ItemStore.gift('chili',(mx-1.3)*T,(mz+1.2)*T,0);
       ItemStore.gift('durian',(mx+1.3)*T,(mz+1.2)*T,0);
     }else if(sk==='concert'){
-      const cond=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'boss',name:'首席指挥家',ai:'boss_lecture',x:mx*T,y:(mz+0.2)*T,ang:PI/2,seed:4401,idleLines:['各位市民请安心聆听，潮湾绝对没有鼠患！'],disruptLines:['大号里吹出的是什么味道！！呕——停演停演！！']});
+      const cond=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'boss',name:'首席指挥家',ai:'boss_lecture',x:(mx-1.58)*T,y:(mz+0.2)*T,ang:PI/2,seed:4401,idleLines:['各位市民请安心聆听，潮湾绝对没有鼠患！'],disruptLines:['大号里吹出的是什么味道！！呕——停演停演！！']});
       if(cond)roomStage.actors.push(cond);
-      for(let i=0;i<5;i++){
-        const n=spawnUnified(roomStage.owner,{indoor:true,baseKind:'shopper',look:i%2?'shopper':'elder',ai:'seated_victim',seated:true,x:(mx-2.0+i*1.0)*T,y:(mz+1.6)*T,ang:-PI/2,seed:4410+i,idleLines:['好优雅的交响乐…'],disruptLines:['臭气从大号里喷出来了！！快逃！！']});
-        if(n)roomStage.actors.push(n);
+      // 主过道两边是五张保留票。排椅破损时，和影城共用脱座与疏散逻辑。
+      for(const [i,seat] of plan.musicSeats.filter(s=>s.story).entries()){
+        const row=plan.objs[seat.slot];
+        if(row.broken||row._hidden)continue;
+        const n=spawnUnified(roomStage.owner,{indoor:true,baseKind:'shopper',look:i%2?'shopper':'elder',
+          ai:'seated_victim',tag:'flee',seated:true,x:seat.x*T,y:seat.z*T,ang:seat.ang,seed:4410+i,
+          idleLines:['好优雅的交响乐…'],disruptLines:['臭气从大号里喷出来了！！快逃！！']});
+        if(n){
+          n.eventNpc.seatAnchor={row,y:plan.floorY+seat.rise};
+          roomStage.actors.push(n);
+        }
       }
       ItemStore.gift('durian',(mx-1.5)*T,(mz+0.3)*T,0);
       ItemStore.gift('soda',(mx+1.5)*T,(mz+0.3)*T,0);
@@ -107,6 +117,7 @@ function createChapter45MirrorMetro(services){
     // 完成博物馆 + 至少 1 处其他文化点（或任意 >=2 处），正式引爆第 5 章全城地面封锁与地铁突围！
     if(activeStage===1&&ch4Count()>=2){
       activeStage=2;
+      roomStage.finishBurst((fx,t)=>StoryProps.papers(fx,t,true));
       TideStory.state.facts.groundLockdown=1;
       TideStory.advanceTo(5);
       UI3.toast(groundRoute()?groundHint:'全城地面宣布封锁！'+press.text+'！','good',5.0);
@@ -140,7 +151,11 @@ function createChapter45MirrorMetro(services){
     if(d>3.5*T)return null;
     if(k==='museum'&&!cleared.museum)return {kind:'ch4Museum',label:'推倒恐龙骨架 · 逼国际专家现场反水！',name:'恐龙化石展台',x:mx,y:mz,d,anchor:{x:roomStage.state.mainX,z:roomStage.state.mainZ,base:roomStage.state.baseY+1.1,r:0.9,h:0.6}};
     if(k==='archive'&&!cleared.archive)return {kind:'ch4Archive',label:'掀翻绝密档案柜 · 曝光七年拒赔单！',name:'绝密档案柜',x:mx,y:mz,d,anchor:{x:roomStage.state.mainX,z:roomStage.state.mainZ,base:roomStage.state.baseY+1.1,r:0.9,h:0.6}};
-    if(k==='concert'&&!cleared.concert)return {kind:'ch4Concert',label:'往巨型低音大号里塞屎 · 吹爆音乐厅！',name:'交响乐低音大号',x:mx,y:mz,d,anchor:{x:roomStage.state.mainX,z:roomStage.state.mainZ,base:roomStage.state.baseY+1.1,r:0.9,h:0.6}};
+    if(k==='concert'&&!cleared.concert){
+      const {mainX,mainZ,baseY,stageRise}=roomStage.state;
+      return {kind:'ch4Concert',label:'往巨型低音大号里塞屎 · 吹爆音乐厅！',name:'交响乐低音大号',x:mx,y:mz,d,
+        anchor:{x:mainX-.27,z:mainZ-.7,base:baseY+stageRise+1.1,r:.59,h:.55}};
+    }
     return null;
   }
 
@@ -154,13 +169,13 @@ function createChapter45MirrorMetro(services){
 
   function nextCh4Target(){
     const rx=(rat.x/T),rz=(rat.y/T);
-    if(!cleared.museum&&StoryRoutes.canVisit(SITES.museum))return {x:SITES.museum.entX,z:SITES.museum.entZ,y:2.9,label:SITES.museum.short};
+    if(!cleared.museum&&StoryRoutes.canVisit(SITES.museum))return {x:SITES.museum.entrance.x,z:SITES.museum.entrance.y,y:2.9,label:SITES.museum.short};
     const rem=[];
     if(!cleared.archive&&StoryRoutes.canVisit(SITES.archive))rem.push(SITES.archive);
     if(!cleared.concert&&StoryRoutes.canVisit(SITES.concert))rem.push(SITES.concert);
     if(rem.length){
-      rem.sort((a,b)=>Math.hypot(a.entX-rx,a.entZ-rz)-Math.hypot(b.entX-rx,b.entZ-rz));
-      return {x:rem[0].entX,z:rem[0].entZ,y:2.9,label:rem[0].short};
+      rem.sort((a,b)=>Math.hypot(a.entrance.x-rx,a.entrance.y-rz)-Math.hypot(b.entrance.x-rx,b.entrance.y-rz));
+      return {x:rem[0].entrance.x,z:rem[0].entrance.y,y:2.9,label:rem[0].short};
     }
     return null;
   }
@@ -171,7 +186,10 @@ function createChapter45MirrorMetro(services){
   function currentSpot(){
     if(activeStage===1)return StoryVenue.spot(nextCh4Target());
     if((activeStage===2||activeStage===3)&&groundRoute())return [CENTRAL_ST.x,CENTRAL_ST.z,'海湾中央站 · 地面路线'];
-    if(activeStage===2)return [MIRROR_ST.x,MIRROR_ST.z,MIRROR_ST.name+' · '+press.brief];
+    if(activeStage===2){
+      const p=mirrorEntry();
+      return [p.x,p.z,p.name+' · '+press.brief];
+    }
     if(activeStage===3||activeStage===4)return [CENTRAL_ST.x,CENTRAL_ST.z,'海湾中央站 · 澄清发布会'];
     return null;
   }
@@ -186,7 +204,9 @@ function createChapter45MirrorMetro(services){
         const k=roomStage.state.siteKey;
         if(cleared[k])return null;
         if(roomStage.state.level===0)return {x:roomStage.state.mainX,z:roomStage.state.mainZ,y:1.8,label:'上二楼'};
-        const lbl=k==='museum'?'破坏：恐龙化石鉴定台':k==='archive'?'破坏：绝密假档案柜':'破坏：交响乐低音大号';
+        if(k==='concert')return {x:roomStage.state.mainX-.27,z:roomStage.state.mainZ-.7,
+          y:roomStage.state.stageRise+2.3,label:'破坏：交响乐低音大号',destroy:true};
+        const lbl=k==='museum'?'破坏：恐龙化石鉴定台':'破坏：绝密假档案柜';
         return {x:roomStage.state.mainX,z:roomStage.state.mainZ,y:2.3,label:lbl,destroy:true};
       }
       return StoryVenue.streetMarker(nextCh4Target(),inRail);
@@ -197,8 +217,10 @@ function createChapter45MirrorMetro(services){
     if(inRail){
       return {x:CENTRAL_ST.x,z:CENTRAL_ST.z,y:2.9,label:'海湾中央站 · 澄清发布会',maxDist:9999};
     }
-    if(activeStage===2&&!G.inBuilding&&G.floor===0&&Math.hypot(MIRROR_ST.x-rat.x/T,MIRROR_ST.z-rat.y/T)<=45){
-      return {...MIRROR_ST,y:2.9,label:'镜湖站入口 · '+press.brief,maxDist:45};
+    if(activeStage===2&&!G.inBuilding&&G.floor===0){
+      const p=mirrorEntry();
+      if(Math.hypot(p.x-rat.x/T,p.z-rat.y/T)<=45)
+        return {...p,y:2.9,label:p.name+' · '+press.brief,maxDist:45};
     }
     if((activeStage===3||activeStage===4)&&!G.inBuilding&&G.floor===0&&Math.hypot(CENTRAL_ST.x-rat.x/T,CENTRAL_ST.z-rat.y/T)<=maxR){
       return {x:CENTRAL_ST.x,z:CENTRAL_ST.z,y:2.9,label:'海湾中央站 · 澄清发布会',maxDist:maxR};
@@ -229,7 +251,8 @@ function createChapter45MirrorMetro(services){
       return G.inBuilding||G.floor!==0?'':groundHint;
     }
     if(activeStage===2){
-      if(G.inBuilding||G.floor!==0||Math.hypot(MIRROR_ST.x-rat.x/T,MIRROR_ST.z-rat.y/T)>45)return '';
+      const p=mirrorEntry();
+      if(G.inBuilding||G.floor!==0||Math.hypot(p.x-rat.x/T,p.z-rat.y/T)>45)return '';
       return '地面全面封锁！'+press.text+'，甩掉追捕！';
     }
     if(activeStage===3){
@@ -245,7 +268,8 @@ function createChapter45MirrorMetro(services){
   }
 
   function update(dt){
-
+    const stand=G.inBuilding?.building?.musicHall&&CITYGAME.current()?.plan.musicStand;
+    if(stand)stand.visible=!cleared.concert&&StoryRoutes.mainReady(SITES.concert);
     if(activeStage===0){
       const ready=(TideStory.chapter>=4||TideStory.state.ch3AdFlipped||TideStory.state.facts.expertsHired);
       if(ready&&!(TideStory.revealed)){
@@ -261,15 +285,25 @@ function createChapter45MirrorMetro(services){
     // 第 4 章：3 栋真实室内文化建筑
     const sk=activeStage===1&&venues.keyOf(G.inBuilding?.building);
     if(roomStage.sync(SITES[sk],sk)){
+      if(stand)stand.visible=false;
       const {level,mainX,mainZ}=roomStage.state;
-      if(level===1&&!cleared[sk]&&hasPoopNear(mainX,mainZ,3.2))completeCh4Site(sk,'poop');
-      if(roomStage.fx&&roomStage.fxAt>0)StoryProps.papers(roomStage.fx,now-roomStage.fxAt,true);
+      if(sk==='concert'&&level===1)for(const actor of roomStage.actors){
+        const event=actor.eventNpc,row=event?.seatAnchor?.row;
+        if(row&&!event.disrupted&&(row.broken||row._hidden)){
+          event.disrupted=true;event.disruptAt=now;actor.seatMix=0;
+        }
+      }
+      if(level===1&&!cleared[sk]&&hasPoopNear(mainX,mainZ,SITES[sk].dropRadius))completeCh4Site(sk,'poop');
+      roomStage.fx?.cue?.(now);
+      if(roomStage.fx&&roomStage.fxAt>=0)StoryProps.papers(roomStage.fx,now-roomStage.fxAt,true);
     }
 
     // 第 5 章：真实地铁突围（镜湖站上车 → 地铁真大橘猫紧追但追不上 → 回到海湾中央站冲进第 6 章澄清发布会！）
     if(activeStage===2||activeStage===3||activeStage===4){
       const inRail=BAYRAIL.active();
-      if(activeStage===2&&!groundRoute()&&(inRail||(Math.hypot(rat.x/T-MIRROR_ST.x,rat.y/T-MIRROR_ST.z)<14))){
+      // 音乐厅西门和地铁口相邻，不能在演出厅里隔着楼板触发进站。
+      const gate=activeStage===2&&!G.inBuilding&&G.floor===0&&mirrorEntry();
+      if(activeStage===2&&!groundRoute()&&(inRail||gate&&Math.hypot(rat.x/T-gate.x,rat.y/T-gate.z)<14)){
         activeStage=3;
         metroBoarded=true;
         TideStory.onAction('metroBoard',rat.x,rat.y,0,{hubId:'mirror',hasCat:true,camera:true});
@@ -292,7 +326,8 @@ function createChapter45MirrorMetro(services){
   }
 
   return {
-    cleanup,reset,update,offer,use,tutorialPrompt,activeMarker,currentSpot,SITES,MIRROR_ST,CENTRAL_ST,
+    cleanup,reset,update,offer,use,tutorialPrompt,activeMarker,currentSpot,SITES,CENTRAL_ST,
+    get MIRROR_ST(){return mirrorEntry();},
     groundRoute,groundHint,
     owns:b=>activeStage===1&&!!venues.keyOf(b),
     get stage(){return activeStage;},

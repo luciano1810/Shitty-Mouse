@@ -58,6 +58,10 @@ textures/vram_compression/import_bptc=true
 
 [shader_globals]
 
+tide_strip_tint={
+"type": "vec3",
+"value": Vector3(1, 0.81, 0.55)
+}
 tide_strip_origin={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
@@ -73,6 +77,10 @@ tide_strip_bounds={
 tide_key={
 "type": "vec3",
 "value": Vector3(-0.42, 0.71, 0.56)
+}
+tide_rain={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
 }
 tide_climate={
 "type": "vec4",

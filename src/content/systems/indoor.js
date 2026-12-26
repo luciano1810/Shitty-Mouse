@@ -10,7 +10,7 @@ const IndoorActivities = (() => {
     shelf: 1.32, cabinet: 1.05, freezer: 0.94, fridge: 1.56
   };
 
-  // 16 种业态的标志家具交互规则（不替换原有房间，而是给现有家具注入真正的机制）
+  // 各业态的标志家具交互规则（不替换原有房间，而是给现有家具注入真正的机制）
   const PROGRAM_HOOKS = {
     office: {
       kinds: ['workstation', 'desk', 'meeting'],
@@ -21,11 +21,6 @@ const IndoorActivities = (() => {
       kinds: ['server', 'rack'],
       label: '咬破服务器水冷/线缆（机房短路！）',
       action: 'server_short'
-    },
-    retail: {
-      kinds: ['shelf', 'freezer', 'fridge'],
-      label: '撞倒货架触发多米诺 / 撬开冰柜',
-      action: 'retail_domino'
     },
     restaurant: {
       kinds: ['counter', 'table', 'fridge', 'sink'],
@@ -96,6 +91,7 @@ const IndoorActivities = (() => {
   // 判断当前楼层是否属于首批 6 类精修地标建筑，生成专属 3D 机关核心
   function detectLandmark(ctx) {
     const b = ctx.building, prog = ctx.plan.program, dist = b.district || '', name = b.name || '';
+    if(b.wanxinli||b.jinghu)return null;
     if (ctx.level === 0 && (dist === 'downtown' || /保险|金融|环贸/.test(name)) && (prog === 'lobby' || prog === 'office')) {
       return {
         id: 'ins_vault', name: '「零拒赔」碎纸墙与理赔主服务器',

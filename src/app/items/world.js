@@ -31,7 +31,7 @@ const TideWorldSystems=(()=>{
 
   const drops=fixtureDrops(BUDGET,()=>++seq);
   const {dropRealFood,spawnLoose}=drops;
-  const {moveNpc,releaseTask}=npcService({repairTasks,cashPiles,attractZones,evacScopes,currentScope,
+  const {moveNpc,releaseTask,workOnTask}=npcService({repairTasks,cashPiles,attractZones,evacScopes,currentScope,
     getPlan:()=>CITYGAME.current()?.plan,safety:NpcSafety,steerNpcToward,completeRepair});
   const {triggerElectricShort,onCityActUse,openHydrant,signal}=fixtureActions({tell,sfxAt,bookClaim,queueRepair,spawnCashRush,
     dropRealFood,spawnLoose,addAttract,evacScopes,currentBase,currentScope,onWetSpread});
@@ -42,6 +42,7 @@ const TideWorldSystems=(()=>{
   }
   function reset(){
     for(const c of cashPiles)forgetPile(c);
+    for(const t of repairTasks.slice())if(t.st)cancelStationRepair(t);
     cashPiles.length=repairTasks.length=attractZones.length=0;
     evacScopes.clear();
     drops.reset();
@@ -53,7 +54,7 @@ const TideWorldSystems=(()=>{
   }
 
   // 注册一个需要真实 NPC 前来扶正/清扫/关阀/抢修的任务
-  function queueRepair(rec, kind, label, dur = 3.6) {
+  function queueRepair(rec, kind, label, dur = 3.6, site = null) {
     if (!rec) return null;
     const existing = repairTasks.find(t => t.rec === rec);
     if (existing) {
@@ -62,20 +63,42 @@ const TideWorldSystems=(()=>{
       existing.progress=0;existing.born=now();existing.dur=dur;
       return existing;
     }
-    if(repairTasks.length>=BUDGET.maxRepairTasks)completeRepair(repairTasks[0],null,false);
-    const scope = rec.indoor ? currentScope() : 'street';
-    const base = rec.indoor ? currentBase() : (rec.baseY || 0);
+    if(repairTasks.length>=BUDGET.maxRepairTasks){
+      // 站内实物必须现场修复，不能被后一张工单提前复位。
+      const oldest=repairTasks.find(t=>!t.st);
+      if(oldest)completeRepair(oldest,null,false);
+    }
+    const scope = site ? 'metro' : rec.indoor ? currentScope() : 'street';
+    const base = site?.base ?? (rec.indoor ? currentBase() : (rec.baseY || 0));
+    const x=site?.x??rec.px,y=site?.y??rec.py;
     const task = {
       id: 'rep:' + (++seq),
-      rec, kind, label,
-      x: rec.px, y: rec.py,
-      wx: rec.px / T, wz: rec.py / T, base, scope,
+      ...site,rec, kind, label,x,y,
+      wx: x / T, wz: y / T, base, scope,
       claimer: null, progress: 0, dur, born: now()
     };
     rec.needsNpcRepair = true;
     rec.repairTask = task;
     repairTasks.push(task);
     return task;
+  }
+
+  function queueStationRepair(rec,st){
+    const site=stationRepairSite(st,rec.stationEquipment);
+    const control=rec.type==='platformKiosk';
+    const task=queueRepair(rec,'station',control?'抢修站台控制柜':'维修车站设施',control?8:5,site);
+    // 正常完工、外部复位和重开局都会经过原构件的撤销回调。
+    return ()=>cancelStationRepair(task);
+  }
+  function cancelStationRepair(task){
+    task.clearMark?.();
+    if(task.claimer)releaseTask(task.claimer);
+    EventNPCs.clear(task);
+    NpcRoster.remove(repairTasks,task);
+    if(task.rec.repairTask===task){
+      task.rec.repairTask=null;
+      task.rec.needsNpcRepair=false;
+    }
   }
 
   // 制造真实的“满地钞票堆”，吸引附近最多 8 位路人冲过来疯抢形成人墙
@@ -195,6 +218,17 @@ const TideWorldSystems=(()=>{
 
   function completeRepair(task,npc,announce=true){
     const {rec,claimer}=task;
+    if(task.st){
+      // 角色可穿过损毁后的缺口，等他让开以后再恢复原碰撞。
+      const s=Tide.railState(),b=rec.box,x=rat.x/T,z=rat.y/T;
+      if(s?.st===task.st&&Math.abs(s.y-task.base)<.8&&b&&
+         x>b.x0-.5&&x<b.x1+.5&&z>b.z0-.5&&z<b.z1+.5)return;
+      if(CITYPARTS.repair(rec)){
+        TideDynamics.invalidate();
+        if(s?.st===task.st&&announce)tell(task.x,task.y,'车站设施已修复','#a8e6b8',12);
+      }
+      return;
+    }
     repairTasks.splice(repairTasks.indexOf(task),1);
     if(claimer)releaseTask(claimer);
     if(rec.obstacleId){
@@ -234,6 +268,17 @@ const TideWorldSystems=(()=>{
     // 清理已失去认领者（死亡/离场）的维修任务，并回收远离玩家的旧刚体
     for (let i = repairTasks.length - 1; i >= 0; i--) {
       const rt = repairTasks[i];
+      if(rt.st){
+        if(rt.st._ruined||!rt.rec.broken){cancelStationRepair(rt);continue;}
+        // 失足或受阻后可能无法原路返回，改派同层近处的检修员，保留已完成的工时。
+        if(rt.claimer&&(rt.claimer.dead||!rt.claimer.eventNpc||now()-rt.lastWorkAt>9)){
+          releaseTask(rt.claimer);EventNPCs.clear(rt);
+          rt.from=rt.work;
+          rt.born=now();
+        }
+        if(!rt.claimer&&i<BUDGET.maxRepairTasks&&now()-rt.born>=2)stationRepairCrew(rt,workOnTask);
+        continue;
+      }
       if(rt.rec.broken){completeRepair(rt,null,false);continue;}
       if(rt.claimer&&(rt.claimer.dead||rt.scope===currentScope()&&!G.npcs.includes(rt.claimer))){
         releaseTask(rt.claimer);
@@ -263,7 +308,7 @@ const TideWorldSystems=(()=>{
 
   return {
     onCityActUse, onWetSpread, onPoop, moveNpc, releaseTask, update, emit, reset,
-    spawnCashRush, spawnLoose, queueRepair, triggerElectricShort, dropRealFood,
+    spawnCashRush, spawnLoose, queueRepair, queueStationRepair, triggerElectricShort, dropRealFood,
     openHydrant, signal, stats, ACTIVITY_PROFILE
   };
 })();

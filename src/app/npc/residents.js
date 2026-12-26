@@ -10,6 +10,22 @@ function legacyRespawnSpots(){
   return _legacyFreeSpots.length ? _legacyFreeSpots : MAP[0].free;
 }
 
+// 重生与跨日换班共用步行状态复位。身份、记仇、物品和伤害由各自的生命周期管理。
+function npcResetWalk(n){
+  n.vx=n.vy=n.walkSpeed=n.restT=n.noticeCd=n.stalled=n.lookBoth=0;
+  npcEndMeeting(n);
+  n.attention=n.evidence=n.seenT=n.shoulder=n.yieldSide=n.yieldT=n.turnAhead=n.travel=0;
+  n.gazeOffset=n.listening=n.unseen=0;
+  n.seesRat=n.familiar=false;n.activity=null;n.interest=null;n.alarm=null;
+  n.stepPhase=undefined;n.stepWeight=n.runMix=0;n.escapeT=0;n.restDuration=0;
+  n.crossDir=null;
+  n.backUntil=n.victimUntil=n.hopUntil=0;n.flop=n.complain=null;n.cameraman=false;
+  n.state = 'walk'; n.t = 0; n.path = []; n.pathT = 0;
+  n.seatMix = 0; n.mopTarget = null; n.mopT = 0;
+  n.watchPt = null; n.watchSource = null; n.fleeGoal = null; n.fleeWait = false; n.shyT = 0;
+  n.fear = 0; n.mood = 0; n.culpritT = 0; n.reactCd = 1.2;
+}
+
 function npcRespawn(n){
   if (!n) return;
   const inSight=(x,y)=>!G.inBuilding &&
@@ -28,23 +44,13 @@ function npcRespawn(n){
     }
   }
   if(!spot){n.deadT=1;return;}
-  n.vx=n.vy=n.walkSpeed=n.restT=n.noticeCd=n.stalled=n.lookBoth=0;
-  npcEndMeeting(n);
-  n.attention=n.evidence=n.seenT=n.shoulder=n.yieldSide=n.yieldT=n.turnAhead=n.travel=0;
-  n.gazeOffset=n.listening=n.unseen=0;
-  n.seesRat=n.familiar=false;n.activity=null;n.interest=null;n.alarm=null;
-  n.stepPhase=undefined;n.stepWeight=n.runMix=0;n.escapeT=0;n.restDuration=0;
-  n.crossDir=null;
-  n.backUntil=n.victimUntil=n.hopUntil=0;n.flop=n.complain=null;n.cameraman=false;
+  npcResetWalk(n);
   n.dead = false;
   n.deadT = 0;
   n.deathAng = 0;
   n.deathKind = '';
   if (spot){ n.x = spot.x*TILE + TILE/2; n.y = spot.y*TILE + TILE/2; }
-  n.state = 'walk'; n.t = 0; n.path = []; n.pathT = 0;
-  n.seatMix = 0; n.grudge = 0; n.mopTarget = null; n.mopT = 0;
-  n.watchPt = null; n.watchSource = null; n.fleeGoal = null; n.fleeWait = false; n.shyT = 0;
-  n.fear = 0; n.mood = 0; n.culpritT = 0; n.reactCd = 1.2;
+  n.grudge = 0;
   n.ratIncidentUntil=0;
   n.carries = true; n.dropped = false; n.carry = pick(['cheese','milk','chili','glow','coffee','rice','fish']);
   n.droppedFood = null; n.recoveringFood = false; n.fleeStall = 0;

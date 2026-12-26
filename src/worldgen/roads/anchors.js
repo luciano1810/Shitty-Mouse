@@ -1,9 +1,9 @@
 // 候车点和长椅由城市布局决定，运行时只按设施状态筛掉损坏点位。
-function streetSites(city, net, {ground, roomFor, space, rng, OPEN_Y}) {
+function streetSites(city, net, busStops, {ground, roomFor, space, rng, OPEN_Y}) {
   const PI=Math.PI;
   const {polyAt, buildWalkPaths}=LaneGraph;
   const {clamp, dist2, lerp}=CityMath;
-  const {WALK_Y, MAX_STOPS}=StreetCapacity;
+  const {WALK_Y}=StreetCapacity;
   const groundRows=city._ground || city.minimapData().groundRows;
   function makePath(pts){
     const n = pts.length;
@@ -308,74 +308,19 @@ function streetSites(city, net, {ground, roomFor, space, rng, OPEN_Y}) {
     return out;
   }
 
-  function buildBusStops(city){
-    const out = [];
-    const paths = walkPaths;
-    function farEnough(x, z){ return out.every(function(s){ return dist2(s.x, s.z, x, z) > 52 * 52; }); }
-    for (let i = 0; i < paths.length && out.length < MAX_STOPS; i++){
-      const path = paths[i];
-      if (!path || path.cls !== 'arterial' || path.total < 36) continue;
-      for (let k = 0; k < 2 && out.length < MAX_STOPS; k++){
-        const s = path.total * (k === 0 ? 0.30 : 0.66);
-        const p = polyAt(path.pts, path.cum, s);
-        if (!openAt(p.x, p.z) || !farEnough(p.x, p.z)) continue;
-        const dx = p.dx * (path.side || 1), dz = p.dz * (path.side || 1);
-        out.push({
-          id: 'bs-' + (out.length + 1), x: p.x, z: p.z, y: p.y != null ? p.y : WALK_Y,
-          yaw: Math.atan2(dz, -dx), side: path.side || 1, path: path, s: s,
-          roadId: path.roadId, district: districtKindAt(p.x, p.z),
-          glow: 0, arrival: 0, cooldown: 0
-        });
-      }
-    }
-    if (!out.length){
-      const f = (city.fillers || []).filter(function(q){ return q.kind === 'busterminal'; })[0];
-      if (f && standingRoom((f.x0+f.x1)*.5,f.y1+.7)) out.push({
-        id: 'bs-1', x: (f.x0 + f.x1) * 0.5, z: f.y1 + 0.7, y: WALK_Y,
-        yaw: PI, side: 1, path: null, s: 0, roadId: null,
-        district: districtKindAt(f.x0, f.y0), glow: 0, arrival: 0, cooldown: 0
-      });
-    }
-    // 预索引每条边附近的公交站，避免公交车每帧遍历全城站点
-    if (net && net.edges && out.length){
-      for (let i = 0; i < net.edges.length; i++){
-        const e = net.edges[i];
-        let near = null;
-        for (let k = 0; k < out.length; k++){
-          const st = out[k];
-          if (st.roadId && e.roadId && st.roadId === e.roadId){
-            if (dist2(e.midX, e.midZ, st.x, st.z) <= (e.len * 0.5 + 10) ** 2){
-              if (!near) near = [];
-              near.push(st);
-            }
-          } else if (dist2(e.midX, e.midZ, st.x, st.z) <= (e.len * 0.5 + 8) ** 2){
-            if (!near) near = [];
-            near.push(st);
-          }
+  // 站牌留出读屏和下客的位置。上下两层共用平面地块时由人行面判定落脚高度。
+  function busQueueAnchors(){
+    const out=[];
+    for(const st of busStops){
+      for(const side of [1,-1]){
+        for(const [along,away] of [[1.82,.68],[1.62,.32],[1.74,-.28],[.92,-.26]]){
+          const {x,z}=BusCabin.berth(st,side*along,away);
+          if(st.y<1&&!workAt(x,z)&&!(st.metro===16||groundCharAt(x,z)==='y'))continue;
+          out.push({id:st.id+'-'+side,type:'bus',postType:'queue',
+            identity:side>0?'shopper':'office',x,z,y:st.y,yaw:st.yaw,pose:'stand',phone:true,
+            district:st.district,stop:st});
+          break;
         }
-        e._busStops = near;
-      }
-    }
-    return out;
-  }
-
-  function busQueueAnchors(stopBroken){
-    const out = [];
-    const stops = busStops;
-    for (let i = 0; i < stops.length; i++){
-      const st = stops[i];
-      if (!st.path || stopBroken(st)) continue;
-      const tx = Math.sin(st.yaw + PI * 0.5), tz = Math.cos(st.yaw + PI * 0.5);
-      for (let k = 0; k < 3; k++){
-        const off = (k - 1) * 1.0;
-        const x = st.x + tx * off, z = st.z + tz * off;
-        if (!openAt(x, z)) continue;
-        out.push({
-          id: st.id + '-' + k, type: 'bus', postType: 'queue',
-          identity: k === 1 ? 'shopper' : (k === 2 ? 'office' : 'tourist'),
-          x: x, z: z, y: st.y, yaw: st.yaw, pose: 'stand', phone: true,
-          district: st.district, loop: null, stop: st
-        });
       }
     }
     return out;
@@ -396,11 +341,11 @@ function streetSites(city, net, {ground, roomFor, space, rng, OPEN_Y}) {
   }
   const walkPaths=buildWalkPaths(city,net.lines,groundCharAt,city.COLS,ground.objs);
   const anchors=buildPlaceAnchors(city);
-  const busStops=buildBusStops(city);
+  for(const st of busStops)st.district=districtKindAt(st.x,st.z);
   function identify(o,type){
     o.wreckKey=type+':'+o.x.toFixed(3)+':'+o.z.toFixed(3);
   }
   for(const a of anchors)if(a.bench)identify(a.bench,'bench');
   for(const s of busStops)identify(s,'busstop');
-  return {walkPaths, anchors, busStops, districtKindAt, busQueueAnchors};
+  return {walkPaths,anchors,busStops,districtKindAt,places:anchors.concat(busQueueAnchors())};
 }

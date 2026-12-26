@@ -1,5 +1,5 @@
 function fireEffects(frame,kit){
-  const {FONT_STACK, _col, _dummy, canvas2, col3, counts, ensureWhiteColors, makePoints, smokeTexture} = kit;
+  const {FONT_STACK, _col, _dummy, canvas2, col3, counts, particlePool, integrate, ensureWhiteColors, makePoints, smokeTexture} = kit;
   const MAX_SPARK  = 400;
   const MAX_FLAME  = 900;
   const MAX_SMOKE  = 360;
@@ -153,7 +153,7 @@ function fireEffects(frame,kit){
 
     /* 火光照亮附近：一盏共享点光，找最近的火 / 燃烧实体 */
     // 光源数参与着色器编译。熄火时将共享点光强度归零，避免切换整场景的程序。
-    if (nearest && nearestD < 28 * 28 && !(burnN>0 && nearestBurnD2<Math.max(nearestD,100))){
+    if (nearest && nearestD < 28 * 28 && !(nearestBurn && nearestBurnD2<Math.max(nearestD,100))){
       fxLight.position.set(w3x(nearest.x), nearest.base + 0.9, w3z(nearest.y));
       fxLight.color.setRGB(1.0, 0.52, 0.20);
       fxLight.intensity = (1.75 + Math.sin(t * 13.7) * 0.32 + Math.sin(t * 6.9) * 0.24) *
@@ -162,12 +162,15 @@ function fireEffects(frame,kit){
       fxLight.intensity*=THREE.MathUtils.smoothstep(nearestD,10*10,15*15);
       fxLight.distance = 18;
       if(nearestD<16*16) FINISH3.shimmer(fxLight.position.x,nearest.base+1.16,fxLight.position.z,.21,.4);
-    } else if (burnN > 0 && nearestBurnD2 < 24 * 24){
-      fxLight.position.set(nearestBurnX, nearestBurnY + 0.45, nearestBurnZ);
-      fxLight.color.setRGB(1.0, 0.55, 0.22);
-      fxLight.intensity = (1.35 + Math.sin(t * 15.1) * 0.35) *
-        clamp(1.15 - Math.sqrt(nearestBurnD2) / 30, 0.3, 1.0);
-      fxLight.distance = 12;
+    } else if (nearestBurn && nearestBurnD2 < 24 * 24){
+      // 光心跟随火舌的高度带。贴地的小火缩短照距，避免照亮整间房。
+      const b=nearestBurn;
+      const size=b.isCar?1.15:clamp(b.h/1.62,.32,1.12);
+      fxLight.position.set(b.x,b.gy+b.h*(b.isCar?.85:.62),b.z);
+      fxLight.color.setRGB(1,.39,.105);
+      fxLight.intensity=(1.18+.19*Math.sin(t*15.1))*size*b.power*(1-.15*wet)*
+        (1-THREE.MathUtils.smoothstep(nearestBurnD2,12*12,24*24));
+      fxLight.distance=2.3+3.4*size;
     } else {
       fxLight.intensity = 0;
     }
@@ -271,7 +274,7 @@ function fireEffects(frame,kit){
   }
   let burnN = 0;
   let frameN = 0;
-  let nearestBurnD2 = 1e9, nearestBurnX = 0, nearestBurnY = 0, nearestBurnZ = 0;
+  let nearestBurnD2=1e9, nearestBurn=null;
   const burnLive = { npcs: 0, cats: 0, owners: 0, cars: 0, total: 0, charred: 0, smoking: 0 };
 
   function burningOf(e){
@@ -337,17 +340,17 @@ function fireEffects(frame,kit){
       b.charred = ch ? 1 : 0;
       b.isCar = isCar ? 1 : 0;
 
-      if (d2 < nearestBurnD2){
-        nearestBurnD2 = d2;
-        nearestBurnX = wx2;
-        nearestBurnY = gy + h * 0.55;
-        nearestBurnZ = wz2;
+      // 炭化物只冒余烟，不能占用仍在燃烧的实体的光槽。
+      if (b.power>0 && d2<nearestBurnD2){
+        nearestBurnD2=d2;
+        nearestBurn=b;
       }
     }
   }
 
   function collectBurning(state){
     burnN = 0;
+    nearestBurn=null;
     nearestBurnD2 = 1e9;
     collectGroup(state.npcs, 0);
     collectGroup(state.cats, 1);
@@ -425,18 +428,12 @@ function fireEffects(frame,kit){
       grav: 0, drag: 0, ground: 0, bounce: 0, smoke: 0
     };
   }
-  function makeChPool(cap){
-    const items = [];
-    for (let i = 0; i < cap; i++) items.push(chRec());
-    return { items: items, n: 0, cap: cap, peak: 0, dropped: 0 };
-  }
-  const poolBlastGlow  = makeChPool(MAX_BLAST_GLOW);
-  const poolChaosSmoke = makeChPool(MAX_BLAST_SMOKE);
+  const poolBlastGlow  = particlePool(MAX_BLAST_GLOW,chRec);
+  const poolChaosSmoke = particlePool(MAX_BLAST_SMOKE,chRec);
 
   function chPush(pool, x, y, z, vx, vy, vz, life, size, size1, r, g, b, a, grav, drag, ground, bounce, smoke){
-    if (pool.n >= pool.cap){ pool.dropped++; return null; }
-    const p = pool.items[pool.n++];
-    if (pool.n > pool.peak) pool.peak = pool.n;
+    const p=pool.take();
+    if(!p)return null;
     p.x = x; p.y = y; p.z = z;
     p.vx = vx; p.vy = vy; p.vz = vz;
     p.life = p.max = life;
@@ -456,17 +453,9 @@ function fireEffects(frame,kit){
   function stepCh(pool, sys, dt){
     if (!sys) return;
     sys.begin();
-    const it = pool.items;
     for (let i = 0; i < pool.n; i++){
-      const p = it[i];
-      p.life -= dt;
-      if (p.life <= 0){
-        pool.n--;
-        it[i] = it[pool.n];
-        it[pool.n] = p;
-        i--;
-        continue;
-      }
+      const p=pool.age(i,dt);
+      if(!p){i--;continue;}
       const f = p.life / p.max;
       const grow = 1 - f;
       const sz = p.size + (p.size1 - p.size) * grow;
@@ -475,12 +464,7 @@ function fireEffects(frame,kit){
         : p.a * Math.min(1, grow * 9 + 0.25) * Math.pow(f, 0.72);
       sys.push(p.x, p.y, p.z, p.r, p.g, p.b, a, sz);
 
-      p.vy -= p.grav * dt;
-      if (p.drag > 0){
-        const k = 1 / (1 + p.drag * dt);
-        p.vx *= k; p.vy *= k; p.vz *= k;
-      }
-      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      integrate(p,dt,true);
       if (p.y < p.ground){
         p.y = p.ground;
         if (p.bounce > 0 && Math.abs(p.vy) > 0.7){

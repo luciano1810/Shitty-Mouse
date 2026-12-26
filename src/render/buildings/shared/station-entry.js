@@ -11,13 +11,16 @@ const StationEntryModel=(()=>{
     const at=(a,b,y)=>({...city.entryPoint(hub,a,b),y});
     const along=(a,b,c,y,w,h,mat,lit=false)=>segment(at(a,b,y),at(a,c,y),w,h,mat,lit);
     const across=(a,b,c,y,w,h,mat,lit=false)=>segment(at(a,c,y),at(b,c,y),w,h,mat,lit);
+    const lamp=env.stationLights(env.root,null,hub);
     const pier=(a,b,l,h,d,c)=>post(at(a,b,0),l,h,d,c);
     const low=levels[0].y,high=levels.at(-1).y+3.08;
     const lines=hub.lines.map(id=>city.stationIndex.lines.get(id));
     const accent=lines[0].color;
     const stop=i=>city.stationIndex.levels.get(levels[i].id);
-    const faces=levels.map(({id,marina},i)=>!id?0:i===ground||marina?1:layout(city,stop(i)).face);
+    const faces=levels.map(({id,marina,venue},i)=>!id?0:i===ground||marina||venue?1:hub.branch?hub.face:layout(city,stop(i)).face);
     const floorLabel=i=>{
+      if(levels[i].venue)return '体育场 3F · 观众环廊';
+      if(hub.branch)return i===ground?hub.label+' · 街面':'镜湖站 · 中央线站厅';
       if(levels[i].marina)return '帆影汇 3F · 餐饮商场';
       const st=stop(i);
       if(st?.id===TIDE_SITE.terminal.station)return 'A 机场快线 · 经 1 站台往 T1 出发厅';
@@ -28,6 +31,8 @@ const StationEntryModel=(()=>{
       return -1;
     };
     function route(i){
+      if(levels[i].venue)return {title:'3F 观众环廊',label:floorLabel(i),ink:brass};
+      if(hub.branch&&i===ground)return {title:hub.label,label:floorLabel(i),ink:brass};
       if(levels[i].marina)return {title:'帆影汇 3F · 餐饮',label:floorLabel(i),ink:brass};
       const st=stop(i);
       if(!st)return hub.id==='marina'?{title:'1F · 客轮',label:floorLabel(i),ink:brass}:
@@ -64,15 +69,36 @@ const StationEntryModel=(()=>{
     };
     // 站口门楣、无障碍引导线和两扇真实入口。
     const buildPavilion=()=>{
-    along(2.92,-2.02,3.58,.064,3.12,.132,stone);
-    if(!marina){
+    const {back,front,left,right,thickness,strip}=hub.branch?StationEntry.branchApron:StationEntry.apron;
+    const middle=(back+front)/2;
+    along(middle,left,right,street-thickness/2-.004,front-back,thickness,'#9b9c96');
+    // 拼缝和边口嵌入基板，所有装饰随站口原有的破坏批次移除。
+    const paving=['#abaeac','#b6b5ac','#adaea4','#b3aca1'];
+    const da=(front-back)/4,db=(right-left)/7;
+    for(let i=0;i<4;i++)for(let j=0;j<7;j++){
+      const a=back+(i+.5)*da,b=left+j*db;
+      segment(at(a,b+.007,street-.011),at(a,b+db-.007,street-.011),da-.014,.022,
+        paving[(i*7+j*5+i*j)%4],false,true);
+    }
+    along(front-.022,left,right,street-.032,.044,.068,steel);
+    if(hub.branch){
+      const trim=StationEntry.jinghu[hub.branch].color;
+      const inside=hub.branch==='stadium';
+      const y=inside?2.91:3.23;
+      along(2.25,left,right,y,1.79,.16,ivory);
+      along(front-.05,left,right,y-.13,.10,.12,trim,true);
+      lamp(along(2.31,left+.18,right-.18,y-.118,.32,.05,glow,true),street,1);
+      entryPanel('B04  '+hub.name,inside?'站厅  ↓    观众环廊  ↑':'中央线  ·  站厅  ↓',
+        at(front,.8,y-.465),f.x,f.z,4.38,.68,'#154756');
+    }else if(!marina){
       part('stationCanopy',()=>{
         along(3.08,-2.04,3.61,3.23,2.92,.2,ivory);
-        along(3.08,-1.94,3.54,3.108,2.78,.05,glow,true);
+        lamp(along(3.08,-1.94,3.54,3.108,2.78,.05,glow,true),street,1.06);
         // The northern arcade has a low lintel. Mount the board beyond
         // the canopy fascia, clear of its beam and the two supporting posts.
         const bay=hub.id==='central';
-        panel(hub.name,lines.map(t=>t.code+'  '+t.name).join('   '),at(bay?4.65:4.48,.72,bay?2.94:3.2),
+        // 西关的站名与两条线的编号已经挂在北拱门上。雨棚保留线路色条。
+        if(hub.id!=='west')panel(hub.name,lines.map(t=>t.code+'  '+t.name).join('   '),at(bay?4.65:4.48,.72,bay?2.94:3.2),
           f.x,f.z,bay?5.45:5.62,bay?.81:1.28,bay?'#143f47':'#303638');
         for(let i=0;i<lines.length;i++){
           along(4.5,-2.04+5.58*i/lines.length,-2.04+5.58*(i+1)/lines.length,2.49,.14,.11,lines[i].color,true);
@@ -91,9 +117,16 @@ const StationEntryModel=(()=>{
       }
     }
     for(const b of [0,2.22]){
-      across(b?streetDir*.77:1.51,4.47,b,.148,.16,.036,brass);
-      if(!b)along(1.72,-.47,.47,.149,.21,.037,brass);
-      else for(const a of [2.18,3.43])arrow(a,b,street,-1,0,graphite);
+      const start=b?streetDir*.77:1.51;
+      across(start,front-.01,b,street+(strip-.003)/2,.16,strip-.003,brass);
+      for(const side of [-1,1])segment(at(start,b+side*.044,street+strip-.001),
+        at(front-.012,b+side*.044,street+strip-.001),.021,.007,'#b28134',false,true);
+      if(!b)for(const side of [-1,1])along(1.72,.08*side,.47*side,street+strip/2,.21,strip,brass);
+      else for(const a of hub.branch?[2.18]:[2.18,3.43]){
+        // 嵌入式导向箭头，避免两翼悬在窄盲道以外。
+        for(const side of [-1,1])segment(at(a+.133,b+side*.051,street+strip),
+          at(a,b,street+strip),.032,.009,graphite,false,true);
+      }
     }
     entryPanel('直梯',marina?'R / A 站台 · 3F 餐饮':'',at(1.49,0,2.58),f.x,f.z,2,marina?.68:.53,graphite);
     const guides=[-1,1].filter(d=>levels[ground+d]).map(d=>
@@ -106,7 +139,7 @@ const StationEntryModel=(()=>{
       entryPanel((k>0?'←  ':'')+guides[j]+(k<0?'  →':''),dir>0?'上行站厅':'下行站厅',
         at(-1.467,2.23,y),f.x,f.z,1.42,.52,graphite,r.ink);
     }
-    if(!marina&&hub.id!=='central')part('stationSign',()=>{
+    if(!marina&&!hub.branch&&hub.id!=='central')part('stationSign',()=>{
       const flag=at(4.31,-2.20,0);
       post(flag,0,3.22,.127,graphite);
       lines.forEach((l,i)=>panel(l.code,'',at(4.31,-2.20,3.1-i*.74),f.x,f.z,.73,.69,l.color,'#17191b'));
@@ -125,20 +158,28 @@ const StationEntryModel=(()=>{
           along(face*1.39,side*1.035,side*1.38,y+1.18,.135,2.36,steel);
           pier(face*1.48,side*1.055,y,y+2.37,.045,ivory);
         }
-        along(face*1.5,-1.07,1.07,y+2.38,.09,.07,glow,true);
+        lamp(along(face*1.5,-1.07,1.07,y+2.38,.09,.07,glow,true),y,.43);
         along(face*1.5,1.13,1.3,y+1.18,.13,.31,graphite);
         along(face*1.575,1.16,1.27,y+1.19,.026,.09,brass,true);
-        if(i!==ground)panel('电梯  ↕','换乘 · 出口',at(face*1.5,0,y+2.77),-face*f.x,-face*f.z,2.48,.7,graphite);
+        // 从门楣挑出标牌，避开门灯。上沿 2.79 m 低于连廊灯带，下沿保留 2.23 m 净高。
+        if(i!==ground){
+          for(const b of [-.77,.77])across(face*1.42,face*1.88,b,y+2.72,.04,.04,steel);
+          panel('电梯  ↕','换乘 · 出口',at(face*1.88,0,y+2.51),-face*f.x,-face*f.z,2.12,.56,graphite);
+        }
       }
       // 每个平层、半层都有休息平台。站厅一侧是可自由步行的绕行连廊。
       along(0,1.34,bottom+.012,y-.091,3.12,.182,stone);
-      along(0,1.42,bottom,y+2.69,2.86,.085,glow,true);
-      if(id && i!==ground && !levels[i].marina){
+      lamp(along(0,1.42,bottom,y+2.69,2.86,.085,glow,true),y,1.16);
+      if(levels[i].venue){
+        along(1.51,-1.41,bottom,y-.091,.30,.182,stone);
+        entryPanel('体育场 3F','西侧观众环廊',at(1.63,2.22,y+2.43),-f.x,-f.z,1.43,.45,graphite);
+      }
+      if(id && i!==ground && !levels[i].marina && !hub.branch){
         const st=stop(i),link=layout(city,st),face=link.face;
         const join=clamp(st.exitDistance-7.69,1.4,3.18),back=link.axial?-1.39:-3.09;
         along(face*2.28,back,3.08,y-.121,1.91,.252,stone);
         along(face*2.30,back,3.03,y+2.97,1.94,.14,ivory);
-        along(face*2.36,back+.18,2.85,y+2.864,.18,.064,glow,true);
+        lamp(along(face*2.36,back+.18,2.85,y+2.864,.18,.064,glow,true),y,.86);
         along(face*2.3,link.axial?0:-2.29,2.24,y+.022,.16,.035,brass);
         const r=route(i),c=passage.center;
         // 连廊外侧连续护栏。站厅入口一侧只围两端，转角不横跨通道。
@@ -146,15 +187,31 @@ const StationEntryModel=(()=>{
           segment(at(a,b,y+.52),at(c,d,y+.52),.098,1.04,stone);
           segment(at(a,b,y+1.06),at(c,d,y+1.06),.12,.083,wood);
           segment(at(a,b,y+.22),at(c,d,y+.22),.103,.047,r.ink);
+          if(y<0){
+            // The retaining wall continues above the handrail underground.
+            // In the elevated halls this same opening is an outdoor view.
+            segment(at(a,b,y+2.008),at(c,d,y+2.008),.091,1.87,ivory);
+            segment(at(a,b,y+1.47),at(c,d,y+1.47),.096,.151,r.ink);
+            segment(at(a,b,y+2.79),at(c,d,y+2.79),.108,.085,steel);
+          }
         };
         across(face*c,-face*.77,2.23,y+.019,.16,.036,brass);
         dot(face*c,2.23,y);arrow(face*1.83,2.23,y,face,0,graphite);
         arrow(face*c,1.52,y,0,-1,graphite);
         panel(k*face<0?'站厅  →':'←  站厅',r.title,at(face*3.10,2.26,y+2.47),-face*f.x,-face*f.z,1.30,.50,graphite);
         if(link.axial){
-          if(!link.connected)rail(face*3.18,passage.half,face*3.18,3.07);
+          if(id==='west'){
+            across(-2.29,-3.18,2.23,y+.019,.16,.036,brass);
+            arrow(-3.04,2.23,y,-1,0,graphite);
+          }else if(!link.connected)rail(face*3.18,passage.half,face*3.18,3.07);
           else if(link.limit<3.07)rail(face*3.18,link.limit,face*3.18,3.07);
-          rail(face*join,-1.36,face*1.39,-1.36);
+          // 西关上层转角的东侧接钟楼检修梯，保留轿门旁一小段护栏。
+          if(id==='west'){
+            rail(-1.95,-1.36,-1.39,-1.36);
+            along(-2.55,-1.35,0,y+.019,.16,.036,brass);
+            arrow(-2.55,-1.15,y,0,-1,graphite);
+            panel('钟楼检修梯','湾心里',at(-2.55,-1.34,y+2.46),-f.z*k,f.x*k,1.17,.52,graphite,brass);
+          }else rail(face*join,-1.36,face*1.39,-1.36);
           across(face*c,face*1.37,0,y+.02,.16,.037,brass);
           dot(face*c,0,y);arrow(face*c,.58,y,0,-1,graphite);
         }else{
@@ -168,7 +225,7 @@ const StationEntryModel=(()=>{
             panel('←  换乘 R','海湾线  /  楼梯 · 直梯',at(0,-1.46,y+1.56),f.z*k,-f.x*k,2.25,.78,graphite);
           }else rail(-3.19,-join,-3.19,3.07);
           if(!link.connected)rail(-3.19,-3.15,-passage.half,-3.15);
-          rail(1.38,-join,1.38,-1.37);
+          if(id!=='west-g')rail(1.38,-join,1.38,-1.37);
           dot(-c,-c,y);dot(0,-c,y);
           const dir=id==='central-b'?1:-1;
           arrow(-c,-1.64,y,0,dir,graphite);arrow(-.67,-c,y,-dir,0,graphite);
@@ -178,7 +235,13 @@ const StationEntryModel=(()=>{
         panel(k*face<0?'←  楼梯':'楼梯  →','换乘  ·  出站',at(face*2.25,2.97,y+1.77),-f.z*k,f.x*k,1.66,.71,graphite);
       }
       if(faces[i]!==-1)along(-1.53,1.4,bottom,y+1.32,.09,2.64,stone);
-      if(faces[i]!==1)along(1.54,1.35,bottom,y+1.32,.105,2.64,y<0?stone:'#626568');
+      if(id==='west'||id==='west-g'){
+        // 北口与梯井并排，保留两侧角柱和原有楼梯净宽。
+        along(1.54,1.35,bottom,y+2.46,.105,.52,graphite);
+        panel(id==='west'?'钟表修配廊':'4F 茶园','湾心里',at(1.47,2.23,y+2.46),-f.x,-f.z,1.41,.48,graphite,brass);
+        across(.77,1.56,2.23,y+.019,.16,.036,brass);
+        arrow(1.39,2.23,y,1,0,graphite);
+      }else if(faces[i]!==1)along(1.54,1.35,bottom,y+1.32,.105,2.64,y<0?stone:'#626568');
       if(!id)across(-.77,.77,2.23,y+.018,.16,.035,brass);
       for(const dir of [-1,1]){
         const a=.77*dir,to=destination(i,dir);
@@ -195,14 +258,14 @@ const StationEntryModel=(()=>{
         // 牌下留出净高，两跑在同一平层也有各自的目的地。
         if(id)panel(r.title+(dir>0?' ↑':' ↓'),'',at(a,3.005,y+2.35),f.z*k,-f.x*k,1.39,.39,graphite,r.ink);
       }
-      if(id)panel(i===ground?(marina?'1F 商场 · 码头':'街面出口'):levels[i].marina?'3F 轨道大堂':'到达站厅',i===ground?hub.name:floorLabel(i),at(0,1.49,y+1.75),
+      if(id)panel(hub.branch?(i===ground?'街面出口':levels[i].venue?'体育场 3F':'地下通道'):i===ground?(marina?'1F 商场 · 码头':'街面出口'):levels[i].marina?'3F 轨道大堂':'到达站厅',i===ground?hub.name:floorLabel(i),at(0,1.49,y+1.75),
         -f.z*k,f.x*k,2.04,.78,graphite);
     }
     // 两跑之间是可以转身的平层。中部扶手与碰撞边界共用 b 值。
     for(let i=0;i<levels.length-1;i++){
       const y=levels[i].y,Y=levels[i+1].y,half=(Y+y)*.5;
       along(0,turn-.013,outer,half-.092,3.12,.184,stone);
-      along(0,turn+.08,outer-.12,half+2.62,2.97,.096,glow,true);
+      lamp(along(0,turn+.08,outer-.12,half+2.62,2.97,.096,glow,true),half,1.16);
       const up=destination(i,1),down=destination(i+1,-1);
       // 两侧不同去向。沿来向看去，折返方向与梯井镜像关系保持一致。
       for(const dir of [-1,1]){
@@ -223,6 +286,14 @@ const StationEntryModel=(()=>{
         }
         for(const edge of [dir*1.47,dir*.04]){
           segment(at(edge,bottom,y0+.89),at(edge,turn,half+.89),.067,.073,wood);
+          if(edge===dir*1.47){
+            // Keep the two recessed lenses between the outer rail posts.
+            const lens=t=>at(edge,bottom+(turn-bottom)*t,y0+(half-y0)*t+.835);
+            for(const t of [.375,.625]){
+              const p=lens(t-.065),q=lens(t+.065);
+              lamp(segment(p,q,.061,.018,glow,true),Math.min(p.y,q.y)-.835,.42);
+            }
+          }
           for(let j=0;j<=4;j++){
             const h=y0+(half-y0)*j/4;
             pier(edge,bottom+(turn-bottom)*j/4,h-.09,h+.9,.058,steel);
@@ -234,7 +305,7 @@ const StationEntryModel=(()=>{
     }
     for(const a of [-1.56,1.56]){
       // 地面楼梯井两侧主承重角柱（与入口前柱共同构成站口 4 根承重柱）
-      if(!marina){
+      if(!marina&&!hub.branch){
         part('stationColumn',()=>pier(a,1.41,0,Math.min(high,3.35),.145,steel),true,at(a,1.41,1.5));
         if(low<0)pier(a,1.41,low-.23,0,.118,steel);
         if(high>3.35)pier(a,1.41,3.35,high,.118,steel);
@@ -245,23 +316,20 @@ const StationEntryModel=(()=>{
       for(let i=0;i<levels.length;i++){
         const y=levels[i].y,h=(levels[i+1]?.y??high)-y;
         if(y<0)along(a,bottom,outer,y+h*.5,.14,h,stone);
-        else if(!marina){
-          part('stationWall',()=>{
+        else{
+          const wall=()=>{
             along(a,bottom,outer,y+.49,.14,.98,'#b5a89c');
             along(a,bottom,outer,y+h-.31,.14,.62,ivory);
             for(let b=bottom+.63;b<outer;b+=.88)pier(a,b,y+.97,y+h-.62,.077,steel);
             along(a,bottom,outer,y+.97,.163,.098,accent,true);
-          });
-        }else{
-          along(a,bottom,outer,y+.49,.14,.98,'#b5a89c');
-          along(a,bottom,outer,y+h-.31,.14,.62,ivory);
-          for(let b=bottom+.63;b<outer;b+=.88)pier(a,b,y+.97,y+h-.62,.077,steel);
-          along(a,bottom,outer,y+.97,.163,.098,accent,true);
+          };
+          if(marina||hub.branch)wall();
+          else part('stationWall',wall);
         }
         if(y<0)along(a,bottom,outer,y+.97,.163,.098,accent,true);
       }
     }
-    if(!marina && high>0){
+    if(!marina && !hub.branch && high>0){
       if(low<0)across(-1.59,1.59,outer,low*.5,.14,-low,stone);
       part('stationWall',()=>across(-1.59,1.59,outer,high*.5,.14,high,stone));
       part('stationCanopy',()=>along(0,1.40,outer,high,3.43,.18,ivory));
@@ -280,7 +348,7 @@ const StationEntryModel=(()=>{
 
   // 同一轿厢来回服务所有停层，离站呼梯时也会实际运行，门未齐平不会打开。
   function cabin(hub,env,ground,levels,faces){
-    const {root,cube,color,body}=env,{facing:f}=hub;
+    const {root,cube,color,body,luminous}=env,{facing:f}=hub;
     const frame=new THREE.Group();frame.name='station:'+hub.id+':lift';
     frame.position.set(hub.shaft.x,0,hub.shaft.z);frame.rotation.y=Math.atan2(f.x,f.z);
     root.add(frame);
@@ -292,7 +360,13 @@ const StationEntryModel=(()=>{
       box(0,side*1.262,1.24,2.55,.075,2.56,'#b0aaa1');
       box(0,side*1.188,.85,2.38,.068,.065,steel);
       box(0,side*1.217,1.76,1.44,.024,1.01,'#dad6c8');
-      box(0,side*.82,2.467,2.42,.24,.045,'#fffbe3');
+      for(const k of [-1,1]){
+        box(k*.729,side*1.206,1.76,.021,.019,1.04,brass);
+        box(0,side*1.206,1.76+k*.512,1.44,.019,.021,brass);
+        box(k*.74,side*1.221,.85,.056,.075,.055,graphite);
+      }
+      box(.71,side*1.169,1.58,.28,.024,.125,'#172328');
+      box(.71,side*1.15,1.58,.16,.018,.038,brass);
       box(.71,side*1.195,1.14,.38,.038,1.23,graphite);
       for(let n=0;n<levels.length;n++)if(levels[n].id)
         box(.71,side*1.16,.79+n*.11,.104,.027,.071,n===ground?brass:ivory);
@@ -305,6 +379,17 @@ const StationEntryModel=(()=>{
       mat.makeScale(d,h,w);mat.setPosition(-hub.stairSide*b,y,a);
       shell.setMatrixAt(i,mat);shell.setColorAt(i,color(c));
     });
+    // Keep both lenses and their light in the moving car's coordinates.
+    const panels=new THREE.InstancedMesh(cube,luminous,2);
+    panels.frustumCulled=false;shell.add(panels);
+    for(let i=0;i<2;i++){
+      const x=(2*i-1)*.82,y=2.467,d=2.42,h=.045;
+      panels.setMatrixAt(i,mat.makeScale(.24,h,d).setPosition(x,y,0));
+      panels.setColorAt(i,color('#fffbe3'));
+      const source=y-h/2-.045;
+      const bar=LIGHT3.bar(shell,x,source,0,0,d,.76,null,null,source+.35);
+      bar.color=0xfffbe3;bar.entry=hub;
+    }
     const gate=(floor,dir,a)=>{
       for(const k of [-1,1]){
         const add=(b,y,w,h,d,col)=>doors.push({floor,dir,a,b:b*k,y,k,w,h,d,col});
@@ -343,7 +428,8 @@ const StationEntryModel=(()=>{
       return true;
     };
     cab.tick=(dt,near)=>{
-      frame.visible=near;
+      frame.visible=near&&(!hub._entryRuined||levels[0].y<0);
+      panels.visible=!hub._entryRuined;
       if(cab.phase==='open'||!dt)return;
       if(cab.phase==='closing'){
         cab.open=Math.max(0,cab.open-dt*1.76);

@@ -66,7 +66,8 @@
         objs:[],spawn:{x:2.5*T,y:14.5*T},entrance:{dir:'W'},...extra};
       CITYGAME.current=()=>({building,plan});
       set(plan.spawn.x/T,plan.spawn.y/T);tick();
-      assert.equal(Pranks.robot(),null);
+      assert.notEqual(Pranks.robot(),bot,'换层后不应保留老宅的扫地机');
+      if(Pranks.robot())assert.equal(Pranks.robot().floor,G.floor);
     }
     function seek(key){
       for(let y=2;y<26;y++)for(let x=2;x<26;x++){
@@ -92,6 +93,7 @@
     assert.equal(door.ref.rider,cat);
     tick(110);assert.equal(door.ref.rider,null);
     room('office',{id:'office'},{work:{type:'desks'}});
+    assert.ok(Pranks.robot()?.path.length>=2,'空旷办公楼应独立生成清扫路线');
     assert.ok(Pranks.use(seek('copy')));tick(24);
     const clerk=spawnNPC('commuter',11,12);
     Object.assign(clerk,{seatMix:1,post:{office:true,seat:{seed:34}}});

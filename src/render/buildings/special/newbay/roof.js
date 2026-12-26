@@ -53,15 +53,50 @@ function newBayRoof({T,mesh,paneAt,shell,porcelain,umber,fern,clear,lod=1}){
  }
  for(const s of [-1,1]){
   const wing=(u,v,h=0)=>shoulder(s,u,v,h)
-  patch(shell,72,48,(u,v)=>wing(u,v),s<0)
-  patch(shell,72,48,(u,v)=>wing(u,v,-.52),s>0)
+  // 向阳顶面用灰蓝釉板，檐底保留原色。近远景沿同一曲线分缝。
+  patch('adbdbf',56,32,(u,v)=>wing(u,v),s<0)
+  for(let i=1;i<10;i++){
+   patch('71888e',1,8,(u,v)=>wing(.8+.19*v,i/10+.003*u,.012),s>0)
+  }
+  patch(shell,40,24,(u,v)=>wing(u,v,-.52),s>0)
   // The sedum and solar arrays follow the same curved roof surface.
-  patch('87a98a',72,40,(u,v)=>wing(.038+.758*u,.044+.912*v,.035),s<0)
+  patch('66816a',48,28,(u,v)=>wing(.038+.758*u,.044+.912*v,.044),s<0)
+  // Planted mats, shared capillary strips and the maintenance walk trace
+  // the shoulder surface. Keep the same panel pattern in the distant mesh.
+  const plants=['75945e','627f53','86a468','8c9c57','73935e']
+  for(let i=0;i<6;i++)for(let j=0;j<8;j++){
+   if(i>0&&i<4&&j>=2&&j<=5)continue
+   const a=.04+i*.126,b=.048+j*.113
+   patch(plants[(i*3+j*7+(i^j))%5],6,4,
+    (u,v)=>wing(a+.122*u,b+.109*v,.083+.034*Math.sin(u*Math.PI)*Math.sin(v*Math.PI)),s<0)
+  }
+  for(let i=0;i<=6;i++)
+   patch('536b5b',1,29,(u,v)=>wing(.037+i*.126+.0038*u,.042+v*.916,.102),s<0)
+  for(let j=0;j<29;j++){
+   const tone=j%4?'c9bba2':'b4aa93'
+   patch(tone,2,2,(u,v)=>wing(.536+.038*u,.05+j*.031+.029*v,.157),s<0)
+  }
+  for(const u of [.031,.799]){
+   patch('627982',1,38,(a,v)=>wing(u+.009*a,.04+.92*v,.097),s<0)
+   patch('afbac1',1,38,(a,v)=>wing(u+.002*a,.04+.92*v,.09+.054*a),s<0)
+  }
   for(let col=0;col<3;col++){
    const count=col===1?7:5
    for(let j=0;j<count;j++){
-    patch('426373',6,4,(u,v)=>wing(.136+.127*col+.122*u,
-     .5+.084*(j-count/2)+.08*v,.105),s<0)
+    const a=.136+.127*col,b=.5+.084*(j-count/2)
+    const unit=(u,v,d)=>wing(a+.122*u,b+.08*v,d+.042*v)
+    patch('203c4d',6,4,(u,v)=>unit(u,v,.183),s<0)
+    patch((col+j)%3?'375a70':'42687c',6,4,(u,v)=>unit(.023+.954*u,.025+.95*v,.194),s<0)
+    for(const t of [0,1]){
+     patch('a9b7bb',1,4,(u,v)=>unit(t,v,.09+.111*u),s>0)
+     patch('899ea4',6,1,(u,v)=>unit(u,t,.095+.106*v),s>0)
+    }
+    if(lod===1){
+     for(const k of [.25,.5,.75])
+      patch('8198ae',1,4,(u,v)=>unit(k+.005*u,v,.205),s<0)
+     for(const k of [.33,.66])
+      patch('758b9c',6,1,(u,v)=>unit(u,k+.006*v,.205),s<0)
+    }
    }
   }
   for(let edge of [0,1]){

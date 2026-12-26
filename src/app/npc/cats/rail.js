@@ -19,7 +19,21 @@ function railCatZone({session,pos,inConcourse,inVestibule,currentCar,liftAt}){
       }};
     }
     if(mode!=='hall' && mode!=='platform'){
-      zone.key=st.id+':'+mode+':'+s.level+(mode==='lobby'?'':':'+dir);
+      zone.key=(s.entry||st).id+':'+mode+':'+s.level+(mode==='lobby'?'':':'+dir);
+      if(s.entry&&mode==='lobby'&&!zone.lift){
+        zone.u=s.a;zone.v=s.b;
+        const here=CITY3D.entryPoint(s.entry,s.a,s.b),space=s.entry.space;
+        zone.point=(a,b)=>{
+          const p=CITY3D.entryPoint(s.entry,a,b);
+          if(!s.level&&(Math.abs(a)>4.02||b< -1.41||b>3.04&&Math.abs(a)>1.48)){
+            // 出生点本身可能在墙外空地。连线也要与转角两侧的斜墙相交检测。
+            if(space.blocked(p.x,p.z,.247,.45)||
+               space.limit(here.x,here.z,p.x-here.x,p.z-here.z,.34,.34,.19)<1)return null;
+          }else if(!inVestibule(s,a,b)||Math.abs(a)<1.43&&Math.abs(b)<1.4)return null;
+          if(s.entry.accessLevels[s.level].id==='street'&&(a>3.16||b< -1.43||b>3.04))return null;
+          return {...p,y:s.y};
+        };
+      }
       if(inConcourse(s) && !zone.lift){
         zone.u=s.a;zone.v=s.b;
         zone.point=(a,b)=>{
@@ -61,7 +75,7 @@ function railCatZone({session,pos,inConcourse,inVestibule,currentCar,liftAt}){
     return [.78,1.52,1.98].map(a=>({
       ...CITY3D.entryPoint(cab.hub,face*a,0),y:cab.y,mode:'lobby',
       u:face*a,v:0,
-      key:st.id+':lobby:'+cab.level,lift:a<1.4?cab:null
+      key:(cab.hub.branch?cab.hub:st).id+':lobby:'+cab.level,lift:a<1.4?cab:null
     }));
   }
   return {catZone,catLiftExit};

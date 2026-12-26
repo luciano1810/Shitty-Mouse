@@ -25,6 +25,7 @@ const roundSystems={
 
 function update(rawDt){
   const dt=advanceSimulation(rawDt,roundSystems);
+  HomeDoors.advance(dt);
   let aboard=TIDE_ISLES.tick(dt);
   const runaway=TIDE_RUNAWAY.active();
   if(rat.poopTrail && (runaway || G.fall || aboard))stopSpray();
@@ -32,7 +33,7 @@ function update(rawDt){
   else if(G.fall)updateFall(dt);
   else if(!aboard||TIDE_FERRY.riding()&&!TIDE_CAPSIZE.active())moveRat(dt);
   // 同一帧踏上舷梯时已经切换了活动空间。
-  if(TIDE_FERRY.riding())aboard=true;
+  if(TIDE_FERRY.riding()||BusRide.active())aboard=true;
   if(G.over)return;
   if(G.pursuit&&dt>0)PursuitRegions.sync(G.pursuit);
   const profile=Tide.benchMode?Tide.prof:null;

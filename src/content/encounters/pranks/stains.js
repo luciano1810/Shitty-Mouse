@@ -1,6 +1,6 @@
 function prankStains(api){
-  const {CITYGAME, CONTACT3, Evidence, P, Stains, T, addNoise, announce, bookIncident, brown, fx, gap, ink,
-    local, model, now, npcStartle, open, position, px, sound, state, step, teal, tell, visible, white} = api;
+  const {CITYGAME, CONTACT3, Evidence, P, Stains, T, addNoise, announce, bookIncident, brown, fx, gap,
+    local, model, now, npcStartle, open, position, px, sound, state, step, tell, visible} = api;
   function splash(o,n=7){burst(o.x,o.y,n,'#bf7741',95);sound(o,'splat');}
   function spot(o,angle,scale=1){
     const ground=G.inBuilding||G.floor?0:CITYGAME.groundYAt(o.x,o.y)||0;
@@ -78,29 +78,104 @@ function prankStains(api){
     }
   }
 
-  function cleaner(){
-    const r={...px(HX(18.8),HY(12.6)),floor:0,speed:0,angle:0,ride:null,index:0,t:0};
-    r.body=position(model('自动保洁 · 01',(box,disc,dot)=>{
-      disc(ink,0,.053,0,.316,.087);disc(white,0,.11,0,.308,.052);
-      disc(teal,-.163,.139,0,.066,.015);box(ink,.285,.083,0,.057,.058,.22);
-      for(const z of [-.064,.064])dot(0x64efdd,.313,.086,z,.009,.014,.018);
-      for(const a of [-.7,0,.7])box(teal,.179,.017,-.227,.055,.023,.29,a);
-    }),r);
+  function cleaner(path,id=0){
+    const r={...(path?path[0]:px(HX(18.8),HY(12.6))),floor:G.floor,speed:0,angle:0,ride:null,index:path?1:0,t:0,direction:1};
+    const {body,advance}=CleanerModels.build(id);
+    state.world.root.add(body);
+    r.body=position(body,r);r.advance=advance;
+    if(path){
+      r.path=path;
+      // 首次生成优先找同一条通道内未被占用的落点，不把机身放进顾客脚里。
+      const [a,b]=path;
+      for(let i=0;i<=24;i++){
+        const q={x:a.x+(b.x-a.x)*i/24,y:a.y+(b.y-a.y)*i/24};
+        if(gap(q,rat)<(.344+CONTACT3.mouse.reach)*T)continue;
+        if(G.npcs.some(n=>local(n)&&gap(q,n)<.86*T)||G.owners.some(n=>local(n)&&gap(q,n)<.86*T))continue;
+        r.x=q.x;r.y=q.y;break;
+      }
+      return r;
+    }
     // 四条来回的客厅清扫带；每个折点均在客厅内，绕过茶几与电视柜。
     r.path=[[21.4,12.6],[21.4,10.2],[18.7,10.2],[18.7,11.1],[20.7,11.1],
       [20.7,12.1],[18.5,12.1],[18.5,13.2],[14.2,13.2],[14.2,14.1],[21.4,14.1],
       [21.4,13.2],[18.8,13.2],[18.8,12.6]].map(([x,y])=>px(HX(x),HY(y)));
     return r;
   }
+  // 两端同时来人时不能在两条相反路线间来回切换。只在通道旁有净空时短距离侧移。
+  const walkBy=[];
+  function giveWay(r,dx,dy){
+    const distance=Math.hypot(dx,dy);
+    if(distance<1e-5)return null;
+    walkBy.length=0;
+    for(const people of [G.npcs,G.owners])for(const n of people){
+      if(Math.abs(n.x-r.x)<1.93*T&&Math.abs(n.y-r.y)<1.93*T&&local(n)&&!(n.seatMix>.5))walkBy.push(n);
+    }
+    // 玩家停在通道里时按原有四个身体截面让行。玩家主动追上、腾空、冲刺时
+    // 不追着输入方向躲避，不给玩家施加位移，也不打断猫在机身上的骑乘。
+    const stopped=!rat.dashT&&!rat.jetLift&&!rat.hidden&&!rat.stairway&&!G.fall&&
+      (rat.jumpY||0)<.215&&(rat.prankLift||0)<.16&&Math.hypot(rat.vx||0,rat.vy||0)<.27*T&&
+      gap(r,rat)<1.47*T;
+    if(!walkBy.length&&!stopped)return null;
+    const stride=.465*T,clearance=.692*T;
+    const ux=stopped?Math.cos(rat.ang):0,uy=stopped?Math.sin(rat.ang):0;
+    function playerGap(x,y,offset,radius){
+      const a=rat.x-r.x+offset*T*ux,b=rat.y-r.y+offset*T*uy;
+      const t=Math.max(.36,Math.min(1,(a*x+b*y)/(x*x+y*y||1)));
+      return clearance+Math.hypot(a-t*x,b-t*y)-(.344+radius)*T;
+    }
+    // 同时看半步与一步的最近脚步，静止的顾客也参与留空。比较候选方向时只移动机器。
+    function freeSpace(x,y){
+      let gap=clearance;
+      if(stopped){
+        const m=CONTACT3.mouse;
+        gap=Math.min(gap,playerGap(x,y,m.head,m.snout),playerGap(x,y,m.neck,m.shoulder),
+          playerGap(x,y,0,m.waist),playerGap(x,y,-m.hip,m.rump));
+      }
+      for(const n of walkBy){
+        const u=n.x-r.x,v=n.y-r.y;
+        const a=x-(n.vx||0)*.4,b=y-(n.vy||0)*.4;
+        const t=Math.max(.36,Math.min(1,(u*a+v*b)/(a*a+b*b||1)));
+        gap=Math.min(gap,Math.hypot(u-a*t,v-b*t));
+      }
+      return gap;
+    }
+    if(freeSpace(dx*stride/distance,dy*stride/distance)>=clearance){walkBy.length=0;return null;}
+    const angle=Math.atan2(dy,dx);
+    let merit=freeSpace(0,0)-.036*T,result={x:0,y:0};
+    for(const a of [.57,-.57,1.19,-1.19,1.69,-1.69,2.33,-2.33,P]){
+      const c=Math.cos(angle+a),s=Math.sin(angle+a),x=c*stride,y=s*stride;
+      const margin=freeSpace(x,y);
+      const score=margin+Math.cos(a)*.021*T;
+      if(score<=merit)continue;
+      if(!open({x:r.x+x*.5,y:r.y+y*.5},.332*T)||!open({x:r.x+x,y:r.y+y},.332*T))continue;
+      merit=score;result={x:c*distance,y:s*distance};
+    }
+    walkBy.length=0;
+    return result;
+  }
   function sweep(r,dt){
     const target=r.path[r.index],d=gap(r,target),k=Math.min(1,dt*1.12*T/Math.max(.001,d));
     const x=r.x,y=r.y;
-    CONTACT3.move(r,(target.x-x)*k,(target.y-y)*k,12);
+    let dx=(target.x-x)*k,dy=(target.y-y)*k;
+    const gapStep=giveWay(r,dx,dy);
+    if(gapStep){dx=gapStep.x;dy=gapStep.y;}
+    // 受阻偏离巡线时原路折返。不向玩家、猫或家具施力。
+    const blocked=state.world.cleaners.some(other=>{
+      if(other===r||!other.body.visible)return false;
+      const u=other.x-x,v=other.y-y;
+      return u*dx+v*dy>0&&(u-dx)**2+(v-dy)**2<(.768*T)**2;
+    });
+    if(blocked)r.direction=-r.direction;
+    else CONTACT3.move(r,dx,dy,12);
     r.speed=Math.hypot(r.x-x,r.y-y)/dt;
     if(r.speed>1)r.angle=Math.atan2(r.y-y,r.x-x);
     r.t+=dt;
-    if(d<3||r.speed<3||r.t>7){r.index=(r.index+1)%r.path.length;r.t=0;}
-    position(r.body,r,.011,r.angle);
+    if(d<3||blocked||!gapStep&&r.speed<3||r.t>7){r.index=(r.index+r.direction+r.path.length)%r.path.length;r.t=0;}
+    r.advance(r.speed*dt/T,dt);
+    const yaw=r.bearing??r.angle,delta=Math.atan2(Math.sin(r.angle-yaw),Math.cos(r.angle-yaw));
+    r.bearing=yaw+Math.max(-dt*7.8,Math.min(delta,dt*7.8));
+    const floor=CONTACT3.heightAt(r.x/T,r.y/T,r.floor);
+    position(r.body,r,floor+CleanerModels.axleLift,r.bearing);
     const p=G.poops.find(p=>!p.prank&&p.fromRat&&local(p)&&p.grip>0&&p.fresh>0&&
       gap(p,r)<T&&Stains.contact(p,r,11));
     if(p&&!state.used.has(p)){

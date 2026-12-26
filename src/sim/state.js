@@ -12,7 +12,7 @@ const G = {
   poops:[], foods:[], npcs:[], cats:[], items:[], cars:[],
   parts:[], texts:[], rings:[],
   holeSaves:0, campT:0, inHole:false,
-  noise:0, lamp:0, lampOn:false, lampGlow:0, owner:null, owners:[],
+  surfaceNoise:[], lamp:0, lampOn:false, lampGlow:0, owner:null, owners:[],
   mess:0, messGrow:0,            // 屋子脏乱度 0..100
 
   fall:null,

@@ -111,7 +111,7 @@ function ferryGate({view,ruined,open,rail,guide,arcade,glasshouse,world,place,wa
         const stop=ref.line.stations.find(s=>s.hubId==='marina');
         const trip=rail.departure(stop,ref.owner.railDir);
         if(!trip)return '该方向暂停服务。';
-        if(trip.blocked)return ref.line.name+'本局停运。'+guide.marina();
+        if(trip.blocked)return ref.line.name+'暂停运营。'+guide.marina();
         trainText=trip.label+'。';
       }
     }

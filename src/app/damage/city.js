@@ -20,9 +20,11 @@ const CITYDAMAGE=(()=>{
   const {detonate,chain}=Detonation;
   const stepPoops=stainDamage(contacts.targets,damage,cars);
   let total=0;
-  function chip(p,mat,hp,indirect){
-    WRECK3.scatter(p,mat,6,.68);
-    TideDynamics.dent(p,mat,hp);
+  const readingFixture=o=>o.__act&&o.type==='activity'&&
+    ['records','turntable','books'].includes(o.variant?.model)?o:null;
+  function chip(p,mat,hp,indirect,ownSurface=false,gear=null,reading=null){
+    WRECK3.scatter(p,mat,6,.68,gear,reading);
+    if(!ownSurface&&!gear)TideDynamics.dent(p,mat,hp);
     if(indirect)return;
     addNoise(8,p.x*TILE,p.z*TILE,p);
     addText(p.x*TILE,p.z*TILE-22,'再撞 '+Math.ceil(hp/(G.pursuit?2:1))+' 次','#f2d5ab',13);
@@ -61,7 +63,7 @@ const CITYDAMAGE=(()=>{
     if(o.family==='entry')CITYGAME.shatterDoor(o);
     if(G.target?.ref===o || G.target?.ref?.owner===o)G.target=null;
   }
-  function finish(o,p,fromRat,indirect,realShards=null){
+  function finish(o,p,fromRat,indirect,realShards=null,gear=null){
     detach(o,fromRat);
     const t=kind(o),vehicle=parked(t);
     const mat=o.kind==='apple'||o.kind==='orange'?'green':o.kind==='ball'||o.kind==='cone'?'wood':material(t);
@@ -74,7 +76,9 @@ const CITYDAMAGE=(()=>{
       WRECK3.plume(p,craft==='boat'?'water':'dust',2.8,2.5);
     }else if(/^(bike|bicycle|tricycle|beltLoader|trolley|cart|tractor|rickshaw)$/i.test(t)||o.kind==='trolley'){
       const pose=extractCarPose(o,p);
-      TideDynamics.emit('wreck_car',p,7,1.65,CONTACT3.wreckParts({...pose,kind:t}));
+      const wreck=CONTACT3.wreckParts({...pose,kind:t});
+      if(wreck.spoked&&o.framePaint)wreck.paint=o.framePaint;
+      TideDynamics.emit('wreck_car',p,7,1.65,wreck);
     }
     TideDynamics.breakParts(o,p,mat,realShards);
     const isCapy = rat.hero === 'capybara';
@@ -86,8 +90,18 @@ const CITYDAMAGE=(()=>{
     const wreck=vehicle && !craft ? spawnParkedWreck(extractCarPose(o,center),center,fromRat) : null;
     if(vehicle)Response3.obstruction({...center,fire:!!(willAutoExplode||wreck?.burning>0),wreck});
     else Response3.fixture(o,p);
-    WRECK3.scatter(p,mat,vehicle?24:realShards?.length?9:16,vehicle?1.38:1.12);
-    WRECK3.scar(p,mat);
+    // 活动柜本身没有 Jolt 面板。原来的视觉碎屑按柜内实物换装，保持掉落数量和伤害规则。
+    const reading=readingFixture(o);
+    const chipFinish=o.flowerBox||reading?'wood':o.terminal==='tray'||o.marinaService==='wait'?'metal':mat;
+    if(gear)WRECK3.scatter(p,chipFinish,16,1.12,gear);
+    else{
+      WRECK3.scatter(p,chipFinish,vehicle?24:realShards?.length?9:16,vehicle?1.38:1.12,null,reading);
+      // 残架自带地上的碎木、余烬和瓷片，不再叠放一圈通用方块。
+      if(!p.scorched){
+        const clearMark=WRECK3.scar(p,reading?'wood':p.doorSkin?.finish||mat,reading);
+        if(o.stationEquipment&&o.repairTask)o.repairTask.clearMark=clearMark;
+      }
+    }
     StreetDamage.utility(o,t,p,fromRat,indirect);
     if(mat==='water')StreetDamage.water(t,p,fromRat,indirect);
     else if(vehicle||explosive(t)||craft==='aircraft'){
@@ -129,7 +143,8 @@ const CITYDAMAGE=(()=>{
       }else if(!indirect){
         addText(p.x*TILE,p.z*TILE-30,'跳闸冒烟！','#9be0ff',14);
       }
-    }else if(mat==='stone'||mat==='wood')WRECK3.plume(p,'dust',.96,.78);
+    }else if(gear||reading)return;
+    else if(mat==='stone'||mat==='wood'||p.doorSkin?.finish==='wood')WRECK3.plume(p,'dust',.96,.78);
     else if(mat==='glass'||mat==='metal')WRECK3.scatter(p,'fire',7,.98);
   }
   function damage(o,amount,indirect=false,fromRat=!indirect,at=null){
@@ -151,29 +166,38 @@ const CITYDAMAGE=(()=>{
     if(!o.family&&!o.__act&&o.breakable&&(o.floor?MAP.attic:MAP.ground).objs.includes(o)){
       const base=o.floor?FLOOR1_Y:0;
       const position={x:o.x+o.w/2,z:o.y+o.h/2,y:base+.33,base,scope:o.floor?'attic':'street'};
+      // 多处火点可先于慢速焦化烧毁家具。只向本次命中传递火因，扣完耐久才改变外观。
+      if(at?.fireHit&&fixtureBurnFinish(o.kind))position.scorched=true;
       if(!damageOldObject(o,amount,indirect,fromRat,position))return false;
       finish(o,position,fromRat,indirect);
       return true;
     }
     const t=kind(o),p=point(o,at);
+    if(o.doorSkin)p.doorSkin=o.doorSkin;
     if(!Number.isFinite(p.x+p.z+p.y))return false;
     if(o.wreckKey&&destroyed(o.wreckKey))return false;
     const direct=at?.directAnimal&&!indirect&&fromRat;
     const gear=G.items.indexOf(o);
+    const debris=gear===-1?null:GearBreak.impact(o,p,at,ActorModels.tracked.items.get(o),ActorModels.itemLift.get(o));
     const temp=gear!==-1||o.indoor||o.family==='room'||o.family==='ruin';
     const floor=o.family==='room'?CITYGAME.floorBaseY():0;
     const wound=AssetDamage.hit(o,t,amount,direct,p,floor);
     if(wound){
-      const {hp,dent,severity}=wound;
+      const {hp,dent,severity}=wound,reading=readingFixture(o);
+      // 爆炸衰减和物理反馈继续沿用原锚点。仅给表面划痕保留命中时的局部坐标。
+      if(o.family==='entry'&&o.impact)dent.entry=o.impact(at?.x??p.x,p.y,at?.z??p.z,dent);
       if(o.family==='ruin')Ruins.chip(o,p,severity);
-      else if(CITYPARTS.deform(o,dent,severity,temp) &&
+      else if(CITYPARTS.deform(o,dent,severity,temp) && !reading &&
          (material(t)==='metal'||/lamp|light|vending|vendor|fridge|freezer|tv|kiosk|sign|neon|transformer/i.test(t))){
         WRECK3.scatter({...p,y:p.y+.28},'fire',7,.88);
       }
       if(/^(drum|barrel|fuelTank|fuelPump)$/i.test(t)){
         TideFire.spillFuel(p.x,p.base,p.z,p.scope,1.55,fromRat);
       }
-      chip(p,material(t),hp,indirect);
+      if(debris)ActorModels.tracked.items.get(o)?.markHit(debris);
+      // 非致命撞击只从命中面剥落木屑，架上陈列仍在。活动柜没有用于金属凹痕的面板。
+      if(reading)chip({...p,hitX:at?.x,hitZ:at?.z},material(t),hp,indirect,true,null,reading);
+      else chip(p,o.flowerBox?'wood':material(t),hp,indirect,o.family==='entry'||o.flowerBox||t==='hedgeSeg',debris);
       return false;
     }
     const close=p.scope===WorldManager.layer()&&Math.hypot(p.x-rat.x/TILE,p.z-rat.y/TILE)<=30;
@@ -182,10 +206,20 @@ const CITYDAMAGE=(()=>{
     if(o.family==='room'){
       o.solid=false;erase(plan,o);
     }
-    if(gear!==-1)ItemStore.take(o,G.items,gear);
+    if(gear!==-1){
+      if(close){
+        const floorY=o.city?p.base:o.floor?FLOOR1_Y:0;
+        GearBreak.release(o,p,ActorModels.tracked.items.get(o),floorY,o.city?null:
+          (x,z)=>OldTownView.surfaceYAt(x*TILE,z*TILE,o.floor));
+      }
+      ItemStore.take(o,G.items,gear);
+      ActorModels.itemLift.delete(o);
+    }
     // 整楼报价已经包含这块原楼板或断墙。二次破坏仍产生物理碎片，不再收一笔杂项。
     if(o.family!=='ruin')record(VALUATION3.kindFor(o,t),p,indirect,fromRat);
-    finish(o,p,fromRat,indirect,realShards);
+    if(o.jinghu)JINGHU.broken(o,fromRat);
+    if(o.wanxinli)WANXINLI.broken(o,fromRat);
+    finish(o,p,fromRat,indirect,realShards,debris);
     return true;
   }
   function update(dt){

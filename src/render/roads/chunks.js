@@ -12,7 +12,7 @@ function roadChunks(root,chunkList,stats,materials,batches){
         const geo = b.geometry();
         const mesh = new THREE.Mesh(geo, d[1]);
         mesh.name = g.name + ':' + d[0];
-        mesh.frustumCulled = true;
+        mesh._tideBox=true;
         if (d[0] === 'sign') mesh.renderOrder = 1;
         mesh.receiveShadow = d[0] !== 'paint' && d[0] !== 'sign';
         g.add(mesh);

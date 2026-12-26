@@ -20,10 +20,14 @@ const SpawnArea=(()=>{
     return {x0:wx-rx,x1:wx+rx,z0:wz-rz,z1:wz+rz,top:b.top};
   }
 
+  function distanceSq({x0,x1,z0,z1},x,z){
+    const dx=Math.max(x0-x,0,x-x1),dz=Math.max(z0-z,0,z-z1);
+    return dx*dx+dz*dz;
+  }
+
   function free(box,viewer,margin,base,query){
     const {x0,x1,z0,z1}=box;
-    const dx=Math.max(x0-viewer.x,0,viewer.x-x1),dz=Math.max(z0-viewer.z,0,viewer.z-z1);
-    if(dx*dx+dz*dz<margin*margin || query.visible(box,base))return false;
+    if(distanceSq(box,viewer.x,viewer.z)<margin*margin||query.visible(box,base))return false;
     // 逐格核对占地，斜向道路再检查实际覆盖范围，不能只检查中心点。
     for(let z=Math.floor(z0);z<=z1;z++)for(let x=Math.floor(x0);x<=x1;x++){
       if(!query.cell(x,z))return false;
@@ -34,5 +38,5 @@ const SpawnArea=(()=>{
     return true;
   }
 
-  return {footprint,bounds,free};
+  return {footprint,bounds,distanceSq,free};
 })();

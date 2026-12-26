@@ -10,13 +10,13 @@ function newBayFixtures(bayFixture){
     [-4.88,.62,1,.69,.71],[4.88,.62,1,.69,.71]
   ];
   // Collect solids from the same modelling calls as the rendered shops.
-  function solid(floors,level,x,y,z,w,h,d,yaw=0,disc=false){
+  function solid(floors,level,x,y,z,w,h,d,yaw=0,disc=false,owner=null){
     if(level==null||h<.025||w===2.4&&d<.43)return;
     const base=floors[level].y,lo=y-base-h/2;
     if(lo>2.45||lo+h<.11)return;
     if(!fixtures.has(level))fixtures.set(level,[]);
     const [wx,wz]=newBayFrame.point(x,z);
-    fixtures.get(level).push([wx,wz,w,d,lo,lo+h,yaw,disc]);
+    fixtures.get(level).push([wx,wz,w,d,lo,lo+h,yaw,disc,owner]);
   }
   function contacts(p){
     for(const args of fixtures.get(p.level)||[])bayFixture(p,...args);

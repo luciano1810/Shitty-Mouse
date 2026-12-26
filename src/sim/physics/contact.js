@@ -135,10 +135,19 @@ const ContactMath=(()=>{
     return hi>0?lo:Infinity;
   }
 
+  // 转角处，跟随点可能只在镜头的安全边距内。朝外时允许脱离，朝内时仍要截在实面前。
+  function cameraRay(b,x,y,z,dx,dy,dz,pad){
+    const hit=ray(b,x,y,z,dx,dy,dz,pad);
+    if(hit!==0||!pad)return hit;
+    const surface=ray(b,x,y,z,dx,dy,dz,0);
+    return surface>0&&surface<=1?surface*.25:Infinity;
+  }
+
   function updateBox(list,i,x,z,w,d,yaw,low,high){
     const b=list[i]||(list[i]={});
     b.x=x;b.z=z;b.hw=w*.5;b.hd=d*.5;b.low=low;b.high=high;
     b.c=Math.cos(yaw);b.s=Math.sin(yaw);b.inclined=false;
+    if(b.faces)b.faces=b.projected=b.pose=b.scale=null;
     return b;
   }
   // 宽相保留旋转后的外接尺寸。净空、顶面和射线再按接触点取局部截面。
@@ -166,6 +175,51 @@ const ContactMath=(()=>{
   const underside=(b,x,z)=>faceHeight(b,x,z,true);
   const upperSide=(b,x,z)=>b.section?
     b.midY+b.rise*clamp((x-b.x)*b.s+(z-b.z)*b.c,-b.hd,b.hd):faceHeight(b,x,z,false);
+  // 两个倾斜盒沿竖直方向相对移动。每个分离轴给出一个允许相交的位移区间，
+  // 取交集的上端即为上盒刚好抵住下盒的升程。投影错开时没有承托。
+  function verticalLift(upper,lower,best=-Infinity){
+    if(footprintDepth(upper.x,upper.z,upper.hd,upper.hw,upper.s,upper.c,lower)<0)return -Infinity;
+    if(upper.faces&&lower.faces)return ContactFacets.lift(upper,lower,best);
+    function axes(b){
+      const {s,c}=b;
+      if(!b.inclined)return [[c,0,-s,b.hw],[0,1,0,(b.high-b.low)*.5],[s,0,c,b.hd]];
+      const {sp,cp,sr,cr}=b;
+      return [[c*cr-s*sp*sr,cp*sr,-s*cr-c*sp*sr,b.rx],
+        [-c*sr-s*sp*cr,cp*cr,s*sr-c*sp*cr,b.ry],[s*cp,sp,c*cp,b.rz]];
+    }
+    const a=axes(upper),b=axes(lower);
+    const dx=upper.x-lower.x,dy=(upper.high+upper.low-lower.high-lower.low)*.5,dz=upper.z-lower.z;
+    let lo=-Infinity,hi=Infinity;
+    function axis(x,y,z){
+      const d=dx*x+dy*y+dz*z;
+      let r=0;
+      for(const [u,v,w,h] of a)r+=h*abs(u*x+v*y+w*z);
+      for(const [u,v,w,h] of b)r+=h*abs(u*x+v*y+w*z);
+      if(abs(y)<1e-9)return abs(d)<=r+1e-10;
+      const mid=-d/y,span=r/abs(y);
+      lo=max(lo,mid-span);hi=min(hi,mid+span);
+      return lo<=hi;
+    }
+    for(const v of a)if(!axis(...v))return -Infinity;
+    for(const v of b)if(!axis(...v))return -Infinity;
+    for(const [x,y,z] of a)for(const [u,v,w] of b)
+      if(!axis(y*w-z*v,z*u-x*w,x*v-y*u))return -Infinity;
+    return hi;
+  }
+  // 从最靠近的上下截面开始。剩下的高度上界已低于当前接触点时，不用再投影网格。
+  function stackLift(top,base){
+    top.sort((a,b)=>a.low-b.low);
+    base.sort((a,b)=>b.high-a.high);
+    let best=-Infinity;
+    for(const a of top){
+      if(base[0].high-a.low<=best)break;
+      for(const b of base){
+        if(b.high-a.low<=best)break;
+        best=max(best,verticalLift(a,b,best));
+      }
+    }
+    return best;
+  }
   // 分离轴投影。正数是最小穿入量，负数是分离距离，单位由传入的坐标决定。
   function axisDepth(dx,dz,l,w,fx,fz,ol,ow,ox,oz){
     const c=abs(fx*ox+fz*oz),s=abs(fx*oz-fz*ox);
@@ -206,5 +260,5 @@ const ContactMath=(()=>{
     probe(x,z,mouse.waist,context,low,high,mantle,mouse);
     probe(x-dx*mouse.hip,z-dz*mouse.hip,mouse.rump,context,low,high,mantle,mouse);
   }
-  return {shape,extents,wedge,distanceSq,contact,ray,updateBox,inclinedBox,underside,upperSide,boxDepth,footprintDepth,overlap,occupied,probeBody,skin:.0025};
+  return {shape,extents,wedge,distanceSq,contact,ray,cameraRay,updateBox,inclinedBox,underside,upperSide,verticalLift,stackLift,boxDepth,footprintDepth,overlap,occupied,probeBody,skin:.0025};
 })();

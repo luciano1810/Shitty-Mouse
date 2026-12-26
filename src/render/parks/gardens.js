@@ -2,8 +2,65 @@ function parkGardens(cityRef,roads,plan,kit,paving,fixtures,batch){
   const {GRID, WX, WZ, Y_PATH, buildingSide, capH, fits, freeRect, roomFor, stationWalk}=plan;
   const {C, PAL, blob, box, cone, glowDisc, mix, quad, ringFlat, shade, top, tri}=kit;
   const {bx, bxC, cylL, dirtBase, discL, grassBase, lineL, paintPath, pavingBase, topL, tread}=paving;
-  const {barrelAt, bedAt, benchAt, bikeAt, binAt, fenceSeg, flowersAt, hedgeSeg, kioskAt, lampAt,
-    parkLampAt, shedAt, shrubAt, treeAt}=fixtures;
+  const {barrelAt, bedAt, flowerBox, benchAt, bikeAt, binAt, fenceSeg, flowersAt, hedgeSeg, kioskAt, lampAt,
+    parkLampAt, shedAt, shrubAt, treeAt, cropAt}=fixtures;
+  const sprinklerSites=new Set(PlotSurface.sprinklerSites(cityRef));
+  // Retain a separate damage and contact record for every line and garment.
+  const proxy={contactOnly:true};
+  const point=(u,v,y)=>[WX(u,v),y,WZ(u,v)];
+  // A cut cord releases just its own pegs and garments. Leave valuation, debris
+  // and the original contact shapes to the direct hit. Static removal already
+  // saves each separate batch range for the next city reset.
+  function hangsFrom(mount,parts){
+    if(!mount)return;
+    mount.beforeBreak=()=>{
+      for(const part of parts)if(part&&!part.broken)CITYPARTS.remove(part);
+    };
+  }
+  const lineHeight=(a,b,y,u)=>y+.014-.082*4*(u-a)*(b-u)/((b-a)**2);
+  const line=CITYPARTS.wrap('park','fixture',(a,b,v,y)=>{
+    const cord=C(PAL.white),B=batch.detail.solid;
+    if(!bx(a,v-.015,b,v+.015,y,.03,cord,proxy))return;
+    const p=(u,d,h)=>point(u,v+d,lineHeight(a,b,y,u)+h);
+    for(let i=0;i<10;i++){
+      const u=a+(b-a)*i/10,t=a+(b-a)*(i+1)/10;
+      quad(B,p(u,0,-.009),p(t,0,-.009),p(t,0,.009),p(u,0,.009),cord);
+      quad(B,p(u,-.009,0),p(u,.009,0),p(t,.009,0),p(t,-.009,0),cord);
+    }
+    return CITYPARTS.current();
+  });
+  const laundry=CITYPARTS.wrap('park','fixture',(a,b,u,v,y,c,id)=>{
+    if(!bx(u-.28,v-.02,u+.28,v+.02,y-.62,.6,c,proxy))return;
+    const B=batch.detail.solid,shirt=id%3!==1;
+    const length=.505+.062*(id%3),drift=.036*Math.sin(7*u+v);
+    const cloth=(s,t)=>{
+      const x=u+s*(shirt?.208:.266)+drift*t;
+      const fold=.027*Math.sin(s*8+id)*(.28+.72*t);
+      const drop=length*t+(shirt?.058*Math.max(0,1-Math.abs(s)*2.3)*(1-t):0);
+      return point(x,v+fold+t*t*drift,lineHeight(a,b,y,x)-drop+.014*Math.sin(s*6)*t);
+    };
+    const fabric=(tone,k)=>{
+      const color=shade(tone,k);color.finish=SURFACE3.codes.cloth;return color;
+    };
+    const rows=shirt?[0,.33,.91,1]:[0,.72,.79,.87,.94,1];
+    for(let j=1;j<rows.length;j++)for(let i=0;i<8;i++){
+      const s=i*.25-1,t=rows[j-1],end=rows[j];
+      const stripe=shirt?j===3:j===2||j===4;
+      quad(B,cloth(s,t),cloth(s,end),cloth(s+.25,end),cloth(s+.25,t),
+        fabric(stripe?C(id%5?PAL.white:PAL.blueD):c,.9+.09*Math.sin(i*2+id)));
+    }
+    for(const side of [-1,1]){
+      if(shirt){
+        const x=u+side*.336,h=lineHeight(a,b,y,x);
+        quad(B,cloth(side,0),cloth(side,.335),point(x,v+.01,h-.224),
+          point(x+.034*side,v,h-.085),fabric(c,.84));
+      }
+      const x=u+side*.177,h=lineHeight(a,b,y,x);
+      quad(B,point(x-.014,v-.015,h-.049),point(x+.014,v-.015,h-.049),
+        point(x+.014,v+.012,h+.038),point(x-.014,v+.012,h+.038),C(PAL.woodL));
+    }
+    return CITYPARTS.current();
+  });
   function perimeter(kind, h, gate) {
     const L = batch.plot.L, S = batch.plot.S, e = 0.32;
     const sides = [
@@ -88,7 +145,53 @@ function parkGardens(cityRef,roads,plan,kit,paving,fixtures,batch){
       if(x===e.x)top(batch.detail.mark,x+.36,z,x+.64,z+1,Y_PATH+.005,guide);
     }
   }
+  // 南门轴线上只做齐平嵌铺。两侧树阵之间保留横街方向的通行带。
+  function stadiumSquare(){
+    const {L,S,f}=batch.plot;
+    const gate=cityRef.getBuilding(f.forecourt).entrance;
+    const u=gate.x+.5-f.x0,v=S/2;
+    const jade=C('#246669'),sand=C('#dfbd83'),ivory=C('#eddcc0'),clay=C('#bf6942');
+    pavingBase('#cdbfa9','#d8ccb8',{edge:'#998d78'});
+    for(const side of [-1,1]){
+      const x=u+side*2.16,z=v+side*1.48;
+      lineL(x,0,x,S,.24,jade,Y_PATH);
+      lineL(x+side*.27,0,x+side*.27,S,.08,clay,Y_PATH);
+      lineL(0,z,L,z,.13,sand,Y_PATH+.001);
+      lineL(0,z+side*.23,L,z+side*.23,.06,jade,Y_PATH+.001);
+    }
+    // 中圈分成十二段古铜色镶边，五边形拼花与球衣、檐口同色。
+    discL(u,v,5.06,.023,ivory,null,72);
+    for(const [r,a,c] of [[4.88,5.06,jade],[4.42,4.48,clay],[2.48,2.59,sand],[2.28,2.35,jade]])
+      ringFlatC(u,v,r,a,.025,c,72);
+    for(let i=0;i<12;i++){
+      const a=i*TAU/12;
+      ringFlat(batch.detail.mark,WX(u,v),WZ(u,v),4.54,4.81,.025,i%3?sand:clay,6,a+.013,a+TAU/12-.013);
+    }
+    discL(u,v,.89,.025,jade,null,5);
+    for(let i=0;i<5;i++){
+      const a=i*TAU/5,dx=Math.cos(a),dz=Math.sin(a);
+      lineL(u+dx*.79,v+dz*.79,u+dx*1.58,v+dz*1.58,.07,jade,.026);
+      discL(u+1.79*dx,v+1.79*dz,.415,.026,i?jade:clay,null,5);
+    }
+    for(const side of [-1,1]){
+      const z=v+side*4.62;
+      for(const x of [3.15,8.16,13.17,L-8.06,L-3.05]){
+        if(fits(x,z,1.86,1.86,.15)&&treeAt(x,z,1.14,x<5?1:0)){
+          bxC(x,z,1.86,1.86,0,.111,ivory);
+          bxC(x,z,1.61,1.61,.111,.034,C(PAL.soilC));
+        }
+      }
+      for(const x of [5.65,10.66,L-5.55]){
+        benchAt(x,z-side*1.38,side>0?Math.PI:0,{len:2.28,col:PAL.woodL,leg:'#214e4e'});
+        if(fits(x,z+side*.87,2.72,.76,.84)&&roomFor(WX(x,z+side*.87),WZ(x,z+side*.87),.72,'planter'))
+          flowerBox(x-1.36,z+side*.87-.38,x+1.36,z+side*.87+.38,0,.46,.12,.12,20);
+      }
+      for(const x of [1.32,15.62,L-10.17,L-1.26])lampAt(x,z+side*.92,4.28);
+      for(const x of [13.24,L-8.12])binAt(x,z-side*1.83);
+    }
+  }
   function specPlaza() {
+    if(batch.plot.f.forecourt){stadiumSquare();return;}
     if(batch.plot.f.northWalk){northWalkPaving();return;}
     const L = batch.plot.L, S = batch.plot.S;
     const accent = mix(C(PAL.paveWarm), C(batch.plot.accent), 0.28);
@@ -266,8 +369,7 @@ function parkGardens(cityRef,roads,plan,kit,paving,fixtures,batch){
     if (S >= 6) { lampAt(0.9, S - 0.9, 4.2); lampAt(L - 0.9, S - 0.9, 4.2); }
     /* 下层花池 */
     if (S >= 5 && L >= 6) {
-      bxC(1.4, depth + 0.7, 1.2, 0.7, th*2, 0.36, C(PAL.woodB));
-      flowersAt(0.9, depth + 0.45, 1.9, depth + 1.0, 5,th*2+.36);
+      flowerBox(.8,depth+.35,2,depth+1.05,th*2,.36,.1,.08,5);
     }
   }
 
@@ -286,27 +388,62 @@ function parkGardens(cityRef,roads,plan,kit,paving,fixtures,batch){
       for (let i = 0; i < 2; i++) {
         const u = L * (0.25 + i * 0.4);
         const v = side === 0 ? 0.9 : side === 1 ? S - 0.9 : 1.1;
-        bxC(u, v, 0.62, 0.42, 0.15, 0.52, C(PAL.metalB));
-        bxC(u, v, 0.5, 0.03, 0.2, 0.3, C(PAL.metalD));
+        const shell=bx(u-.31,v-.21,u+.31,v+.21,.15,.52,C(PAL.metalB),proxy);
+        const grille=bx(u-.25,v-.015,u+.25,v+.015,.2,.3,C(PAL.metalD),proxy);
+        if(shell){
+          const x=WX(u,v),z=WZ(u,v),sign=side===1?-1:1;
+          const yaw=batch.plot.t?sign*Math.PI/2:side===1?Math.PI:0;
+          const fittings=batch.fittings??=new FixtureInstances();
+          fittings.place(AtelierModels.model('condenser'),x,.41,z,.785,.98,1,yaw,null,shell);
+          CITYPARTS.bounds(shell,x,.15,z,batch.plot.t?.42:.62,.52,batch.plot.t?.62:.42);
+          hangsFrom(grille,[shell]);
+          // Two floor brackets share the original narrow support contact.
+          if(grille)CITYPARTS.frame(grille,()=>{
+            const steel=C(PAL.metalD);
+            for(const s of [-1,1]){
+              const r=u+.225*s;
+              for(const t of [-1,1]){
+                const a=r+t*.023;
+                quad(batch.detail.solid,point(a,v-.158,0),point(a,v+.158,0),
+                  point(a,v+.158,.14),point(a,v-.158,.14),steel);
+                quad(batch.detail.solid,point(r-.023,v+t*.158,0),point(r+.023,v+t*.158,0),
+                  point(r+.023,v+t*.158,.14),point(r-.023,v+t*.158,.14),steel);
+              }
+            }
+          });
+        }
       }
     }
     /* 晾衣绳：两根杆 + 3 条绳 + 衣物 */
     if (L >= 4.2 && S >= 3.6) {
       const v0 = S * 0.52;
       const uA = 1.1, uB = L - 1.1;
-      bxC(uA, v0, 0.12, 0.12, 0, 2.5, C(PAL.metalD));
-      bxC(uB, v0, 0.12, 0.12, 0, 2.5, C(PAL.metalD));
-      for (let k = 0; k < 3; k++) {
+      const support=CITYPARTS.wrap('park','fixture',u=>{
+        const pole=bx(u-.06,v0-.06,u+.06,v0+.06,0,2.5,C(PAL.metalD));
+        if(!pole||batch.plot.cap<2.395)return;
+        for(const s of [-1,1]){
+          const end=v0+s*.57,h=2.324-s*.057;
+          quad(batch.detail.solid,point(u,v0,2.26),point(u,end,h-.057),
+            point(u,end,h+.027),point(u,v0,2.344),C(PAL.metalB));
+        }
+        return pole;
+      });
+      const left=support(uA),right=support(uB),cords=[];
+      for (let k = 0; left&&right&&k < 3; k++) {
         const vv = v0 - 0.5 + k * 0.5;
         const y = 2.36 - k * 0.05;
-        bx(uA, vv - 0.015, uB, vv + 0.015, y, 0.03, C(PAL.white));
+        const cord=line(uA,uB,vv,y),clothes=[];
+        if(!cord)continue;
+        cords.push(cord);
         const n = Math.max(2, Math.floor((uB - uA) / 1.3));
         for (let i = 0; i < n; i++) {
           const u = uA + 0.45 + i * (uB - uA - 0.9) / Math.max(1, n - 1);
           const c = C([PAL.white, PAL.red, PAL.blue, PAL.yellow, PAL.pink][(i + k) % 5]);
-          bx(u - 0.28, vv - 0.02, u + 0.28, vv + 0.02, y - 0.62, 0.6, c);
+          clothes.push(laundry(uA,uB,u,vv,y,c,i+k));
         }
+        hangsFrom(cord,clothes);
       }
+      hangsFrom(left,cords);hangsFrom(right,cords);
     }
     /* 自行车 */
     if (L >= 3) {
@@ -316,8 +453,7 @@ function parkGardens(cityRef,roads,plan,kit,paving,fixtures,batch){
     /* 垃圾桶 + 花池 */
     binAt(L - 1.0, 1.0);
     if (S >= 5 && L >= 5) {
-      bxC(L - 1.4, S - 1.6, 1.0, 0.6, 0, 0.36, C(PAL.woodB));
-      flowersAt(L - 1.8, S - 1.8, L - 1.0, S - 1.4, 4);
+      flowerBox(L-1.9,S-1.9,L-.9,S-1.3,0,.36,.1,.1,4);
       treeAt(L * 0.72, S * 0.3, 0.85, 0);
     }
     /* 小凳 */
@@ -343,7 +479,7 @@ function parkGardens(cityRef,roads,plan,kit,paving,fixtures,batch){
       if (S >= 2) {
         for (let v = 0.6; v < S - 0.4; v += 1.1) {
           bxC(side === 2 ? 1.1 : L - 1.1, v, 0.35, 0.35, 0.1, 0.14, C(PAL.soil));
-          flowersAt(side === 2 ? 0.95 : L - 1.25, v - 0.15, side === 2 ? 1.35 : L - 0.85, v + 0.15, 2);
+          flowersAt(side === 2 ? 0.95 : L - 1.25, v - 0.15, side === 2 ? 1.35 : L - 0.85, v + 0.15, 2,.24);
         }
       }
     } else {
@@ -351,9 +487,7 @@ function parkGardens(cityRef,roads,plan,kit,paving,fixtures,batch){
       hedgeSeg(0.4, v, L - 0.4, v, 0.95, 0.5);
       if (S >= 2.2) {
         const fv = v > S / 2 ? v - 0.9 : v + 0.9;
-        bx(0.5, fv - 0.28, L - 0.5, fv + 0.28, 0, 0.18, C(PAL.soil));
-        const n = Math.max(3, Math.floor(L * 1.4));
-        flowersAt(0.7, fv - 0.2, L - 0.7, fv + 0.2, n);
+        flowerBox(.5,fv-.28,L-.5,fv+.28,0,.18,.2,.08,Math.max(3,Math.floor(L*1.4)));
       }
     }
     /* 小树 */
@@ -511,18 +645,24 @@ function parkGardens(cityRef,roads,plan,kit,paving,fixtures,batch){
 
   function specAllotment() {
     const L = batch.plot.L, S = batch.plot.S;
+    const sprinkler=sprinklerSites.has(batch.plot.f);
+    const {pw,pd,cols,rows,x:centreX,z:centreZ}=PlotSurface.allotment(batch.plot.f);
+    function reserved(u,v){
+      if(!sprinkler)return false;
+      const dx=WX(u,v)-centreX,dz=WZ(u,v)-centreZ;
+      return Math.hypot(dx,dz)<.536||Math.hypot(dx-.649,dz-.337)<.318||
+        dx>-.841&&dx<.198&&dz>-.132&&dz<.612;
+    }
     dirtBase();
     /* 菜畦行：小地块网格 + 窄路 */
-    const pw = Math.max(1.4, Math.min(2.6, (L - 2.2) / Math.max(1, Math.floor((L - 2.2) / 2.6))));
-    const pd = Math.max(1.1, Math.min(2.0, (S - 2.2) / Math.max(1, Math.floor((S - 2.2) / 2.0))));
-    const cols = Math.max(1, Math.floor((L - 1.8) / (pw + 0.55)));
-    const rows = Math.max(1, Math.floor((S - 1.8) / (pd + 0.55)));
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const u = 0.95 + pw / 2 + c * (pw + 0.55);
         const v = 0.95 + pd / 2 + r * (pd + 0.55);
         /* 菜畦：薄土台 + 4 行菜 */
-        if(!tread(u-pw/2,v-pd/2,u+pw/2,v+pd/2,.14,C(PAL.soilB)))continue;
+        const bed=tread(u-pw/2,v-pd/2,u+pw/2,v+pd/2,.14,C(PAL.soilB));
+        if(!bed)continue;
+        const stems=[];
         const crop = C([PAL.leafA, PAL.leafB, PAL.leafWarm][(r + c) % 3]);
         const nr = Math.max(2, Math.floor(pd / 0.42));
         for (let k = 0; k < nr; k++) {
@@ -530,16 +670,18 @@ function parkGardens(cityRef,roads,plan,kit,paving,fixtures,batch){
           const nn = Math.max(2, Math.floor(pw / 0.4));
           for (let i = 0; i < nn; i++) {
             const uu = u - pw / 2 + 0.16 + i * (pw - 0.3) / Math.max(1, nn - 1);
-            blob(batch.detail.solid, WX(uu, vv), WZ(uu, vv), 0.14, 0.13, 0.26, crop);
+            if(!reserved(uu,vv))stems.push(cropAt(uu,vv,.14,.13,crop));
           }
         }
         /* 畦边木桩 + 白线 */
-        bxC(u - pw / 2, v, 0.09, 0.09, 0.14, 0.35, C(PAL.woodL));
-        bxC(u + pw / 2, v, 0.09, 0.09, 0.14, 0.35, C(PAL.woodL));
+        for(const edge of [u-pw/2,u+pw/2]){
+          if(!reserved(edge,v))stems.push(bx(edge-.045,v-.045,edge+.045,v+.045,.14,.35,C(PAL.woodL)));
+        }
+        hangsFrom(bed,stems);
       }
     }
     /* 稻草人 */
-    if (L >= 5 && S >= 3.4) {
+    if (!sprinkler && L >= 5 && S >= 3.4) {
       const su = L * 0.5, sv = S * 0.5;
       bxC(su, sv, 0.1, 0.1, 0, 1.9, C(PAL.woodB));
       bxC(su, sv, 1.35, 0.09, 1.35, 0.09, C(PAL.woodB));
@@ -561,8 +703,7 @@ function parkGardens(cityRef,roads,plan,kit,paving,fixtures,batch){
       bxC(L - 1.0, S - 1.0, 0.9, 0.6, 0.55, 0.06, C(PAL.woodL));
     }
     if (L >= 5 && S >= 4) {
-      bxC(L * 0.5, 1.0, 1.2, 0.55, 0, 0.4, C(PAL.woodB));
-      flowersAt(L * 0.5 - 0.5, 0.8, L * 0.5 + 0.5, 1.2, 4);
+      flowerBox(L*.5-.6,.725,L*.5+.6,1.275,0,.4,.1,.075,4);
     }
     if (L >= 4 && S >= 2.6) perimeter('fence', 0.9, { side: 0, w: 1.5 });
     if (L >= 4) parkLampAt(L - 0.6, 0.6);

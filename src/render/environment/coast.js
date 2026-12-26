@@ -82,7 +82,7 @@ function buildCoast({CONTACT3,TIDE_FERRY,TIDE_CAPSIZE,TIDE_DISTRICT,inView}){
         solid(a,b,.29,.29,1);
         if(j===1){
           k.cyl(a,2,b,.055,3.3,steel);
-          LIGHT3.fixture(group,a,3.28,b,1.24,8.8,true,1.28);
+          LIGHT3.fixture(group,a,3.28,b,LIGHT3.downlight(3.28-.16,.29),7.4,true,1.19);
           k.cyl(a,3.56,b,.24,.47,light,'emit');k.cyl(a,3.85,b,.37,.13,sea);
           k.box(a,2.53,b,1.43,.78,.126,ink,'metal');
           for(const side of [-1,1])k.sign(a,2.53,b+side*.07,1.38,.73,'F  客轮','FERRY',side<0?PI:0);
@@ -110,13 +110,13 @@ function buildCoast({CONTACT3,TIDE_FERRY,TIDE_CAPSIZE,TIDE_DISTRICT,inView}){
   const docks=TIDE_SITE.ports.map((p,i)=>pier(root,p,i,paving)),ship=TIDE_FERRY_ART.build(root,TIDE_FERRY,TIDE_CAPSIZE,inView,Treads.layer());
   const parts={Kit,branch,PI,ink,sea,teal,pale,cream,gold,red,steel,deep,light,fixture,ring,arch,road,campus};
   const station=plantModel(root,parts,TIDE_DISTRICT,CONTACT3),island=islandModel(root);
-  function draw(eye){
+  function draw(eye,water){
     const t=G.t,b=TIDE_FERRY.boat();
     const close=(x,z,r)=>(x-eye.x)**2+(z-eye.z)**2<r*r;
     for(let i=0;i<docks.length;i++){
       const p=TIDE_SITE.ports[i];docks[i].visible=close(p.x,p.z,240);
     }
-    ship(b,close(b.x,b.z,365),eye,t);
+    ship(b,close(b.x,b.z,365),eye,t,water);
     station(t,close);island(close);
   }
   return {root,draw,paving,campus};

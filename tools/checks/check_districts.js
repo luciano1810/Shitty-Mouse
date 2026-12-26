@@ -65,7 +65,7 @@
   finite(flock.mesh);
   rat.x=50*TILE;rat.y=47*TILE;
 
-  // 2. Verify all 9 district random events spawn, animate cleanly, and disrupt via interaction
+  // 2. Verify district random events spawn, animate cleanly, and disrupt via interaction
   const specs=[
     ['oldtown','hygiene_award',50,47],
     ['oldtown','steamer_stall',52,47],
@@ -373,6 +373,20 @@
   assert.ok(!fitsTrolley(),'手推车与立柱重叠时延后整组出场');
   pole.broken=true;
   assert.equal(fitsTrolley().spot.car,fakeCar,'清场后同一个过道可以容纳整组奇遇');
+  const passengers=BAYRAIL.actors().people;
+  const floorPoint=RailTrain.floorPoint(fakeCar,0,0);
+  const rider={x:floorPoint.x*TILE,y:floorPoint.z*TILE,deckY:floorPoint.y,railCar:fakeCar};
+  passengers.push(rider);
+  assert.ok(!fitsTrolley(),'车厢里已有乘客时不能把推车放在其身上');
+  rider.railCar={};
+  assert.ok(fitsTrolley(),'投影相同的另一车厢不占本车的空间');
+  passengers.pop();
+  const flame={x:rider.x,y:rider.y,base:rider.deckY,scope:'metro',r:18,life:5};
+  G.fires.push(flame);
+  assert.ok(!fitsTrolley(),'着火的过道不得生成奇遇');
+  flame.base+=6;
+  assert.ok(fitsTrolley(),'上层火源不能封锁本车过道');
+  G.fires.pop();
   const localTrain={line,cars:[fakeCar,{},{}]};
   Tide.railState=()=>({mode:curRailMode,y:platform.y,st:stop,dir:1,along:RailSection.profile.spacing,
     train:curRailMode==='train'?localTrain:null});
@@ -726,22 +740,25 @@
     SpawnView.remember(away,G.t+.1);
     assert.equal(WorldEncounters.debugSpawn('roving_wedding_convoy'),null,'刚离开镜头的整支车队也不能突然出现');
     SpawnView.remember(away,G.t+3);
-    let streetCount=0,trafficCount=0;
-    for(const id of weIds){
-      if(id.startsWith('indoor_'))continue;
-      WorldEncounters.reset();
-      let ev;
-      for(let i=0;i<8&&!ev;i++)ev=WorldEncounters.debugSpawn(id);
-      assert.ok(ev,'could not place '+id);
-      checkStreet(ev);
-      if(ev.entry){
-        const {length,side}=ev.entry,fx=Math.sin(ev.yaw),fz=Math.cos(ev.yaw);
-        assert.ok(onRoad(ev.x+(fx*length+fz*side)*TILE,ev.y+(fz*length-fx*side)*TILE),id+' 无法并入车道');
-        trafficCount++;
-      }else streetCount++;
+    for(const variant of [seed,73591,49201,1583]){
+      seed=variant;
+      let streetCount=0,trafficCount=0;
+      for(const id of weIds){
+        if(id.startsWith('indoor_'))continue;
+        WorldEncounters.reset();
+        let ev;
+        for(let i=0;i<8&&!ev;i++)ev=WorldEncounters.debugSpawn(id);
+        assert.ok(ev,'could not place '+id);
+        checkStreet(ev);
+        if(ev.entry){
+          const {length,side}=ev.entry,fx=Math.sin(ev.yaw),fz=Math.cos(ev.yaw);
+          assert.ok(onRoad(ev.x+(fx*length+fz*side)*TILE,ev.y+(fz*length-fx*side)*TILE),id+' 无法并入车道');
+          trafficCount++;
+        }else streetCount++;
+      }
+      assert.equal(streetCount,40,'包括遛狗和路侧配送机器人');
+      assert.equal(trafficCount,7,'机动车均从路侧起步');
     }
-    assert.equal(streetCount,40,'包括遛狗和路侧配送机器人');
-    assert.equal(trafficCount,7,'机动车均从路侧起步');
     const spray=WorldScene.makeWaterTruckMesh(),other=WorldScene.makeWaterTruckMesh();
     spray.beacon.rotation.y=1;
     spray.spray.visible=false;
@@ -789,6 +806,39 @@
     // Move the sampling area entirely outside the map. No fallback to invalid terrain.
     rat.x=rat.y=1e6*TILE;
     assert.equal(WorldEncounters.debugSpawn('street_claw_machine'),null);
+
+    // B09: 同帧快速 180° 转镜（未调用 SceneSubmit.draw）应通过 SpawnView.syncCamera 立即拦截视野内生成。
+    SpawnView.reset();
+    const rapidCam=new THREE.PerspectiveCamera(60,16/9,.1,200);
+    const rx=100,rz=100;
+    rapidCam.position.set(rx,2,rz);
+    rapidCam.lookAt(rx,1,rz+20);
+    SpawnView.syncCamera(rapidCam);
+    assert.ok(SpawnView.visible({x0:rx-1,x1:rx+1,z0:rz+10,z1:rz+12,top:2},0),
+      '转镜当帧实时视锥应立即命中前方目标');
+    rapidCam.lookAt(rx,1,rz-20);
+    SpawnView.syncCamera(rapidCam);
+    assert.ok(SpawnView.visible({x0:rx-1,x1:rx+1,z0:rz-12,z1:rz-10,top:2},0),
+      '180° 快速转镜后同帧新前方也应被拦截');
+
+    // B09: 连续 20 次跨街区边界切换与清理，不得残留孤儿奇遇实体或失效引用。
+    const boundaryPoints=[[96,60],[120,60],[500,200],[610,210]];
+    for(let i=0;i<20;i++){
+      const [bx,bz]=boundaryPoints[i%boundaryPoints.length];
+      rat.x=bx*TILE;rat.y=bz*TILE;
+      Encounters.update(.05);
+      if(i%4===0){
+        const ev=DistrictPlay.debugSpawn('oldtown','hygiene_award',{x:50*TILE,y:47*TILE});
+        const target={kind:'district',ref:ev};
+        assert.ok(ev?.mesh.parent&&Interactions.valid(target));
+        assert.ok(ev.part&&CITYPARTS.dynamicSolids().includes(ev.part));
+        DistrictPlay.reset();
+        assert.ok(!ev.mesh.parent&&!DistrictPlay.activeEvent());
+        assert.equal(Interactions.valid(target),false,'奇遇清理后交互目标应立即失效');
+        assert.ok(!CITYPARTS.dynamicSolids().includes(ev.part),'退场应移除同一物件的碰撞体');
+      }
+    }
+    WorldEncounters.reset();DistrictPlay.reset();
   }finally{
     SpawnView.reset();
     Math.random=random;

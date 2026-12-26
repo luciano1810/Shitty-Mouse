@@ -29,23 +29,38 @@ const TIDE_FERRY_ART=(()=>{
     // rubbing strake. The four ends are tapered instead of flat transoms.
     const stations=[[-13.15,.037],[-12.83,.48],[-12.27,.79],[-11.46,.95],[-9.93,1],
       [9.93,1],[11.46,.95],[12.27,.79],[12.83,.48],[13.15,.037]];
+    const sections=[[-1.22,.51,red],[-.11,.94,ink],[.225,1.01,turq],
+      [.31,1.02,sea],[.628,1.02,ink],[.76,1.016,hull],[.865,1.01]];
     for(const s of [-1,1]){
       const base=2.69*s;
+      const point=(x,shape,y,b,side)=>[x*(1+Math.min(0,y)*.065),y,base+side*shape*b];
       for(const side of [-1,1]){
-        const sections=[[-1.22,.51,red],[-.11,.94,ink],[.225,1.01,turq],
-          [.31,1.02,sea],[.628,1.02,ink],[.76,1.016,hull],[.865,1.01]];
         for(let i=0;i<stations.length-1;i++){
           const [u,r]=stations[i],[w,q]=stations[i+1];
-          const point=(x,shape,y,b)=>[x*(1+Math.min(0,y)*.065),y,base+side*shape*b];
           for(let j=0;j<sections.length-1;j++){
             const [a,o,c]=sections[j],[b,p]=sections[j+1];
-            const quad=[point(u,r,a,o),point(w,q,a,o),point(w,q,b,p),point(u,r,b,p)];
+            const quad=[point(u,r,a,o,side),point(w,q,a,o,side),point(w,q,b,p,side),point(u,r,b,p,side)];
             if(side<0)quad.reverse();
             k.panel(quad,[0,0,side],.042,c,'gloss');
           }
         }
       }
+      // 沿舷板的同一折线封底。双头船两端向上收窄，侧翻时可见龙骨和水线下防污漆。
+      const foot=(u,r,side)=>point(u,r,sections[0][0],sections[0][1],side);
+      for(let i=1;i<stations.length;i++){
+        const [u,r]=stations[i-1],[w,q]=stations[i];
+        k.panel([foot(u,r,-1),foot(w,q,-1),foot(w,q,1),foot(u,r,1)],[0,-1,0],.049,0x9b372a,'matte');
+      }
+      k.box(0,-1.264,base,22.89,.074,.148,0x722e27,'metal');
       for(const side of [-1,1]){
+        const [tip,r]=side<0?stations[0]:stations.at(-1);
+        const port=(y,w)=>point(tip,r,y,w,-1);
+        const starboard=(y,w)=>point(tip,r,y,w,1);
+        for(let j=1;j<sections.length;j++){
+          const [lo,a,tint]=sections[j-1],[hi,b]=sections[j];
+          const end=[port(lo,a),port(hi,b),starboard(hi,b),starboard(lo,a)];
+          k.panel(side>0?end:end.reverse(),[side,0,0],.036,tint,'gloss');
+        }
         k.panel([[side*10,.858,base-1.02],[side*10,.858,base+1.02],
           [side*12.38,.858,base+.78],[side*13.15,.858,base],[side*12.38,.858,base-.78]],
           [0,1,0],.086,hull);
@@ -119,9 +134,14 @@ const TIDE_FERRY_ART=(()=>{
     k.box(u,y+.271,v,w,.113,.329,ink);
     for(let i=0;i<n;i++){
       const x=u+(i-(n-1)/2)*.828,c=level?0xb27948:i%2?0x246070:0x27747f;
-      k.box(x,y+.405,v,.79,.129,.568,c,level?'wood':'matte');
-      k.box(x,y+.736,v+s*.258,.792,.593,.119,c,level?'wood':'matte',0,s*.11);
-      if(!level)k.box(x,y+.94,v+s*.219,.49,.156,.102,0xeee8ce);
+      if(level){
+        k.section('sill','x',x,y+.405,v,.79,.129,.568,c,'wood');
+        k.box(x,y+.736,v+s*.258,.792,.593,.119,c,'wood',0,s*.11);
+      }else{
+        k.pad(x,y+.405,v,.79,.129,.568,c);
+        k.pad(x,y+.736,v+s*.258,.792,.593,.119,c,s*.11);
+        k.pad(x,y+.94,v+s*.219,.49,.156,.102,0xeee8ce,s*.11);
+      }
       k.box(x-.394,y+.586,v-.014*s,.043,.046,.522,steel);
       k.box(x-.394,y+.503,v+.147*s,.043,.216,.039,steel);
     }
@@ -177,6 +197,56 @@ const TIDE_FERRY_ART=(()=>{
     }
   }
 
+  // 仪表只在面板局部平面铺色。沿用整船的发光批次，屏幕共用一次提交。
+  function instrument(k,index){
+    const lines=new Map();
+    function line(u,v,x,y,width,color){
+      let data=lines.get(color);
+      if(!data){data={position:[],index:[],sphere:false};lines.set(color,data);}
+      const {position:p,index:ix}=data,start=p.length/3;
+      const r=width*.5/Math.hypot(x-u,y-v),du=(v-y)*r,dv=(x-u)*r;
+      // 局部平面横向为 -Z，正面朝 +X。
+      p.push(0,v-dv,-u+du,0,y-dv,-x+du,0,y+dv,-x-du,0,v+dv,-u-du);
+      ix.push(start,start+1,start+2,start,start+2,start+3);
+    }
+    function arc(x,y,r,from,to,n,color){
+      for(let j=0;j<n;j++){
+        const a=from+(to-from)*j/n,b=from+(to-from)*(j+1)/n;
+        line(x+r*Math.cos(a),y+r*Math.sin(a),x+r*Math.cos(b),y+r*Math.sin(b),.008,color);
+      }
+    }
+    if(index===0){
+      for(const r of [.054,.096,.14])arc(0,0,r,0,2*PI,24,mint);
+      line(0,0,.099,.094,.011,gold);
+      for(const x of [-1,1]){
+        line(x*.168,0,x*.235,0,.012,snow);
+        line(x*.08,-.042,x*.091,-.042,.018,orange);
+      }
+    }else if(index===1){
+      const route=[[-.23,.089],[-.13,.049],[-.074,-.076],[.076,-.033],[.15,.079],[.231,.094]];
+      for(let i=1;i<route.length;i++)line(...route[i-1],...route[i],.013,gold);
+      for(const [x,y] of route)line(x-.012,y,x+.012,y,.025,snow);
+      for(let j=0;j<5;j++)line(.07+j*.033,-.13,.22,-.11+j*.017,.012,mint);
+    }else if(index===-1){
+      for(let j=-5;j<=5;j++)line(j*.04,.083,j*.04,.083+(j%3?.027:.057),.009,snow);
+      line(0,.058,0,.14,.018,orange);
+      line(-.192,-.087,.192,-.026,.011,mint);
+      line(-.087,-.09,-.023,-.09,.012,gold);
+      line(.087,-.09,.023,-.09,.012,gold);
+    }else{
+      for(const sign of [-1,1]){
+        const x=sign*.122,a=1.35+index*sign*.38;
+        arc(x,.024,.091,-.37,PI+.37,18,mint);
+        line(x,.024,x+.078*Math.cos(a),.024+.078*Math.sin(a),.012,gold);
+        for(let i=0;i<5;i++)line(x-.08+i*.034,-.094,x-.056+i*.034,-.094,.024,i===4?orange:mint);
+      }
+    }
+    for(const [color,data] of lines){
+      const geo=MeshKit.geometry(data);
+      geo.computeVertexNormals();
+      k.piece(geo,new THREE.Matrix4(),color,'emit');
+    }
+  }
   function bridge(g,k){
     const [l,h]=d.cabin,x=(l+h)/2,w=h-l,y=d.y;
     for(const s of [-1,1]){
@@ -206,16 +276,20 @@ const TIDE_FERRY_ART=(()=>{
     for(let j=-2;j<=2;j++){
       k.box(-10.984,y+1.012,j*.687,.151,.416,.588,ink,'matte',0,0,.211);
       k.box(-10.883,y+1.012,j*.687,.058,.33,.528,0x13575e,'gloss',0,0,.211);
-      for(let i=-2;i<=2;i++)k.box(-10.849,y+1.027,j*.687+i*.083,.034,.16+.073*Math.sin(j+i*2),.034,
-        i?mint:gold,'emit',0,0,.211);
+      k.at(-10.849,y+1.018,j*.687,0,screen=>instrument(screen,j),0,.211);
       for(let i=-2;i<=2;i++)k.cyl(-10.674,y+.854,j*.687+i*.082,.024,.055,i===2?red:snow);
     }
     const wheel=branch(g,'驾驶室 · 舵轮',d.wheel,y+.861,0),rim=new Kit(wheel,0);
     rim.cyl(-.134,0,0,.073,.361,gold,'metal',0,PI/2);
-    for(let j=0;j<24;j++){
-      const a=j*PI/12;
-      rim.box(0,.303*Math.cos(a),.303*Math.sin(a),.053,.069,.091,j%4===0?gold:timber,'wood',0,a);
-      if(j%4===0)rim.box(0,.182*Math.cos(a),.182*Math.sin(a),.054,.436,.047,hull,'metal',0,a);
+    rim.cyl(.037,0,0,.104,.058,timber,'wood',0,PI/2);
+    rim.cyl(.073,0,0,.049,.022,gold,'metal',0,PI/2);
+    for(let j=0;j<6;j++){
+      const a=j*PI/3,c=Math.cos(a),s=Math.sin(a);
+      const arc=Array.from({length:7},(_,k)=>new THREE.Vector3(0,.303*Math.cos(a+k*PI/18),.303*Math.sin(a+k*PI/18)));
+      rim.piece(FORM3.tube(arc,.031,8),new THREE.Matrix4(),timber,'wood');
+      rim.beam([0,0,0],[0,c*.35,s*.35],.021,gold);
+      rim.cyl(0,c*.305,s*.305,.038,.061,gold,'metal',a);
+      rim.ellipse(0,c*.391,s*.391,.068,.133,.068,timber,'wood',0,a);
     }
     rim.finish();
     const mast=y+2.824;
@@ -272,7 +346,12 @@ const TIDE_FERRY_ART=(()=>{
       before=t;
       for(const [i,{n,body,seat,place}] of guests.entries()){
         const k=updateFerryGuest(n,i,t,dt,ferry.passenger(),accident);
-        if(!seat.sit)place.rotation.y=seat.yaw+Math.sin(k*.42)*.29;
+        if(!seat.sit){
+          place.position.x=seat.u+n.yieldU;
+          place.position.z=seat.v+n.yieldV;
+          place.rotation.y=seat.yaw+Math.sin(k*.42)*.29+
+            (n.yieldU*Math.cos(seat.yaw)-n.yieldV*Math.sin(seat.yaw))*4.35;
+        }
         // A loss of balance starts at a different point in each person's
         // stride. Keep the feet on deck and lean against the initial heel.
         const heel=accident?ferry.boat().roll||0:0;
@@ -295,8 +374,8 @@ const TIDE_FERRY_ART=(()=>{
     for(const s of [-1,1])k.cyl(1.196*s,3.673,2.168,.017,.204,ink);
     d.paving=paving;k.finish(d.paving,d.y-.002,d.y+.012);
     const plank=boarding(g),crew=ShipwreckView.build(root,g,ferry,incident),peopleDraw=travelers(g,ferry,inView);
-    return (b,visible,eye,t)=>{
-      g.visible=visible;crew(b,visible);
+    return (b,visible,eye,t,water)=>{
+      g.visible=visible;crew(b,visible,eye,water);
       if(!visible)return;
       const sinking=incident.active();
       for(const lamp of lamps)lamp.visible=!sinking;

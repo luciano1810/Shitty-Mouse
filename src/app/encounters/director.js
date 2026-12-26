@@ -93,6 +93,7 @@ const Encounters=(()=>{
   }
   function reset(){readyAt=Infinity;}
   function update(dt){
+    if(typeof R3!=='undefined'&&R3.camera)SpawnView.syncCamera(R3.camera);
     // 进门、出站和远距离传送后留出观察时间。原有现场照常推进。
     if(G.inHole||G.fall||!visible())reset();
     else{

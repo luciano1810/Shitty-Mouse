@@ -21,9 +21,9 @@ function accessGantries(city,kit,roads,inMerge){
       if([-edge,0,edge].some(o=>{
         const a=v(o,0);return inMerge(h,a.x,a.y,a.z);
       }))continue;
-      const title=dep?'T1   出发   2F':h.id==='fy-arr-in'?'T1   到达   1F':
+      const title=h.id==='fy-curb-link'?'公交   到达   1F':dep?'T1   出发   2F':h.id==='fy-arr-in'?'T1   到达   1F':
         citybound?'↑  白帆大桥':h.id==='fy-arr-out'?'↑  双岛大桥':info.exit?h.name:'↑  高速入口';
-      const sub=dep?'06   /   DEPARTURES':h.id==='fy-arr-in'?'06   /   ARRIVALS':
+      const sub=h.id==='fy-curb-link'?'X1   /   10   ARRIVALS':dep?'06   /   DEPARTURES':h.id==='fy-arr-in'?'06   /   ARRIVALS':
         citybound?'白帆岛   /   市区':h.id==='fy-arr-out'?'环湾高速   /   清岬岛':
         info.exit?'出口  '+info.number+'    '+info.street:info.street+'    环湾高速';
       CITYPARTS.group('sign',()=>{

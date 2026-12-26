@@ -15,6 +15,7 @@ function facadeFacilities(geometry,glazing){
       const cx = e.x0 + e.dx * tt, cz = e.z0 + e.dz * tt;
       const doorW = Math.min(4.2, bayW - 0.95);
       const doorH = 2.28, baseY = 0.38;
+      W.opening(e,tt*e.len,doorH*.5+baseY,doorW,doorH);
       /* 门洞 + 卷帘 */
       facadeQuad(W, cx + e.nx * 0.06, doorH * 0.5 + baseY, cz + e.nz * 0.06,
         e.nx, e.nz, doorW + 0.3, doorH + 0.18, null, 0x15181b, 1);
@@ -145,13 +146,31 @@ function facadeFacilities(geometry,glazing){
           const px = e.x0 + tx * u, pz = e.z0 + tz * u;
           const x = px + e.nx * projection, z = pz + e.nz * projection;
           boxC(W, (px + x) / 2, y + 0.042, (pz + z) / 2, w, 0.15, projection + 0.04, b.style.trim, 0.74, e.rot);
-          facadeQuad(G, x, y + 0.64, z, e.nx, e.nz, w - 0.04, 0.96, null, glass, 0.69);
-          boxC(M, x, y + 1.15, z, w, 0.06, 0.07, b.style.trim, 0.96, e.rot);
+          W.fittings.place(AtelierModels.model('cornice'),x,y+.032,z,w,.64,.59,Math.atan2(e.nx,e.nz));
+          // Recess the lower glazing behind a continuous metal shoe.
+          // Narrow returns and pickets leave an open view through the upper rail.
+          const rail=0x294b50,cap=0x926744;
+          facadeQuad(G,x,y+.405,z,e.nx,e.nz,w-.083,.49,null,glass,.66);
+          for(const v of [.166,.658,1.083])boxC(M,x+e.nx*.022,y+v,z+e.nz*.022,w,.043,.079,rail,.84,e.rot);
+          const pickets=Math.max(3,Math.ceil(w/.203));
+          for(let l=1;l<pickets;l++){
+            const off=w*(l/pickets-.5);
+            boxC(M,x+tx*off+e.nx*.04,y+.637,z+tz*off+e.nz*.04,.032,.974,.033,rail,.91,e.rot);
+          }
+          if(w>1.18&&f<=4&&((b.seed+i+f)%3!==1)){
+            const off=(i%2?1:-1)*(w-1.06)*.36;
+            W.fittings.place(AtelierModels.model('windowGarden'),x+tx*off+e.nx*.064,y+1.027,
+              z+tz*off+e.nz*.064,.97,1,1,Math.atan2(e.nx,e.nz));
+          }
+          boxC(M, x, y + 1.15, z, w, 0.06, 0.07, cap, 0.96, e.rot);
           for (const s of [-1, 1]){
             const dx = tx * s * (w / 2 - 0.03), dz = tz * s * (w / 2 - 0.03);
             const cx = (px + x) / 2 + dx, cz = (pz + z) / 2 + dz;
             boxC(M, x + dx, y + 0.635, z + dz, 0.06, 1.06, 0.06, b.style.trim, 0.78, e.rot);
-            facadeQuad(G, cx, y + 0.64, cz, tx * s, tz * s, projection, 0.96, null, glass, 0.66);
+            facadeQuad(G,cx,y+.405,cz,tx*s,tz*s,projection,.49,null,glass,.66);
+            boxC(M,cx,y+.658,cz,.072,.041,projection,rail,.87,e.rot);
+            for(let j=1;j<5;j++)boxC(M,px+dx+e.nx*projection*j/5,y+.656,pz+dz+e.nz*projection*j/5,
+              .041,.94,.035,rail,.91,e.rot);
             boxC(M, cx, y + 1.15, cz, 0.07, 0.06, projection, b.style.trim, 0.88, e.rot);
           }
         }
@@ -159,16 +178,8 @@ function facadeFacilities(geometry,glazing){
         if (side.len < 3 || rng() > 0.84) continue;
         // 放在相邻两层窗台之间，不穿窗、压门楣或越过墙角。
         const ax = side.x0 + side.dx / side.len * 1.14, az = side.z0 + side.dz / side.len * 1.14;
-        boxC(M, ax + side.nx * 0.25, y + 0.25, az + side.nz * 0.25,
-          0.79, 0.53, 0.41, 0xb6b6ae, 0.88, side.rot);
-        facadeQuad(M, ax + side.nx * 0.47, y + 0.25, az + side.nz * 0.47,
-          side.nx, side.nz, 0.49, 0.35, null, 0x394744, 0.94);
-        if(f<4){
-          for(let j=-3;j<=3;j++)facadeQuad(M,ax+side.nx*.482,y+.25+j*.044,az+side.nz*.482,
-            side.nx,side.nz,.489,.013,null,0xb4b5af,.85);
-          for(const s of [-1,1])boxC(M,ax+side.nx*.236+s*side.nz*.287,y-.038,az+side.nz*.236-s*side.nx*.287,
-            .047,.049,.478,0x767570,.96,side.rot);
-        }
+        W.fittings.place(AtelierModels.model('condenser'),ax+side.nx*.25,y+.25,az+side.nz*.25,
+          1,1,1,Math.atan2(side.nx,side.nz));
       }
     }
   }

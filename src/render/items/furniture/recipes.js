@@ -4,10 +4,33 @@ function furnitureModels(kit,CONTACT3){
   const FURN={};
   // 靠墙的电器、柜体和铰链必须使用完全相同的外宽、进深与背墙偏移。
   function fridgeSize(w,h){return {w:Math.min(.925,w-.135),d:Math.min(.746,h-.192),H:1.88};}
-  function cabinetWidth(l,kind){return Math.min(l-.14,kind==='wardrobe'?1.85:1.56);}
+  const cabinets={
+    wardrobe:{width:1.85,depth:.62,height:2.02,back:.06},
+    cabinet:{width:1.56,depth:.52,height:1.86,back:.05}
+  };
+  function cabinetSize(l,d,kind){
+    const spec=cabinets[kind];
+    return {L:Math.min(l-.14,spec.width),D:Math.min(d-.12,spec.depth),H:spec.height};
+  }
+  // 柜门另由铰链装配。沿短边摆放的旧家具保留原整块背面。
+  function cabinetShell(K,kind){
+    const size=cabinetSize(K.L,K.S,kind),{L,D,H}=size;
+    if(!K.alongX){
+      K.lbox(L,D,H,C.wood,0,0,H/2);
+      K.lbox(L,.03,H-.22,C.woodD,0,D/2+.01,H/2);
+      K.lbox(L,D,.08,C.woodD,0,0,.04);
+      return size;
+    }
+    const back=cabinets[kind].back;
+    K.box(L,H,back,C.woodD,0,H/2,-D/2+back/2);
+    for(const side of [-1,1])K.box(.06,H,D,C.wood,side*(L/2-.03),H/2,0);
+    K.box(L,.07,D,C.woodD,0,H-.035,0);
+    K.box(L,.08,D,C.woodD,0,.04,0);
+    return size;
+  }
   function setBack(kind,h,w){
     if (w<h && kind!=='fridge')return 0;
-    const d=kind==='fridge'?fridgeSize(1,h).d:kind==='wardrobe' ? .62 : kind==='cabinet' ? .52 : null;
+    const d=kind==='fridge'?fridgeSize(1,h).d:cabinets[kind]?.depth;
     return d==null?0:Math.min(0,(d-h)*.5+.07);
   }
   function shadowAlong(K,w,d,t=0,z=0){
@@ -34,8 +57,8 @@ function furnitureModels(kit,CONTACT3){
     K.cyl(.079,.006,0xb68246,x,y+.401,z,{fin:'metal'});
   }
   function book(K,t,z,y,w,d,h,color,angle){
-    for(const s of [-1,1])K.lbox(w,d,.005,color,t,z,y+(s<0?.0025:h-.0025),{ry:angle,fin:'cloth'});
-    K.lbox(w-.006,d-.007,h-.009,0xe3d2b3,t,z,y+h*.5,{ry:angle,fin:'matte'});
+    const source=ReadingRoomModels.book(color,Math.round(w*101)%5);
+    K.lmodel(source,t,y,z,w/.28,h/.04,d/.21,angle);
   }
   function chair(K,t,off,side){
     K.lmodel(LivingModels.model('ashChair'),t,0,off,1,1,1,side>0?PI:0);
@@ -60,14 +83,14 @@ function furnitureModels(kit,CONTACT3){
     return dim(base,.95+.017*((K.seed+i*3)%7));
   }
 
-  restModels({C, FURN, PI, cabinetWidth, dim, shadowAlong});
+  restModels({C, FURN, PI, cabinetShell, dim, shadowAlong});
   seatingModels({C, FURN, PI, book, chair, lampShade, mug, shadowAlong});
   decorModels({C, FURN, PI, lampShade, roundProfile});
-  kitchenModels({C, FURN, PI, cabinetWidth, emitter, fridgeSize, shadowAlong});
+  kitchenModels({C, FURN, PI, cabinetShell, emitter, fridgeSize, shadowAlong});
   shopModels({C, FURN, dim});
   bathModels({C, CONTACT3, FURN, PI});
   storageModels({C, FURN, PI, emitter, roundProfile, shadowAlong});
   passagesModels({C, FURN, dim, emitter, stairMetal, stairTimber, stairWood});
   householdModels({C, CONTACT3, FURN, PI, shadowAlong});
-  return {FURN,fridgeSize,cabinetWidth,setBack,emitters,placeEmitter};
+  return {FURN,fridgeSize,cabinetSize,setBack,emitters,placeEmitter};
 }

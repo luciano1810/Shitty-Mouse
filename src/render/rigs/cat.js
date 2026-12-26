@@ -14,11 +14,12 @@ const RIGCAT = (function(){
   function create(cat){
     const {
       def, bodyC, darkC, S, seed, HEAD_Y, root, pose,
-      spine, bodyMesh, coat, sootMat, bodySoot, headPivot, headMesh, headSoot,
+      spine, bodyMesh, coat, band, sootMat, bodySoot, headPivot, headMesh, headSoot,
       jawPivot, jawMesh, pupils, eyeMesh, lidMesh, earMesh, glowMat, eyeGlow,
       LEGS, legMesh, knots, radii, hide, tailMesh, blob
     }=catBody(cat);
     let tailThickness=1;
+    const support={legs:legMesh,base:new Float32Array(64),grounded:true};
 
     /* ---------------- 复用对象（每帧不 new） ---------------- */
     const _eA = new THREE.Euler(0, 0, 0, 'XYZ');
@@ -387,13 +388,48 @@ const RIGCAT = (function(){
     }
 
     /* ---------------- 每帧：把目标值阻尼 + 写进骨架 ---------------- */
-    function applyPose(ctx){
+    // 翻滚后局部 Y 不再是地面法向。按当前姿态的脚掌、腹部和头部最低点抬起骨架。
+    const localPose=new M4(),backToSpine=new M4();
+    function supportSlip(body,puff){
+      pose.updateMatrix();spine.updateMatrix();
+      let low=0;
+      function underside(mesh,m){
+        const a=mesh.geometry.attributes.position;
+        const e=m.elements;
+        for(let i=0;i<a.count;i++){
+          low=Math.min(low,e[1]*a.getX(i)+e[5]*a.getY(i)+e[9]*a.getZ(i)+e[13]);
+        }
+      }
+      for(let i=0;i<4;i++){
+        legMesh.getMatrixAt(i,_mI);
+        underside(legMesh,_mI.premultiply(pose.matrix));
+      }
+      localPose.multiplyMatrices(pose.matrix,spine.matrix);
+      bodyMesh.updateMatrix();headPivot.updateMatrix();
+      underside(bodyMesh,_mI.multiplyMatrices(localPose,bodyMesh.matrix));
+      underside(headMesh,_mI.multiplyMatrices(localPose,headPivot.matrix));
+      pose.position.y-=low;
+      localPose.elements[13]-=low;
+      backToSpine.copy(localPose).invert();
+      // 尾巴柔性弯曲，不让尾尖把整只猫托起来。
+      for(let i=1;i<knots.length;i++){
+        const v=knots[i].applyMatrix4(localPose),r=radii[i]*puff;
+        v.y=Math.max(v.y,r);
+        if(body){
+          const x=v.x+body.offset/S,z=v.z-clamp(v.z,-body.reach/S,body.reach/S);
+          const d=Math.hypot(x,z),limit=body.radius/S-r;
+          if(d>limit){v.x-=x*(1-limit/d);v.z-=z*(1-limit/d);}
+        }
+        v.applyMatrix4(backToSpine);
+      }
+    }
+    function applyPose(ctx,slideBody){
       const lie = C.lie, slide = C.slide;
 
       /* 抛飞时整个 pose 组翻滚：rot 由 CX 累计，这里只读 */
       pose.rotation.z = lie * 1.35 + slide * 0.35 + launchAng * 1.25 * launchK;
       pose.rotation.x = slide * -0.12 + launchAng * 0.85 * launchK;
-      pose.position.y = lie * 0.10 + C.lift + launchZ * launchK;
+      pose.position.y = lie * 0.145 + slide * (1 - lie * 0.55) * 0.082 + C.lift + launchZ * launchK;
 
       spine.position.y = -C.crouch;
       spine.position.x = Math.sin(t * 41 + seed) * 0.006 * burnK;
@@ -436,7 +472,6 @@ const RIGCAT = (function(){
         knots[i].y=Math.max(C.crouch+radii[i]*puff,knots[i].y);
       }
       tailThickness=puff;
-      hide.reshape(knots,puff);
 
       /* 腿：对角步态 + 抬爪/前伸/后腿蓄力/揣手，晕倒与滑行时按权重瘫开 */
       const legScaleY = clamp(1 - C.crouch / 0.132, 0.42, 1);
@@ -446,12 +481,14 @@ const RIGCAT = (function(){
         let rz = 0;
 
         if (L.front){
+          // 前爪从肩窝向前探，后脚向后蹬。frontExt 也由原来的抓扑和惊跳驱动。
+          rx-=C.frontExt*1.32;
           const lift = i === 0 ? C.frontLiftL : C.frontLiftR;
           const wipe = i === 0 ? C.wipeL : C.wipeR;
           rx += -2.0 * lift + wipe * 1.6;
           rz += L.side * (0.30 * lift + Math.abs(wipe) * 0.5);
         } else {
-          rx += C.hindBend * 0.85 - C.hindPush * 1.05;
+          rx += C.hindBend * .64 + C.hindPush * .98;
           rz += L.side * C.hindBend * 0.12;
           if (i === 2 && C.scratch > 0.001){
             /* 左后腿挠脖子：抬到大腿贴着脖子，再快速小幅抖 */
@@ -476,6 +513,12 @@ const RIGCAT = (function(){
           L.front?.91:1.12,legScaleY,L.front?.94:1.12);
       }
       legMesh.instanceMatrix.needsUpdate = true;
+      support.base.set(legMesh.instanceMatrix.array);
+      support.grounded=!ctx.dead&&launchK<.01&&lie<.08&&slide<.08;
+      if((ctx.slipOn||slide>.001||slideBody||C.crouch>.033||C.pitch>.14)&&!ctx.dead&&launchK<.01)
+        supportSlip(slideBody,puff);
+      band.visible=charK<.81&&Math.hypot(root.position.x-rat.x/TILE,root.position.z-rat.y/TILE)<13;
+      hide.reshape(knots,puff);
 
       /* 焦黑壳：charK 淡入；焦尸不反光，只剩一层黑 */
       const sootA = charK * 0.94;
@@ -813,7 +856,7 @@ const RIGCAT = (function(){
         else if (onFire && !dead) stateNow = 'burn';
       }
 
-      applyPose(ctx);
+      applyPose(ctx,k.cabinSlide?.body);
     }
 
     /* ---------------- 演示通道 ---------------- */
@@ -929,7 +972,7 @@ const RIGCAT = (function(){
 
     return makeModel(root, update, {
       preview, playOnce, playing, poseId, actionIds, debugParts, reactInfo,
-      fitTail(fit){fit(root,spine,knots,radii,hide,tailThickness,.016);},
+      fitTail(fit){fit(root,spine,knots,radii,hide,tailThickness,.016,support);},
       joints: { headPivot, jawPivot, earMesh, lidMesh, eyeMesh, legMesh, tailMesh, spine }
     });
   }

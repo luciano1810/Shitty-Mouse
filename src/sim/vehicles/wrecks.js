@@ -24,13 +24,13 @@ function vehicleWrecks(surface,prepare){
     w._blastAge=0;w._jolt=.9;
   }
   function joltCarWreck(w){w._jolt=1;}
-  function settle(w,owner){
+  function settle(w,owner,dt){
     const p=owner.rest;
     const t=w._blastAge??1;
     const kick=w.exploded&&t<1?.31*Math.exp(-3*t)*Math.sin(10*t)*(w.side||1):0;
     const jolt=w._jolt>0?Math.sin(w._jolt*24)*.065*w._jolt:0;
     const roll=owner.chassis.roll+kick+jolt;
-    RecoveryLoad.settle(owner,w.surface,roll,t<1);
+    RecoveryLoad.settle(owner,w.surface,roll,t<1,dt);
     if(w.exploded)p.y+=Math.max(0,t*(5.7-8.6*t));
   }
   function update(dt){
@@ -39,7 +39,9 @@ function vehicleWrecks(surface,prepare){
       if(owner.towed||owner.lost){carWrecks.splice(i,1);continue;}
       if(w._blastAge!=null)w._blastAge+=dt;
       if(w._jolt>0)w._jolt=Math.max(0,w._jolt-dt*4.4);
-      if(!owner.tow)settle(w,owner);
+      // 由承运车新生成的残骸先更新，旧载荷按同帧的爆炸弹跳位置求接触。
+      if(!owner.tow)settle(w,owner,dt);
+      else if(owner.underWreck)RecoveryLoad.restOnWreck(owner);
     }
   }
   // Only shrink persistent flame sprites near a burned shell. Fire spread,

@@ -66,7 +66,7 @@ const FORM3 = (function(){
       const dims=[w,h,d], thin=dims.indexOf(Math.min(...dims));
       const radius=Math.min(.095,dims[thin]*.43),p=[],n=[],ix=[],uv=[];
       const ro=dims.map(v=>Math.min(v*.46, Math.max(radius,Math.min(.105,v*.13))));
-      const ticks=[-1,-.72,0,.72,1];
+      const ticks=[-1,-.72,0,.72,1],colors=[];
       const a=new V(), v=new V(), u=new V(), normal=new V();
       for(let i=0;i<3;i++) for(const s of [-1,1]){
         const j=(i+1)%3,k=(i+2)%3,start=p.length/3;
@@ -90,6 +90,10 @@ const FORM3 = (function(){
           } else if(Math.abs(a.getComponent(thin))===1 && (a.getComponent(thin)>0||thin!==1)){
             v.setComponent(thin,v.getComponent(thin)-Math.sign(a.getComponent(thin))*.12*radius);
           }
+          const piping=a.getComponent(thin)===0;
+          const edge=Math.max(Math.abs(x),Math.abs(z));
+          const tone=i===thin?(edge===.72?.87:edge===1?1.04:1):piping?.74:.97;
+          colors.push(tone,tone,tone);
           p.push(v.x,v.y,v.z);u.normalize();n.push(u.x,u.y,u.z);
           uv.push((x+1)*.5,(z+1)*.5);
         }
@@ -99,7 +103,9 @@ const FORM3 = (function(){
           else ix.push(t,t+6,t+1,t,t+5,t+6);
         }
       }
-      return geometry(p,ix,n,uv);
+      const pad=geometry(p,ix,n,uv);
+      pad.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+      return pad;
     });
   }
 
@@ -136,6 +142,7 @@ const FORM3 = (function(){
       }
     }
     const g=geometry(p,ix,null,uv);
+    g._rings={sides,rows:rows.length,caps:true};
     if(paint)g.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));
     return g;
   }
@@ -177,6 +184,7 @@ const FORM3 = (function(){
       pa.needsUpdate=na.needsUpdate=true;
     }
     reshape(points);
+    if(!dynamic)g._rings={sides,rows:count};
     if(dynamic){
       pa.setUsage(THREE.DynamicDrawUsage);na.setUsage(THREE.DynamicDrawUsage);
       g.reshape=reshape;
@@ -231,5 +239,100 @@ const FORM3 = (function(){
     }
     return foliage[3]=geometry(points,ix).toNonIndexed();
   }
-  return {bevel,cushion,loft,tube,crown,frond,spherize};
+  // Closed rolled sections, centred on the old box envelope. A single
+  // indexed template per profile also supplies the recess shadows.
+  const profiles={
+    mullion:[[-.50,-.50],[.50,-.50],[.50,-.32],[.32,-.26],[.32,.28],[.5,.32],
+      [.5,.44],[.40,.50],[-.40,.50],[-.5,.44],[-.5,.32],[-.32,.28],[-.32,-.26],[-.50,-.32]],
+    beam:[[-.50,-.5],[.5,-.5],[.5,-.35],[.18,-.29],[.18,.29],[.5,.35],
+      [.5,.5],[-.5,.5],[-.5,.35],[-.18,.29],[-.18,-.29],[-.5,-.35]],
+    sill:[[-.5,-.5],[.5,-.5],[.5,.3],[.37,.5],[-.28,.5],[-.28,.32],[-.5,.28]],
+  };
+  function section(name,axis='y'){
+    return remember('section:'+name+axis,()=>{
+      const shape=profiles[name].map(([u,v])=>new THREE.Vector2(u,v));
+      const p=[],ix=[],col=[];
+      function put({x,y},w,k){
+        // cyclic permutations preserve winding
+        if(axis==='y')p.push(-x,w,y);
+        else if(axis==='x')p.push(w,x,y);
+        else p.push(x,y,w);
+        col.push(k,k,k);
+      }
+      for(let i=0;i<shape.length;i++){
+        const a=shape[i],b=shape[(i+1)%shape.length],n=p.length/3;
+        const shade=v=>.62+.38*Math.min(1,2*Math.max(Math.abs(v.x),Math.abs(v.y)));
+        for(const s of [-.5,.5]){put(a,s,shade(a));put(b,s,shade(b));}
+        ix.push(n,n+1,n+3,n,n+3,n+2);
+      }
+      const tris=THREE.ShapeUtils.triangulateShape(shape,[]);
+      for(const s of [-1,1]){
+        const n=p.length/3;
+        for(const v of shape)put(v,s*.5,.84);
+        for(const [a,b,c] of tris)ix.push(n+a,n+(s>0?b:c),n+(s>0?c:b));
+      }
+      const g=geometry(p,ix);
+      g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+      return g;
+    });
+  }
+  // 端部沿纤维劈开，切面独立法线。焦木、软包碎布和有弧度的盘沿都以底面着地。
+  // 三个单位模板在家具残架和飞散的零件之间共用，宽、厚、长由实例变换给出。
+  function tornPiece(finish='wood'){
+    return remember('torn:'+finish,()=>{
+      const rim=finish==='ceramic',fold=finish==='cloth';
+      const pos=[],index=[],colors=[];
+      function face(a,b,c,d,light,end=1){
+        const n=pos.length/3;
+        for(const [x,y,z,k] of [a,b,c,d]){
+          pos.push(x,y,z);
+          colors.push(k*light,k*light*end,k*light*end*end);
+        }
+        index.push(n,n+1,n+2,n,n+2,n+3);
+      }
+      const path=rim?[.31,.47,.34,.5,.42]:[.35,.18,.5,.23,.36,.11,.44];
+      let prev;
+      for(let i=0;i<path.length;i++){
+        const f=i/(path.length-1),z=f-.5;
+        const wave=rim?f*f:fold?Math.sin(f*Math.PI*3.2+.4)*.5+.5:0;
+        const bottom=(rim||fold)?-.5+wave*(rim?.73:.66):-.5;
+        const top=(rim||fold)?bottom+(rim?.27:.21):.43+.07*Math.cos(i*2.6);
+        const x0=rim?-.5+.36*f*f:fold?-.5+.075*Math.sin(f*8)**2:-.5;
+        const x1=rim?path[i]*(.53+.47*f):path[i];
+        const grain=rim?1:1-.15*(i%3);
+        const a=[x0,bottom,z,.85],b=[x1,bottom,z,grain],c=[x1,top,z,grain],d=[x0,top,z,1];
+        if(!prev)face(a,d,c,b,.82);
+        else{
+          const [e,h,j,k]=prev;
+          face(e,h,b,a,.66);
+          face(k,d,c,j,1);
+          face(e,a,d,k,.79);
+          face(h,j,c,b,rim?1.15:fold?.93:1.42,rim||fold?1:.89);
+        }
+        if(i===path.length-1)face(a,b,c,d,rim?1.13:.88);
+        prev=[a,b,c,d];
+      }
+      const geo=geometry(pos,index);
+      geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+      return geo;
+    });
+  }
+  // A broken corner has a pale torn edge and a darker core. Retain full
+  // extents at the remaining corners for existing instancing transforms.
+  function fracture(){
+    return remember('fracture',()=>{
+      const g=bevel(1,1,1,.095).clone(),p=g.attributes.position,colors=[];
+      for(let i=0;i<p.count;i++){
+        const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+        const split=x*y*z>0;
+        const k=split?.71+.18*y:.96+.17*y;
+        p.setXYZ(i,x*(split?.81:1),y*(split?.74:1),z*(split?.94:1));
+        colors.push(k,k*.97,k*.91);
+      }
+      g.computeVertexNormals();
+      g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+      return g;
+    });
+  }
+  return {bevel,cushion,loft,tube,crown,frond,spherize,section,fracture,tornPiece};
 })();

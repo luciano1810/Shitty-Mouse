@@ -47,6 +47,24 @@ const TideDynamics=(()=>{
       impulse(item,item.velocity[0],item.velocity[1],item.velocity[2],7.5,fromRat,true);
     }
   }
+  function dropAttic(floor,vy){
+    const attic=byScope.get('attic');
+    if(!attic||!attic.size)return;
+    let street=byScope.get('street');
+    for(const o of [...attic]){
+      if(o.broken||!floor.lost(o.x,o.z))continue;
+      attic.delete(o);
+      if(!street){street=new Set();byScope.set('street',street);}
+      o.scope='street';
+      o.base=CITYGAME.groundYAt(o.x*TILE,o.z*TILE);
+      o.velocity[1]+=vy;
+      o.dropAt=G.t;
+      o.awake=true;
+      street.add(o);
+      removed.push(o.id);
+      dirty=true;
+    }
+  }
   function reset(){
     for(const it of launched.values())it.jolt=false;
     stock.reset();launched.clear();owners.clear();
@@ -54,7 +72,15 @@ const TideDynamics=(()=>{
     anchor=null;dirty=true;checkAt=0;lastScope='';lastFeedback=-10;lastPose=0;
     serial++;seed();
   }
-  function launch(it){
+  // 建立碰撞体前就要选定实际承载层。之后物件移动或楼板被拆时沿用同一判定。
+  function syncSupport(it,initial=false){
+    if(it.floor&&!loftSupports(it.x,it.z)){
+      detach(it);
+      it.floor=0;
+      it.landed=false;
+      if(it.o.thrown)it.o.thrown.landed=false;
+      it.baseY=CITYGAME.groundYAt(it.x*TILE,it.z*TILE);
+    }else if(!initial)return;
     const scope=it.floor?'attic':'street';
     if(it.dead||scope!==current()||Math.hypot(it.x-rat.x/TILE,it.z-rat.y/TILE)>14)return;
     const id=++sequence;
@@ -65,16 +91,6 @@ const TideDynamics=(()=>{
   function detach(it){
     if(!it.jolt)return;
     launched.delete(it.jolt);removed.push(it.jolt);it.jolt=false;dirty=true;
-  }
-  // 已落稳的家具也会再次失去支撑。保持世界位置和速度，改由下层接收碰撞。
-  function checkFloor(it){
-    if(loftSupports(it.x,it.z))return;
-    it.floor=0;
-    it.landed=false;
-    if(it.o.thrown)it.o.thrown.landed=false;
-    detach(it);
-    it.baseY=CITYGAME.groundYAt(it.x*TILE,it.z*TILE);
-    launch(it);
   }
   function spill(o){
     if(o.poured)return;
@@ -191,6 +207,7 @@ const TideDynamics=(()=>{
       effects.splice(expendable,1);
     }
     const row=[kind,p.x,y,p.z,base,n,power,p.dx||0,p.dz||0];
+    if(p.scorched&&!extra&&(kind==='wood'||kind==='panel_wood'))extra={scorched:true};
     if(extra)row.push(extra);
     effects.push(row);
     if(kind==='blast'||kind==='collapse'||kind.startsWith('real_'))dirty=true;
@@ -210,7 +227,9 @@ const TideDynamics=(()=>{
     if(mat==='green')return;
     const type=o.type||o.kind||'';
     if(!/chair|table|cabinet|lamp|bench|door|glass|glasswall|sign|tv|sofa|wardrobe|desk|fence|box|shelf|window|fridge|kiosk|vending|vendor|stall|booth|trash|dumpster|planter/i.test(type))return;
-    emit('panel_'+mat,{...p,y:p.base+Math.max(.22,h*.53)},Math.min(10,Math.ceil(h*3.5)),Math.max(.42,h));
+    // T1 uses the generic bench panel solver. Only identify the visible belt.
+    emit('panel_'+mat,{...p,y:p.base+Math.max(.22,h*.53)},Math.min(10,Math.ceil(h*3.5)),Math.max(.42,h),
+      o.terminal==='tray'?'scanner':o.doorSkin);
   }
   function collapse(b){
     let x=clamp(rat.x/TILE,b.x0+.5,b.x1+.5),z=clamp(rat.y/TILE,b.y0+.5,b.y1+.5);
@@ -300,7 +319,7 @@ const TideDynamics=(()=>{
         if(!(o.charged>G.t)){startPush(o);Assignments.tick('kick');o.charged=G.t+1.2;o.secondary=false;}
       }
     });
-    const msg={serial,scope,base,burrow:!!(G.inHole||G.fall||TIDE_RUNAWAY.active()||CONTACT3.inCover()),player:[x,z,rat.ang,h.height,h.waist,h.head,h.hip],dynamic,
+    const msg={serial,scope,base,playerY:CONTACT3.playerSupport(base),burrow:!!(G.inHole||G.fall||TIDE_RUNAWAY.active()||CONTACT3.inCover()),player:[x,z,rat.ang,h.height,h.waist,h.head,h.hip],dynamic,
       effects:effects.splice(0),pushes:pushes.splice(0),removed:removed.splice(0),fires:TIDE_WRECKAGE.burning(TideFire.nearby()),
       wind:[G.weather?.wind?.x||0,G.weather?.wind?.y||0],wet:DAY3.view.wet,
       hitStop:G.hitStop>.015,
@@ -317,7 +336,7 @@ const TideDynamics=(()=>{
     }
     return msg;
   }
-  return {hasTargets:()=>active.some(o=>!o.broken&&!scopeMismatch(o)),spawn,airportLoose,ejectFromBreach,reset,emit,launch,detach,checkFloor,colliders,kick,knockLoose,impulse,target,receive,snapshot,destroy,release,dent,collapse,breakParts,nearProps,
+  return {hasTargets:()=>active.some(o=>!o.broken&&!scopeMismatch(o)),spawn,airportLoose,ejectFromBreach,dropAttic,reset,emit,syncSupport,detach,colliders,kick,knockLoose,impulse,target,receive,snapshot,destroy,release,dent,collapse,breakParts,nearProps,
     invalidate(){dirty=true;},stats:()=>({loose:objects.size,visible:active.length,airborne:launched.size,serial}),
     rumble(p,base){
       for(const o of nearProps(p.x/TILE,base,p.y/TILE,2.3)){

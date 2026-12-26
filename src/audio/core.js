@@ -19,7 +19,7 @@ const AU = {
   banks:{}, oneshots:{}, listeners:{},
   buses:{},
   counters:{ plays:{}, errors:[], voices:0, peakVoices:0, dropped:0 },
-  grid:{ bpm:118, origin:0, stepSec:60/118/4 },
+  grid:{ bpm:100, origin:0, stepSec:.15, swing:[0,.175,.35,.475] },
   muted:false
 };
 class Timbre {
@@ -27,7 +27,13 @@ class Timbre {
   setValueAtTime(v,t){this.value=v;this.knots.push([t,v]);return this;}
   linearRampToValueAtTime(v,t){return this.setValueAtTime(v,t);}
   exponentialRampToValueAtTime(v,t){return this.setValueAtTime(v,t);}
-  setTargetAtTime(v,t,tc){this.value+=clamp(.085/(tc||.02),.04,1)*(v-this.value);this.knots=[];return this;}
+  setTargetAtTime(v,t,tc){
+    const dt=this.lastTarget==null?1/60:clamp(t-this.lastTarget,0,.1);
+    this.lastTarget=t;
+    this.value+=(v-this.value)*(-Math.expm1(-dt/Math.max(.001,tc||.02)));
+    this.knots.length=0;
+    return this;
+  }
   cancelScheduledValues(){this.knots=[];return this;}
 }
 const ongoingSound=new Set(),soundNames=['master','music','sfx','amb','ui'];
@@ -52,8 +58,8 @@ class TimbreNode {
   issue(sec){
     const shape=this.kind==='noise'?(this.buffer?.pink?5:4):({triangle:1,square:2,sawtooth:3}[this.type]||0);
     const detuneScale=this.detune.value?Math.pow(2,this.detune.value/1200):1;
-    const start=(this.frequency.knots[0]?.[1]??this.frequency.value)*detuneScale;
-    const endFreq=this.frequency.value*detuneScale;
+    const endFreq=(this.frequency.value+(this.frequency.modulation||0))*detuneScale;
+    const start=sec&&this.frequency.knots.length?this.frequency.knots[0][1]*detuneScale:endFreq;
     const at=this.at;
     const walk=(node,gain,pan,attack,release,lp,hp,path,depth)=>{
       if(depth>16)return;
@@ -136,13 +142,36 @@ AU.spatial=(x,y,maxDist=760)=>{
   const gain=(1-u)*(1-u);
   return {gain,pan:.88*clamp(side/Math.max(140,d),-1,1),dist:d};
 };
-AU.duck=(sec=.35,level=.45)=>{Tide.duckUntil=Tide.time+sec;Tide.duck=level;};
-AU.quant = function(step){
-  const a = AU.ctx, g = AU.grid;
-  const st = g.stepSec * (step || 1);
-  const dt = a.currentTime - g.origin;
-  const k = Math.ceil(dt / st) * st + g.origin;
-  return Math.max(a.currentTime + 0.012, k);
+// 同时发生的事件只取最强的一次压低。较短的提示结束后恢复到仍在生效的电平。
+const ducks=[];
+AU.clearDucks=()=>{ducks.length=0;};
+AU.duck=(sec=.35,level=.45)=>{
+  const until=AU.now()+sec, depth=clamp(level,0,1);
+  for(let i=ducks.length-1;i>=0;i--){
+    const d=ducks[i];
+    if(d.depth>=depth&&d.until>=until)return;
+    if(d.depth<=depth&&d.until<=until)ducks.splice(i,1);
+  }
+  ducks.push({until,depth});
+};
+AU.duckGain=()=>{
+  let depth=0;
+  for(let i=ducks.length-1;i>=0;i--){
+    if(ducks[i].until<=AU.now())ducks.splice(i,1);
+    else depth=Math.max(depth,ducks[i].depth);
+  }
+  return 1-depth;
+};
+// 宿主传来下一批音效抵达输出时的曲内位置。八分音符按原曲 7:5 摇摆。
+AU.syncScore=position=>{AU.grid.origin=AU.now()-position;};
+AU.quant=(offset=0,after=AU.now()+.006)=>{
+  const {origin,stepSec,swing}=AU.grid, period=4*stepSec;
+  const beat=Math.floor((after-origin)/period);
+  const t=origin+beat*period;
+  let step=0;
+  while(step<4&&t+swing[step]<after-1e-7)step++;
+  step+=offset;
+  return t+period*Math.floor(step/4)+swing[step%4];
 };
 
 // 每条分轨各自限流，避免一次连爆占满音乐和界面的预算。

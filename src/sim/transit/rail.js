@@ -32,21 +32,28 @@ const RailService=(()=>{
   }
   function seconds(n){return String(Math.max(0,Math.ceil(n))).padStart(2,'0')+' 秒';}
   function countdown(info){
-    if(info.blocked)return '本局停运';
+    if(info.blocked)return '暂停运营';
     if(!info.train)return '不载客';
     return info.eta>0 ? seconds(info.eta) : info.open ? '开门 '+seconds(info.remaining-.87) :
       info.remaining<2 ? '关门中' : '到站';
   }
 
-  // 设备可以修复，运行图只在新局重置。首次停运时刻决定制动和疏散进度。
+  // 保留首次停运时刻供制动和疏散使用。抢修期间再发生结构事故，升级为本局停运。
   function interruptions(){
     const lines=new Map();
-    function suspend(line,at){
-      if(lines.has(line.id))return false;
-      lines.set(line.id,{at});
+    function suspend(line,at,temporary=false){
+      const current=lines.get(line.id);
+      if(current){
+        if(!temporary)current.temporary=false;
+        return false;
+      }
+      lines.set(line.id,{at,temporary});
       return true;
     }
-    return {suspend,fault:line=>lines.get(line.id),hold:line=>lines.has(line.id),
+    function resume(line){
+      return !!lines.get(line.id)?.temporary&&lines.delete(line.id);
+    }
+    return {suspend,resume,fault:line=>lines.get(line.id),hold:line=>lines.has(line.id),
       outages:()=>[...lines.keys()],newRun:()=>lines.clear()};
   }
   return {interruptions,headway,dwell,accel,schedule,arrival,seconds,countdown};

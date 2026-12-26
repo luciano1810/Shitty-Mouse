@@ -122,9 +122,13 @@ const TIDE_MARINA=(()=>{
     }
     return root;
   }
-  function clearPreview(){
-    if(loaded)CityRooms.put(loaded);
+  function takePreview(){
+    const room=loaded;
     loaded=null;
+    return room;
+  }
+  function clearPreview(){
+    if(loaded)CityRooms.put(takePreview());
   }
   function stage(level,finish){
     if(loaded?.level!==level){
@@ -144,11 +148,10 @@ const TIDE_MARINA=(()=>{
   }
   function into(level){
     if(!open()||G.inBuilding)return false;
-    const carry=stage(level,true);
-    loaded=null;bridge=false;
-    carry.built.group.removeFromParent();
-    if(!CITYGAME.enterBuilding(m.id,level,{curb:carry})){
-      carry.built.dispose();return false;
+    stage(level,true);
+    bridge=false;
+    if(!CITYGAME.enterBuilding(m.id,level,{curb:true})){
+      clearPreview();return false;
     }
     return true;
   }
@@ -201,9 +204,11 @@ const TIDE_MARINA=(()=>{
     const d=Math.min(a,b),near=Math.hypot(dx,d);
     const breach=opening.find(h=>panelDistance(h,x,z)<1.25);
     if(!here){
-      if(near<12||breach||m.inWing(x,z)||z>m.streetZ-3&&z<m.streetZ&&Math.abs(x-m.streetX)<4){
+      // 沿真实曲线轮廓外扩，完好、受击、击穿共用同一层。仅跨过洞口切换控制层。
+      const exposed=m.inside(0,x-X,z-Z,loaded?.level===0?-9:-7);
+      if(near<12||exposed||m.inWing(x,z)||z>m.streetZ-3&&z<m.streetZ&&Math.abs(x-m.streetX)<4){
         const syncFinish=Tide.strictVerify&&(near<3.65||!!breach);
-        stage(0,syncFinish||near<1.25).built?.update(dt);
+        stage(0,syncFinish||near<1.25||!!breach).built?.update(dt);
       }
       else if(loaded)clearPreview();
     }
@@ -238,6 +243,6 @@ const TIDE_MARINA=(()=>{
     return {open:open(),panes:panes.map(list=>list.length),doors:doors.map(d=>[d.g.role,d.k]),
       rails:rails.length,entries:opening.length,preview:loaded?.plan.level};
   }
-  return {build,step,update,roomContacts,open,inHall,shelter,enterBridge,previewBridge,reset,aperture,closest,
-    strike,panels,broken,corner,section,collapse,stats};
+  return {build,step,update,roomContacts,open,inHall,shelter,enterBridge,previewBridge,takePreview,reset,aperture,closest,
+    strike,panels,broken,corner,section,collapse,stats,paneOwner:h=>panes[h.lv]?.[h.index]};
 })();

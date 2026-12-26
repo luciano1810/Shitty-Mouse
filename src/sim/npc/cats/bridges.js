@@ -41,7 +41,11 @@ function bridgeCats(territory,station,query,models){
   function approach(c,p,dt){
     const dx=p.x*TILE-c.x,dy=p.z*TILE-c.y,dh=(p.y-c.deckY)*TILE;
     const d=Math.hypot(dx,dy,dh),t=d?Math.min(1,c.def.speed*dt/d):1;
-    if(!query.canStep(c,c.x+dx*t,c.y+dy*t,c.deckY+dh*t/TILE))return false;
+    if(!query.canStep(c,c.x+dx*t,c.y+dy*t,c.deckY+dh*t/TILE)){
+      // 换段途中不能把悬空点记作落脚点。中止追逐后按原步速退回最后的安全位置。
+      if(c.deck!==p.h)c.bridgeRoute.length=0;
+      return false;
+    }
     c.vx=dx*t/dt;c.vy=dy*t/dt;
     if(dx || dy)c.ang=Math.atan2(dy,dx);
     c.x+=dx*t;c.y+=dy*t;c.deckY+=dh*t/TILE;
@@ -122,19 +126,33 @@ function bridgeCats(territory,station,query,models){
       tickTransitCat(c,dt);
       const distance=Math.hypot(c.x-rat.x,c.y-rat.y,(c.deckY-(p?.y||0))*TILE)/TILE;
       if(!continuous || route.length>12 || distance>15)route.length=0;
+      if(route.length&&c.deck!==route[0].from.h){
+        const goal=route[0].from;
+        if(!query.canStep(c,goal.x*TILE,goal.z*TILE,goal.y))route.length=0;
+      }
       if(!route.length){
         // 追丢、切场或玩家跳下高架时，沿自己的足迹回到原来的坡脚。
         c.hunt=false;c.state='patrol';c.alert=0;
-        if(dt && !c.stun && !evade(c,dt) && approach(c,c.bridgeBack.at(-1),dt)){
-          c.bridgeBack.pop();
-          if(!c.bridgeBack.length)leave(i,true);
+        const back=c.bridgeBack.at(-1);
+        if(!back){leave(i,true);continue;}
+        if(dt&&!c.stun&&(!evade(c,dt)||(!c.vx&&!c.vy&&query.canStep(c,back.x*TILE,back.z*TILE,back.y)))){
+          const ox=c.x,oy=c.y;
+          if(approach(c,back,dt)){
+            c.bridgeBack.pop();
+            if(!c.bridgeBack.length)leave(i,true);
+          }else if(c.x===ox&&c.y===oy&&!query.deckPoint(c,c.x,c.y)){
+            const gy=query.ground(c.x/TILE,c.y/TILE)||0;
+            if(Math.abs(gy-c.deckY)<.35&&query.canStep(c,c.x,c.y,gy)&&!territory.forbidden(c.x/TILE,c.y/TILE)){
+              c.deckY=gy;leave(i,true);continue;
+            }
+          }
         }
         continue;
       }
       if(!deck && c.deckY<.35 && !territory.forbidden(c.x/TILE,c.y/TILE)){
         leave(i,true);continue;
       }
-      remember(c);
+      if(c.deck===route[0].from.h)remember(c);
       if(tail.to.h===p.h)tail.to=p;
       else route.push({from:p,to:p});
       if(distance<=16)near++;
@@ -144,7 +162,7 @@ function bridgeCats(territory,station,query,models){
       if(c.slideT>0){
         if(c.deck===leg.to.h){
           const step=dt*c.slideT*11,u=c.u+c.slideU*step,v=c.v+c.slideV*step,q=z.point(u,v);
-          if(q)place(c,u,v,q);
+          if(q&&query.canStep(c,q.x*TILE,q.z*TILE,q.y))place(c,u,v,q);
           else c.slideT=0;
         }else{
           c.slideT=0;

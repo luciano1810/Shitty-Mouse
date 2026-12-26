@@ -34,7 +34,7 @@ const HUD=(()=>{
       lastType=kind;
     }
     fields.type=now<typeUntil?POO[kind].name:'';
-    const k=rat.slack||0,loud=G.noise/CFG.noiseMax;
+    const k=rat.slack||0,loud=surfaceNoiseAt(WorldManager.layer(),WorldManager.playerBase())/CFG.noiseMax;
     fields.slackLabel=canDribble()?'正在滴漏':k>CFG.leakThreshold?'夹不住':k>.45?'有点松':k>.25?'还紧':'很紧';
     fields.noise=now<p.noiseUntil?(loud>.75?'很响':loud>.45?'有点响':'轻微'):'';
     const title=warning(p,now);

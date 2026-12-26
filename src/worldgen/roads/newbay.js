@@ -93,7 +93,8 @@ const newBayRoads=(()=>{
     if(!routes[r.id])return r;
     const a=routes[r.id],axis=r.id==='st-n9'?'z':'x',i=axis==='z'?1:0;
     const points=a.map(([x,z,y])=>({x,z,y}));
-    return {...r,points:r.id==='bay-park'?points:[
+    // 双向地道的连续反弯与 B1 共墙，按最长可完整回转的车身限制地下段。
+    return {...r,tunnelLimit:4.7,points:r.id==='bay-park'?points:[
       ...r.points.filter(p=>p[axis]<a[0][i]),...points,...r.points.filter(p=>p[axis]>a.at(-1)[i])]};
   }
   function network(roads){
@@ -119,16 +120,23 @@ const newBayRoads=(()=>{
       const t=Math.min(1,Math.max(0,((x-s.x)*s.dx+(z-s.z)*s.dz)/(s.d*s.d)));
       const a=s.x+t*s.dx,b=s.z+t*s.dz,d=(x-a)**2+(z-b)**2;
       if(d>best)continue;
-      best=d;nearest={x:a,z:b,y:s.h+t*(s.y-s.h),d:Math.sqrt(d),ramp:s.ramp};
+      best=d;nearest={id:s.id,x:a,z:b,y:s.h+t*(s.y-s.h),d:Math.sqrt(d),ramp:s.ramp};
     }
     return nearest;
   }
   function grade(x,z){return project(x,z)?.y??null;}
+  // 仅供观察距离调度。地上的平行道路、商场楼层和高机位不按下穿道处理。
+  function roadView(x,y,z){
+    if(y>3.15||y< -3.7||x<541||x>678||z<139||z>272)return false;
+    const route=project(x,z,3.15);
+    if(!route||route.id==='bay-park'||y-route.y<-.08||y-route.y>3.15)return false;
+    return route.ramp||ramp(x,z,3)||y<-.18;
+  }
   function ground(x,z,underground=false){
     if(x<543||x>676||z<142||z>269)return null;
     if(!underground&&!ramp(x,z))return null;
     return grade(x,z);
   }
-  return {basement,underground,plazaY,pavingAreas,paving,walks,site,plaza,replaced,noFoot,customers,routes,portals,cover,grade,network,parked,ground,project,ramp};
+  return {basement,underground,plazaY,pavingAreas,paving,walks,site,plaza,replaced,noFoot,customers,routes,portals,cover,grade,roadView,network,parked,ground,project,ramp};
 })();
 if(typeof module!=='undefined')module.exports=newBayRoads;

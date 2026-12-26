@@ -26,5 +26,5 @@ function waterfrontView(city,plan,cityPart){
     map.pool.opacity=(.62+Math.sin(t*1.15+1.2)*.05)*(1-DAY3.view.day);
     roll(t);
   }
-  return {group,prepare,update,materials:map,piers:plan.piers};
+  return {group,prepare,update,materials:map,piers:plan.piers,drift:seaDrift(city,WATER_Y)};
 }

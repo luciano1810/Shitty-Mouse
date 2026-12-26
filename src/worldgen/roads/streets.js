@@ -188,10 +188,11 @@ function surfaceStreets({region, deeds, east, south, oldX, oldZ, FLOOR_H, worksi
   /* 旧城的模拟坐标固定不动。西北海角使用负坐标，在原地图外侧增加一圈
      真实可走的街巷和防波堤。外部轮廓与主城相接，不会另画矩形底板。 */
   var fringe=(function(){
-    var edge=region?roundBank([[0,south(202)],[-22,377],[-33,330],[-39,282],
+    // 海角路两段窄岸向海侧放宽，临街屋后仍留出沿堤步道。
+    var edge=region?roundBank([[0,south(202)],[-22,377],[-35,330],[-42,282],
       [-42,230],[-49,179],[-56,147],[-63,97],[-62,42],[-56,4],[-45,-24],
       [-26,-43],[8,-54],[56,-53],[92,-58],[139,-56],[184,-50],
-      [229,-51],[269,-44],[314,-29],[352,-24],[396,-28],[435,-22],[482,-14],
+      [229,-51],[269,-44],[314,-34],[352,-30],[396,-31],[435,-22],[482,-14],
       [539,-9],[east(270),0]],false):roundBank([[0,202],[-7,189],[-10,167],[-15,150],[-14,129],[-23,111],
       [-27,93],[-28,71],[-34,53],[-34,32],[-28,11],[-18,-4],[-3,-15],[17,-22],
       [35,-23],[54,-22],[77,-26],[99,-23],[117,-16],[142,-17],[167,-12],[197,-16],
@@ -374,9 +375,10 @@ function surfaceStreets({region, deeds, east, south, oldX, oldZ, FLOOR_H, worksi
     roadSpanInfo[key].push(Object.assign({ axis:axis, spanAxis:key, center:mid-0.5, roadId:id },box));
   }
   span('st-west-ns','中街','y',roadSpansX[0],61,327);
-  // 骑楼站西侧留站前广场，老街从站房外绕行，南侧回到中街。
+  // 骑楼站西侧留站前广场，南端留两米直线，使采样后的路缘也与中街端面平接。
+  const marketX=oldX(streetX(150.5));
   street('market-square','中街北段','street',region?
-    boulevard([140,0],[[140,12,140,25,140,36],[140,50,150.5,48,150.5,61]]):
+    boulevard([140,0],[[140,12,140,25,140,36],[140,50,marketX,48,marketX,59]]).concat([[marketX,61]]):
     [[150.5,0],[141,4],[140,38],[150.5,61]],{smooth:!region});
   span('art-core-ns','东埠大道','y',roadSpansX[1],27,250.5);
   span('st-north-ew','榕树街','x',roadSpansY[0],0,437);
@@ -395,11 +397,13 @@ function surfaceStreets({region, deeds, east, south, oldX, oldZ, FLOOR_H, worksi
     street('seam-h-'+legacyH[i],['北门横街','茶楼街','钟楼街','绸缎街','油坊街','南门街'][i],'street',
       [[99,l[0]]].concat(l[1]),{seam:'east'});
   });
+  // 花市巷整幅北移，给红线明挖段保留南侧步行带。两条丁字口跟着中线收口。
+  const flowerZ=102.5;
   [
     [[2.5,94],[2.5,137],[4,157],[10,176.5]],
     [[39.5,94],[39.5,120.5],[41,140],[41,152],[41,176.5]],
-    [[58.5,94],[58.5,105]],
-    [[77.5,94],[77.5,105]],
+    [[58.5,94],[58.5,flowerZ]],
+    [[77.5,94],[77.5,flowerZ]],
     [[96.5,94],[96.5,117],[95,139],[102,158],[107,176.5],[114,194],[117,226],[113,250.5]]
   ].forEach(function(p,i){
     street('seam-v-'+legacyV[i],['城西路','石梯街','街市路','粮仓街','关前路'][i],'street',p,{seam:'south'});
@@ -425,7 +429,7 @@ function surfaceStreets({region, deeds, east, south, oldX, oldZ, FLOOR_H, worksi
     ['st-w10','街市南路','street',[[59,120.5],[60,143],[57,161],[59,190],[63,214],[60,250.5]]],
     ['st-w11','粮仓南街','street',[[78,120.5],[78,151],[82,176.5]]],
     ['loc-w1','燕子巷','local',[[96.5,105],[114,105],[132,107]]],
-    ['loc-w2','花市巷','local',[[39.5,105],[58.5,105],[77.5,105],[96.5,105]]],
+    ['loc-w2','花市巷','local',[[39.5,flowerZ],[58.5,flowerZ],[77.5,flowerZ],[96.5,105]]],
     ['loc-w3','木匠里','local',[[41,152],[58,152],[78,152]]],
     // Clock Street and Silk Street now meet at the theatre. Broad shop
     // blocks between the ring, the market and Bay Avenue replace strips
@@ -485,7 +489,7 @@ function surfaceStreets({region, deeds, east, south, oldX, oldZ, FLOOR_H, worksi
     ['loc-m4','白栎里','local',[[210,258],[225,270],[225,282.5]]],
     ['loc-m5','天文台路','local',[[350,250.5],[346,258],[323,258],[314,266]]],
     ['loc-m6','榕树里','local',[[195,235],[195,250.5]]],
-    ['loc-m7','风荷巷','local',[[237,230],[248,230],[249,212]]],
+    ['loc-m7','风荷巷','local',[[248,230],[249,212]]],
 
     /* 南港仓储组团。码头支路抵达三个独立泊位，东埠街道顺着岸线错开。 */
     ['st-i1','一号码头路','street',[[47,250.5],[49,273],[26,301],[23,333],[64,341],[64,361]]],
@@ -530,7 +534,9 @@ function surfaceStreets({region, deeds, east, south, oldX, oldZ, FLOOR_H, worksi
     ['sail-08','帆影街','street',[[660,156],[644,185],[635,205],[635,222],[636,244]]],
     ['sail-09','帆厂路','street',region?[[605,276],[634,285],[642.5,283],[661,280]]:[[605,276],[634,285],[661,280],[684,271],[709,264],[722,258]]],
     ['sail-10','码头街','street',[[581,327],[608,328],[633,312],[656,318],[665,324]]],
-    ['sail-11','锚地路','street',[[588,141],[582.5,153],[582.5,170],[575,183],[575,200]]],
+    // 锚地路在顺风巷以南横接环岛路，避免两条道路沿同一段弯道重复铺设车道。
+    ['sail-11','锚地路','street',[[588,141],[582.5,153],[582.5,170],[575,183],
+      ...(region?[[575,185.5],[584.6,186]]:[[575,200]])]],
     ['sail-12','水手街','street',[[589,304],[599,300],[624,303],[658,295]]],
     ['sail-13','桥东街','street',[[705,129],[716,132],[719,150],[724,176],[725,191.2]]],
     ['sail-14','山茶街','street',[[655,73],[657,83],[658,96]]],
@@ -548,7 +554,7 @@ function surfaceStreets({region, deeds, east, south, oldX, oldZ, FLOOR_H, worksi
     /* 清岬岛：北段与东段环海公路分别在青岬大桥及双岛大桥的接地平段相交，
        西边渔村小路沿港转折，中部绿地少穿路，东侧旅馆临湾。 */
     ['cape-main','青岬大道','arterial',[[120,476],[157,459],[193,444],[213,439],[229,439],[243,439],[272,451],[315,448],[370,430],[411,428],[452,440],[469,432],[485,455]]],
-    ['cape-coast','环海公路','street',[[120,476],[118,461],[148,447],[172,433],[201,424],[212,425],[224,430.5],[231,431.5],[251,423],[278,438],[311,436],[340,424],[365,401],[390,397],[419,408],[450,409],[479,408],[497,421],[491,438],[491,455],[509,465],[506,480],[481,477],[456,482],[439,486],[411,487],[383,482],[363,490],[329,502],[289,502],[256,497],[232,509],[208,523],[192,514],[180,497],[155,492],[136,506],[122,496]],{closed:true}],
+    ['cape-coast','环海公路','street',[[120,476],[118,461],[148,447],[172,433],[201,424],[212,425],[224,430.5],[231,431.5],[251,423],[278,438],[311,436],[340,424],[365,401],[390,397],[419,408],[450,409],[479,408],[497,421],[491,438],[491,455],[509,465],[506,480],[481,477],[456,482],[439,486],[411,487],[383,482],[364,494],[350,499],[329,502],[289,502],[256,497],[232,509],[208,523],[192,514],[180,497],[155,492],[136,506],[122,496]],{closed:true}],
     ['cape-01','渔人街','street',[[119,465],[141,474],[160,477],[196,468],[230,468],[257,474],[291,477],[310,471],[316,448]],{width:4.25}],
     ['cape-02','青砖街','street',[[172,433],[170,455],[181,471],[180,497]]],
     ['cape-03','盐仓街','street',[[209,426],[209,453],[212,474],[211,502],[208,523]]],
@@ -605,9 +611,13 @@ function surfaceStreets({region, deeds, east, south, oldX, oldZ, FLOOR_H, worksi
     if(region){a=region.project(a);b=region.project(b);}
     var road = street(id,name,'arterial',[a,b],{width:width,sidewalk:2.95,verge:0,world:true,crossing:true});
     var L = road.length, dx = (b[0]-a[0])/L, dz = (b[1]-a[1])/L;
+    // 两端横街的净宽不同，平坡向外取整至完整桥节。车道、步道、栏杆和接地面共用界线。
+    const sections=Math.ceil(L/1.38),step=L/sections;
     var bridge = {
       id:id, name:name, type:type, color:color, x:a[0], z:a[1], dx:dx, dz:dz, length:L,
-      roadWidth:width, half:width*0.5+road.sidewalk, start:approach[0], end:L-approach[1],
+      roadWidth:width, half:width*0.5+road.sidewalk, sections,step,overlap:.016,
+      start:Math.ceil(approach[0]/step)*step,end:L-Math.ceil(approach[1]/step)*step,
+      onSpan(s){return s>=this.start&&s<=this.end;},
       from:landAt(a[0],a[1]).id, to:landAt(b[0],b[1]).id, lift:lift,
       along:function(x,z){ return (x-a[0])*dx+(z-a[1])*dz; },
       across:function(x,z){ return (z-a[1])*dx-(x-a[0])*dz; },
@@ -633,8 +643,8 @@ function surfaceStreets({region, deeds, east, south, oldX, oldZ, FLOOR_H, worksi
     }
   }
   crossing('bridge-sail','白帆大桥','stayed',[468,174.5],[596,161],7,[28,29],35,2.85,'#69e0ee');
-  crossing('bridge-cape','青岬大桥','arch',[182,327],[229,439],5,[15,19],39,2.7,'#ff9463');
-  crossing('bridge-strait','双岛大桥','viaduct',[485,455],[608,328],5,[24,24],59,3.9,'#a5baff');
+  crossing('bridge-cape','青岬大桥','arch',[182,327],[229,439],5,[15,34],39,2.7,'#ff9463');
+  crossing('bridge-strait','双岛大桥','viaduct',[485,455],[608,328],5,[27,24],59,3.9,'#a5baff');
   roads.forEach(function(r){
     if(r.legacy||r.closed||r.span||r.crossing)return;
     for(var first of [true,false]){

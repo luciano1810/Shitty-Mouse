@@ -25,6 +25,49 @@ const StainModel = (() => {
     return dry?0:fresh;
   }
 
+  // 老城碎屑与污迹共用拾取、淘汰和楼层定位，显示只复用少量预烘焙的断片组合。
+  const chipGroups=new Map();
+  let chipFinish;
+  function chipModel(p,R){
+    const style=p.chips||'stone',burnt=!!p.burnt,seed=p.seed||0;
+    const variation=Math.floor(seed*3/TAU3)%3,key=style+':'+variation+':'+Number(burnt);
+    if(!chipGroups.has(key)){
+      const parts=[];
+      const chip=(i,x,z,len,angle)=>{
+        const look=FixtureChips.look(style,i+variation,burnt);
+        const geo=FixtureChips.geometry(look.surface);
+        if(!geo.boundingBox)geo.computeBoundingBox();
+        const s=len/look.scale[0];
+        const thickness=look.scale[1]*s,depth=look.scale[2]*s;
+        let color=look.color[(variation+3*i)%look.color.length];
+        if(burnt&&i===2)color=0x342c28;
+        addPart(parts,geo,color,x,.012-geo.boundingBox.min.y*thickness,z,
+          0,angle,0,len,thickness,depth);
+        parts.at(-1).finish=SURFACE3.codes[look.surface];
+      };
+      const sign=variation===1?-1:1;
+      chip(0,-.11,-.07,1.08-variation*.14,sign*.12);
+      chip(1,.23,.44,.54+variation*.052,-.72*sign);
+      chip(2,.38,-.49,.34+variation*.046,1.27+variation*.55);
+      if(variation!==1)chip(3,-.62,.35,.31,-.46);
+      const near=RIG.bake(parts),far=RIG.bake(parts.slice(0,1));
+      near.__keep=far.__keep=near.__shared=far.__shared=true;
+      near.lods=[{pixels:24,geometry:near},{pixels:0,geometry:far}];
+      chipGroups.set(key,near);
+    }
+    if(!chipFinish){
+      chipFinish=SURFACE3.apply(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.87}),
+        'mixedProp',true);
+      chipFinish.__keep=true;
+    }
+    const root=new THREE.Group(),m=new THREE.Mesh(chipGroups.get(key),chipFinish);
+    m.name='oldtown:chips:'+style;m.receiveShadow=true;
+    m.rotation.y=seed;
+    m.scale.setScalar(R*(.74+.045*(p.r||6)));
+    root.add(m);
+    return makeModel(root,()=>{});
+  }
+
   function createPoop(p){
     const poo = p || {};
     const type = poo.type || poo.kind || (poo.debris ? 'debris' : 'normal');
@@ -38,21 +81,9 @@ const StainModel = (() => {
     const flat = !!poo.flat || smear > .7;
     const debris = !!poo.debris || type === 'debris';
 
+    if(debris)return chipModel(poo,R);
     const root = new THREE.Group();
     const parts = [];
-
-    if (debris){
-      addPart(parts, cylG(R * 0.9, R * 0.95, 0.012, 10), '#2a2622', 0, 0.006, 0);
-      for (let i = 0; i < 4; i++){
-        const a = (poo.seed || 0) + i * 1.7;
-        addPart(parts, sphG(1, 5, 4), i % 2 ? '#5c564e' : '#46423c',
-          Math.cos(a) * R * 0.55, R * 0.19 + 0.003, Math.sin(a) * R * 0.45,
-          0, a, 0, R * 0.30, R * 0.19, R * 0.26);
-      }
-      const m = meshOf(parts, matBody());
-      root.add(m);
-      return makeModel(root, function(){});
-    }
 
     // 滴漏：有机不规则的湿润粘稠液滴 + 立体饱满滴丘 + 周围飞溅微滴 + 湿亮高光。
     if(poo.drip){

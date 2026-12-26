@@ -37,6 +37,9 @@ const TIDE_STRUCTURE=(()=>{
       if(o.level===floor.level&&floor.cleared(o.tx,o.tz))CITYPARTS.remove(o);
     }
   }
+  function paneOwner(h){
+    return panels.get(key(h.lv,h.x-t.x0,h.z-t.y0))?.find(o=>!o.broken);
+  }
   function hasPane(lv,x,z){
     return !!panels.get(key(lv,x-t.x0,z-t.y0))?.some(o=>!o.broken);
   }
@@ -168,6 +171,6 @@ const TIDE_STRUCTURE=(()=>{
     }
     return false;
   }
-  return {airframe:id=>airframes.get(id),amenity,pane,hole,hasPane,removeWing,portal,threshold,aircraft,available,destroyed,depart,retract,dock,breakBridge,
+  return {airframe:id=>airframes.get(id),amenity,pane,hole,hasPane,paneOwner,removeWing,portal,threshold,aircraft,available,destroyed,depart,retract,dock,breakBridge,
     emptyStands:()=>missing(airframes),missingBridges:()=>missing(bridges),applyDepartures:plan=>TerminalEnvelope.applyDepartures(plan,available),collapse,strike};
 })();

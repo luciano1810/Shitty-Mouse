@@ -8,9 +8,11 @@
 
 **WASD** 移动，**Shift** 奔跑，**E** 交互，**空格** 跳跃，**鼠标左键** 轻按或蓄力，**M** 看地图，**J** 打开任务档案，**Esc** 暂停。列车开门、客轮跳板放平或廊桥开放后，自己走过去即可。
 
+从新湾城东搭 **X1** 可以直达白帆机场出发层。按 **M** 选择「公交」查看站序和换乘。和地铁一样，车门打开后直接走进或走出车厢。[乘车指南](docs/PLAY.md#bus) · [交互线路图](docs/transport/bus-map.html)
+
 想看海，可以从老城出发，乘 R 海湾线到帆影码头站。若沿途有线路停运，先在地图或站内导乘机确认可用路线。坐共用电梯到一楼，沿绿色地线穿过商场，从南门走向栈桥。近岸的浪会放缓，船开动后可以看到船侧分开的浪和双体船尾的泡沫。
 
-[游玩指南](docs/PLAY.md) · [海湾中央站与新湾城](docs/central-tod.md) · [连锁破坏](docs/DESTRUCTION.md) · [喜剧与食谱](docs/COMEDY.md) · [角色和地铁](docs/ANTICS.md) · [恶作剧](docs/PRANKS.md) · [隐藏成就](docs/SATIRE.md) · [功能记录](docs/REQUIREMENTS.md)
+[游玩指南](docs/PLAY.md) · [海湾中央站与新湾城](docs/central-tod.md) · [西关站与湾心里](docs/wanxinli/README.md) · [连锁破坏](docs/DESTRUCTION.md) · [喜剧与食谱](docs/COMEDY.md) · [角色和地铁](docs/ANTICS.md) · [恶作剧](docs/PRANKS.md) · [隐藏成就](docs/SATIRE.md) · [功能记录](docs/REQUIREMENTS.md)
 
 ## 工程结构
 
@@ -51,7 +53,11 @@ python3 tools/checks/check_islands.py --parts ocean --capture verification/ocean
 python3 tools/checks/check_gameplay.py --newbay
 python3 tools/checks/check_gameplay.py --story --capture verification/story
 python3 tools/checks/check_gameplay.py --assets --capture verification/models
+python3 tools/checks/check_wanxinli.py --capture verification/wanxinli
+python3 tools/checks/profile_city.py --capture verification/city-sample
 ```
+
+[城市性能对照](docs/PERFORMANCE.md)用隔离工程运行九段实机路线，保存每帧计时、物理计数及每段结束后的截图。另用独立目录加 `--visual-only` 可对齐帧内时钟并隔离模型随机数，输出画面与状态供对照。此模式的计时不参与性能统计。
 
 海面检查会在临时工程中采集码头、低机位、晴雨、昼夜和往返尾流。加入 `--film` 可把连续帧和混音事件写到同一目录。取 `--parts coast` 检查航行，`--parts soles` 检查人物接地。用 `--parts boarding --capture verification/boarding` 记录旅客进舱后，可执行 `node tools/checks/check_doors.cjs verification/boarding/report.json` 复查两道门的通行条件。设定环境变量 `GODOT` 可指定编辑器路径。
 

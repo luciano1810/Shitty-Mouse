@@ -81,7 +81,16 @@ function updateFerryGuest(n,i,t,dt,r,accident){
     else if(!seat.sit&&beat>5&&beat<9){n.activity='lookAround';n.activityPhase=(beat-5)/4;}
   }
   const dx=(r?.u??0)-seat.u,dz=(r?.v??0)-seat.v;
-  const near=r&&Number(r.upper)===seat.level&&dx*dx+dz*dz<4.6&&Math.cos(n.ang)*dx+Math.sin(n.ang)*dz>.2;
+  const dist2=r&&Number(r.upper)===seat.level&&!accident?dx*dx+dz*dz:Infinity;
+  // 站客在原有占位内收脚侧身，方向取船舱局部坐标。坐客只转头。
+  if(!seat.sit){
+    const close=dist2<1.56?CityMath.smooth01((1.56-dist2)/1.23):0;
+    const amount=close?-.092*close/Math.max(.28,Math.sqrt(dist2)):0;
+    const ease=accident?1:1-Math.exp(-dt*(close?9:4));
+    n.yieldU=(n.yieldU||0)+(dx*amount-(n.yieldU||0))*ease;
+    n.yieldV=(n.yieldV||0)+(dz*amount-(n.yieldV||0))*ease;
+  }
+  const near=dist2<4.6&&(Math.cos(n.ang)*dx+Math.sin(n.ang)*dz>.2||!seat.sit&&dist2<1.15);
   if(near)n.activity=null;
   n.attention=near?.31:0;
   const angle=near?Math.atan2(dz,dx)-n.ang:.31*Math.sin(k*.71);

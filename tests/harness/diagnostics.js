@@ -1016,11 +1016,39 @@
     TideDynamics.emit('blast',{x,y:.6,z,base:0},18,4.2);
     FINISH3.shock(x,.6,z,11,4.0);
   }
+  // 走实际承重区破坏路径，让半栋受损和重返废墟共享本局状态。
+  function breakZone(b,zone){
+    for(const cell of zone.cells){
+      const [tx,tz]=cell.split(':')[1].split(',').map(Number);
+      CITYBREACH.hit(b,tx,tz,99,false,true,0,true);
+    }
+  }
   function benchStart(name){
     location=name;
     Tide.prof.reset();
     benchState={scenario:name,route:[],wp:0,dist:0,lastX:rat.x/TILE,lastZ:rat.y/TILE,sDist:0,carIdx:0};
-    if(name==='traverse_oldtown'){
+    if(name==='newbay_transfer'){
+      benchResetCommon(10,'clear');
+      CITYGAME.goto(615,193);CITYGAME.enterBuilding('xinwancheng',0);
+      aim(-Math.PI/2,.15);
+    }else if(name==='marina'){
+      benchResetCommon(15.4,'clear');
+      CITYGAME.goto(1289,623);aim(1.24,.19);
+    }else if(name==='partial'){
+      benchResetCommon(11,'clear');
+      const b=CITY3D.getBuilding('bld-commercial-061');
+      CITYGAME.goto(b.entrance.x-1,b.entrance.y);
+      CITYGAME.enterBuilding(b.id,1);
+      const safe=MAP[0].free.find(p=>p.x<b.x0+9&&p.y<b.y0+10);
+      rat.x=(safe.x+.5)*TILE;rat.y=(safe.y+.5)*TILE;playerSupport();rat.jumpY=rat.jumpVy=0;
+      aim(Math.atan2(b.y1-safe.y,b.x1-safe.x),.28);
+    }else if(name==='revisit'){
+      benchResetCommon(11,'clear');
+      const b=CITY3D.getBuilding('bld-commercial-061');
+      CITYGAME.goto(b.x1-4,b.y1+3.5);
+      for(const zone of CITYBREACH.bearingStatus(b).zones)breakZone(b,zone);
+      aim(-2,.12);
+    }else if(name==='traverse_oldtown'){
       benchResetCommon(10,'clear');
       CITYGAME.goto(22,23.5);
       const sq=CITY3D.fillers.find(f=>f.marketCourt&&f.kind.includes('market'));
@@ -1085,7 +1113,33 @@
     if(stepD<20)benchState.dist+=stepD;
     benchState.lastX=rx;benchState.lastZ=rz;
     const frac=total>0?f/total:0;
-    if(name==='traverse_oldtown'){
+    if(name==='newbay_transfer'){
+      C3.yaw+=.017;
+      if(f===Math.floor(total*.58)) {
+        CITYGAME.leaveBuilding();
+        CITYGAME.goto(615,193);aim(Math.PI*.46,.14);
+      }
+    }else if(name==='marina'){
+      if(f===Math.floor(total*.49)){
+        CITYGAME.enterBuilding('marina-tod',0);
+        rat.x=1296.5*TILE;rat.y=665.6*TILE;aim(-Math.PI/2,.14);
+      }else C3.yaw+=.011;
+    }else if(name==='partial'){
+      const b=CITY3D.getBuilding('bld-commercial-061');
+      if(f===Math.floor(total*.18)){
+        const corner=CITYBREACH.bearingStatus(b).zones.find(z=>z.id==='se');
+        breakZone(b,corner);
+      }
+      if(f===Math.floor(total*.62)){
+        rat.x=(b.x1-3.5)*TILE;rat.y=(b.y1-3.5)*TILE;StructuralFalls.update();aim(-2.3,.075);
+      }
+      C3.yaw+=.004*Math.sin(.06*f);
+    }else if(name==='revisit'){
+      const b=CITY3D.getBuilding('bld-commercial-061');
+      if(f===Math.floor(total*.52)){CITYGAME.goto(22,21);aim(0,.18);}
+      if(f===Math.floor(total*.65)){CITYGAME.goto(b.x1-5,b.y1+1);aim(-1.97,.105);}
+      C3.yaw+=.007*Math.sin(f*.06);
+    }else if(name==='traverse_oldtown'){
       // Real sprint + continuous waypoint steering with camera look sweeps.
       const pts=benchState.route;
       if(pts.length){
@@ -1314,7 +1368,7 @@
     if(Tide.benchMode){
       Tide.prof.n++;
       return {location,times:Tide.envTimings,benchDist:+benchState.dist.toFixed(1),
-        prof:Tide.prof.report(),triSample:Tide.lastTriSample||{},
+        prof:Tide.prof.report(),triangles:R3.renderer.info.render.triangles,triSample:Tide.lastTriSample||{},
         building:CITYGAME.current()?.building?.id??'',level:CITYGAME.current()?.level??-1,
         physics:TideDynamics.stats(),damage:CITYDAMAGE.stats(),
         fires:G.fires.length,blasts:G.blasts.length};

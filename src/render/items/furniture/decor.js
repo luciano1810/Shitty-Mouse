@@ -43,8 +43,9 @@ function decorModels({C, FURN, PI, lampShade, roundProfile}){
 
   FURN.books = function(K){
     for (let i = 0; i < 4; i++){
-      K.box(0.30 - i * 0.02, 0.035, 0.22, [C.red, C.blue, C.gold, C.greenD][i],
-        (K.r() - .5) * .08, 0.018 + i * 0.035, (K.r() - .5) * .06, { ry: (K.r() - .5) * .4 });
+      const source=ReadingRoomModels.book([0x844638,0x374e69,0xb2874d,0x3a6559][i],i);
+      K.b.model(source,(K.r()-.5)*.08,.0005+i*.035,(K.r()-.5)*.06,
+        (K.r()-.5)*.4,(.30-i*.02)/.28,.035/.04,.22/.21);
     }
   };
 

@@ -86,7 +86,7 @@ function lightningLayers(frame){
     warnDisc.visible = false;
     frame.scene.add(warnDisc);
 
-    warnLight = new THREE.PointLight(0xffcf88, 0, 12, 2);
+    warnLight = new THREE.PointLight(0xffcf88, 0, 4.8, 2);
     warnLight.userData.downBeam=1.33;
     frame.scene.add(warnLight);
   }
@@ -233,7 +233,7 @@ function lightningLayers(frame){
 
     warnLight.visible = true;
     warnLight.position.set(x, y + 0.8, z);
-    warnLight.intensity = 1.25 + 1.05 * Math.abs(Math.sin(frame.time * 28));
+    warnLight.intensity = .54 + .38 * Math.abs(Math.sin(frame.time * 28));
   }
 
   function updateFlash(dt,flash){
@@ -242,7 +242,7 @@ function lightningLayers(frame){
     }
     frame.flashAmt = Math.max(0, frame.flashAmt - dt * 3.0);
 
-    const on = frame.flashAmt > 0.004;
+    const on = frame.flashAmt > 0.004 && !frame.indoor;
     flashPlate.visible = on;
     if (!on) return;
     ScreenProjection.layer(flashPlate,frame.camera,.6,1.04*1.04);

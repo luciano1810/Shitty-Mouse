@@ -61,6 +61,7 @@ function createOpeningScene(services){
   let nextHorn=0;
   let outsideCuePlayed=false;
   const home={};
+  let toastStage=0;
   let houseActionAt=-99;
   let boothNpcOwner=null;
   let plazaNpcOwner=null;
@@ -103,6 +104,7 @@ function createOpeningScene(services){
     nextHorn=7.5;
     outsideCuePlayed=false;
     home.poop=home.eat=home.ownerStormed=home.ownerInRoom=false;
+    toastStage=0;
     houseActionAt=-99;
   }
 
@@ -118,10 +120,21 @@ function createOpeningScene(services){
     return rx>=HX(0)&&rx<=HX(HOUSE.iw)&&rz>=HY(0)&&rz<=HY(HOUSE.ih);
   }
 
-  // 老宅里的目标保留在任务档案。离开后展示附近的剧情进度。
+  // 随第 1 章老宅与老街进度返回底部剧情提示，只读取当前状态。
   function tutorialPrompt(){
-    if(!G.running||G.over||G.inHole||G.inBuilding||G.floor!==0||inOldHouseNow()||
+    if(!G.running||G.over||G.inHole||G.inBuilding||G.floor!==0||
        plazaKnocked||TideStory.chapter>=2||G.t<1)return '';
+    if(inOldHouseNow()){
+      // 1-1：客厅正对电视播报《七年零鼠患》时，引导拉出第一坨
+      if(!home.poop)return '左键拉屎 · 长按蓄力拉大坨';
+      // 1-2：拉完第一坨后，引导靠近茶几果盘按 E 找吃的
+      if(!home.eat&&!home.ownerInRoom&&!(G.pursuit&&G.pursuit.loss>=1000))
+        return '去茶几果盘按 E 找点吃的，吃多拉多';
+      // 1-3：房东冲进客厅追击时提示冲刺跳跃逃出门口；走来途中提示溜出去
+      if(home.ownerInRoom)return '房东闻着味冲出来了！Shift 冲刺 · 空格跳出门口';
+      if(home.ownerStormed)return '房东闻着味冲出来了！ · 从门口溜出去';
+      return '出去看看街对面的地推摊';
+    }
     const rx=rat.x/T,rz=rat.y/T;
     // 1-4：出门第一眼正对「七年零鼠患」地推摊，离远了(>24m)自动隐藏提示
     if(!knocked&&!fleeActive){
@@ -393,6 +406,16 @@ function createOpeningScene(services){
     }
 
     const inHouse=inOldHouseNow();
+    if(inHouse){
+      if(!home.poop&&(G.total>0||G.poops.some(p=>p.fromRat)))home.poop=true;
+      if(toastStage===0&&home.poop){
+        toastStage=1;
+        UI3.toast('干得漂亮！第一坨留在地毯上了','good',2.2);
+      }else if(toastStage===1&&home.eat){
+        toastStage=2;
+        UI3.toast('吃饱补料了！味道正飘进卧室…','good',2.4);
+      }
+    }
     if(inHouse&&(!home.ownerStormed||!home.ownerInRoom)){
       const homeOwner=G.owners.find(o=>!o.dead&&o.houseLabel==='你自己的窝');
       const roomMessy=home.poop&&(home.eat||G.pursuit.loss>=1000||houseActionAt>=0&&now-houseActionAt>=4);
@@ -409,7 +432,7 @@ function createOpeningScene(services){
         sfx.ownerWake();
         TideStory.onAction('ownerWake',homeOwner.x,homeOwner.y,0,{wokeOwner:true});
       }
-      if(homeOwner&&(homeOwner.state==='chase'||home.ownerStormed&&homeOwner.x>=HX(12.2)*T&&homeOwner.y>=HY(8)*T)){
+      if(homeOwner&&(homeOwner.state==='chase'||homeOwner.state==='slip'||home.ownerStormed&&homeOwner.x>=HX(12.2)*T&&homeOwner.y>=HY(8)*T)){
         home.ownerInRoom=true;
       }
     }

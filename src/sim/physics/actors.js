@@ -119,13 +119,15 @@ function actorContacts(world){
     if(seat && G.inBuilding){
       for(let i=candidates.length-1;i>=0;i--){
         const owner=candidates[i].owner;
-        if(owner&&owner.seed===seat.seed&&(owner.kind==='chair'||seat.marina&&(owner.marinaService==='wait'||owner.kind==='diningtable')))candidates.splice(i,1);
+        if(owner&&(owner===seat.obj||owner.seed===seat.seed&&
+            (owner.kind==='chair'||seat.publicSeat&&(owner.marinaService==='wait'||owner.kind==='diningtable'))))candidates.splice(i,1);
       }
     }
     for(let i=0;i<steps;i++){
       const prevX=x,prevZ=z;
       x+=dx/steps;z+=dz/steps;
-      const y=feet(o,x,z,f),low=y+(player?mouse.step:.098),high=y+height;
+      const y=dx===0&&dz===0?y0:feet(o,x,z,f);
+      const low=y+(player?mouse.step:.098),high=y+height;
       const mantle=(player && (o.jumpY||0)>.14) ? .14 : 0;
       for(let pass=0;pass<8;pass++){
         hit.depth=0;

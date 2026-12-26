@@ -7,6 +7,8 @@ const Graphics=(()=>{
     {name:'极高', shadow:4096, dpr:2.50, particles:1,   detail:1.5, samples:4}
   ];
   const limits={level:Tide.mobile?1:2,scale:1};
+  const shadowDistances=[18,28,42,60];
+  function shadowDistance(){return shadowDistances[limits.range??limits.shadow??limits.level];}
   function quality(sun){
     const level=limits.shadow??limits.level,p=presets[level],shadow=sun.shadow;
     const n=p.shadow;
@@ -16,8 +18,8 @@ const Graphics=(()=>{
       shadow.mapSize.set(n,n);
       shadow.needsUpdate=true;
     }
-    // 对齐 Godot 级联阴影最大视距 [23,32,45,64]，消除中景树木与建筑阴影突兀跳变。
-    const span=[26,36,50,70][limits.range??limits.level], c=shadow.camera;
+    // 为屏幕外的投影物体在实际阴影视距外留出余量。
+    const span=shadowDistance()+6, c=shadow.camera;
     c.left=c.bottom=-span;c.right=c.top=span;c.near=.5;c.far=226;
     c.updateProjectionMatrix();
     shadow.normalBias=[.023,.018,.011,.007][level];
@@ -26,7 +28,7 @@ const Graphics=(()=>{
   return {limits,presets,quality,
     get fx(){return limits.particles??limits.level;},
     get level(){return limits.level;},
-    get shadowRange(){return limits.range??limits.level;},
+    get shadowDistance(){return shadowDistance();},
     get preset(){return presets[limits.level];},
     get ratio(){return Math.min(presets[limits.level].dpr,devicePixelRatio||1)*limits.scale;}
   };

@@ -7,9 +7,9 @@ function createChapter910SailFinale(services){
   const PI=Math.PI;
 
   const CH9_SITES={
-    art:      {id:'bld-sail-city-196',name:'海风美术馆',short:'海风美术馆 F2 空白画布',entX:1266,entZ:316,targetLevel:1},
-    starbank: {id:'bld-sail-city-197',name:'星岸中心',short:'星岸中心 · 坦克漂移直播',entX:1195,entZ:327,targetLevel:1},
-    gate:     {id:'bld-sail-city-013',name:'白帆之门',short:'白帆之门 F2 最终董事会',entX:1191,entZ:389,targetLevel:1}
+    art:      {id:'bld-sail-city-196',name:'海风美术馆',short:'海风美术馆 F2 空白画布',targetLevel:1,dropRadius:3.4},
+    starbank: {id:'bld-sail-city-197',name:'星岸中心',short:'星岸中心 · 坦克漂移直播',targetLevel:1,dropRadius:3.4},
+    gate:     {id:'bld-sail-city-013',name:'白帆之门',short:'白帆之门 F2 最终董事会',targetLevel:1,dropRadius:3.4}
   };
   const TANK_SPOT={x:1197,z:327,name:'星岸中心门前 · 退役防暴坦克'};
   const FINALES=[
@@ -24,7 +24,7 @@ function createChapter910SailFinale(services){
   const {done:cleared}=venues;
 
   const tank=StoryKit.outdoor(TANK_SPOT,SailStage.tank,populateTank);
-  let tankSpinAt=-99;
+  let tankSpinAt=-99,tankDestroyed=false;
 
   function cleanup(){
     roomStage.clear();
@@ -34,7 +34,7 @@ function createChapter910SailFinale(services){
     cleanup();
     activeStage=0;
     venues.reset();
-    tankSpinAt=-99;
+    tankSpinAt=-99;tankDestroyed=false;
   }
 
 
@@ -54,10 +54,20 @@ function createChapter910SailFinale(services){
     ItemStore.gift('banana',(TANK_SPOT.x-1.6)*T,(TANK_SPOT.z+2.6)*T,0);
   }
 
+  function blastTank(p,r){
+    if(activeStage!==1||tankDestroyed||!tank.view?.root.visible||p.scope!=='street'||
+       Math.abs(p.base-tank.view.root.position.y)>1.3||Math.hypot(p.x-TANK_SPOT.x,p.z-TANK_SPOT.z)>r)return false;
+    tankDestroyed=true;
+    tank.view.disable();
+    if(cleared.art&&!cleared.starbank)triggerTankDrift('blast');
+    return true;
+  }
+
   function triggerTankDrift(source){
     if(cleared.starbank)return false;
+    if(source==='indoor')roomStage.fxAt=G.t||0;
     cleared.starbank=true;
-    tankSpinAt=G.t||0;
+    tankSpinAt=tankDestroyed?-99:G.t||0;
     const mx=source==='indoor'&&roomStage.state?roomStage.state.mainX:TANK_SPOT.x;
     const mz=source==='indoor'&&roomStage.state?roomStage.state.mainZ:TANK_SPOT.z;
     burst(mx*T,mz*T,28,'#ffdd44',190);
@@ -66,19 +76,19 @@ function createChapter910SailFinale(services){
       if(!a||a.dead)continue;
       if(a.eventNpc)a.eventNpc.ai='native';
       beginHumanSlip(a,3.0);
-      a.bubble={txt:a.name==='坦克指挥官'?'卧槽！！四十吨履带踩屎原地三百六十度大漂移了！！':'全球热搜第一！！防暴坦克踩屎漂移撞倒路灯！！',life:4.8,max:4.8};
+      a.bubble={txt:tankDestroyed?'直播还开着！坦克只剩残骸了！':a.name==='坦克指挥官'?'卧槽！！四十吨履带踩屎原地三百六十度大漂移了！！':'全球热搜第一！！防暴坦克踩屎漂移撞倒路灯！！',life:4.8,max:4.8};
     }
     for(const a of roomStage.actors){
       if(!a||a.dead)continue;
       beginHumanSlip(a,2.4);
-      a.bubble={txt:'卫星直播信号锁死了！全球十亿人都在看坦克踩屎漂移！！',life:4.5,max:4.5};
+      a.bubble={txt:tankDestroyed?'卫星直播拍到了坦克爆炸现场！':'卫星直播信号锁死了！全球十亿人都在看坦克踩屎漂移！！',life:4.5,max:4.5};
     }
-    Claims.record('satire','liveHijack',{at:{x:mx,z:mz},asset:{quote:[50000,'退役防暴坦克踩屎原地漂移全球直播']}});
+    Claims.record('satire','liveHijack',{at:{x:mx,z:mz},asset:{quote:[50000,tankDestroyed?'退役防暴坦克爆炸全球直播':'退役防暴坦克踩屎原地漂移全球直播']}});
     {
       TideStory.onAction('liveHijack',mx*T,mz*T,0,{camera:true});
-      TideStory.pushNews('全球奇观：潮湾保险特雇防暴坦克踩屎原地漂移！','潮湾保险董事长与法务总监正躲在【白帆之门 F2】召开最终绝密董事会！',7.2);
+      TideStory.pushNews(tankDestroyed?'全球直播拍下白帆岛防暴坦克爆炸现场！':'全球奇观：潮湾保险特雇防暴坦克踩屎原地漂移！','潮湾保险董事长与法务总监正躲在【白帆之门 F2】召开最终绝密董事会！',7.2);
     }
-    UI3.toast('防暴坦克踩屎原地大漂移！快闯白帆之门 F2 砸掉最终董事会！','good',4.8);
+    UI3.toast((tankDestroyed?'坦克爆炸画面已播出！':'防暴坦克踩屎原地大漂移！')+'快闯白帆之门 F2 砸掉最终董事会！','good',4.8);
     return true;
   }
 
@@ -122,8 +132,8 @@ function createChapter910SailFinale(services){
     if(cleared.art)return false;
     cleared.art=true;
     roomStage.fxAt=G.t||0;
-    const mx=roomStage.state?roomStage.state.mainX:CH9_SITES.art.entX;
-    const mz=roomStage.state?roomStage.state.mainZ:CH9_SITES.art.entZ;
+    const mx=roomStage.state?roomStage.state.mainX:CH9_SITES.art.entrance.x;
+    const mz=roomStage.state?roomStage.state.mainZ:CH9_SITES.art.entrance.y;
     burst(mx*T,mz*T,26,'#ffd84a',180);
     C3.kick(0.24,0.18);
     for(const a of roomStage.actors){
@@ -134,19 +144,20 @@ function createChapter910SailFinale(services){
     {
       TideStory.onAction('artSwap',mx*T,mz*T,0,{camera:true});
       TideStory.onAction('modernArt',mx*T,mz*T,0,{camera:true});
-      TideStory.pushNews('艺术界封神！SHITTY MOUSE 画布作品《零赔付的凝视》拍出 ¥800 万！','潮湾保险雇来的退役防暴坦克已开到【星岸中心】门前，快去让坦克履带踩屎漂移！',7.0);
+      TideStory.pushNews('艺术界封神！SHITTY MOUSE 画布作品《零赔付的凝视》拍出 ¥800 万！',tankDestroyed?'星岸中心门前的防暴坦克已被炸毁，现场影像尚未公开。':'潮湾保险雇来的退役防暴坦克已开到【星岸中心】门前。',7.0);
     }
-    UI3.toast('作品《零赔付的凝视》拍出 ¥800 万！下一站：星岸中心门前戏耍防暴坦克！','good',4.8);
+    UI3.toast(tankDestroyed?'前往星岸中心直播坦克残骸！':'作品《零赔付的凝视》拍出 ¥800 万！下一站：星岸中心门前戏耍防暴坦克！','good',4.8);
     return true;
   }
 
   function completeBoardroom(){
     if(cleared.gate)return false;
+    roomStage.finishBurst((fx,t)=>StoryProps.burst(fx,t,.48,.25,2.3));
     cleared.gate=true;
     activeStage=2;
     roomStage.fxAt=G.t||0;
-    const mx=roomStage.state?roomStage.state.mainX:CH9_SITES.gate.entX;
-    const mz=roomStage.state?roomStage.state.mainZ:CH9_SITES.gate.entZ;
+    const mx=roomStage.state?roomStage.state.mainX:CH9_SITES.gate.entrance.x;
+    const mz=roomStage.state?roomStage.state.mainZ:CH9_SITES.gate.entrance.y;
     burst(mx*T,mz*T,32,'#ffaa22',210);
     C3.kick(0.30,0.24);
     for(const g of roomStage.guards){
@@ -188,7 +199,7 @@ function createChapter910SailFinale(services){
     if(activeStage===1&&cleared.art&&!cleared.starbank&&!G.inBuilding&&G.floor===0&&tank.owner){
       const d=Math.hypot(rat.x-TANK_SPOT.x*T,rat.y-TANK_SPOT.z*T);
       if(d<=4.2*T){
-        return {kind:'ch9Tank',label:'塞香蕉屎让防暴坦克原地漂移！',name:TANK_SPOT.name,x:TANK_SPOT.x*T,y:TANK_SPOT.z*T,d,anchor:{x:TANK_SPOT.x,z:TANK_SPOT.z,base:1.4,r:1.2,h:0.8}};
+        return {kind:'ch9Tank',label:tankDestroyed?'直播坦克残骸':'塞香蕉屎让防暴坦克原地漂移！',name:TANK_SPOT.name,x:TANK_SPOT.x*T,y:TANK_SPOT.z*T,d,anchor:{x:TANK_SPOT.x,z:TANK_SPOT.z,base:1.4,r:1.2,h:0.8}};
       }
     }
     if(activeStage===1&&G.inBuilding&&roomStage.state&&roomStage.state.level>=1){
@@ -197,7 +208,7 @@ function createChapter910SailFinale(services){
       const d=Math.hypot(rat.x-roomStage.state.mainX*T,rat.y-roomStage.state.mainZ*T);
       if(d>3.6*T)return null;
       if(sk==='art')return {kind:'ch9Art',label:'在 ¥500 万空白画布创作《零赔付的凝视》',name:'空白画布展台',x:roomStage.state.mainX*T,y:roomStage.state.mainZ*T,d,anchor:{x:roomStage.state.mainX,z:roomStage.state.mainZ,base:roomStage.state.baseY+1.1,r:0.9,h:0.6}};
-      if(sk==='starbank')return {kind:'ch9Broadcast',label:'锁死全球卫星直播：坦克踩屎漂移！',name:'全球直播总控台',x:roomStage.state.mainX*T,y:roomStage.state.mainZ*T,d,anchor:{x:roomStage.state.mainX,z:roomStage.state.mainZ,base:roomStage.state.baseY+1.1,r:0.9,h:0.6}};
+      if(sk==='starbank')return {kind:'ch9Broadcast',label:tankDestroyed?'播出坦克爆炸画面':'锁死全球卫星直播：坦克踩屎漂移！',name:'全球直播总控台',x:roomStage.state.mainX*T,y:roomStage.state.mainZ*T,d,anchor:{x:roomStage.state.mainX,z:roomStage.state.mainZ,base:roomStage.state.baseY+1.1,r:0.9,h:0.6}};
       if(sk==='gate')return {kind:'ch9Board',label:'砸碎「绝不赔付五十块」纯金巨印！',name:'最终董事会圆桌',x:roomStage.state.mainX*T,y:roomStage.state.mainZ*T,d,anchor:{x:roomStage.state.mainX,z:roomStage.state.mainZ,base:roomStage.state.baseY+1.1,r:0.9,h:0.6}};
     }
     return null;
@@ -216,10 +227,10 @@ function createChapter910SailFinale(services){
   const tankReachable=()=>cleared.art||StoryRoutes.canVisit(CH9_SITES.starbank);
   function outdoorTarget(){
     if(activeStage===1){
-      if(!cleared.art&&StoryRoutes.canVisit(CH9_SITES.art))return {x:CH9_SITES.art.entX,z:CH9_SITES.art.entZ,y:2.6,label:CH9_SITES.art.short};
-      if(!cleared.starbank&&!cleared.art&&tankReachable())return {x:CH9_SITES.starbank.entX,z:CH9_SITES.starbank.entZ,y:2.8,label:'星岸中心导播室'};
+      if(!cleared.art&&StoryRoutes.canVisit(CH9_SITES.art))return {x:CH9_SITES.art.entrance.x,z:CH9_SITES.art.entrance.y,y:2.6,label:CH9_SITES.art.short};
+      if(!cleared.starbank&&!cleared.art&&tankReachable())return {x:CH9_SITES.starbank.entrance.x,z:CH9_SITES.starbank.entrance.y,y:2.8,label:'星岸中心导播室'};
       if(!cleared.starbank&&cleared.art)return {x:TANK_SPOT.x,z:TANK_SPOT.z,y:2.8,label:'星岸中心 · 退役防暴坦克'};
-      if(!cleared.gate)return {x:CH9_SITES.gate.entX,z:CH9_SITES.gate.entZ,y:2.6,label:CH9_SITES.gate.short};
+      if(!cleared.gate)return {x:CH9_SITES.gate.entrance.x,z:CH9_SITES.gate.entrance.y,y:2.6,label:CH9_SITES.gate.short};
     }
     if(activeStage===2){
       const f=nearestFinale();
@@ -255,6 +266,7 @@ function createChapter910SailFinale(services){
       if(!cleared.art&&StoryRoutes.canVisit(CH9_SITES.art))return '进入海风美术馆 F2：按 E 或拉屎在 ¥500 万空白画布封神！';
       if(!cleared.starbank&&tankReachable()){
         if(!cleared.art)return '进入星岸中心 F2 导播室锁死直播！';
+        if(tankDestroyed)return '在星岸中心门前按 E 直播坦克残骸';
         return '在星岸中心防暴坦克履带前拉屎或按 E'+(StoryRoutes.canVisit(CH9_SITES.starbank)?'（也可去 F2 导播室）':'')+'！';
       }
       if(!cleared.gate)return '进入白帆之门 F2 最终董事会：按 E 或拉屎砸碎纯金零赔付巨印！';
@@ -281,12 +293,13 @@ function createChapter910SailFinale(services){
 
     // 室外防暴坦克管理
     if(activeStage===1&&tank.sync()){
+      if(tankDestroyed)tank.view?.disable();
       if(!cleared.starbank&&cleared.art&&hasPoopNear(TANK_SPOT.x,TANK_SPOT.z,4.2)){
         triggerTankDrift('outdoor');
       }
       if(tank.view&&cleared.starbank&&tankSpinAt>0){
         const age=G.t-tankSpinAt;
-        if(age>=0&&age<5.0)tank.view.root.rotation.y=age*5.4;
+        if(age>=0&&age<5.0)tank.view.spin(age);
       }
     }else if(activeStage===2&&tank.owner)tank.clear();
 
@@ -295,7 +308,7 @@ function createChapter910SailFinale(services){
     const sk=venues.keyOf(bObj);
     if(roomStage.sync(activeStage===1&&CH9_SITES[sk],sk)){
       if(roomStage.state.level===1){
-        if(!cleared[sk]&&hasPoopNear(roomStage.state.mainX,roomStage.state.mainZ,3.4)){
+        if(!cleared[sk]&&hasPoopNear(roomStage.state.mainX,roomStage.state.mainZ,CH9_SITES[sk].dropRadius)){
           if(sk==='art')completeArt();
           else if(sk==='starbank')triggerTankDrift('indoor');
           else if(sk==='gate')completeBoardroom();
@@ -307,11 +320,12 @@ function createChapter910SailFinale(services){
 
   return {
     cleanup,reset,update,offer,use,activeMarker,currentSpot,tutorialPrompt,FINALES,
-    sites:CH9_SITES,tankReachable,
+    sites:CH9_SITES,TANK_SPOT,tankReachable,blastTank,
     owns:b=>activeStage===1&&!!venues.keyOf(b),
     get activeStage(){return activeStage;},
     get artDone(){return cleared.art;},
     get tankDone(){return cleared.starbank;},
+    get tankWrecked(){return tankDestroyed;},
     get boardDone(){return cleared.gate;}
   };
 }

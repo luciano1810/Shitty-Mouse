@@ -349,18 +349,18 @@ func threat_arrows(threats: Array,player: Array) -> void:
 		var tone=VERMILION if (kind=="tank" or urg>.72) else RED if (kind=="unit" or kind=="cat") else GOLD
 		var alpha=clampf(.45+urg*.55,0.,1.)
 		var sc=1.+pulse*.16*urg
-		var tip=pos+dir*(18.*sc)
-		var back=pos-dir*(8.*sc)
-		var perp=dir.orthogonal()*(13.*sc)
-		var poly=PackedVector2Array([tip,back+perp,pos-dir*(2.*sc),back-perp])
+		var tip=pos+dir*(25.*sc)
+		var back=pos-dir*(11.*sc)
+		var perp=dir.orthogonal()*(18.*sc)
+		var poly=PackedVector2Array([tip,back+perp,pos-dir*(3.*sc),back-perp])
 		draw_colored_polygon(poly,Color(INK,alpha*.92))
-		var inner=PackedVector2Array([pos+dir*(14.*sc),back+perp*.74,pos-dir*(1.*sc),back-perp*.74])
+		var inner=PackedVector2Array([pos+dir*(19.5*sc),back+perp*.74,pos-dir*(1.5*sc),back-perp*.74])
 		draw_colored_polygon(inner,Color(tone,alpha))
 		var badge="坦" if kind=="tank" else "猫" if kind=="cat" else "车" if kind=="car" else "!"
-		var lbl_pos=pos-dir*(24.*sc)
-		draw_circle(lbl_pos,12.,Color(INK,alpha*.88))
-		draw_circle(lbl_pos,9.5,Color(tone,alpha*.95))
-		center(badge,Rect2(lbl_pos-Vector2(11.,11.),Vector2(22.,22.)),13,TEXT if tone!=GOLD else INK,2)
+		var lbl_pos=pos-dir*(34.*sc)
+		draw_circle(lbl_pos,17.,Color(INK,alpha*.88),true,-1,true)
+		draw_circle(lbl_pos,13.5,Color(tone,alpha*.95),true,-1,true)
+		center(badge,Rect2(lbl_pos-Vector2(15.,15.),Vector2(30.,30.)),18,TEXT if tone!=GOLD else INK,2)
 
 func bulletin(h: Dictionary) -> void:
 	var mid = hud_size.x*.5

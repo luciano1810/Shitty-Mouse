@@ -4,9 +4,15 @@ const WRECK3=(()=>{
   const wrecks=vehicleWrecks(p=>VehicleRoad.surface(p),w=>view.prepareWreck(w));
   const view=wreckView(layer,kind=>CL3.vehicleModel(kind),wrecks.list);
   const {wave,scar,plume}=view;
-  function scatter(p,kind='stone',n=12,strength=1){
-    if(!p.car)TideDynamics.emit(kind,p,n,strength);
-    view.scatter(p,kind,n,strength);
+  function scatter(p,kind='stone',n=12,strength=1,gear=null,reading=null){
+    const surface=kind==='glass'?p.doorSkin:null;
+    // 实体断片仍由原点喷出，保持随机数、冲量和碰撞预算。细屑从命中表面弹起。
+    if(!p.car)TideDynamics.emit(kind,p,n,strength,gear?{flake:gear.paint}:reading?{bookChip:true,bookFloor:reading.baseY??p.base}:surface);
+    // 焦木仍由原来的刚体抛出，轻质碎片统一交给家具的布料、瓷片实例池。
+    if(p.scorched&&kind==='wood')return;
+    if(gear)view.scatter({...p,...gear},kind,3,strength*.32,.2);
+    else if(reading)view.scatter(p,kind,n,strength,1,reading);
+    else view.scatter(p,surface?.finish||kind,n,strength);
   }
   function carBlast(p,power=4.3,vehicle=RoadFleet.fleet.sedan){
     const base=p.base??p.y,scope=p.scope??'street';
@@ -35,8 +41,9 @@ const WRECK3=(()=>{
     C3.kick(1.85,.46);
     G.hitStop=Math.max(G.hitStop||0,.055);
     // Stagger the fireballs across the wreck without repeating the impulse.
-    wave(center,scale,0);
-    wave(nose,4.05,.14);
+    // 先露出滑行中的机身断面，随后从撞击点向两翼扩散。冲量仍在撞地帧结算。
+    wave(nose,4.05,.037);
+    wave(center,scale,.157);
     wave(tail,4.69,.26);
     wave(left,2.73,.42);
     wave(right,3.06,.59);
@@ -70,7 +77,7 @@ const WRECK3=(()=>{
   function toppleProp(p,kind,dx,dz,dims,onLand){
     return Toppling.toppleProp({...p,scope:p.scope??layer()},kind,dx,dz,dims,onLand);
   }
-  return {build:view.build,scatter,plume,carBlast,aircraftBlast,scar,
+  return {build:view.build,disabledTank:view.disabledTank,scatter,plume,carBlast,aircraftBlast,scar,
     collapse:(b,site)=>view.collapse(b,site,scatter),toppleProp,
     flameExtent:wrecks.flameExtent,trafficWreck:wrecks.trafficWreck,parkCarWreck:wrecks.parkCarWreck,
     explodeCarWreck:wrecks.explodeCarWreck,joltCarWreck:wrecks.joltCarWreck,

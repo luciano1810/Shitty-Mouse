@@ -4,7 +4,9 @@ function railNetwork({region, east, south, oldX, oldZ, bridges, projected, align
   /* 环湾三线与机场快线独立双向运营。站序按真实里程排列，折返时不穿越城市首尾。
      望潮街上层两端分别接红绿线，下层中央线继续往青岬。 */
   var railways=[],stations=[],railStops=[],railById=new Map(),stationById=new Map();
-  var railCut={x0:32,x1:57,z0:105,z1:113};
+  // 石梯街连同两侧步道在隧道顶通过。明挖段从东侧步道外缘开始，
+  // 净宽沿用双线道床，两侧的挡墙和护栏都落在开口之外。
+  const railCut={x0:44,x1:72,z0:106,z1:112,guard:.59,wall:.28};
   // 地面站的端面、外墙和引道与渲染共用尺寸。楼梯、站台内侧另用站内坐标。
   var railSection=Object.freeze({half:region?region.terminal.stationHalf:19,lip:.024,wall:7.77,wallWidth:.24,bedWidth:5.85,retainingHeight:3});
   (function transitNetwork(){
@@ -100,10 +102,16 @@ function railNetwork({region, east, south, oldX, oldZ, bridges, projected, align
     urban.forEach(function(p,i){
       if(i)dist+=Math.hypot(p.x-urban[i-1].x,p.z-urban[i-1].z);
       // 西关红线走上层，绿线从街面缓升到下层，避免出站立即爬陡坡。
-      p.y=-12+28.8*easeGrade((dist-84)/130,.08)-6.1*easeGrade((oldX(p.x)-187)/71)+2.7*easeGrade((oldX(p.x)-306)/68);
+      p.y=-12+28.8*easeGrade((dist-100)/130,.08)-6.1*easeGrade((oldX(p.x)-187)/71)+2.7*easeGrade((oldX(p.x)-306)/68);
     });
     var red=route('red','海湾线','R','#ff6354',urban.concat(coast.slice(0,split+25)));
-    red.portal=red.points[nearestIndex(red.points,railCut.x0,109)].s;
+    // 这里是直线段。用实际洞口而非最近采样点换算里程，行走和挡墙共用同一条边。
+    const portal=red.points[nearestIndex(red.points,railCut.x0,109)];
+    red.portal=portal.s+railCut.x0-portal.x;
+    red.cut=railCut;
+    railCut.lineId=red.id;
+    railCut.half=(railCut.z1-railCut.z0)/2;
+    railCut.end=red.points.find(p=>p.s>=red.portal&&p.y>=.28).s;
     station(red,'old','海角站',4.5,31.5,1);
     station(red,'west','西关站',145.5,109,-1);
     station(red,'central','海湾中央站',280.5,144,-1);
@@ -120,7 +128,8 @@ function railNetwork({region, east, south, oldX, oldZ, bridges, projected, align
     ],.9);
     // 骑楼地面终点站，西关保持低位，过站后再跨越港城高架。
     north.forEach(function(p){
-      p.y=.26+4.54*easeGrade((p.z-41.5)/37.5,.10)+8.60*easeGrade((oldZ(p.z)-120)/56);
+      // 出骑楼站后先完成抬升，让绸缎街整幅路面从箱梁下方通过。
+      p.y=.26+4.54*easeGrade((p.z-41.5)/22,.10)+8.60*easeGrade((oldZ(p.z)-120)/56);
     });
     var green=route('green','南北线','G','#62dc88',north.concat(coast.slice(split-24).reverse()));
     station(green,'market','骑楼站',155.5,22,1);

@@ -1,10 +1,9 @@
 // 地铁现场要同时容纳道具和各个乘客。车内使用纵向过道，站台避开轨道边缘。
 function metroEncounterSite(spec,state,shape){
   const v=state.dir||1;
-  function hidden(p,yaw){
+  function available(p,yaw,car){
     const b=SpawnArea.bounds(shape,p.x,p.z,yaw);
-    const x=rat.x/TILE,z=rat.y/TILE;
-    return !SpawnView.visible(b,p.y)&&Math.hypot(Math.max(b.x0-x,0,x-b.x1),Math.max(b.z0-z,0,z-b.z1))>3.2;
+    return SpawnSites.railSite(b,{deckY:p.y,railStation:state.st,railCar:car});
   }
   function clear(space,u,z,sign){
     const b=SpawnArea.bounds(shape.model,u,z,sign===1?0:Math.PI);
@@ -15,7 +14,7 @@ function metroEncounterSite(spec,state,shape){
     for(const car of state.train.cars){
       if(car.derailed||!clear(RailCabin.space(car),0,0,1))continue;
       const p=RailTrain.floorPoint(car,0,0);
-      if(hidden(p,car.rotation.y))return {x:p.x*TILE,y:p.z*TILE,baseY:p.y,car};
+      if(available(p,car.rotation.y,car))return {x:p.x*TILE,y:p.z*TILE,baseY:p.y,car};
     }
     return null;
   }
@@ -39,7 +38,7 @@ function metroEncounterSite(spec,state,shape){
     if(!clear(space,u,z,sign))continue;
     const p=BAYRAIL.stationSpot(u,z);
     const yaw=Math.atan2(-p.dz,p.dx)+(sign>0?0:Math.PI);
-    if(hidden(p,yaw))return {x:p.x*TILE,y:p.z*TILE,baseY:p.y,yaw};
+    if(available(p,yaw))return {x:p.x*TILE,y:p.z*TILE,baseY:p.y,yaw};
   }
   return null;
 }

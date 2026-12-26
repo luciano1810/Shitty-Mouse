@@ -1,8 +1,9 @@
 // 从开局到重开保留同一个内衬表。破洞同时移除内衬接触与对应三角形。
-function newBayBuilding({layout,cityPart,actions,jobs}){
+function newBayBuilding({layout,cityPart,actions,jobs,fixtureAnim}){
   const id='xinwancheng',ink=0x143f47,stone=0xede6d9,gold=0xb68253;
   const {Kit}=TIDE_KIT,pi=Math.PI;
-  let facade;
+  let facade,silhouette,roadRoot;
+  const displays=[[],[]];
   const {lining}=layout;
   function enclosure(k,skin){
     lining.length=0;
@@ -11,7 +12,7 @@ function newBayBuilding({layout,cityPart,actions,jobs}){
       const base=3.6*l,h=l===2?2.79:3.6;
       for(const {x,z,w,yaw} of newBayShell.edges){
         if(!l&&Math.abs(x-newBayTree.x)<(z<221?8:6)&&Math.abs(z-221)>15)continue;
-        // Breaches remove whole triangles, just like the outer skin.
+        // Match the collision lining. One cut record opens every intersecting panel.
         skin.piece(liner,TIDE_KIT.frame(x,base+h/2,z,yaw).scale(new THREE.Vector3(w,h+.035,.21)),stone,'stone');
         lining.push({x,z,w,yaw,level:l+2,broken:false});
       }
@@ -27,26 +28,35 @@ function newBayBuilding({layout,cityPart,actions,jobs}){
   }
   function breach(h){
     if(!facade)return;
-    const changes=[],removed=lining.filter(e=>!e.broken&&e.level===h.lv+2&&
+    const removed=lining.filter(e=>!e.broken&&e.level===h.lv+2&&
       Math.abs((e.x-h.cx)*h.nz-(e.z-h.cz)*h.nx)<1.16&&Math.abs((e.x-h.cx)*h.nx+(e.z-h.cz)*h.nz)<5.2);
     for(const e of removed)e.broken=true;
-    for(const m of facade.children){
-      if(!m._kitBaked)continue;
-      const attr=m.geometry.attributes.position,a=attr.array;
-      for(let j=0;j<a.length;j+=9){
-        const y=(a[j+1]+a[j+4]+a[j+7])/3;
-        if(y<h.base-.05||y>h.base+3.27)continue;
-        const dx=(a[j]+a[j+3]+a[j+6])/3-h.cx,dz=(a[j+2]+a[j+5]+a[j+8])/3-h.cz;
-        if(Math.abs(dx*h.nz-dz*h.nx)>1.16||Math.abs(dx*h.nx+dz*h.nz)>5.2)continue;
-        changes.push([attr,j,a.slice(j,j+9)]);
-        for(let i=3;i<9;i++)a[j+i]=a[j+i%3];
-      }
-      attr.needsUpdate=true;
-    }
-    return ()=>{for(const e of removed)e.broken=false;for(const [attr,j,tri] of changes){attr.array.set(tri,j);attr.needsUpdate=true;}};
+    // A pane can span several metres. A triangle-centre test could remove
+    // only half of it, or leave the entire glass over a real wall breach.
+    const dx=Math.abs(h.nx)>.5;
+    const hole=BuildingCuts.box(h.cx,h.cz,h.base-.05,h.base+3.27,dx?10.4:2.32,dx?2.32:10.4);
+    // The shell leans at different angles. Chipped edges share a world
+    // position through the outer tile, the display and its actual backing.
+    hole.extents.w=.115;
+    for(const layer of [facade,silhouette])layer.traverse(m=>BuildingCuts.aperture(m,hole));
+    return ()=>{
+      for(const e of removed)e.broken=false;
+      BuildingCuts.unpatch(hole);
+    };
   }
   function section(cut,floor){
-    SectionView.floorCuts(facade.parent,floor,floor.level!==2);
+    // B1/B2 have 320 mm slabs and a suspended lining reaching 420 mm
+    // below the finished floor. Clear the back face along with the slab.
+    SectionView.floorCuts(facade.parent,floor,floor.level!==2,floor.level<=2?.533:.39);
+    // The parking roof is authored by the road kit, alongside the ramps.
+    if(floor.level===2)for(const mesh of roadRoot.children){
+      if(mesh._kitBaked)for(const gap of floor.viewCuts)BuildingCuts.aperture(mesh,gap);
+    }
+    // The fixed islands use the same centre-cell support test as room
+    // furnishing. One owner's ranges include both the rack and its contents.
+    for(const o of displays[floor.level]||[]){
+      if(!o.broken&&floor.lost(o.x,o.z))CITYPARTS.remove(o);
+    }
     if(!cut)return;
     facade.parent.traverse(mesh=>BuildingCuts.aperture(mesh,cut));
     const gone=lining.filter(e=>!e.broken&&e.level===floor.level&&
@@ -116,7 +126,7 @@ function newBayBuilding({layout,cityPart,actions,jobs}){
       for(let i=0;i<3;i++)k.cyl(3.29+i*.11,.583,.855,.034,.04,i===0?0x75dec4:edge,'emit',pi/2);
     });
   }
-  function underground(k){
+  function underground(k,upper){
     const {left,right,north,south,garageLeft,garageRight}=newBayRoads.basement;
     const tile=0xe3ded1,wall=0xd3d6cb,steel=0x394e52,light=0xfff0c7;
     const core=newBayCore;
@@ -154,10 +164,10 @@ function newBayBuilding({layout,cityPart,actions,jobs}){
       k.box(x+s*(half-.09),-6.45,top+.09,.054,1.34,.038,light,'emit');
     }
     // A flush threshold bridges the narrow seam between 5F and the red hall.
-    k.box(newBayTree.x,16.168,224.13,3.6,.16,.58,tile);
-    for(const s of [-1,1])k.box(newBayTree.x+s*1.78,17.76,224.24,.14,3.04,.21,ink);
-    k.sign(newBayTree.x,18.81,224.42,3.49,.66,'R   海湾线  ↑','5F  站厅     /     4F  站台',0,'#143f47');
-    stationLobby(k);
+    upper.box(newBayTree.x,16.168,224.13,3.6,.16,.58,tile);
+    for(const s of [-1,1])upper.box(newBayTree.x+s*1.78,17.76,224.24,.14,3.04,.21,ink);
+    upper.sign(newBayTree.x,18.81,224.42,3.49,.66,'R   海湾线  ↑','5F  站厅     /     4F  站台',0,'#143f47');
+    stationLobby(upper);
     for(const level of [0,1]){
       const end=level?south:newBayRoads.basement.marketSouth;
       const y=level?-3.6:-7.2,accent=level?0x954d32:0x176360;
@@ -194,7 +204,6 @@ function newBayBuilding({layout,cityPart,actions,jobs}){
             gold,'metal',s*d*.62);
           k.box(623.5+s*3.36,y+.018,232.2,2.72,.018,.077,gold);
         }
-        for(const z of [233.15,236.65])k.box(619,y+3.118,z,48,.1,.15,light,'emit');
         for(const x of [600,606,612,618,629,635,641]){
           k.box(x,y+.36,237.49,4.6,.72,.98,accent);
           k.box(x,y+.73,237.49,4.7,.09,1,0xbd8961);
@@ -205,13 +214,7 @@ function newBayBuilding({layout,cityPart,actions,jobs}){
           }
         }
       }
-      // Keep the paid transfer lift isolated from the public concourses.
-
-      for(const x of [597,609,621,633,641]){
-        k.box(x,y+3.14,221.15,.19,.07,14.5,light,'emit');
-        k.box(x,y+3.14,231,.16,.07,2.7,light,'emit');
-      }
-      for(const x of [608,634])k.box(x,y+3.12,231,21,.085,.18,light,'emit');
+      BAY_INTERIORS.ceiling(level,k);
       for(const x of (level?[599,609,639]:[599,611,637]))k.sign(x,y+1.86,end-.05,3.4,.68,
         level?'B1   湾巷书市':'B2   海风超市','',pi,level?'#844435':'#175652');
     }
@@ -267,16 +270,42 @@ function newBayBuilding({layout,cityPart,actions,jobs}){
   }
 
   function build(){
-    const root=new THREE.Group(),mall=new THREE.Group(),k=new Kit(mall,0),T=THREE;
+    const root=new THREE.Group(),mall=new THREE.Group(),T=THREE;
+    const upper=TIDE_KIT.branch(mall,'新湾城 · 地上主体'),k=new Kit(upper,0,true);
+    const basement=TIDE_KIT.branch(mall,'新湾城 · 地下商场围护');
+    const lower=new Kit(basement,0,true);
+    lower.readableBack=true;
     mall.matrixAutoUpdate=false;
     root.userData.mall=mall;root.add(mall);
     facade=new T.Group();mall.add(facade);
-    const skin=new Kit(facade,0);
+    const skin=new Kit(facade,0,true);
     k.readableBack=true;
     root.name='海湾中央站 · 新湾城';
     const {x:ox,z:oz}=newBayFrame;
     const transform=new T.Matrix4().makeRotationY(pi).setPosition(ox,0,oz);
     const {shape,paneAt,label}=newBayGeometry(T,mesh);
+    // The distant shell shares the actual bent panels, rail openings and
+    // roof contours. Do not register duplicate solids, signs or shop layouts.
+    silhouette=new T.Group();
+    const outer=new Kit(silhouette,0,true);
+    silhouette.name='新湾城 · 远景围护';
+    const broad=newBayGeometry(T,coarse,6.4);
+    // 陶板、压顶与深色金属窗按同一色表切档，保留雨天玻璃反射。
+    const tones={ede6d9:0x988c7b,fffdf1:0xaba497,f5f5ed:0xa09d8e,e4d3bc:0xa08a71,
+      adbdbf:0x829598,'87a98a':0x597e62,'26434a':0x426978};
+    const roofFinish=new Map([
+      ...['26434a','375a70','42687c','203c4d'].map(c=>[c,'pane']),
+      ...['334854','b88b5d','d2aa70','a9b7bb','899ea4','8198ae','758b9c','627982','afbac1'].map(c=>[c,'metal']),
+      ...['66816a','75945e','627f53','86a468','8c9c57','73935e','536b5b'].map(c=>[c,'matte'])
+    ]);
+    const surface=c=>roofFinish.get(c)||'stone';
+    function coarse(geo,c,x=0,y=0,z=0,r=0,rz=0){
+      if(group===9&&geo.type==='CylinderGeometry'&&geo.parameters.radiusBottom<.2)return;
+      if(geo.userData.pane&&c==='d2aa70')return;
+      geo.rotateZ(rz).rotateY(r).translate(x,y,z);
+      const tint=c==='90ced6'?0x517b81:tones[c]??parseInt(c,16);
+      outer.piece(broad.shape(geo,group,x,y,z),transform.clone(),tint,surface(c));
+    }
     layout.clear();
     const {floors}=CITY3D.getBuilding(id);
     let group=2,level=null;
@@ -287,13 +316,15 @@ function newBayBuilding({layout,cityPart,actions,jobs}){
     }
     function mesh(geo,c,x=0,y=0,z=0,r=0,rz=0){
       geo.rotateZ(rz).rotateY(r).translate(x,y,z);
+      const apron=!!geo.userData.apron;
       geo=shape(geo,group,x,y,z);
-      const wall=group===7||group===8&&geo.type!=='ExtrudeGeometry'&&y>0;
+      const wall=!apron&&(group===7||group===8&&geo.type!=='ExtrudeGeometry'&&y>0);
+      const glass=geo.userData.displayGlass;
       if(wall&&geo.index)geo=geo.toNonIndexed();
-      (wall?skin:k).piece(geo,transform.clone(),parseInt(c,16),c==='90ced6'?'glass':'stone');
+      (wall?skin:group===14||group===15?lower:k).piece(geo,transform.clone(),tones[c]??parseInt(c,16),glass?'tint':c==='90ced6'?'glass':surface(c));
     }
     function box(c,x,y,z,w,h,d,r,rz){solid(level,x,y,z,w,h,d,r);mesh(new T.BoxGeometry(w,h,d),c,x,y,z,r,rz);}
-    function cyl(c,x,y,z,r,h,t=r){solid(level,x,y,z,2*r,h,2*r,0,true);mesh(new T.CylinderGeometry(t,r,h,24),c,x,y,z);}
+    function cyl(c,x,y,z,r,h,t=r){solid(level,x,y,z,2*r,h,2*r,0,true);mesh(new T.CylinderGeometry(t,r,h,r<.14?9:r<.56?14:24),c,x,y,z);}
     function sign(text,x,y,z,w,h,hanging=false,yaw=0){
       const [a,b,angle]=label(group,x,y,z,yaw);
       // Model labels are annotations. Hang store names above the open shopfront.
@@ -303,15 +334,55 @@ function newBayBuilding({layout,cityPart,actions,jobs}){
         h=.52;w=4.4;
       }
       if(group>=12){h=.54;w=Math.min(4.4,w);}
-      k.sign(ox-a,y,oz-b,w,h,text,'',pi+angle,'#143f47','#fffdf1','#cba271');
+      (group===14||group===15?lower:k).sign(ox-a,y,oz-b,w,h,text,'',pi+angle,'#143f47','#fffdf1','#cba271');
     }
     // A whole stocked island shares one solid, including the recessed toe kick.
+    // The two underground shopping floors can be culled separately. Product
+    // transforms use the original shelf footprint and have no contact records.
+    const islands=displays.map((rows,l)=>{
+      rows.length=0;
+      const group=TIDE_KIT.branch(mall,'新湾城 · B'+(2-l)+' 商架');
+      return {group,shelves:new Kit(group,0),goods:new FixtureInstances()};
+    });
+    const packaged=['juice','soda','oats','peach','milk','sardine'];
+    const fruitFinish=SURFACE3.apply(new T.MeshStandardMaterial({vertexColors:true}),'mixedProp',true);
+    const leaf=new T.IcosahedronGeometry(.5,0);
+    const fruitColors=[0x93b449,0xe59332,0xd14834,0x78a737,0xe8bd43];
+    const crates=Array.from({length:fruitColors.length*2},(_,variant)=>{
+      const i=variant%fruitColors.length,color=fruitColors[i];
+      const pear=i===0||i===3;
+      const levels=[119,37,0].map((pixels,lod)=>{
+        const parts=[];
+        const body=lod===2?leaf:FORM3.loft('y',lod===1?
+          [[0,.26,.26],[.47,.5,.5],[1,.27,.27]]:
+          [[0,.22,.22],[.12,.392,.392],[.39,.5,.5],[.66,pear?.385:.49,pear?.385:.49],
+            [.94,pear?.214:.326,pear?.214:.326,.034],[.89,.07,.07]],lod?6:10);
+        for(let a=-1;a<=1;a++)for(const row of [-1,1]){
+          if(variant>=fruitColors.length&&(a===row||a===0&&row===(i%2?1:-1)))continue;
+          const h=.144+.013*((6+i+a+row)%3)+(pear?.024:0),x=a*.163+.008*row,z=row*.094+.009*a;
+          RIG.addPart(parts,body,color,x,lod===2?h/2:0,z,0,a+i,.057*a,.161,h,.179);
+          if(!lod){
+            RIG.addPart(parts,leaf,0x583b20,x,h*.963,z,0,0,.16*a,.016,.042,.016);
+            RIG.addPart(parts,leaf,0x477437,x+.019*row,h,z,.26,i,.36*row,.061,.017,.035);
+          }
+        }
+        const geometry=RIG.bake(parts);geometry.computeBoundingSphere();
+        return {geometry,pixels};
+      });
+      const geometry=levels[0].geometry;geometry.lods=levels;
+      return {name:'新湾城 · 鲜果',geometry,material:fruitFinish,castShadow:false,receiveShadow:true};
+    });
     function stockShelf(x,y,z,produce){
-      solid(level,x,y+.63,z,3.5,1.26,1.12);
+      const {shelves}=islands[level];
+      const owner={fragments:[],level,x:ox-x,z:oz-z,core:true,broken:false};
+      displays[level].push(owner);
+      solid(level,x,y+.63,z,3.5,1.26,1.12,0,false,owner);
+      shelves.object(owner,()=>fillShelf(owner,x,y,z,produce));
+    }
+    function fillShelf(owner,x,y,z,produce){
+      const {shelves,goods}=islands[level];
       const timber=0xb77943,frame=produce?0x235952:0x543f36;
-      const colors=produce?[0xa3bc52,0xe69a36,0xc55235,0x76a25a,0xf0c054]:
-        [0x3b7278,0xbc653c,0xd5ad60,0xf8e6c6,0x42506a,0x813f46];
-      const put=(u,v,w,a,b,d,c)=>k.box(ox-x+u,y+v,oz-z+w,a,b,d,c);
+      const put=(u,v,w,a,b,d,c)=>shelves.box(ox-x+u,y+v,oz-z+w,a,b,d,c,'wood');
       put(0,.13,0,3.39,.26,.98,frame);
       put(0,.72,0,3.46,1.06,.085,frame);
       for(const side of [-1,1])put(side*1.71,.73,0,.08,1.05,1.1,timber);
@@ -320,40 +391,169 @@ function newBayBuilding({layout,cityPart,actions,jobs}){
         put(0,h,0,3.5,.063,1.12,timber);
         for(const s of [-1,1]){
           for(let i=0;i<6;i++){
-            const u=(i-2.5)*.552,t=Math.floor(Math.abs(x))+i+j*2+(s+1);
+            // 只使用货架局部坐标，避免进出商场、切档或破坏后重新洗牌。
+            const u=(i-2.5)*.552;
+            const seed=Math.round(29*x+71*z+197*level)+137*j+43*s;
+            const t=(Math.imul((seed+31*i)^0x9e37,2654435761)>>>9);
+            const low=t%5===0;
             if(produce){
-              put(u,h+.103,.29*s,.52,.142,.47,frame);
-              for(const a of [-1,1])put(u+a*.119,h+.202,.31*s,.218,.128+.04*((t+a)%3),.35,colors[t%5]);
+              put(u,h+.055,.29*s,.52,.046,.47,frame);
+              for(const a of [-1,1])put(u,h+.092,.29*s+a*.222,.52,.105,.023,frame);
+              for(const edge of [-1,1])put(u+edge*.249,h+.089,.29*s,.02,.083,.42,timber);
+              goods.place(crates[(t>>4)%5+(low?5:0)],ox-x+u,y+h+.078,oz-z+.298*s,1,1,1,t%2?pi:0,null,owner);
             }else{
-              for(let a=-1;a<=1;a++)put(u+a*.168,h+.162,.268*s,.151,.248+.024*Math.cos(a+t),.375,colors[(t+a)%6]);
+              for(let a=-1;a<=1;a++){
+                if(low&&a===((t>>2)%3)-1)continue;
+                const item=MarketModels.model(packaged[((t>>4)+(a===1&&t%3===0?1:0))%packaged.length]);
+                const {min,max}=item.geometry.boundingBox;
+                const scale=Math.min(.153/(max.x-min.x),.279/(max.y-min.y),.31/(max.z-min.z));
+                goods.place(item,ox-x+u+a*.168,y+h+.032-scale*min.y,oz-z+(.327+.019*((t+5+a)%5))*s,
+                  scale,scale,scale,(s<0?pi:0)+.038*((t+4+a)%5-2),null,owner);
+              }
             }
-            put(u,h+.004,.561*s,.15,.049,.01,0xfff4cc);
+            put(u,h+.004,.561*s,.15,.049,.01,low?0xffcf78:0xfff4cc);
+            put(u-.047,h+.005,.569*s,.032,.033,.008,low?0xbb4230:frame);
+            put(u+.024,h+.005,.569*s,.057,.012,.008,0x493923);
           }
         }
       }
     }
-    const shop=(l,i)=>BAY_INTERIORS.shop(k,l,i,solid.bind(null,l+2));
-    const counter=(x,y,label,i,j)=>BAY_INTERIORS.counter(k,x,y,label,i,j,solid.bind(null,1-i));
+    // Separate upper shop fittings from the load-bearing shell. Keep them
+    // visible through voids, open stairs and any damaged section.
+    const gallery=TIDE_KIT.branch(mall,'新湾城 · 地上店铺');
+    const fronts=TIDE_KIT.branch(mall,'新湾城 · 商铺中景');
+    const shopRows=[0,1,2].map(i=>{
+      const group=TIDE_KIT.branch(gallery,'新湾城 · '+(i+1)+'F 店铺');
+      const kit=new Kit(group,16,true);
+      const front=TIDE_KIT.branch(fronts,'新湾城 · '+(i+1)+'F 店面');
+      kit.readableBack=true;
+      return {group,kit,front,strip:new Kit(front,0)};
+    });
+    // 远处透过弧面玻璃仍能看见店铺分隔、檐带与柜台，省去货架、商品和灯具。
+    const shop=(l,i)=>{
+      const strip=shopRows[l].strip;
+      BAY_INTERIORS.shop(shopRows[l].kit,l,i,solid.bind(null,l+2));
+      const {x,z,s,style:[,,color]}=newBayShops.store(l,i);
+      const height=l===2?2.54:3.16;
+      strip.at(x,newBayFrame.heights[l+2],z,s*pi/2,()=>{
+        strip.box(0,height/2,-4.45,6.6,height,.16,0x60544d);
+        for(const t of [-1,1]){
+          strip.box(t*3.23,height/2,0,.14,height,9,0xdbcfc1);
+          strip.box(t*2.29,1.08,4.325,1.76,2.16,.61,ink);
+        }
+        strip.box(0,(height+2.1)/2,4.38,6.64,height-2.1,.54,color);
+        strip.box(0,2.17,4.66,6.6,.085,.1,gold);
+        strip.box(0,.56,-2.68,4.31,1.12,1.23,0xae7550);
+      });
+    };
+    const counter=(x,y,label,i,j)=>BAY_INTERIORS.counter(lower,x,y,label,i,j,solid.bind(null,1-i));
     const parts=newBayParts({T,stockShelf,shop,counter,white:'fffdf1',mesh,box,cyl,sign,paneAt,layer,metal:'213e49',
       clear:'90ced6',directX:-9.685263,directZ:4.5,roof:newBayRoof,indoor:true});
     parts.landscape();
     parts.galleries();
     enclosure(k,skin);
     parts.annex();
-    underground(k);
-    BAY_INTERIORS.common(k);
+    underground(lower,k);
+    lower.finish();
+    const decor=TIDE_KIT.branch(mall,'新湾城 · 公共区陈设');
+    const furniture=new Kit(decor,0,true);
+    furniture.readableBack=true;
+    for(let i=2;i<=6;i++)BAY_INTERIORS.ceiling(i,furniture);
+    furniture.finish();
     parts.envelope();
     slabPanels3(ox-11.4,221,ox+11.4,238,newBayCore,(l,t,r,b)=>
-      k.box((l+r)/2,10.32,(t+b)/2,r-l,.44,b-t,0xf5f5ed));
+      k.box((l+r)/2,10.32,(t+b)/2,r-l,.44,b-t,tones.f5f5ed));
     k.sign(624.5,2.98,202.87,4.35,.65,'北门    NORTH','',pi);
     k.sign(619.5,2.98,239.2,4.35,.65,'南门    SOUTH','',0);
     forecourts(k,ox,oz);
-    const road=new Kit(root,0);
-    road.readableBack=true;buildNewBayRoads(road,cityPart);road.finish();skin.finish();
+    roadRoot=new T.Group();
+    roadRoot.name='新湾城 · 地下道路';
+    root.add(roadRoot);
+    const buried=TIDE_KIT.branch(roadRoot,'新湾城 · 隧道内衬');
+    const road=new Kit(roadRoot,0,true),liner=new Kit(buried,0,true);
+    road.readableBack=true;buildNewBayRoads(road,cityPart,liner);
+    liner.finish();road.finish();skin.finish();
+    for(const row of shopRows){
+      row.kit.finish();
+      row.strip.finish();
+    }
+    for(const {group,shelves,goods} of islands){
+      shelves.finish();goods.finish(group);
+    }
     k.finish();
-    for(const m of [...mall.children,...facade.children])if(m._kitBaked){
+    const parked=roadRoot.children.filter(m=>m.name.startsWith('新湾城 B1 · '));
+    newBayParts({T,layer,mesh:coarse,paneAt:broad.paneAt,white:'fffdf1',metal:'213e49',clear:'90ced6',
+      indoor:true,directX:-9.685263,directZ:4.5,roof:args=>newBayRoof({...args,lod:5}),
+      box(c,x,y,z,w,h,d,r,rz){
+        // 窗楣、楼板和挑檐留在远景，细于一个像素的百叶与扶手由近景层绘制。
+        if(Math.max(w,h,d)>1.16&&Math.max(Math.min(w,h),Math.min(Math.max(w,h),d))>.106)coarse(new T.BoxGeometry(w,h,d),c,x,y,z,r,rz);
+      },
+      cyl(c,x,y,z,r,h,t=r){if(r>.38)coarse(new T.CylinderGeometry(t,r,h,6),c,x,y,z);},
+      sign(){} }).envelope();
+    outer.finish();
+    // 预热唯一一份远处外壳。冷启动第一眼看到商场时，不等附近商铺和街道上传完。
+    for(const mesh of silhouette.children)if(mesh.isMesh)mesh.userData.farLOD=true;
+    const near=mall.children.slice();
+    mall.add(silhouette);
+    silhouette.visible=false;
+    root.userData.detail=(eye,inside,damaged,projection=1.8,undergroundOnly=false,openFloor=false)=>{
+      const distance=Math.hypot(eye.x-ox,eye.z-oz);
+      // 以约 72 米宽的商场投影决定远景，长焦保留中景，切换区间避免来回闪动。
+      const slant=Math.hypot(distance,Math.max(0,eye.y-19));
+      const size=36*projection/Math.max(1,slant);
+      const roadView=!inside&&!damaged&&newBayRoads.roadView(eye.x,eye.y,eye.z);
+      const low=roadView&&distance>43&&projection<2.55||
+        !inside&&eye.y>=0&&slant>72&&
+        (slant>315||size<(silhouette.visible?.87:.765));
+      if(low!==silhouette.visible){
+        for(const part of near)part.visible=!low;
+        silhouette.visible=low;
+      }
+      // A damaged facade alone cannot expose the garage. Underground
+      // fittings are only needed below grade, through shafts or missing slabs.
+      const lowerView=eye.y<0||openFloor||inside&&eye.y<4&&newBayCore.some(([l,t,r,b])=>
+        eye.x>=l-7&&eye.x<=r+7&&eye.z>=t-7&&eye.z<=b+7);
+      basement.visible=!low&&!roadView&&lowerView;
+      upper.visible=facade.visible=!low&&!undergroundOnly;
+      const shops=!low&&!undergroundOnly&&(openFloor||eye.y>-.65);
+      // 站台与车厢所在的轨道层有完整楼板；从窗外仍能看见商铺中景和檐带。
+      const platform=!inside&&!damaged&&eye.y>newBayFrame.heights[5]&&eye.y<newBayFrame.heights[6]&&
+        Math.abs(eye.z-oz)<5.5&&Math.abs(eye.x-ox)<46;
+      const throughDoors=Math.abs(eye.x-ox)<12&&distance<43;
+      const local=inside||throughDoors||damaged&&distance<42;
+      gallery.visible=shops&&!roadView&&!platform&&local;
+      // Actual shelves sit on the eye's storey. Keep the other shopfronts
+      // across a void, including both adjacent levels on the escalator.
+      for(let i=0;i<shopRows.length;i++){
+        const h=newBayFrame.heights[i+2]+1.6;
+        shopRows[i].group.visible=gallery.visible&&(Math.abs(eye.y-h)<3.28||openFloor&&i===0);
+        shopRows[i].front.visible=!shopRows[i].group.visible;
+      }
+      fronts.visible=shops;
+      decor.visible=!low&&!roadView&&!undergroundOnly&&(inside||size>.96||distance<71);
+      // 保留地下视点和坡道的视线。地上以实际四个出入口判定，隧道盖板外不提交深埋内衬。
+      buried.visible=openFloor||eye.y<0||newBayRoads.portals.some(([l,t,r,b])=>{
+        const x=Math.max(0,l-eye.x,eye.x-r),z=Math.max(0,t-eye.z,eye.z-b);
+        // 深埋的平直路段只可能从开口纵向看入。俯视时放宽，保留路肩和坡口。
+        const cross=r-l>b-t?z:x;
+        return cross<8+eye.y&&x*x+z*z<36*36;
+      });
+      for(let i=0;i<islands.length;i++)
+        islands[i].group.visible=!low&&!roadView&&distance<96&&(openFloor&&i===1||
+          lowerView&&Math.abs(eye.y-newBayFrame.heights[i]-1)<5.4);
+      // 停车位只有南口的三岔道和 B1 两处视线入口。其余车道被实墙与楼板遮住。
+      const garage=lowerView||roadView&&Math.abs(eye.z-241)<11&&eye.x<614;
+      for(const car of parked)car.visible=garage;
+    };
+    const finishes=new Map();
+    for(const m of [...near,...upper.children,...decor.children,...basement.children,...shopRows.flatMap(r=>[...r.group.children,...r.front.children]),...facade.children,...silhouette.children])if(m._kitBaked){
       const base=m.material;
-      m.material=base.clone();m.material.side=T.DoubleSide;m.material.tideSurface=base.tideSurface;
+      if(!finishes.has(base)){
+        const mat=base.clone();mat.side=T.DoubleSide;mat.tideSurface=base.tideSurface;
+        if(m.name==='T1 / tint')mat.opacity=.377;
+        finishes.set(base,mat);
+      }
+      m.material=finishes.get(base);
     }
     return root;
   }
@@ -411,7 +611,10 @@ function newBayBuilding({layout,cityPart,actions,jobs}){
     }else if(key==='weigh'){
       cyl(0xadb6b5,.34,.102,0,.942,0);
       cyl(0x596a60,.305,.043,0,1.05,0);
-      for(let i=0;i<5;i++)cyl(i%2?0xde8a36:0x87be56,.086,.147,.18*Math.cos(i*1.257),1.1,.18*Math.sin(i*1.257));
+      for(let i=0;i<16;i++){
+        const a=2*pi*i/16;
+        box(0xa3b6ad,.06,.036,.06,.274*Math.cos(a),1.092,.274*Math.sin(a),'metal');
+      }
       screen(.46,.18,1.31);
     }else if(key==='print'||key==='bind'){
       box(steel,.82,.28,.59,0,.94,0);
@@ -447,7 +650,7 @@ function newBayBuilding({layout,cityPart,actions,jobs}){
     if(p.level===6){
       k.sign(p.flight.x-p.flight.mid,.51,p.flight.front+.026,1.18,.43,'下楼  →','4F  共享办公',0,'#193d43');
     }
-    const tone=tones[p.level],bg='#'+tone.toString(16),indicators=[];
+    const tone=tones[p.level],bg='#'+tone.toString(16),indicators=[],handoffs=[];
     for(const a of p.bayPoints){
       const side=a.front,px=x+a.gx,pz=z+a.gz;
       const ceiling=p.level<2?3.18:p.level<4?3.3:p.level===4?2.6:p.level===5?4.26:3.7;
@@ -465,6 +668,43 @@ function newBayBuilding({layout,cityPart,actions,jobs}){
           indicators.push({lamp,a,index,step,status});
         }
       }
+      // Job goods are not searchable loot. Bind the visible consignment
+      // to the original errand cursor so re-entry never replenishes it.
+      if(['cold','weigh','spice','map','bag','bind'].includes(a.key)){
+        const o=p.objs[a.slot],step=jobs[index]?.findIndex(q=>q[0]===a.key);
+        const done=()=>a.key==='spice'?!!G.newBay?.seaweed:(G.newBay?.steps[index]||0)>step;
+        const parcel=TIDE_KIT.branch(group,'新湾城 · '+a.label+'交接');
+        const goods=new Kit(parcel,0);
+        const x=px+.184;
+        if(a.key==='weigh'){
+          for(let j=0;j<5;j++){
+            const a=j*1.257,x=px+.136*Math.cos(a),z=pz+.136*Math.sin(a);
+            const c=[0xc3cf58,0xef9849,0x719e5b,0xcb6135,0x94b846][j];
+            goods.ellipse(x,1.177,z,.167,.159,.163,c,'matte');
+            goods.box(x+.015,1.254,z,.065,.014,.029,0x407842,'matte',a,0,.45);
+          }
+        }else if(a.key==='map'||a.key==='bind'){
+          const top=a.key==='map'?.978:1.304;
+          for(let j=0;j<3;j++){
+            const h=top+j*.009;
+            goods.box(px-.147,h,pz+.11*side,.396,.009,.27,j===1?0x658368:stone,'paper',.1*j);
+            goods.box(px-.178,h+.005,pz+.09*side,.183,.004,.049,0x327785,'paper',.1*j);
+          }
+        }else if(a.key==='cold'){
+          const h=1.044,z=pz+.103*side;
+          goods.box(x,h,z,.264,.178,.103,0xd85a38,'matte');
+          goods.box(x,h+.091,z,.279,.018,.115,0xdde5df,'matte');
+          goods.box(x,h,z+.056*side,.182,.084,.006,0xddedf1,'matte');
+          goods.box(x,h,z+.062*side,.079,.036,.006,0xd85a38,'matte');
+        }else if(a.key==='bag'){
+          const z=pz+.445*side;
+          goods.box(x,1.21,z,.166,.221,.016,0xf2d69c,'matte');
+          goods.box(x,1.313,z,.074,.035,.079,0x68462b,'metal');
+          for(let i=0;i<3;i++)goods.box(x,1.161+i*.034,z+.012*side,.104,.012,.006,ink,'matte');
+        }
+        goods.finish();
+        handoffs.push({o,parcel,done,claimed:done(),at:null});
+      }
       if(a.key&&a.key!=='exit'){
         k.box(px,(p.surfaceY||0)+.016,pz+side,1.17,.016,.7,tone);
         k.box(px,(p.surfaceY||0)+.03,pz+side*1.32,1.16,.015,.05,gold);
@@ -473,7 +713,25 @@ function newBayBuilding({layout,cityPart,actions,jobs}){
     if(p.level!==0)k.sign(623.5,2.58,231,4.8,.59,
       p.label+'   '+p.tenant,'客梯      NEW BAY CITY      楼梯 →',0,bg);
     k.finish();
-    const refresh=()=>{
+    const refresh=(t=0)=>{
+      for(const q of handoffs){
+        if(q.o.broken||q.o._hidden){q.parcel.visible=false;continue;}
+        const claimed=q.done();
+        if(claimed&&!q.claimed)q.at=t;
+        q.claimed=claimed;
+        if(q.at!==null){
+          const age=t-q.at,k=Math.max(0,Math.min(1,age/.19,(.68-age)/.26));
+          fixtureAnim(q.o)?.set(k);
+          const u=clamp(age/.47,0,1);
+          q.parcel.position.set(0,Math.sin(u*Math.PI)*.104,.52*u*q.o.front);
+          if(age>=.68)q.at=null;
+        }
+        q.parcel.visible=!claimed||q.at!==null&&t-q.at<.47;
+        if(!q.parcel.visible&&q.o.bayKey==='spice'&&!q.sold){
+          fixtureAnim(q.o)?.take();
+          q.sold=true;
+        }
+      }
       for(const {lamp,a,index,step,status} of indicators){
         const n=G.newBay?.steps?.[index]||0;
         lamp.visible=!p.objs[a.slot].broken&&status===(n===step?1:n>step?2:0);

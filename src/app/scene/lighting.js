@@ -1,9 +1,15 @@
 // 按实际活动空间选取可用光源。只给附近的灯具和车辆分配实时光槽。
 const SceneLights=(()=>{
-  const tintColor=new THREE.Color();
   function collect(p,add,cars,lampK){
-    const v=DAY3.view,inside=v.indoor>.5,rt=Tide.rtLighting;
+    const v=DAY3.view,inside=G.weather.indoor&&!rat.bayTunnel;
+    if(TideSewer.active())return;
     const t=CityTime.elapsed;
+    function pole(id,x,y,z,ground,tint,dim=1,aim=null){
+      const h=y-ground;
+      dim*=1-THREE.MathUtils.smoothstep(Math.abs(p.y-ground),1.65,3.3);
+      if(dim<=0)return;
+      add(id,x,y,z,tint,LIGHT3.downlight(h)*dim*lampK,h*2.25,true,0,aim);
+    }
     if(inside || (p.x<112&&p.z<108)){
       const plan=CITYGAME.current()?.plan;
       const sources=plan?.objs||MAP[G.floor]?.objs||[];
@@ -13,7 +19,7 @@ const SceneLights=(()=>{
         if(!inside){
           if(o.kind==='lamp'){
             const l=OldFixtures.lampState(o);
-            if(l&&!l.off)add(o,l.headX,l.headY,l.headZ,0xffbc6a,3.04*lampK*l.k,10,true);
+            if(l&&!l.off)pole(o,l.headX,l.headY,l.headZ,0,0xffc482,l.k,l.aim);
           }else if(o.kind==='sign'){
             add(o,o.x+(o.w||1)/2,2.18,o.y+(o.h||1)/2,0x65dcd1,.97*lampK,5.3);
           }
@@ -23,24 +29,31 @@ const SceneLights=(()=>{
         if(!a)continue;
         let power=a.power;
         if(o.kind==='fridge')power*=OldFixtures.anim(o)?.state()||0;
-        else if(o.kind==='tv')power*=.75+.21*Math.sin(t*4.15)+.11*Math.sin(t*13.7);
-        else power*=.66+.44*v.lamps;
-        add(o,a.x,base+a.y,a.z,a.col,power,rt?Math.min(4,a.reach):a.reach,false,a.beam);
+        else if(o.kind==='tv'){
+          if(!Televisions.on(o))continue;
+          power*=.75+.21*Math.sin(t*4.15)+.11*Math.sin(t*13.7);
+        }
+        else power*=v.interior;
+        add(o,a.x,base+a.y,a.z,a.col,power,a.reach,false,a.beam);
       }
     }
     if(!inside){
-      if(lampK>.01){
+      if(lampK>.01&&!v.underground){
+        for(const sign of OldFixtures.signs()){
+          const q=sign.center;
+          add(sign,q.x,q.y,q.z,0xff7897,.55*lampK,3.85);
+        }
         W3.nearWindows(p.x,p.z,b=>{
-          add(b,b.wx+.035*b.nx,b.wy,b.wz+.035*b.nz,b.r<.06?0xbadaff:0xffb269,.84*lampK,4.8);
+          add(b,b.wx+.045*b.nx,b.wy,b.wz+.045*b.nz,b.r<.06?0xbadaff:0xffbf84,.82*v.lamps,4.35,
+            false,1.17,{x:b.wx+1.9*b.nx,y:.32,z:b.wz+1.9*b.nz});
         });
+        CR3.nearLights(p.x,p.z,b=>pole(b,b.x,b.y,b.z,b.ground,b.c));
         CP3.nearLights(p.x,p.z,(b,it)=>{
-          if(it.broken)return;
-          const lamp=it.type==='streetlamp';
-          // Use the RGB of the visible bulb. A billboard must reach the pavement.
-          const tint=tintColor.fromArray(b.c).getHex(),height=b.y-p.y;
-          const sign=it.type==='billboard';
-          const power=lamp?Math.min(5.5,2.85+.85*Math.max(0,height-3.5)):sign?1.16:.76;
-          add(b,b.x,b.y,b.z,tint,power*lampK,lamp?12:sign?8.5:5.2,lamp);
+          if(it.broken||it._hidden)return;
+          if(it.type==='streetlamp')return pole(b,b.x,b.y,b.z,it.gy,b.c);
+          const sign=it.type==='billboard',down=it.type==='busStop'||it.type==='foodStall';
+          const power=sign?1.42:down?.95:b.signal!=null?.31:.56;
+          add(b,b.x,b.y,b.z,b.c,power*lampK,sign?8.5:down?5.4:3.8,false,sign?.92:down?1.18:0);
         });
       }
       for(const c of G.cars){
@@ -53,12 +66,13 @@ const SceneLights=(()=>{
           cars.push({id:c,x,z,y:c.deckY||0,a,mount});
       }
       CL3.impactCars(p.x,p.y,p.z,15,(c,g)=>{
-        if(!c.effect?.exploded&&!c.effect?.tow&&g.mount&&c.lightIndex>=0&&c.lightIndex<g.lightMesh.count)
-          cars.push({id:c,x:c.x,z:c.z,y:c.y,a:c.yaw,mount:g.mount,mesh:g.lightMesh});
+        const mesh=g.bands?.[c.lightLevel]?.lightMesh||g.lightMesh;
+        if(LIGHT3.roadLightsOn(c)&&g.mount&&c.lightIndex>=0&&c.lightIndex<mesh.count)
+          cars.push({id:c,x:c.x,z:c.z,y:c.y,a:c.yaw,mount:g.mount,mesh});
       });
     }
   }
-  const rail=(_,add)=>BAYRAIL.nearLights(add);
+  const rail=()=>{}; // 站台和列车灯随模型提交，清空上帧道路灯位。
   function update(dt,p){
     if(BAYRAIL.active())LIGHT3.update(dt,{x:p.x,y:BAYRAIL.height(),z:p.z},rail);
     else LIGHT3.update(dt,p,collect);

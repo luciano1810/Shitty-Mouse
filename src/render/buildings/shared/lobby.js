@@ -6,10 +6,16 @@ function lobbyView(group,plan,owned,release,lights,animate){
   return {
     group,plan,
     update(dt){if(!disposed)animate(dt);},
+    streetView(eye){
+      if(!group.userData.lining)return;
+      for(const {face,x,z,nx,nz} of group.userData.lining)
+        face.visible=(eye.x-x)*nx+(eye.z-z)*nz>=0;
+    },
     // 室内使用活动轿厢；街面和相邻楼层看到闭合的层门。
     setActive(active){
       group.visible=true;
       if(shell)shell.visible=!active;
+      for(const side of group.userData.lining||[])side.face.visible=true;
       if(group.userData.gallery)group.userData.gallery.group.visible=true;
       for(const light of lights)light.visible=true;
     },

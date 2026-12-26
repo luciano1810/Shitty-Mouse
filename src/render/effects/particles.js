@@ -176,8 +176,37 @@ function particleKit(frame){
       sys.geo.setDrawRange(0,0);
     }
   }
+  // 只交换已失效的槽位。调用方先在出生点绘制，再按各自的阻力和弹性推进。
+  function particlePool(cap,record){
+    return {
+      items:Array.from({length:cap},record),n:0,peak:0,cap,dropped:0,
+      take(){
+        if(this.n>=cap){this.dropped++;return null;}
+        const p=this.items[this.n++];
+        if(this.n>this.peak)this.peak=this.n;
+        return p;
+      },
+      age(i,dt){
+        const p=this.items[i];
+        p.life-=dt;
+        if(p.life>0)return p;
+        this.items[i]=this.items[--this.n];
+        this.items[this.n]=p;
+        return null;
+      }
+    };
+  }
+  function integrate(p,dt,verticalDrag=false){
+    p.vy-=p.grav*dt;
+    if(p.drag>0){
+      const k=1/(1+p.drag*dt);
+      p.vx*=k;p.vz*=k;
+      if(verticalDrag)p.vy*=k;
+    }
+    p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;
+  }
   function counts({n,peak,cap,dropped}){
     return {n,peak,cap,dropped};
   }
-  return {_dummy,_col,col3,canvas2,smokeTexture,makePoints,ensureWhiteColors,FONT_STACK,project,reset,counts};
+  return {_dummy,_col,col3,canvas2,smokeTexture,makePoints,ensureWhiteColors,FONT_STACK,project,reset,counts,particlePool,integrate};
 }

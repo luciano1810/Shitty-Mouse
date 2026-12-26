@@ -12,20 +12,28 @@ function feathered(g,m,color){
 
 function sceneSubmission(world){
   'use strict';
-  const gpu={frame:0,clean:180000,nowCamera:null,coldUploadMs:0};
+  // 同一个上传记录可以跨多个物体、楼层和场景存活。只有最后一个引用消失后
+  // 才归还原生资源。回收回调仅排队，帧提交完成后在渲染桥上批量释放。
+  const retired=[];
+  const records=new FinalizationRegistry(({kind,id})=>retired.push(kind,id));
+  const gpu={frame:0,nowCamera:null,coldUploadMs:0,
+    track(kind,entry){
+      records.register(entry,{kind,id:entry.id});
+      return entry;
+    }
+  };
   const surfaces=surfaceUpload(gpu,world),buffers=sceneBuffers(gpu);
   const {material}=surfaces;
   const {batch,cold,geometry,pose}=buffers;
   const warmPipelines=shaderPipelines(surfaces.texture);
   const prewarm=scenePrewarm(surfaces,buffers);
   const view=new THREE.Frustum(),viewSphere=new THREE.Sphere(),clip=new THREE.Matrix4();
-  const frustum=new Float32Array(31),castBox=new THREE.Box3();
+  const frustum=new Float32Array(31),castBox=new THREE.Box3(),sphereBox=new THREE.Box3();
   const fall=new THREE.Vector3(),origin=new THREE.Vector3(),skinJobs=[];
-  const shadowDistances=[23,32,42,60];
+  const illumination=sceneLightSubmission(world);
   const plane=new THREE.PlaneGeometry(1,1);
   const tempMatrix=new THREE.Matrix4(),spos=new THREE.Vector3(),sscale=new THREE.Vector3(),srot=new THREE.Quaternion();
-  let strips=null;
-  let count=0,lights=[],tri=0,nowCamera,coldVerts=0;
+  let count=0,tri=0,nowCamera,coldVerts=0,enclosed=false;
   let queue=new Float32Array(20*3000);
   const scratch=new THREE.Matrix4();
   function points(o,m,a,b){
@@ -48,17 +56,20 @@ function sceneSubmission(world){
     const useColor=vertexPaint(g,m);
     // Budget cold distant geometry/texture uploads per frame so entering a dense district
     // or whipping the camera never stalls 30-70ms in one frame; objects within 14m always upload immediately.
-    if(gpu.coldUploadMs>=2.4&&nowCamera&&!Tide.strictVerify&&!o.isSkinnedMesh&&!o.isPoints){
+    if(gpu.coldUploadMs>=2.4&&nowCamera&&!Tide.strictVerify&&!o.isSkinnedMesh&&!o.isPoints&&!instances._nearInstance){
       const coldGeo=cold(g,mode,slot,useColor);
       const tex=m.map;
       const coldTex=!!(tex&&tex.image&&(!tex._nativeTex||tex._nativeTex.version!==tex.version));
-      if(coldGeo||coldTex){
+      // 同一栋楼会分到不同的投影档。只延后装饰，不能留下悬空的上层或冠顶。
+      if((coldGeo||coldTex)&&!o.userData?.farLOD&&!o.userData?.buildingShell&&!o._impactSection){
         const camP=nowCamera.position;
         const c=o._ws?.center;
         const ox=c?c.x:world.elements[12],oz=c?c.z:world.elements[14];
         const r=o._ws?.radius||(o.isInstancedMesh?16:0);
         const dx=ox-camP.x,dz=oz-camP.z;
-        if((r<80&&dx*dx+dz*dz>(14+r)*(14+r))||(gpu.coldUploadMs>=4.0&&dx*dx+dz*dz>(22+r)*(22+r)))return;
+        const defer=o._wbox?o._wbox.distanceToPoint(camP)>14:
+          (r<80&&dx*dx+dz*dz>(14+r)*(14+r))||(gpu.coldUploadMs>=4.0&&dx*dx+dz*dz>(22+r)*(22+r));
+        if(defer&&(!o.isInstancedMesh||g.lods||o._tideTrs||!ModelProjection.nearby(o,nowCamera)))return;
       }
     }
     const mesh=geometry(g,mode,slot,from,len,useColor);
@@ -66,7 +77,7 @@ function sceneSubmission(world){
     const mat=material(m,useColor,o.renderOrder||0,!!colors,feathered(g,m,useColor),roadSurface(o,m));
     if(o.isSkinnedMesh&&o.skeleton)skinJobs.push(o,e);
     if(count+20>queue.length){const bigger=new Float32Array(queue.length*2);bigger.set(queue);queue=bigger;}
-    let castShadow=castOverride>=0?castOverride:(o.castShadow?1:0);
+    let castShadow=castOverride>=0?castOverride:(o._boxFlags!==undefined?o._boxFlags&1:o.castShadow?1:0);
     if(castShadow&&!instCount&&!o._shadowOnly&&nowCamera&&o._ws){
       const ws=o._ws,camP=nowCamera.position;
       const r=ws.radius,cx=ws.center.x,cy=ws.center.y,cz=ws.center.z;
@@ -78,7 +89,7 @@ function sceneSubmission(world){
     const we=world.elements;
     if(!Number.isFinite(we[0]+we[1]+we[2]+we[4]+we[5]+we[6]+we[8]+we[9]+we[10]+we[12]+we[13]+we[14]))return;
     queue[count++]=e.id;queue[count++]=mesh;queue[count++]=mat;
-    queue[count++]=castShadow|(instCount?2:0)|(o._shadowOnly?4:0);
+    queue[count++]=castShadow|(instCount?2:0)|(o._shadowOnly||o._boxFlags===5?4:0);
     queue.set(we,count);count+=16;
     if(!mode){
       const tCount=len/3*(instCount||1);
@@ -98,7 +109,36 @@ function sceneSubmission(world){
     if(!g?.attributes?.position)return false;
     if(o.isInstancedMesh)return o.count>0;
     if(o.frustumCulled===false||o.isPoints)return true;
-    if(o._wsStatic&&o._wsG===g&&o._wsV===(o._mwVer||0))return sphereVisible(o._ws,o.castShadow);
+    if(o._tideBox||o._kitBaked){
+      const mv=o._mwVer||0;
+      if(!o._wbox||o._wbG!==g||o._wbV!==mv){
+        if(!g.boundingBox)g.computeBoundingBox();
+        o._wbox??=new THREE.Box3();
+        o._wbox.copy(g.boundingBox).applyMatrix4(o.matrixWorld);
+        o._wbG=g;o._wbV=mv;
+      }
+      const eye=nowCamera.position,r=frustum[30];
+      let cast=o.castShadow;
+      if(o._paintStroke){
+        const depth=nowCamera.isOrthographicCamera?1:Math.max(1,o._wbox.distanceToPoint(eye));
+        const width=innerHeight*.5*nowCamera.projectionMatrix.elements[5]*o._paintStroke/depth;
+        if(width<(o._paintVisible?.39:.47)){
+          o._paintVisible=false;
+          return false;
+        }
+        o._paintVisible=true;
+      }
+      if(o._fineHardware){
+        // 紧固件的可见性取最近端投影。远处不再为细小螺栓发起级联阴影绘制。
+        const depth=nowCamera.isOrthographicCamera?1:Math.max(1,o._wbox.distanceToPoint(eye));
+        const pixels=innerHeight*.5*nowCamera.projectionMatrix.elements[5]*.115/depth;
+        if(pixels<.98)return false;
+        cast=cast&&pixels*o._fineHardware>.115*4;
+      }
+      o._boxFlags=boxFlags(o._wbox,cast,eye,r,r*r,1/Math.max(.1,frustum[28]));
+      return o._shadowOnly?!!(o._boxFlags&1):!!o._boxFlags;
+    }
+    if(o._wsStatic&&!o.isSkinnedMesh&&o._wsG===g&&o._wsV===(o._mwVer||0))return sphereVisible(o._ws,o.castShadow);
     if(!g.boundingSphere)g.computeBoundingSphere();
     const bs=g.boundingSphere;
     if(!bs)return true;
@@ -108,6 +148,20 @@ function sceneSubmission(world){
       ws=o._ws||(o._ws=new THREE.Sphere());
       ws.copy(bs).applyMatrix4(o.matrixWorld);
       o._wsG=g;o._wsV=mv;o._wsR=bs.radius;
+    }
+    if(o.isSkinnedMesh&&g.lods){
+      // 保守使用整个动画范围。即便人被楼板挡住，仍单独判断影子是否可见。
+      ws.getBoundingBox(o._wbox??=new THREE.Box3());
+      const r=frustum[30];
+      let cast=o.castShadow;
+      if(cast&&o._tidePoseSrc?.cabinSeated&&!nowCamera.isOrthographicCamera){
+        // 远排的人体保留受光和接触暗部。镜头靠近或放大后再投射关节阴影。
+        const f=innerHeight*.5*nowCamera.projectionMatrix.elements[5];
+        const reach=Math.max(3.8,f*.078/(o._rowShadow===false?11:10));
+        cast=o._rowShadow=ws.center.distanceToSquared(nowCamera.position)<=reach*reach;
+      }else o._rowShadow=undefined;
+      o._boxFlags=boxFlags(o._wbox,cast,nowCamera.position,r,r*r,1/Math.max(.1,frustum[28]));
+      return !!o._boxFlags;
     }
     if(!o.matrixAutoUpdate)o._wsStatic=true;
     return sphereVisible(ws,o.castShadow);
@@ -133,6 +187,12 @@ function sceneSubmission(world){
   }
   function sphereVisible(ws,cast){
     const center=ws.center,r=ws.radius;
+    // 分块、整组和实例原本走球体快速路径。只在封闭空间内将它们也交给
+    // 开口测试，和普通网格一样保留能从窗口投进来的阴影。
+    if(enclosed){
+      const d=frustum[30];
+      return !!boxFlags(ws.getBoundingBox(sphereBox),cast,nowCamera.position,d,d*d,1/Math.max(.1,frustum[28]));
+    }
     if(frustumSphere(center.x,center.y,center.z,-r))return true;
     if(!cast)return false;
     // Include a caster outside the view only when its projected shadow
@@ -161,19 +221,33 @@ function sceneSubmission(world){
     castBox.copy(wb).translate(fall).union(wb);
     return castBox.distanceToPoint(camPos)<=shR?1:0;
   }
+  // 2 可见，1 可投影，4 只投影。遮挡测试不改变材质、碰撞或源网格。
+  function boxFlags(box,cast,cam,range,range2,invSunY){
+    const seen=frustumBox(box)&&!VISIBILITY3.covered(box,nowCamera);
+    if(!cast)return seen?2:0;
+    const state=cellBoxCast(box,cam,cam.x,cam.y,cam.z,range,range2,invSunY);
+    if(seen)return state?3:2;
+    if(!state)return 0;
+    if(state===2){
+      const travel=Math.min(75,Math.max(0,(box.max.y+.5)*invSunY));
+      fall.set(frustum[27]*-travel,frustum[28]*-travel,frustum[29]*-travel);
+      castBox.copy(box).translate(fall).union(box);
+    }
+    return frustumBox(castBox)&&!VISIBILITY3.covered(castBox,nowCamera)?5:0;
+  }
   function cells(o){
     const split=o._tideSplit,g=o.geometry;
     // Range notifications identify exactly which cell changed. Untracked
     // writes (for example an entire street light fade) invalidate all cells.
-    const pv=g.attributes.position.version,cv=g.attributes.color.version;
-    const dirty=(split.p===pv?0:1)|(split.c===cv?0:2);
-    split.p=pv;split.c=cv;
+    const pv=g.attributes.position.version,cv=g.attributes.color.version,uv=g.attributes.uv.version;
+    const dirty=(split.p===pv?0:1)|(split.c===cv?0:2)|(split.u===uv?0:4);
+    split.p=pv;split.c=cv;split.u=uv;
     const m=o.matrixWorld.elements;
     const flat=m[0]===1&&m[5]===1&&m[10]===1&&!m[1]&&!m[2]&&!m[4]&&!m[6]&&!m[8]&&!m[9];
     if(flat)origin.set(m[12],m[13],m[14]);
     const mwVer=o._mwVer||0;
     const isRoad=roadSurface(o,o.material);
-    const camPos=nowCamera.position,camX=camPos.x,camY=camPos.y,camZ=camPos.z;
+    const camPos=nowCamera.position;
     const shR=frustum[30],shR2=shR*shR,invSunY=1/Math.max(.10,frustum[28]);
     const castOn=o.castShadow;
     const noBudget=!!Tide.strictVerify;
@@ -194,17 +268,7 @@ function sceneSubmission(world){
           if(flat)gb.translate(origin);else gb.applyMatrix4(o.matrixWorld);
           grp._wver=mwVer;
         }
-        if(!frustumBox(gb)){
-          if(!castOn)continue;
-          const gcState=cellBoxCast(gb,camPos,camX,camY,camZ,shR,shR2,invSunY);
-          if(!gcState)continue;
-          if(gcState===2){
-            const travel=Math.min(75,Math.max(0,(gb.max.y+.5)*invSunY));
-            fall.set(frustum[27]*-travel,frustum[28]*-travel,frustum[29]*-travel);
-            castBox.copy(gb).translate(fall).union(gb);
-          }
-          if(!frustumBox(castBox))continue;
-        }
+        if(!boxFlags(gb,castOn,camPos,shR,shR2,invSunY))continue;
         list=grp.cells;
       }else{
         list=split.cells;
@@ -218,28 +282,13 @@ function sceneSubmission(world){
           wb.copy(c.bounds);
           if(flat)wb.translate(origin);else wb.applyMatrix4(o.matrixWorld);
           c._wver=mwVer;
-          c._wcx=(wb.min.x+wb.max.x)*.5;
-          c._wcz=(wb.min.z+wb.max.z)*.5;
         }
-        const inView=frustumBox(wb);
-        let casts=false;
-        if(castOn){
-          const cs=cellBoxCast(wb,camPos,camX,camY,camZ,shR,shR2,invSunY);
-          if(inView){
-            casts=cs!==0;
-          }else if(cs){
-            if(cs===2){
-              const travel=Math.min(75,Math.max(0,(wb.max.y+.5)*invSunY));
-              fall.set(frustum[27]*-travel,frustum[28]*-travel,frustum[29]*-travel);
-              castBox.copy(wb).translate(fall).union(wb);
-            }
-            casts=frustumBox(castBox);
-          }
-        }
-        if(!inView&&!casts)continue;
+        const flags=boxFlags(wb,castOn,camPos,shR,shR2,invSunY);
+        if(!flags)continue;
+        c._boxFlags=flags;
+        const casts=!!(flags&1);
         if(!c.g&&!noBudget){
-          const dx=c._wcx-camX,dz=c._wcz-camZ,d2=dx*dx+dz*dz;
-          if((d2>196&&(coldVerts>=8000||gpu.coldUploadMs>=1.6))||(d2>64&&gpu.coldUploadMs>=2.6))continue;
+          if((coldVerts>=8000||gpu.coldUploadMs>=1.6)&&wb.distanceToPoint(camPos)>14)continue;
           coldVerts+=c.n;
         }
         c.last=gpu.frame;c.renderOrder=o.renderOrder;c.castShadow=casts;
@@ -278,7 +327,7 @@ function sceneSubmission(world){
       if(force)o.matrixWorldNeedsUpdate=true;
       return;
     }
-    if(o._cullSphere&&!o._cb3Building?.collapsing&&!force&&!o.matrixWorldNeedsUpdate){
+    if(o._cullSphere&&!o._moving&&!o._cb3Building?.collapsing&&!force&&!o.matrixWorldNeedsUpdate){
       const cs=frameMat?viewSphere.copy(o._cullSphere).applyMatrix4(frameMat):o._cullSphere;
       if(!sphereVisible(cs,o._cullCast!==false))return;
     }
@@ -303,60 +352,9 @@ function sceneSubmission(world){
       }
     }
     if(!frameMat&&o.userData?.localT1)frameMat=o.matrixWorld;
-    if(o.lightBars)collectBars(o);
+    if(o.lightBars)illumination.collectBars(o);
     if(o.isLight){
-      if((o.isPointLight||o.isSpotLight)&&o.intensity>.001){
-        const p=o.matrixWorld.elements,c=o.color;
-        let power=o.intensity;
-        const fixture=o.floorFixture;
-        if(fixture){
-          if(fixture.owner?.broken||fixture.gate&&!world.gateAvailable(fixture.gate))return;
-          const sky=DAY3.view,eye=nowCamera.position;
-          const daylight=sky.day*(1-.65*sky.cloud);
-          const d2=(p[12]-eye.x)**2+(p[14]-eye.z)**2;
-          power*=fixture.outdoor?sky.lamps:1-(Tide.rtLighting?.34:.44)*daylight;
-          if(fixture.stripLength){
-            const {rows,centers}=TIDE_T1.hallLights;
-            if(!Tide.rtLighting){
-              // A single finite line per row. Small breaks between diffusers
-              // are below the penumbra width at floor height.
-              if(!strips){
-                const half=fixture.stripLength*.5;
-                strips=[p[12]-fixture.x+centers[0]-half,p[13],p[14]-fixture.z,power,
-                  ...rows,centers.at(-1)-centers[0]+2*half,fixture.height,TIDE_T1.hall];
-              }
-              return;
-            }
-            // Ray tracing uses three quadrature samples along the diffuser.
-            // Fade the outer pair into the centre beyond the near field.
-            power*=1-THREE.MathUtils.smoothstep(d2,22**2,31**2);
-            if(power<=.001)return;
-            const side=(1-THREE.MathUtils.smoothstep(d2,10**2,18**2))/3;
-            for(const sign of [-1,0,1]){
-              const weight=sign?side:1-2*side;
-              if(weight<=0)continue;
-              const x=p[12]+sign*fixture.stripLength/3;
-              lightSources.push(o);
-              lights.push([x,p[13],p[14],c.r,c.g,c.b,power*weight,o.distance,x,p[13]-1,p[14],fixture.downBeam]);
-            }
-            return;
-          }
-          power*=1-THREE.MathUtils.smoothstep(d2,(o.distance+14)**2,(o.distance+22)**2);
-        }else if(o.userData.nightFixture){
-          const eye=nowCamera.position;
-          const d2=(p[12]-eye.x)**2+(p[13]-eye.y)**2+(p[14]-eye.z)**2;
-          power*=(o.userData.nightOnly?DAY3.view.lamps:.52+.48*DAY3.view.lamps)*
-            (1-THREE.MathUtils.smoothstep(d2,24**2,36**2));
-        }
-        if(power<=.001)return;
-        let target=o.isSpotLight?o.target.position:null;
-        if(o.userData.downBeam){
-          target={x:p[12],y:p[13]-1,z:p[14]};
-        }
-        lightSources.push(o);
-        lights.push([p[12],p[13],p[14],c.r,c.g,c.b,power,o.distance||10,
-          target?.x??0,target?.y??0,target?.z??0,o.angle||o.userData.downBeam||0]);
-      }
+      illumination.collect(o);
     }else if(o.isSprite){
       const m=o.material;
       if(m&&m.visible&&m.opacity>.002){
@@ -372,93 +370,26 @@ function sceneSubmission(world){
         }
       }
     }else if(o._tideSplit&&o._tideSplit.source===o.geometry&&!Array.isArray(o.material)&&
-             !o.geometry.drawRange.start&&o.geometry.drawRange.count>=o.geometry.index.count){
+             !o.geometry.drawRange.start&&o.geometry.drawRange.count>=(o.geometry.index?.count??o.geometry.attributes.position.count)){
       cells(o);
     }else if((o.isMesh||o.isLine||o.isPoints)&&visible(o)){
-      if(o.geometry.lods&&!o._tideWheels)ModelProjection.draw(o,nowCamera,drawMesh);
+      if(o.geometry.lods&&!o._tideWheels)ModelProjection.draw(o,nowCamera,drawMesh,sphereVisible);
+      else if(enclosed&&o.isInstancedMesh&&o.count>1&&!o._tideWheels&&!o._tideTrs&&!o.geometry.lods)
+        ModelProjection.visibleInstances(o,drawMesh,sphereVisible);
       else drawMesh(o,o.geometry);
     }
     const children=o.children;
     for(let i=0;i<children.length;i++){
       const child=children[i];
+      if(!child.visible&&!force)continue;
       visit(child,force||(update&&child.matrixWorldAutoUpdate),force,frameMat);
     }
   }
-  // Rank by the nearest point of each segment so long runs do not disappear
-  // when the camera is far from the midpoint. Keep adjacent floors separate.
-  const bars=[];
-  function collectBars(group){
-    const eye=nowCamera.position,m=group.matrixWorld.elements;
-    for(const b of group.lightBars){
-      if(b.disabled||b.station?._ruined||b.part?.broken)continue;
-      if(b.frontage&&(b.frontage.ruined||b.frontage.collapsing||b.frontage.indoor||DAY3.view.lamps<.01))continue;
-      if(b.legacyFloor!=null&&(b.legacyFloor!==G.floor||G.inBuilding||DAY3.view.indoor<.5))continue;
-      const y=m[13]+b.y*m[5]+b.x*m[1]+b.z*m[9],h=y-eye.y;
-      if(h<-.5||h>b.drop+.95)continue;
-      const x=m[12]+b.x*m[0]+b.z*m[8]+b.y*m[4],z=m[14]+b.x*m[2]+b.z*m[10]+b.y*m[6];
-      const dx=b.dx*m[0]+b.dz*m[8],dz=b.dx*m[2]+b.dz*m[10];
-      const len2=dx*dx+dz*dz;
-      if(len2<.0001)continue;
-      const t=Math.max(-.5,Math.min(.5,((eye.x-x)*dx+(eye.z-z)*dz)/len2));
-      const d2=(eye.x-x-t*dx)**2+(eye.z-z-t*dz)**2+h*h;
-      if(d2>=22*22)continue;
-      const len=Math.sqrt(len2);
-      bars.push({b,x,y,z,dx,dz,len,score:d2/(1+Math.min(len,6)*.14)});
-    }
-  }
-  function submitBars(){
-    const sky=DAY3.view,eye=nowCamera.position,result=[];
-    const gain=1-.44*sky.day*(1-.65*sky.cloud);
-    bars.sort((a,b)=>a.score-b.score);
-    const cap=16,cut=Math.min(22**2,bars[cap]?.score??Infinity);
-    for(const {b,x,y,z,dx,dz,len,score} of bars.slice(0,cap)){
-      const power=(b.frontage?sky.lamps:gain)*b.power*(1-THREE.MathUtils.smoothstep(score,.58*cut,cut));
-      if(power<.001)continue;
-      if(!Tide.rtLighting){
-        result.push([x,y,z,power,dx/len,dz/len,len*.5,b.drop]);
-        continue;
-      }
-      // Equal-length samples conserve flux per metre. Cull distant sections
-      // individually on the long mall and platform runs.
-      const count=Math.ceil(len/2);
-      for(let i=0;i<count;i++){
-        const t=(i+.5)/count-.5,sx=x+t*dx,sz=z+t*dz;
-        const fade=1-THREE.MathUtils.smoothstep((sx-eye.x)**2+(sz-eye.z)**2,12**2,20**2);
-        if(!fade)continue;
-        lightSources.push(b);
-        lights.push([sx,y,sz,1,.83,.62,power*len/count*.56*fade,Math.max(7,b.drop*1.65),sx,y-1,sz,1.24]);
-      }
-    }
-    return result;
-  }
-  // Limit only scene lights. Godot manages the independent transient FX pools.
-  const lightSources=[],localLimits=[8,12,16,24];
-  let retained=new Set();
-  function limitLights(focus){
-    const budget=localLimits[Graphics.level];
-    if(Tide.rtLighting||lights.length<=budget){
-      retained.clear();
-      return;
-    }
-    const ranked=lights.map((row,i)=>{
-      const source=lightSources[i];
-      const d2=(row[0]-focus.x)**2+(row[1]-focus.y)**2+(row[2]-focus.z)**2;
-      // Score by distance relative to reach. Keep a margin at the cutoff so
-      // camera motion doesn't swap equally useful lights every other frame.
-      const reach=Math.min(row[7],15);
-      const score=(retained.has(source)?1.24:1)*Math.min(row[6],1.5)/(1+d2/(reach*reach))**2;
-      return {row,source,score};
-    });
-    ranked.sort((a,b)=>b.score-a.score);
-    ranked.length=budget;
-    retained=new Set(ranked.map(r=>r.source));
-    lights=ranked.map(r=>r.row);
-  }
   function draw(scene,cam,sun,hemi,ambient){
-    strips=null;bars.length=0;lightSources.length=0;
     const ts0=Tide.benchMode?performance.now():0;
     if(Tide.inspectionCamera&&scene===R3.scene)cam=Tide.inspectionCamera;
-    gpu.frame++;gpu.nowCamera=nowCamera=cam;count=tri=coldVerts=gpu.coldUploadMs=0;lights=[];skinJobs.length=0;
+    illumination.begin(cam);
+    gpu.frame++;gpu.nowCamera=nowCamera=cam;count=tri=coldVerts=gpu.coldUploadMs=0;skinJobs.length=0;
     if(Tide.strictVerify)Tide.frameFinishes={};
     else Tide.frameFinishes=null;
     Tide.triSample=(Tide.benchMode&&(gpu.frame%45===15))?{}:null;
@@ -468,19 +399,20 @@ function sceneSubmission(world){
       SpawnView.remember(view,G.t);
       scene.onBeforeRender(R3.renderer,scene,cam);
     }
+    enclosed=scene===R3.scene&&VISIBILITY3.enclosed(cam);
     const s=DAY3.view,v=cam.matrixWorld.elements;
     for(let i=0;i<6;i++){
       view.planes[i].normal.toArray(frustum,i*4);
       frustum[i*4+3]=view.planes[i].constant;
     }
     frustum[24]=v[12];frustum[25]=v[13];frustum[26]=v[14];
-    s.key.toArray(frustum,27);frustum[30]=shadowDistances[Graphics.shadowRange]+2;
+    s.key.toArray(frustum,27);frustum[30]=Graphics.shadowDistance+4;
     if(scene===R3.scene)world.prepareWater(cam);
     const tv0=Tide.benchMode?performance.now():0;
     visit(scene,true,false,null);
-    const barData=submitBars();
     const sewer=scene===R3.scene && world.sewer.active();
-    if(scene===R3.scene)limitLights(sewer||Tide.inspectionCamera?cam.position:sun?.target.position||cam.position);
+    const focus=sewer||Tide.inspectionCamera?cam.position:sun?.target.position||cam.position;
+    const lighting=illumination.finish(focus,scene===R3.scene);
     // A joint may belong to a later sibling. Sample only after the final
     // visible transforms are known, including the first frame after a cut.
     const tp0=Tide.benchMode?performance.now():0;
@@ -491,6 +423,10 @@ function sceneSubmission(world){
       Tide.prof.add('s.pose',ts1-tp0);
     }
     __bridge(5,queue,count,frustum);
+    if(retired.length){
+      __bridge(15,new Uint32Array(retired));
+      retired.length=0;
+    }
     if(Tide.benchMode){
       const ts2=performance.now();
       Tide.submitTimings=[ts1-ts0,ts2-ts1,gpu.coldUploadMs];
@@ -501,11 +437,15 @@ function sceneSubmission(world){
       horizon:DAY3.horizon.toArray(),top:DAY3.zenith.toArray(),dir:s.key.toArray(),solar:s.sun.toArray(),
       ambient:ambient?.color?.toArray()||[1,.87,.73],fog:scene.fog?.color.toArray()||[.6,.8,.92],density:scene.fog?.density||0,
       day:s.day,lamps:s.lamps,room:s.indoor,cloud:s.cloud,wet:s.wet,flash:s.flash,night:s.night,dusk:s.dusk,
-      shake:G.shake,lights,underground:s.underground,heat:Tide.heat,run:rat.sprinting?1:0};
+      rain:s.rain,pools:s.runoff,weatherTime:G.t,
+      ambientEnergy:.16+.22*((hemi?.intensity??1)+(ambient?.intensity??.38)),
+      skyMix:s.underground?0:(.10+.15*s.day)*(1-.8*s.indoor),
+      exposure:ambient?.userData.exposure??1.05,shadowDistance:Graphics.shadowDistance,
+      shake:G.shake,...lighting,underground:s.underground,heat:Tide.heat,run:rat.sprinting?1:0};
     if(sewer){
       // 排水口附近逐步过渡到轨道照明。
       const blend=world.sewer.lightBlend();
-      for(const [key,value] of Object.entries({light:0,day:0,room:1,flash:0,wet:0,density:.094})){
+      for(const [key,value] of Object.entries({light:0,day:0,room:1,flash:0,wet:0,rain:0,pools:0,density:.094})){
         env[key]+=(value-env[key])*blend;
       }
       for(const [key,value] of Object.entries({ambient:[.26,.42,.49],hemi:[.28,.45,.51],fog:[.045,.105,.12]})){
@@ -525,8 +465,6 @@ function sceneSubmission(world){
         env.shock=[sw.x,sw.y,sw.z,rad,flash,sc,str];
       }else if(age>=sw.dur)Tide.shockWave=null;
     }
-    if(strips)env.strips=strips;
-    if(barData.length)env.bars=barData;
     Tide.lighting=env;
     Tide.view=env;
     Tide.heat=null;

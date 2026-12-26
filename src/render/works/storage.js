@@ -13,31 +13,47 @@ function worksStorage(materials,fixtures){
       s.box(uu, v, 0.22, 1.65, h - 0.15, 0.14, C.steel, { family: 'metal' });
       bar3(s, uu, v - 0.75, h - 0.6, uu, v + 0.75, h - 0.15, 0.08, C.steelL);
     }
-    var aopt = axisOpt(s, 'u'); aopt.seg = 7; aopt.family = 'metal';
+    const trim={family:'metal',trim:true};
+    for(const side of [-1,1]){
+      for(const y of [.147,.601]){
+        const x=u+side*(len*.5-.224);
+        s.box(x,v,.151,1.56,y,.072,C.steel,trim);
+        for(const z of [-.72,.72])bar3(s,x,v+z,y+.032,u+side*len*.5,v+z,y+.032,.069,C.steelL);
+      }
+    }
+    var aopt = axisOpt(s, 'u'); aopt.seg = 9; aopt.family = 'metal';
     for (var p = 0; p < 5; p++) {
-      var pv = v - 0.5 + (p % 5) * 0.25;
-      var py = 0.35 + (p > 2 ? 0.36 : 0);
-      s.cylC(u, pv, 0.13, py, len - 0.25, p % 3 === 0 ? C.steelXL : '#4d5f6d', aopt);
+      const pv=v+(p<3?p-1:p-3.5)*.316,py=p<3?.349:.803;
+      const d=len-.194-(p%3)*.048;
+      s.cylC(u,pv,.13,py,d,p%3===0?C.steelXL:'#4d5f6d',aopt);
+      for(const sign of [-1,1])s.cylC(u+sign*(d*.5+.003),pv,.097,py,.008,C.black,aopt);
     }
     s.pool(u, v, 1.6, '#ffd08a', 'warm');
   }
   function reachStacker(s, u, v, boomLen, color) {
     var col = color || C.orange;
     var y = 0.45, wid = 1.55, len = 4.2;
-    s.box(u, v, len, wid, y, 1.0, col);
-    s.box(u - len * 0.18, v, 1.7, wid * 0.9, y + 1.0, 1.15, shadeC(col, 0.88));
-    s.box(u - len * 0.18, v, 1.1, wid * 0.86, y + 1.55, 0.55, C.glass, { family: 'glass' });
+    s.box(u,v,len,wid,y,1,col).workPaint=shadeC(col,1);
+    const cab=u-len*.18,trim={family:'metal',trim:true};
+    s.box(cab,v,1.7,wid*.9,y+1,.39,shadeC(col,.88));
+    s.box(cab,v,1.576,wid*.837,y+1.39,.672,C.glass,{family:'glass'});
+    for(const end of [-1,1])for(const side of [-1,1])
+      s.box(cab+end*.79,v+side*.639,.077,.079,y+1.39,.68,col,trim);
+    s.box(cab,v,1.73,wid*.93,y+2.056,.105,col,trim);
     s.box(u - len * 0.42, v, 0.5, wid * 0.9, y + 0.2, 0.55, shadeC(col, 0.7));
     /* 大轮 */
-    var wopt = axisOpt(s, 'v'); wopt.seg = 10;
+    var wopt = axisOpt(s, 'v'); wopt.seg = 14;
     for (var a = -1; a <= 1; a += 2) for (var b = -1; b <= 1; b += 2) {
-      s.cylC(u + a * len * 0.3, v + b * (wid / 2 - 0.02), 0.44, 0.46, 0.24, '#14181d', wopt);
+      s.cylC(u+a*len*.3,v+b*(wid/2-.02),.44,.46,.24,'#14181d',wopt);
+      s.cylC(u+a*len*.3,v+b*(wid/2+.102),.253,.46,.036,C.steelXL,wopt);
+      s.cylC(u+a*len*.3,v+b*(wid/2+.12),.142,.46,.072,C.dark,wopt);
     }
     /* 伸缩臂 */
     var pivotU = u + len * 0.34, pivotY = y + 1.1;
     var boomAng = Math.atan2(0.72, 1) * 0.82;
     var tipU = pivotU + Math.cos(boomAng) * boomLen;
     var tipY = pivotY + Math.sin(boomAng) * boomLen;
+    s.cylC(pivotU,v,.23,pivotY,.677,C.steelL,wopt);
     bar3(s, pivotU, v, pivotY, tipU, v, tipY, 0.34, col);
     bar3(s, pivotU + 0.5, v, pivotY + 0.1, tipU, v, tipY, 0.17, shadeC(col, 1.08));
     bar3(s, u + len * 0.08, v, y + 0.5, pivotU + 0.4, v, pivotY + 0.15, 0.16, C.steel);
@@ -45,6 +61,10 @@ function worksStorage(materials,fixtures){
     s.box(tipU + 0.5, v, 1.4, wid * 1.05, tipY - 0.3, 0.22, C.steel, { family: 'metal' });
     s.box(tipU + 0.5, v, 0.1, 0.1, tipY - 1.35, 1.1, C.dark, { family: 'metal' });
     s.box(tipU + 0.5, v, 1.3, wid * 1.0, tipY - 1.55, 0.2, shadeC(col, 0.85));
+    for(const k of [-1,1]){
+      bar3(s,tipU+.5,v+k*.52,tipY-.275,tipU+.5,v+k*.52,tipY-1.368,.037,C.dark);
+      s.box(tipU+.5,v+k*.589,1.414,.148,tipY-1.617,.082,C.steel,trim);
+    }
     /* 警示灯 */
     s.box(u - len * 0.18, v, 0.16, 0.16, y + 2.15, 0.16, C.amber, { family: 'glow', flatColor: true });
     s.pool(u, v, 2.6, '#ffb45c', 'warm');
@@ -52,6 +72,7 @@ function worksStorage(materials,fixtures){
   }
   function gantry(s, u, v0, v1, h, color) {
     var col = color || C.yellow;
+    const trim={family:'metal',trim:true};
     var span = Math.abs(v1 - v0);
     var cv = (v0 + v1) / 2;
     for (var e = -1; e <= 1; e += 2) {
@@ -63,6 +84,9 @@ function worksStorage(materials,fixtures){
         var wopt = axisOpt(s, 'v'); wopt.seg = 8;
         s.cylC(u + a * 1.25, vv, 0.22, 0.24, 0.34, C.dark, wopt);
       }
+      // 两端立柱与纵梁之间原有整米空隙，支撑架上下都落在立柱上。
+      s.box(u,vv,2.88,.398,h-.229,.285,col,trim);
+      for(const sign of [-1,1])bar3(s,u+sign*1.25,vv,h-1.44,u+sign*.324,vv,h-.122,.142,shadeC(col,.72));
       /* 门架横撑 */
       s.box(u, vv, 2.5, 0.16, h * 0.45, 0.16, col, { family: 'metal' });
       bar3(s, u - 1.25, vv, 0.3, u + 1.25, vv, h * 0.45, 0.09, col);
@@ -72,15 +96,20 @@ function worksStorage(materials,fixtures){
     }
     /* 主梁 */
     s.box(u, cv, 0.7, span + 1.2, h, 0.5, col, { family: 'metal' });
-    s.box(u, cv, 0.5, span, h - 0.4, 0.2, shadeC(col, 0.82), { family: 'metal' });
+    s.box(u,cv,.5,span,h-.334,.334,shadeC(col,.82),{family:'metal'});
+    s.box(u,cv,.768,span+.4,h-.358,.067,C.steel,trim);
     /* 小车 + 吊具 */
     var tu = u + 0.2, tv = cv - span * 0.18;
     s.box(tu, tv, 1.1, 0.9, h - 0.52, 0.34, C.steel, { family: 'metal' });
-    s.box(tu, tv, 0.05, 0.05, h - 1.55, 1.15, C.dark, { family: 'metal' });
-    s.box(tu, tv, 1.25, 0.95, h - 1.75, 0.2, col);
-    s.box(tu, tv, 0.45, 0.3, h - 1.3, 0.3, C.dark, { family: 'metal' });
+    for(const a of [-1,1])for(const b of [-1,1]){
+      bar3(s,tu+a*.413,tv+b*.285,h-.507,tu+a*.514,tv+b*.318,h-1.362,.032,C.dark);
+      s.box(tu+a*.52,tv+b*.326,.166,.137,h-1.568,.18,C.steel,trim);
+    }
+    s.box(tu,tv,1.25,.95,h-1.49,.15,col);
+    s.box(tu,tv,.44,.346,h-1.34,.16,C.steel,trim);
     /* 投光灯 */
     for (var l = -1; l <= 1; l += 2) {
+      bar3(s,u+l*.261,cv+l*span*.35,h-.158,u+l*.45,cv+l*span*.35,h-.84,.055,C.steelL);
       s.box(u + l * 0.45, cv + l * span * 0.35, 0.36, 0.22, h - 1.0, 0.18, C.coolW, { family: 'glow', flatColor: true });
       s.pool(u + l * 0.45, cv + l * span * 0.35, 4.0, '#a9d9ff', 'cool');
     }
@@ -100,8 +129,9 @@ function worksStorage(materials,fixtures){
     }
     var narrow = S < 3.5;
     var oneRow = S < 7.8;
-    var rows = oneRow ? [S * 0.5] : [2.2, S - 2.2];
-    var aisleV = narrow ? S * 0.5 : (oneRow ? 0.88 : S * 0.5);
+    const useCrane=isYard&&L>=7&&S>=6.2&&!s.under&&s.free(L*.52,S*.5,3.041,S-.48,.044);
+    var rows=oneRow?[!useCrane&&S>=4.4?S-1.72:S*.5]:[2.2,S-2.2];
+    var aisleV = narrow ? S * 0.5 : (oneRow ? 1.214 : S * 0.5);
     /* 通道地坪 + 车道线 */
     s.flat(L * 0.5, aisleV, L - 1.1, Math.min(2.6, Math.max(0.9, S * 0.22)), 0.053, '#5d5f59');
     s.flat(L * 0.5, Math.max(0.25, aisleV - 0.72), L - 1.3, 0.09, 0.076, C.white);
@@ -111,7 +141,7 @@ function worksStorage(materials,fixtures){
     var canContainer = !narrow && L >= 7.2 && S >= 3.6;
     if (canContainer) {
       var cw = Math.min(CONTAINER_SIZE.L, L - 1.9), cd = CONTAINER_SIZE.W;
-      var withGantry = isYard && L >= 12;
+      var withGantry = useCrane && L >= 12;
       var stackCount;
       if (withGantry) stackCount = L >= 18 ? 2 : 1;
       else stackCount = L >= 13 && !isYard ? 2 : 1;
@@ -124,7 +154,8 @@ function worksStorage(materials,fixtures){
           var su = 0.95 + cw / 2 + k * (cw + 1.25);
           if (su + cw / 2 > maxEnd) continue;
           var layers = Math.max(1, layersBase - (ri === 1 ? 1 : 0) - (k === stackCount - 1 && r() > 0.6 ? 1 : 0));
-          layers = Math.min(3, layers);
+          layers = Math.min(3,layers,Math.floor((s.maxTop-.08)/CONTAINER_SIZE.H));
+          if(layers<1)continue;
           if (!clearOf(su, sv, cw, cd)) continue;
           var col = CONT_COLS[(k + ri * 2 + Math.floor(r() * 3)) % CONT_COLS.length];
           /* 混凝土箱位 */
@@ -141,17 +172,19 @@ function worksStorage(materials,fixtures){
       }
     }
     /* 龙门吊（大堆场）/ 正面吊（小堆场或露天仓储） */
-    if (isYard && L >= 7 && S >= 6.2) {
-      var gh = maxLayers >= 3 ? 9.15 : 6.9;
-      gantry(s, L * 0.52, 0.72, S - 0.72, gh, r() > 0.5 ? C.yellow : C.orange);
-    } else if (isYard && S >= 4.4 && L >= 7.5) {
-      var bLen2 = Math.min(4.2, L * 0.3);
-      reachStacker(s, L * 0.4, aisleV, bLen2, C.orange);
-      reserve(L * 0.4, aisleV, 6.2, 2.0);
-    } else if (!isYard && L >= 8.5 && S >= 4.4 && r() > 0.25) {
-      var bLen = Math.min(4.8, L * 0.32);
-      reachStacker(s, L * 0.4, aisleV, bLen, C.orange);
-      reserve(L * 0.4, aisleV, 7.0, 2.1);
+    if(useCrane){
+      const gh=Math.max(6.9,maxLayers*CONTAINER_SIZE.H+1.89);
+      gantry(s,L*.52,.72,S-.72,gh,r()>.5?C.yellow:C.orange);
+      for(const side of [.72,S-.72])reserve(L*.52,side,3.02,.45);
+    }else if(S>=4.4&&L>=(isYard?7.5:8.5)&&(isYard||r()>.25)){
+      // 完整吊臂与吊架的占地也要避让箱位。原判断只给车轮留位。
+      const boom=Math.min(isYard?4.2:4.8,L*(isYard?.3:.32),(s.maxTop-1.71)/.49);
+      const width=4.811+.873*boom;
+      if(boom>1.9)for(const center of [L*.5,L-.45-width*.5]){
+        if(!clearOf(center,aisleV,width,1.924))continue;
+        reachStacker(s,center-width*.5+2.14,aisleV,boom,C.orange);
+        reserve(center,aisleV,width,1.924);break;
+      }
     }
     /* 货盘 / 桶 / 钢管架 */
     var freeSpots = [];
@@ -165,7 +198,8 @@ function worksStorage(materials,fixtures){
     for (var fs = 0; fs < freeSpots.length && placed < target; fs++) {
       var uu = freeSpots[fs][0], vv = freeSpots[fs][1];
       var kind = (fs + Math.floor(r() * 3)) % 3;
-      if (!clearOf(uu, vv, 1.6, 1.3)) continue;
+      const rack=kind===2&&L>=8&&S>=4.5;
+      if(!clearOf(uu,vv,rack?Math.min(3,L*.24)+.22:kind===1?1.8:1.6,rack?1.69:1.32))continue;
       if (kind === 0) { pallet(s, uu, vv, r() > 0.5 ? 'u' : 'v', r, { stack: 1 + (r() > 0.45 ? 1 : 0) }); reserve(uu, vv, 1.5, 1.3); }
       else if (kind === 1) {
         for (var bb = 0; bb < 3; bb++) barrel(s, uu + (bb - 1) * 0.55, vv, [C.blue, C.red, C.olive][bb], false);
@@ -182,6 +216,7 @@ function worksStorage(materials,fixtures){
       for (var q = 0; q < pn; q++) {
         var qu = 0.8 + (q + 0.5) * (L - 1.6) / pn;
         var qv = S * 0.5;
+        if(!clearOf(qu,qv,Math.min(2.6,L/pn-.6),1.6))continue;
         if (q % 2 === 0) pipeRack(s, qu, qv, Math.max(1.2, Math.min(2.6, L / pn - 0.6)));
         else pallet(s, qu, qv, 'u', r, { stack: 2 });
       }
@@ -190,22 +225,34 @@ function worksStorage(materials,fixtures){
     for (var ex = 0; ex < 2; ex++) {
       var eu = L * 0.6 + ex * 1.5, ev = Math.max(0.8, Math.min(S - 0.8, aisleV + 1.5));
       if (clearOf(eu, ev, 1.2, 1.1)) {
-        s.box(eu, ev, 1.0, 0.9, 0.05, 0.85, C.woodL);
-        s.box(eu, ev, 1.02, 0.92, 0.9, 0.08, C.wood);
+        const box=s.box(eu,ev,1,.9,.05,.85,C.woodL);
+        CITYPARTS.frame(box,()=>{
+          s.box(eu,ev,1.02,.92,.9,.08,C.wood);
+          for(const j of [-1,1])s.box(eu+j*.32,ev,.041,.931,.053,.939,C.dark,{family:'metal',trim:true});
+        });
+        reserve(eu,ev,1.02,.94);
       }
     }
     /* 轮胎 */
     for (var ty = 0; ty < 2; ty++) {
       var tu = L * 0.82 + ty * 0.7, tv = Math.max(0.8, Math.min(S - 0.8, aisleV + 1.3));
       if (clearOf(tu, tv, 0.8, 0.8)) {
-        s.cyl(tu, tv, 0.38, 0.03, 0.22, '#1a1d21', { seg: 10 });
-        s.cyl(tu, tv, 0.2, 0.24, 0.06, C.steelL, { seg: 8, family: 'metal' });
+        CITYPARTS.group('fixture',()=>{
+          s.cyl(tu,tv,.38,.03,.22,'#1a1d21',{seg:14});
+          s.cyl(tu,tv,.221,.24,.051,C.steelL,{seg:12,family:'metal'});
+          s.cyl(tu,tv,.149,.29,.007,C.dark,{seg:10,family:'metal',trim:true});
+        },'works');
+        reserve(tu,tv,.78,.78);
       }
     }
     /* 堆场边缘挡块 */
     if (isYard && S >= 4) {
       for (var cb = 0; cb < Math.max(1, Math.floor(L / 6)); cb++) {
-        s.box(0.6 + cb * 6.0, 0.32, 1.4, 0.32, 0.03, 0.55, C.concreteL);
+        const pos=.78+cb*6;
+        if(clearOf(pos,.32,1.4,.32)){
+          s.box(pos,.32,1.4,.32,.03,.55,C.concreteL);
+          reserve(pos,.32,1.4,.32);
+        }
       }
     }
     /* 灯 + 标牌 */
@@ -213,8 +260,11 @@ function worksStorage(materials,fixtures){
     for (var ln = 0; ln < lampN; ln++) {
       var lu = 1.2 + (ln + 0.5) * (L - 2.4) / lampN;
       var lv = Math.max(0.7, Math.min(S - 0.7, aisleV - 1.35));
-      if (ln % 2 === 0) lamp(s, lu, lv, isYard ? 7.2 : 6.4, { cool: isYard, pool: 4.0 });
-      else if (!oneRow) lamp(s, lu, Math.min(S - 0.7, aisleV + 1.4), 7.2, { cool: isYard, pool: 4.0 });
+      if(ln%2&&oneRow)continue;
+      for(const z of [ln%2?Math.min(S-.7,aisleV+1.4):lv,aisleV,S-.44,.44])if(clearOf(lu,z,.55,.55)){
+        lamp(s,lu,z,Math.min(s.maxTop-.5,isYard?7.2:6.4),{cool:isYard,pool:4});
+        reserve(lu,z,.55,.55);break;
+      }
     }
     signPost(s, 0.62, Math.max(0.8, Math.min(S - 0.6, aisleV)), 3.1, isYard ? SIGN.container : SIGN.storage, '-u', Math.min(1.9, S - 0.5));
     if (isYard) s.flat(L / 2, 0.28, L * 0.55, 0.12, 0.077, C.yellow);
@@ -270,7 +320,7 @@ function worksStorage(materials,fixtures){
       }
     }
     /* 转向架 + 轮 */
-    var wopt = axisOpt(s, 'v'); wopt.seg = 10;
+    var wopt = axisOpt(s, 'v'); wopt.seg = 14;
     for (var b = -1; b <= 1; b += 2) {
       var bu = u + b * len * 0.3;
       s.box(bu, v, 1.3, w * 0.62, 0.24, 0.32, '#1c1f22', { family: 'metal' });
@@ -427,7 +477,7 @@ function worksStorage(materials,fixtures){
         s.p.boxC(s.wx(fu2, mv), fy2, s.wz(fu2, mv), 0.2, 0.3, 2.2, C.steelL, { family: 'metal' });
       }
       /* 轮 */
-      var wopt = axisOpt(s, 'v'); wopt.seg = 10;
+      var wopt = axisOpt(s, 'v'); wopt.seg = 14;
       for (var a = -1; a <= 1; a += 2) for (var b = -1; b <= 1; b += 2) {
         s.cylC(mu + a * 1.15, mv + b * 1.05, 0.48, 0.5, 0.24, '#171b1f', wopt);
       }

@@ -1,13 +1,37 @@
 // 将街面撞击定位到实际外墙，角柱与墙段共用同一格号。两处曲面立面由场馆提供实测位置。
 function wallLayout({corner,closest,hasPane}){
   const bearingCache=new WeakMap();
+  // 沿实际临街边界取可拆墙板。跨路屋盖的包围盒不能替代落地墙。
+  const edges=new WeakMap();
+  function stadiumEdge(b,x,z,lv){
+    if(!edges.has(b)){
+      const cells=new Set(b.groundCells.map(([u,v])=>u+v*2048)),list=[];
+      for(const [u,v] of b.groundCells)for(const [nx,nz] of [[1,0],[0,1],[-1,0],[0,-1]]){
+        if(cells.has(u+nx+(v+nz)*2048))continue;
+        list.push({id:b.id,x:u,z:v,nx,nz,cx:u+.5+nx*.5,cz:v+.5+nz*.5});
+      }
+      edges.set(b,list);
+    }
+    let best,d=Infinity;
+    for(const q of edges.get(b)){
+      const dist=(q.cx-x)**2+(q.cz-z)**2;
+      if(dist<d){best=q;d=dist;}
+    }
+    return {...best,lv,base:b.floors[lv]?.y||0};
+  }
   // 外围承重墙标记（默认 1F 四角外围；每处承重角覆盖相邻两条外墙端格，从任一街侧炸毁均计为该承重角损毁）。
   function bearingInfo(b){
     let info=bearingCache.get(b);
     if(info)return info;
     info=wallSupports();
     const {bind}=info;
-    if(b.newBay){
+    if(b.stadium){
+      for(const [id,x,z] of [['nw',583,428],['ne',626,422],['sw',583,453],['se',631,459]]){
+        for(const dx of [-1,0,1]){
+          const q=stadiumEdge(b,x+dx,z,0);bind(id,q.x,q.z);
+        }
+      }
+    }else if(b.newBay){
       for(const [label,x] of [['w',b.x0+7],['e',b.x1-7]])for(const [end,z] of [['n',b.y0],['s',b.y1]])
         for(const offset of [-1,0,1])bind(label+end,x+offset,z);
     }else if(b.marina){
@@ -27,6 +51,7 @@ function wallLayout({corner,closest,hasPane}){
     return info;
   }
   function edge(b,x,z,lv){
+    if(b.stadium)return stadiumEdge(b,Math.floor(x)+.5,Math.floor(z)+.5,lv);
     if(b.marina)return closest(lv,x,z);
     x=clamp(Math.floor(x),b.x0,b.x1);z=clamp(Math.floor(z),b.y0,b.y1);
     const d=Math.min(x-b.x0,b.x1-x,z-b.y0,b.y1-z);
@@ -37,10 +62,12 @@ function wallLayout({corner,closest,hasPane}){
     else {z=b.y1;nz=1;}
     if(nx)z=clamp(z,b.y0+1,b.y1-1);
     else x=clamp(x,b.x0+1,b.x1-1);
-    return {x,z,nx,nz,cx:x+.5+nx*.5,cz:z+.5+nz*.5,id:b.id,lv,base:lv*(b.floorHeight||3.2)};
+    const base=b.wanxinli?b.floors[lv].y:lv*(b.floorHeight||3.2);
+    return {x,z,nx,nz,cx:x+.5+nx*.5,cz:z+.5+nz*.5,id:b.id,lv,base};
   }
   // 在转角附近可能同时碰到两面墙。比较到实际墙段的距离，不把冲击点先吸到整格。
   function nearestPanel(b,x,z,lv){
+    if(b.stadium)return stadiumEdge(b,x,z,lv);
     const left=x<=b.x0+b.w/2,top=z<=b.y0+b.d/2;
     const px=clamp(x,b.x0+1,b.x1),pz=clamp(z,b.y0+1,b.y1);
     const dx=x-(left?b.x0:b.x1+1),dz=z-(top?b.y0:b.y1+1);

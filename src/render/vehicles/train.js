@@ -23,7 +23,7 @@ function trainCarModel({cube,luminous,color,carFinish}){
     const part=RIG.addPart;
     for(const b of boxes){
       let g;
-      if(b.c==='#867661'||b.c==='#9a846a')g=FORM3.cushion(b.l,b.h,b.w);
+      if(b.slot?.startsWith('seat:')&&['#867661','#9a846a','#ca4767','#e15a77'].includes(b.c))g=FORM3.cushion(b.l,b.h,b.w);
       else if(b.l===.045 && b.h>1.9)g=RIG.cylG(.022,.022,b.h,10);
       else if(b.l>6 && b.h===.042)g=RIG.cylG(.021,.021,b.l,10);
       else if(b.c==='#e8be70')g=RIG.torusG(.072,.013,6,15);
@@ -47,13 +47,10 @@ function trainCarModel({cube,luminous,color,carFinish}){
           part(paint,RIG.cylG(.059,.059,.041,12),tire,x,axleY,z+d*.111,Math.PI/2);
         }
         part(paint,RIG.boxG(2.424,.028,.163),chrome,s*2.142,1.39,m*.994);
-        // 橡胶风挡与内饰压条在转弯时随车厢折叠，贯通道保持原来的净宽。
+        // 车端只留固定压边。跨接相邻车厢的折棚在摆正两车姿态后再铺设。
         if(!(s>0?head:tail)){
-          for(let i=0;i<4;i++){
-            const a=s*(3.392+i*.067);
-            part(paint,RIG.boxG(.035,1.988,.405),'#30393d',a,1.586,m*.78);
-            part(paint,RIG.boxG(.035,.043,.633),'#30393d',a,2.491,m*.309);
-          }
+          part(paint,RIG.boxG(.041,2.01,.399),'#30393d',s*3.405,1.586,m*.78);
+          part(paint,RIG.boxG(.041,.038,.578),'#30393d',s*3.405,2.503,m*.29);
         }
         for(const x0 of [1.104,2.102,2.158,3.19]){
           part(paint,RIG.boxG(.029,.814,.112),'#283337',s*x0,1.799,m*1.01);
@@ -174,6 +171,8 @@ function trainCarModel({cube,luminous,color,carFinish}){
           const priority=side===k&&j===k,center=x+.708*j;
           piece(center,1.04,side*seatV,.702,.094,.393,priority?'#ca4767':'#867661');
           piece(center,1.244,side*.916,.702,.336,.072,priority?'#e15a77':'#9a846a');
+          for(const s of [-1,1])piece(center+s*.274,1.246,side*.879,.014,.268,.005,
+            priority?'#ca4767':'#867661');
           if(priority){
             for(const sign of [-1,1])piece(center+sign*.063,1.306,side*.875,.09,.051,.016,'#fff1dd');
             for(let m=0;m<4;m++)piece(center,1.26-.041*m,side*.875,.252-.063*m,.043,.016,'#fff1dd');
@@ -192,9 +191,9 @@ function trainCarModel({cube,luminous,color,carFinish}){
       piece(0,2.38,side*.816,1.19,.056,.025,'#ffdd9f',true);
       const nose=side===1?head:tail;
       if(!nose){
-        for(const k of [-1,1])piece(side*3.51,1.59,.77*k,.43,2.01,.37,rubber);
-        piece(side*3.51,.51,0,.47,.15,1.58,rubber);
-        piece(side*3.51,2.57,0,.47,.16,1.58,rubber);
+        for(const k of [-1,1])piece(side*3.401,1.59,.77*k,.106,2.01,.37,rubber);
+        piece(side*3.401,.51,0,.099,.15,1.947,rubber);
+        piece(side*3.401,2.57,0,.099,.16,1.947,rubber);
       }
       for(const k of [-1,1]){
         const leaf=(y,w,h,c,off=0,d=.049,z=1.113)=>doors.push({side,k,y,w,h,c,z:side*z,d,off});
@@ -247,6 +246,7 @@ function trainCarModel({cube,luminous,color,carFinish}){
         panes.setMatrixAt(fixed++,matrix.setPosition(side*(3.478-.002*.131),1.85,0));
       }
     }
+    group.userData.windows=panes;
     let was=-2;
     group.userData.open=value=>{
       if(value===was)return;
@@ -274,7 +274,111 @@ function trainCarModel({cube,luminous,color,carFinish}){
 
 // 运营和乘客引用数值车厢。车门、材质与三维模型只由此处同步。
 const TrainModels=(()=>{
-  const models=new WeakMap();
+  const models=new WeakMap(),gangways=new WeakMap();
+  let sleeves,shards;
+  const folds=10;
+  // 按内外两圈的实际纵剖面缝合。外圈波峰伸缩，内圈保持贯通道净宽和地板高度。
+  const loop=[[-.974,.465],[.974,.465],[.974,2.628],[-.974,2.628],
+    [-.586,.588],[.586,.588],[.586,2.488],[-.586,2.488]];
+  function flexible(){
+    const g=new THREE.BufferGeometry(),ix=[],rgb=[];
+    const a=new THREE.BufferAttribute(new Float32Array((folds+1)*24),3);
+    a.setUsage(THREE.DynamicDrawUsage);
+    for(let i=0;i<=folds;i++){
+      for(let j=0;j<8;j++){
+        const k=j>=4&&j<6?.29:(i%2?.111:.034);
+        rgb.push(k*.84,k*.922,k);
+        if(!i)continue;
+        const m=i*8+j,n=i*8+(j-j%4)+(j+1)%4;
+        ix.push(m-8,m,n,n,n-8,m-8);
+      }
+    }
+    g.setAttribute('position',a);
+    g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));g.setIndex(ix);
+    if(!sleeves){
+      sleeves=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.91,metalness:.05,side:THREE.DoubleSide});
+      SURFACE3.apply(sleeves,'rubber',true);
+    }
+    const mesh=new THREE.Mesh(g,sleeves);
+    mesh.frustumCulled=false;mesh.name='rail:bellows';
+    return mesh;
+  }
+  const localPoint={};
+  function join(a,b){
+    const rear=models.get(b);
+    if(!b.visible)return;
+    let m=gangways.get(b);
+    if(!m){
+      m=flexible();
+      rear.add(m);gangways.set(b,m);
+    }
+    const dx=a.position.x-b.position.x,dz=a.position.z-b.position.z;
+    const yaw=b.rotation.y,s=Math.sin(yaw),c=Math.cos(yaw);
+    const q=m.userData;
+    const side=dx*s+dz*c,along=dx*c-dz*s,dy=a.position.y-b.position.y;
+    const bend=a.rotation.y-yaw,grade=a.rotation.z-b.rotation.z;
+    m.visible=!a.derailed&&!b.derailed;
+    if(!m.visible||q.ready&&Math.abs(side-q.side)+Math.abs(along-q.along)+Math.abs(dy-q.dy)+
+      Math.abs(bend-q.bend)+Math.abs(grade-q.grade)+Math.abs(b.rotation.z-q.pitch)<.0004)return;
+    Object.assign(q,{ready:true,side,along,dy,bend,grade,pitch:b.rotation.z});
+    const pos=m.geometry.attributes.position;
+    for(let j=0;j<8;j++){
+      const [z,y]=loop[j],pt=RailTrain.world(a,-3.413,y,z);
+      const end=RailTrain.local(b,pt.x,pt.y,pt.z,localPoint);
+      for(let i=0;i<=folds;i++){
+        const u=i/folds,k=i%2&&j<4?.047:0;
+        pos.setXYZ(i*8+j,3.413+(end.x-3.413)*u,y+(end.y-y)*u+(y>1?k:-k),z+(end.z-z)*u+Math.sign(z)*k);
+      }
+    }
+    pos.needsUpdate=true;
+    m.geometry.computeVertexNormals();
+  }
+  function shattered(side,k){
+    const vertices=[],idx=[],rgb=[];
+    const point=(x,y,d)=>{
+      const tone=.71+Math.cos(x*12+y*19)*.18;
+      vertices.push(k*2.142+x,y,side*(1.005+d));
+      rgb.push(.42*tone,.839*tone,.89*tone);
+    };
+    for(let j=0;j<13;j++){
+      const a=-1.144+2.288*j/13,b=a+2.288/13;
+      for(const t of [-1,1]){
+        const n=vertices.length/3,y=1.785+t*.409;
+        const l=.025+.181*(.5+.5*Math.sin(k*1.11+j*7.89+t*2.204));
+        point(a,y,0);point(b,y,0);point(a+.053+.04*t,y-t*l,.034*Math.sin(j*7.66));
+        idx.push(n,n+1,n+2);
+      }
+    }
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+    g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
+    g.setIndex(idx);g.computeVertexNormals();
+    if(!shards){
+      shards=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.22,metalness:.16});
+      SURFACE3.apply(shards,'glass',true);
+    }
+    const m=new THREE.Mesh(g,shards);m.name='rail:shards';
+    return m;
+  }
+  function impact(car,opening){
+    const model=models.get(car),data=model.userData;
+    data.open(opening);
+    if(data.shards)return;
+    const side=opening<0?-1:1,k=car.name.endsWith(':1')?-1:1;
+    // 门玻璃、另一侧及未受损车厢沿用原有共享几何。只卸下冲击侧的一块侧窗。
+    const window=(side<0?0:2+Number(car.name.endsWith(':2')))+Number(k>0);
+    const panes=data.windows,base=new THREE.Matrix4();
+    panes.getMatrixAt(window,base);
+    const splinters=shattered(side,k);
+    model.add(splinters);
+    panes.setMatrixAt(window,new THREE.Matrix4().makeScale(0,0,0));
+    panes.instanceMatrix.needsUpdate=true;
+    data.shards=()=>{
+      splinters.removeFromParent();splinters.geometry.dispose();
+      panes.setMatrixAt(window,base);panes.instanceMatrix.needsUpdate=true;
+      data.shards=null;
+    };
+  }
   function bind(model,name){
     model.name=name;
     const car=RailTrain.car(name,model.fittings);
@@ -298,9 +402,12 @@ const TrainModels=(()=>{
   function leaveTrack(car,undo){
     const model=draw(car);
     car.derailed=model.userData.derailed=true;
+    const link=gangways.get(car);
+    if(link)link.visible=false;
     model.userData.open(0);
     model._lastDoor=0;
     undo.push(()=>{
+      model.userData.shards?.();
       car.derailed=model.userData.derailed=false;
       car.door=0;car.visible=false;
       model.userData.open(0);model._lastDoor=0;
@@ -308,5 +415,5 @@ const TrainModels=(()=>{
     });
     return model;
   }
-  return {bind,doors,draw,leaveTrack};
+  return {bind,doors,draw,join,leaveTrack,impact};
 })();

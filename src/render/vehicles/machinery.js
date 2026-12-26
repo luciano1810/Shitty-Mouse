@@ -38,7 +38,7 @@ function yardVehicles(kit){
       put(FORM3.bevel(w+.1,.14,d+.18,.05),color,0,h,0);
       box(0,h-.1,d*.53,w,.14,.105,ink);
       for(const k of [-1,1]){
-        for(const m of [-1,1])box(k*w*.476,h/2,m*d*.47,.074,h,.089,color);
+        for(const m of [-1,1])put(FORM3.section('mullion'),color,k*w*.476,h/2,m*d*.47,.074,h,.089);
         box(k*w*.477,h*.55,-d*.125,.064,h*.85,.055,ink);
         box(k*w*.506,.285,-d*.18,.035,.05,.23,silver);
         box(k*(w*.5+.102),h*.64,d*.43,.2,.055,.055,ink);
@@ -201,13 +201,22 @@ function yardVehicles(kit){
   }
 
   function scoop(width,depth,height){
-    box(0,.075,depth*.45,width,.136,depth,ink,.11);
+    put(FORM3.bevel(width,.136,depth,.022),ink,0,.075,depth*.45,1,1,1,.11);
+    box(0,.078,depth*.915,width-.055,.061,.162,0x817966,.107);
+    for(const side of [-1,1]){
+      box(side*width*.276,height*.482,.185,.064,height*.84,.077,steel,-.19);
+      box(side*width*.274,height*.513,-.084,.087,height*.539,.242,steel,-.19);
+    }
     box(0,height*.48,.077,width,height,.177,ink,-.19);
     for(const s of [-1,1]){
       box(s*(width/2-.041),height*.356,depth*.36,.09,height*.72,depth*.82,0x444749,.34);
       box(s*(width/2-.041),height*.63,depth*.174,.104,height*.39,depth*.37,0x444749,.34);
     }
-    for(let j=-2;j<=2;j++)box(j*width*.2,.034,depth,.128,.083,.27,silver,.054);
+    for(let j=-2;j<=2;j++){
+      const x=j*width*.2;
+      put(FORM3.bevel(.128,.083,.27,.02),silver,x,.034,depth,1,1,1,.054);
+      cyl(x,.11,depth*.89,.021,.019,ink,0,0,6);
+    }
   }
   function earthFleet(){
     vehicle('excavator','履带挖掘机',117.64,402.3,0,2.81,3.56,2.7,o=>{
@@ -274,7 +283,15 @@ function yardVehicles(kit){
     vehicle('wheelLoader','轮式装载机',120.67,414.75,PI,2.45,4.27,2.68,o=>{
       axle(-1.34,.756,1);axle(1.244,.756,1);
       box(0,.92,0,1.578,.585,4.11,ink);
-      box(0,1.424,-1.585,2.16,.877,1.64,yellow);
+      put(FORM3.bevel(2.16,.877,1.64,.114),yellow,0,1.424,-1.585);
+      for(const s of [-1,1]){
+        box(s*1.079,1.575,-1.633,.018,.368,.895,ink);
+        for(let j=-3;j<=3;j++)box(s*1.099,1.572,-1.633+.112*j,.039,.301,.038,steel,-.172);
+        box(s*.905,1.593,-2.392,.19,.163,.068,red);
+        box(s*.905,1.439,-2.392,.19,.079,.068,amber);
+        for(const y of [.585,.884,1.182])box(s*1.063,y,0,.322,.052,.569,steel);
+        for(const z of [-.259,.259])box(s*1.038,1.04,z,.047,1.002,.043,ink);
+      }
       box(0,1.426,-2.412,1.49,.58,.09,ink);
       for(let i=0;i<4;i++)box(0,1.21+i*.14,-2.478,1.24,.04,.025,steel);
       cab(0,1.41,-.065,1.626,1.47,1.574,yellow);

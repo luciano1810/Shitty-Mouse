@@ -2,6 +2,11 @@
 CITY3D.bindSurfaces({streets:CR3,works:CW3,parks:CG3});
 
 // 坐标相同的地面、桥面和地下车道彼此独立。地面查询不推断玩家的所在层。
+let stationPaving;
+function stationGround(x,z){
+  stationPaving??=StationEntry.apronSampler(CITY3D);
+  return stationPaving(x,z);
+}
 function streetGround(px,py,tunnel=false){
   const x=px/TILE,z=py/TILE;
   if(CITY3D.worksite.contains(x,z,2.1)){
@@ -9,8 +14,10 @@ function streetGround(px,py,tunnel=false){
     if(y!=null)return y;
   }
   const road=newBayRoads.ground(x,z,tunnel);
-  if(road!=null)return road;
+  const apron=tunnel?null:stationGround(x,z);
+  if(road!=null)return apron==null?road:Math.max(road,apron);
   const y=CITY3D.walkHeightAt(x,z);
+  if(apron!=null)return Math.max(apron,y??0);
   const tread=TIDE_ISLES.ground(x,z);
   if(tread!=null)return Math.max(y??tread,tread);
   if(y!=null)return y;
@@ -18,6 +25,7 @@ function streetGround(px,py,tunnel=false){
 }
 function playerGround(){
   if(G.inBuilding)return 0;
+  if(rat.ride?.cabin)return rat.ride.y;
   if(TIDE_FERRY.riding())return TIDE_FERRY.height();
   if(rat.deck)return rat.deck.y;
   if(BAYRAIL.active())return BAYRAIL.height();

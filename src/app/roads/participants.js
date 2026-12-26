@@ -59,8 +59,12 @@ function streetParticipants(){
   };
 }
 
-function carOverPoint(c, x, y, padR, actor){
-  const yaw=carYaw(c);
-  return actor ? CONTACT3.carActor(c,actor,c.x,c.y,c.w,c.h,yaw,Math.min(padR||0,10)) :
-    CONTACT3.carHit(x-c.x,y-c.y,c.w,c.h,yaw,padR||0);
+function carOverPoint(c,x,y,padR=0){
+  return CONTACT3.carHit(x-c.x,y-c.y,c.w,c.h,carYaw(c),padR);
+}
+
+// 直街车辆与救援车都先扫过相对轨迹，只有平面相交才需要查询角色所处的承载层。
+function carHitsActor(c,actor,pad,tolerance){
+  return CONTACT3.carActor(c,actor,c.x,c.y,c.w,c.h,carYaw(c),Math.min(pad,10))&&
+    NpcSafety.sameLevel(actor,{scope:'street',base:c.deckY??0},tolerance);
 }

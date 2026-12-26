@@ -8,7 +8,7 @@ function pedestrianStep(n,dt,tick,inView){
     return null;
   }
   if(walking && d2>(20*TILE)**2){
-    const interval=!inView(n.x/TILE,n.y/TILE,0)||d2>(60*TILE)**2 ? 6 : d2>(32*TILE)**2 ? 3 : 1;
+    const interval=d2>(60*TILE)**2||!inView(n.x/TILE,n.y/TILE,0) ? 6 : d2>(32*TILE)**2 ? 3 : 1;
     if(interval>1){
       n._bgDt=(n._bgDt||0)+dt;
       if((((n.seed|0)&255)+tick)%interval)return null;
@@ -33,6 +33,11 @@ const RoomShifts=(()=>{
   const shifts=new WeakMap();
   // 二层小楼的上层直接用楼梯平台，首层走街门。特殊建筑沿用设计的交通核。
   const arrival=plan=>plan.elevator?.approach||plan.spawn;
+  function during(hours,m=CityTime.minute()){
+    // 每日变化的排班与固定班次共用门口、离场和房间休眠恢复。
+    if(typeof hours==='function')hours=hours(m,CityTime.days);
+    return m>=hours[0]&&m<hours[1];
+  }
   function onDuty(n){
     return n.state==='walk'&&!n.dead&&!n.launched&&!n.onFire&&!n.burning;
   }
@@ -46,20 +51,21 @@ const RoomShifts=(()=>{
     const shift=current();
     if(shift)shift.sync(shift,dt,enter);
   }
-  function release(n){
-    const shift=current();
+  function release(n,state){
+    const shift=shifts.get(state.npcs);
     if(shift)NpcRoster.remove(shift.members,n);
+    if(state.links)state.links=state.links.filter(link=>link.actor!==n);
   }
   // 人物和排班跨缓存淘汰保留。休眠时卸下本层模型引用，再进门时只重绑实例。
   function park(){
     const links=[];
-    function detach(target,key){
-      const slot=target?.[key]?.roomSlot;
-      if(slot==null)return;
-      links.push({target,key,slot});
-      target[key]=null;
-    }
     function sleep(n){
+      function detach(target,key){
+        const slot=target?.[key]?.roomSlot;
+        if(slot==null)return;
+        links.push({actor:n,target,key,slot});
+        target[key]=null;
+      }
       const p=n.post;
       detach(n,'terminalDesk');
       if(p){
@@ -77,12 +83,31 @@ const RoomShifts=(()=>{
     for(const n of people)sleep(n);
     return links;
   }
-  function resume(links,plan){
+  function resume(links,plan,onLeave){
     for(const {target,key,slot} of links)target[key]=plan.slots[slot];
-    if(plan.airport)for(const n of G.npcs){
-      const seat=n.vehicleSeat?.seat;
-      if(n.tripT1&&seat&&!seat.broken)seat.occupied=true;
+    const seen=new Set();
+    const shift=current();
+    const people=shift?[...shift.members,...G.npcs]:G.npcs;
+    for(const n of people){
+      if(!n||seen.has(n))continue;
+      seen.add(n);
+      const seat=n.vehicleSeat?.seat||n.post?.seat;
+      const seatObj=seat?.obj||seat;
+      if(seatObj&&(seatObj.broken||seatObj._hidden)){
+        if(n.tripT1&&onLeave)onLeave(n);
+        else{
+          if(seat)seat.occupied=false;
+          if(n.post?.seat)n.post.seat=null;
+          n.seatMix=0;
+        }
+      }else if(seat&&!seat.broken&&!seat._hidden){
+        seat.occupied=true;
+      }
+      if(n.tripT1&&((n.tripT1.desk&&(n.tripT1.desk.broken||n.tripT1.desk._hidden))||
+         (n.tripT1.reader&&(n.tripT1.reader.broken||n.tripT1.reader._hidden)))){
+        if(n.tripT1.index<2&&onLeave)onLeave(n);
+      }
     }
   }
-  return {register,current,update,release,arrival,onDuty,park,resume};
+  return {register,current,update,release,arrival,onDuty,during,park,resume};
 })();

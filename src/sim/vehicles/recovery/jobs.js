@@ -186,11 +186,11 @@ function recoveryJobs(world,events){
       if(v.crashed)events.tickCrash(v,dt);
       if(v.exploded||v.extinguished){
         if(v.exploded)explodedResponse++;
-        events.retire(v);
+        const wreck=events.retire(v);
+        const cargo=j.cars.find(c=>c.tow);
+        if(cargo)cargo.underWreck=wreck;
         leaveTruck(j);
       }
-      const cargo=j.cars.find(c=>c.tow);
-      if(cargo&&RecoveryLoad.release(j,cargo,dt))detach(j,cargo);
       if(!j.truck){
         j.swept=true;
         j.end=Math.max(j.fixAt+1,G.t+1);
@@ -263,7 +263,12 @@ function recoveryJobs(world,events){
             walkAway(j);jobs.splice(i,1);continue;
           }
         }
-        const cargo=j.cars.find(c=>c.tow);
+        let cargo=j.cars.find(c=>c.tow);
+        // 救援车可能先于载荷退场。卸载按载荷的触地时间结束，不能随派车时钟暂停。
+        if(dt>0&&cargo&&(!j.truck||j.truck.sliding||j.truck.crashed)&&RecoveryLoad.release(j,cargo,dt)){
+          detach(j,cargo);
+          cargo=null;
+        }
         if(j.worker)events.drawWorker(j.worker,crews++,dt);
         if(j.road&&(j.truck||cargo||d<40&&G.t>j.at+1))events.draw(j,trucks++);
         if(j.truck||cargo)events.solid(j.truck,cargo);

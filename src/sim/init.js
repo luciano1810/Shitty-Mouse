@@ -9,7 +9,7 @@ function resetSimulation(burrow,weather){
   G.poops.length = 0; G.foods.length = 0; G.cats.length = 0;
   G.cars.length = 0;
   G.parts.length = 0; G.texts.length = 0; G.rings.length = 0;
-  G.noise = 0; G.lamp = 0; G.lampOn = false; G.lampGlow = 0;
+  G.surfaceNoise.length = 0; G.lamp = 0; G.lampOn = false; G.lampGlow = 0;
   G.mess = 0; G.messGrow = 0;
 
   burrow.reset();
@@ -64,6 +64,7 @@ function placeHouseholds(){
       x1: HOUSE.dx + HOUSE.iw, y1: HOUSE.dy + HOUSE.ih
     });
     home.name = '房东';
+    home.homeLandlord=true;
     home.houseLabel = '你自己的窝';
     G.owners.push(home);
   }

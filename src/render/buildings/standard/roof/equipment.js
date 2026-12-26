@@ -45,7 +45,25 @@ function facadeEquipment(geometry){
       boxC(R.metal, x, y + 0.11 + h * 0.5, z, w, h, d, roofCol, 1, 0);
       boxC(R.metal, x, y + 0.12 + h + 0.04, z, w * 0.82, 0.09, d * 0.82, 0x2c3136, 1, 0);
       const fanR = Math.min(w, d) * 0.27;
-      cylY(R.metal, x, y + 0.17 + h, z, fanR, fanR, 0.055, 0x1e2327, 1, 8);
+      cylY(R.metal, x, y + 0.17 + h, z, fanR, fanR, 0.039, 0x1e2327, 1, 8);
+      // Blades sit below the upper rim of the original fan envelope.
+      for(let j=0;j<5;j++){
+        const a=j*Math.PI*.4;
+        boxC(R.metal,x+Math.cos(a)*fanR*.5,y+.215+h,z-Math.sin(a)*fanR*.5,
+          fanR*.77,.008,fanR*.31,0x93a3a3,.95,a+.42);
+      }
+      cylY(R.metal,x,y+.212+h,z,fanR*.22,fanR*.2,.013,0xa99567,1,10);
+      // 顶罩横栅与后侧维护面属于同一机身。检修通道朝向各异，避免背面整面空白。
+      for(let j=-3;j<=3;j++){
+        const t=j*.248,run=2*fanR*Math.sqrt(1-t*t);
+        boxC(R.metal,x+t*fanR,y+.23+h,z,.013,.011,run,0x677379,1,0);
+      }
+      for(const s of [-1,1]){
+        const face=z+s*(d*.5+.006);
+        boxC(R.metal,x,y+.14+h*.5,face,w*.887,h*.767,.017,0x3b484a,1);
+        for(let j=0;j<7;j++)boxC(R.metal,x,y+.14+h*(.193+j*.101),face+s*.019,
+          w*.831,h*.059,.034,0x899493,1);
+      }
       /* 侧面百叶 */
       facadeQuad(R.metal, x + w * 0.5 + 0.012, y + 0.14 + h * 0.52, z,
         1, 0, d * 0.6, h * 0.46, null, 0x343a3e, 1);
@@ -69,6 +87,7 @@ function facadeEquipment(geometry){
     cylY(R.metal, cx, y, cz, 0.18, 0.055, h, 0x69727a, 1, seg);
     for (let i = 1; i <= 3; i++){
       const yy = y + h * (0.36 + i * 0.16);
+      cylY(R.metal,cx,yy-.061,cz,.162,.153,.122,0xab8851,.94,10);
       const arm = 1.7 * (1 - i * 0.18);
       boxC(R.metal, cx, yy, cz, arm * 2, 0.055, 0.055, 0x4e565c, 1, 0);
       boxC(R.metal, cx, yy, cz, 0.055, 0.055, arm * 2, 0x4e565c, 1, 0);

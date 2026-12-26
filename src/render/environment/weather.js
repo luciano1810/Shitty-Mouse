@@ -3,7 +3,11 @@ const WX3=(()=>{
   const frame={
     anchor:{x:0,z:0},dummy:new THREE.Object3D(),quality:1,time:0,curType:'clear',
     rainAmt:0,snowAmt:0,ashAmt:0,fogAmt:0,cloudAmt:0,stormAmt:0,snowCover:0,
-    windX:0,windZ:0,windSpeed:0,flashAmt:0,indoor:false
+    windX:0,windZ:0,windSpeed:0,flashAmt:0,indoor:false,cabin:null,
+    // 移动车厢只遮住车内的粒子。雨线和阵风沿整条线段检查，车窗外仍绘制天气。
+    sheltered(p,dx=0,dy=0,dz=0){
+      return this.cabin&&ContactMath.ray(this.cabin,p.x,p.y,p.z,dx,dy,dz,.045)<=1;
+    }
   };
   const rain=precipitation(frame);
   const wind=windParticles(frame);
@@ -78,17 +82,18 @@ const WX3=(()=>{
     frame.time+=dt;
     frame.quality=Math.min(userQuality,state.fxQuality);
     frame.floorNow=state.floor;
+    frame.cabin=state.cabin;
     frame.dpr=R3.pixelRatio;
     frame.pxScale=R3.renderer.height/ScreenProjection.height(frame.camera);
     updateAnchor();
     const snap=readWeather(state.weather,dt);
+    lightning.update(state.weather,dt,state.flash);
     R3.setMood(state.weather,dt,snap,frame.flashAmt);
     rain.update(dt);
     wind.update(dt);
     sky.updateFogPuffs(dt);
     rain.ground(dt,state.rat);
     sky.updateClouds(dt);
-    lightning.update(state.weather,dt,state.flash);
   }
 
   function stats(){

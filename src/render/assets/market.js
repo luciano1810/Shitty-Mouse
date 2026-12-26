@@ -1,5 +1,5 @@
 function marketModel(o){
-  return o.retail&&!Tide.prefs.classicModels;
+  return !!o.retail;
 }
 
 // 固定商品和可以抽出的那一格使用完全相同的间距。

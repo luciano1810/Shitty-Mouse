@@ -12,6 +12,19 @@
 const ATTIC_GRID = [];
 const ATTIC_OBJS = [];
 
+// 房间边界同时供楼层网格和天花灯具使用。末两列为一楼与阁楼的地面。
+const HOUSE_ROOMS=[
+  [1,1,11,7,'.','w'],  // 卧室、储藏间
+  [13,1,12,7,',','b'], // 厨房、晾衣区
+  [1,9,11,6,'.','*'],  // 盥洗走廊、过道
+  [13,9,12,6,',','r']  // 客厅、阁楼卧室
+];
+
+// 同一张开口表供楼层网格和木工装配使用。末两列分别为一楼与阁楼地面。
+const HOUSE_DOORS=[
+  [12,4,1,2,'.','w'],[5,8,2,1,'.','w'],[17,8,2,1,',','b'],
+  [12,11,1,2,',','*'],[5,15,2,1,'o','t'],[18,15,2,1,',','t']
+];
 function buildHouseGround(g){
   /* ---- 外墙：北墙 + 西墙 ----
      街区最外一圈本来是人行道；房子要贴着自己的地界，
@@ -22,17 +35,10 @@ function buildHouseGround(g){
   for (let y = wy0; y <= wy1; y++) g[y][wx0] = '#';
 
   /* ---- 房间 ---- */
-  carve(g, HX(1),  HY(1),  11, 7, '.');    // 卧室
-  carve(g, HX(13), HY(1),  12, 7, ',');    // 厨房
-  carve(g, HX(1),  HY(9),  11, 6, '.');    // 盥洗走廊
-  carve(g, HX(13), HY(9),  12, 6, ',');    // 客厅
+  for(const r of HOUSE_ROOMS)carve(g,HX(r[0]),HY(r[1]),r[2],r[3],r[4]);
   carve(g, HX(1),  HY(16), 32, 2, 'o');    // 院子（2 行，北/西墙各让出一格）
 
-  const doors = [
-    [12, 4, 1, 2, '.'], [5, 8, 2, 1, '.'], [17, 8, 2, 1, ','],
-    [12, 11, 1, 2, ','], [5, 15, 2, 1, 'o'], [18, 15, 2, 1, ',']
-  ];
-  for (const d of doors) carve(g, HX(d[0]), HY(d[1]), d[2], d[3], d[4]);
+  for(const d of HOUSE_DOORS)carve(g,HX(d[0]),HY(d[1]),d[2],d[3],d[4]);
 
   /* ---- 屋里的东西 ---- */
   const objs = [
@@ -88,17 +94,10 @@ function buildHouseGround(g){
 
 function buildHouseAttic(g){
   /* ---- 房间（二楼） ---- */
-  carve(g, HX(1),  HY(1),  11, 7, 'w');    // 储藏间
-  carve(g, HX(13), HY(1),  12, 7, 'b');    // 晾衣区
-  carve(g, HX(1),  HY(9),  11, 6, '*');    // 过道
-  carve(g, HX(13), HY(9),  12, 6, 'r');    // 阁楼卧室
+  for(const r of HOUSE_ROOMS)carve(g,HX(r[0]),HY(r[1]),r[2],r[3],r[5]);
   carve(g, HX(1),  HY(16), 33, 2, 't');    // 露台
 
-  const doors = [
-    [12, 4, 1, 2, 'w'], [5, 8, 2, 1, 'w'], [17, 8, 2, 1, 'b'],
-    [12, 11, 1, 2, '*'], [5, 15, 2, 1, 't'], [18, 15, 2, 1, 't']
-  ];
-  for (const d of doors) carve(g, HX(d[0]), HY(d[1]), d[2], d[3], d[4]);
+  for(const d of HOUSE_DOORS)carve(g,HX(d[0]),HY(d[1]),d[2],d[3],d[5]);
 
   // 长栏和梁按原图纸连续装配，每个支点只归自己脚下的一格。仍共用楼层合批。
   function row(kind,x,y,length){

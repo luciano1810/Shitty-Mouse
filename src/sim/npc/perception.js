@@ -35,7 +35,7 @@ function npcObserve(n,d,dt,available){
     const rushing=Math.hypot(rat.vx,rat.vy)>230;
     const close=d<26,heard=rushing && d<Math.min(range,88) && !p.oblivious;
     const visible=close || facing>(p.oblivious?.54:alert?-.35:.04);
-    if((visible || heard) && (n.rail || lineOfSight(n.x,n.y,rat.x,rat.y))){
+    if((visible || heard) && (n.rail || actorSeesRat(n))){
       if(visible){
         n.seesRat=true;n.unseen=0;
         const delay=(.12+.19*d/range+.11*((n.seed%23)/23))*

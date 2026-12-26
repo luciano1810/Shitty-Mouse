@@ -6,12 +6,12 @@ function addNoise(amount,x,y,at=WorldManager.playerSurface()){
   amount *= G.evt?.noise ?? 1;
   if (G.quietT > 0) amount *= 0.45;
   if(!silent)Senses.noise(x,y,amount,'sound',at);
-  G.noise = Math.min(CFG.noiseMax, G.noise + amount);
+  recordSurfaceNoise(amount,at);
   if (G.pursuit && amount>0 && !silent && sameSurface(at,WorldManager.layer(),WorldManager.playerBase(),1.3) && (x==null || Math.hypot(x-rat.x,y-rat.y)<3*TILE))
     G.pursuit.noiseUntil = G.t + 1.15;
 
   /* 声音按距离送到每户人家。
-     全局 G.noise 只留给 HUD 和猫；真正决定"主人醒不醒"的是
+     房东醒来取决于
      每个主人自己那一份 —— 远的声音到他耳朵里已经很小了。
      墙会挡掉一部分：在同一栋房子里听得最清楚，隔着街基本听不见。 */
   if (!silent && x !== undefined && y !== undefined && G.owners){

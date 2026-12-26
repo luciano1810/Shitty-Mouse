@@ -29,6 +29,13 @@ function finishSearch(src){
       if (!isBlockedAt(x, y, 12) && (!src.city || lineOfSight(rat.x,rat.y,x,y))){ bx = x; by = y; ok = true; break; }
     }
   }
+  if (!ok){
+    for (let k=0;k<20;k++){
+      const a = rnd(0, TAU), d = rnd(20, 44);
+      const x = rat.x + Math.cos(a)*d, y = rat.y + Math.sin(a)*d;
+      if (!isBlockedAt(x, y, 12) && (!src.city || lineOfSight(rat.x,rat.y,x,y))){ bx = x; by = y; ok = true; break; }
+    }
+  }
   if (!ok){ note('这里放不下'); return; }
   src.stock--;
   Casebook.event('find',src);

@@ -34,6 +34,7 @@ function buildRat(root,pose){
       const f=i/3;
       const z=.162+i*.005,y=-.016+i*.0062,x=.043-i*.0020;
       const reach=.054*(.90+.14*(1-Math.abs(f-.5)*2));
+      addPart(detail,sphG(1,7,4),'#ac837e',s*x,y,z,0,0,0,.0022,.00165,.002);
       const rise=reach*(f-.58)*.30;
       const sweep=-reach*(.20+.16*f);
       curve(detail,[[s*(x-.003),y,z],[s*(x+.34*reach),y+.24*rise,z+.03*reach+.18*sweep],
@@ -77,7 +78,8 @@ function buildRat(root,pose){
     shell.computeVertexNormals();
     addPart(parts,shell,'#ffffff',0,0,0,-.18,s*.52,-s*.26);
     addPart(parts,sphG(1,12,6),'#7a808d',-s*.003,.002,-.004,-.22,s*.44,-s*.20,.009,.008,.008);
-    ear.add(meshOf(parts,RIG.matSkin()));headPivot.add(ear);ears.push(ear);
+    const flap=meshOf(parts,RIG.matSkin());flap.name='ear';
+    ear.add(flap);headPivot.add(ear);ears.push(ear);
     const flush=[];
     addPart(flush,sphG(1,12,8),'#ff473d',0,.034,.010,0,0,0,.021,.027,.004);
     const blush=meshOf(flush,matGlow());blush.castShadow=false;
@@ -93,6 +95,7 @@ function buildRat(root,pose){
     for(let i=-edge;i<=edge;i++){
       const tip=z+(.028-i*i*.0027)*k,x=i*(hind?.0070:.0075)*k;
       addPart(parts,sphG(1,8,6),'#f3b2a7',x,y-.0038,tip,0,i*.13,0,.0045*k,.0052,.0112*k);
+      addPart(parts,sphG(1,6,4),'#d57971',x,y-.0076,tip+.002,0,i*.13,0,.0034*k,.0016,.0056*k);
       addPart(parts,tube([new V(x,y-.002,tip+.005*k),new V(x*1.10,y-.0024,tip+.0098*k),
         new V(x*1.16,y-.0060,tip+.013*k)],[.0021,.0014,.0004],5),'#f6dfd0');
     }
@@ -151,7 +154,7 @@ function buildRat(root,pose){
   const tailA=new THREE.Euler(),tailB=new THREE.Euler();
   const TN=32, sides=16, tp=[],tailR=[],tints=[];
   for(let i=0;i<=TN;i++){
-    const u=i/TN,k=.90+.14*u+(i%2?.022:-.015);
+    const u=i/TN,k=.86+.18*u+(i%2?.064:-.036);
     tp.push(new V(0,.10,-.195-.43*u));
     tailR.push(i===TN?.0016:(.0174-.0140*Math.pow(u,.92))*(i%2?1:.985));
     for(let j=0;j<sides;j++){
@@ -165,20 +168,34 @@ function buildRat(root,pose){
   const tailMesh=new THREE.Mesh(skin,RIG.matSkin());
   tailMesh.name='rat:tail';tailMesh.castShadow=tailMesh.receiveShadow=true;
   tailMesh.frustumCulled=false;pose.add(tailMesh);
-  const step=new V();
+  const step=new V(),tailW=new V(),prevW=new V(),stepW=new V(),poseInv=new THREE.Matrix4();
   let thickness=1;
   function buildTail(puff,t){
     thickness=puff;
     bodyMesh.updateMatrix();
+    poseInv.copy(pose.matrix).invert();
     tp[0].set(0,.101,-.199).applyMatrix4(bodyMesh.matrix);
+    prevW.copy(tp[0]).applyMatrix4(pose.matrix);
+    const segLen=.435/TN;
     for(let i=1;i<=TN;i++){
       const u=i/TN,f=u*u*(3-2*u);
       const pitch=tailA.x+tailB.x*f+.11*C(u*PI*2)-.09;
       const yaw=tailA.y+tailB.y*f+.35*S(u*PI*2-.56)+.15*S(t*2.45-u*5.3);
-      step.set(-S(yaw)*C(pitch),S(pitch),-C(yaw)*C(pitch)).multiplyScalar(.435/TN);
+      step.set(-S(yaw)*C(pitch),S(pitch),-C(yaw)*C(pitch)).multiplyScalar(segLen);
       step.applyAxisAngle(rollAxis,tailA.z*(1-u));
       tp[i].copy(tp[i-1]).add(step);
-      tp[i].y=Math.max(tailR[i]*thickness+.003,tp[i].y);
+      // 按根空间地板（y=0）钳制尾巴高度并保持节长，直立坐起时尾尖不会插进地下。
+      const floor=tailR[i]*thickness+.004;
+      tailW.copy(tp[i]).applyMatrix4(pose.matrix);
+      if(tailW.y<floor){
+        tailW.y=floor;
+        stepW.subVectors(tailW,prevW);
+        const d=stepW.length();
+        if(d>segLen*1.04)tailW.copy(prevW).addScaledVector(stepW,segLen/d);
+        if(tailW.y<floor)tailW.y=floor;
+        tp[i].copy(tailW).applyMatrix4(poseInv);
+      }
+      prevW.copy(tailW);
     }
     skin.reshape(tp,thickness);
   }
@@ -210,7 +227,9 @@ function buildRat(root,pose){
       cur.pry + react.shake * 0.90,
       cur.prz + react.loseRoll
     );
-    pose.position.y = cur.py + react.bump * 0.012;
+    const pitchLift = Math.max(0, Math.abs(S(pose.rotation.x)) - 0.12) * 0.24;
+    const duckLift = Math.max(0, -cur.by - 0.015);
+    pose.position.y = Math.max(cur.py + react.bump * 0.012, pitchLift + duckLift);
 
     headPivot.position.y = .122 + cur.hY + .55*bodyMesh.position.y;
     // 一次短嗅之后停顿，冲刺时鼻尖收稳。

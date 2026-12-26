@@ -1,40 +1,10 @@
 function oldTownWeather(OUTDOOR){
   let snowGround = null, snowRoof = null, snowTex = null;
   let lastWetV = -1, lastSnowV = -1;
-  let wetMesh = null, wetMat = null, wetNormal = null, puddleTex = null;
+  let wetMesh = null, wetMat = null, puddleTex = null;
   /* 只铺在露天硬质地面：马路 / 人行道 / 露台。室内地板不长水坑 */
   const WET_KINDS = new Set(['=', 'y', 't']);
   const puddles=new Map();
-  let wetT=0;
-  // 所有积水贴片共用动态法线和静态地表网格。
-  function wetNormalTexture(){
-    /* 周期高度场 → 法线图：偏移时四边接得上，不会出现缝 */
-    const N = 64;
-    const c = inkCanvas(N,N);
-    const g = c.getContext('2d');
-    const img = g.createImageData(N, N);
-    const hgt = (x, y) => {
-      const u = (x % N) / N * Math.PI * 2, v = (y % N) / N * Math.PI * 2;
-      return Math.sin(u * 3 + 0.7) * 0.50 + Math.sin(v * 2 + 1.9) * 0.42 +
-             Math.sin((u + v) * 1.0 + 2.4) * 0.20 + Math.sin(u * 5 - v * 3) * 0.09;
-    };
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++){
-      const dx = hgt(x + 1, y) - hgt(x - 1, y);
-      const dy = hgt(x, y + 1) - hgt(x, y - 1);
-      const nx = -dx * 0.55, ny = -dy * 0.55, nz = 1;
-      const len = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
-      const i = (y * N + x) * 4;
-      img.data[i]     = (nx / len * 0.5 + 0.5) * 255;
-      img.data[i + 1] = (ny / len * 0.5 + 0.5) * 255;
-      img.data[i + 2] = (nz / len * 0.5 + 0.5) * 255;
-      img.data[i + 3] = 255;
-    }
-    g.putImageData(img, 0, 0);
-    const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    return t;
-  }
-
   function buildPuddleTexture(){
     /* 一团不规则软边水洼：颜色比沥青更暗一点，形状靠 alpha 软掉。
        刻意不做成“圆形亮斑”——它是湿痕，不是地面光圈。 */
@@ -103,7 +73,6 @@ function oldTownWeather(OUTDOOR){
       }
     }
     if (!count) return;
-    if (!wetNormal) wetNormal = wetNormalTexture();
     if (!puddleTex) puddleTex = buildPuddleTexture();
     if (!wetMat){
       wetMat = new THREE.MeshStandardMaterial({
@@ -113,14 +82,13 @@ function oldTownWeather(OUTDOOR){
         metalness: 0.0,
         transparent: true,
         opacity: 0.55,
-        normalMap: wetNormal,
-        normalScale: new THREE.Vector2(0.16, 0.16),
         depthWrite: false,
         side: THREE.DoubleSide,
         polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
       });
-      /* 法线扰动要细：repeat 太大就是一团团“肥皂泡” */
-      wetNormal.repeat.set(6, 6);
+      // 保留原来的可见范围与水洼判定，反射、贴地涟漪和水膜共用街道路面着色。
+      SURFACE3.apply(wetMat,'asphalt');
+      wetMat.tideSurface.puddle=true;
     }
     wetMat.__keep=true;
     wetMesh = new THREE.Mesh(wetGeoApply(pos, uv, idx), wetMat);
@@ -261,12 +229,7 @@ function oldTownWeather(OUTDOOR){
   }
 
   function update(dt,groundMesh){
-    wetT+=dt;
-    const {wetness:wet,snowCover:snow,windSpeed:speed}=G.weather;
-    if (wetNormal){
-      const k = 0.55 + wet * 1.15 + Math.min(0.6, speed * 0.05);
-      wetNormal.offset.set(wetT * 0.028 * k, wetT * 0.021 * k);
-    }
+    const {wetness:wet,snowCover:snow}=G.weather;
     if (Math.abs(wet - lastWetV) < 0.004 && Math.abs(snow - lastSnowV) < 0.004) return;
     lastWetV = wet; lastSnowV = snow;
 
@@ -312,7 +275,6 @@ function oldTownWeather(OUTDOOR){
     puddles.clear();
     snowGround=snowRoof=wetMesh=null;
     lastWetV=lastSnowV=-1;
-    wetT=0;
   }
   return {buildWet,buildSnow,update,hideRoofSnow,puddleAt,reset};
 }

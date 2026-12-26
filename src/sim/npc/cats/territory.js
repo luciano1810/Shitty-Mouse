@@ -245,19 +245,16 @@ function catTerritories(places,site,query){
   function assign(){
     unitRoutes=null;
     const earlyGrace=query.earlyGrace();
-    const ready=[],reach=earlyGrace?6.5:(13+wave+(G.noise>35?2:0));
-    const maxHome=earlyGrace?10:(21+wave);
-    let anyCandidate=false;
-    for(let i=0;i<G.cats.length;i++){
-      const c=G.cats[i];
-      if(available(c) && range(c.visit||c.home,rat)<=maxHome && range(c,rat)<=reach+4){
-        anyCandidate=true; break;
-      }
-    }
-    routes=anyCandidate?explore(true,Math.min(26,Math.ceil(reach)+2)):null;
+    const baseReach=earlyGrace?6.5:(13+wave);
+    const ready=[],maxHome=earlyGrace?10:21+wave;
+    const maxReach=baseReach+(earlyGrace?0:2);
+    const candidate=G.cats.some(c=>available(c)&&range(c.visit||c.home,rat)<=maxHome&&range(c,rat)<=maxReach+4);
+    routes=candidate?explore(true,Math.min(26,Math.ceil(maxReach)+2)):null;
     lastForbidden=forbidden(rat.x/TILE,rat.y/TILE);
     for(const c of G.cats){
       const d=routes?.get(location(c))?.steps;
+      if(d==null||d>maxReach)continue;
+      const reach=baseReach+(!earlyGrace&&d>baseReach&&query.noiseLevel(c)>35?2:0);
       if(available(c) && d<=reach && range(c.visit||c.home,rat)<=maxHome){
         ready.push({c,steps:d-(c.hunt?2:0)-(earlyGrace?0:(query.sees(c,range(c,rat)*TILE)?6:0))});
       }

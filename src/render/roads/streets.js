@@ -1,12 +1,12 @@
 function roadStreets(city,plan,stats,decks,palette,batches,strips,paths){
   const {GLOW, Y_BASE, Y_WALK, classColor, hexRGB}=palette;
-  const {addBox, addChunkQuad, addOrientedRect, glowBucket}=batches;
+  const {addLamp, addChunkQuad, addOrientedRect}=batches;
   const {addPolyLine, addPolyStrip}=strips;
   const {arrivalsKerb, buildBridgeEnds, finishQuayEdge, joinOldStreet}=paths;
   const {clamp, lerp, smooth01:smoothstep}=CityMath;
   const {DECK_T, KIND_STYLE, NEW_X, NEW_Y, PAINT_LIFT}=RoadDesign;
   const {CAR, WALK, carriageAt}=RoadSurface;
-  function addGroundLamp(x, z, angle, baseY, side, col){
+  function addGroundLamp(x, z, angle, baseY, side){
     const poleCol = hexRGB(0x1c1e22);
     const armAng = angle + Math.PI / 2;
     const lx = x - Math.cos(armAng) * side * 1.42;
@@ -19,8 +19,7 @@ function roadStreets(city,plan,stats,decks,palette,batches,strips,paths){
     const az = z - Math.sin(angle + Math.PI / 2) * side * 0.7;
     addOrientedRect('paint', ax, az, 1.5, 0.12, baseY + 4.28, baseY + 4.4, angle + Math.PI / 2, poleCol, 2);
     addOrientedRect('paint', lx, lz, 0.64, 0.40, baseY + 4.18, baseY + 4.34, armAng, [0.16, 0.17, 0.19], 2);
-    addBox(glowBucket, lx, lz, 0.38, 0.22, baseY + 4.16, baseY + 4.19, col || GLOW, 2);
-    stats.lamps++;
+    addLamp(lx,lz,baseY,armAng,.38,.22,4.16,4.19,GLOW);
   }
 
   function addPolyDrain(x, z, angle, y){
@@ -43,6 +42,11 @@ function roadStreets(city,plan,stats,decks,palette,batches,strips,paths){
     const MY = SY + PAINT_LIFT;
     const rawAsphalt = hexRGB(st.asphalt);
     const baseCol = classColor(cls, [Math.min(1, rawAsphalt[0] * 1.24), Math.min(1, rawAsphalt[1] * 1.24), Math.min(1, rawAsphalt[2] * 1.24)]);
+    if(road.bends)for(const {points,face} of road.bends){
+      const {x,z}=points[0];
+      addChunkQuad('asphalt',...points.map(p=>[p.x,SY,p.z]),[0,1,0],
+        points.flatMap(p=>[.5,((p.x-x)+(p.z-z))/6]),baseCol,x,z,true,plan.surfaceCuts(face,face.owner,CAR));
+    }
     const walkCol = hexRGB(st.walk).map(v => Math.min(1, v * 1.10));
     const curbCol = hexRGB(st.curb);
     const grassCol = [0.028, 0.050, 0.028];
@@ -109,7 +113,8 @@ function roadStreets(city,plan,stats,decks,palette,batches,strips,paths){
       addChunkQuad('asphalt',
         [Ra.x, SY, Ra.z], [La.x, SY, La.z], [Lb.x, SY, Lb.z], [Rb.x, SY, Rb.z],
         [0, 1, 0],
-        [0, a.d/6, road.width/6, a.d/6, road.width/6, b.d/6, 0, b.d/6],
+        // 横向 0..1 对应两侧真实路缘。纵向保留路线里程，过弯和分块时排水纹路不断开。
+        [0, a.d/6, 1, a.d/6, 1, b.d/6, 0, b.d/6],
         paving,midX,midZ,true,a.carriage?plan.surfaceCuts(a.carriage,pid,CAR):null);
 
       const retired=city.site&&newBayRoads.replaced(road.id,midX,midZ);
@@ -205,7 +210,7 @@ function roadStreets(city,plan,stats,decks,palette,batches,strips,paths){
             const lx = midX + a.nx * lampSide * off;
             const lz = midZ + a.nz * lampSide * off;
             if(!(lx>578&&lx<658&&lz>187&&lz<248)&&!plan.inOldCity(lx,lz)&&!city.buildingAt(lx,lz)&&!carriageAt(lx,lz,pid,.18))
-              addGroundLamp(lx,lz,angle,(a.walkY+b.walkY)*.5,lampSide,GLOW);
+              addGroundLamp(lx,lz,angle,(a.walkY+b.walkY)*.5,lampSide);
             lampSide = -lampSide;
           }
         }

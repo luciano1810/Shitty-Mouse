@@ -10,6 +10,7 @@ const kerbLibrary={
   "slots": [
     {
       "name": "oak",
+      "finish": "wood",
       "color": [
         1,
         1,
@@ -22,6 +23,7 @@ const kerbLibrary={
     },
     {
       "name": "iron",
+      "finish": "metal",
       "color": [
         1,
         1,
@@ -34,6 +36,7 @@ const kerbLibrary={
     },
     {
       "name": "bark",
+      "finish": "wood",
       "color": [
         1,
         1,

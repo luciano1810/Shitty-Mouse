@@ -2,35 +2,23 @@
 // 直接读取原对象的姿态。探路只排除同一辆车，模型合批、隐藏与切换精度不改变判定。
 function roadBodies(unit,measurements,player){
   const {abs,min,max}=Math;
-  const {updateBox,inclinedBox}=ContactMath;
+  const {updateBox}=ContactMath;
+  const {bodyBox}=VehicleSupport;
   const {CAR_SAFE_SPEED,carUnderClearance,carBeltHeight,carCabinSpan,carWheelSpec,carHit}=measurements;
-  const parked=[],serviceBoxes=[],storyBoxes=[],controlled=new Map();
+  const parked=[],shells=[],serviceBoxes=[],storyBoxes=[],controlled=new Map();
   let carCount=0;
   function far(x,z){
     const p=player();
     return abs(x-p.x/unit)>36||abs(z-p.y/unit)>36;
   }
   // 车顶、底盘和轮胎都在模型的米制局部空间定义，再用同一个姿态放到地面上。
-  function bodyBox(boxes,n,p,x,z,w,d,low,high,ref){
-    const center=RigidSupport.point(p,x,(low+high)*.5,z);
-    const b=inclinedBox(boxes,n,center,w,high-low,d,p.yaw,p.slope,p.roll||0);
-    b.carRef=ref;
-    return b;
-  }
-  function wreckBox(boxes,n,w,ref=w){
-    const p=w.tow||w.rest;
-    const {len,wid}=w.tow?.from??w.chassis;
-    const low=w.chassis?.bottom??p.bottom;
-    const high=VehicleSupport.wreckRoof(w);
-    return bodyBox(boxes,n,p,0,0,wid,len,low,high,ref);
-  }
   function car(car,mesh,yaw){
     if(!car.effect?.crashed && car.speed>CAR_SAFE_SPEED)return;
     if(far(car.x,car.z))return;
     const sc=car.scale||1,W=mesh.wid*sc,L=mesh.len*sc,roof=(mesh.roof||1.32)*sc;
     const body=car.effect;
     if(body?.exploded&&body.rest){
-      wreckBox(parked,carCount++,body,car);
+      shells.push(...VehicleSupport.wreckParts(body,body.parts??=[],car));
       return;
     }
     const p=VehicleSupport.road(car);
@@ -63,18 +51,20 @@ function roadBodies(unit,measurements,player){
     }
   }
   function serviceVehicle(vehicle,spec,cargo){
-    if(cargo&&!far(cargo.tow.x,cargo.tow.z)){
-      const b=wreckBox(cargo.tow.parts??=[],0,cargo);
-      serviceBoxes.push(b);
+    const p0=player(),px=p0.x/unit,pz=p0.y/unit;
+    const farService=(x,z)=>abs(x-px)>64||abs(z-pz)>64;
+    if(cargo&&!farService(cargo.tow.x,cargo.tow.z)){
+      serviceBoxes.push(...VehicleSupport.wreckParts(cargo,cargo.tow.parts??=[]));
     }
     if(!vehicle)return;
     const {pose:p,parts}=vehicle;
-    if(far(p.x,p.z))return;
+    if(farService(p.x,p.z))return;
     let i=0;
     const box=(x,z,w,d,low,high)=>bodyBox(parts,i++,p,x,z,w,d,low,high,vehicle);
     const {bed,wheels,cab}=spec;
     box(0,cab.z,spec.wid,cab.depth,cab.bottom,spec.roof);
-    box(0,(bed.front+bed.rear)*.5,2*bed.half,bed.front-bed.rear,.3,bed.top);
+    const bedFront=bed.front+.12;
+    box(0,(bedFront+bed.rear)*.5,2*bed.half,bedFront-bed.rear,.3,bed.top);
     const {hinge,run,drop}=p.ramp;
     const length=Math.hypot(run,drop);
     const ramp=bodyBox(parts,i++,hinge,0,-length*.5,2*bed.half,length,-bed.thickness,0,vehicle);
@@ -89,7 +79,7 @@ function roadBodies(unit,measurements,player){
       controlled.set(car,body);
     }
     const {length,width,belly,roof}=RailSection.carriage;
-    bodyBox(body.parts,0,pose,0,0,length,width,belly,roof,car);
+    return bodyBox(body.parts,0,pose,0,0,length,width,belly,roof,car);
   }
   function attach(vehicle,profile,onHit){
     controlled.set(vehicle,{profile,onHit,parts:[]});
@@ -99,20 +89,26 @@ function roadBodies(unit,measurements,player){
     const {profile,parts}=body;
     if(!profile)return parts;
     if(v.towWreck){
-      wreckBox(parts,0,v.towWreck,v);
-      return parts;
+      return VehicleSupport.wreckParts(v.towWreck,parts,v);
     }
-    const yaw=v.heading??v.yaw,dx=Math.sin(yaw),dz=Math.cos(yaw);
+    // 同一姿态会被寻路、角色移动和冲击波反复查询。按实际姿态复用，
+    // 车辆在一帧中途转向、侧倾或被拖起时也立即使用新截面。
+    const p=profile.parts?v.roadPose:null;
+    const x=p?p.x:v.x/unit,z=p?p.z:v.y/unit,h=p?p.y:v.baseY;
+    const yaw=p?p.yaw:v.heading??v.yaw;
+    if(body.x===x&&body.z===z&&body.h===h&&body.yaw===yaw&&
+       body.slope===p?.slope&&body.roll===p?.roll)return parts;
+    body.x=x;body.z=z;body.h=h;body.yaw=yaw;body.slope=p?.slope;body.roll=p?.roll;
     if(profile.parts){
       let index=0;
       for(const [z,w,d,lo,hi] of profile.parts)bodyBox(parts,index++,v.roadPose,0,z,w,d,lo,hi,v);
       for(const axle of profile.axles)bodyBox(parts,index++,v.roadPose,0,axle,profile.tire,profile.R*2,0,profile.R*2,v);
       return parts;
     }
-    const x=v.x/unit,z=v.y/unit,h=v.baseY;
     const b=updateBox(parts,0,x,z,profile.wid,profile.len,yaw,h,h+profile.roof);
     b.carRef=v;
     if(profile.trailers){
+      const dx=Math.sin(yaw),dz=Math.cos(yaw);
       for(let i=0;i<profile.trailers.length;i++){
         const trailer=profile.trailers[i],d=trailer.back;
         const part=updateBox(parts,i+1,x-dx*d,z-dz*d,trailer.wid,trailer.len,yaw,h,h+trailer.roof);
@@ -128,12 +124,17 @@ function roadBodies(unit,measurements,player){
       const r=b.hw+b.hd;
       if(b.high>low&&b.low<high&&b.x>=x0-r&&b.x<=x1+r&&b.z>=z0-r&&b.z<=z1+r)candidates.push(b);
     }
-    for(let i=0;i<carCount;i++)if(!parked[i].carRef.effect?.tow)include(parked[i]);
-    if(!ignoreService)for(const b of serviceBoxes)include(b);
+    // 车体扫掠由车流提供实时姿态，不用上一帧给行人留的静止车代理。
+    if(story){
+      for(let i=0;i<carCount;i++)if(!parked[i].carRef.effect?.tow)include(parked[i]);
+      for(const b of shells)if(!b.carRef.effect?.tow)include(b);
+    }
+    if(!ignoreService)for(const b of serviceBoxes)if(story||b.carRef.tow)include(b);
     for(const [v,body] of controlled){
       if(v===ignoreCar||!present(v))continue;
       for(const b of pose(v,body))include(b);
     }
+    if(!story)return;
     let n=0;
     for(const c of story){
       if(c.kind==='flatbed'||c.tow||c.towed||c===ignoreCar)continue;
@@ -141,7 +142,7 @@ function roadBodies(unit,measurements,player){
       const x=c.x/unit,z=c.y/unit;
       if(x<x0-3||x>x1+3||z<z0-3||z>z1+3)continue;
       if(c.rest){
-        include(wreckBox(storyBoxes,n++,c));
+        for(const b of VehicleSupport.wreckParts(c,c.parts??=[]))include(b);
         continue;
       }
       const p=VehicleSupport.story(c);
@@ -171,6 +172,6 @@ function roadBodies(unit,measurements,player){
     }
     return n;
   }
-  return {attach,overturned,detach,supported,impact,collect,car,wreckBox,serviceVehicle,
-    beginCars(){carCount=0;},beginService(){serviceBoxes.length=0;}};
+  return {attach,overturned,detach,supported,impact,collect,car,serviceVehicle,
+    beginCars(){carCount=shells.length=0;},beginService(){serviceBoxes.length=0;}};
 }

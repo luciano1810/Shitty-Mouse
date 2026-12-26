@@ -10,6 +10,7 @@ const frontageLibrary={
   "slots": [
     {
       "name": "joinery",
+      "finish": "wood",
       "color": [
         1,
         1,
@@ -22,6 +23,7 @@ const frontageLibrary={
     },
     {
       "name": "enamel",
+      "finish": "metal",
       "color": [
         1,
         1,
@@ -34,6 +36,7 @@ const frontageLibrary={
     },
     {
       "name": "tintable grip",
+      "finish": "metal",
       "color": [
         1,
         1,

@@ -11,6 +11,8 @@ function crashVehicle(c,cause,kind){
   if (isFuelTruck || isVolatile) shouldIgnite = true;
   if (isWaterTruck && cause !== 'boom') shouldIgnite = false;
 
+  // 车主动撞上障碍和被其他车或人物触发的事故都保留首次接触。爆炸、外火和计时结束不算接触。
+  if(cause==='car'||cause==='wall'||cause==='npc'||cause==='cat'||cause==='owner')c.hitKind??=cause;
   c.crashed = true; c.crashT = 0; c.slipT = 0;
   c.park=null;
   c.burning = 0; c.burnMax = 0; c.warned = false; c.douseT = 0;

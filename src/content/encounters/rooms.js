@@ -1,6 +1,10 @@
+// 这两座商场的活动、柜台和梯口按楼层配套，预留通道不抽取随机设备。
+function hasFittedShops(b){
+  return !!(b?.newBay||b?.wanxinli);
+}
 function indoorRoomKind(here){
   const b=here?.building;
-  if(!b||b.newBay)return null;
+  if(!b||hasFittedShops(b))return null;
   const prog=b.floors?.[here.level]?.program||'';
   const use=b.use||'',kind=b.kind||'',name=b.name||'';
   if(prog==='gym'||use==='gym'||/健身|体育馆/.test(name))return 'gym';

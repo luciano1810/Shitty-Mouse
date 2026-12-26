@@ -4,7 +4,6 @@ function facadeGalleries(state,options,geometry,panels,fronts){
   const {addSignBoard}=panels;
   const {addBladeSign}=fronts;
   const {hashStr} = CityMath;
-  const {shade} = ColorHex;
   const {polyBBox, edgeList} = FacadeShape;
   const {windowBays} = FacadeLayout;
   const {pick} = FacadeSeed;
@@ -16,21 +15,41 @@ function facadeGalleries(state,options,geometry,panels,fronts){
     const coreW = Math.min(3.8, bb.w * 0.22), coreD = Math.min(3.8, bb.d * 0.22);
     boxC(W, bb.x0 + coreW * 0.5 + 0.4, b.height * 0.5, bb.z0 + coreD * 0.5 + 0.4,
       coreW, b.height, coreD, b.style.base, 1, 0);
+    const core=b.raw.core,shafts=core&&{stairs:core.stairs,elevator:core.elevator};
+    if(shafts)LANDING3.layout(shafts);
+    const coreHoles=shafts?verticalOpenings(shafts,true):[];
     for (let f = 0; f < floors; f++){
       const y = f * FLOOR1_Y;
-      boxC(W, cx, y + (f === 0 ? -0.003 : 0.14), cz, bb.w - 0.24, 0.28, bb.d - 0.24, shade(b.style.base, 0.78), 1, 0);
+      // Align the wearing surface with the same landing as the floor plan.
+      if(f && coreHoles.length){
+        slabPanels3(bb.x0+.12,bb.z0+.12,bb.x1-.12,bb.z1-.12,coreHoles,(l,t,r,bot)=>
+          boxC(W,(l+r)*.5,y-.13,(t+bot)*.5,r-l,.28,bot-t,b.style.base,.74,0));
+      }else{
+        boxC(W,cx,y-.13,cz,bb.w-.24,.28,bb.d-.24,b.style.base,.74,0);
+      }
+      const ceiling=y+FLOOR1_Y;
+      if(f===floors-1)boxC(W,cx,ceiling-.135,cz,bb.w-.24,.27,bb.d-.24,b.style.base,.76,0);
+      ringY(W,b.poly,ceiling-.32,.30,.056,b.style.base,.79);
+      ringY(M,b.poly,ceiling-.127,.064,.073,b.style.trim,.6);
+      ringY(M,b.poly,y+.93,.065,.127,b.style.trim,.85,f===0?b:null);
       /* 每层低矮护墙 */
       ringY(M, b.poly, y + 0.32, 0.6, 0.11, b.style.trim, 0.62, f === 0 ? b : null);
       /* 柱网 */
       const nx = Math.max(2, Math.floor(bb.w / 5.2));
       const nz = Math.max(2, Math.floor(bb.d / 5.2));
       for (let ix = 0; ix <= nx; ix++){
+        const x=bb.x0+.35+(bb.w-.7)*ix/nx;
+        boxC(W,x,ceiling-.361,cz,.31,.19,bb.d-.26,b.style.trim,.63,0);
+        if(ix>0&&ix<nx)boxC(N,x,ceiling-.48,cz,.13,.052,Math.min(3,bb.d*.55),0xffebb7,.78,0);
         for (let iz = 0; iz <= nz; iz++){
           if (ix !== 0 && ix !== nx && iz !== 0 && iz !== nz && (ix + iz) % 2) continue;
-          const x = bb.x0 + 0.35 + (bb.w - 0.7) * ix / nx;
           const z = bb.z0 + 0.35 + (bb.d - 0.7) * iz / nz;
           if (f === 0 && Math.hypot(x - b.front.x, z - b.front.z) < 1.36) continue;
-          boxC(M, x, y + 1.7, z, 0.3, 3.1, 0.3, 0x8a8c88, 0.9, 0);
+          W.fittings.place(AtelierModels.model('flutedPier'),x,y+1.47,z,.32,2.94,.32);
+          if(f<2){
+            boxC(M,x,y+.53,z,.337,.81,.337,0x33424c,.82,0);
+            for(const dy of [.29,.74])boxC(M,x,y+dy,z,.35,.116,.35,0xf4ae3f,1,0);
+          }
         }
       }
       /* 楼层导向霓虹 */
@@ -46,7 +65,7 @@ function facadeGalleries(state,options,geometry,panels,fronts){
     const e = b.entranceEdge;
     if (e){
       const px = e.x0 + e.dx * b.entranceT, pz = e.z0 + e.dz * b.entranceT;
-      facadeQuad(W, px + e.nx * 0.06, 1.35, pz + e.nz * 0.06, e.nx, e.nz, 2.4, 2.7, null, 0x15181c, 1);
+      geometry.parkingPortal(b,0,(x,y,z,w,h,d,c,rot,lamp)=>boxC(lamp?N:M,x,y,z,w,h,d,c,1,rot));
       boxC(M, px + e.nx * 0.7, 2.9, pz + e.nz * 0.7, 3.0, 0.14, 1.4, b.style.trim, 0.8, e.rot);
       addSignBoard(b, W, M, S, px + e.nx * 0.1, 3.75, pz + e.nz * 0.1,
         e.nx, e.nz, Math.min(e.len * 0.5, 6.5), 0.85, e.rot, 1);
@@ -60,20 +79,18 @@ function facadeGalleries(state,options,geometry,panels,fronts){
     const palettes=[[0x214745,0xcfaa6c,0x9ed7bb],[0x342a2c,0xddad7a,0xf28e73],
       [0x213344,0xc9ab79,0x75bcdb],[0x472936,0xe9b572,0xe5a9a2]];
     const [base,gold,accent]=palettes[hashStr(b.id)%palettes.length],H=b.height;
-    // 先做内缩首层，再在外圈按立面切分，门洞内不放实心体。
-    boxC(W,b.cx,1.36,b.cz,b.w-1.8,2.72,b.d-1.8,base,1,0);
-    boxC(W,b.cx,(H+2.72)*.5,b.cz,b.w,H-2.72,b.d,base,1,0);
+    W.opening(edge,b.front.left,1.28,1.94,2.56);
     for(const e of b.edges){
       const L=e.len,entry=e===edge,door=entry?(b.entranceT-.5)*L:0;
       const x=(u,r)=>e.mx+e.dx/L*u+e.nx*r,z=(u,r)=>e.mz+e.dz/L*u+e.nz*r;
       const bar=(B,u,r,y,w,d,h,c,k=1)=>boxC(B,x(u,r),y,z(u,r),w,h,d,c,k,e.rot);
       const windowBay=(u,r,y,w,h,cell,lit)=>{
         const uv=state.win.uv(cell);
-        facadeQuad(WIN,x(u,r),y,z(u,r),e.nx,e.nz,w,h,null,lit,1,uv.u0,uv.v0,uv.u1,uv.v1);
+        W.opening(e,L/2+u,y,w,h);
+        facadeQuad(WIN,x(u,r-.13),y,z(u,r-.13),e.nx,e.nz,w,h,null,lit,1,uv.u0,uv.v0,uv.u1,uv.v1);
       };
       for(const [a,c] of entry?[[-L/2,door-.98],[door+.98,L/2]]:[[-L/2,L/2]]){
-        const len=c-a,mid=(a+c)*.5,n=Math.max(1,Math.round(len/2.36));
-        bar(W,mid,-.45,1.38,len,.895,2.76,base);
+        const len=c-a,n=Math.max(1,Math.round(len/2.36));
         for(let j=0;j<n;j++){
           const u=a+len*(j+.5)/n;
           windowBay(u,.018,1.41,len/n-.123,2.42,pick(rng,WIN_SHOP),0xffdaa0);
@@ -89,7 +106,6 @@ function facadeGalleries(state,options,geometry,panels,fronts){
       bar(N,0,can*.87,2.79,L+.15,.17,.071,0xffd48b);
       (N.diffusers??=[]).push([x(0,can*.87),2.735,z(0,can*.87),e.dx*(L+.15)/L,e.dz*(L+.15)/L,.94]);
       if(entry){
-        bar(W,door,-.845,1.28,1.94,.08,2.56,0x152126);
         bar(M,door,-.28,.083,1.95,1.6,.13,0x9f8a73);
         for(const k of [-1,1]){
           bar(M,door+k*.995,-.395,1.37,.093,1.07,2.73,gold);
@@ -126,7 +142,11 @@ function facadeGalleries(state,options,geometry,panels,fronts){
       bar(N,0,.18,H+.49,L+.35,.125,.063,0xffdf9b);
     }
     const w=b.w-2*Math.max(3,Math.floor(b.w*.32)),d=b.d-2*Math.max(3,Math.floor(b.d*.32));
-    boxC(M,b.cx,H+.18,b.cz,w+.7,.36,d+.7,gold,.91,0);
+    // A hollow curb leaves the central atrium open under the skylight.
+    for(const s of [-1,1]){
+      boxC(M,b.cx+s*(w*.5+.13),H+.18,b.cz,.42,.36,d+.68,gold,.91,0);
+      boxC(M,b.cx,H+.18,b.cz+s*(d*.5+.13),w-.16,.36,.42,gold,.91,0);
+    }
     boxC(G,b.cx,H+.51,b.cz,w+.23,.41,d+.23,0x8fcbc6,1,0);
     for(let i=0;i<=w;i++)
       boxC(M,b.cx-w/2+i,H+.73,b.cz,.085,.098,d+.3,base,1,0);

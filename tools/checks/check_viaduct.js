@@ -31,32 +31,93 @@
     assert.equal(p.loss,Evidence.report().accounted,'evidence accounted mismatch: '+tag);
   }
 
-  // 1. 验证高架轨道结构件与高架桥墩均已完整纳入索引
+  // 1. 在望潮街站同一座站台上核对控制柜、维修人员与各线路的独立停运。
   cleanRun();
   const interchange=CITY3D.stations.find(st=>st.id==='tide');
   const panel=interchange._parts.find(o=>o.type==='platformKiosk');
   const riderView={player:{x:interchange.x,z:interchange.z},paused:false};
-  BAYRAIL.update(.1,riderView);
-  CITYPARTS.remove(panel);
+  function repairStep(){
+    G.t+=.1;
+    TideWorldSystems.update(.1);
+    BAYRAIL.update(.1,riderView);
+  }
+  const cabinet=panel.box,xMid=(cabinet.x0+cabinet.x1)/2,zMid=(cabinet.z0+cabinet.z1)/2;
+  const physicalLine=CITY3D.stationIndex.lineOf(interchange);
+  const local=panel.stationEquipment;
+  const dir=Math.sign(local.v),v=dir*4.2,nearby=physicalLine.at(interchange.s+local.u,v);
+  const entry=CITY3D.entryPoint(interchange,2,0);
+  rat.x=entry.x*TILE;rat.y=entry.z*TILE;
+  assert.ok(BAYRAIL.enter(interchange));
+  rat.x=nearby.x*TILE;rat.y=nearby.z*TILE;
+  Object.assign(Tide.railState(),{mode:'platform',u:local.u,v,dir,y:nearby.y+RailSection.station.platformY});
+  repairStep();
+  const solidPanel=()=>interchange.platformSpace.blocked(local.u,local.v,.05,1.1);
+  assert.ok(solidPanel(),'控制柜占用站台空间');
+  const buffers=()=>panel.fragments.map(a=>a.attr.array.slice(a.first,a.end));
+  const original=buffers();
+  assert.ok(original.length,'控制柜挂接渲染模型');
+  const hitPanel=()=>CITYDAMAGE.damage(panel,99,false,true,{x:xMid,z:zMid,base:cabinet.y0,scope:'metro'});
+  assert.ok(hitPanel()&&panel.broken&&!solidPanel(),'控制柜损毁并解除碰撞');
+  assert.ok(!hitPanel()&&TideWorldSystems.stats().repairTasks===1,'重复命中不增加维修任务');
+  const loss=G.pursuit.loss;
   const [down]=BAYTRACK.stats().outages;
   assert.ok(['red','green'].includes(down));
-  assert.equal(BAYTRACK.stats().outages.length,1,'单个控制柜只影响对应线路');
+  assert.ok(BAYRAIL.state().halted&&BAYTRACK.stats().outages.length===1,'单个控制柜只影响对应站台的线路');
   const route=CITY3D.railways.find(l=>l.id===down);
   const first=BAYTRACK.fault(route);
   const undoOther=BAYTRACK.stationFault(route,route.stations[0]);
   assert.equal(BAYTRACK.stats().faults,2);
-  undoOther();
-  CITYPARTS.reset();
-  BAYRAIL.reset(false);
-  for(let i=0;i<18;i++)BAYRAIL.update(.1,riderView);
-  assert.equal(BAYTRACK.stats().faults,0,'原设备恢复后清除各自的来源');
-  assert.equal(BAYTRACK.fault(route),first,'清理和退站不复运，也不重置制动时刻');
-  const halted=BAYRAIL.trains().filter(tr=>tr.line===down);
+  undoOther();undoOther();
+  assert.equal(BAYTRACK.stats().faults,1,'重复撤销同一故障不影响其他设备');
+  for(let i=0;i<18;i++)repairStep();
+  assert.equal(BAYTRACK.fault(route),first,'其余设备仍在抢修时保留原制动时刻');
+  const affected=()=>BAYRAIL.trains().filter(tr=>tr.line===down);
+  const halted=affected();
   assert.ok(halted.length&&halted.every(tr=>tr.halted&&!tr.open&&!tr.speed),'停运列车制动且停止上客');
+  const staff=()=>BAYRAIL.actors().people.find(n=>n.eventNpc?.tag==='stationRepair'&&n.railStation===interchange);
+  let arrived=false;
+  for(let i=0;i<125&&panel.broken&&!arrived;i++){
+    repairStep();
+    const n=staff();
+    arrived=n&&BAYRAIL.reachable(Tide.railState(),n)&&Math.hypot(n.x/TILE-xMid,n.y/TILE-zMid)<1.85;
+  }
+  assert.ok(arrived&&panel.broken&&BAYTRACK.hold(route),'站务人员先走到损坏的控制柜旁，再施工');
+  const order=panel.repairTask;
+  rat.x=xMid*TILE;rat.y=zMid*TILE;
+  Tide.railState().v=local.v;
+  for(let i=0;i<180&&order.progress<order.dur;i++)repairStep();
+  assert.ok(order.progress===order.dur&&panel.broken&&!solidPanel(),'工时已满但角色仍在原占地内，不恢复碰撞');
+  BAYRAIL.reset(false);
+  assert.ok(BAYTRACK.hold(route),'退站不会立即复运');
+  for(let i=0;i<250&&panel.broken;i++)repairStep();
+  assert.ok(!panel.broken&&solidPanel()&&!panel.repairTask,'退站后仍完成维修并恢复实体碰撞');
+  assert.deepEqual(buffers(),original,'修复后还原合批模型');
+  assert.ok(!staff()&&!TideWorldSystems.stats().repairTasks,'完工后回收站务人员和维修任务');
+  assert.equal(G.pursuit.loss,loss,'维修不重复计入损失');
+  assert.equal(BAYTRACK.stats().faults,0,'维修清理对应故障来源');
+  repairStep();
+  assert.ok(!BAYTRACK.hold(route)&&affected().some(tr=>tr.speed>0),'列车从原班次继续运行');
+  assert.ok(affected().every((tr,i)=>Math.abs(tr.s-halted[i].s)<4),'复运时不跳到别的里程');
+  for(let i=0;i<320&&!affected().some(tr=>tr.stop===interchange.id&&tr.open);i++)repairStep();
+  assert.ok(affected().some(tr=>tr.stop===interchange.id&&tr.open),'维修后的线路重新开门载客');
+
+  // 站厅售货机也需派人维修，但不影响行车。
+  const vendor=interchange.vending;
+  assert.ok(CITYPARTS.remove(vendor)&&vendor.repairTask&&!BAYTRACK.stats().outages.length);
+  for(let i=0;i<200&&vendor.broken;i++)repairStep();
+  assert.ok(!vendor.broken&&!vendor.repairTask&&!BAYTRACK.stats().outages.length,'站厅设备独立修复');
+
+  // 抢修期间又发生站体坍塌，即使移除临时故障也不能放行列车。
+  const crossingLine=CITY3D.stationIndex.lines.get('green');
+  const undoBeforeCollapse=BAYTRACK.stationFault(crossingLine,crossingLine.stations[0]);
   BAYRAIL.collapseStation(interchange);
+  undoBeforeCollapse();
+  CITYPARTS.reset();
   assert.deepEqual(BAYTRACK.stats().outages.sort(),['green','red'],'共站坍塌只影响上层两条线');
   assert.ok(BAYRAIL.trains().some(tr=>tr.line==='blue'&&!tr.halted&&tr.speed>0),'下层蓝线照常发车');
   cleanRun();
+  repairStep();
+  assert.ok(!staff()&&!panel.broken&&!TideWorldSystems.stats().repairTasks,'重开后不残留维修任务和站务人员');
   assert.equal(BAYTRACK.stats().outages.length,0);
   const initTrackStats=BAYTRACK.stats();
   assert.ok(initTrackStats.structures>1500,'elevated rail girders/parapets/masts indexed: '+initTrackStats.structures);
@@ -129,6 +190,11 @@
     }
   }
   assert.ok(doomedLine,'found running elevated train approaching open viaduct span');
+  // 车间风挡按需装配，碎玻璃在撞击后追加。用脱轨前的实体核对原车体和附件。
+  const intact=new Map();
+  scene.traverse(o=>{
+    if(o.fittings&&o.userData.windows)intact.set(o,o.children.filter(m=>m.name!=='rail:bellows'));
+  });
   const cause2=Evidence.begin('impact','炸断高架桥');
   const createdGap=Evidence.within(cause2,()=>BAYTRACK.collapseSpan(doomedLine,plungeS,6.8,{fromRat:true}));
   assert.ok(createdGap,'collapsed viaduct span ahead of oncoming train');
@@ -151,7 +217,10 @@
   if(plungeStats.landings>0){
     assert.equal(plungeStats.restingTrains,plungeStats.landings,'3D carriage models remain visible on street after crash');
     for(const c of crashedCars){
-      assert.equal(c.children.length,4,'full runtime carriage mesh (body + lights + sliding doors + glass panes) preserved intact');
+      const meshes=intact.get(c);
+      assert.ok(meshes?.includes(c.userData.windows)&&meshes.every(m=>m.parent===c&&c.children.includes(m)),
+        '脱轨后保留原车厢、车灯、车门和车窗');
+      assert.ok(!c.children.some(m=>m.name==='rail:bellows'&&m.visible),'脱轨后断开的风挡不能继续连接两节车厢');
       assert.equal(c.visible,true,'landed runtime carriage remains visible');
     }
     assert.ok(!BAYRAIL.passengers().some(p=>p.car&&p.visible&&crashedCars.some(c=>c.name===p.car)),
@@ -170,6 +239,7 @@
     const v=new THREE.Vector3(),matrix=new THREE.Matrix4();
     let gap=Infinity;
     for(const mesh of group.children){
+      if(!mesh.visible)continue;
       const pos=mesh.geometry.attributes.position;
       for(let j=0;j<(mesh.isInstancedMesh?mesh.count:1);j++){
         if(mesh.isInstancedMesh){
@@ -184,7 +254,7 @@
     }
     return gap;
   }
-  let checkedRoad=0;
+  let checkedRoad=0,sank=0;
   // 4. 校验全部 4 种 (lane = ±1, dir = ±1) 组合下的高架侧向冲出护栏三维姿态符号、无反重力上跳、破胸墙与车钩拖拽
   for(const laneSign of [1,-1]){
     for(const dirSign of [1,-1]){
@@ -260,11 +330,29 @@
           checkedRoad++;
         }
       }
+      const impacted=contacts.find(b=>b.low<1&&b.low>-.95&&!b.carRef.onDeck&&!b.carRef.onBuilding);
+      if(impacted){
+        const body=impacted.carRef,{x,z}=body.p,before=body.car.position.y;
+        const low=impacted.low;
+        const group=cars.find(g=>g.position.distanceTo(body.car.position)<.001);
+        assert.ok(group,'按车厢实际旋转后的模型原点匹配车体');
+        RoadCuts.insert(RoadCuts.crater(x,CITYGAME.groundYAt(x*TILE,z*TILE),z,10,1.35));
+        RoadCuts.settle(.6);
+        CITYIMPACT.update(1/60);
+        const rebased=trainContacts().find(b=>b.carRef===body);
+        assert.ok(rebased&&body.revision===RoadCuts.revision);
+        const dy=group.position.y-before;
+        assert.ok(Math.abs(rebased.low-low-dy)<.002,'二次炸坑后碰撞体须与模型同步升降');
+        const gap=lowestGap(group);
+        assert.ok(Math.abs(gap)<.008,'二次炸坑后车体离地 '+gap);
+        if(dy<-.1)sank++;
+      }
       BAYRAIL.reset(false);
       assert.equal(trainContacts().length,3,'离站不会移除倾覆车体的碰撞');
     }
   }
 
+  assert.ok(sank>0,"二次炸坑应使车体实际下沉");
   assert.ok(checkedRoad>0,'至少核对一节落在街面上的完整车厢');
   // 5. 城市公路高架桥面直接炸穿 + 公路高架桥墩炸毁坍塌 + 桥面主角重力坠落
   cleanRun();
@@ -281,6 +369,14 @@
   }
   assert.ok(hwDeck,'found inland elevated highway viaduct deck');
   rat.x=(hwSample.x+8)*TILE;rat.y=(hwSample.z+8)*TILE;
+  // 车角超出旧的车道偏移阈值，仍在完整的高架桥面内。不能把偏移当作撞墙。
+  const {tx,tz}=hwDeck;
+  const sedan={len:3.8,wid:1.68,roof:1.5};
+  const drifting={x:hwSample.x,y:hwDeck.y,z:hwSample.z,yaw:Math.atan2(tx,tz),highway:true,
+    type:'sedan',scale:1,speed:6,active:true,effect:{kind:'sedan',brakeCut:true,brakeFailed:true,
+      spinout:true,ratCrash:true,slipT:1,skid:.58,latOff:1.35}};
+  TrafficContact.finishSlide(drifting,sedan,drifting.x-.1*tx,drifting.y,drifting.z-.1*tz,drifting.yaw+.56);
+  assert.ok(drifting.active&&!drifting.effect.crashed&&!drifting.effect.burning,'车身尚未碰到障碍物');
   const c4=Evidence.begin('impact','高架连环车祸');
   Evidence.within(c4,()=>{
     RoadDamage.blast({x:hwSample.x,y:hwDeck.y+.4,z:hwSample.z,base:hwDeck.y,scope:'street',fromRat:true},4.2,1.65);
@@ -297,7 +393,55 @@
   assert.ok(G.fall&&Math.abs(G.fall.height-hwDeck.y)<.01,'hero enters physical freefall G.fall from elevated viaduct height');
   G.fall=null;
 
+  // 每座双层跨海桥分别从上下两层引爆，还要保留相邻完好段的支撑。
+  for(const bridge of CITY3D.bridges)for(const upperFirst of [true,false]){
+    cleanRun();
+    const s=(bridge.start+bridge.end)*.5;
+    const {x,z}=bridge.point(s),top=bridge.roadY(s),bottom=bridge.height(s);
+    const deck=()=>CITYDECK.below(x,z,top+1)?.h?.id===bridge.highwayId;
+    assert.ok(deck()&&!RoadDamage.gap(x,z,bottom));
+    const cut=base=>RoadDamage.blast({x,y:base+.4,z,base,scope:'street',fromRat:true},4.2,1.65);
+    const first=upperFirst?top:bottom,second=upperFirst?bottom:top;
+    cut(first);
+    assert.ok(RoadDamage.gap(x,z,first)&&!RoadDamage.gap(x,z,second));
+    assert.equal(deck(),!upperFirst,'桥下爆破不能撤掉上层高速支撑');
+    cut(second);
+    assert.ok(!deck()&&RoadDamage.gap(x,z,first)&&RoadDamage.gap(x,z,second));
+    const near=s+(bridge.end-s)*.75,p=bridge.point(near);
+    assert.ok(!RoadDamage.gap(p.x,p.z,bridge.roadY(near))&&!RoadDamage.gap(p.x,p.z,bridge.height(near)),
+      bridge.highwayId+' 未受击桥段不能一起失效');
+  }
+
   cleanRun();
+  // 超出首组材质向量后，首个桥面缺口和前后两个路坑仍须同时存在。
+  {
+    const bridge=CITY3D.bridges[0];
+    const opening=RoadDamage.severDeck(RoadCuts.bridgeCut(bridge,(bridge.start+bridge.end)/2,false,5));
+    const early=RoadRubble.cuts();
+    let first,last;
+    for(let j=12;j<MAP[0].grid.length-8&&RoadDamage.count<37;j+=6){
+      for(let i=12;i<MAP[0].grid[j].length-8&&RoadDamage.count<37;i+=6){
+        const x=i+.5,z=j+.5;
+        if(MAP[0].grid[j][i]!=='='||CITY3D.isSea(x,z))continue;
+        const base=CR3.rawPaving(x,z)??0,n=RoadDamage.count;
+        RoadDamage.blast({x,y:base+.4,z,base,scope:'street',fromRat:true},2.6,1.5);
+        if(RoadDamage.count===n||RoadCuts.sites.at(-1).bridge)continue;
+        first??=RoadCuts.sites.at(-1);
+        last=RoadCuts.sites.at(-1);
+      }
+    }
+    RoadDamage.update(.6);
+    assert.ok(RoadDamage.count>=37&&last!==first&&RoadDamage.gap(opening.x,opening.z,opening.y)===opening);
+    const cuts=RoadRubble.cuts();
+    assert.equal(cuts.length,8*RoadDamage.count);
+    assert.ok(early.length===8&&cuts[0]===early[0]&&cuts[7]===1,'首个桥面缺口仍提交给材质');
+    for(const c of [first,last]){
+      const index=RoadCuts.sites.indexOf(c);
+      assert.ok(index>0&&cuts[index*8]===c.x&&RoadDamage.height(c.x,c.z,c.y)<c.y-.1,'地表沉降与材质读取同一个路坑');
+    }
+    cleanRun();
+    assert.ok(!RoadRubble.cuts().length&&!RoadDamage.gap(opening.x,opening.z,opening.y),'重开同时清理模型和物理断口');
+  }
   let hwPier=null,hwPierPos=null;
   for(const h of CITY3D.highways){
     if(h.id==='fy-dep'||!h.piers?.length)continue;
@@ -416,5 +560,59 @@
   assert.equal(BAYRAIL.state().scenic,false,'moving exits scenic view');
   rat.vx=0;rat.vy=0;
 
+  // 6. B05: 静止脱轨车厢进出楼及远距离折返显隐一致。
+  cleanRun();
+  const testCar=crashedCars[0];
+  const intactDeckPt=CITY3D.highways.flatMap(h=>h.points).find(pt=>
+    pt.y>=5.2&&!CITY3D.bridgeAt(pt.x,pt.z)&&!CITY3D.isSea(pt.x,pt.z)&&CITYDECK.below(pt.x,pt.z,pt.y+1.2));
+  assert.ok(intactDeckPt,'found intact elevated deck for B05 resting carriage test');
+  testCar.position.set(intactDeckPt.x,intactDeckPt.y+RailSection.carriage.carOrigin,intactDeckPt.z);
+  testCar.rotation.set(0,0,0,'YXZ');
+  const restCar=TrainModels.bind(testCar,testCar.name);
+  Object.assign(restCar.position,{x:testCar.position.x,y:testCar.position.y,z:testCar.position.z});
+  restCar.rotation.y=0;
+  CITYIMPACT.derail({line:targetRail,dir:1,s:0,speed:1.2,cars:[restCar]},
+    {line:targetRail,d:0,lane:1,p:{x:intactDeckPt.x,y:intactDeckPt.y,z:intactDeckPt.z},entrySpeed:1.2});
+  rat.x=intactDeckPt.x*TILE;rat.y=intactDeckPt.z*TILE;
+  for(let i=0;i<300&&!CITYIMPACT.stats().restingTrains;i++){G.t+=1/60;CITYIMPACT.update(1/60);}
+  assert.equal(CITYIMPACT.stats().restingTrains,1,'single derailed carriage settled');
+  G.inBuilding={id:'mock',level:0};
+  CITYIMPACT.update(1/60);
+  assert.equal(testCar.visible,false,'resting carriage hidden while inside building');
+  G.inBuilding=null;
+  CITYIMPACT.update(1/60);
+  assert.equal(testCar.visible,true,'resting carriage visible back on street');
+  rat.x=(intactDeckPt.x+200)*TILE;rat.y=(intactDeckPt.z+200)*TILE;
+  CITYIMPACT.update(1/60);
+  assert.equal(testCar.visible,false,'resting carriage hidden beyond 160m');
+  rat.x=intactDeckPt.x*TILE;rat.y=intactDeckPt.z*TILE;
+  CITYIMPACT.update(1/60);
+  assert.equal(testCar.visible,true,'resting carriage restored on return');
+  cleanRun();
+
+  // 静止车厢所在的屋面失去支撑，复用同一车体重新落地。
+  const site=CITY3D.getBuilding('bld-commercial-061');
+  const cx=(site.x0+site.x1+1)*.5,cz=(site.y0+site.y1+1)*.5;
+  rat.x=cx*TILE;rat.y=cz*TILE;
+  const falling=TrainModels.bind(testCar,testCar.name);
+  const start={x:cx-3,y:site.height+1.05,z:cz};
+  Object.assign(falling.position,start);
+  CITYIMPACT.derail({line:targetRail,dir:1,s:0,speed:7.5,cars:[falling]},
+    {line:targetRail,d:0,lane:1,p:start,entrySpeed:7.5},{intoGap:true});
+  const untilRest=()=>{
+    for(let i=0;i<360&&!CITYIMPACT.stats().restingTrains;i++){G.t+=1/60;CITYIMPACT.update(1/60);}
+    assert.equal(CITYIMPACT.stats().restingTrains,1);
+    return trainContacts()[0].carRef;
+  };
+  const landed=untilRest();
+  assert.equal(landed.onBuilding?.id,site.id,'车厢应先在完好屋顶停稳');
+  const roofPoint={...landed.p};
+  CITYBREACH.sweep(site);
+  CITYIMPACT.update(1/60);
+  assert.equal(CITYIMPACT.stats().restingTrains,0);
+  assert.equal(trainContacts().length,0,'原屋顶不再保留静止车体碰撞');
+  assert.ok(untilRest()===landed,'重新着地不应复制车厢');
+  assert.ok(landed.p.y<roofPoint.y-1,'支撑坍塌后车体应实际下降');
+  assert.ok(Math.hypot(landed.p.x-roofPoint.x,landed.p.z-roofPoint.z)<.01,'静止车厢不能恢复脱轨时的水平速度');
   cleanRun();
 })();

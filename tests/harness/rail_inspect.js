@@ -247,8 +247,9 @@ Tide.railExercise=function(mode){
       }
       const {a,b}=st.door,k=1+.26/Math.hypot(a,b);
       vestibule(a*k,b*k,'hall');
-      station(state().u,st.side*6.03);
-      station(0,st.side*6.03);
+      const aisle=RailSection.gateBypass(st)?.v??st.side*6.03;
+      station(state().u,aisle);
+      station(0,aisle);
     }
     if(st.island){
       station(0,0);station(-16.65,0);station(-16.65,side*2.74);station(0,side*2.74);
@@ -282,9 +283,10 @@ Tide.railExercise=function(mode){
     }
     check(state().mode==='hall','stairs did not reach hall');
     if(stayInHall)return;
-    station(0,st.side*6.03);
-    station(st.exitOffset,st.side*6.03);
-    station(st.exitOffset,st.side*7.10,'lobby');
+    const aisle=RailSection.gateBypass(st)?.v??st.side*6.03;
+    station(0,aisle);
+    station(st.exitOffset,aisle);
+    station(st.exitOffset,st.side*7.21,'lobby');
     check(state().st===st && hub(st).accessLevels[state().level].id===st.id,'wrong arrival level');
     if(!StationEntry.layout(city,st).axial){
       vestibule(0,-1.94);

@@ -59,14 +59,22 @@ const OldTownView=(()=>{
     for(const it of G.items){
       if(it.city)continue;
       // 粗格记录的是家具所在区域。把物件摆在可用台面内，避开电视、砧板和水果。
-      if(it.id==='remote'){it.x-=.224*TILE;it.y+=.096*TILE;}
       if(it.id==='pot'){it.x-=.467*TILE;it.y-=.30*TILE;}
-      const hanging=it.id==='fan2'||it.id==='bell';
-      itemLift.set(it,hanging?FLOOR1_Y:surfaceYAt(it.x,it.y,it.floor));
+      itemLift.set(it,it.support==='ceiling'?FLOOR1_Y:surfaceYAt(it.x,it.y,it.floor));
+    }
+  }
+  // 台面被撤走时只重采样原占地上方的物品。地面物品和吊装件不依赖这件家具。
+  function releaseSurface(o,floor){
+    const base=floor?FLOOR1_Y:0;
+    for(const [it,y] of itemLift){
+      if(it.floor!==floor||it.broken||y<=base)continue;
+      const x=it.x/TILE,z=it.y/TILE;
+      if(x>=o.x&&x<o.x+o.w&&z>=o.y&&z<o.y+o.h)
+        itemLift.set(it,surfaceYAt(it.x,it.y,floor));
     }
   }
   function update(){
     syncIndoorView();
   }
-  return {update,buildStatic,placeItems,syncIndoorView};
+  return {update,buildStatic,placeItems,releaseSurface,surfaceYAt,syncIndoorView};
 })();

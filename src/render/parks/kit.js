@@ -96,44 +96,40 @@ function parkKit(cityPart,plan,batch){
     this.finish=null;
     const g=MeshKit.geometry({position:this.p.slice(0,this.i),normal:this.n.slice(0,this.i),
       color:this.c.slice(0,count*channels),channels,uv});
-    CITYPARTS.finish(this,g.attributes.position);
+    CITYPARTS.finish(this,g.attributes.position,channels===3?g.attributes.color:null);
     this.p = this.n = this.c = null;
     return g;
   };
 
-  /* 四点面（自动法线；DoubleSide 材质，绕序不敏感但法线要合理） */
+  /* 三角形和四边形用前三个顶点求同一面法线。 */
+  function tri(B, p0, p1, p2, col) {
+    quad(B, p0, p1, p2, null, col);
+  }
   function quad(B, p0, p1, p2, p3, col) {
     const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2];
     const vx = p2[0] - p0[0], vy = p2[1] - p0[1], vz = p2[2] - p0[2];
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const l = Math.hypot(nx, ny, nz) || 1;
     nx /= l; ny /= l; nz /= l;
-    B.need(18);
+    B.need(p3 ? 18 : 9);
     B.v(p0[0], p0[1], p0[2], nx, ny, nz, col);
     B.v(p1[0], p1[1], p1[2], nx, ny, nz, col);
     B.v(p2[0], p2[1], p2[2], nx, ny, nz, col);
+    if (!p3) return;
     B.v(p0[0], p0[1], p0[2], nx, ny, nz, col);
     B.v(p2[0], p2[1], p2[2], nx, ny, nz, col);
     B.v(p3[0], p3[1], p3[2], nx, ny, nz, col);
-  }
-  function tri(B, p0, p1, p2, col) {
-    const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2];
-    const vx = p2[0] - p0[0], vy = p2[1] - p0[1], vz = p2[2] - p0[2];
-    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    const l = Math.hypot(nx, ny, nz) || 1;
-    nx /= l; ny /= l; nz /= l;
-    B.need(9);
-    B.v(p0[0], p0[1], p0[2], nx, ny, nz, col);
-    B.v(p1[0], p1[1], p1[2], nx, ny, nz, col);
-    B.v(p2[0], p2[1], p2[2], nx, ny, nz, col);
   }
 
   /* 轴对齐盒子（跳过底面） */
   function box(B, x0, z0, x1, z1, y0, h, col) {
     if (x1 < x0) { const t = x0; x0 = x1; x1 = t; }
     if (z1 < z0) { const t = z0; z0 = z1; z1 = t; }
-    if (apronHit(x0, z0, x1, z1)) return;
-    cityPart((x0+x1)*.5,(z0+z1)*.5,x1-x0,z1-z0,y0,h);
+    if (!B.local) {
+      if (apronHit(x0, z0, x1, z1)) return;
+      cityPart((x0+x1)*.5,(z0+z1)*.5,x1-x0,z1-z0,y0,h);
+      if(B.contactOnly)return CITYPARTS.current();
+    }
     const y1 = y0 + h;
     if (y1 <= y0 + 0.002) return;
     const ct = shade(col, 1.06), cs = shade(col, 0.95), cs2 = shade(col, 0.88);
@@ -148,9 +144,12 @@ function parkKit(cityPart,plan,batch){
     return CITYPARTS.current();
   }
   function rotBox(B, cx, cz, w, d, y0, h, ang, col) {
-    const rr = Math.hypot(w, d) / 2;
-    if (apronCircle(cx, cz, rr)) return;
-    cityPart(cx,cz,w,d,y0,h,-ang);
+    if (!B.local) {
+      const rr = Math.hypot(w, d) / 2;
+      if (apronCircle(cx, cz, rr)) return;
+      cityPart(cx,cz,w,d,y0,h,-ang);
+      if(B.contactOnly)return CITYPARTS.current();
+    }
     const ca = Math.cos(ang), sa = Math.sin(ang);
     const hw = w / 2, hd = d / 2, y1 = y0 + h;
     const p = [
@@ -180,20 +179,8 @@ function parkKit(cityPart,plan,batch){
     B.v(x1, y, z1, 0, 1, 0, col);
     B.v(x2, y, z2, 0, 1, 0, col);
   }
-  function flatQuad(B, a, b, c, d, y, col) {
-    const xa = Math.min(a[0], b[0], c[0], d[0]), xb = Math.max(a[0], b[0], c[0], d[0]);
-    const za = Math.min(a[1], b[1], c[1], d[1]), zb = Math.max(a[1], b[1], c[1], d[1]);
-    if (apronHit(xa, za, xb, zb)) return;
-    B.need(18);
-    B.v(a[0], y, a[1], 0, 1, 0, col);
-    B.v(b[0], y, b[1], 0, 1, 0, col);
-    B.v(c[0], y, c[1], 0, 1, 0, col);
-    B.v(a[0], y, a[1], 0, 1, 0, col);
-    B.v(c[0], y, c[1], 0, 1, 0, col);
-    B.v(d[0], y, d[1], 0, 1, 0, col);
-  }
-  /* 带逐顶点 alpha 的平铺四边形（只给全局地贴用） */
-  function flatQuadA(B, a, b, c, d, y, col, aa, ab, ac, ad) {
+  /* 地贴可额外传入逐顶点 alpha。 */
+  function flatQuad(B, a, b, c, d, y, col, aa, ab, ac, ad) {
     const xa = Math.min(a[0], b[0], c[0], d[0]), xb = Math.max(a[0], b[0], c[0], d[0]);
     const za = Math.min(a[1], b[1], c[1], d[1]), zb = Math.max(a[1], b[1], c[1], d[1]);
     if (apronHit(xa, za, xb, zb)) return;
@@ -212,7 +199,7 @@ function parkKit(cityPart,plan,batch){
   }
   /* 圆盘 */
   function disc(B, cx, cz, r, y, col, seg) {
-    if (apronCircle(cx, cz, r)) return;
+    if (!B.local && apronCircle(cx, cz, r)) return;
     seg = seg || 12;
     for (let i = 0; i < seg; i++) {
       const a0 = i / seg * TAU, a1 = (i + 1) / seg * TAU;
@@ -258,9 +245,12 @@ function parkKit(cityPart,plan,batch){
   }
   /* 圆柱 / 圆台（带顶盖） */
   function cyl(B, cx, cz, r0, r1, y0, h, col, seg) {
-    if (apronCircle(cx, cz, Math.max(r0, r1))) return;
-    const diameter=2*Math.max(r0,r1);
-    cityPart(cx,cz,diameter,diameter,y0,h,0,true);
+    if (!B.local) {
+      if (apronCircle(cx, cz, Math.max(r0, r1))) return;
+      const diameter=2*Math.max(r0,r1);
+      cityPart(cx,cz,diameter,diameter,y0,h,0,true);
+      if(B.contactOnly)return CITYPARTS.current();
+    }
     seg = seg || 8;
     if (h <= 0.002) return;
     const y1 = y0 + h, cs = shade(col, 0.96), ct = shade(col, 1.05);
@@ -273,7 +263,7 @@ function parkKit(cityPart,plan,batch){
     disc(B, cx, cz, r1, y1, ct, seg);
   }
   function cone(B, cx, cz, r, y0, h, col, seg) {
-    if (apronCircle(cx, cz, r)) return;
+    if (!B.local && apronCircle(cx, cz, r)) return;
     seg = seg || 6;
     if (h <= 0.002) return;
     const y1 = y0 + h;
@@ -285,7 +275,7 @@ function parkKit(cityPart,plan,batch){
   }
   // 错开的冠层轮廓。底层颜色压暗，顶端向受光方向倾斜。
   function blob(B,cx,cz,y0,r,h,col){
-    if(apronCircle(cx,cz,r))return;
+    if(!B.local && apronCircle(cx,cz,r))return;
     const start=TAU*hash2(cx*10,cz*10),seg=8;
     const low=[],belt=[],high=[];
     for(let i=0;i<seg;i++){
@@ -309,12 +299,16 @@ function parkKit(cityPart,plan,batch){
     h = Math.imul(h ^ (h >>> 13), 1274126177);
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
   }
-  box=CITYPARTS.wrap('park','fixture',box);
-  rotBox=CITYPARTS.wrap('park','fixture',rotBox);
-  cyl=CITYPARTS.wrap('park','fixture',cyl);
-  cone=CITYPARTS.wrap('park','fixture',cone);
-  blob=CITYPARTS.wrap('park','fixture',blob);
-  return {Buf, C, PAL, blob, box, cone, cyl, disc, flatQuad, flatQuadA, glowDisc, hash2, mix, quad,
+  const wrap=fn=>{
+    const wrapped=CITYPARTS.wrap('park','fixture',fn);
+    return (...args)=>args[0]?.local?fn(...args):wrapped(...args);
+  };
+  box=wrap(box);
+  rotBox=wrap(rotBox);
+  cyl=wrap(cyl);
+  cone=wrap(cone);
+  blob=wrap(blob);
+  return {Buf, C, PAL, blob, box, cone, cyl, disc, flatQuad, glowDisc, hash2, mix, quad,
     ringFlat, rotBox, shade, top, tri};
 }
 

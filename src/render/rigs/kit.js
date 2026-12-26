@@ -138,8 +138,8 @@ const RIG = (function(){
   }
 
   // 每组的局部顶点随一个原有关节刚性运动。关节仍控制表情、手持物等子节点。
-  function skinOf(segments, mat){
-    const geo = bake(segments.flatMap(s => s.parts));
+  function skinOf(segments, mat, projected=false){
+    const parts=segments.flatMap(s=>s.parts),geo=bake(parts);
     const count = geo.attributes.position.count;
     const indices = new Uint16Array(count * 4);
     const weights = new Uint8Array(count * 4);
@@ -161,6 +161,7 @@ const RIG = (function(){
     // 旧版 Three 用静态包围球做裁剪。覆盖站立、俯身和摆臂，不用局部原点的烘焙边界。
     geo.boundingSphere = new THREE.Sphere(new V3(0, .86, 0), 1.6);
     geo.boundingBox = new THREE.Box3(new V3(-.52, -.06, -.45), new V3(.52, 2.02, .45));
+    if(projected)ProfileLevels.attach(geo,parts,'skin');
     const mesh = new THREE.SkinnedMesh(geo, mat);
     mesh.name = 'human:body';
     mesh.castShadow = mesh.receiveShadow = true;

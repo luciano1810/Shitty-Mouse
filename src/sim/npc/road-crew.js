@@ -73,9 +73,11 @@ function roadCrew(leaving,{elevatedAt,visible,safety,slide,avoidFire,slipCheck})
       }
       if(n.state==='slip'){
         n.t+=dt;
+        const rem=n.slipT-n.t;
+        n.getUp=(n.slipT>1&&rem>0&&rem<.72)?clamp(1-rem/.72,0,1):0;
         slide(n,dt,n.x,n.y);
         if(n.t>=n.slipT){
-          n.state='walk';n.t=n.slipT=0;n.recovering=true;
+          n.state='walk';n.t=n.slipT=n.getUp=0;n.recovering=true;
         }
         return;
       }

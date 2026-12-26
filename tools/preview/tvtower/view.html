@@ -1,0 +1,317 @@
+<!doctype html><html lang="zh-Hans"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>中央电视塔 · 潮湾市</title><link rel="icon" href="data:,">
+<style>
+:root{--ink:#102f3e;--soft:#556d74;--orange:#c74c24;--paper:#f9f7ef;--line:#ccd5d3}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);font:14px/1.5 'PingFang SC','Microsoft Yahei',sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+button,a{font:inherit;color:inherit;border:0;background:none;cursor:pointer;text-decoration:none;padding:0;touch-action:manipulation}button:focus-visible,a:focus-visible{outline:2px solid #dc7e45}button:hover,a:hover{color:var(--orange)}[hidden]{display:none!important}
+main{display:grid;grid-template-columns:minmax(0,1fr) clamp(335px,26vw,425px);height:100svh}
+#stage{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(#a4c8d5,#f4eedc 72%,#e7ddc4);color:var(--ink)}
+#stage.indoor{background:radial-gradient(ellipse at 55% 45%,#fffaf0,#d6e1dc)}
+#stage.dark{background:linear-gradient(#09172d,#163652 66%,#845455);color:white}
+#stage canvas{display:block;width:100%;height:100%;cursor:grab;touch-action:none}
+#stage canvas:active{cursor:grabbing}#wait{position:absolute;top:48%;width:100%;text-align:center}
+#brand{position:absolute;top:28px;left:28px;pointer-events:none;display:flex;align-items:center;gap:13px;line-height:1.15}
+#brand svg{width:38px;height:63px}#brand b{font-size:clamp(22px,2vw,35px);letter-spacing:.09em}#brand small{display:block;font:700 10px Avenir,sans-serif;letter-spacing:.21em;margin-top:6px}
+#buttons,#zoom,#walk{position:absolute;display:flex;gap:3px;flex-wrap:wrap;justify-content:flex-end}
+#buttons{top:29px;right:25px}#zoom{right:24px;bottom:25px}#walk{bottom:25px;left:26px}
+#stage button{border:1px solid #19374724;background:#fffdf5f2;color:var(--ink);border-radius:5px;padding:8px 12px;font-weight:600;font-size:13px;box-shadow:0 2px 9px #172a3612}
+#stage button.on,#stage button:hover,#walk button{background:var(--ink);color:white}
+#stage #zoom button{padding:0;width:37px;height:37px;font:500 20px Avenir,sans-serif}
+#stage #walk button{background:var(--ink);color:white}
+#pins{position:absolute;inset:0;pointer-events:none}.pin{position:absolute;white-space:nowrap;transform:translate(-50%,calc(-100% - 19px));padding:4px 9px;background:#123543ee;color:white;font-weight:600;font-size:12px;border-radius:3px}
+.pin:after{content:"";position:absolute;left:50%;top:100%;width:1px;height:19px;background:#123543}
+.pin:before{content:"";position:absolute;left:calc(50% - 4px);bottom:-23px;width:6px;height:6px;background:#ec602f;border:1px solid white;border-radius:50%}
+aside{padding:clamp(20px,2vw,36px);display:flex;flex-direction:column;overflow:auto;gap:14px}
+header,footer,#actions{display:flex;justify-content:space-between;align-items:center}
+header{border-bottom:1px solid var(--line);padding-bottom:16px;font:700 11px Avenir,sans-serif;letter-spacing:.1em}
+header span:first-child{color:var(--orange)}h1{font-size:clamp(23px,1.86vw,32px);line-height:1.27;letter-spacing:.016em;margin:5px 0 9px}
+p{margin:0;line-height:1.84;font-size:14px;color:var(--soft)}nav{border-top:1px solid var(--line)}
+nav button{display:grid;grid-template-columns:31px auto auto;width:100%;text-align:left;border-bottom:1px solid var(--line);padding:clamp(7px,1.08vh,14px) 10px;font-weight:600;align-items:center}
+nav small,nav i{font:600 11px Avenir,sans-serif;color:var(--soft)}nav small{justify-self:end}nav .on{background:var(--ink);color:white;border-radius:4px}nav .on small,nav .on i{color:#ffe0a2}nav button[data-key=play]:not(.on){color:var(--orange)}
+footer{margin-top:auto;padding-top:6px;font-size:12px;gap:8px}footer span{color:var(--soft)}footer a{font-weight:650}
+#game{padding:12px 0 0}#actions{gap:6px}#actions button{background:var(--ink);color:white;flex:1;border-radius:4px;font-size:13px;font-weight:600;padding:9px 0}#actions button:nth-child(2){background:#c73d1f}
+#actions button:disabled{opacity:.5;cursor:default}#actions #again{flex:0 0 45px;color:var(--ink);background:#e2e6e1}#status{font-size:13px;color:var(--orange);display:block;margin-top:9px;font-weight:600}
+#hint{font-size:12px;color:var(--soft)}
+body.clean main{display:block}body.clean #stage{height:100svh}body.clean #stage>div,body.clean aside{display:none}
+@media(max-height:860px){aside{gap:10px;padding:19px 23px}nav button{padding:7px 9px}p{font-size:13px}header{padding-bottom:12px}h1{font-size:24px}}
+@media(max-width:1000px){#brand{top:15px;left:14px;gap:6px}#brand b{font-size:19px}#brand svg{width:26px;height:40px}#brand small{font-size:6px}#buttons{top:17px;right:14px}#stage #buttons button{padding:6px 7px;font-size:11px}}
+@media(max-width:800px){main{display:block;height:auto}#stage{height:56svh;min-height:320px;position:sticky;top:0;z-index:2}aside{padding:17px 20px;gap:13px}#zoom{bottom:12px;right:12px}#walk{bottom:12px;left:12px}h1{margin:0 0 7px;font-size:23px}nav button{padding:11px}header{padding-bottom:10px}#stage #zoom button{width:33px;height:33px}#brand small{display:none}#brand b{font-size:16px}#brand svg{height:32px}#stage #walk button{font-size:11px;padding:7px}}
+@media(max-width:375px){#brand{display:none}}
+</style>
+<main><section id="stage">
+<div id="wait">正在装配中央电视塔…</div><div id="pins"></div>
+<div id="brand"><svg viewBox="0 0 40 72" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6V12M15 19L20 12L25 19M9 21H31V27H9ZM10 27C17 37 16 51 10 60V66H30V60C24 51 23 37 30 27M10 60H30"/><circle cx="20" cy="4" r="3" fill="#e54e26" stroke="none"/></svg><div><b>中央电视塔</b><small>TIDE BAY　 /　 TV TOWER</small></div></div>
+<div id="buttons"><button id="before">原塔</button><button id="env">周边</button><button id="tag">标注</button><button id="night">夜景</button></div>
+<div id="walk"><button id="near">进入室内　↗</button></div>
+<div id="zoom"><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button><button id="reset" aria-label="复位">↺</button></div>
+</section>
+<aside><header><span>潮湾市　/　原址改建</span><span id="page"></span></header>
+<section><h1 id="title"></h1><p id="desc"></p>
+<div id="game" hidden><div id="actions"><button id="copy">踩复印机</button><button id="switch">按切播键</button><button id="again">重置</button></div><span id="status" aria-live="polite"></span></div></section>
+<nav id="menu" aria-label="分层视图"></nav>
+<div id="hint">拖动旋转　滚轮或双指缩放　Shift 拖动平移</div>
+<footer><span>概念模型 · 未接入游戏</span><a id="file" download="中央电视塔.glb">下载 GLB　↓</a></footer></aside></main>
+<script>/*THREE*/</script><script>
+/*DATA*/
+const T=THREE,$=id=>document.getElementById(id),stage=$('stage'),clean=new URLSearchParams(location.search).has('clean')
+if(clean)document.body.classList.add('clean')
+const scene=new T.Scene(),layers={},lit=[],darkened=[],materials={},points=[],lamps=[],anch=new T.Vector3()
+const offsets={lobby:0,news:4.6,studio:4.6,live:4.6,pirate:4.6,paper:4.6,edit:8.6,deck:-124,lookout:-124,cafe:-118.5,tea:-118.5,roof:-113,terrace:-113}
+let key='home',cam,R,sky,sun,night=false,env=1,old=false,tags=false,near=false,paper=false,pirate=false
+let span=145,minWidth=74,spanY,yaw,pitch,zoomFactor=1,dist=220,fov=45,dirty=true
+function reset(){
+ const v=views[key],e=near?v.close:v.eye
+ stage.classList.toggle('indoor',!v.env&&key!=='mast')
+ if(e){
+  cam=new T.PerspectiveCamera(45,1,.04,550)
+  anch.set(e[3],e[4],e[5])
+  const d=new T.Vector3(...e.slice(0,3)).sub(anch)
+  dist=d.length();yaw=Math.atan2(d.x,d.z);pitch=Math.asin(d.y/dist);fov=e[6]
+ }else{
+  cam=new T.OrthographicCamera(-1,1,1,-1,.1,600);dist=220
+  anch.set(...v.cam.slice(0,3));[yaw,pitch,span,minWidth]=v.cam.slice(3)
+ }
+ zoomFactor=1;dirty=true
+}
+function updateLayers(){
+ const v=views[key],show=new Set(old?['site','rail','existing']:v.show.split(' '))
+ if(near&&['tea','deck'].includes(key)){
+  for(const k of (views.home.show+' backdrop context').split(' '))show.add(k)
+  stage.classList.remove('indoor')
+ }
+ if(env>0)show.add('backdrop')
+ if(env===2)show.add('context')
+ if(show.has('studio')){
+  if(paper)show.add('paper')
+  if(pirate){show.delete('live');show.add('pirate')}
+ }
+ for(const [k,o] of Object.entries(layers)){
+  o.visible=show.has(k)
+  o.position.set(0,key==='split'?(offsets[k]||0):0,0)
+  if(key==='plans')o.position.set(k==='lobby'?-24:k==='edit'?24:0,k==='lobby'?-.13:k==='edit'?-11.4:-5.4,0)
+ }
+ $('before').textContent=old?'新塔':'原塔';$('before').classList.toggle('on',old)
+ $('env').textContent=['无邻楼','后景','全街区'][env];$('env').classList.toggle('on',env===2)
+ $('env').title='切换周边建筑的显示范围'
+ $('near').textContent=near?'返回楼层　↙':'进入室内　↗'
+ $('pins').hidden=!tags||old||near
+ $('tag').classList.toggle('on',tags)
+ $('tag').hidden=!v.pins||old||near
+ $('title').textContent=old?'原中央广播塔':v.title
+ $('desc').textContent=old?'原楼为 14 层、44.8 米高的玻璃办公楼。这里用原始地契还原体量，点击「新塔」可从同一视角比较。':v.desc
+ if(actor){actor.visible=key==='play';if(!inFlight)actor.position.copy(landing())}
+ $('copy').disabled=paper||pirate||inFlight;$('switch').disabled=pirate||inFlight
+ $('status').textContent=pirate?'切播成功！广场大屏换成鼠尾特写，定损 ¥28,000。':paper?'报纸糊住了保安，快按切播键！':'直播中 · 等待切播'
+ R.shadowMap.needsUpdate=true;dirty=true
+}
+function change(k){
+ key=Object.hasOwn(views,k)?k:'home'
+ const v=views[key]
+ env=v.env||0;near=old=false;tags=key==='site'||key==='plans'
+ $('game').hidden=key!=='play';$('near').hidden=!v.close;$('before').hidden=!v.env||key==='site';$('env').hidden=!v.env
+ $('page').textContent=String(Object.keys(views).indexOf(key)+1).padStart(2,'0')+'　/　'+Object.keys(views).length
+ for(const el of $('menu').children){
+  el.classList.toggle('on',el.dataset.key===key);el.setAttribute('aria-pressed',el.dataset.key===key)
+ }
+ points.length=0;$('pins').replaceChildren()
+ for(const [txt,...p] of v.pins||[]){
+  const el=document.createElement('span');el.className='pin';el.textContent=txt;$('pins').append(el);points.push([el,new T.Vector3(...p)])
+ }
+ reset();updateLayers();lights()
+}
+function lights(){
+ stage.classList.toggle('dark',night)
+ $('night').classList.toggle('on',night);$('night').textContent=night?'日景':'夜景'
+ sun.intensity=night?.42:.74;sun.color.setHex(night?0x91baff:0xfff2df)
+ sky.color.setHex(night?0x93b3e4:0xfffef7);sky.groundColor.setHex(night?0x885648:0xe1e2dc);sky.intensity=night?.28:.61
+ const v=views[key],r=key==='home'||key==='compare'?134:v.env?85:key==='plans'?40:key==='mast'||key==='split'?46:19
+ Object.assign(sun.shadow.camera,{left:-r,right:r,top:r,bottom:-r})
+ sun.shadow.camera.updateProjectionMatrix()
+ sun.shadow.normalBias=r*.0005;sun.shadow.bias=-.00013
+ sun.target.position.copy(anch);sun.position.copy(anch).add(new T.Vector3(68,102,key==='play'||key==='studio'?-62:49))
+ sun.target.updateMatrixWorld()
+ for(const m of lit)m.emissive.copy(m.color).multiplyScalar(night?2.5:.07)
+ for(const m of darkened)m.color.copy(m.userData.day).multiplyScalar(night?.52:1)
+ for(const l of lamps){l.visible=night||near;l.intensity=night?2.9:1.12}
+ for(const m of Object.values(materials)){
+  if(m.userData.silver)m.emissive.setHex(night?0x0a101a:0x000000)
+  if(m.userData.aerial)m.emissive.setHex(night?0x0b1219:0x000000)
+  if(m.userData.glazing)m.emissive.setHex(night?0x704329:0x000000)
+ }
+ R.shadowMap.needsUpdate=true;dirty=true
+}
+function draw(){
+ if(!dirty)return
+ const w=stage.clientWidth,h=stage.clientHeight,asp=w/h
+ if(R.domElement.width!==Math.floor(w*R.getPixelRatio())||R.domElement.height!==Math.floor(h*R.getPixelRatio()))R.setSize(w,h,false)
+ if(cam.isPerspectiveCamera){
+  cam.aspect=asp;cam.fov=Math.min(110,2*Math.atan(Math.tan(fov*Math.PI/360)*Math.max(1,1.42/asp)*zoomFactor)*180/Math.PI)
+  spanY=2*dist*Math.tan(cam.fov*Math.PI/360)
+ }else{
+  spanY=Math.max(span,minWidth/asp)*zoomFactor
+  cam.top=spanY/2;cam.bottom=-cam.top;cam.right=asp*cam.top;cam.left=-cam.right
+ }
+ cam.updateProjectionMatrix();cam.position.copy(anch).addScaledVector(new T.Vector3(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)),dist)
+ cam.lookAt(anch);cam.updateMatrixWorld();R.render(scene,cam)
+ for(const [el,p] of points){
+  const q=p.clone().project(cam);el.style.left=((q.x+1)*w/2)+'px';el.style.top=((1-q.y)*h/2)+'px'
+ }
+ dirty=false
+}
+function redraw(){dirty=true;requestAnimationFrame(draw)}
+function zoom(f){zoomFactor=Math.max(.055,Math.min(3,zoomFactor*f));redraw()}
+let actor,flight,inFlight=false
+function mouse(){
+ const g=new T.Group()
+ function o(x,y,z,w,h,d,c){
+  const m=new T.Mesh(new T.SphereGeometry(1,16,12),new T.MeshLambertMaterial({color:c}))
+  m.scale.set(w,h,d);m.position.set(x,y,z);m.castShadow=true;g.add(m)
+ }
+ o(0,.145,0,.146,.153,.255,0xf2e5c8);o(0,.21,.175,.143,.126,.146,0xe8d3b8)
+ for(const s of [-1,1]){
+  o(s*.106,.31,.122,.071,.083,.033,0xd37665);o(s*.097,.225,.265,.022,.024,.019,0x14272b)
+  o(s*.104,.03,-.126,.045,.028,.085,0xe78f7d)
+ }
+ o(0,.194,.317,.027,.02,.02,0xf47c73)
+ const tail=new T.CatmullRomCurve3([[0,.135,-.18],[-.165,.101,-.356],[-.046,.052,-.54],[.156,.131,-.62]].map(p=>new T.Vector3(...p)))
+ g.add(new T.Mesh(new T.TubeGeometry(tail,22,.017,7),new T.MeshLambertMaterial({color:0xe47a6c})))
+ scene.add(g);return g
+}
+function landing(){return new T.Vector3(...(pirate?targets.desk:paper?targets.copier:[-3.57,5.45,-7.96]))}
+function jump(switching){
+ if(inFlight||pirate)return
+ const a=landing(),b=new T.Vector3(...(switching?targets.desk:targets.copier))
+ const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:660
+ const start=performance.now()
+ inFlight=true;updateLayers()
+ function step(now){
+  const t=duration?Math.min(1,Math.max(0,(now-start)/duration)):1
+  actor.position.lerpVectors(a,b,t);actor.position.y+=4*t*(1-t)*1.58
+  actor.rotation.y=Math.atan2(b.x-a.x,b.z-a.z)*(1-t**5)
+  if(t<1)flight=requestAnimationFrame(step)
+  else{inFlight=false;if(switching)pirate=true;else paper=true;updateLayers()}
+  redraw()
+ }
+ flight=requestAnimationFrame(step)
+}
+function controls(){
+ const M=new Map(),cv=R.domElement
+ cv.addEventListener('contextmenu',e=>e.preventDefault())
+ cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);M.set(e.pointerId,[e.clientX,e.clientY]);cv.style.cursor='grabbing'}
+ cv.onpointermove=e=>{
+  const p=M.get(e.pointerId);if(!p)return
+  const x=e.clientX,y=e.clientY,dx=x-p[0],dy=y-p[1]
+  if(M.size===2){
+   const q=[...M.entries()].find(([k])=>k!==e.pointerId)[1]
+   zoom(Math.hypot(p[0]-q[0],p[1]-q[1])/Math.max(2,Math.hypot(x-q[0],y-q[1])))
+  }else if(e.shiftKey||e.buttons===2){
+   const s=spanY/stage.clientHeight;anch.addScaledVector(new T.Vector3().setFromMatrixColumn(cam.matrixWorld,0),-dx*s)
+   anch.addScaledVector(new T.Vector3().setFromMatrixColumn(cam.matrixWorld,1),dy*s)
+  }else{yaw-=dx*.007;pitch=Math.min(1.569,Math.max(.018,pitch+dy*.006))}
+  M.set(e.pointerId,[x,y]);redraw()
+ }
+ cv.onlostpointercapture=cv.onpointerup=cv.onpointercancel=e=>{M.delete(e.pointerId);cv.style.cursor='grab'}
+ cv.onwheel=e=>{e.preventDefault();zoom(Math.exp(Math.max(-.27,Math.min(.27,e.deltaY*.001))))}
+ $('plus').onclick=()=>zoom(.82);$('minus').onclick=()=>zoom(1/.82);$('reset').onclick=()=>{reset();redraw()}
+ const action=(id,fn)=>$(id).onclick=()=>{fn();updateLayers();redraw()}
+ action('night',()=>{night=!night;lights()})
+ action('env',()=>{env=(env+1)%3})
+ action('before',()=>{old=!old})
+ action('near',()=>{near=!near;reset();lights()})
+ action('tag',()=>{tags=!tags})
+ $('copy').onclick=()=>jump(false)
+ $('switch').onclick=()=>jump(true)
+ action('again',()=>{cancelAnimationFrame(flight);actor.rotation.y=0;inFlight=pirate=paper=false})
+ let startPoint
+ cv.addEventListener('pointerdown',e=>startPoint=[e.clientX,e.clientY])
+ cv.addEventListener('pointerup',e=>{
+  if(key!=='play'||!startPoint||Math.hypot(e.clientX-startPoint[0],e.clientY-startPoint[1])>6)return
+  const r=cv.getBoundingClientRect()
+  for(const [t,id] of [[targets.copier,'copy'],[targets.desk,'switch']]){
+   const p=new T.Vector3(...t).project(cam)
+   if(Math.hypot(e.clientX-r.left-r.width*(p.x+1)/2,e.clientY-r.top-r.height*(1-p.y)/2)<Math.max(19,r.height*.061))$(id).click()
+  }
+ })
+ for(const [i,[k,v]] of Object.entries(views).entries()){
+  const b=document.createElement('button');b.dataset.key=k
+  b.innerHTML='<i>'+String(i+1).padStart(2,'0')+'</i>'+v.label+'<small>'+v.tag+'</small>'
+  b.onclick=()=>{if(location.hash==='#'+k){change(k);redraw()}else location.hash=k}
+  $('menu').append(b)
+ }
+ window.onhashchange=()=>{change(location.hash.slice(1));redraw()}
+ window.onresize=redraw
+}
+// Soft sky reflections track the curvature in both orthographic and interior views.
+function facadeFinish(m,silver){
+ m.customProgramCacheKey=()=>silver?'pearl':'window'
+ m.onBeforeCompile=shader=>{
+  const finish=silver?`
+   float flank=smoothstep(0.24,0.84,abs(normal.x));
+   float glint=exp(-pow(abs(normal.x+0.42)*4.25,2.0));
+   outgoingLight*=mix(vec3(0.97,0.96,0.93),vec3(0.64,0.72,0.78),flank);
+   outgoingLight*=1.0+glint*0.21;
+   outgoingLight+=vec3(0.18,0.21,0.25)*pow(1.0-facing,2.2)*skyLevel;
+  `:`
+   float edge=pow(1.0-facing,2.2);
+   outgoingLight=mix(outgoingLight,vec3(0.38,0.58,0.74)*skyLevel,0.62*edge);
+   diffuseColor.a+=edge*0.26;
+  `
+  shader.fragmentShader=shader.fragmentShader.replace('#include <output_fragment>',`
+   float facing=clamp(abs(normal.z),0.0,1.0);
+   float skyLevel=clamp(1.6*diffuseColor.b,0.0,1.0);
+   ${finish}
+   #include <output_fragment>`)
+ }
+}
+async function start(){
+ const compressed=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))
+ const bin=await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+ $('file').href=URL.createObjectURL(new Blob([bin],{type:'model/gltf-binary'}))
+ const len=new DataView(bin).getUint32(12,true),doc=JSON.parse(new TextDecoder().decode(new Uint8Array(bin,20,len)))
+ R=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:clean,alpha:true})
+ R.setPixelRatio(clean?1:Math.min(2,devicePixelRatio));R.outputEncoding=T.sRGBEncoding;stage.prepend(R.domElement)
+ R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;R.shadowMap.autoUpdate=false
+ sky=new T.HemisphereLight(0xfffdf4,0xe2ddd4,.83);sun=new T.DirectionalLight(0xfff2d9,.96);sun.castShadow=true
+ sun.shadow.mapSize.set(3072,3072);Object.assign(sun.shadow.camera,{left:-87,right:87,top:73,bottom:-73,near:1,far:350})
+ sun.shadow.normalBias=.024;sun.shadow.bias=-.00018;scene.add(sun,sun.target,sky)
+ for(let h of [7,156.7,161.2])for(let i of [-1,1]){
+  const l=new T.PointLight(0xffdcad,.86,18,1.2);l.position.set(i*5,h,h===161.2?-1:3);scene.add(l);lamps.push(l)
+ }
+ function attr(i){const a=doc.accessors[i],b=doc.bufferViews[a.bufferView],is=a.type==='SCALAR';return new T.BufferAttribute(new(is?Uint32Array:Float32Array)(bin,28+len+b.byteOffset,b.byteLength/4),is?1:3)}
+ for(const n of doc.nodes){
+  const o=layers[n.name]=new T.Group();scene.add(o);o.name=n.name
+  for(const p of doc.meshes[n.mesh].primitives){
+   const g=new T.BufferGeometry()
+   g.setAttribute('position',attr(p.attributes.POSITION));g.setAttribute('normal',attr(p.attributes.NORMAL));g.setIndex(attr(p.indices))
+   const d=doc.materials[p.material],f=d.pbrMetallicRoughness.baseColorFactor
+   if(!materials[p.material]){
+    const m=materials[p.material]=new T.MeshLambertMaterial({color:new T.Color(f[0],f[1],f[2]),side:T.DoubleSide})
+    if(f[3]<1){m.transparent=true;m.opacity=f[3];m.side=T.FrontSide;m.depthWrite=false}
+    m.userData.day=m.color.clone();m.userData.glazing=d.name==='#658c9d'||d.name==='#728c98';m.userData.silver=d.name==='#d9dedd'
+    m.userData.aerial=d.name==='#ecece6'||d.name==='#d7d9d5'
+    if(m.userData.silver||d.name==='#658c9d')facadeFinish(m,m.userData.silver)
+    if(/fff1ad|ffbe62|65efe1|ff3e29|ffe6a0|f78039|fa8a46|ffbd61|ffd04d|f6c255|ffe0a8/i.test(d.name))lit.push(m)
+    else darkened.push(m)
+   }
+   const a=new T.Mesh(g,materials[p.material]);a.castShadow=!materials[p.material].transparent&&!['site'].includes(n.name);a.receiveShadow=!materials[p.material].userData.silver;o.add(a)
+  }
+ }
+ for(const [k,t,x,y,z,w,h,a,bg,fg] of signs){
+  const c=document.createElement('canvas'),ctx=c.getContext('2d');c.width=Math.min(2048,Math.round(112*w/h));c.height=112
+  ctx.fillStyle=bg;ctx.fillRect(0,0,c.width,112);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 68px sans-serif';ctx.fillStyle=fg;ctx.fillText(t,c.width/2,58,c.width*.94)
+  const tex=new T.CanvasTexture(c);tex.encoding=T.sRGBEncoding
+  const obj=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tex}));obj.position.set(x,y,z);obj.rotation.y=a;layers[k].add(obj)
+ }
+
+ actor=mouse();controls();change(location.hash.slice(1));draw();$('wait').remove()
+ if(clean)window.plate=(k,opt={})=>{
+  paper=!!opt.paper;pirate=!!opt.pirate;night=!!opt.night;change(k)
+  old=!!opt.old;near=!!opt.near;env=opt.env??env;reset()
+  if(opt.pose){anch.set(...opt.pose.slice(0,3));[yaw,pitch,span,minWidth]=opt.pose.slice(3)}
+  updateLayers();lights();draw()
+  return true
+ }
+ document.body.dataset.ready='1'
+}
+start().catch(e=>{console.error(e);$('wait').textContent='请用支持 WebGL 的新版浏览器打开，或查看随附的设计图册。'})
+</script></html>

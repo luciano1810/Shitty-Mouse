@@ -64,6 +64,8 @@ function interiorKit(CONTACT3,partFinish){
     };
   }
   Batch.prototype.add = function(geo, color, fin, x, y, z, rx, ry, rz, sx=1, sy=1, sz=1, decorative=false){
+    if(color===C.ceramic&&(!fin||fin==='rough'||fin==='gloss'))fin='ceramic';
+    if(color===C.plastic&&(!fin||fin==='rough'||fin==='gloss'))fin='plastic';
     const key = this.b[fin] ? fin : 'rough';
     const surface=key==='rough' ? partFinish(fin,color,SURFACE3.codes.plaster) : 0;
     const b = this.b[key];
@@ -77,10 +79,11 @@ function interiorKit(CONTACT3,partFinish){
     }
     if(!decorative && this.shellPlan && geo===GEO.box && fin!=='emit'){
       CONTACT3.wall(this.shellPlan,x,y,z,sx,sy,sz,ry,this.partition);
-    } else if(fin!=='emit' && geo===GEO.box && Math.min(sx,sy,sz)>=.048 && Math.max(sx,sy,sz)>.14 && Math.max(sx,sy,sz)<3.5){
-      geo=FORM3.bevel(sx,sy,sz);
+    } else if(!this.preview && fin!=='emit' && geo===GEO.box && Math.min(sx,sy,sz)>=.048 && Math.max(sx,sy,sz)>.14 && Math.max(sx,sy,sz)<3.5){
+      geo=fin==='cloth'?FORM3.cushion(sx,sy,sz):FORM3.bevel(sx,sy,sz);
       M.compose(_v,_q,_s.set(1,1,1));
     }
+    if(this.contactOnly)return;
     const start=b.pos.length;
     MeshKit.append(b,geo,M,color,{linear:true,mode:'paint',surface,
       shade:key!=='emit'&&key!=='floor'&&key!=='glass'});
@@ -99,12 +102,16 @@ function interiorKit(CONTACT3,partFinish){
     this.add(ensureGeo().plane, color, fin || 'rough', x, y, z, rx || 0, ry || 0, 0, pw, ph, 1);
   };
 
+  Batch.prototype.wallContact=function(x,y,z,w,h,d){
+    if(this.shellPlan)CONTACT3.wall(this.shellPlan,x,y,z,w,h,d,0,this.partition);
+  };
   // 单张双面玻璃只混合一次，实体仍使用有厚度的墙板。
   Batch.prototype.glass=function(x,y,z,w,h,depth,color,vertical){
     this.plane(color,w,h,x,y,z,0,vertical?Math.PI*.5:0,'glass');
     CONTACT3.wall(this.shellPlan,x,y,z,vertical?depth:w,h,vertical?w:depth,0,this.partition);
   };
-  Batch.prototype.model=function(source,x,y,z,sx=1,sy=1,sz=1,yaw=0){
+  Batch.prototype.model=function(source,x,y,z,sx=1,sy=1,sz=1,yaw=0,wallSize=null){
+    if(wallSize&&this.shellPlan)CONTACT3.wall(this.shellPlan,x,y,z,...wallSize,0,this.partition);
     const set=this.instances??=new FixtureInstances();
     const matrix=set.place(source,x,y,z,sx,sy,sz,yaw,null,this.collider||this.partition);
     if(this.collider)CONTACT3.captureModel(this.collider,source,matrix);
@@ -125,13 +132,14 @@ function interiorKit(CONTACT3,partFinish){
       const geo=MeshKit.geometry({position:b.pos,normal:b.nor,uv:b.uv,color:b.col});
       CITYPARTS.finish(b,geo.attributes.position,geo.attributes.color,false);
       const mat = k==='floor' ? batch.floorMat : mats[k];
-      if(k==='floor')owned.mats.push(mat);
+      if(k==='floor'&&!owned.mats.includes(mat))owned.mats.push(mat);
       const mesh = new THREE.Mesh(geo, mat);
       mesh.name = name + ':' + k;
       mesh.castShadow = (k !== 'glass' && k !== 'emit');
       mesh.receiveShadow = (k !== 'glass' && k !== 'emit');
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();
+      if(mesh.castShadow&&k!=='floor')VISIBILITY3.registerRoom(mesh);
       group.add(mesh);
       owned.geos.push(geo);
     }

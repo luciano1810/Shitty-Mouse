@@ -1,7 +1,7 @@
 // 路人卡通乱语语音（3D 空间实时按距离淡出）+ 室内电视真实 3D 淡入淡出新闻播报。
 const TideSpeech=(()=>{
-  let tvState=null;
-  let lastNpcAt=-10, lastUrgentAt=-10, lastTvCheck=-10, lastTvSeen=-20, lastTvKey='', lastChimeKey='', lastChimeAt=-20;
+  let tvState=null,lastTvSource=null,tvCaption=null;
+  let lastNpcAt=-10, lastUrgentAt=-10, lastTvCheck=-10, lastTvSeen=-20, lastTvKey='';
   let tvHumActive=false;
   const urgentKeys=new Set(['panic','slip','burn','rage','again','flee','gross','caught']);
   const babbleQueue=[];
@@ -71,7 +71,7 @@ const TideSpeech=(()=>{
       const b=babbleQueue[i];
       if(now<b.at)continue;
       babbleQueue.splice(i,1);
-      if(!b.n||b.n.dead||b.inBuilding!==!!G.inBuilding||(!G.inBuilding&&(b.n.floor||0)!==G.floor))continue;
+      if(now-b.at>.12||!b.n||b.n.dead||b.inBuilding!==!!G.inBuilding||(!G.inBuilding&&(b.n.floor||0)!==G.floor))continue;
       const sp=AU.spatial(b.n.x,b.n.y,b.maxDistPx);
       if(sp.gain<=0.02)continue;
       const out=AU.ctx.createGain();
@@ -85,21 +85,6 @@ const TideSpeech=(()=>{
       setTimeout(()=>{try{out.disconnect();pan.disconnect();}catch(e){}},Math.round((b.dur+0.25)*1000));
     }
   }
-  function tvChime(breaking,px,py,maxDistPx){
-    const sp=AU.spatial(px,py,maxDistPx);
-    if(sp.gain<=0.03)return;
-    const out=AU.ctx.createGain();
-    out.gain.value=clamp(sp.gain*(breaking?0.72:0.38),0.04,0.78);
-    const pan=AU.panner(sp.pan);
-    out.connect(pan).connect(AU.bus('sfx'));
-    const t=AU.now()+0.01;
-    const notes=breaking?[659.25,830.61,987.77]:[523.25,783.99];
-    for(let i=0;i<notes.length;i++){
-      AU.tone(t+i*0.095,notes[i],notes[i],0.15,'triangle',0.038,out);
-      AU.tone(t+i*0.095,notes[i]*2,notes[i]*2,0.09,'sine',0.012,out);
-    }
-    setTimeout(()=>{try{out.disconnect();pan.disconnect();}catch(e){}},900);
-  }
   // 只检索当前所在室内的实体电视机（平时走在大街上绝不触发电视播报！）
   function nearestTv(){
     if(!rat||!AU.isIndoor())return null;
@@ -107,30 +92,39 @@ const TideSpeech=(()=>{
     const objs=AU.scene.fittings()||MAP[G.floor]?.objs||[];
     let best=null, bestD=9.5;
     for(const o of objs){
-      if(!o||o.kind!=='tv'||o.broken||o.thrown)continue;
-      const tx=o.x+(o.w||1)*0.5, tz=o.y+(o.h||1)*0.5;
+      if(!Televisions.on(o))continue;
+      const tx=o.centerX??o.x+(o.w||1)*0.5, tz=o.centerZ??o.y+(o.h||1)*0.5;
       const d=Math.hypot(tx-rx,tz-rz);
-      if(d<bestD){bestD=d;best={d,maxD:9.5,x:tx*TILE,y:tz*TILE};}
+      if(d<bestD){bestD=d;best={source:o,d,maxD:9.5,x:tx*TILE,y:tz*TILE};}
     }
     return best;
   }
   function tickTv(live){
     const tv=live?nearestTv():null;
     const now=G.t||0;
+    // 近处直接读屏幕。走到柜前、切换声源或关机时收掉原有的远距字幕。
+    const showCaption=tv&&tv.d>2.5;
+    if(tvCaption&&(!showCaption||tv.source!==lastTvSource||tvCaption.life<=0)){
+      tvCaption.life=0;
+      tvCaption=null;
+    }
     if(!tv){
       if(tvHumActive){__bridge(6,-303,-1);tvHumActive=false;}
-      // 离开客厅/电视一段时间后再走回来时，清掉旧键以便立刻无缝续播
-      if(now-lastTvSeen>1.0){lastTvKey='';}
-      tvState={gain:0,pan:0};
+      // 关机立即中止播报，快速重开也能听到当前新闻。走远时仍自然淡出。
+      const off=!!lastTvSource&&!Televisions.on(lastTvSource);
+      if(off||now-lastTvSeen>1.0){lastTvKey='';lastTvCheck=-10;}
+      lastTvSource=null;
+      tvState={gain:0,pan:0,off};
       return;
     }
+    lastTvSource=tv.source;
     lastTvSeen=now;
     const sp=AU.spatial(tv.x,tv.y,tv.maxD*TILE);
     const busVol=AU.muted||Tide.quiet?0:AU.vol('master')*AU.vol('sfx');
     const gain=clamp(sp.gain*busVol*0.92,0,0.92);
-    const hum=gain*0.015;
+    const hum=sp.gain*.015;
     if(hum>0.0005){
-      __bridge(6,-303,5,3,0,0,520,520,hum,sp.pan,0,0,1500,260);
+      __bridge(6,-303,5,2,0,0,520,520,hum,sp.pan,0,0,1500,260);
       tvHumActive=true;
     }else if(tvHumActive){
       __bridge(6,-303,-1);tvHumActive=false;
@@ -152,14 +146,10 @@ const TideSpeech=(()=>{
               : (story.tag?story.tag+'：':'')+head+(detail?'。'+detail:'');
             frame.text=line;
             frame.breaking=!!story.breaking;
-            if((story.breaking || key!==lastChimeKey) && now-lastChimeAt>=5.5){
-              tvChime(!!story.breaking,tv.x,tv.y,tv.maxD*TILE);
-              lastChimeKey=key;
-              lastChimeAt=now;
-            }
+            // 片头提示音已包含在宿主合成的同一段播报中。
             lastTvKey=key;
-            if(gain>0.12){
-              addText(tv.x,tv.y-20,'📺 '+head,'#9fe6ff',12);
+            if(showCaption&&gain>0.12){
+              tvCaption=addText(tv.x,tv.y-20,'📺 '+head,'#9fe6ff',12);
             }
           }
         }
@@ -168,10 +158,11 @@ const TideSpeech=(()=>{
     tvState=frame;
   }
   function reset(){
+    lastTvSource=tvCaption=null;
     tvState={gain:0,pan:0};
     babbleQueue.length=0;
     if(tvHumActive){__bridge(6,-303,-1);tvHumActive=false;}
-    lastNpcAt=-10;lastUrgentAt=-10;lastTvCheck=-10;lastTvSeen=-20;lastTvKey='';lastChimeKey='';lastChimeAt=-20;
+    lastNpcAt=-10;lastUrgentAt=-10;lastTvCheck=-10;lastTvSeen=-20;lastTvKey='';
   }
   return {
     get tv(){return tvState;},

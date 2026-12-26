@@ -11,7 +11,8 @@ function markChallenge(id,run,cleared){
   }else if(id==='old'){
     target=nearest(MAP.ground.objs.filter(o=>o.kind==='hole').map(o=>[o.x+.5,o.y+.5,'鼠洞']));
   }else if(id==='rail'){
-    target=nearest(CITY3D.stations.filter(BAYTRACK.served).map(st=>[st.entrance.x+.5,st.entrance.y+.5,st.name]));
+    target=nearest(CITY3D.stationIndex.entries.filter(st=>!st._entryRuined&&BAYTRACK.served(st))
+      .map(st=>[st.entrance.x+.5,st.entrance.y+.5,st.name]));
   }else if(id==='site'){
     const g=CITY3D.worksite.pedestrian;
     target=[g.x,g.z,CITY3D.worksite.name];

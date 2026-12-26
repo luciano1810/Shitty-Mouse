@@ -14,6 +14,8 @@ function trafficStep(S,gapGrid,world){
     const tick = (S._carTick = ((S._carTick || 0) + 1));
     const bucket = tick % FAR_BUCKETS;
     gapGrid.clear();
+    // 与路口邻车索引共用一次扫描，环线内的初始顺序仍是车池顺序。
+    for(const loop of S.highways)(loop._cars??=[]).length=0;
     let crashedCount = 0;
     for (let i = 0; i < cars.length; i++){
       const car = cars[i];
@@ -26,8 +28,9 @@ function trafficStep(S,gapGrid,world){
       if (car.effect?.crashed && !car.effect.exploded) crashedCount++;
       const dx = car.x - px, dz = car.z - pz;
       const d2 = dx * dx + dz * dz;
-      const visCar = !S.viewValid || world.inView(car.x, car.z, car.highway ? 10 : 6, (car.y || 0) + 1.5);
-      const isNear = d2 <= 65 * 65 || (visCar && (d2 <= NEAR_SIM_R2 || (car.highway && d2 <= 290 * 290)));
+      const isNear = d2 <= 65 * 65 ||
+        (d2 <= NEAR_SIM_R2 || car.highway && d2 <= 290 * 290) &&
+        (!S.viewValid || world.inView(car.x,car.z,car.highway ? 10 : 6,(car.y || 0) + 1.5));
       car._near = isNear;
       car._d2 = d2;
       if (S.seeding || isNear || car.highway || car.effect || car.drop || car.ambJob || car.fireJob){
@@ -50,21 +53,50 @@ function trafficStep(S,gapGrid,world){
         car._yawCached = car.yaw;
       }
       gapGrid.add(car.x,car.z,car);
+      if(i>=STREET_CARS && car.highway && car.loop)car.loop._cars.push(car);
+    }
+    if(!S.seeding)for(const body of G.cars){
+      const lane=body.lane;
+      if(lane&&!body.crashed)gapGrid.add(lane.x,lane.z,lane);
     }
     S._crashedCount = crashedCount;
     for (let i = 0; i < cars.length; i++){
       const car = cars[i];
       if (!car.active || !car._stepNow) continue;
-      let best = 999;
-      if (!car.highway) (car._nearBodies || (car._nearBodies=[])).length=0;
-      for(const list of gapGrid.around(car.x,car.z)){
-        best=Math.min(best,S.junctions.leaderGap(car,list));
-      }
-      car.gap=best;
+      spacing(car);
     }
   }
+  function spacing(car){
+    let best = 999;
+    if (!car.highway) (car._nearBodies || (car._nearBodies=[])).length=0;
+    for(const list of gapGrid.around(car.x,car.z)){
+      best=Math.min(best,S.junctions.leaderGap(car,list));
+    }
+    car.gap=best;
+  }
+  // 断刹后巡游和普通车都释放路口，沿惯性方向前进，直到扫掠命中。
+  function drift(car,body,dt){
+    S.junctions.releaseNode(car);
+    const heading=car.yaw+body.skid*.62;
+    car.x+=Math.sin(heading)*car.speed*dt;
+    car.z+=Math.cos(heading)*car.speed*dt;
+  }
+  function follow(car,dt){
+    if(car.body.brakeFailed){
+      const {x,y,z,body}=car;
+      advanceRoadSkid(car,body,dt);
+      drift(car,body,dt);
+      world.finishSlide(car,x,y,z,body.yaw);
+      return false;
+    }
+    car._fx=Math.sin(car.yaw);car._fz=Math.cos(car.yaw);
+    spacing(car);
+    gapAhead(car);
+    S.driving.stepStreetTraffic(car,dt,S.playerRef);
+    return car.mode==='drive'&&car.edge===car.trip.targetEdge&&
+      car.s>=(car.dir>0?car.trip.sF:car.trip.sB)-.1;
+  }
   function highwayGaps(){
-    const {cars}=S;
     /* 高架前车间距（沿闭环顺序，复用排序数组零 GC） */
     for (let i = 0; i < S.highways.length; i++){
       const loop = S.highways[i];
@@ -90,12 +122,7 @@ function trafficStep(S,gapGrid,world){
           node.clearingStallAt = null;
         }
       }
-      const list = loop._cars || (loop._cars = []);
-      list.length = 0;
-      for (let k = STREET_CARS; k < cars.length; k++){
-        const c = cars[k];
-        if (c.active && !c.effect?.tow && c.highway && c.loop === loop) list.push(c);
-      }
+      const list=loop._cars;
       if (list.length > 1){
         list.sort(function(a, b){ return a.s - b.s; });
         const lastIdx = loop.open ? list.length - 1 : list.length;
@@ -123,19 +150,15 @@ function trafficStep(S,gapGrid,world){
     const interact=live&&(car._d2<24*24||car.effect||riding||car.fireJob||car.ambJob);
     if(!interact||!world.contact(car,stepDt)){
       if(live&&car._d2<32*32)world.remember(car,x*TILE,z*TILE,yaw);
-      if(car.effect?.brakeFailed){
-        // 断线后车辆沿惯性方向滑出，不能在路口重新追踪车道或自动入库。
-        S.junctions.releaseNode(car);
-        const heading=car.yaw+car.effect.skid*.62;
-        car.x+=Math.sin(heading)*car.speed*stepDt;
-        car.z+=Math.cos(heading)*car.speed*stepDt;
-      }else if(car.highway)S.driving.stepHighwayCar(car,stepDt,car._near);
+      if(car.effect?.brakeFailed)drift(car,car.effect,stepDt);
+      else if(car.highway)S.driving.stepHighwayCar(car,stepDt,car._near);
       else{
         S.driving.stepStreetTraffic(car,stepDt,player);
         const tunnelY=world.tunnelHeight(car,car.x,car.z);
         if(tunnelY!=null)car.y=tunnelY+.0015;
       }
-      if(car.active&&car.effect&&(slide||car.effect.slipT>0))world.finishSlide(car,x,y,z,yaw);
+      if(car.active&&car.effect&&(slide||car.effect.slipT>0||car.effect.latOff||car.effect.skid||
+         car.effect.brakeFailed||car.yaw+(car.effect.skid||0)!==yaw))world.finishSlide(car,x,y,z,yaw);
       car.grace=Math.max(0,(car.grace||0)-stepDt);
     }
   }
@@ -208,11 +231,5 @@ function trafficStep(S,gapGrid,world){
       }
     }
   }
-  function stops(dt){
-    for(const st of S.sites.busStops){
-      if(st.arrival>0)st.arrival=Math.max(0,st.arrival-dt);
-      if(st.cooldown>0)st.cooldown=Math.max(0,st.cooldown-dt);
-    }
-  }
-  return {advance,stops};
+  return {advance,follow};
 }

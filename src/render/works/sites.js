@@ -59,7 +59,9 @@ function worksSites(layout,materials,painter,paving){
     } else {
       yaw = face === '+v' ? Math.PI / 2 : face === '-v' ? -Math.PI / 2 : face === '+u' ? 0 : Math.PI;
     }
-    this.p.sign(tile, x, y, z, w, h, yaw);
+    // 共用图集每格 256 × 128。狭长门楣、竖向玻璃板只留边，不拉伸图文。
+    const height=Math.min(h,w*.5);
+    this.p.sign(tile,x,y,z,height*2,height,yaw);
   };
   Site.prototype.ground = function (theme) {
     this.reserve();

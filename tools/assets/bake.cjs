@@ -4,6 +4,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const assert=require('node:assert/strict');
 const {PNG}=require('pngjs');
+const {isDeepStrictEqual}=require('node:util');
 const THREE=require('../../vendor/three.min.js');
 const root=path.resolve(__dirname,'../..');
 const {readFileSync:read}=fs;
@@ -42,7 +43,21 @@ function load(file){
 
 // All material slots in one library reference the same atlas. RGB is sRGB only
 // on the color page. Keep the second page byte-linear, including its alpha.
-function pages({doc,image}){
+// 原有 GLB 能覆盖同一页上的多种表面。材质槽提供跨库的响应族，
+// 仍然以原页法线、粗糙度、AO 和该槽的金属度为准。新资源可在 extras 指定。
+const finishes={
+  atelier:{'satin alloy':'metal',stoneware:'stone','oiled oak':'wood',canvas:'cloth'},
+  frontage:{joinery:'wood',enamel:'metal','tintable grip':'metal'},
+  kerb:{oak:'wood',iron:'metal',bark:'wood'},
+  living:{'oiled ash':'wood','herringbone weave':'cloth',porcelain:'ceramic',
+    'nickel and brass':'metal','moulded case':'plastic','desk display':'glass'},
+  market:{'pool enamel':'gloss','printed paper':'matte','bottle glaze':'glass','opal lamp':'ceramic'},
+  mobility:{wheels:'rubber',enamel:'gloss',trim:'metal',light:'glass'},
+  uniform:{dye:'cloth',coating:'plastic',trim:'metal'}
+};
+const responses=new Set(['wood','metal','glass','gloss','stone','plaster','plastic','rubber',
+  'ceramic','matte','cloth','fur']);
+function pages({doc,image},name){
   const refs=doc.materials.map(m=>{
     const p=m.pbrMetallicRoughness;
     const maps=[p.baseColorTexture,m.normalTexture,p.metallicRoughnessTexture,m.occlusionTexture];
@@ -66,9 +81,11 @@ function pages({doc,image}){
   const slots=doc.materials.map(m=>{
     const {baseColorFactor=[1,1,1,1],metallicFactor=1,roughnessFactor=1}=m.pbrMetallicRoughness;
     assert(!m.emissiveTexture&&(!m.alphaMode||m.alphaMode==='OPAQUE')&&baseColorFactor[3]===1);
-    const finish=m.extras?.finish;
-    assert(!finish||finish==='fur'||finish==='cloth',m.name+': unsupported textile');
-    return {name:m.name,finish,color:baseColorFactor.slice(0,3),metal:metallicFactor,rough:roughnessFactor,
+    const finish=m.extras?.finish??finishes[name]?.[m.name]??'matte';
+    assert(responses.has(finish),m.name+': unknown surface '+finish);
+    // 共图集的轮毂与橡胶在三档上都有独立的粗糙度区间。金属度用作轮毂上限。
+    const metal=name==='mobility'&&m.name==='wheels'?.58:metallicFactor;
+    return {name:m.name,finish,color:baseColorFactor.slice(0,3),metal,rough:roughnessFactor,
       glow:m.emissiveFactor,normal:m.normalTexture.scale??1,ao:m.occlusionTexture.strength??1};
   });
   return {width,height,color:enc(color),surface:enc(PNG.sync.write({data,width,height})),slots};
@@ -149,14 +166,34 @@ function compile(name){
       assert(i===0||m.levels[i-1].pixels>level.pixels,id);
       assert.deepEqual(level.groups.map(g=>g[0]),m.levels[0].groups.map(g=>g[0]),id);
     }
+    // 相邻档完全一致时使用较低的像素下限。避免重复编码、解码和拆分实例批次。
+    for(let i=m.levels.length-1;i>0&&m.levels.length>2;i--){
+      const a=m.levels[i-1],b=m.levels[i];
+      if(a.vertices===b.vertices&&a.data===b.data&&isDeepStrictEqual(a.groups,b.groups))
+        m.levels.splice(i-1,1);
+    }
     console.log(id,m.levels.map(l=>l.groups.reduce((s,g)=>s+g[2],0)/3).join(' / '),'triangles');
   }
-  const resource={unit,up,forward,...pages(file),models};
+  const atlas=pages(file,name),used=new Set();
+  for(const mesh of Object.values(models))
+    for(const [slot] of mesh.levels[0].groups)used.add(slot);
+  // 保持原始顺序。未装配的源文件材质不进入成品，所有精度档同步映射。
+  const indices=new Map();
+  atlas.slots=atlas.slots.filter((_,i)=>{
+    if(!used.has(i))return false;
+    indices.set(i,indices.size);
+    return true;
+  });
+  assert.equal(indices.size,used.size,'Missing slot in '+name);
+  for(const mesh of Object.values(models))
+    for(const level of mesh.levels)
+      for(const g of level.groups)g[0]=indices.get(g[0]);
+  const resource={unit,up,forward,...atlas,models};
   const destination=path.join(root,'src/render/data',name+'.js');
   const output=`// Baked from assets/source/${name}.glb with tools/assets/bake.cjs\nconst ${name}Library=`+
     JSON.stringify(resource,null,2)+';\n';
   if(process.argv.includes('--check'))assert(read(destination,'utf8')===output,'Rebake '+destination);
-  else fs.writeFileSync(destination,output);
+  else if(!fs.existsSync(destination)||read(destination,'utf8')!==output)fs.writeFileSync(destination,output);
   console.log(name,resource.width+'x'+resource.height,Math.ceil(output.length/1024)+' KiB');
 }
 for(const f of fs.readdirSync(path.join(root,'assets/source')).sort()){

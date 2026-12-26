@@ -133,6 +133,28 @@
   assert.ok(G.cats.includes(follower));
   assert.equal(follower.y,30*TILE);
 
+  // 跨接缝已开始、还未落脚时点燃下一段。原路撤回，不能跨火或瞬移上桥。
+  Object.assign(follower,{x:58.5*TILE,y:30*TILE,hunt:true,state:'chase',stun:0});
+  rat.inv=0;
+  const next=segment(32.7);
+  for(let i=0;i<40;i++){
+    const h=i<3?first:next;
+    rat.deck={...h.points[0],h,lateral:0};
+    rat.x=rat.deck.x*TILE;rat.y=rat.deck.z*TILE;
+    TRANSIT_CATS.update(.03);
+    if(follower.deck===first&&follower.y>31.1*TILE)break;
+  }
+  assert.ok(follower.deck===first&&follower.y>31.1*TILE,'确实已起步跨段');
+  const landingFire={x:rat.x,y:rat.y,scope:'street',base:.05,r:20,life:3};
+  G.fires.push(landingFire);
+  for(let i=0;i<45&&!G.cats.includes(follower);i++){
+    const y=follower.y;
+    TRANSIT_CATS.update(.03);
+    assert.ok(Math.abs(follower.y-y)<=follower.def.speed*.03+1e-6&&follower.y<landingFire.y-TILE,'回撤中不能瞬移或穿火');
+  }
+  assert.ok(G.cats.includes(follower)&&follower.y===30*TILE,'同一只猫应沿安全足迹退回');
+  G.fires.pop();rat.deck=null;TRANSIT_CATS.update(.03);
+
   // 只替换依赖站台模型的坐标查询，验证空站、随行、出站、再次进站。
   const {catZone}=BAYRAIL;
   let stop={mode:'hall',key:'test:hall',y:-5};
@@ -190,4 +212,48 @@
     fire.life=0;
     assert.ok(!CatQueries.escape(follower)&&!npcAvoidFire(pedestrian,.05),'火已熄灭应恢复行动');
   }finally{G.fires.pop();isBlockedAt=blocked;}
+
+  // C01: 高架/阁楼/地铁的噪声不应扩大街面常住猫的搜索半径；同层街面噪声 > 35 才会 +2。
+  {
+    let rx=60.5,ry=32.5;
+    findOpen:for(let z=6;z<MAP[0].grid.length-6;z++){
+      for(let x=6;x<MAP[0].grid[z].length-20;x++){
+        let ok=true;
+        for(let dx=0;dx<=15;dx++){
+          if(MAP[0].grid[z][x+dx]!=='='&&MAP[0].grid[z][x+dx]!=='y'){ok=false;break;}
+          if(isBlockedAt((x+dx+.5)*TILE,(z+.5)*TILE,12)){ok=false;break;}
+        }
+        if(ok){rx=x+.5;ry=z+.5;break findOpen;}
+      }
+    }
+    visit(rx,ry);
+    const savedCats=G.cats,savedSurface=G.surfaceNoise;
+    const px=rx+14,py=ry;
+    const probe={...locals[0],id:'street',x:px*TILE,y:py*TILE,safeX:px*TILE,safeY:py*TILE,
+      floor:0,deckY:undefined,visit:null,home:{x:px*TILE,y:py*TILE},state:'patrol',hunt:false,
+      dead:false,onFire:null,stun:0,slideT:0,chaos:0,path:[]};
+    try{
+      G.cats=[probe];G.surfaceNoise=[];
+      const oldEarly=TideStory.isEarlyQuestGrace;
+      TideStory.isEarlyQuestGrace=()=>false;
+      const runAssign=()=>{
+        G.t+=1;rat.x=rx*TILE;rat.y=ry*TILE;
+        G.pursuit.level=1;G.pursuit.loss=0;G.pursuit.region={heat:0};
+        CITYCATS.update();
+      };
+      // 14 steps away on open sidewalk/road — beyond base 13, inside boosted 15.
+      recordSurfaceNoise(60,{scope:'street',base:6.5});
+      recordSurfaceNoise(60,{scope:'attic',base:FLOOR1_Y});
+      recordSurfaceNoise(60,{scope:'metro',base:-5});
+      runAssign();
+      assert.equal(probe.hunt,false,'其他高度/空间的噪声不应扩大大街猫的搜索半径');
+      recordSurfaceNoise(50,{scope:'street',base:0});
+      runAssign();
+      assert.equal(probe.hunt,true,'同层街面噪声 > 35 应将搜索半径扩大 2 格');
+      TideStory.isEarlyQuestGrace=oldEarly;
+    }finally{
+      G.cats=savedCats;G.surfaceNoise=savedSurface;
+    }
+  }
+
 })();

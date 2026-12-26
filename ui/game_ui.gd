@@ -2,6 +2,7 @@ extends "res://ui/tracker.gd"
 
 const Atlas = preload("res://ui/atlas.gd")
 const Gamepad = preload("res://ui/gamepad.gd")
+const MacMouse = preload("res://ui/macos_mouse.gd")
 const BOOT_POSTER = preload("res://ui/art/boot_bay.png")
 const BOOT_PARTS = preload("res://ui/art/boot_parts.png")
 const CODES = {KEY_W:"KeyW",KEY_A:"KeyA",KEY_S:"KeyS",KEY_D:"KeyD",KEY_E:"KeyE",KEY_M:"KeyM",
@@ -17,6 +18,7 @@ var look_drag=false
 var modal=""
 var touch_target={}
 var pending_motion: Dictionary={}
+var mac_mouse: MacMouse
 
 func setup(host) -> void:
 	game=host
@@ -27,6 +29,8 @@ func setup(host) -> void:
 	atlas=Atlas.new()
 	process_priority=-10
 	pad=Gamepad.new(self)
+	if not OS.has_feature("editor") and game.runtime.has_method(&"macos_left_edges"):
+		mac_mouse=MacMouse.new()
 	make_paper()
 
 func _process(dt: float) -> void:
@@ -363,10 +367,18 @@ func _dispatch(command: Array) -> void:
 			picker_start=clampi(picker_start+command[1],0,maxi(0,data.city.picker.floors.size()-pick_count))
 		"legend":
 			return
+		"map_layer":
+			atlas.set_layer(command[1])
+		"landmarks":
+			atlas.details=not atlas.details
+		"bus":
+			atlas.bus.action(atlas,command)
+		"map_task":
+			atlas.zoom=maxf(atlas.zoom,5.)
+			atlas.focus=Vector2(command[1],command[2])
 		"map_view":
 			atlas.indoor=not atlas.indoor
-			atlas.zoom=1.
-			atlas.focus=(Vector2(atlas.atlas.cols,atlas.atlas.rows)-Atlas.Layer.OFFSET)*.5
+			atlas.overview()
 		"zoom":
 			atlas.magnify(command[1],atlas.region.get_center())
 		"locate":
@@ -386,6 +398,29 @@ func _move_slider(pixel: Vector2) -> void:
 	waiting[str(drag.action)]=action
 	queue_redraw()
 
+func _stop_mouse_capture() -> void:
+	if mac_mouse and mac_mouse.captured:
+		mac_mouse.capture(false,Time.get_ticks_msec())
+		game.runtime.macos_left_edges(false)
+
+func sync_mouse_capture() -> void:
+	if not mac_mouse or game.no_pointer:
+		return
+	if not (game.pointer_was_locked and modal=="play" and not game.launch_active()
+			and pad.foreground and get_window().has_focus() and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED):
+		_stop_mouse_capture()
+		return
+	if not mac_mouse.captured:
+		mac_mouse.capture(true,Time.get_ticks_msec())
+	var edges: int = game.runtime.macos_left_edges(true)
+	for i in edges:
+		if mac_mouse.sample():
+			pad.mouse_or_keyboard()
+			if mac_mouse.sent:
+				_down(size*.5,0,-1)
+			else:
+				_up(size*.5,0,-1)
+
 func flush_input() -> void:
 	for change in waiting.values():
 		_dispatch(change)
@@ -395,6 +430,7 @@ func flush_input() -> void:
 	pending_motion.clear()
 
 func cancel_input() -> void:
+	_stop_mouse_capture()
 	drag={}
 	gesture=-1
 	pressed.clear()
@@ -517,9 +553,10 @@ func _key(code: int,on: bool,echo: bool=false) -> void:
 		if on and not echo and code==KEY_ESCAPE:
 			_dispatch(["cancel_clear" if dialog=="clear" else "cancel_dialog"])
 		return
-	if on and video_key(code):
+	# 长按交互键打开选层或选站后，连发只能移动选项，不能确认。
+	if echo and (modal!="choose" or code not in [KEY_W,KEY_S,KEY_UP,KEY_DOWN]):
 		return
-	if echo and modal!="choose":
+	if on and video_key(code):
 		return
 	var confirm=code in [KEY_ENTER,KEY_KP_ENTER]
 	if panel=="aftermath":
@@ -621,6 +658,10 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventJoypadMotion:
 		pad.axis(event.device,event.axis,event.axis_value)
 		return
+	if mac_mouse and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.device!=InputEvent.DEVICE_ID_EMULATION:
+		sync_mouse_capture()
+		if not mac_mouse.accept_event(event.pressed,Time.get_ticks_msec()):
+			return
 	if (event is InputEventKey and event.pressed) or event is InputEventScreenTouch or event is InputEventMouseButton or (event is InputEventMouseMotion and event.relative.length_squared()>1.):
 		pad.mouse_or_keyboard()
 	if event is InputEventKey:

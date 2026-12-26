@@ -65,9 +65,9 @@ function districtVenues(city,screens,sewerHoles,{addProp,px,isRoad,openSpot}){
 
     // ---- ③ 西关里常驻机关 + 下水道鼠洞 ----
     // 6. 社区菜园 360° 暴走洒水器
-    const gardens=city.fillers.filter(f=>f.district==='residential-west'&&f.kind==='allotment').slice(0,8);
+    const gardens=PlotSurface.sprinklerSites(city);
     for(const f of gardens){
-      const pt=px(f.x0+(f.w||6)*.5,f.y0+(f.h||6)*.5);
+      const at=PlotSurface.allotment(f),pt=px(at.x,at.z);
       addProp({kind:'sprinkler',district:'residential-west',x:pt.x,y:pt.y,label:'拧爆菜园洒水阀',cool:0,sprayUntil:0,nextPulse:0,mesh:DistrictModels.makeSprinklerMesh()});
     }
     // 7. 儿童游乐场翘翘板弹射
@@ -148,7 +148,11 @@ function districtVenues(city,screens,sewerHoles,{addProp,px,isRoad,openSpot}){
     for(let i=0;i<Math.min(6,founts.length);i++){
       const f=founts[Math.floor(i*founts.length/Math.min(6,founts.length))];
       const pt=px(f.x0+(f.w||4)*.5,f.y0+(f.h||4)*.5);
-      addProp({kind:'lakeFountain',district:'civic-park',x:pt.x,y:pt.y,label:'拧爆音乐喷泉 MAX 水压',cool:0,sprayUntil:0,mesh:DistrictModels.makeFountainValveMesh()});
+      const mesh=DistrictModels.makeFountainValveMesh();
+      // 极小地块共用公园里的 1.2 米方水盘，旋转时整圈出水口都留在盘内。
+      const radius=PlotSurface.fountainRadius(f.w,f.h);
+      if(radius<.8)mesh.jets.scale.x=mesh.jets.scale.z=.46;
+      addProp({kind:'lakeFountain',district:'civic-park',x:pt.x,y:pt.y,label:'拧爆音乐喷泉 MAX 水压',cool:0,sprayUntil:0,mesh});
     }
     // 19. 城市图书馆 · 999 dB 请保持安静反向大喇叭
     const lib=city.allBuildings.find(b=>b.district==='civic-park'&&b.name==='城市图书馆'&&b.entrance);
@@ -301,8 +305,9 @@ function districtVenues(city,screens,sewerHoles,{addProp,px,isRoad,openSpot}){
     const nlhPt=px(nlh.x-1.55,nlh.z+3.8);
     addProp({kind:'weatherBalloon',district:'sail-north',x:nlhPt.x,y:nlhPt.y,label:'咬断锚绳放飞气象探空气球',cool:0,flyUntil:0,mesh:DistrictModels.makeWeatherBalloonMesh()});
     // 38. 风帆湾 · 空军钓鱼佬的唯一小鱼桶
-    const fishPt=px(1287,148);
-    addProp({kind:'anglerBucket',district:'sail-north',x:fishPt.x,y:fishPt.y,label:'踢翻钓鱼佬坐六小时钓的唯一小鱼',cool:0,tippedUntil:0,mesh:DistrictModels.makeAnglerBucketMesh()});
+    // 海堤扶栏外缘约 x=1292.04。前伸的钓竿跨过栏顶，侧面的桶翻倒时远离岸树根部。
+    const fishPt=px(1290.32,149.08);
+    addProp({kind:'anglerBucket',district:'sail-north',x:fishPt.x,y:fishPt.y,ang:-Math.PI/2,label:'踢翻钓鱼佬坐六小时钓的唯一小鱼',cool:0,tippedUntil:0,mesh:DistrictModels.makeAnglerBucketMesh()});
 
     // ---- ⑬ 白帆中心常驻机关 ----
     // 39. 国际帆船会馆 · 12 级飓风测风鼓风机

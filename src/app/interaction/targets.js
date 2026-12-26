@@ -11,7 +11,11 @@ function interactables(){
   const entrance=Burrow.focus();
   if(entrance)return [entrance];
   const rx = rat.x, ry = rat.y;
-  if (!G.inBuilding) ItemStore.nearby(rx, ry, G.floor, out);
+  if (!G.inBuilding){
+    const door=HomeDoors.offer();
+    if(door)out.push(door);
+    ItemStore.nearby(rx, ry, G.floor, out);
+  }
   for (let i = 0; i < G.items.length; i++){
     const it = G.items[i];
     if (!ItemStore.usable(it)) continue;

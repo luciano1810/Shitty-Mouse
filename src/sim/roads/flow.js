@@ -17,8 +17,18 @@ const RoadFlow = (() => {
   const STREET_Y = 0.045;
   function edgeY(edge){ return edge && isFinite(edge.y) ? edge.y : 0; }
 
-  function laneClearance(edge){
+  const requiredWidth=width=>width*1.062+.064;
+  function laneClearance(edge,length=0){
+    if(length>edge?.maxLength)return 0;
     return edge?.laneOff ? 2*Math.min(edge.laneOff,edge.width*.5-edge.laneOff):2*LANE_OFF;
+  }
+  // 普通车流提前看一跳。真尽头有掉头弧，普通路口不能把宽车送进只剩窄巷的方向。
+  function canContinue(edge,dir,car){
+    const need=requiredWidth(car.width3),length=car.length3;
+    if(laneClearance(edge,length)<need)return false;
+    const exits=(dir>0?edge.b:edge.a).edges;
+    if(exits.length===1)return edge.len>=7.5;
+    return exits.some(next=>next!==edge&&next.roadId!=='bay-park'&&laneClearance(next,length)>=need);
   }
   function normDensityKind(k){
     k = String(k || '').toLowerCase();
@@ -46,5 +56,5 @@ const RoadFlow = (() => {
     return district;
   }
 
-  return {TRAFFIC_PLAN_INTERVAL, PHASE_DENSITY, STREET_Y, edgeY, laneClearance, normDensityKind, normDistrict, bodyDepth};
+  return {TRAFFIC_PLAN_INTERVAL, PHASE_DENSITY, STREET_Y, edgeY, requiredWidth, laneClearance, canContinue, normDensityKind, normDistrict, bodyDepth};
 })();

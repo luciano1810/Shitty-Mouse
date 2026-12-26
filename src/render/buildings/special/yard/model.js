@@ -93,9 +93,11 @@ function worksiteModel(parent,layout,state,{cityPart,trackingPart}){
     return owner;
   }
   function movable(o,x,y,z){
-    const group=branch(meshGroup);
-    group.applyMatrix4(transform);
-    group.translateX(x);group.translateY(y);group.translateZ(z);
+    // 固定车架与运动关节分开。180 度偏航分解后也可能是 X、Z 各转半圈，
+    // 直接给同一节点写 rotation.x 会让翻斗、搅拌筒反向。
+    const mount=branch(meshGroup);
+    mount.applyMatrix4(transform);
+    const group=branch(mount,x,y,z);
     o.group=group;
     return group;
   }

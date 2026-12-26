@@ -43,7 +43,12 @@ def verify_pack(project, pack):
         raise SystemExit("Missing TideRuntime extension registration")
 
     # Verify that remaps in the exported project point to actual imported resources.
-    imports = ["runtime/menu.ogg.import", "main.tscn.remap", "world_overlay.tscn.remap"]
+    imports = ["main.tscn.remap", "world_overlay.tscn.remap", "runtime/launch.wav.import"]
+    # Godot loads the master bus layout by convention, without an explicit scene reference.
+    layout = "default_bus_layout.tres"
+    if not files.get(layout):
+        imports.append(layout + ".remap")
+    imports += [f"runtime/{name}.ogg.import" for name in ("menu", "sneak", "shuffle", "chase")]
     imports += [p.relative_to(project).as_posix() for p in (project / "ui").rglob("*.import")]
     for name in imports:
         paths = re.findall(rb'^path[^=\n\r]*="res://([^"]+)"', files.get(name, b""), re.MULTILINE)

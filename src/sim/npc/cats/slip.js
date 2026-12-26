@@ -2,6 +2,7 @@ function beginCatSlide(c,duration,direction,speed){
   startCatSlide(c,duration,Math.cos(direction)*speed,Math.sin(direction)*speed);
 }
 function startCatSlide(c,duration,vx,vy){
+  c.cabinSlide=null;
   c.slideT=duration;
   c.slideVX=vx;
   c.slideVY=vy;

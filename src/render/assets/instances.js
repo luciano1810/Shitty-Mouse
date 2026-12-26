@@ -53,22 +53,51 @@ class FixtureInstances {
       batches.push({mesh,count,matrices});
     }
     const part=new THREE.Matrix4();
+    // 物理池允许按槽覆盖。绘制端保持稠密，归还空位时把末件连同实例颜色一起搬回。
+    // 不能仅把矩阵归零，否则一件正在翻倒的家具也会绘制整个池的三角形。
+    const row=new Int32Array(capacity).fill(-1),slotAt=new Int32Array(capacity);
+    let live=0;
     function move(slot,matrix,color){
+      let at=row[slot],tail=-1;
+      if(matrix){
+        if(at<0){
+          at=row[slot]=live++;
+          slotAt[at]=slot;
+        }
+      }else{
+        if(at<0)return;
+        tail=--live;
+        row[slot]=-1;
+        if(at!==tail){
+          slotAt[at]=slotAt[tail];
+          row[slotAt[at]]=at;
+        }
+      }
       for(const {mesh,count,matrices} of batches){
-        const start=slot*count;
+        const start=at*count;
         if(matrix){
           for(let i=0;i<count;i++){
             mesh.setMatrixAt(start+i,part.fromArray(matrices,i*16).premultiply(matrix));
             if(color)mesh.setColorAt(start+i,color);
           }
           if(color)mesh.instanceColor.needsUpdate=true;
-          mesh.visible=true;
-        }else mesh.instanceMatrix.array.fill(0,start*16,(start+count)*16);
+        }else if(at!==tail){
+          const src=tail*count;
+          mesh.instanceMatrix.array.copyWithin(start*16,src*16,(src+count)*16);
+          if(mesh.instanceColor){
+            mesh.instanceColor.array.copyWithin(start*3,src*3,(src+count)*3);
+            mesh.instanceColor.needsUpdate=true;
+          }
+        }
+        mesh.count=live*count;
+        mesh.visible=live>0;
         mesh.instanceMatrix.needsUpdate=true;
       }
     }
     function hide(){
-      for(const {mesh} of batches)mesh.visible=false;
+      live=0;
+      row.fill(-1);
+      for(const {mesh} of batches){mesh.visible=false;mesh.count=0;}
     }
     return {move,hide};
   }

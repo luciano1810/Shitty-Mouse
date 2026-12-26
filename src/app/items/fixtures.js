@@ -14,7 +14,7 @@ const CityFixtures=(()=>{
     sculpture:['躲到雕塑后','暂时避开追赶','hide'],
     wayfinding:['查导览图','打开全城地图','route'],
     taxiStand:['看乘车指引','打开全城地图','route'],
-    busStop:['看换乘指引','打开全城地图','route']
+    busStop:['查询公交','查看公交线路与换乘','route']
   };
   const anchors=new Map(), reserved=new Set(), cooldown=new Map();
   function reserve(x,z){
@@ -76,7 +76,8 @@ const CityFixtures=(()=>{
     cooldown.set(a.id,G.t+(kind==='route'?2:12));
     let msg;
     if(kind==='route'){
-      CITYUI.openMap();
+      if(a.type==='busStop')BusRide.read(CL3.busNetwork().stops[a.owner.platform]);
+      else CITYUI.openMap();
       return true;
     }else if(kind==='rest' || kind==='coffee'){
       rat.stamina=Math.min(CFG.staminaMax,rat.stamina+CFG.staminaMax*.6);

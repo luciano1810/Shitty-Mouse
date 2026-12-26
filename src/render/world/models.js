@@ -19,24 +19,31 @@ const StreetModels=(()=>{
     const simpler=[];
     const size=new THREE.Vector3();
     for(const part of parts){
-      const {g,m,c}=part;
+      if(part.nearOnly)continue;
+      const {g,m,c,finish}=part;
       const dims=g.parameters;
-      if(g.type==='SphereGeometry'){
-        simpler.push({g:RIG.sphG(1,5,4),m,c});
+      const silhouette=g.streetFar;
+      if(silhouette===false)continue;
+      if(silhouette)simpler.push({g:silhouette,m,c,finish});
+      else if(g.type==='SphereGeometry'){
+        simpler.push({g:RIG.sphG(1,5,4),m,c,finish});
       }else if(g.type==='CylinderGeometry'){
-        simpler.push({g:RIG.cylG(dims.radiusTop,dims.radiusBottom,dims.height,6),m,c});
+        simpler.push({g:RIG.cylG(dims.radiusTop,dims.radiusBottom,dims.height,6),m,c,finish});
       }else{
         if(!g.boundingBox)g.computeBoundingBox();
         g.boundingBox.getSize(size);
         cube??=new THREE.BoxGeometry();
-        simpler.push({g:cube,m:m.clone().scale(size),c});
+        const center=g.boundingBox.getCenter(new THREE.Vector3());
+        const matrix=m.clone().multiply(new THREE.Matrix4().makeTranslation(center.x,center.y,center.z));
+        simpler.push({g:cube,m:matrix.scale(size),c,finish});
       }
     }
-    return RIG.bake(simpler);
+    return simpler.length?RIG.bake(simpler):null;
   }
   function modelFactory(prefix){
     return MeshKit.models(prefix,{
-      material:()=>paint??=new THREE.MeshLambertMaterial({vertexColors:true}),
+      finishes:true,
+      material:()=>paint??=SURFACE3.apply(new THREE.MeshStandardMaterial({vertexColors:true}),'mixedProp',true),
       baked(near,parts){
         if(near.index.count>180)levels.set(near,{near,parts});
       }
@@ -52,6 +59,7 @@ const StreetModels=(()=>{
       if(!pair.far){
         pair.far=distant(pair.parts);
         pair.parts=null;
+        if(!pair.far)pair.far=pair.near;
         levels.set(pair.far,pair);
       }
       o.geometry=far?pair.far:pair.near;

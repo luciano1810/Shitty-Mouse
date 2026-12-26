@@ -8,6 +8,17 @@ function npcService({repairTasks,cashPiles,attractZones,evacScopes,currentScope,
     if(n._wsTask?.claimer===n)n._wsTask.claimer=null;
     n._wsTask=null;
   }
+  // 街面和站内使用各自的行走空间，只在工作人员抵达之后累积维修进度。
+  function workOnTask(n,task,dt){
+    n.vx=n.vy=n.walkSpeed=0;
+    n.ang=Math.atan2(task.y-n.y,task.x-n.x);
+    task.progress=Math.min(task.dur,task.progress+dt);
+    if((n._repShout||0)<now()){
+      n._repShout=now()+2.2;
+      sayBubble(n,task.label+'中…',1.8);
+    }
+    if(task.progress>=task.dur)completeRepair(task,n);
+  }
   function moveNpc(n, dt, background) {
     if (background || n.dead || n.rail || n.airportStaff || n.eventNpc || Passengers.riding(n) || n.state==='mop') return false;
     const scope = currentScope();
@@ -74,7 +85,7 @@ function npcService({repairTasks,cashPiles,attractZones,evacScopes,currentScope,
         const maxDist = prefer ? 22 * T : 13 * T;
         let best = null, bestD = maxDist;
         for (const rt of repairTasks) {
-          if (rt.scope !== scope || rt.claimer || !safety.canApproach(n,rt.x,rt.y,rt.base,scope)) continue;
+          if (rt.st || rt.scope !== scope || rt.claimer || !safety.canApproach(n,rt.x,rt.y,rt.base,scope)) continue;
           const d = Math.hypot(rt.x - n.x, rt.y - n.y);
           if (d < bestD) { bestD = d; best = rt; }
         }
@@ -95,19 +106,7 @@ function npcService({repairTasks,cashPiles,attractZones,evacScopes,currentScope,
           return false;
         }
         const d = steerNpcToward(n, task.x, task.y, 92, dt);
-        if (d <= 1.55 * T) {
-          n.vx = 0; n.vy = 0;
-          n.ang = Math.atan2(task.y - n.y, task.x - n.x);
-          task.progress += dt;
-          if ((n._repShout || 0) < now()) {
-            n._repShout = now() + 2.2;
-            sayBubble(n, task.label + '中…', 1.8);
-          }
-          if (task.progress >= task.dur) {
-            completeRepair(task, n);
-            n._wsTask = null;
-          }
-        }
+        if (d <= 1.55 * T) workOnTask(n,task,dt);
         return true;
       }
     }
@@ -138,5 +137,5 @@ function npcService({repairTasks,cashPiles,attractZones,evacScopes,currentScope,
     return false;
   }
 
-  return {moveNpc,releaseTask};
+  return {moveNpc,releaseTask,workOnTask};
 }

@@ -43,7 +43,10 @@ const EncounterFleet=(()=>{
       if(v.towWreck)v.towWreck.lost=true;
     };
     const cars=ev.convoy||ev.bots;
-    if(cars)for(const car of cars)remove(car);
+    if(cars)for(const car of cars){
+      remove(car);
+      if(ev.convoy)car.mesh?.removeFromParent();
+    }
     else remove(ev);
   }
   function awaiting(ev){

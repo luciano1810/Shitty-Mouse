@@ -37,6 +37,21 @@ function railwayStructure(city,kit,cityPart,drain,trackage,stations){
     const sleeper=['#756b5e','#70665a','#7e7162','#726759','#796f62','#6d6256','#7a7166','#76695b'];
     const clips=['#5b5347','#554c42','#655a4d','#574f45','#60574b','#52493e','#63594d','#5a5045'];
     const gauges=[1.36-profile.halfGauge,1.36+profile.halfGauge];
+    const switches=[1,-1].map(dir=>{
+      const st=rail.stations[dir===1?0:rail.stations.length-1];
+      return {line:rail,dir,leg:{turn:true,st},at:t=>st.s+dir*(17+22*t)};
+    });
+    // 轨底落在轨枕上，轨腰座与轨头相接。渡线与正线使用同一剖面与车轮标高。
+    function steel(point,register,scale=1,branch=false){
+      const foot=profile.sleeperTop,head=profile.railTop-profile.railHeight;
+      const span=(lo,hi,w,c,detail=false)=>{
+        const y=(lo+hi)*.5;
+        register(segment(point(0,y),point(1,y),w*scale,hi-lo,c,false,detail));
+      };
+      span(foot,foot+(branch?.018:.019),.173,'#393b3a',true);
+      span(foot+.017,head+.002,.068,'#655c53');
+      span(head,profile.railTop-(branch?.0015:0),profile.railWidth,'#e5e3d6');
+    }
     for(let i=0;i<n;i++){
       const a=L*i/n,b=L*(i+1)/n,mid=(a+b)*.5,grade=rail.byGroundStation(a)||rail.byGroundStation(b);
       const low=a>=(rail.portal||0) && at(a).y<retainingHeight;
@@ -68,24 +83,32 @@ function railwayStructure(city,kit,cityPart,drain,trackage,stations){
         if(grade)railContact(beam);
         if(aerial||aerialStation)trackage.recordStructure(rail,'beam',side,mid,beam,aerialStation);
         // 分离轨腰、轨头与两线的枕木。损毁时只移除该股道命中的实例。
-        for(const off of gauges){
-          // 轨头朝上受光，凹进去的轨腰在小动物的视角里保持暗部。
-          piece(strip(off*side,.037,.089,.125,'#656159'));
-          piece(strip(off*side,profile.railTop-profile.railHeight/2,profile.railWidth,profile.railHeight,'#e5e3d6'));
-        }
+        for(const off of gauges)steel((j,y)=>track(j?b+.018:a-.018,off*side,y),piece);
         for(let j=0;j<2;j++){
           const t=j?(a+b)*.5:a;
           const wear=Math.imul((2*i+j)*3+side,0x9e3779b1)>>>29;
           const y=profile.sleeperTop-.137/2;
           piece(segment(track(t,.29*side,y),track(t,2.43*side,y),.206,.137,sleeper[wear],false,true),t);
-          for(const off of gauges)piece(segment(track(t,(off-.155)*side,.028),track(t,(off+.155)*side,.028),.13,.05,clips[wear],false,true),t);
+          for(const off of gauges)piece(segment(track(t,(off-.155)*side,.042),track(t,(off+.155)*side,.042),.13,.035,clips[wear],false,true),t);
+          // 渡线穿越两股道间隙时用长枕。按中心实际所属股道登记，不在损毁后留下一排短棍。
+          for(const sw of switches){
+            const d=(t-sw.at(0))*sw.dir;
+            if(d<3||d>19||side!==(d<11?-sw.dir:sw.dir))continue;
+            piece(segment(v(t,-.29,y),v(t,.29,y),.205,.136,sleeper[wear],false,true),t);
+            for(const k of [-1,1]){
+              const o=RailSection.pathOffset(sw,t)+k*profile.halfGauge;
+              if(gauges.some(v=>Math.abs(v-Math.abs(o))<.22))continue;
+              piece(segment(v(t,o-.14,.043),v(t,o+.14,.043),.113,.037,clips[wear],false,true),t);
+            }
+          }
         }
         const wire=strip(1.36*side,3.19,.035,.043,'#4a4e50',true);
         if(aerial||aerialStation)trackage.recordStructure(rail,'wire',side,mid,wire,aerialStation);
       }
-      if(low && (grade||!onPlatform((a+b)/2))){
+      // 明挖段靠地面的护栏由挡墙承担。只有驶出槽口后才有高出轨面的围墙。
+      if(low && (!rail.cut||b>rail.cut.end) && (grade||!onPlatform((a+b)/2))){
         // 引道只宽约六米，在站台平端处收窄。按端面裁切，避免站外留缝或站内多出围栏。
-        let lo=a,hi=b;
+        let lo=rail.cut?Math.max(a,rail.cut.end):a,hi=b;
         for(const st of groundStops){
           if(b<=st.s-half || a>=st.s+half)continue;
           if(a<st.s-half)hi=st.s-half;
@@ -96,7 +119,7 @@ function railwayStructure(city,kit,cityPart,drain,trackage,stations){
           if(grade)railContact(segment(track(lo-.018,k*2.84,-.01),track(hi+.018,k*2.84,-.01),.17,.37,'#99a2a2'));
           const fence=segment(track(lo-.018,k*2.94,.62),track(hi+.018,k*2.94,.62),.14,1.3,'#657d81');
           segment(track(lo-.018,k*2.94,1.31),track(hi+.018,k*2.94,1.31),.14,.075,'#d6d7c3');
-          if(grade)railContact(fence);
+          railContact(fence);
           const A=track(lo,k*2.82,-.28),B=track(hi,k*2.82,-.28);
           if(Math.max(A.y,B.y)>.1){
             const wall=segment(pt(A.x,A.y/2,A.z),pt(B.x,B.y/2,B.z),.27,Math.max(A.y,B.y)+.25,'#859495');
@@ -123,7 +146,11 @@ function railwayStructure(city,kit,cityPart,drain,trackage,stations){
         wall(0,-.89,w*2+.4,.26,'#444e5a');
         wall(side*(roof-w-.23)/2,h,roof+w+.23,.33,'#46515c');
         for(const k of [-1,1]){
-          const opening=wide && side===k && link.cut(u,vEnd);
+          const branch=st?.branches&&StationEntry.jinghu;
+          // 北口穿过站盒侧墙。西侧通道向西出厅后折向北，同样只挖开站厅高度。
+          const exits=branch&&k===-1&&((u<branch.music.hi&&vEnd>branch.music.lo)||
+            (u< -8.25&&vEnd> -15.10));
+          const opening=exits||wide && side===k && link.cut(u,vEnd);
           if(k===-1 && cutDrain){
             // 只在道床边切掉约一米的墙脚和线槽，隧道其余部分完整保留。
             const top=h+.065;
@@ -163,12 +190,33 @@ function railwayStructure(city,kit,cityPart,drain,trackage,stations){
       }
     }
     // 渡线与折返列车使用同一缓和曲线。望潮街两端分别设置一组道岔。
-    for(const dir of [1,-1]){
-      const st=rail.stations[dir===1?0:rail.stations.length-1];
-      const cross=(t,o)=>v(st.s+dir*(17+22*t),dir*1.36*(2*t*t*(3-2*t)-1)+o,.052);
-      for(const o of [-.6,.6])for(let i=0;i<28;i++){
-        const t=(i+.5)/28;
-        trackage.record(rail,t<.5?-dir:dir,st.s+dir*(17+22*t),segment(cross(i/28,o),cross((i+1)/28,o),.089,.16,'#d1cdc3'));
+    for(const sw of switches){
+      const center=t=>RailSection.pathOffset(sw,sw.at(t));
+      for(let i=0;i<32;i++){
+        const t=(i+.5)/32,shift=1.36-Math.abs(center(t)),lane=t<.5?-sw.dir:sw.dir;
+        if(shift<.041)continue;
+        const piece=item=>trackage.record(rail,lane,sw.at(t),item);
+        for(const off of [-profile.halfGauge,profile.halfGauge]){
+          const edge=(j,y)=>v(sw.at((i+j)/32),center((i+j)/32)+off,y);
+          steel(edge,piece,Math.min(1,shift/.29),true);
+        }
+      }
+      // 尖轨拉杆、转辙机、防护罩和辙叉护轨都跟随对应轨段移除。
+      for(const j of [0,1]){
+        const side=j?sw.dir:-sw.dir,s=sw.at(j? .87:.13);
+        const piece=(a,b,w,h,c)=>trackage.record(rail,side,s,segment(v(...a),v(...b),w,h,c,false,true));
+        const box=(o,y,l,w,h,c)=>piece([s-l/2,o*side,y],[s+l/2,o*side,y],w,h,c);
+        box(2.476,-.015,.87,.38,.167,'#4d504b');
+        box(2.476,.089,.81,.35,.041,'#c09241');
+        box(2.476,.12,.54,.29,.024,'#65635a');
+        for(const k of [-1,1])piece([s+k*.252,.67*side,.047],[s+k*.252,2.36*side,.047],.046,.028,'#373e45');
+        const u=sw.at(j?.639:.361);
+        for(const k of [-1,1]){
+          const d=u+k*.87;
+          const add=(a,b)=>trackage.record(rail,side,d,segment(v(...a),v(...b),.078,.074,'#9c9789',false,true));
+          add([u,1.762*side,.084],[d,1.762*side,.084]);
+          add([d,1.762*side,.084],[d+k*.31,1.663*side,.084]);
+        }
       }
     }
     if(rail.drawEnd===rail.length){
@@ -191,24 +239,24 @@ function railwayStructure(city,kit,cityPart,drain,trackage,stations){
     if(rail.underground || rail.portal){
       segment(v(0,-3.78,1.84),v(0,3.78,1.84),.36,5.5,'#536674');
     }
-    if(rail.portal && !rail.underground){
+    if(rail.cut){
       // 西关明挖段：隧道口、挡土墙、栏杆与地形孔洞对齐。
-      const r=city.railCut;
+      const r=rail.cut,bottom=at(rail.portal).y-1.63;
       const x=(r.x0+r.x1)*.5,len=r.x1-r.x0;
-      for(const z of [r.z0,r.z1]){
-        box(x,-2.87,z,len,.01,.46,'#7d878a');
-        box(x,-2.59,z,len,5.42,.38,'#83949a');
-        box(x,.58,z,len,.1,.12,'#677782');
-        box(x,1.08,z,len,.11,.15,'#a8b2b4');
-        for(let j=r.x0;j<=r.x1;j+=2)box(j,.58,z,.09,1.08,.09,'#60707c');
+      for(const z of [r.z0-r.wall/2,r.z1+r.wall/2]){
+        box(x,(bottom+.11)/2,z,len,.11-bottom,r.wall,'#83949a');
+        box(x,.26,z,len,.075,.09,'#677782');
+        box(x,r.guard-.05,z,len,.10,.14,'#a8b2b4');
+        for(let j=r.x0;j<=r.x1;j+=2)box(j,r.guard/2,z,.09,r.guard,.09,'#60707c');
+        cityPart(x,z,len,r.wall,bottom,r.guard-bottom);
       }
       const middle=(r.z0+r.z1)*.5,span=r.z1-r.z0;
-      box(x,-5.31,middle,len,.24,span+.24,'#485761');
-      box(r.x1,-2.42,middle,.36,5.34,span+.31,'#819198');
-      box(r.x0,.53,middle,.57,1.08,span+.32,'#85959f');
+      box(x,bottom,middle,len,.24,span+2*r.wall,'#485761');
+      box(r.x1,(bottom+.14)/2,middle,.36,.14-bottom,span+2*r.wall,'#819198');
+      railContact(box(r.x0,.53,middle,.57,1.08,span+2*r.wall,'#85959f'));
       for(let j=r.x0+4;j<r.x1;j+=8){
         const p=rail.at(rail.portal+j-r.x0);
-        post(p,-5.31,p.y-.68,1.11,'#637e89');
+        post(p,bottom,p.y-.68,1.11,'#637e89');
       }
     }
     for(let s=3;s<L;s+=18.5){
@@ -216,6 +264,13 @@ function railwayStructure(city,kit,cityPart,drain,trackage,stations){
       const side=Math.floor(s/18.5)%2?1:-1;
       const p=track(s,side*2.74,0);
       const aerial=!rail.underground && !rail.byGroundStation(s) && p.y>=2.2;
+      const detail=(a,b,w,h,c)=>{
+        const item=segment(track(s,...a),track(s,...b),w,h,c,false,true);
+        if(aerial)trackage.recordStructure(rail,'mast',side,s,item);
+      };
+      detail([side*2.74,-.11],[side*2.74,.26],.286,.28,'#68747b');
+      detail([side*2.74,.26],[side*2.74,.338],.225,.226,'#384d58');
+      detail([side*2.74,3.013],[side*1.91,3.75],.062,.065,'#667174');
       const m1=post(p,p.y,p.y+3.83,.122,'#465861');
       const m2=segment(track(s,2.79*side,3.75),track(s,-1.83*side,3.75),.121,.128,'#58646c');
       if(aerial){
@@ -225,6 +280,8 @@ function railwayStructure(city,kit,cityPart,drain,trackage,stations){
       for(const e of [-1,1]){
         const drop=segment(track(s,1.36*e,3.72),track(s,1.36*e,3.19),.055,.06,'#4a595d',false,true);
         if(aerial)trackage.recordStructure(rail,'mast',side,s,drop);
+        detail([e*1.36,3.337],[e*1.36,3.582],.113,.109,'#845445');
+        for(const h of [3.36,3.455,3.55])detail([e*1.36,h],[e*1.36,h+.032],.167,.169,'#cfbd96');
       }
     }
     for(const support of rail.piers){

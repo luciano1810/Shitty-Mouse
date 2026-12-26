@@ -13,6 +13,7 @@ const Flatbed = (() => {
     ...VehicleSupport.tires({axles:[2.24],track:.88,R:.36,tire:.26}),
     ...[.94,.68].flatMap(track=>VehicleSupport.tires({axles:[-1.24,-2.26],track,R:.31,tire:.22}))
   ];
+  const trackHalf=Math.max(...wheels.map(w=>Math.abs(w.x)+w.tire*.5));
   const truckLocalZ=(t,arriveT,leaveT,j)=>(j.dockZ??j.stopZ)+j.truckMaxZ*(1-ease((t-arriveT)/6)+ease((t-leaveT)/9));
   function jobWorld(j,lx,lz){
     const yaw=j.yaw||0,s=Math.sin(yaw),c=Math.cos(yaw);
@@ -20,7 +21,7 @@ const Flatbed = (() => {
   }
   const centerZ=-.55;
   const TRUCK_SPEC={
-    centerZ,hl:3.45,hw:.96,len:7.0,wid:2.18,roof:2.35,slideX:3.6,slideZ:4.2,
+    centerZ,hl:3.45,hw:.96,trackHalf,len:7.0,wid:2.18,roof:2.35,slideX:3.6,slideZ:4.2,
     // 车架以模型原点定位，行人接触以碰撞盒中心定位。
     wheels,tires:wheels.map(w=>({...w,z:w.z-centerZ})),bed,
     cab:{z:2.1,depth:1.88,bottom:.34}
@@ -32,7 +33,8 @@ const Flatbed = (() => {
   function serviceHullPoints(j,lx,lz,localYaw,spec){
     const c=serviceWorldCenter(j,lx,lz,localYaw,spec);
     const s=Math.sin(c.yaw),co=Math.cos(c.yaw);
-    const hl=spec.hl-.22,hw=spec.hw-.14;
+    // 横向按实际外侧胎缘采样，保证正常进退不压人行道或悬出桥边。
+    const hl=spec.hl-.22,hw=spec.trackHalf;
     const pts=[];
     for(const v of [-hl,0,hl]){
       for(const u of [-hw,0,hw]){

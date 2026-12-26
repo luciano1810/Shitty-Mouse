@@ -1,9 +1,139 @@
+function partitionDecor(plan,x,z,along,draw){
+  const home=['apartment','hotel','restaurant'].includes(plan.program);
+  const n=(Math.floor(x)*37+Math.floor(z)*17+(plan.seed>>>0))>>>0;
+  const paint=home?[0x58776b,0x985847,0x566578][n%3]:0x365966;
+  const wood=home?0x774a35:0x394a50;
+  for(const side of [-1,1]){
+    const face=(u,h,r,w,t,d,c,f)=>draw(x+(along?u:r*side),h,z+(along?r*side:u),along?w:d,t,along?d:w,c,f);
+    face(0,.503,.102,1,.75,.012,home?0x96725a:0x527782,'wood');
+    face(0,.899,.114,1,.051,.031,wood,'wood');
+    const bay=(n+side+1)%8;
+    if(bay===2){
+      // 压在墙面背板上的双向壁灯。只借用自发光批次，不创建实时光源。
+      face(0,1.914,.118,.221,.401,.047,wood,'metal');
+      face(0,1.914,.155,.173,.282,.054,home?0xffe4b1:0xc9edec,'emit');
+      for(const y of [1.75,2.078])face(0,y,.157,.198,.051,.062,home?0xbc8656:wood,'metal');
+      continue;
+    }
+    // 在净空充足的隔断上增加薄壁挂件，与宿主墙板同批登记并同步移除。
+    if(bay===6&&plan.program!=='roof'){
+      const col=Math.floor(x-plan.x0)+(along?0:side),row=Math.floor(z-plan.y0)+(along?side:0);
+      const cell=plan.grid[row]?.[col];
+      if(!cell||'#XDV'.includes(cell))continue;
+      const stain=home?0xa6774a:0x405361;
+      face(0,1.52,.145,.714,.052,.094,stain,'wood');
+      for(const u of [-.252,.252])face(u,1.447,.119,.031,.112,.041,wood,'metal');
+      if(home){
+        face(.129,1.69,.136,.256,.303,.062,wood,'wood');
+        face(.129,1.688,.169,.219,.251,.011,0xe5c58d);
+        face(.126,1.694,.178,.166,.169,.009,paint);
+      }
+      for(let i=0;i<(home?3:6);i++){
+        const u=-.264+.078*i,h=.201+.037*((i+n)%4);
+        face(u,1.545+h/2,.145,.068,h,.086,[0x8b5142,0x405761,0xb4965f][(i+n)%3],'cloth');
+        face(u,1.583,.19,.052,.02,.006,0xe8d7b1);
+      }
+      continue;
+    }
+    if(bay!==0&&bay!==4)continue;
+    face(0,1.78,.123,.737,.599,.047,wood,'wood');
+    face(0,1.78,.149,.676,.537,.009,0xffedcd);
+    face(0,1.78,.155,.587,.45,.007,paint);
+    if(bay===4){
+      // 构成画和楼层索引分别使用双幅色块及分行的标记牌。
+      if(home){
+        face(-.127,1.782,.163,.224,.327,.011,0xe9ac6d);
+        face(.076,1.72,.164,.182,.21,.011,0x274e55);
+        face(.166,1.881,.17,.115,.108,.012,0xffebaf);
+      }else{
+        for(let i=0;i<3;i++){
+          const y=1.91-i*.13;
+          face(-.207,y,.163,.065,.069,.01,[0xffb061,0x8dd3ae,0x8dc7db][i]);
+          face(-.125+i*.027+.118,y,.163,.236+i*.054,.029,.01,0xf6e8cb);
+        }
+      }
+    }else if(home){
+      face(.135,1.867,.161,.096,.098,.008,0xffc363);
+      for(let i=0;i<5;i++){
+        const h=.058+.079*(1+Math.sin(i*1.88+n));
+        face((i-2)*.112,1.57+h/2,.162,.113,h,.009,i%2?0x255053:0x365354);
+      }
+    }else{
+      for(let i=0;i<3;i++){
+        face((i-1)*.17,1.768,.167,.14,.224,.009,0xf8e8b9);
+        face((i-1)*.17,1.84,.174,.052,.023,.008,0xc54f38);
+      }
+    }
+  }
+}
 function interiorWalls({mixHex,shade,ensureGeo}){
   const {PROGRAMS}=FloorPlans;
   const {hashStr}=CityMath;
   // 街屋墙线沿真实地块边缘收口，不再用一整格厚的墙挤占小户型。
   const {recordPanel}=PartIndex;
-  function buildThinEnvelope(p,batch,put){
+  // 室内也按立面真实开间切窗。按原墙板的格界分片，破坏一格时相邻窗台与帘片保留。
+  function lineBay(plan,batch,wx,wz,nx,nz,thin,wall){
+    const row=plan.windowRows?.find(({edge:e})=>e.nx===nx&&e.nz===nz&&
+      Math.abs((wx-e.mx)*nx+(wz-e.mz)*nz+(thin?0:.5))<.01 &&
+      Math.abs((wx-e.mx)*nz-(wz-e.mz)*nx)<e.len/2);
+    if(!row)return false;
+    const depth=thin?.092:.3,lip=depth/2,top=thin?3.12:2.95;
+    const yaw=Math.atan2(nx,nz),home=plan.program==='apartment'||plan.program==='hotel';
+    const timber=home?0x886048:0x42545b;
+    const box=(u,y,v,w,h,d,c,kind='rough',rot=0,tilt=0)=>{
+      const l=Math.max(-.5,u-w/2),r=Math.min(.5,u+w/2);
+      if(r-l<.001||h<.001)return;
+      const t=(l+r)*.5;
+      batch.add(ensureGeo().box,c,kind,wx+nz*t+nx*v,y,wz-nx*t+nz*v,tilt,yaw+rot,0,r-l,h,d,true);
+    };
+    function solid(l,r){
+      if(r-l<.001)return;
+      const t=(l+r)*.5,w=r-l;
+      box(t,top/2,0,w,top,depth,wall);
+      box(t,.074,-lip-.013,w,.147,.026,timber,'wood');
+      box(t,top-.104,-lip-.012,w,.067,.024,0xdfcba8);
+      if(w<.73)return;
+      // 画框上的色块和黄铜挂条不占用地面净空。
+      const seed=hashStr(plan.buildingId+':panel:'+wx+':'+wz+':'+plan.level)>>>0;
+      const cx=Math.floor(wx-nx-plan.x0),cz=Math.floor(wz-nz-plan.y0);
+      if(seed%3||!plan.grid[cz]?.[cx]||'#XDV'.includes(plan.grid[cz][cx]))return;
+      const ink=[0x456977,0x4a7467,0x945548,0x666582][seed>>3&3];
+      box(t,1.732,-lip-.022,.608,.745,.043,timber,'wood');
+      box(t,1.732,-lip-.047,.559,.697,.009,0xe9dab2);
+      box(t,1.746,-lip-.055,.473,.565,.009,ink);
+      box(t-.117,1.864,-lip-.061,.131,.135,.008,0xe7b56a);
+      for(let i=0;i<3;i++){
+        const h=.089+((seed>>>(i*3+6))&7)*.024;
+        box(t+(i-1)*.14,1.492+h/2,-lip-.063,.147,h,.009,i===1?0xd9945f:0xa0b6a4);
+      }
+    }
+    const panes=[];
+    for(const a of row.panes){
+      const u=(a.cx-wx)*nz-(a.cz-wz)*nx;
+      if(Math.abs(u)<.5+a.w/2)panes.push({u,a});
+    }
+    let start=-.5;
+    for(const {u,a} of panes.sort((a,b)=>a.u-b.u)){
+      const {w,h}=a,cy=a.cy-row.base,low=cy-h/2,high=cy+h/2;
+      solid(start,u-w/2);
+      box(u,low/2,0,w,low,depth,wall);
+      box(u,(top+high)/2,0,w,top-high,depth,wall);
+      box(u,.074,-lip-.013,w,Math.min(low,.147),.026,timber,'wood');
+      box(u,cy,0,w,h,.012,0x9bbcc2,'glass');
+      for(const s of [-1,1]){
+        box(u+s*(w-.049)/2,cy,-lip*.33,.049,h,lip,0x3c5154,'metal');
+        box(u,cy+s*(h-.05)/2,-lip*.33,w,.051,lip,0x3c5154,'metal');
+      }
+      box(u,cy,-lip*.38,.046,h,lip,0x637877,'metal');
+      box(u,low-.027,-.042,w,.054,depth+.098,timber,'wood');
+      windowDrapes(a,(x,y,z,l,t,d,col,kind,r,tilt)=>box(u+x,cy+y,z-lip+.172,l,t,d,col,kind,r,tilt));
+      start=u+w/2;
+    }
+    solid(start,.5);
+    return true;
+  }
+
+  function buildThinEnvelope(p,shell,put,sideBatch){
     const {x0,y0,w,h,exit:e}=p;
     const mall=!!p.atrium, oak=mall?0x9c6038:0x805d47,edge=mall?0xb89155:0x605246;
     const pal=PROGRAMS[p.program],wall=mall?0xd9cbb5:mixHex(pal.wall,0xe6d7c3,.43);
@@ -12,6 +142,7 @@ function interiorWalls({mixHex,shade,ensureGeo}){
       ['W',x0,y0,0,1,h],['E',x0+w,y0,0,1,h]
     ]){
       const inward=(side==='W'||side==='N')?1:-1;
+      const batch=sideBatch?sideBatch(x,z,dz*inward,dx*inward):shell;
       function pane(u,off,y,l,d,ht,col,mat){
         batch?.box(col,dx?l:d,ht,dx?d:l,x+dx*u+dz*off*inward,y,z+dz*u+dx*off*inward,mat);
       }
@@ -29,7 +160,7 @@ function interiorWalls({mixHex,shade,ensureGeo}){
       let runStart=-1;
       for(let i=0;i<len;i++){
         const u=i+.5;
-        if(batch)batch.partition=null;
+        if(batch){batch.partition=null;batch.contactOnly=false;}
         const [tx,tz]=tileAt(i);
         const shaft=inShaft(tx,tz);
         if(!shaft){
@@ -68,6 +199,8 @@ function interiorWalls({mixHex,shade,ensureGeo}){
         const s=p.stairs;
         const landing=s && tz===y0+s.gy+s.h && tx>=x0+s.gx && tx<x0+s.gx+s.w;
         const win=!mall && !landing && i>0 && i<len-1 && (side==='W'||side==='E'||i%3===1);
+        // 原来的实体盒仍由 CONTACT3 登记；替换后不再把墙和旧窗景画一遍。
+        if(!landing&&p.windowRows)batch.contactOnly=lineBay(p,batch,x+dx*u,z+dz*u,-dz*inward,-dx*inward,true,wall);
         pane(u,.0,1.56,1,.092,3.12,wall);
         pane(u,.052,.071,1,.054,.135,oak,'wood');
         if(mall || fabric){
@@ -108,7 +241,7 @@ function interiorWalls({mixHex,shade,ensureGeo}){
         }
       }
       if(runStart>=0)solidRuns.push([runStart,len]);
-      if(batch)batch.partition=null;
+      if(batch){batch.partition=null;batch.contactOnly=false;}
       if(p.program==='roof')continue;
       for(const [a,b] of solidRuns){
         let start=a,end=b;
@@ -144,16 +277,21 @@ function interiorWalls({mixHex,shade,ensureGeo}){
     return false;
   }
 
-  function buildWalls(plan,batch){
+  function buildWalls(plan,shell,sideBatch){
     const g = plan.grid, w = plan.w, h = plan.h;
     const pal = PROGRAMS[plan.program];
     const roof = plan.program === 'roof';
     for (let y = 0; y < h; y++){
       for (let x = 0; x < w; x++){
         if (g[y][x] !== '#') continue;
-        batch.partition=null;
         const edge=isOuterWall(plan,x,y);
         const outer = edge && !plan.meta.thinWalls;
+        let batch=shell;
+        if(outer&&sideBatch){
+          if(y===0||y===h-1)batch=sideBatch(plan.x0,plan.y0+(y?h:0),0,y?-1:1);
+          else batch=sideBatch(plan.x0+(x?w:0),plan.y0,x?-1:1,0);
+        }
+        batch.partition=null;batch.contactOnly=false;
         const wx = plan.x0 + x + 0.5;
         const wz = plan.y0 + y + 0.5;
         if (outer && entranceWallTile(plan, x, y) && !roof){
@@ -174,6 +312,9 @@ function interiorWalls({mixHex,shade,ensureGeo}){
           const dw=g[y+1]?.[x]==='#'||plan.doors.some(d=>d.axis==='v'&&d.gx===x&&d.gy===y+1);
           const H = 2.95;
           const isolated = !lw && !rw && !uw && !dw;
+          if(lw&&rw&&!uw&&!dw||uw&&dw&&!lw&&!rw)
+            partitionDecor(plan,wx,wz,lw&&rw,(x,y,z,w,h,d,c,f)=>
+              batch.add(ensureGeo().box,c,f||'rough',x,y,z,0,0,0,w,h,d,true));
           if (isolated){
             batch.box(col, 0.28, H, 0.28, wx, H / 2, wz, 'rough');
           } else {
@@ -182,12 +323,12 @@ function interiorWalls({mixHex,shade,ensureGeo}){
             if(lw||rw){
               const l=lw||x===0 ? .5 : .10,r=rw||x===w-1 ? .5 : .10,px=wx+(r-l)/2;
               batch.box(col,l+r,H,.20,px,H/2,wz,'rough');
-              batch.box(shade(col,.70),l+r,.09,.24,px,.045,wz,'rough');
+              batch.model(AtelierModels.model('plinth'),px,.045,wz,l+r,.75,1,0,[l+r,.09,.24]);
             }
             if(uw||dw){
               const a=uw||y===0 ? .5 : .10,b=dw||y===h-1 ? .5 : .10,pz=wz+(b-a)/2;
               batch.box(col,.20,H,a+b,wx,H/2,pz,'rough');
-              batch.box(shade(col,.70),.24,.09,a+b,wx,.045,pz,'rough');
+              batch.model(AtelierModels.model('plinth'),wx,.045,pz,a+b,.75,1,Math.PI/2,[.24,.09,a+b]);
             }
           }
           batch.partition=null;
@@ -212,32 +353,35 @@ function interiorWalls({mixHex,shade,ensureGeo}){
           batch.box(col,.3,2.95,.34,wx,1.475,wz+(y===0?.33:-.33),'rough');
           continue;
         }
-        /* 外墙：入口面做真正能看穿城市的冲孔窗，其余三面是实墙 +
-           内嵌蓝玻璃窗。这样从街上能看到城市，室内又不会出现一圈
-           栅栏式的柱子。 */
+        // Preserve the old contact envelope. The render shell has real
+        // jambs and clear glazing instead of a blue panel over solid plaster.
         const wallCol = shade(pal.outer, 0.92 + ((x + y) % 4) * 0.02);
         const glassCol = 0x9fc4d8;
         const entranceSide = plan.entrance && plan.entrance.dir ? plan.entrance.dir : 'S';
         const side = (y === 0) ? 'N' : (y === h - 1) ? 'S' : (x === 0) ? 'W' : 'E';
+        if(plan.windowRows)batch.contactOnly=lineBay(plan,batch,wx,wz,
+          horizontal?0:x===0?-1:1,horizontal?y===0?-1:1:0,false,wallCol);
         if (side !== entranceSide){
-          batch.box(wallCol, horizontal ? 1.0 : 0.30, 2.95, horizontal ? 0.30 : 1.0,
-            wx, 1.475, wz, 'rough');
-          /* 每 4 格才嵌一扇窗，其余是连续实墙，避免“一圈柱子”的错觉。 */
-          if (((horizontal ? x : y) % 4) === 0){
-            const ix = (side === 'W') ? 0.17 : (side === 'E') ? -0.17 : 0;
-            const iz = (side === 'N') ? 0.17 : (side === 'S') ? -0.17 : 0;
-            if (horizontal){
-              batch.add(ensureGeo().box, glassCol, 'glass', wx, 1.62, wz + iz,
-                0, 0, 0, 0.86, 1.40, 0.03);
-              batch.box(shade(wallCol, 0.78), 0.94, 0.06, 0.36, wx, 0.92, wz, 'metal');
-              batch.box(shade(wallCol, 0.78), 0.94, 0.05, 0.36, wx, 2.32, wz, 'metal');
-            } else {
-              batch.add(ensureGeo().box, glassCol, 'glass', wx + ix, 1.62, wz,
-                0, 0, 0, 0.03, 1.40, 0.86);
-              batch.box(shade(wallCol, 0.78), 0.36, 0.06, 0.94, wx, 0.92, wz, 'metal');
-              batch.box(shade(wallCol, 0.78), 0.36, 0.05, 0.94, wx, 2.32, wz, 'metal');
-            }
+          if((horizontal?x:y)%4!==0){
+            batch.box(wallCol,horizontal?1:.30,2.95,horizontal?.30:1,wx,1.475,wz,'rough');
+            continue;
           }
+          const panel=(width,h,d,y,u,color,finish='rough')=>batch.add(ensureGeo().box,color,finish,
+            wx+(horizontal?u:0),y,wz+(horizontal?0:u),0,0,0,horizontal?width:d,h,horizontal?d:width,true);
+          batch.wallContact(wx,1.475,wz,horizontal?1:.3,2.95,horizontal?.3:1);
+          panel(1,.93,.30,.465,0,wallCol);
+          panel(1,.63,.30,2.635,0,wallCol);
+          for(const s of [-1,1]){
+            panel(.07,1.39,.30,1.625,.465*s,wallCol);
+            panel(.041,1.39,.113,1.625,.41*s,0x375155,'metal');
+          }
+          panel(.78,1.39,.021,1.625,0,glassCol,'glass');
+          panel(.032,1.39,.077,1.625,0,0x456465,'metal');
+          for(const [py,th] of [[.92,.06],[2.32,.05]])
+            panel(.94,th,.36,py,0,shade(wallCol,.78),'metal');
+          const shift=side==='W'||side==='N'?.17:-.17;
+          batch.wallContact(wx+(horizontal?0:shift),1.62,wz+(horizontal?shift:0),
+            horizontal?.86:.03,1.40,horizontal?.03:.86);
           continue;
         }
         /* 入口面只开一条连续的大窗带（6 格/5 格），不在每格之间
@@ -278,6 +422,7 @@ function interiorWalls({mixHex,shade,ensureGeo}){
         }
       }
     }
+    shell.contactOnly=false;
   }
 
   function buildParapet(plan, batch, x, y, wx, wz, horizontal = y===0 || y===plan.h-1){

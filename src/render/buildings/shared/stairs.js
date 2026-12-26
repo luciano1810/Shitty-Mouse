@@ -25,7 +25,9 @@ function interiorStairs({Batch,finishBatch}){
 
   function buildStairs(plan,group,batch,owned,s=plan.flight){
     const stone=plan.atrium?0xb39879:0x928e83,steel=0x474e4f,trim=0xc7a86b;
-    const low=plan.level>0,high=plan.level<plan.storeys-1;
+    const low=LANDING3.segment(plan,s,-1),high=LANDING3.segment(plan,s,1);
+    const cap=s===plan.flight?plan.stairs?.headroom:null;
+    const wallHeight=high?s.rise:cap??Math.max(s.rise,plan.ceilY-plan.floorY);
     const {front,back,turn,run,width,lane,mid,side,half}=s;
     // 导视独立于商铺牌，按两侧实际连通的楼层标示去向。窄楼里也能读到层号。
     const canvas=inkCanvas(512,108),ink=canvas.getContext('2d');
@@ -35,9 +37,11 @@ function interiorStairs({Batch,finishBatch}){
     ink.font='600 44px "PingFang SC","Microsoft YaHei",sans-serif';
     ink.textAlign='center';ink.textBaseline='middle';
     ink.fillStyle=high?'#94e6ce':'#a1a7a1';
-    ink.fillText(s.arrivals?(high?'只出':'到达'):high?'↑  '+(plan.directoryLabels?.[plan.level+1]||((plan.level+2)+'F')):'顶层',128,57);
+    const top=plan.level===plan.storeys-1?'顶层':'本梯终点';
+    const bottom=plan.level?'本梯起点':plan.newBay?'底层':'首层';
+    ink.fillText(s.arrivals?(high?'只出':'到达'):high?'↑  '+(plan.directoryLabels?.[plan.level+1]||((plan.level+2)+'F')):top,128,57);
     ink.fillStyle=low?'#ffda8f':'#a1a7a1';
-    ink.fillText(low?'↓  '+(plan.directoryLabels?.[plan.level-1]||(plan.level+'F')):s.arrivals?'出口':plan.newBay?'底层':'首层',384,57);
+    ink.fillText(low?'↓  '+(plan.directoryLabels?.[plan.level-1]||(plan.level+'F')):s.arrivals?'出口':bottom,384,57);
     const map=new THREE.CanvasTexture(canvas);map.encoding=THREE.sRGBEncoding;map.anisotropy=4;
     const material=new THREE.MeshBasicMaterial({map,toneMapped:false});
     const geometry=new THREE.PlaneGeometry(half*2,half*.422);
@@ -49,8 +53,8 @@ function interiorStairs({Batch,finishBatch}){
     const depth=front-back;
     for(const sign of [-1,1]){
       const x=s.x+sign*(half-side/2);
-      batch.box(0x807e72,side,s.rise,depth,x,s.rise*.5,front-depth/2,'rough');
-      batch.box(trim,side+.005,s.rise,.027,x,s.rise*.5,front,'metal');
+      batch.box(0x807e72,side,wallHeight,depth,x,wallHeight*.5,front-depth/2,'rough');
+      batch.box(trim,side+.005,wallHeight,.027,x,wallHeight*.5,front,'metal');
       const cx=s.x+sign*mid,open=sign<0?high:low;
       if(!open){
         batch.box(steel,width,.83,.066,cx,.425,front-.035,'metal');
@@ -64,9 +68,9 @@ function interiorStairs({Batch,finishBatch}){
         }
       }
     }
-    batch.box(0x827b70,2*lane,s.rise,side,s.x,s.rise/2,back+side/2,'rough');
+    batch.box(0x827b70,2*lane,wallHeight,side,s.x,wallHeight/2,back+side/2,'rough');
     // 地板按整格挖洞，井壁向内缩进了少量距离。补齐条止于围板中线，避免内壁共面闪烁。
-    if(low && !plan.airport){
+    if(plan.level && !plan.airport){
       const edge=plan.stairs.w/2,d=plan.stairs.h,wallMid=half-side*.5,rear=back+side*.5-(front-d);
       for(const sign of [-1,1])batch.box(stone,edge-wallMid,.04,d,
         s.x+sign*(edge+wallMid)/2,plan.surfaceY-.02,front-d/2,'rough');
@@ -76,13 +80,14 @@ function interiorStairs({Batch,finishBatch}){
     if(!low)batch.box(stone,2*lane,.08,depth,s.x,-.029,(front+back)*.5,'rough');
     // 每段只画一次。上层俯视能看见下行踏步，楼顶不会多出一跑通往空中。
     function between(up){
-      const pitch=up?s.rise:(plan.stairs.downRise??s.rise);
-      const count=plan.newBay&&!up?LANDING3.flight({...plan.stairs,rise:pitch}).count:s.count;
+      const {rise:pitch,count}=up?high:low;
       const flight=new Batch(),rise=pitch*.5,dh=rise/count,dz=run/count;
       const angle=Math.atan2(rise,run),length=Math.hypot(rise,run);
       for(const sign of [-1,1]){
         const x=s.x+sign*mid;
         const start=sign<0?0:rise;
+        flight.box(stone,width-.018,.123,length,x,start+rise*.5-dh*.48-.037,
+          (turn+front)*.5,'rough',0,-sign*angle);
         for(let i=0;i<count;i++){
           const y=start+(i+1)*dh,z=(sign<0?front:turn)+sign*(i+.5)*dz;
           flight.box(stone,width,dh+.013,dz+.003,x,y-dh*.5,z,'rough');
@@ -92,7 +97,10 @@ function interiorStairs({Batch,finishBatch}){
         for(const k of [-1,1]){
           const a=x+k*width*.5,center=(turn+front)*.5;
           flight.box(steel,.027,.118,length,a,start+rise*.5-.046,center,'metal',0,-sign*angle);
-          flight.box(trim,.033,.039,length,a,start+rise*.5+.72,center,'metal',0,-sign*angle);
+          flight.box(steel,.019,.031,length*.95,a,start+rise*.5+.394,center,'metal',0,-sign*angle);
+          flight.add(FORM3.loft('z',[[-length/2,.013,.016],[-length/2+.026,.0165,.0195],
+            [length/2-.026,.0165,.0195],[length/2,.013,.016]],8,.79),trim,'metal',
+            a,start+rise*.5+.72,center,-sign*angle,0,0);
           for(const f of [.025,.5,.975]){
             flight.box(steel,.027,.73,.029,a,start+f*rise+.35,
               (sign<0?front:turn)+sign*run*f,'metal');
@@ -100,6 +108,8 @@ function interiorStairs({Batch,finishBatch}){
         }
       }
       flight.box(stone,lane*2,.112,turn-back,s.x,rise-.056,(turn+back)/2,'rough');
+      flight.box(trim,lane*2,.033,.023,s.x,rise-.023,turn+.004,'metal');
+      flight.box(steel,lane*1.61,.101,.024,s.x,rise+.25,back+side+.006,'metal');
       flight.box(0xffefd3,lane*1.57,.059,.026,s.x,rise+.25,back+side+.012,'emit');
       const mesh=finishBatch(flight,up?'ci3:stairs-up':'ci3:stairs-down',owned);
       if(s.arrivals)mesh.name+=':arrivals';

@@ -145,7 +145,7 @@ const PlayerMotion = (() => {
       }
       case 'slip': {
         T.prz = -1.15;
-        T.py = 0.055;
+        T.py = 0.082;
         T.flRX = -0.7; T.frRX = 0.5; T.rlRX = 0.8; T.rrRX = -0.6;
         T.flRZ = 0.5; T.frRZ = -0.5;
         T.tARX = 0.25; T.tARY = -0.5;
@@ -189,9 +189,10 @@ const PlayerMotion = (() => {
         break;
       }
       case 'rummage': {
-        T.prx = 0.56 * hold;
+        T.prx = 0.36 * hold;
+        T.py = 0.115 * hold;
         T.by = -0.008 * hold;
-        T.hRX = 0.38 * hold;
+        T.hRX = 0.24 * hold;
         T.flRX = (-0.90 + S(tt * 15) * 0.45) * hold;
         T.frRX = (-0.90 + S(tt * 15 + PI) * 0.45) * hold;
         T.flEB = -0.30 * hold; T.frEB = -0.30 * hold;
@@ -332,9 +333,9 @@ const PlayerMotion = (() => {
         break;
       }
       case 'sniff': {
-        T.hRX = 0.45 * hold + 0.035 * S(tt * 22) * hold;
-        T.by = -0.010 * hold;
-        T.prx = 0.12 * hold;
+        T.hRX = 0.34 * hold + 0.035 * S(tt * 22) * hold;
+        T.by = -0.006 * hold;
+        T.prx = 0.08 * hold;
         T.flRX = -0.15 * hold + 0.05 * S(tt * 10);
         T.tARX = -0.30 * hold;
         break;

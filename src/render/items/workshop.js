@@ -135,14 +135,16 @@ function propWorkshop(CONTACT3){
   for(const [name,colors] of Object.entries({
     wood:timber,cloth:fabric,metal:[C.metal,C.metalD,C.metalL,C.steel,C.gold],
     stone:[C.concrete,C.concreteD,C.concreteL,C.brick,C.brickD,C.dirt],
-    gloss:[C.ceramic,C.glass,C.water,C.waterL],matte:[C.plastic,C.cardboard]
+    gloss:[C.glass,C.water,C.waterL],matte:[C.cardboard],ceramic:[C.ceramic],plastic:[C.plastic]
   }))for(const c of colors)paletteFinish.set(c,finishCode[name]);
   function partFinish(fin,color,base=finishCode.matte){
-    if(fin==='glass'||fin==='tv')return finishCode.gloss;
+    if(color===C.ceramic&&fin==='gloss')return finishCode.ceramic;
+    if(fin==='glass')return finishCode.gloss;
     return (fin!=='rough'&&finishCode[fin]) || paletteFinish.get(color) || base;
   }
   SURFACE3.group({mRough,mWood,mCloth,mGlass,mGloss,mMetal},
     {mRough:'mixedProp',mWood:'wood',mCloth:'cloth',mGlass:'glass',mGloss:'gloss',mMetal:'metal'},true);
+  for(const mat of [mRough,mWood,mCloth,mGloss,mMetal])mat.tideSurface.wear=true;
   const FIN = {
     wood:  { mat: mWood, shadow: true, receive: true },
     cloth: { mat: mCloth,shadow: true, receive: true },
@@ -150,7 +152,6 @@ function propWorkshop(CONTACT3){
     metal: { mat: mMetal, shadow: true,  receive: true  },
     gloss: { mat: mGloss, shadow: true,  receive: true  },
     glass: { mat: mGlass, shadow: false, receive: false },
-    tv:    { mat: SURFACE3.television(), shadow: false, receive: false },
     emit:  { mat: mEmit,  shadow: false, receive: false },
     pool:  { mat: mPool,  shadow: false, receive: false },
     spill: { mat: mSpill, shadow: false, receive: false },
@@ -198,11 +199,14 @@ function propWorkshop(CONTACT3){
   };
   Bake.prototype.add = function(geo, color, fin, x, y, z, rx, ry, rz, sx, sy, sz, soft){
     let fk = this.solid ? 'rough' : (FIN[fin] ? fin : 'rough');
+    if(color===C.ceramic&&fk==='gloss')fk='rough';
     if (!this.solid && fk==='rough'){
       if (soft || fabric.has(color)) fk='cloth';
       else if(timber.has(color)) fk='wood';
     }
     const surface=fk==='rough' ? partFinish(soft?'cloth':fin,color) : 0;
+    // 沙堆复用自然岸面的干砂细节，沿用混合道具批次。
+    const surfaceY=fin==='sand'?waterfrontMaterials.shore.sand:0;
     const bucket = this.b[fk];
     const startV = bucket.pos.length / 3, firstIndex=bucket.indices.length;
     const M = _m4.compose(
@@ -223,6 +227,7 @@ function propWorkshop(CONTACT3){
     }
     _m3.getNormalMatrix(M);
 
+    if(this.collider&&!this._cur&&FIN[fk].shadow)(bucket.templates??=[]).push(geo);
     const pa = geo.attributes.position;
     const na = geo.attributes.normal;
     const ua = geo.attributes.uv,ca=geo.attributes.color;
@@ -239,7 +244,7 @@ function propWorkshop(CONTACT3){
         _n.fromBufferAttribute(na, j).applyMatrix3(_m3).normalize();
         nor.push(_n.x, _n.y, _n.z);
       } else nor.push(0, 1, 0);
-      if (surface) uv.push(surface,0);
+      if (surface) uv.push(surface,surfaceY);
       else if (ua) uv.push(ua.getX(j), ua.getY(j));
       else uv.push(0, 0);
       // 在合批时保留脚线和底面上的接触暗部。低档关掉屏幕遮蔽后仍有层次。
@@ -361,6 +366,7 @@ function propWorkshop(CONTACT3){
       const b = this.b[k];
       if (!b.pos.length) continue;
       const geo=MeshKit.geometry({position:b.pos,normal:b.nor,uv:b.uv,color:b.col,index:b.indices});
+      if(b.templates&&group.name.startsWith('furn:'))ProfileLevels.attach(geo,b.templates,'fixture');
       const mesh = new THREE.Mesh(geo, FIN[k].mat);
       if (this.ranges.size > 1) indexStaticRaycast(mesh);
       // 运行期的开关、烧焦与修复直接访问 BufferAttribute，释放烘焙时的 JS 大数组。
@@ -572,8 +578,9 @@ function propWorkshop(CONTACT3){
     return touched.length > 0;
   }
 
-  /* 把某个 obj 的顶点色整体压暗：火焰烧黑家具/街具用 */
-  function tintRange(group, key, factor){
+  // 旧城合批仅写命中物体的区间。无贴图实体用 UV.y 记录同一件物品的热损伤，
+  // 原贴图与实例配件保留 UV，按实例单独退色。更新不复制材质或拆分绘制。
+  function tintRange(group, key, factor, heat){
     if (!group || !key) return false;
     const ranges = group.userData && group.userData.ranges;
     const meshes = group.userData && group.userData.meshes;
@@ -583,15 +590,24 @@ function propWorkshop(CONTACT3){
     if (!isFinite(factor) || factor <= 0) return false;
     for(const f of key.fragments||[]){
       const i=f.first/16*3;
-      for(let j=i;j<i+3;j++)f.color.array[j]*=factor;
+      const k=factor*factor;
+      f.color.array[i]*=k;
+      f.color.array[i+1]*=k*factor;
+      f.color.array[i+2]*=k*factor;
       f.color.needsUpdate=true;
     }
-    const touched = [];
+    const touched = [],weathered=[];
     for (let r = 0; r < arr.length; r++){
       const it = arr[r];
       const mesh = meshes[it.fin];
       if (!mesh || !mesh.geometry) continue;
-      const attr = mesh.geometry.attributes.color;
+      const attrs=mesh.geometry.attributes;
+      if(mesh.material.tideSurface?.wear&&attrs.uv&&heat>0){
+        for(let i=it.start;i<it.start+it.count;i++)attrs.uv.array[i*2+1]=2+heat;
+        weathered.push(mesh);
+        continue;
+      }
+      const attr = attrs.color;
       if (!attr) continue;
       const a = attr.array;
       for (let i = it.start; i < it.start + it.count; i++){
@@ -601,7 +617,8 @@ function propWorkshop(CONTACT3){
       touched.push(mesh);
     }
     changedRanges(touched, key, 'color');
-    return touched.length>0||!!key.fragments?.length;
+    changedRanges(weathered,key,'uv');
+    return touched.length>0||weathered.length>0||!!key.fragments?.length;
   }
   function initPoolMesh(mesh, cap){
     const one = new THREE.Color(1, 1, 1);

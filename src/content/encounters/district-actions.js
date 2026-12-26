@@ -155,7 +155,7 @@ function districtActions(api){
         tell(ev,'彩虹泡泡溜冰场启动！盒饭从天而降！','#7fe2ff',18);
         ring(ev.x,ev.y,'#7fe2ff',18,220,.65);
         for(let i=0;i<14;i++){
-          const bub=encounterPart('彩虹泡泡',(box,cyl,sph)=>{sph(i%2?0x87e8ff:0xffa3e2,0,0,0,.22,.22,.22);});
+          const bub=encounterPart('彩虹泡泡'+i%2,(box,cyl,sph)=>{sph(i%2?0x87e8ff:0xffa3e2,0,0,0,.22,.22,.22);});
           const a=Math.random()*TAU2,d=1+Math.random()*4.8;
           addFX(bub,3.6,(m,u)=>{m.position.set(ev.x/T+Math.cos(a)*d*u,(pY(ev)+.3)+u*3.2,ev.y/T+Math.sin(a)*d*u);});
         }
@@ -172,7 +172,11 @@ function districtActions(api){
         sound(ev,'crash');
         tell(ev,'象棋子变满地绊脚雷！大爷互喊你悔棋！','#ffe08a',18);
         for(let i=0;i<18;i++){
-          const piece=encounterPart('象棋子',(box,cyl)=>{cyl(i%2?0xe8d0a0:0x4a3423,0,.04,0,.11,.06);});
+          const piece=encounterPart('象棋子'+i%2,(box,cyl)=>{
+            cyl(0xe6c388,0,0,0,.102,.061);
+            cyl(i%2?0xbe3d2b:0x463424,0,.034,0,.081,.006);
+            cyl(0xe7c58a,0,.04,0,.068,.006);
+          });
           const a=Math.random()*TAU2,d=.8+Math.random()*4.5;
           addFX(piece,4.5,(m,u)=>{m.position.set(ev.x/T+Math.cos(a)*d*Math.min(1,u*3),(pY(ev)+.04)+Math.abs(Math.sin(u*16+i))*.4*(1-Math.min(1,u*2)),ev.y/T+Math.sin(a)*d*Math.min(1,u*3));});
         }
@@ -259,7 +263,7 @@ function districtActions(api){
         sound(ev,'boing');
         tell(ev,'弹簧橡皮鸭炸满街！盖章「鼠鼠质检合格」！','#ffe14d',18);
         for(let i=0;i<14;i++){
-          const duck=encounterPart('弹跳橡皮鸭',(box,cyl,sph)=>{sph(i%2?0xffe14d:0xff78c8,0,.14,0,.15,.14,.18);});
+          const duck=DistrictScene.duck(i);
           const a=Math.random()*TAU2,d=1.2+Math.random()*5.2;
           addFX(duck,3.2,(m,u)=>{m.position.set(ev.x/T+Math.cos(a)*d*u,(pY(ev)+.14)+Math.abs(Math.sin(u*16+i))*1.8*(1-u*.5),ev.y/T+Math.sin(a)*d*u);});
         }
@@ -275,7 +279,9 @@ function districtActions(api){
         sound(ev,'splash');
         tell(ev,'活鱼越狱满街乱蹦！追击猫全员倒戈追鱼！','#52d4ff',18);
         for(let i=0;i<12;i++){
-          const f=encounterPart('越狱海鱼',(box,cyl,sph)=>{sph(i%2?0xff8c42:0xd8f0ff,0,.12,0,.22,.1,.08);});
+          const f=DistrictModels.marketFish(i);
+          f.scale.setScalar(1.314);
+          f.rotation.y=i*2.399;
           const a=Math.random()*TAU2,d=1.2+Math.random()*5.4;
           addFX(f,3.8,(m,u)=>{m.position.set(ev.x/T+Math.cos(a)*d*u,(pY(ev)+.12)+Math.abs(Math.sin(u*18+i))*.48,ev.y/T+Math.sin(a)*d*u);});
         }

@@ -6,7 +6,14 @@ const RoomFurnishing = (() => {
   // （电视和沙发之间、桌椅间、床边）不能跨过隔断或被后来的家具挤占。
   function furnishing(p,r,rng){
     const item=(kind,x=0,y=0,w=1,h=1,access,flip=false)=>({kind,x,y,w,h,access,extra:flip?{flip}:null});
-    const north=[0,-1],south=[0,1];
+    const north=[0,-1],south=[0,1],east=[1,0],west=[-1,0];
+    const enclosed=!!(p._rooms?.includes(r)||p._featureRooms?.some(f=>f===r&&f.feature));
+    function overlapsOtherRoom(x,y,rw,rh){
+      if(enclosed)return false;
+      if(p._featureRooms?.some(f=>f!==r&&f.feature&&x<f.x+f.w&&x+rw>f.x&&y<f.y+f.h&&y+rh>f.y))return true;
+      if(p._rooms?.some(rm=>rm!==r&&x<rm.x+rm.w&&x+rw>rm.x&&y<rm.y+rm.h&&y+rh>rm.y))return true;
+      return false;
+    }
     function near(u,v,list,gap=false,limit=5){
       let rw=0,rh=0;
       for(const o of list){rw=Math.max(rw,o.x+o.w);rh=Math.max(rh,o.y+o.h);}
@@ -20,7 +27,7 @@ const RoomFurnishing = (() => {
         for(let j=-step;j<=step;j+=step*2||1){
           const y=y0+j;
           if(y<r.y||y+rh>r.y+r.h)continue;
-          if(p._featureRooms?.some(f=>f!==r && f.feature && x<f.x+f.w&&x+rw>f.x&&y<f.y+f.h&&y+rh>f.y))continue;
+          if(overlapsOtherRoom(x,y,rw,rh))continue;
           if(gap){
             let empty=true;
             for(let b=y;b<y+rh&&empty;b++)for(let a=x;a<x+rw;a++)
@@ -37,6 +44,15 @@ const RoomFurnishing = (() => {
       return null;
     }
     const put=(kind,u,v,w=1,h=1,access,flip=false)=>near(u,v,[item(kind,0,0,w,h,access,flip)])?.[0];
+    function markFinish(added,finish){
+      if(!added||!added.length)return;
+      let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+      for(const o of added){
+        x0=Math.min(x0,o.x-p.x0);y0=Math.min(y0,o.y-p.y0);
+        x1=Math.max(x1,o.x-p.x0+o.w);y1=Math.max(y1,o.y-p.y0+o.h);
+      }
+      (p.finishes ||= []).push({x:x0,y:y0,w:x1-x0,h:y1-y0,finish});
+    }
     function kitchen(u=0,v=0){
       const cook=[item('fridge',0,0,1,1,south),item('sink',1,0,1,1,south),
         item('counter',2,0,1,1,south),item('stove',3,0,1,1,south)];
@@ -60,9 +76,11 @@ const RoomFurnishing = (() => {
       for(const d of [4,3]){
         const pair=near(u,v,[item('tv',0,0,2,1,south),item('sofa',0,d,size,1,north,true),
           item('rug',0,1,size,d-1)],true);
-        if(pair)return pair;
+        if(pair){markFinish(pair,'r');return pair;}
       }
-      return put('sofa',u,v,size,1,v<.5?south:north,v>=.5);
+      return put('sofa',u,v,size,1,v<.5?south:north,v>=.5)||
+        put('sofa',u,v,2,1,v<.5?south:north,v>=.5)||
+        near(.5,.5,[item('sofa',0,0,2,1,south)],false,r.w+r.h);
     }
     function table(u,v,large=false){
       if(large && near(u,v,[item('diningtable',0,0,2,2)],true))return true;
@@ -184,13 +202,136 @@ const RoomFurnishing = (() => {
       }
       put('bookshelf',0,0,2);put('locker',1,0);
     }
-    return {near,put,table,desk,bedroom,bathroom,lounge,kitchen,classroom,seating,waiting,conference,deskPair};
+    function loungeIsland(u,v,large=true){
+      const set=large?[
+        item('sofa',0,0,3,1,south),item('rug',0,1,3,1),
+        item('coffee',0,2,2,1),item('planter',2,2,1,1),item('rug',0,3,3,1),
+        item('armchair',0,4,1,1,north,true),item('armchair',2,4,1,1,north,true)
+      ]:[
+        item('sofa',0,0,2,1,south),item('rug',0,1,2,1),
+        item('coffee',0,2,1,1),item('planter',1,2,1,1),
+        item('armchair',0,3,1,1,north,true)
+      ];
+      const res=near(u,v,set,'private',3);
+      if(res)markFinish(res,'r');
+      return res;
+    }
+    function twinLounge(u,v){
+      const res=near(u,v,[
+        item('sofa',0,0,3,1,south),item('rug',0,1,3,1),
+        item('coffee',0,2,2,1),item('plantbig',2,2,1,1),item('rug',0,3,3,1),
+        item('sofa',0,4,3,1,north,true)
+      ],'private',3);
+      if(res)markFinish(res,'r');
+      return res;
+    }
+    function framedWaiting(u,v,wide=true,flip=false){
+      const bw=wide?3:2,acc=flip?north:south;
+      return near(u,v,[item('planter',0,0),item('bench',1,0,bw,1,acc,flip),item('planter',1+bw,0)],true,3)||
+        near(u,v,[item('bench',0,0,bw,1,acc,flip),item('planter',bw,0)],true,2);
+    }
+    function wallConsole(u,v,kind='sideboard',w=2,flip=false){
+      const acc=flip?north:south;
+      return near(u,v,[item('plantbig',0,0),item(kind,1,0,w,1,acc,flip),item('plantbig',1+w,0)],false,2)||
+        near(u,v,[item(kind,0,0,w,1,acc,flip),item('plantbig',w,0)],false,2);
+    }
+    function readingNook(u,v,flip=false){
+      const set=flip?[
+        item('armchair',0,0,1,1,south),item('coffee',1,0,1,1),item('rug',0,1,3,1),
+        item('bookshelf',0,2,2,1,north,true),item('plantbig',2,2,1,1)
+      ]:[
+        item('bookshelf',0,0,2,1,south),item('plantbig',2,0,1,1),item('rug',0,1,3,1),
+        item('armchair',0,2,1,1,north,true),item('coffee',1,2,1,1)
+      ];
+      const res=near(u,v,set,'private',3);
+      if(res)markFinish(res,'r');
+      return res;
+    }
+    function exhibitIsland(u,v,kind='displayCase',flip=false){
+      const set=flip?[
+        item('bench',0,0,2,1,south),item('rug',0,1,2,1),item(kind,0,2,2,1,north,true)
+      ]:[
+        item(kind,0,0,2,1,south),item('rug',0,1,2,1),item('bench',0,2,2,1,north,true)
+      ];
+      const res=near(u,v,set,'private',3);
+      if(res)markFinish(res,'r');
+      return res;
+    }
+    function foyerRun(u,v,flip=false){
+      const acc=flip?north:south;
+      const res=near(u,v,[item('shoerack',0,0,2,1,acc,flip),item('coatrack',2,0,1,1)],false,3)||
+        near(u,v,[item('cabinet',0,0,2,1,acc,flip),item('coatrack',2,0,1,1)],false,3);
+      if(res)markFinish(res,',');
+      return res;
+    }
+    function sideRun(side,v,kind,len=3){
+      const acc=side===0?east:west,flip=side===1;
+      return near(side,v,[item(kind,0,0,1,len,acc,flip)],false,2);
+    }
+    function wallDevice(type,u,v,flip=false,theme){
+      const w=type==='coffeeCounter'?2:1;
+      return near(u,v,[{kind:type,x:0,y:0,w,h:1,access:[0,flip?-1:1],device:{type,theme,flip}}],false,1);
+    }
+    return {near,put,table,desk,bedroom,bathroom,lounge,kitchen,classroom,seating,waiting,conference,deskPair,
+      loungeIsland,twinLounge,framedWaiting,wallConsole,readingNook,exhibitIsland,foyerRun,sideRun,wallDevice,markFinish};
+  }
+  function furnishFeatureRoom(p,r,rng){
+    const f=furnishing(p,r,rng);
+    const back=r.side==='N'?0:1,flip=!!back,acc=back?[0,-1]:[0,1],opp=back?[0,1]:[0,-1];
+    switch(r.kind){
+      case 'pharmacy':
+        f.put('sink',0,back,1,1,acc,flip);
+        f.put('counter',.5,back,3,1,acc,flip)||f.put('counter',.5,back,2,1,acc,flip);
+        f.put('fridge',1,back,1,1,acc,flip);
+        f.put('cabinet',0,1-back,2,1,opp,!flip);
+        f.put('shelf',1,1-back,2,1,opp,!flip);
+        break;
+      case 'triage':case 'security':
+        f.desk(.25,back,2)||f.desk(.5,back,1);
+        f.put('files',1,back,2,1,acc,flip)||f.put('files',1,back,1,1,acc,flip);
+        f.put('locker',0,1-back,2,1,opp,!flip);
+        f.put('cabinet',1,1-back,1,1,opp,!flip);
+        break;
+      case 'mailroom':
+        f.put('locker',0,back,2,1,acc,flip);f.put('locker',1,back,2,1,acc,flip);
+        f.put('counter',.5,.5,2,1,acc,flip);
+        f.put('shelf',0,1-back,2,1,opp,!flip);f.put('boxes',1,1-back);
+        break;
+      case 'luggageRoom':
+        f.put('shelf',0,back,3,1,acc,flip)||f.put('shelf',0,back,2,1,acc,flip);
+        f.put('locker',1,back,2,1,acc,flip);
+        f.put('luggage',0,1-back);f.put('luggage',.5,1-back);
+        f.put('counter',1,1-back,2,1,opp,!flip);
+        break;
+      case 'cloakroom':
+        f.put('locker',0,back,3,1,acc,flip)||f.put('locker',0,back,2,1,acc,flip);
+        f.put('coatrack',1,back);
+        f.put('counter',.5,1-back,2,1,opp,!flip);
+        break;
+      case 'meeting':
+        f.conference(.5,.5,false)||(f.table(.5,.5,true),f.put('bookshelf',0,back,2,1,acc,flip));
+        f.put('plantbig',1,back);
+        break;
+      case 'readingRoom':
+        f.put('bookshelf',0,back,2,1,acc,flip);f.put('bookshelf',1,back,2,1,acc,flip);
+        f.table(.5,.6,true)||f.desk(.5,.6,2);f.put('plantbig',0,1-back);
+        break;
+      case 'stock':
+        f.put('shelf',0,back,3,1,acc,flip)||f.put('shelf',0,back,2,1,acc,flip);
+        f.put('boxes',1,back);f.put('crate',0,1-back);
+        f.put('counter',1,1-back,2,1,opp,!flip);
+        break;
+      case 'kitchen':
+        f.kitchen(.5,back);f.put('freezer',1,1-back);
+        f.put('shelf',0,1-back,2,1,opp,!flip);
+        break;
+    }
   }
   function bayRect(area,i,j,cols,rows){
     const x=Math.floor(area.w*i/cols),y=Math.floor(area.h*j/rows);
     return {x:area.x+x,y:area.y+y,w:Math.floor(area.w*(i+1)/cols)-x,h:Math.floor(area.h*(j+1)/rows)-y};
   }
 
-  return {furnishing, bayRect};
+  return {furnishing, bayRect, furnishFeatureRoom};
 })();
 if (typeof module !== 'undefined') module.exports = RoomFurnishing;

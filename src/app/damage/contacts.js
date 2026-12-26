@@ -31,22 +31,54 @@ function damageContacts(damage,cars,chains){
     return {x,z,base:y,y:Math.min(height,top??height),scope,dx:at?.dx||0,dz:at?.dz||0};
   }
   // 间接事件按层级查询；露天（y >= -1.2）的爆炸与火势可跨 street / metro 波及同高度车站结构与设施，
-  // 地下深层站厅仍与街面严格隔离。
+  // 被完整楼板/桥面/夹层顶棚隔开的物体及深层站厅仍与街面严格隔离。
+  function slabSeparated(p,o,opts,crossScope){
+    const b=o.box||(o.family==='loose'?{x0:o.x,x1:o.x,z0:o.z,z1:o.z,y0:o.base,y1:o.y}:null);
+    if(!b)return false;
+    const sy=p.base;
+    if(!crossScope&&b.y0<=sy+.45&&b.y1>=sy-.45)return false;
+    const cx=clamp(p.x,b.x0,b.x1),cz=clamp(p.z,b.z0,b.z1);
+    const ty=clamp(sy,b.y0,b.y1);
+    const lowY=Math.min(sy,ty),highY=Math.max(sy,ty);
+    if(crossScope){
+      if(sy<-1.2||b.y1<-1.0||Math.abs(ty-sy)>(opts.heat?1.1:2.6))return true;
+      const openApproach=CITY3D.stationApproachAt(Math.floor(cx),Math.floor(cz))||
+        CITY3D.stationApproachAt(Math.floor(p.x),Math.floor(p.z));
+      if(sy<1.2&&b.y0<1.2){
+        if(!openApproach)return true;
+        if(b.y1<-.15&&sy>=-.15)return true;
+      }
+    }
+    function covered(x,z){
+      const ceiling=W3.ceilingAt(x,z,0);
+      if(ceiling>lowY+.15&&ceiling<=highY+.05)return true;
+      const deck=CITYDECK.below(x,z,highY+.1);
+      return deck&&deck.y>lowY+.2;
+    }
+    return covered(cx,cz)||covered(p.x,p.z);
+  }
   function targets(p,r,opts={}){
     const {scope,base:y}=p,street=scope==='street',station=scope==='metro';
     const objects=new Set();
+    const checkSlab=!!(opts.blast||opts.heat);
     if(street || station){
       const lo=opts.heat ? .08 : .65;
       const up=opts.heat ? 1.25 : 3.45;
-      for(const o of CITYPARTS.query(p.x,y-lo,p.z,r,up,scope))objects.add(o);
+      for(const o of CITYPARTS.query(p.x,y-lo,p.z,r,up,scope)){
+        if(checkSlab&&slabSeparated(p,o,opts,false))continue;
+        objects.add(o);
+      }
       if((opts.blast||opts.heat) && y>=-1.2){
         const cross=street?'metro':'street';
         for(const o of CITYPARTS.query(p.x,y-lo,p.z,r,up,cross)){
-          if(o.box && o.box.y1>=-1.0)objects.add(o);
+          if(o.box && o.box.y1>=-1.0 && !slabSeparated(p,o,opts,true))objects.add(o);
         }
       }
     }
-    if(opts.heat||opts.blast)for(const o of TideDynamics.nearProps(p.x,y,p.z,r,scope))objects.add(o);
+    if(opts.heat||opts.blast)for(const o of TideDynamics.nearProps(p.x,y,p.z,r,scope)){
+      if(checkSlab&&slabSeparated(p,o,opts,false))continue;
+      objects.add(o);
+    }
     if(!station && WorldManager.layer()===scope && (!street || Math.abs(y)<.55)){
       for(const o of CONTACT3.nearOwners(p.x,street?y-.22:-.1,p.z,r,1.94))objects.add(o);
       if(!G.floor)for(const o of CITYACT.nearFixtures(p.x,p.z,r,!!G.inBuilding))objects.add(o);
@@ -103,7 +135,7 @@ function damageContacts(damage,cars,chains){
     let n=0;
     if(street&&opts.blast&&r>=3&&CR3.carriageAt(p.x,p.z))Response3.obstruction({...at,fire:true});
     for(const o of targets(at,r,opts)){
-      if(!canBreak(o)||opts.crash&&o.family==='room'||opts.facades&&o.family==='curtain')continue;
+      if(o===opts.exclude||!canBreak(o)||opts.crash&&o.family==='room'||opts.facades&&o.family==='curtain')continue;
       let force=opts.amount??99,hit=at;
       if(opts.blast){
         // Loose bodies receive momentum first, then land, break or catch fire.

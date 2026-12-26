@@ -33,7 +33,8 @@ function trainContacts(){
       const half=length*.5+.02+r;
       if(Math.min(u,u+du)>half || Math.max(u,u+du)<-half)continue;
       const t=du ? clamp((clamp(u,-half,half)-u)/du,0,1) : 0;
-      if(Math.abs(v+t*dv)>width*.5+r || Math.abs(y-b.y-u*b.slope)>.50)continue;
+      const foot=y-b.y-u*b.slope;
+      if(Math.abs(v+t*dv)>width*.5+r || foot<-.50 || foot>RailSection.carriage.roof)continue;
       return b;
     }
     return null;

@@ -96,15 +96,16 @@ function useItem(it){
       addText(it.x, it.y-30, '啪嗒——', '#e0b090', 13);
       break;
 
-    /* ---- 变亮：猫看得更远，但你也更容易被看见（双刃） ---- */
-    case 'remote':
-      it.cd = 14;
-      it.state = 1;
-      G.tvT = 8;
-      addText(it.x, it.y-30, '电视亮了', '#9fd0e8', 13);
-      ring(it.x, it.y, '#9fd0e8', 10, 200, 0.8);
+    case 'remote': {
+      const tv=Televisions.receiver(it);
+      const on=Televisions.toggle(tv);
+      TvDisplay.sync(tv);
+      it.verb=on?'用遥控器关电视':'用遥控器开电视';
+      // 开机后短暂提高警觉，电视本身一直播放到下次按键。
+      G.tvT=on?8:0;
       addNoise(4, it.x, it.y);
       break;
+    }
 
     /* ---- 冲掉气味 ---- */
     case 'bucket':

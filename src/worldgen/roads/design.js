@@ -84,12 +84,10 @@ const RoadDesign = (() => {
     return o;
   }
 
-  // 路网与滨海桥板共用六个接地节间，路面和人行道在同一位置开口。
-  function bridgeJoint(b){return 6*b.length/Math.ceil(b.length/1.38);}
   function protectedApron(h,x,z){
     if(h.id!=='fy-dep')return false;
     const t=TIDE_SITE.terminal;
     return Math.abs(x-t.origin[0])<t.d+12&&Math.abs(z-t.origin[1])<t.d+12;
   }
-  return {Y_BASE,Y_COARSE,inOldCity,terrainY,bridgeJoint,protectedApron,ARRIVAL_STREETS, ARRIVAL_Y, BANK_LIMIT, CLASS_ORDER, DECK_T, KIND_STYLE, NEW_X, NEW_Y, PAINT_LIFT, classOf, classStyle, deckMinimum, newClassStats};
+  return {Y_BASE,Y_COARSE,inOldCity,terrainY,protectedApron,ARRIVAL_STREETS, ARRIVAL_Y, BANK_LIMIT, CLASS_ORDER, DECK_T, KIND_STYLE, NEW_X, NEW_Y, PAINT_LIFT, classOf, classStyle, deckMinimum, newClassStats};
 })();

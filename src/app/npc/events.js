@@ -1,6 +1,6 @@
 // 章节和奇遇持有现场角色。离场只从生成时的名单和班次中移除本人。
 const EventNPCs=(()=>{
-  const {act,roles}=eventBehaviors({passable,speak:npcSpeak,npcKickRat});
+  const {act,roles,walkToward}=eventBehaviors({passable,speak:npcSpeak,npcKickRat});
   function passable(n,x,y){
     if(n.rail)return railGuestStep(n,x,y);
     if(!G.inBuilding&&!G.floor&&(SpawnSites.road(x/TILE,y/TILE)||CITY3D.isSea(x/TILE,y/TILE)))return false;
@@ -16,6 +16,7 @@ const EventNPCs=(()=>{
   function detachNpc(n){
     // 换层时 G.npcs 已指向下一层，清理时仍须从原列表移除。
     const {roster}=n.eventNpc;
+    leavePlatform(n,n.eventNpc);
     NpcRoster.remove(roster,n);
     if(n.rail){
       railList.delete(n);
@@ -70,6 +71,7 @@ const EventNPCs=(()=>{
 
     if(isRail){
       rec.passenger=boardRailGuest(n,owner,rec.followOffset);
+      if(opts.railAction)rec.railAction=(actor,dt)=>opts.railAction(actor,dt,walkToward);
       railList.add(n);
     }else if(rec.followOffset)follow(n,rec);
     rec.roster=activeListFor(isIndoor,isRail);
@@ -98,10 +100,11 @@ const EventNPCs=(()=>{
     const t=G.t;
     for(let i=0;i<arr.length;i++){
       const n=arr[i],r=n.eventNpc;
+      leavePlatform(n,r);
       if(n.dead)continue;
       r.disrupted=true;
       r.disruptAt=t;
-      if(r.followOffset&&!owner.car)n.deckY=null;
+      if(r.followOffset&&!owner.car&&!owner._storyCar)n.deckY=null;
       if(r.seated&&r.ai!=='mover_slacker'){n.seatMix=0;}
       if(r.disruptLines.length){
         npcSpeak(n,r.disruptLines[i%r.disruptLines.length],3.0,'panic');
@@ -133,17 +136,39 @@ const EventNPCs=(()=>{
     n.x=ev.x+(cy*dx+sy*dz)*TILE;
     n.y=ev.y+(-sy*dx+cy*dz)*TILE;
     n.ang=Math.PI/2-yaw;
-    if(r.deckY!=null)n.deckY=typeof r.deckY==='function'?r.deckY(ev):r.deckY;
+    if(r.deckY!=null){
+      n.deckY=typeof r.deckY==='function'?r.deckY(ev):r.deckY;
+      if(ev._storyCar){
+        const p=VehicleSupport.story(ev);
+        const q=RigidSupport.point(p,dx,n.deckY-ev.deckY,dz);
+        n.x=q.x*TILE;n.y=q.z*TILE;n.ang=Math.PI/2-p.yaw;
+        r.platformY=n.deckY=q.y;
+      }
+    }
     n.vx=n.vy=n.walkSpeed=0;
     if(r.seated)n.seatMix=1;
     if(r.idleActivity){n.activity=r.idleActivity;n.activityPhase=(G.t*.65)%1;}
+  }
+  // 只撤销本次随车设置的支撑。恐慌、滑倒和抛飞可以先于剧情的翻车回调。
+  function leavePlatform(n,r){
+    if(r.platformY==null)return;
+    if(n.deckY===r.platformY){
+      n.deckY=null;
+      n._yOfAt=0;
+    }
+    r.platformY=null;
+    r.disrupted=true;
+    r.disruptAt=G.t;
   }
   function syncVehicle(owner){
     const group=byOwner.get(owner);
     if(!group)return;
     for(const n of group){
       const r=n.eventNpc;
-      if(r.followOffset&&!r.disrupted&&NpcRoster.mobile(n)&&!released(n,r))follow(n,r);
+      if(!r?.followOffset||r.disrupted)continue;
+      if(!NpcRoster.mobile(n)||released(n,r)||owner._storyCar&&
+         (owner.crashed||owner.exploded||owner.lost||owner.towed||owner.tow))leavePlatform(n,r);
+      else follow(n,r);
     }
   }
   function released(n,r){
@@ -152,12 +177,15 @@ const EventNPCs=(()=>{
   function move(n,dt,background){
     const r=n.eventNpc,ev=r.owner;
     if(ev._removed){clear(ev);return false;}
-    if(released(n,r))return false;
+    if(released(n,r)){
+      leavePlatform(n,r);
+      return false;
+    }
     if(n.stun>0){n.vx=0;n.vy=0;n.walkSpeed=0;return true;}
     if(r.followOffset&&!r.disrupted)return true;
     if(r.followOffset && r.disrupted && !r._unstuckAfterDrop){
       r._unstuckAfterDrop=true;
-      n.deckY=null;
+      if(!ev._storyCar)n.deckY=null;
       unstick(n,11);
     }
     if(!background&&(npcAvoidFire(n,dt)||npcAvoidPursuit(n,dt))){
@@ -176,8 +204,9 @@ const EventNPCs=(()=>{
     for(const n of railList){
       const r=n.eventNpc;
       if(r.owner._removed||r.passenger.car?.derailed||r.passenger.st?._ruined)continue;
-      updateRailGuest(r.passenger,dt,act);
-      NpcRoster.join(targetPeople,n);
+      updateRailGuest(r.passenger,dt,r.railAction||act);
+      // 离站后工单继续推进，只有附近的检修员需要完整角色模型。
+      if(n.eventNpc&&(!r.railAction||r.passenger.st?._near))NpcRoster.join(targetPeople,n);
     }
   }
   // 奇遇只给出持续时间、推力和台词。状态更改集中在对应角色系统。

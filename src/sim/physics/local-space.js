@@ -1,11 +1,11 @@
 // 站台和车厢的局部米制碰撞。角色、相机和倒地身体共用可破坏构件。
 function localContactSpace(current,body){
-  const {shape,contact,ray,probeBody,skin}=ContactMath;
+  const {shape,contact,cameraRay,probeBody,skin}=ContactMath;
   const min=Math.min,max=Math.max;
   const hit={x:0,z:0,depth:0};
   const list=[],p={x:0,z:0},slice={c:1,s:0};
-  function box(x,z,w,d,low,high,disc=false,owner=current()){
-    list.push(shape(owner,x,z,w,d,low,high,0,disc));
+  function box(x,z,w,d,low,high,disc=false,owner=current(),yaw=0){
+    list.push(shape(owner,x,z,w,d,low,high,yaw,disc));
   }
   // 沿局部 X 的实心构件。两端标高以各自脚下的站台为基准，h 是竖直厚度。
   // 在中心记录上下沿，查询时再按坡度换算，避免把斜梁的外包框整块封死。
@@ -64,7 +64,7 @@ function localContactSpace(current,body){
       if(x1<b.x0 || x0>b.x1 || z1<b.z0 || z0>b.z1 || b.owner?.broken)continue;
       // 将射线投到与梁同坡的坐标系里，水平构件的投影保持不变。
       const grade=b.grade||0;
-      const t=ray(b,x,origin-grade*(x-b.x),z,dx,vertical-origin-grade*dx,dz,pad);
+      const t=cameraRay(b,x,origin-grade*(x-b.x),z,dx,vertical-origin-grade*dx,dz,pad);
       if(t>0 && t<fraction)fraction=t;
     }
     return fraction;

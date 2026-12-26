@@ -29,12 +29,18 @@ const TideIndoorSystems=(()=>{
       }
     }
     let best=null;
-    for(const o of CITYPARTS.dynamicSolids()){
-      if(!o.pieces||!CITYPARTS.activeSolid(o,ctx.scope))continue;
+    for(const o of CITYPARTS.solidsAt(ctx.scope,wx-.14,wz-.14,wx+.14,wz+.14)){
+      if(!o.pieces)continue;
       for(const b of o.contacts){
         if((!best||b.high>best.top)&&ItemPlatforms.canLand(curJumpY,jumpVy,b.high)&&
            ContactMath.distanceSq(b,wx,wz)<=.14*.14)best={top:b.high,moving:false,platform:o};
       }
+    }
+    // 固定柜台、凳面和桌面沿用房间碰撞的尺寸和家具的落脚判定。
+    if(ctx.plan.fittings)for(const a of ctx.plan.fittings){
+      if(a.key||best&&a.h<=best.top||a.round&&Math.hypot(wx-a.x,wz-a.z)>a.w/2+.14)continue;
+      if(ItemPlatforms.supports(wx,wz,curJumpY,jumpVy,a.x,a.z,a.w/2,a.d/2,a.h))
+        best={top:a.h,moving:false,platform:a};
     }
     for (const o of ctx.plan.objs) {
       if (o.broken) continue;
@@ -110,7 +116,7 @@ const TideIndoorSystems=(()=>{
         };
       }
     }
-    // 2) 16 类业态专属家具机制
+    // 2) 业态专属家具机制
 
     const hook=PROGRAM_HOOKS[ctx.plan.program];
     const candidate=stock.nearest(ctx,hook,2.1*T,rat.x,rat.y);

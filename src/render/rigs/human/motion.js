@@ -57,6 +57,13 @@ const HumanMotion = (() => {
     { id: 'point',        label: '指认',       desc: '伸手指着前面，身体前倾', dur: 2.2 },
     { id: 'coverMouth',   label: '捂口鼻',     desc: '抬手捂住口鼻，眯着眼', dur: 2.6 },
 
+    /* 起身动作（多样化，按体型/状态/性格自动挑，也支持展厅预览） */
+    { id: 'getUp',         label: '撑地起身',   desc: '收腿侧撑地面，推臀前倾再蹬腿站稳', dur: 0.92 },
+    { id: 'getUpScramble', label: '慌张爬起',   desc: '侧滚手脚并用，低姿抢步顺势起跑', dur: 0.78 },
+    { id: 'getUpSlow',     label: '扶膝慢起',   desc: '缓缓侧撑，双手扶膝艰难顶起后扶腰喘气', dur: 1.24 },
+    { id: 'getUpKip',      label: '利落翻起',   desc: '收腿单手猛撑，利落蹬起进入前倾冲锋姿', dur: 0.76 },
+    { id: 'getUpKneel',    label: '跪坐撑起',   desc: '从跪坐前压重心撑膝起身，顺手甩开脏手', dur: 0.84 },
+
     /* 主人专属（路人 preview 会被拒绝，状态映射也不会挑到） */
     { id: 'poundDoor',    label: '拍门',       desc: '两只手交替砸门，身体跟着一顿一顿', dur: 1.6, ownerOnly: true },
     { id: 'searchSweep',  label: '手电扫视',   desc: '右手端着手电横扫，头和光一起转', dur: 4.4, ownerOnly: true },
@@ -70,7 +77,8 @@ const HumanMotion = (() => {
     { id: 'flee',    label: '逃跑',   desc: '缩肩后加速跑开（状态驱动）', dur: 1.8, state: 'flee' },
     { id: 'rage',    label: '发怒',   desc: '跺脚前摇接前扑（状态驱动）', dur: 1.9, state: 'rage' },
     { id: 'curious', label: '张望',   desc: '好奇时左右张望（状态驱动）', dur: 3.6, state: 'curious' },
-    { id: 'mop',     label: '拖地',   desc: '两手推着拖把来回蹭', dur: 2.0, state: 'mop' },
+    { id: 'mop',     label: '拖地',   desc: '弓步前倾、双手拉开握杆做 8 字推拉拖地', dur: 2.0, state: 'mop' },
+    { id: 'sweep',   label: '现场清扫', desc: '宽幅扫帚贴地推进横扫，抬起回拉清理现场', dur: 2.0 },
     { id: 'photo',   label: '拍照',   desc: '举手机对着镜头', dur: 2.0, state: 'photo' },
     { id: 'slip',    label: '滑倒',   desc: '踩到屎往后摔', dur: 1.2, state: 'slip' },
     { id: 'sleep',   label: '睡觉',   desc: '盖被子躺着，被子随呼吸起伏', dur: 2.4, state: 'sleep' },
@@ -272,16 +280,20 @@ const HumanMotion = (() => {
     P.upperX = 0.02 + 0.04 * up;
   };
 
-  /* 踉跄两步：重心先往前扑、两条腿抢着找地、胳膊反方向乱抡 */
+  /* 踉跄两步：重心先往前扑、两条腿抢着屈膝找地缓冲、胳膊反方向乱抡 */
   ANIM.stumble = function(ph, P){
     const k = rise(ph, 0.0, 0.10) * fall(ph, 0.78, 1);
     const a = bump(ph, 0.02, 0.42);
     const b = bump(ph, 0.44, 0.84);
-    P.leg0x = 0.42 * a - 0.55 * b;
-    P.leg1x = -0.55 * a + 0.42 * b;
+    P.leg0x = 0.26 * a - 0.72 * b;
+    P.leg1x = -0.72 * a + 0.26 * b;
+    P.knee0 = 0.18 + 0.42 * a + 1.08 * b;
+    P.knee1 = 0.18 + 1.08 * a + 0.42 * b;
+    P.ankle0 = -0.35 * b - 0.12 * a;
+    P.ankle1 = -0.35 * a - 0.12 * b;
     P.upperX = 0.06 + (0.28 * a + 0.20 * b) * k;
     P.upperZ = (0.10 * b - 0.06 * a) * k;
-    P.poseY += -0.035 * (a + b) * k;
+    P.poseY += -0.04 * (a + b) * k;
     P.poseZ += 0.05 * (a + b) * k;
     P.arm0x = -0.15 - 1.60 * a * k - 0.25 * b * k;
     P.arm1x = -0.15 - 0.25 * a * k - 1.60 * b * k;
@@ -293,25 +305,49 @@ const HumanMotion = (() => {
     P.lid = Math.max(P.lid, 0.30 * k);
   };
 
-  /* 原地跺脚：左右脚交替抬起砸下，落地那一下身体跟着沉，拳头攥死 */
+  /* 原地跺脚：重心移向支撑脚 → 提膝蓄力 → 猛力踏下缓冲，双脚 IK 贴地、屈肘攥拳同步下砸 */
   ANIM.angryStomp = function(ph, P){
-    const cyc = ph * 4;
+    const cyc = ph * 3;
     const step = Math.floor(cyc) % 2;
     const k = cyc - Math.floor(cyc);
-    const lift = Math.sin(k * Math.PI);
-    const land = Math.max(0, 1 - k * 4);
-    P.leg0x = -0.85 * lift * (step === 0 ? 1 : 0.15);
-    P.leg1x = -0.85 * lift * (step === 1 ? 1 : 0.15);
-    P.poseY += -0.04 * lift - 0.02 * land;
-    P.upperX = 0.20 + 0.05 * land;
-    P.upperZ = (step ? 0.05 : -0.05) * lift;
-    P.arm0x = -0.55 - 0.12 * lift;
-    P.arm1x = -0.55 - 0.12 * lift;
-    P.arm0z = -0.06 - 0.26; P.arm1z = 0.06 + 0.26;
-    P.arm0y += 0.55; P.arm1y += 0.55;
+    const side = step === 0 ? -1 : 1; // -1 = 左脚跺, +1 = 右脚跺
+    const lift = rise(k, 0.02, 0.36) * fall(k, 0.38, 0.52);
+    const impact = bump(k, 0.48, 0.80);
+    const slam = rise(k, 0.40, 0.54) * fall(k, 0.68, 0.92);
+    const s0 = step === 0 ? lift : 0, s1 = step === 1 ? lift : 0;
+
+    P.riseActive = 1;
+    P.riseTheta = 0;
+    // 抬脚蓄力时髋部略微抬稳，重踏瞬间沉髋屈膝吸震，双脚始终由 IK 锁在地面
+    P.riseHipY = 0.815 + 0.012 * lift - 0.072 * impact;
+    P.riseHipZ = 0.02 * slam;
+    P.hipShiftX = -side * 0.052 * lift;
+
+    setFoot(P, 0, 0.02 + 0.07 * s0, 0.085 + 0.23 * s0, -0.08 * s0);
+    setFoot(P, 1, 0.02 + 0.07 * s1, 0.085 + 0.23 * s1, -0.08 * s1);
+
+    // 上身：蓄力微挺并向支撑侧倾、重踏瞬间前压拧身
+    P.upperX = 0.14 - 0.05 * lift + 0.16 * impact;
+    P.upperZ = -side * 0.09 * lift + side * 0.04 * impact;
+    P.twist = side * (0.14 * lift - 0.12 * slam);
+
+    // 屈肘攥拳：蓄力时双拳收到肋侧，脚砸地瞬间双拳同步向下猛顿
+    const asym0 = step === 0 ? 0.10 : -0.06;
+    const asym1 = step === 1 ? 0.10 : -0.06;
+    P.arm0x = -0.18 - (0.44 + asym0) * lift + 0.24 * slam;
+    P.arm1x = -0.18 - (0.44 + asym1) * lift + 0.24 * slam;
+    P.arm0z = -0.22 - 0.14 * lift - 0.10 * slam;
+    P.arm1z = 0.22 + 0.14 * lift + 0.10 * slam;
+    P.elbow0 = 1.52 - 0.44 * slam;
+    P.elbow1 = 1.52 - 0.44 * slam;
+    P.arm0y += 0.36 * lift - 0.12 * impact;
+    P.arm1y += 0.36 * lift - 0.12 * impact;
     P.grip0 = 1; P.grip1 = 1;
-    P.headX = 0.12 + Math.sin(ph * TAU3 * 8) * 0.03;
-    P.jaw = Math.max(P.jaw, 0.30);
+
+    P.headX = 0.10 - 0.06 * lift + 0.14 * impact;
+    P.headZ = -side * 0.06 * lift + Math.sin(ph * TAU3 * 12) * 0.03 * impact;
+    P.jaw = Math.max(P.jaw, 0.28 + 0.38 * impact);
+    P.lid = Math.max(P.lid, 0.25 * impact);
   };
 
   /* 招手：右臂举高、整条手臂左右摆，头往手那边歪 */
@@ -327,22 +363,23 @@ const HumanMotion = (() => {
     P.jaw = Math.max(P.jaw, 0.14 * up);
   };
 
-  /* 坐台阶：屈髋往下坐、两条腿伸出去、手搭膝盖，停一会儿再站起来 */
+  /* 坐台阶：屈髋屈膝坐下、双脚按 IK 稳踩地面、手搭膝盖，停一会儿再站起来 */
   ANIM.sitDown = function(ph, P){
     const down = rise(ph, 0, 0.30);
     const back = rise(ph, 0.74, 0.99);
     const k = down * (1 - back);
-    P.poseY += -0.30 * k;
-    P.poseZ += -0.04 * k;
-    P.leg0x = -1.20 * k;
-    P.leg1x = -1.16 * k;
-    P.leg0z = -0.10 * k;
-    P.leg1z = 0.10 * k;
-    P.upperX = 0.02 + 0.12 * k;
+    P.riseActive = 1;
+    P.riseTheta = 0;
+    P.riseHipY = 0.84 - 0.34 * k;
+    P.riseHipZ = -0.04 * k;
+    P.foot0Z = 0.24 * k; P.foot0Y = 0.085; P.foot0Pitch = 0;
+    P.foot1Z = 0.20 * k; P.foot1Y = 0.085; P.foot1Pitch = 0;
+    P.upperX = 0.02 + 0.14 * k;
     P.arm0x = -0.12 - 0.62 * k;
     P.arm1x = -0.12 - 0.62 * k;
     P.arm0z = -0.06 - 0.16 * k;
     P.arm1z = 0.06 + 0.16 * k;
+    P.elbow0 = 0.45 * k; P.elbow1 = 0.45 * k;
     P.headX = -0.04 * k;
     P.upperY += -0.01 * k;
   };
@@ -391,15 +428,17 @@ const HumanMotion = (() => {
     P.jaw = Math.max(P.jaw, 0.08);
   };
 
-  /* 前扑抓人（主人）：先蹲身蓄力，再把整个上身扑出去，双手抓、嘴张开 */
+  /* 前扑抓人（主人）：先屈膝蹲身蓄力，再弓步把整个上身扑出去抓人，双脚按 IK 贴地 */
   ANIM.rageLunge = function(ph, P){
     const crouch = rise(ph, 0.0, 0.20) * fall(ph, 0.24, 0.34);
     const lunge = rise(ph, 0.28, 0.44) * fall(ph, 0.66, 0.94);
-    P.poseY += -0.12 * crouch - 0.02 * lunge;
-    P.poseZ += 0.20 * lunge;
-    P.upperX = 0.06 - 0.12 * crouch + 0.52 * lunge;
-    P.leg0x = -0.40 * crouch - 0.50 * lunge;
-    P.leg1x = 0.34 * crouch + 0.55 * lunge;
+    P.riseActive = 1;
+    P.riseTheta = 0;
+    P.riseHipY = 0.84 - 0.22 * crouch - 0.14 * lunge;
+    P.riseHipZ = 0.22 * lunge;
+    P.foot0Z = 0.14 * crouch + 0.30 * lunge; P.foot0Y = 0.085; P.foot0Pitch = 0;
+    P.foot1Z = -0.08 * crouch - 0.34 * lunge; P.foot1Y = 0.085; P.foot1Pitch = 0.38 * lunge;
+    P.upperX = 0.06 - 0.08 * crouch + 0.52 * lunge;
     P.arm0x = -0.10 + 0.42 * crouch - 2.25 * lunge;
     P.arm1x = -0.10 + 0.42 * crouch - 2.25 * lunge;
     P.arm0z = -0.06 - 0.16 * lunge;
@@ -439,22 +478,28 @@ const HumanMotion = (() => {
     P.poseY += -0.010 * up;
   };
 
-  /* 被吵醒猛地坐起（主人）：从躺着弹起来、撑肘坐直、瞪眼张嘴，
-     后半段站起来，接着由序列里的 yawnStretch 接上「打哈欠」 */
+  /* 被吵醒猛地坐起（主人）：屈膝弹坐并按 IK 踩实蹬起，避免直腿硬翻与穿地 */
   ANIM.wakeJolt = function(ph, P){
-    const up = rise(ph, 0.18, 0.66);
-    const bolt = bump(ph, 0.0, 0.30);
-    P.lie = 0.9 * (1 - up);
-    P.upperX = 0.06 - 0.26 * bolt + 0.30 * (1 - up);
+    const up = rise(ph, 0.22, 0.78);
+    const bolt = bump(ph, 0.0, 0.36);
+    const crouch = 1 - up;
+    const theta = 1.25 * (1 - rise(ph, 0.10, 0.64));
+    P.riseActive = 1;
+    P.riseTheta = theta;
+    P.riseHipY = 0.18 + 0.66 * up;
+    P.riseHipZ = -0.64 * (1 - rise(ph, 0.14, 0.74));
+    P.lie = clamp(theta / (Math.PI * 0.48), 0, 1);
+    P.foot0Z = 0.34 * crouch; P.foot0Y = 0.085; P.foot0Pitch = 0;
+    P.foot1Z = 0.18 * crouch; P.foot1Y = 0.085; P.foot1Pitch = 0.20 * bump(ph, 0.22, 0.72);
+    P.upperX = 0.06 - 0.14 * bolt + 0.62 * bump(ph, 0.06, 0.74);
     P.arm0x = -0.10 - 1.05 * bolt;
     P.arm1x = -0.10 - 1.05 * bolt;
     P.arm0z = -0.06 - 0.22 * bolt;
     P.arm1z = 0.06 + 0.22 * bolt;
     P.grip0 = 0.6 * bolt; P.grip1 = 0.6 * bolt;
-    P.headX = -0.30 * bolt + 0.32 * (1 - up);
-    P.headY = Math.sin(ph * TAU3 * 2) * 0.14 * (1 - up);
+    P.headX = -0.26 * bolt + 0.20 * crouch;
+    P.headY = Math.sin(ph * TAU3 * 2) * 0.14 * crouch;
     P.jaw = Math.max(P.jaw, 0.60 * bolt);
-    P.poseY += 0.02 * (1 - up);
   };
 
   /* 着火：双臂高举乱挥、仰头尖叫；底下的腿交给基础层继续跑 */
@@ -475,28 +520,36 @@ const HumanMotion = (() => {
     P.burn = 1;
   };
 
-  /* 焦尸：蜷成一团，四肢僵硬发黑 */
+  /* 焦尸：平躺贴地，双臂外展屈肘放平（不再交叉穿胸），膝盖微屈脚跟贴地 */
   ANIM.charred = function(ph, P){
     P.char = 1;
     P.lie = 1;
-    P.poseY += 0.02;
-    P.upperX = 0.12;
-    P.headX = -0.28;
+    P.upperX = -0.02;
+    P.headX = -0.06;
+    P.headZ = 0.16;
     P.jaw = 0.14;
-    P.leg0x = 0.10; P.leg1x = -0.16;
-    P.arm0x = -0.10; P.arm1x = -0.10;
-    P.arm0z = 0.98; P.arm1z = -0.98;
+    P.leg0x = -0.44; P.leg1x = -0.26;
+    P.knee0 = 0.88;  P.knee1 = 0.52;
+    P.ankle0 = 0.72; P.ankle1 = 0.32;
+    P.leg0z = -0.20; P.leg1z = 0.24;
+    P.arm0x = -0.04; P.arm1x = -0.04;
+    P.arm0z = -1.15; P.arm1z = 1.25;
+    P.elbow0 = 0.12; P.elbow1 = 0.14;
+    setHand(P, 0, -0.44, 0.06, -1.12, 1);
+    setHand(P, 1, 0.46, 0.06, -1.28, 1);
     P.grip0 = 0.9; P.grip1 = 0.9;
   };
 
-  /* 被炸飞：整圈翻滚 + 四肢张开（preview 里原地滚） */
+  /* 被炸飞：绕质心整圈翻滚 + 四肢张开（preview 里原地空中翻滚不插地） */
   ANIM.launched = function(ph, P){
     P.air = 1;
     P.airSpin = ph * TAU3 * 1.4;
-    P.airZ = 0.30 + Math.abs(Math.sin(ph * Math.PI)) * 0.55;
-    P.arm0x = -1.6; P.arm1x = -1.6;
-    P.arm0z = -0.9; P.arm1z = 0.9;
-    P.leg0x = 0.45; P.leg1x = -0.35;
+    P.airZ = 0.45 + Math.abs(Math.sin(ph * Math.PI)) * 0.65;
+    P.arm0x = -1.25; P.arm1x = -1.25;
+    P.elbow0 = 0.72; P.elbow1 = 0.72;
+    P.arm0z = -0.85; P.arm1z = 0.85;
+    P.leg0x = -0.45; P.leg1x = 0.25;
+    P.knee0 = 0.85;  P.knee1 = 0.65;
     P.leg0z = -0.25; P.leg1z = 0.25;
     P.jaw = 0.6;
   };
@@ -544,6 +597,331 @@ const HumanMotion = (() => {
     P.lid = Math.max(P.lid, 0.45 * k);
     P.jaw = Math.max(P.jaw, 0.05);
   };
+
+  /* 现场清扫（推扫贴地 → 抬帚回拉）：供市政工人清理事故现场及展厅预览 */
+  ANIM.sweep = function(ph, P, t, side){
+    const s = side < 0 ? -1 : 1;
+    const stroke = ph < 0.58;
+    const v = stroke ? ease(ph / 0.58) : ease((ph - 0.58) / 0.42);
+    const power = stroke ? Math.sin(v * Math.PI) : 0;
+    const retLift = stroke ? 0 : Math.sin(v * Math.PI);
+    const sweepX = stroke ? s * (0.36 - 0.70 * v) : s * (-0.34 + 0.70 * v);
+    const sweepZ = stroke ? (0.44 + 0.24 * v) : (0.68 - 0.24 * v);
+    const shiftZ = stroke ? (-0.02 + 0.09 * v) : (0.07 - 0.09 * v);
+
+    P.mop = 1; P.mopMode = 2;
+    P.mopHx = sweepX; P.mopHy = 0.095 * retLift; P.mopHz = sweepZ;
+    P.mopGx = sweepX * 0.28;
+    P.mopGy = 1.09 - 0.05 * power + 0.04 * retLift;
+    P.mopGz = 0.26 + 0.07 * power;
+    P.mopSide = s;
+
+    P.riseActive = 1;
+    P.riseTheta = 0;
+    P.riseHipY = 0.775 - 0.03 * power;
+    P.riseHipZ = shiftZ;
+    const lead = s > 0 ? 0 : 1, trail = 1 - lead;
+    setFoot(P, lead, 0.18 - shiftZ, 0.085, 0);
+    setFoot(P, trail, -0.20 - shiftZ, 0.085, 0.22 * power);
+
+    P.upperX = 0.26 + 0.18 * power;
+    P.twist = sweepX * 0.85;
+    P.upperZ = -sweepX * 0.16;
+    P.headX = 0.42 + 0.08 * power - 0.10 * retLift;
+    P.headY = sweepX * 0.55;
+    P.grip0 = 0.9; P.grip1 = 0.9;
+  };
+
+  /* 8 字推拉拖地（停步擦污迹用）：错步屈膝、双手高低握杆、俯身低头随拖把头移动 */
+  function mopScrubPose(t, P, side){
+    const s = side < 0 ? -1 : 1;
+    const w = t * 3.7;
+    const lat = Math.sin(w);
+    const push = Math.sin(w * 2);
+    const microLift = bump((t * 0.31) % 1, 0.86, 0.98) * 0.065;
+    const hx = 0.27 * lat;
+    const hz = 0.56 + 0.14 * push;
+    const shiftZ = 0.045 * push;
+
+    P.mop = 1; P.mopMode = 1;
+    P.mopHx = hx; P.mopHy = microLift; P.mopHz = hz;
+    P.mopGx = s * 0.08 + 0.10 * lat;
+    P.mopGy = 1.08 - 0.05 * push + 0.03 * microLift;
+    P.mopGz = 0.27 + 0.06 * push;
+    P.mopSide = s;
+
+    P.riseActive = 1;
+    P.riseTheta = 0;
+    P.riseHipY = 0.79 - 0.025 * Math.max(0, push);
+    P.riseHipZ = shiftZ;
+    const lead = s > 0 ? 0 : 1, trail = 1 - lead;
+    setFoot(P, lead, 0.16 - shiftZ, 0.085, 0);
+    setFoot(P, trail, -0.17 - shiftZ, 0.085, 0.14 * Math.max(0, push));
+
+    P.upperX = 0.28 + 0.11 * push;
+    P.twist = s * 0.08 + 0.24 * lat;
+    P.upperZ = -0.06 * lat;
+    P.headX = 0.44 - 0.05 * push;
+    P.headY = 0.28 * lat;
+    P.grip0 = 0.88; P.grip1 = 0.88;
+  }
+
+  /* =========================================================
+     多样化起身动作：通过 riseActive 交由骨架按根空间髋高、
+     错步双足 IK 与贴地手部 IK 求解，避免木板翻竖和膝盖硬切。
+     side = ±1 控制左右镜像（哪只手撑地、哪条腿先踩实）。
+     ========================================================= */
+  function setHand(P, i, x, y, z, w){
+    if (i === 0){ P.hand0X = x; P.hand0Y = y; P.hand0Z = z; P.hand0W = w; }
+    else { P.hand1X = x; P.hand1Y = y; P.hand1Z = z; P.hand1W = w; }
+  }
+  function setFoot(P, i, z, y, pitch){
+    if (i === 0){ P.foot0Z = z; P.foot0Y = y; P.foot0Pitch = pitch; }
+    else { P.foot1Z = z; P.foot1Y = y; P.foot1Pitch = pitch; }
+  }
+
+  /* 1) 标准撑地起身：微侧滚卷身 → 收腿单/双手按地推臀 → 错步深蹲蹬起 → 拍灰站稳 */
+  ANIM.getUp = function(ph, P, t, side){
+    const s = side < 0 ? -1 : 1;
+    const lead = s > 0 ? 1 : 0, trail = 1 - lead;
+    const tuck = rise(ph, 0.02, 0.34);
+    const push = rise(ph, 0.28, 0.66);
+    const stand = rise(ph, 0.58, 0.94);
+    const settle = fall(ph, 0.80, 1.0);
+    const theta = 1.50 * (1 - rise(ph, 0.08, 0.46) * 0.68 - rise(ph, 0.44, 0.86) * 0.32);
+    const hipY = 0.155 + 0.145 * rise(ph, 0.16, 0.44) + 0.24 * rise(ph, 0.40, 0.72) + 0.30 * rise(ph, 0.66, 0.96);
+    const hipZ = -0.84 * (1 - rise(ph, 0.18, 0.56) * 0.58 - rise(ph, 0.52, 0.90) * 0.42);
+    P.riseActive = 1;
+    P.riseTheta = theta;
+    P.riseHipY = hipY;
+    P.riseHipZ = hipZ;
+    P.lie = clamp(theta / (Math.PI * 0.48), 0, 1);
+
+    const rollBell = bump(ph, 0.04, 0.62);
+    P.roll = s * 0.24 * rollBell;
+    P.twist = s * (0.30 * bump(ph, 0.08, 0.58) - 0.08 * bump(ph, 0.62, 0.92));
+    P.upperX = 0.10 * (1 - stand) + 0.82 * bump(ph, 0.06, 0.68) + 0.42 * bump(ph, 0.36, 0.88);
+    P.upperZ = -s * 0.11 * rollBell;
+    P.headX = 0.26 * bump(ph, 0.05, 0.72) - 0.08 * bump(ph, 0.74, 0.96);
+    P.headY = -s * 0.22 * bump(ph, 0.08, 0.56);
+    P.headZ = -s * 0.10 * rollBell;
+    P.jaw = 0.14 * bump(ph, 0.15, 0.65);
+    P.lid = Math.max(P.lid, 0.32 * bump(ph, 0.0, 0.32));
+
+    // 主支撑脚先收回踩实，后脚半屈跟进蹬地，起立时回正到双脚并立
+    const leadZ = 0.72 * (1 - tuck) + 0.16 * tuck * (1 - stand);
+    const trailZ = 0.74 * (1 - rise(ph, 0.16, 0.50)) - 0.18 * bump(ph, 0.34, 0.86);
+    const trailLift = 0.032 * bump(ph, 0.42, 0.84);
+    setFoot(P, lead, leadZ, 0.085, 0.05 * bump(ph, 0.30, 0.76));
+    setFoot(P, trail, trailZ, 0.085 + trailLift, 0.42 * bump(ph, 0.40, 0.86));
+
+    // 主撑手先在身侧后方按地，随后前移推离地面；另一手顺势按地/撑膝，末尾轻拍大腿
+    const pushW = rise(ph, 0.06, 0.22) * fall(ph, 0.54, 0.72);
+    const offW = rise(ph, 0.24, 0.38) * fall(ph, 0.62, 0.78);
+    setHand(P, lead, s * 0.33, 0.045, hipZ - 0.22 * (1 - push) + 0.22 * push, pushW);
+    setHand(P, trail, -s * (0.24 - 0.06 * push), 0.05 + 0.28 * rise(ph, 0.44, 0.66), hipZ + 0.26, offW);
+
+    const dust = bump(ph, 0.80, 0.98);
+    const freeArm = -0.32 * settle - 0.24 * dust;
+    if (lead === 1){
+      P.arm1x = freeArm; P.arm1z = 0.24 * settle; P.elbow1 = 0.45 * settle + 0.55 * dust;
+      P.arm0x = -0.20 * settle; P.arm0z = -0.22 * settle; P.elbow0 = 0.35 * settle;
+    } else {
+      P.arm0x = freeArm; P.arm0z = -0.24 * settle; P.elbow0 = 0.45 * settle + 0.55 * dust;
+      P.arm1x = -0.20 * settle; P.arm1z = 0.22 * settle; P.elbow1 = 0.35 * settle;
+    }
+    P.grip0 = 0.25 * offW; P.grip1 = 0.25 * pushW;
+  };
+
+  /* 2) 慌张连滚带爬快起：受惊侧翻 → 手脚并用短跑起跑蹲撑 → 低重心抢步冲出 */
+  ANIM.getUpScramble = function(ph, P, t, side){
+    const s = side < 0 ? -1 : 1;
+    const lead = s > 0 ? 1 : 0, trail = 1 - lead;
+    const rollK = bump(ph, 0.0, 0.52);
+    const sprint = rise(ph, 0.24, 0.58);
+    const launch = rise(ph, 0.54, 0.94);
+    const theta = 1.50 * (1 - rise(ph, 0.04, 0.38) * 0.76 - rise(ph, 0.36, 0.76) * 0.24);
+    const hipY = 0.155 + 0.185 * rise(ph, 0.12, 0.38) + 0.22 * rise(ph, 0.36, 0.66) + 0.26 * rise(ph, 0.64, 0.96);
+    const hipZ = -0.84 * (1 - rise(ph, 0.12, 0.48) * 0.65 - rise(ph, 0.46, 0.86) * 0.35);
+    P.riseActive = 1;
+    P.riseTheta = theta;
+    P.riseHipY = hipY;
+    P.riseHipZ = hipZ;
+    P.lie = clamp(theta / (Math.PI * 0.48), 0, 1);
+
+    P.roll = s * 0.42 * rollK - s * 0.08 * bump(ph, 0.60, 0.90);
+    P.twist = s * (0.46 * rollK - 0.18 * bump(ph, 0.54, 0.88));
+    P.upperX = 0.12 + 0.98 * bump(ph, 0.08, 0.72) + 0.26 * rise(ph, 0.58, 0.92) * fall(ph, 0.88, 1.0);
+    P.upperZ = -s * 0.16 * rollK;
+    P.headX = -0.14 * bump(ph, 0.18, 0.78) + 0.10 * bump(ph, 0.0, 0.24);
+    P.headY = -s * 0.30 * rollK + Math.sin(ph * TAU3 * 2.5) * 0.10 * bump(ph, 0.2, 0.8);
+    P.headZ = s * 0.14 * rollK;
+    P.jaw = 0.52 * bump(ph, 0.0, 0.68) + 0.16;
+    P.lid = 0.08;
+
+    const tuck = rise(ph, 0.04, 0.32);
+    const leadZ = 0.72 * (1 - tuck) + 0.22 * tuck * (1 - launch);
+    const trailZ = 0.74 * (1 - rise(ph, 0.12, 0.42)) - 0.24 * bump(ph, 0.28, 0.84);
+    setFoot(P, lead, leadZ, 0.085, 0.12 * bump(ph, 0.26, 0.72));
+    setFoot(P, trail, trailZ, 0.085 + 0.042 * bump(ph, 0.32, 0.82), 0.58 * bump(ph, 0.30, 0.84));
+
+    // 双手前扑按地像短跑起跑器，推地后直接架肘护胸起跑
+    const plantL = rise(ph, 0.08, 0.22) * fall(ph, 0.48, 0.64);
+    const plantT = rise(ph, 0.18, 0.30) * fall(ph, 0.52, 0.68);
+    setHand(P, lead, s * 0.28, 0.042, hipZ + 0.34 * sprint - 0.12 * (1 - sprint), plantL);
+    setHand(P, trail, -s * 0.24, 0.042, hipZ + 0.40 * sprint, plantT);
+
+    const runReady = rise(ph, 0.56, 0.84) * fall(ph, 0.88, 1.0);
+    P.arm0x = -0.35 * runReady; P.arm1x = -0.35 * runReady;
+    P.arm0z = -0.26 * runReady; P.arm1z = 0.26 * runReady;
+    P.elbow0 = 1.15 * runReady; P.elbow1 = 1.15 * runReady;
+    P.arm0y = 0.40 * bump(ph, 0.10, 0.72); P.arm1y = 0.40 * bump(ph, 0.10, 0.72);
+    P.grip0 = 0.6 * runReady; P.grip1 = 0.6 * runReady;
+  };
+
+  /* 3) 扶膝慢起（老人/虚弱/熏晕醒来）：沉重侧翻 → 手撑地再扶膝艰难顶起 → 捂腰摇头缓神 */
+  ANIM.getUpSlow = function(ph, P, t, side){
+    const s = side < 0 ? -1 : 1;
+    const lead = s > 0 ? 1 : 0, trail = 1 - lead;
+    const rollK = bump(ph, 0.06, 0.58);
+    const kneePush = bump(ph, 0.34, 0.76);
+    const strain = Math.sin(ph * TAU3 * 7) * 0.018 * bump(ph, 0.36, 0.74);
+    const theta = 1.50 * (1 - rise(ph, 0.12, 0.50) * 0.62 - rise(ph, 0.50, 0.88) * 0.38);
+    const hipY = 0.155 + 0.12 * rise(ph, 0.20, 0.48) + 0.24 * rise(ph, 0.46, 0.76) + 0.315 * rise(ph, 0.72, 0.96);
+    const hipZ = -0.84 * (1 - rise(ph, 0.22, 0.58) * 0.52 - rise(ph, 0.54, 0.90) * 0.48);
+    P.riseActive = 1;
+    P.riseTheta = theta;
+    P.riseHipY = hipY;
+    P.riseHipZ = hipZ;
+    P.lie = clamp(theta / (Math.PI * 0.48), 0, 1);
+
+    P.roll = s * 0.28 * rollK + strain;
+    P.twist = s * 0.28 * rollK - s * 0.16 * bump(ph, 0.74, 0.96);
+    P.upperX = 0.14 * (1 - rise(ph, 0.75, 0.98)) + 0.88 * bump(ph, 0.14, 0.78) + 0.28 * bump(ph, 0.56, 0.90);
+    P.upperZ = -s * 0.10 * rollK + strain * 1.4;
+    P.headX = 0.34 * bump(ph, 0.10, 0.80) - 0.05 * bump(ph, 0.82, 0.98);
+    P.headY = Math.sin(ph * TAU3 * 2.0) * 0.18 * bump(ph, 0.76, 0.98) - s * 0.18 * rollK;
+    P.headZ = s * 0.16 * bump(ph, 0.04, 0.64);
+    P.lid = Math.max(P.lid, 0.58 * fall(ph, 0.16, 0.64) + 0.25 * bump(ph, 0.45, 0.80));
+    P.jaw = 0.26 * bump(ph, 0.24, 0.74);
+
+    const tuck = rise(ph, 0.08, 0.40);
+    const stand = rise(ph, 0.68, 0.96);
+    const leadZ = 0.72 * (1 - tuck) + 0.18 * tuck * (1 - stand);
+    const trailZ = 0.74 * (1 - rise(ph, 0.24, 0.56)) - 0.16 * bump(ph, 0.40, 0.88);
+    setFoot(P, lead, leadZ, 0.085, 0.04 * kneePush);
+    setFoot(P, trail, trailZ, 0.085 + 0.025 * bump(ph, 0.48, 0.86), 0.34 * bump(ph, 0.44, 0.88));
+
+    // 主手先撑地，再移到前膝盖借力顶起；另一手辅助按膝，起身后扶一下腰
+    const groundW = rise(ph, 0.10, 0.26) * fall(ph, 0.44, 0.58);
+    const kneeW = rise(ph, 0.42, 0.56) * fall(ph, 0.74, 0.86);
+    const braceW = Math.max(groundW, kneeW);
+    const kx = s * (0.34 * (1 - kneeW) + 0.14 * kneeW);
+    const ky = 0.045 * (1 - kneeW) + (0.36 + 0.16 * rise(ph, 0.54, 0.78)) * kneeW;
+    const kz = hipZ - 0.20 * (1 - kneeW) + 0.24 * kneeW;
+    setHand(P, lead, kx, ky, kz, braceW);
+    setHand(P, trail, -s * 0.14, 0.34 + 0.18 * rise(ph, 0.50, 0.78), hipZ + 0.24,
+      rise(ph, 0.36, 0.48) * fall(ph, 0.70, 0.84));
+
+    // 末尾单手扶腰
+    const rub = bump(ph, 0.76, 0.98);
+    if (lead === 1){
+      P.arm1x = 0.42 * rub; P.arm1z = 0.32 * rub; P.elbow1 = 1.45 * rub;
+      P.arm0x = -0.15 * (1 - stand); P.arm0z = -0.16 * (1 - stand); P.elbow0 = 0.32;
+    } else {
+      P.arm0x = 0.42 * rub; P.arm0z = -0.32 * rub; P.elbow0 = 1.45 * rub;
+      P.arm1x = -0.15 * (1 - stand); P.arm1z = 0.16 * (1 - stand); P.elbow1 = 0.32;
+    }
+    P.grip0 = 0.35 * kneePush; P.grip1 = 0.35 * braceW;
+  };
+
+  /* 4) 利落翻身跃起（暴怒/追兵/警察/运动型）：快速收腿 → 单手猛撑蹬起 → 握拳冲锋架势 */
+  ANIM.getUpKip = function(ph, P, t, side){
+    const s = side < 0 ? -1 : 1;
+    const lead = s > 0 ? 1 : 0, trail = 1 - lead;
+    const snap = rise(ph, 0.06, 0.42);
+    const spring = rise(ph, 0.38, 0.80);
+    const theta = 1.50 * (1 - rise(ph, 0.04, 0.34) * 0.74 - rise(ph, 0.32, 0.68) * 0.26);
+    const hipY = 0.155 + 0.215 * rise(ph, 0.10, 0.36) + 0.47 * rise(ph, 0.34, 0.74) - 0.04 * bump(ph, 0.74, 0.94);
+    const hipZ = -0.84 * (1 - rise(ph, 0.10, 0.44) * 0.68 - rise(ph, 0.42, 0.78) * 0.32);
+    P.riseActive = 1;
+    P.riseTheta = theta;
+    P.riseHipY = hipY;
+    P.riseHipZ = hipZ;
+    P.lie = clamp(theta / (Math.PI * 0.48), 0, 1);
+
+    const twistBell = bump(ph, 0.04, 0.56);
+    P.roll = s * 0.26 * twistBell;
+    P.twist = s * 0.38 * twistBell - s * 0.14 * bump(ph, 0.56, 0.90);
+    P.upperX = 0.85 * bump(ph, 0.06, 0.62) + 0.28 * bump(ph, 0.58, 0.96);
+    P.headX = -0.16 * bump(ph, 0.24, 0.92);
+    P.headY = -s * 0.20 * twistBell;
+    P.jaw = 0.36 * bump(ph, 0.12, 0.84);
+    P.lid = 0.14;
+
+    const leadZ = 0.72 * (1 - snap) + 0.20 * snap * (1 - spring);
+    const trailZ = 0.74 * (1 - rise(ph, 0.10, 0.38)) - 0.22 * bump(ph, 0.24, 0.80);
+    setFoot(P, lead, leadZ, 0.085, 0.08 * bump(ph, 0.24, 0.68));
+    setFoot(P, trail, trailZ, 0.085 + 0.045 * bump(ph, 0.30, 0.74), 0.52 * bump(ph, 0.28, 0.76));
+
+    // 只用主手干脆一撑，另一手直接握拳甩出维持平衡并摆出追击姿势
+    const pushW = rise(ph, 0.06, 0.18) * fall(ph, 0.42, 0.56);
+    setHand(P, lead, s * 0.34, 0.045, hipZ - 0.14 + 0.30 * snap, pushW);
+    setHand(P, trail, 0, 0, 0, 0);
+
+    const ready = rise(ph, 0.44, 0.78) * fall(ph, 0.88, 1.0);
+    const counter = bump(ph, 0.12, 0.58);
+    if (lead === 1){
+      P.arm0x = -0.85 * counter - 0.48 * ready; P.arm0z = -0.45 * counter - 0.22 * ready; P.elbow0 = 0.95 * (counter + ready);
+      P.arm1x = -0.42 * ready; P.arm1z = 0.22 * ready; P.elbow1 = 0.92 * ready;
+    } else {
+      P.arm1x = -0.85 * counter - 0.48 * ready; P.arm1z = 0.45 * counter + 0.22 * ready; P.elbow1 = 0.95 * (counter + ready);
+      P.arm0x = -0.42 * ready; P.arm0z = -0.22 * ready; P.elbow0 = 0.92 * ready;
+    }
+    P.grip0 = 0.9; P.grip1 = 0.9;
+  };
+
+  /* 5) 跪坐撑起（衔接 poopBuried 阶段二跪坐 → 站起逃亡/追杀）：直接前压重心起身，不回躺 */
+  ANIM.getUpKneel = function(ph, P, t, side){
+    const s = side < 0 ? -1 : 1;
+    const lead = s > 0 ? 1 : 0, trail = 1 - lead;
+    const shift = rise(ph, 0.0, 0.42);
+    const stand = rise(ph, 0.34, 0.88);
+    const theta = 0.42 * (1 - rise(ph, 0.04, 0.64));
+    const hipY = 0.47 + 0.37 * stand;
+    const hipZ = -0.22 * (1 - rise(ph, 0.06, 0.72));
+    P.riseActive = 1;
+    P.riseTheta = theta;
+    P.riseHipY = hipY;
+    P.riseHipZ = hipZ;
+    P.lie = clamp(theta / (Math.PI * 0.48), 0, 1);
+
+    P.roll = s * 0.16 * bump(ph, 0.06, 0.68);
+    P.twist = s * 0.20 * bump(ph, 0.10, 0.64);
+    P.upperX = 0.30 * (1 - stand) + 0.62 * bump(ph, 0.08, 0.68);
+    P.headX = 0.24 * bump(ph, 0.04, 0.72);
+    P.headZ = -s * 0.14 * bump(ph, 0.10, 0.76);
+    P.lid = Math.max(P.lid, 0.55 * fall(ph, 0.30, 0.85));
+    P.jaw = 0.38 * bump(ph, 0.10, 0.78);
+
+    const leadZ = 0.20 * (1 - stand);
+    const trailZ = -0.18 * bump(ph, 0.14, 0.82);
+    setFoot(P, lead, leadZ, 0.085, 0.06 * bump(ph, 0.10, 0.64));
+    setFoot(P, trail, trailZ, 0.085 + 0.03 * bump(ph, 0.22, 0.78), 0.44 * bump(ph, 0.18, 0.78));
+
+    // 主手撑膝/地借力，另一手顺势前撑地面防穿地，站起时嫌弃地甩开两手
+    const pushW = rise(ph, 0.04, 0.18) * fall(ph, 0.46, 0.64);
+    const offW = rise(ph, 0.06, 0.22) * fall(ph, 0.40, 0.56);
+    setHand(P, lead, s * 0.16, 0.34 + 0.16 * shift, hipZ + 0.24, pushW);
+    setHand(P, trail, -s * 0.26, 0.055, hipZ + 0.28, offW);
+
+    const shake = Math.sin(ph * TAU3 * 4) * 0.20 * bump(ph, 0.56, 0.96);
+    const fling = bump(ph, 0.52, 0.98);
+    const earlyBend = fall(ph, 0.42, 0.60);
+    P.arm0x = -0.68 * fling - 0.32 * earlyBend; P.arm1x = -0.68 * fling - 0.32 * earlyBend;
+    P.arm0z = -0.58 * fling - 0.24 * earlyBend + shake; P.arm1z = 0.58 * fling + 0.24 * earlyBend - shake;
+    P.elbow0 = 1.15 * fling + 0.72 * earlyBend; P.elbow1 = 1.15 * fling + 0.72 * earlyBend;
+  };
   /* 行进中以视线变化为主，停下后才会挠头、扶帽。 */
   const IDLE_WALK  = ['lookAround', 'survey', 'phoneCheck', 'lookAround'];
   const IDLE_STAND = ['lookAround', 'survey', 'scratchHead', 'shrug', 'adjustHat', 'breathe', 'phoneCheck'];
@@ -576,6 +954,29 @@ const HumanMotion = (() => {
     q.thigh=-Math.atan2(z,y)-Math.atan2(.37*Math.sin(q.knee),.384+.37*Math.cos(q.knee));
     q.ankle=q.pitch-q.thigh-q.knee;
   }
+  // 按已有坐垫髋高解算膝踝。矮个子够不到地时小腿自然下垂，避免大腿扎入座面。
+  function seatedLeg(q,scale,side){
+    const hip=Passengers.seatedHip/scale;
+    const hanging=Math.max(0,hip-.493);
+    q.pitch=Math.min(.164,hanging*1.11);
+    q.z=.395+(side?.021:-.016)-Math.min(.068,.47*hanging);
+    q.y=Math.max(.086,hip-.388);
+    solveLeg(q,hip);
+    return q;
+  }
+  // 在 pose 倾角为 -theta、根空间髋高为 hipY 时反解腿部，使脚掌（含脚尖/足跟）稳定落在根空间地面。
+  function solveLegInPose(q,hipY,theta,footZ,footY,footPitch){
+    const toeClear = 0.085 * Math.cos(footPitch) + Math.max(0.176 * Math.sin(footPitch), -0.098 * Math.sin(footPitch));
+    const effY = Math.max(footY, toeClear + 0.008);
+    const c=Math.cos(theta),s=Math.sin(theta),h=hipY-effY;
+    const dy=h*c+footZ*s,dz=-h*s+footZ*c;
+    const d=clamp(Math.hypot(dy,dz),.19,.750);
+    const k=d/(Math.hypot(dy,dz)||1);
+    const y=dy*k,z=dz*k;
+    q.knee=Math.acos(clamp((y*y+z*z-.384**2-.37**2)/(2*.384*.37),-1,1));
+    q.thigh=-Math.atan2(z,y)-Math.atan2(.37*Math.sin(q.knee),.384+.37*Math.cos(q.knee));
+    q.ankle=footPitch+theta-q.thigh-q.knee;
+  }
   function gaitPose(left,right,phase,length,run,weight,grade,duck){
     footPath(left,phase,length,run,weight,grade);
     footPath(right,phase+Math.PI,length,run,weight,grade);
@@ -585,5 +986,5 @@ const HumanMotion = (() => {
     return hip;
   }
 
-  return {rise, fall, bump, ACTIONS, ACT, SEQ_PUBLIC, PET_POSE, SEQ_OWNER, ANIM, IDLE_WALK, IDLE_STAND, gaitPose, solveLeg};
+  return {rise, fall, bump, ACTIONS, ACT, SEQ_PUBLIC, PET_POSE, SEQ_OWNER, ANIM, IDLE_WALK, IDLE_STAND, gaitPose, solveLeg, seatedLeg, solveLegInPose, mopScrubPose};
 })();

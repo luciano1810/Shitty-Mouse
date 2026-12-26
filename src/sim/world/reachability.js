@@ -82,3 +82,60 @@ function cityReachability(clearway){
     }
   };
 }
+
+// 只在跨海通道受损时查岛间连通性。普通路坑仍可步行，运营停摆也不表示道床已经断开。
+function islandPassages(city,ports,track){
+  const {bridges,landAt,stationIndex}=city;
+  const {lines,hubOf,physical}=stationIndex;
+  const at=(x,z)=>landAt(x,z)?.id;
+  const shore=hub=>at(hub.entrance.x,hub.entrance.y);
+  const ferry=ports.map(p=>at(p.x,p.land-1));
+  let roads,rail;
+  const paths=new Map();
+  function path(from,to){
+    if(!from||!to||from===to)return [];
+    if(roads!==RoadCuts.revision||rail!==track.passageRevision){
+      paths.clear();
+      roads=RoadCuts.revision;
+      rail=track.passageRevision;
+    }
+    if(!paths.has(from))paths.set(from,connections(from));
+    return paths.get(from).get(to);
+  }
+  function connections(origin){
+    const routes=new Map([[origin,[]]]);
+    const edges=[];
+    function join(a,b,forward,reverse){
+      if(!a||!b||a===b)return;
+      edges.push({from:a,to:b,via:forward},{from:b,to:a,via:reverse});
+    }
+    function expand(){
+      for(const [island,steps] of routes){
+        for(const e of edges)if(island===e.from&&!routes.has(e.to))routes.set(e.to,steps.concat(e.via));
+      }
+    }
+    for(const b of bridges){
+      const span=RoadCuts.crossing(b);
+      if(span)join(b.from,b.to,span,span);
+    }
+    join(ferry[0],ferry[1],{ferry:true},{ferry:true});
+    expand();
+    // 先保留可直接走通的路线。列车和步行换乘都依赖实际站口、站台与区间。
+    if(bridges.every(b=>routes.has(b.from)&&routes.has(b.to)))return routes;
+    for(const line of lines.values()){
+      let prev;
+      for(const st of line.stations){
+        const hub=hubOf(st);
+        if(hub._entryRuined||physical(st)._ruined)continue;
+        if(prev&&!track.gapAt(line,prev.s,st.s)){
+          const last=hubOf(prev);
+          join(shore(last),shore(hub),{line,start:last,end:hub},{line,start:hub,end:last});
+        }
+        prev=st;
+      }
+    }
+    expand();
+    return routes;
+  }
+  return {at,shore,path};
+}

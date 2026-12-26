@@ -45,7 +45,7 @@ function airportStaff(config,world,actions){
       const d=Math.hypot(n.x-rat.x,n.y-rat.y)/TILE;
       const reach=G.inBuilding?15:26;
       if(d>reach+(prior?3:0) || Math.hypot(n.duty.x-rat.x,n.duty.y-rat.y)>36*TILE)continue;
-      const clear=lineOfSight(n.x,n.y,rat.x,rat.y);
+      const clear=actorSeesRat(n);
       if(!clear)continue;
       const inFov=prior || d<4.5 || ((rat.x-n.x)*Math.cos(n.ang||0)+(rat.y-n.y)*Math.sin(n.ang||0))>=d*TILE*-.35;
       if(!inFov)continue;
@@ -119,7 +119,7 @@ function airportStaff(config,world,actions){
     actions.slip(n,dt);
     if(chase && ready(n) && rat.dashT<=0 && rat.inv<=0 && !rat.ride && (rat.jumpY||0)<=.48 &&
        Math.hypot(rat.x-n.x,rat.y-n.y)<world.catchRange(n,26) &&
-       lineOfSight(n.x,n.y,rat.x,rat.y))actions.catchStaff(n);
+       actorSeesRat(n))actions.catchStaff(n);
   }
   return {outside,inside,assign,move};
 }

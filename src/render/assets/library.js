@@ -37,7 +37,8 @@ function modelLibrary(library){
       uv[2*i]=view.getUint16(at+13,true)/65535;
       uv[2*i+1]=view.getUint16(at+15,true)/65535;
     }
-    const index=new Uint16Array(bytes.buffer,n*20);
+    // 索引用独立的小缓冲，解码后的属性不再牵住整份量化顶点流。
+    const index=new Uint16Array(bytes.buffer,n*20).slice();
     const g=MeshKit.geometry({position,normal,color,uv,index,box:true});
     g.__keep=true;
     g.setAttribute('tangent',new THREE.BufferAttribute(tangent,4));
@@ -50,7 +51,12 @@ function modelLibrary(library){
     const {levels,boxes,piece,pivot}=library.models[id];
     const geometry=decode(levels[0]);
     geometry.name=id;
-    geometry.lods=levels.map((level,i)=>({pixels:level.pixels,geometry:i?decode(level):geometry}));
+    // 接触取原件，高低档在第一次真正入镜时各解码一次。
+    geometry.lods=levels.map((level,i)=>{
+      if(!i)return {pixels:level.pixels,geometry};
+      let cached;
+      return {pixels:level.pixels,get geometry(){return cached??=decode(level);}};
+    });
     const item={name:id,geometry,material:slots,piece,pivot,boxes,castShadow:true,receiveShadow:true};
     models.set(id,item);
     return item;
@@ -61,7 +67,10 @@ function modelLibrary(library){
     if(customize){
       const {groups}=result.geometry;
       result.material=result.material.slice();
+      const copied=new Set();
       for(const {materialIndex:i} of groups){
+        if(copied.has(i))continue;
+        copied.add(i);
         const m=result.material[i]=copySurface(result.material[i]);
         customize(m,i===groups[0].materialIndex);
       }
@@ -85,6 +94,7 @@ function modelMesh({geometry,material,name,castShadow,receiveShadow}){
   return m;
 }
 
+const AtelierModels=modelLibrary(atelierLibrary);
 const MobilityModels=modelLibrary(mobilityLibrary);
 const KerbModels=modelLibrary(kerbLibrary);
 const FrontageModels=modelLibrary(frontageLibrary);

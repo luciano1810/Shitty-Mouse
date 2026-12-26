@@ -16,7 +16,7 @@ const WorldManager=(()=>{
     if(o.deckY!=null)return o.deckY;
     if(o===rat){
       if(rat.stairway)return rat.stairway.y;
-      if(rat.deck||rat.siteY!=null||rat.bayTunnel)return playerBase();
+      if(rat.ride?.cabin||rat.deck||rat.siteY!=null||rat.bayTunnel)return playerBase();
     }
     const floor=o===rat?G.floor:o.floor??0;
     const offset=floor?FLOOR1_Y:G.inBuilding?CITYGAME.floorBaseY():0;
@@ -30,8 +30,9 @@ const WorldManager=(()=>{
   function playerSurface(){
     return {scope:layer(),base:playerBase()};
   }
+  const busClosures=new Set();
   const rooms=new Map();
-  let outdoor,currentFloor;
+  let outdoor,currentFloor,concourse;
   const arrays = ['npcs','cats','items','owners','cars','foods','poops','fires','debris',
                   'blasts','parts','texts','rings'];
   // 街面和楼层在同一帧各更新一次。各自保留降频计数，否则六帧轮转会永久跳过一半角色。
@@ -39,6 +40,12 @@ const WorldManager=(()=>{
   const background=['npcs','owners','cats','cars','foods','poops','items','fires',...clocks];
   const local = arrays.concat(clocks,['owner','wokeHouse','lampOn','lampGlow','fireGlow','wallHp']);
   const streetActors=()=>outdoor || G;
+  function roomActors(id,level){
+    const key=id+':'+level;
+    if(currentFloor===key)return G;
+    const room=rooms.get(key);
+    return room?.previewOnly?null:room;
+  }
 
   // 剧情车和作业车由各自的行程驱动，实体只登记在所属街面，进楼期间退场也能找到原清单。
   function addVehicle(car){
@@ -54,6 +61,7 @@ const WorldManager=(()=>{
 
   const visible=(x,z)=>CL3.inView(x,z,CITY3D.walkHeightAt(x,z)||0);
   function update(){
+    if(concourse||BAYRAIL.active())tickConcourse();
     if(G.floor!==0||G.inBuilding||rat.bayTunnel||BAYRAIL.height()<-2)return;
     DistrictPopulation.update(G,rat.x/TILE,rat.y/TILE,TILE,Tide.strictVerify,CityPopulation,DAILY3,visible);
   }
@@ -89,6 +97,7 @@ const WorldManager=(()=>{
     return rooms.get(key).cats;
   }
   function enter(b,level,plan){
+    concourse=null;
     const fromStreet=!outdoor;
     if(!outdoor) outdoor=capture();
     else storeRoom();
@@ -97,14 +106,19 @@ const WorldManager=(()=>{
     const room=rooms.get(currentFloor);
     if(room && !room.previewOnly){
       restore(room);
-      RoomShifts.resume(room.links,plan);
+      RoomShifts.resume(room.links,plan,n=>TIDE_PASSENGERS.leave(n));
     }else {
       for(const key of arrays) G[key]=[];
       for(const key of clocks) G[key]=0;
       if(room) G.cats=room.cats;
       if(G.pursuit) CITYCATS.ensureArea();
       Object.assign(G,{owner:null,wokeHouse:null,lampGlow:0,lampOn:false,fireGlow:0,wallHp:{}});
-      CityPopulation.stockRoom(b,level,plan,currentFloor);
+      if(room?.npcs){
+        G.npcs=room.npcs;
+        RoomShifts.resume(room.links,plan);
+        Equipment.remotes(plan.objs);
+        CITYACT.listIndoor(plan);
+      }else CityPopulation.stockRoom(b,level,plan,currentFloor);
     }
     RoomShifts.update(0,true);
     if(fromStreet&&b.complex&&!level)Pranks.enterMall(plan,outdoor);
@@ -122,6 +136,7 @@ const WorldManager=(()=>{
   }
   function reset(){
     leave();
+    concourse=null;
     Pranks.reset();
     Stains.reset();
     // reset() rebuilds MAP.ground before CITYGAME.afterReset disposes the meshes.
@@ -130,9 +145,63 @@ const WorldManager=(()=>{
     G.inBuilding=null;
     DistrictPopulation.reset();
     rooms.clear();
+    busClosures.clear();
+    CL3.reset();
+    BusPassengers.reset();
     CityPopulation.reset();
     CityFixtures.reset();
     TrafficContact.reset();
+  }
+
+  // 透过西关站的敞口可见同高商街。借用本层真实网格和班表，街面与车站均不接收这些人。
+  function tickConcourse(){
+    const s=Tide.railState(),id=s?.st?.id;
+    const level=id==='west-g'?3:id==='west'?4:null;
+    if(G.inBuilding||G.floor||level==null||s.mode==='train'||Math.abs(s.y-s.st.hallHeight)>1.4){
+      concourse=null;return;
+    }
+    const b=CITY3D.getBuilding(CITY3D.stationIndex.hubs.get('west').buildingId);
+    if(!b?.wanxinli||CITYBREACH.ruined(b.id)){concourse=null;return;}
+    const key=b.id+':'+level;
+    const first=concourse?.key!==key;
+    if(first){
+      const room=CityRooms.acquire(b,level);
+      room.grid??=interiorGrid(room.plan);
+      CityRooms.build(room);
+      CityRooms.put(room);
+      let state=rooms.get(key);
+      if(!state){
+        state={previewOnly:true};
+        for(const k of arrays)state[k]=[];
+        for(const k of clocks)state[k]=0;
+        rooms.set(key,state);
+      }
+      const {plan,grid}=room;
+      concourse={key,plan,state,map:{grid:grid.grid,free:grid.free,objs:plan.objs},at:G.t};
+    }
+    const dt=Math.min(.1,G.t-concourse.at);
+    if(!first&&dt<.045)return;
+    concourse.at=G.t;
+    const {state,plan,map}=concourse,previous=MAP[0],saved={};
+    for(const k of background){saved[k]=G[k];G[k]=state[k];}
+    G.inBuilding={id:b.id,level,building:b,entrance:b.entrance,riding:false};
+    MAP[0]=map;
+    try{
+      CONTACT3.setRoom(plan);
+      if(first){
+        if(state.links)RoomShifts.resume(state.links,plan);
+        else CityPopulation.stockRoom(b,level,plan,key,true);
+        RoomShifts.update(0,true);
+        // 和正式进楼共用一批人。只缓存物件槽位，离开预览不占用房间模型。
+        state.links=RoomShifts.park();
+        RoomShifts.resume(state.links,plan);
+      }
+      if(dt>0)tickBackground(dt);
+    }finally{
+      for(const k of clocks)state[k]=G[k];
+      for(const k of background)G[k]=saved[k];
+      MAP[0]=previous;G.inBuilding=null;CONTACT3.setRoom(null);
+    }
   }
 
   // 室内透过窗户或破墙看室外时，后台继续推进街面行人（复用 updateNPCs 的 background 模式），
@@ -144,7 +213,13 @@ const WorldManager=(()=>{
     for(const key of background) saved[key]=G[key];
     G.inBuilding=null; G.floor=0; MAP[0]=MAP.ground;
     for(const key of background) G[key]=outdoor[key];
-    try {
+    try {tickBackground(dt);} finally {
+      for(const key of clocks) outdoor[key]=G[key];
+      for(const key of background) G[key]=saved[key];
+      G.inBuilding=savedInBuilding; G.floor=savedFloor; MAP[0]=savedMap0;
+    }
+  }
+  function tickBackground(dt){
       for(const n of G.npcs){
         if(!n || n.dead || n.launched || n.burning) continue;
         if(n.state==='flee'){
@@ -158,11 +233,6 @@ const WorldManager=(()=>{
         }
       }
       updateNPCs(dt,true);
-    } finally {
-      for(const key of clocks) outdoor[key]=G[key];
-      for(const key of background) G[key]=saved[key];
-      G.inBuilding=savedInBuilding; G.floor=savedFloor; MAP[0]=savedMap0;
-    }
   }
-  return {layer,layerHeight,groundAt,standingHeight,playerBase,playerSurface,reset,update,enter,leave,previewCats,inside:()=>!!outdoor,streetActors,addVehicle,removeVehicle,tickOutdoor};
+  return {busClosures,layer,layerHeight,groundAt,standingHeight,playerBase,playerSurface,reset,update,enter,leave,previewCats,inside:()=>!!outdoor,streetActors,roomActors,addVehicle,removeVehicle,tickOutdoor,concourse:()=>concourse};
 })();

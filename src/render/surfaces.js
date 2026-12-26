@@ -5,7 +5,7 @@ const SURFACE3 = (function(){
   // finish per triangle in UV.x without splitting by finish or re-indexing.
   const codes=Object.freeze({plaster:1,rough:1,stone:2,asphalt:3,wood:4,cloth:5,fur:6,
     metal:7,gloss:8,glass:9,foliage:10,interior:11,loftWall:12,television:14,smoke:16,guardHair:18,water:19,
-    matte:20,skin:21,eye:22,rubber:23,mixedProp:24,atlas:25});
+    matte:20,skin:21,eye:22,rubber:23,mixedProp:24,atlas:25,ceramic:26,plastic:27});
   let grain;
   function detail(){
     if (grain) return grain;

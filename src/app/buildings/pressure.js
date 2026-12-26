@@ -11,6 +11,8 @@ function facadePressure(hit,scheduleCollapse){
   }
   function strike(b,x,z,lv,p,r,fromRat,profile,thermal,depth=0){
     if(ruined(b.id)||states.get(b.id)?.pending?.collapse)return 0;
+    // 湾心里只有两层骑楼墙面与地契对齐，上层栏杆和钟楼不产生临街破口。
+    if((b.stadium||b.wanxinli)&&lv>=2)return 0;
     const impact={thermal,at:{x,z,y:p.y},depth};
     const indoor=p.scope&&p.scope!=='street';
     if(b.marina){
@@ -55,7 +57,7 @@ function facadePressure(hit,scheduleCollapse){
     const y=p.y??p.base??0;
     if(y>b.height+.32||y<-.52)return 0;
     const [x,z]=b.airport?TIDE_FRAME.plan(p.x,p.z):[p.x,p.z];
-    const lv=b.newBay?Math.max(0,b.floors.findLastIndex(f=>f.y<=y)-b.streetLevel):
+    const lv=b.newBay||b.wanxinli||b.jinghu?Math.max(0,b.floors.findLastIndex(f=>f.y<=y)-(b.streetLevel||0)):
       clamp(Math.floor(y/(b.floorHeight||3.2)),0,b.floors.length-1);
     return strike(b,x,z,lv,p,r,fromRat,profile,thermal,depth);
   }

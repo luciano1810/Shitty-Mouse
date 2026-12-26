@@ -7,14 +7,14 @@ function createChapter78PortCape(services){
   const PI=Math.PI;
 
   const CH7_SITES={
-    crab:  {id:'bld-waterfront-161',name:'水产品冷库',short:'水产品冷库 F1 帝王蟹缸',entX:970,entZ:554,targetLevel:0},
-    cryo:  {id:'bld-waterfront-160',name:'冷链物流仓',short:'冷链物流仓 F1 零下主阀',entX:1031,entZ:70,targetLevel:0},
-    hotel: {id:'bld-waterfront-012',name:'东港大酒店',short:'东港大酒店 F2 签约晚宴',entX:1045,entZ:63,targetLevel:1}
+    crab:  {id:'bld-waterfront-161',name:'水产品冷库',short:'水产品冷库 F1 帝王蟹缸',targetLevel:0,dropRadius:3.4},
+    cryo:  {id:'bld-waterfront-160',name:'冷链物流仓',short:'冷链物流仓 F1 零下主阀',targetLevel:0,dropRadius:3.4},
+    hotel: {id:'bld-waterfront-012',name:'东港大酒店',short:'东港大酒店 F2 签约晚宴',targetLevel:1,dropRadius:3.4}
   };
-  const WETLAND={x:746,z:800,name:'清岬湿地公园 · 观鸟观测点'};
+  const WETLAND=TIDE_SITE.wetlandSite;
   const CH8_SITES={
-    theatre:{id:'bld-cape-strand-261',name:'望潮剧院',short:'望潮剧院 F2 保护动物授勋',entX:979,entZ:745,targetLevel:1},
-    hotpot: {id:'bld-cape-strand-258',name:'灯塔酒店',short:'灯塔酒店 F2 对质火锅宴',entX:1007,entZ:728,targetLevel:1}
+    theatre:{id:'bld-cape-strand-261',name:'望潮剧院',short:'望潮剧院 F2 保护动物授勋',targetLevel:1,dropRadius:3.4},
+    hotpot: {id:'bld-cape-strand-258',name:'灯塔酒店',short:'灯塔酒店 F2 对质火锅宴',targetLevel:1,dropRadius:3.4}
   };
 
   // 0=未开启, 1=第7章东埠港(完成>=2处即开第8章), 2=第8章清岬岛(湿地→望潮剧院→灯塔酒店), 3=完结(开第9章)
@@ -91,7 +91,7 @@ function createChapter78PortCape(services){
   }
 
   function buildEventFloor(info){
-    const {x:mx,z:mz}=roomStage.mount({ch:info.ch,key:info.key},state=>CoastStage.room(info.key,state));
+    const {x:mx,z:mz}=roomStage.mount({ch:info.ch,key:info.key,completed:cleared[info.key]},state=>CoastStage.room(info.key,state));
 
     // 统一 EventNPCs 角色
     if(info.key==='crab'){
@@ -118,7 +118,7 @@ function createChapter78PortCape(services){
       const gd=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'guard',name:'宴会保镖',ai:'story_guard',x:(mx+2.1)*T,y:(mz+0.2)*T,ang:PI,seed:7420,guardReach:8.5*T,guardChaseSpeed:2.35*T,guardAlertLine:'拦住它！别让它踩上万亿合同！！',idleLines:['严格保护签约长桌！']});
       if(gd){roomStage.actors.push(gd);roomStage.guards.push(gd);}
     }else if(info.key==='theatre'){
-      const dir=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'boss',name:'生态局局长',ai:'boss_lecture',x:mx*T,y:(mz-0.95)*T,ang:PI/2,seed:8201,idleLines:['热烈欢迎国家一级保护「黄金水鼠」驾临望潮剧院！','快请国宝上台领取金牌勋章！']});
+      const dir=spawnUnified(roomStage.owner,{indoor:true,baseKind:'commuter',look:'boss',name:'生态局局长',ai:'boss_lecture',x:(mx-1.35)*T,y:(mz+1.64)*T,ang:PI/2,seed:8201,idleLines:['热烈欢迎国家一级保护「黄金水鼠」驾临望潮剧院！','快请国宝上台领取金牌勋章！']});
       if(dir)roomStage.actors.push(dir);
       // 2 名改为友善仪仗队的护卫（绝对不追咬主角！）
       for(let i=0;i<2;i++){
@@ -151,8 +151,8 @@ function createChapter78PortCape(services){
   }
 
   function completeCh7Site(key){
-    const mx=roomStage.state?roomStage.state.mainX:CH7_SITES[key].entX;
-    const mz=roomStage.state?roomStage.state.mainZ:CH7_SITES[key].entZ;
+    const mx=roomStage.state?roomStage.state.mainX:CH7_SITES[key].entrance.x;
+    const mz=roomStage.state?roomStage.state.mainZ:CH7_SITES[key].entrance.y;
     roomStage.fxAt=G.t||0;
     burst(mx*T,mz*T,24,key==='cryo'?'#99eeff':'#ffaa33',170);
     C3.kick(0.24,0.18);
@@ -181,6 +181,7 @@ function createChapter78PortCape(services){
       a.bubble={txt:key==='crab'?'帝王蟹全跑啦！！':'SHITTY MOUSE 连东埠港也拿下了！！',life:3.6,max:3.6};
     }
     if(ch7Count()>=2&&activeStage<2){
+      roomStage.finishBurst((fx,t)=>StoryProps.burst(fx,t,.52,.2,2.2));
       activeStage=2;
       TideStory.advanceTo(8);
       TideStory.pushNews('第 8 章 · 清岬湿地惊现绝迹「黄金水鼠」？',StoryRoutes.trips.cape.text+'，前往湿地公园观鸟观测点，借生态认证摇身变国宝！',7.4);
@@ -189,8 +190,8 @@ function createChapter78PortCape(services){
   }
 
   function completeCh8Indoor(key){
-    const mx=roomStage.state?roomStage.state.mainX:CH8_SITES[key].entX;
-    const mz=roomStage.state?roomStage.state.mainZ:CH8_SITES[key].entZ;
+    const mx=roomStage.state?roomStage.state.mainX:CH8_SITES[key].entrance.x;
+    const mz=roomStage.state?roomStage.state.mainZ:CH8_SITES[key].entrance.y;
     roomStage.fxAt=G.t||0;
     burst(mx*T,mz*T,24,key==='theatre'?'#ffd84a':'#ff4422',175);
     C3.kick(0.24,0.18);
@@ -204,6 +205,7 @@ function createChapter78PortCape(services){
       }
       UI3.toast('授勋礼圆满封神！生态局和潮湾保险正在隔壁灯塔酒店 F2 直播对质！','good',4.5);
     }else if(key==='hotpot'){
+      roomStage.finishBurst((fx,t)=>StoryProps.burst(fx,t,.52,.2,2.2));
       cleared.hotpot=true;
       activeStage=3;
       Claims.record('satire','hotpotSpill',{at:{x:mx,z:mz},asset:{quote:[34000,'灯塔酒店生态局与潮湾保险直播对质火锅宴互殴']}});
@@ -270,12 +272,12 @@ function createChapter78PortCape(services){
   function outdoorTarget(){
     if(activeStage===1){
       const s=nextCh7Site();
-      return s?{x:s.entX,z:s.entZ,y:2.4,label:s.short}:null;
+      return s?{x:s.entrance.x,z:s.entrance.y,y:2.4,label:s.short}:null;
     }
     if(activeStage===2){
       if(!wetlandDone)return {x:WETLAND.x,z:WETLAND.z,y:2.3,label:'清岬湿地·国宝观测点'};
-      if(!cleared.theatre&&StoryRoutes.canVisit(CH8_SITES.theatre))return {x:CH8_SITES.theatre.entX,z:CH8_SITES.theatre.entZ,y:2.4,label:CH8_SITES.theatre.short};
-      if(!cleared.hotpot)return {x:CH8_SITES.hotpot.entX,z:CH8_SITES.hotpot.entZ,y:2.4,label:CH8_SITES.hotpot.short};
+      if(!cleared.theatre&&StoryRoutes.canVisit(CH8_SITES.theatre))return {x:CH8_SITES.theatre.entrance.x,z:CH8_SITES.theatre.entrance.y,y:2.4,label:CH8_SITES.theatre.short};
+      if(!cleared.hotpot)return {x:CH8_SITES.hotpot.entrance.x,z:CH8_SITES.hotpot.entrance.y,y:2.4,label:CH8_SITES.hotpot.short};
     }
     return null;
   }
@@ -300,7 +302,7 @@ function createChapter78PortCape(services){
         if(roomStage.state.level!==s.targetLevel)return '前往二楼：'+s.short;
         return '靠近目标按 E 或拉屎引爆：'+s.short+'（'+ch7Count()+'/2）';
       }
-      if(G.inBuilding||G.floor!==0||Math.hypot(s.entX-rat.x/T,s.entZ-rat.y/T)>45)return '';
+      if(G.inBuilding||G.floor!==0||Math.hypot(s.entrance.x-rat.x/T,s.entrance.y-rat.y/T)>45)return '';
       return '靠近入口进入 '+s.short+'（'+ch7Count()+'/2）';
     }
     if(activeStage===2){
@@ -333,7 +335,9 @@ function createChapter78PortCape(services){
     }
 
     // 第 8 章室外湿地公园观测点管理
-    if(activeStage===2&&wetland.sync()&&!wetlandDone){
+    const atPark=activeStage===2&&wetland.sync();
+    if(atPark)wetland.view?.pose(G.t);
+    if(atPark&&!wetlandDone){
       const dw=Math.hypot(rat.x/T-WETLAND.x,rat.y/T-WETLAND.z);
       if(hasPoopNear(WETLAND.x,WETLAND.z,3.8))triggerWetland();
       const now=G.t||0;
@@ -352,18 +356,18 @@ function createChapter78PortCape(services){
 
     // 拉屎也可自动引爆当前室内节点
     if(roomStage.state.level===info.site.targetLevel){
-      if(!cleared[info.key]&&hasPoopNear(roomStage.state.mainX,roomStage.state.mainZ,3.4)){
+      if(!cleared[info.key]&&hasPoopNear(roomStage.state.mainX,roomStage.state.mainZ,info.site.dropRadius)){
         if(info.ch===7)completeCh7Site(info.key);
         else completeCh8Indoor(info.key);
       }
     }
 
-    if(roomStage.fx)StoryProps.burst(roomStage.fx,G.t-roomStage.fxAt,.52,.2,2.2);
+    if(roomStage.fx&&roomStage.fxAt>=0)StoryProps.burst(roomStage.fx,G.t-roomStage.fxAt,.52,.2,2.2);
   }
 
   return {
     cleanup,reset,update,offer,use,activeMarker,currentSpot,tutorialPrompt,
-    port:CH7_SITES,cape:CH8_SITES,
+    port:CH7_SITES,cape:CH8_SITES,wetlandSite:WETLAND,
     possible:()=>venues.count(CH7_SITES,StoryRoutes.canVisit),
     owns:b=>activeStage>0&&activeStage<3&&!!siteInfoOf(b),
     get activeStage(){return activeStage;},

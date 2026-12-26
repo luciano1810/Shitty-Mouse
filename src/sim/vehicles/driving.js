@@ -1,4 +1,4 @@
-function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,riding,inView,onStreet,marinaX,stopBroken}) {
+function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,riding,inView,onStreet,marinaX,travel}) {
   const {angleDiff,angleLerp,clamp,dist,dist2,lerp,wrap} = CityMath;
   const {ROAD_CLASS_INFO, highwayAt, laneOf, lanePos, polyAt} = lanes;
   const {PHASE_DENSITY,STREET_Y,edgeY,laneClearance,normDensityKind,bodyDepth} = RoadFlow;
@@ -10,13 +10,15 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
   const _pC = { x: 0, z: 0, y: 0, dx: 0, dz: 1, yaw: 0, seg: 0 };
   function stepStreetTraffic(car,dt,player){
     const nearby=car._nearBodies;
-    if(!nearby.length || car.effect?.slipT>0){
+    if((!nearby.length&&!car.trip)||car.effect?.slipT>0){
       stepPolyCar(car,dt,player,car._near);
       car.stuckT = (car.speed || 0) < 0.18 && (car.mode === 'turn' || car._inNode) ? (car.stuckT || 0) + dt : 0;
       return;
     }
     const {x,y,z,yaw,s,edge,dir,mode,conn,connS,next}=car;
     stepPolyCar(car,dt,player,car._near);
+    if(car.trip && travel(car.body,{x,y,z,yaw},{x:car.x,y:car.y,z:car.z,yaw:car.yaw},
+                          car.length3,car.width3,car.height3))return rollback();
     if((x===car.x && z===car.z && yaw===car.yaw) || car._inNode?.signalBroken){
       if (car.mode === 'turn' || car._inNode) car.stuckT = (car.stuckT || 0) + dt;
       return;
@@ -30,6 +32,8 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
       const depth=bodyDepth(car,car.x,car.z,car.yaw,o);
       const prevDepth=bodyDepth(car,x,z,yaw,o);
       if(depth<=-.025 || depth<=prevDepth)continue;
+      // 过门中的乘客需要固定的上下车空间，路口解堵不能借用正在停靠的车身。
+      if(o.trip||o.bus?.call)return rollback();
       const sameLaneAhead = o.mode === 'drive' && mode === 'drive' && o.edge === edge && o.dir === dir && o.s > s;
       // 1. 同边对向直行车辆（窄路/弯道大车会车轻微擦边）：允许平滑错车通过，绝不对头永久僵死
       if(mode==='drive' && o.mode==='drive' && edge===o.edge && dir===-o.dir && Math.cos(yaw-o.yaw)<-0.25 &&
@@ -44,13 +48,15 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
       if(prevDepth>-.025 && (o.speed||0)<.35 && Math.abs(Math.cos(yaw-o.yaw))<.72 &&
          dist2(car.x,car.z,o.x,o.z)>dist2(x,z,o.x,o.z)+.0004 &&
          ((car._inNode && !o._inNode) || (!o._inNode && car.id>o.id)))continue;
+      return rollback();
+    }
+    function rollback(){
       // 同步退回车道或弯道进度，保留已选出口和路口通行权，下一帧从原地起步。
       car.x=x;car.y=y;car.z=z;car.yaw=yaw;car.s=s;
       car.edge=edge;car.dir=car.sign=dir;car.mode=mode;
       car.conn=conn;car.connS=connS;car.next=next||car.next;
       car.speed=0;car.yawRate=0;car.steer=0;car.roll=0;
       car.stuckT=(car.stuckT||0)+dt;
-      return;
     }
     // 仅当车辆真正恢复流畅行驶（速度 >= 0.85 且有实质前进）才清零 stuckT，防止 2cm 微蠕动反复重置死锁计时器
     const moved2 = dist2(car.x, car.z, x, z);
@@ -130,12 +136,12 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
     const ambEnroute = !!(car.ambJob && car.ambJob.state === 'enroute');
     let chosenEdge = edge, chosenDir = -dir, chosenTurn = 'U', chosenAng = PI;
     let routePicked = false;
-    const activeRoute = fireEnroute ? car.fireJob : (ambEnroute ? car.ambJob : null);
-    if (activeRoute && activeRoute.nextMap && activeRoute.nextMap.has(node.id)){
-      const planned = activeRoute.nextMap.get(node.id);
-      if (planned && planned.edge && (planned.dir > 0 ? planned.edge.a === node : planned.edge.b === node) &&
-          laneClearance(planned.edge) >= car.width3 * 1.062 + .064 &&
-          (!planned.edge._blocked || (fireEnroute && isFireTargetEdge(planned.edge, car.fireJob)))){
+    const activeRoute = fireEnroute ? car.fireJob : (ambEnroute ? car.ambJob : car.trip);
+    const planned=car.bus?S.buses.following(car):activeRoute?.nextMap?.get(node.id);
+    if(planned){
+      if(car.bus || ((planned.dir>0?planned.edge.a===node:planned.edge.b===node) &&
+          laneClearance(planned.edge,car.length3)>=RoadFlow.requiredWidth(car.width3) &&
+          (!planned.edge._blocked || (fireEnroute && isFireTargetEdge(planned.edge,car.fireJob))))){
         chosenEdge = planned.edge;
         chosenDir = planned.dir;
         if (chosenEdge === edge && chosenDir === -dir){
@@ -186,15 +192,10 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
         for (let i = 0; i < node.edges.length; i++){
           const e = node.edges[i];
           if (e.roadId==='bay-park'&&!activeRoute)continue;
-          if (e === edge || (e._blocked && !(fireEnroute && isFireTargetEdge(e, car.fireJob))) ||
-              laneClearance(e) < car.width3 * 1.062 + .064) continue;
-          let od = 0;
-          if (e.a === node) od = 1;
-          else if (e.b === node) od = -1;
-          else continue;
-          const farNode = od > 0 ? e.b : e.a;
-          // 绝不拐进 2.5m–7m 的断头短支路（否则只能立刻掉头反冲回四岔路口）
-          if (farNode.edges.length <= 1 && e.len < 7.5) continue;
+          if (e===edge || e._blocked && !(fireEnroute && isFireTargetEdge(e,car.fireJob))) continue;
+          const od=e.a===node?1:-1;
+          if(!RoadFlow.canContinue(e,od,car))continue;
+          const farNode=od>0?e.b:e.a;
           const ol = laneOf(e, od);
           const op = polyAt(ol.pts, ol.cum, 0.02, _pB);
           const cross = inX * op.dz - inZ * op.dx;
@@ -251,18 +252,22 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
       }
     }
     const nextLane = laneOf(chosenEdge, chosenDir);
+    const narrow=edge.width<=3.1&&chosenEdge.width<=3.1;
+    const wideLeft=car.length3>5.2&&chosenTurn==='L'&&(narrow||Math.abs(chosenAng)>=98*PI/180);
+    const endTurn=car.length3>5.2&&chosenTurn==='U'&&node.edges.length===1;
     let trimIn = 0, trimOut = 0;
     if (node.airportSignal && chosenTurn !== 'S'){
       trimIn = trimOut = Math.min(4.25, lane.total * .25, nextLane.total * .25);
     } else if (chosenTurn === 'U'){
-      trimIn = trimOut = Math.min(1.5, lane.total * .22);
+      trimIn = trimOut = Math.min(endTurn?car.length3*.60:1.5, lane.total * .22);
     } else if (chosenTurn !== 'S'){
       const wAvg = ((edge.width || 4) + (chosenEdge.width || 4)) * 0.5;
       const maxTrim = Math.max(1.5, (node.clearR || 3.85) - 0.72);
       // 紧凑转向起止点，确保出弯车身在到达对向停车线 clearR 之前已完全摆正，不扫刮等待车
       const baseTrim = chosenTurn === 'R' ? Math.max(1.65, wAvg * 0.46) : Math.max(1.95, wAvg * 0.52);
-      trimIn = Math.min(baseTrim, maxTrim, lane.total * 0.36);
-      trimOut = Math.min(baseTrim, maxTrim, nextLane.total * 0.36);
+      // 长车急左转提前入弯，给车尾让出扫掠空间，仍在各自停止线内完成。
+      trimIn = Math.min(wideLeft?Math.max(baseTrim,car.length3*(narrow ? .58 : .72)):baseTrim, maxTrim, lane.total * 0.36);
+      trimOut = Math.min(wideLeft?Math.max(baseTrim,car.length3*.59):baseTrim, maxTrim, nextLane.total * 0.36);
     } else {
       const tS = Math.min(1.25, lane.total * 0.20, nextLane.total * 0.20);
       trimIn = tS; trimOut = tS;
@@ -270,6 +275,7 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
     const res = car._nextBuf || (car._nextBuf = { edge: null, dir: 1, turn: 'S', ang: 0, trim: 0, trimOut: 0 });
     res.edge = chosenEdge; res.dir = chosenDir; res.turn = chosenTurn; res.ang = chosenAng;
     res.trim = trimIn; res.trimOut = trimOut;
+    res.wideLeft=wideLeft;res.endTurn=endTurn;
     return res;
   }
   function evalBezierTurn(conn, s, out){
@@ -311,9 +317,11 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
     }
     let h0, h3;
     if (next.turn === 'U'){
-      // 紧凑前探掉头弧线，严格落在路口净空半径内不扫撞横街等待车
+      // 尽头的长车提前起转，入弯切线长于出弯切线，给保险杠留出转身空间。
+      // 路口堵塞时的临时掉头仍使用原来的短弧。
       const h = clamp(chord * 0.86, 1.35, 2.35);
-      h0 = h; h3 = h;
+      h0=next.endTurn?h*2.4:h;
+      h3=next.endTurn?h*1.5:h;
     } else {
       const det = p0.dx * p3.dz - p0.dz * p3.dx;
       let solved = false;
@@ -323,8 +331,8 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
         if (s0 > 0.32 && s3 > 0.32 && s0 < chord * 2.2 && s3 < chord * 2.2){
           // 右转略前倾收弯、出弯更早摆正车身；长车拐进窄路时进一步提早摆正，减少前悬扫刮对向等待车
           const longTight = (car.length3 || 3.8) > 5.2 && (next.edge?.width || 4) <= 3.5;
-          const k0 = next.turn === 'R' ? (longTight ? 0.44 : 0.50) : 0.58;
-          const k3 = next.turn === 'R' ? (longTight ? 0.76 : 0.68) : (longTight ? 0.66 : 0.58);
+          const k0 = next.turn === 'R' ? (longTight ? 0.44 : 0.50) : next.wideLeft ? .54 : .58;
+          const k3 = next.turn === 'R' ? (longTight ? 0.76 : 0.68) : (longTight ? .66 : next.wideLeft ? .44 : .58);
           h0 = clamp(s0 * k0, 0.32, chord * 0.62);
           h3 = clamp(s3 * k3, 0.38, chord * 0.76);
           solved = true;
@@ -431,6 +439,13 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
     const dir = car.dir;
     const lane = laneOf(edge, dir);
     let target = car.cruise * (S.wf || 1);
+    if(car.bus){
+      target*=car.bus.pace;
+      if(edge.guided){
+        const ahead=lanePos(edge,dir,car.s+9,_pC);
+        target=Math.min(target,busRampSpeed(car.y,car.yaw,ahead.yaw));
+      }
+    }
     if (S.planRush && edge._hot) target *= 0.78;
     if (car.fireJob && car.fireJob.state === 'enroute'){
       const dFire = dist(car.x, car.z, car.fireJob.tx, car.fireJob.tz);
@@ -463,7 +478,7 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
       }
       return false;
     };
-    const canMidUturn = (car.length3 || 3.8) <= 5.2 || laneClearance(edge) >= 2.0;
+    const canMidUturn = !car.bus && ((car.length3 || 3.8) <= 5.2 || laneClearance(edge) >= 2.0);
     if (haz){
       if (!ownFireHaz && haz.dist <= 13 && haz.dist > 7.5){
         target = Math.min(target, Math.max(2.6, (haz.dist - 5.5) * 1.1));
@@ -496,7 +511,15 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
       }
     }
 
-    if (!car.next && rem < 16) car.next = chooseNextPoly(car, player);
+    // 到站前先停靠，下一段行程确定后才选路口出口。
+    const berth=car.bus?S.buses.approach(car):null;
+    if(berth!=null){
+      stopS=Math.min(stopS??Infinity,berth);
+      target=Math.min(target,Math.sqrt(7*Math.max(0,berth-car.s)));
+    }else if(car.trip?.targetEdge===edge){
+      const at=dir>0?car.trip.sF:car.trip.sB;
+      stopS=Math.min(stopS??Infinity,at);
+    }else if (!car.next && rem < 16) car.next = chooseNextPoly(car, player);
 
     const node = dir > 0 ? edge.b : edge.a;
     const isJunction = node.edges && node.edges.length >= 3;
@@ -562,42 +585,6 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
       const spK = evtCar?.spacing || 1;
       const lim = Math.max(0, (gap - 1.08 * spK - .47 * damp) / (0.86 + .44 * damp));
       if (lim < target) target = lim;
-    }
-    /* 公交到站：提前平滑减速进站，再靠边停稳 */
-    if (car.type === 'bus'){
-      car.busCooldown = Math.max(0, (car.busCooldown || 0) - dt);
-      if (car.busHold > 0){
-        car.busHold -= dt;
-        target = 0;
-        if (car.busHold <= 0){
-          car.busHold = 0;
-          car.busCooldown = 11;
-          car.busStop = null;
-        }
-      } else if (car.busCooldown <= 0 && edge._busStops){
-        const stops = edge._busStops;
-        const bfx = car._fx ?? Math.sin(car.yaw), bfz = car._fz ?? Math.cos(car.yaw);
-        let nearSt = null, nd = 13.0;
-        for (let si = 0; si < stops.length; si++){
-          const st = stops[si];
-          if (st.cooldown > 0 || stopBroken(st)) continue;
-          const dx = st.x - car.x, dz = st.z - car.z;
-          const fwd = dx * bfx + dz * bfz;
-          const lat = Math.abs(dx * -bfz + dz * bfx);
-          if (fwd > -1.5 && fwd < nd && lat < 5.5){ nd = fwd; nearSt = st; }
-        }
-        if (nearSt){
-          if (nd <= 3.6 && car.speed <= 4.5){
-            car.busHold = 1.5;
-            car.busStop = nearSt;
-            nearSt.arrival = 1.8;
-            nearSt.cooldown = 16;
-            target = 0;
-          } else if (nd > 0){
-            target = Math.min(target, Math.max(1.6, Math.sqrt(5.2 * nd)));
-          }
-        }
-      }
     }
     if (response==='brake') target = 0;
     // The raised track and expressway cross here as well. Only the street
@@ -687,18 +674,18 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
     if (!S || !S.net || !S.net.edges || !S.net.edges.length) return false;
     const cx = car.x, cz = car.z;
     const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
-    const carW = car.width3 || 1.6, carL = car.length3 || 4.0;
+    const carL = car.length3 || 4.0;
     const edges = S.net.edges;
     const cands = [];
     for (let i = 0; i < edges.length; i++){
       const e = edges[i];
       if (e._blocked || e.elevated) continue;
-      if (laneClearance(e) < Math.min(carW, 1.55) * 0.90) continue;
       // 快速包围盒过滤
       const minX = Math.min(e.a.x, e.b.x) - 10, maxX = Math.max(e.a.x, e.b.x) + 10;
       const minZ = Math.min(e.a.z, e.b.z) - 10, maxZ = Math.max(e.a.z, e.b.z) + 10;
       if (cx < minX || cx > maxX || cz < minZ || cz > maxZ) continue;
       for (const dir of [1, -1]){
+        if(!RoadFlow.canContinue(e,dir,car))continue;
         const lane = laneOf(e, dir);
         if (!lane || lane.total < 6.0) continue;
         // 在车道折线上找离当前位置最近的点
@@ -809,10 +796,7 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
       if (loop.gates) for (const {node, s: gs, axis} of loop.gates){
         const rem = wrap(gs - s, loop.total);
         const lookAhead = Math.max(24, car.speed * car.speed / 22 + 8);
-        if (rem < lookAhead){
-          if (rem < 24) stop = Math.min(stop, airportStop(car, node, axis, rem, dt));
-          else if (node.clearing || !RoadSignals.green(S.simTime, node, axis === 'y')) stop = Math.min(stop, Math.max(0, rem - 4.25 - car.length3 * .5));
-        }
+        if (rem < lookAhead) stop = Math.min(stop, airportStop(car, node, axis, rem, dt));
       }
       if (isFinite(stop)) target = Math.min(target, Math.sqrt(7.5 * stop), 1.9 * stop);
       const ahead = wrap(loop.curbS - s, loop.total);
@@ -822,13 +806,13 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
       if (!car.curbPassed && ahead < 22){
         target = Math.min(target, Math.sqrt(5.4 * ahead));
         if (ahead < .35 || car.speed * dt >= ahead){
-          car.busHold = 2.6 + S.rng() * 2.0;
+          car.curbHold = 2.6 + S.rng() * 2.0;
           car.curbPassed = true;
           car.speed = 0;
         }
       }
-      if (car.busHold > 0){
-        car.busHold = Math.max(0, car.busHold - dt);
+      if (car.curbHold > 0){
+        car.curbHold = Math.max(0, car.curbHold - dt);
         target = 0;
       }
     }
@@ -913,7 +897,8 @@ function streetDriving(S,{lanes,state,playerBody,intersections,gapGrid,service,r
       const wantSlope = Math.atan2((p1.y || 0) - (p0.y || 0), hl);
       car.slope = lerp(car.slope || 0, wantSlope, Math.min(1, dt * 12));
     }
-    car.yaw = angleLerp(car.yaw, wantYaw, Math.min(1, dt * 14));
+    // 前后轮连线已经平滑了折线切向。再按时间滞后会把快速过弯的车尾甩进护栏。
+    car.yaw = wantYaw;
     const hLat = car.effect?.latOff || 0;
     if (hLat){
       car.x += Math.cos(car.yaw) * hLat;

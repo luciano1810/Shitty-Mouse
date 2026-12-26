@@ -52,7 +52,7 @@ function npcTriggerPoopBuried(n, p){
   if(!n || n.dead)return;
   if(n.meeting)npcEndMeeting(n);
   n.watchPt=n.watchSource=null;n.cameraman=false;n.mopTarget=null;n.shelter=null;
-  n.state='poopBuried';n.t=0;n.poopBuriedT=0;n.poopBuriedPhase=0;
+  n.state='poopBuried';n.t=0;n.poopBuriedT=0;n.poopBuriedPhase=0;n.getUp=0;
   if(n.role==='police'){
     n.slipT=0;
     PATROL3.disengage(n);

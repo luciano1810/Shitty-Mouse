@@ -33,7 +33,7 @@ function householdBehavior(world,actions){
     const d = dist(o.x, o.y, rat.x, rat.y);
     const sight = CFG.owner.sight * (0.55 + o.torch*0.55) * (G.tvT > 0 ? 1.2 : 1);
     if (d > sight) return false;
-    if (!lineOfSight(o.x, o.y, rat.x, rat.y)) return false;
+    if (!actorSeesRat(o)) return false;
 
     const angTo = Math.atan2(rat.y - o.y, rat.x - o.x);
     let da = Math.abs(((angTo - o.ang - (o.scan||0) + Math.PI) % TAU + TAU) % TAU - Math.PI);
@@ -117,8 +117,9 @@ function householdBehavior(world,actions){
     o.torch = 1;
     o.anger = clamp(o.anger + (reason === 'noise' ? 0.10 : 0), 0, 1);
     G.lampOn = true; G.lamp = CFG.lampDur;
-    G.noise = Math.max(40, G.noise * 0.4);
-
+    const at=safety.location(o);
+    const loud=surfaceNoiseAt(at.scope,at.base);
+    recordSurfaceNoise(Math.max(40,loud*.4)-loud,at);
     actions.wake(o);
     popText(o.x, o.y - 30, '谁啊！', '#ffb894', 22);
     addText(o.x, o.y - 46,
@@ -429,12 +430,23 @@ function householdBehavior(world,actions){
 
       case 'slip': {
         o.t += dt;
+        const tot = o.slipT || CFG.owner.slipStun;
+        const rem = tot - o.t;
+        const rising = tot > 1.0 && rem > 0 && rem < 0.68 && !(o.poopStruggleUntil > G.t);
+        if (rising){
+          const k = Math.exp(-18 * dt);
+          o.slipVx *= k; o.slipVy *= k;
+          o.getUp = clamp(1 - rem / 0.68, 0, 1);
+        } else {
+          o.getUp = 0;
+        }
         slideImpulse(o,dt,.02);
         resolveTile(o,13,stepPX,stepPY);
         actions.slide(o,stepPX,stepPY);
         o.x = clamp(o.x, minWorldX()+13, W-TILE-13);
         o.y = clamp(o.y, minWorldY()+13, H-TILE-13);
-        if (o.t > (o.slipT||CFG.owner.slipStun)){
+        if (o.t > tot){
+          o.getUp = 0;
           o.anger = clamp(o.anger + 0.22, 0, 1);   // 摔一次更气
           setOwnerState(o, ownerSeesRat(o) ? 'chase' : 'patrol');
           o.torch = 1;
@@ -469,7 +481,10 @@ function householdBehavior(world,actions){
           G.shake = Math.max(G.shake || 0, 0.35);
           burst(o.x, o.y, 8, '#c8a882', 120);
         }
+        o.getUp = (!o.poopWillFaint && o.poopBuriedT >= 2.82 && o.poopBuriedT < 3.5)
+          ? clamp((o.poopBuriedT - 2.82) / 0.68, 0, 1) : 0;
         if (o.poopBuriedT >= 3.5){
+          o.getUp = 0;
           o.poopShameUntil = G.t + 15;
           o.poopCoat = 1; o.poopHits = 0; o.anger = 1; o.torch = 1;
           setOwnerState(o, ownerSeesRat(o) ? 'chase' : 'patrol');
@@ -484,7 +499,11 @@ function householdBehavior(world,actions){
         o.torch *= 0.9;
         o.poopFaintT = (o.poopFaintT || 0) + dt;
         o.stinkUntil = Math.max(o.stinkUntil || 0, G.t + 2.5);
-        if (o.poopFaintT >= (o.poopFaintDur || 9.0)){
+        const faintDur = o.poopFaintDur || 9.0;
+        const rem = faintDur - o.poopFaintT;
+        o.getUp = (rem > 0 && rem < 1.05) ? clamp(1 - rem / 1.05, 0, 1) : 0;
+        if (o.poopFaintT >= faintDur){
+          o.getUp = 0;
           o.poopShameUntil = G.t + 15; o.poopCoat = 1;
           o.poopHits = 0; o.headPoopHits = 0; o.headBuried = false; o.poopWillFaint = false;
           o._poopKODone = false;
@@ -524,7 +543,7 @@ function householdBehavior(world,actions){
             addText(tgt.x, tgt.y - 22, '拖掉了', '#a8c0d8', 11);
             burst(tgt.x, tgt.y, 6, '#9fc0e0', 90);
             sfx.mop();
-            G.noise = Math.min(CFG.noiseMax, G.noise + 3);
+            recordSurfaceNoise(3,safety.location(o));
             o.mopTarget = null;
             if (o.mopCount >= CFG.owner.mopKeep) setOwnerState(o, 'return');
           } else {
@@ -540,7 +559,11 @@ function householdBehavior(world,actions){
         o.t += dt;
         o.vx *= 0.8; o.vy *= 0.8;
         o.torch *= 0.9;
+        const rem = o.downT - o.t;
+        o.getUp = (o.downT < 20 && rem > 0 && rem < 0.92 && !(o.poopStruggleUntil > G.t))
+          ? clamp(1 - rem / 0.92, 0, 1) : 0;
         if (o.t > o.downT){
+          o.getUp = 0;
           o.anger = 0;
           o.awakeT = 0;
           // 爬起来先骂两句，然后回去睡
@@ -666,6 +689,10 @@ function householdBehavior(world,actions){
   }
 
   function moveToward(o, gx, gy, speed, dt, acc){
+    if(o.homeLandlord&&world.ownerPass&&!world.ownerPass(o,gx,gy)){
+      o.vx=o.vy=0;
+      return;
+    }
     const dx = gx - o.x, dy = gy - o.y;
     const n = Math.hypot(dx, dy) || 1;
     const tvx = dx/n*speed, tvy = dy/n*speed;
@@ -687,7 +714,7 @@ function householdBehavior(world,actions){
     if (o.floor !== G.floor) return;
     const reach=world.reach(o);
     if (dist(o.x, o.y, rat.x, rat.y) > reach) return;
-    if(lineOfSight(o.x,o.y,rat.x,rat.y))actions.capture(o);
+    if(actorSeesRat(o))actions.capture(o);
   }
 
   function ownerHouseFire(o){

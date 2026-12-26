@@ -200,10 +200,14 @@ function streetLights(kit){
       LAMP.body.setMatrixAt(i, _m4);
       _v.set(0.44, LAMP_H - 0.30, 0).applyMatrix4(_m4);
       L.headX = _v.x; L.headY = _v.y; L.headZ = _v.z;
+      const aim=L.aim??=new THREE.Vector3();
+      aim.set(.44,0,0).applyMatrix4(_m4);
+      const drop=_v.y/Math.max(.01,_v.y-aim.y);
+      aim.sub(_v).multiplyScalar(drop).add(_v);
       _p.set(_v.x, _v.y, _v.z); _q.identity(); _s.set(1, 1, 1);
       _m4.compose(_p, _q, _s);
       LAMP.orb.setMatrixAt(i, _m4);
-      _p.set(_v.x, 0.030, _v.z); _q.setFromEuler(_e.set(-PI / 2, 0, 0)); _s.set(7.2, 7.2, 1);
+      _p.set(aim.x, 0.030, aim.z); _q.setFromEuler(_e.set(-PI / 2, 0, 0)); _s.set(7.2, 7.2, 1);
       _m4.compose(_p, _q, _s);
       LAMP.pool.setMatrixAt(i, _m4);
       const k = L.k;

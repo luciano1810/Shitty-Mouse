@@ -236,7 +236,7 @@ function windParticles(frame){
         a.x = cx + (Math.random() * 2 - 1) * ASH_R;
         a.z = cz + (Math.random() * 2 - 1) * ASH_R;
       }
-      if (i < td){
+      if (i < td && !frame.sheltered(a)){
         const j = dn * 3;
         darr[j] = a.x; darr[j + 1] = a.y; darr[j + 2] = a.z;
         dn++;
@@ -270,7 +270,7 @@ function windParticles(frame){
         a.z = cz + (Math.random() * 2 - 1) * ASH_R;
         a.vy = 0.7 + Math.random() * 1.1;
       }
-      if (i < te){
+      if (i < te && !frame.sheltered(a)){
         const j = en * 3;
         earr[j] = a.x; earr[j + 1] = a.y; earr[j + 2] = a.z;
         en++;
@@ -340,6 +340,7 @@ function windParticles(frame){
       if (i < target){
         const j = n * 6;
         const len = g.len * (0.7 + frame.windSpeed / 28);
+        if(frame.sheltered(g,-vx*len/vl,.02,-vz*len/vl))continue;
         arr[j] = g.x;
         arr[j + 1] = g.y;
         arr[j + 2] = g.z;
@@ -356,7 +357,7 @@ function windParticles(frame){
   function updateLeaves(dt){
     const target = (!frame.indoor && frame.curType === 'gale')
       ? Math.round(LEAF_MAX * frame.quality) : 0;
-    activeLeaves = target;
+    activeLeaves = 0;
     if (!target){
       leafMesh.visible = false;
       leafMesh.count = 0;
@@ -398,15 +399,15 @@ function windParticles(frame){
         f.z = cz + (Math.random() * 2 - 1) * 9;
       }
 
-      if (i < target){
+      if (i < target && !frame.sheltered(f)){
         frame.dummy.position.set(f.x, f.y, f.z);
         frame.dummy.rotation.set(f.rx, f.ry, f.rz);
         frame.dummy.scale.set(f.sx, f.sy, 1);
         frame.dummy.updateMatrix();
-        leafMesh.setMatrixAt(i, frame.dummy.matrix);
+        leafMesh.setMatrixAt(activeLeaves++, frame.dummy.matrix);
       }
     }
-    leafMesh.count = target;
+    leafMesh.count = activeLeaves;
     leafMesh.instanceMatrix.needsUpdate = true;
   }
 

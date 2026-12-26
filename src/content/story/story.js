@@ -49,10 +49,10 @@ function createStory({chapters,StoryKit,StoryRoutes,archive,TideBoard,BAYRAIL,CI
     if(key==='plant'&&CITY3D.site?.plant?.gate)return [CITY3D.site.plant.gate[0],CITY3D.site.plant.gate[1]];
     if((key==='metro'&&Array.isArray(CITY3D.stations))){
       let best=null,bestD=1e9;
-      for(const st of CITY3D.stations){
-        if(!st?.entrance)continue;
-        const d=Math.hypot(st.entrance.x-rat.x/T,st.entrance.y-rat.y/T);
-        if(d<bestD){bestD=d;best=[st.entrance.x,st.entrance.y];}
+      for(const st of CITY3D.stationIndex.entries){
+        if(!st.entrance||st._entryRuined)continue;
+        const x=st.entrance.x+.5,z=st.entrance.y+.5,d=Math.hypot(x-rat.x/T,z-rat.y/T);
+        if(d<bestD){bestD=d;best=[x,z];}
       }
       return best;
     }
@@ -359,7 +359,7 @@ function createStory({chapters,StoryKit,StoryRoutes,archive,TideBoard,BAYRAIL,CI
       const t=Math.max(0,(G.t)||0);
       return {tag:'形象广告',kind:'city',scene:'ins_trophy',
         headline:'潮湾保险八十万大屏剪彩\n零拒赔守护每寸安宁',
-        detail:StoryRoutes.trips.central.text+'，围观剪彩 · 绝无鼠患',
+        detail:'海湾中央站广场 · 潮湾保险庆典直播',
         place:'潮湾保险',breaking:false,progress:(t%10)/10};
     }
     return null;

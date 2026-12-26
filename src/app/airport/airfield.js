@@ -45,10 +45,10 @@ const TIDE_AIRFIELD=(()=>{
       root.visible=false;return;
     }
     root.visible=true;
-    const on=DAY3.view.lamps,pilot=TIDE_RUNAWAY.state();
+    const on=DAY3.view.street,pilot=TIDE_RUNAWAY.state();
     site.draw(eye,elapsed,step,on);
     airTraffic.length=0;
-    for(const j of jets)j.run(elapsed,step,eye,on,pilot);
+    for(const j of jets)j.run(elapsed,step,eye,DAY3.view.headlights,pilot);
     site.ops.update(elapsed,eye,indoor,airTraffic,flights,site.tow);
   }
   function reset(){

@@ -36,7 +36,10 @@ function cornerBays(bounds,linked){
 }
 function buildingFrame(b){
   if(b.legacy)return oldTownFrame(b);
+  if(b.musicHall)return musicHallStructure(b);
+  if(b.stadium)return jinghuStructure(b);
   if(b.newBay)return newBayStructure(b);
+  if(b.wanxinli)return wanxinliStructure(b);
   if(b.marina)return marinaStructure(b);
   if(b.airport)return terminalStructure(b);
   const floors=b.floors.map((_,i)=>floorLayout(FloorPlans.generate(b,i)));

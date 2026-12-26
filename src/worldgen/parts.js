@@ -70,7 +70,7 @@ const PartIndex = (() => {
     return o;
   }
   function add(o){
-    const b=o.box;
+    const b=o.indexBounds||o.box;
     if(!b || o.indexed || o.noIndex || !Number.isFinite(b.x0+b.y0+b.z0+b.x1+b.y1+b.z1))return;
     if(b.y1-b.y0<.09 && b.y1<.18)return; // 地面拼缝和贴花
     o.indexed=true;
@@ -88,11 +88,19 @@ const PartIndex = (() => {
   function attach(o,body){
     o.solidShape=body;
     o.box={x0:body.x0,x1:body.x1,z0:body.z0,z1:body.z1,y0:body.low,y1:body.high};
+    // 圆柱接触半径可能超出模型一侧。索引覆盖所有子件，伤害距离仍按原实体测量。
+    if(o.pieces){
+      const b=o.indexBounds={...o.box};
+      for(const p of o.contacts){
+        b.x0=Math.min(b.x0,p.x0);b.x1=Math.max(b.x1,p.x1);
+        b.z0=Math.min(b.z0,p.z0);b.z1=Math.max(b.z1,p.z1);
+      }
+    }
     add(o);
   }
   function unindex(o){
     if(!o || !o.indexed || !o.box)return;
-    const b=o.box;
+    const b=o.indexBounds||o.box;
     for(let j=Math.floor(b.z0/6);j<=Math.floor(b.z1/6);j++)
       for(let i=Math.floor(b.x0/6);i<=Math.floor(b.x1/6);i++){
         const k=cell(i,j),bag=bins.get(k);
@@ -110,24 +118,29 @@ const PartIndex = (() => {
     for(const o of pending)add(o);
     pending.clear();
   }
-  function query(x,y,z,r,up,scope='street'){
-    const result=[],s=++serial;
-    for(let j=Math.floor((z-r)/6);j<=Math.floor((z+r)/6);j++)
-      for(let i=Math.floor((x-r)/6);i<=Math.floor((x+r)/6);i++){
+  function collect(x0,z0,x1,z1,scope,include,result){
+    const s=++serial;
+    for(let j=Math.floor(z0/6);j<=Math.floor(z1/6);j++)
+      for(let i=Math.floor(x0/6);i<=Math.floor(x1/6);i++){
         const bag=bins.get(cell(i,j));
         if(!bag)continue;
         for(const o of bag){
           if(o.checked===s || o.broken || o._hidden || (o.scope||'street')!==scope)continue;
           o.checked=s;
-          const b=o.box;
-          if(y>b.y1+.05 || y+up<b.y0)continue;
-          const dx=Math.max(0,x-b.x1,b.x0-x),dz=Math.max(0,z-b.z1,b.z0-z);
-          const distance=o.solidShape?ContactMath.distanceSq(o.solidShape,x,z):dx*dx+dz*dz;
-          if(distance<=r*r)result.push(o);
+          if(include(o))result.push(o);
         }
       }
     return result;
   }
+  function query(x,y,z,r,up,scope='street'){
+    return collect(x-r,z-r,x+r,z+r,scope,o=>{
+      const b=o.box;
+      if(y>b.y1+.05 || y+up<b.y0)return false;
+      const dx=Math.max(0,x-b.x1,b.x0-x),dz=Math.max(0,z-b.z1,b.z0-z);
+      const distance=o.solidShape?ContactMath.distanceSq(o.solidShape,x,z):dx*dx+dz*dz;
+      return distance<=r*r;
+    },[]);
+  }
 
-  return {asset, recordPanel, frame, group, wrap, searchable, bounds, mark, bind, commit, query, attach, unindex, current:()=>current, counts:()=>Object.fromEntries(catalog)};
+  return {asset, recordPanel, frame, group, wrap, searchable, bounds, mark, bind, commit, query, collect, attach, unindex, current:()=>current, counts:()=>Object.fromEntries(catalog)};
 })();

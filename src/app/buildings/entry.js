@@ -6,23 +6,30 @@ function cityEntrance(space,lobby){
 
   function placeDoor(b){
     const opening=BuildingDoors.threshold(b);
-    const {x,z,cx,cz,nx,nz}=opening;
-    const inset=(b.thin||b.infill||b.fringe||b.complex) ? .045 : .157;
-    const px=cx+nx*inset,pz=cz+nz*inset;
+    const {x,z}=opening;
+    const {px,pz,nx,nz}=BuildingDoors.mounting(b);
     space.view.doorRig.place(b,px,pz,nx,nz);
     const wreckKey='door:'+b.id;
     const broken=CITYDAMAGE.destroyed(wreckKey);
-    space.view.doorRig.leafOwner={x:px,z:pz,family:'entry',type:'glassDoor',wreckKey,broken};
+    const {style,leaf}=BuildingDoors.doorSpec(b);
+    const skin=style==='shutter_roll'?'doorRoll':
+      style==='apt_security'||style==='industrial_steel'?'doorSteel':
+      style==='glass_auto'||style==='hotel_brass'?null:'doorWood';
+    // 沿用触发器的耐久、报价和接触范围。碎片单独读取门扇漆色。
+    const doorSkin=skin&&{entry:skin,paint:'#'+leaf.toString(16).padStart(6,'0'),finish:skin==='doorWood'?'wood':'metal'};
+    space.view.doorRig.leafOwner={x:px,z:pz,family:'entry',type:'glassDoor',wreckKey,broken,doorSkin,
+      impact:space.view.doorRig.impact};
     const target=opened.has(b.id)||broken?1:0;
     Object.assign(doorState,{building:b,insideX:x,insideY:z,target,k:target,opening,breaches:[]});
   }
   function poseDoor(){
-    space.view.doorRig.pose(doorState.k);
+    space.view.doorRig.pose(doorState.k,!!(space.preview||space.current));
     CONTACT3.door(space.view.doorRig);
     updateApertures();
   }
   function shatterDoor(o){
     if(o!==space.view.doorRig.leafOwner || !doorState.building)return;
+    Openings.shatterEntry(doorState.building);
     opened.add(doorState.building.id);
     doorState.k=doorState.target=1;
     showLobby(doorState.building);
@@ -135,7 +142,10 @@ function cityEntrance(space,lobby){
     else if(space.preview)releasePreview(d.k===0 && dist<=5.25);
     else if(dist<(b.complex?16:13) && gap>-.6)prepareLobby(b,false);
     else if(space.staged && dist>17.5)discardLobby();
-    if(space.preview)space.preview.built.update(dt);
+    if(space.preview){
+      space.preview.built.streetView(Tide.inspectionCamera?.position||R3.camera.position);
+      space.preview.built.update(dt);
+    }
     space.view.doorRig.group.visible=dist<7.9 || !!G.inBuilding || space.preview?.building===b;
     poseDoor();
   }

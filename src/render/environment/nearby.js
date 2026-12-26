@@ -25,42 +25,42 @@ const NEAR3=(()=>{
     const v=(x,y,z)=>new THREE.Vector3(x,y,z);
     for(let i=0;i<6;i++)P(a,low,i%2?'#a95726':'#ebbc6e',Math.sin(3*i)*.069,.009,Math.cos(2*i)*.046,
       1,i,.4,.007+.003*i,.007+.0009*i,.009);
-    pool('crumb',a);a=[];
+    pool('crumb',a,140);a=[];
     P(a,cylG(.031,.031,.004,16),'#ac7d3e',0,.003,0);
     P(a,torusG(.027,.002,4,16),'#efbc67',0,.006,0,PI/2);
     P(a,boxG(.005,.001,.026),'#ffcb77',0,.006,0);
-    pool('coin',a,24,RIG.matMetal());a=[];
+    pool('coin',a,48,RIG.matMetal());a=[];
     for(let i=0;i<5;i++){
       const y=.034+.01*i;
       line(a,v(i*.012-.025,0,0),v(.052*Math.sin(i*4),y,.04*Math.cos(i)),.008,.0004,
         ['#6e802c','#5e923d','#8ca754'][i%3],4);
     }
-    pool('grass',a,140,leaf);a=[];
+    pool('grass',a,384,leaf);a=[];
     P(a,low,'#b07c35',0,.007,0,.04,0,.11,.035,.008,.078);
     line(a,v(0,.01,-.088),v(0,.014,.048),.0024,.001,'#74502e',4);
-    pool('leaf',a,96,leaf);a=[];
+    pool('leaf',a,160,leaf);a=[];
     P(a,cylG(.022,.025,.012,14),'#ad3a21',0,.008,0);
     P(a,torusG(.017,.003,4,14),'#e57b4a',0,.014,0,PI/2);
-    pool('cap',a,32,RIG.matMetal());a=[];
+    pool('cap',a,64,RIG.matMetal());a=[];
     P(a,cylG(.039,.037,.141,12),'#2c8278',0,.038,0,0,0,PI/2);
     for(const side of [-1,1]){
       P(a,cylG(.034,.032,.006,12),'#a3b5bc',side*.071,.038,0,0,0,PI/2);
       P(a,cylG(.039,.039,.013,12),'#fbe7ad',side*.048,.038,0,0,0,PI/2);
     }
-    pool('can',a,22,RIG.matGloss());a=[];
+    pool('can',a,48,RIG.matGloss());a=[];
     P(a,boxG(.094,.002,.073),'#e5c89d',0,.006,0,.1,0,0);
     P(a,boxG(.035,.002,.073),'#e9d5b3',.063,.013,0,.09,0,.42);
     for(let j=0;j<3;j++)P(a,boxG(.046-j*.009,.001,.004),'#825448',0,.009-j*.001,-.02+j*.012,.10);
-    pool('paper',a,36,RIG.matCloth());a=[];
+    pool('paper',a,72,RIG.matCloth());a=[];
     P(a,cylG(.007,.007,.046,8),'#d6b58a',0,.007,0,0,0,PI/2);
     P(a,cylG(.007,.007,.022,8),'#a66a30',-.012,.007,0,0,0,PI/2);
     P(a,low,'#444044',.024,.007,0,.3,.05,0,.008,.006,.007);
-    pool('butt',a,42);a=[];
+    pool('butt',a,80);a=[];
     for(let i=-1;i<=1;i++){
       P(a,sphG(1,6,4),'#322122',0,.008,i*.013,0,0,0,.008,.007,.009);
       for(const s of [-1,1])line(a,v(0,.008,i*.009),v(s*.014,.001,i*.016),.0014,.0006,'#39221a',3);
     }
-    pool('ant',a,42);a=[];
+    pool('ant',a,144);a=[];
     P(a,boxG(.184,.137,.015),'#e6ded2',0,.238,0);
     for(const i of [-1,1]){
       for(const s of [-1,1])P(a,boxG(.008,.026,.003),'#25262c',i*.04+s*.017,.229,.008,0,0,-s*.37);
@@ -70,19 +70,24 @@ const NEAR3=(()=>{
       const cable=k=>v(.04+.026*k,.23-.225*Math.sin(k*PI/12),.117*Math.sin(k*.39)+.016);
       line(a,cable(j),cable(j+1),.005,.005,'#46382f',5);
     }
-    pool('plug',a,20,RIG.matGloss());a=[];
+    pool('plug',a,40,RIG.matGloss());a=[];
     // 贴墙蛛丝，两侧根部固定在踢脚线的接缝。
     const web=(j,k)=>v(Math.cos(j*.26)*.21*k,Math.sin(j*.26)*.19*k,.002);
     for(let j=0;j<=6;j++){
       line(a,web(j,0),web(j,1),.0008,.00046,'#b8b6ac',3);
       if(j)for(let k=1;k<=4;k++)line(a,web(j-1,k*.24),web(j,k*.24),.00044,.00044,'#bab8b0',3);
     }
-    pool('web',a,12);a=[];
+    pool('web',a,28);a=[];
     // 旧街嵌入式雨水格栅，顶面不超过 3 mm。新街已按道路切线生成。
     P(a,boxG(.39,.0015,.24),'#211f20',0,.00075,0);
-    for(let i=-5;i<=5;i++)P(a,boxG(.015,.003,.244),'#625e56',i*.034,.0015,0);
+    for(let i=-5;i<=5;i++){
+      P(a,boxG(.015,.003,.221),i%3?'#635e56':'#795640',i*.034,.0015,0);
+      P(a,boxG(.003,.0005,.21),'#b69c7f',i*.034-.005,.00275,0);
+    }
+    for(const s of [-1,1])for(const z of [-.086,.086])
+      P(a,cylG(.007,.007,.002,6),'#b1936d',s*.172,.002,z);
     for(const s of [-1,1])P(a,boxG(.39,.003,.013),'#736f66',0,.0015,s*.116);
-    pool('drain',a,18,RIG.matMetal());a=[];
+    pool('drain',a,36,RIG.matMetal());a=[];
     P(a,low,'#c4dfea',0,0,0);
     pool('spray',a,136,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.63,depthWrite:false}));
     a=[];
@@ -125,10 +130,15 @@ const NEAR3=(()=>{
       const h=(a)=>hash(i*19+seed+a,j*47+a*31);
       const x=i+.16+.68*h(7),z=j+.16+.68*h(9);
       if(slab?.gap(x,z))continue;
-      const y=(indoor?base:world.height(x,z))+.005;
       const walls=[grid[j-1]?.[i],grid[j]?.[i+1],grid[j+1]?.[i],grid[j]?.[i-1]];
       const edge=walls.indexOf('#');
       const outer=edge>=0;
+      const scatter=h(11)<=(indoor?.105:.175)*density*(outer?2.35:1);
+      const grass=!indoor&&(tile==='z'||tile==='o'||outer)&&h(47)<.51*density&&world.pavingYAt(x,z)==null;
+      const drain=!indoor&&i>=0&&i<99&&j>=0&&j<94&&tile==='='&&walls.includes('y')&&h(44)<.21;
+      // 空格不查地形。墙根的雨滴、草丛、排水口和散物仍按原顺序摆放。
+      if(!outer&&!grass&&!drain&&!scatter)continue;
+      const y=(indoor?base:world.height(x,z))+.005;
       if(outer){
         const a=-edge*PI/2,dx=-Math.round(Math.sin(a)),dz=-Math.round(Math.cos(a));
         const wx=i+.5-.477*Math.sin(a),wz=j+.5-.477*Math.cos(a);
@@ -138,16 +148,15 @@ const NEAR3=(()=>{
           if(face)bits.push({name:h(8)<.65?'plug':'web',x:face.x,y,z:face.z,a,s:1});
         }
       }
-      const grass=tile==='z'||tile==='o';
-      if(!indoor && (grass||outer) && h(47)<.51*density && world.pavingYAt(x,z)==null){
+      if(grass){
         bits.push({name:'grass',x,y,z,a:h(17)*6,s:.76+.83*h(20)});
       }
-      if(!indoor && i>=0 && i<99 && j>=0 && j<94 && tile==='=' && walls.includes('y') && h(44)<.21){
+      if(drain){
         const dir=walls.indexOf('y')*PI/2;
         const gx=i+.5+.32*Math.sin(dir),gz=j+.5-.32*Math.cos(dir);
         bits.push({name:'drain',x:gx,z:gz,y:world.height(gx,gz),a:-dir,s:1});
       }
-      if(h(11)>(indoor?.105:.175)*density*(outer?2.35:1))continue;
+      if(!scatter)continue;
       const options=indoor?home:street;
       const name=options[Math.min(options.length-1,Math.floor(h(12)*options.length))];
       bits.push({name,x,y,z,a:h(13)*6.28,s:.72+h(14)*.61,wind:!indoor&&(name==='leaf'||name==='paper')});
@@ -228,7 +237,8 @@ const NEAR3=(()=>{
     for(const b of bits){
       if(!kinds.get(b.name)._dirtyNow)continue;
       const d=Math.hypot(p.x-b.x,p.z-b.z);
-      const fade=Math.min(1,Math.max(0,[3.7,5.6,7.6,9.6][Graphics.level]-d));
+      const R=[3.8,5.7,7.7,9.7][Graphics.level];
+      const fade=CityMath.smooth01((R-d)/1.4);
       if(fade<=0)continue;
       const s=b.s*fade;
       if(b.name==='ant'){

@@ -15,11 +15,11 @@ const BAYTRACK=(function(){
   const running=id=>!hold(CITY3D.stationIndex.lines.get(id));
   const directions=railDirections(CITY3D.stationIndex,running);
   const key=(l,side)=>l.id+':'+side;
-  const display=trackDisplay(restores);
-  const {hideItem}=display;
   const contacts=trainContacts();
   const {trainAt}=contacts;
   const {position,stair,gapAt,walk,location,lane,sharedEnd,line}=railRightOfWay(CITY3D.stationIndex,viaductGaps,()=>data.clock);
+  const display=trackDisplay(restores,gapAt);
+  const {hideItem}=display;
   const {limit,chance,pileCount,drop,slideTrains}=railSkids({
     ...data,clock:()=>data.clock,hold,lane,location,causeOf:poo=>Evidence.of(poo),onSlip,onRecover,
     onDerail:a=>Evidence.within(a.cause,derail,a)
@@ -83,22 +83,27 @@ const BAYTRACK=(function(){
       TrainModels.doors(car);
     }
   }
-  function suspend(route){
-    if(!service.suspend(route,data.clock))return false;
+  function suspend(route,temporary=false){
+    if(!service.suspend(route,data.clock,temporary))return false;
     for(const t of liveTrains)if(t.line===route&&!t.disabled)closeDoors(t);
     return true;
   }
-  // 设备逐件撤销，只移除自己的故障来源。重开由 BAYRAIL.reset(true) 统一处理。
+  // 沿用设备自身的修复回调。最后一台控制柜恢复后，列车从制动时刻的运行图继续。
   function stationFault(route,st){
     const f={line:route,station:st.id,d:st.s,at:data.clock};
     faults.push(f);
-    if(suspend(route)){
-      CITY_NEWS.breaking(st.name+'站台设备受损，'+route.name+'本局停运',
-        '请乘客改乘其他线路或从地面前往目的地',{topic:'rail',where:st.name});
+    if(suspend(route,true)){
+      CITY_NEWS.breaking(st.name+'站台设备受损，'+route.name+'暂停运营',
+        '维修人员正在抢修，乘客可改乘其他线路',{topic:'rail',where:st.name});
     }
     return ()=>{
       const i=faults.indexOf(f);
-      if(i>=0)faults.splice(i,1);
+      if(i<0)return;
+      faults.splice(i,1);
+      if(!faults.some(other=>other.line.id===route.id)&&service.resume(route)){
+        CITY_NEWS.breaking(st.name+'设备修复，'+route.name+'恢复运营',
+          '列车已按原班次继续运行，请留意站台到站屏',{topic:'rail',where:st.name,kind:'info'});
+      }
     };
   }
   function breakTrack(f,fromRat){
@@ -230,6 +235,7 @@ const BAYTRACK=(function(){
       structures:[...structures.values()].reduce((n,p)=>n+p.length,0)};
   }
   return {build,record,recordStructure,hideItem,breachEdge,collapseSpan,collapsePier,collapseStationTrack,addStationRuin,blastAt,gapAt,
+    get passageRevision(){return viaductGaps.length+stationRuins.length;},
     get clock(){return data.clock;},position,stair,walk,drop,
-    update,trainAt,hold,fault,running,directions,served:directions.served,stationFault,reset,stats,trackInfo,status};
+    update,trainAt,hold,fault,running,directions,served:directions.served,stationFault,suspend,reset,stats,trackInfo,status};
 })();

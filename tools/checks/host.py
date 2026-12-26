@@ -35,13 +35,18 @@ def check_project():
             subprocess.run(base + ["--headless", "--import"], env=env, check=True, timeout=160)
         shutil.copy2(CHECKS / "gameplay_checks.gd", dest)
 
-        def run(script, flags, *, capture, frames, size, timeout, markers):
-            cmd = base + ["--fixed-fps", "60", "--quit-after", str(frames), "--resolution", size,
-                          "--script", "res://" + script]
+        def run(script, flags, *, capture, frames, size, timeout, markers, realtime=False):
+            # Audio checks follow the device clock. Bound those by the
+            # subprocess timeout, independent of headless render speed.
+            timing = [] if realtime else ["--fixed-fps", "60", "--quit-after", str(frames)]
+            cmd = base + timing + ["--resolution", size]
+            if script:
+                cmd += ["--script", "res://" + script]
             if capture:
                 capture.mkdir(exist_ok=True, parents=True)
                 cmd += ["--windowed", "--position", "4200,120", "--disable-vsync"]
-                flags = [str(capture.resolve()), *flags]
+                if script:
+                    flags = [str(capture.resolve()), *flags]
             else:
                 cmd.append("--headless")
             if flags:

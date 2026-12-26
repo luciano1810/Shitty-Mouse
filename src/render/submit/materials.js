@@ -5,10 +5,9 @@ function surfaceUpload(gpu,world){
   const knobs=new Float32Array(40);
   function texture(t){
     if(!t?.image || !t.image.width || !t.image.height)return 0;
-    if(!t._nativeTex)t._nativeTex={id:++textureSerial,version:-1,last:-999};
+    if(!t._nativeTex)t._nativeTex=gpu.track(3,{id:++textureSerial,version:-1});
     const a=t._nativeTex,img=t.image;
-    if(t._released && a.version===t.version){a.last=gpu.frame;return a.id;}
-    if(a.version!==t.version||a.last<gpu.frame-gpu.clean){
+    if(a.version!==t.version){
       const t0=gpu.nowCamera?performance.now():0;
       const canvas=portableInk && img.getContext;
       const data=canvas?img.getContext('2d').getImageData(0,0,img.width,img.height).data:img.png||img.data||img.ink;
@@ -16,10 +15,10 @@ function surfaceUpload(gpu,world){
       const mip=canvas||(img.png||t.isDataTexture||t.isCanvasTexture)&&t.generateMipmaps;
       __bridge(3,a.id,img.width,img.height,data,+t.flipY,+!!img.png,+!!mip);
       a.version=t.version;
-      if(t._releaseCanvas&&releaseInk(img))t._released=true;
+      if(t._releaseCanvas)releaseInk(img);
       if(t0)gpu.coldUploadMs+=performance.now()-t0;
     }
-    a.last=gpu.frame;return a.id;
+    return a.id;
   }
   function material(m,vertex,order,extra,feather,road){
     const key=order*16+(road?8:0)+(vertex?1:0)+(extra?2:0)+(feather?4:0);
@@ -28,14 +27,16 @@ function surfaceUpload(gpu,world){
     if(!entry){
       const variants=m._tideMats??=new Map();
       entry=variants.get(key);
-      if(!entry){entry={id:++materialSerial,last:-999,prev:new Float32Array(40)};variants.set(key,entry);}
+      if(!entry){entry=gpu.track(2,{id:++materialSerial,prev:new Float32Array(40)});variants.set(key,entry);}
       if(key===0)m._tideM0=entry;else if(key===1)m._tideM1=entry;
     }
-    else if(entry.fast&&entry.last>=gpu.frame-gpu.clean){
+    else if(entry.fast){
       const c=m.color||white,glow=m.emissive||black,op=m.opacity??1,ei=m.emissiveIntensity??1,rg=m.roughness??.81;
       const mv=m.version||0,tv=m.map?m.map.version:-1,ev=m.emissiveMap?m.emissiveMap.version:-1;
-      const rdc=road?world.roads.count:0;
-      if(entry.mv===mv&&entry.tv===tv&&entry.ev===ev&&entry.rdc===rdc&&
+      const roadCuts=road&&world.roads.count?world.roads.holes:null;
+      if(entry.mv===mv&&entry.tv===tv&&entry.ev===ev&&entry.holes===roadCuts&&
+         entry.tex===m.map&&entry.emap===m.emissiveMap&&entry.metal===m.metalness&&
+         entry.surface===m.tideSurface&&entry.kind===m.tideSurface?.kind&&
          entry.cr===c.r&&entry.cg===c.g&&entry.cb===c.b&&entry.op===op&&
          entry.er===glow.r&&entry.eg===glow.g&&entry.eb===glow.b&&entry.ei===ei&&entry.rg===rg){
         entry.last=gpu.frame;
@@ -55,7 +56,8 @@ function surfaceUpload(gpu,world){
     if(un.gain||un.uColor&&!un.uMap)type=17;
     // Use the spare emission slot for the shared four-channel detail atlas.
     // Atlas and emission are mutually exclusive, floor codes stay unfiltered.
-    const detail=((type>0&&type<=13)||type===24||type===23||type===21)&&!m.emissiveMap;
+    const detail=((type>0&&type<=13)||type===24||type===23||type===21||type===20||
+      type===26||type===27)&&!m.emissiveMap&&!core?.packed;
     const map=m.map||un.uMap?.value,tex=texture(map),floor=texture(core?.plan?.tex);
     const emit=texture(type===19?m.normalMap:detail?SURFACE3.detail():core?.packed||m.emissiveMap);
     const c=m.color||un.uColor?.value||white,glow=m.emissive||black;
@@ -95,7 +97,11 @@ function surfaceUpload(gpu,world){
       u[22]=m.drift||0;
       u[24]=m.flow||0;
     }
-    if(m.farFacade)u[22]=1;
+    if(m.farFacade){u[22]=m.farFacade.pitch;u[23]=m.farFacade.strip;}
+    if(core?.gutter)u[23]=1;
+    if(core?.puddle)u[23]=2;
+    if(core?.wear&&!map)u[23]=5;
+    if(map?.roomAtlas)u[23]=m.userData.roomPanels?4:3;
     const maskData=mask?BuildingCuts.data(mask):null;
     const maskN=maskData?maskData.length/4:0;
     const maskActive=maskN>0;
@@ -108,29 +114,24 @@ function surfaceUpload(gpu,world){
     const flags=(m.transparent||u[3]<.999||m.blending===THREE.AdditiveBlending?1:0)|
       (m.blending===THREE.AdditiveBlending?2:0)|(m.side!==THREE.FrontSide?4:0)|(m.depthTest===false?8:0)|
       (maskActive||cut?16:0);
-    let send=entry.last<gpu.frame-gpu.clean||entry.flags!==flags;
+    let send=entry.flags!==flags;
     for(let i=0;i<u.length&&!send;i++){
       if(entry.prev[i]===u[i])continue;
       if(i===3 && type!==15 && u[3]>.005 && u[3]<.995 && Math.abs(entry.prev[3]-u[3])<.0025)continue;
       send=true;
     }
-    let holes=null;
-    if(cut){
-      holes=world.roads.holes;
-      if(!send)for(let i=0;i<u[35]*4;i++)if(entry.holes?.[i]!==holes[i]){send=true;break;}
-    }else if(maskActive){
-      holes=maskData;
-      if(entry.holes!==holes)send=true;
-    }
+    const holes=cut?world.roads.holes:maskData;
+    if(entry.holes!==holes)send=true;
     if(send){
       __bridge(2,entry.id,flags,u,holes);
-      entry.flags=flags;entry.prev.set(u);entry.holes=cut?holes.slice():holes;
+      entry.flags=flags;entry.prev.set(u);entry.holes=holes;
     }
     if(Tide.frameFinishes)Tide.frameFinishes[type]=(Tide.frameFinishes[type]||0)+1;
     if(!Tide.frameFinishes&&!m.uniforms&&!mask&&type!==19&&m.sewerSurface!=='water'&&!core?.plan&&!core?.packed){
       entry.fast=true;
       entry.mv=m.version||0;entry.tv=m.map?m.map.version:-1;entry.ev=m.emissiveMap?m.emissiveMap.version:-1;
-      entry.rdc=road?world.roads.count:0;
+      entry.tex=m.map;entry.emap=m.emissiveMap;entry.metal=m.metalness;
+      entry.surface=core;entry.kind=core?.kind;
       entry.cr=c.r;entry.cg=c.g;entry.cb=c.b;entry.op=m.opacity??1;
       entry.er=glow.r;entry.eg=glow.g;entry.eb=glow.b;entry.ei=m.emissiveIntensity??1;entry.rg=m.roughness??.81;
     }else entry.fast=false;

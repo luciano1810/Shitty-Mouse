@@ -62,6 +62,8 @@ function marinaInterior({contacts,destroyed,ferry,garden,market}){
       if(!o.fixture||!o.marinaService||o.broken)continue;
       const x=o.x-p.x0+o.w/2,z=o.y-p.y0+o.h/2;
       const part=(c,u,y,v,w,h,d,mat,rx)=>box(c,x+u,p.surfaceY+y,z+v,w,h,d,mat,0,rx);
+      const trim=(c,u,y,v,w,h,d,mat,rx=0)=>batch.add(FORM3.bevel(w,h,d,.007),c,mat,
+        p.x0+x+u,p.surfaceY+y,p.y0+z+v,rx,0,0,1,1,1,true);
       o.fragments=[];
       batch.collider=o;
       contacts.resetParts(o);
@@ -75,8 +77,20 @@ function marinaInterior({contacts,destroyed,ferry,garden,market}){
           }
           for(let i=0;i<o.seats;i++){
             const u=(i-2)*.756,c=i===2?0x96683a:i%2?navy:teal;
-            part(c,u,.419,-.038,.697,.123,.522,'fabric');
-            part(c,u,.683,.239,.697,.518,.119,'fabric',.164);
+            part(c,u,.419,-.038,.697,.123,.522,'cloth');
+            part(c,u,.683,.239,.697,.518,.119,'cloth',.164);
+            const piping=i===2?0xffcc85:0x82b4a9;
+            trim(piping,u,.424,-.297,.579,.012,.014,'cloth');
+            trim(c,u,.219,.051,.097,.193,.082,'metal');
+            for(const s of [-1,1]){
+              trim(piping,u+s*.24,.694,.181,.011,.365,.012,'cloth',.164);
+              trim(metal,u+s*.248,.483,.202,.039,.202,.062,'metal',.164);
+            }
+            if(i===2){
+              trim(shell,u,.767,.188,.165,.15,.022,'plastic',.164);
+              trim(navy,u,.768,.175,.11,.033,.014,'plastic',.164);
+              trim(navy,u,.768,.174,.033,.11,.015,'plastic',.164);
+            }
             part(i===2?brass:0x789594,u,.919,.278,.668,.047,.12,'metal',.164);
           }
           for(const u of [-1.89,-.378,.378,1.89]){
@@ -98,6 +112,9 @@ function marinaInterior({contacts,destroyed,ferry,garden,market}){
           part(0x8ae1af,.225,1.1,.417,.147,.023,.011,'emit');
           part(0x0c242b,-.095,.793,.288,.461,.126,.052,'gloss');
           part(brass,-.095,.724,.342,.48,.033,.145,'metal');
+          trim(shell,-.095,.771,.348,.268,.009,.102,'matte',-.086);
+          for(let i=0;i<5;i++)trim(line,-.19+i*.031,.778,.366,.016,.007,.025,'matte',-.086);
+          for(let i=0;i<3;i++)trim(navy,-.236,1.514-i*.029,.359,.074+i*.059,.011,.012,'plastic');
         }else{
           const tint=o.marinaService==='ticket'?teal:navy;
           part(metal,0,.084,0,2.75,.168,.683,'metal');
@@ -158,12 +175,11 @@ function marinaInterior({contacts,destroyed,ferry,garden,market}){
           box(0x6a6159,u,.078,w,.14,.131,'stone');
         }else{
           const top=material==='shop'?2.23:2.4;
-          if(Tide.prefs.classicModels)box(blue,u,(top+.111)/2,w,top-.111,.048,'glass');
-          else batch.glass(p.x0+(v?axis:u),(top+.111)/2,p.y0+(v?u:axis),w,top-.111,.048,blue,v);
+          batch.glass(p.x0+(v?axis:u),(top+.111)/2,p.y0+(v?u:axis),w,top-.111,.048,blue,v);
           box(metal,u,.065,w,.126,.123,'metal');
           box(p.work?0x4d656e:0x473c35,u,(top+ceiling)/2,w,ceiling-top,.118,'metal');
           if(i%2===0||i===n-1)box(metal,a+.019,top/2,.038,top,.088,'metal');
-          if(p.work||Tide.prefs.classicModels)box(p.work?0xcddeeb:brass,u,1.14,w,.024,.061,p.work?'glass':'metal');
+          if(p.work)box(0xcddeeb,u,1.14,w,.024,.061,'glass');
           else batch.fitting('paneRail',p.x0+(v?axis:u),1.14,p.y0+(v?u:axis),w,v?Math.PI*.5:0);
         }
         market.partition(p,batch,detail,v,axis,u,w,material==='shop');

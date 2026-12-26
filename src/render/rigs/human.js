@@ -2,11 +2,11 @@
 const RIGHUMAN = (function(){
   const {
     rise, fall, bump, ACTIONS, ACT, SEQ_PUBLIC, PET_POSE, SEQ_OWNER,
-    ANIM, IDLE_WALK, IDLE_STAND, gaitPose
+    ANIM, IDLE_WALK, IDLE_STAND, gaitPose, solveLegInPose, mopScrubPose
   }=HumanMotion;
   const {
     V3, Q4, TAU3, clamp, num, boxG, sphG, sphCapG,
-    cylG, coneG, torusG, addPart, addSeg, meshOf, matMetal, matGlow,
+    cylG, coneG, torusG, addPart, meshOf,
     makeModel, shadeHex, damp, rand, blink, lag1, wrapPi
   }=RIG;
 
@@ -66,45 +66,15 @@ const RIGHUMAN = (function(){
       skin, hair, shoe, style, phoneUser, bagCol,
       gait, swingScale, restAngle, prop, umbCol, lseed, loft,
       clothMat, outfit, root, pose, legs, upper, SW, front, cameraPivot,
-      burnGlow, snowGrp, headPivot, EYE_Y, hatK, lidPivot, lidMesh, jawPivot,
-      jawMesh, eyeGlow, arms, handPivot
+      burnGlow, snowGrp, snowHat, headPivot, EYE_Y, hatK, lidPivot, lidMesh, jawPivot,
+      jawMesh, gaze, arms, handPivot
     }=humanBody(look,owner,seed,seedOff);
 
     /* ---- 手里的道具：包 / 公文包 / 购物袋 / 拐杖 / 酒瓶（一块几何 = 1 draw） ---- */
     const handGear = new THREE.Group();
     handGear.position.set(0, -.309, .075);
-    {
-      const g = [];
-      if (prop === 'briefcase'){
-        addPart(g, boxG(0.22, 0.16, 0.075), bagCol, 0, -0.10, 0.02);
-        addPart(g, boxG(0.23, 0.030, 0.080), shadeHex(bagCol, 1.22), 0, -0.010, 0.02);
-        addPart(g, boxG(0.050, 0.045, 0.012), '#c8b070', 0, -0.095, 0.060);
-        addPart(g, boxG(0.016, 0.080, 0.012), '#2a2622', 0, 0.010, 0.02, 0, 0, Math.PI / 2);
-      } else if (prop === 'shopping'){
-        addPart(g, boxG(0.16, 0.20, 0.10), '#d8c8a8', 0, -0.14, 0.02);
-        addPart(g, boxG(0.165, 0.035, 0.105), '#b8a888', 0, -0.030, 0.02);
-        addPart(g, boxG(0.050, 0.060, 0.012), '#4a8a5a', 0, -0.14, 0.075);
-        addPart(g, boxG(0.090, 0.012, 0.010), '#8a7a5a', 0, -0.010, 0.03, 0, 0, 0.10);
-      } else if (prop === 'bottle'){
-        addPart(g, cylG(0.032, 0.036, 0.20, 8), '#4a6a3a', 0, -0.11, 0.03);
-        addPart(g, cylG(0.014, 0.018, 0.06, 7), '#3a5a2a', 0, 0.010, 0.03);
-        addPart(g, cylG(0.018, 0.018, 0.012, 8), '#c8b070', 0, 0.044, 0.03);
-        addPart(g, cylG(0.034, 0.034, 0.055, 8), '#e8e0c8', 0, -0.13, 0.03);
-      } else if (prop === 'cane'){
-        addPart(g, cylG(.012,.014,.795,6), '#6a4c34', 0, -.3975, 0);
-        addPart(g, cylG(.018,.019,.026,8), '#423c33', 0, -.796, 0);
-        addPart(g, boxG(0.080, 0.026, 0.026), '#8a6a48', 0.026, 0.005, 0.02);
-      } else if (prop === 'bag'){
-        addPart(g, boxG(0.11, 0.18, 0.09), bagCol, 0.02, -0.13, 0.02);
-        addPart(g, boxG(0.012, 0.16, 0.012), shadeHex(bagCol, 0.80), -0.03, -0.03, 0.02);
-        addPart(g, boxG(0.11, 0.020, 0.092), shadeHex(bagCol, 1.20), 0.02, -0.04, 0.02);
-      }
-      if (g.length){
-        const gm = meshOf(g, clothMat);
-        gm.castShadow = false;
-        handGear.add(gm);
-      }
-    }
+    const held=HandTools.carry(prop,bagCol);
+    if(held)handGear.add(held);
     const handIndex=look.hand==='left' || look.hasUmb?0:1;
     const gearHand=arms[handIndex].elbow;
     gearHand.add(handGear);
@@ -153,7 +123,7 @@ const RIGHUMAN = (function(){
     const down=new V3(0,-1,0),wrist=new V3(0,-.3,.07).normalize();
     const reach=new V3(),axis=new V3(),pole=new V3(),fore=new V3(),orient=new Q4();
     const armTarget=new THREE.Euler();
-    function gripAt(i,x,y,z,k,inPose){
+    function gripAt(i,x,y,z,k,inPose,flatPole){
       const {pivot,elbow,s}=arms[i];
       reach.set(x,y,z);
       if(inPose)reach.sub(upper.position).applyQuaternion(orient.copy(upper.quaternion).invert());
@@ -161,7 +131,9 @@ const RIGHUMAN = (function(){
       const upperLen=.266,foreLen=.308,d=clamp(reach.length(),.098,upperLen+foreLen-.002);
       axis.copy(reach).normalize();
       const along=(upperLen**2-foreLen**2+d*d)/(2*d);
-      pole.set(s*.55,-1,-.55);
+      if(flatPole==='lap')pole.set(.059*s,-.42,-1);
+      else if (flatPole) pole.set(s*.96,-.28,.02);
+      else pole.set(s*.55,-1,-.55);
       pole.addScaledVector(axis,-axis.dot(pole)).normalize().multiplyScalar(Math.sqrt(Math.max(0,upperLen**2-along**2)));
       pole.addScaledVector(axis,along);
       fore.copy(axis).multiplyScalar(d).sub(pole).normalize();
@@ -169,6 +141,65 @@ const RIGHUMAN = (function(){
       pivot.quaternion.slerp(orient,k);
       fore.applyQuaternion(orient.copy(pivot.quaternion).invert());
       elbow.quaternion.slerp(orient.setFromUnitVectors(wrist,fore),k);
+    }
+    // 根空间（脚底 y=0）接触点 IK：起身撑地、扶膝及仰躺双臂贴地时把目标点换算进 pose 再交给 gripAt。
+    const rootReach=new V3(),rootInv=new Q4();
+    function gripRoot(i,x,y,z,k,flatPole){
+      if(k<=.001)return;
+      rootReach.set(x,y,z).sub(pose.position).applyQuaternion(rootInv.copy(pose.quaternion).invert());
+      gripAt(i,rootReach.x,rootReach.y,rootReach.z,k,true,flatPole);
+    }
+
+    // 捕获演出在场景同步之后取点。按当前手掌解算主角中心，缩放只在根节点做一次。
+    // 同步后的姿态不回写模拟，受击、挣脱或死亡后下一帧自然回到原关节动画。
+    let holding=false,heldFor=0;
+    const palm=new V3(),lookPoint=new V3();
+    function holdPoint(out,id,reach,elapsed=heldFor){
+      if(!holding&&!heldFor&&owner)playOnce('grab',1.2);
+      holding=true;
+      const big=id==='capybara',small=id==='hamster';
+      const start=rise(elapsed,0,.116),lift=rise(elapsed,.112,.345);
+      const squat=start*(1-lift),width=(big?.17:small?.099:.122)/S;
+      const center=(big?.24:small?.094:.125)/S;
+      const position=(reach??(big?.578:small?.348:.468))/S;
+      const height=center+.008+(1.028-center+.015*Math.sin(elapsed*9))*lift;
+
+      // 先屈膝俯身，掌根落在身体两侧之后再抬起。沿用起身动作的足底反解。
+      const hip=.833-.394*squat;
+      pose.position.multiplyScalar(1-start);
+      pose.rotation.set(0,0,0);
+      upper.position.set(0,hip,0);
+      upper.rotation.set(.26*lift+1.096*squat,0,0);
+      out.set(0,0,0);
+      for(let i=0;i<2;i++){
+        const arm=arms[i],leg=legs[i],q=leg.step;
+        solveLegInPose(q,hip,0,(i?-.058:.058)*(.75+.42*squat),.092,0);
+        leg.pivot.position.set(leg.x,hip,0);
+        leg.pivot.rotation.set(q.thigh,0,0);
+        leg.knee.rotation.x=q.knee;leg.ankle.rotation.x=q.ankle;
+        gripRoot(i,arm.s*(width+.068*(1-start)),height,position,start);
+        palm.set(0,-.30,.07);
+        for(let j=arm.elbow;j!==root;j=j.parent)
+          palm.multiply(j.scale).applyQuaternion(j.quaternion).add(j.position);
+        out.addScaledVector(palm,.5);
+      }
+
+      // 手掌中心转入颈部坐标，先低头，再把剩余俯角交给两眼。禁止盯着背后的巡逻点。
+      lookPoint.set(0,height,position).sub(pose.position).sub(upper.position)
+        .applyQuaternion(rootInv.copy(upper.quaternion).invert()).sub(headPivot.position);
+      const pitch=Math.atan2(-lookPoint.y,Math.max(.018,lookPoint.z));
+      headPivot.rotation.x+=(clamp(pitch,-.11,.683)-headPivot.rotation.x)*start;
+      headPivot.rotation.y*=1-start;headPivot.rotation.z*=1-start;
+      lookPoint.applyQuaternion(rootInv.copy(headPivot.quaternion).invert());
+      gaze(Math.atan2(lookPoint.x,Math.max(.11,lookPoint.z)),
+        Math.atan2(lookPoint.y-EYE_Y,Math.max(.11,lookPoint.z-.094)),1,.84,lidNow);
+      handPivot.rotation.x=-.41*start;
+      if(mop)mop.visible=false;
+      if(torch)torch.visible=false;
+      if(umbGrp)umbGrp.visible=false;
+      handGear.visible=phoneMesh.visible=false;
+      out.y-=center;
+      return out;
     }
 
     /* 伞随躯干避风，右手按伞杆位置求解。收拢和撑开只显示其中一个模型（按需惰性构建）。 */
@@ -211,10 +242,7 @@ const RIGHUMAN = (function(){
     }
 
     /* 手机 */
-    const phone = [];
-    addPart(phone, boxG(0.065, 0.115, 0.014), '#1a1a20', 0, 0, 0);
-    addPart(phone, boxG(0.055, 0.09, 0.006), '#9fd8e8', 0, 0.004, 0.009);
-    const phoneMesh = meshOf(phone, matGlow());
+    const phoneMesh=HandTools.phone();
     phoneMesh.name='witness:phone';
     phoneMesh.castShadow = false;
     phoneMesh.position.set(0, -.334, .098);
@@ -226,11 +254,7 @@ const RIGHUMAN = (function(){
     let torch = null, torchGlow = null;
     if (owner){
       torch = new THREE.Group();
-      const parts = [];
-      addPart(parts, cylG(0.030, 0.034, 0.22, 8), '#22242a', 0, 0, 0, Math.PI / 2);
-      addPart(parts, cylG(0.042, 0.036, 0.04, 8), '#3e4048', 0, 0, 0.115, Math.PI / 2);
-      addPart(parts, cylG(0.034, 0.034, 0.010, 8), '#ffe2b0', 0, 0, 0.140, Math.PI / 2);
-      torch.add(meshOf(parts, matMetal()));
+      torch.add(HandTools.torch());
       torchGlow = glowSprite(0xffb066, 0.14, .40);
       torchGlow.position.z = 0.15;
       torch.add(torchGlow);
@@ -239,19 +263,29 @@ const RIGHUMAN = (function(){
       torch.visible = false;
       arms[1].elbow.add(torch);
     }
+    // 手电的亮点和光束共用灯头，跟随本帧的手臂姿势、扫视方向和人物缩放。
+    function torchPose(origin,axis){
+      if(!root.visible || !torch?.visible)return false;
+      torch.updateWorldMatrix(true,false);
+      origin.copy(torchGlow.position).applyMatrix4(torch.matrixWorld);
+      axis.set(0,0,1).transformDirection(torch.matrixWorld);
+      return true;
+    }
 
-    /* ---- 拖把（在拖地状态按需惰性构建） ---- */
-    let mop = null;
-    function ensureMop(){
-      if (mop) return;
+    /* ---- 拖把 / 现场清扫宽帚（挂在 root 根空间，原点在帚头底面 y=0，杆沿 +Y，不随 pose 下蹲穿地） ---- */
+    let mop = null, mopPole = null, mopHead = null, mopCrew = false;
+    const mopUp = new V3(0, 1, 0), mopDir = new V3(), mopH = new V3(), mopG = new V3(), mopGrip = new V3();
+    function ensureMop(isCrew){
+      if (mop && mopCrew === !!isCrew) return;
+      if (mop){ root.remove(mop); disposeObject(mop); }
+      mopCrew = !!isCrew;
       mop = new THREE.Group();
-      const parts = [];
-      addSeg(parts, { x: 0.16, y: 1.02, z: 0.10 }, { x: 0.31, y: 0.05, z: 0.42 }, 0.014, 0.017, '#7a6042', 6);
-      addPart(parts, boxG(0.24, 0.05, 0.14), '#9a8a6e', 0.31, 0.035, 0.45);
-      addPart(parts, boxG(0.26, 0.02, 0.03), '#b8a888', 0.31, 0.012, 0.52);
-      mop.add(meshOf(parts, clothMat));
+      mop.name = isCrew ? 'crew:broom' : 'human:mop';
+      mopPole=HandTools.broom(isCrew,false);
+      mopHead=HandTools.broom(isCrew,true);
+      mop.add(mopPole, mopHead);
       mop.visible = false;
-      pose.add(mop);
+      root.add(mop);
     }
 
     /* ---- 睡觉：被子团 + 枕头 + 后脑勺（按需惰性构建，共享 zZz 贴图） ---- */
@@ -300,33 +334,63 @@ const RIGHUMAN = (function(){
        ========================================================= */
     const P = {
       leg0x: 0, leg0z: 0, leg1x: 0, leg1z: 0,
+      knee0: -1, knee1: -1, ankle0: 0, ankle1: 0,
       arm0x: 0, arm0z: 0, arm0y: 0, arm1x: 0, arm1z: 0, arm1y: 0,
       grip0: 0, grip1: 0, elbow0: 0, elbow1: 0,
       upperX: 0, upperY: 0, upperZ: 0, twist: 0, bob: 0,
       headX: 0, headY: 0, headZ: 0,
       jaw: 0, lid: 0,
-      poseX: 0, poseY: 0, poseZ: 0, roll: 0, lie: 0,
+      poseX: 0, poseY: 0, poseZ: 0, roll: 0, lie: 0, hipShiftX: 0,
+      riseActive: 0, riseTheta: 0, riseHipY: 0.84, riseHipZ: 0,
+      foot0Z: 0, foot0Y: 0.085, foot0Pitch: 0,
+      foot1Z: 0, foot1Y: 0.085, foot1Pitch: 0,
+      hand0X: 0, hand0Y: 0, hand0Z: 0, hand0W: 0,
+      hand1X: 0, hand1Y: 0, hand1Z: 0, hand1W: 0,
       phone: 0, torch: 0, mop: 0,
+      mopMode: 0, mopHx: 0, mopHy: 0, mopHz: 0.6, mopGx: 0.1, mopGy: 1.05, mopGz: 0.3, mopSide: 1,
       /* 灾难 / 天气通道 */
       burn: 0, char: 0, air: 0, airSpin: 0, airZ: 0,
       umb: 0, shiver: 0, cover: 0, squint: 0, wind: 0
     };
     function resetP(p){
       p.leg0x = 0; p.leg0z = 0; p.leg1x = 0; p.leg1z = 0;
+      p.knee0 = -1; p.knee1 = -1; p.ankle0 = 0; p.ankle1 = 0;
       p.arm0x = 0; p.arm0z = 0; p.arm0y = 0;
       p.arm1x = 0; p.arm1z = 0; p.arm1y = 0;
       p.grip0 = 0; p.grip1 = 0; p.elbow0 = 0; p.elbow1 = 0;
       p.upperX = 0; p.upperY = 0; p.upperZ = 0; p.twist = 0; p.bob = 0;
       p.headX = 0; p.headY = 0; p.headZ = 0;
       p.jaw = 0; p.lid = 0;
-      p.poseX = 0; p.poseY = 0; p.poseZ = 0; p.roll = 0; p.lie = 0;
+      p.poseX = 0; p.poseY = 0; p.poseZ = 0; p.roll = 0; p.lie = 0; p.hipShiftX = 0;
+      p.riseActive = 0; p.riseTheta = 0; p.riseHipY = 0.84; p.riseHipZ = 0;
+      p.foot0Z = 0; p.foot0Y = 0.085; p.foot0Pitch = 0;
+      p.foot1Z = 0; p.foot1Y = 0.085; p.foot1Pitch = 0;
+      p.hand0X = 0; p.hand0Y = 0; p.hand0Z = 0; p.hand0W = 0;
+      p.hand1X = 0; p.hand1Y = 0; p.hand1Z = 0; p.hand1W = 0;
       p.phone = 0; p.torch = 0; p.mop = 0;
+      p.mopMode = 0; p.mopHx = 0; p.mopHy = 0; p.mopHz = 0.6;
+      p.mopGx = 0.1; p.mopGy = 1.05; p.mopGz = 0.3; p.mopSide = 1;
       p.burn = 0; p.char = 0; p.air = 0; p.airSpin = 0; p.airZ = 0;
       p.umb = 0; p.shiver = 0; p.cover = 0; p.squint = 0; p.wind = 0;
     }
 
     let t = 0, phase = 0, lie = 0, lidNow = 0;
     let moveBlend=0,hipShift=0,torsoTurn=0,carrySwing=0,carrySpeed=0,wasCarrying=false;
+    let wasLying=false,wasBuriedKneel=false,fallCount=0;
+    let riseAnim=null,preRiseId=null,riseSide=1,gaitBlend=1,hipSmooth=.84;
+    function pickGetUpStyle(a, state, fromKneel){
+      if (fromKneel) return 'getUpKneel';
+      if (a.getUpStyle && ANIM[a.getUpStyle]) return a.getUpStyle;
+      if (state === 'poopFaint' || a.poopFaintT > 0 || gait === 'old' || gait === 'drunk' ||
+          a.kind === 'elder' || (owner && state === 'downed')) return 'getUpSlow';
+      if (state === 'rage' || state === 'chase' || a.role || owner ||
+          a.persona?.chase || a.persona?.key === 'hothead' || gait === 'bouncy') return 'getUpKip';
+      if (state === 'flee' || state === 'panic' || state === 'startle' ||
+          a.fear > 0.85 || a.persona?.key === 'timid'){
+        return ((seed + fallCount) % 4 === 0) ? 'getUp' : 'getUpScramble';
+      }
+      return ((seed + fallCount) % 5 === 0) ? 'getUpSlow' : 'getUp';
+    }
     let dbgAirZ = 0, dbgAirRot = 0, dbgChar = 0, dbgWet = 0, dbgUmb = 0, dbgShiver = 0;
     let curAct = null;          // 当前动作 id（poseId 用）
     let lastState = 'idle';
@@ -529,6 +593,8 @@ const RIGHUMAN = (function(){
     /* ---------- 每帧摆姿态 ---------- */
     function update(a, dt, isOwner){
       dt = Math.min(0.06, num(dt, 0.016));
+      heldFor=holding?heldFor+dt:0;
+      holding=false;
       t += dt;
       a = a || {};
 
@@ -585,6 +651,7 @@ const RIGHUMAN = (function(){
       const moving=walkSpeed>4;
       const seated=lying?0:clamp(num(a.seatMix,0),0,1);
       const saddle=seated&&a.vehicleSeat?.seat?.grip?a.vehicleSeat.seat:null;
+      const theatre=seated&&a.eventNpc?.seatAnchor?.row?.kind==='cinemaBank';
       const narrow=a.railFall?.body;
       const confined=!lying && a.rail && a.aisle;
       const doorway=confined?num(a.doorway,0):0;
@@ -632,7 +699,7 @@ const RIGHUMAN = (function(){
       }
       if (sleepState){
         // 睡姿有独立模型。切回床边站姿时不应继承倒地的旋转。
-        lie = 0;
+        lie = 0; wasLying = false; wasBuriedKneel = false; riseAnim = null; preRiseId = null;
         const br = 1 + Math.sin(t * 1.5) * 0.025;
         if (quiltMesh) quiltMesh.scale.set(1, br, 1);
         blob.scale.set(1.15, 1, 1.5);
@@ -670,23 +737,36 @@ const RIGHUMAN = (function(){
       const armAmp=stepWeight*(.275+effort*.31)*swingScale;
       const armCycle=Math.cos(phase-.06);
 
-      /* 腿 */
+      /* 腿：仰躺时不再硬板后翻——中段先屈膝落臀缓冲，落地后一腿自然屈膝脚掌踩地、一腿外展放松 */
+      const lieSide = (seed & 1) ? 1 : -1;
+      const midFall = (lying && !narrow && !buried && !air) ? Math.sin(lie * Math.PI) : 0;
+      const lieFloor = (lying && !narrow && !buried && !poopStruggle && !highPhone && !holdCup && !air)
+        ? rise(lie, 0.50, 0.94) : 0;
       for (let i = 0; i < 2; i++){
         if (lying){
-          P[LX[i]] = (i ? 0.28 : -0.18) * lie;
-          P[LZ[i]] = (i ? -0.35 : 0.35) * lie;
+          const bent = (i === (lieSide > 0 ? 0 : 1));
+          const lx = bent ? -0.58 : -0.14;
+          const kn = bent ? 1.18 : 0.28;
+          const ak = bent ? 0.90 : 0.22;
+          const lz = (i ? 0.22 : -0.22) * (bent ? 0.82 : 1.12);
+          P[LX[i]] = lx * lie - 0.52 * midFall;
+          P[LZ[i]] = lz * lie;
+          if (i){ P.knee1 = kn * lie + 1.02 * midFall; P.ankle1 = ak * lie - 0.34 * midFall; }
+          else { P.knee0 = kn * lie + 1.02 * midFall; P.ankle0 = ak * lie - 0.34 * midFall; }
           continue;
         }
         P[LX[i]] = Math.sin(phase + legs[i].ph) * swingAmp;
         P[LZ[i]] = 0;
       }
 
-      /* 胳膊 */
+      /* 胳膊：倒地过程先张臂找平衡，着地后平摊贴地（armZ 沿地面展开，armX≈0 不朝天僵举） */
       for (let i = 0; i < 2; i++){
         const s = arms[i].s;
         if (lying){
-          P[AX[i]] = -0.25 * lie;
-          P[AZ[i]] = s * 0.95 * lie;
+          P[AX[i]] = -0.05 * lie - 0.55 * midFall;
+          P[AZ[i]] = s * (1.28 * lie + 0.45 * midFall);
+          if (i) P.elbow1 = 0.14 * lie + 0.45 * midFall;
+          else P.elbow0 = 0.14 * lie + 0.45 * midFall;
           continue;
         }
         const swing=-s*armCycle;
@@ -701,9 +781,9 @@ const RIGHUMAN = (function(){
         } else if (rage){
           ax = -.17+ax*.9;
           az = s * .16;
-        } else if (mopState){
-          ax = -1.15 + Math.sin(t * 5.5) * 0.18;
-          az = s * 0.12;
+        } else if (mopState && !moving){
+          ax = -0.62;
+          az = s * 0.10;
         } else if (watchState){
           ax = ax*.78-.06;
         }
@@ -721,55 +801,80 @@ const RIGHUMAN = (function(){
         P.lid = Math.max(P.lid, 0.30);
       }
 
-      /* ---- 死亡姿态按 deathKind 分：炸飞是摊开、烧死是蜷缩 ---- */
+      /* ---- 死亡 / 倒地姿态：按 deathKind 分，手脚均自然贴地展开，避免朝天僵举或悬空 ---- */
       if (lying && blastDead){
-        P.leg0x = -0.25 * lie; P.leg1x = 0.55 * lie;
-        P.leg0z = 0.30 * lie;  P.leg1z = -0.30 * lie;
-        P.arm0x = -0.70 * lie; P.arm1x = -1.35 * lie;
-        P.arm0z = -1.05 * lie; P.arm1z = 1.10 * lie;
-        P.headX = 0.05; P.headZ = 0.22 * lie;
+        const b0 = lieSide > 0;
+        P.leg0x = (b0 ? -0.52 : -0.10) * lie - 0.48 * midFall;
+        P.leg1x = (b0 ? -0.10 : -0.52) * lie - 0.48 * midFall;
+        P.knee0 = (b0 ? 1.08 : 0.20) * lie + 0.95 * midFall;
+        P.knee1 = (b0 ? 0.20 : 1.08) * lie + 0.95 * midFall;
+        P.ankle0 = (b0 ? 0.86 : 0.24) * lie - 0.30 * midFall;
+        P.ankle1 = (b0 ? 0.24 : 0.86) * lie - 0.30 * midFall;
+        P.leg0z = -0.28 * lie; P.leg1z = 0.34 * lie;
+        P.arm0x = -0.04 * lie - 0.55 * midFall; P.arm1x = -0.04 * lie - 0.55 * midFall;
+        P.arm0z = -(b0 ? 1.48 : 2.08) * lie - 0.40 * midFall;
+        P.arm1z = (b0 ? 2.08 : 1.48) * lie + 0.40 * midFall;
+        P.elbow0 = 0.12 * lie + 0.40 * midFall; P.elbow1 = 0.14 * lie + 0.40 * midFall;
+        if (lieFloor > 0.01){
+          P.hand0X = b0 ? -0.56 : -0.48; P.hand0Y = 0.06; P.hand0Z = b0 ? -1.10 : -1.58; P.hand0W = lieFloor;
+          P.hand1X = b0 ? 0.48 : 0.56;   P.hand1Y = 0.06; P.hand1Z = b0 ? -1.58 : -1.10; P.hand1W = lieFloor;
+        }
+        P.headX = -0.06 * lie; P.headZ = 0.22 * lieSide * lie;
         P.jaw = 0.35 * lie;
         P.lid = 0.55 * lie;
       } else if (lying && fireDead){
-        /* 焦尸：摊在背上、四肢略微张开，轮廓要能看出是个人 */
-        P.leg0x = 0.10 * lie; P.leg1x = -0.16 * lie;
-        P.leg0z = -0.24 * lie; P.leg1z = 0.28 * lie;
-        P.arm0x = -0.10 * lie; P.arm1x = -0.10 * lie;
-        P.arm0z = 0.98 * lie; P.arm1z = -0.98 * lie;
-        P.grip0 = 0.5 * lie; P.grip1 = 0.5 * lie;
-        P.headX = 0.24 * lie; P.headZ = 0.12 * lie;
+        /* 焦尸：平躺微屈贴地，双臂外展（左负右正，不再交叉穿胸） */
+        P.leg0x = -0.44 * lie - 0.42 * midFall; P.leg1x = -0.26 * lie - 0.42 * midFall;
+        P.knee0 = 0.88 * lie + 0.85 * midFall;  P.knee1 = 0.52 * lie + 0.85 * midFall;
+        P.ankle0 = 0.72 * lie - 0.28 * midFall; P.ankle1 = 0.32 * lie - 0.28 * midFall;
+        P.leg0z = -0.20 * lie; P.leg1z = 0.24 * lie;
+        P.arm0x = -0.04 * lie - 0.40 * midFall; P.arm1x = -0.04 * lie - 0.40 * midFall;
+        P.arm0z = -1.15 * lie - 0.30 * midFall; P.arm1z = 1.25 * lie + 0.30 * midFall;
+        P.elbow0 = 0.14 * lie; P.elbow1 = 0.14 * lie;
+        if (lieFloor > 0.01){
+          P.hand0X = -0.44; P.hand0Y = 0.06; P.hand0Z = -1.12; P.hand0W = lieFloor;
+          P.hand1X = 0.46;  P.hand1Y = 0.06; P.hand1Z = -1.28; P.hand1W = lieFloor;
+        }
+        P.grip0 = 0.6 * lie; P.grip1 = 0.6 * lie;
+        P.headX = -0.05 * lie; P.headZ = 0.16 * lieSide * lie;
         P.jaw = 0.22 * lie;
         P.lid = 0.55 * lie;
+      } else if (lieFloor > 0.01 && !poopFaint){
+        /* 常规滑倒 / 倒地：不对称自然平摊贴地 */
+        const b0 = lieSide > 0;
+        P.hand0X = b0 ? -0.52 : -0.46; P.hand0Y = 0.06; P.hand0Z = b0 ? -1.04 : -1.26; P.hand0W = lieFloor;
+        P.hand1X = b0 ? 0.46 : 0.52;   P.hand1Y = 0.06; P.hand1Z = b0 ? -1.26 : -1.04; P.hand1W = lieFloor;
       }
 
-      /* 躯干：走路起伏 + 前倾 + 张望；常驻一点呼吸，站着也活着 */
+      /* 躯干：走路起伏 + 前倾 + 张望；倒地时中段微收腹缓冲，着地后平放不悬空 */
       const bob = Math.sin(phase * 2) * (moving ? 0.012 : 0.003);
       let lean = 0;
       if (rage) lean = 0.22;
       else if (panic) lean = .06+.08*stepWeight;
-      else if (mopState) lean = 0.30;
+      else if (mopState) lean = moving ? 0.08 : 0.28;
       else if (watchState) lean = 0.12;
       else if (moving) lean = 0.05;
 
       const br = Math.sin(t * 1.35 + seedOff * 0.7);
       P.bob = bob * (1 - lie);
-      P.upperY = -lie * 0.06 + 0.006 * br * (1 - lie);
-      P.upperX = lean + Math.sin(t * 1.8) * 0.008 + 0.006 * br * (1 - lie) + lie * 0.12;
+      P.upperY = -lie * 0.02 + 0.006 * br * (1 - lie);
+      P.upperX = lean * (1 - lie) + Math.sin(t * 1.8) * 0.008 + 0.006 * br * (1 - lie) - 0.02 * lie + 0.22 * midFall;
       P.upperZ = (moving && !lying) ? Math.sin(phase) * 0.02 : 0;
+      P.poseY -= 0.075 * midFall;
 
       /* 受击：整只身体沿撞击方向倾，上身再多一点；角度与方向同号 */
       P.poseX = hitPitch * hitE;
-      P.roll = hitRoll * hitE;
+      P.roll = hitRoll * hitE + (lying && !narrow && !buried ? 0.06 * lieSide * lie : 0);
       P.upperX += hitPitch * hitE * 0.55;
 
-      /* 头：东张西望 / 惊 / 怒 */
+      /* 头：东张西望 / 惊 / 怒；仰躺时自然枕地偏转，不再悬空抬头 */
       let hy = Math.sin(t * 0.55+seedOff) * 0.12 + Math.sin(t * 0.23+seedOff) * 0.08;
       if (watchState) hy = Math.sin(t*.9+seedOff)*(state==='watch'?.08:.3);
       if (panic) hy = Math.sin(t*3.6+seedOff)*.15;
-      if (lying) hy = 0.3;
+      if (lying) hy = 0.34 * lieSide;
       P.headY = hy;
-      P.headX = (rage ? -0.1 : (watchState ? 0.12 : 0)) + lie * 0.15;
-      P.headZ = 0;
+      P.headX = (rage ? -0.1 : (watchState ? 0.12 : 0)) * (1 - lie) - 0.06 * lie + 0.18 * midFall;
+      P.headZ = (lying && !narrow && !buried) ? 0.14 * lieSide * lie : 0;
 
       /* ---- 倒地被拉 1~3 坨：挣扎护脸扭动 ---- */
       if (poopStruggle && !buried){
@@ -784,16 +889,22 @@ const RIGHUMAN = (function(){
         P.jaw = Math.max(P.jaw, 0.45);
       }
 
-      /* ---- 头被埋晕 / 彻底熏昏死：全身瘫软、歪头闭眼、偶尔微抽 ---- */
+      /* ---- 头被埋晕 / 彻底熏昏死：全身瘫软贴地、歪头闭眼、偶尔微抽 ---- */
       if (poopFaint){
         const aliveFaint = state === 'poopFaint' && !a.dead;
         const tw = aliveFaint ? Math.pow(Math.max(0, Math.sin(t * 2.8 + seedOff)), 16) : 0;
-        P.leg0x = 0.08; P.leg1x = -0.14 + tw * 0.12;
-        P.leg0z = 0.42; P.leg1z = -0.38;
-        P.arm0x = -0.18 - tw * 0.14; P.arm1x = -0.32;
-        P.arm0z = -1.18; P.arm1z = 1.24;
-        P.elbow0 = 0.35; P.elbow1 = 0.45;
-        P.headZ = 0.44; P.headX = 0.18; P.headY = 0.32;
+        P.leg0x = -0.14; P.leg1x = -0.46 + tw * 0.10;
+        P.knee0 = 0.28;  P.knee1 = 0.94;
+        P.ankle0 = 0.22; P.ankle1 = 0.74;
+        P.leg0z = -0.30; P.leg1z = 0.26;
+        P.arm0x = -0.04 - tw * 0.10; P.arm1x = -0.04;
+        P.arm0z = -1.35; P.arm1z = 1.48;
+        P.elbow0 = 0.14; P.elbow1 = 0.16;
+        if (lieFloor > 0.01){
+          P.hand0X = -0.54; P.hand0Y = 0.06 + tw * 0.04; P.hand0Z = -1.02; P.hand0W = lieFloor;
+          P.hand1X = 0.56;  P.hand1Y = 0.06; P.hand1Z = -1.24; P.hand1W = lieFloor;
+        }
+        P.headZ = 0.38; P.headX = -0.05; P.headY = 0.34;
         P.lid = 1; P.jaw = 0.26;
         P.roll = 0.08;
       }
@@ -807,9 +918,11 @@ const RIGHUMAN = (function(){
           // 即将晕过去：挣扎骤弱、喘气抽搐、歪头闭眼摊倒
           const fade = clamp((buriedT - 1.15) / 0.40, 0, 1);
           const w = 1 - fade * 0.85;
-          P.leg0x = -0.15 + Math.sin(t * 14) * 0.25 * w;
-          P.leg1x = -0.15 - Math.sin(t * 14) * 0.25 * w;
-          P.leg0z = 0.36; P.leg1z = -0.34;
+          P.leg0x = -0.32 + Math.sin(t * 14) * 0.18 * w;
+          P.leg1x = -0.32 - Math.sin(t * 14) * 0.18 * w;
+          P.knee0 = 0.52; P.knee1 = 0.52;
+          P.ankle0 = -0.18; P.ankle1 = -0.18;
+          P.leg0z = -0.28; P.leg1z = 0.28;
           P.arm0x = -1.1 * w - 0.2 * fade; P.arm1x = -1.1 * w - 0.3 * fade;
           P.arm0z = -0.55 - 0.6 * fade; P.arm1z = 0.55 + 0.65 * fade;
           P.elbow0 = 1.1 * w + 0.35 * fade; P.elbow1 = 1.1 * w + 0.45 * fade;
@@ -817,10 +930,14 @@ const RIGHUMAN = (function(){
           P.lid = 1; P.jaw = 0.55 * w + 0.28 * fade;
           P.roll = Math.sin(t * 9) * 0.18 * w + 0.08 * fade;
         } else if (buriedT < 1.4){
-          // 阶段一：仰躺乱蹬腿 + 躯干翻滚 + 狂抹脸 → 0.82s 后猛力向外甩手甩屎
-          P.leg0x = -0.35 + Math.sin(t * 20) * 0.58;
-          P.leg1x = -0.35 - Math.sin(t * 20) * 0.58;
-          P.leg0z = 0.28; P.leg1z = -0.28;
+          // 阶段一：仰躺屈膝乱蹬腿 + 躯干翻滚 + 狂抹脸 → 0.82s 后猛力向外甩手甩屎
+          const kick = Math.sin(t * 20);
+          P.leg0x = -0.62 + kick * 0.36;
+          P.leg1x = -0.62 - kick * 0.36;
+          P.knee0 = 0.95 - kick * 0.42;
+          P.knee1 = 0.95 + kick * 0.42;
+          P.ankle0 = -0.22; P.ankle1 = -0.22;
+          P.leg0z = -0.22; P.leg1z = 0.22;
           P.roll = Math.sin(t * 11) * 0.34;
           P.headY = Math.sin(t * 15) * 0.52;
           P.headZ = Math.cos(t * 13) * 0.25;
@@ -840,9 +957,11 @@ const RIGHUMAN = (function(){
         } else {
           // 阶段二：艰难撑起跪坐 + 抹脸干呕 / 砸地发飙 / 生无可恋望天
           const sitU = clamp((buriedT - 1.4) / 0.55, 0, 1);
-          P.poseY = -0.26 * sitU;
-          P.leg0x = -1.15 * sitU; P.leg1x = -1.05 * sitU;
-          P.leg0z = 0.22; P.leg1z = -0.22;
+          P.poseY = -0.34 * sitU;
+          P.leg0x = -1.25 * sitU; P.leg1x = -1.15 * sitU;
+          P.knee0 = 0.18 + 2.02 * sitU; P.knee1 = 0.18 + 1.92 * sitU;
+          P.ankle0 = -0.82 * sitU; P.ankle1 = -0.78 * sitU;
+          P.leg0z = -0.20; P.leg1z = 0.20;
           if (isHot){
             if (buriedT < 2.1){
               P.arm0x = -1.45 + Math.sin(t * 20) * 0.2; P.arm1x = -1.45 - Math.sin(t * 20) * 0.2;
@@ -895,6 +1014,23 @@ const RIGHUMAN = (function(){
 
       /* 附属物 */
       P.mop = (mopState && !lying) ? 1 : 0;
+      if (mopState && !lying && !forced){
+        const mSide = (seed & 1) ? 1 : -1;
+        if (moving){
+          // 走往污迹途中：斜拎离地行走，不再把拖把按在地面硬拖
+          P.mopMode = 3;
+          P.mopSide = mSide;
+          P.mopHx = 0.27; P.mopHy = 0.22 + 0.02 * Math.sin(phase * 2); P.mopHz = 0.36;
+          P.mopGx = 0.21; P.mopGy = 1.12; P.mopGz = 0.08;
+        } else if (a.serviceCrew){
+          const phSweep = ((t * 0.50) + seedOff * 0.25) % 1;
+          ANIM.sweep(phSweep, P, t, mSide);
+        } else {
+          mopScrubPose(t + seedOff, P, mSide);
+        }
+      } else if (mopState && !lying && forced && forced.id === 'mop'){
+        mopScrubPose(t + seedOff, P, (seed & 1) ? 1 : -1);
+      }
       if (owner) P.torch = (num(a.torch, 0) > 0.08 && !lying) ? 1 : 0;
 
       /* ---- 天气姿态：缩脖搓手 / 捂口鼻 / 撑伞 / 迎风 ----
@@ -930,32 +1066,66 @@ const RIGHUMAN = (function(){
       if (squintK > 0.02) P.lid = Math.max(P.lid, 0.55 * squintK);
 
       /* ---- 动作叠加层 ---- */
-      const allowIdle=!a.post?.office && !a.activity && !lying && !seated && !confined && !a.attention && !a.role &&
+      const simGetUp = lying && !dead && !air && !narrow && !poopStruggle && !highPhone && !holdCup &&
+        !forced && num(a.getUp, 0) > 0.001 ? clamp(num(a.getUp, 0), 0, 1) : 0;
+      if (lying && !simGetUp){
+        riseAnim = null; preRiseId = null;
+      }
+      if (!lying && wasLying && !air && !forced && !once?.explicit && lie > 0.25 && !riseAnim){
+        fallCount++;
+        const id = pickGetUpStyle(a, state, wasBuriedKneel);
+        const dur = (rage || a.role) ? 0.42 : panic ? 0.44 : wasBuriedKneel ? 0.46 : 0.48;
+        riseSide = ((seed + fallCount) & 1) ? 1 : -1;
+        riseAnim = { id, t: 0, dur, side: riseSide };
+      }
+      if (riseAnim){
+        riseAnim.t += dt;
+        if (riseAnim.t >= riseAnim.dur || lying || air || forced) riseAnim = null;
+      }
+      wasLying = lying;
+      wasBuriedKneel = buried && buriedT >= 1.4 && !a.poopWillFaint;
+
+      const risingNow = simGetUp > 0 || !!riseAnim;
+      const allowIdle=!risingNow && !a.post?.office && !a.activity && !lying && !seated && !confined && !a.attention && !a.role &&
         !a.lookBoth && !a.scan && umbK<.1 && coverK<.1 && shiverK<.1 && run<.24 &&
         (state==='walk'||state==='idle'||state==='patrol'||state==='return');
-      let cue=(state==='walk'||state==='routine'||state==='idle' && a.role) && !lying && (!a.seesRat || a.post?.office && a.familiar) && !a.doorway && umbK<.1 &&
+      let cue=!risingNow && (state==='walk'||state==='routine'||state==='idle' && a.role) && !lying && (!a.seesRat || a.post?.office && a.familiar) && !a.doorway && umbK<.1 &&
         coverK<.1 && shiverK<.1 ? a.activity:null;
       // 夜间回家和候车的班表共用哈欠动作，留少数人伸展，晨练仍完整播放。
       if(cue==='yawnStretch' && a.routine?.id!=='stretch' && (moving || seed%5!==0))cue='lookAround';
-      const act=pickAction(state,dt,allowIdle,cue,a.activityPhase,moving);
-      const keyboard=seated && (cue==='typing'||cue==='mouse');
-      const sip=cue==='sip'?rise(a.activityPhase,.08,.34)*fall(a.activityPhase,.52,.76):0;
-      const bite=cue==='meal'?bump(a.activityPhase,.1,.52)+bump(a.activityPhase,.59,.96):0;
+      const act=risingNow ? null : pickAction(state,dt,allowIdle,cue,a.activityPhase,moving);
+      const keyboard=!risingNow && seated && (cue==='typing'||cue==='mouse');
+      const sip=!risingNow && cue==='sip'?rise(a.activityPhase,.08,.34)*fall(a.activityPhase,.52,.76):0;
+      const bite=!risingNow && cue==='meal'?bump(a.activityPhase,.1,.52)+bump(a.activityPhase,.59,.96):0;
       curAct = act ? act.id : keyboard || sip || bite || cue==='doze' ? cue : null;
-      if (act){
+      if (simGetUp > 0){
+        if (!preRiseId){
+          fallCount++;
+          preRiseId = pickGetUpStyle(a, state, buried && buriedT >= 1.4 && !a.poopWillFaint);
+          riseSide = ((seed + fallCount) & 1) ? 1 : -1;
+        }
+        const fn = ANIM[preRiseId];
+        if (fn) fn(simGetUp, P, simGetUp * (ACT[preRiseId]?.dur || 0.9), riseSide);
+        curAct = preRiseId;
+      } else if (riseAnim){
+        const fn = ANIM[riseAnim.id];
+        const ph = clamp(riseAnim.t / riseAnim.dur, 0, 1);
+        if (fn) fn(ph, P, riseAnim.t, riseAnim.side);
+        curAct = riseAnim.id;
+      } else if (act){
         const fn = ANIM[act.id];
         const elapsed=act.id==='panicRun' && !forced ? Math.max(num(a.t,0),act.t) : act.t;
-        if (fn) fn(act.ph, P, elapsed);
+        if (fn) fn(act.ph, P, elapsed, (seed & 1) ? 1 : -1);
         // 游戏中惊醒时人已经站到床边，保留上身弹起的动作。展厅仍可预览完整坐起。
         if(act.id==='wakeJolt' && a.home && !forced){
           P.upperX+=P.lie*.28;
-          P.lie=0;
+          P.lie=0;P.riseActive=0;
         }
       }
       // 围观时按快门倒计时抬手，闪光过后放下。没有设备的人只转头看。
-      const watching=state==='watch' && (!moving||a.backUntil>now) && (phoneUser || cameraPivot || a.cameraman || a.watchSource?.film) &&
+      const watching=!risingNow && state==='watch' && (!moving||a.backUntil>now) && (phoneUser || cameraPivot || a.cameraman || a.watchSource?.film) &&
         !crate && !a.brace && umbK<.1 && coverK<.1 && !(handGear.children.length && handIndex===1);
-      if(!act && !lying && (photo || watching)){
+      if(!act && !lying && !risingNow && (photo || watching)){
         const until=num(a.photoT,1),flash=num(a.flash,0);
         if(a.backUntil>now||photo || flash>0 || (until>0 && until<.56)){
           const ph=(a.backUntil>now||photo)?.5:flash>0?.73+.27*(1-flash):.5*(1-until/.56);
@@ -966,16 +1136,18 @@ const RIGHUMAN = (function(){
       /* 动作层可能改了躺下量：以它为准，下一帧从这儿继续收敛 */
       lie = P.lie;
 
-      /* 手臂滞后：躯干已经动了，手臂还留在上一拍 */
+      /* 手臂滞后：躯干已经动了，手臂还留在上一拍（起身撑地时不叠加滞后） */
       armLag.step(P.upperX + P.poseX, dt, 3.0);
-      const dLag = clamp((P.upperX + P.poseX) - armLag.v, -0.5, 0.5);
-      P[AX[0]] -= dLag * 1.1;
-      P[AX[1]] -= dLag * 1.1;
+      if (!P.riseActive){
+        const dLag = clamp((P.upperX + P.poseX) - armLag.v, -0.5, 0.5);
+        P[AX[0]] -= dLag * 1.1;
+        P[AX[1]] -= dLag * 1.1;
+      }
 
       // 先由模拟层决定看什么，骨架只把视线分给眼前的目标、下一个转角或声源。
       // 玩家藏起来或隔墙后不会有模型绕过感知逻辑继续追着看。
       gazeOn=false;gazeYaw=0;
-      const ordinary=!lying && !air && !burning && !forced && !once?.explicit;
+      const ordinary=!lying && !P.riseActive && !air && !burning && !forced && !once?.explicit;
       if(ordinary){
         const anticipate=clamp(-num(a.turnAhead,0),-.96,.96);
         const glance=num(a.attention,0)>0 && !a.lookBoth;
@@ -1025,6 +1197,9 @@ const RIGHUMAN = (function(){
       }
       if(seated){
         P.poseY+=(Passengers.seatedHip/S-.84-P.poseY)*seated;
+        // 银幕前座垫的前沿比行人根位置前伸 .40 米。小个子向前挪到膝窝越过座沿，
+        // 保持后背、膝踝和双手在同一坐姿空间，离座连续收回，不动剧情里的座位锚点。
+        if(theatre)P.poseZ+=(clamp(.49-.379*S,.035,.205)/S-P.poseZ)*seated;
         P.bob*=1-seated;
         // 双手落在膝边，视线和上身仍能跟随靠近的玩家。
         const flinch=panic?clamp(1-num(a.t,0)/.83,0,1):0;
@@ -1144,24 +1319,35 @@ const RIGHUMAN = (function(){
         for(let i=0;i<2;i++){
           const side=arms[i].s;
           P[LZ[i]]=side*.032;
-          P[LX[i]]=-.15-.09*lie+side*.08*flail;
+          // 过道姿势要同时覆盖髋、膝、踝，避免沿用开阔地单腿深屈的角度。
+          // 小腿反向折回，躺平时脚跟靠向地板，踝关节抵消整条腿的转角。
+          const thigh=-.15-.09*lie+side*.08*flail,shin=-thigh+.18*lie;
+          P[LX[i]]=thigh;
+          if(i){P.knee1=shin-thigh;P.ankle1=-shin;}
+          else {P.knee0=shin-thigh;P.ankle0=-shin;}
           P[AZ[i]]=side*.035;
           P[AX[i]]=-.14-.35*flail;
           P[AY[i]]=.18*flail;
         }
         P.elbow0=P.elbow1=.26+.32*lie;
       }
-      const special=lying || air || lie>.055 || state==='wake' ||
+      const special=lying || air || P.riseActive > 0.5 || lie>.055 || state==='wake' ||
         ['angryStomp','stumble','sitDown','wakeJolt','rageLunge','grab','launched','charred'].includes(curAct);
+      if (special) gaitBlend = 0;
+      else gaitBlend = Math.min(1, gaitBlend + dt * 6.5);
       const dip=ordinary && state==='curious' && !moving && !confined?.095:0;
       const pelvis=gaitPose(legs[0].step,legs[1].step,phase,stride,run,stepWeight,grade,duck+dip);
-      const hip=special?.84:pelvis+duck+(.84-pelvis-duck)*seated;
+      const hipTarget=special?.84:pelvis+duck+(.84-pelvis-duck)*seated;
+      hipSmooth = (special || gaitBlend >= 0.99) ? hipTarget : damp(hipSmooth, hipTarget, 22, dt);
+      const hip = hipSmooth;
       const rocking=.016*Math.sin(t*1.32+seedOff)*(1-stepWeight);
-      hipShift=damp(hipShift,special?0:(1-seated)*(rocking-.024*Math.sin(phase)*stepWeight),18,dt);
+      hipShift=damp(hipShift,P.hipShiftX || (special?0:(1-seated)*(rocking-.024*Math.sin(phase)*stepWeight)),18,dt);
       for (let i = 0; i < 2; i++){
         const leg=legs[i],q=leg.step;
         leg.pivot.position.set(leg.x+hipShift,hip,0);
-        leg.pivot.rotation.z=damp(leg.pivot.rotation.z,special?P[LZ[i]]:-hipShift/.76,R_LIMB,dt);
+        const riseSpread = P.riseActive > 0.5 ? (i ? -0.09 : 0.09) * Math.sin(P.riseTheta) - (P.hipShiftX ? hipShift / .76 : 0) : 0;
+        leg.pivot.rotation.z=damp(leg.pivot.rotation.z,
+          P.riseActive > 0.5 ? riseSpread : (special?P[LZ[i]]:-hipShift/.76),R_LIMB,dt);
         if(saddle){
           q.pitch=0;
           q.y=hip+(saddle.foot.y-saddle.hip)/S+.085;
@@ -1170,19 +1356,42 @@ const RIGHUMAN = (function(){
           leg.pivot.rotation.set(q.thigh,0,0);
           leg.knee.rotation.x=q.knee;
           leg.ankle.rotation.x=q.ankle;
+        }else if(P.riseActive > 0.5){
+          const fPitch = i ? P.foot1Pitch : P.foot0Pitch;
+          const absSinR = Math.abs(Math.sin(P.roll));
+          const rollLift = 0.18 * absSinR + 0.10 * (1 - Math.cos(P.roll));
+          const rollDrop = Math.max(0, -leg.x * Math.sin(P.roll)) + 0.11 * absSinR;
+          const fY = (i ? P.foot1Y : P.foot0Y) + rollDrop;
+          solveLegInPose(q, P.riseHipY + rollLift, P.riseTheta,
+            i ? P.foot1Z : P.foot0Z, fY, fPitch);
+          leg.pivot.rotation.x=damp(leg.pivot.rotation.x,q.thigh,R_LIMB,dt);
+          leg.knee.rotation.x=damp(leg.knee.rotation.x,q.knee,R_LIMB,dt);
+          leg.ankle.rotation.x=damp(leg.ankle.rotation.x,q.ankle,R_LIMB,dt);
         }else if(special){
+          const kTgt = i ? P.knee1 : P.knee0;
+          const aTgt = i ? P.ankle1 : P.ankle0;
           leg.pivot.rotation.x=damp(leg.pivot.rotation.x,P[LX[i]],R_LIMB,dt);
-          leg.knee.rotation.x=damp(leg.knee.rotation.x,.18,R_LIMB,dt);
-          leg.ankle.rotation.x=damp(leg.ankle.rotation.x,0,R_LIMB,dt);
+          leg.knee.rotation.x=damp(leg.knee.rotation.x,kTgt>=0?kTgt:.18,R_LIMB,dt);
+          leg.ankle.rotation.x=damp(leg.ankle.rotation.x,aTgt,R_LIMB,dt);
         }else{
-          leg.pivot.rotation.x=q.thigh+(-1.52-q.thigh)*seated;
-          leg.knee.rotation.x=q.knee+(1.5-q.knee)*seated;
-          leg.ankle.rotation.x=q.ankle*(1-seated);
+          const rest=seated?(leg.rest??=HumanMotion.seatedLeg({},S,i)):q;
+          let tx=q.thigh+(rest.thigh-q.thigh)*seated;
+          let kx=q.knee+(rest.knee-q.knee)*seated;
+          let ax=q.ankle+(rest.ankle-q.ankle)*seated;
           if((a.inquest?.type==='sample'||petting)&&ordinary){
             const h=clamp(-P.poseY/.43,0,1);
-            leg.pivot.rotation.x=-1.13*h;leg.knee.rotation.x=2.26*h;leg.ankle.rotation.x=-1.13*h;
+            tx=-1.13*h;kx=2.26*h;ax=-1.13*h;
           }
-          if(hopping&&!i){leg.pivot.rotation.x=-.73;leg.knee.rotation.x=1.68;leg.ankle.rotation.x=-.37;}
+          if(hopping&&!i){tx=-.73;kx=1.68;ax=-.37;}
+          if(gaitBlend < 0.99){
+            leg.pivot.rotation.x=damp(leg.pivot.rotation.x,tx,R_LIMB,dt);
+            leg.knee.rotation.x=damp(leg.knee.rotation.x,kx,R_LIMB,dt);
+            leg.ankle.rotation.x=damp(leg.ankle.rotation.x,ax,R_LIMB,dt);
+          }else{
+            leg.pivot.rotation.x=tx;
+            leg.knee.rotation.x=kx;
+            leg.ankle.rotation.x=ax;
+          }
         }
       }
       if(dampShoe&&!looseShoe){
@@ -1210,7 +1419,7 @@ const RIGHUMAN = (function(){
         }
         looseShoe.scale.setScalar(hopping?clamp((a.hopUntil-now)*4,0,1):1);
       }
-      const carrying=handGear.children.length && !(a.dropped && prop==='shopping') && !(filming&&handIndex===1) &&
+      const carrying=handGear.children.length && !(theatre&&seated>.32) && !(a.dropped && prop==='shopping') && !(filming&&handIndex===1) &&
         !lying && !burning && !air && !mopState;
       if(ordinary && carrying && (handIndex===1 && (cue==='greet'||cue==='browse') ||
           handIndex===0 && cue==='explain')){
@@ -1259,7 +1468,9 @@ const RIGHUMAN = (function(){
       const lid = Math.max(P.lid, blink(t + seedOff, seed));
       lidNow = damp(lidNow, lid, 30, dt);
       lidMesh.scale.y = 0.13 + 0.87 * lidNow;
-      lidPivot.position.y=EYE_Y+.009*(1-lidNow);
+      lidPivot.position.y=EYE_Y+.0082*(1-lidNow);
+      gaze(gazeOn?gazeYaw-headPivot.rotation.y:0,gazeOn?headPivot.rotation.x-P.headX:0,
+        0,owner&&state==='chase'?1:0,lidNow);
       /* 睁眼时不画眼皮，省一次 draw call */
       lidMesh.visible = lidNow > 0.03;
 
@@ -1274,20 +1485,28 @@ const RIGHUMAN = (function(){
         const pitch=narrow.tilt*Math.PI*.5,along=Math.sin(pitch);
         pose.rotation.set(-pitch,0,0);
         pose.position.set(0,.004+.166*along,hip*along);
+      }else if(P.riseActive > 0.5){
+        const rRate = 22;
+        const rTheta = P.riseTheta;
+        const absSinR = Math.abs(Math.sin(P.roll));
+        const rollLift = 0.18 * absSinR + 0.10 * (1 - Math.cos(P.roll));
+        const rPosY = P.riseHipY + rollLift - 0.84 * Math.cos(rTheta) * Math.cos(P.roll);
+        const rPosZ = P.riseHipZ + 0.84 * Math.sin(rTheta);
+        pose.rotation.x = damp(pose.rotation.x, -rTheta + P.poseX, rRate, dt);
+        pose.rotation.z = damp(pose.rotation.z, P.roll, rRate, dt);
+        pose.position.y = damp(pose.position.y, rPosY, rRate, dt);
+        pose.position.z = damp(pose.position.z, rPosZ, rRate, dt);
       }else{
-        pose.rotation.x = damp(pose.rotation.x, -P.lie * Math.PI * 0.48 + P.poseX, R_POSE, dt);
+        pose.rotation.x = damp(pose.rotation.x, -P.lie * Math.PI * 0.50 + P.poseX, R_POSE, dt);
         pose.rotation.z = damp(pose.rotation.z, P.roll, R_POSE, dt);
-        pose.position.y = damp(pose.position.y, P.lie * 0.10 + P.poseY, R_POSE, dt);
+        pose.position.y = damp(pose.position.y, P.lie * 0.125 + P.poseY, R_POSE, dt);
         pose.position.z = damp(pose.position.z, -P.lie * 0.02 + P.poseZ, R_POSE, dt);
       }
 
-      /* ---- 抛飞：直接写整体翻滚与离地高度（模拟层的 z 是米） ---- */
+      /* ---- 抛飞：绕髋部/质心翻滚，避免头朝下时上半身插进地下 ---- */
       let airH = 0;
       if (airL){
         airH = Math.max(0, num(airL.z, 0));
-        pose.rotation.x = num(airL.rot, 0);
-        pose.rotation.z = Math.sin(num(airL.rot, 0) * 0.7) * 0.45;
-        pose.position.y = airH + 0.02;
         if(a.railFall?.phase==='air'){
           // 绕髋部翻转。车站场景的根节点已经包含脚下的站台高差。
           const f=a.railFall,k=airL.t/f.flight;
@@ -1298,12 +1517,30 @@ const RIGHUMAN = (function(){
           pose.position.set(pivot*Math.sin(rz),
             Math.max(0,airH-f.base)/S+.1+pivot*(1-Math.cos(rx)*Math.cos(rz)),
             -.02-pivot*Math.sin(rx)*Math.cos(rz));
+        } else {
+          const rx = num(airL.rot, 0);
+          const rz = Math.sin(rx * 0.7) * 0.45;
+          const pivot = 0.88;
+          const cy = Math.max(airH + 0.02 + pivot, pivot + 0.06);
+          pose.rotation.set(rx, 0, rz);
+          pose.position.set(
+            pivot * Math.cos(rx) * Math.sin(rz),
+            cy - pivot * Math.cos(rx) * Math.cos(rz),
+            -pivot * Math.sin(rx)
+          );
         }
       } else if (P.air > 0.01){
         airH = Math.max(0, P.airZ);
-        pose.rotation.x = P.airSpin;
-        pose.rotation.z = Math.sin(P.airSpin * 0.7) * 0.35;
-        pose.position.y = airH;
+        const rx = P.airSpin;
+        const rz = Math.sin(rx * 0.7) * 0.35;
+        const pivot = 0.88;
+        const cy = airH + 0.96;
+        pose.rotation.set(rx, 0, rz);
+        pose.position.set(
+          pivot * Math.cos(rx) * Math.sin(rz),
+          cy - pivot * Math.cos(rx) * Math.cos(rz),
+          -pivot * Math.sin(rx)
+        );
       }
       /* 落地弹跳：压一下再弹回来 */
       const bounce = clamp(num(a.bounceT, 0), 0, 0.4) / 0.4;
@@ -1364,9 +1601,22 @@ const RIGHUMAN = (function(){
           const k=i?beat:0;
           gripAt(i,arms[i].s*(.17+.08*k),.84+(.332+k*(.2+.06*Math.sin(t*6)))/S,.447/S,seated,true);
         }
+      }else if(ordinary&&seated&&!saddle&&!panic&&!P.phone&&!P.umb&&!P.mop&&!a.brace&&!crate&&!sip&&!bite){
+        for(let i=0;i<2;i++){
+          if(carrying&&handIndex===i)continue;
+          const knee=legs[i].pivot.rotation.x;
+          gripAt(i,arms[i].s*.114,.946-.248*Math.cos(knee),-.272*Math.sin(knee),seated,true,'lap');
+        }
       }
+      /* 手部根空间 IK：起身撑地/扶膝、或仰躺平摊时贴地摆放，在 pose 与 upper 写入后求解 */
+      if (P.hand0W > 0.001 || P.hand1W > 0.001){
+        const flatPole = P.riseActive < 0.5 && (lie > 0.45 || P.lie > 0.45);
+        if (P.hand0W > 0.001) gripRoot(0, P.hand0X, P.hand0Y, P.hand0Z, P.hand0W, flatPole);
+        if (P.hand1W > 0.001) gripRoot(1, P.hand1X, P.hand1Y, P.hand1Z, P.hand1W, flatPole);
+      }
+
       /* 倒地或起身尚未直立时隐藏常规手持/肩背道具，避免起身第一帧水平穿地并大角度甩起 */
-      const upright=lie<.25 && Math.abs(pose.rotation.x)<.45;
+      const upright=lie<.25 && Math.abs(pose.rotation.x)<.45 && (!P.riseActive || P.riseHipY>.74);
       if(cue==='meal' && ordinary && !crate && upright){
         if(!snack){
           const parts=[];
@@ -1432,15 +1682,29 @@ const RIGHUMAN = (function(){
         phoneMesh.rotateX(highPhone?-.23:curAct==='photo'?-.14:-.36);
       }
       const mopVis = P.mop > 0.5 && !lying && upright;
-      if (mopVis) ensureMop();
+      const crewBroom = !!(a.serviceCrew || curAct === 'sweep');
+      if (mopVis) ensureMop(crewBroom);
       if (mop){
         mop.visible = mopVis;
-        if(mopVis){
-          mop.rotation.y=Math.sin(t*5.5)*.20;
-          const c=Math.cos(mop.rotation.y),s=Math.sin(mop.rotation.y);
-          for(let i=0;i<2;i++){
-            const f=i?.145:.016,x=.16+.15*f,z=.1+.32*f;
-            gripAt(i,x*c+z*s,1.02-.97*f,z*c-x*s,1,true);
+        if (mopVis){
+          // 拖把/推帚头始终平贴地面（或行进时离地斜拎），杆体沿两点定向不拉伸，双手错开握杆防穿胸。
+          mopH.set(P.mopHx, P.mopHy, P.mopHz);
+          if(P.mopMode!==3&&opts.toolGround)mopH.y+=opts.toolGround(a,mopH,S,crewBroom?.206:.151);
+          mopG.set(P.mopGx, P.mopGy, P.mopGz);
+          mopDir.subVectors(mopG, mopH).normalize();
+          mop.position.copy(mopH);
+          mopPole.quaternion.setFromUnitVectors(mopUp, mopDir);
+          mopHead.rotation.set(0, Math.atan2(mopDir.x, -mopDir.z) * 0.45, 0);
+          if (P.mopMode === 3){
+            // 赶路单手提拎
+            mopGrip.copy(mopH).addScaledVector(mopDir, 0.72);
+            gripRoot(1, mopGrip.x, mopGrip.y, mopGrip.z, 1);
+          } else {
+            const top = P.mopSide > 0 ? 1 : 0, low = 1 - top;
+            mopGrip.copy(mopH).addScaledVector(mopDir, 1.13);
+            gripRoot(top, mopGrip.x, mopGrip.y, mopGrip.z, 1);
+            mopGrip.copy(mopH).addScaledVector(mopDir, 0.77);
+            gripRoot(low, mopGrip.x, mopGrip.y, mopGrip.z, 1);
           }
         }
       }
@@ -1548,7 +1812,8 @@ const RIGHUMAN = (function(){
       snowGrp.visible = snowK > 0.06 && !lying;
       if (snowGrp.visible){
         const k = clamp(snowK, 0, 1);
-        snowGrp.scale.set(0.72 + 0.28 * k, 0.35 + 0.65 * k, 0.72 + 0.28 * k);
+        snowGrp.scale.y=.35+.65*k;
+        snowHat.scale.set(.6+.4*k,.4+.6*k,.6+.4*k);
       }
 
       /* ---- 3D 沾屎挂件、埋头屎山罩、晕倒金星与熏臭绿光 ---- */
@@ -1565,7 +1830,7 @@ const RIGHUMAN = (function(){
         poopFace.scale.setScalar(sc);
         poopCrown.scale.setScalar(sc);
         poopDome.scale.setScalar(0.88 + 0.22 * poopCoat);
-        dizzyStars.visible = poopFaint;
+        dizzyStars.visible = poopFaint && simGetUp < 0.65;
         if (dizzyStars.visible){
           dizzyStars.rotation.z = t * (a.dead ? 1.5 : 4.2);
           dizzyStars.position.z = 0.31 + 0.025 * Math.sin(t * 5);
@@ -1583,7 +1848,6 @@ const RIGHUMAN = (function(){
       if (owner){
         if (torch) torch.visible = P.torch > 0.5 && !lying && upright;
         if (torchGlow) torchGlow.material.opacity = .35 + .40 * (P.torch > 0.5 ? 1 : clamp(num(a.torch, 0), 0, 1));
-        if (eyeGlow) eyeGlow.visible = state === 'chase';
       }
 
       dbgAirZ = airL ? Math.max(0, num(airL.z, 0)) : (P.air > 0.01 ? Math.max(0, P.airZ) : 0);
@@ -1601,7 +1865,7 @@ const RIGHUMAN = (function(){
       if (handPivot) handPivot.visible = dTile < 7 || P.grip1 > 0.05;
       if (jawMesh) jawMesh.visible = dTile < 10 || P.jaw > 0.05;
       if (handGear) handGear.visible = handGear.visible && dTile < 13;
-      if (snowGrp) snowGrp.visible = snowGrp.visible && dTile < 16;
+      snowHat.visible=snowGrp.visible=snowGrp.visible&&dTile<16;
       if (stinkGlow) stinkGlow.visible = stinkGlow.visible && dTile < 24;
       if (poopChest){
         const nearP = dTile < 22;
@@ -1670,7 +1934,7 @@ const RIGHUMAN = (function(){
     return {
       root, update, S, style,
       api: {
-        preview, playOnce, playing, poseId, actionIds:()=>actionIds(owner), reactInfo, info, isOwner: owner,
+        preview, playOnce, playing, poseId, holdPoint, torchPose, actionIds:()=>actionIds(owner), reactInfo, info, isOwner: owner,
         // 追兵的道具和动作直连骨架，不依赖 children 的排列顺序。
         joints: { upper, head: headPivot, left: arms[0].pivot, right: arms[1].pivot,
           leftElbow:arms[0].elbow,rightElbow:arms[1].elbow,legs,gear:handGear,gripAt,
@@ -1691,9 +1955,9 @@ const RIGHUMAN = (function(){
     return makeModel(b.root, b.update, b.api);
   }
 
-  function createOwner(o){
+  function createOwner(o,toolGround){
     const look = ownerLook(o);
-    const b = buildHuman(look, { owner: true });
+    const b = buildHuman(look, { owner: true,toolGround });
     b.root.scale.setScalar(b.S);
     return makeModel(b.root, function(ow, dt){ b.update(ow, dt, true); }, b.api);
   }

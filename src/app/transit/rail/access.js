@@ -1,14 +1,28 @@
 // 站厅与城区间的交接。地铁口、机场、帆影汇和新湾城保留各自的通行条件。
 function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRuined,floorName,departure}){
   const {platformY}=RailSection.station;
-  const {hubs,lines,levels,hubOf,lineOf,levelFor}=CITY3D.stationIndex;
+  const {hubs,lines,entries,levels,hubOf,lineOf,levelFor}=CITY3D.stationIndex;
+  const venue=StationEntry.jinghu.venue;
+  const entryHub=s=>s.entry||hubOf(s.st);
+  const isOpen=entry=>!entry._entryRuined&&!hubRuined(entry.branch?hubs.get(entry.hubId):entry);
+  const stadium=hubs.get('mirror')?.branches?.stadium;
+  function jinghuOpen(z){
+    if(!stadium||!isOpen(stadium)||CITYBREACH.ruined(venue.id))return false;
+    const floor=BuildingDamage.floor(venue.id,venue.level);
+    if(!floor?.removed)return true;
+    // 按实际门外落脚处检查塌洞，西馆的局部缺口不会封死整座东厅。
+    const clear=t=>!floor.gap(venue.x-.03,t)&&!floor.gap(venue.x-.64,t);
+    if(z!=null)return clear(z);
+    for(let t=venue.z0+.22;t<venue.z1;t+=.5)if(clear(t))return true;
+    return false;
+  }
   const hubFloor=(hub,id)=>hub.accessLevels.findIndex(v=>v.id===id);
   const lobby=(s,a,b)=>{s.a=a;s.b=b;s.mode='lobby';};
   const ready=(cab,i)=>cab.level===i && cab.phase==='open';
   function liftAt(s){
     if(s.bayOrigin||bayInside(s))return session.bayCab;
     if(s.mode==='lift' || s.mode==='choose' || s.mode==='lobby' && interior(s)){
-      return cabins.get(hubOf(s.st).id);
+      return cabins.get(entryHub(s).id);
     }
     return null;
   }
@@ -21,11 +35,12 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
   const bayLobby=()=>G.inBuilding?.id==='xinwancheng'&&G.inBuilding.level===2&&
     !G.inBuilding.riding&&!CITYGAME.onStairs();
   // Take over before the nose hits the raised edge of the tactile paving.
-  const apronEdge=hub=>hub.id==='central'?4.52+CONTACT3.mouse.reach+.1:4.52;
+  const apronEdge=hub=>hub.branch?StationEntry.branchApron.front:hub.id==='central'?4.52+CONTACT3.mouse.reach+.1:4.52;
   function stepInside(hub,r,called=false){
-    if(session.active || !hub || !hubs.has(hub.id) || hubRuined(hub) || r.bayTunnel ||
+    if(session.active || !hub || !entries.includes(hub) || !isOpen(hub) || r.bayTunnel ||
        G.inBuilding&&!(hub.id==='central'&&bayLobby()) || G.floor!==0 || r.deck)return false;
     const {a,b}=CITY3D.entryLocal(hub,r.x/TILE,r.y/TILE),cab=cabins.get(hub.id);
+    if(hub.branch&&(b< -1.25||b>StationEntry.branchApron.right||a<1.38||a>apronEdge(hub)))return false;
     if(called){
       if(a<1.24 || a>6.6 || b< -2.6 || b>3.85)return false;
       signal(hub,cab.ground);
@@ -37,7 +52,8 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
     if(a<1.26 || a>(called||hub.id==='central'?apronEdge(hub):3.28) || b< -1.34 || b>3.04)return called;
     if(!called && (a>2.28 && r.vx*hub.facing.x+r.vy*hub.facing.z>=0))return false;
     if(G.inBuilding&&!CITYGAME.leaveBuilding({walk:true}))return false;
-    session.active={mode:'lobby',st:hub,a,b,level:cab.ground,y:.13,dir:0,u:0,v:0};
+    session.active={mode:'lobby',st:hub.branch?hubs.get(hub.hubId):hub,a,b,level:cab.ground,y:StationEntry.apronY(a,b)??StationEntry.street,dir:0,u:0,v:0};
+    if(hub.branch)session.active.entry=hub;
     signal(hub,cab.ground);
     return true;
   }
@@ -76,28 +92,86 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
     session.marinaPreview=visible;
     TIDE_MARINA.previewBridge(visible);
   }
-  function marinaBridge(x,z){
-    if(session.active || G.inBuilding || G.floor!==0 || rat.deck || !marinaBridgeOpen() ||
-        !Number.isFinite(x+z) || Math.abs(x-session.marina.x)>session.marina.clear || Math.abs(z-session.marina.z)>.76)return false;
-    const st=session.marina.hub;
-    z=Math.min(z,session.marina.z-.005);
-    const {a,b}=CITY3D.entryLocal(st,x,z);
-    session.active={mode:'lobby',st,a,b,level:session.marina.level,y:session.marina.height(z),dir:0,u:0,v:0};
-    place({x,z,y:session.active.y});
-    session.previousView=null;session.nearPerson=null;
+  // 室内交回共用梯厅时，沿用电梯到层的站点、线路和朝向，不另建移动状态。
+  function resumeLanding(st,level,x,z,y){
+    if(session.active || G.inBuilding || G.floor!==0 || rat.deck)return false;
+    const {a,b}=CITY3D.entryLocal(hubOf(st),x,z);
+    session.active={st,a,b,dir:0,u:0,v:0};
+    reachLevel(session.active,level);
+    place({x,z,y});
+    // 下一帧的普通跟拍会先运行，交接前保留玩家实际看到的机位。
+    const cam=C3.camera;
+    session.previousView=cam?{pos:cam.position.clone(),q:cam.quaternion.clone(),time:0}:null;
+    session.nearPerson=null;
     return true;
   }
-  function toMarina(s,x,z){
-    if(!marinaBridgeOpen())return false;
-    place({x,z,y:session.marina.height(z)});
+  function leaveLanding(s,x,z,y,enterRoom){
+    place({x,z,y});
     session.active=null;
-    if(!TIDE_MARINA.enterBridge(x,z)){session.active=s;return false;}
+    if(!enterRoom(x,z)){session.active=s;return false;}
     session.reentry=session.time+.18;session.nearPerson=null;
+    return true;
+  }
+  function marinaBridge(x,z){
+    if(!marinaBridgeOpen() || !Number.isFinite(x+z) ||
+        Math.abs(x-session.marina.x)>session.marina.clear || Math.abs(z-session.marina.z)>.76)return false;
+    z=Math.min(z,session.marina.z-.005);
+    return resumeLanding(session.marina.hub,session.marina.level,x,z,session.marina.height(z));
+  }
+  function toMarina(s,x,z){
+    return marinaBridgeOpen() && leaveLanding(s,x,z,session.marina.height(z),TIDE_MARINA.enterBridge);
+  }
+  function wanxinliBridge(id,x,z){
+    const gate=StationEntry.wanxinliGate(id,x,z),st=levels.get(id);
+    if(!gate || !st || st._ruined || hubRuined(hubOf(st)))return false;
+    const inset=Math.max(0,.01+gate.distance(x,z));
+    x-=gate.nx*inset;z-=gate.nz*inset;
+    if(!resumeLanding(st,hubFloor(hubOf(st),id),x,z,st.hallHeight))return false;
+    if(gate.hall)intoHall(session.active,x,z);
+    return true;
+  }
+  function jinghuBridge(x,z){
+    if(!Number.isFinite(x+z)||!jinghuOpen(z)||session.active||G.inBuilding||G.floor||rat.deck||
+       Math.abs(x-venue.x)>.64||z<venue.z0||z>venue.z1)return false;
+    const st=hubs.get(stadium.hubId),level=hubFloor(stadium,'stadium');
+    const {a,b}=CITY3D.entryLocal(stadium,Math.max(venue.x+.005,Math.min(x,venue.x+.035)),z);
+    const s=session.active={st,entry:stadium,a,b,dir:0,u:0,v:0};
+    reachLevel(s,level);place({...CITY3D.entryPoint(stadium,a,b),y:s.y});
+    signal(stadium,level);session.nearPerson=null;session.previousView=null;
+    return true;
+  }
+  function toStadium(s,x,z){
+    if(!jinghuOpen(z)||z<venue.z0||z>venue.z1)return false;
+    const px=rat.x,pz=rat.y;
+    if(leaveLanding(s,x,z,s.y,()=>{
+      if(!CITYGAME.enterBuilding(venue.id,venue.level,{passage:true}))return false;
+      rat.x=x*TILE;rat.y=z*TILE;
+      return true;
+    }))return true;
+    rat.x=px;rat.y=pz;
+    return false;
+  }
+  function intoBranch(s,entry,x,z){
+    if(!isOpen(entry))return false;
+    const {a,b}=CITY3D.entryLocal(entry,x,z);
+    s.entry=entry;s.level=0;
+    lobby(s,a,b);place({x,z,y:s.st.hallHeight});
+    return true;
+  }
+  // 站厅直接接同高的商场。穿过开口才交接，失败时保留原支撑面和脚点。
+  function walkWanxinli(s,x,z,dx,dz){
+    const id=s.st.id,gate=StationEntry.wanxinliGate(id,x,z,dx,dz);
+    if(!gate || gate.distance(x,z)<0 || !dx&&!dz)return false;
+    if(s.st._ruined||hubRuined(hubOf(s.st)))return true;
+    const inset=Math.max(0,.01-gate.distance(x,z)),px=rat.x,pz=rat.y;
+    if(!leaveLanding(s,x+inset*gate.nx,z+inset*gate.nz,s.y,(u,v)=>WANXINLI.enter(id,u,v))){
+      rat.x=px;rat.y=pz;
+    }
     return true;
   }
   function nearby(r){
     if(session.active || r.bayTunnel || G.inBuilding&&!bayLobby() || G.floor!==0 || r.deck)return [];
-    return [...hubs.values()].filter(st=>(!G.inBuilding||st.id==='central')&&!hubRuined(st) && Math.hypot(st.entrance.x+.5-r.x/TILE,st.entrance.y+.5-r.y/TILE)<6)
+    return entries.filter(st=>(!G.inBuilding||st.id==='central')&&isOpen(st) && Math.hypot(st.entrance.x+.5-r.x/TILE,st.entrance.y+.5-r.y/TILE)<6)
       .map(st=>({kind:'station',ref:st,x:(st.entrance.x+.5)*TILE,y:(st.entrance.y+.5)*TILE,r:46,label:st.name}));
   }
   function interior(s){return Math.abs(s.a)<.91 && Math.abs(s.b)<1.08;}
@@ -212,13 +286,14 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
 
   }
   function requestLift(s){
-    const hub=hubOf(s.st),cab=cabins.get(hub.id);
+    const hub=entryHub(s),cab=cabins.get(hub.id);
     if(!cab.levels[s.level].id)return;
     if(!ready(cab,s.level)){signal(hub,s.level);return;}
     if(!interior(s))return;
     const options=[];
+    const owner=hubOf(s.st);
     for(const id of hub.lines){
-      const to=levelFor(hub,id),line=lines.get(id);
+      const to=levelFor(owner,id),line=lines.get(id);
       if(!to || to._ruined || to.id===cab.levels[s.level].id)continue;
       const platform=to.platforms.length>1?number(service(to,1)?.line===line?1:-1)+' 站台 · ':'';
       options.push({line,to,key:line.number,label:line.name+'  ·  '+platform+floorName(to)});
@@ -226,8 +301,12 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
     if(hub===session.marina?.hub && s.level!==session.marina.level && session.marina.open()){
       options.push({key:5,to:cab.levels[session.marina.level],line:null,label:'帆影汇 3F · 餐饮商场'});
     }
-    if(s.level!==cab.ground)options.push({key:0,to:null,line:null,badge:hub.id==='marina'?'1F':'出',
-      label:hub.id==='marina'?'1F 商场 · 轮渡':'街面出口'});
+    if(hub===stadium&&!cab.levels[s.level].venue&&jinghuOpen()){
+      options.push({key:5,to:cab.levels.at(-1),line:null,badge:'3F',label:'体育场 · 观众环廊'});
+    }
+    if(s.level!==cab.ground)options.push({key:0,to:null,line:null,badge:hub.id==='marina'||hub.branch?'1F':'出',
+      label:hub.branch?hub.label+' · 街面':hub.id==='marina'?'1F 商场 · 轮渡':'街面出口'});
+    if(!options.length)return;
     PlayInput.clear(true);
     s.options=options;s.index=0;s.mode='choose';stopMoving();
     if(options.length===1)choose(options[0].key);
@@ -250,7 +329,8 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
     }
     const opt=s.options.find(o=>o.key===key);
     if(!opt)return;
-    const hub=hubOf(s.st),cab=cabins.get(hub.id),goal=opt.to?hubFloor(hub,opt.to.id):cab.ground;
+    const hub=entryHub(s),cab=cabins.get(hub.id),goal=opt.to?hubFloor(hub,opt.to.id):cab.ground;
+    if(opt.to?.venue&&!jinghuOpen()){s.mode='lobby';return;}
     if(!interior(s)||!cab.go(goal))return;
     s.mode='lift';s.to=opt.to;s.line=opt.line;
     stopMoving();
@@ -270,28 +350,32 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
     return true;
   }
   function reachLevel(s,i){
-    const hub=hubOf(s.st),level=hub.accessLevels[i];
-    s.level=i;s.y=level.y;s.mode='lobby';s.st=levels.get(level.id)||hub;
-    if(level.marina){s.preferred=null;s.line=null;return;}
+    const hub=entryHub(s),level=hub.accessLevels[i];
+    s.level=i;s.y=level.y;s.mode='lobby';s.st=levels.get(level.id)||hubOf(s.st);
+    if(level.marina||level.venue){s.preferred=null;s.line=null;return;}
     if(level.id){
-      s.preferred=s.line && levelFor(hub,s.line.id)===s.st?s.line.id:s.st.lineId;
+      s.preferred=s.line && levelFor(hubOf(s.st),s.line.id)===s.st?s.line.id:s.st.lineId;
       s.line=level.id==='street'?null:lines.get(s.preferred);
     }
   }
   function intoHall(s,x,z){
-    const st=s.st,l=lineOf(st);
-    let u=st.exitU;
-    for(let i=0;i<3;i++){
-      const p=l.at(st.s+u);
-      u+=(x-p.x)*p.dx+(z-p.z)*p.dz;
-    }
-    const p=l.at(st.s+u);
-    s.u=u;s.v=(z-p.z)*p.dx-(x-p.x)*p.dz;
+    const st=s.st,{u,v}=StationEntry.hallLocal(st,lineOf(st),x,z);
+    s.u=u;s.v=v;
     s.y=st.hallHeight;s.mode='hall';
   }
   // 站口与站厅同一世界坐标。这里的开口就是轿门、转角平台和连廊边界。
   function inVestibule(s,a,b){
-    const hub=hubOf(s.st),cab=cabins.get(hub.id),i=s.level,l=cab.levels[i];
+    const hub=entryHub(s),cab=cabins.get(hub.id),i=s.level,l=cab.levels[i];
+    if(hub.branch){
+      const out=i===0?hub.face*a:a;
+      if(l.id&&ready(cab,i)&&(Math.abs(a)<=1.02&&Math.abs(b)<=1.02||Math.abs(b)<.84&&out>.95&&out<2.12))return true;
+      if(b>=1.63&&b<=StationEntry.bottom+.001&&Math.abs(a)<1.31)return true;
+      if(!l.id)return false;
+      if(i===0&&out>1.57&&out<4.02&&b>=-1.41&&b<=3.04)return true;
+      if(i===cab.ground&&a>=1.59)return true;
+      if(l.venue&&a>=1.59&&a<=1.66&&b>=-.99&&b<=2.71)return true;
+      return out>=1.15&&out<=1.67&&b>1.63&&b<2.83;
+    }
     if(i===cab.ground && a>=1.72)return true;
     if(i===cab.ground&&hub.id==='central'&&b>1.64&&b<2.87&&a>=1.21)return true;
     const link=l.id && i!==cab.ground && !l.marina ? StationEntry.layout(CITY3D,s.st) : null;
@@ -304,6 +388,15 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
     if(!l.id)return false;
     if(i===cab.ground)return b>=1.65 && b<2.83 && a>1.21;
     if(l.marina)return a>1.2 && a<2.36 && b>=1.66 && b<2.78 || session.marina.inside(a,b);
+    if(hub.id==='west'){
+      const {x,z}=CITY3D.entryPoint(hub,a,b);
+      const gate=StationEntry.wanxinliGate(l.id,x,z);
+      if(gate&&!gate.hall)return true;
+      // 两处内角与站厅楼板重叠，允许从两种方向斜穿交界。
+      if(l.id==='west-g'&&a>=.9&&a<=1.35&&b<=-1.88&&b>=-2.85)return true;
+      if(l.id==='west'&&z>=StationEntry.wanxinli.redWest.z0-.35&&z<StationEntry.wanxinli.redWest.z1+.15&&
+         b>=.85&&b<=1.32)return true;
+    }
     if(out>=1.17 && out<=2.99 && b>=1.66 && b<2.78)return true;
     if(out>=1.67 && out<=2.99 && b>=(link.axial?-1.06:-2.84) && b<2.78)return true;
     if(s.st.id==='central-b'&&a>=-2.99&&a<=1.17&&b>=-3.26&&b<=-1.62)return true;
@@ -311,11 +404,36 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
     return link.bridge(a,b);
   }
   function entryMove(s,dx,dz){
-    const hub=hubOf(s.st),cab=cabins.get(hub.id),f=hub.facing,{bottom,turn,outer}=StationEntry;
+    const hub=entryHub(s),cab=cabins.get(hub.id),f=hub.facing,{bottom,turn,outer}=StationEntry;
     const da=dx*f.x+dz*f.z,db=(dz*f.x-dx*f.z)*hub.stairSide;
     let a=s.a+da,b=s.b+db;
     if(s.mode==='lobby'){
       const street=s.level===cab.ground;
+      if(hub.branch&&s.level===0){
+        const p=CITY3D.entryPoint(hub,a,b),q=hub.space.clip(p.x,p.z,rat.ang);
+        ({a,b}=CITY3D.entryLocal(hub,q.x,q.z));
+        if(Math.abs(a)>4.02||b< -1.41||b>bottom||Math.abs(s.a)>4.02||s.b< -1.41||s.b>bottom){
+          const gate=StationEntry.jinghu[hub.branch];
+          const [x,z]=hub.route[0];
+          if(Math.hypot(q.x-x,q.z-z)<gate.half+.6){
+            const {u,v}=StationEntry.hallLocal(s.st,lineOf(s.st),q.x,q.z);
+            if(hub===stadium?u>=gate.at:v>=gate.at){
+              delete s.entry;
+              intoHall(s,q.x,q.z);
+              place({x:q.x,y:s.y,z:q.z});
+              return;
+            }
+          }
+          if(hub.face*a>1.43||Math.abs(a)>4.02||b< -1.41||b>bottom&&Math.abs(a)>1.31){
+            s.a=a;s.b=b;place({x:q.x,y:s.y,z:q.z});return;
+          }
+        }
+      }
+      if(cab.levels[s.level].venue&&a>=1.66&&da>0){
+        const p=CITY3D.entryPoint(hub,a,b);
+        if(toStadium(s,p.x,p.z))return;
+        a=1.655;
+      }
       if(street&&hub.id==='central'){
         // The exit used to drop the centre inside a post or the return
         // wall before the indoor collision solver had taken the body back.
@@ -357,7 +475,17 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
           const t=CITY3D.entryLocal(hub,q.x,q.z);
           if(inVestibule(s,t.a,t.b)){a=t.a;b=t.b;}
           s.y=session.marina.height(CITY3D.entryPoint(hub,a,b).z);
-        }else if(!street && cab.levels[s.level].id){
+        }else if(!street && cab.levels[s.level].id&&!hub.branch){
+          if(hub.id==='west'){
+            const {x,z}=CITY3D.entryPoint(hub,a,b),id=s.st.id;
+            if(walkWanxinli(s,x,z,dx,dz))return;
+            if(id==='west-g'&&a>=1.07&&b<=-1.88 ||
+               id==='west'&&z>=StationEntry.wanxinli.redNorth.z&&b>=.85){
+              intoHall(s,x,z);
+              place({x,z,y:s.y});
+              return;
+            }
+          }
           const link=StationEntry.layout(CITY3D,s.st);
           if(link.bridge(a,b,true)){
             const p=CITY3D.entryPoint(hub,a,b);
@@ -385,15 +513,20 @@ function stationAccess({session,cabins,service,number,pos,place,stopMoving,hubRu
       s.plane=from+(to-from)*.5*k;
       if(b<=bottom)reachLevel(s,first?s.level:s.other);
     }
-    if(hub.id==='central'&&s.level===cab.ground&&s.mode==='lobby')
-      s.y=.13-.092*clamp((a-4.48)/(apronEdge(hub)-4.48),0,1);
+    if(s.level===cab.ground&&s.mode==='lobby'){
+      const apron=StationEntry.apronY(a,b);
+      const edge=StationEntry.apron.front;
+      s.y=apron??(hub.id==='central'&&a>edge ?
+        StationEntry.street-.092*clamp((a-edge)/(apronEdge(hub)-edge),0,1):StationEntry.street);
+    }
     s.a=a;s.b=b;
     const p=CITY3D.entryPoint(hub,a,b);
     place({...p,y:s.y});
   }
   return {
+    entries,entryHub,jinghuOpen,jinghuBridge,intoBranch,
     hubFloor,lobby,ready,liftAt,signal,bayLobby,stepInside,enter,terminalOpen,fromTerminal,toTerminal,inConcourse,
-    marinaBridgeOpen,previewMarina,marinaBridge,nearby,interior,buildBayCab,bayInside,enterBayPassage,
+    marinaBridgeOpen,previewMarina,marinaBridge,wanxinliBridge,walkWanxinli,nearby,interior,buildBayCab,bayInside,enterBayPassage,
     walkBayPassage,newBayTimes,bayTarget,useBay,requestLift,choose,keydown,reachLevel,inVestibule,
     entryMove
   };

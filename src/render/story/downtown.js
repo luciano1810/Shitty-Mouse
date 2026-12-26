@@ -25,7 +25,7 @@ const DowntownStage = (() => {
 
     // 自发光高清中文龙门牌：《八十万大屏剪彩盛典》
     const boardMat=makeSignMat('#163d59','#d93030','潮湾保险 · 八十万大屏剪彩','零拒赔守护每寸安宁','铁港路演 · 都会展台 · 南湾婚宴同步开启');
-    const board=new THREE.Mesh(RIG.boxG(4.1,1.35,0.16),boardMat);
+    const board=StoryProps.board(4.1,1.35,0.16,boardMat);
     board.position.set(0,2.52,-1.25);
     g.add(board);
 
@@ -56,10 +56,7 @@ const DowntownStage = (() => {
       box(0x163d59,0,0.015,0,4.6,0.025,3.8);
       box(0x283645,0,0.50,-1.2,1.6,0.96,0.68); // 路演讲台
       main.add(RIG.meshOf(parts,RIG.matBody()));
-      const scr=new THREE.Mesh(
-        RIG.boxG(3.8,1.75,0.12),
-        makeSignMat('#102838','#1f8a5b','潮湾保险 · 投资者路演','股价涨停 零鼠患奇迹','分析师：绝对不会跌停')
-      );
+      const scr=StoryProps.board(3.8,1.75,0.12,makeSignMat('#102838','#1f8a5b','潮湾保险 · 投资者路演','股价涨停 零鼠患奇迹','分析师：绝对不会跌停'));
       scr.position.set(0,1.75,-1.75);
       main.add(scr);
     }else if(siteKey==='mall'){
@@ -70,10 +67,7 @@ const DowntownStage = (() => {
         box(0xffcb38,ox,1.12,oz,0.42,0.30,0.42); // 黄金防鼠盒展品
       }
       main.add(RIG.meshOf(parts,RIG.matBody()));
-      const arch=new THREE.Mesh(
-        RIG.boxG(3.9,1.32,0.14),
-        makeSignMat('#2e1a24','#d93030','潮湾奢侈防鼠快闪展','黄金防鼠盒 ¥9,999','限量发售 · 假一赔零')
-      );
+      const arch=StoryProps.board(3.9,1.32,0.14,makeSignMat('#2e1a24','#d93030','潮湾奢侈防鼠快闪展','黄金防鼠盒 ¥9,999','限量发售 · 假一赔零'));
       arch.position.set(0,2.15,-1.85);
       main.add(arch);
     }else if(siteKey==='hotel'){
@@ -86,10 +80,7 @@ const DowntownStage = (() => {
       cyl(0xffd24c,0.55,1.02,-0.4,0.34,0.42);         // 香槟塔底座
       cyl(0xfff2a6,0.55,1.36,-0.4,0.20,0.32);         // 香槟塔顶
       main.add(RIG.meshOf(parts,RIG.matBody()));
-      const arch=new THREE.Mesh(
-        RIG.boxG(3.9,1.32,0.14),
-        makeSignMat('#4f1a24','#c93048','南湾酒店 · 庆功婚宴','高管大喜 & 零鼠患庆典','百年好合 · 永久零赔付')
-      );
+      const arch=StoryProps.board(3.9,1.32,0.14,makeSignMat('#4f1a24','#c93048','南湾酒店 · 庆功婚宴','高管大喜 & 零鼠患庆典','百年好合 · 永久零赔付'));
       arch.position.set(0,2.22,-1.75);
       main.add(arch);
     }else if(siteKey==='tower'){
@@ -99,10 +90,7 @@ const DowntownStage = (() => {
       box(0x3a4858,0,1.00,-0.6,2.5,0.12,0.62);          // 切换键盘矩阵
       box(0xff3838,-0.6,1.08,-0.6,0.24,0.08,0.18);     // 红色主切播大按钮
       main.add(RIG.meshOf(parts,RIG.matBody()));
-      const wall=new THREE.Mesh(
-        RIG.boxG(4.1,1.48,0.14),
-        makeSignMat('#101c28','#e02828','● ON AIR  12米大屏总控','海湾中央站直播信号中枢','切播键盘 · 严禁任何鼠类靠近')
-      );
+      const wall=StoryProps.board(4.1,1.48,0.14,makeSignMat('#101c28','#e02828','● ON AIR  12米大屏总控','海湾中央站直播信号中枢','切播键盘 · 严禁任何鼠类靠近'));
       wall.position.set(0,2.08,-1.75);
       main.add(wall);
     }

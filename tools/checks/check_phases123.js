@@ -112,14 +112,18 @@
       key: 'test-night', kind: 'night_stall',
       def: { name: '大排档夜宵摊', label: '掀翻', food: 'chili', effect: 'oil', claim: 680, loose: [], platforms: [] },
       tx: 186, tz: 82, wx: 186.5, wz: 82.5, x: 186.5 * T, y: 82.5 * T, baseY: 0, yaw: 0,
-      group: new THREE.Group(), gasMesh: new THREE.Group(), hasGasCylinder: true, gasExploded: false,
+      group: new THREE.Group(), counter: StallModels.build('night_stall'), gasMesh: StallModels.gas(),
+      hasGasCylinder: true, gasExploded: false,
       platforms: [], disturbed: false, broken: false, looseSpawned: true
     };
+    fakeNight.group.add(fakeNight.counter, fakeNight.gasMesh);
+    const upright = fakeNight.counter.geometry;
     vigMap.set('test-night', fakeNight);
     setRat(186.5, 82.5);
     rat.dashT = 0.25;
     stepAll(10);
     rat.dashT = 0;
+    assert.ok(fakeNight.disturbed && fakeNight.counter.geometry !== upright, '碰撞后柜台应已翻倒');
     assert.equal(fakeNight.gasExploded, false, '纯冲撞带红煤气罐夜宵摊绝不引爆');
     TideFire.light({ x: 186.5, z: 82.5, base: 0, scope: 'street' }, 18, true);
     stepAll(5);
@@ -330,9 +334,10 @@
     assert.ok(Math.hypot(rat.x / T - trunk.tx, rat.y / T - trunk.tz) < 1, '爬出后主角位于目标大片区井盖坐标');
 
     // =========================================================================
-    // 阶段三B验证：室内 16 业态机制 + 跨层渗水联动 + 室内家具跳跃支撑
+    // 阶段三B验证：室内业态机制 + 跨层渗水联动 + 室内家具跳跃支撑
     // =========================================================================
-    assert.equal(Object.keys(TideIndoorSystems.PROGRAM_HOOKS).length, 16, '全部 16 类室内业态均有专属交互机制');
+    assert.equal(Object.keys(TideIndoorSystems.PROGRAM_HOOKS).length, 15, '其余 15 类室内业态均有专属交互机制');
+    assert.equal(TideIndoorSystems.PROGRAM_HOOKS.retail, undefined, '零售业态不再覆盖货架翻找互动');
     const multiBld = CITY3D.allBuildings.find(b => !b.airport && b.floors && b.floors.length >= 2 && b.entrance);
     assert.ok(multiBld, '找到多层可进建筑用于测试室内与跨层联动');
     // 模拟 2F 浴室溢水触发 1F 跨层渗水

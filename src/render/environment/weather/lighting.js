@@ -3,7 +3,7 @@ const WeatherLighting = {
   clear: {
     hemiSky: 0x3f4f78, hemiGround: 0x0b0b12, hemiIntensity: 0.30,
     ambientColor: 0x22304e, ambientIntensity: 0.18,
-    moonColor: 0xb4c8f0, moonIntensity: 0.45,
+    moonColor: 0xb5d1ff, moonIntensity: 0.37,
     exposure: 0.82,
     stars: 0.95, moonOpacity: 0.95, moonHaloOpacity: 0.24,
     cloudColor: 0x2a3346
@@ -11,7 +11,7 @@ const WeatherLighting = {
   rain: {
     hemiSky: 0x46547a, hemiGround: 0x0c0c10, hemiIntensity: 0.72,
     ambientColor: 0x28324a, ambientIntensity: 0.50,
-    moonColor: 0x9fb4e0, moonIntensity: 0.80,
+    moonColor: 0xabc6ef, moonIntensity: 0.33,
     exposure: 1.00,
     stars: 0.12, moonOpacity: 0.35, moonHaloOpacity: 0.08,
     cloudColor: 0x38404e
@@ -19,7 +19,7 @@ const WeatherLighting = {
   storm: {
     hemiSky: 0x2c3550, hemiGround: 0x08080d, hemiIntensity: 0.48,
     ambientColor: 0x1a2338, ambientIntensity: 0.35,
-    moonColor: 0x7f95c8, moonIntensity: 0.42,
+    moonColor: 0x91acd9, moonIntensity: 0.26,
     exposure: 0.90,
     stars: 0.00, moonOpacity: 0.08, moonHaloOpacity: 0.00,
     cloudColor: 0x2a3040
@@ -35,7 +35,7 @@ const WeatherLighting = {
   snow: {
     hemiSky: 0x5a6a8a, hemiGround: 0x101218, hemiIntensity: 0.85,
     ambientColor: 0x323e56, ambientIntensity: 0.66,
-    moonColor: 0xc8d8ff, moonIntensity: 0.88,
+    moonColor: 0xc8d8ff, moonIntensity: 0.36,
     exposure: 1.03,
     stars: 0.22, moonOpacity: 0.55, moonHaloOpacity: 0.14,
     cloudColor: 0x5a6478
@@ -43,7 +43,7 @@ const WeatherLighting = {
   ash: {
     hemiSky: 0x5a3a2a, hemiGround: 0x160b06, hemiIntensity: 0.78,
     ambientColor: 0x4a2a1e, ambientIntensity: 0.68,
-    moonColor: 0xd08a5a, moonIntensity: 0.60,
+    moonColor: 0xd08a5a, moonIntensity: 0.28,
     exposure: 1.06,
     stars: 0.00, moonOpacity: 0.30, moonHaloOpacity: 0.08,
     cloudColor: 0x5a3020
@@ -51,7 +51,7 @@ const WeatherLighting = {
   gale: {
     hemiSky: 0x3c4a68, hemiGround: 0x0b0b10, hemiIntensity: 0.66,
     ambientColor: 0x242e44, ambientIntensity: 0.46,
-    moonColor: 0xa8bce8, moonIntensity: 0.90,
+    moonColor: 0xa8bce8, moonIntensity: 0.32,
     exposure: 1.04,
     stars: 0.50, moonOpacity: 0.75, moonHaloOpacity: 0.18,
     cloudColor: 0x343c4a
@@ -80,6 +80,8 @@ function weatherLighting(scene,hemi,ambient,sun){
     for(const key of MOOD_COLORS){
       const color=key==='fogColor'?fogColor:key==='skyTint'?sky:light[key];
       moodTarget[key].setHex(color);
+      // Three r149 保留 sRGB 数值，昼夜混色和 Godot 场景输入都使用线性光。
+      if(THREE.ColorManagement.legacyMode)moodTarget[key].convertSRGBToLinear();
     }
     for(const key of MOOD_NUMS){
       moodTarget[key]=key==='fogDensity'?Math.max(.003,fogDensity*(indoor?.42:1)):light[key];
@@ -96,6 +98,9 @@ function weatherLighting(scene,hemi,ambient,sun){
     scene.fog.density=mood.fogDensity;
     hemi.intensity=mood.hemiIntensity;
     ambient.intensity=mood.ambientIntensity;
+    ambient.userData.exposure=mood.exposure;
+    // 阴影方向已经切换，不能让上一帧残留的日照穿进地铁或从反方向照亮黄昏。
+    if(DAY3.view.underground||Math.abs(DAY3.view.sun.y)<.012)mood.moonIntensity=0;
     sun.intensity=mood.moonIntensity;
   }
   function snapshot(){

@@ -15,16 +15,17 @@ function cityStairs(space,passage,look,transfer){
     if(s?.arrivals && !from)return false;
     if(!s || rat.vy>=0 || rat.y/TILE>s.front || rat.y/TILE<s.front-.061 ||
        to-from!==LANDING3.laneAt(s,rat.x/TILE,HERO3.active.body) || to===from)return false;
+    const current=space.current.plan,flight=LANDING3.segment(current,s,to-from);
+    if(!flight)return false;
     const room=CityRooms.acquire(space.current.building,to),{plan}=room;
     const shaft=s.arrivals?'arrivalStairs':'stairs';
-    if(!plan?.[shaft] || plan[shaft].x!==s.x || plan[shaft].y!==space.current.plan[shaft].y){
+    if(!LANDING3.segment(plan,s.arrivals?plan.arrivalFlight:plan.flight,from-to)||
+       !BuildingDamage.aligned(current,plan,shaft)||
+       !BuildingDamage.landing(current,shaft,to-from)||!BuildingDamage.landing(plan,shaft,from-to)){
       CityRooms.put(room);
       return false;
     }
     const cats=boarding(2.7);
-    // 新湾城各层净高不一。下楼采样和目标楼层模型使用相同的实际层高。
-    const flight=space.current.plan.newBay&&to<from?
-      LANDING3.flight({...space.current.plan.stairs,rise:floorAt(from)-floorAt(to)}):s;
     space.climb={...room,from,to,s:flight,cats,k:0};
     for(const c of cats)c.entry.travel=0;
     const group=prepareFloor(space.climb).group;
@@ -53,6 +54,10 @@ function cityStairs(space,passage,look,transfer){
         }
       }
     }
+    if(!from && to>0){
+      CBAY.setIndoor(b.id);
+      CB3.setIndoor(b.id);
+    }
     G.inBuilding.riding=true;
     rat.dashT=0;
     return true;
@@ -66,7 +71,10 @@ function cityStairs(space,passage,look,transfer){
     if(arrived){
       activate(t,{walk:true});
       AU.emit('floor',{from:t.from,to:t.to});
-    }else CityRooms.put(t);
+    }else{
+      if(!t.from && t.to>0){CBAY.setIndoor(null);CB3.setIndoor(null);}
+      CityRooms.put(t);
+    }
     space.climb=null;space.climbLift=0;
     G.inBuilding.riding=false;
     disembark(t);
@@ -83,6 +91,10 @@ function cityStairs(space,passage,look,transfer){
       const down=z<=top+.38&&z>=top-.49&&input.y<0&&l>2;
       if(!up&&!down)return false;
       const to=l+(up?1:-1),room=CityRooms.acquire(space.current.building,to);
+      if(!StructuralFalls.galleryOpen(space.current.building.id,l,to,axis)){
+        CityRooms.put(room);
+        return false;
+      }
       const lower=Math.min(l,to),base=floorAt(lower)+(lower===2?.038:0);
       space.climb={...room,gallery:true,residents:[],proxies:[],s:null,from:l,to,axis,
         cats:[],k:0,base,rise:floorAt(lower+1)-base};

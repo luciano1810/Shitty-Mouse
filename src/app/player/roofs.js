@@ -9,7 +9,7 @@ const ROOFS3=(()=>{
     rest:'歇脚恢复体力',solar:'给冲刺装置充能',bell:'敲响风铃',signal:'鸣响停机坪警报'};
   function available(b){
     if(b?.legacy)return W3.roofAt(b.x0,b.z0)?.b===b;
-    if(!b||b.airport||b.marina||b.complex||CITYBREACH.ruined(b.id))return false;
+    if(!b||b.production==='special'||b.complex||CITYBREACH.ruined(b.id))return false;
     const m=CB3.buildingAt(b.id);
     return m?!m.replaced&&!m.ruined:!!small(b)&&!CBAY.shellFor(b.id)?.replaced;
   }

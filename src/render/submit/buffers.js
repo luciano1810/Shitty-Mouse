@@ -10,7 +10,7 @@ function sceneBuffers(gpu){
   }
   function cold(g,mode,slot,useColor){
     const b=lookup(g,bufferKey(mode,slot,useColor));
-    return !b||b.last<gpu.frame-gpu.clean;
+    return !b;
   }
   function unpack(attr,dims){
     if(!attr)return null;
@@ -25,23 +25,19 @@ function sceneBuffers(gpu){
   function geometry(g,mode,slot,from,len,useColor){
     const key=bufferKey(mode,slot,useColor);
     let b=lookup(g,key);
-    if(b&&b.last>=gpu.frame-gpu.clean&&b.from===from&&b.len===len&&!b.dynamic){
-      const pos=g.attributes.position;
-      if(b.p===pos&&(pos.version??pos.data?.version)===b.pv){
-        b.last=gpu.frame;return b.id;
-      }
-    }
+    // 静态几何也能被涂黑、切除、破坏或复原。下面统一比较索引和每条属性的版本，
+    // 避免位置不变时吞掉第一次颜色更新或同长度的投影索引变化。
     if(!b){
       const dict=g._tideBuffers??=new Map();
       b=dict.get(key);
-      if(!b){b={id:++geomSerial,last:-999};dict.set(key,b);}
+      if(!b){b=gpu.track(1,{id:++geomSerial});dict.set(key,b);}
       if(key===0)g._tideB0=b;else if(key===1)g._tideB1=b;
     }
     const a=g.attributes;
     const pos=a.position,normal=a.normal,color=useColor?a.color:null,idx=g.index,uv=a.uv;
     const pv=pos.version??pos.data?.version,cv=color?.version??color?.data?.version;
     const uvv=uv?.version??uv?.data?.version,nv=normal?.version??normal?.data?.version,iv=idx?.version;
-    const same=b.last>=gpu.frame-gpu.clean&&b.from===from&&b.len===len&&b.idx===idx&&b.iv===iv&&
+    const same=b.from===from&&b.len===len&&b.idx===idx&&b.iv===iv&&
       b.normal===normal&&b.p===pos&&b.color===color&&b.uv===uv;
     if(!same||pv!==b.pv||nv!==b.nv||cv!==b.cv||uvv!==b.uvv){
       const attributes=cv!==b.cv||uvv!==b.uvv;
@@ -56,11 +52,11 @@ function sceneBuffers(gpu){
       if(same&&b.dynamic&&mode===0&&!a.tip&&!a.skinIndex&&(!normal||b.hasNormal)){
         __bridge(12,b.id,pv!==b.pv?unpack(pos,3):null,nv!==b.nv?unpack(normal,3):null,
           attributes?unpack(color,3):null,attributes?coords:null);
-        b.pv=pv;b.nv=nv;b.cv=cv;b.uvv=uvv;b.last=gpu.frame;return b.id;
+        b.pv=pv;b.nv=nv;b.cv=cv;b.uvv=uvv;return b.id;
       }
       if(same&&b.dynamic&&!a.tip&&nv===b.nv&&__bridge(11,b.id,pv!==b.pv?unpack(pos,3):null,
           attributes?unpack(color,3):null,attributes?coords:null)){
-        b.pv=pv;b.cv=cv;b.uvv=uvv;b.last=gpu.frame;return b.id;
+        b.pv=pv;b.cv=cv;b.uvv=uvv;return b.id;
       }
       let p=unpack(pos,3);
       if(a.tip&&normal){
@@ -89,7 +85,7 @@ function sceneBuffers(gpu){
       if(t0)gpu.coldUploadMs+=performance.now()-t0;
       Object.assign(b,{p:pos,pv,color,cv,uv,uvv,normal,nv,idx,iv,len,from,dynamic,hasNormal});
     }
-    b.last=gpu.frame;return b.id;
+    return b.id;
   }
 
   function prefix(a,n){
@@ -97,15 +93,13 @@ function sceneBuffers(gpu){
   }
   function batch(o,g,slot,mesh,instCount,matrices,colors,channels){
     const slots=o._tideBatch??=[];
-    const e=slots[slot]??={id:++nodeSerial,last:-999};
-    const expired=e.last<gpu.frame-gpu.clean;
-    e.last=gpu.frame;
+    const e=slots[slot]??=gpu.track(4,{id:++nodeSerial});
     if(!instCount)return e;
     const wheels=o._tideWheels&&o._tideWheelCars>0;
     const version=wheels?o._tideWheelsVer:
       ((o._tideTrs?o._tideTrsVer:o.instanceMatrix?.version)||0)
       +(o.instanceColor?.version||0)+(g.attributes.aFade?.version||0);
-    if(!o.isPoints&&!expired&&e.version===version&&e.instCount===instCount&&e.mesh===mesh)return e;
+    if(!o.isPoints&&e.version===version&&e.instCount===instCount&&e.mesh===mesh)return e;
     if(wheels){
       const cars=o._tideWheelCars;
       __bridge(14,e.id,mesh,cars,prefix(o._tideWheels,cars*16),instCount);
@@ -121,7 +115,7 @@ function sceneBuffers(gpu){
     const {bones,boneInverses}=o.skeleton;
     if(!bones.length)return;
     const src=o._tidePoseSrc;
-    if(src&&e.pose&&e.poseVer===src._poseVer&&e.poseFrame>=gpu.frame-gpu.clean)return;
+    if(src&&e.pose&&e.poseVer===src._poseVer)return;
     if(e.pose?.length!==bones.length*16)e.pose=new Float32Array(bones.length*16);
     inverse.copy(o.matrixWorld).invert();
     for(let i=0;i<bones.length;i++){
@@ -129,7 +123,7 @@ function sceneBuffers(gpu){
       tempMatrix.toArray(e.pose,16*i);
     }
     __bridge(10,e.id,e.pose);
-    if(src){e.poseVer=src._poseVer;e.poseFrame=gpu.frame;}
+    if(src)e.poseVer=src._poseVer;
   }
   return {batch,cold,geometry,pose};
 }

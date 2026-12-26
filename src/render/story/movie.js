@@ -79,7 +79,7 @@ const CinemaMovie = (() => {
     ctx.stroke();
     ctx.restore();
   }
-  function draw(texture,central,now,liveProj,cinDone,cinDoneAt){
+  function draw(texture,now,liveProj,cinDone,cinDoneAt){
     const ctx=texture.image.getContext('2d');
     const W=1920,H=800; // 严格 2.40:1 CinemaScope 电影宽银幕比例，与 5.28m × 2.20m 物理银幕 1:1 正方像素（364 px/m 超清无拉伸！）
     const bgDeep='#0c2a27';
@@ -94,6 +94,8 @@ const CinemaMovie = (() => {
       ctx.fillRect(0,660,W,5);
       ctx.textAlign='center';ctx.textBaseline='middle';
       ctx.font='900 44px sans-serif';
+      const width=ctx.measureText(txt).width;
+      if(width>W-130)ctx.font='900 '+Math.floor(44*(W-130)/width)+'px sans-serif';
       ctx.fillStyle='#040c0d';ctx.fillText(txt,W*0.5+3,713);
       ctx.fillStyle=col;ctx.fillText(txt,W*0.5,710);
     };
@@ -131,7 +133,7 @@ const CinemaMovie = (() => {
       ctx.font='900 68px sans-serif';
       ctx.fillStyle='#fff9eb';ctx.fillText('海湾新城 CBD',W-72,290);
       ctx.font='800 36px sans-serif';
-      ctx.fillStyle='#ffdf66';ctx.fillText(central.brief,W-72,380,W*.6);
+      ctx.fillStyle='#ffdf66';ctx.fillText('剪彩盛典 · 直播照常进行',W-72,380);
 
       // 触发后前 4.5 秒定格回放经典跃月剪影；之后跳进光束才会实时映出跃起剪影！
       const freezeReplay=(now-cinDoneAt)<4.5;
@@ -141,16 +143,14 @@ const CinemaMovie = (() => {
         drawLeapingRatSilhouette(ctx,W*0.5,332+Math.sin(now*6)*8,1.95,0.55,false);
       }
 
-      // 底部滚动红底紧急公关播报条：引导玩家坐地铁去大闹海湾新城 CBD！
+      // 公关插播沿用片内字体。两次播报之间留足空隙，宽度由实际字形决定。
       ctx.fillStyle='#c91e24';ctx.fillRect(0,664,W,92);
       ctx.fillStyle='#ffd24c';ctx.fillRect(0,660,W,5);
       ctx.font='900 42px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
-      const ticker='● 紧急公关插播：海湾中央站北侧 12 米大屏「八十万剪彩盛典」照常举办！'+central.text+' · 铁港大厦 / 都会广场 / 南湾酒店同步盛典！    ';
-      const span=2960;
-      const scroll=(now*170)%span;
+      const ticker='● 潮湾保险紧急声明　海湾中央站「八十万剪彩盛典」照常举办　◆　铁港大厦、都会广场、南湾酒店同步直播';
+      const span=Math.ceil(ctx.measureText(ticker).width)+108;
       ctx.fillStyle='#fff9eb';
-      ctx.fillText(ticker,W-scroll,712);
-      ctx.fillText(ticker,W-scroll+span,712);
+      for(let x=-(now*170%span);x<W;x+=span)ctx.fillText(ticker,x,712);
     }else{
       // 未触发前：循环播放《潮湾保险 · 零鼠患公益大片》2.40:1 超清三幕电影！
       const scene=Math.floor((now/6.0)%3);
@@ -183,9 +183,9 @@ const CinemaMovie = (() => {
         ctx.fillStyle='#ffd24c';ctx.font='800 36px sans-serif';
         ctx.fillText('八十万剪彩 · 副总裁亲临',W-74,404);
 
-        drawSubtitleBar('「今夜月明无鼠——'+central.text+'，见证八十万大屏剪彩！」');
+        drawSubtitleBar('「今夜月明无鼠，潮湾影业与您共庆七年零鼠患！」');
       }else if(scene===1){
-        // 第二幕：全景海湾新城 CBD 天际线 + 12 米大屏剪彩盛典 + 地铁直达路线！
+        // 第二幕在天际线前插播开幕预告。
         const sky=ctx.createLinearGradient(0,44,0,660);
         sky.addColorStop(0,'#0c2033');sky.addColorStop(1,'#1b425e');
         ctx.fillStyle=sky;ctx.fillRect(0,44,W,H-88);
@@ -205,11 +205,11 @@ const CinemaMovie = (() => {
         ctx.textAlign='center';ctx.textBaseline='middle';
         ctx.fillStyle='#fff9eb';ctx.font='900 72px sans-serif';ctx.fillText('海湾中央站 · 12 米大屏',W*0.5,232);
         ctx.fillStyle='#ffdf66';ctx.font='900 54px sans-serif';ctx.fillText('潮湾保险豪掷八十万 · 剪彩盛典',W*0.5,350);
-        // 地铁直达提示条
+        // 冠名方与会场
         ctx.fillStyle='#196eb8';ctx.fillRect(410,486,1100,114);
         ctx.strokeStyle='#7cc8ff';ctx.lineWidth=5;ctx.strokeRect(410,486,1100,114);
         ctx.fillStyle='#ffffff';ctx.font='900 46px sans-serif';
-        ctx.fillText(central.text,W*0.5,544,W-140);
+        ctx.fillText('潮湾保险独家冠名　·　海湾中央站北广场',W*0.5,544);
 
         drawSubtitleBar('「下站狂欢：海湾中央站北侧 12 米大屏广场，副总裁携全城媒体现场剪彩！」');
       }else{
@@ -232,7 +232,7 @@ const CinemaMovie = (() => {
           ctx.fillStyle='#ffe68c';ctx.font='900 46px sans-serif';ctx.fillText(t2,cx+275,408);
           ctx.fillStyle='#a8d8d0';ctx.font='800 36px sans-serif';ctx.fillText(t3,cx+275,508);
         });
-        drawSubtitleBar('「'+central.text+'，海湾新城三场零鼠患盛典同步开启！」');
+        drawSubtitleBar('「海湾新城三大会场，零鼠患庆典同步开幕！」');
       }
 
       // 实时光学投影：只有老鼠在光束内「跳起来」时，银幕上才会实时映出跃起黑鼠剪影！

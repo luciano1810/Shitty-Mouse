@@ -146,7 +146,7 @@ function fixtureSigns(city,catalog){
   }
 
   function makeNeonTexture(){
-    const CW = 256, H = 512, W = CW * 4;
+    const CW = 256, H = Math.round(CW*2.60/.94), W = CW * 4;
     const c = inkCanvas(W, H), g = c.getContext('2d');
     g.clearRect(0, 0, W, H);
 
@@ -156,7 +156,7 @@ function fixtureSigns(city,catalog){
       g.shadowColor = glow;
       g.strokeStyle = color;
       g.lineWidth = 7;
-      g.strokeRect(ox + 10, 10, CW - 20, H - 20);
+      g.strokeRect(ox + 10, 10-dy, CW - 20, H - 20);
       g.restore();
     }
     function text(ox, txt, y, size, color, glow, weight){
@@ -170,6 +170,9 @@ function fixtureSigns(city,catalog){
       g.restore();
     }
 
+    // 加高底布，图形连同字形按原像素等比居中，外框仍贴近灯箱四边。
+    const dy=(H-512)*.5;
+    g.save();g.translate(0,dy);
     /* 0 拉面 */
     frame(0, '#ff6db4', '#ff3d9a');
     text(0, '拉面', 138, 92, '#ffd6ea', '#ff2d8e');
@@ -229,6 +232,7 @@ function fixtureSigns(city,catalog){
     g.restore();
     text(ox3, 'PLAY', 366, 34, '#c9ffd8', '#20c96a', 800);
     text(ox3, 'TOKEN', 412, 24, '#d9ffe3', '#20c96a', 700);
+    g.restore();
 
     const t = new THREE.CanvasTexture(c);
     t.encoding = THREE.sRGBEncoding;

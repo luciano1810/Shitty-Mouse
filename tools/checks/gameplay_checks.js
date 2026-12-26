@@ -293,7 +293,8 @@
     check(badge('link.site').fresh,'challenge before assignment also awards link');
     check(correctLedger(),'worksite balance');
   }
-  function response(){
+  const accidents=nativeAccidents(check,move);
+  function response(render){
     clean();
     repairItem=CP3.items.find(o=>o.family==='props'&&/^(bench|lamp|trafficlight|hydrant|planter)$/i.test(o.type)
       &&o.fragments?.length&&o.box&&o.indexed&&!o.broken&&!o._hidden&&!o.wreckKey&&!o.core);
@@ -370,12 +371,14 @@
     check(car.towed,'wreck removal');
     // 沿用已验证能停靠的事故路段。路网和救援同步运动，避免把交通冻结在板车进场路线上。
     Response3.reset();
-    interruptedLoad(road,player);
-    Response3.reset();
+    const wreck=interruptedLoad(road,player);
+    if(render&&wreck)accidents.loaded(wreck);
+    else Response3.reset();
   }
   function interruptedLoad({x,z,yaw,base},player){
-    const car={x:x*TILE,y:z*TILE,w:3.8*TILE,h:1.65*TILE,yaw,deckY:base,crashed:true};
-    Response3.crash(car);
+    const car=WRECK3.parkCarWreck({parkedWreck:true,kind:'sedan',scope:'street',
+      x,z,y:base,base,yaw,len:3.8,wid:1.65,crashed:true});
+    Response3.obstruction({...car,wreck:car});
     const step=()=>{G.t+=1/60;CL3.update(1/60,null,{player});Response3.update(1/60);};
     // 从视野外驶入并靠停，不能直接跳过进场路段。
     for(let i=0;i<60*80&&!Tide.crewAt(car);i++)step();
@@ -396,9 +399,10 @@
     for(let i=0;i<90;i++)step();
     check(!car.tow&&Response3.stats().slipping===1,'loading suspended during fall');
     trap.expired=true;
-    for(let i=0;i<420;i++)step();
+    for(let i=0;i<420&&car.tow?.align!==1;i++)step();
     check(car.tow?.align===1&&!Response3.stats().slipping&&trap.grip===1,'worker recovers and resumes once');
     G.poops=G.poops.filter(q=>q!==trap&&q!==upper);
+    return car.tow?.align===1?car:null;
   }
   function roadDamage(){
     const grid=MAP[0].grid;
@@ -1298,7 +1302,7 @@
     check(!CITYBREACH.ruined(b.id),'local damage preserves building');
     for(const x of [591,592,593])CITYBREACH.hit(b,x,203,100,true,false);
   }
-  const tests={newBay,bayHallView,bayOverview,bayDamage,roadDamage,clearRoadFire,downtown,venue,delivered,sprayStart,sprayWall,sprayVerify,drum,revisit,inspectFX,chain,catalog,senses,hidden,food,caught,clean,finish,mall,mallExit,site,response,rail,airport,releaseCart,impact,
+  const tests={...accidents.tests,newBay,bayHallView,bayOverview,bayDamage,roadDamage,clearRoadFire,downtown,venue,delivered,sprayStart,sprayWall,sprayVerify,drum,revisit,inspectFX,chain,catalog,senses,hidden,food,caught,clean,finish,mall,mallExit,site,response,rail,airport,releaseCart,impact,
     board,unseat,stash,flavors,section,collapse,ruins,cutWall,trackFlight,fly,land,verifyRestart};
   Tide.inspect=(id,a)=>{
     try{tests[id](a);}
@@ -1306,7 +1310,7 @@
   };
   Tide.readback=()=>{
     if(tracked)fly();
-    const result={errors,count:seen.length,cart_id:cart?.id||0,hero:rat.hero,loss:G.pursuit?.loss||0,gut:rat.gut,
+    const result={errors,count:seen.length,recovery:accidents.recoveryPhase(),cart_id:cart?.id||0,hero:rat.hero,loss:G.pursuit?.loss||0,gut:rat.gut,
       drops:G.total,spray:!!rat.spray,cd:rat.cd,
       quest:G.quest?.id||'',hide:G.inHole,entries:G.holeSaves,caught:!!Capture.state(),escapes:G.pursuit?.escapes||0,work:Response3.stats(),
       correct:!G.pursuit||correctLedger(),pouch:rat.pouch||0,

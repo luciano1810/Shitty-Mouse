@@ -6,8 +6,17 @@ const VehicleRoad=(()=>{
     if(elevatedAt(x,z,base)){
       const deck=CITYDECK.below(x,z,base+1.2);
       const bridge=CITY3D.bridgeAt(x,z);
-      if(deck)return (u,v)=>CR3.deckYAt(deck.h,u,v)??CITYDECK.below(u,v,base+2)?.y??base;
-      if(bridge)return (u,v)=>bridge.roadY(bridge.along(u,v));
+      if(deck)return (u,v)=>{
+        const h=CR3.deckYAt(deck.h,u,v)??CITYDECK.below(u,v,base+2)?.y;
+        if(h!=null&&!RoadCuts.gap(u,v,h))return h;
+        const below=CITYDECK.below(u,v,(h??base)-.8);
+        if(below&&!RoadCuts.gap(u,v,below.y))return below.y;
+        return street(u,v);
+      };
+      if(bridge)return (u,v)=>{
+        const h=bridge.roadY(bridge.along(u,v));
+        return RoadCuts.gap(u,v,h)?street(u,v):h;
+      };
       return ()=>base;
     }
     if(base<-1.1&&newBayRoads.grade(x,z)!=null)return (u,v)=>newBayRoads.grade(u,v)??base;
@@ -21,6 +30,57 @@ const VehicleRoad=(()=>{
 
   // 轮轴也会驶离铺面。路肩、广场和人行道沿用同一层的地表高度。
   const street=(u,v)=>CITYGAME.groundYAt(u*TILE,v*TILE);
+  // 履带、巡游车和车载乘员用相同的道路标高。成对接触点估计横坡，
+  // 再由已有刚体求解前后俯仰。坡口旁的隧道顶或桥下路面不能撑起车身。
+  function align(p,x,z,yaw,base,points){
+    const floor=surface({x,z,base});
+    const sample=(u,v)=>{
+      const h=floor(u,v);
+      return h!=null&&Math.abs(h-base)<.92?h:base;
+    };
+    const s=Math.sin(yaw),c=Math.cos(yaw);
+    let dh=0,span=0;
+    for(const q of points){
+      const y=sample(x+c*q.x+s*q.z,z-s*q.x+c*q.z);
+      dh+=Math.sign(q.x)*(y-base);
+      span+=Math.abs(q.x);
+    }
+    p.x=x;p.z=z;p.yaw=yaw;
+    p.roll=span?Math.atan(clamp(dh/span,-.22,.22)):0;
+    return RigidSupport.fit(p,points,sample);
+  }
+  // 统一判断某点是否位于当前层的车行道内，排除人行道、海域和断桥缺口。
+  function carriage(x,z,base=0){
+    if(elevatedAt(x,z,base)){
+      const deck=CITYDECK.below(x,z,base+2);
+      if(deck)return !RoadCuts.gap(x,z,deck.y);
+      const bridge=CITY3D.bridgeAt(x,z);
+      if(!bridge||Math.abs(bridge.across(x,z))>bridge.roadWidth*.5)return false;
+      const y=bridge.roadY(bridge.along(x,z));
+      return y!=null&&!RoadCuts.gap(x,z,y);
+    }
+    const y=base<-1.1?newBayRoads.grade(x,z):null;
+    if(y!=null)return !RoadCuts.gap(x,z,y);
+    if(CITY3D.isSea(x,z))return false;
+    const onRoad=RoadDesign.inOldCity(x,z)
+      ?(isRoadCell(Math.floor(x),Math.floor(z))||CR3.carriageAt(x,z))
+      :(CR3.pavingReady()?CR3.carriageAt(x,z):isRoadCell(Math.floor(x),Math.floor(z)));
+    if(!onRoad)return false;
+    const bridge=CITY3D.bridgeAt(x,z);
+    if(bridge&&Math.abs(bridge.across(x,z))>bridge.roadWidth*.5)return false;
+    return !RoadCuts.gap(x,z,street(x,z));
+  }
+  function elevatedAxes(x,z,base){
+    const deck=CITYDECK.below(x,z,base+2);
+    if(deck)return [{x:x+deck.tz*deck.lateral,z:z-deck.tx*deck.lateral,
+      yaw:Math.atan2(deck.tx,deck.tz),width:(deck.w-CITYDECK.margin)*2,laneOff:0,dist:Math.abs(deck.lateral)}];
+    const bridge=CITY3D.bridgeAt(x,z);
+    if(bridge){
+      const c=bridge.point(bridge.along(x,z),0);
+      return [{x:c.x,z:c.z,yaw:Math.atan2(bridge.dx,bridge.dz),width:bridge.roadWidth,laneOff:0,dist:Math.abs(bridge.across(x,z))}];
+    }
+    return [];
+  }
   function update(S,dt){
     CONTACT3.vehicles.beginCars();
     const {lerp}=CityMath;
@@ -37,6 +97,12 @@ const VehicleRoad=(()=>{
       const yaw=car.yaw+(car.effect?.skid||0);
       if (car.drop){
         car.slope = -car.drop * .86;
+      } else if(car.edge?.guided&&!car.effect?.crashed){
+        const lane=car.edge.laneF;
+        const behind=LaneGraph.polyAt(lane.pts,lane.cum,car.s-1.4);
+        const ahead=LaneGraph.polyAt(lane.pts,lane.cum,car.s+1.4);
+        car.slope=Math.atan2(ahead.y-behind.y,Math.hypot(ahead.x-behind.x,ahead.z-behind.z));
+        car._paveY=NaN;
       } else if (!car.highway && tunnelHeight(car,car.x,car.z)!=null){
         const dx=Math.sin(car.yaw),dz=Math.cos(car.yaw);
         const h=tunnelHeight(car,car.x,car.z);
@@ -87,5 +153,5 @@ const VehicleRoad=(()=>{
       if(d2<52*52)CONTACT3.vehicles.car(car,set,yaw);
     }
   }
-  return {surface,street,elevatedAt,tunnelHeight,update};
+  return {surface,street,align,elevatedAt,tunnelHeight,carriage,elevatedAxes,update};
 })();

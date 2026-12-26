@@ -2,6 +2,7 @@
 // materials and which gameplay owner controls each contiguous vertex range.
 const MeshKit=(()=>{
   'use strict';
+  const piece=new THREE.Box3();
   const floats=(data,size)=>new THREE.BufferAttribute(
     data instanceof Float32Array?data:new Float32Array(data),size);
   function geometry({position,normal,uv,color,channels=3,index,box=false,sphere=true}){
@@ -11,8 +12,23 @@ const MeshKit=(()=>{
     if(uv)g.setAttribute('uv',floats(uv,2));
     if(color)g.setAttribute('color',floats(color,channels));
     if(index)g.setIndex(ArrayBuffer.isView(index)?new THREE.BufferAttribute(index,1):index);
-    if(sphere)g.computeBoundingSphere();
-    if(box)g.computeBoundingBox();
+    // 新建的 position 已是连续的 Float32 三元组。包围盒和包围球共用一次范围扫描，
+    // 再按距盒心最远的实际顶点取半径，保留原来的投影分档和裁剪边界。
+    if(sphere||box){
+      const xyz=g.attributes.position.array;
+      const bounds=piece.setFromArray(xyz);
+      if(box)g.boundingBox=bounds.clone();
+      if(sphere){
+        const ball=g.boundingSphere=new THREE.Sphere();
+        const center=bounds.getCenter(ball.center);
+        let r2=0;
+        for(let i=0;i<xyz.length;i+=3){
+          const dx=center.x-xyz[i],dy=center.y-xyz[i+1],dz=center.z-xyz[i+2];
+          r2=Math.max(r2,dx*dx+dy*dy+dz*dz);
+        }
+        ball.radius=Math.sqrt(r2);
+      }
+    }
     return g;
   }
   function indices(list,count){
@@ -82,7 +98,7 @@ const MeshKit=(()=>{
   }
 
   // Every caller has a separate cache, even when two domains use the same key.
-  function models(prefix,{sides=12,width=9,height=6,mount,baked,material}={}){
+  function models(prefix,{sides=12,width=9,height=6,mount,baked,material,finishes}={}){
     const cache=new Map();
     return (key,build)=>{
       if(!cache.has(key)){
@@ -90,7 +106,22 @@ const MeshKit=(()=>{
         const box=(c,x,y,z,w,h,d,ry=0,rz=0,rx=0)=>RIG.addPart(parts,RIG.boxG(w,h,d),c,x,y,z,rx,ry,rz);
         const cyl=(c,x,y,z,r,h,ry=0,rz=0,rx=0)=>RIG.addPart(parts,RIG.cylG(r,r,h,sides),c,x,y,z,rx,ry,rz);
         const sph=(c,x,y,z,rx,ry,rz)=>RIG.addPart(parts,RIG.sphG(1,width,height),c,x,y,z,0,0,0,rx,ry,rz);
-        build(box,cyl,sph);
+        const form=(geo,c,x,y,z,ry=0,rz=0,rx=0)=>RIG.addPart(parts,geo,c,x,y,z,rx,ry,rz);
+        // Give each recipe explicit material regions without changing its
+        // matrix order, shared geometry cache, or number of draw calls.
+        const coat=(name,paint,nearOnly=false)=>{
+          const from=parts.length;
+          paint();
+          for(let i=from;i<parts.length;i++){
+            parts[i].finish=SURFACE3.codes[name];
+            if(nearOnly)parts[i].nearOnly=true;
+          }
+        };
+        if(finishes){
+          const tinted=(make,name)=>(...a)=>coat(name,()=>make(...a));
+          build(tinted(box,'matte'),tinted(cyl,'metal'),tinted(sph,'matte'),form,coat);
+          for(const p of parts)p.finish??=SURFACE3.codes.matte;
+        }else build(box,cyl,sph,form,coat);
         const geometry=RIG.bake(parts);
         if(baked)baked(geometry,parts);
         cache.set(key,new THREE.Mesh(geometry,material?material():new THREE.MeshLambertMaterial({vertexColors:true})));
@@ -144,24 +175,20 @@ const MeshKit=(()=>{
             const rl=1/(Math.sqrt(rx*rx+ry*ry+rz*rz)||1);
             nor[k]=rx*rl;nor[k+1]=ry*rl;nor[k+2]=rz*rl;
           }else nor[k+1]=1;
-          if(cArr){
-            const ci=i*cStride;
-            col[k]=cr*cArr[ci];col[k+1]=cg*cArr[ci+1];col[k+2]=cb*cArr[ci+2];
-          }else{
-            col[k]=cr;col[k+1]=cg;col[k+2]=cb;
-          }
         }
       }else{
         for(let i=0,j=0,k=base*3;i<pCount;i++,j+=3,k+=3){
           pos[k]=pArr[j];pos[k+1]=pArr[j+1];pos[k+2]=pArr[j+2];
           if(nArr){nor[k]=nArr[j];nor[k+1]=nArr[j+1];nor[k+2]=nArr[j+2];}
           else nor[k+1]=1;
-          if(cArr){
-            const ci=i*cStride;
-            col[k]=cr*cArr[ci];col[k+1]=cg*cArr[ci+1];col[k+2]=cb*cArr[ci+2];
-          }else{
-            col[k]=cr;col[k+1]=cg;col[k+2]=cb;
-          }
+        }
+      }
+      for(let i=0,k=base*3;i<pCount;i++,k+=3){
+        if(cArr){
+          const ci=i*cStride;
+          col[k]=cr*cArr[ci];col[k+1]=cg*cArr[ci+1];col[k+2]=cb*cArr[ci+2];
+        }else{
+          col[k]=cr;col[k+1]=cg;col[k+2]=cb;
         }
       }
       if(geo.index){
@@ -175,7 +202,7 @@ const MeshKit=(()=>{
     return geometry({position:pos,normal:nor,color:col,uv:finishes,index});
   }
   // r149 的 InstancedMesh 只在几何上提供边界。实例共享顶点，每一个实例还有自己的局部变换。
-  const piece=new THREE.Box3(),basis=new THREE.Matrix4(),instance=new THREE.Matrix4();
+  const basis=new THREE.Matrix4(),instance=new THREE.Matrix4();
   function bounds(root,out,space=null,includeHidden=false){
     out.makeEmpty();
     function visit(mesh){
@@ -204,6 +231,26 @@ const MeshKit=(()=>{
       start=end;
     }
   }
-  return {geometry,indices,merge,append,models,bake,bounds,bindOwners};
+  // 只校正表演网格相对于自身地板的高度，不移动碰撞或交互锚点。
+  // 非对称物体翻倒时用支撑点而不是包围盒，静止后重用高度。
+  const soles=new WeakMap();
+  function rest(mesh,floor=0){
+    const geometry=mesh.geometry;
+    if(!geometry)return;
+    mesh.updateMatrix();
+    const m=mesh.matrix.elements,x=m[1],y=m[5],z=m[9];
+    let contact=soles.get(mesh);
+    if(!contact||contact.geometry!==geometry||
+        Math.abs(x-contact.x)+Math.abs(y-contact.y)+Math.abs(z-contact.z)>.0002){
+      const p=geometry.attributes.position.array;
+      let min=Infinity;
+      for(let i=0;i<p.length;i+=3)min=Math.min(min,x*p[i]+y*p[i+1]+z*p[i+2]);
+      if(!Number.isFinite(min))return;
+      contact={geometry,x,y,z,min};
+      soles.set(mesh,contact);
+    }
+    mesh.position.y=floor-contact.min;
+  }
+  return {rest,geometry,indices,merge,append,models,bake,bounds,bindOwners};
 })();
 if(typeof module!=='undefined')module.exports=MeshKit;

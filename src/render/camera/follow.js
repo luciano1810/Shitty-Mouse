@@ -6,15 +6,15 @@ function chaseCamera(world){
   const {settings,limits:LIM}=CameraSettings;
   const {clamp:cl,num:nv}=CityMath;
   const {damp}=RIG;
-  // 实时视角允许适度仰视（负值 = 向上看，上限约 12.5°；配合 55° FOV 顶部可看到 40°），
-  // 主角与脚下路面始终稳稳留在画面下方。设置页默认俯角仍使用 LIM.pitch。
-  const VIEW_PITCH = [-0.22, 1.08];
+  // 手动视角可仰视约 17°，俯视上限与设置页共用。仰视到原来的收近距离后只转视线。
+  const VIEW_PITCH = [-0.30, LIM.pitch[1]];
+  const LOOK_UP_PULL_END = .22;
   /* ---------- 内部状态 ---------- */
   let camera = null;
   let yaw = Math.PI * 0.18;
   let pitch = settings.pitch;
   let baseY = 0;
-  let indoorMode = false;
+  let indoorMode = false, indoorMix = 0;
 
   let dragging = false;
   let lastX = 0, lastY = 0;
@@ -24,7 +24,7 @@ function chaseCamera(world){
   const pivot = new THREE.Vector3(50, 0.30, 50);   // 老鼠头顶，平滑后的目标点
   let arm = settings.dist;          // 当前实际臂长
   let armTarget = settings.dist;    // 本帧期望臂长（碰撞后）
-  let lift = 0;                // 贴墙时额外抬角（0–0.45）
+  let lift = 0;                // 贴墙时额外抬角（弧度）
   let liftTarget = 0;
   let lastPitchEff = settings.pitch;
   let stairReach = Infinity;
@@ -32,7 +32,7 @@ function chaseCamera(world){
   /* 跟随点偏移（米）：被抓演出时老鼠被叼到猫嘴边，模型离模拟坐标
      0.3m；直接把跟随点也移过去，画面才不会偏心。平时恒为 0。 */
   let targetOffX = 0, targetOffZ = 0;
-  let propSafe = Infinity;
+  let releaseTime = 0;
 
   /* 冲击 kick
      ---------------------------------------------------------
@@ -45,7 +45,7 @@ function chaseCamera(world){
   const PULL_RATE = 34;         // 收近：约 30ms 到位
   const PUSH_RATE = 4.5;        // 放远：约 0.7s 恢复
   const LIFT_RATE = 12;         // 常规抬角
-  const LIFT_FAST = 24;         // 急贴墙时高速平滑抬角（避免 1 帧硬切）
+  const LIFT_SPEED = 2.4;       // 只限自动避障的角速度，不限制鼠标和手柄
   const DROP_RATE = 3.8;        // 落角柔和
 
   /* ---------- 家具高度表（格） ----------
@@ -87,7 +87,7 @@ function chaseCamera(world){
     const y = p < 0
       ? Math.max(lowFloor, pivot.y + Math.sin(p) * Math.min(a, 0.45))
       : pivot.y + sp * a;
-    const dist = p < 0 ? a * (1 - 0.16 * cl(-p / -VIEW_PITCH[0], 0, 1)) : a;
+    const dist = p < 0 ? a * (1 - 0.16 * cl(-p / LOOK_UP_PULL_END, 0, 1)) : a;
     out.set(
       pivot.x + Math.sin(yaw) * cp * dist,
       y,
@@ -108,13 +108,13 @@ function chaseCamera(world){
     return f<1?from.distanceTo(to)*f:Infinity;
   }
   function basePitch(){
-    const bias = indoorMode && pitch > 0 ? 0.07 * cl(pitch / 0.25, 0, 1) : 0;
-    return cl(pitch + bias, VIEW_PITCH[0], 1.14);
+    const bias = indoorMix * 0.07 * cl(pitch / 0.25, 0, 1);
+    return cl(pitch + bias, VIEW_PITCH[0], VIEW_PITCH[1] + .06);
   }
 
   function baseDist(){
     const d=settings.dist;
-    return indoorMode ? cl(d * 0.88, 1.30, 3.2) : d;
+    return CityMath.lerp(d,cl(d * 0.88, 1.30, 3.2),indoorMix);
   }
 
   /* ---------- 家具 AABB 检查（每帧，成本只有几十次矩形比较） ----------
@@ -243,7 +243,7 @@ function chaseCamera(world){
     liftTarget = 0;
     lastPitchEff = basePitch();
 
-    propSafe = Infinity;
+    releaseTime = 0;
     lastUserT = -99;
     camTime = 0;
   };
@@ -254,55 +254,43 @@ function chaseCamera(world){
     const safe0 = safeOrbit(pivot, _to);
     const fb0 = furnitureBlock(pivot, _to);
 
-    /* 贴墙：先抬高俯角，让镜头从墙上方看下来，而不是硬缩到老鼠身体里。
-       从默认俯角往上扫 0.11rad 一步，直到视线能放下 1.15m 的臂长。 */
-    let pWant = p0, safeWant = safe0;
-    if (!under && safe0 < 1.15){
-      let p = p0;
-      for (let i = 0; i < 8; i++){
-        p = Math.min(1.34, p + 0.11);
-        orbitPos(p, d0, _to);
-        safeWant = safeOrbit(pivot, _to);
-        pWant = p;
-        if (!isFinite(safeWant) || safeWant >= 1.15 || p >= 1.339) break;
+    // 遮挡目标只取原始视线。若用已经抬起的镜头测下一帧，墙角会反复触发升降。
+    let wanted=0;
+    if(!under&&safe0<1.15){
+      let p=p0,prev=safe0;
+      for(let i=0;i<8;i++){
+        const next=Math.min(1.34,p+.11);
+        const safe=safeOrbit(pivot,orbitPos(next,d0,_to));
+        if(safe>=1.15){
+          // 连续墙面上插值消除俯角台阶。越过柜沿时保留第一个无遮挡的角度。
+          p=Number.isFinite(safe)?p+(next-p)*(1.15-prev)/(safe-prev):next;
+          break;
+        }
+        p=next;prev=safe;
+        if(p>=1.34)break;
       }
+      // 轻擦边缘只收短镜头，越贴近墙面才越需要从上方取景。
+      wanted=cl(p-p0,0,1.12)*CityMath.smooth01((1.15-safe0)/.54);
     }
-    liftTarget = cl(pWant - p0, 0, 1.12);
-
-    /* 室内家具：衣柜/冰箱这类高家具挡住时，把机位抬到 2.05m 以上，
-       从家具顶上绕过去。只在室内启用；街上的雨棚/树冠仍交给 spring-arm。 */
-    if (!under && indoorMode && isFinite(propSafe) && propSafe < 1.15){
-      const need = (baseY + 2.06 - pivot.y) / Math.max(0.7, d0);
-      if (need > 0 && need < 1){
-        const pProp = Math.asin(cl(need, 0, 1));
-        liftTarget = Math.max(liftTarget, cl(pProp - p0, 0, 1.12));
-      }
-    }
-
-    /* 货架/衣柜这类“前面敞开”的家具：不能只把镜头抬到家具顶上——
-       抬到顶上时相机往往已经越过货架，视线仍被货架背板挡住。
-       近距离（<0.75m）改成“高位近拍”：俯角抬到 1.28，臂长按
-       货架前缘反算，让相机停在货架前面、从上方看老鼠。 */
-    let furnArm = 0;
-    const furnCornered = !under && fb0.top > 0 && fb0.safe < 0.90;
-    if (furnCornered){
-      /* 货架离得很近：相机不能停在货架背后（视线被背板挡），
-         也不能缩到老鼠身体里。改成“高位近拍”——水平位置留在
-         货架前缘之前，高度抬到 2.35m，几乎从头顶往下看。
-         这样老鼠完整可见，货架内部不会切进画面。 */
-      const horiz = cl(fb0.safe - 0.12, 0.12, 0.50);
-      const vert = Math.max(1.55, baseY + 2.35 - pivot.y);
-      const pOver = Math.atan2(vert, horiz);
-      liftTarget = Math.max(liftTarget, cl(pOver - p0, 0, 1.02));
-      furnArm = Math.hypot(horiz, vert);
+    // 敞口货架按前缘剩余距离逐渐过渡到高位近拍，不在某一帧切到顶视。
+    const furnitureMix=under?0:CityMath.smooth01((1.15-fb0.safe)/.68);
+    if(furnitureMix>0){
+      const horiz=cl(fb0.safe-.12,.12,.50);
+      const vert=Math.max(1.55,baseY+2.35-pivot.y);
+      const over=Math.atan2(vert,horiz);
+      wanted=Math.max(wanted,cl(over-p0,0,1.02)*furnitureMix);
     }
 
-    /* 贴得极死时加快抬角阻尼，避免 1 帧硬切跳屏；防穿墙仍由高速收近和末帧视线校正兜底。 */
-    const severe = (isFinite(safe0) && safe0 < 1.0) ||
-                   (indoorMode && isFinite(propSafe) && propSafe < 1.0) ||
-                   (fb0.top > 0 && fb0.safe < 1.0) ||
-                   furnCornered;
-    lift = damp(lift, liftTarget, liftTarget > lift ? (severe ? LIFT_FAST : LIFT_RATE) : DROP_RATE, dt);
+    // 擦过柱角时，连续离开遮挡一个短间隔再落角。进入低矮空间立即交给限高。
+    if(under||wanted>=liftTarget){
+      releaseTime=0;
+      liftTarget=wanted;
+    }else{
+      releaseTime+=dt;
+      if(releaseTime>=.085)liftTarget=wanted;
+    }
+    const nextLift=damp(lift,liftTarget,liftTarget>lift?LIFT_RATE:DROP_RATE,dt);
+    lift+=cl(nextLift-lift,-LIFT_SPEED*dt,LIFT_SPEED*dt);
     if (liftTarget === 0 && lift < 0.002) lift = 0;
 
     const pEff = under?p0:cl(p0 + lift, VIEW_PITCH[0], 1.52);
@@ -311,22 +299,22 @@ function chaseCamera(world){
     // 俯角没变时两次探测的起终点完全相同。
     const safeWall = pEff === p0 ? safe0 : safeOrbit(pivot, _to);
     const fb = pEff === p0 ? fb0 : furnitureBlock(pivot, _to);
-    // 同一次视线探测同时用于臂长与下一帧的抬角，近旁镜头留出球半径。
-    propSafe=under?Infinity:Math.max(.02,safeWall-CAM_RADIUS);
     armTarget = d0;
     if (isFinite(safeWall)) armTarget = Math.min(armTarget, safeWall);
     if (fb.top > 0 && isFinite(fb.safe)) armTarget = Math.min(armTarget, fb.safe);
     /* 货架很近：不管是“高位近拍”还是普通收近，都必须把水平位置
        留在货架前缘之前，否则会越到货架背后、视线被背板挡住。 */
-    if (furnArm > 0) armTarget = Math.min(armTarget, furnArm);
-    if (fb0.top > 0 && fb0.safe < 1.2){
-      const horiz = Math.max(0.26, fb0.safe - 0.10);
-      const maxArm = Math.max(0.85, horiz / Math.max(0.12, Math.cos(pEff)));
-      armTarget = Math.min(armTarget, maxArm);
+    if (furnitureMix>0){
+      const horiz=Math.max(.26,fb0.safe-.10);
+      const maxArm=Math.max(.85,horiz/Math.max(.12,Math.cos(pEff)));
+      armTarget=Math.min(armTarget,CityMath.lerp(d0,maxArm,furnitureMix));
     }
     const yAtD0 = pivot.y + Math.sin(pEff) * d0;
-    const overFurniture = indoorMode && yAtD0 > baseY + 2.0;
-    if (!overFurniture && isFinite(propSafe)) armTarget = Math.min(armTarget, propSafe);
+    // 镜头越过高柜时逐渐撤掉额外间距，避免越过同一高度时跳动 20 厘米。
+    if(!under&&Number.isFinite(safeWall)){
+      const margin=indoorMode?cl((baseY+2.13-yAtD0)/.26,0,1):1;
+      armTarget=Math.min(armTarget,safeWall-CAM_RADIUS*margin);
+    }
     armTarget = cl(armTarget, MIN_ARM, d0);
 
     /* 收近要快（防穿墙），放远要慢（不抽动）；全程平滑过渡不硬切 */
@@ -343,7 +331,7 @@ function chaseCamera(world){
     const lowFloor = baseY + Math.max(0.11, hero.eye * 0.65);
     if(under){
       _pos.y=cl(_pos.y,baseY+.108,baseY+cap-lensRadius()-.012);
-    }else if (indoorMode){
+    }else if (indoorMode||world.inTrain()){
       const top = baseY + 2.50;
       const bottom = lowFloor + (baseY + 0.34 - lowFloor) * cl(pEff / 0.20, 0, 1);
       if (_pos.y > top) _pos.y = top;
@@ -422,6 +410,8 @@ function chaseCamera(world){
     if (!camera) return;
     dt = Math.min(Math.max(dt || 0, 0), 0.1);
     camTime += dt;
+    // 跨门槛时沿用上一帧的构图，站厅和商场按相同的室内尺度跟随。
+    indoorMix=damp(indoorMix,indoorMode||world.inTrain()?1:0,8,dt);
 
     baseY = world.ground();
 
@@ -466,7 +456,7 @@ function chaseCamera(world){
     const p0=under?cl(Math.asin(cl((baseY+cap-lensRadius()-.027-pivot.y)/d0,0,1)),.016,.255):basePitch();
     if (inSewer){
       lift = liftTarget = 0;
-      propSafe=Infinity;
+      releaseTime=0;
       const seArm = world.sewer.clampCamera(pivot, _pos, yaw, cl(d0, 1.8, 3.0), cl(p0, 0.22, 0.58));
       arm = armTarget = seArm;
       // 清除轨道视角留下的仰角，避免抬头时把地下主角挤出画面。
@@ -474,7 +464,7 @@ function chaseCamera(world){
     } else if(passage?.s && passage.gap==null){
       // 不把脚下这一跑当作普通家具，也不把它的遮挡记录带到出口。
       lift=liftTarget=0;
-      propSafe=Infinity;
+      releaseTime=0;
       _pos.copy(pivot);
     }else normalOrbit(dt,under,cap,hero,d0,p0);
 
@@ -531,7 +521,12 @@ function chaseCamera(world){
     }
     // 楼板限高和受击位移可能再次把相机推入墙内。
     const residual=contactFraction(pivot,camera.position);
-    if(residual<1)camera.position.lerp(pivot,1-Math.max(.001,residual-.001));
+    if(residual<1){
+      camera.position.lerp(pivot,1-Math.max(.001,residual-.001));
+      // 下一帧从实际被截短的位置缓慢回拉，不能从墙后的理想位置重新开始。
+      arm=Math.min(arm,camera.position.distanceTo(pivot));
+      armTarget=Math.min(armTarget,arm);
+    }
     if(passage?.s && !under){
       arm=armTarget=camera.position.distanceTo(pivot);
       lastPitchEff=Math.atan2(camera.position.y-pivot.y,Math.hypot(camera.position.x-pivot.x,camera.position.z-pivot.z));
@@ -541,11 +536,11 @@ function chaseCamera(world){
     const fwd = 0.35 * Math.min(1, arm / Math.max(1, d0));
     _look.set(
       pivot.x - Math.sin(yaw) * fwd,
-      pivot.y + 0.02,
+      pivot.y + .02*Math.min(1,arm/.23),
       pivot.z - Math.cos(yaw) * fwd
     );
     if(!under&&!passage)world.aim(camera.position,_look,pitch);
-    const lookUp = !under && p0 < 0 ? p0 : (lastPitchEff < 0 ? lastPitchEff : 0);
+    const lookUp = Math.min(0,lastPitchEff);
     if (!inSewer && lookUp < 0){
       const hd = Math.max(0.25, Math.hypot(camera.position.x - _look.x, camera.position.z - _look.z));
       _look.y = Math.max(_look.y, camera.position.y - Math.tan(lookUp) * hd);
@@ -572,6 +567,15 @@ function chaseCamera(world){
     arm=Math.min(arm,camera.position.distanceTo(pivot));
     armTarget=Math.min(armTarget,arm);
     camera.updateMatrixWorld();
+  };
+
+  // 站内平层复用本帧跟拍的构图。用相对量交接，车站仍负责自身的标高和遮挡。
+  api.walkFrame = function(){
+    return {
+      range:Math.max(.055,Math.hypot(followEye.x-followPivot.x,followEye.z-followPivot.z)),
+      height:followEye.y-baseY,aim:_look.y-baseY,
+      ahead:Math.hypot(_look.x-followPivot.x,_look.z-followPivot.z)
+    };
   };
 
   api.forward = function(){
@@ -622,7 +626,7 @@ function chaseCamera(world){
     followEye.applyMatrix4(m);
     followPivot.applyMatrix4(m);
     if(camera)camera.applyMatrix4(m);
-    propSafe=Infinity;
+    releaseTime=0;
   };
 
   /* 跟随点水平偏移（米），只用于短演出；换局 / 传送后必须归零 */
@@ -635,6 +639,8 @@ function chaseCamera(world){
      但 reset 会把 yaw 拧回出生朝向，被抓后重生不该突然转镜头。 */
   api.snap = function(){
     stairReach = Infinity;
+    indoorMix=indoorMode||world.inTrain()?1:0;
+    releaseTime=lift=liftTarget=0;
     const bx = w3x(rat.x);
     const bz = w3z(rat.y);
     targetOffX = 0; targetOffZ = 0;

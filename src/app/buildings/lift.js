@@ -43,7 +43,7 @@ function liftLanding(space,passage,entry){
     return !!space.lift && !space.climb && !space.ride && LANDING3.atDoor(space.current.plan.lift,rat.x/TILE,rat.y/TILE);
   }
   function requestLift(){
-    if(!space.lift || space.ride || space.climb)return false;
+    if(!space.lift || space.ride || space.climb || !BuildingDamage.landing(space.current.plan,'elevator'))return false;
     if(space.lift.phase==='closed'){
       space.lift.time=0;
       space.lift.wait=.35+Math.min(2.65,Math.abs(space.lift.level-space.current.level)*.145);
@@ -95,7 +95,7 @@ function liftLanding(space,passage,entry){
       !doorTarget()?.doorFocus;
   }
   function liftTarget(){
-    if(!space.lift || space.ride || space.climb)return null;
+    if(!space.lift || space.ride || space.climb || !BuildingDamage.landing(space.current.plan,'elevator'))return null;
     const inside=canChoose();
     if(!inside && (!byLift() || !['closed','closing'].includes(space.lift.phase) || doorTarget()?.doorFocus))return null;
     const g=space.current.plan.lift;

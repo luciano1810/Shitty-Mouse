@@ -1,5 +1,11 @@
 function waterfrontEdges(city,kit){
+  const observation=TIDE_SITE.wetlandSite;
+  const atDeck=(p,r)=>observation.overlaps(p.x,p.z,r);
   const {box,chunks,color,local,panel,plant,post,pt,root,segment,solid,unit}=kit;
+  const woodSlat={name:'bench-slat',material:SURFACE3.apply(
+    new THREE.MeshStandardMaterial({roughness:.79}),'wood')};
+  const natural=waterfrontMaterials(city).bank;
+  const stones=[0,1,2].map(i=>({name:'bank-stone-'+i,geometry:waterfrontEdges.stone(i),material:natural,padding:.21}));
   let joins=0;
   /* 断面沿岸线扫掠。相邻两片共用同一条法向边，消除内侧重叠和外侧楔形缝。
      栏杆、步道、挡墙和草坡都引用这条边，灯具与栏杆柱则按实际弧长排布。 */
@@ -36,9 +42,15 @@ function waterfrontEdges(city,kit){
           .4,.4,n===1?'#858c86':'#a3a59a',false,true);
       }
     }else{
-      segment(local(a,-1,-depth-.19,.06),local(a,.74,-depth+.23,.24+.16*k),
-        1.03,.58,k>0?'#616e68':'#7c8176',false,true);
-      segment(foot,local(a,.48,-depth-.97,.1),.72,.53,'#546461',false,true);
+      const cluster=1+Math.floor(2.61*(.5+.5*Math.cos(a.s*1.57)));
+      for(let j=0;j<cluster;j++){
+        const seed=a.s*2.29+j*4.13,s=Math.sin(seed),c=Math.cos(seed),lift=.094+.056*c-.066*j;
+        const r=(.75+.241*k+.15*c)*(1-.188*j),d=depth+j*.289;
+        const u=.633*j-.18;
+        segment(local(a,u-r,-d-.25*s,lift-.122),local(a,u+r,-d+.25*s,lift+.122),
+          (1.241+.25*k)*(1-.117*j),(.94+.19*s)*(1-.188*j),
+          ['#6e726a','#837b6b','#71807a'][j],false,false,stones[(Math.floor(a.s)+j)%3]);
+      }
     }
   }
   function seatFree(a){
@@ -78,10 +90,11 @@ function waterfrontEdges(city,kit){
       b.dx=t>1e-6?dx/t:(c.x-b.x)/r;b.dz=t>1e-6?dz/t:(c.z-b.z)/r;
       const factor=(inner?-1:1)*Math.min(1.49,2/t);
       b.nx=-b.dz*factor;b.nz=b.dx*factor;
+      b.wash=.91+.19*Math.sin(b.x*.63+b.z*.48)+.14*Math.cos(b.x*1.64-b.z*.72);
     }
     const edge=(p,o,y)=>pt(p.x+p.nx*o,y,p.z+p.nz*o);
     const pieces=new Map();
-    const material=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
+    const material=SURFACE3.apply(new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.86}),'stone');
     let lampAt=3,postAt=0,plantAt=2.2,seatAt=8,capAt=2;
     let rockAt=0;
     for(let i=0;i<count;i++){
@@ -113,11 +126,14 @@ function waterfrontEdges(city,kit){
       const kx=Math.floor(x/unit),kz=Math.floor(z/unit),key=kz*128+kx;
       let bin=pieces.get(key);
       if(!bin){bin={pos:[],rgb:[],idx:[],kx,kz};pieces.set(key,bin);}
-      function strip(o1,h1,o2,h2,c){
+      function strip(o1,h1,o2,h2,c,end1=h1,end2=h2,bed=null){
         CITYPARTS.mark(bin,bin.pos.length);
         const n=bin.pos.length/3,tint=color(c);
-        for(const v of [edge(a,o1,h1),edge(a,o2,h2),edge(b,o1,h1),edge(b,o2,h2)]){
-          bin.pos.push(v.x,v.y,v.z);bin.rgb.push(tint.r,tint.g,tint.b);
+        const upper=bed?color(bed.tone):tint;
+        if(bed)(bin.shore??=[]).push({first:n,low:bed.low,high:bed.high});
+        for(const v of [edge(a,o1,h1),edge(a,o2,h2),edge(b,o1,end1),edge(b,o2,end2)]){
+          const col=(bin.pos.length/3-n)%2?upper:tint;
+          bin.pos.push(v.x,v.y,v.z);bin.rgb.push(col.r,col.g,col.b);
         }
         if(inner)bin.idx.push(n,n+2,n+1,n+2,n+3,n+1);
         else bin.idx.push(n,n+1,n+2,n+2,n+1,n+3);
@@ -132,14 +148,30 @@ function waterfrontEdges(city,kit){
       if(airSide||rock||beach){
         // Raked stone and a wet tidal shelf replace the vertical city wall.
         const toe=beach?-3.6:airSide?-2.7:-1.92;
-        strip(toe,-.19,toe*.52,.125,beach?'#bba57e':'#545f60');
-        strip(toe*.52,.125,-.08,.09,beach?'#d8bf8f':'#838880');
+        const high=p=>.126+.016*Math.sin(p.x*.86+p.z*1.77)+.009*Math.sin(p.z*3.21+p.x*.4);
+        const damp=p=>.076+.008*Math.cos(p.x*1.94+p.z*.29);
+        const prefix=waterfrontMaterials.shore[beach?'sand':'rock'];
+        const layer=(tone,lo,hi)=>airSide?null:{tone,low:prefix-lo,high:prefix-hi};
+        const wet=beach?'#b59b75':'#536660',rim=beach?'#d3bb90':'#77867d';
+        strip(toe,-.19,toe*.604,damp(a),beach?'#977a56':'#405655',-.19,damp(b),layer(wet,1,.85));
+        strip(toe*.604,damp(a),toe*.52,high(a),airSide?'#63716a':wet,damp(b),high(b),layer(rim,.85,.23));
+        strip(toe*.52,high(a),-.08,.09,airSide?'#868e82':rim,high(b),.09,
+          layer(beach?'#dbc398':'#868e82',.23,0));
+        if(!airSide){
+          bin.wash??=waterfrontMaterials.swash(city,root);
+          bin.wash.add(a,b,[[toe*.88,.036,0],[toe*.691,.057,.026],[toe*.606,.057,.043],[toe*.5,.052,0]]);
+        }
         if(!beach&&a.s>=rockAt){
           armour(a,airSide);
           rockAt=a.s+(airSide?2.1:2.9)+.63*Math.sin(a.s*3);
         }
       }else strip(-.08,-1.15,-.08,-.15,'#33454b');
-      strip(-.08,-.15,-.08,.09,'#606c6e');
+      // 深浅交界沿共用的边变化，岸线转角也能接上。
+      if(inner){
+        const stain=p=>.027+.012*Math.sin(p.x*1.4+p.z*.58)+.009*Math.cos(p.z*2.3);
+        strip(-.08,-.15,-.08,stain(a),'#354e4c',-.15,stain(b));
+        strip(-.08,stain(a),-.08,.09,'#75817b',stain(b),.09);
+      }else strip(-.08,-.15,-.08,.09,'#606c6e');
       strip(-.08,.09,.24,.09,'#beb8a9');
       strip(.24,.09,.24,.06,'#766e65');
       const walkEnd=inner?2.75:airSide?1.21:2.14;
@@ -176,38 +208,96 @@ function waterfrontEdges(city,kit){
           post(p,.04,y,.13,'#2d4149');
           post(p,y-.4,y,.22,'#ffe2a4',true);
           box(p.x,y+.025,p.z,.27,.075,.27,'#38505d');
+          if(inner||old){
+            box(p.x,.128,p.z,.247,.165,.247,'#364750',false,true);
+            box(p.x,y-.405,p.z,.275,.053,.275,'#46535a',false,true);
+            box(p.x,y+.085,p.z,.175,.055,.175,'#627a7c',false,true);
+            for(const s of [-.11,.11])for(const t of [-.11,.11])
+              box(p.x+s,y-.195,p.z+t,.024,.39,.024,'#38505d',false,true);
+          }
         });
         lampAt=a.s+(inner?12:rock?32:old?15:19);
       }
       if(!inner&&(airSide||port||a.s<seatAt||!seatFree(a)))continue;
       if(a.s>=seatAt){
-        CITYPARTS.group('bench',()=>{
+        if(!atDeck(edge(a,3.2,0),1.25))CITYPARTS.group('bench',()=>{
           const p=edge(a,3.2,0);
           const along=(d,y,o=0)=>local(pose(a,p),d,o,y);
-          segment(along(-1.14,.49),along(1.14,.49),.47,.1,'#bd8151');
-          segment(along(-1.14,.76,-.23),along(1.14,.76,-.23),.079,.49,'#ae774e');
-          for(const k of [-.85,.85])post(along(k,0),.04,.49,.105,'#3b494e');
+          // 扶手朝向水侧，背板向陆侧微倾。两只落地脚仍是原有的受力点。
+          const back=inner?-1:1,metal='#31484c',wood=Math.cos(a.s)>.15?
+            ['#ae6846','#c98556','#bb754b']:['#af8050','#ce9967','#be8955'];
+          // 与座板和靠背同属一件可毁物，地面至横撑下方保持通透。
+          const yaw=Math.atan2(-a.dz,a.dx),rest=along(0,0,back*.248);
+          solid(p.x,p.z,2.28,.116,.476,.398,yaw);
+          solid(rest.x,rest.z,2.28,.428,.099,.554,yaw);
+          for(let i=0;i<4;i++){
+            const o=(i-1.5)*.122,y=.494+.007*(i-1.5)**2;
+            segment(along(-1.14,y,o),along(1.14,y,o),.11,.058,wood[i%3],false,false,woodSlat);
+          }
+          for(let i=0;i<3;i++){
+            const o=back*(.214+.024*i),y=.638+.139*i;
+            segment(along(-1.14,y,o),along(1.14,y,o),.053,.122,wood[2-i],false,false,woodSlat);
+          }
+          for(const k of [-.85,.85]){
+            post(along(k,0),.04,.49,.105,metal);
+            segment(along(k,.435,-.24),along(k,.435,.24),.081,.074,metal);
+            segment(along(k,.091,-.205),along(k,.091,.205),.15,.052,metal,false,true);
+            segment(along(k,.415,back*.225),along(k,.968,back*.329),.061,.057,metal);
+            segment(along(k,.431,-back*.185),along(k,.698,-back*.185),.049,.045,metal,false,true);
+            segment(along(k,.698,-back*.207),along(k,.698,back*.188),.076,.053,metal,false,true);
+            for(const i of [0,2]){
+              const v=along(k,.638+.139*i,back*(.185+.024*i));
+              box(v.x,v.y,v.z,.027,.027,.027,'#e0bd84',false,true);
+            }
+          }
         });
         seatAt=a.s+(inner?25:39);
       }
       if(!inner)continue;
       if(a.s>=plantAt){
-        CITYPARTS.group('tree',()=>{
-          const p=edge(a,4.58+.66*Math.sin(a.s),0);
+        const p=edge(a,4.58+.66*Math.sin(a.s),0);
+        if(!atDeck(p,1.45))CITYPARTS.group('tree',()=>{
           const tall=Math.sin(a.s*3)>-.24;
           const h=tall?2.82+.65*Math.sin(a.s*.44):.33;
-          if(tall)post(p,0,h,.23,'#694e3e');
-          plant(p.x,h,p.z,tall?1.37:.65,tall?1.46:.48,tall?'#427553':'#698e59');
-          if(tall)plant(p.x+.58,h+.79,p.z-.22,.95,1.14,'#608657');
+          const s=Math.sin(a.s*7.32),c=Math.cos(a.s*7.32);
+          if(!tall){
+            plant(p.x,h,p.z,.69,.42+.08*s,s>0?'#608747':'#56846b');
+            plant(p.x+.4*c,h+.14,p.z+.4*s,.38,.32,'#88a75a');
+            return;
+          }
+          const bark=s>0?'#715241':'#614838';
+          post(p,0,h,.23,bark);
+          for(let i=0;i<3;i++){
+            const t=a.s*7.32+i*2.094,u=Math.cos(t),v=Math.sin(t);
+            segment(pt(p.x,.37,p.z),pt(p.x+.32*u,.042,p.z+.32*v),.101,.105,bark,false,true);
+            segment(pt(p.x,h*(.46+i*.073),p.z),pt(p.x+.68*u,h-.24,p.z+.68*v),.109,.105,bark,false,true);
+          }
+          plant(p.x,h,p.z,1.28+.23*c,1.28-.21*c,s>0?'#427553':'#496e46');
+          plant(p.x+.58*c,h+.79,p.z+.58*s,.95,1.09,c>0?'#709852':'#568863');
+          plant(p.x-.85*c,h+.02,p.z-.85*s,.79,.83,'#52804e');
         });
         plantAt=a.s+2.34+Math.sin(a.s)*.85;
       }
     }
     for(const bin of pieces.values()){
-      const geo=MeshKit.geometry({position:bin.pos,color:bin.rgb,index:bin.idx,box:true,sphere:false});
+      if(bin.wash){
+        const mesh=bin.wash.finish();
+        chunks.push({mesh,x:(bin.kx+.5)*unit,z:(bin.kz+.5)*unit,bounds:mesh.geometry.boundingBox,range:84});
+      }
+      let uv;
+      if(bin.shore){
+        // 只给天然斜岸写湿痕带。相同批次的挡墙、栏杆和步道仍用原石材。
+        uv=new Float32Array(bin.pos.length/3*2);
+        for(let i=0;i<uv.length;i+=2)uv[i]=SURFACE3.codes.stone;
+        for(const {first,low,high} of bin.shore)for(let i=0;i<4;i++){
+          const j=(first+i)*2;
+          uv[j]=SURFACE3.codes.matte;uv[j+1]=i%2?high:low;
+        }
+      }
+      const geo=MeshKit.geometry({position:bin.pos,color:bin.rgb,uv,index:bin.idx,box:true,sphere:false});
       CITYPARTS.finish(bin,geo.attributes.position);
       geo.computeVertexNormals();
-      const mesh=new THREE.Mesh(geo,material);
+      const mesh=new THREE.Mesh(geo,bin.shore?natural:material);
       mesh.name=inner?'bay:lakewalk':'bay:quay';
       mesh.receiveShadow=true;root.add(mesh);
       chunks.push({mesh,x:(bin.kx+.5)*unit,z:(bin.kz+.5)*unit,bounds:geo.boundingBox,range:bin.air?250:141});
@@ -277,3 +367,35 @@ function waterfrontEdges(city,kit){
   waterfrontPaths();
   return {joins,beacon};
 }
+
+// 海蚀平台、碎石和离岸岛复用岩体网格，旋转和宽高比由原地块种子驱动。
+waterfrontEdges.stone=function(i=0){
+  const bank=waterfrontEdges.cache??=[],v=Math.abs(i)%3;
+  if(bank[v])return bank[v];
+  const make=detail=>{
+    // 沿二十面体切分表面，避免整圈等高放样。变形只取决于空间方向，
+    // 相邻面的重复顶点和远景共用顶点得到同一轮廓，不会露缝。
+    const g=new THREE.IcosahedronGeometry(1,detail?1:0);
+    g.rotateX(.37+v*.31);g.rotateY(.19+v*.79);
+    const p=g.attributes.position,colors=[],seed=v*2.63;
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+      const shell=(Math.abs(x)**2.6+Math.abs(y)**2.6+Math.abs(z)**2.6)**(-1/2.6);
+      const fold=Math.sin(3.17*x+2.65*z+seed)*Math.cos(4.61*y-2.34*z);
+      const radius=shell*(.48+.049*fold-.027*y);
+      const cap=Math.min(y*radius,.44+.097*x-.051*z+.027*fold);
+      const h=cap+.059*Math.sin(x*3.5+z*2.67+seed);
+      p.setXYZ(i,x*radius+.057*y,h,z*radius-.044*x*y);
+      g.attributes.uv.setXY(i,SURFACE3.codes.matte,waterfrontMaterials.shore.rock-1);
+      const dry=Math.min(1,Math.max(0,.29+1.94*h+.17*fold));
+      const k=.62+.37*dry+.081*fold+.043*x;
+      colors.push(k*.986,k,k*(1.017+.051*(1-dry)));
+    }
+    g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    g.computeVertexNormals();g.computeBoundingSphere();
+    return g;
+  };
+  const geo=make(true);
+  geo.lods=[{pixels:74,geometry:geo},{pixels:0,geometry:make(false)}];
+  return bank[v]=geo;
+};

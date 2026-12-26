@@ -135,6 +135,7 @@ function streetSigns(kit,STREET){
       _q.setFromEuler(_e.set(swing * 0.75, s.yaw, swing * 0.52));
       _s.set(1, 1, 1);
       _m4.compose(_p, _q, _s);
+      (s.center??=new THREE.Vector3()).set(0,2.18,0).applyMatrix4(_m4);
       SIGNS.mesh.setMatrixAt(i, _m4);
       any = true;
     }

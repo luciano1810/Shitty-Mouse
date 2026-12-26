@@ -51,7 +51,7 @@ function pursuitSenses(world){
       const dot=Math.cos(a.ang)*(rat.x-a.x)+Math.sin(a.ang)*(rat.y-a.y);
       if(dot<d*Math.cos(half))return false;
     }
-    return lineOfSight(a.x,a.y,rat.x,rat.y);
+    return actorSeesRat(a);
   }
   function humanSight(u){return (u.role==='tank'?18:u.role==='army'||u.role==='agent'?12:10)*TILE;}
   function sniff(c){

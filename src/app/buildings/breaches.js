@@ -94,7 +94,7 @@ const CITYBREACH=(()=>{
         return false;
       }
       if(indirect&&!result.changed)WRECK3.scatter(pos,material,2,.54);
-      else CITYDAMAGE.chip(pos,material,h.hp,indirect);
+      else CITYDAMAGE.chip(pos,material,h.hp,indirect,!!h.glassTop);
       stress(rec,h,info,indirect,fromRat,depth);
       return false;
     }
@@ -125,7 +125,7 @@ const CITYBREACH=(()=>{
     WallDamage.advance(G.t,resolve);
     StructuralDamage.update();
     falls.advance(dt);
-    BreachTrim.update(WorldManager.layer(),Openings.portal);
+    BreachTrim.update(WorldManager.layer(),Openings.portal,Openings.wallMeshes,Tide.inspectionCamera||R3.camera);
   }
   function reset(){
     falls.reset();

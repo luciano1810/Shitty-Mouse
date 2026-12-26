@@ -1,5 +1,12 @@
 function fixtureLamps(cityPart,kit){
   const {BUILDERS, bases, emit, itPhase, itR, shade}=kit;
+  const collar=FORM3.loft('y',[[0,.17,.17],[.038,.173,.173],[.054,.136,.136],
+    [.152,.097,.097],[.17,.099,.099]],9).toNonIndexed();
+  // 小五金只写入父件的材质分区，不改变灯杆或站台接触形状。
+  const trim=(B,x,y,z,w,h,d,col,yaw=0,pitch=0,roll=0)=>
+    emit(B.bucket('metal'),bases().box,B.localM(x,y,z,w,h,d,yaw,pitch,roll),col);
+  const visor=new THREE.CylinderGeometry(.147,.144,.143,10,1,true,-Math.PI*.46,Math.PI*.92).toNonIndexed();
+  visor.rotateX(-Math.PI/2);
   BUILDERS.streetlamp = function (B, it){
     const P = it.pal, kind = it.kind;
     const tall = kind === 'downtown' ? 6.4 : kind === 'industrial' ? 5.9 : kind === 'waterfront' ? 5.2 : kind === 'civic' ? 4.9 : 4.4;
@@ -9,6 +16,8 @@ function fixtureLamps(cityPart,kit){
     B.cyl('metal', 0, 0.16, 0, 0.23, 0.32, dark, 8);
     B.cyl('metal', 0, tall / 2, 0, 0.075, tall, metal, 7);
     B.cyl('metal', 0, 0.55, 0, 0.11, 0.24, metal, 7);
+    emit(B.bucket('metal'),collar,B.localM(0,.311,0,1,1,1),metal);
+    for(const i of [-1,1])for(const j of [-1,1])trim(B,.137*i,.328,j*.137,.042,.026,.041,dark);
     const sides = double ? [1, -1] : [1];
     for (const s of sides){
       B.cyl('metal', s * arm / 2, tall - 0.16, 0, 0.055, arm, metal, 6, 0, 0, Math.PI / 2);
@@ -19,7 +28,10 @@ function fixtureLamps(cityPart,kit){
       B.pool(s * (arm + 0.10), 0, kind === 'downtown' ? 3.6 : kind === 'industrial' ? 3.1 : 2.8, P.pool);
     }
     if (kind === 'downtown' || kind === 'commercial'){
-      B.box('metal', 0, tall - 1.45, 0, 0.08, 0.08, 0.08, dark, 0, 0, 0);
+      for(const y of [tall-1.446,tall-2.054]){
+        trim(B,.172,y,0,.365,.042,.047,dark);
+        trim(B,.34,y,0,.047,.044,.592,metal);
+      }
       B.box('solid', 0.34, tall - 1.75, 0, 0.03, 0.62, 0.52, P.accent, 0, 0, 0);
       B.box('solid', 0.34, tall - 1.75, 0, 0.035, 0.16, 0.54, [0.92, 0.92, 0.88], 0, 0, 0);
     }
@@ -34,6 +46,9 @@ function fixtureLamps(cityPart,kit){
     const H = 4.35;
     B.cyl('metal', 0, 0.14, 0, 0.24, 0.28, P.metal2, 8);
     B.cyl('metal', 0, H / 2, 0, 0.085, H, P.metal, 8);
+    emit(B.bucket('metal'),collar,B.localM(0,.278,0,1.25,1.047,1.25),P.metal);
+    trim(B,.437,H-.351,0,1.016,.052,.059,P.metal2,0,0,.487);
+    for(const y of [H-.574,H-.124])trim(B,0,y,0,.207,.093,.208,P.metal2);
     B.cyl('metal', 1.25, H - 0.12, 0, 0.065, 2.5, P.metal, 7, 0, 0, Math.PI / 2);
     B.box('metal', 0, H - 0.08, 0, 0.12, 0.12, 0.12, P.metal2, 0, 0, 0);
     B.box('solid', 2.30, H - 0.68, -0.02, 0.46, 1.16, 0.10, [0.05, 0.06, 0.06], 0, 0, 0);
@@ -43,11 +58,18 @@ function fixtureLamps(cityPart,kit){
     for (let i = 0; i < 3; i++){
       const y = H - 0.31 - i * 0.34;
       B.cyl('solid', 2.30, y, 0.23, 0.13, 0.035, [0.10, 0.11, 0.10], 10, 0, Math.PI / 2);
+      emit(B.bucket('metal'),visor,B.localM(2.3,y,.286,1,1,1),P.metal2);
       B.bulb(2.30, y, 0.25, sigColors[i], 0, 0.115, { signal: i, axis: axis });
     }
+    for(const y of [2.415,2.697]){
+      trim(B,.17,y,.019,.355,.038,.046,P.metal);
+      trim(B,.318,y,.113,.041,.038,.208,P.metal);
+    }
+    trim(B,.32,2.811,.237,.048,.134,.06,P.metal2);
+    trim(B,.32,2.861,.272,.263,.261,.066,P.metal2);
     B.box('solid', 0.32, 2.55, 0.24, 0.30, 0.46, 0.14, [0.06, 0.07, 0.07], 0, 0, 0);
     B.bulb(0.32, 2.50, 0.32, [0.25, 1.0, 0.55], 0, 0.085, { signal: 2, axis: 1 - axis });
-    B.sign(0.32, 2.86, 0.31, 0.22, 0.22, 3, [1, 1, 1], 0, 0);
+    B.sign(0.32, 2.86, 0.314, 0.22, 0.22, 3, [1, 1, 1], 0, 0);
     B.pool(0, 0, 1.8, [1.0, 0.55, 0.28]);
   };
 
@@ -74,11 +96,29 @@ function fixtureLamps(cityPart,kit){
     B.box('glass', 0, 1.45, -0.64, 2.75, 1.85, 0.05, [0.52, 0.74, 0.80], 0, 0, 0);
     B.box('metal', 0, 2.35, -0.64, 2.85, 0.08, 0.08, metal, 0, 0, 0);
     B.box('metal', 0, 0.95, -0.64, 2.85, 0.06, 0.06, metal, 0, 0, 0);
-    B.box('solid', -.45, 0.46, -0.12, 1.5, 0.09, 0.48, P.wood, 0, 0, 0);
+    B.box('solid',-.45,.451,-.12,1.5,.072,.48,dark);
+    for(let j=0;j<3;j++){
+      trim(B,-.45,.486,-.282+.16*j,1.532,.042,.146,shade(P.wood,.866+j*.094));
+      trim(B,-.45,.631+j*.14,-.372-.037*j,1.525,.127,.046,shade(P.wood,1-.062*j),0,-.24);
+    }
+    for(const side of [-1,1]){
+      trim(B,-.45+side*.58,.707,-.405,.046,.579,.044,dark,0,-.24);
+      const x=side*1.35;
+      trim(B,x,1.416,-.54,.083,1.993,.194,dark);
+      trim(B,x,2.196,-.211,.061,.914,.058,dark,0,.88);
+      trim(B,x,2.454,-.114,.082,.078,1.396,metal);
+      trim(B,x,.133,-.42,.216,.151,.219,dark);
+    }
     for(const s of [-1,1])B.box('metal',-.45+s*.58,.224,-.12,.08,.448,.42,dark);
     B.box('solid', 1.48, 1.55, -0.42, 0.16, 2.3, 0.62, P.accent, 0, 0, 0);
-    B.sign(1.48, 1.62, -0.10, 0.54, 0.98, 0, [1, 1, 1], 0, 0);
-    B.sign(-.26,2.10,-.602,1.45,.44,P.plate||0,[1,1,1],0,0);
+    for(const side of [-1,1]){
+      const x=1.48+side*.085;
+      B.sign(x,2.262,-.42,.519,.519,0,[1,1,1],side*Math.PI*.5,0);
+      trim(B,x,1.387,-.42,.011,.989,.541,[.87,.82,.664]);
+      for(let j=0;j<5;j++)trim(B,x+side*.009,1.728-.157*j,-.42,.012,j?.029:.071,j%2?.292:.388,dark);
+    }
+    trim(B,-.26,2.10,-.602,1.561,.515,.043,dark);
+    B.sign(-.26,2.10,-.573,1.404,.452,P.plate??16,[1,1,1],0,0);
     B.box('glow', 0, 2.47, 0.55, 2.4, 0.035, 0.06, [1.0, 0.92, 0.72], 0, 0, 0);
     B.bulb(0, 2.44, 0.55, [1.0, 0.90, 0.70], itPhase(it, 5), 0.09);
     B.pool(0, 0, 1.8, [1.0, 0.84, 0.52]);

@@ -56,6 +56,27 @@ const PursuitTank=(()=>{
   function tankGroundY(x,y){
     return CITYGAME.groundYAt(x,y) ?? CITY3D.walkHeightAt?.(x/TILE,y/TILE) ?? 0;
   }
+  // 所有爆炸（包括自己发射的炮弹）按爆心到车体中心的距离判定。
+  // 不走行人伤亡流程，连锁爆炸也只保留一次残骸。追击循环自行回收失效单位。
+  function blast(at,r){
+    const pursuit=G.pursuit;
+    if(at.scope!=='street'||!pursuit?.map||pursuit.map!==MAP[0])return 0;
+    let hits=0;
+    for(const u of pursuit.units){
+      if(u.role!=='tank'||u.dead||u.floor||Math.hypot(u.x/TILE-at.x,u.y/TILE-at.z)>r)continue;
+      const base=tankGroundY(u.x,u.y);
+      if(Math.abs(base-at.base)>1.3)continue;
+      u.dead=true;u.attack=null;u.shell=null;u.engaged=false;
+      stop(u);
+      WRECK3.disabledTank(u,base);
+      const p={scope:'street',x:u.x/TILE,z:u.y/TILE,base,y:base+1.03};
+      WRECK3.scatter(p,'metal',12,1.3);
+      WRECK3.plume(p,'wreck',4.8,1.46);
+      WRECK3.scar(p,'metal');
+      hits++;
+    }
+    return hits;
+  }
   function tankSees(u,d){
     if(G.inHole || rat.hidden>0 || rat.inv>0 || u.floor!==G.floor)return false;
     if(d>18*TILE)return false;
@@ -87,7 +108,7 @@ const PursuitTank=(()=>{
     const at={x:bx,z:bz,y:by+.52,base:by,scope:'street'};
     if(!u.crushEvidence)u.crushEvidence=Evidence.begin('tank','坦克碾压误损',u,at);
     const hits=Evidence.within(u.crushEvidence,()=>
-      CITYDAMAGE.area(at,1.85,true,{amount:18,cars:true,guards:true}));
+      CITYDAMAGE.area(at,1.85,true,{amount:18,cars:true,guards:true,tracks:true}));
     if(hits>0){
       u.pitchKick=Math.max(u.pitchKick||0,.32);
       WRECK3.scatter(at,'metal',8,1.15);
@@ -283,5 +304,5 @@ const PursuitTank=(()=>{
   function aimed(u){
     return Math.abs(wrapAng(Math.atan2(rat.y-u.y,rat.x-u.x)-(u.turretAng??u.ang)))<.52;
   }
-  return {arrivalTank,tankSees,updateTurret,chaseTank,fireTankShell,stepShell,aimed};
+  return {blast,arrivalTank,tankSees,updateTurret,chaseTank,fireTankShell,stepShell,aimed};
 })();

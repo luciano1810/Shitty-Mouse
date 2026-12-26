@@ -52,7 +52,7 @@ const Commute=(()=>{
   function stand(a){
     if(!bikes)bikes=models.rack();
     if(rack!==a){fall=-100;rack=a;}
-    bikes.position.set(a.cx+.82*Math.sin(a.rot||0),.025,a.cz+.82*Math.cos(a.rot||0));
+    bikes.position.set(a.cx+.89*Math.sin(a.rot||0),a.owner?.gy??.025,a.cz+.89*Math.cos(a.rot||0));
     bikes.rotation.y=a.rot||0;
     bikes.visible=!a.destroyed;
   }
@@ -74,7 +74,8 @@ const Commute=(()=>{
         AU.noise(AU.now(),.14,1650,.039);AU.tone(AU.now(),1180+i*110,720,.21,'sine',.027);
       }
       b.rotation.z=-angle;
-      b.position.y=.13*Math.sin(angle);
+      const support=bikes.userData.support,u=angle*96/pi,j=Math.floor(u);
+      b.position.y=support[j]+(support[j+1]-support[j])*(u-j);
     }
   }
   function update(dt){
@@ -98,7 +99,7 @@ const Commute=(()=>{
       if(c.effect?.crashed&&!c.effect.exploded&&c.effect.burning>0&&c.effect.burning<=.5)prelude=true;
     });
     models.finish(count);
-    if(prelude)AU.duck(.1,.98);
+    if(prelude)AU.duck(.15,.46);
     if(G.t>=scan){
       scan=G.t+.48;
       if(!rack){

@@ -1,7 +1,7 @@
 function venueActions(api){
   'use strict';
   const P=Math.PI, TAU2=TAU, T=TILE;
-  const {Casebook, EventNPCs, addFX, addNoise, triggerImpact, dropFood, emitNews, emitQuote, gap, knockPerson, nearbyCats, nearbyPeople, nearbyPursuers, now, npcMakeCrowd, onOutdoorCinema, openSpot, registerCommercialHit, slowPursuer, sound, stunCat, tell} = api;
+  const {Casebook, EventNPCs, addFX, addNoise, groundAt, triggerImpact, dropFood, emitNews, emitQuote, gap, knockPerson, nearbyCats, nearbyPeople, nearbyPursuers, now, npcMakeCrowd, onOutdoorCinema, openSpot, registerCommercialHit, slowPursuer, sound, stunCat, tell} = api;
   // 沿当前方向推走道具。路径、沿途命中和终点撞击都使用同一个可达距离。
   function slideProp(p,mesh,{length,width,reach,range,seconds,person,cat,pursuer,impact}){
     const dir=rat.ang,dx=Math.cos(dir)*T,dy=Math.sin(dir)*T;
@@ -9,10 +9,16 @@ function venueActions(api){
     for(let s=1;s<=length;s+=.75){
       if(!openSpot(p.x+dx*s,p.y+dy*s,width)){distance=Math.max(1.2,s-.5);break;}
     }
+    // 特效复用现场网格，冷却时只让留在现场的底座继续显示。
+    const boat=p.kind==='lifeboatSled';
+    mesh.visible=true;
+    p.slideUntil=now()+1.4;
     addFX(mesh,1.4,(m,u)=>{
       const d=distance*Math.min(1,u*1.25);
-      m.position.set((p.x+dx*d)/T,p.baseY||0,(p.y+dy*d)/T);
-      m.rotation.y=-dir;
+      const x=p.x+dx*d,y=p.y+dy*d;
+      const leave=boat?Math.max(0,1-d/1.7):0;
+      m.position.set(x/T,groundAt(x,y)+leave*.345,y/T);
+      m.rotation.set(.149*leave,(boat?P/2:0)-dir,0,'YXZ');
     });
     for(let s=1.5;s<=distance;s+=2.2){
       const x=p.x+dx*s,y=p.y+dy*s;
@@ -27,6 +33,7 @@ function venueActions(api){
     if(!p||p.part?.broken||p.cool>now())return false;
     const t=now();
     const spot={x:p.x,y:p.y,floor:G.floor};
+    p.lastUse=t;
     switch(p.kind){
       case 'pigeons':{
         p.cool=t+18;p.flyUntil=t+17;p.dropPending=true;
@@ -91,7 +98,11 @@ function venueActions(api){
         for(const c of cats){c.glassAt=t;stunCat(c,3.2,'撞成二维扁脸！');}
         for(const u of nearbyPursuers(p.x,p.y,3.2*T))slowPursuer(u,3.0,'门掉下来了！');
         for(let i=0;i<8;i++){
-          const f=encounterPart('宣传彩页',(box)=>{box(i%2?0xff7b9c:0xffe46b,0,0,0,.18,.01,.24);});
+          const f=encounterPart('宣传彩页_'+(i%2),(box)=>{
+            box(i%2?0xd77977:0xdab651,0,0,0,.18,.009,.24);
+            for(let j=0;j<3;j++)box(0xfce8b8,0,.006,.017+j*.023,.13-j*.022,.003,.012);
+            box(0x484451,0,.006,-.052,.108,.003,.05);
+          });
           const ox=(Math.random()-.5)*2.4,oz=(Math.random()-.5)*1.4;
           addFX(f,2.2,(m,u)=>{m.position.set(p.x/T+ox,(p.baseY||0)+2.4*(1-u)+.05,p.y/T+oz);m.rotation.set(u*6,u*4,u*5);});
         }
@@ -106,14 +117,14 @@ function venueActions(api){
         const hitList=[];
         for(let i=0;i<5;i++){
           const ang=dir+(i-2)*.18;
-          const ball=encounterPart('滚街榴莲',(box,cyl,sph)=>{
-            sph(0x9ab82e,0,.22,0,.22,.24,.22);
-            sph(0xd2e354,0,.22,0,.26,.12,.12);
-          });
+          const ball=DistrictModels.durian();
+          const from=p.mesh.fruit.children[i].position;
           const distM=11+i*1.4;
           addFX(ball,2.1,(m,u)=>{
-            const bx=p.x/T+Math.cos(ang)*distM*u,bz=p.y/T+Math.sin(ang)*distM*u;
-            m.position.set(bx,(p.baseY||0)+Math.abs(Math.sin(u*14+i))*.28,bz);
+            const leave=Math.max(0,1-u*8);
+            const bx=p.x/T+from.x*leave+Math.cos(ang)*distM*u,bz=p.y/T+from.z*leave+Math.sin(ang)*distM*u;
+            const h=groundAt(bx*T,bz*T);
+            m.position.set(bx,h+.204+(from.y-.204)*leave+Math.abs(Math.sin(u*14+i))*.28*(1-leave),bz);
             m.rotation.set(u*16,ang,0);
           });
           // 沿路径判定命中路人与猫并扩散榴莲臭气
@@ -219,10 +230,12 @@ function venueActions(api){
         const targetActor=nearbyCats(p.x,p.y,9*T)[0]||nearbyPursuers(p.x,p.y,9*T)[0];
         const tx=targetActor?targetActor.x:p.x+Math.cos(rat.ang)*8*T;
         const ty=targetActor?targetActor.y:p.y+Math.sin(rat.ang)*8*T;
-        const shot=encounterPart('飞驰篮球',(box,cyl,sph)=>{sph(0xe86f24,0,.22,0,.24,.24,.24);});
+        const shot=p.mesh.ball.clone();
+        const lift=shot.position.y;
+        shot.visible=true;
         addFX(shot,.75,(m,u)=>{
           const bx=(p.x+(tx-p.x)*u)/T,bz=(p.y+(ty-p.y)*u)/T;
-          m.position.set(bx,(p.baseY||0)+.25+Math.sin(u*P)*2.6,bz);
+          m.position.set(bx,(p.baseY||0)+lift*(1-u)+.222*u+Math.sin(u*P)*2.6,bz);
           m.rotation.x=u*18;
         });
         if(targetActor){
@@ -276,7 +289,7 @@ function venueActions(api){
         p.cool=t+11;
         sound(p,'whoosh');addNoise(26,p.x,p.y);
         tell(p,'空推床自动接诊！！直达急诊科！','#87e4ff',18);
-        const flying=encounterPart('暴走推床',(box,cyl)=>{box(0xdbe8f0,0,.65,0,1.95,.18,.88);box(0xffffff,-.68,.8,0,.42,.12,.72);});
+        const flying=p.mesh.bed.clone();
         const hitTarget=slideProp(p,flying,{
           length:12,width:14,reach:2,range:2.2,seconds:3.6,
           person:'我没挂号啊！！',cat:'顺路送去宠物急诊！',pursuer:'躺平直达急诊科！',
@@ -393,7 +406,14 @@ function venueActions(api){
         triggerImpact(p,p.x,p.y,{r:2.6,amount:14,blast:true,crashCars:true,shake:.55,col:'#e8e4d8',scatter:'stone',label:'塔吊水泥袋坠落砸毁'});
         dropFood(p.x+35,p.y+25,'rice');dropFood(p.x-35,p.y-25,'cheese');
         for(let i=0;i<8;i++){
-          const hat=encounterPart('飞天安全帽',(box,cyl,sph)=>{sph(0xf5ae29,0,0,0,.2,.14,.2);});
+          const hat=encounterPart('飞天安全帽',(box,cyl,sph,form,coat)=>{
+            const {lathe,pad}=EncounterCraft(box,cyl,sph,form,coat);
+            coat('plastic',()=>{
+              lathe(0xe8a23a,0,0,0,[[-.06,.168],[-.034,.164],[.078,.133],[.118,.07]]);
+              pad(0xe8a23a,0,-.054,.096,.318,.024,.243);
+              pad(0xe8a23a,0,.111,0,.047,.029,.169);
+            });
+          });
           const a=i/8*TAU2;
           addFX(hat,2.2,(m,u)=>{m.position.set(p.x/T+Math.cos(a)*6.5*u,(p.baseY||0)+Math.max(.12,5.5*(1-u*u)),p.y/T+Math.sin(a)*6.5*u);});
         }
@@ -418,9 +438,9 @@ function venueActions(api){
         tell(p,'活鱼缸大解放！海水+活鱼滑道启动！','#52d4ff',18);
         ring(p.x,p.y,'#52d4ff',16,225,.65);
         for(let i=0;i<10;i++){
-          const f=encounterPart('逃跑活鱼',(box,cyl,sph)=>{sph(i%2?0xff944d:0xdcf2ff,0,.12,0,.2,.1,.08);});
+          const f=DistrictModels.marketFish(i);
           const a=Math.random()*TAU2,d=1+Math.random()*5;
-          addFX(f,3.6,(m,u)=>{m.position.set(p.x/T+Math.cos(a)*d*u,(p.baseY||0)+.12+Math.abs(Math.sin(u*18+i))*.42,p.y/T+Math.sin(a)*d*u);m.rotation.y=u*12;});
+          addFX(f,3.6,(m,u)=>{m.position.set(p.x/T+Math.cos(a)*d*u,(p.baseY||0)+.12+1.65*Math.max(0,1-4.5*u)+Math.abs(Math.sin(u*18+i))*.42,p.y/T+Math.sin(a)*d*u);m.rotation.set(.56*Math.sin(u*25+i),-a,.47*Math.sin(u*18+i));});
         }
         dropFood(p.x+30,p.y+24,'fish');dropFood(p.x-28,p.y-24,'fish');
         for(const n of nearbyPeople(p.x,p.y,5.6*T))knockPerson(n,p,'踩鱼比踩屎还滑！！',3.2);
@@ -436,8 +456,8 @@ function venueActions(api){
         tell(p,'香槟泡沫喷射 8 米！橙色救生圈精准套猫！','#ffdf78',18);
         burst(p.x,p.y,28,'#fff4c2',165);
         const dir=rat.ang;
-        const buoy=encounterPart('飞天救生圈',(box,cyl)=>{cyl(0xff6b2b,0,.2,0,.42,.14);});
-        addFX(buoy,1.4,(m,u)=>{m.position.set(p.x/T+Math.cos(dir)*7*u,(p.baseY||0)+.3+Math.sin(u*P)*2.2,p.y/T+Math.sin(dir)*7*u);m.rotation.x=u*12;});
+        const buoy=DistrictModels.buoy();
+        addFX(buoy,1.4,(m,u)=>{m.position.set(p.x/T-.67*(1-u)+Math.cos(dir)*7*u,(p.baseY||0)+.656-.285*u+Math.sin(u*P)*2.2,p.y/T+Math.sin(dir)*7*u);m.rotation.x=u*12;});
         const cats=nearbyCats(p.x,p.y,7*T);
         const pur=nearbyPursuers(p.x,p.y,7*T);
         for(const c of cats)stunCat(c,3.8,'脖子被救生圈套住啦！');
@@ -580,7 +600,7 @@ function venueActions(api){
         p.cool=t+13;
         sound(p,'whoosh');addNoise(28,p.x,p.y);
         tell(p,'教学救生艇顺坡狂滑！一路撞毁沿街护栏把追兵铲进船里！','#ff7a3b',18);
-        const sled=encounterPart('狂滑救生艇',(box,cyl,sph)=>{sph(0xff6b2b,0,.35,0,.78,.32,1.35);});
+        const sled=p.mesh.boat.clone();
         slideProp(p,sled,{
           length:10.5,width:16,reach:2.2,range:2.4,seconds:3.8,
           person:'我怎么上船了？！',cat:'被铲进救生艇兜风！',pursuer:'快停船！晕船啦！',

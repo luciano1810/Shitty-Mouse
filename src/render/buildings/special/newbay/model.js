@@ -1,5 +1,5 @@
 // Metres, local +X west and +Z north. Both the model viewer and city use these surfaces.
-function newBayGeometry(T,mesh){
+function newBayGeometry(T,mesh,maxEdge=1.8){
 const sweep=newBaySweep
 // Tessellate long edges before bending a panel so its trim and glass stay aligned.
 function curvedPanel(geo,vertical=false){
@@ -11,7 +11,7 @@ function curvedPanel(geo,vertical=false){
  }
  function tri(a,b,c){
   const ab=edge(a,b),bc=edge(b,c),ca=edge(c,a)
-  if(Math.max(ab,bc,ca)<=3.24){faces.push(a,b,c);return}
+  if(Math.max(ab,bc,ca)<=maxEdge*maxEdge){faces.push(a,b,c);return}
   if(bc>ab&&bc>=ca)[a,b,c]=[b,c,a]
   else if(ca>ab&&ca>bc)[a,b,c]=[c,a,b]
   const key=Math.min(a,b)*1000000+Math.max(a,b)
@@ -41,7 +41,7 @@ function plazaOffset(x,y,z){
 }
 // Panes are built in world space after facade shaping, so each of the four
 // edges remains straight even on a curved or inclined part of the envelope.
-function paneAt(sample,upper=false){
+function paneAt(sample,upper=false,margin=0){
  const pt=(u,v)=>{
   let [x,y,z]=sample(u,v)
   if(!upper)[x,y,z]=sweep(x,y,z)
@@ -64,20 +64,87 @@ function paneAt(sample,upper=false){
  let depth=0
  for(let j=0;j<=8;j++)for(let k=0;k<=2;k++)
   depth=Math.max(depth,pt(j/8,k/2).sub(origin).dot(normal)-slope*(k/2-.5))
- function panel(c,inset,front,back){
-  const geo=new T.BoxGeometry(1,1,1),a=geo.attributes.position
+ function panel(c,inset,front,back,offset=0,bar=0,v=0,span=0,glass=false){
+  // A single two-sided pane avoids tinting the display twice.
+  const geo=glass?new T.PlaneGeometry(1,1):new T.BoxGeometry(1,1,1),a=geo.attributes.position
   const flip=axis.clone().cross(up).dot(normal)>0?1:-1
   for(let i=0;i<a.count;i++){
-   const p=origin.clone().addScaledVector(axis,a.getX(i)*(width-2*inset))
-    .addScaledVector(up,a.getY(i)*(1-2*inset/h))
-    .addScaledVector(normal,a.getZ(i)*flip>0?front:back)
+   const p=origin.clone().addScaledVector(axis,offset+a.getX(i)*(bar||width-2*inset))
+    .addScaledVector(up,v+a.getY(i)*(span||1-2*inset/h))
+    .addScaledVector(normal,glass||a.getZ(i)*flip>0?front:back)
    a.setXYZ(i,p.x,p.y,p.z)
   }
-  geo.userData.pane=true;geo.computeVertexNormals()
+  geo.userData.pane=true;geo.userData.displayGlass=glass;geo.computeVertexNormals()
   mesh(geo,c,0,0,0)
  }
- panel('987451',0,depth+.042,-.055)
- panel('26434a',.068,depth+.066,depth+.043)
+ // The same sloping plane defines the opening, frame, glass and recess.
+ // The two outer edges of a pier follow the deformed storey boundary.
+ const detailed=maxEdge<3
+ if(margin){
+  const flip=axis.clone().cross(up).dot(normal)>0?1:-1
+  for(const side of [-1,1]){
+   const jamb=new T.BoxGeometry(1,1,1),a=jamb.attributes.position
+   for(let i=0;i<a.count;i++){
+    const v=a.getY(i),outer=a.getX(i)*side>0
+    const p=outer?pt(side<0?-margin:1+margin,v+.5):
+     origin.clone().addScaledVector(up,v).addScaledVector(axis,side*width*.5)
+    p.addScaledVector(normal,a.getZ(i)*flip>0?(outer?0:depth+.021):-.668)
+    a.setXYZ(i,p.x,p.y,p.z)
+   }
+   jamb.userData.pane=true;jamb.computeVertexNormals()
+   mesh(jamb,'ede6d9',0,0,0)
+   panel('987451',0,depth+.032,-.565,side*(width-.078)*.5,.088)
+   panel('d3b990',0,depth+.039,-.61,0,width+.022,side*.486,.055)
+  }
+  if(detailed){
+   // The back of each shop window is independent of the curved collision
+   // lining. Alternate louvres, display shelves and backlit panels.
+   const style=Math.abs(Math.round(origin.x*5+origin.z*3+origin.y*7))%5
+   const display=origin.y<3.1
+   const tone=['325862','426976','31545e','655449','44646e'][style]
+   panel(tone,.014,-.621,-.65)
+   panel('463933',0,-.137,-.632,0,width-.08,-.431,.073)
+   panel('c7bca3',0,-.193,-.626,0,width-.08,.421,.058)
+   panel('f7d6a6',0,-.25,-.346,0,width*.78,.379,.024)
+   if(display||style===3){
+    for(let j=0;j<2;j++){
+     const v=-.29+j*.286
+     panel('ad7447',0,-.258,-.58,0,width*.78,v,.034)
+     const count=Math.min(6,Math.max(2,Math.floor(width/.56)))
+     for(let i=0;i<count;i++){
+      const b=(i+.5-count*.5)*width*.72/count,t=(style+i*3+j)%5,k=.071+.024*t
+      panel(['e5bd65','598686','a85841','ddb07a','81a987'][t],0,-.344,-.527,b,.239,v+.017+k*.5,k)
+      if(t%2===0)panel('ede1bf',0,-.339,-.344,b,.162,v+.017+k*.52,.025)
+     }
+    }
+   }else if(style===0||style===2){
+    for(let j=0;j<5;j++)panel('73909a',0,-.29,-.51,0,width-.183,.31-j*.104,.039)
+   }else{
+    for(const side of [-1,1]){
+     const b=side*width*.247
+     panel('adbcaa',0,-.519,-.616,b,width*.33,.013,.545)
+     panel('657f76',0,-.509,-.519,b,width*.246,-.115,.053)
+     panel(style===1?'997645':'507680',0,-.509,-.519,b,width*.214,.069,.197)
+    }
+   }
+   panel('92bbc2',.04,-.119,-.135,0,0,0,0,true)
+  }else panel('345360',.043,-.119,-.16)
+ }else{
+  panel('987451',0,depth+.042,-.055)
+  panel('26434a',.068,depth+.066,depth+.043)
+ }
+ // 玻璃、横档和滴水边在同一倾斜切平面上，转角处跟随幕墙的弯曲方向。
+ if(width>1.3&&h>.68){
+  const panes=Math.min(4,Math.ceil(width/1.76))
+  for(let i=1;i<panes;i++)
+   panel('334854',.044,depth+.091,margin?-.15:depth+.062,width*(i/panes-.5),.061)
+  if(maxEdge<3){
+   panel('334854',.04,depth+.08,margin?-.148:depth+.061,0,width-.06,.237,.044/h)
+   panel('b88b5d',0,depth+.21,depth-.04,0,width+.11,-.495,.076/h)
+  }
+ }
+ // The projecting bronze cap follows the skew of the actual panel frame.
+ if(width>1.1&&h>.5)panel('d2aa70',.028,depth+.093,depth+.041,width*.5-.036,.033)
 }
 function shape(geo,g,x,y,z){
  if(!geo.userData.pane&&!geo.userData.interlock){
@@ -114,7 +181,7 @@ function newBayParts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX
  const {cos,sin,PI}=Math,tau=2*PI
  const shell='f5f5ed',ink='133340',aqua='158c95',copper='cd663f',lime='badd56',wood='d89e67',fern='347e60',pale='c9e4df'
  // A continuous ribbon with variable depth, radius and elevation.
- function band(color,point,start=0,end=tau,n=100){
+ function band(color,point,start=0,end=tau,n=100,apron=false){
   const p=[],idx=[]
   for(let j=0;j<=n;j++){
    let a=start+(end-start)*j/n
@@ -126,6 +193,7 @@ function newBayParts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX
   }
   let geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setIndex(idx);geo.computeVertexNormals()
+  if(apron)geo.userData.apron=true
   mesh(geo,color,0,0,0)
  }
  function ring(c,y,h,rx,rz,w,d,x=0,z=0,start=0,end=tau){
@@ -139,7 +207,12 @@ function newBayParts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX
  }
  function tree(x,y,z,r=1){
   cyl(wood,x,y+1.25*r,z,.13*r,2.5*r)
-  for(let i=0;i<3;i++)mesh(new T.SphereGeometry(.85*r,10,7).scale(1,1.35,1),[fern,'65a664','91bb5e'][i],x+.52*r*cos(i*2.1),y+(2.3+i*.35)*r,z+.5*r*sin(i*2.1))
+  for(let i=0;i<6;i++){
+   const a=i*2.399,b=i<4?.674:.291,h=2.36+.226*i
+   const cx=x+b*r*cos(a),cz=z+b*r*sin(a)
+   beam(wood,[x,y+1.43*r,z],[cx,y+h*r,cz],r*.074)
+   mesh(leafyCrown(i%3).clone().scale(.81*r,.87*r,.78*r),[fern,'65a664','91bb5e'][i%3],cx,y+h*r,cz)
+  }
  }
  function chair(x,y,z,c){cyl(ink,x,y+.23,z,.075,.46);cyl(c,x,y+.49,z,.37,.12)}
  function table(x,y,z){
@@ -193,13 +266,17 @@ function newBayParts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX
  const porcelain='ede6d9',umber='985535'
  // Solid spandrels flank recessed windows. Return piers form deep reveals.
  function wall(x,z,w,h,y,angle=0){
-  box(porcelain,x,y+h/2,z,w,h,.64,angle)
+  if(w<3||!indoor)box(porcelain,x,y+h/2,z,w,h,.64,angle)
   if(w<3)return
+  if(indoor){
+   box(porcelain,x,y+h*.155,z,w,h*.31,.64,angle)
+   box(porcelain,x,y+h*.86,z,w,h*.28,.64,angle)
+  }
   const n=Math.ceil(w/6.5),off=angle?Math.sign(x):Math.sign(z)
   for(let j=0;j<n;j++)paneAt((u,v)=>{
    const t=((j+.085+.83*u)/n-.5)*w
    return [x+t*cos(angle)+.32*off*sin(angle),y+h*(.31+.41*v),z-t*sin(angle)+.32*off*cos(angle)]
-  })
+  },false,indoor?.085/.83:0)
  }
  // Sweep from the north door around each side to the south lobby.
  // t is the distance along the storefront, in metres.
@@ -226,11 +303,20 @@ function newBayParts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX
    return skinAt(t,-.42+u*(depth+.42),bottom+(top-bottom)*v)
   },0,run,144)
   strip('b5a694',0,.82,.26)
-  strip(porcelain,.82,10.38,.23)
+  if(indoor){
+   // Close the service gap behind the swept wall. The inset structural
+   // floor stops at the collision liner, up to four metres from the tile.
+   // Carry the slab to its edge, slightly under the existing floor finish.
+   for(const y of [.034,3.594,7.194,9.968]){
+    band('b9a486',(q,u,v)=>skinAt(s<0?q:run-q,-4.92+u*4.65,y-.177+v*.177),0,run,93,true)
+   }
+   for(const [bottom,top] of [[.82,.86],[2.66,4.55],[6.72,7.87],[9.54,10.38]])
+    strip(porcelain,bottom,top,.23)
+  }else strip(porcelain,.82,10.38,.23)
   for(const [lo,hi] of [[.86,2.66],[4.55,6.72],[7.87,9.54]]){
    // Omit the tightest turns, leaving ceramic piers between flat window groups.
    for(const [start,end,count] of [[0,19,3],[19,28.42,3],[28.42,52.42,4],[52.42,61.85,3],[61.85,run,3]]){
-    for(let i=0;i<count;i++)paneAt((u,v)=>skinAt(start+(end-start)*(i+.09+.82*u)/count,.235,lo+v*(hi-lo)))
+    for(let i=0;i<count;i++)paneAt((u,v)=>skinAt(start+(end-start)*(i+.09+.82*u)/count,.235,lo+v*(hi-lo)),false,indoor?.09/.82:0)
    }
   }
   band(shell,(q,u,v)=>{
@@ -345,7 +431,7 @@ function newBayParts({T,white,layer,mesh,box,cyl,sign,paneAt,metal,clear,directX
   let n=Math.floor(Math.max(w,d)/1.1)
   for(let j=0;j<n;j++){
    let t=(j+.5)/n-.5
-   mesh(new T.SphereGeometry(.57,8,5).scale(1,.68,1),j%3?'7ba368':'a5bb63',x+(w>d?t*w:0),y+.7,z+(d>w?t*d:0))
+   mesh(leafyCrown(2).clone().scale(.57,.39,.57),j%3?'7ba368':'a5bb63',x+(w>d?t*w:0),y+.7,z+(d>w?t*d:0))
   }
  }
  for(let s of [-1,1]){

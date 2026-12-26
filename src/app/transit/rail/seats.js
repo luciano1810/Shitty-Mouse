@@ -34,7 +34,7 @@ function stationSeating({session,pos,place,nearestGate,currentCar}){
     place(q);
   }
   function amenity(s){
-    if(s.mode==='hall' && !s.st.vending?.broken && s.u<s.st.hallLeft+2.46 && Math.abs(s.v-3.76)<1.13)return 'vend';
+    if(s.mode==='hall' && !s.st.vending?.broken && s.u>s.st.vendU && s.u<s.st.vendU+1.98 && Math.abs(s.v-3.76)<1.13)return 'vend';
     if(s.mode==='platform'&&s.st.island){
       if(islandSeat(s)!=null)return 'bench';
       return '';

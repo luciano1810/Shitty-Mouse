@@ -74,6 +74,8 @@ const RoadSurface = (() => {
         const mnZ=az<bz?(az<cz2?az:cz2):(bz<cz2?bz:cz2);
         const mxZ=az>bz?(az>cz2?az:cz2):(bz>cz2?bz:cz2);
         if(mxZ<z0||mnZ>z1)continue;
+        // 三角形按包围框登记到所有相交格。只在本次查询与包围框相交的首格收录。
+        if((ix>ix0&&mnX<ix*TOP_SIZE)||(iz>iz0&&mnZ<iz*TOP_SIZE))continue;
         const ux=bx-ax,uz=bz-az,vx=cx2-ax,vz=cz2-az;
         const det=ux*vz-uz*vx;
         if(Math.abs(det)<1e-10)continue;
@@ -217,17 +219,17 @@ const RoadSurface = (() => {
   function bridgeHeight(spans,x,z,street){
     for(const span of spans){
       if(x<span.x0||x>span.x1||z<span.z0||z>span.z1)continue;
-      const {b,step,joint}=span,s=b.along(x,z),off=Math.abs(b.across(x,z));
-      if(s<0||s>b.length||off>b.half)continue;
+      const {b}=span,{step,overlap}=b,s=b.along(x,z),off=Math.abs(b.across(x,z));
+      if(s< -overlap||s>b.length+overlap||off>b.half)continue;
       const lane=b.roadWidth*.5,walk=off>lane;
-      if(walk && Math.min(s,b.length-s)<joint)continue;
-      const section=Math.floor(s/step);
-      const a=Math.min(section*step,b.length-step)-.016,c=a+step+.032;
+      if(walk && !b.onSpan(s))continue;
+      const section=Math.max(0,Math.min(b.sections-1,Math.floor(s/step)));
+      const a=section*step-overlap,c=a+step+2*overlap;
       // 桥由约 1.38 m 一段的直板构成。与桥板共用纵断面端点，
       // 而不是把桥头标高 .041 沿整座桥延伸。
       let top=lerp(b.height(a),b.height(c),(s-a)/(c-a));
       if(walk)top+=off<lane+.142 ? .113 : .105;
-      else if(Math.min(s,b.length-s)>=joint){
+      else if(b.onSpan(s)){
         if(Math.abs(off-lane+.16)<.041||Math.abs(off-.095)<.04||
             (b.roadWidth>6&&section%4<2&&Math.abs(off-lane*.52)<.036))top+=PAINT_LIFT;
         for(const station of [b.start,b.end]){

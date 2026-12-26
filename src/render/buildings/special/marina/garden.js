@@ -92,6 +92,7 @@ const MarinaGardenView = (() => {
       geo=new THREE.BufferGeometry();
       geo.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
       geo.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
+      if(name==='crown')geo._rings={sides:9,rows:6};
       geo.setIndex(index);geo.computeVertexNormals();plants.set(name,geo);
     }
     k.piece(geo,TIDE_KIT.frame(x,y,z,yaw,0,roll).scale(new THREE.Vector3(w,h,d)),color,'matte');
@@ -318,7 +319,7 @@ const MarinaGardenView = (() => {
   function build(shell){
     if(garden)return garden;
     garden=TIDE_KIT.branch(shell,'4F · 海风花园',0,base,0);
-    const k=new TIDE_KIT.Kit(garden,0);
+    const k=new TIDE_KIT.Kit(garden,0,true);
     timberDeck(k);
     const draw={tree,bar,cafe,seat,light,scope,border,curve:border};
     for(const [i,a] of layouts.entries()){

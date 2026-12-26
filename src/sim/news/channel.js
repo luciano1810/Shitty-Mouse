@@ -71,7 +71,10 @@ function newsChannel({daily,kindOf,scenes},advertisement){
     // Do not claim that a delayed accident occurred at the player's new position.
     const place=where||(serial?'老城区':kind==='rail'?'轨道交通':topic==='profit'?'潮湾保险':'潮湾市');
     const tag=serial?'连续报道':(topic==='tankDeploy'||topic==='tankFire')?'军事围捕':'突发破坏';
-    const story={headline:wrap(headline),detail:caption(detail||'潮湾新闻台持续追踪现场进展'),
+    // 任务弹窗可带下一步操作，转播到街头大屏与电视时只播新闻。
+    const directions=/按(?:下|住)?\s*[EeＥ]|[EeＥ]键|快去|马上去|立即冲上|冲上演讲台|前往.{0,10}(?:触发|互动)|[在去].{0,9}拉屎(?:或|触发)/;
+    const story={headline:wrap(directions.test(headline)?place+'现场报道':headline),
+      detail:caption(detail&&!directions.test(detail)?detail:'潮湾新闻台持续追踪现场进展'),
       kind,scene,place:clip(place,10),tag};
     if(!serial||finalPart){
       // Keep one coherent recap of the four-part serial rather than running

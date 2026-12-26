@@ -38,7 +38,8 @@ function airportPassengers(t,layout,world){
     if(!departures())return false;
     return G.npcs.some(n=>{
       const q=n.tripT1;
-      if(!q||n.dead||n.state!=='walk'||!q.ticket)return false;
+      if(!q||n.dead||n.burning||n.onFire||n.state!=='walk'||!q.ticket)return false;
+      if(!world.canStand(n))return false;
       if(gate?!(q.verified&&q.gate===gate&&q.ticket===gate):!(q.screened&&q.lane===lane))return false;
       const v=n.y/TILE-t.y0-z;
       return v>=-1.8&&v<=.88&&Math.abs(n.x/TILE-t.x0-lane)<1.42;
@@ -66,7 +67,8 @@ function airportPassengers(t,layout,world){
       change(n,'cabin','客舱旅客','我的座位在后面。');
     }else if(stage==='sit'){
       if(Passengers.riding(n)!==airframe(q.gate)||!q.seat)return false;
-      const free=o=>o&&!o.broken&&!o._hidden&&!o.occupied&&world.playerSeat()!==o;
+      const free=o=>o&&!o.broken&&!o._hidden&&!o.occupied&&world.playerSeat()!==o&&
+        canApproach(n,TILE*layout.aisleSeat(o),TILE*(o.y+.499));
       if(!free(q.seat)){
         const other=world.fittings().find(o=>o.gate===q.gate&&o.service==='seat'&&o.row===q.seat.row&&free(o));
         if(!other)return false;
@@ -81,8 +83,10 @@ function airportPassengers(t,layout,world){
   }
   function leave(n){
     if(n.post?.seat)n.post.seat.occupied=false;
+    if(n.vehicleSeat?.seat)n.vehicleSeat.seat.occupied=false;
     Passengers.leave(n);
     n.tripT1=null;n.post=null;
+    n.seatMix=0;n.activity=null;n.activityPhase=0;
     return false;
   }
   // 正常行进和遇险退避均经过当前楼层的碰撞，不沿路径强制吸附。
@@ -109,7 +113,7 @@ function airportPassengers(t,layout,world){
     };
     if(world.avoid(n,dt)){
       if(q.index===q.path.length)return leave(n);
-      if(n.seatMix>0)n.seatMix=Math.max(0,n.seatMix-6.5*dt);
+      n.seatMix=0;
       return walk(n,dt);
     }
     if(q.index===q.path.length){
@@ -129,7 +133,10 @@ function airportPassengers(t,layout,world){
       return wait();
     }
     const [u,v,stage,seconds=0]=q.path[q.index];
-    if(!canApproach(n,(u+t.x0)*TILE,(v+t.y0)*TILE))return wait();
+    if(!canApproach(n,(u+t.x0)*TILE,(v+t.y0)*TILE)){
+      if(!world.canStand(n))return leave(n);
+      return wait();
+    }
     const dx=u+t.x0-n.x/TILE,dz=v+t.y0-n.y/TILE,d=Math.hypot(dx,dz);
     if(d<.16){
       if(stage)n.ang=stage==='desk'?-Math.PI/2:stage==='reader'?Math.PI:Math.PI/2;

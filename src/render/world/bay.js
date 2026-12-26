@@ -1,5 +1,5 @@
 // 街屋、海堤、桥梁和站场共享滨海场景的分块与视锥。
-function bayScene(city,{roads,fixtures,cityPart,doorSpec,inMerge,railway}){
+function bayScene(city,{roads,fixtures,cityPart,inMerge,railway}){
   const shells=tenementShells(),chunks=[],seaBridges=[];
   let root,body,luminous,shoreJoins;
   function build(){
@@ -13,7 +13,7 @@ function bayScene(city,{roads,fixtures,cityPart,doorSpec,inMerge,railway}){
     seaCrossings(city,kit,roads,seaBridges);
     kit.mode.group=null;
     for(const b of city.beacons)CITYPARTS.group('beacon',()=>shore.beacon(b));
-    streetTenements(city,kit,shells,roads,fixtures,doorSpec);
+    streetTenements(city,kit,shells,roads,fixtures);
     kit.mode.group='signs';
     accessGantries(city,kit,roads,inMerge);
     kit.mode.group='rail';
@@ -28,11 +28,27 @@ function bayScene(city,{roads,fixtures,cityPart,doorSpec,inMerge,railway}){
     sweeping=!!state.wave;
     const p=state.player;
     // 高位镜头能越过几排街屋。此时用完整的相机视锥，窗、檐和主体一起保留。
-    for(const b of chunks)b.mesh.visible=b.inRange=sweeping||(p.x-b.x)**2+(p.z-b.z)**2<b.range*b.range;
+    for(const b of chunks)b.mesh.visible=b.inRange=
+      (sweeping&&!b.small)||(p.x-b.x)**2+(p.z-b.z)**2<(sweeping?108:b.range)**2;
   }
-  function cull(view){
+  function cull(view,camera){
     // 这些静态实例只接收阴影。列车和其他运动部件由各自的模型更新。
-    for(const b of chunks)b.mesh.visible=b.inRange && view.intersectsBox(sweeping&&b.sweepBounds?b.sweepBounds:b.bounds);
+    const pixels=camera?innerHeight*.5*camera.projectionMatrix.elements[5]:0;
+    for(const b of chunks){
+      const mesh=b.mesh,bounds=sweeping&&b.sweepBounds?b.sweepBounds:b.bounds;
+      mesh.visible=b.inRange&&view.intersectsBox(bounds)&&!VISIBILITY3.covered(bounds,camera);
+      if(!mesh.visible||!camera||!b.counts&&!b.fine)continue;
+      const depth=camera.isOrthographicCamera?1:Math.max(1,bounds.distanceToPoint(camera.position));
+      const scale=pixels/depth;
+      // Tiny fasteners and rail webs vanish before long supporting spans.
+      // Use nearest depth, so the zoomed end of a block stays sharp.
+      if(b.fine&&scale<4.5){mesh.visible=false;continue;}
+      if(b.counts){
+        const band=scale>=15?4:scale>=10?3:scale>=6?2:scale>=3.3?1:0;
+        mesh.count=b.counts[band];
+        if(!mesh.count)mesh.visible=false;
+      }
+    }
   }
   return {build,update,cull,seaBridges,
     setIndoor:shells.setIndoor,ruin:shells.ruin,setReplaced:shells.setReplaced,

@@ -10,13 +10,39 @@ const Openings=(()=>{
   const {invalidate}=BreachTrim;
   const {edge}=CityWalls;
   const restores=[],passages=[];
+  let permanentCount=0;
+  function registerPassages(city){
+    const entries=city.allBuildings.flatMap(b=>b.passages||[]);
+    passages.splice(0,permanentCount,...entries);
+    permanentCount=entries.length;
+  }
   let portal=null;
+  // 临时开门由 portal 管理。碎门的裁切随本局受损记录保留，只裁门扇所在的实例。
+  const shattered=new Map();
+  function shatterEntry(b){
+    if(shattered.has(b.id))return;
+    const {px,pz,nx,nz}=BuildingDoors.mounting(b);
+    const cut=BuildingCuts.box(px+nx*.14,pz+nz*.14,.043,2.275,nx?.3:1.06,nx?1.06:.3);
+    shattered.set(b.id,cut);
+    const model=CB3.buildingAt(b.id);
+    if(model?.entryInstance)aperture(model.entryInstance.mesh,cut);
+    for(const m of model?.shell?.children||[])if(m.name.startsWith('entry-'))aperture(m,cut);
+    for(const {mesh} of CBAY.shellFor(b.id)||[])if(mesh.name.startsWith('bay:entry-'))aperture(mesh,cut);
+  }
   function prepareMaterials(group){
     BuildingCuts.warm(group,CB3.facadeMaterials(),CBAY.facadeMaterials());
   }
   function sync(id,root){
     const rec=states.get(id);
     const lobby=portal?.id===id;
+    // 远处受损的楼房首次装配近景时也要应用局部楼板破口。
+    if(rec?.structure&&!rec.ruined&&rec.b.production==='standard'){
+      const slab=root.getObjectByName('cb3-wall:'+id);
+      if(slab)for(const f of rec.structure.floors)
+        for(const cut of f.viewCuts||[])aperture(slab,cut);
+    }
+    const broken=shattered.get(id);
+    if(broken)root.traverse(m=>{if(m.name.startsWith('entry-'))aperture(m,broken);});
     if(lobby || rec&&!rec.ruined&&(rec.holes.size||rec.shellCuts?.length))root.traverse(m=>{
       if(rec?.shellCuts)for(const cut of rec.shellCuts)aperture(m,cut);
       if(lobby)aperture(m,portal);
@@ -25,6 +51,35 @@ const Openings=(()=>{
     });
   }
 
+  function wallMeshes(id,inside,glass){
+    if(glass)return (glass.index!=null?TIDE_MARINA:TIDE_STRUCTURE).paneOwner(glass);
+    if(states.get(id)?.b.jinghu){
+      const walls=[];
+      JINGHU.root(id)?.traverse(m=>{if(m.isMesh&&m._kitBaked)walls.push(m);});
+      return walls;
+    }
+    if(states.get(id)?.b.wanxinli){
+      // 骑楼内外共用这两层窗墙。门侧花格在外景批次，机芯与活动陈设不挂墙面裂纹。
+      const {f1,f2}=WANXINLI.parts||{},walls=[];
+      for(const group of [f1,f2,f1?.parent])for(const mesh of group?.children||[])
+        if(mesh._kitBaked)walls.push(mesh);
+      return walls;
+    }
+    if(inside){
+      const walls=[];
+      CITYGAME.current()?.built?.group.traverse(m=>{
+        if(m.isMesh&&/^ci3:(shell|reveal-\d+):rough$/.test(m.name))walls.push(m);
+      });
+      return walls;
+    }
+    const wall=CB3.buildingAt(id)?.shell?.getObjectByName('cb3-wall:'+id);
+    if(wall)return [wall];
+    const hosts=new Set();
+    for(const {mesh} of CBAY.shellFor(id)||[]){
+      if(/^bay:(structure|shop-frame|street-frame):/.test(mesh?.name))hosts.add(mesh);
+    }
+    return [...hosts];
+  }
   function cutShell(id,cut){
     const shell=CBAY.shellFor(id);
     if(shell)for(const it of shell)aperture(it.mesh,cut);
@@ -39,10 +94,12 @@ const Openings=(()=>{
     if(portal)unpatch(portal);
     portal=null;invalidate();
     if(!b || ruined(b.id))return;
-    portal={...door,door:true,id:b.id,meshes:new Set()};
+    portal={...door,door:true,openDeck:CB3.buildingAt(b.id)?.kind==='parking',id:b.id,meshes:new Set()};
     const pad=CBAY.shellFor(b.id)?.length ? .085 : .036;
     BuildingCuts.lobby.set(b.x0+pad,b.y0+pad,b.x1+1-pad,b.y1+1-pad);
     cutShell(b.id,portal);
+    const entry=CB3.buildingAt(b.id)?.entryInstance;
+    if(entry)aperture(entry.mesh,portal);
   }
   function clearTile(x,z){
     if(x<0 || z<0){
@@ -80,14 +137,37 @@ const Openings=(()=>{
     const cut=region.bay?SectionView.building(rec,change):null;
     if(b.newBay){
       const restore=NEWBAY.section(cut,floor);
+      if(level===b.streetLevel)for(const mesh of CITYGAME.groups()?.roads?.userData.gradeCover||[])
+        for(const gap of floor.viewCuts||[])aperture(mesh,gap);
       if(restore)restores.push(restore);
+    }else if(b.jinghu){
+      const root=JINGHU.root(b.id);
+      if(root)SectionView.floorCuts(root,floor,true,.4);
+      if(cut)root?.traverse(mesh=>aperture(mesh,cut));
+    }else if(b.wanxinli){
+      // 整跨破坏同步切开裙楼檐口，局部孔只裁本层常驻模型，车站另有自己的楼板。
+      const part=level<4?'f'+(level+1):level===4?'workshop':'room';
+      // 五楼修配廊与四楼茶园之间另有一层裙楼顶板，沿同一破口贯穿。
+      const depth=level===4?floor.base-b.floors[3].y-b.floors[3].height+.39:.39;
+      SectionView.floorCuts(WANXINLI.parts?.[part]||WANXINLI.root,floor,true,depth);
+      if(level===4)WANXINLI.parts?.podium?.traverse(mesh=>{
+        for(const gap of floor.viewCuts)aperture(mesh,gap);
+      });
+      if(cut)WANXINLI.root?.traverse(mesh=>aperture(mesh,cut));
     }else if(b.marina)TIDE_MARINA.section(cut,floor);
     else if(b.airport){
       if(cut)TIDE_STRUCTURE.removeWing(floor);
       TIDE_AIRPORT.clearPreview();
       TIDE_TERMINAL.section(cut,floor);
     }
-    else if(cut)cutShell(b.id,cut);
+    else{
+      if(cut)cutShell(b.id,cut);
+      // LOD0 的楼板已并入墙体批次。整跨失稳仍由 shellCuts 处理。
+      if(b.production==='standard'&&(!cut||floor.viewCuts?.length)){
+        const slab=CB3.buildingAt(b.id)?.shell?.getObjectByName('cb3-wall:'+b.id);
+        SectionView.floorCuts(slab,floor,true);
+      }
+    }
     if(cut){
       if(level===(b.streetLevel||0)&&!b.airport&&!b.marina){
         // 倒下的外墙沿原门槛进出。地块内部仍归室内，不能在街层穿入剩余半栋。
@@ -119,7 +199,9 @@ const Openings=(()=>{
     }
     if(inside&&!b.marina)clearPanel(CITYGAME.current().plan,h);
     else if(!lv && CITYGAME.previewPlan()?.buildingId===b.id)clearPanel(CITYGAME.previewPlan(),h);
-    if(b.marina)TIDE_MARINA.broken(h);
+    if(b.wanxinli||b.jinghu){
+      for(const mesh of wallMeshes(b.id,inside))aperture(mesh,h);
+    }else if(b.marina)TIDE_MARINA.broken(h);
     else if(b.airport){
       TIDE_TERMINAL.changeExterior(h);
       const p=TIDE_AIRPORT.preview()?.plan;
@@ -131,9 +213,11 @@ const Openings=(()=>{
     const {b}=rec;
     invalidate();
     if(rec.shellCuts)BuildingCuts.release(rec.shellCuts);
+    if((b.production==='standard'||b.wanxinli||b.jinghu)&&rec.structure)
+      for(const f of rec.structure.floors)if(f.viewCuts)BuildingCuts.release(f.viewCuts);
     CityRooms.invalidate(b.id);
     if(portal?.id===b.id)setPortal(null);
-    if(b.airport||b.marina){
+    if(b.groundCells){
       let mx0=1e9,my0=1e9,mx1=-1e9,my1=-1e9;
       for(const [i,j] of b.groundCells){clearTile(i,j);if(i<mx0)mx0=i;if(j<my0)my0=j;if(i>mx1)mx1=i;if(j>my1)my1=j;}
       CITYDAMAGE.dirtyFloor(0,mx0,my0,mx1,my1);
@@ -157,15 +241,16 @@ const Openings=(()=>{
   }
   function reset(){
     setPortal(null);
+    shattered.clear();
     BuildingCuts.reset();
     for(const rec of states.values())if(rec.ruined){
       if(!rec.b.legacy){CB3.ruin(rec.b.id,false);CBAY.ruin(rec.b.id,false);}
     }
     for(const fn of restores.reverse())fn();
-    restores.length=passages.length=0;
+    restores.length=0;passages.length=permanentCount;
     if(states.size)CITYUI.invalidateDamage();
   }
-  return {sync,applyRoom,applyStructure,setPortal,prepareMaterials,nearby,breach,removeBlock,ruin,reset,
+  return {registerPassages,sync,shatterEntry,wallMeshes,applyRoom,applyStructure,setPortal,prepareMaterials,nearby,breach,removeBlock,ruin,reset,
     entrances:id=>passages.filter(h=>h.id===id&&!ruined(id)),
-    get count(){return passages.length;},get portal(){return portal;}};
+    get count(){return passages.length-permanentCount;},get portal(){return portal;}};
 })();

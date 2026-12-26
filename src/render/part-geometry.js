@@ -2,9 +2,9 @@
    完整街区仍按材质合批，损毁前支持半损弯曲凹陷并提取原网格真实子构件抛射。 */
 const CITYPARTS = (() => {
   'use strict';
-  const {attach,unindex,...parts}=PartIndex;
+  const {attach,unindex,collect,...parts}=PartIndex;
   const {bind,bounds}=parts;
-  const restore=[],repairs=new WeakMap();
+  const restore=[],repairs=new WeakMap(),registered=new WeakSet();
   const dynamicList=[],dynamicByGroup=new Map();
   function finish(b,attr,colorAttr=null,measure=true){
     if(!b.cuts)return;
@@ -14,13 +14,9 @@ const CITYPARTS = (() => {
       if(end<=start)continue;
       bind(o,attr,start,end,colorAttr);
       if(!measure)continue;
-      let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
-      for(let i=start;i<end;i+=3){
-        const x=ar[i],y=ar[i+1],z=ar[i+2];
-        x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);
-        y1=Math.max(y1,y);z0=Math.min(z0,z);z1=Math.max(z1,z);
-      }
-      bounds(o,(x0+x1)/2,y0,(z0+z1)/2,x1-x0,y1-y0,z1-z0);
+      // 直接读取所属的连续三元组。subarray 只借用合批缓冲，边界不含相邻物件。
+      const {min,max}=partBox.setFromArray(ar.subarray(start,end));
+      bounds(o,(min.x+max.x)/2,min.y,(min.z+max.z)/2,max.x-min.x,max.y-min.y,max.z-min.z);
     }
     b.cuts=null;b.writing=null;
   }
@@ -74,8 +70,17 @@ const CITYPARTS = (() => {
     attach(o,body);
     if(!o.pieces)o.contacts=[o.layerY?{...body,low:body.low-o.layerY,high:body.high-o.layerY}:body];
   }
-  function activeSolid(o,scope){
-    return o.scope===scope&&o.solid&&!o.broken&&!o._hidden&&o.group.visible&&o.group.parent;
+  let nextOrder=0;
+  const localSolids=[];
+  const solid=o=>o.family==='dynamic'&&o.solid&&o.group.visible&&o.group.parent;
+  const byOrder=(a,b)=>a.contactOrder-b.contactOrder;
+  // 与损毁查询共用分桶。多格收集后恢复登记顺序，接触深度相同时仍选同一件。
+  // 返回的数组只供当前探针使用。
+  function solidsAt(scope,x0,z0,x1,z1){
+    localSolids.length=0;
+    collect(x0,z0,x1,z1,scope,solid,localSolids);
+    if(localSolids.length>1)localSolids.sort(byOrder);
+    return localSolids;
   }
   function registerGroup(group,{type='booth',scope='street',box,solid=true,beforeBreak,layerY=0,pieces,wreckKey}={}){
     if(dynamicByGroup.has(group))return dynamicByGroup.get(group);
@@ -85,6 +90,7 @@ const CITYPARTS = (() => {
     const body=box?fixedShape(o,box):groupShape(o);
     if(!body||body.high-body.low<.16||body.hw>7||body.hd>7)return null;
     indexGroup(o,body);
+    o.contactOrder=nextOrder++;
     dynamicList.push(o);
     dynamicByGroup.set(group,o);
     return o;
@@ -94,6 +100,7 @@ const CITYPARTS = (() => {
     if(!o)return false;
     unindex(o);
     dynamicByGroup.delete(group);
+    localSolids.length=0;
     dynamicList.splice(dynamicList.indexOf(o),1);
     return true;
   }
@@ -123,12 +130,16 @@ const CITYPARTS = (() => {
   function remember(o,undo){
     // 飞机和廊桥也持有场景组。仅临时注册的街景随组退场，固定资产按局恢复。
     const dynamic=o.family==='dynamic';
-    if(o.family!=='props'&&!dynamic){restore.push(undo);return;}
+    if(o.family!=='props'&&!dynamic&&!o.stationEquipment){restore.push(undo);return;}
     let bag=repairs.get(o);
     if(!bag){
       bag=[];
       repairs.set(o,bag);
-      if(!dynamic)restore.push(()=>{repair(o);o.core=false;});
+      // 同一站务设备可反复报修，每局只保留一个重置入口。
+      if(!dynamic&&!registered.has(o)){
+        registered.add(o);
+        restore.push(()=>{repair(o);registered.delete(o);o.core=false;});
+      }
     }
     bag.push(undo);
   }
@@ -286,9 +297,9 @@ const CITYPARTS = (() => {
     for(let i=restore.length-1;i>=0;i--)restore[i]();
     restore.length=0;
     for(const o of dynamicList){repair(o);unindex(o);}
-    dynamicList.length=0;
+    dynamicList.length=localSolids.length=nextOrder=0;
     dynamicByGroup.clear();
   }
 
-  return {...parts, finish, animateInstances, deform, extractShards, clear, remove, repair, reset, registerGroup, unregisterGroup, updateGroups, activeSolid, dynamicSolids:()=>dynamicList};
+  return {...parts, finish, animateInstances, deform, extractShards, clear, remove, repair, reset, registerGroup, unregisterGroup, updateGroups, solidsAt, dynamicSolids:()=>dynamicList};
 })();

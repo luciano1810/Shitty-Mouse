@@ -3,12 +3,24 @@ const EquipmentModel = (() => {
   'use strict';
   const {TAU3, V3, addPart, boxG, coneG, cylG, makeModel, matBody, matCloth, matGloss, matMetal,
     meshOf, num, sphG, torusG}=RIG;
-  function createItem(it){
+  function createItem(it,split=false){
     const item = it || {};
     const id = item.id || 'box';
     const root = new THREE.Group();
     const parts=[],metal=[],glass=[],soft=[],solids=[];
     let spin=null,pendulum=null,glow=null,shadow=.3;
+    const moving=[];
+    function rotor(list,material,x,y,z){
+      if(split){
+        const origin=new THREE.Matrix4().makeTranslation(x,y,z);
+        for(const p of list){p.m.premultiply(origin);moving.push(p);}
+        return null;
+      }
+      const m=meshOf(list,material());
+      m.position.set(x,y,z);
+      root.add(m);
+      return m;
+    }
     const box=(set,c,w,h,d,x,y,z,rx=0,ry=0,rz=0)=>addPart(set,boxG(w,h,d),c,x,y,z,rx,ry,rz);
     const ring=(set,c,r,t,x,y,z,rx=Math.PI/2,ry=0)=>addPart(set,torusG(r,t,6,24),c,x,y,z,rx,ry,0);
     const round=(set,c,rows,n=18,shape=1,x=0,y=0,z=0,ry=0)=>
@@ -31,6 +43,11 @@ const EquipmentModel = (() => {
           const a=i*TAU3/21,x=r*Math.cos(a),y=r*Math.sin(a);
           wire(metal,'#8e9ca2',[[0,h,.077],[x*.64,h+y*.64,.062],[x,h+y,.052],[x,h+y,-.022],[0,h,-.051]],.0019);
         }
+        for(let i=0;i<3;i++){
+          const x=.039*(i-1);
+          box(parts,i===0?'#b9523c':'#ede1ce',.031,.012,.048,x,.034,.107);
+          box(metal,iron,.012,.002,.003,x,.041,.096);
+        }
         const blades=[];
         for(let i=0;i<4;i++){
           const a=i*Math.PI/2;
@@ -38,7 +55,7 @@ const EquipmentModel = (() => {
             [.157,.049,.011,.025],[.187,.033,.009,.03],[.196,.016,.006,.027]],12,.71),
             '#aabfc9',0,0,0,0,0,a);
         }
-        spin=meshOf(blades,matGloss());spin.position.set(0,h,.019);root.add(spin);
+        spin=rotor(blades,matGloss,0,h,.019);
         addPart(parts,cylG(.047,.047,.029,18),iron,0,h,.075,Math.PI/2);
         post(.032,.046,h,0,-.038);
         hull(2*r,.15,h-r,h+r);
@@ -55,7 +72,7 @@ const EquipmentModel = (() => {
         for(let i=0;i<5;i++)addPart(blades,FORM3.loft('z',[
           [.077,.019,.006],[.14,.038,.007],[.54,.055,.009],[.581,.048,.008],[.599,.026,.007]
         ],10,.425),'#936c43',0,0,0,0,TAU3*i/5,.116);
-        spin=meshOf(blades,matBody());spin.position.y=2.095;root.add(spin);
+        spin=rotor(blades,matBody,0,2.095,0);
         break;
       }
       case 'toy': {
@@ -74,14 +91,17 @@ const EquipmentModel = (() => {
       case 'can2': {
         const biscuit=id==='can2',r=biscuit?.102:.055,h=biscuit?.079:.067;
         shadow=r*2.9;
-        round(metal,steel,[[0,r*.93,r*.93],[.003,r,r],[h-.003,r,r],[h,r*.95,r*.95]],24);
-        addPart(parts,cylG(r+.0006,r+.0006,h-.012,24),biscuit?'#435c72':'#b75235',0,h/2,0);
+        round(metal,steel,[[0,r*.93,r*.93],[.003,r,r],[h-.003,r,r],[h,r*.95,r*.95],
+          [h-.004,r-.004,r-.004],[.006,r-.004,r-.004]],24);
+        const wrapper=new THREE.CylinderGeometry(r+.0006,r+.0006,h-.012,24,1,true);
+        addPart(parts,wrapper,biscuit?'#435c72':'#b75235',0,h/2,0);
         for(const y of [.003,h-.002])ring(metal,biscuit?brass:'#c6c7c4',r,.0025,0,y,0);
         if(biscuit){
           addPart(metal,cylG(r*1.012,r*1.012,.011,24),'#998358',0,h-.004,0);
           ring(metal,brass,r*.79,.002,0,h+.002,0);
           addPart(parts,cylG(.052,.052,.001,18),'#935b40',0,h+.002,0);
         }else{
+          addPart(metal,cylG(r*.974,r*.974,.0035,24),steel,0,h-.0018,0);
           ring(metal,'#64686a',r*.85,.0015,0,h+.0005,0);
           addPart(metal,torusG(.009,.002,6,14),'#dadcde',0,h+.002,.007,Math.PI/2,0,0,.8,1.23,1);
           addPart(parts,sphG(1,12,6),'#f6dfa1',0,h*.5,r+.0002,0,0,0,.019,.01,.002);
@@ -166,6 +186,14 @@ const EquipmentModel = (() => {
               trim.push(new V3(.047*Math.cos(a),.043+.035*Math.sin(a),.015));
             }
             addPart(soft,FORM3.tube(trim,.004,6),'#ead5b5',x,0,0,0,yaw);
+            addPart(soft,FORM3.loft('z',[[-.11,.028,.004,0,.026],[-.088,.036,.004,0,.027],
+              [-.042,.037,.004,0,.028],[.016,.043,.004,0,.028]],10,.8),'#c0a27d',x,0,0,0,yaw);
+            for(const t of [-1,1]){
+              const seam=[new V3(.033*t,.076,.034),new V3(.034*t,.073,.057),
+                new V3(.034*t,.067,.085),new V3(.027*t,.059,.107)];
+              addPart(soft,FORM3.tube(seam,.0018,5),'#e1c5a3',x,0,0,0,yaw);
+            }
+            addPart(soft,FORM3.bevel(.035,.007,.022,.003),'#7c4336',x+.06*Math.sin(yaw),.08,.06,0,yaw);
           }
         }
         break;
@@ -186,7 +214,7 @@ const EquipmentModel = (() => {
         round(glass,'#456e81',[[0,.112,.112],[.009,.118,.118],[.251,.149,.149],
           [.267,.152,.152],[.272,.144,.144],[.252,.141,.141],[.014,.108,.108]],26);
         ring(parts,'#6d93a2',.15,.006,0,.263,0);
-        addPart(glass,cylG(.136,.136,.004,24),'#46697b',0,.212,0);
+        if(!split)addPart(glass,cylG(.136,.136,.004,24),'#46697b',0,.212,0);
         const bail=[];
         for(let i=0;i<=14;i++){
           const a=i*Math.PI/14;
@@ -201,7 +229,8 @@ const EquipmentModel = (() => {
       case 'pot': {
         shadow=.405;
         round(metal,'#8a9096',[[0,.107,.107],[.005,.118,.118],[.016,.125,.125],
-          [.132,.132,.132],[.139,.137,.137],[.143,.135,.135]],24);
+          [.132,.132,.132],[.139,.137,.137],[.143,.135,.135],[.142,.13,.13],
+          [.126,.126,.126],[.012,.114,.114]],24);
         ring(metal,steel,.137,.004,0,.141,0);
         round(metal,'#b7b8b3',[[.145,.133,.133],[.16,.104,.104],[.173,.051,.051],[.174,.019,.019]],24);
         round(parts,iron,[[.173,.021,.021],[.184,.016,.016],[.192,.024,.024],[.2,.023,.023]]);
@@ -240,7 +269,7 @@ const EquipmentModel = (() => {
         for(const s of [-1,1])wire(metal,brass,[[.047*s,.043,0],[.079*s,.095,0],
           [.075*s,.203,0],[.041*s,.244,0]],.006);
         ring(metal,brass,.022,.0028,0,.319,0,0);
-        glow=glowSprite(0xffb653,.46,.49);glow.position.y=.155;
+        if(!split){glow=glowSprite(0xffb653,.46,.49);glow.position.y=.155;}
         post(.07,0,.296);
         break;
       }
@@ -256,7 +285,7 @@ const EquipmentModel = (() => {
         const swing=[];
         box(swing,brass,.007,.082,.008,0,-.047,0);
         addPart(swing,cylG(.026,.026,.01,14),brass,0,-.092,0,Math.PI/2);
-        pendulum=meshOf(swing,matMetal());pendulum.position.set(0,.207,.072);root.add(pendulum);
+        pendulum=rotor(swing,matMetal,0,.207,.072);
         addPart(parts,cylG(r,r,.016,28),'#e2d4b4',0,.319,.067,Math.PI/2);
         ring(metal,brass,r,.008,0,.319,.077,0);
         for(let i=0;i<12;i++){
@@ -290,9 +319,11 @@ const EquipmentModel = (() => {
         hull(.3,.28,0,.257);
       }
     }
+    if(split)return GearBreak.split(id,parts,metal,soft,glass,moving);
     for(const [list,mat] of [[parts,matBody],[metal,matMetal],[soft,matCloth],[glass,matGloss]]){
       if(list.length)root.add(meshOf(list,mat()));
     }
+    const pieces=root.children.slice();
     if(glow)root.add(glow);
     if(shadow)root.add(shadowBlob(shadow,.59));
     let time=0;
@@ -306,7 +337,7 @@ const EquipmentModel = (() => {
       if(pendulum)pendulum.rotation.z=.32*Math.sin(time*3.3);
       if(glow)glow.material.opacity=o.flash>0?.91:(o.cd>8?.75:.39)+Math.sin(time*4)*.04;
     }
-    return makeModel(root,update,{solids});
+    return GearBreak.bind(item,makeModel(root,update,{solids}),pieces);
   }
 
   return {createItem};

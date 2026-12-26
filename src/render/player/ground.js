@@ -6,7 +6,7 @@ function playerGroundContact(world,body){
   // 把交互动作叠加的探身、起跳、转头限制在当前可用空间里。
   // 只修正模型根节点，不把演出时的偏移写回游戏坐标。
   function fitPose(root){
-    if(!world.ready() || G.inHole || G.inBuilding?.riding || rat.stairway || rat.deck ||
+    if(!world.ready() || G.inHole || G.inBuilding?.riding || rat.stairway || rat.deck || rat.ride?.cabin ||
        inCover() || world.railActive() ||
        world.sewer())return;
     const mouse=world.body();
@@ -35,14 +35,51 @@ function playerGroundContact(world,body){
     p.x=x;p.z=z;
   }
 
+  // 跳跃控制器也用 onPlatform 表示脚下有家具、摊位或废墟。只读取当前
+  // 落脚物在碰撞网格里的截面，不把更高的桌沿、断梁当成额外踏板。
+  const supportParts=[];
+  let supportBase=0,supportPeak=-Infinity;
+  function platform(root,base){
+    supportParts.length=0;
+    supportPeak=-Infinity;
+    if(!rat.onPlatform||!root.userData.hero)return;
+    const {x,y,z}=root.position;
+    let best=Infinity,anchor=null;
+    for(const b of world.candidates){
+      if(!b.owner||b.owner.cameraOnly||b.owner.broken)continue;
+      const dy=abs(base+ContactMath.upperSide(b,x,z)-y);
+      if(dy>.065)continue;
+      const d=ContactMath.distanceSq(b,x,z);
+      if(d>.15*.15||d+dy*dy>=best)continue;
+      best=d+dy*dy;anchor=b;
+    }
+    if(!anchor)return;
+    supportBase=base;
+    for(const b of world.candidates){
+      if(b.owner!==anchor.owner||(!b.section&&abs(b.high-anchor.high)>.034))continue;
+      supportParts.push(b);
+      supportPeak=max(supportPeak,b.high+base);
+    }
+  }
+  function platformHeight(x,z,h){
+    for(let i=0;i<supportParts.length;i++){
+      const b=supportParts[i];
+      if(x<b.x0||x>b.x1||z<b.z0||z>b.z1||ContactMath.distanceSq(b,x,z)>0)continue;
+      h=max(h,supportBase+ContactMath.upperSide(b,x,z));
+    }
+    return h;
+  }
   // 只沿角色正在走的那一层取高。高架跨越地面道路时不允许两层互吸。
   function streetSupport(x,z,deck){
-    if(G.inBuilding)return world.floorY()+terrain(x,z,0);
+    const ride=rat.ride;
+    if(ride?.cabin)return RigidSupport.top(VehicleSupport.road(ride.car),x,z,ride.h);
+    if(G.inBuilding)return platformHeight(x,z,world.floorY()+terrain(x,z,0));
+    if(G.floor)return platformHeight(x,z,FLOOR1_Y+terrain(x,z,G.floor));
     if(!deck){
       const y=world.shipFloor(x,z);
       if(y!=null)return y;
     }
-    if(!deck)return terrain(x,z,0);
+    if(!deck)return platformHeight(x,z,terrain(x,z,0));
     if(deck.roof)return deck.y;
     const top=world.deckY(deck.h,x,z);
     if(top!=null)return top;
@@ -121,14 +158,17 @@ function playerGroundContact(world,body){
   function fitStreet(root,feet){
     const activePlan=world.plan();
     const floating=world.riding();
-    if(!world.ready() || !feet || (G.inBuilding&&(!activePlan?.airport||G.inBuilding.riding||world.stairs())) ||
-       G.floor || G.inHole ||
+    if(!world.ready() || !feet || (G.inBuilding&&(G.inBuilding.riding||world.stairs())) ||
+       G.inHole ||
        G.fall || rat.stairway || rat.jetLift || aboveYard() || rat.hidden>0 || inCover() ||
        (floating&&world.capsizing()) || world.railActive() ||
        world.sewer())return;
     const p=root.position,deck=rat.deck,body=world.body();
     const {soles,anchors,shell}=feet;
-    if(!deck&&!G.inBuilding&&!floating)world.beginHeight(p.x,p.z,1.35);
+    const base=G.inBuilding?world.floorY():G.floor?FLOOR1_Y:0;
+    if(rat.onPlatform)near(p.x-.77,p.z-.77,p.x+.77,p.z+.77,p.y-base-.48,p.y-base+.47);
+    platform(root,base);
+    if(!deck&&!G.inBuilding&&!G.floor&&!floating)world.beginHeight(p.x,p.z,1.35);
     const center=streetSupport(p.x,p.z,deck);
     if(abs(center-p.y)>.4)return;
     root.updateMatrix();
@@ -157,7 +197,7 @@ function playerGroundContact(world,body){
     const side=body.waist*.84;
     const left=streetSupport(p.x-side*cz,p.z+side*sx,deck);
     const right=streetSupport(p.x+side*cz,p.z-side*sx,deck);
-    let edge=max(nose,rump,left,right,high);
+    let edge=max(nose,rump,left,right,high,supportPeak);
     // 跑动时头、臀可能越出静态轮廓。额外探查外圈，只用于决定是否精查，
     // 不用外圈高度直接抬高身体，避免还没靠近台阶就悬空。
     const pose=anchors[0].parent;
@@ -174,10 +214,11 @@ function playerGroundContact(world,body){
       }
     }
     const radius=body.reach+extra;
-    if(G.inBuilding)edge=max(edge,world.floorY()+
-      world.roomPeak(p.x,p.z,radius));
+    if(G.inBuilding){
+      if(activePlan?.airport)edge=max(edge,world.floorY()+world.roomPeak(p.x,p.z,radius));
+    }
     else if(floating)edge=max(edge,world.shipCeiling(p.x,p.z,radius));
-    else{
+    else if(!G.floor){
       edge=max(edge,world.walkCeiling(p.x,p.z,radius,deck)??-Infinity);
       if(!deck){
         edge=max(edge,world.sitePeak(p.x,p.z,radius));
@@ -185,7 +226,8 @@ function playerGroundContact(world,body){
       }
     }
     const flat=high-low<.0005&&edge<center+.0005&&low>center-.0005;
-    if(flat&&!action&&min(...footRest)+p.y>=center+.001)return;
+    const lowest=min(...footRest);
+    if(flat&&!action&&lowest+p.y>=center+.001)return;
     if(!flat){
       const [fl,fr,bl,br]=supportFeet;
       const along=max(.14*body.scale,fl.z+fr.z-bl.z-br.z);
@@ -221,17 +263,23 @@ function playerGroundContact(world,body){
     // 落在真实踏面上。保留奔跑、进食等动作中原本抬起的脚掌。
     footInverse.copy(anchors[0].parent.matrixWorld).invert();
     const e=footInverse.elements;
+    // 躯干转动会同时抬高四个关节。以当前姿态最低的爪为参照，保留其他爪主动抬起的高度。
+    const soleY=action?max(.0015,lowest):.0015;
     for(let i=0;i<4;i++){
-      if(footRest[i]>.018||!Number.isFinite(correction[i]))continue;
-      const reach=clamp(lift-correction[i]-max(0,footRest[i]-.0015),0,body.step*.44);
+      const raised=max(0,footRest[i]-soleY);
+      if(raised>.0165||!Number.isFinite(correction[i]))continue;
+      const reach=clamp(lift-correction[i]-raised,0,body.step*.44);
       anchors[i].position.addScaledVector(sample.set(e[4],e[5],e[6]),-reach);
     }
   }
   // 尾巴在碰墙和桌腿时沿表面弯折。一次查询给整条尾巴复用。
-  function tailSpace(x,z){
+  function tailSpace(root){
     if(!world.ready()||rat.deck||world.railActive())return false;
+    const {x,z}=root.position;
     const base=terrain(x,z,G.floor);
-    near(x-1,z-1,x+1,z+1,base+.01,base+.66);
+    const floor=G.inBuilding?world.floorY():G.floor?FLOOR1_Y:0;
+    near(x-1,z-1,x+1,z+1,base+.001,max(base,root.position.y-floor)+.66);
+    platform(root,floor);
     return true;
   }
   function bend(x,z,r,y){
@@ -250,7 +298,7 @@ function playerGroundContact(world,body){
     const d=r*Math.SQRT2;
     let h=max(streetSupport(x,z,deck),streetSupport(x-d,z,deck),streetSupport(x+d,z,deck),
       streetSupport(x,z-d,deck),streetSupport(x,z+d,deck));
-    if(rat.onCar && rat.carTopY>0 && !deck){
+    if(rat.onCar&&!rat.onPlatform&&rat.carTopY>0&&!deck){
       const sup=world.carTop(x,z,h,rat.jumpY||0,0,rat.ride?.car);
       if(sup && sup.absTop>h)h=sup.absTop;
     }
@@ -264,23 +312,101 @@ function playerGroundContact(world,body){
       above=tailSupport[i]=max(tailFloor(x,z,r,deck),above-spacing*.73);
     }
   }
-  function fitTail(root,parent,nodes,radii,skin,thickness,spacing){
-    const activePlan=world.plan();
+  const pawMatrix=new THREE.Matrix4(),pawDelta=new Float32Array(4),pawRest=new Float32Array(4);
+  const pawInverse=new THREE.Matrix4();
+  // 猫的四条腿共用实例。始终从本次步态的原矩阵开始，避免动作降频时二次累积抬爪。
+  function fitPaws(root,support){
+    const {legs,base,grounded}=support;
+    if(!grounded||!legs.visible)return;
+    const {x,y,z}=root.position;
+    const floor=G.inBuilding?world.floorY():G.floor?FLOOR1_Y:0;
+    if(!G.inBuilding&&!G.floor)world.beginHeight(x,z,1.04);
+    const anchor=floor+terrain(x,z,G.floor);
+    if(abs(y-anchor)>.18)return;
+    legs.updateWorldMatrix(true,false);
+    const a=legs.instanceMatrix.array,points=solePoints(legs),positions=legs.geometry.attributes.position.array;
+    a.set(base);
+    const size=root.scale.x;
+    // 路缘正好切到两个脚趾中间时，九个脚底采样点可能全在台阶下。仅在坡面或
+    // 台阶附近细查足尖与腕节，绕开角色脚下的支承台阶通常只需一组快速采样。
+    let ceiling=anchor;
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+      if(!i&&!j)continue;
+      const h=floor+terrain(x+i*.294*size,z+j*.294*size,G.floor);
+      if(abs(h-anchor)<.195)ceiling=max(ceiling,h);
+    }
+    let lower=0,higher=0;
+    for(let i=0;i<4;i++){
+      pawMatrix.fromArray(base,i*16).premultiply(legs.matrixWorld);
+      let push=-Infinity,low=Infinity,lip=ceiling;
+      for(const v of points){
+        sample.copy(v).applyMatrix4(pawMatrix);
+        const ground=floor+terrain(sample.x,sample.z,G.floor);
+        if(abs(ground-anchor)>.195)continue;
+        push=max(push,ground+.0024-sample.y);
+        low=min(low,sample.y);
+        lip=max(lip,ground);
+      }
+      const e=pawMatrix.elements;
+      for(let j=0;j<positions.length;j+=3){
+        const v=positions[j],w=positions[j+1],u=positions[j+2];
+        const py=e[1]*v+e[5]*w+e[9]*u+e[13];
+        if(py+push>=lip+.0024)continue;
+        low=min(low,py);
+        const px=e[0]*v+e[4]*w+e[8]*u+e[12],pz=e[2]*v+e[6]*w+e[10]*u+e[14];
+        const ground=floor+terrain(px,pz,G.floor);
+        if(abs(ground-anchor)<.195)push=max(push,ground+.0024-py);
+      }
+      // 飞扑与舔爪保留腾空量。支承腿够不到台阶时抬肩，反向跨下时伸腿。
+      const d=Number.isFinite(push)?clamp(push,low-y>.014?0:-.141,.212):0;
+      pawDelta[i]=d;pawRest[i]=Number.isFinite(low)?low-y:0;
+      lower=min(lower,d);higher=max(higher,d);
+    }
+    const shift=clamp((lower+higher)*.5,-.038*size,.119*size);
+    pawInverse.copy(legs.matrixWorld).invert();
+    for(let i=0;i<4;i++){
+      // 沿世界竖直方向伸缩，变换后不让足尖再次横向穿回踏面。
+      const offset=i*16,d=pawDelta[i]-shift;
+      pawMatrix.fromArray(base,offset).premultiply(legs.matrixWorld);
+      const e=pawMatrix.elements,pivot=e[13],sole=y+pawRest[i];
+      const k=clamp(1-d/max(.06*size,pivot-sole),.48,1.49);
+      e[1]*=k;e[5]*=k;e[9]*=k;
+      e[13]=pivot+d+(pivot-sole)*(k-1);
+      if(k<1&&ceiling>anchor+.005){
+        let extra=0;
+        for(let j=0;j<positions.length;j+=3){
+          const v=positions[j],w=positions[j+1],u=positions[j+2];
+          const py=e[1]*v+e[5]*w+e[9]*u+e[13]+shift;
+          if(py+extra>=ceiling+.0024)continue;
+          const px=e[0]*v+e[4]*w+e[8]*u+e[12],pz=e[2]*v+e[6]*w+e[10]*u+e[14];
+          const h=floor+terrain(px,pz,G.floor);
+          if(abs(h-anchor)<.195)extra=max(extra,h+.0024-py);
+        }
+        e[13]+=extra;
+      }
+      pawMatrix.premultiply(pawInverse).toArray(a,offset);
+    }
+    root.position.y+=shift;
+    legs.instanceMatrix.needsUpdate=true;
+  }
+  function fitTail(root,parent,nodes,radii,skin,thickness,spacing,paws){
     const frame=world.railFrame(root.position);
     const stairs=(rat.stairway || G.inBuilding && world.stairs()) &&
       Math.hypot(root.position.x-rat.x/unit,root.position.z-rat.y/unit)<.24;
     const hero=!!root.userData.hero,deck=hero&&rat.deck;
     const floating=hero&&world.riding();
     if(floating&&world.capsizing())return;
-    if(!stairs&&!frame&&!deck&&!floating&&!tailSpace(root.position.x,root.position.z))return;
-    const outdoor=hero&&!frame&&!stairs&&(!G.inBuilding||activePlan?.airport&&!G.inBuilding.riding)&&!G.floor&&!G.fall&&!rat.jetLift&&!aboveYard()&&
+    supportParts.length=0;
+    if(!stairs&&!frame&&!deck&&!floating&&!tailSpace(root))return;
+    const outdoor=hero&&!frame&&!stairs&&!G.inBuilding?.riding&&!G.fall&&!rat.jetLift&&!aboveYard()&&
       !G.inHole&&nodes.length<=tailSupport.length;
+    if(paws&&!stairs&&!frame)fitPaws(root,paws);
     parent.updateWorldMatrix(true,false);
     inverse.copy(parent.matrixWorld).invert();
     const base=G.inBuilding?world.floorY():G.floor===1?FLOOR1_Y:0;
     const size=root.scale.x,maxStep=spacing*size;
     if(outdoor){
-      if(!deck&&!G.inBuilding&&!floating)world.beginHeight(root.position.x,root.position.z,1.35);
+      if(!deck&&!G.inBuilding&&!G.floor&&!floating)world.beginHeight(root.position.x,root.position.z,1.35);
       supportChain(nodes,parent.matrixWorld,radii,size,thickness,maxStep,deck);
     }
     let changed=false;

@@ -14,12 +14,17 @@ const AirportSession=(()=>{
     TIDE_RUNAWAY.reset();
   }
   function state(){if(!s)reset();return s;}
-  function clearPreview(){
-    if(!preview)return;
-    preview.wrap.removeFromParent();
-    if(preview.plan.sectionCuts)SectionView.terminal(preview.plan.sectionCuts,false);
-    CityRooms.put(preview);
+  function takePreview(){
+    const room=preview;
+    if(!room)return null;
     preview=null;
+    room.wrap.removeFromParent();
+    room.built.group.removeFromParent();
+    if(room.plan.sectionCuts)SectionView.terminal(room.plan.sectionCuts,false);
+    return room;
+  }
+  function clearPreview(){
+    if(preview)CityRooms.put(takePreview());
   }
   function streetLevel(){return rat.deck?.h?.id==='fy-dep'?1:0;}
   function point(){
@@ -61,15 +66,12 @@ const AirportSession=(()=>{
   }
   function into(level){
     stage(level);
-    const carry=preview;preview=null;
-    carry.wrap.removeFromParent();carry.built.group.removeFromParent();
-    if(carry.plan.sectionCuts)SectionView.terminal(carry.plan.sectionCuts,false);
     const deck=rat.deck;rat.deck=null;
     TIDE_FRAME.transfer(rat,true);
-    const ok=CITYGAME.enterBuilding(t.id,level,{curb:carry});
+    const ok=CITYGAME.enterBuilding(t.id,level,{curb:true});
     if(!ok){
       TIDE_FRAME.transfer(rat,false);rat.deck=deck;
-      carry.built.dispose();return false;
+      clearPreview();return false;
     }
     return true;
   }
@@ -175,6 +177,9 @@ const AirportSession=(()=>{
       if(inside&&gap<-.026)out(lv,rail,z);
       else if(!inside&&gap>.026)into(lv);
       else if(!inside)stage(lv);
+    }else if(near&&!inside&&gap<1.04&&gap>-(preview?.plan.level===lv?8:7)){
+      // 完好的玻璃也能透视。以外墙距离预热同一楼层，不等破窗或开门才替换内衬。
+      stage(lv);
     }else if(preview&&!(front&&doors[2].k||side&&doors[lv].k))clearPreview();
   }
   function alert(text,kind='info',seconds=3.6){
@@ -182,5 +187,5 @@ const AirportSession=(()=>{
     if(kind!=='warn')sfx.click();
     return true;
   }
-  return {reset,state,read:()=>s,doors,streetLevel,point,toggle,alert,seatPose,seatHeight:()=>seatBlend()*.42+Luggage.lift(),seated:()=>s?.seated,step,fromPlatform,aperture,shatter,crossed,broken:i=>doors[i].broken,opening:lv=>doors[lv].k,preview:()=>preview,clearPreview};
+  return {reset,state,read:()=>s,doors,streetLevel,point,toggle,alert,seatPose,seatHeight:()=>seatBlend()*.42+Luggage.lift(),seated:()=>s?.seated,step,fromPlatform,aperture,shatter,crossed,broken:i=>doors[i].broken,opening:lv=>doors[lv].k,preview:()=>preview,clearPreview,takePreview};
 })();

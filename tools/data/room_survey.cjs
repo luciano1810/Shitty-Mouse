@@ -71,13 +71,17 @@ function survey(c,check,ferry){
   function inspect(b,level,p,access){
     if(b.airport)return; // T1's deck, jet bridges and cabins have separate checks.
     const id=b.id,name=id+'/'+level,ref=previous[id],mode=p.program;
+    // 西关原街屋的两个地契层仍按存档逐一比对。扩出的跨街楼层和钟楼没有旧版基线。
+    if((b.wanxinli||b.stadium)&&level>=ref[2].length)return;
     const before=frozen[id]?.[level];
     const added=!!(b.marketShop||b.marina);
-    check(added?!ref&&!before:ref&&before&&ref[2].length===b.floorCount,'unregistered floor',name);
+    check(added?!ref&&!before:ref&&before&&ref[2].length===(b.wanxinli||b.stadium?2:b.floorCount),'unregistered floor',name);
     if(!added&&(!ref||!before))return;
     const [oldW,oldH,area]=ref||[0,0,[]],old=area[level]||0,cells=access.count;
     const form=b.marina?c.site.marina:null;
-    const footprint=form?form.area(level):b.w*b.d,originalFootprint=oldW*oldH;
+    // 音乐厅三楼的挑空没有楼板，不能用下层池座的面积判断楼座的通行率。
+    const opening=p.musicHall&&p.court?(p.court[2]-p.court[0])*(p.court[3]-p.court[1]):0;
+    const footprint=b.stadium?b.groundCells.length:form?form.area(level):b.w*b.d-opening,originalFootprint=oldW*oldH;
     // The office plate is smaller than the surrounding terrace. Measure
     // their walkable areas separately so a large terrace cannot mask crowding.
     const terrace=form&&level===3?form.area(2)-footprint:0;
@@ -170,7 +174,7 @@ function survey(c,check,ferry){
         }
       }
       if(mode==='lobby'){
-        check(has('reception'),'missing reception',name);
+        check(b.jinghu?has('counter'):has('reception'),'missing reception',name);
         if(b.kind!=='hotel'&&b.use!=='hotel')check(!has('luggage'),'luggage outside hotel lobby',name);
         if(p.work){
           const d=p.workDevice;
@@ -256,7 +260,9 @@ function survey(c,check,ferry){
     const prior=Object.values(previous).reduce((a,ref)=>a+ref[2].length,0);
     check(books.filter(b=>!b.added).length===Object.keys(previous).length&&all.length===prior,'lost addresses or levels',books.length,all.length);
     const markets=books.filter(b=>b.added&&!b.marina);
-    check(markets.length===46&&extensions.length===87,'missing arcade survey',markets.length,extensions.length);
+    const shops=c.allBuildings.filter(b=>b.marketShop);
+    check(markets.length===shops.length&&extensions.length===shops.reduce((n,b)=>n+b.floorCount,0),
+      'missing arcade survey',markets.length,extensions.length);
     check(books.filter(b=>b.marina).length===1&&hub.length===c.site.marina.floors,'missing hub survey',hub.length);
     const stats={addedMarket:{buildings:markets.length,levels:extensions.length,
       usable:summarize(extensions.map(s=>s.after)),addresses:markets.map(b=>b.name)},

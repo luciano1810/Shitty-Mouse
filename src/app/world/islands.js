@@ -23,7 +23,7 @@ const TIDE_ISLES=(()=>{
     if(!art)return -Infinity;
     return Math.max(art.paving.peak(x,z,r),TIDE_DISTRICT.gone()?-Infinity:art.campus.peak(x,z,r));
   }
-  function draw(eye){if(art)art.draw(eye);}
+  function draw(eye){if(art)art.draw(eye,CWATER);}
   function tick(dt){
     const crossing=TIDE_FERRY.tick(dt);
     const active=TIDE_DISTRICT.active();

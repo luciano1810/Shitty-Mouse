@@ -48,7 +48,7 @@ function stainSupport(playerBase,queryCarSupport,stallBroken){
     // 靠墙时从后胯向身体收回，绝不在墙的另一边寻找空地。
     const rear=HERO3.active.body.back*TILE;
     const dx=-Math.cos(ang)*rear-Math.sin(ang)*side,dy=-Math.sin(ang)*rear+Math.cos(ang)*side;
-    if(rat.deck || rat.siteY>.31)return {x:x+dx,y:y+dy};
+    if(rat.ride?.cabin || rat.deck || rat.siteY>.31)return {x:x+dx,y:y+dy};
     for(const k of [1,.67,.33]){
       const u=x+dx*k,v=y+dy*k;
       if(!isBlockedAt(u,v,3) && (!contactWorld.ready || contactWorld.sight(x,y,u,v)))return {x:u,y:v};

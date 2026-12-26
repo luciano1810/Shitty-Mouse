@@ -65,7 +65,19 @@ const TIDE_FITTINGS=(()=>{
     k.box(0,.986,-.421,.594,.056,.052,ink,'rubber');
     k.box(0,.695,-.396,.354,.041,.026,amber);
   }
-  function seat(k,c,air){
+  function seatBack(k){
+    form(k,0,.055,-.063,.353,.222,.039,.016,ink,'gloss');
+    entertainment(k);
+    form(k,0,-.195,-.064,.341,.216,.033,.012,0x92a7ad,'matte');
+    k.box(0,-.106,-.085,.075,.025,.019,old,'metal');
+    k.box(0,-.295,-.083,.274,.012,.008,steel,'metal');
+  }
+  // At a few pixels per waiting-room seat the bevels and fabric seam are
+  // subpixel. Keep the same dimensions, pitch, upholstery, rail and arms.
+  function plain(k,x,y,z,w,h,d,r,c,kind='metal',pitch=0){
+    k.box(x,y,z,w,h,d,c,kind,0,pitch);
+  }
+  function seat(k,c,air,back,far=false){
     if(air){
       for(const side of [-1,1]){
         const dx=side*.265;
@@ -75,11 +87,11 @@ const TIDE_FITTINGS=(()=>{
           form(k,0,.321,.012,.414,.194,.159,.038,c,'cloth');
           form(k,0,.363,-.007,.335,.136,.13,.022,0xdadcd3,'cloth');
           k.box(0,.312,-.073,.304,.009,.004,0x78bcb6,'cloth');
-          form(k,0,.055,-.063,.353,.222,.039,.016,ink,'gloss');
-          entertainment(k);
-          form(k,0,-.195,-.064,.341,.216,.033,.012,0x92a7ad,'matte');
-          k.box(0,-.106,-.085,.075,.025,.019,old,'metal');
-          k.box(0,-.295,-.083,.274,.012,.008,steel,'metal');
+          if(back){
+            // The detachable rear trim must follow its original damage owner.
+            back.matrix.copy(k.matrix);
+            back.object(k.owner,seatBack);
+          }else seatBack(k);
         },-.119);
         k.box(dx,.176,0,.066,.351,.367,steel,'metal');
       }
@@ -88,13 +100,31 @@ const TIDE_FITTINGS=(()=>{
         k.box(i*.511,.492,-.165,.035,.209,.057,steel,'metal');
       }
     }else{
-      form(k,0,.377,-.006,.535,.058,.513,.023,steel);
-      form(k,0,.422,.004,.509,.083,.489,.033,c,'cloth');
-      form(k,0,.69,-.225,.535,.541,.087,.037,steel,'metal',-.143);
-      form(k,0,.696,-.188,.496,.493,.081,.032,c,'cloth',-.143);
-      k.box(0,.563,-.126,.455,.009,.007,old,'cloth',0,-.143);
-      form(k,-.273,.579,0,.041,.041,.434,.013,pale);
+      const panel=far?plain:form;
+      panel(k,0,.377,-.006,.535,.058,.513,.023,steel);
+      panel(k,0,.422,.004,.509,.083,.489,.033,c,'cloth');
+      panel(k,0,.69,-.225,.535,.541,.087,.037,steel,'metal',-.143);
+      panel(k,0,.696,-.188,.496,.493,.081,.032,c,'cloth',-.143);
+      if(!far)k.box(0,.563,-.126,.455,.009,.007,old,'cloth',0,-.143);
+      panel(k,-.273,.579,0,.041,.041,.434,.013,pale);
       k.box(-.273,.469,-.167,.034,.23,.039,steel,'metal');
+    }
+  }
+  function waitingRow(k,w,far=false){
+    const count=Math.max(1,Math.floor(w/.62)),space=(w-.22)/count;
+    for(let i=0;i<count;i++)k.at(-w/2+.11+space*(i+.5),0,0,0,()=>seat(k,i%7===5?teal:blue,false,null,far));
+    k.box(0,.316,0,w-.186,.072,.127,steel,'metal');
+    if(!far){
+      k.box(0,.292,.058,.297,.078,.061,ink,'metal');
+      for(const side of [-1,1])k.box(side*.053,.292,.091,.039,.014,.008,pale,'metal');
+    }
+    for(const s of [-1,1]){
+      k.box(s*(w*.5-.49),.176,0,.091,.291,.079,steel,'metal');
+      if(far)k.box(s*(w*.5-.49),.04,0,.136,.08,.531,steel,'metal');
+      else{
+        form(k,s*(w*.5-.49),.054,0,.136,.068,.531,.016,steel);
+        for(const end of [-1,1])k.box(s*(w*.5-.49),.024,end*.19,.154,.028,.108,rubber,'rubber');
+      }
     }
   }
   function screen(k,x,y,z,scale=1,flipped=false){
@@ -160,7 +190,7 @@ const TIDE_FITTINGS=(()=>{
       }
     });
   }
-  function fixtures(p,root,kit,tasks,{contacts,available,luggageRide}){
+  function fixtures(p,root,kit,tasks,{contacts,available,luggageRide},cabins){
     for(const o of p.objs){
       if(o.broken||o.core||!o.terminal)continue;
       const model=o.terminal,w=o.w,d=o.h,x=o.x-p.x0+w/2,z=o.y-p.y0+d/2;
@@ -176,24 +206,22 @@ const TIDE_FITTINGS=(()=>{
         }
         contacts.record(o,p.x0+x+dx,p.y0+z+dz,width,depth,low,high);
       };
-      kit.at(x,base,z,yaw,()=>kit.object(o,k=>{
+      const row=model==='cabinSeat'?cabins?.row(o):null;
+      const lounge=model==='seats'?cabins?.lounge(o,x,z,w):null;
+      const batch=row?.body||lounge?.body||kit;
+      batch.at(x,base,z,yaw,()=>batch.object(o,k=>{
         const mat=colors[o.seed%colors.length];
         if(model==='seats'){
-          const count=Math.max(1,Math.floor(w/.62)),space=(w-.22)/count;
-          for(let i=0;i<count;i++)k.at(-w/2+.11+space*(i+.5),0,0,0,()=>seat(k,i%7===5?teal:blue,false));
-          k.box(0,.316,0,w-.186,.072,.127,steel,'metal');
-          k.box(0,.292,.058,.297,.078,.061,ink,'metal');
-          for(const side of [-1,1])k.box(side*.053,.292,.091,.039,.014,.008,pale,'metal');
-          for(const s of [-1,1]){
-            k.box(s*(w*.5-.49),.176,0,.091,.291,.079,steel,'metal');
-            form(k,s*(w*.5-.49),.054,0,.136,.068,.531,.016,steel);
-            for(const end of [-1,1])k.box(s*(w*.5-.49),.024,end*.19,.154,.028,.108,rubber,'rubber');
+          waitingRow(k,w);
+          if(lounge){
+            lounge.far.matrix.copy(k.matrix);
+            waitingRow(lounge.far,w,true);
           }
           solid(w-.14,.545,.982,.34);
           for(const s of [-1,1])solid(.131,.514,.35,0,s*(w*.5-.49));
         }else if(model==='cabinSeat'){
-          k.at(o.side*.071,0,0,PI,()=>seat(k,o.row<=2?0x1b666c:0x254963,true));
-          solid(1.066,.79,1.26,0,o.side*.071);
+          k.at(o.side*.071,0,0,PI,()=>seat(k,o.row<=2?0x1b666c:0x254963,true,row?.back));
+          solid(1.08,.79,1.26,0,o.side*.071);
         }else if(model==='planter'){
           k.cyl(0,.302,0,.325,.59,0xc9b795,'stone',0,0,1.19);
           k.cyl(0,.6,0,.365,.04,0x56392b);
@@ -256,22 +284,47 @@ const TIDE_FITTINGS=(()=>{
             k.cyl(0,.978,s*1.279,.058,.18,blue);
             solid(.21,.21,1,0,0,s*1.279);
           }
-          k.box(0,.959,0,.026,.062,2.55,teal,'cloth');
+          const height=z=>.865+.094*(z/1.279)**2;
+          for(let j=-4;j<4;j++){
+            const a=j*1.279/4,b=(j+1)*1.279/4,slope=height(b)-height(a);
+            k.box(0,(height(a)+height(b))*.5,(a+b)*.5,.024,.064,Math.hypot(b-a,slope)+.003,
+              teal,'cloth',0,-Math.atan2(slope,b-a));
+          }
         }else if(model==='tray'){
           luggageRide.scanner(o,tasks,x-2.5);
           k.box(0,.417,0,1.34,.791,4.86,old,'metal');
           k.box(0,.097,0,1.355,.142,4.871,ink,'metal');
           for(let i=-16;i<=16;i++)k.cyl(0,.839,i*.142,.063,1.211,steel,'metal',0,PI/2);
-          form(k,0,1.459,0,1.651,1.318,2.377,.063,0xd9dfdf);
+          // Open inspection tunnel. Leave the existing belt, task and contact
+          // envelope intact. The curtain parts at the centre of the moving tray.
+          form(k,0,1.913,0,1.651,.411,2.377,.063,0xd9dfdf);
+          k.box(0,1.695,0,1.18,.029,2.319,ink,'rubber');
           for(const s of [-1,1]){
-            k.box(0,1.287,1.19*s,1.139,.789,.048,rubber,'rubber');
-            for(let i=-5;i<=5;i++)k.box(i*.098,1.286,1.216*s,.086,.768,.009,0x303c47,'cloth');
+            form(k,.702*s,1.273,0,.245,.958,2.373,.033,0xc6d0d3);
+            k.box(.576*s,1.277,0,.016,.842,2.32,ink,'rubber');
+            k.box(.488*s,1.651,0,.052,.025,2.307,0xffe9a6,'emit');
+            k.box(.699*s,1.261,1.198*s,.15,.484,.034,amber,'metal');
+            for(let i=-5;i<=5;i++){
+              const gap=Math.abs(i),length=.434+.052*gap+.035*Math.cos(i*3+s);
+              k.box(i*.101,1.685-length/2,1.128*s,.096,length,.022,
+                gap%2?0x354652:0x25343c,'rubber',0,.044*s*(5-gap));
+            }
+            k.box(0,1.69,1.18*s,1.17,.067,.045,ink,'metal');
+            for(const side of [-1,1]){
+              k.section('sill','z',.628*side,.897,1.808*s,.086,.109,1.22,steel);
+              k.box(.628*side,.954,1.808*s,.055,.013,1.185,amber,'gloss');
+            }
             k.box(0,1.93,1.197*s,.83,.055,.046,teal,'emit');
             k.box(.821*s,1.351,0,.026,.108,2.317,teal,'metal');
             for(let i=0;i<5;i++)k.box(.827*s,1.49+i*.042,-.458,.014,.023,.676,old,'metal');
             for(const end of [-1,1])k.box(.59*s,.464,2.436*end,.032,.455,.017,steel,'metal');
-            form(k,0,.958,1.82*s,.608,.104,.43,.028,0x7599ac);
-            form(k,0,1.009,1.82*s,.539,.022,.355,.009,0x465f72);
+            form(k,0,.927,1.82*s,.603,.05,.43,.018,0x465f72);
+            for(const side of [-1,1]){
+              k.box(.294*side,.981,1.82*s,.026,.109,.43,0x7599ac,'gloss');
+              k.box(0,.981,1.82*s+.203*side,.57,.109,.026,0x7599ac,'gloss');
+            }
+            k.cyl(.732*s,1.81,1.197*s,.075,.031,amber,'metal',PI/2);
+            k.cyl(.732*s,1.81,1.229*s,.049,.046,0xb22e2b,'gloss',PI/2);
           }
           solid(1.46,4.85,1.97);
         }else if(model==='display'){

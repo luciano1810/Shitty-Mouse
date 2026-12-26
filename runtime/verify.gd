@@ -5,6 +5,7 @@ const REALISTIC_SCENARIOS=["traverse_oldtown","traverse_downtown","streaming_loa
 var game
 var bench=false
 var realistic_bench=false
+var city_route=false
 var bench_frames=180
 var bench_all_measurements=[]
 var bench_peak_fires=0
@@ -91,7 +92,14 @@ func setup(source,profiling: bool) -> void:
 			out_dir+="runway-review/"
 		elif not visual_review and not legacy_bench:
 			realistic_bench=true
-			profile_places=REALISTIC_SCENARIOS
+			city_route=OS.get_cmdline_user_args().has("--city-route")
+			if city_route:
+				bench_frames=300
+				profile_places=["traverse_oldtown","traverse_downtown","newbay_transfer","marina","streaming_load",
+					"partial","revisit","explosion_chain","night_rain_pursuit"]
+				metric_names.append_array(["bodies","awake_rigid","static_parts","physics_process_ms","submitted_triangles","surface_compilations"])
+			else:
+				profile_places=REALISTIC_SCENARIOS
 			out_dir+="profile/"
 		else:
 			out_dir+= "realism/" if visual_review else "profile/"
@@ -344,6 +352,16 @@ func stats(place: String) -> void:
 		report["peak_cards"]=bench_peak_cards
 		report["sub_prof"]=game.snapshot.check.get("prof",{})
 		report["tri_sample"]=game.snapshot.check.get("triSample",{})
+		if city_route:
+			report["fields"]=metric_names
+			report["samples"]=measurements.duplicate()
+			var state={}
+			for field in ["building","level","damage","loss","ruined","fires","blasts","seed","counts"]:
+				if game.snapshot.check.has(field):
+					state[field]=game.snapshot.check[field]
+			report["state"]=state
+			report["mode"]=game.snapshot.mode
+			report["time"]=game.snapshot.time
 		bench_all_measurements.append_array(measurements)
 	if visual_review and game.stage.forward_plus:
 		var mode=report.scaling_mode
@@ -381,6 +399,17 @@ func stats(place: String) -> void:
 	measurements.clear()
 	print("[Tide] perf ",place," ",report.fps," FPS (1%low ",report.fps_1pct_low,") frame ",report.frame," rt ",report.runtime.mean," upd ",report.update.mean," rjs ",report.render_js.mean," sjs ",report.submit_js.mean," cpp ",report.bridge_cpp.mean," gpu ",report.gpuMs.mean," draws ",report.draw_calls.mean," tris ",report.primitives.mean," >16.7ms ",report.hitches.over_16_7ms," >33ms ",report.hitches.over_33_3ms)
 
+func _awake_bodies() -> int:
+	var active := 0
+	for id in game.physics_world.bodies:
+		var actor = game.physics_world.bodies[id]
+		if not actor.freeze and not actor.sleeping:
+			active += 1
+	for part in game.physics_world.fx.debris:
+		if not part.node.freeze and not part.node.sleeping:
+			active += 1
+	return active
+
 func _collect_measurement(ms: float) -> Array:
 	var times=game.snapshot.check.get("times",[])
 	var t_upd: float=float(times[0]) if times.size()>0 else 0.0
@@ -390,12 +419,18 @@ func _collect_measurement(ms: float) -> Array:
 	var t_cpp: float=float(times[4]) if times.size()>4 else 0.0
 	var t_cold: float=float(times[5]) if times.size()>5 else 0.0
 	var t_snap: float=float(times[6]) if times.size()>6 else 0.0
-	return [ms,game.render_ms,t_upd,t_sub,t_rjs,t_sjs,t_cpp,t_cold,t_snap,game.dynamics_ms,game.environment_ms,game.ui_ms,
+	var row=[ms,game.render_ms,t_upd,t_sub,t_rjs,t_sjs,t_cpp,t_cold,t_snap,game.dynamics_ms,game.environment_ms,game.ui_ms,
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)/1048576.,
 		RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()),
 		RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid())+RenderingServer.get_frame_setup_time_cpu()]
+	if city_route:
+		row.append_array([game.physics_world.bodies.size(),_awake_bodies(),
+			game.physics_world.shapes.size(),1000.0*Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS),
+			game.snapshot.check.get("triangles",0),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE)])
+	return row
 
 func after_frame() -> void:
 	if (streets_only and elapsed<road_start) or (harbour_only and elapsed<HUB_START):
@@ -485,9 +520,7 @@ func finish() -> void:
 	# request. A weak reference must not keep the playback alive itself.
 	if game.playback and game.sound_player:
 		var pending: WeakRef = weakref(game.playback)
-		game.sound_player.stop()
-		game.sound_player.stream=null
-		game.playback=null
+		game._stop_sound()
 		var deadline=Time.get_ticks_msec()+500
 		while pending.get_ref()!=null and Time.get_ticks_msec()<deadline:
 			await get_tree().process_frame
@@ -869,8 +902,15 @@ func exercise() -> void:
 		246: at_airport(21.5,12.54)
 		248: pad(JOY_BUTTON_X)
 		287: t1walk(21.5,10.578)
-		290: pad(JOY_BUTTON_X)
-		298: game.enqueue(["choose",0])
+		290: controller.button(PAD_ID,JOY_BUTTON_X,true)
+		291,292,293:
+			controller.button(PAD_ID,JOY_BUTTON_X,true)
+			game.interface._key(KEY_E,true,true)
+			game.interface._key(KEY_ENTER,true,true)
+		294: controller.button(PAD_ID,JOY_BUTTON_X,false)
+		295: game.interface._key(KEY_UP,true,true)
+		296: game.interface._key(KEY_UP,false)
+		298: pad(JOY_BUTTON_X)
 		433:
 			if game.snapshot.check.level!=1:
 				game.enqueue(["inspect","enter",T1,1])
@@ -1080,6 +1120,7 @@ func observation() -> void:
 		294:
 			expect(screen.modal=="choose" and city.picker.floors.size()==2,"In-car floor menu",screen.modal)
 			sample("floors")
+		297: expect(screen.modal=="choose" and city.picker.index==0,"Held direction moves one floor, held confirm does not select",screen.modal)
 		431: expect(c.level==1 and absf(c.worldY-4.8)<.09 and c.flight==4.8,"Ride reaches departures",[c.level,c.worldY,c.get("lift")])
 		440: sample("departure")
 		449: expect(not d.action.found and d.walk.reached and d.walk.at[1]>24.3,"Mouse passes under security leaves without screening",d.walk)

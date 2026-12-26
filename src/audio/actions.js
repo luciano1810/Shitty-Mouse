@@ -62,11 +62,9 @@
     return nz(v, dt, 0.014, freq, freq * 0.8, 'highpass', 0.7, a, 0.002);
   }
 
-  function gridDelay(step){return clamp(AU.quant(step)-AU.now(),.004,.28);}
-
   function cooldown(name, ms){
     var now = performance.now();
-    var last = S.last[name] || 0;
+    var last = S.last[name] ?? -Infinity;
     if (now - last < ms) return false;
     S.last[name] = now;
     return true;
@@ -219,37 +217,17 @@
   }
 
   /* =========================================================
-     2. combo —— 五声音阶上行 + 3/5/8 连击金属泛音
+     2. combo —— 立即给出木质触点，和弦短句只由 musicBank 演奏
      ========================================================= */
-  var PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28, 31, 33, 36];
-
   function a_combo(o){
-    if (!cooldown('combo', 45)) return;
-    var d = dataOf(o);
-    const v = voice(o, 'sfx');
-
-    var n = Math.round(clamp(d.n || 1, 1, 16));
-    var semi = PENTA[n - 1];
-    /* 整体上移一个八度，上行更亮 */
-    var f = 659.26 * Math.pow(2, semi / 12);
-    var loud = 0.85 + Math.random() * 0.3;
-
-    /* 瞬态：敲塑料的硬点（高频 ×1.25） */
-    tick(v, 0, 5400, amp(v, 0.020) * loud);
-    /* 音体：根音 + 五度，五声音阶保证上行不刺耳 */
-    tone(v, 0, f, f, 0.10, 'triangle', amp(v, 0.040) * loud);
-    tone(v, 0.004, f * 1.5, f * 1.5, 0.085, 'sine', amp(v, 0.020) * loud);
-    /* 低频：固定的短垫，减半并把终点抬到 72Hz */
-    tone(v, 0, 110, 72, 0.10, 'sine', amp(v, 0.006) * loud);
-    tone(v, 0, f * 0.5, f * 0.5, 0.15, 'sine', amp(v, 0.012) * loud);
-    /* 尾巴：高八度的余音 */
-    tone(v, 0.01, f * 2, f * 2, 0.20, 'sine', amp(v, 0.009) * loud);
-
-    if (n === 3 || n === 5 || n === 8 || n === 13){
-      /* 金属泛音：非整数泛音 + 一小撮高频噪声 */
-      tone(v, 0.002, f * 4.02, f * 4.02, 0.11, 'triangle', amp(v, 0.014) * loud, 0.003);
-      tone(v, 0.002, f * 6.01, f * 6.01, 0.085, 'sine', amp(v, 0.008) * loud, 0.003);
-      nz(v, 0.002, 0.05, 7200, 5200, 'bandpass', 4, amp(v, 0.011), 0.002);
+    if(!cooldown('combo',45))return;
+    const v=voice(o,'sfx'), n=dataOf(o).n||1;
+    const strength=clamp(n/8,0,1);
+    nz(v,0,.036,2450,1400,'bandpass',1.1,amp(v,.047),.002);
+    tone(v,0,365+strength*105,205,.051,'triangle',amp(v,.036),.002);
+    tone(v,.004,163,103,.084,'sine',amp(v,.017),.003);
+    if(n===3||n===5||n===8||n===13){
+      nz(v,.026,.076,3800,2150,'bandpass',1.8,amp(v,.033),.004);
     }
   }
 
@@ -359,20 +337,15 @@
   }
 
   /* =========================================================
-     5. pickup —— 上扬两音，音高随价值（0..1）
+     5. pickup —— 物品落袋，价值影响触点的亮度
      ========================================================= */
   function a_pickup(o){
-    var d = dataOf(o);
-    const v = voice(o, 'sfx');
-
-    var val = (typeof d.value === 'number') ? d.value : valueOf(d.what);
-    var f = 392 * (0.88 + clamp(val, 0, 1) * 0.55);
-
-    tick(v, 0, 4800, amp(v, 0.016));
-    tone(v, 0, 160, 85, 0.09, 'sine', amp(v, 0.006));
-    tone(v, 0, f, f, 0.09, 'triangle', amp(v, 0.034));
-    tone(v, 0.07, f * 1.5, f * 1.5, 0.13, 'triangle', amp(v, 0.030));
-    tone(v, 0.012, f * 2, f * 2, 0.22, 'sine', amp(v, 0.009));
+    const d=dataOf(o), v=voice(o,'sfx');
+    const k=clamp(typeof d.value==='number'?d.value:valueOf(d.what),0,1);
+    nz(v,0,.068,1500,900,'bandpass',.8,amp(v,.042),.004);
+    tone(v,.002,330+150*k,205,.065,'triangle',amp(v,.042),.002);
+    tone(v,.036,490+300*k,650+320*k,.076,'sine',amp(v,.022),.005);
+    nz(v,.04,.037,4200,2700,'bandpass',1.5,amp(v,.028),.002);
   }
 
   function valueOf(what){
@@ -395,7 +368,7 @@
     var p = clamp(d.power != null ? d.power : 1, 0.3, 1.6);
     var k = 0.7 + Math.min(1, p) * 0.3;
 
-    AU.duck(0.35, 0.25);
+    AU.duck(.35,.16*o.gain);
 
     /* 瞬态：金属/玻璃的宽频撞击 */
     nz(v, 0, 0.28, 1100, 320, 'bandpass', 0.8, amp(v, 0.048) * k, 0.003);
@@ -414,7 +387,7 @@
   function a_explode(o){
     const v = voice(o, 'sfx');
 
-    AU.duck(0.7, 0.5);
+    AU.duck(.7,.30*o.gain);
 
     /* 瞬态：炸开的宽频噪声 */
     nz(v, 0, 0.20, 3200, 1400, 'bandpass', 0.7, amp(v, 0.036), 0.002);
@@ -499,18 +472,14 @@
   }
 
   /* =========================================================
-     9. caught —— 下行小三度 + 闷响
+     9. caught —— 扑上来的摩擦声和闷响，音乐层负责下行短句
      ========================================================= */
   function a_caught(o){
-    const v = voice(o, 'sfx');
-
-    /* 失败动机：G4 → E4（小三度） */
-    tone(v, 0, 392, 380, 0.16, 'triangle', amp(v, 0.034), 0.01);
-    tone(v, 0.13, 330, 300, 0.30, 'triangle', amp(v, 0.028), 0.012);
-    tone(v, 0.14, 165, 150, 0.34, 'sine', amp(v, 0.011), 0.02);
-    /* 低频：被抓那一下的闷响（240→90，减半） */
-    tone(v, 0, 240, 90, 0.26, 'sine', amp(v, 0.021));
-    nz(v, 0.01, 0.22, 384, 208, 'lowpass', 0.6, amp(v, 0.0126), 0.012);
+    const v=voice(o,'sfx');
+    nz(v,0,.16,1650,630,'bandpass',.8,amp(v,.064),.016);
+    tone(v,.024,210,75,.24,'sine',amp(v,.063),.005);
+    tone(v,.04,340,160,.105,'triangle',amp(v,.022),.004);
+    nz(v,.052,.32,550,220,'lowpass',.6,amp(v,.051),.026);
   }
 
   /* =========================================================
@@ -518,7 +487,7 @@
      ========================================================= */
   function a_door(o){
     const v = voice(o, 'sfx');
-    var style = o && o.style;
+    const style=dataOf(o).style;
     if (style === 'shutter_roll'){
       /* 金属卷帘门：高频滚轴哒哒 + 金属摩擦上升/落位 */
       tick(v, 0, 1800, amp(v, 0.018));
@@ -580,9 +549,9 @@
   function a_ui_click(o){
     if (!cooldown('ui_click', 35)) return;
     const v = voice(o, 'ui');
-    tone(v, 0, 900, 880, 0.022, 'square', amp(v, 0.024), 0.001);
-    tone(v, 0, 620, 480, 0.018, 'sine', amp(v, 0.006), 0.002);
-    nz(v, 0, 0.012, 5200, 4600, 'highpass', 0.7, amp(v, 0.0113), 0.001);
+    tone(v,0,670,415,.038,'triangle',amp(v,.025),.002);
+    tone(v,.004,295,215,.049,'sine',amp(v,.015),.002);
+    nz(v,0,.018,3100,1800,'bandpass',1.1,amp(v,.026),.002);
   }
 
   function a_ui_hover(o){
@@ -713,7 +682,7 @@
     /* 五连爆时逐发收一点，主输出还有压缩 + 软限幅兜底 */
     v.left = 0.62 / (1 + S.blastBurst * 0.18);
 
-    AU.duck(0.4, 0.55);
+    AU.duck(.4,.33*o.gain);
 
     /* 1. 次低频冲击 */
     tone(v, 0, 108, 46, 1.0, 'sine', amp(v, 0.050 * p), 0.004);
@@ -911,7 +880,6 @@
     return function(d){
       d = d || {};
       var opts = { x: d.x, y: d.y, data: d, gain: 1 };
-      if (name === 'combo' || name === 'pickup') opts.delay = gridDelay(2);
       AU.sfx(EVT_SFX[name], opts);
     };
   }

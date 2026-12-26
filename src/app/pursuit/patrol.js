@@ -117,8 +117,8 @@ const PATROL3=(()=>{
   }
   function sees(u){
     if(rat.bayTunnel)return false;
-    if(!u.altitude || !CONTACT3.ready)return lineOfSight(u.x,u.y,rat.x,rat.y);
-    return CONTACT3.overheadClear(u.x/TILE,u.y/TILE,u.altitude,rat.x/TILE,rat.y/TILE);
+    if(!u.altitude || !CONTACT3.ready)return actorSeesRat(u);
+    return CONTACT3.overheadClear(u.x/TILE,u.y/TILE,u.altitude,rat.x/TILE,rat.y/TILE,(rat.jumpY||0)+.16);
   }
   function detect(u,p,d){
     const def=roles[u.role];

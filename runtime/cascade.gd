@@ -95,8 +95,8 @@ func _ready() -> void:
 	for i in 5:
 		var lamp = OmniLight3D.new()
 		lamp.visible = false
-		lamp.omni_attenuation = 1.13
-		lamp.light_specular = .64
+		lamp.omni_attenuation = 1.56
+		lamp.light_specular = .48
 		add_child(lamp)
 		glow.append(lamp)
 
@@ -109,12 +109,14 @@ func _card(layer: int, kind: Plume, at: Vector3, w: float, h: float, t: float, s
 	used[layer] += 1
 
 func _light(at: Vector3, size: float, power: float, color: Color) -> void:
-	if power<.05 or lamps>=glow.size():
+	if power<.05:
 		return
 	for i in lamps:
 		if glow[i].position.distance_squared_to(at)<2.25:
 			glow[i].light_energy=maxf(glow[i].light_energy,power)
 			return
+	if lamps>=glow.size():
+		return
 	var l=glow[lamps]
 	lamps+=1
 	l.visible=true

@@ -1,6 +1,6 @@
 function parkArts(plan,kit,paving,fixtures,gardens,batch){
   const {WX, WZ, Y_PATH}=plan;
-  const {C, PAL, box, cone, disc, glowDisc, quad, ringFlat, shade}=kit;
+  const {C, PAL, box, cone, disc, flatQuad, glowDisc, quad, shade}=kit;
   const {bx, bxC, cylL, discL, grassBase, lineL, pavingBase, rotBoxL, topL}=paving;
   const {benchAt, kioskAt, lampAt, lightPoles, shrubAt, umbrellaAt, vRing}=fixtures;
   const {perimeter, ringFlatC}=gardens;
@@ -80,15 +80,27 @@ function parkArts(plan,kit,paving,fixtures,gardens,batch){
     if (L >= 8.2) benchAt(Math.max(1.2, cu - base - 1.7), cv, Math.PI / 2);
   }
 
-  /* 圆管（仅侧壁），喷泉池壁用 */
-  function tube(cx, cz, r, y0, h, col, seg) {
-    seg = seg || 16;
-    const y1 = y0 + h;
-    for (let i = 0; i < seg; i++) {
-      const a0 = i / seg * TAU, a1 = (i + 1) / seg * TAU;
-      const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
-      quad(batch.detail.solid, [cx + c0 * r, y0, cz + s0 * r], [cx + c0 * r, y1, cz + s0 * r],
-        [cx + c1 * r, y1, cz + s1 * r], [cx + c1 * r, y0, cz + s1 * r], i % 2 ? col : shade(col, 0.93));
+  // 共用一圈剖面顶点。压顶直接连接外墙和池内衬，水面伸入内衬下沿。
+  function basinRim(cx,cz,outer,inner,small){
+    const cap=small?.493:.51,stone=C(PAL.paveLight),glaze=shade(C(PAL.teal),1.04);
+    glaze.finish=SURFACE3.codes.ceramic;
+    const sides=small?16:20;
+    function ring(i){
+      const a=i/sides*TAU,c=Math.cos(a),s=Math.sin(a);
+      const k=small?1/Math.max(Math.abs(c),Math.abs(s)):1;
+      const at=(r,h)=>[cx+r*c*k,h,cz+r*s*k];
+      return [at(outer-.018,small?.416:0),at(outer-.018,cap-.073),at(outer,cap-.05),
+        at(outer,cap-.016),at(outer-.017,cap),at(inner+.017,cap),at(inner,cap-.016),
+        at(inner,small?.417:.32)];
+    }
+    let edge=ring(0);
+    for(let i=1;i<=sides;i++){
+      const next=ring(i);
+      const colours=[C(PAL.paveC),C(PAL.concreteD),stone,stone,
+        i%2?glaze:shade(stone,1.16),stone,C(PAL.blueD)];
+      for(let j=0;j<colours.length;j++)
+        quad(batch.detail.solid,edge[j],edge[j+1],next[j+1],next[j],colours[j]);
+      edge=next;
     }
   }
 
@@ -97,25 +109,19 @@ function parkArts(plan,kit,paving,fixtures,gardens,batch){
     const L = batch.plot.L, S = batch.plot.S;
     pavingBase(PAL.paveB, PAL.paveLight, { border: true, edge: PAL.paveD });
     const cu = L / 2, cv = S / 2;
-    const R = Math.min(3.0, S * 0.34, L * 0.24);
+    const R=PlotSurface.fountainRadius(L,S);
     const fountain=CITYPARTS.asset('fountain','park');
     CITYPARTS.frame(fountain,()=>{
     if (R < 0.8) {
       /* 极小地块：壁泉 + 水盘 */
       bxC(cu, cv, 1.2, 1.2, 0, 0.42, C(PAL.paveLight));
-      topL(cu - 0.5, cv - 0.5, cu + 0.5, cv + 0.5, 0.46, C(PAL.water));
+      const x=WX(cu,cv),z=WZ(cu,cv),r=.506;
+      basinRim(x,z,.618,.502,true);
+      flatQuad(batch.detail.water,[x-r,z-r],[x+r,z-r],[x+r,z+r],[x-r,z+r],.46,C(PAL.water));
       batch.jets.push({ owner:fountain, fid: batch.plot.f.id, x: WX(cu, cv), z: WZ(cu, cv), y: 0.46, h: 1.2, r: 0.05, phase: 0.0 });
       return;
     }
-    const rimH = 0.5;
-    tube(WX(cu, cv), WZ(cu, cv), R, 0, rimH, C(PAL.paveLight), 20);
-    tube(WX(cu, cv), WZ(cu, cv), R - 0.34, 0, rimH - 0.06, C(PAL.paveC), 20);
-    ringFlat(batch.detail.mark, WX(cu, cv), WZ(cu, cv), R - 0.36, R, rimH + 0.008, C(PAL.paveLight), 22);
-    /* 池边瓷砖分格 */
-    for (let i = 0; i < 22; i += 2) {
-      const a0 = i / 22 * TAU, a1 = (i + 1) / 22 * TAU;
-      ringFlat(batch.detail.mark, WX(cu, cv), WZ(cu, cv), R - 0.34, R - 0.02, rimH + 0.014, C(PAL.teal), 1, a0, a1);
-    }
+    basinRim(WX(cu,cv),WZ(cu,cv),R,R-.354,false);
     /* 水面 */
     disc(batch.detail.water, WX(cu, cv), WZ(cu, cv), R - 0.35, 0.36, C(PAL.water), 20);
     /* 中央水盘 */
@@ -253,6 +259,5 @@ function parkArts(plan,kit,paving,fixtures,gardens,batch){
     lightPoles(1.0, S - 0.6, L - 1.0, S - 0.6, 3.0, Math.min(12, Math.floor(L / 2)));
     if (L >= 5) perimeter('fence', 0.9, { side: 1, w: 2.2 });
   }
-  tube=CITYPARTS.wrap('park','fixture',tube);
   return {specArt, specFountain, specOpenCinema, specPool};
 }

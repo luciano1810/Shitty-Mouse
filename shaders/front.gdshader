@@ -38,6 +38,13 @@ void fragment() {
 	float street = 1.-smoothstep(1.*s,8.*s,abs(point.y));
 	vec3 incident = vec3(1.58,.68,.21)*env*
 		(.68*street*edge+.18*wake+.52*glint*(1.-smoothstep(16.*s,107.*s,abs(point.y))));
-	ALBEDO = (mix(original,incident,city)+vec3(2.64,1.51,.56)*flash)*strength;
+	// Street blasts illuminate nearby ground and fuselage, leaving sky and
+	// distant scenery legible. The city-wide event uses its own exposure.
+	float glow = flash;
+	if (scale < .9) {
+		float falloff = 1. - smoothstep(1.2*s, 17.*s, length(point));
+		glow *= env * falloff * .34;
+	}
+	ALBEDO = (mix(original,incident,city)+vec3(2.64,1.51,.56)*glow)*strength;
 	ALPHA = 1.;
 }

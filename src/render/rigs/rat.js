@@ -34,6 +34,7 @@ const RIGRAT = (function(){
     /* ---- 实例状态 ---- */
     const cur = poseObj();
     const tgt = poseObj();
+    const lowered = poseObj();
     const seed = (rand((Date.now() & 0xffff) + (Math.random() * 9999) | 0) * 100000) | 0;
 
     let t = 0, phase = 0, lastPose = 'idle';
@@ -381,7 +382,26 @@ const RIGRAT = (function(){
         cur[k] = damp(cur[k], tgt[k], rate, dt);
       }
 
-      rig.apply(cur,react,speedK,t,phase,lastPose,slipK);
+      // 进入矮架时上一个站立动作可能仍在收势。按实际肩、吻下方的空间
+      // 限制这帧的探身角和抬头量，不改动作时钟，离开后延续原有动作。
+      let applied=cur;
+      if(live&&!held&&scene&&(cur.prx<-.08||cur.py>.016||cur.hY>.019||react.bump>.3)){
+        const b=HERO3.active.body,x=r.x/TILE,z=r.y/TILE;
+        const ahead=b.neck;
+        const top=Math.min(scene.clearance(x,z),scene.clearance(x+ahead*C(r.ang),z+ahead*S(r.ang)));
+        const free=top-(r.jumpY||0)-b.height-.009;
+        const angle=clamp(free/(b.reach+.62*b.back),0,1);
+        if(angle<1){
+          applied=Object.assign(lowered,cur);
+          applied.prx=Math.max(cur.prx,-angle);
+          applied.py=Math.min(cur.py,Math.max(0,free*.34));
+          applied.hY=Math.min(cur.hY,Math.max(0,free*.17));
+          react.bump=Math.min(react.bump,angle);
+          applied.eLRX-=.43*(1-angle);
+          applied.eRRX-=.43*(1-angle);
+        }
+      }
+      rig.apply(applied,react,speedK,t,phase,lastPose,slipK);
     }
 
     /* 低频眨眼：不同实例相位不同 */

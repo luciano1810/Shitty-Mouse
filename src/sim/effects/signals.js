@@ -1,6 +1,8 @@
 // 文本和粒子的初始状态。沿用每次爆发消费随机数的顺序，绘制不回写模拟。
 function addText(x,y,txt,color,size){
-  G.texts.push({ x, y, txt, color:color||'#f0e4cc', size:size||13, life:0.9, max:0.9 });
+  const label={ x, y, txt, color:color||'#f0e4cc', size:size||13, life:0.9, max:0.9 };
+  G.texts.push(label);
+  return label;
 }
 function note(txt){
   addText(rat.x, rat.y-34, txt, '#cbbfa8', 12);

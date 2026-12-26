@@ -2,7 +2,8 @@
 const StandardLayout = (() => {
   'use strict';
   const {clamp}=CityMath;
-  const {rectsOverlap,fitRoom,installCore,openRoom,innerDoor,entranceInfo,carveEntrance,buildOcc,finishPlan}=RoomLayout;
+  const {rectsOverlap,fitRoom,installCore,openRoom,innerDoor,entranceInfo,carveEntrance,buildOcc,finishPlan,inRect}=RoomLayout;
+  const {furnishing}=RoomFurnishing;
   const {quayKits,floorKit,fitActivities}=ShopLayout;
   const {fitWorkplace}=WorkLayout;
   const {fitSuite}=RoomSuites;
@@ -34,6 +35,7 @@ const StandardLayout = (() => {
     const lanes=p.lanes=new Uint8Array(w*h);
     const eastWest=ent.dir==='W'||ent.dir==='E';
     const mx=Math.floor(w/2),my=Math.floor(h/2);
+    const groundShop=!p.level&&!mall&&(p.program==='retail'||p.program==='restaurant');
     function reserved(x,y){
       const vestibule=!p.level && (eastWest ? Math.abs(y-dy)<=1 && Math.abs(x-dx)<=2 :
         Math.abs(x-dx)<=1 && Math.abs(y-dy)<=2);
@@ -43,6 +45,15 @@ const StandardLayout = (() => {
       if(mall)return false;
       // 过厅通过两米宽的主通道连接实际存在的楼梯或电梯。
       const transverse=p.stairs?front:my;
+      if(groundShop){
+        // 首层街铺仅保留入口至核心筒/店心的 L 形主走道，释放两侧沿墙陈列面。
+        if(eastWest){
+          if((y===dy||y===dy-1)&&x>=Math.min(dx,mx)&&x<=Math.max(dx,mx))return true;
+          if((x===mx||x===mx-1)&&y>=Math.min(dy,transverse)&&y<=Math.max(dy,transverse))return true;
+        }else if((x===dx||x===dx-1)&&y>=Math.min(dy,transverse)&&y<=Math.max(dy,transverse))return true;
+        if(p.stairs&&(y===front||y===front+1)&&x>=Math.min(dx,p.stairs.gx)&&x<=Math.max(dx,p.stairs.gx+p.stairs.w-1))return true;
+        return false;
+      }
       if(p.stairs && (y===front || y===front+1) && x>0 && x<w-1)return true;
       if(!p.level){
         if(eastWest && (y===dy || y===dy-1) && Math.abs(x-dx)<=Math.ceil(w/2))return true;
@@ -71,45 +82,86 @@ const StandardLayout = (() => {
         club:['counter','minibar','bench']
       };
       // 三间沿街店铺在同一竖向分区叠放。分开摆柜台，入口一侧不占门道。
-      const faces=[
+      const allFaces=[
         {x:0,y:Math.floor(h/2),ix:1,iy:0},
         {x:Math.floor(w/2),y:h-1,ix:0,iy:-1},
         {x:w-1,y:Math.floor(h/2),ix:-1,iy:0},
         {x:Math.floor(w/2),y:0,ix:0,iy:1}
       ];
-      faces.splice('WSEN'.indexOf(ent.dir),1);
+      const entIdx='WSEN'.indexOf(ent.dir);
+      const entFace=allFaces[entIdx];
+      const faces=allFaces.slice();
+      faces.splice(entIdx,1);
+      const groundMall=!p.level;
       faces.forEach(({x,y,ix,iy},i)=>{
-        const len=ix?h:w,span=Math.min(3,Math.floor(len/2)-n-1);
+        const len=ix?h:w;
+        const span=groundMall?Math.min(7,Math.floor(len/2)-n-2):Math.min(3,Math.floor(len/2)-n-1);
         const s={name:p.shops[i],x,y,ix,iy,span,kind:(goods[p.program]||goods.retail)[i]};
         a.stores.push(s);
         for(let k=-span;k<=span;k++){
           const tx=x+k*iy,ty=y-k*ix;
           if(reserved(tx,ty))continue;
-          const kind=k===0?s.kind:Math.abs(k)===span?'planter':
+          const absK=Math.abs(k);
+          const kind=k===0?s.kind:
+            (absK===span||(groundMall&&absK===4))?'planter':
+            (groundMall&&absK===3)?'counter':
             p.program==='club'&&i===2?'bench':p.program==='restaurant'?'counter':'shelf';
           const attrs=k===0 ? {store:s.name} : {};
-          if(Math.abs(k)===1 && span>1 && kind!=='bench'){
+          if((absK===1||(groundMall&&absK===5)) && span>1 && kind!=='bench' && kind!=='planter'){
             attrs.showcase={ix,iy,name:s.name,side:Math.sign(k)};
           }
           p._place(kind,tx,ty,1,1,{extra:attrs,access:[ix,iy]});
         }
       });
-      if(w>=12 && h>=10){
-        for(const y of [2,h-3]){
-          for(const x of [1,w-2]){
-            if(!reserved(x,y))p._place(p.program==='restaurant'?'table':'bench',x,y,1,1);
+      if(groundMall){
+        // 入口墙两侧对称设置礼宾台与花箱，呼应其余三面专柜。
+        for(const sgn of [-1,1])for(const off of [6,8,10]){
+          const tx=entFace.x+sgn*off*entFace.iy,ty=entFace.y-sgn*off*entFace.ix;
+          if(tx>=0&&tx<w&&ty>=0&&ty<h&&!reserved(tx,ty)){
+            p._place(off===8?'counter':'planter',tx,ty,1,1,{access:[entFace.ix,entFace.iy]});
+          }
+        }
+        // 首层四角设置对称休息亭岛，中庭南北长廊增设展陈中岛与贴墙便民设施。
+        if(ax>=7&&az>=7){
+          const corners=[
+            {x:3,y:2,w:ax-4,h:az-3},{x:w-ax+1,y:2,w:ax-4,h:az-3},
+            {x:3,y:h-az+1,w:ax-4,h:az-3},{x:w-ax+1,y:h-az+1,w:ax-4,h:az-3}
+          ];
+          for(const cr of corners){
+            if(cr.w<4||cr.h<4)continue;
+            const cf=furnishing(p,cr,rng);
+            cf.loungeIsland(.5,.5,cr.h>=5)||cf.framedWaiting(.5,.5,false);
+          }
+          const mf=furnishing(p,{x:0,y:0,w,h},rng);
+          mf.wallDevice('vendingIndoor',.18,0,false);
+          mf.wallDevice('powerBank',.82,1,true);
+          const midX=Math.floor(w/2)-1;
+          for(const ky of [az-4,h-az+3]){
+            if(ky>=3&&ky<=h-4)p._group([
+              {kind:'planter',x:midX-1,y:ky,w:1,h:1},
+              {kind:'displayCase',x:midX,y:ky,w:2,h:1,access:[0,ky<h/2?1:-1]},
+              {kind:'planter',x:midX+2,y:ky,w:1,h:1}
+            ]);
+          }
+        }
+      }else{
+        if(w>=12 && h>=10){
+          for(const y of [2,h-3]){
+            for(const x of [1,w-2]){
+              if(!reserved(x,y))p._place(p.program==='restaurant'?'table':'bench',x,y,1,1);
+            }
+          }
+        }
+        // 长边商廊的休息点位于各店之间，保留中庭一圈、柜前与进出口的完整净空。
+        if(ax>=7&&az>=7){
+          for(const x of [ax-3,w-ax])for(const y of [az-3,h-az+2]){
+            if(p.program==='restaurant')p._place('diningtable',x,y-1,2,2);
+            else p._group([{kind:'bench',x,y,w:2,h:1},{kind:'planter',x:x+2,y,w:1,h:1}]);
           }
         }
       }
-      // 长边商廊的休息点位于各店之间，保留中庭一圈、柜前与进出口的完整净空。
-      if(ax>=7&&az>=7){
-        for(const x of [ax-3,w-ax])for(const y of [az-3,h-az+2]){
-          if(p.program==='restaurant')p._place('diningtable',x,y-1,2,2);
-          else p._group([{kind:'bench',x,y,w:2,h:1},{kind:'planter',x:x+2,y,w:1,h:1}]);
-        }
-      }
     }else{
-      splitThinFloor(p,rng);
+      splitThinFloor(p,rng,b);
       provideBaths(p);
       buildOcc(p);
       fitSuite(p,rng);
@@ -117,21 +169,24 @@ const StandardLayout = (() => {
   }
 
   // 街铺的后场分成两个独立房间。南门正对后场时，中间留出直通前厅的通道。
-  function splitRearRooms(p,gallery=false){
+  function splitRearRooms(p,{gallery=false,quay=false}={}){
     const {w,h,grid,exit,lanes}=p;
-    if(quayKits[p.buildingId]||w<11||h<11||w*h<144)return;
+    if(quayKits[p.buildingId]||w<11||h<11||w*h<144)return false;
     const south=exit?.side==='S',side=exit&&['W','E'].includes(exit.side);
-    const wallY=Math.max(p.stairs?p._corridor.walkY2+1:5,side?exit.gy+2:0,Math.floor(h*.48));
+    // 海堤单层铺的北门通道一直通到店心，横墙从通道末端的下一格开始。
+    const hallEnd=p.stairs?p._corridor.walkY2:quay&&exit?.side==='N'?p._corridor.walkY:4;
+    const wallY=Math.max(hallEnd+1,side?exit.gy+2:0,Math.floor(h*.48));
     const depth=h-wallY-1;
-    if(depth<4)return;
+    if(depth<4)return false;
     const reverse=exit?.side==='W'||(!side&&p.seed%2);
     // 合桌和阅读区需要更宽的客间，烘焙、裁剪则优先给工作台留空间。
     const bias=['早茶','火锅店','书屋','唱片行'].includes(p.kit)?1:
       ['披萨店','面包房','裁缝店'].includes(p.kit)?-1:0;
     const shift=bias*Math.min(2,Math.floor(w/12));
     const mid=clamp(Math.floor(w/2)+(reverse?-shift:shift),4,w-5);
-    const left=south?exit.gx-2:mid,right=south?exit.gx+2:mid+1;
-    if(left<4||w-right<4)return;
+    // 右隔墙占用 right - 1。海堤街铺的两道隔墙之间要容下入口及左右各一格。
+    const left=south?exit.gx-2:mid,right=south?exit.gx+(quay?3:2):mid+1;
+    if(left<4||w-right<4)return false;
     const rooms=[{x:0,w:left},{x:right,w:w-right}];
     const walls=[];
     for(const [i,r] of rooms.entries()){
@@ -146,27 +201,67 @@ const StandardLayout = (() => {
       const inset=offset(r.w);
       r.opening=south?[boundary,r.y+offset(depth),'v']:[r.x+(i?r.w-2-inset:inset),wallY,'h'];
     }
-    if(walls.some(([x,y])=>lanes[y*w+x]||grid[y][x]==='X'))return;
+    if(walls.some(([x,y])=>lanes[y*w+x]||grid[y][x]==='X'))return false;
     for(const [x,y] of walls)grid[y][x]='#';
     for(const r of rooms){
       innerDoor(p,...r.opening,2,gallery?'gallery':'shop');
       p._featureRooms.push(r);
     }
-    if(gallery)return;
+    if(gallery)return true;
     // 靠入口一侧放工作间，另一侧留给顾客。
     if(reverse)rooms.reverse();
     p.shopSuite={wallY,guest:rooms[0],service:rooms[1]};
+    return true;
   }
   // 薄外墙也能围出完整卧室和独立卫浴。核心筒外至少留两米，再按真实剩余进深分隔。
-  function splitThinFloor(p,rng){
-    const {w,h,exit,grid:g,program}=p;
+  function splitThinFloor(p,rng,b){
+    const {w,h,exit,grid:g,program,lanes}=p;
     p._rooms=[];p._featureRooms=[];
-    if(program==='retail'||program==='restaurant')return splitRearRooms(p);
-    if(program==='club'&&p.use==='museum')return splitRearRooms(p,true);
+    if(program==='retail'||program==='restaurant'){
+      if(!splitRearRooms(p,{quay:b.fringe&&b.marketShop})&&!p.level&&!quayKits[p.buildingId]&&w>=11&&h>=11&&w*h>=140){
+        const isFood=program==='restaurant'||['茶室','咖啡馆','面包房'].includes(p.kit);
+        const pos=exit?.side==='S'?'TL':exit?.side==='W'?'BR':'BL';
+        const r=addCornerRoom(p,{w:Math.min(5,Math.floor(w*.4)),h:Math.min(4,Math.floor(h*.36)),
+          pos,kind:isFood?'kitchen':'stock',label:isFood?'备餐间':'库房',finish:isFood?',':'c'});
+        if(r){r.singleShopBack=true;p._featureRooms.push(r);}
+      }
+      return;
+    }
+    if(program==='club'&&p.use==='museum'){splitRearRooms(p,{gallery:true});return;}
+    if(!p.level&&program==='lobby'&&w>=15&&h>=14){
+      const spec=p.use==='museum'?{w:5,h:4,pos:'BR',kind:'cloakroom',label:'存包服务间',finish:','}:
+        p.kind==='apartment'?{w:5,h:4,pos:'BR',kind:'mailroom',label:'信报快递间',finish:'c'}:
+        {w:5,h:4,pos:'BR',kind:'security',label:'值班服务间',finish:'c'};
+      const r=addCornerRoom(p,spec);
+      if(r){r.lobbyRoom=true;p._featureRooms.push(r);}
+      return;
+    }
     if(!['apartment','hotel','medical','school','office'].includes(program))return;
     if(w<8||h<10)return;
     const north=exit?.side==='S';
-    if(north&&p.stairs)return;
+    if(north&&p.stairs){
+      if(p.level||w<13||h<13)return;
+      // 南门薄墙住宅在远离楼梯的一侧围出独立卧室，避免首层整层无隔断。
+      const stairRight=p.stairs.gx>=w/2;
+      const roomW=clamp(Math.floor((w-2)*.42),5,Math.min(8,w-6));
+      const roomH=clamp(Math.floor(h*.4),5,Math.min(7,h-7));
+      const x=stairRight?0:w-roomW,wallX=stairRight?roomW:w-roomW-1,wallY=roomH;
+      const rx0=Math.min(x,wallX),rx1=Math.max(x+roomW-1,wallX);
+      const box={x:rx0,y:0,w:rx1-rx0+1,h:wallY+1};
+      for(const q of [p.stairs,p.elevator]){
+        if(q&&rectsOverlap(box,{x:q.gx-1,y:q.gy,w:q.w+2,h:q.h+2}))return;
+      }
+      if(exit&&rectsOverlap(box,{x:exit.gx-2,y:exit.gy-2,w:5,h:5}))return;
+      if(exit&&wallX>=exit.gx-1&&wallX<=exit.gx)return;
+      const doorX=clamp(x+Math.floor((roomW-2)/2),x+1,x+roomW-3);
+      if(g[wallY+1]?.[doorX]==='#'||g[wallY+1]?.[doorX+1]==='#')return;
+      for(let i=rx0;i<=rx1;i++)g[wallY][i]='#';
+      for(let j=0;j<=wallY;j++)g[j][wallX]='#';
+      innerDoor(p,doorX,wallY,'h',2,'N');
+      for(let j=0;j<roomH;j++)for(let i=x;i<x+roomW;i++)lanes[j*w+i]=0;
+      p._rooms.push({x,y:0,w:roomW,h:roomH,side:'N',index:0,doorX});
+      return;
+    }
     const sideEntry=exit&&(exit.side==='E'||exit.side==='W');
     const hall=Math.max(p.stairs?p._corridor.walkY2+1:4,sideEntry?exit.gy+2:0);
     const depth=Math.min(h-hall-1,Math.max(5,Math.min(8,Math.round(h*.46))));
@@ -222,8 +317,13 @@ const StandardLayout = (() => {
       for (const r of south) plan._rooms.push(r);
     }
 
-    /* 特征房间：厨房、库房、更衣室、NOC、门卫亭…… */
-    if(!plan.work)addFeatureRooms(plan, rng);
+    /* 特征房间：大堂附属间、厨房、库房、更衣室、NOC、门卫亭…… */
+    if(!plan.level&&plan.program==='lobby'){
+      for(const spec of lobbyFeatureSpecs(plan)){
+        const r=addCornerRoom(plan,spec);
+        if(r){r.lobbyRoom=true;plan._featureRooms.push(r);}
+      }
+    }else if(!plan.work)addFeatureRooms(plan);
 
     /* 停车层结构柱：不挡核心筒和主通道，但让空间像车库。 */
     if (plan.program === 'parking'){
@@ -260,7 +360,8 @@ const StandardLayout = (() => {
     const x0=Math.min(x,wallX),y0=Math.min(y,wallY);
     const avoid=(i,j)=>p.lanes?.[j*p.w+i] || p._entryPath?.some(([a,b])=>a===i&&b===j) ||
       p.grid[j]?.[i]==='#'||p.grid[j]?.[i]==='X' ||
-      [p.stairs,p.elevator].some(q=>q&&i>=q.gx&&i<q.gx+q.w&&j>=q.gy&&j<q.gy+q.h+2);
+      [p.stairs,p.elevator].some(q=>q&&i>=q.gx&&i<q.gx+q.w&&j>=q.gy&&j<q.gy+q.h+2) ||
+      (!guest && p._rooms?.some(rm=>rm!==r&&inRect(i,j,rm)));
     for(let j=y0;j<y0+4;j++)for(let i=x0;i<x0+4;i++)if(avoid(i,j))return false;
     if(p.grid[y+1]?.[enterX]==='#'||p.grid[y+1]?.[enterX]==='X')return false;
     for(let j=y0;j<y0+4;j++)p.grid[j][wallX]='#';
@@ -339,13 +440,24 @@ const StandardLayout = (() => {
       Math.round((w-1)/(minimum+1+rng()*1.8))));
     const rooms=[];
     for(let i=0;i<n;i++){
-      const a=1+Math.floor(i*(w-1)/n),b=Math.floor((i+1)*(w-1)/n)-1;
-      // 入户一侧保留门厅。外门直接通公共区，不再从卧室中间切出一条通道。
-      if(!plan.level && (ent.dir===side && ent.insideX>=a-1 && ent.insideX<=b+1 ||
-        (ent.dir==='E'||ent.dir==='W') && ent.insideY>=top-1 && ent.insideY<=bot+1))continue;
+      let a=1+Math.floor(i*(w-1)/n),b=Math.floor((i+1)*(w-1)/n)-1;
+      // 入户一侧优先避开入口门厅，在剩余宽度足够时仍保留独立房间。
+      if(!plan.level){
+        if(ent.dir===side && ent.insideX>=a-1 && ent.insideX<=b+1){
+          const leftLen=(ent.insideX-3)-a+1,rightLen=b-(ent.insideX+3)+1;
+          if(leftLen>=6&&leftLen>=rightLen)b=ent.insideX-3;
+          else if(rightLen>=6)a=ent.insideX+3;
+          else continue;
+        }else if((ent.dir==='E'||ent.dir==='W') && ent.insideY>=top-1 && ent.insideY<=bot+1){
+          if(ent.dir==='E')b=Math.min(b,w-6);
+          else a=Math.max(a,5);
+          if(b-a+1<6)continue;
+        }
+      }
       const wet=plan.program==='apartment' && b-a+1>=12;
       const wetW=wet?(b-a+1>=14?4:3):0;
       const end=wet?b-wetW-1:b;
+      if(end-a+1<5||(end-a+1)*depth<20)continue;
       const lo=side==='N'?Math.max(a+1,plan.stairs.gx+plan.stairs.w):a+1;
       const hi=side==='N'&&plan.elevator?Math.min(end-2,plan.elevator.gx-2):end-2;
       if(lo>hi)continue;
@@ -367,71 +479,104 @@ const StandardLayout = (() => {
         innerDoor(plan,wetDoor,wallY,'h',1,'bath');
         plan._featureRooms.push({x:end+2,y:top,w:wetW,h:depth,kind:'bath',feature:true,side});
       }
-      rooms.push({x:a,y:top,w:end-a+1,h:depth,side,index:i,doorX});
+      rooms.push({x:a,y:top,w:end-a+1,h:depth,side,index:i,doorX,study:!plan.level&&side==='N'&&plan.program==='apartment'});
     }
     return rooms;
   }
 
-  function addFeatureRooms(plan, rng){
-    const specs = {
-      restaurant: [{ w: 5, h: 4, pos: 'TR', door: 'S', kind: 'kitchen' }],
-      retail: [{ w: 5, h: 4, pos: 'TR', door: 'S', kind: 'stock' }],
-      gym: [
-        { w: 5, h: 4, pos: 'TL', door: 'S', kind: 'locker' },
-        { w: 5, h: 4, pos: 'BR', door: 'N', kind: 'studio' }
-      ],
-      data: [{ w: 5, h: 4, pos: 'TR', door: 'S', kind: 'noc' }],
-      industrial: [{ w: 5, h: 4, pos: 'TL', door: 'S', kind: 'office' }],
-      parking: [{ w: 3, h: 3, pos: 'TL', door: 'S', kind: 'booth' }],
-      club: [{ w: 5, h: 4, pos: 'TR', door: 'W', kind: 'vip' }],
-      mechanical: [{ w: 4, h: 3, pos: 'TR', door: 'S', kind: 'control' }]
-    };
-    const list=plan.use==='museum'&&plan.program==='club'?
-      [{w:6,h:5,pos:plan.level%2?'TR':'TL',kind:'gallery'},
-       {w:6,h:5,pos:plan.level%2?'BL':'BR',kind:'gallery'}]:specs[plan.program];
-    if (!list) return;
-    for (const s of list){
-      const r = addFeatureRoom(plan, s, rng);
-      if (r) plan._featureRooms.push(r);
+  function lobbyFeatureSpecs(plan){
+    const {kind,use}=plan;
+    if(kind==='hospital'||use==='clinic'||use==='health'){
+      return [{w:6,h:4,pos:'TL',kind:'pharmacy',label:'药房',finish:','},
+        {w:5,h:4,pos:'BR',kind:'triage',label:'导诊室',finish:','}];
     }
+    if(kind==='school'){
+      return [{w:5,h:4,pos:'TL',kind:'security',label:'门卫收发室',finish:'c'},
+        {w:6,h:4,pos:'BR',kind:'readingRoom',label:'阅览角',finish:'r'}];
+    }
+    if(kind==='hotel'||use==='hotel'){
+      return [{w:5,h:4,pos:'TL',kind:'luggageRoom',label:'行李房',finish:'c'},
+        {w:5,h:4,pos:'BR',kind:'meeting',label:'礼宾洽谈室',finish:'r'}];
+    }
+    if(kind==='apartment'){
+      return [{w:5,h:4,pos:'TL',kind:'mailroom',label:'信报快递间',finish:'c'},
+        {w:5,h:4,pos:'BR',kind:'security',label:'物业值班室',finish:'r'}];
+    }
+    if(use==='museum'||use==='library'||use==='cinema'){
+      return [{w:5,h:4,pos:'TL',kind:'cloakroom',label:'存包服务间',finish:'c'},
+        {w:6,h:4,pos:'BR',kind:'readingRoom',label:'导览室',finish:'r'}];
+    }
+    return [{w:5,h:4,pos:'TL',kind:'security',label:'安保收发室',finish:'c'},
+      {w:6,h:4,pos:'BR',kind:'meeting',label:'访客洽谈室',finish:'r'}];
   }
 
-  function addFeatureRoom(plan,spec,rng){
+  // 大堂及薄墙楼层要避让已装配的家具、梯井和通道。预留的后勤区沿用原来的一格边距。
+  function addCornerRoom(plan,spec,service=false){
     const {w,h,grid:g,_corridor:c,entrance:ent}=plan;
-    // 库房、后厨和更衣间借用两面外墙，避免四周留下不能使用的一格夹道。
+    const m=plan.meta.thinWalls?0:1,clearance=service?1:2;
     const left=spec.pos.endsWith('L'),north=spec.pos.startsWith('T');
-    const rw=Math.min(spec.w,Math.floor((w-4)/2));
+    const rw=Math.min(spec.w,Math.floor((w-2*m-1-clearance)/2));
     if(rw<3)return null;
     for(const top of [north,!north]){
-      const rh=Math.min(spec.h,top?c.y0-2:h-c.walkY2-3);
-      if(rh<Math.min(4,spec.h))continue;
+      const rh=Math.min(spec.h,top?c.y0-m-1:h-m-c.walkY2-2);
+      if(rh<Math.min(4,spec.h)||rh<3)continue;
       for(const west of [left,!left]){
-        const x=west?1:w-1-rw,y=top?1:h-1-rh;
+        const x=west?m:w-m-rw,y=top?m:h-m-rh;
         const wallX=west?x+rw:x-1,wallY=top?y+rh:y-1;
         const rect={x:Math.min(x,wallX),y:Math.min(y,wallY),w:rw+1,h:rh+1};
-        if(!plan.level){
-          const vertical=ent.dir==='N'||ent.dir==='S';
-          if(vertical && ent.dir===(top?'N':'S') &&
-            ent.insideX>=rect.x-1&&ent.insideX<=rect.x+rect.w)continue;
-          if(!vertical && ent.dir===(west?'W':'E') &&
-            ent.insideY>=rect.y-1&&ent.insideY<=rect.y+rect.h)continue;
+        if(!plan.level&&ent){
+          if(ent.dir===(top?'N':'S')&&ent.insideX>=rect.x-clearance&&ent.insideX<rect.x+rect.w+clearance)continue;
+          if(ent.dir===(west?'W':'E')&&ent.insideY>=rect.y-clearance&&ent.insideY<rect.y+rect.h+clearance)continue;
         }
         if(plan._featureRooms.some(f=>rectsOverlap(rect,{x:f.x-1,y:f.y-1,w:f.w+2,h:f.h+2})))continue;
-        // 北排的门只能朝向两井道之间的开间。
+        if(!service){
+          if([plan.stairs,plan.elevator].some(q=>q&&rectsOverlap(rect,{x:q.gx-1,y:q.gy-1,w:q.w+2,h:q.h+3})))continue;
+          let blocked=false;
+          for(let j=rect.y;j<rect.y+rect.h&&!blocked;j++)for(let i=rect.x;i<rect.x+rect.w;i++){
+            if(g[j]?.[i]==='X'||g[j]?.[i]==='#'||plan.lanes?.[j*w+i]){blocked=true;break;}
+          }
+          if(blocked)continue;
+        }
         const span=rw>=5?2:1;
-        const lo=top?Math.max(x,plan.stairs.gx+plan.stairs.w):x;
+        const lo=top&&plan.stairs?Math.max(x,plan.stairs.gx+plan.stairs.w):x;
         const hi=top&&plan.elevator?Math.min(x+rw-span,plan.elevator.gx-span):x+rw-span;
         if(lo>hi)continue;
         const doorX=clamp(x+Math.floor((rw-span)/2),lo,hi);
         for(let i=rect.x;i<rect.x+rect.w;i++)g[wallY][i]='#';
         for(let j=rect.y;j<rect.y+rect.h;j++)g[j][wallX]='#';
         innerDoor(plan,doorX,wallY,'h',span,spec.kind);
-        const label={stock:'库房',locker:'更衣室',studio:'健身房',noc:'监控室',office:'办公室',
-          booth:'值班室',vip:'包间',control:'控制室'}[spec.kind];
-        return {x,y,w:rw,h:rh,kind:spec.kind,feature:true,label,side:top?'N':'S',doorX};
+        const room={x,y,w:rw,h:rh,kind:spec.kind,feature:true,label:spec.label,side:top?'N':'S',doorX};
+        if(!service)room.finish=spec.finish;
+        return room;
       }
     }
     return null;
+  }
+
+  function addFeatureRooms(plan){
+    const labels={stock:'库房',locker:'更衣室',studio:'健身房',noc:'监控室',office:'办公室',
+      booth:'值班室',vip:'包间',control:'控制室'};
+    const specs = {
+      restaurant: [{ w: 5, h: 4, pos: 'TR', kind: 'kitchen' }],
+      retail: [{ w: 5, h: 4, pos: 'TR', kind: 'stock' }],
+      gym: [
+        { w: 5, h: 4, pos: 'TL', kind: 'locker' },
+        { w: 5, h: 4, pos: 'BR', door: 'N', kind: 'studio' }
+      ],
+      data: [{ w: 5, h: 4, pos: 'TR', kind: 'noc' }],
+      industrial: [{ w: 5, h: 4, pos: 'TL', kind: 'office' }],
+      parking: [{ w: 3, h: 3, pos: 'TL', kind: 'booth' }],
+      club: [{ w: 5, h: 4, pos: 'TR', kind: 'vip' }],
+      mechanical: [{ w: 4, h: 3, pos: 'TR', kind: 'control' }]
+    };
+    const list=plan.use==='museum'&&plan.program==='club'?
+      [{w:6,h:5,pos:plan.level%2?'TR':'TL',kind:'gallery'},
+       {w:6,h:5,pos:plan.level%2?'BL':'BR',kind:'gallery'}]:specs[plan.program];
+    if (!list) return;
+    for (const s of list){
+      const r = addCornerRoom(plan,{...s,label:labels[s.kind]},true);
+      if (r) plan._featureRooms.push(r);
+    }
   }
 
   return {generate:standardLayout};

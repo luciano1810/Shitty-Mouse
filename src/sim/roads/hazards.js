@@ -4,8 +4,10 @@ function streetHazards(S, projectOnLine, activeCause) {
   const {STREET_CARS}=StreetCapacity;
   S.brokenSignalNodes=[];
   S.hazards=[];
+  const temporary=new Map();
   function clear(){
     S.hazards.length=0;
+    temporary.clear();
     S.brokenSignalNodes.length=0;
     for(const edge of S.net.edges){
       edge._blocked=false;
@@ -71,20 +73,34 @@ function streetHazards(S, projectOnLine, activeCause) {
     return fixed;
   }
 
-  function markHazard(x, z, r = 5.2, y = 0){
-    if (Math.abs(y)>2.0) return;
-    let rec = null;
-    for (let i = 0; i < S.hazards.length; i++){
-      const h = S.hazards[i];
-      if (dist2(h.x, h.z, x, z) < 2.8 * 2.8){
-        h.r = Math.max(h.r, r);
-        rec = h;
-        break;
+  function covers(h,n){
+    const nr=h.r+(n.clearR||3)*.55;
+    return dist2(n.x,n.z,h.x,h.z)<=nr*nr;
+  }
+  // 同一地点可以同时有车祸、倒伏物和永久断口。清场仅移除属于该物体的占用。
+  function refresh(occupied){
+    for(const [owner,{h,edges}] of temporary){
+      if(occupied(owner))continue;
+      temporary.delete(owner);
+      S.hazards.splice(S.hazards.indexOf(h),1);
+      for(const e of edges){
+        e._hazards.splice(e._hazards.findIndex(a=>a.ref===h),1);
+        if(!e._hazards.length){e._hazards=null;e._blocked=false;}
       }
+      for(const n of S.net.nodes)if(n._hazard&&covers(h,n))
+        n._hazard=S.hazards.some(other=>covers(other,n));
     }
-    if (!rec){
-      rec = { x, z, r, y };
+  }
+  function markHazard(x,z,r=5.2,y=0,owner=null){
+    if(Math.abs(y)>2)return;
+    const entry=temporary.get(owner);
+    let rec=owner?entry?.h:S.hazards.find(h=>!h.temporary&&dist2(h.x,h.z,x,z)<2.8*2.8);
+    const touched=owner?(entry?.edges||[]):null;
+    if(rec)rec.r=Math.max(rec.r,r);
+    else{
+      rec={x,z,r,y,temporary:!!owner};
       S.hazards.push(rec);
+      if(owner)temporary.set(owner,{h:rec,edges:touched});
     }
     const edges = S.net.edges;
     for (let i = 0; i < edges.length; i++){
@@ -98,31 +114,16 @@ function streetHazards(S, projectOnLine, activeCause) {
       if ((pF && pF.dist <= thresh) || (pB && pB.dist <= thresh)){
         e._blocked = true;
         if (!e._hazards) e._hazards = [];
-        let found = false;
-        for (let k = 0; k < e._hazards.length; k++){
-          if (e._hazards[k].ref === rec){
-            e._hazards[k].r = rec.r;
-            found = true;
-            break;
-          }
-        }
-        if (!found){
-          e._hazards.push({
-            ref: rec, x, z, r: rec.r,
-            sF: pF ? pF.t : e.laneF.total * 0.5,
-            sB: pB ? pB.t : e.laneB.total * 0.5
-          });
+        const link=e._hazards.find(a=>a.ref===rec);
+        if(link)link.r=rec.r;
+        else{
+          e._hazards.push({ref:rec,x,z,r:rec.r,
+            sF:pF?.t??e.laneF.total*.5,sB:pB?.t??e.laneB.total*.5});
+          touched?.push(e);
         }
       }
     }
-    const nodes = S.net.nodes;
-    if (nodes){
-      for (let i = 0; i < nodes.length; i++){
-        const n = nodes[i];
-        const nr = rec.r + (n.clearR || 3.0) * 0.55;
-        if (dist2(n.x, n.z, x, z) <= nr * nr) n._hazard = true;
-      }
-    }
+    for(const n of S.net.nodes)if(covers(rec,n))n._hazard=true;
     // 已规划进入事故路段的车辆立刻重新选路
     for (let i = 0; i < STREET_CARS; i++){
       const c = S.cars[i];
@@ -133,5 +134,5 @@ function streetHazards(S, projectOnLine, activeCause) {
     }
   }
 
-  return {markHazard, signal, breakSignal, restoreSignal, clear};
+  return {markHazard, refresh, signal, breakSignal, restoreSignal, clear};
 }

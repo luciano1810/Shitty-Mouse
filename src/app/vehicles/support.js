@@ -33,17 +33,28 @@ const RidingSurface=(()=>{
   }
   const wreckProbe=[];
   // 侧翻车身、车板与斜板都从同一批实体截面求顶面。斜板上的落点相对铰链保存。
-  function section(parts,p,x,z,base){
-    let best;
-    for(const b of parts){
-      if(b.high<base-.1)continue;
-      const dy=b.low-b.high,t=ContactMath.ray(b,x,b.high,z,0,dy,0,0);
-      if(t===Infinity)continue;
-      const y=b.high+dy*t;
-      if(best&&y<=best.y)continue;
-      best={...RigidSupport.local(b.hinge?p.ramp.hinge:p,x,y,z),y,hinge:b.hinge};
+  // maxY 限制上方部件（如驾驶室顶）遮挡下方的车板落点。
+  function section(parts,p,x,z,base,maxY=Infinity,pad=0){
+    function find(margin){
+      let best;
+      for(const b of parts){
+        if(b.high<base-.1)continue;
+        let qx=x,qz=z;
+        if(margin){
+          const dx=x-b.x,dz=z-b.z,u=dx*b.c-dz*b.s,v=dx*b.s+dz*b.c;
+          const cu=clamp(u,-b.hw,b.hw),cv=clamp(v,-b.hd,b.hd);
+          if(Math.hypot(u-cu,v-cv)>margin)continue;
+          qx=b.x+cu*b.c+cv*b.s;qz=b.z-cu*b.s+cv*b.c;
+        }
+        const dy=b.low-b.high,t=ContactMath.ray(b,qx,b.high,qz,0,dy,0,0);
+        if(t===Infinity)continue;
+        const y=b.high+dy*t;
+        if(y>maxY||best&&y<=best.y)continue;
+        best={...RigidSupport.local(b.hinge?p.ramp.hinge:p,qx,y,qz),y,hinge:b.hinge};
+      }
+      return best;
     }
-    return best;
+    return find(0)||(pad?find(pad):undefined);
   }
   function carSupportAt(wx,wz,baseY,curJumpY=0,jumpVy=0,currentRide=null){
     if(!street())return null;
@@ -52,11 +63,15 @@ const RidingSurface=(()=>{
       const riding=currentRide===car||body&&(currentRide===body||currentRide?.effect===body);
       const exploded=!!body?.exploded;
       const wreck=body?.chassis||body?.tow;
-      if(!riding&&(curJumpY<=.06&&jumpVy<=0||!wreck&&Math.abs(RigidSupport.top(p,wx,wz,0)-baseY)>1.35))return;
+      const rampWalk=source==='service'||!!wreck;
+      if(!riding&&!rampWalk&&curJumpY<=.06&&jumpVy<=0)return;
+      if(!riding&&!wreck&&Math.abs(RigidSupport.top(p,wx,wz,0)-baseY)>1.35)return;
+      const margin=riding?.32:jumpVy<=1.2?.22:.06;
       let q;
       if(wreck||source==='service'){
-        if(wreck)CONTACT3.vehicles.wreckBox(wreckProbe,0,body);
-        q=section(wreck?wreckProbe:car.parts,p,wx,wz,baseY);
+        if(wreck)VehicleSupport.wreckParts(body,wreckProbe);
+        const pad=riding?.12:.04;
+        q=section(wreck?wreckProbe:car.parts,p,wx,wz,baseY,baseY+curJumpY+margin,pad);
         if(!q)return;
       }else{
         q=CONTACT3.roofPoint(p,wx,wz,kind,mesh,scale,exploded);
@@ -64,7 +79,6 @@ const RidingSurface=(()=>{
         if(Math.abs(q.lz)>mesh.len*scale*.5+pad||Math.abs(q.lx)>mesh.wid*scale*.5+pad)return;
       }
       const top=Math.max(0,q.y-baseY);
-      const margin=riding?.32:jumpVy<=1.2?.22:.06;
       if(curJumpY<top-margin||best&&top<=best.top)return;
       best={top,absTop:q.y,car,lx:q.lx,lz:q.lz,h:q.h,hinge:q.hinge,yaw:p.yaw,source,exploded,
         moving:source==='traffic'||source==='story'||source==='service'||source==='wreck'};
@@ -78,6 +92,11 @@ const RidingSurface=(()=>{
     if(!s)return;
     const carrier=(s.car.effect||s.car).tow||s.source==='wreck'||s.source==='service'?'recovery':s.source;
     if(carrier!==source)return;
+    if(s.hinge&&(s.car.sliding||s.car.crashed)){
+      playerSupport();
+      rat.jumpVy=Math.max(rat.jumpVy||0,2.4);
+      return;
+    }
     const q=VehicleSupport.mounted(s);
     if(!q||G.over||!street()){
       playerSupport();
@@ -85,10 +104,15 @@ const RidingSurface=(()=>{
       return;
     }
     rat.x=q.x*TILE;rat.y=q.z*TILE;
-    rat.ang-=CityMath.angleDiff(s.yaw,q.yaw);
+    const turn=CityMath.angleDiff(s.yaw,q.yaw);
+    rat.ang-=turn;
     s.yaw=q.yaw;
+    if(s.cabin){
+      C3.yaw+=turn;
+      s.y=q.y;
+      return;
+    }
     rat.jumpY=rat.carTopY=Math.max(0,q.y-playerGround());
-    rat._carCarried=true;
   }
   function underCar(){
     rat.underCar=null;

@@ -58,4 +58,64 @@
   assert.ok(started.clock===start.clock&&started.speech_mute,'新局恢复开局时刻，保留静音偏好');
   assert.ok(Math.hypot(rat.x/TILE-x,rat.y/TILE-z)<1&&!PlayInput.movement().analog,
     '分帧进入机场后，出生点正确，未继承上一局摇杆');
+
+  // 真实物品和输入，按下后尚未到命中帧就转交控制。松键时不能执行原动作。
+  function interrupt(change){
+    const toy=Equipment.place('toy',{x:rat.x/TILE-.5,y:rat.y/TILE-.5});
+    const target=interactables().find(t=>t.ref===toy);
+    assert.ok(target&&Interactions.valid(target));
+    C3.snap();
+    Interactions.scan();
+    assert.ok(Interactions.focus?.t.ref===toy&&Interactions.focus.reach,'动作开始时玩具应可达 '+[rat.x,rat.y,Interactions.focus?.t.kind]);
+    Tide.command(['key','KeyE',true]);
+    assert.ok(I3.state()?.target?.ref===toy,'交接前应选中玩具，实际焦点 '+Interactions.focus?.t.kind);
+    I3.update(.025);
+    change(toy);
+    Interactions.update();
+    assert.equal(I3.state(),null,'控制权变更应撤销旧动作');
+    assert.notEqual(Interactions.focus?.t.ref===toy,true);
+    Tide.command(['key','KeyE',false]);
+    assert.equal(toy.cd,0,'松键不能提交先前指令');
+    ItemStore.take(toy,G.items);
+  }
+  interrupt(toy=>{toy.broken=true;});
+  const t=TIDE_SITE.terminal,g=TIDE_T1.gates[0];
+  assert.ok(CITYGAME.enterBuilding(t.id,1));
+  const s=TIDE_AIRPORT.state();
+  s.pages=[0,1,2,3];
+  s.decks[g.id]={open:true,k:1,when:-10};
+  // 驾驶台在可用范围内优先于普通道具。从范围外开始动作，再向前跨入。
+  rat.x=(t.x0+g.axis)*TILE;rat.y=(t.y0+58.7)*TILE;
+  rat.inv=30;
+  interrupt(()=>{
+    rat.y=(t.y0+58.59)*TILE;
+    assert.ok(TIDE_DECK.use(g.id,'panel'));
+  });
+  assert.ok(TIDE_RUNAWAY.active());
+  TIDE_RUNAWAY.leave();
+  assert.ok(!TIDE_RUNAWAY.active());
+  // 退出控制台后回到客舱过道，避开座位、驾驶台和舱门的优先交互区。
+  rat.y=(t.y0+63)*TILE;
+  interrupt(()=>assert.ok(CITYGAME.enterBuilding(t.id,0)));
+  assert.ok(CITYGAME.leaveBuilding());
+  const port=TIDE_SITE.ports[0];
+  G.t=10;TIDE_FERRY.reset();TIDE_FERRY.tick(.033);
+  assert.ok(TIDE_FERRY.status().gangway);
+  rat.x=port.x*TILE;rat.y=port.z*TILE;
+  tick();
+  interrupt(()=>{
+    rat.vx=0;rat.vy=4*TILE;
+    TIDE_FERRY.move(rat,.033);
+    assert.ok(TIDE_FERRY.riding());
+  });
+  TIDE_FERRY.reset();
+  const hub=CITY3D.stations.find(st=>!st.underground&&st.id==='banyan');
+  const ep=CITY3D.entryPoint(hub,2,0);
+  rat.x=x*TILE;rat.y=z*TILE;rat.vx=rat.vy=0;
+  tick();
+  interrupt(()=>{
+    rat.x=ep.x*TILE;rat.y=ep.z*TILE;
+    assert.ok(BAYRAIL.enter(hub));
+  });
+  assert.ok(BAYRAIL.active());
 })();

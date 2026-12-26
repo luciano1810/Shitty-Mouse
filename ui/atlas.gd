@@ -17,6 +17,10 @@ const FERRY = Color("#00696C")
 var ferry_path=PackedVector2Array()
 var ui
 var atlas: Dictionary = {}
+var modes=preload("res://ui/atlas_modes.gd").new()
+var bus=preload("res://ui/atlas_bus.gd").new()
+var map_layer=0
+var details=false
 var map_view: SubViewport
 var detail_view: SubViewport
 var streets: Array=[]
@@ -24,6 +28,7 @@ var room
 var ruins: Dictionary = {}
 var damaged: Array = []
 var lines: Dictionary = {}
+var line_codes: Dictionary = {}
 var focus = Vector2(360,270)
 var region = Rect2()
 var ratio = 1.
@@ -38,6 +43,9 @@ var terminal_frame = Transform2D.IDENTITY
 var traffic: Array = []
 var station_door=true
 var bay_station_hit=Rect2()
+var west_station_hit=Rect2()
+var station_exit_hits: Array=[]
+var wanxinli_hit=Rect2()
 var bay_footprint=PackedVector2Array()
 var bay_grounds=PackedVector2Array()
 var bay_frame=Transform2D.IDENTITY
@@ -72,18 +80,23 @@ func build(screen) -> void:
 	map_view=_base_view(Vector2i((Vector2(atlas.cols,atlas.rows)+Layer.OFFSET)*Layer.SCALE))
 	var layer=map_view.get_child(0)
 	_index_streets(layer)
+	bus.build(ui,atlas.bus,layer)
 	if atlas.has("isles"):
 		ferry_path=layer.line_coords(atlas.isles.route)
 	map_texture=map_view.get_texture()
 	for line in atlas.lines:
 		lines[line.id]=Layer.route_color(line)
+		line_codes[line.id]=line.code
 		var rail=layer.line_coords(line.path)
 		if rail.size()>=2:
+			modes.index(line,rail)
 			var split=clampi(roundi(line.tunnel*(rail.size()-1)),0,rail.size()-1)
 			if split>0:
 				tracks.append([line.id,rail.slice(0,split+1),true])
 			if split<rail.size()-1:
 				tracks.append([line.id,rail.slice(split),false])
+	for gate in atlas.get("stationExits",[]):
+		gate.path=layer.line_coords(gate.path)
 	for stop in atlas.stations:
 		for site in stop[6]:
 			site[3]=layer.line_coords(site[3])
@@ -101,7 +114,26 @@ func build(screen) -> void:
 					building_bins[bin_key]=[]
 				building_bins[bin_key].append(b)
 
+func overview() -> void:
+	zoom=1.
+	focus=(Vector2(atlas.cols,atlas.rows)-Layer.OFFSET)*.5
+
+func set_layer(index: int) -> void:
+	if (index==2)!=(map_layer==2):
+		ui.game.enqueue(["bus_overlay",index==2])
+	if (index==3)!=(map_layer==3):
+		for viewport in [map_view,detail_view]:
+			if viewport:
+				viewport.get_child(0).aerial=index==3
+		_refresh_base()
+	map_layer=index
+	if index==2 and zoom==1.:
+		overview()
+	ui.queue_redraw()
+
 func receive(city: Dictionary,hud: Dictionary) -> void:
+	if city.has("bus"):
+		bus.live=city.bus
 	hotspots=city.get("hotspots",[])
 	floor_player=Vector2(hud.player[0],hud.player[1])
 	traffic=hud.get("aircraft",[])
@@ -122,8 +154,14 @@ func receive(city: Dictionary,hud: Dictionary) -> void:
 		ruins.clear()
 		for id in city.ruins:
 			ruins[id]=true
+		atlas.lost=ruins
+		if map_layer==3:
+			_refresh_base()
 	if atlas.has("newBay") and atlas.newBay.get("ruined",false)!=ruins.has(atlas.newBay.id):
 		atlas.newBay.ruined=ruins.has(atlas.newBay.id)
+		_refresh_base()
+	if atlas.has("wanxinli") and atlas.wanxinli.get("ruined",false)!=ruins.has(atlas.wanxinli.id):
+		atlas.wanxinli.ruined=ruins.has(atlas.wanxinli.id)
 		_refresh_base()
 	if atlas.has("marina") and (atlas.marina.get("ruined",false)!=ruins.has(atlas.marina.id) or
 			atlas.marina.get("open",true)!=city.get("marinaDoor",true) or
@@ -136,8 +174,14 @@ func receive(city: Dictionary,hud: Dictionary) -> void:
 		_refresh_base()
 	if city.map and not visible:
 		indoor=(room!=null or hud.get("sewer")!=null) and hotspots.is_empty()
-		zoom=1.
-		focus=(Vector2(atlas.cols,atlas.rows)-Layer.OFFSET)*.5
+		overview()
+		if city.get("busStop"):
+			indoor=false
+			set_layer(2)
+			bus.selected=-1
+			bus.action(self,["bus","stop",city.busStop])
+		elif map_layer==2 and bus.platform:
+			bus.action(self,["bus","stop",bus.platform])
 	if not room and not hud.get("sewer"):
 		indoor=false
 	visible=city.map
@@ -204,6 +248,8 @@ func choose(pixel: Vector2) -> void:
 		if anchor.distance_to(pixel)<18 or (anchor-Vector2(0,32)).distance_to(pixel)<20:
 			ui.game.enqueue(["waypoint",null])
 			return
+	if not indoor and map_layer==2 and bus.choose(self,pixel):
+		return
 	var dest=world(pixel)
 	var label="自定地点"
 	if not indoor:
@@ -211,11 +257,12 @@ func choose(pixel: Vector2) -> void:
 			return
 		var closest=13./ratio
 		var selected
-		for stop in atlas.stations:
+		for stop in atlas.stations if map_layer==1 else []:
 			# The platforms and the interchange link lead to one street entrance.
 			var main=Vector2(stop[0],stop[1])
 			var bay=stop[2]=="海湾中央站" and atlas.has("newBay")
-			if bay and bay_station_hit.has_point(pixel):
+			var west=atlas.has("wanxinli") and stop[2]==atlas.wanxinli.station
+			if (bay and bay_station_hit.has_point(pixel)) or (west and west_station_hit.has_point(pixel)):
 				selected=stop
 				break
 			if not bay and ratio>=STATION_DETAIL and dest.distance_to(Vector2(stop[4],stop[5]))<7./ratio:
@@ -231,7 +278,7 @@ func choose(pixel: Vector2) -> void:
 				if d<closest:
 					selected=stop
 					closest=d
-		if atlas.has("airport") and Layer.station_rect(atlas.airport.building).has_point(terminal_frame.affine_inverse()*dest):
+		if map_layer==1 and atlas.has("airport") and Layer.station_rect(atlas.airport.building).has_point(terminal_frame.affine_inverse()*dest):
 			# Outdoors the station's independently accessible lift is the target.
 			# Inside departures the platform door itself is the walkable destination.
 			for stop in atlas.stations:
@@ -239,8 +286,20 @@ func choose(pixel: Vector2) -> void:
 					selected=stop
 					break
 		var point_of_interest=_marina_target(dest)
+		if map_layer==1 and ratio>=STATION_DETAIL:
+			for gate in atlas.get("stationExits",[]):
+				var entry=Vector2(gate.x,gate.z)
+				if dest.distance_to(entry)<10./ratio:
+					point_of_interest=[entry,gate.name]
+					break
+			for hit in station_exit_hits:
+				if hit[0].has_point(pixel):
+					point_of_interest=[hit[1],hit[2]]
+					break
 		if not selected and point_of_interest.is_empty():
 			point_of_interest=_new_bay_target(dest)
+		if not selected and point_of_interest.is_empty():
+			point_of_interest=_wanxinli_target(dest)
 		if point_of_interest.is_empty():
 			point_of_interest=_island_target(dest)
 		var screen=atlas.get("screen")
@@ -362,6 +421,18 @@ func _new_bay_target(pos: Vector2) -> Array:
 			or Geometry2D.is_point_in_polygon(pos,bay_grounds)):
 		var gate=north if n<s else south
 		return [gate,hub.name+(" · 南门" if gate==south else " · 北门")]
+	return []
+
+func _wanxinli_target(pos: Vector2) -> Array:
+	if not atlas.has("wanxinli") or ruins.has(atlas.wanxinli.id):
+		return []
+	var hub=atlas.wanxinli
+	var door=Vector2(hub.north[0],hub.north[1])
+	# The tower, station lift and road under the elevated tea garden stay
+	# outside the shop's street-level hit box.
+	if (Layer.wanxinli_lot(hub).has_point(pos) or wanxinli_hit.has_point(project(pos))
+			or pos.distance_to(door)<clampf(7./ratio,1.,1.8)):
+		return [door,hub.name]
 	return []
 
 func _marina_target(pos: Vector2) -> Array:
@@ -499,7 +570,7 @@ func _waypoint(mini: bool) -> void:
 			ui.draw_arc(destination,15.,0,TAU,40,WHITE,6,true)
 			ui.draw_arc(destination,15.,0,TAU,40,ui.RED,3,true)
 			ui.icon("pin",destination.x-18,destination.y-51,36,ui.RED)
-	if mini and not on_plan and ui.data.hud.has("storyMarker") and ui.data.hud.storyMarker is Dictionary:
+	if map_layer==0 and mini and not on_plan and ui.data.hud.has("storyMarker") and ui.data.hud.storyMarker is Dictionary:
 		var sm=ui.data.hud.storyMarker
 		if sm.has("x") and sm.has("z"):
 			var sp=project(Vector2(float(sm.x),float(sm.z)))
@@ -527,6 +598,7 @@ func _base_view(size: Vector2i) -> SubViewport:
 	ui.add_child(view)
 	var layer=Layer.new()
 	layer.carto=atlas
+	layer.aerial=map_layer==3
 	view.add_child(layer)
 	return view
 
@@ -570,6 +642,7 @@ func _index_streets(layer: Layer) -> void:
 			if first!=last:
 				names.append(first+last)
 	var pool=names.duplicate()
+	var approaches: Array=atlas.get("wanxinli",{}).get("approaches",[])
 	for road in atlas.deck+atlas.road:
 		var points=layer.line_coords(road[2])
 		if points.size()<2:
@@ -584,7 +657,9 @@ func _index_streets(layer: Layer) -> void:
 		names[pick]=names.back()
 		names.pop_back()
 		var suffix="高架" if road[1] in ["highway","expressway","ramp"] else ("路" if road[0]>=4.75 else "街")
-		streets.append([bounds.grow(.1),points,stem+suffix,road[0]>=4.75])
+		# Keep the same draw from the pool for every road, including signed approaches.
+		var label: String=road[3] if road.size()>3 and road[3] in approaches else stem+suffix
+		streets.append([bounds.grow(.1),points,label,road[0]>=4.75])
 
 const STREET_FONT_SIZE=24
 
@@ -705,9 +780,13 @@ func _heat_markers(taken: Array) -> void:
 func _city(mini: bool) -> void:
 	if not mini:
 		bay_station_hit=Rect2()
-	water_grid(region,Layer.SEA,mini)
+		west_station_hit=Rect2()
+		station_exit_hits.clear()
+		wanxinli_hit=Rect2()
+	var landmarks=map_layer==3 and details
+	water_grid(region,Color("#275B65") if map_layer==3 else Layer.SEA,mini or map_layer==3)
 	_draw_base(mini)
-	if not mini:
+	if landmarks and not mini:
 		_heat_areas()
 	var taken=[]
 	var a=world(region.position)
@@ -732,9 +811,9 @@ func _city(mini: bool) -> void:
 						ui.draw_line(part.position,part.end,RED,1.2,true)
 						continue
 					var point=project(Vector2(lot[6],lot[7]))
-					if ratio>=2.7 and region.grow(-3).has_point(point):
+					if landmarks and ratio>=2.7 and region.grow(-3).has_point(point):
 						ui.draw_circle(point,1.25 if mini else 2.15,MINT,true,-1,true)
-					if not mini and (ratio>5 or (ratio>1.5 and lot[4]>=2)):
+					if landmarks and not mini and (ratio>5 or (ratio>1.5 and lot[4]>=2)):
 						places.append([lot[5],rect.get_center(),lot[4]])
 	if atlas.has("airport"):
 		_airport_overlay(places,mini)
@@ -746,7 +825,13 @@ func _city(mini: bool) -> void:
 			Vector2(region.end.x,region.position.y),region.end,Vector2(region.position.x,region.end.y)]))
 		for polygon in clipped:
 			ui.draw_colored_polygon(polygon,Color("#993D27AE"))
-	rail_overlay(taken,mini)
+	match map_layer:
+		0: modes.trip(self,taken,mini)
+		1: rail_overlay(taken,mini)
+		2: bus.draw(self,taken,mini)
+	if not landmarks:
+		_waypoint(mini)
+		return
 	var screen=atlas.get("screen")
 	if screen and not ruins.has(screen.id):
 		var at=project(Vector2(screen.x,screen.z))
@@ -761,6 +846,8 @@ func _city(mini: bool) -> void:
 		_island_overlay(taken,mini)
 	if atlas.has("newBay") and not mini:
 		_new_bay_overlay(taken)
+	if atlas.has("wanxinli") and not mini:
+		_wanxinli_overlay(taken)
 	if atlas.has("marina") and not mini:
 		_marina_overlay(taken)
 	for light in atlas.get("lights",[]):
@@ -837,6 +924,30 @@ func _new_bay_overlay(taken: Array) -> void:
 				if taken.size()>count:
 					break
 
+func _wanxinli_overlay(taken: Array) -> void:
+	var hub=atlas.wanxinli
+	if ratio<1.13 or ruins.has(hub.id):
+		return
+	var lot=Layer.wanxinli_lot(hub)
+	var centre=project(lot.get_center())
+	if not region.grow(12.*ratio).has_point(centre):
+		return
+	var gate=project(Vector2(hub.north[0],hub.north[1]))
+	if ratio>=STATION_DETAIL and region.grow(-7).has_point(gate):
+		ui.draw_circle(gate,5.5,TRIM,true,-1,true)
+		ui.draw_circle(gate,3.2,GOLD,true,-1,true)
+		taken.append(Rect2(gate-Vector2(6,6),Vector2(12,12)))
+	# At neighbourhood scale keep the title on the west side of the road.
+	# Give the player and the two independent entrance markers priority.
+	var size=20 if ratio>=5. else 16
+	var half=ui.tw(hub.name,size,1)*.5+6.
+	for offset in [maxf(0.,half-lot.size.x*ratio*.5),half+22.]:
+		var count=taken.size()
+		_tag(hub.name,centre-Vector2(offset,0),WHITE,size,taken,TRIM)
+		if taken.size()>count:
+			wanxinli_hit=taken[-1]
+			break
+
 func _marina_overlay(taken: Array) -> void:
 	var hub=atlas.marina
 	var centre=project(Vector2(hub.axis,(hub.seam+hub.south)*.5))
@@ -912,7 +1023,7 @@ func _airport_overlay(places: Array,mini: bool) -> void:
 		for clipped in Geometry2D.intersect_polygons(footprint,crop):
 			if clipped.size()>=3:
 				ui.draw_colored_polygon(clipped,Color("#553C39"))
-	else:
+	elif map_layer==3 and details or map_layer==1:
 		var entry=project(Vector2(t.entrance[0],t.entrance[1]))
 		if ratio>=2.7 and region.grow(-3).has_point(entry):
 			ui.draw_circle(entry,1.25 if mini else 2.15,MINT,true,-1,true)
@@ -933,6 +1044,8 @@ func _airport_overlay(places: Array,mini: bool) -> void:
 			if ratio>3.5:
 				places.append(["塔台",project(terminal_frame*Vector2(113,21)),1])
 				places.append(["机务中心",project(terminal_frame*Vector2(134,28)),1])
+	if map_layer!=3:
+		return
 	for aircraft in traffic:
 		var pos=project(Vector2(aircraft[0],aircraft[1]))
 		var size=clampf(ratio,.42,1.18)
@@ -1226,7 +1339,13 @@ func _room(rect: Rect2,mini: bool) -> void:
 			if id=="_":
 				continue
 			var box=Rect2(room_origin+Vector2(i,j)*ratio,Vector2.ONE*(ratio+.24))
-			ui.draw_rect(box,TRIM if id=="#" else Layer.SEA if id=="~" else Color("#D9C9A2"))
+			ui.draw_rect(box,Color("#D9E2D6") if id==" " else TRIM if id=="#" else Layer.SEA if id=="~" else Color("#D9C9A2"))
+	var concourse=room.get("concourse")
+	if concourse:
+		for pad in concourse.pads:
+			ui.draw_rect(plan_box(pad),Color("#C7E1D7") if concourse.green else Color("#EFD3BF"))
+		for seam in concourse.seams:
+			ui.draw_rect(plan_box(seam),Color("#187555") if concourse.green else RED)
 	for section in room.get("damage",[]):
 		var scar=plan_box(section)
 		if scar.has_area():
@@ -1304,10 +1423,19 @@ func _room(rect: Rect2,mini: bool) -> void:
 			else:
 				_tag("行李通道  ↓  机坪",room_origin+Vector2(atlas.airport.building.cargo[0][0],38)*ratio,TRIM,16,taken)
 			_tag("出发车道" if room.level else "到达车道",room_origin+Vector2(4.5,20.5)*ratio,TRIM,16,taken)
+		if concourse:
+			var label="G02  南北线站厅" if concourse.green else "R02 ↓"
+			_tag(label,plan_box(concourse.pads[0]).get_center(),TRIM,16,taken)
 		for store in room.stores:
 			_tag(store[2],room_origin+(Vector2(store[0],store[1])+Vector2(.5,.5))*ratio,TRIM,16,taken)
 		for area in room.areas:
-			_tag(area[4],plan_box(area).get_center(),TRIM,18,taken)
+			var center=plan_box(area).get_center()
+			if concourse:
+				var tag_size=Vector2(ui.tw(area[4],17,1)+18.,27.)
+				ui.draw_rect(Rect2(center-tag_size*.5,tag_size),WHITE)
+				_tag(area[4],center,TRIM,17,taken)
+			else:
+				_tag(area[4],center,TRIM,18,taken)
 	_waypoint(mini)
 
 # 路网和出口来自实际通行数据。小图跟随角色，大图固定北向。
@@ -1424,7 +1552,7 @@ func dotted(path: PackedVector2Array,col: Color,width: float,spacing: float=1.25
 				todo=dash if lit else width*(spacing+.125)
 
 const STOP_SIDE={
-	"海角站":Vector2.LEFT,"西关站":Vector2.LEFT,"海湾中央站":Vector2(1,1),
+	"海角站":Vector2.LEFT,"西关站":Vector2(-1,1),"海湾中央站":Vector2(1,1),
 	"东埠港站":Vector2.UP,"白帆西站":Vector2.UP,"白帆站":Vector2.RIGHT,
 	"帆影码头站":Vector2(-1,1),"青岬站":Vector2(1,1),"骑楼站":Vector2.LEFT,
 	"榕荫里站":Vector2.LEFT,"南港站":Vector2.LEFT,"鹭湾站":Vector2(-1,-1),
@@ -1458,9 +1586,9 @@ func interchange(stop: Array,taken: Array,mini: bool,polygon: PackedVector2Array
 		var ids=node[1]
 		for i in ids.size():
 			var col=ui.QUIET if ids[i] in ui.data.city.down else lines[ids[i]]
-			if ids.size()==1 and not mini and ratio>=STATION_DETAIL and stop[2] in ["帆影码头站","海湾中央站"]:
+			if ids.size()==1 and not mini and ratio>=STATION_DETAIL and stop[2] in ["帆影码头站","海湾中央站","西关站"]:
 				ui.draw_circle(node[0],radius-.7,col,true,-1,true)
-				ui.center({"airport":"A","blue":"B"}.get(ids[i],"R"),Rect2(node[0]-Vector2(9,9),Vector2(18,18)),13,WHITE,3)
+				ui.center(line_codes[ids[i]],Rect2(node[0]-Vector2(9,9),Vector2(18,18)),13,WHITE,3)
 			elif ids.size()==1:
 				ui.draw_circle(node[0],radius*.39,col,true,-1,true)
 			else:
@@ -1478,6 +1606,27 @@ func rail_overlay(taken: Array,mini: bool) -> void:
 	# At street scale show the full station beneath the tracks. The centre
 	# symbol alone can be a carriage away from a player at the front.
 	if ratio>=STATION_DETAIL:
+		for gate in atlas.get("stationExits",[]):
+			var col=Color(gate.color)
+			for path in Geometry2D.intersect_polyline_with_polygon(xform*gate.path,polygon):
+				if path.size()>1:
+					ui.draw_polyline(path,TRIM,5.,true)
+					dotted(path,col,3.,1.75)
+			var entry=Vector2(gate.x,gate.z)
+			var pos=project(entry)
+			if not region.grow(-9).has_point(pos):
+				continue
+			var box=Rect2(pos-Vector2(7,7),Vector2(14,14))
+			ui.draw_rect(box,TRIM)
+			ui.draw_rect(box.grow(-2),col)
+			taken.append(box.grow(2))
+			if not mini:
+				for offset in [Vector2.UP*26.,Vector2.DOWN*26.,Vector2.LEFT*52.,Vector2.RIGHT*52.]:
+					var before=taken.size()
+					_tag(gate.label,pos+offset,TRIM,16,taken)
+					if taken.size()>before:
+						station_exit_hits.append([taken[-1],entry,gate.name])
+						break
 		for stop in atlas.stations:
 			# The interchange is already drawn as one integrated TOD footprint.
 			if stop[2]=="海湾中央站" and atlas.has("newBay"):
@@ -1556,6 +1705,8 @@ func rail_overlay(taken: Array,mini: bool) -> void:
 			var delta=Vector2(side.x*dx,side.y*28.)
 			_tag(stop[2],pos+delta,TRIM,19,taken)
 			if taken.size()>before:
+				if atlas.has("wanxinli") and stop[2]==atlas.wanxinli.station:
+					west_station_hit=taken[-1]
 				break
 
 func map_control(r: Rect2,cmd: Array,symbol: String,title: String="") -> void:
@@ -1585,6 +1736,7 @@ func full() -> void:
 		ui.ink(title,90,111-extra,41,TRIM,2,850)
 	else:
 		print_at("heading",Vector2(86,63-extra))
+		modes.tabs(self,66-extra)
 	if ui.data.hud.get("sewer"):
 		map_control(Rect2(1000,66-extra,248,57),["map_view"],"map","地下管网")
 	elif room:
@@ -1596,6 +1748,10 @@ func full() -> void:
 		print_at("close",close_rect.grow(3).position)
 		ui.register(close_rect,["map"])
 	var content=Rect2(87,145-extra,1422,679+extra*2)
+	if not indoor and map_layer==2:
+		bus.panel(self,Rect2(content.position,Vector2(351,content.size.y)))
+		content.position.x+=361
+		content.size.x-=361
 	if indoor:
 		_room(content,false)
 	else:
@@ -1609,27 +1765,4 @@ func full() -> void:
 		return
 	for i in 3:
 		map_control(Rect2(1424,171-extra+i*68,59,57),[["zoom",1.35],["zoom",.74],["locate"]][i],["add","minus","target"][i])
-	var legend=Rect2(102,756+extra,712,51)
-	ui.register(legend,["legend"])
-	ui.box(legend,WHITE,3,TRIM,2)
-	var sx=115.
-	for route in atlas.lines:
-		var down=route.id in ui.data.city.down
-		var at=Vector2(sx+15,legend.get_center().y)
-		ui.draw_circle(at,16.,ui.QUIET if down else lines[route.id],true,-1,true)
-		ui.center(route.code,Rect2(at-Vector2(16,16),Vector2(32,32)),18,WHITE,3)
-		ui.ink(route.name,sx+43,at.y+7,20,TRIM,1,112)
-		sx+=142.
-	var ferry_mark=Vector2(sx+15,legend.get_center().y)
-	ui.draw_circle(ferry_mark,16.,FERRY,true,-1,true)
-	ui.center("F",Rect2(ferry_mark-Vector2(16,16),Vector2(32,32)),18,WHITE,3)
-	ui.ink("外海客轮",sx+43,ferry_mark.y+7,20,TRIM,1,85)
-	var sm=ui.data.hud.get("storyMap") if ui.data.has("hud") else null
-	if sm is Dictionary:
-		var spot=sm.get("spot")
-		if spot is Array and spot.size()>=3:
-			var pt=project(Vector2(float(spot[0]),float(spot[1])))
-			if region.grow(-24).has_point(pt):
-				ui.draw_arc(pt,18.,0.,TAU,32,ui.RED,2.6,true)
-				ui.draw_arc(pt,12.,0.,TAU,24,Color(ui.RED,.45),1.5,true)
-				_tag(str(spot[2]),pt+Vector2(0,-26),ui.RED,16,[])
+	modes.legend(self)

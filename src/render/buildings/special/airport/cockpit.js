@@ -39,7 +39,8 @@ function flightDeckModel({keys,spots,available,advance,wall:record}){
     slide.box(.325,1.014,.08,.151,.048,.072,ivory,'metal');
     slide.sign(0,1.475,.067,.645,.214,'驾驶舱','FLIGHT DECK',0,'#304958','#f4faf7',null);
     slide.finish();block(0,59.04,1.02,.085,2,stop);
-    k.box(0,2.103,58.98,2,.21,.112,grey);
+    // 下缘留在 1.998，与平顶搭接，避免驾驶舱关门时顶端漏光。
+    k.box(0,2.113,58.98,2,.23,.112,grey);
     k.box(0,-.054,57.53,2.63,.113,2.98,0x344956,'cloth');
     k.box(0,.009,57.88,.899,.013,2.237,0x52636c,'cloth');
     k.box(0,.408,56.465,2.39,.814,.86,ink);

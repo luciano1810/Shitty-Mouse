@@ -22,7 +22,86 @@ const extractShards=(()=>{
     };
     return '#'+ch(r)+ch(g)+ch(b);
   }
+  // 只补充可见件类型。前八个字段仍是原来的 Jolt 位置、尺寸、原色与偏航。
+  const fixtures=new Map([
+    ['timber',['atticChest','island','cabinet','wardrobe','sideboard','nightstand','shoerack','drawerUnit','tvstand','counter','reception']],
+    ['steel',['locker','parcelLocker','utilityCabinet','server','powerBank','rack']],
+    ['appliance',['fridge','freezer','stove','washer','dryer','hood','minibar','vending','microwave']],
+    ['meeting',['meeting','workstation','desk','deskL','table','diningtable','coffee','hoststand']],
+    ['luggage',['suitcase','luggage','trunk','toybox']],
+    ['seat',['chair','casterChair','stool','bench']],
+    ['upholstery',['sofa','armchair','bed','doublebed','bunk','hospitalBed']],
+    ['screen',['cinemaScreen','tv','monitor','displayCase','mirror']],
+    ['records',['files']],['bookcase',['bookshelf','bookcase']],
+    ['cinema',['cinemaBank']],['drip',['ivStand']],
+    ['coachwork',['parkedcar','parkedcar2','car','sedan','taxi','z4','pickup','van']],
+    ['kiosk',['kiosk']],['brushwood',['hedgeSeg']],['cycleTrim',['bike','bicycle','tricycle']]
+  ].flatMap(([style,kinds])=>kinds.map(k=>[k,style])));
+  // Keep the paint family of a whole fixture, including reverse-facing
+  // placements. Fixed swatches bound the native fragment cache.
+  const stock={
+    timber:[0x794832,0xb07946,0xd0a471,0x59433a],
+    steel:[0x53677b,0x77878a,0x425052,0x487976],
+    records:[0x3e5665,0x697671,0x654538,0x966b45],
+    bookcase:[0x865337,0x6f4636,0x925b3c],
+    upholstery:[0x384e63,0x8f5749,0xb4ac93,0x627956],
+    appliance:[0x3a454a,0x809ca1,0xd5d8cb,0x467c81],
+    meeting:[0x69422c,0xbc895f,0xdebb91,0x815243]
+  };
+  function closestPaint(parts,palette){
+    let weight=0,r=0,g=0,b=0;
+    for(const p of parts){
+      const hex=p[6];
+      if(!hex||hex==='#ffffff')continue;
+      const c=parseInt(hex.slice(1),16),w=p[3]*p[4]+p[4]*p[5]+p[3]*p[5];
+      r+=(c>>16)*w;g+=((c>>8)&255)*w;b+=(c&255)*w;weight+=w;
+    }
+    if(!weight)return '';
+    const d=c=>(r/weight-(c>>16))**2+(g/weight-((c>>8)&255))**2+(b/weight-(c&255))**2;
+    return '#'+palette.reduce((a,c)=>d(a)<=d(c)?a:c).toString(16).padStart(6,'0');
+  }
+  // The five native chunks keep their original trajectories and dimensions.
+  // A unique object (bell, medal, pot) must not be duplicated on every chunk.
+  const stageBreaks={
+    archive:['seal','seal','seal','archive','archive'],
+    cryo:['cryo','cryo','valve','icebox','icebox'],
+    crab:['crabL','crabC','crabR','fishGlass','fishGlass'],
+    hotel:['stamp','hotel','hotel','woodBase','woodBase'],
+    hotpot:['hotpot','dish','dish','woodBase','woodBase'],
+    theatre:['theatre','velvet','velvet','woodBase','woodBase'],
+    concert:['concert','valves','valves','woodBase','woodBase'],
+    museum:['skull','museum','museum','museum','woodBase'],
+    projector:['projector','projector','lens','woodBase','woodBase']
+  };
   function extractShards(o,maxParts=5,origin=null,base=0){
+    const parts=collect(o,maxParts,origin,base);
+    const kind=o.kind||o.type;
+    const exhibit=o.family==='dynamic'&&o.group?.children.find(c=>c.userData?.exhibit)?.userData.exhibit;
+    const style=exhibit?'exhibit':o.flowerBox?'planterWall':o.stallKind?'canopy':o.marinaService==='wait'?'seat':
+      kind==='shelf'?(o.retail?'marketShelf':'shelf'):
+      o.group?.userData?.shardStyle||fixtures.get(o.kind)||fixtures.get(o.type);
+    let paint=stock[style]?closestPaint(parts,stock[style]):'';
+    if(style==='luggage')paint=['#923f30','#315d66','#ae7137','#46445d'][(o.x*7+o.y*3)&3];
+    if(style)for(const [index,part] of parts.entries()){
+      part.push(style);
+      if(paint)part.push(paint);
+      if(style==='exhibit'){
+        const recipe=stageBreaks[exhibit]?.[index]??exhibit;
+        part.push(exhibit==='crab'&&o.group.getObjectByName('stage:water')?.visible===false?'fishGlass':recipe);
+      }
+      if(style==='canopy')part.push(o.stallKind);
+      if(style==='cycleTrim'&&o.framePaint)part.push(o.framePaint);
+      // 实例的顶点底色为白色，漆色来自车位实例。沿用停车场的有限色板。
+      if(style==='coachwork'&&o.vehiclePose?.tint){
+        const {r,g,b}=o.vehiclePose.tint;
+        part.push(toSrgbHex(r,g,b));
+      }
+      // 报刊和窗框会改变顶点平均色，面板漆色单独取自亭身。
+      if(style==='kiosk'&&o.panelPaint)part.push(toSrgbHex(...o.panelPaint));
+    }
+    return parts;
+  }
+  function collect(o,maxParts,origin,base){
     const b=fragmentBounds(o);
     if(!b)return [];
     if(!o.fragments?.length){
@@ -79,6 +158,9 @@ const extractShards=(()=>{
       const src=placedBuffer(a);
       const itemSize=a.attr.itemSize||3;
       if(a.geometry){
+        // Cleared slots (e.g. the last item taken from a rack) have an
+        // all-zero transform. Homogeneous projection would divide by zero.
+        if(src[15]===0)continue;
         // 模板按几何索引读取，叠加属于这件家具的实例变换。每个实例最多采样 180 个三角形。
         instance.fromArray(src);
         const {index,attributes}=a.geometry;

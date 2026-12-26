@@ -147,8 +147,8 @@ function fixtureChunks(signal,items,catalog,signs,kit){
   }
 
   function animate(speed){
-    const lamps=DAY3.view.lamps;
-    if(poolMat)poolMat.opacity=.62*lamps;
+    const lamps=DAY3.view.street;
+    if(poolMat)poolMat.opacity=(Tide.rtLighting?.085:.25)*lamps;
     mats.glow.color.setScalar(.48+.8*lamps);
     time += speed;
     TEX.billboard0.offset.y = billboardOffset(time, 0.0, 4.8);
@@ -223,9 +223,14 @@ function fixtureChunks(signal,items,catalog,signs,kit){
   }
   function nearLights(x,z,visit){
       for(const ch of chunkList){
-        if(!ch.visible || Math.abs((ch.cx+.5)*CHUNK-x)>CHUNK*.5+16 ||
+        // 镜头背后的灯也能照到前景。转动镜头时不能让路面跟着明灭。
+        if(Math.abs((ch.cx+.5)*CHUNK-x)>CHUNK*.5+16 ||
            Math.abs((ch.cz+.5)*CHUNK-z)>CHUNK*.5+16)continue;
-        for(const b of ch.bulbData)if(b.active!==false&&Math.abs(b.x-x)<14&&Math.abs(b.z-z)<14)visit(b,b.owner);
+        for(const b of ch.bulbData){
+          if(Math.abs(b.x-x)>=14||Math.abs(b.z-z)>=14)continue;
+          if(b.signal!=null&&signal(b.owner,b.axis===0)!==b.signal)continue;
+          visit(b,b.owner);
+        }
       }
     }
   return {nearLights, render, update};

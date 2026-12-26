@@ -34,6 +34,36 @@
   assert.ok(fire);
   const terminal=TIDE_SITE.terminal.id;
   const t1=enter(terminal,1);
+  // 真实 T1 行程在安检和入座时遇火。
+  {
+    const passenger=G.npcs.find(p=>p.tripT1?.seat);
+    assert.ok(passenger,'T1 应有带座位行程的旅客');
+    const q=passenger.tripT1,seat=q.seat,base=CITYGAME.floorBaseY();
+    // 1. 闸口放行检查：火点在旅客脚下同帧出现时拒绝放行
+    q.ticket=q.gate;q.screened=true;q.verified=true;
+    const gx=TIDE_SITE.terminal.x0+q.lane,gz=TIDE_SITE.terminal.y0+21.5;
+    passenger.x=gx*TILE;passenger.y=gz*TILE;passenger.state='walk';
+    assert.ok(TIDE_PASSENGERS.request(null,q.lane,21.5),'未起火时闸口应能放行');
+    const f1={x:passenger.x,y:passenger.y,base,scope:WorldManager.layer(),r:24,life:5};
+    G.fires.push(f1);
+    assert.equal(TIDE_PASSENGERS.request(null,q.lane,21.5),false,'脚下起火的旅客不能触发安检闸口');
+    G.fires.pop();
+    // 2. 正在入座中途同帧起火：应立即离开座位并清零 seatMix
+    const sx=TILE*TIDE_T1.aisleSeat(seat),sy=TILE*(seat.y+.499);
+    passenger.x=sx;passenger.y=sy;passenger.seatMix=.6;
+    q.index=q.path.length;
+    Passengers.board(passenger,TIDE_STRUCTURE.airframe(q.gate),seat);
+    passenger.post={type:'sit',seat};
+    seat.occupied=true;
+    const f2={x:sx,y:sy,base,scope:WorldManager.layer(),r:24,life:5};
+    G.fires.push(f2);
+    const keep=TIDE_PASSENGERS.move(passenger,.03,false);
+    G.fires.pop();
+    assert.equal(keep,false,'入座途中起火应撤出旅客行程');
+    assert.equal(passenger.seatMix,0,'撤出后 seatMix 应清零');
+    assert.equal(seat.occupied,false,'撤出后原座位应释放');
+    assert.ok(!passenger.vehicleSeat&&!passenger.tripT1);
+  }
   const traveler=G.npcs.find(n=>n.tripT1?.seat);
   const trip=traveler.tripT1;
   const aircraft=TIDE_STRUCTURE.airframe(trip.gate);
@@ -87,4 +117,79 @@
   Encounters.update(.016);
   assert.ok(DistrictPlay.props().includes(van)&&G.npcs.filter(n=>n===reporter).length===1,
     '来回换层后同一辆直播车、同一位记者留在原街区');
+
+  // C05: 新湾城 4F 办公层工位/座椅/库存/火源/破损物同时变化并在超过 12 份缓存淘汰后重入仍保持关联。
+  {
+    const nb=enter('xinwancheng',5);
+    const nbSrc=nb.citySources[0];
+    assert.ok(nbSrc,'新湾城 4F 应有可翻找工位库存');
+    const nbBefore=nbSrc.stock;
+    const nbSpot=nearestFreeSpot(nbSrc.x,nbSrc.y,0);
+    rat.x=nbSpot.x;rat.y=nbSpot.y;
+    for(let i=0;i<8&&nbSrc.stock===nbBefore;i++)finishSearch(nbSrc);
+    assert.equal(nbSrc.stock,nbBefore-1);
+    const nbBreak=nb.citySources[1]?.obj;
+    assert.ok(nbBreak&&CITYDAMAGE.damage(nbBreak,99,false,true));
+    const nbFire=TideFire.light({x:nbSpot.x/TILE,z:nbSpot.y/TILE,base:CITYGAME.floorBaseY(),scope:WorldManager.layer()},14,false);
+    assert.ok(nbFire);
+    const nbStaff=G.npcs.slice();
+    assert.ok(nbStaff.length,'办公层应有常驻人员');
+    // 淘汰缓存（含新湾城 4F）
+    for(const h of houses.slice(0,13))enter(h.id);
+    const nbAgain=enter('xinwancheng',5);
+    assert.ok(nbAgain.built!==nb.built,'新湾城缓存应已淘汰重建');
+    assert.ok(G.fires.includes(nbFire),'新湾城重入后火焰保留');
+    assert.equal(nbAgain.citySources.find(s=>s.key===nbSrc.key)?.stock,nbBefore-1,'新湾城重入后库存保留');
+    assert.ok(!nbAgain.citySources.some(s=>s.slot===nbBreak.roomSlot),'新湾城重入后已毁工位不恢复为可翻找源');
+    assert.equal(G.npcs.length,nbStaff.length);
+    for(const n of nbStaff){
+      assert.ok(G.npcs.includes(n),'新湾城重入后应保留原来的人员');
+      for(const obj of [n.post?.ref,n.post?.fixture,n.post?.seat?.obj,n.post?.home?.ref]){
+        if(obj?.roomSlot!=null)assert.strictEqual(obj,nbAgain.plan.slots[obj.roomSlot]);
+      }
+    }
+    CITYGAME.leaveBuilding();
+  }
+
+  // 用实际房间、摄像机和调度时钟等待自然出现，避免只验证强制布置的现场。
+  const sites=CITY3D.allBuildings.filter(b=>b.production==='standard'&&b.enterable!==false&&
+    b.floors?.length&&indoorRoomKind({building:b,level:0})&&!StoryRoutes.reserved(b))
+    .sort((a,b)=>b.w*b.d-a.w*a.d);
+  let seen=0;
+  for(const site of sites.slice(0,16)){
+    enter(site.id);
+    C3.snap();
+    const start=G.t;
+    for(let i=0;i<100;i++){
+      G.t+=.2;
+      Encounters.update(.2);
+      const ev=WorldEncounters.active();
+      if(!ev)continue;
+      assert.ok(ev.born>=start+6&&ev.mesh.parent,'入室等待时间不可跳过');
+      const cast=G.npcs;
+      assert.ok(ev.npcs.every(n=>cast.includes(n)));
+      CITYGAME.leaveBuilding();
+      assert.ok(ev._removed&&!ev.mesh.parent&&ev.npcs.every(n=>!cast.includes(n)));
+      assert.ok(!Interactions.valid({kind:'worldEncounter',ref:ev}));
+      assert.ok(!ev.part||!CITYPARTS.dynamicSolids().includes(ev.part));
+      seen++;
+      break;
+    }
+    if(G.inBuilding)CITYGAME.leaveBuilding();
+    if(seen===2)break;
+  }
+  assert.equal(seen,2,'自然调度至少两个不同室内现场');
+
+  // 直接进楼也要移交已在门外显示的模型，否则同层会留下两套家具和碰撞。
+  const waiting=enter(marina);
+  CITYGAME.goto(1289,623);
+  TIDE_MARINA.step(1/60);
+  assert.equal(TIDE_MARINA.stats().preview,0);
+  assert.ok(enter(marina).built===waiting.built&&TIDE_MARINA.stats().preview==null,'帆影汇移交首层');
+  TIDE_FRAME.start();
+  TIDE_AIRPORT.step(1/60);
+  const outside=TIDE_AIRPORT.preview();
+  assert.ok(outside,'T1 入口预览');
+  assert.ok(enter(terminal,outside.level).built===outside.built&&!TIDE_AIRPORT.preview(),'T1 移交同一层');
+  assert.ok(!outside.wrap.parent,'T1 室外坐标架已卸下');
 })();

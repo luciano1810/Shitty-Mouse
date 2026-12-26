@@ -37,8 +37,20 @@ const CampaignVan = (() => {
     const navy='#1c303f',cream='#fff4d8',red='#d62c25',steel='#a6b4b8';
     const part=(w,h,d,c,x,y,z,r=.012)=>RIG.addPart(kit,FORM3.bevel(w,h,d,r),c,x,y,z);
     const poster=campaignPanelMaterial();
+    // 货斗防滑筋顶面位于车宽的 .5955 倍处。踏垫顶面与乘员共用一个局部锚点。
+    const deck=.5955*1.66,platform={dx:0,dz:-4.15*.275,y:deck+.031};
+    part(1.16,.027,1.25,navy,0,deck+.013,platform.dz);
+    for(let j=-4;j<=4;j++)part(1.12,.005,.024,'#384849',0,platform.y-.0025,platform.dz+.128*j,.002);
+    for(const side of [-1,1]){
+      for(const t of [-1.71,-.72])part(.046,.195,.045,steel,side*.74,1.597,t);
+      part(.053,.054,1.04,steel,side*.74,1.69,-1.215);
+      part(.069,.071,.39,navy,side*.74,1.69,-1.215);
+    }
     const panel=(x,z,yaw)=>{
-      const face=new THREE.Mesh(new THREE.PlaneGeometry(1.38,.46),poster);
+      // 纵向和横向的套件缩放不同，按世界尺寸内接同一张 3:1 海报。
+      const sx=yaw===PI?body.scale.x:body.scale.z,sy=body.scale.y;
+      const height=Math.min(1.38*sx/3,.46*sy);
+      const face=new THREE.Mesh(new THREE.PlaneGeometry(3*height/sx,height/sy),poster);
       face.position.set(x,1.245,z);
       face.rotation.y=yaw;
       body.add(face);
@@ -100,7 +112,7 @@ const CampaignVan = (() => {
     vanWaveRing.rotation.x=-PI/2;
     vanWaveRing.position.set(0,hornY,.63);
     body.add(vanWaveRing);
-    return {vanStrobe,vanWaveRing};
+    return {vanStrobe,vanWaveRing,platform};
   }
   function build(car){
     const root=new THREE.Group();
@@ -108,7 +120,14 @@ const CampaignVan = (() => {
     const base=RoadModels.vehicleMesh(car.kind,car.color,{len:car.w/TILE,wid:car.h/TILE});
     root.add(base);
     const {mount,wheelMesh,wheel,roof}=base.userData;
-    const {vanStrobe,vanWaveRing}=fitBroadcastKit(root,roof);
+    // 广告套件按车身局部尺寸装配，驾驶室上方的号筒也计入净高。
+    const kit=new THREE.Group();
+    kit.scale.set(car.h/TILE/1.70,car.h/TILE/1.66,car.w/TILE/4.15);
+    root.add(kit);
+    const {vanStrobe,vanWaveRing,platform}=fitBroadcastKit(kit,roof/kit.scale.y);
+    platform.y*=kit.scale.y;
+    platform.dz*=kit.scale.z;
+    car.lane.height3=roof+.69*kit.scale.y;
     vanWaveRing.userData.effect=true;
     root.position.set(car.x/TILE,car.deckY,car.y/TILE);
     root.rotation.y=car.yaw;
@@ -125,7 +144,7 @@ const CampaignVan = (() => {
       vanWaveRing.visible=false;
       vanStrobe.visible=Math.sin(now*3)>.5;
     }
-    return {root,mount,wheel,drive,wreck};
+    return {root,mount,wheel,drive,wreck,platform};
   }
 
   return {build};

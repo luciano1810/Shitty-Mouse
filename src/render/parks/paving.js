@@ -1,6 +1,6 @@
 function parkPaving(plan,kit,batch){
   const {WX, WZ, Y_LINE, Y_PAINT, Y_PATH, capH, freeRect, tileFreeAt, tileOpen}=plan;
-  const {C, PAL, box, cyl, disc, flatQuad, flatQuadA, hash2, rotBox, top}=kit;
+  const {C, PAL, box, cyl, disc, flatQuad, hash2, rotBox, top}=kit;
   function tread(u0,v0,u1,v1,y,col){
     if(!freeRect(u0,v0,u1,v1,batch.plot.noPave||null))return;
     y=Math.min(y,batch.plot.cap);
@@ -65,7 +65,7 @@ function parkPaving(plan,kit,batch){
         /* 逐角 alpha：地块边缘 0.6–1 格渐隐，和 world3d 底图融合 */
         const a00 = edgeAlpha(u, v), a10 = edgeAlpha(uu, v);
         const a11 = edgeAlpha(uu, vv), a01 = edgeAlpha(u, vv);
-        flatQuadA(b, [WX(u, v), WZ(u, v)], [WX(uu, v), WZ(uu, v)],
+        flatQuad(b, [WX(u, v), WZ(u, v)], [WX(uu, v), WZ(uu, v)],
           [WX(uu, vv), WZ(uu, vv)], [WX(u, vv), WZ(u, vv)], Y_PAINT, col,
           a00 * as, a10 * as, a11 * as, a01 * as);
       }
@@ -75,7 +75,7 @@ function parkPaving(plan,kit,batch){
     if(!freeRect(u,v,u+1,v+1,batch.plot.noPave||null)||!tileFreeAt(u,v))return;
     const a0 = edgeAlpha(u, v), a1 = edgeAlpha(u + 1, v);
     const a2 = edgeAlpha(u + 1, v + 1), a3 = edgeAlpha(u, v + 1);
-    flatQuadA(batch.paint, [WX(u, v), WZ(u, v)], [WX(u + 1, v), WZ(u + 1, v)],
+    flatQuad(batch.paint, [WX(u, v), WZ(u, v)], [WX(u + 1, v), WZ(u + 1, v)],
       [WX(u + 1, v + 1), WZ(u + 1, v + 1)], [WX(u, v + 1), WZ(u, v + 1)], Y_PAINT, col, a0*alpha, a1*alpha, a2*alpha, a3*alpha);
   }
   /* 小径：按折线分段铺条带 + 关节圆盘（所以是折线而不是直穿） */
@@ -199,7 +199,7 @@ function parkPaving(plan,kit,batch){
       const p2 = [WX(u1, v1), WZ(u1, v1)];
       const p3 = [WX(u0, v1), WZ(u0, v1)];
       const a0 = b[4] ? alpha : 0, a1 = b[5] ? alpha : 0, a2 = b[6] ? alpha : 0, a3 = b[7] ? alpha : 0;
-      flatQuadA(batch.paint, p0, p1, p2, p3, Y_PAINT + 0.001, c, a0, a1, a2, a3);
+      flatQuad(batch.paint, p0, p1, p2, p3, Y_PAINT + 0.001, c, a0, a1, a2, a3);
       void xa; void xb; void za; void zb;
     }
   }

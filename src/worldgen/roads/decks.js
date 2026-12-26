@@ -133,7 +133,7 @@ function roadDecks({site,berth,openDoor,deckYAt,gap}){
       if(Math.abs(lateral)>w)continue;
       const y=deckHeight(e.h,x,z,e.a.y+(e.b.y-e.a.y)*t);
       if(gap(x,z,y)||y>ceiling || (best && best.y>=y))continue;
-      best={h:e.h,y,w,lateral,tx:e.dx/e.len,tz:e.dz/e.len};
+      best={h:e.h,x,z,y,w,lateral,s:e.a.s+t*e.len,tx:e.dx/e.len,tz:e.dz/e.len};
     }
     return best;
   }

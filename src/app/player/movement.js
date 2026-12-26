@@ -5,6 +5,7 @@ function stepSound(speed,onFerry){
 
 // 站厅、楼梯和站台共享连续高度。已经在载具或专用地面上移动时，不再套用街道碰撞。
 function moveOnSurface(dt,m){
+  if(BusRide.move(dt,m))return 'bus';
   if(TIDE_FERRY.move(rat,dt))return 'ferry';
   if(!rat.deck&&BAYRAIL.move(rat,dt))return 'rail';
   if(G.inBuilding)return CITYGAME.moveVertical(dt,m)?'indoor':null;
@@ -21,13 +22,14 @@ function moveRat(dt){
   if(Burrow.rest(m,dt)){stopSpray();recoverMouse(dt,0);return;}
   playerVelocity(m,dt,tryDash);
   const stepPX = rat.x, stepPY = rat.y;
-  updateJump(dt);
+  if(!BusRide.active())updateJump(dt);
   if(CONTACT3.ready)CONTACT3.remember(rat,stepPX,stepPY);
-  const surface=moveOnSurface(dt,m);
+  let surface=moveOnSurface(dt,m);
   if(!surface){
     rat.x += rat.vx*dt;
     rat.y += rat.vy*dt;
     resolveTile(rat, 11, stepPX, stepPY);
+    if(!G.floor&&!G.inBuilding&&!rat.deck&&BAYRAIL.fromStreet())surface='rail';
     if((G.inBuilding||G.floor)&&StructuralFalls.player())return;
     if(G.inBuilding&&CITYGAME.jumpOffRoof())return;
   }
@@ -40,7 +42,7 @@ function moveRat(dt){
     }
   }
   const ferryMove=surface==='ferry',sewerMove=surface==='sewer';
-  const groundMove=!sewerMove&&!ferryMove&&surface!=='rail';
+  const groundMove=!sewerMove&&!ferryMove&&surface!=='rail'&&surface!=='bus';
   if(groundMove){
     syncCarSupportAfterMove();
     TrafficContact.underCar();

@@ -5,6 +5,7 @@ var runtime
 var failed := false
 var strips: Array = []
 var bars: Array = []
+var shadow_count := 0
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -25,7 +26,21 @@ func frame(commands: Array) -> Array:
 	if bars.size()>16 or bars.any(func(b):return b.size()!=8 or b[7]<=0 or b[3]<=0 or b[6]<=0 or not is_equal_approx(b[4]*b[4]+b[5]*b[5],1.)):
 		failed = true
 		push_error("Invalid line lights")
+	var colors: Array = snapshot.env.get("barColors",[])
+	if colors.size()!=bars.size() or colors.any(func(c):return c.size()!=3 or c.min()<0 or c.max()>1.0001):
+		failed = true
+		push_error("Invalid line light tint")
+	if not strips.is_empty() and snapshot.env.get("stripTint",[]).size()!=3:
+		failed = true
+		push_error("Missing terminal light tint")
 	var lamps: Array = snapshot.env.lights
+	shadow_count = int(snapshot.env.shadowCount)
+	if shadow_count>2 or shadow_count>lamps.size() or lamps.slice(0,shadow_count).any(func(l):return l[11]<=0):
+		failed = true
+		push_error("Invalid spot shadow pool")
+	if snapshot.env.underground and (snapshot.env.light!=0 or snapshot.env.skyMix!=0 or snapshot.env.flash!=0):
+		failed = true
+		push_error("Outdoor light leaked underground")
 	for lamp in lamps:
 		if lamp.size()!=12 or lamp[6]<=0 or lamp[7]<=0:
 			failed = true
@@ -69,7 +84,7 @@ func run() -> void:
 		var layout = strips
 		var room_bars = bars
 		var rt = frame([["rt_lighting",true]])
-		if not strips.is_empty() or not bars.is_empty():
+		if not strips.is_empty() or not bars.is_empty() or shadow_count>0:
 			failed = true
 			push_error("Raster illumination leaked into traced mode")
 		var restored = frame([["rt_lighting",false],["visual","level",0]])
@@ -132,7 +147,7 @@ func run() -> void:
 			push_error("Missing high-bay RT samples")
 		frame([["rt_lighting",false]])
 		var floods = frame([["inspect","airport",34,59],["inspect","weather","clear",21.4]])
-		if not floods.any(func(l):return is_equal_approx(l[11],.93) and l[1]>12 and l[9]<.1 and Vector2(l[0]-l[8],l[2]-l[10]).length()>6):
+		if shadow_count==0 or not floods.any(func(l):return is_equal_approx(l[11],.93) and l[1]>12 and l[9]<.1 and Vector2(l[0]-l[8],l[2]-l[10]).length()>6):
 			failed = true
 			push_error("Apron floodlight has incorrect aim")
 		var daytime = frame([["inspect","weather","clear",14.]])

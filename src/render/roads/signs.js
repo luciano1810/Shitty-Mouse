@@ -67,30 +67,35 @@ function roadSigns(plan,stats,CHUNK,palette,materials,batches,decksKit){
     const halfW = p.full / 2;
     const postOff = halfW - 0.17;
     if([-1,1].some(side=>barrierOpening(h,p.x+nx*postOff*side,y0,p.z+nz*postOff*side)))return;
-    for (const side of [-1, 1]){
-      addOrientedRect('paint', p.x + nx * postOff * side, p.z + nz * postOff * side, 0.18, 0.18, y0, topY, ang, [0.20, 0.21, 0.22], 2);
-    }
-    addOrientedRect('paint', p.x, p.z, postOff * 2, 0.16, topY - 0.18, topY, ang + Math.PI / 2, [0.20, 0.21, 0.22], 2);
-    const pw = small ? 4.4 : 6.2, ph = small ? 1.5 : 2.1;
-    const cy = topY - 0.35 - ph / 2;
-    const cx = p.x, cz = p.z;
-    // 面板宽沿法线，法线面朝行车方向
-    const L = { x: cx + nx * pw / 2, z: cz + nz * pw / 2 };
-    const R = { x: cx - nx * pw / 2, z: cz - nz * pw / 2 };
-    const yT = cy + ph / 2, yB = cy - ph / 2;
-    // 双面（归入门架立柱所在的同一道路 chunk，避免立柱裁掉后路牌悬空）
-    const sb = bucketOf(clamp(Math.floor(cx / CHUNK), 0, CHUNKS_X - 1), clamp(Math.floor(cz / CHUNK), 0, CHUNKS_Y - 1), 'sign');
-    sb.quad(
-      [R.x, yB, R.z], [L.x, yB, L.z], [L.x, yT, L.z], [R.x, yT, R.z], [-tx, 0, -tz],
-      [reg.u0, reg.v0, reg.u1, reg.v0, reg.u1, reg.v1, reg.u0, reg.v1], [1, 1, 1]
-    );
-    sb.quad(
-      [L.x, yB, L.z], [R.x, yB, R.z], [R.x, yT, R.z], [L.x, yT, L.z], [tx, 0, tz],
-      [reg.u0, reg.v0, reg.u1, reg.v0, reg.u1, reg.v1, reg.u0, reg.v1], [1, 1, 1]
-    );
-    // 边框
-    addOrientedRect('paint', cx, cz, pw + 0.22, 0.08, yT, yT + 0.09, ang + Math.PI / 2, [0.07, 0.12, 0.09], 2);
-    addOrientedRect('paint', cx, cz, pw + 0.22, 0.08, yB - 0.09, yB, ang + Math.PI / 2, [0.07, 0.12, 0.09], 2);
+    RoadRubble.mount(p,()=>{
+      for (const side of [-1, 1]){
+        addOrientedRect('paint', p.x + nx * postOff * side, p.z + nz * postOff * side, 0.18, 0.18, y0, topY, ang, [0.20, 0.21, 0.22], 2);
+      }
+      addOrientedRect('paint', p.x, p.z, postOff * 2, 0.16, topY - 0.18, topY, ang + Math.PI / 2, [0.20, 0.21, 0.22], 2);
+      const pw = small ? 4.4 : 6.2, ph = small ? 1.5 : 2.1;
+      const cy = topY - 0.35 - ph / 2;
+      const cx = p.x, cz = p.z;
+      // 面板宽沿法线，法线面朝行车方向
+      const L = { x: cx + nx * pw / 2, z: cz + nz * pw / 2 };
+      const R = { x: cx - nx * pw / 2, z: cz - nz * pw / 2 };
+      const yT = cy + ph / 2, yB = cy - ph / 2;
+      // 上横梁与双面牌匾之间的悬挂件使用同一安装点。
+      for(const side of [-1,1])addOrientedRect('paint',cx+nx*pw*.31*side,cz+nz*pw*.31*side,
+        .09,.159,yT+.09,topY-.17,ang,[.17,.19,.18],2);
+      // 双面（归入门架立柱所在的同一道路 chunk，避免立柱裁掉后路牌悬空）
+      const sb = bucketOf(clamp(Math.floor(cx / CHUNK), 0, CHUNKS_X - 1), clamp(Math.floor(cz / CHUNK), 0, CHUNKS_Y - 1), 'sign');
+      sb.quad(
+        [R.x, yB, R.z], [L.x, yB, L.z], [L.x, yT, L.z], [R.x, yT, R.z], [-tx, 0, -tz],
+        [reg.u0, reg.v0, reg.u1, reg.v0, reg.u1, reg.v1, reg.u0, reg.v1], [1, 1, 1]
+      );
+      sb.quad(
+        [L.x, yB, L.z], [R.x, yB, R.z], [R.x, yT, R.z], [L.x, yT, L.z], [tx, 0, tz],
+        [reg.u0, reg.v0, reg.u1, reg.v0, reg.u1, reg.v1, reg.u0, reg.v1], [1, 1, 1]
+      );
+      // 边框
+      addOrientedRect('paint', cx, cz, pw + 0.22, 0.08, yT, yT + 0.09, ang + Math.PI / 2, [0.07, 0.12, 0.09], 2);
+      addOrientedRect('paint', cx, cz, pw + 0.22, 0.08, yB - 0.09, yB, ang + Math.PI / 2, [0.07, 0.12, 0.09], 2);
+    });
     stats.signs++;
   }
 

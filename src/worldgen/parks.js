@@ -16,7 +16,10 @@ function parkPlots(cityRef,props,roads){
     if (x1 <= APRON.x0 || x0 >= APRON.x1 || z1 <= APRON.z0 || z0 >= APRON.z1) return false;
     return true;
   }
-  function apronCircle(cx, cz, r) { return apronHit(cx - r, cz - r, cx + r, cz + r); }
+  function apronCircle(cx,cz,r){
+    // 栈道的活动区保留原铺装，树冠、花坛和长椅避开观测台与摄影队。
+    return TIDE_SITE.wetlandSite.overlaps(cx,cz,r)||apronHit(cx-r,cz-r,cx+r,cz+r);
+  }
   const GRID=cityRef._ground;
   let F = null;       // 当前 filler 的局部坐标系
   const groundLots=new WeakMap();
@@ -166,9 +169,10 @@ function parkPlots(cityRef,props,roads){
       if (!specs[f.kind] || STREET_SPACE.reservedLot(f)) continue;
       const cx = Math.floor(((f.x0 + f.x1 + 1) / 2) / CHUNK);
       const cz = Math.floor(((f.y0 + f.y1 + 1) / 2) / CHUNK);
-      const key = cx + '|' + cz;
+      // 场馆前场可从高看台俯瞰，单独合批，避免连带抬高整片街具的可见距离。
+      const key = f.forecourt || cx + '|' + cz;
       let rec = blockMap.get(key);
-      if (!rec) { rec = { cx: cx, cz: cz, items: [] }; blockMap.set(key, rec); }
+      if (!rec) { rec = { cx, cz, forecourt:f.forecourt, items: [] }; blockMap.set(key, rec); }
       rec.items.push(f);
     }
     const recs = Array.from(blockMap.values());

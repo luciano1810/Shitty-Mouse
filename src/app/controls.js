@@ -60,6 +60,7 @@ Tide.command=cmd=>{
       break;
     case 'map':
       if(CITYUI.isOpen())CITYUI.close();else CITYUI.openMap();break;
+    case 'bus_overlay':Tide.busOverlay=a;break;
     case 'waypoint':if(a==null)CITYUI.clearWaypoint();else CITYUI.setWaypoint(a,b,c,d,e);break;
     case 'choose':CITYUI.confirm(a);break;
     case 'follow':UI3.follow();break;
@@ -86,13 +87,17 @@ Tide.command=cmd=>{
       if(G3.started&&!G3.paused&&!G.over&&!CITYUI.isOpen())C3.wheel(a);
       break;
     case 'clock':VisualSettings.setHour(a);Tide.redraw=true;break;
+    case 'score_clock':AU.syncScore(a);break;
     case 'visual':VisualSettings.configure({[a]:b});Tide.redraw=true;break;
     case 'detail':
       Tide.fur=Math.max(0,Math.min(2,a|0));
       VisualSettings.display(b,c,d,e);
       Tide.redraw=true;break;
     case 'camera':C3.setSettings({[a]:b});Tide.redraw=true;break;
-    case 'volume':if(a==='muted')AU.mute(b);else AU.setVol(a,b);break;
+    case 'volume':
+      if(a==='muted')AU.mute(b);else AU.setVol(a,b);
+      Tide.settingsDirty=true;
+      break;
     case 'photo':Tide.photo=a;break;
     case 'jolt':if(G3.started&&!G3.paused&&!G.over)TideDynamics.receive(a,b,c);break;
     case 'inspect':if(Tide.inspect)Tide.inspect(a,b,c,d,e);break;

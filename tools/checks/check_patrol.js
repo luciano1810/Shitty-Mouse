@@ -270,4 +270,51 @@
       PATROL_POSTS.near=near;
     }
   }
+
+  // 玩家跳上静止车辆车顶时，警察与无人机能透过眼高/高空视线看到玩家并守在车旁，不因贴地射线或卡车体脱战；
+  // 躲到车底或车后地面时仍应被车身遮挡。
+  {
+    const hadContact=CONTACT3.ready;
+    if(!hadContact)CONTACT3.bindLegacy();
+    try{
+      PURSUIT.reset();
+      G.poops=[];G.fires=[];G.npcs=[];G.cats=[];G.owners=[];G.cars=[];
+      const set={len:3.06,wid:1.27,roof:1.03};
+      const car={active:true,type:'sedan',x:39.5,z:30.5,y:0,yaw:0,scale:1,speed:0,_d2:1,highway:false,effect:null};
+      Object.assign(rat,{x:39.5*TILE,y:30.5*TILE,jumpY:set.roof,onCar:true,ride:null,
+        hidden:0,inv:0,dashT:0,siteY:null,deck:null,bayTunnel:false,jetLift:0,vx:0,vy:0,ang:0});
+      CONTACT3.vehicles.beginCars();
+      CONTACT3.vehicles.car(car,set,0);
+      const cop={role:'police',x:37.5*TILE,y:30.5*TILE,home:{x:37.5*TILE,y:30.5*TILE},
+        ang:0,altitude:0,floor:0,path:[],pathT:0,engaged:true,stuck:0,seed:7,vx:0,vy:0,cooldown:0,slipT:0,attack:null,
+        duty:{id:'test:car',role:'police',route:[{x:37.5*TILE,y:30.5*TILE}]}};
+      const drone={role:'drone',x:37.5*TILE,y:30.5*TILE,ang:0,altitude:3.15,floor:0};
+      assert.ok(PATROL3.sees(cop),'玩家站在车顶时警察应能看见');
+      assert.ok(Senses.sees(cop,2*TILE,true),'增援人类追兵也应能看见车顶玩家');
+      assert.ok(PATROL3.sees(drone),'无人机应能看见车顶玩家');
+      const bp=G.pursuit;
+      setLevel(bp,2);
+      bp.map=MAP[0];
+      bp.units.push(cop);
+      for(let k=0;k<90;k++){
+        G.t+=dt;
+        CONTACT3.vehicles.beginCars();
+        CONTACT3.vehicles.car(car,set,0);
+        PURSUIT.update(dt,true);
+      }
+      assert.ok(bp.units.includes(cop),'警察看见车顶玩家并守在车旁时不应因卡车体放弃追捕');
+      assert.equal(cop.state,'chase','警察守在车旁时应保持追击态');
+      assert.equal(cop.attack,null,'玩家在车顶高度超过抓捕上限时不应反复空挥抓捕');
+      assert.ok(bp.region.seen,'车顶玩家被警察目视时应维持区域目击状态');
+
+      // 躲到车底地面：应被车身遮挡。
+      rat.jumpY=0;rat.onCar=false;
+      cop.x=37.5*TILE;cop.y=30.5*TILE;
+      assert.ok(!PATROL3.sees(cop),'玩家躲在车底地面时警察视线应被车身遮挡');
+    }finally{
+      CONTACT3.vehicles.beginCars();
+      rat.jumpY=0;rat.onCar=false;
+      if(!hadContact)CONTACT3.clearLegacy();
+    }
+  }
 })();

@@ -36,8 +36,26 @@ const RailSection=(()=>{
   }
   // 岛式站台的候车、乘降和跌落横坐标从同侧轨道向站台中心增长。
   const station={islandSpan:6.32,islandEdge:3.37,islandSeats:[-3.7,4.4],platformY:profile.platform,start:6,end:15.7,stairV:6.08,stringer:1.27,beamWidth:.18};
+  // 付费区止于梯前平台。侧式站台各设一进一出，岛式中央梯在两股出站客流之间进站。
+  // 侧面连桥如果开到梯口旁，闸机组内收，沿外侧保留通向公共站厅的走道。
+  function fareGates(st,sideEnd=0){
+    if(st.island)return [{side:0,u:st.hallLeft+1.9,posts:[-1.44,-.48,.48,1.44],
+      width:.24,entry:0,exit:.96}];
+    return [-1,1].map(side=>{
+      const aisle=side===st.side&&sideEnd>station.start-2.9;
+      const posts=(aisle?[4.16,5.26,6.40]:[4.31,5.41,6.75]).map(v=>v*side);
+      return {side,u:station.start-1.9,posts,width:aisle?.24:.30,aisle,
+        entry:(posts[1]+posts[2])/2,exit:(posts[0]+posts[1])/2};
+    });
+  }
+  // 偏置的连桥在闸外转弯。导向线和旅客都从同一处绕过机身。
+  function gateBypass(st,u=st.exitOffset){
+    const row=st.gates?.find(g=>g.aisle);
+    if(!row||u<=row.u-1.35)return null;
+    return {turn:row.u-1.35,v:row.side*7.05,entry:row.entry};
+  }
   const carFloor=.587,carOrigin=profile.platform-carFloor,wheelRadius=.188;
   const carriage={length:6.90,width:2.08,belly:.31,roof:2.8,carFloor,carOrigin,wheelRadius,axleY:profile.railTop-carOrigin+wheelRadius,
     seatU:2.14,seatV:.754,poleU:1.035,poleV:.54};
-  return {profile,station,carriage,recesses,serviceU,footing,stepTop,stairY,spread,pathOffset};
+  return {profile,station,fareGates,gateBypass,carriage,recesses,serviceU,footing,stepTop,stairY,spread,pathOffset};
 })();

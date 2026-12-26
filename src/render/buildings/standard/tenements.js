@@ -1,11 +1,88 @@
-function streetTenements(city,kit,shells,roads,fixtures,doorSpec){
+// Normalised infill between two floor slabs. Each frame is a real ring
+// with an open centre, back returns, drip sill, reveal and separated sash.
+// One template serves every street house, including the other three faces.
+function streetBayPanels(){
+  const wall=SURFACE3.apply(new THREE.MeshStandardMaterial({vertexColors:true}),'mixedProp',true);
+  const glass=SURFACE3.apply(new THREE.MeshBasicMaterial({map:facadeWindows().makeWindowAtlas().tex}),'glass');
+  glass.userData.roomPanels=true;
+  const pane={name:'street-pane',geometry:new THREE.PlaneGeometry(1,1),material:glass};
+  const templates=[false,true].map(shop=>{
+    const width=shop?.836:.672,low=shop?.135:.277,high=shop?.783:.787;
+    const mid=(high+low)*.5-.5,h=high-low;
+    const levels=[161,46,0].map((pixels,lod)=>{
+      const parts=[];
+      const panel=(x,y,z,w,t,d,c=0xffffff,kind='plaster')=>{
+        RIG.addPart(parts,new THREE.BoxGeometry(w,t,d),c,x,y,z);
+        parts.at(-1).finish=SURFACE3.codes[kind];
+      };
+      const stone=0xfff4e0,iron=0x445767,rim=0xeee7da;
+      if(lod===2){
+        // Distant frame keeps the aperture, without the small metal hardware.
+        const p=[],idx=[];
+        for(const [x,y] of [[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5],
+            [-width/2,low-.5],[width/2,low-.5],[width/2,high-.5],[-width/2,high-.5]])p.push(x,y,.5);
+        for(let j=0;j<4;j++){const k=(j+1)%4;idx.push(j,k,k+4,j,k+4,j+4);}
+        const g=new THREE.BufferGeometry();
+        g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setIndex(idx);g.computeVertexNormals();
+        RIG.addPart(parts,g,stone,0,0,0);parts[0].finish=SURFACE3.codes.plaster;
+      }else{
+        panel(0,(low-1)/2,0,1,low,1);
+        panel(0,high/2,0,1,1-high,1);
+        for(const s of [-1,1])panel(s*(1+width)/4,mid,0,(1-width)/2,h,1);
+        panel(0,low-.519,.218,width+.063,.038,1.56,stone,'stone');
+        panel(0,mid,.274,.017,h,.42,iron,'metal');
+        if(!lod){
+          for(const s of [-1,1]){
+            panel(s*(width-.023)*.5,mid,.264,.023,h,.468,iron,'metal');
+            panel(0,mid+s*(h-.019)*.5,.264,width,.019,.468,iron,'metal');
+          }
+          panel(0,mid+.224*h,.319,width,.013,.357,rim,'metal');
+          panel(0,low-.54,.953,width+.077,.011,.134,iron,'metal');
+          panel(0,.481,.551,1,.029,.193,stone,'stone');
+          // 扣座固定在中梃，不把孤立的拉手插进玻璃后方的内衬。
+          panel(-.006,mid-.051,.506,.012,.045,.067,iron,'metal');
+          panel(-.016,mid-.033,.563,.028,.009,.073,0xb78643,'metal');
+          panel(-.026,mid-.057,.605,.009,.055,.053,0xd1a860,'metal');
+        }
+      }
+      const geometry=RIG.bake(parts);
+      geometry.computeBoundingSphere();
+      return {geometry,pixels};
+    });
+    const geometry=levels[0].geometry;geometry.lods=levels;
+    return {geometry,name:shop?'shop-frame':'street-frame',material:wall,padding:.18,width,mid,h};
+  });
+  return {pane,templates};
+}
+// 从街屋现有窗片实例取开间。进屋、重建与破坏都读取原矩阵，不能用切换楼层后
+// 隐藏外壳的零矩阵，也不能按室内米格再猜一次窗位。
+function streetWindowRows(building,plan,shell){
+  if(!shell||plan.program==='roof')return;
+  const {x0,y0,w,h,level}=plan;
+  const storey=building.height/building.floorCount,base=level*storey;
+  const rows=[[1,0],[-1,0],[0,1],[0,-1]].map(([nx,nz])=>({
+    edge:{nx,nz,mx:x0+(nx+1)*w*.5,mz:y0+(nz+1)*h*.5,len:nx?h:w},base,level,panes:[]
+  }));
+  for(const {mesh,m} of shell){
+    if(!mesh?.name.startsWith('bay:street-pane:')||m[13]<base||m[13]>=base+storey)continue;
+    const nx=Math.sign(m[8]),nz=Math.sign(m[10]);
+    const row=rows.find(({edge})=>edge.nx===nx&&edge.nz===nz);
+    if(!row)continue;
+    const pattern=CityMath.hashStr(building.id+':'+level+':'+m[12]+':'+m[14])>>>0;
+    row.panes.push({cx:m[12],cz:m[14],cy:m[13],w:Math.hypot(m[0],m[2]),h:m[5],
+      nx,nz,pattern,office:plan.program!=='apartment'&&plan.program!=='hotel'});
+  }
+  return rows;
+}
+function streetTenements(city,kit,shells,roads,fixtures){
+  const {pane,templates}=streetBayPanels();
   const {pt,box,segment,solid,panel,finishSheet,mode}=kit;
   const addressPlates=[];
   const paint=['#cfb695','#bfa28b','#caa78d','#9eadac','#abc2b8','#c7b893','#d4c7af','#b29e90'];
   const marketCovers=[];
   const streetShop=b=>b?.district==='commercial' ? b.infill||b.marketShop : b?.fringe&&b.marketShop;
   // u 沿店面，v 从地块线向街道。挑檐按开间收放，转角两面的檐口不能互穿。
-  function marketFront(b,x,z,ns,sign,w,d,door,face,lit){
+  function marketFront(b,x,z,ns,sign,w,d,door,face,lit,bay,fill){
     const front=d*.5+.05, half=w*.5+.05, limit=Math.min(2.7,b.path??2);
     const at=(u,v,y=0)=>ns?pt(x+u,y,z+sign*(front+v)):pt(x+sign*(front+v),y,z+u);
     const reach=half+front+4;
@@ -70,7 +147,10 @@ function streetTenements(city,kit,shells,roads,fixtures,doorSpec){
     cover(door-opening,door+opening);
     for(const side of [-1,1]){
       const start=door+side*opening, span=edge-side*start;
-      if(span<.45)continue;
+      if(span<.45){
+        if(span>0)fill(start+side*span*.5,span);
+        continue;
+      }
       const count=Math.max(1,Math.round(span/3.05)),step=span/count;
       for(let j=0;j<count;j++){
         const a=start+side*j*step, end=a+side*step;
@@ -78,7 +158,7 @@ function streetTenements(city,kit,shells,roads,fixtures,doorSpec){
         cover(Math.min(a,c),Math.max(a,c));
         // 侧窗、横楣与卷闸导轨全部贴墙，三米入口保留到原有门洞。
         const u=(a+end)/2, pane=step-.24;
-        face(u,front-.012,1.398,pane,.074,1.89,lit?'#68574a':'#253f47');
+        bay(u,0,step,1,false,lit,true);
         face(u,front+.036,2.136,pane-.06,.035,.28,lit?'#d0ad77':'#608485',false,true);
         face(u,front+.044,1.401,.052,.056,1.86,stone,false,true);
         face(u,front+.049,1.957,pane,.044,.073,iron,false,true);
@@ -89,61 +169,14 @@ function streetTenements(city,kit,shells,roads,fixtures,doorSpec){
     }
     face(0,front,2.567,w,.15,.11,stone,false,true);
     if(b.floorCount>1)face(0,front,b.height-.31,w,.157,.112,stone,false,true);
-    addStaticDoor(b,door,front-.01,face,true);
-  }
-  function addStaticDoor(b,door,v,face,isMarket){
-    const ds=doorSpec(b);
-    const fCol=ds.frame;
-    const lCol=ds.leaf;
-    const aCol=ds.accent;
-    const gCol=ds.glass;
-    const lamp=ds.lamp;
-    const style=ds.style;
-    // 门框侧柱与顶灯留在 CITYBREACH 门洞裁切区外；门扇细节留在中央洞口内。
-    for(const s of [-1,1])face(door+s*(isMarket?.919:.87),v+(isMarket?-.022:.04),1.22,isMarket?.098:.088,isMarket?.057:.15,2.44,fCol,false,true);
-    face(door,v+(isMarket?.09:.11),2.48,1.76,.25,.063,lamp,true,true);
-    if(style==='shutter_roll'){
-      face(door,v+.05,2.46,1.66,.18,.20,fCol,false,true);
-      face(door,v-.01,1.16,1.44,.04,2.24,lCol,false,true);
-      for(let sy=.24;sy<2.18;sy+=.24)face(door,v+.015,sy,1.40,.025,.05,fCol,false,true);
-      face(door,v+.02,0.10,1.44,.05,.10,aCol,false,true);
-    }else if(style==='industrial_steel'){
-      face(door,v-.01,1.16,1.38,.05,2.24,lCol,false,true);
-      face(door,v+.02,1.68,.38,.03,.34,gCol,true,true);
-      face(door,v+.02,.24,1.28,.03,.13,aCol,false,true);
-      face(door,v+.03,1.02,.88,.04,.05,'#cfd6dc',false,true);
-    }else if(style==='wood_home'){
-      face(door,v-.01,1.16,1.38,.05,2.24,lCol,false,true);
-      face(door,v+.018,.58,.86,.03,.70,fCol,false,true);
-      face(door,v+.02,1.70,.48,.03,.40,gCol,true,true);
-      face(door,v+.03,1.02,.08,.06,.08,aCol,false,true);
-    }else if(style==='apt_security'){
-      face(door,v-.01,1.16,1.42,.05,2.24,lCol,false,true);
-      face(door,v+.018,1.32,.52,.03,1.48,gCol,true,true);
-      face(door,v+.025,1.08,.045,.05,.52,aCol,false,true);
-      face(door,v+.02,.18,1.34,.03,.22,aCol,false,true);
-    }else if(style==='qilou_lattice'){
-      face(door,v-.01,1.16,1.48,.05,2.24,lCol,false,true);
-      face(door,v+.015,1.52,1.26,.03,1.30,gCol,true,true);
-      for(const u of [-.42,0,.42])face(door+u,v+.028,1.52,.04,.03,1.34,fCol,false,true);
-      for(const y of [.92,1.32,1.72,2.12])face(door,v+.028,y,1.36,.03,.04,fCol,false,true);
-      for(const s of [-1,1])face(door+s*.10,v+.03,1.04,.05,.04,.22,aCol,false,true);
-    }else if(style==='cafe_french'||style==='hotel_brass'){
-      face(door,v-.01,1.42,1.44,.04,1.62,gCol,true,true);
-      face(door,v+.005,.38,1.48,.05,.68,lCol,false,true);
-      face(door,v+.02,1.16,.05,.04,2.24,fCol,false,true);
-      for(const y of [.74,1.38,1.98])face(door,v+.02,y,1.44,.04,.045,lCol,false,true);
-      for(const s of [-1,1])face(door+s*.10,v+.03,1.06,.04,.05,.46,aCol,false,true);
-    }else{
-      face(door,v-.01,1.16,1.48,.04,2.24,gCol,true,true);
-      face(door,v+.02,1.16,.05,.04,2.24,fCol,false,true);
-      for(const s of [-1,1])face(door+s*.10,v+.03,1.08,.04,.05,.52,aCol,false,true);
-    }
   }
   function tenement(b,i){
+    if(b.production==='special')return;
     const shell=mode.shell=[];
     shells.register(b.id,shell);
+    BreachTrim.shell(b,true,shell);
     const h=b.height, x=(b.x0+b.x1+1)/2,z=(b.y0+b.y1+1)/2;
+    mode.house={x,z};
     const glass=b.district==='downtown'||b.district==='sail-city';
     const dock=b.kind==='warehouse',oldRim=Math.hypot(Math.max(0,b.x0-99),Math.max(0,b.y0-94))<27;
     const red=b.district==='cape-village'||(b.district==='oldtown'||oldRim)&&i%4!==1;
@@ -158,15 +191,59 @@ function streetTenements(city,kit,shells,roads,fixtures,doorSpec){
     // 入户凹廊按真实门洞对齐。整栋的镜头遮挡体从门楣起算，底层两翼由街面网格挡住。
     const door=(ns?b.entrance.x+.5-x:b.entrance.y+.5-z), jamb=.87;
     solid(x,z,b.w,h-2.44,b.d,2.44);
-    face(0,0,(h+2.44)/2,w,d,h-2.44,wall);
-    face(0,-.49,1.22,w,d-.98,2.44,wall);
+    // Do not fill the cabin behind the glass. Keep the existing camera
+    // collision proxy above the entrance and all door/roof interaction data.
+    const storey=h/b.floorCount;
+    for(let floor=0;floor<b.floorCount;floor++){
+      const base=floor*storey;
+      face(0,0,base+storey-.087,w,d,.174,'#978979');
+      for(const s of [-1,1]){
+        face(0,s*(d/2-.18),base+storey-.256,w-.16,.233,.164,'#7b746d',false,true);
+        face(s*(w/2-.18),0,base+storey-.256,.233,d-.596,.164,'#7b746d',false,true);
+      }
+      for(const s of [-1,1])for(const t of [-1,1])
+        face(s*(w/2-.139),t*(d/2-.139),base+storey*.5,.128,.128,storey,'#887b70',false,true);
+    }
+    const fill=(u,span)=>face(u,d/2-.09,(storey-.174)/2,span,.18,storey-.174,wall);
+    function bay(u,j,pitch,side,cross,bright,shop=false){
+      if(pitch<=.01)return;
+      const shape=templates[shop||glass?1:0];
+      const v=side*((cross?w:d)/2-.09),a=cross?v:u,c=cross?u:v;
+      const X=ns?x+a:x+c*sign,Z=ns?z+c*sign:z+a;
+      const nx=cross?(ns?side:0):(ns?0:sign*side);
+      const nz=cross?(ns?0:side):(ns?sign*side:0);
+      const span=storey-.174,base=j*storey;
+      function instance(t,y,l,depth,height,color,template){
+        const p=X+nx*t,q=Z+nz*t;
+        segment(pt(p-nz*l/2,y,q+nx*l/2),pt(p+nz*l/2,y,q-nx*l/2),
+          depth,height,color,false,false,template);
+      }
+      instance(0,base+span*.5,pitch,.18,span,wall,shape);
+      // 不让整格开间与八格图集周期重合。朝向和楼层参与分配。
+      const hash=CityMath.hashStr(b.id+':'+j+':'+nx+':'+nz+':'+u);
+      const cell=(shop?56:glass?(bright?40:16):bright?(hash&8?32:8):0)+(glass&&!shop&&!bright?hash&6:hash&7);
+      const tint=new THREE.Color().setRGB(bright?1:.612,bright?.919:.692,(cell+.5)/64);
+      instance(.023,base+span*(.5+shape.mid),pitch*shape.width,.01,span*shape.h,tint,pane);
+    }
+    face(door,d*.5-.09,2.44+(storey-.174-2.44)/2,2*jamb,.18,storey-.174-2.44,wall);
+    for(const s of [-1,1])face(door+s*.884,d*.5-.493,1.22,.049,.986,2.44,wall);
     face(door,d*.5-.966,1.21,1.76,.04,2.42,'#192d34');
     face(door,d*.5-.50,.035,1.74,1.01,.07,'#867862');
+    const {px,pz,nx,nz}=BuildingDoors.mounting(b);
+    const entry=EntryPanels.model(b);
+    function mount(source,u,y,v,detail){
+      const X=px+nz*u+nx*v,Z=pz-nx*u+nz*v;
+      segment(pt(X-nz*.5,y,Z+nx*.5),pt(X+nz*.5,y,Z-nx*.5),1,1,0xffffff,false,detail,source);
+    }
+    mount(entry,0,0,0,false);
+    for(const {source,matrix} of entry.markings){
+      const e=matrix.elements;
+      mount(source,e[12],e[13],e[14],true);
+    }
     const wings=[[-w/2,door-jamb],[door+jamb,w/2]];
     for(const [a,b] of wings){
       const u=(a+b)/2;
-      face(u,d*.5-.49,1.22,b-a,.98,2.44,wall);
-      face(u,d*.5,.24,b-a,.12,.4,'#4d5559');
+      if(b>a)face(u,d*.5,.193,b-a,.12,.298,'#4d5559');
     }
     face(0,0,h-.12,w+.13,d+.15,.21,'#616570');
     face(0,0,h+.14,w+.08,d+.08,.28,roof);
@@ -182,7 +259,6 @@ function streetTenements(city,kit,shells,roads,fixtures,doorSpec){
     for(const side of [-1,1]){
       const v=side*(d*.5+.075);
       for(let j=0;j<b.floorCount;j++){
-        const y=j*3.2+1.74;
         const lit=((i*13+j*5+(side+1)*2)%11)<4;
         if(j===0 && side===1) {
           if(b.address){
@@ -191,44 +267,38 @@ function streetTenements(city,kit,shells,roads,fixtures,doorSpec){
             addressPlates.push({text:b.address,p,dx:ns?0:sign,dz:ns?sign:0,shell});
           }
           if(streetShop(b)){
-            marketFront(b,x,z,ns,sign,w,d,door,face,lit);
+            for(const s of [-1,1])fill(door+s*(jamb+1.55)/2,1.55-jamb);
+            marketFront(b,x,z,ns,sign,w,d,door,face,lit,bay,fill);
             continue;
           }
           const stripe=dock?'#d9aa50':glass?['#e8af6a','#39afaa','#c8504e','#b19ad6'][i%4]:
             ['#cb674d','#488e83','#dfb673','#d47d5f'][i%4];
-          for(const [a,b] of wings){
-            const u=(a+b)/2;
-            face(u,v,1.42,(b-a)*.89,.095,1.89,dock?'#46515a':glass?'#466476':'#243c48');
-            if(glass || lit){
-              face(u,v+.06,2.08,(b-a)*.81,.038,.105,'#ffe2ab',true,true);
-              face(u,v+.062,1.17,(b-a)*.78,.044,.51,glass?'#dfa070':'#c08e66',true,true);
-              face(u,v+.101,1.42,.067,.053,1.89,'#313d43',false,true);
-            }
+          for(const [a,c] of wings){
+            if(c-a<.58){if(c>a)fill((a+c)*.5,c-a);continue;}
+            const count=Math.max(1,Math.round((c-a)/2.7)),pitch=(c-a)/count;
+            for(let k=0;k<count;k++)bay(a+(k+.5)*pitch,0,pitch,1,false,lit,true);
           }
           face(0,v,2.76,w*.99,.8,.21,stripe);
           face(0,v+.38,2.63,w*.99,.10,.115,stripe,glass,true);
-          addStaticDoor(b,door,v-.04,face,false);
         }else{
-          const panes=w>=6?3:2, spacing=w*.87/panes;
+          const panes=Math.max(2,Math.round(w/(glass?2.61:2.92))),spacing=w/panes;
           for(let k=0;k<panes;k++){
-            const bright=(lit && (i+j+k)%4!==0) || (i*7+j+3*k)%13===1;
-            const x=(k-(panes-1)/2)*spacing;
-            face(x,v,y,spacing*(glass ? .94 : .78),.09,glass?1.94:1.36,bright?(glass?'#89b8d2':'#ddaa70'):'#172939',bright);
-            if(bright)face(x,v+side*.062,y+.36,spacing*.78,.043,.16,'#3d3934',false,true);
+            const bright=(lit&&(i+j+k)%4!==0)||(i*7+j+3*k)%13===1;
+            bay((k-(panes-1)/2)*spacing,j,spacing,side,false,bright);
           }
-          face(0,v,y-.9,w*.93,.26,.13,wall,false,true);
-          face(0,v+side*.064,y,.14,.08,2.08,wall,false,true);
-          if(w>4.2) for(const f of [-1,1])face(f*w*.24,v+side*.064,y,.11,.08,2.08,wall,false,true);
         }
       }
     }
-    for(const k of [-1,1])for(let j=1;j<b.floorCount;j++){
-      for(const row of [-1,1]){
-        const lit=(i+j*7+k+row)%5===1;
-        face(k*(w*.5+.065),d*.207*row,1.69+j*3.2,.085,d*.254,1.38,lit?'#ce9559':'#223342',lit);
+    for(const k of [-1,1])for(let j=0;j<b.floorCount;j++){
+      const extent=d-.36;
+      if(!j){
+        face(k*(w/2-.09),0,(storey-.174)/2,.18,extent,storey-.174,wall);
+        continue;
       }
+      const n=Math.max(1,Math.round(extent/3.16)),width=extent/n;
+      for(let r=0;r<n;r++)bay((r-(n-1)*.5)*width,j,width,k,true,(i+j*7+k+r)%5===1);
     }
-    mode.shell=null;
+    mode.shell=mode.house=null;
   }
   city.fringe.lots.forEach(tenement);
   city.infill.forEach(tenement);

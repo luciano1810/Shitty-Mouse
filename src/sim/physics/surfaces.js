@@ -69,9 +69,26 @@ function contactSurfaces(grid,current){
         }
       };
     }
+    cover(b){
+      for(let j=Math.floor(b.z0);j<=Math.floor(b.z1);j++)
+        for(let i=Math.floor(b.x0);i<=Math.floor(b.x1);i++){
+          const id=key(i,j);
+          let bin=this.covers.get(id);
+          if(!bin)this.covers.set(id,bin=[]);
+          bin.push(b);
+        }
+    }
     // 只覆盖已有模型的 X 格。没建成功或无对应模型仍走原格子。
     object(o,source=o,ox=0,oz=0,flip=false){
       if(!o||passage.has(o.kind))return;
+      if(o.kind==='sand'){
+        const p=sandProfile(o);
+        const b=shape(o,p.x,p.z,p.w,p.h,0,p.high,0,false);
+        b.profile=p;
+        this.cover(b);
+        (this.mounds??=[]).push(b);
+        // 沙面只承载，露出的铁锹按普通零件继续登记。
+      }
       const parts=pieces.get(source);
       if(!parts?.length)return;
       if(floorCover.has(o.kind)){
@@ -79,13 +96,7 @@ function contactSurfaces(grid,current){
         for(const p of parts){
           if(p.high>.06)continue;
           const b=shape(o,p.x+ox,p.z+oz,p.w,p.d,p.low,p.high,p.yaw,p.disc);
-          for(let j=Math.floor(b.z0);j<=Math.floor(b.z1);j++)
-            for(let i=Math.floor(b.x0);i<=Math.floor(b.x1);i++){
-              const id=key(i,j);
-              let bin=this.covers.get(id);
-              if(!bin)this.covers.set(id,bin=[]);
-              bin.push(b);
-            }
+          this.cover(b);
         }
         return;
       }
@@ -137,6 +148,15 @@ function contactSurfaces(grid,current){
     const gx=i-plan.x0,gz=j-plan.y0;
     if(gx>0 && gz>0 && gz<plan.h-1 && gx<plan.w-1 &&
         plan.grid[gz][gx]==='#' && y-h/2<.14 && y+h/2>.28)layer.cells.set(key(i,j),panel||true);
+    if(panel && panel.solid!==false && !floorCover.has(panel.kind) && Number.isFinite(panel.x+panel.y) &&
+        plan.grid[panel.y-plan.y0]?.[panel.x-plan.x0]==='X'){
+      for(let cj=panel.y;cj<panel.y+(panel.h||1);cj++)
+        for(let ci=panel.x;ci<panel.x+(panel.w||1);ci++)layer.cells.set(key(ci,cj),panel);
+      let rect=bounds.get(panel);
+      if(!rect){rect={x0:Infinity,x1:-Infinity,z0:Infinity,z1:-Infinity,low:Infinity,high:-Infinity};bounds.set(panel,rect);}
+      include(rect,b);
+      rect.low=min(rect.low,b.low);rect.high=max(rect.high,b.high);
+    }
   }
   return {Layer, key, begin, candidates, passage, pieces, rooms, retained, bounds, partition, wallFace, atTile, room, record, wall};
 }

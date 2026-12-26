@@ -45,8 +45,6 @@ const StreetCatalogue = (() => {
       variants: [{ key: 'play', label: '弹一曲', hint: '琴声会引来附近的猫', tint: 0xffe6ae }] },
     { type: 'newsstand', name: '报刊亭', show: 'item', pts: 1,
       variants: [{ key: 'paper', label: '买份报纸', hint: '今日头条 · 油墨味', tint: 0xffb45e }] },
-    { type: 'busStop', name: '公交站牌', show: 'item', pts: 1,
-      variants: [{ key: 'wait', label: '看公交牌', hint: '末班 23:40 · 别等了', tint: 0x9cc2ff }] },
     { type: 'manhole', name: '井盖', show: 'source', pts: 2,
       variants: [{ key: 'sewer', label: '钻进下水道', hint: '掀盖进入地下管网 · 洗味甩追兵并跨街穿行', tint: 0x9cffb0 }] },
     { type: 'barrier', name: '施工路障', show: 'npc', pts: 1,

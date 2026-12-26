@@ -406,7 +406,8 @@ function buildAirfield(root,{parts,contacts,collapse,available,heat}){
     flood.position.set(sx,H+height-.51,sz);
     flood.target.position.set(tx,H,tz);
     group.add(flood);
-    lamps.push({lamp:flood,energy:5.8,owner});
+    flood.userData.castPoolShadow=true;
+    lamps.push({lamp:flood,energy:LIGHT3.downlight(flood.position.distanceTo(flood.target.position),.25),owner});
   }
   const oldMetal=0x495a66;
   function bollard(k,x,z){
@@ -525,7 +526,7 @@ function buildAirfield(root,{parts,contacts,collapse,available,heat}){
       for(const dx of [-6.41,0,6.41]){
         k.box(x+dx,7.719,z,.223,.107,13.64,fluor,'emit');
         const [cx,cz]=world(x+dx,z),[ex,ez]=world(x+dx,z+6.82);
-        LIGHT3.bar(group,cx,7.61,cz,2*(ex-cx),2*(ez-cz),2.65,null,structure,8.1);
+        LIGHT3.bar(group,cx,7.61,cz,2*(ex-cx),2*(ez-cz),3.82,null,structure,8.1).color=0xffeed7;
       }
     });
     for(let i=0;i<3;i++){

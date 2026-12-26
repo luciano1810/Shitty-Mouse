@@ -1,6 +1,44 @@
 function worksPainter(cityPart,materials){
   const {asC, shadeC, tileUV}=materials;
   var CHUNK = 32;
+  // 只在第一次损毁时从原合批按所有者还原一个原型。静态箱体绝不借用同名公路货车。
+  const remains=new Map();
+  function machineModel(o){
+    const b=o.box,along=b.x1-b.x0>b.z1-b.z0,base=o.workPaint;
+    const len=along?b.x1-b.x0:b.z1-b.z0,wid=along?b.z1-b.z0:b.x1-b.x0;
+    const id='yard-'+o.type+'-'+Math.round(len*100)+'-'+Math.round(wid*100);
+    if(remains.has(id))return remains.get(id);
+    const paint={position:[],color:[]},trim={position:[],color:[]};
+    // 按主色通道还原明暗，红黄等涂料允许有为零的通道。
+    const channel=base.indexOf(Math.max(...base)),power=base[channel]||1;
+    const x0=(b.x1+b.x0)*.5,z0=(b.z1+b.z0)*.5;
+    for(const {g,first,end} of o.workSlices){
+      const attr=g.attributes.position,c=g.attributes.color.array,idx=g.index.array;
+      const group=o.fragments.find(f=>f.attr===attr&&f.first<=first&&f.end>=end);
+      if(!group?.orig)continue;
+      const src=group.orig;
+      for(let j=0;j<idx.length;j+=3){
+        const k=3*idx[j];
+        if(k<first||k>=end)continue;
+        const gain=c[k+channel]/power;
+        const out=base.every((v,n)=>Math.abs(c[k+n]-Math.min(1,v*gain))<.003)?paint:trim;
+        for(let p=j;p<j+3;p++){
+          const i=3*idx[p],q=i-group.first;
+          const x=src[q]-x0,z=src[q+2]-z0;
+          out.position.push(along?-z:x,src[q+1]-o.box.y0,along?x:z);
+          if(out===paint){
+            const t=c[i+channel]/power;
+            out.color.push(t,t,t);
+          }
+          else out.color.push(c[i],c[i+1],c[i+2]);
+        }
+      }
+    }
+    if(!paint.position.length||!trim.position.length)return null;
+    const model={len,wid,worksKey:id,paintMesh:{geometry:MeshKit.geometry(paint)},trimMesh:{geometry:MeshKit.geometry(trim)}};
+    remains.set(id,model);
+    return model;
+  }
   /* ---------- 几何缓冲 ---------- */
   function Buf() { this.p = []; this.n = []; this.c = []; this.u = []; this.i = []; this.v = 0; }
   Buf.prototype.vtx = function (x, y, z, nx, ny, nz, c, u, v) {
@@ -14,6 +52,11 @@ function worksPainter(cityPart,materials){
   Buf.prototype.geometry = function () {
     const g=MeshKit.geometry({position:this.p,normal:this.n,color:this.c,uv:this.u,
       index:MeshKit.indices(this.i,this.v),box:true});
+    for(const {owner:o,start,end} of this.cuts||[]){
+      if(!o.workPaint&&o.type!=='gantry'&&o.type!=='lamp')continue;
+      if(o.workPaint)o.machineModel=machineModel;
+      (o.workSlices??=[]).push({g,first:start,end:end??this.p.length});
+    }
     CITYPARTS.finish(this,g.attributes.position);
     return g;
   };
@@ -51,7 +94,7 @@ function worksPainter(cityPart,materials){
     var rx = opt.rx || 0, ry = opt.ry || 0, rz = opt.rz || 0;
     var buf = this.b(family);
     var base = asC(color);
-    if(family!=='glow' && !rx && !rz)cityPart(cx,cz,w,d,cy-h/2,h,ry);
+    if(!opt.trim && family!=='glow' && !rx && !rz)cityPart(cx,cz,w,d,cy-h/2,h,ry);
     var hx = w / 2, hy = h / 2, hz = d / 2;
     var flat = family === 'glow' || opt.flatColor;
     for (var fi = 0; fi < 6; fi++) {
@@ -79,7 +122,7 @@ function worksPainter(cityPart,materials){
     var seg = opt.seg || 8;
     var rx = opt.rx || 0, ry = opt.ry || 0, rz = opt.rz || 0;
     var rt = opt.rTop == null ? r : opt.rTop;
-    if(family!=='glow' && !rx && !rz)cityPart(cx,cz,2*r,2*r,cy-h/2,h,0,true);
+    if(!opt.trim && family!=='glow' && !rx && !rz)cityPart(cx,cz,2*r,2*r,cy-h/2,h,0,true);
     var buf = this.b(family);
     var base = asC(color);
     var flat = family === 'glow' || opt.flatColor;

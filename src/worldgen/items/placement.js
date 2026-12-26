@@ -26,16 +26,16 @@ function fixturePlacement(city,streetItems,catalogue){
   /* 不写死区名/区数：按 district.kind 分配，世界尺寸读 CITY3D.COLS/ROWS。
      新增 sail-* / cape-* 这类分区只要 kind 落在 KIND_PLAN 里就自动有内容。 */
   const DEFAULT_PLAN = ['trash', 'vending', 'hydrant', 'mailbox', 'bike',
-    'busStop', 'foodStall', 'newsstand', 'cone', 'manhole'];
+    'foodStall', 'newsstand', 'cone', 'manhole'];
   /* 按 district.kind 分配，而不是按区名：CITY3D 以后再加区，
      只要 kind 落在这些类里就自动有内容；未知 kind 走 DEFAULT_PLAN。 */
   const KIND_PLAN = {
-    downtown: ['vending', 'atm', 'phone', 'busStop', 'trash', 'newsstand', 'piano', 'hydrant', 'foodStall', 'mailbox', 'manhole'],
-    commercial: ['vending', 'foodStall', 'newsstand', 'atm', 'bike', 'phone', 'trash', 'busStop', 'piano', 'barrier', 'manhole'],
-    residential: ['trash', 'mailbox', 'parcel', 'bike', 'hydrant', 'vending', 'cone', 'busStop', 'manhole'],
-    civic: ['piano', 'foodStall', 'bike', 'trash', 'mailbox', 'newsstand', 'hydrant', 'busStop', 'manhole'],
+    downtown: ['vending', 'atm', 'phone', 'trash', 'newsstand', 'piano', 'hydrant', 'foodStall', 'mailbox', 'manhole'],
+    commercial: ['vending', 'foodStall', 'newsstand', 'atm', 'bike', 'phone', 'trash', 'piano', 'barrier', 'manhole'],
+    residential: ['trash', 'mailbox', 'parcel', 'bike', 'hydrant', 'vending', 'cone', 'manhole'],
+    civic: ['piano', 'foodStall', 'bike', 'trash', 'mailbox', 'newsstand', 'hydrant', 'manhole'],
     industrial: ['cone', 'barrier', 'hydrant', 'trash', 'vending', 'foodStall', 'mailbox', 'manhole'],
-    waterfront: ['foodStall', 'bike', 'piano', 'newsstand', 'trash', 'atm', 'phone', 'busStop', 'manhole']
+    waterfront: ['foodStall', 'bike', 'piano', 'newsstand', 'trash', 'atm', 'phone', 'manhole']
   };
   function buildingKindOf(b){ return (b && b.kind) || ''; }
 
@@ -103,6 +103,7 @@ function fixturePlacement(city,streetItems,catalogue){
       if(!occupied.has(id))occupied.set(id,[]);
       occupied.get(id).push({x,y,r});
     }
+    for(const [,x,z,,height] of BUS_PLAN.stops)if(!height)mark(x,z,1.75);
     for(const a of streetItems())mark(a.x,a.z,.8+.45*Math.max(a.fw||1,a.fd||1));
     for(const st of city.stations||[])mark(st.entrance.x+.5,st.entrance.y+.5,3.5);
     const chosen=[];
@@ -122,7 +123,6 @@ function fixturePlacement(city,streetItems,catalogue){
       if (type === 'piano') return c.plaza || c.park;
       if (type === 'foodStall') return c.plaza || c.bkind === 'shop' || c.bkind === 'mall' || c.bkind === 'market';
       if (type === 'newsstand') return c.plaza || c.bkind === 'shop' || c.bkind === 'mall' || c.bkind === 'office';
-      if (type === 'busStop') return c.road;
       if (type === 'bike') return c.park || c.plaza || c.bkind === 'apartment' || c.bkind === 'office';
       if (type === 'parcel') return ['apartment', 'house', 'hotel', 'dorm', 'office'].indexOf(c.bkind) >= 0 || c.bkind === '';
       if (type === 'atm') return ['tower', 'office', 'mall', 'shop', 'hotel', 'bank'].indexOf(c.bkind) >= 0;
@@ -283,7 +283,7 @@ function fixturePlacement(city,streetItems,catalogue){
     const [nx,ny,rot]=face,thin=plan.meta?.thinWalls;
     const depth=thin ? .121 : .689,offset=thin ? .47 : .46;
     const cx=nx?(nx>0?depth:plan.w-depth):e.gx+.5+ny*offset;
-    const cy=ny?(ny>0?depth:plan.h-depth):e.gy+.5-nx*offset;
+    const cy=ny?(ny>0?depth:(plan.stadium?e.gy+1:plan.h)-depth):e.gy+.5-nx*offset;
     chosen.push({type:'doorButton',x:e.gx,y:e.gy,cx,cy,rot,mounted:true});
   }
 

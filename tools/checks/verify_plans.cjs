@@ -143,7 +143,7 @@ const production={standard:0,special:0};
 const used=new Set(),paths=new Map(),addresses=new Set();
 for(const b of c.allBuildings){
   const {id}=b, key=(x,y)=>x+4096*y;
-  const design=b.airport?'terminal':b.newBay?'newBay':b.marina?'marina':undefined;
+  const design=b.stadium?'stadium':b.jinghuParking?'parkingWing':b.musicHall?'musicHall':b.airport?'terminal':b.wanxinli?'wanxinli':b.newBay?'newBay':b.marina?'marina':undefined;
   check(c.getBuilding(id)===b&&b.production===(design?'special':'standard')&&b.design===design,
     'building production',id,b.production,b.design);
   production[b.production]++;
@@ -164,7 +164,12 @@ for(const b of c.allBuildings){
     check(!paths.has(n),'building on approach',id,paths.get(n));
     used.add(n);
   };
-  if(b.airport||b.marina){
+  if(b.stadium){
+    for(const [x,z] of b.groundCells){
+      occupy(x,z);
+      check(!c.roadAt(x+.5,z+.5).onRoad,'stadium on road',x,z);
+    }
+  }else if(b.airport||b.marina){
     const area=b.marina?marina.area(0):b.w*b.d;
     check(Math.abs(b.groundCells.length-area)<24,'survey footprint',id,b.groundCells.length);
     if(b.marina){
@@ -192,7 +197,11 @@ for(const b of c.allBuildings){
     let p;
     try{p=FloorPlans.generate(b,lv);}catch(err){check(false,'plan',name,err.stack);continue;}
     city.floors++;
-    if(b.newBay){
+    if(b.wanxinli){
+      const devices=p.objs.filter(o=>o.wanxinli);
+      check(devices.length===[2,2,2,2,1,3][lv]&&devices.every(o=>o.fixture&&o.anchor),'west devices',name);
+      check(p.stairs.first===(lv<4?0:4)&&p.stairs.last===(lv<4?3:5),'disjoint stairways',name);
+    }else if(b.newBay){
       const points=p.bayPoints;
       check(lv<7&&points.length===(lv===0||lv===6?3:4),'new bay services',name);
       check(new Set(points.map(d=>d.key)).size===points.length,'new bay duplicate service',name);
@@ -200,6 +209,9 @@ for(const b of c.allBuildings){
       check(shops.length===(lv>=2&&lv<=4?6:0),'new bay shops',name,shops.length);
       city.newBay??={floors:0,services:0,shops:0};
       city.newBay.floors++;city.newBay.services+=points.length;city.newBay.shops+=shops.length;
+    }else if(b.jinghu){
+      if(b.musicHall)check(p.musicSeats.length===[0,176,24][lv],'concert seats',name);
+      if(b.stadium&&lv===3)check(p.objs.filter(o=>o.jinghu).length===5,'field equipment',name);
     }else if(!b.airport&&!b.marina){
       const additions=p.activities||[];
       const grid=p.grid.map(row=>[...row]);
@@ -253,6 +265,24 @@ for(const b of c.allBuildings){
     if(b.newBay)for(const point of p.bayPoints){
       check(p.objs[point.slot]?.bayKey===point.key&&a.touches(p.objs[point.slot]),'unreachable new bay service',name,point.key);
     }
+    if(b.jinghu){
+      for(const d of p.activities){
+        check(actions.has(d.theme)&&a.has(d.x,d.y)&&a.has(d.x,d.y+(d.rot?-1:1)),'venue activity approach',name,d);
+      }
+      if(b.stadium&&lv===2)for(const [x,z] of [[644,442],[654,454],[604,439]])
+        check(a.has(x-p.x0,z-p.y0),'inaccessible east hall',name,x,z);
+      if(b.jinghuParking&&lv===2)check(a.has(14,0),'no walkway to east hall',name);
+      if(b.musicHall&&lv===1)check(a.has(15,5)&&a.has(15,12),'inaccessible stage',name);
+    }
+    if(b.wanxinli){
+      for(const o of p.objs.filter(o=>o.wanxinli||o.tray))
+        check(a.touches(o),'unreachable west device',name,o.wanxinli||o.tray);
+      check((p.shopDevices?.length||0)===(lv===3?6:lv===4?1:0),'west concourse shops',name);
+      for(const d of p.shopDevices||[])
+        check(a.touches({x:d.x+p.x0,y:d.y+p.y0,w:1,h:1}),'inaccessible shop fixture',name,d.type);
+      for(const q of [p.stairs,p.elevator].filter(Boolean))for(let j=0;j<3;j++)for(let i=0;i<q.w;i++)
+        check(a.has(q.gx+i,q.gy+q.h+j),'blocked west landing',name,q.name,i,j);
+    }
     const plate=b.newBay?null:rooms.inspect(b,lv,p,a);
     const mode=p.airport?'airport':p.program;
     const stats=city.newAreas[mode]??={levels:0,floorArea:0,furniture:0,free:0};
@@ -273,13 +303,14 @@ for(const b of c.allBuildings){
     if(a.count<a.total*.945)access.push([name,a.count,a.total,mode,p.w,p.h]);
     check(a.has(p.spawn.gx,p.spawn.gy),'spawn',name,p.spawn);
     if(lv===(b.streetLevel||0))check(p.exit&&a.has(p.exit.gx,p.exit.gy),'exit',name,p.exit);
-    const lift=b.production==='special'||b.floorCount>2;
-    check(!!b.elevator===lift&&!!p.elevator===lift&&!!p.stairs===(b.floorCount>1),'vertical access',name);
+    const hasLift=b.production==='special'||b.floorCount>2;
+    const lift=hasLift&&b.floors[lv].liftStop!==false;
+    check(!!b.elevator===hasLift&&!!p.elevator===lift&&!!p.stairs===(b.floorCount>1),'vertical access',name);
     if(!lift)check(!p.objs.some(o=>o.kind==='elevator'||o.kind==='elevatorButton'),'phantom elevator',name);
     if(b.floorCount>1){
       for(const q of lift?['stairs','elevator']:['stairs']){
         city.landings++;
-        const k=p[q],source=b.core[q];
+        const k=p[q],source=(b.wanxinli&&lv>=4?b.serviceCore:b.core)[q];
         check(k&&k.w===source.w&&k.h===source.h&&k.x===source.x&&k.y===source.y,'alignment',name,q);
         if(!k)continue;
         const span=Array.from({length:k.w},(_,i)=>a.has(k.gx+i,k.gy+k.h));
@@ -362,7 +393,7 @@ const eastTea=FloorPlans.generate(c.allBuildings.find(b=>b.id==='bld-cape-strand
 check(eastTea.shopSuite?.guest.label==='茶室'&&eastTea.shopSuite?.service.label==='备餐间'&&
   eastTea.objs.filter(o=>!o.core).length>=18&&eastTea.activities.length+eastTea.shopDevices.length>=5,
   'east entrance tea shop');
-check(quayShops.length===8,'missing Haijiao shops',quayShops.length);
+check(quayShops.length===36,'missing quay shops',quayShops.length);
 const quayActions={
   'arcade-112':[['bao','deskBell']],
   'arcade-113':[['newsRack','deskBell'],['newsRack']],
@@ -402,12 +433,32 @@ for(let y=-22;y<=axisEntrance.y;y++)for(let x=axisEntrance.x-1;x<=axisEntrance.x
   const ch=y<0?c.fringe.cell(x,y):c._ground[y][x];
   check(!['#','X','~','V','W'].includes(ch),'north walk',x,y,ch);
 }
+// 四段新增街面都须有可进入的建筑，门前通路接到真实街道。岸侧留出两格步道。
+for(const [first,last,x0,z0,x1,z1] of [
+  [120,132,224,-46,430,0], [133,147,-45,185,0,352],
+  [148,165,810,232,1006,310], [166,174,458,541,570,603]
+]){
+  for(let n=first;n<=last;n++){
+    const b=c.getBuilding('arcade-'+n);
+    check(b?.enterable&&b.x0>=x0&&b.y0>=z0&&b.x1<x1&&b.y1<z1,'missing street frontage',n);
+    if(!b)continue;
+    const e=b.entrance,dx=({E:1,W:-1})[e.dir]||0,dz=({N:-1,S:1})[e.dir]||0;
+    const x=e.x+dx*b.path,z=e.y+dz*b.path;
+    check((b.fringe?c.fringe.cell(x,z):c._ground[z][x])==='=','shop off street',b.id);
+    for(let j=b.y0;j<=b.y1;j++)for(let i=b.x0;i<=b.x1;i++){
+      check(c.buildingAt(i,j)===b&&!c.isSea(i,j)&&!c.isReserved(i,j)&&!c.overheadAt(i,j)&&
+        !c.isTrafficIsland(i,j)&&!c.stationApproachAt(i,j),'blocked parcel',b.id,i,j);
+      if(j<0)check(!c.isSea(i,j-2),'north shore setback',b.id,i,j);
+      if(i<0)check(!c.isSea(i-2,j),'west shore setback',b.id,i,j);
+    }
+  }
+}
 const registeredMarkets=marketLots.filter(f=>f.marketCourt&&pavilionKinds.includes(f.kind));
 city.market.publicStalls=registeredMarkets.length;
 city.market.frontageArea=c.allBuildings.filter(b=>b.district==='commercial').reduce((s,b)=>s+b.w*b.d,0);
 city.market.publicArea=marketLots.filter(f=>f.marketCourt).reduce((s,f)=>s+f.area,0);
 city.market.shopFloors=Object.fromEntries(marketShops.map(b=>[b.name,b.floorCount]));
-check(city.market.shops===46&&city.market.levels===87&&registeredMarkets.length>0,'missing active market',city.market.shops,city.market.levels,registeredMarkets.length);
+check(city.market.shops===101&&city.market.levels===197&&registeredMarkets.length>0,'missing active market',city.market.shops,city.market.levels,registeredMarkets.length);
 check(new Set(marketShops.map(b=>b.name)).size===marketShops.length,'duplicate storefront names');
 for(const f of marketLots.filter(f=>f.marketCourt)){
   const [x,z]=f.marketEntry||[];
@@ -418,10 +469,10 @@ check(exchange.floors.length===5&&exchange.officeLevels===2&&exchange.shops===27
   'marina programme',exchange.floors.length,exchange.shops,exchange.gates.length);
 check(city.newBay?.floors===7&&city.newBay.services===26&&city.newBay.shops===18,'new bay programme',city.newBay);
 check(city.buildings===deeds.length+deeds.fringe.length+3+marketShops.length,'lost buildings',city.buildings,deeds.length);
-check(city.floors===3658+city.market.levels+5+7,'lost levels',city.floors);
+check(city.floors===3658+city.market.levels+5+7+4+2,'lost levels',city.floors);
 for(const h of c.stations){
   const building=c.getBuilding(h.buildingId);
-  const owner=({central:'xinwancheng',marina:'marina-tod',airport:TIDE_SITE.terminal.id})[h.id];
+  const owner=({west:'infill-0638',central:'xinwancheng',marina:'marina-tod',airport:TIDE_SITE.terminal.id})[h.id];
   check(building.stationId===h.id&&building.id===(owner||'station-'+h.id)&&
     building.production===(owner?'special':'standard'),'station building',h.id,building.id);
   for(const id of h.lines){
@@ -590,7 +641,8 @@ for(const [i,r] of ramps.entries()){
   const hit={};
   for(const k of [0,-1]){
     const to=roads.get(r.links.at(k)),p=r.points.at(k);
-    const offset=to.kind==='deck'&&r.oneWay?to.width*.347:0;
+    // 匝道中心对齐主线外侧车道，距真实桥面边缘 1.55m。
+    const offset=to.kind==='deck'&&r.oneWay?to.width*.5-1.55:0;
     const gap=distance(to,p,hit);
     const level=to.kind==='deck'||to.kind==='ramp'?Math.abs(hit.y-p.y)<.05:p.y<.1;
     check(Math.abs(gap-offset)<.04&&level,
@@ -824,7 +876,7 @@ check(sizes.length===2,'missing loops',sizes.length);
 city.activities={buildings:equipped.size,floors:activityFloors,devices:activityCount,themes};
 console.log('Activity coverage',JSON.stringify(city.activities));
 city.production=production;
-check(production.special===3&&production.standard===1104,'building inventory',production);
+check(production.special===7&&production.standard===1155,'building inventory',production);
 check(equipped.size===production.standard,'building activity coverage',equipped.size);
 city.fitted=shaft.size;city.percentage=+(100*city.reachable/city.usable).toFixed(4);
 fs.mkdirSync(path.dirname(reportPath),{recursive:true});

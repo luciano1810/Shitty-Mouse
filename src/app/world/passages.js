@@ -1,12 +1,13 @@
 function floorPassages(space){
   function pitchY(){return space.current?.building?.floorHeight||FLOOR1_Y;}
   function floorAt(level){
-    if(!space.current?.plan.newBay)return (level-(space.current?.building.streetLevel||0))*pitchY();
     // 尾巴和同行的猫需要对梯段上的非整数楼层采样。
-    const floors=space.current.building.floors,lo=Math.floor(level),hi=Math.ceil(level);
-    return floors[lo].y+(floors[hi].y-floors[lo].y)*(level-lo);
+    const b=space.current?.building,lo=Math.floor(level),hi=Math.ceil(level);
+    const base=b?.floors[lo]?.y,top=b?.floors[hi]?.y;
+    if(base==null || top==null)return (level-(b?.streetLevel||0))*pitchY();
+    return base+(top-base)*(level-lo);
   }
-  function floorLabel(level){return space.current?.building.newBay?space.current.building.floors[level]?.label:(level+1)+'F';}
+  function floorLabel(level){return space.current?.plan.directoryLabels?.[level]||(level+1)+'F';}
   function currentFloorY(){
     return space.current ? floorAt(space.current.level) : 0;
   }
@@ -43,7 +44,8 @@ function floorPassages(space){
       p.deckY=Math.ceil(y*s.steps/s.rise-.00001)*s.rise/s.steps+.01;
     }else{
       const step=space.climb.gallery ? .18 : Math.abs(floorAt(space.climb.to)-floorAt(space.climb.from))/(2*space.climb.s.count);
-      p.deckY=Math.ceil(floorBaseY()/step-.00001)*step+.016;
+      const base=space.climb.gallery?0:floorAt(p.storey);
+      p.deckY=base+Math.ceil((floorBaseY()-base)/step-.00001)*step+.016;
     }
     Stains.prepare(p,'metal');
     Stains.park(p);

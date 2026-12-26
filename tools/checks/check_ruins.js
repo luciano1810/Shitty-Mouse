@@ -91,4 +91,53 @@
   assert.ok(cap.broken&&!parts().includes(cap),'砸碎下层后上层残板不能悬空');
   gameOver('cat');step(['again',false]);
   assert.ok(!parts().length&&!CITYBREACH.ruined(b.id)&&CITYGAME.enterBuilding(b.id,0),'新局没有残留的废墟碰撞或资产');
+
+  // B07: 12 栋以上不同尺寸与外立面的建筑应呈现 4 种坍塌原型，且可踏斜板顶点与碰撞高度误差 < 1mm。
+  {
+    const sampleBlds=CITY3D.allBuildings.filter(q=>q.w>=10&&q.d>=10&&q.floorCount>=2).slice(0,24);
+    const archetypes=new Set(),massRatios=new Set();
+    for(const sb of sampleBlds){
+      const sx=(sb.x0+sb.x1+1)/2,sz=(sb.y0+sb.y1+1)/2;
+      const site=ruinStructure(sb,sx,sz,0,0);
+      assert.ok(site.archetype,'废墟应包含原型标签');
+      archetypes.add(site.archetype);
+      const req=['lintel','cheek-1','cheek1','landing','ramp','wall','mass','crown'];
+      for(const nm of req){
+        const pt=site.parts.find(p=>p.name===nm);
+        assert.ok(pt,`${sb.id} 缺少必需废墟构件 ${nm}`);
+        assert.ok(Number.isFinite(pt.x+pt.z+pt.low+pt.top+pt.w+pt.d+pt.yaw),'构件坐标含非有限值');
+      }
+      const m=site.parts.find(p=>p.name==='mass');
+      massRatios.add(Math.round((m.top/Math.max(1,site.height))*10));
+      const sk=rubbleSkin();
+      const rp=site.parts.find(p=>p.name==='ramp');
+      sk.slab(rp,ruinPalette(site));
+      const geo=sk.geometry();
+      const pos=geo.attributes.position.array;
+      for(let i=0;i<pos.length;i+=3){
+        assert.ok(Number.isFinite(pos[i]+pos[i+1]+pos[i+2]),'废墟几何顶点含 NaN/Inf');
+      }
+      const rMesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
+      const rayc=new THREE.Raycaster();
+      const {c,s}=rp.solidShape;
+      // 单条射线可能落入真实凹刻的裂纹。取角色脚下横截面的承重面，同时检查裂纹有底、没有凸出板面。
+      const radius=HERO3.get('hamster').body.waist;
+      for(let j=-9;j<=9;j++){
+        const v=rp.d*j/20,top=rubbleHeight(rp,v);
+        let support=-Infinity;
+        for(const u of [-radius,0,radius]){
+          const wx=rp.x+v*s+u*c,wz=rp.z+v*c-u*s;
+          rayc.set(new THREE.Vector3(wx,rp.top+2,wz),new THREE.Vector3(0,-1,0));
+          const hit=rayc.intersectObject(rMesh,false)[0];
+          assert.ok(hit&&hit.point.y>=top-.031&&hit.point.y<=top+.001,
+            `${sb.id} 斜板断面缺失或超出裂纹深度 u=${u} v=${v} y=${hit?.point.y} top=${top}`);
+          support=Math.max(support,hit.point.y);
+        }
+        assert.ok(Math.abs(support-top)<.001,`${sb.id} 斜板承重面与 rubbleHeight 偏差过大`);
+      }
+      geo.dispose();
+    }
+    assert.equal(archetypes.size,4,'抽样建筑应覆盖全部 4 种坍塌原型');
+    assert.ok(massRatios.size>=2,'主堆高差比例应有明显变化');
+  }
 })();

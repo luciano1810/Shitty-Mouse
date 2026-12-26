@@ -1,11 +1,17 @@
 // 跳跃只从所在空间获取实际支撑面，音效与刚体冲击在这里交给相应系统。
 function canRatJump(){
-  return G.running&&!G.over&&!G.inHole&&!G.fall&&!rat.jetLift&&
+  return G.running&&!G.over&&!BusRide.active()&&!G.inHole&&!G.fall&&!rat.jetLift&&
     !Capture.active()&&!TIDE_RUNAWAY.active()&&!TIDE_ISLES.locked()&&
     !G.inBuilding?.riding&&!CITYUI.isPickerOpen();
 }
 function queryCarSupport(curY, vy, x=rat.x, y=rat.y){
-  if (rat.deck?.roof || TideSewer.active()) return null;
+  if (rat.deck?.roof || TideSewer.active() || BAYRAIL.active()) return null;
+  if(BusRide.active()){
+    const {car}=rat.ride,k=car.scale;
+    const local=RigidSupport.local(VehicleSupport.road(car),x/TILE,rat.ride.y,y/TILE);
+    if(Math.abs(local.lx)>.47*k||Math.abs(local.lz)>2.33*k)return null;
+    return {car,moving:true,source:'traffic',top:0,lx:local.lx,lz:local.lz,h:BusCabin.floor*k};
+  }
   const ground=WorldManager.playerBase();
   let sup=TrafficContact.carSupportAt(x/TILE,y/TILE,ground,curY,vy,rat.ride?.car);
   const ecoSup=TideStreetEcology.supportAt(x/TILE,y/TILE,ground,curY,vy);

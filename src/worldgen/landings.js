@@ -9,13 +9,28 @@ const LANDING3=(function(){
     return {x:e.x,z:e.y,half,deep,wall,gap,inner,front,back,
       left:e.x-inner,right:e.x+inner,rear:back+wall,door:front-.021};
   }
-  function flight(s){
+  function flight(s,arrivals=false){
     const compact=s.w===1,half=s.w*.5-.012,side=compact?.031:.049;
     const front=s.y+s.h*.5,back=s.y-s.h*.5+.014;
     const turn=back+(compact?.431:s.h>=4?1.03:s.h>=3?.89:.696),run=front-turn;
     const lane=half-side,center=compact?.017:.033;
-    return {x:s.x,half,side,front,back,turn,run,center,lane,depth:front-back-side,rise:s.rise||CITY3D.FLOOR_H,
-      mid:(lane+center)*.5,width:lane-center,count:compact?9:s.rise>4?14:s.h>=3?9:10};
+    const steps=h=>compact?9:h>4?14:s.h>=3?9:10;
+    const rise=s.rise||CITY3D.FLOOR_H;
+    const result={x:s.x,half,side,front,back,turn,run,center,lane,depth:front-back-side,rise,
+      mid:(lane+center)*.5,width:lane-center,count:steps(rise)};
+    if(arrivals)result.arrivals=true;
+    if(s.downRise!=null && s.downRise!==rise)
+      result.downFlight={...result,rise:s.downRise,count:steps(s.downRise)};
+    return result;
+  }
+  // 同一楼层可同时接两种层高。无论从哪端进入，都使用这段梯子的实际踏步数。
+  function segment(plan,s,dir){
+    if(!s)return null;
+    const spec=s.arrivals?plan.arrivalStairs:plan.stairs;
+    const first=spec.first??0,last=spec.last??plan.storeys-1;
+    if(dir===1 && plan.level>=first && plan.level<last)return s;
+    if(dir===-1 && plan.level>first && plan.level<=last)return s.downFlight||s;
+    return null;
   }
   // 两扇门向两侧门袋缩入，门缝从头到尾和碰撞开口一致。
   function panels(g,k){
@@ -26,7 +41,7 @@ const LANDING3=(function(){
   function layout(plan){
     plan.lift=plan.elevator&&lift(plan.elevator);
     plan.flight=plan.stairs && flight(plan.stairs);
-    if(plan.arrivalStairs)plan.arrivalFlight={...flight(plan.arrivalStairs),arrivals:true};
+    if(plan.arrivalStairs)plan.arrivalFlight=flight(plan.arrivalStairs,true);
   }
   function walls(plan,addWall){
     const g=plan.lift;
@@ -46,8 +61,8 @@ const LANDING3=(function(){
       for(const sign of [-1,1])
         wall(s.x+sign*(s.half-s.side*.5),s.front-length*.5,s.side,length);
       wall(s.x,(s.front+s.turn)*.5,s.center*2,s.run,.89);
-      if(!plan.level)wall(s.x+s.mid,s.front-.035,s.width,.066,.88);
-      if(plan.level===plan.storeys-1)wall(s.x-s.mid,s.front-.035,s.width,.066,.88);
+      if(!segment(plan,s,-1))wall(s.x+s.mid,s.front-.035,s.width,.066,.88);
+      if(!segment(plan,s,1))wall(s.x-s.mid,s.front-.035,s.width,.066,.88);
     }
   }
   // 用四段身体的投影验证门槛。须连后胯也越过门线，尾巴按柔性关节处理。
@@ -123,6 +138,6 @@ const LANDING3=(function(){
     if(z<=s.turn)return (d+clamp(x-s.x+s.mid,0,2*s.mid))/len;
     return x<s.x?a/len:1-a/len;
   }
-  return {layout,walls,flight,panels,aboard,atDoor,laneAt,height,walk,heading,fitTurn,onPath,progress};
+  return {layout,walls,flight,segment,panels,aboard,atDoor,laneAt,height,walk,heading,fitTurn,onPath,progress};
 })();
 if(typeof module!=='undefined')module.exports=LANDING3;

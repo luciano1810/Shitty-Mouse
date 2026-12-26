@@ -23,7 +23,7 @@ function cityActions(space,entry,landing,journey){
     }
     if (!space.current) return [];
     const plan = space.current.plan;
-    const out = plan.newBay?NEWBAY.nearby(plan):plan.airport?TIDE_AIRPORT.nearby(plan):[];
+    const out = plan.stadium?JINGHU.nearby(plan):plan.wanxinli?WANXINLI.nearby(plan):plan.newBay?NEWBAY.nearby(plan):plan.airport?TIDE_AIRPORT.nearby(plan):[];
     if(plan.newBay&&plan.level===2)out.push(...BAYRAIL.nearby(p));
     if(plan.marina){
       const desk=TIDE_MARINA_FERRY.nearby();
@@ -49,6 +49,8 @@ function cityActions(space,entry,landing,journey){
       if(message)UI3.toast(message,'info',4);
       return !!message;
     }
+    if(t.ref?.jinghu)return JINGHU.use(t.ref.fixture);
+    if(t.ref?.wanxinli)return WANXINLI.use(t.ref.fixture);
     if(t.ref?.newBay)return !t.ref.fixture?.broken && NEWBAY.use(t.ref.newBay);
     if(t.kind==='airportService')return TIDE_AIRPORT.use(t.ref);
     if(t.kind==='street' && t.ref?.machine)return SITE3.operate(t.ref.machine);

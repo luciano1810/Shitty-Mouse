@@ -222,6 +222,14 @@ function planOpenSpaces({region,COLS,ROWS,LEGACY,worksite,isNew,districtById,lan
     fillers.push(f);
     return f;
   }
+  // 固定用途只占完整空地，不解除道路、入口和环湖步道的保护。
+  if(region)for(const [kind,x,z,r,b,label] of JinghuSite.plots){
+    if(!rectFillFree(x,z,r,b))continue;
+    const f=createFiller(kind,x,z,r,b);
+    if(!f)continue;
+    f.jinghu=true;
+    if(label){f.label=label;f.forecourt=JinghuSite.stadium;}
+  }
   /* 高架桥下：只保留「与桥面投影真的有重叠」的地块。
      原来的 ±(6.5/10.5/14.5) 里，后两档最近边已经离桥中心 7 格，比半宽
      4.5 还远——头顶没有桥面，等于在桥边空地上假装桥下。现在改成：
@@ -559,7 +567,7 @@ function planOpenSpaces({region,COLS,ROWS,LEGACY,worksite,isNew,districtById,lan
           var touched = {}, y2, x2;
           for (y2 = wy; y2 < wy + 20; y2++) for (x2 = wx; x2 < wx + 20; x2++) {
             var fi = fillOcc[y2 * COLS + x2];
-            if (fi < 0 || fillers[fi].marketCourt || fillers[fi].quayApron || fillers[fi].under || lighthouseGarden(x2,y2)) continue;
+            if (fi < 0 || fillers[fi].jinghu || fillers[fi].marketCourt || fillers[fi].quayApron || fillers[fi].under || lighthouseGarden(x2,y2)) continue;
             touched[fi] = (touched[fi] || 0) + 1;
           }
           var bestI = -1, bestOv = 0;

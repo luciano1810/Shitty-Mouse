@@ -3,7 +3,7 @@ const CameraSettings=(()=>{
   const DEF = { dist: 2.45, pitch: 0.42, fov: 55, sens: 1.0, invertY: false, autoCenter: false };
   const LIM = {
     dist: [1.40, 3.60],
-    pitch: [0.20, 1.08],
+    pitch: [0.20, 1.18],
     fov: [46, 66],
     sens: [0.4, 2.0]
   };

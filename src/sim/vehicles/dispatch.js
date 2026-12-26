@@ -6,13 +6,14 @@ function roadDispatch({edges, cars, lanes, clock, walkHeight, inView, edgeY, lan
   const {laneOf, polyAt, projectOnLine} = lanes;
   const _pA = {};
   const ambulances = [], engines = [];
+  const rescueLength=RoadFleet.dimensions.fireTruck.len*RoadFleet.heavyScale;
 
   // 从现场向外反向搜索。消防车须有到达路线，救护车也可从邻近街道驶入。
-  function responseRoute(tx, tz, base = 0){
+  function routeTo(tx, tz, base = 0, {clearance=1.55,range=115,link=5.5,length=rescueLength}={}){
     let targetEdge = null, bestProj = null, bestDist = 26;
     for (let i = 0; i < edges.length; i++){
       const e = edges[i];
-      if (laneClearance(e) < 1.55) continue;
+      if (laneClearance(e,length) < clearance) continue;
       if (Math.abs(edgeY(e) - base) > 2.2) continue;
       if (!e.laneF || !e.laneB || e.laneF.total < 6.5 || e.laneB.total < 6.5) continue;
       const isDeadStub = (e.a.edges.length <= 1 || e.b.edges.length <= 1) && e.len < 8.5;
@@ -39,7 +40,7 @@ function roadDispatch({edges, cars, lanes, clock, walkHeight, inView, edgeY, lan
     const targetClr = laneClearance(targetEdge);
     const frontier = [];
     const pushNode = (node, cost, step, minClr) => {
-      if (!node || cost > 115) return;
+      if (!node || cost > range) return;
       const prev = distMap.get(node.id);
       if (prev != null && prev <= cost) return;
       distMap.set(node.id, cost);
@@ -65,8 +66,8 @@ function roadDispatch({edges, cars, lanes, clock, walkHeight, inView, edgeY, lan
       for (let i = 0; i < nEdges.length; i++){
         const e = nEdges[i];
         if (e === targetEdge) continue;
-        const eClr = laneClearance(e);
-        if (eClr < 1.55) continue;
+        const eClr = laneClearance(e,length);
+        if (eClr < clearance) continue;
         if (Math.abs(edgeY(e) - base) > 3.5) continue;
         const nearTarget = dist2(e.midX, e.midZ, tx, tz) < (e.len * 0.5 + 12) ** 2;
         if (e._blocked && !nearTarget) continue;
@@ -74,14 +75,35 @@ function roadDispatch({edges, cars, lanes, clock, walkHeight, inView, edgeY, lan
         if (!dir) continue;
         const prevNode = dir > 0 ? e.a : e.b;
         const lane = laneOf(e, dir);
-        if (!lane || lane.total < 5.5) continue;
+        if (!lane || lane.total < link) continue;
         const nextCost = cur.cost + lane.total;
-        if (nextCost <= 115){
+        if (nextCost <= range){
           pushNode(prevNode, nextCost, { edge: e, dir }, Math.min(curClr, eClr));
         }
       }
     }
     return { targetEdge, sF, sB, distMap, nextMap, clearMap };
+  }
+
+  // 指定行程和救援派车共用车道图。短接缝允许通行，起终点仍选能停车的路段。
+  function trip(kind,origin,stops){
+    const {wid,len}=RoadFleet.dimensions[kind];
+    const options={clearance:RoadFlow.requiredWidth(wid),length:len,link:0,range:0};
+    const start=routeTo(origin.x,origin.z,0,options);
+    if(!start)return null;
+    const edge=start.targetEdge;
+    let prev=origin;
+    const legs=[];
+    for(const stop of stops){
+      options.range=dist(prev.x,prev.z,stop.x,stop.z)*2+30;
+      const plan=routeTo(stop.x,stop.z,0,options);
+      if(!plan)return null;
+      legs.push(plan);
+      prev=stop;
+    }
+    const costs=legs[0].distMap;
+    const dir=(costs.get(edge.a.id)??Infinity)<(costs.get(edge.b.id)??Infinity)?-1:1;
+    return {edge,dir,s:dir===1?start.sF:start.sB,legs};
   }
 
   function callAmbulance(tx, tz, victim){
@@ -100,7 +122,7 @@ function roadDispatch({edges, cars, lanes, clock, walkHeight, inView, edgeY, lan
   }
   function callFireTruck(tx, tz, base = 0, opts = {}){
     // 高架或隔离的火场交给既有的延时响应。
-    if (!responseRoute(tx, tz, base || 0)) return false;
+    if (!routeTo(tx, tz, base || 0)) return false;
     const now = clock();
     const calls = engines;
     const existingCar = cars.find(c => c.active && c.fireJob && c.fireJob.state !== 'crashed' &&
@@ -135,6 +157,7 @@ function roadDispatch({edges, cars, lanes, clock, walkHeight, inView, edgeY, lan
     let farthest = null, best = 55*55;
     for (let i = 0; i < STREET_CARS; i++) {
       const car = cars[i];
+      if (car.bus) continue;
       if (!car.active) return car;
       if (car.effect || car.ambJob || car.fireJob || car.type==='ambulance' || car.type==='fireTruck') continue;
       const d = dist2(car.x,car.z,x,z);
@@ -151,7 +174,7 @@ function roadDispatch({edges, cars, lanes, clock, walkHeight, inView, edgeY, lan
     const targetClr = fire ? laneClearance(targetEdge) : 0;
     let best = null, bestScore = -Infinity;
     for (const e of edges) {
-      const eClr = laneClearance(e);
+      const eClr = laneClearance(e,rescueLength);
       if (eClr < 1.55 || Math.abs(edgeY(e)-job.base) > (fire ? 3.5 : 3.2)) continue;
       const dMid = dist(e.midX,e.midZ,job.tx,job.tz);
       if (!fire && (dMid < minD-14 || dMid > maxD+14)) continue;
@@ -201,7 +224,7 @@ function roadDispatch({edges, cars, lanes, clock, walkHeight, inView, edgeY, lan
   }
 
   function send(job, player, fire) {
-    const plan = responseRoute(job.tx,job.tz,job.base);
+    const plan = routeTo(job.tx,job.tz,job.base);
     if (fire && !plan) return false;
     const car = available(job,player);
     if (!car) return false;
@@ -242,7 +265,7 @@ function roadDispatch({edges, cars, lanes, clock, walkHeight, inView, edgeY, lan
   }
 
   return {
-    callAmbulance, callFireTruck,
+    trip, callAmbulance, callFireTruck,
     step(player){ process(ambulances,player,false); process(engines,player,true); },
     reset(){ ambulances.length = engines.length = 0; }
   };

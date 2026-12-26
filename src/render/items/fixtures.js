@@ -1,5 +1,5 @@
 // 街具在首帧或进入视距时建模，模型与部件索引使用同一组变换。
-function fixtureModels({capture,fixture,releaseFixture,record}){
+function fixtureModels({capture,captureModel,fixture,releaseFixture,record}){
   const GB = {};
   function baseGeo(){
     if (GB.box) return GB;
@@ -420,27 +420,6 @@ function fixtureModels({capture,fixture,releaseFixture,record}){
     return { pool: C.amber };
   }
 
-  function buildBusStop(rec, P){
-    const s = P.solid, g = P.glow;
-    s.cyl(0.06, 2.55, 0, 1.30, 0, 0x3a464e, 8);
-    s.box(0.86, 0.62, 0.07, 0, 2.42, 0.04, 0x1e2a33);
-    g.box(0.78, 0.50, 0.02, 0, 2.42, 0.09, 0x9cc2ff);
-    s.box(0.62, 0.04, 0.02, 0, 2.60, 0.11, 0x0d1418);
-    s.box(0.48, 0.03, 0.02, 0, 2.50, 0.11, 0x0d1418);
-    s.box(0.36, 0.03, 0.02, 0, 2.40, 0.11, 0x0d1418);
-    s.box(0.22, 0.30, 0.04, 0, 2.20, 0.09, 0x101a20);
-    g.box(0.16, 0.20, 0.02, 0, 2.20, 0.12, 0x6fd6ff);
-    s.box(0.10, 0.10, 0.10, 0, 2.68, 0, 0xd9742a);
-    g.box(0.05, 0.05, 0.02, 0, 2.72, 0.06, C.warm);
-    // 长椅
-    s.box(0.92, 0.06, 0.34, 0, 0.44, -0.30, C.wood2);
-    s.box(0.92, 0.26, 0.05, 0, 0.60, -0.46, C.wood2);
-    s.box(0.06, 0.42, 0.30, -0.38, 0.22, -0.30, C.metal);
-    s.box(0.06, 0.42, 0.30, 0.38, 0.22, -0.30, C.metal);
-    addPool(P.group, 0x9cc2ff, 2.4, 0.02);
-    return { pool: 0x9cc2ff };
-  }
-
   function buildManhole(rec, P){
     const s = P.solid, g = P.glow;
     s.cyl(0.52, 0.06, 0, 0.03, 0, 0x262c2e, 16);
@@ -736,10 +715,20 @@ function fixtureModels({capture,fixture,releaseFixture,record}){
 
   function buildActivity(rec,P){
     const s=P.solid,g=P.glow,{model,tint:v}=rec.variant;
+    if(model==='books'||model==='records'||model==='turntable'){
+      const source=ReadingRoomModels.cabinet(rec.variant);
+      P.pivot.add(modelMesh(source));
+      captureModel(s,source,_m4.identity());
+      if(model==='turntable'&&rec.variant.key!=='record'){
+        // 原唱臂占用区带一个绕 Y 轴的旋转，单独保留这枚接触代理。
+        capture(s,_m4.makeRotationY(.4).scale(_s.set(.045,.045,.32)).setPosition(.158,1.026,0));
+      }
+      return;
+    }
     const dark=0x293946,cream=0xfff0ce,wood=0xa36b48,metal=0xaabfc8;
     const box=(...args)=>s.box(...args),disc=(r,h,x,y,z,c)=>s.cyl(r,h,x,y,z,c,12);
     box(.72,.12,.61,0,.08,0,dark);
-    box(.68,.64,.56,0,.44,0,['books','garden','flowers','records','steam'].includes(model)?wood:dark);
+    box(.68,.64,.56,0,.44,0,['garden','flowers','steam'].includes(model)?wood:dark);
     box(.61,.52,.04,0,.44,.285,v);
     box(.8,.075,.69,0,.8,0,cream);
     g.box(.31,.033,.022,0,.65,.315,cream);
@@ -757,25 +746,6 @@ function fixtureModels({capture,fixture,releaseFixture,record}){
       case 'steam':
         for(let i=0;i<3;i++){disc(.283,.107,0,.895+i*.114,0,wood);disc(.29,.025,0,.94+i*.114,0,v);}
         for(const x of [-.1,.1])for(const z of [-.1,.1])s.sphere(.092,x,1.21,z,cream);
-        break;
-      case 'books':case 'records':
-        for(let i=0;i<7;i++){
-          const x=(i-3)*.094;
-          box(.081,.32+i%3*.04,.32,x,1+i%3*.02,0,[v,0x49868e,0xc05e44,cream][i%4]);
-          box(.05,.032,.012,x,1,.163,cream);
-        }
-        if(model==='records'){
-          s.cyl(.202,.036,0,1.16,.208,dark,16,0,Math.PI/2);
-          s.cyl(.065,.04,0,1.16,.212,v,12,0,Math.PI/2);
-        }break;
-      case 'turntable':
-        if(rec.variant.key==='record'){
-          disc(.147,.052,0,.867,0,dark);disc(.025,.35,0,1.055,0,metal);
-          s.sphere(.121,0,1.26,0,dark);g.box(.099,.032,.05,0,1.26,.105,v);break;
-        }
-        box(.71,.11,.54,0,.90,0,wood);disc(.231,.027,-.07,.973,0,dark);disc(.08,.035,-.07,.98,0,v);
-        box(.045,.045,.32,.158,1.026,0,metal,.4);disc(.039,.065,.28,.988,.16,v);
-        for(const x of [-.14,.14])s.cyl(.105,.038,x,.39,.32,dark,12,0,Math.PI/2);
         break;
       case 'flowers':case 'garden':
         for(const x of [-.22,0,.22]){
@@ -871,7 +841,7 @@ function fixtureModels({capture,fixture,releaseFixture,record}){
     vending: buildVending, foodStall: buildFoodStall, trash: buildTrash, mailbox: buildMailbox,
     parcel: buildParcel, bike: buildBike, hydrant: buildHydrant, cone: buildCone,
     phone: buildPhone, atm: buildATM, piano: buildPiano, newsstand: buildNewsstand,
-    busStop: buildBusStop, manhole: buildManhole, barrier: buildBarrier,
+    manhole: buildManhole, barrier: buildBarrier,
     coffeeCounter: buildCoffeeCounter, newsRack: buildNewsRack, powerBank: buildPowerBank,
     doorButton: buildDoorButton, fireCabinet: buildFireCabinet, elevatorButton: buildElevatorButton,
     plantPot: buildPlantPot, deskBell: buildDeskBell, drawerUnit: buildDrawerUnit,

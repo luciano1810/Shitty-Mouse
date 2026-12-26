@@ -90,7 +90,7 @@ const TIDE_MARINA_HALL=(()=>{
   }
   function build(parent,owners,{assets,contacts,arcade}){
     const hall=branch(parent,'帆影汇  ·  轨道及客运大堂');
-    const k=new Kit(hall,0);
+    const k=new Kit(hall,0,true);
     function item(type,x,z,w,d,low,h,angle,draw){
       const o=assets.asset(type,'city');
       const u=Math.abs(Math.cos(angle)),v=Math.abs(Math.sin(angle));

@@ -62,7 +62,7 @@ func _ready() -> void:
 	blast_shadow_light.shadow_bias = .045
 	blast_shadow_light.shadow_normal_bias = 1.15
 	blast_shadow_light.shadow_blur = 1.35
-	blast_shadow_light.omni_attenuation = 1.45
+	blast_shadow_light.omni_attenuation = 1.56
 	blast_shadow_light.light_specular = .72
 	add_child(blast_shadow_light)
 	_prepare_plumes()
@@ -270,13 +270,15 @@ func _fire_light(index: int, pos: Vector3, extent: float, intensity: float) -> v
 	if index >= fire_lights.size():
 		var light = OmniLight3D.new()
 		light.light_color = Color("#ff9a39")
+		light.omni_attenuation = 1.73
+		light.light_specular = .38
 		light.shadow_enabled = false
 		add_child(light)
 		fire_lights.append(light)
 	var lamp = fire_lights[index]
 	lamp.position = pos+Vector3.UP*extent*.61
 	lamp.omni_range = 2.1+extent*2.
-	lamp.light_energy = 2.83*extent*intensity
+	lamp.light_energy = 1.82*extent*intensity
 	lamp.visible = true
 
 func sync_fires(rows: Array, breeze: Vector2 = Vector2.ZERO) -> void:
@@ -466,7 +468,7 @@ func _submit_shards() -> void:
 		for part in pending_shards:
 			if budget>0 and part.pos.y>=ground_y-.85 and part.pos.distance_squared_to(source_player)<22.5*22.5:
 				if spawned_rigid < RIGID_PER_FRAME:
-					_rigid_shard(part.kind,part.pos,part.vel,part.size,part.life,part.hex,part.yaw,part.family)
+					_rigid_shard(part.kind,part.pos,part.vel,part.size,part.life,part.hex,part.yaw,part.family,part.get("skin",part.kind))
 					spawned_rigid += 1
 					budget -= 1
 					total_shards += 1
@@ -489,25 +491,33 @@ func _submit_shards() -> void:
 		flecks.pop_front()
 	var counts = {}
 	for part in flecks:
-		if not fleck_meshes.has(part.kind):
+		var skin = part.get("skin",part.kind)
+		if not fleck_meshes.has(skin):
 			var node = MultiMeshInstance3D.new()
 			var batch = MultiMesh.new()
 			batch.transform_format = MultiMesh.TRANSFORM_3D
-			batch.mesh = fragment_meshes[part.kind]
+			batch.mesh = fragment_meshes[skin]
 			batch.instance_count = FLECK_LIMIT
 			batch.visible_instance_count = 0
 			node.multimesh = batch
-			if PAL.has(part.kind):
-				node.material_override = forms.material(PAL[part.kind][0],.39 if part.kind=="metal" else .04)
+			if PAL.has(skin):
+				node.material_override = forms.material(PAL[skin][0],.39 if skin=="metal" else .04)
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(node)
-			fleck_meshes[part.kind] = batch
-		var pool: MultiMesh = fleck_meshes[part.kind]
+			fleck_meshes[skin] = batch
+		var pool: MultiMesh = fleck_meshes[skin]
 		var size: Vector3 = part.size*minf(1.,part.life*3.)
 		var basis = Basis.from_euler(part.rotation)*Basis.from_scale(size)
-		var index = counts.get(part.kind,0)
-		pool.set_instance_transform(index,Transform3D(basis,part.pos))
-		counts[part.kind] = index+1
+		var index = counts.get(skin,0)
+		var center: Vector3 = part.pos
+		if part.has("book_floor"):
+			# 高负载下的替身沿用模拟轨迹。提交时按木片实际厚度和倾角贴地，避免悬空。
+			var contact = maxf(ground_y,minf(part.floor,ground_y+.12))+.046
+			var half_h = (absf(basis.x.y)+absf(basis.y.y)+absf(basis.z.y))*.5
+			var base_y = float(part.book_floor)+half_h+.001
+			center.y = maxf(base_y,center.y+(base_y-contact)*clampf(1.-(center.y-contact)/.21,0.,1.))
+		pool.set_instance_transform(index,Transform3D(basis,center))
+		counts[skin] = index+1
 	for key in fleck_meshes:
 		var count = counts.get(key,0)
 		if fleck_meshes[key].visible_instance_count != count:
@@ -531,7 +541,7 @@ func _move_flecks(dt: float) -> void:
 			part.spin *= .55
 			part.life = minf(part.life,3.2)
 
-func _rigid_shard(kind: String, pos: Vector3, vel: Vector3, dimensions: Vector3, life: float, tint_hex: String = "", yaw: float = -99.0, family_hint: String = "") -> void:
+func _rigid_shard(kind: String, pos: Vector3, vel: Vector3, dimensions: Vector3, life: float, tint_hex: String = "", yaw: float = -99.0, family_hint: String = "", skin: String = "") -> void:
 	var limit = RIGID_LIMITS[level]
 	while debris.size() >= limit:
 		var old = debris.pop_front()
@@ -568,14 +578,25 @@ func _rigid_shard(kind: String, pos: Vector3, vel: Vector3, dimensions: Vector3,
 	reg.shape.margin = .002
 	body.add_child(reg)
 	var model = MeshInstance3D.new()
-	model.mesh = fragment_meshes.get(kind, fragment_meshes["stone"])
+	model.mesh = fragment_meshes.get(kind if skin.is_empty() else skin, fragment_meshes["stone"])
 	model.scale = dimensions
+	# Retain the original palette draw even for a pre-painted skin: the next
+	# random numbers determine the shard's angular velocity and launch pose.
+	var custom = skin.begins_with("storage/") or skin.begins_with("cycle/")
 	if kind == "real_slab":
 		var fallback = PAL.get(mat_kind, PAL["stone"])[random.randi_range(0,3)]
-		model.material_override = _real_material(tint_hex if not tint_hex.is_empty() else fallback, mat_kind)
+		if not custom:
+			model.material_override = _real_material(tint_hex if not tint_hex.is_empty() else fallback, mat_kind)
 	elif PAL.has(kind):
-		var color = PAL[kind][random.randi_range(0,3)]
-		model.material_override = forms.material(color,.61 if kind == "metal" else .03,.18 if kind in ["glass","metal"] else .8)
+		var surface = skin if PAL.has(skin) else kind
+		var color = PAL[surface][random.randi_range(0,3)]
+		if not tint_hex.is_empty():
+			color = tint_hex
+		if not custom:
+			model.material_override = forms.material(color,.61 if surface == "metal" else .03,.18 if surface in ["glass","metal"] else .8)
+	if custom and dimensions.z > dimensions.x:
+		model.rotation.y = PI*.5
+		model.scale = Vector3(dimensions.z,dimensions.y,dimensions.x)
 	model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED if dimensions.length() > .14 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.add_child(model)
 	body.position = pos
@@ -589,7 +610,7 @@ func _rigid_shard(kind: String, pos: Vector3, vel: Vector3, dimensions: Vector3,
 	body.linear_velocity = vel
 	body.angular_velocity = Vector3(random.randf_range(-1,1),random.randf_range(-1,1),random.randf_range(-1,1))*10.5
 	add_child(body)
-	debris.append({"node":body,"visual":model,"size":dimensions,"life":life})
+	debris.append({"node":body,"visual":model,"size":model.scale,"life":life})
 
 # Build the recognizable sections once, in unit coordinates. The body and
 # the batched fragments use exactly the same mesh and dimensions.
@@ -598,6 +619,11 @@ func _wreck_mesh(kind: String) -> void:
 		return
 	var primitive
 	var parts: Array
+	if kind.begins_with("cycle/") or kind=="spoked":
+		var names = kind.split("/")
+		fragment_meshes[kind] = forms.cycle_fragment(names[0] if kind=="spoked" else names[1],
+			"" if kind=="spoked" else names[2])
+		return
 	if kind=="wheel":
 		primitive = CylinderMesh.new()
 		primitive.radial_segments = 16
@@ -642,8 +668,13 @@ func _wreck_mesh(kind: String) -> void:
 		var tint = Color(piece[2])
 		for index in indices:
 			builder.set_color(tint)
-			builder.set_normal(arrays[Mesh.ARRAY_NORMAL][index])
-			builder.add_vertex(piece[0]+arrays[Mesh.ARRAY_VERTEX][index]*piece[1])
+			var normal: Vector3 = arrays[Mesh.ARRAY_NORMAL][index]
+			var vertex: Vector3 = arrays[Mesh.ARRAY_VERTEX][index]*piece[1]
+			if piece.size()>3:
+				normal = normal.rotated(Vector3.UP,-piece[3])
+				vertex = vertex.rotated(Vector3.UP,-piece[3])
+			builder.set_normal(normal)
+			builder.add_vertex(piece[0]+vertex)
 	var finish = StandardMaterial3D.new()
 	finish.vertex_color_use_as_albedo = true
 	finish.vertex_color_is_srgb = true
@@ -711,6 +742,26 @@ func _wreck(kind: String, pos: Vector3, floor_h: float, n: int, power: float, ax
 		var speed = (dir*random.randf_range(4.2,8.4)+Vector3.UP*random.randf_range(4.0,9.2)+axis*1.1)*scale_factor
 		var rank = -10. if profile in ["wheel","door"] else -5.+i*.68
 		_fragment(profile,start,speed,size,random.randf_range(16.,24.),floor_h,rank,"",angle)
+		# Only swap the visual mesh. The wheel collider, launch and budgets
+		# still follow the existing vehicle fragment rules.
+		if car and mount.get("spoked",false):
+			# Keep the same seven impulses, collision shapes and lifetime draws.
+			var section = ["bar","spoked","saddle","fork","frame","chain","pedal"][i%7]
+			var skin = "spoked" if section=="spoked" else "cycle/"+str(section)+"/"+str(mount.get("paint","#c54a34"))
+			_wreck_mesh(skin)
+			pending_shards.back()["skin"] = skin
+
+# Draw a tapered chip and its short tributaries in the receiver plane.
+# Each segment blends subpixel coverage rather than snapping to a pixel.
+func _split_mark(pixels: Image, a: Vector2, b: Vector2, radius: float) -> void:
+	var steps = ceili(a.distance_to(b)*1.6)
+	for i in steps:
+		var p = a.lerp(b, float(i)/steps)
+		for y in range(maxi(0,int(p.y)-2),mini(pixels.get_height(),int(p.y)+3)):
+			for x in range(maxi(0,int(p.x)-2),mini(pixels.get_width(),int(p.x)+3)):
+				var weight = 1.-smoothstep(maxf(.0,radius-.42),radius+.6,p.distance_to(Vector2(x,y)))
+				if weight > pixels.get_pixel(x,y).a:
+					pixels.set_pixel(x,y,Color(1,1,1,weight))
 
 func _texture(key: String) -> ImageTexture:
 	if glyphs.has(key):
@@ -719,22 +770,36 @@ func _texture(key: String) -> ImageTexture:
 	var pixels = Image.create(size,size,false,Image.FORMAT_RGBA8)
 	pixels.fill(Color(1,1,1,0))
 	var center = Vector2(size,size)*.5
+	var soot_field: FastNoiseLite
+	if key == "dust":
+		# A single cached, aperiodic density map replaces the grid of bright lobes.
+		soot_field = FastNoiseLite.new()
+		soot_field.seed = 21707
+		soot_field.frequency = .047
+		soot_field.fractal_octaves = 3
+		soot_field.fractal_gain = .42
 	if key == "crack":
-		for ray in 8:
-			var angle = TAU*ray/8.+random.randf_range(-.25,.25)
-			var p = center
-			for i in 10:
-				var next = p+Vector2.from_angle(angle+random.randf_range(-.6,.6))*random.randf_range(3.,6.4)
-				var n = int(p.distance_to(next)*2)+1
-				for j in n:
-					var v = Vector2i(p.lerp(next,j/float(n)))
-					pixels.set_pixelv(v,Color(1,1,1,1.-i*.049))
-					if i<6:
-						pixels.set_pixelv(v+Vector2i.DOWN,Color(1,1,1,.5))
-				p = next
-				if i==3:
-					for j in 11:
-						pixels.set_pixelv(Vector2i(p+Vector2.from_angle(angle+1.4)*j),Color(1,1,1,.78))
+		var roots = [center,center]
+		var angles = [-.68,2.81,1.38,-1.74,.21,2.12,-2.45]
+		for limb in angles.size():
+			var p: Vector2 = roots[limb]
+			var angle: float = angles[limb]
+			for i in 8:
+				angle += random.randf_range(-.31,.31)
+				var heading = angle+random.randf_range(-.51,.51)
+				var step = random.randf_range(4.1,7.9)*(1. if limb<2 else .47)
+				var target = p+Vector2.from_angle(heading)*step
+				var radius = (.24+1.31*pow(1.-i/8.,1.8))*(1. if limb<2 else .52)
+				_split_mark(pixels,p,target,radius)
+				if (limb<2 and (i==1 or i==4)) or (limb==2 and i==3):
+					roots.append(target)
+				p = target
+		for y in range(-7,8):
+			for x in range(-8,9):
+				var q = Vector2(x,y)
+				var r = q.length()+1.04*sin(q.angle()*5.)+.79*cos(q.angle()*3.)
+				var alpha = maxf(1.-smoothstep(3.,5.,r),pixels.get_pixel(64+x,64+y).a)
+				pixels.set_pixel(64+x,64+y,Color(1,1,1,alpha))
 	else:
 		for j in size:
 			for i in size:
@@ -744,7 +809,11 @@ func _texture(key: String) -> ImageTexture:
 				if key == "splash":
 					opacity = (1.-smoothstep(.66,.76,r+.081*sin(u.angle()*8.)+.088*cos(u.y*15.)))*(.67+.31*r)
 				if key == "dust":
-					opacity *= .76+.24*sin(u.x*11.)*cos(u.y*9.)+.058*random.randf()
+					var field = soot_field.get_noise_2d(i,j)
+					var roll = soot_field.get_noise_2d(j+41.,i-72.)
+					var d = r + field*.19 + roll*.07
+					opacity = (1.-smoothstep(.04,.91,d)) * (1.-smoothstep(.77,.99,r))
+					opacity *= clampf(.682+field*.27+roll*.156+.021*random.randf(),.28,.93)
 				if key == "soot":
 					var rim = r+.08*sin(u.angle()*9.)+.045*cos(u.angle()*17.)+.09*random.randf()
 					opacity = (1.-smoothstep(.42,1.,rim))*(.73+.27*random.randf())
@@ -772,7 +841,7 @@ func _spray_style(fire: bool, water: bool) -> Dictionary:
 	var m = StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.vertex_color_use_as_albedo = true
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES if key == "dust" else BaseMaterial3D.BILLBOARD_ENABLED
 	m.billboard_keep_scale = true
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if fire else BaseMaterial3D.BLEND_MODE_MIX
@@ -790,7 +859,8 @@ func spray(pos: Vector3, kind: String, count: int, energy: float, axis: Vector3)
 	if active.size() > [15,24,36,48][level]:
 		return
 	var fire = kind in ["blast","metal","fire"]
-	var water = kind == "water"
+	# 玻璃剥落沿用亮片池和重力，不喷出灰墙粉尘。
+	var water = kind == "water" or kind=="glass"
 	var dust = not water and not fire
 	var style = _spray_style(fire,water)
 	var fx = GPUParticles3D.new()
@@ -813,7 +883,12 @@ func spray(pos: Vector3, kind: String, count: int, energy: float, axis: Vector3)
 	process.scale_min = .42*minf(1.94,energy)
 	process.scale_max = 1.92*minf(1.94,energy)
 	process.color_ramp = style.ramp
-	if not dust:
+	if dust:
+		process.angle_min = -180.
+		process.angle_max = 180.
+		process.angular_velocity_min = -32.
+		process.angular_velocity_max = 32.
+	else:
 		process.collision_mode = ParticleProcessMaterial.COLLISION_RIGID
 		process.collision_bounce = .28
 		process.collision_friction = .41
@@ -831,11 +906,11 @@ func flash(pos: Vector3, gain: float, duration: float, color: Color, cast_shadow
 		blast_shadow_light.position = pos
 		blast_shadow_light.omni_range = minf(19.5, gain*.48 + 3.6)
 		blast_shadow_light.light_color = color
-		blast_shadow_light.light_energy = gain * 1.18
+		blast_shadow_light.light_energy = gain
 		blast_shadow_light.visible = true
 		blast_shadow_duration = maxf(.18, duration * .58)
 		blast_shadow_life = blast_shadow_duration
-		blast_shadow_power = gain * 1.18
+		blast_shadow_power = gain
 		# The shadowed flash already represents this event.
 		return
 	if active.size() >= [18,28,42,56][level]:
@@ -851,7 +926,6 @@ func flash(pos: Vector3, gain: float, duration: float, color: Color, cast_shadow
 	active.append({"node":l,"life":duration,"duration":duration,"power":gain})
 
 func scar(pos: Vector3, axis: Vector3, material: String, width: float) -> void:
-	var mark = Decal.new()
 	var wet = material == "water"
 	var charred = material == "blast" or material == "fire"
 	var crack = material.begins_with("dent_")
@@ -864,19 +938,22 @@ func scar(pos: Vector3, axis: Vector3, material: String, width: float) -> void:
 			return
 		var query = PhysicsRayQueryParameters3D.create(from,pos+dir*.72,1)
 		var hit = get_world_3d().direct_space_state.intersect_ray(query)
-		if not hit.is_empty():
-			n = hit.normal
-			o = hit.position
-		elif abs(n.y) > .96:
-			n = -Vector3(dir.x,0,dir.z).normalized()
+		# A miss or a closer obstacle is not a valid receiver.
+		if hit.is_empty() or pos.distance_squared_to(hit.position) > .72*.72:
+			return
+		n = hit.normal
+		o = hit.position
+	var mark = Decal.new()
 	if n.length_squared() < .01:
 		n = Vector3.UP
 	mark.texture_albedo = _texture("crack" if crack else "splash" if wet else "soot" if charred else "dust")
 	mark.modulate = Color("#34292ad7") if crack else Color("#4a859395") if wet else Color("#23191aee") if charred else Color("#412e27a0")
-	mark.size = Vector3(width,.23 if crack else .11,width*(.88 if not wet else .68))
+	mark.size = Vector3(width,.064 if crack else .11,width*(.88 if not wet else .68))
 	mark.position = o+n*.004
 	var side = (Vector3.FORWARD if abs(n.y)>.92 else Vector3.UP).cross(n).normalized()
 	mark.basis = Basis(side,n,side.cross(n)).orthonormalized()
+	if crack:
+		mark.basis = mark.basis.rotated(n,sin(o.dot(Vector3(3.7,1.3,8.6)))*2.67)
 	mark.normal_fade = .82
 	mark.upper_fade = .014
 	mark.lower_fade = .012
@@ -889,6 +966,38 @@ func scar(pos: Vector3, axis: Vector3, material: String, width: float) -> void:
 	total_marks += 1
 	if scuffs.size() > 54:
 		scuffs.pop_front().node.queue_free()
+
+const FIXTURE_STYLES = ["timber","steel","records","bookcase","seat","kiosk","marketShelf","shelf","cinema","drip","canopy","coachwork","exhibit",
+	"meeting","appliance","luggage","upholstery","screen","aquarium","cycleTrim","planterWall","brushwood"]
+
+func _fixture_skin(style: String, idx: int, paint: String = "") -> void:
+	# 车身的微小残片保留原有刚体和受力，使用常驻金属碎屑。
+	if style=="coachwork" and pending_shards.back()["size"].length_squared()<.16:
+		pending_shards.back()["skin"] = "metal"
+		return
+	var variant = (idx+2)%3 if style=="records" else idx%2
+	if style=="bookcase":
+		# 共享书柜破口，按原生刚体的长轴选择朝向，不能改变物理包络。
+		var fragment_size: Vector3 = pending_shards.back()["size"]
+		variant = idx%3
+		if fragment_size.x < fragment_size.z:
+			variant += 3
+	if style in ["kiosk","marketShelf","shelf","canopy","appliance","screen","luggage","aquarium","cycleTrim","brushwood","planterWall"]:
+		variant = idx%3
+	# Wide slabs carry multiple torn seat cushions on the same physics body.
+	if style=="cinema":
+		var span: Vector3 = pending_shards.back()["size"]
+		variant += 2 * (clampi(roundi(span.x/.81),1,3)-1)
+	if style=="timber" and idx==2:
+		variant = 3
+	if style=="scanner":
+		variant = 0
+	var key = "storage/"+style+str(variant)
+	if not paint.is_empty():
+		key += "/"+paint
+	if not fragment_meshes.has(key):
+		fragment_meshes[key] = forms.storage_fragment(style,variant,paint)
+	pending_shards.back()["skin"] = key
 
 func handle(event: Array) -> void:
 	var kind: String = event[0]
@@ -919,6 +1028,8 @@ func handle(event: Array) -> void:
 			var outward = radial.normalized() if radial.length_squared() > .0004 else Vector3(cos(idx*2.399),0,sin(idx*2.399))
 			var launch = (outward*random.randf_range(2.2,5.1) + axis*1.65 + Vector3.UP*random.randf_range(1.9,4.8)) * clampf(.72+power*.38, .75, 2.35)
 			_fragment("real_slab", cpos, launch, csize, random.randf_range(18.,28.), floor_h, -6.0+idx*.75, hex_str, part_yaw, mat_family)
+			if c.size()>8 and c[8] in FIXTURE_STYLES:
+				_fixture_skin(c[8],idx,String(c[9]) if c.size()>9 else "")
 		spray(pos,"metal" if mat_family=="metal" else "dust",maxi(8,chunks.size()*4),clampf(power,.7,1.9),axis)
 		return
 	if kind in ["wreck_car","wreck_train","wreck_aircraft","wreck_boat"]:
@@ -945,6 +1056,10 @@ func handle(event: Array) -> void:
 		return
 	var collapse = kind=="collapse"
 	var panel = kind.begins_with("panel_")
+	var door = event[9] if event.size()>9 and event[9] is Dictionary and event[9].has("entry") else null
+	var flake = String(event[9].get("flake","")) if event.size()>9 and event[9] is Dictionary else ""
+	var book_chip = event.size()>9 and event[9] is Dictionary and event[9].get("bookChip",false)
+	var scorched = event.size()>9 and event[9] is Dictionary and event[9].get("scorched",false)
 	var family = "stone" if collapse else kind.trim_prefix("panel_")
 	if kind == "fire":
 		spray(pos,"fire",n*2,clampf(power,.6,1.7),axis)
@@ -955,7 +1070,9 @@ func handle(event: Array) -> void:
 		spray(pos,"water",n*3,power,axis)
 		scar(Vector3(pos.x,floor_h+.014,pos.z),Vector3.UP,"water",1.6)
 	elif not panel:
-		spray(pos,"metal" if kind=="metal" else "dust",n*2,clampf(power,.6,1.94),axis)
+		var mist = kind if not book_chip and kind in ["glass","metal"] else "dust"
+		var intensity = clampf(power,.6,1.94) if flake.is_empty() else .28
+		spray(pos,mist,n*2 if flake.is_empty() else 3,intensity*.7 if kind=="glass" else intensity,axis)
 	if family not in PAL:
 		return
 	var amount = mini(38,n) if collapse or panel else clampi(roundi(n*.52),2,16)
@@ -1003,4 +1120,17 @@ func handle(event: Array) -> void:
 		origin.y = maxf(origin.y,floor_h+.076)
 		var rank = (-4.+.85*i) if collapse else (-3.+1.15*i) if panel else i*1.6
 		var life = random.randf_range(14.,24.) if kind!="water" else .88
-		_fragment(piece,origin,speed,size,life,floor_h,rank)
+		_fragment(piece,origin,speed,size,life,floor_h,rank,flake)
+		if scorched:
+			_fixture_skin("ashChip",i)
+		elif book_chip:
+			# 保留受击前后的碎屑尺寸、质量和寿命，只替换木质外观。
+			_fixture_skin("bookChip",i)
+			pending_shards.back()["book_floor"] = event[9].get("bookFloor",floor_h)
+		elif door!=null:
+			if panel:
+				_fixture_skin(door.entry,i,door.paint)
+			else:
+				pending_shards.back()["skin"]=door.finish
+		elif panel and event.size()>9 and event[9]=="scanner":
+			_fixture_skin("scanner",i)

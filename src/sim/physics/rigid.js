@@ -28,6 +28,14 @@ const RigidBodies=(()=>{
       if(o.broken||fracture(o))continue;
       const distance=Math.hypot(o.x-x,o.z-z);
       if(distance>(o.awake?16:12)||Math.abs(o.base-base)>1.25)continue;
+      // 坍塌后可能一直没有进入本地求解范围。第一次交给 Jolt 时扣除已过去的下落时间。
+      if(o.dropAt!=null){
+        const t=G.t-o.dropAt,low=footprint(o,o.base).low;
+        const dy=(o.velocity[1]-.5*IMPACT_GRAVITY*t)*t;
+        o.y+=Math.max(-low,dy);
+        o.velocity[1]=dy<=-low?0:o.velocity[1]-IMPACT_GRAVITY*t;
+        o.dropAt=null;
+      }
       const [w,ht,d]=o.size;
       dynamic.push([o.id,o.kind,o.x,o.y,o.z,w,ht,d,o.mass,...o.rotation,...o.velocity,...o.spin,!!o.poured]);
       touch(o,distance);

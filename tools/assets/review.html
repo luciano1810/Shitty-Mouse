@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>全游戏美术实拍对照</title>
+<style>
+*{box-sizing:border-box}body{background:#f5f3eb;color:#173535;font:16px/1.62 system-ui,sans-serif;margin:0}
+aside{width:264px;background:#123839;color:#f5f3eb;position:fixed;inset:0 auto 0 0;display:flex;flex-direction:column}
+header{padding:20px 16px 12px}strong{font-size:21px}input{font:inherit;width:100%;padding:7px 10px;color:inherit;background:#204948;border:1px solid #72a39b;border-radius:5px;margin-top:14px}input::placeholder{color:#c3d5ce}
+nav{overflow:auto;padding:0 9px 20px}nav div{font-size:13px;color:#e9bf7b;padding:14px 10px 6px}nav a{text-decoration:none;color:inherit;display:block;font-size:14px;padding:8px 10px;border-radius:4px}nav a[aria-current],nav a:hover{color:#132e2e;background:#fcdf96}
+main{margin-left:264px;padding:28px clamp(18px,3vw,60px)}small,figcaption{color:#53706c;font-size:14px}h1{font-size:clamp(24px,2.2vw,36px);margin:5px 0 18px;line-height:1.35}h2{margin:0;font-size:17px;color:#136151}p{margin:8px 0 16px}
+#pair{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:24px}#pair.single{display:block;max-width:1080px}
+section{border-top:2px solid #2c6b5f;padding-top:10px}#old{border-color:#a65332}#old h2{color:#9d4426}
+figure{margin:0 0 18px}figure ul{margin:4px 0 12px;padding:0;list-style:none;font-size:14px;color:#375851}li.hit{background:#f9e7b7}figure img{background:#e5e8e2;width:100%}figure{scroll-margin-top:12px}nav a.event{font-size:13px;padding:4px 10px 4px 26px;color:#cde5d7}nav a.event:hover{color:#173535}img{max-width:100%;display:block;cursor:zoom-in}figcaption{margin:4px 0}button{background:#f5f3eb;border:1px solid #718883;color:inherit;font:inherit;border-radius:4px;padding:4px 12px;margin-left:4px;cursor:pointer}button:disabled{opacity:.36}footer{float:right}
+dialog{padding:0;max-width:98vw;max-height:96vh;border:0;background:#132e2e;overflow:auto}dialog::backdrop{background:#0c2021eb}dialog img{max-width:none;min-width:min(91vw,1250px);cursor:zoom-out}
+@media(max-width:840px){aside{position:static;width:auto}header{padding:10px 15px}nav{max-height:150px}main{margin:0;padding:18px}#pair{display:block}footer{float:none;margin-bottom:12px}section{margin-bottom:20px}}
+</style>
+<aside><header><strong>美术实拍对照</strong><input type="search" aria-label="搜索编号和名称" placeholder="搜索编号、资产或问题"></header><nav></nav></aside>
+<main><footer><button id="prev">上一项</button><button id="next">下一项</button></footer>
+<small></small><h1></h1><div id="pair"><section id="old"></section><section id="current"></section></div><small>点击图片查看大图，按 Esc 退出。左右方向键切换编号。取景记录仅覆盖图中机位和状态。</small></main>
+<dialog><img alt="放大实拍"></dialog>
+<!--IMAGES-->
+<script>
+const [rows,images]=/*DATA*/;
+const imageSource=key=>images[key][0]==='@'?document.getElementById(images[key]).textContent:images[key];
+const el=s=>document.querySelector(s), dialog=el('dialog');
+const add=(p,tag,t)=>{const a=document.createElement(tag);a.textContent=t;p.append(a);return a};
+let index=-1;
+function list(){
+  const q=el('input').value.trim().toLowerCase(),nav=el('nav');nav.replaceChildren();
+  let group='';
+  rows.forEach((r,i)=>{
+    const name=(r.before.length?r.key.padStart(2,'0')+'  ':'')+r.title;
+    const hits=q?Object.values(r.events).flat().filter(e=>e.join(' ').toLowerCase().includes(q)):[];
+    if(!hits.length&&![name,r.issue,r.section,r.caption,...r.after.map(p=>p[0])].join(' ').toLowerCase().includes(q))return;
+    if(group!==r.section){group=r.section;add(nav,'div',group)}
+    const link=add(nav,'a',name);link.href='#'+r.key;
+    if(i===index)link.setAttribute('aria-current','page');
+    for(const [number,title] of hits){
+      const event=add(nav,'a',number+' '+title);event.href='#'+r.key+'-'+number;event.className='event';
+    }
+  });
+  if(!nav.childElementCount)add(nav,'div','没有匹配项');
+}
+function column(root,heading,notes,pics){
+  root.replaceChildren();root.hidden=!pics.length;
+  if(!pics.length)return;
+  add(root,'h2',heading);add(root,'p',notes);
+  for(const [title,key] of pics){
+    const f=add(root,'figure',''),img=add(f,'img','');
+    img.alt=title;img.loading='lazy';img.decoding='async';img.src=imageSource(key);img.tabIndex=0;
+    img.onclick=()=>{el('dialog img').src=img.src;dialog.showModal();dialog.scrollTo(0,0)};
+    img.onkeydown=e=>{if(e.key==='Enter')img.click()};
+    add(f,'figcaption',title);
+    const events=rows[index].events[key];
+    if(events){
+      const l=add(f,'ul','');
+      for(const [n,name,code,action,reset] of events){
+        const li=add(l,'li',n+'　'+name+' · '+action+' · '+reset);
+        li.title=code;
+        if(location.hash==='#38-'+n)li.className='hit';
+      }
+    }
+  }
+}
+function show(){
+  const [key,event]=location.hash.slice(1).split('-');
+  index=rows.findIndex(r=>r.key===key);
+  if(index<0)index=rows.findIndex(r=>r.key==='1');
+  if(index<0)index=0;
+  const r=rows[index];
+  el('small').textContent=r.section+(r.before.length?'　/　PDF '+r.key.padStart(2,'0')+'　/　80':'');
+  el('h1').textContent=r.title;
+  el('#pair').classList.toggle('single',!r.before.length);
+  column(el('#old'),'原图与当时的问题',r.issue,r.before);
+  let selected=r.after;
+  if(event&&r.key==='38'){
+    const sheets=r.after.filter(([,path])=>r.events[path]?.some(e=>e[0]===event));
+    if(sheets.length)selected=sheets;
+  }
+  column(el('#current'),'处理结果与取景范围',r.caption,selected);
+  if(selected!==r.after){
+    const all=add(el('#current'),'button','查看全部 152 个事件和机关');all.onclick=()=>{location.hash='38'};
+  }
+  for(const [id,step] of [['#prev',-1],['#next',1]]){
+    const button=el(id),to=rows[index+step];button.disabled=!to;button.onclick=()=>{location.hash=to.key};
+  }
+  list();const a=el('[aria-current]');
+  if(a)a.scrollIntoView({block:'nearest'});
+  window.scrollTo(0,0);
+}
+el('input').oninput=list;dialog.onclick=()=>dialog.close();dialog.onclose=()=>el('dialog img').removeAttribute('src');
+window.onkeydown=e=>{
+  if(dialog.open||e.target===el('input'))return;
+  if(e.key==='ArrowRight')el('#next').click();
+  if(e.key==='ArrowLeft')el('#prev').click();
+};
+window.onhashchange=show;show();
+</script></html>

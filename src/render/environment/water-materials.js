@@ -1,5 +1,7 @@
 // 岸距是线性单通道数据，波纹坡度和旧码头贴图沿用各自的采样空间。
 function waterfrontMaterials(cityRef){
+  const cache=waterfrontMaterials.cache??=new WeakMap();
+  if(cache.has(cityRef))return cache.get(cityRef);
   const {COLS:worldCols,ROWS:worldRows}=cityRef;
   const {gridNoise:hash2}=CityMath,map={};
   function canvasTex(c,clamped=false){
@@ -257,6 +259,9 @@ function waterfrontMaterials(cityRef){
     map.water.tideSurface = {kind:'water', patch:-1};
     map.sea = map.water.clone();
     map.sea.tideSurface = {kind:'water', patch:1};
+    map.bank=SURFACE3.apply(new THREE.MeshStandardMaterial({
+      vertexColors:true,roughness:.89,side:THREE.DoubleSide
+    }),'mixedProp');
     map.stone = new THREE.MeshStandardMaterial({
       map: map.stoneTex, vertexColors: true, roughness: 0.62, metalness: 0.10
     });
@@ -316,5 +321,37 @@ function waterfrontMaterials(cityRef){
     });
   }
   makeMaterials();
+  cache.set(cityRef,map);
   return map;
 }
+
+// 自然岸面沿用 mixedProp 的 matte 编号。UV.y 从基值减去 0..1 的受潮程度，
+// 避开做旧、焚烧等用途的正值。普通石墙不带标记，继续使用原砌缝。
+waterfrontMaterials.shore=Object.freeze({sand:-64,rock:-68});
+
+// 在斜岸与原水面相交处生成一道薄浪。外缘沉入主水面，内缘藏在沙坡下。
+// UV.x 表示沿冲滩带的横向进度，UV.y 在两端为零，限定波峰可以抬升的高度。
+waterfrontMaterials.swash=function(city,parent){
+  const position=[],normal=[],uv=[],index=[];
+  function add(a,b,profile){
+    for(const [k,[offset,y,amplitude]] of profile.entries()){
+      const n=position.length/3;
+      for(const p of [a,b]){
+        const gain=p.wash??1,step=offset+amplitude*(gain-1)*.12;
+        position.push(p.x+step*p.nx,y,p.z+step*p.nz);
+        normal.push(0,1,0);uv.push(2+k/(profile.length-1),amplitude*gain);
+      }
+      if(k)index.push(n-2,n,n-1,n-1,n,n+1);
+    }
+  }
+  function finish(){
+    if(!index.length)return;
+    const geo=MeshKit.geometry({position,normal,uv,index,box:true});
+    geo.boundingBox.max.y+=.07;geo.boundingSphere.radius+=.07;
+    const mesh=new THREE.Mesh(geo,waterfrontMaterials(city).water);
+    mesh.name='cwater:swash';mesh.matrixAutoUpdate=false;
+    parent.add(mesh);
+    return mesh;
+  }
+  return {add,finish};
+};

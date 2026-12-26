@@ -17,10 +17,10 @@ function compare(expected, actual, location = '$') {
   throw new Error(location+' changed from '+JSON.stringify(expected)?.slice(0,220)+' to '+JSON.stringify(actual)?.slice(0,220));
 }
 
-function reference(out,isolateGraphics=false) {
-  for (const name of ['buildings','boot',isolateGraphics?'trace-game':'trace']) {
+function reference(out,gameRng=false) {
+  for (const name of ['buildings','boot',gameRng?'trace-logic':'trace']) {
     // 仅逐帧玩法对照使用同户型的原版。建筑与开机快照仍来自未改的 83dccef。
-    const layout=name==='trace-game'?'home':'p0';
+    const layout=name==='trace-logic'?'home':'p0';
     const expected = JSON.parse(gunzipSync(fs.readFileSync(path.join(base,layout,name+'.json.gz'))));
     const actual = JSON.parse(fs.readFileSync(path.join(out,name+'.json')));
     compare(expected,actual,name);

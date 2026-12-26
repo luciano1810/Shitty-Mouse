@@ -66,8 +66,10 @@
   // Extract shards directly & verify second hit destroys prop and emits real_glass/metal/wood shards to Godot!
   const previewShards=CITYPARTS.extractShards(vend,5);
   assert.ok(previewShards.length>=2,'应从原网格提取出多块真实结构子构件');
-  assert.ok(previewShards.every(s=>s.length===8 && /^#[0-9a-f]{6}$/i.test(s[6]) && s[3]>.03 && s[4]>.02),
-    '每个子构件都应携带真实三维尺寸与顶点提取的 sRGB 十六进制颜色');
+  const srgb=value=>/^#[0-9a-f]{6}$/i.test(value);
+  assert.ok(previewShards.every(([x,y,z,w,h,d,color,yaw,style,paint])=>
+    [x,y,z,yaw].every(Number.isFinite)&&w>.03&&h>.02&&d>.03&&srgb(color)&&style==='appliance'&&srgb(paint)),
+    '售货机碎片应保留三维尺寸、顶点原色、姿态和机身漆色');
 
   const brokeSecond=CITYDAMAGE.damage(vend,3,false,true,{x:119.7,z:120,y:.9,base:0,scope:'street',dx:1,dz:0});
   assert.equal(brokeSecond,true,'二次重击应彻底摧毁售货机');
@@ -91,7 +93,7 @@
   assert.ok(targetB,'应找到标准 CB3 城市建筑');
   const cbModel=CB3.buildingAt(targetB.id);
   const bx=(targetB.x0+targetB.x1+1)/2,bz=(targetB.y0+targetB.y1+1)/2;
-  const bodies=scene.getObjectByName('cb3-far-bodies'),crowns=scene.getObjectByName('cb3-far-crowns');
+  const bodies=cbModel.farBatch.mesh,crowns=scene.getObjectByName('cb3-far-crowns');
   const caster=cbModel.chunk.group.children.find(m=>m._shadowOnly);
   const shadowSize=()=>Math.min(caster.geometry.index.count,caster.geometry.drawRange.count);
   const shadowFull=shadowSize();
@@ -100,25 +102,35 @@
     CB3.update(1/60,eye,{player:eye});
     CB3.prepareShadows();
   };
-  const visibleFar=mesh=>{
-    const m=new THREE.Matrix4();
-    mesh.getMatrixAt(cbModel.farIndex,m);
-    return m.determinant()!==0;
-  };
+  const parts=[{mesh:bodies,slot:cbModel.bodySlot},
+    ...(cbModel.crownParts||[{mesh:crowns,slot:cbModel.farIndex}])];
+  for(const {slot,crown} of cbModel.farParts||[])parts.push({slot,mesh:crown?crowns:bodies});
+  const m=new THREE.Matrix4();
+  const skylineVisible=expected=>parts.every(({mesh,slot})=>{
+    mesh.getMatrixAt(slot,m);
+    return expected?mesh.visible&&Math.abs(m.determinant())>0:m.determinant()===0;
+  });
   skylineView();
-  assert.ok(visibleFar(bodies),'从街区外应看见完好的楼体');
-  const bodyVersion=bodies.instanceMatrix.version,crownVersion=crowns.instanceMatrix.version;
+  assert.ok(skylineVisible(true),'从街区外应看见完好的楼体和冠顶');
+  const versions=new Map(parts.map(({mesh})=>[mesh,mesh.instanceMatrix.version]));
   CB3.setReplaced([targetB.id]);
   CB3.prepareShadows();
-  assert.ok(!visibleFar(bodies)&&!visibleFar(crowns)&&shadowSize()<shadowFull,'切换到替换模型时移除原楼体、冠顶和投影');
-  assert.ok(bodies.instanceMatrix.version>bodyVersion&&crowns.instanceMatrix.version>crownVersion,
-    '两批远景变换都要提交给渲染端');
+  assert.ok(skylineVisible(false)&&shadowSize()<shadowFull,'切换到替换模型时移除原楼体、冠顶和投影');
+  for(const [mesh,version] of versions)assert.ok(mesh.instanceMatrix.version>version,'遗漏远景变换 '+mesh.name);
   CB3.setReplaced([]);
   skylineView();
-  assert.ok(visibleFar(bodies)&&shadowSize()===shadowFull,'退出替换预览后完整恢复原楼体和阴影');
+  assert.ok(skylineVisible(true)&&shadowSize()===shadowFull,'退出替换预览后完整恢复原楼体和阴影');
   rat.x=(targetB.x0-.8)*TILE;rat.y=bz*TILE;
   cam.position.set(targetB.x0-8,4,bz);cam.lookAt(bx,4,bz);cam.updateMatrixWorld();
   CB3.update(1/60,cam.position,{player:{x:rat.x/TILE,z:rat.y/TILE}});
+
+  // 未击穿时只改变承载外墙的表面，不得提前打开碰撞通路。
+  for(let i=0;i<32&&!cbModel.shell;i++)CB3.update(1/60,cam.position,{player:{x:rat.x/TILE,z:rat.y/TILE}});
+  const wall=cbModel.shell.getObjectByName('cb3-wall:'+targetB.id),original=wall.material;
+  assert.equal(CITYBREACH.hit(targetB,targetB.x0,Math.floor(bz),1,false,true,0),false);
+  CITYBREACH.update();
+  assert.notEqual(wall.material,original,'表面损伤应挂接到近景外墙');
+  assert.ok(!BuildingDamage.open(targetB.id,0,targetB.x0,Math.floor(bz)));
 
   // Punch first exterior ground-floor breach (modern concrete requires capybara or explosion) and check indoor loose-prop ejection
   rat.hero='capybara';
@@ -166,7 +178,7 @@
   assert.equal(cbModel.collapsing,false);
   assert.equal(cbModel.group.visible,false,'原完整楼体在沉入废墟后应隐藏');
   skylineView();
-  assert.ok(!visibleFar(bodies)&&!visibleFar(crowns)&&shadowSize()<shadowFull,'看向已塌楼的方向不能重现原远景和阴影');
+  assert.ok(skylineVisible(false)&&shadowSize()<shadowFull,'看向已塌楼的方向不能重现原远景和阴影');
   const rubbleMesh=scene.children.find(m=>m.name==='wreck:street');
   assert.ok(rubbleMesh && rubbleMesh.visible && rubbleMesh.count>20,
     '常规街道视角下必须渲染包含倾斜楼板、断柱与外露钢筋的立体废墟网格');
@@ -192,5 +204,5 @@
   assert.equal(CITYBREACH.ruined(targetB.id),false,'重开局后大楼应解除坍塌状态');
   assert.equal(cbModel.group.matrix.elements[13],0,'重开局后大楼变换矩阵应完全归位');
   skylineView();
-  assert.ok(visibleFar(bodies)&&shadowSize()===shadowFull,'重开局后远景和投影应完整恢复');
+  assert.ok(skylineVisible(true)&&shadowSize()===shadowFull,'重开局后远景和投影应完整恢复');
 })();

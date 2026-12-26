@@ -94,6 +94,7 @@ func prewarm_begin(level: int, scale: float, extra_mats: Array = []) -> void:
 	sunlight.shadow_enabled = true
 	RenderingServer.global_shader_parameter_set("tide_key", live_dir)
 	RenderingServer.global_shader_parameter_set("tide_climate", Vector4(0.0, 1.0, 0.15, 0.0))
+	RenderingServer.global_shader_parameter_set("tide_rain", Vector4.ZERO)
 	update_sky(Vector3(0.55, 0.68, 0.78), Vector3(0.22, 0.44, 0.68), live_dir, Vector4(1.0, 0.15, 0.0, 0.0), 0.0)
 	env.fog_enabled = graphics.get("fog", true)
 	point_pool(1, 1)
@@ -288,8 +289,8 @@ func _ready() -> void:
 	sunlight.directional_shadow_blend_splits = true
 	sunlight.directional_shadow_pancake_size = 50.0
 	sunlight.shadow_bias = 0.035
-	sunlight.shadow_normal_bias = 1.25
-	sunlight.shadow_blur = 1.60
+	sunlight.shadow_normal_bias = .9
+	sunlight.shadow_blur = 1.30
 	sunlight.shadow_opacity = 0.92
 	add_child(camera)
 	camera.current = true
@@ -389,8 +390,7 @@ func set_quality(level: int, scale: float) -> void:
 			aa = 1
 		sunlight.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if shadow == 0 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if shadow < 3 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 		sunlight.directional_shadow_split_1 = 0.28 if shadow < 3 else 0.12
-		sunlight.directional_shadow_blend_splits = shadow >= 3
-		sunlight.directional_shadow_max_distance = [18.0,28.0,42.0,60.0][graphics.get("shadow_range",shadow)]
+		sunlight.directional_shadow_blend_splits = shadow >= 2
 		RenderingServer.directional_shadow_atlas_set_size([1024,1536,2048,4096][shadow],true)
 		# Each property immediately reconfigures render buffers. Leave the
 		# previous AA method before switching between temporal and MSAA.
@@ -435,7 +435,11 @@ func point_pool(count: int, spot_count: int) -> void:
 		points.append(lamp)
 	while spots.size() < spot_count:
 		var cone = SpotLight3D.new()
-		cone.spot_attenuation = 1.48
+		cone.light_specular = .42
+		cone.shadow_bias = .035
+		cone.shadow_normal_bias = .75
+		cone.shadow_blur = 1.3
+		cone.shadow_opacity = .72
 		cone.spot_angle_attenuation = 1.74
 		add_child(cone)
 		spots.append(cone)
@@ -444,7 +448,7 @@ func point_pool(count: int, spot_count: int) -> void:
 	for i in range(spot_count,spots.size()):
 		spots[i].visible = false
 
-func apply_lights(items: Array) -> void:
+func apply_lights(items: Array, shadow_count: int, falloff: float) -> void:
 	var n = 0
 	var s = 0
 	for a in items:
@@ -459,6 +463,8 @@ func apply_lights(items: Array) -> void:
 		var l
 		if item[11] > 0:
 			l = spots[s]
+			l.shadow_enabled = s < shadow_count
+			l.spot_attenuation = falloff
 			s += 1
 			l.position = vector(item)
 			l.spot_angle = clampf(rad_to_deg(item[11]),1,87)
@@ -474,7 +480,7 @@ func apply_lights(items: Array) -> void:
 			l.position = vector(item)
 		l.visible = true
 		l.light_color = srgb(item,3)
-		l.light_energy = maxf(0.0,item[6]*(1.0 if traced else 1.08))
+		l.light_energy = maxf(0.0,item[6])
 
 # Live sky values. The visible dome reads them from global uniforms every
 # frame. The radiance cubemap (material uniforms) is rebuilt by Godot whenever
@@ -594,14 +600,16 @@ func camera_blur(previous: Transform3D, dt: float) -> Vector2:
 	var amount := smoothstep(.95,3.8,turn.length()/dt)
 	return turn.normalized() * (.006 * amount) if amount > .01 else Vector2.ZERO
 
-var bar_pixels := Image.create(16,2,false,Image.FORMAT_RGBAF)
+var bar_pixels := Image.create(16,3,false,Image.FORMAT_RGBAF)
 var bar_texture: ImageTexture
 var bar_state: Array = []
+var bar_colors: Array = []
 
-func set_bars(data: Array) -> void:
-	if data == bar_state:
+func set_bars(data: Array, colors: Array) -> void:
+	if data == bar_state and colors == bar_colors:
 		return
 	bar_state = data
+	bar_colors = colors
 	var count := mini(data.size(),bar_pixels.get_width())
 	RenderingServer.global_shader_parameter_set("tide_bar_count",float(count))
 	if count == 0:
@@ -610,6 +618,8 @@ func set_bars(data: Array) -> void:
 		var b = data[i]
 		bar_pixels.set_pixel(i,0,Color(b[0],b[1],b[2],b[3]))
 		bar_pixels.set_pixel(i,1,Color(b[4],b[5],b[6],b[7]))
+		var rgb: Array = colors[i]
+		bar_pixels.set_pixel(i,2,Color(rgb[0],rgb[1],rgb[2],1.0))
 	if bar_texture == null:
 		bar_texture = ImageTexture.create_from_image(bar_pixels)
 		RenderingServer.global_shader_parameter_set("tide_bars",bar_texture)
@@ -617,21 +627,24 @@ func set_bars(data: Array) -> void:
 		bar_texture.update(bar_pixels)
 
 var strip_state: Array = []
+var strip_tint: Array = []
 
-func set_strips(data: Array) -> void:
-	if data == strip_state:
+func set_strips(data: Array, tint: Array) -> void:
+	if data == strip_state and tint == strip_tint:
 		return
 	strip_state = data
+	strip_tint = tint
 	if data.is_empty():
 		RenderingServer.global_shader_parameter_set("tide_strip_origin",Vector4.ZERO)
 		return
+	RenderingServer.global_shader_parameter_set("tide_strip_tint",vector(tint))
 	RenderingServer.global_shader_parameter_set("tide_strip_origin",Vector4(data[0],data[1],data[2],data[3]))
 	RenderingServer.global_shader_parameter_set("tide_strip_rows",Vector4(data[4],data[5],data[6],data[7]))
 	RenderingServer.global_shader_parameter_set("tide_strip_bounds",Vector4(data[8],data[9],data[10],data[11]))
 
 func present(view: Dictionary, level: int, scale: float, dt: float, playing: bool = true) -> void:
-	set_strips(view.get("strips",[]))
-	set_bars(view.get("bars",[]))
+	set_strips(view.get("strips",[]),view.get("stripTint",[]))
+	set_bars(view.get("bars",[]),view.get("barColors",[]))
 	var previous: Transform3D = camera.transform
 	var wave = view.get("cascade")
 	if cascade:
@@ -648,8 +661,9 @@ func present(view: Dictionary, level: int, scale: float, dt: float, playing: boo
 		var sun_up: Vector3 = Vector3.FORWARD if absf(sun_shadow_dir.y) > 0.996 else Vector3.UP
 		sunlight.global_basis = Basis.looking_at(-sun_shadow_dir, sun_up)
 	sunlight.light_energy = maxf(0,view.light)
-	sunlight.light_color = srgb(view.direct).lerp(Color("#ffdfb0"),.22*view.day)
-	RenderingServer.global_shader_parameter_set("tide_key",sun_shadow_dir)
+	sunlight.light_color = srgb(view.direct)
+	var key_strength := 1.0 if view.has("portrait") else smoothstep(.0,1.2,float(view.light))
+	RenderingServer.global_shader_parameter_set("tide_key",sun_shadow_dir * key_strength)
 	if view.has("portrait"):
 		blur_history = false
 		lens.visible = false
@@ -664,21 +678,23 @@ func present(view: Dictionary, level: int, scale: float, dt: float, playing: boo
 	camera.fov = view.fov
 	elapsed += dt
 	sunlight.shadow_enabled = view.light > .045
-	sunlight.light_energy *= 1.22 if traced else 1.39
+	if not is_equal_approx(sunlight.directional_shadow_max_distance,view.shadowDistance):
+		sunlight.directional_shadow_max_distance = view.shadowDistance
+	if traced:
+		sunlight.light_energy *= .9
 	var room = float(view.room)
 	var day = float(view.day)
 	var wet = float(view.wet)
 	var flash = float(view.flash)
 	RenderingServer.global_shader_parameter_set("tide_climate",Vector4(wet,day,view.cloud,room))
+	RenderingServer.global_shader_parameter_set("tide_rain",Vector4(view.get("rain",0.0),view.get("pools",wet),view.get("weatherTime",elapsed),view.get("lamps",0.0)))
 	update_sky(vector(view.horizon),vector(view.top),vector(view.solar),Vector4(day,view.cloud,view.night,flash),elapsed)
-	var ambient = srgb(view.ambient).lerp(srgb(view.hemi),.44).lerp(Color("#a4dce6"),.26*day)
-	ambient = ambient.lerp(Color("#ffe6c8"),room*(.16 if view.underground else .28))
-	env.ambient_light_color = ambient
-	env.ambient_light_sky_contribution = lerpf(0.24 * day + 0.12 * (1.0 - day), 0.06, room)
-	env.ambient_light_energy = (.52 if view.underground else .35+.09*day+.07*room+.05*view.cloud)+flash*.79
+	env.ambient_light_color = srgb(view.ambient).lerp(srgb(view.hemi),.44)
+	env.ambient_light_sky_contribution = view.skyMix
+	env.ambient_light_energy = view.ambientEnergy
 	if traced:
 		env.ambient_light_energy *= .88 if view.underground else lerpf(.84,.74,room)
-	env.tonemap_exposure = (1.08+.075*room+.055*view.dusk)*graphics.get("exposure",1.)
+	env.tonemap_exposure = view.exposure*graphics.get("exposure",1.)
 	env.fog_enabled = graphics.get("fog",true) and view.density > 0.0001 and not view.underground
 	env.fog_light_color = srgb(view.fog).lerp(Color("#b5dcd8"),.22*day)
 	var eff_density = maxf(0.0005, view.density * (.58 - .42 * room))
@@ -687,7 +703,7 @@ func present(view: Dictionary, level: int, scale: float, dt: float, playing: boo
 	env.fog_depth_end = clampf(1.55 / eff_density, 48.0, 290.0)
 	env.fog_aerial_perspective = 0.22 * day * (1.0 - room)
 	env.fog_light_energy = .69
-	apply_lights(view.lights)
+	apply_lights(view.lights,view.shadowCount,view.spotFalloff)
 	env.glow_intensity = .34
 	var blast_ring = view.get("shock")
 	if wave:

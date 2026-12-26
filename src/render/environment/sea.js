@@ -3,12 +3,24 @@ function seaView(group,map,cityRef,WATER_Y,plan){
   const {worldCols,worldRows,cellAt,rectInfo,waterOwner}=plan;
   let swell;
   function buildSwell() {
-    const geo = new THREE.PlaneGeometry(2, 2, 88, 88);
+    const divisions=88;
+    const geo = new THREE.PlaneGeometry(2,2,divisions,divisions);
     geo.rotateX(-PI/2);
-    const pos = geo.attributes.position;
+    const {position:pos,uv}=geo.attributes;
     const stretch = a => a * (32 + 118 * a * a);
-    for (let i = 0; i < pos.count; i++) pos.setXYZ(i, stretch(pos.getX(i)), WATER_Y, stretch(pos.getZ(i)));
+    // seaDepth 为曼哈顿距离。每个顶点到相邻格最远角的距离可在建网时
+    // 确定，并复用本来未参与水面采样的 UV.y。粗网格移过浅滩时，只有
+    // 触及拼接带的三角形需要保持平整，不压低近处正常的海浪。
+    const span=a=>stretch(Math.abs(a)+2/divisions)-stretch(Math.abs(a));
+    for(let i=0;i<pos.count;i++){
+      const x=pos.getX(i),z=pos.getZ(i);
+      pos.setXYZ(i,stretch(x),WATER_Y,stretch(z));
+      uv.setXY(i,0,span(x)+span(z));
+    }
+    geo.computeBoundingBox();
+    geo.boundingBox.min.y-=.8;geo.boundingBox.max.y+=.8;
     geo.computeBoundingSphere();
+    geo.boundingSphere.radius+=.8;
     swell = new THREE.Mesh(geo, map.sea);
     swell.name = 'cwater:swell';
     swell.matrixAutoUpdate = false;
@@ -70,15 +82,25 @@ function seaView(group,map,cityRef,WATER_Y,plan){
       north=Math.floor(Math.min(...zs))-8;southEdge=Math.ceil(Math.max(...zs))+8;
       const vec=([x,z])=>new THREE.Vector2(x,-z);
       const patch=new THREE.Shape([[west,north],[eastEdge,north],[eastEdge,southEdge],[west,southEdge]].map(vec));
-      patch.holes.push(new THREE.Path(island.points.map(vec)));
+      // 岸边水面较低，原来从岛边一直斜到外矩形。深度格到 3 时着色器切到
+      // 等高的近镜网格，低机位会透过两层间的窄缝看见底色。只在首米内
+      // 抬升近岸水面，切换带两边都严格等高。栈桥凹角沿同一轮廓延伸。
+      const cx=(west+eastEdge)/2,cz=(north+southEdge)/2;
+      const flat=island.points.map(([x,z])=>[x+(x-cx)*.016,z+(z-cz)*.016]);
+      patch.holes.push(new THREE.Path(flat.map(vec)));
       const surface=new THREE.ShapeGeometry(patch),xy=surface.attributes.position;
       for(let i=0;i<xy.count;i++){
-        const x=xy.getX(i),z=-xy.getY(i);
-        const outer=x===west||x===eastEdge||z===north||z===southEdge;
-        pos.push(x,outer?WATER_Y:.008,z);nor.push(0,1,0);
+        pos.push(xy.getX(i),WATER_Y,-xy.getY(i));nor.push(0,1,0);
       }
       idx.push(...surface.index.array);v=xy.count;
       surface.dispose();
+      for(let i=0;i<flat.length;i++){
+        const [x,z]=island.points[i],[a,b]=flat[i];
+        pos.push(x,.008,z,a,WATER_Y,b);nor.push(0,1,0,0,1,0);
+        const j=v+2*i,k=v+2*((i+1)%flat.length);
+        idx.push(j,k,j+1,j+1,k,k+1);
+      }
+      v+=flat.length*2;
     }
     for (let z = 0; z < worldRows; z++) {
       const patchRow=z>=north&&z<southEdge;
@@ -125,7 +147,18 @@ function seaView(group,map,cityRef,WATER_Y,plan){
     for(const hole of cityRef.stationCuts||[]){
       shape.holes.push(new THREE.Path(hole.points.map(([x,z])=>new THREE.Vector2(x,-z))));
     }
+    // The default horizon also extends below dry land. Leave the two
+    // underground shopping floors and the garage dry even after a slab
+    // collapses. Follow the recess at the south ramp, outside station cuts.
+    if(cityRef.stationCuts?.some(h=>h.hub==='xinwancheng')){
+      const {left,right,north,marketSouth,garageSouth}=newBayRoads.basement;
+      shape.holes.push(new THREE.Path([[left,north],[right,north],[right,garageSouth],
+        [613,garageSouth],[613,marketSouth],[left,marketSouth]].map(([x,z])=>new THREE.Vector2(x,-z)).reverse()));
+    }
     const geo=new THREE.ShapeGeometry(shape);
+    // ShapeGeometry 默认把平面米坐标写入 UV。水材质的 U>1.5 表示海岸冲滩带，
+    // V 则是起浪高度。清零整个海平线，防止跨越地图的三角形随浪抬升并产生泡沫。
+    geo.attributes.uv.array.fill(0);
     geo.rotateX(-PI/2);geo.translate(0,WATER_Y-0.08,0);
     const ocean=new THREE.Mesh(geo,map.water);
     ocean.name='cwater:ocean';
@@ -135,4 +168,27 @@ function seaView(group,map,cityRef,WATER_Y,plan){
   buildWaterSurfaces();
   buildSwell();
   return prepare;
+}
+
+// 仅给沉船后的小件取样。与 surface.txt 的 sea_swell、sea_energy 共用时钟、岸距和波段。
+// 漂浮物开始出现时推进器已经停转，不加船头推进波。
+function seaDrift(city,level){
+  const modes=[[.239,.109,1.605,.139],[.384,-.133,1.997,.084],[.117,.569,2.386,.058],[-.684,.447,2.831,.031]];
+  const smooth=CityMath.smooth01;
+  return (out,x,z,time,eye)=>{
+    const coast=city.seaDepth[Math.floor(z)*city.COLS+Math.floor(x)]||0;
+    const margin=Math.min(x,z,city.COLS-x,city.ROWS-z);
+    const wind=Math.min(1,.66*(Tide.lighting?.cloud||0)+.6*(Tide.lighting?.wet||0));
+    const distance=Math.hypot(x-eye.x,z-eye.z);
+    const energy=smooth((coast-5.5)/18.5)*smooth((margin-3)/9)*(1-smooth((distance-74)/44))*
+      (1-smooth((eye.y-42)/44))*(.77+.71*wind);
+    let h=level,dx=0,dz=0;
+    for(const [kx,kz,speed,amp] of modes){
+      const a=kx*x+kz*z-time*speed,s=Math.sin(a);
+      const slope=amp*Math.cos(a)*(1+.51*s)*energy;
+      h+=amp*(s+.255*(s*s-.5))*energy;
+      dx+=slope*kx;dz+=slope*kz;
+    }
+    return out.set(dx,h,dz);
+  };
 }

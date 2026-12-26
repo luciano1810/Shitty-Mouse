@@ -66,22 +66,53 @@ const ShipwreckView=(()=>{
     for(let i=0;i<3;i++){
       const f=branch(surface,'漂浮物'),k=new Kit(f,0);
       if(!i){
-        for(let j=0;j<28;j++){
-          const a=j*PI/14;
-          k.box(.45*Math.cos(a),0,.45*Math.sin(a),.178,.152,.114,j%7<2?0xffedcc:red,'rubber',-a);
+        // 四片反光套与抓绳环绕救生圈。漂浮时与浪面一起起伏。
+        for(let j=0;j<8;j++){
+          const tape=j%2===0,angle=j*PI/4;
+          const start=angle-(tape?.17:PI/4-.17),end=angle+(tape?.17:PI/4-.17);
+          const points=[],rope=[];
+          for(let l=0;l<=6;l++){
+            const a=start+(end-start)*l/6,r=.501+.117*Math.sin(l*PI/6);
+            points.push(new V(.45*Math.cos(a),0,.45*Math.sin(a)));
+            rope.push(new V(r*Math.cos(a),.01,r*Math.sin(a)));
+          }
+          k.piece(FORM3.tube(points,tape?.093:.09,8),new THREE.Matrix4(),tape?cream:red,'rubber');
+          if(!tape)k.piece(FORM3.tube(rope,.013,5),new THREE.Matrix4(),cream,'rubber');
         }
-      }else for(let j=-1;j<=1;j++)k.box(0,0,j*.155,1.27,.067,.143,j?0x996849:0xc59964,'wood');
+      }else{
+        for(let j=-1;j<=1;j++){
+          const end=.58+.13*Math.sin(j*7+i),tint=j?0x996849:0xc59964;
+          k.panel([[-.63,0,j*.155-.071],[-.63,0,j*.155+.071],[end,0,j*.155+.071],
+            [end+.078,0,j*.155-.071]],[0,1,0],.064,tint,'wood');
+          for(const s of [-1,1])k.cyl(s*.32,.034,j*.155,.016,.009,blue);
+        }
+        for(const s of [-1,1])k.box(s*.32,-.059,0,.1,.062,.458,0x734728,'wood');
+      }
       k.finish();floating.push(f);
     }
     for(let i=0;i<13;i++){
       const f=branch(surface,'气泡'),k=new Kit(f,0);
-      for(let j=0;j<13;j++){
-        const a=2.39996*j+2*i,scale=.095+.09*Math.sin(j*7.47+i*3);
-        k.ellipse(.38*Math.cos(a),0,.29*Math.sin(a),.12+scale,.078+scale*.22,.07+scale*.6,0xd8fafb,'glass',-a);
+      // 断续泡沫沿涌浪铺开，使用双面薄片，避免成圈的球体漂在浪顶。
+      const position=[],index=[];
+      for(let j=0;j<24;j++){
+        const a=j*2.39996+i*2,shift=Math.sin(i*8.4+j*.73);
+        const x=.53*Math.cos(a)+.11*shift,z=.21*Math.sin(a)*Math.cos(i+j*.36);
+        const r=(.027+.046*(1+Math.sin(j*4.74+i)))*(1-.57*Math.abs(Math.cos(a)));
+        const base=position.length/3;
+        position.push(x,.002*j/24,z);
+        for(let n=0;n<7;n++){
+          const phase=n*PI*2/7;
+          position.push(x+1.6*r*Math.cos(phase),0,z+.74*r*Math.sin(phase));
+          index.push(base,base+1+(n+1)%7,base+n+1);
+        }
       }
+      const patches=MeshKit.geometry({position,index,sphere:false});
+      patches.computeVertexNormals();
+      k.piece(patches,new THREE.Matrix4(),i%2?0xd8fafb:0xaddde5,'tint');
       k.finish();spray.push(f);
     }
-    return (b,visible)=>{
+    const waterline=new V();
+    return (b,visible,eye,water)=>{
       const wreck=incident.accident();
       surface.visible=visible&&!!wreck;
       if(!visible)return;
@@ -114,21 +145,27 @@ const ShipwreckView=(()=>{
       sailor.update(worker,dt);
       stance.visible=!wreck||jump<1;
       if(!wreck)return;
-      surface.position.set(b.x,.073,b.z);surface.rotation.y=b.yaw;
+      surface.position.set(b.x,0,b.z);surface.rotation.y=b.yaw;
+      const c=Math.cos(b.yaw),s=Math.sin(b.yaw);
+      function floatAt(f,x,z,yaw,offset){
+        const w=water.drift(waterline,b.x+c*x+s*z,b.z-s*x+c*z,G.t,eye);
+        const u=Math.cos(b.yaw+yaw),v=Math.sin(b.yaw+yaw);
+        f.position.set(x,w.y+offset,z);
+        f.rotation.set(-Math.atan(w.x*v+w.z*u),yaw,Math.atan(w.x*u-w.z*v),'YXZ');
+      }
       for(const [i,f] of floating.entries()){
         const age=t-2.67-.47*i;f.visible=age>0;
         if(!f.visible)continue;
         const a=3.82+i*2.63,d=1.57+age*1.28;
-        f.position.set(d*Math.cos(a),.061*Math.sin(3.68*t+i)-.128*(1-ease(age/.54)),d*Math.sin(a));
-        f.rotation.set(.17*Math.cos(4*t+i),i+age*.53,.12*Math.sin(3.6*t),'YXZ');
+        floatAt(f,d*Math.cos(a),d*Math.sin(a),i+age*.53,
+          (i?.013:.031)+.009*Math.sin(3.68*t+i)-.128*(1-ease(age/.54)));
       }
       for(const [i,f] of spray.entries()){
         const age=t-1.31-i*.115;
         f.visible=age>0;
         if(!f.visible)continue;
         const a=i*2.4,d=(1.35+.65*Math.sin(i*12.3))*(.2+ease(age/1.6))+.16*age;
-        f.position.set(Math.cos(a)*d*4.1,.016*Math.sin(i+t*5.1),Math.sin(a)*d);
-        f.rotation.y=a+t*.58;
+        floatAt(f,Math.cos(a)*d*4.1,Math.sin(a)*d,a+t*.58,.013);
         f.scale.setScalar((.81+.5*Math.sin(6*t+i))*ease(age/.3)*(1-.85*ease((age-2.12)/3.91)));
       }
     };

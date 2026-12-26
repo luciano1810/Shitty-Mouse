@@ -30,6 +30,7 @@ function yardFrame(kit){
       const x0=i?w.mid:w.x1,x1=i?w.x1:w.mid;
       for(const side of [-1,1]){
         const edge=z+side*(depth/2-.044);
+        beam([x0,h-.02,edge],[x1,h+rise-.02,edge],.114,steel);
         beam([x0,h+.981,edge],[x1,h+rise+.981,edge],.059,red);
         beam([x0,h+.42,edge],[x1,h+rise+.42,edge],.042,white);
         for(let j=0;j<=4;j++)box(x0+(x1-x0)*j/4,h+rise*j/4+.509,edge,.059,.974,.056,red);
@@ -50,6 +51,10 @@ function yardFrame(kit){
         for(let k=0;k<11;k++){
           const y=k*1.6+.093;
           box(0,y,.524,2.542,.061,.062,silver);
+          if(k%2===0)for(const side of [-1,1]){
+            cyl(side*1.248,y,.51,.059,.121,amber,0,0,7);
+            box(side*1.248,y,.565,.04,.048,.035,ink);
+          }
           if(k%2===0)box(0,y,0,2.54,.112,1.12,timber);
           if(k===10)continue;
           beam([-1.24,y,.511],[1.24,y+1.54,.511],.061,steel);

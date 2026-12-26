@@ -20,18 +20,32 @@ function leafyCrown(variant=0){
       vertex(pt.x,pt.y,pt.z,rn.x,rn.y,rn.z,k*(.92+.12*pt.y));
     }
   }
-  const n=variant===2?0:4;
+  const n=variant===2?4:7;
   for(let i=0;i<n;i++){
     const a=i*2.39996+variant*1.73,c=Math.cos(a),s=Math.sin(a);
     const tilt=(i+.5)/n*1.55-.62,ca=Math.cos(tilt),sa=Math.sin(tilt);
     const at=(r,w,h)=>new THREE.Vector3((r*ca-h*sa)*c-s*w,r*sa+h*ca,(r*ca-h*sa)*s+c*w);
     const base=at(.56,0,.02),l=at(.88,-.24,.09),r=at(.86,.24,.07);
-    const tip=at(.99+hash(i,variant+9)*.05,.04,-.03);
+    const tip=at(1.039+hash(i,variant+9)*.115,.04,-.089);
+    const vein=at(1.018,.018,.084);
+    puffFacet(l,vein,tip,1.09);
+    puffFacet(vein,r,tip,.95);
     const light=.88+.13*hash(i,variant+2);
     puffFacet(base,tip,l,light);
     puffFacet(base,r,tip,light*.96);
-    puffFacet(l,tip,r,light*.90);
+    puffFacet(l,r,vein,light*.90);
   }
   const geo=MeshKit.geometry({position:pos,normal,color,sphere:false});
   return foliageClusters[variant]=geo;
 }
+
+// 树篱、海堤和场院共享同一套投影分档。LOD 只换几何，损毁仍由原实例所属片段控制。
+leafyCrown.lod=function(variant=1){
+  const geo=leafyCrown(variant);
+  if(!geo.lods){
+    geo.computeBoundingSphere();
+    geo.lods=[{pixels:88,geometry:geo},{pixels:27,geometry:FORM3.crown(variant%3)},
+      {pixels:0,geometry:new THREE.IcosahedronGeometry(1,0)}];
+  }
+  return geo;
+};

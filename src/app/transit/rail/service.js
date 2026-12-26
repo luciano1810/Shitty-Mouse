@@ -65,12 +65,15 @@ const BAYRAIL = (function(){
   function drawTrain(t,player){
     const underground=(session.active?.y??1)<1;
     const hidden=session.active?.train!==t&&!t.stop&&t.line.underground&&!underground;
+    // 列车一端进入明挖段就显示整列。隧道内的部分仍由实体顶板遮住。
+    const exposed=t.line.cut && t.s+spacing+RailSection.carriage.length*.5>=t.line.portal;
     for(const car of t.cars){
       const p=car.position,d2=(player.x-p.x)**2+(player.z-p.z)**2;
-      car.visible=!hidden&&(p.y>=-2||underground)&&d2<226*226&&
+      car.visible=!hidden&&(p.y>=-2||underground||exposed)&&d2<226*226&&
         (d2<42*42||CL3.inView(p.x,p.z,p.y,12));
       TrainModels.draw(car);
     }
+    for(let i=1;i<t.cars.length;i++)TrainModels.join(t.cars[i-1],t.cars[i]);
   }
   function arrival(st,side){
     return RailService.arrival(service(st,side),trains,BAYTRACK.hold);
@@ -105,8 +108,8 @@ const BAYRAIL = (function(){
     session,cabins,service,number,pos,place,stopMoving,hubRuined,floorName,departure
   });
   const {
-    ready,enter,terminalOpen,fromTerminal,inConcourse,marinaBridgeOpen,previewMarina,marinaBridge,
-    nearby,interior,buildBayCab,bayInside,newBayTimes,choose,keydown
+    ready,enter,terminalOpen,fromTerminal,inConcourse,marinaBridgeOpen,previewMarina,marinaBridge,wanxinliBridge,
+    entries,entryHub,jinghuBridge,jinghuOpen,nearby,interior,buildBayCab,bayInside,newBayTimes,choose,keydown
   }=access;
   const ride=carriageRide({session,pos,place,cabin,localPoint,...access});
   const {atDoor,cabinHit,currentCar}=ride;
@@ -126,11 +129,11 @@ const BAYRAIL = (function(){
   });
   const {target,interact}=actions;
   const {catZone,catLiftExit}=railCatZone({session,pos,...access,currentCar});
-  const {nearDrain,fromDrain,move,animateTrip,contactFrame}=stationWalk({
+  const {nearDrain,fromDrain,fromStreet,move,animateTrip,contactFrame}=stationWalk({
     session,cabins,pos,place,stopMoving,stairPoint,cabin,arrival,...access,...ride,...seating
   });
   const {frame}=railCamera({session,pos,...access,...ride,...actions,contactFrame,city:CITY3D});
-  const {nearLights}=railLights({session,cabins,stairPoint,...access,city:CITY3D});
+  const {stationLights,updateLights}=railLights();
   function camera(cam,dt){frame(cam,dt,C3,UI3.toast);}
   // 多目的地电梯只在玩家操作时显示选层菜单。
   Object.assign(Tide,{selectRail:choose,railState:()=>session.active});
@@ -142,7 +145,7 @@ const BAYRAIL = (function(){
       for(let i=stationRestores.length-1;i>=0;i--)stationRestores[i]();
       stationRestores.length=0;
       for(const st of stops){st._ruined=false;st._brokenBearings?.clear();}
-      for(const hub of hubs.values()){hub._entryRuined=false;hub._entryBrokenBearings?.clear();}
+      for(const hub of entries){hub._entryRuined=false;hub._entryBrokenBearings?.clear();}
       announcement=0;
       supplies.clear();session.time=0;session.lastBoard=-1;
       transit.foods.length=transit.poops.length=0;
@@ -155,16 +158,21 @@ const BAYRAIL = (function(){
     farPeople.length=transit.people.length=0;session.nearPerson=null;if(session.commuters)session.commuters.group.visible=false;
   }
   function build(env){
+    env.stationLights=stationLights;
     session.env=env;
     BAYTRACK.build(env,trains);
     session.marina=TIDE_MARINA_STATION.build(env,hubs.get('marina'));
-    for(const hub of hubs.values())cabins.set(hub.id,StationEntryModel.build(hub,env,onEntryBearingBroken));
+    for(const hub of entries){
+      cabins.set(hub.id,StationEntryModel.build(hub,env,onEntryBearingBroken));
+      if(hub.branch)buildJinghuPassage(hub,env,CONTACT3.localSpace);
+    }
     buildBayCab(env);
     makeTrains(trainCarModel(env));
     buildStationPlatforms(env,{
       localSpace:CONTACT3.localSpace,stationInterior:TIDE_MARINA_STATION.stationInterior,parts:CITYPARTS,
       buildTerminalLink:TIDE_STATION_LINK.build,marina:session.marina,bayCab:session.bayCab,board,
       pendingPiers,onStationBearingBroken,
+      queueRepair:(...args)=>TideWorldSystems.queueStationRepair(...args),
       stationFault:BAYTRACK.stationFault,stairPoint,pos,ink,service,ready,number,routeTitle,lineNames,stationCode});
     update(0,{player:{x:0,z:0},paused:true});
   }
@@ -195,14 +203,14 @@ const BAYRAIL = (function(){
     // 奇遇逻辑先于列车运行，镜头投影前用本帧车厢姿态重新定位推车和交互点。
     if(session.active?.mode==='train')DistrictPlay.syncMetroCar();
     const camPos=R3.camera?R3.camera.position:state.player;
+    updateLights(Tide.inspectionCamera?.position||camPos,state.player);
     const under=(session.active?.y??1)<1;
     for(const st of stops){
       const dp=(state.player.x-st.x)**2+(state.player.z-st.z)**2;
       const dc=(camPos.x-st.x)**2+(camPos.z-st.z)**2;
-      const inStationView=dp<58*58 || CL3.inView(st.x,st.z,st.hallHeight||8,38);
       const isActiveSt=!!(session.active && (session.active.st===st || session.active.st?.hubId===st.hubId));
-      st._near=!!(isActiveSt ||
-        (inStationView && (dp<135*135 || dc<155*155) && (!st.underground || under)));
+      st._near=isActiveSt || ((dp<135*135 || dc<155*155) && (!st.underground || under) &&
+        (dp<58*58 || CL3.inView(st.x,st.z,st.hallHeight||8,38)));
       st._farVis=st._near && !isActiveSt && dp>45*45 && dc>45*45;
       const shellVis=!!(state.wave || dp<225*225 || dc<225*225);
       if(st.terminalLink?.group)st.terminalLink.group.visible=shellVis;
@@ -211,7 +219,7 @@ const BAYRAIL = (function(){
     updateCrowd(elapsed);
     if(elapsed && G.pursuit && !G.over){
       const struck=(session.active?.mode==='track' || session.active?.mode==='trackSteps') && (rat.inv<=0 || Capture.active()) &&
-        BAYTRACK.trainAt(rat.x/TILE,rat.y/TILE,session.active.y,HERO3.active.body.waist);
+        BAYTRACK.trainAt(rat.x/TILE,rat.y/TILE,session.active.y+rat.jumpY,HERO3.active.body.waist);
       METRO_CATS.retreat(elapsed,catLiftExit);
       TRANSIT_CATS.hitTrain();
       if(struck)ratDies('train');
@@ -231,11 +239,12 @@ const BAYRAIL = (function(){
     if(s){
       Object.assign(r,{station:s.st.name,id:s.st.id,hub:s.st.hubId,line:s.train?.line.id||(s.mode==='platform' && service(s.st,s.dir)?.line.id)||s.line?.id||s.st.lineId,
         u:s.u,v:s.v,y:s.y,dir:s.dir,a:s.a,b:s.b,level:s.level,along:s.along,cross:s.cross});
+      if(s.entry)r.entry=s.entry.id;
       if(s.bayOrigin||s.st.island&&['hall','platform'].includes(s.mode)){
         r.transfer={level:session.bayCab.level,goal:session.bayCab.goal,phase:session.bayCab.phase,open:session.bayCab.open,inside:bayInside(s),y:session.bayCab.y};
         if(s.bayOrigin)r.lift=r.transfer;
       }else if(['lobby','flight','lift','choose'].includes(s.mode)){
-        const c=cabins.get(s.st.hubId);
+        const c=cabins.get(entryHub(s).id);
         r.lift={level:c.level,phase:c.phase,open:c.open,inside:interior(s)};
       }
       if(s.mode==='choose'){r.options=s.options.map(o=>o.key);r.selected=s.options[s.index].key;}
@@ -256,7 +265,7 @@ const BAYRAIL = (function(){
   function rideFrame(){
     return session.active?.bayOrigin&&session.active.mode==='lift'&&session.bayCab.phase==='travel'?session.bayCab.frame:null;
   }
-  return {rideFrame,resting:()=>session.active?.bench?.t===1,newBayTimes,nearLights,build,update,reset,nearby,enter,move,interact,keydown,camera,state,departure,catZone,contactFrame,cabinHit,active:()=>!!session.active,
+  return {rideFrame,resting:()=>session.active?.bench?.t===1,newBayTimes,build,update,reset,nearby,enter,move,interact,keydown,camera,state,departure,catZone,contactFrame,cabinHit,active:()=>!!session.active,
     registerStationPier,onStationBearingBroken,onEntryBearingBroken,collapseStation,collapseHubEntry,
     stationStatus:id=>{
       const st=levels.get(id),hub=hubs.get(id)||st&&hubOf(st);
@@ -264,15 +273,18 @@ const BAYRAIL = (function(){
         bearings:st?._bearings?.length||0,brokenBearings:st?._brokenBearings?.size||0,
         entryBearings:hub?._entryBearings?.length||0,entryBroken:hub?._entryBrokenBearings?.size||0};
     },
-    fromDrain,nearDrain,fromTerminal,terminalOpen,marinaBridge,marinaBridgeOpen,
+    fromDrain,nearDrain,fromStreet,fromTerminal,terminalOpen,marinaBridge,marinaBridgeOpen,wanxinliBridge,jinghuBridge,jinghuOpen,
+    prepareCover:view=>session.marina?.prepareCover(view),
     renderCrowd,actors:()=>transit,target,dropFood,sameSpace,reachable,witness,
+    somePassenger:test=>transit.people.some(test)||farPeople.some(p=>test(p.actor)),
     stationSpot:(u,v)=>{
       const s=session.active;
       if(!s||!s.st)return null;
       const l=lineOf(s.st);
       if(!l)return null;
       const p=l.at(s.st.s+u,v);
-      return {x:p.x,z:p.z,y:p.y+(s.mode==='platform'?platformY:s.st.hallHeight),dx:p.dx,dz:p.dz};
+      // 站台高度相对轨道，站厅地板是绝对标高，和 stationMove、升降机落点一致。
+      return {x:p.x,z:p.z,y:s.mode==='platform'?p.y+platformY:s.st.hallHeight,dx:p.dx,dz:p.dz};
     },
     passengers:()=>session.commuters?.people.map(p=>({id:p.id,stage:p.stage,car:p.car?.name||null,
       x:p.x,y:p.y,z:p.z,yaw:p.yaw,sit:p.sit,visible:p.visible,detail:p.detail,state:p.actor.state,routine:p.actor.routine?.id,activity:p.actor.activity,name:p.actor.name,carry:p.actor.carries}))||[],

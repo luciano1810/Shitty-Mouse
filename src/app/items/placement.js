@@ -50,7 +50,8 @@ function loosePlacement({keys,conf,spawn,nearProps}){
   function furnish(x,z,base,scope){
     if(rat.deck||BAYRAIL.active()||rat.stairway||G.inBuilding?.riding||G.floor)return;
     const plan=CITYGAME.current()?.plan;
-    if(plan?.airport)return;
+    // 主场只放比赛用球。它在近景进入本地物理求解范围时由比赛进程交接。
+    if(plan?.airport||plan?.musicHall||plan?.stadium&&plan.level===3)return;
     if(plan){
       const tag=scope+'/loose';
       if(keys.has(tag))return;

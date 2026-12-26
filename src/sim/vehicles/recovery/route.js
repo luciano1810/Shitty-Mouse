@@ -1,13 +1,20 @@
 // 清障任务沿可通行的道路进退。只有整辆车在视野外、落点和进场路段畅通时才开进来。
 function recoveryRoute(world,events){
   const {TRUCK_SPEC:spec,ease,serviceWorldCenter,serviceHullPoints,flatbedWindow,truckLocalZ}=Flatbed;
-  const {elevatedAt,water,road,nearCars,parkedWrecks,visible}=world;
+  const {elevatedAt,water,carriage,visible}=world;
   const {hitActorsDuringSkid,stopSkidVehicle,walkAway,leaveTruck}=events;
   function inView(j,c){
-    return visible(c.x,c.z,j.surface(c.x,c.z),4.55)||
-      Math.hypot(c.x-rat.x/TILE,c.z-rat.y/TILE)<6;
+    const y=j.surface(c.x,c.z);
+    if(Math.hypot(c.x-rat.x/TILE,c.z-rat.y/TILE)<12)return true;
+    const s=Math.sin(c.yaw||0),co=Math.cos(c.yaw||0);
+    if(visible(c.x,c.z,y,4.55)||
+       visible(c.x+s*spec.hl,c.z+co*spec.hl,y,2.2)||
+       visible(c.x-s*spec.hl,c.z-co*spec.hl,y,2.2))return true;
+    const r=Math.abs(s)*spec.hl+Math.abs(co)*spec.hw+.6;
+    const rz=Math.abs(co)*spec.hl+Math.abs(s)*spec.hw+.6;
+    return world.recentVisible({x0:c.x-r,x1:c.x+r,z0:c.z-rz,z1:c.z+rz,top:spec.roof+.5},y);
   }
-  function probe(j,lx,lz,angle,elevated,staticOnly=false){
+  function probe(j,lx,lz,angle,elevated,staticOnly=false,stayOnRoad=true){
     const {center:c,pts}=serviceHullPoints(j,lx,lz,angle,spec);
     c.y=j.surface(c.x,c.z);
     const v=j.truck;
@@ -16,78 +23,86 @@ function recoveryRoute(world,events){
       last=serviceWorldCenter(j,v.lx,v.lz,v.angle,spec);
       last.y=j.surface(last.x,last.z);
     }
-    if(world.travel(last,c,spec.len,spec.wid,spec.roof,v)<1)return {kind:'wall',x:c.x,z:c.z};
-    if(elevated){
-      if(Math.abs(lx)>2.35)return {kind:'wall',x:c.x,z:c.z};
-      for(const p of pts)if(!world.hasDeck(p.x,p.z,j.base))return {kind:'wall',...p};
-    }else{
-      for(const p of pts){
+    const impact=world.travel(v,last,c,spec.len,spec.wid,spec.roof,!staticOnly,j.cars);
+    if(impact){
+      const {first,firstMesh,x,z}=impact;
+      if(!first)return {kind:'wall',x:c.x,z:c.z};
+      const dx=x-c.x,dz=z-c.z,s=Math.sin(c.yaw),co=Math.cos(c.yaw);
+      const u=clamp(co*dx-s*dz,-spec.wid/2,spec.wid/2);
+      const along=clamp(s*dx+co*dz,-spec.len/2,spec.len/2);
+      const hit={x:c.x+co*u+s*along,z:c.z-s*u+co*along};
+      if(firstMesh)return {...hit,kind:'car',traffic:first,mesh:firstMesh};
+      if(j.cars.includes(first))return {...hit,kind:'wreck',wreck:first};
+      return {...hit,kind:first.kind==='flatbed'?'service':'car',vehicle:first};
+    }
+    for(const p of pts){
+      if(stayOnRoad||elevated){
+        if(!carriage(p.x,p.z,j.base))return {kind:elevated?'wall':'curb',...p};
+      }else{
         if(world.gap(p.x,p.z,j.surface(p.x,p.z)))return {kind:'gap',...p};
         if(water(p.x,p.z))return {kind:'sea',...p};
       }
     }
-    if(staticOnly)return null;
-    function meets(x,z,len,wid,yaw){
-      return ContactMath.overlap(c.x,c.z,spec.len,spec.wid,c.yaw,x,z,len,wid,yaw);
-    }
-    function hit(kind,x,z){
-      const dx=x-c.x,dz=z-c.z,s=Math.sin(c.yaw),co=Math.cos(c.yaw);
-      const u=clamp(co*dx-s*dz,-spec.wid/2,spec.wid/2);
-      const v=clamp(s*dx+co*dz,-spec.len/2,spec.len/2);
-      return {kind,x:c.x+co*u+s*v,z:c.z-s*u+co*v};
-    }
-    let trafficHit;
-    nearCars(c.x,c.z,spec.hl+4.6,(car,mesh)=>{
-      if(trafficHit||car.effect?.tow||car.drop>0||Math.abs(car.y-j.base)>=1.15)return;
-      if(car.effect&&j.cars.includes(car.effect))return;
-      const k=car.scale||1;
-      if(meets(car.x,car.z,mesh.len*k,mesh.wid*k,car.yaw+(car.effect?.skid||0)))
-        trafficHit={...hit('car',car.x,car.z),traffic:car,mesh};
-    });
-    if(trafficHit)return trafficHit;
-    for(const car of G.cars){
-      if(car===v||car.dead||car.tow||car.towed||Math.abs((car.deckY||0)-j.base)>=1.15||j.cars.includes(car))continue;
-      const x=car.x/TILE,z=car.y/TILE;
-      if(meets(x,z,car.w/TILE,car.h/TILE,carYaw(car)))return {...hit(car.kind==='flatbed'?'service':'car',x,z),vehicle:car};
-    }
-    for(const w of j.cars){
-      if(w.towed||w.tow||w.lost||Math.abs((w.deckY??w.base??0)-j.base)>=1.15)continue;
-      const px=w.w!=null&&w.h!=null;
-      const x=px?w.x/TILE:w.x,z=px?w.y/TILE:w.z;
-      if(meets(x,z,px?w.w/TILE:w.len||3.2,px?w.h/TILE:w.wid||1.4,(w.yaw||0)+(w.skid||0)))
-        return {...hit('wreck',x,z),wreck:w};
-    }
-    for(const w of parkedWrecks()){
-      if(w.towed||w.tow||w.scope!=='street'||Math.abs(w.base-j.base)>=1.15)continue;
-      if(meets(w.x,w.z,w.len||3.2,w.wid||1.4,w.yaw||0))return hit('parked',w.x,w.z);
-    }
     return null;
+  }
+  // 直接投影既有路网中线和切向，使窄路居中、宽路靠原车道、斜路/弯道对齐真实车行道。
+  function candidates(j,elevated){
+    const list=[],seen=[];
+    const add=(yaw,lxs)=>{
+      for(const lx of lxs){
+        if(Math.abs(lx)>5.5)continue;
+        if(seen.some(s=>Math.abs(Math.sin(s.yaw-yaw))<.12&&Math.cos(s.yaw-yaw)>.9&&Math.abs(s.lx-lx)<.25))continue;
+        seen.push({yaw,lx});
+        list.push({yaw,lx});
+      }
+    };
+    const axes=world.roadAxes?.(j.x,j.z,j.base)||[];
+    const halfTruck=spec.wid*.5;
+    for(const axis of axes){
+      const dirs=Math.cos(axis.yaw-j.yaw)>=0?[axis.yaw,axis.yaw+Math.PI]:[axis.yaw+Math.PI,axis.yaw];
+      const room=Math.max(0,(axis.width||3)*.5-halfTruck-.14);
+      for(const yaw of dirs){
+        const s=Math.sin(yaw),c=Math.cos(yaw);
+        const center=(axis.x-j.x)*c-(axis.z-j.z)*s;
+        const lxs=[clamp(0,center-room,center+room),center];
+        if(room>.35){
+          const off=Math.min(room,axis.laneOff||room);
+          lxs.push(center-off,center+off);
+        }
+        add(yaw,lxs);
+      }
+    }
+    if(!list.length){
+      const dirs=new Set([j.yaw,j.yaw+Math.PI]);
+      if(!elevated)for(const yaw of [0,Math.PI/2,Math.PI,-Math.PI/2])dirs.add(yaw);
+      const lxs=elevated?[0]:[0,.5,-.5,1,-1,1.5,-1.5,2,-2,3,-3,4,-4,5,-5];
+      for(const yaw of dirs)add(yaw,lxs);
+    }
+    return list;
   }
   function approach(j,elevated){
     const preferred=j.yaw;
-    const dirs=new Set([preferred,preferred+Math.PI]);
-    if(!elevated)for(const yaw of [0,Math.PI/2,Math.PI,-Math.PI/2])dirs.add(yaw);
-    let best=null,score=0;
-    for(const yaw of dirs){
+    let best=null,score=-Infinity;
+    for(const {yaw,lx} of candidates(j,elevated)){
       j.yaw=yaw;
       const stopZ=Flatbed.stopDistance(j);
-      // 路边事故车一般不在车道中央。允许绞盘横向牵引，不能让宽车身刮着墙倒车。
-      for(const lx of elevated?[0]:[0,1,-1,2,-2]){
-        const bias=(yaw===preferred?2:0)-Math.abs(lx);
-        let checked=stopZ,last=0;
-        // 先排除镜头内和不在道路上的候选，避免堵车时反复对整条路线做碰撞查询。
-        for(let z=stopZ+4;z<=35;z+=4){
-          if(z+bias<=score)continue;
-          const p=serviceWorldCenter(j,lx,z,0,spec);
-          if(inView(j,p)||!elevated&&!road(p.x*TILE,p.z*TILE))continue;
-          while(checked<=z&&!probe(j,lx,checked,0,elevated,true))checked+=4;
-          if(checked<=z)break;
-          if(!probe(j,lx,z,0,elevated))last=z;
+      const bias=Math.cos(yaw-preferred)*2-Math.abs(lx);
+      let checked=stopZ,last=0;
+      for(let z=stopZ+4;z<=56;z+=4){
+        if(z+bias<=score)continue;
+        const p=serviceWorldCenter(j,lx,z,0,spec);
+        if(inView(j,p)||!carriage(p.x,p.z,j.base))continue;
+        while(checked<=z){
+          // 首次派车仍沿用静态路面筛选。若刚因堵车退回，再查途中排队车辆，
+          // 防止只看起点空位便反复派到同一条进不来的车道。
+          if(probe(j,lx,checked,0,elevated,!j.retryTraffic))break;
+          checked+=2;
         }
-        if(last){best={yaw,lx,lz:last,stopZ};score=last+bias;}
-        if(last>=31)break;
+        if(checked<=z)break;
+        if(!probe(j,lx,z,0,elevated))last=z;
       }
-      if(score>=32)break;
+      if(last&&last+bias>score){best={yaw,lx,lz:last,stopZ};score=last+bias;}
+      if(best&&last>=48&&Math.abs(lx)<=2)break;
     }
     j.yaw=preferred;
     return best;
@@ -121,7 +136,7 @@ function recoveryRoute(world,events){
     let hit;
     for(let i=0;i<steps;i++){
       const lx=v.lx+dx/steps,lz=v.lz+dz/steps,angle=v.angle+da/steps;
-      hit=probe(j,lx,lz,angle,elevated);
+      hit=probe(j,lx,lz,angle,elevated,false,false);
       if(hit)break;
       v.lx=lx;v.lz=lz;v.angle=angle;
     }
@@ -143,6 +158,7 @@ function recoveryRoute(world,events){
     if(!v){
       const path=approach(j,elevated);
       if(!path){schedule(j,t+1);return;}
+      j.retryTraffic=false;
       j.yaw=path.yaw;j.stopZ=path.stopZ;j.truckMaxZ=path.lz-path.stopZ;
       schedule(j,t);
       j.truck=world.addVehicle(Flatbed.create(j,path.lx,path.lz));
@@ -165,11 +181,30 @@ function recoveryRoute(world,events){
       j.exitDelay=(j.exitDelay||0)+t-endT+dt;
       j.clearAt=G.t+dt;j.end=Math.max(j.end,j.clearAt+1);
     }
+    if(v.reversingOut){
+      if(!inView(j,v.pose.center)){retryApproach(j,t);return;}
+      const prev=v.lz,dz=dt*6;
+      if(!probe(j,v.lx,prev+dz,0,elevated))v.lz+=dz;
+      Flatbed.locate(j,v,(v.lz-prev)/dt);
+      events.damage(v,dt);
+      if(v.slipT>0){beginSkid(j,v);return;}
+      return;
+    }
     let target=truckLocalZ(t,arriveT,leaveT,j)+(j.exitDelay||0)*5;
     if(j.dockZ!=null&&t<leaveT)target=j.dockZ;
     if(j.dockZ==null)target=Math.min(target,v.lz);
     const prev=v.lz,dz=clamp(target-prev,-dt*10,dt*10);
-    if(dz&&!probe(j,v.lx,prev+dz,0,elevated))v.lz+=dz;
+    if(dz&&!probe(j,v.lx,prev+dz,0,elevated)){
+      v.lz+=dz;
+      v.blockedT=0;
+    }else if(dz<0&&j.dockZ==null){
+      v.blockedT=(v.blockedT||0)+dt;
+      if(v.blockedT>3.5){
+        if(v.lz<=j.stopZ+2.5){j.dockZ=v.lz;v.blockedT=0;}
+        else if(!inView(j,v.pose.center)){retryApproach(j,t);return;}
+        else{v.reversingOut=true;v.blockedT=0;return;}
+      }
+    }
     Flatbed.locate(j,v,(v.lz-prev)/dt);
     events.damage(v,dt);
     if(v.slipT>0){beginSkid(j,v);return;}
@@ -191,6 +226,7 @@ function recoveryRoute(world,events){
   function retryApproach(j,t){
     if(inView(j,j.truck.pose.center)){schedule(j,t-6);return;}
     walkAway(j);j.boarded=false;j.exitDelay=0;j.dockZ=null;
+    j.retryTraffic=true;
     leaveTruck(j);
     schedule(j,t+1);
   }

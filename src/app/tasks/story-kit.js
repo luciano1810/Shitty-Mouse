@@ -3,7 +3,21 @@
 const StoryKit = (()=>{
   'use strict';
   const stages=[], prompts=[], markers=[];
-  let starting=true;
+  let starting=true,tail=null;
+
+  // 最后一次互动会立即切章。只留下原楼层的短时特效，人物和碰撞照常清场。
+  function clearTail(){
+    if(!tail)return;
+    StoryProps.dispose(tail.group);
+    tail=null;
+  }
+  function tickTail(){
+    if(!tail)return;
+    if(tail.scope!==WorldManager.layer()||G.over||TideStory.state.interrupted)return clearTail();
+    const {group,start,animate}=tail;
+    animate(group,G.t-start);
+    if(!group.visible)clearTail();
+  }
 
   function register(stage,{kinds,priority,marker=true}){
     Interactions.register(kinds,{scan:()=>TideStory.state.interrupted?null:stage.offer(),
@@ -14,10 +28,12 @@ const StoryKit = (()=>{
     if(marker)markers.push(stage);
   }
   function reset(){
+    clearTail();
     TideStory.reset();starting=true;
     for(const stage of stages)stage.reset();
   }
   function update(dt){
+    tickTail();
     if(!G.running||G.over||TideStory.state.interrupted)return;
     TideStory.update(dt);
     if(starting){starting=false;OpeningScene.start();return;}
@@ -79,7 +95,21 @@ const StoryKit = (()=>{
   }
   // 同一楼层只挂一次剧情。失去支撑时清理交互、模型和演员，不在其他楼层补造任务。
   function indoor(welcome,perform){
-    const room={clear,sync,mount};
+    const room={clear,sync,mount,finishBurst};
+    function finishBurst(animate){
+      const group=room.fx;
+      if(!group?.parent)return;
+      clearTail();
+      group.updateWorldMatrix(true,false);
+      group.matrixWorld.decompose(group.position,group.quaternion,group.scale);
+      // Only detach the stage performer when changing chapter. It shares
+      // the effect's local origin. The source collider leaves on schedule.
+      if(group.performer&&group.parent?.visible)group.add(group.performer);
+      R3.add(group);
+      room.fx=null;
+      tail={group,start:G.t,scope:WorldManager.layer(),animate};
+      tickTail();
+    }
     function mount(identity,build){
       const {site,key:scope}=room;
       const pos=StoryRoutes.position(site),layerY=CITYGAME.floorBaseY();

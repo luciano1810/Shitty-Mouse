@@ -5,7 +5,7 @@ const RoomSuites = (() => {
   const {entranceCell,rectsOverlap}=RoomLayout;
   const {furnishing,bayRect}=RoomFurnishing;
   const {fitLobby,fitSpecialist}=WorkLayout;
-  const {fitShopFloor,shopDevice,fitHaijiao,fitAuditorium}=ShopLayout;
+  const {fitShopFloor,fitShopFloorGround,shopDevice,fitHaijiao,fitAuditorium}=ShopLayout;
   function furnishShopSuite(p,rng){
     const {guest,service,wallY}=p.shopSuite;
     const hall=furnishing(p,{x:0,y:0,w:p.w,h:wallY},rng);
@@ -144,10 +144,12 @@ const RoomSuites = (() => {
     if(p.kit==='放映厅'&&program!=='lobby'&&fitAuditorium(p,whole,rng))return;
     const publicArea={...whole};
     for(const r of rooms){
-      if(r.side==='N'){
-        const a=r.y+r.h+1;
-        publicArea.h-=Math.max(0,a-publicArea.y);publicArea.y=a;
-      }else publicArea.h=Math.min(publicArea.h,r.y-1-publicArea.y);
+      if(r.w>=whole.w-4){
+        if(r.side==='N'){
+          const a=r.y+r.h+1;
+          publicArea.h-=Math.max(0,a-publicArea.y);publicArea.y=a;
+        }else publicArea.h=Math.min(publicArea.h,r.y-1-publicArea.y);
+      }
     }
     const main=furnishing(p,publicArea,rng),all=furnishing(p,whole,rng);
     const left=rng()<.5?0:1;
@@ -157,6 +159,10 @@ const RoomSuites = (() => {
     const receive=clamp((arrival.gx-margin)/Math.max(1,whole.w-1),0,1);
     for(const bath of features)if(bath.kind==='bath')furnishing(p,bath,rng).bathroom();
     if((program==='retail'||program==='restaurant')&&fitHaijiao(p,main))return;
+    if(!p.level&&(program==='retail'||program==='restaurant')){
+      fitShopFloorGround(p,whole,rng,features.find(f=>f.singleShopBack));
+      return;
+    }
     if(program==='apartment'||program==='hotel'||program==='medical'){
       const medical=program==='medical',hotel=program==='hotel';
       for(const r of rooms){
@@ -202,9 +208,15 @@ const RoomSuites = (() => {
         if(p.buildingId==='arcade-113')shopDevice(main,'newsRack',.95,.64,true);
         if(p.buildingId==='arcade-117')shopDevice(main,'waterDispenser',.69,.44);
         main.lounge(1-cookSide,style===2?1:0,publicArea.w>=12);
-        if(!main.table(cookSide,publicArea.h>=8?.5:1,publicArea.w*publicArea.h>=70)){
+        if(!main.table(cookSide,publicArea.h>=8?(!p.level?.42:.5):(!p.level?.75:1),publicArea.w*publicArea.h>=(!p.level?65:70))){
           const dining=[{kind:'table',x:0,y:0,w:1,h:1},{kind:'chair',x:0,y:1,w:1,h:1,extra:{flip:true}}];
           main.near(cookSide,1,dining,true,w+h);
+        }
+        if(!p.level){
+          const entryU=clamp((arrival.gx-publicArea.x)/Math.max(1,publicArea.w-1),0,1);
+          const entryV=clamp((arrival.gy-publicArea.y)/Math.max(1,publicArea.h-1),0,1);
+          main.foyerRun(entryU,entryV>.5?1:0,entryV>.5);
+          main.put('bin',cookSide,.18);
         }
         for(const r of features.filter(f=>f.kind==='utility')){
           const wash=furnishing(p,r,rng),back=r.side==='N'?0:1;
@@ -214,9 +226,20 @@ const RoomSuites = (() => {
         }
         if(!rooms.length)main.desk(1-left,1);
         if(publicArea.w*publicArea.h>=80 && rooms.length && style===1)main.desk(.5,0);
-        main.near(1-cookSide,style===2?0:1,[{kind:'bookshelf',x:0,y:0,w:2,h:1,access:[0,1]},
-          {kind:'armchair',x:0,y:2,w:1,h:1,access:[0,-1],extra:{flip:true}}],'private',2);
-        main.put('cabinet',cookSide,0,2);
+        if(!p.level){
+          main.put('sideboard',cookSide,.78,2,1,[0,-1],true)||main.put('cabinet',cookSide,0,2);
+          main.wallConsole(1-cookSide,style===2?0:1,'bookshelf',2,style!==2);
+          if(publicArea.w*publicArea.h>=120){
+            main.readingNook(.5,0,false)||main.loungeIsland(.5,.35,false)||main.readingNook(cookSide,1,true);
+            main.sideRun(0,.55,'sideboard',2);
+            main.sideRun(1,.55,'bookshelf',2);
+            main.put('plantbig',.5,1);
+          }
+        }else{
+          main.near(1-cookSide,style===2?0:1,[{kind:'bookshelf',x:0,y:0,w:2,h:1,access:[0,1]},
+            {kind:'armchair',x:0,y:2,w:1,h:1,access:[0,-1],extra:{flip:true}}],'private',2);
+          main.put('cabinet',cookSide,0,2);
+        }
         if(publicArea.h>=5)features.push({...publicArea,kind:'living'});
       }
     }else if(program==='school'){
@@ -361,6 +384,30 @@ const RoomSuites = (() => {
     const booth=features.find(f=>f.kind==='booth');
     const guard=furnishing(plan,booth||zone,rng);
     guard.desk(0,0,1);guard.put('locker',1,0);
+    if(!plan.level){
+      // 首层按走廊拆成南北双停车带，紧贴南北墙对向排车位，中央留出笔直车道。
+      const c=plan._corridor,bands=[];
+      if(!plan.meta.thinWalls){
+        const nx0=plan.stairs?plan.stairs.gx+plan.stairs.w+1:zone.x;
+        const nx1=plan.elevator?plan.elevator.gx-1:zone.x+zone.w;
+        if(c.walkY-zone.y>=4&&nx1-nx0>=3)bands.push({x:nx0,y:zone.y,w:nx1-nx0,h:c.walkY-zone.y,alignTop:true});
+        if(zone.y+zone.h-(c.walkY2+1)>=4)bands.push({x:zone.x,y:c.walkY2+1,w:zone.w,h:zone.y+zone.h-(c.walkY2+1),alignTop:false});
+      }else bands.push({x:zone.x,y:zone.y,w:zone.w,h:zone.h,alignTop:true});
+      for(const band of bands){
+        const yRows=band.h>=10?[band.y,band.y+band.h-4]:[band.alignTop?band.y:band.y+band.h-4];
+        for(const y of yRows){
+          if(y<zone.y||y+4>zone.y+zone.h)continue;
+          for(let x=band.x;x+3<=band.x+band.w;x+=4){
+            if(booth&&rectsOverlap({x,y,w:3,h:4},{x:booth.x-1,y:booth.y-1,w:booth.w+2,h:booth.h+2}))continue;
+            plan._group([{kind:'parkingline',x,y,w:1,h:4},{kind:'car',x:x+1,y,w:2,h:4}]);
+          }
+        }
+      }
+      const util=furnishing(plan,zone,rng);
+      util.put('locker',1,0,2,1,[0,1]);util.put('rack',0,1,1,2);
+      util.put('bin',1,1);util.wallDevice('vendingIndoor',0,0);
+      return;
+    }
     for(let y=zone.y+1;y+4<=zone.y+zone.h;y+=6){
       for(let x=zone.x+1;x+3<=zone.x+zone.w;x+=4){
         if(booth&&rectsOverlap({x,y,w:3,h:4},booth))continue;

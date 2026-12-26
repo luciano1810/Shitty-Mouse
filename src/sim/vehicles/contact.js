@@ -87,7 +87,7 @@ function vehicleContacts(unit,now,playerActor,playerBody){
     const {len,wid,yaw=0,kind,wheel,scale=1}=pose;
     const cab=carCabinSpan(kind,len,wid);
     const tires=carWheelSpec(wid,len,wheel,wheel?scale:1);
-    return {yaw,side:cab.halfW,front:cab.front,door:clamp((cab.front-cab.back)*.55,.58,1.36),
+    return {yaw,spoked:/^(bike|bicycle|tricycle)$/i.test(kind),side:cab.halfW,front:cab.front,door:clamp((cab.front-cab.back)*.55,.58,1.36),
       height:clamp(RoadFleet.carHeight(kind,wid)*.74,.58,1.53),
       axles:tires.axles.map(x=>x*tires.scale),track:tires.track,radius:tires.R,tire:tires.tire,
       open:/^(scooter|motorbike|motorcycle|ebike|bike|bicycle|tricycle|trolley|cart|rickshaw|beltLoader)$/i.test(kind)};
@@ -197,7 +197,7 @@ function sweepVehicle(boxes,from,to,length,width,height){
   let limit=1;
   for(const b of boxes){
     if(!limit)break;
-    if(b.owner?.cameraOnly||b.carRef&&!b.carRef.tow)continue;
+    if(b.owner?.cameraOnly)continue;
     const depth=t=>{
       const y=from.y+dy*t;
       if(b.high<=y+.098||b.low>=y+height)return -Infinity;
@@ -212,10 +212,11 @@ function sweepVehicle(boxes,from,to,length,width,height){
     for(let i=1;lo<limit;i++){
       let hi=Math.min(limit,i/steps);
       const pen=depth(hi);
-      if(pen>allowed+1e-7){
+      const maxPen=allowed>.002?allowed-1e-4:allowed+1e-7;
+      if(pen>maxPen){
         for(let j=0;j<7;j++){
           const mid=(lo+hi)*.5;
-          if(depth(mid)>allowed)hi=mid;
+          if(depth(mid)>maxPen)hi=mid;
           else lo=mid;
         }
         limit=lo;

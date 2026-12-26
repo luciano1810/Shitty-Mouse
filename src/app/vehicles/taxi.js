@@ -7,17 +7,7 @@ const TaxiParking=taxiParking({
   free:(car,x,y)=>safeSurface(x/TILE,y/TILE,car.y,'street'),
   blocked(car,c,from,to){
     const len=c.w/TILE,wid=c.h/TILE;
-    if(CONTACT3.vehicleTravel(from,to,len,wid,RoadFleet.carHeight(c.kind,wid),car)<1)return true;
-    for(const b of G.cars){
-      if(b.tow||b.towed||Math.abs(car.y-b.deckY)>1.25)continue;
-      if(ContactMath.overlap(to.x,to.z,len,wid,to.yaw,b.x/TILE,b.y/TILE,b.w/TILE,b.h/TILE,carYaw(b)))return true;
-    }
-    let hit=false;
-    CL3.nearCars(to.x,to.z,8,(b,m)=>{
-      if(b===car||Math.abs(car.y-b.y)>1.25)return;
-      if(ContactMath.overlap(to.x,to.z,len,wid,to.yaw,b.x,b.z,m.len*b.scale,m.wid*b.scale,b.yaw+(b.effect?.skid||0)))hit=true;
-    });
-    return hit;
+    return !!TrafficContact.travel(car,from,to,len,wid,RoadFleet.carHeight(c.kind,wid));
   },
   visible:(car,c)=>CL3.inView(car.x,car.z,car.y,c.w/(2*TILE)),
   crash:crashCar,

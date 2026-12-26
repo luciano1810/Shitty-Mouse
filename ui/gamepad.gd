@@ -111,6 +111,8 @@ func label(key: String) -> String:
 func hint(text: String) -> String:
 	if not active:
 		return text
+	if text.begins_with("空格跳跃") or text.begins_with("左半屏移动"):
+		return "左摇杆移动 · %s 跳跃 · %s 拉屎/蓄满喷射 · %s 冲刺 · %s 任务 · %s 地图"%[label("A"),label("RT"),label("LT"),label("Y"),label("Back")]
 	var s=text.replace("空格 / 左键",label("A")+" / "+label("RT")).replace("轻点屏幕挣脱",label("RT")+" 挣脱")
 	s=s.replace("左键",label("RT")).replace("空格键",label("A")).replace("空格",label("A")).replace("Shift",label("LT"))
 	s=s.replace("点按跟随","L3 跟随").replace("点按返回","L3 返回")
@@ -353,11 +355,23 @@ func _play_step(left: Vector2,right: Vector2,dt: float) -> void:
 			ui.game.enqueue(["wheel",amount*45.])
 			zoom_time=.11
 
+func _map_bounds() -> Rect2:
+	var region=ui.atlas.region
+	if not ui.atlas.indoor:
+		if ui.atlas.map_layer==2:
+			region=region.merge(ui.atlas.bus.box)
+		region=region.expand(Vector2(region.position.x,region.position.y-80))
+	return region.grow(-.5)
+
 func _map_button(key: int) -> void:
 	match key:
 		JOY_BUTTON_A:
 			if cursor_valid:
-				ui.atlas.choose(cursor)
+				var hit=ui._hit(cursor*ui.factor+ui.ui_origin)
+				if hit and hit.action[0]!="pan":
+					ui._dispatch(hit.action)
+				else:
+					ui.atlas.choose(cursor)
 		JOY_BUTTON_B,JOY_BUTTON_BACK:
 			ui._dispatch(["map"])
 		JOY_BUTTON_START:
@@ -387,7 +401,7 @@ func _map_step(left: Vector2,right: Vector2,dt: float) -> void:
 		return
 	var nudge=_dpad()
 	var movement=(left*485.+nudge*142.)*dt
-	var limit=atlas.region.grow(-.5)
+	var limit=_map_bounds()
 	var p=cursor+movement
 	cursor=p.clamp(limit.position,limit.end)
 	if not atlas.indoor:
@@ -833,7 +847,7 @@ func overlay() -> void:
 	if not active:
 		return
 	if ui.modal=="map":
-		var bounds=ui.atlas.region.grow(-.5)
+		var bounds=_map_bounds()
 		if not cursor_valid:
 			cursor=ui.atlas.project(ui.atlas.player)
 			if not bounds.has_point(cursor):

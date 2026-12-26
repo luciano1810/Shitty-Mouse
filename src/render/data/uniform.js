@@ -23,6 +23,7 @@ const uniformLibrary={
     },
     {
       "name": "coating",
+      "finish": "plastic",
       "color": [
         1,
         1,
@@ -35,6 +36,7 @@ const uniformLibrary={
     },
     {
       "name": "trim",
+      "finish": "metal",
       "color": [
         1,
         1,

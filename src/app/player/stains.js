@@ -16,7 +16,7 @@ function placePile(p,onRail,passage){
     if(onRail)Evidence.within(p,BAYRAIL.drop,p);
     else CITYGAME.dropInTransit(p);
   }else{
-    if(rat.onCar && rat.jumpY>0 && p.floor===G.floor && !G.inHole)landOnSupport(p);
+    if(rat.onCar&&(rat.jumpY>0||BusRide.active())&&p.floor===G.floor&&!G.inHole)landOnSupport(p);
     Stains.add(p,rat);
   }
 }

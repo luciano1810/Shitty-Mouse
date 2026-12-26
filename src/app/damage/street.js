@@ -14,6 +14,12 @@ const StreetDamage=(()=>{
     if(p.scope==='street' && /^(tree|streetlamp|lamp|gardenLamp|lotLamp|cornerLamp|trafficlight|billboard|gantry)$/i.test(t)){
       spawnFallenProp(o,t,p,fromRat);
     }
+    if(p.scope==='street'&&/^busstop$/i.test(t)&&o.family==='life'){
+      // 简式站牌沿用原损毁登记，不引入新的倒伏伤害或阻路规则。
+      const {dx,dz}=hitDirection(p);
+      const f=WRECK3.toppleProp({...p,base:o.y??p.base},t,dx,dz,{len:2.55,rad:.069,duration:.79,stay:17});
+      f.source=o;
+    }
     // 滨海海堤栏杆破口：允许失控车辆和被撞飞的行人/猫从缺口落海
     if(p.scope==='street' && /^railing$/i.test(t)){
       let sx=0,sz=0,found=false;
@@ -56,12 +62,12 @@ const StreetDamage=(()=>{
           ? {len,rad:.16,topW:.45,topH:1.1,topD:.45,color:0x4a525a,topColor:0x2a2f36,duration:.88,stay:22}
           : {len,rad:.14,topW:.55,topH:.28,topD:.9,color:0x4f5862,topColor:0xffe5a0,duration:.82,stay:22};
     const cause=Evidence.active;
-    WRECK3.toppleProp(p,t,dx,dz,dims,(tipX,tipZ,midX,midZ)=>{
+    const fallen=WRECK3.toppleProp(p,t,dx,dz,dims,(tipX,tipZ,midX,midZ)=>{
       const heavy=/^(gantry|billboard|tree)$/i.test(t);
       const ob={x:midX,z:midZ,tipX,tipZ,scope:p.scope,base:p.base??0,r:clamp(len*.38,1.5,3.8),life:dims.stay,fromRat:!!fromRat,cause,type:t,heavy};
       fallenObstacles.push(ob);
       if(fallenObstacles.length>28)fallenObstacles.shift();
-      CL3.markHazard(midX,midZ,Math.max(2.8,len*.44),ob.base);
+      CL3.markHazard(midX,midZ,Math.max(2.8,len*.44),ob.base,ob);
       const landP={x:tipX,z:tipZ,base:ob.base,y:ob.base+.35,scope:'street'};
       WRECK3.plume(landP,'dust',1.15,heavy?1.45:1.0);
       WRECK3.scatter(landP,isTree?'green':'metal',heavy?16:9,heavy?1.35:.95);
@@ -85,6 +91,7 @@ const StreetDamage=(()=>{
         });
       }
     });
+    fallen.source=o;
   }
   return {utility,water};
 })();

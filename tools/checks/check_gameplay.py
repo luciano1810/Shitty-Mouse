@@ -9,6 +9,8 @@ from host import CHECKS, ROOT, check_project
 
 
 def install_checks(dest, newbay):
+    shutil.copy2(CHECKS / "wreck_contact.js", dest)
+    shutil.copy2(CHECKS / "native_accidents.js", dest)
     shutil.copy2(CHECKS / "gameplay_checks.js", dest)
     if newbay:
         # Inspect the actual lane graph in this isolated test project.
@@ -36,7 +38,7 @@ def install_checks(dest, newbay):
     (dest / "rail_route_check.js").write_text(route.replace(anchor, anchor+"Tide.testRailStep(dt);"))
     shutil.copy2(CHECKS / "flight_checks.js", dest / "flight_checks.js")
     with (dest / "runtime/scripts.lst").open("a") as scripts:
-        scripts.write("\nrail_route_check.js\ngameplay_checks.js\nflight_checks.js\n")
+        scripts.write("\nrail_route_check.js\nwreck_contact.js\nnative_accidents.js\ngameplay_checks.js\nflight_checks.js\n")
 
 
 def main():
@@ -47,18 +49,31 @@ def main():
     subset.add_argument("--impact", action="store_true", help="Check only the first stand, runway impact and fire effects")
     subset.add_argument("--book", action="store_true", help="Check only the standalone achievements, title, pause and report UI")
     subset.add_argument("--spray", action="store_true", help="Check charge, spray movement, collision, input buffering and escapes")
-    subset.add_argument("--story", action="store_true", help="Follow chapter handoffs in a single round, including delayed news and a restart")
+    subset.add_argument("--story", action="store_true", help="Follow two campaigns through alternate venues, delayed news and restarts")
     subset.add_argument("--screen", action="store_true", help="Check the downtown broadcast on its real facade and the map marker")
     subset.add_argument("--newbay", action="store_true", help="Check New Bay City shops and both island transfers")
+    subset.add_argument("--frontages", action="store_true", help="Capture six additional standard building types")
     subset.add_argument("--assets", action="store_true", help="Check close-up models, material channels and destruction")
+    subset.add_argument("--soak", action="store_true", help="Render 30+ minutes of trips and record native and GPU allocations")
     args = cli.parse_args()
+    if args.soak and not args.capture:
+        cli.error("--soak requires --capture DIRECTORY for a rendered run")
     with check_project() as (dest, run):
+        if args.soak:
+            for file in ("native_soak.js", "native_soak.gd"):
+                shutil.copy2(CHECKS / file, dest)
+            with (dest / "runtime/scripts.lst").open("a") as scripts:
+                scripts.write("\nnative_soak.js\n")
+            run("gameplay_checks.gd", ["--soak"], capture=args.capture, frames=500000,
+                size="1360x850", timeout=5400, markers=["[SOAK] end", "[PASS] gameplay checks"])
+            return
         if args.story:
             shutil.copy2(CHECKS / "story_checks.js", dest)
             with (dest / "runtime/scripts.lst").open("a") as scripts:
                 scripts.write("\nstory_checks.js\n")
-        elif args.assets:
-            subprocess.run(["node", ROOT / "tools/assets/bake.cjs", "--check"], check=True)
+        elif args.assets or args.frontages:
+            if args.assets:
+                subprocess.run(["node", ROOT / "tools/assets/bake.cjs", "--check"], check=True)
             shutil.copy2(ROOT / "tools/assets/inspect.js", dest / "assets.js")
             with (dest / "runtime/scripts.lst").open("a") as scripts:
                 scripts.write("\nassets.js\n")
@@ -82,7 +97,7 @@ def main():
     }
     """ + hook))
         flags = ["--" + key for key, value in vars(args).items() if key != "capture" and value]
-        run("gameplay_checks.gd", flags, capture=args.capture, frames=1500,
+        run("gameplay_checks.gd", flags, capture=args.capture, frames=3000 if args.response else 1500,
             size="1600x900" if args.book else "1360x850", timeout=420, markers=["[PASS] gameplay checks"])
         if args.assets and args.capture:
             subprocess.run(["node", ROOT / "tools/assets/compare.cjs", args.capture], check=True)

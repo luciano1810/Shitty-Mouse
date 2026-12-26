@@ -1,0 +1,143 @@
+// 低地板公交。车头 +Z、路缘 -X。车壳留出门洞和通透过道，近景细节跟随同一副车架。
+function buildBusGeo(){
+  const {len:L,wid:W}=RoadFleet.dimensions.bus;
+  const {floor,front,rear,doorWidth,seats,driver,reader,dash,poles}=BusCabin;
+  const paint=[],trim=[],lights=[],panes=[],leaf=[];
+  const white='#ffffff',rubber='#20262f',cream='#eee7d5',steel='#a5b4b4',dark='#30434b';
+  const yellow='#f6b939',fabric='#397a84',shell='#224859',safety='#f17b32';
+  const {addPart,addSeg,boxG,cylG,torusG,bake}=RIG;
+  const box=(set,c,x,y,z,w,h,d)=>addPart(set,boxG(w,h,d),c,x,y,z);
+  const bar=(c,a,b,r=.011)=>addSeg(trim,new THREE.Vector3(...a),new THREE.Vector3(...b),r,r,c,7);
+  const wheel={R:.218,tire:.133,track:.466,axles:[-L*.34,L*.26]};
+  // 轴间底盘、轮罩及弧形车顶。门槛、过道和立柱都从同一地板标高装配。
+  box(trim,rubber,0,.181,0,.774,.083,4.79);
+  box(trim,'#435356',0,floor-.039,0,1.037,.078,4.948);
+  box(trim,'#667477',0,floor-.004,-.015,.424,.011,4.556);
+  for(const side of [-1,1]){
+    box(trim,yellow,side*.181,floor+.004,-.097,.009,.003,4.54);
+    for(const z of wheel.axles){
+      box(trim,dark,side*.39,.345,z,.205,.198,.494);
+      for(let i=0;i<8;i++){
+        const a=(i+.5)*Math.PI/8;
+        addPart(trim,boxG(.034,.032,.094),rubber,side*.528,.218+.239*Math.sin(a),z+.239*Math.cos(a),-a-Math.PI/2);
+      }
+    }
+  }
+  addPart(paint,FORM3.loft('z',[
+    [-2.525,.454,.048,0,1.669],[-2.427,.535,.067,0,1.678],
+    [2.377,.535,.067,0,1.678],[2.519,.456,.049,0,1.669]
+  ],16,.34),white);
+  box(trim,cream,0,1.614,0,.993,.025,4.852);
+  for(const s of [-1,1]){
+    for(const k of [-1,1])addPart(paint,boxG(.113,1.242,.147),white,s*.478,1.038,k*2.447,0,-s*k*.454);
+    box(trim,rubber,s*.523,1.584,-.012,.033,.066,4.799);
+    box(trim,'#e6ebe4',s*.315,1.582,-.153,.126,.046,4.304);
+    for(const z of [-1.688,-.265,1.101])box(lights,'#ffeccc',s*.315,1.552,z,.073,.012,.867);
+    // 连续窗槛、分段腰线、上推窗与车身门洞。
+    for(let i=0;i<8;i++){
+      const z=-2.105+i*.595;
+      box(trim,rubber,s*.518,1.21,z-.295,.043,.763,.047);
+      if(s<0&&[3,7].includes(i)){
+        const at=i===7?front:rear;
+        box(trim,yellow,-.411,floor+.003,at,.243,.012,doorWidth+.008);
+        for(const d of [-1,1]){
+          const end=at+d*(doorWidth*.5+.012);
+          box(trim,rubber,-.511,.912,end,.069,1.298,.048);
+          bar(yellow,[-.421,.295,end],[-.421,1.548,end],.016);
+          for(const h of [.492,1.249])bar(steel,[-.42,h,end],[-.515,h,end]);
+        }
+        continue;
+      }
+      const axle=wheel.axles.some(a=>Math.abs(a-z)<.36);
+      const bottom=axle?.459:.235;
+      box(paint,white,s*.498,(bottom+.867)/2,z,.071,.867-bottom,.598);
+      box(trim,cream,s*.538,.72,z,.012,.11,.597);
+      box(trim,steel,s*.54,.632,z,.011,.024,.597);
+      box(trim,rubber,s*.524,.862,z,.037,.039,.593);
+      box(trim,'#bfcfc7',s*.449,.846,z,.126,.039,.587);
+      box(panes,'#99d5df',s*.523,1.225,z,.012,.685,.56);
+      box(trim,dark,s*.532,1.417,z,.029,.021,.554);
+      box(trim,rubber,s*.531,1.498,z+.068,.023,.142,.017);
+      if(i===1||i===5)box(trim,safety,s*.417,1.053,z-.272,.026,.148,.03);
+    }
+    for(const z of [-2.29,-1.143,.032,.904,1.625])box(lights,'#ffbc47',s*.54,.414,z,.014,.046,.083);
+    // 两段顶置风道、吊环与黄色停车按钮。
+    bar(yellow,[s*.206,1.509,-2.23],[s*.206,1.509,1.579],.014);
+    for(const z of [-1.82,-.63,.56,1.16]){
+      box(trim,rubber,s*.206,1.438,z,.014,.136,.023);
+      addPart(trim,torusG(.045,.008,5,12),yellow,s*.206,1.338,z,0,Math.PI*.5);
+    }
+    for(const z of poles){
+      bar(yellow,[s*.209,floor,z],[s*.209,1.607,z],.013);
+      box(trim,rubber,s*.209,.968,z,.042,.118,.048);
+      box(trim,'#ff5438',s*.187,.98,z,.012,.038,.029);
+    }
+  }
+  // 一副软包座椅网格，前门验票区与后门之间保留贯通过道。
+  const back=FORM3.loft('y',[[0,.146,.032],[.233,.144,.038],[.324,.133,.026],[.354,.114,.02]],12,.43);
+  const cushion=FORM3.loft('y',[[0,.122,.138],[.023,.144,.154],[.063,.14,.149],[.078,.126,.129]],16,.41);
+  for(const seat of [...seats,driver]){
+    const {x,z}=seat,c=seat===driver?'#495565':z>1?'#b66338':fabric;
+    box(trim,shell,x,.366,z,.174,.205,.133);
+    box(trim,shell,x,.469,z,.29,.045,.296);
+    addPart(trim,cushion,c,x,.483,z+.017);
+    addPart(trim,back,shell,x,.51,z-.127,-.137);
+    addPart(trim,boxG(.243,.242,.041),c,x,.679,z-.121,-.137);
+    box(trim,steel,x,.848,z-.178,.205,.022,.061);
+    bar(steel,[x-.083,.841,z-.177],[x-.083,.886,z-.177]);
+    bar(steel,[x+.083,.841,z-.177],[x+.083,.886,z-.177]);
+    bar(steel,[x-.083,.886,z-.177],[x+.083,.886,z-.177]);
+  }
+  // 驾驶台、方向盘、双表、刷卡机、线路屏底座及内后视镜。
+  box(trim,dark,dash.x,.588,dash.z,dash.w,.553,dash.d);
+  box(trim,rubber,driver.x,.887,2.207,.294,.105,.157);
+  for(const s of [-1,1]){
+    addPart(trim,cylG(.039,.039,.016,12),'#a2c6cb',driver.x+s*.061,.895,2.129,Math.PI/2);
+    box(trim,'#ff7841',.244+s*.061,.895,2.119,.004,.051,.006);
+  }
+  addPart(trim,torusG(.119,.014,6,22),rubber,driver.x,.878,2.024,.951);
+  bar(rubber,[driver.x,.878,2.024],[driver.x,.746,2.151],.022);
+  box(trim,steel,driver.x,.878,2.024,.227,.032,.024);
+  box(trim,'#1a5964',reader.x,.635,reader.z,.117,.74,.138);
+  box(trim,'#ffce51',reader.x,.984,reader.z,.139,.159,.154);
+  box(trim,rubber,reader.x,1.008,reader.z-.081,.116,.066,.016);
+  box(trim,'#8fffd2',reader.x,1.016,reader.z-.093,.077,.023,.01);
+  box(trim,rubber,.192,1.358,2.302,.206,.086,.051);
+  box(trim,steel,.192,1.358,2.274,.189,.067,.013);
+  box(trim,rubber,0,1.503,2.429,.908,.193,.187);
+  box(trim,rubber,0,1.495,-2.505,.88,.156,.064);
+  box(panes,'#90c9d8',0,1.129,2.508,.934,.566,.018);
+  box(panes,'#90c9d8',0,1.134,-2.508,.927,.565,.018);
+  for(const s of [-1,1]){
+    box(paint,white,0,.547,s*2.444,.945,.621,.112);
+    box(trim,rubber,0,.343,s*2.493,1.016,.135,.123);
+    box(trim,cream,0,.39,s*2.561,.238,.067,.017);
+    box(trim,rubber,s*.488,1.549,2.394,.172,.027,.109);
+    box(trim,rubber,s*.553,1.411,2.403,.047,.279,.091);
+    box(trim,steel,s*.553,1.421,2.353,.036,.187,.015);
+    box(trim,rubber,s*.346,.571,2.511,.219,.129,.058);
+    box(lights,'#ffe5bf',s*.351,.579,2.541,.181,.079,.014);
+    box(lights,'#ffab32',s*.447,.68,2.519,.031,.111,.028);
+    box(lights,'#ed452e',s*.409,.594,-2.521,.084,.278,.036);
+    box(lights,'#ff3828',s*.423,1.612,-2.487,.055,.035,.034);
+    box(trim,rubber,s*.234,1.054,2.531,.365,.016,.014);
+    bar(rubber,[s*.184,.879,2.534],[s*.276,1.054,2.534],.009);
+  }
+  for(let i=-1;i<=1;i++)box(trim,steel,0,.581+i*.055,2.512,.423,.016,.012);
+  for(let j=0;j<6;j++)box(trim,rubber,0,.498+j*.047,-2.512,.643,.027,.032);
+  box(lights,'#ff3828',0,1.618,-2.507,.365,.036,.028);
+  box(trim,'#cbd0d0',0,1.809,-.609,.793,.187,1.43);
+  for(let j=-4;j<=4;j++)box(trim,rubber,0,1.904,-.61+j*.133,.676,.019,.048);
+  for(const z of [-1.79,.773])box(trim,steel,0,1.748,z,.632,.043,.483);
+  // 四折门的每片独立绕铰链转动。门上小窗与车厢玻璃同时保留透视。
+  for(const d of [-1,1])box(leaf,rubber,0,.909,d*.061,.024,1.264,.014);
+  for(const h of [.303,.856,1.53])box(leaf,rubber,0,h,0,.026,.061,.14);
+  box(leaf,yellow,0,.414,0,.027,.043,.126);
+  box(leaf,steel,0,1.175,.052,.033,.061,.032);
+  for(const part of trim){
+    if(part.c===rubber)part.finish=SURFACE3.codes.rubber;
+    if(part.c===fabric||part.c===shell||part.c==='#b66338')part.finish=SURFACE3.codes.cloth;
+  }
+  return {paint:bake(paint),trim:RoadModels.bakeTrim(trim),lights:bake(lights),glass:bake(panes),
+    leaf:RoadModels.bakeTrim(leaf),len:L,wid:W,mount:{side:.368,y:.579,nose:2.541},roof:1.91,wheel};
+}

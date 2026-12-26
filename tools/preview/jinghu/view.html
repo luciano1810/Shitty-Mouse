@@ -1,0 +1,256 @@
+<!doctype html><html lang="zh-Hans"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,"><title>镜湖足球场 · 潮湾市建筑研究 01</title>
+<style>
+:root{--paper:#f8f6ef;--ink:#123b3d;--mint:#92d2bb;--verm:#db542d;--line:#d2d9ce;--muted:#617974}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px "PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}button,a{color:inherit;background:none;border:0;text-decoration:none;font:inherit;cursor:pointer;touch-action:manipulation}button:hover,a:hover{color:var(--verm)}button:focus-visible,a:focus-visible{outline:3px solid #fe944f}
+main{display:grid;grid-template-columns:minmax(0,1fr) clamp(330px,26vw,445px);height:100svh}#stage{position:relative;overflow:hidden;background:#cadfdc;color:var(--ink);isolation:isolate}#stage canvas{width:100%;height:100%;display:block;cursor:grab;touch-action:none}#stage canvas:active{cursor:grabbing}
+#brand{position:absolute;top:28px;left:30px;display:flex;align-items:center;gap:18px;pointer-events:none}#brand svg{width:55px;height:55px}#brand b{font-size:clamp(21px,2.4vw,38px);letter-spacing:.11em;font-weight:800;}#brand small{display:block;letter-spacing:.225em;font:700 10px Avenir Next,Arial;letter-spacing:.245em;margin-top:3px}
+#tools{position:absolute;right:25px;top:30px;display:flex;gap:4px}#tools button,.chip{min-width:36px;height:36px;background:var(--paper);border:1px solid #17434026;border-radius:5px;padding:0 9px;color:var(--ink);font:600 14px sans-serif}#tools button:hover,#tools button.on,.chip{background:var(--ink);color:white}
+#compass{position:absolute;left:30px;bottom:32px;pointer-events:none;font:700 12px Avenir Next,Arial;text-align:center}#arrow{height:45px;display:block;margin:auto auto 9px}#scale{border:solid currentColor;border-width:0 1px 2px;height:6px;margin-top:3px}
+#help{position:absolute;bottom:32px;right:27px;font-size:12px;letter-spacing:.06em;padding:7px 12px;border-radius:4px;background:#faf9f0eb;color:#234747}
+aside{border-left:1px solid #36554c22;display:flex;flex-direction:column;padding:clamp(23px,2.2vw,38px);overflow:auto}
+.meta,footer{display:flex;align-items:center;justify-content:space-between;font:700 11px "Avenir Next",sans-serif;letter-spacing:1.5px}
+.meta span:first-child{color:var(--verm)}.meta{border-bottom:1px solid var(--line);padding-bottom:19px}
+h1{font-size:clamp(25px,2vw,33px);margin:21px 0 8px;font-weight:780;letter-spacing:.02em}
+#copy{font-size:14px;line-height:1.85;margin:0;color:#435b57;min-height:7.28em;text-align:justify}
+#value{padding:12px 0 17px;display:flex;gap:16px;justify-content:space-between;font:700 clamp(16px,1.42vw,24px) "Avenir Next",sans-serif}
+#value span{font-size:11px;display:block;color:var(--muted);font-weight:500}
+@media(min-width:791px) and (max-height:860px){aside{padding:17px 24px}h1{font-size:25px;margin-top:15px}#value{padding:5px 0 10px}nav button{padding:8px}#copy{min-height:6.2em;font-size:13px}nav{margin-bottom:10px}.meta{padding-bottom:12px}}nav{border-top:1px solid var(--line);margin:2px 0 20px}nav button{width:100%;display:grid;grid-template-columns:32px 1fr auto;gap:3px;text-align:left;align-items:center;padding:clamp(7px,1.22vh,15px) 8px;font-weight:650;font-size:14px;border-bottom:1px solid var(--line)}nav em,nav small{font:600 11px "Avenir Next",sans-serif;color:var(--muted);letter-spacing:.5px}nav button.on{background:#164446;color:#fffcf2}nav button.on em,nav button.on small{color:#9fdfc5}
+footer{margin-top:auto;letter-spacing:.05em;font-size:12px;min-height:28px}footer a{font-weight:700}footer span{font-size:11px;color:var(--muted)}#wait{position:absolute;left:50%;top:50%;text-align:center;transform:translate(-50%,-50%);font-weight:700}
+#pins{position:absolute;inset:0;pointer-events:none}.pin{position:absolute;transform:translate(-50%,-100%);white-space:nowrap;background:#123b3dec;color:white;padding:6px 10px;font-size:12px;font-weight:650;border-radius:4px;margin-top:-23px}.pin:before{content:'';position:absolute;top:100%;left:50%;height:21px;width:1.5px;background:var(--ink)}.pin:after{content:'';position:absolute;top:calc(100% + 19px);left:calc(50% - 4px);width:7px;height:7px;border:2px solid white;background:var(--verm);border-radius:50%}
+body.clean main{display:block}body.clean #stage{height:100svh}body.clean aside,body.clean #stage>div{display:none}#stage.dark{color:#fff6dd;--ink:#14393e}
+@media(max-width:790px){
+ main{display:block;height:auto}#stage{height:59svh;min-height:370px;position:sticky;top:0;z-index:4}
+ aside{padding:19px 21px}#brand{left:14px;top:16px;gap:6px}#brand b{font-size:18px}#brand svg{width:32px;height:32px}#brand small{font-size:6px}#tools{right:10px;top:14px;gap:2px}#tools button{min-width:27px;height:29px;padding:0 6px;font-size:11px}@media(max-width:400px){#tools{top:58px}}#help{bottom:14px;right:13px;font-size:10px}#compass{left:15px;bottom:15px;font-size:10px}#arrow{height:30px}.meta{padding-bottom:9px}h1{margin:12px 0 5px;font-size:22px}#copy{min-height:0;line-height:1.68;font-size:13px}nav{display:grid;grid-template-columns:1fr 1fr}nav small{display:none}nav button{font-size:13px;grid-template-columns:20px 1fr;padding:11px 5px}.pin{font-size:10px}
+}
+@media(min-width:791px){body.north nav button{padding-block:clamp(5px,calc(3vh - 20px),12px)}body.north #copy{min-height:5.9em}}
+@media(max-width:790px){body.north #brand small{display:none}}
+</style>
+<main><section id="stage">
+<div id="wait">正在装配镜湖街区…</div>
+<div id="pins"></div>
+<div id="brand"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.8"><rect x="3" y="7" width="58" height="46" rx="17"/><rect x="12" y="15" width="40" height="25" rx="10"/><path d="M32 15v25M8 49q12-6 24-1t24-1"/><circle cx="32" cy="27.5" r="7" fill="#f37140" stroke="none"/></svg><div><b>镜湖足球场</b><small>JINGHU FOOTBALL GROUND</small></div></div>
+<div id="tools"><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button><button id="reset" aria-label="还原视角">↺</button><button id="base" hidden>原路</button><button id="env">周边</button><button id="tag">标注</button><button id="night">夜景</button></div>
+<div id="compass"><svg id="arrow" viewBox="0 0 40 50"><path d="M20 2L36 45 20 35 4 45Z" fill="currentColor"/><path d="M20 11V33L31 40Z" fill="#f6f3e3"/></svg><span id="unit"></span><div id="scale"></div></div>
+<div id="help">拖动旋转　滚轮或双指缩放　Shift 拖动平移</div>
+</section>
+<aside><div class="meta"><span>潮湾市　/　镜湖</span><span id="page">01　/　09</span></div><h1 id="heading"></h1><p id="copy"></p><div id="value"></div>
+<nav id="menu"></nav>
+<footer><span>概念模型　·　游戏内以实景为准</span><a id="file" download="镜湖足球场.glb">下载模型　↓</a></footer></aside>
+</main>
+<script>/*THREE*/</script>
+<script>
+/*DATA*/
+const $=id=>document.getElementById(id),T=THREE
+const views=mapdata.study?.views??{
+ home:['全景鸟瞰','一座跨街的足球场','西侧训练馆和东侧到达厅共用一圈看台、环廊与折板雨篷。首层沿弯道开出两个拱形路口，让环湖西路和 12 路公交从球场下方穿过。','总览',[['46 × 22','球场 / 米'],[seats.toLocaleString('en-US'),'观众席 / 席'],['+11.20','场坪 / 米']],[0,8,0,-.52,.52,100],[['镜湖',43,.1,-6],['环湖西路',12.7,0,21],['主队看台',-33,19,0]]],
+ road:['原路叠合','沿原来的弯道开口','紫线读取环湖西路的现状中心线，圆点是 12 路双向站位。青色表示上层球场的投影，绿虚线标出圈地。点「原路」可收起投影，核对两端路口。','总平面',[['4.50','车行宽 / 米'],['9.40','街道预留 / 米'],['5.29','车行净高约 / 米']],[0,1,1,0,1.5707,113],[['环湖西路',10,0,-19],['桂园街',-19,0,23],['12 路',16.63,0,-2.5],['榕荫路',-32,0,-21]]],
+ field:['比赛与看台','四面围合的看台','小场足球采用东西向布置。两端九排，长边各四排，弧角接成连续看台。六个入口分布在两端，东南角直梯通往场边。技术席另计。','+11.20',[['716','南北两侧'],['564','两端'],['104','四角']],[0,11.3,0,-.28,1.01,85],[['西看台 288',-30,14.8,4],['主席席 72',0,12,-15],['东南直梯',27.75,13.82,11.85]]],
+ sky:['观众环廊','环廊连通两侧看台','两座梯厅接入同层环廊。朝南是球迷商店和简餐，朝北是队务和医疗。临湖一侧保留周末放映，比赛日从六个分区入口验票登场。','+6.40',[['6','登场口'],['4.80','上行高差 / 米'],['2','公共梯厅']],[0,6.5,0,.42,.83,91],[['球迷商店',-11,8.72,6.5],['周末放映',14,8,13],['东梯厅',24,6.4,-4]]],
+ street:['地面与公交','训练馆与到达厅','西侧是通高练球馆、更衣和康复区。东厅连接地铁新出口、票务和直梯。两侧楼梯都通向环廊，观众换区无须穿过车道。','+0.13',[['12','公交线路'],['2','原位站台'],['9.40','街道横向 / 米']],[1,3,1,.14,1.23,95],[['西梯厅',-20.63,6,-4],['主馆训练场',-6,1,6],['球场口',30,3,7.5]]],
+ metro:['地铁接驳','从镜湖站另开一口','蓝色为中央线既有双轨。橙色通道从 B04 站厅西端的非付费区接出，沿湖南岸折向西北。到达东侧球场口后，可选楼梯或直梯上街。','−10.95',[['104','通道长 / 米'],['4.40','净宽 / 米'],['B04','镜湖站']],[69,-8,27,.04,1.14,172],[['球场口',30,1,5],['新增步行通道',70,-10.94,26.9],['B04 镜湖站',118,-10.95,56],['中央线隧道',12,-16,20]]],
+ station:['镜湖站详图','从公共厅接出，保留南口','由两侧站台上行，在原有出站闸外汇合。西端沿北站台上方延伸，穿过站盒北墙后转向湖岸。保留原楼梯、站台、闸机与南侧街口。','B04',[['−15.845','站台 / 米'],['−10.95','站厅 / 米'],['2','出站方向']],[114,-9.3,55,2.86,.91,54],[['原有南口',118,.2,69],['西端新开口',111.88,-10.9,51],['东侧楼梯',126,-11.5,55]]],
+ cut:['纵向剖切','从车道抬头看比赛层','剖面穿过两端看台和街道，显示训练馆、公共环廊与上层场坪的关系。跨路段采用独立支承，隧道和道路上方不设落地柱。','东西向',[['21.80','桁架轴距 / 米'],['+6.40','环廊 / 米'],['+11.20','场坪 / 米']],[0,8.3,0,.05,.25,89],[['场坪',-12,11.2,0],['桥下通行',13.4,3.6,0],['东看台',31,14.3,0]]],
+ split:['分层拆解','场馆构造分层','从下到上依次是首层训练馆与到达厅、公共环廊、比赛场坪、四面看台和折板雨篷。此视图把各层竖向分开，标高仍以实际设计位置为准。','轴测',[['72 × 34','承台 / 米'],['6','登场口'],['9','端看台排数']],[0,27,0,.54,.48,105],[['折板雨篷',0,54,-12],['看台',-25,41,10],['球场',0,27,0],['环廊',15,14.4,8]]]
+}
+
+if(mapdata.study){document.body.classList.add("north");document.title='城市音乐厅与镜湖足球场 · 北岸迁建方案';document.querySelector('#brand b').textContent='镜湖双馆';document.querySelector('#brand small').textContent='JINGHU  /  NORTH SHORE';$('file').download='镜湖双馆.glb'}
+const args=new URLSearchParams(location.search),clean=args.has('clean')
+if(clean)document.body.classList.add('clean')
+const stage=$('stage'),scene=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,.1,850)
+let key='home',night=false,tags=false,dirty=true,span=99,yaw=0,pitch=0,spanY=60,anch=new T.Vector3(),sun,sky,R
+const layers={},points=[],lamps=[],materials={},lit=[],darkened=[]
+const ground=['site','floor','core','rooms','lobby','streetwalls','supports','exit']
+const whole=[...ground,'facade','gallery','bridge','upper','table','field','stands','skin','roof','links','liftTop']
+const levels=mapdata.study?.levels??{road:['site','projection','align'],home:[...whole,'context'],field:['table','field','stands','liftTop','links'],sky:[...ground,'facade','bridge','upper','links'],street:ground,metro:['passage','exit','tunnel','station'],station:['passage','station','tunnel'],cut:whole,split:whole.filter(x=>x!=='gallery')}
+const heights={links:8,liftTop:16,roof:36,skin:26,stands:26,table:16,field:16,upper:8,bridge:8}
+let neighbours=false,bare=false
+const clip=new T.Plane(new T.Vector3(0,0,-1),.022)
+function change(id){
+ key=Object.hasOwn(views,id)?id:Object.keys(views)[0]
+ $('base').hidden=key!=='road';$('env').classList.toggle('on',neighbours)
+ const [m,h,t,a,stats,p,marks]=views[key];$('env').hidden=['metro','station','field','cut','split'].includes(key)
+ $('heading').textContent=h;$('copy').textContent=t
+ $('page').textContent=String(Object.keys(views).indexOf(key)+1).padStart(2,'0')+'　/　'+String(Object.keys(views).length).padStart(2,'0')
+ $('value').innerHTML=stats.map(([v,c])=>'<div>'+v+'<span>'+c+'</span></div>').join('')
+ for(let node of $('menu').children){node.classList.toggle('on',node.dataset.k===key);node.setAttribute('aria-pressed',node.dataset.k===key)}
+ for(const [k,obj] of Object.entries(layers)){
+  obj.visible=levels[key].includes(k);obj.position.y=key==='split'?heights[k]||0:0
+  if(k==="projection")obj.visible=key==="road"&&!bare
+  if(k==='garage'||k==='context')obj.visible=neighbours&&!['metro','station','field','cut','split'].includes(key)
+ }
+ R.clippingPlanes=key==='cut'?[clip]:[]
+ R.shadowMap.needsUpdate=true
+ const rural=key==='station'||key==='metro'
+ const center=mapdata.study&&!rural?[p[0],p[1],p[2]]:rural?(key==='station'?[114,-9,55]:[72,-10,24]):[0,8,0]
+ if(mapdata.study){
+  const a=key==='map'?168:85
+  Object.assign(sun.shadow.camera,{left:-a,right:a,top:a,bottom:-a})
+  sun.shadow.camera.updateProjectionMatrix()
+  lamps.forEach((light,i)=>{light.position.x=center[0]+(i<2?-12:12);light.position.z=center[2]+(i%2?-9:9)})
+ }
+ sun.target.position.set(...center);sun.position.copy(sun.target.position).add(new T.Vector3(-53,106,65))
+ sun.target.updateMatrixWorld()
+ points.length=0;$('pins').innerHTML=''
+ for(const [txt,x,y,z] of marks){
+  const el=document.createElement('span');el.className='pin';el.textContent=txt;$('pins').append(el);points.push([el,new T.Vector3(x,y,z)])
+ }
+ reset();setNight(night)
+}
+function reset(){
+ const v=views[key][5];anch.set(v[0],v[1],v[2]);yaw=v[3];pitch=v[4];span=v[5];dirty=true
+}
+function setNight(v){
+ night=v;stage.classList.toggle('dark',night);$('night').classList.toggle('on',night)
+ $('night').textContent=night?'日景':'夜景'
+ sun.color.setHex(night?0x93bbff:0xfff3df);sun.intensity=night?.29:.62;sky.intensity=night?.26:.57
+ sky.color.setHex(night?0xbbdcff:0xfffdf7);sky.groundColor.setHex(night?0x719abc:0xe2ddd4)
+ for(const m of lit){m.emissive.copy(m.color).multiplyScalar(night?1.28:.08)}
+ for(const m of darkened)m.color.copy(m.userData.day).multiplyScalar(night?.68:1)
+ for(const lamp of lamps)lamp.visible=night
+ R.setClearColor(night?0x0b2430:['metro','station'].includes(key)?0xd5e7e6:0xd9e5df,1)
+ dirty=true
+}
+function draw(){
+ if(!dirty)return
+ const w=stage.clientWidth,h=stage.clientHeight
+ if(R.domElement.width!==Math.floor(w*R.getPixelRatio())||R.domElement.height!==Math.floor(h*R.getPixelRatio()))R.setSize(w,h,false)
+ const asp=w/h
+ spanY=Math.max(span/asp,span*(key==='split'?.83:key==='metro'?.52:key==='cut'?.44:.66))
+ cam.top=spanY/2;cam.bottom=-cam.top;cam.right=asp*cam.top;cam.left=-cam.right;cam.updateProjectionMatrix()
+ cam.position.copy(anch).add(new T.Vector3(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(230))
+ cam.lookAt(anch);cam.updateMatrixWorld();R.render(scene,cam)
+ for(const [el,p] of points){
+  const q=p.clone().project(cam);el.style.left=((q.x+1)*w/2)+'px';el.style.top=((1-q.y)*h/2)+'px'
+ }
+ $('arrow').style.transform='rotate('+yaw+'rad)'
+ const unit=spanY/h*75,v=unit>8?10:unit>4?5:2
+ $('unit').textContent=v+' m';$('scale').style.width=Math.round(v*h/spanY)+'px'
+ dirty=false
+}
+function redraw(){dirty=true;requestAnimationFrame(draw)}
+function zoom(f){span=Math.min(310,Math.max(7,span*f));redraw()}
+function controls(){
+ const M=new Map(),cv=R.domElement
+ cv.addEventListener('contextmenu',e=>e.preventDefault())
+ cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);M.set(e.pointerId,[e.clientX,e.clientY]);cv.style.cursor='grabbing'}
+ cv.onpointermove=e=>{
+  const p=M.get(e.pointerId);if(!p)return
+  const x=e.clientX,y=e.clientY,dx=x-p[0],dy=y-p[1]
+  if(M.size===2){
+   const q=[...M.entries()].find(([k])=>k!==e.pointerId)[1]
+   zoom(Math.hypot(p[0]-q[0],p[1]-q[1])/Math.max(2,Math.hypot(x-q[0],y-q[1])))
+  }else if(e.shiftKey||e.buttons===2){
+   const s=spanY/stage.clientHeight;anch.addScaledVector(new T.Vector3().setFromMatrixColumn(cam.matrixWorld,0),-dx*s)
+   anch.addScaledVector(new T.Vector3().setFromMatrixColumn(cam.matrixWorld,1),dy*s)
+  }else{yaw-=dx*.007;pitch=Math.min(1.569,Math.max(.018,pitch+dy*.006))}
+  M.set(e.pointerId,[x,y]);redraw()
+ }
+ cv.onlostpointercapture=cv.onpointerup=cv.onpointercancel=e=>{M.delete(e.pointerId);cv.style.cursor='grab'}
+ cv.onwheel=e=>{e.preventDefault();zoom(Math.exp(Math.max(-.27,Math.min(.27,e.deltaY*.001))))}
+ $('plus').onclick=()=>zoom(.82);$('minus').onclick=()=>zoom(1/.82);$('reset').onclick=()=>{reset();redraw()}
+ $('night').onclick=()=>{setNight(!night);redraw()}
+ $('base').onclick=()=>{bare=!bare;$('base').classList.toggle('on',bare);$('base').textContent=bare?'叠合':'原路';layers.projection.visible=!bare;redraw()}
+ $('env').onclick=()=>{neighbours=!neighbours;$('env').classList.toggle('on',neighbours);const v=[anch.clone(),span,pitch,yaw];change(key);anch.copy(v[0]);[span,pitch,yaw]=v.slice(1);redraw()};$('tag').onclick=()=>{tags=!tags;$('tag').classList.toggle('on',tags);$('pins').hidden=!tags;redraw()};$('pins').hidden=true
+ for(const [i,[k,v]] of Object.entries(views).entries()){
+  const b=document.createElement('button');b.dataset.k=k;b.innerHTML='<em>'+String(i+1).padStart(2,'0')+'</em>'+v[0]+'<small>'+v[3]+'</small>'
+  b.onclick=()=>{if(location.hash==='#'+k){change(k);redraw()}else location.hash=k};$('menu').appendChild(b)
+ }
+ window.onhashchange=()=>{change(location.hash.slice(1));redraw()}
+ window.onresize=redraw
+}
+
+
+async function start(){
+ const compressed=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))
+ const bin=await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+ $('file').href=URL.createObjectURL(new Blob([bin],{type:'model/gltf-binary'}))
+ const len=new DataView(bin).getUint32(12,true),doc=JSON.parse(new TextDecoder().decode(new Uint8Array(bin,20,len)))
+ R=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:clean,alpha:false})
+ R.setPixelRatio(clean?1:Math.min(2,devicePixelRatio));R.outputEncoding=T.sRGBEncoding;stage.prepend(R.domElement)
+ R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;R.shadowMap.autoUpdate=false
+ sky=new T.HemisphereLight(0xfffdf4,0xe2ddd4,.83);sun=new T.DirectionalLight(0xfff2d9,.96);sun.castShadow=true
+ sun.shadow.mapSize.set(3072,3072);Object.assign(sun.shadow.camera,{left:-87,right:87,top:73,bottom:-73,near:5,far:260})
+ sun.shadow.normalBias=.024;sun.shadow.bias=-.00018;scene.add(sun,sun.target,sky)
+ for(let i of [-1,1])for(let j of [-1,1]){
+  const l=new T.PointLight(0xffedc6,1.25,46,1.4);l.position.set(i*18,17.2,j*11);scene.add(l);lamps.push(l)
+ }
+ function attr(i){const a=doc.accessors[i],b=doc.bufferViews[a.bufferView],is=a.type==='SCALAR';return new T.BufferAttribute(new(is?Uint32Array:Float32Array)(bin,28+len+b.byteOffset,b.byteLength/4),is?1:3)}
+ for(const n of doc.nodes){
+  const o=layers[n.name]=new T.Group();scene.add(o);o.name=n.name
+  for(const p of doc.meshes[n.mesh].primitives){
+   const g=new T.BufferGeometry()
+   g.setAttribute('position',attr(p.attributes.POSITION));g.setAttribute('normal',attr(p.attributes.NORMAL));g.setIndex(attr(p.indices))
+   const d=doc.materials[p.material],f=d.pbrMetallicRoughness.baseColorFactor
+   if(!materials[p.material]){
+    const m=materials[p.material]=new T.MeshLambertMaterial({color:new T.Color(f[0],f[1],f[2]),side:T.DoubleSide})
+    if(f[3]<1){m.transparent=true;m.opacity=f[3];m.depthWrite=false}
+    m.userData.day=m.color.clone()
+    if(/ffe6a0|f78039|fa8a46|ffbd61|ffd04d|f6c255|ffe0a8/i.test(d.name))lit.push(m)
+    else darkened.push(m)
+   }
+   const a=new T.Mesh(g,materials[p.material]);a.castShadow=!materials[p.material].transparent&&!['site','passage','musicPassage'].includes(n.name);a.receiveShadow=true;o.add(a)
+  }
+ }
+ for(const [k,t,x,y,z,w,h,a,bg,fg] of signs){
+  const c=document.createElement('canvas'),ctx=c.getContext('2d');c.width=Math.min(2048,Math.round(112*w/h));c.height=112
+  ctx.fillStyle=bg;ctx.fillRect(0,0,c.width,112);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 68px sans-serif';ctx.fillStyle=fg;ctx.fillText(t,c.width/2,58,c.width*.94)
+  const tex=new T.CanvasTexture(c);tex.encoding=T.sRGBEncoding
+  const obj=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tex}));obj.position.set(x,y,z);obj.rotation.y=a;layers[k].add(obj)
+ }
+ // Read the same road samples as the street model. This layer is a removable plan overlay.
+ const overlay=layers.projection=new T.Group(),align=layers.align=new T.Group()
+ scene.add(overlay,align)
+ const outline=new T.Shape()
+ if(mapdata.study){
+  const pts=mapdata.study.rim
+  pts.forEach(([x,z],i)=>i?outline.lineTo(x,z):outline.moveTo(x,z))
+  outline.closePath()
+ }else{
+ outline.moveTo(30,17);outline.lineTo(-30,17);outline.absarc(-30,11,6,Math.PI/2,Math.PI)
+ outline.lineTo(-36,-11);outline.absarc(-30,-11,6,Math.PI,1.5*Math.PI)
+ outline.lineTo(30,-17);outline.absarc(30,-11,6,1.5*Math.PI,2*Math.PI)
+ outline.lineTo(36,11);outline.absarc(30,11,6,0,Math.PI/2)
+ }
+ const sheet=new T.Mesh(new T.ShapeGeometry(outline),new T.MeshBasicMaterial({color:new T.Color(0x067d69).convertSRGBToLinear(),transparent:true,depthWrite:false,opacity:.31,side:T.DoubleSide}))
+ sheet.rotation.x=mapdata.study?Math.PI/2:-Math.PI/2;sheet.position.y=.235;overlay.add(sheet)
+ function trace(o,p,c,width,y){
+  const points=p.map(([x,z])=>new T.Vector3(x,y,z))
+  const material=new T.MeshBasicMaterial({color:new T.Color(c).convertSRGBToLinear()})
+  const curve=new T.CurvePath()
+  for(let i=1;i<points.length;i++)curve.add(new T.LineCurve3(points[i-1],points[i]))
+  o.add(new T.Mesh(new T.TubeGeometry(curve,Math.max(172,p.length),width,6),material))
+ }
+ trace(overlay,outline.getPoints(9).map(p=>[p.x,p.y]),0x194e4d,.124,.38)
+ const [a,b,c,e]=mapdata.bounds,pts=(mapdata.study?[a,b,c,e,a]:[[a,b],[c,b],[c,e],[a,e],[a,b]]).map(([x,z])=>new T.Vector3(x-623,.31,z-437.5))
+ const line=new T.Line(new T.BufferGeometry().setFromPoints(pts),new T.LineDashedMaterial({color:new T.Color(0x078056).convertSRGBToLinear(),dashSize:1.09,gapSize:.62}))
+ line.computeLineDistances();overlay.add(line)
+ if(mapdata.study){
+  const [l,t,r,b]=mapdata.study.limit
+  const bounds=[[l,t],[r,t],[r,b],[l,b],[l,t]].map(([x,z])=>new T.Vector3(x-623,2.9,z-437.5))
+  const frame=layers.limit=new T.Line(new T.BufferGeometry().setFromPoints(bounds),line.material)
+  frame.computeLineDistances();scene.add(frame)
+  const walk=layers.walk=new T.Group()
+  scene.add(walk)
+  for(const [path,c] of [[mapdata.study.musicLink,0x008271],[mapdata.study.link,0x1068b4],[mapdata.study.waterfront,0xcb4828]]){
+   const pts=path.map(([x,z])=>[x-623,z-437.5])
+   trace(walk,pts,0xfffaeb,.84,2.52)
+   trace(walk,pts,c,.52,3.04)
+   for(const [x,z] of [pts[0],pts.at(-1)])for(const [r,h,color] of [[1.8,3.9,0xfffaeb],[1.26,4.21,c]]){
+    const dot=new T.Mesh(new T.CylinderGeometry(r,r,.14,36),new T.MeshBasicMaterial({color:new T.Color(color).convertSRGBToLinear()}))
+    dot.position.set(x,h,z);walk.add(dot)
+   }
+  }
+  walk.children.forEach((part,i)=>{part.material.depthTest=false;part.material.depthWrite=false;part.renderOrder=30+i})
+ }
+ trace(align,mapdata.road.map(([x,z])=>[x-623,z-437.5]),0x6c368f,.167,.47)
+ for(const [x,z] of mapdata.bus)for(const [r,c,h] of [[.94,0xffffff,.38],[.68,0x71328b,.41]]){
+  const disc=new T.Mesh(new T.CylinderGeometry(r,r,.035,24),new T.MeshBasicMaterial({color:new T.Color(c).convertSRGBToLinear()}));disc.position.set(x-623,h,z-437.5);align.add(disc)
+ }
+ controls();change(location.hash.slice(1));draw();$('wait').remove()
+ // Orthographic plates for the design booklet share the viewer geometry and lighting.
+ if(clean)window.plate=(id,v,dark=false)=>{neighbours=id==="master";change(id==="master"?"home":id);setNight(dark);if(v){anch.set(v[0],v[1],v[2]);yaw=v[3];pitch=v[4];span=v[5]}draw();return R.domElement.toDataURL()}
+ document.body.dataset.ready='1'
+}
+start().catch(e=>{console.error(e);$('wait').textContent='当前浏览器无法载入模型。请用支持 WebGL 的新版浏览器打开，或查看随附图册。'})
+</script></html>

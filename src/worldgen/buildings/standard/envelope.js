@@ -74,11 +74,22 @@ const FacadeLayout = (() => {
   }
 
   // 每层每面都预留窗格预算。高楼不会在前两面用光 1600 格上限。
+  // 与远景图集的四条分区对应。尺寸相同的楼层共用实例批次。
+  const bays={
+    gallery:{pitch:2.18,strip:1},factory:{pitch:2.55,strip:2},
+    curtain:{pitch:1.64,strip:1},ribbon:{pitch:1.86,strip:1},
+    glass:{pitch:1.85,strip:1},grid:{pitch:2.24,strip:0},house:{pitch:2.72,strip:3}
+  };
+  function windowProfile(b){
+    const glass=b.style.facade==='glass';
+    if(b.raw.complex)return bays.gallery;
+    if(b.cat==='industrial')return bays.factory;
+    if(b.style.window==='ribbon')return glass?bays.curtain:bays.ribbon;
+    if(b.style.window==='grid')return glass?bays.glass:bays.grid;
+    return bays.house;
+  }
   function windowBays(b, width){
-    const glass = b.style.facade === 'glass';
-    const pitch = b.raw.complex ? 2.18 : b.cat === 'industrial' ? 2.55 :
-      b.style.window === 'ribbon' ? (glass ? 1.64 : 1.86) :
-      b.style.window === 'grid' ? (glass ? 1.85 : 2.24) : 2.72;
+    const {pitch}=windowProfile(b);
     const limit = Math.floor(1600 / (b.floorCount * b.edges.length));
     return clamp(Math.round((width - 0.36) / pitch), 1, Math.min(16, limit));
   }
@@ -136,5 +147,5 @@ const FacadeLayout = (() => {
       .map(b=>envelope(b,districts)).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
   }
 
-  return {buildings, windowBays};
+  return {buildings, windowBays, windowProfile};
 })();

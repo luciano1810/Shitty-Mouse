@@ -1,11 +1,21 @@
-function kitchenModels({C, FURN, PI, cabinetWidth, emitter, fridgeSize, shadowAlong}){
+function kitchenModels({C, FURN, PI, cabinetShell, emitter, fridgeSize, shadowAlong}){
   /* =========================================================
      厨房 / 卫浴
      ========================================================= */
+  // 细条、贴面和支脚均烘进原面片范围。装饰模板与原接触盒分离。
+  const strip=new THREE.BoxGeometry(),metal='metal';
+  function trim(K,x,y,z,w,h,d,col,fin=metal,yaw=0,tilt=0){
+    K.b.add(strip,col,fin,x,y,z,tilt,yaw,0,w,h,d);
+  }
+  // 台面下沿、柜门压条和拉手均沿柜体长边放样。装饰网格不生成额外接触盒。
+  function inset(K,w,h,d,c,u,y,z,finish='wood'){
+    K.form(FORM3.bevel(w,h,d,.006),c,K.alongX?u:z,y,K.alongX?z:u,finish,K.alongX?0:PI/2);
+  }
   FURN.counter = function(K){
     const L = K.L - 0.12, D = Math.min(K.S - 0.10, 0.62), H = 0.90;
     K.lbox(L, D, H - 0.06, C.wood, 0, 0, (H - .06) / 2);
     K.lmodel(LivingModels.model('quartz'),0,H,0,(L+.04)/1.92,1,(D+.03)/.65);
+    inset(K,L-.022,.047,D-.016,0x755241,0,H-.039,0);
     /* 柜门分格 + 把手 */
     const n = Math.max(2, Math.round(L / 0.9));
     for (let i = 0; i < n; i++){
@@ -22,22 +32,9 @@ function kitchenModels({C, FURN, PI, cabinetWidth, emitter, fridgeSize, shadowAl
   };
 
   FURN.cabinet = function(K){
-    const L=cabinetWidth(K.L,'cabinet'), D=Math.min(K.S-.12,.52), H = 1.86;
-    /* 上半 0.92 是双开门，下半留成两层抽屉面板 —— 门打开后能看见
-       柜子里，而不是一块实心木头。 */
-    const doorH = 0.92;
-    const yDoor = H - 0.06 - doorH;
-    if (!K.alongX){
-      K.lbox(L, D, H, C.wood, 0, 0, H / 2);
-      K.lbox(L, 0.03, H - 0.22, C.woodD, 0, D / 2 + 0.01, H / 2);
-      K.lbox(L, D, 0.08, C.woodD, 0, 0, 0.04);
-      return;
-    }
-    K.box(L, H, 0.05, C.woodD, 0, H / 2, -D / 2 + 0.025);
-    K.box(0.06, H, D, C.wood, -L / 2 + 0.03, H / 2, 0);
-    K.box(0.06, H, D, C.wood,  L / 2 - 0.03, H / 2, 0);
-    K.box(L, 0.07, D, C.woodD, 0, H - 0.035, 0);
-    K.box(L, 0.08, D, C.woodD, 0, 0.04, 0);
+    const {L,D,H}=cabinetShell(K,'cabinet');
+    if(!K.alongX)return;
+    const doorH=.92,yDoor=H-.06-doorH;
     /* 柜内：深木色内衬 + 一块隔板 + 几只罐子 */
     K.box(L-.12,yDoor-.08,D-.064,C.woodD,0,(yDoor+.08)/2,-.01);
     for(let row=0;row<2;row++){
@@ -71,36 +68,87 @@ function kitchenModels({C, FURN, PI, cabinetWidth, emitter, fridgeSize, shadowAl
     shadowAlong(K,L*1.24,D*1.3);
     K.lbox(L, D, H - 0.06, C.wood, 0, 0, (H - .06) / 2);
     K.lbox(L + 0.05, D + 0.05, 0.07, C.concreteL, 0, 0, H);
+    inset(K,L-.018,.045,D-.02,0x805132,0,H-.045,0);
+    inset(K,L-.065,.071,.048,0x573a29,0,.045,D/2-.018);
     for (let i = 0; i < 2; i++){
-      K.lbox(L * 0.42, 0.02, H - 0.18, C.woodL, (i ? 1 : -1) * L * 0.23, D / 2 - .005, (H - .18) / 2 + .02);
+      const u=(i?1:-1)*L*.23;
+      K.lbox(L*.42,.02,H-.18,C.woodL,u,D/2-.005,(H-.18)/2+.02);
+      const front=D*.5+.012;
+      inset(K,L*.352,.528,.021,0x98663d,u,.408,front);
+      inset(K,L*.321,.473,.021,0xb88754,u,.408,front+.013);
+      for(const s of [-1,1])inset(K,.022,.031,.058,0x584335,u+.087*s,.704,front+.012,'metal');
+      inset(K,.221,.028,.024,0xc19459,u,.704,front+.045,'metal');
     }
     K.lbox(0.34, 0.24, 0.03, C.woodD, -L * .15, 0.02, H + 0.03);
+    for(let j=-1;j<=1;j++)inset(K,.053,.004,.208,j===0?0xb58153:0x9e673f,-L*.15+j*.057,H+.047,.02);
     K.cyl(0.10, 0.22, C.glass, L * .18, H + 0.12, 0, { seg: 8 });
     K.ico(0.06, C.red, L * .18, H + 0.26, 0, { low: true });
   };
 
+  const grate=new THREE.TorusGeometry(.091,.0066,5,18).rotateX(PI/2);
+  const bezel=new THREE.TorusGeometry(.036,.0048,5,14);
+  const burner=FORM3.loft('y',[[0,.069,.069],[.006,.074,.074],[.012,.071,.071],[.015,.055,.055]],18);
   FURN.stove = function(K){
-    const L=cabinetWidth(K.L,'wardrobe'), D=Math.min(K.S-.12,.62), H = 0.90;
-    K.lbox(L, D, H, C.white, 0, 0, H / 2);
-    K.lbox(L + 0.03, D + 0.03, 0.05, C.metalD, 0, 0, H + 0.02);
-    /* 四个炉圈 */
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]){
-      const x=K.alongX?sx*L*.22:sz*D*.21,z=K.alongX?sz*D*.21:sx*L*.22;
-      K.cyl(.099,.016,C.black,x,H+.052,z,{fin:'metal'});
-      K.cyl(.068,.017,C.metalD,x,H+.061,z,{fin:'metal'});
-      K.cyl(.047,.013,C.black,x,H+.072,z,{fin:'metal'});
+    const L=Math.min(K.L-.14,1.85),D=Math.min(K.S-.12,.62),H=.90,Z=D*.5;
+    const long=K.alongX;
+    const part=(u,y,v,l,h,d,color,fin=metal,yaw=0)=>trim(K,long?u:v,y,long?v:u,
+      long?l:d,h,long?d:l,color,fin,long?yaw:-yaw);
+    K.lbox(L,D,H,C.white,0,0,H/2,{fin:'gloss'});
+    K.lbox(L+.03,D+.03,.05,C.metalD,0,0,H+.02,{fin:metal});
+    // 珐琅灶框、燃烧器和搁锅架沿同一长短轴排列。
+    for(const s of [-1,1]){
+      part(s*(L/2-.01),H+.048,0,.024,.018,D+.026,0x8d9d9f);
+      part(0,H+.048,s*(Z-.008),L,.019,.019,0x8d9d9f);
+      part(s*.237*L,H+.048,0,.016,.014,D-.063,0x252b35);
     }
-    /* 烤箱门 + 窗 + 旋钮 */
-    K.lbox(L - 0.12, 0.02, 0.36, C.metalD, 0, D / 2 + 0.005, H * 0.40);
-    K.lbox(L - 0.30, 0.02, 0.20, C.warm, 0, D / 2 + 0.02, H * 0.40, { fin: 'emit' });
-    emitter(K,K.alongX?0:D/2+.04,H*.40,K.alongX?D/2+.04:0,0xffbe78,.28,1.9);
-    for (let i = 0; i < 4; i++){
-      const along=(i-1.5)*Math.min(.142,L*.17),front=D/2+.019;
-      K.cyl(.031,.041,C.metalL,K.alongX?along:front,H*.774,K.alongX?front:along,
-        K.alongX?{rx:PI/2,fin:'metal'}:{rz:PI/2,fin:'metal'});
-      K.lbox(.005,.006,.018,C.black,along,front+.021,H*.784);
+    for(const sx of [-1,1])for(const sz of [-1,1]){
+      const u=sx*L*.237,v=sz*D*.222,x=long?u:v,z=long?v:u,small=sx===sz;
+      K.cyl(.099,.016,C.black,x,H+.052,z,{fin:metal,seg:16});
+      K.cyl(.068,.017,C.metalD,x,H+.061,z,{fin:metal,seg:16});
+      K.cyl(.047,.013,C.black,x,H+.072,z,{fin:metal,seg:16});
+      K.form(grate,0x172634,x,H+.068,z,metal);
+      K.b.add(burner,small?0x6e777b:0x939289,metal,x,H+.063,z,0,0,0,small?.76:1,1,small?.76:1);
+      for(const i of [-1,1]){
+        part(u+i*.084,H+.083,v,.064,.017,.012,C.black);
+        part(u,H+.083,v+.084*i,.012,.017,.064,C.black);
+        part(u+i*.101,H+.066,v,.018,.031,.014,C.black);
+        part(u,H+.066,v+i*.101,.014,.031,.018,C.black);
+      }
     }
-    K.lbox(L - 0.20, 0.04, 0.04, C.metalL, 0, D / 2 + 0.05, H * 0.57, { fin: 'metal' });
+    // 独立的双层玻璃门、灯丝和两层烤架。原暖光位置与触发保留。
+    part(0,.056,Z,.94*L,.085,.014,0x343f44);
+    part(0,.084,Z+.009,L-.147,.012,.011,C.metalL);
+    K.lbox(L-.12,.02,.36,C.metalD,0,Z+.005,H*.40,{fin:metal});
+    inset(K,L-.091,.446,.021,0x26343b,0,.371,Z+.011,metal);
+    const W=L-.273;
+    part(0,.367,Z+.034,W,.234,.014,0x55382b,'gloss');
+    for(const y of [.303,.369,.433]){
+      part(0,y,Z+.046,W-.037,.006,.018,y>.4?0xc98849:0xb28b74,metal);
+      if(y<.42)for(let i=-2;i<=2;i++)part(i*W*.142,y+.009,Z+.046,.005,.024,.004,0x8a5840,metal,i*.125);
+    }
+    part(0,.464,Z+.046,W-.067,.009,.009,0xffbe77,'emit');
+    for(const s of [-1,1]){
+      part(s*(W*.5-.012),.365,Z+.046,.007,.198,.008,0x83624e);
+      part(s*(.5*L-.076),.367,Z+.021,.018,.401,.012,0x89999e);
+      part(s*(.5*L-.115),.178,Z+.026,.091,.041,.018,0x8f9da1);
+      part(s*(.5*L-.135),H*.57,Z+.043,.027,.034,.086,0x64747a);
+    }
+    part(0,.37,Z+.056,W+.019,.234,.006,0x8fafa9,'glass');
+    emitter(K,long?0:Z+.04,H*.40,long?Z+.04:0,0xffbe78,.28,1.9);
+    inset(K,L-.052,.151,.019,0x829194,0,H*.774,Z+.007,metal);
+    for(let i=0;i<4;i++){
+      const u=(i-1.5)*Math.min(.142,L*.17),front=Z+.019;
+      K.cyl(.031,.041,C.metalL,long?u:front,H*.774,long?front:u,
+        long?{rx:PI/2,seg:12,fin:metal}:{rz:PI/2,seg:12,fin:metal});
+      K.form(bezel,0x253238,long?u:front,H*.774,long?front:u,metal,long?0:PI/2);
+      K.lbox(.005,.006,.018,C.black,u,front+.021,H*.784);
+      for(const k of [-1,0,1])part(u+.033*k,.747-.011*Math.abs(k),Z+.02,.006,.009,.003,0x252f34);
+    }
+    K.lbox(L-.20,.04,.04,C.metalL,0,Z+.05,H*.57,{fin:metal});
+    part(0,.819,Z+.001,L-.17,.037,.014,0x2a3335);
+    for(let i=-5;i<=5;i++)part(i*(L-.205)/11,.819,Z+.011,.014,.036,.011,0x697576);
+    for(const s of [-1,1])for(let i=0;i<4;i++)
+      part(s*(.5*L+.001),H-.18-i*.031,-D*.195,.01,.011,D*.354,0x697778);
   };
 
   FURN.hood = function(K){
@@ -123,6 +171,31 @@ function kitchenModels({C, FURN, PI, cabinetWidth, emitter, fridgeSize, shadowAl
     }
     K.box(w, 0.08, d, C.metalL, 0, H - 0.04, 0, { fin: 'gloss' });
     K.box(w, 0.12, d, C.metalL, 0, 0.06, 0, { fin: 'gloss' });
+    // 侧板上的冲压收边、散热检修口、铭牌和底部调平脚。门缝处留出转轴净空。
+    for(const side of [-1,1]){
+      const edge=w*.5*side;
+      for(const [y,h] of [[.638,.946],[1.53,.603]]){
+        K.form(FORM3.bevel(.009,h,d-.14,.004),0xb7c8c7,edge,y,-.021,metal);
+        K.form(FORM3.bevel(.008,h-.019,d-.158,.003),0xd5e1dc,edge+.003*side,y,-.021,'gloss');
+      }
+      for(const dir of [-1,1])trim(K,edge+.004*side,H*.5,dir*(d*.5-.041),.008,H-.072,.011,0x96a4a6);
+      trim(K,edge+.009*side,.246,-d*.266,.012,.187,d*.295,0x87979b);
+      for(let i=0;i<6;i++){
+        const y=.182+.025*i;
+        trim(K,edge+.016*side,y,-d*.266,.004,.011,d*.245,0x27363a);
+        trim(K,edge+.019*side,y+.006,-d*.266,.009,.005,d*.252,0xb3c0bf);
+      }
+      const z=d*.184,x=edge+.013*side;
+      trim(K,x,1.531,z,.008,.193,.119,0xf4eee0,'matte');
+      trim(K,x+.005*side,1.598,z,.004,.035,.108,0x277074);
+      for(let i=0;i<5;i++){
+        const span=.092-.011*i;
+        trim(K,x+.006*side,1.563-i*.018,z+(.092-span)*side*.5,.004,.012,span,
+          [0x517653,0x87a05b,0xc2b54c,0xc68b43,0xbb6241][i],'matte');
+      }
+      for(const u of [-1,1])trim(K,x+.006*side,1.454,z+.029*u,.004,.009,.042,0x535d5d);
+      trim(K,edge+.012*side,.069,.001,.024,.092,d-.042,0x69787b);
+    }
     /* 内胆：深灰内衬，开门后才看得见；两层玻璃隔板 + 一条冷光 */
     K.box(w-t*2,H-.24,.034,0x7b9094,0,H/2,-d/2+.093);
     K.box(w-t*2-.012,.24,d-.112,0x869ba0,0,.226,.045,{fin:'gloss'});
@@ -147,7 +220,10 @@ function kitchenModels({C, FURN, PI, cabinetWidth, emitter, fridgeSize, shadowAl
     for (let i = 0; i < 4; i++){
       K.box(w - 0.16, 0.015, 0.02, C.metalD, 0, 0.10 + i * 0.03, d / 2 + 0.005);
     }
-    K.box(0.07, 0.07, 0.07, C.metalD, w / 2 - .10, H + 0.03, 0, { fin: 'metal' });
+    // 顶部铰链的中心与活动门一致。
+    K.box(.07,.07,.07,C.metalD,-w/2+.041,H+.03,d/2-.024,{fin:metal});
+    trim(K,-w/2+.041,H+.024,d/2+.008,.09,.036,.101,0x68797f);
+    for(const s of [-1,1])trim(K,s*(w*.5-.065),H-.048,d/2-.054,.021,.057,.111,0x869b9e);
   };
 
   FURN.freezer = function(K){

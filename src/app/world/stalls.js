@@ -62,6 +62,8 @@ const TideStreetEcology=(()=>{
     const group=new THREE.Group();
     group.position.set(wx,baseY,wz);
     group.rotation.y=yaw;
+    // 先按完整模型选址，受扰状态只换可见网格，原平台、交互区域和刚体都沿用。
+    if(disturbed.has(cellKey))placed.mesh.geometry=StallModels.build(kind,true).geometry;
     group.add(placed.mesh);
     // 仅约 35% 的夜宵摊配带醒目红煤气罐：纯冲撞不爆炸，仅被真实明火波及时引爆！
     const hasGasCylinder = kind === 'night_stall' && hash2(tx * 29 + 3, tz * 37 - 5) < 0.35;
@@ -74,7 +76,7 @@ const TideStreetEcology=(()=>{
     const platforms=ItemPlatforms.place(def,wx,wz,yaw,baseY);
     const vig = {
       key: cellKey, kind, def, tx, tz, wx, wz, x: wx * T, y: wz * T, baseY, yaw,
-      group, gasMesh, hasGasCylinder, gasExploded: false,
+      group, counter:placed.mesh, gasMesh, hasGasCylinder, gasExploded: false,
       platforms,disturbed:disturbed.has(cellKey),broken:false,looseSpawned:false,food:null
     };
     const {x,z,hw,hd,top}=platforms[1];
@@ -87,6 +89,7 @@ const TideStreetEcology=(()=>{
         if(!vig.disturbed)disruptVignette(vig,'dash');
       }
     });
+    if(vig.partRef)vig.partRef.stallKind=kind;
     activeVignettes.set(cellKey,vig);
   }
 
@@ -200,6 +203,7 @@ const TideStreetEcology=(()=>{
     if(vig.disturbed)return false;
     vig.disturbed = true;
     disturbed.add(vig.key);
+    if(!vig.broken)vig.counter.geometry=StallModels.build(vig.kind,true).geometry;
     const def = vig.def;
     const pt = { x: vig.wx, z: vig.wz, base: vig.baseY, y: vig.baseY + 0.45, scope: 'street' };
 

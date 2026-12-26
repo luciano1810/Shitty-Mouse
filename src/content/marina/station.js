@@ -20,9 +20,10 @@ function stationVisitors(root,visitors,deck,level,actors,uniform){
         if(p.kind==='chef')Object.assign(actor.look,uniform);
         actor.state='idle';actor.ang=Math.PI/2-p.yaw;actor.vx=actor.vy=0;
         actor.x=p.X*TILE;actor.y=p.Z*TILE;actor.deckY=deck;
-        mountVenueVisitor(p,root,p.X,deck,p.Z,true);
+        mountVenueVisitor(p,root,p.X,deck,p.Z);
         actor.seatMix=actors.intact(p.seat)?1:0;
         p.model.update(actor,.016);
+        p.model._poseVer=1;
         p.last=now;
       }
       p.node.visible=true;
@@ -33,6 +34,7 @@ function stationVisitors(root,visitors,deck,level,actors,uniform){
       p.last=now;
       actors.waitAtStation(p,occupied,now,dt);
       p.model.update(actor,dt);
+      p.model._poseVer++;
     }
   }
   return update;

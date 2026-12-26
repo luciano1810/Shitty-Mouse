@@ -4,75 +4,7 @@ function trafficInstances(S, inView) {
   /* =========================================================
      1. 车身与车轮（局部 +Z 向前，原点在轮胎接地面）
      ========================================================= */
-  function buildBusGeo(){
-    const {len:L,wid:W}=RoadFleet.dimensions.bus,paint=[],trim=[],lights=[];
-    const shell='#ffffff',rubber='#20262f',dark='#2b424b',chrome='#a2abb3';
-    const box=(set,c,x,y,z,w,h,d)=>RIG.addPart(set,RIG.boxG(w,h,d),c,x,y,z);
-    const wheel={R:.218,tire:.133,track:.466,axles:[-L*.34,L*.26]};
-    // 车身侧裙只覆盖轴间以及前后悬，轮胎背后留出暗色轮舱。
-    box(trim,rubber,0,.343,0,.789,.301,L*.949);
-    RIG.addPart(paint,FORM3.loft('z',[
-      [-2.527,.453,.558,0,1.053],[-2.49,.515,.608,0,1.069],[-2.414,.534,.642,0,1.075],
-      [2.376,.534,.642,0,1.075],[2.467,.52,.628,0,1.073],[2.525,.455,.571,0,1.061]
-    ],24,.218,(i,x,y)=>{
-      const k=.94+.175*y;
-      return [k,k,k];
-    }),shell);
-    box(paint,shell,0,1.708,-.048,.96,.104,4.87);
-    box(trim,'#cbd0d0',0,1.811,-.609,.793,.191,1.43);
-    for(let j=-4;j<=4;j++)box(trim,rubber,0,1.905,-.61+j*.133,.676,.019,.048);
-    const [rear,front]=wheel.axles;
-    for(const s of [-1,1]){
-      for(const [a,b] of [[-2.397,rear-.236],[rear+.236,front-.236],[front+.236,2.392]]){
-        box(paint,'#e9e9e9',s*.479,.351,(a+b)/2,.103,.251,b-a);
-        box(trim,rubber,s*.494,.249,(a+b)/2,.078,.056,b-a);
-      }
-      // 同一批次内为每块侧玻璃单独压条，折门两扇带独立下窗和防夹胶条。
-      box(trim,rubber,s*.525,1.24,-.012,.033,.814,4.799);
-      box(trim,'#dad7c9',s*.526,.711,0,.028,.115,4.811);
-      for(let i=0;i<8;i++){
-        const z=-2.105+i*.595;
-        if(s===1&&(i===3||i===7)){
-          box(trim,rubber,s*.534,.954,z,.032,1.381,.574);
-          for(const d of [-1,1]){
-            box(trim,dark,.55,1.214,z+d*.134,.015,.714,.224);
-            box(trim,dark,.55,.591,z+d*.134,.015,.418,.224);
-          }
-          box(trim,'#e9b050',.55,.308,z,.019,.033,.551);
-        }else{
-          box(trim,dark,s*.54,1.22,z,.014,.676,.55);
-          box(trim,'#6b8791',s*.547,1.443,z,.01,.011,.548);
-        }
-      }
-      box(trim,rubber,s*.491,1.548,2.397,.151,.027,.109);
-      box(trim,rubber,s*.549,1.411,2.402,.041,.278,.092);
-      box(trim,chrome,s*.548,1.421,2.353,.036,.187,.015);
-      box(trim,rubber,0,.347,s*2.496,1.016,.134,.125);
-      box(trim,'#e8e1cc',0,.399,s*2.561,.226,.057,.017);
-      box(lights,'#ffe5bf',s*.368,.521,2.518,.198,.074,.041);
-      box(lights,'#f0482c',s*.411,.637,-2.523,.074,.238,.034);
-      box(lights,'#f8b656',s*.468,1.597,2.46,.049,.026,.051);
-      box(lights,'#f8b656',s*.532,.46,-1.65,.018,.032,.09);
-      box(lights,'#f8b656',s*.532,.46,.55,.018,.032,.09);
-      box(lights,'#ff3828',s*.468,1.62,-2.48,.055,.032,.03);
-      box(trim,rubber,s*.251,1.056,2.544,.388,.018,.016);
-      RIG.addSeg(trim,new THREE.Vector3(s*.184,.922,2.544),
-        new THREE.Vector3(s*.276,1.056,2.544),.008,.006,rubber,6);
-    }
-    for(let i=-1;i<=1;i++)box(trim,chrome,0,.52+i*.055,2.536,.42,.014,.014);
-    box(lights,'#ff3828',0,1.625,-2.528,.36,.032,.022);
-    box(trim,dark,0,1.177,2.517,.946,.846,.035);
-    box(trim,rubber,0,1.524,2.535,.939,.158,.018);
-    box(lights,'#ffbf68',0,1.514,2.546,.587,.048,.011);
-    box(trim,dark,0,1.279,-2.519,.883,.548,.035);
-    for(let j=0;j<5;j++)box(trim,rubber,0,.55+j*.069,-2.53,.654,.039,.027);
-    for(const part of trim){
-      if(part.c===dark)part.finish=SURFACE3.codes.glass;
-      else if(part.c===rubber)part.finish=SURFACE3.codes.rubber;
-    }
-    return {paint:RIG.bake(paint),trim:RoadModels.bakeTrim(trim),lights:RIG.bake(lights),len:L,wid:W,mount:{side:.368,y:.521,nose:2.541},roof:1.91,wheel};
-  }
-
+  let doors;
   function buildCarGeos(){
     const {len,wid}=RoadFleet.dimensions.container;
     const types={bus:buildBusGeo(),container:RoadModels.carGeometry('container',len,wid,true)};
@@ -81,29 +13,34 @@ function trafficInstances(S, inView) {
   }
   function buildCarMeshes(group){
     const geos = buildCarGeos();
+    doors=busFittings(S,geos.bus);
     const paintMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.265,metalness:.17});
     const trimMat=RoadModels.vehicleFinish();
     SURFACE3.apply(paintMat,'gloss',true);
     const lightMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, toneMapped: false, fog: true });
     const carGeo = {};
-    for (let t in geos){
-      const g = geos[t];
-      const paintMesh = new THREE.InstancedMesh(g.paint, paintMat, MAX_CARS);
-      const trimMesh = new THREE.InstancedMesh(g.trim, trimMat, MAX_CARS);
-      const lightMesh = new THREE.InstancedMesh(g.lights, lightMat, MAX_CARS);
-      paintMesh.name = 'cars-' + t + '-paint';
-      trimMesh.name = 'cars-' + t + '-trim';
-      lightMesh.name = 'cars-' + t + '-lights';
-      paintMesh.frustumCulled = false;
-      trimMesh.frustumCulled = false;
-      lightMesh.frustumCulled = false;
-      paintMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      trimMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      lightMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      paintMesh.count = 0; trimMesh.count = 0; lightMesh.count = 0;
-      paintMesh.visible = false; trimMesh.visible = false; lightMesh.visible = false;
-      group.add(paintMesh, trimMesh, lightMesh);
-      carGeo[t] = {paintMesh,trimMesh,lightMesh,mount:g.mount,len:g.len,wid:g.wid,roof:g.roof,wheel:g.wheel};
+    for(const [t,g] of Object.entries(geos)){
+      const bands=[190,72,0].map((pixels,i)=>{
+        const geo=i===0?g:RoadModels.profile(t,g.len,g.wid,i===2);
+        const part=(name,geometry,material)=>{
+          // 紧凑变换由同车三批共享，原生端不读未使用的 4×4 矩阵。
+          const mesh=new THREE.InstancedMesh(geometry,material,0);
+          mesh.name='cars-'+t+'-'+name+(i?'-lod'+i:'');
+          mesh.frustumCulled=false;
+          mesh.visible=false;
+          group.add(mesh);
+          return mesh;
+        };
+        const paintMesh=part('paint',geo.paint,paintMat),lightMesh=part('lights',geo.lights,lightMat);
+        for(const mesh of [paintMesh,lightMesh]){
+          mesh.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(MAX_CARS*3),3);
+          mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+        }
+        return {paintMesh,trimMesh:part('trim',geo.trim,trimMat),lightMesh,pixels,used:0};
+      });
+      // 碰撞包络、残骸与支撑点始终读取完整车身，避免视距影响玩法。
+      const {paintMesh,trimMesh,lightMesh}=bands[0];
+      carGeo[t]={paintMesh,trimMesh,lightMesh,bands,mount:g.mount,len:g.len,wid:g.wid,roof:g.roof,wheel:g.wheel};
     }
     return carGeo;
   }
@@ -112,9 +49,7 @@ function trafficInstances(S, inView) {
   function writeCars(dt=0){
     const m = S.meshes;
     const cars = S.cars;
-    const counts = {};
-    const lit={};
-    for (const t in m.carGeo) counts[t] = lit[t] = 0;
+    for(const t in m.carGeo)for(const band of m.carGeo[t].bands)band.used=0;
     let shadowCount=0;
     let headCount = 0, tailCount = 0;
     wheels.begin();
@@ -126,14 +61,12 @@ function trafficInstances(S, inView) {
 
     const px = S.playerRef ? S.playerRef.x : null, pz = S.playerRef ? S.playerRef.z : null;
     const STREET_MAX_D2 = 195 * 195, HIGH_MAX_D2 = 278 * 278, STEER_D2 = 82 * 82;
-    const lamps = DAY3.view.lamps;
-    const lampsOn = lamps > .005;
 
     for (let i = 0; i < cars.length; i++){
       const car = cars[i];
+      car.lightIndex=-1;
       if (!car.active) continue;
       const type = m.carGeo[car.type] ? car.type : 'sedan';
-      if (counts[type] >= MAX_CARS) continue;
       const set = m.carGeo[type];
       if (!set) continue;
       const tow=car.effect?.tow;
@@ -148,51 +81,64 @@ function trafficInstances(S, inView) {
 
       const {yaw:heading,slope:slopeEff,roll:bRoll}=tow||VehicleSupport.road(car);
       if (car.highway && car.loop) car.loop._n++;
-      car.lightIndex=-1;
       if (car.effect?.exploded) continue; // WRECK3 owns the burned body until tow completion.
-      const idx = counts[type]++;
       const baseY=y-4.9*(car.drop||0)**2;
+      const level=car.bus&&d2<21*21?0:S.camera?ModelProjection.level(set.bands,S.camera,baseX,baseY+set.roof*car.scale*.5,baseZ,set.len*car.scale*.5):0;
+      const band=set.bands[level];
+      if(band.used>=MAX_CARS)continue;
+      const idx=band.used++;
+      const crush=car.effect?.pressedAt;
+      const compression=crush==null||tow?0:CityMath.smooth01((G.t-crush)*3.3);
+      const sy=car.scale*(1-.704*compression);
       if (!car.effect?.crashed) car.wheelRoll = ((car.wheelRoll || 0) + car.speed * dt / (set.wheel.R * car.scale)) % TAU;
       const steer = d2 < STEER_D2 ? (car.steer || 0) : 0;
       // 悬架侧倾只作用于车壳，绑在车板上时整车跟随。
-      wheels.add(S.camera,set.wheel,baseX,baseY,baseZ,heading,slopeEff,tow?bRoll:0,car.scale,car.wheelRoll||0,steer);
-      setTrs(trsBuf(set.paintMesh, MAX_CARS), idx, baseX, baseY, baseZ, heading, -slopeEff, bRoll, car.scale, car.scale, car.scale);
-      setTrs(trsBuf(set.trimMesh, MAX_CARS), idx, baseX, baseY, baseZ, heading, -slopeEff, bRoll, car.scale, car.scale, car.scale);
-      car.lightIndex = lit[type]++;
-      setTrs(trsBuf(set.lightMesh, MAX_CARS), car.lightIndex, baseX, baseY, baseZ, heading, -slopeEff, bRoll, car.scale, car.scale, car.scale);
-      set.paintMesh.setColorAt(idx, paint.setHex(car.colorHex));
+      // 履带从接地点压下车顶，保留轴距；车胎先瘪下，再并入爆炸后的压溃外壳。
+      let axles=set.wheel;
+      if(compression){
+        const buckled=band.buckled??={...set.wheel};
+        buckled.R=axles.R*(1-.563*compression);axles=buckled;
+      }
+      wheels.add(S.camera,axles,baseX,baseY,baseZ,heading,slopeEff,tow?bRoll:0,car.scale,car.wheelRoll||0,steer);
+      const trs=trsBuf(band.paintMesh,MAX_CARS);
+      band.trimMesh._tideTrs=band.lightMesh._tideTrs=trs;
+      setTrs(trs,idx,baseX,baseY,baseZ,heading,-slopeEff,bRoll,car.scale,sy,car.scale);
+      car.lightIndex=idx;
+      car.lightLevel=level;
+      if(!level&&car.bus)doors.add(car,baseX,baseY,baseZ,heading,slopeEff,bRoll,sy);
+      band.paintMesh.setColorAt(idx,paint.setHex(car.colorHex).multiplyScalar(1-.71*compression));
       if (!tow){
         setTrs(tCarShadow, shadowCount++, car.x, car.y + .0018, car.z, heading, -slopeEff, 0, set.wid * car.scale * 1.32, 1, set.len * car.scale * 1.02);
       }
-      if (tow) continue;
+      const on=LIGHT3.roadLightsOn(car),gain=LIGHT3.headlightsGain(DAY3.view,car.y);
+      band.lightMesh.setColorAt(idx,paint.setScalar(on?.49+.72*gain:.14));
+      if(!on)continue;
       const fx = heading === car.yaw && car._fx !== undefined ? car._fx : Math.sin(heading);
       const fz = heading === car.yaw && car._fz !== undefined ? car._fz : Math.cos(heading);
-      const front = car.length3 * .5 + 1.16, rear = car.length3 * .5 + .214;
-      if (lampsOn){
-        setTrs(tHeadPool, headCount++, car.x + fx * front, car.y + .008, car.z + fz * front, heading, -slopeEff, 0, car.width3 * 1.22, 1, 2.85);
+      // 与灯头同一车体坐标系，纵坡同时改变光斑高度和水平投影。
+      const front=set.mount.nose*car.scale+1.16,rear=car.length3*.5+.214;
+      const run=Math.cos(slopeEff),rise=Math.sin(slopeEff);
+      if(gain>.005){
+        setTrs(tHeadPool,headCount,car.x+fx*front*run,car.y+front*rise+.008,
+          car.z+fz*front*run,heading,-slopeEff,0,car.width3*1.22,1,2.85);
+        m.headPool.setColorAt(headCount++,paint.setScalar(gain));
       }
-      if (lampsOn || d2 < 95 * 95){
-        setTrs(tTailPool, tailCount++, car.x - fx * rear, car.y + .007, car.z - fz * rear, heading, -slopeEff, 0, car.width3 * 1.12, 1, 1.45);
+      if(gain>.005||d2<95*95){
+        setTrs(tTailPool,tailCount,car.x-fx*rear*run,car.y-rear*rise+.007,
+          car.z-fz*rear*run,heading,-slopeEff,0,car.width3*1.12,1,1.45);
+        m.tailPool.setColorAt(tailCount++,paint.setScalar(.07+.93*gain));
       }
     }
 
-    for (let t in m.carGeo){
-      const set = m.carGeo[t];
-      const n = counts[t] || 0;
-      const had = set._prevN || 0;
-      set.paintMesh.count = n;
-      set.trimMesh.count = n;
-      set.lightMesh.count = lit[t];
-      set.paintMesh.visible = n > 0;
-      set.trimMesh.visible = n > 0;
-      set.lightMesh.visible = lit[t] > 0;
-      if (n > 0 || had > 0){
-        set.lightMesh.material.color.setScalar(.49+.72*lamps);
-        bumpTrs(set.paintMesh); bumpTrs(set.trimMesh);
-        if (lit[t] > 0 || (set._prevLit || 0) > 0) bumpTrs(set.lightMesh);
-        if (set.paintMesh.instanceColor) set.paintMesh.instanceColor.needsUpdate = true;
-      }
-      set._prevN = n; set._prevLit = lit[t];
+    doors.finish();
+    for(const t in m.carGeo)for(const band of m.carGeo[t].bands){
+      const {paintMesh,trimMesh,lightMesh,used}=band;
+      if(!used&&!paintMesh.count)continue;
+      paintMesh.count=trimMesh.count=lightMesh.count=used;
+      paintMesh.visible=trimMesh.visible=lightMesh.visible=used>0;
+      lightMesh.instanceColor.needsUpdate=true;
+      bumpTrs(paintMesh);bumpTrs(trimMesh);bumpTrs(lightMesh);
+      paintMesh.instanceColor.needsUpdate=true;
     }
     wheels.finish();
     m.carShadow.count = shadowCount;
@@ -200,10 +146,12 @@ function trafficInstances(S, inView) {
     if(shadowCount>0 || S._prevCarShadow>0){ bumpTrs(m.carShadow); }
     S._prevCarShadow=shadowCount;
     m.headPool.count = headCount;
-    m.headPool.material.opacity=.34*lamps;
-    m.tailPool.material.opacity=.019+.30*lamps;
-    m.headPool.visible = headCount > 0 && lamps>.005;
-    if((headCount>0 && lamps>.005) || S._prevHead>0){ bumpTrs(m.headPool); }
+    m.headPool.material.opacity=Tide.rtLighting?.08:.21;
+    m.tailPool.material.opacity=.25;
+    m.headPool.visible=headCount>0;
+    if(headCount)m.headPool.instanceColor.needsUpdate=true;
+    if(tailCount)m.tailPool.instanceColor.needsUpdate=true;
+    if(headCount>0 || S._prevHead>0){ bumpTrs(m.headPool); }
     S._prevHead=m.headPool.visible?headCount:0;
     m.tailPool.count = tailCount;
     m.tailPool.visible = tailCount > 0;

@@ -10,18 +10,20 @@ const mobilityLibrary={
   "slots": [
     {
       "name": "wheels",
+      "finish": "rubber",
       "color": [
         1,
         1,
         1
       ],
-      "metal": 0.184,
+      "metal": 0.58,
       "rough": 1,
       "normal": 0.91,
       "ao": 0.82
     },
     {
       "name": "enamel",
+      "finish": "gloss",
       "color": [
         1,
         1,
@@ -34,6 +36,7 @@ const mobilityLibrary={
     },
     {
       "name": "trim",
+      "finish": "metal",
       "color": [
         1,
         1,
@@ -46,6 +49,7 @@ const mobilityLibrary={
     },
     {
       "name": "light",
+      "finish": "glass",
       "color": [
         1,
         1,

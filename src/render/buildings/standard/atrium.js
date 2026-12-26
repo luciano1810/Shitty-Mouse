@@ -6,18 +6,27 @@ function interiorAtrium({Batch,finishBatch},CONTACT3){
     const pos=[],uv=[],idx=[];
     function plaque(title,sub,x,z,y,dx,dz,w,h,bg,fg){
       const index=pos.length/12,u=(index%2)*512,v=(index>>1)*256;
-      g.save();g.translate(u,v);g.fillStyle=bg;g.fillRect(0,0,512,256);
+      // 保持图集分格不变，按店招实际宽高取样，长店名只缩字号。
+      const pw=Math.min(506,250*w/h),ph=pw*h/w;
+      g.save();g.translate(u+256,v+128);g.fillStyle=bg;g.fillRect(-256,-128,512,256);
       g.fillStyle=fg;
-      g.fillRect(26,53,80,4);g.fillRect(406,53,80,4);
+      for(const sign of [-1,1])g.fillRect(sign*.367*pw-.079*pw,-.315*ph,.158*pw,.02*ph);
       g.textAlign='center';g.textBaseline='middle';
-      g.font='500 31px sans-serif';g.fillText(p.label+'   •   0'+(index+1),256,48,275);
-      g.font='bold 80px "PingFang SC","Microsoft YaHei",sans-serif';g.fillText(title,256,126,468);
-      g.font='500 36px "PingFang SC",sans-serif';g.fillText(sub,256,210,474);
+      function line(text,weight,scale,offset,width){
+        const font=size=>weight+' '+Math.floor(size)+'px "PingFang SC","Microsoft YaHei",sans-serif';
+        g.font=font(scale*ph);
+        const tw=g.measureText(text).width;
+        if(tw>pw*width)g.font=font(scale*ph*pw*width/tw);
+        g.fillText(text,0,offset*ph);
+      }
+      line(p.label+'   •   0'+(index+1),500,.15,-.306,.5);
+      line(title,'bold',.373,.006,.91);
+      line(sub,500,.169,.34,.92);
       g.restore();
       const n=pos.length/3;
       for(const b of [-1,1])for(const a of [-1,1]){
         pos.push(x+a*dz*w*.5,y+b*h*.5,z-a*dx*w*.5);
-        uv.push((u+256+a*253)/1024,1-(v+128-b*126)/512);
+        uv.push((u+256+a*pw/2)/1024,1-(v+128-b*ph/2)/512);
       }
       idx.push(n,n+1,n+2,n+1,n+3,n+2);
     }
@@ -157,10 +166,13 @@ function interiorAtrium({Batch,finishBatch},CONTACT3){
       }
       if(l>=a.levels)return;
       const bg=new Batch();
+      // 回廊远层与当前楼层共享材质和世界坐标铺装。每块只提交顶面。
+      bg.floorMat=front.floorMat;
+      bg.b.floor={pos:[],nor:[],uv:[],col:[]};
       const holes=l && l<a.levels?verticalOpenings(p,true):[];
       const pad=(x,z,w,d)=>slabPanels3(x-w/2,z-d/2,x+w/2,z+d/2,holes,(left,t,r,b)=>{
         const cx=(left+r)/2,cz=(t+b)/2;
-        bg.box(l===0?0xb69d83:0xb8a38b,r-left,.009,b-t,cx,y+.008,cz,'emit');
+        bg.plane(0xd1c0ad,r-left,b-t,cx,y+(l?.012:.016),cz,-Math.PI/2,0,'floor');
       });
       if(!l)pad(X,Z,p.w,p.h);
       else for(const i of [-1,1]){

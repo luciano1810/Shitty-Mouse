@@ -18,6 +18,7 @@
   const good=free.find(p=>p.x<b.x0+8&&p.y<b.y0+9);
   const fall=free.find(p=>p.x>b.x1-7&&p.y>b.y1-7);
   assert.ok(good&&fall,'应能从前后两侧进入房间');
+  const carried=Equipment.place('toy',fall),hanging=Equipment.place('bell',fall);
   const safe=spawnNPC('walker',good.x,good.y),n=spawnNPC('walker',fall.x,fall.y);
   const cat=makeCat('orange',fall.x+.5,fall.y+.5,0);
   G.npcs.push(safe,n);
@@ -41,6 +42,7 @@
   assert.ok(!NpcSafety.canApproach(safe,n.x,n.y)&&NpcSafety.canStand(safe));
   assert.ok(!MAP[0].free.some(p=>p.x===fall.x&&p.y===fall.y));
   assert.ok(broken.broken&&!broken.solid);
+  assert.ok(!G.items.includes(carried)&&!G.items.includes(hanging)&&hanging.broken,'上层不保留失去支撑的交互目标');
   assert.ok(!CONTACT3.roomBlocked(plan,broken.x+.5,broken.y+.5,.16),'移除原家具碰撞');
   StructuralFalls.update();
   assert.ok(G.npcs.includes(safe)&&!G.npcs.includes(n)&&!G.cats.includes(cat));
@@ -51,6 +53,8 @@
   assert.equal(G.inBuilding.level,0);
   assert.ok(Math.abs(rat.jumpY+CITYGAME.floorBaseY()-top)<.03);
   assert.ok(G.npcs.includes(n)&&G.cats.includes(cat)&&n.launched.z>2&&cat.launched.z>2);
+  assert.ok(G.items.filter(o=>o===carried).length===1&&ItemStore.usable(carried)&&!G.items.includes(hanging),
+    '楼下首次加载接收原玩具，不能把失去吊点的风铃重新挂在空中');
   assert.ok(!G.npcs.includes(safe)&&!n.dead&&!cat.dead);
   after(.5);
   const full=VALUATION3.quote('broken','building',rec)[0];
@@ -64,6 +68,7 @@
   assert.ok(CITYGAME.enterBuilding(id,1));
   const rebuilt=CITYGAME.current().plan;
   assert.ok(rebuilt!==plan&&rebuilt.objs[slot].broken&&rebuilt.loss.lost(fall.x,fall.y));
+  assert.ok(!G.items.includes(carried)&&!G.items.includes(hanging),'房间重建不能复制已转移或移除的物品');
   assert.ok(rebuilt.sectionCuts.length&&G.npcs.includes(safe)&&!G.npcs.includes(n));
   assert.ok(!CONTACT3.roomBlocked(rebuilt,broken.x+.5,broken.y+.5,.16));
   for(const z of zones)if(z!==corner)strike(z.cells[0]);
@@ -100,6 +105,17 @@
   assert.ok(Math.abs(axis.y-.94)<.001&&Math.abs(axis.z-.115)<.001,'移动中的商品位于原格');
   OldFixtures.update(.1);
   assert.ok(relative().elements.every((v,i)=>Math.abs(v-center.elements[i])<.0001),'刚体运动中货架和所有商品共享一次变换');
+  // 原地不移动，检验台面撤除后的实际模型高度，避免缓存一直使用旧高度。
+  const pot=G.items.find(it=>it.id==='pot'&&!it.city);
+  const island=MAP.ground.objs.find(o=>o.kind==='island'&&o.x===HX(16)&&o.y===HY(4));
+  rat.x=pot.x;rat.y=pot.y+TILE*2;
+  ActorModels.syncWorld();
+  const potModel=ActorModels.tracked.items.get(pot);
+  assert.ok(potModel.group.position.y>.85);
+  assert.ok(CITYDAMAGE.damage(island,island.hp,true,true));
+  OldFixtures.update(.13);
+  ActorModels.syncWorld();
+  assert.ok(potModel.group.position.y<.1&&G.items.includes(pot),'岛台破坏后汤锅落地并保留使用能力');
   const home=OldTownBuildings.home;
   const upstairsBefore=MAP.attic.free.slice();
   const px=home.x0+7.5,pz=home.z0+5.5;
@@ -108,17 +124,33 @@
   assert.ok(damageWall(home.x0,home.z0+1,8,false,true));
   const old=BuildingDamage.states.get(home.id);
   assert.equal(G.pursuit.paid.get(old),1600,'出生屋仍按原格墙报价');
+  const fan=G.items.find(o=>o.id==='fan2'&&!o.city),bell=G.items.find(o=>o.id==='bell'&&!o.city);
+  assert.ok(fan&&bell);
+  CITYDAMAGE.addFloorBreach(home.id,1,fan.x/TILE,fan.y/TILE,.6,false,true);
+  assert.ok(BuildingDamage.missing(home.id,1,fan.x/TILE,fan.y/TILE)&&!fan.broken&&fan.floor===1,
+    '仅炸穿脚下楼板应保留吊点');
   assert.ok(damageWall(home.x0+1,home.z0,8,false,true));
   switchFloor(1);
   rat.x=px*TILE;rat.y=pz*TILE;rat.jumpY=rat.jumpVy=0;
   const upstairs=makeCat('orange',px,pz,1);
   G.cats.push(upstairs);
+  // B06: 在即将坍塌的阁楼格放置食物、污迹与松散物件，坍塌同帧须坠落或清除。
+  const dropFood={x:px*TILE,y:pz*TILE,floor:1,kind:'cheese'};
+  const dropPoop=Stains.add({x:px*TILE,y:pz*TILE,floor:1,type:'normal',r:20,grip:2,slipLife:20,runny:0,fromRat:true});
+  const dropLoose=TideDynamics.spawn('b06/test','carton',px,FLOOR1_Y,pz,'attic',FLOOR1_Y);
+  G.foods.push(dropFood);
   after(.67);
   StructuralFalls.update();
   assert.equal(G.floor,1,'阁楼没有随下方承重墙抢先脱落');
   after(.22);
   StructuralFalls.update();
   assert.ok(G.floor===0&&rat.jumpY>=3&&G.cats.includes(upstairs)&&!upstairs.floor&&upstairs.launched);
+  assert.ok(fan.broken&&!G.items.includes(fan)&&!ActorModels.itemLift.has(fan)&&G.items.includes(bell),
+    '顶棚脱落时仅撤掉这一跨的吊装件');
+  assert.equal(dropFood.floor,0,'阁楼坍塌后上方食物应落至一楼');
+  assert.ok(!G.poops.includes(dropPoop),'阁楼坍塌后悬空污迹应清除');
+  assert.ok(dropLoose,'阁楼掉落物应实际生成');
+  assert.equal(dropLoose.scope,'street','阁楼坍塌后松散物件应转入街面物理层');
   assert.ok(!covered(px,pz)&&W3.ceilingAt(px,pz,0)===Infinity&&W3.ceilingAt(px,pz,1)===Infinity);
   assert.ok(!MAP.attic.free.some(p=>old.structure.floors[1].lost(p.x,p.y)));
   assert.ok(covered(home.x0+20,home.z0+12)&&!BuildingDamage.roofMissing(home,home.x0+20,home.z0+12));
@@ -165,6 +197,38 @@
   const pots=R3.scene.children.filter(m=>m.visible&&m.name.startsWith('p3:dyn:planter@2x1:'));
   assert.ok(pots.some(m=>Math.abs(m.instanceMatrix.array[12]-HX(4))<2&&
     Math.abs(m.instanceMatrix.array[13])<1.1),'露台花盆脱落后落回地面');
+  // 另一侧家具刚失去楼板就离开老城，在远景停留后返回。不能从旧楼层继续下落。
+  const furniture=MAP.attic.objs.filter(o=>['wardrobe','table','bed'].includes(o.kind));
+  const jar=SOURCES.find(s=>s.obj?.kind==='jar'&&s.floor===1);
+  assert.ok(jar&&ItemStore.searchable(jar));
+  const bed=furniture.find(o=>o.kind==='bed');
+  assert.ok(!bed.broken&&drawn(bed));
+  rat.x=20*TILE;rat.y=20.5*TILE;
+  for(const cell of old.support[0].zones.get('se')){
+    const [x,z]=cell.split(':')[1].split(',').map(Number);
+    if(MAP.ground.grid[z][x]==='#')damageWall(x,z,8,false,true);
+  }
+  after(1);
+  W3.sync(.02);
+  for(const o of [west,east]){
+    assert.ok(!onRail(o)&&!drawn(o),'连续坍塌后两侧栏杆均不应留下模型或碰撞');
+  }
+  assert.ok(!hasHatch()&&!covered(px,pz),'后续坍塌不能恢复旧梯子或原缺口');
+  assert.ok(!ItemStore.searchable(jar),'坍塌后不能在原楼层搜索容器');
+  const firstStep=TideDynamics.snapshot().dynamic;
+  assert.ok(firstStep.some(a=>a[0]===dropLoose.id&&a[3]<.5),'在范围外坠落的纸箱不能等玩家回来才掉落');
+  assert.ok(firstStep.some(a=>a[1]==='prop'&&Math.abs(a[2]-26)<2&&a[3]>FLOOR1_Y&&a[14]<0),
+    '楼板撤掉同帧，床已交给下层物理并继承坠落速度');
+  rat.x=200*TILE;rat.y=180*TILE;
+  TideDynamics.snapshot();
+  for(let i=0;i<140;i++)OldFixtures.update(.016);
+  rat.x=21*TILE;rat.y=23.5*TILE;
+  OldFixtures.update(.016);
+  for(const o of furniture){
+    assert.ok(o.broken&&!o.solid&&!drawn(o),o.kind+' 撤掉旧模型和碰撞');
+    const moving=R3.scene.children.find(m=>m.visible&&m.name.startsWith('p3:dyn:'+o.kind+'@'+o.w+'x'+o.h+':'));
+    assert.ok(moving&&moving.instanceMatrix.array[13]<1.3,o.kind+' 离开后继续下落');
+  }
   for(const kind of ['residence','supermarket','mall']){
     const lot=OldTownBuildings.buildings.find(b=>b.kind===kind);
     assert.ok(damageWall(lot.x0+1,lot.z0,9,false,true)&&damageWall(lot.x0,lot.z0+1,9,false,true));
@@ -227,6 +291,15 @@
   assert.ok(!hall.loss.lost(marina.x0+37,marina.y0+1)&&!hall.loss.lost(marina.x0+37,marina.y0+37));
   assert.ok(!CONTACT3.roomBlocked(hall,marina.x0+37.5,marina.y0+2,.2),'保持站厅中央通道');
   CITYGAME.leaveBuilding();
+  // 在前次坍塌之外继续破坏同一层，先前断面和中间通道都应保留。
+  const firstLoss=hull.floors[2].removed;
+  const opposite=breakWing(marina,'sw').structure;
+  assert.ok(opposite===hull&&hull.floors[2].removed>firstLoss);
+  assert.ok(CITYGAME.enterBuilding(marina.id,2));
+  const again=CITYGAME.current().plan;
+  assert.ok(again.loss.gap(marina.x0+62,marina.y0+30)&&!again.loss.lost(marina.x0+37,marina.y0+1));
+  assert.ok(!CONTACT3.roomBlocked(again,marina.x0+37.5,marina.y0+2,.2));
+  CITYGAME.leaveBuilding();
   const t=CITY3D.getBuilding(TIDE_SITE.terminal.id);
   const term=breakWing(t,'ne');
   const q=term.shellCuts[0],worldX=q.center.x,worldZ=q.center.z;
@@ -246,6 +319,51 @@
   step(['again',false]);
   assert.ok(TIDE_STRUCTURE.hasPane(0,t.x1,t.y0+7)&&TIDE_MARINA.panels(0,pier.cx,pier.cz,.05).length);
   assert.ok(!StructuralDamage.mapSections().length,'特殊建筑重开恢复面板和楼板');
+
+  // 离层后先打穿楼下，再打穿楼上。物品越过已有断口，只能落到首个完好层。
+  assert.ok(CITYGAME.enterBuilding(id,2));
+  const token=Equipment.place('toy',fall);
+  const marker=Equipment.place('bell',fall);
+  assert.ok(CITYGAME.enterBuilding(id,0));
+  const u=fall.x+.5,v=fall.y+.5;
+  for(const lv of [1,2]){
+    assert.ok(CITYDAMAGE.addFloorBreach(id,lv,u,v,.8,false,true));
+    assert.ok(BuildingDamage.missing(id,lv,u,v));
+  }
+  assert.equal(G.items.filter(o=>o===token).length,1);
+  assert.ok(!G.items.includes(marker)&&!marker.broken);
+  CITYGAME.leaveBuilding();
+  CityRooms.invalidate(id);
+  assert.ok(CITYGAME.enterBuilding(id,2));
+  assert.ok(G.items.includes(marker)&&!G.items.includes(token),'吊点仍在，玩具已经穿过两个断面');
+  CITYGAME.leaveBuilding();
+  gameOver('cat');step(['again',false]);
+
+  // 相反顺序。先塌第三层，再塌尚未进入的第二层，直接回底层也须接到原来的人和物。
+  {
+    assert.ok(CITYGAME.enterBuilding(id,2));
+    const toy=Equipment.place('toy',fall);
+    const actor=spawnNPC('walker',fall.x,fall.y);
+    const pet=makeCat('orange',u,v,0);
+    actor.x=u*TILE;actor.y=v*TILE;
+    G.npcs.push(actor);G.cats.push(pet);
+    const oldLists=[G.npcs,G.cats,G.items];
+    const refs=[actor,pet,toy];
+    assert.ok(CITYGAME.enterBuilding(id,0));
+    assert.ok(CITYDAMAGE.addFloorBreach(id,2,u,v,.8,false,true));
+    assert.ok(oldLists.every((row,i)=>!row.includes(refs[i])),'未激活的源楼层也应释放失去支撑的人和物');
+    assert.ok(!G.npcs.includes(actor)&&!G.items.includes(toy),'中间楼板完好时不得掉到一楼');
+    assert.ok(CITYDAMAGE.addFloorBreach(id,1,u,v,.8,false,true));
+    const single=()=>[G.npcs,G.cats,G.items].every((row,i)=>row.filter(o=>o===refs[i]).length===1);
+    assert.ok(single()&&actor.launched.z>4&&pet.launched.z>4,'连续塌落保留真实落差');
+    for(const lv of [1,2]){
+      assert.ok(CITYGAME.enterBuilding(id,lv));
+      assert.ok([G.npcs,G.cats,G.items].every((row,i)=>!row.includes(refs[i])),'中间层和原楼层不复制人员或失物');
+    }
+    assert.ok(CITYGAME.enterBuilding(id,0)&&single());
+    CITYGAME.leaveBuilding();
+    gameOver('cat');step(['again',false]);
+  }
 
   // 在真实二层击毁共用模板的一件家具。其余实例保持原位，物理碎片出现在本层。
   assert.ok(CITYGAME.enterBuilding(id,1));

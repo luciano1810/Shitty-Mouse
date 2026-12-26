@@ -12,10 +12,12 @@ const OldFixtures=(()=>{
   const damage=oldFixtureDamage({
     FURN,loose,fx,trees,lamps:lights,signs:model.signs,
     hide(o,floor){
+      if(o.kind==='tv')o._hidden=true;
       if(kit.removeParts(model.group(o,floor),o,model.overhangs))CONTACT3.remove(o);
       hinges.hide(o);
+      OldTownView.releaseSurface(o,floor);
     },
-    tint:(o,floor,k)=>kit.tintRange(model.group(o,floor),o,k),
+    tint:(o,floor,k,heat)=>kit.tintRange(model.group(o,floor),o,k,heat),
     keepShell:CONTACT3.keepShell,
     open:o=>hinges.anim(o)?.set(1),
     walls:(...args)=>W3.blast(...args)
@@ -38,12 +40,11 @@ const OldFixtures=(()=>{
     const near=!G.inBuilding&&rat.x<142*TILE&&rat.y<138*TILE;
     model.update(dt,near);
     if(!G.inBuilding)damage.update(dt,near);
-    if(near){
-      loose.update(dt,G.weather.wind);
-      fx.update(dt,G.weather.wind);
-    }
+    loose.update(dt,G.weather.wind,near);
+    if(near)fx.update(dt,G.weather.wind);
   }
   return {kit,fx,buildStreet,buildInterior:model.buildInterior,template:model.template,
-    has:kind=>!!FURN[kind],anim:hinges.anim,bindDrawer:hinges.bindDrawer,placeEmitter,emitter:o=>emitters.get(o),
-    cullTrees:trees.cull,lampState:o=>lights.byObj.get(o),collapse:damage.collapse,blast,update};
+    has:kind=>!!FURN[kind],anim:hinges.anim,bindRoom:hinges.bindRoom,placeEmitter,emitter:o=>emitters.get(o),
+    cullTrees:trees.cull,lampState:o=>lights.byObj.get(o),signs:()=>model.signs.list,
+    collapse:damage.collapse,blast,update};
 })();

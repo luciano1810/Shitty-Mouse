@@ -79,7 +79,7 @@ const WorldEncounters=Encounters.register({
   }
   function spawnEncounter(evId,overridePos){
     const spec=SPECS[evId];
-    if(driveway()||!spec||spec.kind==='indoor'&&G.inBuilding?.building?.newBay)return null;
+    if(driveway()||!spec||spec.kind==='indoor'&&hasFittedShops(G.inBuilding?.building))return null;
     const isIndoor=spec.kind==='indoor';
     const maxOut=activeTheme().maxOutdoor||MAX_OUTDOOR;
     const traffic=spec.vehicle&&spec.kind==='roving';
@@ -178,6 +178,7 @@ const WorldEncounters=Encounters.register({
         else nextIndoorT=t+4;
       }
       if(indoorEvt){
+        if(indoorEvt.part?.broken)encounterScatter(indoorEvt,api.addFX,WorldManager.layer);
         if(indoorEvt.part?.broken||t>=indoorEvt.expire)despawnIndoor();
         else tickOne(indoorEvt,dt);
       }
@@ -196,6 +197,7 @@ const WorldEncounters=Encounters.register({
           const ev=outdoorEvts[i];
           const awaitingTow=EncounterFleet.awaiting(ev);
           if(!awaitingTow&&(ev.part?.broken||t>=ev.expire||EncounterFleet.cleared(ev)||gap(ev,rat)>78*T)){
+            if(ev.part?.broken)encounterScatter(ev,api.addFX,WorldManager.layer);
             removeOutdoorAt(i);
             nextOutT=Math.max(nextOutT,t+8+Math.random()*6);
           }else{

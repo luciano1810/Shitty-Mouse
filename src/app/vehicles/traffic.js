@@ -11,11 +11,21 @@ const TrafficContact=(()=>{
     if(!car||car.effect!==body)return;
     car.x=body.x/TILE;car.z=body.y/TILE;car.y=body.deckY;
     car.yaw=body.yaw;
+    if(body.rest){
+      if(body.rest.slope!=null)car.slope=body.rest.slope;
+      if(body.rest.roll!=null)car.roll=body.rest.roll;
+    }
     car._paveY=NaN;
   }
   function vehicleBody(car,mesh){
+    if(car.body){
+      const c=car.body;
+      c.x=car.x*TILE;c.y=car.z*TILE;c.deckY=car.y;c.yaw=car.yaw+(c.skid||0);
+      c.speed=car.speed*TILE;c.steer=car.steer;
+      return c;
+    }
     const ux=Math.sin(car.yaw),uy=Math.cos(car.yaw);
-    const body=car.effect || {generation,kind:car.type,claimAsset:car.claimAsset,slipCount:0};
+    const body=car.effect || {generation,kind:car.type,color:car.colorHex,claimAsset:car.claimAsset,slipCount:0};
     return Object.assign(body,{x:car.x*TILE,y:car.z*TILE,w:mesh.len*car.scale*TILE,h:mesh.wid*car.scale*TILE,
       wheel:mesh.wheel,scale:car.scale,deckY:car.y,yaw:car.yaw,dir:(Math.round(Math.atan2(uy,ux)*2/Math.PI)+4)%4,
       speed:car.speed*TILE,vx:ux*car.speed*TILE,vy:uy*car.speed*TILE});
@@ -136,12 +146,13 @@ const TrafficContact=(()=>{
     const pose=VehicleSupport.road(car);
     const level=a=>RigidSupport.top(pose,a.x/TILE,a.y/TILE,0);
     // 玩家在高架桥面时，地面车辆仍需正常处理地面屎堆与地面行人/猫碰撞，不再整体跳过。
-    if(!body && !(car.highway && rat.deck) && Math.abs(car.y-surface(rat))>1.3 && car.y>1.2 && !G.poops.some(p=>
+    if(!body && !(car.highway && rat.deck) && car.y>1.2 && Math.abs(car.y-surface(rat))>1.3 && !G.poops.some(p=>
       p.deckY!=null && Math.abs(car.y-p.deckY)<.46 && Math.abs(car.x-p.x/TILE)<6 && Math.abs(car.z-p.y/TILE)<6))return false;
     body=vehicleBody(car,mesh);
     const {x,y,w,h}=body;
-    const hit=(a,r)=>Math.abs(level(a)-surface(a))<.48&&
-      CONTACT3.carActor(car,a,x,y,w,h,car.yaw+(body.skid||0),r);
+    // 先由车身扫掠排除平面内未接触者，只对可能撞到的目标取实际承载高度。
+    const hit=(a,r)=>CONTACT3.carActor(car,a,x,y,w,h,car.yaw+(body.skid||0),r)&&
+      Math.abs(level(a)-surface(a))<.48;
     const nudgeActor=(a,yawNow)=>{
       const sy=Math.sin(yawNow),cy=Math.cos(yawNow);
       const dx=a.x-x,dy=a.y-y;
@@ -165,7 +176,7 @@ const TrafficContact=(()=>{
     const safeSpd=CONTACT3.CAR_SAFE_SPEED;
     const ratGroundY=surface(rat);
     const ratWorldY=ratGroundY+(rat.jumpY||0);
-    if(car.speed>.05 && !G.inHole && rat.inv<=0 && rat.hidden<=0){
+    if(car.speed>.05 && !BusRide.active() && !G.inHole && rat.inv<=0 && rat.hidden<=0){
       const yawNow=car.yaw+(body.skid||0);
       const sc=car.scale||1,L=mesh.len*sc,W=mesh.wid*sc;
       const dxM=rat.x/TILE-car.x,dzM=rat.y/TILE-car.z;
@@ -236,7 +247,7 @@ const TrafficContact=(()=>{
           if(!u || u.dead || u.launched || u.altitude || (u.floor||0)>0) continue;
           if(u.role==='tank'){
             const dxM=u.x/TILE-car.x, dzM=u.y/TILE-car.z;
-            if(Math.abs(level(u)-surface(u))<.9 && dxM*dxM+dzM*dzM<((w/TILE)*.5+2.6)**2){
+            if(dxM*dxM+dzM*dzM<((w/TILE)*.5+2.6)**2 && Math.abs(level(u)-surface(u))<.9){
               if(ContactMath.overlap(car.x,car.z,w/TILE,h/TILE,yawNow,u.x/TILE,u.y/TILE,4.9,3.3,Math.PI/2-(u.ang||0))){
                 // 仅玩家引发失控的车才撞毁，普通车遇坦克只刹停不无故制造事故
                 if((skidding || body.ratCrash) && car.speed>3.2){ crashCar(body,'car'); break; }
@@ -288,51 +299,83 @@ const TrafficContact=(()=>{
     return false;
   }
 
+  function travel(car,from,to,len,wid,height,dynamic=true,loads){
+    const hit=CONTACT3.vehicleTravel(from,to,len,wid,height,car)<1;
+    if(!dynamic)return hit;
+    // 沿同一段轨迹逐次收短，取最早相撞的车身。事故车的尺寸来自落地车架。
+    const {x,z}=from,range=Math.hypot(to.x-x,to.z-z)+len+4.8;
+    let contact;
+    function check(other,mesh,body,cx,cz,y,width,length,angle,roof){
+      if(Math.abs(cx-x)>range||Math.abs(cz-z)>range)return;
+      const parts=body?.rest?VehicleSupport.wreckParts(body,body.parts??=[],other):
+        [ContactMath.shape(other,cx,cz,width,length,y,y+roof,angle,false)];
+      if(sweepVehicle(parts,from,to,len,wid,height)<1)contact={first:other,firstMesh:mesh,x:cx,z:cz};
+    }
+    function story(c){
+      const p=VehicleSupport.story(c);
+      check(c,null,c,p.x,p.z,p.y,c.h/TILE,c.w/TILE,p.yaw,RoadFleet.carHeight(c.kind,c.h/TILE));
+    }
+    for(const c of G.cars){
+      if(c===car||c.tow||c.towed||c.dead||loads?.includes(c))continue;
+      story(c);
+    }
+    CL3.nearCars(x,z,range,(other,om)=>{
+      if(other===car||other.drop||!other.active||!om||other.effect?.tow||loads?.includes(other.effect))return;
+      const scale=other.scale||1;
+      check(other,om,other.effect,other.x,other.z,other.y||0,om.wid*scale,om.len*scale,
+        other.yaw+(other.effect?.skid||0),(om.roof||RoadFleet.carHeight(other.type,om.wid))*scale);
+    });
+    // 清障队列包含暂离车流的事故车。独立残骸由场景提供，绞盘接管后由随车碰撞体接替。
+    if(loads)for(const w of loads){
+      if(w.w!=null&&!w.towed&&!w.tow&&!w.lost&&w!==car)story(w);
+    }
+    return contact||hit;
+  }
+
   // 车道步进只提出本帧的目标姿态。侧滑、转向、回正和正常前进一起检查，
   // 在交给乘客、残骸、救援和模型之前先把车退到最后一个没有穿入的姿态。
   function finishSlide(car,mesh,x,y,z,yaw){
-    const body=car.effect;
-    const len=mesh.len*car.scale,wid=mesh.wid*car.scale;
+    const body=car.body||car.effect;
+    const len=car.body?car.length3:mesh.len*car.scale,wid=car.body?car.width3:mesh.wid*car.scale;
+    const from={x,y,z,yaw};
     const to={x:car.x,y:car.y,z:car.z,yaw:car.yaw+(body.skid||0)};
-    const height=(mesh.roof||RoadFleet.carHeight(car.type,mesh.wid))*car.scale;
-    const hit=CONTACT3.vehicleTravel({x,y,z,yaw},to,len,wid,height,car)<1;
-    if(hit){
-      car.x=to.x;car.y=to.y;car.z=to.z;
-      car.yaw=to.yaw;body.skid=0;
-    }
-    vehicleBody(car,mesh);
+    const height=car.body?car.height3:(mesh.roof||RoadFleet.carHeight(car.type,mesh.wid))*car.scale;
     const caused=!!(body.ratCrash||playerSkid(body));
-    if(hit){
+    const hit=travel(car.body||car,from,to,len,wid,height);
+    function stopAtContact(){
+      car.x=to.x;car.y=to.y;car.z=to.z;car.yaw=to.yaw;
+      body.skid=0;body.latOff=0;body.slipT=0;body.spinout=undefined;
+      vehicleBody(car,mesh);
       car.speed=0;
-      if(caused||!G.pursuit)crashCar(body,'wall');
+    }
+    if(!caused){
+      if(hit){
+        stopAtContact();
+        if(!G.pursuit)crashCar(body,'wall');
+      }else vehicleBody(car,mesh);
       return;
     }
-    if(!caused)return;
+    if(hit){
+      const {first,firstMesh}=hit;
+      stopAtContact();
+      if(!first)crashCar(body,'wall');
+      else if(firstMesh){
+        crashCar(body,'car');
+        crashTraffic(first,firstMesh,true,'car');
+      }else crashCar(body,'car',first);
+      return;
+    }
+    vehicleBody(car,mesh);
     const ax=to.x+Math.sin(to.yaw)*len*.53,az=to.z+Math.cos(to.yaw)*len*.53;
-    if(!car.highway&&CITY3D.isSea(ax,az)){
+    if(!car.body&&!car.highway&&CITY3D.isSea(ax,az)){
       const gap=CITYDAMAGE.seawallGapNear(ax,az,4.8);
       if(gap&&CITYIMPACT.plungeSea(car,mesh,body,gap))return;
     }
-    if(body.spinout&&car.highway&&Math.abs(body.skid)>.42&&car.speed>3.5){
-      const corner=Math.abs(body.latOff||0)+Math.abs(Math.sin(body.skid))*len*.5+Math.cos(body.skid)*wid*.5;
-      if(corner>2.05){car.speed=0;crashCar(body,'wall');return;}
+    if(car.highway&&body.brakeFailed&&y>1.8){
+      const deck=CITYDECK.below(to.x,to.z,y+1);
+      if(deck&&Math.abs(deck.y-y)<1)body.deckY=car.y=deck.y;
+      else CITYIMPACT.dropCar(car,mesh);
     }
-    for(const c of G.cars){
-      if(c.tow||c.towed||c.exploded||Math.abs(to.y-c.deckY)>=1.12)continue;
-      if(!ContactMath.overlap(to.x,to.z,len,wid,to.yaw,c.x/TILE,c.y/TILE,c.w/TILE,c.h/TILE,carYaw(c)))continue;
-      car.speed=0;
-      crashCar(body,'car',c);
-      return;
-    }
-    CL3.nearCars(to.x,to.z,len+4.8,(other,om)=>{
-      if(other===car||body.crashed||!other.active||!om||Math.abs((other.y||0)-to.y)>=1.12)return;
-      const scale=other.scale||1;
-      if(!ContactMath.overlap(to.x,to.z,len,wid,to.yaw,other.x,other.z,om.len*scale,om.wid*scale,
-        other.yaw+(other.effect?.skid||0)))return;
-      car.speed=0;
-      crashCar(body,'car');
-      crashTraffic(other,om,true,'car');
-    });
   }
   function updateVehicleDamage(body,dt,car,mesh){
     if(body.fireHeat>0&&!(body.burning>0))body.fireHeat=Math.max(0,body.fireHeat-dt*.45);
@@ -430,6 +473,6 @@ const TrafficContact=(()=>{
   }
 
   const actions=vehicleSabotage(vehicleBody,bind,updateVehicleDamage);
-  return {reset:()=>generation++,relocate,traffic,finishSlide,updateVehicleDamage,crashTraffic,nudgeTraffic,nudgeBody,skidTraffic,vehicleBody,
+  return {reset:()=>generation++,relocate,traffic,travel,finishSlide,updateVehicleDamage,crashTraffic,nudgeTraffic,nudgeBody,skidTraffic,vehicleBody,
     ...RidingSurface,...actions,launchCapybaraFromCar,nudgeRatFromSlowCar};
 })();

@@ -1,6 +1,10 @@
 // 现场只在抽取时采集。食物、噪音、行人动作仍由原本的系统处理。
-function timedEffects({locked,eventTransit,addNoise,npcDropFood,npcMakeCrowd,npcPanic,
+function timedEffects({playerSurface,locked,eventTransit,addNoise,npcDropFood,npcMakeCrowd,npcPanic,
   stunLocalCats,canFollowLaser,lureCats,extinguish}){
+  function surfaceNoiseAtPlayer(){
+    const {scope,base}=playerSurface();
+    return surfaceNoiseAt(scope,base);
+  }
   function hasStock(s){ return s.sources.some(src=>src.stock>0); }
   function hasSnack(s){ return s.foods.length || s.people.length || hasStock(s); }
   function canScatter(s){ return s.spots.length>=2; }
@@ -27,7 +31,7 @@ function timedEffects({locked,eventTransit,addNoise,npcDropFood,npcMakeCrowd,npc
     {id:'snore', group:'cat', label:'集体打盹 · 附近的猫睡着了', dur:4,
       when:s=>s.cats.length, apply(s){ for (const c of s.cats) stunNPC(c,this.dur); }},
     {id:'alarm', group:'sound', label:'防盗铃响 · 噪音飙升', dur:6,
-      when:s=>s.cats.length && G.noise<55, apply(){ addNoise(46,rat.x,rat.y); }},
+      when:s=>s.cats.length && surfaceNoiseAtPlayer()<55, apply(){ addNoise(46,rat.x,rat.y); }},
     {id:'crumbs', group:'food', label:'纸袋破了 · 路人掉了吃的', dur:6,
       when:s=>s.people.length, apply(s){ npcDropFood(pick(s.people),0); }},
     {id:'magnet', group:'food', label:'一股香味 · 周围食物送到嘴边', dur:5,
@@ -57,7 +61,7 @@ function timedEffects({locked,eventTransit,addNoise,npcDropFood,npcMakeCrowd,npc
     {id:'statue',group:'cat',label:'木头鼠 · 站稳不动就能躲藏',dur:12,when:s=>s.cats.length,
       tick(){ if (rat.still>.65) conceal(.15); }},
     {id:'breath',group:'sound',label:'屏住呼吸 · 蓄力能消除噪音',dur:14,
-      tick(dt){ if (rat.charging) G.noise=Math.max(0,G.noise-dt*65); }},
+      tick(dt){ if (rat.charging) recordSurfaceNoise(-dt*65,playerSurface()); }},
     {id:'pulse',group:'cat',label:'地板震颤 · 冲刺震晕身边的猫',dur:12,when:s=>s.cats.length,
       onDash(){ stunLocalCats(rat.x,rat.y,2.5,1); }},
     {id:'trade',group:'gut',label:'以力换粮 · 冲刺给肚子补料',dur:12,onDash(){ feedGut(10); }},
@@ -125,7 +129,7 @@ function timedEffects({locked,eventTransit,addNoise,npcDropFood,npcMakeCrowd,npc
     {id:'firebreak',group:'fire',label:'防火毯铺开 · 附近火点暂停蔓延',dur:6,when:s=>s.fires.length,
       apply(s){ for (const f of s.fires) f.spread=this.dur; }},
     {id:'raincoat',group:'weather',label:'雨声掩护 · 跑动时噪音快速消退',dur:12,when:s=>s.rain,
-      tick(dt){ if (rat.sprinting) G.noise=Math.max(0,G.noise-30*dt); }},
+      tick(dt){ if (rat.sprinting) recordSurfaceNoise(-30*dt,playerSurface()); }},
     {id:'hail',group:'weather',label:'积水四溅 · 冲刺冲走脚边便便',dur:14,when:s=>s.rain && s.piles.length,
       onDash(){
         if (eventTransit()) return;

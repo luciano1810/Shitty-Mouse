@@ -118,6 +118,7 @@ const TIDE_SITE=(()=>{
   const pier=p=>[[p.x+p.half,p.land],[p.x+p.half,p.z],[p.x-p.half,p.z],[p.x-p.half,p.land]];
   const plant={
     name:'白帆核电站',gate:northPoint([1122,143]),approach:northPoint([1122,184]),
+    apron:{z0:141,z1:151,width:7.2,top:.037,gateHalf:5},
     towers:[[1112,88],[1141,90]].map(northPoint),domes:[[1160,115],[1159,137]].map(northPoint),
     paths:[[[1122,145],[1122,120],[1122,107]],[[1099,120],[1143,120],[1143,143]],
       [[1100,120],[1100,140],[1122,140],[1143,140]]].map(path=>path.map(northPoint)),
@@ -236,6 +237,17 @@ const TIDE_SITE=(()=>{
     ],.8);
     path.forEach(q=>q.y=9.55);
     const points=coast.slice(0,i).concat(path,coast.slice(j+1));
+    // 双岛大桥向西分岔的铁路从上层公路上方斜跨。两侧按米数缓升缓降，
+    // 交叉区保持与东埠上跨段相同的轨高，不改变帆影码头及望潮街站场。
+    for(const dir of [-1,1]){
+      const flat=dir>0?91:30;
+      let distance=0;
+      for(let k=i;distance<flat+78;k+=dir){
+        const p=points[k],q=points[k+dir];
+        p.y=13.4-3.85*CityMath.smooth01((distance-flat)/78);
+        distance+=Math.hypot(q.x-p.x,q.z-p.z);
+      }
+    }
     return {points,split:nearestIndex(points,hub,h),fork:a,join:reroute.join};
   }
   function airportLine(red,hub,alignment,route,station){
@@ -278,6 +290,10 @@ const TIDE_SITE=(()=>{
   }
   return {x,z,unX,unZ,project,world,local,shores,coast,airfield,airportZone,terminal,runway,axis,survey,forecourt,access,airportLine,southernRail,
     marina,yard,westBank,ports,plant,offshore,hillY,sanctuary,plantZone,landing,designed,
+    wetlandSite:{
+      x:746,z:797.6,name:'清岬湿地公园 · 观鸟观测点',
+      overlaps(x,z,r){return Math.abs(x-this.x)<2.61+r&&z>this.z-1.7-r&&z<this.z+2.4+r;}
+    },
     columns:1920,rows:1024,quay,moveX,moveZ,quayShift:140+moveZ};
 })();
 if(typeof module!=='undefined')module.exports=TIDE_SITE;

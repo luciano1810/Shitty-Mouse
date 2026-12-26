@@ -1,16 +1,16 @@
 const CITYUI=(()=>{
-  let map=false,inside=null,north=null,picker=null,waypoint=null,zone=null,banner=null,dirty=1;
+  let map=false,busStop=null,inside=null,north=null,picker=null,waypoint=null,zone=null,banner=null,dirty=1;
   const labels={lobby:'大堂',office:'办公',apartment:'公寓',hotel:'酒店',retail:'零售',
     restaurant:'餐饮',gym:'健身',data:'机房',parking:'停车',mechanical:'设备层',roof:'屋顶',industrial:'工业',
     medical:'医疗',school:'教学',club:'会所',observatory:'观景',cinema:'影院',market:'集市',studio:'工作室'};
   function close(){
     const wasOpen=map||!!picker;
-    map=false;picker=null;PlayInput.clear();
+    map=false;busStop=null;picker=null;PlayInput.clear();
     if(wasOpen)C3.resumeLook();
   }
-  function openMap(){
+  function openMap(platform=null){
     if(!G3.started||G.over||G3.paused)return false;
-    picker=null;map=true;PlayInput.clear();return true;
+    picker=null;map=true;busStop=platform;PlayInput.clear();return true;
   }
   // The conservatory is continuous with the north terrace but lies outside
   // the office grid. Join the real walking aisle to the clear viewing stops.
@@ -84,9 +84,18 @@ const CITYUI=(()=>{
     return waypoint;
   }
   function showFloorPicker(building,level,cb){
-    const connections=building.newBay&&{B2:RailGuide.landing('blue'),'1F':'地铁 '+RailGuide.board('central'),'5F':RailGuide.landing('red')};
-    const floors=building.floors.map((f,i)=>[i,building.newBay?f.label:(i+1)+'F',f.theme||f.work?.theme||labels[f.program]||f.programLabel||'楼层',
-      building.newBay?(connections[f.label]||''):f.tenant||building.name||'',f.enterable!==false]).reverse();
+    const connections=building.stadium?{'3F':'镜湖站 · 体育场口 / 停车楼 P3'}:
+      building.musicHall?{'1F':'镜湖站 · 音乐厅口'}:building.jinghuParking?{'3F':'足球场 · 东厅'}:building.wanxinli?{'1F':building.approachNames[0],'4F':'西关站 · G02 南北线'}:
+      building.newBay&&{B2:RailGuide.landing('blue'),'1F':'地铁 '+RailGuide.board('central'),'5F':RailGuide.landing('red')};
+    const open=i=>!BuildingDamage.floor(building.id,i)?.removed||
+      !!BuildingDamage.landing(FloorPlans.generate(building,i),'elevator');
+    const floors=[];
+    for(let i=building.floors.length-1;i>=0;i--){
+      const f=building.floors[i];
+      if(f.liftStop===false)continue;
+      floors.push([i,building.production==='special'?f.label:(i+1)+'F',f.theme||f.work?.theme||labels[f.program]||f.programLabel||'楼层',
+        connections?(connections[f.label]||''):f.tenant||building.name||'',f.enterable!==false&&open(i)]);
+    }
     if(ROOFS3.hatch(building))
       floors.unshift([building.floors.length,'R','室外屋顶','检修平台',true]);
     picker={name:building.name,level,floors,index:Math.max(0,floors.findIndex(r=>r[0]===level)),cb};
@@ -116,7 +125,7 @@ const CITYUI=(()=>{
     const s=Tide.railState();
     if(s?.mode!=='choose')return null;
     return {name:s.bayOrigin?'海湾中央站 · 换乘直梯':s.st.name,level:-1,index:s.index,rail:true,
-      floors:s.options.map((v,i)=>[i,v.to?.marina?'3F':v.line?.code||v.badge||'出',v.label,(v.line||v.st)&&!BAYTRACK.running(v.line?.id||v.st.lineId)?'本局停运':'',true])};
+      floors:s.options.map((v,i)=>[i,v.to?.marina?'3F':v.line?.code||v.badge||'出',v.label,(v.line||v.st)&&!BAYTRACK.running(v.line?.id||v.st.lineId)?'暂停运营':'',true])};
   }
   function setIndoor(v){
     // Preserve the indoor direction until the actual crossing. A new map
@@ -249,6 +258,18 @@ const CITYUI=(()=>{
     const p=current.plan,box=o=>o?[o.gx??o.x,o.gy??o.y,o.w||1,o.h||1]:null;
     const level=current.level,hull=level===3?2:level,m=TIDE_MARINA_FORM;
     const wing=level===0||level===2;
+    // 站厅保留真实楼板和门洞位置，室内选点仍只投影到可通行的一侧。
+    let concourse;
+    if(p.wanxinli&&(level===3||level===4)){
+      const g=StationEntry.wanxinli,green=level===3;
+      const seams=green?[g.greenNorth,g.greenWest,g.north]:[g.redNorth,g.redWest,g.redLanding,g.north,g.east];
+      const st=CITY3D.stationIndex.levels.get(green?'west-g':'west');
+      const pads=green?[[g.greenWest.x,g.greenNorth.z,15.42,st.z+st.hallRight-g.greenNorth.z]]:
+        [[g.redWest.x,g.redWest.z0,2.62,g.redWest.z1-g.redWest.z0]];
+      concourse={green,pads:pads.map(([x,z,w,h])=>[x-p.x0,z-p.y0,w,h]),
+        seams:seams.map(s=>s.nx?[s.x-p.x0-.17,s.z0-p.y0,.34,s.z1-s.z0]:
+          [s.x0-p.x0,s.z-p.y0-.17,s.x1-s.x0,.34])};
+    }
     const marina=p.marina?{wing,garden:level===3,
       northFurniture:northFurniture(level,m),
       hull:wing?m.outline.map(([x,z])=>[x-p.x0,z-p.y0]):level===3?m.gardenHull:m.contour(hull),
@@ -259,8 +280,9 @@ const CITYUI=(()=>{
         x:o.x+o.w*.5,z:o.y+o.h*.5,w:o.w,front:o.front||1,kind:o.marinaService,
         label:o.stationKiosk?o.railCode+' · '+(o.railCode==='A'?'机场':o.railDir===-1?'海角':'望潮街'):
           {ticket:'01 售票',check:'02 检票',rail:'旅客服务',wait:'候船座席'}[o.marinaService]}))}:null;
-    return {id:p.buildingId,displayFloor:p.newBay?p.label:(level+1)+'F',airport:!!p.airport,marina,name:current.building.name,level,tenant:p.tenant||'',program:p.programLabel||labels[p.program]||'',
+    return {id:p.buildingId,concourse,displayFloor:p.newBay?p.label:(level+1)+'F',airport:!!p.airport,marina,name:current.building.name,level,tenant:p.tenant||'',program:p.programLabel||labels[p.program]||'',
       w:p.w,h:p.h,x:p.x0,z:p.y0,grid:p.grid.map((row,j)=>Array.from(row).map((k,i)=>{
+        if((p.wanxinli||p.stadium)&&k==='#'&&!p.lanes[j*p.w+i])return ' ';
         if(p.marina&&!TIDE_MARINA_FORM.inside(hull,i+.5,j+.5,.18))return '_';
         return p.airport&&j>=42&&k==='#'?'_':k==='#'||k==='V'?'#':k==='~'||k==='X'?'~':k==='='?'=':'.';
       }).join('')),
@@ -268,7 +290,7 @@ const CITYUI=(()=>{
       lift:box(p.elevator),stairs:box(p.stairs),arrivalStairs:box(p.arrivalStairs),sideExit:box(p.sideExit),exit:box(p.exit),
       doors:(p.doors||[]).map(box),stores:p.marina?[]:(p.atrium?.stores||[]).map(o=>[o.x,o.y,o.name,o.ix,o.iy]),
       areas:(p.airport?p.rooms:p._featureRooms||[]).map(o=>[o.x,o.y,o.w,o.h,labels[o.kind]||({kitchen:'厨房',bath:'洗手间',storage:'仓库',meeting:'会议室',bedroom:'卧室',pantry:'茶水间',living:'起居室',restaurant:'餐厅',desk:'前台'})[o.kind]||o.label||'']),
-      atrium:box(p.atrium),fixtures:(p.objs||[]).filter(o=>o.solid&&!o.broken).map(o=>[o.x-p.x0,o.y-p.y0,o.w||1,o.h||1]),
+      atrium:p.court&&level?[p.court[0]-p.x0,p.court[1]-p.y0,p.court[2]-p.court[0],p.court[3]-p.court[1]]:box(p.atrium),fixtures:(p.objs||[]).filter(o=>o.solid&&!o.broken).map(o=>[o.x-p.x0,o.y-p.y0,o.w||1,o.h||1]),
       amenities:p.airport?p.objs.filter(o=>o.service&&!o.broken&&!['seat','wash','flush','cart','case','tray'].includes(o.service))
         .map(o=>[o.x-p.x0+o.w/2,o.y-p.y0+o.h/2,o.service,o.plate||'']):[]};
   }
@@ -278,7 +300,7 @@ const CITYUI=(()=>{
     for(const entry of wingParts)if(entry[1]!==missing(entry[0])){
       dirty++;wingParts=[];break;
     }
-    return {map,waypoint,zone:zone||'老城',dirty,picker:floorPicker(),
+    return {map,busStop,waypoint,zone:zone||'老城',dirty,picker:floorPicker(),
     stationDoor:BAYRAIL.terminalOpen(TIDE_SITE.terminal.stationV),
     marinaDoor:BAYRAIL.marinaBridgeOpen(),
     banner:banner&&banner[1]>Tide.time?[banner[0],banner[1]-Tide.time]:null};}
@@ -291,5 +313,5 @@ const CITYUI=(()=>{
   return {update,openMap,close,showFloorPicker,setIndoor,room,floorPicker,key,confirm,state,invalidateDamage,
     isOpen:()=>map||!!picker,isPickerOpen:()=>!!picker,
     setWaypoint,getWaypoint:()=>waypoint,clearWaypoint(){waypoint=null;},
-    reset(){zone=banner=waypoint=inside=north=picker=null;map=false;wingParts=[];dirty++;}};
+    reset(){busStop=zone=banner=waypoint=inside=north=picker=null;map=false;wingParts=[];dirty++;}};
 })();

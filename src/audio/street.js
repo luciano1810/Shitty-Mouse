@@ -1,6 +1,8 @@
 function streetCue(name,v){
-  const tone=(f0,f1,dur,type,gain)=>AU.tone(AU.now(),f0,f1,dur,type,gain);
-  const noise=(dur,freq,gain,type)=>AU.noise(AU.now(),dur,freq,gain,type);
+  // 多段声响一次排进音频缓冲，掉帧时也按原来的音间距播放。
+  const t=AU.now();
+  const tone=(f0,f1,dur,type,gain,delay=0)=>AU.tone(t+delay,f0,f1,dur,type,gain);
+  const noise=(dur,freq,gain,type,delay=0)=>AU.noise(t+delay,dur,freq,gain,type);
   if (name === 'buy'){
     tone(660, 880, 0.08, 'triangle', 0.05 * v);
     tone(990, 1320, 0.09, 'triangle', 0.035 * v);
@@ -16,6 +18,9 @@ function streetCue(name,v){
   } else if (name === 'water'){
     noise(0.45, 1600, 0.06 * v, 'bandpass');
     tone(320, 180, 0.35, 'sine', 0.02 * v);
+  } else if (name === 'towerBell'){
+    noise(.042,1500,.076*v,'bandpass');
+    for(const hz of [327,668,881])tone(hz,hz*.99,1.8,'sine',.046*v);
   } else if (name === 'bell'){
     tone(1320, 1320, 0.22, 'sine', 0.055 * v);
     tone(1980, 1980, 0.18, 'sine', 0.03 * v);
@@ -23,7 +28,7 @@ function streetCue(name,v){
   } else if (name === 'piano'){
     const seq = [523, 659, 784, 1046];
     for (let i = 0; i < seq.length; i++){
-      setTimeout(() => tone(seq[i], seq[i] * 1.002, 0.24, 'triangle', 0.045 * v), i * 85);
+      tone(seq[i],seq[i]*1.002,.24,'triangle',.045*v,i*.085);
     }
   } else if (name === 'atm'){
     tone(880, 880, 0.06, 'square', 0.035 * v);
@@ -32,11 +37,12 @@ function streetCue(name,v){
     tone(420, 300, 0.12, 'triangle', 0.03 * v);
   } else if (name === 'locker'){
     tone(240, 320, 0.10, 'square', 0.03 * v);
-    setTimeout(() => { noise(0.10, 900, 0.04 * v, 'bandpass'); tone(160, 110, 0.12, 'sine', 0.05 * v); }, 120);
+    noise(.10,900,.04*v,'bandpass',.12);
+    tone(160,110,.12,'sine',.05*v,.12);
   } else if (name === 'phone'){
     tone(880, 880, 0.16, 'sine', 0.03 * v);
-    setTimeout(() => tone(880, 880, 0.16, 'sine', 0.03 * v), 220);
-    setTimeout(() => tone(660, 660, 0.12, 'sine', 0.025 * v), 480);
+    tone(880,880,.16,'sine',.03*v,.22);
+    tone(660,660,.12,'sine',.025*v,.48);
   } else if (name === 'bike'){
     tone(1560, 1560, 0.16, 'sine', 0.04 * v);
     tone(2340, 2340, 0.12, 'sine', 0.022 * v);

@@ -39,8 +39,10 @@ function passageViewpoint(space,passage,landing){
     if(s && !space.ride && (!s.arrivals||space.current.level||space.climb)){
       const u=s.front-z,v=x-s.x;
       if(space.climb)return {s,u,v};
-      if(u<=0 && u>-1.2 && Math.abs(v)<s.lane+.15 &&
-          (v<0?space.current.level<space.current.plan.storeys-1:space.current.level>0))return {s,u,v,gap:-u};
+      if(u<=0 && u>-1.2 && Math.abs(v)<s.lane+.15){
+        const flight=LANDING3.segment(space.current.plan,s,v<0?1:-1);
+        if(flight)return {s:flight,u,v,gap:-u};
+      }
     }
     const g=space.current.plan.lift;
     if(!g || x<g.left || x>g.right || z<g.rear || z>g.front+.84)return null;
@@ -57,7 +59,8 @@ function passageViewpoint(space,passage,landing){
   function fitStairTurn(p,yaw){
     if(!space.climb)return;
     if(!space.climb.gallery)LANDING3.fitTurn(space.climb.s,p,yaw,HERO3.active.body);
-    if(!space.current.plan.newBay)return;
+    const upper=space.climb.to>space.climb.from?space.climb.plan:space.current.plan;
+    if(!space.climb.gallery && upper.stairs?.downRise==null)return;
     // 前爪越过踏步边沿时按梯级高度过渡。
     const n=space.climb.gallery?newBayGallery.steps:2*space.climb.s.count;
     const rise=space.climb.gallery?space.climb.rise:Math.abs(floorAt(space.climb.to)-floorAt(space.climb.from));

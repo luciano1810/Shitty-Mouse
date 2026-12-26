@@ -91,12 +91,34 @@ const RoadModels = (() => {
     g.computeBoundingSphere();
     return g;
   }
+  // 原有跑车资源包含完整内饰。按左侧主窗的连通分量降窗，保留三角窗与前后风挡。
+  function lowerWindow(g){
+    const pos=g.attributes.position,idx=g.index.array;
+    let seed=0;
+    for(let i=1;i<pos.count;i++)if(pos.getX(i)<pos.getX(seed))seed=i;
+    if(pos.getX(seed)>-.36)return;
+    const targets=new Set([seed]);
+    let size;
+    do{
+      size=targets.size;
+      for(let i=0;i<idx.length;i+=3){
+        const a=idx[i],b=idx[i+1],c=idx[i+2];
+        if(targets.has(a)||targets.has(b)||targets.has(c))targets.add(a).add(b).add(c);
+      }
+    }while(targets.size!==size);
+    for(const i of targets){
+      const dy=Math.max(0,pos.getY(i)-.482)*.827;
+      pos.setXYZ(i,pos.getX(i)-dy*.419,pos.getY(i)-dy,pos.getZ(i));
+    }
+    g.computeBoundingSphere();
+  }
   function buildZ4(L,W,paint){
     if(!z4UnitGeos){
       z4UnitGeos={};
       for(const k of ['body','metal','glass','rubber','lights','tail']){
         if(Z4_MESH_DATA[k])z4UnitGeos[k]=decodeZ4Bucket(Z4_MESH_DATA[k]);
       }
+      lowerWindow(z4UnitGeos.glass);
     }
     const body=[],glass=[],trim=[],lights=[],tail=[];
     const R=W*.1711,tire=W*.1245,track=W*.394;
@@ -114,7 +136,70 @@ const RoadModels = (() => {
     return {body,trim,glass,lights,tail,wheel:{axles,R,tire,track},roof:W*.701,lightY:W*.34,glassZ:-L*.05};
   }
 
-  function vehicle(kind,L,W,paint,detail){
+  // A lowered side window exposes these parts. All fit inside the existing
+  // belt and roof rings and share the trim batch, including the steering rim.
+  function cockpit(parts,w,low,high,back,front,kind){
+    const h=high-low,d=front-back;
+    const point=(x,y,z)=>new V3(x*w,low+h*y,back+d*z);
+    const fit=(g,c,x,y,z,finish,rx=0)=>{
+      addPart(parts,g,c,x*w,low+h*y,back+d*z,rx);
+      parts.at(-1).finish=SURFACE3.codes[finish];
+    };
+    const med=kind==='ambulance',cab=kind==='taxi',coach=kind==='van';
+    const textile=med?'#357878':cab?'#6d5652':coach?'#585d67':'#594f48';
+    const seam=med?'#cbdfd4':cab?'#d9874f':'#a29581';
+    const cushion=FORM3.loft('y',[[0,.133*w,.044*w],[.251*h,.129*w,.04*w],
+      [.409*h,.106*w,.032*w],[.445*h,.094*w,.028*w]],12,.58);
+    for(const s of [-1,1]){
+      const x=s*.2;
+      fit(cushion,textile,x,.004,.29,'cloth',-.13);
+      fit(boxG(.236*w,.044*w,d*.098),textile,x,-.011*w/h,.316,'cloth');
+      fit(FORM3.bevel(.253*w,.084*w,d*.326,.026*w),textile,x,-.055*w/h,.443,'cloth');
+      fit(boxG(.167*w,.014*w,d*.298),seam,x,-.013*w/h,.452,'cloth');
+      fit(boxG(.202*w,.066*w,d*.21),'#2e3842',x,-.112*w/h,.411,'plastic');
+      fit(FORM3.bevel(.153*w,.182*h,.065*w,.019),'#343841',x,.521,.26,'cloth',-.1);
+      fit(boxG(.046*w,.067*w,.582*d),'#2e3842',s*.388,.012,.537,'plastic');
+      fit(FORM3.bevel(.147*w,.319*h,.019*w,.009),seam,x,.23,.29+.036*w/d,'cloth',-.13);
+      for(const j of [-1,1])fit(cylG(.005*w,.005*w,.059*h,6),'#7c888d',x+j*.043,.443,.26,'metal');
+      fit(boxG(.042*w,.038*h,.155*d),'#283038',s*.374,.167,.508,'rubber');
+      fit(boxG(.026*w,.023*h,.071*d),'#adb4b1',s*.376,.21,.57,'metal');
+      fit(boxG(.075*w,.094*h,.143*d),'#fff1d5',s*.26,.939,.591,'plastic',-.07);
+    }
+    fit(boxG(.866*w,.023*w,.988*d),'#242a30',0,-.133*w/h,.502,'rubber');
+    for(const s of [-1,1]){
+      fit(boxG(.054*w,.154*w,.973*d),'#2e3541',s*.41,-.064*w/h,.5,'plastic');
+      fit(boxG(.796*w,.162*w,.056*d),'#404c57',0,-.064*w/h,s>0?.972:.041,'plastic');
+    }
+    fit(FORM3.bevel(.129*w,.148*w,d*.588,.022*w),'#404850',0,-.055*w/h,.49,'plastic');
+    fit(FORM3.bevel(.098*w,.029*w,d*.274,.011*w),textile,0,.041,.392,'cloth');
+    fit(FORM3.bevel(.777*w,.149*h,.195*d,.021*w),'#414853',0,.106,.905,'plastic');
+    fit(boxG(.73*w,.023*h,.021*d),'#8f9599',0,.094,.804,'metal');
+    fit(boxG(.731*w,.071*h,.126*d),'#26323e',0,.192,.935,'plastic');
+    for(const sx of [-.315,.201,.31]){
+      fit(boxG(.069*w,.071*h,.009*w),'#151d29',sx,.119,.794,'rubber');
+      fit(boxG(.061*w,.013*h,.012*w),'#939791',sx,.122,.794,'metal');
+    }
+    const dark='#202937';
+    fit(FORM3.bevel(.218*w,.119*h,.116*d,.014),dark,-.203,.232,.887,'plastic');
+    for(const j of [-1,1]){
+      fit(cylG(.031*w,.031*w,.012*w,10),'#8bada9',-.204+j*.047,.26,.823,'plastic',Math.PI/2);
+      fit(cylG(.024*w,.024*w,.014*w,10),'#263541',-.204+j*.047,.26,.823,'plastic',Math.PI/2);
+      addSeg(parts,point(-.204+j*.047,.26,.823-.01*w/d),point(-.204+j*.058,.26+.015*w/h,.823-.01*w/d),
+        .003*w,.002*w,'#ffa969',5);
+      fit(boxG(.043*w,.028*h,.022*w),'#c0cac3',j*.082,.247,.829,'metal');
+    }
+    fit(FORM3.bevel(.139*w,.228*h,.03*w,.012),dark,0,.231,.832,'plastic',.083);
+    fit(boxG(.115*w,.151*h,.005*w),cab?'#fb9c4d':'#4d8586',0,.253,.831-.017*w/d,'glass',.083);
+    for(let i=0;i<3;i++)fit(boxG(.061*w,.015*h,.004*w),'#d9dfc5',0,.275-i*.033,.831-.022*w/d,'plastic');
+    addSeg(parts,point(-.209,.292,.714),point(-.209,.062,.879),.023*w,.032*w,'#212a34',7);
+    addSeg(parts,point(-.209,.269,.714),point(-.209,.292-.071*w/h,.714-.036*w/d),.016*w,.009*w,'#929da1',6);
+    fit(torusG(.083*w,.011*w,5,16),'#1d2124',-.209,.292,.714,'rubber',.48);
+    fit(boxG(.148*w,.054*h,.022*w),'#90969a',-.209,.292,.714,'metal');
+    fit(cylG(.041*w,.041*w,.028*w,10),dark,-.209,.292,.707,'rubber',Math.PI/2+.48);
+    fit(cylG(.013*w,.015*w,.177*h,7),'#6b7276',0,.118,.584,'metal',-.14);
+    fit(FORM3.bevel(.044*w,.044*w,.059*w,.015),dark,0,.214,.582,'rubber');
+  }
+  function vehicle(kind,L,W,paint,detail,distant=false){
     if(kind==='z4')return buildZ4(L,W,paint,detail);
     const specialTank=kind==='fuelTruck'||kind==='concreteMixer'||kind==='waterTruck'||kind==='fireTruck';
     const container=kind==='container',truck=kind==='truck'||container||specialTank;
@@ -137,9 +222,12 @@ const RoadModels = (() => {
     axles.push(L*(truck?.338:.309));
     // 车身裙边沿轮胎上方留出圆弧形轮拱，而车底纵梁穿过两轴之间。
     const stations=[-.496*L,-.47*L,-.427*L,0,.425*L,.465*L,.496*L];
+    const cabBack=van?glassZ+L*.081:topBack;
+    const cutStart=cabBack+(topFront-cabBack)*.04,cutEnd=topFront-(topFront-cabBack)*.04;
+    if(detail)stations.push(cutStart,cutEnd);
     const arch=R*1.076;
     for(const axle of axles){
-      for(let j=0;j<=8;j++)stations.push(axle+Math.cos(j*Math.PI/8)*arch);
+      for(let j=0;j<=8;j+=distant?4:detail?1:2)stations.push(axle+Math.cos(j*Math.PI/8)*arch);
       stations.push(axle-arch-.011,axle+arch+.011);
     }
     stations.sort((a,b)=>a-b);
@@ -157,14 +245,25 @@ const RoadModels = (() => {
       const haunch=truck||van?0:.014*Math.cos(t*Math.PI*3.21);
       rows.push([z,W*(.488-.057*edge*edge-haunch),Math.max(.035,(top-bottom)*.5),0,(top+bottom)*.5]);
     }
-    addPart(body,FORM3.loft('z',rows,detail?16:12,.326,(i,x,y)=>{
+    const shell=FORM3.loft('z',rows,distant?8:detail?16:12,.326,(i,x,y)=>{
       const low=Math.max(0,-y),k=.976+.081*y-.28*low;
       // 门槛与轮拱偏冷，车肩收一道暖光。实例涂装仍由车流决定。
       return [k*(1-.09*low),k,k*(1+.07*low)];
-    }),paint);
+    });
+    if(detail){
+      // 在车肩封闭截面上留出座舱脚坑，不让整片车漆横穿座椅、方向柱和中控台。
+      const indices=shell.index.array,open=[];
+      for(let i=0;i<indices.length;i+=3){
+        const n=indices[i],row=Math.floor(n/16),s=n%16;
+        if(row+1<rows.length&&s>=2&&s<6&&rows[row][0]>=cutStart-.001&&rows[row+1][0]<=cutEnd+.001)continue;
+        open.push(indices[i],indices[i+1],indices[i+2]);
+      }
+      shell.setIndex(open);
+    }
+    addPart(body,shell,paint);
     box(trim,W*.732,W*.205,L*.92,black,0,W*.211,0);
     // 玻璃、窗柱、窗框和车顶使用同一组圆角截面，避免柱子伸出车顶或悬在玻璃外。
-    const rc=detail?4:2,step=rc+1,corners=4*step;
+    const rc=distant?1:detail?4:2,step=rc+1,corners=4*step;
     function ring(y,w,back,front,r){
       const loop=[];
       for(let k=0;k<4;k++)for(let j=0;j<=rc;j++){
@@ -208,7 +307,28 @@ const RoadModels = (() => {
       cap,ring(roof,halfW*.64,topBack+.118*W,topFront-.118*W,.06*W)],0,corners,null,true);
     for(let k=0;k<4;k++){
       band(body,paint,[lower,upper],k*step,rc);
-      band(glass,'#34515e',[lower,tween(.65),upper],k*step+rc,1,[.45,1.17,1.59]);
+      if(detail&&k===2){
+        const edge=k*step+rc;
+        band(glass,'#34515e',[lower,tween(.24)],edge,1,[.51,1.19]);
+        band(trim,'#a9c5c9',[tween(.24),tween(.256)],edge,1);
+        if(van){
+          // 只降驾驶室侧窗。客舱两排窗仍落在立柱之间，救护标志有实心背板。
+          const pane=t=>{
+            const row=tween(t);
+            row[edge+1].z=glassZ+L*.072;
+            return row;
+          };
+          const rear=kind==='ambulance'?body:glass;
+          band(rear,kind==='ambulance'?paint:'#34515e',[pane(.256),pane(.64),pane(.949)],edge,1,
+            rear===glass?[.65,1.04,1.55]:null);
+          box(trim,W*.775,roof-belt-.081*W,.041*L,'#333f4b',0,(belt+roof-.039*W)/2,glassZ+L*.047);
+        }
+        cockpit(trim,W,belt,roof-.06*W,cabBack,topFront,kind);
+      }else band(glass,'#34515e',[lower,tween(.65),upper],k*step+rc,1,[.45,1.17,1.59]);
+    }
+    if(distant){
+      trim[0].finish=SURFACE3.codes.rubber;
+      return {body,trim,glass,lightY,wheel:{axles,R,tire,track:W*.5-tire*.552}};
     }
     for(const s of [-1,1]){
       const A=(x,y,z)=>new V3(x*s,y,z);
@@ -277,6 +397,14 @@ const RoadModels = (() => {
         if(s===1)addPart(trim,cylG(W*.026,W*.026,L*.055,10),steel,W*.26,W*.145,-L*.498,Math.PI/2,0,0);
       }
     }
+    // Recessed reflectors in the headlamps. Stay inside the existing lens
+    // envelope so support points on an overturned car remain unchanged.
+    if(detail)for(const s of [-1,1]){
+      const z=L*.502;
+      for(const t of [.258,.325]){
+        addPart(trim,torusG(W*.021,W*.003,4,10),steel,s*W*t,lightY+.006*W,z,0,s*.074);
+      }
+    }
     // 后保险杠下扩散唇 + 高位刹车灯
     if(!truck){
       addPart(trim,FORM3.bevel(W*.72,W*.042,.018*L,W*.012),black,0,W*.145,-L*.493);
@@ -292,7 +420,13 @@ const RoadModels = (() => {
     }
     addPart(trim,FORM3.bevel(W*.349,W*.118,.033*L,W*.025),steel,0,lightY,L*.4815);
     addPart(trim,FORM3.bevel(W*.327,W*.101,.028*L,W*.022),black,0,lightY,L*.4853);
-    for(let i=-1;i<=1;i++)box(trim,W*.295,W*.006,.004,steel,0,lightY+i*W*.03,L*.4995);
+    for(let i=-1;i<=1;i++)addPart(trim,FORM3.section('sill','x'),steel,0,lightY+i*W*.03,
+      L*.4995,0,0,0,W*.295,W*.009,.009);
+    if(detail){
+      addPart(trim,torusG(W*.025,W*.004,5,12),steel,0,lightY,L*.501);
+      for(const s of [-1,1])addSeg(trim,new V3(s*W*.019,lightY+.009*W,L*.501),
+        new V3(0,lightY-.01*W,L*.501),.003*W,.003*W,steel,5);
+    }
     if(detail){
       addPart(trim,FORM3.bevel(W*.46,W*.043,.016*L,W*.017),black,0,W*.169,L*.494);
       for(const sign of [-1,1])
@@ -532,8 +666,8 @@ const RoadModels = (() => {
     }else if(kind==='ambulance'){
       // 救护车：红白双层急救腰线 + 两侧/车顶白底红十字 + 车顶空调 + 多腔红白蓝警灯条 + 中网与车尾爆闪灯
       for(const s of [-1,1]){
-        box(trim,.032,W*.10,L*.86,'#d82822',s*W*.456,belt*.84,-L*.03);
-        box(trim,.034,W*.028,L*.86,'#ffca28',s*W*.458,belt*.75,-L*.03);
+        box(trim,.032,W*.10,L*.86,'#d82822',s*W*.488,belt*.84,-L*.03);
+        box(trim,.034,W*.028,L*.86,'#ffca28',s*W*.486,belt*.73,-L*.03);
         box(trim,.032,W*.31,W*.31,'#f6f7f8',s*W*.450,belt*1.26,-L*.14);
         box(trim,.038,W*.25,W*.072,'#d82822',s*W*.454,belt*1.26,-L*.14);
         box(trim,.038,W*.072,W*.25,'#d82822',s*W*.454,belt*1.26,-L*.14);
@@ -556,6 +690,148 @@ const RoadModels = (() => {
     }
     for(const part of trim)if(part.c===black)part.finish=SURFACE3.codes.rubber;
     return {body,trim,glass,lights,tail,wheel:{axles,R,tire,track:W*.5-tire*.552},roof,lightY,glassZ};
+  }
+
+  // 车流的中远档保留各车型的轮距、窗带、货箱、罐体和应急标识。
+  // 远距离不生成座舱和传动细件，灯光索引与车身一起切换。
+  function profile(kind,L,W,far){
+    const coupe=kind==='z4',bus=kind==='bus',paint='#ffffff',steel='#bec4c5',rubber='#27313c';
+    const v=coupe||bus?{body:[],glass:[],trim:[]}:vehicle(kind,L,W,paint,false,true);
+    const {body,glass,trim}=v,lights=[];
+    const box=(parts,c,x,y,z,w,h,d)=>addPart(parts,boxG(w,h,d),c,x,y,z);
+    const side=(set,c,x,y,z,w,h,d)=>{
+      for(const s of [-1,1])box(set,c,x*s,y,z,w,h,d);
+    };
+    if(bus){
+      addPart(body,FORM3.loft('z',[[-2.511,.449,.604,0,1.07],[-2.394,.533,.64,0,1.074],
+        [2.396,.533,.64,0,1.074],[2.517,.452,.579,0,1.075]],far?8:12,.246),paint);
+      box(trim,steel,0,1.798,-.61,.793,.185,1.43);
+      box(trim,rubber,0,.314,0,.867,.125,4.963);
+      side(body,paint,.479,.361,-.19,.096,.24,2.573);
+      side(glass,'#2b4454',.534,1.232,0,.026,.745,4.753);
+      side(trim,'#dad7c9',.528,.71,0,.028,.114,4.813);
+      box(glass,'#335466',0,1.228,2.523,.91,.826,.035);
+      box(glass,'#335466',0,1.269,-2.525,.829,.544,.03);
+      box(lights,'#f4bf67',0,1.527,2.547,.623,.065,.02);
+      for(let j=0;j<7;j++)if(!far||j%2===0)side(trim,rubber,.548,1.23,-1.81+.595*j,.015,.777,.038);
+      for(const z of [BusCabin.rear,BusCabin.front])box(trim,rubber,-.539,.92,z,.039,1.31,.541);
+    }else if(coupe){
+      const section=(parts,c,points,n,power)=>addPart(parts,FORM3.loft('z',
+        points.map(([z,x,y,b])=>[z*L,x*W,(y-b)*W*.5,0,(y+b)*W*.5]),n,power),c);
+      section(body,paint,[[-.495,.324,.47,.164],[-.435,.428,.517,.119],[-.37,.46,.511,.216],
+        [-.298,.466,.507,.355],[-.224,.456,.502,.207],[-.205,.453,.498,.109],
+        [.194,.453,.466,.11],[.222,.455,.476,.225],[.299,.455,.459,.355],[.373,.445,.445,.219],
+        [.435,.404,.417,.118],[.497,.288,.376,.15]],far?8:12,.412);
+      section(glass,'#304c60',[[-.33,.315,.538,.49],[-.221,.357,.64,.484],
+        [-.17,.363,.658,.477],[-.019,.346,.662,.468],[.132,.353,.499,.441]],8,.27);
+      section(body,paint,[[-.268,.29,.641,.612],[-.189,.314,.685,.641],[-.072,.312,.689,.651],
+        [-.022,.287,.667,.649]],8,.41);
+      box(trim,rubber,0,.236*W,.488*L,W*.392,W*.093,L*.029);
+      if(!far){
+        side(trim,steel,.302*W,.145*W,-.499*L,.137*W,.046*W,.018*L);
+        side(body,paint,.446*W,.511*W,-.019*L,.098*W,.045*W,.046*L);
+        side(trim,rubber,.35*W,.553*W,-.213*L,.044*W,.145*W,.011*L);
+      }
+    }else if(kind==='container'||kind==='truck'){
+      const container=kind==='container',h=container?1.015:W*.91,y=container?1.023:W*.993;
+      box(container?body:trim,container?paint:steel,0,y,-.176*L,.953*W,h,.597*L);
+      if(!container)side(trim,'#58747c',W*.482,y-.046*W,-.176*L,.021*W,W*.085,L*.59);
+      if(!far){
+        for(let i=0;i<(container?7:4);i++)side(trim,container?'#a3adb0':'#969ea2',W*.477,y,
+          L*(-.436+i*(container?.085:.16)),.021*W,h*.91,.013*L);
+        side(trim,'#7b8589',.273*W,y,-.486*L,.021*W,h*.917,.013*L);
+      }
+    }else if(kind==='fuelTruck'||kind==='waterTruck'){
+      const fuel=kind==='fuelTruck',z0=L*(fuel?-.45:-.38),z1=L*.11,m=(z0+z1)/2;
+      const h=W*(fuel?.98:.95),x=W*(fuel?.44:.43),y=W*(fuel?.35:.34);
+      addPart(trim,FORM3.loft('z',[[z0-.028*L,x*.42,y*.42],[z0+.015*L,x,y],
+        [z1-.015*L,x,y],[z1+.028*L,x*.42,y*.42]],far?8:12,.92),fuel?'#cdd5da':'#edf4f8',0,h,0);
+      addPart(trim,FORM3.loft('z',[[m-.1*L,x+.009,y+.008],[m+.1*L,x+.009,y+.008]],far?8:12,.92),
+        fuel?'#d83226':'#2a8ed1',0,h,0);
+      if(fuel)side(trim,steel,.229*W,W*1.41,m,.028*W,.05*W,L*.47);
+      else box(trim,'#465660',0,.58*W,-.435*L,.893*W,.073*W,.11*L);
+      if(!far){
+        box(trim,steel,0,h+y+.029,m,.172*W,.065*W,z1-z0);
+        for(let j=0;j<3;j++)box(trim,fuel?rubber:'#2a8ed1',0,h+y+.071,m+(j-1)*.149*L,.205*W,.06*W,.071*L);
+      }
+    }else if(kind==='concreteMixer'){
+      const drum=(c,rows)=>addPart(trim,FORM3.loft('z',rows.map(([z,r])=>[z*L,r*W,r*W]),far?8:12,1),
+        c,0,W*1.04,-L*.17,-.21);
+      drum('#e2e4df',[[-.29,.19],[-.07,.45],[.05,.45],[.26,.21]]);
+      drum('#e87d1e',[[-.13,.415],[-.05,.46],[.03,.46],[.09,.435]]);
+      box(trim,steel,0,W*.764,-.478*L,.235*W,.09*W,.154*L);
+      if(!far)box(trim,'#2d5d8c',0,W*.77,L*.074,W*.447,W*.43,L*.13);
+    }else if(kind==='fireTruck'){
+      box(body,paint,0,.97*W,-.203*L,.955*W,.88*W,.535*L);
+      box(trim,'#f4f1e6',0,1.416*W,-.203*L,.91*W,.09*W,.527*L);
+      side(trim,steel,.48*W,.95*W,-.203*L,.02*W,.535*W,.468*L);
+      side(trim,'#f5d44b',.488*W,1.265*W,-.203*L,.021*W,.039*W,.516*L);
+      if(!far){
+        for(const z of [-.35,-.07])side(body,paint,.482*W,W*.97,L*z,.044*W,.536*W,.023*L);
+        box(trim,rubber,0,1.535*W,.199*L,.153*W,.143*W,.095*L);
+        box(trim,steel,0,.955*W,-.474*L,.641*W,.543*W,.019*L);
+      }
+    }else if(kind==='ambulance'){
+      side(trim,'#ebeee8',W*.448,W*.747,-L*.14,.041,W*.323,W*.329);
+      side(trim,'#d82822',W*.47,W*.747,-L*.14,.03,W*.253,W*.069);
+      side(trim,'#d82822',W*.47,W*.747,-L*.14,.029,W*.069,W*.253);
+      side(trim,'#d82822',W*.489,W*.444,-L*.03,.02,W*.065,L*.867);
+      box(trim,steel,0,W*1.086,-L*.27,W*.456,W*.087,L*.148);
+    }else if(kind==='taxi'){
+      box(trim,rubber,0,W*.825,-.017*L,.34*W,.036*W,.081*L);
+      box(lights,'#ffe4a0',0,W*.867,-.017*L,.308*W,.083*W,.068*L);
+      side(trim,rubber,W*.479,W*.408,-.02*L,.024*W,.048*W,.642*L);
+    }else if(kind==='pickup'){
+      box(trim,rubber,0,W*.564,-L*.282,W*.807,W*.048,L*.349);
+      side(body,paint,W*.428,W*.57,-L*.274,.067*W,.133*W,L*.375);
+    }
+    const h=bus?.528:coupe?.347*W:v.lightY;
+    side(lights,'#ffe5bd',.311*W,h,.498*L,.161*W,.059*W,.018*L);
+    side(lights,'#f34234',.321*W,h,-.493*L,.153*W,.067*W,.022*L);
+    if(kind==='ambulance'||kind==='fireTruck'){
+      const red=kind==='fireTruck',y=(red?1.218:1.119)*W,z=(red?.342:.085)*L;
+      for(const s of [-1,1])box(lights,s<0?'#ff2f24':'#338dff',s*.198*W,y,z,.298*W,.095*W,.052*L);
+    }
+    if(!far&&!bus&&!coupe){
+      box(trim,rubber,0,h-.038*W,.497*L,.41*W,.157*W,.016*L);
+      box(trim,steel,0,h-.026*W,-.5*L,.171*W,.054*W,.011*L);
+      side(trim,rubber,W*.468,h*1.336,0,.026*W,.014*W,.46*L);
+    }
+    for(const t of trim)if(t.c===rubber)t.finish=SURFACE3.codes.rubber;
+    return {paint:bake(body),trim:bakeTrim(trim,glass),lights:bake(lights)};
+  }
+
+  // 车位复用量产轿车的车身截面和轴距。中档封闭车窗，远档只保留底盘、轮胎和灯带。
+  function lotSedan(){
+    const paint=[],trim=[];
+    for(const pixels of [156,57,0]){
+      const full=pixels===156,far=!pixels;
+      const v=vehicle('sedan',2.4,1,'#ffffff',full,far);
+      const {axles,track,tire,R}=v.wheel;
+      const fittings=v.trim;
+      if(far){
+        for(const s of [-1,1])for(const end of [-1,1])
+          addPart(fittings,boxG(.23,.064,.034),end>0?'#ffeccb':'#c42d27',s*.305,.387,end*1.189);
+      }else fittings.push(...v.lights,...v.tail);
+      for(const z of axles)for(const s of [-1,1]){
+        if(full)addPart(fittings,parkedWheel(),'#ffffff',s*track,R,z,0,0,0,tire,R,R);
+        else{
+          addPart(fittings,cylG(R,R,tire,far?6:10),'#21232b',s*track,R,z,0,0,Math.PI/2);
+          fittings.at(-1).finish=SURFACE3.codes.rubber;
+          if(!far)addPart(fittings,cylG(R*.64,R*.64,tire*1.06,8),'#9fa7ac',s*track,R,z,0,0,Math.PI/2);
+        }
+      }
+      paint.push({pixels,geometry:bake(v.body)});
+      trim.push({pixels,geometry:bakeTrim(fittings,v.glass)});
+    }
+    const shell=paint[0].geometry,band=trim[0].geometry;
+    shell.computeBoundingSphere();band.computeBoundingSphere();
+    // 漆面和玻璃必须同时切档，避免精简的窗柱穿过精细玻璃。
+    const sphere=shell.boundingSphere;
+    sphere.radius=Math.max(sphere.radius,sphere.center.distanceTo(band.boundingSphere.center)+band.boundingSphere.radius);
+    band.boundingSphere.copy(shell.boundingSphere);
+    shell.lods=paint;band.lods=trim;
+    return {paint:shell,trim:band,roof:carHeight('sedan',1)};
   }
 
   // 停车场、街景车流共用同一份车身模板；颜色在实例或合批时写入。
@@ -648,5 +924,5 @@ const RoadModels = (() => {
     return {side:W*.305,y:y+.006*W,nose:L*.505};
   }
 
-  return {carGeometry, vehicleMesh, runningGear, wheelBatch, placeWheel, writeWheels, bicycle, vehicleFinish, bakeTrim};
+  return {cockpit, lotSedan, carGeometry, profile, vehicleMesh, runningGear, wheelBatch, placeWheel, writeWheels, bicycle, vehicleFinish, bakeTrim};
 })();

@@ -10,8 +10,9 @@ function wreckView(layer,vehicleModel,carWrecks){
     water:[0x70c4e6,0x97dcf6,0xcfefff,0x41acc7],
     fire:[0xffbc42,0xff6b29,0xffdd92,0xe44516]
   };
-  let opaque,oil,bright,billows,haze,glass,wreckMaterial,time=0;
+  let opaque,oil,bright,billows,haze,glass,drops,wreckMaterial,time=0;
   const chips=[],clouds=[],marks=[],blasts=[];
+  const readingBatches=new Map();
   const wreckBatches=new Map(),batchSize=16;
   const maxBlasts=8;
   const mat=new THREE.Matrix4(),rot=new THREE.Quaternion(),pos=new THREE.Vector3();
@@ -20,16 +21,16 @@ function wreckView(layer,vehicleModel,carWrecks){
   // 共用一张带透明轮廓的油膜，按泄漏位置旋转、拉伸。边缘小滴也在同一张图里。
   function oilMaterial(){
     const n=256,data=new Uint8Array(n*n*4);
-    const drops=[],baseColor=[21,28,39];
+    const spots=[],baseColor=[21,28,39];
     for(let i=0;i<12;i++){
       const a=i*2.4,r=.82+.1*hash(i);
-      drops.push([r*Math.cos(a),r*Math.sin(a),.018+.045*hash(i+17)]);
+      spots.push([r*Math.cos(a),r*Math.sin(a),.018+.045*hash(i+17)]);
     }
     for(let j=0;j<n;j++)for(let i=0;i<n;i++){
       const x=(i+.5)*2/n-1,z=(j+.5)*2/n-1,a=Math.atan2(z,x);
       const edge=.68+.087*Math.sin(3*a)+.061*Math.cos(5*a)+.036*Math.sin(9*a+.6)+.018*Math.cos(15*a);
       let depth=edge-Math.hypot(x,z);
-      if(depth<0)for(const [dx,dz,r] of drops)
+      if(depth<0)for(const [dx,dz,r] of spots)
         depth=Math.max(depth,r-Math.hypot(x-dx,z-dz));
       if(depth<0)continue;
       // 弯曲的干涉色带只覆盖部分油面，保留深色中心和一侧的细亮边。
@@ -57,7 +58,7 @@ function wreckView(layer,vehicleModel,carWrecks){
   function build(scene){
     if(opaque){
       if(scene && opaque.parent!==scene){
-        for(const m of [opaque,oil,bright,billows,haze,glass,...wreckMeshes()])if(m)scene.add(m);
+        for(const m of [opaque,oil,bright,billows,haze,glass,drops,...readingBatches.values(),...wreckMeshes()])if(m)scene.add(m);
         RubbleView.attach(scene);
       }
       return;
@@ -71,12 +72,20 @@ function wreckView(layer,vehicleModel,carWrecks){
     }
     const stoneMat=new THREE.MeshStandardMaterial({roughness:.84,metalness:.04});
     SURFACE3.apply(stoneMat,'stone',true);
-    opaque=batch(stoneMat,1480,'solids');
+    stoneMat.vertexColors=true;
+    const block=FORM3.fracture().clone();
+    block.computeBoundingSphere();
+    // 斜板和扭曲钢筋保留原位姿。只有折角与缺口低于像素尺度时才换成简化断料。
+    block.lods=[{pixels:26,geometry:block},{pixels:0,geometry:new THREE.BoxGeometry()}];
+    opaque=batch(stoneMat,1480,'solids',block);
     oil=batch(oilMaterial(),64,'oil',new THREE.PlaneGeometry(1,1));
     oil.receiveShadow=true;
     opaque.castShadow=true;
     opaque.receiveShadow=true;
     bright=batch(new THREE.MeshBasicMaterial({toneMapped:false}),360,'sparks');
+    // 低面数水珠共用一批，空闲时不提交。火星仍使用原有的窄棱。
+    drops=batch(new THREE.MeshPhongMaterial({specular:0xe2f7ff,shininess:42,
+      transparent:true,opacity:.81,depthWrite:false}),360,'spray',new THREE.IcosahedronGeometry(.54,0));
     // 细薄的三棱玻璃切片。两面的高光随翻滚变化，与木屑、石块分批。
     const v=[[-.62,-.08,-.36],[.55,-.06,-.26],[.09,-.07,.68],
              [-.62,.08,-.36],[.55,.06,-.26],[.09,.07,.68]];
@@ -91,6 +100,8 @@ function wreckView(layer,vehicleModel,carWrecks){
     // 冲击波结束后可能还有建筑尘埃和慢燃烟柱，避免长期烟尘挤掉近处的新爆炸。
     const vapor=SURFACE3.apply(new THREE.MeshBasicMaterial({transparent:true,depthWrite:false}),'smoke',true);
     const cloudGeo=new THREE.IcosahedronGeometry(1,1);
+    cloudGeo.computeBoundingSphere();
+    cloudGeo.lods=[{pixels:44,geometry:cloudGeo},{pixels:0,geometry:new THREE.IcosahedronGeometry(1.085,0)}];
     billows=batch(vapor,maxBlasts*52,'fireballs',cloudGeo);
     haze=batch(vapor,56*14,'plumes',cloudGeo);
     haze.setColorAt(0,col);haze.renderOrder=4;
@@ -113,20 +124,116 @@ function wreckView(layer,vehicleModel,carWrecks){
     const {x,y,z}=RailTrain.local(p.car,p.x,p.y,p.z,ride);
     return {...p,x,y,z,base:y-(p.y-p.base)};
   }
-  function scatter(p,kind,n,strength){
+  // 主体碎屑沿用陈列物的外观、材质和 LOD。每种装帧共用一批，灰尘和木屑不分配独立节点。
+  const piecePos=new THREE.Vector3();
+  function readingBatch(c){
+    let m=readingBatches.get(c.source);
+    if(m)return m;
+    const {geometry,material}=c.source;
+    m=new THREE.InstancedMesh(geometry,material,c.cover==='splinter'?256:48);
+    m.name='wreck:bound-'+c.cover;
+    m.count=0;m.frustumCulled=false;m.receiveShadow=true;
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    if(!geometry.boundingBox)geometry.computeBoundingBox();
+    const b=geometry.boundingBox;
+    m.userData.boundCenter=b.getCenter(new THREE.Vector3());
+    m.userData.boundHalf=b.getSize(new THREE.Vector3()).multiplyScalar(.5);
+    opaque.parent.add(m);
+    readingBatches.set(c.source,m);
+    return m;
+  }
+  function readingChip(c,rec,p,i,v,seed){
+    const {model,key,tint}=rec.variant;
+    const yaw=rec.rot||0,s=Math.sin(yaw),f=Math.cos(yaw);
+    const album=model==='records',books=model==='books',gramophone=key==='listen';
+    const inventory=books?4:album?3:gramophone?1:0;
+    const a=hash(seed+7),b=hash(seed+23),side=2*a-1;
+    let name='splinter',col=tint,u=side*.287,w=.288,h=.116+.637*b,normalX=0,normalZ=1;
+    let sx=.54+.77*a,sy=.62+.47*b,sz=.69+.3*side,roll=0,pitch=0;
+    c.base=rec.baseY??c.base;
+    if(!rec.broken){
+      // 在柜子仍然完好时只剥掉命中位置的碎木，不提前复制柜上的唱片。
+      const x=(p.hitX??p.x)-rec.px/TILE,z=(p.hitZ??p.z)-rec.py/TILE;
+      const localX=x*f-z*s,localZ=x*s+z*f;
+      h=clamp(p.y-c.base+.086*(b-.5),.08,.846);
+      const trim=h>.76||h<.138;
+      const width=trim?.406:.348,depth=trim?.352:localZ<0?.287:.328;
+      if(Math.abs(localX)*depth>Math.abs(localZ)*width){
+        normalX=Math.sign(localX);normalZ=0;
+        u=width*normalX;w=clamp(localZ+side*.049,-.272,.272);
+      }else{
+        normalZ=localZ<0?-1:1;
+        u=clamp(localX+side*.049,-.318,.318);w=depth*normalZ;
+      }
+      sx*=.49;sy*=.74;sz*=.57;
+    }else if(i<inventory&&books){
+      const j=i*2,height=.311+j%3*.038;
+      name=(key==='catalog'?i!==1:i>=2)?'red':'blue';
+      u=(j-3)*.094;w=0;h=.849+height*.5;
+      sx=height/.28;sy=.077/.04;sz=.302/.21;roll=-Math.PI*.5;
+    }else if(i<inventory){
+      name='disc';
+      u=gramophone?-.07:i?(i===1?-.188:.188):0;
+      h=gramophone?.991:i?1.012:1.16;w=album&&!i?.213:0;
+      sx=sz=(gramophone?.219:i?.143:.202)/.174;
+      sy=album&&!i?1.25:1;
+      col=gramophone?0xc35e4c:i?0xc96a46:tint;
+      if(album&&!i)pitch=Math.PI*.5;
+      else if(!gramophone)roll=Math.PI*.5;
+    }else if(i===inventory&&!gramophone){
+      name='panel';u=0;w=.289;h=.44;
+      sx=sy=sz=1;pitch=Math.PI*.5;
+    }else if(key==='catalog'&&i<=inventory+2){
+      name='card';u=i%2?.131:-.15;w=.305;h=.61;
+      sx=sy=sz=1;
+    }
+    // 抽屉面、侧板与展示架共用当前翻倒支点。保留正常楼层基准，不跟着玩家跳跃升高。
+    piecePos.set(u,h,w);
+    if(rec.pivot)piecePos.multiply(rec.pivot.scale).applyQuaternion(rec.pivot.quaternion).add(rec.pivot.position);
+    c.x=rec.px/TILE+piecePos.x*f+piecePos.z*s;
+    c.z=rec.py/TILE-piecePos.x*s+piecePos.z*f;
+    c.y=c.base+Math.max(.036,piecePos.y);
+    // 唱片和书从各自槽位向柜前分开，避免统一起点、同向重叠或钻进背墙。
+    const released=rec.broken&&i<inventory;
+    const lane=released?books?u*1.76:album?u*2.67:0:side*.48;
+    const lateral=lane*(.65+.21*v),outward=(.435+.27*b)*v;
+    const du=lateral*normalZ+outward*normalX,dv=outward*normalZ-lateral*normalX;
+    c.vx=du*f+dv*s;c.vz=dv*f-du*s;
+    if(released)c.vy*=.73;
+    c.cover=name;c.source=ReadingRoomModels.loose(name,col,key,i*2);
+    c.sx=sx;c.sy=sy;c.sz=sz;c.roll=roll+(rec.pivot?.rotation.z??0);c.pitch=pitch;
+    c.yaw=yaw;c.spin=side*4.5;
+  }
+  function drawReading(c){
+    const m=readingBatch(c),center=m.userData.boundCenter,half=m.userData.boundHalf;
+    const t=Math.min(.86,c.age),fade=Math.min(1,(c.life-c.age)*5);
+    const sx=c.sx*fade,sy=c.sy*fade,sz=c.sz*fade;
+    // 触地前放平。由网格厚度和转动后的包围盒算最低点，书的原点在底面，盘的在中心。
+    const air=clamp((c.y-c.base-.029)/.24,0,1),rise=Math.min(1,t*2.26);
+    const yaw=c.yaw+t*c.spin,roll=(c.roll*(1-rise)+.73*Math.sin(t*c.spin*2.34))*air;
+    const pitch=(c.pitch*(1-rise)+.43*Math.sin(t*(11+c.spin)))*air;
+    const cp=Math.abs(Math.cos(pitch));
+    const bottom=half.x*sx*Math.abs(Math.sin(roll))*cp+half.y*sy*Math.abs(Math.cos(roll))*cp+
+      half.z*sz*Math.abs(Math.sin(pitch));
+    piecePos.set(center.x*sx,center.y*sy,center.z*sz).applyEuler(euler.set(pitch,yaw,roll,'YXZ'));
+    const y=Math.max(c.base+.002+bottom,c.y-.029);
+    add(m,c.x-piecePos.x,y-piecePos.y,c.z-piecePos.z,sx,sy,sz,0xffffff,yaw,roll,pitch);
+  }
+  function scatter(p,kind,n,strength,scale=1,reading=null){
     p=relative(p);
     n=Math.max(1,Math.round(n*(.48+.52*Graphics.preset.detail)));
     const palette=colors[kind]||colors.stone;
     const scope=p.scope??layer();
     for(let i=0;i<n;i++){
       const k=i+time*6,a=k*2.399,v=(.52+hash(k)*2.86)*strength;
-      const spark=kind==='fire'||(kind==='metal'&&i%4===1);
-      const s=(.041+hash(k+23)*.106)*Math.sqrt(strength);
+      const short=kind==='fire'||(kind==='metal'&&i%4===1),spark=short&&!reading;
+      const s=(.041+hash(k+23)*.106)*Math.sqrt(strength)*scale;
       chips.push({scope,car:p.car,x:p.x,y:p.y,z:p.z,base:p.base??0,a,
         vx:v*Math.cos(a)+(p.dx||0)*.67,vz:v*Math.sin(a)+(p.dz||0)*.67,
         vy:(1.14+hash(k+7)*3.58)*strength,s,age:0,bounces:0,spark,
         color:spark?colors.fire[i%4]:palette[i%4],glass:kind==='glass',shard:kind==='glass'||kind==='wood',
-        life:(spark?.38:kind==='water'?.74:3.6)+hash(k+8)*.65});
+        life:(short?.38:kind==='water'?.74:3.6)+hash(k+8)*.65});
+      if(reading)readingChip(chips.at(-1),reading,p,i,v,k);
     }
     if(chips.length>520)chips.splice(0,chips.length-520);
   }
@@ -180,7 +287,7 @@ function wreckView(layer,vehicleModel,carWrecks){
       }
     }
   }
-  function scar(p,kind){
+  function scar(p,kind,reading=null){
     p=relative(p);
     const debris=[];
     const base=(p.base||0);
@@ -221,6 +328,15 @@ function wreckView(layer,vehicleModel,carWrecks){
         const rr=rad*(.82+hash(i+p.z)*.24);
         debris.push([p.x+Math.cos(a)*rr,base+.065,p.z+Math.sin(a)*rr,.42,.11,.28,i%2?0x7d7a74:0x4f4d4a,a,.22]);
       }
+    }else if(reading){
+      // 留痕仍占一条记录，六枚落木片与抛落木屑合批，避免稍后露出通用金属方块。
+      const yaw=reading.rot||0,f=Math.cos(yaw),s=Math.sin(yaw);
+      const source=ReadingRoomModels.loose('splinter');
+      for(let i=0;i<6;i++){
+        const u=(hash(i+p.x)-.5)*.65,w=-.144+hash(i+p.z)*.58;
+        debris.push({x:p.x+u*f+w*s,z:p.z-u*s+w*f,sx:.52+hash(i+w)*.75,
+          sy:.7,sz:.76,yaw:yaw+i*2.4,source,cover:'splinter'});
+      }
     }else{
       for(let i=0;i<6;i++){
         const a=i*2.4+p.x,rad=.08+hash(i+p.z)*.49,s=.068+hash(i+p.x)*.125;
@@ -228,8 +344,13 @@ function wreckView(layer,vehicleModel,carWrecks){
           s,.034,s*.72,(colors[kind]||colors.stone)[i%4],a,.1]);
       }
     }
-    marks.push({...p,scope:p.scope??layer(),debris});
+    const mark={...p,scope:p.scope??layer(),debris,readingFloor:reading?(reading.baseY??base):null};
+    marks.push(mark);
     if(marks.length>160)marks.shift();
+    return ()=>{
+      const i=marks.indexOf(mark);
+      if(i>=0)marks.splice(i,1);
+    };
   }
   function collapse(b,{x,z,point:offset},scatter){
     FINISH3.shock(x,.32,z,Math.max(7.5,Math.hypot(b.w||8,b.d||8)*.82),3.2);
@@ -261,58 +382,114 @@ function wreckView(layer,vehicleModel,carWrecks){
   function wreckGeometry(w){
     const kind=w.kind;
     const model=w.model||vehicleModel(kind);
-    const key=model?.paintMesh||RoadFleet.fleet[kind]?kind:kind==='flatbed'?'truck':'sedan';
+    const key=model?.worksKey||(model?.paintMesh||RoadFleet.fleet[kind]?kind:kind==='flatbed'?'truck':'sedan');
     let batch=wreckBatches.get(key);
     if(!batch){
-      const geo=model?.paintMesh ? {paint:model.paintMesh.geometry,trim:model.trimMesh.geometry,len:model.len,wid:model.wid}
-        : RoadModels.carGeometry(key,RoadFleet.fleet[key].len,RoadFleet.fleet[key].wid,true);
-      batch={key,geo,pairs:[],count:0};
+      const source=model?.paintMesh?model:RoadModels.carGeometry(key,RoadFleet.fleet[key].len,RoadFleet.fleet[key].wid,true);
+      const {len,wid}=source;
+      // 形状与接地点只从近景外壳求一次。低档残骸复用车流的对应轮廓和同一车架。
+      const bands=(source.bands||[source]).map((g,i)=>{
+        const paint=crushed(g.paintMesh?.geometry||g.paint,len,wid);
+        const trim=crushed(g.trimMesh?.geometry||g.trim,len,wid);
+        const display=i===2||!source.wheel?trim:burntRims(trim,source.wheel,wid,i===1);
+        return {pixels:g.pixels||0,paint,trim:display,frame:i?null:{paint,trim,len,wid},pairs:[],count:0};
+      });
+      batch={key,geo:bands[0].frame,pairs:[],bands};
       wreckBatches.set(key,batch);
     }
     return batch;
   }
-  function wreckBatch(w){
-    const batch=w.batch,key=batch.key;
-    const n=Math.floor(batch.count++/batchSize);
-    if(!batch.pairs[n]){
+  function burntRims(trim,wheel,wid,coarse){
+    const parts=[],{axles,tire,R,track}=wheel;
+    for(const s of [-1,1])for(const [i,z] of axles.entries()){
+      const r=R*(i===axles.length-1?.668:.789),h=r+wid*.111;
+      const tilt=Math.PI*.5+s*(i===0?.132:-.218);
+      const hub=(radius,w,c,offset=0)=>RIG.addPart(parts,RIG.cylG(radius,radius,w,coarse?7:11),c,
+        s*(track+offset),h,z,0,.14*s,tilt);
+      hub(r,tire*.89,'#333135');
+      hub(r*.72,tire*.96,'#a59b8f');
+      if(!coarse){
+        hub(r*.58,tire*.083,'#4d4845',tire*.472);
+        hub(r*.235,tire*.112,'#b3a799',tire*.49);
+      }
+    }
+    // 边缘轮圈是车架落稳后的可见残件，不再参与二次支撑求解。
+    RIG.addPart(parts,trim,'#ffffff');
+    return RIG.bake(parts);
+  }
+  function crushed(source,len,wid){
+    const g=source.clone(),p=g.attributes.position,c=g.attributes.color;
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+      const end=Math.max(0,Math.min(1,z/len*3-.56));
+      const side=Math.max(0,Math.min(1,.63+x/wid));
+      const bend=end*end*(.38+.62*side);
+      const fold=Math.sin(z*13+x*2.7);
+      const crush=Math.max(0,Math.min(1,(y-.47)*1.64));
+      const dent=crush*(.24+.76*side)*Math.exp(-((z/len-.14)**2)*22);
+      p.setXYZ(i,x-.134*bend-.085*dent,
+        y+(fold*.081+.036)*bend-.269*dent,z-bend*(.27+.032*fold));
+      if(c){
+        const heat=Math.min(1,bend+.63*dent);
+        const stain=.5+.5*Math.sin(z*8.7+x*3.8+y*12.2+1.16*Math.cos(y*5.1-z*3.8));
+        const shade=(.74+.26*stain)*(1-.77*heat);
+        const edge=heat*(.13+.47*Math.max(0,fold)*stain);
+        c.setXYZ(i,c.getX(i)*shade+edge,c.getY(i)*shade+.33*edge,c.getZ(i)*shade+.11*edge);
+      }
+    }
+    g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
+    return g;
+  }
+  function wreckBatch(w,p,camera){
+    const batch=w.batch,key=batch.key,{bands}=batch;
+    const band=bands.length===1||!camera?.isCamera?bands[0]:bands[ModelProjection.level(bands,camera,p.x,p.y+.57,p.z,w.len*.5)];
+    const n=Math.floor(band.count++/batchSize);
+    if(!band.pairs[n]){
       if(!wreckMaterial){
         wreckMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.78,metalness:.32});
         SURFACE3.apply(wreckMaterial,'metal',true);
       }
       const make=part=>{
-        const m=new THREE.InstancedMesh(batch.geo[part],wreckMaterial,batchSize);
-        m.name='wreck:cars-'+key+'-'+part+'-'+n;m.count=0;m.frustumCulled=false;
+        const m=new THREE.InstancedMesh(band[part],wreckMaterial,batchSize);
+        m.name='wreck:cars-'+key+'-'+part+'-'+n+(band===bands[0]?'':'-lod'+bands.indexOf(band));m.count=0;m.frustumCulled=false;
         m.castShadow=true;m.receiveShadow=true;
         m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         opaque.parent.add(m);
         return m;
       };
-      batch.pairs.push({paint:make('paint'),trim:make('trim'),geo:batch.geo});
+      const pair={paint:make('paint'),trim:make('trim')};
+      band.pairs.push(pair);
+      batch.pairs.push(pair);
     }
-    return batch.pairs[n];
+    return band.pairs[n];
   }
   function prepareWreck(w){
     let tint;
-    if(w.tint && w.tint.isColor)tint=w.tint.clone();
+    if(Array.isArray(w.tint))tint=new THREE.Color().setRGB(...w.tint);
+    else if(w.tint?.isColor)tint=w.tint.clone();
     else{
-      tint=new THREE.Color(w.color??0x6f7b86);
+      tint=new THREE.Color(w.color??w.body?.color??0x6f7b86);
       if(THREE.ColorManagement.legacyMode)tint.convertSRGBToLinear();
     }
     w.batch=wreckGeometry(w);
     w._baseTint=tint;
     const {geo}=w.batch;
-    return {geometry:geo,...chassisFootprint(geo)};
+    return {geometry:geo,...chassisFootprint(geo,true)};
   }
   function drawCarWrecks(scope,px,pz,range){
     if(!opaque.parent)return;
-    for(const batch of wreckBatches.values())batch.count=0;
+    const camera=typeof Tide!=='undefined'&&Tide.inspectionCamera||R3.camera;
+    for(const batch of wreckBatches.values())for(const band of batch.bands)band.count=0;
     for(const m of wreckMeshes())m.count=0;
     for(const w of carWrecks){
       const {tow,rest,chassis}=w.body||w;
       const p=tow||rest;
       if(w.scope!==scope || Math.abs(px-p.x)>=range || Math.abs(pz-p.z)>=range)continue;
-      const {paint:wreckPaint,trim:wreckTrim}=wreckBatch(w);
-      if(w.exploded)col.setRGB(.125,.099,.082);
+      const {paint:wreckPaint,trim:wreckTrim}=wreckBatch(w,p,camera);
+      if(w.exploded){
+        const bt=w._baseTint;
+        col.setRGB(.109+.102*bt.r,.082+.097*bt.g,.068+.088*bt.b);
+      }
       else{
         const shade=w.burning>0?.50:.72;
         const bt=w._baseTint;
@@ -337,23 +514,120 @@ function wreckView(layer,vehicleModel,carWrecks){
       }
     }
   }
+  // 撤退和超距回收不产生残骸。仅复用已失效坦克的外观，不再登记追兵或碰撞。
+  // 一件倒伏物只烘焙一次。街景合批已移除原件，仍可从该物体自己的撤销片段
+  // 取回灯罩、信号灯、支臂和树枝。光晕、地面光斑和实例矩阵不当作三角形。
+  const fallingBodies=new Map();
+  let fallenFinish;
+  function fallenModel(f){
+    const o=f.source;
+    if(!o)return null;
+    const b=o.box;
+    const props=o.family==='props',yard=!!o.workSlices&&!o.workPaint;
+    const tree=f.kind==='tree';
+    const x=props?o.x:b?(b.x0+b.x1)*.5:f.x,z=props?o.z:b?(b.z0+b.z1)*.5:f.z;
+    const yaw=props?o.rot||0:yard?b.z1-b.z0>b.x1-b.x0?Math.PI/2:0:o.yaw??f.yaw;
+    const c=Math.cos(yaw),s=Math.sin(yaw);
+    const ground=o.gy??b?.y0??f.base;
+    const position=[],color=[];
+    function vertex(src,i,rgb,j){
+      const u=src[i]-x,v=src[i+2]-z;
+      position.push(u*c-v*s,src[i+1]-ground,u*s+v*c);
+      color.push(rgb[j]*.84,rgb[j+1]*.84,rgb[j+2]*.84);
+    }
+    if(props||o.family==='park'){
+      for(const p of o.fragments||[]){
+        if(!p.orig||p.attr.itemSize!==3||p.orig.length%9||p.color?.itemSize!==3)continue;
+        for(let i=0;i<p.orig.length;i+=3)vertex(p.orig,i,p.color.array,p.first+i);
+      }
+    }else if(yard)for(const {g,first,end} of o.workSlices){
+      const slice=o.fragments.find(p=>p.attr===g.attributes.position&&p.first<=first&&p.end>=end);
+      if(!slice?.orig)continue;
+      for(const k of g.index.array){
+        const j=k*3;
+        if(j>=first&&j<end)vertex(slice.orig,j-slice.first,g.attributes.color.array,j);
+      }
+    }
+    let geo=o.poleShape;
+    if(position.length){
+      geo=MeshKit.geometry({position,color,box:true});
+      geo.computeVertexNormals();
+    }else if(tree){
+      // 动态行道树和海堤实例不持有非索引顶点，复用植被库和锥形树干。
+      const parts=[],leaf=['#426944','#67954a','#709450','#4e7843'];
+      RIG.addPart(parts,RIG.cylG(.071,.142,2.88,8),'#734a31',0,1.44,0);
+      for(let i=0;i<4;i++){
+        const a=i*2.451;
+        RIG.addPart(parts,leafyCrown(i%2),leaf[i],.532*Math.sin(a),3.024+i*.31,.45*Math.cos(a),0,a,0,.86,.873,.875);
+      }
+      geo=RIG.bake(parts);
+    }
+    if(!geo)return null;
+    if(!geo.boundingBox)geo.computeBoundingBox();
+    const max=geo.boundingBox.max;
+    const scale=tree?f.len/Math.max(1.2,max.y):1;
+    fallenFinish??=SURFACE3.apply(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.71}),'mixedProp',true);
+    const mesh=new THREE.Mesh(geo,fallenFinish);
+    mesh.name='wreck:fallen-'+f.kind;mesh.receiveShadow=true;
+    opaque.parent.add(mesh);
+    return {mesh,x,z,ground,yaw,scale,depth:Math.max(.046,max.z),recycled:!!o.poleShape};
+  }
+  function disposeFallen(f,r){
+    if(r){
+      r.mesh.removeFromParent();
+      if(!r.recycled)r.mesh.geometry.dispose();
+    }
+    fallingBodies.delete(f);
+  }
+  function showFallen(f,u,pitch,fade){
+    if(!fallingBodies.has(f))fallingBodies.set(f,fallenModel(f));
+    const r=fallingBodies.get(f);
+    if(!r)return false;
+    const turn=Math.atan2(Math.sin(f.yaw-r.yaw),Math.cos(f.yaw-r.yaw));
+    const down=Math.sin(pitch);
+    const thick=f.kind==='tree'?.49:f.source.type==='gantry'?1.28:.269;
+    const squash=1-down*down*(1-Math.min(1,thick/(r.depth*r.scale)));
+    const mesh=r.mesh;
+    mesh.scale.set(r.scale*fade,r.scale*fade,r.scale*fade*squash);
+    const depth=r.depth*mesh.scale.z,foot=f.source.type==='gantry'?depth:Math.min(f.rad,depth);
+    const tilt=Math.atan2(depth-foot,Math.max(.2,f.len*.726*fade));
+    mesh.rotation.set(pitch-tilt*down,r.yaw+turn*u*u*(3-2*u),0,'YXZ');
+    mesh.position.set(r.x,r.ground+.011+foot*down,r.z);
+    mesh.visible=true;return true;
+  }
+  const disabled=[];
+  function disabledTank(unit,base){
+    const frame=disabled.length<3?TankParts.wreck():disabled.shift();
+    frame.position.set(unit.x/TILE,base,unit.y/TILE);
+    frame.rotation.y=Math.PI/2-(unit.ang||0);
+    frame.visible=layer()==='street';
+    if(!frame.parent)R3.add(frame);
+    disabled.push(frame);
+  }
   function update(dt,view,pools,wind){
     if(!opaque)return;
     const scope=layer(),px=view?.x??rat.x/TILE,pz=view?.z??rat.y/TILE;
-    const camera=R3.camera;
-    RubbleView.draw(view||scope==='street',camera?.position,(camera?.far||340)*(view?1.4:1.05)+64,opaque,add);
+    const camera=typeof Tide!=='undefined'&&Tide.inspectionCamera||R3.camera;
+    RubbleView.draw(view||scope==='street',camera,(camera?.far||340)*(view?1.4:1.05)+64,opaque,add);
     const range=view?128:58;
     if(carWrecks.length||wreckBatches.size)drawCarWrecks(scope,px,pz,range);
     const near=p=>Math.abs(px-p.x)<range && Math.abs(p.z-pz)<range;
+    for(const [f,entry] of fallingBodies){
+      if(!fallen.includes(f))disposeFallen(f,entry);
+      else if(entry)entry.mesh.visible=false;
+    }
+    GearBreak.update(dt,scope,px,pz);
+    for(const frame of disabled)frame.visible=scope==='street'&&near(frame.position);
     oil.count=0;
     for(const p of pools){
       if(p.scope===scope && near(p))drawOil(p);
     }
+    for(const m of readingBatches.values()){m.count=0;m.visible=false;}
     if(!oil.count&&!chips.length&&!clouds.length&&!marks.length&&!blasts.length&&!fallen.length){
-      opaque.visible=oil.visible=bright.visible=billows.visible=haze.visible=glass.visible=false;return;
+      opaque.visible=oil.visible=bright.visible=billows.visible=haze.visible=glass.visible=drops.visible=false;return;
     }
     time+=dt;
-    opaque.count=bright.count=billows.count=haze.count=glass.count=0;
+    opaque.count=bright.count=billows.count=haze.count=glass.count=drops.count=0;
     for(let i=blasts.length-1;i>=0;i--){
       const p=blasts[i];
       p.age+=dt;
@@ -378,6 +652,7 @@ function wreckView(layer,vehicleModel,carWrecks){
         RailTrain.world(c.car,c.x,c.y,c.z,ride);
       }else ride.set(c.x,c.y,c.z);
       const s=c.s*Math.min(1,(c.life-c.age)*5),a=c.a+Math.min(.86,c.age)*6;
+      if(c.cover){drawReading(c);continue;}
       add(c.spark?bright:c.glass?glass:opaque,ride.x,ride.y,ride.z,s*(c.shard?1.9:1.28),s*(c.shard||c.spark?.18:.6),
         s*(c.spark?.28:.71),c.color,a,c.bounces>1?.08:a*1.4);
     }
@@ -389,13 +664,22 @@ function wreckView(layer,vehicleModel,carWrecks){
       const wreck=p.kind==='wreck',fire=wreck||p.kind==='fire',water=p.kind==='water',s=p.scale;
       const t=p.age/p.duration;
       const dx=scope==='street'?.098*(wind?.x||0):.06,dz=scope==='street'?.098*(wind?.y||0):0;
-      const count=[5,7,11,14][Graphics.fx];
+      const budget=[5,7,11,14][Graphics.fx];
+      const distance=camera?Math.hypot(camera.position.x-p.x,camera.position.z-p.z,camera.position.y-p.y):0;
+      // 连锁倒楼同时扬起多团粉尘。远处和大面积重叠时减少内层卷烟，保留破口的风向和时序。
+      const thin=!water&&!fire&&clouds.length>16;
+      const count=water||distance<10?budget:
+        Math.min(budget,distance>43?thin?3:5:distance>24?thin?5:8:thin?8:budget);
       for(let j=0;j<count;j++){
         const a=j*2.4+hash(p.x+p.z)*6.28;
         const f=(p.age*(water?2.05:wreck?.54:fire?.82:.58)+j/count)%1;
         if(water){
-          const d=(.025+f*f*.52)*s,w=.068*s*Math.min(1,(p.duration-p.age)*2.2);
-          add(bright,p.x+d*Math.sin(a),p.y+4*f*(1-f)*1.34*s,p.z+d*Math.cos(a),w,w*1.89,w,colors.water[j%4],a,f);
+          const seed=hash(j+p.z),height=(.47+.69*seed)*s;
+          const d=(.031+f*(.49+.36*hash(j+p.x)))*s;
+          const w=(.033+.026*seed)*s*Math.min(1,(p.duration-p.age)*2.2);
+          const stretch=1+.93*Math.abs(1-2*f);
+          add(drops,p.x+d*Math.sin(a),p.y+4*f*(1-f)*height,p.z+d*Math.cos(a),
+            w,w*stretch,w,colors.water[j%4],a,0,Math.atan2(.28,1-2*f));
           continue;
         }
         // 尘埃从破口向外卷；残骸先有短火舌，冷却后只留下随风飘散的烟。
@@ -409,7 +693,10 @@ function wreckView(layer,vehicleModel,carWrecks){
       }
     }
     for(const m of marks)if(m.scope===scope && near(m.car?.position||m)){
-      if(!m.car)for(const part of m.debris){
+      if(m.readingFloor!=null){
+        for(const c of m.debris)
+          add(readingBatch(c),c.x,m.readingFloor+.007*c.sy+.002,c.z,c.sx,c.sy,c.sz,0xffffff,c.yaw);
+      }else if(!m.car)for(const part of m.debris){
         if(m.scope==='street'&&RoadCuts.sites.length){
           const [x,y,z,w,h,d,c,a,r]=part;
           add(opaque,x,RoadCuts.height(x,z,y-.035)+.035,z,w,h,d,c,a,r);
@@ -427,7 +714,7 @@ function wreckView(layer,vehicleModel,carWrecks){
       const pitch=(Math.PI/2)*(u*u);
       if(f.scope!==scope || !near(f))continue;
       const fade=f.age>totalLife-2?Math.max(0,(totalLife-f.age)/2):1;
-      if(fade<=.02)continue;
+      if(fade<=.02||showFallen(f,u,pitch,fade))continue;
       const sp=Math.sin(pitch),cp=Math.cos(pitch);
       const halfL=f.len*.5;
       const cx=f.x+f.dx*sp*halfL,cy=f.base+f.rad+cp*halfL,cz=f.z+f.dz*sp*halfL;
@@ -444,7 +731,7 @@ function wreckView(layer,vehicleModel,carWrecks){
         }
       }
     }
-    for(const m of [opaque,oil,bright,billows,haze,glass]){
+    for(const m of [opaque,oil,bright,billows,haze,glass,drops,...readingBatches.values()]){
       m.visible=m.count>0;
       if(m.visible){
         m.instanceMatrix.needsUpdate=true;
@@ -453,8 +740,12 @@ function wreckView(layer,vehicleModel,carWrecks){
     }
   }
   function reset(){
+    GearBreak.reset();
+    for(const [f,entry] of fallingBodies)disposeFallen(f,entry);
+    for(const frame of disabled)frame.removeFromParent();
+    disabled.length=0;
     chips.length=clouds.length=marks.length=blasts.length=0;time=0;
-    if(opaque)for(const m of [opaque,oil,bright,billows,haze,glass,...wreckMeshes()])if(m){m.count=0;m.visible=false;}
+    if(opaque)for(const m of [opaque,oil,bright,billows,haze,glass,drops,...readingBatches.values(),...wreckMeshes()])if(m){m.count=0;m.visible=false;}
   }
-  return {build,scatter,plume,wave,scar,collapse,prepareWreck,update,reset};
+  return {build,disabledTank,scatter,plume,wave,scar,collapse,prepareWreck,update,reset};
 }

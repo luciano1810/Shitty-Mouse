@@ -204,7 +204,7 @@ const FacadeStyle = (() => {
     if (storefront == null){
       storefront = ['shop', 'mall', 'office', 'tower', 'hotel', 'civic', 'hospital'].indexOf(b.kind) >= 0;
     }
-    const signText = String(src.signText || raw.name || raw.id || '').slice(0, 28);
+    const signText = String(src.signText || raw.name || raw.id || '');
     const signColor = hexOf(src.signColor, facade === 'neon' ? accent : lit);
 
     return {

@@ -44,6 +44,10 @@ const AircraftWreckView=(()=>{
     const root=branch(scene,'事故现场 '+(i+1)),site=TIDE_IMPACT_SITE.make(root);
     const pieces=designs.map(d=>{
       const mesh=d.group.clone(true),owner={type:'airframeDebris',core:true,_hidden:true};
+      for(const section of mesh.children)if(section.isMesh){
+        section._kitBaked=true;
+        section._impactSection=true;
+      }
       root.add(mesh);
       return {d,position:mesh.position,quaternion:mesh.quaternion,owner,contact:d.box?track(owner,...d.box):null,
         v:new V(),spin:new V(),resting:new Q()};

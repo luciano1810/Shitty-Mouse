@@ -1,16 +1,21 @@
 extends Node3D
 
 const Stage = preload("res://runtime/stage.gd")
+const Music = preload("res://runtime/music.gd")
+const EFFECT_RATE := 32000.0
+const TV_LEVEL := 0.21
 const PREFS = "user://settings.json"
 var runtime
 var stage
 var overlay
 var interface
 var sound_player: AudioStreamPlayer
-var menu_player: AudioStreamPlayer
-var menu_fade := 0.0
+var music_player: Music
+var launch_player: AudioStreamPlayer
 var sound_reverb: AudioEffectReverb
 var sound_room_blend: float = -1.0
+var next_score_sync := 0
+var audio_capacity := 0
 var tv_player: AudioStreamPlayer
 var tv_panner: AudioEffectPanner
 var tv_gain: float = 0.0
@@ -19,7 +24,7 @@ var tv_thread: Thread
 var tv_mutex: Mutex = Mutex.new()
 var tv_pending_stream: AudioStreamWAV = null
 var tv_busy: bool = false
-var tv_cache_path: String = ""
+var tv_discard := false
 var tv_queued_text: String = ""
 var tv_queued_breaking: bool = false
 var playback
@@ -199,12 +204,21 @@ func _open_title() -> void:
 	interface.queue_redraw()
 
 func _setup_sound() -> void:
+	# The title, live effects and TV share headroom even at maximum sliders.
+	if AudioServer.get_bus_index("TideOutput") == -1:
+		AudioServer.add_bus()
+		var output := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(output, "TideOutput")
+		var limiter := AudioEffectHardLimiter.new()
+		limiter.ceiling_db = -1.0
+		limiter.release = 0.16
+		AudioServer.add_bus_effect(output, limiter)
 	var bus_idx = AudioServer.get_bus_index("TideMix")
 	if bus_idx == -1:
 		AudioServer.add_bus()
 		bus_idx = AudioServer.bus_count - 1
 		AudioServer.set_bus_name(bus_idx, "TideMix")
-		AudioServer.set_bus_send(bus_idx, "Master")
+		AudioServer.set_bus_send(bus_idx, "TideOutput")
 		var eq = AudioEffectEQ6.new()
 		eq.set_band_gain_db(0, 0.0)
 		eq.set_band_gain_db(1, 1.4)
@@ -231,42 +245,49 @@ func _setup_sound() -> void:
 	sound_player = AudioStreamPlayer.new()
 	sound_player.bus = &"TideMix"
 	var stream = AudioStreamGenerator.new()
-	stream.mix_rate = 32000.0
-	stream.buffer_length = .036
+	stream.mix_rate_mode = AudioStreamGenerator.MIX_RATE_CUSTOM
+	stream.mix_rate = EFFECT_RATE
+	# Cover one whole device callback and two 8 ms producer blocks without
+	# imposing a large fixed delay on low-latency outputs.
+	var period := AudioServer.get_time_since_last_mix() + AudioServer.get_time_to_next_mix()
+	stream.buffer_length = clampf(period + .016, .030, .2)
 	sound_player.stream = stream
 	add_child(sound_player)
 	sound_player.play()
 	playback = sound_player.get_stream_playback()
-	if not no_pointer and DisplayServer.get_name() != "headless":
-		menu_player = AudioStreamPlayer.new()
-		menu_player.stream = preload("res://runtime/menu.ogg")
-		add_child(menu_player)
+	audio_capacity = playback.get_frames_available()
+	runtime.start_audio(playback)
+	if not no_pointer:
+		music_player = Music.new()
+		music_player.bus = &"TideOutput"
+		add_child(music_player)
+		launch_player = AudioStreamPlayer.new()
+		launch_player.bus = &"TideMix"
+		launch_player.stream = preload("res://runtime/launch.wav")
+		add_child(launch_player)
 	_setup_tv_audio()
 
-# The title can sit idle without any simulation ticks, including during world prep.
-func _update_menu_music(dt: float) -> void:
-	var active: bool = splash == null and launch_stage == LaunchStage.IDLE and snapshot.mode == "title"
-	if not active and not menu_player.playing:
-		return
-	menu_fade = move_toward(menu_fade, 1.0 if active else 0.0, dt / (0.6 if active else 0.35))
-	if menu_fade <= 0.0:
-		menu_player.stop()
-		return
-	var levels: Dictionary = interface.options.audio
-	var gain := 0.0 if levels.muted else float(levels.master) * float(levels.music)
-	menu_player.volume_linear = 0.55 * gain * smoothstep(0.0, 1.0, menu_fade)
-	if not menu_player.playing:
-		menu_player.play()
+func _stop_sound() -> void:
+	if is_instance_valid(runtime) and playback:
+		runtime.stop_audio()
+	if sound_player:
+		sound_player.stop()
+		sound_player.stream = null
+		playback = null
+	if music_player:
+		music_player.stop()
+	if launch_player:
+		launch_player.stop()
 
 func _setup_tv_audio() -> void:
-	if no_pointer or DisplayServer.get_name() == "headless":
+	if no_pointer:
 		return
 	var tv_bus = AudioServer.get_bus_index("TideTV")
 	if tv_bus == -1:
 		AudioServer.add_bus()
 		tv_bus = AudioServer.bus_count - 1
 		AudioServer.set_bus_name(tv_bus, "TideTV")
-		AudioServer.set_bus_send(tv_bus, "Master")
+		AudioServer.set_bus_send(tv_bus, "TideOutput")
 		# Real living-room TV speaker tone (rolls off sub-bass & harsh sibilance)
 		var eq = AudioEffectEQ6.new()
 		eq.set_band_gain_db(0, -10.0)
@@ -283,7 +304,6 @@ func _setup_tv_audio() -> void:
 	tv_player.bus = &"TideTV"
 	tv_player.volume_db = -80.0
 	add_child(tv_player)
-	tv_cache_path = OS.get_cache_dir().path_join("tide_tv_clip.wav")
 
 func _tv_synth_worker(text: String) -> void:
 	# 跨平台程序化电视新闻音频：三音新闻快讯提示音 + 卡通电台播音嘀咕声（替代 macOS 机械 say）
@@ -306,8 +326,8 @@ func _tv_synth_worker(text: String) -> void:
 		var i1 := mini(total_samples, int((t0 + dur) * sr))
 		for i in range(i0, i1):
 			var lt := float(i - i0) / float(sr)
-			var env := minf(1.0, lt / 0.008) * exp(-lt * 11.5)
-			var s := (sin(TAU * f * lt) * 0.72 + sin(TAU * f * 2.0 * lt) * 0.22) * env * 0.34
+			var env := minf(1.0, lt / 0.008) * exp(-lt * 11.5) * minf(1.0, (dur - lt) / .018)
+			var s := (sin(TAU * f * lt) * 0.72 + sin(TAU * f * 2.0 * lt) * 0.19) * env * 0.26
 			var prev := pcm.decode_s16(i * 2)
 			pcm.encode_s16(i * 2, clampi(prev + int(s * 32767.0), -32768, 32767))
 	# 2) 卡通播音员节奏嘀咕声（双共振峰感，随文本哈希起伏）
@@ -350,45 +370,54 @@ func _process_tv(info: Dictionary, step: float) -> void:
 		tv_player.stream_paused = true
 		if info.get("mode", "") == "title" or info.get("mode", "") == "over":
 			tv_player.stop()
+			tv_discard = true
 			tv_queued_text = ""
 			tv_queued_breaking = false
 			tv_gain = 0.0
 			tv_player.volume_db = -80.0
 		return
 	tv_player.stream_paused = false
-	var ready_wav: AudioStreamWAV = null
-	var busy_now := false
-	tv_mutex.lock()
-	ready_wav = tv_pending_stream
-	tv_pending_stream = null
-	busy_now = tv_busy
-	tv_mutex.unlock()
-	if ready_wav != null:
-		if tv_thread and tv_thread.is_started():
-			tv_thread.wait_to_finish()
-		tv_player.stream = ready_wav
-		tv_player.play()
 	var tv_info = info.get("tv", null)
 	var target_gain := 0.0
 	var target_pan := 0.0
 	if not muted and tv_info is Dictionary:
 		target_gain = clampf(float(tv_info.get("gain", 0.0)), 0.0, 1.0)
 		target_pan = clampf(float(tv_info.get("pan", 0.0)), -1.0, 1.0)
+		var mix: Dictionary = info.get("music", {})
+		if mix.get("chase", 0.0) > 0.0 or mix.get("sneak", 0.0) > .9:
+			target_gain *= .66
 		var want_text := str(tv_info.get("text", "")).strip_edges()
 		var breaking := bool(tv_info.get("breaking", false))
 		if not want_text.is_empty():
 			tv_queued_text = want_text
 			tv_queued_breaking = breaking
-	else:
-		tv_queued_text = ""
-		tv_queued_breaking = false
 	if target_gain <= 0.01:
+		if tv_info is Dictionary and tv_info.get("off", false):
+			tv_player.stop()
+			tv_gain = 0.0
 		tv_queued_text = ""
 		tv_queued_breaking = false
+		tv_discard = true
+	# Let an interrupted bulletin fall below the new chime before swapping
+	# streams. Discard synthesis that finished after leaving the room or run.
+	tv_mutex.lock()
+	var busy_now := tv_busy
+	var ready_wav := tv_pending_stream
+	var replacing := not tv_discard and ready_wav != null and tv_player.playing and tv_gain > .008
+	if not replacing:
+		tv_pending_stream = null
+	tv_mutex.unlock()
+	if replacing:
+		target_gain = 0.0
+	elif ready_wav and not tv_discard:
+		tv_thread.wait_to_finish()
+		tv_player.stream = ready_wav
+		tv_player.play()
 	elif not tv_queued_text.is_empty() and not busy_now and (tv_queued_breaking or not tv_player.playing):
 		var next_text := tv_queued_text
 		tv_queued_text = ""
 		tv_queued_breaking = false
+		tv_discard = false
 		if tv_thread and tv_thread.is_started():
 			tv_thread.wait_to_finish()
 		tv_mutex.lock()
@@ -396,16 +425,19 @@ func _process_tv(info: Dictionary, step: float) -> void:
 		tv_mutex.unlock()
 		tv_thread = Thread.new()
 		tv_thread.start(_tv_synth_worker.bind(next_text))
-	# Smooth continuous 3D distance fade-in and fade-out every frame!
 	var rate := 8.5 if target_gain < tv_gain else 6.5
-	tv_gain = lerpf(tv_gain, target_gain, minf(1.0, step * rate))
-	tv_pan = lerpf(tv_pan, target_pan, minf(1.0, step * 10.0))
+	tv_gain = lerpf(tv_gain, target_gain, 1.0 - exp(-step * (46.0 if replacing else rate)))
+	tv_pan = lerpf(tv_pan, target_pan, 1.0 - exp(-step * 10.0))
 	if tv_panner:
 		tv_panner.pan = tv_pan
-	tv_player.volume_db = linear_to_db(tv_gain) if tv_gain > 0.0012 else -80.0
+	# Let the room emerge over the first bar. Even at the speaker, news
+	# stays behind the score and the player's short action cues.
+	var entrance := smoothstep(.4, Music.BAR, float(info.get("time", 0.0)))
+	tv_player.volume_linear = 0.0 if muted else tv_gain * TV_LEVEL * entrance
 
 func _fail(message: String) -> void:
 	halted = true
+	_stop_sound()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	print("[Tide] STOP  ",message)
 	if splash:
@@ -433,6 +465,13 @@ func _send(events: Array,dt: float) -> Dictionary:
 	if traced != sent_rt_lighting:
 		events.push_front(["rt_lighting",traced])
 		sent_rt_lighting = traced
+	# Stingers use the same swung beat as the recording. Refresh after stalls
+	# and periodically to correct for the simulation's clamped clock.
+	var now := Time.get_ticks_msec()
+	if music_player and music_player.playing and (now >= next_score_sync or dt >= 0.1):
+		var queued := float(audio_capacity - playback.get_frames_available()) / EFFECT_RATE
+		events.push_front(["score_clock", music_player.get_playback_position() + queued])
+		next_score_sync = now + 300
 	var start = Time.get_ticks_usec()
 	var raw = runtime.tick(dt,JSON.stringify(events) if not events.is_empty() else "[]")
 	render_ms = float(Time.get_ticks_usec()-start)/1000.0
@@ -463,6 +502,10 @@ func _prepare_stage_text(pct: int) -> String:
 func begin_launch(kind: String, origin: String = "home") -> void:
 	if launch_stage != LaunchStage.IDLE:
 		return
+	if launch_player and interface and not interface.options.audio.muted:
+		var levels: Dictionary = interface.options.audio
+		launch_player.volume_linear = float(levels.master) * float(levels.ui)
+		launch_player.play()
 	launch_kind = kind
 	launch_origin = origin
 	launch_stage = LaunchStage.PRESENT
@@ -594,8 +637,8 @@ func _process(dt: float) -> void:
 		return
 	if launch_stage != LaunchStage.IDLE:
 		_advance_launch_ui(dt)
-	if menu_player:
-		_update_menu_music(dt)
+	if music_player and not splash:
+		music_player.update_mix(dt, snapshot, interface.options.audio, launch_blocking())
 	if _rt_loading():
 		if launch_stage == LaunchStage.WARM_WORLD:
 			launch_label = "正在准备光追场景与降噪管线…"
@@ -603,12 +646,12 @@ func _process(dt: float) -> void:
 		return
 	if not no_pointer:
 		Input.flush_buffered_events()
+		if interface:
+			interface.sync_mouse_capture()
 	if interface:
 		interface.flush_input()
 	# Staged interactive launch: present each status label on screen BEFORE running heavy sync work.
 	if launch_stage != LaunchStage.IDLE and launch_stage != LaunchStage.FADE_OUT:
-		if playback:
-			runtime.mix_audio(playback)
 		if launch_stage == LaunchStage.PRESENT:
 			launch_frames += 1
 			if launch_frames < 2:
@@ -735,8 +778,6 @@ func _process(dt: float) -> void:
 			commands.push_front(["prewarm_clear"])
 		pso_warm_stage = 2
 	if commands.is_empty() and snapshot.mode == "title" and not no_pointer and not snapshot.get("note") and pso_warm_stage != 1:
-		if playback:
-			runtime.mix_audio(playback)
 		return
 	if physics_world and snapshot.mode == "play":
 		var physical = physics_world.feedback()
@@ -784,8 +825,6 @@ func _process(dt: float) -> void:
 		_persist(info.prefs)
 	if info.has("warnings"):
 		reported_warnings.append_array(info.warnings)
-	if playback:
-		runtime.mix_audio(playback)
 	_process_tv(info, step)
 	timer = Time.get_ticks_usec()
 	if interface:
@@ -810,6 +849,7 @@ func _process(dt: float) -> void:
 		if capture != pointer_was_locked:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if capture else Input.MOUSE_MODE_VISIBLE
 			pointer_was_locked = capture
+			interface.sync_mouse_capture()
 	if info.mode != last_mode:
 		if (info.mode != "title" or not preparing) and not launch_active():
 			requested_start = false
@@ -847,6 +887,8 @@ func _process(dt: float) -> void:
 	if release_check and script_frame == 18:
 		var p = info.get("hud",{}).get("player",[])
 		var ok = info.mode=="play" and p.size()>=2 and p[0]>1000 and p[1]>375 and reported_warnings.is_empty() and interface!=null and physics_world!=null
+		if OS.get_name()=="macOS" and not editor_session:
+			ok = ok and interface.mac_mouse != null
 		if OS.get_cmdline_user_args().has("--check-rtx"):
 			var count = _rt_stat(rt_instances)
 			var pending = _rt_stat(rt_pending)
@@ -904,13 +946,8 @@ func _exit_tree() -> void:
 		tv_player.stop()
 	if tv_thread and tv_thread.is_started():
 		tv_thread.wait_to_finish()
-	if not tv_cache_path.is_empty() and FileAccess.file_exists(tv_cache_path):
-		DirAccess.remove_absolute(tv_cache_path)
 	if not no_pointer:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	if sound_player:
-		sound_player.stop()
-		sound_player.stream=null
-		playback=null
+	_stop_sound()
 	if is_instance_valid(runtime):
 		runtime.shutdown()

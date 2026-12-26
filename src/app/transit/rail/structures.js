@@ -160,7 +160,7 @@ function railStructures(data,{hideItem,hideTrackRange,gapAt,breakTrack,blast,bra
     score.stationsCollapsed++;
     score.broken++;
     breakTrack({line:rail,d:st.s,lane:1,p:center,at:data.clock,hit:true,viaduct:!st.atGrade,station:st.id},fromRat);
-    const groundY=CITY3D.isSea(center.x,center.z)?-.42:RoadDamage.ground(center.x,center.z);
+    const groundY=RoadDamage.sea(center.x,center.z)?-.42:RoadDamage.ground(center.x,center.z);
     const yaw=Math.atan2(-center.dz,center.dx);
     addStationRuin({x:center.x,y:groundY,z:center.z},yaw,34,14);
     for(const endS of [lo,hi]){
@@ -256,7 +256,7 @@ function railStructures(data,{hideItem,hideTrackRange,gapAt,breakTrack,blast,bra
     }
   }
   const advanceSpan=fallingPanels({gravity:12.5,water:-.42,sink:0,duration:c=>c.primary?9.5:4.2,
-    ground:(x,z)=>RoadDamage.ground(x,z),sea:CITY3D.isSea,land:landSpan});
+    ground:(x,z)=>RoadDamage.ground(x,z),sea:(x,z)=>RoadDamage.sea(x,z),land:landSpan});
   function stepFallingSpans(dt){
     if(!dt)return;
     for(let i=fallingSpans.length-1;i>=0;i--){

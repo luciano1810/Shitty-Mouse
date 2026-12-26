@@ -13,7 +13,11 @@ const G3 = (function(){
   // 相机和光源矩阵均就位后再裁剪，保留画面外投进来的阴影。
   function prepareInstances(camera,sun){
     view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
-    CBAY.cull(view);
+    VISIBILITY3.beginFrame(camera);
+    CB3.prepareCover(view);
+    BAYRAIL.prepareCover(view);
+    TIDE_FRAME.prepareCover(view);
+    CBAY.cull(view,camera);
     BAYRAIL.renderCrowd(view);
     sun.shadow.updateMatrices(sun);
     const shadow=sun.shadow.getFrustum();
@@ -21,7 +25,9 @@ const G3 = (function(){
     OldFixtures.cullTrees(view,shadow);
   }
   function locateLight(){
-    DAY3.locate(CITY3D.districtAt(rat.x/TILE,rat.y/TILE),BAYRAIL.active()&&BAYRAIL.height()<-1||TideSewer.active());
+    const underground=TideSewer.active()||(BAYRAIL.active()?BAYRAIL.height()<-1:
+      G.inBuilding?CITYGAME.floorBaseY()<-1:rat.bayTunnel&&CITYGAME.ratGroundY()<-1);
+    DAY3.locate(CITY3D.districtAt(rat.x/TILE,rat.y/TILE),!!underground);
   }
   function preBoot(){
     R3.init(prepareInstances);
@@ -54,6 +60,8 @@ const G3 = (function(){
     UI3.setPaused(false);
     musicBank.start();
     C3.resumeLook();
+    const touch=Tide.mobile;
+    UI3.teach(touch?'touch':'mouse',touch?'左半屏移动，长按蓄力 · 右半屏转视角 · 满蓄松手喷射':'空格跳跃 · 左键拉屎/空中推进缓降 · M 地图 · Esc 暂停');
   };
 
   function setPaused(on){
@@ -84,6 +92,7 @@ const G3 = (function(){
       const spot=nearestFreeSpot(rat.x,rat.y,0);
       if(spot){rat.x=spot.x;rat.y=spot.y;}
     }
+    HomeDoors.reset();
     W3.build(R3.scene);
     /* 新城只建一次；重置时保留静态城市，不重复吃构建时间。 */
     CITYGAME.build(R3.scene);
@@ -117,11 +126,18 @@ const G3 = (function(){
     // 列车、脚下位置、模型和镜头同帧更新，避免高速移动时镜头落后一帧。
     BAYRAIL.update(dt,{paused:G.paused,player:{x:rat.x/TILE,z:rat.y/TILE}});
     profile?.mark('r.bayrail');
+    CITYGAME.updateTraffic(dt);
     C3.update(dt);
     TIDE_ISLES.camera(R3.camera);
-    const base=G.fall?G.fall.height:G.floor===1?FLOOR1_Y:
+    const base=TideSewer.active()?TideSewer.height():BAYRAIL.active()?BAYRAIL.height():
+      G.fall?G.fall.height:G.floor===1?FLOOR1_Y:
       G.inBuilding?CITYGAME.floorBaseY():CITYGAME.ratGroundY();
     R3.setFocus(rat.x,rat.y,base);
+    // 仅重绘时两组视觉效果仍沿用一帧的步长，镜头和模拟保留零步长。
+    const effectDt=dt||1/60;
+    locateLight();
+    WX3.update(effectDt,{rat,floor:G.floor,weather:G.weather,flash:G.flash,fxQuality:FX3.quality,cabin:BusRide.shelter()});
+    profile?.mark('r.wx3');
     if (!G.inBuilding) W3.sync(dt);
     profile?.mark('r.cam_w3');
     ActorModels.syncWorld();
@@ -160,29 +176,17 @@ const G3 = (function(){
     profile?.mark('r.pose_pf3');
     const fxPolice=PATROL3.policeList();
     const fxNpcs = fxPolice.length ? (G.npcs || []).concat(fxPolice) : G.npcs;
-    // 仅重绘时两组视觉效果仍沿用一帧的步长，镜头和模拟保留零步长。
-    const effectDt=dt||1/60;
     FX3.update(effectDt, {
-      owners: G.owners, cars: G.cars, npcs: fxNpcs, cats: G.cats,
+      owners: G.owners, ownerModels: ActorModels.tracked.owners, cars: G.cars, npcs: fxNpcs, cats: G.cats,
       fires:G.fires,localFire:TideFire.local, parts: G.parts, texts: G.texts, rings: G.rings,
       debris:G.debris,scope:WorldManager.layer(),
       floor: G.floor, roomY: G.inBuilding ? CITYGAME.floorBaseY() : undefined
     });
     profile?.mark('r.fx3');
-    locateLight();
-    WX3.update(effectDt,{rat,floor:G.floor,weather:G.weather,flash:G.flash,fxQuality:FX3.quality});
-    profile?.mark('r.wx3');
     CITYGAME.applyAtmosphere();
 
     /* 20× 城市：道路/建筑/街景/车流的更新与室内电梯动画 */
     CITYGAME.update(dt,{verticalDone:true});
-    if (rat._carCarried && ratModel){
-      rat._carCarried = false;
-      const gy=G.inBuilding?CITYGAME.floorBaseY():playerGround();
-      const y = rat.deck ? rat.deck.y : gy;
-      ratModel.group.position.set(w3x(rat.x), rat.jetLift || (y + (rat.prankLift || 0) + (rat.jumpY || 0)), w3z(rat.y));
-      ratModel.fitTail?.(CONTACT3.fitTail);
-    }
     profile?.mark('r.citygame');
 
     C3.finishFrame();

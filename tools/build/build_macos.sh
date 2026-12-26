@@ -28,13 +28,18 @@ if [[ -n "$template" ]]; then
 fi
 
 lib="$root/bin/libtide.dylib"
+needs_rebuild=0
 for source in "$root"/native/*; do
     [[ -f "$source" ]] || continue
     if [[ ! -s "$lib" || "$source" -nt "$lib" ]]; then
-        "$root/tools/build/build_bridge.sh"
+        needs_rebuild=1
         break
     fi
 done
+# Timestamps don't identify a bridge copied from another checkout.
+if [[ "$needs_rebuild" == 1 ]] || ! LC_ALL=C grep -aFq macos_left_edges "$lib"; then
+    "$root/tools/build/build_bridge.sh"
+fi
 lipo -verify_arch arm64 "$lib"
 mkdir -p "$root/delivery"
 touch "$root/delivery/.gdignore"
@@ -78,6 +83,7 @@ for name in (project / "runtime/scripts.lst").read_text().splitlines():
         raise SystemExit("Missing project script: " + name)
 PY
 "$godot" --headless --path "$project" --import
+"$godot" --headless --path "$project" --script "$root/tools/build/check_macos_input.gd"
 if [[ "${TIDE_REUSE_EXPORT:-0}" == 1 ]]; then
     # Resource-only rebuild on machines without a template cache. Preserve
     # the shipped arm64 Godot 4.8 binary, refresh both the PCK and bridge,
@@ -90,7 +96,6 @@ if [[ "${TIDE_REUSE_EXPORT:-0}" == 1 ]]; then
     ditto "$out" "$app"
     pack="$app/Contents/Resources/$name.pck"
     "$godot" --headless --path "$project" --export-pack "macOS" "$pack"
-    install -m 755 "$lib" "$app/Contents/Frameworks/libtide.dylib"
 else
     "$godot" --headless --path "$project" --export-release "macOS" "$app"
 fi
@@ -102,10 +107,10 @@ plist="$contents/Info.plist"
 binary=$(plutil -extract CFBundleExecutable raw -o - "$plist")
 lipo -verify_arch arm64 "$contents/MacOS/$binary"
 extension="$contents/Frameworks/libtide.dylib"
-if [[ ! -f "$extension" ]]; then
-    mkdir -p "$contents/Frameworks"
-    install -m 755 "$lib" "$extension"
-fi
+# Ship exactly the bridge loaded by the preflight, including when reusing
+# an existing bundle or when the exporter supplied its own Frameworks copy.
+mkdir -p "$contents/Frameworks"
+install -m 755 "$project/bin/libtide.dylib" "$extension"
 lipo -verify_arch arm64 "$extension"
 
 # Keep the notices readable in Finder even without opening the game or PCK.

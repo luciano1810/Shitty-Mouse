@@ -111,9 +111,9 @@ function storyDialogue({chapters,sync,recentDeedText,speak,style,dirTo,TideBoard
     }
     if((s.chapter===5&&!s.pressOpen&&Array.isArray(CITY3D.stations))){
       let best=null,bestD=42*T;
-      for(const st of CITY3D.stations){
-        if(!st?.entrance)continue;
-        const sx=st.entrance.x*T,sy=st.entrance.y*T;
+      for(const st of CITY3D.stationIndex.entries){
+        if(!st.entrance||st._entryRuined)continue;
+        const sx=(st.entrance.x+.5)*T,sy=(st.entrance.y+.5)*T;
         const d=Math.hypot(sx-rat.x,sy-rat.y);
         if(d<bestD){bestD=d;best={x:sx,y:sy,radius:42*T,chance:0.24,kind:'metro'};}
       }

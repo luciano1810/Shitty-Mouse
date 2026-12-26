@@ -30,7 +30,6 @@ function stationApproachesPlan({region, COLS, inLegacy, isNew, landforms, landGr
     return stationApproaches.has(Math.floor(z)*COLS+Math.floor(x));
   }
   function makeAccess(hub,levels){
-    var e=hub.entrance;
     var floors=levels.map(function(st){
       st.hallHeight=st.y+5.55;
       var l=railById.get(st.lineId),q=l.at(st.s+st.exitOffset,st.side*6.74);
@@ -39,6 +38,10 @@ function stationApproachesPlan({region, COLS, inLegacy, isNew, landforms, landGr
       return {id:st.id,y:st.hallHeight};
     });
     floors.push({id:'street',y:.13});
+    finishAccess(hub,floors);
+  }
+  function finishAccess(hub,floors){
+    const e=hub.entrance;
     floors.sort(function(a,b){return a.y-b.y;});
     var landings=[floors[0]];
     for(var j=1;j<floors.length;j++){
@@ -68,8 +71,14 @@ function stationApproachesPlan({region, COLS, inLegacy, isNew, landforms, landGr
     }
     for(var z=e.y-13;z<=e.y+13;z++)for(var x=e.x-13;x<=e.x+13;x++){
       var k=entryLocal(hub,x+.5,z+.5);
-      if(k.a>=-1.74 && k.a<4.46 && k.b>=-1.55 && k.b<=3.47)stationApproaches.add(z*COLS+x);
+      if(k.a>=-1.74 && k.a<(hub.branch?3.18:4.46) && k.b>=-1.55 && k.b<=3.47)stationApproaches.add(z*COLS+x);
       if(!isNew(x,z)||!landAt(x,z))continue;
+      if(hub.branch){
+        // 两座场馆负责自己的退界。只占用井道和门前通路，不挪动相邻网球场。
+        if(k.a>=-1.63&&k.a<(k.b>3.16?1.63:3.18)&&k.b>=-1.48&&k.b<=8.26)
+          reserved[z*COLS+x]=1;
+        continue;
+      }
       if(Math.abs(x-e.x)<=7 && Math.abs(z-e.y)<=7 || k.b>0 && k.b<9.25 && Math.abs(k.a)<2.84)
         reserved[z*COLS+x]=1;
     }
@@ -159,6 +168,30 @@ function stationApproachesPlan({region, COLS, inLegacy, isNew, landforms, landGr
       v.side=Math.sign(p.v);v.exitOffset=p.u;v.exitDistance=Math.abs(p.v);
     }
     makeAccess(hub,levels);
+    if(region&&hub.id==='mirror'){
+      // 每座梯井有独立的电梯与中间平台，地下均接同一个 B04 非付费区。
+      // 井道的 a 轴指向街面门，地下前室在电梯西侧。b 轴朝双跑梯。
+      const branch=(key,label,x,z,f,points)=>{
+        const node={id:'mirror-'+key,hubId:hub.id,name:hub.name+' · '+label,
+          branch:key,label,shaft:{x,z},facing:{x:f,z:0},stairSide:1,face:-f,
+          lines:hub.lines,lineId:hub.lineId,underground:true};
+        const street=entryPoint(node,2.75,2.29);
+        node.entrance={x:Math.floor(street.x),y:Math.floor(street.z)};
+        const floors=[{id:hub.id,y:hub.hallHeight},{id:'street',y:.13}];
+        if(key==='stadium')floors.push({id:'stadium',y:6.40,venue:true});
+        finishAccess(node,floors);
+        const [u,v]=key==='stadium'?[-6,-5]:[-.6,-7.83];
+        const a=line.at(hub.s+u,v),b=entryPoint(node,node.face*2.8,f>0?3.04:-1.41);
+        node.route=[[a.x,a.z],...points,[b.x,b.z]];
+        return node;
+      };
+      hub.branches={
+        stadium:branch('stadium','体育场口',647,443.54,-1,
+          [[730.5,488.49],[719.5,466.45],[691,464.1],[677,461.1],[666,455],[659,449.8],[644.2,449.8]]),
+        music:branch('music','音乐厅口',754.65,399.71,1,
+          [[740.2342,480.5],[750.5,414],[751.85,408.2]])
+      };
+    }
   });
   railways.forEach(function(l){
     l.stations.forEach(function(st){

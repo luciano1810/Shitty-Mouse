@@ -2,6 +2,7 @@ const CitySources=(()=>{
   /* 新城可交互内容：室内容器 + 街上售货机/小吃摊/垃圾桶/货箱。
      都复用模拟层现有的 SOURCES/searchSource/finishSearch，所以会真的掉食物。 */
   const CITY_SRC_KINDS = {
+    snackBox:  {label:'点心笼',loot:['rice'],stock:3,noise:6},
     workstation:{label:'工位抽屉',loot:['coffee','cheese','glow'],stock:2,noise:6},
     meeting:   {label:'会议茶点',loot:['rice','coffee','milk','cheese'],stock:3,noise:5},
     files:     {label:'档案柜',loot:['glow','cheese'],stock:2,noise:11},
@@ -52,6 +53,7 @@ const CitySources=(()=>{
     if(!current)return;
     for(const s of current.citySources){
       ItemStore.removeSource(s);
+      s.searching=0;
       s.obj=null;
     }
     current.citySources=[];
@@ -60,11 +62,13 @@ const CitySources=(()=>{
     const list = [];
     let n = 0;
     for (const o of plan.objs){
-      if(o.broken||o.bayKey)continue;
+      if(o.broken||o.bayKey||o.jinghu)continue;
       if(plan.work && ['server','tank','rack'].includes(o.kind))continue;
       const m = (o.store && SHOP_SRC_KINDS[o.kind]) || CITY_SRC_KINDS[o.kind];
       if (!m) continue;
-      if (n++ >= 18) break;
+      const retailFood = plan.program === 'retail' && (o.kind === 'shelf' || o.kind === 'freezer' || o.kind === 'fridge');
+      if (n >= 18 && !retailFood) continue;
+      n++;
       const x = (o.centerX ?? o.x + Math.max(1, o.w || 1) / 2) * TILE;
       const y = (o.centerZ ?? o.y + Math.max(1, o.h || 1) / 2) * TILE;
       const src = {
@@ -92,8 +96,9 @@ const CitySources=(()=>{
     const key=building.id+':'+level;
     if(!floorSources.has(key))floorSources.set(key,inventory(plan,building,level));
     for(const s of floorSources.get(key)){
-      if(plan.slots[s.slot].broken)continue;
-      s.obj=plan.slots[s.slot];
+      const obj=plan.slots[s.slot];
+      if(!obj||obj.broken||obj._hidden)continue;
+      s.obj=obj;
       current.citySources.push(s);
       ItemStore.addSource(s);
     }

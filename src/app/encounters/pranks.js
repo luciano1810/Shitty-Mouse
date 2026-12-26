@@ -87,7 +87,7 @@ const Pranks=(()=>{
   function clear(){
     if(!state.world)return;
     endChair();
-    if(state.world.robot)state.world.robot.ride=null;
+    for(const r of state.world.cleaners)r.ride=null;
     for(const a of state.world.lifted)a.prankLift=0;
     rat.prankLift=0;
     for(const load of state.world.belt?.loads||[]){
@@ -109,7 +109,7 @@ const Pranks=(()=>{
     if(R3.scene)R3.scene.add(root);
     root.position.y=WorldManager.layerHeight();
     state.world={root,key:(b?.id||'home')+'/'+(p?.level??G.floor),building:b,plan:p,map:MAP[G.floor],floor:G.floor,
-      devices:[],dispensers:[],landings:[],lifted:new Set()};
+      devices:[],dispensers:[],landings:[],lifted:new Set(),cleaners:[],surveyed:new Set()};
     if(!p||!b||p.airport||!p.objs||!p.spawn||!MAP[0].free?.length)return;
     const center=px(p.x0+p.w/2,p.y0+p.h/2);
     const preference=(x,z)=>px(p.x0+p.w*x,p.y0+p.h*z);
@@ -119,9 +119,7 @@ const Pranks=(()=>{
       const equipment=p.objs.find(o=>!o.broken&&o.kind==='treadmill');
       state.world.gym=walkway(lane(2,equipment?place(equipment):center)||lane(1.3,center),true);
     }
-    // New Bay already has real stairs and a service lift. Never generate a
-    // second revolving door, moving walkway or cart at their landings.
-    if(p.newBay||!isMallHub(b))return;
+    if(hasFittedShops(b)||!isMallHub(b))return;
     state.world.belt=walkway(lane(3.6,preference(.45,.19)),false);
     if(!p.level){
       state.world.door=revolving(lane(0,p.spawn,.89));
@@ -205,6 +203,87 @@ const Pranks=(()=>{
     }
     return true;
   }
+  // A bounded survey of the active room only. Keep every cleaning stripe
+  // inside one continuous aisle and away from doors, landings and devices.
+  function survey(key,x0,z0,w,h,variant){
+    const world=state.world,p=world.plan;
+    if(world.surveyed.has(key))return;
+    world.surveyed.add(key);
+    const avoid=[p?.spawn,p?.stairs?.approach,p?.elevator?.approach,...world.devices].filter(Boolean);
+    // 端点之间也要留出两个机身和边刷的宽度，避免不同清扫带在中段交叉。
+    function reserved(r,q){
+      let a=r.path.at(-1);
+      for(const b of r.path){
+        if(gap(q,b)<1.75*T)return true;
+        const dx=b.x-a.x,dy=b.y-a.y;
+        const u=((q.x-a.x)*dx+(q.y-a.y)*dy)/(dx*dx+dy*dy||1);
+        if(u>0&&u<1&&Math.hypot(q.x-a.x-u*dx,q.y-a.y-u*dy)<.856*T)return true;
+        a=b;
+      }
+      return false;
+    }
+    const valid=q=>open(q,.36*T)&&avoid.every(o=>gap(q,o)>1.14*T)&&
+      !world.cleaners.some(r=>reserved(r,q));
+    let best=0,path;
+    const cx=x0+w/2,cz=z0+h/2;
+    for(const horizontal of [w>=h,w<h]){
+      const depth=horizontal?h:w,len=horizontal?w:h;
+      for(let i=0;i<Math.min(12,depth-1);i++){
+        const offset=(i%2?-1:1)*Math.ceil(i/2)*.83;
+        if(Math.abs(offset)>depth/2-.82)continue;
+        let start,last;
+        for(let j=-Math.min(6,len/2-.84);j<=Math.min(6,len/2-.84);j+=.32){
+          const q=horizontal?px(cx+j,cz+offset):px(cx+offset,cz+j);
+          if(!valid(q)||last&&!visible(last,q)){start=last=null;continue;}
+          start??=q;last=q;
+          const distance=gap(start,q)/T;
+          if(distance<2.2||distance<=best)continue;
+          best=distance;path=[start,q];
+        }
+        if(best>=5.4)break;
+      }
+      if(best>=5.4)break;
+    }
+    if(!path)return;
+    // The original seven-second watchdog covers a maximum of 7.84 m.
+    if(best>6.5)path[1]=step(path[0],Math.atan2(path[1].y-path[0].y,path[1].x-path[0].x),6.5*T);
+    // A parallel return lane gives a continuous loop where the room allows it.
+    for(const dir of [-1,1]){
+      const [a,b]=path,side=Math.atan2(b.y-a.y,b.x-a.x)+dir*P/2;
+      const c=step(b,side,.79*T),d=step(a,side,.79*T);
+      let ok=visible(b,c)&&visible(c,d)&&visible(d,a);
+      for(let i=0;ok&&i<=24;i++)ok=valid({x:c.x+(d.x-c.x)*i/24,y:c.y+(d.y-c.y)*i/24});
+      if(ok){path.push(c,d);break;}
+    }
+    world.cleaners.push(cleaner(path,variant));
+  }
+  function housekeeping(w,dt){
+    const p=w.plan;
+    if(p){
+      if(!w.surveyed.size&&p.spawn&&!p.airport&&p.w>4&&p.h>4&&
+         ['apartment','office','retail','hotel','restaurant','club','medical','gym','school','civic','lobby'].includes(p.program)){
+        const v=CityMath.hashStr(w.key)>>>0;
+        const n=p.w*p.h>=420&&Math.max(p.w,p.h)>=20?2:1;
+        const dx=p.w>=p.h?p.w/n:p.w,dz=p.w>=p.h?p.h:p.h/n;
+        for(let i=0;i<n;i++)survey('floor'+i,p.x0+(dx<p.w?i*dx:0),p.y0+(dz<p.h?i*dz:0),
+          dx,dz,(v+i)%4);
+      }
+    }else if(!G.floor){
+      if(!w.home&&gap(rat,px(HX(18.5),HY(12)))<19*T){
+        w.home=cleaner();w.cleaners.push(w.home);
+      }
+      for(const store of SUPERMARKETS){
+        const {bx0,by0,bx1,by1}=store;
+        const key=bx0+'/'+by0;
+        if(w.surveyed.has(key)||gap(rat,px((bx0+bx1+1)/2,(by0+by1+1)/2))>19*T)continue;
+        survey(key,bx0+1,by0+1,bx1-bx0-1,by1-by0-1,3);
+      }
+    }
+    for(const r of w.cleaners){
+      r.body.visible=gap(rat,r===w.home?px(HX(18.5),HY(12)):r)<19*T;
+      if(r.body.visible)sweep(r,dt);
+    }
+  }
   function update(dt){
     if(!G3.started||G.over||!G.running){clear();return;}
     if(!ready())return;
@@ -219,10 +298,8 @@ const Pranks=(()=>{
       return;
     }
     if(w.plan)w.root.position.y=CITYGAME.floorBaseY();
+    housekeeping(w,dt);
     if(!w.plan&&!G.floor){
-      const near=gap(rat,px(HX(18.5),HY(12)))<19*T;
-      if(near&&!w.robot)w.robot=cleaner();
-      if(w.robot){w.robot.body.visible=near;if(near)sweep(w.robot,dt);}
       const store=SUPERMARKETS[0];
       if(!w.cart&&store){
         const center=px((store.bx0+store.bx1+1)/2,store.by1-1.67);
@@ -271,8 +348,14 @@ const Pranks=(()=>{
     tickFX();
   }
   function robot(){
-    if(!sameFloor()||G.inBuilding||G.floor||!state.world.root.visible)return null;
-    return state.world.robot?.body.visible?state.world.robot:null;
+    if(!sameFloor()||!state.world.root.visible)return null;
+    let closest=null;
+    for(const bot of state.world.cleaners){
+      if(!bot.body.visible)continue;
+      if(bot.ride)return bot;
+      if(!closest||gap(bot,rat)<gap(closest,rat))closest=bot;
+    }
+    return closest;
   }
   function chairNpc(){return state.world?.chair?.n||null;}
   return {update,emit,offer,use,robot,chairNpc,enterMall,exitMall,reset,frame};

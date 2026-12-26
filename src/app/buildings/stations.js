@@ -33,7 +33,7 @@ function stationFailures({session,cabins,pendingPiers,stationRestores,stopMoving
     WRECK3.plume(fxAt,'dust',2.6,2.7);
     TideDynamics.emit('collapse',{...fxAt,y:groundY+2.4},18,4.6);
     CITYDAMAGE.record('stationEntryCollapse',fxAt,true,fromRat);
-    if(session.active && session.active.st?.hubId===hub.id && ['lobby','lift','choose','flight'].includes(session.active.mode) && session.active.y>-2){
+    if(session.active && !session.active.entry && session.active.st?.hubId===hub.id && ['lobby','lift','choose','flight'].includes(session.active.mode) && session.active.y>-2){
       const out=CITY3D.entryPoint(hub,5.2,0);
       rat.x=out.x*TILE;rat.y=out.z*TILE;
       session.active=null;session.reentry=session.time+.5;
@@ -78,9 +78,7 @@ function stationFailures({session,cabins,pendingPiers,stationRestores,stopMoving
     for(const platId of st.platforms||[]){
       const plat=levels.get(platId);
       const otherLine=plat && lines.get(plat.lineId);
-      if(otherLine && otherLine!==rail && !BAYTRACK.hold(otherLine)){
-        BAYTRACK.stationFault(otherLine,plat);
-      }
+      if(otherLine && otherLine!==rail)BAYTRACK.suspend(otherLine);
     }
     const center=rail.at(st.s);
     const fxAt={x:center.x,y:center.y+.8,z:center.z,base:Math.max(0,center.y),scope:'street'};

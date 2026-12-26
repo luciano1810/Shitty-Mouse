@@ -36,5 +36,5 @@ const RoadFleet=(()=>{
     sweeper:{kind:'sweeper',len:2.08,wid:1.26,roof:1.77},
     fruit:{kind:'pickup',len:4.0,wid:1.64,roof:1.65}
   };
-  return {fleet,dimensions,variants,carHeight};
+  return {fleet,dimensions,variants,carHeight,heavyScale:1.457};
 })();

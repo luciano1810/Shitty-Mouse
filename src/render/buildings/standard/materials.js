@@ -63,8 +63,8 @@ function facadeMaterials(state,options){
     }
     g.globalAlpha = 1;
 
-    const litRatio = 0.55 + rnd() * 0.15;
-    const warm = type !== 'glass' || (variant % 2 === 0);
+    const litRatio = 0.36 + rnd() * 0.18;
+    const business=type==='glass'||type==='metal';
     for (let row = 0; row < rows; row++){
       const litFlags = [];
       for (let col = 0; col < cols; col++) litFlags.push(rnd() < litRatio);
@@ -73,25 +73,31 @@ function facadeMaterials(state,options){
       for (let col = 0; col < cols; col++){
         const x = col * cw, y = row * ch;
         // 按实际开间和层高缩放中景玻璃，减少切换精细窗框时的跳变。
-        const mx = type === 'glass' ? 2.5 : (type === 'metal' ? 8 : 9);
-        const my = type === 'glass' ? 6.5 : (type === 'metal' ? 14 : 11);
+        const pair=variant===2&&col%3!==2;
+        const mx=type==='glass'?2.5:pair?4.6:[9.3,7.2,10.6,8.1][variant];
+        const my=type==='glass'?6.5:type==='metal'?14:[10,7.3,11,9][variant];
         const ww = cw - mx * 2, hh = ch - my * 2;
         const lit = litFlags[col];
+        const shadeKey=CityMath.hashStr(type+':'+variant+':'+row+':'+col);
+        const warm=(shadeKey>>>0)%11<(business?4:9);
         /* 窗框 + 深色玻璃；亮窗只在内部亮一块，中景不会变成白瓷砖 */
-        g.fillStyle = 'rgba(24,27,30,.9)';
+        g.fillStyle = 'rgba(255,241,209,.76)';
+        g.fillRect(x+mx-4,y+my-4,ww+8,hh+9);
+        g.fillStyle = 'rgba(40,62,61,.88)';
         g.fillRect(x + mx - 3, y + my - 3, ww + 6, hh + 6);
         const gg = g.createLinearGradient(0, y + my, 0, y + my + hh);
-        gg.addColorStop(0, type === 'glass' ? '#2d4756' : '#2a3b45');
-        gg.addColorStop(1, '#0a1218');
+        gg.addColorStop(0,type==='glass'?'#6393ab':['#527882','#536773','#476471','#718681'][variant]);
+        gg.addColorStop(1, '#1e3139');
         g.fillStyle = gg; g.fillRect(x + mx, y + my, ww, hh);
-        const ix = x + mx + ww * 0.2, iy = y + my + hh * 0.16;
-        const iw = ww * 0.6, ih = hh * 0.66;
+        const ix = x + mx + 1, iy = y + my + 1;
+        const iw = ww - 2, ih = hh - 2;
         if (lit){
           const lg = g.createLinearGradient(0, iy, 0, iy + ih);
           lg.addColorStop(0, warm ? '#ffe0a4' : '#e8f8ff');
           lg.addColorStop(0.55, warm ? '#e0a25a' : '#a8d2e6');
           lg.addColorStop(1, warm ? '#8a4c20' : '#4f7f9e');
-          g.fillStyle = lg; g.fillRect(ix, iy, iw, ih);
+          g.save();g.globalAlpha=.53;
+          g.fillStyle = lg; g.fillRect(ix, iy, iw, ih);g.restore();
           g.save(); g.globalAlpha = 0.62;
           g.fillStyle = warm ? 'rgba(255,240,205,.72)' : 'rgba(230,250,255,.65)';
           g.fillRect(ix + 1, iy + 1, iw - 2, Math.max(2, ih * 0.16));
@@ -102,22 +108,21 @@ function facadeMaterials(state,options){
           eg.addColorStop(0.55, warm ? '#e8a04c' : '#9ed0e8');
           eg.addColorStop(1, warm ? '#a05820' : '#4f88a8');
           e.fillStyle = eg;
-          e.shadowColor = warm ? 'rgba(255,190,110,.75)' : 'rgba(180,225,255,.7)';
-          e.shadowBlur = 7;
+          // 阴影和窗框仅限于该扇。辉光由场景曝光统一管理。
           e.fillRect(ix, iy, iw, ih);
           e.restore();
         }
-        /* 竖向中挺 */
-        if (type === 'glass' || type === 'metal' || col % 2 === 0){
-          g.fillStyle = 'rgba(20,25,30,.5)';
-          g.fillRect(x + cw / 2 - 1, y + my, 2, hh);
+        shadeFacadeBay(g,e,ix,iy,iw,ih,shadeKey,lit,business||col%2===0||variant===1||pair,
+          variant===1||type==='glass'&&variant===3,business);
+        g.fillStyle='#ead3ad';g.fillRect(x+mx-4,y+my+hh+2,ww+8,2);
+        if(type==='brick'||type==='concrete'){
+          g.fillStyle='rgba(29,92,87,.78)';
+          for(const s of [-1,1])g.fillRect(x+cw/2+s*(ww*.5+5)-1.5,y+my,3,hh);
         }
-        /* 窗帘/百叶 */
-        if (lit && rnd() < 0.4){
-          g.globalAlpha = 0.28;
-          g.fillStyle = warm ? '#70441f' : '#355568';
-          g.fillRect(ix, iy, iw * 0.34, ih);
-          g.globalAlpha = 1;
+        if(variant===3&&col%2===1){
+          g.fillStyle='#967454';g.fillRect(x+mx-4,iy+ih-2,ww+8,5);
+          g.fillStyle='#54704c';g.fillRect(ix,iy+ih-5,iw,4);
+          e.fillStyle='#000';e.fillRect(ix,iy+ih-5,iw,5);
         }
       }
     }
@@ -138,6 +143,10 @@ function facadeMaterials(state,options){
     vg.addColorStop(1, 'rgba(0,0,0,.28)');
     g.fillStyle = vg; g.fillRect(0, 0, W, H);
 
+    for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
+      g.fillStyle='#e4e7e4';g.fillRect(col*cw,row*ch,4,3);
+      e.fillStyle='#000000';e.fillRect(col*cw,row*ch,4,3);
+    }
     const map = new THREE.CanvasTexture(canvas);
     map.encoding = THREE.sRGBEncoding;
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
@@ -180,7 +189,8 @@ function facadeMaterials(state,options){
       bill: [],
       lod1: {}
     };
-    SURFACE3.group(mats,{wall:'plaster',metal:'metal',glass:'glass'});
+    mats.brick=mats.wall.clone();
+    SURFACE3.group(mats,{wall:'plaster',brick:'stone',metal:'metal',glass:'glass'});
     SURFACE3.apply(mats.win,'glass');
     for (const a of state.signAtlases){
       mats.sign.push(new THREE.MeshBasicMaterial({
@@ -197,10 +207,10 @@ function facadeMaterials(state,options){
     for (const type of ['glass', 'brick', 'concrete', 'metal', 'neon']){
       for (let v = 0; v < 4; v++){
         const ft = makeFacadeTexture(type, v);
-        const lc = type === 'glass' ? 0x929292 : (type === 'concrete' ? 0x707070 : (type === 'brick' ? 0x707070 : (type === 'metal' ? 0x7a7a7a : 0x848484)));
+        const lc = type==='glass'?0xabbabd:0xc4c3bd;
         const m = new THREE.MeshStandardMaterial({
-          color: lc, map: ft.map, emissiveMap: ft.emissive, emissive: 0xffc078,
-          emissiveIntensity: type === 'glass' ? 1.15 : 0.95, vertexColors: true,
+          color: lc, map: ft.map, emissiveMap: ft.emissive, emissive: 0xffe3bf,
+          emissiveIntensity: type === 'glass' ? .86 : .73, vertexColors: true,
           roughness: type === 'glass' ? 0.62 : 0.86,
           metalness: type === 'metal' ? 0.24 : (type === 'glass' ? 0.08 : 0.02)
         });

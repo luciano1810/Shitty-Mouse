@@ -190,7 +190,7 @@ const PlayInput=(()=>{
         touchMove.dy=clamp(dy/55,-1,1);
       }else if(touchLook?.id===id){
         C3.yaw-=(x-touchLook.x)*.006;
-        C3.pitch=clamp(C3.pitch+(y-touchLook.y)*.004,-.22,1.08);
+        C3.pitch+=(y-touchLook.y)*.004;
         touchLook.x=x;touchLook.y=y;
       }
     }

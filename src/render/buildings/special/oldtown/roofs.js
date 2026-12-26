@@ -136,9 +136,9 @@ function oldTownRoofs({WALL_H,ATTIC_H,OUTDOOR,isWallChar,building,partition}){
 
   // 支撑变化不重建整个老城。屋顶、阁楼木面和相机碰撞一起裁切，灯和梯井仍归原楼层。
   function removeFloor(b,floor){
+    syncFixtures(roofAt(b.x0,b.z0));
     if(!slabMesh||b.kind==='house'&&!floor.level)return;
     const home=b.kind==='house';
-    syncFixtures(roofAt(b.x0,b.z0));
     const all=[],roof=[];
     // 顶棚与实际楼板的开口不同。整跨裁切覆盖井道边缘，局部爆破只影响楼板。
     for(const r of floor.bays.concat(floor.sections.filter(s=>!s.bay))){
@@ -205,8 +205,16 @@ function oldTownRoofs({WALL_H,ATTIC_H,OUTDOOR,isWallChar,building,partition}){
     for(const m of SUPERMARKETS)for(let x=m.bx0+3;x<m.bx1;x+=4)
       for(let z=m.by0+2;z<m.by1;z+=4)lights.push([x,WALL_H,z,1.5]);
     for(const h of RESIDENCES)lights.push([(h.ix0+h.ix1+1)/2,WALL_H,h.iy1-1,.85]);
-    for(const x of [dx+6,dx+19])for(const z of [dy+4.5,dy+12])
-      for(const y of [WALL_H,top])lights.push([x,y,z,1.04]);
+    // 沿房间长边等距布灯，楼梯洞口上方只保留阁楼顶灯。
+    for(const [u,v,width,depth] of HOUSE_ROOMS){
+      const count=Math.ceil(width/4),z=dy+v+depth/2;
+      for(let i=0;i<count;i++){
+        const x=dx+u+width*(i+.5)/count;
+        const opening=gaps.some(([l,t,r,b])=>x+.52>l&&x-.52<r&&z+.145>t&&z-.145<b);
+        if(!opening)lights.push([x,WALL_H,z,1.04]);
+        lights.push([x,top,z,1.04]);
+      }
+    }
 
     const geo=new THREE.BoxGeometry(),normal=geo.attributes.normal;
     const colors=[],color=new THREE.Color();
@@ -225,7 +233,8 @@ function oldTownRoofs({WALL_H,ATTIC_H,OUTDOOR,isWallChar,building,partition}){
     lights.forEach(([x,y,z,w],i)=>{
       panels.setMatrixAt(i,m.makeScale(w,.036,.29).setPosition(x,y-.017,z));
       const drop=y===top?ATTIC_H:y;
-      const light=LIGHT3.bar(panels,x,y-.055,z,w,0,1.48,null,null,drop+.34);
+      const light=LIGHT3.bar(panels,x,y-.055,z,w,0,1.84,null,null,drop+.34);
+      light.color=0xffe4ba;
       light.legacyFloor=y===top?1:0;
     });
     panels.instanceMatrix.needsUpdate=true;

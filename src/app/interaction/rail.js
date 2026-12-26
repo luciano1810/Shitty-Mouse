@@ -58,7 +58,7 @@ function railActions({
     const mEvt=DistrictPlay.metroOffer();
     if(mEvt)return mEvt;
     if(s.mode==='lobby' && interior(s)){
-      const hub=hubOf(s.st),cab=cabins.get(hub.id);
+      const hub=s.entry||hubOf(s.st),cab=cabins.get(hub.id);
       if(ready(cab,s.level) && cab.levels[s.level].id)
         return action('电梯选层',{...CITY3D.entryPoint(hub,0,0),y:s.y},.52,1.35);
     }
@@ -76,7 +76,7 @@ function railActions({
     if(passenger && passengerKey(s,session.nearPerson))return passenger;
     const at=amenity(s);
     if(at==='vend' && !(supplies.get(s.st.hubId)>session.time)){
-      const p=pos(s.st,s.st.hallLeft+.48,3.77,0);
+      const p=pos(s.st,s.st.vendU,3.77,0);
       p.y=s.st.hallHeight;
       return action('取牛奶',p,.68,2.26);
     }

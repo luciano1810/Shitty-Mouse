@@ -43,25 +43,8 @@ const ArcadeStage = (() => {
       g.add(ring);
     }
 
-    // 背后高位自发光《● LIVE 紧急辟谣直播间》高清双面横幅（PlaneGeometry 保证文字绝对正立，1024×512 + sRGB + Mipmaps 清晰锐利，下沿抬高至 y=1.82 绝不遮挡主播！）
-    const cv=inkCanvas(1024,512);
-    const ctx=cv.getContext('2d');
-    ctx.fillStyle='#102a3d';ctx.fillRect(0,0,1024,512);
-    ctx.fillStyle='#d42222';ctx.fillRect(0,0,1024,158);
-    ctx.fillStyle='#ffcf3d';ctx.fillRect(0,158,1024,16);
-    ctx.fillStyle='#ffffff';
-    ctx.beginPath();ctx.arc(108,79,24,0,PI*2);ctx.fill();
-    ctx.font='900 76px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
-    ctx.fillStyle='#5c0808';ctx.fillText('LIVE  紧急辟谣直播间',156,86);
-    ctx.fillStyle='#ffffff';ctx.fillText('LIVE  紧急辟谣直播间',152,82);
-    ctx.textAlign='center';
-    ctx.font='900 96px sans-serif';
-    ctx.fillStyle='#06141f';ctx.fillText('潮湾连续七年零鼠患',515,296);
-    ctx.fillStyle='#fffcf2';ctx.fillText('潮湾连续七年零鼠患',512,292);
-    ctx.font='800 54px sans-serif';
-    ctx.fillStyle='#06141f';ctx.fillText('现场免费试吃 · 绝无鼠患',514,424);
-    ctx.fillStyle='#ffdc5e';ctx.fillText('现场免费试吃 · 绝无鼠患',512,421);
-    const signMat=StoryProps.placard(cv);
+    const signMat=StoryProps.signPainter({title:96,header:76,caption:54})(
+      '#102a3d','#d42222','● LIVE  紧急辟谣直播间','潮湾连续七年零鼠患','现场免费试吃 · 绝无鼠患')(2.90,1.32);
     // 黑色金属背板 + 前后双面正立 PlaneGeometry 高清画面（抬高到 y=2.48，绝不旋转90度发糊、也不遮挡主播！）
     const backPlate=new THREE.Mesh(RIG.boxG(0.10,1.38,2.98),new THREE.MeshLambertMaterial({color:0x1b232b}));
     backPlate.position.set(0.72,2.48,0);

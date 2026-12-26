@@ -14,19 +14,43 @@
     ...RailSection.station,spacing:RailSection.profile.spacing,dwell:RailService.dwell,headway:RailService.headway
   });
   const v=new THREE.Vector3(),inv=new THREE.Matrix4();
+  function penetratesCabin(){
+    const x=Math.abs(v.x),z=Math.abs(v.z),h=v.y-carFloor;
+    return h<-.008||x>3.31||z>.955||Math.hypot(x-poleU,z-poleV)<.022||
+      x>1.07&&x<3.2&&h<.5&&z>(h<.4?.695:.558);
+  }
   function measure(mesh,fps,step,scale){
     const {position,skinIndex}=mesh.geometry.attributes;
     const bones=mesh.skeleton.bones.map(b=>new THREE.Matrix4().multiplyMatrices(inv,b.matrixWorld));
     for(let i=0;i<position.count;i++){
       v.fromBufferAttribute(position,i).applyMatrix4(bones[skinIndex.getX(i)]);
-      const x=Math.abs(v.x),z=Math.abs(v.z),h=v.y-carFloor;
-      if(h<-.008||x>3.31||z>.955||Math.hypot(x-poleU,z-poleV)<.022||
-         x>1.07&&x<3.2&&h<.5&&z>(h<.4?.695:.558)){
-        assert.fail(`乘客身体穿入车厢构件（${fps} 帧，第 ${step} 步，体型 ${scale}）`+[x,h,z].map(q=>q.toFixed(3)));
+      if(penetratesCabin()){
+        assert.fail(`乘客身体穿入车厢构件（${fps} 帧，第 ${step} 步，体型 ${scale}）`+[v.x,v.y-carFloor,v.z].map(q=>q.toFixed(3)));
       }
     }
   }
-  for(const fps of [30,60,15])for(const [x,z,vx,vz,scale] of [[.65,-.56,6,-8,1.11],[-1.75,.1,-9,1,1],[2.65,-.13,6,-4,.78],[0,0,.02,9,1.11]]){
+  const matrix=new THREE.Matrix4(),base=new THREE.Matrix4();
+  function measureParts(model,tag){
+    model.group.traverseVisible(mesh=>{
+      if(!mesh.isMesh||mesh.isSkinnedMesh||mesh.geometry.attributes.position.count===4)return; // 地面阴影
+      const pos=mesh.geometry.attributes.position;
+      base.multiplyMatrices(inv,mesh.matrixWorld);
+      for(let i=0;i<(mesh.isInstancedMesh?mesh.count:1);i++){
+        if(mesh.isInstancedMesh){mesh.getMatrixAt(i,matrix);matrix.premultiply(base);}
+        else matrix.copy(base);
+        for(let j=0;j<pos.count;j++){
+          v.fromBufferAttribute(pos,j).applyMatrix4(matrix);
+          if(penetratesCabin())
+            assert.fail(tag+' '+(mesh.name||mesh.parent.name)+' 配件穿入车厢构件 '+[v.x,v.y-carFloor,v.z].map(q=>q.toFixed(3)));
+        }
+      }
+    });
+  }
+  for(const fps of [30,60,15])for(const [x,z,vx,vz,scale,prop] of [
+    [.65,-.56,6,-8,1.11],[-1.75,.1,-9,1,1],[2.65,-.13,6,-4,.78],[0,0,.02,9,1.11],
+    [-2.6,.12,-7,5,1.08,'phone'],[1.9,-.28,-6,-4,.92,'cup'],[-.7,.43,4,-8,1,'suit'],
+    [-.82,.26,-7,2,1.11,'impact'],[1.94,.08,-8,-5,.86,'impact']
+  ]){
     car.position.set(0,0,0);car.rotation.set(0,0,0,'YXZ');
     crowd.reset();crowd.update(0);
     const p=crowd.people.find(q=>q.car===car&&q.actor.vehicleSeat.seat===2),n=p.actor;
@@ -36,7 +60,11 @@
     const model=RIGHUMAN.create(n.look),mesh=model.group.getObjectByName('human:body');
     const dt=1/fps;
     for(let j=0;j<fps*.5;j++)model.update(n,dt);
-    Object.assign(n,{state:'slip',slipT:1.9,slipVx:vx*TILE,slipVy:vz*TILE,flop:{time:G.t},t:0});
+    if(prop==='impact')Object.assign(n,{state:'downed',downT:1.9,vx:vx*TILE,vy:vz*TILE,t:0});
+    else{
+      beginHumanSlip(n,1.9,vx*TILE,vz*TILE);
+      n.flop=prop?{time:G.t,[prop]:true}:{time:G.t};
+    }
     CabinSlip.begin(p);
     let moved=false,flat=false;
     for(let j=0;j<6*fps&&n.railFall;j++){
@@ -51,6 +79,7 @@
       model.group.updateMatrixWorld(true);car.updateMatrixWorld(true);
       inv.copy(car.matrixWorld).invert();
       measure(mesh,fps,j,scale);
+      measureParts(model,(prop||'乘客')+' '+j+'/'+fps);
       if(n.railFall?.body){
         moved||=Math.hypot(p.localX-x,p.localZ-z)>.06;
         flat||=model.joints.head.getWorldPosition(v).applyMatrix4(inv).y<carFloor+.45;
@@ -84,5 +113,76 @@
     }
     assert.ok(stopped?lowest===platform:lowest<.2,'站台边缘的支撑与实际列车不符');
     assert.ok(!actor.railFall&&Math.abs(q.z-z)<.001&&q.y===platform,'必须回到原候车位置');
+  }
+
+  // B08: 车厢内立杆旁失足与归位不得穿入车体/立杆/座椅，且站台空中受撞若 w < edge 应落入轨道。
+  {
+    car.position.set(0,0,0);car.rotation.set(0,0,0,'YXZ');
+    train.stop=null;train.open=false;train.left=0;
+    crowd.reset();crowd.update(0);
+    const cp=crowd.people.find(q=>q.car===car&&q.actor.vehicleSeat),cn=cp?.actor;
+    assert.ok(cp&&cn,'应有车厢乘客用于测试立杆旁滑倒');
+    Object.assign(cp,{localX:poleU,localZ:poleV});
+    Object.assign(cn,{state:'slip',slipT:1.2,slipVx:0,slipVy:5*TILE,t:0});
+    CabinSlip.begin(cp);
+    for(let i=0;i<180&&cn.railFall;i++){
+      crowd.update(1/30);
+      assert.ok(Math.abs(cp.localX)<=3.31&&Math.abs(cp.localZ)<=.95,'车厢立杆旁滑倒不得越界');
+      if(cn.railFall?.phase==='return'){
+        const r={x:cp.localX,z:cp.localZ};
+        assert.ok(!RailCabin.space(car).blocked(r.x,r.z,.05),
+          '归位步进不应穿入扶杆或座椅');
+      }
+    }
+    assert.ok(!cn.railFall,'乘客应能绕过立杆并完成归位');
+    // 站台受撞腾空若仍处于轨道上方（w < edge），落地应进入 track 阶段而非吸附站台高度。
+    st.island=false;
+    const ta=spawnNPC('commuter',0,0),tq={x:0,y:platform,z:2.9,st,actor:ta};
+    Object.assign(ta,{rail:true,state:'slip',slipT:1.5,slipVx:0,slipVy:-200,t:0});
+    const falls=platformSlip({trainAt:()=>({v:12,dx:1,dz:0}),stopMeeting:()=>{},impact:()=>{}});
+    falls.begin(tq,line);
+    assert.ok(ta.railFall,'滑倒乘客必须进入站台模拟');
+    {
+      Object.assign(ta.railFall,{phase:'air',w:1.5,dw:0,du:0,flight:.05,time:0});
+      ta.launched={vx:0,vy:0,z:.2,vz:-4,spin:0,rot:0,t:.04};
+      falls.update(tq,.02);
+      assert.equal(ta.railFall.phase,'track','轨道上方空中落地不应吸附回站台高度');
+    }
+  }
+
+  // 取行驶车厢上的真实猫模型，将身体、尾巴和四肢顶点变回车厢坐标。
+  for(const fps of [15,30,60])for(const [breed,u,w,angle] of [
+    ['orange',0,.1,.43],['kitten',1.3,0,Math.PI/2],['fat',1.6,0,0],
+    ['black',-1.7,-.1,-.49],['tabby',2.5,.08,1.28],['white',-.4,.45,-1.3],['gray',-2.6,0,.1]
+  ]){
+    car.position.set(0,0,0);car.rotation.set(0,0,0,'YXZ');
+    const zone={mode:'car',key:car,y:carFloor,car,train,u:0,v:0,
+      point:()=>({x:u,z:w,y:carFloor})};
+    const cats=stationCats({huntLimit:()=>1},{active:()=>true,catZone:()=>zone},{capturing:()=>false});
+    rat.x=rat.y=0;
+    const cat=cats.ensureStoryOrangeCat();
+    cat.id=breed;cat.def=CATS[breed];cat.ang=angle;
+    const model=RIGCAT.create(cat),dt=1/fps;
+    startCatSlide(cat,1,8*TILE,5*TILE);
+    let moved=false;
+    for(let j=0;j<fps-1;j++){
+      const t=j*dt;
+      G.t+=dt;
+      car.position.x=12*t;car.rotation.set(.09*Math.sin(4*t),.8*t,.07*Math.sin(3*t),'YXZ');
+      const hero=RailTrain.world(car,0,carFloor,0);
+      rat.x=hero.x*TILE;rat.y=hero.z*TILE;zone.y=hero.y;
+      cats.update(dt);
+      model.update(cat,dt);
+      model.group.position.set(cat.x/TILE,cat.deckY,cat.y/TILE);
+      VehicleFrame.face(model.group,car,Math.PI/2-cat.ang);
+      model.group.updateMatrixWorld(true);car.updateMatrixWorld(true);
+      inv.copy(car.matrixWorld).invert();
+      measureParts(model,breed+' '+j+'/'+fps);
+      const local=cat.stepOn.local;
+      moved||=Math.hypot(local.x-u,local.z-w)>.08;
+      assert.ok(Math.abs(cat.ang+car.rotation.y-angle)<1e-6&&cat.railCar===car);
+    }
+    assert.ok(moved,'猫应在车厢内实际滑动');
+    cats.clearStoryOrangeCat();model.dispose();
   }
 })();

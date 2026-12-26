@@ -64,8 +64,8 @@ function pressStage(p){
 
   const paint=StoryProps.signPainter({stripe:14,top:142,header:58,headerY:72,baseline:416});
   const backMat=paint('#133652','#cc2233','● LIVE 潮湾保险 · 最终澄清发布会',
-    '绝无鼠患 · 坚持零赔付','全城百万在线直播 · 冲上演讲台抢话筒！');
-  const backSign=new THREE.Mesh(new THREE.PlaneGeometry(4.26,1.92),backMat);
+    '绝无鼠患 · 坚持零赔付','全城同步直播 · 潮湾新闻频道');
+  const backSign=new THREE.Mesh(new THREE.PlaneGeometry(4.26,1.92),backMat(4.26,1.92));
   backSign.position.set(0,1.44,-0.91);
   group.add(backSign);
   const paperBits=StoryProps.fragments(group,14,.22,.006,.16,()=>0xfaf5e6,THREE.MeshLambertMaterial);

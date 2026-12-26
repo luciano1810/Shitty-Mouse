@@ -1,4 +1,4 @@
-function roadBatches(city,plan,chunkList,stats,barriers,indexTops,cityPart,CHUNK,materials){
+function roadBatches(city,plan,chunkList,stats,barriers,indexTops,cityPart,CHUNK,materials,indexLamp){
   const {mats}=materials;
   const {clamp}=CityMath;
   const {CAR, footprint, rectFace, streetFaces}=RoadSurface;
@@ -40,34 +40,27 @@ function roadBatches(city,plan,chunkList,stats,barriers,indexTops,cityPart,CHUNK
 
   // 护栏仍在原来的合批网格内。只记录各段的顶点范围，撞断时局部收起。
   function guardRange(b,first){
-    if(binding.guard)(b.guards??=[]).push({...binding.guard,first,end:b.pos.length});
+    const rail=binding.guard;
+    if(!rail)return;
+    // 同一根梁的正反面共用断裂状态与碰撞体。
+    if(rail.first==null){
+      rail.first=first;
+      (b.guards??=[]).push(rail);
+    }
+    rail.end=b.pos.length;
   }
   Bucket.prototype.geometry = function(){
     const g=MeshKit.geometry({position:this.pos,normal:this.nor,uv:this.uv,color:this.col,
       index:MeshKit.indices(this.idx,this.pos.length/3),box:true});
     CITYPARTS.finish(this,g.attributes.position);
-    if(this.guards)for(const a of this.guards)barriers.push({...a,attr:g.attributes.position});
+    if(this.guards)for(const a of this.guards){
+      a.attr=g.attributes.position;
+      a.family='guardrail';
+      barriers.push(a);
+      cityPart(a.x,a.z,a.len ? .08 : .17,a.len||.17,a.low??a.y,a.height??1.06,a.yaw||0,false,a);
+    }
     return g;
   };
-
-  /* 轴对齐盒子：只建顶 + 四侧，够用且省三角形 */
-  function addBox(bucket, cx, cz, sx, sz, y0, y1, col, uvScale){
-    const x0 = cx - sx / 2, x1 = cx + sx / 2;
-    const z0 = cz - sz / 2, z1 = cz + sz / 2;
-    const s = uvScale || 4;
-    bucket.quad([x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [0, 1, 0],
-      [x0 / s, z0 / s, x0 / s, z1 / s, x1 / s, z1 / s, x1 / s, z0 / s], col);
-    bucket.quad([x0, y0, z1], [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [0, -1, 0],
-      [x0 / s, z1 / s, x0 / s, z0 / s, x1 / s, z0 / s, x1 / s, z1 / s], col);
-    bucket.quad([x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1], [1, 0, 0],
-      [z0 / s, y0 / s, z0 / s, y1 / s, z1 / s, y1 / s, z1 / s, y0 / s], col);
-    bucket.quad([x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [x0, y0, z0], [-1, 0, 0],
-      [z1 / s, y0 / s, z1 / s, y1 / s, z0 / s, y1 / s, z0 / s, y0 / s], col);
-    bucket.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1],
-      [x0 / s, y0 / s, x1 / s, y0 / s, x1 / s, y1 / s, x0 / s, y1 / s], col);
-    bucket.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [0, 0, -1],
-      [x1 / s, y0 / s, x0 / s, y0 / s, x0 / s, y1 / s, x1 / s, y1 / s], col);
-  }
 
   /* 带朝向的盒子（护栏、匝道、斜向梁） */
   function addOrientedBox(bucket, cx, cz, len, wid, y0, y1, angle, col, uvScale){
@@ -138,6 +131,10 @@ function roadBatches(city,plan,chunkList,stats,barriers,indexTops,cityPart,CHUNK
       if(b.routes)indexRoutes(b,geo,b.surface);
       else if(b.surface!=='deck')indexTops(geo,b.surface,0,geo.index.count,null);
       mesh.name='cityroads:street:'+key;
+      // 隔远看不清的漆线可以省掉，保留车道、路缘、桥面和接缝的完整几何与支撑数据。
+      if(b.surface==='mark')mesh._paintStroke=.16;
+      mesh._tideBox=true;
+      mesh.matrixAutoUpdate=false;mesh.updateMatrix();
       mesh.receiveShadow=true;
       baseGroup.add(mesh);
       stats.triangles+=geo.index.count/3;
@@ -180,7 +177,7 @@ function roadBatches(city,plan,chunkList,stats,barriers,indexTops,cityPart,CHUNK
     if(frontage&&trimFrontage(b,[p1,p2,p3,p4],n,uv,col,cuts))return;
     b.quad(p1,p2,p3,p4,n,uv,col);
   }
-  function addOrientedRect(name, cx, cz, len, wid, y0, y1, angle, col, uvScale){
+  function addOrientedRect(name, cx, cz, len, wid, y0, y1, angle, col, uvScale, profile){
     const owner=CITYPARTS.current();
     if(owner && y1-y0>1 && len<1.35 && wid<1.35)
       (owner.feet??=[]).push({x:cx,z:cz,r:Math.max(len,wid)*.5});
@@ -192,7 +189,13 @@ function roadBatches(city,plan,chunkList,stats,barriers,indexTops,cityPart,CHUNK
       name
     );
     const first=b.pos.length;
-    addOrientedBox(b, cx, cz, len, wid, y0, y1, angle, col, uvScale);
+    // Split the render section only after registering the original support
+    // footprint, height and damage owner exactly once.
+    if(profile==='shaft'&&y1-y0>.7){
+      addOrientedBox(b,cx,cz,len,wid,y0,y0+.29,angle,[.24,.26,.26],uvScale);
+      addOrientedBox(b,cx,cz,len*.94,wid*.94,y0+.29,y1-.17,angle,col,uvScale);
+      addOrientedBox(b,cx,cz,len,wid,y1-.17,y1,angle,[.17,.21,.22],uvScale);
+    }else addOrientedBox(b, cx, cz, len, wid, y0, y1, angle, col, uvScale);
     guardRange(b,first);
   }
   function addBridgeQuad(name, p1, p2, p3, p4, n, uv, col, midX, midZ){
@@ -209,7 +212,14 @@ function roadBatches(city,plan,chunkList,stats,barriers,indexTops,cityPart,CHUNK
     if(road)routeRange(b,road);
     b.quad(p1,p2,p3,p4,n,uv,col);
   }
+  // 灯罩与灯位一起登记。光心在下表面外，灯柱被撞断时与同一批顶点一起熄灭。
   const glowBucket=new Bucket();
-  return {Bucket, CHUNKS_X, CHUNKS_Y, addBox, addBridgeQuad, addChunkQuad, addDeckFace, addOrientedRect,
+  function addLamp(x,z,ground,angle,len,wid,low,high,c){
+    const bottom=ground+low;
+    addOrientedBox(glowBucket,x,z,len,wid,bottom,ground+high,angle,c,2);
+    indexLamp({x,y:bottom-.035,z,c,owner:CITYPARTS.current(),ground});
+    stats.lamps++;
+  }
+  return {Bucket, CHUNKS_X, CHUNKS_Y, addLamp, addBridgeQuad, addChunkQuad, addDeckFace, addOrientedRect,
     baseGroup, binding, bucketOf, finishStreetSurfaces, glowBucket, streetBucket};
 }

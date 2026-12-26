@@ -144,7 +144,9 @@ function npcStepPolice(u, dt){
     const damp=Math.exp(-13*dt);
     u.vx*=damp;u.vy*=damp;u.walkSpeed=0;
     u.downT=Math.max(0,(u.downT||0)-dt);
+    u.getUp=(u.downT>0&&u.downT<0.68&&!(u.poopStruggleUntil>G.t))?clamp(1-u.downT/0.68,0,1):0;
     if(u.downT<=0){
+      u.getUp=0;
       u.state='patrol';u.t=0;u.deathKind='';
       u.waypoint=0;u.direction=1;u.restUntil=G.t+1.5;
       u.bubble={txt:pick(['哎哟……站稳！','咳咳……谁干的？！']),life:2.0,max:2.0};
@@ -184,7 +186,9 @@ function npcStepPolice(u, dt){
       G.shake=Math.max(G.shake||0,0.35);
       burst(u.x,u.y,8,'#c8a882',120);
     }
+    u.getUp=(!u.poopWillFaint&&u.poopBuriedT>=2.82&&u.poopBuriedT<3.5)?clamp((u.poopBuriedT-2.82)/0.68,0,1):0;
     if(u.poopBuriedT>=3.5){
+      u.getUp=0;
       u.poopShameUntil=G.t+15;u.poopCoat=1;u.poopHits=0;
       u.state='patrol';u.t=0;u.waypoint=0;u.direction=1;
       u.provokedUntil=Math.max(u.provokedUntil||0,G.t+8);
@@ -198,7 +202,10 @@ function npcStepPolice(u, dt){
     u.vx*=Math.exp(-16*dt);u.vy*=Math.exp(-16*dt);u.walkSpeed=0;
     u.poopFaintT=(u.poopFaintT||0)+dt;
     u.stinkUntil=Math.max(u.stinkUntil||0,G.t+2.5);
-    if(u.poopFaintT>=(u.poopFaintDur||7.5)){
+    const faintDur=u.poopFaintDur||7.5,rem=faintDur-u.poopFaintT;
+    u.getUp=(rem>0&&rem<1.05)?clamp(1-rem/1.05,0,1):0;
+    if(u.poopFaintT>=faintDur){
+      u.getUp=0;
       u.state='patrol';u.t=0;u.waypoint=0;u.direction=1;
       u.poopShameUntil=G.t+15;u.poopHits=0;u.headPoopHits=0;
       u.headBuried=false;u.poopWillFaint=false;

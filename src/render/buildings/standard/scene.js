@@ -1,7 +1,7 @@
 // 同一栋普通楼的三种细节等级共享楼体、门洞和损毁状态。
 function standardExteriors(city,details,syncOpenings){
   const state={
-    chunks:new Map(),byId:new Map(),buildings:[],signAtlases:[],billAtlases:[],
+    chunks:new Map(),byId:new Map(),buildings:[],opaque:[],signAtlases:[],billAtlases:[],
     indoorId:null,time:0,chunkT:0,details,detailDirty:true,shadowDirty:false,
     lastCamX:0,lastCamZ:0,lastCamY:0,lastLevel:-1,farActive:0,farDirty:false
   };
@@ -10,7 +10,6 @@ function standardExteriors(city,details,syncOpenings){
   const windows=facadeWindows();
   const lettering=facadeLettering();
   const materials=facadeMaterials(state,options);
-  const mid=facadeMid(state,options,geometry,materials);
   const glazing=facadeGlazing(state,options,geometry);
   const panels=facadePanels(geometry);
   const entries=facadeEntries(state,geometry,panels);
@@ -23,8 +22,9 @@ function standardExteriors(city,details,syncOpenings){
   const roofs=facadeRoofs(geometry,equipment,crowns,terraces,features);
   const galleries=facadeGalleries(state,options,geometry,panels,fronts);
   const detail=facadeDetail(state,syncOpenings,geometry,glazing,panels,facilities,fronts,roofs,galleries);
+  const mid=facadeMid(state,options,geometry,materials,crowns,roofs);
   const blocks=facadeBlocks(state,mid);
-  const far=facadeFar(state,materials);
+  const far=facadeFar(state,materials,geometry,features);
   const shadows=facadeShadows(state,geometry);
   const levels=facadeLevels(state,options,detail,far);
   const lamps=facadeLamps(state);
@@ -47,6 +47,7 @@ function standardExteriors(city,details,syncOpenings){
 
     state.win = makeWindowAtlas();
     state.buildings=FacadeLayout.buildings(city);
+    assignOfficeCrowns(state.buildings);
     for(const b of state.buildings){
       b.lod=1;
       b.flickers=[];
@@ -107,7 +108,24 @@ function standardExteriors(city,details,syncOpenings){
     flushSkyline();
     state.shadowDirty=state.detailDirty=true;
   }
-  return {build,update,setIndoor,prepareShadows,prewarm,buildingAt,ruin,setReplaced,
+  function falling(b,on){
+    b.collapsing=on;
+    state.shadowDirty=state.detailDirty=true;
+    const chunk=b.chunk;
+    chunk.falling=Math.max(0,(chunk.falling||0)+(on?1:-1));
+    // 楼冠横向移出原地块时，不能再用直立建筑的分块包围球裁掉它。
+    chunk.group._moving=chunk.falling>0;
+  }
+  function prepareCover(view){
+    if(!state.root?.visible)return;
+    for(let p=state.root.parent;p;p=p.parent)if(!p.visible)return;
+    for(const b of state.opaque){
+      if(b.lod!==1||b.indoor||b.collapsing||b.ruined||b.replaced||!b.group.visible||
+        !b.lod1.visible||!b.chunk.visible||BuildingCuts.pierced(b.lod1))continue;
+      if(view.intersectsBox(b.opaqueTier))VISIBILITY3.block(b.opaqueTier);
+    }
+  }
+  return {build,update,setIndoor,falling,prepareCover,prepareShadows,prewarm,buildingAt,ruin,setReplaced,
     rooftop(id){
       const b=buildingAt(id);
       if(!b || b.replaced || b.ruined || b.raw.complex)return null;
@@ -116,7 +134,7 @@ function standardExteriors(city,details,syncOpenings){
     },
     facadeMaterials(){
       const m=state.mats;
-      return m?[m.wall,m.glass,m.metal,m.win,m.neon,m.beacon,m.sign[0],m.bill[0],m.lod1['concrete:0']].filter(Boolean):[];
+      return m?[m.wall,m.brick,m.glass,m.metal,m.win,m.neon,m.beacon,m.sign[0],m.bill[0],m.lod1['concrete:0']].filter(Boolean):[];
     }
   };
 }

@@ -1,3 +1,8 @@
+// 站台、门廊和过道共用小步长，冲刺或斜走时也要经过门框和座椅的边界。
+function transitWalkSteps(distance){
+  return Math.max(1,Math.ceil(distance/Math.min(.078,CONTACT3.mouse.snout*.87)));
+}
+
 // 玩家走进车门后采用车厢局部坐标，站立、优先座与车内破坏使用同一节车厢。
 function carriageRide({session,pos,place,cabin,localPoint,hubFloor,terminalOpen}){
   const {sideOf}=RailTrain;
@@ -36,7 +41,7 @@ function carriageRide({session,pos,place,cabin,localPoint,hubFloor,terminalOpen}
     s.mode='track';s.track=t.line;s.mileage=t.s+s.along;
     s.offset=RailSection.pathOffset(t,s.mileage)+s.cross;
     s.entering=false;s.train=null;s.tangent=null;
-    place(BAYTRACK.walk(s,0,0,0));
+    place(BAYTRACK.walk(s,0,0));
   }
   function alight(s){
     const t=s.train;

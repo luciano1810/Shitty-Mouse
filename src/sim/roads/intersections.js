@@ -18,8 +18,8 @@ function intersections(S,{lanes,state,gapGrid}){
   // 两套车流共享停止线。已越线的车辆先清空路口，换相后再放横向车辆，
   // 也避免左转车与同相位直行车抢占同一块路面。只锁定已经到线的车辆。
   function airportStop(car,node,axis,rem,dt){
-    const stop=rem-4.25-car.length3*.5;
-    if(stop<-.01 || stop>14)return Infinity;
+    const stop=rem-node.clearR-car.length3*.5;
+    if(stop<-.01)return Infinity;
     if(node.clearing===car)return Infinity;
     if(node.clearing || !RoadSignals.green(S.simTime, node, axis === 'y'))return Math.max(0,stop);
     if(!car.highway && car.next && !exitLaneClear(car,car.next))return Math.max(0,stop);
@@ -201,15 +201,16 @@ function intersections(S,{lanes,state,gapGrid}){
       const o = list[i];
       if (o === car || !o.active) continue;
       if (car.highway && car.loop === o.loop){
-        const ds = Math.abs(car.s - o.s);
-        const loopLen = car.loop?.total || 0;
+        if(!car.loop?.airport)continue;
         // 机场地面环线存在自交路口：仅同一顺行段内跳过，跨分支交叉仍需 2D 礼让
-        if (!car.loop?.airport || ds < 25 || ds > loopLen - 25) continue;
+        const ds = Math.abs(car.s - o.s);
+        if (ds < 25 || ds > car.loop.total - 25) continue;
       }
       if (Math.abs((o.y || 0) - (car.y || 0)) > 1.75) continue;
       const dx = o.x - car.x, dz = o.z - car.z;
-      if (dx * dx + dz * dz > 19 * 19) continue;
-      if (!car.highway && dx*dx+dz*dz < 14*14) car._nearBodies.push(o);
+      const d2 = dx * dx + dz * dz;
+      if (d2 > 19 * 19) continue;
+      if (!car.highway && d2 < 14*14) car._nearBodies.push(o);
       const a = o.yaw - car.yaw;
       const cosA = Math.cos(a);
       const groundAirport = (car.loop?.airport || o.loop?.airport) && (car.y || 0) < 1.8 && (o.y || 0) < 1.8;
@@ -288,7 +289,7 @@ function intersections(S,{lanes,state,gapGrid}){
       const halfLen = (car.length3 || 4.0) * 0.5;
       for (let si = 0; si < state.cars.length; si++){
         const sc = state.cars[si];
-        if (!sc._storyCar || sc.tow || sc.towed || Math.abs((sc.deckY||0)+(sc.launched?.z||0)-car.y)>1.5) continue;
+        if (!sc._storyCar || sc.lane || sc.tow || sc.towed || Math.abs((sc.deckY||0)+(sc.launched?.z||0)-car.y)>1.5) continue;
         const dx = sc.x / TILE - car.x, dz = sc.y / TILE - car.z;
         if (dx * dx + dz * dz > 225) continue;
         const ahead = dx * fx + dz * fz;

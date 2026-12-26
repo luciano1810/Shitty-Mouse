@@ -117,8 +117,22 @@ function metroEncounters(api){
     const ev=metroEvt,m=ev.mesh;
     if(t>=ev.expire){despawnMetroEvent();nextMetroT=t+28;return;}
     StreetModels.detail(m,gap(ev,rat)/T);
-    if(m.briefcase)m.briefcase.rotation.z=Math.sin(t*(ev.disrupted?28:12))*(ev.disrupted?1.15:.28);
-    if(m.trolley&&ev.disrupted)m.trolley.rotation.z+=(1.42-m.trolley.rotation.z)*Math.min(1,dt*10);
+    if(m.briefcase){
+      const bag=m.briefcase;
+      if(!ev.disrupted)bag.rotation.z=Math.sin(t*12)*.28;
+      else{
+        const u=Math.min(1,(t-ev.disruptAt)/1.128);
+        bag.rotation.z=2*Math.PI*(1-(1-u)**2);
+        bag.rotation.x=-1.53*u;
+        bag.position.x=.057+.424*u;
+        MeshKit.rest(bag);
+        bag.position.y+=(1.027-bag.position.y)*(1-u*u);
+      }
+    }
+    if(m.trolley&&ev.disrupted){
+      m.trolley.rotation.z+=(1.42-m.trolley.rotation.z)*Math.min(1,dt*10);
+      MeshKit.rest(m.trolley);
+    }
     if(rat.dashT>0&&withinMetro(ev,2.1)){
       disruptMetroEvent(ev,'dash');
     }

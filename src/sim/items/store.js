@@ -62,7 +62,8 @@ const ItemStore=(()=>{
   }
 
   function usable(it){
-    return !it.broken&&it.floor===G.floor&&!(it.cd>0);
+    return !it.broken&&it.floor===G.floor&&!(it.cd>0)&&
+      (it.id!=='remote'||!!Televisions.receiver(it));
   }
   function take(o,items=G.foods,index=items.indexOf(o)){
     if(index<0||items[index]!==o)return false;

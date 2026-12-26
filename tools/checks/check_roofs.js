@@ -149,4 +149,35 @@
   }
   assert.ok(checked.size,'no accessible roof tested');
   for(const b of roofs)assert.ok(checked.has(!!FloorPlans.generate(b,b.floors.length-1).meta.thinWalls),'each roof layout');
+
+  // C02: 完整楼板/露台/封闭地下站厅上方爆炸与火焰不能穿透楼板误伤另一层物体。
+  {
+    const tx=TERRACE.x0+2.5,tz=TERRACE.r0+.5;
+    const roofObj={id:'c02:terrace',family:'props',type:'bench',scope:'street',
+      box:{x0:tx-.4,x1:tx+.4,y0:FLOOR1_Y,y1:FLOOR1_Y+.9,z0:tz-.3,z1:tz+.3}};
+    const metroObj={id:'c02:metro',family:'props',type:'bench',scope:'metro',
+      box:{x0:tx-.4,x1:tx+.4,y0:-.9,y1:-.2,z0:tz-.3,z1:tz+.3}};
+    const openObj={id:'c02:open',family:'props',type:'sign',scope:'metro',
+      box:{x0:tx-.4,x1:tx+.4,y0:-.1,y1:1.6,z0:tz-.3,z1:tz+.3}};
+    const oldQuery=CITYPARTS.query;
+    const oldApproach=CITY3D.stationApproachAt;
+    CITYPARTS.query=(qx,qy,qz,r,up,sc)=>sc==='metro'?[metroObj,openObj]:[roofObj];
+    CITY3D.stationApproachAt=()=>false;
+    try{
+      const hitBlast=CITYDAMAGE.targets({x:tx,z:tz,base:0,y:.2,scope:'street'},3,{blast:2});
+      assert.ok(!hitBlast.has(roofObj),'街面爆炸不应穿透完整露台楼板命中二楼物体');
+      assert.ok(!hitBlast.has(metroObj),'街面爆炸不应穿透楼板命中封闭地下物体');
+      assert.ok(!hitBlast.has(openObj),'非露天站口区域的地下物体不应受街面爆炸波及');
+      CITY3D.stationApproachAt=()=>true;
+      const hitOpen=CITYDAMAGE.targets({x:tx,z:tz,base:0,y:.2,scope:'street'},3,{blast:2});
+      assert.ok(hitOpen.has(openObj),'露天同高度站口设施仍应被街面爆炸命中');
+      CITY3D.stationApproachAt=()=>false;
+      const hitHeat=CITYDAMAGE.targets({x:tx,z:tz,base:0,y:.2,scope:'street'},3,{heat:true});
+      assert.ok(!hitHeat.has(roofObj),'街面火焰不应穿透完整露台楼板加热二楼物体');
+      assert.ok(!hitHeat.has(metroObj),'街面火焰不应穿透楼板加热封闭地下物体');
+    }finally{
+      CITYPARTS.query=oldQuery;
+      CITY3D.stationApproachAt=oldApproach;
+    }
+  }
 })();

@@ -43,6 +43,7 @@ const CR3=(()=>{
   }
   return {build,carriageAt,deckYAt,walkCeiling,beginLocalHeight,rawPaving,pavingYAt,
     update:(dt,camera,state)=>scene.update(dt,camera,state),
+    nearLights:(x,z,visit)=>scene?.nearLights(x,z,visit),
     breakBarrier,
     visitTops:visit=>scene.visitTops(visit),
     overheadBlocked:(...args)=>!!plan&&plan.overheadBlocked(...args),

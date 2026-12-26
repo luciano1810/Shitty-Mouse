@@ -207,7 +207,9 @@ function eventBehaviors({passable,speak,npcKickRat}){
       const seatGone=ev.part?.broken||ev.destroyed;
       if(seatGone)r.disrupted=true;
       if(!r.disrupted){
-        n.seatMix=1;stop(n);n.ang=r.homeAng;
+        const row=r.seatAnchor?.row;
+        n.seatMix=r.seatAnchor&&(!row||row.broken||row._hidden)?0:1;
+        stop(n);n.ang=r.homeAng;
         n.activity=r.idleActivity||null;
       }else{
         n.seatMix=0;
@@ -293,7 +295,7 @@ function eventBehaviors({passable,speak,npcKickRat}){
         return;
       }
       const canSee=!G.inHole&&!G.inBuilding&&G.floor===n.floor&&!(rat.hidden>0)&&
-        (lineOfSight(n.x,n.y,rat.x,rat.y));
+        actorSeesRat(n);
       const dRat=canSee?gap(n,rat):Infinity;
       if(canSee&&(r.disrupted||dRat<(r.aggroR||14*TILE))){
         if(!r.disrupted){
@@ -304,7 +306,7 @@ function eventBehaviors({passable,speak,npcKickRat}){
           walkToward(n,rat.x,rat.y,5.4,dt);
           n.activity=null;
           if(dRat<22&&rat.inv<=0&&!rat.ride&&(rat.jumpY||0)<=.48&&
-             (lineOfSight(n.x,n.y,rat.x,rat.y)))npcKickRat(n);
+             actorSeesRat(n))npcKickRat(n);
           return;
         }
       }
@@ -327,5 +329,5 @@ function eventBehaviors({passable,speak,npcKickRat}){
 
     roles[r.ai](n,r,dt,t,r.owner,background);
   }
-  return {act,roles};
+  return {act,roles,walkToward};
 }

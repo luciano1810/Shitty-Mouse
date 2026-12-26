@@ -55,6 +55,7 @@ function fixtureAssembly(kit,state,CONTACT3,recipes,hinges,lights,trees){
     }
     const group=floors[floor]=bake.finish('furn'+floor);
     for(const o of list){
+      if(o.kind==='tv')TvDisplay.sync(o);
       if(FURN[o.kind])addHingedParts(group,o);
     }
     return group;
@@ -75,14 +76,14 @@ function fixtureAssembly(kit,state,CONTACT3,recipes,hinges,lights,trees){
     const {wind,wetness:wet}=G.weather;
     const k = Math.sin(state.t * 1.35);
     mEmit.color.setScalar(0.968 + 0.032 * k);
-    const lamps=DAY3.view.lamps;
+    const lamps=DAY3.view.street;
     const spill=Tide.rtLighting?.28:1;
     mPool.opacity = spill* (0.66 + 0.05 * k + wet * 0.08)*(.12+.88*lamps);
     mSpill.opacity = spill*(0.38 + 0.05 * k + wet * 0.06)*lamps;
     if(lights.group){
       lights.pool.visible=lights.pts.visible=lamps>.005;
       lights.pts.material.opacity=.82*lamps;
-      lights.pool.material.opacity=.62*lamps*spill;
+      lights.pool.material.opacity=.24*lamps*spill;
       lights.orb.material.color.setScalar(.32+1.07*lamps);
     }
     if (street.userData.bake.glowMat){

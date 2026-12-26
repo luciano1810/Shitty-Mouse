@@ -244,7 +244,7 @@ function buildingPrograms({FLOOR_H,districtById,catalog,usedStyleSeeds,entranceS
   // 地块定址之后只布置一次井道。普通楼最多两层时靠楼梯往返，专属建筑按自己的图纸。
   function placeCore(b){
     const {w,d,x0,y0,dir}=b;
-    const thin=b.thin=b.airport||b.complex||w<16||d<18||b.floorCount===1;
+    const thin=b.thin=b.jinghu||b.airport||b.complex||w<16||d<18||b.floorCount===1;
     function shaft(gx,gy,width,depth){
       const x=x0+gx+width/2,y=y0+gy+depth/2;
       return {x,y,wx:x*TILE,wz:y*TILE,w:width,h:depth,gx,gy};
@@ -252,6 +252,7 @@ function buildingPrograms({FLOOR_H,districtById,catalog,usedStyleSeeds,entranceS
     if(b.production==='special'){
       const {stairs,elevator}=b.shafts;
       b.core={stairs:shaft(...stairs),elevator:shaft(...elevator)};
+      if(b.shafts.service)b.serviceCore={stairs:shaft(...b.shafts.service)};
     }else if(b.floorCount>1){
       const sy=thin?0:Math.max(1,Math.floor((d-1)/2)-4);
       const sx=thin?(dir==='E'?0:w-2):1;

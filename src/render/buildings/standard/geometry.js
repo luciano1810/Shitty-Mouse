@@ -153,14 +153,17 @@ function facadeGeometry(options){
       nx /= nl; ny /= nl; nz /= nl;
       let u0 = 0, v0 = 0, u1 = 1, v1 = 1;
       if (uvMode === 'plain'){
-        u0 = 0.015; v0 = 0.992; u1 = 0.065; v1 = 0.998;
+        u0=u1=.008;v0=v1=.997;
       } else if (uvMode === 'facade'){
         if (f >= 4){ u0 = 0.02; v0 = 0.995; u1 = 0.98; v1 = 0.999; }
         else {
           const width = (f < 2) ? sx : sz;
           // 退台前后都按整层、整开间采样，避免中景窗格被转角截断。
-          u1 = windowBays(building, width) / FACADE_COLS;
-          v0 = Math.round((cy - hy) / FLOOR1_Y) / FACADE_ROWS;
+          // 相邻立面以整开间错开亮灯，避免在转角重复同一组窗景。
+          const offset=building.seed>>>0;
+          u0 = ([0,3,1,4][f]+offset%FACADE_COLS) / FACADE_COLS;
+          u1 = u0 + windowBays(building, width) / FACADE_COLS;
+          v0 = (Math.round((cy - hy) / FLOOR1_Y)+(offset>>>9)%FACADE_ROWS) / FACADE_ROWS;
           v1 = v0 + Math.round(sy / FLOOR1_Y) / FACADE_ROWS;
         }
       }
@@ -173,6 +176,21 @@ function facadeGeometry(options){
   }
 
   /* 水平环（女儿墙/檐口/腰线） */
+  // 同一组门洞净空和防撞柱投给近景实体、中景合批和远景实例。
+  function parkingPortal(b,level,emit){
+    const e=b.entranceEdge;
+    if(!e)return;
+    const panel=(u,r,y,w,h,d,c,lamp=false)=>emit(
+      b.front.x+u*e.dx/e.len+e.nx*r,y,b.front.z+u*e.dz/e.len+e.nz*r,w,h,d,c,e.rot,lamp);
+    for(const s of [-1,1]){
+      panel(s*1.136,-.09,1.39,.194,2.78,.57,0x293943);
+      panel(s*1.136,.22,.48,.22,.96,.14,0xeeb244);
+      if(level<2)for(let j=0;j<3;j++)panel(s*1.136,.294,.18+j*.30,.22,.13,.022,0x283341);
+      if(!level)panel(s*.86,.32,2.56,.25,.081,.075,0x6ed7b9,true);
+    }
+    panel(0,.04,2.61,2.42,.27,.56,0x23343b);
+    if(!level)for(let j=-4;j<=4;j++)panel(j*.242,1.41,2.9,.127,.126,.031,0xffc355);
+  }
   function ringY(bucket, poly, y, h, thick, hex, k, entrance){
     const edges = edgeList(poly);
     for (const e of edges){
@@ -268,10 +286,10 @@ function facadeGeometry(options){
     m.receiveShadow = !!(material.isMeshStandardMaterial||material.isMeshLambertMaterial||material.isMeshPhongMaterial);
     m.matrixAutoUpdate = false;
     m.updateMatrix();
-    m.frustumCulled = true;
+    m._tideBox=true;
     if (noRaycast) m.raycast = function(){};
     return m;
   }
   return {Bucket, boxC, buildingGeometry, capPoly, col3, cylBetween, cylY, facadeQuad, makeMesh, prism,
-    ringY};
+    parkingPortal,ringY};
 }
